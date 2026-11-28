@@ -2967,6 +2967,18 @@ function redrawAllAsync(rows,onStep,onAna){
 <script src="score-v4.js?v=4.3.0"></script>
 <script src="learn.js?v=7"></script>
 <script>
+(function(){
+const key='sooho.aiDiagnostic.v1', E=window.ScoreV4,L=window.ScoreLearn;if(!E||!L)return;
+let records=[];try{records=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(records))records=[];}catch(e){}
+function record(r){records.push({...r,time:new Date().toISOString(),engine:E.version});while(records.length>100)records.shift();try{localStorage.setItem(key,JSON.stringify(records));}catch(e){while(records.length>10)records.shift();try{localStorage.setItem(key,JSON.stringify(records));}catch(e){}}}
+function patch(src,b){try{const c=document.createElement('canvas'),x=Math.max(0,Math.floor(b[0]-5)),y=Math.max(0,Math.floor(b[1]-5)),w=Math.min(src.width-x,Math.ceil(b[2]-x+6)),h=Math.min(src.height-y,Math.ceil(b[3]-y+6));if(w<1||h<1)return null;c.width=w;c.height=h;const ctx=c.getContext('2d');if(src.data){const t=document.createElement('canvas');t.width=src.width;t.height=src.height;t.getContext('2d').putImageData(src,0,0);ctx.drawImage(t,x,y,w,h,0,0,w,h);}else ctx.drawImage(src,x,y,w,h,0,0,w,h);return c.toDataURL('image/png');}catch(e){return null;}}
+const analyze=E.analyze;E.analyze=function(src,opt){const start=performance.now();try{const m=analyze.apply(this,arguments);try{const ds=m.digits||[],bad=ds.filter(d=>!window.ScoreV3.eligible(d));record({kind:'analysis',ms:Math.round(performance.now()-start),width:m.w,height:m.h,total:ds.length,uncertain:bad.length,warnings:m.warnings,staves:m.staves.map(s=>({gap:s.gap,lines:s.lines.length,bars:s.bars.length,missing:s.rhythm.missing.filter(q=>!q.resolved).map(q=>({x:q.x,y:q.y}))})),examples:bad.slice(0,12).map(d=>({label:d.label,score:d.score,margin:d.margin,box:d.box,patch:patch(src,d.box)}))});}catch(e){}return m;}catch(e){record({kind:'engine-error',message:String(e),stack:String(e.stack||'').slice(0,1500)});throw e;}};
+const add=L.add;L.add=function(z,ratio,label){const result=add.apply(this,arguments);if(result)try{record({kind:'correction',label,ratio,feature:Array.from(z||[]).map(v=>Math.round(v*255))});}catch(e){}return result;};
+function mount(){const b=document.createElement('button');b.textContent='AI 분석 기록 저장';b.type='button';b.style.cssText='position:fixed;right:12px;bottom:12px;z-index:9999;padding:8px 12px;background:#234b70;color:white;border:0;border-radius:6px;font-size:12px';b.onclick=function(){const blob=new Blob([JSON.stringify({schema:1,records,learning:JSON.parse(L.exportText())},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='recognition-log.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};document.body.appendChild(b);}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
+})();
+</script>
+<script>
 /*ENGINE-START*/
 var CHANGE_TH=0.22, STABLE_TH=0.08, STABLE_COUNT=2, MIN_INK=0.004, STEP=0.25, BR=195;
 function detectRegion(frames,w,h){

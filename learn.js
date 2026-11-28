@@ -1,0 +1,453 @@
+/* 수호의 프로그램 리스트 — TAB 숫자 학습 저장소 (ScoreLearn)
+   사용자가 알려 준 숫자 모양을 저장해 두었다가, 다음 인식 때 V4 엔진의 결과에 반영한다.
+   - 브라우저 저장소(localStorage)에 자동 저장
+   - learned.json 파일(같은 폴더)이 있으면 시작할 때 합쳐서 불러옴 → GitHub에 올려 모든 기기에서 공유
+*/
+(function (root) {
+  'use strict';
+  var KEY = 'sooho.tabLearn.v1', MAX = 1600, PER_LABEL = 220, DIM = 16 * 24;
+  var samples = [], listeners = [], lastApplied = 0, DEL = '__del';
+  // 답은 주관식: 숫자뿐 아니라 x, (7), 5h7 같은 글자도 8자까지 허용. DEL은 '숫자 아님(지우기)'
+  function okLabel(l) { return typeof l === 'string' && l.length >= 1 && l.length <= 12 && !/[\u0000-\u001f<>]/.test(l); }
+
+  // ---------- 모양 정보(z: 16×24 농도 격자) 압축·복원 ----------
+  function pack(z) {
+    var b = new Uint8Array(DIM), s = '';
+    for (var i = 0; i < DIM; i++) b[i] = Math.max(0, Math.min(255, Math.round((z[i] || 0) * 255)));
+    for (var j = 0; j < DIM; j += 0x2000) s += String.fromCharCode.apply(null, b.subarray(j, j + 0x2000));
+    return btoa(s);
+  }
+  function unpack(s) {
+    var t = atob(s), z = new Float32Array(DIM);
+    for (var i = 0; i < DIM && i < t.length; i++) z[i] = t.charCodeAt(i) / 255;
+    return z;
+  }
+  function norm(z) { var n = 0; for (var i = 0; i < DIM; i++) n += z[i] * z[i]; return Math.sqrt(n) || 1; }
+  function prep(z) { var a = z instanceof Float32Array ? z : Float32Array.from(z); return { z: a, n: norm(a) }; }
+
+  // 템플릿 비교(classify)와 같은 방식: 모양 코사인 유사도 − 가로세로 비율 차이 벌점
+  function sim(a, ar, b, br) {
+    var v = 0;
+    for (var i = 0; i < DIM; i++) v += a.z[i] * b.z[i];
+    return v / (a.n * b.n) - 0.16 * Math.abs(Math.log((ar || 1) / (br || 1)));
+  }
+
+  // ---------- 저장 ----------
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY); if (!raw) return;
+      samples = parse(JSON.parse(raw));
+    } catch (e) { samples = []; }
+  }
+  function parse(o) {
+    var out = [];
+    (o && o.samples || []).forEach(function (s) {
+      if (!s || typeof s.l !== 'string' || typeof s.z !== 'string') return;
+      if (!okLabel(s.l)) return;
+      try { var p = prep(unpack(s.z)); out.push({ l: s.l, r: +s.r || 1, n: Math.max(1, +s.n || 1), t: +s.t || 0, z: p.z, zn: p.n, zs: s.z }); } catch (e) {}
+    });
+    return out;
+  }
+  function save() {
+    try { localStorage.setItem(KEY, exportText()); } catch (e) { /* 저장 공간 부족 등: 이번 화면에서는 계속 사용 */ }
+    listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} });
+    cloudSoon();
+  }
+  function exportText() {
+    return JSON.stringify({ app: 'sooho-tab-learn', v: 1, saved: new Date().toISOString(), lyric: ly, songs: songs, symbols: syms,
+      samples: samples.map(function (s) { return { l: s.l, r: Math.round(s.r * 1000) / 1000, n: s.n, t: s.t, z: s.zs }; }) });
+  }
+  function trim() {
+    if (samples.length <= MAX && !overLabel()) return;
+    // 라벨마다 오래되고 덜 쓰인 모양부터 정리
+    var by = {};
+    samples.forEach(function (s) { (by[s.l] || (by[s.l] = [])).push(s); });
+    var keep = [];
+    Object.keys(by).forEach(function (l) {
+      by[l].sort(function (a, b) { return (b.n - a.n) || (b.t - a.t); });
+      keep = keep.concat(by[l].slice(0, PER_LABEL));
+    });
+    keep.sort(function (a, b) { return (b.n - a.n) || (b.t - a.t); });
+    samples = keep.slice(0, MAX);
+  }
+  function overLabel() { var c = {}; for (var i = 0; i < samples.length; i++) if ((c[samples[i].l] = (c[samples[i].l] || 0) + 1) > PER_LABEL) return true; return false; }
+
+  // 새 모양 저장. 거의 똑같은 모양이 이미 같은 답으로 있으면 횟수만 올림.
+  // 같은 모양인데 다른 답으로 저장돼 있으면 새 답이 이긴다(사용자가 고친 것).
+  function add(z, ratio, label, noSave) {
+    if (!z || !okLabel(label)) return null;
+    var p = prep(z), r = ratio || 1, now = Date.now(), hit = null;
+    for (var i = samples.length - 1; i >= 0; i--) {
+      var s = samples[i], v = sim(p, r, { z: s.z, n: s.zn }, s.r);
+      if (v >= 0.985) {
+        if (s.l === label) { if (!hit) hit = s; }
+        else samples.splice(i, 1);
+      }
+    }
+    var rec;
+    if (hit) { hit.n++; hit.t = now; rec = { id: hit, bumped: true }; }
+    else {
+      var zs = pack(p.z), q = prep(unpack(zs));
+      var s2 = { l: label, r: r, n: 1, t: now, z: q.z, zn: q.n, zs: zs };
+      samples.push(s2); rec = { id: s2, bumped: false };
+    }
+    trim();
+    if (!noSave) save();
+    return rec;
+  }
+  function undo(rec) {
+    if (!rec) return;
+    var i = samples.indexOf(rec.id); if (i < 0) return;
+    if (rec.bumped) { samples[i].n = Math.max(1, samples[i].n - 1); } else samples.splice(i, 1);
+  }
+
+  // ---------- 비교 ----------
+  // 라벨마다 가장 비슷한 모양 점수 + 비슷한 모양 표(0.90 이상)를 모아 결정
+  // ns: 'C:'(코드 이름) 같은 종류 구분. 없으면 TAB 숫자 모양만 비교
+  function inNs(l, ns) { return ns ? l.indexOf(ns) === 0 : !/^[A-Z]:/.test(l); }
+  function match(z, ratio, ns) {
+    if (!samples.length || !z) return null;
+    var p = prep(z), r = ratio || 1, best = {}, votes = {};
+    for (var i = 0; i < samples.length; i++) {
+      var s = samples[i];
+      if (!inNs(s.l, ns)) continue;
+      var v = sim(p, r, { z: s.z, n: s.zn }, s.r);
+      if (best[s.l] == null || v > best[s.l]) best[s.l] = v;
+      if (v >= 0.90) votes[s.l] = (votes[s.l] || 0) + Math.min(3, s.n);
+    }
+    var a = Object.keys(best).map(function (l) { return [l, best[l]]; }).sort(function (x, y) { return y[1] - x[1]; });
+    if (!a.length) return null;
+    if (ns) a = a.map(function (x) { return [x[0].slice(ns.length), x[1]]; });
+    return { label: a[0][0], score: a[0][1], margin: a[0][1] - (a[1] ? a[1][1] : 0), votes: votes[a[0][0]] || 0, rival: a[1] ? a[1][0] : null };
+  }
+  function ratioOf(d) { var b = d.box; return b ? (b[2] - b[0] + 1) / (b[3] - b[1] + 1) : 1; }
+
+  // V4 모델에 배운 내용 적용. eligible: ScoreV3.eligible
+  function apply(model, eligible) {
+    if (!model || !model.digits || !samples.length) return 0;
+    var n = 0, keep = [];
+    model.digits.forEach(function (d) {
+      if (d.taught) { if (!d.ignored) keep.push(d); return; }
+      if (!d.z) { keep.push(d); return; }
+      var m = match(d.z, ratioOf(d)), ok = eligible ? eligible(d) : false;
+      if (m) {
+        // 전에 답한 것과 거의 똑같은 모양이면 무조건 그 답 (다시 묻지 않음)
+        var same = m.score >= 0.95 && (!ok || m.label !== d.label),
+            strong = same || (m.score >= 0.93 && m.margin >= 0.03),
+            agree = !ok && m.label === d.label && m.score >= 0.89 && m.margin >= 0.04,
+            correct = ok && m.label !== d.label && m.score >= 0.955 && m.margin >= 0.05 && m.votes >= 2;
+        if ((!ok && (strong || agree)) || correct || (ok && same && m.votes >= 2 && m.score >= 0.975)) {
+          if (m.label === DEL) { d.ignored = true; d.learned = true; n++; return; }
+          if (m.label.charAt(0) === '\u270e' && !draws[m.label]) { keep.push(d); return; }
+          if (m.label.charAt(0) === '@') { toRest(model, d, m.label.slice(1)); d.learned = true; n++; return; }
+          if (m.label.charAt(0) === '✎' && draws[m.label]) { toDrawing(model, d, m.label); d.learned = true; n++; return; }
+          d.label = m.label; d.verified = true; d.reject = false; d.learned = true; d.learnScore = m.score; n++;
+        }
+      }
+      keep.push(d);
+    });
+    model.digits = keep;
+    lastApplied = n;
+    return n;
+  }
+  // 숫자로 잘못 읽힌 쉼표를 진짜 쉼표 기호로 바꿈 (오선 가운데에 쉼표 모양으로 그림)
+  var RESTS = { '@wrest': '온쉼표', '@hrest': '2분쉼표', '@qrest': '4분쉼표', '@erest': '8분쉼표', '@srest': '16분쉼표', '@trest': '32분쉼표' };
+  function toRest(model, d, type) {
+    d.ignored = true;
+    var s = staffOf(model, d), G = s ? s.gap : 10, y = s ? (s.top + s.bot) / 2 : d.y;
+    var r = { label: type, box: [d.x - G * 0.3, y - G * 0.6, d.x + G * 0.3, y + G * 0.6], kind: 'rest', fromDigit: true };
+    (model.rests || (model.rests = [])).push(r);
+    return r;
+  }
+  // 그림으로 답한 것 기억: 숫자 자리 기준 상대 위치(G 단위)로 저장
+  var DRKEY = 'sooho.drawLearn.v1', draws = {};
+  try { draws = JSON.parse(localStorage.getItem(DRKEY) || '{}') || {}; } catch (e) { draws = {}; }
+  function drawSave() { var ks = Object.keys(draws); while (ks.length > 300) delete draws[ks.shift()]; try { localStorage.setItem(DRKEY, JSON.stringify(draws)); } catch (e) {} cloudSoon(); }
+  function learnDrawing(d, G, strokesAbs) {
+    var id = '\u270e' + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 36).toString(36);
+    draws[id] = strokesAbs.map(function (st) { return { w: st.w, p: st.p.map(function (q) { return [Math.round((q[0] - d.x) / G * 1000) / 1000, Math.round((q[1] - d.y) / G * 1000) / 1000]; }) }; });
+    drawSave(); return id;
+  }
+  function toDrawing(model, d, id) {
+    d.ignored = true;
+    var s = staffOf(model, d), G = s ? s.gap : 10;
+    var dr = { g: G, strokes: draws[id].map(function (st) { return { w: st.w, p: st.p.map(function (q) { return [d.x + q[0] * G, d.y + q[1] * G]; }) }; }) };
+    (model.drawings || (model.drawings = [])).push(dr); return dr;
+  }
+  // 두 모양끼리 비교(같은 악보 안에서 비슷한 '?' 묶기)
+  function same(d1, d2) { return d1.z && d2.z ? sim(prep(d1.z), ratioOf(d1), prep(d2.z), ratioOf(d2)) : 0; }
+
+  // ---------- 같은 마디 옆 숫자 ----------
+  // TAB에서는 모르는 숫자가 같은 마디 안 옆 숫자와 같은 경우가 아주 많다.
+  function staffOf(model, d) { return (model.staves || []).find(function (s) { return d.y >= s.top - 0.1 && d.y <= s.bot + 0.1; }); }
+  function measureOf(model, d) {
+    var s = staffOf(model, d); if (!s) return null;
+    var edges = [s.x0].concat((s.bars || []).filter(function (x) { return x > s.x0 && x < s.x1; })).concat([s.x1]).sort(function (a, b) { return a - b; });
+    for (var i = 1; i < edges.length; i++) if (d.x >= edges[i - 1] && d.x <= edges[i]) return { s: s, x0: edges[i - 1], x1: edges[i] };
+    return { s: s, x0: s.x0, x1: s.x1 };
+  }
+  // 같은 마디의 확실한 숫자들: 가까운 순, 같은 줄(현)이면 앞쪽
+  function neighborsOf(model, d, eligible) {
+    var m = measureOf(model, d); if (!m) return [];
+    var G = m.s.gap || 10;
+    return model.digits.filter(function (e) {
+      return e !== d && !e.ignored && (eligible ? eligible(e) : true) && e.x >= m.x0 && e.x <= m.x1 && e.y >= m.s.top - 0.1 && e.y <= m.s.bot + 0.1;
+    }).map(function (e) {
+      return { d: e, sameLine: Math.abs(e.y - d.y) < Math.max(0.6, G * 0.2), dist: Math.abs(e.x - d.x) };
+    }).sort(function (a, b) { return (b.sameLine - a.sameLine) || (a.dist - b.dist); });
+  }
+  // 모르는 숫자를 같은 마디의 옆 숫자와 모양으로 비교해 채움
+  function fillFromNeighbors(model, eligible) {
+    var n = 0;
+    model.digits.forEach(function (d) {
+      if (d.taught || d.ignored || !d.z || (eligible && eligible(d))) return;
+      var best = {}, nb = neighborsOf(model, d, eligible);
+      nb.forEach(function (q) {
+        if (!q.d.z) return;
+        var v = same(d, q.d) + (q.sameLine ? 0.015 : 0);
+        if (best[q.d.label] == null || v > best[q.d.label]) best[q.d.label] = v;
+      });
+      var a = Object.keys(best).map(function (l) { return [l, best[l]]; }).sort(function (x, y) { return y[1] - x[1]; });
+      if (!a.length) return;
+      var top = a[0], margin = top[1] - (a[1] ? a[1][1] : 0);
+      // 엔진의 첫 추측과 같으면 조금 낮은 점수로도 인정, 다르면 더 비슷해야 인정
+      var bonus = nbBonus(), need = (top[0] === d.label ? 0.86 : 0.91) - bonus;
+      if (top[1] >= need && margin >= 0.03) { d.label = top[0]; d.verified = true; d.reject = false; d.neighbor = true; n++; }
+    });
+    return n;
+  }
+  // 사용자의 답이 '옆 숫자 추천'과 얼마나 자주 같았는지 기억해, 자주 맞으면 옆 숫자를 더 믿는다
+  var NBKEY = 'sooho.tabLearn.nb.v1', nbStat = { hit: 0, total: 0 };
+  try { var nbRaw = JSON.parse(localStorage.getItem(NBKEY) || 'null'); if (nbRaw && nbRaw.total >= 0) nbStat = nbRaw; } catch (e) {}
+  function nbBonus() {
+    if (nbStat.total < 8) return 0;
+    var rate = nbStat.hit / nbStat.total;
+    return Math.max(0, Math.min(0.04, (rate - 0.55) * 0.1));
+  }
+  function noteNeighbor(answer, suggestions) {
+    var nb = (suggestions || []).filter(function (s) { return s.why.indexOf('같은 마디') === 0; });
+    if (!nb.length || !okLabel(answer) || answer === DEL || /^[@\u270e]/.test(answer)) return;
+    nbStat.total++; if (nb[0].label === answer) nbStat.hit++;
+    if (nbStat.total > 400) { nbStat.hit = Math.round(nbStat.hit / 2); nbStat.total = Math.round(nbStat.total / 2); }
+    try { localStorage.setItem(NBKEY, JSON.stringify(nbStat)); } catch (e) {}
+    cloudSoon();
+  }
+
+  // 물어볼 때 보여 줄 추천 답: 같은 마디 옆 숫자(모양이 비슷한 순) + 배운 모양 + 엔진 추측
+  function suggest(model, d, eligible) {
+    var out = [], seen = {};
+    function push(l, why) { if (l == null || seen[l] || !okLabel(l) || l === DEL || /^[@\u270e]/.test(l)) return; seen[l] = 1; out.push({ label: l, why: why }); }
+    var nb = neighborsOf(model, d, eligible).map(function (q) { return { q: q, v: q.d.z ? same(d, q.d) + (q.sameLine ? 0.015 : 0) : 0 }; })
+      .sort(function (a, b) { return b.v - a.v; });
+    nb.forEach(function (o) { push(o.q.d.label, o.q.sameLine ? '같은 마디·같은 줄' : '같은 마디'); });
+    var m = match(d.z, ratioOf(d)); if (m && m.score >= 0.80) push(m.label, '배운 모양');
+    push(d.label, '엔진 추측');
+    return out.slice(0, 4);
+  }
+
+  // ---------- 가사 글자 교정 배우기 ----------
+  // 읽은 가사와 사용자가 고친 가사를 글자끼리 맞춰, 자주 틀리는 글자(예: 늘→는)를 기억한다.
+  var LYKEY = 'sooho.lyricLearn.v1', ly = { sub: {}, ok: {}, lines: 0 };
+  try { var lyRaw = JSON.parse(localStorage.getItem(LYKEY) || 'null'); if (lyRaw && lyRaw.sub) ly = lyRaw; } catch (e) {}
+  function lySave() { try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {} listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} }); cloudSoon(); }
+  function chars(t) { return Array.from(String(t || '').replace(/\s+/g, '')); }
+  // 두 글자열을 맞춰 보기 (편집 거리 역추적) → [[읽은 글자, 맞는 글자], ...]
+  function align(a, b) {
+    var n = a.length, m = b.length; if (n * m > 40000) return [];
+    var D = []; for (var i = 0; i <= n; i++) { D.push(new Array(m + 1)); D[i][0] = i; } for (var j = 0; j <= m; j++) D[0][j] = j;
+    for (i = 1; i <= n; i++) for (j = 1; j <= m; j++) D[i][j] = Math.min(D[i - 1][j] + 1, D[i][j - 1] + 1, D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    var out = []; i = n; j = m;
+    while (i > 0 && j > 0) {
+      if (D[i][j] === D[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) { out.push([a[i - 1], b[j - 1]]); i--; j--; }
+      else if (D[i][j] === D[i - 1][j] + 1) i--; else j--;
+    }
+    return out;
+  }
+  function lyricLearn(recognized, answer) {
+    var a = chars(recognized), b = chars(answer); if (!a.length || !b.length) return;
+    // 너무 다르면(다른 줄을 쓴 경우) 배우지 않음
+    var pairs = align(a, b), same = pairs.filter(function (p) { return p[0] === p[1]; }).length;
+    if (!pairs.length || same < Math.min(a.length, b.length) * 0.4) return;
+    pairs.forEach(function (p) {
+      if (p[0] === p[1]) ly.ok[p[0]] = (ly.ok[p[0]] || 0) + 1;
+      else { var t = ly.sub[p[0]] || (ly.sub[p[0]] = {}); t[p[1]] = (t[p[1]] || 0) + 1; }
+    });
+    ly.lines++; lySave();
+  }
+  // 두 번 이상 같은 방향으로 고쳤고, 그 글자가 맞게 읽힌 적보다 고친 적이 훨씬 많을 때만 바꿈
+  function lyricFix(text) {
+    if (!text) return text;
+    return Array.from(text).map(function (c) {
+      var t = ly.sub[c]; if (!t) return c;
+      var best = null; Object.keys(t).forEach(function (k) { if (!best || t[k] > t[best]) best = k; });
+      return best && t[best] >= 2 && t[best] > 2 * (ly.ok[c] || 0) ? best : c;
+    }).join('');
+  }
+  // 가사 칸 기억: 읽은 글자 그대로 → 사용자가 확정한 글자 (같은 곡을 다시 읽으면 바로 채움)
+  function lyricRemember(raw, answer) {
+    var k = String(raw || '').replace(/\s+/g, ''); if (k.length < 1 || !answer) return;
+    ly.mem = ly.mem || {}; ly.mem[k] = answer;
+    var keys = Object.keys(ly.mem); if (keys.length > 2500) delete ly.mem[keys[0]];
+    lySave();
+  }
+  function lyricRecall(raw) { var k = String(raw || '').replace(/\s+/g, ''); return ly.mem && ly.mem[k] || null; }
+
+  // 곡마다 기억: 박자표, 템포 (제목으로 찾음)
+  var SGKEY = 'sooho.songLearn.v1', songs = {};
+  try { songs = JSON.parse(localStorage.getItem(SGKEY) || '{}') || {}; } catch (e) { songs = {}; }
+  function songKey(t) { return String(t || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+  function songSet(title, o) { var k = songKey(title); if (!k) return; var c = songs[k] || (songs[k] = {}); Object.keys(o).forEach(function (f) { c[f] = o[f]; }); c.t = Date.now();
+    try { localStorage.setItem(SGKEY, JSON.stringify(songs)); } catch (e) {} cloudSoon(); }
+  function songGet(title) { return songs[songKey(title)] || null; }
+
+  // 모든 대답 기록 (날짜별로 묶어 저장)
+  var LGKEY = 'sooho.answerLog.v1', logs = {};
+  try { logs = JSON.parse(localStorage.getItem(LGKEY) || '{}') || {}; } catch (e) { logs = {}; }
+  function day() { var d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
+  var curArtist = '';
+  function setSongInfo(title, artist) { curArtist = artist || ''; var k = songKey(title); if (!k) return; var c = songs[k] || (songs[k] = {}); if (c.title === title && c.artist === artist) return; c.title = title; c.artist = artist || ''; c.t = Date.now(); try { localStorage.setItem(SGKEY, JSON.stringify(songs)); } catch (e) {} cloudSoon(); }
+  function logAnswer(o) {
+    if (o && o.title && o.artist == null && curArtist) o.artist = curArtist;
+    var k = day(), a = logs[k] || (logs[k] = []); o.t = Date.now(); a.push(o); if (a.length > 1500) a.shift();
+    var ks = Object.keys(logs).sort(); while (ks.length > 30) { delete logs[ks.shift()]; }
+    try { localStorage.setItem(LGKEY, JSON.stringify(logs)); } catch (e) {}
+    dirtyLog[k] = 1; cloudSoon(); notify();
+  }
+  // 내가 만든 기호 모음: 글자로 못 쓰는 기호(예: 베이스 슬라이드 다운)를 그림+이름(설명)으로 기억
+  var SYKEY = 'sooho.symbols.v1', syms = {};
+  try { syms = JSON.parse(localStorage.getItem(SYKEY) || '{}') || {}; } catch (e) { syms = {}; }
+  function symSave() { try { localStorage.setItem(SYKEY, JSON.stringify(syms)); } catch (e) {} cloudSoon(); notify(); }
+  function addSymbol(name, strokesNorm, z, ratio) {
+    if (!name || !strokesNorm || !strokesNorm.length) return;
+    var e = syms[name] || (syms[name] = { name: name, n: 0 });
+    e.strokes = strokesNorm; if (z) { e.z = pack(z); e.r = ratio || 1; } e.n++; e.t = Date.now(); symSave();
+  }
+  function matchSymbols(z, ratio) {
+    if (!z) return [];
+    var p = prep(z), out = [];
+    Object.keys(syms).forEach(function (k) { var e = syms[k]; if (!e.z) return; try { var q = prep(unpack(e.z)); out.push({ name: k, score: sim(p, ratio || 1, q, e.r || 1), strokes: e.strokes }); } catch (er) {} });
+    return out.filter(function (o) { return o.score >= 0.72; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
+  }
+  function symbolList() { return Object.keys(syms).map(function (k) { return syms[k]; }); }
+  // 이 곡(제목)에서 했던 대답들 (최근 것이 뒤)
+  function songAnswers(title, kind) {
+    var k = songKey(title), out = []; if (!k) return out;
+    Object.keys(logs).sort().forEach(function (d) { logs[d].forEach(function (x) { if (songKey(x.title) === k && (!kind || x.k === kind)) out.push(x); }); });
+    return out;
+  }
+  function textSim(a, b) {
+    a = Array.from(String(a || '').replace(/\s+/g, '')); b = Array.from(String(b || '').replace(/\s+/g, ''));
+    if (!a.length || !b.length) return 0; var n = a.length, m = b.length, prev = [], cur;
+    for (var j = 0; j <= m; j++) prev[j] = j;
+    for (var i = 1; i <= n; i++) { cur = [i]; for (j = 1; j <= m; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+    return 1 - prev[m] / Math.max(n, m);
+  }
+  function logCount() { var n = 0; Object.keys(logs).forEach(function (k) { n += logs[k].length; }); return n; }
+
+  // ---------- 클라우드 저장 (claude.ai에서 열 때: 어느 기기·어느 버전에서도 유지) ----------
+  var C = { db: null, status: 'local', synced: {}, timer: null, busy: false, again: false }, dirtyLog = {};
+  function hex(t) { return Array.from(new TextEncoder().encode(t)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  function unhex(h) { var a = new Uint8Array(h.length / 2); for (var i = 0; i < a.length; i++) a[i] = parseInt(h.substr(i * 2, 2), 16); return new TextDecoder().decode(a); }
+  function byLabel() { var m = {}; samples.forEach(function (x) { (m[x.l] || (m[x.l] = [])).push({ r: Math.round(x.r * 1000) / 1000, n: x.n, t: x.t, z: x.zs }); }); return m; }
+  function cloudSoon() { if (!C.db) return; clearTimeout(C.timer); C.timer = setTimeout(cloudSync, 0); }
+  // 화면을 닫거나 다른 앱으로 갈 때도 바로 저장
+  try { window.addEventListener('pagehide', function () { cloudSync(); }); document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') cloudSync(); }); } catch (e) {}
+  function cloudSync() {
+    if (!C.db) return Promise.resolve();
+    if (C.busy) { C.again = true; return Promise.resolve(); }
+    C.busy = true;
+    var jobs = [], m = byLabel();
+    Object.keys(m).forEach(function (l) { var body = { l: l, items: m[l] }, js = JSON.stringify(body), id = 'shapes/L' + hex(l); if (C.synced[id] !== js) jobs.push(function () { return C.db.doc(id).set(body).then(function () { C.synced[id] = js; }); }); });
+    Object.keys(C.synced).forEach(function (id) { if (id.indexOf('shapes/') === 0 && !m[unhex(id.slice(8))]) jobs.push(function () { return C.db.doc(id).delete().then(function () { delete C.synced[id]; }); }); });
+    [['state/lyric', ly], ['state/songs', { songs: songs }], ['state/nb', nbStat], ['state/draws', { draws: draws }], ['state/symbols', { syms: syms }]].forEach(function (p) { var js = JSON.stringify(p[1]); if (C.synced[p[0]] !== js) jobs.push(function () { return C.db.doc(p[0]).set(JSON.parse(js)).then(function () { C.synced[p[0]] = js; }); }); });
+    Object.keys(dirtyLog).forEach(function (k) { delete dirtyLog[k]; if (logs[k]) jobs.push(function () { return C.db.doc('logs/d' + k).set({ day: k, items: logs[k] }); }); });
+    var p = Promise.resolve();
+    jobs.forEach(function (j) { p = p.then(j).catch(function (e) { console.warn('cloud save', e); if (e && (e.code === 'revoked' || e.code === 'not_granted' || e.code === 'capability_disabled')) { C.db = null; C.status = 'local'; } }); });
+    return p.then(function () { C.busy = false; C.lastSync = Date.now(); notify(); if (C.again) { C.again = false; cloudSoon(); } });
+  }
+  function notify() { listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} }); }
+  function mergeShapes(docs) {
+    var have = {}; samples.forEach(function (x) { have[x.l + '|' + x.zs] = x; });
+    docs.forEach(function (d) {
+      var b = d.data && d.data(); if (!b || !okLabel(b.l) || !Array.isArray(b.items)) return;
+      C.synced['shapes/' + d.id] = JSON.stringify(b);
+      b.items.forEach(function (it) {
+        var k = b.l + '|' + it.z, h = have[k];
+        if (h) { h.n = Math.max(h.n, +it.n || 1); return; }
+        try { var q = prep(unpack(it.z)); var x = { l: b.l, r: +it.r || 1, n: Math.max(1, +it.n || 1), t: +it.t || 0, z: q.z, zn: q.n, zs: it.z }; samples.push(x); have[k] = x; } catch (e) {}
+      });
+    });
+    trim();
+    try { localStorage.setItem(KEY, exportText()); } catch (e) {}
+  }
+  function mergeLyric(b) {
+    if (!b || !b.sub) return;
+    Object.keys(b.sub).forEach(function (c) { var t = ly.sub[c] || (ly.sub[c] = {}); Object.keys(b.sub[c]).forEach(function (k) { t[k] = Math.max(t[k] || 0, +b.sub[c][k] || 0); }); });
+    Object.keys(b.ok || {}).forEach(function (c) { ly.ok[c] = Math.max(ly.ok[c] || 0, +b.ok[c] || 0); });
+    ly.lines = Math.max(ly.lines || 0, +b.lines || 0); ly.mem = ly.mem || {}; Object.keys(b.mem || {}).forEach(function (k) { if (!ly.mem[k]) ly.mem[k] = b.mem[k]; });
+    try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
+  }
+  function connect() {
+    if (!(window.claude && typeof window.claude.use === 'function')) return Promise.resolve(false);
+    C.status = 'connecting'; notify();
+    var to = new Promise(function (res) { setTimeout(function () { res(null); }, 12000); });
+    return Promise.race([window.claude.use('db'), to]).then(function (db) {
+      if (!db) { C.status = 'local'; notify(); return false; }
+      return db.collection('shapes').limit(1000).get().then(function (snap) {
+        mergeShapes(snap.docs);
+        return Promise.all([db.doc('state/lyric').get(), db.doc('state/songs').get(), db.doc('state/nb').get(), db.doc('state/draws').get(), db.doc('state/symbols').get()]);
+      }).then(function (r) {
+        if (r[0].exists) { mergeLyric(r[0].data()); C.synced['state/lyric'] = JSON.stringify(r[0].data()); }
+        if (r[1].exists) { var sg = (r[1].data() || {}).songs || {}; Object.keys(sg).forEach(function (k) { if (!songs[k] || (sg[k].t || 0) > (songs[k].t || 0)) songs[k] = sg[k]; }); try { localStorage.setItem(SGKEY, JSON.stringify(songs)); } catch (e) {} C.synced['state/songs'] = JSON.stringify(r[1].data()); }
+        if (r[2].exists) { var nb = r[2].data() || {}; if ((+nb.total || 0) > nbStat.total) { nbStat = { hit: +nb.hit || 0, total: +nb.total || 0 }; } C.synced['state/nb'] = JSON.stringify(r[2].data()); }
+        if (r[3].exists) { var dw = (r[3].data() || {}).draws || {}; Object.keys(dw).forEach(function (k) { if (!draws[k]) draws[k] = dw[k]; }); try { localStorage.setItem(DRKEY, JSON.stringify(draws)); } catch (e) {} C.synced['state/draws'] = JSON.stringify(r[3].data()); }
+        if (r[4] && r[4].exists) { var sy = (r[4].data() || {}).syms || {}; Object.keys(sy).forEach(function (k) { if (!syms[k] || (sy[k].t || 0) > (syms[k].t || 0)) syms[k] = sy[k]; }); try { localStorage.setItem(SYKEY, JSON.stringify(syms)); } catch (e) {} C.synced['state/symbols'] = JSON.stringify(r[4].data()); }
+        Object.keys(logs).forEach(function (k) { dirtyLog[k] = 1; });
+        return db.collection('logs').limit(100).get().then(function (ls) {
+          ls.docs.forEach(function (d) { var b = d.data && d.data(); if (!b || !b.day || !Array.isArray(b.items)) return; var mine = logs[b.day] || [], seen = {}; mine.forEach(function (x) { seen[x.t + '|' + x.k + '|' + x.v] = 1; }); b.items.forEach(function (x) { if (!seen[x.t + '|' + x.k + '|' + x.v]) mine.push(x); }); mine.sort(function (a, c) { return a.t - c.t; }); logs[b.day] = mine; });
+          try { localStorage.setItem(LGKEY, JSON.stringify(logs)); } catch (e) {}
+        }).catch(function () {}).then(function () { return r; });
+      }).then(function (r) {
+        C.db = db; C.status = 'cloud'; notify();
+        return cloudSync().then(function () { return true; });
+      });
+    }).catch(function (e) { console.warn('cloud connect', e); C.db = null; C.status = 'local'; notify(); return false; });
+  }
+
+  function lyricStat() { return { lines: ly.lines, rules: Object.keys(ly.sub).length, mem: Object.keys(ly.mem || {}).length }; }
+  function lyricClear() { ly = { sub: {}, ok: {}, lines: 0, mem: {} }; lySave(); }
+
+  function importText(text) {
+    var o = JSON.parse(text), add2 = parse(o), before = samples.length;
+    if (o && o.lyric && o.lyric.sub) {
+      ['sub'].forEach(function () {
+        Object.keys(o.lyric.sub).forEach(function (c) { var t = ly.sub[c] || (ly.sub[c] = {}); Object.keys(o.lyric.sub[c]).forEach(function (k) { t[k] = Math.max(t[k] || 0, +o.lyric.sub[c][k] || 0); }); });
+        Object.keys(o.lyric.ok || {}).forEach(function (c) { ly.ok[c] = Math.max(ly.ok[c] || 0, +o.lyric.ok[c] || 0); });
+        ly.lines = Math.max(ly.lines, +o.lyric.lines || 0);
+      });
+      try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
+    }
+    add2.forEach(function (s) {
+      var dup = samples.some(function (t) { return t.l === s.l && t.zs === s.zs; });
+      if (!dup) samples.push(s);
+    });
+    trim(); save();
+    return samples.length - before;
+  }
+  function clear() { samples = []; save(); lyricClear(); }
+  function stats() { var c = {}; samples.forEach(function (s) { c[s.l] = (c[s.l] || 0) + 1; }); return { total: samples.length, by: c }; }
+
+  load();
+  // 같은 폴더의 learned.json(GitHub에 올린 학습 파일)을 합쳐서 시작
+  var ready = (typeof fetch === 'function' ? fetch('learned.json', { cache: 'no-cache' }).then(function (r) {
+    if (!r.ok) return 0; return r.text().then(function (t) { try { return importText(t); } catch (e) { return 0; } });
+  }).catch(function () { return 0; }) : Promise.resolve(0));
+
+  var cloudReady = ready.then(connect);
+  root.ScoreLearn = { version: 2, DEL: DEL, lyricRemember: lyricRemember, lyricRecall: lyricRecall, songSet: songSet, songGet: songGet, setSongInfo: setSongInfo, addSymbol: addSymbol, matchSymbols: matchSymbols, symbolList: symbolList, songAnswers: songAnswers, textSim: textSim, learnDrawing: learnDrawing, toDrawing: toDrawing, logAnswer: logAnswer, logCount: logCount,
+    cloud: function () { return C.status; }, db: function () { return C.db; }, cloudReady: cloudReady, syncNow: cloudSync, RESTS: RESTS, toRest: toRest, okLabel: okLabel, lyricLearn: lyricLearn, lyricFix: lyricFix, lyricStat: lyricStat, add: add, undo: undo, save: save, match: match, apply: apply, same: same, ratioOf: ratioOf,
+    measureOf: measureOf, neighborsOf: neighborsOf, fillFromNeighbors: fillFromNeighbors, suggest: suggest, noteNeighbor: noteNeighbor, neighborStat: function () { return nbStat; },
+    exportText: exportText, importText: importText, clear: clear, stats: stats, ready: ready,
+    count: function () { return samples.length; }, lastApplied: function () { return lastApplied; },
+    onChange: function (f) { listeners.push(f); } };
+})(window);

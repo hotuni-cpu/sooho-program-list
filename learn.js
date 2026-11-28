@@ -320,12 +320,27 @@
   function addSymbol(name, strokesNorm, z, ratio) {
     if (!name || !strokesNorm || !strokesNorm.length) return;
     var e = syms[name] || (syms[name] = { name: name, n: 0 });
-    e.strokes = strokesNorm; if (z) { e.z = pack(z); e.r = ratio || 1; } e.n++; e.t = Date.now(); symSave();
+    // Keep distinct confirmed variants rather than overwriting the only example.
+    if (!Array.isArray(e.variants)) e.variants = e.z ? [{z:e.z,r:e.r||1,strokes:e.strokes}] : [];
+    if (z) {
+      var p = prep(z), rr = ratio || 1;
+      var duplicate = e.variants.some(function(v){try{return sim(p,rr,prep(unpack(v.z)),v.r||1)>=0.985;}catch(err){return false;}});
+      if (!duplicate) e.variants.push({z:pack(z),r:rr,strokes:strokesNorm});
+      e.z = pack(z); e.r = rr;
+    }
+    e.strokes = strokesNorm; e.n++; e.t = Date.now(); symSave();
   }
   function matchSymbols(z, ratio) {
     if (!z) return [];
     var p = prep(z), out = [];
-    Object.keys(syms).forEach(function (k) { var e = syms[k]; if (!e.z) return; try { var q = prep(unpack(e.z)); out.push({ name: k, score: sim(p, ratio || 1, q, e.r || 1), strokes: e.strokes }); } catch (er) {} });
+    Object.keys(syms).forEach(function(k){
+      var e=syms[k], best=null, variants=(e.variants||[]).concat(e.z?[e]:[]);
+      variants.forEach(function(v){try{
+        var score=sim(p,ratio||1,prep(unpack(v.z)),v.r||1);
+        if(Number.isFinite(score)&&(!best||score>best.score))best={name:k,score:score,strokes:v.strokes||e.strokes};
+      }catch(err){}});
+      if(best)out.push(best);
+    });
     return out.filter(function (o) { return o.score >= 0.72; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 3);
   }
   function symbolList() { return Object.keys(syms).map(function (k) { return syms[k]; }); }

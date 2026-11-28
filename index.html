@@ -1,4 +1,3 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -21,19 +20,27 @@
   .emoji{font-size:34px;flex:none}
   .name{font-size:22px;font-weight:800;flex:1;min-width:0;word-break:keep-all}
   .go{font-size:26px;opacity:.5}
+  body{background:#f5f7fb;min-height:100vh}
+  .wrap{max-width:850px;padding:calc(24px + env(safe-area-inset-top,0px)) 20px 40px}
+  h1{font-size:clamp(22px,4vw,34px);margin:12px 0 22px}
+  a.item{background:white;min-height:100px}
+  @media(hover:hover){a.item:hover{border-color:var(--accent);transform:translateY(-2px)}}
+  @media(max-width:420px){a.item{gap:10px;padding:14px}.num{width:40px;height:40px;font-size:20px}.emoji{font-size:26px}.name{font-size:18px}}
+  .desc{display:block;font-size:14px;font-weight:400;color:#596579;margin-top:5px}
+  .status{text-align:center;color:#596579;font-size:14px;min-height:20px}
 </style></head><body>
 <div class="wrap">
   <h1>🗂 수호의 프로그램 리스트</h1>
   <div class="fsrow"><button class="fsbtn" type="button">⛶ 전체화면</button></div>
-  <main class="list" id="list"></main>
+  <p class="status" role="status" id="status"></p><main class="list" id="list"></main>
 </div>
 <script>
 /* 프로그램 목록 — 새 프로그램은 아래에 한 줄 추가하면 순서대로 번호가 붙어요.
    { name: '이름', url: '파일이름.html', emoji: '🔧' }  (https:// 주소도 가능) */
 var PROGRAMS = [
-  { name: '기타프로 페이지 뷰어', url: 'viewer.html', emoji: '🎸' },
-  { name: 'MP3 타브 변환기', url: 'mp3tab.html', emoji: '🎧' },
-  { name: '유튜브 악보 캡처', url: 'ytcapture.html', emoji: '📼' }
+  { name: '기타프로 페이지 뷰어', url: 'viewer.html', emoji: '🎸', desc: '기타 악보 열기 및 재생' },
+  { name: 'MP3 타브 변환기', url: 'mp3tab.html', emoji: '🎧', desc: '오디오를 기타 타브로 변환' },
+  { name: '유튜브 악보 캡처', url: 'ytcapture.html', emoji: '📼', desc: '영상 속 악보 캡처' }
 ];
 var list = document.getElementById('list');
 PROGRAMS.forEach(function (p, i) {
@@ -43,6 +50,7 @@ PROGRAMS.forEach(function (p, i) {
   a.innerHTML = '<span class="num">' + (i + 1) + '</span><span class="emoji">' + (p.emoji || '📁') +
     '</span><span class="name"></span><span class="go">▶</span>';
   a.querySelector('.name').textContent = p.name;
+  var desc = document.createElement('span'); desc.className = 'desc'; desc.textContent = p.desc || ''; a.querySelector('.name').appendChild(desc);
   list.appendChild(a);
 });
 (function () {
@@ -53,12 +61,11 @@ PROGRAMS.forEach(function (p, i) {
     try {
       if (isFs()) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; }
       var el = d.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) { var r = req.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(function () {}); }
-    } catch (e) {}
+      if (req) { var r = req.call(el, { navigationUI: 'hide' }); if (r && r.catch) r.catch(function () { d.getElementById('status').textContent = '전체화면을 실행할 수 없습니다.'; }); }
+      else { d.getElementById('status').textContent = '이 브라우저는 전체화면을 지원하지 않습니다.'; }
+    } catch (e) { d.getElementById('status').textContent = '전체화면 전환에 실패했습니다.'; }
   });
   d.addEventListener('fullscreenchange', label); d.addEventListener('webkitfullscreenchange', label);
 })();
 </script>
-</body></html>
-
 </body></html>

@@ -330,13 +330,39 @@
     }
     e.strokes = strokesNorm; e.n++; e.t = Date.now(); symSave();
   }
-  function matchSymbols(z, ratio) {
+  // Direction and turning features, normalized by total stroke length.
+  function strokeFeatures(strokes) {
+    if(!Array.isArray(strokes)||!strokes.length)return null;
+    var h=Array(8).fill(0),turn=0,len=0,count=0;
+    strokes.forEach(function(st){
+      var p=st.p||[],prev=null;
+      if(p.length>1)count++;
+      for(var i=1;i<p.length;i++){
+        var dx=p[i][0]-p[i-1][0],dy=p[i][1]-p[i-1][1],d=Math.hypot(dx,dy);
+        if(d<.005)continue;
+        var a=Math.atan2(dy,dx),k=Math.round(a*4/Math.PI+8)%8;
+        h[k]+=d;len+=d;
+        if(prev!==null)turn+=Math.abs(Math.atan2(Math.sin(a-prev),Math.cos(a-prev)));
+        prev=a;
+      }
+    });
+    return len?{h:h.map(function(x){return x/len;}),turn:turn,count:count}:null;
+  }
+  function strokeSimilarity(a,b){
+    if(!a||!b)return null;
+    var direct=0,reverse=0;
+    for(var i=0;i<8;i++){direct+=Math.min(a.h[i],b.h[i]);reverse+=Math.min(a.h[i],b.h[(i+4)%8]);}
+    return .65*Math.max(direct,reverse)+.2*Math.exp(-Math.abs(a.turn-b.turn)/Math.PI)+.15*Math.exp(-Math.abs(a.count-b.count));
+  }
+  function matchSymbols(z, ratio, strokes) {
     if (!z) return [];
-    var p = prep(z), out = [];
+    var p = prep(z), out = [], features=strokeFeatures(strokes);
     Object.keys(syms).forEach(function(k){
       var e=syms[k], best=null, variants=(e.variants||[]).concat(e.z?[e]:[]);
       variants.forEach(function(v){try{
         var score=sim(p,ratio||1,prep(unpack(v.z)),v.r||1);
+        var shape=strokeSimilarity(features,strokeFeatures(v.strokes));
+        if(shape!==null)score=.8*score+.2*shape;
         if(Number.isFinite(score)&&(!best||score>best.score))best={name:k,score:score,strokes:v.strokes||e.strokes};
       }catch(err){}});
       if(best)out.push(best);

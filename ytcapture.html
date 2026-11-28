@@ -1472,8 +1472,8 @@ if __name__ == &quot;__main__&quot;:
           var cx = (tm[0] + tm[2]) / 2, cy = (tm[1] + tm[3]) / 2;
           ops.push({ t: 'head', x: cx, y: cy, rx: hw / 2, ry: hh / 2, ov: true });
           var sw2 = Math.max(2, Math.round(hh * 0.22));
-          var sh2 = Math.min(3.2 * hh, cy - 1);
-          ops.push({ t: 'rect', x: Math.round(tm[2] - sw2), y: Math.round(cy - sh2), w: sw2, h: Math.round(sh2), ov: true });
+          var sh2 = Math.min(Math.max(3.2 * hh,1.25*gap), cy - 1);
+          ops.push({ t: 'rect', x: Math.round(cx + hw/2 - sw2), y: Math.round(cy - sh2), w: sw2, h: Math.ceil(sh2+hh*0.15), ov: true });
         } else {
           var tx = x0 + 0.6 * gap, ty = top - 2.6 * gap;
           headroom = Math.max(0, 4.3 * gap - top);
@@ -1603,7 +1603,7 @@ function scoreNormalize(g,W,H){
 }
 
 function prepRow(src,tempo,first,startBar,learn){
-  var opt={tempo:tempo||0,marker:!!first,startBar:startBar||1,learn:learn||{}};
+  var opt={tempo:tempo||0,marker:!!first&&!!tempo,startBar:startBar||1,learn:learn||{}};
   var g=scoreNormalize(grayOfCanvas(src),src.width,src.height), ops=ScoreEngine.planRedraw(g,src.width,src.height,opt);
   var meta=null; ops.forEach(function(o){ if(o.t==='meta') meta=o; });
   var pad=(meta&&meta.headroom>0)?Math.ceil(meta.headroom):0;
@@ -2306,6 +2306,7 @@ function renderRow(a,k){
   var res0=a.res; a=Object.assign({},a); a.res=Uint8Array.from(res0);
   function restore(x0,y0,x1,y1){ x0=Math.max(0,Math.floor(x0)); y0=Math.max(0,Math.floor(y0)); x1=Math.min(W-1,Math.ceil(x1)); y1=Math.min(H-1,Math.ceil(y1));
     for(var yy=y0;yy<=y1;yy++) for(var xx=x0;xx<=x1;xx++) if(g[yy*W+xx]<215) a.res[yy*W+xx]=1; }
+  ops.forEach(function(op){if((op.t==='unknown'||(op.t==='digit'&&op.low))&&op.box) restore(op.box[0],op.box[1],op.box[2],op.box[3]);});
   if(!to.tabE) ops.forEach(function(op){ if((op.t==='digit'||op.t==='unknown')&&op.box) restore(op.box[0]-1,op.box[1]-1,op.box[2]+1,op.box[3]+1); });
   if(!to.symE) (a.syms||[]).forEach(function(sy){ if(sy.x0!=null&&/rest|block|dot|tie|slide/.test(sy.t)) restore(sy.x0-1,sy.y0-1,sy.x1+1,sy.y1+1); });
   /* 같은 줄에서 거의 같은 자리에 숫자가 둘이면 (붙임줄·조각을 숫자로 한 번 더 읽은 것) 더 믿을 만한 하나만 그린다 */
@@ -2346,9 +2347,9 @@ function renderRow(a,k){
     if(op.t==='line'&&op.kind==='flag'){ if(to.flagE) drawFlag(o,op,to); return; }
     if(op.t==='line'){o.strokeStyle='#111';o.lineWidth=op.w;o.lineCap='round';o.beginPath();o.moveTo(op.x1,op.y1);o.lineTo(op.x2,op.y2);o.stroke();return;}
   });
-  ops.forEach(function(op){ if((op.t==='digit'||op.t==='unknown')&&op.box){ o.fillStyle='#fff';
-    var dw=Math.max(op.box[2]-op.box[0],a.digitH?0.62*a.digitH*Math.max(1,to.ts):0)*(op.s&&op.s.length>1?1.15:1), cxx=(op.box[0]+op.box[2])/2, dh=Math.max(op.box[3]-op.box[1],(a.digitH||0)*Math.max(1,to.ts));
-    o.fillRect(cxx-dw/2-2,op.y-dh/2+1,dw+4,dh-2); } });
+  ops.forEach(function(op){ if(digitSure(op)&&to.tabE&&!op._dup&&op.box){ o.fillStyle='#fff';
+    var dw=op.box[2]-op.box[0]+1, dh=op.box[3]-op.box[1]+1;
+    o.fillRect(op.box[0],op.box[1],dw,dh); } });
   o.setTransform(1,0,0,1,0,0); o.drawImage(big,0,PY); o.setTransform(k,0,0,k,0,PY);
   ops.forEach(function(op){
     if(op.t==='head'){o.fillStyle='#111';o.beginPath();o.ellipse(op.x,op.y,op.rx,op.ry,-0.3,0,2*Math.PI);o.fill();return;}
@@ -2407,6 +2408,10 @@ function renderRow(a,k){
       o.fillStyle='#fff';o.fillRect(x,y,right-x,bottom-y);
       o.imageSmoothingEnabled=true;o.imageSmoothingQuality='high';
       o.drawImage(original,x,y,right-x,bottom-y,x,y,right-x,bottom-y);
+      // 원본을 보존하되 배경의 회색 잡티만 제거하고 검은 획을 선명하게 한다.
+      var sx=Math.max(0,Math.floor(x*k)),sy=Math.max(0,Math.floor(y*k+PY)),ex=Math.min(out.width,Math.ceil(right*k)),ey=Math.min(out.height,Math.ceil(bottom*k+PY));
+      if(ex>sx&&ey>sy){var im=o.getImageData(sx,sy,ex-sx,ey-sy), dd=im.data;for(var ii=0;ii<dd.length;ii+=4){var v=.299*dd[ii]+.587*dd[ii+1]+.114*dd[ii+2];v=Math.max(0,Math.min(255,(v-35)*255/200));dd[ii]=dd[ii+1]=dd[ii+2]=v;}o.putImageData(im,sx,sy);}
+
     });
   }
   o.setTransform(1,0,0,1,0,0);
@@ -2902,7 +2907,7 @@ function redrawAllAsync(rows,onStep,onAna){
     voteChords(as);
     try{ rebuildErased(as); }catch(e){ if(typeof console!=='undefined') console.warn(e); }
     try{ riffFill(as); }catch(e){ if(typeof console!=='undefined') console.warn(e); }
-    try{ digitChordPrior(as); }catch(e){ if(typeof console!=='undefined') console.warn(e); }
+    /* 코드 구성음만으로 실제 프렛 숫자를 바꾸지 않는다. */
     try{ crossLineVote(as); }catch(e){}
     fixLyrics(as,(document.getElementById('lyricFix')||{value:''}).value);
     as.forEach(function(a){ if(a){ a.texts=a.texts.filter(function(x){return !!x.s;}); applyTextCover(a); } });

@@ -2215,7 +2215,29 @@ function classifySyms(a){
         var hs=Math.max(2,Math.round(0.22*g)), dense=0;
         for(var hy=b[1];hy<=b[3]-hs;hy++) for(var hx=b[0];hx<=b[2]-hs;hx++){ var nn=0; for(var u1=0;u1<hs;u1++) for(var u2=0;u2<hs;u2++) if(a.g[(hy+u1)*W+hx+u2]<150) nn++; if(nn>=0.8*hs*hs){ dense=1; break; } if(dense) break; }
         if(!dense) return;
-        sym={t:q>=2?'rest4':'rest8'};
+        // 오선의 잉크를 제외하고 쉼표의 실제 획 방향을 비교한다.
+        var centers=[], staffYs=a.ops.filter(function(o){return o.kind==='staff';}).map(function(o){return o.c;});
+        var cleanInk=0, cleanTop=0;
+        for(var ry=b[1];ry<=b[3];ry++){
+          if(staffYs.some(function(v){return Math.abs(v-ry)<=Math.max(0.55,0.07*g);})) continue;
+          var sumX=0,nX=0;
+          for(var rx=b[0];rx<=b[2];rx++) if(a.g[ry*W+rx]<170){sumX+=rx;nX++;}
+          if(nX){centers.push(sumX/nX);cleanInk+=nX;if(ry<(b[1]+b[3])/2)cleanTop+=nX;}
+        }
+        var turns=0, dir=0, pivot=centers[0], extreme=pivot, tol=Math.max(0.65,0.12*g);
+        for(var ci=1;ci<centers.length;ci++){
+          var cv=centers[ci];
+          if(!dir){if(Math.abs(cv-pivot)>=tol){dir=cv>pivot?1:-1;extreme=cv;}}
+          else if((cv-extreme)*dir>0){extreme=cv;}
+          else if((extreme-cv)*dir>=tol){turns++;dir=-dir;extreme=cv;}
+        }
+        var topRatio=cleanInk?cleanTop/cleanInk:0.5;
+        // 4분쉼표는 방향 전환이 반복된다. 8분쉼표는 머리에서 한 방향으로 내려간다.
+        // 근거가 부족하면 원본 잉크를 남겨 잘못된 쉼표로 바꾸지 않는다.
+        if(centers.length>=4&&turns>=2) sym={t:'rest4'};
+        else if(centers.length>=4&&turns<=1&&topRatio>=0.57&&h<1.85&&q<=1) sym={t:'rest8'};
+        else if(centers.length>=4&&q===3&&turns>=1) sym={t:'rest4'};
+        else return;
       }
       else if(w<=0.4&&h<=0.4&&d>=0.55&&Math.abs(w-h)<=0.2){                               // 점 (오선 칸 안에만. 줄 위의 점은 기둥·오선 찌꺼기)
         var cyd=(b[1]+b[3])/2, onLine=a.ops.some(function(o){ return o.kind==='staff'&&Math.abs(o.c-cyd)<0.22*g; });

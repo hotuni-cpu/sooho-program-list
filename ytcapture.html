@@ -205,8 +205,8 @@
       <label class="chk"><input type="checkbox" id="fix">악보 다듬기 (흐린 오선 잇기·얼룩 지우기)</label>
       <label class="chk" hidden><input type="checkbox" id="enh" checked>선명화 + 4배 업스케일 (영상 원본 해상도로 캡처, PDF 해상도 상향)</label>
       <label class="chk">템포 ♩= <input type="number" id="tempo" min="20" max="300" placeholder="예: 136" style="width:90px"> (첫 줄 앞에 음표와 함께 그림, 비우면 안 그림)</label>
-      <label class="chk"><input type="checkbox" id="redraw">엔진으로 다시 그리기 (오선·마디선·빔·기둥·탭 숫자를 새로 그리고, 코드·가사는 아래 글자체로 다시 씀. 끄면 원본 캡처 그대로)</label>
-      <label class="chk"><input type="checkbox" id="safeMusic" checked>악보 기호 원본 보호 (TAB 숫자·쉼표·붙임줄·리듬·오선 보존, 해당 항목의 새 글꼴 설정은 적용하지 않음)</label><div class="fontopt">
+      <label class="chk"><input type="checkbox" id="redraw" checked>엔진으로 다시 그리기 (오선·마디선·빔·기둥·탭 숫자를 새로 그리고, 코드·가사는 아래 글자체로 다시 씀. 끄면 원본 캡처 그대로)</label>
+      <label class="chk"><input type="checkbox" id="safeMusic" checked>정밀 모드: 원본 기호 보호 + 확실한 TAB 숫자만 다시 쓰기 (쉼표·붙임줄·리듬·오선 유지)</label><div class="fontopt">
         <div id="engOff" class="engoff" hidden>⚠ <b>엔진으로 다시 그리기가 꺼져 있어요.</b> 지금은 원본 캡처를 그대로 써서 아래 표의 설정(크기·굵기·색·글자체)이 하나도 적용되지 않아요.
           <button type="button" id="engOn">엔진 켜기</button></div>
         <div class="fo-wrap"><table class="fo-tab">
@@ -1229,7 +1229,7 @@ if __name__ == &quot;__main__&quot;:
     var x0 = Math.min.apply(null, staff.map(function (b) { return b.x0; }));
     var x1 = Math.max.apply(null, staff.map(function (b) { return b.x1; }));
     var nol = Uint8Array.from(dark);
-    var hw = Math.max(3, Math.trunc(gap * 0.1));
+    var hw = Math.max(1, Math.round(gap * 0.09));
     ys.forEach(function (y) {
       for (var yy = Math.trunc(y) - hw; yy <= Math.trunc(y) + hw; yy++) {
         if (yy < 0 || yy >= H) continue;
@@ -1239,18 +1239,18 @@ if __name__ == &quot;__main__&quot;:
       }
     });
     var reg0 = Math.max(0, Math.trunc(top - gap * 0.7)), reg1 = Math.min(H, Math.trunc(bot + gap * 0.7));
-    var T = Math.max(4, Math.round(gap * 0.13));
+    var T = Math.max(1, Math.round(gap * 0.12));
     var sw = x1 - x0, sh = reg1 - reg0;
     if (sw <= 0 || sh <= 0) return { cands: [], gap: gap };
     var sub = new Uint8Array(sw * sh);
     for (var y = 0; y < sh; y++) for (var x = 0; x < sw; x++) sub[y * sw + x] = nol[(reg0 + y) * W + (x0 + x)];
     // 세로 방향 팽창 (높이 T+3, 너비 1)
-    var dil = dilate(sub, sw, sh, T + 3, 1);
+    var dil = dilate(sub, sw, sh, T + 2, 1);
     var comps = components(dil, sw, sh, 0, 0);
     var out = [];
     comps.forEach(function (c) {
       var h = c.y1 - c.y0, w = c.x1 - c.x0;
-      if (h < gap * 0.45 || h > gap * 1.6 || w < 4 || w > gap * 2.6) return;
+      if (h < gap * 0.40 || h > gap * 1.6 || w < Math.max(2,gap*0.18) || w > gap * 2.6) return;
       var cy = reg0 + (c.y0 + c.y1) / 2;
       if (!(top - gap * 0.35 <= cy && cy <= bot + gap * 0.35)) return;
       var minx = 1e9, maxx = -1, miny = 1e9, maxy = -1, cnt = 0;
@@ -1493,7 +1493,7 @@ if __name__ == &quot;__main__&quot;:
       var sub = new Uint8Array(ww * hh);
       for (var yy = 0; yy < hh; yy++) for (var xx = 0; xx < ww; xx++) sub[yy * ww + xx] = fsr.dark[(gy0 + yy) * W + gx0 + xx];
       var lines = opening(sub, ww, hh, 1, Math.trunc(1.2 * gap));
-      var dl = crossDilate(lines, ww, hh, 1);
+      var dl = lines; // 수직 팽창으로 숫자의 가운데 획을 지우지 않는다
       var d2 = new Uint8Array(ww * hh);
       for (var k = 0; k < d2.length; k++) d2[k] = sub[k] && !dl[k] ? 1 : 0;
       var local = st.map(function (b) { return { c: b.c - gy0, x0: b.x0 - gx0, x1: b.x1 - gx0 }; });
@@ -2411,6 +2411,17 @@ function renderRow(a,k){
       // 원본을 보존하되 배경의 회색 잡티만 제거하고 검은 획을 선명하게 한다.
       var sx=Math.max(0,Math.floor(x*k)),sy=Math.max(0,Math.floor(y*k+PY)),ex=Math.min(out.width,Math.ceil(right*k)),ey=Math.min(out.height,Math.ceil(bottom*k+PY));
       if(ex>sx&&ey>sy){var im=o.getImageData(sx,sy,ex-sx,ey-sy), dd=im.data;for(var ii=0;ii<dd.length;ii+=4){var v=.299*dd[ii]+.587*dd[ii+1]+.114*dd[ii+2];v=Math.max(0,Math.min(255,(v-35)*255/200));dd[ii]=dd[ii+1]=dd[ii+2]=v;}o.putImageData(im,sx,sy);}
+      // 확실한 숫자만 원본 위에서 국소 교체한다. 인접 붙임줄은 절대 지우지 않는다.
+      if(to.tabE) ops.forEach(function(d){
+        if(!digitSure(d)||d._dup||!d.box||d.guessed||d.rebuilt||d.riffFilled||!/^\d{1,2}$/.test(d.s)||!(d._agree||d.score>=0.85))return;
+        var b=d.box, dh=b[3]-b[1]+1,dw=b[2]-b[0]+1;
+        if(d.x<x||d.x>right||d.y<st.top-.35*st.gap||d.y>st.bot+.35*st.gap||dh<.4*st.gap||dh>1.2*st.gap||dw<2)return;
+        if((a.syms||[]).some(function(t){return /tie|slide|rest/.test(t.t)&&t.x0<=b[2]+1&&t.x1>=b[0]-1&&t.y0<=b[3]+1&&t.y1>=b[1]-1;}))return;
+        // 숫자 양옆에 붙임줄 또는 다른 잉크가 있는 경우 원본 유지.
+        var near=false;for(var yy=Math.max(0,b[1]);yy<=Math.min(H-1,b[3]+1);yy++){if(Math.abs(yy-d.y)<.18*st.gap)continue;for(var xx=Math.max(0,b[0]-2);xx<=Math.min(W-1,b[2]+2);xx++){if(xx>=b[0]&&xx<=b[2])continue;if(g[yy*W+xx]<150)near=true;}}
+        if(near)return;
+        o.save();o.beginPath();o.rect(b[0],b[1],dw,dh);o.clip();o.fillStyle='#fff';o.fillRect(b[0],b[1],dw,dh);o.fillStyle=to.tc||'#111';o.textAlign='center';o.textBaseline='middle';var fs=Math.max(3,dh*1.18*Math.min(1,to.ts));o.font=(to.tw>=700?'bold ':'normal ')+fs+'px Arial,sans-serif';o.fillText(d.s,(b[0]+b[2])/2,(b[1]+b[3])/2,dw);o.restore();
+      });
 
     });
   }
@@ -2905,10 +2916,10 @@ function redrawAllAsync(rows,onStep,onAna){
   });
   return chain.then(function(){ return digitConsensus(as); }).then(function(){
     voteChords(as);
-    try{ rebuildErased(as); }catch(e){ if(typeof console!=='undefined') console.warn(e); }
-    try{ riffFill(as); }catch(e){ if(typeof console!=='undefined') console.warn(e); }
+    /* 불확실한 조각에서 음을 추측하여 생성하지 않는다. */
+    /* 반복 마디를 근거로 음을 삽입하지 않는다. */
     /* 코드 구성음만으로 실제 프렛 숫자를 바꾸지 않는다. */
-    try{ crossLineVote(as); }catch(e){}
+    /* 다른 줄의 음으로 현재 프렛을 덮어쓰지 않는다. */
     fixLyrics(as,(document.getElementById('lyricFix')||{value:''}).value);
     as.forEach(function(a){ if(a){ a.texts=a.texts.filter(function(x){return !!x.s;}); applyTextCover(a); } });
     return Promise.all(as.map(function(a){ return a?fontsFor(a):null; }));
@@ -3781,11 +3792,11 @@ function scHeaderEnd(a,b,w,h){
     pg.forEach(function(c,i){
       var W=Math.min(1240,c.width), H=Math.round(c.height*W/c.width), t=document.createElement('canvas'); t.width=W; t.height=H;
       var x=t.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(c,0,0,W,H);
-      var im=document.createElement('img'); im.src=t.toDataURL('image/jpeg',0.85); im.alt=(i+1)+'쪽'; box.appendChild(im);
+      var im=document.createElement('img'); im.src=t.toDataURL('image/png'); im.alt=(i+1)+'쪽'; box.appendChild(im);
     });
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if(!$('redraw').checked){ info.innerHTML=''; var sp=document.createElement('span'); sp.style.color='#c62828'; sp.style.fontWeight='700'; sp.textContent=pg.length+'쪽 · '+hm+'에 그림 · ⚠ 엔진 꺼짐: 원본 캡처 그대로 (TAB 숫자·코드·가사 설정이 적용되지 않음)'; info.appendChild(sp); return; }
-    if($('safeMusic').checked){info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 악보 기호 원본 보호 적용 (숫자·쉼표·붙임줄·리듬·오선)';return;}
+    if($('safeMusic').checked){info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 정밀 모드 적용 (확실한 숫자만 교체, 나머지 기호 보호)';return;}
     info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 적용: TAB '+(to.tabE?Math.round(to.ts*100)+'%':'원본')+', 코드 '+(to.cf!=='orig'?Math.round(to.cs*100)+'%':'원본')+', 가사 '+(to.lf!=='orig'?Math.round(to.ls*100)+'%':'원본')+' · 설정을 바꾸면 자동으로 다시 그려요';
   }
   var pvTimer=null, pvBusy=false, pvAgain=false;
@@ -3818,7 +3829,7 @@ function scHeaderEnd(a,b,w,h){
     S.fbRows=[]; if($('redraw').checked) rowsR.forEach(function(r,i){ if(r&&r.fallback) S.fbRows.push(i+1); });
     var longs=longCanvases(rowsR), pages=pdfPages(rowsR,$('enh').checked), files=[], jpegs=[];
     var chain=Promise.resolve();
-    pages.forEach(function(p){chain=chain.then(function(){return toBlob(p,'image/jpeg',0.93).then(u8).then(function(d){jpegs.push({w:p.width,h:p.height,data:d});});});});
+    pages.forEach(function(p){chain=chain.then(function(){return toBlob(p,'image/jpeg',0.99).then(u8).then(function(d){jpegs.push({w:p.width,h:p.height,data:d});});});});
     longs.forEach(function(c,i){chain=chain.then(function(){return toBlob(c,'image/png').then(function(b){files.push({name:baseName()+(longs.length>1?('_'+(i+1)):'')+'.png',blob:b,long:true});});});});
     S.shots.forEach(function(s,i){chain=chain.then(function(){return (s.blob?Promise.resolve(s.blob):toBlob(s.canvas,'image/png')).then(function(b){ s.blob=b;
       var m=Math.floor(s.t/60),ss=Math.floor(s.t%60);

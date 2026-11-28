@@ -79,7 +79,7 @@
     var p = prep(z), r = ratio || 1, now = Date.now(), hit = null;
     for (var i = samples.length - 1; i >= 0; i--) {
       var s = samples[i], v = sim(p, r, { z: s.z, n: s.zn }, s.r);
-      if (v >= 0.985) {
+      if (v >= 0.985 && ((s.l.match(/^[A-Z]:/) || [''])[0] === (label.match(/^[A-Z]:/) || [''])[0])) {
         if (s.l === label) { if (!hit) hit = s; }
         else samples.splice(i, 1);
       }
@@ -118,7 +118,7 @@
     var a = Object.keys(best).map(function (l) { return [l, best[l]]; }).sort(function (x, y) { return y[1] - x[1]; });
     if (!a.length) return null;
     if (ns) a = a.map(function (x) { return [x[0].slice(ns.length), x[1]]; });
-    return { label: a[0][0], score: a[0][1], margin: a[0][1] - (a[1] ? a[1][1] : 0), votes: votes[a[0][0]] || 0, rival: a[1] ? a[1][0] : null };
+    return { label: a[0][0], score: a[0][1], margin: a[0][1] - (a[1] ? a[1][1] : 0), votes: votes[(ns || '') + a[0][0]] || 0, rival: a[1] ? a[1][0] : null };
   }
   function ratioOf(d) { var b = d.box; return b ? (b[2] - b[0] + 1) / (b[3] - b[1] + 1) : 1; }
 
@@ -427,6 +427,25 @@
       });
       try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
     }
+    // Restore exported song, lyric and symbol memory without overwriting newer local answers.
+    if (o && o.lyric && o.lyric.mem) {
+      ly.mem = ly.mem || {};
+      Object.keys(o.lyric.mem).forEach(function (k) {
+        if (!Object.prototype.hasOwnProperty.call(ly.mem, k) && k !== '__proto__' && k !== 'constructor' && k !== 'prototype' && typeof o.lyric.mem[k] === 'string') ly.mem[k] = o.lyric.mem[k];
+      });
+      try { localStorage.setItem(LYKEY, JSON.stringify(ly)); } catch (e) {}
+    }
+    function mergeRecords(target, incoming, key) {
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return;
+      Object.keys(incoming).forEach(function (k) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+        var v = incoming[k];
+        if (!v || typeof v !== 'object' || Array.isArray(v)) return;
+        if (!Object.prototype.hasOwnProperty.call(target,k) || (+v.t || 0) > (+target[k].t || 0)) target[k] = v;
+      });
+      try { localStorage.setItem(key, JSON.stringify(target)); } catch (e) {}
+    }
+    if (o) { mergeRecords(songs, o.songs, SGKEY); mergeRecords(syms, o.symbols, SYKEY); }
     add2.forEach(function (s) {
       var dup = samples.some(function (t) { return t.l === s.l && t.zs === s.zs; });
       if (!dup) samples.push(s);

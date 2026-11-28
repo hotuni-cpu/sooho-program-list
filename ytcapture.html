@@ -206,7 +206,7 @@
       <label class="chk" hidden><input type="checkbox" id="enh" checked>선명화 + 4배 업스케일 (영상 원본 해상도로 캡처, PDF 해상도 상향)</label>
       <label class="chk">템포 ♩= <input type="number" id="tempo" min="20" max="300" placeholder="예: 136" style="width:90px"> (첫 줄 앞에 음표와 함께 그림, 비우면 안 그림)</label>
       <label class="chk"><input type="checkbox" id="redraw">엔진으로 다시 그리기 (오선·마디선·빔·기둥·탭 숫자를 새로 그리고, 코드·가사는 아래 글자체로 다시 씀. 끄면 원본 캡처 그대로)</label>
-      <div class="fontopt">
+      <label class="chk"><input type="checkbox" id="safeMusic" checked>악보 기호 원본 보호 (TAB 숫자·쉼표·붙임줄·리듬·오선 보존, 해당 항목의 새 글꼴 설정은 적용하지 않음)</label><div class="fontopt">
         <div id="engOff" class="engoff" hidden>⚠ <b>엔진으로 다시 그리기가 꺼져 있어요.</b> 지금은 원본 캡처를 그대로 써서 아래 표의 설정(크기·굵기·색·글자체)이 하나도 적용되지 않아요.
           <button type="button" id="engOn">엔진 켜기</button></div>
         <div class="fo-wrap"><table class="fo-tab">
@@ -2072,7 +2072,7 @@ function analyzeRow(src,tempo,first,startBar,learn){
     else if(op.t==='rect') cov(op.x-2,op.y-2,op.x+op.w+2,op.y+op.h+2);
     else if(op.t==='line') cov(Math.min(op.x1,op.x2)-op.w,Math.min(op.y1,op.y2)-op.w,Math.max(op.x1,op.x2)+op.w,Math.max(op.y1,op.y2)+op.w);
     else if(op.t==='head') cov(op.x-op.rx-2,op.y-op.ry-2,op.x+op.rx+2,op.y+op.ry+2);
-    else if(digitSure(op)&&op.box) cov(op.box[0]-2,op.box[1]-2,op.box[2]+2,op.box[3]+2);
+    else if(digitSure(op)&&op.box) cov(op.box[0],op.box[1],op.box[2],op.box[3]);
   });
   var res=new Uint8Array(W*H);
   for(var i=0;i<W*H;i++) if(!cover[i]&&g[i]<228) res[i]=1;
@@ -2397,6 +2397,18 @@ function renderRow(a,k){
       if(mm[2]){ o.font=cwf+' '+Math.round(hh*0.6)+'px '+cf.css; fillW(o,mm[2],x,base-hh*0.4,cwv,hh); }
     }
   });
+  // 원본 보호: 악보 영역 전체를 원본에서 복원해 붙임줄과 숫자의 동시 손실을 방지한다.
+  if(document.getElementById('safeMusic').checked){
+    var original=a.pr.src;
+    a.ops.filter(function(v){return v.t==='staffinfo';}).forEach(function(st){
+      var x=Math.max(0,Math.floor(st.x0-2*st.gap)), right=Math.min(W,Math.ceil(st.x1+st.gap));
+      var y=Math.max(0,Math.floor(st.top-3*st.gap)), bottom=Math.min(H,Math.ceil(st.bot+0.7*st.gap));
+      if(right<=x||bottom<=y)return;
+      o.fillStyle='#fff';o.fillRect(x,y,right-x,bottom-y);
+      o.imageSmoothingEnabled=true;o.imageSmoothingQuality='high';
+      o.drawImage(original,x,y,right-x,bottom-y,x,y,right-x,bottom-y);
+    });
+  }
   o.setTransform(1,0,0,1,0,0);
   out.k=k; out.clean=true;
   return out;
@@ -3737,7 +3749,7 @@ function scHeaderEnd(a,b,w,h){
     });
     return pages;
   }
-  function keyNow(){ return [$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
+  function keyNow(){ return [$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
   function buildOutputs(){
     setStatus('긴 악보와 PDF를 만드는 중…',96);
     var nPer=+$('perLine').value||0, rowsC=(S.scrollHead&&!nPer)?stretchRows(S.shots):(gridRows(nPer)||makeRows().map(rowCanvas));
@@ -3768,6 +3780,7 @@ function scHeaderEnd(a,b,w,h){
     });
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if(!$('redraw').checked){ info.innerHTML=''; var sp=document.createElement('span'); sp.style.color='#c62828'; sp.style.fontWeight='700'; sp.textContent=pg.length+'쪽 · '+hm+'에 그림 · ⚠ 엔진 꺼짐: 원본 캡처 그대로 (TAB 숫자·코드·가사 설정이 적용되지 않음)'; info.appendChild(sp); return; }
+    if($('safeMusic').checked){info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 악보 기호 원본 보호 적용 (숫자·쉼표·붙임줄·리듬·오선)';return;}
     info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 적용: TAB '+(to.tabE?Math.round(to.ts*100)+'%':'원본')+', 코드 '+(to.cf!=='orig'?Math.round(to.cs*100)+'%':'원본')+', 가사 '+(to.lf!=='orig'?Math.round(to.ls*100)+'%':'원본')+' · 설정을 바꾸면 자동으로 다시 그려요';
   }
   var pvTimer=null, pvBusy=false, pvAgain=false;
@@ -3786,7 +3799,7 @@ function scHeaderEnd(a,b,w,h){
     if(!$('redraw').checked&&id&&id!=='redraw'&&id!=='title'&&id!=='artist'&&id!=='showTitle'&&id!=='showArtist'&&id!=='perLine'&&id!=='enh'){
       setStatus('⚠ 엔진으로 다시 그리기가 꺼져 있어서 이 설정은 적용되지 않아요. 빨간 칸의 [엔진 켜기]를 누르세요'); $('engOff').scrollIntoView({block:'center',behavior:'smooth'}); return; }
     clearTimeout(pvTimer); pvTimer=setTimeout(refreshPreview,600); }
-  ['tabSize','tabWeight','tabColor','tabEng','chordFont','chordSize','chordWeight','chordColor','chordEng','lyricFont','lyricSize','lyricWeight','lyricColor','lyricEng',
+  ['safeMusic','tabSize','tabWeight','tabColor','tabEng','chordFont','chordSize','chordWeight','chordColor','chordEng','lyricFont','lyricSize','lyricWeight','lyricColor','lyricEng',
    'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist'].forEach(function(id){
     var e=$(id); if(!e) return; e.addEventListener('change',schedulePreview); if(e.type==='range') e.addEventListener('input',schedulePreview); });
   $('lyricFix').addEventListener('change',schedulePreview);

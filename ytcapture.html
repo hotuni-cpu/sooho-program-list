@@ -4471,7 +4471,7 @@ function scHeaderEnd(a,b,w,h){
       if(t.kind==='lyric'&&t.value&&!t.lyFixed){var f=L.lyricFix(t.value);if(f!==t.value){t.lyOrig=t.value;t.value=f;}t.lyFixed=true;}
       if((t.kind==='chord'||t.section)&&!t.value){try{var c=chordZ(q,t.box),m=L.match(c.z,c.r,t.section?'S:':'C:');if(m&&(m.score>=.95||(m.score>=.93&&m.margin>=.03))){if(m.label===L.DEL)t.deleted=true;else{t.value=m.label;t.learned=true;}}}catch(e){}}
       // 가사 칸: 전에 확정한 답이 있으면 그대로 (다시 묻지 않음)
-      if(t.kind==='lyric'&&!t.section){if(t.raw==null)t.raw=t.lyOrig||t.value||'';}
+      if(t.kind==='lyric'&&!t.section){if(t.raw==null)t.raw=t.lyOrig||t.value||'';var recalled=t.raw&&L.lyricRecall(t.raw);if(recalled&&String(t.raw).replace(/\s+/g,'').length>=2){t.value=recalled;t.confirmed=true;t.qAsked=true;t.learned=true;}}
     });q.model.texts=q.model.texts.filter(function(t){return !t.deleted;});});
     var sl=songTextApply(items);if(sl)S.learnInfo=(S.learnInfo?S.learnInfo+' · ':'')+'이 곡에서 답한 가사·글자 '+sl+'줄';
   }

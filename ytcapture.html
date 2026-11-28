@@ -117,7 +117,7 @@
 </style></head><body>
 <div class="wrap">
   <a class="back" href="index.html">← 프로그램 리스트</a>
-  <h1>📼 유튜브 악보 캡처</h1>
+  <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">V3.0.0</small></h1>
   <p class="lead">받아 둔 악보 영상을 넣고 <b>악보로 전환</b>을 누르면, 아래쪽 악보가 바뀔 때마다 캡처해서 긴 악보와 PDF로 만들어요.</p>
 
   <section class="card yt" id="ytCard">
@@ -202,7 +202,21 @@
     </div>
     <div>
       <label class="chk" hidden><input type="checkbox" id="rmcol" checked>진행 표시(빨간·파란 커서) 지우기</label>
-      <label class="chk"><input type="checkbox" id="fix">악보 다듬기 (흐린 오선 잇기·얼룩 지우기)</label>
+      <div id="v3Panel" style="padding:12px;margin:10px 0;border:1px solid #b9c9d5;border-radius:12px;background:#f6f9fb">
+<b>악보 인식 엔진</b>
+<select id="v3Mode" style="width:100%;margin:7px 0;padding:8px"><option value="v3" selected>V3 — 새 TAB 인식 엔진 (권장)</option><option value="legacy">V2 — 이전 엔진 / 글꼴 설정</option><option value="original">원본 — 캡처 그대로</option></select>
+<div id="v3Options">
+<label class="chk"><input type="checkbox" id="v3Digits" checked>TAB 숫자 새로 쓰기</label>
+<label class="chk"><input type="checkbox" id="v3Symbols" checked>쉼표·연결 곡선 복원</label>
+<label class="chk"><input type="checkbox" id="v3Lines" checked>TAB 선 정리</label>
+<label class="chk"><input type="checkbox" id="v3Rhythm" checked>음표 기둥·빔 복원</label>
+<label class="chk"><input type="checkbox" id="v3OCR" checked>OCR 교차 확인 (처음엔 로딩 필요)</label>
+<label class="chk">템포 BPM <input id="v3Bpm" type="number" min="20" max="300" placeholder="자동" style="width:90px"></label>
+<p class="muted" style="margin:6px 0">V3는 원본 획을 보존한 채 검증된 숫자와 기호를 다시 그립니다. 코드·가사는 원본 유지. 기존에 저장된 손상된 캡처는 원본 영상에서 다시 캡처하세요.</p>
+</div>
+<label class="chk" style="display:block;margin-top:8px">악보 사진으로 직접 시험하기 <input id="v3Image" type="file" accept="image/*" multiple style="max-width:100%"></label>
+</div>
+<label class="chk"><input type="checkbox" id="fix">악보 다듬기 (흐린 오선 잇기·얼룩 지우기)</label>
       <label class="chk" hidden><input type="checkbox" id="enh" checked>선명화 + 4배 업스케일 (영상 원본 해상도로 캡처, PDF 해상도 상향)</label>
       <label class="chk">템포 ♩= <input type="number" id="tempo" min="20" max="300" placeholder="예: 136" style="width:90px"> (첫 줄 앞에 음표와 함께 그림, 비우면 안 그림)</label>
       <label class="chk"><input type="checkbox" id="redraw" checked>엔진으로 다시 그리기 (오선·마디선·빔·기둥·탭 숫자를 새로 그리고, 코드·가사는 아래 글자체로 다시 씀. 끄면 원본 캡처 그대로)</label>
@@ -255,6 +269,11 @@
       </span></div>
     <div class="muted" id="pvInfo" style="font-size:13px;margin:-2px 0 6px"></div>
     <div id="pv"><div class="empty">악보로 전환하면 여기에 완성된 악보가 보여요</div></div>
+<details id="v3Compare" hidden style="margin-top:12px" open><summary><b>V3 원본 / 변환 비교 및 교정</b></summary>
+<div class="row" style="flex-wrap:wrap;gap:8px;margin:8px 0"><select id="v3Row" aria-label="비교할 악보 줄"></select><button id="v3Edit" type="button">선택 영역 교정</button><button id="v3Undo" type="button">마지막 교정 취소</button></div>
+<p class="muted" id="v3Stats"></p><div id="v3Pair" style="display:grid;gap:10px"></div>
+<p class="muted">원본은 변경하지 않습니다. 교정 내용은 현재 마디 배치에만 적용되며 PDF에도 반영됩니다.</p>
+</details>
   </section>
 
   <section class="card">
@@ -2932,6 +2951,7 @@ function redrawAllAsync(rows,onStep,onAna){
   });
 }
 </script>
+<script src="score-v3.js?v=3.0.0"></script>
 <script>
 /*ENGINE-START*/
 var CHANGE_TH=0.22, STABLE_TH=0.08, STABLE_COUNT=2, MIN_INK=0.004, STEP=0.25, BR=195;
@@ -3124,7 +3144,7 @@ function makePdfParts(jpegs){ /* jpegs: [{w,h,data:Uint8Array}] A4 한 쪽에 �
     obj(pg,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im'+i+' '+im+' 0 R >> >> /Contents '+ct+' 0 R >>');
     obj(ct,'<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream');
     offs[im]=len;
-    push(im+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+j.w+' /Height '+j.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+j.data.length+' >>\nstream\n');
+    push(im+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+j.w+' /Height '+j.h+' /ColorSpace /'+(j.gray?'DeviceGray':'DeviceRGB')+' /BitsPerComponent 8 /Filter /'+(j.flate?'FlateDecode':'DCTDecode')+' /Length '+j.data.length+' >>\nstream\n');
     push(j.data); push('\nendstream\nendobj\n');
   });
   var max=2+3*n, xo=len, s='xref\n0 '+(max+1)+'\n0000000000 65535 f \n';
@@ -3199,7 +3219,7 @@ function scHeaderEnd(a,b,w,h){
 
 {
   var $=function(id){return document.getElementById(id);};
-  var S={file:null,title:'',shots:[],busy:false,stop:false,dir:null,outputs:null};
+  var S={file:null,title:'',shots:[],busy:false,stop:false,dir:null,outputs:null,v3Edits:{},v3Rows:[],v3EditVer:0,v3RawCapture:false};
   var vid=document.createElement('video'); vid.muted=true; vid.playsInline=true; vid.preload='auto';
   var work=document.createElement('canvas'), wctx=work.getContext('2d',{willReadFrequently:true});
 
@@ -3210,8 +3230,8 @@ function scHeaderEnd(a,b,w,h){
   function reEnable(){ if(S.file&&!S.busy){$('go').disabled=false; setStatus('설정이 바뀌었어요. 다시 캡처하려면 [악보로 전환]을 누르세요');} }
   $('rmcol').addEventListener('change',function(){lsSet('rmcol',this.checked);reEnable();});
   $('manual').addEventListener('change',function(){lsSet('manual',this.checked);reEnable();});
-  $('fix').checked=true; $('enh').checked=true; $('fix').addEventListener('change',function(){lsSet('fix',this.checked);reEnable();});
-  $('perLine').value=String(lsGet('perLine',0));
+  $('fix').checked=lsGet('fix',false); $('enh').checked=true; $('fix').addEventListener('change',function(){lsSet('fix',this.checked);reEnable();});
+  $('perLine').value=String(lsGet('v3LayoutInit',false)?lsGet('perLine',0):0); lsSet('v3LayoutInit',true); lsSet('perLine',+$('perLine').value);
   $('perLine').addEventListener('change',function(){lsSet('perLine',+this.value);});
   $('tempo').value=lsGet('tempo','')||''; $('tempo').addEventListener('change',function(){lsSet('tempo',this.value);});
   (function(){
@@ -3343,13 +3363,13 @@ function scHeaderEnd(a,b,w,h){
     var list=[], chain=Promise.resolve();
     S.shots.forEach(function(s){chain=chain.then(function(){return toBlob(s.canvas,'image/png').then(function(b){list.push({png:b,t:s.t});});});});
     return chain.then(function(){
-      return idbPut('last',{name:S.file?S.file.name:'',title:$('title').value,artist:$('artist').value,scrollHead:S.scrollHead||0,shots:list,when:Date.now()});
+      return idbPut('last',{name:S.file?S.file.name:'',title:$('title').value,artist:$('artist').value,scrollHead:S.scrollHead||0,shots:list,v3Edits:S.v3Edits,v3RawCapture:S.v3RawCapture,when:Date.now()});
     }).catch(function(){});
   }
   function loadLast(){
     return idbGet('last').then(function(L){
       if(!L||!L.shots||!L.shots.length||S.busy||S.shots.length)return;
-      S.scrollHead=L.scrollHead||0; detectBars.narrow=!!L.scrollHead; S.title=L.title||'';
+      S.scrollHead=L.scrollHead||0; detectBars.narrow=!!L.scrollHead; S.title=L.title||''; S.v3Edits=L.v3Edits||{}; S.v3RawCapture=!!L.v3RawCapture;
       if(!$('title').value)$('title').value=L.title||''; if(!$('artist').value)$('artist').value=L.artist||'';
       var chain=Promise.resolve();
       L.shots.forEach(function(it){chain=chain.then(function(){
@@ -3366,7 +3386,7 @@ function scHeaderEnd(a,b,w,h){
         var nb=0; S.shots.forEach(function(s){nb+=s.pieces.length;});
         lockSave(false);
         var nm=L.name?(' ('+L.name+')'):'';
-        setStatus('지난번에 캡처한 악보 '+S.shots.length+'장을 불러왔어요'+nm+'. 바로 [PDF로 저장]할 수 있어요',100);
+        setStatus('지난번에 캡처한 악보 '+S.shots.length+'장을 불러왔어요'+nm+(S.v3RawCapture?'. V3로 다시 그릴 수 있어요.':'. 이전 엔진으로 손상된 획은 원본 영상을 다시 캡처해야 합니다.'),100);
       });
     }).catch(function(){});
   }
@@ -3474,7 +3494,7 @@ function scHeaderEnd(a,b,w,h){
     }
     var bars=detectBars(img.data,w,h);
     if(bars&&S.scrollHead){bars.head=S.scrollHead+1;}
-    if($('fix').checked) repairStrip(img.data,w,h,bars);
+    if($('v3Mode').value==='legacy'&&$('fix').checked) repairStrip(img.data,w,h,bars);
     var c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').putImageData(img,0,0);
     S.shots.push({canvas:c,t:t,bars:bars,pieces:measurePieces(bars,w),staffCol:bars?findStaffCol(img.data,w,h,bars):null});
     showShot(c,t);
@@ -3484,7 +3504,7 @@ function scHeaderEnd(a,b,w,h){
     var d=document.createElement('div'); d.className='shot';
     var p=document.createElement('p'); p.className='t'; p.textContent=S.shots.length+'번  ('+fmt(t)+')';
     d.appendChild(p); d.appendChild(c); box.appendChild(d);
-    var edit=document.createElement('button'); edit.type='button'; edit.textContent='속도 음표·숫자 교정'; d.insertBefore(edit,c);
+    var edit=document.createElement('button'); edit.type='button'; edit.textContent='속도 음표·숫자 교정 (V2)'; edit.className='v3LegacyEdit'; edit.hidden=$('v3Mode').value!=='legacy'; d.insertBefore(edit,c);
     edit.addEventListener('click',function(){
       if(S.busy){setStatus('캡처가 끝난 뒤 교정하세요');return;}
       var dlg=document.createElement('dialog'); dlg.style.cssText='width:min(95vw,1000px);max-height:90vh;overflow:auto;border:1px solid #aaa;border-radius:12px';
@@ -3745,7 +3765,7 @@ function scHeaderEnd(a,b,w,h){
     return sharpenCanvas(u,1.2);
   }
   function pdfPages(rowsC,enh){
-    var Q=3, PW=1240*Q,PH=1754*Q,M=60*Q,GAP=18*Q,U=PW-2*M, pages=[], c, x, y;
+    var Q=$('v3Mode').value==='v3'?2:3, PW=1240*Q,PH=1754*Q,M=60*Q,GAP=18*Q,U=PW-2*M, pages=[], c, x, y;
     var FONT='"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif';
     var title=$('title').value.trim()||S.title, artist=$('artist').value.trim();
     var maxW=0; rowsC.forEach(function(r){maxW=Math.max(maxW,r.width/(r.k||1));});
@@ -3760,15 +3780,156 @@ function scHeaderEnd(a,b,w,h){
     x.textAlign='left'; y+=14*Q; x.imageSmoothingQuality='high';
     rowsC.forEach(function(r){
       var w=Math.round(r.width/(r.k||1)*sc), h=Math.round(r.height/(r.k||1)*sc);
+      if(h>PH-2*M){w=Math.round(w*(PH-2*M)/h);h=PH-2*M;}
       if(y+h>PH-M){np();}
       x.drawImage(enh&&!r.clean?enhanceRow(r):r,M,y,w,h); y+=h+GAP;
     });
     return pages;
   }
-  function keyNow(){ return [$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
+  function keyNow(){ return [$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
+
+  // V3 is a separate recognition pipeline. Never alter the capture canvas.
+  function v3PdfRaster(p){
+    function jpeg(){return toBlob(p,'image/jpeg',0.99).then(u8).then(function(d){return {w:p.width,h:p.height,data:d};});}
+    if($('v3Mode').value!=='v3'||typeof CompressionStream==='undefined')return jpeg();
+    return Promise.resolve().then(function(){
+      var rgb=p.getContext('2d').getImageData(0,0,p.width,p.height).data, g=new Uint8Array(p.width*p.height);
+      for(var i=0,j=0;i<g.length;i++,j+=4)g[i]=Math.round(.299*rgb[j]+.587*rgb[j+1]+.114*rgb[j+2]);
+      return new Response(new Blob([g]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer().then(function(b){return {w:p.width,h:p.height,data:new Uint8Array(b),gray:true,flate:true};});
+    }).catch(jpeg);
+  }
+  function v3Yield(){return new Promise(function(res){setTimeout(res,0);});}
+  function v3Crop(src,b){
+    var c=document.createElement('canvas'),w=b[2]-b[0]+1,h=b[3]-b[1]+1,k=Math.max(3,Math.min(12,Math.ceil(72/h))),p=16;
+    c.width=w*k+2*p;c.height=h*k+2*p;
+    var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.imageSmoothingQuality='high';x.drawImage(src,b[0],b[1],w,h,p,p,w*k,h*k);return c;
+  }
+  function v3Read(w,src,b,psm){
+    return w.setParameters({tessedit_char_whitelist:'0123456789',tessedit_pageseg_mode:String(psm)}).then(function(){return w.recognize(v3Crop(src,b));}).then(function(r){
+      return {text:String(r.data.text||'').trim().replace(/\s/g,''),confidence:Number(r.data.confidence)||0};
+    });
+  }
+  function v3Build(rows){
+    var eng=window.ScoreV3, bpm=Number($('v3Bpm').value)||0, items=[], queue=[], layout=$('perLine').value+':'+rows.map(function(r){return r.width+'x'+r.height;}).join(','), sumArea=0;
+    var chain=Promise.resolve();S.v3Layout=layout;
+    rows.forEach(function(src,i){sumArea+=src.width*src.height;chain=chain.then(v3Yield).then(function(){
+      setStatus('V3 악보 분석 '+(i+1)+' / '+rows.length,70+18*(i+1)/rows.length);
+      var model=eng.analyze(eng.gray(src),src.width,src.height);
+      items.push({src:src,model:model});
+    });});
+    return chain.then(function(){
+      // Corroborate glyphs across the entire score, not merely within one line.
+      var all=[];items.forEach(function(q){q.model.digits.forEach(function(d){all.push(d);});});
+      if(all.length<6000)eng.consensus(all);
+      if(!$('v3OCR').checked)return;
+      items.forEach(function(q){q.model.digits.filter(function(d){return !eng.eligible(d)&&d.score>=.72;}).forEach(function(d){queue.push({q:q,d:d});});});
+      queue.sort(function(a,b){return b.d.score-a.d.score;});
+      var groups=[];
+      queue.forEach(function(j){var g=groups.find(function(g){return g[0].d.label===j.d.label&&eng.similarity(g[0].d.z,j.d.z)>.95;});if(g)g.push(j);else if(groups.length<32)groups.push([j]);});
+      var q0=items[0],tm=q0&&eng.tempo(eng.gray(q0.src),q0.src.width,q0.src.height,q0.model.staves[0],eng.templates(),bpm);
+      if(!groups.length&&(!tm||bpm>=20&&bpm<=300))return;
+      setStatus('V3 숫자 OCR 교차 확인 중…',88);
+      return ocrReady().then(function(w){
+        var p=Promise.resolve();
+        if(tm&&!(bpm>=20&&bpm<=300))p=p.then(function(){return v3Read(w,q0.src,tm.digitsBox,7).then(function(r){
+          if(/^\d{2,3}$/.test(r.text)&&r.confidence>=70&&+r.text>=20&&+r.text<=300)bpm=+r.text;
+        }).catch(function(){});});
+        groups.forEach(function(group,i){p=p.then(function(){
+          var j=group[0];setStatus('V3 OCR 교차 확인 '+(i+1)+' / '+groups.length,88+5*(i+1)/groups.length);
+          return v3Read(w,j.q.src,j.d.box,10).then(function(r){
+            if(r.text===j.d.label&&r.confidence>=60)group.forEach(function(x){x.d.verified=true;});
+            else if(/^\d$/.test(r.text)&&r.confidence>=90){j.d.reject=true;}
+          }).catch(function(){});
+        });});
+        return p;
+      }).catch(function(){S.v3OcrFailed=true;});
+    }).then(function(){
+      var k=Math.max(1,Math.min(3,Math.sqrt(24000000/Math.max(1,sumArea)))),out=[],p=Promise.resolve();
+      items.forEach(function(q,i){p=p.then(v3Yield).then(function(){
+        setStatus('V3 악보 새로 쓰기 '+(i+1)+' / '+items.length,93+4*(i+1)/items.length);
+        var edits=(S.v3Edits[layout]||{})[i]||[];
+        try{q.result=eng.render(q.src,{model:q.model,first:i===0,tempo:bpm,tab:$('v3Digits').checked,symbols:$('v3Symbols').checked,lines:$('v3Lines').checked,rhythm:$('v3Rhythm').checked,k:k,edits:edits});}
+        catch(e){console.error(e);q.result={canvas:q.src,model:q.model,stats:{error:1}};}
+        out.push(q.result.canvas);
+      });});
+      return p.then(function(){S.v3Rows=items;S.v3BpmUsed=bpm;return out;});
+    });
+  }
+  function v3ShowCompare(){
+    var sel=$('v3Row'),old=Number(sel.value)||0;sel.textContent='';
+    S.v3Rows.forEach(function(q,i){var op=document.createElement('option');op.value=i;op.textContent=(i+1)+'번째 줄';sel.appendChild(op);});
+    sel.value=Math.min(old,Math.max(0,S.v3Rows.length-1));
+    $('v3Compare').hidden=!S.v3Rows.length;v3DrawCompare();
+  }
+  function v3DrawCompare(){
+    var pair=$('v3Pair'),i=Number($('v3Row').value)||0,q=S.v3Rows[i];pair.textContent='';if(!q)return;
+    [['원본',q.src],['V3 변환',q.result.canvas]].forEach(function(v){
+      var box=document.createElement('div'),label=document.createElement('b'),c=document.createElement('canvas');label.textContent=v[0];c.width=v[1].width;c.height=v[1].height;c.style.cssText='display:block;width:100%;height:auto;background:#fff;border:1px solid #ccd2d9;margin-top:5px';c.getContext('2d').drawImage(v[1],0,0);box.append(label,c);pair.appendChild(box);
+    });
+    var n=q.result.stats,m=q.model;
+    $('v3Stats').textContent=n.error?'이 줄은 오류가 있어 원본 유지':('TAB 후보 '+m.digits.length+' · 다시 쓴 숫자 '+(n.digits||0)+' · 쉼표 '+(n.rests||0)+' · 연결 곡선 '+(n.ties||0)+' · 기둥 '+(n.stems||0)+' · 빔 '+(n.beams||0)+' · 미확정 '+(n.uncertain||0)+(S.v3BpmUsed?' · BPM '+S.v3BpmUsed:'')+(S.v3OcrFailed?' · OCR 로딩 실패, 도형 인식으로 처리':'')+(!m.staves.length?' · TAB 선 검출 실패: 원본 유지':''));
+    $('v3Undo').disabled=!((S.v3Edits[S.v3Layout]||{})[i]||[]).length;
+  }
+  function v3Rebuild(){S.outputs=null;S.v3EditVer++;refreshPreview();}
+  function v3ModeUI(){
+    var mode=$('v3Mode').value;$('v3Options').hidden=mode!=='v3';
+    ['fix','tempo','redraw','safeMusic'].forEach(function(id){var p=$(id).closest('label');if(p)p.style.display=mode==='legacy'?'':'none';});
+    var f=document.querySelector('.fontopt');if(f)f.style.display=mode==='legacy'?'':'none';
+    document.querySelectorAll('.v3LegacyEdit').forEach(function(b){b.hidden=mode!=='legacy';});
+    if(mode!=='v3')$('v3Compare').hidden=true;
+  }
+  $('v3Row').addEventListener('change',v3DrawCompare);
+  $('v3Edit').addEventListener('click',function(){
+    if(S.busy||pvBusy)return;
+    var i=Number($('v3Row').value)||0,q=S.v3Rows[i];if(!q)return;
+    var dlg=document.createElement('dialog');dlg.style.cssText='width:min(95vw,1100px);max-height:90vh;overflow:auto;border:1px solid #aaa;border-radius:12px';
+    dlg.innerHTML='<h3>악보 영역 직접 교정</h3><p>고칠 기호만 드래그해 선택하세요. 원본은 그대로 보존됩니다.</p><select data-type><option value="digit">TAB 숫자</option><option value="qrest">4분쉼표</option><option value="erest">8분쉼표</option><option value="srest">16분쉼표</option><option value="tie">연결 곡선 (아래)</option><option value="tieup">연결 곡선 (위)</option><option value="tempo">빠르기 ♩=</option><option value="restore">원본으로 복원</option><option value="erase">지우기</option></select> <input data-value type="number" placeholder="숫자/BPM" style="width:95px"> <button data-ok type="button">적용</button> <button data-close type="button">취소</button><p data-msg></p>';
+    var c=document.createElement('canvas'),src=q.result.canvas;c.width=src.width;c.height=src.height;c.style.cssText='width:100%;height:auto;touch-action:none;cursor:crosshair';dlg.appendChild(c);
+    var x=c.getContext('2d'),a=null,b=null,drag=false;
+    function paint(){x.drawImage(src,0,0);if(a&&b){x.strokeStyle='#e53935';x.lineWidth=Math.max(2,c.width/600);x.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);}}
+    function pt(e){var r=c.getBoundingClientRect();return{x:Math.max(0,Math.min(c.width,(e.clientX-r.left)*c.width/r.width)),y:Math.max(0,Math.min(c.height,(e.clientY-r.top)*c.height/r.height))};}
+    c.onpointerdown=function(e){a=b=pt(e);drag=true;c.setPointerCapture(e.pointerId);paint();};c.onpointermove=function(e){if(drag){b=pt(e);paint();}};c.onpointerup=function(e){if(drag){b=pt(e);drag=false;paint();}};c.onpointercancel=function(){drag=false;};
+    dlg.querySelector('[data-close]').onclick=function(){dlg.close();};
+    dlg.querySelector('[data-ok]').onclick=function(){
+      var type=dlg.querySelector('[data-type]').value,v=dlg.querySelector('[data-value]').value,msg=dlg.querySelector('[data-msg]');
+      if(!a||!b||Math.abs(a.x-b.x)<3||Math.abs(a.y-b.y)<3){msg.textContent='먼저 교정할 영역을 드래그하세요.';return;}
+      if(type==='digit'&&(!/^\d{1,2}$/.test(v)||+v>36)||type==='tempo'&&(!/^\d+$/.test(v)||+v<20||+v>300)){msg.textContent='올바른 숫자를 입력하세요 (TAB 0~36, BPM 20~300).';return;}
+      var es=S.v3Edits[S.v3Layout]||(S.v3Edits[S.v3Layout]={});(es[i]||(es[i]=[])).push({box:[Math.min(a.x,b.x)/c.width,Math.min(a.y,b.y)/c.height,Math.max(a.x,b.x)/c.width,Math.max(a.y,b.y)/c.height],type:type==='tieup'?'tie':type,value:v,dir:type==='tieup'?-1:1});
+      dlg.close();v3Rebuild();saveLast();
+    };
+    dlg.addEventListener('close',function(){dlg.remove();});document.body.appendChild(dlg);paint();dlg.showModal();
+  });
+  $('v3Undo').addEventListener('click',function(){
+    if(S.busy||pvBusy)return;var i=Number($('v3Row').value)||0,es=(S.v3Edits[S.v3Layout]||{})[i];if(es&&es.length){es.pop();v3Rebuild();saveLast();}
+  });
+  $('v3Image').addEventListener('change',function(){
+    var files=Array.from(this.files||[]);this.value='';if(!files.length||S.busy||pvBusy)return;
+    S.busy=true;lockSave(true);setStatus('악보 사진 읽는 중…',10);
+    Promise.all(files.map(function(f){return createImageBitmap(f).then(function(b){
+      var c=document.createElement('canvas');var k=Math.min(1,3840/Math.max(b.width,b.height),Math.sqrt(8000000/(b.width*b.height)));
+      c.width=Math.max(1,Math.round(b.width*k));c.height=Math.max(1,Math.round(b.height*k));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();return c;
+    });})).then(function(cs){
+      S.shots=[];S.outputs=null;S.ana=null;S.file=null;S.v3Rows=[];S.v3Edits={};S.v3EditVer++;S.shotVer=(S.shotVer||0)+1;S.scrollHead=0;detectBars.narrow=false;S.v3RawCapture=true;
+      S.title=files[0].name.replace(/\.[^.]+$/,'');$('title').value=S.title;$('v3Mode').value='v3';$('perLine').value='0';v3ModeUI();
+      cs.forEach(function(c,i){var w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,bars=detectBars(d,w,h);S.shots.push({canvas:c,t:i,bars:bars,pieces:measurePieces(bars,w),staffCol:bars?findStaffCol(d,w,h,bars):null});showShot(c,i);});
+      return buildOutputs().then(function(){setStatus('V3 사진 변환 완료 · '+S.outputs.pages+'쪽',100);return saveLast();});
+    }).catch(function(e){setStatus('사진 처리 실패: '+(e.message||e));}).then(function(){S.busy=false;lockSave(!S.shots.length);});
+  });
+  ['v3Mode','v3Digits','v3Symbols','v3Lines','v3Rhythm','v3OCR','v3Bpm'].forEach(function(id){$(id).addEventListener('change',function(){v3ModeUI();S.outputs=null;clearTimeout(pvTimer);pvTimer=setTimeout(refreshPreview,250);});});
+  v3ModeUI();
+
   function buildOutputs(){
     setStatus('긴 악보와 PDF를 만드는 중…',96);
-    var nPer=+$('perLine').value||0, rowsC=(S.scrollHead&&!nPer)?stretchRows(S.shots):(gridRows(nPer)||makeRows().map(rowCanvas));
+    var nPer=+$('perLine').value||0;
+    if(!S.shots.length)return Promise.reject(new Error('악보를 먼저 불러오세요.'));
+    if($('v3Mode').value==='v3'){
+      if(!window.ScoreV3)return Promise.reject(new Error('V3 엔진 파일이 로드되지 않았습니다. 페이지를 새로 고침하세요.'));
+      var originals=nPer?makeRows().map(rowCanvas):S.shots.map(function(q){return q.canvas;});
+      return v3Build(originals).then(buildFromRows);
+    }
+    S.v3Rows=[];
+    if($('v3Mode').value==='original')return buildFromRows(nPer?makeRows().map(rowCanvas):S.shots.map(function(q){return q.canvas;}));
+    var rowsC=(S.scrollHead&&!nPer)?stretchRows(S.shots):(gridRows(nPer)||makeRows().map(rowCanvas));
     var ak=anaKey(), pRows;
     if($('redraw').checked&&S.ana&&S.ana.key===ak){
       /* 글자 읽기 결과는 그대로 두고 그림만 새로 (크기·색·굵기·글자체만 바뀐 경우: 몇 초면 끝남) */
@@ -3787,7 +3948,7 @@ function scHeaderEnd(a,b,w,h){
   function showPreview(){
     var box=$('pv'), info=$('pvInfo'); if(!box) return;
     var pg=S.outputs&&S.outputs.pageCanvases;
-    if(!pg||!pg.length){ box.innerHTML='<div class="empty">'+(S.busy?'악보를 만드는 중이에요…':'악보로 전환하면 여기에 완성된 악보가 보여요')+'</div>'; info.textContent=''; return; }
+    if(!pg||!pg.length){ $('v3Compare').hidden=true; box.innerHTML='<div class="empty">'+(S.busy?'악보를 만드는 중이에요…':'악보로 전환하면 여기에 완성된 악보가 보여요')+'</div>'; info.textContent=''; return; }
     box.innerHTML='';
     pg.forEach(function(c,i){
       var W=Math.min(1240,c.width), H=Math.round(c.height*W/c.width), t=document.createElement('canvas'); t.width=W; t.height=H;
@@ -3795,6 +3956,13 @@ function scHeaderEnd(a,b,w,h){
       var im=document.createElement('img'); im.src=t.toDataURL('image/png'); im.alt=(i+1)+'쪽'; box.appendChild(im);
     });
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+    if($('v3Mode').value==='v3'){
+      var sum={digits:0,rests:0,ties:0,stems:0,beams:0,uncertain:0,tempo:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
+      info.textContent='V3.0.0 · '+pg.length+'쪽 · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥/빔 '+(sum.stems+sum.beams)+' · 미확정 숫자 '+sum.uncertain+' · 템포 '+sum.tempo;
+      v3ShowCompare();return;
+    }
+    $('v3Compare').hidden=true;
+    if($('v3Mode').value==='original'){info.textContent='원본 모드 · '+pg.length+'쪽';return;}
     if(!$('redraw').checked){ info.innerHTML=''; var sp=document.createElement('span'); sp.style.color='#c62828'; sp.style.fontWeight='700'; sp.textContent=pg.length+'쪽 · '+hm+'에 그림 · ⚠ 엔진 꺼짐: 원본 캡처 그대로 (TAB 숫자·코드·가사 설정이 적용되지 않음)'; info.appendChild(sp); return; }
     if($('safeMusic').checked){info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 정밀 모드 적용 (확실한 숫자만 교체, 나머지 기호 보호)';return;}
     info.textContent=pg.length+'쪽 · '+hm+'에 그림 · 적용: TAB '+(to.tabE?Math.round(to.ts*100)+'%':'원본')+', 코드 '+(to.cf!=='orig'?Math.round(to.cs*100)+'%':'원본')+', 가사 '+(to.lf!=='orig'?Math.round(to.ls*100)+'%':'원본')+' · 설정을 바꾸면 자동으로 다시 그려요';
@@ -3812,7 +3980,7 @@ function scHeaderEnd(a,b,w,h){
   $('pvReread').addEventListener('click',function(){ if(!S.shots.length){ setStatus('먼저 영상을 넣어 악보로 전환하세요'); return; } S.ana=null; clearTimeout(pvTimer); refreshPreview(); });
   function schedulePreview(ev){
     var id=ev&&ev.target&&ev.target.id;
-    if(!$('redraw').checked&&id&&id!=='redraw'&&id!=='title'&&id!=='artist'&&id!=='showTitle'&&id!=='showArtist'&&id!=='perLine'&&id!=='enh'){
+    if($('v3Mode').value==='legacy'&&!$('redraw').checked&&id&&id!=='redraw'&&id!=='title'&&id!=='artist'&&id!=='showTitle'&&id!=='showArtist'&&id!=='perLine'&&id!=='enh'){
       setStatus('⚠ 엔진으로 다시 그리기가 꺼져 있어서 이 설정은 적용되지 않아요. 빨간 칸의 [엔진 켜기]를 누르세요'); $('engOff').scrollIntoView({block:'center',behavior:'smooth'}); return; }
     clearTimeout(pvTimer); pvTimer=setTimeout(refreshPreview,600); }
   ['safeMusic','tabSize','tabWeight','tabColor','tabEng','chordFont','chordSize','chordWeight','chordColor','chordEng','lyricFont','lyricSize','lyricWeight','lyricColor','lyricEng',
@@ -3826,10 +3994,10 @@ function scHeaderEnd(a,b,w,h){
   function buildFromRows(rowsR){
     setStatus('긴 악보와 PDF를 만드는 중…',96);
     // 엔진이 알아보지 못해 원본 그림을 그대로 쓴 줄 (글자 크기·색 설정이 적용되지 않음)
-    S.fbRows=[]; if($('redraw').checked) rowsR.forEach(function(r,i){ if(r&&r.fallback) S.fbRows.push(i+1); });
-    var longs=longCanvases(rowsR), pages=pdfPages(rowsR,$('enh').checked), files=[], jpegs=[];
+    S.fbRows=[]; if($('v3Mode').value==='legacy'&&$('redraw').checked) rowsR.forEach(function(r,i){ if(r&&r.fallback) S.fbRows.push(i+1); });
+    var longs=longCanvases(rowsR), pages=pdfPages(rowsR,$('v3Mode').value==='legacy'&&$('enh').checked), files=[], jpegs=[];
     var chain=Promise.resolve();
-    pages.forEach(function(p){chain=chain.then(function(){return toBlob(p,'image/jpeg',0.99).then(u8).then(function(d){jpegs.push({w:p.width,h:p.height,data:d});});});});
+    pages.forEach(function(p){chain=chain.then(function(){return v3PdfRaster(p).then(function(d){jpegs.push(d);});});});
     longs.forEach(function(c,i){chain=chain.then(function(){return toBlob(c,'image/png').then(function(b){files.push({name:baseName()+(longs.length>1?('_'+(i+1)):'')+'.png',blob:b,long:true});});});});
     S.shots.forEach(function(s,i){chain=chain.then(function(){return (s.blob?Promise.resolve(s.blob):toBlob(s.canvas,'image/png')).then(function(b){ s.blob=b;
       var m=Math.floor(s.t/60),ss=Math.floor(s.t%60);
@@ -3967,7 +4135,7 @@ function scHeaderEnd(a,b,w,h){
   $('go').addEventListener('click',function(){
     if(S.busy){ setStatus('이미 작업 중이에요. 멈추려면 [중지]를 누르세요'); return; }
     if(!S.file){ setStatus('영상을 고르는 창을 열게요. 영상을 고른 뒤 다시 [악보로 전환]을 누르세요',0); $('file').click(); return; }
-    S.busy=true; S.stop=false; S.shots=[]; S.outputs=null; S.ana=null; S.shotVer=(S.shotVer||0)+1; S.scrollHead=0; detectBars.narrow=false; showPreview();
+    S.busy=true; S.stop=false; S.shots=[]; S.outputs=null; S.ana=null; S.v3Rows=[]; S.v3Edits={}; S.v3EditVer++; S.v3RawCapture=$('v3Mode').value!=='legacy'||!$('fix').checked; S.shotVer=(S.shotVer||0)+1; S.scrollHead=0; detectBars.narrow=false; showPreview();
     $('shots').innerHTML='<div class="empty">찾는 중…</div>'; $('count').textContent='';
     $('go').disabled=true; $('go').classList.remove('dimmed'); $('stop').disabled=false; lockSave(true); note('saveNote','');
     run().then(function(){

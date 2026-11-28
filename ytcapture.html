@@ -3434,6 +3434,35 @@ function scHeaderEnd(a,b,w,h){
     var d=document.createElement('div'); d.className='shot';
     var p=document.createElement('p'); p.className='t'; p.textContent=S.shots.length+'번  ('+fmt(t)+')';
     d.appendChild(p); d.appendChild(c); box.appendChild(d);
+    var edit=document.createElement('button'); edit.type='button'; edit.textContent='속도 음표·숫자 교정'; d.insertBefore(edit,c);
+    edit.addEventListener('click',function(){
+      if(S.busy){setStatus('캡처가 끝난 뒤 교정하세요');return;}
+      var dlg=document.createElement('dialog'); dlg.style.cssText='width:min(95vw,1000px);max-height:90vh;overflow:auto;border:1px solid #aaa;border-radius:12px';
+      dlg.innerHTML='<h3>속도 음표 교정</h3><p>기존 ♩ = 숫자 부분만 드래그하세요. 다른 글자나 오선은 포함하지 마세요.</p><label>BPM <input type="number" min="20" max="300" value="136"></label> <button type="button" data-apply>다시 쓰기</button> <button type="button" data-close>취소</button><p data-msg></p>';
+      var cv=document.createElement('canvas'); cv.width=c.width;cv.height=c.height;cv.style.cssText='width:100%;height:auto;touch-action:none;cursor:crosshair';dlg.appendChild(cv);
+      var ctx=cv.getContext('2d'), a=null,b=null, dragging=false;
+      function paint(){ctx.drawImage(c,0,0);if(a&&b){ctx.strokeStyle='#e5484d';ctx.lineWidth=2;ctx.strokeRect(a.x,a.y,b.x-a.x,b.y-a.y);}}
+      function pt(e){var r=cv.getBoundingClientRect();return {x:Math.max(0,Math.min(cv.width,(e.clientX-r.left)*cv.width/r.width)),y:Math.max(0,Math.min(cv.height,(e.clientY-r.top)*cv.height/r.height))};}
+      cv.onpointerdown=function(e){a=b=pt(e);dragging=true;cv.setPointerCapture(e.pointerId);paint();};
+      cv.onpointermove=function(e){if(dragging){b=pt(e);paint();}};
+      cv.onpointerup=function(e){if(dragging){b=pt(e);dragging=false;paint();}};
+      cv.onpointercancel=function(){dragging=false;};
+      dlg.querySelector('[data-close]').onclick=function(){dlg.close();};
+      dlg.addEventListener('close',function(){dlg.remove();});
+      dlg.querySelector('[data-apply]').onclick=function(){
+        var bpm=Number(dlg.querySelector('input').value), msg=dlg.querySelector('[data-msg]');
+        if(!a||!b||!Number.isInteger(bpm)||bpm<20||bpm>300){msg.textContent='영역과 20~300 사이의 속도를 입력하세요.';return;}
+        var x=Math.floor(Math.min(a.x,b.x)),y=Math.floor(Math.min(a.y,b.y)),w=Math.ceil(Math.max(a.x,b.x))-x,h=Math.ceil(Math.max(a.y,b.y))-y;
+        if(w<20||h<8){msg.textContent='음표와 숫자를 모두 포함하도록 영역을 넓혀 주세요.';return;}
+        var o=c.getContext('2d'), f=Math.min(h*.78,w/4.4), left=x+f*.12, cy=y+h*.72;
+        o.save();o.fillStyle='#fff';o.fillRect(x,y,w,h);o.fillStyle='#000';o.beginPath();o.ellipse(left+f*.24,cy,f*.27,f*.17,-.35,0,Math.PI*2);o.fill();o.fillRect(left+f*.43,y+h*.12,Math.max(1,f*.10),h*.61);
+        o.font='bold '+f+'px Arial,sans-serif';o.textBaseline='middle';o.textAlign='left';o.fillText('= '+bpm,left+f*.78,y+h*.52,w-f*.95);o.restore();
+        var sh=S.shots.find(function(s){return s.canvas===c;});if(sh)sh.blob=null;
+        S.shotVer=(S.shotVer||0)+1;S.ana=null;S.outputs=null;S.outputsKey=null;
+        $('tempo').value='';saveLast();dlg.close();refreshPreview();
+      };
+      document.body.appendChild(dlg);paint();dlg.showModal();
+    });
     $('count').textContent=S.shots.length+'장';
   }
 

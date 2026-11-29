@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 03:08">
+<meta name="sooho-upgrade" content="2026-11-30 03:27">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -240,6 +240,7 @@
           <tbody>
             <tr><th>오선지<br><span class="muted" style="font-weight:400;font-size:12px">(줄·마디선)</span></th><td><input type="checkbox" id="staffEng"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 오선지(타브 줄)와 마디선을 지우고 깔끔하게 새로 그려요</td></tr>
             <tr><th>진하기 고르게</th><td><input type="checkbox" id="evenInk"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 원본 캡처에서 연하게 찍힌 부분만 진하게 해서 전체 진하기를 일정하게 맞춰요</td></tr>
+            <tr><th>타브만 남기기<br><span class="muted" style="font-weight:400;font-size:12px">(2단 악보)</span></th><td><input type="checkbox" id="tabOnly"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 오선보 + 타브로 된 2단 악보에서 위쪽 오선보를 빼고 타브 악보만 남겨요 (코드 이름·가사는 남겨요)</td></tr>
             <tr><th>선명하게<br><span class="muted" style="font-weight:400;font-size:12px">(업스케일)</span></th><td><input type="checkbox" id="sharpUp"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 새로 그리지 않고, 원본 캡처를 크게 키우면서 흐린 가장자리만 또렷하게 해요 (해상도 올리기)</td></tr>
             <tr><th>TAB 숫자</th><td><input type="checkbox" id="tabEng"></td><td class="na">—</td>
               <td><input type="range" id="tabSize" min="60" max="300" step="10" value="100"><output id="tabSizeV">100%</output></td>
@@ -2972,7 +2973,7 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.3"></script>
-<script src="score-v4.js?v=4.4.10"></script>
+<script src="score-v4.js?v=4.4.11"></script>
 <script src="learn.js?v=7"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
@@ -3324,7 +3325,7 @@ function scHeaderEnd(a,b,w,h){
     STY_IDS.forEach(function(id){
       var e=$(id); e.checked=lsGet(id,false)===true;
       e.addEventListener('change',function(){ lsSet(id,e.checked); dimRow(e); syncAll(); prev(); }); dimRow(e); });
-    ['evenInk','sharpUp'].forEach(function(id){ var e=$(id); if(!e) return; e.checked=lsGet(id,false)===true; dimRow(e); e.addEventListener('change',function(){ lsSet(id,e.checked); dimRow(e); prev(); }); });
+    ['evenInk','sharpUp','tabOnly'].forEach(function(id){ var e=$(id); if(!e) return; e.checked=lsGet(id,false)===true; dimRow(e); e.addEventListener('change',function(){ lsSet(id,e.checked); dimRow(e); prev(); }); });
     if($('styleAll')) $('styleAll').addEventListener('change',function(){
       var on=this.checked; this.indeterminate=false;
       STY_IDS.forEach(function(id){ var e=$(id); e.checked=on; lsSet(id,on); dimRow(e); });
@@ -4025,7 +4026,7 @@ function scHeaderEnd(a,b,w,h){
     S.pageMap=map;
     return pages;
   }
-  function keyNow(){ return [$('solfaAll')&&$('solfaAll').checked,$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['sharpUp','evenInk','staffEng','tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
+  function keyNow(){ return [$('solfaAll')&&$('solfaAll').checked,$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['tabOnly','sharpUp','evenInk','staffEng','tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
 
   // V3 is a separate recognition pipeline. Never alter the capture canvas.
   function v3PdfRaster(p){
@@ -5420,7 +5421,7 @@ function scHeaderEnd(a,b,w,h){
   function v3Build(rows){
     var eng=window.ScoreV4,e3=window.ScoreV3,bpm=Number($('v3Bpm').value)||0,items=[],sumArea=0;
     var layout='V4:'+$('perLine').value+':'+rows.map(function(r){return r.width+'x'+r.height;}).join(',');
-    var key=[layout,S.shotVer||0,$('v3OCR').checked,bpm,$('lyricFix').value].join('|');
+    var key=[layout,S.shotVer||0,$('v3OCR').checked,bpm,$('lyricFix').value,$('tabOnly').checked?'T':''].join('|');
     S.v3Layout=layout;
     rows.forEach(function(c){sumArea+=c.width*c.height;});
     var ready;
@@ -5621,6 +5622,8 @@ function scHeaderEnd(a,b,w,h){
     if($('v3Mode').value==='v3'){
       if(!window.ScoreV4||!window.ScoreV3)return Promise.reject(new Error('V4 엔진 파일이 로드되지 않았습니다. 페이지를 새로 고침하세요.'));
       var originals=nPer?makeRows().map(rowCanvas):S.shots.map(function(q){return q.canvas;});
+      /* 2단 악보(오선보 + 타브)에서 타브만 남기기 */
+      if($('tabOnly').checked&&window.ScoreV4.tabOnly)originals=originals.map(function(c){try{return window.ScoreV4.tabOnly(c);}catch(e){console.warn('타브만 남기기',e);return c;}});
       var outputKey=keyNow();return v3Build(originals).then(buildFromRows).then(function(){S.outputsKey=outputKey;if(outputKey!==keyNow()&&!S.busy)pvAgain=true;});
     }
     S.v3Rows=[];
@@ -5654,7 +5657,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.10 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.11 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;
@@ -5686,7 +5689,7 @@ function scHeaderEnd(a,b,w,h){
       setStatus('⚠ 엔진으로 다시 그리기가 꺼져 있어서 이 설정은 적용되지 않아요. 빨간 칸의 [엔진 켜기]를 누르세요'); $('engOff').scrollIntoView({block:'center',behavior:'smooth'}); return; }
     clearTimeout(pvTimer); pvTimer=setTimeout(refreshPreview,600); }
   ['safeMusic','tabSize','tabWeight','tabColor','tabEng','chordFont','chordSize','chordWeight','chordColor','chordEng','lyricFont','lyricSize','lyricWeight','lyricColor','lyricEng',
-   'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','staffEng','evenInk','sharpUp','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist','solfaAll'].forEach(function(id){
+   'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','staffEng','evenInk','sharpUp','tabOnly','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist','solfaAll'].forEach(function(id){
     var e=$(id); if(!e) return; e.addEventListener('change',schedulePreview); if(e.type==='range') e.addEventListener('input',schedulePreview); });
   $('lyricFix').addEventListener('change',schedulePreview);
   function fbNote(){

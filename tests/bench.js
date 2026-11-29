@@ -19,4 +19,11 @@ const bass=await p.evaluate(()=>{let ok=0,tot=0,tempo=0,x=0,xt=0;for(let sd=1;sd
   truth.bars.forEach((bar,i)=>bar.forEach((e,j)=>{tot++;const g=tab.bars[i]&&tab.bars[i].beats[j];if(!g)return;const w=e.rest?'r'+e.units:e.notes.map(n=>(3-n.line)+':'+n.v).join('+')+'/'+e.units,h=g.notes.length?g.notes.map(n=>n.string+':'+(n.dead?'X':n.fret)).join('+')+'/'+g.units:'r'+g.units;if(w===h)ok++;if(!e.rest&&e.notes[0].v==='X'){xt++;if(g.notes[0]&&g.notes[0].dead)x++;}}));}
   return {박_정확도:+(ok/tot*100).toFixed(1)+'%',맞은박:ok,전체박:tot,빠르기_맞음:tempo+'/6',X음_맞음:x+'/'+xt};});
 console.log('베이스 악보 모양'.padEnd(16),JSON.stringify(bass));
+// 슬라이드 아웃(2026-11-29 수호 설명: X 뒤 꼬리 = 뮤트가 아니라 위/아래로 끝까지 미끄러지는 음). 꼬리 없는 악보에서 헛것이 없는지도 잼
+const slide=await p.evaluate(()=>{let ok=0,tot=0,xok=0,xt=0,fake=0;for(let sd=1;sd<=6;sd++){const {canvas,truth}=SynthTab.makeBass(sd*17,{xRate:.3,slideOut:.5});const m=ScoreV4.analyze(canvas,{first:true});const tab=TabScan.toTab([m],{});
+  truth.bars.forEach((bar,i)=>bar.forEach((e,j)=>{if(e.rest||e.notes[0].v!=='X')return;const g=tab.bars[i]&&tab.bars[i].beats[j],n=g&&g.notes[0];if(e.notes[0].out){tot++;if(n&&!n.dead&&n.slide===(e.notes[0].out==='down'?4:8))ok++;}else{xt++;if(n&&n.dead)xok++;}}));
+  const plain=SynthTab.makeBass(sd*13,{});fake+=(TabScan.toTab([ScoreV4.analyze(plain.canvas,{first:true})],{}).report.slideOut||0);
+  const gt=SynthTab.makeTab(sd*7,{});fake+=(TabScan.toTab([ScoreV4.analyze(gt.canvas,{first:true})],{}).report.slideOut||0);}
+  return {슬라이드아웃_맞음:ok+'/'+tot,꼬리없는X_뮤트유지:xok+'/'+xt,꼬리없는악보_헛것:fake};});
+console.log('슬라이드 아웃'.padEnd(16),JSON.stringify(slide));
 await b.close();})();

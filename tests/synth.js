@@ -81,7 +81,9 @@ function makeBass(seed,opt){
       const prev=bar[bar.length-1];
       if(k%2===1&&prev&&!prev.rest&&prev.k===k-1)x.fillRect(prev.x-lw/2,ey,nx-prev.x+lw,Math.max(2,G*.25));
       else if(k%2===1||(k%2===0&&false)){/* 혼자인 8분: 꼬리 */x.beginPath();x.moveTo(nx+lw/2,ey);x.quadraticCurveTo(nx+G*.75,ey+G*.5,nx+G*.45,ey+G*1.25);x.lineTo(nx+G*.36,ey+G*1.2);x.quadraticCurveTo(nx+G*.5,ey+G*.6,nx+lw/2,ey+G*.42);x.fill();}
-      bar.push({x:nx,k,notes:[{line,v}],rest:null,units:2,alone:false});k++;
+      // 슬라이드 아웃 꼬리(opt.slideOut 비율): X 뒤에서 위·아래로 휘어 나가는 선
+      let so=null;if(isX&&opt.slideOut&&R()<opt.slideOut){so=R()<.5?'down':'up';const d=so==='down'?1:-1,sx=nx+tw/2+G*.18,ex=Math.min(nx+step*.78,sx+G*1.3);x.strokeStyle='#111';x.lineWidth=Math.max(1.2,G*.1);x.beginPath();x.moveTo(sx,yy);x.quadraticCurveTo((sx+ex)/2,yy+d*G*.1,ex,yy+d*G*.85);x.stroke();}
+      bar.push({x:nx,k,notes:[{line,v,out:so}],rest:null,units:2,alone:false});k++;
     }
     // 짝 없이 남은 짝수 자리 8분(다음이 쉼표)에도 꼬리
     bar.forEach((e,i)=>{if(e.rest||e.k%2!==0)return;const nxt=bar[i+1];if(nxt&&!nxt.rest&&nxt.k===e.k+1)return;const ey=top-G*2.6;x.beginPath();x.moveTo(e.x+lw/2,ey);x.quadraticCurveTo(e.x+G*.75,ey+G*.5,e.x+G*.45,ey+G*1.25);x.lineTo(e.x+G*.36,ey+G*1.2);x.quadraticCurveTo(e.x+G*.5,ey+G*.6,e.x+lw/2,ey+G*.42);x.fill();});

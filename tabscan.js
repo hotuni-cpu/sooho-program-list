@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.3';
+    const b = base(), v = '?v=4.4.4';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=7').catch(() => null))
@@ -90,6 +90,8 @@
   function solfa(pitch, key) { return key ? (key.accidentals < 0 ? SOLFA_F : SOLFA_S)[((pitch - key.doPc) % 12 + 12) % 12] : ''; }
 
   // 가사 글자 나누기: 한글은 한 글자씩, 영어는 단어씩
+  // X 에 슬라이드 아웃 꼬리가 붙으면 높이를 알 수 없는 음이라 가운데쯤(7프렛)에서 시작하는 것으로 적는다
+  const X_SLIDE_FRET = 7;
   function syllables(v) { return String(v || '').match(/[가-힣]|[A-Za-z']+|\d+/g) || []; }
 
   // ---------- 그림 준비 ----------
@@ -198,13 +200,29 @@
             }
           }
         }
+        // 슬라이드 아웃 꼬리가 붙은 숫자·X 찾기. 꼬리 달린 X 와 붙임줄로 이어진 앞의 X 도 같은 음(뮤트 아님)으로 본다
+        const outs = (m.ornaments || []).filter(o => o.kind === 'slide' && o.out && o.near);
+        const hasOut = d => outs.find(o => Math.abs(o.near.x - d.x) < 1.5 && Math.abs(o.near.y - d.y) < 1.5);
+        const slideOf = d => {
+          const o = hasOut(d); if (o) return o;
+          if (String(d.label) !== 'X') return null;
+          const linked = (m.ties || []).some(t => Math.abs((t.box[1] + t.box[3]) / 2 - d.y) < G * 1.1 && t.box[0] >= d.box[2] - 2 && t.box[0] - d.box[2] < G * .8 &&
+            cols.some(c2 => c2.ds.some(e => e !== d && String(e.label) === 'X' && hasOut(e) && Math.abs(e.y - d.y) < 1.5 && e.box[0] >= t.box[2] - 2 && e.box[0] - t.box[2] < G * .8)));
+          return linked ? {} : null;
+        };
         const events = cols.map(c => {
           const notes = [], used = {};
           c.ds.forEach(d => {
             let li = 0; lines.forEach((y, i) => { if (Math.abs(y - d.y) < Math.abs(lines[li] - d.y)) li = i; });
             const string = lines.length - 1 - li; if (used[string]) return; used[string] = 1;
-            const dead = String(d.label) === 'X', fret = dead ? 0 : +d.label;
+            const so = slideOf(d), isX = String(d.label) === 'X';
+            const dead = isX && !so, fret = isX ? (so ? X_SLIDE_FRET : 0) : +d.label;
             if (E3 && E3.eligible && !E3.eligible(d)) report.uncertain++;
+            if (so) {   // 슬라이드 아웃: X 여도 뮤트가 아니라 소리 나는 음 (GP 슬라이드 4=아래로 나감, 8=위로 나감)
+              const nt = { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret };
+              if (so.out) { nt.slide = so.out === 'down' ? 4 : 8; report.slideOut = (report.slideOut || 0) + 1; }
+              notes.push(nt); return;
+            }
             notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
             if (dead) report.dead = (report.dead || 0) + 1;
           });

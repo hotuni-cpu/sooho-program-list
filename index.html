@@ -28,6 +28,8 @@
   @media(max-width:420px){a.item{gap:10px;padding:14px}.num{width:40px;height:40px;font-size:20px}.emoji{font-size:26px}.name{font-size:18px}}
   .desc{display:block;font-size:14px;font-weight:400;color:#596579;margin-top:5px}
   .status{text-align:center;color:#596579;font-size:14px;min-height:20px}
+  .up{display:block;font-size:12px;font-weight:600;color:#2e7d32;margin-top:4px}
+  .up.old{color:#c62828}
 </style></head><body>
 <div class="wrap">
   <h1>🗂 수호의 프로그램 리스트</h1>
@@ -38,9 +40,9 @@
 /* 프로그램 목록 — 새 프로그램은 아래에 한 줄 추가하면 순서대로 번호가 붙어요.
    { name: '이름', url: '파일이름.html', emoji: '🔧' }  (https:// 주소도 가능) */
 var PROGRAMS = [
-  { name: '기타프로 페이지 뷰어', url: 'viewer.html', emoji: '🎸', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
-  { name: 'MP3 타브 변환기', url: 'mp3tab.html', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
-  { name: '유튜브 악보 캡처', url: 'ytcapture.html', emoji: '📼', desc: '영상 속 악보 캡처 · PDF와 기타프로 파일로 저장' }
+  { name: '기타프로 페이지 뷰어', url: 'viewer.html', upgraded: '2026-11-29 20:15', emoji: '🎸', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: 'MP3 타브 변환기', url: 'mp3tab.html', upgraded: '2026-11-29 20:15', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
+  { name: '유튜브 악보 캡처', url: 'ytcapture.html', upgraded: '2026-11-29 20:15', emoji: '📼', desc: '영상 속 악보 캡처 · PDF와 기타프로 파일로 저장' }
 ];
 var list = document.getElementById('list');
 PROGRAMS.forEach(function (p, i) {
@@ -51,6 +53,12 @@ PROGRAMS.forEach(function (p, i) {
     '</span><span class="name"></span><span class="go">▶</span>';
   a.querySelector('.name').textContent = p.name;
   var desc = document.createElement('span'); desc.className = 'desc'; desc.textContent = p.desc || ''; a.querySelector('.name').appendChild(desc);
+  // 최종 업그레이드 날짜: 실제로 열리는 파일 안의 날짜를 읽어 목록 날짜와 비교 (다르면 예전 버전 경고)
+  var up = document.createElement('span'); up.className = 'up'; up.textContent = '최종 업그레이드 ' + (p.upgraded || '?'); a.querySelector('.name').appendChild(up);
+  if (p.upgraded && !/^https?:/.test(p.url) && window.fetch) fetch(p.url, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+    var m = /<meta name="sooho-upgrade" content="([^"]*)">/.exec(t || ''); if (!m) return;
+    if (m[1] !== p.upgraded) { up.className = 'up old'; up.textContent = '⚠ 예전 버전이 열려요 (파일 ' + m[1] + ' · 최신 ' + p.upgraded + ')'; }
+  }).catch(function () {});
   list.appendChild(a);
 });
 (function () {

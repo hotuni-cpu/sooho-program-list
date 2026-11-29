@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 21:40">
+  <meta name="sooho-upgrade" content="2026-11-29 22:04">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -7772,8 +7772,18 @@ const GPV_BOOST = (() => {
     const btn = $('btnDrive'), panel = $('gdPanel'), list = $('gdList'), msg = $('gdMsg'), crumbs = $('gdCrumbs');
     const G = { mcp: null, tab: 'recent', path: [], base: { id: 'root', title: '내 드라이브' }, computers: null, query: '', token: null, req: 0, items: [], sort: 'recent', asc: false };
     try { const v = JSON.parse(localStorage.getItem('gpv.gdSort3') || 'null'); if (v && v.sort) { G.sort = v.sort; G.asc = !!v.asc; } } catch (e) { /* ignore */ }
-    if (!(window.claude && window.claude.use)) return; // 웹사이트에 올린 뷰어에서는 숨김
-    window.claude.use('mcp').then(m => { if (m) { G.mcp = m; btn.hidden = false; } }).catch(() => {});
+    /* 버튼은 항상 보이고, 쓸 수 없을 때는 눌렀을 때 이유를 알려 준다 (예전엔 말없이 숨겨져 원인을 알 수 없었음, 2026-11-29) */
+    btn.hidden = false;
+    G.why = '구글 드라이브 연결을 확인하는 중이에요. 잠시 뒤 다시 눌러 주세요.';
+    if (!(window.claude && window.claude.use)) {
+      G.why = '구글 드라이브에서 열기는 Claude 안의 「수호의 프로그램 리스트」에서 열었을 때만 쓸 수 있어요. 지금은 일반 웹 주소로 열려 있어요. Claude 앱이나 claude.ai 에서 프로그램 리스트를 열어 주세요.';
+      btn.addEventListener('click', () => toast(G.why, 9000));
+      return;
+    }
+    window.claude.use('mcp').then(m => {
+      if (m) { G.mcp = m; G.why = ''; }
+      else G.why = '이 화면에서는 구글 드라이브 연결을 쓸 수 없다고 Claude가 알려 왔어요. ① Claude 설정 → 커넥터에서 Google Drive 가 연결돼 있는지 ② Claude 태블릿 앱이면 claude.ai 를 브라우저(크롬·사파리)로 열어서 되는지 확인해 주세요. 그동안은 [파일 열기]로 태블릿에 받은 파일을 열 수 있어요.';
+    }).catch(() => { G.why = '구글 드라이브 연결을 확인하지 못했어요. 새로 고침한 뒤 다시 눌러 주세요.'; });
 
     const say = (t, err) => { msg.textContent = t || ''; msg.classList.toggle('err', !!err); msg.hidden = !t; };
     // '불러오는 중'은 폴더 이름 오른쪽에 띄워서 파일 목록이 밀리지 않게 한다
@@ -8015,7 +8025,7 @@ const GPV_BOOST = (() => {
     function close() { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
     S.closeDrive = close;
     try { const p = JSON.parse(localStorage.getItem('gpv.gdPath') || '[]'); if (Array.isArray(p)) G.path = p; } catch (e) { /* ignore */ }
-    btn.addEventListener('click', () => (panel.hidden ? open() : close()));
+    btn.addEventListener('click', () => { if (!G.mcp) { toast(G.why, 10000); return; } (panel.hidden ? open() : close()); });
     $('gdClose').addEventListener('click', close);
     $('gdTabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       G.tab = b.dataset.tab; G.query = ''; $('gdQuery').value = ''; markTabs(); load();

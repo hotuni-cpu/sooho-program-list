@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 03:02">
+<meta name="sooho-upgrade" content="2026-11-30 03:08">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -3649,19 +3649,63 @@ function scHeaderEnd(a,b,w,h){
   }
   /* 진하기만 다른 같은 줄인지: 흰 바탕이 아닌 화소(연한 회색 포함)를 잉크로 보고, 한쪽 잉크가 다른 쪽 잉크 근처(±2화소)에 없으면 다름으로 셈.
      위아래·좌우로 조금 밀어 가며 가장 잘 맞는 자리에서 다른 화소가 0.6% 미만이면 같은 줄. newDarker = 새 장이 더 진함 */
-  function fadeDup(pd,nd,w,h){
+  function fadeDup(pd,nd,w,h,exact){
     var A=new Uint8Array(w*h),B=new Uint8Array(w*h),i,p,sa=0,sb=0,na=0,nb=0,la,lb;
     for(i=0,p=0;i<w*h;i++,p+=4){ la=(pd[p]*77+pd[p+1]*150+pd[p+2]*29)>>8; lb=(nd[p]*77+nd[p+1]*150+nd[p+2]*29)>>8; if(la<232){A[i]=1;na++;sa+=255-la;} if(lb<232){B[i]=1;nb++;sb+=255-lb;} }
     if(na<w*h*0.004||nb<w*h*0.004) return null;
-    if(Math.abs(sa-sb)<Math.max(sa,sb)*0.06) return null;          // 진하기가 비슷하면 여기서 다루지 않음(위 검사 몫)
+    if(!exact&&Math.abs(sa-sb)<Math.max(sa,sb)*0.06) return null;          // 진하기가 비슷하면 여기서 다루지 않음(위 검사 몫). exact: 목록 정리 때는 똑같은 장도 여기서 잡음
     function near(M,x,y){ for(var yy=y-2;yy<=y+2;yy++) for(var xx=x-2;xx<=x+2;xx++) if(M[yy*w+xx]) return 1; return 0; }
-    var best=1;
-    for(var dy=-6;dy<=6;dy+=2) for(var dx=-6;dx<=6;dx+=2){
+    var best=1,bdx=0,bdy=0,dx,dy,x,y;
+    for(dy=-6;dy<=6;dy+=2) for(dx=-6;dx<=6;dx+=2){
       var diff=0,n=0;
-      for(var y=10;y<h-10;y+=2) for(var x=10;x<w-10;x+=2){ n++; var a=A[(y+dy)*w+x+dx], b=B[y*w+x]; if(a===b) continue; if(a?!near(B,x,y):!near(A,x+dx,y+dy)) diff++; }
-      if(n&&diff/n<best) best=diff/n; if(best<0.002) break;
+      for(y=10;y<h-10;y+=2) for(x=10;x<w-10;x+=2){ n++; var a=A[(y+dy)*w+x+dx], b=B[y*w+x]; if(a===b) continue; if(a?!near(B,x,y):!near(A,x+dx,y+dy)) diff++; }
+      if(n&&diff/n<best){best=diff/n;bdx=dx;bdy=dy;} if(best<0.002) break;
     }
-    return best<0.006?{newDarker:sb>sa}:null;
+    if(best<0.006) return {newDarker:sb>sa,dx:bdx,dy:bdy};
+    /* 한쪽이 아직 덜 나타난 장(일부는 아예 안 보임): 잉크가 적은 쪽의 잉크가 많은 쪽 잉크 안에 거의 다(97%) 들어 있고, 적은 쪽이 많은 쪽의 30% 이상이면 같은 줄.
+       (다른 줄은 숫자·가사·마디 번호가 달라서 적은 쪽 잉크의 많은 부분이 상대 쪽에 없음) */
+    var S1=na<=nb?A:B, G1=na<=nb?B:A, small=Math.min(na,nb), big=Math.max(na,nb), sgn=na<=nb?1:-1;
+    if(small<big*0.30) return null;
+    var bestS=1,sdx=0,sdy=0;
+    for(dy=-6;dy<=6;dy+=2) for(dx=-6;dx<=6;dx+=2){
+      var miss=0,cnt=0;
+      for(y=10;y<h-10;y+=2) for(x=10;x<w-10;x+=2){
+        // A는 (x+dx,y+dy), B는 (x,y) 가 같은 자리
+        var sx=na<=nb?x+dx:x, sy=na<=nb?y+dy:y, gx=na<=nb?x:x+dx, gy=na<=nb?y:y+dy;
+        if(!S1[sy*w+sx]) continue; cnt++; if(!near(G1,gx,gy)) miss++;
+      }
+      if(cnt&&miss/cnt<bestS){bestS=miss/cnt;sdx=dx;sdy=dy;}
+    }
+    return bestS<0.03?{newDarker:sb>sa,dx:sdx,dy:sdy,partial:true}:null;
+  }
+  /* 같은 줄 두 장을 하나로 보완: 진한 쪽을 바탕으로, 자리가 딱 맞으면(밀림 0) 색 없는 화소는 둘 중 더 진한 값으로 채움 */
+  function mergeSame(pd,nd,w,h,fd){
+    var base=fd.newDarker?nd:pd, other=fd.newDarker?pd:nd, out=new Uint8ClampedArray(base);
+    if(!fd.dx&&!fd.dy) for(var p=0;p<out.length;p+=4){
+      var r=other[p],g=other[p+1],b=other[p+2]; if(Math.max(r,g,b)-Math.min(r,g,b)>28) continue;      // 커서 등 색 있는 화소는 옮기지 않음
+      var lo=(r*77+g*150+b*29)>>8, lb=(out[p]*77+out[p+1]*150+out[p+2]*29)>>8; if(lo<lb-12){out[p]=r;out[p+1]=g;out[p+2]=b;}
+    }
+    return new ImageData(out,w,h);
+  }
+  function replaceShot(sh,im,w,h,label){
+    sh.canvas.getContext('2d').putImageData(im,0,0); sh.cmask=null; sh.mask=null; sh.blob=null;
+    var b2=detectBars(im.data,w,h); if(b2&&S.scrollHead)b2.head=S.scrollHead+1; sh.bars=b2; sh.pieces=measurePieces(b2,w); sh.staffCol=b2?findStaffCol(im.data,w,h,b2):null;
+    try{var lab=sh.canvas.parentNode&&sh.canvas.parentNode.querySelector('p.t');if(lab&&lab.textContent.indexOf(label)<0)lab.textContent+='  · '+label;}catch(e){}
+  }
+  /* 이미 찍힌 목록에서도 이웃한 같은 줄을 하나로 합침 (예전에 찍어 둔 목록·다른 경로로 들어온 중복까지). 합친 장 수를 돌려줌 */
+  function dedupeShots(){
+    var n=0;
+    for(var i=1;i<S.shots.length;i++){
+      var a=S.shots[i-1],b=S.shots[i],w=a.canvas.width,h=a.canvas.height; if(b.canvas.width!==w||b.canvas.height!==h) continue;
+      var pd=a.canvas.getContext('2d').getImageData(0,0,w,h).data, nd=b.canvas.getContext('2d').getImageData(0,0,w,h).data, fd=fadeDup(pd,nd,w,h,true);
+      if(!fd) continue;
+      replaceShot(a,mergeSame(pd,nd,w,h,fd),w,h,'같은 줄 두 장을 하나로 합침 ✓');
+      try{var box=b.canvas.parentNode;if(box&&box.parentNode)box.parentNode.removeChild(box);}catch(e){}
+      S.shots.splice(i,1); i--; n++;
+    }
+    if(n){ S.shotVer=(S.shotVer||0)+1; S.ana=null; S.v4Cache=null;
+      try{[].forEach.call($('shots').querySelectorAll('.shot p.t'),function(p,k){p.textContent=p.textContent.replace(/^\d+번/,(k+1)+'번');});}catch(e){} }
+    return n;
   }
   function addShot(img,t,w,h){
     /* 바로 앞 장과 거의 같은 그림이면 중복으로 보고 건너뜀 (같은 줄이 두 번 잡히는 것 방지) */
@@ -3681,9 +3725,7 @@ function scHeaderEnd(a,b,w,h){
       /* 같은 줄인데 진하기만 다른 경우(화면이 서서히 나타나는 중에 한 번, 다 나타난 뒤 한 번 찍힘): 잉크 자리(연해도 잉크)로 비교해서 같으면 중복. 더 진한 쪽을 남김 */
       var fd=fadeDup(pd,nd,w,h);
       if(fd){
-        if(fd.newDarker){ var o2=new ImageData(new Uint8ClampedArray(nd),w,h); prev.canvas.getContext('2d').putImageData(o2,0,0); prev.cmask=null; prev.mask=null; prev.blob=null; prev.t=t;
-          var b2=detectBars(o2.data,w,h); if(b2&&S.scrollHead)b2.head=S.scrollHead+1; prev.bars=b2; prev.pieces=measurePieces(b2,w); prev.staffCol=b2?findStaffCol(o2.data,w,h,b2):null; S.shotVer=(S.shotVer||0)+1; }
-        try{var lab=prev.canvas.parentNode&&prev.canvas.parentNode.querySelector('p.t');if(lab&&lab.textContent.indexOf('연한 장')<0)lab.textContent+='  · 같은 줄의 연한 장은 버림 ✓';}catch(e){}
+        replaceShot(prev,mergeSame(pd,nd,w,h,fd),w,h,'같은 줄 두 장을 하나로 합침 ✓'); if(fd.newDarker)prev.t=t; S.shotVer=(S.shotVer||0)+1;
         return;
       }
     }
@@ -5575,6 +5617,7 @@ function scHeaderEnd(a,b,w,h){
     setStatus('긴 악보와 PDF를 만드는 중…',96);
     var nPer=+$('perLine').value||0;
     if(!S.shots.length)return Promise.reject(new Error('악보를 먼저 불러오세요.'));
+    try{var nDup=dedupeShots();if(nDup)console.log('같은 줄 합침',nDup);}catch(e){console.warn('중복 정리',e);}
     if($('v3Mode').value==='v3'){
       if(!window.ScoreV4||!window.ScoreV3)return Promise.reject(new Error('V4 엔진 파일이 로드되지 않았습니다. 페이지를 새로 고침하세요.'));
       var originals=nPer?makeRows().map(rowCanvas):S.shots.map(function(q){return q.canvas;});
@@ -6074,7 +6117,7 @@ function scHeaderEnd(a,b,w,h){
     });
   }
 
-  window.__yt={S:S,buildOutputs:buildOutputs,saveLast:saveLast,addShot:addShot};
+  window.__yt={S:S,buildOutputs:buildOutputs,saveLast:saveLast,addShot:addShot,dedupeShots:dedupeShots};
   /* PC 버전 코드 복사 */
   document.querySelectorAll('button[data-copy]').forEach(function(b){
     b.addEventListener('click',function(){

@@ -235,15 +235,41 @@
             (t.box[1] + t.box[3]) / 2 > s.bot && (t.box[1] + t.box[3]) / 2 < (next ? next.top : s.bot + G * 9) &&
             t.box[2] > s.x0 && t.box[0] < s.x1).sort((a, b) => a.box[0] - b.box[0]);
           const noteEvs = events.filter(e => e.notes.length);
+          // 음 사이 보통 간격 (가사가 음마다 한 글자씩 놓인 악보인지, 말하듯 한 덩어리로 붙여 쓴 악보인지 가름)
+          const gaps = noteEvs.slice(1).map((e, i) => e.x - noteEvs[i].x).filter(d => d > 0).sort((a, b) => a - b);
+          const noteGap = gaps.length ? gaps[gaps.length >> 1] : G * 3;
+          const put = (e, text, sx, t) => {
+            e.lyric = text; e.src.lyric = { x: sx, y: t.box[3], h: t.box[3] - t.box[1], g: G }; report.lyrics = (report.lyrics || 0) + syllables(text).length;
+            if (t.box[3] > lyRow) lyRow = t.box[3];
+          };
           lys.forEach(t => {
             const syl = syllables(t.value); if (!syl.length) return;
-            const w = t.box[2] - t.box[0], hgt = t.box[3] - t.box[1];
+            const w = t.box[2] - t.box[0];
+            if (syl.length >= 2 && w / syl.length < noteGap * .7) {
+              // 붙여 쓴 가사(예: 「퇴사할게요」가 음 두세 개 폭 안에): 글자를 음마다 나누면 대부분 버려지므로,
+              // 띄어쓰기 낱말째로 그 자리에서 가장 가까운 빈 음에(없으면 오른쪽 다음 빈 음에) 붙여 글자를 하나도 버리지 않는다
+              const words = String(t.value).trim().split(/\s+/).filter(x => syllables(x).length);
+              const total = words.reduce((n, x) => n + x.length, 0) + Math.max(0, words.length - 1);
+              let pos = 0, lastIdx = -1;
+              words.forEach(wd => {
+                const sx = t.box[0] + (pos + wd.length / 2) / Math.max(1, total) * w; pos += wd.length + 1;
+                const free = noteEvs.map((e, i) => [e, i]).filter(([e, i]) => !e.lyric && i > lastIdx);
+                let pick = free.filter(([e]) => Math.abs(e.x - sx) < Math.max(G * 2.5, noteGap)).sort((a, b) => Math.abs(a[0].x - sx) - Math.abs(b[0].x - sx))[0];
+                if (!pick) pick = free.filter(([e]) => e.x >= sx)[0];
+                if (!pick) {   // 줄 끝이라 빈 음이 없으면 앞 낱말 뒤에 이어 붙임
+                  const prev = lastIdx >= 0 ? noteEvs[lastIdx] : noteEvs[noteEvs.length - 1];
+                  if (prev) { prev.lyric = (prev.lyric ? prev.lyric + ' ' : '') + wd; report.lyrics = (report.lyrics || 0) + syllables(wd).length; }
+                  return;
+                }
+                put(pick[0], wd, sx, t); lastIdx = pick[1];
+              });
+              return;
+            }
             syl.forEach((ch, i) => {
               const sx = t.box[0] + (i + .5) * w / syl.length;
               const e = noteEvs.filter(e => !e.lyric && Math.abs(e.x - sx) < Math.max(G * 1.6, w / syl.length)).sort((a, b) => Math.abs(a.x - sx) - Math.abs(b.x - sx))[0];
               if (!e) return;
-              e.lyric = ch; e.src.lyric = { x: sx, y: t.box[3], h: hgt, g: G }; report.lyrics = (report.lyrics || 0) + 1;
-              if (t.box[3] > lyRow) lyRow = t.box[3];
+              put(e, ch, sx, t);
             });
           });
         }

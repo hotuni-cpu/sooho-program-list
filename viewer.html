@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 05:52">
+  <meta name="sooho-upgrade" content="2026-11-30 05:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -4769,13 +4769,8 @@ const GPV_BOOST = (() => {
         const okPrev = pi < 0 ? null : v >= boxes[pi].printed.v + (i - pi);
         const okNext = ni < 0 ? null : boxes[ni].printed.v >= v + (ni - i);
         if ((okPrev === false || okPrev === null) && (okNext === false || okNext === null) && !(okPrev === null && okNext === null)) drop.push(i);
-        // 번호가 뒤로 갔는데(예: 32 를 2 로 읽음) 앞 번호부터 그냥 세어 가면 뒤 번호와 딱 맞거나, 읽은 숫자가 세어 온 번호의 끝자리와 같으면 → 앞자리를 놓친 오독이므로 버린다
-        else if (okPrev === false && pi >= 0) {
-          const exp = boxes[pi].printed.v + (i - pi);
-          const fits = ni >= 0 && boxes[ni].printed.v === boxes[pi].printed.v + (ni - pi);
-          const tail = String(exp).length > String(v).length && String(exp).endsWith(String(v));
-          if (fits || tail) drop.push(i);
-        }
+        // 원칙(사용자): 앞에 나온 마디 번호는 다시 나올 수 없다 → 앞 번호부터 세어 온 것보다 작은 번호는 잘못 읽은 것이므로 언제나 버린다 (예: 32 를 2 로 읽음)
+        else if (okPrev === false && pi >= 0) drop.push(i);
       });
       drop.forEach(i => { boxes[i].printed = null; });
       if (!drop.length) break;
@@ -4787,7 +4782,7 @@ const GPV_BOOST = (() => {
     for (let i = 0; i < boxes.length; i++) {
       let p = boxes[i].printed;
       // 말이 안 되는 번호는 버린다: 너무 크게 뛰거나, 줄 중간에서 번호가 뒤로 가는 경우
-      if (p && i > 0 && (p.v > next + 200 || (p.v < next && !boxes[i].lineStart))) p = null;
+      if (p && i > 0 && (p.v > next + 200 || p.v < next)) p = null;   // 번호는 뒤로 가지 않는다(줄 처음이어도)
       if (p) {
         // 지금까지 센 번호(next)와 적힌 번호(p.v)를 비교
         if (i === 0) { if (p.v !== 1) restart.set(0, p.v); next = p.v; }

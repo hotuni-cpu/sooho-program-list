@@ -426,11 +426,13 @@
         });
       });
       // AI 도우미(aihelp.js): 주인의 Claude·ChatGPT 가 있으면 확실하지 않은 숫자·가사를 묻고 배움, 없으면 기록만
-      if (root.AIHelp && opt.ai !== false) p = p.then(() => root.AIHelp.improve(models, canvases, { title: opt.title, onStatus: opt.onStatus }).then(r => { opt.aiResult = r; }).catch(() => {}));
+      if (root.AIHelp && opt.ai !== false) p = p.then(() => root.AIHelp.improve(models, canvases, { title: opt.title, onStatus: opt.onStatus, compare: opt.compare }).then(r => { opt.aiResult = r; }).catch(() => {}));
       return p.then(() => {
         const tab = toTab(models, opt);
-        if (opt.aiResult) tab.report.ai = opt.aiResult;
-        return { models, tab, report: tab.report };
+        if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
+        // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)
+        if (root.AIHelp && root.AIHelp.archive && opt.archive !== false) { try { root.AIHelp.archive(canvases, tab, { title: opt.title, ai: opt.aiResult && opt.aiResult.compare ? { engine: root.ScoreV4.version, at: Date.now(), fixed: opt.aiResult.compare.fixed } : null }); } catch (e) { /* 무시 */ } }
+        return { models, tab, report: tab.report, canvases };
       });
     });
   }

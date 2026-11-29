@@ -27,7 +27,7 @@
   const notify = () => S.listeners.forEach(f => { try { f(state()); } catch (e) { /* 무시 */ } });
   const claudeLive = () => !!S.sample && S.owner;
   // 실시간으로 묻고 배우는가: 주인(수호)의 Claude
-  function state() { return { ai: claudeLive(), claude: claudeLive(), anyAi: !!S.sample, owner: S.owner, cloud: !!S.db, id: S.id, asked: S.asked, taught: S.taught, recorded: S.recorded }; }
+  function state() { return { archCount: S.archCount || 0, archMsg: S.archMsg || '', ai: claudeLive(), claude: claudeLive(), anyAi: !!S.sample, owner: S.owner, cloud: !!S.db, id: S.id, asked: S.asked, taught: S.taught, recorded: S.recorded }; }
 
   function use(name) { return root.claude && typeof root.claude.use === 'function' ? root.claude.use(name).catch(() => null) : Promise.resolve(null); }
   function init() {
@@ -245,7 +245,191 @@
         return record('ai-lyrics', { title: opt.title || '', ai: R.who, n: lq.length, read: res.lyricRead, answers: R.answers });
       }).catch(e => record('ai-error', { what: 'lyrics', code: e && e.code, message: String(e && e.message || e) }));
       return p.then(() => { models.forEach(m => { if (m) m.aiDone = true; }); notify(); return res; });
+    }).then(res => {
+      // 악보를 만들 때마다: 주인의 Claude 가 원본과 읽은 결과를 통째로 비교해 틀린 숫자를 고치고 기록한다
+      if (opt.compare === false || !claudeLive()) return res;
+      return compareAll(models, canvases, opt).then(c => { if (c) { res.compare = c; res.fixed += c.fixed; } return res; }).catch(() => res);
     });
+  }
+
+
+  // ---------- 악보 보관함: 원본 악보 + 변환한 악보를 같이 저장, 실행할 때마다 비교·인식 개선 (2026-11-29 수호 요청) ----------
+  /* 저장 위치: 이 기기(IndexedDB 'sooho-archive') + 주인이 claude.ai 안에서 열면 클라우드(db data/users/<id>/archive/items, 그림은 assets).
+   * 원본 악보 그림은 저장소(GitHub)에 올리지 않는다. 한 악보 = { id, title, at, engine, n(쪽 수), sig(마디별 읽은 내용), ai:{engine,at,fixed} }.
+   * 시작할 때(startup): ① 엔진 버전이 바뀐 악보를 새 엔진으로 다시 읽어 예전 결과와 비교 ② 주인의 Claude 가 있으면 원본 그림과 읽은 내용을 Claude 가 비교해
+   *   틀린 숫자를 고친 답(fixes)·모양 학습·기록(journal 'ai-compare')으로 남김 → Claude 가 없을 때 시작해도 그 답이 그대로 적용된다. */
+  const ARCH_MAX = 30, ARCH_PAGES = 12;
+  let archDb = null;
+  function adb() {
+    if (archDb) return archDb;
+    archDb = new Promise((res, rej) => { try { const r = indexedDB.open('sooho-archive', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
+    archDb.catch(() => { archDb = null; });
+    return archDb;
+  }
+  const aput = (k, v) => adb().then(db => new Promise(res => { const t = db.transaction('kv', 'readwrite'); if (v == null) t.objectStore('kv').delete(k); else t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = t.onabort = () => res(false); })).catch(() => false);
+  const aget = k => adb().then(db => new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result == null ? null : q.result); q.onerror = () => res(null); })).catch(() => null);
+  const engineVer = () => (root.ScoreV4 && root.ScoreV4.version) || '';
+  const pageBlob = c => new Promise(r => { try { const k = Math.min(1, 1800 / c.width), t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k); const x = t.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); x.drawImage(c, 0, 0, t.width, t.height); t.toBlob(b => r(b), 'image/jpeg', .85); } catch (e) { r(null); } });
+  /** 마디별 읽은 내용(비교용 글자). 가사·코드는 빼고 음만 */
+  function sigOf(tab) {
+    return ((tab && tab.bars) || []).map(br => (br.beats || []).map(bt => (bt.rest ? 'r' : (bt.notes || []).map(n => n.string + ':' + (n.dead ? 'X' : n.fret) + (n.slide ? (n.slide === 4 ? '↘' : '↗') : '')).join('+')) + '/' + bt.units).join(' '));
+  }
+  const cloudCol = () => (S.db && S.owner && S.id) ? S.db.collection('data/users/' + S.id + '/archive/items') : null;
+  function archList() { return aget('list').then(l => l || []); }
+  /** 인식이 끝날 때마다 부름: 원본 쪽 그림 + 변환 결과를 같이 저장 */
+  function archive(canvases, tab, opt) {
+    opt = opt || {};
+    const cs = (canvases || []).filter(Boolean).slice(0, ARCH_PAGES);
+    if (!cs.length || !tab) return Promise.resolve(null);
+    // 악보 구분: 첫 쪽 그림 지문 + 쪽 수 + 제목 (같은 악보를 다시 인식하면 같은 자리에 덮어씀)
+    let th = 2166136261; const tt = String(opt.title || tab.title || ''); for (let i = 0; i < tt.length; i++) th = Math.imul(th ^ tt.charCodeAt(i), 16777619);
+    const id = 'a' + String(fingerprint(cs[0]) || key()).replace(/[^a-z0-9]/gi, '').slice(-40) + '-' + cs.length + '-' + (th >>> 0).toString(36);
+    const item = { id, title: opt.title || tab.title || '', at: now(), engine: engineVer(), n: cs.length, sig: sigOf(tab), page: (location.pathname.split('/').pop() || ''), report: tab.report ? { key: tab.report.key, measures: tab.report.measures, notes: tab.report.notes, uncertain: tab.report.uncertain } : null, ai: opt.ai || null };
+    return Promise.all(cs.map(pageBlob)).then(blobs => {
+      blobs = blobs.filter(Boolean); if (!blobs.length) return null;
+      return aget('item:' + id).then(old => {
+        if (old && old.ai && !item.ai) item.ai = old.ai;
+        return aput('item:' + id, Object.assign({}, item, { pages: blobs }));
+      }).then(() => archList()).then(list => {
+        list = list.filter(x => x.id !== id); list.push({ id, title: item.title, at: item.at, engine: item.engine, n: item.n });
+        const drop = list.length > ARCH_MAX ? list.splice(0, list.length - ARCH_MAX) : [];
+        return Promise.all(drop.map(x => aput('item:' + x.id, null))).then(() => aput('list', list));
+      }).then(() => init()).then(() => {
+        const col = cloudCol(); if (!col) return;
+        // 클라우드: 같은 악보가 이미 있으면 그림은 다시 올리지 않고 결과만 바꿈
+        return col.doc(id).get().then(d => {
+          const prev = d.exists ? d.data() : null;
+          const body = { title: item.title, at: item.at, engine: item.engine, n: item.n, sig: JSON.stringify(item.sig).slice(0, 180000), page: item.page, ai: item.ai || (prev && prev.ai) || null };
+          if (prev && prev.pages && prev.pages.length === blobs.length) { body.pages = prev.pages; return col.doc(id).set(body); }
+          return use('assets').then(A => {
+            if (!A) return;
+            let q = Promise.resolve(); const ids = [];
+            blobs.forEach(b => { q = q.then(() => A.upload(b, { type: 'image/jpeg' })).then(r => { ids.push(r.id); }); });
+            return q.then(() => { body.pages = ids; return col.doc(id).set(body); });
+          });
+        }).catch(e => { console.warn('악보 보관함: 클라우드에 저장하지 못했어요', e); });
+      }).then(() => { S.archived = (S.archived || 0) + 1; notify(); return id; });
+    }).catch(e => { console.warn('악보 보관함', e); return null; });
+  }
+  // 이 기기에 없고 클라우드에만 있는 악보를 가져온다 (저장이 비워진 기기·다른 기기)
+  function archPull() {
+    const col = cloudCol(); if (!col) return Promise.resolve(0);
+    return Promise.all([archList(), col.limit(ARCH_MAX).get()]).then(([list, sn]) => {
+      let q = Promise.resolve(), n = 0;
+      sn.docs.forEach(d => {
+        const o = d.data() || {}; if (!o.pages || !o.pages.length || list.some(x => x.id === d.id)) return;
+        q = q.then(() => Promise.all(o.pages.map(pid => fetch('/_blob/' + pid).then(r => r.ok ? r.blob() : null)))).then(blobs => {
+          if (blobs.some(b => !b)) return;
+          let sig = []; try { sig = JSON.parse(o.sig || '[]'); } catch (e) { /* 무시 */ }
+          list.push({ id: d.id, title: o.title, at: o.at, engine: o.engine, n: o.n }); n++;
+          return aput('item:' + d.id, { id: d.id, title: o.title, at: o.at, engine: o.engine, n: o.n, sig, page: o.page, ai: o.ai || null, pages: blobs });
+        }).catch(() => {});
+      });
+      return q.then(() => n ? aput('list', list.sort((a, b) => (a.at || 0) - (b.at || 0))) : null).then(() => n);
+    }).catch(() => 0);
+  }
+  function blobCanvas(b) {
+    return createImageBitmap(b).then(bm => { const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bm, 0, 0); return c; });
+  }
+  /* 원본 한 쪽과 엔진이 읽은 내용을 Claude 가 비교. 줄마다 번호를 붙인 그림 1장 + 읽은 숫자 목록을 보내고, 틀린 숫자만 돌려받는다. */
+  function compareSheet(m, src) {
+    const staves = (m.staves || []).slice(0, 10), rows = [];
+    if (!staves.length) return null;
+    const W = 1500, pad = 8; let H = pad;
+    staves.forEach((s, i) => {
+      const G = s.gap, b = [Math.max(0, s.x0 - G * 2), Math.max(0, s.top - G * 1.6), Math.min(src.width - 1, s.x1 + G * 2), Math.min(src.height - 1, s.bot + G * 1.6)];
+      const k = (W - 60) / (b[2] - b[0] + 1), h = Math.round((b[3] - b[1] + 1) * k);
+      const ds = (m.digits || []).filter(d => !d.ignored && !d.merged && !d.reject && d.y >= s.top - 1 && d.y <= s.bot + 1 && /^(\d{1,2}|X)$/.test(String(d.label))).sort((p, q) => p.x - q.x || p.y - q.y);
+      rows.push({ i: i + 1, b, k, h, y: H, ds, s }); H += h + pad;
+    });
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.imageSmoothingQuality = 'high';
+    rows.forEach(r => {
+      x.drawImage(src, r.b[0], r.b[1], r.b[2] - r.b[0] + 1, r.b[3] - r.b[1] + 1, 56, r.y, W - 60, r.h);
+      x.fillStyle = '#c62828'; x.font = 'bold 26px sans-serif'; x.textBaseline = 'middle'; x.fillText('#' + r.i, 4, r.y + r.h / 2);
+    });
+    const lines = rows.map(r => {
+      const n = r.s.lines.length;
+      return `#${r.i}: ` + (r.ds.map((d, j) => { let li = 0; r.s.lines.forEach((l, q) => { if (Math.abs(l.y - d.y) < Math.abs(r.s.lines[li].y - d.y)) li = q; }); return `${j + 1})${d.label}@${li + 1}`; }).join(' ') || '(읽은 숫자 없음)') + `  (줄 ${n}개)`;
+    });
+    return { c, rows, text: lines.join('\n') };
+  }
+  function comparePage(m, src, fp, opt) {
+    const sh = compareSheet(m, src); if (!sh) return Promise.resolve({ fixed: 0, notes: '' });
+    const L = root.ScoreLearn;
+    return toBlob(sh.c).then(img => S.sample.json(
+      `기타·베이스 TAB 악보의 줄(#번호)들을 잘라 붙인 그림이에요. 아래는 인식 프로그램이 각 줄에서 왼쪽부터 읽은 프렛 숫자예요. 「순번)숫자@몇째 가로줄(위에서부터)」 형식이고 X 는 X 표예요.\n` +
+      `그림과 꼼꼼히 비교해서 틀리게 읽은 것만 알려 주세요. 맞는 것은 답하지 마세요. 확실한 것만 답하세요.\n${context(opt)}${sh.text}\n` +
+      `JSON 으로만 답하세요: {"fixes":[{"row":1,"n":3,"fret":"7"}],"missing":[{"row":2,"after":4,"fret":"12","line":3}],"notes":"프로그램이 놓친 기호·되풀이되는 실수를 한두 문장으로"}\n` +
+      `fixes 의 fret: 올바른 숫자(0~24) 또는 "X", 숫자가 아닌 것을 읽었으면 null. missing 은 그림에 있는데 목록에 없는 숫자(after=그 줄에서 바로 앞 순번, 맨 앞이면 0).`,
+      { images: [img], cache: false })).then(a => {
+      a = a || {}; S.asked++;
+      const list = [], log = [];
+      (a.fixes || []).forEach(f => {
+        const r = sh.rows[(+f.row || 0) - 1], d = r && r.ds[(+f.n || 0) - 1]; if (!d) return;
+        const v = f.fret == null ? null : String(f.fret).toUpperCase() === 'X' ? 'X' : String(+f.fret);
+        if (v != null && v !== 'X' && (!/^\d{1,2}$/.test(v) || +v > 24)) return;
+        if (v === String(d.label)) return;
+        log.push({ row: +f.row, n: +f.n, was: d.label, now: v });
+        list.push({ x: +(d.x / src.width).toFixed(4), y: +(d.y / src.height).toFixed(4), label: v });
+        if (v == null) { d.reject = true; d.ignored = true; } else { d.label = v; d.verified = true; d.reject = false; d.ai = true; if (L && d.z && v !== 'X') { try { L.add(d.z, L.ratioOf ? L.ratioOf(d) : 1, v); S.taught++; } catch (e) { /* 무시 */ } } }
+      });
+      return saveFix(fp, list).then(() => ({ fixed: list.length, log, missing: (a.missing || []).slice(0, 20), notes: String(a.notes || '').slice(0, 400) }));
+    });
+  }
+  /** 원본과 읽은 결과를 Claude 가 쪽마다 비교 (주인의 Claude 가 있을 때만). 결과는 고친 답·학습·기록으로 남는다 */
+  function compareAll(models, canvases, opt) {
+    opt = opt || {};
+    if (!claudeLive()) return Promise.resolve(null);
+    const res = { pages: 0, fixed: 0, missing: 0, notes: [] }, logs = [];
+    let p = Promise.resolve();
+    models.slice(0, opt.maxPages || 6).forEach((m, i) => {
+      const c = canvases[i]; if (!m || !c) return;
+      p = p.then(() => { if (opt.onStatus) opt.onStatus(`내 Claude가 원본과 읽은 악보를 비교하는 중… ${i + 1}쪽`); return comparePage(m, c, fingerprint(c), opt); }).then(r => {
+        res.pages++; res.fixed += r.fixed; res.missing += (r.missing || []).length; if (r.notes) res.notes.push(r.notes);
+        logs.push({ page: i + 1, fixes: r.log, missing: r.missing, notes: r.notes });
+      }).catch(e => { record('ai-error', { what: 'compare', code: e && e.code, message: String(e && e.message || e) }); });
+    });
+    return p.then(() => record('ai-compare', { title: opt.title || '', engine: engineVer(), pages: res.pages, fixed: res.fixed, missing: res.missing, detail: logs })).then(() => { notify(); return res; });
+  }
+  /** 프로그램을 시작할 때마다: 보관한 악보를 새 엔진으로 다시 읽어 비교하고, Claude 가 있으면 원본과 비교시켜 고친 답을 남긴다 */
+  let startP = null;
+  function startup(opt) {
+    if (startP) return startP;
+    opt = opt || {};
+    const say = t => { S.archMsg = t; notify(); if (opt.onStatus) opt.onStatus(t); };
+    startP = init().then(() => archPull()).then(() => archList()).then(async list => {
+      S.archCount = list.length; notify();
+      if (!list.length || !root.TabScan) return { items: 0 };
+      await root.TabScan.ready();
+      const ver = engineVer(), out = { items: list.length, reread: 0, changedBars: 0, aiFixed: 0, aiItems: 0 };
+      const live = claudeLive();
+      const todo = list.slice().reverse().filter(x => x.engine !== ver || live).slice(0, opt.max || 3);
+      for (const head of todo) {
+        const it = await aget('item:' + head.id); if (!it || !it.pages || !it.pages.length) continue;
+        const needRead = it.engine !== ver, needAi = live && !(it.ai && it.ai.engine === ver);
+        if (!needRead && !needAi) continue;
+        say(`보관한 악보 「${it.title || '제목 없음'}」을(를) ${needRead ? '새 엔진(' + ver + ')으로 다시 읽어 ' : ''}비교하는 중…`);
+        const files = it.pages.map((b, i) => new File([b], 'p' + (i + 1) + '.jpg', { type: 'image/jpeg' }));
+        let r;
+        try { r = await root.TabScan.recognize(files, { title: it.title, solfa: false, lyrics: false, chords: false, archive: false, compare: needAi, aiOut: {} }); } catch (e) { console.warn(e); continue; }
+        const sig = sigOf(r.tab), old = it.sig || [];
+        let changed = 0; for (let i = 0; i < Math.max(sig.length, old.length); i++) if (sig[i] !== old[i]) changed++;
+        const cmp = r.report && r.report.aiCompare;
+        if (needRead) { out.reread++; out.changedBars += changed; }
+        if (cmp) { out.aiItems++; out.aiFixed += cmp.fixed; }
+        await record('recheck', { title: it.title || '', from: it.engine, to: ver, bars: sig.length, changed, ai: cmp ? { fixed: cmp.fixed, missing: cmp.missing, notes: cmp.notes } : null });
+        it.engine = ver; it.sig = sig; it.checked = now(); if (cmp) it.ai = { engine: ver, at: now(), fixed: cmp.fixed };
+        await aput('item:' + it.id, it);
+        head.engine = ver;
+        const col = cloudCol(); if (col) { try { await col.doc(it.id).update({ engine: ver, sig: JSON.stringify(sig).slice(0, 180000), ai: it.ai || null }); } catch (e) { /* 무시 */ } }
+        await new Promise(res => setTimeout(res, 300));
+      }
+      await aput('list', list);
+      say(out.reread || out.aiItems ? `보관한 악보 ${list.length}개 · 이번에 다시 읽은 악보 ${out.reread}개(달라진 마디 ${out.changedBars}개)` + (out.aiItems ? ` · Claude 비교 ${out.aiItems}개(고친 숫자 ${out.aiFixed}개)` : '') : `보관한 악보 ${list.length}개 · 모두 지금 엔진으로 확인돼 있어요`);
+      return out;
+    }).catch(e => { console.warn('악보 보관함 시작 작업', e); return null; });
+    return startP;
   }
 
   // ---------- 다른 사람 기록 검사·학습 (주인) ----------
@@ -333,6 +517,7 @@
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" data-ex style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;background:#fff;color:#6a4fc8;cursor:pointer">이 기기 기록 내보내기</button>' +
       '<label style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;color:#6a4fc8;cursor:pointer">기록 가져오기<input data-im type="file" accept=".json,application/json" hidden></label></div>' +
       '<p style="font-size:12px;color:#777;margin:4px 0 0">GitHub 웹사이트 등 Claude 밖에서 쌓인 기록은 내보낸 뒤 Claude 안에서 가져오면 함께 검사·학습해요.</p></details>' +
+      '<div data-ar style="font-size:13px;color:#2e6b3a;margin-top:4px"></div>' +
       '<div data-m role="status" style="font-size:13px;color:#5b4a8a;min-height:18px;margin-top:4px"></div>';
     host.appendChild(box);
     const $ = q => box.querySelector(q);
@@ -341,6 +526,7 @@
         : st.anyAi && !st.owner ? '기록만 남겨요 (주인이 나중에 Claude로 검사·학습)'
         : st.cloud ? '기록만 남겨요' : 'Claude 밖에서 열었어요 · 이 기기에만 기록';
       $('[data-rv]').hidden = !st.claude;
+      $('[data-ar]').textContent = st.archMsg ? '📚 ' + st.archMsg : st.archCount ? `📚 보관한 악보 ${st.archCount}개 (원본+변환 결과) · 시작할 때마다 다시 읽어 비교해요` : '📚 악보를 인식하면 원본과 변환 결과를 같이 보관하고, 시작할 때마다 비교해요';
     };
     S.listeners.push(paint); paint(state());
     $('[data-ex]').onclick = () => exportLocal().then(n => { $('[data-m]').textContent = `이 기기 기록 ${n}건을 파일로 내보냈어요.`; }).catch(e => { $('[data-m]').textContent = '내보내지 못했어요: ' + (e && e.message || e); });
@@ -351,6 +537,8 @@
     return box;
   }
 
-  root.AIHelp = { init, state, improve, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
+  // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
+  if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);
 })(typeof window !== 'undefined' ? window : globalThis);

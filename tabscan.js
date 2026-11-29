@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.5';
+    const b = base(), v = '?v=4.4.6';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=7').catch(() => null))
@@ -145,6 +145,17 @@
     // 박자 정보가 하나도 없으면 마디를 고르게 나눈다
     if (!known) { const u = fitUnits(barUnits / evs.length); evs.forEach(e => { e.units = u; }); }
     let sum = evs.reduce((a, e) => a + e.units, 0), guard = 0;
+    /* 마디가 넘치면 먼저 「꼬리 없는 기둥 하나 = 4분음표」로 읽은 것 중 박의 중간(엇박)에서 시작하는 것을 8분음표로 줄인다.
+       (실제 악보: 4분·8분쉼표·8분·8분·8분·4분 에서 쉼표 뒤 8분음표의 꼬리를 못 읽어 4분으로 봄 → 전에는 마디 전체를 반으로 줄여 16분음표가 됐다)
+       그래도 넘칠 때만 전체를 반으로 줄인다. */
+    let fix = 0;
+    while (sum > barUnits && fix++ < 8) {
+      let pos = 0, cand = null;
+      for (const e of evs) { if (e.units === 4 && e.notes.length && pos % 4 !== 0) { cand = e; break; } pos += e.units; }
+      if (!cand) cand = evs.find(e => !e.timed && e.units >= 4);
+      if (!cand) break;
+      cand.units = 2; sum -= 2;
+    }
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
     const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }));
     if (sum < barUnits) fillRests(barUnits - sum).forEach(u => out.push({ units: u, notes: [], rest: true }));
@@ -236,6 +247,8 @@
             const n = fl ? fl.n : nb; units = n >= 2 ? 1 : n === 1 ? 2 : 4; timed = true;
           }
           timed ? report.timedBeats++ : report.guessedBeats++;
+          // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
+          if (st && (rh.staccato || []).some(x => Math.abs(x - st.x) < G * .25)) { notes.forEach(nt => { if (!nt.dead) nt.staccato = true; }); report.staccato = (report.staccato || 0) + 1; }
           return { x: c.x, notes, units, timed, src: { mi, x: c.x, g: G, low } };
         });
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });

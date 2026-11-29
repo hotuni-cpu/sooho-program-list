@@ -144,7 +144,7 @@
         for (const n of beat.notes.slice().sort((a, b) => a.string - b.string)) {
           refs.push(noteId);
           const tie = beat.tieOrigin || beat.tieDest ? `<Tie origin="${beat.tieOrigin}" destination="${beat.tieDest}"/>` : '';
-          notesX.push(`<Note id="${noteId}">${tie}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
+          notesX.push(`<Note id="${noteId}">${tie}${n.staccato ? '<Accent>1</Accent>' : ''}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
             pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch + 12) +
             `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${n.fret}</Fret></Property>` +
             (n.dead ? '<Property name="Muted"><Enable/></Property>' : '') +

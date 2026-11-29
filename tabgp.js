@@ -157,7 +157,7 @@
           '<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>' +
           (refs.length ? `<Notes>${refs.join(' ')}</Notes>` : '') +
           // 가사: 1줄 = 가사, 2줄 = 계이름 (기타프로 가사는 글자 색을 정할 수 없음)
-          (beat.lyric || beat.solfa ? `<Lyrics><Line>${cdata(beat.lyric || '')}</Line><Line>${cdata(beat.solfa || '')}</Line></Lyrics>` : '') + '</Beat>');
+          (beat.lyric || beat.solfa ? `<Lyrics><Line>${cdata(beat.solfa ? '\u2060' + beat.solfa : '')}</Line><Line>${cdata(beat.lyric || '')}</Line></Lyrics>` : '') + '</Beat>');
         ids.push(beatId++);
       }
       voicesX.push(`<Voice id="${bi}"><Beats>${ids.join(' ')}</Beats></Voice>`);

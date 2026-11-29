@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 23:45">
+  <meta name="sooho-upgrade" content="2026-11-29 23:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -982,7 +982,7 @@ body { font-size: 13px; }
       <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkLyric"> 가사</label>
       <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkSolfa"> <span style="color:#d32f2f">계이름</span></label>
     </div>
-    <p class="hint" style="margin:2px 0 0">둘 다 켜면 가사 아래(2절 자리)에 빨간 계이름이 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
+    <p class="hint" style="margin:2px 0 0">둘 다 켜면 첫 줄(1절 자리)에 빨간 계이름, 그 아래(2절 자리)에 가사가 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     <div id="micBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #c9d8ee;border-radius:10px;background:#f6f9ff">
       <label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="chkMic"> 🎤 소리를 듣고 커서 움직이기 <span id="micDot" aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#c5cbd6"></span></label>
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 0 26px">
@@ -1631,7 +1631,7 @@ body { font-size: 13px; }
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=2"></script>
-<script src="tabgp.js?v=9"></script>
+<script src="tabgp.js?v=10"></script>
 <script src="tabscan.js?v=12"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2397,7 +2397,8 @@ const GPV_BOOST = (() => {
           // 박마다 원래 가사를 한 번만 기억 (전에 넣은 계이름 줄·기타프로 파일에 이미 들어 있던 계이름 줄은 뺌)
           if (!('__ly' in bt)) {
             let ly = bt.lyrics ? bt.lyrics.filter(s => String(s).charAt(0) !== SOLFA_MARK) : null;
-            if (ly && ly.length > 1 && isSolfa(ly[1])) ly.splice(1, 1);
+            if (ly && ly.length > 1 && isSolfa(ly[1])) ly.splice(1, 1);   // 예전 파일: 가사 아래 줄에 계이름
+            while (ly && ly.length > 1 && !String(ly[0]).trim()) ly.shift();   // 계이름 줄을 뺀 뒤 앞의 빈 줄은 없앰 (가사가 첫 줄로)
             if (ly && !ly.some(s => String(s).trim())) ly = null;
             bt.__ly = ly;
           }
@@ -2413,10 +2414,10 @@ const GPV_BOOST = (() => {
               const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
               const s = SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12];
               ly = ly || [];
-              if (hasLy) { if (!ly.length || !String(ly[0]).trim()) ly[0] = '\u00a0'; ly.splice(1, 0, s); }   // 가사 없는 박도 계이름은 둘째 줄(2절 자리)에 else ly.unshift(s);
+              ly.unshift(s);   // 계이름은 첫 줄(1절 자리), 가사는 그 아래(2절 자리) — 2026-11-29 수호 요청
               n++;
             }
-          }
+          } else if (on && hasLy && ly && ly.length) ly.unshift('\u00a0');   // 음이 없는 박의 가사도 둘째 줄에 맞춤
           bt.lyrics = ly;
         });
       });

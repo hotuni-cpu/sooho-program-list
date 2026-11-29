@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 20:15">
+  <meta name="sooho-upgrade" content="2026-11-29 20:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -777,7 +777,8 @@ body { font-size: 13px; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/></svg>
       파일 열기
     </label>
-    <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 악보 사진을 읽어 숫자·마디·박자를 알아본 뒤, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진 인식<input type="file" id="scanInput" accept="image/*" multiple hidden></label>
+    <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 악보 사진·PDF를 읽어 숫자·마디·박자·가사를 알아본 뒤, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진·PDF 인식<input type="file" id="scanInput" accept="image/*,.pdf,application/pdf" multiple hidden></label>
+    <button class="btn primary doc-only" id="btnToGp" type="button" title="지금 연 PDF·사진 악보를 인식해서 기타프로 악보로 바꿔 열고, .gp 파일로 저장해요">🎸 기타프로로 변환·저장</button>
     <button class="btn" id="btnDrive" type="button" hidden aria-expanded="false" aria-controls="gdPanel" title="구글 드라이브에 있는 악보 열기">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6.2 10.5H2.5M15.5 3.5L9.2 14l-3.2 6M14.7 14H21.5"/></svg>
       <span class="btn-text">구글 드라이브</span>
@@ -964,6 +965,8 @@ body { font-size: 13px; }
       </div>
     </div>
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
+    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600"><input type="checkbox" id="chkSolfa"> 가사 아래에 멜로디 계이름을 <span style="color:#d32f2f">빨간 글씨</span>로</label>
+    <p class="hint" style="margin:2px 0 0">조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가사가 있는 악보에서만 보여요. 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     <p class="hint" style="margin:8px 0 0;text-align:right">최종 업그레이드 <b data-upgrade></b></p>
   </div>
 
@@ -1587,8 +1590,8 @@ body { font-size: 13px; }
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
-<script src="tabgp.js?v=4"></script>
-<script src="tabscan.js?v=4"></script>
+<script src="tabgp.js?v=5"></script>
+<script src="tabscan.js?v=5"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -2308,9 +2311,60 @@ const GPV_BOOST = (() => {
     S.trackIndex = guessTrack(score);
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
+    applySolfa(score);
     busy('악보를 그리는 중…');
     S.api.renderScore(score, [S.trackIndex]);
   }
+
+  /* ---------- 가사 아래 멜로디 계이름 (빨간 글씨) ----------
+   * 가사가 있는 박마다 가장 높은 음을 멜로디로, 그 마디 조표의 장조 으뜸음(단조는 나란한조 장조 으뜸음)을 '도'로.
+   * 계이름 줄 앞에 보이지 않는 표시(U+2060)를 붙여 두고, 그려진 SVG 글자 중 표시가 있는 것만 빨갛게 칠한다. */
+  const SOLFA_MARK = '\u2060';
+  const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
+  const SOLFA_F = ['도', '레b', '레', '미b', '미', '파', '솔b', '솔', '라b', '라', '시b', '시'];
+  function solfaOn() { try { return localStorage.getItem('gpv.solfa') !== '0'; } catch (e) { return true; } }
+  function applySolfa(score) {
+    let n = 0;
+    try {
+      const on = solfaOn();
+      score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach((bar, bi) => {
+        const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
+        bar.voices.forEach(v => v.beats.forEach(bt => {
+          let ly = bt.lyrics ? bt.lyrics.slice() : null;
+          if (!ly) return;
+          // 전에 넣은 계이름 줄(표시가 있거나, 기타프로 파일에 이미 들어 있는 계이름 줄)은 지우고 다시 계산
+          if (ly.length > 1 && (String(ly[1]).charAt(0) === SOLFA_MARK || /^(도|레|미|파|솔|라|시)[#b]?$/.test(String(ly[1]).trim()))) ly = ly.slice(0, 1).concat(ly.slice(2));
+          if (on && ly[0] && String(ly[0]).trim() && bt.notes && bt.notes.length) {
+            const top = Math.max(...bt.notes.map(x => x.realValue));
+            if (isFinite(top)) { ly.splice(1, 0, SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12]); n++; }
+          }
+          bt.lyrics = ly;
+        }));
+      })));
+    } catch (e) { console.warn('계이름', e); }
+    return n;
+  }
+  // 캔버스로 그릴 때(가벼운 그리기): 표시가 붙은 글자만 빨간 굵은 글씨로 쓰고, 표시는 빼고 쓴다
+  [window.CanvasRenderingContext2D, window.OffscreenCanvasRenderingContext2D].forEach(C => {
+    if (!C || C.prototype.__solfa) return;
+    const orig = C.prototype.fillText; C.prototype.__solfa = true;
+    C.prototype.fillText = function (t, x, y, w) {
+      if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
+        const fs = this.fillStyle, ft = this.font; this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft;
+        try { return w === undefined ? orig.call(this, t.slice(1), x, y) : orig.call(this, t.slice(1), x, y, w); } finally { this.fillStyle = fs; this.font = ft; }
+      }
+      return w === undefined ? orig.call(this, t, x, y) : orig.call(this, t, x, y, w);
+    };
+  });
+  (function solfaPaint() {
+    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; } }); };
+    const start = () => {
+      const host = document.getElementById('at'); if (!host) return;
+      new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(nd => { if (nd.nodeType === 1) { if (nd.tagName && nd.tagName.toLowerCase() === 'text') paint(nd.parentNode || nd); else paint(nd); } }))).observe(host, { childList: true, subtree: true });
+      paint(host);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  })();
 
   async function openFile(file) {
     if (!file) return;
@@ -6811,20 +6865,38 @@ const GPV_BOOST = (() => {
     });
     /* 악보 사진 인식 → 기타프로 악보로 열기 (공용 엔진 tabscan.js·tabgp.js, 2026-11-29) */
     window.__gpvOpen = files => openFiles(files);
+    $('chkSolfa').checked = solfaOn();
+    $('chkSolfa').addEventListener('change', () => {
+      try { localStorage.setItem('gpv.solfa', $('chkSolfa').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
+      if (S.score && S.mode !== 'doc') { applySolfa(S.score); busy('악보를 다시 그리는 중…'); S.api.renderScore(S.score, [S.trackIndex]); }
+    });
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
+    /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
+    async function convertToGp(files, save) {
+      if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
+      const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
+      busy('악보를 읽는 중…');
+      try {
+        const r = await window.TabScan.recognize(files, { title, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+        const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)' });
+        busy(null);
+        openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
+        const sum = window.TabScan.summary(r.report);
+        if (save) {
+          try { const sv = await window.TabGP.save(bytes, title + '.gp'); toast('기타프로로 바꿨어요: ' + sum + ' · ' + window.TabGP.savedText(sv), 9000); }
+          catch (e) { toast(e && e.code === 'declined' ? '기타프로로 바꿨어요 (저장은 취소): ' + sum : '바꿨지만 저장하지 못했어요: ' + ((e && e.message) || e), 6000); }
+        } else toast('악보를 기타프로로 바꿨어요: ' + sum + ' · [GP로 저장]으로 파일을 받을 수 있어요.', 7000);
+      } catch (e) { console.error(e); busy(null); toast('악보를 읽지 못했어요: ' + ((e && e.message) || e), 6000); }
+    }
     $('scanInput').addEventListener('change', () => {
       const fs = Array.from($('scanInput').files || []);
       $('scanInput').value = '';
-      if (!fs.length) return;
-      if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
-      const title = fs[0].name.replace(/\.[^.]+$/, '');
-      busy('악보 사진을 읽는 중…');
-      window.TabScan.recognize(fs, { title, onProgress: (i, n) => busy('악보 사진을 읽는 중… ' + i + ' / ' + n) }).then(r => {
-        const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (사진 인식)' });
-        busy(null);
-        openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
-        toast('사진을 악보로 바꿨어요: ' + window.TabScan.summary(r.report) + ' · [GP 저장]으로 파일을 받을 수 있어요.');
-      }).catch(e => { console.error(e); busy(null); toast('사진을 읽지 못했어요: ' + (e && e.message || e)); });
+      if (fs.length) convertToGp(fs, false);
+    });
+    $('btnToGp').addEventListener('click', () => {
+      const fs = (S.curFiles || []).filter(f => fileKind(f) === 'pdf' || fileKind(f) === 'image');
+      if (S.mode !== 'doc' || !fs.length) { toast('먼저 PDF나 사진 악보를 열어 주세요.'); return; }
+      convertToGp(fs, true);
     });
     el.fileInput.addEventListener('change', () => {
       const fs = Array.from(el.fileInput.files || []);

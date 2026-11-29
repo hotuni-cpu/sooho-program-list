@@ -104,6 +104,34 @@
     });
   }
 
+  // PDF 악보: 쪽마다 폭 2400px 그림으로 (1번 뷰어·3번과 같은 pdf.js 3.11.174)
+  const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+  let pdfP = null;
+  function pdfjs() {
+    if (root.pdfjsLib) return Promise.resolve(root.pdfjsLib);
+    if (!pdfP) pdfP = load(PDFJS + 'pdf.min.js').then(() => { root.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; return root.pdfjsLib; }).catch(e => { pdfP = null; throw e; });
+    return pdfP;
+  }
+  const isPdf = f => f && !f.getContext && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+  function pdfPages(f, onStatus) {
+    return Promise.all([pdfjs(), f.arrayBuffer()]).then(r => r[0].getDocument({ data: new Uint8Array(r[1]) }).promise).then(pdf => {
+      const out = []; let p = Promise.resolve();
+      for (let n = 1; n <= Math.min(pdf.numPages, 40); n++) p = p.then(() => { if (onStatus) onStatus('PDF ' + n + ' / ' + pdf.numPages + '쪽 그리는 중…'); return pdf.getPage(n); }).then(pg => {
+        const v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2400 / v1.width }), c = document.createElement('canvas');
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        return pg.render({ canvasContext: x, viewport: vp }).promise.then(() => out.push(c));
+      });
+      return p.then(() => { try { pdf.destroy(); } catch (e) { /* 무시 */ } return out; });
+    });
+  }
+  /** 파일(사진·PDF)·캔버스 목록 -> 쪽 그림 목록 */
+  function pages(list, onStatus) {
+    const out = []; let p = Promise.resolve();
+    Array.from(list || []).forEach(f => { p = p.then(() => isPdf(f) ? pdfPages(f, onStatus).then(cs => cs.forEach(c => out.push(c))) : out.push(f)); });
+    return p.then(() => out);
+  }
+
   // ---------- 음 길이 ----------
   function fitUnits(u) { for (const a of ALLOWED) if (a <= u + 1e-6) return a; return 1; }
   function fillRests(units) { const out = []; let r = units; while (r >= 1) { const a = fitUnits(r); out.push(a); r -= a; } return out; }
@@ -230,11 +258,45 @@
     return out;
   }
 
-  /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n) */
+  // ---------- 가사 글자 읽기 (3번과 같은 ocr/ 폴더의 Tesseract 한국어) ----------
+  let ocrP = null;
+  function ocrWorker() {
+    if (ocrP) return ocrP;
+    const b = base() + 'ocr/';
+    ocrP = (root.Tesseract ? Promise.resolve() : load(b + 'tesseract.min.js'))
+      .then(() => root.Tesseract.createWorker('kor', 1, { workerPath: b + 'worker-wrap.js', corePath: b, langPath: b, gzip: false, workerBlobURL: false }))
+      .catch(e => { ocrP = null; throw e; });
+    return ocrP;
+  }
+  function crop(src, b) {
+    const w = Math.max(1, Math.round(b[2] - b[0] + 1)), h = Math.max(1, Math.round(b[3] - b[1] + 1)), k = Math.max(1, Math.min(12, Math.ceil(72 / h), Math.floor(3000 / w))), p = 16;
+    const c = document.createElement('canvas'); c.width = w * k + 2 * p; c.height = h * k + 2 * p;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(src, b[0], b[1], w, h, p, p, w * k, h * k);
+    return c;
+  }
+  /** 악보 그림의 가사 칸(model.texts kind 'lyric')을 한국어로 읽어 value 에 넣는다. 실패해도 조용히 넘어감 */
+  function readLyrics(canvas, m, onStatus) {
+    const lys = (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && !t.value);
+    if (!lys.length) return Promise.resolve(0);
+    const wait = new Promise(r => setTimeout(() => r(null), 25000));
+    return Promise.race([ocrWorker(), wait]).then(w => {
+      if (!w) return 0;
+      let n = 0, p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
+      lys.forEach((t, i) => {
+        p = p.then(() => { if (onStatus) onStatus(i + 1, lys.length); return w.recognize(crop(canvas, t.box)); }).then(r => {
+          const v = String(r.data.text || '').replace(/[^가-힣A-Za-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+          if (v && (+r.data.confidence || 0) >= 30) { t.value = v; n++; }
+        }).catch(() => {});
+      });
+      return p.then(() => n);
+    }).catch(() => 0);
+  }
+
+  /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n). opt.lyrics === false 면 가사를 읽지 않음 */
   function recognize(list, opt) {
     opt = opt || {};
-    const files = Array.from(list || []);
-    return ready().then(() => {
+    let files = [];
+    return ready().then(() => pages(list, opt.onStatus)).then(fs => { files = fs; }).then(() => {
       const models = [];
       let p = Promise.resolve();
       files.forEach((f, i) => {
@@ -242,6 +304,7 @@
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });
           models.push(m);
+          if (opt.lyrics !== false) return readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); });
         });
       });
       return p.then(() => {
@@ -262,9 +325,9 @@
     const box = document.createElement('div');
     box.className = 'tabscan';
     box.style.cssText = 'border:1px solid #cfd8e3;border-radius:12px;padding:10px 12px;margin:8px 0;background:#f7fafd;color:#111;font:14px/1.5 system-ui,sans-serif';
-    box.innerHTML = '<b>📷 악보 사진 → 기타프로 파일</b> <span style="color:#596579">' + (opt.hint || '타브 악보 사진(여러 장 가능)을 고르면 숫자·마디·박자를 읽어 .gp 파일로 만들어요.') + '</span>' +
+    box.innerHTML = '<b>📷 악보 사진 → 기타프로 파일</b> <span style="color:#596579">' + (opt.hint || '타브 악보 사진(여러 장 가능)이나 PDF를 고르면 숫자·마디·박자·가사를 읽어 .gp 파일로 만들어요.') + '</span>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px">' +
-      '<label style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;background:#1565c0;color:#fff;cursor:pointer;font-weight:700">사진 고르기<input type="file" accept="image/*" multiple hidden data-f></label>' +
+      '<label style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;background:#1565c0;color:#fff;cursor:pointer;font-weight:700">사진·PDF 고르기<input type="file" accept="image/*,.pdf,application/pdf" multiple hidden data-f></label>' +
       '<input data-t type="text" placeholder="곡 제목" style="padding:7px;border:1px solid #bbb;border-radius:8px;width:150px">' +
       '<input data-b type="number" min="20" max="300" placeholder="템포" style="padding:7px;border:1px solid #bbb;border-radius:8px;width:80px">' +
       '<span data-acts style="display:inline-flex;gap:8px;flex-wrap:wrap"></span></div>' +
@@ -284,7 +347,7 @@
       if (!files.length) return;
       const title = $('[data-t]').value.trim() || files[0].name.replace(/\.[^.]+$/, '');
       status('인식 엔진을 준비하는 중…'); btns.forEach(b => { b.disabled = true; });
-      recognize(files, { title, bpm: +$('[data-b]').value || 0, onProgress: (i, n) => status(`악보를 읽는 중… ${i} / ${n}`) }).then(r => {
+      recognize(files, { title, bpm: +$('[data-b]').value || 0, onProgress: (i, n) => status(`악보를 읽는 중… ${i} / ${n}`), onStatus: t => status(t) }).then(r => {
         const bytes = root.TabGP.writeGp(r.tab), name = title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + '.gp';
         last = { tab: r.tab, bytes, name };
         btns.forEach(b => { b.disabled = false; });
@@ -295,5 +358,5 @@
     return box;
   }
 
-  root.TabScan = { ready, recognize, toTab, mount, summary, estimateKey, solfa, solfaMarks };
+  root.TabScan = { ready, recognize, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

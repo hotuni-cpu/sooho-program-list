@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.1';
+    const b = base(), v = '?v=4.4.2';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=7').catch(() => null))
@@ -36,6 +36,61 @@
       .catch(e => { readyP = null; throw e; });
     return readyP;
   }
+
+  // ---------- 조성 찾기 (Krumhansl 조성 윤곽) ----------
+  const KK_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+  const KK_MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  // 장조 으뜸음 -> 조표 개수(+샵, -플랫)
+  const ACC_OF = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 6: 6, 5: -1, 10: -2, 3: -3, 8: -4, 1: -5 };
+  const MAJ_NAME = { 0: 'C', 1: 'G', 2: 'D', 3: 'A', 4: 'E', 5: 'B', 6: 'F#', 7: 'C#', '-1': 'F', '-2': 'Bb', '-3': 'Eb', '-4': 'Ab', '-5': 'Db', '-6': 'Gb', '-7': 'Cb' };
+  const MIN_NAME = { 0: 'A', 1: 'E', 2: 'B', 3: 'F#', 4: 'C#', 5: 'G#', 6: 'D#', 7: 'A#', '-1': 'D', '-2': 'G', '-3': 'C', '-4': 'F', '-5': 'Bb', '-6': 'Eb', '-7': 'Ab' };
+  function chordRoot(c) {
+    const m = /^([A-G])([b#]?)(m(?!aj))?/.exec(String(c || '').replace(/♭/g, 'b').replace(/♯/g, '#'));
+    if (!m) return null;
+    return { pc: (PC[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? 11 : 0)) % 12, minor: !!m[3], flat: m[2] === 'b', sharp: m[2] === '#' };
+  }
+  /* 조성 찾기 (결과: {tonic, mode, accidentals, name, korean, doPc})
+   * 1) 쓰인 음(길이 가중)·코드 음이 가장 많이 들어가는 장음계 7음 -> 조표(샵·플랫 개수) 결정
+   * 2) 그 장조와 나란한조 단조 중: 조성 윤곽(Krumhansl) + 첫·끝 코드 + 마지막 박의 가장 낮은 음으로 고름 */
+  function estimateKey(bars) {
+    const h = new Array(12).fill(0); let flats = 0, sharps = 0, n = 0;
+    const chords = [], lastLow = [];
+    bars.forEach(b => b.beats.forEach(bt => {
+      bt.notes.forEach(nt => { h[nt.pitch % 12] += bt.units; n++; });
+      if (bt.notes.length) lastLow.push(Math.min(...bt.notes.map(x => x.pitch)) % 12);
+      const r = chordRoot(bt.chord);
+      if (r) { chords.push(r); h[r.pc] += 6; h[(r.pc + (r.minor ? 3 : 4)) % 12] += 3; h[(r.pc + 7) % 12] += 3; if (r.flat) flats++; if (r.sharp) sharps++; n++; }
+    }));
+    if (!n) return null;
+    const MAJ = [0, 2, 4, 5, 7, 9, 11], total = h.reduce((a, b) => a + b, 0) || 1;
+    const corr = (prof, t) => { let mx = 0, my = 0; for (let i = 0; i < 12; i++) { mx += h[i]; my += prof[i]; } mx /= 12; my /= 12; let a = 0, b = 0, c = 0; for (let i = 0; i < 12; i++) { const x = h[(i + t) % 12] - mx, y = prof[i] - my; a += x * y; b += x * x; c += y * y; } return a / (Math.sqrt(b * c) || 1); };
+    // 1) 장음계 맞춤 (같으면 조성 윤곽이 높은 쪽)
+    let doPc = 0, bestFit = -1, bestR = -2;
+    for (let k = 0; k < 12; k++) {
+      const fit = MAJ.reduce((a, d) => a + h[(k + d) % 12], 0) / total, r = Math.max(corr(KK_MAJ, k), corr(KK_MIN, (k + 9) % 12));
+      if (fit > bestFit + 1e-6 || (Math.abs(fit - bestFit) <= 1e-6 && r > bestR)) { doPc = k; bestFit = fit; bestR = r; }
+    }
+    // 2) 장조 / 나란한조 단조
+    const minT = (doPc + 9) % 12;
+    let vMaj = corr(KK_MAJ, doPc), vMin = corr(KK_MIN, minT);
+    const vote = (r, w) => { if (!r) return; if (r.pc === doPc && !r.minor) vMaj += w; if (r.pc === minT && r.minor) vMin += w; };
+    vote(chords[0], .15); vote(chords[chords.length - 1], .3);
+    if (lastLow.length) { const z = lastLow[lastLow.length - 1]; if (z === doPc) vMaj += .1; if (z === minT) vMin += .1; }
+    const mode = vMin > vMaj ? 'minor' : 'major', tonic = mode === 'major' ? doPc : minT;
+    let acc = ACC_OF[doPc];
+    if (doPc === 6 && flats > sharps) acc = -6;
+    if (doPc === 1 && sharps > flats) acc = 7;
+    const name = mode === 'major' ? MAJ_NAME[acc] : MIN_NAME[acc];
+    return { tonic, mode, accidentals: acc, name, korean: name.replace('b', '♭').replace('#', '♯') + (mode === 'major' ? '장조' : '단조'), doPc, fit: +bestFit.toFixed(2) };
+  }
+  const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
+  const SOLFA_F = ['도', '레b', '레', '미b', '미', '파', '솔b', '솔', '라b', '라', '시b', '시'];
+  /** 계이름 (이동 도: 장조 으뜸음 = 도, 단조는 나란한조 장조 으뜸음 = 도) */
+  function solfa(pitch, key) { return key ? (key.accidentals < 0 ? SOLFA_F : SOLFA_S)[((pitch - key.doPc) % 12 + 12) % 12] : ''; }
+
+  // 가사 글자 나누기: 한글은 한 글자씩, 영어는 단어씩
+  function syllables(v) { return String(v || '').match(/[가-힣]|[A-Za-z']+|\d+/g) || []; }
 
   // ---------- 그림 준비 ----------
   function toCanvas(src) {
@@ -61,7 +116,7 @@
     if (!known) { const u = fitUnits(barUnits / evs.length); evs.forEach(e => { e.units = u; }); }
     let sum = evs.reduce((a, e) => a + e.units, 0), guard = 0;
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
-    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length }));
+    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }));
     if (sum < barUnits) fillRests(barUnits - sum).forEach(u => out.push({ units: u, notes: [], rest: true }));
     return out;
   }
@@ -73,7 +128,7 @@
     const E3 = root.ScoreV3;
     const bars = [], report = { staves: 0, measures: 0, notes: 0, uncertain: 0, timedBeats: 0, guessedBeats: 0, rests: 0 };
     let nLines = 0, timeSig = null, bpm = +opt.bpm || 0;
-    models.forEach(m => {
+    models.forEach((m, mi) => {
       if (!m || !m.staves) return;
       if (!bpm && m.tempo && +m.tempo.value) bpm = +m.tempo.value;
       const staves = m.staves.slice().sort((a, b) => a.top - b.top);
@@ -111,7 +166,7 @@
             const n = fl ? fl.n : nb; units = n >= 2 ? 1 : n === 1 ? 2 : 4; timed = true;
           }
           timed ? report.timedBeats++ : report.guessedBeats++;
-          return { x: c.x, notes, units, timed };
+          return { x: c.x, notes, units, timed, src: { mi, x: c.x } };
         });
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         events.sort((a, b) => a.x - b.x);
@@ -120,6 +175,24 @@
           const e = events.find(e => e.x >= t.box[0] - G * .6) || events[events.length - 1];
           if (e && !e.chord) e.chord = v;
         });
+        // 가사: 이 줄 바로 아래(다음 줄 위)에 있는 가사 글자를, 글자 위치에서 가장 가까운 음에 하나씩 붙임
+        if (opt.lyrics !== false) {
+          const next = staves.find(t => t.top > s.bot);
+          const lys = (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && t.value && !t.deleted &&
+            (t.box[1] + t.box[3]) / 2 > s.bot && (t.box[1] + t.box[3]) / 2 < (next ? next.top : s.bot + G * 9) &&
+            t.box[2] > s.x0 && t.box[0] < s.x1).sort((a, b) => a.box[0] - b.box[0]);
+          const noteEvs = events.filter(e => e.notes.length);
+          lys.forEach(t => {
+            const syl = syllables(t.value); if (!syl.length) return;
+            const w = t.box[2] - t.box[0], hgt = t.box[3] - t.box[1];
+            syl.forEach((ch, i) => {
+              const sx = t.box[0] + (i + .5) * w / syl.length;
+              const e = noteEvs.filter(e => !e.lyric && Math.abs(e.x - sx) < Math.max(G * 1.6, w / syl.length)).sort((a, b) => Math.abs(a.x - sx) - Math.abs(b.x - sx))[0];
+              if (!e) return;
+              e.lyric = ch; e.src.lyric = { x: sx, y: t.box[3], h: hgt, g: G }; report.lyrics = (report.lyrics || 0) + 1;
+            });
+          });
+        }
         // 마디 나누기: 마디선 사이. 첫 마디선 앞(머리글 칸)에 아무것도 없으면 건너뜀
         const edges = [s.x0].concat((s.bars || []).filter(x => x > s.x0 + G * .3 && x < s.x1 - G * .3).sort((a, b) => a - b), [s.x1]);
         for (let i = 1; i < edges.length; i++) {
@@ -134,14 +207,27 @@
     const tabBars = bars.map(b => ({ beats: settle(b.evs, barUnits) }));
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
     tabBars.forEach(b => b.beats.forEach(bt => { report.notes += bt.notes.length; }));
+    // 조성 찾기 -> 가사가 붙은 박마다 멜로디(가장 높은 음)의 계이름
+    const key = estimateKey(tabBars);
+    if (key) { report.key = key.korean; tabBars.forEach(b => b.beats.forEach(bt => { if (bt.lyric && bt.notes.length) bt.solfa = solfa(Math.max(...bt.notes.map(n => n.pitch)), key); })); }
     report.measures = tabBars.length;
     const tuning = (STD[nLines] || STD[6]).slice();
     return {
       title: opt.title || '인식한 악보', artist: opt.artist || '', bpm: bpm || 90, timeSig, tuning, capo: 0,
-      instrument: nLines === 4 ? 'bass4' : 'acoustic', bars: tabBars, key: null, report,
+      instrument: nLines === 4 ? 'bass4' : 'acoustic', bars: tabBars, key, report,
       // 2번 프로그램 화면에서 재생할 때 쓰는 시간표 (16분음표 하나의 초)
       map: { mode: 'fixed', shift: 0, offset: 0, spu: 60 / (bpm || 90) / 4 }, noteCount: report.notes, dropped: 0, simplified: 0, piano: false
     };
+  }
+
+  /** 가사 아래 빨간 계이름을 그릴 자리: 모델(줄)별 [{x, y, size, text}] (모델 좌표) */
+  function solfaMarks(tab, nModels) {
+    const out = Array.from({ length: nModels }, () => []);
+    tab.bars.forEach(b => b.beats.forEach(bt => {
+      const l = bt.src && bt.src.lyric; if (!bt.solfa || !l || out[bt.src.mi] == null) return;
+      out[bt.src.mi].push({ x: l.x, y: l.y + l.g * .75, size: l.g * .9, text: bt.solfa });
+    }));
+    return out;
   }
 
   /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n) */
@@ -166,7 +252,7 @@
   }
 
   function summary(r) {
-    return `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
+    return (r.key ? r.key + ' · ' : '') + `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.lyrics ? ` · 가사·계이름 ${r.lyrics}개` : '') + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
       (r.guessedBeats ? ` · 박자를 못 읽은 박 ${r.guessedBeats}개(4분음표로 둠)` : '') + (r.uncertain ? ` · 확실하지 않은 숫자 ${r.uncertain}개` : '');
   }
 
@@ -209,5 +295,5 @@
     return box;
   }
 
-  root.TabScan = { ready, recognize, toTab, mount, summary };
+  root.TabScan = { ready, recognize, toTab, mount, summary, estimateKey, solfa, solfaMarks };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.2';
+    const b = base(), v = '?v=4.4.3';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=7').catch(() => null))
@@ -166,7 +166,7 @@
         report.staves++;
         if (!timeSig && s.header && s.header.time && +s.header.time.n && +s.header.time.d) timeSig = [+s.header.time.n, +s.header.time.d];
         const inStaff = d => d.y >= s.top - G * .3 && d.y <= s.bot + G * .3;
-        const digits = (m.digits || []).filter(d => !d.ignored && !d.reject && !d.merged && inStaff(d) && /^\d{1,2}$/.test(String(d.label)));
+        const digits = (m.digits || []).filter(d => !d.ignored && !d.reject && !d.merged && inStaff(d) && /^(\d{1,2}|X)$/.test(String(d.label)));
         const rests = (m.rests || []).filter(r => { const y = (r.box[1] + r.box[3]) / 2; return y >= s.top - G && y <= s.bot + G; });
         const chords = (m.texts || []).filter(t => t.kind === 'chord' && (t.value || t.guess) && t.box[3] <= s.top + G * .2 && t.box[3] >= s.top - G * 4.5);
         const rh = s.rhythm || { stems: [], beams: [], flags: [] };
@@ -180,14 +180,33 @@
           const c = cols.find(c => Math.abs(c.x - d.x) < G * .55);
           if (c) { c.ds.push(d); c.x = (c.x * (c.ds.length - 1) + d.x) / c.ds.length; } else cols.push({ x: d.x, ds: [d] });
         });
+        /* 리듬(기둥)이 있는 줄에서, 기둥이 없는 숫자 칸은 음이 아닐 가능성이 높다 (실제 악보에서 본 실수):
+         *  - 첫 기둥보다 왼쪽·줄 시작 근처 칸 = 박자표(4/4)나 TAB 글자를 숫자로 읽은 것 -> 버림 (위아래로 겹친 두 숫자는 박자표로 읽음)
+         *  - 그 밖의 기둥 없는 한 글자 칸이 '1' 이거나 확실하지 않으면 = 4분쉼표를 숫자로 읽은 것 -> 4분쉼표로 */
+        const stemXs = rh.stems.map(t => t.x).sort((a, b) => a - b), restXs = [];
+        if (stemXs.length >= 4) {
+          for (let i = cols.length - 1; i >= 0; i--) {
+            const c = cols[i];
+            if (stemXs.some(x => Math.abs(x - c.x) < G * .6)) continue;
+            if (c.x < stemXs[0] - G && c.x < s.x0 + G * 6) {
+              if (c.ds.length === 2 && !timeSig) { const o = c.ds.slice().sort((a, b) => a.y - b.y); if (/^[248]$/.test(o[1].label) && /^\d{1,2}$/.test(o[0].label)) timeSig = [+o[0].label, +o[1].label]; }
+              report.headerJunk = (report.headerJunk || 0) + c.ds.length; cols.splice(i, 1); continue;
+            }
+            const d = c.ds[0];
+            if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
+              restXs.push(c.x); report.restFromDigit = (report.restFromDigit || 0) + 1; cols.splice(i, 1);
+            }
+          }
+        }
         const events = cols.map(c => {
           const notes = [], used = {};
           c.ds.forEach(d => {
             let li = 0; lines.forEach((y, i) => { if (Math.abs(y - d.y) < Math.abs(lines[li] - d.y)) li = i; });
             const string = lines.length - 1 - li; if (used[string]) return; used[string] = 1;
-            const fret = +d.label;
+            const dead = String(d.label) === 'X', fret = dead ? 0 : +d.label;
             if (E3 && E3.eligible && !E3.eligible(d)) report.uncertain++;
-            notes.push({ string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
+            notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
+            if (dead) report.dead = (report.dead || 0) + 1;
           });
           // 음 길이: 가장 가까운 기둥 + 빔/꼬리 개수
           const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
@@ -201,6 +220,7 @@
           return { x: c.x, notes, units, timed, src: { mi, x: c.x, g: G, low } };
         });
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
+        restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
         chords.forEach(t => {
           const v = String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#');
@@ -306,6 +326,41 @@
     }).catch(() => 0);
   }
 
+  // ---------- 코드 이름 읽기 (영어 글자 인식 + 흔한 오독 보정). 3번의 v4Chord 와 같은 규칙 ----------
+  let engP = null;
+  function engWorker() {
+    if (engP) return engP;
+    const b = base() + 'ocr/';
+    engP = (root.Tesseract ? Promise.resolve() : load(b + 'tesseract.min.js'))
+      .then(() => root.Tesseract.createWorker('eng', 1, { workerPath: b + 'worker-wrap.js', corePath: b, langPath: b, gzip: false, workerBlobURL: false }))
+      .catch(e => { engP = null; throw e; });
+    return engP;
+  }
+  const CHORD_OK = /^[A-G](?:b|#)?(?:m|maj|min|dim|aug|sus|add|M|o|[+])?(?:\d{1,2})?(?:(?:sus|add|maj|b|#)\d{1,2})?(?:\/[A-G](?:b|#)?)?$/;
+  function chordFix(raw) {
+    let v = String(raw || '').replace(/\s/g, '').replace(/♭/g, 'b').replace(/♯/g, '#').replace(/^([A-G])(?:in|rn)$/, '$1m').replace(/^([A-G])>$/, '$1b');
+    // 샵(♯)이 H·4·t 로 읽히는 흔한 오독
+    v = v.replace(/^([A-G])[H4t](?=m|7|\/|$)/, '$1#').replace(/\/([A-G])[H4t]$/, '/$1#');
+    return CHORD_OK.test(v) ? v : null;
+  }
+  function readChords(canvas, m, onStatus) {
+    const cs = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && t.box && !t.confirmed);
+    if (!cs.length) return Promise.resolve(0);
+    const wait = new Promise(r => setTimeout(() => r(null), 25000));
+    return Promise.race([engWorker(), wait]).then(w => {
+      if (!w) return 0;
+      let n = 0, p = w.setParameters({ tessedit_pageseg_mode: '8', tessedit_char_whitelist: 'ABCDEFGabcdefgmajinsuSUSdimDIMOaugADD#b0123456789+()/♭♯' });
+      cs.forEach((t, i) => {
+        p = p.then(() => { if (onStatus) onStatus(i + 1, cs.length); return w.recognize(crop(canvas, t.box)); }).then(r => {
+          const v = chordFix(r.data.text), conf = +r.data.confidence || 0;
+          // 글자 인식이 믿을 만하면 그것을, 아니면 모양 비교 추측을 그대로 둠
+          if (v && (conf >= 55 || !t.value)) { t.value = v; t.ocr = true; n++; }
+        }).catch(() => {});
+      });
+      return p.then(() => n);
+    }).catch(() => 0);
+  }
+
   /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n). opt.lyrics === false 면 가사를 읽지 않음. opt.solfa 면 모든 음표에 계이름 */
   function recognize(list, opt) {
     opt = opt || {};
@@ -319,7 +374,10 @@
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });
           models.push(m); canvases.push(c);
-          if (opt.lyrics !== false) return readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); });
+          let q = Promise.resolve();
+          if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
+          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
+          return q;
         });
       });
       // AI 도우미(aihelp.js): 주인의 Claude·ChatGPT 가 있으면 확실하지 않은 숫자·가사를 묻고 배움, 없으면 기록만
@@ -382,5 +440,5 @@
     return box;
   }
 
-  root.TabScan = { ready, recognize, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
+  root.TabScan = { ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

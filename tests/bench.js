@@ -13,4 +13,10 @@ const gp=await p.evaluate(()=>{let ok=0,tot=0,bars=0,barsOk=0;for(let sd=1;sd<=4
   const got=tab.bars.map(b=>b.beats.filter(bt=>bt.notes.length).map(bt=>bt.notes.map(n=>n.string+':'+n.fret).sort().join('+')));bars+=ms.length;if(tab.bars.length===ms.length)barsOk++;
   ms.forEach((m,i)=>m.forEach((v,j)=>{tot++;if(got[i]&&got[i][j]===v)ok++;}));}return {박_정확도:+(ok/tot*100).toFixed(1)+'%',맞은박:ok,전체박:tot,마디수_맞은악보:barsOk+'/4'};});
 console.log('사진→기타프로'.padEnd(16),JSON.stringify(gp));
+// 베이스 악보 모양(4줄·위쪽 기둥·오선 안 쉼표·X 뮤트·빠르기): 실제 악보 「퇴사할게여」에서 틀린 것을 본뜬 시험. 글자 인식(코드 이름)은 뺌
+const bass=await p.evaluate(()=>{let ok=0,tot=0,tempo=0,x=0,xt=0;for(let sd=1;sd<=6;sd++){const {canvas,truth}=SynthTab.makeBass(sd*13,{});const m=ScoreV4.analyze(canvas,{first:true});const tab=TabScan.toTab([m],{});
+  if(tab.bpm===truth.tempo)tempo++;
+  truth.bars.forEach((bar,i)=>bar.forEach((e,j)=>{tot++;const g=tab.bars[i]&&tab.bars[i].beats[j];if(!g)return;const w=e.rest?'r'+e.units:e.notes.map(n=>(3-n.line)+':'+n.v).join('+')+'/'+e.units,h=g.notes.length?g.notes.map(n=>n.string+':'+(n.dead?'X':n.fret)).join('+')+'/'+g.units:'r'+g.units;if(w===h)ok++;if(!e.rest&&e.notes[0].v==='X'){xt++;if(g.notes[0]&&g.notes[0].dead)x++;}}));}
+  return {박_정확도:+(ok/tot*100).toFixed(1)+'%',맞은박:ok,전체박:tot,빠르기_맞음:tempo+'/6',X음_맞음:x+'/'+xt};});
+console.log('베이스 악보 모양'.padEnd(16),JSON.stringify(bass));
 await b.close();})();

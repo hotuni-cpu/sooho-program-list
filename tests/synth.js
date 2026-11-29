@@ -45,3 +45,49 @@ function score(model,truth){
 }
 root.SynthTab={makeTab,score};
 })(typeof window!=='undefined'?window:globalThis);
+
+/* 베이스 악보 모양 시험 악보 (실제 악보 「4줄·박자표·위쪽 기둥·오선 안 쉼표·X·♯/ 코드·빠르기」를 본뜸). ScoreV4.drawRest 필요.
+   makeBass(seed, opt) -> {canvas, truth:{bars:[ [ {x, notes:[{line,v}], rest:'erest'|'qrest'|null, units} ] ], chords:[{v,x}], tempo, timeSig} } */
+(function(root){
+function rng(seed){let s=seed>>>0||1;return ()=>{s^=s<<13;s>>>=0;s^=s>>17;s^=s<<5;s>>>=0;return s/4294967296;};}
+function makeBass(seed,opt){
+  opt=opt||{};const R=rng(seed),G=opt.gap||16,meas=opt.measures||4,W=opt.width||1500,top=G*8,bot=top+3*G,H=bot+G*5;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#111';
+  const x0=40,x1=W-30,lw=Math.max(1,Math.round(G/12));for(let i=0;i<4;i++)x.fillRect(x0,top+i*G-lw/2,x1-x0,lw);
+  const truth={bars:[],chords:[],tempo:opt.tempo||120,timeSig:[4,4],gap:G,top,bot};
+  // 빠르기
+  if(!opt.noTempo){const tx=x0+G*.2,ty=top-G*5.2;x.beginPath();x.ellipse(tx+G*.35,ty+G*.55,G*.36,G*.26,-.35,0,7);x.fill();x.fillRect(tx+G*.62,ty-G*.9,Math.max(1,G*.09),G*1.45);x.font='bold '+Math.round(G*1.25)+'px Arial';x.textAlign='left';x.textBaseline='middle';x.fillText('= '+truth.tempo,tx+G*1.1,ty);}
+  // 박자표 4/4 (오선 안, 굵게)
+  let head=G*1.2;
+  if(!opt.noTime){x.font='bold '+Math.round(G*1.95)+'px Times New Roman';x.textAlign='center';x.textBaseline='middle';const tx=x0+G*1.6;
+    x.fillStyle='#fff';x.fillRect(tx-G*.7,top-G*.2,G*1.4,3*G+G*.4);x.fillStyle='#111';x.fillText('4',tx,top+G*.78);x.fillText('4',tx,top+G*2.28);head=G*3.4;}
+  const mw=(x1-x0-head)/meas;x.fillRect(x0-lw/2,top,lw,bot-top);
+  const CH=['A','C#7/G#','F#m','Dm/F','C#7','D','E','F#m7','C#m','B'];
+  for(let m=0;m<meas;m++){
+    const mx=x0+head+m*mw,bar=[];x.fillRect(mx+mw-lw/2,top,lw,bot-top);
+    const ch=CH[Math.floor(R()*CH.length)];x.font='bold '+Math.round(G*1.25)+'px Times New Roman';x.textAlign='left';x.textBaseline='alphabetic';x.fillStyle='#111';x.fillText(ch.replace(/#/g,'♯'),mx+G*.9,top-G*4.1);truth.chords.push({v:ch,x:mx+G*.9});
+    // 8분 8개 자리, 일부는 쉼표·X, 마지막 마디 끝은 4분쉼표
+    const step=mw/8.6;let k=0;
+    while(k<8){
+      const nx=mx+step*(k+.9);
+      if(m===meas-1&&k===6&&!opt.noQrest){root.ScoreV4.drawRest(x,'qrest',nx+step*.3,top+1.5*G,G,'#111');bar.push({x:nx+step*.3,notes:[],rest:'qrest',units:4});k+=2;continue;}
+      const r=R();
+      if(r<(opt.restRate==null?.14:opt.restRate)){root.ScoreV4.drawRest(x,'erest',nx,top+1.3*G,G,'#111');bar.push({x:nx,notes:[],rest:'erest',units:2});k++;continue;}
+      const line=1+Math.floor(R()*3),isX=r>1-(opt.xRate==null?.08:opt.xRate),v=isX?'X':String(R()<.12?10+Math.floor(R()*3):Math.floor(R()*10)),yy=top+line*G;
+      x.font='bold '+Math.round(G*1.05)+'px Arial';x.textAlign='center';x.textBaseline='middle';const tw=x.measureText(v).width;
+      x.fillStyle='#fff';x.fillRect(nx-tw/2-1,yy-G*.5,tw+2,G);x.fillStyle='#111';x.fillText(v,nx,yy+G*.04);
+      // 기둥(위로) + 빔: 두 개씩 묶음
+      const sy=top-G*.5,ey=top-G*2.6;x.fillRect(nx-lw/2,ey,lw,sy-ey);
+      const prev=bar[bar.length-1];
+      if(k%2===1&&prev&&!prev.rest&&prev.k===k-1)x.fillRect(prev.x-lw/2,ey,nx-prev.x+lw,Math.max(2,G*.25));
+      else if(k%2===1||(k%2===0&&false)){/* 혼자인 8분: 꼬리 */x.beginPath();x.moveTo(nx+lw/2,ey);x.quadraticCurveTo(nx+G*.75,ey+G*.5,nx+G*.45,ey+G*1.25);x.lineTo(nx+G*.36,ey+G*1.2);x.quadraticCurveTo(nx+G*.5,ey+G*.6,nx+lw/2,ey+G*.42);x.fill();}
+      bar.push({x:nx,k,notes:[{line,v}],rest:null,units:2,alone:false});k++;
+    }
+    // 짝 없이 남은 짝수 자리 8분(다음이 쉼표)에도 꼬리
+    bar.forEach((e,i)=>{if(e.rest||e.k%2!==0)return;const nxt=bar[i+1];if(nxt&&!nxt.rest&&nxt.k===e.k+1)return;const ey=top-G*2.6;x.beginPath();x.moveTo(e.x+lw/2,ey);x.quadraticCurveTo(e.x+G*.75,ey+G*.5,e.x+G*.45,ey+G*1.25);x.lineTo(e.x+G*.36,ey+G*1.2);x.quadraticCurveTo(e.x+G*.5,ey+G*.6,e.x+lw/2,ey+G*.42);x.fill();});
+    truth.bars.push(bar);
+  }
+  return {canvas:c,truth};
+}
+root.SynthTab.makeBass=makeBass;
+})(typeof window!=='undefined'?window:globalThis);

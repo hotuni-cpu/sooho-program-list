@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-29 23:57">
+<meta name="sooho-upgrade" content="2026-11-30 01:28">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -120,7 +120,7 @@
 </style></head><body>
 <div class="wrap">
   <a id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기" aria-label="홈으로 가기" style="display:inline-block;width:max-content;margin:0 0 8px;padding:8px 14px;border-radius:999px;border:1px solid #cfd8e3;background:#fff;color:#111;font-weight:700;text-decoration:none">🏠 홈</a>
-  <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">엔진 V4.4.6 · 최종 업그레이드 <span data-upgrade></span></small></h1><script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
+  <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">엔진 V4.4.7 · 최종 업그레이드 <span data-upgrade></span></small></h1><script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
   <p class="lead">받아 둔 악보 영상을 넣고 <b>악보로 전환</b>을 누르면, 아래쪽 악보가 바뀔 때마다 캡처해서 긴 악보와 PDF로 만들어요.</p>
 
   <section class="card yt" id="ytCard">
@@ -207,11 +207,9 @@
     <div>
       <label class="chk" hidden><input type="checkbox" id="rmcol" checked>진행 표시(빨간·파란 커서) 지우기</label>
       <div id="v3Panel" style="padding:12px;margin:10px 0;border:1px solid #b9c9d5;border-radius:12px;background:#f6f9fb">
-<b>악보 인식 엔진</b>
-<select id="v3Mode" style="width:100%;margin:7px 0;padding:8px"><option value="v3" selected>V4 — 완전 재작성 엔진 (권장)</option><option value="legacy">V2 — 이전 엔진 / 글꼴 설정</option><option value="original">원본 — 캡처 그대로</option></select>
+<select id="v3Mode" hidden style="display:none"><option value="v3" selected>V4 — 완전 재작성 엔진 (권장)</option><option value="legacy">V2 — 이전 엔진 / 글꼴 설정</option><option value="original">원본 — 캡처 그대로</option></select>
 <div id="v3Options">
 <input type="checkbox" id="v3Digits" checked hidden><input type="checkbox" id="v3Symbols" checked hidden><input type="checkbox" id="v3Lines" checked hidden><input type="checkbox" id="v3Rhythm" checked hidden>
-<p style="margin:6px 0;font-weight:700;color:#164e33">원본 픽셀 없이 모든 인식 기호를 새로 그립니다.</p>
 <label class="chk"><input type="checkbox" id="v3OCR" checked>OCR 교차 확인 (처음엔 로딩 필요)</label>
 <label class="chk">템포 BPM <input id="v3Bpm" type="number" min="20" max="300" placeholder="자동" style="width:90px"></label>
 <div id="learnBox" style="margin:8px 0;padding:10px;border:1px solid #c9d8c2;border-radius:10px;background:#f7fbf4">
@@ -234,6 +232,8 @@
       <label class="chk"><input type="checkbox" id="safeMusic" checked>정밀 모드: 원본 기호 보호 + 확실한 TAB 숫자만 다시 쓰기 (쉼표·붙임줄·리듬·오선 유지)</label><div class="fontopt">
         <div id="engOff" class="engoff" hidden>⚠ <b>엔진으로 다시 그리기가 꺼져 있어요.</b> 지금은 원본 캡처를 그대로 써서 아래 표의 설정(크기·굵기·색·글자체)이 하나도 적용되지 않아요.
           <button type="button" id="engOn">엔진 켜기</button></div>
+        <label class="chk" style="display:block;margin:6px 0 2px"><input type="checkbox" id="solfaAll"> 모든 음표에 멜로디 계이름을 <b style="color:#d32f2f">빨간 글씨</b>로 쓰기 <span class="muted" style="font-weight:400">(가사가 없어도 씀 · 체크하지 않으면 넣지 않음 · 조성을 찾아 장조 으뜸음을 '도'로. 예: G장조면 G가 도)</span></label>
+        <details id="styleBox" style="margin:6px 0"><summary style="cursor:pointer;font-weight:700;padding:8px 10px;border:1px solid #cfd8ea;border-radius:10px;background:#f4f7fd">🎨 글자·기호 스타일 바꾸기 <span class="muted" id="styleSum" style="font-weight:400">(누르면 펼쳐져요 · 지금은 원본 캡처 그대로)</span></summary>
         <label class="chk" style="display:flex;align-items:center;gap:6px;margin:4px 0 6px"><input type="checkbox" id="styleAll"><b>전체 항목 함께 적용</b> <span class="muted" style="font-weight:400">(아래 모든 항목의 스타일 적용을 한 번에 켜고 끄기)</span></label>
         <div class="fo-wrap"><table class="fo-tab">
           <thead><tr><th>항목</th><th id="v4StyleHead">스타일<br>적용</th><th>글자체</th><th>크기</th><th>굵기</th><th>색</th></tr></thead>
@@ -263,9 +263,9 @@
               <td><select id="tsWeight"><option value="400">보통</option><option value="700" selected>굵게</option><option value="900">아주 굵게</option></select></td>
               <td><select id="tsColor"><option value="#111111">검정</option><option value="#555555">회색</option><option value="#c62828">빨강</option><option value="#1565c0">파랑</option><option value="#2e7d32">초록</option><option value="#6a1b9a">보라</option><option value="#e65100">주황</option><option value="#ad1457">분홍</option></select></td></tr>
           </tbody></table></div>
-        <label class="chk" style="display:block;margin:6px 0 2px"><input type="checkbox" id="solfaAll"> 모든 음표에 멜로디 계이름을 <b style="color:#d32f2f">빨간 글씨</b>로 쓰기 <span class="muted" style="font-weight:400">(가사가 없어도 씀 · 체크하지 않으면 넣지 않음 · 조성을 찾아 장조 으뜸음을 '도'로. 예: G장조면 G가 도)</span></label>
-        <div class="muted" id="v4StyleHelp" style="font-size:13px;margin-top:4px">V4에서 체크는 사용자 스타일 적용 여부입니다. 체크를 끄면 표준 글꼴과 기본 크기로 새로 그립니다. 원본 이미지는 사용하지 않습니다.</div>
+        <div class="muted" id="v4StyleHelp" style="font-size:13px;margin-top:4px">V4에서 체크는 사용자 스타일 적용 여부입니다. 체크한 항목만 그 자리를 지우고 새로 그리고, 체크하지 않은 항목은 원본 캡처를 그대로 씁니다. (아무것도 체크하지 않으면 원본 캡처 그대로)</div>
         <div class="fo-prev"><span id="tabPrev">—5—5—3‿3—7—</span><span id="chordPrev">Dm  B♭  A<sup>7</sup></span><span id="lyricPrev">눈 내 리 는 밤 은</span></div>
+        </details>
         <label class="fo-l" for="lyricFix" style="display:block;margin-top:8px">정확한 가사 붙여넣기 <span class="muted" style="font-weight:400">(권장, 띄어쓰기·줄바꿈 상관없음)</span></label>
         <textarea id="lyricFix" placeholder="곡 가사를 붙여 넣으면 악보에서 읽은 가사의 틀린 글자를 이 가사로 바로잡아요. 비워 두면 읽은 그대로 쓰는데, 한글은 잘못 읽는 글자가 꽤 있어요." style="height:90px;font:15px/1.5 inherit;font-family:inherit;margin:4px 0 6px"></textarea>
         <div class="muted">V4는 인식한 글자와 기호를 새로 씁니다. 글자 판독이 틀리면 아래 비교 화면에서 교정하세요. 크기·굵기·색을 바꿀 때 인식을 반복하지 않고 다시 그립니다.</div>
@@ -2969,13 +2969,13 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.3"></script>
-<script src="score-v4.js?v=4.4.6"></script>
+<script src="score-v4.js?v=4.4.7"></script>
 <script src="learn.js?v=7"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=11"></script>
-<script src="tabscan.js?v=13"></script>
+<script src="tabscan.js?v=14"></script>
 <script>
 (function(){
 const key='sooho.aiDiagnostic.v1', E=window.ScoreV4,L=window.ScoreLearn;if(!E||!L)return;
@@ -3039,6 +3039,22 @@ function maskDiff(a,b){
   if(!a||!b||a.length!==b.length) return 1;
   var u=0,x=0; for(var i=0;i<a.length;i++){var A=a[i],B=b[i]; if(A|B){u++; if(A!==B)x++;}}
   return u?x/u:0;
+}
+/* 악보가 가려졌는지(2026-11-29 수호 요청: 제목 띠 같은 것이 악보를 가리고 있을 때는 찍지 말고 기다렸다 찍기).
+   화면을 24x8 칸으로 나눠, 흰 바탕이 40%도 안 되는 칸(악보 칸은 대부분 흰색)을 가려진 칸으로 본다. 가려진 칸이 8% 이상이면 가려진 화면.
+   결과: null(안 가려짐) 또는 가려진 칸 표시(길이 24*8, frac=가려진 비율) */
+function occlusion(d,w,h){
+  var GX=24,GY=8,cw=w/GX,chh=h/GY,cells=new Uint8Array(GX*GY),n=0;
+  for(var gy=0;gy<GY;gy++)for(var gx=0;gx<GX;gx++){
+    var x0=Math.floor(gx*cw),x1=Math.floor((gx+1)*cw),y0=Math.floor(gy*chh),y1=Math.floor((gy+1)*chh),tot=0,wh=0;
+    for(var y=y0;y<y1;y+=2)for(var x=x0;x<x1;x+=2){var p=(y*w+x)*4;tot++;if(d[p]*.299+d[p+1]*.587+d[p+2]*.114>200)wh++;}
+    if(tot&&wh/tot<.40){cells[gy*GX+gx]=1;n++;}
+  }
+  if(n<GX*GY*.08)return null;
+  // 가려진 칸 둘레 한 칸도 믿지 않는다(그림자·번짐)
+  var grown=Uint8Array.from(cells);
+  for(var gy2=0;gy2<GY;gy2++)for(var gx2=0;gx2<GX;gx2++)if(cells[gy2*GX+gx2])for(var dy=-1;dy<=1;dy++)for(var dx=-1;dx<=1;dx++){var yy=gy2+dy,xx=gx2+dx;if(yy>=0&&yy<GY&&xx>=0&&xx<GX)grown[yy*GX+xx]=1;}
+  grown.frac=n/(GX*GY);grown.GX=GX;grown.GY=GY;return grown;
 }
 function Detector(){this.saved=null;this.pending=null;}
 function whiteFrac(d){ /* 악보 바탕(흰색) 비율 — 어두워지는 장면/영상 화면 걸러내기 */
@@ -3300,7 +3316,7 @@ function scHeaderEnd(a,b,w,h){
     /* 항목별 '엔진으로 새로 쓰기' 체크 (끄면 원본 그대로) */
     /* 기본은 꺼짐: 사용자가 직접 켠 항목에만 스타일을 적용 (2026-11-29) */
     var STY_IDS=['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'];
-    function syncAll(){ var all=$('styleAll'); if(!all) return; var n=STY_IDS.filter(function(id){return $(id).checked;}).length; all.checked=n===STY_IDS.length; all.indeterminate=n>0&&n<STY_IDS.length; }
+    function syncAll(){ var all=$('styleAll'); if(!all) return; var n=STY_IDS.filter(function(id){return $(id).checked;}).length; all.checked=n===STY_IDS.length; all.indeterminate=n>0&&n<STY_IDS.length; var sm=$('styleSum'); if(sm) sm.textContent=n?'(누르면 펼쳐져요 · 스타일 적용 중 '+n+'개 항목, 나머지는 원본 캡처)':'(누르면 펼쳐져요 · 지금은 원본 캡처 그대로)'; }
     function dimRow(e){ var tr=e.closest('tr'); if(tr) tr.classList.toggle('off',!e.checked); }
     STY_IDS.forEach(function(id){
       var e=$(id); e.checked=lsGet(id,false)===true;
@@ -3974,6 +3990,11 @@ function scHeaderEnd(a,b,w,h){
       rhythm:to.flagE?{scale:to.flagS,weight:to.flagW,color:to.flagC}:{},
       time:to.tsE?{scale:to.tsS,weight:to.tsW,color:to.tsC,font:'Times New Roman,serif'}:{weight:700,font:'Times New Roman,serif'}
     };
+  }
+  // 스타일 적용을 체크하지 않은 항목 = 원본 캡처 그대로 쓰기 (2026-11-29 수호 요청)
+  function v4Keep(){
+    var to=textOpts();
+    return {tab:!to.tabE,chord:!$('chordEng').checked,lyric:!$('lyricEng').checked,sym:!to.symE,rhythm:!to.flagE,time:!to.tsE};
   }
   function v4TextRead(w,src,t,mode){
     var b=t.box.slice(),section=t.kind==='section';
@@ -5128,7 +5149,7 @@ function scHeaderEnd(a,b,w,h){
     var E2=JSON.parse(JSON.stringify(((S.v3Edits[S.v3Layout]||{})[i])||[]));
     if(items&&items.length)planMulti(q,items,m2,E2,false);
     var rc=q.result.canvas,mk=rc.width/q.model.w,res;
-    try{res=window.ScoreV4.render(m2,{first:i===0,k:mk,styles:v4Styles(),edits:E2});}catch(e){return null;}
+    try{res=window.ScoreV4.render(m2,{first:i===0,k:mk,styles:v4Styles(),edits:E2,src:q.src,keep:v4Keep()});}catch(e){return null;}
     var cv=res.canvas,G=padGap(q.model,(rb[1]+rb[3])/2/mk)*mk,x0=Math.max(0,rb[0]-G),y0=Math.max(0,rb[1]-G),x1=Math.min(cv.width,rb[2]+G),y1=Math.min(cv.height,rb[3]+G),w=x1-x0,h=y1-y0;
     var out=document.createElement('canvas'),kk=Math.min(560/w,240/h,6);out.width=Math.max(1,Math.round(w*kk));out.height=Math.max(1,Math.round(h*kk));
     var x=out.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,out.width,out.height);x.imageSmoothingQuality='high';x.drawImage(cv,x0,y0,w,h,0,0,out.width,out.height);
@@ -5402,7 +5423,7 @@ function scHeaderEnd(a,b,w,h){
           setStatus('V4 벡터 악보 새로 쓰기 '+(i+1)+' / '+items.length,94+3*(i+1)/items.length);
           var edits=(S.v3Edits[layout]||{})[i]||[];
           // Never fall back to the source image. A rendering error stops the export.
-          q.result=eng.render(q.model,{first:i===0,tempo:bpm,k:k,styles:styles,edits:edits,solfa:marks&&marks[i]});
+          q.result=eng.render(q.model,{first:i===0,tempo:bpm,k:k,styles:styles,edits:edits,solfa:marks&&marks[i],src:q.src,keep:v4Keep()});
           q.validation=eng.validate(q.model);
           out.push(q.result.canvas);
         });});
@@ -5560,7 +5581,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.6 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+'원본 픽셀 없는 재작성 · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.7 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===6?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;
@@ -5932,7 +5953,41 @@ function scHeaderEnd(a,b,w,h){
         var l=-1,r=-1;for(var x=0;x<rw;x++)if(cols[x]>=rh*.15){if(l<0)l=x;r=x;}
         if(l<0||r-l>rw*.5)return null;return {l:l,r:r};
       }
+      /* 여러 장 겹치기(2026-11-29 수호 요청): 같은 화면을 여러 번(9장까지) 찍어 두었다가 점마다 가운데 밝기의 값을 고른다.
+         움직이는 커서·강조 표시는 어느 점에서든 잠깐만 지나가므로 색과 상관없이 사라진다. */
+      function sample(fr){
+        if(!page||!fr.snap)return;
+        page.cnt=(page.cnt||0)+1; page.stride=page.stride||1; page.samples=page.samples||[];
+        if(page.cnt%page.stride)return;
+        page.samples.push(fr.snap);
+        if(page.samples.length>9){page.samples=page.samples.filter(function(_,i){return i%2===0;});page.stride*=2;}
+      }
+      function medianOf(list){
+        var n=list.length,N=rw*rh,out=new ImageData(rw,rh),o=out.data,lum=new Float32Array(n),idx=new Uint8Array(n),mid=n>>1;
+        for(var i=0,p=0;i<N;i++,p+=4){
+          for(var k=0;k<n;k++){var d=list[k];lum[k]=d[p]*.299+d[p+1]*.587+d[p+2]*.114;idx[k]=k;}
+          for(var a=1;a<n;a++){var v=idx[a],b=a-1;while(b>=0&&lum[idx[b]]>lum[v]){idx[b+1]=idx[b];b--;}idx[b+1]=v;}
+          var src=list[idx[mid]];o[p]=src[p];o[p+1]=src[p+1];o[p+2]=src[p+2];o[p+3]=255;
+        }
+        return out;
+      }
+      function putShot(sh,out,label){
+        var o=out.data;if(rm)cleanStrip(o);
+        sh.canvas.getContext('2d').putImageData(out,0,0);sh.cmask=null;sh.mask=null;sh.blob=null;sh.combined=true;
+        var bars=detectBars(o,rw,rh);if(bars&&S.scrollHead)bars.head=S.scrollHead+1;sh.bars=bars;sh.pieces=measurePieces(bars,rw);sh.staffCol=bars?findStaffCol(o,rw,rh,bars):null;
+        try{var lab=sh.canvas.parentNode&&sh.canvas.parentNode.querySelector('p.t');if(lab&&lab.textContent.indexOf(label)<0)lab.textContent+='  · '+label;}catch(e){}
+      }
+      /* 가려진 화면: 일단 찍어 두되(끝까지 안 걷히면 그것이라도 남기려고), 가림이 걷힌 같은 화면이 나오면 그 장으로 바꾼다 */
+      function uncovers(sh,img){
+        if(!sh||!sh.occ)return false;
+        var oc=occlusion(img.data,rw,rh);if(oc&&oc.frac>=sh.occ.frac*.6)return false;      // 아직 가려져 있음
+        var a=inkMask(sh.canvas.getContext('2d').getImageData(0,0,rw,rh).data,rw,rh),b=inkMask(img.data,rw,rh),hw=rw>>1,hh=rh>>1,GX=sh.occ.GX,GY=sh.occ.GY,u=0,xo=0;
+        for(var y=0;y<hh;y++){var gy=Math.min(GY-1,Math.floor(y/hh*GY));for(var x=0;x<hw;x++){if(sh.occ[gy*GX+Math.min(GX-1,Math.floor(x/hw*GX))])continue;var k=y*hw+x,A=a[k],B=b[k];if(A|B){u++;if(A!==B)xo++;}}}
+        return u>50&&xo/u<CHANGE_TH;      // 안 가려진 부분이 같으면 같은 화면
+      }
+      var nOcc=0,nMed=0;
       function consider(fr){
+        sample(fr);
         if(!page||!fr.raw||!fr.cur)return;
         if(!page.front||fr.cur.r<page.front.r)page.front={raw:fr.raw,l:fr.cur.l,r:fr.cur.r};
         if(!page.back||fr.cur.l>page.back.l)page.back={raw:fr.raw,l:fr.cur.l,r:fr.cur.r};
@@ -5947,8 +6002,13 @@ function scHeaderEnd(a,b,w,h){
         return (u?xo/u:0)<CHANGE_TH;
       }
       function finalize(){
-        var pg=page;page=null;if(!pg||!pg.front||!pg.back||pg.front===pg.back)return;
-        if(pg.front.r>=pg.back.l-2)return;   /* 커서가 충분히 움직이지 않았으면 그대로 둠 */
+        var pg=page;page=null;if(!pg)return;
+        var two=pg.front&&pg.back&&pg.front!==pg.back&&pg.front.r<pg.back.l-2;
+        if(!two){
+          // 빨간 커서 앞·뒤 두 장으로 못 합치면 여러 장 겹치기로
+          if(pg.samples&&pg.samples.length>=3&&!pg.shot.occ){putShot(pg.shot,medianOf(pg.samples),'여러 장('+pg.samples.length+'장) 겹쳐 커서 없이 합침 ✓');nMed++;}
+          return;
+        }
         var split=Math.round((pg.front.r+pg.back.l)/2),out=new ImageData(rw,rh),o=out.data,A=pg.back.raw,B=pg.front.raw;
         for(var y=0;y<rh;y++)for(var x=0;x<rw;x++){var p=(y*rw+x)*4,src=x<split?A:B;o[p]=src[p];o[p+1]=src[p+1];o[p+2]=src[p+2];o[p+3]=255;}
         if(rm)cleanStrip(o);
@@ -5959,15 +6019,22 @@ function scHeaderEnd(a,b,w,h){
       }
       function step(){
         if(S.stop) return Promise.reject(new Error('중지했어요'));
-        if(t>=dur){var f=det.flush(),n1=S.shots.length; if(f){if(page&&samePage(f.img))consider(f.img);else{finalize();addShot(f.img,f.t,rw,rh);if(S.shots.length>n1){page={shot:S.shots[S.shots.length-1]};page.shot.cur=f.img.cur;consider(f.img);}}} finalize(); if(nComp)setStatus('빨간 커서가 앞·뒤에 있을 때 두 장씩 찍어 '+nComp+'장을 커서 없이 합쳤어요',95); return Promise.resolve();}
+        if(t>=dur){var f=det.flush(),n1=S.shots.length; if(f){if(page&&samePage(f.img))consider(f.img);else{finalize();addShot(f.img,f.t,rw,rh);if(S.shots.length>n1){page={shot:S.shots[S.shots.length-1]};page.shot.cur=f.img.cur;consider(f.img);}}} finalize(); if(nComp||nMed||nOcc)setStatus('캡처 정리: '+[nComp?'커서 앞·뒤 두 장 합침 '+nComp+'장':'',nMed?'여러 장 겹쳐 커서 없앰 '+nMed+'장':'',nOcc?'가림이 걷힌 뒤 다시 찍음 '+nOcc+'장':''].filter(Boolean).join(' · '),95); return Promise.resolve();}
         return seek(t).then(function(){
           wctx.drawImage(vid,0,0,W,H);
           var img=wctx.getImageData(reg.x0,reg.y0,rw,rh);
           img.raw=rm?new Uint8ClampedArray(img.data):null;
+          img.snap=img.raw||new Uint8ClampedArray(img.data);
           var cm=rm?cleanStrip(img.data):null; img.cmask=cm; img.cur=cursorSpan(cm);
           var n0=S.shots.length, r=det.feed(img,rw,rh,t);
           if(r&&page&&samePage(r.img)){ consider(r.img); if(img!==r.img&&samePage(img))consider(img); }
-          else if(r){ finalize(); addShot(r.img,r.t,rw,rh); if(S.shots.length>n0){ var sh=S.shots[S.shots.length-1]; sh.cur=r.img.cur; if(r.img.cmask)sh.cmask=Uint8Array.from(r.img.cmask); page={shot:sh}; consider(r.img); if(img!==r.img&&samePage(img))consider(img);} }
+          else if(r&&page&&uncovers(page.shot,r.img)){
+            // 가려졌던 화면이 걷힘 → 앞에 찍어 둔 가려진 장을 이 장으로 바꿈
+            var osh=page.shot,od=new ImageData(new Uint8ClampedArray(r.img.data),rw,rh);
+            osh.occ=null;osh.t=r.t;osh.cur=r.img.cur;putShot(osh,od,'가림이 걷힌 뒤 다시 찍음 ✓');osh.combined=false;if(r.img.cmask)osh.cmask=Uint8Array.from(r.img.cmask);
+            page={shot:osh};nOcc++;consider(r.img);
+          }
+          else if(r){ finalize(); addShot(r.img,r.t,rw,rh); if(S.shots.length>n0){ var sh=S.shots[S.shots.length-1]; sh.cur=r.img.cur; if(r.img.cmask)sh.cmask=Uint8Array.from(r.img.cmask); sh.occ=occlusion(r.img.snap||r.img.data,rw,rh); if(sh.occ){try{var lb=sh.canvas.parentNode&&sh.canvas.parentNode.querySelector('p.t');if(lb)lb.textContent+='  · ⚠ 가려진 화면(걷히면 다시 찍어요)';}catch(e){}} page={shot:sh}; consider(r.img); if(img!==r.img&&samePage(img))consider(img);} }
           else { patchShot(img,cm,rw,rh); if(page&&samePage(img))consider(img); }
           setStatus('악보 찾는 중… '+fmt(t)+' / '+fmt(dur)+'  (캡처 '+S.shots.length+'장)',5+90*t/dur);
           t+=STEP; return step();

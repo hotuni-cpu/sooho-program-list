@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 02:31">
+<meta name="sooho-upgrade" content="2026-11-30 02:37">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -178,7 +178,7 @@
     <p class="muted" style="margin:6px 0 0">캡처가 끝난 뒤에 바꿔도 저장할 때 반영돼요.</p>
   </section>
 
-  <section class="card">
+  <section class="card" hidden style="display:none"><!-- 저장 폴더 칸은 화면에서 뺌(사용자 요구). 저장할 때 위치를 묻거나 내려받음 -->
     <div class="step"><i>3</i>저장 폴더</div>
     <div class="row">
       <span class="folder" id="folderName">지정 안 됨</span>
@@ -188,7 +188,7 @@
   </section>
 
   <section class="card">
-    <div class="step"><i>4</i>악보로 전환</div>
+    <div class="step"><i>3</i>악보로 전환</div>
     <div class="runbox">
     <div class="row" style="margin-top:2px">
       <button type="button" class="main" id="go">악보로 전환</button>
@@ -214,12 +214,12 @@
 <label class="chk">템포 BPM <input id="v3Bpm" type="number" min="20" max="300" placeholder="자동" style="width:90px"></label>
 <div id="learnBox" style="margin:8px 0;padding:10px;border:1px solid #c9d8c2;border-radius:10px;background:#f7fbf4">
 <b>🧠 숫자 배우기</b> <span class="muted" id="learnCount"></span>
-<label class="chk" style="display:block;margin:4px 0"><input type="checkbox" id="learnAuto" checked>변환이 끝나면 물음표(?)를 모두 자동으로 물어보기 (숫자·박자표·템포·코드)</label>
-<label class="chk" style="display:block;margin:4px 0"><input type="checkbox" id="learnLyric" checked>마지막에 가사 전체 확인하기 (틀린 곳만 고치기)</label>
+<label class="chk" hidden style="display:none"><input type="checkbox" id="learnAuto">변환이 끝나면 물음표(?)를 모두 자동으로 물어보기 (숫자·박자표·템포·코드)</label>
+<label class="chk" hidden style="display:none"><input type="checkbox" id="learnLyric" checked>마지막에 가사 전체 확인하기 (틀린 곳만 고치기)</label>
 <div class="row" style="flex-wrap:wrap;gap:6px">
-<button type="button" id="learnAsk">지금 물어보기 (전부)</button>
+<button type="button" id="learnAsk">✍️ 답변하기</button>
 </div>
-<p class="muted" style="margin:6px 0 0;font-size:13px">답한 숫자·코드 모양과 가사에서 자주 틀리는 글자는 이 기기에 저장되어 다음 인식부터 쓰입니다. 물음표가 남아 있으면 저장 전에 먼저 물어봅니다. 모르는 숫자는 먼저 <b>같은 마디의 옆 숫자</b>와 비교해 채우고, 물어볼 때도 옆 숫자를 추천합니다. 대답할 때마다 자동으로 저장돼요(이 기기 + 클라우드 + 지정한 저장 폴더의 learned.json).</p>
+<p class="muted" style="margin:6px 0 0;font-size:13px">답한 숫자·코드 모양과 가사에서 자주 틀리는 글자는 이 기기에 저장되어 다음 인식부터 쓰입니다. 프로그램이 먼저 묻지 않아요. 알려줄 것이 있을 때 [답변하기]를 누르세요. 모르는 숫자는 먼저 <b>같은 마디의 옆 숫자</b>와 비교해 채우고, 물어볼 때도 옆 숫자를 추천합니다. 대답할 때마다 자동으로 저장돼요(이 기기 + 클라우드 + 지정한 저장 폴더의 learned.json).</p>
 </div>
 <p class="muted" style="margin:6px 0">V4는 빈 흰 종이 위에 숫자·쉼표·붙임줄·오선·마디선·기둥·꼬리·빔·박자·글자를 다시 씁니다. 미확정 숫자와 누락은 빨간 물음표로 표시합니다. 이전에 손상된 캡처 대신 원본 영상으로 다시 시험하세요.</p>
 </div>
@@ -233,7 +233,7 @@
         <div id="engOff" class="engoff" hidden>⚠ <b>엔진으로 다시 그리기가 꺼져 있어요.</b> 지금은 원본 캡처를 그대로 써서 아래 표의 설정(크기·굵기·색·글자체)이 하나도 적용되지 않아요.
           <button type="button" id="engOn">엔진 켜기</button></div>
         <label class="chk" style="display:block;margin:6px 0 2px"><input type="checkbox" id="solfaAll"> 모든 음표에 멜로디 계이름을 <b style="color:#d32f2f">빨간 글씨</b>로 쓰기 <span class="muted" style="font-weight:400">(가사가 없어도 씀 · 체크하지 않으면 넣지 않음 · 조성을 찾아 장조 으뜸음을 '도'로. 예: G장조면 G가 도)</span></label>
-        <details id="styleBox" style="margin:6px 0"><summary style="cursor:pointer;font-weight:700;padding:8px 10px;border:1px solid #cfd8ea;border-radius:10px;background:#f4f7fd">🎨 글자·기호 스타일 바꾸기 <span class="muted" id="styleSum" style="font-weight:400">(누르면 펼쳐져요 · 지금은 원본 캡처 그대로)</span></summary>
+        <details id="styleBox" style="margin:6px 0"><summary id="styleBtn" style="list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:800;padding:8px 16px;border:2px solid #4a7bd0;border-radius:999px;background:#fff;color:#1d4fa3">📋 <span id="styleBtnTx">스타일 표 보기</span> <span class="muted" id="styleSum" style="font-weight:400">(글자체·크기·굵기·색)</span></summary>
         <label class="chk" style="display:flex;align-items:center;gap:6px;margin:4px 0 6px"><input type="checkbox" id="styleAll"><b>전체 항목 함께 적용</b> <span class="muted" style="font-weight:400">(아래 모든 항목의 스타일 적용을 한 번에 켜고 끄기)</span></label>
         <div class="fo-wrap"><table class="fo-tab">
           <thead><tr><th>항목</th><th id="v4StyleHead">스타일<br>적용</th><th>글자체</th><th>크기</th><th>굵기</th><th>색</th></tr></thead>
@@ -3316,7 +3316,7 @@ function scHeaderEnd(a,b,w,h){
     /* 항목별 '엔진으로 새로 쓰기' 체크 (끄면 원본 그대로) */
     /* 기본은 꺼짐: 사용자가 직접 켠 항목에만 스타일을 적용 (2026-11-29) */
     var STY_IDS=['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'];
-    function syncAll(){ var all=$('styleAll'); if(!all) return; var n=STY_IDS.filter(function(id){return $(id).checked;}).length; all.checked=n===STY_IDS.length; all.indeterminate=n>0&&n<STY_IDS.length; var sm=$('styleSum'); if(sm) sm.textContent=n?'(누르면 펼쳐져요 · 스타일 적용 중 '+n+'개 항목, 나머지는 원본 캡처)':'(누르면 펼쳐져요 · 지금은 원본 캡처 그대로)'; }
+    function syncAll(){ var all=$('styleAll'); if(!all) return; var n=STY_IDS.filter(function(id){return $(id).checked;}).length; all.checked=n===STY_IDS.length; all.indeterminate=n>0&&n<STY_IDS.length; var sm=$('styleSum'); if(sm) sm.textContent=n?'(스타일 적용 중 '+n+'개 항목, 나머지는 원본 캡처)':'(글자체·크기·굵기·색 · 지금은 원본 캡처 그대로)'; }
     function dimRow(e){ var tr=e.closest('tr'); if(tr) tr.classList.toggle('off',!e.checked); }
     STY_IDS.forEach(function(id){
       var e=$(id); e.checked=lsGet(id,false)===true;
@@ -4115,7 +4115,7 @@ function scHeaderEnd(a,b,w,h){
   // 대답 기록(클라우드)을 다 불러온 뒤에만 질문 (기록에 있는 것은 묻지 않도록). 연결이 안 되면 15초 뒤 이 기기 기록으로 진행
   (function(){var L=window.ScoreLearn;if(!L){recordsReady=true;return;}Promise.race([L.cloudReady,new Promise(function(r){setTimeout(r,15000);})]).then(function(){recordsReady=true;});})();
   function learnAutoAsk(){
-    if(!$('learnAuto').checked||S.learnOpen||autoAskWait)return;
+    return; // 자동으로 묻지 않음(사용자 요구): [답변하기]를 눌렀을 때만 물어봄
     var tries=0;
     (function tick(){
       autoAskWait=null;
@@ -5324,14 +5324,16 @@ function scHeaderEnd(a,b,w,h){
     $('pvAmbig').addEventListener('click',function(){if(S.busy||pvBusy){setStatus('작업이 끝난 뒤에 눌러 주세요');return;}askAmbig();});
     $('pvFix').addEventListener('click',function(){if(!S.outputs||!S.outputs.pageCanvases){setStatus('먼저 악보로 전환하세요');return;}pvSelectMode(!pvSel.on);});
     L.onChange(function(){learnCountUI();autoLearnedJson();});learnCountUI();L.ready.then(learnCountUI);L.cloudReady.then(function(){learnCountUI();if(S.v3Rows&&S.v3Rows.length&&!S.busy)v3Rebuild();});
-    $('learnAuto').checked=(function(){try{return localStorage.getItem('sooho.tabLearn.auto')!=='0';}catch(e){return true;}})();
+    $('learnAuto').checked=false; // 자동 질문 없음
     $('learnAuto').addEventListener('change',function(){try{localStorage.setItem('sooho.tabLearn.auto',this.checked?'1':'0');}catch(e){}});
+    (function(){var sb=$('styleBox'),tx=$('styleBtnTx');if(sb&&tx)sb.addEventListener('toggle',function(){tx.textContent=sb.open?'스타일 표 닫기':'스타일 표 보기';});})();
     $('learnAsk').addEventListener('click',function(){if(!S.v3Rows||!S.v3Rows.length){setStatus('먼저 V4로 악보를 만들어 주세요');return;}if(S.busy||pvBusy)return;askAll(true);});
     $('learnLyric').checked=(function(){try{return localStorage.getItem('sooho.tabLearn.lyric')!=='0';}catch(e){return true;}})();
     $('learnLyric').addEventListener('change',function(){try{localStorage.setItem('sooho.tabLearn.lyric',this.checked?'1':'0');}catch(e){}});
     // 물음표가 하나라도 남아 있으면 저장하기 전에 먼저 묻기
     ['save','savePdf'].forEach(function(id){var b=$(id);if(!b)return;b.addEventListener('click',function(e){
       if($('v3Mode').value!=='v3'||!S.v3Rows||!S.v3Rows.length||S.learnOpen)return;
+      return; // 저장 전에 묻지 않음(사용자 요구)
       var n=questionMarksLeft();if(!n)return;
       e.preventDefault();e.stopImmediatePropagation();setStatus('물음표가 '+n+'개 남아 있어요. 먼저 답해 주세요. 다 답하면 다시 저장을 누르세요');askAll(false);
     },true);});

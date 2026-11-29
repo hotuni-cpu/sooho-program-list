@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 22:17">
+  <meta name="sooho-upgrade" content="2026-11-29 22:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -943,6 +943,11 @@ body { font-size: 13px; }
       <input type="range" id="rngZoom" min="40" max="200" step="5" value="100">
       <output class="val" id="outZoom" for="rngZoom">100%</output>
     </div>
+    <div class="row" id="noteRow">
+      <label for="rngNote">음표 크기</label>
+      <input type="range" id="rngNote" min="50" max="200" step="10" value="100">
+      <output class="val" id="outNote" for="rngNote">100%</output>
+    </div>
     <div class="row">
       <label for="selBars">한 줄에 마디</label>
       <select id="selBars">
@@ -1811,6 +1816,7 @@ const GPV_BOOST = (() => {
 
     const api = new AT.AlphaTabApi(el.at, settings);
     S.api = api;
+    if (noteSize() !== 1) { applyNoteSize(noteSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ } }   // 기억해 둔 음표 크기
 
     // Load the embedded sound font whenever a synthesizer player becomes ready.
     const wrapper = api.player;
@@ -5951,6 +5957,18 @@ const GPV_BOOST = (() => {
     return true;
   }
 
+  /* 음표 크기 (2026-11-29): 제목·가사·코드 글자와 마디 폭은 그대로 두고 음표(오선보 글꼴)와 TAB 숫자만 키우거나 줄인다. 기타프로 악보에만 해당 */
+  function noteSize() { try { const v = +localStorage.getItem('gpv.noteSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  function applyNoteSize(f, render) {
+    const api = S.api; if (!api) return;
+    try {
+      const res = api.settings.display.resources, phone = window.GPV_PHONE && window.GPV_PHONE.on;
+      res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f);
+      const basePx = phone ? 10 / (window.GPV_PHONE.music || 1) : 14;
+      res.tablatureFont = AT.model.Font.fromJson((basePx * f).toFixed(2) + 'px ' + (phone ? '"Arial Narrow", "Roboto Condensed", Arial, sans-serif' : 'Arial, sans-serif'));
+    } catch (e) { console.warn('음표 크기', e); return; }
+    if (render) { S.layoutReady = false; S.fitPasses = 0; api.updateSettings(); api.render(); }
+  }
   function setScale(scale) {
     S.scale = scale;
     S.api.settings.display.scale = scale;
@@ -7079,6 +7097,14 @@ const GPV_BOOST = (() => {
       savePos();
       toast(chkLite.checked ? '가볍게 실행으로 다시 불러와요…' : '보통 실행으로 다시 불러와요…');
       setTimeout(() => location.reload(), 400);
+    });
+    $('rngNote').value = String(Math.round(noteSize() * 100)); $('outNote').textContent = $('rngNote').value + '%';
+    $('rngNote').addEventListener('input', () => { $('outNote').textContent = $('rngNote').value + '%'; });
+    $('rngNote').addEventListener('change', () => {
+      const f = Number($('rngNote').value) / 100;
+      try { localStorage.setItem('gpv.noteSize', String(f)); } catch (e) { /* ignore */ }
+      if (S.mode === 'doc') { toast('음표 크기는 기타프로 악보에서만 바뀌어요. (PDF·사진은 그림이라 바꿀 수 없어요)', 5000); return; }
+      applyNoteSize(f, true);
     });
     el.rngZoom.addEventListener('input', () => { el.outZoom.textContent = el.rngZoom.value + '%'; });
     el.rngZoom.addEventListener('change', () => {

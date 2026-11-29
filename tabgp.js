@@ -242,5 +242,31 @@
       : `"${r.name}" 을(를) 받았어요. 기타프로에서 바로 열 수 있어요.`;
   }
 
-  root.TabGP = { writeGp, buildGpif, makeZip, save, savedText, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+  /* 저장한 기타프로 파일을 1번 뷰어에서 열기: 뷰어의 '마지막에 보던 악보' 자리(IndexedDB gpv-last)에 넣어 두면 뷰어가 켜질 때 그 파일을 연다.
+   * host 에 [🎸 악보 뷰어에서 열기] 버튼을 달고, 일반 웹사이트에서는 새 탭으로 바로 열어 본다(막히면 버튼으로). */
+  function handoff(data, filename) {
+    return new Promise((res, rej) => {
+      const rq = indexedDB.open('gpv-last', 1);
+      rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
+      rq.onerror = () => rej(rq.error);
+      rq.onsuccess = () => { try { const tx = rq.result.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put({ at: Date.now(), files: [{ name: filename, type: 'application/octet-stream', blob: new Blob([data]) }] }, 'last');
+        tx.oncomplete = () => { try { localStorage.removeItem('gpv.lastPos'); } catch (e) { /* 무시 */ } res(); }; tx.onerror = () => rej(tx.error); } catch (e) { rej(e); } };
+    });
+  }
+  function openInViewer(data, filename, host) {
+    const s = document.querySelector('script[src*="tabgp.js"]'), url = (s ? s.src.replace(/tabgp\.js.*$/, '') : '') + 'viewer.html';
+    return handoff(data, filename).then(() => {
+      if (host) {
+        let a = host.querySelector('a[data-toviewer]');
+        if (!a) { a = document.createElement('a'); a.setAttribute('data-toviewer', '1'); a.style.cssText = 'display:inline-block;margin:6px 0;padding:8px 14px;border-radius:10px;background:#f4c20d;color:#111;font-weight:800;text-decoration:none'; host.appendChild(a); }
+        a.href = url; a.textContent = '🎸 악보 뷰어에서 "' + filename + '" 열기';
+      }
+      // claude.ai 안에서는 같은 화면에서 넘어가야 해서 버튼으로, 일반 웹사이트에서는 새 탭으로 바로
+      if (!root.claude) { try { return !!window.open(url, '_blank'); } catch (e) { return false; } }
+      return false;
+    }).catch(() => false);
+  }
+
+  root.TabGP = { writeGp, buildGpif, makeZip, save, savedText, openInViewer, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
 })(typeof window !== 'undefined' ? window : globalThis);

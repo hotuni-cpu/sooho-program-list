@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 05:45">
+  <meta name="sooho-upgrade" content="2026-11-30 05:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -2466,7 +2466,7 @@ const GPV_BOOST = (() => {
 
 /* 악보 이미지에서 줄(시스템)과 마디를 찾는다. 입력: 회색조 픽셀(0=검정,255=흰색), 너비, 높이.
    * 결과: [{ y0, y1, bars: [{ x0, x1 }] }]  — 모두 0~1 비율 좌표. */
-  const DETECT_VER = 19; // 마디 인식 방식이 바뀌면 올린다 → 완료하지 않은 악보는 새 방식으로 다시 찾는다
+  const DETECT_VER = 20; // 마디 인식 방식이 바뀌면 올린다 → 완료하지 않은 악보는 새 방식으로 다시 찾는다
   function scoreNormalize(g,W,H){
   const step=48, nx=Math.ceil(W/step), ny=Math.ceil(H/step), bg=new Float32Array(nx*ny);
   for(let j=0;j<ny;j++) for(let i=0;i<nx;i++){
@@ -4769,6 +4769,13 @@ const GPV_BOOST = (() => {
         const okPrev = pi < 0 ? null : v >= boxes[pi].printed.v + (i - pi);
         const okNext = ni < 0 ? null : boxes[ni].printed.v >= v + (ni - i);
         if ((okPrev === false || okPrev === null) && (okNext === false || okNext === null) && !(okPrev === null && okNext === null)) drop.push(i);
+        // 번호가 뒤로 갔는데(예: 32 를 2 로 읽음) 앞 번호부터 그냥 세어 가면 뒤 번호와 딱 맞거나, 읽은 숫자가 세어 온 번호의 끝자리와 같으면 → 앞자리를 놓친 오독이므로 버린다
+        else if (okPrev === false && pi >= 0) {
+          const exp = boxes[pi].printed.v + (i - pi);
+          const fits = ni >= 0 && boxes[ni].printed.v === boxes[pi].printed.v + (ni - pi);
+          const tail = String(exp).length > String(v).length && String(exp).endsWith(String(v));
+          if (fits || tail) drop.push(i);
+        }
       });
       drop.forEach(i => { boxes[i].printed = null; });
       if (!drop.length) break;

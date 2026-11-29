@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 23:07">
+  <meta name="sooho-upgrade" content="2026-11-29 23:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -983,6 +983,16 @@ body { font-size: 13px; }
       <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkSolfa"> <span style="color:#d32f2f">계이름</span></label>
     </div>
     <p class="hint" style="margin:2px 0 0">둘 다 켜면 가사 아래(2절 자리)에 빨간 계이름이 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
+    <div id="micBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #c9d8ee;border-radius:10px;background:#f6f9ff">
+      <label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="chkMic"> 🎤 소리를 듣고 커서 움직이기 <span id="micDot" aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#c5cbd6"></span></label>
+      <div class="row" style="margin:6px 0 0">
+        <label for="rngMic">마이크 민감도</label>
+        <input type="range" id="rngMic" min="1" max="10" step="1" value="5">
+        <output class="val" id="outMic" for="rngMic">5</output>
+      </div>
+      <div aria-hidden="true" style="height:8px;border-radius:4px;background:#e3e8f1;overflow:hidden;margin:6px 0 0;position:relative"><div id="micBar" style="height:100%;width:0;background:#4a7bd0"></div><div id="micThr" style="position:absolute;top:0;bottom:0;width:2px;background:#d32f2f;left:0"></div></div>
+      <p class="hint" id="micMsg" style="margin:4px 0 0">PC 등에서 곡을 틀고 연습할 때 써요. 소리가 나면 커서가 움직이고(뷰어는 소리를 내지 않아요), 소리가 5초 동안 없으면 소리가 끊긴 자리로 돌아가 멈춰요. 다시 소리가 나면 그 자리부터 움직여요.</p>
+    </div>
     <div id="sndBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #e0d8c0;border-radius:10px;background:#fffdf5">
       <b>🎚 기타프로 파일로 만들 때 쓸 소리</b>
       <p class="hint" id="sndNow" style="margin:2px 0 6px"></p>
@@ -8496,6 +8506,104 @@ const GPV_BOOST = (() => {
     }).catch(() => {});
   }
 
+  /* ---------- 소리를 듣고 커서 움직이기 (2026-11-29 수호 요청) ----------
+   * 뷰어에 음원이 없어 PC 로 곡을 들으며 연습할 때: 태블릿 마이크에 소리가 들리면 커서가 (소리 없이) 움직이고,
+   * 소리가 5초 동안 없으면 소리가 끊긴 그 자리로 돌아가 멈춘다. 다시 소리가 나면 그 자리부터 움직인다. */
+  function setupMicFollow() {
+    const chk = $('chkMic'), rng = $('rngMic'), msg = $('micMsg'), dot = $('micDot'), bar = $('micBar'), thrEl = $('micThr');
+    const HELP = msg.textContent, QUIET_MS = 5000;
+    const M = { on: false, stream: null, ctx: null, an: null, buf: null, timer: 0, floor: -70, loud: 0, moving: false, lastLoud: 0, stopTick: 0, ended: false, sens: 5 };
+    try { const v = +localStorage.getItem('gpv.micSens'); if (v >= 1 && v <= 10) M.sens = v; } catch (e) { /* ignore */ }
+    rng.value = String(M.sens); $('outMic').textContent = String(M.sens);
+    const say = (t, err) => { msg.textContent = t || HELP; msg.style.color = err ? '#c62828' : ''; };
+    const margin = () => 24 - M.sens * 2;                 // 민감도 10 → 주변 소리보다 4dB, 1 → 22dB 커야 소리로 봄
+    const pct = db => Math.max(0, Math.min(100, (db + 80) / 80 * 100));
+    function micError(e) {
+      const name = e && e.name;
+      const inFrame = (() => { try { return window.top !== window; } catch (x) { return true; } })();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) return '이 화면에서는 마이크를 쓸 수 없어요. 뷰어를 https 웹사이트 주소로 열어 주세요.';
+      if (name === 'NotFoundError' || name === 'OverconstrainedError') return '마이크를 찾지 못했어요.';
+      if (name === 'NotReadableError') return '다른 앱이 마이크를 쓰고 있어요. 그 앱을 닫고 다시 켜 주세요.';
+      if (inFrame) return 'Claude 앱 화면 안에서는 마이크가 막혀 있어요. 뷰어를 웹사이트 주소(GitHub)로 열어서 써 주세요.';
+      return '마이크 권한이 꺼져 있어요. 주소창 옆 자물쇠(설정)에서 마이크를 허용한 뒤 다시 켜 주세요.';
+    }
+    // 소리 크기(dB) 한 번을 받아 커서를 움직이거나 멈춘다. (시험할 때는 이 함수에 직접 값을 넣는다)
+    function feed(db, now) {
+      if (!M.on) return;
+      now = now == null ? performance.now() : now;
+      const thr = Math.max(-62, M.floor + margin()), isLoud = db > thr;
+      // 주변 소리 크기: 조용할 때만 천천히 따라 올라가고, 내려가는 것은 바로 따른다
+      if (db < M.floor) M.floor = db; else if (!isLoud && !M.moving) M.floor = Math.min(db, M.floor + 0.05);
+      bar.style.width = pct(db) + '%'; thrEl.style.left = pct(thr) + '%';
+      M.loud = isLoud ? M.loud + 1 : 0;
+      dot.style.background = isLoud ? '#2e7d32' : M.moving ? '#f9a825' : '#c5cbd6';
+      if (S.mode === 'doc' || !S.score) return;
+      if (M.moving && !CLK.silent) { M.moving = false; M.ended = !S.playing; }   // 직접 멈췄거나 곡이 끝남
+      if (isLoud) {
+        if (M.moving) { M.lastLoud = now; M.stopTick = S.lastTick; }
+        else if (M.loud >= 3 && !S.playing && !M.ended) {
+          silentStart(S.lastTick);
+          if (CLK.silent) { M.moving = true; M.lastLoud = now; M.stopTick = S.lastTick; say('🎤 소리가 들려서 커서가 움직이고 있어요.'); }
+        }
+      } else {
+        if (M.ended) M.ended = false;                    // 곡이 끝난 뒤에는 한 번 조용해져야 다시 시작
+        if (M.moving && now - M.lastLoud >= QUIET_MS) {
+          M.moving = false;
+          silentStop();
+          seekTick(M.stopTick, false);
+          const pp = pageForTick(M.stopTick); if (pp != null) showPage(pp);
+          drawCursor(M.stopTick); updatePlayhead(M.stopTick); updateTransportText();
+          say('🎤 소리가 5초 동안 없어서, 소리가 끊긴 자리로 돌아가 멈췄어요. 다시 소리가 나면 여기부터 움직여요.');
+        }
+      }
+    }
+    function tick() {
+      if (!M.an) return;
+      M.an.getFloatTimeDomainData(M.buf);
+      let sum = 0; for (let i = 0; i < M.buf.length; i++) sum += M.buf[i] * M.buf[i];
+      feed(10 * Math.log10(sum / M.buf.length + 1e-10));
+    }
+    async function start(quiet) {
+      if (M.on) return true;
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomedia');
+        // 음악 소리를 그대로 듣도록 통화용 잡음 제거·자동 음량은 끈다
+        M.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
+        M.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        try { await M.ctx.resume(); } catch (e) { /* ignore */ }
+        M.an = M.ctx.createAnalyser(); M.an.fftSize = 2048; M.buf = new Float32Array(M.an.fftSize);
+        M.ctx.createMediaStreamSource(M.stream).connect(M.an);
+      } catch (e) {
+        stop();
+        chk.checked = false;
+        if (!quiet) { const t = micError(e); say('🎤 ' + t, true); toast(t, 6000); }
+        return false;
+      }
+      M.on = true; M.floor = -70; M.loud = 0; M.moving = false; M.ended = false;
+      M.timer = setInterval(tick, 50);
+      chk.checked = true;
+      try { localStorage.setItem('gpv.mic', '1'); } catch (e) { /* ignore */ }
+      say('🎤 듣고 있어요. 곡을 틀면 커서가 움직여요. (빨간 선보다 소리가 커야 해요 — 안 움직이면 민감도를 올리세요)');
+      if (!quiet) toast('소리를 듣고 커서를 움직여요. 곡을 틀어 보세요.', 4000);
+      return true;
+    }
+    function stop(user) {
+      if (M.timer) { clearInterval(M.timer); M.timer = 0; }
+      if (M.moving && CLK.silent) silentStop();
+      M.moving = false; M.on = false;
+      try { if (M.stream) M.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* ignore */ }
+      try { if (M.ctx) M.ctx.close(); } catch (e) { /* ignore */ }
+      M.stream = M.ctx = M.an = null;
+      bar.style.width = '0'; dot.style.background = '#c5cbd6';
+      if (user) { try { localStorage.setItem('gpv.mic', '0'); } catch (e) { /* ignore */ } say(''); }
+    }
+    chk.addEventListener('change', () => { if (chk.checked) start(false); else stop(true); });
+    rng.addEventListener('input', () => { M.sens = +rng.value; $('outMic').textContent = rng.value; try { localStorage.setItem('gpv.micSens', rng.value); } catch (e) { /* ignore */ } });
+    // 지난번에 켜 두었으면 다시 켠다 (권한이 이미 있을 때만 조용히 켜짐)
+    try { if (localStorage.getItem('gpv.mic') === '1') start(true); } catch (e) { /* ignore */ }
+    window.__gpvMic = { M, feed, start, stop };
+  }
+
   /* ---------- 작은 메뉴창 바깥을 누르면 닫기 ----------
    * 메뉴창이 열려 있을 때 바깥(악보 등)을 누르면 창만 닫고, 그 누름은 악보에 전달하지 않는다
    * (마디 재생·반복 구간·페이지 넘김이 같이 일어나지 않게). 버튼을 누른 경우는 닫고 그 버튼도 그대로 동작. */
@@ -8550,6 +8658,7 @@ const GPV_BOOST = (() => {
     $('btnSaveGp').addEventListener('click', saveAsGp);
     setupDrive();
     setupLibrary();
+    setupMicFollow();
     setupOutsideClose();
     busy('악보 엔진을 불러오는 중…');
     window.__gpv = S;

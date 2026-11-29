@@ -170,6 +170,10 @@
         const rests = (m.rests || []).filter(r => { const y = (r.box[1] + r.box[3]) / 2; return y >= s.top - G && y <= s.bot + G; });
         const chords = (m.texts || []).filter(t => t.kind === 'chord' && (t.value || t.guess) && t.box[3] <= s.top + G * .2 && t.box[3] >= s.top - G * 4.5);
         const rh = s.rhythm || { stems: [], beams: [], flags: [] };
+        // 계이름을 쓸 높이: 줄 아래로 내려간 기둥·빔 끝 중 가장 낮은 곳 (가사가 없는 박용)
+        let low = s.bot;
+        rh.stems.forEach(t => { if (t.far > low && t.far < s.bot + G * 6) low = t.far; });
+        rh.beams.forEach(b => { if (b.y > low && b.y < s.bot + G * 6) low = b.y; });
         // 같은 세로줄(한 박)에 있는 숫자 묶기
         const cols = [];
         digits.slice().sort((a, b) => a.x - b.x).forEach(d => {
@@ -194,7 +198,7 @@
             const n = fl ? fl.n : nb; units = n >= 2 ? 1 : n === 1 ? 2 : 4; timed = true;
           }
           timed ? report.timedBeats++ : report.guessedBeats++;
-          return { x: c.x, notes, units, timed, src: { mi, x: c.x } };
+          return { x: c.x, notes, units, timed, src: { mi, x: c.x, g: G, low } };
         });
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         events.sort((a, b) => a.x - b.x);
@@ -204,6 +208,7 @@
           if (e && !e.chord) e.chord = v;
         });
         // 가사: 이 줄 바로 아래(다음 줄 위)에 있는 가사 글자를, 글자 위치에서 가장 가까운 음에 하나씩 붙임
+        let lyRow = 0;
         if (opt.lyrics !== false) {
           const next = staves.find(t => t.top > s.bot);
           const lys = (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && t.value && !t.deleted &&
@@ -218,9 +223,12 @@
               const e = noteEvs.filter(e => !e.lyric && Math.abs(e.x - sx) < Math.max(G * 1.6, w / syl.length)).sort((a, b) => Math.abs(a.x - sx) - Math.abs(b.x - sx))[0];
               if (!e) return;
               e.lyric = ch; e.src.lyric = { x: sx, y: t.box[3], h: hgt, g: G }; report.lyrics = (report.lyrics || 0) + 1;
+              if (t.box[3] > lyRow) lyRow = t.box[3];
             });
           });
         }
+        // 이 줄의 가사 줄 높이(가사가 있으면 계이름을 모두 그 아래 한 줄로 맞춤)
+        if (lyRow) events.forEach(e => { if (e.src) e.src.row = lyRow; });
         // 마디 나누기: 마디선 사이. 첫 마디선 앞(머리글 칸)에 아무것도 없으면 건너뜀
         const edges = [s.x0].concat((s.bars || []).filter(x => x > s.x0 + G * .3 && x < s.x1 - G * .3).sort((a, b) => a - b), [s.x1]);
         for (let i = 1; i < edges.length; i++) {
@@ -235,9 +243,12 @@
     const tabBars = bars.map(b => ({ beats: settle(b.evs, barUnits) }));
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
     tabBars.forEach(b => b.beats.forEach(bt => { report.notes += bt.notes.length; }));
-    // 조성 찾기 -> 가사가 붙은 박마다 멜로디(가장 높은 음)의 계이름
+    // 조성 찾기 -> opt.solfa 를 켰을 때만, 가사가 없어도 음이 있는 모든 박에 멜로디(가장 높은 음)의 계이름
     const key = estimateKey(tabBars);
-    if (key) { report.key = key.korean; tabBars.forEach(b => b.beats.forEach(bt => { if (bt.lyric && bt.notes.length) bt.solfa = solfa(Math.max(...bt.notes.map(n => n.pitch)), key); })); }
+    if (key) {
+      report.key = key.korean;
+      if (opt.solfa) tabBars.forEach(b => b.beats.forEach(bt => { if (bt.notes.length) { bt.solfa = solfa(Math.max(...bt.notes.map(n => n.pitch)), key); report.solfa = (report.solfa || 0) + 1; } }));
+    }
     report.measures = tabBars.length;
     const tuning = (STD[nLines] || STD[6]).slice();
     return {
@@ -248,12 +259,15 @@
     };
   }
 
-  /** 가사 아래 빨간 계이름을 그릴 자리: 모델(줄)별 [{x, y, size, text}] (모델 좌표) */
+  /** 빨간 계이름을 그릴 자리: 모델(줄)별 [{x, y, size, text}] (모델 좌표)
+   *  가사가 있는 줄은 가사 줄 아래 한 줄에, 가사가 없는 줄은 기둥·빔 아래에 모든 음표의 계이름을 씀 */
   function solfaMarks(tab, nModels) {
     const out = Array.from({ length: nModels }, () => []);
     tab.bars.forEach(b => b.beats.forEach(bt => {
-      const l = bt.src && bt.src.lyric; if (!bt.solfa || !l || out[bt.src.mi] == null) return;
-      out[bt.src.mi].push({ x: l.x, y: l.y + l.g * .75, size: l.g * .9, text: bt.solfa });
+      const s = bt.src; if (!bt.solfa || !s || out[s.mi] == null) return;
+      const l = s.lyric, g = (l && l.g) || s.g || 10;
+      const y = s.row ? s.row + g * .75 : (s.low || 0) + g * 1.1;
+      out[s.mi].push({ x: l ? l.x : s.x, y, size: g * .9, text: bt.solfa });
     }));
     return out;
   }
@@ -292,7 +306,7 @@
     }).catch(() => 0);
   }
 
-  /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n). opt.lyrics === false 면 가사를 읽지 않음 */
+  /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n). opt.lyrics === false 면 가사를 읽지 않음. opt.solfa 면 모든 음표에 계이름 */
   function recognize(list, opt) {
     opt = opt || {};
     let files = [];
@@ -319,7 +333,7 @@
   }
 
   function summary(r) {
-    return (r.key ? r.key + ' · ' : '') + `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.lyrics ? ` · 가사·계이름 ${r.lyrics}개` : '') + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
+    return (r.key ? r.key + ' · ' : '') + `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.lyrics ? ` · 가사 ${r.lyrics}개` : '') + (r.solfa ? ` · 계이름 ${r.solfa}개` : '') + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
       (r.guessedBeats ? ` · 박자를 못 읽은 박 ${r.guessedBeats}개(4분음표로 둠)` : '') + (r.uncertain ? ` · 확실하지 않은 숫자 ${r.uncertain}개` : '') +
       (r.ai && r.ai.memory ? ` · 전에 고친 답 적용 ${r.ai.memory}개` : '') +
       (r.ai && r.ai.mode === 'ai' ? ` · AI가 고친 숫자 ${r.ai.fixed} · 배운 모양 ${r.ai.taught}` + (r.ai.lyricRead ? ` · AI가 읽은 가사 ${r.ai.lyricRead}줄` : '') : r.ai && r.ai.mode === 'recorded' ? ' · 확실하지 않은 부분은 기록해 뒀어요(나중에 AI가 검사)' : '');
@@ -337,10 +351,14 @@
       '<input data-t type="text" placeholder="곡 제목" style="padding:7px;border:1px solid #bbb;border-radius:8px;width:150px">' +
       '<input data-b type="number" min="20" max="300" placeholder="템포" style="padding:7px;border:1px solid #bbb;border-radius:8px;width:80px">' +
       '<span data-acts style="display:inline-flex;gap:8px;flex-wrap:wrap"></span></div>' +
+      '<label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:600"><input data-solfa type="checkbox"> 모든 음표에 멜로디 계이름 넣기 <span style="color:#d32f2f">(빨간 글씨)</span> <span style="font-weight:400;color:#596579">· 가사가 없어도 넣어요. 체크하지 않으면 넣지 않아요.</span></label>' +
       '<div data-s role="status" style="margin-top:6px;color:#2e4a66;min-height:20px"></div>';
     host.appendChild(box);
     const $ = q => box.querySelector(q), status = t => { $('[data-s]').textContent = t; };
     let last = null;
+    // 계이름 체크: 1·2번이 같은 설정(sooho.solfa)을 씀, 처음엔 꺼짐
+    try { $('[data-solfa]').checked = localStorage.getItem('sooho.solfa') === '1'; } catch (e) { /* 무시 */ }
+    $('[data-solfa]').addEventListener('change', e => { try { localStorage.setItem('sooho.solfa', e.target.checked ? '1' : '0'); } catch (er) { /* 무시 */ } });
     const acts = [{ label: '💾 기타프로 파일 저장', run: (tab, bytes, name) => root.TabGP.save(bytes, name).then(r => status(root.TabGP.savedText(r))).catch(e => { if (!e || e.code !== 'declined') throw e; status('저장을 취소했어요.'); }) }].concat(opt.actions || []);
     const btns = acts.map(a => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = a.label; b.disabled = true;
@@ -353,7 +371,7 @@
       if (!files.length) return;
       const title = $('[data-t]').value.trim() || files[0].name.replace(/\.[^.]+$/, '');
       status('인식 엔진을 준비하는 중…'); btns.forEach(b => { b.disabled = true; });
-      recognize(files, { title, bpm: +$('[data-b]').value || 0, onProgress: (i, n) => status(`악보를 읽는 중… ${i} / ${n}`), onStatus: t => status(t) }).then(r => {
+      recognize(files, { title, bpm: +$('[data-b]').value || 0, solfa: $('[data-solfa]').checked, onProgress: (i, n) => status(`악보를 읽는 중… ${i} / ${n}`), onStatus: t => status(t) }).then(r => {
         const bytes = root.TabGP.writeGp(r.tab), name = title.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) + '.gp';
         last = { tab: r.tab, bytes, name };
         btns.forEach(b => { b.disabled = false; });

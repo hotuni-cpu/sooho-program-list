@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 21:21">
+  <meta name="sooho-upgrade" content="2026-11-29 21:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -965,7 +965,7 @@ body { font-size: 13px; }
       </div>
     </div>
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
-    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600"><input type="checkbox" id="chkSolfa"> 가사 아래에 멜로디 계이름을 <span style="color:#d32f2f">빨간 글씨</span>로</label>
+    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600"><input type="checkbox" id="chkSolfa"> 모든 음표에 멜로디 계이름을 <span style="color:#d32f2f">빨간 글씨</span>로 넣기 <span style="font-weight:400;color:#596579">(가사가 없어도 넣어요 · 체크하지 않으면 넣지 않아요)</span></label>
     <p class="hint" style="margin:2px 0 0">조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가사가 있는 악보에서만 보여요. 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     <div id="aiBox"></div>
     <p class="hint" style="margin:8px 0 0;text-align:right">최종 업그레이드 <b data-upgrade></b></p>
@@ -2318,31 +2318,49 @@ const GPV_BOOST = (() => {
     S.api.renderScore(score, [S.trackIndex]);
   }
 
-  /* ---------- 가사 아래 멜로디 계이름 (빨간 글씨) ----------
-   * 가사가 있는 박마다 가장 높은 음을 멜로디로, 그 마디 조표의 장조 으뜸음(단조는 나란한조 장조 으뜸음)을 '도'로.
+  /* ---------- 모든 음표의 멜로디 계이름 (빨간 글씨, 체크했을 때만) ----------
+   * 음이 있는 박마다(가사가 없어도) 가장 높은 음을 멜로디로, 그 마디 조표의 장조 으뜸음(단조는 나란한조 장조 으뜸음)을 '도'로.
+   * 붙임줄로 이어지는 뒤쪽 음·쉼표에는 쓰지 않음. 가사가 있는 트랙은 가사 아래 줄, 가사가 없는 트랙은 첫 줄에 씀.
    * 계이름 줄 앞에 보이지 않는 표시(U+2060)를 붙여 두고, 그려진 SVG 글자 중 표시가 있는 것만 빨갛게 칠한다. */
   const SOLFA_MARK = '\u2060';
   const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
   const SOLFA_F = ['도', '레b', '레', '미b', '미', '파', '솔b', '솔', '라b', '라', '시b', '시'];
-  function solfaOn() { try { return localStorage.getItem('gpv.solfa') !== '0'; } catch (e) { return true; } }
+  // 체크 설정(sooho.solfa): 1·2번이 같이 씀. 처음엔 꺼짐 → 체크하지 않으면 계이름을 넣지 않음
+  function solfaOn() { try { return localStorage.getItem('sooho.solfa') === '1'; } catch (e) { return false; } }
   function applySolfa(score) {
     let n = 0;
+    const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?$/.test(String(s).trim());
     try {
       const on = solfaOn();
-      score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach((bar, bi) => {
-        const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
-        bar.voices.forEach(v => v.beats.forEach(bt => {
-          let ly = bt.lyrics ? bt.lyrics.slice() : null;
-          if (!ly) return;
-          // 전에 넣은 계이름 줄(표시가 있거나, 기타프로 파일에 이미 들어 있는 계이름 줄)은 지우고 다시 계산
-          if (ly.length > 1 && (String(ly[1]).charAt(0) === SOLFA_MARK || /^(도|레|미|파|솔|라|시)[#b]?$/.test(String(ly[1]).trim()))) ly = ly.slice(0, 1).concat(ly.slice(2));
-          if (on && ly[0] && String(ly[0]).trim() && bt.notes && bt.notes.length) {
-            const top = Math.max(...bt.notes.map(x => x.realValue));
-            if (isFinite(top)) { ly.splice(1, 0, SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12]); n++; }
+      score.tracks.forEach(t => {
+        const beats = [];
+        t.staves.forEach(st => st.bars.forEach((bar, bi) => bar.voices.forEach(v => v.beats.forEach(bt => {
+          // 박마다 원래 가사를 한 번만 기억 (전에 넣은 계이름 줄·기타프로 파일에 이미 들어 있던 계이름 줄은 뺌)
+          if (!('__ly' in bt)) {
+            let ly = bt.lyrics ? bt.lyrics.filter(s => String(s).charAt(0) !== SOLFA_MARK) : null;
+            if (ly && ly.length > 1 && isSolfa(ly[1])) ly.splice(1, 1);
+            if (ly && !ly.some(s => String(s).trim())) ly = null;
+            bt.__ly = ly;
+          }
+          beats.push([bt, bi]);
+        }))));
+        const hasLy = beats.some(([bt]) => bt.__ly && String(bt.__ly[0] || '').trim());
+        beats.forEach(([bt, bi]) => {
+          let ly = bt.__ly ? bt.__ly.slice() : null;
+          const notes = on && bt.notes ? bt.notes.filter(x => !x.isTieDestination) : [];
+          if (notes.length) {
+            const top = Math.max(...notes.map(x => x.realValue));
+            if (isFinite(top)) {
+              const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
+              const s = SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12];
+              ly = ly || [];
+              if (hasLy) { if (!ly.length) ly.push(''); ly.splice(1, 0, s); } else ly.unshift(s);
+              n++;
+            }
           }
           bt.lyrics = ly;
-        }));
-      })));
+        });
+      });
     } catch (e) { console.warn('계이름', e); }
     return n;
   }
@@ -6870,7 +6888,7 @@ const GPV_BOOST = (() => {
     if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
     $('chkSolfa').checked = solfaOn();
     $('chkSolfa').addEventListener('change', () => {
-      try { localStorage.setItem('gpv.solfa', $('chkSolfa').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
+      try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
       if (S.score && S.mode !== 'doc') { applySolfa(S.score); busy('악보를 다시 그리는 중…'); S.api.renderScore(S.score, [S.trackIndex]); }
     });
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
@@ -6880,7 +6898,7 @@ const GPV_BOOST = (() => {
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
       busy('악보를 읽는 중…');
       try {
-        const r = await window.TabScan.recognize(files, { title, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+        const r = await window.TabScan.recognize(files, { title, solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
         const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)' });
         busy(null);
         openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);

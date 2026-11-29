@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 05:18">
+  <meta name="sooho-upgrade" content="2026-11-30 05:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1760,6 +1760,10 @@ const GPV_BOOST = (() => {
   const programName = p => INSTRUMENT_NAME.get(p) || ('GM 악기 ' + (p + 1) + '번');
 
   /* ---------- state ---------- */
+  /* 절대 속도 보정(사용자 요구: 「절대속도를 2% 빠르게」): 화면에 보이는 빠르기(BPM·배속)는 그대로 두고, 실제로 흐르는 시간(재생·커서·메트로놈·마디 따라가기)만 이 비율만큼 빠르게 한다.
+     값을 바꾸려면 브라우저 저장소 gpv.speedCal 에 숫자(예: 1.02)를 넣는다. 0.9~1.1 밖의 값은 무시. */
+  const SPEED_CAL = (() => { try { const v = parseFloat(localStorage.getItem('gpv.speedCal')); if (v >= 0.9 && v <= 1.1) return v; } catch (e) { /* 무시 */ } return 1.02; })();
+  function spd() { return ((typeof S !== 'undefined' && S && S.speed) || 1) * SPEED_CAL; }
   const S = {
     mode: 'score',
     api: null, score: null, fileName: '', isSample: true,
@@ -1967,7 +1971,7 @@ const GPV_BOOST = (() => {
   function btClockTick(map, ms, tick) {
     const d = btDelayMs();
     if (!d) return tick;
-    return clockMsToTick(map, Math.max(CLK.ms0, ms - d * (S.speed || 1)));
+    return clockMsToTick(map, Math.max(CLK.ms0, ms - d * spd()));
   }
 
   /* ---------- 메트로놈·카운트인 소리 ----------
@@ -2110,7 +2114,7 @@ const GPV_BOOST = (() => {
   // 플레이어가 알려 주는 위치로 '지금 오디오의 몇 ms인지'를 맞춘다
   function metPos(tick) {
     if (!S.playing || !metOwn() || !S.metronome) return;
-    const now = performance.now(), sp = S.speed || 1, ms = metMs(tick);
+    const now = performance.now(), sp = spd(), ms = metMs(tick);
     if (!MET.moving) {
       if (MET.lastTick >= 0 && tick > MET.lastTick + 1) { MET.moving = true; MET.aMs = ms; MET.aWall = now; metBeats(); metSeekNext(tick + 1); }
       MET.lastTick = tick;
@@ -2124,7 +2128,7 @@ const GPV_BOOST = (() => {
   function metSchedule() {
     if (!MET.moving || !S.playing || !S.metronome || !metOwn() || !MET.ctx) return;
     const b = MET.beats; if (!b) return;
-    const sp = S.speed || 1, nowMs = MET.aMs + (performance.now() - MET.aWall) * sp, ctx = MET.ctx;
+    const sp = spd(), nowMs = MET.aMs + (performance.now() - MET.aWall) * sp, ctx = MET.ctx;
     while (MET.next < b.length) {
       const x = b[MET.next];
       if (x.ms < nowMs - 20) { MET.next++; continue; }
@@ -2153,7 +2157,7 @@ const GPV_BOOST = (() => {
     const tick = S.lastTick, e = es[Core.findEntry(es, tick)];
     const mb = S.score.masterBars[e.index] || {};
     const num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
-    const step = Core.TICKS_PER_QUARTER * 4 / den, sp = S.speed || 1;
+    const step = Core.TICKS_PER_QUARTER * 4 / den, sp = spd();
     const at = Math.min(Math.max(tick, e.start), e.end - step);
     let beat = (metMs(at + step) - metMs(at)) / sp / 1000;
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
@@ -2262,7 +2266,7 @@ const GPV_BOOST = (() => {
     if (!map || !es.length) return;
     if (CLK.silent) {
       // 소리 없이: 시계로만 흐른다. 반복 구간이면 되돌아가고, 끝나면 멈춘다.
-      let tick = clockMsToTick(map, CLK.ms0 + (now - CLK.wall0) * (S.speed || 1));
+      let tick = clockMsToTick(map, CLK.ms0 + (now - CLK.wall0) * spd());
       const R = S.loop && S.loop.active ? api && api.playbackRange : null;
       if (R && tick >= R.endTick) { clockAnchor(R.startTick); tick = R.startTick; }
       const end = es[es.length - 1].end;
@@ -2273,7 +2277,7 @@ const GPV_BOOST = (() => {
       CLK.raf = requestAnimationFrame(clockTick);
       return;
     }
-    const ms = CLK.ms0 + (now - CLK.wall0) * (S.speed || 1);
+    const ms = CLK.ms0 + (now - CLK.wall0) * spd();
     let tick = clockMsToTick(map, ms);
     const R = S.loop && S.loop.active ? api.playbackRange : null;
     if (R && tick >= R.endTick) { clockAnchor(R.startTick); tick = R.startTick; }   // 반복 구간 끝 → 처음으로
@@ -2298,7 +2302,7 @@ const GPV_BOOST = (() => {
     if (!tailHold && now - CLK.lastFix > (GPV_LITE ? 500 : (barChanged ? 300 : 250))) {
       let pt = tick;
       try { pt = api.tickPosition; } catch (e) { /* ignore */ }
-      const diff = (Core.tickToSynthMs(map, tick) - Core.tickToSynthMs(map, pt)) / (S.speed || 1);
+      const diff = (Core.tickToSynthMs(map, tick) - Core.tickToSynthMs(map, pt)) / spd();
       if (Math.abs(diff) > (GPV_LITE ? (barChanged ? 200 : 400) : (barChanged ? 120 : 250))) {
         try { api.tickPosition = Math.round(tick); } catch (e) { /* ignore */ }
         CLK.lastFix = now;
@@ -2355,7 +2359,7 @@ const GPV_BOOST = (() => {
   function loadScore(score, fileName, isSample) {
     exitDocMode();
     S.speed = 1;
-    if (S.api) S.api.playbackSpeed = 1;
+    if (S.api) S.api.playbackSpeed = spd();
     S.mixToken++;
     clearTimeout(S.mixTimer);
     S.decoded = null; S.synthL = null; S.synthR = null; S.synthKey = ''; S.mixReady = false;
@@ -3352,7 +3356,7 @@ const GPV_BOOST = (() => {
   // 칸에 붙는 마디 번호 글자: 한 마디면 "12", 여러 마디면 "1~11"
   function barLabel(b) { return b.span > 1 ? b.num0 + '~' + (b.num0 + b.span - 1) : String(b.num0); }
   function measCount() { return (FL.meas || []).length; }
-  function barDur() { return FL.num * (4 / FL.den) * 60 / (FL.bpm * (S.speed || 1)); }
+  function barDur() { return FL.num * (4 / FL.den) * 60 / (FL.bpm * (typeof AU !== 'undefined' && AU && AU.el ? (S.speed || 1) : spd())); }   // 녹음(음원)에 맞춰 넘길 때는 음원 속도가 기준이라 보정하지 않음
 
   function flUpdateInfo() {
     const N = FL.bars.length;
@@ -6118,7 +6122,7 @@ const GPV_BOOST = (() => {
   function estTickNow() {
     const map = clockMap();
     if (!map || S.posAt == null) return S.lastTick;
-    const ms = Core.tickToSynthMs(map, S.posTick) + Math.min(300, performance.now() - S.posAt) * (S.speed || 1);
+    const ms = Core.tickToSynthMs(map, S.posTick) + Math.min(300, performance.now() - S.posAt) * spd();
     return clockMsToTick(map, ms);
   }
   let flowY = null, flowT = 0;
@@ -6432,7 +6436,7 @@ const GPV_BOOST = (() => {
     anchors.push({ wall: tapT, ms: msTap });
     if (anchors.length > 12) anchors.splice(1, anchors.length - 12);
     // 누른 뒤 흐른 시간만큼 더 간 자리로
-    const msNow = msTap + (performance.now() - tapT) * (S.speed || 1);
+    const msNow = msTap + (performance.now() - tapT) * spd();
     const tickNow = Math.round(clockMsToTick(map, msNow));
     S.syncing = true;
     try { seekTick(tickNow, false); } finally { S.syncing = false; }
@@ -6649,7 +6653,7 @@ const GPV_BOOST = (() => {
   function applyPlayerExtras() {
     const api = S.api;
     if (!api) return;
-    api.playbackSpeed = S.speed;
+    api.playbackSpeed = spd();
     if (GPV_BOOST.level === 'mute') { api.masterVolume = 0; return; }
     if (api.actualPlayerMode === PM.EnabledSynthesizer) {
       api.masterVolume = synthMaster();
@@ -7435,7 +7439,7 @@ const GPV_BOOST = (() => {
       v = clamp(Math.round(v), Math.max(10, Math.round(base * 0.25)), Math.round(base * 2));
       const t = S.lastTick;
       S.speed = v / base;
-      if (S.api) S.api.playbackSpeed = S.speed;
+      if (S.api) S.api.playbackSpeed = spd();
       if (CLK.active) clockAnchor(t);
     }
     syncTempoUI();

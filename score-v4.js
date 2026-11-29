@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.15', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.16', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -163,20 +163,24 @@ let up=za,blank=0,lim0=Math.max(fa,Math.round(s5.top-G*9),0);for(let y=za-1;y>=l
 else{// 위 코드 이름을 타브 바로 위로 붙임
 while(a-1>=fa&&!rowInk(a-1))a--;a=Math.min(za,a+pad);while(b+1<=fb&&!rowInk(b+1))b++;b=Math.max(zb,b-pad);}
 for(let y=a;y<=b;y++)keep[y]=0;prevBot=Math.round(t.bot);}
-/* 잘라 쓰기(V4.4.15, 사용자 요구: 「캡처한 것 전체를 쓰지 말고 잘라서」): 캡처 한 장에는 그 줄의 악보 말고도 위아래에 남는 것(다른 줄의 코드 이름·이음줄·점 등)이 들어 있다.
-   맨 위 단은 「타브에 붙은 것(기둥·빔) + 그 바로 위 글자 한 줄(코드 이름)」까지만 남기고 그 위는 버린다(첫 장은 제목·빠르기가 있으니 그대로). 맨 아래 단은 타브 아래로 이어진 것(기둥·꼬리·이음줄·점)까지만 남기고, 계이름·가사를 쓸 빈 자리를 조금 둔 뒤 그 아래는 버린다. */
-{let attached=(t,up)=>{// 타브 맨 윗줄(또는 아랫줄)에 이어진 잉크가 닿는 가장 먼 행
-let y0=Math.round(up?t.top:t.bot),lim=up?Math.max(0,Math.round(t.top-t.gap*6)):Math.min(h-1,Math.round(t.bot+t.gap*6)),seen=new Uint8Array(w*h),st=[],far=y0;for(let x=0;x<w;x++)for(let dy=-1;dy<=1;dy++){let q=(y0+dy)*w+x;if(y0+dy>=0&&y0+dy<h&&g[q]<215&&!seen[q]){seen[q]=1;st.push(q);}}
-while(st.length){let i=st.pop(),y=(i/w)|0,x=i-y*w;if(up?y<far:y>far)far=y;for(let dy=-1;dy<=1;dy++){let yy=y+dy;if(up?(yy<lim||yy>y0+1):(yy>lim||yy<y0-1))continue;if(!keep[yy])continue;for(let dx=-1;dx<=1;dx++){let xx=x+dx;if(xx<0||xx>=w)continue;let q=yy*w+xx;if(!seen[q]&&g[q]<215){seen[q]=1;st.push(q);}}}}return far;};
-let ink2=y=>{let n=0,o=y*w;for(let x=0;x<w;x++)if(g[o+x]<215&&++n>=2)return true;return false;};
-if(!opt.keepTop){let [s5,t]=pairs[0],G=s5.gap,y=attached(t,true),blank=0,bandTop=-1,found=false,lim=Math.max(0,Math.round(y-t.gap*5));
-// 타브에 붙은 것 위로 올라가며 글자 한 줄(코드 이름)을 찾음: 줄을 만나면 그 줄이 끝나는(빈 줄 0.45칸) 곳까지
-let dist=0;for(let yy=y-1;yy>=0;yy--){if(!keep[yy])continue;dist++;if(ink2(yy)){found=true;bandTop=yy;blank=0;}else{blank++;if(found&&blank>=Math.max(2,Math.round(G*.45)))break;if(!found&&dist>t.gap*5)break;}}
-let cut=(found?bandTop:y)-Math.max(3,Math.round(G*.9));for(let yy=0;yy<cut;yy++)keep[yy]=0;}
-{let [s5,t]=pairs[pairs.length-1],y=attached(t,false),blank=0,last=y,lim=Math.min(h-1,Math.round(t.bot+t.gap*4.5));
-// 타브 아래에 떠 있는 이음줄·점(빈 줄 1칸 안)까지는 그 줄의 것
+/* 잘라 쓰기(V4.4.15~16, 사용자 요구: 「캡처한 것 전체를 쓰지 말고 잘라서」): 캡처 한 장에는 그 줄의 악보 말고도 위아래에 남는 것(한 번 더 찍힌 코드 이름·이음줄·점 등)이 들어 있다.
+   위: 타브에 이어진 것(기둥·빔) 위에서 「글자 줄」을 아래부터 찾아, 첫 줄은 남기고 둘째 줄은 첫 줄과 가로 자리가 겹치는 중복이 아닐 때만 남긴다(주법 글자 S·H 줄 + 코드 줄). 그 위는 버린다(첫 장은 제목·빠르기가 있으니 그대로).
+        V4.4.15 는 글자가 아닌 것(타브 위에 뜬 이음줄·점)도 「한 줄」로 쳐서 진짜 코드 줄을 잘라 버렸음 → 글자 모양 덩어리만 줄로 인정.
+   아래: 타브에 이어진 것과 바로 아래 떠 있는 이음줄·점까지만 남기고, 계이름·가사를 쓸 빈 자리를 둔 뒤 버린다. */
+{let rowsK=[];for(let y=0;y<h;y++)if(keep[y])rowsK.push(y);let hh=rowsK.length,gg=new Uint8Array(w*hh),mapY=new Int32Array(h+1),k2=0;for(let y=0;y<h;y++){mapY[y]=Math.min(hh-1,k2);if(keep[y]){gg.set(g.subarray(y*w,(y+1)*w),k2*w);k2++;}}mapY[h]=hh-1;
+let cc=(yA,yB)=>{let out=[];yA=Math.max(0,yA);yB=Math.min(hh-1,yB);if(yB<yA)return out;let seen=new Uint8Array(w*(yB-yA+1));for(let y=yA;y<=yB;y++)for(let x=0;x<w;x++){let i0=y*w+x;if(seen[i0-yA*w]||gg[i0]>=215)continue;let px2=[i0],x0=x,x1=x,y0=y,y1=y;seen[i0-yA*w]=1;for(let k=0;k<px2.length;k++){let i=px2[k],cy2=(i/w)|0,cx2=i-cy2*w;if(cx2<x0)x0=cx2;if(cx2>x1)x1=cx2;if(cy2<y0)y0=cy2;if(cy2>y1)y1=cy2;for(let dy=-1;dy<=1;dy++){let yy=cy2+dy;if(yy<yA||yy>yB)continue;for(let dx=-1;dx<=1;dx++){let xx=cx2+dx;if(xx<0||xx>=w)continue;let q=yy*w+xx;if(!seen[q-yA*w]&&gg[q]<215){seen[q-yA*w]=1;px2.push(q);}}}}out.push({x0,x1,y0,y1,w:x1-x0+1,h:y1-y0+1});}return out;};
+let attached=(y0,lim,up)=>{let seen=new Uint8Array(w*hh),st=[],far=y0;for(let x=0;x<w;x++)for(let dy=-1;dy<=1;dy++){let yy=y0+dy;if(yy<0||yy>=hh)continue;let q=yy*w+x;if(gg[q]<215&&!seen[q]){seen[q]=1;st.push(q);}}
+while(st.length){let i=st.pop(),y=(i/w)|0,x=i-y*w;if(up?y<far:y>far)far=y;for(let dy=-1;dy<=1;dy++){let yy=y+dy;if(yy<0||yy>=hh||(up?(yy<lim||yy>y0+1):(yy>lim||yy<y0-1)))continue;for(let dx=-1;dx<=1;dx++){let xx=x+dx;if(xx<0||xx>=w)continue;let q=yy*w+xx;if(!seen[q]&&gg[q]<215){seen[q]=1;st.push(q);}}}}return far;};
+let ink2=y=>{let n=0,o=y*w;for(let x=0;x<w;x++)if(gg[o+x]<215&&++n>=2)return true;return false;},cutTop=0,cutBot=hh-1,wipeFrom=-1;
+if(!opt.keepTop){let [s5,t]=pairs[0],G=s5.gap,tt=mapY[Math.round(t.top)],y=attached(tt,Math.max(0,tt-Math.round(t.gap*6)),true),yA=Math.max(0,y-Math.round(t.gap*7));
+// 글자 모양 덩어리(키가 큰 것)만 모아 아래부터 줄로 묶음
+let tall=cc(yA,y-1).filter(c=>c.h>=G*.95&&c.w<c.h*3&&c.y1<y-0).sort((a,b)=>b.y1-a.y1),bands=[];for(let c of tall){let cy0=(c.y0+c.y1)/2,b=bands.find(q=>Math.abs(q.cy-cy0)<G*1.0);if(b){b.cs.push(c);b.top=Math.min(b.top,c.y0);b.bot=Math.max(b.bot,c.y1);}else bands.push({cy:cy0,cs:[c],top:c.y0,bot:c.y1});}
+bands.sort((a,b)=>b.cy-a.cy);let top=y;if(bands.length){top=bands[0].top;if(bands.length>1){let b1=bands[0],b2=bands[1],hit=b2.cs.filter(u=>b1.cs.some(c=>Math.abs((c.x0+c.x1)/2-(u.x0+u.x1)/2)<G*1.5)).length;if(hit<Math.max(1,Math.ceil(b2.cs.length*.6)))top=b2.top;}}
+cutTop=Math.max(0,top-Math.max(3,Math.round(G*.9)));}
+{let [s5,t]=pairs[pairs.length-1],tb=mapY[Math.round(t.bot)],y=attached(tb,Math.min(hh-1,tb+Math.round(t.gap*6)),false),blank=0,last=y,lim=Math.min(hh-1,tb+Math.round(t.gap*4.5));
 for(let yy=y+1;yy<=lim;yy++){if(ink2(yy)){last=yy;blank=0;}else if(++blank>t.gap*1.0)break;}
-let padEnd=Math.min(h-1,last+Math.round(t.gap*2.8));for(let yy=last+2;yy<=padEnd;yy++)for(let x=0;x<w;x++)if(g[yy*w+x]<250)wipe(yy*w+x);for(let yy=padEnd+1;yy<h;yy++)keep[yy]=0;}}
+wipeFrom=last+2;cutBot=Math.min(hh-1,last+Math.round(t.gap*2.8));}
+for(let k=0;k<hh;k++){let y=rowsK[k];if(k<cutTop||k>cutBot)keep[y]=0;else if(wipeFrom>=0&&k>=wipeFrom)for(let x=0;x<w;x++)if(g[y*w+x]<250)wipe(y*w+x);}}
 let nh=0;for(let y=0;y<h;y++)if(keep[y])nh++;let od=new ImageData(w,Math.max(1,nh)),r=0;for(let y=0;y<h;y++)if(keep[y]){od.data.set(px.subarray(y*w*4,(y+1)*w*4),r*w*4);r++;}
 let out=document.createElement('canvas');out.width=w;out.height=Math.max(1,nh);out.getContext('2d').putImageData(od,0,0);out.tabOnlyCuts=pairs.length;return out;}
 const isWeb=v=>typeof v==='string'&&/w{2,3}\s*[.,]\s*[a-z0-9]|https?\s*:|[a-z0-9]\s*[.,]\s*(com|net|org|kr|io)\b|mymusicsheet/i.test(v);

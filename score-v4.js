@@ -1,13 +1,28 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.3.2', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.3.3', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
 function maskBox(g,w,h,b){const l=clamp(Math.floor(b[0]),0,w),r=clamp(Math.ceil(b[2])+1,0,w);if(r<=l)return;for(let y=Math.max(0,Math.floor(b[1]));y<=Math.min(h-1,Math.ceil(b[3]));y++)g.fill(255,y*w+l,y*w+r);}
 function ink(g,w,h,b,threshold=175){let n=0;for(let y=Math.max(0,Math.floor(b[1]));y<=Math.min(h-1,Math.ceil(b[3]));y++)for(let x=Math.max(0,Math.floor(b[0]));x<=Math.min(w-1,Math.ceil(b[2]));x++)if(g[y*w+x]<threshold)n++;return n;}
 function normalized(g,w,h){let hist=new Uint32Array(256);for(let i=0;i<g.length;i+=4)hist[g[i]]++;let n=0,white=255;for(;white>180;white--){n+=hist[white];if(n>=g.length*.075)break;}if(white>=248)return g;return Uint8Array.from(g,v=>Math.min(255,Math.round(v*255/white)));}
-function strictBars(g,w,h,s){let G=s.gap, bars=[];for(let x of s.bars){let col=Math.round(x),full=0,total=0,continuous=0,run=0;for(let y=Math.ceil(s.top);y<=s.bot;y++){total++;if(pixels(g,w,h,col,y)<200){full++;run++;continuous=Math.max(continuous,run);}else run=0;}if(full/total<.87||continuous/total<.65)continue;let broad=0;for(let y=Math.ceil(s.top+G*.2);y<s.bot-G*.2;y++){if(s.lines.some(l=>y>=l.a-1&&y<=l.b+1))continue;if(pixels(g,w,h,col-Math.max(2,Math.round(G*.25)),y)<150||pixels(g,w,h,col+Math.max(2,Math.round(G*.25)),y)<150)broad++;}if(broad>G*.28)continue;bars.push(x);}return bars;}
+function strictBars(g,w,h,s){
+let G=s.gap,bars=[],top=Math.ceil(s.top),bot=Math.floor(s.bot),total=bot-top+1;
+function probe(x){let full=0,continuous=0,run=0,broad=0;let side=Math.max(2,Math.round(G*.25));let gaps=[];
+for(let y=top;y<=bot;y++){if(pixels(g,w,h,x,y)<200){full++;run++;continuous=Math.max(continuous,run);}else run=0;
+if(!s.lines.some(l=>y>=l.a-1&&y<=l.b+1)&&(pixels(g,w,h,x-side,y)<150||pixels(g,w,h,x+side,y)<150))broad++;}
+for(let i=1;i<s.lines.length;i++){let a=Math.ceil(s.lines[i-1].b+1),b=Math.floor(s.lines[i].a-1),hit=0,n=0;for(let y=a;y<=b;y++){n++;if(pixels(g,w,h,x,y)<195)hit++;}if(n)gaps.push(hit/n);}
+return {x,full:full/total,continuous:continuous/total,broad,gaps};}
+function good(p){return p.full>=.87&&p.continuous>=.65&&p.broad<=G*.28;}
+for(let x of s.bars){let c=Math.round(x);let ps=[c,c-1,c+1].filter(x=>x>=s.x0&&x<=s.x1).map(probe).filter(good).sort((a,b)=>b.full-a.full||b.continuous-a.continuous);if(ps.length)bars.push(ps[0].x);}
+ // Independently recover a narrow, almost continuous line across every string space.
+ // A gap of one or two faded pixels is allowed; isolated fret digits are not enough.
+let hits=[];
+for(let x=Math.ceil(s.x0);x<=Math.floor(s.x1);x++){if(bars.some(b=>Math.abs(b-x)<Math.max(2,G*.30)))continue;let p=probe(x);
+if(p.full>=.86&&p.gaps.length===s.lines.length-1&&p.gaps.every(v=>v>=.78)&&p.broad<=G*.22)hits.push(p);}
+for(let p of hits.sort((a,b)=>b.full-a.full||b.continuous-a.continuous)){if(!bars.some(b=>Math.abs(b-p.x)<Math.max(2,G*.30)))bars.push(p.x);}
+return bars.sort((a,b)=>a-b);}
 function getRhythm(g,w,h,s,ds,rests){let G=s.gap, result={stems:[],beams:[],flags:[],missing:[]};const notes=ds.filter(d=>!d.reject).map(d=>d.x).sort((a,b)=>a-b).filter((x,i,a)=>!i||x-a[i-1]>G*.40);for(let dir of [-1,1]){let edge=dir<0?s.top:s.bot;let y0=clamp(Math.floor(Math.min(edge+dir*G*3.0,edge+dir*G*.10)),0,h-1),y1=clamp(Math.ceil(Math.max(edge+dir*G*3.0,edge+dir*G*.10)),0,h-1);if(y1-y0<G*.5)continue;let candidates=[];for(let x=Math.max(0,Math.floor(s.x0));x<=Math.min(w-1,s.x1);x++){let v=[];for(let y=y0;y<=y1;y++)v.push(pixels(g,w,h,x,y)<195);for(let [a,b] of runs(v,1)){a+=y0;b+=y0;let len=b-a+1,near=dir<0?b:a,far=dir<0?a:b;if(len<G*.65||len>G*2.85||Math.abs(near-edge)>G*.67||Math.abs(far-edge)<G*.70)continue;let anchor=notes.find(n=>Math.abs(n-x)<G*.38);let nearBar=s.bars.some(b=>Math.abs(b-x)<G*.22);if(nearBar)continue;candidates.push({x,a,b,len,anchor,dir,edge,far,near});}}candidates.sort((a,b)=>(b.anchor!=null)-(a.anchor!=null)||b.len-a.len);let stems=[];for(let q of candidates){if(stems.some(t=>Math.abs(t.x-q.x)<G*.42))continue;if(q.anchor==null&&q.len<G*1.05)continue;stems.push(q);}
 // Recover broken vertical strokes only near an independently detected fret digit.
 for(const anchor of notes){if(stems.some(t=>Math.abs(t.x-anchor)<G*.45)||s.bars.some(b=>Math.abs(b-anchor)<G*.35))continue;let best=null;for(let x=Math.max(0,Math.round(anchor-G*.25));x<=Math.min(w-1,Math.round(anchor+G*.25));x++){let bits=[];for(let y=y0;y<=y1;y++)bits.push(pixels(g,w,h,x,y)<185);for(let [a,b] of runs(bits,Math.max(1,Math.round(G*.18)))){let len=b-a+1,near=dir<0?b+y0:a+y0,far=dir<0?a+y0:b+y0;if(len<G*.78||len>G*2.85||Math.abs(near-edge)>G*.85||Math.abs(far-edge)<G*.85)continue;let count=bits.slice(a,b+1).filter(Boolean).length;if(count/len<.72)continue;let strength=count-Math.abs(x-anchor)*.5;if(!best||strength>best.strength)best={x,a:a+y0,b:b+y0,len,near,far,edge,anchor,dir,strength,recovered:true};}}if(best)stems.push(best);}

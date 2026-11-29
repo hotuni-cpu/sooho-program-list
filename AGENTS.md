@@ -45,6 +45,7 @@
 - 2026-11-29: 내 Claude 로 인식 도움(1번 방법: claude.ai 안), 다른 사람 기록 저장 후 Claude 가 검사·학습, 내 Claude 에선 실시간 질문·학습·전부 기록, 수호의 수정·요청도 AI 와 함께 기록·학습, ChatGPT 도 함께 기록 → aihelp.js + ai-journal/ (ChatGPT 는 프로그램 안 연결 대신 GitHub 에서 고치며 기록).
 
 ## 개발 이력
+- 2026-11-29 (Claude) 1번 뷰어 위쪽 줄에 [🏠 홈] 버튼(index.html 로). 검증: 헤드리스에서 표시·이동 확인.
 - 2026-11-29 (Claude) 실제 악보(베이스 4줄) 비교로 찾은 실수 수정 — 빠르기 숫자 버리던 것, X 뮤트 음, 위쪽 리듬 악보의 코드 이름 분류+1·2번 코드 글자 인식, 기둥 없는 칸 규칙. bench 에 「베이스 악보 모양」 추가(박 186/186·빠르기 6/6·X 13/13). 엔진 V4.4.3 / V3 3.0.2. 자세한 내용·남은 문제는 ai-journal/2026-11.md.
 - 2026-11-29 (Claude) 저장 후 뷰어에서 열기: TabGP.openInViewer(뷰어의 IndexedDB gpv-last 에 넣고, 웹사이트는 새 탭·claude.ai 안은 버튼). 2번(사진 칸·파일 받기 gp)·3번 연결. 검증: 헤드리스에서 세 경로 모두 뷰어에 그 파일 열림. claude.ai 안 버튼 이동 미확인.
 - 2026-11-29 (Claude) 두 번 실수하지 않기(파일 지문·고친 답 fixes, tools/build-learned.js, learned.json 첫 반영 181개) — 자세한 내용은 ai-journal/2026-11.md.

@@ -144,9 +144,9 @@
   <section class="card">
     <div class="step"><i>1</i>영상 파일 넣기</div>
     <div class="drop" id="drop" tabindex="0" role="button">
-      <div id="dropTxt">여기를 눌러 영상을 고르거나, 파일을 끌어다 놓으세요<br><span class="muted">mp4 · webm · mov</span></div>
+      <div id="dropTxt">여기를 눌러 영상이나 악보 파일을 고르거나, 끌어다 놓으세요<br><span class="muted">영상 mp4 · webm · mov &nbsp;|&nbsp; 악보 사진 png · jpg (여러 장 가능) · PDF</span></div>
     </div>
-    <input type="file" id="file" accept="video/*,.mp4,.webm,.mov,.mkv" hidden>
+    <input type="file" id="file" accept="video/*,.mp4,.webm,.mov,.mkv,image/*,.png,.jpg,.jpeg,.webp,.pdf,application/pdf" multiple hidden>
     <details class="howto" style="margin-top:10px">
       <summary>📱 태블릿에서 유튜브 영상으로 만드는 방법</summary>
       <ol style="margin:6px 0 0;padding-left:22px;line-height:1.7">
@@ -3553,10 +3553,18 @@ function scHeaderEnd(a,b,w,h){
   }
   $('drop').addEventListener('click',function(){ if(!S.busy)$('file').click(); });
   $('drop').addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){e.preventDefault(); if(!S.busy)$('file').click();} });
-  $('file').addEventListener('change',function(){ setFile(this.files[0]); this.value=''; });
+  /* 영상이면 캡처, 악보 파일(사진·PDF)이면 바로 V4 악보 인식 (2026-11-29) */
+  function isScoreFile(f){ var n=(f&&f.name||'').toLowerCase(); return /^image\//.test(f.type)||f.type==='application/pdf'||/\.(png|jpe?g|webp|gif|bmp|pdf)$/.test(n); }
+  function handleFiles(list){
+    var fs=Array.from(list||[]); if(!fs.length||S.busy) return;
+    var sc=fs.filter(isScoreFile);
+    if(sc.length){ loadScoreFiles(sc); return; }
+    setFile(fs[0]);
+  }
+  $('file').addEventListener('change',function(){ var fs=Array.from(this.files||[]); this.value=''; handleFiles(fs); });
   ['dragover','dragenter'].forEach(function(ev){$('drop').addEventListener(ev,function(e){e.preventDefault();$('drop').classList.add('on');});});
   ['dragleave','drop'].forEach(function(ev){$('drop').addEventListener(ev,function(e){e.preventDefault();$('drop').classList.remove('on');});});
-  $('drop').addEventListener('drop',function(e){ if(!S.busy&&e.dataTransfer.files[0])setFile(e.dataTransfer.files[0]); });
+  $('drop').addEventListener('drop',function(e){ if(!S.busy&&e.dataTransfer.files.length)handleFiles(e.dataTransfer.files); });
 
   /* ---- 영상 다루기 ---- */
   function loadVideo(f){
@@ -5454,19 +5462,48 @@ function scHeaderEnd(a,b,w,h){
   $('v3Undo').addEventListener('click',function(){
     if(S.busy||pvBusy)return;var i=Number($('v3Row').value)||0,es=(S.v3Edits[S.v3Layout]||{})[i];if(es&&es.length){es.pop();v3Rebuild();saveLast();}
   });
-  $('v3Image').addEventListener('change',function(){
-    var files=Array.from(this.files||[]);this.value='';if(!files.length||S.busy||pvBusy)return;
-    S.busy=true;lockSave(true);setStatus('악보 사진 읽는 중…',10);
-    Promise.all(files.map(function(f){return createImageBitmap(f).then(function(b){
-      var c=document.createElement('canvas');var k=Math.min(1,3840/Math.max(b.width,b.height),Math.sqrt(8000000/(b.width*b.height)));
-      c.width=Math.max(1,Math.round(b.width*k));c.height=Math.max(1,Math.round(b.height*k));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);b.close();return c;
-    });})).then(function(cs){
+  /* PDF 악보: 1번 뷰어와 같은 pdf.js 로 쪽마다 그림으로 바꿈 */
+  var PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/',pdfjsP=null;
+  function loadPdfJs(){
+    if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+    if(!pdfjsP)pdfjsP=new Promise(function(res,rej){var sc=document.createElement('script');sc.src=PDFJS+'build/pdf.min.js';
+      sc.onload=function(){var L=window.pdfjsLib;if(!L){pdfjsP=null;rej(new Error('PDF 도구를 불러오지 못했어요'));return;}L.GlobalWorkerOptions.workerSrc=PDFJS+'build/pdf.worker.min.js';res(L);};
+      sc.onerror=function(){pdfjsP=null;rej(new Error('PDF 도구를 불러오지 못했어요'));};document.head.appendChild(sc);});
+    return pdfjsP;
+  }
+  function fitCanvas(src,w,h){var c=document.createElement('canvas');var k=Math.min(1,3840/Math.max(w,h),Math.sqrt(8000000/(w*h)));
+    c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);return c;}
+  function pdfCanvases(f){
+    return Promise.all([loadPdfJs(),f.arrayBuffer()]).then(function(r){return r[0].getDocument({data:new Uint8Array(r[1])}).promise;}).then(function(pdf){
+      var out=[],chain=Promise.resolve();
+      for(var n=1;n<=Math.min(pdf.numPages,40);n++)(function(n){chain=chain.then(function(){setStatus('PDF '+n+' / '+pdf.numPages+'쪽 그리는 중…',5+20*n/pdf.numPages);return pdf.getPage(n);}).then(function(pg){
+        var v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:2400/v1.width}),c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+        var x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);return pg.render({canvasContext:x,viewport:vp}).promise.then(function(){out.push(fitCanvas(c,c.width,c.height));});});})(n);
+      return chain.then(function(){try{pdf.destroy();}catch(e){}if(pdf.numPages>40)note('saveNote','PDF가 길어서 앞 40쪽만 읽었어요.');return out;});
+    });
+  }
+  function scoreCanvases(files){
+    var out=[],chain=Promise.resolve();
+    files.forEach(function(f){chain=chain.then(function(){
+      if(f.type==='application/pdf'||/\.pdf$/i.test(f.name))return pdfCanvases(f).then(function(cs){out=out.concat(cs);});
+      return createImageBitmap(f).then(function(b){out.push(fitCanvas(b,b.width,b.height));b.close();});
+    });});
+    return chain.then(function(){return out;});
+  }
+  function loadScoreFiles(files){
+    if(!files.length||S.busy||pvBusy)return;
+    $('dropTxt').innerHTML='🎼 <b></b><br><span class="muted">다른 영상이나 악보로 바꾸려면 다시 누르세요</span>';
+    $('dropTxt').querySelector('b').textContent=files.length>1?files[0].name+' 외 '+(files.length-1)+'개':files[0].name;
+    S.busy=true;lockSave(true);setStatus('악보 파일 읽는 중…',5);
+    scoreCanvases(files).then(function(cs){if(!cs.length)throw new Error('읽을 수 있는 쪽이 없어요');
       S.shots=[];S.outputs=null;S.ana=null;S.file=null;S.v3Rows=[];S.v4Cache=null;S.v3Edits={};S.v3EditVer++;S.shotVer=(S.shotVer||0)+1;S.scrollHead=0;detectBars.narrow=false;S.v3RawCapture=true;
       S.title=files[0].name.replace(/\.[^.]+$/,'');$('title').value=S.title;$('v3Mode').value='v3';$('perLine').value='0';v3ModeUI();
       cs.forEach(function(c,i){var w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,bars=detectBars(d,w,h);S.shots.push({canvas:c,t:i,bars:bars,pieces:measurePieces(bars,w),staffCol:bars?findStaffCol(d,w,h,bars):null});showShot(c,i);});
-      return buildOutputs().then(function(){setStatus('V4 사진 변환 완료 · '+S.outputs.pages+'쪽',100);return saveLast();});
-    }).catch(function(e){setStatus('사진 처리 실패: '+(e.message||e));}).then(function(){S.busy=false;lockSave(!S.shots.length);});
-  });
+      return buildOutputs().then(function(){setStatus('악보 파일 변환 완료 · '+S.outputs.pages+'쪽. [PDF로 저장]이나 [기타프로 파일로 저장]을 누르세요',100);return saveLast();});
+    }).catch(function(e){setStatus('악보 파일 처리 실패: '+(e.message||e));}).then(function(){S.busy=false;lockSave(!S.shots.length);});
+  }
+  $('v3Image').accept='image/*,.pdf,application/pdf';
+  $('v3Image').addEventListener('change',function(){var files=Array.from(this.files||[]);this.value='';loadScoreFiles(files);});
   ['v3Mode','v3Digits','v3Symbols','v3Lines','v3Rhythm','v3OCR','v3Bpm'].forEach(function(id){$(id).addEventListener('change',function(){v3ModeUI();S.outputs=null;clearTimeout(pvTimer);pvTimer=setTimeout(refreshPreview,250);});});
   v3ModeUI();
 

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 20:26">
+  <meta name="sooho-upgrade" content="2026-11-29 21:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -967,6 +967,7 @@ body { font-size: 13px; }
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600"><input type="checkbox" id="chkSolfa"> 가사 아래에 멜로디 계이름을 <span style="color:#d32f2f">빨간 글씨</span>로</label>
     <p class="hint" style="margin:2px 0 0">조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가사가 있는 악보에서만 보여요. 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
+    <div id="aiBox"></div>
     <p class="hint" style="margin:8px 0 0;text-align:right">최종 업그레이드 <b data-upgrade></b></p>
   </div>
 
@@ -1590,6 +1591,7 @@ body { font-size: 13px; }
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
+<script src="aihelp.js?v=1"></script>
 <script src="tabgp.js?v=5"></script>
 <script src="tabscan.js?v=5"></script>
 <script>
@@ -6865,6 +6867,7 @@ const GPV_BOOST = (() => {
     });
     /* 악보 사진 인식 → 기타프로 악보로 열기 (공용 엔진 tabscan.js·tabgp.js, 2026-11-29) */
     window.__gpvOpen = files => openFiles(files);
+    if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
     $('chkSolfa').checked = solfaOn();
     $('chkSolfa').addEventListener('change', () => {
       try { localStorage.setItem('gpv.solfa', $('chkSolfa').checked ? '1' : '0'); } catch (e) { /* 무시 */ }

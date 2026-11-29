@@ -296,6 +296,7 @@
   function recognize(list, opt) {
     opt = opt || {};
     let files = [];
+    const canvases = [];
     return ready().then(() => pages(list, opt.onStatus)).then(fs => { files = fs; }).then(() => {
       const models = [];
       let p = Promise.resolve();
@@ -303,12 +304,15 @@
         p = p.then(() => toCanvas(f)).then(c => new Promise(r => setTimeout(() => r(c), 0))).then(c => {
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });
-          models.push(m);
+          models.push(m); canvases.push(c);
           if (opt.lyrics !== false) return readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); });
         });
       });
+      // AI 도우미(aihelp.js): 주인의 Claude·ChatGPT 가 있으면 확실하지 않은 숫자·가사를 묻고 배움, 없으면 기록만
+      if (root.AIHelp && opt.ai !== false) p = p.then(() => root.AIHelp.improve(models, canvases, { title: opt.title, onStatus: opt.onStatus }).then(r => { opt.aiResult = r; }).catch(() => {}));
       return p.then(() => {
         const tab = toTab(models, opt);
+        if (opt.aiResult) tab.report.ai = opt.aiResult;
         return { models, tab, report: tab.report };
       });
     });
@@ -316,7 +320,8 @@
 
   function summary(r) {
     return (r.key ? r.key + ' · ' : '') + `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.lyrics ? ` · 가사·계이름 ${r.lyrics}개` : '') + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
-      (r.guessedBeats ? ` · 박자를 못 읽은 박 ${r.guessedBeats}개(4분음표로 둠)` : '') + (r.uncertain ? ` · 확실하지 않은 숫자 ${r.uncertain}개` : '');
+      (r.guessedBeats ? ` · 박자를 못 읽은 박 ${r.guessedBeats}개(4분음표로 둠)` : '') + (r.uncertain ? ` · 확실하지 않은 숫자 ${r.uncertain}개` : '') +
+      (r.ai && r.ai.mode === 'ai' ? ` · AI가 고친 숫자 ${r.ai.fixed} · 배운 모양 ${r.ai.taught}` + (r.ai.lyricRead ? ` · AI가 읽은 가사 ${r.ai.lyricRead}줄` : '') : r.ai && r.ai.mode === 'recorded' ? ' · 확실하지 않은 부분은 기록해 뒀어요(나중에 AI가 검사)' : '');
   }
 
   /* 작은 화면: 사진 고르기 -> 인식 -> [기타프로 파일 저장] (+ opt.actions: [{label, run(tab, bytes, name)}]) */

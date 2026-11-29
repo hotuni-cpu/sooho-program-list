@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-29 20:26">
+<meta name="sooho-upgrade" content="2026-11-29 21:08">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -283,6 +283,7 @@
         <button type="button" id="pvReread" style="min-height:40px;font-size:13px;padding:0 12px">글자 다시 읽기</button>
       </span></div>
     <div class="muted" id="pvInfo" style="font-size:13px;margin:-2px 0 6px"></div>
+    <div id="aiBox"></div>
     <div id="pv"><div class="empty">악보로 전환하면 여기에 완성된 악보가 보여요</div></div>
 <details id="v3Compare" hidden style="margin-top:12px" open><summary><b>V4 원본 / 새 악보 비교 및 교정</b></summary>
 <div class="row" style="flex-wrap:wrap;gap:8px;margin:8px 0"><select id="v3Row" aria-label="비교할 악보 줄"></select><button id="v3Edit" type="button">선택 영역 교정</button><button id="v3Undo" type="button">마지막 교정 취소</button></div>
@@ -2970,6 +2971,7 @@ function redrawAllAsync(rows,onStep,onAna){
 <script src="score-v3.js?v=3.0.1"></script>
 <script src="score-v4.js?v=4.4.2"></script>
 <script src="learn.js?v=7"></script>
+<script src="aihelp.js?v=1"></script>
 <script src="tabgp.js?v=5"></script>
 <script src="tabscan.js?v=5"></script>
 <script>
@@ -5384,6 +5386,10 @@ function scHeaderEnd(a,b,w,h){
       }).then(function(){v4Lyrics(items);v4TextApply(items);S.v4Cache={key:key,items:items};});
     }
     return ready.then(function(){
+      // AI 도우미(aihelp.js): 주인의 Claude·ChatGPT 가 있으면 확실하지 않은 숫자·못 읽은 가사를 묻고 배움, 없으면 기록만
+      if(!window.AIHelp)return null;
+      return window.AIHelp.improve(items.map(function(q){return q.model;}),items.map(function(q){return q.src;}),{title:$('title').value,onStatus:function(t){setStatus(t,92);}}).then(function(r){S.aiInfo=r;if(r&&r.mode==='ai'&&r.taught)v4Learn(items);}).catch(function(){});
+    }).then(function(){
       var k=Math.max(1,Math.min(3,Math.sqrt(24000000/Math.max(1,sumArea)))),out=[],p=Promise.resolve(),styles=v4Styles();
       var loads=[];if(document.fonts&&document.fonts.load)items.forEach(function(q){q.model.texts.forEach(function(t){if(!t.value)return;var a=t.kind==='chord'?styles.chord:styles.lyric;if(a.font)loads.push(document.fonts.load((a.weight||400)+' 30px '+a.font,t.value).catch(function(){}));});});
       return Promise.all(loads).then(function(){
@@ -5703,6 +5709,7 @@ function scHeaderEnd(a,b,w,h){
     }).catch(function(e){setStatus('기타프로 파일을 만들지 못했어요: '+(e&&e.message||e));}).then(function(){lockSave(false);});
   }
   $('saveGp').addEventListener('click',saveGpFile);
+  if(window.AIHelp)window.AIHelp.panel($('aiBox'),{title:function(){return $('title').value;}});
   $('savePdf').addEventListener('click',function(){
     if(!S.shots.length)return;
     note('saveNote',''); lockSave(true);

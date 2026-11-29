@@ -6,9 +6,8 @@
  *  - 다른 사람이 열면: 묻지 않고, 확실하지 않았던 부분(작은 그림 + 엔진 추측 + 모양 특징)을 그 사람 칸(usage/<id>)에 기록.
  *  - 주인이 다음에 열면 [다른 사람 기록 검사·학습]으로 Claude가 그 기록을 검사하고, 엔진이 틀린 것은 맞는 답으로 가르친다.
  *  - 모든 질문·답·고침·메모는 기록(journal, 주인만 쓰기)에 남는다. 주인의 고침(ScoreLearn.logAnswer)도 함께 기록.
- * ChatGPT: 수호가 OpenAI API 키를 넣으면(이 기기에만 저장, 공개 코드에 넣지 않음) ChatGPT 에게도 묻는다.
- *  GitHub 웹사이트에서는 ChatGPT 만, claude.ai 안에서는 Claude(+연결되면 ChatGPT). 둘 다 답하면 두 답이 같을 때만 확정·학습.
- *  모든 기록에 답한 AI 이름이 남고, 이 기기 기록은 [기록 내보내기] 파일로 꺼내 claude.ai 쪽에서 [기록 가져오기]로 합칠 수 있다.
+ * ChatGPT 는 프로그램 안에서 따로 연결하지 않는다. ChatGPT 가 GitHub 에서 프로그램을 고칠 때 ai-journal/ 에 Claude 와 같은 형식으로 기록하고,
+ *  학습 데이터는 learned.json(저장소)로 넣는다 — 프로그램이 불러와 쓴다. 이 기기 기록은 [기록 내보내기]로 파일로 꺼낼 수 있다.
  * AI 가 하나도 없으면 아무것도 묻지 않고 기록만 남긴다.
  *
  *   AIHelp.init()                          -> Promise<상태>  {ai, owner, cloud, id}
@@ -21,16 +20,14 @@
   'use strict';
   const LOCAL = 'sooho.aihelp.local';           // Claude 밖·연결 실패 때 이 기기에 남기는 기록
   const NOTES = 'sooho.aihelp.notes';           // 곡별 메모 (이 기기)
-  const GPT = 'sooho.aihelp.gpt';               // {key, model} ChatGPT 연결 (이 기기에만)
   const S = { ready: null, sample: null, db: null, user: null, owner: false, id: null, limits: null, listeners: [], asked: 0, taught: 0, recorded: 0 };
   const now = () => Date.now();
   const key = () => now().toString(36) + Math.random().toString(36).slice(2, 7);
   const songKey = t => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 80) || '(제목 없음)';
   const notify = () => S.listeners.forEach(f => { try { f(state()); } catch (e) { /* 무시 */ } });
-  function gptCfg() { try { const c = JSON.parse(localStorage.getItem(GPT) || 'null'); return c && c.key ? c : null; } catch (e) { return null; } }
   const claudeLive = () => !!S.sample && S.owner;
-  // 실시간으로 묻고 배우는가: 주인의 Claude, 또는 수호가 넣은 ChatGPT 키
-  function state() { const g = !!gptCfg(); return { ai: claudeLive() || g, claude: claudeLive(), gpt: g, anyAi: !!S.sample, owner: S.owner, cloud: !!S.db, id: S.id, asked: S.asked, taught: S.taught, recorded: S.recorded }; }
+  // 실시간으로 묻고 배우는가: 주인(수호)의 Claude
+  function state() { return { ai: claudeLive(), claude: claudeLive(), anyAi: !!S.sample, owner: S.owner, cloud: !!S.db, id: S.id, asked: S.asked, taught: S.taught, recorded: S.recorded }; }
 
   function use(name) { return root.claude && typeof root.claude.use === 'function' ? root.claude.use(name).catch(() => null) : Promise.resolve(null); }
   function init() {
@@ -51,7 +48,7 @@
   }
   /** kind: 'ai-digits' | 'ai-lyrics' | 'pending' | 'owner-fix' | 'user-fix' | 'note' | 'review' | 'request' */
   function record(kind, data) {
-    const o = Object.assign({ kind, t: now(), who: S.owner ? '수호' : (S.id ? '다른 사용자' : gptCfg() ? '수호(ChatGPT 연결)' : '이 기기'), page: (location.pathname.split('/').pop() || '') }, data || {});
+    const o = Object.assign({ kind, t: now(), who: S.owner ? '수호' : (S.id ? '다른 사용자' : '이 기기'), page: (location.pathname.split('/').pop() || '') }, data || {});
     S.recorded++; notify();
     return init().then(() => {
       if (!S.db) { localPush(o); return; }
@@ -119,20 +116,10 @@
     return (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + (n.length ? '수호(악보 주인)가 이 곡에 대해 남긴 메모:\n- ' + n.join('\n- ') + '\n' : '');
   }
   const toDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
-  function gptJson(prompt, img) {
-    const c = gptCfg(); if (!c) return Promise.reject({ code: 'no_gpt' });
-    return toDataUrl(img).then(url => fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.key },
-      body: JSON.stringify({ model: c.model || 'gpt-4o', response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: [{ type: 'text', text: prompt + '\n답은 {"items": [...]} 모양의 JSON 객체로만 주세요.' }, { type: 'image_url', image_url: { url } }] }] })
-    })).then(r => r.json().then(j => { if (!r.ok) throw { code: 'gpt_' + r.status, message: (j.error && j.error.message) || r.statusText }; return JSON.parse(j.choices[0].message.content); }))
-      .then(o => Array.isArray(o) ? o : (o.items || o.answers || []));
-  }
   /* 연결된 AI 모두에게 묻는다. 결과: [{ai:'Claude'|'ChatGPT', answers}] (실패한 AI 는 빠짐, 실패는 기록) */
   function askAll(prompt, img) {
     const jobs = [];
     if (claudeLive()) jobs.push(S.sample.json(prompt, { images: [img], cache: false }).then(a => ({ ai: 'Claude', answers: Array.isArray(a) ? a : (a && a.items) || [] })));
-    if (gptCfg()) jobs.push(gptJson(prompt, img).then(a => ({ ai: 'ChatGPT', answers: a })));
     return Promise.all(jobs.map(j => j.catch(e => { record('ai-error', { code: e && e.code, message: String(e && e.message || e) }); return null; }))).then(r => r.filter(Boolean));
   }
   /* 두 AI 의 답 합치기: 둘 다 답했으면 같은 값일 때만 sure */
@@ -187,7 +174,7 @@
       // 주인 + Claude: 실시간으로 묻고 반영·학습·기록
       res.mode = 'ai';
       let p = Promise.resolve();
-      const names = () => [claudeLive() ? '내 Claude' : '', gptCfg() ? 'ChatGPT' : ''].filter(Boolean).join('·');
+      const names = () => '내 Claude';
       if (dq.length) p = p.then(() => { if (opt.onStatus) opt.onStatus(`${names()}에게 확실하지 않은 숫자 ${dq.length}개를 묻는 중…`); return askDigits(dq, opt); }).then(R => {
         S.asked += dq.length;
         const log = [], ans = R.answers;
@@ -292,30 +279,20 @@
       '<button type="button" data-rv hidden style="margin-left:auto;padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;background:#fff;color:#6a4fc8;font-weight:700;cursor:pointer">다른 사람 기록 검사·학습</button></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input data-n type="text" maxlength="200" placeholder="AI에게 알려 줄 것·요청 (예: 이 곡은 드롭 D, 가사는 …)" style="flex:1;min-width:180px;padding:7px;border:1px solid #bbb;border-radius:8px">' +
       '<button type="button" data-ns style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;background:#6a4fc8;color:#fff;font-weight:700;cursor:pointer">기록·전달</button></div>' +
-      '<details style="margin-top:6px"><summary style="cursor:pointer;color:#5b4a8a">ChatGPT 연결 · 기록 내보내기/가져오기</summary>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input data-gk type="password" autocomplete="off" placeholder="OpenAI API 키 (이 기기에만 저장)" style="flex:1;min-width:180px;padding:7px;border:1px solid #bbb;border-radius:8px">' +
-      '<input data-gm type="text" placeholder="모델 (기본 gpt-4o)" style="width:130px;padding:7px;border:1px solid #bbb;border-radius:8px"><button type="button" data-gs style="padding:6px 10px;border-radius:8px;border:1px solid #10a37f;background:#10a37f;color:#fff;font-weight:700;cursor:pointer">ChatGPT 연결</button>' +
-      '<button type="button" data-gx style="padding:6px 10px;border-radius:8px;border:1px solid #999;background:#fff;cursor:pointer">연결 끊기</button></div>' +
+      '<details style="margin-top:6px"><summary style="cursor:pointer;color:#5b4a8a">기록 내보내기/가져오기</summary>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" data-ex style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;background:#fff;color:#6a4fc8;cursor:pointer">이 기기 기록 내보내기</button>' +
       '<label style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;color:#6a4fc8;cursor:pointer">기록 가져오기<input data-im type="file" accept=".json,application/json" hidden></label></div>' +
-      '<p style="font-size:12px;color:#777;margin:4px 0 0">ChatGPT 키는 이 브라우저에만 저장되고 OpenAI 로만 보내요. GitHub 웹사이트에서 쌓은 기록은 내보낸 뒤 Claude 안에서 가져오면 함께 검사·학습해요.</p></details>' +
+      '<p style="font-size:12px;color:#777;margin:4px 0 0">GitHub 웹사이트 등 Claude 밖에서 쌓인 기록은 내보낸 뒤 Claude 안에서 가져오면 함께 검사·학습해요.</p></details>' +
       '<div data-m role="status" style="font-size:13px;color:#5b4a8a;min-height:18px;margin-top:4px"></div>';
     host.appendChild(box);
     const $ = q => box.querySelector(q);
     const paint = st => {
-      const who = [st.claude ? '내 Claude' : '', st.gpt ? 'ChatGPT' : ''].filter(Boolean).join(' + ');
-      $('[data-st]').textContent = st.ai ? `${who} 연결됨 · 실시간으로 묻고 배워요 (물음 ${st.asked} · 배움 ${st.taught} · 기록 ${st.recorded})`
+      $('[data-st]').textContent = st.ai ? `내 Claude 연결됨 · 실시간으로 묻고 배워요 (물음 ${st.asked} · 배움 ${st.taught} · 기록 ${st.recorded})`
         : st.anyAi && !st.owner ? '기록만 남겨요 (주인이 나중에 Claude로 검사·학습)'
         : st.cloud ? '기록만 남겨요' : 'Claude 밖에서 열었어요 · 이 기기에만 기록';
       $('[data-rv]').hidden = !st.claude;
     };
     S.listeners.push(paint); paint(state());
-    const g = gptCfg(); if (g) $('[data-gm]').value = g.model || '';
-    $('[data-gs]').onclick = () => { const k = $('[data-gk]').value.trim(); if (!k) { $('[data-m]').textContent = 'OpenAI API 키를 넣어 주세요.'; return; }
-      if (/[^\x21-\x7e]/.test(k)) { $('[data-m]').textContent = '키에 영문·숫자가 아닌 글자가 섞여 있어요. OpenAI 키를 다시 복사해 붙여 넣어 주세요.'; return; }
-      try { localStorage.setItem(GPT, JSON.stringify({ key: k, model: $('[data-gm]').value.trim() || 'gpt-4o' })); } catch (e) { /* 무시 */ }
-      $('[data-gk]').value = ''; $('[data-m]').textContent = 'ChatGPT를 연결했어요. 이제 확실하지 않은 부분을 ChatGPT에게도 물어요.'; record('ai-connect', { ai: 'ChatGPT', model: $('[data-gm]').value.trim() || 'gpt-4o' }); notify(); };
-    $('[data-gx]').onclick = () => { try { localStorage.removeItem(GPT); } catch (e) { /* 무시 */ } $('[data-m]').textContent = 'ChatGPT 연결을 끊고 키를 지웠어요.'; notify(); };
     $('[data-ex]').onclick = () => exportLocal().then(n => { $('[data-m]').textContent = `이 기기 기록 ${n}건을 파일로 내보냈어요.`; }).catch(e => { $('[data-m]').textContent = '내보내지 못했어요: ' + (e && e.message || e); });
     $('[data-im]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; importFile(f).then(n => { $('[data-m]').textContent = `기록 ${n}건을 가져와 합쳤어요.` + (state().claude ? ' [다른 사람 기록 검사·학습]으로 검사할 수 있어요.' : ''); }).catch(() => { $('[data-m]').textContent = '읽을 수 없는 기록 파일이에요.'; }); };
     init().then(st => { paint(st); if (st.claude) pendingCount().then(n => { if (n) $('[data-rv]').textContent = `다른 사람 기록 검사·학습 (${n}건)`; }); });

@@ -61,7 +61,7 @@ PROGRAMS.forEach(function (p) {
   a.querySelector('.name').textContent = p.name;
   var desc = document.createElement('span'); desc.className = 'desc'; desc.textContent = p.desc || ''; a.querySelector('.name').appendChild(desc);
   // 최종 업그레이드 날짜: 실제로 열리는 파일 안의 날짜를 읽어 목록 날짜와 비교 (다르면 예전 버전 경고)
-  var up = document.createElement('span'); up.className = 'up'; up.textContent = '최종 업그레이드 ' + (p.upgraded || '?'); a.querySelector('.name').appendChild(up);
+  var up = document.createElement('span'); up.className = 'up'; up.textContent = '최종 업그레이드 ' + (p.upgraded || ''); if (p.upgraded) a.querySelector('.name').appendChild(up);
   if (p.upgraded && !/^https?:/.test(p.url) && window.fetch) fetch(p.url, { cache: 'no-cache' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
     var m = /<meta name="sooho-upgrade" content="([^"]*)">/.exec(t || ''); if (!m) return;
     if (m[1] !== p.upgraded) { up.className = 'up old'; up.textContent = '⚠ 예전 버전이 열려요 (파일 ' + m[1] + ' · 최신 ' + p.upgraded + ')'; }

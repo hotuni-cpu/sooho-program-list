@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 22:04">
+  <meta name="sooho-upgrade" content="2026-11-29 22:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -968,6 +968,13 @@ body { font-size: 13px; }
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
     <label style="display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600"><input type="checkbox" id="chkSolfa"> 모든 음표에 멜로디 계이름을 <span style="color:#d32f2f">빨간 글씨</span>로 넣기 <span style="font-weight:400;color:#596579">(가사가 없어도 넣어요 · 체크하지 않으면 넣지 않아요)</span></label>
     <p class="hint" style="margin:2px 0 0">조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가사가 있는 악보에서만 보여요. 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
+    <div id="sndBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #e0d8c0;border-radius:10px;background:#fffdf5">
+      <b>🎚 기타프로 파일로 만들 때 쓸 소리</b>
+      <p class="hint" id="sndNow" style="margin:2px 0 6px"></p>
+      <button class="btn" id="btnSndKeep" type="button">지금 연 악보의 이 트랙 소리를 기억</button>
+      <button class="btn" id="btnSndForget" type="button">기억 지우기</button>
+      <p class="hint" style="margin:6px 0 0">원하는 소리(예: 클린 베이스-블루스)로 저장해 둔 기타프로(.gp) 파일을 열고, 그 트랙을 고른 뒤 누르세요. 다음부터 1·2·3번이 만드는 같은 악기의 기타프로 파일에 그 소리가 들어가요.</p>
+    </div>
     <div id="aiBox"></div>
     <p class="hint" style="margin:8px 0 0;text-align:right">최종 업그레이드 <b data-upgrade></b></p>
   </div>
@@ -1593,7 +1600,7 @@ body { font-size: 13px; }
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
 <script src="aihelp.js?v=1"></script>
-<script src="tabgp.js?v=7"></script>
+<script src="tabgp.js?v=8"></script>
 <script src="tabscan.js?v=7"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -6886,6 +6893,24 @@ const GPV_BOOST = (() => {
     });
     /* 악보 사진 인식 → 기타프로 악보로 열기 (공용 엔진 tabscan.js·tabgp.js, 2026-11-29) */
     window.__gpvOpen = files => openFiles(files);
+    /* 기타프로 저장 소리 기억 (공용 tabgp.js) */
+    const FAM = { bass: '베이스', guitar: '기타', piano: '피아노', ukulele: '우쿨렐레' };
+    const sndShow = () => { const S2 = (window.TabGP && window.TabGP.sounds()) || {}, ks = Object.keys(S2);
+      $('sndNow').textContent = ks.length ? '기억한 소리: ' + ks.map(k => (FAM[k] || k) + ' = ' + (S2[k].label || '?') + (S2[k].from ? ' (' + S2[k].from + ')' : '')).join(' · ') : '아직 기억한 소리가 없어요 (기본 미디 소리로 만들어요).'; };
+    setTimeout(sndShow, 1500); $('btnView').addEventListener('click', () => setTimeout(sndShow, 50));
+    $('btnSndKeep').addEventListener('click', async () => {
+      const f = (S.curFiles || []).find(x => /\.gp$/i.test(x.name));
+      if (!f || S.mode === 'doc') { toast('먼저 원하는 소리가 들어 있는 기타프로(.gp) 파일을 열어 주세요. (gp5 같은 옛 형식은 소리 설정이 달라서 안 돼요)', 7000); return; }
+      try {
+        const list = await window.TabGP.extractSounds(new Uint8Array(await f.arrayBuffer()));
+        const snd = list[S.trackIndex] || list[0];
+        if (!snd) { toast('이 파일에서 소리 설정을 찾지 못했어요.'); return; }
+        window.TabGP.rememberSound(snd, f.name.replace(/\.[^.]+$/, ''));
+        sndShow();
+        toast('「' + (snd.label || '소리') + '」을(를) ' + (FAM[snd.family] || snd.family) + ' 소리로 기억했어요. 이제 만드는 ' + (FAM[snd.family] || '') + ' 기타프로 파일에 들어가요.' + (snd.hasRse ? '' : ' (이 트랙은 실제 악기 소리가 아니라 미디 소리로 저장돼 있어요)'), 8000);
+      } catch (e) { console.error(e); toast('소리를 읽지 못했어요: ' + ((e && e.message) || e), 6000); }
+    });
+    $('btnSndForget').addEventListener('click', () => { Object.keys(window.TabGP.sounds()).forEach(k => window.TabGP.forgetSound(k)); sndShow(); toast('기억한 소리를 지웠어요. 기본 미디 소리로 만들어요.'); });
     if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
     $('chkSolfa').checked = solfaOn();
     $('chkSolfa').addEventListener('change', () => {

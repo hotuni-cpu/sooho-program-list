@@ -58,18 +58,21 @@
     w(`<Name>${cdata(ins.name)}</Name><ShortName>${cdata(ins.family === 'bass' ? 'bass' : ins.family === 'ukulele' ? 'uke.' : ins.family === 'piano' ? 'pno.' : 'gtr.')}</ShortName><Color>235 152 4</Color>`);
     w(`<SystemsDefautLayout>${per}</SystemsDefautLayout><SystemsLayout>${per}</SystemsLayout>`);
     const pno = ins.family === 'piano';
+    // 기억해 둔 소리(1번 뷰어에서 「이 악보의 소리를 기억」): 악기 종류별로 기타프로 파일의 소리 설정을 그대로 넣는다
+    const snd = opt.sound === false ? null : (opt.sound || SOUNDS[ins.family] || null);
     w(pno ? '<PlayingStyle>Default</PlayingStyle><IconId>' + ins.icon + '</IconId>'
       : '<AutoBrush/><PalmMute>0</PalmMute><PlayingStyle>StringedPick</PlayingStyle><UseOneChannelPerString/><IconId>' + ins.icon + '</IconId>');
+    if (snd && snd.instrumentSet) w(snd.instrumentSet); else
     w(`<InstrumentSet><Name>${ins.set[0]}</Name><Type>${ins.set[1]}</Type><LineCount>5</LineCount><Elements><Element>` +
       '<Name>Pitched</Name><Type>pitched</Type><SoundbankName></SoundbankName><Articulations><Articulation><Name></Name>' +
       '<StaffLine>0</StaffLine><Noteheads>noteheadBlack noteheadHalf noteheadWhole</Noteheads>' +
       '<TechniquePlacement>outside</TechniquePlacement><TechniqueSymbol></TechniqueSymbol><InputMidiNumbers></InputMidiNumbers>' +
       '<OutputRSESound></OutputRSESound><OutputMidiNumber>0</OutputMidiNumber></Articulation></Articulations></Element></Elements></InstrumentSet>');
     w(`<Transpose><Chromatic>0</Chromatic><Octave>${ins.octave}</Octave></Transpose>`);
-    w('<RSE><ChannelStrip version="E56"><Parameters>0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 1 0.5 0.5 0.8 0.5 0.5 0.5</Parameters></ChannelStrip></RSE>');
-    w('<ForcedSound>-1</ForcedSound>');
+    w(snd && snd.rse ? snd.rse : '<RSE><ChannelStrip version="E56"><Parameters>0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 1 0.5 0.5 0.8 0.5 0.5 0.5</Parameters></ChannelStrip></RSE>');
+    w(snd && snd.forcedSound ? snd.forcedSound : '<ForcedSound>-1</ForcedSound>');
     w('<MidiConnection><Port>0</Port><PrimaryChannel>0</PrimaryChannel><SecondaryChannel>1</SecondaryChannel><ForeOneChannelPerString>false</ForeOneChannelPerString></MidiConnection>');
-    w('<PlaybackState>Default</PlaybackState><AudioEngineState>MIDI</AudioEngineState>');
+    w('<PlaybackState>Default</PlaybackState>' + (snd && snd.audioEngine ? snd.audioEngine : '<AudioEngineState>MIDI</AudioEngineState>'));
     w('<Lyrics dispatched="true">' + `<Line><Text>${cdata('')}</Text><Offset>0</Offset></Line>`.repeat(5) + '</Lyrics>');
     if (pno) w('<Staves><Staff><Properties></Properties></Staff><Staff><Properties></Properties></Staff></Staves>');
     else {
@@ -84,8 +87,10 @@
     w('<Property name="DiagramCollection"><Items/></Property><Property name="DiagramWorkingSet"><Items/></Property>');
     w('</Properties></Staff></Staves>');
     }
+    if (snd && snd.sounds && snd.automation) { w(snd.sounds); w('<Automations>' + snd.automation + '</Automations>'); } else {
     w(`<Sounds><Sound><Name>${cdata('Track_0_Initial')}</Name><Label>${cdata('Track_0_Initial')}</Label><Path>${cdata('Midi/' + ins.program)}</Path><Role>${cdata('Factory')}</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>${ins.program}</Program></MIDI></Sound></Sounds>`);
     w(`<Automations><Automation><Type>Sound</Type><Linear>false</Linear><Bar>0</Bar><Position>0</Position><Visible>true</Visible><Value>${cdata('Midi/' + ins.program + ';Track_0_Initial;Factory')}</Value></Automation></Automations>`);
+    }
     w('</Track></Tracks>');
     const [num, den] = tab.timeSig;
     w('<MasterBars>');
@@ -269,5 +274,69 @@
     }).catch(() => false);
   }
 
-  root.TabGP = { writeGp, buildGpif, makeZip, save, savedText, openInViewer, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+  /* ---------- 소리 기억: 기타프로(.gp) 파일에서 트랙의 소리 설정을 꺼내 다음에 만드는 파일에 그대로 넣는다 ----------
+   * (예: 베이스 「Clean Bass - Blues」. 소리 은행·앰프·이펙터 값은 기타프로 프로그램만 알므로 짐작하지 않고 실제 파일에서 가져온다) */
+  const SKEY = 'sooho.gpSound';
+  let SOUNDS = {};
+  try { SOUNDS = JSON.parse(localStorage.getItem(SKEY) || '{}') || {}; } catch (e) { SOUNDS = {}; }
+  async function unzipEntry(bytes, wanted) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let e = bytes.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('기타프로 7·8(.gp) 파일이 아니에요');
+    const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true);
+    for (let i = 0; i < n; i++) {
+      const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nl));
+      if (name === wanted) {
+        const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = bytes.subarray(ds, ds + csize);
+        if (method === 0) return raw;
+        return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      }
+      p += 46 + nl + xl + cl;
+    }
+    throw new Error('파일 안에 악보 내용이 없어요');
+  }
+  const pick = (t, re) => { const m = re.exec(t); return m ? m[0] : ''; };
+  const plain = x => String(x || '').replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, '').trim();
+  /** .gp 파일 -> 트랙별 소리 설정 [{name, family, label, instrumentSet, rse, forcedSound, audioEngine, sounds, automation}] */
+  async function extractSounds(bytes) {
+    const xml = new TextDecoder().decode(await unzipEntry(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), 'Content/score.gpif'));
+    const out = [];
+    (xml.match(/<Track id="\d+">[\s\S]*?<\/Track>/g) || []).forEach(t => {
+      const sounds = pick(t, /<Sounds>[\s\S]*?<\/Sounds>/), rest = t.replace(sounds, '');
+      const autos = pick(rest, /<Automations>[\s\S]*?<\/Automations>/), auto = pick(autos, /<Automation>(?:(?!<\/Automation>)[\s\S])*?<Type>Sound<\/Type>[\s\S]*?<\/Automation>/);
+      if (!sounds || !auto) return;
+      // 그 자동화가 가리키는 소리 하나만 남김
+      const val = plain(pick(auto, /<Value>[\s\S]*?<\/Value>/)), want = val.split(';')[1] || '';
+      const all = sounds.match(/<Sound>[\s\S]*?<\/Sound>/g) || [], one = all.find(x => plain(pick(x, /<Name>[\s\S]*?<\/Name>/)) === want) || all[0];
+      const pitches = (plain(pick(t, /<Pitches>[\s\S]*?<\/Pitches>/)).split(/\s+/).map(Number).filter(x => x > 0));
+      const type = plain(pick(pick(t, /<InstrumentSet>[\s\S]*?<\/InstrumentSet>/), /<Type>[\s\S]*?<\/Type>/));
+      const family = /bass/i.test(type) || (pitches.length && pitches.length <= 5 && Math.min(...pitches) <= 31) ? 'bass' : /piano|keyboard/i.test(type) ? 'piano' : /ukulele/i.test(type) ? 'ukulele' : 'guitar';
+      const label = plain(pick(one, /<Label>[\s\S]*?<\/Label>/)) || plain(pick(one, /<Name>[\s\S]*?<\/Name>/)), path = plain(pick(one, /<Path>[\s\S]*?<\/Path>/));
+      out.push({ name: plain(pick(t, /<Name>[\s\S]*?<\/Name>/)), family, label, path, hasRse: /<RSE>/.test(one),
+        instrumentSet: pick(t, /<InstrumentSet>[\s\S]*?<\/InstrumentSet>/), rse: pick(rest, /<RSE>[\s\S]*?<\/RSE>/), forcedSound: pick(rest, /<ForcedSound>[\s\S]*?<\/ForcedSound>/),
+        audioEngine: pick(rest, /<AudioEngineState>[\s\S]*?<\/AudioEngineState>/), sounds: '<Sounds>' + one + '</Sounds>',
+        automation: auto.replace(/<Bar>\d+<\/Bar>/, '<Bar>0</Bar>').replace(/<Position>[^<]*<\/Position>/, '<Position>0</Position>') });
+    });
+    return out;
+  }
+  /** 악기 종류(bass·guitar…)의 기본 소리로 기억. claude.ai 안에서 주인이면 저장소(db)에도 넣어 다른 기기와 나눔 */
+  function rememberSound(snd, from) {
+    SOUNDS[snd.family] = Object.assign({}, snd, { from: from || '', t: Date.now() });
+    try { localStorage.setItem(SKEY, JSON.stringify(SOUNDS)); } catch (e) { /* 무시 */ }
+    if (root.claude && root.claude.use) root.claude.use('db').then(db => db && db.doc('state/gpSound').set({ sounds: SOUNDS })).catch(() => {});
+    return SOUNDS[snd.family];
+  }
+  function forgetSound(family) { delete SOUNDS[family]; try { localStorage.setItem(SKEY, JSON.stringify(SOUNDS)); } catch (e) { /* 무시 */ } if (root.claude && root.claude.use) root.claude.use('db').then(db => db && db.doc('state/gpSound').set({ sounds: SOUNDS })).catch(() => {}); }
+  // 시작할 때: 저장소의 기본 소리 파일(gp-sounds.json) -> claude.ai db -> 이 기기에 기억한 것 순서로 덮어씀
+  (function loadSounds() {
+    const s = typeof document !== 'undefined' && document.querySelector('script[src*="tabgp.js"]'), b = s ? s.src.replace(/tabgp\.js.*$/, '') : '';
+    const mine = Object.assign({}, SOUNDS);
+    (typeof fetch === 'function' ? fetch(b + 'gp-sounds.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null))
+      .then(f => { if (f && f.sounds) SOUNDS = Object.assign({}, f.sounds, SOUNDS); })
+      .then(() => root.claude && root.claude.use ? root.claude.use('db').then(db => db ? db.doc('state/gpSound').get() : null).catch(() => null) : null)
+      .then(d => { const v = d && d.exists && d.data(); if (v && v.sounds) Object.keys(v.sounds).forEach(k => { if (!mine[k] || (v.sounds[k].t || 0) > (mine[k].t || 0)) SOUNDS[k] = v.sounds[k]; }); });
+  })();
+
+  root.TabGP = { writeGp, buildGpif, makeZip, save, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
 })(typeof window !== 'undefined' ? window : globalThis);

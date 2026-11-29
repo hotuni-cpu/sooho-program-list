@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.9', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.10', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -116,6 +116,15 @@ for(let i=0;i<dk.length;i++)if(dk[i]<0||dk[i]<D+12)dk[i]=D;
 let at=(tx,ty)=>dk[Math.max(0,Math.min(ny-1,ty))*nx+Math.max(0,Math.min(nx-1,tx))];
 for(let y=0;y<h;y++){let fy=(y+.5)/T-.5,ty=Math.floor(fy),wy=fy-ty;for(let xx=0;xx<w;xx++){let fx=(xx+.5)/T-.5,tx=Math.floor(fx),wx=fx-tx,loc=(at(tx,ty)*(1-wx)+at(tx+1,ty)*wx)*(1-wy)+(at(tx,ty+1)*(1-wx)+at(tx+1,ty+1)*wx)*wy;if(loc<D+6)continue;let f=Math.min(6,(255-D)/Math.max(8,255-loc)),p=(y*w+xx)*4;if(d[p]>250&&d[p+1]>250&&d[p+2]>250)continue;d[p]=Math.max(0,255-(255-d[p])*f);d[p+1]=Math.max(0,255-(255-d[p+1])*f);d[p+2]=Math.max(0,255-(255-d[p+2])*f);}}
 x.putImageData(im,0,0);return c;}
+function sharpUp(src,W,H,k){let c=document.createElement('canvas');c.width=W;c.height=H;let x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,W,H);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(src,0,0,W,H);
+let im=x.getImageData(0,0,W,H),d=im.data,N=W*H,g=new Uint8Array(N),t=new Uint16Array(N),r=Math.max(1,Math.round(k)),win=2*r+1;
+for(let i=0,p=0;i<N;i++,p+=4)g[i]=(d[p]*77+d[p+1]*150+d[p+2]*29)>>8;
+// 가로·세로 상자 흐림(반지름 r) → 원본과의 차이만큼 가장자리를 세움(언샤프 마스크)
+for(let y=0;y<H;y++){let o=y*W,s=0;for(let i=-r;i<=r;i++)s+=g[o+Math.max(0,Math.min(W-1,i))];for(let xx=0;xx<W;xx++){t[o+xx]=s;s+=g[o+Math.min(W-1,xx+r+1)]-g[o+Math.max(0,xx-r)];}}
+let b=new Uint8Array(N),col=new Uint32Array(W);for(let xx=0;xx<W;xx++){let s=0;for(let i=-r;i<=r;i++)s+=t[Math.max(0,Math.min(H-1,i))*W+xx];col[xx]=s;}
+for(let y=0;y<H;y++){let o=y*W;for(let xx=0;xx<W;xx++){b[o+xx]=col[xx]/(win*win);col[xx]+=t[Math.min(H-1,y+r+1)*W+xx]-t[Math.max(0,y-r)*W+xx];}}
+for(let i=0,p=0;i<N;i++,p+=4){let G=g[i],S=G+1.4*(G-b[i]),L=(S-20)*255/(236-20);L=L<0?0:L>255?255:L;let mx=Math.max(d[p],d[p+1],d[p+2]),mn=Math.min(d[p],d[p+1],d[p+2]);if(mx-mn<36){d[p]=d[p+1]=d[p+2]=L;}else{let dl=L-G;d[p]=Math.max(0,Math.min(255,d[p]+dl));d[p+1]=Math.max(0,Math.min(255,d[p+1]+dl));d[p+2]=Math.max(0,Math.min(255,d[p+2]+dl));}}
+x.putImageData(im,0,0);return c;}
 function render(m,opt={}){let k=Math.max(1,Math.min(opt.k||3,Math.sqrt(8000000/(m.w*m.h)))),out=document.createElement('canvas');out.width=Math.round(m.w*k);out.height=Math.round(m.h*k);let ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);ctx.setTransform(k,0,0,k,0,0);
 /* 원본 캡처 쓰기(2026-11-29 수호 요청: 「항목이 적용 안 됐을 때는 원본 캡처를 사용」): opt.src(원본 그림)와 opt.keep({tab,chord,lyric,sym,rhythm,time} 중 true = 스타일 적용 안 함)이 오면
    원본 그림을 바탕에 깔고, 스타일을 적용한 항목만 그 자리를 지우고 새로 그린다. 적용 안 한 항목은 원본 그대로 남는다. */
@@ -123,7 +132,8 @@ let KP=opt.src?(opt.keep||{}):{},base=!!opt.src&&Object.keys(KP).some(q=>KP[q]);
 /* 진하기 고르게(V4.4.9, 사용자 요구: 「연한 부분만 진하게, 전체 진하기를 일정하게」): opt.even 이면 원본 캡처를 칸으로 나눠 칸마다 가장 진한 잉크 밝기를 재고,
    보통 칸보다 연한 칸만 그만큼 진하게 당긴다(흰 바탕은 그대로, 이미 진한 곳은 그대로). */
 if(base&&opt.even){try{SRC=evenInk(opt.src,m.w,m.h,(m.staves[0]&&m.staves[0].gap)||Math.max(8,m.h/14));}catch(e){SRC=opt.src;}}
-if(base){try{ctx.imageSmoothingQuality='high';ctx.drawImage(SRC,0,0,m.w,m.h);}catch(e){base=false;KP={};}}
+/* 선명하게·업스케일(V4.4.10, 사용자 요구: 「업스케일링만, 해상도 좋게 선명하게」): opt.sharp 이면 원본 캡처를 결과 크기로 키운 뒤 흐린 가장자리를 또렷하게 한다(새로 그리지 않음). */
+if(base){try{ctx.imageSmoothingQuality='high';if(opt.sharp){let U=sharpUp(SRC,out.width,out.height,k);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(U,0,0);ctx.restore();}else ctx.drawImage(SRC,0,0,m.w,m.h);}catch(e){base=false;KP={};}}
 /* 오선지 새로 그리기(V4.4.8, 사용자 요구: 「항목에 오선지 — 오선지 부분을 깔끔하게 새로 그리기」): 원본 캡처를 바탕에 쓸 때 keep.staff 가 꺼져 있으면
    줄(타브 줄)과 마디선만 지우고 또렷하게 다시 긋는다. 줄 위아래에 다른 잉크(숫자·기둥·쉼표·붙임줄)가 있는 칸과 숫자 상자 안은 건드리지 않는다. */
 if(base&&!KP.staff){try{let tc=document.createElement('canvas');tc.width=m.w;tc.height=m.h;let tx=tc.getContext('2d',{willReadFrequently:true});tx.fillStyle='#fff';tx.fillRect(0,0,m.w,m.h);tx.drawImage(SRC,0,0,m.w,m.h);let px=tx.getImageData(0,0,m.w,m.h).data,dark=(x,y)=>x>=0&&y>=0&&x<m.w&&y<m.h&&(px[(y*m.w+x)*4]*.299+px[(y*m.w+x)*4+1]*.587+px[(y*m.w+x)*4+2]*.114)<185,n=0;

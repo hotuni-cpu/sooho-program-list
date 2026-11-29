@@ -199,6 +199,7 @@
       <button type="button" class="main" id="savePdf" disabled>PDF로 저장</button>
       <button type="button" id="save" disabled>전부 저장 (PDF+그림)</button>
       <button type="button" id="view" disabled>긴 악보 보기</button>
+      <button type="button" id="saveGp" disabled title="인식한 숫자·마디·박자·코드로 기타프로(.gp) 파일을 만들어요">🎸 기타프로 파일로 저장</button>
     </div>
     <div class="note" id="saveNote"></div>
     </div>
@@ -2965,8 +2966,10 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.1"></script>
-<script src="score-v4.js?v=4.4.0"></script>
+<script src="score-v4.js?v=4.4.1"></script>
 <script src="learn.js?v=7"></script>
+<script src="tabgp.js?v=2"></script>
+<script src="tabscan.js?v=2"></script>
 <script>
 (function(){
 const key='sooho.aiDiagnostic.v1', E=window.ScoreV4,L=window.ScoreLearn;if(!E||!L)return;
@@ -5507,7 +5510,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.0 · '+pg.length+'쪽 · 원본 픽셀 없는 재작성 · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.1 · '+pg.length+'쪽 · 원본 픽셀 없는 재작성 · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;
@@ -5630,7 +5633,34 @@ function scHeaderEnd(a,b,w,h){
     function tryN(){return dir.getFileHandle(cur).then(function(){n++;cur=b+' ('+n+')'+ext;return tryN();},function(){return cur;});}
     return tryN();
   }
-  function lockSave(on){$('savePdf').disabled=on;$('save').disabled=on;$('view').disabled=on;}
+  function lockSave(on){$('savePdf').disabled=on;$('save').disabled=on;$('view').disabled=on;if($('saveGp'))$('saveGp').disabled=on;}
+  /* 기타프로(.gp) 저장: 공용 엔진(tabscan.js 인식 결과→타브, tabgp.js 파일 쓰기). 사용자가 고친 숫자·쉼표·코드·지우기를 반영 (2026-11-29) */
+  function gpModels(){
+    return (S.v3Rows||[]).map(function(q,i){
+      var m;try{m=structuredClone(q.model);}catch(e){m=q.model;}
+      var es=((S.v3Edits[S.v3Layout]||{})[i])||[];
+      es.forEach(function(p){
+        var b=[p.box[0]*m.w,p.box[1]*m.h,p.box[2]*m.w,p.box[3]*m.h],cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
+        if(p.type==='erase'){m.digits.forEach(function(d){if(d.x>=b[0]&&d.x<=b[2]&&d.y>=b[1]&&d.y<=b[3])d.ignored=true;});m.rests=(m.rests||[]).filter(function(r){var x=(r.box[0]+r.box[2])/2,y=(r.box[1]+r.box[3])/2;return !(x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3]);});}
+        else if(p.type==='digit'){m.digits.forEach(function(d){if(Math.abs(d.x-cx)<(b[2]-b[0])&&Math.abs(d.y-cy)<(b[3]-b[1])*.6)d.ignored=true;});m.digits.push({label:String(p.value),x:cx,y:cy,box:b,score:1,margin:1,verified:true,kind:'digit'});}
+        else if(/^(wrest|hrest|qrest|erest|srest|trest)$/.test(p.type)){(m.rests=m.rests||[]).push({label:p.type,box:b});}
+        else if(p.type==='chord'){(m.texts=m.texts||[]).push({kind:'chord',value:p.value,box:b});}
+      });
+      return m;
+    });
+  }
+  function saveGpFile(){
+    if(!window.TabScan||!window.TabGP){setStatus('기타프로 엔진 파일을 불러오지 못했어요. 페이지를 새로 고침하세요');return;}
+    if($('v3Mode').value!=='v3'){setStatus('기타프로 파일은 V4 엔진으로 전환한 악보에서만 만들 수 있어요. 엔진을 V4로 바꿔 주세요');return;}
+    if(!S.shots.length){setStatus('먼저 영상을 넣어 악보로 전환하세요');return;}
+    lockSave(true);setStatus('기타프로 파일을 만드는 중…',96);
+    (S.outputs&&S.outputsKey===keyNow()?Promise.resolve():buildOutputs()).then(function(){
+      var title=($('title').value||S.title||'악보').trim(),tab=window.TabScan.toTab(gpModels(),{title:title,artist:$('artist').value.trim(),bpm:+$('tempo').value||+$('v3Bpm').value||0});
+      var name=title.replace(/[\\/:*?"<>|]+/g,'_').slice(0,80)+'.gp';
+      return window.TabGP.save(window.TabGP.writeGp(tab,{tabber:'유튜브 악보 캡처 (자동 채보)'}),name).then(function(n){setStatus(n+' 저장 완료 · '+window.TabScan.summary(tab.report),100);});
+    }).catch(function(e){setStatus('기타프로 파일을 만들지 못했어요: '+(e&&e.message||e));}).then(function(){lockSave(false);});
+  }
+  $('saveGp').addEventListener('click',saveGpFile);
   $('savePdf').addEventListener('click',function(){
     if(!S.shots.length)return;
     note('saveNote',''); lockSave(true);

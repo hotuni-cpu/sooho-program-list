@@ -776,6 +776,7 @@ body { font-size: 13px; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/></svg>
       파일 열기
     </label>
+    <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 악보 사진을 읽어 숫자·마디·박자를 알아본 뒤, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진 인식<input type="file" id="scanInput" accept="image/*" multiple hidden></label>
     <button class="btn" id="btnDrive" type="button" hidden aria-expanded="false" aria-controls="gdPanel" title="구글 드라이브에 있는 악보 열기">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6.2 10.5H2.5M15.5 3.5L9.2 14l-3.2 6M14.7 14H21.5"/></svg>
       <span class="btn-text">구글 드라이브</span>
@@ -1569,6 +1570,8 @@ body { font-size: 13px; }
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
+<script src="tabgp.js?v=2"></script>
+<script src="tabscan.js?v=2"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -6788,6 +6791,23 @@ const GPV_BOOST = (() => {
     /* '파일 열기'는 input에 연결된 label이라 누르면 브라우저가 직접 파일 선택창을 연다. 키보드만 따로 처리한다. */
     $('btnOpen').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.fileInput.click(); }
+    });
+    /* 악보 사진 인식 → 기타프로 악보로 열기 (공용 엔진 tabscan.js·tabgp.js, 2026-11-29) */
+    window.__gpvOpen = files => openFiles(files);
+    $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
+    $('scanInput').addEventListener('change', () => {
+      const fs = Array.from($('scanInput').files || []);
+      $('scanInput').value = '';
+      if (!fs.length) return;
+      if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
+      const title = fs[0].name.replace(/\.[^.]+$/, '');
+      busy('악보 사진을 읽는 중…');
+      window.TabScan.recognize(fs, { title, onProgress: (i, n) => busy('악보 사진을 읽는 중… ' + i + ' / ' + n) }).then(r => {
+        const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (사진 인식)' });
+        busy(null);
+        openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
+        toast('사진을 악보로 바꿨어요: ' + window.TabScan.summary(r.report) + ' · [GP 저장]으로 파일을 받을 수 있어요.');
+      }).catch(e => { console.error(e); busy(null); toast('사진을 읽지 못했어요: ' + (e && e.message || e)); });
     });
     el.fileInput.addEventListener('change', () => {
       const fs = Array.from(el.fileInput.files || []);

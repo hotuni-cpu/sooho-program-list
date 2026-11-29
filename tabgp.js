@@ -1,0 +1,233 @@
+/* 공용 기타프로(.gp, Guitar Pro 7/8) 파일 엔진 — 수호의 프로그램 1·2·3번이 함께 쓴다.
+ * 타브 자료 형식 (2번 MP3 타브 변환기와 같은 형식):
+ *   { title, artist, bpm, timeSig:[4,4], tuning:[40,45,50,55,59,64](낮은 줄→높은 줄 MIDI 음높이), capo, instrument:'acoustic',
+ *     bars:[{ beats:[{ units(16분음표=1, 4분=4, 온음표=16; 1·2·3·4·6·8·12·16만), notes:[{string(0=가장 낮은 줄), fret, pitch}], chord? }] }] }
+ * TabGP.writeGp(tab, {instrumentInfo, tabber}) -> Uint8Array (.gp 파일 내용)
+ * TabGP.save(bytes, 파일이름) -> 내려받기
+ * 2026-11-29: 2번 프로그램 안에 있던 쓰기 코드를 옮겨 와 공용으로 만듦 (Claude). */
+(function (root) {
+  'use strict';
+  const GUITAR_TUNINGS = [['표준 (E A D G B E)', [40, 45, 50, 55, 59, 64]]];
+  const INSTRUMENTS = {
+    acoustic: { name: '어쿠스틱 기타', family: 'guitar', program: 25, set: ['Steel Guitar', 'steelGuitar'], icon: 1, clef: 'G2', octave: -1, tInst: 'Guitar', maxFret: 20, tunings: GUITAR_TUNINGS },
+    electric: { name: '일렉 기타', family: 'guitar', program: 27, set: ['Electric Guitar', 'electricGuitar'], icon: 4, clef: 'G2', octave: -1, tInst: 'Guitar', maxFret: 22, tunings: GUITAR_TUNINGS },
+    classical: { name: '클래식 기타', family: 'guitar', program: 24, set: ['Nylon Guitar', 'nylonGuitar'], icon: 23, clef: 'G2', octave: -1, tInst: 'Guitar', maxFret: 19, tunings: GUITAR_TUNINGS },
+    bass4: { name: '베이스 (4현)', family: 'bass', program: 33, set: ['Electric Bass', 'electricBass'], icon: 5, clef: 'F4', octave: -1, tInst: 'Bass', maxFret: 20, tunings: [['표준 (E A D G)', [28, 33, 38, 43]]] }
+  };
+  const pianoStaff = p => (p >= 60 ? 0 : 1);
+
+  const NOTE_VALUES = { 16: ['Whole', 0], 12: ['Half', 1], 8: ['Half', 0], 6: ['Quarter', 1],
+    4: ['Quarter', 0], 3: ['Eighth', 1], 2: ['Eighth', 0], 1: ['16th', 0] };
+  const STEPS = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
+  const ACCS = ['', '#', '', '#', '', '', '#', '', '#', '', '#', ''];
+  const cdata = s => '<![CDATA[' + String(s).split(']]>').join(']]]]><![CDATA[>') + ']]>';
+  const pitchXml = (name, m) =>
+    `<Property name="${name}"><Pitch><Step>${STEPS[m % 12]}</Step><Accidental>${ACCS[m % 12]}</Accidental><Octave>${Math.floor(m / 12)}</Octave></Pitch></Property>`;
+
+  function buildGpif(tab, opt) {
+    opt = opt || {};
+    const o = [];
+    const w = s => o.push(s);
+    const tuning = tab.tuning;
+    const ins = opt.instrumentInfo || INSTRUMENTS[tab.instrument] || INSTRUMENTS.acoustic;
+    w('<?xml version="1.0" encoding="utf-8"?>');
+    w('<GPIF>');
+    w('<GPVersion>7</GPVersion>');
+    w('<GPRevision required="12021" recommended="12023">12025</GPRevision>');
+    w('<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>');
+    w('<Score>');
+    w(`<Title>${cdata(tab.title)}</Title>`);
+    for (const t of ['SubTitle', 'Artist', 'Album', 'Words', 'Music', 'WordsAndMusic', 'Copyright']) w(`<${t}>${cdata(t === 'Artist' ? (tab.artist || '') : '')}</${t}>`);
+    w(`<Tabber>${cdata(opt.tabber || tab.tabber || '수호의 프로그램 (자동 채보)')}</Tabber><Instructions>${cdata('')}</Instructions><Notices>${cdata('')}</Notices>`);
+    for (const t of ['FirstPageHeader', 'FirstPageFooter', 'PageHeader', 'PageFooter']) w(`<${t}>${cdata('')}</${t}>`);
+    const per = Math.max(1, Math.min(16, tab.barsPerLine || 4));
+    w(`<ScoreSystemsDefaultLayout>${per}</ScoreSystemsDefaultLayout><ScoreSystemsLayout>${per}</ScoreSystemsLayout>`);
+    w('<ScoreZoomPolicy>Value</ScoreZoomPolicy><ScoreZoom>1</ScoreZoom><MultiVoice>0&gt;</MultiVoice>');
+    w('</Score>');
+    w('<MasterTrack><Tracks>0</Tracks><Automations>');
+    const temps = (tab.map && tab.map.mode === 'taps' && tab.barTempos) ? tab.barTempos.map(v => Math.round(v)) : [tab.bpm | 0];
+    let lastT = null;
+    temps.forEach((v, i) => {
+      if (v === lastT) return;
+      lastT = v;
+      w(`<Automation><Type>Tempo</Type><Linear>false</Linear><Bar>${i}</Bar><Position>0</Position><Visible>true</Visible><Value>${v} 2</Value></Automation>`);
+    });
+    w('</Automations><RSE><Master/></RSE></MasterTrack>');
+    w('<AudioTracks/>');
+    w('<Tracks><Track id="0">');
+    w(`<Name>${cdata(ins.name)}</Name><ShortName>${cdata(ins.family === 'bass' ? 'bass' : ins.family === 'ukulele' ? 'uke.' : ins.family === 'piano' ? 'pno.' : 'gtr.')}</ShortName><Color>235 152 4</Color>`);
+    w(`<SystemsDefautLayout>${per}</SystemsDefautLayout><SystemsLayout>${per}</SystemsLayout>`);
+    const pno = ins.family === 'piano';
+    w(pno ? '<PlayingStyle>Default</PlayingStyle><IconId>' + ins.icon + '</IconId>'
+      : '<AutoBrush/><PalmMute>0</PalmMute><PlayingStyle>StringedPick</PlayingStyle><UseOneChannelPerString/><IconId>' + ins.icon + '</IconId>');
+    w(`<InstrumentSet><Name>${ins.set[0]}</Name><Type>${ins.set[1]}</Type><LineCount>5</LineCount><Elements><Element>` +
+      '<Name>Pitched</Name><Type>pitched</Type><SoundbankName></SoundbankName><Articulations><Articulation><Name></Name>' +
+      '<StaffLine>0</StaffLine><Noteheads>noteheadBlack noteheadHalf noteheadWhole</Noteheads>' +
+      '<TechniquePlacement>outside</TechniquePlacement><TechniqueSymbol></TechniqueSymbol><InputMidiNumbers></InputMidiNumbers>' +
+      '<OutputRSESound></OutputRSESound><OutputMidiNumber>0</OutputMidiNumber></Articulation></Articulations></Element></Elements></InstrumentSet>');
+    w(`<Transpose><Chromatic>0</Chromatic><Octave>${ins.octave}</Octave></Transpose>`);
+    w('<RSE><ChannelStrip version="E56"><Parameters>0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5 1 0.5 0.5 0.8 0.5 0.5 0.5</Parameters></ChannelStrip></RSE>');
+    w('<ForcedSound>-1</ForcedSound>');
+    w('<MidiConnection><Port>0</Port><PrimaryChannel>0</PrimaryChannel><SecondaryChannel>1</SecondaryChannel><ForeOneChannelPerString>false</ForeOneChannelPerString></MidiConnection>');
+    w('<PlaybackState>Default</PlaybackState><AudioEngineState>MIDI</AudioEngineState>');
+    w('<Lyrics dispatched="true">' + `<Line><Text>${cdata('')}</Text><Offset>0</Offset></Line>`.repeat(5) + '</Lyrics>');
+    if (pno) w('<Staves><Staff><Properties></Properties></Staff><Staff><Properties></Properties></Staff></Staves>');
+    else {
+    w('<Staves><Staff><Properties>');
+    w(`<Property name="CapoFret"><Fret>${tab.capo | 0}</Fret></Property>`);
+    w('<Property name="FretCount"><Fret>24</Fret></Property>');
+    const isStd = ins.tunings[0][1].join() === tuning.join();
+    w(`<Property name="Tuning"><Pitches>${tuning.join(' ')}</Pitches><Label>${cdata(isStd ? 'Standard' : '')}</Label><LabelVisible>true</LabelVisible><Flat/><Instrument>${ins.tInst}</Instrument></Property>`);
+    w('<Property name="PartialCapoFret"><Fret>0</Fret></Property>');
+    w(`<Property name="PartialCapoStringFlags"><Bitset>${'0'.repeat(tuning.length)}</Bitset></Property>`);
+    w('<Property name="TuningFlat"><Enable/></Property>');
+    w('<Property name="DiagramCollection"><Items/></Property><Property name="DiagramWorkingSet"><Items/></Property>');
+    w('</Properties></Staff></Staves>');
+    }
+    w(`<Sounds><Sound><Name>${cdata('Track_0_Initial')}</Name><Label>${cdata('Track_0_Initial')}</Label><Path>${cdata('Midi/' + ins.program)}</Path><Role>${cdata('Factory')}</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>${ins.program}</Program></MIDI></Sound></Sounds>`);
+    w(`<Automations><Automation><Type>Sound</Type><Linear>false</Linear><Bar>0</Bar><Position>0</Position><Visible>true</Visible><Value>${cdata('Midi/' + ins.program + ';Track_0_Initial;Factory')}</Value></Automation></Automations>`);
+    w('</Track></Tracks>');
+    const [num, den] = tab.timeSig;
+    w('<MasterBars>');
+    tab.bars.forEach((_, i) => {
+      const k = tab.key;
+      w(`<MasterBar><Key><AccidentalCount>${k ? k.accidentals : 0}</AccidentalCount><Mode>${k && k.mode === 'minor' ? 'Minor' : 'Major'}</Mode><Sharps>Sharps</Sharps></Key><Time>${num}/${den}</Time><Bars>${pno ? `${2 * i} ${2 * i + 1}` : i}</Bars>` +
+        (i === tab.bars.length - 1 ? '<DoubleBar/>' : '') + '</MasterBar>');
+    });
+    w('</MasterBars>');
+    const barsX = [], voicesX = [], beatsX = [], notesX = [];
+    const rhythm = new Map();
+    let beatId = 0, noteId = 0;
+    if (pno) {
+      // 피아노: 마디마다 높은음자리표 칸(2i)과 낮은음자리표 칸(2i+1)
+      tab.bars.forEach((bar, bi) => {
+        [0, 1].forEach(st => {
+          const id = 2 * bi + st;
+          barsX.push(`<Bar id="${id}"><Voices>${id} -1 -1 -1</Voices><Clef>${st ? 'F4' : 'G2'}</Clef></Bar>`);
+          const ids = [];
+          for (const beat of bar.beats) {
+            const [val, dots] = NOTE_VALUES[beat.units];
+            const key = val + dots;
+            if (!rhythm.has(key)) rhythm.set(key, [rhythm.size, val, dots]);
+            const refs = [];
+            for (const n of beat.notes.filter(x => pianoStaff(x.pitch) === st).sort((a, b) => a.pitch - b.pitch)) {
+              refs.push(noteId);
+              const tie = beat.tieOrigin || beat.tieDest ? `<Tie origin="${beat.tieOrigin}" destination="${beat.tieDest}"/>` : '';
+              notesX.push(`<Note id="${noteId}">${tie}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
+                pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch) +
+                `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
+              noteId++;
+            }
+            beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><Rhythm ref="${rhythm.get(key)[0]}"/>` +
+              (st === 0 && beat.chord ? `<FreeText>${cdata(beat.chord)}</FreeText>` : '') +
+              '<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>' +
+              (refs.length ? `<Notes>${refs.join(' ')}</Notes>` : '') + '</Beat>');
+            ids.push(beatId++);
+          }
+          voicesX.push(`<Voice id="${id}"><Beats>${ids.join(' ')}</Beats></Voice>`);
+        });
+      });
+    } else
+    tab.bars.forEach((bar, bi) => {
+      barsX.push(`<Bar id="${bi}"><Voices>${bi} -1 -1 -1</Voices><Clef>${ins.clef}</Clef></Bar>`);
+      const ids = [];
+      for (const beat of bar.beats) {
+        const [val, dots] = NOTE_VALUES[beat.units];
+        const key = val + dots;
+        if (!rhythm.has(key)) rhythm.set(key, [rhythm.size, val, dots]);
+        const refs = [];
+        for (const n of beat.notes.slice().sort((a, b) => a.string - b.string)) {
+          refs.push(noteId);
+          const tie = beat.tieOrigin || beat.tieDest ? `<Tie origin="${beat.tieOrigin}" destination="${beat.tieDest}"/>` : '';
+          notesX.push(`<Note id="${noteId}">${tie}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
+            pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch + 12) +
+            `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${n.fret}</Fret></Property>` +
+            `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
+          noteId++;
+        }
+        beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><Rhythm ref="${rhythm.get(key)[0]}"/>` +
+          (beat.chord ? `<FreeText>${cdata(beat.chord)}</FreeText>` : '') +
+          '<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>' +
+          (refs.length ? `<Notes>${refs.join(' ')}</Notes>` : '') + '</Beat>');
+        ids.push(beatId++);
+      }
+      voicesX.push(`<Voice id="${bi}"><Beats>${ids.join(' ')}</Beats></Voice>`);
+    });
+    w('<Bars>' + barsX.join('') + '</Bars>');
+    w('<Voices>' + voicesX.join('') + '</Voices>');
+    w('<Beats>' + beatsX.join('') + '</Beats>');
+    w('<Notes>' + notesX.join('') + '</Notes>');
+    w('<Rhythms>' + [...rhythm.values()].map(([id, val, dots]) =>
+      `<Rhythm id="${id}"><NoteValue>${val}</NoteValue>${dots ? `<AugmentationDot count="${dots}"/>` : ''}</Rhythm>`).join('') + '</Rhythms>');
+    w('</GPIF>');
+    return o.join('\n');
+  }
+
+  // ---- 작은 바이너리 설정 파일 ----
+  function bytes(arr) { return new Uint8Array(arr); }
+  function i32(v) { return [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]; }
+  const utf8 = s => new TextEncoder().encode(s);
+  function binaryStylesheet() {
+    const e = [['StandardNotation/hideDynamics', 0, [1]], ['Global/DisplayTuning', 0, [1]], ['System/barIndexDrawType', 1, i32(1)]];
+    const out = [...i32(e.length)];
+    for (const [k, t, v] of e) { const b = utf8(k); out.push(b.length, ...b, t, ...v); }
+    return bytes(out);
+  }
+  const partConfiguration = () => bytes([...i32(2), 0, ...i32(1), 3, 0, ...i32(1), 3, ...i32(1)]);
+  const layoutConfiguration = () => bytes([...i32(4), 0, 0, 255, 255]);
+
+  // ---- zip (무압축) ----
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(d) { let c = 0xffffffff; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+  function makeZip(files) { // files: [[name, Uint8Array]]
+    const le16 = v => [v & 255, (v >>> 8) & 255], le32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    const parts = [], central = [];
+    let offset = 0;
+    for (const [name, data] of files) {
+      const nb = utf8(name), crc = crc32(data);
+      const head = bytes([...le32(0x04034b50), ...le16(20), ...le16(0x0800), ...le16(0), ...le16(0), ...le16(0x21),
+        ...le32(crc), ...le32(data.length), ...le32(data.length), ...le16(nb.length), ...le16(0)]);
+      parts.push(head, nb, data);
+      central.push(bytes([...le32(0x02014b50), ...le16(20), ...le16(20), ...le16(0x0800), ...le16(0), ...le16(0), ...le16(0x21),
+        ...le32(crc), ...le32(data.length), ...le32(data.length), ...le16(nb.length), ...le16(0), ...le16(0), ...le16(0), ...le16(0),
+        ...le32(name.endsWith('/') ? 0x10 : 0), ...le32(offset)]), nb);
+      offset += head.length + nb.length + data.length;
+    }
+    const csize = central.reduce((a, b) => a + b.length, 0);
+    const end = bytes([...le32(0x06054b50), 0, 0, 0, 0, ...le16(files.length), ...le16(files.length), ...le32(csize), ...le32(offset), 0, 0]);
+    const all = [...parts, ...central, end];
+    const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+    let p = 0;
+    for (const a of all) { out.set(a, p); p += a.length; }
+    return out;
+  }
+
+  function writeGp(tab, opt) {
+    return makeZip([
+      ['VERSION', utf8('7.0')],
+      ['Content/', new Uint8Array(0)],
+      ['Content/BinaryStylesheet', binaryStylesheet()],
+      ['Content/PartConfiguration', partConfiguration()],
+      ['Content/LayoutConfiguration', layoutConfiguration()],
+      ['Content/score.gpif', utf8(buildGpif(tab, opt))],
+    ]);
+  }
+
+  /** 내려받기. claude.ai 화면 안에서는 .gp 를 바로 저장할 수 없어 zip 에 넣는다. */
+  async function save(data, filename) {
+    filename = String(filename || '악보.gp').replace(/[\\/:*?"<>|]+/g, '_');
+    if (root.claude && typeof root.claude.use === 'function') {
+      const dlc = await root.claude.use('downloads');
+      const zipName = filename.replace(/\.gp$/i, '') + '.zip';
+      await dlc.save({ filename: zipName, data: new Blob([makeZip([[filename, data]])]) });
+      return zipName;
+    }
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return filename;
+  }
+
+  root.TabGP = { writeGp, buildGpif, makeZip, save, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+})(typeof window !== 'undefined' ? window : globalThis);

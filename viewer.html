@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 06:18">
+  <meta name="sooho-upgrade" content="2026-11-30 06:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -3395,6 +3395,48 @@ const GPV_BOOST = (() => {
   }
 
   /* --- 화면: 형광펜과 편집 상자 --- */
+  /* 붙임줄 뒤 숫자 가리기 (사용자 요구: 「기타 뷰어에서도 뒤의 3을 지워 버려」) — PDF·사진 악보는 그림이라 지울 수 없으므로,
+     쪽 그림을 타브 인식 엔진(3번과 같은 score-v3/v4)으로 읽어 붙임줄 뒤 숫자 자리에 흰 딱지를 덮고 그 위에 줄을 다시 긋는다.
+     쪽마다 한 번, 뒤에서 차례로 읽고 결과(쪽 크기에 대한 비율)를 기억한다. 엔진을 못 불러오면 조용히 건너뛴다. */
+  function flTiedPatches(n, ov) {
+    const ps = FL.tied && FL.tied.tok === FL.token ? FL.tied.pages[n] : null;
+    if (!ps || !ps.length || FL.showTied) return;
+    for (const q of ps) {
+      const d = document.createElement('div');
+      d.className = 'tiedpatch';
+      Object.assign(d.style, { position: 'absolute', background: '#fff', left: pct(q.x0), top: pct(q.y0), width: pct(q.x1 - q.x0), height: pct(q.y1 - q.y0) });
+      const l = document.createElement('i');
+      Object.assign(l.style, { position: 'absolute', left: '0', right: '0', top: ((q.ly - q.y0) / (q.y1 - q.y0) * 100) + '%', height: Math.max(1, q.th) + 'px', marginTop: (-Math.max(1, q.th) / 2) + 'px', background: q.ink || '#222' });
+      d.appendChild(l); ov.appendChild(d);
+    }
+  }
+  async function flScanTiedAll(tok) {
+    try {
+      if (S.mode !== 'doc' || !window.TabScan || !window.TabScan.ready) return;
+      FL.tied = { tok, pages: {} };
+      await window.TabScan.ready();
+      const V4 = window.ScoreV4; if (!V4 || !V4.analyze || !V4.markTied) return;
+      for (let n = 0; n < D.count; n++) {
+        if (tok !== FL.token) return;
+        await new Promise(r => setTimeout(r, 60));
+        const r = await rasterPage(n);
+        if (tok !== FL.token) return;
+        let m = null;
+        try { m = V4.analyze(r.canvas, { first: false }); V4.markTied(m); } catch (e) { console.warn('붙임줄 읽기 실패', n, e); continue; }
+        const W = r.canvas.width, H = r.canvas.height, out = [];
+        for (const d of m.digits) {
+          if (!d.tied || d.reject || !d.box) continue;
+          const st = m.staves.find(q => d.y >= q.top - 1 && d.y <= q.bot + 1); if (!st) continue;
+          const ln = st.lines.reduce((a, b) => Math.abs(b.y - d.y) < Math.abs(a.y - d.y) ? b : a, st.lines[0]);
+          // 줄 색: 그 줄의 숫자 옆 자리 밝기
+          let ink = 34; try { const xx = Math.max(0, Math.round(d.box[0] - st.gap * .6)), yy = Math.round(ln.y); ink = Math.max(70, Math.min(150, (r.gray[yy * r.W + xx] || 34) + 30)); } catch (e) { /* 기본 */ }
+          out.push({ x0: (d.box[0] - st.gap * .4) / W, x1: (d.box[2] + st.gap * .4) / W, y0: (d.box[1] - 2) / H, y1: (d.box[3] + 2) / H, ly: ln.y / H, th: Math.max(1, (ln.b - ln.a + 1 || 1) * 0.4), ink: 'rgb(' + ink + ',' + ink + ',' + ink + ')' });
+        }
+        FL.tied.pages[n] = out;
+        if (out.length) flRenderOverlay(n);
+      }
+    } catch (e) { console.warn('붙임줄 가리기', e); }
+  }
   function flOverlay(n) {
     let ov = FL.ovs.get(n);
     if (!ov) {
@@ -3423,6 +3465,7 @@ const GPV_BOOST = (() => {
     ov.replaceChildren();
     ov.classList.toggle('editing', FL.edit);
     if (S.mode !== 'doc') return;
+    flTiedPatches(n, ov);
     if (FL.edit || FL.flashShow) {
       const last = FL.bars.length - 1;
       FL.bars.forEach((b, i) => {
@@ -5014,6 +5057,7 @@ const GPV_BOOST = (() => {
       if (saved && FL.filled !== DETECT_VER && !FL.edit) await flFillMissing(tok);
       if (tok !== FL.token) return;
       if (!saved && FL.key) flDetectTempo(false);
+      flScanTiedAll(tok);   // 붙임줄 뒤 숫자 가리기 (뒤에서 천천히)
     })();
   }
 

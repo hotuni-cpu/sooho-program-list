@@ -117,7 +117,7 @@
             const refs = [];
             for (const n of beat.notes.filter(x => pianoStaff(x.pitch) === st).sort((a, b) => a.pitch - b.pitch)) {
               refs.push(noteId);
-              const tie = beat.tieOrigin || beat.tieDest ? `<Tie origin="${beat.tieOrigin}" destination="${beat.tieDest}"/>` : '';
+              const tO = !!(n.tieOrigin || beat.tieOrigin), tD = !!(n.tieDest || beat.tieDest), tie = tO || tD ? `<Tie origin="${tO}" destination="${tD}"/>` : '';
               notesX.push(`<Note id="${noteId}">${tie}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
                 pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch) +
                 `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
@@ -143,7 +143,7 @@
         const refs = [];
         for (const n of beat.notes.slice().sort((a, b) => a.string - b.string)) {
           refs.push(noteId);
-          const tie = beat.tieOrigin || beat.tieDest ? `<Tie origin="${beat.tieOrigin}" destination="${beat.tieDest}"/>` : '';
+          const tO = !!(n.tieOrigin || beat.tieOrigin), tD = !!(n.tieDest || beat.tieDest), tie = tO || tD ? `<Tie origin="${tO}" destination="${tD}"/>` : '';
           notesX.push(`<Note id="${noteId}">${tie}${n.staccato ? '<Accent>1</Accent>' : ''}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
             pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch + 12) +
             `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${n.fret}</Fret></Property>` +

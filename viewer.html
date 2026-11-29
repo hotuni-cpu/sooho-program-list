@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 06:13">
+  <meta name="sooho-upgrade" content="2026-11-30 06:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1631,7 +1631,7 @@ body { font-size: 13px; }
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=2"></script>
-<script src="tabgp.js?v=11"></script>
+<script src="tabgp.js?v=12"></script>
 <script src="tabscan.js?v=14"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2376,6 +2376,7 @@ const GPV_BOOST = (() => {
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
     applySolfa(score);
+    collectParenKeep(score);
     busy('악보를 그리는 중…');
     S.api.renderScore(score, [S.trackIndex]);
   }
@@ -2437,11 +2438,26 @@ const GPV_BOOST = (() => {
         const fs = this.fillStyle, ft = this.font; this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft;
         try { return w === undefined ? orig.call(this, t.slice(1), x, y) : orig.call(this, t.slice(1), x, y, w); } finally { this.fillStyle = fs; this.font = ft; }
       }
+      // 붙임줄 뒤 음: 마디 처음에 오면 alphaTab 이 「(3)」처럼 괄호로 다시 보여 주는데, 다시 치는 음이 아니라 헷갈리므로 그리지 않는다(사용자 요구).
+      // 진짜 괄호 숫자(고스트 노트·트릴)가 있는 악보에서는 그 숫자만 남긴다.
+      if (typeof t === 'string' && TIED_PAREN.test(t) && !(S.parenKeep && S.parenKeep.has(t))) return;
       return w === undefined ? orig.call(this, t, x, y) : orig.call(this, t, x, y, w);
     };
   });
+  const TIED_PAREN = /^\(\d{1,2}\)$/;
+  /* 이 악보에서 괄호로 그려야 하는 진짜 숫자(고스트 노트·트릴 음) 모으기 */
+  function collectParenKeep(score) {
+    const keep = new Set();
+    try {
+      score.tracks.forEach(t => t.staves.forEach(st => { const tp = st.transpositionPitch || 0; st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => {
+        if (n.isGhost && !n.isTieDestination) keep.add('(' + (n.fret - tp) + ')');
+        if (n.isTrill) keep.add('(' + (n.trillFret - tp) + ')');
+      })))); }));
+    } catch (e) { /* 무시 */ }
+    S.parenKeep = keep;
+  }
   (function solfaPaint() {
-    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; } }); };
+    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; } }); };
     const start = () => {
       const host = document.getElementById('at'); if (!host) return;
       new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(nd => { if (nd.nodeType === 1) { if (nd.tagName && nd.tagName.toLowerCase() === 'text') paint(nd.parentNode || nd); else paint(nd); } }))).observe(host, { childList: true, subtree: true });

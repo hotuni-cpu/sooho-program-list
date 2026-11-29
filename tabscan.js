@@ -157,7 +157,7 @@
       cand.units = 2; sum -= 2;
     }
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
-    const out = evs.map(e => { const o = { units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }; if (e.tieOrigin != null || e.tieDest != null) { o.tieOrigin = !!e.tieOrigin; o.tieDest = !!e.tieDest; } return o; });
+    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }));   // 붙임줄은 음마다(n.tieOrigin / n.tieDest) 들어 있음
     if (sum < barUnits) fillRests(barUnits - sum).forEach(u => out.push({ units: u, notes: [], rest: true }));
     return out;
   }
@@ -238,6 +238,7 @@
               notes.push(nt); return;
             }
             notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
+            if (d.tied && !dead) notes[notes.length - 1].tied = true;   // 붙임줄 뒤 숫자
             if (dead) report.dead = (report.dead || 0) + 1;
           });
           // 음 길이: 가장 가까운 기둥 + 빔/꼬리 개수
@@ -251,13 +252,18 @@
           timed ? report.timedBeats++ : report.guessedBeats++;
           // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
           if (st && (rh.staccato || []).some(x => Math.abs(x - st.x) < G * .25)) { notes.forEach(nt => { if (!nt.dead) nt.staccato = true; }); report.staccato = (report.staccato || 0) + 1; }
-          return { x: c.x, notes, units, timed, tied: c.ds.length > 0 && c.ds.every(d => d.tied), src: { mi, x: c.x, g: G, low } };
+          return { x: c.x, notes, units, timed, src: { mi, x: c.x, g: G, low } };
         });
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
         // 붙임줄: 뒤 음은 앞 음에 이어지는 음(기타프로 Tie) — 숫자를 다시 쓰지 않고 계이름도 붙이지 않음
-        { const ne = events.filter(e => e.notes.length); ne.forEach((e, i) => { if (!e.tied || !i) return; const pv = ne[i - 1]; if (pv.notes.length !== e.notes.length || pv.notes.some((n, k) => n.string !== e.notes[k].string || n.fret !== e.notes[k].fret)) return; e.tieDest = true; if (e.tieOrigin == null) e.tieOrigin = false; pv.tieOrigin = true; if (pv.tieDest == null) pv.tieDest = false; }); }
+        { const ne = events.filter(e => e.notes.length);
+          ne.forEach((e, i) => e.notes.forEach(n => { if (!n.tied) return;
+            // 앞 음: 같은 줄에서 가장 가까운 앞 음이 같은 숫자여야 함 (사이에 다른 줄의 음이 끼어 있어도 됨)
+            for (let k = i - 1; k >= 0 && k >= i - 8; k--) { const o = ne[k].notes.find(z => z.string === n.string); if (!o) continue; if (o.fret === n.fret && !o.dead) { n.tieDest = true; o.tieOrigin = true; } break; }
+          }));
+          ne.forEach(e => { if (e.notes.every(n => n.tieDest)) e.tieDest = true; }); }
         chords.forEach(t => {
           const v = String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#');
           const e = events.find(e => e.x >= t.box[0] - G * .6) || events[events.length - 1];
@@ -329,7 +335,7 @@
     const key = estimateKey(tabBars);
     if (key) {
       report.key = key.korean;
-      if (opt.solfa) tabBars.forEach(b => b.beats.forEach(bt => { if (bt.notes.length && !bt.tieDest) { bt.solfa = solfa(Math.max(...bt.notes.map(n => n.pitch)), key); report.solfa = (report.solfa || 0) + 1; } }));
+      if (opt.solfa) tabBars.forEach(b => b.beats.forEach(bt => { if (bt.notes.length && !bt.notes.every(n => n.tieDest)) { bt.solfa = solfa(Math.max(...bt.notes.filter(n => !n.tieDest).map(n => n.pitch)), key); report.solfa = (report.solfa || 0) + 1; } }));
     }
     report.measures = tabBars.length;
     const tuning = (STD[nLines] || STD[6]).slice();

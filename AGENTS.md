@@ -14,7 +14,7 @@
 
 ## 단일 원본 규칙 (2026-11-29 사용자 요구 — 반드시 지킬 것)
 - 모든 AI(Claude·ChatGPT)는 작업할 때마다 `ai-journal/YYYY-MM.md` 에 [Claude]/[ChatGPT] 이름을 붙여 요청·바꾼 것·확인·배운 것·남은 문제를 남긴다 (형식: ai-journal/README.md).
-- 프로그램마다 버전은 하나뿐이다. 원본은 GitHub 저장소 main 의 `viewer.html`(1번), `mp3tab.html`(2번), `ytcapture.html`(3번)과 공용 파일(`aihelp.js`, `tabgp.js`, `tabscan.js`, `score-v3.js`, `score-v4.js`, `learn.js`, `ocr/`)뿐이다.
+- 프로그램마다 버전은 하나뿐이다. 올리는 순서는 항상 GitHub main 먼저, 그다음 아티팩트. 원본은 GitHub 저장소 main 의 `claude.html`(-1번), `viewer.html`(1번), `mp3tab.html`(2번), `ytcapture.html`(3번)과 공용 파일(`aihelp.js`, `tabgp.js`, `tabscan.js`, `score-v3.js`, `score-v4.js`, `learn.js`, `ocr/`)뿐이다.
 - 비교용·시험용 복사본(예: `ytcapture-v42.html`, `score-v42.js`)을 저장소에 만들지 않는다. 새 엔진은 원본 파일 안에서 고치고, 옛 방식이 필요하면 Git 이력에서 찾는다.
 - claude.ai 에는 「수호의 프로그램 리스트」 아티팩트(https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk) 하나만 쓰고, 항상 저장소 main 의 파일을 그대로 올린다. 프로그램을 따로 아티팩트로 만들지 않는다. 아티팩트에서 고친 것이 있으면 먼저 저장소에 합친 뒤 올린다.
 - 프로그램을 고치면 반드시 `node tools/stamp.js 고친파일.html` 로 최종 업그레이드 날짜(파일 안 meta sooho-upgrade + 목록 index.html)를 바꾸고, 올리기 전에 `node tools/stamp.js --check` 와 `node tests/bench.js` 를 돌린다. 목록은 실제 파일 날짜가 목록 날짜와 다르면 「⚠ 예전 버전」을 띄운다.
@@ -45,6 +45,7 @@
 - 2026-11-29: 내 Claude 로 인식 도움(1번 방법: claude.ai 안), 다른 사람 기록 저장 후 Claude 가 검사·학습, 내 Claude 에선 실시간 질문·학습·전부 기록, 수호의 수정·요청도 AI 와 함께 기록·학습, ChatGPT 도 함께 기록 → aihelp.js + ai-journal/ (ChatGPT 는 프로그램 안 연결 대신 GitHub 에서 고치며 기록).
 
 ## 개발 이력
+- 2026-11-29 (Claude) 목록 -1번 「클로드 AI」(claude.html)를 아티팩트에서 저장소로 합침(다른 창이 아티팩트에만 올려 GitHub 목록에 없던 것). claude.html 은 claude.ai 안에서만 동작. 올리는 순서 규칙: GitHub main 먼저, 그다음 아티팩트.
 - 2026-11-29 (Claude) 1번 뷰어 위쪽 줄에 [🏠 홈] 버튼(index.html 로). 검증: 헤드리스에서 표시·이동 확인.
 - 2026-11-29 (Claude) 실제 악보(베이스 4줄) 비교로 찾은 실수 수정 — 빠르기 숫자 버리던 것, X 뮤트 음, 위쪽 리듬 악보의 코드 이름 분류+1·2번 코드 글자 인식, 기둥 없는 칸 규칙. bench 에 「베이스 악보 모양」 추가(박 186/186·빠르기 6/6·X 13/13). 엔진 V4.4.3 / V3 3.0.2. 자세한 내용·남은 문제는 ai-journal/2026-11.md.
 - 2026-11-29 (Claude) 저장 후 뷰어에서 열기: TabGP.openInViewer(뷰어의 IndexedDB gpv-last 에 넣고, 웹사이트는 새 탭·claude.ai 안은 버튼). 2번(사진 칸·파일 받기 gp)·3번 연결. 검증: 헤드리스에서 세 경로 모두 뷰어에 그 파일 열림. claude.ai 안 버튼 이동 미확인.

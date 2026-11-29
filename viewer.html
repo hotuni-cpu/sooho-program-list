@@ -1100,6 +1100,7 @@ body { font-size: 13px; }
       <button class="btn gd-back" id="gdBack" type="button" hidden aria-label="이전 폴더로">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>뒤로
       </button>
+      <button class="btn gd-back" id="gdRefresh" type="button" title="지금 보고 있는 목록을 드라이브에서 다시 불러오기">새로고침</button>
       <label class="field" style="margin-left:auto"><span>정렬</span>
         <select id="gdSort" aria-label="정렬 기준">
           <option value="recent">최근순</option>
@@ -1275,6 +1276,19 @@ body { font-size: 13px; }
     </div>
   </div>
 </div>
+<script>
+(() => {
+  const btn = document.getElementById('gdRefresh');
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    const tabs = document.getElementById('gdTabs');
+    const activeTab = tabs && !tabs.hidden ? tabs.querySelector('button[aria-pressed="true"]') : null;
+    const crumbs = [...document.querySelectorAll('#gdCrumbs button')];
+    const target = activeTab || crumbs[crumbs.length - 1] || document.getElementById('gdMyDrive');
+    if (target) target.click();
+  });
+})();
+</script>
 <input type="file" id="fileInput" multiple tabindex="-1" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0">
 
 <script src="https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/alphaTab.min.js"></script>
@@ -7155,7 +7169,7 @@ const GPV_BOOST = (() => {
   /* ---------- 빠르기 (♩= 1분에 몇 박) ----------
    * 기타프로 악보: 악보의 시작 빠르기를 기준으로 재생 속도를 바꾼다.
    * PDF·이미지: 따라가기 템포 그 자체를 바꾼다. */
-  function scoreTempo() { return Math.max(1, Math.round((S.score && S.score.tempo) || 120)); }
+  function scoreTempo() { var mb = S.score && S.score.masterBars && S.score.masterBars[0]; var ta = mb && mb.tempoAutomations && mb.tempoAutomations[0]; var v = (ta && ta.value) || (S.score && S.score.tempo) || 120; return Math.max(1, Math.round(v)); }
   function curTempo() { return S.mode === 'doc' ? FL.bpm : Math.round(scoreTempo() * (S.speed || 1)); }
   function setTempo(v) {
     if (!(v > 0)) return;

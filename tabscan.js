@@ -186,7 +186,7 @@
     host.appendChild(box);
     const $ = q => box.querySelector(q), status = t => { $('[data-s]').textContent = t; };
     let last = null;
-    const acts = [{ label: '💾 기타프로 파일 저장', run: (tab, bytes, name) => root.TabGP.save(bytes, name).then(n => status(n + ' 을(를) 저장했어요.')) }].concat(opt.actions || []);
+    const acts = [{ label: '💾 기타프로 파일 저장', run: (tab, bytes, name) => root.TabGP.save(bytes, name).then(r => status(root.TabGP.savedText(r))).catch(e => { if (!e || e.code !== 'declined') throw e; status('저장을 취소했어요.'); }) }].concat(opt.actions || []);
     const btns = acts.map(a => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = a.label; b.disabled = true;
       b.style.cssText = 'padding:7px 12px;border-radius:8px;border:1px solid #1565c0;background:#fff;color:#1565c0;font-weight:700;cursor:pointer';

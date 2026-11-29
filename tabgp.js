@@ -213,21 +213,32 @@
     ]);
   }
 
-  /** 내려받기. claude.ai 화면 안에서는 .gp 를 바로 저장할 수 없어 zip 에 넣는다. */
+  /** 내려받기. 결과: { name, renameNeeded }
+   *  claude.ai 화면 안에서는 받을 수 있는 확장자가 정해져 있어 .gp 를 그대로 받을 수 없다.
+   *  .gp(기타프로 7)는 원래 zip 형식이므로 내용은 그대로 두고 이름만 "제목.gp.zip" 으로 받는다
+   *  → 받은 파일 이름 끝의 ".zip" 만 지우면 기타프로에서 열린다 (1번 뷰어의 GP 저장과 같은 방식). */
   async function save(data, filename) {
     filename = String(filename || '악보.gp').replace(/[\\/:*?"<>|]+/g, '_');
+    if (!/\.gp$/i.test(filename)) filename += '.gp';
     if (root.claude && typeof root.claude.use === 'function') {
       const dlc = await root.claude.use('downloads');
-      const zipName = filename.replace(/\.gp$/i, '') + '.zip';
-      await dlc.save({ filename: zipName, data: new Blob([makeZip([[filename, data]])]) });
-      return zipName;
+      if (dlc) {
+        await dlc.save({ filename: filename + '.zip', data: new Blob([data]) });
+        return { name: filename + '.zip', renameNeeded: filename };
+      }
     }
     const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
     const a = document.createElement('a'); a.href = url; a.download = filename;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return filename;
+    return { name: filename, renameNeeded: null };
+  }
+  /** 저장 결과를 사람이 읽을 안내 문장으로 */
+  function savedText(r) {
+    return r.renameNeeded
+      ? `"${r.name}" 을(를) 받았어요. Claude 안에서는 .gp 를 바로 받을 수 없어서 이름 끝에 .zip 이 붙어요. 파일 이름에서 끝의 ".zip" 만 지워 "${r.renameNeeded}" 로 바꾸면 기타프로에서 열려요 (압축 풀기 아님).`
+      : `"${r.name}" 을(를) 받았어요. 기타프로에서 바로 열 수 있어요.`;
   }
 
-  root.TabGP = { writeGp, buildGpif, makeZip, save, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+  root.TabGP = { writeGp, buildGpif, makeZip, save, savedText, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
 })(typeof window !== 'undefined' ? window : globalThis);

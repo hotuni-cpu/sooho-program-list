@@ -2971,11 +2971,25 @@ function redrawAllAsync(rows,onStep,onAna){
 (function(){
 const key='sooho.aiDiagnostic.v1', E=window.ScoreV4,L=window.ScoreLearn;if(!E||!L)return;
 let records=[];try{records=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(records))records=[];}catch(e){}
-function record(r){records.push({...r,time:new Date().toISOString(),engine:E.version});while(records.length>100)records.shift();try{localStorage.setItem(key,JSON.stringify(records));}catch(e){while(records.length>10)records.shift();try{localStorage.setItem(key,JSON.stringify(records));}catch(e){}}}
+function record(r){records.push({...r,time:new Date().toISOString(),engine:E.version});while(records.length>100)records.shift();try{localStorage.setItem(key,JSON.stringify(records));}catch(e){while(records.length>10)records.shift();try{localStorage.setItem(key,JSON.stringify(records));}catch(e){}}autoSoon();}
+/* AI 분석 기록 자동 저장 (2026-11-29): 기록이 생길 때마다 ① 이 기기(브라우저) ② 지정한 저장 폴더의 recognition-log.json ③ 클라우드(연결된 경우)에 저장. 버튼은 백업 내려받기용 */
+let autoT=null,autoBusy=false,autoAgain=false,lastWhere='이 기기',lastCloud='';
+function payload(){return JSON.stringify({schema:1,saved:new Date().toISOString(),records,learning:JSON.parse(L.exportText())},null,2);}
+function autoSoon(){clearTimeout(autoT);autoT=setTimeout(autoSave,1500);}
+function autoSave(){
+  if(autoBusy){autoAgain=true;return Promise.resolve();}autoBusy=true;const where=['이 기기'];
+  const dir=window.__ytSaveDir&&window.__ytSaveDir();
+  const toDir=!dir?Promise.resolve():Promise.resolve(dir.queryPermission?dir.queryPermission({mode:'readwrite'}):'granted').then(pm=>{if(pm!=='granted')return;return dir.getFileHandle('recognition-log.json',{create:true}).then(fh=>fh.createWritable()).then(w=>w.write(new Blob([payload()],{type:'application/json'})).then(()=>w.close())).then(()=>{where.push('저장 폴더');});}).catch(e=>console.warn('recognition-log.json',e));
+  const db=L.db&&L.db();
+  const toCloud=!db?Promise.resolve():Promise.resolve().then(()=>{const slim=records.map(r=>{const o={...r};if(o.examples)o.examples=o.examples.map(x=>({label:x.label,score:x.score,margin:x.margin,box:x.box}));return o;}),js=JSON.stringify(slim);if(js===lastCloud){where.push('클라우드');return;}return db.doc('diag/recent').set({saved:Date.now(),records:slim}).then(()=>{lastCloud=js;where.push('클라우드');});}).catch(e=>console.warn('diag cloud',e));
+  return Promise.all([toDir,toCloud]).then(()=>{lastWhere=where.join('·');label();autoBusy=false;if(autoAgain){autoAgain=false;autoSoon();}});
+}
+try{window.addEventListener('pagehide',()=>{autoSave();});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')autoSave();});}catch(e){}
+let btn=null;function label(){if(btn)btn.textContent='🤖 AI 기록 자동 저장 '+records.length+'개 ('+lastWhere+') · 눌러서 내려받기';}
 function patch(src,b){try{const c=document.createElement('canvas'),x=Math.max(0,Math.floor(b[0]-5)),y=Math.max(0,Math.floor(b[1]-5)),w=Math.min(src.width-x,Math.ceil(b[2]-x+6)),h=Math.min(src.height-y,Math.ceil(b[3]-y+6));if(w<1||h<1)return null;c.width=w;c.height=h;const ctx=c.getContext('2d');if(src.data){const t=document.createElement('canvas');t.width=src.width;t.height=src.height;t.getContext('2d').putImageData(src,0,0);ctx.drawImage(t,x,y,w,h,0,0,w,h);}else ctx.drawImage(src,x,y,w,h,0,0,w,h);return c.toDataURL('image/png');}catch(e){return null;}}
 const analyze=E.analyze;E.analyze=function(src,opt){const start=performance.now();try{const m=analyze.apply(this,arguments);try{const ds=m.digits||[],bad=ds.filter(d=>!window.ScoreV3.eligible(d));record({kind:'analysis',ms:Math.round(performance.now()-start),width:m.w,height:m.h,total:ds.length,uncertain:bad.length,warnings:m.warnings,staves:m.staves.map(s=>({gap:s.gap,lines:s.lines.length,bars:s.bars.length,missing:s.rhythm.missing.filter(q=>!q.resolved).map(q=>({x:q.x,y:q.y}))})),examples:bad.slice(0,12).map(d=>({label:d.label,score:d.score,margin:d.margin,box:d.box,patch:patch(src,d.box)}))});}catch(e){}return m;}catch(e){record({kind:'engine-error',message:String(e),stack:String(e.stack||'').slice(0,1500)});throw e;}};
 const add=L.add;L.add=function(z,ratio,label){const result=add.apply(this,arguments);if(result)try{record({kind:'correction',label,ratio,feature:Array.from(z||[]).map(v=>Math.round(v*255))});}catch(e){}return result;};
-function mount(){const b=document.createElement('button');b.textContent='AI 분석 기록 저장';b.type='button';b.style.cssText='position:fixed;right:12px;bottom:12px;z-index:9999;padding:8px 12px;background:#234b70;color:white;border:0;border-radius:6px;font-size:12px';b.onclick=function(){const blob=new Blob([JSON.stringify({schema:1,records,learning:JSON.parse(L.exportText())},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='recognition-log.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};document.body.appendChild(b);}
+function mount(){const b=document.createElement('button');btn=b;b.title='AI 분석 기록은 자동으로 저장돼요. 누르면 백업 파일(recognition-log.json)을 내려받아요';b.type='button';b.style.cssText='position:fixed;right:12px;bottom:12px;z-index:9999;padding:8px 12px;background:#234b70;color:white;border:0;border-radius:6px;font-size:12px';b.onclick=function(){const blob=new Blob([payload()],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='recognition-log.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};document.body.appendChild(b);label();try{L.cloudReady.then(()=>autoSave());}catch(e){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();
 </script>
@@ -3392,6 +3406,7 @@ function scHeaderEnd(a,b,w,h){
   function idbGet(k){return idb().then(function(db){return new Promise(function(res){var t=db.transaction('kv');var q=t.objectStore('kv').get(k);q.onsuccess=function(){res(q.result);};q.onerror=function(){res(null);};});}).catch(function(){return null;});}
   function showFolder(){ $('folderName').textContent=S.dir?('📁 '+S.dir.name):'지정 안 됨 (저장할 때 위치를 물어봐요)'; }
   idbGet('dir').then(function(h){ if(h){S.dir=h;} showFolder(); });
+  window.__ytSaveDir=function(){ return S.dir; };
 
   /* ---- 마지막 캡처 결과 기억하기: 다시 열어도 전환 없이 바로 저장 ---- */
   function saveLast(){

@@ -64,6 +64,49 @@
     L.logAnswer = function (o) { const r = orig.apply(this, arguments); try { record(S.owner ? 'owner-fix' : 'user-fix', { answer: o }); } catch (e) { /* 무시 */ } return r; };
   }
 
+  // ---------- 파일 지문과 고친 답 (같은 파일을 다시 넣으면 고친 답을 그대로) ----------
+  /* 악보 그림 지문: 32x32 흑백 평균 해시(1024비트 -> 16진수) + 가로세로 비율. 크기를 바꿔 다시 캡처해도 같게 나오도록 */
+  function fingerprint(c) {
+    try {
+      const t = document.createElement('canvas'); t.width = 32; t.height = 32;
+      const x = t.getContext('2d'); x.drawImage(c, 0, 0, 32, 32);
+      const d = x.getImageData(0, 0, 32, 32).data, g = []; let sum = 0;
+      for (let i = 0; i < d.length; i += 4) { const v = d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114; g.push(v); sum += v; }
+      const avg = sum / g.length; let hex = '';
+      for (let i = 0; i < g.length; i += 4) hex += ((g[i] < avg ? 8 : 0) | (g[i + 1] < avg ? 4 : 0) | (g[i + 2] < avg ? 2 : 0) | (g[i + 3] < avg ? 1 : 0)).toString(16);
+      return 'f' + Math.round(c.width / c.height * 100) + '-' + hex;
+    } catch (e) { return null; }
+  }
+  const FIXES = {};             // 지문 -> {digits:[{x,y,label}]} (x,y 는 그림 폭·높이에 대한 비율)
+  let fixesP = null;
+  function loadFixes() {
+    if (fixesP) return fixesP;
+    const fromFile = (typeof fetch === 'function' ? fetch((root.TabScan && document.querySelector('script[src*="aihelp.js"]') ? document.querySelector('script[src*="aihelp.js"]').src.replace(/aihelp\.js.*$/, '') : '') + 'learned-fixes.json', { cache: 'no-cache' })
+      .then(r => r.ok ? r.json() : null).then(j => { if (j && j.fixes) Object.keys(j.fixes).forEach(k => { FIXES[k] = j.fixes[k]; }); }).catch(() => {}) : Promise.resolve());
+    fixesP = fromFile.then(() => init()).then(() => S.db ? S.db.collection('fixes').get().then(sn => sn.docs.forEach(d => { const v = d.data && d.data(); if (v && v.digits) FIXES[d.id] = v; })).catch(() => {}) : null);
+    return fixesP;
+  }
+  /* 같은 파일이면 전에 고친 답을 그 자리 숫자에 그대로 넣음. 넣은 개수 */
+  function applyFixes(m, c, fp) {
+    const f = fp && FIXES[fp]; if (!f || !f.digits) return 0;
+    let n = 0;
+    f.digits.forEach(q => {
+      const x = q.x * c.width, y = q.y * c.height, st = (m.staves || []).find(s => y >= s.top - s.gap && y <= s.bot + s.gap), G = st ? st.gap : 12;
+      const d = (m.digits || []).filter(d => !d.ignored && !d.merged && Math.abs(d.x - x) < G * .6 && Math.abs(d.y - y) < G * .4).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0];
+      if (!d) return;
+      if (q.label == null) { d.reject = true; d.ignored = true; } else { d.label = String(q.label); d.verified = true; d.reject = false; d.fixed = true; }
+      n++;
+    });
+    return n;
+  }
+  function saveFix(fp, list) {
+    if (!fp || !list.length) return Promise.resolve();
+    const cur = FIXES[fp] || { digits: [] };
+    list.forEach(q => { const i = cur.digits.findIndex(o => Math.abs(o.x - q.x) < .004 && Math.abs(o.y - q.y) < .004); if (i >= 0) cur.digits[i] = q; else cur.digits.push(q); });
+    cur.t = now(); cur.by = 'Claude 검사'; FIXES[fp] = cur;
+    return S.db && S.owner ? S.db.doc('fixes/' + fp).set(cur).catch(() => {}) : Promise.resolve();
+  }
+
   // ---------- 곡 메모 (수호의 요청·알림) ----------
   function notesFor(title) { try { return (JSON.parse(localStorage.getItem(NOTES) || '{}')[songKey(title)] || []).slice(-8); } catch (e) { return []; } }
   function note(text, ctx) {
@@ -146,7 +189,11 @@
   function improve(models, canvases, opt) {
     opt = opt || {};
     const E3 = root.ScoreV3, L = root.ScoreLearn;
-    return init().then(() => {
+    const fps = canvases.map(c => c ? fingerprint(c) : null);
+    let fixedByMemory = 0;
+    return init().then(() => loadFixes()).then(() => {
+      models.forEach((m, mi) => { if (m && canvases[mi]) fixedByMemory += applyFixes(m, canvases[mi], fps[mi]); });
+      if (fixedByMemory) record('fix-applied', { title: opt.title || '', n: fixedByMemory, fps: fps.filter(Boolean) });
       const digits = [], lyrics = [];
       models.forEach((m, mi) => {
         if (!m || m.aiDone) return;
@@ -155,19 +202,19 @@
           if (d.ignored || d.merged || d.verified || !d.box) return;
           if (E3 && E3.eligible && E3.eligible(d)) return;
           const st = (m.staves || []).find(s => d.y >= s.top - 1 && d.y <= s.bot + 1);
-          digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label });
+          digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label, fp: fps[mi], x: d.x / src.width, y: d.y / src.height });
         });
         (m.texts || []).forEach(t => { if (t.kind === 'lyric' && !t.section && !t.value && t.box) { const st = (m.staves || [])[0]; lyrics.push({ t, src, box: t.box, g: st ? st.gap : 12 }); } });
       });
       const max = opt.maxDigits || 36;
-      const dq = digits.slice(0, max), lq = lyrics.slice(0, 20), res = { digits: dq.length, lyrics: lq.length, fixed: 0, taught: 0, lyricRead: 0, mode: '' };
+      const dq = digits.slice(0, max), lq = lyrics.slice(0, 20), res = { digits: dq.length, lyrics: lq.length, fixed: 0, taught: 0, lyricRead: 0, memory: fixedByMemory, mode: '' };
       if (!dq.length && !lq.length) { models.forEach(m => { if (m) m.aiDone = true; }); res.mode = 'none'; return res; }
       // 다른 사람·Claude 없음: 묻지 않고 기록 (주인이 나중에 검사·학습)
       if (!state().ai) {
         res.mode = 'recorded';
         return record('pending', {
           reviewed: false, title: opt.title || '', engine: root.ScoreV4 && root.ScoreV4.version,
-          digits: dq.map(it => ({ guess: it.guess, score: +(it.d.score || 0).toFixed(3), png: smallPng(it.src, it.box, it.g), z: packZ(it.d.z), ratio: (it.box[2] - it.box[0] + 1) / (it.box[3] - it.box[1] + 1) })),
+          digits: dq.map(it => ({ fp: it.fp, x: +it.x.toFixed(4), y: +it.y.toFixed(4), guess: it.guess, score: +(it.d.score || 0).toFixed(3), png: smallPng(it.src, it.box, it.g), z: packZ(it.d.z), ratio: (it.box[2] - it.box[0] + 1) / (it.box[3] - it.box[1] + 1) })),
           lyrics: lq.map(it => ({ png: smallPng(it.src, it.box, it.g) }))
         }).then(() => { models.forEach(m => { if (m) m.aiDone = true; }); return res; });
       }
@@ -188,7 +235,9 @@
           it.d.label = v; it.d.verified = true; it.d.reject = false; it.d.ai = true;
           if (L && it.d.z) { try { L.add(it.d.z, L.ratioOf ? L.ratioOf(it.d) : 1, v); res.taught++; S.taught++; } catch (e) { /* 무시 */ } }
         });
-        return record('ai-digits', { title: opt.title || '', ai: R.who, n: dq.length, fixed: res.fixed, taught: res.taught, answers: log });
+        const byFp = {};
+        ans.forEach(a => { const it = dq[(+a.n || 0) - 1]; if (!it || !a.sure || !it.fp) return; const v = a.fret == null ? null : String(+a.fret); (byFp[it.fp] = byFp[it.fp] || []).push({ x: +it.x.toFixed(4), y: +it.y.toFixed(4), label: v }); });
+        return Promise.all(Object.keys(byFp).map(k => saveFix(k, byFp[k]))).then(() => record('ai-digits', { title: opt.title || '', ai: R.who, n: dq.length, fixed: res.fixed, taught: res.taught, answers: log }));
       }).catch(e => record('ai-error', { what: 'digits', code: e && e.code, message: String(e && e.message || e) }));
       if (lq.length) p = p.then(() => { if (opt.onStatus) opt.onStatus(`${names()}에게 가사 ${lq.length}줄을 묻는 중…`); return askLyrics(lq, opt); }).then(R => {
         S.asked += lq.length;
@@ -229,16 +278,17 @@
                     return { src: c, box: [c.width * .3, c.height * .25, c.width * .7, c.height * .75], g: c.height / 3, guess: ds[i].guess }; });
                   return askDigits(items, { title: it.title });
                 }).then(R => {
-                  const out = [];
+                  const out = [], byFp = {};
                   R.answers.forEach(a => {
                     const d = ds[(+a.n || 0) - 1]; if (!d || !a.sure) return;
                     const v = a.fret == null ? null : String(+a.fret);
                     const ok = v === (d.guess == null ? null : String(d.guess)); if (!ok) wrong++;
                     out.push({ guess: d.guess, ai: v, ok, by: a.by });
+                    if (d.fp && d.x != null) (byFp[d.fp] = byFp[d.fp] || []).push({ x: d.x, y: d.y, label: v });
                     if (v != null && /^\d{1,2}$/.test(v) && +v <= 24 && d.z && L) { try { L.add(new Float32Array(d.z.map(x => x / 255)), d.ratio || 1, v); taught++; S.taught++; } catch (e) { /* 무시 */ } }
                   });
                   reviewed++;
-                  return Promise.all([doc.ref.update({ reviewed: true, reviewedAt: now(), review: out }), record('review', { from: u.id, title: it.title || '', results: out })]);
+                  return Promise.all([doc.ref.update({ reviewed: true, reviewedAt: now(), review: out }), record('review', { from: u.id, title: it.title || '', results: out }), ...Object.keys(byFp).map(k => saveFix(k, byFp[k]))]);
                 }).catch(e => record('ai-error', { what: 'review', code: e && e.code, message: String(e && e.message || e) }));
               });
             });
@@ -297,10 +347,10 @@
     $('[data-im]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; importFile(f).then(n => { $('[data-m]').textContent = `기록 ${n}건을 가져와 합쳤어요.` + (state().claude ? ' [다른 사람 기록 검사·학습]으로 검사할 수 있어요.' : ''); }).catch(() => { $('[data-m]').textContent = '읽을 수 없는 기록 파일이에요.'; }); };
     init().then(st => { paint(st); if (st.claude) pendingCount().then(n => { if (n) $('[data-rv]').textContent = `다른 사람 기록 검사·학습 (${n}건)`; }); });
     $('[data-ns]').onclick = () => { const v = $('[data-n]').value.trim(); if (!v) return; note(v, { title: opt.title ? opt.title() : '' }).then(() => { $('[data-n]').value = ''; $('[data-m]').textContent = '기록했어요. 이 곡을 Claude에게 물을 때 함께 전달해요.'; }); };
-    $('[data-rv]').onclick = () => { const b = $('[data-rv]'); b.disabled = true; reviewPending(t => { $('[data-m]').textContent = t; }).then(r => { $('[data-m]').textContent = r.note || `검사 ${r.reviewed}건 · 엔진이 틀린 숫자 ${r.wrong} · 새로 배운 모양 ${r.taught}`; b.textContent = '다른 사람 기록 검사·학습'; }).finally(() => { b.disabled = false; }); };
+    $('[data-rv]').onclick = () => { const b = $('[data-rv]'); b.disabled = true; reviewPending(t => { $('[data-m]').textContent = t; }).then(r => { $('[data-m]').textContent = r.note || `검사 ${r.reviewed}건 · 엔진이 틀린 숫자 ${r.wrong} · 새로 배운 모양 ${r.taught} · 고친 답은 같은 파일에 다음부터 자동 적용 (GitHub 반영은 매일 자동)`; b.textContent = '다른 사람 기록 검사·학습'; }).finally(() => { b.disabled = false; }); };
     return box;
   }
 
-  root.AIHelp = { init, state, improve, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { init, state, improve, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
 })(typeof window !== 'undefined' ? window : globalThis);

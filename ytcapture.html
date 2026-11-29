@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 02:52">
+<meta name="sooho-upgrade" content="2026-11-30 02:55">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -239,6 +239,7 @@
           <thead><tr><th>항목</th><th id="v4StyleHead">스타일<br>적용</th><th>글자체</th><th>크기</th><th>굵기</th><th>색</th></tr></thead>
           <tbody>
             <tr><th>오선지<br><span class="muted" style="font-weight:400;font-size:12px">(줄·마디선)</span></th><td><input type="checkbox" id="staffEng"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 오선지(타브 줄)와 마디선을 지우고 깔끔하게 새로 그려요</td></tr>
+            <tr><th>진하기 고르게</th><td><input type="checkbox" id="evenInk"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 원본 캡처에서 연하게 찍힌 부분만 진하게 해서 전체 진하기를 일정하게 맞춰요</td></tr>
             <tr><th>TAB 숫자</th><td><input type="checkbox" id="tabEng"></td><td class="na">—</td>
               <td><input type="range" id="tabSize" min="60" max="300" step="10" value="100"><output id="tabSizeV">100%</output></td>
               <td><select id="tabWeight"><option value="400">보통</option><option value="700" selected>굵게</option><option value="900">아주 굵게</option></select></td>
@@ -2970,7 +2971,7 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.3"></script>
-<script src="score-v4.js?v=4.4.8"></script>
+<script src="score-v4.js?v=4.4.9"></script>
 <script src="learn.js?v=7"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
@@ -3322,6 +3323,7 @@ function scHeaderEnd(a,b,w,h){
     STY_IDS.forEach(function(id){
       var e=$(id); e.checked=lsGet(id,false)===true;
       e.addEventListener('change',function(){ lsSet(id,e.checked); dimRow(e); syncAll(); prev(); }); dimRow(e); });
+    (function(){ var e=$('evenInk'); if(!e) return; e.checked=lsGet('evenInk',false)===true; dimRow(e); e.addEventListener('change',function(){ lsSet('evenInk',e.checked); dimRow(e); prev(); }); })();
     if($('styleAll')) $('styleAll').addEventListener('change',function(){
       var on=this.checked; this.indeterminate=false;
       STY_IDS.forEach(function(id){ var e=$(id); e.checked=on; lsSet(id,on); dimRow(e); });
@@ -3644,6 +3646,22 @@ function scHeaderEnd(a,b,w,h){
     if(n){ cx.putImageData(sd,0,0); sh.blob=null; }
     if(!left) sh.cmask=null;
   }
+  /* 진하기만 다른 같은 줄인지: 흰 바탕이 아닌 화소(연한 회색 포함)를 잉크로 보고, 한쪽 잉크가 다른 쪽 잉크 근처(±2화소)에 없으면 다름으로 셈.
+     위아래·좌우로 조금 밀어 가며 가장 잘 맞는 자리에서 다른 화소가 0.6% 미만이면 같은 줄. newDarker = 새 장이 더 진함 */
+  function fadeDup(pd,nd,w,h){
+    var A=new Uint8Array(w*h),B=new Uint8Array(w*h),i,p,sa=0,sb=0,na=0,nb=0,la,lb;
+    for(i=0,p=0;i<w*h;i++,p+=4){ la=(pd[p]*77+pd[p+1]*150+pd[p+2]*29)>>8; lb=(nd[p]*77+nd[p+1]*150+nd[p+2]*29)>>8; if(la<232){A[i]=1;na++;sa+=255-la;} if(lb<232){B[i]=1;nb++;sb+=255-lb;} }
+    if(na<w*h*0.004||nb<w*h*0.004) return null;
+    if(Math.abs(sa-sb)<Math.max(sa,sb)*0.06) return null;          // 진하기가 비슷하면 여기서 다루지 않음(위 검사 몫)
+    function near(M,x,y){ for(var yy=y-2;yy<=y+2;yy++) for(var xx=x-2;xx<=x+2;xx++) if(M[yy*w+xx]) return 1; return 0; }
+    var best=1;
+    for(var dy=-6;dy<=6;dy+=2) for(var dx=-6;dx<=6;dx+=2){
+      var diff=0,n=0;
+      for(var y=10;y<h-10;y+=2) for(var x=10;x<w-10;x+=2){ n++; var a=A[(y+dy)*w+x+dx], b=B[y*w+x]; if(a===b) continue; if(a?!near(B,x,y):!near(A,x+dx,y+dy)) diff++; }
+      if(n&&diff/n<best) best=diff/n; if(best<0.002) break;
+    }
+    return best<0.006?{newDarker:sb>sa}:null;
+  }
   function addShot(img,t,w,h){
     /* 바로 앞 장과 거의 같은 그림이면 중복으로 보고 건너뜀 (같은 줄이 두 번 잡히는 것 방지) */
     var prev=S.shots[S.shots.length-1];
@@ -3659,6 +3677,14 @@ function scHeaderEnd(a,b,w,h){
         if(n&&diff/n<best) best=diff/n;
       }
       if(best<0.008) return;   /* 바로 앞 장과 같은 줄 → 중복 */
+      /* 같은 줄인데 진하기만 다른 경우(화면이 서서히 나타나는 중에 한 번, 다 나타난 뒤 한 번 찍힘): 잉크 자리(연해도 잉크)로 비교해서 같으면 중복. 더 진한 쪽을 남김 */
+      var fd=fadeDup(pd,nd,w,h);
+      if(fd){
+        if(fd.newDarker){ var o2=new ImageData(new Uint8ClampedArray(nd),w,h); prev.canvas.getContext('2d').putImageData(o2,0,0); prev.cmask=null; prev.mask=null; prev.blob=null; prev.t=t;
+          var b2=detectBars(o2.data,w,h); if(b2&&S.scrollHead)b2.head=S.scrollHead+1; prev.bars=b2; prev.pieces=measurePieces(b2,w); prev.staffCol=b2?findStaffCol(o2.data,w,h,b2):null; S.shotVer=(S.shotVer||0)+1; }
+        try{var lab=prev.canvas.parentNode&&prev.canvas.parentNode.querySelector('p.t');if(lab&&lab.textContent.indexOf('연한 장')<0)lab.textContent+='  · 같은 줄의 연한 장은 버림 ✓';}catch(e){}
+        return;
+      }
     }
     var bars=detectBars(img.data,w,h);
     if(bars&&S.scrollHead){bars.head=S.scrollHead+1;}
@@ -3956,7 +3982,7 @@ function scHeaderEnd(a,b,w,h){
     S.pageMap=map;
     return pages;
   }
-  function keyNow(){ return [$('solfaAll')&&$('solfaAll').checked,$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['staffEng','tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
+  function keyNow(){ return [$('solfaAll')&&$('solfaAll').checked,$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['evenInk','staffEng','tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
 
   // V3 is a separate recognition pipeline. Never alter the capture canvas.
   function v3PdfRaster(p){
@@ -5150,7 +5176,7 @@ function scHeaderEnd(a,b,w,h){
     var E2=JSON.parse(JSON.stringify(((S.v3Edits[S.v3Layout]||{})[i])||[]));
     if(items&&items.length)planMulti(q,items,m2,E2,false);
     var rc=q.result.canvas,mk=rc.width/q.model.w,res;
-    try{res=window.ScoreV4.render(m2,{first:i===0,k:mk,styles:v4Styles(),edits:E2,src:q.src,keep:v4Keep()});}catch(e){return null;}
+    try{res=window.ScoreV4.render(m2,{first:i===0,k:mk,styles:v4Styles(),edits:E2,src:q.src,keep:v4Keep(),even:$('evenInk').checked});}catch(e){return null;}
     var cv=res.canvas,G=padGap(q.model,(rb[1]+rb[3])/2/mk)*mk,x0=Math.max(0,rb[0]-G),y0=Math.max(0,rb[1]-G),x1=Math.min(cv.width,rb[2]+G),y1=Math.min(cv.height,rb[3]+G),w=x1-x0,h=y1-y0;
     var out=document.createElement('canvas'),kk=Math.min(560/w,240/h,6);out.width=Math.max(1,Math.round(w*kk));out.height=Math.max(1,Math.round(h*kk));
     var x=out.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,out.width,out.height);x.imageSmoothingQuality='high';x.drawImage(cv,x0,y0,w,h,0,0,out.width,out.height);
@@ -5426,7 +5452,7 @@ function scHeaderEnd(a,b,w,h){
           setStatus('V4 벡터 악보 새로 쓰기 '+(i+1)+' / '+items.length,94+3*(i+1)/items.length);
           var edits=(S.v3Edits[layout]||{})[i]||[];
           // Never fall back to the source image. A rendering error stops the export.
-          q.result=eng.render(q.model,{first:i===0,tempo:bpm,k:k,styles:styles,edits:edits,solfa:marks&&marks[i],src:q.src,keep:v4Keep()});
+          q.result=eng.render(q.model,{first:i===0,tempo:bpm,k:k,styles:styles,edits:edits,solfa:marks&&marks[i],src:q.src,keep:v4Keep(),even:$('evenInk').checked});
           q.validation=eng.validate(q.model);
           out.push(q.result.canvas);
         });});
@@ -5584,7 +5610,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.8 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.9 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;
@@ -5616,7 +5642,7 @@ function scHeaderEnd(a,b,w,h){
       setStatus('⚠ 엔진으로 다시 그리기가 꺼져 있어서 이 설정은 적용되지 않아요. 빨간 칸의 [엔진 켜기]를 누르세요'); $('engOff').scrollIntoView({block:'center',behavior:'smooth'}); return; }
     clearTimeout(pvTimer); pvTimer=setTimeout(refreshPreview,600); }
   ['safeMusic','tabSize','tabWeight','tabColor','tabEng','chordFont','chordSize','chordWeight','chordColor','chordEng','lyricFont','lyricSize','lyricWeight','lyricColor','lyricEng',
-   'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','staffEng','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist','solfaAll'].forEach(function(id){
+   'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','staffEng','evenInk','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist','solfaAll'].forEach(function(id){
     var e=$(id); if(!e) return; e.addEventListener('change',schedulePreview); if(e.type==='range') e.addEventListener('input',schedulePreview); });
   $('lyricFix').addEventListener('change',schedulePreview);
   function fbNote(){
@@ -6047,7 +6073,7 @@ function scHeaderEnd(a,b,w,h){
     });
   }
 
-  window.__yt={S:S,buildOutputs:buildOutputs,saveLast:saveLast};
+  window.__yt={S:S,buildOutputs:buildOutputs,saveLast:saveLast,addShot:addShot};
   /* PC 버전 코드 복사 */
   document.querySelectorAll('button[data-copy]').forEach(function(b){
     b.addEventListener('click',function(){

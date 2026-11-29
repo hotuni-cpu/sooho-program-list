@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.8', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.9', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -109,13 +109,24 @@ function tie(ctx,b,dir,G,style){let x=b[0],X=b[2],y=dir<0?b[3]:b[1],h=Math.max(G
 function flag(ctx,t,G,sty){let w=G*.62*sty.scale,h=G*1.16*sty.scale,dir=-t.dir;for(let n=0;n<t.n;n++){ctx.save();ctx.translate(t.x,t.y+dir*n*G*.39*sty.scale);ctx.scale(w,h*dir);ctx.fillStyle=sty.color;ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(.12,.24,.98,.30,.98,.63);ctx.bezierCurveTo(.98,.80,.84,.96,.70,1);ctx.bezierCurveTo(.87,.70,.59,.52,.36,.40);ctx.lineTo(0,.28);ctx.closePath();ctx.fill();if(sty.weight>=700){ctx.strokeStyle=sty.color;ctx.lineWidth=sty.weight>=900?.07:.035;ctx.stroke();}ctx.restore();}}
 function tempoDraw(ctx,b,val,G,sty){let x=b[0],y=cy(b)+G*.25,rx=G*.28*sty.scale,ry=G*.19*sty.scale;ctx.save();ctx.fillStyle=sty.color;ctx.beginPath();ctx.ellipse(x+rx,y,rx,ry,-.30,0,Math.PI*2);ctx.fill();ctx.fillRect(x+rx*1.72,y-G*1.22*sty.scale,Math.max(.8,G*.085),G*1.27*sty.scale);ctx.restore();text(ctx,'= '+(val||'?'),x+rx*2.7,y-G*.20,G*.95*sty.scale,sty.weight,'Arial,sans-serif',sty.color,'left');}
 function sty(s,def={}){return {scale:clamp(+s?.scale||1,.6,3),weight:+s?.weight||def.weight||400,color:s?.color||'#111',font:s?.font||def.font||'Arial,sans-serif'};}
+function evenInk(src,w,h,G){let c=document.createElement('canvas');c.width=w;c.height=h;let x=c.getContext('2d',{willReadFrequently:true});x.fillStyle='#fff';x.fillRect(0,0,w,h);x.drawImage(src,0,0,w,h);let im=x.getImageData(0,0,w,h),d=im.data,T=Math.max(16,Math.round(G*2.5)),nx=Math.ceil(w/T),ny=Math.ceil(h/T),dk=new Float32Array(nx*ny).fill(-1),hist=new Uint32Array(256);
+for(let ty=0;ty<ny;ty++)for(let tx=0;tx<nx;tx++){hist.fill(0);let n=0,ink=0;for(let y=ty*T;y<Math.min(h,ty*T+T);y++)for(let xx=tx*T;xx<Math.min(w,tx*T+T);xx++){let p=(y*w+xx)*4,L=(d[p]*77+d[p+1]*150+d[p+2]*29)>>8;hist[L]++;n++;if(L<235)ink++;}if(ink<Math.max(3,n*.004))continue;let need=Math.max(2,ink*.12),acc=0,v=0;for(;v<256;v++){acc+=hist[v];if(acc>=need)break;}if(v<228)dk[ty*nx+tx]=v;}
+let vs=Array.from(dk).filter(v=>v>=0).sort((a,b)=>a-b);if(vs.length<2)return c;let D=vs[Math.floor(vs.length*.25)];if(vs[vs.length-1]-D<12)return c;
+for(let i=0;i<dk.length;i++)if(dk[i]<0||dk[i]<D+12)dk[i]=D;
+let at=(tx,ty)=>dk[Math.max(0,Math.min(ny-1,ty))*nx+Math.max(0,Math.min(nx-1,tx))];
+for(let y=0;y<h;y++){let fy=(y+.5)/T-.5,ty=Math.floor(fy),wy=fy-ty;for(let xx=0;xx<w;xx++){let fx=(xx+.5)/T-.5,tx=Math.floor(fx),wx=fx-tx,loc=(at(tx,ty)*(1-wx)+at(tx+1,ty)*wx)*(1-wy)+(at(tx,ty+1)*(1-wx)+at(tx+1,ty+1)*wx)*wy;if(loc<D+6)continue;let f=Math.min(6,(255-D)/Math.max(8,255-loc)),p=(y*w+xx)*4;if(d[p]>250&&d[p+1]>250&&d[p+2]>250)continue;d[p]=Math.max(0,255-(255-d[p])*f);d[p+1]=Math.max(0,255-(255-d[p+1])*f);d[p+2]=Math.max(0,255-(255-d[p+2])*f);}}
+x.putImageData(im,0,0);return c;}
 function render(m,opt={}){let k=Math.max(1,Math.min(opt.k||3,Math.sqrt(8000000/(m.w*m.h)))),out=document.createElement('canvas');out.width=Math.round(m.w*k);out.height=Math.round(m.h*k);let ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);ctx.setTransform(k,0,0,k,0,0);
 /* 원본 캡처 쓰기(2026-11-29 수호 요청: 「항목이 적용 안 됐을 때는 원본 캡처를 사용」): opt.src(원본 그림)와 opt.keep({tab,chord,lyric,sym,rhythm,time} 중 true = 스타일 적용 안 함)이 오면
    원본 그림을 바탕에 깔고, 스타일을 적용한 항목만 그 자리를 지우고 새로 그린다. 적용 안 한 항목은 원본 그대로 남는다. */
-let KP=opt.src?(opt.keep||{}):{},base=!!opt.src&&Object.keys(KP).some(q=>KP[q]);if(base){try{ctx.imageSmoothingQuality='high';ctx.drawImage(opt.src,0,0,m.w,m.h);}catch(e){base=false;KP={};}}
+let KP=opt.src?(opt.keep||{}):{},base=!!opt.src&&Object.keys(KP).some(q=>KP[q]);let SRC=opt.src;
+/* 진하기 고르게(V4.4.9, 사용자 요구: 「연한 부분만 진하게, 전체 진하기를 일정하게」): opt.even 이면 원본 캡처를 칸으로 나눠 칸마다 가장 진한 잉크 밝기를 재고,
+   보통 칸보다 연한 칸만 그만큼 진하게 당긴다(흰 바탕은 그대로, 이미 진한 곳은 그대로). */
+if(base&&opt.even){try{SRC=evenInk(opt.src,m.w,m.h,(m.staves[0]&&m.staves[0].gap)||Math.max(8,m.h/14));}catch(e){SRC=opt.src;}}
+if(base){try{ctx.imageSmoothingQuality='high';ctx.drawImage(SRC,0,0,m.w,m.h);}catch(e){base=false;KP={};}}
 /* 오선지 새로 그리기(V4.4.8, 사용자 요구: 「항목에 오선지 — 오선지 부분을 깔끔하게 새로 그리기」): 원본 캡처를 바탕에 쓸 때 keep.staff 가 꺼져 있으면
    줄(타브 줄)과 마디선만 지우고 또렷하게 다시 긋는다. 줄 위아래에 다른 잉크(숫자·기둥·쉼표·붙임줄)가 있는 칸과 숫자 상자 안은 건드리지 않는다. */
-if(base&&!KP.staff){try{let tc=document.createElement('canvas');tc.width=m.w;tc.height=m.h;let tx=tc.getContext('2d',{willReadFrequently:true});tx.fillStyle='#fff';tx.fillRect(0,0,m.w,m.h);tx.drawImage(opt.src,0,0,m.w,m.h);let px=tx.getImageData(0,0,m.w,m.h).data,dark=(x,y)=>x>=0&&y>=0&&x<m.w&&y<m.h&&(px[(y*m.w+x)*4]*.299+px[(y*m.w+x)*4+1]*.587+px[(y*m.w+x)*4+2]*.114)<185,n=0;
+if(base&&!KP.staff){try{let tc=document.createElement('canvas');tc.width=m.w;tc.height=m.h;let tx=tc.getContext('2d',{willReadFrequently:true});tx.fillStyle='#fff';tx.fillRect(0,0,m.w,m.h);tx.drawImage(SRC,0,0,m.w,m.h);let px=tx.getImageData(0,0,m.w,m.h).data,dark=(x,y)=>x>=0&&y>=0&&x<m.w&&y<m.h&&(px[(y*m.w+x)*4]*.299+px[(y*m.w+x)*4+1]*.587+px[(y*m.w+x)*4+2]*.114)<185,n=0;
 for(let s of m.staves){let G=s.gap,th=Math.max(.65,G*.065),pad=Math.max(2,Math.round(G*.2)),X0=Math.ceil(s.x0),X1=Math.floor(s.x1),bars=[],hb=s.header&&s.header.tab&&s.header.tab.box,
 // 마디선 조각을 숫자 1로 잘못 읽은 것(아주 좁고 마디선 위)은 숫자로 치지 않음
 dig=m.digits.filter(d=>!d.reject&&d.box&&!(d.box[2]-d.box[0]<=Math.max(2,G*.2)&&s.bars.some(x=>Math.abs(x-(d.box[0]+d.box[2])/2)<=Math.max(2,G*.2))));

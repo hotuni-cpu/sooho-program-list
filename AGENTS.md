@@ -29,6 +29,7 @@
 - 모든 질문·답(답한 AI 이름 포함)·주인/사용자 고침(ScoreLearn.logAnswer)·메모는 db `journal/` 에 남는다(주인만 쓰기). Claude 밖(GitHub 웹사이트)에서는 이 기기 localStorage 에 남기고 [기록 내보내기]→claude.ai 에서 [기록 가져오기]로 합친다.
 - 곡 메모(「AI에게 알려 줄 것·요청」)는 기록되고 그 곡 질문에 함께 전달된다.
 - 두 번 실수하지 않기: 악보 그림마다 지문(32x32 평균 해시+비율)을 만들고, AI(주인 실시간·검사)가 정한 답을 db `fixes/<지문>`(자리 x,y 비율 + 숫자)에 저장. 같은 파일이 다시 들어오면 인식 직후 그 자리에 그대로 적용(AI 에 다시 묻지 않음). 숫자 모양은 ScoreLearn(db shapes)에 학습.
+- 예약 작업(2026-11-29 수호 허락): 「수호 프로그램 학습 반영·인식 개선」이 매일 새벽 4:17(한국 시간) 새 작업 창에서 돌며 아래 GitHub 반영과 journal 기반 엔진 수정(시험 먼저, bench 가 떨어지면 되돌림)을 한다.
 - GitHub 반영: 매일 Claude(예약 작업)가 db 의 shapes·state·fixes 를 꺼내 `node tools/build-learned.js <꺼낸폴더>` 로 `learned.json`(모양·가사 글자 교정 규칙·그린 기호, 가사 문장·곡 기록 제외)과 `learned-fixes.json`(지문별 고친 답)을 만들어 main 에 올린다. GitHub 웹사이트에서 여는 사람도 이 두 파일을 불러와 같은 답을 받는다.
 - 아티팩트 권한: sample(images), user, db 규칙 [루트 읽기 view·쓰기 owner, usage 읽기·쓰기 owner, usage/{self} 읽기·쓰기 view]. API 키는 코드에 넣지 않는다.
 - 악보 보관함(2026-11-29): 인식한 모든 악보의 원본 그림과 변환 결과를 같이 보관(기기 IndexedDB sooho-archive + 주인 클라우드 data/users/<id>/archive/items, 저장소에는 올리지 않음). 프로그램 시작 때 startup 이 엔진이 바뀐 악보를 다시 읽어 비교하고, 주인의 Claude 가 있으면 원본과 비교해 고친 답을 남긴다.

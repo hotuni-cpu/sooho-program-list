@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 23:10">
+  <meta name="sooho-upgrade" content="2026-11-29 23:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -985,13 +985,17 @@ body { font-size: 13px; }
     <p class="hint" style="margin:2px 0 0">둘 다 켜면 가사 아래(2절 자리)에 빨간 계이름이 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     <div id="micBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #c9d8ee;border-radius:10px;background:#f6f9ff">
       <label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="chkMic"> 🎤 소리를 듣고 커서 움직이기 <span id="micDot" aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#c5cbd6"></span></label>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 0 26px">
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkMicPlay"> 소리가 나면 움직이기(다시 재생)</label>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkMicStop"> 소리가 끊기면 5초 뒤 그 자리로 돌아가 멈추기(정지)</label>
+      </div>
       <div class="row" style="margin:6px 0 0">
         <label for="rngMic">마이크 민감도</label>
         <input type="range" id="rngMic" min="1" max="10" step="1" value="5">
         <output class="val" id="outMic" for="rngMic">5</output>
       </div>
       <div aria-hidden="true" style="height:8px;border-radius:4px;background:#e3e8f1;overflow:hidden;margin:6px 0 0;position:relative"><div id="micBar" style="height:100%;width:0;background:#4a7bd0"></div><div id="micThr" style="position:absolute;top:0;bottom:0;width:2px;background:#d32f2f;left:0"></div></div>
-      <p class="hint" id="micMsg" style="margin:4px 0 0">PC 등에서 곡을 틀고 연습할 때 써요. 소리가 나면 커서가 움직이고(뷰어는 소리를 내지 않아요), 소리가 5초 동안 없으면 소리가 끊긴 자리로 돌아가 멈춰요. 다시 소리가 나면 그 자리부터 움직여요.</p>
+      <p class="hint" id="micMsg" style="margin:4px 0 0">PC 등에서 곡을 틀고 연습할 때 써요. 소리가 나면 커서가 움직이고(뷰어는 소리를 내지 않아요), 소리가 5초 동안 없으면 소리가 끊긴 자리로 돌아가 멈춰요. 다시 소리가 나면 그 자리부터 움직여요. 움직이기(다시 재생)와 멈추기(정지)는 아래에서 따로 켜고 끌 수 있어요.</p>
     </div>
     <div id="sndBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #e0d8c0;border-radius:10px;background:#fffdf5">
       <b>🎚 기타프로 파일로 만들 때 쓸 소리</b>
@@ -8511,7 +8515,12 @@ const GPV_BOOST = (() => {
    * 소리가 5초 동안 없으면 소리가 끊긴 그 자리로 돌아가 멈춘다. 다시 소리가 나면 그 자리부터 움직인다. */
   function setupMicFollow() {
     const chk = $('chkMic'), rng = $('rngMic'), msg = $('micMsg'), dot = $('micDot'), bar = $('micBar'), thrEl = $('micThr');
-    const HELP = msg.textContent, QUIET_MS = 5000;
+    const HELP = msg.textContent, QUIET_MS = 5000, chkPlay = $('chkMicPlay'), chkStop = $('chkMicStop');
+    // 정지·다시 재생은 따로 켜고 끈다 (둘 다 처음엔 켜짐)
+    [[chkPlay, 'gpv.micPlay'], [chkStop, 'gpv.micStop']].forEach(([c, k]) => {
+      try { c.checked = localStorage.getItem(k) !== '0'; } catch (e) { c.checked = true; }
+      c.addEventListener('change', () => { try { localStorage.setItem(k, c.checked ? '1' : '0'); } catch (e) { /* ignore */ } });
+    });
     const M = { on: false, stream: null, ctx: null, an: null, buf: null, timer: 0, floor: -70, loud: 0, moving: false, lastLoud: 0, stopTick: 0, ended: false, sens: 5 };
     try { const v = +localStorage.getItem('gpv.micSens'); if (v >= 1 && v <= 10) M.sens = v; } catch (e) { /* ignore */ }
     rng.value = String(M.sens); $('outMic').textContent = String(M.sens);
@@ -8531,29 +8540,33 @@ const GPV_BOOST = (() => {
     function feed(db, now) {
       if (!M.on) return;
       now = now == null ? performance.now() : now;
+      const playing = !!S.playing;
       const thr = Math.max(-62, M.floor + margin()), isLoud = db > thr;
       // 주변 소리 크기: 조용할 때만 천천히 따라 올라가고, 내려가는 것은 바로 따른다
-      if (db < M.floor) M.floor = db; else if (!isLoud && !M.moving) M.floor = Math.min(db, M.floor + 0.05);
+      if (db < M.floor) M.floor = db; else if (!isLoud && !playing) M.floor = Math.min(db, M.floor + 0.05);
       bar.style.width = pct(db) + '%'; thrEl.style.left = pct(thr) + '%';
       M.loud = isLoud ? M.loud + 1 : 0;
-      dot.style.background = isLoud ? '#2e7d32' : M.moving ? '#f9a825' : '#c5cbd6';
-      if (S.mode === 'doc' || !S.score) return;
-      if (M.moving && !CLK.silent) { M.moving = false; M.ended = !S.playing; }   // 직접 멈췄거나 곡이 끝남
+      dot.style.background = isLoud ? '#2e7d32' : playing ? '#f9a825' : '#c5cbd6';
+      if (S.mode === 'doc' || !S.score) { M.was = false; return; }
+      // 직접 재생을 눌렀으면 그때부터 5초를 센다. 직접 멈췄거나 곡이 끝났으면, 한 번 조용해진 뒤에야 소리로 다시 시작한다
+      if (playing && !M.was) { M.lastLoud = now; M.stopTick = S.lastTick; }
+      if (!playing && M.was && !M.byMic) M.ended = isLoud;
+      M.byMic = false; M.was = playing; M.moving = playing;
       if (isLoud) {
-        if (M.moving) { M.lastLoud = now; M.stopTick = S.lastTick; }
-        else if (M.loud >= 3 && !S.playing && !M.ended) {
+        if (playing) { M.lastLoud = now; M.stopTick = S.lastTick; }
+        else if (chkPlay.checked && M.loud >= 3 && !M.ended) {
           silentStart(S.lastTick);
-          if (CLK.silent) { M.moving = true; M.lastLoud = now; M.stopTick = S.lastTick; say('🎤 소리가 들려서 커서가 움직이고 있어요.'); }
+          if (CLK.silent) { M.was = M.moving = true; M.lastLoud = now; M.stopTick = S.lastTick; say('🎤 소리가 들려서 커서가 움직이고 있어요.'); }
         }
       } else {
-        if (M.ended) M.ended = false;                    // 곡이 끝난 뒤에는 한 번 조용해져야 다시 시작
-        if (M.moving && now - M.lastLoud >= QUIET_MS) {
-          M.moving = false;
-          silentStop();
+        if (M.ended) M.ended = false;
+        if (playing && chkStop.checked && now - M.lastLoud >= QUIET_MS) {
+          M.byMic = true; M.was = M.moving = false;
+          if (CLK.silent) silentStop(); else { try { S.api.pause(); } catch (e) { /* ignore */ } }
           seekTick(M.stopTick, false);
           const pp = pageForTick(M.stopTick); if (pp != null) showPage(pp);
           drawCursor(M.stopTick); updatePlayhead(M.stopTick); updateTransportText();
-          say('🎤 소리가 5초 동안 없어서, 소리가 끊긴 자리로 돌아가 멈췄어요. 다시 소리가 나면 여기부터 움직여요.');
+          say('🎤 소리가 5초 동안 없어서, 소리가 끊긴 자리로 돌아가 멈췄어요.' + (chkPlay.checked ? ' 다시 소리가 나면 여기부터 움직여요.' : ' 재생을 누르면 여기부터 움직여요.'));
         }
       }
     }
@@ -8579,7 +8592,7 @@ const GPV_BOOST = (() => {
         if (!quiet) { const t = micError(e); say('🎤 ' + t, true); toast(t, 6000); }
         return false;
       }
-      M.on = true; M.floor = -70; M.loud = 0; M.moving = false; M.ended = false;
+      M.on = true; M.floor = -70; M.loud = 0; M.moving = false; M.ended = false; M.was = !!S.playing; M.byMic = false; M.lastLoud = performance.now(); M.stopTick = S.lastTick || 0;
       M.timer = setInterval(tick, 50);
       chk.checked = true;
       try { localStorage.setItem('gpv.mic', '1'); } catch (e) { /* ignore */ }
@@ -8589,7 +8602,7 @@ const GPV_BOOST = (() => {
     }
     function stop(user) {
       if (M.timer) { clearInterval(M.timer); M.timer = 0; }
-      if (M.moving && CLK.silent) silentStop();
+      if (M.on && CLK.silent) silentStop();
       M.moving = false; M.on = false;
       try { if (M.stream) M.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* ignore */ }
       try { if (M.ctx) M.ctx.close(); } catch (e) { /* ignore */ }

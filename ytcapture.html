@@ -119,7 +119,7 @@
 </style></head><body>
 <div class="wrap">
   <a class="back" href="index.html">← 프로그램 리스트</a>
-  <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">V4.3.3</small></h1>
+  <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">V4.3.4</small></h1>
   <p class="lead">받아 둔 악보 영상을 넣고 <b>악보로 전환</b>을 누르면, 아래쪽 악보가 바뀔 때마다 캡처해서 긴 악보와 PDF로 만들어요.</p>
 
   <section class="card yt" id="ytCard">
@@ -3951,6 +3951,42 @@ function scHeaderEnd(a,b,w,h){
     if(t.guess&&t.score>=.70&&t.margin>=.065&&(!raw||raw[0]===t.guess[0]))return t.guess;
     return '';
   }
+  // Read the entire lyric line with uniform optical spacing. Keep source boxes for rendering.
+  function lyricChars(v){return String(v||'').normalize('NFC').replace(/\s+/g,'');}
+  function lyricPacked(src,ts){
+    var h=Math.max(1,...ts.map(function(t){return t.box[3]-t.box[1]+1;})),k=Math.max(1,Math.min(8,Math.ceil(56/h))),gap=Math.max(3,Math.round(h*k*.14)),pad=16,slots=[],x=pad;
+    var c=document.createElement('canvas');
+    ts.forEach(function(t){var b=t.box,ww=Math.max(1,b[2]-b[0]+1)*k;slots.push({left:x,right:x+ww,box:b});x+=ww+gap;});
+    if(x>12000)return null;c.width=x+pad;c.height=h*k+2*pad;var ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.imageSmoothingQuality='high';
+    slots.forEach(function(a){var b=a.box,bh=b[3]-b[1]+1;ctx.drawImage(src,b[0],b[1],b[2]-b[0]+1,bh,a.left,pad+(h-bh)*k,a.right-a.left,bh*k);});
+    return {canvas:c,slots:slots};
+  }
+  function lyricSymbols(data){
+    if(Array.isArray(data.symbols)&&data.symbols.length)return data.symbols;
+    var out=[];(data.blocks||[]).forEach(function(b){(b.paragraphs||[]).forEach(function(p){(p.lines||[]).forEach(function(l){(l.words||[]).forEach(function(w){(w.symbols||[]).forEach(function(z){out.push(z);});});});});});return out;
+  }
+  function lyricMap(data,slots,ts){
+    var full=lyricChars(data.text),parts=slots.map(function(){return '';});
+    if(!/[가-힣]/.test(full)||Number(data.confidence)<50)return null;
+    var symbols=lyricSymbols(data).filter(function(z){return z.bbox&&lyricChars(z.text);}).sort(function(a,b){return a.bbox.x0-b.bbox.x0;});
+    if(symbols.length){
+      symbols.forEach(function(z){var mid=(z.bbox.x0+z.bbox.x1)/2,best=-1,dist=Infinity;slots.forEach(function(a,i){var d=Math.max(a.left-mid,mid-a.right,0);if(d<dist){dist=d;best=i;}});if(best>=0)parts[best]+=lyricChars(z.text);});
+      if(parts.join('')===full)return parts;
+    }
+    // Without position data, use only a length-preserving assignment; never guess an empty slot.
+    var counts=ts.map(function(t){return Array.from(lyricChars(t.value)).length;});
+    var letters=Array.from(full);if(counts.some(function(n){return !n;})||counts.reduce(function(a,b){return a+b;},0)!==letters.length)return null;
+    var at=0;return counts.map(function(n){var v=letters.slice(at,at+n).join('');at+=n;return v;});
+  }
+  function lyricLineOCR(w,q,ts){
+    var pack=lyricPacked(q.src,ts);if(!pack)return Promise.resolve();
+    return w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'7',preserve_interword_spaces:'0'}).then(function(){return w.recognize(pack.canvas,{}, {text:true,blocks:true});}).then(function(r){
+      var parts=lyricMap(r.data,pack.slots,ts);if(!parts)return;
+      ts.forEach(function(t,i){var v=parts[i],old=lyricChars(t.value);if(!v||!/[가-힣]/.test(v)||t.confirmed)return;
+        if(!old||Number(r.data.confidence)>=Math.max(55,(t.ocrConfidence||0)-5)){t.value=v;t.ocrConfidence=Number(r.data.confidence);t.lineOCR=true;}
+      });
+    });
+  }
   function v4Lyrics(items){
     var ref=$('lyricFix').value.replace(/[^가-힣]/g,'');if(!ref)return;
     var pos=0;items.forEach(function(q){q.model.texts.filter(function(t){return t.kind==='lyric'&&t.value;}).forEach(function(t){
@@ -4581,9 +4617,8 @@ function scHeaderEnd(a,b,w,h){
   }
   // 고친 가사 한 줄을 원래 칸들에 나눠 넣기: 띄어쓰기 수가 칸 수와 같으면 그대로, 아니면 글자 수 비율로
   function splitLyric(text,ts){
-    var n=ts.length,tok=text.trim().split(/\s+/).filter(Boolean);
-    if(n===1)return [text.trim()];
-    if(tok.length===n)return tok;
+    var n=ts.length;
+    if(n===1)return [lyricChars(text)];
     var al=alignPieces(text,ts);if(al)return al;
     var ch=Array.from(text.replace(/\s+/g,'')),wt=ts.map(function(t){var v=Array.from((t.value||'').replace(/\s+/g,'')).length;return v||Math.max(1,Math.round((t.box[2]-t.box[0])/Math.max(4,(t.box[3]-t.box[1])*.9)));});
     var sum=wt.reduce(function(a,b){return a+b;},0),out=[],pos=0;
@@ -4835,7 +4870,7 @@ function scHeaderEnd(a,b,w,h){
             else if(r.alt.as==='draw'){var b=boxOf(it);r.added.draw=addDrawing(m,r.alt.strokes,0,0,padGap(m,(b[1]+b[3])/2));lg.v='(draw)';lg.g=padGap(m,(b[1]+b[3])/2)/m.w;lg.strokes=r.alt.strokes.map(function(st){return {w:st.w,p:st.p.map(function(p){return [Math.round(p[0]/m.w*10000)/10000,Math.round(p[1]/m.h*10000)/10000];})};});}
             L.logAnswer(lg);return;}
           var orig=it.ts.map(function(t){return t.raw||t.lyOrig||t.value||'';}).join(' ');
-          if(v!==r.prefill.trim()){var parts=splitLyric(v,it.ts);it.ts.forEach(function(t,k){t.value=parts[k]||'';});}
+          if(lyricChars(v)!==lyricChars(r.prefill)){var parts=splitLyric(v,it.ts);it.ts.forEach(function(t,k){t.value=parts[k]||'';});}
           L.lyricLearn(orig,v);
           it.ts.forEach(function(t){t.qAsked=true;t.confirmed=true;S.textAns[textKey(it.i,t)]={value:t.value||''};if(t.raw&&t.value)L.lyricRemember(t.raw,t.value);});
           L.logAnswer({k:'lyric',v:v,orig:orig,title:$('title').value,row:it.i+1,y:Math.round(lineY(it)*10000)/10000,pieces:it.ts.map(function(t){return [Math.round((t.box[0]+t.box[2])/2/m.w*10000)/10000,t.value||''];})});
@@ -5231,11 +5266,16 @@ function scHeaderEnd(a,b,w,h){
             return pr.then(function(r){
               if(mode==='chord'){var v=v4Chord(t,r);if(v)t.value=v;return;}
               if(mode==='section'){if(/^[A-Za-z][A-Za-z0-9 -]{0,24}$/.test(r.text)&&r.confidence>=42)t.value=r.text;return;}
-              if(r.confidence>=50&&/[A-Za-z0-9가-힣]/.test(r.text))t.value=r.text;
+              if(r.confidence>=50&&/[A-Za-z0-9가-힣]/.test(r.text)){t.value=r.text;t.ocrConfidence=r.confidence;}
               if(!t.value&&worker!==w)return v4TextRead(w,q.src,t,'normal').then(function(r2){if(r2.confidence>=58&&/[A-Za-z0-9]/.test(r2.text))t.value=r2.text;});
             });
           }).catch(function(e){console.warn('OCR region:',e);});});
-          return p;
+          return p.then(function(){
+            if(!OCR.kor)return;
+            var lp=Promise.resolve();
+            items.forEach(function(q){lyricLines(q.model).forEach(function(l){if(l.ts.length<2)return;lp=lp.then(function(){setStatus('V4 가사 한 줄 문맥 인식 중…',94);return lyricLineOCR(OCR.kor,q,l.ts);}).catch(function(e){console.warn('lyric line OCR:',e);});});});
+            return lp;
+          });
         }).catch(function(){S.v3OcrFailed=true;});
       }).then(function(){v4Lyrics(items);v4TextApply(items);S.v4Cache={key:key,items:items};});
     }
@@ -5376,7 +5416,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.3.3 · '+pg.length+'쪽 · 원본 픽셀 없는 재작성 · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.3.4 · '+pg.length+'쪽 · 원본 픽셀 없는 재작성 · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;

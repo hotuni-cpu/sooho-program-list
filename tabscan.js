@@ -414,8 +414,8 @@
     host.appendChild(box);
     const $ = q => box.querySelector(q), status = t => { $('[data-s]').textContent = t; };
     let last = null;
-    // 계이름 체크: 1·2번이 같은 설정(sooho.solfa)을 씀, 처음엔 꺼짐
-    try { $('[data-solfa]').checked = localStorage.getItem('sooho.solfa') === '1'; } catch (e) { /* 무시 */ }
+    // 계이름 체크: 1·2번이 같은 설정(sooho.solfa)을 씀, 처음엔 켜짐(끄면 꺼짐)
+    try { $('[data-solfa]').checked = localStorage.getItem('sooho.solfa') !== '0'; } catch (e) { $('[data-solfa]').checked = true; }
     $('[data-solfa]').addEventListener('change', e => { try { localStorage.setItem('sooho.solfa', e.target.checked ? '1' : '0'); } catch (er) { /* 무시 */ } });
     const acts = [{ label: '💾 기타프로 파일 저장', run: (tab, bytes, name) => root.TabGP.save(bytes, name).then(r => { status(root.TabGP.savedText(r)); if (opt.viewer !== false) root.TabGP.openInViewer(bytes, name, box); }).catch(e => { if (!e || e.code !== 'declined') throw e; status('저장을 취소했어요.'); }) }].concat(opt.actions || []);
     const btns = acts.map(a => {

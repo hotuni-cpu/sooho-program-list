@@ -56,6 +56,7 @@
   <textarea id="box" rows="1" placeholder="여기에 질문을 써 주세요" aria-label="질문"></textarea>
   <button class="ibtn" id="send" type="submit" aria-label="보내기">➤</button>
 </div></form>
+<script src="resume.js?v=1"></script>
 <script>
 (function () {
   var RULES = '너는 "수호의 프로그램 리스트" 안에 있는 친절한 AI 도우미야. 항상 한국어로, 쉽고 다정하게 답해. ' +
@@ -71,6 +72,21 @@
     var d = document.createElement('div'); d.className = cls; d.textContent = text || '';
     chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d;
   }
+  /* 그전 대화 그대로 다시 시작 (공용 resume.js): 대화 글을 남겼다가 다시 열면 이어서 보여 준다 (사진은 남기지 않음) */
+  var RES = window.SoohoResume;
+  function keep() {
+    if (!RES) return;
+    var log = [].map.call(chat.querySelectorAll('.msg'), function (d) { return { c: d.className.replace(' wait', ''), t: d.textContent }; }).slice(-60);
+    if (!turns.length) { RES.clear('claude'); return; }
+    RES.save('claude', { meta: { turns: turns, log: log } });
+  }
+  if (RES) RES.load('claude').then(function (w) {
+    var m = w && w.meta;
+    if (!m || !m.turns || !m.turns.length || turns.length || busy) return;
+    turns = m.turns;
+    (m.log || []).forEach(function (x) { add(x.c, x.t); });
+    add('note', '지난번 대화를 이어서 보여 드려요. 처음부터 하려면 "새 대화"를 누르세요.');
+  }).catch(function () {});
   function errText(e) {
     switch (e && e.code) {
       case 'not_granted': return '클로드 사용이 허락되지 않았어요. 화면 위의 권한 메뉴에서 허용해 주세요.';
@@ -118,7 +134,7 @@
       if (e && e.code === 'cancelled') add('note', '멈췄어요.');
       else add('note err', errText(e));
       if (!kept || e.code === 'refused') turns.pop();
-    }).then(function () { setBusy(false); ctl = null; chat.scrollTop = chat.scrollHeight; });
+    }).then(function () { setBusy(false); ctl = null; chat.scrollTop = chat.scrollHeight; keep(); });
   }
 
   function fit() { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 160) + 'px'; }
@@ -129,7 +145,7 @@
   form.addEventListener('submit', function (e) { e.preventDefault(); if (busy) { if (ctl) ctl.abort(); } else ask(box.value.trim()); });
   document.querySelectorAll('.chip').forEach(function (c) { c.addEventListener('click', function () { ask(c.textContent); }); });
   document.getElementById('newbtn').addEventListener('click', function () {
-    if (ctl) ctl.abort(); turns = []; chat.textContent = ''; clearPic(); add('note', '새 대화를 시작했어요. 무엇이든 물어보세요!');
+    if (ctl) ctl.abort(); turns = []; chat.textContent = ''; clearPic(); add('note', '새 대화를 시작했어요. 무엇이든 물어보세요!'); if (RES) RES.clear('claude');
   });
   picBtn.addEventListener('click', function () { pic.click(); });
   pic.addEventListener('change', function () {

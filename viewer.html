@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 22:27">
+  <meta name="sooho-upgrade" content="2026-11-29 22:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -948,6 +948,11 @@ body { font-size: 13px; }
       <input type="range" id="rngNote" min="50" max="200" step="10" value="100">
       <output class="val" id="outNote" for="rngNote">100%</output>
     </div>
+    <div class="row" id="lyricRow">
+      <label for="rngLyric">가사 크기</label>
+      <input type="range" id="rngLyric" min="80" max="300" step="10" value="160">
+      <output class="val" id="outLyric" for="rngLyric">160%</output>
+    </div>
     <div class="row">
       <label for="selBars">한 줄에 마디</label>
       <select id="selBars">
@@ -972,8 +977,12 @@ body { font-size: 13px; }
       </div>
     </div>
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
-    <label style="display:flex;align-items:center;gap:8px;margin:10px 0 0;font-weight:600"><input type="checkbox" id="chkSolfa"> 모든 음표에 멜로디 계이름을 <span style="color:#d32f2f">빨간 글씨</span>로 넣기 <span style="font-weight:400;color:#596579">(가사가 없어도 넣어요 · 체크하지 않으면 넣지 않아요)</span></label>
-    <p class="hint" style="margin:2px 0 0">조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가사가 있는 악보에서만 보여요. 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
+    <div style="display:flex;align-items:center;gap:18px;margin:10px 0 0;font-weight:600;flex-wrap:wrap">
+      <span>악보 글자</span>
+      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkLyric"> 가사</label>
+      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkSolfa"> <span style="color:#d32f2f">계이름</span></label>
+    </div>
+    <p class="hint" style="margin:2px 0 0">둘 다 켜면 가사 아래(2절 자리)에 빨간 계이름이 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     <div id="sndBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #e0d8c0;border-radius:10px;background:#fffdf5">
       <b>🎚 기타프로 파일로 만들 때 쓸 소리</b>
       <p class="hint" id="sndNow" style="margin:2px 0 6px"></p>
@@ -1605,9 +1614,11 @@ body { font-size: 13px; }
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
+<script src="resume.js?v=1"></script>
+<script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=1"></script>
 <script src="tabgp.js?v=8"></script>
-<script src="tabscan.js?v=7"></script>
+<script src="tabscan.js?v=8"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -1816,6 +1827,7 @@ const GPV_BOOST = (() => {
 
     const api = new AT.AlphaTabApi(el.at, settings);
     S.api = api;
+    applyLyricSize(lyricSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ }   // 가사 크기
     if (noteSize() !== 1) { applyNoteSize(noteSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ } }   // 기억해 둔 음표 크기
 
     // Load the embedded sound font whenever a synthesizer player becomes ready.
@@ -2354,13 +2366,14 @@ const GPV_BOOST = (() => {
   const SOLFA_MARK = '\u2060';
   const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
   const SOLFA_F = ['도', '레b', '레', '미b', '미', '파', '솔b', '솔', '라b', '라', '시b', '시'];
-  // 체크 설정(sooho.solfa): 1·2번이 같이 씀. 처음엔 꺼짐 → 체크하지 않으면 계이름을 넣지 않음
-  function solfaOn() { try { return localStorage.getItem('sooho.solfa') === '1'; } catch (e) { return false; } }
-  function applySolfa(score) {
+  // 체크 설정(sooho.solfa): 1·2번이 같이 씀. 처음엔 켜짐(2026-11-29 수호 요청: 2절 자리에 빨간 계이름) → 체크를 끄면 넣지 않음
+  function solfaOn() { try { return localStorage.getItem('sooho.solfa') !== '0'; } catch (e) { return true; } }
+  function lyricOn() { try { return localStorage.getItem('gpv.lyricOn') !== '0'; } catch (e) { return true; } }
+  function applySolfa(score, keepLyric) {
     let n = 0;
     const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?$/.test(String(s).trim());
     try {
-      const on = solfaOn();
+      const on = solfaOn(), showLy = keepLyric || lyricOn();
       score.tracks.forEach(t => {
         const beats = [];
         t.staves.forEach(st => st.bars.forEach((bar, bi) => bar.voices.forEach(v => v.beats.forEach(bt => {
@@ -2373,9 +2386,9 @@ const GPV_BOOST = (() => {
           }
           beats.push([bt, bi]);
         }))));
-        const hasLy = beats.some(([bt]) => bt.__ly && String(bt.__ly[0] || '').trim());
+        const hasLy = showLy && beats.some(([bt]) => bt.__ly && String(bt.__ly[0] || '').trim());
         beats.forEach(([bt, bi]) => {
-          let ly = bt.__ly ? bt.__ly.slice() : null;
+          let ly = showLy && bt.__ly ? bt.__ly.slice() : null;   // 가사 체크를 끄면 원래 가사는 그리지 않음(파일에는 그대로)
           const notes = on && bt.notes ? bt.notes.filter(x => !x.isTieDestination) : [];
           if (notes.length) {
             const top = Math.max(...notes.map(x => x.realValue));
@@ -2383,7 +2396,7 @@ const GPV_BOOST = (() => {
               const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
               const s = SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12];
               ly = ly || [];
-              if (hasLy) { if (!ly.length) ly.push(''); ly.splice(1, 0, s); } else ly.unshift(s);
+              if (hasLy) { if (!ly.length || !String(ly[0]).trim()) ly[0] = '\u00a0'; ly.splice(1, 0, s); }   // 가사 없는 박도 계이름은 둘째 줄(2절 자리)에 else ly.unshift(s);
               n++;
             }
           }
@@ -5122,6 +5135,15 @@ const GPV_BOOST = (() => {
       } catch (e) { return null; }
     }
   };
+  // 고른 파일을 가리키기만 하면 나중에 못 읽는 기기가 있어, 내용을 통째로 복사해 넣는다
+  async function rememberLast(files) {
+    try { localStorage.setItem('gpv.lastName', files[0].name); } catch (e) { /* ignore */ }
+    try {
+      const copy = [];
+      for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) });
+      await LAST.put({ at: Date.now(), files: copy });
+    } catch (e) { console.warn('마지막 파일을 기억하지 못했어요', e); }
+  }
   function savePos() {
     if (S.restoreTick != null || S.restoringDoc) return;   // 아직 지난 위치로 가는 중
     if (S.isSample && S.mode !== 'doc') return;
@@ -5131,8 +5153,18 @@ const GPV_BOOST = (() => {
     try { localStorage.setItem('gpv.lastPos', JSON.stringify(pos)); } catch (e) { /* ignore */ }
   }
   async function restoreLast() {
-    const v = await LAST.get();
-    if (!v || !v.files || !v.files.length) return false;
+    let v = await LAST.get();
+    if (!v || !v.files || !v.files.length) {
+      // 이 기기 저장이 비워졌으면(태블릿 앱·저장 공간 정리) Claude 안의 내 악보함에서 마지막 악보를 가져온다
+      if (!S.libLatest) return false;
+      let want = null;
+      try { want = localStorage.getItem('gpv.lastName'); } catch (e) { /* ignore */ }
+      busy('지난번에 보던 악보를 찾는 중…');
+      const got = await Promise.race([S.libLatest(want).catch(() => null), new Promise(r => setTimeout(() => r(null), 25000))]);
+      if (!got || !got.length || S.curFiles) return !!S.curFiles;
+      v = { files: got.map(f => ({ name: f.name, type: f.type, blob: f })) };
+      LAST.put({ at: Date.now(), files: v.files });
+    }
     let pos = null;
     try { pos = JSON.parse(localStorage.getItem('gpv.lastPos') || 'null'); } catch (e) { /* ignore */ }
     const files = v.files.map(f => new File([f.blob], f.name, { type: f.type || '' }));
@@ -5164,7 +5196,7 @@ const GPV_BOOST = (() => {
     if (!restoring) {
       S.restoreTick = null; S.restoringDoc = false;
       try { localStorage.removeItem('gpv.lastPos'); } catch (e) { /* ignore */ }
-      LAST.put({ at: Date.now(), files: files.map(f => ({ name: f.name, type: f.type, blob: f })) });
+      rememberLast(files);
     }
     const pdfs = files.filter(f => fileKind(f) === 'pdf');
     const imgs = files.filter(f => fileKind(f) === 'image');
@@ -5959,6 +5991,15 @@ const GPV_BOOST = (() => {
 
   /* 음표 크기 (2026-11-29): 제목·가사·코드 글자와 마디 폭은 그대로 두고 음표(오선보 글꼴)와 TAB 숫자만 키우거나 줄인다. 기타프로 악보에만 해당 */
   function noteSize() { try { const v = +localStorage.getItem('gpv.noteSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  /* 가사 크기 (2026-11-29): 가사·계이름 글자만 키운다. 처음 값 160% (기본 글자가 너무 작다는 수호 요청) */
+  function lyricSize() { try { const v = +localStorage.getItem('gpv.lyricSize'); return v >= 0.8 && v <= 3 ? v : 1.6; } catch (e) { return 1.6; } }
+  function applyLyricSize(f, render) {
+    const api = S.api; if (!api) return;
+    try {
+      api.settings.display.resources.elementFonts.set(AT.NotationElement.EffectLyrics, AT.model.Font.fromJson((12 * f).toFixed(2) + 'px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif'));
+    } catch (e) { console.warn('가사 크기', e); return; }
+    if (render) { S.layoutReady = false; S.fitPasses = 0; api.updateSettings(); api.render(); }
+  }
   function applyNoteSize(f, render) {
     const api = S.api; if (!api) return;
     try {
@@ -6945,11 +6986,13 @@ const GPV_BOOST = (() => {
     });
     $('btnSndForget').addEventListener('click', () => { Object.keys(window.TabGP.sounds()).forEach(k => window.TabGP.forgetSound(k)); sndShow(); toast('기억한 소리를 지웠어요. 기본 미디 소리로 만들어요.'); });
     if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
-    $('chkSolfa').checked = solfaOn();
-    $('chkSolfa').addEventListener('change', () => {
-      try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
+    $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn();
+    const lyricChanged = () => {
+      try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); localStorage.setItem('gpv.lyricOn', $('chkLyric').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
       if (S.score && S.mode !== 'doc') { applySolfa(S.score); busy('악보를 다시 그리는 중…'); S.api.renderScore(S.score, [S.trackIndex]); }
-    });
+    };
+    $('chkSolfa').addEventListener('change', lyricChanged);
+    $('chkLyric').addEventListener('change', lyricChanged);
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     async function convertToGp(files, save) {
@@ -7097,6 +7140,14 @@ const GPV_BOOST = (() => {
       savePos();
       toast(chkLite.checked ? '가볍게 실행으로 다시 불러와요…' : '보통 실행으로 다시 불러와요…');
       setTimeout(() => location.reload(), 400);
+    });
+    $('rngLyric').value = String(Math.round(lyricSize() * 100)); $('outLyric').textContent = $('rngLyric').value + '%';
+    $('rngLyric').addEventListener('input', () => { $('outLyric').textContent = $('rngLyric').value + '%'; });
+    $('rngLyric').addEventListener('change', () => {
+      const f = Number($('rngLyric').value) / 100;
+      try { localStorage.setItem('gpv.lyricSize', String(f)); } catch (e) { /* ignore */ }
+      if (S.mode === 'doc') { toast('가사 크기는 기타프로 악보에서만 바뀌어요. (PDF·사진은 그림이라 바꿀 수 없어요)', 5000); return; }
+      applyLyricSize(f, true);
     });
     $('rngNote').value = String(Math.round(noteSize() * 100)); $('outNote').textContent = $('rngNote').value + '%';
     $('rngNote').addEventListener('input', () => { $('outNote').textContent = $('rngNote').value + '%'; });
@@ -8170,8 +8221,12 @@ const GPV_BOOST = (() => {
     if (!S.score) return;
     if (!Exp) { toast('이 악보 엔진 버전에서는 GP 저장을 쓸 수 없어요.'); return; }
     let bytes;
+    // 화면에서 가사를 꺼 두었어도 파일에는 원래 가사를 넣는다
+    const hid = !lyricOn();
+    if (hid) applySolfa(S.score, true);
     try { bytes = new Exp().export(S.score, S.api.settings); }
     catch (e) { console.error(e); toast('GP 파일로 바꾸지 못했어요.'); return; }
+    finally { if (hid) applySolfa(S.score); }
     const title = ((S.score.title || '').trim() || S.fileName.replace(/\.[^.]+$/, '') || '악보').replace(/[\\/:*?"<>|]+/g, '_');
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     // Claude 화면 안에서는 저장 창을 통해 내려받는다 (.gp는 zip 형식이라 .zip으로 받고 이름만 바꾸면 된다)
@@ -8372,6 +8427,27 @@ const GPV_BOOST = (() => {
       L.busy = true;
       try {
         busy('악보함에서 여는 중…');
+        const files = await fetchItem(it);
+        busy(null);
+        close();
+        openFiles(files, false, true);
+        try { await col().doc(it.docId).update({ at: Date.now() }); } catch (e) { /* ignore */ }
+      } catch (e) {
+        console.error(e);
+        busy(null);
+        say('"' + it.name + '"을(를) 열지 못했어요. ' + ((e && e.message) || ''), true);
+      } finally { L.busy = false; }
+    }
+    // 다시 켰을 때: 마지막에 보던 악보(이름이 같은 것, 없으면 가장 최근 것)를 악보함에서 가져온다
+    S.libLatest = async want => {
+      if (!(await L.ready)) return null;
+      watch();
+      await Promise.race([L.loaded, new Promise(r => setTimeout(r, 8000))]);
+      const it = (want && L.items.find(x => x.name === want)) || (want ? null : L.items[0]);
+      return it ? fetchItem(it) : null;
+    };
+    async function fetchItem(it) {
+      {
         const files = [];
         for (const pt of it.parts) {
           const res = await fetch('/_blob/' + pt.id);
@@ -8386,15 +8462,8 @@ const GPV_BOOST = (() => {
           } else blob = await res.blob();
           files.push(new File([blob], pt.name || it.name, { type: pt.type || '' }));
         }
-        busy(null);
-        close();
-        openFiles(files, false, true);
-        try { await col().doc(it.docId).update({ at: Date.now() }); } catch (e) { /* ignore */ }
-      } catch (e) {
-        console.error(e);
-        busy(null);
-        say('"' + it.name + '"을(를) 열지 못했어요. ' + ((e && e.message) || ''), true);
-      } finally { L.busy = false; }
+        return files;
+      }
     }
     async function removeItem(it) {
       if (!confirm('"' + it.name + '"을(를) 악보함에서 지울까요? 다른 기기에서도 사라져요.')) return;

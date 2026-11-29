@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 02:37">
+<meta name="sooho-upgrade" content="2026-11-30 02:52">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -238,6 +238,7 @@
         <div class="fo-wrap"><table class="fo-tab">
           <thead><tr><th>항목</th><th id="v4StyleHead">스타일<br>적용</th><th>글자체</th><th>크기</th><th>굵기</th><th>색</th></tr></thead>
           <tbody>
+            <tr><th>오선지<br><span class="muted" style="font-weight:400;font-size:12px">(줄·마디선)</span></th><td><input type="checkbox" id="staffEng"></td><td class="na" colspan="4" style="text-align:left;font-size:13px;color:#596579">체크하면 오선지(타브 줄)와 마디선을 지우고 깔끔하게 새로 그려요</td></tr>
             <tr><th>TAB 숫자</th><td><input type="checkbox" id="tabEng"></td><td class="na">—</td>
               <td><input type="range" id="tabSize" min="60" max="300" step="10" value="100"><output id="tabSizeV">100%</output></td>
               <td><select id="tabWeight"><option value="400">보통</option><option value="700" selected>굵게</option><option value="900">아주 굵게</option></select></td>
@@ -270,7 +271,7 @@
         <textarea id="lyricFix" placeholder="곡 가사를 붙여 넣으면 악보에서 읽은 가사의 틀린 글자를 이 가사로 바로잡아요. 비워 두면 읽은 그대로 쓰는데, 한글은 잘못 읽는 글자가 꽤 있어요." style="height:90px;font:15px/1.5 inherit;font-family:inherit;margin:4px 0 6px"></textarea>
         <div class="muted">V4는 인식한 글자와 기호를 새로 씁니다. 글자 판독이 틀리면 아래 비교 화면에서 교정하세요. 크기·굵기·색을 바꿀 때 인식을 반복하지 않고 다시 그립니다.</div>
       </div>
-      <label class="chk"><input type="checkbox" id="manual">캡처 영역 직접 지정</label>
+      <label class="chk" hidden style="display:none"><input type="checkbox" id="manual">캡처 영역 직접 지정</label>
     </div>
   </section>
 
@@ -2969,7 +2970,7 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.3"></script>
-<script src="score-v4.js?v=4.4.7b"></script>
+<script src="score-v4.js?v=4.4.8"></script>
 <script src="learn.js?v=7"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
@@ -3292,7 +3293,7 @@ function scHeaderEnd(a,b,w,h){
   /* 설정 기억 */
   function lsGet(k,d){try{var v=localStorage.getItem('ytcap_'+k);return v===null?d:JSON.parse(v);}catch(e){return d;}}
   function lsSet(k,v){try{localStorage.setItem('ytcap_'+k,JSON.stringify(v));}catch(e){}}
-  $('rmcol').checked=true; /* 항상 켬 (화면에서 숨김) */ $('manual').checked=lsGet('manual',false);
+  $('rmcol').checked=true; /* 항상 켬 (화면에서 숨김) */ $('manual').checked=false; /* 화면에서 뺌(사용자 요구): 항상 자동으로 영역 찾기 */
   function reEnable(){ if(S.file&&!S.busy){$('go').disabled=false; setStatus('설정이 바뀌었어요. 다시 캡처하려면 [악보로 전환]을 누르세요');} }
   $('rmcol').addEventListener('change',function(){lsSet('rmcol',this.checked);reEnable();});
   $('manual').addEventListener('change',function(){lsSet('manual',this.checked);reEnable();});
@@ -3315,7 +3316,7 @@ function scHeaderEnd(a,b,w,h){
     ['symColor','tsColor'].forEach(function(id){ $(id).value=lsGet(id,'#111111')||'#111111'; if(!$(id).value) $(id).value='#111111'; });
     /* 항목별 '엔진으로 새로 쓰기' 체크 (끄면 원본 그대로) */
     /* 기본은 꺼짐: 사용자가 직접 켠 항목에만 스타일을 적용 (2026-11-29) */
-    var STY_IDS=['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'];
+    var STY_IDS=['staffEng','tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'];
     function syncAll(){ var all=$('styleAll'); if(!all) return; var n=STY_IDS.filter(function(id){return $(id).checked;}).length; all.checked=n===STY_IDS.length; all.indeterminate=n>0&&n<STY_IDS.length; var sm=$('styleSum'); if(sm) sm.textContent=n?'(스타일 적용 중 '+n+'개 항목, 나머지는 원본 캡처)':'(글자체·크기·굵기·색 · 지금은 원본 캡처 그대로)'; }
     function dimRow(e){ var tr=e.closest('tr'); if(tr) tr.classList.toggle('off',!e.checked); }
     STY_IDS.forEach(function(id){
@@ -3955,7 +3956,7 @@ function scHeaderEnd(a,b,w,h){
     S.pageMap=map;
     return pages;
   }
-  function keyNow(){ return [$('solfaAll')&&$('solfaAll').checked,$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
+  function keyNow(){ return [$('solfaAll')&&$('solfaAll').checked,$('v3Mode').value,$('v3Digits').checked,$('v3Symbols').checked,$('v3Lines').checked,$('v3Rhythm').checked,$('v3OCR').checked,$('v3Bpm').value,S.v3EditVer,S.shotVer,$('title').value,$('artist').value,$('safeMusic').checked,$('showTitle').checked,$('showArtist').checked,$('flagSize').value,$('flagWeight').value,$('flagColor').value,['staffEng','tabEng','chordEng','lyricEng','symEng','tsEng','flagEng'].map(function(id){return $(id).checked?1:0;}).join(''),$('chordWeight').value,$('symSize').value,$('symWeight').value,$('symColor').value,$('tsSize').value,$('tsWeight').value,$('tsColor').value,$('tabSize').value,$('tabWeight').value,$('tabColor').value,$('lyricWeight').value,$('lyricColor').value,$('chordColor').value,$('lyricFont').value,$('lyricSize').value,$('chordFont').value,$('chordSize').value,$('redraw').checked,$('enh').checked,$('perLine').value,!!S.scrollHead,$('tempo').value,$('lyricFix').value.replace(/[^가-힣]/g,'')].join('|'); }
 
   // V3 is a separate recognition pipeline. Never alter the capture canvas.
   function v3PdfRaster(p){
@@ -3994,7 +3995,7 @@ function scHeaderEnd(a,b,w,h){
   // 스타일 적용을 체크하지 않은 항목 = 원본 캡처 그대로 쓰기 (2026-11-29 수호 요청)
   function v4Keep(){
     var to=textOpts();
-    return {tab:!to.tabE,chord:!$('chordEng').checked,lyric:!$('lyricEng').checked,sym:!to.symE,rhythm:!to.flagE,time:!to.tsE};
+    return {staff:!$('staffEng').checked,tab:!to.tabE,chord:!$('chordEng').checked,lyric:!$('lyricEng').checked,sym:!to.symE,rhythm:!to.flagE,time:!to.tsE};
   }
   function v4TextRead(w,src,t,mode){
     var b=t.box.slice(),section=t.kind==='section';
@@ -5583,7 +5584,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.7 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===6?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.8 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;
@@ -5615,7 +5616,7 @@ function scHeaderEnd(a,b,w,h){
       setStatus('⚠ 엔진으로 다시 그리기가 꺼져 있어서 이 설정은 적용되지 않아요. 빨간 칸의 [엔진 켜기]를 누르세요'); $('engOff').scrollIntoView({block:'center',behavior:'smooth'}); return; }
     clearTimeout(pvTimer); pvTimer=setTimeout(refreshPreview,600); }
   ['safeMusic','tabSize','tabWeight','tabColor','tabEng','chordFont','chordSize','chordWeight','chordColor','chordEng','lyricFont','lyricSize','lyricWeight','lyricColor','lyricEng',
-   'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist','solfaAll'].forEach(function(id){
+   'symSize','symWeight','symColor','symEng','tsSize','tsWeight','tsColor','tsEng','flagSize','flagWeight','flagColor','flagEng','staffEng','perLine','enh','redraw','tempo','title','artist','showTitle','showArtist','solfaAll'].forEach(function(id){
     var e=$(id); if(!e) return; e.addEventListener('change',schedulePreview); if(e.type==='range') e.addEventListener('input',schedulePreview); });
   $('lyricFix').addEventListener('change',schedulePreview);
   function fbNote(){
@@ -5945,7 +5946,7 @@ function scHeaderEnd(a,b,w,h){
       if(pr.hits>=2){
         note('saveNote','');
         setStatus('옆으로 흘러가는 악보예요. 이어 붙여서 캡처할게요',5);
-        return runScroll(dur,W,H,reg).then(function(){ if(!S.shots.length)throw new Error('악보 화면을 찾지 못했어요. [캡처 영역 직접 지정]을 켜고 다시 해 보세요'); });
+        return runScroll(dur,W,H,reg).then(function(){ if(!S.shots.length)throw new Error('악보 화면을 찾지 못했어요. 악보가 화면에 크게 보이는 영상으로 다시 해 보세요'); });
       }
       var rw=reg.x1-reg.x0, rh=reg.y1-reg.y0, rm=$('rmcol').checked, page=null, nComp=0;
       /* 빨간 커서: 같은 화면에서 커서가 맨 앞에 있을 때 한 장, 맨 뒤에 있을 때 한 장을 골라
@@ -6042,7 +6043,7 @@ function scHeaderEnd(a,b,w,h){
           t+=STEP; return step();
         });
       }
-      return step().then(function(){ if(!S.shots.length)throw new Error('악보 화면을 찾지 못했어요. [캡처 영역 직접 지정]을 켜고 다시 해 보세요'); });
+      return step().then(function(){ if(!S.shots.length)throw new Error('악보 화면을 찾지 못했어요. 악보가 화면에 크게 보이는 영상으로 다시 해 보세요'); });
     });
   }
 

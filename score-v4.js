@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.7', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.8', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -113,6 +113,19 @@ function render(m,opt={}){let k=Math.max(1,Math.min(opt.k||3,Math.sqrt(8000000/(
 /* 원본 캡처 쓰기(2026-11-29 수호 요청: 「항목이 적용 안 됐을 때는 원본 캡처를 사용」): opt.src(원본 그림)와 opt.keep({tab,chord,lyric,sym,rhythm,time} 중 true = 스타일 적용 안 함)이 오면
    원본 그림을 바탕에 깔고, 스타일을 적용한 항목만 그 자리를 지우고 새로 그린다. 적용 안 한 항목은 원본 그대로 남는다. */
 let KP=opt.src?(opt.keep||{}):{},base=!!opt.src&&Object.keys(KP).some(q=>KP[q]);if(base){try{ctx.imageSmoothingQuality='high';ctx.drawImage(opt.src,0,0,m.w,m.h);}catch(e){base=false;KP={};}}
+/* 오선지 새로 그리기(V4.4.8, 사용자 요구: 「항목에 오선지 — 오선지 부분을 깔끔하게 새로 그리기」): 원본 캡처를 바탕에 쓸 때 keep.staff 가 꺼져 있으면
+   줄(타브 줄)과 마디선만 지우고 또렷하게 다시 긋는다. 줄 위아래에 다른 잉크(숫자·기둥·쉼표·붙임줄)가 있는 칸과 숫자 상자 안은 건드리지 않는다. */
+if(base&&!KP.staff){try{let tc=document.createElement('canvas');tc.width=m.w;tc.height=m.h;let tx=tc.getContext('2d',{willReadFrequently:true});tx.fillStyle='#fff';tx.fillRect(0,0,m.w,m.h);tx.drawImage(opt.src,0,0,m.w,m.h);let px=tx.getImageData(0,0,m.w,m.h).data,dark=(x,y)=>x>=0&&y>=0&&x<m.w&&y<m.h&&(px[(y*m.w+x)*4]*.299+px[(y*m.w+x)*4+1]*.587+px[(y*m.w+x)*4+2]*.114)<185,n=0;
+for(let s of m.staves){let G=s.gap,th=Math.max(.65,G*.065),pad=Math.max(2,Math.round(G*.2)),X0=Math.ceil(s.x0),X1=Math.floor(s.x1),bars=[],hb=s.header&&s.header.tab&&s.header.tab.box,
+// 마디선 조각을 숫자 1로 잘못 읽은 것(아주 좁고 마디선 위)은 숫자로 치지 않음
+dig=m.digits.filter(d=>!d.reject&&d.box&&!(d.box[2]-d.box[0]<=Math.max(2,G*.2)&&s.bars.some(x=>Math.abs(x-(d.box[0]+d.box[2])/2)<=Math.max(2,G*.2))));
+// 마디선: 원본에서 보통 굵기인 것만(겹세로줄·끝줄은 그대로 둠), 숫자와 겹치지 않을 때
+for(let x of s.bars){let xr=Math.round(x),ys=[];for(let i=0;i+1<s.lines.length;i++)ys.push(Math.round((s.lines[i].y+s.lines[i+1].y)/2));let wide=0;for(let y of ys){let a=xr,b=xr;while(a>xr-G&&dark(a-1,y))a--;while(b<xr+G&&dark(b+1,y))b++;wide=Math.max(wide,b-a+1);}let w=Math.max(2,G*.16);if(wide>Math.max(3,G*.3))continue;if(dig.some(d=>d.box[2]>=x-w-1&&d.box[0]<=x+w+1&&d.box[3]>=s.top&&d.box[1]<=s.bot))continue;bars.push([x,w]);}
+for(let l of s.lines){let a=Math.round(l.a??l.y-1),b=Math.round(l.b??l.y+1),ds=dig.filter(d=>d.box[3]>=a-1&&d.box[1]<=b+1),run=-1;
+let ok=x=>{if(hb&&x>=hb[0]-G*.45&&x<=hb[2]+G*.45)return false;if(bars.some(q=>Math.abs(q[0]-x)<=q[1]+1))return true;for(let d of ds)if(x>=d.box[0]-G*.12&&x<=d.box[2]+G*.12)return false;for(let y=a-pad;y<=a-2;y++)if(dark(x,y))return false;for(let y=b+2;y<=b+pad;y++)if(dark(x,y))return false;return true;};
+for(let x=X0;x<=X1+1;x++){let c=x<=X1&&ok(x);if(c&&run<0)run=x;if(!c&&run>=0){if(x-run>=2){ctx.fillStyle='#fff';ctx.fillRect(run,a-1.5,x-run,b-a+3);ctx.fillStyle='#151515';ctx.fillRect(run,l.y-th/2,x-run,th);n++;}run=-1;}}}
+for(let q of bars){let x=q[0],w=q[1];ctx.fillStyle='#fff';ctx.fillRect(x-w,s.top-th,w*2,s.bot-s.top+th*2);ctx.fillStyle='#151515';for(let l of s.lines)ctx.fillRect(Math.max(s.x0,x-w),l.y-th/2,Math.min(s.x1,x+w)-Math.max(s.x0,x-w),th);ctx.fillRect(x-th*.65,s.top,th*1.3,s.bot-s.top);}}
+opt._staffRuns=n;}catch(e){}}
 let wipe=b=>{if(!base)return;ctx.fillStyle='#fff';ctx.fillRect(b[0],b[1],b[2]-b[0],b[3]-b[1]);for(let s of m.staves){if(b[3]<s.top-1||b[1]>s.bot+1)continue;let th=Math.max(.65,s.gap*.065),xa=Math.max(b[0],s.x0),xb=Math.min(b[2],s.x1);ctx.fillStyle='#151515';if(xb>xa)for(let l of s.lines)if(l.y>=b[1]&&l.y<=b[3])ctx.fillRect(xa,l.y-th/2,xb-xa,th);for(let x of s.bars)if(x>=b[0]&&x<=b[2])ctx.fillRect(x-th*.65,Math.max(s.top,b[1]),th*1.3,Math.min(s.bot,b[3])-Math.max(s.top,b[1]));}};
 let S=opt.styles||{},tab=sty(S.tab,{weight:700,font:'Times New Roman,serif'}),sym=sty(S.sym),rh=sty(S.rhythm),ts=sty(S.time,{weight:700,font:'Times New Roman,serif'}),ch=sty(S.chord,{font:'Times New Roman,serif'}),ly=sty(S.lyric),stats={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,texts:0,unknownText:0,bars:0,ornaments:0};let edits=(opt.edits||[]).map(p=>({...p,box:p.box.map((v,i)=>clamp(v*(i%2?m.h:m.w),0,(i%2?m.h:m.w)-1))})),RESTT={wrest:1,hrest:1,qrest:1,erest:1,srest:1,trest:1};
 // 숫자·쉼표 교정은 고른 네모 전체가 아니라 그 기호 크기만큼만 덮고 그 자리 줄(현)에 맞춤 (주변 오선·숫자는 그대로)

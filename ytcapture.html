@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 03:36">
+<meta name="sooho-upgrade" content="2026-11-30 03:45">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -2972,8 +2972,8 @@ function redrawAllAsync(rows,onStep,onAna){
   });
 }
 </script>
-<script src="score-v3.js?v=3.0.3"></script>
-<script src="score-v4.js?v=4.4.11"></script>
+<script src="score-v3.js?v=3.0.4"></script>
+<script src="score-v4.js?v=4.4.12"></script>
 <script src="learn.js?v=7"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
@@ -5468,6 +5468,8 @@ function scHeaderEnd(a,b,w,h){
             return pr.then(function(r){
               if(mode==='chord'){var v=v4Chord(t,r);if(v)t.value=v;return;}
               if(mode==='section'){if(/^[A-Za-z][A-Za-z0-9 -]{0,24}$/.test(r.text)&&r.confidence>=42)t.value=r.text;return;}
+              /* 악보 아래에 찍힌 사이트 주소(www… .com 등)는 악보 내용이 아님 → 지움 */
+              if(/w{2,3}\s*[.,]\s*[a-z]|https?\s*:|\.\s*(com|net|org|co\.kr|kr)\b/i.test(r.text)){t.web=true;t.value='';return;}
               if(r.confidence>=50&&/[A-Za-z0-9가-힣]/.test(r.text)){t.value=r.text;t.ocrConfidence=r.confidence;}
               if(!t.value&&worker!==w)return v4TextRead(w,q.src,t,'normal').then(function(r2){if(r2.confidence>=58&&/[A-Za-z0-9]/.test(r2.text))t.value=r2.text;});
             });
@@ -5623,7 +5625,12 @@ function scHeaderEnd(a,b,w,h){
       if(!window.ScoreV4||!window.ScoreV3)return Promise.reject(new Error('V4 엔진 파일이 로드되지 않았습니다. 페이지를 새로 고침하세요.'));
       var originals=nPer?makeRows().map(rowCanvas):S.shots.map(function(q){return q.canvas;});
       /* 2단 악보(오선보 + 타브)에서 타브만 남기기 */
-      if($('tabOnly').checked&&window.ScoreV4.tabOnly)originals=originals.map(function(c){try{return window.ScoreV4.tabOnly(c);}catch(e){console.warn('타브만 남기기',e);return c;}});
+      if($('tabOnly').checked&&window.ScoreV4.tabOnly){
+        originals=originals.map(function(c){try{return window.ScoreV4.tabOnly(c);}catch(e){console.warn('타브만 남기기',e);return c;}});
+        /* 타브 줄이 하나도 없는 조각(코드 이름·이음줄만 남은 띠 등)은 뺌. 전부 타브가 없으면 그대로 둠 */
+        try{var e3=window.ScoreV3,hasTab=originals.map(function(c){var st=e3.staves(e3.gray(c),c.width,c.height);return st.some(function(q){return q.lines.length===4||q.lines.length===6;});});
+          if(hasTab.some(Boolean))originals=originals.filter(function(c,i){return hasTab[i];});}catch(e){console.warn('타브 없는 조각 빼기',e);}
+      }
       var outputKey=keyNow();return v3Build(originals).then(buildFromRows).then(function(){S.outputsKey=outputKey;if(outputKey!==keyNow()&&!S.busy)pvAgain=true;});
     }
     S.v3Rows=[];
@@ -5657,7 +5664,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.11 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.12 · '+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;

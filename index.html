@@ -38,18 +38,25 @@
 </div>
 <script>
 /* 프로그램 목록 — 새 프로그램은 아래에 한 줄 추가하면 순서대로 번호가 붙어요.
-   { name: '이름', url: '파일이름.html', emoji: '🔧' }  (https:// 주소도 가능) */
+   { name: '이름', url: '파일이름.html', emoji: '🔧' }  (https:// 주소도 가능)
+   num 을 적으면 그 번호로 표시하고 자동 번호에서는 빠져요. (예: num: 0) */
+// 0번 재이의 게임 리스트: GitHub 웹사이트(github.io)에서 열면 GitHub 버전, claude.ai 에서 열면 클라우드 버전으로 가요.
+var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
+var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
+  { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
   { name: '기타프로 페이지 뷰어', url: 'viewer.html', upgraded: '2026-11-29 20:26', emoji: '🎸', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: 'MP3 타브 변환기', url: 'mp3tab.html', upgraded: '2026-11-29 20:26', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   { name: '유튜브 악보 캡처', url: 'ytcapture.html', upgraded: '2026-11-29 20:26', emoji: '📼', desc: '영상 속 악보 캡처 · PDF와 기타프로 파일로 저장' }
 ];
 var list = document.getElementById('list');
-PROGRAMS.forEach(function (p, i) {
+var seq = 0;
+PROGRAMS.forEach(function (p) {
+  var no = (typeof p.num === 'number') ? p.num : ++seq;
   var a = document.createElement('a');
   a.className = 'item'; a.href = p.url;
   if (/^https?:/.test(p.url)) { a.target = '_blank'; a.rel = 'noopener'; }
-  a.innerHTML = '<span class="num">' + (i + 1) + '</span><span class="emoji">' + (p.emoji || '📁') +
+  a.innerHTML = '<span class="num">' + no + '</span><span class="emoji">' + (p.emoji || '📁') +
     '</span><span class="name"></span><span class="go">▶</span>';
   a.querySelector('.name').textContent = p.name;
   var desc = document.createElement('span'); desc.className = 'desc'; desc.textContent = p.desc || ''; a.querySelector('.name').appendChild(desc);

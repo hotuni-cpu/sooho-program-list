@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.19';
+    const b = base(), v = '?v=4.4.20';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=7').catch(() => null))
@@ -157,7 +157,7 @@
       cand.units = 2; sum -= 2;
     }
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
-    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }));
+    const out = evs.map(e => { const o = { units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }; if (e.tieOrigin != null || e.tieDest != null) { o.tieOrigin = !!e.tieOrigin; o.tieDest = !!e.tieDest; } return o; });
     if (sum < barUnits) fillRests(barUnits - sum).forEach(u => out.push({ units: u, notes: [], rest: true }));
     return out;
   }
@@ -171,6 +171,8 @@
     let nLines = 0, timeSig = null, bpm = +opt.bpm || 0;
     models.forEach((m, mi) => {
       if (!m || !m.staves) return;
+      // 붙임줄 뒤 숫자(다시 치지 않는 음) 표시
+      try { if (root.ScoreV4 && root.ScoreV4.markTied) root.ScoreV4.markTied(m); } catch (e) { /* 무시 */ }
       if (!bpm && m.tempo && +m.tempo.value) bpm = +m.tempo.value;
       const staves = m.staves.slice().sort((a, b) => a.top - b.top);
       staves.forEach(s => {
@@ -249,11 +251,13 @@
           timed ? report.timedBeats++ : report.guessedBeats++;
           // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
           if (st && (rh.staccato || []).some(x => Math.abs(x - st.x) < G * .25)) { notes.forEach(nt => { if (!nt.dead) nt.staccato = true; }); report.staccato = (report.staccato || 0) + 1; }
-          return { x: c.x, notes, units, timed, src: { mi, x: c.x, g: G, low } };
+          return { x: c.x, notes, units, timed, tied: c.ds.length > 0 && c.ds.every(d => d.tied), src: { mi, x: c.x, g: G, low } };
         });
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
+        // 붙임줄: 뒤 음은 앞 음에 이어지는 음(기타프로 Tie) — 숫자를 다시 쓰지 않고 계이름도 붙이지 않음
+        { const ne = events.filter(e => e.notes.length); ne.forEach((e, i) => { if (!e.tied || !i) return; const pv = ne[i - 1]; if (pv.notes.length !== e.notes.length || pv.notes.some((n, k) => n.string !== e.notes[k].string || n.fret !== e.notes[k].fret)) return; e.tieDest = true; if (e.tieOrigin == null) e.tieOrigin = false; pv.tieOrigin = true; if (pv.tieDest == null) pv.tieDest = false; }); }
         chords.forEach(t => {
           const v = String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#');
           const e = events.find(e => e.x >= t.box[0] - G * .6) || events[events.length - 1];
@@ -325,7 +329,7 @@
     const key = estimateKey(tabBars);
     if (key) {
       report.key = key.korean;
-      if (opt.solfa) tabBars.forEach(b => b.beats.forEach(bt => { if (bt.notes.length) { bt.solfa = solfa(Math.max(...bt.notes.map(n => n.pitch)), key); report.solfa = (report.solfa || 0) + 1; } }));
+      if (opt.solfa) tabBars.forEach(b => b.beats.forEach(bt => { if (bt.notes.length && !bt.tieDest) { bt.solfa = solfa(Math.max(...bt.notes.map(n => n.pitch)), key); report.solfa = (report.solfa || 0) + 1; } }));
     }
     report.measures = tabBars.length;
     const tuning = (STD[nLines] || STD[6]).slice();

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-29 22:15">
+  <meta name="sooho-upgrade" content="2026-11-29 22:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -891,7 +891,8 @@ body { font-size: 13px; }
       <button class="cur-btn" id="btnHl" type="button" aria-pressed="true" data-mode="yellow" title="커서: 누를 때마다 노랑(노란 마디 + 빨간 선) → 빨강(빨간 선만) → 분홍(희미한 빨간 선) → 없음">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 3v18" stroke-width="2.6"/></svg><small>커서</small>
       </button>
-      <button class="vol-btn score-only" id="btnBoost" type="button" title="소리 크기: 한 번 톡 음소거 · 두 번 보통 · 세 번 크게 · 네 번 쩌렁쩌렁" aria-label="소리 크기"></button>
+      <button class="vol-btn score-only" id="btnBoost" type="button" title="한 번 누르면 음소거, 다시 누르면 원래 크기" aria-label="음소거"></button>
+      <input class="score-only" type="range" id="rngVol" min="0" max="10" step="1" value="10" title="소리 크기: 0(음소거) ~ 10(쩌렁쩌렁)" aria-label="소리 크기 0에서 10" style="width:110px;margin:0 4px;vertical-align:middle;touch-action:pan-y">
     </div>
     <div class="kbd-hint doc-only" id="docHint"><kbd>←</kbd> <kbd>→</kbd> 페이지 넘기기 · 악보 왼쪽·오른쪽을 눌러도 넘어갑니다</div>
     <div class="kbd-hint score-only"><kbd>Space</kbd> 재생 <kbd>→</kbd> 다음 마디 <kbd>PgDn</kbd> 다음 페이지 · 마디를 누르면 거기서 재생</div>
@@ -1619,16 +1620,25 @@ const GPV_LITE = (() => {
 /* 소리 키우기: alphaTab 악기 소리가 스피커로 나가는 길목에 증폭기 + 압축기(리미터)를 끼운다.
  * 크게 키워도 찢어지지 않도록 압축기가 큰 소리를 눌러 준다. */
 const GPV_BOOST = (() => {
+  /* 소리 크기 10단계 (2026-11-29): step 1~10, 10 = 쩌렁쩌렁(4배). 음소거는 따로 기억해서 풀면 직전 크기로 돌아온다.
+     level 이름(mute·normal·loud·max)은 예전 코드·아이콘용으로 step 에서 계산한다. */
   const LEVELS = { mute: 0, normal: 1, loud: 2.5, max: 4 };
-  let level = 'max';
-  try { const v = localStorage.getItem('gpv.boost'); if (v && v in LEVELS) level = v; } catch (e) { /* ignore */ }
+  const STEP_OF = { normal: 3, loud: 6, max: 10 };
+  let step = 10, muted = false;
+  try {
+    const v = localStorage.getItem('gpv.boost'), n = +localStorage.getItem('gpv.boostStep');
+    if (n >= 1 && n <= 10) step = Math.round(n); else if (v && STEP_OF[v]) step = STEP_OF[v];
+    muted = v === 'mute';
+  } catch (e) { /* ignore */ }
+  const nameOf = () => muted ? 'mute' : step <= 3 ? 'normal' : step <= 7 ? 'loud' : 'max';
+  let level = nameOf();
   const chains = [];
   const byCtx = new WeakMap();
   const routed = new WeakSet();
   const SYNTH_BASE = 4;   // 기본 악기 소리를 4배로 (처음보다)
   const MAKEUP = 6;       // 다듬은 뒤 다시 키우는 양
   const DRIVE = 2;        // 마지막 부드러운 눌러 주기(포화) 세기: 최고점은 넘지 않으면서 평균 크기를 키운다
-  const gain = () => LEVELS[level];
+  const gain = () => muted ? 0 : step * 0.4;
   try {
     const origConnect = AudioNode.prototype.connect;
     const origDisconnect = AudioNode.prototype.disconnect;
@@ -1680,11 +1690,16 @@ const GPV_BOOST = (() => {
     attached: () => chains.length > 0,
     get level() { return level; },
     gain,
-    set(v) {
-      if (!(v in LEVELS)) return;
-      level = v;
-      try { localStorage.setItem('gpv.boost', v); } catch (e) { /* ignore */ }
-      chains.forEach(ch => { try { ch.g.gain.value = gain() * SYNTH_BASE; ch.mk.gain.value = v === 'mute' ? 0 : MAKEUP; } catch (e) { /* ignore */ } });
+    get step() { return step; },
+    get muted() { return muted; },
+    set(v) { if (!(v in LEVELS)) return; if (v === 'mute') this.setStep(0); else this.setStep(STEP_OF[v]); },
+    /** 0 = 음소거(직전 크기는 기억), 1~10 = 그 크기로 (음소거 풀림) */
+    setStep(n) {
+      n = Math.max(0, Math.min(10, Math.round(+n) || 0));
+      if (n === 0) muted = true; else { muted = false; step = n; }
+      level = nameOf();
+      try { localStorage.setItem('gpv.boost', level); localStorage.setItem('gpv.boostStep', String(step)); } catch (e) { /* ignore */ }
+      chains.forEach(ch => { try { ch.g.gain.value = gain() * SYNTH_BASE; ch.mk.gain.value = muted ? 0 : MAKEUP; } catch (e) { /* ignore */ } });
     }
   };
 })();
@@ -7112,18 +7127,22 @@ const GPV_BOOST = (() => {
       vb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[lv] + '</svg><small>' + LABEL[lv] + '</small>';
       vb.className = 'vol-btn score-only ' + lv + (counting ? ' counting' : '');
     };
+    const volText = () => GPV_BOOST.muted ? '음소거' : GPV_BOOST.step >= 10 ? '쩌렁쩌렁' : '소리 ' + GPV_BOOST.step;
     const markBoost = () => {
       const lv = GPV_BOOST.level;
       boostBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.boost === lv)));
-      vb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[lv] + '</svg><small>' + LABEL[lv] + '</small>';
+      vb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[lv] + '</svg><small>' + volText() + '</small>';
       vb.className = 'vol-btn score-only ' + lv;
-      vb.setAttribute('aria-label', '소리 크기: ' + LABEL[lv] + ' (누르면 다음 단계)');
+      vb.setAttribute('aria-label', volText() + (GPV_BOOST.muted ? ' (누르면 소리 켜기)' : ' (누르면 음소거)'));
+      vb.setAttribute('aria-pressed', String(GPV_BOOST.muted));
+      const rv = $('rngVol'); if (rv) rv.value = GPV_BOOST.muted ? 0 : GPV_BOOST.step;
     };
-    const setBoost = lv => {
-      const was = GPV_BOOST.level;
+    const setBoost = lv => {   // lv: 이름(mute·normal·loud·max) 또는 숫자 0~10
+      const was = GPV_BOOST.level, wasGain = GPV_BOOST.gain();
       const playing = S.playing && S.mode !== 'doc';
       const t = S.lastTick;
-      GPV_BOOST.set(lv);
+      if (typeof lv === 'number') GPV_BOOST.setStep(lv); else GPV_BOOST.set(lv);
+      lv = GPV_BOOST.level;
       markBoost();
       applyPlayerExtras();
       if (S.mode !== 'doc') {
@@ -7141,7 +7160,7 @@ const GPV_BOOST = (() => {
           if (ready()) { S.api.tickPosition = Math.round(at); S.api.play(); }
         }
       }
-      if (S.sound === 'mix' && S.score && lv !== 'mute' && was !== lv) scheduleMix(50);
+      if (S.sound === 'mix' && S.score && lv !== 'mute' && wasGain !== GPV_BOOST.gain()) scheduleMix(300);
     };
     markBoost();
     boostBtns.forEach(b => b.addEventListener('click', () => setBoost(b.dataset.boost)));
@@ -7168,19 +7187,12 @@ const GPV_BOOST = (() => {
       setHl(next);
       toast(HL_TEXT[next], 1200);
     });
-    // 톡톡 누른 횟수로 정한다: 1번 음소거, 2번 보통, 3번 크게, 4번 쩌렁쩌렁 (마지막 누름 뒤 0.45초에 적용)
-    let taps = 0, tapTimer = 0;
+    // 버튼: 한 번 누르면 음소거, 다시 누르면 직전 크기로. 슬라이드: 0(음소거)~10(쩌렁쩌렁)
     vb.addEventListener('click', () => {
-      taps = Math.min(4, taps + 1);
-      paintBtn(ORDER[taps - 1], true);
-      clearTimeout(tapTimer);
-      tapTimer = setTimeout(() => {
-        const lv = ORDER[taps - 1];
-        taps = 0;
-        setBoost(lv);
-        toast('소리: ' + LABEL[lv], 1200);
-      }, 450);
+      setBoost(GPV_BOOST.muted ? GPV_BOOST.step : 0);
+      toast(volText(), 1000);
     });
+    $('rngVol').addEventListener('input', () => setBoost(Number($('rngVol').value)));
     el.rngAudio.addEventListener('input', () => {
       S.vol.audio = Number(el.rngAudio.value) / 100;
       el.outAudio.textContent = el.rngAudio.value + '%';

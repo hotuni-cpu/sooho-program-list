@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 21:23">
+<meta name="sooho-upgrade" content="2026-11-30 21:26">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -3471,7 +3471,7 @@ function scHeaderEnd(a,b,w,h){
     tick:function(t,v,done){var now=Date.now(),R=this.run;this.v=v;
       if(!R||R.done||v<=1){if(v>=100){this.est=null;return;}R=this.run={t0:now,v0:v,s:[],done:false,p0:v,tp:now};}
       var el=(now-R.t0)/1000,k=this.key(t,v),last=R.s[R.s.length-1];if(!last||last.k!==k)R.s.push({k:k,t:el});
-      if(done){R.done=true;this.est=null;var H=this.load(),T=el,full=R.v0<=5;if(T>=1.5){var es=0,en=0;R.s.forEach(function(q){var rem=T-q.t,o=H[q.k]||(H[q.k]={});if(q.pred!=null){es+=Math.abs(rem-q.pred);en++;}if(full){var f=rem/T;o.f=o.f==null?f:o.f*.5+f*.5;o.a=o.a==null?rem:o.a*.5+rem*.5;}else{o.b=o.b==null?rem:o.b*.5+rem*.5;}o.n=(o.n||0)+1;});H._n=(H._n||0)+1;H._last=Math.round(T);this.doneInfo={T:T,err:en?es/en:null,pts:R.s.length};H._err=en?Math.round(es/en):null;var ks=Object.keys(H);if(ks.length>900)ks.slice(0,ks.length-900).forEach(function(q){if(q.charAt(0)!=='_')delete H[q];});try{localStorage.setItem('ytcap_etaHist',JSON.stringify(H));}catch(e){}}return;}
+      if(done){R.done=true;this.est=null;var H=this.load(),T=el,full=R.v0<=5;if(T>=1.5){var es=0,en=0;R.s.forEach(function(q){var rem=T-q.t,o=H[q.k]||(H[q.k]={});if(q.pred!=null){es+=Math.abs(rem-q.pred);en++;}if(full){var f=rem/T;o.f=o.f==null?f:o.f*.5+f*.5;o.a=o.a==null?rem:o.a*.5+rem*.5;}else{o.b=o.b==null?rem:o.b*.5+rem*.5;}o.n=(o.n||0)+1;});H._n=(H._n||0)+1;H._last=Math.round(T);this.doneInfo={T:T,err:en?es/en:null,pts:R.s.length};this.log(R,T,full,en?es/en:null);H._err=en?Math.round(es/en):null;var ks=Object.keys(H);if(ks.length>900)ks.slice(0,ks.length-900).forEach(function(q){if(q.charAt(0)!=='_')delete H[q];});try{localStorage.setItem('ytcap_etaHist',JSON.stringify(H));}catch(e){}}return;}
       if(v>=100){this.est=null;return;}
       R.k=k;var sk=k.split('|')[0];if(R.sk!==sk||v<R.ps-0.5){R.sk=sk;R.ps=v;R.ts=now;}   // 단계가 바뀌면 그 단계의 빠르기로 다시 잼
       this.calc(now,true);
@@ -3492,6 +3492,11 @@ function scHeaderEnd(a,b,w,h){
       if(sec==null)return;this.est=sec;this.estAt=now;
       if(isNew){var q=R.s[R.s.length-1];if(q&&q.k===R.k)q.pred=sec;}   // 이 포인트에서 한 예상을 적어 두었다가 끝나면 실제와 비교
     },
+    /* 작업 시간 기록: 작업이 끝날 때마다 단계별로 실제 걸린 시간을 남긴다(이 기기 60건 + 클라우드 db `timing`). 나중에 어느 단계가 느린지 평가하는 데 쓴다. 곡 제목·가사는 넣지 않는다. */
+    log:function(R,T,full,err){try{var st=[],m={};R.s.forEach(function(q,i){var nm=q.k.split('|')[0]||'(이름 없음)',d=((R.s[i+1]?R.s[i+1].t:T)-q.t);if(m[nm]==null){m[nm]=st.length;st.push([nm,0]);}st[m[nm]][1]+=d;});st.forEach(function(x){x[1]=Math.round(x[1]*10)/10;});
+        var v=document.querySelector('video'),rec={t:Date.now(),T:Math.round(T*10)/10,full:!!full,err:err!=null?Math.round(err*10)/10:null,shots:(S&&S.shots&&S.shots.length)||0,pages:(S&&S.outputs&&S.outputs.pages)||0,video:v&&isFinite(v.duration)?Math.round(v.duration):0,ver:(window.ScoreV4&&ScoreV4.version)||'',dev:(navigator.platform||'')+' '+(navigator.hardwareConcurrency||'')+'코어',w:screen.width+'x'+screen.height,st:st};
+        var L=[];try{L=JSON.parse(localStorage.getItem('ytcap_timeLog')||'[]')||[];}catch(e){}L.push(rec);if(L.length>60)L=L.slice(-60);try{localStorage.setItem('ytcap_timeLog',JSON.stringify(L));}catch(e){}
+        var db=window.ScoreLearn&&ScoreLearn.db&&ScoreLearn.db();if(db)db.doc('timing/r'+rec.t).set(rec).catch(function(){});this.lastLog=rec;}catch(e){}},
     fmt:function(r){r=Math.max(1,Math.round(r));return r>=60?Math.floor(r/60)+'분'+(r%60?' '+(r%60)+'초':''):r+'초';},
     text:function(){if(this.v>=100){var d=this.doneInfo;return d&&this.run&&this.run.done?' · '+this.fmt(d.T)+' 걸림'+(d.err!=null?' (예상 오차 '+this.fmt(d.err)+')':''):'';}if(this.est==null)return '';var r=Math.max(1,Math.round(this.est-(Date.now()-this.estAt)/1000));return ' · 약 '+(r>=60?Math.floor(r/60)+'분'+(r%60?' '+(r%60)+'초':''):r+'초')+' 남음';},
     show:function(){var e=document.getElementById('topPct');if(e)e.textContent=Math.round(this.v)+'%'+this.text();}

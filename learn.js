@@ -454,6 +454,10 @@
     (models || []).forEach(function (m) {
       (m && m.digits || []).forEach(function (d) {
         if (!d.z || d.ignored || d.taught || d.verified || d.ai || d.voted || (eligible && eligible(d))) return;
+        /* 리듬(기둥)이 있는 줄에서 기둥이 없는 글자는 음이 아니라 슬라이드·꾸밈 표시일 수 있다 → 사전으로 숫자라고 확정하지 않는다
+           (2026-12-01 「퇴사할게여」 실제 PDF: 슬라이드 표시가 4 로 확정되어 가짜 음이 생기고 마디가 넘쳐 16분음표 줄이 됨) */
+        var st0 = (m.staves || []).filter(function (s) { return d.y >= s.top - 0.1 && d.y <= s.bot + 0.1; })[0];
+        if (st0 && st0.rhythm && st0.rhythm.stems && st0.rhythm.stems.length >= 4 && !st0.rhythm.stems.some(function (t) { return Math.abs(t.x - d.x) < st0.gap * 0.45; })) return;
         var p = prep(d.z), r = ratioOf(d), own = {}, any = {}, cnt = {};
         for (var i = 0; i < all.length; i++) { var a = all[i], v = sim(p, r, a.p, a.r); if (any[a.l] == null || v > any[a.l]) any[a.l] = v; if (a.k === key && (own[a.l] == null || v > own[a.l])) own[a.l] = v; if (v >= 0.93) (cnt[a.l] || (cnt[a.l] = {}))[a.k] = 1; }
         var rank = function (o) { var x = Object.keys(o).map(function (l) { return [l, o[l]]; }).sort(function (u, w) { return w[1] - u[1]; }); return x.length ? { l: x[0][0], s: x[0][1], m: x[0][1] - (x[1] ? x[1][1] : 0) } : null; };

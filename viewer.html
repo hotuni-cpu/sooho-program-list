@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 02:07">
+  <meta name="sooho-upgrade" content="2026-12-01 02:19">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1637,7 +1637,7 @@ body { font-size: 13px; }
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=24"></script>
+<script src="tabscan.js?v=25"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -2368,6 +2368,19 @@ const GPV_BOOST = (() => {
     return Math.max(0, i);
   }
 
+  /* 인식으로 만든 악보를 열었을 때, 그 뒤로 인식 엔진이 새로워졌으면 기억해 둔 원본(PDF·사진)으로 자동으로 다시 변환한다 */
+  function autoReconvert(fileName) {
+    if (!fileName || !/\.gp$/i.test(fileName) || !S.convertToGp) return;
+    if (S.autoRe && S.autoRe.name === fileName && S.autoRe.done) { S.autoRe.done = false; return; }   // 방금 변환해서 연 것
+    LAST.getKey('src:' + fileName).then(rec => {
+      if (!rec || !rec.files || !rec.files.length || S.fileName !== fileName) return;
+      const go = () => { const cur = (window.TabScan && window.TabScan.engine) || ''; if (!cur || rec.ver === cur) return;
+        toast('악보 읽는 방법이 새로워졌어요(' + (rec.ver || '예전') + ' → ' + cur + '). 원본으로 다시 변환할게요.', 5000);
+        const fs = rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' }));
+        setTimeout(() => { if (S.fileName === fileName && !S.playing) S.convertToGp(fs, false); }, 1200); };
+      if (window.TabScan && window.TabScan.engine) go(); else setTimeout(go, 2500);
+    });
+  }
   function loadScore(score, fileName, isSample) {
     exitDocMode();
     S.speed = 1;
@@ -2388,6 +2401,7 @@ const GPV_BOOST = (() => {
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
     try { neLoad(score, fileName); } catch (e) { console.warn('저장한 수정', e); }
+    try { autoReconvert(fileName); } catch (e) { /* 무시 */ }
     try { slTake(score); } catch (e) { console.warn('슬라이드 아웃', e); }
     applySolfa(score);
     try { if (NE.lyPend) { const pd = NE.lyPend; NE.lyPend = null; S.score = score; const keepTi = S.trackIndex; S.trackIndex = pd.tr < score.tracks.length ? pd.tr : S.trackIndex; let n = 0; pd.l.split(';').forEach(it => { const m = /^(\d+):([NLCR]):(?:(-?\d+):)?(.*)$/.exec(it); if (m && lySet(+m[1], m[2], decodeURIComponent(m[4]), +m[3] || 0)) n++; }); S.trackIndex = keepTi; clearTimeout(NE.timer); NE.timer = null; NE.pending = false; NE.dirty = false; if (n) applySolfa(score); } } catch (e) { console.warn('저장한 가사', e); }
@@ -5279,6 +5293,12 @@ const GPV_BOOST = (() => {
         });
       } catch (e) { console.warn('마지막 파일을 기억하지 못했어요', e); }
     },
+    async putKey(k, v) {
+      try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); return true; } catch (e) { return false; }
+    },
+    async getKey(k) {
+      try { const db = await this.open(); return await new Promise((res, rej) => { const rq = db.transaction('kv', 'readonly').objectStore('kv').get(k); rq.onsuccess = () => res(rq.result || null); rq.onerror = () => rej(rq.error); }); } catch (e) { return null; }
+    },
     async get() {
       try {
         const db = await this.open();
@@ -6899,7 +6919,7 @@ const GPV_BOOST = (() => {
     if (!todo.length) return;
     const run = () => { const L = window.ScoreLearn; if (!L) return; let n = 0; todo.forEach(q => { try { if (L.lyricLearn) L.lyricLearn(q.a, q.b); if (L.lyricRemember) L.lyricRemember(q.a, q.b); if (L.logAnswer) L.logAnswer({ kind: 'user-lyric', k: q.a, v: q.b, title: (S.score && S.score.title) || '', src: 'viewer' }); q.r.learned = q.b; n++; } catch (e) { /* 무시 */ } }); NE.lyLearned = (NE.lyLearned || 0) + n; if (n) setTimeout(() => toast('고친 가사 ' + n + '마디를 인식 학습에 넣었어요.', 3000), 1200); };
     if (window.ScoreLearn) run();
-    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=8'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=9'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   function lyBuild() {
     if (LY.pad) return;
@@ -7596,6 +7616,7 @@ const GPV_BOOST = (() => {
     $('chkLyric').addEventListener('change', lyricChanged);
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
+    S.convertToGp = (files, save) => convertToGp(files, save);
     async function convertToGp(files, save) {
       if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
@@ -7604,6 +7625,9 @@ const GPV_BOOST = (() => {
         const r = await window.TabScan.recognize(files, { title, solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
         const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)' });
         busy(null);
+        /* 자동 다시 변환(2026-12-01 수호: 「자동으로 네가 변환해 줘야」): 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다.
+           나중에 이 .gp 를 열었을 때 엔진이 새로워졌으면 원본을 다시 읽어 악보를 새로 만든다(고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). */
+        try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + title + '.gp', { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); S.autoRe = { name: title + '.gp', done: true }; } catch (e) { console.warn('원본 기억', e); }
         openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
         const sum = window.TabScan.summary(r.report);
         if (save) {

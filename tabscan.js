@@ -28,10 +28,10 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.37';
+    const b = base(), v = '?v=4.4.38';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
-      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
+      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=9').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
       .catch(e => { readyP = null; throw e; });
     return readyP;
@@ -202,7 +202,16 @@
         if (stemXs.length >= 4) {
           for (let i = cols.length - 1; i >= 0; i--) {
             const c = cols[i];
-            if (stemXs.some(x => Math.abs(x - c.x) < G * .6)) continue;
+            if (stemXs.some(x => Math.abs(x - c.x) < G * .6)) {
+              /* 기둥이 가까이 있어도, 그 기둥에 더 가까운 확신한 숫자 칸이 따로 있으면 그 기둥은 그 칸의 것이다.
+                 남은 「확신 없는 글자 하나」는 음이 아니라 슬라이드·꾸밈 표시 (2026-12-01 실제 PDF 94마디: 5 와 7 사이의 슬라이드 표시가 4? 로 음이 됨) */
+              const d0 = c.ds[0];
+              if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d0) && !d0.verified && !d0.pairLead) {
+                const sx = stemXs.slice().sort((p, q) => Math.abs(p - c.x) - Math.abs(q - c.x))[0];
+                if (cols.some(o => o !== c && Math.abs(o.x - sx) < Math.abs(c.x - sx) - 1 && o.ds.some(e => E3.eligible(e)))) { cols.splice(i, 1); report.junkNearStem = (report.junkNearStem || 0) + 1; }
+              }
+              continue;
+            }
             if (c.x < stemXs[0] - G && c.x < s.x0 + G * 6) {
               if (c.ds.length === 2 && !timeSig) { const o = c.ds.slice().sort((a, b) => a.y - b.y); if (/^[248]$/.test(o[1].label) && /^\d{1,2}$/.test(o[0].label)) timeSig = [+o[0].label, +o[1].label]; }
               report.headerJunk = (report.headerJunk || 0) + c.ds.length; cols.splice(i, 1); continue;
@@ -548,5 +557,5 @@
     return box;
   }
 
-  root.TabScan = { ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
+  root.TabScan = { engine: '4.4.38', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

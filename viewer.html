@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 02:19">
+  <meta name="sooho-upgrade" content="2026-12-01 02:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -823,6 +823,9 @@ body { font-size: 13px; }
           <option value="score">오선보만</option>
         </select>
       </label>
+      <button class="btn score-only" id="btnStaves" type="button" title="1단(타브만) ↔ 2단(오선보 + 타브) 바꾸기">
+        <span id="btnStavesText">1단으로</span>
+      </button>
       <button class="btn score-only" id="btnEdit" type="button" aria-pressed="false" title="수정 모드: 켜면 악보의 숫자를 눌러 고칠 수 있어요">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
         <span id="btnEditText">수정</span>
@@ -952,6 +955,11 @@ body { font-size: 13px; }
       <label for="rngNote">음표 크기</label>
       <input type="range" id="rngNote" min="50" max="200" step="10" value="100">
       <output class="val" id="outNote" for="rngNote">100%</output>
+    </div>
+    <div class="row" id="headRow">
+      <label for="rngHead">음표 머리 크기</label>
+      <input type="range" id="rngHead" min="60" max="200" step="10" value="100">
+      <output class="val" id="outHead" for="rngHead">100%</output>
     </div>
     <div class="row" id="lyricRow">
       <label for="rngLyric">가사 크기</label>
@@ -1637,7 +1645,7 @@ body { font-size: 13px; }
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=25"></script>
+<script src="tabscan.js?v=26"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -2405,6 +2413,7 @@ const GPV_BOOST = (() => {
     try { slTake(score); } catch (e) { console.warn('슬라이드 아웃', e); }
     applySolfa(score);
     try { if (NE.lyPend) { const pd = NE.lyPend; NE.lyPend = null; S.score = score; const keepTi = S.trackIndex; S.trackIndex = pd.tr < score.tracks.length ? pd.tr : S.trackIndex; let n = 0; pd.l.split(';').forEach(it => { const m = /^(\d+):([NLCR]):(?:(-?\d+):)?(.*)$/.exec(it); if (m && lySet(+m[1], m[2], decodeURIComponent(m[4]), +m[3] || 0)) n++; }); S.trackIndex = keepTi; clearTimeout(NE.timer); NE.timer = null; NE.pending = false; NE.dirty = false; if (n) applySolfa(score); } } catch (e) { console.warn('저장한 가사', e); }
+    try { if (lyAuto(score)) applySolfa(score); } catch (e) { /* 무시 */ }
     collectParenKeep(score);
     busy('악보를 그리는 중…');
     S.api.renderScore(score, [S.trackIndex]);
@@ -2423,6 +2432,9 @@ const GPV_BOOST = (() => {
     if (e > 1 && e <= 8) { const dx = parseInt(t.slice(2, e), 10); return { code, dx: isFinite(dx) ? dx : 0, txt: t.slice(e + 1) }; }
     return { code, dx: 0, txt: t.slice(2) };
   }
+  /* 음표 머리 크기(2026-12-01 수호: 「음표 크기는 있는데 음표 머리 크기도 따로 있어야 해」): 오선의 음표 머리 글자만 따로 키우거나 줄인다(기둥·빔·타브 숫자는 그대로) */
+  function headScale() { try { const v = +localStorage.getItem('gpv.headScale'); return v >= 0.6 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  const isHeadGlyph = t => { if (typeof t !== 'string' || t.length !== 1) return false; const c = t.charCodeAt(0); return (c >= 0xE0A0 && c <= 0xE0AF) || (c >= 0xE0D9 && c <= 0xE0DD) || (c >= 0xE0F5 && c <= 0xE0F6); };
   function lyColor() { try { const v = localStorage.getItem('gpv.lyColor'); return /^#[0-9a-f]{6}$/i.test(v || '') ? v : ''; } catch (e) { return ''; } }
   function lyScale() { try { const v = +localStorage.getItem('gpv.lyScale'); return v >= 0.5 && v <= 3 ? v : 1; } catch (e) { return 1; } }
   const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
@@ -2482,6 +2494,16 @@ const GPV_BOOST = (() => {
       if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
         const fs = this.fillStyle, ft = this.font; this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft;
         try { return w === undefined ? orig.call(this, t.slice(1), x, y) : orig.call(this, t.slice(1), x, y, w); } finally { this.fillStyle = fs; this.font = ft; }
+      }
+      if (isHeadGlyph(t)) {
+        const hk = headScale();
+        if (hk !== 1) {
+          const ft3 = this.font, al3 = this.textAlign, w1 = this.measureText(t).width;
+          this.font = ft3.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => (n * hk).toFixed(2) + 'px');
+          const w2 = this.measureText(t).width;
+          if (al3 === 'left' || al3 === 'start') x -= (w2 - w1) / 2; else if (al3 === 'right' || al3 === 'end') x += (w2 - w1) / 2;   // 가운데를 그대로 두고 커지게
+          try { return w === undefined ? orig.call(this, t, x, y) : orig.call(this, t, x, y, w); } finally { this.font = ft3; }
+        }
       }
       if (typeof t === 'string' && t.charAt(0) === LY_MARK) {
         const fs2 = this.fillStyle, ft2 = this.font, ta = this.textAlign, pz = lyParse(t), code = pz.code, col = lyColor(), k = lyScale();
@@ -6921,6 +6943,25 @@ const GPV_BOOST = (() => {
     if (window.ScoreLearn) run();
     else { const sc = document.createElement('script'); sc.src = 'learn.js?v=9'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
+  /* 가사가 뭉치지 않게(2026-12-01 수호: 「가사는 왜 뭉치지? 중앙으로 해보니까 잘 분리되던데」): 악보를 열 때, 사용자가 자리를 정하지 않은 마디 가운데
+     낱말이 길거나 많아 음마다 놓으면 서로 겹칠 마디는 그 마디 가사를 한 줄로 이어 가운데 음에 가운데 맞춤으로 놓는다. 저장된 자리(수정 목록)는 건드리지 않는다. */
+  function lyAuto(score) {
+    let n = 0;
+    try {
+      score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(bar => { const v = bar.voices[0]; if (!v) return;
+        const all = v.beats.filter(b => !b.isEmpty), nb = all.filter(b => b.notes && b.notes.length), bs = nb.length ? nb : all; if (!bs.length) return;
+        const withLy = v.beats.filter(b => b.__ly && String(b.__ly[0] || '').trim()); if (!withLy.length) return;
+        if (withLy.some(b => b.__lyA && b.__lyA !== 'N') || withLy.some(b => b.__lyX)) return;   // 이미 자리를 정한 마디
+        const words = withLy.map(b => String(b.__ly[0]).trim()), chars = words.join('').length, longest = Math.max(...words.map(w => Array.from(w).length));
+        const dense = words.length >= 2 && (longest >= 3 || chars > bs.length * 1.6);
+        if (!dense) return;
+        const text = words.join(' '), mid = bs[Math.floor((bs.length - 1) / 2)];
+        v.beats.forEach(b => { if (!b.__ly) return; const rest = b.__ly.length > 1 ? b.__ly.slice(1) : []; b.__ly = rest.length ? [''].concat(rest) : null; });
+        const r2 = mid.__ly && mid.__ly.length > 1 ? mid.__ly.slice(1) : []; mid.__ly = [text].concat(r2); mid.__lyA = 'C'; mid.__lyAuto = true; n++;
+      })));
+    } catch (e) { console.warn('가사 자리', e); }
+    return n;
+  }
   function lyBuild() {
     if (LY.pad) return;
     const st = document.createElement('style');
@@ -7789,6 +7830,13 @@ const GPV_BOOST = (() => {
       try { localStorage.setItem('gpv.noteSize', String(f)); } catch (e) { /* ignore */ }
       if (S.mode === 'doc') { toast('음표 크기는 기타프로 악보에서만 바뀌어요. (PDF·사진은 그림이라 바꿀 수 없어요)', 5000); return; }
       applyNoteSize(f, true);
+    });
+    $('rngHead').value = String(Math.round(headScale() * 100)); $('outHead').textContent = $('rngHead').value + '%';
+    $('rngHead').addEventListener('input', () => { $('outHead').textContent = $('rngHead').value + '%'; });
+    $('rngHead').addEventListener('change', () => {
+      try { localStorage.setItem('gpv.headScale', String(Number($('rngHead').value) / 100)); } catch (e) { /* ignore */ }
+      if (S.mode === 'doc') { toast('음표 머리 크기는 기타프로 악보에서만 바뀌어요.', 4000); return; }
+      try { S.layoutReady = false; S.fitPasses = 0; S.api.render(); } catch (e) { /* ignore */ }
     });
     el.rngZoom.addEventListener('input', () => { el.outZoom.textContent = el.rngZoom.value + '%'; });
     el.rngZoom.addEventListener('change', () => {
@@ -9289,6 +9337,10 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', saveAsGp);
     $('btnEdit').addEventListener('click', () => neMode(!NE.on));
+    /* 1단·2단 바꾸기(2026-12-01 수호: 「2단 악보만 되고 1단 악보로 보기를 추가해줘」): 「표기」 고르기와 같은 일을 버튼 하나로. 1단 = 타브만, 2단 = 오선보 + 타브 */
+    const stavesLabel = () => { const t = $('btnStavesText'); if (t) t.textContent = el.selProfile.value === 'tab' ? '2단으로' : '1단으로'; };
+    $('btnStaves').addEventListener('click', () => { el.selProfile.value = el.selProfile.value === 'tab' ? 'scoretab' : 'tab'; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } });
+    el.selProfile.addEventListener('change', stavesLabel);
     setupDrive();
     setupLibrary();
     setupMicFollow();

@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.38';
+    const b = base(), v = '?v=4.4.39';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=9').catch(() => null))
@@ -190,7 +190,7 @@
         rh.stems.forEach(t => { if (t.far > low && t.far < s.bot + G * 6) low = t.far; });
         rh.beams.forEach(b => { if (b.y > low && b.y < s.bot + G * 6) low = b.y; });
         // 같은 세로줄(한 박)에 있는 숫자 묶기
-        const cols = [];
+        const cols = [], slideXs = [];   // slideXs: 음이 아닌 것으로 본 「확신 없는 글자」 자리 = 슬라이드 표시일 가능성 (V4.4.39)
         digits.slice().sort((a, b) => a.x - b.x).forEach(d => {
           const c = cols.find(c => Math.abs(c.x - d.x) < G * .55);
           if (c) { c.ds.push(d); c.x = (c.x * (c.ds.length - 1) + d.x) / c.ds.length; } else cols.push({ x: d.x, ds: [d] });
@@ -208,7 +208,7 @@
               const d0 = c.ds[0];
               if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d0) && !d0.verified && !d0.pairLead) {
                 const sx = stemXs.slice().sort((p, q) => Math.abs(p - c.x) - Math.abs(q - c.x))[0];
-                if (cols.some(o => o !== c && Math.abs(o.x - sx) < Math.abs(c.x - sx) - 1 && o.ds.some(e => E3.eligible(e)))) { cols.splice(i, 1); report.junkNearStem = (report.junkNearStem || 0) + 1; }
+                if (cols.some(o => o !== c && Math.abs(o.x - sx) < Math.abs(c.x - sx) - 1 && o.ds.some(e => E3.eligible(e)))) { slideXs.push(c.x); cols.splice(i, 1); report.junkNearStem = (report.junkNearStem || 0) + 1; }
               }
               continue;
             }
@@ -220,7 +220,7 @@
             if (rh.beams.some(b => c.x >= b.l - G * .35 && c.x <= b.r + G * .35)) {
               /* 빔 아래에 있으면 기둥을 못 찾았어도 음이다(실제 악보: 빔 아래 1 이 쉼표로 바뀜). 다만 엔진이 확신하지 못한 글자 하나뿐이면 음이 아니라 슬라이드·꾸밈 표시다
                  (2026-12-01 「퇴사할게여」 64마디: 10 뒤의 슬라이드 표시를 4? 로 읽어 음이 하나 늘고 마디가 넘쳐 16분음표 줄이 됨) */
-              if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d) && !d.verified && !d.pairLead) { cols.splice(i, 1); report.junkUnderBeam = (report.junkUnderBeam || 0) + 1; }
+              if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d) && !d.verified && !d.pairLead) { slideXs.push(c.x); cols.splice(i, 1); report.junkUnderBeam = (report.junkUnderBeam || 0) + 1; }
               continue;
             }
             if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
@@ -281,6 +281,17 @@
         const st0bar = (x0, x1) => (s.bars || []).some(bx => bx > x0 && bx < x1);
         /* 점8분 + 16분(2026-12-01 수호 보고, 「퇴사할게여」 64마디): 16분의 둘째 빔은 짧은 토막이라 빔으로 잡히지 않아 8분으로 읽혔고,
            점을 읽게 된 뒤로는 마디가 넘쳐 전체가 반으로 줄어 16분음표 줄로 바뀌었다. 점8분 바로 뒤의 8분은 16분으로 본다(둘이 합쳐 한 박). */
+        /* 슬라이드(2026-12-01 수호: 「슬라이드 기호가 빠져서 아쉽다」): 두 음 사이에서 숫자가 아닌 비스듬한 표시를 찾았으면, 바로 앞 음에 「다음 음으로 미끄러짐」을 단다.
+           앞 음과 다음 음이 모두 3칸 안에 있어야 하고, 사이에 마디선이 없어야 한다. */
+        { const ne3 = events.filter(e => e.notes && e.notes.length).sort((a, b) => a.x - b.x);
+          // 슬라이드 선이 닿아 있던 숫자(score-v4 leadOne 의 slideIn): 그 숫자 바로 왼쪽을 슬라이드 자리로 본다
+          cols.forEach(c => { if (c.ds.some(d => d.slideIn)) slideXs.push({ x: c.x - G * .6, lead: true }); });
+          slideXs.forEach(q => { const x = typeof q === 'number' ? q : q.x, lead = typeof q !== 'number'; let a = null, b = null; ne3.forEach(e => { if (e.x < x && (!a || e.x > a.x)) a = e; if (e.x > x && (!b || e.x < b.x)) b = e; });
+            if (!a || !b || x - a.x > G * 3 || b.x - x > G * 3 || (s.bars || []).some(bx => bx > a.x && bx < b.x)) return;
+            /* 앞 음과 같은 줄·같은 프렛이면 미끄러짐이 아니라 붙임줄(12⌣12)이다 → 뒤 음을 붙임줄 뒤 음으로 */
+            const same = b.notes.filter(m2 => a.notes.some(n => n.string === m2.string && n.fret === m2.fret && !n.dead));
+            if (same.length) { if (lead) { same.forEach(m2 => { m2.tied = true; }); report.tieFromTouch = (report.tieFromTouch || 0) + 1; } return; }
+            let did = false; a.notes.forEach(n => { if (!n.dead && !n.slide) { n.slide = 1; did = true; } }); if (did) report.slide = (report.slide || 0) + 1; }); }
         { const ne2 = events.filter(e => e.notes && e.notes.length).sort((a, b) => a.x - b.x);
           for (let i = 0; i + 1 < ne2.length; i++) { const a = ne2[i], b = ne2[i + 1]; if (a.dot && a.units === 3 && b.units === 2 && !b.dot && b.x - a.x < G * 6 && !st0bar(a.x, b.x)) { b.units = 1; report.dotPair = (report.dotPair || 0) + 1; } } }
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
@@ -557,5 +568,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.38', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
+  root.TabScan = { engine: '4.4.39', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.38', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.39', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -117,7 +117,8 @@ function leadOne(g,w,h,m){const E3=E();for(const s of m.staves){const G=s.gap;fo
  if(!run.length||run.length>Math.max(2,G*.3))continue;const sx1=run[0],sx0=run[run.length-1];if(xr-sx1>G*.3)continue;
  /* 숫자 높이 밖으로 이어지면 마디선·기둥 */let out=0;const ext=Math.round(G*.3);for(let d=2;d<=ext;d++){for(const y of [y0-d,y1+d]){if(y<0||y>=h||onLine(y))continue;if(pixels(g,w,h,sx0,y)<140||pixels(g,w,h,sx1,y)<140)out++;}}if(out>ext*.5)continue;
  if(s.bars.some(b=>b>=sx0-2&&b<=sx1+2))continue;if(m.digits.some(d=>d!==e&&!d.reject&&d.box&&Math.abs(d.y-e.y)<G*.12&&d.box[2]>=sx0-1&&d.box[0]<=sx1+1))continue;
- e.was=e.label;e.label='1'+e.label;e.box=[sx0,e.box[1],e.box[2],e.box[3]];e.x=(e.box[0]+e.box[2])/2;e.leadOne=true;}}}
+ /* 그 1 의 왼쪽에 잉크가 닿아 있으면(그래서 글자로 안 잡혔던 것) 앞 음에서 미끄러져 들어오는 슬라이드 선이다 */let ink=0;for(let x=Math.max(0,Math.round(sx0-G*.4));x<=sx0-2;x++)for(let y=y0;y<=y1;y++)if(!onLine(y)&&pixels(g,w,h,x,y)<140)ink++;
+ e.was=e.label;e.label='1'+e.label;e.box=[sx0,e.box[1],e.box[2],e.box[3]];e.x=(e.box[0]+e.box[2])/2;e.leadOne=true;if(ink>=G*.35)e.slideIn=true;}}}
 /* 꼬리를 숫자 1 로 읽지 않기: 맨 윗줄·맨 아랫줄의 가는 「1」 가운데, 제 자리에는 기둥이 없고 바로 왼쪽(0.4~1.2칸) 기둥이 그 줄 밖으로 뻗어 있으면 그 기둥의 꼬리다. */
 function dropFlagOnes(m){for(const s of m.staves){const G=s.gap,st=s.rhythm&&s.rhythm.stems||[];if(!st.length)continue;for(const d of m.digits){if(d.reject||d.verified||String(d.label)!=='1'||!(d.narrow1||d.thin)||!d.box)continue;const top=Math.abs(d.y-s.top)<G*.3,bot=Math.abs(d.y-s.bot)<G*.3;if(!top&&!bot)continue;if(st.some(t=>Math.abs(t.x-d.x)<G*.3&&Math.abs(t.b-t.a)>=G*1.2))continue;if(st.some(t=>d.x-t.x>=G*.4&&d.x-t.x<=G*1.2&&(bot?Math.max(t.a,t.b)>s.bot+G*.8:Math.min(t.a,t.b)<s.top-G*.8))){d.reject=true;d.flagTail=true;}}}}
 /* 줄 안을 지나가는 기둥 지우기(V4.4.27): 기타프로식 악보는 기둥이 숫자 아래에서 시작해 줄을 뚫고 내려간다.

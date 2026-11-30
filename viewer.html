@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 02:57">
+  <meta name="sooho-upgrade" content="2026-12-01 03:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -823,10 +823,10 @@ body { font-size: 13px; }
           <option value="score">오선보만</option>
         </select>
       </label>
-      <button class="btn score-only" id="btnAux" type="button" title="이 악보에 소리 파일(MP3 등)을 연결해요. 싱크는 자동으로 맞춰요">
-        <span id="btnAuxText">🎵 소리 파일 연결</span>
+      <button class="btn score-only" id="btnAux" type="button" title="이 악보에 소리 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
+        <span id="btnAuxText">🎵 소리·동영상 연결</span>
       </button>
-      <input type="file" id="auxInput" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" hidden>
+      <input type="file" id="auxInput" accept="audio/*,video/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.mp4,.m4v,.mov,.webm,.mkv" hidden>
       <button class="btn score-only" id="btnStaves" type="button" title="1단(타브만) ↔ 2단(오선보 + 타브) 바꾸기">
         <span id="btnStavesText">1단으로</span>
       </button>
@@ -1183,7 +1183,7 @@ body { font-size: 13px; }
     <div class="mp3-name" id="mp3Name">연결한 MP3가 없어요</div>
     <p class="hint" id="mp3Status"></p>
   </div>
-  <button type="button" class="btn" id="mp3Pick">MP3 파일 열기</button>
+  <button type="button" class="btn" id="mp3Pick">MP3·동영상 파일 열기</button>
   <div class="mp3-sync">
     <p class="section-label">싱크 맞추기</p>
     <button type="button" class="btn primary" id="auRecFrom0">처음부터 맞추기</button>
@@ -1321,7 +1321,7 @@ body { font-size: 13px; }
   <button type="button" class="be-btn be-done" id="auRecSave">저장하고 끝내기</button>
   <button type="button" class="be-btn" id="auRecCancel">취소</button>
 </div>
-<input type="file" id="mp3Input" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg" tabindex="-1" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0">
+<input type="file" id="mp3Input" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.mp4,.m4v,.mov,.webm,.mkv" tabindex="-1" aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0">
 <div class="bigdl-back" id="bigdlBack" hidden>
   <div class="bigdl" role="dialog" aria-modal="true" aria-labelledby="bigdlTitle">
     <h3 id="bigdlTitle">태블릿에 내려받는 중</h3>
@@ -4143,7 +4143,7 @@ const GPV_BOOST = (() => {
     // 이 기기 말고 다른 기기에서도 열리도록 저장소에 넣는다 (글자로 바꾸면 1.33배 → 15MB까지)
     const A = await auAssets();
     if (!A) return;
-    if (Math.ceil(file.size / 3) * 4 > 20 * 1048576) { toast('MP3가 커서(15MB 넘음) 이 기기에서만 연결돼요. 다음에 열 때는 MP3를 다시 골라 주세요.', 5000); return; }
+    if (Math.ceil(file.size / 3) * 4 > 20 * 1048576) { toast('파일이 커서(15MB 넘음) 이 기기에서만 연결돼요. 다음에 열 때는 파일을 다시 골라 주세요.', 5000); return; }
     const tok = AU.tok;
     try {
       const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const s = String(fr.result); res(s.slice(s.indexOf(',') + 1)); }; fr.onerror = () => rej(fr.error); fr.readAsDataURL(file); });
@@ -7156,7 +7156,7 @@ const GPV_BOOST = (() => {
     score.applyFlatSyncPoints(pts);
     return pts.length;
   }
-  function auxLabel() { const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 소리 연결됨' : '🎵 소리 파일 연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
+  function auxLabel() { const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 소리 연결됨' : '🎵 소리·동영상 연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
   function auxRerender() {
     if (NE.pending) { NE.pending = false; applySolfa(S.score); }
     NE.keep = { page: S.page, top: el.stage.scrollTop };
@@ -7172,33 +7172,61 @@ const GPV_BOOST = (() => {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('이 브라우저는 소리 분석을 지원하지 않아요');
     const ctx = new AC(); try { return await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); } finally { try { ctx.close(); } catch (e) { /* 무시 */ } }
   }
+  async function auxDecodeAB(ab) {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('이 브라우저는 소리 분석을 지원하지 않아요');
+    const ctx = new AC(); try { return await ctx.decodeAudioData(ab); } finally { try { ctx.close(); } catch (e) { /* 무시 */ } }
+  }
+  /* 동영상 파일(2026-12-01 수호: 「유튜브에서 다운받은 동영상 파일도 열 수 있게」): 동영상에서 소리만 꺼내 WAV 로 바꿔 연결한다.
+     그림은 쓰지 않으므로 원래 동영상 파일은 기억하지 않는다(크기 절약). 아주 길면 표본 수를 반으로, 그래도 크면 한쪽 소리(모노)로 줄인다. */
+  function auxIsVideo(file) { return /^video\//.test(file.type || '') || /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv)$/i.test(file.name || ''); }
+  function auxWav(buf) {
+    const LIM = 90 * 1048576, sr0 = buf.sampleRate, n0 = buf.length; let ch = Math.min(2, buf.numberOfChannels), dec = 1;
+    if (n0 * ch * 2 > LIM && sr0 >= 40000) dec = 2;
+    if (Math.floor(n0 / dec) * ch * 2 > LIM) ch = 1;
+    const n = Math.floor(n0 / dec), sr = Math.round(sr0 / dec), ab = new ArrayBuffer(44 + n * ch * 2), dv = new DataView(ab), pcm = new Int16Array(ab, 44);
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); dv.setUint32(4, 36 + n * ch * 2, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+    dv.setUint32(24, sr, true); dv.setUint32(28, sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * ch * 2, true);
+    const c0 = buf.getChannelData(0), c1 = buf.numberOfChannels > 1 ? buf.getChannelData(1) : c0, q = v => { v = v < -1 ? -1 : v > 1 ? 1 : v; return Math.round(v * 32767); };
+    for (let i = 0; i < n; i++) {
+      const j = i * dec, l = dec === 1 ? c0[j] : (c0[j] + c0[j + 1]) * 0.5, r = dec === 1 ? c1[j] : (c1[j] + c1[j + 1]) * 0.5;
+      if (ch === 2) { pcm[i * 2] = q(l); pcm[i * 2 + 1] = q(r); } else pcm[i] = q((l + r) * 0.5);
+    }
+    return new Uint8Array(ab);
+  }
   async function auxAttach(file) {
     if (!S.score || S.mode === 'doc') { toast('먼저 기타프로 악보를 열어 주세요. (PDF·사진은 「수정」으로 바꾼 뒤에)'); return; }
     if (AUX.busy) return; AUX.busy = true;
     try {
       if (S.playing) togglePlay();
-      busy('소리 파일을 읽는 중…');
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      busy('소리를 분석하는 중… (곡 길이에 따라 몇 초~수십 초)');
+      const isVid = auxIsVideo(file);
+      busy(isVid ? '동영상 파일을 읽는 중…' : '소리 파일을 읽는 중…');
+      const ab = await file.arrayBuffer();
+      let bytes = isVid ? null : new Uint8Array(ab.slice(0));   // 소리 파일은 원래 파일 그대로 재생에 씀
+      busy(isVid ? '동영상에서 소리를 꺼내는 중… (길이에 따라 몇 초~수십 초)' : '소리를 분석하는 중… (곡 길이에 따라 몇 초~수십 초)');
       await new Promise(r => setTimeout(r, 30));
-      const buf = await auxDecode(bytes), E = auxEnvelope(buf);
+      let buf;
+      try { buf = await auxDecodeAB(ab); }
+      catch (e) { throw new Error(isVid ? '이 동영상에서 소리를 꺼내지 못했어요. mp4(H.264·AAC)나 webm 으로 받은 파일인지 확인해 주세요. (mkv·avi 는 브라우저가 못 읽는 경우가 많아요)' : '이 소리 파일을 읽지 못했어요. mp3·m4a·wav·ogg 파일인지 확인해 주세요.'); }
+      const E = auxEnvelope(buf);
+      if (isVid) { bytes = auxWav(buf); }
       busy('악보와 소리를 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
       const T = auxScoreTimes(S.score), sync = auxAnalyze(E.env, E.dur, T);
-      AUX.name = file.name; AUX.type = file.type || 'audio/mpeg'; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
+      AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
       auxApply(S.score, AUX.sync); auxSave(); auxLabel(); busy(null); auxRerender();
-      toast('소리 파일을 연결했어요: 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + (AUX.sync.conf < 1.6 ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
+      toast((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + (AUX.sync.conf < 1.6 ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       setTimeout(() => auxPanel(true), 600);
     } catch (e) { console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; }
   }
-  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, at: Date.now() }); } catch (e) { /* 무시 */ } }
+  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, at: Date.now() }); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   function auxRestore(score, fileName) {
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.env = null; auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
     if (score.backingTrack && score.backingTrack.rawAudioFile && score.backingTrack.rawAudioFile.length) return;   // 파일에 원래 오디오가 들어 있음
     LAST.getKey(auxKey(fileName, score)).then(async rec => {
       if (!rec || !rec.blob || !rec.sync || S.fileName !== fileName || S.score !== score) return;
-      AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.sync = rec.sync;
+      AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync;
       const wait = () => { if (S.score !== score) return; if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
       setTimeout(wait, 600);
     });
@@ -7248,7 +7276,7 @@ const GPV_BOOST = (() => {
     document.getElementById('auxBpm').textContent = '♩=' + AUX.sync.bpm;
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
-  window.__gpvAUX = () => ({ times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
+  window.__gpvAUX = () => ({ bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
 
   /* ---------- touch / mouse on the paper ---------- */
   function setupPaperInput() {
@@ -9075,9 +9103,13 @@ const GPV_BOOST = (() => {
     // 화면에서 가사를 꺼 두었어도 파일에는 원래 가사를 넣는다
     const hid = !lyricOn();
     if (hid) applySolfa(S.score, true);
+    // 연결한 소리가 크면(25MB 넘음 — 동영상에서 꺼낸 소리 등) 기타프로 파일에는 넣지 않는다
+    const bigAux = !!(AUX.name && AUX.bytes && AUX.bytes.length > 25 * 1048576 && S.score.backingTrack), keepBt = bigAux ? S.score.backingTrack : null;
+    if (bigAux) S.score.backingTrack = undefined;
     try { slRestore(true); bytes = new Exp().export(S.score, S.api.settings); }
     catch (e) { console.error(e); toast('GP 파일로 바꾸지 못했어요.'); return; }
-    finally { try { slRestore(false); } catch (e2) { /* 무시 */ } if (hid) applySolfa(S.score); }
+    finally { try { slRestore(false); } catch (e2) { /* 무시 */ } if (bigAux) S.score.backingTrack = keepBt; if (hid) applySolfa(S.score); }
+    if (bigAux) setTimeout(() => toast('연결한 소리는 커서 기타프로 파일에 넣지 않았어요. (악보만 저장)', 5000), 1500);
     const title = ((S.score.title || '').trim() || S.fileName.replace(/\.[^.]+$/, '') || '악보').replace(/[\\/:*?"<>|]+/g, '_');
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     // Claude 화면 안에서는 저장 창을 통해 내려받는다 (.gp는 zip 형식이라 .zip으로 받고 이름만 바꾸면 된다)

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 23:35">
+  <meta name="sooho-upgrade" content="2026-11-30 23:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1637,7 +1637,7 @@ body { font-size: 13px; }
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=18"></script>
+<script src="tabscan.js?v=20"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -2404,10 +2404,15 @@ const GPV_BOOST = (() => {
       const on = solfaOn(), showLy = keepLyric || lyricOn();
       score.tracks.forEach(t => {
         const beats = [];
+        // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
+        let solN = 0, lyN = 0;
+        t.staves.forEach(st => st.bars.forEach(bar => bar.voices.forEach(v => v.beats.forEach(bt => { if ('__ly' in bt || !bt.lyrics) return; bt.lyrics.forEach(x => { const w = String(x).trim(); if (!w || w.charAt(0) === SOLFA_MARK) return; lyN++; if (isSolfa(w)) solN++; }); }))));
+        const stripSol = solN >= 6 && solN >= lyN * 0.4;
         t.staves.forEach(st => st.bars.forEach((bar, bi) => bar.voices.forEach(v => v.beats.forEach(bt => {
           // 박마다 원래 가사를 한 번만 기억 (전에 넣은 계이름 줄·기타프로 파일에 이미 들어 있던 계이름 줄은 뺌)
           if (!('__ly' in bt)) {
             let ly = bt.lyrics ? bt.lyrics.filter(s => String(s).charAt(0) !== SOLFA_MARK) : null;
+            if (ly && stripSol) ly = ly.map(s => isSolfa(s) ? '' : s);
             if (ly && ly.length > 1 && isSolfa(ly[1])) ly.splice(1, 1);   // 예전 파일: 가사 아래 줄에 계이름
             while (ly && ly.length > 1 && !String(ly[0]).trim()) ly.shift();   // 계이름 줄을 뺀 뒤 앞의 빈 줄은 없앰 (가사가 첫 줄로)
             if (ly && !ly.some(s => String(s).trim())) ly = null;
@@ -6785,7 +6790,7 @@ const GPV_BOOST = (() => {
     try {
       if (!list.length) localStorage.removeItem(sk);
       else localStorage.setItem(sk, JSON.stringify({ k: NE.key, t: Date.now(), e: list.join(';') }));
-      NE.dirty = false; neShow();
+      NE.dirty = false; neSelect(null);   // 입력이 끝났으니 네모와 패드를 닫는다
       toast(list.length ? '저장했어요 · 고친 숫자 ' + list.length + '개. 다음에 이 악보를 열면 그대로 나와요.' : '저장했어요 · 원래 악보와 같아요.', 4000);
     } catch (e) { toast('저장하지 못했어요. 기기 저장 공간을 확인해 주세요.'); }
   }
@@ -6910,7 +6915,7 @@ const GPV_BOOST = (() => {
         if (NE.on) {
           if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
           const hit = neHit(e.clientX, e.clientY, true);
-          if (hit) neSelect(hit.note, hit.kind);
+          if (hit) neSelect(hit.note, hit.kind); else if (NE.sel) neSelect(null);   // 빈 곳을 누르면 네모를 닫는다
           return;
         }
         if (e.__dblTap) return;

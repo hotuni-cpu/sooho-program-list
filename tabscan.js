@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.31';
+    const b = base(), v = '?v=4.4.33';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
@@ -224,6 +224,14 @@
             cols.some(c2 => c2.ds.some(e => e !== d && String(e.label) === 'X' && hasOut(e) && Math.abs(e.y - d.y) < 1.5 && e.box[0] >= t.box[2] - 2 && e.box[0] - t.box[2] < G * .8)));
           return linked ? {} : null;
         };
+        /* 꾸밈음(2026-11-30 자습, 저장된 원본): 작은 숫자 + 다른 기둥의 절반도 안 되는 짧은 기둥. 박을 차지하지 않으므로 음으로 세지 않는다(세면 마디가 넘쳐 전체 길이가 반으로 줄어듦) */
+        const med = a => { const v = a.slice().sort((p, q) => p - q); return v.length ? v[v.length >> 1] : 0; };
+        const stemLen = med(rh.stems.map(t => Math.abs(t.b - t.a))), digH = med(cols.reduce((a, c) => a.concat(c.ds.filter(d => d.box).map(d => d.box[3] - d.box[1])), []));
+        if (rh.stems.length >= 4 && stemLen && digH) for (let i = cols.length - 1; i >= 0; i--) {
+          const c = cols[i], d = c.ds[0]; if (c.ds.length !== 1 || !d.box || d.verified) continue;
+          const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
+          if (st && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .8) { cols.splice(i, 1); report.grace = (report.grace || 0) + 1; }
+        }
         const events = cols.map(c => {
           const notes = [], used = {};
           c.ds.forEach(d => {
@@ -248,6 +256,8 @@
             const fl = rh.flags.find(f => Math.abs(f.x - st.x) < G * .25 && f.dir === st.dir);
             const nb = rh.beams.filter(b => st.x >= b.l - G * .22 && st.x <= b.r + G * .22 && b.dir === st.dir && Math.abs(b.y - st.far) < G * 1.1).length;
             const n = fl ? fl.n : nb; units = n >= 2 ? 1 : n === 1 ? 2 : 4; timed = true;
+            // 점음표: 기둥 옆에 점이 있으면 길이 1.5배 (점4분 = 6, 점8분 = 3)
+            if (units >= 2 && (rh.dotted || []).some(x => Math.abs(x - st.x) < G * .25)) { units = units * 1.5; report.dotted = (report.dotted || 0) + 1; }
           }
           timed ? report.timedBeats++ : report.guessedBeats++;
           // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
@@ -431,6 +441,14 @@
   }
 
   /** 그림 목록 -> 인식 -> 타브 자료. onProgress(i, n). opt.lyrics === false 면 가사를 읽지 않음. opt.solfa 면 모든 음표에 계이름 */
+  /* 빨간 글자 지우기(2026-11-30 수호 보고: 3번이 만든 PDF 를 다시 읽으면 거기 찍힌 빨간 계이름을 가사로 읽어 계이름이 두 번 나옴).
+     이 프로그램이 넣는 계이름은 빨간색이므로, 읽기 전에 빨간 잉크를 흰색으로 지운다. 악보의 검은 잉크는 그대로다. 지운 화소 수를 돌려준다. */
+  function stripRed(c) {
+    const x = c.getContext('2d'), im = x.getImageData(0, 0, c.width, c.height), d = im.data; let n = 0;
+    for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2]; if (r > 120 && r - (g > b ? g : b) > 45) { d[i] = d[i + 1] = d[i + 2] = 255; n++; } }
+    if (n) x.putImageData(im, 0, 0);
+    return n;
+  }
   function recognize(list, opt) {
     opt = opt || {};
     let files = [];
@@ -441,6 +459,7 @@
       files.forEach((f, i) => {
         p = p.then(() => toCanvas(f)).then(c => new Promise(r => setTimeout(() => r(c), 0))).then(c => {
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
+          try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });
           models.push(m); canvases.push(c);
           let q = Promise.resolve();

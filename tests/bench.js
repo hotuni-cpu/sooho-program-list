@@ -26,4 +26,15 @@ const slide=await p.evaluate(()=>{let ok=0,tot=0,xok=0,xt=0,fake=0;for(let sd=1;
   const gt=SynthTab.makeTab(sd*7,{});fake+=(TabScan.toTab([ScoreV4.analyze(gt.canvas,{first:true})],{}).report.slideOut||0);}
   return {슬라이드아웃_맞음:ok+'/'+tot,꼬리없는X_뮤트유지:xok+'/'+xt,꼬리없는악보_헛것:fake};});
 console.log('슬라이드 아웃'.padEnd(16),JSON.stringify(slide));
+// 줄을 뚫고 올라가는 기둥(끝 줄 위 숫자에서 줄 위 빔까지): 실제 2단 베이스 악보에서 기둥을 마디선으로 보고 숫자 2 를 11 로 읽던 실수를 본뜬 시험
+const thru=await p.evaluate(()=>{let ok=0,tot=0,barOk=0;for(const G of [16,24]){const c=document.createElement('canvas');c.width=G*40;c.height=G*9;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#000';x.fillStyle='#000';x.lineWidth=Math.max(1,G*.05);
+  const top=G*3.5,L=G*2,R=G*38;for(let i=0;i<4;i++){x.beginPath();x.moveTo(L,top+i*G);x.lineTo(R,top+i*G);x.stroke();}
+  const bars=[L,G*14,G*26,R];bars.forEach(bx=>{x.beginPath();x.moveTo(bx,top);x.lineTo(bx,top+3*G);x.stroke();});
+  const notes=[[5,3,'2'],[8,3,'3'],[11,2,'2'],[17,3,'2'],[20,3,'5'],[23,3,'3'],[29,3,'2'],[32,2,'3'],[35,3,'2']];x.font='bold '+G*.9+'px Times New Roman,serif';x.textAlign='center';x.textBaseline='middle';
+  notes.forEach(([nx,li,v])=>{const X=nx*G,Y=top+li*G;x.fillStyle='#fff';x.fillRect(X-G*.3,Y-G*.4,G*.6,G*.8);x.fillStyle='#000';x.fillText(v,X,Y+G*.03);x.beginPath();x.moveTo(X,Y-G*.45);x.lineTo(X,top-G*1.4);x.stroke();});
+  x.lineWidth=G*.2;[[5,8],[17,23],[29,35]].forEach(([a,b2])=>{x.beginPath();x.moveTo(a*G,top-G*1.4);x.lineTo(b2*G,top-G*1.4);x.stroke();});
+  const m=ScoreV4.analyze(c,{first:true}),s=m.staves[0];if(!s)continue;const inner=s.bars.filter(bx=>bx>L+G&&bx<R-G);if(inner.length===2&&Math.abs(inner[0]-G*14)<3&&Math.abs(inner[1]-G*26)<3)barOk++;
+  notes.forEach(([nx,li,v])=>{tot++;const d=m.digits.filter(d=>!d.reject&&Math.abs(d.x-nx*G)<G*.4&&Math.abs(d.y-(top+li*G))<G*.3);if(d.length===1&&String(d[0].label)===v)ok++;});}
+  return {숫자_맞음:ok+'/'+tot,마디선_맞은악보:barOk+'/2'};});
+console.log('줄 뚫는 기둥'.padEnd(16),JSON.stringify(thru));
 await b.close();})();

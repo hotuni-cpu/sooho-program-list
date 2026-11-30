@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.24', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.25', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -22,6 +22,7 @@ let hits=[];
 for(let x=Math.ceil(s.x0);x<=Math.floor(s.x1);x++){if(bars.some(b=>Math.abs(b-x)<Math.max(2,G*.30)))continue;let p=probe(x);
 if(p.full>=.86&&p.gaps.length===s.lines.length-1&&p.gaps.every(v=>v>=.78)&&p.broad<=G*.22)hits.push(p);}
 for(let p of hits.sort((a,b)=>b.full-a.full||b.continuous-a.continuous)){if(!bars.some(b=>Math.abs(b-p.x)<Math.max(2,G*.30)))bars.push(p.x);}
+{const sn=E().stemNotBar;if(sn)bars=bars.filter(x=>!sn(g,w,h,s.top,s.bot,G,x));}
 return bars.sort((a,b)=>a-b);}
 function getRhythm(g,w,h,s,ds,rests){let G=s.gap, result={stems:[],beams:[],flags:[],missing:[]};const notes=ds.filter(d=>!d.reject).map(d=>d.x).sort((a,b)=>a-b).filter((x,i,a)=>!i||x-a[i-1]>G*.40);for(let dir of [-1,1]){let edge=dir<0?s.top:s.bot;let y0=clamp(Math.floor(Math.min(edge+dir*G*3.0,edge+dir*G*.10)),0,h-1),y1=clamp(Math.ceil(Math.max(edge+dir*G*3.0,edge+dir*G*.10)),0,h-1);if(y1-y0<G*.5)continue;let candidates=[];for(let x=Math.max(0,Math.floor(s.x0));x<=Math.min(w-1,s.x1);x++){let v=[];for(let y=y0;y<=y1;y++)v.push(pixels(g,w,h,x,y)<195);for(let [a,b] of runs(v,1)){a+=y0;b+=y0;let len=b-a+1,near=dir<0?b:a,far=dir<0?a:b;if(len<G*.65||len>G*2.85||Math.abs(near-edge)>G*.67||Math.abs(far-edge)<G*.70)continue;let anchor=notes.find(n=>Math.abs(n-x)<G*.38);let nearBar=s.bars.some(b=>Math.abs(b-x)<G*.22);if(nearBar)continue;candidates.push({x,a,b,len,anchor,dir,edge,far,near});}}candidates.sort((a,b)=>(b.anchor!=null)-(a.anchor!=null)||b.len-a.len);let stems=[];for(let q of candidates){if(stems.some(t=>Math.abs(t.x-q.x)<G*.42))continue;if(q.anchor==null&&q.len<G*1.05)continue;stems.push(q);}
 // Recover broken vertical strokes only near an independently detected fret digit.

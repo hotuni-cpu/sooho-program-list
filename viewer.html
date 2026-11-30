@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 01:52">
+  <meta name="sooho-upgrade" content="2026-12-01 01:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1734,6 +1734,7 @@ const GPV_BOOST = (() => {
     attached: () => chains.length > 0,
     get level() { return level; },
     gain,
+    outGain,
     get step() { return step; },
     get muted() { return muted; },
     set(v) { if (!(v in LEVELS)) return; if (v === 'mute') this.setStep(0); else this.setStep(STEP_OF[v]); },
@@ -7203,7 +7204,9 @@ const GPV_BOOST = (() => {
   }
 
   // 악기 소리 크기: alphaTab 자체 볼륨도 2배. 이 기기에서 증폭기가 붙지 못했으면(소리 길이 다름) 4배로 직접 키운다.
-  const synthMaster = () => S.vol.synth * (GPV_BOOST.attached() ? 3 : 6);   // 지난번보다 1.5배
+  /* 소리 다듬기 길(GPV_BOOST)에 악기 소리가 물리지 않은 기기에서는 단계 막대가 전혀 듣지 않아 1단계도 6배로 났다(2026-12-01 수호: 「소리 1인데 왜 이렇게 커」).
+     그럴 때는 악기 소리 크기 자체에 단계를 곱한다. */
+  const synthMaster = () => S.vol.synth * (GPV_BOOST.attached() ? 3 : 6 * GPV_BOOST.outGain());
   function applyPlayerExtras() {
     const api = S.api;
     if (!api) return;

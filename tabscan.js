@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.39';
+    const b = base(), v = '?v=4.4.40';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=9').catch(() => null))
@@ -169,6 +169,7 @@
     const E3 = root.ScoreV3;
     const bars = [], report = { staves: 0, measures: 0, notes: 0, uncertain: 0, timedBeats: 0, guessedBeats: 0, rests: 0 };
     let nLines = 0, timeSig = null, bpm = +opt.bpm || 0;
+    const lastOn = {};   // 기타 줄(string)별 마지막 음 — 지워진 붙임줄 뒤 음의 프렛을 앞 음에서 가져온다(악보 줄이 바뀌어도 이어짐)
     models.forEach((m, mi) => {
       if (!m || !m.staves) return;
       // 붙임줄 뒤 숫자(다시 치지 않는 음) 표시
@@ -242,10 +243,21 @@
         const med = a => { const v = a.slice().sort((p, q) => p - q); return v.length ? v[v.length >> 1] : 0; };
         const stemLen = med(rh.stems.map(t => Math.abs(t.b - t.a))), digH = med(cols.reduce((a, c) => a.concat(c.ds.filter(d => d.box).map(d => d.box[3] - d.box[1])), []));
         if (rh.stems.length >= 4 && stemLen && digH) for (let i = cols.length - 1; i >= 0; i--) {
-          const c = cols[i], d = c.ds[0]; if (c.ds.length !== 1 || !d.box || d.verified) continue;
+          // (확인된 숫자여도 꾸밈음일 수 있다 — 「확인」은 숫자가 무엇인지에 대한 것이지 박을 차지하는지와는 상관없다. 실제 악보 52마디에서 확인된 꾸밈음 2 가 박으로 세어져 마디가 넘쳤음)
+          const c = cols[i], d = c.ds[0]; if (c.ds.length !== 1 || !d.box) continue;
           const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
-          if (st && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .8) { cols.splice(i, 1); report.grace = (report.grace || 0) + 1; }
+          // 숫자 키 기준은 0.88배(전에는 0.8배: 쪽 그림을 0.99배로 줄였을 뿐인데 꾸밈음 키가 0.80배로 걸려 박으로 세어짐 — 실제 악보 52마디)
+          if (st && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .88) { cols.splice(i, 1); report.grace = (report.grace || 0) + 1; }
         }
+        // 기둥 하나의 길이(16분 = 1): 빔/꼬리 개수로 4분·8분·16분, 옆에 점이 있으면 1.5배 (점4분 = 6, 점8분 = 3)
+        const stemUnits = st => {
+          if (!st) return { units: 4, timed: false, dot: false };
+          const fl = rh.flags.find(f => Math.abs(f.x - st.x) < G * .25 && f.dir === st.dir);
+          const nb = rh.beams.filter(b => st.x >= b.l - G * .22 && st.x <= b.r + G * .22 && b.dir === st.dir && Math.abs(b.y - st.far) < G * 1.1).length;
+          const n = fl ? fl.n : nb; let units = n >= 2 ? 1 : n === 1 ? 2 : 4, dot = false;
+          if (units >= 2 && (rh.dotted || []).some(x => Math.abs(x - st.x) < G * .25)) { units = units * 1.5; report.dotted = (report.dotted || 0) + 1; dot = true; }
+          return { units, timed: true, dot };
+        };
         const events = cols.map(c => {
           const notes = [], used = {};
           c.ds.forEach(d => {
@@ -265,19 +277,29 @@
           });
           // 음 길이: 가장 가까운 기둥 + 빔/꼬리 개수
           const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
-          let units = 4, timed = false, dotFlag = false;
-          if (st) {
-            const fl = rh.flags.find(f => Math.abs(f.x - st.x) < G * .25 && f.dir === st.dir);
-            const nb = rh.beams.filter(b => st.x >= b.l - G * .22 && st.x <= b.r + G * .22 && b.dir === st.dir && Math.abs(b.y - st.far) < G * 1.1).length;
-            const n = fl ? fl.n : nb; units = n >= 2 ? 1 : n === 1 ? 2 : 4; timed = true;
-            // 점음표: 기둥 옆에 점이 있으면 길이 1.5배 (점4분 = 6, 점8분 = 3)
-            if (units >= 2 && (rh.dotted || []).some(x => Math.abs(x - st.x) < G * .25)) { units = units * 1.5; report.dotted = (report.dotted || 0) + 1; dotFlag = true; }
-          }
+          const su = stemUnits(st), units = su.units, timed = su.timed, dotFlag = su.dot;
           timed ? report.timedBeats++ : report.guessedBeats++;
           // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
           if (st && (rh.staccato || []).some(x => Math.abs(x - st.x) < G * .25)) { notes.forEach(nt => { if (!nt.dead) nt.staccato = true; }); report.staccato = (report.staccato || 0) + 1; }
           return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low } };
         });
+        /* 지워진 붙임줄 뒤 음(2026-12-01 수호: 「연음일 때 숫자를 지운 음을 프로그램이 인식을 못하네 … 그 음은 연음이다 라고 알려줘서 gp 로 바꿀 때 실수하지 않도록」).
+           3번이 만든 악보는 붙임줄 뒤 숫자를 지우고 흰 빈칸으로 둔다. 전에는 숫자가 없으니 그 박을 통째로 빼먹어 뒤 음들이 앞으로 당겨지고 마디 끝에 쉼표가 붙었다
+           (그림: 점4분 4 · [꾸밈음 2] 4 · ⌣(4) 4 4 2 → 점4분 4 · 4 · 4 4 · 2 · 쉼표 로 틀림).
+           score-v4 lineGaps 가 찾은 「줄만 끊긴 빈칸」 자리에 기둥이 있으면(리듬이 없는 줄이면 빈칸만으로) 그 줄의 앞 음에 이어지는 음을 넣는다. 프렛은 아래에서 앞 음을 보고 정한다. */
+        (s.gaps || []).forEach(gp => {
+          const string = lines.length - 1 - gp.line;
+          const st = rh.stems.filter(t => Math.abs(t.x - gp.x) < G * .6).sort((a, b) => Math.abs(a.x - gp.x) - Math.abs(b.x - gp.x))[0];
+          if (rh.stems.length >= 4 && !st) return;                              // 리듬이 있는 줄인데 기둥이 없으면 음 자리가 아니다(줄의 얼룩)
+          if (st && stemLen && Math.abs(st.b - st.a) < stemLen * .55) return;   // 꾸밈음 기둥
+          const x = st ? st.x : gp.x;
+          if (slideXs.some(q => Math.abs((typeof q === 'number' ? q : q.x) - x) < G * .5)) return;
+          let e = events.find(o => Math.abs(o.x - x) < G * .55);
+          if (e && e.notes.some(n => n.string === string)) return;
+          if (!e) { const su = stemUnits(st); e = { x, notes: [], units: su.units, timed: su.timed, dot: su.dot, src: { mi, x, g: G, low } }; events.push(e); su.timed ? report.timedBeats++ : report.guessedBeats++; }
+          e.notes.push({ string, fret: -1, pitch: 0, tied: true, ghost: true });
+        });
+        events.sort((a, b) => a.x - b.x);
         const st0bar = (x0, x1) => (s.bars || []).some(bx => bx > x0 && bx < x1);
         /* 점8분 + 16분(2026-12-01 수호 보고, 「퇴사할게여」 64마디): 16분의 둘째 빔은 짧은 토막이라 빔으로 잡히지 않아 8분으로 읽혔고,
            점을 읽게 된 뒤로는 마디가 넘쳐 전체가 반으로 줄어 16분음표 줄로 바뀌었다. 점8분 바로 뒤의 8분은 16분으로 본다(둘이 합쳐 한 박). */
@@ -297,6 +319,16 @@
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
+        // 지워진 붙임줄 뒤 음의 프렛: 같은 줄(string)의 바로 앞 음과 같다. 앞 음을 모르면 그 음은 넣지 않는다(박은 쉼표로 남아 뒤가 밀리지 않음)
+        events.forEach(e => {
+          e.notes = e.notes.filter(n => {
+            if (!n.ghost) return true;
+            const o = lastOn[n.string]; if (!o || o.dead) return false;
+            n.fret = o.fret; n.pitch = o.pitch; n.tieDest = true; o.tieOrigin = true; if (o.staccato) n.staccato = true;
+            report.tieGhost = (report.tieGhost || 0) + 1; return true;
+          });
+          e.notes.forEach(n => { lastOn[n.string] = n; });
+        });
         // 붙임줄: 뒤 음은 앞 음에 이어지는 음(기타프로 Tie) — 숫자를 다시 쓰지 않고 계이름도 붙이지 않음
         { const ne = events.filter(e => e.notes.length);
           ne.forEach((e, i) => e.notes.forEach(n => { if (!n.tied) return;
@@ -304,10 +336,12 @@
             for (let k = i - 1; k >= 0 && k >= i - 8; k--) { const o = ne[k].notes.find(z => z.string === n.string); if (!o) continue; if (o.fret === n.fret && !o.dead) { n.tieDest = true; o.tieOrigin = true; } break; }
           }));
           ne.forEach(e => { if (e.notes.every(n => n.tieDest)) e.tieDest = true; }); }
-        chords.forEach(t => {
+        // 코드 이름: 왼쪽부터 차례로, 그 자리(또는 바로 뒤)의 박에 붙인다. 그 박에 이미 코드가 있으면 다음 박에(한 마디에 코드가 둘 이상인 경우를 버리지 않음)
+        chords.slice().sort((p, q) => p.box[0] - q.box[0]).forEach(t => {
           const v = String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#');
-          const e = events.find(e => e.x >= t.box[0] - G * .6) || events[events.length - 1];
-          if (e && !e.chord) e.chord = v;
+          const cand = events.filter(e => e.x >= t.box[0] - G * .6);
+          const e = cand.find(e => !e.chord) || (cand.length ? null : events[events.length - 1]);
+          if (e && !e.chord) { e.chord = v; report.chords = (report.chords || 0) + 1; }
         });
         // 가사: 이 줄 바로 아래(다음 줄 위)에 있는 가사 글자를, 글자 위치에서 가장 가까운 음에 하나씩 붙임
         let lyRow = 0;
@@ -456,18 +490,136 @@
     v = v.replace(/^([A-G])[H4t](?=m|7|\/|$)/, '$1#').replace(/\/([A-G])[H4t]$/, '/$1#');
     return CHORD_OK.test(v) ? v : null;
   }
+  /* 코드 이름 속의 샵(♯) 찾기 (2026-12-01 수호: 「한 마디에 코드가 두 개 … 둘째 코드 C#7/G# 가 기록이 안 된 게 많아」).
+     영어 글자 인식기는 음악용 샵 기호를 못 읽는다(실제 악보에서 F♯m → 「F2m」「Fim」, C♯m → 「Cm」「CEm」, C♯7/G♯ → 「C27/GE」 — 그래서 버려지거나 샵이 빠짐).
+     그래서 코드 칸을 글자 덩어리로 나눠 샵 모양(세로 막대 둘 + 가로 막대 둘 = 위·아래 끝이 두 갈래, 가운데 구멍 하나)을 직접 찾고,
+     샵을 뺀 나머지 글자만 따로 읽어 그 자리에 '#' 을 끼운다.  돌려주는 것: { W, H, ink, lab, sharps:[덩어리], others:[덩어리] } 또는 null */
+  function chordParts(canvas, box) {
+    const x0 = Math.max(0, Math.floor(box[0] - 2)), y0 = Math.max(0, Math.floor(box[1] - 2)), W = Math.min(canvas.width - x0, Math.ceil(box[2] - box[0] + 5)), H = Math.min(canvas.height - y0, Math.ceil(box[3] - box[1] + 5));
+    if (W < 6 || H < 8 || W > 900) return null;
+    const d = canvas.getContext('2d').getImageData(x0, y0, W, H).data, ink = new Uint8Array(W * H), lab = new Int32Array(W * H), comps = [];
+    for (let i = 0; i < W * H; i++) ink[i] = (d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114) < 150 ? 1 : 0;
+    for (let i = 0; i < W * H; i++) {
+      if (!ink[i] || lab[i]) continue;
+      const id = comps.length + 1, st = [i], c = { id, x0: W, y0: H, x1: -1, y1: -1, n: 0 }; lab[i] = id;
+      while (st.length) { const q = st.pop(), px = q % W, py = (q / W) | 0; c.n++; if (px < c.x0) c.x0 = px; if (px > c.x1) c.x1 = px; if (py < c.y0) c.y0 = py; if (py > c.y1) c.y1 = py;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = px + dx, ny = py + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const r = ny * W + nx; if (ink[r] && !lab[r]) { lab[r] = id; st.push(r); } } }
+      comps.push(c);
+    }
+    if (!comps.length) return null;
+    /* 위아래로 포개진 조각은 한 글자로 합친다: 이 크기에서는 샵의 가는 세로 막대가 끊겨 가로 막대 둘이 따로 떨어진 덩어리가 되곤 한다(F♯m7·C♯·D♯ 를 못 읽던 원인) */
+    { const cap0 = Math.max.apply(null, comps.map(c => c.y1 - c.y0 + 1)); let again = true, guard = 0;
+      while (again && guard++ < 40) { again = false;
+        for (let i = 0; i < comps.length && !again; i++) for (let j = 0; j < comps.length && !again; j++) {
+          const A = comps[i], B = comps[j]; if (i === j || B.n > A.n) continue;
+          const ov = Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0) + 1, gap = Math.max(A.y0, B.y0) - Math.min(A.y1, B.y1);
+          if (ov < Math.min(A.x1 - A.x0 + 1, B.x1 - B.x0 + 1) * .6 || gap > cap0 * .25 || Math.max(A.x1, B.x1) - Math.min(A.x0, B.x0) + 1 > cap0 * .62) continue;
+          for (let y = B.y0; y <= B.y1; y++) for (let x = B.x0; x <= B.x1; x++) if (lab[y * W + x] === B.id) lab[y * W + x] = A.id;
+          A.x0 = Math.min(A.x0, B.x0); A.x1 = Math.max(A.x1, B.x1); A.y0 = Math.min(A.y0, B.y0); A.y1 = Math.max(A.y1, B.y1); A.n += B.n; comps.splice(j, 1); again = true;
+        } } }
+    const cap = Math.max.apply(null, comps.map(c => c.y1 - c.y0 + 1));
+    /* 샵 모양(실제 악보 「퇴사할게여」 글꼴에서 확인): 굵고 조금 비스듬한 가로 막대 두 개 + 그 사이와 위·아래로 삐져나온 가는 세로 막대.
+       이 크기(글자 높이 30화소쯤)에서는 세로 막대가 1화소라 한쪽이 끊겨 보이기도 하고 가운데 구멍도 새기 때문에, 믿을 수 있는 것은
+       「폭을 거의 다 가로지르는 행의 묶음이 딱 두 곳, 그 사이와 바깥 행은 가는 선뿐」이다. 0·O·D 는 구멍이 크고, H·t·f 는 막대가 하나, B·8·E 는 셋, F·Z·2 는 폭이 넓거나 바깥으로 삐져나온 가는 선이 없다. */
+    const isSharp = c => {
+      const w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1;
+      if (w < 6 || h < 12 || h < cap * .5 || h > cap * 1.15 || w / h < .3 || w / h > .62) { c.why = 'size'; return false; }
+      const rowInfo = y => { let n = 0, on = false, lo = W, hi = -1, cnt = 0; for (let x = c.x0; x <= c.x1; x++) { const v = lab[y * W + x] === c.id; if (v) { cnt++; if (x < lo) lo = x; if (x > hi) hi = x; if (!on) n++; } on = v; } return { n, span: hi - lo + 1, cnt }; };
+      const rows = []; for (let y = c.y0; y <= c.y1; y++) rows.push(rowInfo(y));
+      const wide = r => r.span >= w * .75 && r.cnt >= w * .55, thin = r => r.n >= 1 && r.n <= 2 && r.cnt <= Math.max(2, w * .34);
+      const groups = []; let cur = null;
+      rows.forEach((r, i) => { if (wide(r)) { if (!cur) { cur = { a: i, b: i }; groups.push(cur); } else cur.b = i; } else cur = null; });
+      if (groups.length !== 2) { c.why = 'groups' + groups.length; return false; }
+      let mid = 0, midN = 0, out = 0;
+      rows.forEach((r, i) => { if (i > groups[0].b && i < groups[1].a) { midN++; if (thin(r)) mid++; } else if ((i < groups[0].a || i > groups[1].b) && thin(r)) out++; });
+      if (midN < 2 || mid < Math.max(2, midN * .4) || out < 2) { c.why = 'mid' + mid + '/' + midN + ' out' + out; return false; }
+      // 가운데 구멍이 온전히 있으면 작아야 한다(0·O 와 가름). 둘 이상이면 샵이 아니다
+      const bw = w + 2, bh = h + 2, seen = new Uint8Array(bw * bh);
+      const solid = (x, y) => x >= 1 && y >= 1 && x <= w && y <= h && lab[(c.y0 + y - 1) * W + c.x0 + x - 1] === c.id;
+      const fill = start => { let area = 0; const st2 = [start]; seen[start] = 1; while (st2.length) { const q = st2.pop(), px = q % bw, py = (q / bw) | 0; area++; for (const dd of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = px + dd[0], ny = py + dd[1]; if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue; const r = ny * bw + nx; if (seen[r] || solid(nx, ny)) continue; seen[r] = 1; st2.push(r); } } return area; };
+      fill(0);
+      let holes = 0, holeArea = 0;
+      for (let i = 0; i < bw * bh; i++) { if (seen[i] || solid(i % bw, (i / bw) | 0)) continue; holes++; holeArea += fill(i); }
+      return holes === 0 || (holes === 1 && holeArea <= w * h * .22);
+    };
+    // 사선(/): 키가 크고 가늘며, 위는 오른쪽·아래는 왼쪽으로 기운 한 줄
+    const isSlash = c => {
+      const w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1;
+      if (h < cap * .7 || w < 4 || w / h < .18 || w / h > .7 || c.n > h * Math.max(3, w * .45)) return false;
+      let top = null, bot = null, bad = 0;
+      for (let y = c.y0; y <= c.y1; y++) { let lo = W, hi = -1, cnt = 0, n = 0, on = false; for (let x = c.x0; x <= c.x1; x++) { const v = lab[y * W + x] === c.id; if (v) { cnt++; if (x < lo) lo = x; if (x > hi) hi = x; if (!on) n++; } on = v; }
+        if (!cnt) continue; if (n !== 1 || cnt > Math.max(3, w * .5)) bad++; const cx = (lo + hi) / 2; if (top == null) top = cx; bot = cx; }
+      return bad <= h * .15 && top != null && top - bot >= w * .5;
+    };
+    comps.sort((a, b) => a.x0 - b.x0);
+    comps.forEach(c => { c.kind = (c.n < 6 || c.y1 - c.y0 + 1 < H * .2) ? 'bit' : isSharp(c) ? 'sharp' : isSlash(c) ? 'slash' : 'glyph'; });
+    // 한 칸에 코드가 둘 이상 붙어 잡힌 경우(예: 「G♯m F♯m」, 「D D♯ E」): 글자 사이가 크게 벌어진 곳에서 나눈다
+    const groups = [[]]; let right = -1;
+    comps.forEach(c => { if (c.kind === 'bit') return; if (right >= 0 && c.x0 - right > cap * .62) groups.push([]); groups[groups.length - 1].push(c); right = Math.max(right, c.x1); });
+    comps.forEach(c => { if (c.kind !== 'bit') return; const g = groups.find(g2 => g2.length && c.x1 >= g2[0].x0 - 2 && c.x0 <= Math.max.apply(null, g2.map(q => q.x1)) + 2); if (g) g.push(c); });
+    groups.forEach(g => g.sort((a, b) => a.x0 - b.x0));
+    return { x0, y0, W, H, lab, cap, groups: groups.filter(g => g.length), sharps: comps.filter(c => c.kind === 'sharp') };
+  }
+  // 고른 덩어리만 검게 그린 그림(글자 인식용으로 키우고 여백을 둠)
+  function partsCanvas(P, list) {
+    const xa = Math.min.apply(null, list.map(c => c.x0)), xb = Math.max.apply(null, list.map(c => c.x1)), w = xb - xa + 1, ids = {}; list.forEach(c => { ids[c.id] = 1; });
+    const small = document.createElement('canvas'); small.width = w; small.height = P.H;
+    const sx = small.getContext('2d'), im = sx.createImageData(w, P.H);
+    for (let y = 0; y < P.H; y++) for (let x = 0; x < w; x++) { const on = ids[P.lab[y * P.W + xa + x]], o = (y * w + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = on ? 0 : 255; im.data[o + 3] = 255; }
+    sx.putImageData(im, 0, 0);
+    const k = Math.max(1, Math.min(12, Math.ceil(72 / P.H))), pd = 16, c = document.createElement('canvas'); c.width = w * k + 2 * pd; c.height = P.H * k + 2 * pd;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(small, 0, 0, w, P.H, pd, pd, w * k, P.H * k);
+    return c;
+  }
+  const CH_WHITE = 'ABCDEFGabcdefgmajinsuSUSdimDIMOaugADD#b0123456789+()/♭♯';
   function readChords(canvas, m, onStatus) {
     const cs = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && t.box && !t.confirmed);
     if (!cs.length) return Promise.resolve(0);
     const wait = new Promise(r => setTimeout(() => r(null), 25000));
     return Promise.race([engWorker(), wait]).then(w => {
       if (!w) return 0;
-      let n = 0, p = w.setParameters({ tessedit_pageseg_mode: '8', tessedit_char_whitelist: 'ABCDEFGabcdefgmajinsuSUSdimDIMOaugADD#b0123456789+()/♭♯' });
+      let n = 0, mode = '', p = Promise.resolve();
+      const psm = v => (mode === v ? Promise.resolve() : w.setParameters({ tessedit_pageseg_mode: v, tessedit_char_whitelist: CH_WHITE }).then(() => { mode = v; }));
       cs.forEach((t, i) => {
-        p = p.then(() => { if (onStatus) onStatus(i + 1, cs.length); return w.recognize(crop(canvas, t.box)); }).then(r => {
-          const v = chordFix(r.data.text), conf = +r.data.confidence || 0;
-          // 글자 인식이 믿을 만하면 그것을, 아니면 모양 비교 추측을 그대로 둠
-          if (v && (conf >= 55 || !t.value)) { t.value = v; t.ocr = true; n++; }
+        p = p.then(() => { if (onStatus) onStatus(i + 1, cs.length); let P = null; try { P = chordParts(canvas, t.box); } catch (e) { P = null; }
+          if (P && (P.sharps.length || P.groups.length > 1) && P.groups.length <= 4) {
+            // 코드(묶음)마다: 샵·사선 사이의 글자 묶음을 따로 읽어 '#', '/' 로 잇는다. 샵이 없는 묶음은 그 부분만 잘라 통째로 읽는다
+            const vals = []; let q = Promise.resolve();
+            P.groups.forEach((g, gi) => { q = q.then(() => {
+              const gx0 = P.x0 + Math.min.apply(null, g.map(c => c.x0)), gx1 = P.x0 + Math.max.apply(null, g.map(c => c.x1)), sub = [gx0 - 1, t.box[1], gx1 + 1, t.box[3]];
+              if (!g.some(c => c.kind === 'sharp')) return psm('8').then(() => w.recognize(crop(canvas, sub))).then(r => { vals[gi] = { v: chordFix(r.data.text), box: sub }; });
+              // 위로 올려 쓴 작은 글자(F♯m⁷ 의 7)는 글자 인식기가 놓치므로 따로 읽는다
+              const baseY = Math.max.apply(null, g.filter(c => c.kind === 'glyph').map(c => c.y1).concat([0]));
+              g.forEach(c => { c.sup = c.kind === 'glyph' && baseY - c.y1 >= P.cap * .22 && c.y1 - c.y0 + 1 <= P.cap * .8; });
+              const toks = []; let run = [], lastSup = null;
+              g.forEach(c => { if (c.kind === 'sharp' || c.kind === 'slash') { toks.push(run); toks.push(c.kind === 'sharp' ? '#' : '/'); run = []; lastSup = null; return; }
+                if (c.kind === 'glyph') { if (lastSup != null && lastSup !== c.sup && run.some(q => q.kind === 'glyph')) { toks.push(run); toks.push(''); run = []; } lastSup = c.sup; }
+                run.push(c); }); toks.push(run);
+              let q2 = Promise.resolve(); const out = [];
+              toks.forEach((tk, k) => { q2 = q2.then(() => { if (typeof tk === 'string') { out[k] = tk; return null; } const real = tk.filter(c => c.kind === 'glyph'); if (!real.length) { out[k] = ''; return null; }
+                return psm(real.length === 1 ? '10' : '8').then(() => w.recognize(partsCanvas(P, tk))).then(r => { out[k] = String(r.data.text || '').replace(/\s/g, ''); }); }); });
+              return q2.then(() => {
+                const j = out.join('').replace(/^([A-G][#b]?)(?:in|rn|nn|rm)(?=\d|\/|$)/, '$1m');
+                if (root.__chordDbg) root.__chordDbg.push(j + ' @' + Math.round(gx0) + ',' + Math.round(t.box[1]));
+                // 사선을 못 찾았는데 뒤에 또 근음이 붙어 있으면(「C#7G#」) 사선 코드로 본다
+                vals[gi] = { v: chordFix(j) || chordFix(j.replace(/([A-G][#b]?)$/, '/$1')), box: sub, sharp: true };
+              });
+            }); });
+            return q.then(() => {
+              const good = vals.filter(o => o && o.v);
+              if (!good.length) return psm('8').then(() => w.recognize(crop(canvas, t.box))).then(r => { const v2 = chordFix(r.data.text), conf = +r.data.confidence || 0; if (v2 && (conf >= 55 || !t.value)) { t.value = v2; t.ocr = true; n++; } });
+              good.forEach((o, k) => {
+                if (k === 0) { t.value = o.v; t.ocr = true; if (o.sharp) t.sharp = 1; if (P.groups.length > 1) t.box = o.box; n++; }
+                else { m.texts.push({ kind: 'chord', box: o.box, value: o.v, guess: '', ocr: true, split: true }); n++; }
+              });
+              return null;
+            });
+          }
+          return psm('8').then(() => w.recognize(crop(canvas, t.box))).then(r => {
+            const v = chordFix(r.data.text), conf = +r.data.confidence || 0;
+            // 글자 인식이 믿을 만하면 그것을, 아니면 모양 비교 추측을 그대로 둠
+            if (v && (conf >= 55 || !t.value)) { t.value = v; t.ocr = true; n++; }
+          });
         }).catch(() => {});
       });
       return p.then(() => n);
@@ -568,5 +720,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.39', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics };
+  root.TabScan = { engine: '4.4.40', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -37,6 +37,16 @@ const thru=await p.evaluate(()=>{let ok=0,tot=0,barOk=0;for(const G of [16,24]){
   notes.forEach(([nx,li,v])=>{tot++;const d=m.digits.filter(d=>!d.reject&&Math.abs(d.x-nx*G)<G*.4&&Math.abs(d.y-(top+li*G))<G*.3);if(d.length===1&&String(d[0].label)===v)ok++;});}
   return {숫자_맞음:ok+'/'+tot,마디선_맞은악보:barOk+'/2'};});
 console.log('줄 뚫는 기둥'.padEnd(16),JSON.stringify(thru));
+// 지워진 붙임줄 뒤 음(2026-12-01 수호가 보낸 그림: 숫자는 지워지고 줄만 끊긴 자리 + 기둥 = 앞 음에 이어지는 음. 전에는 그 박을 빼먹어 뒤 음이 당겨지고 끝에 쉼표가 붙었다)
+const ghost=await p.evaluate(()=>{let ok=0,tot=0,fake=0;for(const G of [12,18,28])for(const erase of [true,false]){const c=document.createElement('canvas');c.width=G*30;c.height=G*9;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#000';x.fillStyle='#000';x.lineWidth=Math.max(1,G*.05);
+  const top=G*4,L=G*2,R=G*28;for(let i=0;i<4;i++){x.beginPath();x.moveTo(L,top+i*G);x.lineTo(R,top+i*G);x.stroke();}[L,R].forEach(bx=>{x.beginPath();x.moveTo(bx,top);x.lineTo(bx,top+3*G);x.stroke();});
+  const notes=[[5,2,'4'],[9,1,'4'],[12,1,'4',1],[15,1,'4'],[18,2,'4'],[21,3,'2']];x.font='bold '+G*.9+'px Arial,sans-serif';x.textAlign='center';x.textBaseline='middle';
+  notes.forEach(([nx,li,v,gone])=>{const X=nx*G,Y=top+li*G;x.fillStyle='#fff';x.fillRect(X-G*.36,Y-G*.45,G*.72,G*.9);x.fillStyle='#000';if(!(gone&&erase))x.fillText(v,X,Y+G*.03);x.lineWidth=Math.max(1,G*.06);x.beginPath();x.moveTo(X,top-G*.5);x.lineTo(X,top-G*2.3);x.stroke();});
+  x.lineWidth=G*.22;x.beginPath();x.moveTo(9*G,top-G*2.3);x.lineTo(21*G,top-G*2.3);x.stroke();
+  const tab=TabScan.toTab([ScoreV4.analyze(c,{first:true})],{}),bs=(tab.bars[0]||{beats:[]}).beats.filter(b=>b.notes.length);
+  if(erase){tot++;const g=bs[2]&&bs[2].notes[0];if(bs.length===6&&g&&g.tieDest&&g.fret===4&&g.string===2&&bs[3].notes[0].fret===4&&!bs[3].notes[0].tieDest)ok++;}else fake+=(tab.report.tieGhost||0);}
+  return {지워진음_붙임줄로:ok+'/'+tot,안지운악보_헛것:fake};});
+console.log('지워진 붙임줄'.padEnd(16),JSON.stringify(ghost));
 // 그림체 사전(learn.js styleHarvest/styleApply): 확신한 모양을 모은 뒤 확신 못 한 숫자를 읽었을 때 정확도가 떨어지지 않고 오르는지 (작은 악보·두 자리 많은 악보)
 const style=await p.evaluate(()=>{const out={};for(const [nm,opt] of [['작게',{gap:10}],['두자리작게',{twoDigit:.5,gap:10}],['보통',{}]]){let ok0=0,ok1=0,w0=0,w1=0,t=0,fx=0;localStorage.removeItem('sooho.styleBook.v1');for(let sd=1;sd<=4;sd++){const {canvas,truth}=SynthTab.makeTab(sd*7919,opt);const m=ScoreV4.analyze(canvas,{first:true});const a=SynthTab.score(m,truth);ScoreLearn.styleHarvest([m],'bench-'+nm,[canvas]);fx+=ScoreLearn.styleApply([m],'bench-'+nm,ScoreV3.eligible);const c=SynthTab.score(m,truth);t+=a.truth;ok0+=a.ok;ok1+=c.ok;w0+=a.wrong;w1+=c.wrong;}out[nm]={맞음:ok0+'→'+ok1,틀림:w0+'→'+w1,사전으로읽음:fx,전체:t};}localStorage.removeItem('sooho.styleBook.v1');return out;});
 console.log('그림체 사전'.padEnd(16),JSON.stringify(style));

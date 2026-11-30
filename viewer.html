@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 20:29">
+  <meta name="sooho-upgrade" content="2026-11-30 22:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1823,7 +1823,7 @@ const GPV_BOOST = (() => {
     const settings = new AT.Settings();
     settings.fillFromJson({
       // 가볍게: 그림을 SVG(음표 하나하나가 화면 요소) 대신 캔버스(그림 한 장)로 그려 화면이 훨씬 가볍다
-      core: { engine: GPV_LITE ? 'html5' : 'svg', enableLazyLoading: false, useWorkers: true, logLevel: AT.LogLevel ? AT.LogLevel.Warning : 2 },
+      core: { engine: GPV_LITE ? 'html5' : 'svg', includeNoteBounds: true, enableLazyLoading: false, useWorkers: true, logLevel: AT.LogLevel ? AT.LogLevel.Warning : 2 },
       display: {
         layoutMode: AT.LayoutMode.Page, barsPerRow: S.barsPerRow, scale: S.scale, padding: [6, 14],
         staveProfile: AT.StaveProfile.Default,
@@ -2375,6 +2375,7 @@ const GPV_BOOST = (() => {
     S.trackIndex = guessTrack(score);
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
+    try { neLoad(score, fileName); } catch (e) { console.warn('저장한 수정', e); }
     applySolfa(score);
     collectParenKeep(score);
     busy('악보를 그리는 중…');
@@ -5849,6 +5850,7 @@ const GPV_BOOST = (() => {
       bars: s.bars.map(b => b.index),
       barBounds: s.bars.map(b => ({ index: b.index, x: b.realBounds.x, w: b.realBounds.w }))
     })).sort((a, b) => a.y - b.y);
+    try { neCollect(bl); } catch (e) { console.warn('숫자 자리', e); }
     S.beats = new Map();
     bl.staffSystems.forEach(sy => sy.bars.forEach(mb => {
       const bb = (mb.bars || []).find(b => b.beats && b.beats.length);
@@ -5890,6 +5892,7 @@ const GPV_BOOST = (() => {
     showPage(pageNow == null ? Math.min(S.page, S.pages.length - 1) : pageNow, true);
     drawCursor(S.lastTick);
     drawLoop();
+    try { neAfterLayout(); } catch (e) { console.warn('숫자 커서', e); }
   }
 
   /* A4 종이 나누기.
@@ -5943,7 +5946,7 @@ const GPV_BOOST = (() => {
       const top = cur.idx * (sheetH + gap);
       const dy = Math.round(top + y - b.top);
       b.els.forEach(e => { e.style.transform = 'translateY(' + dy + 'px)'; });
-      b.sys.forEach(sy => { sy.y += dy; cur.systems.push(sy); });
+      b.sys.forEach(sy => { sy.y += dy; sy.dy = (sy.dy || 0) + dy; cur.systems.push(sy); });
       y += b.h; prevBottom = b.top + b.h;
     });
     const out = [], barToPage = new Map();
@@ -6388,6 +6391,8 @@ const GPV_BOOST = (() => {
 
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
+    // 숫자를 고친 직후면 고친 소리로 다시 만든 뒤에 연주한다
+    if (!S.playing && NE.pending) { neRender(); toast('고친 악보로 소리를 다시 만들고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     if (endTimer && !S.playing && !CLK.silent) {   // 곡이 끝난 뒤 다시 재생하면 처음부터
       cancelReturnToStart();
       const es0 = entries();
@@ -6535,6 +6540,226 @@ const GPV_BOOST = (() => {
     return bar;
   }
 
+
+  /* ---------- 숫자 고치기 (기타프로처럼, 2026-11-30 수호 요청) ----------
+   * 악보의 숫자(음표)를 누르면 네모 커서가 생기고 그 숫자가 뜬다. 방향키 ▲▼(또는 화면 패드)로 한 프렛씩 올리고 내리며,
+   * 숫자키·화면 숫자패드로 바로 넣을 수도 있다. ◀▶ 는 옆 음으로 옮긴다. 고친 뒤 그대로 연주할 수 있고(소리도 바뀜),
+   * 「저장」을 누르면 이 악보의 수정 목록이 기억되어 다음에 열 때 다시 반영된다. 빨간 계이름은 고칠 때마다 다시 계산한다.
+   * 원래 파일은 바꾸지 않는다(수정 목록만 따로 저장). 바뀐 악보를 파일로 받으려면 「GP로 저장」. */
+  const NE = { boxes: [], sel: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), key: '', keep: null, pad: null, cur: null, pending: false };
+  const NE_MAX = 24;
+  function nePath(n) { const bt = n.beat, v = bt.voice, bar = v.bar, st = bar.staff; return [st.track.index, st.index, bar.index, v.index, bt.index, n.string].join('.'); }
+  function neFind(score, path) {
+    try { const a = path.split('.').map(Number), bt = score.tracks[a[0]].staves[a[1]].bars[a[2]].voices[a[3]].beats[a[4]]; return (bt.notes || []).find(x => x.string === a[5]) || null; } catch (e) { return null; }
+  }
+  function neOrigin(n) { let g = 0; while (n && n.isTieDestination && n.tieOrigin && g++ < 64) n = n.tieOrigin; return n; }
+  function neEditable(n) { try { const st = n.beat.voice.bar.staff; return !st.isPercussion && n.string > 0 && st.tuning && st.tuning.length > 0; } catch (e) { return false; } }
+  function neVal(n) { return n.isDead ? 'x' : n.fret; }
+  function neCollect(bl) {
+    NE.boxes = [];
+    bl.staffSystems.forEach(s => {
+      const first = s.bars[0] && s.bars[0].index, sys = S.systems.find(o => o.bars[0] === first);
+      s.bars.forEach(mb => (mb.bars || []).forEach(bb => (bb.beats || []).forEach(be => (be.notes || []).forEach(nb => {
+        const r = nb.noteHeadBounds; if (!r || !nb.note || !neEditable(nb.note)) return;
+        NE.boxes.push({ note: nb.note, x: r.x, y: r.y, w: r.w, h: r.h, sys });
+      }))));
+    });
+  }
+  function neScale() { const r = el.at.getBoundingClientRect(), w = el.at.offsetWidth || r.width || 1; return { r, k: r.width / w || 1 }; }
+  // 누른 자리의 숫자 찾기 (손가락으로도 누르기 쉽게 조금 넉넉히)
+  function neHit(clientX, clientY) {
+    if (S.mode === 'doc' || !NE.boxes.length) return null;
+    const sc = neScale(), x = (clientX - sc.r.left) / sc.k, y = (clientY - sc.r.top) / sc.k;
+    let best = null, bd = Infinity;
+    for (const b of NE.boxes) {
+      const by = b.y + ((b.sys && b.sys.dy) || 0), pad = Math.max(7, b.h * 0.45);
+      if (x < b.x - pad || x > b.x + b.w + pad || y < by - pad || y > by + b.h + pad) continue;
+      const d = Math.hypot(x - (b.x + b.w / 2), y - (by + b.h / 2));
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best ? neOrigin(best.note) : null;
+  }
+  // 고른 음의 자리(타브 숫자 쪽 = 아래쪽 상자)
+  function neBoxOf(n) { let best = null; for (const b of NE.boxes) if (b.note === n) { const by = b.y + ((b.sys && b.sys.dy) || 0); if (!best || by > best.by) best = { b, by }; } return best; }
+  function neSolfaName(n) {
+    try { const mb = S.score.masterBars[n.beat.voice.bar.index], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12; return (ks < 0 ? SOLFA_F : SOLFA_S)[((n.realValue - doPc) % 12 + 12) % 12]; } catch (e) { return ''; }
+  }
+  function nePadBuild() {
+    if (NE.pad) return;
+    const st = document.createElement('style');
+    st.textContent = '#nePad{position:fixed;left:50%;transform:translateX(-50%);z-index:60;background:#fff;border:2px solid #1e6fe0;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:8px 10px;display:flex;flex-direction:column;gap:6px;max-width:calc(100vw - 12px);touch-action:manipulation;user-select:none;-webkit-user-select:none}' +
+      '#nePad[hidden]{display:none}#nePad .ne-row{display:flex;gap:5px;justify-content:center;align-items:center;flex-wrap:nowrap}' +
+      '#nePad button{min-width:44px;height:46px;border-radius:11px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 19px system-ui,sans-serif;cursor:pointer;padding:0 8px}' +
+      '#nePad button:active{background:#dbe7fb}#nePad .ne-num button{min-width:0;flex:1 1 0;padding:0}' +
+      '#nePad .ne-val{min-width:56px;height:46px;border:2px solid #1e6fe0;border-radius:8px;display:flex;align-items:center;justify-content:center;font:800 24px system-ui,sans-serif;color:#111;background:#fff}' +
+      '#nePad .ne-info{font:600 13px system-ui,sans-serif;color:#3a4a60;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '#nePad .ne-save{background:#1e6fe0;color:#fff;border-color:#1a5fc2}#nePad .ne-save.dirty{background:#1f9d55;border-color:#15803d}#nePad .ne-wide{font-size:15px}' +
+      '#neCur{position:absolute;z-index:5;box-sizing:border-box;border:2px solid #1e6fe0;border-radius:3px;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Arial,system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 2px rgba(30,111,224,.25)}';
+    document.head.appendChild(st);
+    const p = document.createElement('div'); p.id = 'nePad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '숫자 고치기');
+    p.innerHTML = '<div class="ne-info" id="neInfo"></div>' +
+      '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 음">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 음">▶</button></div>' +
+      '<div class="ne-row ne-num">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => '<button type="button" data-d="' + d + '">' + d + '</button>').join('') + '<button type="button" data-a="back" aria-label="지우기">⌫</button></div>' +
+      '<div class="ne-row"><button type="button" class="ne-wide" data-a="undo">↶ 되돌리기</button><button type="button" class="ne-wide ne-save" data-a="save" id="neSave">💾 저장</button><button type="button" class="ne-wide" data-a="close">✕ 닫기</button></div>';
+    document.body.appendChild(p); NE.pad = p;
+    p.addEventListener('pointerdown', e => e.stopPropagation());
+    // 패드 맨 윗줄(설명 글)을 잡고 끌면 옮길 수 있다 (악보를 가릴 때)
+    const grip = p.querySelector('.ne-info'); grip.style.cursor = 'move'; grip.style.touchAction = 'none'; let dr = null;
+    grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } });
+    grip.addEventListener('pointermove', e => { if (!dr || e.pointerId !== dr.id) return; const w = p.offsetWidth, h = p.offsetHeight; NE.padPos = { x: clamp(e.clientX - dr.dx, 0, Math.max(0, innerWidth - w)), y: clamp(e.clientY - dr.dy, 0, Math.max(0, innerHeight - h)) }; nePadPlace(); });
+    ['pointerup', 'pointercancel'].forEach(t => grip.addEventListener(t, () => { dr = null; }));
+    p.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.d != null) { neType(b.dataset.d); return; }
+      const a = b.dataset.a;
+      if (a === 'up') neStep(1); else if (a === 'down') neStep(-1); else if (a === 'left') neMove(-1); else if (a === 'right') neMove(1);
+      else if (a === 'back') neBack(); else if (a === 'undo') neUndo(); else if (a === 'save') neSave(); else if (a === 'close') neSelect(null);
+    });
+    const c = document.createElement('div'); c.id = 'neCur'; c.hidden = true; NE.cur = c;
+  }
+  function neShow() {
+    nePadBuild();
+    const n = NE.sel, pad = NE.pad, cur = NE.cur;
+    if (!n || S.mode === 'doc') { pad.hidden = true; cur.hidden = true; return; }
+    const v = neVal(n), txt = v === 'x' ? 'X' : String(v);
+    document.getElementById('neVal').textContent = txt;
+    let info = '';
+    try { const st = n.beat.voice.bar.staff; info = (n.beat.voice.bar.index + 1) + '마디 · ' + (st.tuning.length - n.string + 1) + '번 줄 · ' + (v === 'x' ? '뮤트' : v + '프렛') + (v === 'x' ? '' : ' · 계이름 ' + neSolfaName(n)) + (NE.dirty ? ' · 저장 안 됨' : ''); } catch (e) { /* 무시 */ }
+    document.getElementById('neInfo').textContent = info;
+    document.getElementById('neSave').classList.toggle('dirty', NE.dirty);
+    pad.hidden = false;
+    const bx = neBoxOf(n);
+    if (!bx) { cur.hidden = true; }
+    else {
+      if (cur.parentNode !== el.at) el.at.appendChild(cur);
+      const m = Math.max(3, bx.b.h * 0.22), w = Math.max(bx.b.w, bx.b.h * (txt.length > 1 ? 1.25 : 0.8)) + m * 2, h = bx.b.h + m * 2;
+      cur.style.left = (bx.b.x + bx.b.w / 2 - w / 2) + 'px'; cur.style.top = (bx.by - m) + 'px'; cur.style.width = w + 'px'; cur.style.height = h + 'px';
+      cur.style.fontSize = Math.max(9, bx.b.h * 1.05) + 'px'; cur.textContent = txt; cur.hidden = false;
+    }
+    nePadPlace(bx);
+  }
+  // 패드 자리: 사용자가 옮겼으면 그 자리, 아니면 아래쪽(고른 숫자가 가려지면 위쪽)
+  function nePadPlace(bx) {
+    const pad = NE.pad, cur = NE.cur; if (!pad || pad.hidden) return;
+    if (NE.padPos) { pad.style.transform = 'none'; pad.style.left = NE.padPos.x + 'px'; pad.style.top = NE.padPos.y + 'px'; pad.style.bottom = ''; return; }
+    const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0;
+    pad.style.top = ''; pad.style.bottom = (th + 8) + 'px';
+    if (bx && cur && !cur.hidden) { const pr = pad.getBoundingClientRect(), cr = cur.getBoundingClientRect(); if (cr.bottom > pr.top - 6 && cr.top < pr.bottom + 6) { const tb = document.querySelector('.topbar'), top = tb && tb.offsetParent !== null ? tb.getBoundingClientRect().bottom : 0; pad.style.bottom = ''; pad.style.top = (top + 8) + 'px'; } }
+  }
+  function neSelect(n) {
+    if (n && !neEditable(n)) n = null;
+    NE.sel = n ? neOrigin(n) : null; NE.typed = '';
+    if (NE.sel) { try { closePanels(); } catch (e) { /* 무시 */ } }
+    neShow();
+  }
+  // 박 안의 가장 낮은·높은 음(오선 기둥 방향 등에 쓰임)을 다시 정함
+  function neBeatFix(bt) {
+    try { if (!bt || !bt.notes || !bt.notes.length) return; let lo = bt.notes[0], hi = bt.notes[0]; bt.notes.forEach(x => { if (x.realValue < lo.realValue) lo = x; if (x.realValue > hi.realValue) hi = x; }); if ('minNote' in bt) bt.minNote = lo; if ('maxNote' in bt) bt.maxNote = hi; } catch (e) { /* 무시 */ }
+  }
+  function neWrite(n, v) {   // v: 숫자 또는 'x'(뮤트). 붙임줄로 이어진 뒤쪽 음도 같이 바꾼다
+    let c = n, g = 0;
+    while (c && g++ < 64) { if (v === 'x') c.isDead = true; else { c.isDead = false; c.fret = v; } neBeatFix(c.beat); c = c.isTieOrigin ? c.tieDestination : null; }
+  }
+  function neChange(n, v, noUndo) {
+    if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return false; }
+    if (v !== 'x') v = clamp(Math.round(v), 0, NE_MAX);
+    const old = neVal(n); if (old === v) { neShow(); return false; }
+    if (!noUndo) { NE.undo.push({ n, old }); if (NE.undo.length > 300) NE.undo.shift(); }
+    const path = nePath(n), ed = NE.edits.get(path);
+    if (!ed) NE.edits.set(path, { o: old, n: v }); else if (ed.o === v) NE.edits.delete(path); else ed.n = v;
+    neWrite(n, v); NE.dirty = true; NE.pending = true;
+    neShow();
+    clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 700);
+    return true;
+  }
+  // 고친 악보를 다시 그리고 소리(미디)도 다시 만든다. 보던 쪽·자리는 그대로 둔다.
+  function neRender() {
+    clearTimeout(NE.timer); NE.timer = null;
+    if (!NE.pending || !S.score || !S.api || S.mode === 'doc') return;
+    if (S.playing) { NE.timer = setTimeout(neRender, 800); return; }
+    NE.pending = false;
+    applySolfa(S.score); collectParenKeep(S.score);
+    NE.keep = { page: S.page, top: el.stage.scrollTop };
+    S.pendingSeek = { tick: S.lastTick || 0, play: false };
+    S.api.renderScore(S.score, [S.trackIndex]);
+  }
+  function neAfterLayout() {
+    const k = NE.keep; NE.keep = null;
+    if (k && S.mode !== 'doc') { try { if (S.pages && S.pages.length) showPage(clamp(k.page, 0, S.pages.length - 1), true); el.stage.scrollTop = k.top; } catch (e) { /* 무시 */ } }
+    if (NE.sel) neShow();
+  }
+  function neStep(d) { const n = NE.sel; if (!n) return; NE.typed = ''; const v = neVal(n); neChange(n, v === 'x' ? 0 : v + d); }
+  function neType(d) {
+    const n = NE.sel; if (!n) return;
+    const now = performance.now(), two = NE.typed && now - NE.typedAt < 1300 ? NE.typed + d : '';
+    NE.typed = two && Number(two) <= NE_MAX && two.length <= 2 ? two : String(d); NE.typedAt = now;
+    neChange(n, Number(NE.typed));
+  }
+  function neBack() { const n = NE.sel; if (!n) return; NE.typed = ''; const v = neVal(n); neChange(n, v === 'x' ? 0 : Math.floor(v / 10)); }
+  function neUndo() {
+    const u = NE.undo.pop(); if (!u) { toast('되돌릴 것이 없어요.'); return; }
+    NE.sel = u.n; NE.typed = ''; neChange(u.n, u.old, true); neReveal(u.n);
+  }
+  // 옆 음으로 커서 옮기기: 같은 줄의 음을 먼저, 없으면 가장 가까운 줄
+  function neMove(dir) {
+    const n = NE.sel; if (!n) return;
+    let bt = n.beat, g = 0, pick = null;
+    while (!pick && g++ < 4000) {
+      bt = dir > 0 ? bt.nextBeat : bt.previousBeat; if (!bt) break;
+      const c = (bt.notes || []).filter(x => !x.isTieDestination && neEditable(x)); if (!c.length) continue;
+      pick = c.find(x => x.string === n.string) || c.slice().sort((a, b) => Math.abs(a.string - n.string) - Math.abs(b.string - n.string))[0];
+    }
+    if (!pick) return;
+    NE.sel = pick; NE.typed = ''; neReveal(pick); neShow();
+  }
+  function neReveal(n) {   // 고른 음이 다른 쪽에 있으면 그 쪽으로
+    try { const pg = S.barToPage && S.barToPage.get(n.beat.voice.bar.index); if (pg != null && pg !== S.page && !isFlow()) showPage(pg, true); } catch (e) { /* 무시 */ }
+  }
+  function neKey(e) {
+    const k = e.key;
+    if (k === 'ArrowUp') neStep(1); else if (k === 'ArrowDown') neStep(-1); else if (k === 'ArrowLeft') neMove(-1); else if (k === 'ArrowRight') neMove(1);
+    else if (/^[0-9]$/.test(k)) neType(k); else if (k === 'Backspace') neBack(); else if (k === 'Escape') neSelect(null);
+    else if (k === 'z' || k === 'Z') neUndo(); else if (k === 's' || k === 'S') neSave();
+    else return false;
+    e.preventDefault(); return true;
+  }
+  // 시험용 들여다보기(tests): 화면의 숫자 자리와 값, 계이름
+  window.__gpvNE = () => { const sc = neScale(); return { sel: NE.sel ? nePath(NE.sel) : null, dirty: NE.dirty, edits: NE.edits.size, boxes: NE.boxes.map(b => ({ p: nePath(b.note), v: neVal(b.note), tie: !!b.note.isTieDestination, x: sc.r.left + (b.x + b.w / 2) * sc.k, y: sc.r.top + (b.y + ((b.sys && b.sys.dy) || 0) + b.h / 2) * sc.k, h: b.h * sc.k, ly: (b.note.beat.lyrics || []).join('|'), rv: b.note.realValue })) }; };
+  /* 저장: 이 악보의 수정 목록(어느 음을 몇에서 몇으로)을 이 기기에 적어 둔다. 'gpv.' 로 시작해 클라우드 설정과도 같이 맞춰진다. */
+  function neHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); }
+  function neSave() {
+    if (!S.score) return;
+    if (NE.pending) neRender();
+    const list = []; NE.edits.forEach((ed, path) => list.push(path + ':' + ed.o + '>' + ed.n));
+    const sk = 'gpv.ne.' + neHash(NE.key);
+    try {
+      if (!list.length) localStorage.removeItem(sk);
+      else localStorage.setItem(sk, JSON.stringify({ k: NE.key, t: Date.now(), e: list.join(';') }));
+      NE.dirty = false; neShow();
+      toast(list.length ? '저장했어요 · 고친 숫자 ' + list.length + '개. 다음에 이 악보를 열면 그대로 나와요.' : '저장했어요 · 원래 악보와 같아요.', 4000);
+    } catch (e) { toast('저장하지 못했어요. 기기 저장 공간을 확인해 주세요.'); }
+  }
+  // 악보를 열 때: 전에 저장한 수정 목록을 다시 반영 (원래 숫자가 맞는 음만 — 이름만 같은 다른 파일을 망치지 않게)
+  function neLoad(score, fileName) {
+    clearTimeout(NE.timer); NE.timer = null; NE.pending = false;
+    NE.sel = null; NE.undo = []; NE.dirty = false; NE.edits = new Map(); NE.boxes = []; NE.keep = null;
+    NE.key = String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length;
+    if (NE.pad) { NE.pad.hidden = true; NE.cur.hidden = true; }
+    let raw = null; try { raw = JSON.parse(localStorage.getItem('gpv.ne.' + neHash(NE.key)) || 'null'); } catch (e) { raw = null; }
+    if (!raw || raw.k !== NE.key || !raw.e) return 0;
+    let ok = 0;
+    String(raw.e).split(';').forEach(it => {
+      const m = /^([\d.]+):(x|\d+)>(x|\d+)$/.exec(it); if (!m) return;
+      const n = neFind(score, m[1]); if (!n || !neEditable(n)) return;
+      const o = m[2] === 'x' ? 'x' : +m[2], v = m[3] === 'x' ? 'x' : +m[3], cur = neVal(n);
+      if (cur !== o && cur !== v) return;
+      if (cur === o) neWrite(n, v);
+      NE.edits.set(m[1], { o, n: v }); ok++;
+    });
+    if (ok) setTimeout(() => toast('저장해 둔 수정 ' + ok + '곳을 반영했어요.', 3500), 900);
+    return ok;
+  }
+
   /* ---------- touch / mouse on the paper ---------- */
   function setupPaperInput() {
     let start = null;
@@ -6631,6 +6856,8 @@ const GPV_BOOST = (() => {
       }
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
         if (e.__dblTap) return;
+        // 숫자(음표)를 누르면 그 숫자를 고르고 네모 커서를 띄운다 (연주 중에는 평소처럼 자리 이동)
+        if (!S.playing) { const hitNote = neHit(e.clientX, e.clientY); if (hitNote) { neSelect(hitNote); return; } }
         const bar = hitTestBar(e.clientX, e.clientY);
         if (bar != null) { const tapT = performance.now(), tx = e.clientX; pendingTap(() => tapBar(bar, tx, tapT)); }
       }
@@ -6647,6 +6874,7 @@ const GPV_BOOST = (() => {
       const isText = tag === 'INPUT' && (t.type === 'text' || t.type === 'search' || t.type === 'number');
       if (isText || tag === 'TEXTAREA') return;
       const isFormControl = tag === 'SELECT' || (tag === 'INPUT' && t.type === 'range');
+      if (NE.sel && S.mode !== 'doc' && !isFormControl && neKey(e)) return;   // 숫자 고치는 중: 방향키·숫자키
       switch (e.key) {
         case ' ':
         case 'Spacebar':

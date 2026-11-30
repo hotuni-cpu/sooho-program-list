@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.30', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.31', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -99,8 +99,9 @@ function solfaRoom(ctx,out,m,k,marks,sc){if(!marks.length||!m.staves.length)retu
   const gapOk=Math.max(2,Math.round(G*.12*k));let bT=hit,bB=hit;for(let y=hit-1,blank=0;y>=0;y--){if(ink[y]){bT=y;blank=0;}else if(++blank>gapOk)break;}for(let y=hit+1,blank=0;y<rows;y++){if(ink[y]){bB=y;blank=0;}else if(++blank>gapOk)break;}
   // 가사가 두 줄(1절·2절)이면 아래 줄까지 한 덩어리로 본다: 계이름은 맨 아래 가사 줄 밑에 놓는다
   for(let rep=0;rep<2;rep++){let nx=-1;for(let y=bB+1;y<=Math.min(rows-1,bB+Math.round(G*.9*k));y++)if(ink[y]){nx=y;break;}if(nx<0)break;let e=nx;for(let y=nx+1,blank=0;y<rows;y++){if(ink[y]){e=y;blank=0;}else if(++blank>gapOk)break;}if(e-bT>G*4.6*k)break;bB=e;}
-  if(bB-bT>G*4.6*k||bT<=0)continue; // 글자 띠가 아니거나(너무 큼) 줄에 붙은 잉크
-  let free=0;for(let y=bT-1;y>=0&&!ink[y];y--)free++;const lift=Math.max(0,free-Math.round(G*.3*k));
+  if(bB-bT>G*4.6*k)continue; // 글자 띠가 아님(너무 큼)
+  /* 가사가 이미 줄에 바짝 붙어 있으면(띠가 줄 바로 아래부터 이어짐) 끌어올릴 것은 없고, 계이름만 그 아래로 내린다 (V4.4.31: 이 경우를 건너뛰어 겹쳤음) */
+  let free=0;for(let y=bT-1;y>=0&&!ink[y];y--)free++;const lift=bT<=0?0:Math.max(0,free-Math.round(G*.3*k));
   if(lift>0){const band=ctx.getImageData(0,y0+bT,W,bB-bT+1);ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,y0+bT,W,bB-bT+1);ctx.putImageData(band,0,y0+bT-lift);ctx.restore();}
   let ny=(y0+bB-lift)/k+sz*.72;
   // 그림 아래에 자리가 모자라면 그림을 아래로 늘린다(가사 위에 계이름이 겹치지 않게). 맨 아래 줄일 때만

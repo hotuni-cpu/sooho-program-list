@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.27';
+    const b = base(), v = '?v=4.4.28';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
@@ -355,7 +355,8 @@
       const s = bt.src; if (!bt.solfa || !s || out[s.mi] == null) return;
       const l = s.lyric, g = (l && l.g) || s.g || 10;
       const y = s.row ? s.row + g * .75 : (s.low || 0) + g * 1.1;
-      out[s.mi].push({ x: l ? l.x : s.x, y, size: g * .9, text: bt.solfa });
+      /* 가로 자리는 가사 글자가 아니라 음표(숫자) 바로 아래 (2026-11-30 수호 요청) */
+      out[s.mi].push({ x: s.x, y, size: g * .9, text: bt.solfa });
     }));
     return out;
   }

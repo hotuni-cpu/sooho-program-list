@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 20:29">
+<meta name="sooho-upgrade" content="2026-11-30 20:47">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -126,7 +126,7 @@
       <div role="progressbar" aria-label="악보 변환 진행" aria-valuemin="0" aria-valuemax="100" id="topPbWrap" style="height:14px;border-radius:999px;background:#dfe6f1;overflow:hidden"><div id="topPb" style="height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#4a7bd0,#1e6fe0);transition:width .3s"></div></div>
       <div id="topStatus" style="font-size:12px;line-height:1.3;color:#3a4a60;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">영상을 넣어 주세요</div>
     </div>
-    <span id="topPct" style="flex:none;font:700 13px system-ui,sans-serif;color:#1e4f9e;min-width:40px;text-align:right">0%</span>
+    <span id="topPct" style="flex:none;font:700 13px system-ui,sans-serif;color:#1e4f9e;min-width:40px;text-align:right;white-space:nowrap">0%</span>
   </div>
   <div aria-hidden="true" style="height:calc(env(safe-area-inset-top,0px) + 58px)"></div>
   <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">엔진 V4.4.7 · 최종 업그레이드 <span data-upgrade></span></small></h1><script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
@@ -2992,7 +2992,7 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.8"></script>
-<script src="score-v4.js?v=4.4.28"></script>
+<script src="score-v4.js?v=4.4.29"></script>
 <script src="learn.js?v=8"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
@@ -3465,7 +3465,7 @@ function scHeaderEnd(a,b,w,h){
   function setStatus(t,p){$('status').textContent=t; if(p!=null)$('pb').style.width=Math.max(0,Math.min(100,p))+'%';
     /* 위에 고정된 줄에도 같은 진행 상태를 보여 주고, 변환이 다 끝나면(100% + 결과 있음) 홈 버튼을 초록색으로 */
     try{ var ts=$('topStatus'); if(ts) ts.textContent=t;
-      if(p!=null){ var v=Math.max(0,Math.min(100,p)); $('topPb').style.width=v+'%'; $('topPct').textContent=Math.round(v)+'%'; $('topPbWrap').setAttribute('aria-valuenow',Math.round(v));
+      if(p!=null){ var v=Math.max(0,Math.min(100,p)); $('topPb').style.width=v+'%'; var now=Date.now(),E=setStatus._e||(setStatus._e={t0:now,p0:v,last:v});if(v<E.last-0.5||v<=1){E.t0=now;E.p0=v;E.eta=null;}E.last=v;var left='';if(v<100&&v-E.p0>=3&&now-E.t0>2500){var sec=(now-E.t0)/1000*(100-v)/(v-E.p0);E.eta=E.eta==null?sec:E.eta*.6+sec*.4;var r=Math.max(1,Math.round(E.eta));left=' · 약 '+(r>=60?Math.floor(r/60)+'분 '+(r%60?r%60+'초 ':''):r+'초 ')+'남음';}$('topPct').textContent=Math.round(v)+'%'+left; $('topPbWrap').setAttribute('aria-valuenow',Math.round(v));
         var done=v>=100&&!!(S&&S.outputs), h=$('btnHome');
         h.style.background=done?'#1f9d55':'#fff'; h.style.color=done?'#fff':'#111'; h.style.borderColor=done?'#15803d':'#cfd8e3'; h.textContent=done?'🏠 홈 ✓':'🏠 홈';
         $('topPb').style.background=done?'linear-gradient(90deg,#34c471,#1f9d55)':'linear-gradient(90deg,#4a7bd0,#1e6fe0)'; }
@@ -5736,7 +5736,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.28 · '+(S.repeatFixed?'반복 마디 비교로 고친 숫자 '+S.repeatFixed+' · ':'')+(S.styleInfo&&(S.styleInfo.added||S.styleInfo.fixed)?'그림체 사전: 새 모양 '+S.styleInfo.added+' · 읽은 숫자 '+S.styleInfo.fixed+' · ':'')+(S.aiCompare?(S.aiCompare.skipped?'Claude 검토 안 함(claude.ai 안에서 주인이 열어야 해요) · ':'Claude 검토 '+S.aiCompare.pages+'줄 · 고친 숫자 '+S.aiCompare.fixed+(S.aiCompare.missing?' · 빠진 숫자 '+S.aiCompare.missing:'')+' · '):'')+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.29 · '+(S.repeatFixed?'반복 마디 비교로 고친 숫자 '+S.repeatFixed+' · ':'')+(S.styleInfo&&(S.styleInfo.added||S.styleInfo.fixed)?'그림체 사전: 새 모양 '+S.styleInfo.added+' · 읽은 숫자 '+S.styleInfo.fixed+' · ':'')+(S.aiCompare?(S.aiCompare.skipped?'Claude 검토 안 함(claude.ai 안에서 주인이 열어야 해요) · ':'Claude 검토 '+S.aiCompare.pages+'줄 · 고친 숫자 '+S.aiCompare.fixed+(S.aiCompare.missing?' · 빠진 숫자 '+S.aiCompare.missing:'')+' · '):'')+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;

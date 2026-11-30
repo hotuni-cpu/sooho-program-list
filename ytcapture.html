@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-01 02:52">
+<meta name="sooho-upgrade" content="2026-12-01 04:22">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -157,6 +157,10 @@
       <div id="dropTxt">여기를 눌러 영상이나 악보 파일을 고르거나, 끌어다 놓으세요<br><span class="muted">영상 mp4 · webm · mov &nbsp;|&nbsp; 악보 사진 png · jpg (여러 장 가능) · PDF</span></div>
     </div>
     <input type="file" id="file" accept="video/*,.mp4,.webm,.mov,.mkv,image/*,.png,.jpg,.jpeg,.webp,.pdf,application/pdf" multiple hidden>
+    <div id="stemRow" hidden style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <button type="button" id="stemBtn" style="min-height:38px;font-size:14px;padding:0 14px">🎚 이 영상의 소리를 악기별로 나누기</button>
+      <span class="muted" id="stemMsg" style="flex:1;min-width:200px" aria-live="polite">보컬·베이스·드럼·그 외로 나눠 4번 음원 분리기 보관함에 넣어요. 1번 뷰어에서 이 영상을 소리로 연결하면 악기별로 끄고 켤 수 있어요.</span>
+    </div>
     <details class="howto" style="margin-top:10px">
       <summary>📱 태블릿에서 유튜브 영상으로 만드는 방법</summary>
       <ol style="margin:6px 0 0;padding-left:22px;line-height:1.7">
@@ -2999,6 +3003,7 @@ function redrawAllAsync(rows,onStep,onAna){
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
 <script src="tabscan.js?v=26"></script>
+<script src="stems.js?v=1"></script>
 <script>
 (function(){
 const key='sooho.aiDiagnostic.v1', E=window.ScoreV4,L=window.ScoreLearn;if(!E||!L)return;
@@ -3660,7 +3665,20 @@ function scHeaderEnd(a,b,w,h){
     $('dropTxt').innerHTML='🎬 <b></b><br><span class="muted">다른 영상으로 바꾸려면 다시 누르세요</span>';
     $('dropTxt').querySelector('b').textContent=f.name;
     setStatus('자동으로 악보를 만들어요…',1); setTimeout(function(){ $('go').click(); },300);
+    stemRowShow();
   }
+  /* 영상의 소리를 악기별로 나누기 (4번 「음원 분리기」와 같은 공용 엔진 stems.js). 나눈 소리는 보관함에 들어가 1번·2번·4번에서 같이 쓴다. */
+  function stemRowShow(){ var r=$('stemRow'); if(!r) return; r.hidden=!(window.StemEngine&&S.file&&!isScoreFile(S.file)); }
+  if($('stemBtn')) $('stemBtn').addEventListener('click',function(){
+    var E=window.StemEngine, f=S.file, msg=$('stemMsg'), btn=$('stemBtn'); if(!E||!f) return;
+    if(E.busy()){ msg.textContent='지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'; return; }
+    btn.disabled=true;
+    E.separateFile(f,{onStatus:function(t){ msg.textContent=t; }}).then(function(meta){
+      msg.textContent='다 나눴어요 ('+E.fmtTime(meta.dur)+' 길이). 홈의 4번 「음원 분리기」 보관함에 들어 있고, 1번 뷰어에서 이 영상 파일을 소리로 연결하면 악기별로 끄고 켤 수 있어요.';
+    }).catch(function(e){
+      msg.textContent=e&&e.code==='need-model'?'분리 모델이 없어요. 홈의 4번 「음원 분리기」에서 모델 파일을 한 번 지정해 주세요.':e&&e.code==='cancelled'?'멈췄어요.':'소리를 나누지 못했어요: '+((e&&e.message)||e);
+    }).then(function(){ btn.disabled=false; });
+  });
   $('drop').addEventListener('click',function(){ if(!S.busy)$('file').click(); });
   $('drop').addEventListener('keydown',function(e){ if(e.key==='Enter'||e.key===' '){e.preventDefault(); if(!S.busy)$('file').click();} });
   /* 영상이면 캡처, 악보 파일(사진·PDF)이면 바로 V4 악보 인식 (2026-11-29) */

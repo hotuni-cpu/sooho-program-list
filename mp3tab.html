@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<meta name="sooho-upgrade" content="2026-12-01 02:52">
+<meta name="sooho-upgrade" content="2026-12-01 04:22">
 <title>MP3 타브 변환기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -198,6 +198,19 @@ details.more > div { display: grid; gap: 18px; }
         </label>
         <div class="bar" id="bar" hidden><i></i></div>
         <p class="hint" id="engineHint">PC용 프로그램(mp3tab 엔진)으로 실행하면 악기별로 나눠 더 정확하게 채보해요.</p>
+      </div>
+      <div class="field" id="stemBox" hidden>
+        <span class="label">악기 소리만 골라 듣기</span>
+        <div class="row">
+          <select id="stemPick" aria-label="변환에 쓸 소리" style="width:auto;flex:1;min-width:0">
+            <option value="">전체 소리 (그대로)</option>
+            <option value="bass">베이스 소리만</option>
+            <option value="other">기타·건반 소리만 (보컬·베이스·드럼 뺌)</option>
+            <option value="vocals">보컬만 (노래 가락)</option>
+          </select>
+          <button type="button" class="btn small" id="stemGo">이 소리로 변환</button>
+        </div>
+        <p class="hint" id="stemHint">노래를 보컬·베이스·드럼·그 외로 나눈 뒤 고른 소리만 듣고 타브로 적어요. 처음 나눌 때는 몇 분 걸리고, 한 번 나눈 노래는 바로 됩니다. (4번 음원 분리기와 같은 엔진)</p>
       </div>
       <div class="field" id="scanBox"></div>
       <div class="field" id="aiBox"></div>
@@ -430,6 +443,7 @@ details.more > div { display: grid; gap: 18px; }
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
 <script src="tabscan.js?v=26"></script>
+<script src="stems.js?v=1"></script>
 <script>
 /* MP3 -> 기타 타브 엔진 (브라우저/Node 공용, 의존성 없음)
  * - Basic Pitch 모델 출력 -> 음표 (Spotify basic-pitch 후처리 포팅, Apache-2.0)
@@ -2170,7 +2184,7 @@ details.more > div { display: grid; gap: 18px; }
   const RES = window.SoohoResume;
   let resTimer = 0, resuming = false, scanTab = null;
   const SKIP_FORM = ['playWhat', 'speed', 'chan', 'band'];
-  const formEls = () => [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && SKIP_FORM.indexOf(e.id) < 0 && !e.closest('#scanBox,#aiBox,#midiBox'));
+  const formEls = () => [...document.querySelectorAll('input[id],select[id]')].filter(e => e.type !== 'file' && SKIP_FORM.indexOf(e.id) < 0 && !e.closest('#scanBox,#aiBox,#midiBox,#stemBox'));
   function saveWork() {
     if (!RES || resuming || (state.isSample && !scanTab)) return;
     clearTimeout(resTimer);
@@ -2203,6 +2217,7 @@ details.more > div { display: grid; gap: 18px; }
     $('playWhat').options[1].disabled = false; $('playWhat').options[2].disabled = false;
     $('dropTitle').textContent = file.name;
     $('dropSub').textContent = '지난번 파일 · 다른 파일을 고르려면 다시 누르세요';
+    stemSeen(file);
   }
   async function restoreWork() {
     if (!RES) return;
@@ -2857,8 +2872,36 @@ details.more > div { display: grid; gap: 18px; }
   let ctx = null;
   const audioCtx = () => (ctx = ctx || new (window.AudioContext || window.webkitAudioContext)());
 
+  /* ---------- 악기 소리만 골라 듣기 (4번 「음원 분리기」와 같은 공용 엔진 stems.js) ----------
+     노래를 넣으면 「전체 / 베이스만 / 기타·건반만 / 보컬만」을 고를 수 있다. 고르면 그 노래를 나눠(나눠 둔 것이 있으면 바로) 그 줄기만 다시 읽는다. */
+  const STEMUI = { orig: null, mine: false, busy: false };
+  const STEM_NAME = { bass: '베이스만', other: '기타·건반만', vocals: '보컬만' };
+  function stemSeen(file) {
+    if (!STEMUI.mine) { STEMUI.orig = file; if ($('stemPick')) $('stemPick').value = ''; }
+    STEMUI.mine = false;
+    if ($('stemBox')) $('stemBox').hidden = !window.StemEngine;
+  }
+  async function stemUse() {
+    const E = window.StemEngine, pick = $('stemPick').value, orig = STEMUI.orig, hint = $('stemHint');
+    if (!E || !orig || STEMUI.busy) return;
+    if (!pick) { if (state.lastFile !== orig) { STEMUI.mine = true; hint.textContent = '전체 소리로 다시 읽어요.'; await loadFile(orig); STEMUI.orig = orig; } return; }
+    if (E.busy()) { hint.textContent = '지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'; return; }
+    STEMUI.busy = true; $('stemGo').disabled = true;
+    try {
+      const meta = await E.separateFile(orig, { onStatus: t => { hint.textContent = t; } });
+      hint.textContent = E.SHORT[pick] + ' 소리를 꺼내는 중…';
+      const wav = await E.stemWav(meta.key, pick);
+      if (!wav) throw new Error('나눠 둔 소리를 찾지 못했어요');
+      const f = new File([wav], orig.name.replace(/\.[^.]+$/, '') + ' (' + STEM_NAME[pick] + ').wav', { type: 'audio/wav' });
+      STEMUI.mine = true; await loadFile(f); STEMUI.orig = orig; $('stemPick').value = pick;
+      hint.textContent = E.SHORT[pick] + ' 소리만 넣었어요. 아래 악보는 이 소리로 다시 만들어집니다.' + (pick === 'bass' && !/^bass/.test($('instrument').value) ? ' 악기를 「베이스」로 고르면 4줄 타브로 적어 줘요.' : '');
+    } catch (e) {
+      hint.textContent = e && e.code === 'need-model' ? '분리 모델이 없어요. 홈의 4번 「음원 분리기」에서 모델 파일을 한 번 지정해 주세요.' : e && e.code === 'cancelled' ? '멈췄어요.' : '소리를 나누지 못했어요: ' + ((e && e.message) || e);
+    } finally { STEMUI.busy = false; $('stemGo').disabled = false; }
+  }
+
   async function loadFile(file) {
-    stopSrc(); stopTab();
+    stopSrc(); stopTab(); stemSeen(file);
     $('dropTitle').textContent = file.name;
     $('dropSub').textContent = '파일을 읽는 중…';
     $('bar').hidden = false; progress(0.02);
@@ -3670,6 +3713,7 @@ details.more > div { display: grid; gap: 18px; }
   }
   drop.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) routeFiles(e.dataTransfer.files); });
   $('file').addEventListener('change', e => { if (e.target.files.length) routeFiles(e.target.files); e.target.value = ''; });
+  if ($('stemGo')) $('stemGo').addEventListener('click', stemUse);
 
   /* ---------- 이미지로 내보내기: 화면의 악보 줄(SVG)을 PNG 페이지로 ---------- */
   const STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight'];

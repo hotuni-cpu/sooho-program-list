@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 03:24">
+  <meta name="sooho-upgrade" content="2026-12-01 04:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1650,6 +1650,7 @@ body { font-size: 13px; }
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
 <script src="tabscan.js?v=26"></script>
+<script src="stems.js?v=1"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -7091,7 +7092,7 @@ const GPV_BOOST = (() => {
    * 자동 싱크: ① 소리에서 「소리가 새로 나는 순간」의 세기 곡선을 만든다 ② 악보 빠르기 근처에서 소리의 실제 빠르기를 찾는다
    * ③ 악보의 음 시작 자리를 그 곡선에 대 보며 첫 마디가 소리의 몇 초인지 찾는다 ④ 빠르기·시작을 함께 다듬고 4마디씩 조금씩 어긋난 만큼 따라간다.
    * 맞춘 결과와 소리 파일은 이 기기에 기억해 두어 다음에 같은 악보를 열면 다시 붙는다. 어긋나면 패널에서 앞뒤로 밀거나 다시 맞출 수 있다. */
-  const AUX = { name: '', bytes: null, type: '', sync: null, env: null, hop: 0.01, dur: 0, pad: null, busy: false };
+  const AUX = { name: '', bytes: null, type: '', sync: null, env: null, hop: 0.01, dur: 0, pad: null, busy: false, stem: null, stemKey: '', mix: null, mixBytes: null, mixTok: 0, st: 0, sep: false, note: '' };
   function auxKey(fileName, score) { return 'aud:' + String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length; }
   // 악보에서 마디 시작(박)과 음 시작(박) 뽑기. 박 = 4분음표 단위
   function auxScoreTimes(score) {
@@ -7152,7 +7153,7 @@ const GPV_BOOST = (() => {
     const end = Math.round((sync.off + (sync.nudge || 0) + T.end * spb + (sync.shifts && sync.shifts.length ? sync.shifts[sync.shifts.length - 1] : 0)) * 1000);
     pts.push({ barIndex: T.bars.length - 1, barOccurence: 0, barPosition: 1, millisecondOffset: end });
     if (!score.backingTrack) score.backingTrack = new AT.model.BackingTrack();
-    score.backingTrack.rawAudioFile = AUX.bytes;
+    score.backingTrack.rawAudioFile = AUX.mixBytes || AUX.bytes;   // 악기별로 다시 섞은 소리가 있으면 그것으로
     score.applyFlatSyncPoints(pts);
     return pts.length;
   }
@@ -7212,22 +7213,22 @@ const GPV_BOOST = (() => {
       if (isVid) { bytes = auxWav(buf); }
       busy('악보와 소리를 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
       const T = auxScoreTimes(S.score), sync = auxAnalyze(E.env, E.dur, T);
-      AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
+      stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
       auxApply(S.score, AUX.sync); auxSave(); auxLabel(); busy(null); auxRerender();
       toast((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + (AUX.sync.conf < 1.6 ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
-      setTimeout(() => auxPanel(true), 600);
+      setTimeout(() => { auxPanel(true); stemLook(true); }, 600);
     } catch (e) { console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; }
   }
-  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, at: Date.now() }); } catch (e) { /* 무시 */ } }
+  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   function auxRestore(score, fileName) {
-    AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.env = null; auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
+    AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.env = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
     if (score.backingTrack && score.backingTrack.rawAudioFile && score.backingTrack.rawAudioFile.length) return;   // 파일에 원래 오디오가 들어 있음
     LAST.getKey(auxKey(fileName, score)).then(async rec => {
       if (!rec || !rec.blob || !rec.sync || S.fileName !== fileName || S.score !== score) return;
-      AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync;
-      const wait = () => { if (S.score !== score) return; if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
+      AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
+      const wait = () => { if (S.score !== score) return; if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); setTimeout(() => stemLook(true), 900); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
       setTimeout(wait, 600);
     });
   }
@@ -7235,13 +7236,104 @@ const GPV_BOOST = (() => {
     if (!AUX.name) return; if (S.playing) togglePlay();
     try { S.score.backingTrack = undefined; S.score.masterBars.forEach(b => { b.syncPoints = undefined; }); } catch (e) { /* 무시 */ }
     try { LAST.putKey(auxKey(S.fileName, S.score), null); } catch (e) { /* 무시 */ }
-    AUX.name = ''; AUX.bytes = null; AUX.sync = null; auxLabel(); if (AUX.pad) AUX.pad.hidden = true; auxRerender(); toast('소리 파일 연결을 끊었어요. 악기 소리로 재생돼요.');
+    AUX.name = ''; AUX.bytes = null; AUX.sync = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true; auxRerender(); toast('소리 파일 연결을 끊었어요. 악기 소리로 재생돼요.');
   }
-  async function auxReanalyze() {
+  async function auxReanalyze(useStem) {
     if (!AUX.bytes || AUX.busy) return; AUX.busy = true;
-    try { busy('악보와 소리를 다시 맞추는 중…'); await new Promise(r => setTimeout(r, 30)); if (!AUX.env) { const E = auxEnvelope(await auxDecode(AUX.bytes)); AUX.env = E.env; AUX.dur = E.dur; }
-      const T = auxScoreTimes(S.score), sync = auxAnalyze(AUX.env, AUX.dur, T); AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync); auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender(); auxPanel(true); toast('다시 맞췄어요: ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초', 4000);
+    try { busy('악보와 소리를 다시 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
+      // 악기별로 나눠 둔 소리가 있으면, 이 악보의 악기에 해당하는 줄기(베이스 악보면 베이스 소리)만으로 맞춘다 — 보컬·드럼에 흔들리지 않게
+      let env = null, dur = 0, which = '';
+      if (useStem && AUX.stem && STEM()) { which = stemForTrack(); const mono = await STEM().stemMono(AUX.stem.key, which); if (mono) { const E2 = auxEnvelope({ sampleRate: STEM().SR, length: mono.length, numberOfChannels: 1, getChannelData: () => mono }); env = E2.env; dur = E2.dur; } else which = ''; }
+      if (!env) { if (!AUX.env) { const E = auxEnvelope(await auxDecode(AUX.bytes)); AUX.env = E.env; AUX.dur = E.dur; } env = AUX.env; dur = AUX.dur; }
+      const T = auxScoreTimes(S.score), sync = auxAnalyze(env, dur, T); AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm, by: which }, sync); auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender(); auxPanel(true); toast((which ? STEM().SHORT[which] + ' 소리만 듣고 ' : '') + '다시 맞췄어요: ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초', 4000);
     } catch (e) { busy(null); toast('다시 맞추지 못했어요: ' + ((e && e.message) || e)); } finally { AUX.busy = false; }
+  }
+  /* ---------- 악기별 소리 (4번 「음원 분리기」와 같은 공용 엔진 stems.js) ----------
+     2026-12-01 수호: 「보컬·베이스·기타·그 외 소리를 구분해 줘야겠어. 베이스 소리 끄고 연습할 때도 있고 크게 해서 들어볼 때도 있고」
+     연결한 소리를 보컬·베이스·드럼·그 외로 나눠 두었으면(여기서 나누거나 4번에서 나눈 것), 줄기마다 크기를 바꿔 다시 섞은 소리로 연습한다.
+     싱크는 그대로 두고 소리만 바꿔 끼운다. 섞기 설정은 곡마다 기억되고 4번과 같이 쓴다. */
+  const STEM = () => window.StemEngine;
+  function stemClear() { clearTimeout(AUX.st); AUX.mixTok++; AUX.stem = null; AUX.stemKey = ''; AUX.mix = null; AUX.mixBytes = null; AUX.note = ''; }
+  function stemNote(t) { AUX.note = t || ''; const e = document.getElementById('auxStemNote'); if (e) e.textContent = AUX.note; }
+  function stemForTrack() {
+    try { const tr = S.score.tracks[S.trackIndex], st = tr.staves[0], pr = tr.playbackInfo.program;
+      if (st.isPercussion) return 'drums';
+      if ((st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length === 4) || (pr >= 32 && pr <= 39)) return 'bass';
+    } catch (e) { /* 무시 */ }
+    return 'other';
+  }
+  async function stemLook(applySaved) {
+    if (!STEM() || !AUX.name || !AUX.bytes) return;
+    const name = AUX.name; let meta = null;
+    try { meta = await STEM().find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; }
+    if (AUX.name !== name) return;
+    AUX.stem = meta || null;
+    if (meta) { AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); if (applySaved && !STEM().isPlainMix(AUX.mix)) stemRemix(0); }
+    if (AUX.pad && !AUX.pad.hidden) auxPanel(true);
+  }
+  // 소리만 바꿔 끼우기(싱크·자리는 그대로)
+  function stemSwap(bytes) {
+    if (!S.score || !S.score.backingTrack) return;
+    S.origAudio = bytes; S.decoded = null; S.mixReady = false;
+    if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(bytes);
+  }
+  function stemRemix(delay) {
+    clearTimeout(AUX.st); const key = AUX.stem && AUX.stem.key; if (!key) return;
+    AUX.st = setTimeout(async () => {
+      const token = ++AUX.mixTok, mix = AUX.mix;
+      try {
+        let bytes = null;
+        if (!STEM().isPlainMix(mix)) { stemNote('섞는 중…'); bytes = await STEM().mixWav(key, STEM().effGains(mix)); }
+        if (token !== AUX.mixTok || !AUX.stem || AUX.stem.key !== key) return;
+        AUX.mixBytes = bytes; stemSwap(bytes || AUX.bytes); stemNote('');   // 모두 100% 면 원래 파일 그대로
+      } catch (e) { console.error(e); stemNote('섞지 못했어요: ' + ((e && e.message) || e)); }
+    }, delay == null ? 450 : delay);
+  }
+  async function stemRun() {
+    if (!STEM()) { toast('악기 나누기 엔진을 불러오지 못했어요.'); return; }
+    if (!AUX.bytes || AUX.sep) return;
+    if (STEM().busy()) { toast('지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'); return; }
+    AUX.sep = true; const name = AUX.name; stemNote('준비하는 중…'); auxPanel(true);
+    try {
+      const meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });
+      if (AUX.name !== name) return;
+      AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(); stemNote('');
+      toast('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);
+      if (!STEM().isPlainMix(AUX.mix)) stemRemix(0);
+    } catch (e) {
+      if (e && e.code === 'need-model') stemNote('분리 모델이 없어요. 홈의 4번 「음원 분리기」에서 모델 파일을 한 번 지정해 주세요.');
+      else if (e && e.code === 'cancelled') stemNote('멈췄어요.');
+      else { console.error(e); stemNote('나누지 못했어요: ' + ((e && e.message) || e)); }
+    } finally { AUX.sep = false; if (AUX.pad && !AUX.pad.hidden) auxPanel(true); }
+  }
+  function stemPanel() {
+    const box = document.getElementById('auxStem'); if (!box) return;
+    const E = STEM(); if (!E || !AUX.name) { box.hidden = true; return; }
+    box.hidden = false;
+    const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let h = '';
+    if (AUX.sep) h = '<div class="r"><span class="nm">🎚 악기별로 나누는 중</span><button type="button" data-a="sepstop">⏹ 멈춤</button></div>';
+    else if (!AUX.stem) h = '<div class="r"><button type="button" data-a="sep">🎚 악기별로 나누기</button><span class="t" style="font-weight:500;flex:1;min-width:120px">보컬·베이스·드럼·그 외로 나눠 따로 끄고 켜요</span></div>';
+    else {
+      const eff = E.effGains(AUX.mix), which = stemForTrack();
+      h = '<div class="nm">🎚 악기별 소리</div><div class="r">' + E.PRESETS.filter(p => /^(all|nobass|bassup|bass)$/.test(p.id)).map(p => { const pm = E.effGains(E.presetMix(p.id)), on = E.SOURCES.every(n => Math.abs(pm[n] - eff[n]) < 0.005); return '<button type="button" data-a="ps-' + p.id + '"' + (on ? ' class="on"' : '') + '>' + esc(p.label.replace(' 연습', '')) + '</button>'; }).join('') + '</div>';
+      E.SOURCES.forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !!AUX.mix.m[n];
+        h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><input type="range" min="0" max="200" step="5" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 크기" style="accent-color:' + E.COLORS[n] + '"><span class="v" style="min-width:48px">' + v + '%</span><button type="button" data-a="mute-' + n + '"' + (off ? ' class="on"' : '') + '>' + (off ? '꺼짐' : '끄기') + '</button></div>'; });
+      h += '<div class="r"><button type="button" data-a="restem">🎯 ' + esc(E.SHORT[which]) + ' 소리로 싱크 다시 맞추기</button></div>';
+    }
+    box.innerHTML = h + '<div class="t" id="auxStemNote" style="font-weight:500" aria-live="polite"></div>';
+    document.getElementById('auxStemNote').textContent = AUX.note || '';
+  }
+  function stemAct(a) {
+    const E = STEM(); if (!E) return;
+    if (a === 'sep') { stemRun(); return; }
+    if (a === 'sepstop') { E.stop(); return; }
+    if (a === 'restem') { auxReanalyze(true); return; }
+    if (!AUX.stem || !AUX.mix) return;
+    if (a.indexOf('ps-') === 0) AUX.mix = E.presetMix(a.slice(3));
+    else if (a.indexOf('mute-') === 0) { const n = a.slice(5); AUX.mix.m[n] = !AUX.mix.m[n]; AUX.mix.s = {}; }
+    else return;
+    E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix();
   }
   function auxTweak(kind, d) {
     if (!AUX.sync) return; if (S.playing) togglePlay();
@@ -7253,7 +7345,7 @@ const GPV_BOOST = (() => {
   function auxPanel(show) {
     if (!AUX.pad) {
       const st = document.createElement('style');
-      st.textContent = '#auxPad{position:fixed;right:10px;z-index:60;background:#fff;border:2px solid #1f9d55;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;display:flex;flex-direction:column;gap:7px;width:min(380px,calc(100vw - 20px));box-sizing:border-box;font:600 14px system-ui,sans-serif;color:#111}#auxPad[hidden]{display:none}' +
+      st.textContent = '#auxPad{position:fixed;right:10px;z-index:60;background:#fff;border:2px solid #1f9d55;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;display:flex;flex-direction:column;gap:7px;width:min(380px,calc(100vw - 20px));box-sizing:border-box;font:600 14px system-ui,sans-serif;color:#111}#auxPad[hidden]{display:none}#auxPad{max-height:calc(100vh - 110px);overflow-y:auto}#auxPad button.on{background:#e7f0ff;border-color:#2563eb;color:#1d4ed8}#auxPad .sr input{flex:1;min-width:0;height:28px}#auxStem{border-top:1px solid #d5dde8;padding-top:8px;display:flex;flex-direction:column;gap:7px}' +
         '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
       document.head.appendChild(st);
       const p = document.createElement('div'); p.id = 'auxPad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '소리 파일 싱크');
@@ -7261,22 +7353,26 @@ const GPV_BOOST = (() => {
         '<div class="r"><span class="t">소리를</span><button type="button" data-a="n-200">◀◀ 0.2초</button><button type="button" data-a="n-50">◀ 0.05</button><span class="v" id="auxNudge"></span><button type="button" data-a="n50">0.05 ▶</button><button type="button" data-a="n200">0.2초 ▶▶</button></div>' +
         '<div class="r"><span class="t">한 박씩</span><button type="button" data-a="beat-">◀ 한 박 앞으로</button><button type="button" data-a="beat+">한 박 뒤로 ▶</button></div>' +
         '<div class="r"><span class="t">빠르기</span><button type="button" data-a="b-1">− 0.1</button><span class="v" id="auxBpm"></span><button type="button" data-a="b1">+ 0.1</button></div>' +
-        '<div class="r"><button type="button" data-a="re">🔄 자동으로 다시 맞추기</button><button type="button" data-a="ch">다른 파일</button><button type="button" data-a="off">연결 끊기</button><button type="button" data-a="x">✕ 닫기</button></div>';
+        '<div class="r"><button type="button" data-a="re">🔄 자동으로 다시 맞추기</button><button type="button" data-a="ch">다른 파일</button><button type="button" data-a="off">연결 끊기</button><button type="button" data-a="x">✕ 닫기</button></div><div id="auxStem" hidden></div>';
       document.body.appendChild(p); AUX.pad = p;
       p.addEventListener('pointerdown', e => e.stopPropagation());
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
-        else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; });
+        else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a) stemAct(a); });
+      // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
+      p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.parentNode.querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
+      p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });
     }
     const p = AUX.pad; if (!show || !AUX.name) { p.hidden = true; return; }
     document.getElementById('auxName').textContent = '🎵 ' + AUX.name;
     document.getElementById('auxInfo').textContent = '첫 마디가 소리의 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 빠르기 ♩=' + (AUX.sync.scoreBpm || '') + (AUX.sync.conf ? ' · 맞춤 확신 ' + AUX.sync.conf + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : '');
     document.getElementById('auxNudge').textContent = ((AUX.sync.nudge || 0) > 0 ? '+' : '') + (AUX.sync.nudge || 0).toFixed(2) + '초';
     document.getElementById('auxBpm').textContent = '♩=' + AUX.sync.bpm;
+    stemPanel();
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
-  window.__gpvAUX = () => ({ bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
+  window.__gpvAUX = () => ({ stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
 
   /* ---------- touch / mouse on the paper ---------- */
   function setupPaperInput() {

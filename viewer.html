@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 22:58">
+  <meta name="sooho-upgrade" content="2026-11-30 23:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -780,6 +780,7 @@ body { font-size: 13px; }
     </label>
     <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 악보 사진·PDF를 읽어 숫자·마디·박자·가사를 알아본 뒤, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진·PDF 인식<input type="file" id="scanInput" accept="image/*,.pdf,application/pdf" multiple hidden></label>
     <button class="btn primary doc-only" id="btnToGp" type="button" title="지금 연 PDF·사진 악보를 인식해서 기타프로 악보로 바꿔 열고, .gp 파일로 저장해요">🎸 기타프로로 변환·저장</button>
+    <button class="btn doc-only" id="btnEditDoc" type="button" title="PDF·사진 악보는 그림이라 바로 고칠 수 없어요. 누르면 기타프로 악보로 바꾼 뒤 숫자를 고치는 수정 모드로 들어가요">✏️ 수정</button>
     <button class="btn" id="btnDrive" type="button" hidden aria-expanded="false" aria-controls="gdPanel" title="구글 드라이브에 있는 악보 열기">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6.2 10.5H2.5M15.5 3.5L9.2 14l-3.2 6M14.7 14H21.5"/></svg>
       <span class="btn-text">구글 드라이브</span>
@@ -6699,6 +6700,7 @@ const GPV_BOOST = (() => {
   function neAfterLayout() {
     const k = NE.keep; NE.keep = null;
     if (k && S.mode !== 'doc') { try { if (S.pages && S.pages.length) showPage(clamp(k.page, 0, S.pages.length - 1), true); el.stage.scrollTop = k.top; } catch (e) { /* 무시 */ } }
+    if (NE.wantOn && S.mode !== 'doc') { NE.wantOn = false; neMode(true); }
     if (NE.sel) neShow();
   }
   function neStep(d) { const n = NE.sel; if (!n) return; NE.typed = ''; const v = neVal(n); neChange(n, v === 'x' ? 0 : v + d); }
@@ -7369,6 +7371,14 @@ const GPV_BOOST = (() => {
       const fs = (S.curFiles || []).filter(f => fileKind(f) === 'pdf' || fileKind(f) === 'image');
       if (S.mode !== 'doc' || !fs.length) { toast('먼저 PDF나 사진 악보를 열어 주세요.'); return; }
       convertToGp(fs, true);
+    });
+    // PDF·사진 악보에서 「수정」: 그림은 고칠 수 없으니 기타프로 악보로 바꾼 뒤 수정 모드를 켠다
+    $('btnEditDoc').addEventListener('click', () => {
+      const fs = (S.curFiles || []).filter(f => fileKind(f) === 'pdf' || fileKind(f) === 'image');
+      if (S.mode !== 'doc' || !fs.length) { toast('먼저 PDF나 사진 악보를 열어 주세요.'); return; }
+      toast('PDF·사진은 그림이라 바로 고칠 수 없어요. 기타프로 악보로 바꾼 뒤 수정 모드를 켤게요.', 5000);
+      NE.wantOn = true;
+      convertToGp(fs, false).then(() => { setTimeout(() => { if (NE.wantOn && S.mode === 'doc') NE.wantOn = false; }, 4000); });
     });
     el.fileInput.addEventListener('change', () => {
       const fs = Array.from(el.fileInput.files || []);

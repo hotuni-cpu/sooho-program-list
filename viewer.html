@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-11-30 22:43">
+  <meta name="sooho-upgrade" content="2026-11-30 22:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -822,6 +822,10 @@ body { font-size: 13px; }
           <option value="score">오선보만</option>
         </select>
       </label>
+      <button class="btn score-only" id="btnEdit" type="button" aria-pressed="false" title="수정 모드: 켜면 악보의 숫자를 눌러 고칠 수 있어요">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
+        <span id="btnEditText">수정</span>
+      </button>
       <button class="btn score-only" id="btnSaveGp" type="button" title="지금 연 악보를 Guitar Pro(.gp) 파일로 저장">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
         GP로 저장
@@ -6546,8 +6550,17 @@ const GPV_BOOST = (() => {
    * 숫자키·화면 숫자패드로 바로 넣을 수도 있다. ◀▶ 는 옆 음으로 옮긴다. 고친 뒤 그대로 연주할 수 있고(소리도 바뀜),
    * 「저장」을 누르면 이 악보의 수정 목록이 기억되어 다음에 열 때 다시 반영된다. 빨간 계이름은 고칠 때마다 다시 계산한다.
    * 원래 파일은 바꾸지 않는다(수정 목록만 따로 저장). 바뀐 악보를 파일로 받으려면 「GP로 저장」. */
-  const NE = { boxes: [], sel: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), key: '', keep: null, pad: null, cur: null, pending: false };
+  const NE = { on: false, boxes: [], sel: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), key: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
+  /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
+  function neMode(on) {
+    NE.on = !!on;
+    const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
+    if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); b.style.background = NE.on ? '#1e6fe0' : ''; b.style.color = NE.on ? '#fff' : ''; b.style.borderColor = NE.on ? '#1a5fc2' : ''; }
+    void t;   // 글자는 그대로 둔다(길이가 바뀌면 위쪽 줄이 밀려 악보가 움직임). 켜짐은 색으로 보여 줌
+    if (!NE.on) { if (NE.pending) neRender(); neSelect(null); if (NE.dirty) toast('수정 모드를 껐어요. 고친 것은 아직 저장하지 않았어요 — 다시 켜서 저장을 누르세요.', 4500); }
+    else toast('수정 모드예요. 고칠 숫자를 누르세요.', 2500);
+  }
   function nePath(n) { const bt = n.beat, v = bt.voice, bar = v.bar, st = bar.staff; return [st.track.index, st.index, bar.index, v.index, bt.index, n.string].join('.'); }
   function neFind(score, path) {
     try { const a = path.split('.').map(Number), bt = score.tracks[a[0]].staves[a[1]].bars[a[2]].voices[a[3]].beats[a[4]]; return (bt.notes || []).find(x => x.string === a[5]) || null; } catch (e) { return null; }
@@ -6743,6 +6756,7 @@ const GPV_BOOST = (() => {
   function neLoad(score, fileName) {
     clearTimeout(NE.timer); NE.timer = null; NE.pending = false;
     NE.sel = null; NE.undo = []; NE.dirty = false; NE.edits = new Map(); NE.boxes = []; NE.keep = null;
+    if (NE.on) { NE.on = false; const eb = document.getElementById('btnEdit'), et = document.getElementById('btnEditText'); if (eb) { eb.setAttribute('aria-pressed', 'false'); eb.style.background = ''; eb.style.color = ''; eb.style.borderColor = ''; } if (et) et.textContent = '수정'; }
     NE.key = String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length;
     if (NE.pad) { NE.pad.hidden = true; NE.cur.hidden = true; }
     let raw = null; try { raw = JSON.parse(localStorage.getItem('gpv.ne.' + neHash(NE.key)) || 'null'); } catch (e) { raw = null; }
@@ -6855,9 +6869,10 @@ const GPV_BOOST = (() => {
         return;
       }
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
-        if (e.__dblTap) return;
         // 숫자(음표)를 누르면 그 숫자를 고르고 네모 커서를 띄운다 (연주 중에는 평소처럼 자리 이동)
-        if (!S.playing) { const hitNote = neHit(e.clientX, e.clientY); if (hitNote) { neSelect(hitNote); return; } }
+        if (NE.on && !S.playing) { const hitNote = neHit(e.clientX, e.clientY); if (hitNote) { neSelect(hitNote); return; } }
+        if (NE.on && S.playing && neHit(e.clientX, e.clientY)) toast('연주를 멈춘 뒤에 고칠 수 있어요.');
+        if (e.__dblTap) return;
         const bar = hitTestBar(e.clientX, e.clientY);
         if (bar != null) { const tapT = performance.now(), tx = e.clientX; pendingTap(() => tapBar(bar, tx, tapT)); }
       }
@@ -8989,6 +9004,7 @@ const GPV_BOOST = (() => {
     setupMp3();
     setupEditor();
     $('btnSaveGp').addEventListener('click', saveAsGp);
+    $('btnEdit').addEventListener('click', () => neMode(!NE.on));
     setupDrive();
     setupLibrary();
     setupMicFollow();

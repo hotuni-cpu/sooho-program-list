@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 21:17">
+<meta name="sooho-upgrade" content="2026-11-30 21:23">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -3471,16 +3471,29 @@ function scHeaderEnd(a,b,w,h){
     tick:function(t,v,done){var now=Date.now(),R=this.run;this.v=v;
       if(!R||R.done||v<=1){if(v>=100){this.est=null;return;}R=this.run={t0:now,v0:v,s:[],done:false,p0:v,tp:now};}
       var el=(now-R.t0)/1000,k=this.key(t,v),last=R.s[R.s.length-1];if(!last||last.k!==k)R.s.push({k:k,t:el});
-      if(done){R.done=true;this.est=null;var H=this.load(),T=el,full=R.v0<=5;if(T>=1.5){R.s.forEach(function(q){var rem=T-q.t,o=H[q.k]||(H[q.k]={});if(full){var f=rem/T;o.f=o.f==null?f:o.f*.5+f*.5;}else{o.a=o.a==null?rem:o.a*.5+rem*.5;}o.n=(o.n||0)+1;});H._n=(H._n||0)+1;H._last=Math.round(T);var ks=Object.keys(H);if(ks.length>900)ks.slice(0,ks.length-900).forEach(function(q){if(q.charAt(0)!=='_')delete H[q];});try{localStorage.setItem('ytcap_etaHist',JSON.stringify(H));}catch(e){}}return;}
+      if(done){R.done=true;this.est=null;var H=this.load(),T=el,full=R.v0<=5;if(T>=1.5){var es=0,en=0;R.s.forEach(function(q){var rem=T-q.t,o=H[q.k]||(H[q.k]={});if(q.pred!=null){es+=Math.abs(rem-q.pred);en++;}if(full){var f=rem/T;o.f=o.f==null?f:o.f*.5+f*.5;o.a=o.a==null?rem:o.a*.5+rem*.5;}else{o.b=o.b==null?rem:o.b*.5+rem*.5;}o.n=(o.n||0)+1;});H._n=(H._n||0)+1;H._last=Math.round(T);this.doneInfo={T:T,err:en?es/en:null,pts:R.s.length};H._err=en?Math.round(es/en):null;var ks=Object.keys(H);if(ks.length>900)ks.slice(0,ks.length-900).forEach(function(q){if(q.charAt(0)!=='_')delete H[q];});try{localStorage.setItem('ytcap_etaHist',JSON.stringify(H));}catch(e){}}return;}
       if(v>=100){this.est=null;return;}
-      R.k=k;var h=this.load()[k],sec=null,full2=R.v0<=5;
-      if(h&&full2&&h.f!=null&&h.f<.97&&el>=1)sec=el*h.f/(1-h.f);          // 지난 실제 기록: 이 자리에서 전체의 몇 %가 남았었나
-      else if(h&&!full2&&h.a!=null)sec=h.a;                                 // 부분 작업: 지난번 이 자리에서 실제로 남았던 초
-      if(sec==null){if(v<R.p0-0.5){R.p0=v;R.tp=now;}var dt=(now-R.tp)/1000,dv=v-R.p0;if(dv>=3&&dt>=2.5)sec=dt*(100-v)/dv;}   // 기록 없음: 지금 빠르기로 어림
-      if(sec!=null){var cur=this.est!=null?Math.max(0,this.est-(now-this.estAt)/1000):null;this.est=cur==null?sec:cur*.5+sec*.5;this.estAt=now;}
-      if(!this.timer){var me=this;this.timer=setInterval(function(){/* 같은 단계에 오래 머물러도 지난 기록으로 다시 계산 */var Q=me.run;if(Q&&!Q.done&&Q.v0<=5&&me.v<100){var hh=me.load()[Q.k],e2=(Date.now()-Q.t0)/1000;if(hh&&hh.f!=null&&hh.f<.97&&e2>=1){var sc=e2*hh.f/(1-hh.f),cu=me.est!=null?Math.max(0,me.est-(Date.now()-me.estAt)/1000):null;me.est=cu==null?sc:cu*.7+sc*.3;me.estAt=Date.now();}}me.show();},1000);}
+      R.k=k;var sk=k.split('|')[0];if(R.sk!==sk||v<R.ps-0.5){R.sk=sk;R.ps=v;R.ts=now;}   // 단계가 바뀌면 그 단계의 빠르기로 다시 잼
+      this.calc(now,true);
+      if(!this.timer){var me=this;this.timer=setInterval(function(){var Q=me.run;if(Q&&!Q.done&&me.v<100)me.calc(Date.now(),false);me.show();},1000);}
     },
-    text:function(){if(this.est==null||this.v>=100)return '';var r=Math.max(1,Math.round(this.est-(Date.now()-this.estAt)/1000));return ' · 약 '+(r>=60?Math.floor(r/60)+'분'+(r%60?' '+(r%60)+'초':''):r+'초')+' 남음';},
+    /* 남은 시간 계산. 지난 실제 기록이 있으면 그것으로, 없으면 지금 단계의 빠르기와 전체 빠르기 중 더 오래 걸리는 쪽으로.
+       진행률이 멈춰 있어도 1초마다 다시 계산해서, 멈춘 만큼 예상이 늘어난다(「1초 남음」에 머물지 않게). */
+    calc:function(now,fresh){var R=this.run,v=this.v;if(!R||R.done)return;var el=(now-R.t0)/1000,h=this.load()[R.k],full=R.v0<=5,sec=null,known=false;
+      var isNew=fresh&&R.kLast!==R.k;if(isNew){R.kLast=R.k;R.kAt=now;}
+      var arr=((R.kAt||now)-R.t0)/1000,stay=(now-(R.kAt||now))/1000;
+      /* 지난 기록: 이 지점(포인트)에 닿았을 때 전체의 몇 %가 남았었나 → 이번 작업의 전체 시간을 닿은 순간에 정하고, 그 뒤로는 줄어들기만 한다 */
+      if(h&&full&&h.f!=null&&h.f<.97&&arr>=1){sec=arr/(1-h.f)-el;known=true;}
+      else if(h&&full&&h.a!=null){sec=h.a-stay;known=true;}
+      else if(h&&!full&&h.b!=null){sec=h.b-stay;known=true;}
+      if(known&&sec<=0){sec=Math.max(2,-sec*.5);}   // 지난번보다 오래 걸리는 중: 넘긴 시간의 절반만큼 더
+      if(sec==null){var a=null,b=null,dt=(now-R.ts)/1000,dv=v-R.ps;if(dv>=1&&dt>=2)a=dt*(100-v)/dv;if(v-R.v0>=3&&el>=2.5)b=el*(100-v)/(v-R.v0);if(a!=null||b!=null)sec=Math.max(a||0,b||0);
+        if(sec!=null&&stay>sec)sec=stay;}   // 기록 없음: 이 자리에 머문 시간만큼은 더 걸린다고 봄
+      if(sec==null)return;this.est=sec;this.estAt=now;
+      if(isNew){var q=R.s[R.s.length-1];if(q&&q.k===R.k)q.pred=sec;}   // 이 포인트에서 한 예상을 적어 두었다가 끝나면 실제와 비교
+    },
+    fmt:function(r){r=Math.max(1,Math.round(r));return r>=60?Math.floor(r/60)+'분'+(r%60?' '+(r%60)+'초':''):r+'초';},
+    text:function(){if(this.v>=100){var d=this.doneInfo;return d&&this.run&&this.run.done?' · '+this.fmt(d.T)+' 걸림'+(d.err!=null?' (예상 오차 '+this.fmt(d.err)+')':''):'';}if(this.est==null)return '';var r=Math.max(1,Math.round(this.est-(Date.now()-this.estAt)/1000));return ' · 약 '+(r>=60?Math.floor(r/60)+'분'+(r%60?' '+(r%60)+'초':''):r+'초')+' 남음';},
     show:function(){var e=document.getElementById('topPct');if(e)e.textContent=Math.round(this.v)+'%'+this.text();}
   };
   function setStatus(t,p){$('status').textContent=t; if(p!=null)$('pb').style.width=Math.max(0,Math.min(100,p))+'%';

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 01:21">
+  <meta name="sooho-upgrade" content="2026-12-01 01:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -7007,8 +7007,9 @@ const GPV_BOOST = (() => {
       // 같은 줄(같은 높이 근처)에서 바로 오른쪽 음까지의 틈
       let nextX = Infinity; for (const o of NE.boxes) { if (o === b || o.sys !== b.sys || Math.abs(o.y - b.y) > b.h * 2.5) continue; if (o.x > b.x + b.w && o.x < nextX) nextX = o.x; }
       const room = isFinite(nextX) ? nextX - x0 - Math.max(3, b.w * 0.3) : b.w * 4;
-      const L = Math.max(b.w * 1.4, Math.min(room, b.w * 5)), drop = b.h * 1.15 * (ty === T.OutDown ? 1 : -1);
-      const teeth = Math.max(4, Math.round(L / Math.max(4, b.h * 0.42))), amp = Math.max(1.6, b.h * 0.2), len = Math.hypot(L, drop), nx = -drop / len, ny = L / len;
+      // 길이는 짧게(음표 너비의 1.5배쯤) — 2026-12-01 수호: 「너무 커, 앞에 짧은 게 딱 좋네」
+      const L = Math.max(b.w * 0.9, Math.min(room, b.w * 1.5)), drop = b.h * 0.7 * (ty === T.OutDown ? 1 : -1);
+      const teeth = Math.max(3, Math.round(L / Math.max(4, b.h * 0.42))), amp = Math.max(1.4, b.h * 0.17), len = Math.hypot(L, drop), nx = -drop / len, ny = L / len;
       let d = '';
       for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = x0 + L * t + nx * amp * side, py = yc + drop * t + ny * amp * side; d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); }
       const pad = amp + 3, bx = x0 - pad, by = Math.min(yc, yc + drop) - pad, bw = L + pad * 2, bh = Math.abs(drop) + pad * 2;

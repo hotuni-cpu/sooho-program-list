@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.34';
+    const b = base(), v = '?v=4.4.35';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
@@ -251,19 +251,24 @@
           });
           // 음 길이: 가장 가까운 기둥 + 빔/꼬리 개수
           const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
-          let units = 4, timed = false;
+          let units = 4, timed = false, dotFlag = false;
           if (st) {
             const fl = rh.flags.find(f => Math.abs(f.x - st.x) < G * .25 && f.dir === st.dir);
             const nb = rh.beams.filter(b => st.x >= b.l - G * .22 && st.x <= b.r + G * .22 && b.dir === st.dir && Math.abs(b.y - st.far) < G * 1.1).length;
             const n = fl ? fl.n : nb; units = n >= 2 ? 1 : n === 1 ? 2 : 4; timed = true;
             // 점음표: 기둥 옆에 점이 있으면 길이 1.5배 (점4분 = 6, 점8분 = 3)
-            if (units >= 2 && (rh.dotted || []).some(x => Math.abs(x - st.x) < G * .25)) { units = units * 1.5; report.dotted = (report.dotted || 0) + 1; }
+            if (units >= 2 && (rh.dotted || []).some(x => Math.abs(x - st.x) < G * .25)) { units = units * 1.5; report.dotted = (report.dotted || 0) + 1; dotFlag = true; }
           }
           timed ? report.timedBeats++ : report.guessedBeats++;
           // 스타카토: 이 칸의 기둥 위에 점이 있으면 음마다 표시
           if (st && (rh.staccato || []).some(x => Math.abs(x - st.x) < G * .25)) { notes.forEach(nt => { if (!nt.dead) nt.staccato = true; }); report.staccato = (report.staccato || 0) + 1; }
-          return { x: c.x, notes, units, timed, src: { mi, x: c.x, g: G, low } };
+          return { x: c.x, notes, units, timed, dot: dotFlag, src: { mi, x: c.x, g: G, low } };
         });
+        const st0bar = (x0, x1) => (s.bars || []).some(bx => bx > x0 && bx < x1);
+        /* 점8분 + 16분(2026-12-01 수호 보고, 「퇴사할게여」 64마디): 16분의 둘째 빔은 짧은 토막이라 빔으로 잡히지 않아 8분으로 읽혔고,
+           점을 읽게 된 뒤로는 마디가 넘쳐 전체가 반으로 줄어 16분음표 줄로 바뀌었다. 점8분 바로 뒤의 8분은 16분으로 본다(둘이 합쳐 한 박). */
+        { const ne2 = events.filter(e => e.notes && e.notes.length).sort((a, b) => a.x - b.x);
+          for (let i = 0; i + 1 < ne2.length; i++) { const a = ne2[i], b = ne2[i + 1]; if (a.dot && a.units === 3 && b.units === 2 && !b.dot && b.x - a.x < G * 6 && !st0bar(a.x, b.x)) { b.units = 1; report.dotPair = (report.dotPair || 0) + 1; } } }
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);

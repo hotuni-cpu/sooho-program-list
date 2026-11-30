@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.33';
+    const b = base(), v = '?v=4.4.34';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
@@ -398,7 +398,11 @@
       lys.forEach((t, i) => {
         p = p.then(() => { if (onStatus) onStatus(i + 1, lys.length); return w.recognize(crop(canvas, t.box)); }).then(r => {
           const v = String(r.data.text || '').replace(/[^가-힣A-Za-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
-          if (v && (+r.data.confidence || 0) >= 30) { t.value = v; n++; }
+          if (v && (+r.data.confidence || 0) >= 30) {
+            /* 배운 가사 반영(2026-12-01): 사용자가 고쳐 준 적 있는 글이면 그 정답으로(lyricRecall), 아니면 배운 글자 바꿈표로 바로잡음(lyricFix) */
+            let fixed = v; try { const L = root.ScoreLearn; if (L) { t.raw = v; const mem = L.lyricRecall && L.lyricRecall(v); fixed = mem || (L.lyricFix ? L.lyricFix(v) : v) || v; if (fixed !== v) m.lyricLearned = (m.lyricLearned || 0) + 1; } } catch (e) { fixed = v; }
+            t.value = fixed; n++;
+          }
         }).catch(() => {});
       });
       return p.then(() => n);

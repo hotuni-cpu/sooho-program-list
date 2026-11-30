@@ -18,7 +18,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var SOURCES = ['vocals', 'bass', 'drums', 'other'];
   var LABELS = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외 (기타·건반 등)' };
   var SHORT = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외' };
@@ -161,7 +161,7 @@
       var info = await new Promise(function (res, rej) {
         w.onerror = function (e) { rej(new Error('분리 일꾼을 시작하지 못했어요: ' + (e.message || '알 수 없는 오류'))); };
         w.onmessage = function (e) { var m = e.data || {}; if (m.type === 'ready') res(m); else if (m.type === 'error') rej(new Error(m.message)); };
-        w.postMessage({ type: 'init', model: model, wasm: wasm, gpu: gpu, base: BASE }, [model, wasm]);
+        w.postMessage({ type: 'init', model: model, wasm: wasm, gpu: gpu, base: BASE, ver: VERSION }, [model, wasm]);
       });
       w.onmessage = onWorkerMessage; w.onerror = function (e) { if (W.job) { var j = W.job; W.job = null; j.reject(new Error('분리 중 오류: ' + (e.message || ''))); } };
       W.info = info; M.state = 'ready';

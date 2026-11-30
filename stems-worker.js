@@ -16,11 +16,11 @@
     if (IN_WORKER) { importScripts(url); return Promise.resolve(); }
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = url; s.onload = () => res(); s.onerror = () => rej(new Error('불러오지 못했어요: ' + url)); document.head.appendChild(s); });
   }
-  async function loadOrt(base, gpu, wasm) {
+  async function loadOrt(base, gpu, wasm, ver) {
     // 그래픽 가속(WebGPU)이 되면 그 묶음, 아니면 가벼운 CPU(WASM) 묶음
     const file = gpu ? 'ort.min.js' : 'ort.wasm.min.js';
-    if (!coreLoaded) { if (!g.StemCore) await loadScript(base + 'stems-core.js'); coreLoaded = true; }
-    if (ortLoaded !== file) { await loadScript(base + 'stems-ort/' + file); ortLoaded = file; }
+    if (!coreLoaded) { if (!g.StemCore) await loadScript(base + 'stems-core.js' + ver); coreLoaded = true; }
+    if (ortLoaded !== file) { await loadScript(base + 'stems-ort/' + file + ver); ortLoaded = file; }
     ort.env.wasm.wasmPaths = base + 'stems-ort/';
     if (wasm) ort.env.wasm.wasmBinary = wasm;
     // 여러 코어를 쓰려면 페이지가 '교차 출처 격리' 상태여야 한다. 아니면 한 코어로 돈다.
@@ -35,7 +35,7 @@
     const bytes = new Uint8Array(m.model);
     session = null; backend = '';
     let lastErr = null;
-    await loadOrt(base, wantGpu, m.wasm);
+    await loadOrt(base, wantGpu, m.wasm, m.ver ? '?v=' + m.ver : '');   // 버전을 붙여 예전 파일이 캐시에서 나오지 않게
     const tries = wantGpu ? ['webgpu', 'wasm'] : ['wasm'];
     for (const ep of tries) {
       try {

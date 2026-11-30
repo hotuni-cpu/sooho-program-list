@@ -37,4 +37,7 @@ const thru=await p.evaluate(()=>{let ok=0,tot=0,barOk=0;for(const G of [16,24]){
   notes.forEach(([nx,li,v])=>{tot++;const d=m.digits.filter(d=>!d.reject&&Math.abs(d.x-nx*G)<G*.4&&Math.abs(d.y-(top+li*G))<G*.3);if(d.length===1&&String(d[0].label)===v)ok++;});}
   return {숫자_맞음:ok+'/'+tot,마디선_맞은악보:barOk+'/2'};});
 console.log('줄 뚫는 기둥'.padEnd(16),JSON.stringify(thru));
+// 그림체 사전(learn.js styleHarvest/styleApply): 확신한 모양을 모은 뒤 확신 못 한 숫자를 읽었을 때 정확도가 떨어지지 않고 오르는지 (작은 악보·두 자리 많은 악보)
+const style=await p.evaluate(()=>{const out={};for(const [nm,opt] of [['작게',{gap:10}],['두자리작게',{twoDigit:.5,gap:10}],['보통',{}]]){let ok0=0,ok1=0,w0=0,w1=0,t=0,fx=0;localStorage.removeItem('sooho.styleBook.v1');for(let sd=1;sd<=4;sd++){const {canvas,truth}=SynthTab.makeTab(sd*7919,opt);const m=ScoreV4.analyze(canvas,{first:true});const a=SynthTab.score(m,truth);ScoreLearn.styleHarvest([m],'bench-'+nm,[canvas]);fx+=ScoreLearn.styleApply([m],'bench-'+nm,ScoreV3.eligible);const c=SynthTab.score(m,truth);t+=a.truth;ok0+=a.ok;ok1+=c.ok;w0+=a.wrong;w1+=c.wrong;}out[nm]={맞음:ok0+'→'+ok1,틀림:w0+'→'+w1,사전으로읽음:fx,전체:t};}localStorage.removeItem('sooho.styleBook.v1');return out;});
+console.log('그림체 사전'.padEnd(16),JSON.stringify(style));
 await b.close();})();

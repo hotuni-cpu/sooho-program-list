@@ -401,12 +401,75 @@
     Object.keys(m).forEach(function (l) { var body = { l: l, items: m[l] }, js = JSON.stringify(body), id = 'shapes/L' + hex(l); if (C.synced[id] !== js) jobs.push(function () { return C.db.doc(id).set(body).then(function () { C.synced[id] = js; }); }); });
     Object.keys(C.synced).forEach(function (id) { if (id.indexOf('shapes/') === 0 && !m[unhex(id.slice(8))]) jobs.push(function () { return C.db.doc(id).delete().then(function () { delete C.synced[id]; }); }); });
     [['state/lyric', ly], ['state/songs', { songs: songs }], ['state/nb', nbStat], ['state/draws', { draws: draws }], ['state/symbols', { syms: syms }]].forEach(function (p) { var js = JSON.stringify(p[1]); if (C.synced[p[0]] !== js) jobs.push(function () { return C.db.doc(p[0]).set(JSON.parse(js)).then(function () { C.synced[p[0]] = js; }); }); });
+    Object.keys(styles).forEach(function (k) { var body = stClean(styles[k]), js = JSON.stringify(body), id = 'styles/S' + hex(k).slice(0, 120); if (C.synced[id] !== js) jobs.push(function () { return C.db.doc(id).set(body).then(function () { C.synced[id] = js; }); }); });
     Object.keys(dirtyLog).forEach(function (k) { delete dirtyLog[k]; if (logs[k]) jobs.push(function () { return C.db.doc('logs/d' + k).set({ day: k, items: logs[k] }); }); });
     var p = Promise.resolve();
     jobs.forEach(function (j) { p = p.then(j).catch(function (e) { console.warn('cloud save', e); if (e && (e.code === 'revoked' || e.code === 'not_granted' || e.code === 'capability_disabled')) { C.db = null; C.status = 'local'; } }); });
     return p.then(function () { C.busy = false; C.lastSync = Date.now(); notify(); if (C.again) { C.again = false; cloudSoon(); } });
   }
   function notify() { listeners.forEach(function (f) { try { f(samples.length); } catch (e) {} }); }
+
+  // ---------- 그림체 사전 (StyleBook) ----------
+  // 악보마다 글꼴·굵기(그림체)가 다르다. 엔진이 확신한 기호의 모양을 악보(곡)별·기호별로 모아 두고,
+  // 확신하지 못한 기호는 ① 같은 악보에서 모은 모양 ② 전에 본 다른 악보의 모양과 견주어 읽는다. Claude 없이 동작.
+  // 저장: styles[곡 열쇠] = { key, t, n(본 횟수), syms: { 기호: [ { z, r, n, s(표준 표본과 닮은 정도) } ] } }
+  var STKEY = 'sooho.styleBook.v1', styles = {}, ST_MAX = 80, ST_PER = 4, stCache = null;
+  try { styles = JSON.parse(localStorage.getItem(STKEY) || '{}') || {}; } catch (e) { styles = {}; }
+  function stSave() { stCache = null; var ks = Object.keys(styles); if (ks.length > ST_MAX) { ks.sort(function (a, b) { return (styles[a].t || 0) - (styles[b].t || 0); }); while (ks.length > ST_MAX) delete styles[ks.shift()]; }
+    try { var o = {}; Object.keys(styles).forEach(function (k) { o[k] = stClean(styles[k]); }); localStorage.setItem(STKEY, JSON.stringify(o)); } catch (e) {} cloudSoon(); notify(); }
+  function stKey(title) { return songKey(title) || '이름 없는 악보'; }
+  function stPut(book, label, z, ratio, score) {
+    var list = book.syms[label] || (book.syms[label] = []), p = prep(z), r = ratio || 1;
+    for (var i = 0; i < list.length; i++) { var q = list[i]._p || (list[i]._p = prep(unpack(list[i].z))); if (sim(p, r, q, list[i].r) >= 0.97) { list[i].n = (list[i].n || 1) + 1; return 0; } }
+    list.push({ z: pack(p.z), r: Math.round(r * 1000) / 1000, n: 1, s: Math.round((score || 0) * 100) / 100 });
+    if (list.length > ST_PER) { list.sort(function (a, b) { return (b.n || 1) - (a.n || 1); }); list.length = ST_PER; }
+    return 1;
+  }
+  // 인식이 끝난 악보에서 확신한 기호 모양을 모은다. srcs: 줄마다의 원본 그림(있으면 쉼표·TAB·박자표 모양도 저장)
+  function styleHarvest(models, title, srcs) {
+    var key = stKey(title), book = styles[key] || (styles[key] = { key: key, t: 0, n: 0, syms: {} }), added = 0, E3 = root.ScoreV3;
+    (models || []).forEach(function (m, mi) {
+      if (!m || !m.digits) return;
+      m.digits.forEach(function (d) {
+        if (!d.z || d.reject || d.ignored || d.learned || d.voted || d.ai || d.styleFix || d.taught) return;
+        var l = String(d.label); if (!/^(\d{1,2}|X)$/.test(l) || !(d.score >= 0.90) || !(d.margin >= 0.08)) return;
+        added += stPut(book, l, d.z, ratioOf(d), d.score);
+      });
+      var src = srcs && srcs[mi]; if (!src || !E3 || !E3.gray || !E3.crop || !E3.feature) return;
+      try {
+        var g = E3.gray(src), w = src.width, h = src.height;
+        var grab = function (label, box, score) { if (!box) return; var b = box.map(Math.round); if (b[2] - b[0] < 2 || b[3] - b[1] < 2) return; var c = E3.crop(g, w, h, b); added += stPut(book, label, E3.feature(c.a, c.w, c.h), (b[2] - b[0] + 1) / (b[3] - b[1] + 1), score); };
+        (m.rests || []).forEach(function (r) { if (r.fromDigit || !r.label || (r.score != null && r.score < 0.85)) return; grab(String(r.label).charAt(0) === '@' ? r.label : '@' + r.label, r.box, r.score); });
+        (m.staves || []).forEach(function (s) { if (s.header && s.header.tab) grab('#TAB', s.header.tab.box, 1); if (s.header && s.header.time) grab('#박자표', s.header.time.box, 1); });
+      } catch (e) {}
+    });
+    book.t = Date.now(); book.n = (book.n || 0) + 1; stSave();
+    return { key: key, added: added, symbols: Object.keys(book.syms).length };
+  }
+  /* 두 자리 숫자 모양은 모아 두기만 하고 읽을 때는 쓰지 않는다(시험에서 틀린 답이 늘었음) */
+  function stAll() { if (stCache) return stCache; var out = []; Object.keys(styles).forEach(function (k) { var sy = styles[k].syms || {}; Object.keys(sy).forEach(function (l) { if (!/^(\d|X)$/.test(l)) return; sy[l].forEach(function (v) { try { out.push({ k: k, l: l, r: v.r || 1, p: prep(unpack(v.z)) }); } catch (e) {} }); }); }); return (stCache = out); }
+  // 확신하지 못한 숫자를 그림체 사전과 견주어 읽는다. 이미 확신한 숫자는 건드리지 않는다.
+  function styleApply(models, title, eligible) {
+    var key = stKey(title), all = stAll(), fixed = 0; if (!all.length) return 0;
+    (models || []).forEach(function (m) {
+      (m && m.digits || []).forEach(function (d) {
+        if (!d.z || d.ignored || d.taught || d.verified || d.ai || d.voted || (eligible && eligible(d))) return;
+        var p = prep(d.z), r = ratioOf(d), own = {}, any = {}, cnt = {};
+        for (var i = 0; i < all.length; i++) { var a = all[i], v = sim(p, r, a.p, a.r); if (any[a.l] == null || v > any[a.l]) any[a.l] = v; if (a.k === key && (own[a.l] == null || v > own[a.l])) own[a.l] = v; if (v >= 0.93) (cnt[a.l] || (cnt[a.l] = {}))[a.k] = 1; }
+        var rank = function (o) { var x = Object.keys(o).map(function (l) { return [l, o[l]]; }).sort(function (u, w) { return w[1] - u[1]; }); return x.length ? { l: x[0][0], s: x[0][1], m: x[0][1] - (x[1] ? x[1][1] : 0) } : null; };
+        var o = rank(own), g = rank(any), pick = null;
+        if (o && o.s >= 0.92 && o.m >= 0.04) pick = o;                                   // 같은 악보의 모양과 닮음
+        else if (g && g.s >= 0.945 && g.m >= 0.05 && Object.keys(cnt[g.l] || {}).length >= 1 && (!o || o.l === g.l || o.s < 0.85)) pick = g; // 전에 본 다른 악보의 모양
+        if (!pick) return;
+        if (String(d.label) !== pick.l) d.was = d.label;
+        d.label = pick.l; d.reject = false; d.verified = true; d.styleFix = true; d.styleScore = pick.s; fixed++;
+      });
+    });
+    return fixed;
+  }
+  function styleStats() { var ks = Object.keys(styles), n = 0, by = {}; ks.forEach(function (k) { var sy = styles[k].syms || {}; Object.keys(sy).forEach(function (l) { n += sy[l].length; by[l] = (by[l] || 0) + sy[l].length; }); }); return { styles: ks.length, shapes: n, by: by }; }
+  function stClean(b) { var o = { key: b.key, t: b.t || 0, n: b.n || 0, syms: {} }; Object.keys(b.syms || {}).forEach(function (l) { o.syms[l] = b.syms[l].map(function (v) { return { z: v.z, r: v.r, n: v.n, s: v.s }; }); }); return o; }
+  function stMerge(docs) { docs.forEach(function (d) { var b = d.data && d.data(); if (!b || typeof b.key !== 'string' || !b.syms) return; C.synced['styles/' + d.id] = JSON.stringify(b); var mine = styles[b.key]; if (!mine || (b.t || 0) > (mine.t || 0)) styles[b.key] = stClean(b); }); stCache = null; try { localStorage.setItem(STKEY, JSON.stringify(styles)); } catch (e) {} }
   function mergeShapes(docs) {
     var have = {}; samples.forEach(function (x) { have[x.l + '|' + x.zs] = x; });
     docs.forEach(function (d) {
@@ -436,6 +499,8 @@
       if (!db) { C.status = 'local'; notify(); return false; }
       return db.collection('shapes').limit(1000).get().then(function (snap) {
         mergeShapes(snap.docs);
+        return db.collection('styles').limit(200).get().then(function (st) { stMerge(st.docs); }).catch(function () {});
+      }).then(function () {
         return Promise.all([db.doc('state/lyric').get(), db.doc('state/songs').get(), db.doc('state/nb').get(), db.doc('state/draws').get(), db.doc('state/symbols').get()]);
       }).then(function (r) {
         if (r[0].exists) { mergeLyric(r[0].data()); C.synced['state/lyric'] = JSON.stringify(r[0].data()); }
@@ -504,7 +569,7 @@
   }).catch(function () { return 0; }) : Promise.resolve(0));
 
   var cloudReady = ready.then(connect);
-  root.ScoreLearn = { version: 2, DEL: DEL, lyricRemember: lyricRemember, lyricRecall: lyricRecall, songSet: songSet, songGet: songGet, setSongInfo: setSongInfo, addSymbol: addSymbol, matchSymbols: matchSymbols, symbolList: symbolList, songAnswers: songAnswers, textSim: textSim, learnDrawing: learnDrawing, toDrawing: toDrawing, logAnswer: logAnswer, logCount: logCount,
+  root.ScoreLearn = { version: 3, styleHarvest: styleHarvest, styleApply: styleApply, styleStats: styleStats, styleBook: function () { return styles; }, DEL: DEL, lyricRemember: lyricRemember, lyricRecall: lyricRecall, songSet: songSet, songGet: songGet, setSongInfo: setSongInfo, addSymbol: addSymbol, matchSymbols: matchSymbols, symbolList: symbolList, songAnswers: songAnswers, textSim: textSim, learnDrawing: learnDrawing, toDrawing: toDrawing, logAnswer: logAnswer, logCount: logCount,
     cloud: function () { return C.status; }, db: function () { return C.db; }, cloudReady: cloudReady, syncNow: cloudSync, RESTS: RESTS, toRest: toRest, okLabel: okLabel, lyricLearn: lyricLearn, lyricFix: lyricFix, lyricStat: lyricStat, add: add, undo: undo, save: save, match: match, apply: apply, same: same, ratioOf: ratioOf,
     measureOf: measureOf, neighborsOf: neighborsOf, fillFromNeighbors: fillFromNeighbors, suggest: suggest, noteNeighbor: noteNeighbor, neighborStat: function () { return nbStat; },
     exportText: exportText, importText: importText, clear: clear, stats: stats, ready: ready,

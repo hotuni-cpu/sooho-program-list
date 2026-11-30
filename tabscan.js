@@ -28,10 +28,10 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.25';
+    const b = base(), v = '?v=4.4.26';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
-      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=7').catch(() => null))
+      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
       .catch(e => { readyP = null; throw e; });
     return readyP;
@@ -453,6 +453,8 @@
       return p.then(() => {
         // 반복 마디끼리 맞춰 보고 확신 없는 숫자를 다수 쪽으로 고침
         try { if (root.ScoreV4.repeatFix) opt.repeatFixed = root.ScoreV4.repeatFix(models); } catch (e) { /* 무시 */ }
+        // 그림체 사전: 확신한 기호 모양을 저장하고, 확신 못 한 숫자를 저장된 모양과 견주어 읽음
+        try { if (root.ScoreLearn && root.ScoreLearn.styleHarvest) { const hv = root.ScoreLearn.styleHarvest(models, opt.title || '', canvases); opt.styleInfo = { added: hv.added, fixed: root.ScoreLearn.styleApply(models, opt.title || '', root.ScoreV3 && root.ScoreV3.eligible) }; } } catch (e) { /* 무시 */ }
         const tab = toTab(models, opt);
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
         // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)

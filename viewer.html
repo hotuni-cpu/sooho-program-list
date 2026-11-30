@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 00:18">
+  <meta name="sooho-upgrade" content="2026-12-01 00:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -2460,6 +2460,15 @@ const GPV_BOOST = (() => {
         if (col) this.fillStyle = col;
         if (k !== 1) this.font = ft2.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => (n * k).toFixed(2) + 'px');
         if (code === 'L') this.textAlign = 'left'; else if (code === 'R') this.textAlign = 'right'; else if (code === 'C') this.textAlign = 'center';
+        /* 가사끼리 겹치지 않게: 같은 줄(같은 높이)에서 앞 가사의 오른쪽 끝보다 왼쪽에서 시작하면 그만큼 오른쪽으로 밀어 그린다 (2026-12-01 수호 보고: 원래 가사가 겹쳐 있음) */
+        try {
+          const txt2 = t.slice(2), tw = this.measureText(txt2).width, al = this.textAlign, left = al === 'left' || al === 'start' ? x : al === 'right' || al === 'end' ? x - tw : x - tw / 2;
+          const row = this.__lyRow, gap = Math.max(2, tw / Math.max(1, txt2.length) * 0.35);
+          const ox = x, fz = parseFloat(this.font) || 12;
+          if (row && Math.abs(row.y - y) < fz * 0.6 && ox >= row.ox - 1 && left < row.right + gap) x += row.right + gap - left;
+          const nl = al === 'left' || al === 'start' ? x : al === 'right' || al === 'end' ? x - tw : x - tw / 2;
+          this.__lyRow = { y, ox, right: nl + tw };
+        } catch (e2) { /* 무시 */ }
         try { return w === undefined ? orig.call(this, t.slice(2), x, y) : orig.call(this, t.slice(2), x, y, w); } finally { this.fillStyle = fs2; this.font = ft2; this.textAlign = ta; }
       }
       // 붙임줄 뒤 음: 마디 처음에 오면 alphaTab 이 「(3)」처럼 괄호로 다시 보여 주는데, 다시 치는 음이 아니라 헷갈리므로 그리지 않는다(사용자 요구).
@@ -6843,7 +6852,8 @@ const GPV_BOOST = (() => {
     try { const st = S.score.tracks[S.trackIndex].staves[0], v = st.bars[bi].voices[0], all = v.beats.filter(b => !b.isEmpty), nb = all.filter(b => b.notes && b.notes.length && !b.notes.every(n => n.isTieDestination)); return nb.length ? nb : (all.length ? all : v.beats); } catch (e) { return []; }
   }
   function lyGet(bi) {
-    const bs = lyBeats(bi), words = []; let a = 'N';
+    const words = []; let a = 'N', bs = [];
+    try { bs = S.score.tracks[S.trackIndex].staves[0].bars[bi].voices[0].beats; } catch (e) { bs = lyBeats(bi); }   // 쉼표·붙임줄 뒤 음에 붙은 가사도 읽는다
     bs.forEach(b => { const w = b.__ly && String(b.__ly[0] || '').trim(); if (w) { words.push(w); if (b.__lyA && b.__lyA !== 'N') a = b.__lyA; } });
     return { a, t: words.join(' ') };
   }
@@ -6852,6 +6862,7 @@ const GPV_BOOST = (() => {
     text = String(text || '').replace(/[⁠⁡<>]/g, '').replace(/\s+/g, ' ').trim();
     const rest = b => (b.__ly && b.__ly.length > 1 ? b.__ly.slice(1) : []);   // 둘째 줄(2절) 이후는 그대로
     const put = (b, w) => { const r = rest(b); b.__ly = (w || r.length) ? [w || ''].concat(r) : null; b.__lyA = a; };
+    try { S.score.tracks[S.trackIndex].staves[0].bars[bi].voices[0].beats.forEach(b => { if (bs.indexOf(b) < 0 && b.__ly) put(b, ''); }); } catch (e) { /* 무시 */ }   // 음이 없는 박에 있던 가사는 비움(음 있는 박으로 옮겨 씀)
     if (a === 'N') { const ws = text ? text.split(' ') : []; bs.forEach((b, i) => put(b, i < bs.length - 1 ? (ws[i] || '') : ws.slice(i).join(' '))); }
     else { const at = a === 'L' ? 0 : a === 'R' ? bs.length - 1 : Math.floor((bs.length - 1) / 2); bs.forEach((b, i) => put(b, i === at ? text : '')); }
     if (!NE.lyr.has(bi)) NE.lyr.set(bi, { o: NE.lyr0.get(bi) || null });
@@ -6864,7 +6875,7 @@ const GPV_BOOST = (() => {
     if (LY.pad) return;
     const st = document.createElement('style');
     st.textContent = '#lyPad{position:fixed;left:50%;transform:translateX(-50%);z-index:60;background:#fff;border:2px solid #1e6fe0;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px;display:flex;flex-direction:column;gap:7px;width:min(560px,calc(100vw - 12px));box-sizing:border-box;touch-action:manipulation}' +
-      '#lyPad[hidden]{display:none}#lyPad .ly-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}#lyPad .ly-t{font:700 14px system-ui,sans-serif;color:#3a4a60;flex:none}' +
+      '#lyPad[hidden]{display:none}#lyPad .ly-row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}#lyPad .ly-row:nth-child(2){flex-wrap:nowrap}#lyPad .ly-t{font:700 14px system-ui,sans-serif;color:#3a4a60;flex:none}' +
       '#lyPad input[type=text]{flex:1 1 auto;min-width:0;height:44px;border:2px solid #1e6fe0;border-radius:10px;font:600 18px system-ui,sans-serif;padding:0 10px;color:#111;background:#fff}' +
       '#lyPad button{height:42px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 15px system-ui,sans-serif;cursor:pointer;padding:0 10px}' +
       '#lyPad button.on{background:#1e6fe0;color:#fff;border-color:#1a5fc2}#lyPad .ly-sw{width:34px;min-width:34px;height:34px;border-radius:50%;padding:0;border:2px solid #c5d0de}#lyPad .ly-sw.on{box-shadow:0 0 0 3px #1e6fe0;border-color:#fff}' +
@@ -6873,7 +6884,7 @@ const GPV_BOOST = (() => {
     const cols = ['#111111', '#1e4f9e', '#1f7a3f', '#6a3fb0', '#8a5a1c', '#5b6675'];
     const p = document.createElement('div'); p.id = 'lyPad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '가사 고치기');
     p.innerHTML = '<div class="ly-row"><button type="button" data-a="prev" aria-label="앞 마디">◀</button><span class="ly-t" id="lyTitle" style="flex:1;text-align:center"></span><button type="button" data-a="next" aria-label="다음 마디">▶</button></div>' +
-      '<div class="ly-row"><input type="text" id="lyText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 마디의 가사 (낱말은 띄어쓰기로 나눠요)" aria-label="이 마디의 가사"></div>' +
+      '<div class="ly-row"><input type="text" id="lyText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 마디의 가사 (낱말은 띄어쓰기로 나눠요)" aria-label="이 마디의 가사"><button type="button" data-a="clear" aria-label="이 마디 가사 지우기" title="이 마디 가사 지우기" style="flex:none;font-size:20px">✕</button></div>' +
       '<div class="ly-row"><span class="ly-t">자리</span><button type="button" data-al="N">그대로</button><button type="button" data-al="L">왼쪽</button><button type="button" data-al="C">가운데</button><button type="button" data-al="R">오른쪽</button></div>' +
       '<div class="ly-row"><span class="ly-t">크기</span><button type="button" data-a="small" aria-label="가사 글자 작게">가 −</button><span class="ly-t" id="lySize" style="min-width:44px;text-align:center"></span><button type="button" data-a="big" aria-label="가사 글자 크게">가 +</button>' +
       '<span class="ly-t" style="margin-left:8px">색</span>' + cols.map(c => '<button type="button" class="ly-sw" data-c="' + c + '" style="background:' + c + '" aria-label="가사 색 ' + c + '"></button>').join('') + '<input type="color" id="lyColorIn" aria-label="가사 색 직접 고르기"></div>' +
@@ -6891,6 +6902,7 @@ const GPV_BOOST = (() => {
       const a = b.dataset.a;
       if (a === 'prev' || a === 'next') { const n = clamp(LY.bar + (a === 'next' ? 1 : -1), 0, S.score.masterBars.length - 1); lyOpen(n); try { const pg = S.barToPage && S.barToPage.get(n); if (pg != null && pg !== S.page && !isFlow()) showPage(pg, true); } catch (x) { /* 무시 */ } }
       else if (a === 'small' || a === 'big') lyStyle('gpv.lyScale', String(Math.round(clamp(lyScale() + (a === 'big' ? 0.1 : -0.1), 0.5, 3) * 10) / 10));
+      else if (a === 'clear') { if (LY.bar != null) { txt.value = ''; lySet(LY.bar, lyGet(LY.bar).a, ''); lyRefresh(true); txt.focus(); } }
       else if (a === 'save') { neSave(); lyClose(); }
       else if (a === 'close') lyClose();
     });

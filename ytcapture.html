@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-11-30 20:47">
+<meta name="sooho-upgrade" content="2026-11-30 21:17">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -2992,7 +2992,7 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.8"></script>
-<script src="score-v4.js?v=4.4.29"></script>
+<script src="score-v4.js?v=4.4.30"></script>
 <script src="learn.js?v=8"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
@@ -3462,10 +3462,31 @@ function scHeaderEnd(a,b,w,h){
   });
   $('artist').addEventListener('change',function(){learnArtist(this.value);});
 
+  /* 남은 예상 시간: 「홈 버튼이 초록색이 되는 때」(모든 작업 끝)까지 남은 시간.
+     작업이 끝날 때마다 실제로 걸린 시간을 단계·진행률별로 기록해 두고(이 기기에 저장), 다음 작업의 예상에 쓴다.
+     기록이 없는 단계는 지금 진행 빠르기로 어림한다. 1초마다 줄어들게 다시 그린다. */
+  var ETA={run:null,hist:null,est:null,estAt:0,v:0,
+    load:function(){if(this.hist)return this.hist;try{this.hist=JSON.parse(localStorage.getItem('ytcap_etaHist')||'{}')||{};}catch(e){this.hist={};}return this.hist;},
+    key:function(t,v){return String(t||'').replace(/[0-9]+([:.][0-9]+)*/g,'').replace(/\s+/g,' ').trim().slice(0,14)+'|'+Math.round(v/2)*2;},
+    tick:function(t,v,done){var now=Date.now(),R=this.run;this.v=v;
+      if(!R||R.done||v<=1){if(v>=100){this.est=null;return;}R=this.run={t0:now,v0:v,s:[],done:false,p0:v,tp:now};}
+      var el=(now-R.t0)/1000,k=this.key(t,v),last=R.s[R.s.length-1];if(!last||last.k!==k)R.s.push({k:k,t:el});
+      if(done){R.done=true;this.est=null;var H=this.load(),T=el,full=R.v0<=5;if(T>=1.5){R.s.forEach(function(q){var rem=T-q.t,o=H[q.k]||(H[q.k]={});if(full){var f=rem/T;o.f=o.f==null?f:o.f*.5+f*.5;}else{o.a=o.a==null?rem:o.a*.5+rem*.5;}o.n=(o.n||0)+1;});H._n=(H._n||0)+1;H._last=Math.round(T);var ks=Object.keys(H);if(ks.length>900)ks.slice(0,ks.length-900).forEach(function(q){if(q.charAt(0)!=='_')delete H[q];});try{localStorage.setItem('ytcap_etaHist',JSON.stringify(H));}catch(e){}}return;}
+      if(v>=100){this.est=null;return;}
+      R.k=k;var h=this.load()[k],sec=null,full2=R.v0<=5;
+      if(h&&full2&&h.f!=null&&h.f<.97&&el>=1)sec=el*h.f/(1-h.f);          // 지난 실제 기록: 이 자리에서 전체의 몇 %가 남았었나
+      else if(h&&!full2&&h.a!=null)sec=h.a;                                 // 부분 작업: 지난번 이 자리에서 실제로 남았던 초
+      if(sec==null){if(v<R.p0-0.5){R.p0=v;R.tp=now;}var dt=(now-R.tp)/1000,dv=v-R.p0;if(dv>=3&&dt>=2.5)sec=dt*(100-v)/dv;}   // 기록 없음: 지금 빠르기로 어림
+      if(sec!=null){var cur=this.est!=null?Math.max(0,this.est-(now-this.estAt)/1000):null;this.est=cur==null?sec:cur*.5+sec*.5;this.estAt=now;}
+      if(!this.timer){var me=this;this.timer=setInterval(function(){/* 같은 단계에 오래 머물러도 지난 기록으로 다시 계산 */var Q=me.run;if(Q&&!Q.done&&Q.v0<=5&&me.v<100){var hh=me.load()[Q.k],e2=(Date.now()-Q.t0)/1000;if(hh&&hh.f!=null&&hh.f<.97&&e2>=1){var sc=e2*hh.f/(1-hh.f),cu=me.est!=null?Math.max(0,me.est-(Date.now()-me.estAt)/1000):null;me.est=cu==null?sc:cu*.7+sc*.3;me.estAt=Date.now();}}me.show();},1000);}
+    },
+    text:function(){if(this.est==null||this.v>=100)return '';var r=Math.max(1,Math.round(this.est-(Date.now()-this.estAt)/1000));return ' · 약 '+(r>=60?Math.floor(r/60)+'분'+(r%60?' '+(r%60)+'초':''):r+'초')+' 남음';},
+    show:function(){var e=document.getElementById('topPct');if(e)e.textContent=Math.round(this.v)+'%'+this.text();}
+  };
   function setStatus(t,p){$('status').textContent=t; if(p!=null)$('pb').style.width=Math.max(0,Math.min(100,p))+'%';
     /* 위에 고정된 줄에도 같은 진행 상태를 보여 주고, 변환이 다 끝나면(100% + 결과 있음) 홈 버튼을 초록색으로 */
     try{ var ts=$('topStatus'); if(ts) ts.textContent=t;
-      if(p!=null){ var v=Math.max(0,Math.min(100,p)); $('topPb').style.width=v+'%'; var now=Date.now(),E=setStatus._e||(setStatus._e={t0:now,p0:v,last:v});if(v<E.last-0.5||v<=1){E.t0=now;E.p0=v;E.eta=null;}E.last=v;var left='';if(v<100&&v-E.p0>=3&&now-E.t0>2500){var sec=(now-E.t0)/1000*(100-v)/(v-E.p0);E.eta=E.eta==null?sec:E.eta*.6+sec*.4;var r=Math.max(1,Math.round(E.eta));left=' · 약 '+(r>=60?Math.floor(r/60)+'분 '+(r%60?r%60+'초 ':''):r+'초 ')+'남음';}$('topPct').textContent=Math.round(v)+'%'+left; $('topPbWrap').setAttribute('aria-valuenow',Math.round(v));
+      if(p!=null){ var v=Math.max(0,Math.min(100,p)); $('topPb').style.width=v+'%'; var done0=v>=100&&!!(S&&S.outputs);ETA.tick(t,v,done0);ETA.show(); $('topPbWrap').setAttribute('aria-valuenow',Math.round(v));
         var done=v>=100&&!!(S&&S.outputs), h=$('btnHome');
         h.style.background=done?'#1f9d55':'#fff'; h.style.color=done?'#fff':'#111'; h.style.borderColor=done?'#15803d':'#cfd8e3'; h.textContent=done?'🏠 홈 ✓':'🏠 홈';
         $('topPb').style.background=done?'linear-gradient(90deg,#34c471,#1f9d55)':'linear-gradient(90deg,#4a7bd0,#1e6fe0)'; }
@@ -5736,7 +5757,7 @@ function scHeaderEnd(a,b,w,h){
     var to=textOpts(), d=new Date(), hm=d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
     if($('v3Mode').value==='v3'){
       var sum={digits:0,rests:0,ties:0,stems:0,beams:0,flags:0,uncertain:0,tempo:0,unknownText:0};S.v3Rows.forEach(function(q){Object.keys(sum).forEach(function(k){sum[k]+=q.result.stats[k]||0;});});
-      info.textContent='V4.4.29 · '+(S.repeatFixed?'반복 마디 비교로 고친 숫자 '+S.repeatFixed+' · ':'')+(S.styleInfo&&(S.styleInfo.added||S.styleInfo.fixed)?'그림체 사전: 새 모양 '+S.styleInfo.added+' · 읽은 숫자 '+S.styleInfo.fixed+' · ':'')+(S.aiCompare?(S.aiCompare.skipped?'Claude 검토 안 함(claude.ai 안에서 주인이 열어야 해요) · ':'Claude 검토 '+S.aiCompare.pages+'줄 · 고친 숫자 '+S.aiCompare.fixed+(S.aiCompare.missing?' · 빠진 숫자 '+S.aiCompare.missing:'')+' · '):'')+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
+      info.textContent='V4.4.30 · '+(S.repeatFixed?'반복 마디 비교로 고친 숫자 '+S.repeatFixed+' · ':'')+(S.styleInfo&&(S.styleInfo.added||S.styleInfo.fixed)?'그림체 사전: 새 모양 '+S.styleInfo.added+' · 읽은 숫자 '+S.styleInfo.fixed+' · ':'')+(S.aiCompare?(S.aiCompare.skipped?'Claude 검토 안 함(claude.ai 안에서 주인이 열어야 해요) · ':'Claude 검토 '+S.aiCompare.pages+'줄 · 고친 숫자 '+S.aiCompare.fixed+(S.aiCompare.missing?' · 빠진 숫자 '+S.aiCompare.missing:'')+' · '):'')+pg.length+'쪽 · '+(S.keyInfo?'조성 '+S.keyInfo+' · ':'')+(function(){var kp=v4Keep(),n=Object.keys(kp).filter(function(q){return kp[q];}).length;return n===7?'원본 캡처 그대로(스타일 적용 없음)':n?'스타일 적용한 항목만 새로 그림(나머지는 원본 캡처)':'전부 새로 그림';})()+' · 숫자 '+sum.digits+' · 쉼표 '+sum.rests+' · 연결 곡선 '+sum.ties+' · 기둥 '+sum.stems+' · 꼬리 '+sum.flags+' · 빔 '+sum.beams+' · 미확정 '+sum.uncertain+' · 글자 확인 '+sum.unknownText+' · 템포 '+sum.tempo+(S.learnInfo?' · '+S.learnInfo:'');
       v3ShowCompare();learnAutoAsk();try{var an=ambigCount();$('pvAmbig').textContent='🧐 애매한 것 질문하기'+(an?' ('+an+')':'');}catch(e){}return;
     }
     $('v3Compare').hidden=true;

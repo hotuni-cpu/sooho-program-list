@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.36';
+    const b = base(), v = '?v=4.4.37';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=8').catch(() => null))
@@ -207,8 +207,13 @@
               if (c.ds.length === 2 && !timeSig) { const o = c.ds.slice().sort((a, b) => a.y - b.y); if (/^[248]$/.test(o[1].label) && /^\d{1,2}$/.test(o[0].label)) timeSig = [+o[0].label, +o[1].label]; }
               report.headerJunk = (report.headerJunk || 0) + c.ds.length; cols.splice(i, 1); continue;
             }
-            if (rh.beams.some(b => c.x >= b.l - G * .35 && c.x <= b.r + G * .35)) continue;   // 빔 아래에 있으면 기둥을 못 찾았어도 음이다 (실제 악보: 빔 아래 1 이 쉼표로 바뀜)
             const d = c.ds[0];
+            if (rh.beams.some(b => c.x >= b.l - G * .35 && c.x <= b.r + G * .35)) {
+              /* 빔 아래에 있으면 기둥을 못 찾았어도 음이다(실제 악보: 빔 아래 1 이 쉼표로 바뀜). 다만 엔진이 확신하지 못한 글자 하나뿐이면 음이 아니라 슬라이드·꾸밈 표시다
+                 (2026-12-01 「퇴사할게여」 64마디: 10 뒤의 슬라이드 표시를 4? 로 읽어 음이 하나 늘고 마디가 넘쳐 16분음표 줄이 됨) */
+              if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d) && !d.verified && !d.pairLead) { cols.splice(i, 1); report.junkUnderBeam = (report.junkUnderBeam || 0) + 1; }
+              continue;
+            }
             if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
               restXs.push(c.x); report.restFromDigit = (report.restFromDigit || 0) + 1; cols.splice(i, 1);
             }

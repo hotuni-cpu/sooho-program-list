@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-01 19:28">
+<meta name="sooho-upgrade" content="2026-12-01 19:50">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -1464,7 +1464,16 @@ if __name__ == &quot;__main__&quot;:
       // 마디선
       var bars = barLines(fsr.dark, W, H, st);
       bars.forEach(function (bx) { ops.push({ t: 'rect', kind: 'bar', pad: Math.max(2, Math.round(0.12 * gap)), x: bx - lw * 0.75, y: top - lw / 2, w: lw * 1.5, h: bot - top + lw }); });
-      // 마디 번호 (첫 마디 줄은 제외) + 줄 안쪽 마디 수 세기
+      /* 마디 번호 유추 (2026-12-01 수호: 「마디 번호를 유추하는 기능, 첫 줄은 빠르기 아래에, 마디 번호와 타브 4선지가 닿듯이 가깝게, 타브 마디 시작 부분에」):
+         줄 첫 마디 번호 = 앞 줄들의 마디 수를 더한 값. 원본의 그 자리(줄 시작 바로 위)에 이미 번호가 있으면 그리지 않는다. */
+      (function () {
+        /* 원본에 번호가 있으면(보통 줄 시작 왼쪽 위) 안 그린다. 첫 줄은 그 자리에 빠르기(♩=)가 있으니 오선 바로 위 좁은 곳만 본다 */
+        var wide = !opt.marker && startBar > 1;
+        var ax0 = Math.max(0, Math.round(x0 - (wide ? 1.5 : 0) * gap)), ax1 = Math.min(W - 1, Math.round(x0 + 1.8 * gap)), ay0 = Math.max(0, Math.round(top - (wide ? 2.8 : 1.05) * gap)), ay1 = Math.max(0, Math.round(top - 0.22 * gap)), ink = 0, area = 0;
+        for (var yy = ay0; yy <= ay1; yy++) for (var xx = ax0; xx <= ax1; xx++) { area++; if (fsr.dark[yy * W + xx]) ink++; }
+        if (area > 0 && ink / area < 0.03 && top - 0.9 * gap > 0) ops.push({ t: 'text', kind: 'barno', s: String(startBar), x: x0 + 0.05 * gap, y: top - 0.56 * gap, size: 1.12 * gap, italic: true, align: 'left' });
+      })();
+      // 줄 안쪽 마디 수 세기
       var innerBars = bars.filter(function (bx) { return bx < x1 - 0.5 * gap; }).length;
       barTotal += innerBars + 1;
       startBar += innerBars + 1;
@@ -1708,11 +1717,14 @@ function drawFlag(o,op,to){
   var sc=to.flagS||1, Wf=(op.fw||0.6*op.g)*sc, Hf=(op.fh||1.3*op.g)*sc, sx=op.x1, sy=op.y1, th=to.flagW>=900?1.6:to.flagW>=700?1.25:1;
   function P(x,y){ return [sx+x*Wf, sy+y*Hf]; }
   o.save(); o.fillStyle=to.flagC||'#111'; o.beginPath();
-  var p0=P(0,0); o.moveTo(p0[0],p0[1]);
-  var a1=P(0.04,0.22), a2=P(0.98,0.28), a3=P(0.97,0.62); o.bezierCurveTo(a1[0],a1[1],a2[0],a2[1],a3[0],a3[1]);
-  var b1=P(0.96,0.80), b2=P(0.86,0.93), b3=P(0.74,1.0); o.bezierCurveTo(b1[0],b1[1],b2[0],b2[1],b3[0],b3[1]);
-  var t1=0.06*th, c1=P(0.82-t1,0.86), c2=P(0.84-t1,0.62), c3=P(0.55-0.05*th,0.52-0.04*th); o.bezierCurveTo(c1[0],c1[1],c2[0],c2[1],c3[0],c3[1]);
-  var d1=P(0.34,0.44-0.06*th), d2=P(0.1,0.40-0.08*th), d3=P(0,0.42-0.1*th); o.bezierCurveTo(d1[0],d1[1],d2[0],d2[1],d3[0],d3[1]);
+  /* 날개 모양 (2026-12-01 수호: 「좀 더 뚱뚱하고, 꼭지 부분이 기둥과 날개가 겹치는 부분이 많고, 갈수록 날개가 얇아지는 디자인」 — 악보 글꼴(Bravura)의 8분음표 깃발처럼).
+     기둥 끝에서 두껍게 시작해(기둥과 겹치는 부분이 길다) 바깥으로 둥글게 나갔다가 끝으로 갈수록 가늘어진다. */
+  var t=0.06*(th-1);
+  var p0=P(-0.06,0); o.moveTo(p0[0],p0[1]);
+  var a1=P(0.04,0.20), a2=P(0.62,0.28), a3=P(0.92,0.56); o.bezierCurveTo(a1[0],a1[1],a2[0],a2[1],a3[0],a3[1]);
+  var b1=P(1.10,0.76), b2=P(0.96,0.93), b3=P(0.74,1.04); o.bezierCurveTo(b1[0],b1[1],b2[0],b2[1],b3[0],b3[1]);
+  var c1=P(0.88-t,0.88), c2=P(0.88-t,0.72), c3=P(0.62-t,0.58+t); o.bezierCurveTo(c1[0],c1[1],c2[0],c2[1],c3[0],c3[1]);
+  var d1=P(0.42,0.47+t), d2=P(0.16,0.42+t), d3=P(-0.06,0.47+t); o.bezierCurveTo(d1[0],d1[1],d2[0],d2[1],d3[0],d3[1]);
   o.closePath(); o.fill(); o.restore();
 }
 function fillW(o,txt,x,y,w,px){ o.fillText(txt,x,y); if(w>=900){ o.lineWidth=Math.max(0.6,px*0.06); o.strokeStyle=o.fillStyle; o.lineJoin='round'; o.strokeText(txt,x,y); } }
@@ -2489,6 +2501,8 @@ function renderRow(a,k){
 
     });
   }
+  /* 유추한 마디 번호는 '원본 보호'로 원본을 다시 붙인 뒤에 그린다 (안 그러면 덮여서 안 보임) */
+  ops.forEach(function(op){ if(op.kind==='barno'){ o.fillStyle='#111'; o.font=font(op); o.textAlign='left'; o.textBaseline='middle'; o.fillText(op.s,op.x,op.y); } });
   o.setTransform(1,0,0,1,0,0);
   out.k=k; out.clean=true;
   return out;
@@ -2973,8 +2987,9 @@ function redrawAllAsync(rows,onStep,onAna){
   rows.forEach(function(r,i){
     chain=chain.then(function(){
       if(onStep) onStep(i,rows.length);
-      var a=null; try{ a=analyzeRow(r,t,i===0,1,learn); }catch(e){}
+      var a=null; try{ a=analyzeRow(r,t,i===0,start,learn); }catch(e){}   /* 줄마다 첫 마디 번호를 이어서 (마디 번호 유추) */
       as.push(a); if(!a) return;
+      try{ (a.ops||[]).forEach(function(op){ if(op.t==='meta') start+=op.bars||0; }); }catch(e){}
       return readTimeSig(a).then(function(){ return readSecBoxes(a); }).then(function(){ return readTextRow(a); });
     });
   });

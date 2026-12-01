@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 19:32">
+  <meta name="sooho-upgrade" content="2026-12-01 19:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -999,10 +999,10 @@ body { font-size: 13px; }
       <p class="section-label" style="margin-top:10px">음표 기둥 (타브 줄 안으로)</p>
       <div class="seg-ctl" id="stemInSeg">
         <button type="button" data-si="full" title="숫자 바로 밑에서부터 기둥 (지금까지 모양)">침범</button>
-        <button type="button" data-si="half" title="숫자와 타브 맨 아랫줄 사이 절반부터">반만</button>
         <button type="button" data-si="none" title="타브 맨 아랫줄 밑에서부터만">침범 안 함</button>
       </div>
-      <div class="row"><label for="rngGap">타브 숫자 음표 간 거리</label><input type="range" id="rngGap" min="0" max="12" step="1"><output class="val" id="outGap">3</output></div>
+      <div class="row"><label for="rngGap">타브 숫자 음표 간 거리</label><input type="range" id="rngGap" min="0" max="10" step="1"><output class="val" id="outGap">2</output></div>
+      <div class="row"><label for="rngNone">침범 안 함 거리</label><input type="range" id="rngNone" min="0" max="10" step="1"><output class="val" id="outNone">3</output></div>
       <p class="section-label" style="margin-top:6px">타브 숫자 굵기</p>
       <div class="seg-ctl" data-pref="gpv.tabWeight"><button type="button" data-v="normal">보통</button><button type="button" data-v="bold">굵게</button><button type="button" data-v="black">아주 굵게</button></div>
       <p class="section-label" style="margin-top:6px">타브 꼬리 방향</p>
@@ -2121,7 +2121,7 @@ const GPV_BOOST = (() => {
       ['svg', 'html5'].forEach(en => { const f = AT.Environment.getRenderEngineFactory(en); const c = f && f.createCanvas(); let pr = c && Object.getPrototypeOf(c);
         while (pr && !Object.prototype.hasOwnProperty.call(pr, 'fillMusicFontSymbol')) pr = Object.getPrototypeOf(pr);
         if (!pr || pr.__gpvFlag) return; const f0 = pr.fillMusicFontSymbol; pr.__gpvFlag = 1;
-        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym >= 0xE240 && sym <= 0xE24F) rs = rs * flagScale(); return f0.call(this, x, y, rs, sym, ctr); }; });
+        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym >= 0xE240 && sym <= 0xE24F) rs = rs * flagScale(); else if (sym === 0xE06D || sym === 0xE06E) rs = rs * 0.8; /* TAB 글자를 조금 작게 — T 가 줄에 안 겹치게 (2026-12-01 수호) */ return f0.call(this, x, y, rs, sym, ctr); }; });
     } catch (e) { console.warn('날개 크기', e); }
     try { settings.player.slide.simpleSlidePitchOffset = 16; settings.player.slide.simpleSlideDurationRatio = 0.7; } catch (e) { /* 무시 */ }
     try { const G = AT.midi && AT.midi.MidiFileGenerator; if (G && !G.prototype.__slPatch) { ['generate', 'generateSingleBeat', 'generateSingleNote'].forEach(k => { const g0 = G.prototype[k]; if (typeof g0 !== 'function') return; G.prototype[k] = function () { const xs = []; try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xs.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } }); } catch (e) { /* 무시 */ } try { return g0.apply(this, arguments); } finally { try { xs.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e) { /* 무시 */ } } }; /* X 에 슬라이드 아웃이 붙으면 뮤트가 아니라 소리 나는 음(2026-12-01 수호) */ }); G.prototype.__slPatch = true; } } catch (e) { console.warn('슬라이드 소리', e); }
@@ -2744,7 +2744,7 @@ const GPV_BOOST = (() => {
   const tabStemDir = () => pref('gpv.tabStemDir', ['down', 'up'], 'down');
   const dotAt = () => pref('gpv.dotAt', ['stem', 'number'], 'stem');
   const tabWeight = () => pref('gpv.tabWeight', ['normal', 'bold', 'black'], 'normal');
-  const stemGap = () => { try { const v = +localStorage.getItem('gpv.stemGap'); return v >= 0 && v <= 12 ? v : 3; } catch (e) { return 3; } };
+  const stemGap = () => { try { const v = localStorage.getItem('gpv.stemGap'); return v != null && +v >= 0 && +v <= 10 ? +v : 2; } catch (e) { return 2; } };
   function rhythmApply(settings, prof) {
     const tabOnly = prof === 'tab';
     settings.notation.rhythmMode = tabOnly || ((prof === 'scoretab' || prof === 'default') && tab2Rhythm() === 'on') ? AT.TabRhythmMode.ShowWithBars : AT.TabRhythmMode.Automatic;
@@ -2763,7 +2763,8 @@ const GPV_BOOST = (() => {
      투명하게는 마디 첫 박에 나오던 「(7)」도 지운다. 글리프 종류는 alphaTab 이 밖으로 내놓지 않아, 한 번 그린 뒤 그림 나무에서 찾아 고친다. */
   const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'same' || v === 'white' ? v : 'clear'; } catch (e) { return 'clear'; } };
   let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null, TBEAT_PROTO = null;
-  const stemInNow = () => { try { const v = localStorage.getItem('gpv.stemIn'); return v === 'half' || v === 'none' ? v : 'full'; } catch (e) { return 'full'; } };
+  const stemInNow = () => { try { return localStorage.getItem('gpv.stemIn') === 'none' ? 'none' : 'full'; } catch (e) { return 'full'; } };   // 예전 '반만' 은 '침범'으로
+  const stemNone = () => { try { const v = localStorage.getItem('gpv.stemNone'); return v != null && +v >= 0 && +v <= 10 ? +v : 3; } catch (e) { return 3; } };
   function tieFindProto() {
     if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return true;
     /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음) */
@@ -2788,24 +2789,28 @@ const GPV_BOOST = (() => {
       /* 음표 기둥이 타브 줄 안으로 들어오는 정도 (침범 / 반만 / 침범 안 함). 아래로 내리는 기둥만: 위쪽 끝을 타브 맨 아랫줄 쪽으로 내린다 */
       TAB_PROTO.__gpvStem = 1; const P0 = TAB_PROTO.paintBeamingStem;
       /* 타브에서 꼬리를 위로 / 아래로 (2026-12-01 수호: 「타브 악보에서 꼬리가 위에 놓을 건지 아래에 놓을 건지 옵션으로」) */
+      /* 숫자 둘레의 줄 끊김을 줄인다 (2026-12-01 수호: 「11 과 11 사이 선이 너무 짧아서 점처럼 보여, 숫자 쪽으로 더 가도 돼」) */
+      const C0 = TAB_PROTO.collectSpaces; if (C0) TAB_PROTO.collectSpaces = function (spaces) { const before = spaces.map(a => a.length); const r = C0.apply(this, arguments); try { spaces.forEach((a, i) => { for (let k = before[i] || 0; k < a.length; k++) { const sp = a[k], cut = sp[1] * 0.14; sp[0] += cut; sp[1] -= cut * 2; } }); } catch (e) { /* 무시 */ } return r; };
       const D0 = TAB_PROTO.getBeamDirection; if (D0) TAB_PROTO.getBeamDirection = function () { return tabStemDir() === 'up' ? 0 : D0.apply(this, arguments); };
       /* 꼬리를 위로 하면 타브 아래가 비어 계이름의 ♯·♭ 이 맨 아랫줄 숫자에 닿는다 → 아래쪽 여백을 조금 더 */
-      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * 2.2); } catch (e) { /* 무시 */ } return r; };
+      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * 1.2); } catch (e) { /* 무시 */ } return r; };
+      /* 기둥 그리기 (2026-12-01 수호: 「반만은 필요 없고, 숫자–기둥 거리 0~10, 침범 안 함도 어느 정도까지 할지 조절, 위로 했을 때도 적용」)
+         침범: 숫자(아래로면 맨 아래 숫자, 위로면 맨 위 숫자) 가장자리에서 「타브 숫자 음표 간 거리」만큼 띄우고 시작 — 간격이 늘 같다.
+         침범 안 함: 타브 맨 아랫줄(위로면 맨 윗줄)에서 「침범 안 함 거리」만큼 바깥에서 시작. */
       TAB_PROTO.paintBeamingStem = function (beat, cy, x, topY, bottomY, canvas) {
-        const m = stemInNow();
-        /* 투명하게(이은 음 숫자 없음)일 때 이은 음의 기둥이 숨은 숫자 자리에서 조금 끊겨 보였다 (2026-12-01 수호: 「조금 끊어졌어」) → 끊김 없이 이어 그림 */
-        if (m === 'full' && tieLookNow() === 'clear' && beat && beat.notes && beat.notes.length && beat.notes.every(n => n.isTieDestination)) {
-          try { const t = Math.min(topY, bottomY), b = Math.max(topY, bottomY); canvas.fillRect(x, t, this.smuflMetrics.stemThickness, b - t); return; } catch (e) { /* 아래로 */ }
-        }
-        if (m === 'full' || tabStemDir() === 'up') return P0.apply(this, arguments);
         try {
-          if (bottomY < topY) { const t = bottomY; bottomY = topY; topY = t; }
-          const n = this.bar.staff.tuning.length, low = cy + this.getLineY(n - 1) + (m === 'none' ? this.lineSpacing * 0.35 : 0);
-          /* 반만(2026-12-01 수호: 「기둥과 숫자 사이 간격이 일정해야 해 — 그 간격을 '타브 숫자 음표 간 거리'로 바로 조정」): 가장 아래 숫자 밑에서 그 거리만큼 띄우고 시작 */
-          let top;
-          if (m === 'none') top = Math.max(topY, low);
-          else { let half = 6; try { half = this.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ } top = topY + half + stemGap(); }
-          if (bottomY > top) canvas.fillRect(x, top, this.smuflMetrics.stemThickness, bottomY - top);
+          const m = stemInNow(), up = tabStemDir() === 'up', th = this.smuflMetrics.stemThickness, n = this.bar.staff.tuning.length;
+          let t = Math.min(topY, bottomY), b = Math.max(topY, bottomY);
+          let half = 6; try { half = this.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ }
+          const hidden = tieLookNow() === 'clear' && beat && beat.notes && beat.notes.length && beat.notes.every(q => q.isTieDestination);
+          if (m === 'none') {
+            if (up) { const edge = cy + this.getLineY(0) - stemNone(); b = Math.min(b, edge); }
+            else { const edge = cy + this.getLineY(n - 1) + stemNone(); t = Math.max(t, edge); }
+          } else if (beat && beat.minStringNote && beat.maxStringNote) {
+            if (up) { const ny = cy + this.getNoteY(beat.maxStringNote, 2); b = hidden ? ny : ny - half - stemGap(); }
+            else { const ny = cy + this.getNoteY(beat.minStringNote, 2); t = hidden ? ny : ny + half + stemGap(); }
+          }
+          if (b > t) canvas.fillRect(x, t, th, b - t);
         } catch (e) { return P0.apply(this, arguments); }
       };
     }
@@ -2817,7 +2822,7 @@ const GPV_BOOST = (() => {
         try {
           const bt = this.container && this.container.beat;
           if (bt && bt.dots > 0 && bt.maxNote && Array.isArray(this.glyphs)) {
-            const y = dotAt() === 'number' ? this.getNoteY(bt.maxNote, 2) : (tabStemDir() === 'up' ? this.getNoteY(bt.maxNote, 0) : null);
+            const y = dotAt() === 'number' ? this.getNoteY(bt.maxNote, 2) - ((this.renderer && this.renderer.lineSpacing) || 10) * 0.32 /* 줄과 안 겹치게 조금 위로 (2026-12-01 수호) */ : (tabStemDir() === 'up' ? this.getNoteY(bt.maxNote, 0) : null);
             if (y != null) this.glyphs.forEach(g => { if (g && g.symbol === 57831) g.y = y; });
           }
         } catch (e) { /* 무시 */ }
@@ -10736,7 +10741,7 @@ const GPV_BOOST = (() => {
         try { if (k === 'gpv.tabWeight') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.tab2Rhythm') { rhythmApply(S.api.settings, el.selProfile.value); S.api.updateSettings(); } if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
       mark();
     });
-    { const R = $('rngGap'), O = $('outGap'); if (R) { R.value = String(stemGap()); O.textContent = R.value; let t = 0; R.addEventListener('input', () => { O.textContent = R.value; try { localStorage.setItem('gpv.stemGap', R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 200); }); } }
+    [['rngGap', 'outGap', 'gpv.stemGap', stemGap], ['rngNone', 'outNone', 'gpv.stemNone', stemNone]].forEach(([r, o, k, get]) => { const R = $(r), O = $(o); if (!R) return; R.value = String(get()); O.textContent = R.value; let t = 0; R.addEventListener('input', () => { O.textContent = R.value; try { localStorage.setItem(k, R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }, 200); }); });
     [['rngStem', 'outStem', 'gpv.stemLen'], ['rngFlag', 'outFlag', 'gpv.flagSize']].forEach(([r, o, k]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(Math.round(lenPref(k) * 100)); O.textContent = R.value + '%';
       let t = 0; R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem(k, String(+R.value / 100)); } catch (e) { /* 무시 */ }

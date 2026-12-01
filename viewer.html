@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 08:37">
+  <meta name="sooho-upgrade" content="2026-12-02 08:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -126,6 +126,8 @@ window.GPV_PHONE = (() => {
 body, body * { color-scheme: light; }
 
 [hidden] { display: none !important; }
+#btnReconv.has-new { box-shadow: inset 0 0 0 2px var(--accent); }   /* 악보 읽는 방법이 새로워져 다시 변환하면 좋아질 수 있음 */
+#btnReconv.armed { background: var(--accent); color: var(--accent-ink); }   /* 한 번 누름 — 한 번 더 누르면 변환 */
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--stage); color: var(--ink);
@@ -941,6 +943,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only" id="btnSaveGp" type="button" title="지금 연 악보를 Guitar Pro(.gp) 파일로 저장">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
         GP로 저장
+      </button>
+      <button class="btn score-only" id="btnReconv" type="button" hidden title="이 악보를 만든 원본(PDF·사진)을 다시 읽어 악보를 새로 만들어요">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+        <span class="rc-text">새로 변환</span>
       </button>
       <button class="btn score-only icon-btn" id="btnView" type="button" aria-expanded="false" aria-controls="viewPop" aria-label="페이지 보기 설정" title="페이지 보기 설정">
         <!-- 2026-12-01 수호: 「페이지 보기 설정은 네모 안에 높은음자리표를 넣는 게 좋겠고」 -->
@@ -2788,17 +2794,24 @@ const GPV_BOOST = (() => {
     return Math.max(0, i);
   }
 
-  /* 인식으로 만든 악보를 열었을 때, 그 뒤로 인식 엔진이 새로워졌으면 기억해 둔 원본(PDF·사진)으로 자동으로 다시 변환한다 */
-  function autoReconvert(fileName) {
+  /* 인식으로 만든 악보(사진·PDF → .gp): 다음에 켤 때도 변환한 .gp 를 그대로 연다(저장 버튼을 눌렀든 안 눌렀든 — 연 순간 「지난 악보」로 기억됨).
+     원본으로 다시 바꾸는 것은 「새로 변환」 버튼으로만 (2026-12-02 수호: 「변환을 하고 나면 저장을 하든 안 하든 변환된 gp 파일로 다음에 시작할 때 열어줘, 새로 변환 버튼 넣어줘」).
+     전에는 인식 엔진이 새로워지면 열 때마다 원본으로 자동 다시 변환했다(autoReconvert). 이제는 이 기기에 원본이 기억돼 있으면 버튼만 보이고,
+     엔진이 새로워졌으면 버튼을 노랗게 + 파일·엔진마다 한 번만 알려 준다 */
+  function reconvCheck(fileName) {
+    const b = document.getElementById('btnReconv'); if (!b) return;
+    b.hidden = true; b.classList.remove('has-new'); S.reconvSrc = null;
     if (!fileName || !/\.gp$/i.test(fileName) || !S.convertToGp) return;
-    if (S.autoRe && S.autoRe.name === fileName && S.autoRe.done) { S.autoRe.done = false; return; }   // 방금 변환해서 연 것
     LAST.getKey('src:' + fileName).then(rec => {
       if (!rec || !rec.files || !rec.files.length || S.fileName !== fileName) return;
-      const go = () => { const cur = (window.TabScan && window.TabScan.engine) || ''; if (!cur || rec.ver === cur) return;
-        toast('악보 읽는 방법이 새로워졌어요(' + (rec.ver || '예전') + ' → ' + cur + '). 원본으로 다시 변환할게요.', 5000);
-        const fs = rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' }));
-        setTimeout(() => { if (S.fileName === fileName && !S.playing) S.convertToGp(fs, false); }, 1200); };
-      if (window.TabScan && window.TabScan.engine) go(); else setTimeout(go, 2500);
+      S.reconvSrc = { name: fileName, rec }; b.hidden = false;
+      const look = () => { const cur = (window.TabScan && window.TabScan.engine) || '', newer = !!(cur && rec.ver !== cur);
+        b.classList.toggle('has-new', newer);
+        b.title = '이 악보를 만든 원본(' + rec.files.map(f => f.name).join(', ') + ')을 다시 읽어 악보를 새로 만들어요' + (newer ? ' — 악보 읽는 방법이 새로워졌어요(' + (rec.ver || '예전') + ' → ' + cur + ')' : '') + '. 고쳐서 저장한 숫자·가사는 맞는 자리에 다시 들어가요';
+        if (!newer) return; const id = fileName + '@' + cur; let seen = ''; try { seen = localStorage.getItem('gpv.reconvHint') || ''; } catch (e) { /* 무시 */ }
+        if (seen === id) return; try { localStorage.setItem('gpv.reconvHint', id); } catch (e) { /* 무시 */ }
+        setTimeout(() => { if (S.fileName === fileName) toast('악보 읽는 방법이 새로워졌어요(' + (rec.ver || '예전') + ' → ' + cur + '). 원본으로 다시 만들려면 [새로 변환]을 누르세요.', 6000); }, 1500); };
+      if (window.TabScan && window.TabScan.engine) look(); else setTimeout(look, 2500);
     });
   }
   function loadScore(score, fileName, isSample) {
@@ -2827,7 +2840,7 @@ const GPV_BOOST = (() => {
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
     try { neLoad(score, fileName); } catch (e) { console.warn('저장한 수정', e); }
-    try { autoReconvert(fileName); } catch (e) { /* 무시 */ }
+    try { reconvCheck(fileName); } catch (e) { /* 무시 */ }
     try { auxRestore(score, fileName); } catch (e) { /* 무시 */ }
     if (!window.gpvDeadSpot) window.gpvDeadSpot = function (n) {
       /* X 는 음높이가 없으니 그리는 자리만 정한다: 줄 번호(1 = 가장 낮은 줄) → 오선의 아래에서 그 번호째 줄
@@ -9582,6 +9595,19 @@ const GPV_BOOST = (() => {
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.convertToGp = (files, save) => convertToGp(files, save);
+    /* 새로 변환 (2026-12-02 수호: 「새로 변환 버튼 넣어줘」): 이 악보를 만든 원본(PDF·사진)을 지금의 악보 읽는 방법으로 다시 읽어 악보를 새로 만든다.
+       시간이 걸리고 지금 악보가 바뀌므로 잘못 눌러도 괜찮게 한 번 더 눌러야 시작(4초 안) */
+    { const b = $('btnReconv'), lbl = b && b.querySelector('.rc-text'); let armT = 0;
+      const disarm = () => { clearTimeout(armT); armT = 0; b.classList.remove('armed'); if (lbl) lbl.textContent = '새로 변환'; };
+      if (b) b.addEventListener('click', () => {
+        const src = S.reconvSrc;
+        if (!src || src.name !== S.fileName) { disarm(); toast('이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', 5000); return; }
+        if (!armT) { b.classList.add('armed'); if (lbl) lbl.textContent = '한 번 더 누르면 변환'; armT = setTimeout(disarm, 4000);
+          toast('원본(' + src.rec.files.map(f => f.name).join(', ') + ')으로 악보를 새로 만들어요. 한 번 더 누르면 시작해요.' + (NE.dirty ? ' 아직 저장하지 않고 고친 것은 사라져요.' : ' 고쳐서 저장한 숫자·가사는 다시 들어가요.'), 4000); return; }
+        disarm();
+        try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
+        convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false);
+      }); }
     async function convertToGp(files, save) {
       if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
@@ -9590,9 +9616,9 @@ const GPV_BOOST = (() => {
         const r = await window.TabScan.recognize(files, { title, solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
         const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)' });
         busy(null);
-        /* 자동 다시 변환(2026-12-01 수호: 「자동으로 네가 변환해 줘야」): 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다.
-           나중에 이 .gp 를 열었을 때 엔진이 새로워졌으면 원본을 다시 읽어 악보를 새로 만든다(고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). */
-        try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + title + '.gp', { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); S.autoRe = { name: title + '.gp', done: true }; } catch (e) { console.warn('원본 기억', e); }
+        /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
+           (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
+        try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + title + '.gp', { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); } catch (e) { console.warn('원본 기억', e); }
         openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
         const sum = window.TabScan.summary(r.report);
         if (save) {

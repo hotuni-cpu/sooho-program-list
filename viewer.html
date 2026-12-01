@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 21:25">
+  <meta name="sooho-upgrade" content="2026-12-01 21:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -3004,8 +3004,8 @@ const GPV_BOOST = (() => {
           const hidden = tieLookNow() === 'clear' && beat && beat.notes && beat.notes.length && beat.notes.every(q => q.isTieDestination);
           if (m === 'none') {
             /* 바깥 줄(맨 윗줄·맨 아랫줄)에 숫자가 있으면 기둥을 그 숫자까지 늘임 — 숫자와 기둥 사이는 「타브 숫자 음표 간 거리」 (2026-12-01 수호: 「앞에 7 은 좀 더 음표 기둥이랑 붙어야 함 — 음표 기둥 길이로 변경」) */
-            if (up) { const edge = cy + this.getLineY(0) - stemNone(); b = Math.min(b, edge); if (beat && beat.maxStringNote && !hidden) b = Math.max(b, cy + this.getNoteY(beat.maxStringNote, 2) - half * 0.95); }   /* 바깥 줄 숫자는 기둥에 딱 붙게 (2026-12-01 수호: 「기둥과 6 이 더 가까워야 함, 딱 붙게」) */
-            else { const edge = cy + this.getLineY(n - 1) + stemNone(); t = Math.max(t, edge); if (beat && beat.minStringNote && !hidden) t = Math.min(t, cy + this.getNoteY(beat.minStringNote, 2) + half * 0.95); }
+            if (up) { const edge = cy + this.getLineY(0) - stemNone(); b = Math.min(b, edge); if (beat && beat.maxStringNote && !hidden && beat.maxStringNote.string === n) b = Math.max(b, cy + this.getNoteY(beat.maxStringNote, 2) - half * 0.95); }   /* 바깥 줄 숫자는 기둥에 딱 붙게 (2026-12-01 수호: 「기둥과 6 이 더 가까워야 함, 딱 붙게」) */
+            else { const edge = cy + this.getLineY(n - 1) + stemNone(); t = Math.max(t, edge); if (beat && beat.minStringNote && !hidden && beat.minStringNote.string === 1) t = Math.min(t, cy + this.getNoteY(beat.minStringNote, 2) + half * 0.95); }
           } else if (beat && beat.minStringNote && beat.maxStringNote) {
             if (up) { const ny = cy + this.getNoteY(beat.maxStringNote, 2); b = hidden ? ny : ny - half - stemGap(); }
             else { const ny = cy + this.getNoteY(beat.minStringNote, 2); t = hidden ? ny : ny + half + stemGap(); }

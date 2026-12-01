@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-01 18:13">
+<meta name="sooho-upgrade" content="2026-12-01 18:27">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -276,6 +276,7 @@
         </div>
         <label class="fo-l" for="lyricFix" style="display:block;margin-top:8px">정확한 가사 붙여넣기 <span class="muted" style="font-weight:400">(권장, 띄어쓰기·줄바꿈 상관없음)</span></label>
         <textarea id="lyricFix" placeholder="곡 가사를 붙여 넣으면 악보에서 읽은 가사의 틀린 글자를 이 가사로 바로잡아요. 비워 두면 읽은 그대로 쓰는데, 한글은 잘못 읽는 글자가 꽤 있어요." style="height:90px;font:15px/1.5 inherit;font-family:inherit;margin:4px 0 6px"></textarea>
+        <div class="muted" id="lyFromNote" hidden style="color:#2a7d4f;margin:-2px 0 6px"></div>
         <div class="muted">V4는 인식한 글자와 기호를 새로 씁니다. 글자 판독이 틀리면 아래 비교 화면에서 교정하세요. 크기·굵기·색을 바꿀 때 인식을 반복하지 않고 다시 그립니다.</div>
       </div>
       <label class="chk" hidden style="display:none"><input type="checkbox" id="manual">캡처 영역 직접 지정</label>
@@ -2983,6 +2984,7 @@ function redrawAllAsync(rows,onStep,onAna){
     /* 반복 마디를 근거로 음을 삽입하지 않는다. */
     /* 코드 구성음만으로 실제 프렛 숫자를 바꾸지 않는다. */
     /* 다른 줄의 음으로 현재 프렛을 덮어쓰지 않는다. */
+    try{window.__lyFromSong&&window.__lyFromSong();}catch(e){}
     fixLyrics(as,(document.getElementById('lyricFix')||{value:''}).value);
     as.forEach(function(a){ if(a){ a.texts=a.texts.filter(function(x){return !!x.s;}); applyTextCover(a); } });
     return Promise.all(as.map(function(a){ return a?fontsFor(a):null; }));
@@ -2997,12 +2999,12 @@ function redrawAllAsync(rows,onStep,onAna){
 </script>
 <script src="score-v3.js?v=3.0.9"></script>
 <script src="score-v4.js?v=4.4.41"></script>
-<script src="learn.js?v=9"></script>
+<script src="learn.js?v=10"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
 <script src="aihelp.js?v=4"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=29"></script>
+<script src="tabscan.js?v=30"></script>
 <script src="stems.js?v=2"></script>
 <script>
 (function(){
@@ -3532,7 +3534,7 @@ function scHeaderEnd(a,b,w,h){
     S.shots.forEach(function(s){chain=chain.then(function(){return toBlob(s.canvas,'image/png').then(function(b){var it={png:b,t:s.t};list.push(it);if(s.pristine)return toBlob(s.pristine,'image/png').then(function(pb){it.pristine=pb;});});});});
     return chain.then(function(){
       var o={key:capKey(),name:S.file?S.file.name:(S.lastName||''),title:$('title').value,artist:$('artist').value,scrollHead:S.scrollHead||0,shots:list,v3Edits:S.v3Edits,v3RawCapture:S.v3RawCapture,when:Date.now()};
-      cloudSaveLast(o);try{window.ScoreLearn&&window.ScoreLearn.setSongInfo(o.title,o.artist);}catch(e){}
+      cloudSaveLast(o);try{window.ScoreLearn&&window.ScoreLearn.setSongInfo(o.title,o.artist);}catch(e){}try{window.__lyFromSong&&window.__lyFromSong();}catch(e){}
       // 지난 캡처는 지우지 않고 곡마다 따로 보관
       return idbPut('last',o).then(function(){return idbPut('cap:'+o.key,o);}).then(function(){return idbGet('caps');}).then(function(list){
         list=(list||[]).filter(function(x){return x.key!==o.key;});list.push({key:o.key,title:o.title,name:o.name,when:o.when,n:o.shots.length});
@@ -3639,7 +3641,12 @@ function scHeaderEnd(a,b,w,h){
     }).catch(function(){});
   }
   loadLast();
-  function songInfoNow(){var L=window.ScoreLearn;if(L&&L.setSongInfo)L.setSongInfo($('title').value.trim(),$('artist').value.trim());}
+  function songInfoNow(){var L=window.ScoreLearn;if(L&&L.setSongInfo)L.setSongInfo($('title').value.trim(),$('artist').value.trim());lyricFromSong();}
+  /* 1번 뷰어에서 고친 곡 가사가 있으면 「정확한 가사」 칸이 비어 있을 때 자동으로 채운다 (2026-12-01 수호: 「1번에서 수정한 가사도 2, 3번에서 변환할 때 참고하도록」) */
+  function lyricFromSong(){try{var ta=$('lyricFix'),L=window.ScoreLearn,ti=$('title').value.trim();if(!ta||ta.value.trim()||!ti||!L||!L.songGet)return false;var sg=L.songGet(ti);if(!sg||!sg.lyrics)return false;
+    ta.value=sg.lyrics;var nt=$('lyFromNote');if(nt){nt.textContent='✔ '+(sg.lyFrom||'1번 뷰어')+'에서 고친 「'+ti+'」 가사를 불러왔어요. 다른 가사를 쓰려면 지우고 붙여 넣으세요.';nt.hidden=false;}
+    try{ta.dispatchEvent(new Event('change'));}catch(e){}return true;}catch(e){return false;}}
+  window.__lyFromSong=lyricFromSong;
   ['title','artist'].forEach(function(id){$(id).addEventListener('change',function(){songInfoNow();try{saveLast();}catch(e){}});});
   $('capLoad').addEventListener('click',function(){var sel=$('capList'),op=sel.options[sel.selectedIndex];if(!sel.value){setStatus('불러올 캡처를 골라 주세요');return;}loadCapture(sel.value,op&&op.dataset.path);});
   capListUI();if(window.ScoreLearn)window.ScoreLearn.cloudReady.then(capListUI);
@@ -4797,7 +4804,7 @@ function scHeaderEnd(a,b,w,h){
       var k=textKey(i,t),a=S.textAns[k];
       if(a){if(a.del)t.deleted=true;else t.value=a.value;t.confirmed=true;t.qAsked=true;return;}
       if(t.confirmed)return;
-      if(t.kind==='lyric'&&t.value&&!t.lyFixed){var f=L.lyricFix(t.value);if(f!==t.value){t.lyOrig=t.value;t.value=f;}t.lyFixed=true;}
+      if(t.kind==='lyric'&&t.value&&!t.lyFixed){var f=(L.lyricRecall&&L.lyricRecall(t.value))||L.lyricFix(t.value);   /* 1번에서 고쳐 준 같은 글이면 그 답(lyricRecall) */if(f!==t.value){t.lyOrig=t.value;t.value=f;}t.lyFixed=true;}
       if((t.kind==='chord'||t.section)&&!t.value){try{var c=chordZ(q,t.box),m=L.match(c.z,c.r,t.section?'S:':'C:');if(m&&(m.score>=.95||(m.score>=.93&&m.margin>=.03))){if(m.label===L.DEL)t.deleted=true;else{t.value=m.label;t.learned=true;}}}catch(e){}}
       // 가사 칸: 전에 확정한 답이 있으면 그대로 (다시 묻지 않음)
       if(t.kind==='lyric'&&!t.section){if(t.raw==null)t.raw=t.lyOrig||t.value||'';var recalled=t.raw&&L.lyricRecall(t.raw);if(recalled&&String(t.raw).replace(/\s+/g,'').length>=2){t.value=recalled;t.confirmed=true;t.qAsked=true;t.learned=true;}}

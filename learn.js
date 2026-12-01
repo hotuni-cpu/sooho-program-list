@@ -270,18 +270,36 @@
     if (!pairs.length || same < Math.min(a.length, b.length) * 0.4) return;
     pairs.forEach(function (p) {
       if (p[0] === p[1]) ly.ok[p[0]] = (ly.ok[p[0]] || 0) + 1;
-      else { var t = ly.sub[p[0]] || (ly.sub[p[0]] = {}); t[p[1]] = (t[p[1]] || 0) + 1; }
+      else { var t = ly.sub[p[0]] || (ly.sub[p[0]] = {}); t[p[1]] = (t[p[1]] || 0) + 1;
+        // 첫소리만 다르게 읽은 경우(예: 요→묘, ㅇ 을 네모난 ㅁ 으로)는 글자 모양 실수라 다른 글자에도 통하게 따로 센다
+        var j0 = jamo(p[0]), j1 = jamo(p[1]);
+        if (j0 && j1 && j0[0] !== j1[0] && j0[1] === j1[1] && j0[2] === j1[2]) { ly.ini = ly.ini || {}; var k = j0[0] + '>' + j1[0]; ly.ini[k] = (ly.ini[k] || 0) + 1; }
+      }
     });
     ly.lines++; lySave();
   }
   // 두 번 이상 같은 방향으로 고쳤고, 그 글자가 맞게 읽힌 적보다 고친 적이 훨씬 많을 때만 바꿈
+  // 한글 한 글자 → [첫소리, 가운데소리, 끝소리] 번호
+  function jamo(c) { var u = String(c).charCodeAt(0) - 0xAC00; if (!(u >= 0 && u < 11172)) return null; return [Math.floor(u / 588), Math.floor(u % 588 / 28), u % 28]; }
+  function fromJamo(i, m, f) { return String.fromCharCode(0xAC00 + i * 588 + m * 28 + f); }
   function lyricFix(text) {
     if (!text) return text;
-    return Array.from(text).map(function (c) {
-      var t = ly.sub[c]; if (!t) return c;
-      var best = null; Object.keys(t).forEach(function (k) { if (!best || t[k] > t[best]) best = k; });
-      return best && t[best] >= 2 && t[best] > 2 * (ly.ok[c] || 0) ? best : c;
+    var out = Array.from(text).map(function (c) {
+      var t = ly.sub[c];
+      if (t) {
+        var best = null; Object.keys(t).forEach(function (k) { if (!best || t[k] > t[best]) best = k; });
+        if (best && t[best] >= 2 && t[best] > 2 * (ly.ok[c] || 0)) return best;
+      }
+      // 배운 첫소리 실수(예: ㅇ→ㅁ 로 두 번 넘게 고침): 바꾼 글자가 맞는 글자로 훨씬 자주 나왔으면 바꿈
+      var j = jamo(c); if (!j || !ly.ini) return c;
+      var bestC = c, bestN = 0;
+      Object.keys(ly.ini).forEach(function (k) { var a = k.split('>'); if (+a[0] !== j[0] || ly.ini[k] < 2 || (ly.ok[c] || 0) > 0) return; var c2 = fromJamo(+a[1], j[1], j[2]), n2 = ly.ok[c2] || 0; if (n2 >= 3 && n2 > bestN) { bestC = c2; bestN = n2; } });
+      return bestC;
     }).join('');
+    /* 처음부터 아는 실수: 「퇴사할게요」의 「요」처럼 동그라미 ㅇ 이 네모나게 인쇄되면 「묘」로 읽힌다 (2026-12-01 수호 알려 줌).
+       낱말 끝의 「묘」는 가사에 거의 없고 「~요」는 아주 흔하므로, 한글 뒤 낱말 끝의 「묘」는 「요」로. (「~하며」처럼 흔한 끝말은 건드리지 않음) */
+    out = out.replace(/([가-힣])묘(?=$|[\s.,!?~'")\]])/g, '$1요');
+    return out;
   }
   // 가사 칸 기억: 읽은 글자 그대로 → 사용자가 확정한 글자 (같은 곡을 다시 읽으면 바로 채움)
   function lyricRemember(raw, answer) {

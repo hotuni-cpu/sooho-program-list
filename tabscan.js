@@ -28,10 +28,10 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.42';
+    const b = base(), v = '?v=4.4.43';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
-      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=9').catch(() => null))
+      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
       .catch(e => { readyP = null; throw e; });
     return readyP;
@@ -476,6 +476,31 @@
 
   // ---------- 코드 이름 읽기 (영어 글자 인식 + 흔한 오독 보정). 3번의 v4Chord 와 같은 규칙 ----------
   let engP = null;
+  /* 1번 뷰어에서 고친 곡 가사(ScoreLearn 곡 기억의 lyrics, 제목으로 찾음)가 있으면, 읽은 가사 줄마다 그 가사에서 가장 닮은 부분을 찾아
+     충분히 닮았으면(글자 60% 이상 같음) 그 부분으로 바꾼다 (2026-12-01 수호: 「1번에서 수정한 가사도 2, 3번에서 변환할 때 참고하도록」). */
+  function songLyrics(m, title) {
+    const L = root.ScoreLearn, sg = L && L.songGet && title ? L.songGet(title) : null, ref = sg && sg.lyrics;
+    if (!ref) return 0;
+    const pos = [], rc = [];
+    Array.from(String(ref)).forEach((ch, i) => { if (!/\s/.test(ch)) { rc.push(ch); pos.push(i); } });
+    const R = Array.from(String(ref));
+    const lev = (a, b) => { const n = a.length, mm = b.length; let p = new Array(mm + 1), c = new Array(mm + 1); for (let j = 0; j <= mm; j++) p[j] = j; for (let i = 1; i <= n; i++) { c[0] = i; for (let j = 1; j <= mm; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); const t = p; p = c; c = t; } return p[mm]; };
+    let n = 0, ptr = 0;
+    (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && t.value && !t.deleted).sort((a, b) => (a.box[1] - b.box[1]) || (a.box[0] - b.box[0])).forEach(t => {
+      const v = Array.from(String(t.value).replace(/\s+/g, '')); const k = v.length; if (k < 2 || k > 60) return;
+      let best = null;
+      for (let s = 0; s + k - 1 <= rc.length; s++) for (let w = Math.max(1, k - 1); w <= k + 1 && s + w <= rc.length; w++) {
+        const d = lev(v, rc.slice(s, s + w)), sc = 1 - d / Math.max(k, w) - Math.abs(w - k) * 1e-3 - Math.abs(s - ptr) * 1e-5;
+        if (!best || sc > best.sc) best = { s, w, sc };
+      }
+      if (!best || best.sc < 0.6) return;
+      const fixed = R.slice(pos[best.s], pos[best.s + best.w - 1] + 1).join('').replace(/\s+/g, ' ').trim();
+      if (fixed && fixed !== t.value) { t.songRaw = t.value; t.value = fixed; n++; }
+      ptr = best.s + best.w;
+    });
+    if (n) m.songLyricFixed = n;
+    return n;
+  }
   function engWorker() {
     if (engP) return engP;
     const b = base() + 'ocr/';
@@ -651,7 +676,7 @@
           models.push(m); canvases.push(c);
           let q = Promise.resolve();
           if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
-          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
+          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); })).then(() => { try { const k = songLyrics(m, opt.title); if (k) opt.songLyricFixed = (opt.songLyricFixed || 0) + k; } catch (e) { /* 무시 */ } });
           return q;
         });
       });
@@ -721,5 +746,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.42', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts };
+  root.TabScan = { engine: '4.4.43', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

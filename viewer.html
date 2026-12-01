@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 21:12">
+  <meta name="sooho-upgrade" content="2026-12-01 21:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -454,7 +454,7 @@ html, body { touch-action: manipulation; }
    버튼에 형광 연두 불이 켜지고, 악보 종이 전체가 형광펜 색으로 바뀐다(글씨는 그대로 검정이라 잘 보임). */
 .app.ne-on { --paper: #e3f2c6; }
 .seg-wrap { flex-wrap: wrap; } .seg-wrap button { flex: 1 1 24%; }
-.app.crisp #at svg text { filter: url(#gpvCrisp); }
+.app.crisp #at svg text:not([fill="#d32f2f"]) { filter: url(#gpvCrisp); }   /* 빨간 계이름은 작아서 빼고(글씨가 끊겨 안 보였음), 1/3 넘게 칠해진 화소는 모두 남김 */
 .quick { border: 1px solid #c9d8ee; border-radius: 12px; padding: 8px 10px 10px; background: #f6f9ff; display: grid; gap: 6px; }   /* 2026-12-01 수호: 「너무 노래서 눈이 아파, 수정 버튼과 노란색 중간으로, 채도는 조금 더 낮게」 — 연한 연두 */
 .app.ne-on .stage { box-shadow: inset 0 0 0 4px #39ff14, inset 0 0 24px 6px rgba(57, 255, 20, 0.55); }
 #btnEdit[aria-pressed="true"] { background: #39ff14; color: #062a08; border-color: #1fd400; box-shadow: 0 0 6px #39ff14, 0 0 16px rgba(57, 255, 20, 0.85); animation: neGlow 1.4s ease-in-out infinite alternate; }
@@ -812,8 +812,8 @@ body { font-size: 13px; }
 .timeline-track { right: 10%; }
 </style>
 
-<!-- 글자 선명하게 (2026-12-01 수호: 「한 가지 색으로 해, 가장 진한 부분만 써」): 글자를 따로 그려 반투명한 가장자리(윈도의 주황·파랑 테두리 포함)는 버리고 진한 부분만 한 색으로 -->
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="gpvCrisp" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="discrete" tableValues="0 0 1"/></feComponentTransfer></filter></defs></svg>
+<!-- 글자 선명하게 (2026-12-01 수호: 「한 가지 색으로 해, 가장 진한 부분만 써」 → 「해상도가 너무 낮아」: 진한/안 진한 두 단계는 계단처럼 보여서, 필터를 걸어 윈도 색 테두리 없이 한 색으로 그리고 가장자리만 짧고 부드럽게(투명도 ×1.7 −0.12)): 글자를 따로 그려 반투명한 가장자리(윈도의 주황·파랑 테두리 포함)는 버리고 진한 부분만 한 색으로 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="gpvCrisp" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="1.7" intercept="-0.12"/></feComponentTransfer></filter></defs></svg>
 <div class="app" id="app">
   <header class="topbar">
     <a class="btn" id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기" aria-label="홈으로 가기" style="text-decoration:none">🏠 홈</a>
@@ -3139,7 +3139,7 @@ const GPV_BOOST = (() => {
     C.prototype.fillText = function (t, x, y, w) {
       if (t === SOLFA_GAP) return;
       if (typeof t === 'string' && TIED_PAREN.test(t) && !(S.parenKeep && S.parenKeep.has(t))) return;   /* 「(4)」 붙임줄 뒤 음 — 타브 글꼴 처리보다 먼저 (가벼운 그림에서 다시 보이던 것) */
-      if (typeof t === 'string' && this.font && this.font.indexOf('GpvTab') >= 0) { const L = tabW(), ft0 = this.font; if (WF.rob && L !== 5) this.font = wfFont(ft0, weightOf(L), '"Roboto"', '"GpvTab"'); try { if (this.textBaseline === 'middle') { const dm = digitMid(this.font); if (dm) { this.textBaseline = 'alphabetic'; y = y + dm; } } const r = orig.call(this, t, x, y); if (!WF.rob) strokeW(this, t, x, y, L); return r; } finally { this.font = ft0; } }
+      if (typeof t === 'string' && this.font && this.font.indexOf('GpvTab') >= 0) { const L = tabW(), ft0 = this.font; if (WF.rob && L !== 5) this.font = wfFont(ft0, weightOf(L), '"Roboto"', '"GpvTab"'); const ls0 = this.letterSpacing; if (TAB_TIGHT.test(t) && 'letterSpacing' in this) this.letterSpacing = (-(parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]) * TAB_TIGHT_K)).toFixed(2) + 'px'; try { if (this.textBaseline === 'middle') { const dm = digitMid(this.font); if (dm) { this.textBaseline = 'alphabetic'; y = y + dm; } } const r = orig.call(this, t, x, y); if (!WF.rob) strokeW(this, t, x, y, L); return r; } finally { this.font = ft0; if ('letterSpacing' in this) this.letterSpacing = ls0 || '0px'; } }
       if (typeof t === 'string' && this.font && this.font.indexOf('GpvChord') >= 0) {
         const cc = chordColor(), f0 = this.fillStyle, ft0 = this.font, al0 = this.textAlign; if (cc) this.fillStyle = cc;
         try {
@@ -3212,6 +3212,8 @@ const GPV_BOOST = (() => {
     };
   });
   const TIED_PAREN = /^\(\d{1,2}\)$/;
+  /* 두 자리 타브 숫자(12 등)는 글자 사이를 좁혀 한 숫자로 보이게 (2026-12-01 수호: 「12 는 1과 2가 더 붙어야 해」) — 숫자 칸 폭이 같은 글꼴이라 1 옆이 비어 보였음 */
+  const TAB_TIGHT = /^\(?\d{2}\)?$/, TAB_TIGHT_K = 0.13;
   /* 이 악보에서 괄호로 그려야 하는 진짜 숫자(고스트 노트·트릴 음) 모으기 */
   function collectParenKeep(score) {
     const keep = new Set();
@@ -3255,6 +3257,7 @@ const GPV_BOOST = (() => {
     const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => {
       if (t.dataset && t.dataset.boldClone) return;
       if (WF.rob && (t.getAttribute('style') || '').indexOf('GpvTab') >= 0) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = getComputedStyle(t), dm = digitMid(cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
+      if ((t.getAttribute('style') || '').indexOf('GpvTab') >= 0 && TAB_TIGHT.test(t.textContent || '')) t.style.letterSpacing = (-TAB_TIGHT_K) + 'em';
       if ((t.getAttribute('style') || '').indexOf('GpvTab') >= 0) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc);
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }

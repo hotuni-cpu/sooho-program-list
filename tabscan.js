@@ -164,7 +164,7 @@
       cand.units = 2; sum -= 2;
     }
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
-    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src }));   // 붙임줄은 음마다(n.tieOrigin / n.tieDest) 들어 있음
+    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src, grace: e.grace }));   // 붙임줄은 음마다(n.tieOrigin / n.tieDest) 들어 있음
     if (sum < barUnits) fillRests(barUnits - sum).forEach(u => out.push({ units: u, notes: [], rest: true }));
     return out;
   }
@@ -201,7 +201,7 @@
         rh.stems.forEach(t => { if (t.far > low && t.far < s.bot + G * 6) low = t.far; });
         rh.beams.forEach(b => { if (b.y > low && b.y < s.bot + G * 6) low = b.y; });
         // 같은 세로줄(한 박)에 있는 숫자 묶기
-        const cols = [], slideXs = [];   // slideXs: 음이 아닌 것으로 본 「확신 없는 글자」 자리 = 슬라이드 표시일 가능성 (V4.4.39)
+        const cols = [], slideXs = [], graces = [];   // slideXs: 음이 아닌 것으로 본 「확신 없는 글자」 자리 = 슬라이드 표시일 가능성 (V4.4.39)
         digits.slice().sort((a, b) => a.x - b.x).forEach(d => {
           const c = cols.find(c => Math.abs(c.x - d.x) < G * .55);
           if (c) { c.ds.push(d); c.x = (c.x * (c.ds.length - 1) + d.x) / c.ds.length; } else cols.push({ x: d.x, ds: [d] });
@@ -257,7 +257,11 @@
           const c = cols[i], d = c.ds[0]; if (c.ds.length !== 1 || !d.box) continue;
           const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
           // 숫자 키 기준은 0.88배(전에는 0.8배: 쪽 그림을 0.99배로 줄였을 뿐인데 꾸밈음 키가 0.80배로 걸려 박으로 세어짐 — 실제 악보 52마디)
-          if (st && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .88) { cols.splice(i, 1); report.grace = (report.grace || 0) + 1; }
+          if (st && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .88) {
+            cols.splice(i, 1); report.grace = (report.grace || 0) + 1;
+            /* 꾸밈음을 버리지 않고 뒤 음 앞의 꾸밈음으로 붙인다 (2026-12-01 수호: 「이 부분은 인식이 잘못됐어, 꾸밈음을 넣어 줘야지」 — 퇴사할게여 18마디 [2]→4) */
+            if (String(d.label) !== 'X' && /^\d+$/.test(String(d.label))) { let li = 0; lines.forEach((y, k) => { if (Math.abs(y - d.y) < Math.abs(lines[li] - d.y)) li = k; }); const string = lines.length - 1 - li, fret = +d.label; graces.push({ x: c.x, notes: [{ string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret }] }); }
+          }
         }
         // 기둥 하나의 길이(16분 = 1): 빔/꼬리 개수로 4분·8분·16분, 옆에 점이 있으면 1.5배 (점4분 = 6, 점8분 = 3)
         const stemUnits = st => {
@@ -330,6 +334,8 @@
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
+        // 꾸밈음: 바로 뒤(4칸 안, 마디선 넘지 않음)의 음에 붙임
+        graces.forEach(gr => { const e = events.find(o => o.notes && o.notes.length && o.x > gr.x && o.x - gr.x < G * 4 && !(s.bars || []).some(bx => bx > gr.x && bx < o.x)); if (e) { e.grace = (e.grace || []).concat(gr.notes); report.graceKept = (report.graceKept || 0) + 1; } });
         // 지워진 붙임줄 뒤 음의 프렛: 같은 줄(string)의 바로 앞 음과 같다. 앞 음을 모르면 그 음은 넣지 않는다(박은 쉼표로 남아 뒤가 밀리지 않음)
         events.forEach(e => {
           e.notes = e.notes.filter(n => {
@@ -759,5 +765,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.48', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.49', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

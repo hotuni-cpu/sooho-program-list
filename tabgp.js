@@ -140,6 +140,21 @@
       barsX.push(`<Bar id="${bi}"><Voices>${bi} -1 -1 -1</Voices><Clef>${ins.clef}</Clef></Bar>`);
       const ids = [];
       for (const beat of bar.beats) {
+        /* 꾸밈음: 이 박 앞에 시간을 차지하지 않는 8분 꾸밈음 박(BeforeBeat) (2026-12-01 수호: 「꾸밈음을 넣어 줘야지」) */
+        if (beat.grace && beat.grace.length) {
+          const gk = 'Eighth0'; if (!rhythm.has(gk)) rhythm.set(gk, [rhythm.size, 'Eighth', 0]);
+          const grefs = [];
+          for (const n of beat.grace.slice().sort((a, b) => a.string - b.string)) {
+            grefs.push(noteId);
+            notesX.push(`<Note id="${noteId}"><InstrumentArticulation>0</InstrumentArticulation><Properties>` +
+              pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch + 12) +
+              `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${n.fret}</Fret></Property>` +
+              `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
+            noteId++;
+          }
+          beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><GraceNotes>BeforeBeat</GraceNotes><Rhythm ref="${rhythm.get(gk)[0]}"/><ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation><Notes>${grefs.join(' ')}</Notes></Beat>`);
+          ids.push(beatId++);
+        }
         const [val, dots] = NOTE_VALUES[beat.units];
         const key = val + dots;
         if (!rhythm.has(key)) rhythm.set(key, [rhythm.size, val, dots]);

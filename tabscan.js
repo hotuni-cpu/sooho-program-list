@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.41';
+    const b = base(), v = '?v=4.4.42';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=9').catch(() => null))
@@ -268,7 +268,7 @@
             if (E3 && E3.eligible && !E3.eligible(d)) report.uncertain++;
             if (so) {   // 슬라이드 아웃: X 여도 뮤트가 아니라 소리 나는 음 (GP 슬라이드 4=아래로 나감, 8=위로 나감)
               /* 2026-12-01 수호: 「X 에 슬라이드 아웃이 붙으면 뮤팅이 아니야, 아무 음이야」 → 악보에는 X 그대로 두고(dead 표시 + 슬라이드), 1번 뷰어가 소리를 만들 때 소리 나는 음으로 바꿔 낸다 */
-              const nt = isX ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true, xSlide: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret };
+              const nt = isX ? { string, fret: 0, pitch: (STD[lines.length] || STD[6])[string], dead: true, xSlide: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret };
               if (so.out) { nt.slide = so.out === 'down' ? 4 : 8; report.slideOut = (report.slideOut || 0) + 1; }
               notes.push(nt); return;
             }
@@ -721,5 +721,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.41', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts };
+  root.TabScan = { engine: '4.4.42', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts };
 })(typeof window !== 'undefined' ? window : globalThis);

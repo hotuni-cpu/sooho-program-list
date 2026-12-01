@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 17:19">
+  <meta name="sooho-upgrade" content="2026-12-01 17:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1653,7 +1653,7 @@ body { font-size: 13px; }
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=2"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=28"></script>
+<script src="tabscan.js?v=29"></script>
 <script src="stems.js?v=2"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2457,6 +2457,9 @@ const GPV_BOOST = (() => {
     try { autoReconvert(fileName); } catch (e) { /* 무시 */ }
     try { auxRestore(score, fileName); } catch (e) { /* 무시 */ }
     try { slTake(score); } catch (e) { console.warn('슬라이드 아웃', e); }
+    /* X(뮤트·고스트) 음은 오선에서 그 줄의 개방현 높이에 그린다 (2026-12-01 수호: 「맨 아랫줄 X 는 오선지의 미, 그다음 줄은 … 타브 줄이랑 같게」).
+       파일에 X 의 프렛이 들어 있으면 오선에서 엉뚱한 높이에 나오므로 0 으로. 슬라이드가 붙은 X 의 소리는 만들 때 따로 정한다(7프렛에서 미끄러짐). */
+    try { score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { if (n.isDead && n.fret) n.fret = 0; })))))); } catch (e) { /* 무시 */ }
     applySolfa(score);
     { const dWas = NE.dirty; NE.quiet = true; try { if (NE.lyPend) { const pd = NE.lyPend; NE.lyPend = null; S.score = score; const keepTi = S.trackIndex; S.trackIndex = pd.tr < score.tracks.length ? pd.tr : S.trackIndex; let n = 0; pd.l.split(';').forEach(it => { const m = /^(\d+):([NLCR]):(?:(-?\d+):)?(.*)$/.exec(it); if (m && lySet(+m[1], m[2], decodeURIComponent(m[4]), +m[3] || 0)) n++; }); S.trackIndex = keepTi; clearTimeout(NE.timer); NE.timer = null; NE.pending = false; NE.dirty = false; if (n) applySolfa(score); } } catch (e) { console.warn('저장한 가사', e); } NE.quiet = false; if (dWas) NE.dirty = true; }   // 저장 안 한 채 이어서 연 경우 「저장 안 됨」을 지키기
     try { if (lyAuto(score)) applySolfa(score); } catch (e) { /* 무시 */ }
@@ -6862,10 +6865,10 @@ const GPV_BOOST = (() => {
     document.head.appendChild(st);
     const p = document.createElement('div'); p.id = 'nePad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '악보 고치기');
     p.innerHTML = '<div class="ne-info" id="neInfo"></div>' +
-      '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 박">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 박">▶</button><button type="button" data-a="sup" class="ne-wide" title="커서를 윗줄로">줄↑</button><button type="button" data-a="sdn" class="ne-wide" title="커서를 아랫줄로">줄↓</button></div>' +
+      '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 박">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 박">▶</button><button type="button" data-a="sup" class="ne-wide" title="윗줄로 — 음을 고른 채 누르면 음을 윗줄로 옮겨요 (Shift+↑)">줄↑</button><button type="button" data-a="sdn" class="ne-wide" title="아랫줄로 — 음을 고른 채 누르면 음을 아랫줄로 옮겨요 (Shift+↓)">줄↓</button></div>' +
       '<div class="ne-row ne-num">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => '<button type="button" data-d="' + d + '">' + d + '</button>').join('') + '<button type="button" data-a="back" aria-label="숫자 한 칸 지우기">⌫</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="shorter" title="음을 짧게 ( − 키 )">− 짧게</button><div class="ne-dur" id="neDur"></div><button type="button" class="ne-sm" data-a="longer" title="음을 길게 ( + 키 )">+ 길게</button><button type="button" class="ne-sm" data-a="dot" id="neDot" title="점음표 ( . 키 )">점 ·</button></div>' +
-      '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박 넣기 ( Insert 키 )">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음(쉼표면 박) 지우기 ( Delete 키 )">🗑 지움</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
+      '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박 넣기 ( Insert 키 )">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤트 음 (X 키)">✕ X 음</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">↗ 슬라이드 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">↘ 슬라이드 아래</button></div>' +
       '<div class="ne-row ne-wrap" id="neTsRow" hidden>' + ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8'].map(t => '<button type="button" class="ne-wide" data-ts="' + t + '">' + t + '</button>').join('') + '<span class="ne-t">이 마디부터 같은 박자인 마디 모두</span></div>' +
       '<div class="ne-row"><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 박 위의 코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"></div>' +
@@ -7082,11 +7085,26 @@ const GPV_BOOST = (() => {
   function neDelete() {
     const bt = neCurBeat(); if (!bt) return; const n = NE.sel, v = bt.voice, a = NE.at;
     if (n) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(n); bt.removeNote(n); bt.isEmpty = false; }); return; }
-    if (!bt.isRest) { toast('이 줄에는 지울 음이 없어요.'); return; }
+    if (!bt.isRest) {   // 그 줄에 음이 없으면 같은 박에서 가장 가까운 줄의 음을 지운다 (X 처럼 작은 표시를 정확히 못 눌렀을 때)
+      const near = bt.notes.slice().sort((p, q) => Math.abs(p.string - a.str) - Math.abs(q.string - a.str))[0];
+      if (near) { neEdit(a.bi, () => { if (S.slOut) S.slOut.delete(near); bt.removeNote(near); bt.isEmpty = false; }); return; }
+    }
     if (v.beats.length <= 1) { toast('마디에 박이 하나뿐이라 지울 수 없어요.'); return; }
     neEdit(a.bi, () => { v.beats.splice(bt.index, 1); NE.at = { bi: a.bi, bx: Math.min(bt.index, v.beats.length - 1), str: a.str }; });
   }
-  function neString(d) { if (!NE.at) return; let nS = 6; try { nS = neStaff().tuning.length; } catch (e) { /* 무시 */ } NE.at.str = clamp(NE.at.str + d, 1, nS); NE.typed = ''; NE.kind = 'tab'; neShow(); }
+  /* 줄↑·줄↓ (2026-12-01 수호: 「X 를 클릭한 상태에서 윗줄로 이동이 안 되네」): 음을 고른 채 누르면 그 음을 옆 줄로 옮긴다.
+     숫자는 같은 음높이가 되게 프렛을 바꾸고(낼 수 없으면 알림), X 는 X 그대로 옮긴다. 음이 없는 자리면 커서만 옮긴다. */
+  function neString(d) {
+    if (!NE.at) return; let tun = null, nS = 6; try { tun = neStaff().tuning; nS = tun.length; } catch (e) { /* 무시 */ }
+    const bt = neCurBeat(), n = NE.sel, to = NE.at.str + d; NE.typed = ''; NE.kind = 'tab';
+    if (to < 1 || to > nS) { toast(d > 0 ? '맨 윗줄이에요.' : '맨 아랫줄이에요.'); return; }
+    if (!n || !bt || !tun) { NE.at.str = to; neShow(); return; }
+    if ((bt.notes || []).some(x => x !== n && x.string === to)) { toast('그 줄에는 이미 음이 있어요.'); return; }
+    const open = s2 => tun[nS - s2];
+    let fret = n.fret;
+    if (!n.isDead) { fret = n.fret + open(n.string) - open(to); if (fret < 0 || fret > NE_MAX) { toast('그 줄에서는 같은 음을 낼 수 없어요.'); return; } }
+    neEdit(NE.at.bi, () => { bt.removeNote(n); n.string = to; n.fret = n.isDead ? 0 : fret; if (n.isTieDestination) { n.isTieDestination = false; n.tieOrigin = null; } bt.addNote(n); NE.at.str = to; });
+  }
   function neChordText(t) {
     const bt = neCurBeat(); if (!bt) return; t = String(t || '').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
     if ((bt.text || '') === t && !bt.chordId) return;

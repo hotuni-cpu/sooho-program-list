@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 01:02">
+  <meta name="sooho-upgrade" content="2026-12-02 04:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -569,11 +569,14 @@ html, body { touch-action: manipulation; }
 .app.no-hl #ovl .curbar { display: none !important; }
 .app.no-hl #ovl .curbeat.idle { display: block; }
 .app.no-hl .docov .hl { background: transparent !important; outline: none !important; }
-/* 커서 4가지: 노랑(노란 마디 + 빨간 선) · 빨강(빨간 선만) · 분홍(아주 희미한 빨간 선) · 없음 */
+/* 커서 4가지: 노랑(노란 마디 + 주황 선) · 빨강(빨간 선만) · 분홍(아주 희미한 빨간 선) · 없음 */
 .cur-btn[data-mode="red"] { background: #e53935; border-color: #b71c1c; color: #fff; box-shadow: none; }
 .cur-btn[data-mode="pink"] { background: #f8bbd0; border-color: #e991b0; color: #7a2848; box-shadow: none; }
 .cur-btn[data-mode="none"] { background: var(--chrome); border-color: var(--line); color: var(--ink-2); box-shadow: none; }
-.app.hl-pink #ovl .curbeat, .app.hl-pink .docov .beat { opacity: 0.035 !important; width: 2px !important; }
+.app.hl-pink #ovl .curbeat, .app.hl-pink .docov .beat { opacity: 0.07 !important; width: 2px !important; }   /* 0.035 → 0.07 (2026-12-02 수호: 「분홍 연하게 모드일 때 약간 더 진하게」) */
+/* 형광(노랑) 모드: 노란 마디 위 박자 선은 주황, 멈춰 있을 때도 보이게 (2026-12-02 수호: 「형광마디에 빨간커서는 주황색으로」「형광모드는 … 빨간색 줄이 나오지 않아」) */
+.app:not(.no-hl) #ovl .curbeat, .app:not(.no-hl) .docov .beat { background: #f57c00; }
+.app:not(.no-hl) #ovl .curbeat.idle { display: block; }
 .app.hl-none #ovl .curbeat, .app.hl-none #ovl .curbeat.idle, .app.hl-none .docov .beat { display: none !important; }
 .app.hl-none .docov .hlcnt { display: none; }
 .vol-btn.counting { box-shadow: 0 0 0 3px rgb(21 101 192 / 45%); }
@@ -814,6 +817,11 @@ body { font-size: 13px; }
 /* 페이지 막대는 왼쪽 90%까지만 (오른쪽 아래 브라우저 화살표 버튼과 겹치지 않게) */
 .app > .timeline { padding-right: 10%; }
 .timeline-track { right: 10%; }
+/* 휴대폰 버전: 화면 전체를 줄여 띄우므로(기본 65%) 메뉴·버튼 칸만 다시 1.5배 (2026-12-02 수호: 「휴대폰 버전에서는 메뉴크기를 50프로 크게」) */
+html.phone-mode .topbar, html.phone-mode .transport, html.phone-mode .timeline, html.phone-mode .popover, html.phone-mode .drawer, html.phone-mode .fs-exit { zoom: 1.5; }
+html.phone-mode .transport .group { flex-wrap: wrap; }   /* 1.5배가 되면 한 줄로는 화면보다 넓어서 줄을 바꿔 놓는다 */
+html.phone-mode .popover { right: 8px; width: min(360px, calc(100% - 50px)); }   /* 1.5배 메뉴 창이 화면 왼쪽·아래로 넘치지 않게 */
+html.phone-mode #viewPop { max-height: calc(100% - 110px); }
 </style>
 
 <!-- 글자 선명하게 (2026-12-01 수호: 「한 가지 색으로 해, 가장 진한 부분만 써」 → 「해상도가 너무 낮아」: 진한/안 진한 두 단계는 계단처럼 보여서, 필터를 걸어 윈도 색 테두리 없이 한 색으로 그리고 가장자리만 짧고 부드럽게(투명도 ×1.7 −0.12)): 글자를 따로 그려 반투명한 가장자리(윈도의 주황·파랑 테두리 포함)는 버리고 진한 부분만 한 색으로 -->
@@ -948,7 +956,7 @@ body { font-size: 13px; }
       <input type="range" id="rngSpeed" min="20" max="320" step="1" value="100" aria-label="빠르기 (♩ = 1분에 몇 박)">
       <button class="icon-btn tstep" id="tempoUp" type="button" aria-label="빠르기 1 빠르게" title="1 빠르게">+</button>
       <button class="tval" id="outSpeed" type="button" title="누르면 원래 빠르기로">♩=100</button>
-      <button class="cur-btn" id="btnHl" type="button" aria-pressed="true" data-mode="yellow" title="커서: 누를 때마다 노랑(노란 마디 + 빨간 선) → 빨강(빨간 선만) → 분홍(희미한 빨간 선) → 없음">
+      <button class="cur-btn" id="btnHl" type="button" aria-pressed="true" data-mode="yellow" title="커서: 누를 때마다 노랑(노란 마디 + 주황 선) → 빨강(빨간 선만) → 분홍(희미한 빨간 선) → 없음">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 3v18" stroke-width="2.6"/></svg><small>커서</small>
       </button>
       <button class="vol-btn score-only" id="btnBoost" type="button" title="한 번 누르면 음소거, 다시 누르면 원래 크기" aria-label="음소거"></button>
@@ -2831,6 +2839,7 @@ const GPV_BOOST = (() => {
   const pref = (k, ok, d) => { try { const v = localStorage.getItem(k); return ok.indexOf(v) >= 0 ? v : d; } catch (e) { return d; } };
   const tab2Rhythm = () => pref('gpv.tab2Rhythm', ['on', 'off'], 'off');
   const tabStemDir = () => pref('gpv.tabStemDir', ['down', 'up'], 'down');
+  const phoneOn = () => !!(window.GPV_PHONE && window.GPV_PHONE.on);   // 휴대폰 버전으로 보는 중
   const dotAt = () => pref('gpv.dotAt', ['stem', 'number'], 'stem');
   const tabWeight = () => pref('gpv.tabWeight', ['normal', 'bold', 'black'], 'normal');
   /* 코드 이름 글꼴·굵기·색 (2026-12-01 수호: 「코드 폰트와 색깔 두께 조절 옵션」, 「코드 글자가 너무 넓어 뚱뚱해, 더 좁게」).
@@ -3047,12 +3056,23 @@ const GPV_BOOST = (() => {
     if (TAB_PROTO && !TAB_PROTO.__gpvStem) {
       /* 음표 기둥이 타브 줄 안으로 들어오는 정도 (침범 / 반만 / 침범 안 함). 아래로 내리는 기둥만: 위쪽 끝을 타브 맨 아랫줄 쪽으로 내린다 */
       TAB_PROTO.__gpvStem = 1; const P0 = TAB_PROTO.paintBeamingStem;
+      /* 휴대폰: TAB 글자와 박자표(4/4)를 뺀다 (2026-12-02 수호: 「휴대폰 버전에서는 tab 와 4/4 박자 표시를 뺀다」) — 좁은 화면에 음표 자리를 더.
+         타브 줄은 줄 첫머리 TAB 글자·박자표를 만드는 곳을 건너뛰고(시작 여백만), 오선보(2단·오선보)는 박자표 그림만 넣지 않는다(numberScale = 박자표 그림에만 있음). */
+      if (TABR_PROTO && TABR_PROTO.createLinePreBeatGlyphs && !TABR_PROTO.__gpvPhoneClef) { TABR_PROTO.__gpvPhoneClef = 1; const CP0 = TABR_PROTO.createLinePreBeatGlyphs; TABR_PROTO.createLinePreBeatGlyphs = function () { if (!phoneOn()) return CP0.apply(this, arguments); if (this.isFirstOfStaff && this.createStartSpacing) this.createStartSpacing(); }; }
+      /* 줄 그리개 공통(LineBarRenderer — 타브·오선보의 부모, TABR_PROTO 의 부모): TAB_PROTO 는 TabBarRenderer 자신이라 오선보에는 안 가므로 여기서 */
+      { const LP = TABR_PROTO && Object.getPrototypeOf(TABR_PROTO);
+        if (LP && !LP.__gpvLine && Object.prototype.hasOwnProperty.call(LP, 'doLayout')) {
+          LP.__gpvLine = 1;
+          const AP0 = LP.addPreBeatGlyph; if (AP0) LP.addPreBeatGlyph = function (g) { if (g && typeof g === 'object' && 'numberScale' in g && phoneOn()) return; return AP0.apply(this, arguments); };   // 휴대폰: 박자표 그림(4/4)은 넣지 않음
+          /* 오선보 아래(2단·오선보): 작게 볼 때 계이름 ♯ 가 음표에 닿지 않게, 줄어든 만큼 자리를 더 (2026-12-02 — 계이름·가사는 화면에서 늘 같은 크기라서) */
+          const LD0 = LP.doLayout; LP.doLayout = function () { const r = LD0.apply(this, arguments); try { if (this.staff && this.staff.staffId === 'score' && this.registerOverflowBottom && lyZoomK() > 1) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + (this.lineSpacing || 10) * (lyZoomK() - 1)); } catch (e) { /* 무시 */ } return r; };
+        } }
       /* 타브에서 꼬리를 위로 / 아래로 (2026-12-01 수호: 「타브 악보에서 꼬리가 위에 놓을 건지 아래에 놓을 건지 옵션으로」) */
       /* 숫자 둘레의 줄 끊김을 줄인다 (2026-12-01 수호: 「11 과 11 사이 선이 너무 짧아서 점처럼 보여, 숫자 쪽으로 더 가도 돼」) */
       const C0 = TAB_PROTO.collectSpaces; if (C0) TAB_PROTO.collectSpaces = function (spaces) { const before = spaces.map(a => a.length); const r = C0.apply(this, arguments); try { spaces.forEach((a, i) => { for (let k = before[i] || 0; k < a.length; k++) { const sp = a[k], cut = sp[1] * 0.14; sp[0] += cut; sp[1] -= cut * 2; } }); } catch (e) { /* 무시 */ } return r; };
       const D0 = TAB_PROTO.getBeamDirection; if (D0) TAB_PROTO.getBeamDirection = function () { return tabStemDir() === 'up' ? 0 : D0.apply(this, arguments); };
       /* 꼬리를 위로 하면 타브 아래가 비어 계이름의 ♯·♭ 이 맨 아랫줄 숫자에 닿는다 → 아래쪽 여백을 조금 더 */
-      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * (0.3 + 1.3 * lyZoomK()));   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + (this.lineSpacing || 10) * 1.5 * lyZoomK());   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리. 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */else if (this.registerOverflowBottom && this.staff && this.staff.staffId === 'score' && lyZoomK() > 1) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + (this.lineSpacing || 10) * (lyZoomK() - 1));   /* 오선보 아래(2단·오선보): 작게 볼 때 계이름 ♯ 가 음표에 닿지 않게, 줄어든 만큼 자리를 더 (2026-12-02) */ } catch (e) { /* 무시 */ } return r; };
+      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * (0.3 + 1.3 * lyZoomK()));   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + (this.lineSpacing || 10) * 1.5 * lyZoomK());   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리. 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */} catch (e) { /* 무시 */ } return r; };
       /* 기둥 그리기 (2026-12-01 수호: 「반만은 필요 없고, 숫자–기둥 거리 0~10, 침범 안 함도 어느 정도까지 할지 조절, 위로 했을 때도 적용」)
          침범: 숫자(아래로면 맨 아래 숫자, 위로면 맨 위 숫자) 가장자리에서 「타브 숫자 음표 간 거리」만큼 띄우고 시작 — 간격이 늘 같다.
          침범 안 함: 타브 맨 아랫줄(위로면 맨 윗줄)에서 「침범 안 함 거리」만큼 바깥에서 시작. */
@@ -4458,7 +4478,7 @@ const GPV_BOOST = (() => {
       FL.hlCnt.textContent = 'x' + (b.span - mp0.sub);
       if (FL.hlCnt.parentNode !== FL.hl) FL.hl.appendChild(FL.hlCnt);
     } else if (FL.hlCnt.parentNode) FL.hlCnt.remove();
-    const showBeat = (FL.playing && !FL.counting) || el.app.classList.contains('no-hl');
+    const showBeat = !(FL.playing && FL.counting) || el.app.classList.contains('no-hl');   // 형광 모드도 멈춰 있을 때 선을 보인다 (2026-12-02 수호)
     FL.beat.hidden = !showBeat;
     if (showBeat) {
       const pad = Math.min(0.012, (b.x1 - b.x0) * 0.06);
@@ -9599,7 +9619,7 @@ const GPV_BOOST = (() => {
     // 커서 버튼: 노란 마디 칠 켜기·끄기 (기억해 둔다)
     const hlBtn = $('btnHl');
     const HL_ORDER = ['yellow', 'red', 'pink', 'none'];
-    const HL_TEXT = { yellow: '커서: 노란 마디 + 빨간 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
+    const HL_TEXT = { yellow: '커서: 노란 마디 + 주황 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
     const setHl = mode => {
       if (HL_ORDER.indexOf(mode) < 0) mode = 'yellow';
       hlBtn.dataset.mode = mode;

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 15:55">
+  <meta name="sooho-upgrade" content="2026-12-01 15:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1693,11 +1693,12 @@ const GPV_BOOST = (() => {
   /* 단계마다 같은 비율로 커진다(로그, 한 단계 4.5dB). 2026-11-29 수호: 「소리 1이 너무 커, 로그값으로 증가해야」.
      전에는 단계×0.4 라서 1단계도 최고의 1/10 이었고, 뒤에서 다시 키워 주므로 꽤 크게 들렸다. 지금은 10=4배(그대로), 1=약 0.04배. */
   const STEP_DB = 4.5;
-  const gain = () => muted ? 0 : 4 * Math.pow(10, -(10 - step) * STEP_DB / 20);
+  // 2026-12-01 수호: 「소리가 로그값으로 했는데 일반으로 해줘」 → 단계 = 크기 비율 그대로(10 = 100%, 5 = 50%, 1 = 10%)
+  const gain = () => muted ? 0 : 4 * step / 10;
   /* 2026-12-01 수호: 「소리는 1인데 왜 이렇게 커」. 원인 — 단계 조절이 소리 다듬기(압축 → 6배 키우기 → 포화) 앞에 있어서, 작게 넣어도 뒤에서 다시 키워져 1단계도 원래 악기 소리의 약 2배로 났다.
      이제 다듬기에는 늘 최고 크기로 넣고, 맨 끝에서 단계만큼 줄인다(한 단계 4dB): 10 = 그대로, 1 = 약 1.6%(−36dB). */
   const OUT_DB = 4;
-  const outGain = () => muted ? 0 : Math.pow(10, -(10 - step) * OUT_DB / 20);
+  const outGain = () => muted ? 0 : step / 10;
   try {
     const origConnect = AudioNode.prototype.connect;
     const origDisconnect = AudioNode.prototype.disconnect;

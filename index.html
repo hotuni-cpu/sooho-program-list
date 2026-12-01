@@ -10,7 +10,9 @@
   .wrap{max-width:560px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 40px}
   h1{margin:8px 0 14px;text-align:center;font-size:30px}
   .fsrow{display:flex;justify-content:center;margin:0 0 18px}
-  .fsbtn{font:700 16px sans-serif;padding:10px 20px;border-radius:999px;border:2px solid var(--accent2);background:#fff;color:var(--ink);cursor:pointer}
+  .fsrow{gap:clamp(4px,1.6vw,10px);flex-wrap:nowrap}
+  .fsbtn,.modebtn{font:700 clamp(11px,3.4vw,16px) sans-serif;padding:10px clamp(6px,2.4vw,20px);border-radius:999px;border:2px solid var(--accent2);background:var(--card,#fff);color:var(--ink);cursor:pointer;white-space:nowrap;flex:0 1 auto;min-width:0}
+  .sharemsg{text-align:center;font-weight:700;color:#2a9d8f;margin:-8px 0 14px}
   .list{display:flex;flex-direction:column;gap:14px}
   a.item{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:22px;padding:18px;
     text-decoration:none;color:var(--ink);box-shadow:0 4px 14px rgba(0,0,0,.06);transition:transform .1s;min-height:84px}
@@ -30,10 +32,18 @@
   .status{text-align:center;color:#596579;font-size:14px;min-height:20px}
   .up{display:block;font-size:12px;font-weight:600;color:#2e7d32;margin-top:4px}
   .up.old{color:#c62828}
+  /* 다크 모드 (재이의 게임 리스트와 같은 버튼, 이 기기에 기억) */
+  :root{--card:#fff}
+  :root[data-mode="dark"]{--bg:#15171c;--ink:#f1f1f1;--line:#3a3e47;--card:#22252c;color-scheme:dark}
+  :root[data-mode="dark"] body{background:#15171c}
+  :root[data-mode="dark"] a.item{background:#22252c;box-shadow:none}
+  :root[data-mode="dark"] .desc,:root[data-mode="dark"] .status{color:#aab3c2}
+  :root[data-mode="dark"] .up{color:#7ccf86}
 </style></head><body>
 <div class="wrap">
   <h1>🗂 수호의 프로그램 리스트</h1>
-  <div class="fsrow"><button class="fsbtn" type="button">⛶ 전체화면</button></div>
+  <div class="fsrow"><button class="fsbtn" type="button">⛶ 전체화면</button><button class="modebtn" id="modeBtn" type="button">🌙 다크 모드</button><button class="modebtn" id="shareBtn" type="button">📤 친구에게 보내기</button></div>
+  <p class="sharemsg" id="shareMsg" role="status" hidden></p>
   <p class="status" role="status" id="status"></p><main class="list" id="list"></main>
 </div>
 <script>
@@ -70,6 +80,27 @@ PROGRAMS.forEach(function (p) {
   }).catch(function () {});
   list.appendChild(a);
 });
+// 다크 모드 / 일반 모드
+(function () {
+  var K = 'sooho.listTheme', root = document.documentElement, b = document.getElementById('modeBtn');
+  function get() { try { return localStorage.getItem(K) || 'light'; } catch (e) { return 'light'; } }
+  function apply(m) { root.setAttribute('data-mode', m); b.textContent = m === 'dark' ? '☀️ 일반 모드' : '🌙 다크 모드'; }
+  apply(get());
+  b.addEventListener('click', function () { var m = get() === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(K, m); } catch (e) {} apply(m); });
+})();
+// 친구에게 보내기: 휴대폰 공유 창, 안 되면 링크 복사 (친구도 열 수 있는 GitHub 웹사이트 주소를 보냄)
+(function () {
+  var b = document.getElementById('shareBtn'), msg = document.getElementById('shareMsg'), URL_ = 'https://hotuni-cpu.github.io/sooho-program-list/';
+  function say(t) { msg.textContent = t; msg.hidden = false; clearTimeout(say.t); say.t = setTimeout(function () { msg.hidden = true; }, 5000); }
+  function copy() {
+    function fallback() { var ta = document.createElement('textarea'); ta.value = URL_; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); say(ok ? '링크를 복사했어요. 카톡이나 문자에 붙여 넣어 보내세요.' : '이 링크를 보내 주세요: ' + URL_); }
+    try { navigator.clipboard.writeText(URL_).then(function () { say('링크를 복사했어요. 카톡이나 문자에 붙여 넣어 보내세요.'); }, fallback); } catch (e) { fallback(); }
+  }
+  b.addEventListener('click', function () {
+    if (navigator.share) navigator.share({ title: '수호의 프로그램 리스트', url: URL_ }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); });
+    else copy();
+  });
+})();
 (function () {
   var d = document;
   function isFs() { return !!(d.fullscreenElement || d.webkitFullscreenElement); }

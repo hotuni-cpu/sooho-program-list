@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 20:52">
+  <meta name="sooho-upgrade" content="2026-12-01 21:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -454,6 +454,7 @@ html, body { touch-action: manipulation; }
    버튼에 형광 연두 불이 켜지고, 악보 종이 전체가 형광펜 색으로 바뀐다(글씨는 그대로 검정이라 잘 보임). */
 .app.ne-on { --paper: #e3f2c6; }
 .seg-wrap { flex-wrap: wrap; } .seg-wrap button { flex: 1 1 24%; }
+.app.crisp #at svg text { filter: url(#gpvCrisp); }
 .quick { border: 1px solid #c9d8ee; border-radius: 12px; padding: 8px 10px 10px; background: #f6f9ff; display: grid; gap: 6px; }   /* 2026-12-01 수호: 「너무 노래서 눈이 아파, 수정 버튼과 노란색 중간으로, 채도는 조금 더 낮게」 — 연한 연두 */
 .app.ne-on .stage { box-shadow: inset 0 0 0 4px #39ff14, inset 0 0 24px 6px rgba(57, 255, 20, 0.55); }
 #btnEdit[aria-pressed="true"] { background: #39ff14; color: #062a08; border-color: #1fd400; box-shadow: 0 0 6px #39ff14, 0 0 16px rgba(57, 255, 20, 0.85); animation: neGlow 1.4s ease-in-out infinite alternate; }
@@ -811,6 +812,8 @@ body { font-size: 13px; }
 .timeline-track { right: 10%; }
 </style>
 
+<!-- 글자 선명하게 (2026-12-01 수호: 「한 가지 색으로 해, 가장 진한 부분만 써」): 글자를 따로 그려 반투명한 가장자리(윈도의 주황·파랑 테두리 포함)는 버리고 진한 부분만 한 색으로 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="gpvCrisp" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="discrete" tableValues="0 0 1"/></feComponentTransfer></filter></defs></svg>
 <div class="app" id="app">
   <header class="topbar">
     <a class="btn" id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기" aria-label="홈으로 가기" style="text-decoration:none">🏠 홈</a>
@@ -1017,11 +1020,12 @@ body { font-size: 13px; }
       <div class="row"><label for="pickChColor">코드 색</label><span style="display:flex;gap:6px;align-items:center"><button type="button" id="swChColor" title="색 판 열기" style="width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:#000"></button><input type="color" id="pickChColor" value="#000000" hidden><button type="button" class="btn" id="btnChBlack">검정</button></span><span></span></div>
       <!-- 그림판 같은 색 판 (2026-12-01 수호: 「스포이드 방식이란 그림판에서처럼 가로세로 여러 색깔 중에 뽑는 거」): 위는 기본 색 칸, 아래는 가로 = 색상 · 세로 = 밝기 판. 누르거나 끌어서 고름 -->
       <div id="chPal" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff">
-        <div id="chBasic" style="display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-bottom:6px"></div>
+
         <div style="position:relative"><canvas id="chSpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas><i id="chDot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 1px 3px rgba(0,0,0,.5);pointer-events:none;display:none"></i></div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:13px"><span>고른 색 <b id="chNow" style="display:inline-block;width:28px;height:16px;vertical-align:middle;border:1px solid #999;border-radius:4px"></b></span></div>
+        <div id="chBasic" style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:6px"></div>
       </div>
       <div class="row"><label for="rngPadX">좌우 여백</label><input type="range" id="rngPadX" min="0" max="10" step="0.5"><output class="val" id="outPadX">5%</output></div>
+      <label class="toggle" style="margin:4px 0"><input type="checkbox" id="chkCrisp"> 글자 선명하게 (번짐 없이 진한 부분만 한 색으로)</label>
       <div class="row"><label for="rngTabSize">타브 숫자 크기</label><input type="range" id="rngTabSize" min="50" max="200" step="5"><output class="val" id="outTabSize">100%</output></div>
       <div class="row"><label for="rngTabW">타브 숫자 굵기</label><input type="range" id="rngTabW" min="1" max="20" step="1"><output class="val" id="outTabW">5</output></div>
       <p class="section-label" style="margin-top:6px">타브 꼬리 방향</p>
@@ -2169,6 +2173,7 @@ const GPV_BOOST = (() => {
     api.scoreLoaded.on(onScoreLoaded);
     api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); });
     api.postRenderFinished.on(onLayoutReady);
+    api.postRenderFinished.on(() => { try { if (siFindProto()) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); } catch (e) { /* 무시 */ } });
     api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO + !!TBEAT_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
@@ -2751,7 +2756,7 @@ const GPV_BOOST = (() => {
   function lyColor() { try { const v = localStorage.getItem('gpv.lyColor'); return /^#[0-9a-f]{6}$/i.test(v || '') ? v : ''; } catch (e) { return ''; } }
   /* 계이름 크기 (2026-12-01 수호 요청): 가사 크기와 따로, 빨간 계이름 글자만 키우거나 줄인다. 가사 크기 기준 50~200% */
   /* 계이름을 4선 쪽으로 올리는 것은 타브 아래에 기둥·빔이 없을 때만(꼬리 위로, 또는 2단에서 타브 꼬리를 안 그릴 때) — 아래로 꼬리면 빔과 겹친다 */
-  function solfaUp() { try { const tabOnly = S.api && S.api.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars; return !tabOnly || tabStemDir() === 'up' ? SOLFA_UP : 0; } catch (e) { return 0; } }
+  function solfaUp() { try { const tabOnly = S.api && S.api.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars; if (tabOnly && tabStemDir() === 'up') return -0.75;   /* 꼬리 위로면 이음줄이 숫자 아래로 오므로(2026-12-01) 계이름은 조금 아래로 — ♯ 이 숫자·이음줄에 안 닿게 */ return !tabOnly ? SOLFA_UP : 0; } catch (e) { return 0; } }
   function solfaScale() { try { const v = +localStorage.getItem('gpv.solfaSize'); return v >= 0.2 && v <= 2 ? v : 1; } catch (e) { return 1; } }
   /* 계이름은 가사와 같은 줄 자리(가사 글꼴)를 빌려 쓰지만 크기는 가사와 따로다 (2026-12-01 수호: 「가사를 크게 했는데 계이름이 커지네 — 가사랑 계이름은 같은 자리를 쓰지만 다른 거야」).
      가사 크기(기본 160%)를 바꿔도 계이름은 그대로이게, 가사 배율을 되돌려 곱한다 */
@@ -2861,8 +2866,23 @@ const GPV_BOOST = (() => {
   /* 굵기 1~20 → 실제 굵은 글꼴(8 이상) + 얇고 각진 덧칠. 둥근 굵은 덧칠은 번져 보였다 (2026-12-01 수호: 「뭔가 번짐 느낌이 난다」) */
   const wBold = L => L >= 8;
   const wExtra = L => L > 5 ? (wBold(L) ? (L - 8) * 0.0095 : (L - 5) * 0.012) : 0;   // 글꼴 크기에 곱함
-  function strokeW(ctx, t, x, y, L) { if (L === 5 || (L > 5 && !wExtra(L))) return; try { const fz = parseFloat((/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 12])[1]); ctx.save(); ctx.lineJoin = 'round'; if (L > 5) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = wExtra(L) * fz; } else { ctx.strokeStyle = paperColor(); ctx.lineWidth = (5 - L) * fz * 0.0065; } ctx.strokeText(t, x, y); ctx.restore(); } catch (e) { /* 무시 */ } }
-  function strokeSvg(t, L) { const fz = parseFloat(getComputedStyle(t).fontSize) || 12; if (L > 5 && wExtra(L)) { t.style.stroke = t.getAttribute('fill') || t.style.fill || '#000'; t.style.strokeWidth = (wExtra(L) * fz).toFixed(2) + 'px'; t.style.paintOrder = 'stroke'; t.style.strokeLinejoin = 'round'; } else if (L < 5) { t.style.stroke = paperColor(); t.style.strokeWidth = ((5 - L) * fz * 0.0065).toFixed(2) + 'px'; t.style.paintOrder = 'fill'; t.style.strokeLinejoin = 'miter'; } else { t.style.stroke = ''; t.style.strokeWidth = ''; } }
+  /* 굵게: 같은 색 글자를 상하좌우(굵을 땐 대각선도)로 살짝 겹쳐 찍는다 (2026-12-01 수호: 「그래도 글씨가 번져, 한 가지 색으로 좌우상하로 겹치면 안 될까?」).
+     테두리 덧칠은 가장자리가 흐려 번져 보였다. 가늘게(4 이하)는 종이 색 테두리로 살짝 깎는다 */
+  function strokeW(ctx, t, x, y, L) { if (L === 5 || (L > 5 && !wExtra(L))) return; try { const fz = parseFloat((/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 12])[1]);
+      if (L > 5) { const d = wExtra(L) * fz / 2, dd = d * 0.7; const pts = [[d, 0], [-d, 0], [0, d], [0, -d]]; if (d > 0.45) pts.push([dd, dd], [-dd, dd], [dd, -dd], [-dd, -dd]); pts.forEach(p => ctx.fillText(t, x + p[0], y + p[1])); return; }
+      ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = paperColor(); ctx.lineWidth = (5 - L) * fz * 0.0065; ctx.strokeText(t, x, y); ctx.restore(); } catch (e) { /* 무시 */ } }
+  function strokeSvg(t, L) {
+    if (t.dataset.bw === String(L)) return;   // 이미 이 굵기로 처리함 — 사본을 넣으면 화면 감시가 다시 불러 끝없이 반복되던 것 막음
+    t.dataset.bw = String(L);
+    if (t.__boldC) { t.__boldC.forEach(c => c.remove()); t.__boldC = null; }
+    t.style.stroke = ''; t.style.strokeWidth = '';
+    if (L === 5 || !t.parentNode) return;
+    const fz = parseFloat(getComputedStyle(t).fontSize) || 12;
+    if (L < 5) { t.style.stroke = paperColor(); t.style.strokeWidth = ((5 - L) * fz * 0.0065).toFixed(2) + 'px'; t.style.paintOrder = 'fill'; t.style.strokeLinejoin = 'round'; return; }
+    if (!wExtra(L)) return;
+    const d = wExtra(L) * fz / 2, dd = d * 0.7, pts = [[d, 0], [-d, 0], [0, d], [0, -d]]; if (d > 0.45) pts.push([dd, dd], [-dd, dd], [dd, -dd], [-dd, -dd]);
+    t.__boldC = pts.map(p => { const c = t.cloneNode(true); c.removeAttribute('id'); c.dataset.boldClone = '1'; c.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + p[0].toFixed(2) + ',' + p[1].toFixed(2) + ')').trim()); c.style.stroke = ''; t.parentNode.insertBefore(c, t); return c; });
+  }
   const stemGap = () => { try { const v = localStorage.getItem('gpv.stemGap'); return v != null && +v >= 0 && +v <= 10 ? +v : 2; } catch (e) { return 2; } };
   function rhythmApply(settings, prof) {
     const tabOnly = prof === 'tab';
@@ -2884,6 +2904,52 @@ const GPV_BOOST = (() => {
   let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null, TBEAT_PROTO = null;
   const stemInNow = () => { try { return localStorage.getItem('gpv.stemIn') === 'none' ? 'none' : 'full'; } catch (e) { return 'full'; } };   // 예전 '반만' 은 '침범'으로
   const stemNone = () => { try { const v = localStorage.getItem('gpv.stemNone'); return v != null && +v >= 0 && +v <= 10 ? +v : 3; } catch (e) { return 3; } };
+  /* 슬라이드 인도 슬라이드 아웃처럼 가는 물결(지그재그) 선으로 (2026-12-01 수호: 「슬라이드 인도 슬라이드 아웃처럼 물결무늬로 해줘」, 「죽 긁으면서 5번까지 가는 거야」).
+     alphaTab 의 슬라이드 선 그리개(타브·오선 두 가지, 그림 나무에서 _inType·_startNote 를 가진 것)의 _paintSlideIn 을 감싸
+     같은 시작·끝 자리에서 왼쪽으로 1.6배 길게 늘인 지그재그를 그린다(폭·굵기는 슬라이드 아웃 지그재그와 같은 비율). 소리·저장은 그대로. */
+  const SI_PROTOS = new Set();
+  /* 작게 줄인 alphaTab 은 함수 이름이 바뀌므로 함수 내용으로 찾는다: 슬라이드 인 = preNoteEffectPadding·simpleSlideWidth, 선 긋기 = beginRotate·lineTo */
+  function siNames(pr) {
+    let inN = '', lineN = '';
+    for (const k of Object.getOwnPropertyNames(pr)) { let f; try { f = pr[k]; } catch (e) { continue; } if (typeof f !== 'function' || k === 'constructor') continue; const src = String(f); if (!inN && src.indexOf('preNoteEffectPadding') >= 0 && src.indexOf('simpleSlideWidth') >= 0 && src.indexOf('IntoFrom') >= 0) inN = k; if (!lineN && src.indexOf('beginRotate') >= 0 && src.indexOf('lineTo') >= 0) lineN = k; }
+    return inN && lineN ? { inN, lineN } : null;
+  }
+  function siFindProto() {
+    if (SI_PROTOS.size >= 2 || !S.score) return false;
+    let want = false; try { const TI = AT.model.SlideInType; S.score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { if (n.slideInType && n.slideInType !== TI.None) want = true; })))))); } catch (e) { /* 무시 */ }
+    if (!want) return false;
+    const had = SI_PROTOS.size;
+    try {
+      const root = S.api && S.api.renderer; if (!root) return false;
+      const seen = new Set(), stack = [root]; let steps = 0;
+      while (stack.length && steps++ < 400000) {
+        const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
+        if (Object.prototype.hasOwnProperty.call(o, 'checkForOverflow')) { const pr = Object.getPrototypeOf(o); if (pr && !SI_PROTOS.has(pr) && siNames(pr)) SI_PROTOS.add(pr); }
+        if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || o instanceof Node) continue;
+        if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
+        if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
+        for (const k in o) { let v; try { v = o[k]; } catch (e) { continue; } if (v && typeof v === 'object' && !(v instanceof AT.model.Note) && !(v instanceof AT.model.Beat) && !(v instanceof AT.model.Bar)) stack.push(v); }
+      }
+    } catch (e) { console.warn('슬라이드 인 찾기', e); }
+    let fresh = false;
+    SI_PROTOS.forEach(pr => {
+      if (pr.__gpvSi) return; pr.__gpvSi = 1; fresh = true;
+      const nm = siNames(pr), P0 = pr[nm.inN], L0 = pr[nm.lineN];
+      pr[nm.inN] = function () { this.__gpvIn = true; try { return P0.apply(this, arguments); } finally { this.__gpvIn = false; } };
+      pr[nm.lineN] = function (canvas, waves, x0, x1, y0, y1) {
+        if (!this.__gpvIn) return L0.apply(this, arguments);
+        try {
+          const drop = y1 - y0, L = (x1 - x0) * 1.6, sx = x1 - L, h = Math.max(6, Math.abs(drop) / 0.7);
+          const teeth = Math.max(3, Math.round(L / Math.max(4, h * 0.42))), amp = Math.max(0.9, h * 0.09), len = Math.hypot(L, drop) || 1, nx = -drop / len, ny = L / len;
+          const lw0 = canvas.lineWidth; canvas.lineWidth = Math.max(1.1, h * 0.1);
+          canvas.beginPath();
+          for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = sx + L * t + nx * amp * side, py = y0 + drop * t + ny * amp * side; if (i) canvas.lineTo(px, py); else canvas.moveTo(px, py); }
+          canvas.stroke(); canvas.lineWidth = lw0;
+        } catch (e) { return L0.apply(this, arguments); }
+      };
+    });
+    return fresh && SI_PROTOS.size > had;
+  }
   function tieFindProto() {
     if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return true;
     /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음) */
@@ -2912,7 +2978,7 @@ const GPV_BOOST = (() => {
       const C0 = TAB_PROTO.collectSpaces; if (C0) TAB_PROTO.collectSpaces = function (spaces) { const before = spaces.map(a => a.length); const r = C0.apply(this, arguments); try { spaces.forEach((a, i) => { for (let k = before[i] || 0; k < a.length; k++) { const sp = a[k], cut = sp[1] * 0.14; sp[0] += cut; sp[1] -= cut * 2; } }); } catch (e) { /* 무시 */ } return r; };
       const D0 = TAB_PROTO.getBeamDirection; if (D0) TAB_PROTO.getBeamDirection = function () { return tabStemDir() === 'up' ? 0 : D0.apply(this, arguments); };
       /* 꼬리를 위로 하면 타브 아래가 비어 계이름의 ♯·♭ 이 맨 아랫줄 숫자에 닿는다 → 아래쪽 여백을 조금 더 */
-      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * 1.2); } catch (e) { /* 무시 */ } return r; };
+      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * 2.0); } catch (e) { /* 무시 */ } return r; };
       /* 기둥 그리기 (2026-12-01 수호: 「반만은 필요 없고, 숫자–기둥 거리 0~10, 침범 안 함도 어느 정도까지 할지 조절, 위로 했을 때도 적용」)
          침범: 숫자(아래로면 맨 아래 숫자, 위로면 맨 위 숫자) 가장자리에서 「타브 숫자 음표 간 거리」만큼 띄우고 시작 — 간격이 늘 같다.
          침범 안 함: 타브 맨 아랫줄(위로면 맨 윗줄)에서 「침범 안 함 거리」만큼 바깥에서 시작. */
@@ -2966,6 +3032,29 @@ const GPV_BOOST = (() => {
         try { if (this.startNote && this.endNote && this.startNote.string === this.endNote.string) { const st = this.calculateStartY(), lim = (this.renderer && this.renderer.lineSpacing) || 10; if (Math.abs(e - st) < lim * 0.95) return st; } } catch (x) { /* 무시 */ }
         return e;
       };
+    }
+    if (TAB_PROTO && !TAB_PROTO.__gpvStac) {
+      /* 타브에서도 스타카토 점 (2026-12-01 수호: 「이거 스타카토인데」 — 기둥·빔 끝 바깥에 점). alphaTab 은 타브에는 스타카토를 안 그린다 */
+      TAB_PROTO.__gpvStac = 1; const PS = TAB_PROTO.paintBeamingStem;
+      TAB_PROTO.paintBeamingStem = function (beat, cy, x, topY, bottomY, canvas) {
+        const r = PS.apply(this, arguments);
+        try {
+          if (beat && beat.notes && beat.notes.some(q => q.isStaccato)) {
+            let half = 6; try { half = this.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ }
+            const up = tabStemDir() === 'up', th = (this.smuflMetrics && this.smuflMetrics.stemThickness) || 1, rr = Math.max(1.6, half * 0.36), bt = (this.smuflMetrics && this.smuflMetrics.beamThickness) || half * 0.5, gap = bt + rr * 2.2;   /* 빔 두께 바깥에 점 */
+            /* 꼬리 위로: 빔 바깥 위(원본 악보처럼). 꼬리 아래로: 빔 아래는 계이름 자리라 맨 위 숫자 바로 위에 */
+            let yy; if (up) yy = Math.min(topY, bottomY) - gap; else { const nL = this.bar.staff.tuning.length, hs = Math.max(...beat.notes.map(q => q.string)); yy = cy + this.getLineY(nL - hs) - half * 1.15 - rr; }
+            canvas.fillCircle(x + th / 2, yy, rr);
+          }
+        } catch (e) { /* 무시 */ }
+        return r;
+      };
+    }
+    if (TTIE_PROTO && !TTIE_PROTO.__gpvTieDir) {
+      /* 타브 꼬리가 위로면 붙임줄(이음표)은 숫자 아래로 (2026-12-01 수호: 「꼬리가 위니까 이음표는 아래로 가야지」). 아래로일 때는 원래대로(줄에 따라) */
+      TTIE_PROTO.__gpvTieDir = 1; const D0 = TTIE_PROTO.calculateTieDirection, C = TTIE_PROTO.constructor;
+      if (D0) TTIE_PROTO.calculateTieDirection = function () { const d = D0.apply(this, arguments); try { if (!this.isLeftHandTap && tabStemDir() === 'up') return 1; } catch (e) { /* 무시 */ } return d; };
+      const G0 = C && C.getBeamDirectionForNote; if (G0) C.getBeamDirectionForNote = function () { const d = G0.apply(this, arguments); try { if (tabStemDir() === 'up') return 1; } catch (e) { /* 무시 */ } return d; };
     }
     if (!TIE_PROTO || TIE_PROTO.__gpvTie) return !!TIE_PROTO;
     /* 아주 굵게: Arial Black 이 없는 기기(태블릿 등)에서도 더 굵어 보이게, 굵은 숫자를 옆으로 조금 비켜 한 번 더 찍는다 */
@@ -3049,6 +3138,7 @@ const GPV_BOOST = (() => {
     const orig = C.prototype.fillText; C.prototype.__solfa = true;
     C.prototype.fillText = function (t, x, y, w) {
       if (t === SOLFA_GAP) return;
+      if (typeof t === 'string' && TIED_PAREN.test(t) && !(S.parenKeep && S.parenKeep.has(t))) return;   /* 「(4)」 붙임줄 뒤 음 — 타브 글꼴 처리보다 먼저 (가벼운 그림에서 다시 보이던 것) */
       if (typeof t === 'string' && this.font && this.font.indexOf('GpvTab') >= 0) { const L = tabW(), ft0 = this.font; if (WF.rob && L !== 5) this.font = wfFont(ft0, weightOf(L), '"Roboto"', '"GpvTab"'); try { if (this.textBaseline === 'middle') { const dm = digitMid(this.font); if (dm) { this.textBaseline = 'alphabetic'; y = y + dm; } } const r = orig.call(this, t, x, y); if (!WF.rob) strokeW(this, t, x, y, L); return r; } finally { this.font = ft0; } }
       if (typeof t === 'string' && this.font && this.font.indexOf('GpvChord') >= 0) {
         const cc = chordColor(), f0 = this.fillStyle, ft0 = this.font, al0 = this.textAlign; if (cc) this.fillStyle = cc;
@@ -3163,6 +3253,7 @@ const GPV_BOOST = (() => {
   }
   (function solfaPaint() {
     const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => {
+      if (t.dataset && t.dataset.boldClone) return;
       if (WF.rob && (t.getAttribute('style') || '').indexOf('GpvTab') >= 0) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = getComputedStyle(t), dm = digitMid(cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
       if ((t.getAttribute('style') || '').indexOf('GpvTab') >= 0) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc);
@@ -7402,7 +7493,7 @@ const GPV_BOOST = (() => {
       '#nePad .ne-val{min-width:56px;height:42px;border:2px solid #1e6fe0;border-radius:8px;display:flex;align-items:center;justify-content:center;font:800 22px system-ui,sans-serif;color:#111;background:#fff}' +
       '#nePad .ne-info{font:600 13px system-ui,sans-serif;color:#3a4a60;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '#nePad .ne-len{font:600 13px system-ui,sans-serif;color:#3a4a60;text-align:center}#nePad .ne-len.bad{color:#8a4b00;background:#fff3d6;border-radius:8px;padding:3px 6px}' +
-      '#nePad .ne-save{background:#1e6fe0;color:#fff;border-color:#1a5fc2}#nePad .ne-save.dirty{background:#1f9d55;border-color:#15803d}#nePad .ne-wide{font-size:14px}#nePad .ne-sm{font-size:14px;flex:1 1 0;min-width:0;padding:0 4px;white-space:nowrap}' +
+      '#nePad .ne-save{background:#1e6fe0;color:#fff;border-color:#1a5fc2}#nePad .ne-save.dirty{background:#1f9d55;border-color:#15803d}#nePad .ne-wide{font-size:14px}#nePad .ne-sw{display:inline-block;font-weight:700;font-size:17px;line-height:1;margin:0 1px}#nePad .ne-sw.u{transform:rotate(-38deg)}#nePad .ne-sw.d{transform:rotate(38deg)}#nePad .ne-sm{font-size:14px;flex:1 1 0;min-width:0;padding:0 4px;white-space:nowrap}' +
       '#nePad .ne-dur{min-width:74px;height:42px;border:1px solid #c5d0de;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 15px system-ui,sans-serif;background:#fff;flex:1 1 0}' +
       '#nePad input[type=text]{flex:1 1 auto;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;font:600 16px system-ui,sans-serif;padding:0 10px;color:#111;background:#fff;user-select:text;-webkit-user-select:text}#nePad .ne-t{font:700 13px system-ui,sans-serif;color:#3a4a60;flex:none}' +
       '#neCur{position:absolute;z-index:5;box-sizing:border-box;border:2px solid #1e6fe0;border-radius:3px;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Arial,system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 2px rgba(30,111,224,.25)}' +
@@ -7412,9 +7503,9 @@ const GPV_BOOST = (() => {
     p.innerHTML = '<div class="ne-info" id="neInfo"></div>' +
       '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 박">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 박">▶</button><button type="button" data-a="sup" class="ne-wide" title="윗줄로 — 음을 고른 채 누르면 음을 윗줄로 옮겨요 (Shift+↑)">줄↑</button><button type="button" data-a="sdn" class="ne-wide" title="아랫줄로 — 음을 고른 채 누르면 음을 아랫줄로 옮겨요 (Shift+↓)">줄↓</button></div>' +
       '<div class="ne-row ne-num">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => '<button type="button" data-d="' + d + '">' + d + '</button>').join('') + '<button type="button" data-a="back" aria-label="숫자 한 칸 지우기">⌫</button></div>' +
-      '<div class="ne-row"><button type="button" class="ne-sm" data-a="shorter" title="음을 짧게 ( − 키 )">− 짧게</button><div class="ne-dur" id="neDur"></div><button type="button" class="ne-sm" data-a="longer" title="음을 길게 ( + 키 )">+ 길게</button><button type="button" class="ne-sm" data-a="dot" id="neDot" title="점음표 ( . 키 )">점 ·</button></div>' +
+      '<div class="ne-row"><button type="button" class="ne-sm" data-a="shorter" title="음을 짧게 ( − 키 )">− 짧게</button><div class="ne-dur" id="neDur"></div><button type="button" class="ne-sm" data-a="longer" title="음을 길게 ( + 키 )">+ 길게</button><button type="button" class="ne-sm" data-a="dot" id="neDot" title="점음표 ( . 키 )">점 ·</button><button type="button" class="ne-sm" data-a="stac" id="neStac" title="스타카토 — 숫자 위의 점, 짧게 끊어 침 ( T 키 )">스타카토 ˙</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박 넣기 ( Insert 키 )">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
-      '<div class="ne-row"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤트 음 (X 키)">✕ X 음</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">↗ 아웃 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">↘ 아웃 밑</button><button type="button" class="ne-sm" data-a="sib" id="neSib" title="슬라이드 인 — 아래에서 주욱 긁어 올라와 이 음으로">⤴ 인 밑</button><button type="button" class="ne-sm" data-a="sia" id="neSia" title="슬라이드 인 — 위에서 주욱 내려와 이 음으로">⤵ 인 위</button></div>' +
+      '<div class="ne-row"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤트 음 (X 키)">✕ X 음</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">X<span class="ne-sw u">~</span> 아웃 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">X<span class="ne-sw d">~</span> 아웃 밑</button><button type="button" class="ne-sm" data-a="sib" id="neSib" title="슬라이드 인 — 아래에서 주욱 긁어 올라와 이 음으로"><span class="ne-sw u">~</span>X 인 밑</button><button type="button" class="ne-sm" data-a="sia" id="neSia" title="슬라이드 인 — 위에서 주욱 내려와 이 음으로"><span class="ne-sw d">~</span>X 인 위</button></div>' +
       '<div class="ne-row ne-wrap" id="neTsRow" hidden>' + ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8'].map(t => '<button type="button" class="ne-wide" data-ts="' + t + '">' + t + '</button>').join('') + '<span class="ne-t">이 마디부터 같은 박자인 마디 모두</span></div>' +
       '<div class="ne-row"><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 박 위의 코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"></div>' +
       '<div class="ne-len" id="neLen" aria-live="polite"></div>' +
@@ -7434,7 +7525,7 @@ const GPV_BOOST = (() => {
       if (a === 'up') neStep(1); else if (a === 'down') neStep(-1); else if (a === 'left') neMove(-1); else if (a === 'right') neMove(1);
       else if (a === 'sup') neString(1); else if (a === 'sdn') neString(-1);
       else if (a === 'back') neBack(); else if (a === 'undo') neUndo(); else if (a === 'redo') neRedo(); else if (a === 'save') neSave(); else if (a === 'fix') neSave('fix'); else if (a === 'close') neSelect(null);
-      else if (a === 'shorter') neDur(1); else if (a === 'longer') neDur(-1); else if (a === 'dot') neDot(); else if (a === 'rest') neRest(); else if (a === 'tie') neTie();
+      else if (a === 'shorter') neDur(1); else if (a === 'longer') neDur(-1); else if (a === 'dot') neDot(); else if (a === 'stac') neStac(); else if (a === 'rest') neRest(); else if (a === 'tie') neTie();
       else if (a === 'dead') neDead(); else if (a === 'slu') neSlide(1); else if (a === 'sld') neSlide(-1); else if (a === 'sib') neSlideIn(1); else if (a === 'sia') neSlideIn(-1);
       else if (a === 'ins') neInsert(); else if (a === 'del') neDelete(); else if (a === 'ts') { const r = document.getElementById('neTsRow'); r.hidden = !r.hidden; }
     });
@@ -7457,7 +7548,7 @@ const GPV_BOOST = (() => {
     document.getElementById('neDur').textContent = (bt.dots ? '점' : '') + (NE_DNAME[bt.duration] || bt.duration) + (bt.isRest ? '쉼표' : '음표');
     document.getElementById('neDot').classList.toggle('on', bt.dots > 0);
     document.getElementById('neTie').classList.toggle('on', tied);
-    { const T = AT.model && AT.model.SlideOutType, so = n && S.slOut ? S.slOut.get(n) : null; document.getElementById('neDead').classList.toggle('on', !!(n && n.isDead)); document.getElementById('neSlu').classList.toggle('on', !!T && so === T.OutUp); document.getElementById('neSld').classList.toggle('on', !!T && so === T.OutDown); const TI = AT.model && AT.model.SlideInType; if (TI) { document.getElementById('neSib').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromBelow)); document.getElementById('neSia').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromAbove)); } }
+    { const T = AT.model && AT.model.SlideOutType, so = n && S.slOut ? S.slOut.get(n) : null; document.getElementById('neDead').classList.toggle('on', !!(n && n.isDead)); { const sb = document.getElementById('neStac'), b0 = neCurBeat && neCurBeat(); if (sb) sb.classList.toggle('on', !!(n ? n.isStaccato : (b0 && b0.notes && b0.notes.length && b0.notes.every(q => q.isStaccato)))); } document.getElementById('neSlu').classList.toggle('on', !!T && so === T.OutUp); document.getElementById('neSld').classList.toggle('on', !!T && so === T.OutDown); const TI = AT.model && AT.model.SlideInType; if (TI) { document.getElementById('neSib').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromBelow)); document.getElementById('neSia').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromAbove)); } }
     try { const mb = S.score.masterBars[a.bi]; document.getElementById('neTs').textContent = mb.timeSignatureNumerator + '/' + mb.timeSignatureDenominator; } catch (e) { /* 무시 */ }
     const ch = document.getElementById('neChord'); if (document.activeElement !== ch) ch.value = bt.text || (bt.chord && bt.chord.name) || '';
     const L = neBarLen(a.bi), le = document.getElementById('neLen'), d = L.have - L.want;
@@ -7611,6 +7702,13 @@ const GPV_BOOST = (() => {
   }
   /* X 음 켜고 끄기, 슬라이드 아웃(위·아래) 켜고 끄기 — 2026-12-01 수호: 「여기에 X 가 없네, X 에 슬라이드 아웃이 붙으면 뮤팅이 아니야 아무 음이야」.
      X 에 슬라이드 아웃을 달면 악보에는 X 와 지그재그로 보이고, 소리는 그 줄의 아무 음(7프렛)에서 미끄러지는 소리로 난다. */
+  /* 스타카토 (2026-12-01 수호: 「이거 스타카토인데 메뉴에 없어」) — 고른 음(없으면 그 박의 모든 음)에 켜고 끄기, 그림·소리·GP 저장은 alphaTab 이 함 */
+  function neStac() {
+    const bt = neCurBeat(); if (!bt) return; const ns = NE.sel ? [NE.sel] : (bt.notes || []);
+    if (!ns.length) { toast('먼저 숫자를 넣은 뒤 스타카토를 달아 주세요.'); return; }
+    const on = !ns.every(n => n.isStaccato);
+    neEdit(NE.at.bi, () => { ns.forEach(n => { n.isStaccato = on; }); });
+  }
   function neDead() {
     const bt = neCurBeat(); if (!bt) return; const n = NE.sel;
     if (n && n.isDead) { neEdit(NE.at.bi, () => { n.isDead = false; n.accidentalMode = 0; n.fret = n.gpvNum != null ? n.gpvNum : 0; }); return; }
@@ -7803,6 +7901,7 @@ const GPV_BOOST = (() => {
     else if (k === 'r' || k === 'R' || k === 'ㄱ') neRest(); else if (k === 'l' || k === 'L' || k === 'ㅣ') neTie();
     else if (k === 'Insert') neInsert(); else if (k === 'Delete') neDelete();
     else if (k === 'x' || k === 'X' || k === 'ㅌ') neDead();
+    else if (k === 't' || k === 'T' || k === 'ㅅ') neStac();
     else if (k === 'z' || k === 'Z' || k === 'ㅋ') { if (e.shiftKey) neRedo(); else neUndo(); } else if (k === 'y' || k === 'Y' || k === 'ㅛ') neRedo(); else if (k === 's' || k === 'S' || k === 'ㄴ') neSave();   // Ctrl/⌘+S 도 여기로 옴(기타프로의 저장)
     else return false;
     e.preventDefault(); return true;
@@ -10884,6 +10983,9 @@ const GPV_BOOST = (() => {
     const tieMark = () => { const v = tieLookNow(); document.querySelectorAll('#tieSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tie === v))); };
     document.querySelectorAll('#tieSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.tieLook', b.dataset.tie); } catch (e) { /* 무시 */ } tieMark(); try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }));
     tieMark();
+    { const C = $('chkCrisp'), on = () => { try { return localStorage.getItem('gpv.crisp') !== '0'; } catch (e) { return true; } };
+      const ap = () => { try { document.querySelector('.app').classList.toggle('crisp', on()); } catch (e) { /* 무시 */ } };
+      ap(); if (C) { C.checked = on(); C.addEventListener('change', () => { try { localStorage.setItem('gpv.crisp', C.checked ? '1' : '0'); } catch (e) { /* 무시 */ } ap(); }); } }
     /* 좌우 여백 0~10% */
     { const padX = () => numPref('gpv.padX', 0, 10, 5), apply = () => { try { document.documentElement.style.setProperty('--padX', padX() + '%'); } catch (e) { /* 무시 */ } };
       apply(); const R = $('rngPadX'), O = $('outPadX'); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; let tm = 0;
@@ -10904,7 +11006,7 @@ const GPV_BOOST = (() => {
       const setC2 = v => { setC(v); showSw(); };
       showSw();
       if (SW && PAL && CV) {
-        const BASIC = ['#000000', '#404040', '#7f7f7f', '#c3c3c3', '#ffffff', '#880015', '#b97a57', '#ff7f27', '#ffc90e', '#efe4b0', '#22b14c', '#b5e61d', '#00a2e8', '#99d9ea', '#3f48cc', '#7092be', '#a349a4', '#c8bfe7', '#1f4e9e', '#2e7d32', '#6a1b9a', '#00695c', '#4e342e', '#37474f'];
+        const BASIC = ['#000000', '#7f7f7f', '#880015', '#b97a57', '#ff7f27', '#ffc90e', '#22b14c', '#2e7d32', '#00a2e8', '#1f4e9e', '#3f48cc', '#a349a4', '#6a1b9a', '#4e342e'];   // 14색 — 색 판 아래에 (2026-12-01 수호)
         const B = $('chBasic'); BASIC.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.title = c; b.style.cssText = 'height:22px;border:1px solid #bbb;border-radius:4px;padding:0;background:' + c; b.addEventListener('click', () => setC2(c)); B.appendChild(b); });
         let drawn = false;
         const draw = () => { if (drawn) return; drawn = true; const x = CV.getContext('2d', { willReadFrequently: true }), W = CV.width, H = CV.height;

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-01 19:50">
+<meta name="sooho-upgrade" content="2026-12-01 19:55">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -1843,6 +1843,8 @@ function voteChords(all){
 // 한 줄(악보 한 단)의 코드명·가사를 읽어서 글자 명령으로 바꾼다
 /* 'Intro'·'A' 같은 구간 상자: 안의 글자를 읽어서 깨끗한 상자와 글자로 새로 그린다 (못 읽으면 원본 그대로) */
 function readSecBoxes(a){
+  /* 네모 안의 글자(리허설 마크·구간 이름)는 읽지 않는다 (2026-12-01 수호: 「네모 안의 영어를 모두 인식하지 말자, 모든 프로그램에」) — 원본 그림 그대로 둔다 */
+  return Promise.resolve();
   var L=(a.secBoxes||[]); if(!L.length) return Promise.resolve();
   var NAMES=/^(intro|outro|verse|chorus|bridge|solo|interlude|pre-?chorus|coda|fill|ending|break|riff|[a-h]\d?|\d{1,2})$/i;
   return ocrReady().then(function(w){
@@ -3019,7 +3021,7 @@ function redrawAllAsync(rows,onStep,onAna){
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
 <script src="aihelp.js?v=4"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=32"></script>
+<script src="tabscan.js?v=33"></script>
 <script src="stems.js?v=2"></script>
 <script>
 (function(){
@@ -4820,7 +4822,7 @@ function scHeaderEnd(a,b,w,h){
       if(a){if(a.del)t.deleted=true;else t.value=a.value;t.confirmed=true;t.qAsked=true;return;}
       if(t.confirmed)return;
       if(t.kind==='lyric'&&t.value&&!t.lyFixed){var f=(L.lyricRecall&&L.lyricRecall(t.value))||L.lyricFix(t.value);   /* 1번에서 고쳐 준 같은 글이면 그 답(lyricRecall) */if(f!==t.value){t.lyOrig=t.value;t.value=f;}t.lyFixed=true;}
-      if((t.kind==='chord'||t.section)&&!t.value){try{var c=chordZ(q,t.box),m=L.match(c.z,c.r,t.section?'S:':'C:');if(m&&(m.score>=.95||(m.score>=.93&&m.margin>=.03))){if(m.label===L.DEL)t.deleted=true;else{t.value=m.label;t.learned=true;}}}catch(e){}}
+      if((t.kind==='chord'&&!t.section)&&!t.value){try{var c=chordZ(q,t.box),m=L.match(c.z,c.r,t.section?'S:':'C:');if(m&&(m.score>=.95||(m.score>=.93&&m.margin>=.03))){if(m.label===L.DEL)t.deleted=true;else{t.value=m.label;t.learned=true;}}}catch(e){}}
       // 가사 칸: 전에 확정한 답이 있으면 그대로 (다시 묻지 않음)
       if(t.kind==='lyric'&&!t.section){if(t.raw==null)t.raw=t.lyOrig||t.value||'';var recalled=t.raw&&L.lyricRecall(t.raw);if(recalled&&String(t.raw).replace(/\s+/g,'').length>=2){t.value=recalled;t.confirmed=true;t.qAsked=true;t.learned=true;}}
     });q.model.texts=q.model.texts.filter(function(t){return !t.deleted;});});
@@ -4859,7 +4861,7 @@ function scHeaderEnd(a,b,w,h){
         l.ts.forEach(function(t){t.qAsked=true;t.confirmed=true;t.fromSong=true;});n++;
       });
       if(chd.length)m.texts.slice().forEach(function(t){
-        if(!(t.kind==='chord'||t.section)||t.confirmed)return;
+        if(!(t.kind==='chord'&&!t.section)||t.confirmed)return;
         var cx=(t.box[0]+t.box[2])/2/m.w,cy=(t.box[1]+t.box[3])/2/m.h,e=null;
         for(var k=chd.length-1;k>=0;k--){var c=chd[k];if(c.row===i+1&&c.cx!=null&&Math.abs(c.cx-cx)<.02&&Math.abs(c.cy-cy)<.05){e=c;break;}}
         if(!e)return;n++;
@@ -4867,7 +4869,7 @@ function scHeaderEnd(a,b,w,h){
       });
       // 예전 기록(위치 없이 줄 번호만 있는 것): 그 줄의 빈 글자 수와 기록 수가 같으면 같은 순서로 채움
       var old=chd.filter(function(c){return c.row===i+1&&c.cx==null;});
-      if(old.length){var open=m.texts.filter(function(t){return (t.kind==='chord'||t.section)&&!t.value;});
+      if(old.length){var open=m.texts.filter(function(t){return (t.kind==='chord'&&!t.section)&&!t.value;});
         if(open.length===old.length)open.forEach(function(t,j){n++;if(old[j].v==='(del)')m.texts=m.texts.filter(function(x){return x!==t;});else{t.value=old[j].v;t.confirmed=true;}});}
     });
     return n;
@@ -4905,7 +4907,7 @@ function scHeaderEnd(a,b,w,h){
         var ts=s.header&&s.header.time;if(ts&&(!ts.n||!ts.d))out.push({type:'time',q:q,i:i,s:s,t:ts});
       });
       if(m.tempo&&!m.tempo.value)out.push({type:'tempo',q:q,i:i,t:m.tempo});
-      m.texts.forEach(function(t){if((t.kind==='chord'||t.section)&&!t.value)out.push({type:'chord',q:q,i:i,t:t});else if(ambig&&t.kind==='chord'&&t.value&&!t.confirmed&&!t.amAsked)out.push({type:'chord',q:q,i:i,t:t,ambig:true});});
+      m.texts.forEach(function(t){if((t.kind==='chord'&&!t.section)&&!t.value)out.push({type:'chord',q:q,i:i,t:t});else if(ambig&&t.kind==='chord'&&t.value&&!t.confirmed&&!t.amAsked)out.push({type:'chord',q:q,i:i,t:t,ambig:true});});
       // 가사: 줄마다 무조건 (같은 높이끼리 한 줄)
       var lines=lyricLines(m);
       if(!noLyric)lines.forEach(function(l){if(all||l.ts.some(function(t){return !t.qAsked;}))out.push({type:'lyric',q:q,i:i,ts:l.ts});});

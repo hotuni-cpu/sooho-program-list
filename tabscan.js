@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.44';
+    const b = base(), v = '?v=4.4.45';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
@@ -191,7 +191,10 @@
         const inStaff = d => d.y >= s.top - G * .3 && d.y <= s.bot + G * .3;
         const digits = (m.digits || []).filter(d => !d.ignored && !d.reject && !d.merged && inStaff(d) && /^(\d{1,2}|X)$/.test(String(d.label)));
         const rests = (m.rests || []).filter(r => { const y = (r.box[1] + r.box[3]) / 2; return y >= s.top - G && y <= s.bot + G; });
-        const chords = (m.texts || []).filter(t => t.kind === 'chord' && (t.value || t.guess) && t.box[3] <= s.top + G * .2 && t.box[3] >= s.top - G * 4.5);
+        const chords = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && (t.value || t.guess) &&
+          /* 줄 맨 앞(4선 시작 바로 옆)의 글자는 마디 번호다 — 「39」를 「B9」로 읽어 코드로 넣던 실수 (2026-12-01, 퇴사할게여 39·87·95·101마디) */
+          !(t.box[0] < s.x0 + G * .8 && t.box[2] < s.x0 + G * 2.2) && !/^\d+$/.test(String(t.value || t.guess)) &&   /* 네모 안 글자(리허설 마크 A·B·E…)는 코드로 읽지 않음 (2026-12-01 수호: 「네모 안의 영어를 모두 인식하지 말자」) */
+          t.box[3] <= s.top + G * .2 && t.box[3] >= s.top - G * 4.5);
         const rh = s.rhythm || { stems: [], beams: [], flags: [] };
         // 계이름을 쓸 높이: 줄 아래로 내려간 기둥·빔 끝 중 가장 낮은 곳 (가사가 없는 박용)
         let low = s.bot;
@@ -753,5 +756,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.44', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.45', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

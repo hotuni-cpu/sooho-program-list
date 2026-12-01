@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 18:10">
+  <meta name="sooho-upgrade" content="2026-12-01 18:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -992,6 +992,11 @@ body { font-size: 13px; }
       <input type="range" id="rngLyric" min="80" max="300" step="10" value="160">
       <output class="val" id="outLyric" for="rngLyric">160%</output>
     </div>
+    <div class="row" id="solfaRow">
+      <label for="rngSolfa">계이름 크기</label>
+      <input type="range" id="rngSolfa" min="50" max="200" step="10" value="100">
+      <output class="val" id="outSolfa" for="rngSolfa">100%</output>
+    </div>
     <div class="row">
       <label for="selBars">한 줄에 마디</label>
       <select id="selBars">
@@ -1671,7 +1676,7 @@ body { font-size: 13px; }
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
-<script src="aihelp.js?v=2"></script>
+<script src="aihelp.js?v=4"></script>
 <script src="tabgp.js?v=12"></script>
 <script src="tabscan.js?v=29"></script>
 <script src="stems.js?v=2"></script>
@@ -2655,6 +2660,8 @@ const GPV_BOOST = (() => {
   function headScale() { try { const v = +localStorage.getItem('gpv.headScale'); return v >= 0.6 && v <= 2 ? v : 1; } catch (e) { return 1; } }
   const isHeadGlyph = t => { if (typeof t !== 'string' || t.length !== 1) return false; const c = t.charCodeAt(0); return (c >= 0xE0A0 && c <= 0xE0AF) || (c >= 0xE0D9 && c <= 0xE0DD) || (c >= 0xE0F5 && c <= 0xE0F6); };
   function lyColor() { try { const v = localStorage.getItem('gpv.lyColor'); return /^#[0-9a-f]{6}$/i.test(v || '') ? v : ''; } catch (e) { return ''; } }
+  /* 계이름 크기 (2026-12-01 수호 요청): 가사 크기와 따로, 빨간 계이름 글자만 키우거나 줄인다. 가사 크기 기준 50~200% */
+  function solfaScale() { try { const v = +localStorage.getItem('gpv.solfaSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
   function lyScale() { try { const v = +localStorage.getItem('gpv.lyScale'); return v >= 0.5 && v <= 3 ? v : 1; } catch (e) { return 1; } }
   const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
   const SOLFA_F = ['도', '레b', '레', '미b', '미', '파', '솔b', '솔', '라b', '라', '시b', '시'];
@@ -2725,7 +2732,7 @@ const GPV_BOOST = (() => {
     const orig = C.prototype.fillText; C.prototype.__solfa = true;
     C.prototype.fillText = function (t, x, y, w) {
       if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
-        const fs = this.fillStyle, ft = this.font; this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft;
+        const fs = this.fillStyle, ft = this.font, sk = solfaScale(); this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft; if (sk !== 1) { let bz = 12; this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => { bz = +n; return (n * sk).toFixed(2) + 'px'; }); if (sk > 1) y -= (sk - 1) * bz * 0.55; }   // 커지면 아래 가사와 겹치지 않게 위로
         try { return w === undefined ? orig.call(this, t.slice(1), x, y) : orig.call(this, t.slice(1), x, y, w); } finally { this.fillStyle = fs; this.font = ft; }
       }
       if (isHeadGlyph(t)) {
@@ -2802,7 +2809,7 @@ const GPV_BOOST = (() => {
     });
   }
   (function solfaPaint() {
-    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; } else if (t.textContent.charAt(0) === LY_MARK) { t.dataset.ly = '1'; lyDeclumpSoon(); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyScale(); t.textContent = pz.txt; if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } if (k !== 1) { const fz = parseFloat(getComputedStyle(t).fontSize) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px'; } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); };
+    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; const sk = solfaScale(); if (!t.dataset.fz) t.dataset.fz = String(parseFloat(getComputedStyle(t).fontSize) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0))); } else if (t.textContent.charAt(0) === LY_MARK) { t.dataset.ly = '1'; lyDeclumpSoon(); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyScale(); t.textContent = pz.txt; if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } if (k !== 1) { const fz = parseFloat(getComputedStyle(t).fontSize) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px'; } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); };
     const start = () => {
       const host = document.getElementById('at'); if (!host) return;
       new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(nd => { if (nd.nodeType === 1) { if (nd.tagName && nd.tagName.toLowerCase() === 'text') paint(nd.parentNode || nd); else paint(nd); } }))).observe(host, { childList: true, subtree: true });
@@ -8820,6 +8827,13 @@ const GPV_BOOST = (() => {
       savePos();
       toast(chkLite.checked ? '가볍게 실행으로 다시 불러와요…' : '보통 실행으로 다시 불러와요…');
       setTimeout(() => location.reload(), 400);
+    });
+    $('rngSolfa').value = String(Math.round(solfaScale() * 100)); $('outSolfa').textContent = $('rngSolfa').value + '%';
+    $('rngSolfa').addEventListener('input', () => { $('outSolfa').textContent = $('rngSolfa').value + '%'; });
+    $('rngSolfa').addEventListener('change', () => {
+      try { localStorage.setItem('gpv.solfaSize', String(Number($('rngSolfa').value) / 100)); } catch (e) { /* ignore */ }
+      if (S.mode === 'doc') { toast('계이름 크기는 기타프로 악보에서만 바뀌어요.', 4000); return; }
+      if (S.api) { S.layoutReady = false; S.fitPasses = 0; S.api.render(); }
     });
     $('rngLyric').value = String(Math.round(lyricSize() * 100)); $('outLyric').textContent = $('rngLyric').value + '%';
     $('rngLyric').addEventListener('input', () => { $('outLyric').textContent = $('rngLyric').value + '%'; });

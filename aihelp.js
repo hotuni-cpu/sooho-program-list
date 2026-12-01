@@ -78,12 +78,22 @@
     } catch (e) { return null; }
   }
   const FIXES = {};             // 지문 -> {digits:[{x,y,label}]} (x,y 는 그림 폭·높이에 대한 비율)
+  /* db 문서 이름은 200바이트까지인데 지문은 260자라 저장이 통째로 실패했음(2026-11-30 journal ai-error 78건).
+     16진수 3자리를 글자 2개로 줄인 이름(약 178자)으로 저장하고, 문서 안 fp 에 원래 지문을 적는다. */
+  function fixDocId(fp) {
+    fp = String(fp); const m = /^(f\d+-)([0-9a-f]+)$/.exec(fp);
+    if (!m) return fp.replace(/[^A-Za-z0-9_\-.~:@+]/g, '').slice(0, 190) || 'x';
+    if (fp.length <= 190) return fp;
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', h = m[2]; let s = '';
+    for (let i = 0; i < h.length; i += 3) { const v = parseInt((h.substr(i, 3) + '00').slice(0, 3), 16); s += A[v >> 6] + A[v & 63]; }
+    return m[1] + 'b' + s;
+  }
   let fixesP = null;
   function loadFixes() {
     if (fixesP) return fixesP;
     const fromFile = (typeof fetch === 'function' ? fetch((root.TabScan && document.querySelector('script[src*="aihelp.js"]') ? document.querySelector('script[src*="aihelp.js"]').src.replace(/aihelp\.js.*$/, '') : '') + 'learned-fixes.json', { cache: 'no-cache' })
       .then(r => r.ok ? r.json() : null).then(j => { if (j && j.fixes) Object.keys(j.fixes).forEach(k => { FIXES[k] = j.fixes[k]; }); }).catch(() => {}) : Promise.resolve());
-    fixesP = fromFile.then(() => init()).then(() => S.db ? S.db.collection('fixes').get().then(sn => sn.docs.forEach(d => { const v = d.data && d.data(); if (v && v.digits) FIXES[d.id] = v; })).catch(() => {}) : null);
+    fixesP = fromFile.then(() => init()).then(() => S.db ? S.db.collection('fixes').get().then(sn => sn.docs.forEach(d => { const v = d.data && d.data(); if (v && v.digits) FIXES[v.fp || d.id] = v; })).catch(() => {}) : null);
     return fixesP;
   }
   /* 같은 파일이면 전에 고친 답을 그 자리 숫자에 그대로 넣음. 넣은 개수 */
@@ -101,10 +111,15 @@
   }
   function saveFix(fp, list) {
     if (!fp || !list.length) return Promise.resolve();
-    const cur = FIXES[fp] || { digits: [] };
+    /* db·학습 파일에서 읽어 온 답은 바꿀 수 없는(얼어 있는) 객체일 수 있다 — 그대로 고치면 「object is not extensible」로
+       비교·질문이 끊겼음(2026-11-30~12-01 journal ai-error 39건). 복사본을 만들어 합친다. */
+    const old = FIXES[fp], cur = Object.assign({}, old || {}, { digits: old && Array.isArray(old.digits) ? old.digits.map(o => Object.assign({}, o)) : [] });
     list.forEach(q => { const i = cur.digits.findIndex(o => Math.abs(o.x - q.x) < .004 && Math.abs(o.y - q.y) < .004); if (i >= 0) cur.digits[i] = q; else cur.digits.push(q); });
-    cur.t = now(); cur.by = 'Claude 검사'; FIXES[fp] = cur;
-    return S.db && S.owner ? S.db.doc('fixes/' + fp).set(cur).catch(() => {}) : Promise.resolve();
+    cur.t = now(); cur.by = 'Claude 검사'; cur.fp = fp; FIXES[fp] = cur;
+    if (!(S.db && S.owner)) return Promise.resolve();
+    // 저장이 안 되더라도 비교·기록(ai-compare)은 끝까지 가게 한다
+    try { return S.db.doc('fixes/' + fixDocId(fp)).set(cur).catch(e => { record('ai-error', { what: 'save-fix', message: String(e && e.message || e) }); }); }
+    catch (e) { record('ai-error', { what: 'save-fix', message: String(e && e.message || e) }); return Promise.resolve(); }
   }
 
   // ---------- 곡 메모 (수호의 요청·알림) ----------
@@ -537,7 +552,7 @@
     return box;
   }
 
-  root.AIHelp = { init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

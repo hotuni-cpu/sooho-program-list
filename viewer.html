@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 18:30">
+  <meta name="sooho-upgrade" content="2026-12-01 18:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -655,6 +655,16 @@ input[type=range] { accent-color: var(--ink); width: 140px; min-height: 32px; }
 .tfx-row { display: grid; grid-template-columns: 96px 1fr 52px; gap: 8px; align-items: center; font-size: 13.5px; }
 .tfx-row input[type=range] { width: 100%; }
 .tfx-row output { text-align: right; font-family: var(--font-num); font-size: 13px; }
+.veq { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; padding: 2px 0; }
+.veq-col { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.veq-col output { font: 600 11.5px var(--font-num); color: var(--ink-2); min-height: 15px; }
+.veq-col.on output { color: #2a9d8f; }
+.veq-col span { font: 600 11px var(--font-num); color: var(--ink-2); }
+.veq-tr { position: relative; width: 26px; height: 140px; border-radius: 13px; background: var(--chrome-2); touch-action: none; cursor: ns-resize; }
+.veq-tr:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.veq-zero { position: absolute; left: 3px; right: 3px; top: 50%; height: 1px; background: var(--ink-2); opacity: .5; }
+.veq-fill { position: absolute; left: 9px; right: 9px; background: #2a9d8f; border-radius: 4px; }
+.veq-knob { position: absolute; left: 0; width: 26px; height: 14px; margin-top: -7px; border-radius: 7px; background: #fff; border: 2px solid #2a9d8f; box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: none; }
 .tfx-capo { display: flex; align-items: center; gap: 10px; justify-content: center; }
 .tfx-capo output { min-width: 110px; text-align: center; font-weight: 700; }
 .track-body { display: grid; grid-template-columns: 1fr 120px; gap: 10px; align-items: center; }
@@ -1841,17 +1851,17 @@ const GPV_BOOST = (() => {
     }
     function bq(type, f, db, sr) {   // RBJ 쿡북
       var A = Math.pow(10, db / 40), w = 2 * Math.PI * f / sr, cs = Math.cos(w), sn = Math.sin(w), b0, b1, b2, a0, a1, a2;
-      if (type === 'peak') { var al = sn / (2 * 0.9); b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A; }
+      if (type === 'peak') { var al = sn / (2 * 1.4); b0 = 1 + al * A; b1 = -2 * cs; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cs; a2 = 1 - al / A; }
       else { var S = 1, al2 = sn / 2 * Math.sqrt((A + 1 / A) * (1 / S - 1) + 2), sq = 2 * Math.sqrt(A) * al2;
         if (type === 'low') { b0 = A * ((A + 1) - (A - 1) * cs + sq); b1 = 2 * A * ((A - 1) - (A + 1) * cs); b2 = A * ((A + 1) - (A - 1) * cs - sq); a0 = (A + 1) + (A - 1) * cs + sq; a1 = -2 * ((A - 1) + (A + 1) * cs); a2 = (A + 1) + (A - 1) * cs - sq; }
         else { b0 = A * ((A + 1) + (A - 1) * cs + sq); b1 = -2 * A * ((A - 1) + (A + 1) * cs); b2 = A * ((A + 1) + (A - 1) * cs - sq); a0 = (A + 1) - (A - 1) * cs + sq; a1 = 2 * ((A - 1) - (A + 1) * cs); a2 = (A + 1) - (A - 1) * cs - sq; } }
       return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
     }
-    var EQF = [['low', 100], ['peak', 400], ['peak', 2500], ['high', 8000]];
+    var EQF = [['low', 63], ['peak', 125], ['peak', 250], ['peak', 500], ['peak', 1000], ['peak', 2000], ['peak', 4000], ['peak', 8000], ['high', 16000]];   // 9밴드 (2026-12-01 수호: 「EQ 는 세로로, 9개로 나눠」)
     var COMB = [1116, 1188, 1277, 1356], AP = [556, 441];
     function mk(sr) {
       var s = { sr: sr, buf: new Float32Array(0), pk: '', env: 0, eqL: [], eqR: [], dL: new Float32Array(Math.ceil(sr * 1.3)), dR: new Float32Array(Math.ceil(sr * 1.3)), dI: 0, lpL: 0, lpR: 0, cL: [], cR: [], aL: [], aR: [] };
-      for (var q = 0; q < 4; q++) { s.eqL.push({ x1: 0, x2: 0, y1: 0, y2: 0 }); s.eqR.push({ x1: 0, x2: 0, y1: 0, y2: 0 }); }
+      for (var q = 0; q < EQF.length; q++) { s.eqL.push({ x1: 0, x2: 0, y1: 0, y2: 0 }); s.eqR.push({ x1: 0, x2: 0, y1: 0, y2: 0 }); }
       var r = sr / 44100;
       COMB.forEach(function (d) { s.cL.push({ b: new Float32Array(Math.round(d * r)), i: 0, f: 0 }); s.cR.push({ b: new Float32Array(Math.round((d + 23) * r)), i: 0, f: 0 }); });
       AP.forEach(function (d) { s.aL.push({ b: new Float32Array(Math.round(d * r)), i: 0 }); s.aR.push({ b: new Float32Array(Math.round((d + 23) * r)), i: 0 }); });
@@ -1859,8 +1869,8 @@ const GPV_BOOST = (() => {
     }
     function setp(s, p) {
       var k = JSON.stringify(p); if (k === s.pk) return; s.pk = k;
-      var eq = p.eq || [0, 0, 0, 0], sr = s.sr; s.eqOn = eq.some(function (v) { return v; });
-      for (var q = 0; q < 4; q++) { var c = bq(EQF[q][0], EQF[q][1], eq[q] || 0, sr); ['b0', 'b1', 'b2', 'a1', 'a2'].forEach(function (n) { s.eqL[q][n] = c[n]; s.eqR[q][n] = c[n]; }); }
+      var eq = p.eq || [], sr = s.sr; s.eqOn = eq.some(function (v) { return v; });
+      for (var q = 0; q < EQF.length; q++) { var c = bq(EQF[q][0], Math.min(EQF[q][1], sr * 0.45), eq[q] || 0, sr); ['b0', 'b1', 'b2', 'a1', 'a2'].forEach(function (n) { s.eqL[q][n] = c[n]; s.eqR[q][n] = c[n]; }); }
       var cp = (p.comp || 0) / 100; s.cmp = cp > 0; s.thr = -36 * cp; s.ratio = 2 + 6 * cp; s.mk = -s.thr * (1 - 1 / s.ratio) * 0.4; s.atk = Math.exp(-1 / (0.0008 * sr)); s.rel = Math.exp(-1 / (0.12 * sr));
       var dv = (p.drive || 0) / 100; s.drv = dv > 0 ? 1 + 12 * dv : 0; s.drvOut = s.drv ? 1 / Math.sqrt(s.drv) : 1;
       var ds = (p.dist || 0) / 100; s.dst = ds > 0 ? 2 + 60 * ds : 0; s.dstOut = 0.22; s.lpA = 1 - Math.exp(-2 * Math.PI * 4200 / sr);
@@ -1873,7 +1883,7 @@ const GPV_BOOST = (() => {
       for (var k = 0; k < n; k++) {
         iL = mode === 1 ? pos + k : pos + 2 * k; iR = mode === 1 ? pos + n + k : iL + 1;
         L = b[iL]; R = b[iR];
-        if (s.eqOn) for (q = 0; q < 4; q++) {
+        if (s.eqOn) for (q = 0; q < EQF.length; q++) {
           ql = s.eqL[q]; y = ql.b0 * L + ql.b1 * ql.x1 + ql.b2 * ql.x2 - ql.a1 * ql.y1 - ql.a2 * ql.y2; ql.x2 = ql.x1; ql.x1 = L; ql.y2 = ql.y1; ql.y1 = y; L = y;
           qr = s.eqR[q]; y = qr.b0 * R + qr.b1 * qr.x1 + qr.b2 * qr.x2 - qr.a1 * qr.y1 - qr.a2 * qr.y2; qr.x2 = qr.x1; qr.x1 = R; qr.y2 = qr.y1; qr.y1 = y; R = y;
         }
@@ -2625,7 +2635,7 @@ const GPV_BOOST = (() => {
     S.tracks = score.tracks.map(t => ({
       mute: false, solo: false, volume: 1, override: null,
       origProgram: t.playbackInfo.program, origBank: t.playbackInfo.bank,
-      eq: [0, 0, 0, 0], fx: { delay: 0, reverb: 0, drive: 0, dist: 0, comp: 0 }, capo: 0
+      eq: [0, 0, 0, 0, 0, 0, 0, 0, 0], fx: { delay: 0, reverb: 0, drive: 0, dist: 0, comp: 0 }, capo: 0
     }));
     S.tfxOpen = null; tfxLoad();
     S.trackIndex = guessTrack(score);
@@ -8252,7 +8262,7 @@ const GPV_BOOST = (() => {
   }
   function tfxLoad() {
     try { const a = JSON.parse(localStorage.getItem(tfxKey()) || 'null'); if (!Array.isArray(a)) { tfxSync(); return; }
-      a.forEach((o, i) => { const st = S.tracks[i]; if (!st || !o) return; if (Array.isArray(o.eq)) st.eq = o.eq.slice(0, 4).map(v => clamp(+v || 0, -12, 12)); if (o.fx) Object.keys(st.fx).forEach(k => { st.fx[k] = clamp(+o.fx[k] || 0, 0, 100); }); st.capo = clamp(+o.capo || 0, -12, 12); }); } catch (e) { /* 무시 */ }
+      a.forEach((o, i) => { const st = S.tracks[i]; if (!st || !o) return; if (Array.isArray(o.eq) && o.eq.length === 9) st.eq = o.eq.map(v => clamp(+v || 0, -12, 12)); /* 예전 4밴드 기억은 버림 */ if (o.fx) Object.keys(st.fx).forEach(k => { st.fx[k] = clamp(+o.fx[k] || 0, 0, 100); }); st.capo = clamp(+o.capo || 0, -12, 12); }); } catch (e) { /* 무시 */ }
     tfxSync();
   }
 
@@ -8545,9 +8555,33 @@ const GPV_BOOST = (() => {
       r.appendChild(n); r.appendChild(v); r.appendChild(o); pane.appendChild(r);
     };
     if (kind === 'eq') {
-      const B = [['저음 · 100Hz', 0], ['중저음 · 400Hz', 1], ['중고음 · 2.5kHz', 2], ['고음 · 8kHz', 3]];
-      B.forEach(([lb, q]) => slider(lb, () => st.eq[q], x => { st.eq[q] = x; }, -12, 12, 1, x => (x > 0 ? '+' : '') + x + 'dB'));
-      reset.addEventListener('click', () => { st.eq = [0, 0, 0, 0]; changed(true); renderMixer(); });
+      /* 세로 막대 9개 (그래픽 EQ). 손가락으로 위아래로 끌거나 눌러서 조절, 두 번 누르면 0. 키보드 ↑↓ */
+      const F = ['63', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
+      const box = document.createElement('div'); box.className = 'veq';
+      F.forEach((fl, q) => {
+        const col = document.createElement('div'); col.className = 'veq-col';
+        const val = document.createElement('output'); const tr = document.createElement('div'); tr.className = 'veq-tr'; tr.tabIndex = 0;
+        tr.setAttribute('role', 'slider'); tr.setAttribute('aria-orientation', 'vertical'); tr.setAttribute('aria-valuemin', '-12'); tr.setAttribute('aria-valuemax', '12'); tr.setAttribute('aria-label', '트랙 ' + (i + 1) + ' EQ ' + fl + 'Hz');
+        const fill = document.createElement('div'); fill.className = 'veq-fill'; const knob = document.createElement('div'); knob.className = 'veq-knob';
+        const zero = document.createElement('div'); zero.className = 'veq-zero';
+        tr.appendChild(zero); tr.appendChild(fill); tr.appendChild(knob);
+        const lab = document.createElement('span'); lab.textContent = fl;
+        const show = () => { const v = st.eq[q], y = (12 - v) / 24 * 100; knob.style.top = y + '%'; fill.style.top = Math.min(y, 50) + '%'; fill.style.height = Math.abs(y - 50) + '%'; val.textContent = (v > 0 ? '+' : '') + v; tr.setAttribute('aria-valuenow', String(v)); col.classList.toggle('on', v !== 0); };
+        const setV = (v, fin) => { v = clamp(Math.round(v), -12, 12); if (v === st.eq[q] && !fin) return; st.eq[q] = v; show(); changed(!!fin); };
+        const fromY = e => { const r = tr.getBoundingClientRect(); return 12 - clamp((e.clientY - r.top) / r.height, 0, 1) * 24; };
+        let drag = false;
+        tr.addEventListener('pointerdown', e => { drag = true; try { tr.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } setV(fromY(e)); e.preventDefault(); });
+        tr.addEventListener('pointermove', e => { if (drag) setV(fromY(e)); });
+        const end = () => { if (!drag) return; drag = false; changed(true); const ch = ms0(); if (ch) ch.setAttribute('aria-pressed', String(st.eq.some(v => v))); };
+        tr.addEventListener('pointerup', end); tr.addEventListener('pointercancel', end);
+        tr.addEventListener('dblclick', () => setV(0, true));
+        tr.addEventListener('keydown', e => { if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { setV(st.eq[q] + 1, true); e.preventDefault(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { setV(st.eq[q] - 1, true); e.preventDefault(); } else if (e.key === '0') setV(0, true); });
+        col.appendChild(val); col.appendChild(tr); col.appendChild(lab); box.appendChild(col); show();
+      });
+      const ms0 = () => pane.parentNode && pane.parentNode.querySelector('.chip-fx[data-k="eq"]');
+      pane.appendChild(box);
+      const h = document.createElement('p'); h.className = 'hint'; h.textContent = '막대를 위아래로 끌어 ±12dB. 두 번 누르면 0. 숫자는 Hz(소리 높이), 왼쪽이 저음.'; pane.appendChild(h);
+      reset.addEventListener('click', () => { st.eq = [0, 0, 0, 0, 0, 0, 0, 0, 0]; changed(true); renderMixer(); });
     } else if (kind === 'fx') {
       [['딜레이', 'delay'], ['리버브', 'reverb'], ['드라이브', 'drive'], ['디스토션', 'dist'], ['컴프', 'comp']].forEach(([lb, k]) => slider(lb, () => st.fx[k], x => { st.fx[k] = x; }, 0, 100, 5, x => x ? x + '%' : '끔'));
       reset.addEventListener('click', () => { Object.keys(st.fx).forEach(k => { st.fx[k] = 0; }); changed(true); renderMixer(); });
@@ -10504,6 +10538,9 @@ const GPV_BOOST = (() => {
     const segMark = () => { document.querySelectorAll('#stavesSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.prof === el.selProfile.value))); };
     document.querySelectorAll('#stavesSeg button').forEach(b => b.addEventListener('click', () => { el.selProfile.value = b.dataset.prof; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); segMark(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } }));
     el.selProfile.addEventListener('change', segMark); $('btnView').addEventListener('click', segMark); segMark();
+    /* 악보 보기(표기)를 기억해 두었다가 다시 켤 때 그대로 (2026-12-01 수호: 「악보 보기 옵션도 새로 시작하면 기억하게」) */
+    el.selProfile.addEventListener('change', () => { try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } });
+    try { const sv = localStorage.getItem('gpv.staves'); if (sv && ['default', 'scoretab', 'tab', 'score'].indexOf(sv) >= 0 && sv !== el.selProfile.value) { el.selProfile.value = sv; el.selProfile.dispatchEvent(new Event('change')); } } catch (e) { /* 무시 */ }
     setupDrive();
     setupLibrary();
     setupMicFollow();

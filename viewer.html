@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 18:59">
+  <meta name="sooho-upgrade" content="2026-12-01 19:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -2137,7 +2137,7 @@ const GPV_BOOST = (() => {
     api.scoreLoaded.on(onScoreLoaded);
     api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); });
     api.postRenderFinished.on(onLayoutReady);
-    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO) return; const had = !!TIE_PROTO + !!TAB_PROTO; if (tieFindProto() && (!!TIE_PROTO + !!TAB_PROTO) > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
+    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
@@ -2741,11 +2741,11 @@ const GPV_BOOST = (() => {
      같은 숫자로·하얗게일 때는 이은 음을 잠깐 보통 음처럼 계산해 숫자를 만든다. 하얗게는 그 숫자를 색 투명(알파 0)으로 칠해 줄만 끊긴 자리를 남긴다.
      투명하게는 마디 첫 박에 나오던 「(7)」도 지운다. 글리프 종류는 alphaTab 이 밖으로 내놓지 않아, 한 번 그린 뒤 그림 나무에서 찾아 고친다. */
   const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'same' || v === 'white' ? v : 'clear'; } catch (e) { return 'clear'; } };
-  let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null;
+  let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null;
   const stemInNow = () => { try { const v = localStorage.getItem('gpv.stemIn'); return v === 'half' || v === 'none' ? v : 'full'; } catch (e) { return 'full'; } };
   function tieFindProto() {
-    if (TIE_PROTO && TAB_PROTO) return true;
-    if ((tieFindProto.n = (tieFindProto.n || 0) + 1) > 4) return !!TIE_PROTO;   // 타브가 없는 악보에서 계속 찾지 않게
+    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO) return true;
+    /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음) */
     try {
       const root = S.api && S.api.renderer; if (!root) return false;
       const seen = new Set(), stack = [root]; let steps = 0;
@@ -2753,7 +2753,9 @@ const GPV_BOOST = (() => {
         const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
         if (!TIE_PROTO && Object.prototype.hasOwnProperty.call(o, 'noteStringWidth')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'doLayout')) pr = Object.getPrototypeOf(pr); if (pr) TIE_PROTO = pr; }
         if (!TAB_PROTO && Object.prototype.hasOwnProperty.call(o, 'showTiedNotes')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'paintBeamingStem')) pr = Object.getPrototypeOf(pr); if (pr) TAB_PROTO = pr; }
-        if (TIE_PROTO && TAB_PROTO) break;
+        if (!REST_PROTO && o.restGlyph && typeof o.restGlyph === 'object' && 'symbol' in o.restGlyph && Object.prototype.hasOwnProperty.call(o, 'noteNumbers')) REST_PROTO = Object.getPrototypeOf(o.restGlyph);
+        if (!TTIE_PROTO && o.startNote && o.constructor && typeof o.constructor.getBeamDirectionForNote === 'function') { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'caclculateEndY')) pr = Object.getPrototypeOf(pr); TTIE_PROTO = Object.getPrototypeOf(o); }
+        if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO) break;
         if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || o instanceof Node) continue;
         if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
         if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
@@ -2776,6 +2778,25 @@ const GPV_BOOST = (() => {
           const top = m === 'none' ? Math.max(topY, low) : (topY < low ? topY + (low - topY) / 2 : topY);
           if (bottomY > top) canvas.fillRect(x, top, this.smuflMetrics.stemThickness, bottomY - top);
         } catch (e) { return P0.apply(this, arguments); }
+      };
+    }
+    if (REST_PROTO && !REST_PROTO.__gpvRest) {
+      /* 타브 쉼표는 가운데가 타브 줄 한가운데에 오게 (2026-12-01 수호: 「쉼표는 중앙이 가운데 있어야 해」). alphaTab 은 가운데 근처 줄에 글자 기준점을 둬서 위로 치우쳤다 */
+      REST_PROTO.__gpvRest = 1; const R0 = REST_PROTO.paint;
+      REST_PROTO.paint = function (cx, cy, canvas) {
+        try { const r = this.renderer, n = r.bar.staff.tuning.length, mid = (r.getLineY(0) + r.getLineY(n - 1)) / 2, sc = this.glyphScale || 1, top = (r.smuflMetrics.glyphTop.get(this.symbol) || 0) * sc;
+          this.offsetY = 0; const h = this.height || (r.smuflMetrics.glyphHeights.get(this.symbol) || 0) * sc; this.offsetY = mid - (this.y - top + h / 2); } catch (e) { /* 무시 */ }
+        return R0.call(this, cx, cy, canvas);
+      };
+    }
+    if (TTIE_PROTO && !TTIE_PROTO.__gpvTie) {
+      /* 같은 음 붙임줄은 끝 숫자가 있으나 없으나 양 끝 높이를 같게 (2026-12-01 수호: 「숫자가 있으나 없으나 수평이 맞게 같은 기울기로」).
+         숫자를 안 그린 이은 음은 높이가 0 이라 끝이 숫자 반만큼 위로 올라가 비스듬했다 → 같은 줄이면 시작 높이에 맞춤 */
+      TTIE_PROTO.__gpvTie = 1; const E0 = TTIE_PROTO.caclculateEndY;
+      TTIE_PROTO.caclculateEndY = function () {
+        const e = E0.apply(this, arguments);
+        try { if (this.startNote && this.endNote && this.startNote.string === this.endNote.string) { const st = this.calculateStartY(), lim = (this.renderer && this.renderer.lineSpacing) || 10; if (Math.abs(e - st) < lim * 0.95) return st; } } catch (x) { /* 무시 */ }
+        return e;
       };
     }
     if (!TIE_PROTO || TIE_PROTO.__gpvTie) return !!TIE_PROTO;

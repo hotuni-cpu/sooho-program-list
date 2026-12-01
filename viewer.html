@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 19:28">
+  <meta name="sooho-upgrade" content="2026-12-01 19:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1003,6 +1003,8 @@ body { font-size: 13px; }
         <button type="button" data-si="none" title="타브 맨 아랫줄 밑에서부터만">침범 안 함</button>
       </div>
       <div class="row"><label for="rngGap">타브 숫자 음표 간 거리</label><input type="range" id="rngGap" min="0" max="12" step="1"><output class="val" id="outGap">3</output></div>
+      <p class="section-label" style="margin-top:6px">타브 숫자 굵기</p>
+      <div class="seg-ctl" data-pref="gpv.tabWeight"><button type="button" data-v="normal">보통</button><button type="button" data-v="bold">굵게</button><button type="button" data-v="black">아주 굵게</button></div>
       <p class="section-label" style="margin-top:6px">타브 꼬리 방향</p>
       <div class="seg-ctl" data-pref="gpv.tabStemDir"><button type="button" data-v="down">아래로</button><button type="button" data-v="up">위로</button></div>
       <p class="section-label" style="margin-top:6px">점음표의 점</p>
@@ -2132,7 +2134,7 @@ const GPV_BOOST = (() => {
     // 그릴 때마다 가사 줄 자리(타브만 볼 때는 타브 아래)를 맞춘다
     ['render', 'renderScore', 'renderTracks'].forEach(k => { const f0 = api[k]; if (typeof f0 !== 'function') return; api[k] = function (a0, a1) { try { if (k === 'renderScore') lyPlace(a0, a1 && a1.length ? a1[0] : undefined); else lyPlace(); } catch (e) { /* 무시 */ } try { tieLook(k === 'renderScore' ? a0 : S.score); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
     applyLyricSize(lyricSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ }   // 가사 크기
-    if (noteSize() !== 1) { applyNoteSize(noteSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ } }   // 기억해 둔 음표 크기
+    if (noteSize() !== 1 || tabWeight() !== 'normal') { applyNoteSize(noteSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ } }   // 기억해 둔 음표 크기
 
     // Load the embedded sound font whenever a synthesizer player becomes ready.
     const wrapper = api.player;
@@ -2741,6 +2743,7 @@ const GPV_BOOST = (() => {
   const tab2Rhythm = () => pref('gpv.tab2Rhythm', ['on', 'off'], 'off');
   const tabStemDir = () => pref('gpv.tabStemDir', ['down', 'up'], 'down');
   const dotAt = () => pref('gpv.dotAt', ['stem', 'number'], 'stem');
+  const tabWeight = () => pref('gpv.tabWeight', ['normal', 'bold', 'black'], 'normal');
   const stemGap = () => { try { const v = +localStorage.getItem('gpv.stemGap'); return v >= 0 && v <= 12 ? v : 3; } catch (e) { return 3; } };
   function rhythmApply(settings, prof) {
     const tabOnly = prof === 'tab';
@@ -2841,6 +2844,8 @@ const GPV_BOOST = (() => {
       };
     }
     if (!TIE_PROTO || TIE_PROTO.__gpvTie) return !!TIE_PROTO;
+    /* 아주 굵게: Arial Black 이 없는 기기(태블릿 등)에서도 더 굵어 보이게, 굵은 숫자를 옆으로 조금 비켜 한 번 더 찍는다 */
+    const PT0 = TIE_PROTO.paint; if (PT0) TIE_PROTO.paint = function (cx, cy, canvas) { PT0.call(this, cx, cy, canvas); if (tabWeight() === 'black' && !this.isEmpty) { try { const d = Math.max(0.5, ((this.renderer && this.renderer.resources && this.renderer.resources.tablatureFont.size) || 12) * 0.05); PT0.call(this, cx + d, cy, canvas); } catch (e) { /* 무시 */ } } };
     const L0 = TIE_PROTO.doLayout; TIE_PROTO.__gpvTie = 1;
     TIE_PROTO.doLayout = function () {
       if (!TIE_NK) for (const k in this) { try { if (this[k] instanceof AT.model.Note) { TIE_NK = k; break; } } catch (e) { /* 무시 */ } }
@@ -6684,7 +6689,10 @@ const GPV_BOOST = (() => {
       const res = api.settings.display.resources, phone = window.GPV_PHONE && window.GPV_PHONE.on;
       res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f);
       const basePx = phone ? 10 / (window.GPV_PHONE.music || 1) : 14;
-      res.tablatureFont = AT.model.Font.fromJson((basePx * f).toFixed(2) + 'px ' + (phone ? '"Arial Narrow", "Roboto Condensed", Arial, sans-serif' : 'Arial, sans-serif'));
+      /* 타브 숫자 굵기 (2026-12-01 수호: 「타브 숫자 굵기도 바로 조정하자」): 보통 · 굵게 · 아주 굵게(Arial Black, 없으면 굵게) */
+      const tw = tabWeight(), fam = phone ? '"Arial Narrow", "Roboto Condensed", Arial, sans-serif' : 'Arial, sans-serif';
+      res.tablatureFont = AT.model.Font.fromJson((tw === 'normal' ? '' : 'bold ') + (basePx * f).toFixed(2) + 'px ' + (tw === 'black' ? '"Arial Black", ' + fam : fam));
+      try { stemApply(api.settings); } catch (e) { /* 무시 */ }   // 음표 크기를 바꾸면 기둥 길이 기본값이 새로 정해지므로 꼬리 길이 배율을 다시
     } catch (e) { console.warn('음표 크기', e); return; }
     if (render) { S.layoutReady = false; S.fitPasses = 0; api.updateSettings(); api.render(); }
   }
@@ -10721,11 +10729,11 @@ const GPV_BOOST = (() => {
     document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
     siMark();
     /* 바로 조정의 단추 묶음(data-pref)과 거리 막대 */
-    const prefDef = { 'gpv.tabStemDir': tabStemDir, 'gpv.dotAt': dotAt, 'gpv.tab2Rhythm': tab2Rhythm };
+    const prefDef = { 'gpv.tabStemDir': tabStemDir, 'gpv.dotAt': dotAt, 'gpv.tab2Rhythm': tab2Rhythm, 'gpv.tabWeight': tabWeight };
     document.querySelectorAll('#quickBox .seg-ctl[data-pref]').forEach(box => {
       const k = box.dataset.pref, mark = () => { const v = prefDef[k](); box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
       box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem(k, b.dataset.v); } catch (e) { /* 무시 */ } mark();
-        try { if (k === 'gpv.tab2Rhythm') { rhythmApply(S.api.settings, el.selProfile.value); S.api.updateSettings(); } if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
+        try { if (k === 'gpv.tabWeight') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.tab2Rhythm') { rhythmApply(S.api.settings, el.selProfile.value); S.api.updateSettings(); } if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
       mark();
     });
     { const R = $('rngGap'), O = $('outGap'); if (R) { R.value = String(stemGap()); O.textContent = R.value; let t = 0; R.addEventListener('input', () => { O.textContent = R.value; try { localStorage.setItem('gpv.stemGap', R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 200); }); } }

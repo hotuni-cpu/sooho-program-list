@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 05:36">
+  <meta name="sooho-upgrade" content="2026-12-02 06:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -2249,10 +2249,14 @@ const GPV_BOOST = (() => {
     const api = new AT.AlphaTabApi(el.at, settings);
     S.api = api;
     // 그릴 때마다 가사 줄 자리(타브만 볼 때는 타브 아래)를 맞춘다
-    ['render', 'renderScore', 'renderTracks'].forEach(k => { const f0 = api[k]; if (typeof f0 !== 'function') return; api[k] = function (a0, a1) { try { if (k === 'renderScore') lyPlace(a0, a1 && a1.length ? a1[0] : undefined); else lyPlace(); } catch (e) { /* 무시 */ } try { tieLook(k === 'renderScore' ? a0 : S.score); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
+    /* 그리기 한 번으로 (2026-12-02 수호: 「핸드폰에서 악보를 그리는 중이 너무 오래 걸려」): alphaTab 은 글꼴이 다 준비되기 전에 그리라고 하면
+       「글꼴 준비되면 그리기」 약속을 걸어 두고 지우지 않아, 글꼴이 하나 더 들어올 때마다 악보 전체를 또 그렸다(실측: 한 곡 열 때 4번).
+       → 준비 전 요청은 「기다리는 중」 표시만 하고, 준비되는 순간 한 번만 그린다. 그리고 첫 그리기 직전에 부품을 미리 찾아(protoProbe) 그 뒤 다시 그리지 않게 */
+    ['render', 'renderScore', 'renderTracks'].forEach(k => { const f0 = api[k]; if (typeof f0 !== 'function') return; api[k] = function (a0, a1) { if (k === 'render') { try { const uf = this.uiFacade; if (uf && !uf.canRender) { S.renderWait = true; return; } } catch (e) { /* 무시 */ } S.renderWait = false; try { protoProbe(); } catch (e) { /* 무시 */ } } try { if (k === 'renderScore') lyPlace(a0, a1 && a1.length ? a1[0] : undefined); else lyPlace(); } catch (e) { /* 무시 */ } try { tieLook(k === 'renderScore' ? a0 : S.score); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
+    try { const uf = api.uiFacade; if (uf && uf.canRenderChanged) uf.canRenderChanged.on(() => { try { protoProbe(); } catch (e) { /* 무시 */ } if (S.renderWait) { S.renderWait = false; try { api.render(); } catch (e) { /* 무시 */ } } }); } catch (e) { /* 무시 */ }
     applyLyricSize(lyricSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ }   // 가사 크기
-    if (lyricFont() !== 'gothic') lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), true); } catch (e) { /* 무시 */ } });   // 기억한 가사 글꼴
-    wfInit(() => { try { applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), true); } catch (e) { /* 무시 */ } });   // 굵기 엔진용 웹 글꼴
+    if (lyricFont() !== 'gothic') FONT_WAIT.push(new Promise(ok => lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), false); } catch (e) { /* 무시 */ } fontRerender(); ok(); })));   // 기억한 가사 글꼴
+    FONT_WAIT.push(new Promise(ok => wfInit(() => { try { applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); } catch (e) { /* 무시 */ } fontRerender(); }, ok)));   // 굵기 엔진용 웹 글꼴
     { applyNoteSize(noteSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ } }   // 기억해 둔 음표 크기
 
     // Load the embedded sound font whenever a synthesizer player becomes ready.
@@ -2264,7 +2268,7 @@ const GPV_BOOST = (() => {
     }
 
     api.scoreLoaded.on(onScoreLoaded);
-    api.renderStarted.on(() => { el.paper.classList.add('is-rendering');
+    api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); S.renderAt = performance.now();
       /* 설정을 바꿔 다시 그릴 때(같은 악보, 멈춘 상태)는 보던 자리를 그대로 (2026-12-01 수호: 「타브 숫자 크기 조절하는데 왜 악보가 위로 스크롤 되는 거야?」) */
       try { S.keepFrac = (S.score && S.score === S.lastDrawnScore && !S.playing && el.stage.scrollHeight > 0) ? (S.keepFrac != null ? S.keepFrac : el.stage.scrollTop / el.stage.scrollHeight) : null; } catch (e) { S.keepFrac = null; } });
     api.postRenderFinished.on(onLayoutReady);
@@ -2829,7 +2833,24 @@ const GPV_BOOST = (() => {
     try { if (lyAuto(score)) applySolfa(score); } catch (e) { /* 무시 */ }
     collectParenKeep(score);
     busy('악보를 그리는 중…');
-    S.api.renderScore(score, [S.trackIndex]);
+    const tok = S.loadTok = (S.loadTok || 0) + 1;
+    fontGateThen(() => { if (tok === S.loadTok) S.api.renderScore(score, [S.trackIndex]); });
+  }
+  /* 처음 그릴 때는 웹 글꼴(숫자·가사 굵기용 Roboto·Noto, 고른 가사·코드 글꼴)을 잠깐(최대 2.5초) 기다렸다가 한 번에 그린다 (2026-12-02).
+     늦게 오면 다 그린 뒤에 악보 전체를 한 번 더 그려야 해서 휴대폰에서 오래 걸렸다. 한 번 기다린 뒤로는 바로 그림 */
+  const FONT_WAIT = [];
+  function fontGateThen(go) {
+    if (S.fontsSettled || !FONT_WAIT.length) { S.fontsSettled = true; go(); return; }
+    S.fontGate = true; let done = false;
+    const fin = () => { if (done) return; done = true; S.fontGate = false; S.fontsSettled = true; go(); };
+    Promise.all(FONT_WAIT).then(fin, fin); setTimeout(fin, 2500);
+  }
+  /* 글꼴이 늦게 와서 다시 그릴 때: 아직 첫 그리기 전이면 건너뜀(그때 함께 들어감), 여러 글꼴이 잇달아 와도 한 번만 */
+  let fontReT = 0;
+  function fontRerender() {
+    const at = performance.now();   // 글꼴이 들어온 때 — 이 뒤에 시작한 그리기에는 이미 들어가 있다
+    clearTimeout(fontReT);
+    fontReT = setTimeout(() => { try { if (!S.api) return; S.api.updateSettings(); if (!S.score || S.fontGate || S.renderWait || (S.renderAt || 0) > at) return; S.layoutReady = false; S.fitPasses = 0; S.api.render(); } catch (e) { /* 무시 */ } }, 150);
   }
 
   /* ---------- 모든 음표의 멜로디 계이름 (빨간 글씨, 체크했을 때만) ----------
@@ -2929,7 +2950,8 @@ const GPV_BOOST = (() => {
     let v = 0; try { DIGX = DIGX || document.createElement('canvas').getContext('2d'); DIGX.font = font; DIGX.textBaseline = 'alphabetic'; const m = DIGX.measureText('0123456789'); v = ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2; } catch (e) { v = 0; }
     DIGC.set(font, v); return v;
   }
-  function paperColor() { try { return getComputedStyle(document.querySelector('.app') || document.body).getPropertyValue('--paper').trim() || '#fff'; } catch (e) { return '#fff'; } }
+  let PAPER_C = null;   // 한 번 일하는 동안(같은 작업 안)은 같은 값 — 가늘게 깎는 글자마다 화면 계산을 새로 하지 않게
+  function paperColor() { if (PAPER_C) return PAPER_C; try { PAPER_C = getComputedStyle(document.querySelector('.app') || document.body).getPropertyValue('--paper').trim() || '#fff'; } catch (e) { PAPER_C = '#fff'; } setTimeout(() => { PAPER_C = null; }, 0); return PAPER_C; }
   /* 악보에 원본 줄바꿈(줄마다 마디 수)이 있으면 그 목록, 없으면 null */
   function layoutOf(score) { try { const t = score.tracks[0]; const L = (t.systemsLayout && t.systemsLayout.length ? t.systemsLayout : score.systemsLayout) || []; return L.length > 1 || (L.length === 1 && score.masterBars.length <= L[0]) ? L : null; } catch (e) { return null; } }
   function chordFontApply(settings) {
@@ -2973,7 +2995,7 @@ const GPV_BOOST = (() => {
   const WF = { rob: false, noto: false };
   const weightOf = L => L <= 5 ? Math.round(100 + (L - 1) * 75) : Math.min(900, Math.round(400 + (L - 5) * 500 / 15));   // 1→100, 5→400(보통), 20→900 — 덧칠 없이 글꼴 굵기만 (덧칠은 한글 빈 곳을 메워 뭉개짐)
   const wfFont = (ft, w, fam, mark) => { const rest = String(ft).replace(/^\s*(?:(?:bold|normal|italic|\d{3})\s+)+/, ''); return w + ' ' + (mark && rest.indexOf(mark) >= 0 ? rest.replace(mark + ',', mark + ', ' + fam + ',') : rest.replace(/(\d+(?:\.\d+)?px)\s+/, '$1 ' + fam + ', ')); };
-  function wfInit(onReady) {
+  function wfInit(onReady, onSettled) {
     /* 글꼴 목록(CSS)을 다 받은 뒤에 글꼴 파일을 불러 확인한다 — 먼저 확인하면 '없음'으로 끝나 예전 방식으로 그려졌다. 실패하면 5초 뒤 한 번 더 */
     const check = () => {
       const ws = [100, 400, 700, 900];
@@ -2983,10 +3005,11 @@ const GPV_BOOST = (() => {
     };
     try {
       let l = document.querySelector('link[data-webfont="weights"]');
-      const go = () => check().then(ok => { if (!ok) setTimeout(check, 5000); });
-      if (!l) { l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.webfont = 'weights'; l.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@100..900&family=Noto+Sans+KR:wght@100..900&display=swap'; l.onload = go; l.onerror = () => {}; document.head.appendChild(l); }
+      const settle = () => { if (onSettled) { const f = onSettled; onSettled = null; f(); } };
+      const go = () => check().then(ok => { settle(); if (!ok) setTimeout(check, 5000); }, settle);
+      if (!l) { l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.webfont = 'weights'; l.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@100..900&family=Noto+Sans+KR:wght@100..900&display=swap'; l.onload = go; l.onerror = settle; document.head.appendChild(l); }
       else go();
-    } catch (e) { /* 무시 */ }
+    } catch (e) { if (onSettled) onSettled(); }
   }
   /* 굵기 1~20 → 실제 굵은 글꼴(8 이상) + 얇고 각진 덧칠. 둥근 굵은 덧칠은 번져 보였다 (2026-12-01 수호: 「뭔가 번짐 느낌이 난다」) */
   const wBold = L => L >= 8;
@@ -2996,13 +3019,30 @@ const GPV_BOOST = (() => {
   function strokeW(ctx, t, x, y, L) { if (L === 5 || (L > 5 && !wExtra(L))) return; try { const fz = parseFloat((/(\d+(?:\.\d+)?)px/.exec(ctx.font) || [0, 12])[1]);
       if (L > 5) { const d = wExtra(L) * fz / 2, dd = d * 0.7; const pts = [[d, 0], [-d, 0], [0, d], [0, -d]]; if (d > 0.45) pts.push([dd, dd], [-dd, dd], [dd, -dd], [-dd, -dd]); pts.forEach(p => ctx.fillText(t, x + p[0], y + p[1])); return; }
       ctx.save(); ctx.lineJoin = 'round'; ctx.strokeStyle = paperColor(); ctx.lineWidth = (5 - L) * fz * 0.0065; ctx.strokeText(t, x, y); ctx.restore(); } catch (e) { /* 무시 */ } }
+  /* 글자 크기·글꼴 읽기 (2026-12-02, 휴대폰 그리기 시간 줄이기): 글자마다 getComputedStyle 을 부르면 바로 앞에서 바꾼 모양 때문에 그때마다 화면 계산을 새로 해 느렸다.
+     같은 style 글자는 계산 값도 같으므로(악보 글자는 크기·글꼴을 style 에 다 적어 둠) style 문자열마다 한 번만 잰다 */
+  const CS_C = new Map();
+  function csOf(t) { const k = t.getAttribute('style') || ''; let v = CS_C.get(k); if (!v) { const cs = getComputedStyle(t); v = { fs: cs.fontSize, fw: cs.fontWeight, ff: cs.fontFamily }; if (CS_C.size > 400) CS_C.clear(); CS_C.set(k, v); } return v; }
+  /* 계이름 ♯·♭ 을 글자 위에 작게 (2026-12-01 수호: 「계이름과 ♯ 사이를 반으로」). 글자마다 재고 쓰기를 번갈아 하면 그때마다 화면 계산을 새로 해서,
+     모든 글자의 자리를 먼저 한 번에 재고 → ♯·♭ 을 쓰고 → ♯·♭ 높이를 한 번에 재서 → 위치를 맞춘다 (결과는 예전과 같음, 2026-12-02) */
+  function accPlaceAll(list) {
+    if (!list || !list.length) return;
+    const sk = solfaK(), wt = String(Math.max(500, SOLFA_WT[solfaWeight()] || 700));
+    const bbs = list.map(t => { try { return t.parentNode ? t.getBBox() : null; } catch (e) { return null; } });
+    const as = list.map((t, i) => { const bb = bbs[i]; if (!bb) return null;
+      let a = t.__acc; if (!a || !a.isConnected) { a = document.createElementNS('http://www.w3.org/2000/svg', 'text'); a.dataset.gpvAcc = '1'; a.textContent = t.dataset.acc === '#' ? '♯' : '♭'; t.parentNode.insertBefore(a, t.nextSibling); t.__acc = a; }
+      const fz2 = +t.dataset.fz * sk; a.setAttribute('x', String(bb.x + bb.width / 2)); a.setAttribute('y', String(bb.y)); a.setAttribute('text-anchor', 'middle'); a.setAttribute('fill', '#d32f2f'); a.style.fontSize = (fz2 * 0.85).toFixed(2) + 'px'; a.style.fontWeight = wt; a.style.fontFamily = csOf(t).ff; if (t.getAttribute('transform')) a.setAttribute('transform', t.getAttribute('transform'));
+      return [a, bb, fz2]; });
+    const abs = as.map(x => { try { return x ? x[0].getBBox() : null; } catch (e) { return null; } });
+    as.forEach((x, i) => { const ab = abs[i]; if (x && ab) x[0].setAttribute('y', String(x[1].y - (ab.y + ab.height - x[1].y) + x[2] * 0.42)); });   /* ♯·♭ 아랫끝을 글자 윗끝 바로 위에 */
+  }
   function strokeSvg(t, L) {
     if (t.dataset.bw === String(L)) return;   // 이미 이 굵기로 처리함 — 사본을 넣으면 화면 감시가 다시 불러 끝없이 반복되던 것 막음
     t.dataset.bw = String(L);
     if (t.__boldC) { t.__boldC.forEach(c => c.remove()); t.__boldC = null; }
     t.style.stroke = ''; t.style.strokeWidth = '';
     if (L === 5 || !t.parentNode) return;
-    const fz = parseFloat(getComputedStyle(t).fontSize) || 12;
+    const fz = parseFloat(csOf(t).fs) || 12;
     if (L < 5) { t.style.stroke = paperColor(); t.style.strokeWidth = ((5 - L) * fz * 0.0065).toFixed(2) + 'px'; t.style.paintOrder = 'fill'; t.style.strokeLinejoin = 'round'; return; }
     if (!wExtra(L)) return;
     const d = wExtra(L) * fz / 2, dd = d * 0.7, pts = [[d, 0], [-d, 0], [0, d], [0, -d]]; if (d > 0.45) pts.push([dd, dd], [-dd, dd], [dd, -dd], [-dd, -dd]);
@@ -3039,13 +3079,13 @@ const GPV_BOOST = (() => {
     for (const k of Object.getOwnPropertyNames(pr)) { let f; try { f = pr[k]; } catch (e) { continue; } if (typeof f !== 'function' || k === 'constructor') continue; const src = String(f); if (!inN && src.indexOf('preNoteEffectPadding') >= 0 && src.indexOf('simpleSlideWidth') >= 0 && src.indexOf('IntoFrom') >= 0) inN = k; if (!lineN && src.indexOf('beginRotate') >= 0 && src.indexOf('lineTo') >= 0) lineN = k; }
     return inN && lineN ? { inN, lineN } : null;
   }
-  function siFindProto() {
-    if (SI_PROTOS.size >= 2 || !S.score) return false;
-    let want = false; try { const TI = AT.model.SlideInType; S.score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { if (n.slideInType && n.slideInType !== TI.None) want = true; })))))); } catch (e) { /* 무시 */ }
+  function siFindProto(rootIn) {
+    if (SI_PROTOS.size >= 2 || (!rootIn && !S.score)) return false;
+    let want = !!rootIn; if (!want) try { const TI = AT.model.SlideInType; S.score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { if (n.slideInType && n.slideInType !== TI.None) want = true; })))))); } catch (e) { /* 무시 */ }
     if (!want) return false;
     const had = SI_PROTOS.size;
     try {
-      const root = S.api && S.api.renderer; if (!root) return false;
+      const root = rootIn || (S.api && S.api.renderer); if (!root) return false;
       const seen = new Set(), stack = [root]; let steps = 0;
       while (stack.length && steps++ < 400000) {
         const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
@@ -3088,11 +3128,29 @@ const GPV_BOOST = (() => {
     });
     return fresh && SI_PROTOS.size > had;
   }
-  function tieFindProto() {
-    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return true;
-    /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음) */
+  /* 부품 미리 찾기 (2026-12-02, 휴대폰 그리기 시간 줄이기): 붙임줄·쉼표·타브 박·슬라이드 인 등을 고치는 덧칠은 그림 부품(alphaTab 내부 클래스)을 찾아야 붙일 수 있는데,
+     예전에는 진짜 악보를 한 번 그린 뒤 찾아서 「한 번 더」 그렸다(긴 악보는 휴대폰에서 몇 초). 그래서 첫 그리기 직전에 화면 밖에서 아주 작은 시험 악보
+     (붙임줄·쉼표·슬라이드 인·아웃이 든 두 마디)를 오선+타브, 타브만 두 가지로 그려(컴퓨터에서 0.07초) 부품을 다 찾아 둔다. 실패해도 예전 방식(그린 뒤 찾기)이 그대로 남아 있다 */
+  let PROBE_DONE = false;
+  const PROBE_TEX = '\\track "P"\n\\staff {score tabs}\n\\tuning E4 B3 G3 D3 A2 E2\n:4 3.3 -.3 r 5.2{sib} | 5.2{sia} 7.2{sou} :8 3.3 3.3 :4 5.4{sod} r';
+  function protoProbe() {
+    if (PROBE_DONE) return; PROBE_DONE = true;
+    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && SI_PROTOS.size >= 2) return;
+    const api = S.api; if (!api || !AT.rendering || !AT.rendering.ScoreRenderer || !AT.importer || !AT.importer.AlphaTexImporter) return;
+    const st = api.settings, d = st.display, sp0 = d.staveProfile, roots = [], t0 = performance.now();
     try {
-      const root = S.api && S.api.renderer; if (!root) return false;
+      const imp = new AT.importer.AlphaTexImporter(); imp.initFromString(PROBE_TEX, st); const sc = imp.readScore();
+      [AT.StaveProfile.ScoreTab, AT.StaveProfile.Tab].forEach(pf => { d.staveProfile = pf; const r = new AT.rendering.ScoreRenderer(st); r.width = 600; try { r.renderScore(sc, [0]); } catch (e) { /* 무시 */ } roots.push(r); });
+    } catch (e) { console.warn('부품 미리 찾기', e); } finally { d.staveProfile = sp0; }
+    if (roots.length) { try { tieFindProto(roots); } catch (e) { /* 무시 */ } try { siFindProto(roots); } catch (e) { /* 무시 */ } }
+    roots.forEach(r => { try { r.destroy(); } catch (e) { /* 무시 */ } });
+    S.probeMs = Math.round(performance.now() - t0);   // 시험용: 미리 찾기에 걸린 시간
+  }
+  function tieFindProto(rootIn) {
+    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return true;
+    /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음). rootIn = 미리 찾기용 시험 그리개(protoProbe) */
+    try {
+      const root = rootIn || (S.api && S.api.renderer); if (!root) return false;
       const seen = new Set(), stack = [root]; let steps = 0;
       while (stack.length && steps++ < 400000) {
         const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
@@ -3464,13 +3522,17 @@ const GPV_BOOST = (() => {
   function lyDeclumpSoon() { cancelAnimationFrame(lyDcT); lyDcT = requestAnimationFrame(lyDeclump); }
   function lyDeclump() {
     const host = document.getElementById('at'); if (!host) return;
-    const rows = new Map();
-    host.querySelectorAll('text[data-ly]').forEach(t => {
+    const rows = new Map(), all = [...host.querySelectorAll('text[data-ly]')];
+    /* 먼저 지난번 밀기를 모두 되돌리고(쓰기), 그다음 한꺼번에 잰다(읽기) — 번갈아 하면 글자마다 화면 계산을 새로 해서 느렸다 (2026-12-02) */
+    all.forEach(t => {
       if (t.dataset.lyBase == null) t.dataset.lyBase = t.getAttribute('transform') || '';
       if (t.dataset.lyPush) { t.setAttribute('transform', t.dataset.lyBase); delete t.dataset.lyPush; }
+    });
+    all.forEach(t => {
       const svg = t.ownerSVGElement; if (!svg) return;
       const r = t.getBoundingClientRect(); if (!r.width) return;
-      let g = rows.get(svg); if (!g) rows.set(svg, g = []); g.push({ t, r });
+      const ctm = t.getScreenCTM(), k = ctm && ctm.a ? ctm.a : 1;
+      let g = rows.get(svg); if (!g) rows.set(svg, g = []); g.push({ t, r, k });
     });
     rows.forEach(list => {
       list.sort((a, b) => a.r.top - b.r.top);
@@ -3479,32 +3541,34 @@ const GPV_BOOST = (() => {
         L.items.sort((a, b) => (a.r.left + a.r.right) - (b.r.left + b.r.right)); let right = -1e9;   // 순서는 글자 가운데(= 음표 자리)로
         L.items.forEach(o => {
           const gap = Math.max(3, o.r.height * 0.28), need = right + gap - o.r.left;
-          if (need > 0.5) { const ctm = o.t.getScreenCTM(), k = ctm && ctm.a ? ctm.a : 1, dx = need / k; o.t.setAttribute('transform', (o.t.dataset.lyBase + ' translate(' + dx.toFixed(2) + ',0)').trim()); o.t.dataset.lyPush = '1'; right = o.r.right + need; }
+          if (need > 0.5) { const dx = need / o.k; o.t.setAttribute('transform', (o.t.dataset.lyBase + ' translate(' + dx.toFixed(2) + ',0)').trim()); o.t.dataset.lyPush = '1'; right = o.r.right + need; }
           else right = o.r.right;
         });
       });
     });
   }
   (function solfaPaint() {
-    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => {
+    const paint = root => { const accQ = []; (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => {
       if (t.dataset && t.dataset.boldClone) return;
       /* 음표 머리 크기 — SVG 그리기에도 (2026-12-01 수호: 「음표 머리 크기가 적용이 안 되네」, 전에는 가벼운 그림(캔버스)에서만): 머리 글자를 제자리 가운데 기준으로 키움/줄임 */
       if (isHeadGlyph(t.textContent)) { const hk = headScale(); if (hk !== 1) { t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scale(' + hk + ')'; } else if (t.style.transform) t.style.transform = ''; return; }
       if ((t.getAttribute('style') || '').indexOf('GpvTab') >= 0) t.dataset.gt = '1';   /* 타브 숫자 표시 — 아래에서 글꼴 이름을 지워도 알아보게 */
-      if (WF.rob && t.dataset.gt) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = getComputedStyle(t), dm = digitMid(cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
+      if (WF.rob && t.dataset.gt) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = csOf(t), dm = digitMid(cs.fw + ' ' + cs.fs + ' ' + cs.ff); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
       if (t.dataset.gt && TAB_TIGHT.test(t.textContent || '')) t.style.letterSpacing = (-tabTightK(t.textContent || '')) + 'em';
       if (t.dataset.gt) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
-      if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(getComputedStyle(t).fontSize) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
+      if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(csOf(t).fs) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }
         if (!t.dataset.chs) { const pp = chordSplit(t.textContent); t.dataset.chs = '1'; if (pp) { const NS = 'http://www.w3.org/2000/svg'; t.textContent = ''; pp.forEach((x, i) => { if (!x) return; const sp = document.createElementNS(NS, 'tspan'); sp.textContent = x; if (i === 1) sp.style.fontWeight = '400'; t.appendChild(sp); }); } } }   /* 타브 숫자를 줄 정중앙에 (2026-12-01 수호: 「숫자가 정중앙에 있어야 해」) — SVG 의 middle 은 소문자 높이의 가운데라 숫자가 위로 떠 보였다. central = 글자 칸의 가운데 */
-      if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK(); if (!t.dataset.fz) t.dataset.fz = String(parseFloat(getComputedStyle(t).fontSize) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
+      if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK(); if (!t.dataset.fz) t.dataset.fz = String(parseFloat(csOf(t).fs) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
         const am = /^\u2060(.*?)(#|b)$/.exec(t.textContent); if (am && !t.dataset.acc) { t.dataset.acc = am[2]; t.textContent = '\u2060' + am[1]; }   // 샵·플랫은 글자 위에 작게
-        if (t.dataset.acc) { let a = t.__acc; if (!a || !a.isConnected) { a = document.createElementNS('http://www.w3.org/2000/svg', 'text'); a.textContent = t.dataset.acc === '#' ? '♯' : '♭'; t.parentNode.insertBefore(a, t.nextSibling); t.__acc = a; }
-          const fz2 = +t.dataset.fz * sk, bb = t.getBBox(); a.setAttribute('x', String(bb.x + bb.width / 2)); a.setAttribute('y', String(bb.y)); a.setAttribute('text-anchor', 'middle'); a.setAttribute('fill', '#d32f2f'); a.style.fontSize = (fz2 * 0.85).toFixed(2) + 'px'; a.style.fontWeight = String(Math.max(500, SOLFA_WT[solfaWeight()] || 700)); a.style.fontFamily = getComputedStyle(t).fontFamily; if (t.getAttribute('transform')) a.setAttribute('transform', t.getAttribute('transform'));
-          try { const ab = a.getBBox(); a.setAttribute('y', String(bb.y - (ab.y + ab.height - bb.y) + fz2 * 0.42));   /* 계이름과 ♯ 사이를 반으로 (2026-12-01 수호) */ } catch (e) { /* ♯·♭ 아랫끝을 글자 윗끝 바로 위에 */ } } } else if (t.textContent.charAt(0) === LY_MARK) { t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if (WF.noto && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(weightOf(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(getComputedStyle(t).fontSize) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(getComputedStyle(t).fontSize) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); };
+        if (t.dataset.acc) accQ.push(t); } else if (t.textContent.charAt(0) === LY_MARK) {   /* ♯·♭ 자리는 다 손질한 뒤 한 번에(accPlaceAll) */ t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if (WF.noto && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(weightOf(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(csOf(t).fs) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(csOf(t).fs) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); accPlaceAll(accQ); };
     const start = () => {
       const host = document.getElementById('at'); if (!host) return;
-      new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(nd => { if (nd.nodeType === 1) { if (nd.tagName && nd.tagName.toLowerCase() === 'text') paint(nd.parentNode || nd); else paint(nd); } }))).observe(host, { childList: true, subtree: true });
+      /* 새로 붙은 그림만 손질. 예전에는 ♯·♭ 글자나 굵게 사본을 하나 넣을 때마다 그 묶음의 글자 전체를 처음부터 다시 손질했다(휴대폰에서 느린 원인) →
+         우리가 넣은 글자(data-gpv-acc, data-bold-clone)는 건너뛰고, 같은 묶음은 한 번만 (2026-12-02) */
+      new MutationObserver(ms => { const roots = new Set(); ms.forEach(m => m.addedNodes.forEach(nd => { if (nd.nodeType !== 1 || (nd.dataset && (nd.dataset.gpvAcc || nd.dataset.boldClone))) return; roots.add(nd.tagName && nd.tagName.toLowerCase() === 'text' ? (nd.parentNode || nd) : nd); })); roots.forEach(r => paint(r)); }).observe(host, { childList: true, subtree: true });
+      /* 한글 글꼴 조각이 늦게 들어오면(구글 글꼴은 글자 묶음마다 따로 받음) 그 글자로 다시 재야 하는 것 — 가사 겹침 밀기와 ♯·♭ 자리 — 만 다시 (악보 전체를 다시 그리지 않고) */
+      try { if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { try { lyDeclumpSoon(); accPlaceAll([...host.querySelectorAll('text[data-acc]')].filter(t => t.__acc && t.__acc.isConnected)); } catch (e) { /* 무시 */ } }); } catch (e) { /* 무시 */ }
       paint(host);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
@@ -8798,7 +8862,7 @@ const GPV_BOOST = (() => {
     stemPanel();
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
-  window.__gpvTest = { api: () => S.api, setInst: (i, c) => setInstrument(i, c), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
+  window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
   window.__gpvAUX = () => ({ master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
@@ -11456,7 +11520,7 @@ const GPV_BOOST = (() => {
         draw();
         SW.addEventListener('click', () => { try { PAL.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* 무시 */ } });
       } }
-    if (CH_WEB[chordFont()]) webFontLoad(CH_WEB[chordFont()], reChord);
+    if (CH_WEB[chordFont()]) FONT_WAIT.push(new Promise(ok => webFontLoad(CH_WEB[chordFont()], () => { try { chordFontApply(S.api.settings); } catch (e) { /* 무시 */ } fontRerender(); ok(); })));   // 기억한 코드 글꼴 (처음 그리기 전에 오면 함께, 늦으면 한 번 다시)
     const siMark = () => { const v = stemInNow(); document.querySelectorAll('#stemInSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.si === v))); const nr = $('rngNone'); if (nr && nr.closest('.row')) nr.closest('.row').style.display = v === 'none' ? '' : 'none'; };   /* 「침범 안 함 거리」는 침범 안 함일 때만 보임 */
     document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
     siMark();

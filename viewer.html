@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 18:13">
+  <meta name="sooho-upgrade" content="2026-12-01 18:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -257,6 +257,9 @@ button { cursor: pointer; }
 .docov .ebar.skipped { background: repeating-linear-gradient(135deg, rgb(120 120 120 / 14%) 0 6px, transparent 6px 12px); outline: 1px dashed rgb(120 120 120 / 55%); }
 
 /* ---------- 구글 드라이브 ---------- */
+.gd-acct { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.gd-acct span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd-acct .btn { min-height: 34px; padding: 0 10px; font-size: 13px; }
 .gd-list { display: grid; gap: 2px; align-content: start; }
 .lib-row { display: grid; grid-template-columns: 1fr auto; gap: 4px; align-items: center; }
 .lib-del { width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); display: grid; place-items: center; }
@@ -9606,6 +9609,65 @@ const GPV_BOOST = (() => {
   const GD = 'Google Drive';
   const GD_FOLDER = 'application/vnd.google-apps.folder';
   const GD_EXT = /\.(gp|gp3|gp4|gp5|gpx|gp7|gp8|xml|musicxml|mxl|pdf|jpe?g|png|gif|webp|bmp|heic|heif)$/i;
+  /* ---------- 구글 로그인으로 드라이브 열기 (Claude 밖에서) ----------
+     구글 로그인 창(Google Identity Services)으로 보는 사람 자신의 계정에서 「드라이브 파일 보기(읽기 전용)」 허락을 받고,
+     Drive API 로 목록·파일을 읽는다. Claude 연결 기능과 같은 모양(search_files·list_recent_files·download_file_content)으로 답해서
+     드라이브 창은 그대로 쓴다. 로그인 열쇠(토큰)는 이 창 메모리에만 두고 1시간 뒤 끝난다(다시 로그인). 파일 크기 제한 없음.
+     GOOGLE_CLIENT_ID: Google Cloud 의 「OAuth 클라이언트 ID(웹 애플리케이션)」 — 비밀번호가 아니라 공개해도 되는 앱 이름표다.
+     「승인된 자바스크립트 원본」에 https://hotuni-cpu.github.io 를 넣어야 이 주소에서 로그인된다. 비어 있으면 로그인 모드는 꺼진다. */
+  const GOOGLE_CLIENT_ID = '';
+  const GDRIVE = (function () {
+    const API = 'https://www.googleapis.com/drive/v3/files';
+    const SCOPE = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email';
+    const FIELDS = 'nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime,viewedByMeTime,parents)';
+    let tok = null, exp = 0, mail = '', client = null, gis = null, pend = null;
+    const cid = () => { try { return (localStorage.getItem('gpv.gcid') || GOOGLE_CLIENT_ID || '').trim(); } catch (e) { return GOOGLE_CLIENT_ID; } };
+    const hasGis = () => !!(window.google && google.accounts && google.accounts.oauth2);
+    function preload() {
+      if (gis) return gis;
+      gis = new Promise((res, rej) => { if (hasGis()) return res(); const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.onload = () => res(); sc.onerror = () => { gis = null; rej({ code: 'login_failed', message: '구글 로그인 도구를 불러오지 못했어요(인터넷 확인).' }); }; document.head.appendChild(sc); });
+      return gis;
+    }
+    function mkClient() {
+      if (client) return client;
+      client = google.accounts.oauth2.initTokenClient({ client_id: cid(), scope: SCOPE, callback: r => {
+        const p = pend; pend = null; if (!p) return;
+        if (r && r.access_token) { tok = r.access_token; exp = Date.now() + (Number(r.expires_in) || 3600) * 1000 - 60000; whoami().then(() => p.res(), () => p.res()); }
+        else p.rej({ code: 'login_failed', message: (r && (r.error_description || r.error)) || '' });
+      }, error_callback: e => { const p = pend; pend = null; if (p) p.rej({ code: 'login_failed', message: (e && e.type === 'popup_closed') ? '로그인 창을 닫았어요.' : ((e && (e.message || e.type)) || '') }); } });
+      return client;
+    }
+    async function whoami() { try { const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + tok } }); if (r.ok) mail = (await r.json()).email || ''; } catch (e) { /* 무시 */ } }
+    function login(choose) {
+      return new Promise((res, rej) => {
+        const go = () => { try { pend = { res, rej }; mkClient().requestAccessToken({ prompt: choose ? 'select_account' : '' }); } catch (e) { pend = null; rej({ code: 'login_failed', message: String((e && e.message) || e) }); } };
+        if (hasGis()) go(); else preload().then(go, rej);
+      });
+    }
+    function logout() { try { if (tok && hasGis()) google.accounts.oauth2.revoke(tok, () => {}); } catch (e) { /* 무시 */ } tok = null; exp = 0; mail = ''; }
+    async function get(url, bin) {
+      if (!tok || Date.now() > exp) { tok = null; throw { code: 'needs_login' }; }
+      const r = await fetch(url, { headers: { Authorization: 'Bearer ' + tok } });
+      if (r.status === 401) { tok = null; throw { code: 'needs_login' }; }
+      if (!r.ok) { let m = ''; try { m = ((await r.json()).error || {}).message || ''; } catch (e) { /* 무시 */ } throw { code: 'tool_error', message: m || ('HTTP ' + r.status) }; }
+      return bin ? new Uint8Array(await r.arrayBuffer()) : r.json();
+    }
+    const conv = f => ({ id: f.id, title: f.name, mimeType: f.mimeType, fileSize: f.size, modifiedTime: f.modifiedTime, createdTime: f.createdTime, viewedByMeTime: f.viewedByMeTime, parentId: (f.parents || [])[0] || '' });
+    // Claude 연결 기능의 찾기 말 → Drive API 찾기 말
+    const q2 = q => String(q || '').replace(/\btitle contains\b/g, 'name contains').replace(/parentId = '((?:[^'\\]|\\.)*)'/g, "'$1' in parents").replace(/owner = 'me'/g, "'me' in owners");
+    async function call(tool, input) {
+      input = input || {};
+      if (tool === 'download_file_content') return { bytes: await get(API + '/' + encodeURIComponent(input.fileId) + '?alt=media&supportsAllDrives=true', true) };
+      const u = new URLSearchParams({ pageSize: String(Math.min(1000, input.pageSize || 100)), fields: FIELDS, supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' });
+      if (input.pageToken) u.set('pageToken', input.pageToken);
+      if (tool === 'list_recent_files') { u.set('orderBy', 'recency desc'); u.set('q', 'trashed = false'); }
+      else u.set('q', '(' + q2(input.query) + ') and trashed = false');
+      const out = await get(API + '?' + u.toString());
+      return { files: (out.files || []).map(conv), nextPageToken: out.nextPageToken || null };
+    }
+    return { ready: () => !!cid(), preload, login, logout, call, q2, signedIn: () => !!tok && Date.now() < exp, email: () => mail };
+  })();
+  window.__gpvGdrive = GDRIVE;   // 시험용
   function setupDrive() {
     const btn = $('btnDrive'), panel = $('gdPanel'), list = $('gdList'), msg = $('gdMsg'), crumbs = $('gdCrumbs');
     const G = { mcp: null, tab: 'recent', path: [], base: { id: 'root', title: '내 드라이브' }, computers: null, query: '', token: null, req: 0, items: [], sort: 'recent', asc: false };
@@ -9613,12 +9675,17 @@ const GPV_BOOST = (() => {
     /* 버튼은 항상 보이고, 쓸 수 없을 때는 눌렀을 때 이유를 알려 준다 (예전엔 말없이 숨겨져 원인을 알 수 없었음, 2026-11-29) */
     btn.hidden = false;
     G.why = '구글 드라이브 연결을 확인하는 중이에요. 잠시 뒤 다시 눌러 주세요.';
+    /* Claude 밖(GitHub 웹사이트 등)에서는 보는 사람이 자기 구글 계정으로 로그인해서 자기 드라이브를 연다
+       (2026-12-01 수호: 「구글 드라이브 연결 누르면 내가 아닐 경우 나의 구글 드라이브 연결하기를 짜서 로그인할 수 있게」). GDRIVE 참고 */
     if (!(window.claude && window.claude.use)) {
-      G.why = '구글 드라이브에서 열기는 Claude 안의 「수호의 프로그램 리스트」에서 열었을 때만 쓸 수 있어요. 지금은 일반 웹 주소로 열려 있어요. Claude 앱이나 claude.ai 에서 프로그램 리스트를 열어 주세요.';
-      btn.addEventListener('click', () => toast(G.why, 9000));
-      return;
+      if (!GDRIVE.ready()) {
+        G.why = '이 주소에서는 아직 구글 로그인이 준비되지 않았어요. (프로그램 관리자가 구글 로그인 키를 넣어야 해요) Claude 안의 「수호의 프로그램 리스트」에서는 Claude에 연결한 구글 드라이브로 열 수 있어요.';
+        btn.addEventListener('click', () => toast(G.why, 9000));
+        return;
+      }
+      G.rest = GDRIVE; G.mcp = { rest: true }; G.why = ''; GDRIVE.preload().catch(() => {});
     }
-    window.claude.use('mcp').then(m => {
+    if (!G.rest) window.claude.use('mcp').then(m => {
       if (m) { G.mcp = m; G.why = ''; }
       else G.why = '이 화면에서는 구글 드라이브 연결을 쓸 수 없다고 Claude가 알려 왔어요. ① Claude 설정 → 커넥터에서 Google Drive 가 연결돼 있는지 ② Claude 태블릿 앱이면 claude.ai 를 브라우저(크롬·사파리)로 열어서 되는지 확인해 주세요. 그동안은 [파일 열기]로 태블릿에 받은 파일을 열 수 있어요.';
     }).catch(() => { G.why = '구글 드라이브 연결을 확인하지 못했어요. 새로 고침한 뒤 다시 눌러 주세요.'; });
@@ -9629,6 +9696,8 @@ const GPV_BOOST = (() => {
     const sayLoading = t => { loadingEl.textContent = t || ''; loadingEl.classList.toggle('on', !!t); };
     const errText = e => {
       const c = e && e.code;
+      if (c === 'needs_login') return '구글 로그인이 끝났어요(1시간마다 끝나요). 위의 「로그인」을 눌러 다시 로그인해 주세요.';
+      if (c === 'login_failed') return '구글 로그인을 하지 못했어요. ' + ((e && e.message) || '') + ' — 팝업 창이 막혀 있으면 허용해 주세요.';
       if (c === 'server_not_connected' || c === 'selection_required') return 'Claude에 구글 드라이브가 연결돼 있지 않아요. claude.ai 설정 → 커넥터에서 Google Drive를 연결해 주세요.';
       if (c === 'needs_reauth') return '구글 드라이브 연결이 만료됐어요. claude.ai 설정 → 커넥터에서 Google Drive를 다시 연결해 주세요.';
       if (c === 'not_in_manifest') return '이 뷰어에 구글 드라이브 사용을 허락하지 않았어요. 화면 위 권한 메뉴에서 허락하면 쓸 수 있어요.';
@@ -9643,6 +9712,7 @@ const GPV_BOOST = (() => {
     // 구글 드라이브 연결이 '너무 커서 못 받음'이라고 답한 경우
     const isTooBig = e => (e && e.code === 'too_big') || /too large|over limit|1[06] ?MB|exceeded/i.test(String((e && e.message) || ''));
     async function call(tool, input) {
+      if (G.rest) return G.rest.call(tool, input);
       try { return (await G.mcp.callTool(GD, tool, input)).payload; }
       catch (e) {
         if (e && e.retryable && tool !== 'download_file_content') {
@@ -9815,20 +9885,20 @@ const GPV_BOOST = (() => {
     $('bigdlOpen').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fileInput').click(); } });
 
     async function openFromDrive(files) {
-      if (files.length === 1 && Number(files[0].fileSize) > BIG) { bigDownload(files[0]); return; }
+      if (!G.rest && files.length === 1 && Number(files[0].fileSize) > BIG) { bigDownload(files[0]); return; }   // 로그인 모드는 크기 제한 없음
       const rq = ++G.req;
       const out = [];
       try {
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
-          if (Number(f.fileSize) > BIG) throw { code: 'too_big', message: '10 MB' };
+          if (!G.rest && Number(f.fileSize) > BIG) throw { code: 'too_big', message: '10 MB' };
           sayLoading('"' + f.title + '" 받는 중…' + (files.length > 1 ? ' (' + (i + 1) + '/' + files.length + ')' : ''));
           busy('구글 드라이브에서 받는 중…');
           const r = await call('download_file_content', { fileId: f.id });
           if (rq !== G.req) { busy(null); return; }
           const b64 = r && (r.content || r.data);
-          if (!b64) throw { code: 'tool_error', message: '파일 내용이 비어 있어요.' };
-          out.push(new File([b64ToBytes(b64)], f.title || (r.title || 'drive-file'), { type: f.mimeType || r.mimeType || '' }));
+          if (!b64 && !(r && r.bytes)) throw { code: 'tool_error', message: '파일 내용이 비어 있어요.' };
+          out.push(new File([(r && r.bytes) || b64ToBytes(b64)], f.title || (r.title || 'drive-file'), { type: f.mimeType || r.mimeType || '' }));
         }
       } catch (e) {
         console.error(e);
@@ -9863,7 +9933,26 @@ const GPV_BOOST = (() => {
     function close() { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
     S.closeDrive = close;
     try { const p = JSON.parse(localStorage.getItem('gpv.gdPath') || '[]'); if (Array.isArray(p)) G.path = p; } catch (e) { /* ignore */ }
-    btn.addEventListener('click', () => { if (!G.mcp) { toast(G.why, 10000); return; } (panel.hidden ? open() : close()); });
+    btn.addEventListener('click', () => {
+      if (!G.mcp) { toast(G.why, 10000); return; }
+      if (G.rest && panel.hidden && !G.rest.signedIn()) {   // 로그인 창은 버튼을 누른 그 순간에 띄워야 팝업이 막히지 않는다
+        G.rest.login(false).then(() => { G.items = []; G.computers = null; G.pcFresh = true; acct(); open(); }, e => toast(errText(e), 8000));
+        return;
+      }
+      (panel.hidden ? open() : close());
+    });
+    /* 로그인 모드: 드라이브 창 맨 위에 「누구 드라이브인지 · 다른 계정 · 로그아웃」 */
+    const acctEl = document.createElement('div'); acctEl.className = 'gd-acct';
+    function acct() {
+      if (!G.rest) return;
+      acctEl.replaceChildren();
+      const who = document.createElement('span'); who.textContent = G.rest.signedIn() ? '🔑 ' + (G.rest.email() || '구글 계정') + ' 의 드라이브' : '🔑 로그인하지 않았어요';
+      const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'btn'; sw.textContent = G.rest.signedIn() ? '다른 계정' : '로그인';
+      sw.addEventListener('click', () => G.rest.login(true).then(() => { G.items = []; G.computers = null; G.pcFresh = true; try { localStorage.removeItem('gpv.gdPcs'); localStorage.removeItem('gpv.gdLoc'); } catch (e) { /* 무시 */ } G.tab = 'recent'; G.path = []; G.query = ''; acct(); markTabs(); load(); renderComputers(); }, e => say(errText(e), true)));
+      acctEl.appendChild(who); acctEl.appendChild(sw);
+      if (G.rest.signedIn()) { const out = document.createElement('button'); out.type = 'button'; out.className = 'btn'; out.textContent = '로그아웃'; out.addEventListener('click', () => { G.rest.logout(); G.items = []; list.replaceChildren(); acct(); close(); toast('구글 로그아웃했어요.'); }); acctEl.appendChild(out); }
+    }
+    if (G.rest) { panel.querySelector('.drawer-body').prepend(acctEl); acct(); }
     $('gdClose').addEventListener('click', close);
     $('gdTabs').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       G.tab = b.dataset.tab; G.query = ''; $('gdQuery').value = ''; markTabs(); load();

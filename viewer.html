@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 22:15">
+  <meta name="sooho-upgrade" content="2026-12-01 22:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -455,6 +455,10 @@ html, body { touch-action: manipulation; }
 .app.ne-on { --paper: #e3f2c6; }
 .seg-wrap { flex-wrap: wrap; } .seg-wrap button { flex: 1 1 24%; }
 .app.crisp #at svg text:not([fill="#d32f2f"]) { filter: url(#gpvCrisp); }   /* 빨간 계이름은 작아서 빼고(글씨가 끊겨 안 보였음), 1/3 넘게 칠해진 화소는 모두 남김 */
+.vgrp { margin:6px 0; border:1px solid var(--line); border-radius:10px; padding:2px 8px 6px; background:rgba(255,255,255,.55); }
+.vgrp > summary { cursor:pointer; font-weight:700; padding:8px 2px; list-style-position:inside; }
+.vgrp:not([open]) { padding-bottom:2px; }
+.vgrp.top { margin:8px 0 0; }
 .quick { border: 1px solid #c9d8ee; border-radius: 12px; padding: 8px 10px 10px; background: #f6f9ff; display: grid; gap: 6px; }   /* 2026-12-01 수호: 「너무 노래서 눈이 아파, 수정 버튼과 노란색 중간으로, 채도는 조금 더 낮게」 — 연한 연두 */
 .app.ne-on .stage { box-shadow: inset 0 0 0 4px #39ff14, inset 0 0 24px 6px rgba(57, 255, 20, 0.55); }
 #btnEdit[aria-pressed="true"] { background: #39ff14; color: #062a08; border-color: #1fd400; box-shadow: 0 0 6px #39ff14, 0 0 16px rgba(57, 255, 20, 0.85); animation: neGlow 1.4s ease-in-out infinite alternate; }
@@ -978,6 +982,7 @@ body { font-size: 13px; }
         <input type="range" id="rngZoom" min="40" max="200" step="5" value="100">
         <output class="val" id="outZoom" for="rngZoom">100%</output>
       </div>
+      <details class="vgrp" id="grpSize" open><summary>📏 크기 (음표·가사·계이름·타브 숫자·여백)</summary>
       <div class="row" id="noteRow">
         <label for="rngNote">음표 크기</label>
         <input type="range" id="rngNote" min="50" max="200" step="10" value="100">
@@ -1001,6 +1006,11 @@ body { font-size: 13px; }
         <input type="range" id="rngSolfa" min="20" max="200" step="10" value="100">
         <output class="val" id="outSolfa" for="rngSolfa">100%</output>
       </div>
+      <div class="row"><label for="rngTabSize">타브 숫자 크기</label><input type="range" id="rngTabSize" min="50" max="200" step="5"><output class="val" id="outTabSize">100%</output></div>
+      <div class="row"><label for="rngTabW">타브 숫자 굵기</label><input type="range" id="rngTabW" min="1" max="20" step="1"><output class="val" id="outTabW">5</output></div>
+      <div class="row"><label for="rngPadX">좌우 여백</label><input type="range" id="rngPadX" min="0" max="10" step="0.5"><output class="val" id="outPadX">5%</output></div>
+      </details>
+      <details class="vgrp" id="grpNotes"><summary>🎵 음표 꼬리·기둥·점·이은 음</summary>
       <div class="row"><label for="rngStem">음표 꼬리 길이</label><input type="range" id="rngStem" min="20" max="120" step="10"><output class="val" id="outStem">100%</output></div>
       <div class="row"><label for="rngFlag">날개 크기</label><input type="range" id="rngFlag" min="20" max="120" step="10"><output class="val" id="outFlag">100%</output></div>
       <!-- 2026-12-01 수호: 「음표 기둥이 오선지 안으로 침범할 건지 안 할 건지 반만 할 건지」 — 타브 숫자에서 내려오는 기둥이 타브 줄 안을 지나가는 정도 -->
@@ -1011,24 +1021,6 @@ body { font-size: 13px; }
       </div>
       <div class="row"><label for="rngGap">타브 숫자 음표 간 거리</label><input type="range" id="rngGap" min="0" max="10" step="1"><output class="val" id="outGap">2</output></div>
       <div class="row"><label for="rngNone">침범 안 함 거리</label><input type="range" id="rngNone" min="0" max="10" step="1"><output class="val" id="outNone">3</output></div>
-      <details id="chGroup" style="margin:6px 0;border:1px solid var(--line);border-radius:10px;padding:4px 8px"><summary style="cursor:pointer;font-weight:700;padding:6px 2px;list-style-position:inside">🎨 코드 글꼴 · 굵기 · 크기 · 색</summary>   <!-- 2026-12-01 수호: 「이 화면을 코드 글꼴로 묶고 버튼으로 만들어, 너무 길어서 숨겨야 해」 -->
-      <div class="seg-ctl seg-wrap" data-pref="gpv.chordFont"><button type="button" data-v="times" style="font-family:'Times New Roman',serif">좁은 명조</button><button type="button" data-v="georgia" style="font-family:Georgia,serif">명조</button><button type="button" data-v="arial" style="font-family:Arial,sans-serif">고딕</button><button type="button" data-v="narrow" style="font-family:'Arial Narrow','Roboto Condensed',sans-serif">좁은 고딕</button>
-        <button type="button" data-v="caveat" style="font-family:Caveat,cursive">손글씨1</button><button type="button" data-v="patrick" style="font-family:'Patrick Hand',cursive">손글씨2</button><button type="button" data-v="kalam" style="font-family:Kalam,cursive">손글씨3</button><button type="button" data-v="indie" style="font-family:'Indie Flower',cursive">손글씨4</button><button type="button" data-v="marker" style="font-family:'Permanent Marker',cursive">마커</button><button type="button" data-v="shadows" style="font-family:'Shadows Into Light',cursive">연필</button></div>
-      <div class="seg-ctl" data-pref="gpv.chordWeight" style="margin-top:6px"><button type="button" data-v="normal">코드 보통</button><button type="button" data-v="bold" style="font-weight:800">코드 굵게</button></div>
-      <div class="row"><label for="rngChSize">코드 크기</label><input type="range" id="rngChSize" min="50" max="200" step="5"><output class="val" id="outChSize">100%</output></div>
-      <div class="row"><label for="rngChWidth">코드 가로 길이</label><input type="range" id="rngChWidth" min="50" max="150" step="5"><output class="val" id="outChWidth">100%</output></div>
-      <div class="row"><label for="pickChColor">코드 색</label><span style="display:flex;gap:6px;align-items:center"><button type="button" id="swChColor" title="색 판 열기" style="width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:#000"></button><input type="color" id="pickChColor" value="#000000" hidden><button type="button" class="btn" id="btnChBlack">검정</button></span><span></span></div>
-      <!-- 그림판 같은 색 판 (2026-12-01 수호: 「스포이드 방식이란 그림판에서처럼 가로세로 여러 색깔 중에 뽑는 거」): 위는 기본 색 칸, 아래는 가로 = 색상 · 세로 = 밝기 판. 누르거나 끌어서 고름 -->
-      <div id="chPal" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff">
-
-        <div style="position:relative"><canvas id="chSpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas><i id="chDot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 1px 3px rgba(0,0,0,.5);pointer-events:none;display:none"></i></div>
-        <div id="chBasic" style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:6px"></div>
-      </div>
-      </details>
-      <div class="row"><label for="rngPadX">좌우 여백</label><input type="range" id="rngPadX" min="0" max="10" step="0.5"><output class="val" id="outPadX">5%</output></div>
-      <label class="toggle" style="margin:4px 0"><input type="checkbox" id="chkCrisp"> 글자 선명하게 (번짐 없이 진한 부분만 한 색으로)</label>
-      <div class="row"><label for="rngTabSize">타브 숫자 크기</label><input type="range" id="rngTabSize" min="50" max="200" step="5"><output class="val" id="outTabSize">100%</output></div>
-      <div class="row"><label for="rngTabW">타브 숫자 굵기</label><input type="range" id="rngTabW" min="1" max="20" step="1"><output class="val" id="outTabW">5</output></div>
       <p class="section-label" style="margin-top:6px">타브 꼬리 방향</p>
       <div class="seg-ctl" data-pref="gpv.tabStemDir"><button type="button" data-v="down">아래로</button><button type="button" data-v="up">위로</button></div>
       <p class="section-label" style="margin-top:6px">점음표의 점</p>
@@ -1042,13 +1034,32 @@ body { font-size: 13px; }
         <button type="button" data-tie="white" title="숫자 자리를 하얗게 지워요 (타브 줄이 끊겨 보임)">하얗게</button>
         <button type="button" data-tie="clear" title="타브 줄은 그대로, 숫자만 없어요">투명하게</button>
       </div>
+      </details>
+      <details class="vgrp" id="chGroup"><summary>🎨 코드 글꼴 · 굵기 · 크기 · 색</summary>   <!-- 2026-12-01 수호: 「이 화면을 코드 글꼴로 묶고 버튼으로 만들어, 너무 길어서 숨겨야 해」 -->
+      <div class="seg-ctl seg-wrap" data-pref="gpv.chordFont"><button type="button" data-v="times" style="font-family:'Times New Roman',serif">좁은 명조</button><button type="button" data-v="georgia" style="font-family:Georgia,serif">명조</button><button type="button" data-v="arial" style="font-family:Arial,sans-serif">고딕</button><button type="button" data-v="narrow" style="font-family:'Arial Narrow','Roboto Condensed',sans-serif">좁은 고딕</button>
+        <button type="button" data-v="caveat" style="font-family:Caveat,cursive">손글씨1</button><button type="button" data-v="patrick" style="font-family:'Patrick Hand',cursive">손글씨2</button><button type="button" data-v="kalam" style="font-family:Kalam,cursive">손글씨3</button><button type="button" data-v="indie" style="font-family:'Indie Flower',cursive">손글씨4</button><button type="button" data-v="marker" style="font-family:'Permanent Marker',cursive">마커</button><button type="button" data-v="shadows" style="font-family:'Shadows Into Light',cursive">연필</button></div>
+      <div class="seg-ctl" data-pref="gpv.chordWeight" style="margin-top:6px"><button type="button" data-v="normal">코드 보통</button><button type="button" data-v="bold" style="font-weight:800">코드 굵게</button></div>
+      <div class="row"><label for="rngChSize">코드 크기</label><input type="range" id="rngChSize" min="50" max="200" step="5"><output class="val" id="outChSize">100%</output></div>
+      <div class="row"><label for="rngChWidth">코드 가로 길이</label><input type="range" id="rngChWidth" min="50" max="150" step="5"><output class="val" id="outChWidth">100%</output></div>
+      <div class="row"><label for="pickChColor">코드 색</label><span style="display:flex;gap:6px;align-items:center"><button type="button" id="swChColor" title="색 판 열기" style="width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:#000"></button><input type="color" id="pickChColor" value="#000000" hidden><button type="button" class="btn" id="btnChBlack">검정</button></span><span></span></div>
+      <!-- 그림판 같은 색 판 (2026-12-01 수호: 「스포이드 방식이란 그림판에서처럼 가로세로 여러 색깔 중에 뽑는 거」): 위는 기본 색 칸, 아래는 가로 = 색상 · 세로 = 밝기 판. 누르거나 끌어서 고름 -->
+      <div id="chPal" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff">
+
+        <div style="position:relative"><canvas id="chSpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas><i id="chDot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 1px 3px rgba(0,0,0,.5);pointer-events:none;display:none"></i></div>
+        <div id="chBasic" style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:6px"></div>
+      </div>
+      </details>
+      <details class="vgrp" id="grpText"><summary>🔤 악보 글자 (가사·계이름 켜고 끄기, 선명하게)</summary>
       <div style="display:flex;align-items:center;gap:18px;margin:10px 0 0;font-weight:600;flex-wrap:wrap">
         <span>악보 글자</span>
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkLyric"> 가사</label>
         <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkSolfa"> <span style="color:#d32f2f">계이름</span></label>
       </div>
       <p class="hint" style="margin:2px 0 0">둘 다 켜면 첫 줄(1절 자리)에 빨간 계이름, 그 아래(2절 자리)에 가사가 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
+      <label class="toggle" style="margin:4px 0"><input type="checkbox" id="chkCrisp"> 글자 선명하게 (번짐 없이 진한 부분만 한 색으로)</label>
+      </details>
     </div>
+    <details class="vgrp top" id="grpPage"><summary>📄 페이지·화면 (마디 수·줄 수·보기·화면 버전)</summary>
     <div>
       <p class="section-label">페이지 크기</p>
       <div class="seg-ctl" id="fitSeg">
@@ -1104,6 +1115,8 @@ body { font-size: 13px; }
       </div>
     </div>
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
+    </details>
+    <details class="vgrp top" id="grpMic"><summary>🎤 소리를 듣고 커서 움직이기</summary>
     <div id="micBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #c9d8ee;border-radius:10px;background:#f6f9ff">
       <label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="chkMic"> 🎤 소리를 듣고 커서 움직이기 <span id="micDot" aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#c5cbd6"></span></label>
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 0 26px">
@@ -1118,6 +1131,8 @@ body { font-size: 13px; }
       <div aria-hidden="true" style="height:8px;border-radius:4px;background:#e3e8f1;overflow:hidden;margin:6px 0 0;position:relative"><div id="micBar" style="height:100%;width:0;background:#4a7bd0"></div><div id="micThr" style="position:absolute;top:0;bottom:0;width:2px;background:#d32f2f;left:0"></div></div>
       <p class="hint" id="micMsg" style="margin:4px 0 0">PC 등에서 곡을 틀고 연습할 때 써요. 소리가 나면 커서가 움직이고(뷰어는 소리를 내지 않아요), 소리가 5초 동안 없으면 소리가 끊긴 자리로 돌아가 멈춰요. 다시 소리가 나면 그 자리부터 움직여요. 움직이기(다시 재생)와 멈추기(정지)는 아래에서 따로 켜고 끌 수 있어요.</p>
     </div>
+    </details>
+    <details class="vgrp top" id="grpSnd"><summary>🎚 기타프로 파일로 만들 때 쓸 소리</summary>
     <div id="sndBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #e0d8c0;border-radius:10px;background:#fffdf5">
       <b>🎚 기타프로 파일로 만들 때 쓸 소리</b>
       <p class="hint" id="sndNow" style="margin:2px 0 6px"></p>
@@ -1125,7 +1140,10 @@ body { font-size: 13px; }
       <button class="btn" id="btnSndForget" type="button">기억 지우기</button>
       <p class="hint" style="margin:6px 0 0">원하는 소리(예: 클린 베이스-블루스)로 저장해 둔 기타프로(.gp) 파일을 열고, 그 트랙을 고른 뒤 누르세요. 다음부터 1·2·3번이 만드는 같은 악기의 기타프로 파일에 그 소리가 들어가요.</p>
     </div>
+    </details>
+    <details class="vgrp top" id="grpAi"><summary>🤖 AI 도우미</summary>
     <div id="aiBox"></div>
+    </details>
     <p class="hint" style="margin:8px 0 0;text-align:right">최종 업그레이드 <b data-upgrade></b></p>
   </div>
 
@@ -1201,8 +1219,8 @@ body { font-size: 13px; }
         <p class="hint">트랙을 누르지 않아도 모든 트랙이 함께 연주됩니다. 악보에는 위쪽 ‘트랙’에서 고른 한 트랙만 표시돼요.</p>
       </section>
 
+      <details class="vgrp" id="grpBt"><summary>🎧 블루투스 싱크 조절</summary>
       <section>
-        <p class="section-label">블루투스 싱크 조절</p>
         <label class="toggle"><input type="checkbox" id="chkBtAuto"> 자동 (기기가 알려 주는 소리 지연에 맞춤)</label>
         <div class="bt-row">
           <button type="button" class="btn bt-step" id="btDown" aria-label="0.05초 줄이기">−</button>
@@ -1212,6 +1230,7 @@ body { font-size: 13px; }
         </div>
         <p class="hint" id="btHint">블루투스 이어폰·스피커는 소리가 늦게 나와요. 커서를 그만큼 늦게 움직여 소리와 맞춰요 (0~1.3초, 0.05초 단위).</p>
       </section>
+      </details>
       <p class="hint">악보 엔진 alphaTab (MPL-2.0) · 음표 글꼴 Bravura (OFL) · 사운드폰트 Sonivox</p>
     </div>
   </aside>
@@ -11055,6 +11074,8 @@ const GPV_BOOST = (() => {
     const tieMark = () => { const v = tieLookNow(); document.querySelectorAll('#tieSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tie === v))); };
     document.querySelectorAll('#tieSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.tieLook', b.dataset.tie); } catch (e) { /* 무시 */ } tieMark(); try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }));
     tieMark();
+    /* 페이지 설정 접는 칸 — 열고 닫은 상태 기억 (2026-12-01 수호: 「버튼으로 숨길 수 있는 것 다 숨기고 최적화」) */
+    document.querySelectorAll('#viewPop details.vgrp, #drawer details.vgrp').forEach(d => { try { const v = localStorage.getItem('gpv.grp.' + d.id); if (v === '1') d.open = true; else if (v === '0') d.open = false; } catch (e) { /* 무시 */ } d.addEventListener('toggle', () => { try { localStorage.setItem('gpv.grp.' + d.id, d.open ? '1' : '0'); } catch (e) { /* 무시 */ } }); });
     { const C = $('chkCrisp'), on = () => { try { return localStorage.getItem('gpv.crisp') !== '0'; } catch (e) { return true; } };
       const ap = () => { try { document.querySelector('.app').classList.toggle('crisp', on()); } catch (e) { /* 무시 */ } };
       ap(); if (C) { C.checked = on(); C.addEventListener('change', () => { try { localStorage.setItem('gpv.crisp', C.checked ? '1' : '0'); } catch (e) { /* 무시 */ } ap(); }); } }
@@ -11103,7 +11124,7 @@ const GPV_BOOST = (() => {
         SW.addEventListener('click', () => { try { PAL.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* 무시 */ } });
       } }
     if (CH_WEB[chordFont()]) webFontLoad(CH_WEB[chordFont()], reChord);
-    const siMark = () => { const v = stemInNow(); document.querySelectorAll('#stemInSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.si === v))); };
+    const siMark = () => { const v = stemInNow(); document.querySelectorAll('#stemInSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.si === v))); const nr = $('rngNone'); if (nr && nr.closest('.row')) nr.closest('.row').style.display = v === 'none' ? '' : 'none'; };   /* 「침범 안 함 거리」는 침범 안 함일 때만 보임 */
     document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
     siMark();
     /* 바로 조정의 단추 묶음(data-pref)과 거리 막대 */

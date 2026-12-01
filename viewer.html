@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 19:55">
+  <meta name="sooho-upgrade" content="2026-12-01 19:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -2725,6 +2725,9 @@ const GPV_BOOST = (() => {
   function lyColor() { try { const v = localStorage.getItem('gpv.lyColor'); return /^#[0-9a-f]{6}$/i.test(v || '') ? v : ''; } catch (e) { return ''; } }
   /* 계이름 크기 (2026-12-01 수호 요청): 가사 크기와 따로, 빨간 계이름 글자만 키우거나 줄인다. 가사 크기 기준 50~200% */
   function solfaScale() { try { const v = +localStorage.getItem('gpv.solfaSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  /* 계이름은 가사와 같은 줄 자리(가사 글꼴)를 빌려 쓰지만 크기는 가사와 따로다 (2026-12-01 수호: 「가사를 크게 했는데 계이름이 커지네 — 가사랑 계이름은 같은 자리를 쓰지만 다른 거야」).
+     가사 크기(기본 160%)를 바꿔도 계이름은 그대로이게, 가사 배율을 되돌려 곱한다 */
+  function solfaK() { let ly = 1.6; try { ly = lyricSize(); } catch (e) { /* 무시 */ } return solfaScale() * 1.6 / (ly || 1.6); }
   function lyScale() { try { const v = +localStorage.getItem('gpv.lyScale'); return v >= 0.5 && v <= 3 ? v : 1; } catch (e) { return 1; } }
   const SOLFA_S = ['도', '도#', '레', '레#', '미', '파', '파#', '솔', '솔#', '라', '라#', '시'];
   const SOLFA_F = ['도', '레b', '레', '미b', '미', '파', '솔b', '솔', '라b', '라', '시b', '시'];
@@ -2929,7 +2932,7 @@ const GPV_BOOST = (() => {
     const orig = C.prototype.fillText; C.prototype.__solfa = true;
     C.prototype.fillText = function (t, x, y, w) {
       if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
-        const fs = this.fillStyle, ft = this.font, sk = solfaScale(); this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft; if (sk !== 1) { let bz = 12; this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => { bz = +n; return (n * sk).toFixed(2) + 'px'; }); if (sk > 1) y -= (sk - 1) * bz * 0.55; }   // 커지면 아래 가사와 겹치지 않게 위로
+        const fs = this.fillStyle, ft = this.font, sk = solfaK(); this.fillStyle = '#d32f2f'; this.font = /\b(bold|[6-9]00)\b/.test(ft) ? ft : 'bold ' + ft; if (sk !== 1) { let bz = 12; this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => { bz = +n; return (n * sk).toFixed(2) + 'px'; }); if (sk > 1) y -= (sk - 1) * bz * 0.55; }   // 커지면 아래 가사와 겹치지 않게 위로
         /* 샵·플랫은 계이름 글자 위에 작게 (2026-12-01 수호 요청: 「#은 계이름 위에, 플랫도」) */
         const am = /^(.*?)(#|b)$/.exec(t.slice(1));
         if (am) {
@@ -3022,7 +3025,7 @@ const GPV_BOOST = (() => {
     });
   }
   (function solfaPaint() {
-    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; const sk = solfaScale(); if (!t.dataset.fz) t.dataset.fz = String(parseFloat(getComputedStyle(t).fontSize) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0)));
+    const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => { if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { t.setAttribute('fill', '#d32f2f'); t.style.fill = '#d32f2f'; t.style.fontWeight = '700'; const sk = solfaK(); if (!t.dataset.fz) t.dataset.fz = String(parseFloat(getComputedStyle(t).fontSize) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0)));
         const am = /^\u2060(.*?)(#|b)$/.exec(t.textContent); if (am && !t.dataset.acc) { t.dataset.acc = am[2]; t.textContent = '\u2060' + am[1]; }   // 샵·플랫은 글자 위에 작게
         if (t.dataset.acc) { let a = t.__acc; if (!a || !a.isConnected) { a = document.createElementNS('http://www.w3.org/2000/svg', 'text'); a.textContent = t.dataset.acc === '#' ? '♯' : '♭'; t.parentNode.insertBefore(a, t.nextSibling); t.__acc = a; }
           const fz2 = +t.dataset.fz * sk, bb = t.getBBox(); a.setAttribute('x', String(bb.x + bb.width / 2)); a.setAttribute('y', String(bb.y)); a.setAttribute('text-anchor', 'middle'); a.setAttribute('fill', '#d32f2f'); a.style.fontSize = (fz2 * 0.7).toFixed(2) + 'px'; a.style.fontWeight = '700'; a.style.fontFamily = getComputedStyle(t).fontFamily; if (t.getAttribute('transform')) a.setAttribute('transform', t.getAttribute('transform'));

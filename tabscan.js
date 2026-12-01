@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.50';
+    const b = base(), v = '?v=4.4.51';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
@@ -333,6 +333,17 @@
             let did = false; a.notes.forEach(n => { if (!n.dead && !n.slide) { n.slide = 1; did = true; } }); if (did) report.slide = (report.slide || 0) + 1; }); }
         { const ne2 = events.filter(e => e.notes && e.notes.length).sort((a, b) => a.x - b.x);
           for (let i = 0; i + 1 < ne2.length; i++) { const a = ne2[i], b = ne2[i + 1]; if (a.dot && a.units === 3 && b.units === 2 && !b.dot && b.x - a.x < G * 6 && !st0bar(a.x, b.x)) { b.units = 1; report.dotPair = (report.dotPair || 0) + 1; } } }
+        /* 쉼표 정리 (2026-12-01, gpbench 「16분·화음」): ① 숫자 칸과 같은 자리(0.6칸 안)의 쉼표는 숫자를 쉼표로도 읽은 것 → 버림
+           ② 한 쉼표를 두 번 찾은 것(1.4칸 안의 같은 종류) → 하나만. 쉼표가 하나 더 생기면 마디가 넘쳐 마디 전체 길이가 반으로 줄었음 */
+        { const keep = [];
+          rests.slice().sort((p, q) => p.box[0] - q.box[0]).forEach(r => {
+            const x = (r.box[0] + r.box[2]) / 2;
+            if (cols.some(c => Math.abs(c.x - x) < G * .6)) return;
+            const dup = keep.find(k => k.label === r.label && Math.abs((k.box[0] + k.box[2]) / 2 - x) < G * 1.4);
+            if (dup) { if ((r.box[3] - r.box[1]) * (r.box[2] - r.box[0]) > (dup.box[3] - dup.box[1]) * (dup.box[2] - dup.box[0])) keep[keep.indexOf(dup)] = r; return; }
+            keep.push(r);
+          });
+          rests.length = 0; keep.forEach(r => rests.push(r)); }
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
@@ -782,5 +793,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.51', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.52', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

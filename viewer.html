@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 18:51">
+  <meta name="sooho-upgrade" content="2026-12-01 18:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -452,7 +452,8 @@ html, body { touch-action: manipulation; }
 #sheets .sheet { position: absolute; background: var(--paper); box-shadow: var(--shadow); border-radius: 2px; }
 /* 수정 모드 (2026-12-01 수호: 「수정 모드는 형광색 불이 들어오게 하고 악보 전체를 형광색 악보로」):
    버튼에 형광 연두 불이 켜지고, 악보 종이 전체가 형광펜 색으로 바뀐다(글씨는 그대로 검정이라 잘 보임). */
-.app.ne-on { --paper: #e3f2c6; }   /* 2026-12-01 수호: 「너무 노래서 눈이 아파, 수정 버튼과 노란색 중간으로, 채도는 조금 더 낮게」 — 연한 연두 */
+.app.ne-on { --paper: #e3f2c6; }
+.quick { border: 1px solid #c9d8ee; border-radius: 12px; padding: 8px 10px 10px; background: #f6f9ff; display: grid; gap: 6px; }   /* 2026-12-01 수호: 「너무 노래서 눈이 아파, 수정 버튼과 노란색 중간으로, 채도는 조금 더 낮게」 — 연한 연두 */
 .app.ne-on .stage { box-shadow: inset 0 0 0 4px #39ff14, inset 0 0 24px 6px rgba(57, 255, 20, 0.55); }
 #btnEdit[aria-pressed="true"] { background: #39ff14; color: #062a08; border-color: #1fd400; box-shadow: 0 0 6px #39ff14, 0 0 16px rgba(57, 255, 20, 0.85); animation: neGlow 1.4s ease-in-out infinite alternate; }
 @keyframes neGlow { from { box-shadow: 0 0 4px #39ff14, 0 0 10px rgba(57, 255, 20, 0.6); } to { box-shadow: 0 0 8px #39ff14, 0 0 22px rgba(57, 255, 20, 1); } }
@@ -958,13 +959,48 @@ body { font-size: 13px; }
   </footer>
 
   <div class="popover" id="viewPop" hidden role="dialog" aria-label="페이지 설정">
-    <div>
-      <!-- 2026-12-01 수호: 「타브 악보로 보는 기능이 안 보이네, 1단 악보로 보는 기능을 넣어 줘」 — 위 줄의 「표기」·「1단으로」와 같은 일 -->
+    <!-- 바로 조정 (2026-12-01 수호: 「바로 조정하는 모든 것들은 같이 한꺼번에 모여 있으면 좋겠다」) — 누르거나 끌면 악보가 곧바로 바뀌는 것만 여기에 모음 -->
+    <div class="quick" id="quickBox">
+      <p class="section-label" style="font-size:14px">⚡ 바로 조정</p>
       <p class="section-label">악보 보기</p>
       <div class="seg-ctl" id="stavesSeg">
         <button type="button" data-prof="scoretab">2단 (오선 + 타브)</button>
         <button type="button" data-prof="tab">1단 타브</button>
         <button type="button" data-prof="score">1단 오선보</button>
+      </div>
+      <div class="row" id="zoomRow" hidden>
+        <label for="rngZoom">크기</label>
+        <input type="range" id="rngZoom" min="40" max="200" step="5" value="100">
+        <output class="val" id="outZoom" for="rngZoom">100%</output>
+      </div>
+      <div class="row" id="noteRow">
+        <label for="rngNote">음표 크기</label>
+        <input type="range" id="rngNote" min="50" max="200" step="10" value="100">
+        <output class="val" id="outNote" for="rngNote">100%</output>
+      </div>
+      <div class="row" id="headRow">
+        <label for="rngHead">음표 머리 크기</label>
+        <input type="range" id="rngHead" min="60" max="200" step="10" value="100">
+        <output class="val" id="outHead" for="rngHead">100%</output>
+      </div>
+      <div class="row" id="lyricRow">
+        <label for="rngLyric">가사 크기</label>
+        <input type="range" id="rngLyric" min="80" max="300" step="10" value="160">
+        <output class="val" id="outLyric" for="rngLyric">160%</output>
+      </div>
+      <div class="row" id="solfaRow">
+        <label for="rngSolfa">계이름 크기</label>
+        <input type="range" id="rngSolfa" min="50" max="200" step="10" value="100">
+        <output class="val" id="outSolfa" for="rngSolfa">100%</output>
+      </div>
+      <div class="row"><label for="rngStem">음표 꼬리 길이</label><input type="range" id="rngStem" min="20" max="120" step="10"><output class="val" id="outStem">100%</output></div>
+      <div class="row"><label for="rngFlag">날개 크기</label><input type="range" id="rngFlag" min="20" max="120" step="10"><output class="val" id="outFlag">100%</output></div>
+      <!-- 2026-12-01 수호: 「음표 기둥이 오선지 안으로 침범할 건지 안 할 건지 반만 할 건지」 — 타브 숫자에서 내려오는 기둥이 타브 줄 안을 지나가는 정도 -->
+      <p class="section-label" style="margin-top:10px">음표 기둥 (타브 줄 안으로)</p>
+      <div class="seg-ctl" id="stemInSeg">
+        <button type="button" data-si="full" title="숫자 바로 밑에서부터 기둥 (지금까지 모양)">침범</button>
+        <button type="button" data-si="half" title="숫자와 타브 맨 아랫줄 사이 절반부터">반만</button>
+        <button type="button" data-si="none" title="타브 맨 아랫줄 밑에서부터만">침범 안 함</button>
       </div>
       <!-- 2026-12-01 수호: 「이은 음 사라지게 하는 것도 악보 옵션에 넣어 줘 — 하얗게, 투명하게, 원래대로」 -->
       <p class="section-label" style="margin-top:10px">이은 음 (붙임줄 뒤 타브 숫자)</p>
@@ -973,8 +1009,12 @@ body { font-size: 13px; }
         <button type="button" data-tie="white" title="숫자 자리를 하얗게 지워요 (타브 줄이 끊겨 보임)">하얗게</button>
         <button type="button" data-tie="clear" title="타브 줄은 그대로, 숫자만 없어요">투명하게</button>
       </div>
-      <div class="row" style="margin-top:10px"><label for="rngStem">음표 꼬리 길이</label><input type="range" id="rngStem" min="50" max="200" step="10"><output id="outStem">100%</output></div>
-      <div class="row"><label for="rngFlag">날개 크기</label><input type="range" id="rngFlag" min="50" max="200" step="10"><output id="outFlag">100%</output></div>
+      <div style="display:flex;align-items:center;gap:18px;margin:10px 0 0;font-weight:600;flex-wrap:wrap">
+        <span>악보 글자</span>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkLyric"> 가사</label>
+        <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkSolfa"> <span style="color:#d32f2f">계이름</span></label>
+      </div>
+      <p class="hint" style="margin:2px 0 0">둘 다 켜면 첫 줄(1절 자리)에 빨간 계이름, 그 아래(2절 자리)에 가사가 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     </div>
     <div>
       <p class="section-label">페이지 크기</p>
@@ -1006,31 +1046,6 @@ body { font-size: 13px; }
       </div>
       <p class="hint" id="phoneHint" style="margin:4px 0 0"></p>
     </div>
-    <div class="row" id="zoomRow" hidden>
-      <label for="rngZoom">크기</label>
-      <input type="range" id="rngZoom" min="40" max="200" step="5" value="100">
-      <output class="val" id="outZoom" for="rngZoom">100%</output>
-    </div>
-    <div class="row" id="noteRow">
-      <label for="rngNote">음표 크기</label>
-      <input type="range" id="rngNote" min="50" max="200" step="10" value="100">
-      <output class="val" id="outNote" for="rngNote">100%</output>
-    </div>
-    <div class="row" id="headRow">
-      <label for="rngHead">음표 머리 크기</label>
-      <input type="range" id="rngHead" min="60" max="200" step="10" value="100">
-      <output class="val" id="outHead" for="rngHead">100%</output>
-    </div>
-    <div class="row" id="lyricRow">
-      <label for="rngLyric">가사 크기</label>
-      <input type="range" id="rngLyric" min="80" max="300" step="10" value="160">
-      <output class="val" id="outLyric" for="rngLyric">160%</output>
-    </div>
-    <div class="row" id="solfaRow">
-      <label for="rngSolfa">계이름 크기</label>
-      <input type="range" id="rngSolfa" min="50" max="200" step="10" value="100">
-      <output class="val" id="outSolfa" for="rngSolfa">100%</output>
-    </div>
     <div class="row">
       <label for="selBars">한 줄에 마디</label>
       <select id="selBars">
@@ -1055,12 +1070,6 @@ body { font-size: 13px; }
       </div>
     </div>
     <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
-    <div style="display:flex;align-items:center;gap:18px;margin:10px 0 0;font-weight:600;flex-wrap:wrap">
-      <span>악보 글자</span>
-      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkLyric"> 가사</label>
-      <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="chkSolfa"> <span style="color:#d32f2f">계이름</span></label>
-    </div>
-    <p class="hint" style="margin:2px 0 0">둘 다 켜면 첫 줄(1절 자리)에 빨간 계이름, 그 아래(2절 자리)에 가사가 들어가요. 계이름은 모든 음표에, 조표의 장조 으뜸음을 '도'로 (G장조면 G가 도). 가벼운 그리기를 켜면 빨간색 없이 보여요.</p>
     <div id="micBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #c9d8ee;border-radius:10px;background:#f6f9ff">
       <label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" id="chkMic"> 🎤 소리를 듣고 커서 움직이기 <span id="micDot" aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#c5cbd6"></span></label>
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 0 26px">
@@ -2128,7 +2137,7 @@ const GPV_BOOST = (() => {
     api.scoreLoaded.on(onScoreLoaded);
     api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); });
     api.postRenderFinished.on(onLayoutReady);
-    api.postRenderFinished.on(() => { if (TIE_PROTO) return; if (tieFindProto() && tieLookNow() !== 'clear') setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
+    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO) return; const had = !!TIE_PROTO + !!TAB_PROTO; if (tieFindProto() && (!!TIE_PROTO + !!TAB_PROTO) > had && (tieLookNow() !== 'clear' || stemInNow() !== 'full')) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
@@ -2717,7 +2726,7 @@ const GPV_BOOST = (() => {
      그 줄의 코드가 계이름 위에 얹혀 보였다. 타브만 볼 때는 가사 줄을 타브 「아래」로 보낸다(음표·기둥 바로 밑에 계이름, 그 아래 가사, 그다음이 아랫줄의 코드).
      alphaTab 의 줄 배치표(Environment.defaultRenderers)에서 가사 항목의 자리 값만 바꾼다: 2 = 위(SharedTop), 3 = 아래(SharedBottom). 그릴 때마다 맞춘다. */
   let LY_BAND;
-  const lenPref = k => { try { const v = +localStorage.getItem(k); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } };
+  const lenPref = k => { try { const v = +localStorage.getItem(k); return v >= 0.2 && v <= 1.2 ? v : (v > 1.2 ? 1.2 : 1); } catch (e) { return 1; } };   // 꼬리 길이·날개 크기 모두 20~120% (2026-12-01 수호)
   const flagScale = () => lenPref('gpv.flagSize');
   let STEM0 = null;
   function stemApply(settings) {
@@ -2732,21 +2741,38 @@ const GPV_BOOST = (() => {
      같은 숫자로·하얗게일 때는 이은 음을 잠깐 보통 음처럼 계산해 숫자를 만든다. 하얗게는 그 숫자를 색 투명(알파 0)으로 칠해 줄만 끊긴 자리를 남긴다.
      투명하게는 마디 첫 박에 나오던 「(7)」도 지운다. 글리프 종류는 alphaTab 이 밖으로 내놓지 않아, 한 번 그린 뒤 그림 나무에서 찾아 고친다. */
   const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'same' || v === 'white' ? v : 'clear'; } catch (e) { return 'clear'; } };
-  let TIE_PROTO = null, TIE_NK = null;
+  let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null;
+  const stemInNow = () => { try { const v = localStorage.getItem('gpv.stemIn'); return v === 'half' || v === 'none' ? v : 'full'; } catch (e) { return 'full'; } };
   function tieFindProto() {
-    if (TIE_PROTO) return true;
+    if (TIE_PROTO && TAB_PROTO) return true;
+    if ((tieFindProto.n = (tieFindProto.n || 0) + 1) > 4) return !!TIE_PROTO;   // 타브가 없는 악보에서 계속 찾지 않게
     try {
       const root = S.api && S.api.renderer; if (!root) return false;
       const seen = new Set(), stack = [root]; let steps = 0;
       while (stack.length && steps++ < 400000) {
         const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
-        if (Object.prototype.hasOwnProperty.call(o, 'noteStringWidth')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'doLayout')) pr = Object.getPrototypeOf(pr); if (pr) { TIE_PROTO = pr; break; } }
+        if (!TIE_PROTO && Object.prototype.hasOwnProperty.call(o, 'noteStringWidth')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'doLayout')) pr = Object.getPrototypeOf(pr); if (pr) TIE_PROTO = pr; }
+        if (!TAB_PROTO && Object.prototype.hasOwnProperty.call(o, 'showTiedNotes')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'paintBeamingStem')) pr = Object.getPrototypeOf(pr); if (pr) TAB_PROTO = pr; }
+        if (TIE_PROTO && TAB_PROTO) break;
         if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || o instanceof Node) continue;
         if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
         if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
         for (const k in o) { let v; try { v = o[k]; } catch (e) { continue; } if (v && typeof v === 'object' && !(v instanceof AT.model.Note) && !(v instanceof AT.model.Beat) && !(v instanceof AT.model.Bar)) stack.push(v); }
       }
     } catch (e) { console.warn('이은 음 찾기', e); }
+    if (TAB_PROTO && !TAB_PROTO.__gpvStem) {
+      /* 음표 기둥이 타브 줄 안으로 들어오는 정도 (침범 / 반만 / 침범 안 함). 아래로 내리는 기둥만: 위쪽 끝을 타브 맨 아랫줄 쪽으로 내린다 */
+      TAB_PROTO.__gpvStem = 1; const P0 = TAB_PROTO.paintBeamingStem;
+      TAB_PROTO.paintBeamingStem = function (beat, cy, x, topY, bottomY, canvas) {
+        const m = stemInNow(); if (m === 'full') return P0.apply(this, arguments);
+        try {
+          if (bottomY < topY) { const t = bottomY; bottomY = topY; topY = t; }
+          const n = this.bar.staff.tuning.length, low = cy + this.getLineY(n - 1) + (m === 'none' ? this.lineSpacing * 0.35 : 0);
+          const top = m === 'none' ? Math.max(topY, low) : (topY < low ? topY + (low - topY) / 2 : topY);
+          if (bottomY > top) canvas.fillRect(x, top, this.smuflMetrics.stemThickness, bottomY - top);
+        } catch (e) { return P0.apply(this, arguments); }
+      };
+    }
     if (!TIE_PROTO || TIE_PROTO.__gpvTie) return !!TIE_PROTO;
     const L0 = TIE_PROTO.doLayout; TIE_PROTO.__gpvTie = 1;
     TIE_PROTO.doLayout = function () {
@@ -10624,6 +10650,9 @@ const GPV_BOOST = (() => {
     const tieMark = () => { const v = tieLookNow(); document.querySelectorAll('#tieSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tie === v))); };
     document.querySelectorAll('#tieSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.tieLook', b.dataset.tie); } catch (e) { /* 무시 */ } tieMark(); try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }));
     tieMark();
+    const siMark = () => { const v = stemInNow(); document.querySelectorAll('#stemInSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.si === v))); };
+    document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
+    siMark();
     [['rngStem', 'outStem', 'gpv.stemLen'], ['rngFlag', 'outFlag', 'gpv.flagSize']].forEach(([r, o, k]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(Math.round(lenPref(k) * 100)); O.textContent = R.value + '%';
       let t = 0; R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem(k, String(+R.value / 100)); } catch (e) { /* 무시 */ }

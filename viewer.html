@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 20:30">
+  <meta name="sooho-upgrade" content="2026-12-01 20:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -429,7 +429,7 @@ select {
 .paper {
   position: relative; margin: 0 auto; background: var(--paper); color: var(--paper-ink);
   box-shadow: var(--shadow); border-radius: 3px;
-  padding: 2.2% 5% 0;           /* 5% white margin left and right, like printed music */
+  padding: 2.2% var(--padX, 5%) 0;   /* 좌우 흰 여백 — 기본 5%, 「⚡ 바로 조정 → 좌우 여백」으로 0~10% (2026-12-01 수호: 「악보가 좌우로 여백이 너무 많아」) */
   min-height: calc(100% - 2px); box-sizing: border-box;
   display: flex; flex-direction: column;
 }
@@ -1021,6 +1021,7 @@ body { font-size: 13px; }
         <canvas id="chSpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas>
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:13px"><span>고른 색 <b id="chNow" style="display:inline-block;width:28px;height:16px;vertical-align:middle;border:1px solid #999;border-radius:4px"></b></span><button type="button" class="btn" id="chPalClose">닫기</button></div>
       </div>
+      <div class="row"><label for="rngPadX">좌우 여백</label><input type="range" id="rngPadX" min="0" max="10" step="0.5"><output class="val" id="outPadX">5%</output></div>
       <div class="row"><label for="rngTabSize">타브 숫자 크기</label><input type="range" id="rngTabSize" min="50" max="200" step="5"><output class="val" id="outTabSize">100%</output></div>
       <div class="row"><label for="rngTabW">타브 숫자 굵기</label><input type="range" id="rngTabW" min="1" max="20" step="1"><output class="val" id="outTabW">5</output></div>
       <p class="section-label" style="margin-top:6px">타브 꼬리 방향</p>
@@ -10847,6 +10848,10 @@ const GPV_BOOST = (() => {
     const tieMark = () => { const v = tieLookNow(); document.querySelectorAll('#tieSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tie === v))); };
     document.querySelectorAll('#tieSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.tieLook', b.dataset.tie); } catch (e) { /* 무시 */ } tieMark(); try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }));
     tieMark();
+    /* 좌우 여백 0~10% */
+    { const padX = () => numPref('gpv.padX', 0, 10, 5), apply = () => { try { document.documentElement.style.setProperty('--padX', padX() + '%'); } catch (e) { /* 무시 */ } };
+      apply(); const R = $('rngPadX'), O = $('outPadX'); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; let tm = 0;
+        R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.padX', R.value); } catch (e) { /* 무시 */ } apply(); clearTimeout(tm); tm = setTimeout(() => { try { S.layoutReady = false; S.fitPasses = 0; if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 250); }); } }
     /* 코드 크기·가로 길이·색, 타브 숫자 굵기 (2026-12-01 수호) */
     const reChord = () => { try { chordFontApply(S.api.settings); S.api.updateSettings(); if (S.score) S.api.render(); } catch (e) { /* 무시 */ } };
     [['rngChSize', 'outChSize', 'gpv.chordSize', chordSize, true], ['rngChWidth', 'outChWidth', 'gpv.chordWidth', chordWidth, true], ['rngTabW', 'outTabW', 'gpv.tabW', tabW, false], ['rngLyW', 'outLyW', 'gpv.lyricW', lyW, false], ['rngTabSize', 'outTabSize', 'gpv.tabSize', tabSize, true]].forEach(([r, o, k, get, pct]) => {

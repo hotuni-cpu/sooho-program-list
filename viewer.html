@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 21:52">
+  <meta name="sooho-upgrade" content="2026-12-01 21:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -993,10 +993,9 @@ body { font-size: 13px; }
         <input type="range" id="rngLyric" min="20" max="200" step="10" value="100">
         <output class="val" id="outLyric" for="rngLyric">100%</output>
       </div>
-      <p class="section-label" style="margin-top:6px">가사 글꼴</p>
-      <div class="row"><select id="selLyFont" style="flex:1;min-width:0;font-size:15px;padding:6px" aria-label="가사 글꼴"></select></div>
-      <div class="row"><button type="button" class="btn" id="btnLyFontsLocal" style="flex:1">💻 이 컴퓨터의 한컴 글꼴 모두 찾기</button></div>
-      <div class="row"><label for="rngLyW">가사 굵기</label><input type="range" id="rngLyW" min="1" max="20" step="1"><output class="val" id="outLyW">5</output></div>
+      <p class="section-label" style="margin-top:6px;display:none">가사 글꼴</p>
+      <div class="row" style="display:none"><select id="selLyFont" style="flex:1;min-width:0;font-size:15px;padding:6px" aria-label="가사 글꼴"></select></div>
+      <div class="row" style="display:none"><label for="rngLyW">가사 굵기</label><input type="range" id="rngLyW" min="1" max="20" step="1"><output class="val" id="outLyW">5</output></div>
       <div class="row" id="solfaRow">
         <label for="rngSolfa">계이름 크기</label>
         <input type="range" id="rngSolfa" min="20" max="200" step="10" value="100">
@@ -2847,6 +2846,7 @@ const GPV_BOOST = (() => {
   const LY_WEB = { serif: ['Nanum+Myeongjo:wght@400;800', 'Nanum Myeongjo'], round: ['Jua', 'Jua'] };
   function lyFontLoad(k, then) {
     let w = LY_WEB[k];
+    if (!w && /^f:/.test(k || '')) { const n = k.slice(2), full = LY_LIST[0][1].find(x => x.split(':')[0] === n); if (full) w = [full.replace(/ /g, '+'), n]; }
     if (!w) { if (then) then(); return; }
     try {
       if (!document.querySelector('link[data-lyfont="' + k.replace(/[^\w가-힣]/g, '_') + '"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.lyfont = k.replace(/[^\w가-힣]/g, '_'); l.href = 'https://fonts.googleapis.com/css2?family=' + w[0] + '&display=swap'; document.head.appendChild(l); }
@@ -2856,19 +2856,19 @@ const GPV_BOOST = (() => {
   }
   const SOLFA_FAM = LY_FAMS.gothic;
   /* 가사 글꼴 목록 (2026-12-01 수호: 「폰트는 한컴 폰트를 쓰자」, 「3가지만 하지 말고 목록으로 싹 다 쓰자」).
-     → 「한컴 글꼴만 쓰자」: 한컴 글꼴(한글 프로그램과 함께 깔림)만 목록에. 그 기기에 깔려 있어야 보이고(없으면 「없음」, 대신 기본 고딕), 「이 컴퓨터의 한컴 글꼴 모두 찾기」는 크롬 글꼴 목록 기능(queryLocalFonts)으로 깔린 한컴·HY·함초롬 글꼴을 더 넣는다.
+     → 「한컴 글꼴은 아무 데서나 안 되는구나, 다 삭제하고」: 한컴 글꼴은 빼고 어디서나 되는 구글 웹 글꼴(한글) 목록 + 기본 고딕. 고르면 그 글꼴만 받아 옴.
      값: 'gothic'·'serif'·'round'(예전 셋) 또는 'f:글꼴이름' */
   const LY_LIST = [
-    ['한컴 (한글 프로그램이 깔린 컴퓨터)', ['함초롬돋움', '함초롬바탕', '한컴 고딕', '한컴 말랑말랑 Regular', '한컴 말랑말랑 Bold', '한컴 산뜻돋움', '한컴 쿨재즈 B', '한컴 소망 M', '한컴 윤고딕 230', '한컴 윤체 L', 'HY헤드라인M', 'HY견고딕', 'HY중고딕', 'HY그래픽M', 'HY엽서L', 'HY견명조', 'HY신명조']],
+    ['구글 웹 글꼴 (어디서나)', ['Noto Sans KR', 'Noto Serif KR', 'Nanum Gothic', 'Nanum Myeongjo', 'Nanum Pen Script', 'Nanum Brush Script', 'Nanum Gothic Coding', 'Gowun Dodum', 'Gowun Batang', 'Do Hyeon', 'Jua', 'Black Han Sans', 'Gaegu', 'Hi Melody', 'Poor Story', 'Sunflower:wght@300;500;700', 'Gothic A1', 'IBM Plex Sans KR', 'Song Myung', 'Stylish', 'Yeon Sung', 'Dongle', 'Gamja Flower', 'Cute Font', 'East Sea Dokdo', 'Single Day', 'Kirang Haerang', 'Hahmlet', 'Orbit', 'Gugi', 'Dokdo', 'Black And White Picture', 'Bagel Fat One', 'Moirai One', 'Diphylleia']]
   ];
-  const LY_ALIAS = { '함초롬돋움': 'HCR Dotum', '함초롬바탕': 'HCR Batang', '맑은 고딕': 'Malgun Gothic', '굴림': 'Gulim', '돋움': 'Dotum', '바탕': 'Batang', '궁서': 'Gungsuh', '나눔고딕': 'NanumGothic', '나눔명조': 'NanumMyeongjo', '나눔바른고딕': 'NanumBarunGothic', '나눔스퀘어': 'NanumSquare' };
+  const LY_ALIAS = {};
   function lyFam(k) { if (LY_FAMS[k]) return LY_FAMS[k]; if (/^f:/.test(k || '')) { const n = k.slice(2), al = LY_ALIAS[n]; return '"' + n.replace(/"/g, '') + '", ' + (al ? '"' + al + '", ' : '') + LY_FAMS.gothic; } return LY_FAMS.gothic; }
   /* 기기에 깔린 글꼴인지: 기본 글꼴과 글자 폭이 다르면 있음 */
   function lyHas(n) { try { const c = lyHas.c || (lyHas.c = document.createElement('canvas').getContext('2d')), t = '가나다라마 abcMW 123'; c.font = '20px monospace'; const a = c.measureText(t).width; c.font = '20px serif'; const b = c.measureText(t).width; const al = LY_ALIAS[n]; const f = '"' + n + '"' + (al ? ', "' + al + '"' : ''); c.font = '20px ' + f + ', monospace'; const a2 = c.measureText(t).width; c.font = '20px ' + f + ', serif'; const b2 = c.measureText(t).width; return a2 !== a || b2 !== b; } catch (e) { return false; } }
-  const lyricFont = () => { let v = null; try { v = localStorage.getItem('gpv.lyricFont'); } catch (e) { /* 무시 */ } if (v === 'gothic' || v === 'serif' || v === 'round' || /^f:./.test(v || '')) return v; return lyHas('함초롬돋움') ? 'f:함초롬돋움' : 'gothic'; };   /* 기본: 한컴 함초롬돋움(있으면) */
+  const lyricFont = () => 'gothic'; /* 2026-12-01 수호: 「기본 글꼴로, 굵기 조절하지 말고 무난하게, 크기만 조절」 — 글꼴 목록·굵기는 숨기고 늘 기본 고딕·보통 굵기 */ const lyricFontOld = () => { let v = null; try { v = localStorage.getItem('gpv.lyricFont'); } catch (e) { /* 무시 */ } if (v === 'gothic' || v === 'serif' || v === 'round') return v; if (/^f:./.test(v || '') && LY_LIST[0][1].some(x => x.split(':')[0] === v.slice(2))) return v; return 'gothic'; };
   const lyricWeight = () => pref('gpv.lyricWeight', ['normal', 'bold'], 'normal');
   /* 가사 굵기 1~20 (5 = 보통, 2026-12-01 수호: 「가사 굵기도 옵션」) — 타브 숫자와 같은 방식(테두리로 두껍게 / 종이 색으로 깎아 가늘게). 예전 「굵게」는 11 */
-  const lyW = () => { try { const v = localStorage.getItem('gpv.lyricW'); if (v != null && +v >= 1 && +v <= 20) return +v; } catch (e) { /* 무시 */ } return lyricWeight() === 'bold' ? 11 : 5; };
+  const lyW = () => 5; const lyWOld = () => { try { const v = localStorage.getItem('gpv.lyricW'); if (v != null && +v >= 1 && +v <= 20) return +v; } catch (e) { /* 무시 */ } return lyricWeight() === 'bold' ? 11 : 5; };
   /* 굵기 엔진 (2026-12-01 수호: 「가사·숫자를 굵게 하는 엔진을 손봐야겠어, 확대해서 해상도 높게 확인」):
      굵기가 100~900 까지 실제로 들어 있는 글꼴(숫자 Roboto, 가사 Noto Sans KR — 구글 웹 글꼴)로 그 굵기 그대로 그린다.
      덧칠은 17 넘을 때만 아주 조금. 웹 글꼴을 못 받으면(인터넷 없음) 예전 방식(굵은 글꼴 + 덧칠)으로 그린다. */
@@ -11104,23 +11104,16 @@ const GPV_BOOST = (() => {
     document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
     siMark();
     /* 바로 조정의 단추 묶음(data-pref)과 거리 막대 */
-    { /* 가사 글꼴 목록 (한컴 글꼴만) */
+    { /* 가사 글꼴 목록 (구글 웹 글꼴) */
       const sel = $('selLyFont');
       const fill = (extra) => { if (!sel) return; const cur = lyricFont(); sel.innerHTML = '';
-        const og0 = document.createElement('optgroup'); og0.label = '기본'; const o0 = document.createElement('option'); o0.value = 'gothic'; o0.textContent = '기본 고딕 (한컴 글꼴이 없는 기기용)'; og0.appendChild(o0); sel.appendChild(og0);
-        const names = LY_LIST[0][1].concat((extra || []).filter(n => LY_LIST[0][1].indexOf(n) < 0));
-        const og = document.createElement('optgroup'); og.label = '한컴 글꼴'; names.forEach(n => { const o = document.createElement('option'); o.value = 'f:' + n; const has = lyHas(n); o.textContent = n + (has ? '' : ' (이 기기에 없음)'); if (has) o.style.fontFamily = lyFam('f:' + n); og.appendChild(o); }); sel.appendChild(og);
+        const og0 = document.createElement('optgroup'); og0.label = '기본'; const o0 = document.createElement('option'); o0.value = 'gothic'; o0.textContent = '기본 고딕'; og0.appendChild(o0); sel.appendChild(og0);
+        const names = LY_LIST[0][1].map(x => x.split(':')[0]);
+        const og = document.createElement('optgroup'); og.label = '구글 웹 글꼴 (어디서나, 고르면 받아 옴)'; names.forEach(n => { const o = document.createElement('option'); o.value = 'f:' + n; const has = lyHas(n); o.textContent = n; og.appendChild(o); }); sel.appendChild(og);
         if (!Array.from(sel.options).some(o => o.value === cur)) { const o = document.createElement('option'); o.value = cur; o.textContent = cur.replace(/^f:/, ''); sel.appendChild(o); }
         sel.value = cur; };
-      let extra = []; try { extra = JSON.parse(localStorage.getItem('gpv.lyFontsLocal') || '[]'); } catch (e) { /* 무시 */ }
-      fill(extra);
+      fill();
       if (sel) sel.addEventListener('change', () => { try { localStorage.setItem('gpv.lyricFont', sel.value); } catch (e) { /* 무시 */ } if (!S.score) return; applyLyricSize(lyricSize(), true); lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), true); } catch (e) { /* 무시 */ } }); });
-      const bl = $('btnLyFontsLocal');
-      if (bl) bl.addEventListener('click', async () => {
-        if (!window.queryLocalFonts) { toast('이 브라우저는 컴퓨터 글꼴 목록을 못 읽어요(크롬·엣지 PC 에서 돼요). 목록의 한컴 글꼴은 그대로 쓸 수 있어요.', 5000); return; }
-        try { const fs = await window.queryLocalFonts(); const fams = Array.from(new Set(fs.map(f => f.family))).filter(n => /^(한컴|함초롬|HY|Hancom|HCR|한양)/i.test(n)).sort((a, b) => a.localeCompare(b, 'ko'));
-          extra = fams; try { localStorage.setItem('gpv.lyFontsLocal', JSON.stringify(fams)); } catch (e) { /* 무시 */ } fill(fams); toast(fams.length ? '한컴 글꼴 ' + fams.length + '개를 찾았어요.' : '이 컴퓨터에서 한컴 글꼴을 못 찾았어요.', 4000);
-        } catch (e) { toast('글꼴 목록을 읽지 못했어요(허용을 눌러야 해요). ' + (e && e.message ? e.message : ''), 5000); } });
     }
     const prefDef = { 'gpv.tabStemDir': tabStemDir, 'gpv.dotAt': dotAt, 'gpv.tab2Rhythm': tab2Rhythm, 'gpv.tabWeight': tabWeight, 'gpv.lyricFont': lyricFont, 'gpv.lyricWeight': lyricWeight, 'gpv.chordFont': chordFont, 'gpv.chordWeight': chordWeight };
     document.querySelectorAll('#quickBox .seg-ctl[data-pref]').forEach(box => {

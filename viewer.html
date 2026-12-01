@@ -1,7 +1,22 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 06:40">
+  <meta name="sooho-upgrade" content="2026-12-02 07:29">
 <title>기타프로 페이지 뷰어</title>
+<script>
+/* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
+   브라우저 안의 웹페이지는 손가락으로 누른 직후에만 전체화면이 된다(크롬은 돌리는 순간도 허락하지만 브레이브는 안 함). 유튜브 앱은 설치한 앱이라 마음대로 된다.
+   그래서 GitHub 웹사이트(https://hotuni-cpu.github.io/sooho-program-list/viewer.html)에서 브라우저 메뉴 「홈 화면에 추가」로 설치하면
+   주소창·메뉴 없는 전체화면 앱으로 열리게 한다(app.webmanifest 의 display: fullscreen, 아이콘 app-icon-*.png, 저장 안 하는 sw.js).
+   Claude 안(다른 페이지 안의 틀)에서는 설치가 안 되므로 맨 위 창일 때만 연결한다 */
+(function () {
+  try {
+    if (window.top !== window || /(^|\.)claude\.ai$|claudeusercontent|claude\.site/.test(location.hostname)) return;
+    var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.appendChild(l);
+    var t = document.createElement('meta'); t.name = 'theme-color'; t.content = '#1c1f1d'; document.head.appendChild(t);
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(function () {});
+  } catch (e) { /* 무시 */ }
+})();
+</script>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
    'gpv.phone' = auto(기기 보고 자동) | phone | tablet, 'gpv.phoneScale' = 줄이는 비율 (기본 65%) */
@@ -10146,7 +10161,9 @@ const GPV_BOOST = (() => {
          → 가로인데 진짜 전체화면이 아니면 누를 때마다(손 떼는 순간 모두) 다시 요청하고, 그동안 「한 번 누르면 전체화면」 안내를 띄운다. 사용자가 나가기 버튼으로 나간 것만 존중 */
       const hint = document.createElement('button'); hint.type = 'button'; hint.className = 'fs-hint'; hint.hidden = true; hint.textContent = '⛶ 한 번 누르면 전체화면'; document.body.appendChild(hint);
       let denied = 0, pending = false, soPending = false;
-      const needFs = () => !!(wantFs && S.immersive && !fsElement() && req && mq.matches);
+      /* 홈 화면 앱으로 열렸으면(주소창 없는 전체화면 앱) 브라우저 전체화면은 필요 없다 — 요청도 「한 번 누르면 전체화면」 안내도 하지 않고 화면 모양만 바꾼다 */
+      const appMode = () => { try { return matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches; } catch (x) { return false; } };
+      const needFs = () => !!(wantFs && S.immersive && !fsElement() && req && mq.matches && !appMode());
       const showHint = () => { hint.hidden = !(needFs() && denied < 3 && !soPending); };
       /* 돌리는 순간 바로 진짜 전체화면 (2026-12-02 수호: 「가로모드 전체화면은 한 번 더 눌러야만 하나, 한 번 더 눌렀는데 세웠다 다시 눕히면 또 안 되네」):
          크롬·삼성 인터넷은 화면 방향이 바뀐 그 순간(screen.orientation 의 change 안)에 한해 손가락 누름 없이도 전체화면을 허락한다(동영상 「돌리면 전체화면」과 같은 방법,
@@ -10155,7 +10172,7 @@ const GPV_BOOST = (() => {
       const oriAuto = () => { try { return localStorage.getItem('gpv.fsOri'); } catch (x) { return null; } };
       const so = window.screen && screen.orientation;
       if (so && so.addEventListener && req) so.addEventListener('change', () => {
-        if (!/^landscape/.test(so.type || '') || fsElement() || soPending) return;
+        if (!/^landscape/.test(so.type || '') || fsElement() || soPending || appMode()) return;
         const done = ok => { soPending = false; try { localStorage.setItem('gpv.fsOri', ok ? '1' : '0'); } catch (x) { /* 무시 */ } showHint(); };
         try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) { soPending = true; r.then(() => done(true), () => done(false)); setTimeout(() => { if (soPending) { soPending = false; showHint(); } }, 1500); } } catch (x) { done(false); }
       });
@@ -10173,7 +10190,7 @@ const GPV_BOOST = (() => {
         /* 휴대폰 세로·가로 줄 간격: 설정은 바로, 다시 그리기는 조금 뒤(돌릴 때 전체화면 요청이 먼저 나가게). 그 사이 alphaTab 이 폭이 바뀌어 새 설정으로 이미 다시 그렸으면 건너뜀 */
         const tOri = performance.now();
         try { if (sysPadApply() && S.score && S.mode !== 'doc') setTimeout(() => { try { if ((S.renderAt || 0) > tOri) return; S.layoutReady = false; S.api.render(); } catch (x) { /* 무시 */ } }, 350); } catch (x) { /* 무시 */ }
-        if (mq.matches) { if (portraitImm === null) portraitImm = !!S.immersive; wantFs = !fsElement(); denied = 0; if (!S.immersive) { if (soPending || fsElement()) setImmersive(true); else enter(); } else if (!soPending) tryFs(); showHint(); }
+        if (mq.matches) { if (portraitImm === null) portraitImm = !!S.immersive; wantFs = !fsElement(); denied = 0; if (!S.immersive) { if (soPending || fsElement() || appMode()) setImmersive(true); else enter(); } else if (!soPending && !appMode()) tryFs(); showHint(); }
         else { wantFs = false; showHint(); if (portraitImm !== null) { const was = portraitImm; portraitImm = null; const keepFs = oriAuto() !== '1';
           if (!was && S.immersive) { if (keepFs) setImmersive(false); else leave(); } else if (was && !S.immersive) enter(); else if (!was && !keepFs && fsElement() && exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (x) { /* 무시 */ } } } }
       };

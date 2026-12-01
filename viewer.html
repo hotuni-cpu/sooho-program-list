@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 18:45">
+  <meta name="sooho-upgrade" content="2026-12-01 18:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -969,9 +969,9 @@ body { font-size: 13px; }
       <!-- 2026-12-01 수호: 「이은 음 사라지게 하는 것도 악보 옵션에 넣어 줘 — 하얗게, 투명하게, 원래대로」 -->
       <p class="section-label" style="margin-top:10px">이은 음 (붙임줄 뒤 타브 숫자)</p>
       <div class="seg-ctl" id="tieSeg">
-        <button type="button" data-tie="normal">원래대로</button>
-        <button type="button" data-tie="white">하얗게 (안 보임)</button>
-        <button type="button" data-tie="faint">투명하게 (흐리게)</button>
+        <button type="button" data-tie="same" title="이은 음 자리에 앞 음과 같은 숫자를 그려 넣어요">같은 숫자로</button>
+        <button type="button" data-tie="white" title="숫자 자리를 하얗게 지워요 (타브 줄이 끊겨 보임)">하얗게</button>
+        <button type="button" data-tie="clear" title="타브 줄은 그대로, 숫자만 없어요">투명하게</button>
       </div>
       <div class="row" style="margin-top:10px"><label for="rngStem">음표 꼬리 길이</label><input type="range" id="rngStem" min="50" max="200" step="10"><output id="outStem">100%</output></div>
       <div class="row"><label for="rngFlag">날개 크기</label><input type="range" id="rngFlag" min="50" max="200" step="10"><output id="outFlag">100%</output></div>
@@ -2128,6 +2128,7 @@ const GPV_BOOST = (() => {
     api.scoreLoaded.on(onScoreLoaded);
     api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); });
     api.postRenderFinished.on(onLayoutReady);
+    api.postRenderFinished.on(() => { if (TIE_PROTO) return; if (tieFindProto() && tieLookNow() !== 'clear') setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
@@ -2725,10 +2726,42 @@ const GPV_BOOST = (() => {
     if (es && typeof es.standardStemLength === 'number') { if (STEM0 == null) STEM0 = es.standardStemLength; es.standardStemLength = STEM0 * f; }
   }
   /* 이은 음(붙임줄로 이어진 뒤쪽 음)의 타브 숫자를 원래대로 / 하얗게(안 보임) / 투명하게(흐리게). 붙임줄 곡선은 그대로 둔다. */
-  const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'white' || v === 'faint' ? v : 'normal'; } catch (e) { return 'normal'; } };
+  /* 이은 음(붙임줄 뒤쪽 음)의 타브 숫자 (2026-12-01 수호: 「같은 숫자로는 같은 숫자를 표기하고 없는 것은 만들어 그려내, 하얗게는 숫자를 지우고,
+     투명하게는 오선지(타브 줄)는 있고 숫자만 없애라」).
+     alphaTab 은 이은 음의 숫자를 원래 안 그린다(타브 줄도 이어짐 = 투명하게, 기본값). 그래서 숫자 글리프(noteStringWidth 를 가진 것)의 doLayout 을 감싸
+     같은 숫자로·하얗게일 때는 이은 음을 잠깐 보통 음처럼 계산해 숫자를 만든다. 하얗게는 그 숫자를 색 투명(알파 0)으로 칠해 줄만 끊긴 자리를 남긴다.
+     투명하게는 마디 첫 박에 나오던 「(7)」도 지운다. 글리프 종류는 alphaTab 이 밖으로 내놓지 않아, 한 번 그린 뒤 그림 나무에서 찾아 고친다. */
+  const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'same' || v === 'white' ? v : 'clear'; } catch (e) { return 'clear'; } };
+  let TIE_PROTO = null, TIE_NK = null;
+  function tieFindProto() {
+    if (TIE_PROTO) return true;
+    try {
+      const root = S.api && S.api.renderer; if (!root) return false;
+      const seen = new Set(), stack = [root]; let steps = 0;
+      while (stack.length && steps++ < 400000) {
+        const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
+        if (Object.prototype.hasOwnProperty.call(o, 'noteStringWidth')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'doLayout')) pr = Object.getPrototypeOf(pr); if (pr) { TIE_PROTO = pr; break; } }
+        if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || o instanceof Node) continue;
+        if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
+        if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
+        for (const k in o) { let v; try { v = o[k]; } catch (e) { continue; } if (v && typeof v === 'object' && !(v instanceof AT.model.Note) && !(v instanceof AT.model.Beat) && !(v instanceof AT.model.Bar)) stack.push(v); }
+      }
+    } catch (e) { console.warn('이은 음 찾기', e); }
+    if (!TIE_PROTO || TIE_PROTO.__gpvTie) return !!TIE_PROTO;
+    const L0 = TIE_PROTO.doLayout; TIE_PROTO.__gpvTie = 1;
+    TIE_PROTO.doLayout = function () {
+      if (!TIE_NK) for (const k in this) { try { if (this[k] instanceof AT.model.Note) { TIE_NK = k; break; } } catch (e) { /* 무시 */ } }
+      const n = TIE_NK ? this[TIE_NK] : null, mode = tieLookNow();
+      if (n && n.isTieDestination && mode !== 'clear') { n.isTieDestination = false; try { return L0.apply(this, arguments); } finally { n.isTieDestination = true; } }
+      const r = L0.apply(this, arguments);
+      if (n && n.isTieDestination && mode === 'clear' && !this.isEmpty) { for (const k in this) { if (typeof this[k] === 'string' && /^\(/.test(this[k])) this[k] = ''; } this.isEmpty = true; this.width = 0; this.noteStringWidth = 0; }
+      return r;
+    };
+    return true;
+  }
   function tieLook(score) {
     const M = AT.model; if (!score || !M || !M.NoteStyle || !M.NoteSubElement || !M.Color) return;
-    const mode = tieLookNow(), col = mode === 'white' ? new M.Color(255, 255, 255, 0) : mode === 'faint' ? new M.Color(0, 0, 0, 60) : null, K = M.NoteSubElement.GuitarTabFretNumber;
+    const mode = tieLookNow(), col = mode === 'white' ? new M.Color(255, 255, 255, 0) : null, K = M.NoteSubElement.GuitarTabFretNumber;
     score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => {
       if (n.isTieDestination && col) { if (!n.style) n.style = new M.NoteStyle(); n.style.colors.set(K, col); n.__tieLook = 1; }
       else if (n.__tieLook && n.style) { n.style.colors.delete(K); n.__tieLook = 0; }

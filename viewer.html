@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 20:32">
+  <meta name="sooho-upgrade" content="2026-12-01 20:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1077,8 +1077,9 @@ body { font-size: 13px; }
     <div class="row">
       <label for="selBars">한 줄에 마디</label>
       <select id="selBars">
+        <option value="orig">원본대로</option>
         <option value="2">2마디</option><option value="3">3마디</option><option value="4" selected>4마디</option>
-        <option value="5">5마디</option><option value="6">6마디</option><option value="8">8마디</option>
+        <option value="5">5마디</option><option value="6">6마디</option><option value="7">7마디</option><option value="8">8마디</option><option value="9">9마디</option><option value="10">10마디</option>
       </select>
       <span></span>
     </div>
@@ -1748,8 +1749,8 @@ body { font-size: 13px; }
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=4"></script>
-<script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=33"></script>
+<script src="tabgp.js?v=13"></script>
+<script src="tabscan.js?v=34"></script>
 <script src="stems.js?v=2"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2689,6 +2690,10 @@ const GPV_BOOST = (() => {
     S.decoded = null; S.synthL = null; S.synthR = null; S.synthKey = ''; S.mixReady = false;
     S.origAutomations = new Map();
     S.fileName = fileName; S.isSample = !!isSample;
+    /* 한 줄에 마디: 기억한 선택(원본대로 / 2~10) 을 악보마다 적용 */
+    try { const bm = localStorage.getItem('gpv.barsMode'); if (bm && S.api) { const lay = bm === 'orig' ? layoutOf(score) : null;
+      S.api.settings.display.systemsLayoutMode = lay ? 1 : 0; if (lay) S.barsPerRow = Math.max.apply(null, lay); else if (/^\d+$/.test(bm)) S.barsPerRow = +bm;
+      S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); } } catch (e) { /* 무시 */ }
     S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
     S.loop = null; { const lc = document.getElementById('loopChip'); if (lc) lc.hidden = true; }
     try { if (S.api) { S.api.isLooping = !!S.repeatAll; S.api.playbackRange = null; } } catch (e) { /* ignore */ }
@@ -2808,6 +2813,8 @@ const GPV_BOOST = (() => {
     DIGC.set(font, v); return v;
   }
   function paperColor() { try { return getComputedStyle(document.querySelector('.app') || document.body).getPropertyValue('--paper').trim() || '#fff'; } catch (e) { return '#fff'; } }
+  /* 악보에 원본 줄바꿈(줄마다 마디 수)이 있으면 그 목록, 없으면 null */
+  function layoutOf(score) { try { const t = score.tracks[0]; const L = (t.systemsLayout && t.systemsLayout.length ? t.systemsLayout : score.systemsLayout) || []; return L.length > 1 || (L.length === 1 && score.masterBars.length <= L[0]) ? L : null; } catch (e) { return null; } }
   function chordFontApply(settings) {
     const px = (13 * chordSize()).toFixed(2) + 'px', f = AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]);
     settings.display.resources.elementFonts.set(AT.NotationElement.EffectChordNames, f);
@@ -9246,7 +9253,13 @@ const GPV_BOOST = (() => {
       setScale(Number(el.rngZoom.value) / 100);
     });
     el.selBars.addEventListener('change', () => {
-      S.barsPerRow = Number(el.selBars.value);
+      /* 원본대로(2026-12-01 수호: 「원본 악보와 비교하려고, 한 줄에 몇 마디인지 원본대로 / 4~10마디」): 파일에 적힌 줄바꿈(SystemsLayout)을 그대로 */
+      const orig = el.selBars.value === 'orig';
+      try { localStorage.setItem('gpv.barsMode', orig ? 'orig' : el.selBars.value); } catch (e) { /* 무시 */ }
+      const lay = layoutOf(S.score);
+      if (orig && !lay) toast('이 악보에는 원본 줄바꿈 정보가 없어요. 사진·PDF 에서 새로 바꾼 악보나 기타프로 7·8 파일에 있어요.', 5000);
+      S.api.settings.display.systemsLayoutMode = orig && lay ? 1 : 0;
+      S.barsPerRow = orig ? (lay ? Math.max.apply(null, lay) : 4) : Number(el.selBars.value);
       S.api.settings.display.barsPerRow = S.barsPerRow;
       S.fitPasses = 0; S.layoutReady = false;
       S.api.updateSettings();

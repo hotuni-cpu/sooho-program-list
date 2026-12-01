@@ -41,7 +41,10 @@
     w(`<Tabber>${cdata(opt.tabber || tab.tabber || '수호의 프로그램 (자동 채보)')}</Tabber><Instructions>${cdata('')}</Instructions><Notices>${cdata('')}</Notices>`);
     for (const t of ['FirstPageHeader', 'FirstPageFooter', 'PageHeader', 'PageFooter']) w(`<${t}>${cdata('')}</${t}>`);
     const per = Math.max(1, Math.min(16, tab.barsPerLine || 4));
-    w(`<ScoreSystemsDefaultLayout>${per}</ScoreSystemsDefaultLayout><ScoreSystemsLayout>${per}</ScoreSystemsLayout>`);
+    /* 원본 악보의 줄바꿈(줄마다 마디 수)이 있으면 그대로 기록 — 1번 뷰어 「한 줄에 마디: 원본대로」 (2026-12-01 수호) */
+    const sysOk = Array.isArray(tab.systems) && tab.systems.length && tab.systems.every(n => n >= 1 && n <= 16) && tab.systems.reduce((a, b) => a + b, 0) === (tab.bars || []).length;
+    const layout = sysOk ? tab.systems.join(' ') : String(per);
+    w(`<ScoreSystemsDefaultLayout>${per}</ScoreSystemsDefaultLayout><ScoreSystemsLayout>${layout}</ScoreSystemsLayout>`);
     w('<ScoreZoomPolicy>Value</ScoreZoomPolicy><ScoreZoom>1</ScoreZoom><MultiVoice>0&gt;</MultiVoice>');
     w('</Score>');
     w('<MasterTrack><Tracks>0</Tracks><Automations>');
@@ -56,7 +59,7 @@
     w('<AudioTracks/>');
     w('<Tracks><Track id="0">');
     w(`<Name>${cdata(ins.name)}</Name><ShortName>${cdata(ins.family === 'bass' ? 'bass' : ins.family === 'ukulele' ? 'uke.' : ins.family === 'piano' ? 'pno.' : 'gtr.')}</ShortName><Color>235 152 4</Color>`);
-    w(`<SystemsDefautLayout>${per}</SystemsDefautLayout><SystemsLayout>${per}</SystemsLayout>`);
+    w(`<SystemsDefautLayout>${per}</SystemsDefautLayout><SystemsLayout>${layout}</SystemsLayout>`);
     const pno = ins.family === 'piano';
     // 기억해 둔 소리(1번 뷰어에서 「이 악보의 소리를 기억」): 악기 종류별로 기타프로 파일의 소리 설정을 그대로 넣는다
     const snd = opt.sound === false ? null : (opt.sound || SOUNDS[ins.family] || null);

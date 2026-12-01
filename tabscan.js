@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.45';
+    const b = base(), v = '?v=4.4.46';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
@@ -174,7 +174,7 @@
   function toTab(models, opt) {
     opt = opt || {};
     const E3 = root.ScoreV3;
-    const bars = [], report = { staves: 0, measures: 0, notes: 0, uncertain: 0, timedBeats: 0, guessedBeats: 0, rests: 0 };
+    const bars = [], systems = [], report = { staves: 0, measures: 0, notes: 0, uncertain: 0, timedBeats: 0, guessedBeats: 0, rests: 0 };
     let nLines = 0, timeSig = null, bpm = +opt.bpm || 0;
     const lastOn = {};   // 기타 줄(string)별 마지막 음 — 지워진 붙임줄 뒤 음의 프렛을 앞 음에서 가져온다(악보 줄이 바뀌어도 이어짐)
     models.forEach((m, mi) => {
@@ -404,11 +404,13 @@
         if (lyRow) events.forEach(e => { if (e.src) e.src.row = lyRow; });
         // 마디 나누기: 마디선 사이. 첫 마디선 앞(머리글 칸)에 아무것도 없으면 건너뜀
         const edges = [s.x0].concat((s.bars || []).filter(x => x > s.x0 + G * .3 && x < s.x1 - G * .3).sort((a, b) => a - b), [s.x1]);
+        let inSys = 0;
         for (let i = 1; i < edges.length; i++) {
           const evs = events.filter(e => e.x > edges[i - 1] && e.x <= edges[i]);
           if (!evs.length) continue;
-          bars.push({ evs });
+          bars.push({ evs }); inSys++;
         }
+        if (inSys) systems.push(inSys);   // 원본 악보 한 줄의 마디 수 (2026-12-01 수호: 「원본 악보와 비교하려고 한 줄에 몇 마디인지 원본대로」)
       });
     });
     timeSig = timeSig || [4, 4];
@@ -423,10 +425,11 @@
       if (opt.solfa) tabBars.forEach(b => b.beats.forEach(bt => { if (bt.notes.length && !bt.notes.every(n => n.tieDest)) { bt.solfa = solfa(Math.max(...bt.notes.filter(n => !n.tieDest).map(n => n.pitch)), key); report.solfa = (report.solfa || 0) + 1; } }));
     }
     report.measures = tabBars.length;
+    report.systems = systems.slice();
     const tuning = (STD[nLines] || STD[6]).slice();
     return {
       title: opt.title || '인식한 악보', artist: opt.artist || '', bpm: bpm || 90, timeSig, tuning, capo: 0,
-      instrument: nLines === 4 ? 'bass4' : 'acoustic', bars: tabBars, key, report,
+      instrument: nLines === 4 ? 'bass4' : 'acoustic', bars: tabBars, key, report, systems: systems.slice(),   // 원본 줄마다 마디 수 → 기타프로 파일의 SystemsLayout
       // 2번 프로그램 화면에서 재생할 때 쓰는 시간표 (16분음표 하나의 초)
       map: { mode: 'fixed', shift: 0, offset: 0, spu: 60 / (bpm || 90) / 4 }, noteCount: report.notes, dropped: 0, simplified: 0, piano: false
     };
@@ -756,5 +759,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.45', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.46', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

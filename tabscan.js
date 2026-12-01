@@ -7,7 +7,7 @@
  *   TabScan.mount(상자, opt)              "악보 사진 → 기타프로" 작은 화면을 붙인다 (1·2번에서 사용)
  *
  * 박자: 기둥에 붙은 빔·꼬리 개수로 음 길이를 정한다 (없음=4분, 1개=8분, 2개=16분). 기둥이 없으면 4분음표로 보고,
- * 마디가 박자표보다 짧으면 쉼표로 채우고, 길면 음 길이를 반씩 줄여 맞춘다. 줄 번호: 맨 위 줄 = 가장 높은 줄. */
+ * 마디가 박자표보다 짧아도 쉼표를 지어 넣지 않고(쉼표는 그림에서 찾은 것만, 2026-12-02), 길면 음 길이를 반씩 줄여 맞춘다. 줄 번호: 맨 위 줄 = 가장 높은 줄. */
 (function (root) {
   'use strict';
   const STD = { 6: [40, 45, 50, 55, 59, 64], 4: [28, 33, 38, 43] };
@@ -136,11 +136,12 @@
 
   // ---------- 음 길이 ----------
   function fitUnits(u) { for (const a of ALLOWED) if (a <= u + 1e-6) return a; return 1; }
-  function fillRests(units) { const out = []; let r = units; while (r >= 1) { const a = fitUnits(r); out.push(a); r -= a; } return out; }
 
   // 한 마디 안의 사건(음·쉼표)들을 박자표 길이에 맞춘다
   function settle(evs, barUnits) {
-    if (!evs.length) return [{ units: barUnits >= 16 ? 16 : fitUnits(barUnits), notes: [], rest: true }].concat(fillRests(barUnits - fitUnits(barUnits)).map(u => ({ units: u, notes: [], rest: true })));
+    /* 쉼표는 그림에서 찾은 것만 (2026-12-02 수호: 「악보 만들 때 박자가 안 맞아도 추측으로 쉼표를 절대 넣지 않는다」):
+       빈 마디를 온쉼표로 채우거나, 모자란 마디 끝을 쉼표로 채우던 것을 없앰. 모자란 마디는 그대로 두고(기타프로·alphaTab 은 마디 길이대로 재생), 넘칠 때만 아래에서 줄인다 */
+    if (!evs.length) return [];
     const known = evs.some(e => e.timed);
     // 박자 정보가 하나도 없으면 마디를 고르게 나눈다
     if (!known) { const u = fitUnits(barUnits / evs.length); evs.forEach(e => { e.units = u; }); }
@@ -165,7 +166,6 @@
     }
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
     const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src, grace: e.grace }));   // 붙임줄은 음마다(n.tieOrigin / n.tieDest) 들어 있음
-    if (sum < barUnits) fillRests(barUnits - sum).forEach(u => out.push({ units: u, notes: [], rest: true }));
     return out;
   }
 
@@ -208,8 +208,8 @@
         });
         /* 리듬(기둥)이 있는 줄에서, 기둥이 없는 숫자 칸은 음이 아닐 가능성이 높다 (실제 악보에서 본 실수):
          *  - 첫 기둥보다 왼쪽·줄 시작 근처 칸 = 박자표(4/4)나 TAB 글자를 숫자로 읽은 것 -> 버림 (위아래로 겹친 두 숫자는 박자표로 읽음)
-         *  - 그 밖의 기둥 없는 한 글자 칸이 '1' 이거나 확실하지 않으면 = 4분쉼표를 숫자로 읽은 것 -> 4분쉼표로 */
-        const stemXs = rh.stems.map(t => t.x).sort((a, b) => a - b), restXs = [];
+         *  - 그 밖의 기둥 없는 한 글자 칸이 '1' 이거나 확실하지 않으면 = 쉼표나 마디선을 숫자로 읽은 것 -> 버림 (예전에는 4분쉼표로 바꿨지만, 쉼표는 그림에서 찾은 것만 — 2026-12-02 수호: 「추측으로 쉼표를 절대 넣지 않는다」) */
+        const stemXs = rh.stems.map(t => t.x).sort((a, b) => a - b);
         if (stemXs.length >= 4) {
           for (let i = cols.length - 1; i >= 0; i--) {
             const c = cols[i];
@@ -235,7 +235,7 @@
               continue;
             }
             if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
-              restXs.push(c.x); report.restFromDigit = (report.restFromDigit || 0) + 1; cols.splice(i, 1);
+              report.stemlessDropped = (report.stemlessDropped || 0) + 1; cols.splice(i, 1);
             }
           }
         }
@@ -345,7 +345,6 @@
           });
           rests.length = 0; keep.forEach(r => rests.push(r)); }
         rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
-        restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
         // 꾸밈음: 바로 뒤(4칸 안, 마디선 넘지 않음)의 음에 붙임
         /* 숫자가 지워진 붙임줄 뒤 음 (2026-12-01 수호: 「여기서 생략된 2 를 찾아내야 함」 — 퇴사할게여 23마디 4번째 박): 3번이 만든 악보는 붙임줄로 이어지는 음의 숫자를 지운다.
@@ -793,5 +792,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.52', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.53', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 04:20">
+  <meta name="sooho-upgrade" content="2026-12-02 04:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -49,7 +49,7 @@ window.GPV_PHONE = (() => {
     } catch (e) { /* 실패하면 그대로 */ }
     // TAB 숫자: 두 자리(12, 14…)는 작게 두고, 한 자리(5, 7…)만 크게 다시 그린다.
     try {
-      const GROW = 1.2, isTabFont = f => /Arial Narrow/.test(f || ''), oneDigit = t => /^\(?\d\)?$/.test(String(t).trim());
+      const GROW = 1.2, isTabFont = f => /Arial Narrow/.test(f || ''), oneDigit = t => /^\(?[\dX]\)?$/.test(String(t).trim());   // 뮤트 X 도 한 자리 숫자처럼 (2026-12-02)
       // 그림 한 장(가볍게 실행)으로 그릴 때
       const ft = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (t, x, y, w) {
@@ -577,6 +577,7 @@ html, body { touch-action: manipulation; }
 /* 형광(노랑) 모드: 노란 마디 위 박자 선은 주황, 멈춰 있을 때도 보이게 (2026-12-02 수호: 「형광마디에 빨간커서는 주황색으로」「형광모드는 … 빨간색 줄이 나오지 않아」) */
 .app:not(.no-hl) #ovl .curbeat, .app:not(.no-hl) .docov .beat { background: #f57c00; }
 .app:not(.no-hl) #ovl .curbeat.idle { display: block; }
+.app:not(.no-hl) .playhead { background: #f57c00; }   /* 아래 페이지 막대(노란 칸)의 지금 위치 줄도 형광 모드에서는 주황 (2026-12-02) */
 .app.hl-none #ovl .curbeat, .app.hl-none #ovl .curbeat.idle, .app.hl-none .docov .beat { display: none !important; }
 .app.hl-none .docov .hlcnt { display: none; }
 .vol-btn.counting { box-shadow: 0 0 0 3px rgb(21 101 192 / 45%); }
@@ -1780,8 +1781,8 @@ html.phone-mode #viewPop { max-height: calc(100% - 110px); }
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=4"></script>
-<script src="tabgp.js?v=14"></script>
-<script src="tabscan.js?v=40"></script>
+<script src="tabgp.js?v=15"></script>
+<script src="tabscan.js?v=41"></script>
 <script src="stems.js?v=2"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2175,7 +2176,7 @@ const GPV_BOOST = (() => {
       ['svg', 'html5'].forEach(en => { const f = AT.Environment.getRenderEngineFactory(en); const c = f && f.createCanvas(); let pr = c && Object.getPrototypeOf(c);
         while (pr && !Object.prototype.hasOwnProperty.call(pr, 'fillMusicFontSymbol')) pr = Object.getPrototypeOf(pr);
         if (!pr || pr.__gpvFlag) return; const f0 = pr.fillMusicFontSymbol; pr.__gpvFlag = 1;
-        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym >= 0xE240 && sym <= 0xE24F) rs = rs * flagScale(); else if (sym === 0xE06D || sym === 0xE06E) { y += rs * 3; rs = rs * 0.8; } else if (sym >= 0xE4E0 && sym <= 0xE4EA) { rs = rs * 0.82; } /* 쉼표를 조금 가늘게(작게) (2026-12-01 수호: 「쉼표가 너무 두꺼워」) */ /* TAB 글자를 조금 작게 — T 가 줄에 안 겹치게, 그리고 조금 아래로(B 가 잘 보이게) (2026-12-01 수호) */ return f0.call(this, x, y, rs, sym, ctr); }; });
+        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym >= 0xE240 && sym <= 0xE24F) { rs = rs * flagScale(); /* 꼬리 날개를 더 진하게: 아주 조금씩 비켜 세 번 더 찍어 굵게 (2026-12-02 수호: 「8분음표 꼬리날개는 더 진하게」) */ const d = 0.45 * rs; f0.call(this, x + d, y, rs, sym, ctr); f0.call(this, x, y + d, rs, sym, ctr); f0.call(this, x + d, y + d, rs, sym, ctr); } else if (sym === 0xE06D || sym === 0xE06E) { y += rs * 3; rs = rs * 0.8; } else if (sym >= 0xE4E0 && sym <= 0xE4EA) { rs = rs * 0.82; } /* 쉼표를 조금 가늘게(작게) (2026-12-01 수호: 「쉼표가 너무 두꺼워」) */ /* TAB 글자를 조금 작게 — T 가 줄에 안 겹치게, 그리고 조금 아래로(B 가 잘 보이게) (2026-12-01 수호) */ return f0.call(this, x, y, rs, sym, ctr); }; });
       /* TAB 글자 바로 뒤에 그리는 마디 번호는 TAB 글자 왼쪽 끝에 맞춤 */
       ['svg', 'html5'].forEach(en => { const f = AT.Environment.getRenderEngineFactory(en); const c = f && f.createCanvas(); let pr = c && Object.getPrototypeOf(c);
         while (pr && !Object.prototype.hasOwnProperty.call(pr, 'fillText')) pr = Object.getPrototypeOf(pr);
@@ -2187,7 +2188,10 @@ const GPV_BOOST = (() => {
             const x0 = al === 1 || al === 'center' ? x - w / 2 : al === 2 || al === 'right' ? x - w : x, x1 = x0 + w;
             let top = Infinity; this.__occ.forEach(o => { if (o[1] >= x0 && o[0] <= x1 && o[2] > y - fz * 2 && o[2] < y + fz * 6) top = Math.min(top, o[2]); });
             if (top < Infinity) y = top - fz * 1.3;   /* 코드 글자는 윗기준으로 그려져 fz 만큼이 글자 자체 — 그 위로 0.6 띄움 (「코드는 좀 더 거리를 멀게」) */   /* 음표 윗끝 위로 글자 키의 0.7 — 줄마다 같은 간격 (2026-12-01 수호: 「이 정도가 딱 좋아」(그림), 「왜 줄마다 간격이 다른 거냐고」) */
-          } if (this.__tabX != null && /^\d+\s*$/.test(String(t)) && fn && String(fn.families || fn.family || fn).indexOf('GpvBarNo') >= 0) { x = this.__tabX; this.__tabX = null; } } catch (e) { /* 무시 */ } return t0.apply(this, [t, x, y].concat([].slice.call(arguments, 3))); };
+          } if (this.__tabX != null && /^\d+\s*$/.test(String(t)) && fn && String(fn.families || fn.family || fn).indexOf('GpvBarNo') >= 0) { x = this.__tabX; this.__tabX = null; }
+          /* 뮤트 X 는 숫자와 같은 높이의 대문자로 (2026-12-02 수호: 「X 도 tab 숫자 크기에 따라 같이 커지고 작아진다」) — 소문자 x 는 숫자의 반 높이라 늘 작아 보였다.
+             SVG·캔버스 공통(alphaTab 그리기 단계). 넓어진 만큼 왼쪽으로 옮겨 원래 가운데에 맞춘다 */
+          if (typeof t === 'string' && /^\(?x\)?$/.test(t) && fam.indexOf('GpvTab') >= 0) { const w1 = this.measureText ? (this.measureText(t).width || 0) : 0; t = t.replace('x', 'X'); const w2 = this.measureText ? (this.measureText(t).width || 0) : 0, al = this.textAlign; if (al === 1 || al === 'center') { /* 가운데 정렬은 그대로 */ } else if (al === 2 || al === 'right') x += (w2 - w1) / 2; else x -= (w2 - w1) / 2; } } catch (e) { /* 무시 */ } return t0.apply(this, [t, x, y].concat([].slice.call(arguments, 3))); };
       });
     } catch (e) { console.warn('날개 크기', e); }
     try { settings.player.slide.simpleSlidePitchOffset = 16; settings.player.slide.simpleSlideDurationRatio = 0.7; } catch (e) { /* 무시 */ }
@@ -3009,6 +3013,7 @@ const GPV_BOOST = (() => {
       pr[nm.inN] = function () { this.__gpvIn = true; try { return P0.apply(this, arguments); } finally { this.__gpvIn = false; } };
       pr[nm.lineN] = function (canvas, waves, x0, x1, y0, y1) {
         if (!this.__gpvIn) return L0.apply(this, arguments);
+        if (NE.boxes && NE.boxes.length && S.mode !== 'doc' && this.renderer && this.renderer.staff && this.renderer.staff.staffId === 'tab') return;   /* 타브의 슬라이드 인은 slDraw 가 슬라이드 아웃과 똑같은 지그재그를 좌우로 뒤집어 그린다 (2026-12-02 수호: 「슬라이드 인도 슬라이드 아웃의 모양으로, 좌우대칭」) — 아래는 그림 상자가 아직 없을 때만 */
         try {
           const drop = y1 - y0, h = Math.max(6, Math.abs(drop) / 0.7);
           /* 끝은 이 음 숫자에 바짝(2026-12-01 수호: 「2보다 5 쪽에 더 붙어야 함」), 길이는 앞 음과의 빈자리에 맞춰 — 넓으면 1.6배까지, 좁으면 지금처럼 줄임 */
@@ -3118,6 +3123,7 @@ const GPV_BOOST = (() => {
       /* 타브 쉼표는 가운데가 타브 줄 한가운데에 오게 (2026-12-01 수호: 「쉼표는 중앙이 가운데 있어야 해」). alphaTab 은 가운데 근처 줄에 글자 기준점을 둬서 위로 치우쳤다 */
       REST_PROTO.__gpvRest = 1; const R0 = REST_PROTO.paint;
       REST_PROTO.paint = function (cx, cy, canvas) {
+        if (this.beat && this.beat.isEmpty) return;   /* 빈 박(마디에 아무것도 없음)에는 쉼표를 그리지 않는다 — 쉼표는 악보에 적힌 것만 (2026-12-02 수호: 「추측으로 쉼표를 절대 넣지 않는다」) */
         try { const r = this.renderer, n = r.bar.staff.tuning.length, mid = (r.getLineY(0) + r.getLineY(n - 1)) / 2, sc = this.glyphScale || 1, top = (r.smuflMetrics.glyphTop.get(this.symbol) || 0) * sc;
           this.offsetY = 0; const h = this.height || (r.smuflMetrics.glyphHeights.get(this.symbol) || 0) * sc; this.offsetY = mid - (this.y - top + h / 2); } catch (e) { /* 무시 */ }
         return R0.call(this, cx, cy, canvas);
@@ -3171,31 +3177,50 @@ const GPV_BOOST = (() => {
       if (FT) TP.getFlagTopY = function (beat, dir) { const y = FT.apply(this, arguments); try { if (dir === 0 && isTab(this) && tabStemDir() === 'up' && beat && beat.notes && beat.notes.some(q => q.isStaccato)) { const h = this.helpers && this.helpers.getBeamingHelperForBeat(beat); if (!h || h.beats.length === 1) return y + stacK(this); } } catch (e) { /* 무시 */ } return y; };
     }
     if (TABR_PROTO && !TABR_PROTO.__gpvGrace) {
-      /* 꾸밈음(박을 세지 않는 음)에 작은 8분음표 기둥·꼬리와 사선(/) (2026-12-01 수호: 「작은 꾸밈음 2 는 작은 8분음표가 붙고 사선으로 / 를 그어 박자를 세지 말라는 표시」).
+      /* 꾸밈음(박을 세지 않는 음)에 작은 8분음표 기둥·꼬리 (2026-12-01 수호: 「작은 꾸밈음 2 는 작은 8분음표가 붙고 …」 → 2026-12-02: 사선 없이, 기둥 높이 반).
          alphaTab 은 타브에서 꾸밈음 기둥을 그리지 않아 직접 그림 (꼬리 방향은 타브 꼬리 방향을 따름) */
       TABR_PROTO.__gpvGrace = 1; const PB = TABR_PROTO.paintBeams;
       if (PB) TABR_PROTO.paintBeams = function (cx, cy, canvas) {
         const r = PB.apply(this, arguments);
         try {
           const rm = this.settings && this.settings.notation.rhythmMode; if (rm !== AT.TabRhythmMode.ShowWithBars && rm !== AT.TabRhythmMode.ShowWithBeams) return r;
-          const up = tabStemDir() === 'up', ls = this.lineSpacing || 10, th = Math.max(1, ((this.smuflMetrics && this.smuflMetrics.stemThickness) || 1) * .85), sc = .55;
+          const up = tabStemDir() === 'up', ls = this.lineSpacing || 10, th = Math.max(1, ((this.smuflMetrics && this.smuflMetrics.stemThickness) || 1) * .85), sc = .38, GL = 0.85;   /* 기둥 높이 1.7 → 0.85칸(반), 사선은 뺌 (2026-12-02 수호: 「꾸밈음표의 기둥은 사선을 긋지 않고 기둥 높이를 반으로」) — 꼬리도 짧은 기둥에 맞게 0.55 → 0.38 */
           let half = 6; try { half = this.resources.tablatureFont.size * .42 * .75; } catch (e) { /* 무시 */ }
           (this.bar.voices || []).forEach(v => (v.beats || []).forEach(bt => {
             if (!bt.graceType || !bt.notes || !bt.notes.length || bt.isRest) return;
             const nt0 = (up ? bt.maxStringNote : bt.minStringNote) || bt.notes[0]; let x = cx + this.x + this.getBeatX(bt, 3); try { x = cx + this.x + this.getNoteX(nt0, 1) - th / 2; } catch (e) { /* 무시 */ }   /* 숫자 가운데 */
             if (up) {
-              const ny = cy + this.y + this.getNoteY(bt.maxStringNote || bt.notes[0], 2), y0 = ny - half - ls * .1, y1 = y0 - ls * 1.7;
+              const ny = cy + this.y + this.getNoteY(bt.maxStringNote || bt.notes[0], 2), y0 = ny - half - ls * .1, y1 = y0 - ls * GL;
               canvas.fillRect(x, y1, th, y0 - y1); canvas.fillMusicFontSymbol(x, y1, sc, 0xE240, false);
-              canvas.beginPath(); canvas.moveTo(x - ls * .32, y1 + ls * 1.05); canvas.lineTo(x + ls * .62, y1 + ls * .25); canvas.stroke();
             } else {
-              const ny = cy + this.y + this.getNoteY(bt.minStringNote || bt.notes[0], 2), y0 = ny + half + ls * .1, y1 = y0 + ls * 1.7;
+              const ny = cy + this.y + this.getNoteY(bt.minStringNote || bt.notes[0], 2), y0 = ny + half + ls * .1, y1 = y0 + ls * GL;
               canvas.fillRect(x, y0, th, y1 - y0); canvas.fillMusicFontSymbol(x, y1, sc, 0xE241, false);
-              canvas.beginPath(); canvas.moveTo(x - ls * .32, y1 - ls * 1.05); canvas.lineTo(x + ls * .62, y1 - ls * .25); canvas.stroke();
             }
           }));
         } catch (e) { /* 무시 */ }
         return r;
       };
+    }
+    if (TTIE_PROTO && !TTIE_PROTO.__gpvTieDraw) {
+      /* 이음표 모양 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」「거리가 멀면 가로로 늘린다, 아래로 볼록하게 많이 내려오지 않는다」):
+         alphaTab 의 이음표 그리개(TieGlyph.paintTie — 붙임줄·이음줄·벤드 공통)를 감싸, 높이는 붙임줄 높이(engravingSettings.tieHeight, 반으로 줄여 둠)를 넘지 않게 하고
+         굵기는 0.6배로. 길이가 길어져도(이음줄은 길수록 높아짐) 아래로 깊어지지 않고 옆으로만 늘어난다. 세로로 그리는 고스트 음 괄호( )는 그대로 */
+      TTIE_PROTO.__gpvTieDraw = 1;
+      let TC = TTIE_PROTO.constructor; while (TC && !Object.prototype.hasOwnProperty.call(TC, 'paintTie')) TC = Object.getPrototypeOf(TC);
+      if (TC && typeof TC.paintTie === 'function' && !TC.__gpvPT) {
+        TC.__gpvPT = 1; const PT = TC.paintTie;
+        TC.paintTie = function (canvas, scale, x1, y1, x2, y2, down, offset, size) {
+          try {
+            if (Math.abs(x2 - x1) >= 1) {
+              let cap = 0; try { cap = S.api.settings.display.resources.engravingSettings.tieHeight; } catch (e) { /* 무시 */ }
+              if (cap > 0 && Math.abs(offset) > cap) offset = Math.sign(offset) * cap;
+              size = size * 0.6;
+              return PT.call(this, canvas, scale, x1, y1, x2, y2, down, offset, size);
+            }
+          } catch (e) { /* 원래대로 */ }
+          return PT.apply(this, arguments);
+        };
+      }
     }
     if (TTIE_PROTO && !TTIE_PROTO.__gpvTieDir) {
       /* 타브 꼬리가 위로면 붙임줄(이음표)은 숫자 아래로 (2026-12-01 수호: 「꼬리가 위니까 이음표는 아래로 가야지」). 아래로일 때는 원래대로(줄에 따라) */
@@ -7085,7 +7110,8 @@ const GPV_BOOST = (() => {
     try {
       const res = api.settings.display.resources, phone = window.GPV_PHONE && window.GPV_PHONE.on;
       res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f);
-      try { res.engravingSettings.brokenBeamWidth *= 0.6; } catch (e) { /* 무시 */ }   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */
+      try { res.engravingSettings.brokenBeamWidth *= 0.6; } catch (e) { /* 무시 */ }
+      try { res.engravingSettings.tieHeight *= 0.5; } catch (e) { /* 무시 */ }   /* 이음표(붙임줄) 높이 반 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」) — 그리는 굵기·이음줄 상한은 tieFindProto 의 paintTie */   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */
       const basePx = phone ? 10 / (window.GPV_PHONE.music || 1) : 14;
       /* 타브 숫자 굵기 (2026-12-01 수호: 「타브 숫자 굵기도 바로 조정하자」): 보통 · 굵게 · 아주 굵게(Arial Black, 없으면 굵게) */
       /* 타브 숫자 굵기는 1~20 막대(tabW) — 글꼴은 늘 보통, 굵기는 그릴 때 테두리로. "GpvTab" 은 타브 숫자를 알아보는 표시(없는 글꼴) */
@@ -8338,23 +8364,33 @@ const GPV_BOOST = (() => {
   function slRestore(on) { const T = AT.model && AT.model.SlideOutType; if (!T || !S.slOut) return; S.slOut.forEach((ty, n) => { n.slideOutType = on ? ty : T.None; }); }
   function slDraw() {
     let host = document.getElementById('slOv');
-    if (!S.slOut || !S.slOut.size || S.mode === 'doc') { if (host) host.innerHTML = ''; return; }
+    /* 슬라이드 인도 여기서 그린다: 슬라이드 아웃과 똑같은 길이·폭·굵기·기울기의 지그재그를 좌우만 뒤집어(왼쪽 아래·위에서 이 음으로)
+       (2026-12-02 수호: 「슬라이드 인도 슬라이드 아웃의 모양으로 바꾼다, 대칭으로, 좌우대칭」) — alphaTab 의 슬라이드 인 선은 그리지 않음(siFindProto) */
+    const TI = AT.model && AT.model.SlideInType, isIn = n => !!(TI && n && (n.slideInType === TI.IntoFromBelow || n.slideInType === TI.IntoFromAbove));
+    const anyIn = S.mode !== 'doc' && (NE.boxes || []).some(b => b.kind === 'tab' && isIn(b.note));
+    if (S.mode === 'doc' || ((!S.slOut || !S.slOut.size) && !anyIn)) { if (host) host.innerHTML = ''; return; }
     if (!host) { host = document.createElement('div'); host.id = 'slOv'; host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none'; }
     if (host.parentNode !== el.at) el.at.appendChild(host);
     const T = AT.model.SlideOutType, NS = 'http://www.w3.org/2000/svg'; let html = '';
-    for (const b of NE.boxes) {
-      const ty = S.slOut.get(b.note); if (ty == null) continue;
-      const dy = (b.sys && b.sys.dy) || 0, x0 = b.x + b.w + Math.max(2, b.w * 0.25), yc = b.y + dy + b.h / 2;
-      // 같은 줄(같은 높이 근처)에서 바로 오른쪽 음까지의 틈
-      let nextX = Infinity; for (const o of NE.boxes) { if (o === b || o.sys !== b.sys || Math.abs(o.y - b.y) > b.h * 2.5) continue; if (o.x > b.x + b.w && o.x < nextX) nextX = o.x; }
-      const room = isFinite(nextX) ? nextX - x0 - Math.max(3, b.w * 0.3) : b.w * 4;
+    /* dir: +1 = 아웃(음 오른쪽에서 오른쪽으로), −1 = 인(음 왼쪽에서 왼쪽으로 — 아웃을 좌우로 뒤집은 것). down: 멀어질수록 아래로 */
+    const zig = (b, dir, down) => {
+      const dy = (b.sys && b.sys.dy) || 0, yc = b.y + dy + b.h / 2, x0 = dir > 0 ? b.x + b.w + Math.max(2, b.w * 0.25) : b.x - Math.max(2, b.w * 0.25);
+      // 같은 줄(같은 높이 근처)에서 바로 옆 음까지의 틈 (아웃은 오른쪽 음, 인은 왼쪽 음)
+      let near = dir > 0 ? Infinity : -Infinity;
+      for (const o of NE.boxes) { if (o === b || o.sys !== b.sys || Math.abs(o.y - b.y) > b.h * 2.5) continue; if (dir > 0) { if (o.x > b.x + b.w && o.x < near) near = o.x; } else { const r = o.x + o.w; if (r < b.x && r > near) near = r; } }
+      const room = isFinite(near) ? (dir > 0 ? near - x0 : x0 - near) - Math.max(3, b.w * 0.3) : b.w * 4;
       // 길이는 짧게(음표 너비의 1.5배쯤) — 2026-12-01 수호: 「너무 커, 앞에 짧은 게 딱 좋네」
-      const L = Math.max(b.w * 0.9, Math.min(room, b.w * 1.5)), drop = b.h * 0.7 * (ty === T.OutDown ? 1 : -1);
+      const L = Math.max(b.w * 0.9, Math.min(room, b.w * 1.5)), drop = b.h * 0.7 * (down ? 1 : -1);
       const teeth = Math.max(3, Math.round(L / Math.max(4, b.h * 0.42))), amp = Math.max(0.9, b.h * 0.09), len = Math.hypot(L, drop)   /* 2026-12-01 수호: 「길이는 좋은데 폭이 너무 넓어, 좀 더 가늘게」 0.17 → 0.09 */, nx = -drop / len, ny = L / len;
       let d = '';
-      for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = x0 + L * t + nx * amp * side, py = yc + drop * t + ny * amp * side; d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); }
-      const pad = amp + 3, bx = x0 - pad, by = Math.min(yc, yc + drop) - pad, bw = L + pad * 2, bh = Math.abs(drop) + pad * 2;
-      html += '<svg xmlns="' + NS + '" style="position:absolute;left:' + bx.toFixed(1) + 'px;top:' + by.toFixed(1) + 'px;overflow:visible" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" viewBox="' + bx.toFixed(1) + ' ' + by.toFixed(1) + ' ' + bw.toFixed(1) + ' ' + bh.toFixed(1) + '"><path d="' + d + '" fill="none" stroke="#111" stroke-width="' + Math.max(1.1, b.h * 0.1).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+      for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = x0 + dir * (L * t + nx * amp * side), py = yc + drop * t + ny * amp * side; d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); }
+      const pad = amp + 3, bx = (dir > 0 ? x0 : x0 - L) - pad, by = Math.min(yc, yc + drop) - pad, bw = L + pad * 2, bh = Math.abs(drop) + pad * 2;
+      return '<svg xmlns="' + NS + '" style="position:absolute;left:' + bx.toFixed(1) + 'px;top:' + by.toFixed(1) + 'px;overflow:visible" width="' + bw.toFixed(1) + '" height="' + bh.toFixed(1) + '" viewBox="' + bx.toFixed(1) + ' ' + by.toFixed(1) + ' ' + bw.toFixed(1) + ' ' + bh.toFixed(1) + '"><path d="' + d + '" fill="none" stroke="#111" stroke-width="' + Math.max(1.1, b.h * 0.1).toFixed(2) + '" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+    };
+    for (const b of NE.boxes) {
+      const ty = S.slOut ? S.slOut.get(b.note) : null;
+      if (ty != null) html += zig(b, 1, ty === T.OutDown);
+      if (b.kind === 'tab' && isIn(b.note)) html += zig(b, -1, b.note.slideInType === TI.IntoFromBelow);   // 오선보는 ♯·♭ 자리를 아는 alphaTab 이 그대로 그림
     }
     host.innerHTML = html;
   }
@@ -9834,6 +9870,18 @@ const GPV_BOOST = (() => {
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
     S.leaveFullscreen = leave;
     S.fsEnter = enter;
+    /* 휴대폰: 가로로 돌리면 늘 전체화면(악보만), 다시 세로로 돌리면 세로였을 때의 모드로 (2026-12-02 수호: 「가로모드는 항상 전체화면으로 한다 / 다시 세로로 돌리면 세로모드일 때 모드로 돌아간다」)
+       태블릿은 가로가 기본 화면이라 건드리지 않는다. 돌릴 때는 손가락 누름이 아니라서 브라우저 전체화면은 안 될 수 있지만 메뉴는 숨는다 */
+    if (window.GPV_PHONE && window.GPV_PHONE.on && window.matchMedia) {
+      const mq = matchMedia('(orientation: landscape)');
+      let portraitImm = null;   // 가로로 돌리기 전(세로) 전체화면이었는지 — 가로인 동안만 기억
+      const onOri = () => {
+        if (mq.matches) { if (portraitImm === null) portraitImm = !!S.immersive; if (!S.immersive) enter(); }
+        else if (portraitImm !== null) { const was = portraitImm; portraitImm = null; if (!was && S.immersive) leave(); else if (was && !S.immersive) enter(); }
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onOri); else if (mq.addListener) mq.addListener(onOri);
+      setTimeout(onOri, 0);   // 처음부터 가로로 연 경우
+    }
     $('btnFull').addEventListener('click', enter);
     $('btnFull').addEventListener('mousedown', ev => ev.preventDefault());
     $('btnFsExit').addEventListener('click', leave);

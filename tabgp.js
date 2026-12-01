@@ -137,6 +137,8 @@
       });
     } else
     tab.bars.forEach((bar, bi) => {
+      /* 박이 하나도 없는 마디: 쉼표를 지어 넣지 않고 「목소리 없음(-1)」으로 쓴다 — 기타프로·alphaTab 은 빈 마디로 보여 줌 (2026-12-02 수호: 「추측으로 쉼표를 절대 넣지 않는다」) */
+      if (!bar.beats.length) { barsX.push(`<Bar id="${bi}"><Voices>-1 -1 -1 -1</Voices><Clef>${ins.clef}</Clef></Bar>`); return; }
       barsX.push(`<Bar id="${bi}"><Voices>${bi} -1 -1 -1</Voices><Clef>${ins.clef}</Clef></Bar>`);
       const ids = [];
       for (const beat of bar.beats) {

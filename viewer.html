@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 21:56">
+  <meta name="sooho-upgrade" content="2026-12-01 22:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -3094,7 +3094,7 @@ const GPV_BOOST = (() => {
           }
           if (beat && beat.notes && beat.notes.some(q => q.isStaccato)) {
             let half = 6; try { half = this.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ }
-            const up = tabStemDir() === 'up', th = (this.smuflMetrics && this.smuflMetrics.stemThickness) || 1, rr = Math.max(1.6, half * 0.36), bt = (this.smuflMetrics && this.smuflMetrics.beamThickness) || half * 0.5, gap = bt + rr * 1.5;   /* 빔 두께 바깥에 점 (조금 더 붙여 — 2026-12-01 수호: 「점이 더 내려가고」) */
+            const up = tabStemDir() === 'up', th = (this.smuflMetrics && this.smuflMetrics.stemThickness) || 1, rr = Math.max(1.1, half * 0.26), bt = (this.smuflMetrics && this.smuflMetrics.beamThickness) || half * 0.5, gap = bt + rr * 1.5;   /* 빔 두께 바깥에 점 (조금 더 붙여 — 2026-12-01 수호: 「점이 더 내려가고」) */
             /* 꼬리 위로: 빔 바깥 위(원본 악보처럼). 꼬리 아래로: 빔 아래는 계이름 자리라 맨 위 숫자 바로 위에 */
             let yy; if (up) yy = Math.min(topY, bottomY) - gap; else { const nL = this.bar.staff.tuning.length, hs = Math.max(...beat.notes.map(q => q.string)); yy = cy + this.getLineY(nL - hs) - half * 1.15 - rr; }
             canvas.fillCircle(x + th / 2, yy, rr);
@@ -3106,7 +3106,7 @@ const GPV_BOOST = (() => {
     if (TABR_PROTO && !TABR_PROTO.__gpvStacH) {
       /* 꼬리 위로 + 스타카토: 점까지 합쳐 옆 박들 높이에 맞게 기둥·빔을 조금 낮춤 (2026-12-01 수호: 「주변 높이랑 맞추기 위해 점이 더 내려가고 기둥도 약간 짧아져야 함」) */
       const TP = TABR_PROTO; TP.__gpvStacH = 1;
-      const stacK = (r) => { let half = 6; try { half = r.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ } return half * 1.05; };
+      const stacK = (r) => { let half = 6; try { half = r.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ } return half * 0.7; };   /* 2026-12-01 수호: 「점이 조금 더 작아지고 음표 기둥이 조금 더 올라가야 됨」 1.05 → 0.7 */
       const isTab = (r) => Object.prototype.hasOwnProperty.call(r, 'showTiedNotes');
       const BY = TP.calculateBeamYWithDirection;
       if (BY) TP.calculateBeamYWithDirection = function (h, x, dir) { const y = BY.apply(this, arguments); try { if (dir === 0 && isTab(this) && tabStemDir() === 'up' && h && h.beats && h.beats.some(b => b.notes && b.notes.some(q => q.isStaccato))) return y + stacK(this); } catch (e) { /* 무시 */ } return y; };
@@ -3319,6 +3319,8 @@ const GPV_BOOST = (() => {
   (function solfaPaint() {
     const paint = root => { (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => {
       if (t.dataset && t.dataset.boldClone) return;
+      /* 음표 머리 크기 — SVG 그리기에도 (2026-12-01 수호: 「음표 머리 크기가 적용이 안 되네」, 전에는 가벼운 그림(캔버스)에서만): 머리 글자를 제자리 가운데 기준으로 키움/줄임 */
+      if (isHeadGlyph(t.textContent)) { const hk = headScale(); if (hk !== 1) { t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scale(' + hk + ')'; } else if (t.style.transform) t.style.transform = ''; return; }
       if ((t.getAttribute('style') || '').indexOf('GpvTab') >= 0) t.dataset.gt = '1';   /* 타브 숫자 표시 — 아래에서 글꼴 이름을 지워도 알아보게 */
       if (WF.rob && t.dataset.gt) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = getComputedStyle(t), dm = digitMid(cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
       if (t.dataset.gt && TAB_TIGHT.test(t.textContent || '')) t.style.letterSpacing = (-tabTightK(t.textContent || '')) + 'em';

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 06:29">
+  <meta name="sooho-upgrade" content="2026-12-02 06:40">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -10145,9 +10145,20 @@ const GPV_BOOST = (() => {
       /* 2026-12-02 수호: 「아직도 간헐적으로 전체화면에 메뉴가 나타난다」 — 브라우저는 누른 뒤 잠깐만 전체화면을 허락해서, 돌리기 전에 안 눌렀으면 다음 누름까지 메뉴가 보였다.
          → 가로인데 진짜 전체화면이 아니면 누를 때마다(손 떼는 순간 모두) 다시 요청하고, 그동안 「한 번 누르면 전체화면」 안내를 띄운다. 사용자가 나가기 버튼으로 나간 것만 존중 */
       const hint = document.createElement('button'); hint.type = 'button'; hint.className = 'fs-hint'; hint.hidden = true; hint.textContent = '⛶ 한 번 누르면 전체화면'; document.body.appendChild(hint);
-      let denied = 0, pending = false;
+      let denied = 0, pending = false, soPending = false;
       const needFs = () => !!(wantFs && S.immersive && !fsElement() && req && mq.matches);
-      const showHint = () => { hint.hidden = !(needFs() && denied < 3); };
+      const showHint = () => { hint.hidden = !(needFs() && denied < 3 && !soPending); };
+      /* 돌리는 순간 바로 진짜 전체화면 (2026-12-02 수호: 「가로모드 전체화면은 한 번 더 눌러야만 하나, 한 번 더 눌렀는데 세웠다 다시 눕히면 또 안 되네」):
+         크롬·삼성 인터넷은 화면 방향이 바뀐 그 순간(screen.orientation 의 change 안)에 한해 손가락 누름 없이도 전체화면을 허락한다(동영상 「돌리면 전체화면」과 같은 방법,
+         1초 안에 요청해야 함 → 무거운 다시 그리기보다 먼저). 이 기기에서 되는지 기억(gpv.fsOri 1·0): 되면 세로로 돌릴 때 예전처럼 진짜 전체화면을 풀고(세로 = 세로 모드 그대로),
+         안 되거나 아직 모르면 세로로 돌려도 진짜 전체화면은 그대로 둔다(화면 모양만 세로 때로) — 다시 눕힐 때 또 누르지 않게 */
+      const oriAuto = () => { try { return localStorage.getItem('gpv.fsOri'); } catch (x) { return null; } };
+      const so = window.screen && screen.orientation;
+      if (so && so.addEventListener && req) so.addEventListener('change', () => {
+        if (!/^landscape/.test(so.type || '') || fsElement() || soPending) return;
+        const done = ok => { soPending = false; try { localStorage.setItem('gpv.fsOri', ok ? '1' : '0'); } catch (x) { /* 무시 */ } showHint(); };
+        try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) { soPending = true; r.then(() => done(true), () => done(false)); setTimeout(() => { if (soPending) { soPending = false; showHint(); } }, 1500); } } catch (x) { done(false); }
+      });
       const tryFs = e => {
         if (!needFs()) { showHint(); return; }
         if (e && e.target && e.target.closest && e.target.closest('#btnFsExit')) return;
@@ -10159,9 +10170,12 @@ const GPV_BOOST = (() => {
       document.addEventListener('fullscreenchange', showHint); document.addEventListener('webkitfullscreenchange', showHint);
       S.fsHint = showHint;
       const onOri = () => {
-        try { if (sysPadApply() && S.score && S.mode !== 'doc') { S.layoutReady = false; S.api.render(); } } catch (x) { /* 무시 */ }   // 휴대폰 세로·가로 줄 간격
-        if (mq.matches) { if (portraitImm === null) portraitImm = !!S.immersive; wantFs = !fsElement(); denied = 0; if (!S.immersive) enter(); else tryFs(); showHint(); }
-        else { wantFs = false; showHint(); if (portraitImm !== null) { const was = portraitImm; portraitImm = null; if (!was && S.immersive) leave(); else if (was && !S.immersive) enter(); else if (!was && fsElement() && exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (x) { /* 무시 */ } } } }
+        /* 휴대폰 세로·가로 줄 간격: 설정은 바로, 다시 그리기는 조금 뒤(돌릴 때 전체화면 요청이 먼저 나가게). 그 사이 alphaTab 이 폭이 바뀌어 새 설정으로 이미 다시 그렸으면 건너뜀 */
+        const tOri = performance.now();
+        try { if (sysPadApply() && S.score && S.mode !== 'doc') setTimeout(() => { try { if ((S.renderAt || 0) > tOri) return; S.layoutReady = false; S.api.render(); } catch (x) { /* 무시 */ } }, 350); } catch (x) { /* 무시 */ }
+        if (mq.matches) { if (portraitImm === null) portraitImm = !!S.immersive; wantFs = !fsElement(); denied = 0; if (!S.immersive) { if (soPending || fsElement()) setImmersive(true); else enter(); } else if (!soPending) tryFs(); showHint(); }
+        else { wantFs = false; showHint(); if (portraitImm !== null) { const was = portraitImm; portraitImm = null; const keepFs = oriAuto() !== '1';
+          if (!was && S.immersive) { if (keepFs) setImmersive(false); else leave(); } else if (was && !S.immersive) enter(); else if (!was && !keepFs && fsElement() && exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (x) { /* 무시 */ } } } }
       };
       if (mq.addEventListener) mq.addEventListener('change', onOri); else if (mq.addListener) mq.addListener(onOri);
       setTimeout(onOri, 0);   // 처음부터 가로로 연 경우

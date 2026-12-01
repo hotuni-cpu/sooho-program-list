@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 19:27">
+  <meta name="sooho-upgrade" content="2026-12-01 19:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -1002,6 +1002,13 @@ body { font-size: 13px; }
         <button type="button" data-si="half" title="숫자와 타브 맨 아랫줄 사이 절반부터">반만</button>
         <button type="button" data-si="none" title="타브 맨 아랫줄 밑에서부터만">침범 안 함</button>
       </div>
+      <div class="row"><label for="rngGap">타브 숫자 음표 간 거리</label><input type="range" id="rngGap" min="0" max="12" step="1"><output class="val" id="outGap">3</output></div>
+      <p class="section-label" style="margin-top:6px">타브 꼬리 방향</p>
+      <div class="seg-ctl" data-pref="gpv.tabStemDir"><button type="button" data-v="down">아래로</button><button type="button" data-v="up">위로</button></div>
+      <p class="section-label" style="margin-top:6px">점음표의 점</p>
+      <div class="seg-ctl" data-pref="gpv.dotAt"><button type="button" data-v="stem">기둥에</button><button type="button" data-v="number">숫자에</button></div>
+      <p class="section-label" style="margin-top:6px">2단 악보의 타브 꼬리</p>
+      <div class="seg-ctl" data-pref="gpv.tab2Rhythm"><button type="button" data-v="off">안 보이기</button><button type="button" data-v="on">보이기</button></div>
       <!-- 2026-12-01 수호: 「이은 음 사라지게 하는 것도 악보 옵션에 넣어 줘 — 하얗게, 투명하게, 원래대로」 -->
       <p class="section-label" style="margin-top:10px">이은 음 (붙임줄 뒤 타브 숫자)</p>
       <div class="seg-ctl" id="tieSeg">
@@ -1721,7 +1728,7 @@ body { font-size: 13px; }
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=4"></script>
 <script src="tabgp.js?v=12"></script>
-<script src="tabscan.js?v=31"></script>
+<script src="tabscan.js?v=32"></script>
 <script src="stems.js?v=2"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2107,6 +2114,7 @@ const GPV_BOOST = (() => {
     /* 음표 꼬리 길이 · 날개 크기 (2026-12-01 수호: 「음표 꼬리 길이도 옵션에, 날개 길이도 따로 옵션에」). 꼬리 = 오선의 기둥 길이와 타브 아래 기둥 길이,
        날개 = 8분음표 이하의 꼬리 깃발(악보 글꼴 글자)을 그릴 때 크기만 키우고 줄임. 값은 이 기기에 기억 (gpv.stemLen / gpv.flagSize, 0.5~2) */
     try { stemApply(settings); } catch (e) { /* 무시 */ }
+    try { let pv = 'default'; try { pv = localStorage.getItem('gpv.staves') || 'default'; } catch (e) { /* 무시 */ } rhythmApply(settings, pv); } catch (e) { /* 무시 */ }
     try {
       ['svg', 'html5'].forEach(en => { const f = AT.Environment.getRenderEngineFactory(en); const c = f && f.createCanvas(); let pr = c && Object.getPrototypeOf(c);
         while (pr && !Object.prototype.hasOwnProperty.call(pr, 'fillMusicFontSymbol')) pr = Object.getPrototypeOf(pr);
@@ -2137,7 +2145,7 @@ const GPV_BOOST = (() => {
     api.scoreLoaded.on(onScoreLoaded);
     api.renderStarted.on(() => { el.paper.classList.add('is-rendering'); });
     api.postRenderFinished.on(onLayoutReady);
-    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
+    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO + !!TBEAT_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
@@ -2728,6 +2736,16 @@ const GPV_BOOST = (() => {
   let LY_BAND;
   const lenPref = k => { try { const v = +localStorage.getItem(k); return v >= 0.2 && v <= 1.2 ? v : (v > 1.2 ? 1.2 : 1); } catch (e) { return 1; } };   // 꼬리 길이·날개 크기 모두 20~120% (2026-12-01 수호)
   const flagScale = () => lenPref('gpv.flagSize');
+  /* 2단 악보에서도 타브에 음표 꼬리(기둥·빔)를 그릴지 (2026-12-01 수호: 「2단 악보에서는 타브에 음표 꼬리를 표시할 건지 안 할 건지 옵션으로」) */
+  const pref = (k, ok, d) => { try { const v = localStorage.getItem(k); return ok.indexOf(v) >= 0 ? v : d; } catch (e) { return d; } };
+  const tab2Rhythm = () => pref('gpv.tab2Rhythm', ['on', 'off'], 'off');
+  const tabStemDir = () => pref('gpv.tabStemDir', ['down', 'up'], 'down');
+  const dotAt = () => pref('gpv.dotAt', ['stem', 'number'], 'stem');
+  const stemGap = () => { try { const v = +localStorage.getItem('gpv.stemGap'); return v >= 0 && v <= 12 ? v : 3; } catch (e) { return 3; } };
+  function rhythmApply(settings, prof) {
+    const tabOnly = prof === 'tab';
+    settings.notation.rhythmMode = tabOnly || ((prof === 'scoretab' || prof === 'default') && tab2Rhythm() === 'on') ? AT.TabRhythmMode.ShowWithBars : AT.TabRhythmMode.Automatic;
+  }
   let STEM0 = null;
   function stemApply(settings) {
     const f = lenPref('gpv.stemLen'), es = settings.display.resources.engravingSettings;
@@ -2741,10 +2759,10 @@ const GPV_BOOST = (() => {
      같은 숫자로·하얗게일 때는 이은 음을 잠깐 보통 음처럼 계산해 숫자를 만든다. 하얗게는 그 숫자를 색 투명(알파 0)으로 칠해 줄만 끊긴 자리를 남긴다.
      투명하게는 마디 첫 박에 나오던 「(7)」도 지운다. 글리프 종류는 alphaTab 이 밖으로 내놓지 않아, 한 번 그린 뒤 그림 나무에서 찾아 고친다. */
   const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'same' || v === 'white' ? v : 'clear'; } catch (e) { return 'clear'; } };
-  let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null;
+  let TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null, TBEAT_PROTO = null;
   const stemInNow = () => { try { const v = localStorage.getItem('gpv.stemIn'); return v === 'half' || v === 'none' ? v : 'full'; } catch (e) { return 'full'; } };
   function tieFindProto() {
-    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO) return true;
+    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return true;
     /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음) */
     try {
       const root = S.api && S.api.renderer; if (!root) return false;
@@ -2755,7 +2773,8 @@ const GPV_BOOST = (() => {
         if (!TAB_PROTO && Object.prototype.hasOwnProperty.call(o, 'showTiedNotes')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'paintBeamingStem')) pr = Object.getPrototypeOf(pr); if (pr) TAB_PROTO = pr; }
         if (!REST_PROTO && o.restGlyph && typeof o.restGlyph === 'object' && 'symbol' in o.restGlyph && Object.prototype.hasOwnProperty.call(o, 'noteNumbers')) REST_PROTO = Object.getPrototypeOf(o.restGlyph);
         if (!TTIE_PROTO && o.startNote && o.constructor && typeof o.constructor.getBeamDirectionForNote === 'function') { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'caclculateEndY')) pr = Object.getPrototypeOf(pr); TTIE_PROTO = Object.getPrototypeOf(o); }
-        if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO) break;
+        if (!TBEAT_PROTO && Object.prototype.hasOwnProperty.call(o, 'noteNumbers') && Object.prototype.hasOwnProperty.call(o, 'restGlyph')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'doLayout')) pr = Object.getPrototypeOf(pr); if (pr) TBEAT_PROTO = pr; }
+        if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) break;
         if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || o instanceof Node) continue;
         if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
         if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
@@ -2765,19 +2784,41 @@ const GPV_BOOST = (() => {
     if (TAB_PROTO && !TAB_PROTO.__gpvStem) {
       /* 음표 기둥이 타브 줄 안으로 들어오는 정도 (침범 / 반만 / 침범 안 함). 아래로 내리는 기둥만: 위쪽 끝을 타브 맨 아랫줄 쪽으로 내린다 */
       TAB_PROTO.__gpvStem = 1; const P0 = TAB_PROTO.paintBeamingStem;
+      /* 타브에서 꼬리를 위로 / 아래로 (2026-12-01 수호: 「타브 악보에서 꼬리가 위에 놓을 건지 아래에 놓을 건지 옵션으로」) */
+      const D0 = TAB_PROTO.getBeamDirection; if (D0) TAB_PROTO.getBeamDirection = function () { return tabStemDir() === 'up' ? 0 : D0.apply(this, arguments); };
+      /* 꼬리를 위로 하면 타브 아래가 비어 계이름의 ♯·♭ 이 맨 아랫줄 숫자에 닿는다 → 아래쪽 여백을 조금 더 */
+      const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () { const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom((this.lineSpacing || 10) * 2.2); } catch (e) { /* 무시 */ } return r; };
       TAB_PROTO.paintBeamingStem = function (beat, cy, x, topY, bottomY, canvas) {
         const m = stemInNow();
         /* 투명하게(이은 음 숫자 없음)일 때 이은 음의 기둥이 숨은 숫자 자리에서 조금 끊겨 보였다 (2026-12-01 수호: 「조금 끊어졌어」) → 끊김 없이 이어 그림 */
         if (m === 'full' && tieLookNow() === 'clear' && beat && beat.notes && beat.notes.length && beat.notes.every(n => n.isTieDestination)) {
           try { const t = Math.min(topY, bottomY), b = Math.max(topY, bottomY); canvas.fillRect(x, t, this.smuflMetrics.stemThickness, b - t); return; } catch (e) { /* 아래로 */ }
         }
-        if (m === 'full') return P0.apply(this, arguments);
+        if (m === 'full' || tabStemDir() === 'up') return P0.apply(this, arguments);
         try {
           if (bottomY < topY) { const t = bottomY; bottomY = topY; topY = t; }
           const n = this.bar.staff.tuning.length, low = cy + this.getLineY(n - 1) + (m === 'none' ? this.lineSpacing * 0.35 : 0);
-          const top = m === 'none' ? Math.max(topY, low) : (topY < low ? topY + (low - topY) / 2 : topY);
+          /* 반만(2026-12-01 수호: 「기둥과 숫자 사이 간격이 일정해야 해 — 그 간격을 '타브 숫자 음표 간 거리'로 바로 조정」): 가장 아래 숫자 밑에서 그 거리만큼 띄우고 시작 */
+          let top;
+          if (m === 'none') top = Math.max(topY, low);
+          else { let half = 6; try { half = this.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ } top = topY + half + stemGap(); }
           if (bottomY > top) canvas.fillRect(x, top, this.smuflMetrics.stemThickness, bottomY - top);
         } catch (e) { return P0.apply(this, arguments); }
+      };
+    }
+    if (TBEAT_PROTO && !TBEAT_PROTO.__gpvDot) {
+      /* 점음표의 점을 숫자 옆에 / 기둥 옆에 (2026-12-01 수호: 「점음표는 숫자에 붙일지 기둥에 붙일지 옵션으로」). alphaTab 은 기둥 끝 높이에 둔다 */
+      TBEAT_PROTO.__gpvDot = 1; const B0 = TBEAT_PROTO.doLayout;
+      TBEAT_PROTO.doLayout = function () {
+        const r = B0.apply(this, arguments);
+        try {
+          const bt = this.container && this.container.beat;
+          if (bt && bt.dots > 0 && bt.maxNote && Array.isArray(this.glyphs)) {
+            const y = dotAt() === 'number' ? this.getNoteY(bt.maxNote, 2) : (tabStemDir() === 'up' ? this.getNoteY(bt.maxNote, 0) : null);
+            if (y != null) this.glyphs.forEach(g => { if (g && g.symbol === 57831) g.y = y; });
+          }
+        } catch (e) { /* 무시 */ }
+        return r;
       };
     }
     if (REST_PROTO && !REST_PROTO.__gpvRest) {
@@ -8957,7 +8998,7 @@ const GPV_BOOST = (() => {
       const map = { default: AT.StaveProfile.Default, scoretab: AT.StaveProfile.ScoreTab, tab: AT.StaveProfile.Tab, score: AT.StaveProfile.Score };
       S.api.settings.display.staveProfile = map[el.selProfile.value];
       // 타브만 볼 때는 음 길이(기둥·빔·꼬리)를 타브 줄에 함께 그린다 — 오선이 없으면 길이를 알 수 없어서 (2026-12-01 수호 요청)
-      try { S.api.settings.notation.rhythmMode = el.selProfile.value === 'tab' ? AT.TabRhythmMode.ShowWithBars : AT.TabRhythmMode.Automatic; } catch (e) { /* 무시 */ }
+      try { rhythmApply(S.api.settings, el.selProfile.value); } catch (e) { /* 무시 */ }
       // 타브만 볼 때는 한 페이지에 8줄, 다른 표기로 돌아가면 원래 줄 수로
       if (el.selProfile.value === 'tab') {
         if (S.linesBeforeTab == null) S.linesBeforeTab = S.linesPerPage;
@@ -10679,6 +10720,15 @@ const GPV_BOOST = (() => {
     const siMark = () => { const v = stemInNow(); document.querySelectorAll('#stemInSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.si === v))); };
     document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
     siMark();
+    /* 바로 조정의 단추 묶음(data-pref)과 거리 막대 */
+    const prefDef = { 'gpv.tabStemDir': tabStemDir, 'gpv.dotAt': dotAt, 'gpv.tab2Rhythm': tab2Rhythm };
+    document.querySelectorAll('#quickBox .seg-ctl[data-pref]').forEach(box => {
+      const k = box.dataset.pref, mark = () => { const v = prefDef[k](); box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+      box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem(k, b.dataset.v); } catch (e) { /* 무시 */ } mark();
+        try { if (k === 'gpv.tab2Rhythm') { rhythmApply(S.api.settings, el.selProfile.value); S.api.updateSettings(); } if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
+      mark();
+    });
+    { const R = $('rngGap'), O = $('outGap'); if (R) { R.value = String(stemGap()); O.textContent = R.value; let t = 0; R.addEventListener('input', () => { O.textContent = R.value; try { localStorage.setItem('gpv.stemGap', R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 200); }); } }
     [['rngStem', 'outStem', 'gpv.stemLen'], ['rngFlag', 'outFlag', 'gpv.flagSize']].forEach(([r, o, k]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(Math.round(lenPref(k) * 100)); O.textContent = R.value + '%';
       let t = 0; R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem(k, String(+R.value / 100)); } catch (e) { /* 무시 */ }

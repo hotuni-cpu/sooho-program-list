@@ -148,6 +148,13 @@
     /* 마디가 넘치면 먼저 「꼬리 없는 기둥 하나 = 4분음표」로 읽은 것 중 박의 중간(엇박)에서 시작하는 것을 8분음표로 줄인다.
        (실제 악보: 4분·8분쉼표·8분·8분·8분·4분 에서 쉼표 뒤 8분음표의 꼬리를 못 읽어 4분으로 봄 → 전에는 마디 전체를 반으로 줄여 16분음표가 됐다)
        그래도 넘칠 때만 전체를 반으로 줄인다. */
+    /* 점이 스타카토였던 경우(2026-12-01 수호: 「스타카토인데 인식을 못하고 있어 — 스타카토는 음표 최대 거리를 넘지 말고, 음 길이를 쪼개서(짧게)」):
+       기둥 옆 점을 점음표로 읽어 마디가 넘치면, 그 점은 늘리는 점이 아니라 스타카토다 → 길이를 원래대로(1.5배 취소) 두고 스타카토 표시(소리는 짧게 끊김). */
+    for (let k = 0; k < 8 && sum > barUnits; k++) {
+      const e = evs.find(o => o.dot && o.notes.length && o.units % 3 === 0); if (!e) break;
+      const u = e.units / 1.5; sum -= e.units - u; e.units = u; e.dot = false; e.dotStaccato = true;
+      e.notes.forEach(nt => { if (!nt.dead) nt.staccato = true; });
+    }
     let fix = 0;
     while (sum > barUnits && fix++ < 8) {
       let pos = 0, cand = null;
@@ -746,5 +753,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.43', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.44', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

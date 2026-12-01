@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-01 15:20">
+  <meta name="sooho-upgrade" content="2026-12-01 15:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
@@ -607,6 +607,8 @@ input[type=range] { accent-color: var(--ink); width: 140px; min-height: 32px; }
 .seg-ctl button[aria-pressed="true"] { background: var(--ink); color: var(--chrome); font-weight: 600; }
 .row { display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 10px; }
 .tvol { display: grid; grid-template-columns: minmax(112px, auto) 1fr auto; align-items: center; gap: 10px; }
+.tvol.ci { grid-template-columns: minmax(112px, auto) auto minmax(0, 1fr) auto; }
+#selCountWhen { min-height: 34px; border-radius: 8px; padding: 2px 6px; }
 .tvol input[type=range] { width: 100%; }
 .snd-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin-top: 6px; }
 .snd-row select { min-height: 42px; border-radius: var(--r); border: 1px solid var(--line); background: var(--chrome); padding: 0 10px; min-width: 0; }
@@ -1062,6 +1064,7 @@ body { font-size: 13px; }
         <p class="section-label" style="margin-top:12px">소리 키우기</p>
         <div class="seg-ctl" id="boostSeg">
           <button type="button" data-boost="mute" aria-pressed="false">음소거</button>
+          <button type="button" data-boost="small" aria-pressed="false">작게</button>
           <button type="button" data-boost="normal" aria-pressed="false">보통</button>
           <button type="button" data-boost="loud" aria-pressed="false">크게</button>
           <button type="button" data-boost="max" aria-pressed="true">쩌렁쩌렁</button>
@@ -1076,8 +1079,9 @@ body { font-size: 13px; }
           <input type="range" id="rngMetVol" min="0" max="300" step="10" value="100" aria-label="메트로놈 볼륨">
           <output class="val" id="outMetVol" for="rngMetVol">100%</output>
         </div>
-        <div class="tvol">
+        <div class="tvol ci">
           <label class="toggle"><input type="checkbox" id="chkCount"> 카운트인</label>
+          <select id="selCountWhen" aria-label="카운트인을 언제" title="재생을 시작할 때 딱딱딱딱 세고 들어가기"><option value="all">항상</option><option value="first">처음 줄만</option></select>
           <input type="range" id="rngCiVol" min="0" max="300" step="10" value="100" aria-label="카운트인 볼륨">
           <output class="val" id="outCiVol" for="rngCiVol">100%</output>
         </div>
@@ -1670,15 +1674,15 @@ const GPV_LITE = (() => {
 const GPV_BOOST = (() => {
   /* 소리 크기 10단계 (2026-11-29): step 1~10, 10 = 쩌렁쩌렁(4배). 음소거는 따로 기억해서 풀면 직전 크기로 돌아온다.
      level 이름(mute·normal·loud·max)은 예전 코드·아이콘용으로 step 에서 계산한다. */
-  const LEVELS = { mute: 0, normal: 1, loud: 2.5, max: 4 };
-  const STEP_OF = { normal: 3, loud: 6, max: 10 };
+  const LEVELS = { mute: 0, small: 0.5, normal: 1, loud: 2.5, max: 4 };
+  const STEP_OF = { small: 1, normal: 3, loud: 6, max: 10 };   // 작게 = 1단계 (2026-12-01 수호: 「소리 모드 작게 추가」)
   let step = 10, muted = false;
   try {
     const v = localStorage.getItem('gpv.boost'), n = +localStorage.getItem('gpv.boostStep');
     if (n >= 1 && n <= 10) step = Math.round(n); else if (v && STEP_OF[v]) step = STEP_OF[v];
     muted = v === 'mute';
   } catch (e) { /* ignore */ }
-  const nameOf = () => muted ? 'mute' : step <= 3 ? 'normal' : step <= 7 ? 'loud' : 'max';
+  const nameOf = () => muted ? 'mute' : step <= 1 ? 'small' : step <= 3 ? 'normal' : step <= 7 ? 'loud' : 'max';
   let level = nameOf();
   const chains = [];
   const byCtx = new WeakMap();
@@ -2184,6 +2188,11 @@ const GPV_BOOST = (() => {
     el.btnPlay.classList.remove('is-playing');
     updateTransportText();
     return true;
+  }
+  // 「처음 줄만」이면 재생을 시작하는 자리가 악보 첫 줄 안일 때만 센다
+  function ciWanted() {
+    if ((S.countWhen || 'all') !== 'first') return true;
+    try { const es = entries(), e = es[Core.findEntry(es, S.lastTick || 0)], bi = e ? e.index : 0, first = S.systems && S.systems[0]; return first ? first.bars.indexOf(bi) >= 0 || bi <= first.bars[first.bars.length - 1] : bi === 0; } catch (e) { return true; }
   }
   function metCountIn() {
     const ctx = metCtx(), es = entries();
@@ -6553,7 +6562,7 @@ const GPV_BOOST = (() => {
     if (metCancelCount()) return;   // 카운트인 도중에 다시 누르면 취소
     if (!ready()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     if (!S.playing) startLoopIfArmed();
-    if (!S.playing && S.countIn && metOwn() && metCountIn()) return;
+    if (!S.playing && S.countIn && metOwn() && ciWanted() && metCountIn()) return;
     if (!S.playing && metOwn() && S.metronome) metCtx();   // 누르는 순간에 소리 길을 열어 둔다 (태블릿은 손가락으로 눌러야 소리가 난다)
     S.api.playPause();
   }
@@ -8497,10 +8506,11 @@ const GPV_BOOST = (() => {
     // sound
     el.soundSeg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setSound(b.dataset.sound)));
     const boostBtns = $('boostSeg').querySelectorAll('button');
-    const ORDER = ['mute', 'normal', 'loud', 'max'];
-    const LABEL = { mute: '음소거', normal: '보통', loud: '크게', max: '쩌렁쩌렁' };
+    const ORDER = ['mute', 'small', 'normal', 'loud', 'max'];
+    const LABEL = { mute: '음소거', small: '작게', normal: '보통', loud: '크게', max: '쩌렁쩌렁' };
     const ICON = {
       mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
+      small: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 11a1.5 1.5 0 0 1 0 2"/>',
       normal: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/>',
       loud: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18.8 7.2a6.8 6.8 0 0 1 0 9.6"/>',
       max: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5"/><path d="M18.8 7.2a6.8 6.8 0 0 1 0 9.6"/><path d="M21 5a10 10 0 0 1 0 14"/>'
@@ -8621,9 +8631,15 @@ const GPV_BOOST = (() => {
     });
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (BT.auto) setTimeout(btMeasure, 800); });
     btRender();
+    /* 카운트인(2026-12-01 수호: 「처음 플레이 시 딱딱딱딱 하고 들어가는 카운트 옵션 — 항상, 처음 줄만」): 켜고 끄기와 「언제」를 기억한다 */
+    const ciSave = () => { try { localStorage.setItem('gpv.countIn', S.countIn ? (S.countWhen || 'all') : '0'); } catch (e) { /* 무시 */ } };
+    try { const v = localStorage.getItem('gpv.countIn'); if (v === 'all' || v === 'first') { S.countIn = true; S.countWhen = v; el.chkCount.checked = true; } } catch (e) { /* 무시 */ }
+    $('selCountWhen').value = S.countWhen || 'all';
+    $('selCountWhen').addEventListener('change', () => { S.countWhen = $('selCountWhen').value; if (!S.countIn) { S.countIn = true; el.chkCount.checked = true; } ciSave(); });
     el.chkCount.addEventListener('change', () => {
-      S.countIn = el.chkCount.checked;
+      S.countIn = el.chkCount.checked; S.countWhen = $('selCountWhen').value;
       if (S.countIn) metCtx();
+      ciSave();
     });
     // 메트로놈·카운트인 볼륨 (0~300%)
     const volUI = () => {

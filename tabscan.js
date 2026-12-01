@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.48';
+    const b = base(), v = '?v=4.4.49';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
@@ -287,6 +287,7 @@
               notes.push(nt); return;
             }
             notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
+            if (d.slideInto && !dead) { notes[notes.length - 1].slide = (notes[notes.length - 1].slide || 0) | (d.slideInto === 'above' ? 32 : 16); report.slideIn = (report.slideIn || 0) + 1; }   /* 슬라이드 인 (V4.4.49) */
             if (d.tied && !dead) notes[notes.length - 1].tied = true;   // 붙임줄 뒤 숫자
             if (dead) report.dead = (report.dead || 0) + 1;
           });
@@ -304,14 +305,14 @@
            score-v4 lineGaps 가 찾은 「줄만 끊긴 빈칸」 자리에 기둥이 있으면(리듬이 없는 줄이면 빈칸만으로) 그 줄의 앞 음에 이어지는 음을 넣는다. 프렛은 아래에서 앞 음을 보고 정한다. */
         (s.gaps || []).forEach(gp => {
           const string = lines.length - 1 - gp.line;
-          const st = rh.stems.filter(t => Math.abs(t.x - gp.x) < G * .6).sort((a, b) => Math.abs(a.x - gp.x) - Math.abs(b.x - gp.x))[0];
+          const st = rh.stems.filter(t => Math.abs(t.x - gp.x) < G * .6).sort((a, b) => Math.abs(a.x - gp.x) - Math.abs(b.x - gp.x))[0] || gp.stem;   // 숫자가 지워진 음의 기둥은 빈칸 찾기에서 직접 찾음 (V4.4.49)
           if (rh.stems.length >= 4 && !st) return;                              // 리듬이 있는 줄인데 기둥이 없으면 음 자리가 아니다(줄의 얼룩)
           if (st && stemLen && Math.abs(st.b - st.a) < stemLen * .55) return;   // 꾸밈음 기둥
           const x = st ? st.x : gp.x;
           if (slideXs.some(q => Math.abs((typeof q === 'number' ? q : q.x) - x) < G * .5)) return;
           let e = events.find(o => Math.abs(o.x - x) < G * .55);
           if (e && e.notes.some(n => n.string === string)) return;
-          if (!e) { const su = stemUnits(st); e = { x, notes: [], units: su.units, timed: su.timed, dot: su.dot, src: { mi, x, g: G, low } }; events.push(e); su.timed ? report.timedBeats++ : report.guessedBeats++; }
+          if (!e) { const su = st && st.gapStem && !rh.stems.includes(st) ? { units: st.n >= 2 ? 1 : st.n === 1 ? 2 : 4, timed: true, dot: false } : stemUnits(st); e = { x, notes: [], units: su.units, timed: su.timed, dot: su.dot, src: { mi, x, g: G, low } }; events.push(e); su.timed ? report.timedBeats++ : report.guessedBeats++; }
           e.notes.push({ string, fret: -1, pitch: 0, tied: true, ghost: true });
         });
         events.sort((a, b) => a.x - b.x);
@@ -325,6 +326,7 @@
           cols.forEach(c => { if (c.ds.some(d => d.slideIn)) slideXs.push({ x: c.x - G * .6, lead: true }); });
           slideXs.forEach(q => { const x = typeof q === 'number' ? q : q.x, lead = typeof q !== 'number'; let a = null, b = null; ne3.forEach(e => { if (e.x < x && (!a || e.x > a.x)) a = e; if (e.x > x && (!b || e.x < b.x)) b = e; });
             if (!a || !b || x - a.x > G * 3 || b.x - x > G * 3 || (s.bars || []).some(bx => bx > a.x && bx < b.x)) return;
+            if (b.notes.some(n => (n.slide || 0) & 48)) return;   // 뒤 음에 슬라이드 인이 있으면 그 선은 앞 음에서 미끄러지는 선이 아님
             /* 앞 음과 같은 줄·같은 프렛이면 미끄러짐이 아니라 붙임줄(12⌣12)이다 → 뒤 음을 붙임줄 뒤 음으로 */
             const same = b.notes.filter(m2 => a.notes.some(n => n.string === m2.string && n.fret === m2.fret && !n.dead));
             if (same.length) { if (lead) { same.forEach(m2 => { m2.tied = true; }); report.tieFromTouch = (report.tieFromTouch || 0) + 1; } return; }
@@ -335,6 +337,19 @@
         restXs.forEach(x => { report.rests++; events.push({ x, notes: [], units: 4, timed: true }); });
         events.sort((a, b) => a.x - b.x);
         // 꾸밈음: 바로 뒤(4칸 안, 마디선 넘지 않음)의 음에 붙임
+        /* 숫자가 지워진 붙임줄 뒤 음 (2026-12-01 수호: 「여기서 생략된 2 를 찾아내야 함」 — 퇴사할게여 23마디 4번째 박): 3번이 만든 악보는 붙임줄로 이어지는 음의 숫자를 지운다.
+           줄 끊김(lineGaps)을 못 찾았어도, 숫자도 쉼표도 없는 보통 길이 기둥이 있으면 바로 앞 음(8칸 안)이 이어지는 음으로 본다 */
+        if (rh.stems.length >= 4 && stemLen) rh.stems.forEach(st => {
+          if (Math.abs(Math.abs(st.b - st.a) - stemLen) > stemLen * .2) return;   // 보통 길이 기둥만 (빔 토막·점 기둥 아님)
+          if (events.some(o => Math.abs(o.x - st.x) < G * .55) || graces.some(gq => Math.abs(gq.x - st.x) < G * .55) || slideXs.some(q => Math.abs((typeof q === 'number' ? q : q.x) - st.x) < G * .4)) return;
+          const prev = events.filter(o => o.notes && o.notes.length && o.x < st.x && st.x - o.x < G * 8).sort((a, b) => b.x - a.x)[0]; if (!prev) return;
+          if (events.some(o => !o.notes.length && o.x > prev.x && o.x < st.x)) return;   // 사이에 쉼표가 있으면 이어지는 음이 아님
+          const ns = prev.notes.filter(n => !n.dead && n.fret >= 0); if (!ns.length) return;
+          const su = stemUnits(st);
+          events.push({ x: st.x, notes: ns.map(n => ({ string: n.string, fret: n.fret, pitch: n.pitch, tied: true, tieDest: true, fromStem: true })), units: su.units, timed: su.timed, dot: su.dot, src: { mi, x: st.x, g: G, low } });
+          ns.forEach(n => { n.tieOrigin = true; }); report.tieStem = (report.tieStem || 0) + 1; su.timed ? report.timedBeats++ : report.guessedBeats++;
+        });
+        events.sort((a, b) => a.x - b.x);
         graces.forEach(gr => { const e = events.find(o => o.notes && o.notes.length && o.x > gr.x && o.x - gr.x < G * 4 && !(s.bars || []).some(bx => bx > gr.x && bx < o.x)); if (e) { e.grace = (e.grace || []).concat(gr.notes); report.graceKept = (report.graceKept || 0) + 1; } });
         // 지워진 붙임줄 뒤 음의 프렛: 같은 줄(string)의 바로 앞 음과 같다. 앞 음을 모르면 그 음은 넣지 않는다(박은 쉼표로 남아 뒤가 밀리지 않음)
         events.forEach(e => {
@@ -765,5 +780,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.49', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.50', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

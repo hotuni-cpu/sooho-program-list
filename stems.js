@@ -18,7 +18,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.0.1';
+  var VERSION = '1.1.0';
   var SOURCES = ['vocals', 'bass', 'drums', 'other'];
   var LABELS = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외 (기타·건반 등)' };
   var SHORT = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외' };
@@ -220,8 +220,12 @@
       peaks[nm] = Array.from(peaksOf(st[0], st[1], 1200));
       await idbPut('pcm', key + '#' + nm, new Blob([pcm.buffer]));
     }
+    var old = null; try { old = await idbGet('songs', key); } catch (e0) { old = null; }
     var meta = { key: key, name: info.name || '이름 없는 곡', size: info.size || 0, dur: info.dur || (stems[SOURCES[0]][0].length / SR), sr: SR, at: Date.now(), ms: info.ms || 0, backend: info.backend || '', overlap: info.overlap == null ? 0.25 : info.overlap, peaks: peaks, bytes: bytes, engine: VERSION };
+    if (old) ['title', 'lists', 'lyrics', 'bpm', 'keyName', 'added'].forEach(function (k) { if (old[k] != null && meta[k] == null) meta[k] = old[k]; });
+    meta.state = 'ready'; if (!meta.added) meta.added = meta.at;
     await idbPut('songs', key, meta);
+    try { await idbDel('pcm', key + '#src'); } catch (e1) { /* 무시 */ }
     try { localStorage.setItem('sooho.stems.last', key); } catch (e) { /* 무시 */ }
     announce('saved', { key: key, name: meta.name });
     return meta;
@@ -234,10 +238,77 @@
     var hit = o.key ? await get(o.key) : null; if (hit) return hit;
     if (o.name && o.size) { hit = await get(keyOf(o)); if (hit) return hit; }
     if (o.name) { var all = await list(), nm = String(o.name).trim(); hit = all.filter(function (m) { return m.name === nm; })[0] || all.filter(function (m) { return m.name.replace(/\.[^.]+$/, '') === nm.replace(/\.[^.]+$/, ''); })[0]; }
-    return hit || null;
+    return hit && hit.state !== 'wait' ? hit : null;   // 아직 나누지 않고 넣어만 둔 곡은 「나눠 둔 곡」이 아니다
   }
-  async function remove(key) { for (var i = 0; i < SOURCES.length; i++) await idbDel('pcm', key + '#' + SOURCES[i]); await idbDel('songs', key); announce('removed', { key: key }); }
+  async function remove(key) { for (var i = 0; i < SOURCES.length; i++) await idbDel('pcm', key + '#' + SOURCES[i]); await idbDel('pcm', key + '#src'); await idbDel('songs', key); announce('removed', { key: key }); }
   async function usage() { var all = await list(), b = 0; all.forEach(function (m) { b += m.bytes || 0; }); var q = null; try { if (navigator.storage && navigator.storage.estimate) q = await navigator.storage.estimate(); } catch (e) { q = null; } return { songs: all.length, bytes: b, quota: q && q.quota || 0, used: q && q.usage || 0 }; }
+  /* ---------- 보관함: 곡 정보 고치기·대기 곡·세트리스트 ---------- */
+  async function updateMeta(key, patch) { var m = await idbGet('songs', key); if (!m) return null; Object.keys(patch || {}).forEach(function (k) { m[k] = patch[k]; }); await idbPut('songs', key, m); announce('meta', { key: key }); return m; }
+  /* 노래를 보관함에 넣어 두기만 한다(나누기는 차례가 오면). 원래 파일은 나눌 때까지만 보관한다 */
+  async function addSong(file) {
+    var key = keyOf({ name: file.name, size: file.size }), had = await get(key);
+    if (had) return had;
+    await idbPut('pcm', key + '#src', file);
+    var meta = { key: key, name: file.name || '이름 없는 곡', size: file.size || 0, dur: 0, sr: SR, at: Date.now(), added: Date.now(), state: 'wait', type: file.type || '', bytes: file.size || 0, peaks: {} };
+    await idbPut('songs', key, meta); announce('saved', { key: key, name: meta.name });
+    return meta;
+  }
+  async function songFile(key) { var m = await get(key), b = await idbGet('pcm', key + '#src'); if (!m || !b) return null; return new File([b], m.name, { type: m.type || b.type || '' }); }
+  function lists() { return idbGet('kv', 'lists').then(function (a) { return Array.isArray(a) ? a : []; }).catch(function () { return []; }); }
+  async function saveLists(a) { await idbPut('kv', 'lists', a); announce('lists', {}); return a; }
+
+  /* ---------- 곡 분석: 빠르기(BPM)와 조 ----------
+     빠르기: 드럼·베이스 줄기의 「새로 나는 소리」 곡선이 어떤 간격으로 되풀이되는지(자기 닮음). 조: 그 외·베이스·보컬 줄기의 음이름별 세기를 장조·단조 꼴과 견줌 */
+  function fftInPlace(re, im) {
+    var n = re.length, i, j = 0, k, t;
+    for (i = 1; i < n; i++) { var bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (var len = 2; len <= n; len <<= 1) { var ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+      for (i = 0; i < n; i += len) { var cr = 1, ci = 0; for (k = 0; k < len / 2; k++) { var a = i + k, b = a + len / 2, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; var nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr; } } }
+  }
+  var KEY_MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], KEY_MIN = [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  var KEY_NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'], KEY_NAMES_M = ['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'];
+  /* 조 이름을 반음 n 개만큼 옮긴 이름 (키를 바꿨을 때 표시용) */
+  function shiftKey(name, n) { if (!name) return ''; var minor = /m$/.test(name), list = minor ? KEY_NAMES_M : KEY_NAMES, i = list.indexOf(name); if (i < 0) return name; return list[((i + n) % 12 + 12) % 12]; }
+  function bpmOf(stems, n) {   // stems: Int16Array(좌우 번갈아) 목록
+    var hop = 512, F = Math.floor(n / hop), e = new Float32Array(F), env = new Float32Array(F), f, i, k;
+    for (f = 0; f < F; f++) { var a = 0, o = f * hop * 2; for (i = 0; i < hop; i += 2) { var v = 0; for (k = 0; k < stems.length; k++) v += stems[k][o + i * 2] + stems[k][o + i * 2 + 1]; v /= 65536; a += v * v; } e[f] = Math.log(1 + a * 400); }
+    var mx = 0; for (f = 2; f < F; f++) { var d = e[f] - (e[f - 1] + e[f - 2]) / 2; env[f] = d > 0 ? d : 0; if (env[f] > mx) mx = env[f]; }
+    if (!(mx > 0) || F < 200) return 0;
+    var fps = SR / hop, best = 0, bestS = -1, scores = {};
+    for (var lag = Math.floor(fps * 60 / 200); lag <= Math.ceil(fps * 60 / 55); lag++) {
+      var s1 = 0, s2 = 0, c = 0; for (i = 0; i + 2 * lag < F; i++) { s1 += env[i] * env[i + lag]; s2 += env[i] * env[i + 2 * lag]; c++; }
+      if (!c) continue; var bpm = 60 * fps / lag, w = Math.exp(-0.5 * Math.pow(Math.log2(bpm / 112) / 0.75, 2)), sc = (s1 + 0.5 * s2) / c * w; scores[lag] = sc;
+      if (sc > bestS) { bestS = sc; best = lag; }
+    }
+    if (!best) return 0;
+    var y0 = scores[best - 1], y1 = scores[best], y2 = scores[best + 1], off = (y0 != null && y2 != null && (y0 - 2 * y1 + y2) !== 0) ? 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2) : 0;
+    return Math.round(60 * fps / (best + clamp(off, -0.5, 0.5)));
+  }
+  function keyOfStems(stems, n) {
+    var dec = 4, N = 4096, m = Math.floor(n / dec), re = new Float32Array(N), im = new Float32Array(N), chroma = new Float64Array(12), frames = Math.floor(m / N), srd = SR / dec, i, k, f;
+    if (frames < 2) return '';
+    var win = new Float32Array(N); for (i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    var binPc = new Int8Array(N / 2).fill(-1); for (k = 1; k < N / 2; k++) { var hz = k * srd / N; if (hz >= 108 && hz <= 1800) binPc[k] = ((Math.round(12 * Math.log2(hz / 261.6256)) % 12) + 12) % 12; }
+    var step = Math.max(1, Math.floor(frames / 400));   // 아주 긴 곡은 띄엄띄엄
+    for (f = 0; f < frames; f += step) {
+      for (i = 0; i < N; i++) { var o = (f * N + i) * dec * 2, v = 0; for (k = 0; k < stems.length; k++) v += stems[k][o] + stems[k][o + 1]; re[i] = v / 65536 * win[i]; im[i] = 0; }
+      fftInPlace(re, im);
+      for (k = 1; k < N / 2; k++) if (binPc[k] >= 0) chroma[binPc[k]] += Math.sqrt(Math.sqrt(re[k] * re[k] + im[k] * im[k]));
+    }
+    var corr = function (prof, sh) { var ma = 0, mb = 0, j; for (j = 0; j < 12; j++) { ma += chroma[(j + sh) % 12]; mb += prof[j]; } ma /= 12; mb /= 12; var num = 0, da = 0, db = 0; for (j = 0; j < 12; j++) { var x = chroma[(j + sh) % 12] - ma, y = prof[j] - mb; num += x * y; da += x * x; db += y * y; } return num / Math.sqrt(da * db + 1e-12); };
+    var bestN = '', bs = -2; for (var sh = 0; sh < 12; sh++) { var a = corr(KEY_MAJ, sh), b = corr(KEY_MIN, sh); if (a > bs) { bs = a; bestN = KEY_NAMES[sh]; } if (b > bs) { bs = b; bestN = KEY_NAMES_M[sh]; } }
+    return bestN;
+  }
+  async function analyze(key) {
+    var d = await stemInt16(key, 'drums'), b = await stemInt16(key, 'bass'), o = await stemInt16(key, 'other'), v = await stemInt16(key, 'vocals');
+    var any = d || b || o || v; if (!any) return null; var n = any.length >> 1;
+    var loud = function (a) { if (!a) return 0; var s = 0, st = Math.max(2, Math.floor(a.length / 20000) * 2); for (var i = 0; i < a.length; i += st) s += Math.abs(a[i]); return s / (a.length / st); };
+    var rhythm = [d, b].filter(Boolean); if (loud(d) < 60) rhythm = [d, b, o, v].filter(Boolean);
+    var tonal = [o, b, v].filter(Boolean); if (!tonal.length) tonal = [any];
+    var out = { bpm: bpmOf(rhythm, n), keyName: keyOfStems(tonal, n) };
+    await updateMeta(key, out); return out;
+  }
+
   /* 줄기 하나를 16비트 그대로(Int16Array, 좌우 번갈아) */
   async function stemInt16(key, name) { var b = await idbGet('pcm', key + '#' + name); if (!b) return null; return new Int16Array(await b.arrayBuffer()); }
   /* 줄기 하나를 소수(Float32)로: [L, R] */
@@ -352,6 +423,7 @@
     prepare: prepare, engineInfo: function () { return W.info; }, state: function () { return M.state; }, stop: stopWorker,
     decode: decode, separate: separate, separateFile: separateFile, cancel: cancel, busy: busy,
     keyOf: keyOf, save: save, list: list, get: get, find: find, remove: remove, usage: usage,
+    updateMeta: updateMeta, addSong: addSong, songFile: songFile, lists: lists, saveLists: saveLists, analyze: analyze, shiftKey: shiftKey,
     stemInt16: stemInt16, stemFloat: stemFloat, stemMono: stemMono, stemWav: stemWav, mixWav: mixWav,
     getMix: getMix, setMix: setMix, effGains: effGains, isPlainMix: isPlainMix, defMix: defMix, PRESETS: PRESETS, presetMix: presetMix,
     makeZip: makeZip, saveFile: saveFile, inClaude: inClaude, sendToStems: sendToStems, takeInbox: takeInbox, wavFromFloat: wavFromFloat, peaksOf: peaksOf, loadPacked: loadPacked

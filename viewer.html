@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 13:31">
+  <meta name="sooho-upgrade" content="2026-12-02 13:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2391,11 +2391,14 @@ const GPV_BOOST = (() => {
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(() => {
       const p = S.pendingSeek, api = S.api;
-      if (!p || !api || !api.isReadyForPlayback) return;
+      if (!p) { S.psTry = 0; return; }
+      if (!api || !api.isReadyForPlayback) { if ((S.psTry = (S.psTry || 0) + 1) < 80) pendingTimer = setTimeout(tryPendingSeek, 150); return; }   // 소리가 준비될 때까지 잠깐씩 다시 본다
+      S.psTry = 0;
       S.pendingSeek = null;
       api.tickPosition = p.tick;
       applyTrackStates();
       applyPlayerExtras();
+      if (NE.playAfter && !p.play) { NE.playAfter = false; setTimeout(() => { try { if (!S.playing) togglePlay(); } catch (e) { /* 무시 */ } }, 60); return; }   // 고친 악보 소리가 준비되면 눌렀던 재생을 이어서
       if (p.play && !CLK.silent && !isMuted()) setTimeout(() => { if (p.ci && !S.playing && S.countIn && metOwn() && ciWanted() && metCountIn()) return; api.play(); }, 80);   // p.ci: 새로 시작하는 재생은 카운트인부터 (2026-12-02 수호: 「카운트 인이 활성화 안 되네」 — 소리 연결 뒤 바로 연주할 때)
     }, 80);
   }
@@ -7255,7 +7258,7 @@ const GPV_BOOST = (() => {
       S.pendingSeek = { tick: S.restoreTick, play: false };
       S.restoreTick = null;
       tryPendingSeek();
-    }
+    } else if (S.pendingSeek && S.mode !== 'doc') tryPendingSeek();   // 고친 뒤 다시 그렸을 때: playerReady 가 다시 오지 않아 자리 맞추기가 남아 커서가 멈춰 있던 것 (2026-12-02 수호: 「커서도 움직여야 해」)
     el.paper.classList.remove('is-rendering');
     if (S.mode === 'doc') return;
     busy(null);
@@ -7831,9 +7834,11 @@ const GPV_BOOST = (() => {
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
-    if (!S.playing && NE.on) { const had = NE.pending; neMode(false); if (had) { toast('고친 악보로 소리를 다시 만들고 있어요. 잠시 후 다시 눌러 주세요.'); return; } }
+    /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
+    if (!S.playing && NE.on) { const had = NE.pending; neMode(false); if (had) { NE.playAfter = true; return; } }
     // 숫자를 고친 직후면 고친 소리로 다시 만든 뒤에 연주한다
-    if (!S.playing && NE.pending) { neRender(); toast('고친 악보로 소리를 다시 만들고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
+    if (!S.playing && NE.pending) { NE.playAfter = true; neRender(); return; }
+    if (!S.playing && S.pendingSeek && !S.pendingSeek.play && S.mode !== 'doc') { NE.playAfter = true; return; }   // 다시 그리는 중이면 준비가 끝나는 대로 저절로 재생
     if (endTimer && !S.playing && !CLK.silent) {   // 곡이 끝난 뒤 다시 재생하면 처음부터
       cancelReturnToStart();
       const es0 = entries();

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 10:09">
+  <meta name="sooho-upgrade" content="2026-12-02 10:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2294,7 +2294,7 @@ const GPV_BOOST = (() => {
       try { S.keepFrac = (S.score && S.score === S.lastDrawnScore && !S.playing && el.stage.scrollHeight > 0) ? (S.keepFrac != null ? S.keepFrac : el.stage.scrollTop / el.stage.scrollHeight) : null; } catch (e) { S.keepFrac = null; } });
     api.postRenderFinished.on(onLayoutReady);
     api.postRenderFinished.on(() => { try { if (siFindProto()) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); } catch (e) { /* 무시 */ } });
-    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO + !!TBEAT_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
+    api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO + !!TBEAT_PROTO + !!TPRE_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
@@ -3099,7 +3099,7 @@ const GPV_BOOST = (() => {
      같은 숫자로·하얗게일 때는 이은 음을 잠깐 보통 음처럼 계산해 숫자를 만든다. 하얗게는 그 숫자를 색 투명(알파 0)으로 칠해 줄만 끊긴 자리를 남긴다.
      투명하게는 마디 첫 박에 나오던 「(7)」도 지운다. 글리프 종류는 alphaTab 이 밖으로 내놓지 않아, 한 번 그린 뒤 그림 나무에서 찾아 고친다. */
   const tieLookNow = () => { try { const v = localStorage.getItem('gpv.tieLook'); return v === 'same' || v === 'white' ? v : 'clear'; } catch (e) { return 'clear'; } };
-  let TABR_PROTO = null, TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null, TBEAT_PROTO = null;
+  let TABR_PROTO = null, TIE_PROTO = null, TIE_NK = null, TAB_PROTO = null, REST_PROTO = null, TTIE_PROTO = null, TBEAT_PROTO = null, TPRE_PROTO = null;
   const stemInNow = () => { try { return localStorage.getItem('gpv.stemIn') === 'none' ? 'none' : 'full'; } catch (e) { return 'full'; } };   // 예전 '반만' 은 '침범'으로
   const stemNone = () => { try { const v = localStorage.getItem('gpv.stemNone'); return v != null && +v >= 0 && +v <= 10 ? +v : 3; } catch (e) { return 3; } };
   /* 슬라이드 인도 슬라이드 아웃처럼 가는 물결(지그재그) 선으로 (2026-12-01 수호: 「슬라이드 인도 슬라이드 아웃처럼 물결무늬로 해줘」, 「죽 긁으면서 5번까지 가는 거야」).
@@ -3168,7 +3168,7 @@ const GPV_BOOST = (() => {
   const PROBE_TEX = '\\track "P"\n\\staff {score tabs}\n\\tuning E4 B3 G3 D3 A2 E2\n:4 3.3 -.3 r 5.2{sib} | 5.2{sia} 7.2{sou} :8 3.3 3.3 :4 5.4{sod} r';
   function protoProbe() {
     if (PROBE_DONE) return; PROBE_DONE = true;
-    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && SI_PROTOS.size >= 2) return;
+    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO && SI_PROTOS.size >= 2) return;
     const api = S.api; if (!api || !AT.rendering || !AT.rendering.ScoreRenderer || !AT.importer || !AT.importer.AlphaTexImporter) return;
     const st = api.settings, d = st.display, sp0 = d.staveProfile, roots = [], t0 = performance.now();
     try {
@@ -3180,7 +3180,7 @@ const GPV_BOOST = (() => {
     S.probeMs = Math.round(performance.now() - t0);   // 시험용: 미리 찾기에 걸린 시간
   }
   function tieFindProto(rootIn) {
-    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) return true;
+    if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO) return true;
     /* 붙임줄·쉼표는 나중에 생길 수도 있어(고치기) 그릴 때마다 찾되, 그림 나무가 작아 금방 끝남(약 2만 걸음). rootIn = 미리 찾기용 시험 그리개(protoProbe) */
     try {
       const root = rootIn || (S.api && S.api.renderer); if (!root) return false;
@@ -3192,7 +3192,8 @@ const GPV_BOOST = (() => {
         if (!REST_PROTO && o.restGlyph && typeof o.restGlyph === 'object' && 'symbol' in o.restGlyph && Object.prototype.hasOwnProperty.call(o, 'noteNumbers')) REST_PROTO = Object.getPrototypeOf(o.restGlyph);
         if (!TTIE_PROTO && o.startNote && o.constructor && typeof o.constructor.getBeamDirectionForNote === 'function') { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'caclculateEndY')) pr = Object.getPrototypeOf(pr); TTIE_PROTO = Object.getPrototypeOf(o); }
         if (!TBEAT_PROTO && Object.prototype.hasOwnProperty.call(o, 'noteNumbers') && Object.prototype.hasOwnProperty.call(o, 'restGlyph')) { let pr = Object.getPrototypeOf(o); while (pr && !Object.prototype.hasOwnProperty.call(pr, 'doLayout')) pr = Object.getPrototypeOf(pr); if (pr) TBEAT_PROTO = pr; }
-        if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO) break;
+        if (!TPRE_PROTO && Object.prototype.hasOwnProperty.call(o, 'noteNumbers') && Object.prototype.hasOwnProperty.call(o, 'restGlyph') && o.container && o.container.preNotes && typeof o.container.preNotes.doLayout === 'function') TPRE_PROTO = Object.getPrototypeOf(o.container.preNotes);   // 타브 박의 「음 앞 칸」(슬라이드 인 자리 넓히기)
+        if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO) break;
         if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || o instanceof Node) continue;
         if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
         if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
@@ -3222,9 +3223,28 @@ const GPV_BOOST = (() => {
          바로 뒤에 꾸밈음 박만 왼쪽으로 타브 숫자 크기의 0.35배 옮김 — 그 뒤에 빔·효과(계이름 등)가 그 자리에 맞춰짐. 오선·타브 둘 다 같은 만큼 */
       /* 계이름과 4선(타브) 사이 거리는 모든 줄이 같게 (2026-12-02 수호: 「계이름과 4선지 위치가 제각각이냐, 두 번째처럼 모두 해줘, 적당한 거리」):
          전에는 ♯·♭ 이 하나도 없는 줄은 ♯ 자리만큼 자리를 덜 잡아(barSolfaAcc·accRoom) 줄마다 거리가 달랐다 → 늘 ♯ 이 있는 줄과 같은 거리 */
-      const graceGap = () => { try { return S.api.settings.display.resources.tablatureFont.size * 0.3; } catch (e) { return 4; } };   // 0.35 → 0.18 (2026-12-02 수호: 「꾸밈음은 타브 악보에서 숫자에 조금 더 붙어야」) → 0.3 (같은 날: 「꾸밈음과 본음 거리가 너무 가까워, 조금 더 벌려줘」)
+      const graceGap = () => { try { return S.api.settings.display.resources.tablatureFont.size * 0.3; } catch (e) { return 4; } };
+      /* 슬라이드 인 음 앞 간격 (2026-12-02 수호: 「2 와 9 사이를 좀 띄워줘」, 「10-12 가 너무 좁고」, 「이것도 너무 짧아, 조금 더 띄워서 해결하자」):
+         alphaTab 은 박을 박자대로 고르게 벌려서(마디에 여유가 있으면 음 앞 칸 폭은 소용없음) 슬라이드 인을 그릴 자리가 모자랐다 →
+         박 자리를 정한 뒤(scaleToWidth) 슬라이드 인 음과 바로 앞 박 사이가 타브 숫자 크기의 2.4배보다 좁으면 그만큼 벌리고, 마디 안 나머지 간격을 고르게 조금씩 줄인다
+         (마디 첫 박·끝 박 자리는 그대로, 줄일 수 있는 건 마디 길이의 35% 까지). 박자 기준점(x + onTimeX)으로 셈해 오선보(2단)와 위치가 같고, 꾸밈음은 제 본음과 함께 움직인다 */
+      const siSpace = vc => {
+        const TI = AT.model.SlideInType; if (!TI || !vc.beatGlyphs) return;
+        let f = 12; try { f = S.api.settings.display.resources.tablatureFont.size || 12; } catch (e) { /* 무시 */ }
+        const need0 = f * 2.4, isSi = g => (g.beat.notes || []).some(n => n.slideInType === TI.IntoFromBelow || n.slideInType === TI.IntoFromAbove), on = g => g.x + (g.onTimeX || 0);
+        vc.beatGlyphs.forEach(arr => {
+          const all = arr.filter(g => g && g.beat), bs = all.filter(g => !g.beat.graceType).sort((a, b) => on(a) - on(b)); if (bs.length < 2 || !bs.some(isSi)) return;
+          const xs = bs.map(on), x0 = xs[0], span = xs[xs.length - 1] - x0; if (span <= 0) return;
+          const add = bs.map((g, i) => i && isSi(g) ? Math.max(0, need0 - (xs[i] - xs[i - 1])) : 0);
+          let E = add.reduce((a, b) => a + b, 0); if (E <= 0.5) return;
+          if (E > span * 0.35) { const q = span * 0.35 / E; for (let i = 0; i < add.length; i++) add[i] *= q; E = span * 0.35; }
+          const k = (span - E) / span; let cum = 0; const dl = new Map();
+          bs.forEach((g, i) => { cum += add[i]; const dx = (x0 + (xs[i] - x0) * k + cum) - xs[i]; dl.set(g, dx); g.x += dx; });
+          all.forEach(g => { if (!g.beat.graceType) return; const nb = bs.find(m => on(m) > on(g)); const dx = nb ? dl.get(nb) : 0; if (dx) g.x += dx; });
+        });
+      };   // 0.35 → 0.18 (2026-12-02 수호: 「꾸밈음은 타브 악보에서 숫자에 조금 더 붙어야」) → 0.3 (같은 날: 「꾸밈음과 본음 거리가 너무 가까워, 조금 더 벌려줘」)
       const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () {
-        try { const vcp = this.voiceContainer && Object.getPrototypeOf(this.voiceContainer); if (vcp && !vcp.__gpvGrace && typeof vcp.scaleToWidth === 'function') { vcp.__gpvGrace = 1; const VS0 = vcp.scaleToWidth; vcp.scaleToWidth = function () { const rr = VS0.apply(this, arguments); try { const d = graceGap(); if (d > 0 && this.beatGlyphs) this.beatGlyphs.forEach(arr => arr.forEach(g => { if (g.graceType) g.x -= d; })); } catch (e) { /* 무시 */ } return rr; }; } } catch (e) { /* 무시 */ }
+        try { const vcp = this.voiceContainer && Object.getPrototypeOf(this.voiceContainer); if (vcp && !vcp.__gpvGrace && typeof vcp.scaleToWidth === 'function') { vcp.__gpvGrace = 1; const VS0 = vcp.scaleToWidth; vcp.scaleToWidth = function () { const rr = VS0.apply(this, arguments); try { const d = graceGap(); if (d > 0 && this.beatGlyphs) this.beatGlyphs.forEach(arr => arr.forEach(g => { if (g.graceType) g.x -= d; })); } catch (e) { /* 무시 */ } try { siSpace(this); } catch (e) { /* 무시 */ } return rr; }; } } catch (e) { /* 무시 */ }
         const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom(((this.lineSpacing || 10) / tabGap()) * (0.3 + 1.3 * lyZoomK()));   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + ((this.lineSpacing || 10) / tabGap()) * 1.5 * lyZoomK());   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리 (타브 줄 폭과는 상관없이 — 원래 줄 간격 기준). 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */} catch (e) { /* 무시 */ } return r; };
       /* 기둥 그리기 (2026-12-01 수호: 「반만은 필요 없고, 숫자–기둥 거리 0~10, 침범 안 함도 어느 정도까지 할지 조절, 위로 했을 때도 적용」)
          침범: 숫자(아래로면 맨 아래 숫자, 위로면 맨 위 숫자) 가장자리에서 「타브 숫자 음표 간 거리」만큼 띄우고 시작 — 간격이 늘 같다.
@@ -3264,6 +3284,18 @@ const GPV_BOOST = (() => {
             }
             else { const ls = (this.renderer && this.renderer.lineSpacing) || 10; this.glyphs.forEach(g => { if (g && g.symbol === 57831) g.y -= ls * 0.85; }); }   /* 꼬리 아래로: alphaTab 은 점을 빔 위에 겹쳐 찍음 → 빔에서 떨어지게 위로 (2026-12-02 수호) */
           }
+        } catch (e) { /* 무시 */ }
+        return r;
+      };
+    }
+    if (TPRE_PROTO && !TPRE_PROTO.__gpvSiRoom) {
+      /* 슬라이드 인이 있는 음 앞에 자리를 더 (2026-12-02 수호: 「2 와 9 사이를 좀 띄워줘」, 「10-12 가 너무 좁고」, 「이것도 너무 짧아, 조금 더 띄워서 해결하자」):
+         타브 박의 「음 앞 칸」(TabBeatPreNotesGlyph) 폭을 늘리면 alphaTab 이 박 사이 간격(스프링)을 계산할 때 그만큼 앞에 자리를 잡는다 → 그 자리에 slDraw 가 슬라이드 인을 그림 */
+      TPRE_PROTO.__gpvSiRoom = 1; const PL0 = TPRE_PROTO.doLayout;
+      TPRE_PROTO.doLayout = function () {
+        const r = PL0.apply(this, arguments);
+        try { const bt = this.container && this.container.beat, TI = AT.model.SlideInType;
+          if (bt && TI && (bt.notes || []).some(n => n.slideInType === TI.IntoFromBelow || n.slideInType === TI.IntoFromAbove)) { const ex = (this.renderer.resources.tablatureFont.size || 12) * 1.15; this.width += ex; this.computedWidth = (this.computedWidth || 0) + ex; }
         } catch (e) { /* 무시 */ }
         return r;
       };
@@ -3387,6 +3419,8 @@ const GPV_BOOST = (() => {
               let cap = 0; try { cap = S.api.settings.display.resources.engravingSettings.tieHeight; } catch (e) { /* 무시 */ }
               if (cap > 0 && Math.abs(offset) > cap) offset = Math.sign(offset) * cap;
               size = size * 0.6;
+              /* 양 끝을 길이의 14%(최대 6) 씩 안쪽으로 — 이은 음 숫자를 안 그리는 자리에서 끝이 바로 뒤 음까지 닿아 이어져 보였다 (2026-12-02 수호: 「99마디 이음줄이 너무 길어서 뒤에 7 이랑 이어져 있는 것처럼 보여, 좁게」) */
+              { const sp = x2 - x1, d = Math.sign(sp) * Math.min(Math.abs(sp) * 0.14, 6 * (scale || 1)); if (Math.abs(sp) > 8) { x1 += d; x2 -= d; } }
               return PT.call(this, canvas, scale, x1, y1, x2, y2, down, offset, size);
             }
           } catch (e) { /* 원래대로 */ }
@@ -8684,7 +8718,7 @@ const GPV_BOOST = (() => {
       const room = isFinite(near) ? (dir > 0 ? near - x0 : x0 - near) - (dir > 0 ? Math.max(3, b.w * 0.3) : Math.max(4, b.h * 0.5)) : b.w * 4;
       // 길이는 짧게(음표 너비의 1.5배쯤) — 2026-12-01 수호: 「너무 커, 앞에 짧은 게 딱 좋네」
       /* 인: 앞 음과 가까우면 그 틈만큼 좁게(최소 숫자 높이의 0.45) — 전에는 최소 숫자 폭의 0.9 라 앞 음(5)을 덮었다 */
-      const L = Math.max(dir > 0 ? b.w * 0.9 : Math.max(3, b.h * 0.3), Math.min(room, b.w * 1.5)), drop = (dir < 0 ? Math.min(b.h * 0.7, Math.max(b.h * 0.35, L * 0.8)) : b.h * 0.7) * (down ? 1 : -1);   // 인이 짧으면 기울기도 덜 가파르게
+      const L = Math.max(dir > 0 ? b.w * 0.9 : Math.max(3, b.h * 0.3), Math.min(room, dir > 0 ? b.w * 1.5 : Math.max(b.h * 1.5, b.w * 1.1))), drop = (dir < 0 ? Math.min(b.h * 0.7, Math.max(b.h * 0.35, L * 0.8)) : b.h * 0.7) * (down ? 1 : -1);   // 인이 짧으면 기울기도 덜 가파르게
       const teeth = Math.max(dir < 0 && L < b.h ? 2 : 3, Math.round(L / Math.max(4, b.h * 0.42))), amp = Math.max(0.9, b.h * 0.09), len = Math.hypot(L, drop)   /* 2026-12-01 수호: 「길이는 좋은데 폭이 너무 넓어, 좀 더 가늘게」 0.17 → 0.09 */, nx = -drop / len, ny = L / len;
       let d = '';
       for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = x0 + dir * (L * t + nx * amp * side), py = yc + drop * t + ny * amp * side; d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); }
@@ -8985,7 +9019,7 @@ const GPV_BOOST = (() => {
     stemPanel();
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
-  window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
+  window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
   window.__gpvAUX = () => ({ master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });

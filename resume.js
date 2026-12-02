@@ -239,12 +239,17 @@
       try { seen = localStorage.getItem(MARK); } catch (e) { /* 무시 */ }
       if (!seen) {
         // 이 기기에 표시가 없다 = 처음 여는 기기이거나 저장이 지워졌다 → 클라우드에 적어 둔 설정을 되살린다
-        Object.keys(saved).forEach(function (k) { try { localStorage.setItem(k, saved[k]); filled++; } catch (e) { /* 무시 */ } });
+        // 화면 종류별 열쇠(「…@pc」 등)는 맨 나중에 — 1번 뷰어는 종류 없는 열쇠를 지금 종류 칸에 적으므로, 그 종류의 제 값이 이기게
+        Object.keys(saved).sort(function (a, b) { return (a.indexOf('@') > 0) - (b.indexOf('@') > 0); }).forEach(function (k) { try { localStorage.setItem(k, saved[k]); filled++; } catch (e) { /* 무시 */ } });
         try { localStorage.setItem(MARK, '1'); } catch (e) { /* 무시 */ }
         try { if (localStorage.getItem(MARK) !== '1') filled = 0; } catch (e) { filled = 0; }   // 저장이 아예 안 되는 곳이면 새로 열지 않음
       }
       var push = function () {
-        var s = JSON.stringify(snap());
+        /* 화면 종류별 옵션(「열쇠@pc」·「@tablet」·「@phone」, 1번 뷰어)은 다른 기기가 적어 둔 것을 지우지 않게 클라우드 값과 합친다
+           (2026-12-02 수호: 「옵션은 종류별로 따로 모두 기억」) — PC 가 마지막에 적어도 핸드폰 옵션이 클라우드에 남아 새 핸드폰이 핸드폰 옵션을 받는다 */
+        var cur = snap();
+        Object.keys(saved).forEach(function (k) { if (k.indexOf('@') > 0 && !(k in cur)) cur[k] = saved[k]; });
+        var s = JSON.stringify(cur);
         if (s === last || s === '{}') return;
         last = s;
         doc.set({ kv: s, at: Date.now() }).catch(function (e) { console.warn(e); });

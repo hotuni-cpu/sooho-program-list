@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 11:22">
+  <meta name="sooho-upgrade" content="2026-12-02 12:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19,17 +19,35 @@
 </script>
 <script>
 /* 핸드폰 버전: 태블릿 화면 전체(악보·메뉴·버튼 모두)를 가로세로 같은 비율로 줄여서 핸드폰에 띄운다.
-   'gpv.phone' = auto(기기 보고 자동) | phone | tablet, 'gpv.phoneScale' = 줄이는 비율 (기본 65%) */
+   'gpv.phone' = auto(기기 보고 자동) | pc | tablet | phone, 'gpv.phoneScale' = 줄이는 비율 (기본 65%)
+   화면 종류(type): 자동이면 작은 터치 화면 = phone, 터치 화면 = tablet, 마우스 = pc (2026-12-02 수호: 「여기 PC 도 있으면 좋겠고」) */
 window.GPV_PHONE = (() => {
   let mode = 'auto', scale = 0.65;
   try {
-    const m = localStorage.getItem('gpv.phone'); if (m === 'phone' || m === 'tablet') mode = m;
+    const m = localStorage.getItem('gpv.phone'); if (m === 'phone' || m === 'tablet' || m === 'pc') mode = m;
     const k = parseFloat(localStorage.getItem('gpv.phoneScale')); if (k > 0.2 && k <= 1) scale = k;
   } catch (e) { /* ignore */ }
   const short = Math.min(screen.width || 9999, screen.height || 9999);
   const coarse = !window.matchMedia || matchMedia('(pointer: coarse)').matches;
   const detected = short <= 520 && coarse;
-  const on = mode === 'phone' || (mode === 'auto' && detected);
+  const detType = detected ? 'phone' : coarse ? 'tablet' : 'pc', type = mode === 'auto' ? detType : mode;
+  const on = type === 'phone';
+  /* 옵션은 화면 종류(PC·태블릿·핸드폰)마다 따로 기억 (2026-12-02 수호: 「옵션은 종류별로 따로 모두 기억했으면 좋겠어」).
+     보기·크기·글꼴·소리 옵션 열쇠를 읽고 쓸 때 「열쇠@종류」로 바꿔 준다(뷰어 안의 다른 코드는 그대로). 처음 쓰는 종류는 지금까지의 값(종류 없는 열쇠)을 한 번 옮겨 와 시작.
+     뺀 것: 화면 종류·가볍게 실행(시작할 때 먼저 읽음), 블루투스 지연·속도 보정·전체화면 회전 확인(기기 측정값), 파일별 자료·고친 마디·드라이브·이어 보기·1·2번 공통 계이름 켜기 */
+  try {
+    const ONE = new Set(['gpv.barsMode', 'gpv.boost', 'gpv.boostStep', 'gpv.chordColor', 'gpv.chordFont', 'gpv.chordSize', 'gpv.chordWeight', 'gpv.chordWidth', 'gpv.clickVol', 'gpv.countIn', 'gpv.crisp', 'gpv.docView', 'gpv.dotAt', 'gpv.eqByInst', 'gpv.flagSize', 'gpv.fx', 'gpv.headScale', 'gpv.hl', 'gpv.lyColor', 'gpv.lyScale', 'gpv.lyricFont', 'gpv.lyricOn', 'gpv.lyricSize', 'gpv.lyricW', 'gpv.lyricWeight', 'gpv.mic', 'gpv.micPlay', 'gpv.micSens', 'gpv.micStop', 'gpv.noteSize', 'gpv.padX', 'gpv.repeatAll', 'gpv.solfaSize', 'gpv.solfaWeight', 'gpv.staves', 'gpv.stemGap', 'gpv.stemIn', 'gpv.stemLen', 'gpv.stemNone', 'gpv.tab2Rhythm', 'gpv.tabGap', 'gpv.tabSize', 'gpv.tabStemDir', 'gpv.tabW', 'gpv.tabWeight', 'gpv.tieLook', 'gpv.winkSens', 'gpv.winkSwap']), PRE = ['gpv.grp.'];
+    const per = k => typeof k === 'string' && k.indexOf('@') < 0 && (ONE.has(k) || PRE.some(p => k.indexOf(p) === 0));
+    const LS = window.localStorage, SP = Storage.prototype, g0 = SP.getItem, s0 = SP.setItem, r0 = SP.removeItem, MARK = 'gpv.opt@' + type;
+    if (g0.call(LS, MARK) !== '1') {
+      const ks = []; for (let i = 0; i < LS.length; i++) { const k = LS.key(i); if (per(k)) ks.push(k); }
+      ks.forEach(k => { if (g0.call(LS, k + '@' + type) == null) { const v = g0.call(LS, k); if (v != null) s0.call(LS, k + '@' + type, v); } });
+      s0.call(LS, MARK, '1');
+    }
+    SP.getItem = function (k) { return g0.call(this, this === LS && per(k) ? k + '@' + type : k); };
+    SP.setItem = function (k, v) { return s0.call(this, this === LS && per(k) ? k + '@' + type : k, v); };
+    SP.removeItem = function (k) { return r0.call(this, this === LS && per(k) ? k + '@' + type : k); };
+  } catch (e) { /* 저장이 안 되는 곳이면 그대로 */ }
   if (on) {
     document.documentElement.style.zoom = String(scale);
     document.documentElement.classList.add('phone-mode');
@@ -88,7 +106,7 @@ window.GPV_PHONE = (() => {
         .observe(document.documentElement, { childList: true, subtree: true });
     } catch (e) { /* ignore */ }
   }
-  return { mode, scale, detected, on, music: on ? 0.85 : 1 };
+  return { mode, scale, detected, on, type, detType, music: on ? 0.85 : 1 };
 })();
 </script>
 <meta name="description" content="Guitar Pro 파일을 종이 악보처럼 페이지 단위로 넘겨 보며 연주하는 태블릿용 뷰어">
@@ -1158,6 +1176,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <p class="section-label">화면 버전</p>
       <div class="seg-ctl" id="phoneSeg">
         <button type="button" data-phone="auto">자동</button>
+        <button type="button" data-phone="pc">PC</button>
         <button type="button" data-phone="tablet">태블릿</button>
         <button type="button" data-phone="phone">핸드폰</button>
       </div>
@@ -1853,7 +1872,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
-<script src="resume.js?v=1"></script>
+<script src="resume.js?v=2"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=4"></script>
 <script src="tabgp.js?v=16"></script>
@@ -2257,7 +2276,8 @@ const GPV_BOOST = (() => {
         while (pr && !Object.prototype.hasOwnProperty.call(pr, 'fillText')) pr = Object.getPrototypeOf(pr);
         if (!pr || pr.__gpvBarNo) return; const t0 = pr.fillText; pr.__gpvBarNo = 1;
         { let pb = pr; while (pb && !Object.prototype.hasOwnProperty.call(pb, 'beginRender')) pb = Object.getPrototypeOf(pb); if (pb && !pb.__gpvOcc) { const b0 = pb.beginRender; pb.__gpvOcc = 1; pb.beginRender = function () { this.__occ = []; this.__tabX = null; return b0.apply(this, arguments); }; } }   /* 그림 조각마다 음표 높이 기록을 새로 */
-        pr.fillText = function (t, x, y) { try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
+        pr.fillText = function (t, x, y) { if (this.__lyDy && typeof t === 'string' && (t.charAt(0) === '\u2060' || t.charAt(0) === '\u2061')) y += this.__lyDy;   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
+          try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
           if (fam.indexOf('GpvChord') >= 0 && this.__occ && this.__occ.length && tabStemDir() === 'up') {
             const fz = (fn && fn.size) || 13, w = (this.measureText ? (this.measureText(String(t)).width || 0) : 0) || fz * String(t).length * 0.6, al = this.textAlign;
             const x0 = al === 1 || al === 'center' ? x - w / 2 : al === 2 || al === 'right' ? x - w : x, x1 = x0 + w;
@@ -3259,7 +3279,39 @@ const GPV_BOOST = (() => {
       };   // 0.35 → 0.18 (2026-12-02 수호: 「꾸밈음은 타브 악보에서 숫자에 조금 더 붙어야」) → 0.3 (같은 날: 「꾸밈음과 본음 거리가 너무 가까워, 조금 더 벌려줘」)
       const L1 = TAB_PROTO.doLayout; if (L1) TAB_PROTO.doLayout = function () {
         try { const vcp = this.voiceContainer && Object.getPrototypeOf(this.voiceContainer); if (vcp && !vcp.__gpvGrace && typeof vcp.scaleToWidth === 'function') { vcp.__gpvGrace = 1; const VS0 = vcp.scaleToWidth; vcp.scaleToWidth = function () { const rr = VS0.apply(this, arguments); try { const d = graceGap(); if (d > 0 && this.beatGlyphs) this.beatGlyphs.forEach(arr => arr.forEach(g => { if (g.graceType) g.x -= d; })); } catch (e) { /* 무시 */ } try { siSpace(this); } catch (e) { /* 무시 */ } return rr; }; } } catch (e) { /* 무시 */ }
-        const r = L1.apply(this, arguments); try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom(((this.lineSpacing || 10) / tabGap()) * (0.3 + 1.3 * lyZoomK()));   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + ((this.lineSpacing || 10) / tabGap()) * 1.5 * lyZoomK());   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리 (타브 줄 폭과는 상관없이 — 원래 줄 간격 기준). 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */} catch (e) { /* 무시 */ } return r; };
+        const r = L1.apply(this, arguments);
+        /* 2단: 가사 칸(타브 위) 아래에 숫자 반 높이 + 칸 높이의 30% 자리를 더 둔다 — 계이름·가사를 빈 공간 가운데로 옮겨도(lyMidDy) 오선의 낮은 음·타브 맨 윗줄 숫자에 닿지 않게 (2026-12-02) */
+        try { if (LY_BAND && LY_BAND.mode === 2 && this.topEffects && this.topEffects.height > 0 && this.registerOverflowTop) { let f = 14; try { f = this.resources.tablatureFont.size || 14; } catch (e) { /* 무시 */ }
+          if (this.__lyNat == null) this.__lyNat = Math.max(0, (this.topOverflow || 0) - this.topEffects.height);   // 원래 내용 자리(위로 난 기둥·맨 윗줄 숫자) — 다시 배치해도 겹쳐 쌓이지 않게 처음 값
+          /* 글자 묶음(♯ 포함)은 칸의 약 1.31배 높이 → 칸 아래에 (0.31 + 위아래 여백 0.12×2)칸 + 아래쪽 끝(위로 난 기둥 또는 맨 윗줄 숫자 반 높이) 자리 */
+          const up2 = tab2Rhythm() === 'on' && tabStemDir() === 'up', nat = this.__lyNat;
+          this.registerOverflowTop(Math.max(nat, this.topEffects.height * 0.55 + (up2 ? nat : Math.min(nat, f * 0.5)))); } } catch (e) { /* 무시 */ }
+        try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom(((this.lineSpacing || 10) / tabGap()) * (0.3 + 1.3 * lyZoomK()));   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + ((this.lineSpacing || 10) / tabGap()) * 1.5 * lyZoomK());   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리 (타브 줄 폭과는 상관없이 — 원래 줄 간격 기준). 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */} catch (e) { /* 무시 */ } return r; };
+      /* 2단(오선+타브): 계이름·가사 줄을 오선 아래 끝(낮은 음·기둥·빔)과 타브 위 끝(위로 난 기둥) 사이 빈 공간의 가운데로
+         (2026-12-02 수호: 「2단 타브에서는 계이름과 가사가 빈 공간 중간에 오는 게 좋겠어」). alphaTab 은 가사 줄을 타브 위 효과 칸 맨 위(오선 바로 아래)에 둔다.
+         타브 마디를 그리는 동안 그 줄(시스템)에서 내릴 양을 캔버스에 적어 두면 글자 그리기(fillText)가 계이름·가사 글자에만 더한다 — SVG·캔버스(가볍게) 둘 다.
+         줄 안 모든 마디가 같은 값(오선·타브 보표 전체의 넘침)이라 한 줄로 반듯하다. 내리기만 한다(올리면 오선과 겹칠 수 있음) */
+      /* 칸 높이 대비 글자 쏠림(화소로 잰 값, 계이름+가사 두 줄 기준): SVG 는 ♯ 을 화면 요소로 따로 붙여 더 위로, 캔버스(가볍게)는 덜.
+         계이름 끌어올림(solfaUp — 2단에서 꼬리 보이기 + 위로면 0, 아니면 0.3)만큼 더 위로 쏠린다 */
+      const lyMidK = () => (GPV_LITE ? 0.005 : 0.175) + 0.41 * solfaUp();
+      const lyMidDy = r => {
+        if (!LY_BAND || LY_BAND.mode !== 2) return 0;
+        const st = r.staff, sys = st && st.system, all = sys && sys.allStaves; if (!all) return 0;
+        const i = all.indexOf(st), sc = i > 0 ? all[i - 1] : null, sr = sc && sc.barRenderers && sc.barRenderers[0];
+        if (!sr || Object.getPrototypeOf(sr) === TAB_PROTO || !(sc.height > 0)) return 0;
+        const eff = (r.topEffects && r.topEffects.height) || 0; if (!(eff > 0)) return 0;
+        let hSc = 0; sc.barRenderers.forEach(b => { if (b.height > hSc) hSc = b.height; });
+        const gapTop = sc.y + sc.topPadding + sc.topOverflow + hSc + sc.bottomOverflow;
+        let cTop = 0; st.barRenderers.forEach(b => { const c = b.__lyNat != null ? b.__lyNat : (b.topOverflow || 0) - ((b.topEffects && b.topEffects.height) || 0); if (c > cTop) cTop = c; });   // 원래 내용 자리(더 둔 여유는 빼고)
+        /* 칸(alphaTab 가사 줄)은 빈 공간을 꽉 채우지만, 글자는 칸 안에서 위로 붙어 있다(계이름 0.3·가사 0.24 글자 높이만큼 끌어올림 + 계이름 위 ♯) — 그만큼(칸 높이의 LY_MID_K) 더 내린다 */
+        /* 아래쪽 끝: 타브 윗줄에서 숫자 반 높이(맨 윗줄 숫자 자리) — 위로 난 기둥(2단 꼬리 보이기 + 위로)이 있으면 그 끝 */
+        let numH = 7; try { numH = (r.resources.tablatureFont.size || 14) * 0.5; } catch (e) { /* 무시 */ }
+        const upStems = tab2Rhythm() === 'on' && tabStemDir() === 'up', linesTop = st.y + st.topPadding + st.topOverflow;
+        const gapBot = linesTop - (upStems ? cTop : Math.min(cTop, numH)), top = st.y + st.topPadding, d = (gapTop + gapBot) / 2 - (top + eff / 2) + eff * lyMidK();   // 가운데: 오선 쪽 끝 ~ 타브 쪽 끝
+        try { if (window.__lyDbg) window.__lyDbg.push({ sys: sys.index, gapTop, gapBot, top, eff, d }); } catch (e) { /* 시험용 */ }
+        return d > 0.5 ? d : 0;
+      };
+      const PT0 = TAB_PROTO.paint; if (PT0 && !TAB_PROTO.__gpvLyMid) { TAB_PROTO.__gpvLyMid = 1; TAB_PROTO.paint = function (cx, cy, canvas) { let d = 0; try { d = lyMidDy(this); } catch (e) { d = 0; } if (!d || !canvas) return PT0.apply(this, arguments); const k0 = canvas.__lyDy; canvas.__lyDy = d; try { return PT0.apply(this, arguments); } finally { canvas.__lyDy = k0; } }; }
       /* 기둥 그리기 (2026-12-01 수호: 「반만은 필요 없고, 숫자–기둥 거리 0~10, 침범 안 함도 어느 정도까지 할지 조절, 위로 했을 때도 적용」)
          침범: 숫자(아래로면 맨 아래 숫자, 위로면 맨 위 숫자) 가장자리에서 「타브 숫자 음표 간 거리」만큼 띄우고 시작 — 간격이 늘 같다.
          침범 안 함: 타브 맨 아랫줄(위로면 맨 윗줄)에서 「침범 안 함 거리」만큼 바깥에서 시작. */
@@ -8040,7 +8092,7 @@ const GPV_BOOST = (() => {
     document.head.appendChild(st);
     const p = document.createElement('div'); p.id = 'nePad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '악보 고치기');
     p.innerHTML = '<div class="ne-info" id="neInfo"></div>' +
-      '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 박">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 박">▶</button><button type="button" data-a="sup" class="ne-wide" title="윗줄로 — 음을 고른 채 누르면 음을 윗줄로 옮겨요 (Shift+↑)">줄↑</button><button type="button" data-a="sdn" class="ne-wide" title="아랫줄로 — 음을 고른 채 누르면 음을 아랫줄로 옮겨요 (Shift+↓)">줄↓</button></div>' +
+      '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 박">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 박">▶</button><button type="button" data-a="sup" class="ne-wide" title="윗줄로 — 음을 고른 채 누르면 음을 윗줄로 옮겨요 (Alt+↑ · Shift+↑)">줄↑</button><button type="button" data-a="sdn" class="ne-wide" title="아랫줄로 — 음을 고른 채 누르면 음을 아랫줄로 옮겨요 (Alt+↓ · Shift+↓)">줄↓</button></div>' +
       '<div class="ne-row ne-num">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => '<button type="button" data-d="' + d + '">' + d + '</button>').join('') + '<button type="button" data-a="back" aria-label="숫자 한 칸 지우기">⌫</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="shorter" title="음을 짧게 ( − 키 )">− 짧게</button><div class="ne-dur" id="neDur"></div><button type="button" class="ne-sm" data-a="longer" title="음을 길게 ( + 키 )">+ 길게</button><button type="button" class="ne-sm" data-a="dot" id="neDot" title="점음표 ( . 키 )">점 ·</button><button type="button" class="ne-sm" data-a="stac" id="neStac" title="스타카토 — 숫자 위의 점, 짧게 끊어 침 ( T 키 )">스타카토 ˙</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="insb" title="INSERT — 이 박 앞에 새 박(쉼표)을 끼워 넣기 ( Insert 키 )">INSERT</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박(쉼표) 넣기">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
@@ -8128,7 +8180,12 @@ const GPV_BOOST = (() => {
     if (NE.padPos) { pad.style.transform = 'none'; pad.style.left = NE.padPos.x + 'px'; pad.style.top = NE.padPos.y + 'px'; pad.style.bottom = ''; return; }
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0;
     pad.style.top = ''; pad.style.bottom = (th + 8) + 'px';
-    if (bx && cur && !cur.hidden) { const pr = pad.getBoundingClientRect(), cr = cur.getBoundingClientRect(); if (cr.bottom > pr.top - 6 && cr.top < pr.bottom + 6) { const tb = document.querySelector('.topbar'), top = tb && tb.offsetParent !== null ? tb.getBoundingClientRect().bottom : 0; pad.style.bottom = ''; pad.style.top = (top + 8) + 'px'; } }
+    /* 고른 음이 화면 아래쪽 절반에 있으면 입력창은 위쪽 가운데 (2026-12-02 수호: 「아래 수정을 선택하면 입력창이 위에 중간에 나타나면 좋겠어」) —
+       범위를 고른 때는 커서가 없어 파란 네모들로 잰다. 그 밖에는 전처럼 아래(고른 숫자를 가리면 위) */
+    let sel = null;
+    try { if (neMultiOn()) { const bs = [...document.querySelectorAll('#neMulti i')].map(i => i.getBoundingClientRect()).filter(r => r.width); if (bs.length) sel = { top: Math.min(...bs.map(r => r.top)), bottom: Math.max(...bs.map(r => r.bottom)) }; } else if (bx && cur && !cur.hidden) sel = cur.getBoundingClientRect(); } catch (e) { sel = null; }
+    const lower = sel && (sel.top + sel.bottom) / 2 > window.innerHeight / 2;
+    if (lower || (bx && cur && !cur.hidden)) { const pr = pad.getBoundingClientRect(), cr = sel || cur.getBoundingClientRect(); if (lower || (cr.bottom > pr.top - 6 && cr.top < pr.bottom + 6)) { const tb = document.querySelector('.topbar'), top = tb && tb.offsetParent !== null ? tb.getBoundingClientRect().bottom : 0; pad.style.bottom = ''; pad.style.top = (top + 8) + 'px'; } }
   }
   /* ---------- 범위 고르기 (2026-12-02 수호: 「수정 모드에서는 범위를 마우스로 네모로 긁어서 범위를 정할 수 있게 하고, 줄을 올리거나 박자를 늘리거나 줄이도록 하자」) ----------
      수정 모드에서 마우스로 끌면 점선 네모 → 놓으면 그 안의 숫자·음표(가운데가 들어온 것)와 쉼표 박을 고른다(파란 네모로 표시).
@@ -8150,6 +8207,7 @@ const GPV_BOOST = (() => {
     const set = NE.multi || new Set(), rests = new Set(NE.multiBeats || []);
     (NE.boxes || []).forEach(b => { if (!set.has(b.note)) return; const i = document.createElement('i'), m = Math.max(2, b.h * 0.2); i.style.left = (b.x - m) + 'px'; i.style.top = (b.y + neDy(b) - m) + 'px'; i.style.width = (b.w + m * 2) + 'px'; i.style.height = (b.h + m * 2) + 'px'; box.appendChild(i); });
     (NE.bb || []).forEach(o => { if (!rests.has(o.beat) || (o.beat.notes && o.beat.notes.length) || o.kind !== 'tab') return; const i = document.createElement('i'), hh = (NE.boxH || 12) * 1.3, ww = hh * 0.9; i.style.left = (o.x - ww / 2) + 'px'; i.style.top = (o.y + neDy(o) + o.h / 2 - hh / 2) + 'px'; i.style.width = ww + 'px'; i.style.height = hh + 'px'; box.appendChild(i); });
+    try { nePadPlace(true); } catch (e) { /* 무시 */ }   // 파란 네모 자리로 입력창 위·아래를 다시 정함
   }
   function neMqEl() { let q = document.getElementById('neMq'); if (!q) { nePadBuild(); q = document.createElement('div'); q.id = 'neMq'; q.hidden = true; document.body.appendChild(q); } return q; }
   function neMqBegin(x, y) { NE.mq = { x0: x, y0: y, x1: x, y1: y }; const q = neMqEl(); q.hidden = false; neMqMove(x, y); }
@@ -8554,8 +8612,8 @@ const GPV_BOOST = (() => {
   function neKey(e) {
     const k = e.key;
     if (neMultiOn() && (k === 'Delete' || k === 'Backspace')) { neDeleteMulti(); e.preventDefault(); return true; }   // 범위: 고른 음 모두 지우기
-    if (neMultiOn() && !(((k === 'ArrowUp' || k === 'ArrowDown') && e.shiftKey) || /^[-+=_zZyYㅋㅛsSㄴ]$/.test(k) || k === 'Shift')) { neMultiClear(); neShow(); if (k === 'Escape') { e.preventDefault(); return true; } }
-    if (k === 'ArrowUp') { if (e.shiftKey) neString(1); else neStep(1); } else if (k === 'ArrowDown') { if (e.shiftKey) neString(-1); else neStep(-1); }
+    if (neMultiOn() && !(((k === 'ArrowUp' || k === 'ArrowDown') && (e.shiftKey || e.altKey)) || /^[-+=_zZyYㅋㅛsSㄴ]$/.test(k) || k === 'Shift' || k === 'Alt')) { neMultiClear(); neShow(); if (k === 'Escape') { e.preventDefault(); return true; } }
+    if (k === 'ArrowUp') { if (e.shiftKey || e.altKey) neString(1); else neStep(1); } else if (k === 'ArrowDown') { if (e.shiftKey || e.altKey) neString(-1); else neStep(-1); }   // 줄↑↓ = Alt+↑↓(기타프로) · Shift+↑↓
     else if (k === 'ArrowLeft') neMove(-1); else if (k === 'ArrowRight') neMove(1);
     else if (/^[0-9]$/.test(k)) neType(k); else if (k === 'Backspace') neBack(); else if (k === 'Escape') neSelect(null);
     else if (k === '+' || k === '=') neDur(-1); else if (k === '-' || k === '_') neDur(1); else if (k === '.') neDot();
@@ -9306,7 +9364,7 @@ const GPV_BOOST = (() => {
   /* ---------- keyboard ---------- */
   function setupKeyboard() {
     document.addEventListener('keydown', e => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if ((e.altKey && !(NE.at && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) || e.ctrlKey || e.metaKey) return;   // Alt+↑↓ 는 수정 모드의 줄↑↓ (2026-12-02 수호: 「단축키 alt+up 은 줄 up 이야」)
       const t = e.target;
       const tag = t && t.tagName;
       const isText = tag === 'INPUT' && (t.type === 'text' || t.type === 'search' || t.type === 'number');
@@ -10097,20 +10155,21 @@ const GPV_BOOST = (() => {
     chkLite.checked = GPV_LITE;
     el.app.classList.toggle('lite', GPV_LITE);
     {
-      const P = window.GPV_PHONE || { mode: 'auto', scale: 0.65, detected: false, on: false };
+      const P = window.GPV_PHONE || { mode: 'auto', scale: 0.65, detected: false, on: false, type: 'tablet', detType: 'tablet' };
+      const TN = { pc: 'PC', tablet: '태블릿', phone: '핸드폰' }, ro = t => (TN[t] || '태블릿') + (t === 'pc' ? '로' : '으로');
       const seg = $('phoneSeg'), selS = $('selPhoneScale'), hint = $('phoneHint');
       seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.phone === P.mode)));
       const opts = [...selS.options].map(o => Number(o.value));
       let best = 0; opts.forEach((v, i) => { if (Math.abs(v - P.scale) < Math.abs(opts[best] - P.scale)) best = i; });
       selS.selectedIndex = best;
-      hint.textContent = '지금: ' + (P.on ? '핸드폰 버전' : '태블릿 버전') +
-        (P.mode === 'auto' ? ' (자동으로 ' + (P.detected ? '핸드폰' : '태블릿') + '으로 알아봤어요)' : '') +
-        ' · 핸드폰 버전은 모든 화면을 가로·세로 똑같이 줄여요. 바꾸면 다시 불러와요 (보던 악보·위치는 그대로).';
+      hint.textContent = '지금: ' + (TN[P.type] || (P.on ? '핸드폰' : '태블릿')) + ' 버전' +
+        (P.mode === 'auto' ? ' (자동으로 ' + ro(P.detType || (P.detected ? 'phone' : 'tablet')) + ' 알아봤어요)' : '') +
+        ' · 악보·글자 크기, 보기, 소리 같은 옵션은 PC·태블릿·핸드폰마다 따로 기억해요. 핸드폰 버전은 모든 화면을 가로·세로 똑같이 줄여요. 바꾸면 다시 불러와요 (보던 악보·위치는 그대로).';
       const reload = msg => { savePos(); toast(msg); setTimeout(() => location.reload(), 400); };
       seg.addEventListener('click', e => {
         const b = e.target.closest('button[data-phone]'); if (!b || b.dataset.phone === P.mode) return;
         try { localStorage.setItem('gpv.phone', b.dataset.phone); } catch (err) { /* ignore */ }
-        reload(b.dataset.phone === 'phone' ? '핸드폰 버전으로 다시 불러와요…' : b.dataset.phone === 'tablet' ? '태블릿 버전으로 다시 불러와요…' : '자동 감지로 다시 불러와요…');
+        reload(b.dataset.phone === 'auto' ? '자동 감지로 다시 불러와요…' : (TN[b.dataset.phone] || '태블릿') + ' 버전으로 다시 불러와요… (옵션은 ' + (TN[b.dataset.phone] || '태블릿') + ' 것으로)');
       });
       selS.addEventListener('change', () => {
         try { localStorage.setItem('gpv.phoneScale', selS.value); } catch (err) { /* ignore */ }

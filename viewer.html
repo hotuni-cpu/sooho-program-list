@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 14:00">
+  <meta name="sooho-upgrade" content="2026-12-02 14:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9638,7 +9638,7 @@ const GPV_BOOST = (() => {
     } else {
       try { api.metronomeVolume = 0; api.countInVolume = 0; } catch (e) { /* ignore */ }
       // 소리 파일(오디오 트랙·섞기)도 단계만큼 줄인다 — 2026-12-01 수호: 「소리가 단계별로 다르지 않아」. 전에는 악기 소리에만 단계가 걸려 있었다
-      api.masterVolume = Math.max(0.0001, (S.sound === 'audio' ? S.vol.audio : 1) * GPV_BOOST.outGain());
+      api.masterVolume = Math.min(1, Math.max(0.0001, (S.sound === 'audio' ? S.vol.audio : 1) * GPV_BOOST.outGain()));   // 오디오 요소 볼륨은 1 이 끝(넘으면 오류)
     }
   }
 
@@ -9875,9 +9875,56 @@ const GPV_BOOST = (() => {
     return true;
   }
 
-  function swapBackingAudio(bytes) {
+  /* 재생을 끊지 않고 소리 바꾸기 (2026-12-02 수호: 「재생 중에 베이스나 음악 제거를 눌러도 끊기지 않게 물 흐르듯이 계속 연주」)
+   * alphaTab 의 오디오 트랙은 숨은 <audio> 하나로 난다. 새 소리를 두 번째 <audio> 에 소리 없이 미리 틀어 같은 자리에 맞춘 뒤
+   * 0.2초 동안 겹쳐 넘기고(크로스페이드), alphaTab 이 쓰는 요소를 새 것으로 바꿔 끼운다. 멈춤·다시 읽기·자리 맞추기가 없다. */
+  function swapBackingSeamless(bytes) {
+    const api = S.api; let out = null;
+    try { out = api && api.player && api.player.output; } catch (e) { out = null; }
+    const A = out && out.audioElement;
+    if (!S.playing || CLK.silent || !A || !(A instanceof HTMLMediaElement) || api.actualPlayerMode !== PM.EnabledBackingTrack || A.paused) return false;
+    const tok = (S.swapTok = (S.swapTok || 0) + 1);
+    S.score.backingTrack.rawAudioFile = bytes;
+    const B = document.createElement('audio'); B.style.display = 'none'; B.preload = 'auto'; document.body.appendChild(B);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+    B.src = url; B.volume = 0; B.playbackRate = A.playbackRate; try { B.preservesPitch = A.preservesPitch; } catch (e) { /* 무시 */ }
+    try { if (A.sinkId && B.setSinkId) B.setSinkId(A.sinkId).catch(() => {}); } catch (e) { /* 무시 */ }
+    const drop = () => { try { B.pause(); B.remove(); URL.revokeObjectURL(url); } catch (e) { /* 무시 */ } };
+    const stale = () => tok !== S.swapTok || out.audioElement !== A;
+    const fallback = () => { drop(); if (tok === S.swapTok) { S.swapTok++; swapBackingAudio(bytes, true); } };
+    const once = (el, ev, ms) => new Promise(res => { let t = 0; const f = () => { clearTimeout(t); el.removeEventListener(ev, f); res(true); }; el.addEventListener(ev, f); t = setTimeout(() => { el.removeEventListener(ev, f); res(false); }, ms); });
+    (async () => {
+      if (B.readyState < 3 && !(await once(B, 'canplay', 4000))) { if (!stale()) fallback(); else drop(); return; }
+      if (stale()) { drop(); return; }
+      if (!S.playing || A.paused) { fallback(); return; }   // 그 사이 멈췄으면 보통 방법으로
+      B.currentTime = A.currentTime; await B.play().catch(() => {});
+      if (B.paused) { fallback(); return; }
+      await new Promise(r => setTimeout(r, 120));
+      if (stale() || !S.playing || A.paused) { if (!stale()) fallback(); else drop(); return; }
+      // 같은 자리로 다시 맞춤(아직 소리 없음): 옮기는 데 걸리는 시간만큼 앞서 가게, 어긋남이 작아질 때까지 두세 번
+      B.playbackRate = A.playbackRate; let lead = 0.012;
+      for (let k = 0; k < 3; k++) {
+        B.currentTime = A.currentTime + lead * A.playbackRate;
+        await once(B, 'seeked', 800); await new Promise(r => setTimeout(r, 40));
+        if (stale() || !S.playing || A.paused) { if (!stale()) fallback(); else drop(); return; }
+        const d = A.currentTime - B.currentTime; S.swapDiff = d;   // + 면 새 소리가 늦음
+        if (Math.abs(d) < 0.015) break;
+        lead = Math.max(0, Math.min(0.5, lead + d / Math.max(0.1, A.playbackRate)));
+      }
+      const v0 = A.volume, T = 200, t0 = performance.now();
+      await new Promise(res => { const step = () => { const k = Math.min(1, (performance.now() - t0) / T); try { A.volume = v0 * (1 - k); B.volume = v0 * k; } catch (e) { /* 무시 */ } if (k < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+      if (stale()) { drop(); return; }
+      // 새 요소로 바꿔 끼우기: alphaTab 이 자리·멈춤·볼륨·빠르기를 이 요소로 다룬다
+      B.volume = v0; B.addEventListener('seeked', () => { try { out._updatePosition(); } catch (e) { /* 무시 */ } }); B.addEventListener('timeupdate', () => { try { out._updatePosition(); } catch (e) { /* 무시 */ } });
+      out.audioElement = B;
+      try { A.pause(); const old = A.src; A.removeAttribute('src'); A.load(); A.remove(); if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old); } catch (e) { /* 무시 */ }
+    })().catch(e => { console.warn('끊김 없는 바꾸기', e); if (!stale()) fallback(); else drop(); });
+    return true;
+  }
+  function swapBackingAudio(bytes, plain) {
     const api = S.api;
     if (!S.score.backingTrack) return;
+    if (!plain && swapBackingSeamless(bytes)) return;
     S.score.backingTrack.rawAudioFile = bytes;
     if (api.actualPlayerMode !== PM.EnabledBackingTrack) return;
     const wasPlaying = S.playing;
@@ -10518,7 +10565,7 @@ const GPV_BOOST = (() => {
     el.rngAudio.addEventListener('input', () => {
       S.vol.audio = Number(el.rngAudio.value) / 100;
       el.outAudio.textContent = el.rngAudio.value + '%';
-      if (S.sound === 'audio' && S.api && GPV_BOOST.level !== 'mute') S.api.masterVolume = Math.max(0.0001, S.vol.audio * GPV_BOOST.outGain());
+      if (S.sound === 'audio' && S.api && GPV_BOOST.level !== 'mute') S.api.masterVolume = Math.min(1, Math.max(0.0001, S.vol.audio * GPV_BOOST.outGain()));
     });
     el.rngAudio.addEventListener('change', () => { if (S.sound === 'mix') scheduleMix(200); });
     el.rngSynth.addEventListener('input', () => {

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:02">
+  <meta name="sooho-upgrade" content="2026-12-02 19:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12140,10 +12140,15 @@ const GPV_BOOST = (() => {
       const solfas = []; layers.forEach(L => L.texts.forEach(t => { if (t.kind === 'solfa') solfas.push(t); }));
       layers.forEach(L => { L.lyTop = lines.length ? lines : null; L.solfas = solfas; });
       // 계이름 자리를 먼저 다 정해 둔다(♯ 가 다른 조각의 계이름을 따라갈 수 있게)
+      // 타브 마디마다 맨 아래 줄의 화면 높이 (수정 모드가 쓰는 마디 상자 NE.barsB 의 y1)
+      const tabLines = []; try { const sc0 = neScale(); (NE.barsB || []).forEach(T => { if (T.kind !== 'tab' || T.y1 == null) return; tabLines.push({ x0: sc0.r.left + T.x * sc0.k, x1: sc0.r.left + (T.x + T.w) * sc0.k, y: sc0.r.top + (T.y1 + neDy(T) + (NE.boxH || 12) * 0.5) * sc0.k }); /* 줄에 걸친 숫자 아래끝까지 */ }); } catch (e) { /* 무시 */ }
       const g0 = document.createElement('canvas').getContext('2d'), mulS = saveMul('solfa');
       solfas.forEach(t => { const B = t.box; if (!B || B.width <= 1) return; g0.font = t.fpre + t.fs + 'px ' + t.ffam; const wm = g0.measureText(t.str).width, r = wm > 0.5 ? B.width / wm : 1;
         const fs = t.fs * (r > 0.25 && r < 4 ? r : 1) * mulS; let cy = B.top + B.height / 2;
-        cy = B.top + fs * (0.55 + saveGap());   // 화면의 계이름 윗선(맨 아래 타브 줄 바로 밑)에 맞추고 아래로 키운다 (2026-12-02 수호: 「계이름을 젤 아랫칸 타브줄에 맞춰봐」)
+        // 맨 아래 타브 줄(1번 줄) 바로 밑에 계이름 윗선을 맞춘다 (2026-12-02 수호: 「계이름을 젤 아랫칸 타브줄에 맞춰봐」「안맞아」)
+        const cx = B.left + B.width / 2; let line = null;
+        tabLines.forEach(T => { if (cx >= T.x0 - 2 && cx <= T.x1 + 2 && T.y <= B.top + B.height && (line == null || T.y > line)) line = T.y; });
+        cy = (line != null ? line + fs * 0.06 : B.top) + fs * (0.5 + saveGap());
         t._cy = cy; t._fs = fs; }); }
     const pages = S.pages.map(pg => {
       const c = document.createElement('canvas'); c.width = Math.round(W * sc); c.height = Math.round(pg.height * sc);

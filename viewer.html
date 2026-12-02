@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 18:51">
+  <meta name="sooho-upgrade" content="2026-12-02 18:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12074,6 +12074,8 @@ const GPV_BOOST = (() => {
   const SAVE_MUL_DEF = { solfa: 1.8, chord: 1.5, tabclef: 1.1 };
   function saveMul(k) { try { const v = +localStorage.getItem('gpv.saveMul2.' + k); if (v >= 0.5 && v <= 5) return v; } catch (e) { /* 무시 */ } return SAVE_MUL_DEF[k] || 1; }
   function saveMulSet(k, v) { try { localStorage.setItem('gpv.saveMul2.' + k, String(Math.round(Math.max(0.5, Math.min(5, v)) * 100) / 100)); } catch (e) { /* 무시 */ } }
+  // 계이름과 가사 사이 (글자 높이 배율, 기본 0.42 — 작을수록 가사에 가까움)
+  function saveGap() { try { const v = localStorage.getItem('gpv.saveGap'); if (v != null && +v >= 0.1 && +v <= 1.5) return +v; } catch (e) { /* 무시 */ } return 0.42; }
   let SAVE_FONT_CSS = null;
   function musicFontCss() {
     if (SAVE_FONT_CSS != null) return SAVE_FONT_CSS;
@@ -12154,7 +12156,7 @@ const GPV_BOOST = (() => {
             let cy = B.top + B.height / 2;
             if (t.kind === 'solfa' && L.lyTop) {   // 계이름은 가사 줄 바로 위에 (2026-12-02 수호)
               const ly = L.lyTop.find(y => y > B.top - 2 && y < B.bottom + 220 * k);
-              if (ly != null) cy = ly - fs * 0.62;
+              if (ly != null) cy = ly - fs * saveGap();   // 0.62 → 0.42: 가사에 더 가깝게 (2026-12-02 수호: 「계명이 조금더 가사에 내려와야해」)
             }
             if (t.kind === 'solfa') { t._cy = cy; t._fs = fs; }
             if (t.kind === 'acc') {   // ♯·♭ 은 바로 아래 계이름을 따라 그 위에
@@ -12207,11 +12209,16 @@ const GPV_BOOST = (() => {
       st.textContent = '#savePrev{position:fixed;inset:0;z-index:70;background:rgba(30,34,40,.82);display:flex;flex-direction:column}#savePrev[hidden]{display:none}#savePrev .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;background:#fff;border-bottom:2px solid #1f9d55;font:700 15px system-ui,sans-serif;color:#111}#savePrev .hd .t{flex:1;min-width:160px}#savePrev .hd small{display:block;font-weight:500;font-size:12px;color:#596579}#savePrev button{height:42px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 15px system-ui,sans-serif;padding:0 14px;cursor:pointer}#savePrev .ok{background:#1f9d55;color:#fff;border-color:#15803d}#savePrev .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#savePrev .bd{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}#savePrev .bd canvas{width:min(100%,900px);height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}#savePrev .pn{color:#fff;font:600 13px system-ui,sans-serif;margin-bottom:-8px}#savePrev .mz{display:inline-flex;align-items:center;gap:4px;font:700 14px system-ui,sans-serif}#savePrev .mz button{width:42px;padding:0}#savePrev .mz b{min-width:46px;text-align:center}';
       document.head.appendChild(st);
       v = document.createElement('div'); v.id = 'savePrev'; v.hidden = true; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '저장 미리보기');
-      v.innerHTML = '<div class="hd"><span class="t"></span><span class="mz" data-k="solfa">계이름 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="chord">코드 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="tabclef">TAB 글자 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><button type="button" class="ok">💾 저장</button><button type="button" class="x">✕ 닫기</button></div><div class="bd"></div>';
+      v.innerHTML = '<div class="hd"><span class="t"></span><span class="mz" data-k="solfa">계이름 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="chord">코드 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="tabclef">TAB 글자 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-g="1">계이름 위치 <button type="button" data-d="0.08" title="위로">▲</button><button type="button" data-d="-0.08" title="가사 쪽으로">▼</button></span><button type="button" class="ok">💾 저장</button><button type="button" class="x">✕ 닫기</button></div><div class="bd"></div>';
       document.body.appendChild(v);
       ['pointerdown', 'keydown', 'wheel'].forEach(ev => v.addEventListener(ev, e => e.stopPropagation()));
       v.querySelector('.x').addEventListener('click', () => { v.hidden = true; v.querySelector('.bd').replaceChildren(); });
-      v.querySelectorAll('.mz button').forEach(b => b.addEventListener('click', () => { const k = b.parentNode.dataset.k; saveMulSet(k, saveMul(k) + +b.dataset.d); if (v._kind) saveAs(v._kind); }));
+      v.querySelectorAll('.mz button').forEach(b => b.addEventListener('click', () => {
+        const z = b.parentNode;
+        if (z.dataset.g) { try { localStorage.setItem('gpv.saveGap', String(Math.round(Math.max(0.1, Math.min(1.5, saveGap() + +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
+        else saveMulSet(z.dataset.k, saveMul(z.dataset.k) + +b.dataset.d);
+        if (v._kind) saveAs(v._kind);
+      }));
       v.querySelector('.ok').addEventListener('click', async () => { const f = v._save; v.hidden = true; v.querySelector('.bd').replaceChildren(); if (f) await f(); });
     }
     v.querySelector('.t').innerHTML = '';
@@ -12219,7 +12226,7 @@ const GPV_BOOST = (() => {
     const sm = document.createElement('small'); sm.textContent = '이대로 저장돼요. 글자 크기·색은 악보 조절 메뉴(계이름 크기, 가사 크기 등)에서 바꾼 뒤 다시 저장하면 돼요.'; t.appendChild(sm);
     const bd = v.querySelector('.bd'); const keepTop = v.hidden ? 0 : bd.scrollTop; bd.replaceChildren();
     canvases.forEach((c, i) => { if (canvases.length > 1) { const n = document.createElement('div'); n.className = 'pn'; n.textContent = (i + 1) + ' / ' + canvases.length; bd.appendChild(n); } bd.appendChild(c); });
-    v.querySelectorAll('.mz').forEach(z => { z.querySelector('b').textContent = Math.round(saveMul(z.dataset.k) * 100) + '%'; });
+    v.querySelectorAll('.mz[data-k]').forEach(z => { z.querySelector('b').textContent = Math.round(saveMul(z.dataset.k) * 100) + '%'; });
     v._save = onSave; v._kind = kind; v.hidden = false; bd.scrollTop = keepTop;
   }
   async function saveAs(kind) {

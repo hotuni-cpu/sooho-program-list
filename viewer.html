@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 12:18">
+  <meta name="sooho-upgrade" content="2026-12-02 12:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7806,6 +7806,8 @@ const GPV_BOOST = (() => {
 
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
+    /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
+    if (!S.playing && NE.on) { const had = NE.pending; neMode(false); if (had) { toast('고친 악보로 소리를 다시 만들고 있어요. 잠시 후 다시 눌러 주세요.'); return; } }
     // 숫자를 고친 직후면 고친 소리로 다시 만든 뒤에 연주한다
     if (!S.playing && NE.pending) { neRender(); toast('고친 악보로 소리를 다시 만들고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     if (endTimer && !S.playing && !CLK.silent) {   // 곡이 끝난 뒤 다시 재생하면 처음부터

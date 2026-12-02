@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 20:45">
+  <meta name="sooho-upgrade" content="2026-12-02 20:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -86,9 +86,9 @@ window.GPV_PHONE = (() => {
       // 그림 한 장(가볍게 실행)으로 그릴 때
       const ft = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (t, x, y, w) {
-        if (isTabFont(this.font) && /^\(?\d{2}\)?$/.test(String(t).trim())) {   // 두 자리 숫자는 조금 작게 (그림 한 장으로 그릴 때도 같게)
+        if (isTabFont(this.font) && /^\(?\d{2}\)?$/.test(String(t).trim())) {   // 두 자리 숫자는 조금 작게, 키는 조금 크게 (그림 한 장으로 그릴 때도 같게)
           const f = this.font; this.font = f.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (v * 0.88).toFixed(2) + 'px');
-          try { return w === undefined ? ft.call(this, t, x, y) : ft.call(this, t, x, y, w); } finally { this.font = f; }
+          this.save(); try { this.translate(x, y); this.scale(1, 1.14); return w === undefined ? ft.call(this, t, 0, 0) : ft.call(this, t, 0, 0, w); } finally { this.restore(); this.font = f; }
         }
         if (isTabFont(this.font) && oneDigit(t)) {
           const f = this.font; this.font = f.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (v * GROW).toFixed(2) + 'px');
@@ -3775,6 +3775,7 @@ const GPV_BOOST = (() => {
     } catch (e) { /* 무시 */ } });
     if (again.length) { window.__lyWrapQ = again.concat(window.__lyWrapQ || []); clearTimeout(window.__lyWrapT); window.__lyWrapT = setTimeout(lyWrapFlush, 120); }
   }
+  const TAB2_Y = 1.14;   // 두 자리 타브 숫자 세로 늘림
   const TIED_PAREN = /^\(\d{1,2}\)$/;
   /* 두 자리 타브 숫자(12 등)는 글자 사이를 좁혀 한 숫자로 보이게 (2026-12-01 수호: 「12 는 1과 2가 더 붙어야 해」) — 숫자 칸 폭이 같은 글꼴이라 1 옆이 비어 보였음 */
   const TAB_TIGHT = /^\(?\d{2}\)?$/, tabTightK = t => /^\(?1/.test(t) ? 0.2 : 0.1;   /* 앞자리 1 은 글자 칸 안이 많이 비어 더 붙임 (2026-12-01 수호: 「10의 자리와 1의 자리가 딱 붙어도 됨, 11 11 이렇게 나와야 함」) */
@@ -3894,7 +3895,8 @@ const GPV_BOOST = (() => {
       if (WF.rob && t.dataset.gt) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = csOf(t), dm = digitMid(cs.fw + ' ' + cs.fs + ' ' + cs.ff); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
       if (t.dataset.gt && TAB_TIGHT.test(t.textContent || '')) { t.style.letterSpacing = (-tabTightK(t.textContent || '')) + 'em';
         /* 두 자리 숫자는 조금 작게(88%) — 한 자리보다 커 보였다 (2026-12-02 수호: 「원본에서도 10,11,12,13 이 조금더 큰것 같아」) */
-        if (!t.dataset.fz2) { t.dataset.fz2 = String(parseFloat(getComputedStyle(t).fontSize) || 14); } t.style.fontSize = (+t.dataset.fz2 * 0.88).toFixed(2) + 'px'; }
+        if (!t.dataset.fz2) { t.dataset.fz2 = String(parseFloat(getComputedStyle(t).fontSize) || 14); } t.style.fontSize = (+t.dataset.fz2 * 0.88).toFixed(2) + 'px';
+        t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scaleY(' + TAB2_Y + ')'; }   /* 폭은 그대로, 키만 조금 크게 (2026-12-02 수호: 「십의 자리 숫자 키만 조금더 크게 해줘」) */
       if (t.dataset.gt) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(csOf(t).fs) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }
@@ -12233,7 +12235,8 @@ const GPV_BOOST = (() => {
               (L.solfas || L.texts).forEach(o => { if (o.kind !== 'solfa' || o._cy == null) return; const ox = o.box.left + o.box.width / 2, dx = Math.abs(ox - cx), dy = o.box.top - B.top; if (dx < o.box.width && dy > -5 && dy < 60 * k && dx + dy < bd) { bd = dx + dy; best = o; } });
               if (best) cy = best._cy - best._fs * 0.5 - fs * 0.3;   // 0.42 → 0.75(「#일단 더올려」) → 0.5(「#만 조금 내리면 되긋다」) → 0.3(「#좀더붙여」)   // 계이름 글자 윗선 바로 위에 ♯ 가 걸치지 않게
             }
-            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc' || t.kind === 'd1' || t.kind === 'd2') { g.textAlign = 'center'; const lsx = t.ls && t.ls !== 'normal' ? parseFloat(t.ls) * mul / 2 : 0; g.fillText(t.str, B.left + B.width / 2 - lsx, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
+            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc' || t.kind === 'd1' || t.kind === 'd2') { g.textAlign = 'center'; const lsx = t.ls && t.ls !== 'normal' ? parseFloat(t.ls) * mul / 2 : 0;
+              if (t.kind === 'd2') { g.translate(B.left + B.width / 2 - lsx, cy); g.scale(1, TAB2_Y); g.fillText(t.str, 0, 0); } else g.fillText(t.str, B.left + B.width / 2 - lsx, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
             else { g.textAlign = 'left'; g.fillText(t.str, B.left, cy); }   // 가사는 계이름과 겹치면 내려간 자리(_dy)
             g.restore();
             return;

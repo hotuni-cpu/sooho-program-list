@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 12:53">
+  <meta name="sooho-upgrade" content="2026-12-02 12:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -611,7 +611,7 @@ html, body { touch-action: manipulation; }
 .app.no-hl #ovl .curbar { display: none !important; }
 .app.no-hl #ovl .curbeat.idle { display: block; }
 .app.no-hl .docov .hl { background: transparent !important; outline: none !important; }
-/* 커서 4가지: 노랑(노란 마디 + 주황 선) · 빨강(빨간 선만) · 분홍(아주 희미한 빨간 선) · 없음 */
+/* 커서 5가지: 노랑(노란 마디, 선 없음) · 주황(노란 마디 + 빨간 선) · 빨강(빨간 선만) · 분홍(아주 희미한 빨간 선) · 없음 */
 .cur-btn[data-mode="red"] { background: #e53935; border-color: #b71c1c; color: #fff; box-shadow: none; }
 .cur-btn[data-mode="pink"] { background: #f8bbd0; border-color: #e991b0; color: #7a2848; box-shadow: none; }
 .cur-btn[data-mode="none"] { background: var(--chrome); border-color: var(--line); color: var(--ink-2); box-shadow: none; }
@@ -621,6 +621,10 @@ html, body { touch-action: manipulation; }
 .app:not(.no-hl) #ovl .curbeat.idle { display: block; }
 .app:not(.no-hl) .playhead { background: #f57c00; }   /* 아래 페이지 막대(노란 칸)의 지금 위치 줄도 형광 모드에서는 주황 (2026-12-02) */
 .app.hl-none #ovl .curbeat, .app.hl-none #ovl .curbeat.idle, .app.hl-none .docov .beat { display: none !important; }
+/* 2026-12-02 수호: 「노랑 = 노란 마디 바탕에 커서 없음, 주황 커서 = 노란 마디 바탕에 빨간 줄」 */
+.app.hl-yellow #ovl .curbeat, .app.hl-yellow #ovl .curbeat.idle, .app.hl-yellow .docov .beat { display: none !important; }
+.app.hl-orange #ovl .curbeat, .app.hl-orange .docov .beat { background: var(--hl-beat); }
+.cur-btn[data-mode="orange"] { background: #fb8c00; border-color: #e65100; color: #fff; box-shadow: 0 0 6px rgb(251 140 0 / 55%); }
 .app.hl-none .docov .hlcnt { display: none; }
 .vol-btn.counting { box-shadow: 0 0 0 3px rgb(21 101 192 / 45%); }
 .speed .vol-btn { margin-left: 4px; }
@@ -1053,7 +1057,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <input type="range" id="rngSpeed" min="20" max="320" step="1" value="100" aria-label="빠르기 (♩ = 1분에 몇 박)">
       <button class="icon-btn tstep" id="tempoUp" type="button" aria-label="빠르기 1 빠르게" title="1 빠르게">+</button>
       <button class="tval" id="outSpeed" type="button" title="누르면 원래 빠르기로">♩=100</button>
-      <button class="cur-btn" id="btnHl" type="button" aria-pressed="true" data-mode="yellow" title="커서: 누를 때마다 노랑(노란 마디 + 주황 선) → 빨강(빨간 선만) → 분홍(희미한 빨간 선) → 없음">
+      <button class="cur-btn" id="btnHl" type="button" aria-pressed="true" data-mode="yellow" title="커서: 누를 때마다 노랑(노란 마디만) → 주황(노란 마디 + 빨간 선) → 빨강(빨간 선만) → 분홍(희미한 빨간 선) → 없음">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 3v18" stroke-width="2.6"/></svg><small>커서</small>
       </button>
       <button class="vol-btn score-only" id="btnBoost" type="button" title="한 번 누르면 음소거, 다시 누르면 원래 크기" aria-label="음소거"></button>
@@ -10369,14 +10373,16 @@ const GPV_BOOST = (() => {
     boostBtns.forEach(b => b.addEventListener('click', () => setBoost(b.dataset.boost)));
     // 커서 버튼: 노란 마디 칠 켜기·끄기 (기억해 둔다)
     const hlBtn = $('btnHl');
-    const HL_ORDER = ['yellow', 'red', 'pink', 'none'];
-    const HL_TEXT = { yellow: '커서: 노란 마디 + 주황 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
+    const HL_ORDER = ['yellow', 'orange', 'red', 'pink', 'none'];
+    const HL_TEXT = { yellow: '커서: 노란 마디만 (선 없음)', orange: '커서: 노란 마디 + 빨간 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
     const setHl = mode => {
       if (HL_ORDER.indexOf(mode) < 0) mode = 'yellow';
       hlBtn.dataset.mode = mode;
-      hlBtn.setAttribute('aria-pressed', String(mode === 'yellow'));
+      hlBtn.setAttribute('aria-pressed', String(mode === 'yellow' || mode === 'orange'));
       hlBtn.setAttribute('aria-label', HL_TEXT[mode]);
-      el.app.classList.toggle('no-hl', mode !== 'yellow');
+      el.app.classList.toggle('no-hl', mode !== 'yellow' && mode !== 'orange');
+      el.app.classList.toggle('hl-yellow', mode === 'yellow');
+      el.app.classList.toggle('hl-orange', mode === 'orange');
       el.app.classList.toggle('hl-pink', mode === 'pink');
       el.app.classList.toggle('hl-none', mode === 'none');
       try { localStorage.setItem('gpv.hl', mode); } catch (e) { /* ignore */ }

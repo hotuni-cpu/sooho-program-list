@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 20:50">
+  <meta name="sooho-upgrade" content="2026-12-02 21:37">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2540,6 +2540,7 @@ const GPV_BOOST = (() => {
       default: tone('square', A ? 2093 : 1047, A ? 0.6 : 0.28, A ? 0.08 : 0.05); if (A) tone('sine', 1047, 0.35, 0.08);
     }
   }
+  const CI_K = 0.3;   // 카운트 소리를 70% 줄임 (2026-12-02 수호: 「카운터 소리가 너무커 70프로 줄여주고」) — 크기 막대 값에 곱함
   const MET = { snd: 'beep', vol: 1, ciVol: 1, ctx: null, out: null, timer: 0, beats: null, beatsRef: null, model: undefined, modelRef: null,
     aMs: 0, aWall: 0, lastTick: -1, moving: false, next: 0, counting: false, ciTimer: 0, ciNodes: [] };
   try {
@@ -2666,7 +2667,7 @@ const GPV_BOOST = (() => {
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
     MET.counting = true; MET.ciNodes = [];
     const t0 = ctx.currentTime + 0.1;
-    for (let k = 0; k < num; k++) metClick(t0 + k * beat, k === 0, MET.ciVol, MET.ciNodes);
+    for (let k = 0; k < num; k++) metClick(t0 + k * beat, k === 0, MET.ciVol * CI_K, MET.ciNodes);
     el.btnPlay.classList.add('is-playing');
     el.posBar.textContent = '카운트인 ' + num + '박';
     MET.ciTimer = setTimeout(() => {
@@ -3129,11 +3130,17 @@ const GPV_BOOST = (() => {
     const sk = solfaK(), wt = String(Math.max(500, SOLFA_WT[solfaWeight()] || 700));
     const bbs = list.map(t => { try { return t.parentNode ? t.getBBox() : null; } catch (e) { return null; } });
     const as = list.map((t, i) => { const bb = bbs[i]; if (!bb) return null;
-      let a = t.__acc; if (!a || !a.isConnected) { a = document.createElementNS('http://www.w3.org/2000/svg', 'text'); a.dataset.gpvAcc = '1'; a.textContent = t.dataset.acc === '#' ? '♯' : '♭'; t.parentNode.insertBefore(a, t.nextSibling); t.__acc = a; }
+      const oct = !t.dataset.acc && t.dataset.oct ? +t.dataset.oct : 0;
+      let a = t.__acc; if (!a || !a.isConnected) { a = document.createElementNS('http://www.w3.org/2000/svg', 'text'); a.dataset.gpvAcc = '1'; t.parentNode.insertBefore(a, t.nextSibling); t.__acc = a; }
+      a.textContent = oct ? (Math.abs(oct) >= 2 ? '••' : '•') : t.dataset.acc === '#' ? '♯' : '♭'; if (oct < 0) a.dataset.gpvDn = '1'; else delete a.dataset.gpvDn; if (oct) a.style.letterSpacing = '0.08em';
       const fz2 = +t.dataset.fz * sk * (t.dataset.sg ? 0.62 : 1); a.setAttribute('x', String(bb.x + bb.width / 2)); a.setAttribute('y', String(bb.y)); a.setAttribute('text-anchor', 'middle'); a.setAttribute('fill', t.dataset.sg ? GRACE_GRAY : '#d32f2f'); a.style.fontSize = (fz2 * 0.85).toFixed(2) + 'px'; a.style.fontWeight = wt; a.style.fontFamily = csOf(t).ff; if (t.getAttribute('transform')) a.setAttribute('transform', t.getAttribute('transform'));
       return [a, bb, fz2]; });
     const abs = as.map(x => { try { return x ? x[0].getBBox() : null; } catch (e) { return null; } });
-    as.forEach((x, i) => { const ab = abs[i]; if (x && ab) x[0].setAttribute('y', String(x[1].y - (ab.y + ab.height - x[1].y) + x[2] * 0.42)); });   /* ♯·♭ 아랫끝을 글자 윗끝 바로 위에 */
+    as.forEach((x, i) => { const ab = abs[i]; if (!x || !ab) return;
+      if (x[0].textContent.charAt(0) === '•') {   // 옥타브 점: 점 가운데를 글자 윗끝 바로 위 / 아랫끝 바로 밑에 (• 글자의 가운데는 기준선보다 글자 크기의 약 0.3 위)
+        const fd = x[2] * 0.85, c = x[0].dataset.gpvDn ? x[1].y + x[1].height * 0.86 + x[2] * 0.16 : x[1].y + x[1].height * 0.14 - x[2] * 0.16;
+        x[0].setAttribute('y', String(c + fd * 0.3)); return; }
+      x[0].setAttribute('y', String(x[1].y - (ab.y + ab.height - x[1].y) + x[2] * 0.42)); });   /* ♯·♭·위 점 아랫끝을 글자 윗끝 바로 위에 */
   }
   function strokeSvg(t, L) {
     if (t.dataset.bw === String(L)) return;   // 이미 이 굵기로 처리함 — 사본을 넣으면 화면 감시가 다시 불러 끝없이 반복되던 것 막음
@@ -3617,9 +3624,12 @@ const GPV_BOOST = (() => {
       })))));
     } catch (e) { console.warn('꾸밈음 색', e); }
   }
+  function solfaRef(track, doPc) {   // 기준 「도」의 음 높이(realValue): 3번 줄 개방음부터 0~11프렛 안의 첫 도
+    try { const tu = track.staves[0].tuning || []; if (!tu.length) return null; const open = tu.length >= 3 ? tu[2] : tu[tu.length - 1]; return open + (((doPc - open) % 12) + 12) % 12; } catch (e) { return null; }
+  }
   function applySolfa(score, keepLyric) {
     let n = 0;
-    const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?$/.test(String(s).trim());
+    const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?[\^_]{0,2}$/.test(String(s).trim());
     try {
       const on = solfaOn(), showLy = keepLyric || lyricOn();
       score.tracks.forEach(t => {
@@ -3649,7 +3659,10 @@ const GPV_BOOST = (() => {
             const top = Math.max(...notes.map(x => x.realValue));
             if (isFinite(top)) {
               const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
-              const s = SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12];
+              let s = SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12];
+              /* 옥타브 점 (2026-12-02 수호: 「높은 도 이상 계이름 . 찍어줘 도 이하의 음은 아래 점 … #이나 플랫 들어가면 안찍어도 되고 더높은도는 위에 좌우 2개 … 도 기준은 3번줄 12플랫 미만이 기준의 도야 즉 A부터 G#까지」)
+                 기준 옥타브 = 3번 줄(위에서 셋째 줄) 0~11프렛 안에서 처음 나오는 「도」부터 12음. 그보다 높으면 위 점(한 옥타브 1개, 두 옥타브 2개), 낮으면 아래 점. ♯·♭ 이 붙은 음은 점 없음. 끝에 ^ / _ 로 적어 두고 그릴 때 점으로 바꾼다 */
+              if (!/[#b]$/.test(s)) { const ref = solfaRef(t, doPc); if (ref != null) { const oc = Math.floor((top - ref) / 12); if (oc > 0) s += '^'.repeat(Math.min(2, oc)); else if (oc < 0) s += '_'.repeat(Math.min(2, -oc)); } }
               ly = ly || [];
               ly.unshift(s);   // 계이름은 첫 줄(1절 자리), 가사는 그 아래(2절 자리) — 2026-11-29 수호 요청
               n++;
@@ -3689,6 +3702,7 @@ const GPV_BOOST = (() => {
       if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
         const fs = this.fillStyle, ft = this.font, sgr = String(fs).toLowerCase() === GRACE_GRAY, sk = solfaK() * (sgr ? 0.62 : 1); this.fillStyle = sgr ? GRACE_GRAY : '#d32f2f';   /* 꾸밈음 박(alphaTab 이 회색으로 칠하라고 넘김)의 계이름은 회색 (2026-12-02) */ { const sw = SOLFA_WT[solfaWeight()] || 700, px0 = (/(\d+(?:\.\d+)?px)/.exec(String(ft)) || [0, '12px'])[1]; this.font = sw + ' ' + px0 + ' ' + (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM; }   /* 계이름 굵기: 가늘게 300 · 중간 500 · 굵게 700 (2026-12-02 수호) */ if (sk !== 1) { let bz = 12; this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => { bz = +n; return (n * sk).toFixed(2) + 'px'; }); if (sk > 1) y -= (sk - 1) * bz * 0.55; else if (sk < 1) y -= (1 - sk) * bz * 0.5; }   /* 작으면 위(타브) 쪽으로 붙임 (2026-12-01 「계이름이 너무 위에랑 멀어」) */ y -= solfaUpSmall(parseFloat((/(\d+(?:\.\d+)?)px/.exec(ft) || [0, 12])[1]));   // 커지면 아래 가사와 겹치지 않게 위로
         { const fz0 = parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]); y -= fz0 * solfaUp(); }   // 4선 쪽으로 조금 더 (2026-12-01 수호)
+        const om = /^(.*?)([\^_]{1,2})$/.exec(t.slice(1)); if (om) t = t.charAt(0) + om[1];   // 옥타브 점 표시를 떼어 냄
         const am = /^(.*?)(#|b)$/.exec(t.slice(1));
         /* 꾸밈음 계이름(회색·작게)은 바로 뒤 본음 계이름과 겹치지 않게 왼쪽으로 비켜 그림 — 앞 계이름 오른쪽 끝(this.__solRow)보다는 왼쪽으로 가지 않음 (2026-12-02, 캔버스) */
         try { const tw0 = this.measureText(am ? am[1] : t.slice(1)).width, al = this.textAlign, row = this.__solRow, fz1 = parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]);
@@ -3707,6 +3721,16 @@ const GPV_BOOST = (() => {
             const m2 = this.measureText(sym), gap = -fz * 0.4;   // 거의 닿게(살짝 겹침) — 계이름과 ♯ 사이를 반으로 더 (2026-12-01 수호)
             orig.call(this, sym, cx, top - gap - (m2.actualBoundingBoxDescent || 0));
             this.textAlign = al;
+          } finally { this.fillStyle = fs; this.font = ft; }
+          return;
+        }
+        if (om) {   // 옥타브 점: 높은 음은 글자 위, 낮은 음은 글자 아래 (점 2개면 좌우로)
+          try {
+            orig.call(this, t.slice(1), x, y);
+            const fz = parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]), al = this.textAlign, m1 = this.measureText(t.slice(1)), tw = m1.width;
+            const cx = al === 'left' || al === 'start' ? x + tw / 2 : al === 'right' || al === 'end' ? x - tw / 2 : x, n = om[2].length, up = om[2].charAt(0) === '^', r = Math.max(1.1, fz * 0.09);
+            const cy = up ? y - (m1.actualBoundingBoxAscent || fz * 0.8) - r * 1.8 : y + (m1.actualBoundingBoxDescent || fz * 0.1) + r * 1.8;
+            for (let k = 0; k < n; k++) { const dx = n === 1 ? 0 : (k ? 1 : -1) * r * 1.6; this.beginPath(); this.arc(cx + dx, cy, r, 0, Math.PI * 2); this.fill(); }
           } finally { this.fillStyle = fs; this.font = ft; }
           return;
         }
@@ -3902,8 +3926,9 @@ const GPV_BOOST = (() => {
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }
         if (!t.dataset.chs) { const pp = chordSplit(t.textContent); t.dataset.chs = '1'; if (pp) { const NS = 'http://www.w3.org/2000/svg'; t.textContent = ''; pp.forEach((x, i) => { if (!x) return; const sp = document.createElementNS(NS, 'tspan'); sp.textContent = x; if (i === 1) sp.style.fontWeight = '400'; t.appendChild(sp); }); } } }   /* 타브 숫자를 줄 정중앙에 (2026-12-01 수호: 「숫자가 정중앙에 있어야 해」) — SVG 의 middle 은 소문자 높이의 가운데라 숫자가 위로 떠 보였다. central = 글자 칸의 가운데 */
       if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY) t.dataset.sg = '1'; const sc0 = t.dataset.sg ? GRACE_GRAY : '#d32f2f'; t.setAttribute('fill', sc0); t.style.fill = sc0;   /* 꾸밈음 박의 계이름은 회색 (2026-12-02) */ t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK() * (t.dataset.sg ? 0.62 : 1);   /* 꾸밈음 계이름은 숫자처럼 작게(62%) — 바로 옆 본음 계이름과 겹쳤다 (2026-12-02) */ if (!t.dataset.fz) t.dataset.fz = String(parseFloat(csOf(t).fs) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
+        const om = /^\u2060(.*?)([\^_]{1,2})$/.exec(t.textContent); if (om && !t.dataset.oct) { t.dataset.oct = (om[2].charAt(0) === '^' ? '' : '-') + om[2].length; t.textContent = '\u2060' + om[1]; }   // 옥타브 점
         const am = /^\u2060(.*?)(#|b)$/.exec(t.textContent); if (am && !t.dataset.acc) { t.dataset.acc = am[2]; t.textContent = '\u2060' + am[1]; }   // 샵·플랫은 글자 위에 작게
-        if (t.dataset.acc) accQ.push(t); } else if (t.textContent.charAt(0) === LY_MARK) {   /* ♯·♭ 자리는 다 손질한 뒤 한 번에(accPlaceAll) */ t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if (WF.noto && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(weightOf(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; t.style.whiteSpace = 'pre'; t.dataset.lyDx = String(pz.dx || 0); if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } else if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY || /158,\s*158,\s*158/.test(t.getAttribute('fill') || '')) { t.setAttribute('fill', '#000000'); }   /* 꾸밈음 박의 가사도 보통 색 */ if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(csOf(t).fs) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(csOf(t).fs) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); accPlaceAll(accQ); };
+        if (t.dataset.acc || t.dataset.oct) accQ.push(t); } else if (t.textContent.charAt(0) === LY_MARK) {   /* ♯·♭ 자리는 다 손질한 뒤 한 번에(accPlaceAll) */ t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if (WF.noto && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(weightOf(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; t.style.whiteSpace = 'pre'; t.dataset.lyDx = String(pz.dx || 0); if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } else if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY || /158,\s*158,\s*158/.test(t.getAttribute('fill') || '')) { t.setAttribute('fill', '#000000'); }   /* 꾸밈음 박의 가사도 보통 색 */ if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(csOf(t).fs) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(csOf(t).fs) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); accPlaceAll(accQ); };
     const start = () => {
       const host = document.getElementById('at'); if (!host) return;
       /* 새로 붙은 그림만 손질. 예전에는 ♯·♭ 글자나 굵게 사본을 하나 넣을 때마다 그 묶음의 글자 전체를 처음부터 다시 손질했다(휴대폰에서 느린 원인) →
@@ -5016,7 +5041,7 @@ const GPV_BOOST = (() => {
       c.threshold.value = -2; c.knee.value = 2; c.ratio.value = 20; c.attack.value = 0.001; c.release.value = 0.05;
       c.connect(ctx.destination); FL.comp = c;
     }
-    playVoice(ctx, FL.comp, time, accent, (inCount ? MET.ciVol : MET.vol) * 0.7, MET.snd);
+    playVoice(ctx, FL.comp, time, accent, (inCount ? MET.ciVol * CI_K : MET.vol) * 0.7, MET.snd);
   }
   function flSchedule() {
     if (!FL.playing || !FL.ctx) return;
@@ -12141,7 +12166,7 @@ const GPV_BOOST = (() => {
         const m = t.getScreenCTM(); if (!m) return;
         const xs = t.x && t.x.baseVal, ys = t.y && t.y.baseVal;
         const isTabX = !!t.dataset.gt && /^\(?[Xx]\)?$/.test(str.trim());
-        const kind = t.dataset.gpvAcc ? 'acc' : str.charAt(0) === SOLFA_MARK ? 'solfa' : (/GpvChord/.test(cs.fontFamily) || t.dataset.chs) ? 'chord' : (str.charAt(0) === LY_MARK || t.dataset.ly) ? 'lyric' : (t.dataset.gt && /^\(?\d{2}\)?$/.test(str.trim())) ? 'd2' : (t.dataset.gt && /^\(?\d\)?$/.test(str.trim())) ? 'd1' : '';
+        const kind = t.dataset.gpvAcc ? (t.dataset.gpvDn ? 'accdn' : 'acc') : str.charAt(0) === SOLFA_MARK ? 'solfa' : (/GpvChord/.test(cs.fontFamily) || t.dataset.chs) ? 'chord' : (str.charAt(0) === LY_MARK || t.dataset.ly) ? 'lyric' : (t.dataset.gt && /^\(?\d{2}\)?$/.test(str.trim())) ? 'd2' : (t.dataset.gt && /^\(?\d\)?$/.test(str.trim())) ? 'd1' : '';
         str = str.replace(/[\u200b-\u200f\u2060-\u2064\ufeff]/g, '');   // 보이지 않는 표시 글자(계이름·가사 표시)가 섞이면 캔버스가 글자를 아주 작게 그린다 — 빼고 쓴다
         if (!str) return;
         texts.push({ isTabX, kind, str, m, x: xs && xs.numberOfItems ? xs.getItem(0).value : 0, y: ys && ys.numberOfItems ? ys.getItem(0).value : 0, box: t.getBoundingClientRect(),
@@ -12172,7 +12197,7 @@ const GPV_BOOST = (() => {
     const sc = Math.max(0.6, Math.min(2, (maxTotal || 1e9) / total, 3000 / W));
     const layers = await saveLayers();
     // 층마다 가사 줄의 윗선(화면 y) 목록 — 계이름을 그 바로 위에 놓는 데 씀 (위에서부터 차례로, 3px 안은 같은 줄)
-    layers.forEach(L => L.texts.sort((a, b) => (a.kind === 'acc') - (b.kind === 'acc')));
+    layers.forEach(L => L.texts.sort((a, b) => (a.kind === 'acc' || a.kind === 'accdn') - (b.kind === 'acc' || b.kind === 'accdn')));
     /* 가사 줄 윗선은 모든 그림 조각을 통틀어 모은다 — 한 줄의 계이름과 가사가 서로 다른 조각에 들어가는 일이 있어 줄마다 위치가 달라졌다
        (2026-12-02 수호: 「계이름 위치가 안맞아 층마다 틀려」) */
     { const ys = []; layers.forEach(L => L.texts.forEach(t => { if (t.kind === 'lyric' && t.box && t.box.height > 1) ys.push(t.box.top); })); ys.sort((a, b) => a - b);
@@ -12221,7 +12246,7 @@ const GPV_BOOST = (() => {
             g.font = t.fpre + t.fs + 'px ' + t.ffam;
             try { if (t.ls && t.ls !== 'normal') g.letterSpacing = t.ls; } catch (e) { /* 무시 */ }
             const r = 1;   // 글자 크기는 화면 글꼴 크기 그대로 (보이지 않는 표시 글자를 뺀 뒤로는 폭 비율 보정이 필요 없음)
-            const mul = t.kind === 'solfa' || t.kind === 'acc' ? saveMul('solfa') : t.kind === 'chord' || t.kind === 'd1' || t.kind === 'd2' ? saveMul(t.kind) : 1;   // 저장 크기 (미리보기에서 조절)
+            const mul = t.kind === 'solfa' || t.kind === 'acc' || t.kind === 'accdn' ? saveMul('solfa') : t.kind === 'chord' || t.kind === 'd1' || t.kind === 'd2' ? saveMul(t.kind) : 1;   // 저장 크기 (미리보기에서 조절)
             const fs = t.fs * (r > 0.25 && r < 4 ? r : 1) * mul;
             g.font = t.fpre + fs.toFixed(2) + 'px ' + t.ffam;
             try { if (mul !== 1 && t.ls && t.ls !== 'normal') g.letterSpacing = (parseFloat(t.ls) * mul).toFixed(2) + 'px'; } catch (e) { /* 무시 */ }
@@ -12230,12 +12255,17 @@ const GPV_BOOST = (() => {
             if (t.kind === 'solfa' && t._cy != null) cy = t._cy;
             if (t.kind === 'd1' || t.kind === 'd2') cy += t.fs * saveDigitDy();
             if (t.kind === 'lyric') cy += t.fs * saveLyDy();
+            if (t.kind === 'accdn') {   // 아래 옥타브 점: 바로 위 계이름을 따라 그 아래에
+              const cx = B.left + B.width / 2; let best = null, bd = 1e9;
+              (L.solfas || L.texts).forEach(o => { if (o.kind !== 'solfa' || o._cy == null) return; const ox = o.box.left + o.box.width / 2, dx = Math.abs(ox - cx), dy = B.top - o.box.top; if (dx < o.box.width && dy > -5 && dy < 60 * k && dx + dy < bd) { bd = dx + dy; best = o; } });
+              if (best) cy = best._cy + best._fs * 0.5 + fs * 0.25;
+            }
             if (t.kind === 'acc') {   // ♯·♭ 은 바로 아래 계이름을 따라 그 위에
               const cx = B.left + B.width / 2; let best = null, bd = 1e9;
               (L.solfas || L.texts).forEach(o => { if (o.kind !== 'solfa' || o._cy == null) return; const ox = o.box.left + o.box.width / 2, dx = Math.abs(ox - cx), dy = o.box.top - B.top; if (dx < o.box.width && dy > -5 && dy < 60 * k && dx + dy < bd) { bd = dx + dy; best = o; } });
               if (best) cy = best._cy - best._fs * 0.5 - fs * 0.3;   // 0.42 → 0.75(「#일단 더올려」) → 0.5(「#만 조금 내리면 되긋다」) → 0.3(「#좀더붙여」)   // 계이름 글자 윗선 바로 위에 ♯ 가 걸치지 않게
             }
-            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc' || t.kind === 'd1' || t.kind === 'd2') { g.textAlign = 'center'; const lsx = t.ls && t.ls !== 'normal' ? parseFloat(t.ls) * mul / 2 : 0;
+            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc' || t.kind === 'accdn' || t.kind === 'd1' || t.kind === 'd2') { g.textAlign = 'center'; const lsx = t.ls && t.ls !== 'normal' ? parseFloat(t.ls) * mul / 2 : 0;
               if (t.kind === 'd2') { g.translate(B.left + B.width / 2 - lsx, cy); g.scale(1, TAB2_Y); g.fillText(t.str, 0, 0); } else g.fillText(t.str, B.left + B.width / 2 - lsx, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
             else { g.textAlign = 'left'; g.fillText(t.str, B.left, cy); }   // 가사는 계이름과 겹치면 내려간 자리(_dy)
             g.restore();

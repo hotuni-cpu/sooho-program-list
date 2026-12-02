@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 13:49">
+  <meta name="sooho-upgrade" content="2026-12-02 14:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6526,7 +6526,7 @@ const GPV_BOOST = (() => {
       try { localStorage.setItem('gpv.docView', FL.view); } catch (e) { /* ignore */ }
       markView();
       syncDocLayout();
-      if (S.mode !== 'doc' && S.layoutReady) showPage(S.page, true);
+      if (S.mode !== 'doc' && S.layoutReady) { try { onLayoutReady(); } catch (e) { console.warn('종이 다시 나누기', e); } showPage(S.page, true); }   // 흐르기 ↔ 페이지: 종이 나누기가 다르다(흐르기는 남는 칸을 잘라 이어 붙임)
     }));
     // 기타프로 흐르기: 직접 스크롤하면 잠깐 자동 따라가기를 멈춘다
     const holdScore = () => {
@@ -7366,8 +7366,10 @@ const GPV_BOOST = (() => {
     const padTop = Math.round(W * 0.05) + 14;            // 다음 장 위 여백 (높은 음표가 잘리지 않게 넉넉히)
     const padBot = Math.round(W * 0.045);
     const pages = [];
-    let cur = null, y = 0, prevBottom = 0;
-    const newPage = () => { cur = { idx: pages.length, systems: [] }; pages.push(cur); y = cur.idx === 0 ? padFirst : padTop; };
+    /* 위아래로 흐르기: 장 끝의 남는 종이(빈 칸)는 잘라 내고 다음 장을 바로 이어 붙인다. 경계에는 회색 굵은 선 (2026-12-02 수호: 「한 장이 조금 남으면 저렇게 남는데 파란색까지 자르고 바로 다음 페이지가 연결」) */
+    const flowCut = isFlow();
+    let cur = null, y = 0, prevBottom = 0, nextTop = 0;
+    const newPage = () => { if (cur) { cur.h = flowCut ? Math.round(y + padBot) : sheetH; nextTop = cur.top + cur.h + (flowCut ? 0 : gap); } cur = { idx: pages.length, systems: [], top: nextTop }; pages.push(cur); y = cur.idx === 0 ? padFirst : padTop; };
     merged.forEach(b => {
       if (!cur) newPage();
       else {
@@ -7375,34 +7377,31 @@ const GPV_BOOST = (() => {
         if (cur.systems.length && y + space + b.h > sheetH - padBot) newPage();
         else y += space;
       }
-      const top = cur.idx * (sheetH + gap);
+      const top = cur.top;
       const dy = Math.round(top + y - b.top);
       b.els.forEach(e => { e.style.transform = 'translateY(' + dy + 'px)'; });
       b.sys.forEach(sy => { sy.y += dy; sy.dy = (sy.dy || 0) + dy; cur.systems.push(sy); });
       y += b.h; prevBottom = b.top + b.h;
     });
+    if (cur) cur.h = flowCut ? Math.round(y + padBot) : sheetH;
     const out = [], barToPage = new Map();
     pages.forEach(pg => {
-      if (!pg.systems.length && out.length) return;   // 줄 없이 남은 조각만 있는 장은 앞 장에 붙임
-      const top = out.length * (sheetH + gap);
+      if (!pg.systems.length && out.length) { const lp = out[out.length - 1]; lp.height = pg.top + pg.h - lp.top; lp.bottom = lp.top + lp.height + (flowCut ? 0 : gap); return; }   // 줄 없이 남은 조각만 있는 장은 앞 장에 붙임
+      const top = flowCut ? pg.top : out.length * (sheetH + gap), h = flowCut ? pg.h : sheetH;
       const bars = [];
       pg.systems.sort((a, b) => a.y - b.y).forEach(sy => sy.bars.forEach(bi => bars.push(bi)));
-      const page = { top, height: sheetH, bottom: top + sheetH + gap, systems: pg.systems, bars, firstBar: bars[0] || 0, lastBar: bars[bars.length - 1] || 0 };
+      const page = { top, height: h, bottom: top + h + (flowCut ? 0 : gap), systems: pg.systems, bars, firstBar: bars[0] || 0, lastBar: bars[bars.length - 1] || 0 };
       bars.forEach(bi => barToPage.set(bi, out.length));
       out.push(page);
     });
     S.pages = out; S.barToPage = barToPage;
-    S.a4 = { W, extL, sheetH, gap, total: out.length * (sheetH + gap) - gap };
+    S.a4 = { W, extL, sheetH, gap: flowCut ? 0 : gap, total: flowCut ? (out.length ? out[out.length - 1].top + out[out.length - 1].height : 0) : out.length * (sheetH + gap) - gap, flowCut };
     // 그림판 높이도 종이 전체 높이로 늘려 둔다 (잘림 방지)
     surface.style.minHeight = S.a4.total + 'px';
     const sheets = $('sheets');
-    sheets.replaceChildren(...out.map(pg => {
-      const d = document.createElement('div');
-      d.className = 'sheet';
-      d.style.top = pg.top + 'px'; d.style.height = sheetH + 'px';
-      d.style.left = (-extL) + 'px'; d.style.width = Math.round(W) + 'px';
-      return d;
-    }));
+    const mkS = (cls, top, h) => { const d = document.createElement('div'); d.className = cls; d.style.top = top + 'px'; if (h) d.style.height = h + 'px'; d.style.left = (-extL) + 'px'; d.style.width = Math.round(W) + 'px'; return d; };
+    if (flowCut) sheets.replaceChildren(mkS('sheet', 0, S.a4.total), ...out.slice(1).map(pg => mkS('pgline', pg.top - 3)));   // 한 장으로 이어서 + 장 경계 회색 선
+    else sheets.replaceChildren(...out.map(pg => mkS('sheet', pg.top, sheetH)));
     return true;
   }
 

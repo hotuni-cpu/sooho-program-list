@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:41">
+  <meta name="sooho-upgrade" content="2026-12-02 19:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12071,7 +12071,7 @@ const GPV_BOOST = (() => {
   }
   /* 저장할 때 글자 크기 배율 (2026-12-02 수호: 「저장쪽 계이름은 3배크기로, 멜로디는 2배크기로」「계이름 3배 코드 2배만 바꿔」「코드크기 25% 작게 계이름 40% 작게하면서 위치는 가사 바로위에」) — 이 기기에 기억 (gpv.saveMul2.*)
      계이름 180% · 코드 150% · 줄 앞 TAB 글자 110%(「tab숫자 10% 키우고」「TAB 글자 말이야 앞에 써있는」). 계이름은 가사가 있으면 가사 줄 바로 위에 놓는다. */
-  const SAVE_MUL_DEF = { solfa: 0.6, chord: 1.5, tabclef: 1.1 };   // 계이름 60% ≈ 고치기 전 화면에서 맞춘 170~180% 와 비슷한 크기
+  const SAVE_MUL_DEF = { solfa: 0.6, chord: 1.5, tabclef: 1.1, d2: 0.85, d1: 1 };   // d2 = 두 자리 타브 숫자(「10 12가 조금만 더 작으면」), d1 = 한 자리   // 계이름 60% ≈ 고치기 전 화면에서 맞춘 170~180% 와 비슷한 크기
   /* 계이름은 열쇠를 새로(gpv.saveMul3.solfa): 그동안 계이름이 보이지 않는 표시 글자 때문에 아주 작게 그려져 180% 로 맞췄는데, 고친 뒤에는 100% 가 화면과 같은 크기 */
   const saveKey = k => (k === 'solfa' ? 'gpv.saveMul3.' : 'gpv.saveMul2.') + k;
   function saveMul(k) { try { const v = +localStorage.getItem(saveKey(k)); if (v >= 0.5 && v <= 5) return v; } catch (e) { /* 무시 */ } return SAVE_MUL_DEF[k] || 1; }
@@ -12105,7 +12105,7 @@ const GPV_BOOST = (() => {
         let str = t.textContent || ''; if (!/pre/.test(cs.whiteSpace)) str = str.replace(/\s+/g, ' ').trim(); if (!str) return;
         const m = t.getScreenCTM(); if (!m) return;
         const xs = t.x && t.x.baseVal, ys = t.y && t.y.baseVal;
-        const kind = t.dataset.gpvAcc ? 'acc' : str.charAt(0) === SOLFA_MARK ? 'solfa' : (/GpvChord/.test(cs.fontFamily) || t.dataset.chs) ? 'chord' : (str.charAt(0) === LY_MARK || t.dataset.ly) ? 'lyric' : '';
+        const kind = t.dataset.gpvAcc ? 'acc' : str.charAt(0) === SOLFA_MARK ? 'solfa' : (/GpvChord/.test(cs.fontFamily) || t.dataset.chs) ? 'chord' : (str.charAt(0) === LY_MARK || t.dataset.ly) ? 'lyric' : (t.dataset.gt && /^\(?\d{2}\)?$/.test(str.trim())) ? 'd2' : (t.dataset.gt && /^\(?\d\)?$/.test(str.trim())) ? 'd1' : '';
         str = str.replace(/[\u200b-\u200f\u2060-\u2064\ufeff]/g, '');   // 보이지 않는 표시 글자(계이름·가사 표시)가 섞이면 캔버스가 글자를 아주 작게 그린다 — 빼고 쓴다
         if (!str) return;
         texts.push({ kind, str, m, x: xs && xs.numberOfItems ? xs.getItem(0).value : 0, y: ys && ys.numberOfItems ? ys.getItem(0).value : 0, box: t.getBoundingClientRect(),
@@ -12185,9 +12185,10 @@ const GPV_BOOST = (() => {
             g.font = t.fpre + t.fs + 'px ' + t.ffam;
             try { if (t.ls && t.ls !== 'normal') g.letterSpacing = t.ls; } catch (e) { /* 무시 */ }
             const r = 1;   // 글자 크기는 화면 글꼴 크기 그대로 (보이지 않는 표시 글자를 뺀 뒤로는 폭 비율 보정이 필요 없음)
-            const mul = t.kind === 'solfa' || t.kind === 'acc' ? saveMul('solfa') : t.kind === 'chord' ? saveMul('chord') : 1;   // 저장 크기 (미리보기에서 조절)
+            const mul = t.kind === 'solfa' || t.kind === 'acc' ? saveMul('solfa') : t.kind === 'chord' || t.kind === 'd1' || t.kind === 'd2' ? saveMul(t.kind) : 1;   // 저장 크기 (미리보기에서 조절)
             const fs = t.fs * (r > 0.25 && r < 4 ? r : 1) * mul;
             g.font = t.fpre + fs.toFixed(2) + 'px ' + t.ffam;
+            try { if (mul !== 1 && t.ls && t.ls !== 'normal') g.letterSpacing = (parseFloat(t.ls) * mul).toFixed(2) + 'px'; } catch (e) { /* 무시 */ }
             g.fillStyle = t.fill; g.globalAlpha = t.alpha; g.textBaseline = 'middle';
             let cy = B.top + B.height / 2 + (t._dy || 0);
             if (t.kind === 'solfa' && t._cy != null) cy = t._cy;
@@ -12196,7 +12197,7 @@ const GPV_BOOST = (() => {
               (L.solfas || L.texts).forEach(o => { if (o.kind !== 'solfa' || o._cy == null) return; const ox = o.box.left + o.box.width / 2, dx = Math.abs(ox - cx), dy = o.box.top - B.top; if (dx < o.box.width && dy > -5 && dy < 60 * k && dx + dy < bd) { bd = dx + dy; best = o; } });
               if (best) cy = best._cy - best._fs * 0.5 - fs * 0.3;   // 0.42 → 0.75(「#일단 더올려」) → 0.5(「#만 조금 내리면 되긋다」) → 0.3(「#좀더붙여」)   // 계이름 글자 윗선 바로 위에 ♯ 가 걸치지 않게
             }
-            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc') { g.textAlign = 'center'; g.fillText(t.str, B.left + B.width / 2, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
+            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc' || t.kind === 'd1' || t.kind === 'd2') { g.textAlign = 'center'; const lsx = t.ls && t.ls !== 'normal' ? parseFloat(t.ls) * mul / 2 : 0; g.fillText(t.str, B.left + B.width / 2 - lsx, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
             else { g.textAlign = 'left'; g.fillText(t.str, B.left, cy); }   // 가사는 계이름과 겹치면 내려간 자리(_dy)
             g.restore();
             return;
@@ -12241,7 +12242,7 @@ const GPV_BOOST = (() => {
       st.textContent = '#savePrev{position:fixed;inset:0;z-index:70;background:rgba(30,34,40,.82);display:flex;flex-direction:column}#savePrev[hidden]{display:none}#savePrev .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;background:#fff;border-bottom:2px solid #1f9d55;font:700 15px system-ui,sans-serif;color:#111}#savePrev .hd .t{flex:1;min-width:160px}#savePrev .hd small{display:block;font-weight:500;font-size:12px;color:#596579}#savePrev button{height:42px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 15px system-ui,sans-serif;padding:0 14px;cursor:pointer}#savePrev .ok{background:#1f9d55;color:#fff;border-color:#15803d}#savePrev .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#savePrev .bd{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}#savePrev .bd canvas{width:min(100%,900px);height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}#savePrev .pn{color:#fff;font:600 13px system-ui,sans-serif;margin-bottom:-8px}#savePrev .mz{display:inline-flex;align-items:center;gap:4px;font:700 14px system-ui,sans-serif}#savePrev .mz button{width:42px;padding:0}#savePrev .mz b{min-width:46px;text-align:center}';
       document.head.appendChild(st);
       v = document.createElement('div'); v.id = 'savePrev'; v.hidden = true; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '저장 미리보기');
-      v.innerHTML = '<div class="hd"><span class="t"></span><span class="mz" data-k="solfa">계이름 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="chord">코드 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="tabclef">TAB 글자 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-g="1">계이름 위치 <button type="button" data-d="0.2" title="위로 (글자 높이의 20%)">▲</button><b></b><button type="button" data-d="-0.2" title="아래로 (글자 높이의 20%)">▼</button></span><button type="button" class="ok">💾 저장</button><button type="button" class="x">✕ 닫기</button></div><div class="bd"></div>';
+      v.innerHTML = '<div class="hd"><span class="t"></span><span class="mz" data-k="solfa">계이름 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="chord">코드 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="tabclef">TAB 글자 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="d1">숫자 <button type="button" data-d="-0.05">−</button><b></b><button type="button" data-d="0.05">+</button></span><span class="mz" data-k="d2">두 자리 숫자 <button type="button" data-d="-0.05">−</button><b></b><button type="button" data-d="0.05">+</button></span><span class="mz" data-g="1">계이름 위치 <button type="button" data-d="0.2" title="위로 (글자 높이의 20%)">▲</button><b></b><button type="button" data-d="-0.2" title="아래로 (글자 높이의 20%)">▼</button></span><button type="button" class="ok">💾 저장</button><button type="button" class="x">✕ 닫기</button></div><div class="bd"></div>';
       document.body.appendChild(v);
       ['pointerdown', 'keydown', 'wheel'].forEach(ev => v.addEventListener(ev, e => e.stopPropagation()));
       v.querySelector('.x').addEventListener('click', () => { v.hidden = true; v.querySelector('.bd').replaceChildren(); });

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 16:11">
+  <meta name="sooho-upgrade" content="2026-12-02 16:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1775,11 +1775,11 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     /* 음원 + 악기 합치기. 예전에는 곡 전체에서 가장 큰 한 순간이 넘치면 곡 전체를 그만큼 줄여서, 악기를 더하면 음원이 갑자기 작아졌다
        (2026-12-02 수호: 「음원으로 듣다가 음원+악기로 하면 갑자기 음원 볼륨이 줄어드는 문제」).
        이제는 넘치는 그 순간 앞뒤만 살짝 누른다(앞뒤로 훑는 피크 리미터: 미리 0.005초, 풀림 0.12초). 나머지 부분의 음원 크기는 「음원만」과 같다. */
-    const n = audioL.length;
     const hasSynth = !!synthL && synthGain > 0;
+    const nA = audioL.length, n = Math.max(nA, hasSynth ? synthL.length : 0);   // 악기 소리가 음원보다 길면 그만큼 늘린다(뒤는 악기만)
     const gA = audioGain, gS = hasSynth ? synthGain : 0, CEIL = 0.97;
     const env = new Float32Array(n);
-    for (let i = 0; i < n; i++) { let l = audioL[i] * gA, r = audioR[i] * gA; if (hasSynth) { l += synthL[i] * gS; r += synthR[i] * gS; } env[i] = Math.max(l < 0 ? -l : l, r < 0 ? -r : r); }
+    for (let i = 0; i < n; i++) { let l = i < nA ? audioL[i] * gA : 0, r = i < nA ? audioR[i] * gA : 0; if (hasSynth) { l += (synthL[i] || 0) * gS; r += (synthR[i] || 0) * gS; } env[i] = Math.max(l < 0 ? -l : l, r < 0 ? -r : r); }
     const rel = Math.exp(-1 / (0.12 * sampleRate)), att = Math.exp(-1 / (0.005 * sampleRate));
     let e = 0; for (let i = 0; i < n; i++) { e = Math.max(env[i], e * rel); env[i] = e; }           // 뒤로 풀림
     e = 0; for (let i = n - 1; i >= 0; i--) { e = Math.max(env[i], e * att); env[i] = e; }        // 앞으로 미리(넘치기 직전부터 부드럽게)
@@ -1794,8 +1794,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     w(36, 'data'); v.setUint32(40, dataBytes, true);
     const pcm = new Int16Array(buf, 44, n * 2);
     for (let i = 0, j = 0; i < n; i++, j += 2) {
-      let l = audioL[i] * gA, r = audioR[i] * gA;
-      if (hasSynth) { l += synthL[i] * gS; r += synthR[i] * gS; }
+      let l = i < nA ? audioL[i] * gA : 0, r = i < nA ? audioR[i] * gA : 0;
+      if (hasSynth) { l += (synthL[i] || 0) * gS; r += (synthR[i] || 0) * gS; }
       const g = env[i] > CEIL ? CEIL / env[i] : 1; l *= g; r *= g;
       l = l > 1 ? 1 : l < -1 ? -1 : l;
       r = r > 1 ? 1 : r < -1 ? -1 : r;
@@ -9956,7 +9956,8 @@ const GPV_BOOST = (() => {
       opts.trackVolume.set(t.playbackInfo.secondaryChannel, v);
     });
     const exporter = api.uiFacade.createWorkerAudioExporter(null);
-    const n = S.decoded.length;
+    /* 악보가 음원보다 길면(또는 맞춘 자리가 음원 끝을 넘으면) 그 뒤의 악기 소리도 만든다 — 전에는 음원 길이에서 잘려, 끝부분 마디에서 재생하면 소리가 안 났다 (2026-12-02 수호: 99마디 「재생이 안 돼」) */
+    let n = S.decoded.length; try { const endMs = model.tickToAudio(endTick); if (isFinite(endMs) && endMs > 0) n = Math.max(n, Math.min(Math.ceil((endMs / 1000 + 1.5) * SR), SR * 60 * 20)); } catch (e) { /* 무시 */ }
     const sL = new Float32Array(n), sR = new Float32Array(n);
     const placer = Core.createWarpPlacer(sL, sR, SR, model.tickToAudio);
     try {

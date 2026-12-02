@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:36">
+  <meta name="sooho-upgrade" content="2026-12-02 19:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12147,7 +12147,7 @@ const GPV_BOOST = (() => {
       // 타브 마디마다 맨 아래 줄의 화면 높이 (수정 모드가 쓰는 마디 상자 NE.barsB 의 y1)
       const tabLines = []; try { const sc0 = neScale(); (NE.barsB || []).forEach(T => { if (T.kind !== 'tab' || T.y1 == null) return; tabLines.push({ x0: sc0.r.left + T.x * sc0.k, x1: sc0.r.left + (T.x + T.w) * sc0.k, y: sc0.r.top + (T.y1 + neDy(T) + (NE.boxH || 12) * 0.5) * sc0.k }); /* 줄에 걸친 숫자 아래끝까지 */ }); } catch (e) { /* 무시 */ }
       const g0 = document.createElement('canvas').getContext('2d'), mulS = saveMul('solfa');
-      solfas.forEach(t => { const B = t.box; if (!B || B.width <= 1) return; g0.font = t.fpre + t.fs + 'px ' + t.ffam; const wm = g0.measureText(t.str).width, r = wm > 0.5 ? B.width / wm : 1;
+      solfas.forEach(t => { const B = t.box; if (!B || B.width <= 1) return; const r = 1;
         const fs = t.fs * (r > 0.25 && r < 4 ? r : 1) * mulS; let cy = B.top + B.height / 2;
         // 맨 아래 타브 줄(1번 줄) 바로 밑에 계이름 윗선을 맞춘다 (2026-12-02 수호: 「계이름을 젤 아랫칸 타브줄에 맞춰봐」「안맞아」)
         const cx = B.left + B.width / 2; let line = null;
@@ -12178,11 +12178,13 @@ const GPV_BOOST = (() => {
           /* 화면에 실제로 보이는 글자 상자(크기·자리)에 맞춰 쓴다 — 글자 크기를 바꾸는 여러 설정(계이름 크기 등)이 어떻게 겹쳐도 화면과 같게
              (2026-12-02 수호: 화면보다 계이름이 작게 저장됨 「최대한 비슷하게 저장 되도록」) */
           const B = t.box;
-          if (B && B.width > 1 && B.height > 1 && Math.abs(t.m.b) < 1e-6 && Math.abs(t.m.c) < 1e-6) {
+          // 타브 숫자·X·제목 같은 보통 글자는 화면이 그린 그대로(글자 자리·기준선·글자 간격) — 계이름·♯·코드·가사만 상자 기준으로 옮기거나 키운다
+          // (2026-12-02 수호: 「x 글자가 이상하고 10,12가 커」 — 상자 폭으로 크기를 다시 재다가 좁혀 쓴 두 자리 숫자를 키웠음)
+          if (t.kind && B && B.width > 1 && B.height > 1 && Math.abs(t.m.b) < 1e-6 && Math.abs(t.m.c) < 1e-6) {
             g.save(); g.setTransform(f, 0, 0, f, -oX * f, -top * f);
             g.font = t.fpre + t.fs + 'px ' + t.ffam;
             try { if (t.ls && t.ls !== 'normal') g.letterSpacing = t.ls; } catch (e) { /* 무시 */ }
-            const wm = g.measureText(t.str).width, r = wm > 0.5 ? B.width / wm : 1;   // 화면 좌표(배율 f 를 곱해 종이로)
+            const r = 1;   // 글자 크기는 화면 글꼴 크기 그대로 (보이지 않는 표시 글자를 뺀 뒤로는 폭 비율 보정이 필요 없음)
             const mul = t.kind === 'solfa' || t.kind === 'acc' ? saveMul('solfa') : t.kind === 'chord' ? saveMul('chord') : 1;   // 저장 크기 (미리보기에서 조절)
             const fs = t.fs * (r > 0.25 && r < 4 ? r : 1) * mul;
             g.font = t.fpre + fs.toFixed(2) + 'px ' + t.ffam;

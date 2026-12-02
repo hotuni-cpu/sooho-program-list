@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 12:14">
+  <meta name="sooho-upgrade" content="2026-12-02 12:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7965,7 +7965,7 @@ const GPV_BOOST = (() => {
   const NE_MAX = 24;
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
   function neMode(on) {
-    NE.on = !!on;
+    NE.on = !!on; NE.autoOn = false;
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
     void t;   // 글자는 그대로 둔다(길이가 바뀌면 위쪽 줄이 밀려 악보가 움직임). 켜짐은 색으로 보여 줌
@@ -8022,6 +8022,13 @@ const GPV_BOOST = (() => {
   const neDy = o => (o && o.sys && o.sys.dy) || 0;
   /* 누른 자리가 무엇인지: 숫자·음표 / 빈 박(타브의 어느 줄) / 박자표 / 가사 줄 / 아무것도 아님
      돌려주는 것: { note, kind } | { beat, str, kind } | { ts: 마디 } | { lyric: 마디 } | null */
+  /* PC: 수정 모드가 꺼져 있어도 타브 숫자를 정확히(숫자 상자 안) 누르면 바로 수정 모드로 (2026-12-02 수호: 「PC 모드에서는 정확하게 타브 숫자를 클릭하면 수정 모드로 들어가」) */
+  function neExactTab(clientX, clientY) {
+    if (S.mode === 'doc' || !NE.boxes.length) return null;
+    const sc = neScale(), x = (clientX - sc.r.left) / sc.k, y = (clientY - sc.r.top) / sc.k;
+    for (const b of NE.boxes) { if (b.kind !== 'tab') continue; const by = b.y + neDy(b), m = 2; if (x >= b.x - m && x <= b.x + b.w + m && y >= by - m && y <= by + b.h + m) return b.note; }
+    return null;
+  }
   function neHit(clientX, clientY, withKind) {
     if (S.mode === 'doc' || !NE.boxes.length && !(NE.bb && NE.bb.length)) return null;
     const sc = neScale(), x = (clientX - sc.r.left) / sc.k, y = (clientY - sc.r.top) / sc.k;
@@ -8279,6 +8286,8 @@ const GPV_BOOST = (() => {
   }
   function neSelect(n, kind) {
     neMultiClear();
+    /* 숫자를 눌러 저절로 들어온 수정 모드는 다 고치고 닫으면(닫기·Esc·빈 곳·저장) 바로 재생 모드로 (2026-12-02 수호: 「고치고 나면 바로 재생 모드로 전환」) */
+    if (!n && NE.autoOn && NE.on) { NE.autoOn = false; neMode(false); return; }
     if (n && !neEditable(n)) n = null;
     if (n) { NE.at = { bi: n.beat.voice.bar.index, bx: n.beat.index, str: n.string }; NE.kind = kind || 'tab'; }
     else { NE.at = null; NE.kind = 'tab'; }
@@ -9359,6 +9368,10 @@ const GPV_BOOST = (() => {
           else if (hit && hit.lyric != null) { if (NE.at) neSelect(null); lyOpen(hit.lyric); }
           else { if (NE.at) neSelect(null); lyClose(); }
           return;
+        }
+        if (e.pointerType === 'mouse' && window.GPV_PHONE && window.GPV_PHONE.type === 'pc' && !S.playing) {
+          const xn = neExactTab(e.clientX, e.clientY);
+          if (xn && neEditable(xn)) { if (S.playing) togglePlay(); neMode(true); NE.autoOn = true; lyClose(); neSelect(xn, 'tab'); return; }
         }
         if (e.__dblTap) return;
         const bar = hitTestBar(e.clientX, e.clientY);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 14:07">
+  <meta name="sooho-upgrade" content="2026-12-02 14:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8000,7 +8000,7 @@ const GPV_BOOST = (() => {
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
     void t;   // 글자는 그대로 둔다(길이가 바뀌면 위쪽 줄이 밀려 악보가 움직임). 켜짐은 색으로 보여 줌
     if (!NE.on) { if (NE.pending) neRender(); neSelect(null); lyClose(); if (NE.dirty) toast('수정 모드를 껐어요. 고친 것은 아직 저장하지 않았어요 — 다시 켜서 저장을 누르세요.', 4500); }
-    else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } toast('수정 모드예요. 타브의 숫자나 빈 자리를 누르면 그 박을 고쳐요(숫자·길이 +−·쉼표 R·붙임줄 L). 가사는 가사 줄을 누르세요.', 5000); }
+    else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } /* 안내 자막은 띄우지 않는다 (2026-12-02 수호: 「수정 모드 안내 자막 열지 마」) */ }
     try { neBadDraw(); } catch (e) { /* 무시 */ }
   }
   function nePath(n) { const bt = n.beat, v = bt.voice, bar = v.bar, st = bar.staff; return [st.track.index, st.index, bar.index, v.index, bt.index, n.string].join('.'); }
@@ -8114,6 +8114,21 @@ const GPV_BOOST = (() => {
       return { have, want, ok: skip || Math.abs(have - want) < 1 }; } catch (e) { return { have: 0, want: 0, ok: true }; }
   }
   const neBeats = t => { const v = t / 960; return (Math.round(v * 100) / 100).toString(); };
+  /* 떠 있는 입력창 위에서 휠·손가락으로 밀어도 뒤의 악보가 위아래로 움직이게 (2026-12-02 수호: 「수정 모드에서 위아래로 스크롤이 안 되는 오류」 — 창이 악보를 크게 덮고 있었다)
+   * 창 안에 스크롤할 것이 남아 있으면 창이 먼저 움직이고, 끝이면 악보로 넘긴다. 입력칸·게이지 위에서는 손대지 않는다. */
+  function padScrollThrough(p) {
+    const st = () => el.stage;
+    const canSelf = (dy) => p.scrollHeight > p.clientHeight + 1 && (dy > 0 ? p.scrollTop + p.clientHeight < p.scrollHeight - 1 : p.scrollTop > 0);
+    p.addEventListener('wheel', e => { if (e.ctrlKey) return; const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; if (canSelf(dy)) return; e.preventDefault(); st().scrollTop += dy; }, { passive: false });
+    let t0 = null;
+    p.addEventListener('touchstart', e => { const tg = e.target; if (e.touches.length !== 1 || (tg && tg.closest && tg.closest('input,textarea,select'))) { t0 = null; return; } t0 = { y: e.touches[0].clientY, x: e.touches[0].clientX, on: false }; }, { passive: true });
+    p.addEventListener('touchmove', e => {
+      if (!t0 || e.touches.length !== 1) return; const y = e.touches[0].clientY, dy = t0.y - y;
+      if (!t0.on) { if (Math.abs(dy) < 8 || Math.abs(dy) < Math.abs(e.touches[0].clientX - t0.x)) return; if (canSelf(dy)) { t0 = null; return; } t0.on = true; }
+      e.preventDefault(); st().scrollTop += dy; t0.y = y;
+    }, { passive: false });
+    p.addEventListener('touchend', () => { t0 = null; }, { passive: true });
+  }
   function nePadBuild() {
     if (NE.pad) return;
     const st = document.createElement('style');
@@ -8145,7 +8160,7 @@ const GPV_BOOST = (() => {
       '<div class="ne-len" id="neLen" aria-live="polite"></div>' +
       '<div class="ne-row"><button type="button" class="ne-wide" data-a="undo" title="되돌리기 (Z)">↶ 되돌리기</button><button type="button" class="ne-wide" data-a="redo" id="neRedo" title="다시 하기 — 되돌린 것을 다시 (Y)">↷ 다시</button><button type="button" class="ne-wide" data-a="fix" id="neFix" title="인식이 틀린 것을 바로잡은 것 — 기록에 남겨 다음 인식이 배워요">🛠 오류 수정</button><button type="button" class="ne-wide ne-save" data-a="save" id="neSave" title="편곡(내가 바꾼 것)으로 저장">💾 저장</button><button type="button" class="ne-wide" data-a="close">✕ 닫기</button></div>';
     document.body.appendChild(p); NE.pad = p;
-    p.addEventListener('pointerdown', e => e.stopPropagation());
+    p.addEventListener('pointerdown', e => e.stopPropagation()); padScrollThrough(p);
     // 패드 맨 윗줄(설명 글)을 잡고 끌면 옮길 수 있다 (악보를 가릴 때)
     const grip = p.querySelector('.ne-info'); grip.style.cursor = 'move'; grip.style.touchAction = 'none'; let dr = null;
     grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } });
@@ -8934,7 +8949,7 @@ const GPV_BOOST = (() => {
       '<span class="ly-t" style="margin-left:8px">색</span>' + cols.map(c => '<button type="button" class="ly-sw" data-c="' + c + '" style="background:' + c + '" aria-label="가사 색 ' + c + '"></button>').join('') + '<input type="color" id="lyColorIn" aria-label="가사 색 직접 고르기"></div>' +
       '<div class="ly-row" style="justify-content:center"><button type="button" data-a="lyundo" title="되돌리기 (Z)">↶</button><button type="button" data-a="lyredo" title="다시 하기 (Y)">↷</button><button type="button" data-a="fix" title="인식이 틀린 가사를 바로잡은 것 — 기록에 남겨 다음 인식이 배워요">🛠 오류 수정</button><button type="button" class="ly-save" data-a="save" id="lySave">💾 저장</button><button type="button" data-a="close">✕ 닫기</button></div>';
     document.body.appendChild(p); LY.pad = p;
-    p.addEventListener('pointerdown', e => e.stopPropagation());
+    padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
     const txt = p.querySelector('#lyText');
     txt.addEventListener('focus', () => { try { padKb(); } catch (e) { /* 무시 */ } });
     txt.addEventListener('input', () => { if (LY.bar == null) return; lySet(LY.bar, lyGet(LY.bar).a, txt.value); lyRefresh(true); });
@@ -9357,7 +9372,7 @@ const GPV_BOOST = (() => {
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
         '<div id="auxStem" hidden></div><div class="r" style="justify-content:flex-end"><button type="button" data-a="x" class="ax">✕ 닫기</button></div>';
       document.body.appendChild(p); AUX.pad = p;
-      p.addEventListener('pointerdown', e => e.stopPropagation());
+      padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 18:34">
+  <meta name="sooho-upgrade" content="2026-12-02 18:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12095,7 +12095,8 @@ const GPV_BOOST = (() => {
         let str = t.textContent || ''; if (!/pre/.test(cs.whiteSpace)) str = str.replace(/\s+/g, ' ').trim(); if (!str) return;
         const m = t.getScreenCTM(); if (!m) return;
         const xs = t.x && t.x.baseVal, ys = t.y && t.y.baseVal;
-        texts.push({ str, m, x: xs && xs.numberOfItems ? xs.getItem(0).value : 0, y: ys && ys.numberOfItems ? ys.getItem(0).value : 0,
+        texts.push({ str, m, x: xs && xs.numberOfItems ? xs.getItem(0).value : 0, y: ys && ys.numberOfItems ? ys.getItem(0).value : 0, box: t.getBoundingClientRect(),
+          fs: parseFloat(cs.fontSize) || 12, fpre: cs.fontStyle + ' ' + cs.fontWeight + ' ', ffam: cs.fontFamily,
           font: cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily, fill: cs.fill, alpha: (+cs.opacity || 1) * (cs.fillOpacity === '' ? 1 : +cs.fillOpacity),
           align: cs.textAnchor === 'middle' ? 'center' : cs.textAnchor === 'end' ? 'right' : 'left',
           base: /hanging/.test(cs.dominantBaseline) ? 'hanging' : /ideographic/.test(cs.dominantBaseline) ? 'ideographic' : /central|middle/.test(cs.dominantBaseline) ? 'middle' : 'alphabetic', ls: cs.letterSpacing });
@@ -12128,6 +12129,20 @@ const GPV_BOOST = (() => {
         if (L.r.bottom < top || L.r.top > bot) return;
         g.drawImage(L.src, (L.r.left - oX) * f, (L.r.top - top) * f, L.r.width * f, L.r.height * f);
         L.texts.forEach(t => {
+          /* 화면에 실제로 보이는 글자 상자(크기·자리)에 맞춰 쓴다 — 글자 크기를 바꾸는 여러 설정(계이름 크기 등)이 어떻게 겹쳐도 화면과 같게
+             (2026-12-02 수호: 화면보다 계이름이 작게 저장됨 「최대한 비슷하게 저장 되도록」) */
+          const B = t.box;
+          if (B && B.width > 1 && B.height > 1 && Math.abs(t.m.b) < 1e-6 && Math.abs(t.m.c) < 1e-6) {
+            g.save(); g.setTransform(f, 0, 0, f, -oX * f, -top * f);
+            g.font = t.fpre + t.fs + 'px ' + t.ffam;
+            try { if (t.ls && t.ls !== 'normal') g.letterSpacing = t.ls; } catch (e) { /* 무시 */ }
+            const wm = g.measureText(t.str).width, r = wm > 0.5 ? B.width / wm : 1;   // 화면 좌표(배율 f 를 곱해 종이로)
+            const fs = t.fs * (r > 0.25 && r < 4 ? r : 1);
+            g.font = t.fpre + fs.toFixed(2) + 'px ' + t.ffam;
+            g.fillStyle = t.fill; g.globalAlpha = t.alpha; g.textAlign = 'left'; g.textBaseline = 'middle';
+            g.fillText(t.str, B.left, B.top + B.height / 2); g.restore();
+            return;
+          }
           g.save(); g.setTransform(f, 0, 0, f, -oX * f, -top * f); g.transform(t.m.a, t.m.b, t.m.c, t.m.d, t.m.e, t.m.f);
           g.font = t.font; g.fillStyle = t.fill; g.globalAlpha = t.alpha; g.textAlign = t.align; g.textBaseline = t.base;
           try { if (t.ls && t.ls !== 'normal') g.letterSpacing = t.ls; } catch (e) { /* 무시 */ }

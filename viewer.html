@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 14:18">
+  <meta name="sooho-upgrade" content="2026-12-02 14:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1771,22 +1771,17 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   /* Mix the decoded audio track with the placed synth render straight into a
    * 16-bit stereo WAV (two passes: peak, then write) without extra float buffers. */
   function mixToWav(audioL, audioR, synthL, synthR, audioGain, synthGain, sampleRate, boost) {
-    const B = boost && boost > 1 ? boost : 1;
-    const tB = Math.tanh(B);
-    const soft = x => (B > 1 ? Math.tanh(x * B) / tB : x);
+    /* 음원 + 악기 합치기. 예전에는 곡 전체에서 가장 큰 한 순간이 넘치면 곡 전체를 그만큼 줄여서, 악기를 더하면 음원이 갑자기 작아졌다
+       (2026-12-02 수호: 「음원으로 듣다가 음원+악기로 하면 갑자기 음원 볼륨이 줄어드는 문제」).
+       이제는 넘치는 그 순간 앞뒤만 살짝 누른다(앞뒤로 훑는 피크 리미터: 미리 0.005초, 풀림 0.12초). 나머지 부분의 음원 크기는 「음원만」과 같다. */
     const n = audioL.length;
     const hasSynth = !!synthL && synthGain > 0;
-    let peak = 0;
-    for (let i = 0; i < n; i++) {
-      let l = audioL[i] * audioGain, r = audioR[i] * audioGain;
-      if (hasSynth) { l += synthL[i] * synthGain; r += synthR[i] * synthGain; }
-      if (l < 0) l = -l;
-      if (r < 0) r = -r;
-      if (l > peak) peak = l;
-      if (r > peak) peak = r;
-    }
-    const norm = B > 1 ? (peak > 0 ? 0.98 / peak : 1) : (peak > 0.98 ? 0.98 / peak : 1);
-    const gA = audioGain * norm, gS = synthGain * norm;
+    const gA = audioGain, gS = hasSynth ? synthGain : 0, CEIL = 0.97;
+    const env = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let l = audioL[i] * gA, r = audioR[i] * gA; if (hasSynth) { l += synthL[i] * gS; r += synthR[i] * gS; } env[i] = Math.max(l < 0 ? -l : l, r < 0 ? -r : r); }
+    const rel = Math.exp(-1 / (0.12 * sampleRate)), att = Math.exp(-1 / (0.005 * sampleRate));
+    let e = 0; for (let i = 0; i < n; i++) { e = Math.max(env[i], e * rel); env[i] = e; }           // 뒤로 풀림
+    e = 0; for (let i = n - 1; i >= 0; i--) { e = Math.max(env[i], e * att); env[i] = e; }        // 앞으로 미리(넘치기 직전부터 부드럽게)
     const dataBytes = n * 4;
     const buf = new ArrayBuffer(44 + dataBytes);
     const v = new DataView(buf);
@@ -1800,7 +1795,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     for (let i = 0, j = 0; i < n; i++, j += 2) {
       let l = audioL[i] * gA, r = audioR[i] * gA;
       if (hasSynth) { l += synthL[i] * gS; r += synthR[i] * gS; }
-      l = soft(l); r = soft(r);
+      const g = env[i] > CEIL ? CEIL / env[i] : 1; l *= g; r *= g;
       l = l > 1 ? 1 : l < -1 ? -1 : l;
       r = r > 1 ? 1 : r < -1 ? -1 : r;
       pcm[j] = l < 0 ? l * 32768 : l * 32767;

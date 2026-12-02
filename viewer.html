@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:11">
+  <meta name="sooho-upgrade" content="2026-12-02 19:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12071,11 +12071,13 @@ const GPV_BOOST = (() => {
   }
   /* 저장할 때 글자 크기 배율 (2026-12-02 수호: 「저장쪽 계이름은 3배크기로, 멜로디는 2배크기로」「계이름 3배 코드 2배만 바꿔」「코드크기 25% 작게 계이름 40% 작게하면서 위치는 가사 바로위에」) — 이 기기에 기억 (gpv.saveMul2.*)
      계이름 180% · 코드 150% · 줄 앞 TAB 글자 110%(「tab숫자 10% 키우고」「TAB 글자 말이야 앞에 써있는」). 계이름은 가사가 있으면 가사 줄 바로 위에 놓는다. */
-  const SAVE_MUL_DEF = { solfa: 1.8, chord: 1.5, tabclef: 1.1 };
-  function saveMul(k) { try { const v = +localStorage.getItem('gpv.saveMul2.' + k); if (v >= 0.5 && v <= 5) return v; } catch (e) { /* 무시 */ } return SAVE_MUL_DEF[k] || 1; }
-  function saveMulSet(k, v) { try { localStorage.setItem('gpv.saveMul2.' + k, String(Math.round(Math.max(0.5, Math.min(5, v)) * 100) / 100)); } catch (e) { /* 무시 */ } }
+  const SAVE_MUL_DEF = { solfa: 1, chord: 1.5, tabclef: 1.1 };
+  /* 계이름은 열쇠를 새로(gpv.saveMul3.solfa): 그동안 계이름이 보이지 않는 표시 글자 때문에 아주 작게 그려져 180% 로 맞췄는데, 고친 뒤에는 100% 가 화면과 같은 크기 */
+  const saveKey = k => (k === 'solfa' ? 'gpv.saveMul3.' : 'gpv.saveMul2.') + k;
+  function saveMul(k) { try { const v = +localStorage.getItem(saveKey(k)); if (v >= 0.5 && v <= 5) return v; } catch (e) { /* 무시 */ } return SAVE_MUL_DEF[k] || 1; }
+  function saveMulSet(k, v) { try { localStorage.setItem(saveKey(k), String(Math.round(Math.max(0.5, Math.min(5, v)) * 100) / 100)); } catch (e) { /* 무시 */ } }
   // 계이름 위아래 옮김 (글자 높이 배율, 0 = 화면의 계이름 윗선 = 맨 아래 타브 줄 바로 밑, + 는 아래로)
-  function saveGap() { try { const v = localStorage.getItem('gpv.saveSolfaDy'); if (v != null && +v >= -2 && +v <= 2) return +v; } catch (e) { /* 무시 */ } return 0; }
+  function saveGap() { try { const v = localStorage.getItem('gpv.saveSolfaDy2'); if (v != null && +v >= -2 && +v <= 2) return +v; } catch (e) { /* 무시 */ } return 0; }
   let SAVE_FONT_CSS = null;
   function musicFontCss() {
     if (SAVE_FONT_CSS != null) return SAVE_FONT_CSS;
@@ -12103,7 +12105,9 @@ const GPV_BOOST = (() => {
         let str = t.textContent || ''; if (!/pre/.test(cs.whiteSpace)) str = str.replace(/\s+/g, ' ').trim(); if (!str) return;
         const m = t.getScreenCTM(); if (!m) return;
         const xs = t.x && t.x.baseVal, ys = t.y && t.y.baseVal;
-        const kind = t.dataset.gpvAcc ? 'acc' : str.charAt(0) === SOLFA_MARK ? 'solfa' : (/GpvChord/.test(cs.fontFamily) || t.dataset.chs) ? 'chord' : str.charAt(0) === LY_MARK ? 'lyric' : '';
+        const kind = t.dataset.gpvAcc ? 'acc' : str.charAt(0) === SOLFA_MARK ? 'solfa' : (/GpvChord/.test(cs.fontFamily) || t.dataset.chs) ? 'chord' : (str.charAt(0) === LY_MARK || t.dataset.ly) ? 'lyric' : '';
+        str = str.replace(/[\u200b-\u200f\u2060-\u2064\ufeff]/g, '');   // 보이지 않는 표시 글자(계이름·가사 표시)가 섞이면 캔버스가 글자를 아주 작게 그린다 — 빼고 쓴다
+        if (!str) return;
         texts.push({ kind, str, m, x: xs && xs.numberOfItems ? xs.getItem(0).value : 0, y: ys && ys.numberOfItems ? ys.getItem(0).value : 0, box: t.getBoundingClientRect(),
           fs: parseFloat(cs.fontSize) || 12, fpre: cs.fontStyle + ' ' + cs.fontWeight + ' ', ffam: cs.fontFamily,
           font: cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily, fill: cs.fill, alpha: (+cs.opacity || 1) * (cs.fillOpacity === '' ? 1 : +cs.fillOpacity),
@@ -12149,7 +12153,17 @@ const GPV_BOOST = (() => {
         const cx = B.left + B.width / 2; let line = null;
         tabLines.forEach(T => { if (cx >= T.x0 - 2 && cx <= T.x1 + 2 && T.y <= B.top + B.height && (line == null || T.y > line)) line = T.y; });
         cy = (line != null ? line + fs * 0.06 : B.top) + fs * (0.5 + saveGap());
-        t._cy = cy; t._fs = fs; }); }
+        t._cy = cy; t._fs = fs; });
+      /* 가사 줄이 커진 계이름과 겹치면 그 줄을 통째로 아래로 내린다 (2026-12-02 수호: 「가사가 … 점점 가까워지고」) */
+      const lys = []; layers.forEach(L => L.texts.forEach(t => { if (t.kind === 'lyric' && t.box && t.box.height > 1) lys.push(t); }));
+      lys.sort((a, b) => a.box.top - b.box.top);
+      const groups = []; lys.forEach(t => { const g = groups[groups.length - 1]; if (g && Math.abs(t.box.top - g.top) <= 3) g.items.push(t); else groups.push({ top: t.box.top, items: [t] }); });
+      groups.forEach(g => {
+        const x0 = Math.min(...g.items.map(t => t.box.left)) - 40, x1 = Math.max(...g.items.map(t => t.box.right)) + 40;
+        let need = -1e9; solfas.forEach(o => { if (o._cy == null || !o.box) return; const ox = o.box.left + o.box.width / 2; if (ox < x0 || ox > x1) return; if (o.box.top > g.top || o.box.top < g.top - 200 * k) return; need = Math.max(need, o._cy + o._fs * 0.62); });
+        const dy = need > -1e8 ? Math.max(0, need + 2 - g.top) : 0;
+        if (dy > 0) g.items.forEach(t => { t._dy = dy; });
+      }); }
     const pages = S.pages.map(pg => {
       const c = document.createElement('canvas'); c.width = Math.round(W * sc); c.height = Math.round(pg.height * sc);
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
@@ -12170,15 +12184,15 @@ const GPV_BOOST = (() => {
             const fs = t.fs * (r > 0.25 && r < 4 ? r : 1) * mul;
             g.font = t.fpre + fs.toFixed(2) + 'px ' + t.ffam;
             g.fillStyle = t.fill; g.globalAlpha = t.alpha; g.textBaseline = 'middle';
-            let cy = B.top + B.height / 2;
+            let cy = B.top + B.height / 2 + (t._dy || 0);
             if (t.kind === 'solfa' && t._cy != null) cy = t._cy;
             if (t.kind === 'acc') {   // ♯·♭ 은 바로 아래 계이름을 따라 그 위에
               const cx = B.left + B.width / 2; let best = null, bd = 1e9;
               (L.solfas || L.texts).forEach(o => { if (o.kind !== 'solfa' || o._cy == null) return; const ox = o.box.left + o.box.width / 2, dx = Math.abs(ox - cx), dy = o.box.top - B.top; if (dx < o.box.width && dy > -5 && dy < 60 * k && dx + dy < bd) { bd = dx + dy; best = o; } });
-              if (best) cy = best._cy - best._fs * 0.78;
+              if (best) cy = best._cy - best._fs * 0.5 - fs * 0.42;   // 계이름 글자 윗선 바로 위에 ♯ 가 걸치지 않게
             }
-            if (mul !== 1 || cy !== B.top + B.height / 2) { g.textAlign = 'center'; g.fillText(t.str, B.left + B.width / 2, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
-            else { g.textAlign = 'left'; g.fillText(t.str, B.left, B.top + B.height / 2); }
+            if (mul !== 1 || t.kind === 'solfa' || t.kind === 'acc') { g.textAlign = 'center'; g.fillText(t.str, B.left + B.width / 2, cy); }   // 키울 때는 원래 글자 가운데를 중심으로
+            else { g.textAlign = 'left'; g.fillText(t.str, B.left, cy); }   // 가사는 계이름과 겹치면 내려간 자리(_dy)
             g.restore();
             return;
           }
@@ -12228,7 +12242,7 @@ const GPV_BOOST = (() => {
       v.querySelector('.x').addEventListener('click', () => { v.hidden = true; v.querySelector('.bd').replaceChildren(); });
       v.querySelectorAll('.mz button').forEach(b => b.addEventListener('click', () => {
         const z = b.parentNode;
-        if (z.dataset.g) { try { localStorage.setItem('gpv.saveSolfaDy', String(Math.round(Math.max(-2, Math.min(2, saveGap() - +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
+        if (z.dataset.g) { try { localStorage.setItem('gpv.saveSolfaDy2', String(Math.round(Math.max(-2, Math.min(2, saveGap() - +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
         else saveMulSet(z.dataset.k, saveMul(z.dataset.k) + +b.dataset.d);
         v.querySelector('.t').firstChild.textContent = '미리보기 · 다시 그리는 중…';
         if (v._kind) saveAs(v._kind);

@@ -12101,6 +12101,7 @@ const GPV_BOOST = (() => {
         const cs = getComputedStyle(t);
         if (/alphaTab/i.test(cs.fontFamily)) {                 // 음악 기호는 svg 그림 쪽에서 — 화면 CSS 가 없는 그림이라 글꼴을 글자에 직접 적어 준다
           if (ct[i]) { ct[i].style.fontFamily = 'alphaTab'; ct[i].style.fontSize = cs.fontSize; ct[i].style.fontStyle = cs.fontStyle; ct[i].style.fontWeight = cs.fontWeight; if (cs.fill && cs.fill !== 'none') ct[i].style.fill = cs.fill; }
+          if (ct[i] && /^[\uE080-\uE09F\s]+$/.test(t.textContent || '')) { ct[i].remove(); return; }   // 박자표(4/4 등) 숫자는 저장 그림에서 뺌 (2026-12-02 수호: 「4/4박자 빼라」)
           if (ct[i] && /[\uE06D\uE06E]/.test(t.textContent || '')) { const tk = saveMul('tabclef'); if (tk !== 1) { ct[i].style.transformBox = 'fill-box'; ct[i].style.transformOrigin = 'left center'; ct[i].style.transform = 'scale(' + tk + ')'; } }   // 줄 앞 TAB 글자
           return;
         }

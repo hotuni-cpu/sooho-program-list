@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 14:38">
+  <meta name="sooho-upgrade" content="2026-12-02 15:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6525,7 +6525,7 @@ const GPV_BOOST = (() => {
     }));
     // 기타프로 흐르기: 직접 스크롤하면 잠깐 자동 따라가기를 멈춘다
     const holdScore = () => {
-      if (S.mode !== 'doc' && S.playing && isFlow()) S.userScrollUntil = performance.now() + 2500;
+      if (S.mode !== 'doc' && S.playing && isFlow()) { S.userScrollUntil = performance.now() + 2500; S.userAheadT = performance.now(); }
       if (!S.playing) S.flowGoal = null;
     };
     el.stage.addEventListener('touchstart', () => { if (!S.playing) S.flowGoal = null; }, { passive: true });
@@ -7637,6 +7637,11 @@ const GPV_BOOST = (() => {
     const sys = systemForTick(tick);
     if (sys) S.flowGoal = flowTarget(sys, sysProgress(sys, tick));
     const st = el.stage;
+    /* 손으로 아래(앞쪽 악보)를 내려 봤으면, 연주가 그 화면까지 올 때까지 끌어올리지 않는다 (최대 20초) — 2026-12-02 수호: 「마우스 휠로 스크롤하는데 악보가 올라갔다 내려갔다만 하고 안 내려가」 */
+    if (S.userAheadT) {
+      if (st.scrollTop > S.flowGoal + 8 && now - S.userAheadT < 20000) { flowY = null; flowRaf = requestAnimationFrame(flowStep); return; }
+      S.userAheadT = 0;
+    }
     if (flowY == null || Math.abs(flowY - st.scrollTop) > 3) flowY = st.scrollTop;   // 손으로 움직였으면 거기서부터
     const dt = Math.min(64, now - (flowT || now)) || 16;
     flowT = now;
@@ -7832,7 +7837,10 @@ const GPV_BOOST = (() => {
     if (!S.playing && NE.on) { const had = NE.pending; neMode(false); if (had) { NE.playAfter = true; return; } }
     // 숫자를 고친 직후면 고친 소리로 다시 만든 뒤에 연주한다
     if (!S.playing && NE.pending) { NE.playAfter = true; neRender(); return; }
-    if (!S.playing && S.pendingSeek && !S.pendingSeek.play && S.mode !== 'doc') { NE.playAfter = true; return; }   // 다시 그리는 중이면 준비가 끝나는 대로 저절로 재생
+    if (!S.playing && S.pendingSeek && !S.pendingSeek.play && S.mode !== 'doc') {   // 다시 그리는 중이면 준비가 끝나는 대로 저절로 재생. 이미 준비됐으면 남은 자리 맞추기를 지금 하고 그대로 재생
+      if (S.api && S.api.isReadyForPlayback && S.layoutReady && !NE.pending) { const ps = S.pendingSeek; S.pendingSeek = null; try { S.api.tickPosition = ps.tick; } catch (e) { /* 무시 */ } }
+      else { NE.playAfter = true; try { tryPendingSeek(); } catch (e) { /* 무시 */ } return; }
+    }
     if (endTimer && !S.playing && !CLK.silent) {   // 곡이 끝난 뒤 다시 재생하면 처음부터
       cancelReturnToStart();
       const es0 = entries();
@@ -7843,7 +7851,7 @@ const GPV_BOOST = (() => {
       else { startLoopIfArmed(); silentStart(S.lastTick); }
       return;
     }
-    if (metCancelCount()) return;   // 카운트인 도중에 다시 누르면 취소
+    if (MET.counting) { metCancelCount(); if (ready()) { try { S.api.play(); } catch (e) { /* 무시 */ } } return; }   // 카운트인 도중에 누르면 세기를 건너뛰고 바로 재생 (2026-12-02 수호: 「반복 구간 정한 뒤 스페이스 눌렀는데 재생이 안 될 때」 — 전에는 취소되어 아무것도 안 났다)
     if (!ready()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     if (!S.playing) startLoopIfArmed();
     if (!S.playing && S.countIn && metOwn() && ciWanted() && metCountIn()) return;
@@ -8468,6 +8476,12 @@ const GPV_BOOST = (() => {
     notesOf(prev).forEach(n => { n.tieDestination = null; });
     notesOf(cur).forEach(n => { n.tieDestination = null; if (n.isTieDestination) n.tieOrigin = null; else n.tieOrigin = null; });
     notesOf(next).forEach(n => { n.tieOrigin = null; });
+    /* 해머링·레가토 슬라이드 곡선(효과 곡선)은 alphaTab 이 finish 에서 「켜기」만 하고 끄지 않는다 → 고친 마디와 다음 마디의 곡선 정보를 비우고 다시 만들게 한다
+       (2026-12-02 수호: 「해머링을 한 번 누르고 다시 눌렀는데도 없어지지 않네」 — 해머링은 지워졌는데 H 곡선이 그대로 그려졌다). 앞 마디에서 이어 온 곡선은 그대로 둔다. */
+    { const mine = new Set([cur, next].filter(Boolean));
+      [cur, next].forEach(bar => notesOf(bar).forEach(n => { n.isEffectSlurOrigin = false; n.hasEffectSlur = false; n.effectSlurDestination = null; if ('effectSlur' in n) n.effectSlur = null;
+        if (n.effectSlurOrigin && (!n.effectSlurOrigin.beat || mine.has(n.effectSlurOrigin.beat.voice.bar))) n.effectSlurOrigin = null;
+        if (n.hammerPullOrigin && !n.hammerPullOrigin.isHammerPullOrigin) n.hammerPullOrigin = null; })); }
     if (prev) prev.voices.forEach((pv, vi) => { const cv = cur.voices[vi]; if (!cv || !pv.beats.length || !cv.beats.length) return; const pl = pv.beats[pv.beats.length - 1]; pl.nextBeat = cv.beats[0]; cv.beats[0].previousBeat = pl; });
     cur.voices.forEach(v => v.beats.forEach(b => { if (!b.notes.length && !b.isEmpty) { b.minNote = b.maxNote = b.minStringNote = b.maxStringNote = null; } }));
     [cur, next].forEach(b => { if (b) b.finish(set, bag); });
@@ -8560,6 +8574,13 @@ const GPV_BOOST = (() => {
   function neHammer() {
     const bt = neCurBeat(); if (!bt) return; const n = NE.sel;
     if (!n) { toast('먼저 숫자를 고른 뒤 해머링을 달아 주세요.'); return; }
+    /* 해머링으로 이어진 뒤 음을 골라 누르면 그 해머링을 지운다(새로 다음 음에 달지 않음) — 2026-12-02 수호: 「해머링을 한 번 누르고 다시 눌렀는데도 없어지지 않네」 */
+    if (!n.isHammerPullOrigin && n.isHammerPullDestination && n.hammerPullOrigin) {
+      const o = n.hammerPullOrigin, obi = o.beat.voice.bar.index, grp = (NE.grpSeq = (NE.grpSeq || 0) + 1);
+      neEdit(obi, () => { o.isHammerPullOrigin = false; o.hammerPullDestination = null; n.hammerPullOrigin = null; }, grp);
+      if (obi !== NE.at.bi) neEdit(NE.at.bi, () => { n.hammerPullOrigin = null; }, grp);
+      return;
+    }
     const on = !n.isHammerPullOrigin;
     if (on) { let nx = null; try { const NoteC = AT.model.Note; nx = NoteC && NoteC.findHammerPullDestination ? NoteC.findHammerPullDestination(n) : true; } catch (e) { nx = true; } if (!nx) { toast('같은 줄에 다음 음이 있어야 해머링을 달 수 있어요.'); return; } }
     neEdit(NE.at.bi, () => { n.isHammerPullOrigin = on; if (!on) { const d = n.hammerPullDestination; if (d && d.hammerPullOrigin === n) d.hammerPullOrigin = null; n.hammerPullDestination = null; } });

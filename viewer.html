@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 18:10">
+  <meta name="sooho-upgrade" content="2026-12-02 18:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -985,9 +985,9 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 수정 복구 (2026-12-02 수호): 수정 모드일 때만 수정 단추 옆에 -->
       <button class="btn score-only ne-only" id="btnNeHist" type="button" title="수정 복구 — 고친 마디 목록에서 골라 되돌리기">🕘 수정 복구</button>
       <button class="btn score-only ne-only" id="btnNeStep" type="button" title="순서대로 복구 — 마지막 고친 마디부터 한 마디씩 통째로 되돌리기">↶ 순서대로 복구</button>
-      <button class="btn score-only" id="btnSaveGp" type="button" title="지금 연 악보를 Guitar Pro(.gp) 파일로 저장">
+      <button class="btn score-only" id="btnSaveGp" type="button" title="악보 저장 — PDF · GP(기타프로) · JPG">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
-        GP로 저장
+        저장
       </button>
       <button class="btn score-only" id="btnReconv" type="button" hidden title="이 악보를 만든 원본(PDF·사진)을 다시 읽어 악보를 새로 만들어요">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
@@ -9727,7 +9727,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync();
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
-  window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
+  window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
   window.__gpvAUX = () => ({ master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
@@ -10562,7 +10562,7 @@ const GPV_BOOST = (() => {
         if (save) {
           try { const sv = await window.TabGP.save(bytes, title + '.gp'); toast('기타프로로 바꿨어요: ' + sum + ' · ' + window.TabGP.savedText(sv), 9000); }
           catch (e) { toast(e && e.code === 'declined' ? '기타프로로 바꿨어요 (저장은 취소): ' + sum : '바꿨지만 저장하지 못했어요: ' + ((e && e.message) || e), 6000); }
-        } else toast('악보를 기타프로로 바꿨어요: ' + sum + ' · [GP로 저장]으로 파일을 받을 수 있어요.', 7000);
+        } else toast('악보를 기타프로로 바꿨어요: ' + sum + ' · [💾 저장 → GP]로 파일을 받을 수 있어요.', 7000);
       } catch (e) { console.error(e); busy(null); toast('악보를 읽지 못했어요: ' + ((e && e.message) || e), 6000); }
     }
     $('scanInput').addEventListener('change', () => {
@@ -12053,6 +12053,162 @@ const GPV_BOOST = (() => {
     toast('"' + title + '.gp" 파일을 저장했어요.');
   }
 
+  /* ---------- 💾 저장: PDF · GP · JPG (2026-12-02 수호: 「그 단추를 저장으로 바꾸고 pdf,gp,jpg 세가지로 저장할수 있게 해줘」) ----------
+   * 화면에 보이는 종이(장)마다 그림을 만든다. alphaTab 그림(svg 또는 canvas) + 슬라이드 겹그림. 음악 기호(alphaTab 글꼴)는 svg 안에 글꼴을 넣어 그리고,
+   * 가사·계이름·코드 같은 글자는 화면과 같은 웹 글꼴로 캔버스에 직접 쓴다(svg 그림 안에서는 웹 글꼴을 못 씀). 커서·수정 상자·파란 복구 표시는 넣지 않는다. */
+  function saveTitle() { return ((S.score && S.score.title || '').trim() || (S.fileName || '').replace(/\.[^.]+$/, '') || '악보').replace(/[\\/:*?"<>|]+/g, '_'); }
+  async function saveBlob(filename, blob, okMsg) {
+    let dl = null;
+    try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
+    if (dl) {
+      try { await dl.save({ filename, data: blob }); toast(okMsg || '"' + filename + '" 파일을 저장했어요.', 4000); }
+      catch (e) { if (!e || e.code !== 'declined') toast('저장하지 못했어요: ' + ((e && e.message) || e)); }
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast(okMsg || '"' + filename + '" 파일을 저장했어요.', 4000);
+  }
+  let SAVE_FONT_CSS = null;
+  function musicFontCss() {
+    if (SAVE_FONT_CSS != null) return SAVE_FONT_CSS;
+    SAVE_FONT_CSS = '';
+    for (const sh of document.styleSheets) { let rs; try { rs = sh.cssRules; } catch (e) { continue; } for (const r of rs) if (r.type === 5 && /font-family:\s*"?alphaTab/i.test(r.cssText)) SAVE_FONT_CSS += r.cssText + '\n'; }
+    return SAVE_FONT_CSS;
+  }
+  // 그림 재료 모으기: [{ el, r(화면 사각형), img|canvas, texts }]
+  async function saveLayers() {
+    const els = Array.from(document.querySelectorAll('#at .at-surface > div > svg, #at .at-surface > div > canvas, #slOv > svg'));
+    const out = [], css = musicFontCss();
+    for (const el of els) {
+      const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+      if (el.tagName.toLowerCase() === 'canvas') { out.push({ r, src: el, texts: [] }); continue; }
+      const texts = [], clone = el.cloneNode(true), ct = clone.querySelectorAll('text');
+      Array.from(el.querySelectorAll('text')).forEach((t, i) => {
+        const cs = getComputedStyle(t);
+        if (/alphaTab/i.test(cs.fontFamily)) {                 // 음악 기호는 svg 그림 쪽에서 — 화면 CSS 가 없는 그림이라 글꼴을 글자에 직접 적어 준다
+          if (ct[i]) { ct[i].style.fontFamily = 'alphaTab'; ct[i].style.fontSize = cs.fontSize; ct[i].style.fontStyle = cs.fontStyle; ct[i].style.fontWeight = cs.fontWeight; if (cs.fill && cs.fill !== 'none') ct[i].style.fill = cs.fill; }
+          return;
+        }
+        if (ct[i]) ct[i].remove();
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.fill === 'none') return;
+        let str = t.textContent || ''; if (!/pre/.test(cs.whiteSpace)) str = str.replace(/\s+/g, ' ').trim(); if (!str) return;
+        const m = t.getScreenCTM(); if (!m) return;
+        const xs = t.x && t.x.baseVal, ys = t.y && t.y.baseVal;
+        texts.push({ str, m, x: xs && xs.numberOfItems ? xs.getItem(0).value : 0, y: ys && ys.numberOfItems ? ys.getItem(0).value : 0,
+          font: cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily, fill: cs.fill, alpha: (+cs.opacity || 1) * (cs.fillOpacity === '' ? 1 : +cs.fillOpacity),
+          align: cs.textAnchor === 'middle' ? 'center' : cs.textAnchor === 'end' ? 'right' : 'left',
+          base: /hanging/.test(cs.dominantBaseline) ? 'hanging' : /ideographic/.test(cs.dominantBaseline) ? 'ideographic' : /central|middle/.test(cs.dominantBaseline) ? 'middle' : 'alphabetic', ls: cs.letterSpacing });
+      });
+      const w0 = parseFloat(el.getAttribute('width')) || r.width, h0 = parseFloat(el.getAttribute('height')) || r.height;
+      if (!clone.getAttribute('viewBox')) clone.setAttribute('viewBox', '0 0 ' + w0 + ' ' + h0);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); clone.setAttribute('width', Math.ceil(r.width * 2)); clone.setAttribute('height', Math.ceil(r.height * 2));
+      clone.style.position = 'static'; clone.style.transform = 'none';
+      if (css) { const st = document.createElementNS('http://www.w3.org/2000/svg', 'style'); st.textContent = css; clone.insertBefore(st, clone.firstChild); }
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' }));
+      const img = new Image(); img.src = url;
+      try { await img.decode(); } catch (e) { console.warn('저장: 그림 조각을 못 그렸어요', e); URL.revokeObjectURL(url); continue; }
+      out.push({ r, src: img, url, texts });
+    }
+    return out;
+  }
+  /* 장(page)마다 캔버스. sc: 배율 → [{ c, w, h }] */
+  async function savePages(maxTotal) {
+    const sheet = document.querySelector('#sheets .sheet'), sheets = $('sheets');
+    if (!S.pages || !S.pages.length || !sheet || !S.a4) throw new Error('종이 보기에서만 저장할 수 있어요');
+    const W = S.a4.W, sr = sheet.getBoundingClientRect(), k = sr.width / W || 1, oX = sr.left, oY = sheets.getBoundingClientRect().top;
+    const total = S.pages.reduce((a, p) => a + p.height, 0);
+    const sc = Math.max(0.6, Math.min(2, (maxTotal || 1e9) / total, 3000 / W));
+    const layers = await saveLayers();
+    const pages = S.pages.map(pg => {
+      const c = document.createElement('canvas'); c.width = Math.round(W * sc); c.height = Math.round(pg.height * sc);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      const top = oY + pg.top * k, bot = top + pg.height * k, f = sc / k;
+      layers.forEach(L => {
+        if (L.r.bottom < top || L.r.top > bot) return;
+        g.drawImage(L.src, (L.r.left - oX) * f, (L.r.top - top) * f, L.r.width * f, L.r.height * f);
+        L.texts.forEach(t => {
+          g.save(); g.setTransform(f, 0, 0, f, -oX * f, -top * f); g.transform(t.m.a, t.m.b, t.m.c, t.m.d, t.m.e, t.m.f);
+          g.font = t.font; g.fillStyle = t.fill; g.globalAlpha = t.alpha; g.textAlign = t.align; g.textBaseline = t.base;
+          try { if (t.ls && t.ls !== 'normal') g.letterSpacing = t.ls; } catch (e) { /* 무시 */ }
+          g.fillText(t.str, t.x, t.y); g.restore();
+        });
+      });
+      return { c, w: c.width, h: c.height };
+    });
+    layers.forEach(L => { if (L.url) URL.revokeObjectURL(L.url); });
+    return pages;
+  }
+  const jpegOf = (c, q) => new Promise(res => c.toBlob(b => res(b), 'image/jpeg', q || 0.92));
+  function pdfOf(jp) {   // jp: [{ w, h, data }] → PDF Blob. A4 세로 한 쪽에 한 장, 폭에 맞추고 위에서부터(넘치면 줄임)
+    const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+    const push = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+    const obj = (n, body) => { offs[n] = len; push(n + ' 0 obj\n' + body + '\nendobj\n'); };
+    const n = jp.length, kids = []; for (let i = 0; i < n; i++) kids.push((3 + 3 * i) + ' 0 R');
+    push('%PDF-1.4\n'); obj(1, '<< /Type /Catalog /Pages 2 0 R >>'); obj(2, '<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + n + ' >>');
+    const PW = 595.28, PH = 841.89;
+    jp.forEach((j, i) => {
+      let w = PW, h = PW * j.h / j.w; if (h > PH) { w = w * PH / h; h = PH; }
+      const pg = 3 + 3 * i, ct = 4 + 3 * i, im = 5 + 3 * i, cs = 'q ' + w.toFixed(2) + ' 0 0 ' + h.toFixed(2) + ' ' + ((PW - w) / 2).toFixed(2) + ' ' + (PH - h).toFixed(2) + ' cm /Im' + i + ' Do Q';
+      obj(pg, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /XObject << /Im' + i + ' ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>');
+      obj(ct, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+      offs[im] = len; push(im + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + j.w + ' /Height ' + j.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.data.length + ' >>\nstream\n');
+      push(j.data); push('\nendstream\nendobj\n');
+    });
+    const max = 2 + 3 * n, xo = len; let x = 'xref\n0 ' + (max + 1) + '\n0000000000 65535 f \n';
+    for (let k2 = 1; k2 <= max; k2++) x += String(offs[k2]).padStart(10, '0') + ' 00000 n \n';
+    x += 'trailer\n<< /Size ' + (max + 1) + ' /Root 1 0 R >>\nstartxref\n' + xo + '\n%%EOF\n'; push(x);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  async function saveAs(kind) {
+    if (!S.score) return;
+    if (kind === 'gp') return saveAsGp();
+    const title = saveTitle();
+    toast('저장할 그림을 만드는 중…', 1500);
+    try {
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      if (kind === 'pdf') {
+        const pages = await savePages(), jp = [];
+        for (const p of pages) jp.push({ w: p.w, h: p.h, data: new Uint8Array(await (await jpegOf(p.c, 0.9)).arrayBuffer()) });
+        return saveBlob(title + '.pdf', pdfOf(jp), '"' + title + '.pdf" (' + jp.length + '쪽)를 저장했어요.');
+      }
+      if (kind === 'jpg1') {   // 한 장으로 길게 — 아주 긴 곡은 흐려지지 않게 최대 높이 안에서 줄임
+        const pages = await savePages(15000), H = pages.reduce((a, p) => a + p.h, 0), c = document.createElement('canvas');
+        c.width = pages[0].w; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, H);
+        let y = 0; pages.forEach((p, i) => { g.drawImage(p.c, 0, y); if (i && !S.a4.flowCut) { g.fillStyle = '#d0d0d0'; g.fillRect(0, y, c.width, 2); } y += p.h; });
+        return saveBlob(title + '.jpg', await jpegOf(c, 0.9), '"' + title + '.jpg" (한 장)를 저장했어요.');
+      }
+      if (kind === 'jpgs') {   // 장마다 한 장씩 — 여러 장이면 zip 하나로
+        const pages = await savePages();
+        if (pages.length === 1) return saveBlob(title + '.jpg', await jpegOf(pages[0].c), '"' + title + '.jpg"를 저장했어요.');
+        const files = []; for (let i = 0; i < pages.length; i++) files.push([title + '-' + String(i + 1).padStart(2, '0') + '.jpg', new Uint8Array(await (await jpegOf(pages[i].c)).arrayBuffer())]);
+        const E = window.StemEngine; if (!E || !E.makeZip) throw new Error('묶기 도구를 불러오지 못했어요');
+        return saveBlob(title + '-jpg.zip', E.makeZip(files), '"' + title + '-jpg.zip" (' + files.length + '장)를 저장했어요. 압축을 풀면 장마다 그림이 있어요.');
+      }
+    } catch (e) { console.error(e); toast('저장하지 못했어요: ' + ((e && e.message) || e), 5000); }
+  }
+  function saveMenu() {
+    let m = document.getElementById('saveMenu');
+    if (!m) {
+      const st = document.createElement('style');
+      st.textContent = '#saveMenu{position:fixed;z-index:65;background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:8px;display:flex;flex-direction:column;gap:6px;min-width:230px;font:600 14px system-ui,sans-serif;color:#111}#saveMenu[hidden]{display:none}#saveMenu button{min-height:44px;padding-top:6px!important;padding-bottom:6px!important;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 15px system-ui,sans-serif;text-align:left;padding:0 12px;cursor:pointer}#saveMenu button:hover{background:#e8f5ee}#saveMenu .x{background:#d32f2f;color:#fff;border-color:#b71c1c;text-align:center}#saveMenu small{display:block;font-weight:500;font-size:12px;color:#596579}';
+      document.head.appendChild(st);
+      m = document.createElement('div'); m.id = 'saveMenu'; m.hidden = true; m.setAttribute('role', 'menu'); m.setAttribute('aria-label', '저장');
+      m.innerHTML = '<button type="button" role="menuitem" data-k="pdf">📄 PDF</button><button type="button" role="menuitem" data-k="gp">🎸 GP (기타프로)</button>' +
+        '<button type="button" role="menuitem" data-k="jpg1">🖼 JPG 한 장으로 <small>악보 전체를 긴 그림 한 장에</small></button><button type="button" role="menuitem" data-k="jpgs">🖼 JPG 페이지마다 <small>장마다 한 장씩 (zip 으로 묶음)</small></button>' +
+        '<button type="button" class="x">✕ 닫기</button>';
+      document.body.appendChild(m);
+      m.addEventListener('pointerdown', e => e.stopPropagation());
+      m.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; m.hidden = true; if (b.dataset.k) saveAs(b.dataset.k); });
+      document.addEventListener('pointerdown', () => { m.hidden = true; });
+    }
+    if (!m.hidden) { m.hidden = true; return; }
+    const r = $('btnSaveGp').getBoundingClientRect();
+    m.hidden = false;
+    const w = m.offsetWidth;
+    m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; m.style.top = Math.min(innerHeight - m.offsetHeight - 8, r.bottom + 6) + 'px';
+  }
+
   function hasFiles(e) {
     return e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
   }
@@ -12458,7 +12614,8 @@ const GPV_BOOST = (() => {
     setupFollow();
     setupMp3();
     setupEditor();
-    $('btnSaveGp').addEventListener('click', saveAsGp);
+    $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
+    $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
     $('btnEdit').addEventListener('click', () => neMode(!NE.on));
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());

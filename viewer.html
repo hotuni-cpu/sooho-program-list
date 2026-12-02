@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 12:02">
+  <meta name="sooho-upgrade" content="2026-12-02 12:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -870,7 +870,7 @@ html.phone-mode .fs-hint { zoom: 1.5; }
 .ly-font-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ly-sample { flex: 1 1 40%; min-width: 0; font-size: 19px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 6px; border: 1px dashed var(--line); border-radius: 8px; background: #fff; color: #111; text-align: center; }
 /* 막대(게이지)는 밀어서 바꾸지 않고 양옆 −/+ 버튼으로 (2026-12-02 수호) */
-input[type=range] { pointer-events: none; }
+html.phone-mode input[type=range] { pointer-events: none; }   /* 끌어서 조절은 태블릿·PC 만 (2026-12-02 수호: 「태블릿과 PC 에서는 게이지로 조정 가능하게」) — 핸드폰은 −/+ 버튼만 */
 .pm-wrap { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; vertical-align: middle; }
 .pm-wrap > input[type=range] { flex: 1 1 auto; min-width: 40px; margin: 0; }
 .pm-btn { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--chrome); color: var(--ink); font: 700 18px/1 system-ui, sans-serif; padding: 0; display: inline-grid; place-items: center; touch-action: manipulation; cursor: pointer; -webkit-user-select: none; user-select: none; }
@@ -1041,7 +1041,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 3v18" stroke-width="2.6"/></svg><small>커서</small>
       </button>
       <button class="vol-btn score-only" id="btnBoost" type="button" title="한 번 누르면 음소거, 다시 누르면 원래 크기" aria-label="음소거"></button>
-      <input class="score-only" type="range" id="rngVol" min="0" max="10" step="1" value="10" title="소리 크기: 0(음소거) ~ 10(쩌렁쩌렁)" aria-label="소리 크기 0에서 10" style="width:110px;margin:0 4px;vertical-align:middle;touch-action:pan-y">
+      <input class="score-only" type="range" id="rngVol" min="0" max="10" step="1" value="10" title="소리 크기: 0(음소거) ~ 10(원래 크기)" aria-label="소리 크기 0에서 10" style="width:110px;margin:0 4px;vertical-align:middle;touch-action:pan-y">
     </div>
     <div class="kbd-hint doc-only" id="docHint"><kbd>←</kbd> <kbd>→</kbd> 페이지 넘기기 · 악보 왼쪽·오른쪽을 눌러도 넘어갑니다</div>
     <div class="kbd-hint score-only"><kbd>Space</kbd> 재생 <kbd>→</kbd> 다음 마디 <kbd>PgDn</kbd> 다음 페이지 · 마디를 누르면 거기서 재생</div>
@@ -1269,6 +1269,13 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         </div>
       </section>
 
+      <!-- 2026-12-02 수호: 「오디오 메뉴 안에 음원 분리 옵션 넣어줘」 — 연결한 소리를 보컬·베이스·드럼·그 외로 나눠 줄마다 크기 조절(4번 음원 분리기와 같은 엔진) -->
+      <section id="stemRow">
+        <p class="section-label">음원 분리</p>
+        <button class="btn" id="btnStemMenu" type="button" style="width:100%">🎛 음원 분리 (보컬·베이스·드럼·그 외)</button>
+        <p class="hint" id="stemMenuHint">연결한 소리를 악기별로 나눠, 줄마다 크기를 바꿔 연습해요.</p>
+      </section>
+
       <section>
         <p class="section-label">볼륨</p>
         <div style="display:grid;gap:6px">
@@ -1289,9 +1296,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
           <button type="button" data-boost="small" aria-pressed="false">작게</button>
           <button type="button" data-boost="normal" aria-pressed="false">보통</button>
           <button type="button" data-boost="loud" aria-pressed="false">크게</button>
-          <button type="button" data-boost="max" aria-pressed="true">쩌렁쩌렁</button>
         </div>
-        <p class="hint">스피커가 작은 태블릿에서도 잘 들리게 키워요. 소리가 찢어지면 한 단계 낮추세요.</p>
+        <p class="hint">크게 = 원래 크기(찢어지지 않게 키우지 않아요). 더 크게 들으려면 기기 소리를 키우세요.</p>
       </section>
 
       <section>
@@ -1898,21 +1904,21 @@ const GPV_BOOST = (() => {
   /* 소리 크기 10단계 (2026-11-29): step 1~10, 10 = 쩌렁쩌렁(4배). 음소거는 따로 기억해서 풀면 직전 크기로 돌아온다.
      level 이름(mute·normal·loud·max)은 예전 코드·아이콘용으로 step 에서 계산한다. */
   const LEVELS = { mute: 0, small: 0.5, normal: 1, loud: 2.5, max: 4 };
-  const STEP_OF = { small: 1, normal: 3, loud: 6, max: 10 };   // 작게 = 1단계 (2026-12-01 수호: 「소리 모드 작게 추가」)
+  /* 쩌렁쩌렁(키우기) 없앰 (2026-12-02 수호: 「게인 디폴트로 하고 쩌렁쩌렁 옵션 빼죠」): 10 = 원래 크기(1배)가 최대. 로그 단계(4dB)라 작게 5 = −20dB, 보통 8 = −8dB, 크게 10 = 원래 */
+  const STEP_OF = { small: 5, normal: 8, loud: 10, max: 10 };
   let step = 10, muted = false;
   try {
     const v = localStorage.getItem('gpv.boost'), n = +localStorage.getItem('gpv.boostStep');
     if (n >= 1 && n <= 10) step = Math.round(n); else if (v && STEP_OF[v]) step = STEP_OF[v];
     muted = v === 'mute';
   } catch (e) { /* ignore */ }
-  const nameOf = () => muted ? 'mute' : step <= 1 ? 'small' : step <= 3 ? 'normal' : step <= 7 ? 'loud' : 'max';
+  const nameOf = () => muted ? 'mute' : step <= 5 ? 'small' : step <= 8 ? 'normal' : 'loud';
   let level = nameOf();
   const chains = [];
   const byCtx = new WeakMap();
   const routed = new WeakSet();
-  const SYNTH_BASE = 4;   // 기본 악기 소리를 4배로 (처음보다)
-  const MAKEUP = 6;       // 다듬은 뒤 다시 키우는 양
-  const DRIVE = 2;        // 마지막 부드러운 눌러 주기(포화) 세기: 최고점은 넘지 않으면서 평균 크기를 키운다
+  const SYNTH_IN = 1;     // 악기 소리 원래 크기 (전에는 16배 — 찢어짐의 원인)
+  const MAKEUP = 1;       // 다시 키우지 않음 (전에는 6배 + tanh 포화)
   /* 단계마다 같은 비율로 커진다(로그, 한 단계 4.5dB). 2026-11-29 수호: 「소리 1이 너무 커, 로그값으로 증가해야」.
      전에는 단계×0.4 라서 1단계도 최고의 1/10 이었고, 뒤에서 다시 키워 주므로 꽤 크게 들렸다. 지금은 10=4배(그대로), 1=약 0.04배. */
   const STEP_DB = 4.5;
@@ -1921,7 +1927,7 @@ const GPV_BOOST = (() => {
   /* 2026-12-01 수호: 「소리는 1인데 왜 이렇게 커」. 원인 — 단계 조절이 소리 다듬기(압축 → 6배 키우기 → 포화) 앞에 있어서, 작게 넣어도 뒤에서 다시 키워져 1단계도 원래 악기 소리의 약 2배로 났다.
      이제 다듬기에는 늘 최고 크기로 넣고, 맨 끝에서 단계만큼 줄인다(한 단계 4dB): 10 = 그대로, 1 = 약 1.6%(−36dB). */
   const OUT_DB = 4;
-  const outGain = () => muted ? 0 : step / 10;
+  const outGain = () => muted ? 0 : Math.pow(10, -(10 - step) * OUT_DB / 20);   // 다시 로그 (2026-12-02 수호: 「음량 조절 다시 로그값으로 해줘」) — 한 단계 4dB: 10 = 그대로, 5 = 약 10%, 1 = 약 1.6%
   try {
     const origConnect = AudioNode.prototype.connect;
     const origDisconnect = AudioNode.prototype.disconnect;
@@ -1933,24 +1939,23 @@ const GPV_BOOST = (() => {
           const ctx = dest.context;
           let ch = byCtx.get(dest);
           if (!ch) {
+            /* 찢어지지 않게 (2026-12-02 수호: 「악기 소리가 너무 찢어진다, 안 찢어지는 음원 없어?」): 전에는 16배로 키워 빠른 압축기(3ms·12:1)에 넣고 6배 더 키운 뒤
+               tanh 포화로 눌러, 소리 크기 단계와 상관없이 늘 네모파에 가깝게 찌그러졌다(실측: 찌그러짐이 소리보다 10dB 아래 — 크게 들림).
+               이제 4배 → 느긋한 압축(−14dB·3:1·30ms — 베이스 파형을 안 흔듦) → 2.2배 → 리미터(−3.5dB, 넘을 때만)로 깨끗하게(찌그러짐 −28dB 안팎). 조금 작아진 만큼은 기기 소리로 */
+            /* 그다음 (같은 날 수호: 「게인을 너무 높게 잡은 거 아닌가, 게인 디폴트로」): 키우기·압축을 아예 빼고 원래 크기(1배) 그대로 — 넘칠 때만 막는 리미터(−1dB) 하나 */
             const g = ctx.createGain();
-            const c = ctx.createDynamicsCompressor();
-            c.threshold.value = -24; c.knee.value = 6; c.ratio.value = 12; c.attack.value = 0.003; c.release.value = 0.15;
-            // 압축한 뒤 다시 키우고(메이크업), 마지막에 리미터로 찢어지지 않게 막는다 → 실제로 더 크게 들린다
+            const c = ctx.createGain();   // (압축기 자리 — 지금은 그대로 통과)
             const mk = ctx.createGain(); mk.gain.value = MAKEUP;
-            // 리미터 대신 부드러운 포화(tanh): 스피커 최대치 안에서 소리를 꽉 채워 실제로 더 크게 들린다
-            const lim = ctx.createWaveShaper();
-            const N = 2048, cv = new Float32Array(N), tD = Math.tanh(DRIVE);
-            for (let i = 0; i < N; i++) { const x = i / (N - 1) * 2 - 1; cv[i] = Math.tanh(x * DRIVE) / tD * 0.97; }
-            lim.curve = cv; lim.oversample = '2x';
-            g.gain.value = 4 * SYNTH_BASE;
+            const lim = ctx.createDynamicsCompressor();
+            lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+            g.gain.value = SYNTH_IN;
             const og = ctx.createGain(); og.gain.value = outGain();
             origConnect.call(g, c);
             origConnect.call(c, mk);
             origConnect.call(mk, lim);
             origConnect.call(lim, og);
             origConnect.call(og, dest);
-            ch = { g, c, mk, og };
+            ch = { g, c, mk, og, lim };
             byCtx.set(dest, ch);
             chains.push(ch);
           }
@@ -1972,6 +1977,7 @@ const GPV_BOOST = (() => {
   return {
     LEVELS,
     contexts: () => chains.map(ch => ch.g.context),
+    chainsForTest: () => chains,   // 시험용: 소리 크기 재기
     attached: () => chains.length > 0,
     get level() { return level; },
     gain,
@@ -1985,7 +1991,7 @@ const GPV_BOOST = (() => {
       if (n === 0) muted = true; else { muted = false; step = n; }
       level = nameOf();
       try { localStorage.setItem('gpv.boost', level); localStorage.setItem('gpv.boostStep', String(step)); } catch (e) { /* ignore */ }
-      chains.forEach(ch => { try { ch.g.gain.value = 4 * SYNTH_BASE; ch.mk.gain.value = muted ? 0 : MAKEUP; if (ch.og) ch.og.gain.value = outGain(); } catch (e) { /* ignore */ } });
+      chains.forEach(ch => { try { ch.g.gain.value = SYNTH_IN; ch.mk.gain.value = muted ? 0 : MAKEUP; if (ch.og) ch.og.gain.value = outGain(); } catch (e) { /* ignore */ } });
     }
   };
 })();
@@ -9073,6 +9079,7 @@ const GPV_BOOST = (() => {
       const T = auxScoreTimes(S.score), sync = auxAnalyze(E.env, E.dur, T);
       stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
       auxApply(S.score, AUX.sync); auxSave(); auxLabel(); busy(null); auxRerender();
+      S.lastTick = 0; S.pendingSeek = { tick: 0, play: true };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
       toast((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + (AUX.sync.conf < 1.6 ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       setTimeout(() => { auxPanel(true); stemLook(true); }, 600);
     } catch (e) { console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
@@ -9769,7 +9776,8 @@ const GPV_BOOST = (() => {
         const setV = (v, fin) => { v = clamp(Math.round(v), -12, 12); if (v === st.eq[q] && !fin) return; st.eq[q] = v; show(); changed(!!fin); };
         const fromY = e => { const r = tr.getBoundingClientRect(); return 12 - clamp((e.clientY - r.top) / r.height, 0, 1) * 24; };
         /* 막대는 끌어서 바꾸지 않고 위 + · 아래 − 버튼으로 (2026-12-02 수호: 「바 조절 게이지는 −, + 버튼, 슬라이드로 조절할 수 없다」) — 두 번 누르면 0, 키보드 ↑↓ 는 그대로 */
-        void fromY;
+        /* 태블릿·PC 는 막대를 끌어서도 (2026-12-02 수호: 「태블릿과 PC 에서는 게이지로 조정 가능하게 해줘」), 핸드폰은 −/+ 버튼만 */
+        if (!(window.GPV_PHONE && window.GPV_PHONE.on)) { let dg = false; tr.addEventListener('pointerdown', e => { if (e.button > 0) return; dg = true; try { tr.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } setV(fromY(e)); e.preventDefault(); }); tr.addEventListener('pointermove', e => { if (dg) setV(fromY(e)); }); ['pointerup', 'pointercancel'].forEach(t => tr.addEventListener(t, () => { if (dg) { dg = false; setV(st.eq[q], true); mark(); } })); }
         const mark = () => { const ch = ms0(); if (ch) ch.setAttribute('aria-pressed', String(st.eq.some(v => v))); };
         const pmb = (t, d) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-btn veq-pm' + (d > 0 ? ' pm-plus' : ''); b.textContent = t; b.setAttribute('aria-label', 'EQ ' + fl + (d > 0 ? ' 올리기' : ' 내리기')); b.addEventListener('click', () => { setV(st.eq[q] + d, true); mark(); }); return b; };
         const plusB = pmb('+', 1), minusB = pmb('−', -1);
@@ -9800,6 +9808,7 @@ const GPV_BOOST = (() => {
   function renderMixerSoon() { clearTimeout(rmT); rmT = setTimeout(() => { const a = document.activeElement, id = a && a.getAttribute && a.getAttribute('aria-label'); renderMixer(); if (id) { const b = [...document.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === id); if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } } }, 50); }
   function renderMixer() {
     if (!S.score) return;
+    try { const h = document.getElementById('stemMenuHint'); if (h) h.textContent = !AUX.name ? '소리 파일을 연결하면 보컬·베이스·드럼·그 외로 나눠 줄마다 크기를 바꿔 연습할 수 있어요.' : AUX.sep ? '나누는 중…' : AUX.stem ? '나눠 뒀어요 — 누르면 줄마다 크기를 바꿔요.' : '「' + AUX.name + '」을(를) 악기별로 나눠요 (처음 한 번은 몇 분 걸릴 수 있어요).'; } catch (e) { /* 무시 */ }
     // sound source
     el.soundRow.hidden = !S.hasAudio;
     el.soundSeg.querySelectorAll('button').forEach(b => {
@@ -10241,7 +10250,7 @@ const GPV_BOOST = (() => {
     el.soundSeg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setSound(b.dataset.sound)));
     const boostBtns = $('boostSeg').querySelectorAll('button');
     const ORDER = ['mute', 'small', 'normal', 'loud', 'max'];
-    const LABEL = { mute: '음소거', small: '작게', normal: '보통', loud: '크게', max: '쩌렁쩌렁' };
+    const LABEL = { mute: '음소거', small: '작게', normal: '보통', loud: '크게', max: '크게' };
     const ICON = {
       mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/>',
       small: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 11a1.5 1.5 0 0 1 0 2"/>',
@@ -10267,7 +10276,7 @@ const GPV_BOOST = (() => {
       vb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[lv] + '</svg><small>' + LABEL[lv] + '</small>';
       vb.className = 'vol-btn score-only ' + lv + (counting ? ' counting' : '');
     };
-    const volText = () => GPV_BOOST.muted ? '음소거' : GPV_BOOST.step >= 10 ? '쩌렁쩌렁' : '소리 ' + GPV_BOOST.step;
+    const volText = () => GPV_BOOST.muted ? '음소거' : GPV_BOOST.step >= 10 ? '소리 최대' : '소리 ' + GPV_BOOST.step;
     const markBoost = () => {
       const lv = GPV_BOOST.level;
       boostBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.boost === lv)));
@@ -10327,7 +10336,7 @@ const GPV_BOOST = (() => {
       setHl(next);
       toast(HL_TEXT[next], 1200);
     });
-    // 버튼: 한 번 누르면 음소거, 다시 누르면 직전 크기로. 슬라이드: 0(음소거)~10(쩌렁쩌렁)
+    // 버튼: 한 번 누르면 음소거, 다시 누르면 직전 크기로. 슬라이드: 0(음소거)~10(원래 크기)
     vb.addEventListener('click', () => {
       setBoost(GPV_BOOST.muted ? GPV_BOOST.step : 0);
       toast(volText(), 1000);
@@ -11870,6 +11879,13 @@ const GPV_BOOST = (() => {
     $('btnSaveGp').addEventListener('click', saveAsGp);
     $('btnEdit').addEventListener('click', () => neMode(!NE.on));
     $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });
+    /* 소리·악기 메뉴의 음원 분리: 소리를 아직 안 붙였으면 연결부터, 나눠 둔 게 있으면 줄별 크기 창, 없으면 바로 나누기 */
+    $('btnStemMenu').addEventListener('click', () => {
+      if (!AUX.name || !AUX.bytes) { toast('먼저 소리 파일(MP3·동영상)을 연결해 주세요. 연결한 뒤 여기서 나눌 수 있어요.', 4500); $('auxInput').click(); return; }
+      try { closePanels(); } catch (e) { /* 무시 */ }
+      auxPanel(true);
+      if (!AUX.stem && !AUX.sep) stemRun();
+    });
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });
     /* 1단·2단 바꾸기(2026-12-01 수호: 「2단 악보만 되고 1단 악보로 보기를 추가해줘」): 「표기」 고르기와 같은 일을 버튼 하나로. 1단 = 타브만, 2단 = 오선보 + 타브 */
     const stavesLabel = () => { const t = $('btnStavesText'); if (t) t.textContent = el.selProfile.value === 'tab' ? '2단으로' : '1단으로'; };

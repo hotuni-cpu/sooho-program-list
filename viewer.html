@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:55">
+  <meta name="sooho-upgrade" content="2026-12-02 20:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -86,6 +86,10 @@ window.GPV_PHONE = (() => {
       // 그림 한 장(가볍게 실행)으로 그릴 때
       const ft = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (t, x, y, w) {
+        if (isTabFont(this.font) && /^\(?\d{2}\)?$/.test(String(t).trim())) {   // 두 자리 숫자는 조금 작게 (그림 한 장으로 그릴 때도 같게)
+          const f = this.font; this.font = f.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (v * 0.88).toFixed(2) + 'px');
+          try { return w === undefined ? ft.call(this, t, x, y) : ft.call(this, t, x, y, w); } finally { this.font = f; }
+        }
         if (isTabFont(this.font) && oneDigit(t)) {
           const f = this.font; this.font = f.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (v * GROW).toFixed(2) + 'px');
           try { return w === undefined ? ft.call(this, t, x, y) : ft.call(this, t, x, y, w); } finally { this.font = f; }
@@ -3888,7 +3892,9 @@ const GPV_BOOST = (() => {
       if (isHeadGlyph(t.textContent)) { const hk = headScale(); if (hk !== 1) { t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scale(' + hk + ')'; } else if (t.style.transform) t.style.transform = ''; return; }
       if ((t.getAttribute('style') || '').indexOf('GpvTab') >= 0) t.dataset.gt = '1';   /* 타브 숫자 표시 — 아래에서 글꼴 이름을 지워도 알아보게 */
       if (WF.rob && t.dataset.gt) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = csOf(t), dm = digitMid(cs.fw + ' ' + cs.fs + ' ' + cs.ff); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
-      if (t.dataset.gt && TAB_TIGHT.test(t.textContent || '')) t.style.letterSpacing = (-tabTightK(t.textContent || '')) + 'em';
+      if (t.dataset.gt && TAB_TIGHT.test(t.textContent || '')) { t.style.letterSpacing = (-tabTightK(t.textContent || '')) + 'em';
+        /* 두 자리 숫자는 조금 작게(88%) — 한 자리보다 커 보였다 (2026-12-02 수호: 「원본에서도 10,11,12,13 이 조금더 큰것 같아」) */
+        if (!t.dataset.fz2) { t.dataset.fz2 = String(parseFloat(getComputedStyle(t).fontSize) || 14); } t.style.fontSize = (+t.dataset.fz2 * 0.88).toFixed(2) + 'px'; }
       if (t.dataset.gt) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(csOf(t).fs) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }
@@ -12093,9 +12099,9 @@ const GPV_BOOST = (() => {
   }
   /* 저장할 때 글자 크기 배율 (2026-12-02 수호: 「저장쪽 계이름은 3배크기로, 멜로디는 2배크기로」「계이름 3배 코드 2배만 바꿔」「코드크기 25% 작게 계이름 40% 작게하면서 위치는 가사 바로위에」) — 이 기기에 기억 (gpv.saveMul2.*)
      계이름 180% · 코드 150% · 줄 앞 TAB 글자 110%(「tab숫자 10% 키우고」「TAB 글자 말이야 앞에 써있는」). 계이름은 가사가 있으면 가사 줄 바로 위에 놓는다. */
-  const SAVE_MUL_DEF = { solfa: 0.6, chord: 1.5, tabclef: 1.1, d2: 0.85, d1: 1 };   // d2 = 두 자리 타브 숫자(「10 12가 조금만 더 작으면」), d1 = 한 자리   // 계이름 60% ≈ 고치기 전 화면에서 맞춘 170~180% 와 비슷한 크기
+  const SAVE_MUL_DEF = { solfa: 0.6, chord: 1.5, tabclef: 1.1, d2: 1, d1: 1 };   // d2: 화면에서 이미 88% 로 줄였으니 저장은 100%(열쇠도 새로)   // d2 = 두 자리 타브 숫자(「10 12가 조금만 더 작으면」), d1 = 한 자리   // 계이름 60% ≈ 고치기 전 화면에서 맞춘 170~180% 와 비슷한 크기
   /* 계이름은 열쇠를 새로(gpv.saveMul3.solfa): 그동안 계이름이 보이지 않는 표시 글자 때문에 아주 작게 그려져 180% 로 맞췄는데, 고친 뒤에는 100% 가 화면과 같은 크기 */
-  const saveKey = k => (k === 'solfa' ? 'gpv.saveMul3.' : 'gpv.saveMul2.') + k;
+  const saveKey = k => (k === 'solfa' || k === 'd2' ? 'gpv.saveMul3.' : 'gpv.saveMul2.') + k;
   function saveMul(k) { try { const v = +localStorage.getItem(saveKey(k)); if (v >= 0.5 && v <= 5) return v; } catch (e) { /* 무시 */ } return SAVE_MUL_DEF[k] || 1; }
   function saveMulSet(k, v) { try { localStorage.setItem(saveKey(k), String(Math.round(Math.max(0.5, Math.min(5, v)) * 100) / 100)); } catch (e) { /* 무시 */ } }
   // 계이름 위아래 옮김 (글자 높이 배율, 0 = 화면의 계이름 윗선 = 맨 아래 타브 줄 바로 밑, + 는 아래로)

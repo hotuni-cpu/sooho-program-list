@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 16:37">
+  <meta name="sooho-upgrade" content="2026-12-02 16:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8232,7 +8232,8 @@ const GPV_BOOST = (() => {
       '#neCur{position:absolute;z-index:5;box-sizing:border-box;border:2px solid #1e6fe0;border-radius:3px;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Arial,system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 2px rgba(30,111,224,.25)}' +
       '#neMulti{position:absolute;left:0;top:0;width:0;height:0;z-index:4;pointer-events:none}#neMulti i{position:absolute;box-sizing:border-box;background:rgba(30,111,224,.16);border:1.5px solid rgba(30,111,224,.85);border-radius:4px}' +
       '#neMq{position:fixed;z-index:65;pointer-events:none;box-sizing:border-box;border:1.5px dashed #1e6fe0;background:rgba(30,111,224,.07);border-radius:2px}' +
-      '#neBad{position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none}#neBad i{position:absolute;box-sizing:border-box;background:rgba(220,38,38,.16);border:2px solid rgba(220,38,38,.75);border-radius:5px}';
+      '#neBad{position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none}#neBad i{position:absolute;box-sizing:border-box;background:rgba(220,38,38,.16);border:2px solid rgba(220,38,38,.75);border-radius:5px}' +
+      '#neHistOv{position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none}#neHistOv i{position:absolute;box-sizing:border-box;background:rgba(30,111,224,.20);border:2px solid rgba(30,111,224,.8);border-radius:5px}#neHistOv i.on{background:rgba(30,111,224,.34);border-width:3px}';
     document.head.appendChild(st);
     const p = document.createElement('div'); p.id = 'nePad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '악보 고치기');
     p.innerHTML = '<div class="ne-info" id="neInfo"></div>' +
@@ -8741,6 +8742,17 @@ const GPV_BOOST = (() => {
     const seen = new Map();
     (NE.barsB || []).forEach(B => { if (!seen.has(B.bi)) seen.set(B.bi, neBarLen(B.bi)); if (seen.get(B.bi).ok) return; if (NE.bad.indexOf(B.bi) < 0) NE.bad.push(B.bi);
       const i = document.createElement('i'), pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; box.appendChild(i); });
+    try { neHistDraw(); } catch (e) { /* 무시 */ }
+  }
+  /* 수정 복구 모드: 기록이 남은(고친) 마디를 파란 오선지로 (2026-12-02 수호: 「수정한 곳들이 전부 파란 오선지로 바뀌면서 보여 줘야 내가 거기 들어가서 역순으로 복구」) */
+  function neHistDraw() {
+    let box = document.getElementById('neHistOv');
+    if (!NE.histMode || !NE.on || S.mode === 'doc' || !S.score) { if (box) box.textContent = ''; return; }
+    if (!box) { box = document.createElement('div'); box.id = 'neHistOv'; }
+    if (box.parentNode !== el.at) el.at.appendChild(box);
+    box.textContent = '';
+    const has = new Set((NE.hist || []).map(e => e.bi));
+    (NE.barsB || []).forEach(B => { if (!has.has(B.bi)) return; const i = document.createElement('i'), pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; if (NE.histBar === B.bi) i.className = 'on'; box.appendChild(i); });
   }
   function neAfterLayout() {
     const k = NE.keep; NE.keep = null;
@@ -8910,42 +8922,50 @@ const GPV_BOOST = (() => {
   function neGoBar(bi) {
     const bt = neStaff().bars[bi] && neStaff().bars[bi].voices[0].beats[0]; if (!bt) return;
     if (!NE.on) neMode(true);
-    neSelectAt(bt, (NE.at && NE.at.str) || 1, 'tab');
     try { const pg = S.barToPage && S.barToPage.get(bi); if (pg != null && pg !== S.page) showPage(pg, true); const B = (NE.barsB || []).find(o => o.bi === bi); if (B) { const sc = neScale(), y = sc.r.top + (B.y + neDy(B)) * sc.k, st = el.stage, r = st.getBoundingClientRect(); if (y < r.top + 40 || y > r.bottom - 120) st.scrollTop += y - (r.top + r.height * 0.35); } } catch (x) { /* 무시 */ }
   }
-  function neHistClose() { const p = document.getElementById('neHistPop'); if (p) p.hidden = true; }
-  function neHistRender() {
-    const p = document.getElementById('neHistPop'); if (!p || p.hidden) return;
-    const list = p.querySelector('.hl'), h = NE.hist || [], by = new Map();
-    h.forEach((e, i) => { const g = by.get(e.bi) || { bi: e.bi, n: 0, first: e, last: e, idx: [] }; g.n++; g.last = e; g.idx.push(i); by.set(e.bi, g); });
-    const rows = Array.from(by.values()).sort((a, b) => b.last.t - a.last.t);
-    list.textContent = '';
-    if (!rows.length) { const d = document.createElement('div'); d.className = 'hn'; d.textContent = '아직 고친 기록이 없어요.'; list.appendChild(d); return; }
-    rows.forEach(g => {
-      const r = document.createElement('div'); r.className = 'hr';
-      const t = document.createElement('span'); t.className = 'ht'; t.textContent = (g.bi + 1) + '마디 · ' + neHistWhen(g.last.t) + (g.n > 1 ? ' · ' + g.n + '번' : '') + (g.last.ly && !g.last.rec ? ' · 가사' : ''); r.appendChild(t);
-      const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.title = title; b.addEventListener('click', fn); r.appendChild(b); };
-      mk('가기', '그 마디로 가서 보기', () => { neGoBar(g.bi); });
-      mk('↶ 한 번', '이 마디의 마지막 고친 것만 되돌리기', () => { const i = g.idx[g.idx.length - 1], e = NE.hist[i]; NE.hist.splice(i, 1); neHistApply(e); neHistSave(); neGoBar(g.bi); neHistRender(); toast((g.bi + 1) + '마디를 ' + neHistWhen(e.t) + ' 고치기 전으로 되돌렸어요.', 2200); });
-      if (g.n > 1) mk('처음 모습', '이 마디를 기록에 남은 가장 처음 모습으로', () => { const es = g.idx.map(i => NE.hist[i]); const firstRec = es.find(e => e.rec), firstLy = es.find(e => e.ly); NE.hist = NE.hist.filter((e, i) => g.idx.indexOf(i) < 0); if (firstRec) neHistApply({ bi: g.bi, rec: firstRec.rec }); if (firstLy) neHistApply({ bi: g.bi, ly: firstLy.ly }); neHistSave(); neGoBar(g.bi); neHistRender(); toast((g.bi + 1) + '마디를 처음 모습으로 되돌렸어요.', 2200); });
-      list.appendChild(r);
-    });
+  function neHistClose() { NE.histMode = false; NE.histBar = null; const p = document.getElementById('neHistPop'); if (p) p.hidden = true; const hb = document.getElementById('btnNeHist'); if (hb) hb.setAttribute('aria-pressed', 'false'); try { neHistDraw(); } catch (e) { /* 무시 */ } }
+  function neHistRender() {   // 고른 마디의 기록 창(역순으로 한 단계씩) + 파란 표시 다시
+    try { neHistDraw(); } catch (e) { /* 무시 */ }
+    const p = document.getElementById('neHistPop'); if (!p) return;
+    const bi = NE.histBar; if (bi == null || !NE.histMode) { p.hidden = true; return; }
+    const es = (NE.hist || []).map((e, i) => ({ e, i })).filter(o => o.e.bi === bi);
+    p.querySelector('.t').textContent = (bi + 1) + '마디 · 고친 기록 ' + es.length + '개' + (es.length ? ' · 마지막 ' + neHistWhen(es[es.length - 1].e.t) : '');
+    p.querySelector('.one').disabled = !es.length; p.querySelector('.all').disabled = es.length < 2;
+    p.hidden = false;
+  }
+  function neHistBarUndo(all) {   // 이 마디만 마지막 고친 것부터 거꾸로
+    const bi = NE.histBar; if (bi == null) return;
+    if (S.playing) togglePlay();
+    const idx = []; (NE.hist || []).forEach((e, i) => { if (e.bi === bi) idx.push(i); }); if (!idx.length) return;
+    if (all) { const es = idx.map(i => NE.hist[i]), fr = es.find(e => e.rec), fl = es.find(e => e.ly); NE.hist = NE.hist.filter((e, i) => idx.indexOf(i) < 0); if (fr) neHistApply({ bi, rec: fr.rec }); if (fl) neHistApply({ bi, ly: fl.ly }); toast((bi + 1) + '마디를 기록의 처음 모습으로 되돌렸어요.', 2200); }
+    else { const i = idx[idx.length - 1], e = NE.hist[i]; NE.hist.splice(i, 1); neHistApply(e); toast((bi + 1) + '마디: ' + neHistWhen(e.t) + ' 고치기 전으로 · 남은 기록 ' + (idx.length - 1) + '개', 2200); }
+    neHistSave(); neHistRender();
+    if (!(NE.hist || []).some(e => e.bi === bi)) { NE.histBar = null; setTimeout(neHistRender, 50); }
+  }
+  function neHistPick(bi) {   // 파란 마디를 누르면 그 마디로 들어가 기록 창
+    NE.histBar = bi; try { neGoBar(bi); } catch (e) { /* 무시 */ } neHistRender();
   }
   function neHistOpen() {
     let p = document.getElementById('neHistPop');
     if (!p) {
       const st = document.createElement('style');
-      st.textContent = '#neHistPop{position:fixed;z-index:62;top:70px;left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 16px));max-height:min(70vh,560px);overflow:auto;background:#fff;border:2px solid #1e6fe0;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#neHistPop[hidden]{display:none}' +
-        '#neHistPop .hh{display:flex;align-items:center;gap:8px}#neHistPop .hh b{flex:1}#neHistPop .hr{display:flex;align-items:center;gap:6px;border-top:1px solid #e3e8ef;padding-top:6px}#neHistPop .ht{flex:1;min-width:0}#neHistPop button{height:36px;border-radius:9px;border:1px solid #c5d0de;background:#f4f7fb;font:700 13px system-ui,sans-serif;padding:0 9px;cursor:pointer;white-space:nowrap}#neHistPop .hn{color:#596579;font-weight:500}#neHistPop .x{background:#d32f2f;color:#fff;border-color:#b71c1c}';
+      st.textContent = '#neHistPop{position:fixed;z-index:62;top:66px;left:50%;transform:translateX(-50%);width:min(440px,calc(100vw - 16px));background:#fff;border:2px solid #1e6fe0;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#neHistPop[hidden]{display:none}' +
+        '#neHistPop .r{display:flex;gap:6px;flex-wrap:wrap;align-items:center}#neHistPop .t{flex:1;min-width:0}#neHistPop button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer;white-space:nowrap}#neHistPop button:disabled{opacity:.45;cursor:default}#neHistPop .one{background:#1e6fe0;color:#fff;border-color:#1a5fc2}#neHistPop .x{background:#d32f2f;color:#fff;border-color:#b71c1c}';
       document.head.appendChild(st);
-      p = document.createElement('div'); p.id = 'neHistPop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', '수정 복구');
-      p.innerHTML = '<div class="hh"><b>🕘 수정 복구 — 고친 마디</b><button type="button" class="st" title="마지막 고친 마디부터 한 마디씩 통째로">↶ 순서대로</button><button type="button" class="x">✕ 닫기</button></div><div class="hn">마디를 고칠 때마다 고치기 전 모습이 이 기기에 남아요(날짜가 지나도). 「가기」로 그 마디를 보고 「↶ 한 번」으로 되돌려요.</div><div class="hl"></div>';
+      p = document.createElement('div'); p.id = 'neHistPop'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', '마디 수정 복구');
+      p.innerHTML = '<div class="r"><span class="t"></span></div><div class="r"><button type="button" class="one" title="이 마디의 마지막 고친 것부터 하나씩 거꾸로">↶ 한 단계 되돌리기</button><button type="button" class="all" title="이 마디를 기록에 남은 가장 처음 모습으로">처음 모습으로</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);
       p.addEventListener('pointerdown', e => e.stopPropagation());
-      p.querySelector('.x').addEventListener('click', neHistClose);
-      p.querySelector('.st').addEventListener('click', neHistStep);
+      p.querySelector('.x').addEventListener('click', () => { NE.histBar = null; neHistRender(); });
+      p.querySelector('.one').addEventListener('click', () => neHistBarUndo(false));
+      p.querySelector('.all').addEventListener('click', () => neHistBarUndo(true));
     }
-    p.hidden = false; neHistRender();
+    NE.autoOn = false; NE.histMode = true; NE.histBar = null; const hb = document.getElementById('btnNeHist'); if (hb) hb.setAttribute('aria-pressed', 'true');
+    try { neSelect(null); } catch (e) { /* 무시 */ }
+    neHistRender();
+    const n = new Set((NE.hist || []).map(e => e.bi)).size;
+    toast(n ? '고친 마디 ' + n + '개를 파랗게 표시했어요. 파란 마디를 누르면 그 마디를 거꾸로 하나씩 되돌릴 수 있어요.' : '아직 고친 기록이 없어요.', 3200);
   }
   function neSave(mode, quiet) {   // quiet: 저절로 저장(알림·네모 닫기 없음, 다시 그리기도 안 함)
     if (!S.score) return;
@@ -9680,6 +9700,7 @@ const GPV_BOOST = (() => {
              숫자·음표 → 그 음, 타브·오선의 빈 자리 → 그 박(타브는 누른 줄)에 커서, 박자표 → 박자 바꾸기, 보표 아래 가사 줄 → 가사 고치기 */
           /* 2026-12-02 수호: 「재생 모드에서 타브 숫자를 눌러 고치던 중이면, 허공을 누르면 수정이 끝난다」 — 숫자 위가 아니면 바로 재생 모드로 */
           if (NE.autoOn) { const xn = neExactTab(e.clientX, e.clientY); if (xn && neEditable(xn)) { lyClose(); neSelect(xn, 'tab'); return; } const hl = neHit(e.clientX, e.clientY, true), lb = hl && hl.lyric != null ? hl.lyric : neLyricAt(e); if (lb != null) { NE.autoOn = false; if (NE.at) neSelect(null); lyOpen(lb); return; } NE.autoOn = false; neMode(false); { const bar = hitTestBar(e.clientX, e.clientY); if (bar != null) { S.sync = null; playFromBar(bar); } } return; }   // 마디 안 음표 없는 곳 → 수정 끝 + 그 마디부터 재생 (2026-12-02 수호: 「마디 부분 음표 없는 곳을 클릭하면 재생이 되게」)
+          if (NE.histMode) { const hb = hitTestBar(e.clientX, e.clientY); if (hb != null && (NE.hist || []).some(x => x.bi === hb)) { neHistPick(hb); return; } }   // 수정 복구 모드: 파란 마디를 누르면 그 마디 기록
           const hit = neHit(e.clientX, e.clientY, true), tsRow = document.getElementById('neTsRow'); if (tsRow) tsRow.hidden = true;
           if (hit && hit.note) { lyClose(); neSelect(hit.note, hit.kind); }
           else if (hit && hit.beat) { lyClose(); neSelectAt(hit.beat, hit.str, hit.kind); }
@@ -12295,7 +12316,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', saveAsGp);
     $('btnEdit').addEventListener('click', () => neMode(!NE.on));
-    $('btnNeHist').addEventListener('click', () => { const p = document.getElementById('neHistPop'); if (p && !p.hidden) neHistClose(); else neHistOpen(); });
+    $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
     $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });
     /* 소리·악기 메뉴의 음원 분리: 소리를 아직 안 붙였으면 연결부터, 나눠 둔 게 있으면 줄별 크기 창, 없으면 바로 나누기 */

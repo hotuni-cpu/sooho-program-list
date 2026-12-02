@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:51">
+  <meta name="sooho-upgrade" content="2026-12-02 19:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3237,9 +3237,31 @@ const GPV_BOOST = (() => {
       const imp = new AT.importer.AlphaTexImporter(); imp.initFromString(PROBE_TEX, st); const sc = imp.readScore();
       [AT.StaveProfile.ScoreTab, AT.StaveProfile.Tab].forEach(pf => { d.staveProfile = pf; const r = new AT.rendering.ScoreRenderer(st); r.width = 600; try { r.renderScore(sc, [0]); } catch (e) { /* 무시 */ } roots.push(r); });
     } catch (e) { console.warn('부품 미리 찾기', e); } finally { d.staveProfile = sp0; }
-    if (roots.length) { try { tieFindProto(roots); } catch (e) { /* 무시 */ } try { siFindProto(roots); } catch (e) { /* 무시 */ } }
+    if (roots.length) { try { tieFindProto(roots); } catch (e) { /* 무시 */ } try { siFindProto(roots); } catch (e) { /* 무시 */ } try { tsPatch(roots); } catch (e) { /* 무시 */ } }
     roots.forEach(r => { try { r.destroy(); } catch (e) { /* 무시 */ } });
     S.probeMs = Math.round(performance.now() - t0);   // 시험용: 미리 찾기에 걸린 시간
+  }
+  /* 박자표(4/4 등)를 그리지 않는다 — 그 자리를 음표가 쓰게 (2026-12-02 수호: 「4/4박자 빼라」「글자만 빼면 뭐하나 늘어난 공간을 활용하라고 빼는거지 원본에서도」)
+     alphaTab 의 마디 그리개(오선·타브·숫자보·슬래시)마다 있는 _createTimeSignatureGlyphs 를 찾아 막는다. gpv.timeSig = 'on' 이면 예전처럼 그림 */
+  const TS_SEEN = new Set(); let TS_N = 0;
+  const timeSigOn = () => { try { return localStorage.getItem('gpv.timeSig') === 'on'; } catch (e) { return false; } };
+  function tsPatch(rootIn) {
+    const seen = new Set(), stack = [rootIn]; let steps = 0;
+    while (stack.length && steps++ < 200000) {
+      const o = stack.pop(); if (!o || typeof o !== 'object' || seen.has(o)) continue; seen.add(o);
+      if (typeof o.addPreBeatGlyph === 'function') {   // 마디 그리개: 박자표 글자를 만드는 메서드(이름은 압축돼 바뀌므로 내용으로 찾음)를 막는다
+        let pr = Object.getPrototypeOf(o);
+        while (pr && pr !== Object.prototype) {
+          if (!TS_SEEN.has(pr)) { TS_SEEN.add(pr); Object.getOwnPropertyNames(pr).forEach(nm => { let fn; try { fn = pr[nm]; } catch (e) { return; } if (typeof fn !== 'function' || nm === 'constructor') return; let src = ''; try { src = Function.prototype.toString.call(fn); } catch (e) { return; }
+            if (src.length < 900 && /timeSignatureCommon/.test(src) && /addPreBeatGlyph/.test(src) && !/createStartSpacing/.test(src)) { pr[nm] = function () { if (timeSigOn()) return fn.apply(this, arguments); }; TS_N++; } }); }
+          pr = Object.getPrototypeOf(pr);
+        }
+      }
+      if (o instanceof AT.model.Score || o instanceof AT.model.Track || ArrayBuffer.isView(o) || (typeof Node !== 'undefined' && o instanceof Node)) continue;
+      if (Array.isArray(o)) { for (const v of o) if (v && typeof v === 'object') stack.push(v); continue; }
+      if (o instanceof Map) { o.forEach(v => { if (v && typeof v === 'object') stack.push(v); }); continue; }
+      for (const k in o) { let v; try { v = o[k]; } catch (e) { continue; } if (v && typeof v === 'object' && !(v instanceof AT.model.Note) && !(v instanceof AT.model.Beat) && !(v instanceof AT.model.Bar)) stack.push(v); }
+    }
   }
   function tieFindProto(rootIn) {
     if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO) return true;
@@ -9727,7 +9749,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync();
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
-  window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
+  window.__gpvTest = { api: () => S.api, probe: () => ({ ts: TS_N, ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
   window.__gpvAUX = () => ({ master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });

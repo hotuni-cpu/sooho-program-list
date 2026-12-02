@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 12:22">
+  <meta name="sooho-upgrade" content="2026-12-02 12:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -497,6 +497,9 @@ html, body { touch-action: manipulation; }
 .vgrp.top { margin:8px 0 0; }
 .quick { border: 1px solid #c9d8ee; border-radius: 12px; padding: 8px 10px 10px; background: #f6f9ff; display: grid; gap: 6px; }   /* 2026-12-01 수호: 「너무 노래서 눈이 아파, 수정 버튼과 노란색 중간으로, 채도는 조금 더 낮게」 — 연한 연두 */
 .app.ne-on .stage { box-shadow: inset 0 0 0 4px #39ff14, inset 0 0 24px 6px rgba(57, 255, 20, 0.55); }
+#btnInstMute .im-x { display: none; stroke: #d32f2f; stroke-width: 2.4; }
+#btnInstMute[aria-pressed="true"] .im-x { stroke-width: 2.6; }
+#btnInstMute[aria-pressed="true"] .im-x { display: inline; }
 #btnEdit[aria-pressed="true"] { background: #39ff14; color: #062a08; border-color: #1fd400; box-shadow: 0 0 6px #39ff14, 0 0 16px rgba(57, 255, 20, 0.85); animation: neGlow 1.4s ease-in-out infinite alternate; }
 @keyframes neGlow { from { box-shadow: 0 0 4px #39ff14, 0 0 10px rgba(57, 255, 20, 0.6); } to { box-shadow: 0 0 8px #39ff14, 0 0 22px rgba(57, 255, 20, 1); } }
 @media (prefers-reduced-motion: reduce) { #btnEdit[aria-pressed="true"] { animation: none; } }
@@ -982,6 +985,11 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only icon-btn" id="btnMixer" type="button" aria-expanded="false" aria-controls="drawer" aria-label="소리·악기" title="소리·악기">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="16" r="2.2" fill="currentColor"/></svg>
         <span class="btn-text">소리·악기</span> <span class="badge" id="soundBadge">악기</span>
+      </button>
+      <!-- 악기 소리 끄기·켜기 (2026-12-02 수호: 「음향 버튼 오른쪽에 악기 뮤트 버튼 넣자, 네모 안에 베이스 헤드 그림」) — 지금 보는 트랙의 악기 소리만 -->
+      <button class="btn score-only icon-btn" id="btnInstMute" type="button" aria-pressed="false" aria-label="악기 소리 끄기" title="악기 소리 끄기·켜기 (지금 트랙)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="3.5"/><path d="M12 20.5V13"/><path d="M9.6 13h4.8l.6-7.2-1.6-2.3h-3.2L8.6 5.8z"/><circle cx="7.3" cy="7" r="1" fill="currentColor"/><circle cx="7.3" cy="10.6" r="1" fill="currentColor"/><circle cx="16.7" cy="7" r="1" fill="currentColor"/><circle cx="16.7" cy="10.6" r="1" fill="currentColor"/><path class="im-x" d="M5 5L19 19M5 19L19 5"/></svg>
+        <span class="btn-text">악기</span>
       </button>
     </div>
   </header>
@@ -9823,6 +9831,7 @@ const GPV_BOOST = (() => {
   function renderMixerSoon() { clearTimeout(rmT); rmT = setTimeout(() => { const a = document.activeElement, id = a && a.getAttribute && a.getAttribute('aria-label'); renderMixer(); if (id) { const b = [...document.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === id); if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } } }, 50); }
   function renderMixer() {
     if (!S.score) return;
+    try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ }
     try { const h = document.getElementById('stemMenuHint'); if (h) h.textContent = !AUX.name ? '소리 파일을 연결하면 보컬·베이스·드럼·그 외로 나눠 줄마다 크기를 바꿔 연습할 수 있어요.' : AUX.sep ? '나누는 중…' : AUX.stem ? '나눠 뒀어요 — 누르면 줄마다 크기를 바꿔요.' : '「' + AUX.name + '」을(를) 악기별로 나눠요 (처음 한 번은 몇 분 걸릴 수 있어요).'; } catch (e) { /* 무시 */ }
     // sound source
     el.soundRow.hidden = !S.hasAudio;
@@ -11895,6 +11904,9 @@ const GPV_BOOST = (() => {
     $('btnEdit').addEventListener('click', () => neMode(!NE.on));
     $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });
     /* 소리·악기 메뉴의 음원 분리: 소리를 아직 안 붙였으면 연결부터, 나눠 둔 게 있으면 줄별 크기 창, 없으면 바로 나누기 */
+    { const im = $('btnInstMute'), sync = () => { const st = S.tracks && S.tracks[S.trackIndex]; const m = !!(st && st.mute); im.setAttribute('aria-pressed', String(m)); im.setAttribute('aria-label', m ? '악기 소리 켜기' : '악기 소리 끄기'); };
+      im.addEventListener('click', () => { const st = S.tracks && S.tracks[S.trackIndex]; if (!st) return; st.mute = !st.mute; applyTrackStates(); sync(); try { renderMixerSoon(); } catch (e) { /* 무시 */ } toast(st.mute ? '악기 소리를 껐어요 (다시 누르면 켜져요)' : '악기 소리를 켰어요', 2200); });
+      window.__gpvInstMuteSync = sync; }
     $('btnStemMenu').addEventListener('click', () => {
       if (!AUX.name || !AUX.bytes) { toast('먼저 소리 파일(MP3·동영상)을 연결해 주세요. 연결한 뒤 여기서 나눌 수 있어요.', 4500); $('auxInput').click(); return; }
       try { closePanels(); } catch (e) { /* 무시 */ }

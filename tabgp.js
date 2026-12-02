@@ -164,12 +164,17 @@
         for (const n of beat.notes.slice().sort((a, b) => a.string - b.string)) {
           refs.push(noteId);
           const tO = !!(n.tieOrigin || beat.tieOrigin), tD = !!(n.tieDest || beat.tieDest), tie = tO || tD ? `<Tie origin="${tO}" destination="${tD}"/>` : '';
+          /* X~ (X 에 슬라이드 아웃): 기타프로에서 X 는 소리 없는 음(뮤트)이라 미끄러지는 소리를 낼 수 없어 슬라이드 아웃이 사라진다
+             (2026-12-02 수호: 「기타프로에서 돌려보니 슬라이드아웃으로 기록이 안 되어 있네」). 수호 설명(11-29)대로 X~ 는 뮤트가 아니라
+             그 자리에서 위·아래로 끝까지 미끄러지는 소리(붕~)이므로, 파일에는 뷰어가 소리 낼 때와 같은 음(프렛이 없으면 7프렛) + 슬라이드 아웃으로 적는다.
+             1번 뷰어 화면에 올릴 때(opt.keepX)는 X 그대로 두고, 뷰어의 「GP로 저장」이 저장할 때 같은 방식으로 바꾼다 */
+          const xs = !!(n.dead && (n.slide & 12) && !(opt && opt.keepX)), fret = xs && !(n.fret > 0) ? 7 : n.fret, pitch = n.pitch + (fret - n.fret);
           notesX.push(`<Note id="${noteId}">${tie}${n.staccato ? '<Accent>1</Accent>' : ''}<InstrumentArticulation>0</InstrumentArticulation><Properties>` +
-            pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch + 12) +
-            `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${n.fret}</Fret></Property>` +
-            (n.dead ? '<Property name="Muted"><Enable/></Property>' : '') +
+            pitchXml('ConcertPitch', pitch) + pitchXml('TransposedPitch', pitch + 12) +
+            `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${fret}</Fret></Property>` +
+            (n.dead && !xs ? '<Property name="Muted"><Enable/></Property>' : '') +
             (n.slide ? `<Property name="Slide"><Flags>${n.slide}</Flags></Property>` : '') +
-            `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
+            `<Property name="Midi"><Number>${pitch}</Number></Property></Properties></Note>`);
           noteId++;
         }
         beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><Rhythm ref="${rhythm.get(key)[0]}"/>` +

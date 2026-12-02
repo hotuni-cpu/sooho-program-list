@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 10:22">
+  <meta name="sooho-upgrade" content="2026-12-02 11:05">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -861,6 +861,14 @@ input[type=range] { pointer-events: none; }
 .veq-pm { width: 26px; height: 26px; font-size: 16px; margin: 2px auto; }   /* EQ 세로 막대 위 + · 아래 − */
 .transport .pm-wrap { gap: 3px; margin: 0 2px; }   /* 재생 막대는 예전 폭 그대로 (한 줄 유지) */
 .transport .pm-btn { width: 26px; height: 26px; font-size: 16px; }
+/* −/+ 는 글자 대신 가운데에 막대로 그림: 글꼴의 + 는 단추 가운데보다 약간 아래에 놓인다 (2026-12-02 수호: 「+가 중앙에 안 앉고 약간 아래에 있어」).
+   글자는 남겨 두고(읽어 주기용) 투명하게. 막대 길이·두께는 짝수 px 라 반 화소로 흐려지지 않게 */
+.pm-btn { position: relative; color: transparent !important; }
+.pm-btn::before, .pm-btn::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; margin: -1px 0 0 -6px; background: var(--ink); border-radius: 1px; pointer-events: none; }
+.pm-btn::after { display: none; }
+.pm-btn.pm-plus::after { display: block; width: 2px; height: 12px; margin: -6px 0 0 -1px; }
+.veq-pm::before, .transport .pm-btn::before { width: 10px; margin-left: -5px; }
+.veq-pm.pm-plus::after, .transport .pm-btn.pm-plus::after { width: 2px; height: 10px; margin: -5px 0 0 -1px; }
 .transport .pm-wrap > #rngVol { width: 58px !important; margin: 0 !important; }
 html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-self: end; margin-left: auto; z-index: 3; }
 .vp-cols { display: contents; }
@@ -1848,8 +1856,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=4"></script>
-<script src="tabgp.js?v=15"></script>
-<script src="tabscan.js?v=41"></script>
+<script src="tabgp.js?v=16"></script>
+<script src="tabscan.js?v=42"></script>
 <script src="stems.js?v=2"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -3232,10 +3240,16 @@ const GPV_BOOST = (() => {
         const TI = AT.model.SlideInType; if (!TI || !vc.beatGlyphs) return;
         let f = 12; try { f = S.api.settings.display.resources.tablatureFont.size || 12; } catch (e) { /* 무시 */ }
         const need0 = f * 2.4, isSi = g => (g.beat.notes || []).some(n => n.slideInType === TI.IntoFromBelow || n.slideInType === TI.IntoFromAbove), on = g => g.x + (g.onTimeX || 0);
+        /* 슬라이드 인 지그재그(길이 = 숫자 높이 1.5배, 그리기 zig 와 같은 값)가 지나가는 줄(같은 줄·아래에서 오면 한 줄 아래, 위에서 오면 한 줄 위)에 앞 음이 있으면
+           앞 숫자 반 폭 + 띄움(숫자 높이 반) + 지그재그 + 이 숫자 반 폭만큼 자리를 둔다 (2026-12-02 수호: 「통일성 있게」, 「전체 길이는 같게」) — 아니면 전처럼 2.4배 */
+        const dw = g => { let d = 1; (g.beat.notes || []).forEach(n => { d = Math.max(d, n.isDead ? 1 : String(n.fret).length); }); return d * f * 0.6; };
+        const needFor = (g, pv) => { const n = (g.beat.notes || []).find(q => q.slideInType === TI.IntoFromBelow || q.slideInType === TI.IntoFromAbove); if (!n || !pv) return need0;
+          const side = n.slideInType === TI.IntoFromBelow ? -1 : 1, hit = (pv.beat.notes || []).some(q => q.string === n.string || q.string === n.string + side);
+          return hit ? Math.max(need0, dw(pv) / 2 + f * 0.5 + f * 1.5 + 3 + dw(g) / 2) : need0; };
         vc.beatGlyphs.forEach(arr => {
           const all = arr.filter(g => g && g.beat), bs = all.filter(g => !g.beat.graceType).sort((a, b) => on(a) - on(b)); if (bs.length < 2 || !bs.some(isSi)) return;
           const xs = bs.map(on), x0 = xs[0], span = xs[xs.length - 1] - x0; if (span <= 0) return;
-          const add = bs.map((g, i) => i && isSi(g) ? Math.max(0, need0 - (xs[i] - xs[i - 1])) : 0);
+          const add = bs.map((g, i) => i && isSi(g) ? Math.max(0, needFor(g, bs[i - 1]) - (xs[i] - xs[i - 1])) : 0);
           let E = add.reduce((a, b) => a + b, 0); if (E <= 0.5) return;
           if (E > span * 0.35) { const q = span * 0.35 / E; for (let i = 0; i < add.length; i++) add[i] *= q; E = span * 0.35; }
           const k = (span - E) / span; let cum = 0; const dl = new Map();
@@ -3262,6 +3276,13 @@ const GPV_BOOST = (() => {
           } else if (beat && beat.minStringNote && beat.maxStringNote) {
             if (up) { const ny = cy + this.getNoteY(beat.maxStringNote, 2); b = hidden ? ny : ny - half - stemGap(); }
             else { const ny = cy + this.getNoteY(beat.minStringNote, 2); t = hidden ? ny : ny + half + stemGap(); }
+          }
+          /* 2분음표: 기둥 끝(숫자 반대쪽 — 꼬리 위로면 위끝)에 작은 빈 동그라미. 기둥 + 동그라미 전체 길이는 다른 기둥과 같게 동그라미만큼 기둥을 줄임
+             (2026-12-02 수호: 「이건 2분음표인데 기둥 위에 조그만 동그라미 달자」, 「전체 길이는 같게 하고」) */
+          if (beat && beat.duration === 2 && b - t > half * 2.2 && typeof canvas.strokeCircle === 'function') {
+            const r = Math.max(1.6, half * 0.42), lw = Math.max(0.9, th), lw0 = canvas.lineWidth; canvas.lineWidth = lw;
+            if (up) { canvas.strokeCircle(x + th / 2, t + r, r - lw / 2); t += r * 2; } else { canvas.strokeCircle(x + th / 2, b - r, r - lw / 2); b -= r * 2; }
+            canvas.lineWidth = lw0;
           }
           if (b > t) canvas.fillRect(x, t, th, b - t);
         } catch (e) { return P0.apply(this, arguments); }
@@ -8009,6 +8030,7 @@ const GPV_BOOST = (() => {
       '#nePad .ne-info{font:600 13px system-ui,sans-serif;color:#3a4a60;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '#nePad .ne-len{font:600 13px system-ui,sans-serif;color:#3a4a60;text-align:center}#nePad .ne-len.bad{color:#8a4b00;background:#fff3d6;border-radius:8px;padding:3px 6px}' +
       '#nePad .ne-save{background:#1e6fe0;color:#fff;border-color:#1a5fc2}#nePad .ne-save.dirty{background:#1f9d55;border-color:#15803d}#nePad .ne-wide{font-size:14px}#nePad .ne-sw{display:inline-block;font-weight:700;font-size:17px;line-height:1;margin:0 1px}#nePad .ne-sw.u{transform:rotate(-38deg)}#nePad .ne-sw.d{transform:rotate(38deg)}#nePad .ne-sm{font-size:14px;flex:1 1 0;min-width:0;padding:0 4px;white-space:nowrap}' +
+      '@media (max-width:440px){#nePad .ne-sm[data-a=insb],#nePad .ne-sm[data-a=ins]{font-size:12.5px;padding:0 2px}#nePad .ne-tech{flex-wrap:wrap}#nePad .ne-tech .ne-sm{flex:1 1 30%}}' +
       '#nePad .ne-dur{min-width:74px;height:42px;border:1px solid #c5d0de;border-radius:8px;display:flex;align-items:center;justify-content:center;font:700 15px system-ui,sans-serif;background:#fff;flex:1 1 0}' +
       '#nePad input[type=text]{flex:1 1 auto;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;font:600 16px system-ui,sans-serif;padding:0 10px;color:#111;background:#fff;user-select:text;-webkit-user-select:text}#nePad .ne-t{font:700 13px system-ui,sans-serif;color:#3a4a60;flex:none}' +
       '#neCur{position:absolute;z-index:5;box-sizing:border-box;border:2px solid #1e6fe0;border-radius:3px;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;font-weight:800;font-family:Arial,system-ui,sans-serif;pointer-events:none;box-shadow:0 0 0 2px rgba(30,111,224,.25)}' +
@@ -8019,8 +8041,8 @@ const GPV_BOOST = (() => {
       '<div class="ne-row"><button type="button" data-a="left" aria-label="앞 박">◀</button><button type="button" data-a="down" aria-label="한 프렛 내리기">▼</button><div class="ne-val" id="neVal" aria-live="polite"></div><button type="button" data-a="up" aria-label="한 프렛 올리기">▲</button><button type="button" data-a="right" aria-label="다음 박">▶</button><button type="button" data-a="sup" class="ne-wide" title="윗줄로 — 음을 고른 채 누르면 음을 윗줄로 옮겨요 (Shift+↑)">줄↑</button><button type="button" data-a="sdn" class="ne-wide" title="아랫줄로 — 음을 고른 채 누르면 음을 아랫줄로 옮겨요 (Shift+↓)">줄↓</button></div>' +
       '<div class="ne-row ne-num">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => '<button type="button" data-d="' + d + '">' + d + '</button>').join('') + '<button type="button" data-a="back" aria-label="숫자 한 칸 지우기">⌫</button></div>' +
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="shorter" title="음을 짧게 ( − 키 )">− 짧게</button><div class="ne-dur" id="neDur"></div><button type="button" class="ne-sm" data-a="longer" title="음을 길게 ( + 키 )">+ 길게</button><button type="button" class="ne-sm" data-a="dot" id="neDot" title="점음표 ( . 키 )">점 ·</button><button type="button" class="ne-sm" data-a="stac" id="neStac" title="스타카토 — 숫자 위의 점, 짧게 끊어 침 ( T 키 )">스타카토 ˙</button></div>' +
-      '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박 넣기 ( Insert 키 )">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
-      '<div class="ne-row"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤트 음 (X 키)">✕ X 음</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">X<span class="ne-sw u">~</span> 아웃 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">X<span class="ne-sw d">~</span> 아웃 밑</button><button type="button" class="ne-sm" data-a="sib" id="neSib" title="슬라이드 인 — 아래에서 주욱 긁어 올라와 이 음으로"><span class="ne-sw u">~</span>X 인 밑</button><button type="button" class="ne-sm" data-a="sia" id="neSia" title="슬라이드 인 — 위에서 주욱 내려와 이 음으로"><span class="ne-sw d">~</span>X 인 위</button></div>' +
+      '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="insb" title="INSERT — 이 박 앞에 새 박(쉼표)을 끼워 넣기 ( Insert 키 )">INSERT</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박(쉼표) 넣기">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
+      '<div class="ne-row ne-tech"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤팅 — 소리를 죽인 음 (X 키)">✕ X 뮤팅</button><button type="button" class="ne-sm" data-a="hammer" id="neHam" title="해머링 온 · 풀링 오프 — 이 음에서 같은 줄의 다음 음으로 (H 키)">H 해머링</button><button type="button" class="ne-sm" data-a="sib" id="neSib" title="슬라이드 인 — 아래에서 주욱 긁어 올라와 이 음으로"><span class="ne-sw u">~</span>X 인 밑</button><button type="button" class="ne-sm" data-a="sia" id="neSia" title="슬라이드 인 — 위에서 주욱 내려와 이 음으로"><span class="ne-sw d">~</span>X 인 위</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">X<span class="ne-sw u">~</span> 아웃 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">X<span class="ne-sw d">~</span> 아웃 밑</button></div>' +
       '<div class="ne-row ne-wrap" id="neTsRow" hidden>' + ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8'].map(t => '<button type="button" class="ne-wide" data-ts="' + t + '">' + t + '</button>').join('') + '<span class="ne-t">이 마디부터 같은 박자인 마디 모두</span></div>' +
       '<div class="ne-row"><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 박 위의 코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"></div>' +
       '<div class="ne-len" id="neLen" aria-live="polite"></div>' +
@@ -8041,8 +8063,8 @@ const GPV_BOOST = (() => {
       else if (a === 'sup') neString(1); else if (a === 'sdn') neString(-1);
       else if (a === 'back') neBack(); else if (a === 'undo') neUndo(); else if (a === 'redo') neRedo(); else if (a === 'save') neSave(); else if (a === 'fix') neSave('fix'); else if (a === 'close') neSelect(null);
       else if (a === 'shorter') neDur(1); else if (a === 'longer') neDur(-1); else if (a === 'dot') neDot(); else if (a === 'stac') neStac(); else if (a === 'rest') neRest(); else if (a === 'tie') neTie();
-      else if (a === 'dead') neDead(); else if (a === 'slu') neSlide(1); else if (a === 'sld') neSlide(-1); else if (a === 'sib') neSlideIn(1); else if (a === 'sia') neSlideIn(-1);
-      else if (a === 'ins') neInsert(); else if (a === 'del') neDelete(); else if (a === 'ts') { const r = document.getElementById('neTsRow'); r.hidden = !r.hidden; }
+      else if (a === 'dead') neDead(); else if (a === 'hammer') neHammer(); else if (a === 'slu') neSlide(1); else if (a === 'sld') neSlide(-1); else if (a === 'sib') neSlideIn(1); else if (a === 'sia') neSlideIn(-1);
+      else if (a === 'ins') neInsert(); else if (a === 'insb') neInsert(true); else if (a === 'del') neDelete(); else if (a === 'ts') { const r = document.getElementById('neTsRow'); r.hidden = !r.hidden; }
     });
     const ch = p.querySelector('#neChord');
     ch.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ch.blur(); } });
@@ -8063,7 +8085,7 @@ const GPV_BOOST = (() => {
     document.getElementById('neDur').textContent = (bt.dots ? '점' : '') + (NE_DNAME[bt.duration] || bt.duration) + (bt.isRest ? '쉼표' : '음표');
     document.getElementById('neDot').classList.toggle('on', bt.dots > 0);
     document.getElementById('neTie').classList.toggle('on', tied);
-    { const T = AT.model && AT.model.SlideOutType, so = n && S.slOut ? S.slOut.get(n) : null; document.getElementById('neDead').classList.toggle('on', !!(n && n.isDead)); { const sb = document.getElementById('neStac'), b0 = neCurBeat && neCurBeat(); if (sb) sb.classList.toggle('on', !!(n ? n.isStaccato : (b0 && b0.notes && b0.notes.length && b0.notes.every(q => q.isStaccato)))); } document.getElementById('neSlu').classList.toggle('on', !!T && so === T.OutUp); document.getElementById('neSld').classList.toggle('on', !!T && so === T.OutDown); const TI = AT.model && AT.model.SlideInType; if (TI) { document.getElementById('neSib').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromBelow)); document.getElementById('neSia').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromAbove)); } }
+    { const T = AT.model && AT.model.SlideOutType, so = n && S.slOut ? S.slOut.get(n) : null; document.getElementById('neDead').classList.toggle('on', !!(n && n.isDead)); { const hb = document.getElementById('neHam'); if (hb) hb.classList.toggle('on', !!(n && n.isHammerPullOrigin)); } { const sb = document.getElementById('neStac'), b0 = neCurBeat && neCurBeat(); if (sb) sb.classList.toggle('on', !!(n ? n.isStaccato : (b0 && b0.notes && b0.notes.length && b0.notes.every(q => q.isStaccato)))); } document.getElementById('neSlu').classList.toggle('on', !!T && so === T.OutUp); document.getElementById('neSld').classList.toggle('on', !!T && so === T.OutDown); const TI = AT.model && AT.model.SlideInType; if (TI) { document.getElementById('neSib').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromBelow)); document.getElementById('neSia').classList.toggle('on', !!(n && n.slideInType === TI.IntoFromAbove)); } }
     try { const mb = S.score.masterBars[a.bi]; document.getElementById('neTs').textContent = mb.timeSignatureNumerator + '/' + mb.timeSignatureDenominator; } catch (e) { /* 무시 */ }
     const ch = document.getElementById('neChord'); if (document.activeElement !== ch) ch.value = bt.text || (bt.chord && bt.chord.name) || '';
     const L = neBarLen(a.bi), le = document.getElementById('neLen'), d = L.have - L.want;
@@ -8238,15 +8260,34 @@ const GPV_BOOST = (() => {
   }
   /* 슬라이드 인 (2026-12-01 수호: 「이건 슬라이드 인이야, 주욱 긁어 5번까지라는 뜻 — 슬라이드 아웃처럼 만들 수 있게」).
      alphaTab 이 그대로 그리고(음 앞의 짧은 비스듬한 줄), 소리(미끄러져 들어옴)와 기타프로 저장도 알아서 한다. 같은 버튼을 다시 누르면 지움. */
+  /* 슬라이드 인을 달면, 같은 미끄러짐을 앞 음의 슬라이드 아웃(아래에서 오면 「아웃 위」, 위에서 오면 「아웃 밑」)으로 그려 둔 것은 지운다 — 둘 다 그려져 겹쳐 보였다
+     (2026-12-02 수호: 「2개 그려졌네, 슬라이드 아웃이랑 좌우대칭한 거를 선택하고 기존 것은 지워」 — 21마디 끝 5 의 아웃 위 + 22마디 9 의 인 밑). 앞 박이 앞 마디면 그 마디도 따로 고친 것으로 남김 */
   function neSlideIn(dir) {
-    const bt = neCurBeat(); if (!bt) return; const n = NE.sel, T = AT.model && AT.model.SlideInType; if (!T) return;
+    const bt = neCurBeat(); if (!bt) return; const n = NE.sel, T = AT.model && AT.model.SlideInType, TO = AT.model && AT.model.SlideOutType; if (!T) return;
     if (!n) { toast('먼저 숫자를 넣은 뒤 슬라이드 인을 달아 주세요.'); return; }
-    const ty = dir > 0 ? T.IntoFromBelow : T.IntoFromAbove;
-    neEdit(NE.at.bi, () => { n.slideInType = n.slideInType === ty ? T.None : ty; });
+    const ty = dir > 0 ? T.IntoFromBelow : T.IntoFromAbove, on = n.slideInType !== ty;
+    let pv = bt.previousBeat; while (pv && pv.graceType && pv.previousBeat) pv = pv.previousBeat;
+    const outTy = TO ? (dir > 0 ? TO.OutUp : TO.OutDown) : null, olds = on && pv && S.slOut && outTy != null ? (pv.notes || []).filter(q => S.slOut.get(q) === outTy) : [];
+    let pvBi = -1; try { pvBi = olds.length ? pv.voice.bar.index : -1; } catch (e) { pvBi = -1; }
+    const drop = () => { olds.forEach(q => { S.slOut.delete(q); if (TO) q.slideOutType = TO.None; }); };
+    if (olds.length && pvBi !== NE.at.bi) { const keepAt = NE.at; if (!neEdit(pvBi, () => { drop(); })) return; NE.at = keepAt; }
+    neEdit(NE.at.bi, () => { if (olds.length && pvBi === NE.at.bi) drop(); n.slideInType = on ? ty : T.None; });
+    if (olds.length) toast('앞 음의 슬라이드 아웃은 지웠어요 (같은 미끄러짐이라 하나만).');
   }
-  function neInsert() {
-    const bt = neCurBeat(); if (!bt) return; const v = bt.voice, a = NE.at;
-    neEdit(a.bi, () => { const nb = new AT.model.Beat(); nb.duration = bt.duration; nb.isEmpty = false; nb.__ly = null; nb.voice = v; v.beats.splice(bt.index + 1, 0, nb); NE.at = { bi: a.bi, bx: bt.index + 1, str: a.str }; });
+  /* 해머링 온 · 풀링 오프 (2026-12-02 수호: 「13번 마디에 해머링온인데 기타프로에 있어, 패드에도 넣어 줘, 단축키는 H 야」):
+     고른 음에서 같은 줄의 다음 음으로 활을 달고, 올라가면 H · 내려가면 P 를 alphaTab 이 그린다. 소리·기타프로 저장(HopoOrigin)도 알아서. 다시 누르면 지움 */
+  function neHammer() {
+    const bt = neCurBeat(); if (!bt) return; const n = NE.sel;
+    if (!n) { toast('먼저 숫자를 고른 뒤 해머링을 달아 주세요.'); return; }
+    const on = !n.isHammerPullOrigin;
+    if (on) { let nx = null; try { const NoteC = AT.model.Note; nx = NoteC && NoteC.findHammerPullDestination ? NoteC.findHammerPullDestination(n) : true; } catch (e) { nx = true; } if (!nx) { toast('같은 줄에 다음 음이 있어야 해머링을 달 수 있어요.'); return; } }
+    neEdit(NE.at.bi, () => { n.isHammerPullOrigin = on; if (!on) { const d = n.hammerPullDestination; if (d && d.hammerPullOrigin === n) d.hammerPullOrigin = null; n.hammerPullDestination = null; } });
+  }
+  /* before: INSERT — 기타프로처럼 이 박 「앞」에 같은 길이의 새 박(쉼표)을 끼워 넣고 커서를 새 박으로 (2026-12-02 수호: 「INSERT 가 없네」).
+     before 없이(＋ 박): 이 박 뒤에 넣기 */
+  function neInsert(before) {
+    const bt = neCurBeat(); if (!bt) return; const v = bt.voice, a = NE.at, at = bt.index + (before ? 0 : 1);
+    neEdit(a.bi, () => { const nb = new AT.model.Beat(); nb.duration = bt.duration; nb.isEmpty = false; nb.__ly = null; nb.voice = v; v.beats.splice(at, 0, nb); NE.at = { bi: a.bi, bx: at, str: a.str }; });
   }
   function neDelete() {
     const bt = neCurBeat(); if (!bt) return; const n = NE.sel, v = bt.voice, a = NE.at;
@@ -8405,7 +8446,7 @@ const GPV_BOOST = (() => {
   function neReveal(x) {   // 고른 박(음)이 다른 쪽에 있으면 그 쪽으로
     try { const bi = x.voice ? x.voice.bar.index : x.beat.voice.bar.index, pg = S.barToPage && S.barToPage.get(bi); if (pg != null && pg !== S.page && !isFlow()) showPage(pg, true); } catch (e) { /* 무시 */ }
   }
-  /* 키보드: ↑↓ 프렛, ←→ 옆 박, 숫자, ⌫, + 길게, − 짧게, . 점, R 쉼표, L 붙임줄, Insert 박 넣기, Delete 지우기, Z 되돌리기, S 저장, Esc 닫기
+  /* 키보드: ↑↓ 프렛, ←→ 옆 박, 숫자, ⌫, + 길게, − 짧게, . 점, R 쉼표, L 붙임줄, Insert 앞에 박 끼워 넣기(INSERT), Delete 지우기, Z 되돌리기, S 저장, Esc 닫기
      (기타프로와 비슷하지만 + − 는 반대: 수호 요청 「−키를 누르면 음이 더 짧아지고 +를 누르면 길어지는 거야」) */
   function neKey(e) {
     const k = e.key;
@@ -8414,8 +8455,8 @@ const GPV_BOOST = (() => {
     else if (/^[0-9]$/.test(k)) neType(k); else if (k === 'Backspace') neBack(); else if (k === 'Escape') neSelect(null);
     else if (k === '+' || k === '=') neDur(-1); else if (k === '-' || k === '_') neDur(1); else if (k === '.') neDot();
     else if (k === 'r' || k === 'R' || k === 'ㄱ') neRest(); else if (k === 'l' || k === 'L' || k === 'ㅣ') neTie();
-    else if (k === 'Insert') neInsert(); else if (k === 'Delete') neDelete();
-    else if (k === 'x' || k === 'X' || k === 'ㅌ') neDead();
+    else if (k === 'Insert') neInsert(true); else if (k === 'Delete') neDelete();   // Insert 키 = 기타프로처럼 앞에 끼워 넣기
+    else if (k === 'x' || k === 'X' || k === 'ㅌ') neDead(); else if (k === 'h' || k === 'H' || k === 'ㅗ') neHammer();   // H = 해머링 온·풀링 오프
     else if (k === 't' || k === 'T' || k === 'ㅅ') neStac();
     else if (k === 'z' || k === 'Z' || k === 'ㅋ') { if (e.shiftKey) neRedo(); else neUndo(); } else if (k === 'y' || k === 'Y' || k === 'ㅛ') neRedo(); else if (k === 's' || k === 'S' || k === 'ㄴ') neSave();   // Ctrl/⌘+S 도 여기로 옴(기타프로의 저장)
     else return false;
@@ -8713,13 +8754,19 @@ const GPV_BOOST = (() => {
       let near = dir > 0 ? Infinity : -Infinity;
       /* 인: 지그재그가 지나가는 높이(이 음에서 아래·위로 숫자 높이의 0.7)에 걸치는 앞 음만 본다 — 다른 줄에 있어 비켜 가는 음 때문에 쓸데없이 작아지지 않게 (2026-12-02) */
       const bandT = b.y + b.h / 2 + (down ? 0 : -b.h * 0.7) - b.h * 0.5, bandB = b.y + b.h / 2 + (down ? b.h * 0.7 : 0) + b.h * 0.5;
-      for (const o of NE.boxes) { if (o === b || o.sys !== b.sys || Math.abs(o.y - b.y) > b.h * 2.5) continue; if (dir > 0) { if (o.x > b.x + b.w && o.x < near) near = o.x; } else { if (o.y > bandB || o.y + o.h < bandT) continue; const r = o.x + o.w; if (r < b.x && r > near) near = r; } }
+      /* 인: 화면에 안 보이는 이은음 뒤쪽 숫자(이음줄 보기 「지움」·「흰색」)는 비켜 갈 필요가 없다 — 그 자리 때문에 80마디 슬라이드 인만 짧아졌다 */
+      const unseen = o => dir < 0 && o.note && o.note.isTieDestination && tieLookNow() !== 'same';
+      for (const o of NE.boxes) { if (o === b || o.sys !== b.sys || Math.abs(o.y - b.y) > b.h * 2.5 || unseen(o)) continue; if (dir > 0) { if (o.x > b.x + b.w && o.x < near) near = o.x; } else { if (o.y > bandB || o.y + o.h < bandT) continue; const r = o.x + o.w; if (r < b.x && r > near) near = r; } }
       /* 슬라이드 인은 앞 음과 거리를 둔다(숫자 높이의 반) — 2026-12-02 수호: 「모든 슬라이드 인 95마디처럼 앞 음과 거리를 좀 두면 좋겠다, 96마디도」 */
       const room = isFinite(near) ? (dir > 0 ? near - x0 : x0 - near) - (dir > 0 ? Math.max(3, b.w * 0.3) : Math.max(4, b.h * 0.5)) : b.w * 4;
       // 길이는 짧게(음표 너비의 1.5배쯤) — 2026-12-01 수호: 「너무 커, 앞에 짧은 게 딱 좋네」
       /* 인: 앞 음과 가까우면 그 틈만큼 좁게(최소 숫자 높이의 0.45) — 전에는 최소 숫자 폭의 0.9 라 앞 음(5)을 덮었다 */
-      const L = Math.max(dir > 0 ? b.w * 0.9 : Math.max(3, b.h * 0.3), Math.min(room, dir > 0 ? b.w * 1.5 : Math.max(b.h * 1.5, b.w * 1.1))), drop = (dir < 0 ? Math.min(b.h * 0.7, Math.max(b.h * 0.35, L * 0.8)) : b.h * 0.7) * (down ? 1 : -1);   // 인이 짧으면 기울기도 덜 가파르게
-      const teeth = Math.max(dir < 0 && L < b.h ? 2 : 3, Math.round(L / Math.max(4, b.h * 0.42))), amp = Math.max(0.9, b.h * 0.09), len = Math.hypot(L, drop)   /* 2026-12-01 수호: 「길이는 좋은데 폭이 너무 넓어, 좀 더 가늘게」 0.17 → 0.09 */, nx = -drop / len, ny = L / len;
+      /* 슬라이드 인은 모두 같은 모양(길이 숫자 높이의 1.5배·높이 0.7배·톱니 수 같게) — 앞 음 자리에 따라 길이가 달라져 두 개가 달라 보였다
+         (2026-12-02 수호: 「이 두 개가 약간 달라, 비슷하게 통일성 있게」, 「전체 길이는 같게 하고」). 자리는 박 간격(siSpace)에서 넉넉히 만들고,
+         그래도 모자라는 아주 빽빽한 마디에서만 최대 30% 까지 줄인다 */
+      const Lin = b.h * 1.5;
+      const L = dir > 0 ? Math.max(b.w * 0.9, Math.min(room, b.w * 1.5)) : (room >= Lin ? Lin : Math.max(Lin * 0.7, room)), drop = b.h * 0.7 * (down ? 1 : -1);
+      const teeth = Math.max(3, Math.round((dir < 0 ? Lin : L) / Math.max(4, b.h * 0.42))), amp = Math.max(0.9, b.h * 0.09), len = Math.hypot(L, drop)   /* 2026-12-01 수호: 「길이는 좋은데 폭이 너무 넓어, 좀 더 가늘게」 0.17 → 0.09 */, nx = -drop / len, ny = L / len;
       let d = '';
       for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = x0 + dir * (L * t + nx * amp * side), py = yc + drop * t + ny * amp * side; d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); }
       const pad = amp + 3, bx = (dir > 0 ? x0 : x0 - L) - pad, by = Math.min(yc, yc + drop) - pad, bw = L + pad * 2, bh = Math.abs(drop) + pad * 2;
@@ -9552,7 +9599,7 @@ const GPV_BOOST = (() => {
         /* 막대는 끌어서 바꾸지 않고 위 + · 아래 − 버튼으로 (2026-12-02 수호: 「바 조절 게이지는 −, + 버튼, 슬라이드로 조절할 수 없다」) — 두 번 누르면 0, 키보드 ↑↓ 는 그대로 */
         void fromY;
         const mark = () => { const ch = ms0(); if (ch) ch.setAttribute('aria-pressed', String(st.eq.some(v => v))); };
-        const pmb = (t, d) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-btn veq-pm'; b.textContent = t; b.setAttribute('aria-label', 'EQ ' + fl + (d > 0 ? ' 올리기' : ' 내리기')); b.addEventListener('click', () => { setV(st.eq[q] + d, true); mark(); }); return b; };
+        const pmb = (t, d) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-btn veq-pm' + (d > 0 ? ' pm-plus' : ''); b.textContent = t; b.setAttribute('aria-label', 'EQ ' + fl + (d > 0 ? ' 올리기' : ' 내리기')); b.addEventListener('click', () => { setV(st.eq[q] + d, true); mark(); }); return b; };
         const plusB = pmb('+', 1), minusB = pmb('−', -1);
         tr.addEventListener('dblclick', () => { setV(0, true); mark(); });
         tr.addEventListener('keydown', e => { if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { setV(st.eq[q] + 1, true); e.preventDefault(); } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { setV(st.eq[q] - 1, true); e.preventDefault(); } else if (e.key === '0') setV(0, true); });
@@ -9743,7 +9790,7 @@ const GPV_BOOST = (() => {
       busy('악보를 읽는 중…');
       try {
         const r = await window.TabScan.recognize(files, { title, solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
-        const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)' });
+        const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
         busy(null);
         /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
@@ -9892,7 +9939,7 @@ const GPV_BOOST = (() => {
         r.value = String(v); r.dispatchEvent(new Event('input', { bubbles: true })); return true;
       };
       const mk = (r, dir) => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-btn'; b.textContent = dir < 0 ? '−' : '+';
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'pm-btn' + (dir > 0 ? ' pm-plus' : ''); b.textContent = dir < 0 ? '−' : '+';
         b.setAttribute('aria-label', (r.getAttribute('aria-label') || '값') + (dir < 0 ? ' 줄이기' : ' 늘리기'));
         let t1 = 0, t2 = 0, moved = false;
         const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = 0; if (moved) r.dispatchEvent(new Event('change', { bubbles: true })); moved = false; };
@@ -11212,9 +11259,13 @@ const GPV_BOOST = (() => {
     // 연결한 소리가 크면(25MB 넘음 — 동영상에서 꺼낸 소리 등) 기타프로 파일에는 넣지 않는다
     const bigAux = !!(AUX.name && AUX.bytes && AUX.bytes.length > 25 * 1048576 && S.score.backingTrack), keepBt = bigAux ? S.score.backingTrack : null;
     if (bigAux) S.score.backingTrack = undefined;
-    try { slRestore(true); bytes = new Exp().export(S.score, S.api.settings); }
+    /* X~ (X 에 슬라이드 아웃)는 파일에 「소리 나는 음 + 슬라이드 아웃」으로 적는다 — 기타프로에서 X 는 소리 없는 음이라 슬라이드 아웃이 사라졌다
+       (2026-12-02 수호: 「기타프로에서 돌려보니 슬라이드아웃으로 기록이 안 되어 있네」). 재생할 때와 같은 음(프렛이 없으면 7프렛). 저장 뒤 화면은 X 그대로 */
+    const xsl = [];
+    try { S.score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const o = n.hammerPullOrigin; if (o && (!o.isHammerPullOrigin || o.hammerPullDestination !== n)) n.hammerPullOrigin = null; })))))); } catch (e) { /* 무시 */ }   // 지운 해머링의 남은 도착 표시
+    try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xsl.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } }); bytes = new Exp().export(S.score, S.api.settings); }
     catch (e) { console.error(e); toast('GP 파일로 바꾸지 못했어요.'); return; }
-    finally { try { slRestore(false); } catch (e2) { /* 무시 */ } if (bigAux) S.score.backingTrack = keepBt; if (hid) applySolfa(S.score); }
+    finally { try { xsl.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e2) { /* 무시 */ } if (bigAux) S.score.backingTrack = keepBt; if (hid) applySolfa(S.score); }
     if (bigAux) setTimeout(() => toast('연결한 소리는 커서 기타프로 파일에 넣지 않았어요. (악보만 저장)', 5000), 1500);
     const title = ((S.score.title || '').trim() || S.fileName.replace(/\.[^.]+$/, '') || '악보').replace(/[\\/:*?"<>|]+/g, '_');
     const blob = new Blob([bytes], { type: 'application/octet-stream' });

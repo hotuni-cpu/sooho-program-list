@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 12:57">
+  <meta name="sooho-upgrade" content="2026-12-02 13:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -626,6 +626,9 @@ html, body { touch-action: manipulation; }
 .app.hl-orange #ovl .curbeat, .app.hl-orange .docov .beat { background: var(--hl-beat); }
 .cur-btn[data-mode="orange"] { background: #fb8c00; border-color: #e65100; color: #fff; box-shadow: 0 0 6px rgb(251 140 0 / 55%); }
 .app.hl-none .docov .hlcnt { display: none; }
+/* 닫기 단추는 항상 빨강 (2026-12-02 수호) */
+#btnViewClose, #btnDrawerClose, #libClose, #gdClose, #bigdlClose, #nePad button[data-a="close"], #lyPad button[data-a="close"], #auxPad button.ax { background: #d32f2f !important; color: #fff !important; border-color: #b71c1c !important; }
+#btnViewClose:hover, #btnDrawerClose:hover, #libClose:hover, #gdClose:hover, #bigdlClose:hover, #nePad button[data-a="close"]:active, #lyPad button[data-a="close"]:active, #auxPad button.ax:active { background: #b71c1c !important; }
 .vol-btn.counting { box-shadow: 0 0 0 3px rgb(21 101 192 / 45%); }
 .speed .vol-btn { margin-left: 4px; }
 .repeat-btn { position: relative; flex-direction: column; gap: 0; color: var(--ink-2); }
@@ -2393,7 +2396,7 @@ const GPV_BOOST = (() => {
       api.tickPosition = p.tick;
       applyTrackStates();
       applyPlayerExtras();
-      if (p.play && !CLK.silent && !isMuted()) setTimeout(() => api.play(), 80);
+      if (p.play && !CLK.silent && !isMuted()) setTimeout(() => { if (p.ci && !S.playing && S.countIn && metOwn() && ciWanted() && metCountIn()) return; api.play(); }, 80);   // p.ci: 새로 시작하는 재생은 카운트인부터 (2026-12-02 수호: 「카운트 인이 활성화 안 되네」 — 소리 연결 뒤 바로 연주할 때)
     }, 80);
   }
 
@@ -7496,11 +7499,12 @@ const GPV_BOOST = (() => {
     $('loopChip').hidden = false;
   }
   function setLoop(a, b) {
-    // 지금 재생은 그대로 두고, 구간만 정해 둔다 (멈췄다가 다시 재생하면 반복)
-    const wasActive = S.loop && S.loop.active && !S.playing;
+    // 멈춰 있으면 구간만 정해 두고(다음 재생부터 반복), 재생 중이면 바로 구간 처음으로 가서 반복 (2026-12-02 수호: 「재생 중에 반복 구간 정해 주더라도 바로 반복 구간으로 재생」)
     S.loop = { a: Math.min(a, b), b: Math.max(a, b), active: false };
-    applyLoop();
-    if (wasActive) S.loop.active = false;
+    if (S.playing || CLK.silent) {
+      S.loop.active = true; const R = applyLoop();
+      if (R) { try { seekTick(R.startTick, true); } catch (e) { /* 무시 */ } }
+    } else applyLoop();
     drawLoop();
     loopChipText();
   }
@@ -8133,7 +8137,7 @@ const GPV_BOOST = (() => {
       '<div class="ne-row"><button type="button" class="ne-sm" data-a="rest" title="이 박을 쉼표로 ( R 키 )">쉼표 R</button><button type="button" class="ne-sm" data-a="tie" id="neTie" title="앞 음에 이어지는 음(붙임줄)으로 ( L 키 )">⌣ 붙임 L</button><button type="button" class="ne-sm" data-a="insb" title="INSERT — 이 박 앞에 새 박(쉼표)을 끼워 넣기 ( Insert 키 )">INSERT</button><button type="button" class="ne-sm" data-a="ins" title="이 박 뒤에 새 박(쉼표) 넣기">＋ 박</button><button type="button" class="ne-sm" data-a="del" title="음 삭제 — 쉼표면 그 박을 삭제 ( Delete 키 )">🗑 삭제</button><button type="button" class="ne-sm" data-a="ts" id="neTs" title="박자표 바꾸기">4/4</button></div>' +
       '<div class="ne-row ne-tech"><button type="button" class="ne-sm" data-a="dead" id="neDead" title="X 뮤팅 — 소리를 죽인 음 (X 키)">✕ X 뮤팅</button><button type="button" class="ne-sm" data-a="hammer" id="neHam" title="해머링 온 · 풀링 오프 — 이 음에서 같은 줄의 다음 음으로 (H 키)">H 해머링</button><button type="button" class="ne-sm" data-a="sib" id="neSib" title="슬라이드 인 — 아래에서 주욱 긁어 올라와 이 음으로"><span class="ne-sw u">~</span>X 인 밑</button><button type="button" class="ne-sm" data-a="sia" id="neSia" title="슬라이드 인 — 위에서 주욱 내려와 이 음으로"><span class="ne-sw d">~</span>X 인 위</button><button type="button" class="ne-sm" data-a="slu" id="neSlu" title="슬라이드 아웃 — 위로 미끄러져 나감">X<span class="ne-sw u">~</span> 아웃 위</button><button type="button" class="ne-sm" data-a="sld" id="neSld" title="슬라이드 아웃 — 아래로 미끄러져 나감">X<span class="ne-sw d">~</span> 아웃 밑</button></div>' +
       '<div class="ne-row ne-wrap" id="neTsRow" hidden>' + ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8'].map(t => '<button type="button" class="ne-wide" data-ts="' + t + '">' + t + '</button>').join('') + '<span class="ne-t">이 마디부터 같은 박자인 마디 모두</span></div>' +
-      '<div class="ne-row"><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 박 위의 코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"></div>' +
+      '<div class="ne-row"><button type="button" class="ne-wide" data-a="copy" style="flex:none" title="복사 — 네모로 고른 범위나 이 박 (Ctrl+C). 마디 처음~끝을 고르면 마디째">📋 복사</button><button type="button" class="ne-wide" data-a="paste" style="flex:none" title="붙여넣기 — 이 자리부터 덮어쓰기 (Ctrl+V)">📌 붙이기</button><span class="ne-t">코드</span><input type="text" id="neChord" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="코드 (예: C#7/G#)" aria-label="이 박의 코드 이름"></div>' +
       '<div class="ne-len" id="neLen" aria-live="polite"></div>' +
       '<div class="ne-row"><button type="button" class="ne-wide" data-a="undo" title="되돌리기 (Z)">↶ 되돌리기</button><button type="button" class="ne-wide" data-a="redo" id="neRedo" title="다시 하기 — 되돌린 것을 다시 (Y)">↷ 다시</button><button type="button" class="ne-wide" data-a="fix" id="neFix" title="인식이 틀린 것을 바로잡은 것 — 기록에 남겨 다음 인식이 배워요">🛠 오류 수정</button><button type="button" class="ne-wide ne-save" data-a="save" id="neSave" title="편곡(내가 바꾼 것)으로 저장">💾 저장</button><button type="button" class="ne-wide" data-a="close">✕ 닫기</button></div>';
     document.body.appendChild(p); NE.pad = p;
@@ -8154,7 +8158,7 @@ const GPV_BOOST = (() => {
       else if (a === 'back') neBack(); else if (a === 'undo') neUndo(); else if (a === 'redo') neRedo(); else if (a === 'save') neSave(); else if (a === 'fix') neSave('fix'); else if (a === 'close') neSelect(null);
       else if (a === 'shorter') neDur(1); else if (a === 'longer') neDur(-1); else if (a === 'dot') neDot(); else if (a === 'stac') neStac(); else if (a === 'rest') neRest(); else if (a === 'tie') neTie();
       else if (a === 'dead') neDead(); else if (a === 'hammer') neHammer(); else if (a === 'slu') neSlide(1); else if (a === 'sld') neSlide(-1); else if (a === 'sib') neSlideIn(1); else if (a === 'sia') neSlideIn(-1);
-      else if (a === 'ins') neInsert(); else if (a === 'insb') neInsert(true); else if (a === 'del') neDelete(); else if (a === 'ts') { const r = document.getElementById('neTsRow'); r.hidden = !r.hidden; }
+      else if (a === 'ins') neInsert(); else if (a === 'insb') neInsert(true); else if (a === 'copy') neCopy(); else if (a === 'paste') nePaste(); else if (a === 'del') neDelete(); else if (a === 'ts') { const r = document.getElementById('neTsRow'); r.hidden = !r.hidden; }
     });
     const ch = p.querySelector('#neChord');
     ch.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); ch.blur(); } });
@@ -8305,6 +8309,84 @@ const GPV_BOOST = (() => {
     const grp = (NE.grpSeq = (NE.grpSeq || 0) + 1), bis = Array.from(new Set(plan.map(p => p.bt.voice.bar.index))).sort((a, b) => a - b);
     for (const bi of bis) { if (!neEdit(bi, () => { plan.filter(p => p.bt.voice.bar.index === bi).forEach(p => { p.bt.duration = p.to; p.bt.isEmpty = false; }); }, grp)) break; }
     neShow(); neMultiDraw();
+  }
+  /* ---------- 복사·붙여넣기 (2026-12-02 수호: 「마디 전체나 일부를 복사해서 다른 마디에 붙여넣기 — 기타프로 방식」) ----------
+   * Ctrl+C: 네모로 고른 범위(처음 박 ~ 끝 박 사이 모든 박) 또는 커서 박을 복사. 범위가 마디 처음~끝이면 「마디째」 복사.
+   * Ctrl+V: 커서 자리부터 덮어쓰기(기타프로 기본 붙여넣기). 마디째면 커서 마디부터 그 수만큼 마디를 바꾸고(박자표·가사는 그대로),
+   *         박이면 같은 길이만큼 원래 박을 덮어쓰며 마디가 차면 다음 마디로 이어 간다. 덮어쓴 박이 걸쳐 남는 길이는 쉼표로 채운다. 마디 수는 늘지도 줄지도 않음. */
+  const NE_WHOLE = 3840;
+  function neRecTicks(p, cap) {
+    if (p.graceType) return 0; if (p.isEmpty && cap) return cap;
+    const d = p.duration || 4; let t = d < 0 ? NE_WHOLE * -d : NE_WHOLE / d; const dt = p.dots || 0;
+    if (dt === 1) t *= 1.5; else if (dt >= 2) t *= 1.75;
+    if (p.tupletNumerator > 0 && p.tupletDenominator > 0) t = t * p.tupletDenominator / p.tupletNumerator;
+    return t;
+  }
+  function neRestsFor(t) { const out = []; let g = 0; while (t > 1 && g++ < 64) { const d = [1, 2, 4, 8, 16, 32, 64].find(x => NE_WHOLE / x <= t + 0.5); if (!d) break; out.push({ p: { duration: d }, n: [] }); t -= NE_WHOLE / d; } return out; }
+  const neRecPlain = o => { const c = JSON.parse(JSON.stringify(o)); delete c.ly; delete c.la; delete c.lx; return c; };
+  function neCopy() {
+    if (!S.score || !NE.on) return;
+    const st = neStaff(); let a, b;
+    if (neMultiOn()) {
+      const bs = neMultiBeatsAll().filter(x => x.voice.index === 0).sort((p, q) => p.voice.bar.index - q.voice.bar.index || p.index - q.index);
+      if (!bs.length) { toast('복사할 박이 없어요.'); return; }
+      a = { bi: bs[0].voice.bar.index, bx: bs[0].index }; b = { bi: bs[bs.length - 1].voice.bar.index, bx: bs[bs.length - 1].index };
+    } else { const bt = neCurBeat(); if (!bt) { toast('복사할 자리를 먼저 누르거나 네모로 고르세요.'); return; } a = b = { bi: NE.at.bi, bx: NE.at.bx }; }
+    const lastBx = bi => st.bars[bi].voices[0].beats.length - 1;
+    const whole = a.bx === 0 && b.bx === lastBx(b.bi) && (a.bi !== b.bi || lastBx(a.bi) > 0 || neMultiOn());
+    if (whole) {
+      const bars = []; for (let bi = a.bi; bi <= b.bi; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); }
+      NE.clip = { bars };
+      toast('마디 ' + bars.length + '개 복사했어요 (' + (a.bi + 1) + (a.bi === b.bi ? '' : '~' + (b.bi + 1)) + '마디) — 붙일 마디를 누르고 Ctrl+V', 3200);
+    } else {
+      const beats = []; for (let bi = a.bi; bi <= b.bi; bi++) { const r = neBarRec(bi), cap = S.score.masterBars[bi].calculateDuration(); r.b.forEach((o, i) => { if ((bi > a.bi || i >= a.bx) && (bi < b.bi || i <= b.bx)) { const c = neRecPlain(o); if (c.p.isEmpty) { c.p.isEmpty = false; if (r.b.length === 1) { const rs = neRestsFor(cap); rs.forEach(x => beats.push(x)); return; } } beats.push(c); } }); }
+      NE.clip = { beats };
+      toast('박 ' + beats.length + '개 복사했어요 — 붙일 자리를 누르고 Ctrl+V', 2800);
+    }
+    try { localStorage.setItem('gpv.neClip', JSON.stringify(NE.clip)); } catch (e) { /* 무시 */ }
+  }
+  function nePaste() {
+    if (!S.score || !NE.on) return;
+    let c = NE.clip; if (!c) { try { c = NE.clip = JSON.parse(localStorage.getItem('gpv.neClip') || 'null'); } catch (e) { c = null; } }
+    if (!c || !((c.bars && c.bars.length) || (c.beats && c.beats.length))) { toast('먼저 복사(Ctrl+C)하세요. 네모로 고르거나 박을 누른 뒤 복사해요.'); return; }
+    if (!NE.at) { toast('붙일 자리를 먼저 누르세요.'); return; }
+    if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return; }
+    const nb = S.score.masterBars.length, grp = (NE.grpSeq = (NE.grpSeq || 0) + 1), start = Object.assign({}, NE.at);
+    neMultiClear(); let done = 0, left = 0;
+    if (c.bars) {
+      let bi = start.bi;
+      for (const rec of c.bars) {
+        if (bi >= nb) { left++; continue; }
+        const cur = neBarRec(bi), r = JSON.parse(JSON.stringify(rec)); r.ts = cur.ts;
+        r.b.forEach((o, i) => { const t = cur.b[i]; if (t && t.ly) { o.ly = t.ly; if (t.la) o.la = t.la; if (t.lx) o.lx = t.lx; } });   // 가사는 붙일 마디 것 그대로
+        if (!neEdit(bi, () => { neBarApplyOf(S.score, bi, r, true); }, grp)) break; done++; bi++;
+      }
+      NE.at = { bi: start.bi, bx: 0, str: start.str };
+      toast('마디 ' + done + '개 붙여 넣었어요' + (left ? ' — 악보 끝이라 ' + left + '마디는 못 붙였어요' : '') + ' (되돌리기 Z)', 3000);
+    } else {
+      const queue = JSON.parse(JSON.stringify(c.beats)); (queue[0].n || []).forEach(q => { delete q.p.isTieDestination; });
+      let bi = start.bi, bx = start.bx, total = queue.length;
+      while (queue.length && bi < nb) {
+        const cur = neBarRec(bi), cap = S.score.masterBars[bi].calculateDuration(), one = cur.b.length === 1;
+        const pre = cur.b.slice(0, bx); let t = pre.reduce((s2, o) => s2 + neRecTicks(o.p, one ? cap : 0), 0); const t0 = t, placed = [];
+        while (queue.length) { const qt = neRecTicks(queue[0].p, 0); if (t + qt > cap + 0.5 && (placed.length || t0 > 0.5)) break; placed.push(queue.shift()); t += qt; }
+        if (placed.length) {
+          let et = t0, k = bx; while (k < cur.b.length && et < t - 0.5) { et += neRecTicks(cur.b[k].p, one ? cap : 0); k++; }
+          if (one && k >= cur.b.length && et < cap) et = Math.max(et, cap);   // 빈 마디(박 하나)는 마디 끝까지 덮은 것으로
+          const keepLy = cur.b.slice(bx, k).map(o => o.ly ? o : null);
+          placed.forEach((o, i) => { const t2 = keepLy[i]; if (t2) { o.ly = t2.ly; if (t2.la) o.la = t2.la; if (t2.lx) o.lx = t2.lx; } });   // 덮어쓴 자리의 가사는 남김
+          const fill = et > t + 0.5 && t < cap - 0.5 ? neRestsFor(Math.min(et, cap) - t) : [];
+          const rec2 = { ts: cur.ts, b: pre.concat(placed, fill, cur.b.slice(k).filter(o => !(o.p.isEmpty && !(o.n || []).length))) };
+          if (!neEdit(bi, () => { neBarApplyOf(S.score, bi, rec2, true); }, grp)) break;
+          done += placed.length;
+        }
+        bi++; bx = 0;
+      }
+      left = total - done;
+      NE.at = { bi: start.bi, bx: start.bx, str: start.str };
+      toast('박 ' + done + '개 붙여 넣었어요' + (left ? ' — 악보 끝이라 ' + left + '개는 못 붙였어요' : '') + ' (되돌리기 Z)', 3000);
+    }
+    try { neSync(); } catch (e) { /* 무시 */ } neShow();
   }
   function neSelect(n, kind) {
     neMultiClear();
@@ -9112,7 +9194,7 @@ const GPV_BOOST = (() => {
       const T = auxScoreTimes(S.score), sync = auxAnalyze(E.env, E.dur, T);
       stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
       auxApply(S.score, AUX.sync); auxSave(); auxLabel(); busy(null); auxRerender();
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: true };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
+      S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
       toast((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + (AUX.sync.conf < 1.6 ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       setTimeout(() => { auxPanel(true); stemLook(true); }, 600);
     } catch (e) { console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
@@ -9428,6 +9510,9 @@ const GPV_BOOST = (() => {
   /* ---------- keyboard ---------- */
   function setupKeyboard() {
     document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && NE.on && S.mode !== 'doc' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) {   // 기타프로처럼 Ctrl+C 복사 · Ctrl+V 붙여넣기
+        const kk = e.key; if (/^[cCㅊ]$/.test(kk)) { e.preventDefault(); neCopy(); return; } if (/^[vVㅍ]$/.test(kk)) { e.preventDefault(); nePaste(); return; }
+      }
       if ((e.altKey && !(NE.at && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) || e.ctrlKey || e.metaKey) return;   // Alt+↑↓ 는 수정 모드의 줄↑↓ (2026-12-02 수호: 「단축키 alt+up 은 줄 up 이야」)
       const t = e.target;
       const tag = t && t.tagName;
@@ -9659,7 +9744,7 @@ const GPV_BOOST = (() => {
       setMixStatus('소리를 합치는 중…', 1);
       await new Promise(r => setTimeout(r, 30));
       if (!alive()) return;
-      const wav = Core.mixToWav(S.decoded.L, S.decoded.R, S.synthL, S.synthR, S.vol.audio, S.vol.synth * 6, SR, GPV_BOOST.gain());   // 악기 소리 6배
+      const wav = Core.mixToWav(S.decoded.L, S.decoded.R, S.synthL, S.synthR, S.vol.audio, S.vol.synth * 6, SR, 1);   // 악기 소리 6배. 끝을 최대치로 끌어올리지 않는다(boost 1 = 넘칠 때만 줄임) — 2026-12-02 수호: 「두 가지 동시에 껐을 때 음원 볼륨이 갑자기 올라가는 문제」. 크기는 출력 단계(outGain)가 맡음
       if (!alive()) return;
       swapBackingAudio(wav);
       S.mixReady = true;
@@ -10345,7 +10430,7 @@ const GPV_BOOST = (() => {
       const rv = $('rngVol'); if (rv) rv.value = GPV_BOOST.muted ? 0 : GPV_BOOST.step;
     };
     const setBoost = lv => {   // lv: 이름(mute·normal·loud·max) 또는 숫자 0~10
-      const was = GPV_BOOST.level, wasGain = GPV_BOOST.gain();
+      const was = GPV_BOOST.level;
       const playing = S.playing && S.mode !== 'doc';
       const t = S.lastTick;
       if (typeof lv === 'number') GPV_BOOST.setStep(lv); else GPV_BOOST.set(lv);
@@ -10367,7 +10452,6 @@ const GPV_BOOST = (() => {
           if (ready()) { S.api.tickPosition = Math.round(at); S.api.play(); }
         }
       }
-      if (S.sound === 'mix' && S.score && lv !== 'mute' && wasGain !== GPV_BOOST.gain()) scheduleMix(300);
     };
     markBoost();
     boostBtns.forEach(b => b.addEventListener('click', () => setBoost(b.dataset.boost)));

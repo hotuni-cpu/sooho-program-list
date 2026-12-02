@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 19:47">
+  <meta name="sooho-upgrade" content="2026-12-02 19:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12080,6 +12080,8 @@ const GPV_BOOST = (() => {
   function saveGap() { try { const v = localStorage.getItem('gpv.saveSolfaDy2'); if (v != null && +v >= -2 && +v <= 2) return +v; } catch (e) { /* 무시 */ } return 0; }
   // 타브 숫자·X 를 아래로 옮김 (글자 높이 배율, 기본 0.12) (2026-12-02 수호: 「숫자랑 x가 같이 조금만 내려가면 좋겠다」)
   function saveDigitDy() { try { const v = localStorage.getItem('gpv.saveDigitDy'); if (v != null && +v >= -1 && +v <= 1) return +v; } catch (e) { /* 무시 */ } return 0.12; }
+  // 가사 위아래 옮김 (가사 글자 높이 배율, 기본 0) (2026-12-02 수호: 「가사 위치도 해야지 tab는 빼고」)
+  function saveLyDy() { try { const v = localStorage.getItem('gpv.saveLyDy'); if (v != null && +v >= -2 && +v <= 2) return +v; } catch (e) { /* 무시 */ } return 0; }
   let SAVE_FONT_CSS = null;
   function musicFontCss() {
     if (SAVE_FONT_CSS != null) return SAVE_FONT_CSS;
@@ -12196,6 +12198,7 @@ const GPV_BOOST = (() => {
             let cy = B.top + B.height / 2 + (t._dy || 0);
             if (t.kind === 'solfa' && t._cy != null) cy = t._cy;
             if (t.kind === 'd1' || t.kind === 'd2') cy += t.fs * saveDigitDy();
+            if (t.kind === 'lyric') cy += t.fs * saveLyDy();
             if (t.kind === 'acc') {   // ♯·♭ 은 바로 아래 계이름을 따라 그 위에
               const cx = B.left + B.width / 2; let best = null, bd = 1e9;
               (L.solfas || L.texts).forEach(o => { if (o.kind !== 'solfa' || o._cy == null) return; const ox = o.box.left + o.box.width / 2, dx = Math.abs(ox - cx), dy = o.box.top - B.top; if (dx < o.box.width && dy > -5 && dy < 60 * k && dx + dy < bd) { bd = dx + dy; best = o; } });
@@ -12246,13 +12249,14 @@ const GPV_BOOST = (() => {
       st.textContent = '#savePrev{position:fixed;inset:0;z-index:70;background:rgba(30,34,40,.82);display:flex;flex-direction:column}#savePrev[hidden]{display:none}#savePrev .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 12px;background:#fff;border-bottom:2px solid #1f9d55;font:700 15px system-ui,sans-serif;color:#111}#savePrev .hd .t{flex:1;min-width:160px}#savePrev .hd small{display:block;font-weight:500;font-size:12px;color:#596579}#savePrev button{height:42px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 15px system-ui,sans-serif;padding:0 14px;cursor:pointer}#savePrev .ok{background:#1f9d55;color:#fff;border-color:#15803d}#savePrev .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#savePrev .bd{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}#savePrev .bd canvas{width:min(100%,900px);height:auto;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)}#savePrev .pn{color:#fff;font:600 13px system-ui,sans-serif;margin-bottom:-8px}#savePrev .mz{display:inline-flex;align-items:center;gap:4px;font:700 14px system-ui,sans-serif}#savePrev .mz button{width:42px;padding:0}#savePrev .mz b{min-width:46px;text-align:center}';
       document.head.appendChild(st);
       v = document.createElement('div'); v.id = 'savePrev'; v.hidden = true; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', '저장 미리보기');
-      v.innerHTML = '<div class="hd"><span class="t"></span><span class="mz" data-k="solfa">계이름 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="chord">코드 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="tabclef">TAB 글자 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="d1">숫자 <button type="button" data-d="-0.05">−</button><b></b><button type="button" data-d="0.05">+</button></span><span class="mz" data-k="d2">두 자리 숫자 <button type="button" data-d="-0.05">−</button><b></b><button type="button" data-d="0.05">+</button></span><span class="mz" data-dg="1">숫자 위치 <button type="button" data-d="0.06" title="위로">▲</button><b></b><button type="button" data-d="-0.06" title="아래로">▼</button></span><span class="mz" data-g="1">계이름 위치 <button type="button" data-d="0.2" title="위로 (글자 높이의 20%)">▲</button><b></b><button type="button" data-d="-0.2" title="아래로 (글자 높이의 20%)">▼</button></span><button type="button" class="ok">💾 저장</button><button type="button" class="x">✕ 닫기</button></div><div class="bd"></div>';
+      v.innerHTML = '<div class="hd"><span class="t"></span><span class="mz" data-k="solfa">계이름 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="chord">코드 <button type="button" data-d="-0.1">−</button><b></b><button type="button" data-d="0.1">+</button></span><span class="mz" data-k="d1">숫자 <button type="button" data-d="-0.05">−</button><b></b><button type="button" data-d="0.05">+</button></span><span class="mz" data-k="d2">두 자리 숫자 <button type="button" data-d="-0.05">−</button><b></b><button type="button" data-d="0.05">+</button></span><span class="mz" data-dg="1">숫자 위치 <button type="button" data-d="0.06" title="위로">▲</button><b></b><button type="button" data-d="-0.06" title="아래로">▼</button></span><span class="mz" data-ly="1">가사 위치 <button type="button" data-d="0.1" title="위로">▲</button><b></b><button type="button" data-d="-0.1" title="아래로">▼</button></span><span class="mz" data-g="1">계이름 위치 <button type="button" data-d="0.2" title="위로 (글자 높이의 20%)">▲</button><b></b><button type="button" data-d="-0.2" title="아래로 (글자 높이의 20%)">▼</button></span><button type="button" class="ok">💾 저장</button><button type="button" class="x">✕ 닫기</button></div><div class="bd"></div>';
       document.body.appendChild(v);
       ['pointerdown', 'keydown', 'wheel'].forEach(ev => v.addEventListener(ev, e => e.stopPropagation()));
       v.querySelector('.x').addEventListener('click', () => { v.hidden = true; v.querySelector('.bd').replaceChildren(); });
       v.querySelectorAll('.mz button').forEach(b => b.addEventListener('click', () => {
         const z = b.parentNode;
-        if (z.dataset.dg) { try { localStorage.setItem('gpv.saveDigitDy', String(Math.round(Math.max(-1, Math.min(1, saveDigitDy() - +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
+        if (z.dataset.ly) { try { localStorage.setItem('gpv.saveLyDy', String(Math.round(Math.max(-2, Math.min(2, saveLyDy() - +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
+        else if (z.dataset.dg) { try { localStorage.setItem('gpv.saveDigitDy', String(Math.round(Math.max(-1, Math.min(1, saveDigitDy() - +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
         else if (z.dataset.g) { try { localStorage.setItem('gpv.saveSolfaDy2', String(Math.round(Math.max(-2, Math.min(2, saveGap() - +b.dataset.d)) * 100) / 100)); } catch (e) { /* 무시 */ } }
         else saveMulSet(z.dataset.k, saveMul(z.dataset.k) + +b.dataset.d);
         v.querySelector('.t').firstChild.textContent = '미리보기 · 다시 그리는 중…';
@@ -12265,6 +12269,7 @@ const GPV_BOOST = (() => {
     const sm = document.createElement('small'); sm.textContent = '이대로 저장돼요. 글자 크기·색은 악보 조절 메뉴(계이름 크기, 가사 크기 등)에서 바꾼 뒤 다시 저장하면 돼요.'; t.appendChild(sm);
     const bd = v.querySelector('.bd'); const keepTop = v.hidden ? 0 : bd.scrollTop; bd.replaceChildren();
     canvases.forEach((c, i) => { if (canvases.length > 1) { const n = document.createElement('div'); n.className = 'pn'; n.textContent = (i + 1) + ' / ' + canvases.length; bd.appendChild(n); } bd.appendChild(c); });
+    { const zl = v.querySelector('.mz[data-ly] b'); if (zl) { const g = Math.round(saveLyDy() * 100); zl.textContent = (g > 0 ? '▼' + g : g < 0 ? '▲' + (-g) : '0') + '%'; } }
     { const zd = v.querySelector('.mz[data-dg] b'); if (zd) { const g = Math.round(saveDigitDy() * 100); zd.textContent = (g > 0 ? '▼' + g : g < 0 ? '▲' + (-g) : '0') + '%'; } }
     { const zg = v.querySelector('.mz[data-g] b'); if (zg) { const g = Math.round(saveGap() * 100); zg.textContent = (g > 0 ? '▼' + g : g < 0 ? '▲' + (-g) : '0') + '%'; } }   // 위치: 글자 높이의 몇 % 만큼 내렸나/올렸나
     v.querySelectorAll('.mz[data-k]').forEach(z => { z.querySelector('b').textContent = Math.round(saveMul(z.dataset.k) * 100) + '%'; });

@@ -1,23 +1,33 @@
-/* 소리 공유 서버 (Cloudflare Worker) — 2026-12-03 수호: 「PC에서 소리를 연결하면 폰에서도 듣고, GitHub 버전 사용자도 듣게 서버에 자동으로 올려」
+/* 공유 악보 서버 (Cloudflare Worker) — 2026-12-03 수호 결정
  *
- * 역할: 1번 뷰어에서 연결한 소리 파일과 싱크 정보를 GitHub 릴리스 「sounds」의 첨부 파일로 올리고,
- *       누구든 같은 주소로 내려받게 한다. GitHub Pages 는 정적 호스팅이라 토큰을 웹페이지에 둘 수 없어 이 중간 서버가 토큰을 맡는다.
+ * 역할: 악보(.gp)·원본(PDF·이미지)·음원·악기별 줄기(mp3)·보기 옵션을 GitHub 릴리스 「sounds」의 첨부 파일로 저장하고,
+ *       누구나 같은 주소로 받게 한다. 올리기는 암호 없이 허용된 종류만 받는다. 삭제는 등록된 기기만 할 수 있다.
  *
  * 경로
- *   GET  /s/<24자리 16진수>.audio | .json   → 릴리스 첨부 파일을 그대로 돌려줌 (없으면 404). 누구나 가능.
- *   PUT  /s/<이름>                           → 올리기. 요청 헤더 Authorization: Bearer <UPLOAD_KEY> 가 맞아야 함. 같은 이름이 있으면 덮어씀.
+ *   GET    /list                 → 올린 악보 목록 (제목·시각·파일 구성·보기 옵션 요약). 누구나.
+ *   GET    /s/<이름>              → 파일 내려받기. 누구나.
+ *   PUT    /s/<이름>              → 올리기. 암호 없음. 허용된 이름·크기만.
+ *   DELETE /s/<24자리 id>         → 그 악보의 파일 전부 삭제. 헤더 Authorization: Bearer <기기 열쇠> 가 등록된 기기여야 함.
+ *   POST   /pair                  → 등록된 기기가 호출하면 1회용 QR 코드(토큰)를 돌려줌. 10분 안에만 씀.
+ *   POST   /join                  → QR 로 새 기기 등록 {token, key}. 토큰은 한 번만 쓸 수 있음.
+ *   POST   /claim                 → 등록된 기기가 하나도 없을 때만, 처음 기기를 등록 {key}.
  *
- * 설정 (Cloudflare 대시보드 또는 wrangler, 자세한 절차는 worker/README.md)
- *   GH_TOKEN    (비밀)  이 저장소의 내용(Contents) 읽기·쓰기 권한만 준 fine-grained 토큰. 릴리스 쓰기에 필요.
- *   UPLOAD_KEY  (비밀)  올리기 암호. 수호만 알고 있고, 1번 뷰어에서 처음 한 번 입력하면 그 기기에만 저장된다.
- *   REPO        (변수)  hotuni-cpu/sooho-program-list
- *   TAG         (변수)  sounds
+ * 설정 (Cloudflare 대시보드, 비밀은 「암호화」로)
+ *   GH_TOKEN  (비밀)  이 저장소 Contents 읽기·쓰기 권한만 준 fine-grained 토큰
+ *   REPO      (변수)  hotuni-cpu/sooho-program-list
+ *   TAG       (변수)  sounds
+ * (UPLOAD_KEY 는 더 이상 쓰지 않음)
+ *
+ * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
-const MAX = 95 * 1024 * 1024;               // GitHub 첨부 파일 한도(100MB) 안쪽
-const NAME = /^[0-9a-f]{24}\.(audio|json)$/;
+const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
+const ID = /^[0-9a-f]{24}$/;
+const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-vocal\.mp3|s-bass\.mp3|s-drums\.mp3|s-other\.mp3)$/;
+const REG = 'devices.json';                    // 기기 명부 (목록에는 안 나옴)
+const PAIR_MS = 10 * 60 * 1000;               // QR 토큰 유효 시간 10분
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
   'Access-Control-Max-Age': '600',
 };
@@ -34,6 +44,15 @@ function gh(env, path, init = {}) {
   const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + env.GH_TOKEN, 'User-Agent': UA, ...(init.headers || {}) };
   return fetch(API + path, { ...init, headers });
 }
+async function sha256(s) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function randHex(n) {
+  const a = new Uint8Array(n); crypto.getRandomValues(a);
+  return [...a].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 // 릴리스를 찾는다. create 가 true 이고 없으면 만든다.
 async function release(env, create) {
   let r = await gh(env, `/repos/${env.REPO}/releases/tags/${env.TAG}`);
@@ -41,13 +60,7 @@ async function release(env, create) {
     r = await gh(env, `/repos/${env.REPO}/releases`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        tag_name: env.TAG,
-        name: '공유 소리',
-        body: '수호의 프로그램에서 연결한 소리 파일이 자동으로 올라오는 곳입니다. 직접 지우지 마세요.',
-        draft: false,
-        prerelease: false,
-      }),
+      body: JSON.stringify({ tag_name: env.TAG, name: '공유 악보', body: '공유 악보와 음원이 올라가는 곳입니다. 직접 지우지 마세요.', draft: false, prerelease: false }),
     });
   }
   if (r.status === 404) return null;
@@ -55,12 +68,99 @@ async function release(env, create) {
   return r.json();
 }
 
-async function get(env, name) {
+// 같은 이름의 첨부 파일이 있으면 지우고, 새로 올린다.
+async function replaceAsset(env, name, body, type) {
+  const rel = await release(env, true);
+  const old = (rel.assets || []).filter(a => a.name === name);
+  for (const a of old) {
+    const d = await gh(env, `/repos/${env.REPO}/releases/assets/${a.id}`, { method: 'DELETE' });
+    if (!d.ok && d.status !== 404) throw new Error('이전 파일을 지우지 못했어요 (' + d.status + ')');
+  }
+  const up = await fetch(`https://uploads.github.com/repos/${env.REPO}/releases/${rel.id}/assets?name=${encodeURIComponent(name)}`, {
+    method: 'POST',
+    headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + env.GH_TOKEN, 'User-Agent': UA, 'Content-Type': type || 'application/octet-stream' },
+    body,
+  });
+  if (!up.ok) throw new Error('올리지 못했어요 (' + up.status + ')');
+}
+
+async function fetchAsset(asset) {
+  return fetch(asset.browser_download_url, { headers: { 'User-Agent': UA } });
+}
+
+// ---------- 기기 명부 ----------
+async function readRegistry(env) {
+  const rel = await release(env, false);
+  const a = rel && (rel.assets || []).find(x => x.name === REG);
+  if (!a) return { devices: [], tokens: [] };
+  const r = await fetchAsset(a);
+  if (!r.ok) throw new Error('명부를 읽지 못했어요');
+  const d = await r.json();
+  return { devices: d.devices || [], tokens: d.tokens || [] };
+}
+async function writeRegistry(env, reg) {
+  const now = Date.now();
+  reg.tokens = reg.tokens.filter(t => t.exp > now);   // 쓸모없어진 QR 토큰은 지운다
+  await replaceAsset(env, REG, JSON.stringify(reg), 'application/json');
+}
+async function isDevice(env, key) {
+  if (!key) return false;
+  const reg = await readRegistry(env);
+  const h = await sha256(key);
+  return reg.devices.includes(h);
+}
+function bearer(request) {
+  const h = request.headers.get('Authorization') || '';
+  return h.startsWith('Bearer ') ? h.slice(7) : '';
+}
+
+// ---------- 목록 ----------
+async function list(env) {
+  const rel = await release(env, false);
+  const assets = (rel && rel.assets) || [];
+  const byId = new Map();
+  for (const a of assets) {
+    const m = FILE.exec(a.name);
+    if (!m) continue;
+    if (!byId.has(m[1])) byId.set(m[1], []);
+    byId.get(m[1]).push({ kind: m[2], asset: a });
+  }
+  const jobs = [...byId.entries()].slice(0, 300).map(async ([id, parts]) => {
+    const meta = parts.find(p => p.kind === 'json');
+    if (!meta) return null;                              // 메타 정보가 없는 파일은 목록에 안 나옴
+    try {
+      const r = await fetchAsset(meta.asset);
+      if (!r.ok) return null;
+      const d = await r.json();
+      const kinds = parts.map(p => p.kind);
+      return {
+        id,
+        title: String(d.title || ''),
+        at: Number(d.at) || 0,
+        sound: kinds.includes('audio'),
+        fromVideo: !!d.fromVideo,
+        files: {
+          gp: kinds.includes('gp'), pdf: kinds.includes('pdf'), image: kinds.includes('jpg') || kinds.includes('png'),
+          stems: ['s-vocal.mp3', 's-bass.mp3', 's-drums.mp3', 's-other.mp3'].filter(k => kinds.includes(k)).map(k => k.replace(/^s-|\.mp3$/g, '')),
+        },
+        hasOptions: !!d.opts,
+      };
+    } catch (e) { return null; }
+  });
+  const items = (await Promise.all(jobs)).filter(Boolean);
+  items.sort((x, y) => y.at - x.at);
+  return new Response(JSON.stringify({ items }), {
+    status: 200,
+    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
+  });
+}
+
+// ---------- 파일 ----------
+async function getFile(env, name) {
   const rel = await release(env, false);
   const asset = rel && (rel.assets || []).find(a => a.name === name);
   if (!asset) return text(404, '없어요');
-  // 공개 저장소의 첨부 파일이라 토큰 없이 받는다
-  const r = await fetch(asset.browser_download_url, { headers: { 'User-Agent': UA } });
+  const r = await fetchAsset(asset);
   if (!r.ok) return text(502, '받지 못했어요 (' + r.status + ')');
   return new Response(r.body, {
     status: 200,
@@ -71,70 +171,82 @@ async function get(env, name) {
     },
   });
 }
-
-async function put(request, env, name) {
-  if (!env.UPLOAD_KEY || request.headers.get('Authorization') !== 'Bearer ' + env.UPLOAD_KEY) {
-    return text(401, '올리기 암호가 맞지 않아요');
-  }
+async function putFile(request, env, name) {
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > MAX) return text(413, '95MB 를 넘어서 올릴 수 없어요');
   const body = await request.arrayBuffer();
   if (body.byteLength === 0) return text(400, '빈 파일이에요');
   if (body.byteLength > MAX) return text(413, '95MB 를 넘어서 올릴 수 없어요');
-
-  const rel = await release(env, true);
-  const old = (rel.assets || []).find(a => a.name === name);
-  if (old) {
-    const d = await gh(env, `/repos/${env.REPO}/releases/assets/${old.id}`, { method: 'DELETE' });
-    if (!d.ok && d.status !== 404) return text(502, '이전 파일을 지우지 못했어요 (' + d.status + ')');
-  }
-  const up = await fetch(`https://uploads.github.com/repos/${env.REPO}/releases/${rel.id}/assets?name=${encodeURIComponent(name)}`, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: 'Bearer ' + env.GH_TOKEN,
-      'User-Agent': UA,
-      'Content-Type': request.headers.get('Content-Type') || 'application/octet-stream',
-    },
-    body,
-  });
-  if (!up.ok) return text(502, '올리지 못했어요 (' + up.status + ')');
+  await replaceAsset(env, name, body, request.headers.get('Content-Type') || 'application/octet-stream');
   return json({ ok: true, name, size: body.byteLength });
 }
-
-// 올려 둔 소리 목록: 릴리스의 .json 을 읽어 제목·시각·소리 파일 유무를 모아 준다. 누구나 가능, 토큰 없음.
-async function list(env) {
+async function deleteWork(request, env, id) {
+  if (!(await isDevice(env, bearer(request)))) return text(403, '이 기기는 삭제할 수 없어요. 「기기 추가」로 등록해 주세요.');
   const rel = await release(env, false);
-  const assets = (rel && rel.assets) || [];
-  const audio = new Set(assets.filter(a => a.name.endsWith('.audio')).map(a => a.name.slice(0, -6)));
-  const metas = assets.filter(a => a.name.endsWith('.json') && NAME.test(a.name)).slice(0, 300);
-  const items = (await Promise.all(metas.map(async a => {
-    try {
-      const r = await fetch(a.browser_download_url, { headers: { 'User-Agent': UA } });
-      if (!r.ok) return null;
-      const d = await r.json();
-      const id = a.name.slice(0, -5);
-      return { id, title: String(d.title || ''), at: Number(d.at) || 0, sound: audio.has(id), fromVideo: !!d.fromVideo };
-    } catch (e) { return null; }
-  }))).filter(Boolean);
-  items.sort((x, y) => y.at - x.at);
-  return new Response(JSON.stringify({ items }), {
-    status: 200,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
-  });
+  const hits = ((rel && rel.assets) || []).filter(a => a.name.startsWith(id + '.'));
+  for (const a of hits) {
+    const d = await gh(env, `/repos/${env.REPO}/releases/assets/${a.id}`, { method: 'DELETE' });
+    if (!d.ok && d.status !== 404) return text(502, '지우지 못했어요 (' + d.status + ')');
+  }
+  return json({ ok: true, removed: hits.length });
+}
+
+// ---------- 기기 등록 ----------
+async function pair(request, env) {
+  if (!(await isDevice(env, bearer(request)))) return text(403, '등록된 기기에서만 QR 코드를 만들 수 있어요');
+  const reg = await readRegistry(env);
+  const token = randHex(16);
+  reg.tokens.push({ t: await sha256(token), exp: Date.now() + PAIR_MS });
+  await writeRegistry(env, reg);
+  return json({ token, expires: PAIR_MS / 60000 });
+}
+async function join(request, env) {
+  const b = await request.json().catch(() => null);
+  if (!b || !b.token || !b.key) return text(400, '잘못된 요청이에요');
+  const reg = await readRegistry(env);
+  const th = await sha256(String(b.token));
+  const hit = reg.tokens.find(t => t.t === th && t.exp > Date.now());
+  if (!hit) return text(403, 'QR 코드가 만료됐거나 이미 쓰였어요. 다시 만들어 주세요.');
+  reg.tokens = reg.tokens.filter(t => t !== hit);       // 한 번만 쓰기
+  const dh = await sha256(String(b.key));
+  if (!reg.devices.includes(dh)) reg.devices.push(dh);
+  await writeRegistry(env, reg);
+  return json({ ok: true, devices: reg.devices.length });
+}
+async function claim(request, env) {
+  const b = await request.json().catch(() => null);
+  if (!b || !b.key) return text(400, '잘못된 요청이에요');
+  const reg = await readRegistry(env);
+  if (reg.devices.length) return text(403, '이미 등록된 기기가 있어요. 「기기 추가」의 QR 코드로 등록해 주세요.');
+  reg.devices.push(await sha256(String(b.key)));
+  await writeRegistry(env, reg);
+  return json({ ok: true, devices: 1 });
 }
 
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    if (new URL(request.url).pathname === '/list' && request.method === 'GET') {
-      try { return await list(env); } catch (e) { return text(500, String((e && e.message) || e)); }
-    }
-    const m = /^\/s\/([^/]+)$/.exec(new URL(request.url).pathname);
-    if (!m || !NAME.test(m[1])) return text(404, '없어요');
+    const path = new URL(request.url).pathname;
     try {
-      if (request.method === 'GET') return await get(env, m[1]);
-      if (request.method === 'PUT') return await put(request, env, m[1]);
+      if (path === '/list' && request.method === 'GET') return await list(env);
+      if (path === '/pair' && request.method === 'POST') return await pair(request, env);
+      if (path === '/join' && request.method === 'POST') return await join(request, env);
+      if (path === '/claim' && request.method === 'POST') return await claim(request, env);
+      const m = /^\/s\/([^/]+)$/.exec(path);
+      if (!m) return text(404, '없어요');
+      const name = m[1];
+      if (request.method === 'GET') {
+        if (!FILE.test(name)) return text(404, '없어요');
+        return await getFile(env, name);
+      }
+      if (request.method === 'PUT') {
+        if (!FILE.test(name)) return text(400, '올릴 수 없는 파일 종류예요');
+        return await putFile(request, env, name);
+      }
+      if (request.method === 'DELETE') {
+        if (!ID.test(name)) return text(400, '잘못된 주소예요');
+        return await deleteWork(request, env, name);
+      }
       return text(405, '허용되지 않은 요청이에요');
     } catch (e) {
       return text(500, String((e && e.message) || e));

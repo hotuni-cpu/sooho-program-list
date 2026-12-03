@@ -1,5 +1,5 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
   <meta name="sooho-upgrade" content="2026-12-03 11:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
@@ -140,9 +140,9 @@ window.GPV_PHONE = (() => {
   --font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --r: 10px;
   --tap: 46px;
-  /* 다크 모드를 지원한다고 브라우저에 알려야 갤럭시(삼성 인터넷, 크롬, 앱 화면)가 페이지를 강제로 어둡게 뒤집지 않는다.
-     실제 색은 아래처럼 전부 밝은 색으로 고정해서, 다크 모드에서도 흰 종이에 검은 악보와 흰 메뉴로 보인다. */
-  color-scheme: light dark;
+  /* 이 프로그램은 밝은 화면으로만 쓴다(2026-12-03 수호 결정). 밝은 모드만 있다고 알려서
+     갤럭시(삼성 인터넷·크롬)가 페이지를 강제로 어둡게 뒤집지 않게 한다. */
+  color-scheme: light;
 }
 /* 버튼, 목록, 슬라이더 같은 기본 조작 요소는 밝은 모양으로 고정 */
 body, body * { color-scheme: light; }
@@ -930,6 +930,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/></svg>
       파일 열기
     </label>
+    <button class="btn" id="btnShared" type="button" aria-expanded="false" aria-controls="sharedPanel" title="밴드가 함께 쓰는 공유 악보와 음원 목록 (보기는 누구나, 올리기는 밴드원)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16V9l6-1.5V15"/><circle cx="6.5" cy="16" r="1.5"/><circle cx="12.5" cy="14" r="1.5"/></svg>
+      <span class="btn-text">공유악보</span>
+    </button>
     <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 악보 사진·PDF를 읽어 숫자·마디·박자·가사를 알아본 뒤, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진·PDF 인식<input type="file" id="scanInput" accept="image/*,.pdf,application/pdf" multiple hidden></label>
     <button class="btn primary doc-only" id="btnToGp" type="button" title="지금 연 PDF·사진 악보를 인식해서 기타프로 악보로 바꿔 열고, .gp 파일로 저장해요">🎸 기타프로로 변환·저장</button>
     <button class="btn doc-only" id="btnEditDoc" type="button" title="PDF·사진 악보는 그림이라 바로 고칠 수 없어요. 누르면 기타프로 악보로 바꾼 뒤 숫자를 고치는 수정 모드로 들어가요">✏️ 수정</button>
@@ -1402,6 +1406,17 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <div class="gd-msg" id="libMsg" role="status"></div>
     <div class="gd-list" id="libList"></div>
     <div class="lib-meter" id="libMeter"></div>
+  </div>
+</aside>
+<aside class="drawer" id="sharedPanel" hidden aria-label="공유 악보">
+  <div class="drawer-head">
+    <h2>공유 악보</h2>
+    <button class="btn" id="sharedClose" type="button">닫기</button>
+  </div>
+  <div class="drawer-body" style="gap:12px">
+    <p class="hint" style="margin:0">밴드원이 함께 쓰는 악보와 음원이에요. 소리가 붙은 악보는 누르면 바로 들을 수 있어요.</p>
+    <div class="gd-msg" id="sharedMsg" role="status"></div>
+    <div class="gd-list" id="sharedList"></div>
   </div>
 </aside>
 <aside class="drawer" id="gdPanel" hidden aria-label="구글 드라이브에서 열기">
@@ -11729,7 +11744,7 @@ const GPV_BOOST = (() => {
      드라이브 창은 그대로 쓴다. 로그인 열쇠(토큰)는 이 창 메모리에만 두고 1시간 뒤 끝난다(다시 로그인). 파일 크기 제한 없음.
      GOOGLE_CLIENT_ID: Google Cloud 의 「OAuth 클라이언트 ID(웹 애플리케이션)」 — 비밀번호가 아니라 공개해도 되는 앱 이름표다.
      「승인된 자바스크립트 원본」에 https://hotuni-cpu.github.io 를 넣어야 이 주소에서 로그인된다. 비어 있으면 로그인 모드는 꺼진다. */
-  const GOOGLE_CLIENT_ID = '';
+  const GOOGLE_CLIENT_ID = '853162701897-fh5140qa1jm1h6oo3fgv6ouj9ksltrai.apps.googleusercontent.com';
   const GDRIVE = (function () {
     const API = 'https://www.googleapis.com/drive/v3/files';
     const SCOPE = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email';
@@ -13004,4 +13019,43 @@ const GPV_BOOST = (() => {
 </script>
 
 </body></html>
+<script>
+/* ---------- 공유 악보 (오른쪽 패널) ----------
+ * 밴드원이 함께 쓰는 악보·음원 목록을 소리 공유 서버(/list)에서 받아 보여 준다. */
+(function () {
+  var btn = document.getElementById('btnShared'), panel = document.getElementById('sharedPanel');
+  var list = document.getElementById('sharedList'), msg = document.getElementById('sharedMsg'), closeBtn = document.getElementById('sharedClose');
+  if (!btn || !panel) return;
+  var HOST = 'https://sooho-sound.hotuni.workers.dev';   // 소리 공유 서버 (viewer.html 의 SOUND_HOST 와 같은 주소)
+  var loaded = false;
+  function say(t, err) { msg.textContent = t || ''; msg.classList.toggle('err', !!err); }
+  function show(on) {
+    panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (on && !loaded) load();
+  }
+  function load() {
+    loaded = true; say('불러오는 중…'); list.replaceChildren();
+    fetch(HOST + '/list', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) {
+      var items = (d && d.items) || [];
+      if (!items.length) { say('아직 올린 공유 악보가 없어요.'); return; }
+      say('');
+      items.forEach(function (it) {
+        var card = document.createElement('div'); card.className = 'gd-item';
+        var t = document.createElement('div'); t.className = 'gd-name'; t.textContent = it.title || '(제목 없는 악보)';
+        card.appendChild(t);
+        var dt = it.at ? new Date(it.at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+        var meta = document.createElement('div'); meta.className = 'gd-meta'; meta.textContent = dt ? dt + ' 올림' : '';
+        card.appendChild(meta);
+        if (it.sound) {
+          var au = document.createElement('audio'); au.controls = true; au.preload = 'none';
+          au.src = HOST + '/s/' + it.id + '.audio'; au.style.width = '100%'; card.appendChild(au);
+        }
+        list.appendChild(card);
+      });
+    }).catch(function () { loaded = false; say('목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.', true); });
+  }
+  btn.addEventListener('click', function () { show(panel.hidden); });
+  closeBtn.addEventListener('click', function () { show(false); });
+})();
+</script>
 </body></html>

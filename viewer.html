@@ -930,6 +930,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-8l-2-3H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"/></svg>
       파일 열기
     </label>
+    <button class="btn" id="btnFolder" type="button" hidden title="폴더를 한 번 고르면 같은 곡 이름의 악보·옵션·음원·줄기 파일을 찾아 열어요">📁 폴더 열기</button>
     <button class="btn" id="btnShared" type="button" aria-expanded="false" aria-controls="sharedPanel" title="밴드가 함께 쓰는 공유 악보와 음원 목록 (보기는 누구나, 올리기는 밴드원)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16V9l6-1.5V15"/><circle cx="6.5" cy="16" r="1.5"/><circle cx="12.5" cy="14" r="1.5"/></svg>
       <span class="btn-text">공유악보</span>
@@ -10735,6 +10736,42 @@ const GPV_BOOST = (() => {
       el.fileInput.value = '';
       if (fs.length) $('bigdlBack').hidden = true;
       openFiles(fs);
+    });
+    /* 폴더 열기 (2026-12-03): 폴더를 한 번 고르면 같은 곡 이름의 파일들을 묶어 보여 주고, 고른 곡의 악보를 연다.
+       옵션(.옵션.json)은 악보를 열기 전에 적용. 음원·줄기는 다음 단계에서 자동으로 붙인다. 파일 선택을 지원하지 않는 브라우저에서는 단추를 숨김. */
+    const folderBtn = $('btnFolder');
+    if (folderBtn && window.showDirectoryPicker) folderBtn.hidden = false;
+    folderBtn && folderBtn.addEventListener('click', async () => {
+      let dir;
+      try { dir = await window.showDirectoryPicker({ mode: 'read' }); } catch (e) { return; }   // 취소하면 아무것도 안 함
+      const songs = new Map();
+      for await (const h of dir.values()) {
+        if (h.kind !== 'file') continue;
+        const n = h.name;
+        const m = n.match(/^(.*?)(\.옵션\.json|\.음원\.[^.]+|\.줄기-(보컬|베이스|드럼|그외)\.mp3|\.gp|\.pdf|\.jpg|\.jpeg|\.png)$/i);
+        if (!m) continue;
+        const base = m[1], kind = m[2].toLowerCase();
+        if (!songs.has(base)) songs.set(base, { base, files: {} });
+        songs.get(base).files[kind.startsWith('.줄기') ? 'stem' : kind.startsWith('.음원') ? 'audio' : kind.startsWith('.옵션') ? 'opts' : 'score'] = h;
+      }
+      const list = Array.from(songs.values()).filter(s => s.files.score);
+      if (!list.length) { toast('이 폴더에서 악보(.gp·.pdf·이미지)를 찾지 못했어요.', 4000); return; }
+      let pick = list[0];
+      if (list.length > 1) {
+        const txt = list.map((s, i) => (i + 1) + '. ' + s.base).join('\n');
+        const k = Number(window.prompt('열 곡 번호를 넣어 주세요\n' + txt, '1'));
+        if (!(k >= 1 && k <= list.length)) return;
+        pick = list[k - 1];
+      }
+      try {
+        if (pick.files.opts) {
+          const o = JSON.parse(await (await pick.files.opts.getFile()).text());
+          if (o && o.opts && window.gpvOpts) window.gpvOpts.apply(o.opts);   // 올린 사람의 보기 옵션 그대로
+        }
+        const scoreFile = await pick.files.score.getFile();
+        openFiles([scoreFile]);
+        toast(pick.base + ' 악보를 열었어요. 음원·줄기는 다음 단계에서 자동으로 붙여요.', 5000);
+      } catch (e) { console.warn(e); toast('폴더에서 악보를 여는 중 문제가 생겼어요.', 4000); }
     });
     el.btnPlay.addEventListener('click', togglePlay);
     $('btnStart').addEventListener('click', () => seekTick(0, false));

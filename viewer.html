@@ -11315,6 +11315,8 @@ const GPV_BOOST = (() => {
     document.addEventListener('fullscreenchange', sync);
     document.addEventListener('webkitfullscreenchange', sync);
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
+    // 프로그램 리스트에서 1번을 누르면(?big=1) 메뉴를 숨기고 악보가 화면 가득 보이게 연다. 브라우저 전체 화면은 요청하지 않는다 (클로드 앱 안에서는 안 되므로). 2026-12-03 수호
+    if (/[?&]big=1\b/.test(location.search)) setTimeout(() => setImmersive(true), 400);
     S.leaveFullscreen = leave;
     S.fsEnter = enter;
     /* 휴대폰: 가로로 돌리면 늘 전체화면(악보만), 다시 세로로 돌리면 세로였을 때의 모드로 (2026-12-02 수호: 「가로모드는 항상 전체화면으로 한다 / 다시 세로로 돌리면 세로모드일 때 모드로 돌아간다」)

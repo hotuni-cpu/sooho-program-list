@@ -174,6 +174,7 @@
             `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${fret}</Fret></Property>` +
             (n.dead && !xs ? '<Property name="Muted"><Enable/></Property>' : '') +
             (n.slide ? `<Property name="Slide"><Flags>${n.slide}</Flags></Property>` : '') +
+            (n.hopoOrigin ? '<Property name="HopoOrigin"><Enable/></Property>' : '') + (n.hopoDest ? '<Property name="HopoDestination"><Enable/></Property>' : '') +
             `<Property name="Midi"><Number>${pitch}</Number></Property></Properties></Note>`);
           noteId++;
         }

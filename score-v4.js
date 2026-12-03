@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.52', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.55', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -388,12 +388,12 @@ let nh=0;for(let y=0;y<h;y++)if(keep[y])nh++;let od=new ImageData(w,Math.max(1,n
 let out=document.createElement('canvas');out.width=w;out.height=Math.max(1,nh);out.getContext('2d').putImageData(od,0,0);out.tabOnlyCuts=pairs.length;return out;}
 /* 붙임줄 뒤 숫자 표시(V4.4.20, 사용자 요구: 「이음표가 있는 뒤의 숫자는 지워 버려, 헷갈려서 못 치겠다」): 붙임줄(같은 줄에서 같은 숫자끼리 이은 곡선)의 오른쪽 끝 숫자는 다시 치지 않는 음이므로 d.tied 로 표시한다.
    숫자가 다르면 붙임줄이 아니라 해머링·풀링(슬러)이므로 그대로 둔다. 두 자리 숫자(10‿10)는 묶어서 비교. 그릴 때와 기타프로로 바꿀 때 이 표시를 쓴다. */
-function markTied(m){if(!m||!m.ties||!m.digits)return 0;for(const d of m.digits)if(d.tied)delete d.tied;let n=0,E3=E();const ok=d=>!d.reject&&!d.ignored&&d.box&&(!E3||!E3.eligible||E3.eligible(d));
+function markTied(m){if(!m||!m.ties||!m.digits)return 0;for(const d of m.digits){if(d.tied)delete d.tied;if(d.hopo)delete d.hopo;}let n=0,E3=E();const ok=d=>!d.reject&&!d.ignored&&d.box&&(!E3||!E3.eligible||E3.eligible(d));
 for(const t of m.ties){const s=m.staves.find(q=>cy(t.box)>q.top-q.gap&&cy(t.box)<q.bot+q.gap);if(!s)continue;const G=s.gap,near0=m.digits.filter(d=>ok(d)&&Math.abs(d.y-cy(t.box))<G*1.0),sub=subDigits(near0,G),near=near0.filter(d=>!sub.includes(d));
 const B=near.filter(d=>d.box[0]>=t.box[2]-G*.25&&d.box[0]<=t.box[2]+G*.55).sort((a,b)=>Math.abs(a.box[0]-t.box[2])-Math.abs(b.box[0]-t.box[2]))[0];if(!B)continue;
 const A=near.filter(d=>Math.abs(d.y-B.y)<G*.12&&d.box[2]<=t.box[0]+G*.25&&d.box[2]>=t.box[0]-G*.55).sort((a,b)=>Math.abs(a.box[2]-t.box[0])-Math.abs(b.box[2]-t.box[0]))[0];if(!A)continue;
 const group=d=>{let g=[d],row=near.filter(q=>Math.abs(q.y-d.y)<G*.12).sort((a,b)=>a.x-b.x),i=row.indexOf(d);for(let k=i-1;k>=0&&g[0].x-row[k].x<G*.72;k--)g.unshift(row[k]);for(let k=i+1;k<row.length&&row[k].x-g[g.length-1].x<G*.72;k++)g.push(row[k]);return g;},ga=group(A),gb=group(B);
-if(ga.map(d=>d.label).join('')!==gb.map(d=>d.label).join('')||ga.some(d=>gb.includes(d)))continue;for(const d of gb){d.tied=true;n++;}}return n;}
+if(ga.some(d=>gb.includes(d)))continue;/* 해머온·풀오프(자습 2026-12-03): 같은 줄의 다른 숫자를 잇는 호는 붙임줄이 아니라 레가토 — 뒤 숫자는 지우지 않고 hopo 로 표시(tabscan 이 앞 음과 이음) */if(ga.map(d=>d.label).join('')!==gb.map(d=>d.label).join('')){if(ga.length===1&&gb.length===1&&gb.every(d=>/^\d+$/.test(String(d.label)))&&/^\d+$/.test(String(A.label)))B.hopo=true;continue;}for(const d of gb){d.tied=true;n++;}}return n;}
 /* 반복 마디끼리 맞춰 보기(V4.4.24): 노래는 같은 마디가 여러 번 나온다. 숫자 자리(마디 안 가로 위치·몇째 줄)가 똑같은 마디들을 한 묶음으로 보고,
    자리마다 다수결(3마디 이상·70% 이상 같은 숫자)을 낸다. 다수와 다른 숫자 중 「엔진이 확신하지 못한 것」(eligible 아님 또는 여유 0.07 미만)만 다수 쪽으로 고친다.
    확신하고 읽은 다른 숫자는 진짜 변주일 수 있으므로 그대로 둔다. 사람이나 Claude 가 확인한 숫자(verified·ai)도 그대로. models: analyze 결과 목록. 고친 개수를 돌려준다. */

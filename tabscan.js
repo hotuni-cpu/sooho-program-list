@@ -28,8 +28,8 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.52';
-    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js' + v))
+    const b = base(), v = '?v=4.4.55';
+    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.12'))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
@@ -136,6 +136,23 @@
 
   // ---------- 음 길이 ----------
   function fitUnits(u) { for (const a of ALLOWED) if (a <= u + 1e-6) return a; return 1; }
+
+  /* 기둥만 있는 2분음표 (2026-12-02 자습, 저장된 원본 12마디): 어떤 그림체는 2분음표도 4분음표와 같은 기둥(꼬리·빔 없음)으로 그리고 뒤 간격만 넓게 둔다
+     (그 악보: 8분 약 52, 4분 약 75, 2분 약 117 화소). 마디가 정확히 4분 하나만큼 모자라고, 꼬리 없는 기둥 음 가운데 뒤 간격이
+     같은 줄 8분음표 간격(가운데값)의 1.85배 이상인 음이 딱 하나면 그 음을 2분음표로 본다. 추측으로 쉼표를 넣는 것이 아니라 그림의 간격이 근거. */
+  function halfByGap(bars, barUnits, report) {
+    const gapsOf = b => { const ev = b.evs.slice().sort((p, q) => p.x - q.x); return ev.map((e, i) => ({ e, gap: i + 1 < ev.length ? ev[i + 1].x - e.x : null })); };
+    const e8 = {};
+    bars.forEach(b => gapsOf(b).forEach(({ e, gap }) => { if (gap && e.timed && e.units === 2 && !e.dot) (e8[b.sid] = e8[b.sid] || []).push(gap); }));
+    bars.forEach(b => {
+      const sum = b.evs.reduce((a, e) => a + e.units, 0); if (barUnits - sum !== 4) return;
+      const g8 = (e8[b.sid] || []).slice().sort((p, q) => p - q); if (g8.length < 3) return;
+      const med = g8[g8.length >> 1];
+      const cand = gapsOf(b).filter(({ e, gap }) => gap && e.timed && e.units === 4 && !e.dot && e.notes.length && gap >= med * 1.85);
+      if (cand.length !== 1) return;
+      cand[0].e.units = 8; report.halfByGap = (report.halfByGap || 0) + 1;
+    });
+  }
 
   // 한 마디 안의 사건(음·쉼표)들을 박자표 길이에 맞춘다
   function settle(evs, barUnits) {
@@ -289,6 +306,7 @@
             notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
             if (d.slideInto && !dead) { notes[notes.length - 1].slide = (notes[notes.length - 1].slide || 0) | (d.slideInto === 'above' ? 32 : 16); report.slideIn = (report.slideIn || 0) + 1; }   /* 슬라이드 인 (V4.4.49) */
             if (d.tied && !dead) notes[notes.length - 1].tied = true;   // 붙임줄 뒤 숫자
+            if (d.hopo && !dead && !d.tied) notes[notes.length - 1].hopo = true;   // 해머온·풀오프 호 뒤 숫자 (자습 2026-12-03)
             if (dead) report.dead = (report.dead || 0) + 1;
           });
           // 음 길이: 가장 가까운 기둥 + 빔/꼬리 개수
@@ -377,6 +395,10 @@
             // 앞 음: 같은 줄에서 가장 가까운 앞 음이 같은 숫자여야 함 (사이에 다른 줄의 음이 끼어 있어도 됨)
             for (let k = i - 1; k >= 0 && k >= i - 8; k--) { const o = ne[k].notes.find(z => z.string === n.string); if (!o) continue; if (o.fret === n.fret && !o.dead) { n.tieDest = true; o.tieOrigin = true; } break; }
           }));
+          // 해머온·풀오프: 호로 이어진 뒤 음은 같은 줄의 바로 앞 음과 프렛이 달라야 함 (기타프로 HopoOrigin / HopoDestination)
+          ne.forEach((e, i) => e.notes.forEach(n => { if (!n.hopo) return; delete n.hopo;
+            for (let k = i - 1; k >= 0 && k >= i - 8; k--) { const o = ne[k].notes.find(z => z.string === n.string); if (!o) continue; if (o.fret !== n.fret && !o.dead && !n.dead) { n.hopoDest = true; o.hopoOrigin = true; report.hopo = (report.hopo || 0) + 1; } break; }
+          }));
           ne.forEach(e => { if (e.notes.every(n => n.tieDest)) e.tieDest = true; }); }
         // 코드 이름: 왼쪽부터 차례로, 그 자리(또는 바로 뒤)의 박에 붙인다. 그 박에 이미 코드가 있으면 다음 박에(한 마디에 코드가 둘 이상인 경우를 버리지 않음)
         chords.slice().sort((p, q) => p.box[0] - q.box[0]).forEach(t => {
@@ -441,13 +463,14 @@
           if (!evs.length) continue;
           /* 끝 마디선(굵은 선)을 숫자 1 → 쉼표로 읽어 생긴 헛마디 (gpbench: 마디 수가 맞는 악보 11/22 의 주원인): 줄 끝의 좁은 칸(2.5칸 미만)에 쉼표만 있으면 마디가 아님 */
           if (i === edges.length - 1 && edges[i] - edges[i - 1] < G * 2.5 && evs.every(e => !e.notes.length)) continue;
-          bars.push({ evs }); inSys++;
+          bars.push({ evs, edge: edges[i], sid: report.staves }); inSys++;
         }
         if (inSys) systems.push(inSys);   // 원본 악보 한 줄의 마디 수 (2026-12-01 수호: 「원본 악보와 비교하려고 한 줄에 몇 마디인지 원본대로」)
       });
     });
     timeSig = timeSig || [4, 4];
     const barUnits = 16 * timeSig[0] / timeSig[1];
+    halfByGap(bars, barUnits, report);
     const tabBars = bars.map(b => ({ beats: settle(b.evs, barUnits) }));
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
     tabBars.forEach(b => b.beats.forEach(bt => { report.notes += bt.notes.length; }));
@@ -792,5 +815,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.54', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.58', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

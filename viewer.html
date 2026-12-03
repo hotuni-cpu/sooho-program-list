@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-02 16:53">
+  <meta name="sooho-upgrade" content="2026-12-03 09:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9286,6 +9286,75 @@ const GPV_BOOST = (() => {
    * 맞춘 결과와 소리 파일은 이 기기에 기억해 두어 다음에 같은 악보를 열면 다시 붙는다. 어긋나면 패널에서 앞뒤로 밀거나 다시 맞출 수 있다. */
   const AUX = { name: '', bytes: null, type: '', sync: null, env: null, hop: 0.01, dur: 0, pad: null, busy: false, stem: null, stemKey: '', mix: null, mixBytes: null, mixTok: 0, st: 0, sep: false, note: '' };
   function auxKey(fileName, score) { return 'aud:' + String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length; }
+  /* ---------- 소리 공유 서버 (2026-12-03 수호: 「PC에서 소리를 연결하면 폰에서도 듣고, GitHub 버전 사용자도 듣게 서버에 자동으로 올려」) ----------
+   * 연결한 소리와 싱크를 Cloudflare Worker(worker/sound-worker.js)로 보내 GitHub 릴리스 「sounds」에 올리고,
+   * 같은 악보(같은 파일 이름)를 여는 어느 기기에서든 내려받아 자동으로 붙인다. 올리기 암호는 이 기기에만 저장(gpv.soundKey).
+   * SOUND_HOST 가 비어 있으면 꺼져 있다(이 기기에만 저장). 「🌐 서버에 공유」를 끄면 올리지 않는다. */
+  const SOUND_HOST = '';   // 배포 뒤 주소를 넣는다. 예: 'https://sooho-sound.<계정>.workers.dev'
+  const SOUND_MAX = 95 * 1024 * 1024;
+  const soundOn = () => !!SOUND_HOST && localStorage.getItem('gpv.soundShare') !== '0';
+  let soundTimer = 0, soundNext = null, soundAudio = false;
+  async function auxHash(key) {
+    const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(key)));
+    return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 24);
+  }
+  // 올리기 암호: 처음 한 번만 묻고 이 기기에 저장. ask 가 거짓이면 묻지 않는다(GitHub 방문자의 기기에서는 묻지 않음)
+  function soundKey(ask) {
+    let k = localStorage.getItem('gpv.soundKey') || '';
+    if (!k && ask) { k = String(prompt('소리를 서버에 올릴 암호를 입력하세요. (수호만 알고 있는 암호, 이 기기에만 저장돼요)') || '').trim(); if (k) localStorage.setItem('gpv.soundKey', k); }
+    return k;
+  }
+  async function soundPut(name, body, type) {
+    const k = soundKey(false);
+    const r = await fetch(SOUND_HOST + '/s/' + name, { method: 'PUT', headers: { Authorization: 'Bearer ' + k, 'Content-Type': type }, body });
+    if (r.status === 401) { localStorage.removeItem('gpv.soundKey'); throw new Error('올리기 암호가 맞지 않아요. 다시 연결하면 암호를 물어볼게요'); }
+    if (!r.ok) throw new Error('서버 응답 ' + r.status);
+  }
+  // 연결하거나 싱크를 바꾸면 잠시 뒤 올린다. 연결 직후(withAudio)에는 소리 파일도 같이 올린다
+  function soundSchedule(withAudio) {
+    if (!soundOn() || !AUX.name || !S.score) return;
+    soundNext = { key: auxKey(S.fileName, S.score), name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, sync: AUX.sync, bytes: AUX.bytes };
+    if (withAudio) soundAudio = true;
+    clearTimeout(soundTimer); soundTimer = setTimeout(soundRun, soundAudio ? 0 : 2000);
+  }
+  async function soundRun() {
+    const job = soundNext, withAudio = soundAudio; soundNext = null; soundAudio = false;
+    if (!job || !job.sync) return;
+    try {
+      const h = await auxHash(job.key);
+      if (withAudio) {
+        if (!job.bytes || job.bytes.length > SOUND_MAX) throw new Error('소리가 95MB 를 넘어 서버에는 올리지 않았어요');
+        if (!soundKey(true)) { toast('암호를 넣지 않아 서버에는 올리지 않았어요. 이 기기에서는 그대로 들을 수 있어요.', 5000); return; }
+        await soundPut(h + '.audio', job.bytes, job.type || 'application/octet-stream');
+      }
+      if (!soundKey(false)) return;   // 암호가 없는 기기(GitHub 방문자)는 싱크만 올리지 않는다
+      await soundPut(h + '.json', JSON.stringify({ key: job.key, name: job.name, type: job.type || '', fromVideo: job.fromVideo, sync: job.sync, at: Date.now() }), 'application/json');
+      if (withAudio) toast('소리를 서버에 올렸어요. 폰이나 다른 기기에서도 같은 악보를 열면 들을 수 있어요.', 4000);
+    } catch (e) { toast('서버에 올리지 못했어요: ' + ((e && e.message) || e) + ' (이 기기에는 저장돼 있어요)', 6000); }
+  }
+  // 서버에 올라간 소리 받기: 악보의 열쇠(auxKey)로 찾는다. 없거나 꺼져 있으면 null
+  async function soundFetch(key) {
+    if (!soundOn()) return null;
+    const h = await auxHash(key);
+    const rj = await fetch(SOUND_HOST + '/s/' + h + '.json');
+    if (!rj.ok) return null;
+    const meta = await rj.json();
+    if (!meta || meta.key !== key || !meta.sync) return null;
+    const ra = await fetch(SOUND_HOST + '/s/' + h + '.audio');
+    if (!ra.ok) return null;
+    return { name: meta.name, type: meta.type || 'audio/mpeg', fromVideo: !!meta.fromVideo, sync: meta.sync, blob: await ra.blob() };
+  }
+  function soundLabel() {
+    const b = document.getElementById('auxShare'); if (!b) return;
+    if (!SOUND_HOST) { b.textContent = '🌐 서버 공유 (주소 없음)'; b.disabled = true; b.classList.remove('on'); return; }
+    const on = localStorage.getItem('gpv.soundShare') !== '0';
+    b.disabled = false; b.textContent = on ? '🌐 서버에 공유: 켬' : '🌐 서버에 공유: 끔'; b.classList.toggle('on', on);
+  }
+  function soundToggle() {
+    const on = localStorage.getItem('gpv.soundShare') !== '0';
+    localStorage.setItem('gpv.soundShare', on ? '0' : '1'); soundLabel();
+    toast(on ? '이제 연결한 소리를 서버에 올리지 않아요.' : '이제 연결하는 소리를 서버에 자동으로 올려요.', 3000);
+  }
   // 악보에서 마디 시작(박)과 음 시작(박) 뽑기. 박 = 4분음표 단위
   function auxScoreTimes(score) {
     const bars = score.masterBars.map(mb => mb.start / 960), ons = new Set();
@@ -9406,19 +9475,23 @@ const GPV_BOOST = (() => {
       busy('악보와 소리를 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
       const T = auxScoreTimes(S.score), sync = auxAnalyze(E.env, E.dur, T);
       stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, sync);
-      auxApply(S.score, AUX.sync); auxSave(); auxLabel(); busy(null); auxRerender();
+      auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
       toast((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + (AUX.sync.conf < 1.6 ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       setTimeout(() => { auxPanel(true); stemLook(true); }, 600);
     } catch (e) { console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; }
   }
-  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } }
+  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } soundSchedule(false); }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   function auxRestore(score, fileName) {
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.env = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
     if (score.backingTrack && score.backingTrack.rawAudioFile && score.backingTrack.rawAudioFile.length) return;   // 파일에 원래 오디오가 들어 있음
-    LAST.getKey(auxKey(fileName, score)).then(async rec => {
+    const aKey = auxKey(fileName, score);
+    LAST.getKey(aKey).then(async got => {
+      // 이 기기에 없으면 서버에 올라간 소리를 받아 이 기기에도 저장해 둔다 (PC 에서 연결한 소리를 폰에서 바로 듣기)
+      let rec = got && got.blob && got.sync ? got : null;
+      if (!rec) { try { rec = await soundFetch(aKey); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
       if (!rec || !rec.blob || !rec.sync || S.fileName !== fileName || S.score !== score) return;
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
       const wait = () => { if (S.score !== score) return; if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); setTimeout(() => stemLook(true), 900); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
@@ -9665,6 +9738,8 @@ const GPV_BOOST = (() => {
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
         '<div class="r"><button type="button" data-a="lysync" title="시각이 붙은 가사(음원 분리기 노래방 가사·LRC)를 소리에 맞춰 음표에 한 글자씩 붙여요. 바뀐 마디는 수정 복구로 되돌릴 수 있어요">🎤 가사 자동 맞추기</button></div>' +
+        /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
+        '<div class="r"><button type="button" data-a="share" id="auxShare" title="켜면 연결한 소리를 서버에 올려 폰·다른 기기와 GitHub 버전에서도 들을 수 있어요">🌐 서버에 공유</button></div>' +
         '<div id="auxStem" hidden></div><div class="r" style="justify-content:flex-end"><button type="button" data-a="x" class="ax">✕ 닫기</button></div>';
       document.body.appendChild(p); AUX.pad = p;
       padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
@@ -9673,7 +9748,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
-        else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'lysync') lySyncOpen(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
+        else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.parentNode.querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });
@@ -9684,7 +9759,7 @@ const GPV_BOOST = (() => {
       inf.textContent = '시작 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 ♩=' + (AUX.sync.scoreBpm || '') + (AUX.sync.conf ? ' · 확신 ' + (+AUX.sync.conf).toFixed(1) + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : ''); inf.title = full; }   // 한 줄로 짧게, 자세한 말은 손가락을 대면(2026-12-02 수호: 「깨끗하게」)
     document.getElementById('auxNudge').textContent = ((AUX.sync.nudge || 0) > 0 ? '+' : '') + (AUX.sync.nudge || 0).toFixed(2) + '초';
     document.getElementById('auxBpm').textContent = '♩=' + AUX.sync.bpm;
-    stemPanel(); auxMuteSync();
+    stemPanel(); auxMuteSync(); soundLabel();
     const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
   }
   window.__gpvTest = { api: () => S.api, probe: () => ({ ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용

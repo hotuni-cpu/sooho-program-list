@@ -10770,7 +10770,15 @@ const GPV_BOOST = (() => {
         }
         const scoreFile = await pick.files.score.getFile();
         openFiles([scoreFile]);
-        toast(pick.base + ' 악보를 열었어요. 음원·줄기는 다음 단계에서 자동으로 붙여요.', 5000);
+        toast(pick.base + ' 악보를 열었어요.', 3000);
+        if (pick.files.audio) {   // 음원: 악보가 다 열린 뒤 파일 고르기와 같은 방식으로 연결
+          const audioFile = await pick.files.audio.getFile();
+          const t0 = Date.now();
+          const wait = setInterval(() => {
+            if (S.score && S.mode !== 'doc') { clearInterval(wait); auxAttach(audioFile); }
+            else if (Date.now() - t0 > 30000) { clearInterval(wait); toast('악보가 늦게 열려서 음원은 직접 연결해 주세요.', 4000); }
+          }, 300);
+        }
       } catch (e) { console.warn(e); toast('폴더에서 악보를 여는 중 문제가 생겼어요.', 4000); }
     });
     el.btnPlay.addEventListener('click', togglePlay);

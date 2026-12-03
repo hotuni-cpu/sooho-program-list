@@ -8151,6 +8151,7 @@ const GPV_BOOST = (() => {
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
   function neMode(on) {
     NE.on = !!on; NE.autoOn = false;
+    if (on) { try { pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear(); } catch (x) { /* 무시 */ } }   // 수정 모드로 들어오기 전에 눌렀던 「재생」 예약은 취소 (2026-12-03: 영역 지정 중 재생 방지)
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
     void t;   // 글자는 그대로 둔다(길이가 바뀌면 위쪽 줄이 밀려 악보가 움직임). 켜짐은 색으로 보여 줌
@@ -9989,11 +9990,11 @@ const GPV_BOOST = (() => {
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
         // 수정 모드: 숫자·음표를 누르면 고르고, 다른 곳을 눌러도 연주 자리를 옮기거나 재생하지 않는다
         if (NE.on) {
-          if (S.playing) { togglePlay(); if (hitTestBar(e.clientX, e.clientY) == null && !neHit(e.clientX, e.clientY, true)) { NE.autoOn = false; return; } }   // 재생 중에 누르면 멈춤. 마디·음 밖을 누르면 그대로 멈추고 다시 재생하지 않음 (2026-12-03 수호)
+          if (S.playing) { togglePlay(); if (hitTestBar(e.clientX, e.clientY) == null && !neHit(e.clientX, e.clientY, true)) { NE.autoOn = false; lyClose(); if (NE.at) neSelect(null); try { closeBarNumPad(); } catch (x) { /* 무시 */ } const tr = document.getElementById('neTsRow'); if (tr) tr.hidden = true; return; } }   // 재생 중에 누르면 멈춤. 마디·음 밖을 누르면 멈추고 입력창도 닫고, 다시 재생하지 않음 (2026-12-03 수호)
           /* 2026-12-01 수호: 「가사를 눌렀을 때만 가사 수정, 오선지나 타브를 누르면 그 음이 찍혀서 어떤 숫자·어떤 길이로 할지」
              숫자·음표 → 그 음, 타브·오선의 빈 자리 → 그 박(타브는 누른 줄)에 커서, 박자표 → 박자 바꾸기, 보표 아래 가사 줄 → 가사 고치기 */
           /* 2026-12-02 수호: 「재생 모드에서 타브 숫자를 눌러 고치던 중이면, 허공을 누르면 수정이 끝난다」 — 숫자 위가 아니면 바로 재생 모드로 */
-          if (NE.autoOn) { const xn = neExactTab(e.clientX, e.clientY); if (xn && neEditable(xn)) { lyClose(); neSelect(xn, 'tab'); return; } const hl = neHit(e.clientX, e.clientY, true), lb = hl && hl.lyric != null ? hl.lyric : neLyricAt(e); if (lb != null) { NE.autoOn = false; if (NE.at) neSelect(null); lyOpen(lb); return; } NE.autoOn = false; neMode(false); { const bar = hitTestBar(e.clientX, e.clientY); if (bar != null && dt < 300) { S.sync = null; playFromBar(bar); } } return; }   // 재생은 짧게 누르고 바로 뗄 때만 (2026-12-03 수호: 「네모를 그리면 재생이 되지 않고, 누르고 바로 떼야 재생」)   // 마디 안 음표 없는 곳 → 수정 끝 + 그 마디부터 재생 (2026-12-02 수호: 「마디 부분 음표 없는 곳을 클릭하면 재생이 되게」)
+          if (NE.autoOn) { const xn = neExactTab(e.clientX, e.clientY); if (xn && neEditable(xn)) { lyClose(); neSelect(xn, 'tab'); return; } const hl = neHit(e.clientX, e.clientY, true), lb = hl && hl.lyric != null ? hl.lyric : neLyricAt(e); if (lb != null) { NE.autoOn = false; if (NE.at) neSelect(null); lyOpen(lb); return; } NE.autoOn = false; neMode(false); { const bar = hitTestBar(e.clientX, e.clientY); if (bar != null && dt < 250) { S.sync = null; playFromBar(bar); } } return; }   // 재생은 짧게 누르고 바로 뗄 때만 (2026-12-03 수호: 「네모를 그리면 재생이 되지 않고, 누르고 바로 떼야 재생」)   // 마디 안 음표 없는 곳 → 수정 끝 + 그 마디부터 재생 (2026-12-02 수호: 「마디 부분 음표 없는 곳을 클릭하면 재생이 되게」)
           if (NE.histMode) { const hb = hitTestBar(e.clientX, e.clientY); if (hb != null && (NE.hist || []).some(x => x.bi === hb)) { neHistPick(hb); return; } }   // 수정 복구 모드: 파란 마디를 누르면 그 마디 기록
           const hit = neHit(e.clientX, e.clientY, true), tsRow = document.getElementById('neTsRow'); if (tsRow) tsRow.hidden = true;
           if (hit && hit.note) { lyClose(); neSelect(hit.note, hit.kind); }

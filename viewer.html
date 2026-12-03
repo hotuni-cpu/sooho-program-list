@@ -6746,8 +6746,20 @@ const GPV_BOOST = (() => {
   };
   // 고른 파일을 가리키기만 하면 나중에 못 읽는 기기가 있어, 내용을 통째로 복사해 넣는다
   async function rememberLast(files) {
-    try { localStorage.setItem('gpv.lastName', files[0].name); } catch (e) { /* ignore */ }
-    lastCloudSave();
+    const name = files[0].name;
+    let c = null;
+    try { c = await Promise.race([cloudGet(LAST_CLOUD_KEY), new Promise(r => setTimeout(() => r(null), 3500))]); } catch (e) { c = null; }
+    if (c && c.v === 1 && songKey(c.name) === songKey(name)) {
+      // 같은 곡이면 다른 기기에서 하던 자리·보기 옵션을 지우지 않는다 (파일 종류만 다른 경우: PDF 로 열어도)
+      try {
+        localStorage.setItem('gpv.lastName', name);
+        if (c.pos) localStorage.setItem('gpv.lastPos', JSON.stringify(c.pos));
+        if (c.opts && window.gpvOpts) window.gpvOpts.apply(c.opts);
+      } catch (e) { /* ignore */ }
+    } else {
+      try { localStorage.setItem('gpv.lastName', name); } catch (e) { /* ignore */ }
+      lastCloudSave();
+    }
     try {
       const copy = [];
       for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) });
@@ -6787,7 +6799,7 @@ const GPV_BOOST = (() => {
     }
     let v = await LAST.get();
     // 다른 악보를 보던 기기라면 이 기기 저장 대신 계정에 기록된 악보를 찾는다
-    if (useCloud && v && v.files && v.files.length && v.files[0].name !== cloud.name) v = null;
+    if (useCloud && v && v.files && v.files.length && songKey(v.files[0].name) !== songKey(cloud.name)) v = null;
     if (!v || !v.files || !v.files.length) {
       // 이 기기 저장이 비워졌으면(태블릿 앱·저장 공간 정리) Claude 안의 내 악보함에서 마지막 악보를 가져온다
       if (!S.libLatest) return false;
@@ -9389,7 +9401,10 @@ const GPV_BOOST = (() => {
    * ③ 악보의 음 시작 자리를 그 곡선에 대 보며 첫 마디가 소리의 몇 초인지 찾는다 ④ 빠르기·시작을 함께 다듬고 4마디씩 조금씩 어긋난 만큼 따라간다.
    * 맞춘 결과와 소리 파일은 이 기기에 기억해 두어 다음에 같은 악보를 열면 다시 붙는다. 어긋나면 패널에서 앞뒤로 밀거나 다시 맞출 수 있다. */
   const AUX = { name: '', bytes: null, type: '', sync: null, env: null, hop: 0.01, dur: 0, pad: null, busy: false, stem: null, stemKey: '', mix: null, mixBytes: null, mixTok: 0, st: 0, sep: false, note: '' };
-  function auxKey(fileName, score) { return 'aud:' + String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length; }
+  /* 2026-12-03 수호: 「어디서 열어도 PC에서 하던 작업 그대로」 → 소리 열쇠는 파일 종류(.gp.zip·.pdf)를 빼고 곡 이름으로 맞춘다 */
+  function songKey(name) { return String(name || '').trim().replace(/(\.(gp\.zip|gp[0-9x]?|zip|pdf|png|jpe?g|webp|mp3|m4a|wav))+$/i, '').trim().toLowerCase(); }
+  function auxKeyOld(fileName, score) { return 'aud:' + String(fileName || '') + '|' + score.masterBars.length + '|' + score.tracks.length; }
+  function auxKey(fileName, score) { return 'aud:' + songKey(fileName) + '|' + score.masterBars.length + '|' + score.tracks.length; }
   /* ---------- 소리 공유 서버 (2026-12-03 수호: 「PC에서 소리를 연결하면 폰에서도 듣고, GitHub 버전 사용자도 듣게 서버에 자동으로 올려」) ----------
    * 연결한 소리와 싱크를 Cloudflare Worker(worker/sound-worker.js)로 보내 GitHub 릴리스 「sounds」에 올리고,
    * 같은 악보(같은 파일 이름)를 여는 어느 기기에서든 내려받아 자동으로 붙인다. 올리기 암호는 이 기기에만 저장(gpv.soundKey).
@@ -9592,7 +9607,10 @@ const GPV_BOOST = (() => {
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.env = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
     if (score.backingTrack && score.backingTrack.rawAudioFile && score.backingTrack.rawAudioFile.length) return;   // 파일에 원래 오디오가 들어 있음
     const aKey = auxKey(fileName, score);
-    LAST.getKey(aKey).then(async got => {
+    LAST.getKey(aKey).then(async got0 => {
+      // 예전 방식(파일 이름 그대로)으로 저장해 둔 소리도 찾는다
+      let got = got0;
+      if (!(got && got.blob && got.sync)) { try { got = await LAST.getKey(auxKeyOld(fileName, score)); } catch (e) { got = null; } }
       // 이 기기에 없으면 서버에 올라간 소리를 받아 이 기기에도 저장해 둔다 (PC 에서 연결한 소리를 폰에서 바로 듣기)
       let rec = got && got.blob && got.sync ? got : null;
       if (!rec) { try { rec = await soundFetch(aKey); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }

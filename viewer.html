@@ -8142,17 +8142,6 @@ const GPV_BOOST = (() => {
    * 숫자키·화면 숫자패드로 바로 넣을 수도 있다. ◀▶ 는 옆 음으로 옮긴다. 고친 뒤 그대로 연주할 수 있고(소리도 바뀜),
    * 「저장」을 누르면 이 악보의 수정 목록이 기억되어 다음에 열 때 다시 반영된다. 빨간 계이름은 고칠 때마다 다시 계산한다.
    * 원래 파일은 바꾸지 않는다(수정 목록만 따로 저장). 바뀐 악보를 파일로 받으려면 「GP로 저장」. */
-  /* 입력창 보내기 키 (2026-12-03 수호: 「엔터는 다음 줄, 컨트롤+엔터·알트+엔터·엔터 빨리 두 번은 입력」)
-     엔터만 누르면 줄바꿈(기본 동작), 컨트롤·알트를 같이 누르거나 엔터를 0.45초 안에 두 번 치면 submit() 을 부른다. 한글 조합 중에는 아무것도 안 함. */
-  function gpvEnterSubmit(el, submit) {
-    let lastEnter = 0;
-    el.addEventListener('keydown', e => {
-      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
-      const now = performance.now(), quick = now - lastEnter < 450;
-      lastEnter = now;
-      if (e.ctrlKey || e.altKey || quick) { e.preventDefault(); lastEnter = 0; submit(); }
-    });
-  }
   const GPV_TAP_NUMBER_EDIT = false;   /* 재생(보통) 모드에서 숫자를 찍으면 수정 모드로 가는 기능 — 잠시 끔 (2026-12-03). true 로 바꾸면 다시 켜짐 */
   const NE = { on: false, kind: 'tab', lyr: new Map(), lyr0: new Map(), boxes: [], bb: [], barsB: [], sel: null, at: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), bars2: new Set(), sig0: new Map(), dirtyBars: new Set(), mode: new Map(), bad: [], key: '', key2: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
@@ -9218,7 +9207,7 @@ const GPV_BOOST = (() => {
     const cols = ['#111111', '#1e4f9e', '#1f7a3f', '#6a3fb0', '#8a5a1c', '#5b6675'];
     const p = document.createElement('div'); p.id = 'lyPad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '가사 고치기');
     p.innerHTML = '<div class="ly-row"><button type="button" data-a="prev" aria-label="앞 마디">◀</button><span class="ly-t" id="lyTitle" style="flex:1;text-align:center"></span><button type="button" data-a="next" aria-label="다음 마디">▶</button></div>' +
-      '<div class="ly-row"><textarea rows="2" id="lyText"autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 마디의 가사 (낱말은 띄어쓰기로 나눠요)" aria-label="이 마디의 가사" style="resize:none;min-width:0;flex:1"></textarea><button type="button" data-a="kbd" aria-label="키보드로 쓰기" title="키보드를 띄워 가사를 써요" style="flex:none;font-size:20px">⌨</button><button type="button" data-a="clear" aria-label="이 마디 가사 지우기" title="이 마디 가사 지우기" style="flex:none;font-size:20px">✕</button></div>' +
+      '<div class="ly-row"><input type="text" id="lyText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 마디의 가사 (낱말은 띄어쓰기로 나눠요)" aria-label="이 마디의 가사"><button type="button" data-a="kbd" aria-label="키보드로 쓰기" title="키보드를 띄워 가사를 써요" style="flex:none;font-size:20px">⌨</button><button type="button" data-a="clear" aria-label="이 마디 가사 지우기" title="이 마디 가사 지우기" style="flex:none;font-size:20px">✕</button></div>' +
       '<div class="ly-row"><span class="ly-t">자리</span><button type="button" data-al="N" title="낱말을 음표마다 하나씩">음마다</button><button type="button" data-al="L" title="이 마디 가사를 한 줄로 이어 씀">한 줄로</button></div>' +
       '<div class="ly-row" style="flex-wrap:nowrap"><span class="ly-t">좌우</span><button type="button" data-a="xl" aria-label="왼쪽으로 10" title="왼쪽으로 10" style="flex:none;font-size:14px;padding:0 6px">−10</button><input type="range" id="lyX" min="-300" max="300" step="1" value="0" aria-label="가사를 좌우로 옮기기" style="flex:1 1 auto;min-width:60px;height:38px"><button type="button" data-a="xr" aria-label="오른쪽으로 10" title="오른쪽으로 10" style="flex:none;font-size:14px;padding:0 6px">+10</button><span class="ly-t" id="lyXv" style="min-width:40px;text-align:right">0</span><button type="button" data-a="x0" title="좌우 옮김을 처음으로">0</button></div>' +
       '<div class="ly-row"><span class="ly-t">크기</span><button type="button" data-a="small" aria-label="가사 글자 작게">가 −</button><span class="ly-t" id="lySize" style="min-width:44px;text-align:center"></span><button type="button" data-a="big" aria-label="가사 글자 크게">가 +</button>' +
@@ -9228,14 +9217,11 @@ const GPV_BOOST = (() => {
     padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
     const txt = p.querySelector('#lyText');
     txt.addEventListener('focus', () => { try { padKb(); } catch (e) { /* 무시 */ } });
-    txt.addEventListener('input', () => { if (LY.bar == null) return; lySet(LY.bar, lyGet(LY.bar).a, txt.value.replace(/\r?\n/g, ' ')); lyRefresh(true); });   // 엔터로 넘긴 줄바꿈은 가사에서는 띄어쓰기로 저장
+    txt.addEventListener('input', () => { if (LY.bar == null) return; lySet(LY.bar, lyGet(LY.bar).a, txt.value); lyRefresh(true); });
     // Enter = 가사 수정 끝 → 입력창 닫기 (2026-12-02 수호: 「수정 끝나면 입력창 닫아줘」). 한글 조합 중이면 글자가 들어간 뒤에 닫음
     const lyDone = () => { txt.blur(); lyClose(); };
     txt.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); try { txt.setRangeText('     ', txt.selectionStart, txt.selectionEnd, 'end'); } catch (x) { txt.value += '     '; } txt.dispatchEvent(new Event('input')); return; }   /* Tab = 띄어쓰기 5칸 */
-      if (e.key === 'Escape') lyClose(); });
-    gpvEnterSubmit(txt, lyDone);   // 엔터 = 줄바꿈, 컨트롤·알트+엔터 또는 엔터 두 번 = 입력(가사 수정 끝)
-    const lyFit = () => { txt.style.height = 'auto'; txt.style.height = Math.min(txt.scrollHeight, 160) + 'px'; };   // 줄이 늘면 칸도 같이 늘어 줄바꿈이 눈에 보이게
-    txt.addEventListener('input', lyFit); lyFit();
+      if (e.key === 'Enter') { e.preventDefault(); if (e.isComposing || e.keyCode === 229) txt.addEventListener('compositionend', () => setTimeout(lyDone, 0), { once: true }); else lyDone(); } else if (e.key === 'Escape') lyClose(); });
     p.querySelector('#lyColorIn').addEventListener('input', e => lyStyle('gpv.lyColor', e.target.value));
     const xr = p.querySelector('#lyX'), setX = v => { if (LY.bar == null) return; const g = lyGet(LY.bar); lySet(LY.bar, g.a, txt.value, v); lyRefresh(true); };
     xr.addEventListener('input', () => setX(+xr.value));
@@ -9839,7 +9825,6 @@ const GPV_BOOST = (() => {
     }
     // 음원 분리기 보관함에 이 곡 가사(싱크)가 있으면 불러온다
     const ta = p.querySelector('#lySyncText');
-    if (ta && !ta.dataset.gpvEnter) { ta.dataset.gpvEnter = '1'; gpvEnterSubmit(ta, () => { const go = p.querySelector('.go'); if (go) go.click(); }); }   // 엔터 = 줄바꿈, 컨트롤·알트+엔터 또는 두 번 = 맞추기 시작
     try { if (!AUX.stem && STEM() && AUX.name && AUX.bytes) AUX.stem = await STEM().find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { /* 무시 */ }
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }

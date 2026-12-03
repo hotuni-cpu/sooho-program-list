@@ -7635,6 +7635,7 @@ const GPV_BOOST = (() => {
   }
   function setLoop(a, b) {
     if (NE.on) return;   // 수정 모드에서는 반복 구간을 만들지도, 재생하지도 않음 (2026-12-03 수호)
+    if (a === b) return;   // 한 마디 반복은 만들지 않는다 (잘못 터치 방지, 2026-12-03 수호)
     // 구간을 정하면 묻지 않고 바로 구간 처음부터 반복 재생 (2026-12-02 수호: 「재생 중에 정해도 바로」「반복 구간 정해 주면 묻지도 따지지도 않고 바로 반복 시작해」)
     S.loop = { a: Math.min(a, b), b: Math.max(a, b), active: false };
     if (S.playing || CLK.silent) {
@@ -9932,6 +9933,7 @@ const GPV_BOOST = (() => {
     const endSel = () => {
       SEL.active = false;
       cancelAnimationFrame(SEL.raf);
+      if (SEL.a === SEL.b) return;   // 한 마디만 잡힌 것(잘못 터치)은 반복 구간을 만들지 않는다 (2026-12-03 수호: 「한마디를 반복하는 일은 없도록」)
       setLoop(SEL.a, SEL.b);
     };
     el.clip.addEventListener('pointerdown', e => {

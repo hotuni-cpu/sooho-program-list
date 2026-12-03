@@ -39,12 +39,24 @@
   :root[data-mode="dark"] a.item{background:#22252c;box-shadow:none}
   :root[data-mode="dark"] .desc,:root[data-mode="dark"] .status{color:#aab3c2}
   :root[data-mode="dark"] .up{color:#7ccf86}
+  .mysec{margin-top:30px}
+  .mysec h2{font-size:clamp(18px,3.4vw,24px);margin:0 0 12px}
+  .myitem{background:var(--card,#fff);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 4px 14px rgba(0,0,0,.06);margin-bottom:12px}
+  .myt{font-size:18px;font-weight:800;word-break:keep-all}
+  .myd{font-size:13px;color:#596579;margin-top:4px}
+  .myitem audio{width:100%;margin-top:10px}
+  :root[data-mode="dark"] .myd{color:#aab3c2}
 </style></head><body>
 <div class="wrap">
   <h1>🗂 수호의 프로그램 리스트</h1>
   <div class="fsrow"><button class="fsbtn" type="button">⛶ 전체화면</button><button class="modebtn" id="modeBtn" type="button">🌙 다크 모드</button><button class="modebtn" id="shareBtn" type="button">📤 친구에게 보내기</button></div>
   <p class="sharemsg" id="shareMsg" role="status" hidden></p>
   <p class="status" role="status" id="status"></p><main class="list" id="list"></main>
+  <section class="mysec" id="mySec">
+    <h2>🎼 내 악보</h2>
+    <p class="status" id="myStatus">불러오는 중…</p>
+    <div id="myList"></div>
+  </section>
 </div>
 <script>
 /* 프로그램 목록 — 새 프로그램은 아래에 한 줄 추가하면 순서대로 번호가 붙어요.
@@ -57,7 +69,7 @@ var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'http
 var PROGRAMS = [
   { name: '클로드 AI', url: 'claude.html', emoji: '🤖', num: -1, desc: 'AI에게 무엇이든 질문하기 · 사진 보여주고 물어보기' },
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-03 10:29', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-03 10:45', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-02 11:05', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   { name: '유튜브 악보 캡처', url: 'ytcapture.html', upgraded: '2026-12-02 11:05', emoji: '📷', desc: '영상 속 악보 캡처 · PDF와 기타프로 파일로 저장' },
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-01 15:14', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' }
@@ -115,6 +127,26 @@ PROGRAMS.forEach(function (p) {
     } catch (e) { d.getElementById('status').textContent = '전체화면 전환에 실패했습니다.'; }
   });
   d.addEventListener('fullscreenchange', label); d.addEventListener('webkitfullscreenchange', label);
+})();
+// 내 악보: 1번 뷰어에서 소리를 연결해 서버에 올린 악보 목록 (제목·날짜, 소리 듣기)
+(function () {
+  var HOST = 'https://sooho-sound.hotuni.workers.dev', st = document.getElementById('myStatus'), box = document.getElementById('myList');
+  if (!window.fetch) { st.textContent = '이 브라우저에서는 목록을 불러올 수 없어요.'; return; }
+  fetch(HOST + '/list', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) {
+    var items = (d && d.items) || [];
+    if (!items.length) { st.textContent = '아직 올린 악보가 없어요. 1번 뷰어에서 소리를 연결하면 여기에 나와요.'; return; }
+    st.textContent = '올린 악보 ' + items.length + '개 (최신순)';
+    items.forEach(function (it) {
+      var card = document.createElement('div'); card.className = 'myitem';
+      var t = document.createElement('div'); t.className = 'myt'; t.textContent = it.title || '(제목 없는 악보)'; card.appendChild(t);
+      var dt = it.at ? new Date(it.at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+      var meta = document.createElement('div'); meta.className = 'myd';
+      meta.textContent = (dt ? dt + ' 올림' : '') + (it.fromVideo ? ' · 영상에서 가져온 소리' : '');
+      card.appendChild(meta);
+      if (it.sound) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST + '/s/' + it.id + '.audio'; card.appendChild(au); }
+      box.appendChild(card);
+    });
+  }).catch(function () { st.textContent = '악보 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.'; });
 })();
 </script>
 </body></html>

@@ -6,6 +6,7 @@ const NAME = 'a'.repeat(24) + '.audio';
 const calls = [];
 let assets = [];          // 릴리스 첨부 파일 목록
 let releaseExists = true;
+const jsonBodies = {};   // 릴리스 .json 첨부의 내용 (이름 → 글)
 globalThis.fetch = async (url, init = {}) => {
   calls.push({ url: String(url), method: init.method || 'GET' });
   const u = String(url);
@@ -13,7 +14,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.endsWith('/releases') && init.method === 'POST') { releaseExists = true; return new Response(JSON.stringify({ id: 7, assets }), { status: 201 }); }
   if (u.includes('/releases/assets/') && init.method === 'DELETE') { const id = +u.split('/').pop(); assets = assets.filter(a => a.id !== id); return new Response(null, { status: 204 }); }
   if (u.startsWith('https://uploads.github.com/')) { const name = decodeURIComponent(new URL(u).searchParams.get('name')); const buf = init.body; assets.push({ id: Math.floor(Math.random() * 1e9), name, size: buf.byteLength, browser_download_url: 'https://github.com/dl/' + name }); return new Response('{}', { status: 201 }); }
-  if (u.startsWith('https://github.com/dl/')) return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+  if (u.startsWith('https://github.com/dl/')) { const n = u.slice('https://github.com/dl/'.length); return jsonBodies[n] ? new Response(jsonBodies[n], { status: 200 }) : new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
   return new Response('unexpected ' + u, { status: 500 });
 };
 const env = { GH_TOKEN: 'gh', UPLOAD_KEY: 'pw', REPO: 'o/r', TAG: 'sounds' };
@@ -56,6 +57,25 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   ok(r.status === 401, '서버에 암호가 없으면 올리기 불가');
   r = await worker.fetch(req('OPTIONS', '/s/' + NAME), env);
   ok(r.status === 204 && r.headers.get('Access-Control-Allow-Headers').includes('Authorization'), 'CORS 사전 요청 응답');
+  // 8) 목록: 제목·시각·소리 유무, 최신순, 해시 이름이 아닌 파일은 뺌
+  const A = 'd'.repeat(24), B = 'e'.repeat(24);
+  jsonBodies[A + '.json'] = JSON.stringify({ title: '걸어서 하늘까지', at: 2000, key: 'k1' });
+  jsonBodies[B + '.json'] = JSON.stringify({ at: 1000, key: 'k2' });   // 제목 없는 예전 파일
+  assets = [
+    { id: 1, name: A + '.json', browser_download_url: 'https://github.com/dl/' + A + '.json', size: 10 },
+    { id: 2, name: A + '.audio', browser_download_url: 'https://github.com/dl/' + A + '.audio', size: 10 },
+    { id: 3, name: B + '.json', browser_download_url: 'https://github.com/dl/' + B + '.json', size: 10 },
+    { id: 4, name: 'x.json', browser_download_url: 'https://github.com/dl/x.json', size: 10 },
+  ];
+  releaseExists = true;
+  r = await worker.fetch(req('GET', '/list'), env);
+  const lj = await r.json();
+  ok(r.status === 200 && r.headers.get('Access-Control-Allow-Origin') === '*', '목록: 200 + CORS');
+  ok(lj.items.length === 2 && lj.items[0].id === A && lj.items[0].title === '걸어서 하늘까지' && lj.items[0].sound === true, '목록: 제목·소리 유무, 최신순, 이름 형식 아닌 파일 제외');
+  ok(lj.items[1].title === '' && lj.items[1].sound === false, '목록: 제목 없는 예전 파일도 보임');
+  assets = []; releaseExists = false;
+  r = await worker.fetch(req('GET', '/list'), env);
+  ok((await r.json()).items.length === 0, '목록: 릴리스가 없으면 빈 목록');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);
 })();

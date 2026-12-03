@@ -102,9 +102,34 @@ async function put(request, env, name) {
   return json({ ok: true, name, size: body.byteLength });
 }
 
+// 올려 둔 소리 목록: 릴리스의 .json 을 읽어 제목·시각·소리 파일 유무를 모아 준다. 누구나 가능, 토큰 없음.
+async function list(env) {
+  const rel = await release(env, false);
+  const assets = (rel && rel.assets) || [];
+  const audio = new Set(assets.filter(a => a.name.endsWith('.audio')).map(a => a.name.slice(0, -6)));
+  const metas = assets.filter(a => a.name.endsWith('.json') && NAME.test(a.name)).slice(0, 300);
+  const items = (await Promise.all(metas.map(async a => {
+    try {
+      const r = await fetch(a.browser_download_url, { headers: { 'User-Agent': UA } });
+      if (!r.ok) return null;
+      const d = await r.json();
+      const id = a.name.slice(0, -5);
+      return { id, title: String(d.title || ''), at: Number(d.at) || 0, sound: audio.has(id), fromVideo: !!d.fromVideo };
+    } catch (e) { return null; }
+  }))).filter(Boolean);
+  items.sort((x, y) => y.at - x.at);
+  return new Response(JSON.stringify({ items }), {
+    status: 200,
+    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (new URL(request.url).pathname === '/list' && request.method === 'GET') {
+      try { return await list(env); } catch (e) { return text(500, String((e && e.message) || e)); }
+    }
     const m = /^\/s\/([^/]+)$/.exec(new URL(request.url).pathname);
     if (!m || !NAME.test(m[1])) return text(404, '없어요');
     try {

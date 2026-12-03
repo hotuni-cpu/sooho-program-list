@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light dark"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-03 10:29">
+  <meta name="sooho-upgrade" content="2026-12-03 10:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9313,7 +9313,7 @@ const GPV_BOOST = (() => {
   // 연결하거나 싱크를 바꾸면 잠시 뒤 올린다. 연결 직후(withAudio)에는 소리 파일도 같이 올린다
   function soundSchedule(withAudio) {
     if (!soundOn() || !AUX.name || !S.score) return;
-    soundNext = { key: auxKey(S.fileName, S.score), name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, sync: AUX.sync, bytes: AUX.bytes };
+    soundNext = { key: auxKey(S.fileName, S.score), name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, sync: AUX.sync, bytes: AUX.bytes, title: (S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') };
     if (withAudio) soundAudio = true;
     clearTimeout(soundTimer); soundTimer = setTimeout(soundRun, soundAudio ? 0 : 2000);
   }
@@ -9328,7 +9328,7 @@ const GPV_BOOST = (() => {
         await soundPut(h + '.audio', job.bytes, job.type || 'application/octet-stream');
       }
       if (!soundKey(false)) return;   // 암호가 없는 기기(GitHub 방문자)는 싱크만 올리지 않는다
-      await soundPut(h + '.json', JSON.stringify({ key: job.key, name: job.name, type: job.type || '', fromVideo: job.fromVideo, sync: job.sync, at: Date.now() }), 'application/json');
+      await soundPut(h + '.json', JSON.stringify({ key: job.key, title: job.title || '', name: job.name, type: job.type || '', fromVideo: job.fromVideo, sync: job.sync, at: Date.now() }), 'application/json');
       if (withAudio) toast('소리를 서버에 올렸어요. 폰이나 다른 기기에서도 같은 악보를 열면 들을 수 있어요.', 4000);
     } catch (e) { toast('서버에 올리지 못했어요: ' + ((e && e.message) || e) + ' (이 기기에는 저장돼 있어요)', 6000); }
   }

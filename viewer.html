@@ -9933,7 +9933,7 @@ const GPV_BOOST = (() => {
     const endSel = () => {
       SEL.active = false;
       cancelAnimationFrame(SEL.raf);
-      if (SEL.a === SEL.b) return;   // 한 마디만 잡힌 것(잘못 터치)은 반복 구간을 만들지 않는다 (2026-12-03 수호: 「한마디를 반복하는 일은 없도록」)
+      if (SEL.a === SEL.b) { try { drawLoop(); } catch (e) { /* 무시 */ } S.sync = null; playFromBar(SEL.a); return; }   // 한 마디만 잡히면 반복 구간을 만들지 않고, 그 마디부터 재생만 (2026-12-03 수호: 「한마디는 고르지 못하게, 재생이겠지」)
       setLoop(SEL.a, SEL.b);
     };
     el.clip.addEventListener('pointerdown', e => {

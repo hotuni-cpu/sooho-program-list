@@ -6779,7 +6779,8 @@ const GPV_BOOST = (() => {
     const files = v.files.map(f => new File([f.blob], f.name, { type: f.type || '' }));
     /* 2026-12-01 수호: 「악보가 처음에는 맨 윗부분에 오는 게 좋아, 중간에 있으니까 귀찮네」 → 지난 악보는 다시 열되 자리는 처음(맨 위)부터.
        예전처럼 보던 자리로 가려면 브라우저 저장소 gpv.resumePos 에 1 을 넣는다. */
-    let keepPos = false; try { keepPos = localStorage.getItem('gpv.resumePos') === '1'; } catch (e) { /* 무시 */ }
+    /* 2026-12-03 수호: 「새로 열어도 하던 작업 그대로 시작」 → 기본은 보던 자리에서 이어감. 처음부터 열려면 gpv.resumePos 에 0 을 넣는다. */
+    let keepPos = true; try { if (localStorage.getItem('gpv.resumePos') === '0') keepPos = false; } catch (e) { /* 무시 */ }
     if (!keepPos) pos = null;
     if (pos && pos.mode === 'score' && pos.tick > 0) S.restoreTick = pos.tick;
     openFiles(files, true);

@@ -8142,6 +8142,18 @@ const GPV_BOOST = (() => {
    * 숫자키·화면 숫자패드로 바로 넣을 수도 있다. ◀▶ 는 옆 음으로 옮긴다. 고친 뒤 그대로 연주할 수 있고(소리도 바뀜),
    * 「저장」을 누르면 이 악보의 수정 목록이 기억되어 다음에 열 때 다시 반영된다. 빨간 계이름은 고칠 때마다 다시 계산한다.
    * 원래 파일은 바꾸지 않는다(수정 목록만 따로 저장). 바뀐 악보를 파일로 받으려면 「GP로 저장」. */
+  /* 입력창 보내기 키 (2026-12-03 수호: 「엔터는 다음 줄, 컨트롤+엔터·알트+엔터·엔터 빨리 두 번은 입력」)
+     엔터만 누르면 줄바꿈(기본 동작), 컨트롤·알트를 같이 누르거나 엔터를 0.45초 안에 두 번 치면 submit() 을 부른다. 한글 조합 중에는 아무것도 안 함. */
+  function gpvEnterSubmit(el, submit) {
+    let lastEnter = 0;
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      const now = performance.now(), quick = now - lastEnter < 450;
+      lastEnter = now;
+      if (e.ctrlKey || e.altKey || quick) { e.preventDefault(); lastEnter = 0; submit(); }
+    });
+  }
+  const GPV_TAP_NUMBER_EDIT = false;   /* 재생(보통) 모드에서 숫자를 찍으면 수정 모드로 가는 기능 — 잠시 끔 (2026-12-03). true 로 바꾸면 다시 켜짐 */
   const NE = { on: false, kind: 'tab', lyr: new Map(), lyr0: new Map(), boxes: [], bb: [], barsB: [], sel: null, at: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), bars2: new Set(), sig0: new Map(), dirtyBars: new Set(), mode: new Map(), bad: [], key: '', key2: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
@@ -9206,7 +9218,7 @@ const GPV_BOOST = (() => {
     const cols = ['#111111', '#1e4f9e', '#1f7a3f', '#6a3fb0', '#8a5a1c', '#5b6675'];
     const p = document.createElement('div'); p.id = 'lyPad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '가사 고치기');
     p.innerHTML = '<div class="ly-row"><button type="button" data-a="prev" aria-label="앞 마디">◀</button><span class="ly-t" id="lyTitle" style="flex:1;text-align:center"></span><button type="button" data-a="next" aria-label="다음 마디">▶</button></div>' +
-      '<div class="ly-row"><input type="text" id="lyText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 마디의 가사 (낱말은 띄어쓰기로 나눠요)" aria-label="이 마디의 가사"><button type="button" data-a="kbd" aria-label="키보드로 쓰기" title="키보드를 띄워 가사를 써요" style="flex:none;font-size:20px">⌨</button><button type="button" data-a="clear" aria-label="이 마디 가사 지우기" title="이 마디 가사 지우기" style="flex:none;font-size:20px">✕</button></div>' +
+      '<div class="ly-row"><textarea rows="1" id="lyText" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="이 마디의 가사 (낱말은 띄어쓰기로 나눠요)" aria-label="이 마디의 가사" style="resize:none;min-width:0;flex:1"></textarea><button type="button" data-a="kbd" aria-label="키보드로 쓰기" title="키보드를 띄워 가사를 써요" style="flex:none;font-size:20px">⌨</button><button type="button" data-a="clear" aria-label="이 마디 가사 지우기" title="이 마디 가사 지우기" style="flex:none;font-size:20px">✕</button></div>' +
       '<div class="ly-row"><span class="ly-t">자리</span><button type="button" data-al="N" title="낱말을 음표마다 하나씩">음마다</button><button type="button" data-al="L" title="이 마디 가사를 한 줄로 이어 씀">한 줄로</button></div>' +
       '<div class="ly-row" style="flex-wrap:nowrap"><span class="ly-t">좌우</span><button type="button" data-a="xl" aria-label="왼쪽으로 10" title="왼쪽으로 10" style="flex:none;font-size:14px;padding:0 6px">−10</button><input type="range" id="lyX" min="-300" max="300" step="1" value="0" aria-label="가사를 좌우로 옮기기" style="flex:1 1 auto;min-width:60px;height:38px"><button type="button" data-a="xr" aria-label="오른쪽으로 10" title="오른쪽으로 10" style="flex:none;font-size:14px;padding:0 6px">+10</button><span class="ly-t" id="lyXv" style="min-width:40px;text-align:right">0</span><button type="button" data-a="x0" title="좌우 옮김을 처음으로">0</button></div>' +
       '<div class="ly-row"><span class="ly-t">크기</span><button type="button" data-a="small" aria-label="가사 글자 작게">가 −</button><span class="ly-t" id="lySize" style="min-width:44px;text-align:center"></span><button type="button" data-a="big" aria-label="가사 글자 크게">가 +</button>' +
@@ -9216,11 +9228,12 @@ const GPV_BOOST = (() => {
     padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
     const txt = p.querySelector('#lyText');
     txt.addEventListener('focus', () => { try { padKb(); } catch (e) { /* 무시 */ } });
-    txt.addEventListener('input', () => { if (LY.bar == null) return; lySet(LY.bar, lyGet(LY.bar).a, txt.value); lyRefresh(true); });
+    txt.addEventListener('input', () => { if (LY.bar == null) return; lySet(LY.bar, lyGet(LY.bar).a, txt.value.replace(/\r?\n/g, ' ')); lyRefresh(true); });   // 엔터로 넘긴 줄바꿈은 가사에서는 띄어쓰기로 저장
     // Enter = 가사 수정 끝 → 입력창 닫기 (2026-12-02 수호: 「수정 끝나면 입력창 닫아줘」). 한글 조합 중이면 글자가 들어간 뒤에 닫음
     const lyDone = () => { txt.blur(); lyClose(); };
     txt.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); try { txt.setRangeText('     ', txt.selectionStart, txt.selectionEnd, 'end'); } catch (x) { txt.value += '     '; } txt.dispatchEvent(new Event('input')); return; }   /* Tab = 띄어쓰기 5칸 */
-      if (e.key === 'Enter') { e.preventDefault(); if (e.isComposing || e.keyCode === 229) txt.addEventListener('compositionend', () => setTimeout(lyDone, 0), { once: true }); else lyDone(); } else if (e.key === 'Escape') lyClose(); });
+      if (e.key === 'Escape') lyClose(); });
+    gpvEnterSubmit(txt, lyDone);   // 엔터 = 줄바꿈, 컨트롤·알트+엔터 또는 엔터 두 번 = 입력(가사 수정 끝)
     p.querySelector('#lyColorIn').addEventListener('input', e => lyStyle('gpv.lyColor', e.target.value));
     const xr = p.querySelector('#lyX'), setX = v => { if (LY.bar == null) return; const g = lyGet(LY.bar); lySet(LY.bar, g.a, txt.value, v); lyRefresh(true); };
     xr.addEventListener('input', () => setX(+xr.value));
@@ -9824,6 +9837,7 @@ const GPV_BOOST = (() => {
     }
     // 음원 분리기 보관함에 이 곡 가사(싱크)가 있으면 불러온다
     const ta = p.querySelector('#lySyncText');
+    if (ta && !ta.dataset.gpvEnter) { ta.dataset.gpvEnter = '1'; gpvEnterSubmit(ta, () => { const go = p.querySelector('.go'); if (go) go.click(); }); }   // 엔터 = 줄바꿈, 컨트롤·알트+엔터 또는 두 번 = 맞추기 시작
     try { if (!AUX.stem && STEM() && AUX.name && AUX.bytes) AUX.stem = await STEM().find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { /* 무시 */ }
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
@@ -10002,7 +10016,7 @@ const GPV_BOOST = (() => {
         }
         if (e.pointerType === 'mouse' && window.GPV_PHONE && window.GPV_PHONE.type === 'pc' && !S.playing) {
           const xn = neExactTab(e.clientX, e.clientY);
-          if (xn && neEditable(xn)) { if (S.playing) togglePlay(); neMode(true); NE.autoOn = false; lyClose(); neSelect(xn, 'tab'); return; }   // 숫자를 눌러 들어와도 보통 수정 모드 — 수정이 끝나도 수정 모드는 계속 (2026-12-02 수호), 끄기는 수정 단추로
+          if (GPV_TAP_NUMBER_EDIT && xn && neEditable(xn)) { if (S.playing) togglePlay(); neMode(true); NE.autoOn = false; lyClose(); neSelect(xn, 'tab'); return; }   // 잠시 꺼 둠 (2026-12-03 수호: 「재생 모드에서 숫자를 찍으면 수정 모드로 가는 기능 잠시 끄기」) — 다시 켜려면 GPV_TAP_NUMBER_EDIT = true   // 숫자를 눌러 들어와도 보통 수정 모드 — 수정이 끝나도 수정 모드는 계속 (2026-12-02 수호), 끄기는 수정 단추로
         }
         if (e.__dblTap) return;
         const bar = hitTestBar(e.clientX, e.clientY);
@@ -12158,6 +12172,56 @@ const GPV_BOOST = (() => {
   }
 
   /* ---------- Guitar Pro(.gp) 파일로 저장 ---------- */
+  /* 악기별 줄기를 mp3로 바꾼다. 인코더(lame.min.js, LAME · LGPL)는 필요할 때만 불러온다. */
+  const STEM_KO = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그외' };
+  let LAME_P = null;
+  function loadLame() {
+    if (window.lamejs) return Promise.resolve(window.lamejs);
+    if (!LAME_P) LAME_P = new Promise((res, rej) => {
+      const sc = document.createElement('script'); sc.src = 'lame.min.js';
+      sc.onload = () => res(window.lamejs);
+      sc.onerror = () => { LAME_P = null; rej(new Error('mp3 도구를 불러오지 못했어요')); };
+      document.head.appendChild(sc);
+    });
+    return LAME_P;
+  }
+  async function stemMp3Blob(key, name) {
+    const E = window.StemEngine;
+    const pcm = await E.stemInt16(key, name);   // 엔진이 보관한 줄기: 스테레오 16비트, 44100Hz
+    if (!pcm) return null;
+    const lame = await loadLame();
+    const enc = new lame.Mp3Encoder(2, E.SR, 128);
+    const n = pcm.length >> 1, L = new Int16Array(n), R = new Int16Array(n);
+    for (let i = 0; i < n; i++) { L[i] = pcm[i * 2]; R[i] = pcm[i * 2 + 1]; }
+    const out = [], B = 1152;
+    for (let i = 0; i < n; i += B) {
+      const buf = enc.encodeBuffer(L.subarray(i, i + B), R.subarray(i, i + B));
+      if (buf.length) out.push(buf);
+    }
+    const end = enc.flush(); if (end.length) out.push(end);
+    return new Blob(out, { type: 'audio/mpeg' });
+  }
+  /* GP 저장과 함께, 같은 곡 이름으로 보기 옵션(.옵션.json)과 연결한 음원(.음원.mp3 등)을 따로 내려받는다 */
+  async function saveExtras(title) {
+    const files = [[title + '.옵션.json', new Blob([JSON.stringify({ v: 1, title, opts: window.gpvOpts.capture(), at: Date.now() }, null, 2)], { type: 'application/json' })]];
+    if (AUX.name && AUX.bytes) {
+      const ext = (String(AUX.name).match(/\.[A-Za-z0-9]+$/) || ['.mp3'])[0];
+      files.push([title + '.음원' + ext, new Blob([AUX.bytes], { type: AUX.type || 'audio/mpeg' })]);
+    }
+    /* 악기별로 나눠 둔 줄기가 있으면 줄기마다 mp3 로 (하나가 실패해도 나머지는 저장) */
+    if (AUX.stemKey && window.StemEngine) {
+      for (const src of ['vocals', 'bass', 'drums', 'other']) {
+        try { const blob = await stemMp3Blob(AUX.stemKey, src); if (blob) files.push([title + '.줄기-' + STEM_KO[src] + '.mp3', blob]); }
+        catch (e) { console.warn('줄기 저장 실패', src, e); }
+      }
+    }
+    for (const [name, blob] of files) {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      await new Promise(r => setTimeout(r, 700));
+      setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    }
+  }
   async function saveAsGp() {
     const Exp = AT.exporter && AT.exporter.Gp7Exporter;
     if (!S.score) return;
@@ -12186,6 +12250,7 @@ const GPV_BOOST = (() => {
       try {
         await dl.save({ filename: title + '.gp.zip', data: blob });
         toast('저장했어요. 파일 이름 끝의 ".zip"을 지우면 Guitar Pro에서 열려요.', 6000);
+        saveExtras(title).catch(() => {});
       } catch (e) {
         if (!e || e.code !== 'declined') toast('저장하지 못했어요: ' + ((e && e.message) || e));
       }
@@ -12196,7 +12261,8 @@ const GPV_BOOST = (() => {
     a.download = title + '.gp';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast('"' + title + '.gp" 파일을 저장했어요.');
+    toast('"' + title + '.gp" 파일을 저장했어요. 옵션과 음원도 같이 저장해요.');
+    saveExtras(title).catch(() => {});
   }
 
   /* ---------- 💾 저장: PDF · GP · JPG (2026-12-02 수호: 「그 단추를 저장으로 바꾸고 pdf,gp,jpg 세가지로 저장할수 있게 해줘」) ----------
@@ -13020,6 +13086,36 @@ const GPV_BOOST = (() => {
 
 </body></html>
 <script>
+/* ---------- 보기 옵션 모으기·적용 (2026-12-03 수호 결정) ----------
+ * 악보를 저장하거나 공유할 때 「보기 설정」(꼬리표, 계이름, 글씨 크기 등)을 한 덩어리로 모은다.
+ * 받는 쪽은 그 옵션을 그대로 적용하고, 바꾼 옵션은 그 기기의 내 악보함에만 남긴다. */
+const GPV_VIEW_KEYS = [
+  'gpv.stemIn', 'gpv.tieLook', 'gpv.chordColor', 'gpv.lyricOn', 'gpv.lyricSize', 'gpv.lyricFont',
+  'gpv.solfaSize', 'gpv.noteSize', 'gpv.headScale', 'gpv.crisp', 'gpv.hl', 'gpv.barsMode',
+  'gpv.staves', 'gpv.phone', 'gpv.phoneScale', 'gpv.saveSolfaDy2', 'gpv.saveLyDy', 'gpv.saveDigitDy',
+  'gpv.docView', 'gpv.padX', 'sooho.solfa'
+];
+window.gpvOpts = {
+  capture() {
+    const o = {};
+    GPV_VIEW_KEYS.forEach(k => { try { const v = localStorage.getItem(k); if (v !== null) o[k] = v; } catch (e) { /* 무시 */ } });
+    return o;
+  },
+  // 옵션을 기기에 적용한다. 바뀐 것이 있으면 true (화면을 새로 그려야 함)
+  apply(o) {
+    if (!o || typeof o !== 'object') return false;
+    let changed = false;
+    GPV_VIEW_KEYS.forEach(k => {
+      if (!(k in o)) return;
+      try {
+        const cur = localStorage.getItem(k);
+        if (String(o[k]) !== cur) { localStorage.setItem(k, String(o[k])); changed = true; }
+      } catch (e) { /* 무시 */ }
+    });
+    return changed;
+  },
+};
+
 /* ---------- 공유 악보 (오른쪽 패널) ----------
  * 밴드원이 함께 쓰는 악보·음원 목록을 소리 공유 서버(/list)에서 받아 보여 준다. */
 (function () {

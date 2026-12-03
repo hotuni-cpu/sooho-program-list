@@ -7633,6 +7633,7 @@ const GPV_BOOST = (() => {
     $('loopChip').hidden = false;
   }
   function setLoop(a, b) {
+    if (NE.on) return;   // 수정 모드에서는 반복 구간을 만들지도, 재생하지도 않음 (2026-12-03 수호)
     // 구간을 정하면 묻지 않고 바로 구간 처음부터 반복 재생 (2026-12-02 수호: 「재생 중에 정해도 바로」「반복 구간 정해 주면 묻지도 따지지도 않고 바로 반복 시작해」)
     S.loop = { a: Math.min(a, b), b: Math.max(a, b), active: false };
     if (S.playing || CLK.silent) {
@@ -9916,6 +9917,7 @@ const GPV_BOOST = (() => {
       SEL.raf = requestAnimationFrame(selTick);
     };
     const beginSel = (x, y, id) => {
+      if (NE.on) return false;   // 수정 모드에서는 반복 구간을 고르지 않는다 (끌기는 네모 고르기만) — 끝나면 반복이 켜져 재생되던 원인 (2026-12-03)
       const bar = hitTestBar(x, y);
       if (bar == null) return false;
       SEL.active = true; SEL.a = bar; SEL.b = bar; SEL.x = x; SEL.y = y; SEL.edgeT = 0;

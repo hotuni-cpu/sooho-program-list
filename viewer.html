@@ -11293,12 +11293,16 @@ const GPV_BOOST = (() => {
       if (on) closePanels();
       relayout();
     };
+    // 브라우저 전체화면이 안 되면(태블릿 사파리·클로드 앱 안 등) 메뉴만 숨기고 끝내지 말고, 할 수 있는 방법을 알려 준다 (2026-12-03 수호: 「태블릿에서 전체 화면 눌러도 안 되네」)
+    const fsFail = () => { if (!S.immersive || S.fsWarned) return; S.fsWarned = true; toast('이 앱·브라우저에서는 전체 화면이 안 돼요. 크롬으로 열거나, 홈 화면에 추가해서 열면 전체 화면으로 열려요.', 7000); };
     const enter = () => {
       setImmersive(true);
+      if (!req) { fsFail(); return; }
       try {
-        const r = req && req.call(root, { navigationUI: 'hide' });
-        if (r && r.catch) r.catch(() => {});
-      } catch (e) { /* 브라우저 전체화면이 안 돼도 메뉴는 숨긴 상태로 둔다 */ }
+        const r = req.call(root, { navigationUI: 'hide' });
+        if (r && r.catch) r.catch(() => fsFail());
+      } catch (e) { fsFail(); return; }
+      setTimeout(() => { if (S.immersive && !fsElement()) fsFail(); }, 700);   // 요청은 됐는데 실제로 안 커지는 경우도 알린다
     };
     const leave = () => {
       wantFs = false; if (S.fsHint) S.fsHint();

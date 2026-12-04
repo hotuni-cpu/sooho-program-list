@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 06:30">
+  <meta name="sooho-upgrade" content="2026-12-05 06:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13012,17 +13012,27 @@ const GPV_BOOST = (() => {
     const leave = () => {
       wantFs = false; if (S.fsHint) S.fsHint();
       setImmersive(false);
-      if (fsElement() && exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } }
+      if (fsElement() && exit && !S.fsBase) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } }
     };
     // 뒤로 가기·Esc 등으로 브라우저 전체화면이 풀리면 메뉴도 다시 보인다.
     const landPhone = () => !!(window.GPV_PHONE && window.GPV_PHONE.on && window.matchMedia && matchMedia('(orientation: landscape)').matches);
-    const sync = () => { if (fsElement()) { S.wasRealFs = true; wantFs = false; } else if (S.wasRealFs) { S.wasRealFs = false; if (landPhone() && S.immersive) wantFs = true; else if (S.immersive) setImmersive(false); } };
+    const sync = () => { if (fsElement()) { S.wasRealFs = true; wantFs = false; } else if (S.wasRealFs) { S.fsBase = false; S.wasRealFs = false; if (landPhone() && S.immersive) wantFs = true; else if (S.immersive) setImmersive(false); } };
     document.addEventListener('fullscreenchange', sync);
     document.addEventListener('webkitfullscreenchange', sync);
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
     S.fsImmersive = () => { if (S.immersive) return; setImmersive(true); if (req && !fsElement()) { try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 누름이 아니면 브라우저가 막음 — 메뉴만 숨김 */ } } };
     S.leaveFullscreen = leave;
     S.fsEnter = enter;
+    /* 시작할 때 브라우저 전체화면 (2026-12-05 수호: 「기타프로 실행할 때 웹 메뉴가 안 나오는 전체화면으로 시작해 줘, 악보 전체가 나오는 전체화면을 말하는 게 아님」)
+       주소창·탭 같은 브라우저 메뉴만 숨기고 뷰어의 단추들은 그대로(악보만 보기 아님). 브라우저는 손가락 누름이 있어야 전체화면을 허락해서
+       켜진 뒤 첫 번째 누름(어디든)에 한 번 바꾼다. PC 모드는 하지 않음(2026-12-05 「PC 모드는 자동으로 전체화면으로 바꾸지 않는다」). 내가 전체화면을 빠져나오면 다시 하지 않음 */
+    if (req && !pcMode()) {
+      const first = () => { ['pointerdown', 'keydown'].forEach(ev => document.removeEventListener(ev, first, true));
+        if (fsElement()) return;
+        S.fsBase = true;   // 시작 전체화면: 「악보만 보기」에서 나와도 브라우저 전체화면은 유지
+        try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 막힌 곳(일부 앱 안)은 그대로 */ } };
+      ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, first, true));
+    }
     /* 휴대폰: 가로로 돌리면 늘 전체화면(악보만), 다시 세로로 돌리면 세로였을 때의 모드로 (2026-12-02 수호: 「가로모드는 항상 전체화면으로 한다 / 다시 세로로 돌리면 세로모드일 때 모드로 돌아간다」)
        태블릿은 가로가 기본 화면이라 건드리지 않는다. 돌릴 때는 손가락 누름이 아니라서 브라우저 전체화면은 안 될 수 있지만 메뉴는 숨는다 */
     if (window.GPV_PHONE && window.GPV_PHONE.on && window.matchMedia) {

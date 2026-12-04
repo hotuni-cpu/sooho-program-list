@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 03:02">
+  <meta name="sooho-upgrade" content="2026-12-05 03:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2366,7 +2366,7 @@ const GPV_BOOST = (() => {
     /* 그리기 한 번으로 (2026-12-02 수호: 「핸드폰에서 악보를 그리는 중이 너무 오래 걸려」): alphaTab 은 글꼴이 다 준비되기 전에 그리라고 하면
        「글꼴 준비되면 그리기」 약속을 걸어 두고 지우지 않아, 글꼴이 하나 더 들어올 때마다 악보 전체를 또 그렸다(실측: 한 곡 열 때 4번).
        → 준비 전 요청은 「기다리는 중」 표시만 하고, 준비되는 순간 한 번만 그린다. 그리고 첫 그리기 직전에 부품을 미리 찾아(protoProbe) 그 뒤 다시 그리지 않게 */
-    ['render', 'renderScore', 'renderTracks'].forEach(k => { const f0 = api[k]; if (typeof f0 !== 'function') return; api[k] = function (a0, a1) { if (k === 'render') { try { const uf = this.uiFacade; if (uf && !uf.canRender) { S.renderWait = true; return; } } catch (e) { /* 무시 */ } S.renderWait = false; try { protoProbe(); } catch (e) { /* 무시 */ } } try { if (k === 'renderScore') lyPlace(a0, a1 && a1.length ? a1[0] : undefined); else lyPlace(); } catch (e) { /* 무시 */ } try { tieLook(k === 'renderScore' ? a0 : S.score); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
+    ['render', 'renderScore', 'renderTracks'].forEach(k => { const f0 = api[k]; if (typeof f0 !== 'function') return; api[k] = function (a0, a1) { if (k === 'render') { try { const uf = this.uiFacade; if (uf && !uf.canRender) { S.renderWait = true; return; } } catch (e) { /* 무시 */ } S.renderWait = false; try { protoProbe(); } catch (e) { /* 무시 */ } } try { if (k === 'renderScore') lyPlace(a0, a1 && a1.length ? a1[0] : undefined); else lyPlace(); } catch (e) { /* 무시 */ } try { tieLook(k === 'renderScore' ? a0 : S.score); } catch (e) { /* 무시 */ } try { bigBars(this.settings); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
     try { const uf = api.uiFacade; if (uf && uf.canRenderChanged) uf.canRenderChanged.on(() => { try { protoProbe(); } catch (e) { /* 무시 */ } if (S.renderWait) { S.renderWait = false; try { api.render(); } catch (e) { /* 무시 */ } } }); } catch (e) { /* 무시 */ }
     applyLyricSize(lyricSize(), false); try { api.updateSettings(); } catch (e) { /* ignore */ }   // 가사 크기
     if (lyricFont() !== 'gothic') FONT_WAIT.push(new Promise(ok => lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), false); } catch (e) { /* 무시 */ } fontRerender(); ok(); })));   // 기억한 가사 글꼴
@@ -3463,7 +3463,20 @@ const GPV_BOOST = (() => {
   /* 타브 꼬리가 위로면 빔이 코드 이름에 붙으므로 코드를 글자 키의 70% 만큼 위로 (2026-12-01 수호: 「붙으면 코드가 좀 더 올라가야 해」) */
   function chordLift(fz) { try { const tabOnly = S.api && S.api.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars; return 0;   /* 글자 크기와 상관없이 일정하게(코드를 크게 하면 빔과 겹쳤음 — 2026-12-01 「코드가 악보 꼬리와 겹쳐」) */   /* 2026-12-01 수호: 「파란색 코드표는 음표 기둥에 닿을 때까지 내려」 — 0.7 위로 → 0.35 아래로 */ } catch (e) { return 0; } }
   function solfaUp() { try { const tabOnly = S.api && S.api.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars; if (tabOnly && tabStemDir() === 'up') return SOLFA_UP_TABUP;   /* 꼬리 위로면 이음줄이 숫자 아래로 오므로(2026-12-01) 계이름은 조금 아래로 — ♯ 이 숫자·이음줄에 안 닿게 */ return !tabOnly ? SOLFA_UP : 0;   /* 꼬리 아래: ♯ 이 커져(0.95) 빔에 닿지 않게 조금 아래로 */ } catch (e) { return 0; } }
-  function solfaScale() { try { const v = +localStorage.getItem('gpv.solfaSize'); return v >= 0.2 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  /* 핸드폰·태블릿 가로 모드는 2배로 그림 (2026-12-05 수호: 「핸드폰·태블릿 가로 모드에서는 옵션 숫자는 같아도 그 옵션의 2배 크기로
+     tab 줄 폭, 음표 크기, 음표 머리 크기, 가사 크기, 계이름 크기, 타브 숫자 크기 등을 크게 그려 줘」) — 옵션 막대에 보이는 숫자는 그대로(…Raw),
+     그릴 때 쓰는 값만 2배. 음표 머리·타브 숫자는 음표 크기를 따라 함께 2배(머리 크기 옵션은 그 위의 비율이라 그대로 두어야 머리만 4배가 되지 않음). */
+  function bigK() { const P = window.GPV_PHONE; if (!P || P.type === 'pc') return 1; try { return matchMedia('(orientation: landscape)').matches ? 2 : 1; } catch (e) { return 1; } }
+  /* 2배로 그리면 같은 마디 수로는 음표·계이름이 겹치므로(시험 그림에서 확인), 가로 2배일 때만 한 줄 마디 수도 반으로(옵션 값은 그대로).
+     「원본대로」 줄바꿈은 반으로 나눌 수 없어 그때는 원본 줄의 가장 많은 마디 수의 반으로 자동 배치 */
+  function bigBars(st) {
+    const d = st && st.display; if (!d || !S.score) return;
+    const k = bigK(), lay = (() => { try { return localStorage.getItem('gpv.barsMode') === 'orig' ? layoutOf(S.score) : null; } catch (e) { return null; } })();
+    const want = k > 1 ? Math.max(1, Math.ceil(S.barsPerRow / k)) : S.barsPerRow, mode = k > 1 ? 0 : (lay ? 1 : 0);
+    if (d.barsPerRow !== want || d.systemsLayoutMode !== mode) { d.barsPerRow = want; d.systemsLayoutMode = mode; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } }
+  }
+  function solfaScaleRaw() { try { const v = +localStorage.getItem('gpv.solfaSize'); return v >= 0.2 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  function solfaScale() { return solfaScaleRaw() * bigK(); }
   /* 계이름은 가사와 같은 줄 자리(가사 글꼴)를 빌려 쓰지만 크기는 가사와 따로다 (2026-12-01 수호: 「가사를 크게 했는데 계이름이 커지네 — 가사랑 계이름은 같은 자리를 쓰지만 다른 거야」).
      가사 크기(기본 160%)를 바꿔도 계이름은 그대로이게, 가사 배율을 되돌려 곱한다 */
   function solfaK() { let ly = 1.6; try { ly = lySlot(); } catch (e) { /* 무시 */ } return solfaScale() * 1.6 / (ly || 1.6); }
@@ -8206,9 +8219,11 @@ const GPV_BOOST = (() => {
   }
 
   /* 음표 크기 (2026-11-29): 제목·가사·코드 글자와 마디 폭은 그대로 두고 음표(오선보 글꼴)와 TAB 숫자만 키우거나 줄인다. 기타프로 악보에만 해당 */
-  function noteSize() { try { const v = +localStorage.getItem('gpv.noteSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  function noteSizeRaw() { try { const v = +localStorage.getItem('gpv.noteSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
+  function noteSize() { return noteSizeRaw() * bigK(); }
   /* 가사 크기 (2026-11-29): 가사·계이름 글자만 키운다. 처음 값 160% (기본 글자가 너무 작다는 수호 요청) */
-  function lyricSize() { try { const v = +localStorage.getItem('gpv.lyricSize'); return v >= 0.2 && v <= 2 ? v : (v > 2 ? 2 : 1); } catch (e) { return 1; } }   /* 20~200%, 기본 100% (2026-12-01 수호: 「가사 크기 20~200 까지, 글자가 지금 너무 커」) */
+  function lyricSizeRaw() { try { const v = +localStorage.getItem('gpv.lyricSize'); return v >= 0.2 && v <= 2 ? v : (v > 2 ? 2 : 1); } catch (e) { return 1; } }
+  function lyricSize() { return lyricSizeRaw() * bigK(); }   /* 20~200%, 기본 100% (2026-12-01 수호: 「가사 크기 20~200 까지, 글자가 지금 너무 커」) */
   function applyLyricSize(f, render) {
     const api = S.api; if (!api) return;
     try {
@@ -12185,6 +12200,10 @@ const GPV_BOOST = (() => {
     if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
     $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn();
     VIEW_SYNC.push(() => { $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn(); });
+    // 핸드폰·태블릿을 가로 ↔ 세로로 돌리면 2배 그리기를 켜고 끔 (bigK)
+    try { if (window.GPV_PHONE && window.GPV_PHONE.type !== 'pc' && window.matchMedia) { let lastK = bigK(); matchMedia('(orientation: landscape)').addEventListener('change', () => {
+      const k = bigK(); if (k === lastK || !S.api) return; lastK = k;
+      setTimeout(() => { try { applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); if (S.score && S.mode !== 'doc') { S.layoutReady = false; S.fitPasses = 0; S.api.updateSettings(); S.api.render(); } } catch (e) { /* 무시 */ } }, 400); }); } } catch (e) { /* 무시 */ }
     const lyricChanged = () => {
       try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); localStorage.setItem('gpv.lyricOn', $('chkLyric').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
       if (S.score && S.mode !== 'doc') { applySolfa(S.score); try { applyLyricSize(lyricSize(), false); S.api.updateSettings(); } catch (e) { /* 무시 */ } busy('악보를 다시 그리는 중…'); S.api.renderScore(S.score, [S.trackIndex]); }
@@ -12467,14 +12486,14 @@ const GPV_BOOST = (() => {
       toast(chkLite.checked ? '가볍게 실행으로 다시 불러와요…' : '보통 실행으로 다시 불러와요…');
       setTimeout(() => location.reload(), 400);
     });
-    $('rngSolfa').value = String(Math.round(solfaScale() * 100)); $('outSolfa').textContent = $('rngSolfa').value + '%';
+    $('rngSolfa').value = String(Math.round(solfaScaleRaw() * 100)); $('outSolfa').textContent = $('rngSolfa').value + '%';
     $('rngSolfa').addEventListener('input', () => { $('outSolfa').textContent = $('rngSolfa').value + '%'; });
     $('rngSolfa').addEventListener('change', () => {
       try { localStorage.setItem('gpv.solfaSize', String(Number($('rngSolfa').value) / 100)); } catch (e) { /* ignore */ }
       if (S.mode === 'doc') { toast('계이름 크기는 기타프로 악보에서만 바뀌어요.', 4000); return; }
       if (S.api) applyLyricSize(lyricSize(), true);   /* 줄 간격도 다시 */
     });
-    $('rngLyric').value = String(Math.round(lyricSize() * 100)); $('outLyric').textContent = $('rngLyric').value + '%';
+    $('rngLyric').value = String(Math.round(lyricSizeRaw() * 100)); $('outLyric').textContent = $('rngLyric').value + '%';
     $('rngLyric').addEventListener('input', () => { $('outLyric').textContent = $('rngLyric').value + '%'; });
     $('rngLyric').addEventListener('change', () => {
       const f = Number($('rngLyric').value) / 100;
@@ -12482,7 +12501,7 @@ const GPV_BOOST = (() => {
       if (S.mode === 'doc') { toast('가사 크기는 기타프로 악보에서만 바뀌어요. (PDF·사진은 그림이라 바꿀 수 없어요)', 5000); return; }
       applyLyricSize(f, true);
     });
-    $('rngNote').value = String(Math.round(noteSize() * 100)); $('outNote').textContent = $('rngNote').value + '%';
+    $('rngNote').value = String(Math.round(noteSizeRaw() * 100)); $('outNote').textContent = $('rngNote').value + '%';
     $('rngNote').addEventListener('input', () => { $('outNote').textContent = $('rngNote').value + '%'; });
     $('rngNote').addEventListener('change', () => {
       const f = Number($('rngNote').value) / 100;

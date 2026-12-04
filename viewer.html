@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 02:05">
+  <meta name="sooho-upgrade" content="2026-12-05 02:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2707,8 +2707,9 @@ const GPV_BOOST = (() => {
     else if (!r.connected()) st = '연결이 끊겼어요 — 다시 잇는 중';
     else { try { r.peers().forEach(pe => { if (pe.presence && pe.presence.band === 1) n++; }); } catch (e) { /* 무시 */ } st = '합주 모드 태블릿 ' + Math.max(1, n) + '대' + (BAND.lags.length ? ' · 전달 약 ' + Math.round(bandLag() * 1000) + 'ms' : ''); }
     if (tsUnc() < 1e6) st += ' · 시계 맞춤 ±' + Math.round(tsUnc()) + 'ms';
-    if (BAND.how) st += ' · 마지막 출발: ' + (BAND.how === 'abs' ? '절대 시간' : '전달 시간 추측') + (BAND.lastErr != null ? ' (재생 중 어긋남 ' + BAND.lastErr + 'ms 고침)' : '');
-    t.textContent = '합주' + (n > 1 ? ' ' + n : '');
+    st += EAR.on ? ' · 🎤 소리로도 듣는 중' + (EAR.lastHeard ? ' (마지막으로 들은 시작: ' + EAR.lastHeard.bar + '마디, 한 박 ' + EAR.lastHeard.beat + 'ms)' : '') : ' · 마이크 꺼짐';
+    if (BAND.how) st += ' · 마지막 출발: ' + (BAND.how === 'abs' ? '절대 시간' : BAND.how === 'ear' ? '소리로 들음' : '전달 시간 추측') + (BAND.lastErr != null ? ' (재생 중 어긋남 ' + BAND.lastErr + 'ms 고침)' : '');
+    t.textContent = '합주' + (n > 1 ? ' ' + n : '') + (EAR.on ? ' 🎤' : '');
     b.title = b.title.split('\n')[0] + '\n' + st;
   }
   function bandPing() {
@@ -2759,37 +2760,54 @@ const GPV_BOOST = (() => {
     ENS.on = !!on;
     if (on) { ensStop(); metCtx(); if (!quiet) toast('🥁 합주 모드: 마디를 누르면 스틱 4번 치고, 합주 모드를 켠 태블릿 모두 그 마디부터 같이 시작해요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); toast('합주 모드를 껐어요', 1800); }
-    if (on) ensWake(); else if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; }
+    if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
     bandSet(on); if (on) { ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
   }
   /* 합주 시작음을 더 크게 (2026-12-05 수호: 「소리가 작아서 그런지, 소리를 더 크게 하고 인식률을 높일 수 있는 아이디어」)
      예전 스틱 소리는 0.03초짜리 높은 잡음이라 핸드폰 스피커로는 작게 들렸다 → 핸드폰 스피커가 잘 내는 2~4kHz 에 힘을 모은 소리
      (나무 막대 「딱」 잡음 + 2.4kHz·3.6kHz 울림, 0.09초로 조금 길게)를 따로 만든 길(살짝 일그러뜨려 평균 소리 크기를 키우고 → 압축기로 찢어지지 않게)로 낸다.
      그리고 시작한 기기만이 아니라 모든 기기가 같은 박에 함께 울린다(절대 시간으로 맞춰 두었으니 겹쳐서 더 크게). 화면 가운데 큰 숫자, 안드로이드는 진동도. */
+  /* 2026-12-05 수호: 「소리로도 들을 수 있어야 해 / 핸드폰에서 시작하는 볼륨을 더 높일 수는 없나?」
+     소리 하나 = 짧은 「딱」 + 0.07초 동안 음이 미끄러지는 소리(처프). 처프는 ① 내내 꽉 찬 크기라 짧은 「딱」보다 훨씬 크게 들리고
+     ② 모양이 정해져 있어 듣는 기기가 마이크로 아주 작게 들려도 그 모양만 골라낼 수 있다(드럼보다 작아도).
+     처프는 넷: 0 = 2.0→3.4kHz 올라감, 1 = 3.4→2.0 내려감, 2 = 3.6→5.4 올라감, 3 = 5.4→3.6 내려감. 첫 소리는 박자(4/4 = 0, 3/4 = 1),
+     나머지 소리마다 2비트씩 시작 마디 번호를 담는다(4/4: 8비트 = 1~255, 3/4: 6비트 = 1~63, 넘으면 되풀이 — 듣는 쪽이 지금 자리에서 가까운 쪽으로).
+     크기: 더 세게 일그러뜨려(tanh 3.2) 평균 크기를 꼭대기 가까이 → 압축기. 기기 자체 볼륨보다 크게는 낼 수 없음. */
+  const CH_T = 0.07, CH = [[2000, 3400], [3400, 2000], [3600, 5400], [5400, 3600]];
   function ensBus(ctx) {
     if (ENS.bus && ENS.busCtx === ctx) return ENS.bus;
-    const g = ctx.createGain(); g.gain.value = 1.6;
-    const ws = ctx.createWaveShaper(), n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(2.2 * x) / Math.tanh(2.2); } ws.curve = c; ws.oversample = '2x';
-    const cp = ctx.createDynamicsCompressor(); cp.threshold.value = -3; cp.knee.value = 3; cp.ratio.value = 20; cp.attack.value = 0.001; cp.release.value = 0.06;
+    const g = ctx.createGain(); g.gain.value = 2.4;
+    const ws = ctx.createWaveShaper(), n = 2048, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(3.2 * x) / Math.tanh(3.2); } ws.curve = c; ws.oversample = '4x';
+    const cp = ctx.createDynamicsCompressor(); cp.threshold.value = -2; cp.knee.value = 2; cp.ratio.value = 20; cp.attack.value = 0.001; cp.release.value = 0.05;
     g.connect(ws); ws.connect(cp); cp.connect(ctx.destination);
     ENS.bus = g; ENS.busCtx = ctx; return g;
   }
-  function ensVoice(ctx, time, accent, keep) {
-    const out = ensBus(ctx), A = !!accent;
-    const env = (peak, dur) => { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, time); g.gain.exponentialRampToValueAtTime(peak, time + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, time + dur); g.connect(out); return g; };
-    const nz = ctx.createBufferSource(), bq = ctx.createBiquadFilter(); nz.buffer = noiseBuf(ctx); bq.type = 'bandpass'; bq.frequency.value = A ? 3200 : 2800; bq.Q.value = 0.9;
-    nz.connect(bq); bq.connect(env(A ? 1.6 : 1.3, 0.05)); nz.start(time); nz.stop(time + 0.07); if (keep) keep.push(nz);
-    [[A ? 2400 : 2000, A ? 0.9 : 0.7], [A ? 3600 : 3000, A ? 0.45 : 0.35]].forEach(([f, pk]) => { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(f, time); o.frequency.exponentialRampToValueAtTime(f * 0.92, time + 0.09); o.connect(env(pk, A ? 0.11 : 0.09)); o.start(time); o.stop(time + 0.13); if (keep) keep.push(o); });
+  function ensVoice(ctx, time, accent, keep, code) {
+    const out = ensBus(ctx), A = !!accent, k = code >= 0 && code < 4 ? code : 0;
+    const nz = ctx.createBufferSource(), bq = ctx.createBiquadFilter(), gn = ctx.createGain(); nz.buffer = noiseBuf(ctx); bq.type = 'bandpass'; bq.frequency.value = 3000; bq.Q.value = 0.8;
+    gn.gain.setValueAtTime(0.0001, time); gn.gain.exponentialRampToValueAtTime(A ? 1.4 : 1.1, time + 0.002); gn.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);
+    nz.connect(bq); bq.connect(gn); gn.connect(out); nz.start(time); nz.stop(time + 0.05); if (keep) keep.push(nz);
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(CH[k][0], time); o.frequency.linearRampToValueAtTime(CH[k][1], time + CH_T);
+    const pk = A ? 1.0 : 0.85; g.gain.setValueAtTime(0, time); g.gain.linearRampToValueAtTime(pk, time + 0.004); g.gain.setValueAtTime(pk, time + CH_T - 0.006); g.gain.linearRampToValueAtTime(0, time + CH_T);
+    o.connect(g); g.connect(out); o.start(time); o.stop(time + CH_T + 0.01); if (keep) keep.push(o);
+  }
+  // 시작음 소리마다의 처프 번호: [박자, 마디 번호 2비트씩…]
+  function ensCodes(num, bar) {
+    const hitsN = num === 3 ? 4 : 5, bits = (hitsN - 1) * 2, mod = (1 << bits) - 1, v = ((Math.max(1, Math.round(bar || 1)) - 1) % mod) + 1, out = [num === 3 ? 1 : 0];
+    for (let i = 0; i < hitsN - 1; i++) out.push((v >> (2 * i)) & 3);
+    return out;
   }
   // 첫 박(target, performance 시각) 앞에 딱/딱딱/딱/딱 — 소리·큰 숫자·진동. 이미 지난 것은 건너뜀(늦게 받은 기기)
-  function ensCount(target, beat, num, lead) {
+  function ensCount(target, beat, num, lead, bar) {
     const hits = []; for (let k = 0; k < num; k++) { hits.push(k); if (k === 1) hits.push(1.5); }   // 시작음 「딱/딱딱/딱/딱」(2026-12-05 수호), 3/4 면 딱/딱딱/딱
     const ctx = metCtx(), now = performance.now();
     const outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0;
     // 소리: 시작한 기기는 바로(누른 손가락이라 소리 길이 열림), 받는 기기는 소리 길이 열려 있을 때만(안 열린 채 예약하면 나중에 한꺼번에 날 수 있어서)
-    const sched = () => hits.forEach(h => { const at = target - (num - h) * beat * 1000, n2 = performance.now(); if (at < n2 - 40) return;
-      ensVoice(ctx, Math.max(ctx.currentTime, ctx.currentTime + (at - n2) / 1000 - outLat), h === 0, MET.ciNodes); });
-    if (ctx) { if (lead || ctx.state === 'running') sched(); else ctx.resume().then(() => { if (ctx.state === 'running') sched(); }).catch(() => { /* 소리 길이 막힘: 숫자·진동만 */ }); }
+    const codes = (num === 3 || num === 4) ? ensCodes(num, bar) : [];
+    const sched = () => hits.forEach((h, hi) => { const at = target - (num - h) * beat * 1000, n2 = performance.now(); if (at < n2 - 40) return;
+      ensVoice(ctx, Math.max(ctx.currentTime, ctx.currentTime + (at - n2) / 1000 - outLat), h === 0, MET.ciNodes, codes[hi] != null ? codes[hi] : 0); });
+    if (ctx && lead) sched();   // 소리는 시작한 기기만 (2026-12-05 수호: 「듣는 쪽에서 소리를 내면 다 같이 소리를 내니까 시끄러워, 받는 쪽은 소리를 내지 않게」) — 받는 기기는 큰 숫자·진동만
     hits.forEach(h => {
       const at = target - (num - h) * beat * 1000;   // 그 박이 들려야 하는 때
       if (at < now - 40) return;
@@ -2805,6 +2823,122 @@ const GPV_BOOST = (() => {
       document.body.appendChild(o); }
     if (!t) { o.style.display = 'none'; return; }
     o.textContent = t; o.style.display = 'flex'; o.style.background = big ? 'rgba(211,47,47,.92)' : 'rgba(230,81,0,.88)';
+  }
+  /* ---------- 소리로도 듣기 (2026-12-05 수호: 「시끄러운 환경에서도 작은 소리를 듣고 인식률을 높일 수 있는 방법」「소리로도 들을 수 있어야 해」)
+     합주 모드를 켜면 마이크로 듣는다(GitHub 버전 — Claude 앱 안은 마이크가 막힘). 잡음 제거·에코 제거·자동 음량은 끈다(「딱」을 지워 버려서).
+     24kHz 로 줄인 소리를 0.1초마다, 시작음 처프 네 가지와 하나씩 맞대어(정규화 상호상관) 닮은 정도가 0.2 넘는 꼭짓점을 「딱」으로 본다.
+     처프 하나는 0.07초 × 1.4~1.8kHz 폭이라 같은 모양만 골라내는 힘이 크다(잡음 속 20dB 남짓 아래도) — 드럼·말소리는 이 모양과 닮지 않음.
+     「딱 / 딱딱 / 딱 / 딱」 다섯 번(3/4 는 넷)이 정해진 간격(0·1·1.5·2·3박, 오차 6% 또는 30ms)으로 오고 첫 소리의 박자 표시가 맞아야 시작.
+     박 길이 = 간격에서, 첫 박 = 첫 소리 + 박 수 × 박 길이, 마디 번호 = 나머지 소리의 처프 번호. 시작한 지 2.5초 안(내 소리·다른 기기 소리)은 무시. */
+  const EAR = { on: false, ctx: null, stream: null, node: null, src: null, sr: 0, N: 4096, L: 0, tpl: null, buf: null, bufN: 0, total: 0, offMin: Infinity, ev: [], warned: false, lat: 20 };
+  function earTemplates(sr) {
+    const L = Math.round(CH_T * sr), N = EAR.N, out = [];
+    CH.forEach(([f0, f1]) => {
+      const t = new Float64Array(L); let e = 0;
+      for (let i = 0; i < L; i++) { const tt = i / sr, ph = 2 * Math.PI * (f0 * tt + (f1 - f0) * tt * tt / (2 * CH_T)), w = Math.min(1, i / (0.004 * sr), (L - i) / (0.006 * sr)); t[i] = Math.sin(ph) * w; e += t[i] * t[i]; }
+      const re = new Float64Array(N), im = new Float64Array(N); re.set(t); bsFFT(re, im);
+      out.push({ re, im, e });
+    });
+    EAR.L = L; return out;
+  }
+  async function earStart() {
+    if (EAR.on || EAR.starting) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) return;
+    EAR.starting = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
+      if (!ENS.on) { stream.getTracks().forEach(t => t.stop()); return; }
+      const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
+      if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* 무시 */ } }
+      const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(4096, 1, 1);
+      const dec = ctx.sampleRate >= 44100 ? 2 : 1;
+      EAR.sr = ctx.sampleRate / dec; EAR.tpl = earTemplates(EAR.sr); EAR.buf = new Float32Array(EAR.N * 2); EAR.bufN = 0; EAR.total = 0; EAR.offMin = Infinity; EAR.ev = [];
+      node.onaudioprocess = e => {
+        const x = e.inputBuffer.getChannelData(0), now = performance.now();
+        const m = Math.floor(x.length / dec), y = new Float32Array(m);
+        for (let i = 0; i < m; i++) { let v = 0; for (let j = 0; j < dec; j++) v += x[i * dec + j]; y[i] = v / dec; }
+        const cand = now - (EAR.total + m) / EAR.sr * 1000;   // 이 조각 끝 = 지금(늦게 불리는 일만 있어서 가장 이른 값이 참값에 가까움)
+        EAR.offMin = Math.min(cand, EAR.offMin + m / EAR.sr * 1000 * 0.0005);   // 시계 차이가 조금씩 벌어지는 것도 따라감
+        earFeed(y); e.outputBuffer.getChannelData(0).fill(0);
+      };
+      src.connect(node); node.connect(ctx.destination);
+      Object.assign(EAR, { on: true, ctx, stream, node, src });
+      bandInfo();
+    } catch (e) {
+      if (!EAR.warned) { EAR.warned = true; toast(inClaudeBand() ? '🎤 Claude 앱 안에서는 마이크가 막혀 있어서 「소리로 듣기」는 GitHub 버전에서만 돼요 (인터넷 신호로는 그대로 같이 시작해요)' : '🎤 마이크를 허용하면 소리로도 시작 신호를 들어요 (주소창 옆 자물쇠 → 마이크 허용)', 6000); }
+    } finally { EAR.starting = false; }
+  }
+  function earStop() {
+    if (!EAR.on) return;
+    try { EAR.node.onaudioprocess = null; EAR.src.disconnect(); EAR.node.disconnect(); } catch (e) { /* 무시 */ }
+    try { EAR.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* 무시 */ }
+    try { EAR.ctx.close(); } catch (e) { /* 무시 */ }
+    Object.assign(EAR, { on: false, ctx: null, stream: null, node: null, src: null }); bandInfo();
+  }
+  function earFeed(y) {
+    const N = EAR.N, L = EAR.L, step = N - L + 1;
+    if (EAR.bufN + y.length > EAR.buf.length) { const nb = new Float32Array(Math.max(EAR.buf.length * 2, EAR.bufN + y.length)); nb.set(EAR.buf.subarray(0, EAR.bufN)); EAR.buf = nb; }
+    EAR.buf.set(y, EAR.bufN); EAR.bufN += y.length; EAR.total += y.length;
+    while (EAR.bufN >= N) {
+      const segStart = EAR.total - EAR.bufN;   // 이 조각 첫 표본의 번호
+      earSeg(EAR.buf.subarray(0, N), segStart);
+      EAR.buf.copyWithin(0, step, EAR.bufN); EAR.bufN -= step;
+    }
+  }
+  const EAR_TH = 0.2;
+  function earSeg(seg, segStart) {
+    const N = EAR.N, L = EAR.L, M = N - L + 1, sr = EAR.sr;
+    const xr = new Float64Array(N), xi = new Float64Array(N); xr.set(seg); bsFFT(xr, xi);
+    const cs = new Float64Array(N + 1); for (let i = 0; i < N; i++) cs[i + 1] = cs[i] + seg[i] * seg[i];
+    const best = new Float32Array(M), bk = new Uint8Array(M), sec = new Float32Array(M);
+    EAR.tpl.forEach((T, k) => {
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let i = 0; i < N; i++) { const a = xr[i], b = xi[i], c = T.re[i], d = -T.im[i]; re[i] = a * c - b * d; im[i] = -(a * d + b * c); }   // X·conj(T), 역변환은 켤레로
+      bsFFT(re, im);
+      for (let n = 0; n < M; n++) { const e = cs[n + L] - cs[n]; if (e <= 1e-9) continue; const v = (re[n] / N) / Math.sqrt(e * T.e); if (v > best[n]) { sec[n] = best[n]; best[n] = v; bk[n] = k; } else if (v > sec[n]) sec[n] = v; }
+    });
+    const half = L;   // 처프 하나 길이 안에서는 가장 닮은 꼭짓점 하나만 (다른 처프와 반쯤 겹친 헛꼭짓점 빼기)
+    for (let n = 0; n < M; n++) {
+      const v = best[n]; if (v < EAR_TH) continue;
+      let peak = true; for (let j = Math.max(0, n - half); j < Math.min(M, n + half); j++) if (best[j] > v) { peak = false; break; }
+      if (!peak) continue;
+      const t = (segStart + n) / sr * 1000 + EAR.offMin - EAR.lat - 10;   // -10: 꼭짓점이 처프 시작보다 10ms 늦게 잡힘(시험으로 잰 값)
+      const last = EAR.ev[EAR.ev.length - 1];
+      if (last && Math.abs(last.t - t) < CH_T * 1000) { if (v > last.s) { last.t = t; last.k = bk[n]; last.s = v; last.s2 = sec[n]; } continue; }
+      EAR.ev.push({ t, k: bk[n], s: v, s2: sec[n] }); earMatch();
+    }
+    const cut = (EAR.test ? (segStart / sr * 1000) : performance.now()) - 6000; while (EAR.ev.length && EAR.ev[0].t < cut) EAR.ev.shift();
+  }
+  /* 짝 맞추기 — 2026-12-05 수호: 「마디 수 소리를 정확히 인식하지 못할 경우는 1마디에서 시작해, 시작하지 못하는 것보다는 나아」
+     4/4: 첫 소리와 마지막 소리 + 가운데 셋 중 둘 이상이 박 간격에 맞으면 시작(하나 빠져도). 3/4 는 첫 소리가 「3/4」로 확실할 때만(4/4 앞부분과 모양이 같아서).
+     마디 번호: 소리가 다 있고 소리마다 가장 닮은 처프가 둘째보다 확실히(0.08 넘게) 닮았을 때만 — 아니면 1마디부터. */
+  function earMatch() {
+    const ev = EAR.ev, e = ev[ev.length - 1];
+    if (!EAR.test && (!ENS.on || (BAND.startAt && performance.now() - BAND.startAt < 2500))) return;   // 시작한 지 얼마 안 됨(내 소리·다른 기기 소리)
+    const sure = x => x.s - (x.s2 || 0) > 0.08;
+    for (const num of [4, 3]) {
+      const rel = num === 4 ? [0, 1, 1.5, 2, 3] : [0, 1, 1.5, 2], lastR = rel[rel.length - 1];
+      for (let i = ev.length - 2; i >= 0; i--) {
+        const e0 = ev[i], beat = (e.t - e0.t) / lastR; if (beat > 1500) break; if (beat < 200) continue;
+        const is3 = e0.k === 1 && sure(e0);
+        if (num === 3 ? !is3 : is3) continue;   // 첫 소리의 박자 표시
+        const tol = Math.max(30, beat * 0.06), codes = [e0.k]; let miss = 0, unsure = !sure(e0) || !sure(e);
+        for (let r = 1; r < rel.length - 1; r++) { const want = e0.t + rel[r] * beat; let hit = null; for (const x of ev) if (x !== e0 && x !== e && Math.abs(x.t - want) < tol && (!hit || x.s > hit.s)) hit = x;
+          if (!hit) { miss++; codes.push(-1); } else { codes.push(hit.k); if (!sure(hit)) unsure = true; } }
+        if (miss > (num === 4 ? 1 : 0)) continue;
+        codes.push(e.k);
+        let v = 0; for (let c = 1; c < codes.length; c++) v |= Math.max(0, codes[c]) << (2 * (c - 1));
+        const known = !miss && !unsure && v > 0;
+        const mod = (1 << ((codes.length - 1) * 2)) - 1, target = e0.t + num * beat;
+        EAR.ev = [];
+        if (EAR.test) { EAR.test.push({ bar: known ? v : 1, known, num, beat: Math.round(beat * 10) / 10, target: Math.round(target * 10) / 10 }); return; }
+        EAR.lastHeard = { bar: known ? v : 1, known, beat: Math.round(beat), at: Date.now() };
+        if (!known) toast('🎤 시작음은 들었는데 마디 번호를 확실히 못 알아들어서 1마디부터 시작해요', 3500);
+        bandFollow({ t: 'go', id: 'ear' + Date.now().toString(36), ear: true, target, mod: known ? mod : 0, bar: known ? v : 1, beat: beat / 1000, den: 4, num, dt: Math.max(0, (target - performance.now()) / 1000) }, performance.now(), 0);
+        bandInfo();
+        return;
+      }
+    }
   }
   /* 연결 지키기 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」): 알림 서버 연결이 끊겼으면 10초 안에 다시 잇고,
      화면이 다시 보이면(잠깐 다른 앱을 봤다 돌아오면) 다시 잇고 시계도 다시 재고, 합주 모드에서는 화면이 꺼지지 않게(꺼지면 신호를 못 받음) */
@@ -2825,7 +2959,7 @@ const GPV_BOOST = (() => {
     const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
     MET.counting = true; MET.ciNodes = [];
     const target = performance.now() + dt * 1000;
-    ensCount(target, beat, num, true);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
+    ensCount(target, beat, num, true, e.index + 1);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
     bandSend(tick, e.index, dt, beat, den, num);
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
     MET.ciTimer = setTimeout(() => { MET.counting = false; MET.ciNodes = []; silentStartAt(tick, Math.min(target, performance.now())); bandBeat(); }, Math.max(0, target - performance.now()));
@@ -2936,7 +3070,7 @@ const GPV_BOOST = (() => {
     const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); bandSeen(id);
     const base = { t: 'go', id, k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
     if (tsUnc() < 1e6) { base.at = Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); }   // 첫 박 = 서버 시각
-    BAND.lead = id; BAND.follow = '';
+    BAND.lead = id; BAND.follow = ''; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
     bandOut(base);
     /* 같은 신호를 0.25초·0.7초 뒤에 두 번 더 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」) — 하나가 빠져도 받게. 받는 쪽은 id 로 한 번만.
        늦게 보내는 만큼 dt 를 줄이고, at(서버 시각)은 그대로 */
@@ -2958,12 +3092,17 @@ const GPV_BOOST = (() => {
     const num = v => typeof v === 'number' && isFinite(v);
     if (!num(d.dt) || !num(d.beat) || !num(d.bar) || d.dt < 0 || d.dt > 15 || d.beat <= 0.05 || d.beat > 3) return;
     if (!S.score || S.mode === 'doc') return;
-    if (rt - BAND.lastGo < 300) return; BAND.lastGo = rt;
+    if (rt - BAND.lastGo < 300) return;
+    // 이미 같은 시작을 다른 길(소리 ↔ 인터넷)로 받아 출발했거나 출발할 참이면 건너뜀
+    if (BAND.startAt && rt - BAND.startAt < 2500 && Math.round(d.bar) === BAND.startBar) return;
+    BAND.lastGo = rt;
     const es = entries(); if (!es.length) return;
     // 같은 악보면 그 자리 그대로, 다른 악보면 같은 마디 번호(그 마디가 없으면 알림)
     let tick;
     if (d.k === bandKey() && num(d.tick)) tick = Math.max(es[0].start, Math.min(d.tick, es[es.length - 1].end - 1));
-    else { const bi = Math.round(d.bar) - 1; const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, S.lastTick) : -1;
+    else { let bi = Math.round(d.bar) - 1;
+      if (d.ear && d.mod) { const cur = (es[Core.findEntry(es, S.lastTick)] || {}).index || 0; let best = bi, bd = 1e9; for (let b = bi; b < S.score.masterBars.length; b += d.mod) { const dd = Math.abs(b - cur); if (dd < bd) { bd = dd; best = b; } } bi = best; }   // 소리로 들은 마디 번호가 되풀이된 것이면 지금 자리에서 가까운 쪽
+      const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, S.lastTick) : -1;
       if (j < 0) { toast('🥁 다른 기기가 ' + Math.round(d.bar) + '마디부터 시작했는데, 이 악보에는 그 마디가 없어요', 4000); return; }
       tick = es[j].start; }
     if (!ENS.on) { ensSet(true, true); toast('🥁 다른 기기가 합주로 시작해서 합주 모드를 켰어요', 3000); }
@@ -2977,9 +3116,10 @@ const GPV_BOOST = (() => {
     } catch (e) { /* 무시 */ }
     // 첫 박이 언제인지(내 performance 시각): 양쪽 시계를 믿을 수 있으면 절대 시간, 아니면 전달 시간 빼기
     let target, how;
-    if (num(d.at) && num(d.q) && d.q + tsUnc() < 200) { target = d.at - TS.off - performance.timeOrigin; how = 'abs'; }
+    if (d.ear && num(d.target)) { target = d.target; how = 'ear'; }   // 마이크로 들은 시작: 소리가 난 시각 그대로
+    else if (num(d.at) && num(d.q) && d.q + tsUnc() < 200) { target = d.at - TS.off - performance.timeOrigin; how = 'abs'; }
     else { target = rt + (d.dt - (num(d.lag) ? Math.max(0, Math.min(1.5, d.lag)) : 0.1) - down) * 1000; how = 'lag'; }
-    BAND.follow = d.id; BAND.lead = ''; BAND.how = how;
+    BAND.follow = d.id; BAND.lead = ''; BAND.how = how; BAND.startAt = rt; BAND.startBar = Math.round(d.bar);
     const go = () => {
       MET.counting = false; MET.ciNodes = []; BAND.timer = 0;
       silentStartAt(tick, Math.min(target, performance.now()));   // 합주 모드: 음원·악기 소리 없이 커서만, 첫 박 시각에 고정(늦게 울려도 제자리)
@@ -2987,7 +3127,7 @@ const GPV_BOOST = (() => {
     };
     seekTick(tick, false); { const pp = pageForTick(tick); if (pp != null) showPage(pp); }
     MET.counting = true; MET.ciNodes = [];
-    ensCount(target, d.beat, num(d.num) && d.num >= 1 && d.num <= 12 ? Math.round(d.num) : 4);   // 받는 기기도 같은 박에 딱/딱딱/딱/딱 + 큰 숫자 + 진동 (모두 같이 울려 더 크게)
+    ensCount(target, d.beat, num(d.num) && d.num >= 1 && d.num <= 12 ? Math.round(d.num) : 4, false, Math.round(d.bar));   // 받는 기기도 같은 박에 딱/딱딱/딱/딱 + 큰 숫자 + 진동 (모두 같이 울려 더 크게)
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + Math.round(d.bar) + '마디부터 같이';
     const ms = target - performance.now();
     if (ms > 0) { BAND.timer = MET.ciTimer = setTimeout(go, ms); } else go();
@@ -11180,7 +11320,17 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { ens: { lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, loud: async () => { const r = {}; for (const k of ['old', 'new']) { const oc = new OfflineAudioContext(1, 44100, 44100); if (k === 'old') { const c = oc.createDynamicsCompressor(); c.threshold.value = -2; c.knee.value = 2; c.ratio.value = 20; c.attack.value = 0.001; c.release.value = 0.05; c.connect(oc.destination); playVoice(oc, c, 0.05, false, ENS.vol, 'stick'); } else { ENS.bus = null; ensVoice(oc, 0.05, false); }
+  window.__gpvTest = { ens: { lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent) => { num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+      ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) { hits.push(k); if (k === 1) hits.push(1.5); } hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null;
+      const b = await oc.startRendering(), x = b.getChannelData(0), y = new Float32Array(x.length); let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
+      for (let i = 0; i < x.length; i++) y[i] = (silent ? 0 : x[i] * 0.05) + noise * rnd();   // 시작음은 아주 작게(5%) + 넓은 잡음
+      for (let tt = 0.05; tt < dur; tt += beat / 2) { const i0 = Math.floor(tt * sr); for (let i = 0; i < 0.12 * sr && i0 + i < y.length; i++) { const a = Math.exp(-i / (0.03 * sr)); y[i0 + i] += noise * 6 * a * (Math.sin(2 * Math.PI * 70 * i / sr) + 0.6 * rnd()); } }   // 드럼(킥+심벌) 흉내: 8분마다 잡음의 6배
+      let ps = 0, pn = 0; for (let i = 0; i < x.length; i++) { ps += (x[i] * 0.05) ** 2; pn += (y[i] - x[i] * 0.05) ** 2; }
+      EAR.test = []; EAR.sr = sr / 2; EAR.tpl = earTemplates(EAR.sr); EAR.buf = new Float32Array(EAR.N * 2); EAR.bufN = 0; EAR.total = 0; EAR.offMin = 0; EAR.lat = 0; EAR.ev = [];
+      const y2 = new Float32Array(Math.floor(y.length / 2)); for (let i = 0; i < y2.length; i++) y2[i] = (y[2 * i] + y[2 * i + 1]) / 2;
+      for (let i = 0; i < y2.length; i += 2048) earFeed(y2.subarray(i, Math.min(y2.length, i + 2048)));
+      const out = EAR.test; EAR.test = null; EAR.lat = 20; return { snrDb: Math.round(10 * Math.log10(ps / pn) * 10) / 10, truth: { bar, target: Math.round((t0 + num * beat) * 10000) / 10 }, heard: out }; },
+      loud: async () => { const r = {}; for (const k of ['old', 'new']) { const oc = new OfflineAudioContext(1, 44100, 44100); if (k === 'old') { const c = oc.createDynamicsCompressor(); c.threshold.value = -2; c.knee.value = 2; c.ratio.value = 20; c.attack.value = 0.001; c.release.value = 0.05; c.connect(oc.destination); playVoice(oc, c, 0.05, false, ENS.vol, 'stick'); } else { ENS.bus = null; ensVoice(oc, 0.05, false); }
       const b = await oc.startRendering(), d = b.getChannelData(0); let pk = 0, e = 0, n = 0; for (let i = 0; i < d.length; i++) { pk = Math.max(pk, Math.abs(d[i])); } for (let i = 2205; i < 2205 + 4410; i++) { e += d[i] * d[i]; n++; } r[k] = { peak: +pk.toFixed(3), rms100ms: +Math.sqrt(e / n).toFixed(4) }; } ENS.bus = null; return r; }, pos: () => ({ tick: clockNowTick(), t: Date.now() }), ts: () => ({ off: TS.off, unc: tsUnc(), how: BAND.how, err: BAND.lastErr }), st: () => ({ on: ENS.on, band: BAND.on, silent: !!CLK.silent, start: CLK.silent ? Date.now() - (performance.now() - CLK.wall0) : 0, ms0: CLK.ms0, imm: !!S.immersive, counting: !!MET.counting, txt: (document.getElementById('ensText') || {}).textContent }) }, tempo: { measure: () => auxMeasure(S.score, AUX.sync), ask: async () => { await auxTempoAsk(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); }, warp: () => ({ sig: !!WARP.sig, bytes: WARP.bytes ? WARP.bytes.length : 0, busy: !!WARP.busy }), toggle: i => auxSecToggle(i) }, api: () => S.api, probe: () => ({ ts: TS_N, ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };

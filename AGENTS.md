@@ -19,6 +19,7 @@
 - 목록에 있는 모든 프로그램에는 프로그램 리스트로 돌아가는 [🏠 홈] 버튼(id `btnHome`, `index.html` 로)을 눈에 띄게 넣는다. 새 프로그램을 추가할 때도 반드시 넣는다.
 - 비교용·시험용 복사본(예: `ytcapture-v42.html`, `score-v42.js`)을 저장소에 만들지 않는다. 새 엔진은 원본 파일 안에서 고치고, 옛 방식이 필요하면 Git 이력에서 찾는다.
 - claude.ai 에는 「수호의 프로그램 리스트」 아티팩트(https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk) 하나만 쓴다(수호가 주로 쓰는 곳, 주소를 바꾸거나 지우지 않는다). 프로그램을 따로 아티팩트로 만들지 않는다. 아티팩트에 올린 파일은 그대로 저장소 main 에도 올려 두 곳을 같게 유지한다. 올리기 전에 아티팩트의 현재 내용을 읽어 다른 창이 올린 것을 덮어쓰지 않는다.
+- 목록(index.html)을 고치면 `<meta name="sooho-list" content="…">` 날짜도 바꾼다 — 열 때 서버 것과 다르면 한 번 새로 고침(GitHub 웹사이트가 페이지를 10분 기억해서, 2026-12-05).
 - 프로그램을 고치면 반드시 `node tools/stamp.js 고친파일.html` 로 최종 업그레이드 날짜(파일 안 meta sooho-upgrade + 목록 index.html)를 바꾸고, 올리기 전에 `node tools/syntax.js *.html *.js`(페이지 안 스크립트 문법 검사), `node tools/stamp.js --check`, `node tests/bench.js` 를 돌린다. 목록은 실제 파일 날짜가 목록 날짜와 다르면 「⚠ 예전 버전」을 띄운다.
 - 수정 전에는 저장소 main 최신을 받고(아티팩트·다른 복사본이 더 새것인지 날짜로 확인), 다른 버전이 보이면 기능을 빠짐없이 합친 뒤 하나만 남긴다.
 

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-04 23:17">
+  <meta name="sooho-upgrade" content="2026-12-04 23:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9451,15 +9451,33 @@ const GPV_BOOST = (() => {
       er.message = '공유악보 커넥터(' + SH_MCP + ') 사용을 허락해 주세요. 다시 누르면 허락 창이 떠요.';
     else if (c === 'needs_reauth') er.message = 'claude.ai 「설정 → 커넥터」에서 「' + SH_MCP + '」를 다시 연결해 주세요.';
     else if (c === 'not_granted' || c === 'capability_disabled' || c === 'capability_removed') er.message = '이 화면에서는 커넥터를 쓸 수 없어요. 프로그램 리스트를 새로 열어 주세요.';
+    else if (c === 'upstream_error' && e && e.retryable) er.message = 'Claude 가 이 프로그램의 「' + SH_MCP + '」 커넥터 사용을 아직 허락받지 못했어요. 화면에 허락 창이 뜨면 「허용」을 눌러 주세요. 창이 안 보이면 「확인」을 한 번 더 누르거나, 프로그램 리스트를 새로 열고 다시 해 보세요.';
     else er.message = '공유 서버 커넥터가 답하지 않았어요' + (e && e.message ? ' (' + String(e.message).slice(0, 120) + ')' : '') + '. 잠시 뒤 다시 해 보세요.';
     return er;
   }
-  let shMcpNs = null;
+  let shMcpNs = null, shAsked = false;
+  // 커넥터 사용 허락을 먼저 물어 둔다 (첫 호출이 허락 창을 못 띄우고 「허락 안 됨」으로 끝나는 경우가 있어서, 2026-12-04 수호 화면)
+  async function shAskConsent() {
+    if (shAsked || window.__gpvShTestMcp) return; shAsked = true;
+    try {
+      const P = await window.claude.use('permissions'); if (!P) return;
+      const st = P.state ? await Promise.resolve(P.state('mcp:' + SH_MCP)).catch(() => '') : '';
+      if (st !== 'granted' && P.request) await Promise.resolve(P.request(['mcp:' + SH_MCP])).catch(() => null);
+    } catch (e) { /* 이 화면에 없으면 그냥 지나감: 첫 호출이 묻는다 */ }
+  }
   async function shMcpCall(args) {
     if (!shMcpNs) shMcpNs = window.__gpvShTestMcp || await window.claude.use('mcp');   // __gpvShTestMcp: 시험에서 가짜 커넥터를 넣는 자리
     if (!shMcpNs) throw shConnErr({ code: 'not_granted' });
+    await shAskConsent();
     let r;
-    try { r = await shMcpNs.callTool(SH_MCP, SH_MCP_TOOL, args, { cache: false }); } catch (e) { throw shConnErr(e); }
+    try { r = await shMcpNs.callTool(SH_MCP, SH_MCP_TOOL, args, { cache: false }); }
+    catch (e) {
+      // 허락을 아직 못 받은 첫 호출은 서버에 가지 않은 채 「잠시 뒤 다시」(retryable)로 끝난다 → 한 번만 기다렸다 다시
+      if (!(e && e.retryable && (e.code === 'upstream_error' || e.code === 'server_unavailable' || e.code === 'rate_limited'))) throw shConnErr(e);
+      shAsked = false; await shAskConsent();
+      await new Promise(res => setTimeout(res, Math.min(8000, Math.max(800, +e.retryAfterMs || 1500))));
+      try { r = await shMcpNs.callTool(SH_MCP, SH_MCP_TOOL, args, { cache: false }); } catch (e2) { throw shConnErr(e2); }
+    }
     const p = r && r.payload;
     if (!p || typeof p !== 'object' || typeof p.status !== 'number') { const er = new Error('커넥터 응답이 잘렸어요'); er.cut = true; throw er; }
     return p;

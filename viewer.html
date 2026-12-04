@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 01:07">
+  <meta name="sooho-upgrade" content="2026-12-05 01:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -508,6 +508,7 @@ html, body { touch-action: manipulation; }
 /* 수정 모드에서는 반복 재생 옵션을 모두 숨긴다 (2026-12-03 수호: 「수정모드에서는 반복재생 옵션이 없어야해」) */
 .app.ne-on #btnRepeat, .app.ne-on #loopChip, .app.ne-on .rep-row, .app.ne-on .repeat-btn { display: none !important; }
 #btnInstMute, #btnBassMute { border-radius: 6px; }
+#btnEns[aria-pressed="true"] { background: #e65100; color: #fff; border-color: #bf360c; }
 #btnBassMute .im-x { display: none; stroke: #d32f2f; stroke-width: 2.6; }
 #btnBassMute[aria-pressed="true"] .im-x { display: inline; }
 #btnInstMute .im-x { display: none; stroke: #d32f2f; stroke-width: 2.4; }
@@ -1031,6 +1032,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only icon-btn" id="btnInstMute" type="button" aria-pressed="false" aria-label="악기 소리 끄기" title="악기 소리 끄기·켜기 (지금 트랙)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17.5V5l8-1.6v3.4l-8 1.6"/><ellipse cx="7.4" cy="17.6" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-20 7.4 17.6)"/><path class="im-x" d="M4 4L20 20M4 20L20 4"/></svg>
         <span class="btn-text">악기</span>
+      </button>
+      <!-- 합주 모드 (2026-12-05 수호: 「악보 소리 켜고 끄기 오른편에 합주 모드 버튼」) -->
+      <button class="btn score-only" id="btnEns" type="button" aria-pressed="false" title="합주 모드: 마디를 누르면 스틱 소리 4번(가장 크게) 치고, 합주 모드를 켠 태블릿 모두 그 마디부터 같이 시작해요. 음원·악기 소리 없이 커서만, 전체 화면으로">
+        <span aria-hidden="true">🥁</span><span class="btn-text" id="ensText">합주</span>
       </button>
     </div>
   </header>
@@ -2680,6 +2685,117 @@ const GPV_BOOST = (() => {
   function ciWanted() {
     if ((S.countWhen || 'all') !== 'first') return true;
     try { const es = entries(), e = es[Core.findEntry(es, S.lastTick || 0)], bi = e ? e.index : 0, first = S.systems && S.systems[0]; return first ? first.bars.indexOf(bi) >= 0 || bi <= first.bars[first.bars.length - 1] : bi === 0; } catch (e) { return true; }
+  }
+  /* ---------- 여러 태블릿 같이 시작 (2026-12-05 수호: 「한 명이 카운트인을 딱딱딱딱 시작하면 다른 태블릿의 모든 사용자가 커서를 일제히 그 마디부터 재생」
+     「클로드도 되게 해줘, 나는 클로드 버전 쓴단 말이야」)
+     Claude 앱 화면은 마이크가 막혀 있어 소리(고주파)로는 받을 수 없다 → Claude 의 「지금 이 프로그램을 연 사람들」 통로(room)로 보낸다.
+     켠 태블릿에서 카운트인으로 재생을 시작하면 {곡, 시작 자리, 첫 박까지 남은 시간}을 보내고, 받은 태블릿은 그 자리로 옮겨 첫 박에 맞춰 재생.
+     통로로 가는 데 걸리는 시간은 내가 보낸 신호가 나에게 돌아오는 시간(왕복)의 반으로 재서 뺀다(보낸 쪽 반 + 받는 쪽 반).
+     기기마다 시계가 달라서 시각은 주고받지 않는다. 같은 계정의 다른 태블릿도, 공유받은 다른 계정(참여자 이상)도 됨.
+     2026-12-05 수호: 「악보 소리 켜고 끄기 오른편에 합주 모드 버튼 … 스틱 소리는 최고 볼륨 … 누군가 어떤 마디를 클릭하면 스틱 소리를 내면서 시작하고
+     다른 인원들은 그 스틱 소리를 인지하고 다 같이 그 마디부터 시작 … 합주 모드에서는 음원이 재생되지 않고 모두들 전체 화면으로 시작, 시작하는 사람도」
+     → 합주 모드(ENS)가 켜져 있을 때만 주고받음. 시작은 소리 없이 커서만(silentStart), 스틱 4번은 시작한 태블릿에서 가장 크게. */
+  const BAND = { on: false, room: null, lags: [], pend: {}, timer: 0, pingT: 0, lastGo: 0, dead: '' };
+  function bandLag() { const a = BAND.lags.slice().sort((x, y) => x - y); if (!a.length) return 0.08; return Math.min(a[a.length >> 1] / 2000, 0.5); }   // 초 (한쪽 길) — 내 신호는 서버를 돌아서 나에게 온다
+  function bandKey() { const sc = S.score; return sc ? (String(sc.title || '').trim().slice(0, 120) + '|' + sc.masterBars.length) : ''; }
+  function bandInfo() {
+    const b = document.getElementById('btnEns'), t = document.getElementById('ensText'); if (!b || !t) return;
+    b.setAttribute('aria-pressed', String(!!ENS.on));
+    if (!ENS.on) { t.textContent = '합주'; b.title = b.title.split('\n')[0]; return; }
+    const r = BAND.room; let n = 0, st = '';
+    if (!r) st = BAND.dead ? '다른 태블릿과 연결할 수 없어요 (이 태블릿만)' : '연결하는 중…';
+    else if (!r.connected()) st = '연결이 끊겼어요 — 다시 잇는 중';
+    else { try { r.peers().forEach(pe => { if (pe.presence && pe.presence.band === 1) n++; }); } catch (e) { /* 무시 */ } st = '합주 모드 태블릿 ' + Math.max(1, n) + '대' + (BAND.lags.length ? ' · 전달 약 ' + Math.round(bandLag() * 1000) + 'ms' : ''); }
+    t.textContent = '합주' + (n > 1 ? ' ' + n : '');
+    b.title = b.title.split('\n')[0] + '\n' + st;
+  }
+  function bandPing() {
+    if (!BAND.on || !BAND.room) return;
+    const id = Math.random().toString(36).slice(2, 10); BAND.pend[id] = performance.now();
+    BAND.room.emit('band.ping', { id }).catch(() => { /* 무시 */ }); setTimeout(() => { delete BAND.pend[id]; }, 5000);
+  }
+  function bandErr(e) { BAND.dead = (e && e.code) || 'error'; bandInfo(); }
+  async function bandSet(on) {
+    BAND.on = !!on;
+    clearInterval(BAND.pingT); BAND.pingT = 0;
+    if (BAND.room) BAND.room.presence({ band: on ? 1 : null }).catch(() => { /* 무시 */ });
+    bandInfo(); if (!on) return;
+    if (!BAND.room) {
+      let r = null; try { r = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { r = null; }
+      if (!BAND.on) return;
+      if (!r) { BAND.on = false; BAND.dead = 'none'; bandInfo(); toast('다른 태블릿과 같이 시작하는 것은 Claude 앱 안의 프로그램 리스트에서만 돼요 (이 태블릿은 합주 모드로 혼자 시작)', 4500); return; }
+      BAND.room = r;
+      r.on('band.ping', m => { if (!m || !m.sameTab || !m.data) return; const t = BAND.pend[m.data.id]; if (t == null) return; delete BAND.pend[m.data.id];
+        BAND.lags.push(performance.now() - t); if (BAND.lags.length > 9) BAND.lags.shift(); bandInfo(); }, bandErr);
+      r.on('band.go', bandGo, bandErr);
+      r.onPeers(() => bandInfo(), bandErr); r.onConnection(() => bandInfo(), bandErr);
+      r.presence({ band: 1 }).catch(() => { /* 무시 */ });
+    }
+    [0, 400, 900, 1600].forEach(d => setTimeout(bandPing, d)); BAND.pingT = setInterval(bandPing, 5000);
+  }
+  const ENS = { on: false, vol: 3 };   // vol: 스틱 소리 크기(가장 크게 — 압축기가 찢어지지 않게 눌러 줌)
+  function ensStop() {
+    if (MET.counting) metCancelCount();
+    clearTimeout(BAND.timer); BAND.timer = 0;
+    if (CLK.silent) silentStop(); else if (S.playing) { try { S.api.pause(); } catch (e) { /* 무시 */ } }
+  }
+  function ensSet(on) {
+    ENS.on = !!on;
+    if (on) { ensStop(); metCtx(); toast('🥁 합주 모드: 마디를 누르면 스틱 4번 치고, 합주 모드를 켠 태블릿 모두 그 마디부터 같이 시작해요. 기기 소리도 최대로 올려 주세요.', 6000); }
+    else { ensStop(); toast('합주 모드를 껐어요', 1800); }
+    bandSet(on); bandInfo();
+  }
+  // 합주 모드에서 시작: 전체 화면, 스틱 4번(가장 크게), 다른 태블릿에 알림, 첫 박에 커서만 출발
+  function ensLead(tick) {
+    if (!S.score || S.mode === 'doc') return;
+    const es = entries(); if (!es.length) return;
+    if (!S.immersive && S.fsEnter) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨
+    ensStop();
+    const e = es[Core.findEntry(es, tick)]; tick = Math.max(tick, e.start);
+    seekTick(tick, false); { const pp = pageForTick(tick); if (pp != null) showPage(pp); }
+    const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
+    const step = Core.TICKS_PER_QUARTER * 4 / den, at = Math.min(Math.max(tick, e.start), e.end - step);
+    let beat = 0.5; try { beat = (metMs(at + step) - metMs(at)) / spd() / 1000; } catch (x) { /* 무시 */ }
+    if (!(beat > 0.08 && beat < 3)) beat = 0.5;
+    const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
+    MET.counting = true; MET.ciNodes = [];
+    if (ctx) for (let k = 0; k < num; k++) playVoice(ctx, MET.out, ctx.currentTime + lead + k * beat, k === 0, ENS.vol, 'stick', MET.ciNodes);
+    bandSend(tick, e.index, dt, beat, den);
+    el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
+    MET.ciTimer = setTimeout(() => { MET.counting = false; MET.ciNodes = []; silentStart(tick); }, dt * 1000);
+  }
+  // 카운트인을 시작한 태블릿: 다른 태블릿에 알림
+  function bandSend(tick, bar, dt, beat, den) {
+    if (!BAND.on || !BAND.room || !S.score) return;
+    BAND.room.emit('band.go', { k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: Math.round(dt * 1000) / 1000, beat: Math.round(beat * 10000) / 10000, den, lag: Math.round(bandLag() * 1000) / 1000 })
+.catch(e => { if (e && e.code === 'not_permitted') toast('이 계정은 「같이 시작」을 보낼 수 없어요 (받기만 돼요)', 4000); });
+  }
+  // 다른 태블릿이 카운트인을 시작함: 같은 자리로 옮겨 그 첫 박에 재생
+  function bandGo(m) {
+    const rt = performance.now();
+    if (!BAND.on || !ENS.on || !m || m.sameTab || !m.data || typeof m.data !== 'object') return;
+    const d = m.data, num = v => typeof v === 'number' && isFinite(v);
+    if (!num(d.tick) || !num(d.dt) || !num(d.beat) || d.dt < 0 || d.dt > 15 || d.beat <= 0.05 || d.beat > 3) return;
+    if (!S.score || S.mode === 'doc') return;
+    if (rt - BAND.lastGo < 300) return; BAND.lastGo = rt;
+    if (d.k !== bandKey()) { toast('👥 다른 태블릿이 다른 곡을 시작했어요. 같은 곡을 열어 두세요', 4000); return; }
+    const es = entries(); if (!es.length) return;
+    let tick = Math.max(es[0].start, Math.min(d.tick, es[es.length - 1].end - 1));
+    ensStop();
+    if (S.fsImmersive) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)
+    const wait = d.dt - (num(d.lag) ? Math.max(0, Math.min(0.5, d.lag)) : 0.08) - bandLag();   // 받은 때부터 첫 박까지(초)
+    const den = num(d.den) && d.den > 0 ? d.den : 4;
+    const go = () => {
+      MET.counting = false; MET.ciNodes = []; BAND.timer = 0;
+      const late = (performance.now() - rt) / 1000 - wait;   // 첫 박을 지났으면 지난 만큼 앞으로
+      const t = late > 0.03 ? Math.min(es[es.length - 1].end - 1, tick + late / d.beat * (Core.TICKS_PER_QUARTER * 4 / den)) : tick;
+      silentStart(t);   // 합주 모드: 음원·악기 소리 없이 커서만
+    };
+    seekTick(tick, false); { const pp = pageForTick(tick); if (pp != null) showPage(pp); }
+    MET.counting = true; MET.ciNodes = [];
+    el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (num(d.bar) ? d.bar + '마디부터 같이' : '같이 시작');
+    const ms = wait * 1000 - (performance.now() - rt);
+    if (ms > 0) { BAND.timer = MET.ciTimer = setTimeout(go, ms); } else go();
   }
   function metCountIn() {
     const ctx = metCtx(), es = entries();
@@ -8048,6 +8164,10 @@ const GPV_BOOST = (() => {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
+    if (ENS.on && !NE.on) {   // 합주 모드: 재생 = 지금 자리부터 스틱 4번 치고 같이 시작, 세는 중·재생 중이면 멈춤
+      if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); return; }
+      if (!S.playing) { ensLead(S.lastTick); return; }
+    }
     const keepEdit = !!NE.keepOn; NE.keepOn = false;   // 수정 모드에서 스페이스로 재생: 수정 모드를 끄지 않는다(neSpacePlay)
     if (!S.playing && NE.on && !keepEdit && S.mode !== 'doc') { neSpacePlay(); return; }   // 수정 모드에서는 어떤 재생 단추로든 수정 모드를 유지한 채 커서 자리부터 재생(입력창은 숨김) — 2026-12-02 수호: 「이 상황에서도 수정 모드 유지하면서 재생」
     // 숫자를 고친 직후면 고친 소리로 다시 만든 뒤에 연주한다
@@ -8130,6 +8250,7 @@ const GPV_BOOST = (() => {
     return entry.end - 1;
   }
   function tapBar(bar, clientX, tapT) {
+    if (ENS.on) { const es = entries(), j = Core.pickOccurrence(es, bar, S.lastTick); if (j >= 0) ensLead(es[j].start); return; }   // 합주 모드: 누른 마디부터 같이
     // 빠르기 추측은 쓰지 않는다 (빠르기는 손으로만). 누른 마디부터 재생.
     if (true) { S.sync = null; playFromBar(bar); return; }
     // 빠르기 추측은 '음소거'로 재생할 때만 (소리를 내며 재생할 때는 누른 마디부터 재생)
@@ -10864,7 +10985,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { tempo: { measure: () => auxMeasure(S.score, AUX.sync), ask: async () => { await auxTempoAsk(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); }, warp: () => ({ sig: !!WARP.sig, bytes: WARP.bytes ? WARP.bytes.length : 0, busy: !!WARP.busy }), toggle: i => auxSecToggle(i) }, api: () => S.api, probe: () => ({ ts: TS_N, ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
+  window.__gpvTest = { ens: { lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), st: () => ({ on: ENS.on, band: BAND.on, silent: !!CLK.silent, start: CLK.silent ? Date.now() - (performance.now() - CLK.wall0) : 0, ms0: CLK.ms0, imm: !!S.immersive, counting: !!MET.counting, txt: (document.getElementById('ensText') || {}).textContent }) }, tempo: { measure: () => auxMeasure(S.score, AUX.sync), ask: async () => { await auxTempoAsk(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); }, warp: () => ({ sig: !!WARP.sig, bytes: WARP.bytes ? WARP.bytes.length : 0, busy: !!WARP.busy }), toggle: i => auxSecToggle(i) }, api: () => S.api, probe: () => ({ ts: TS_N, ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
   window.__gpvAUX = () => ({ master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
@@ -12157,6 +12278,7 @@ const GPV_BOOST = (() => {
     try { const v = localStorage.getItem('gpv.countIn'); if (v === 'all' || v === 'first') { S.countIn = true; S.countWhen = v; el.chkCount.checked = true; } } catch (e) { /* 무시 */ }
     $('selCountWhen').value = S.countWhen || 'all';
     $('selCountWhen').addEventListener('change', () => { S.countWhen = $('selCountWhen').value; if (!S.countIn) { S.countIn = true; el.chkCount.checked = true; } ciSave(); });
+    { const b = $('btnEns'); if (b) b.addEventListener('click', () => ensSet(!ENS.on)); }
     el.chkCount.addEventListener('change', () => {
       S.countIn = el.chkCount.checked; S.countWhen = $('selCountWhen').value;
       if (S.countIn) metCtx();
@@ -12314,6 +12436,7 @@ const GPV_BOOST = (() => {
     document.addEventListener('fullscreenchange', sync);
     document.addEventListener('webkitfullscreenchange', sync);
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
+    S.fsImmersive = () => { if (S.immersive) return; setImmersive(true); if (req && !fsElement()) { try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 누름이 아니면 브라우저가 막음 — 메뉴만 숨김 */ } } };
     S.leaveFullscreen = leave;
     S.fsEnter = enter;
     /* 휴대폰: 가로로 돌리면 늘 전체화면(악보만), 다시 세로로 돌리면 세로였을 때의 모드로 (2026-12-02 수호: 「가로모드는 항상 전체화면으로 한다 / 다시 세로로 돌리면 세로모드일 때 모드로 돌아간다」)

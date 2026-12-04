@@ -82,11 +82,11 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   releaseExists = true; assets = [];
   const D = 'd'.repeat(24);
   for (const ext of ['json', 'gp', 'audio']) {
-    if (ext === 'json') jsonBodies[D + '.json'] = JSON.stringify({ title: '지울 곡', at: 5, kind: 'score', folder: 'f'.repeat(24) });
+    if (ext === 'json') jsonBodies[D + '.json'] = JSON.stringify({ title: '지울 곡', at: 5, kind: 'score', folder: 'f'.repeat(24), gpName: '지울 곡.gp' });
     await worker.fetch(req('PUT', '/s/' + D + '.' + ext, { body: ext === 'json' ? jsonBodies[D + '.json'] : new Uint8Array([1, 2, 3]), headers: { 'Content-Type': 'application/octet-stream' } }), env);
   }
   r = await worker.fetch(req('GET', '/list'), env); const lk = await r.json();
-  ok(lk.items.length === 1 && lk.items[0].kind === 'score' && lk.items[0].folder === 'f'.repeat(24), '목록: 종류·폴더 정보');
+  ok(lk.items.length === 1 && lk.items[0].kind === 'score' && lk.items[0].folder === 'f'.repeat(24) && lk.items[0].gpName === '지울 곡.gp', '목록: 종류·폴더·파일명 정보');
   r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer 1234' } }), env);
   ok(r.status === 403 && assets.length === 3, '삭제: 틀린 열쇠는 403, 파일 그대로');
   r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer ' + env.ADMIN_KEY } }), env);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-04 22:58">
+  <meta name="sooho-upgrade" content="2026-12-04 23:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9540,8 +9540,12 @@ const GPV_BOOST = (() => {
     if (!r.ok) throw new Error('서버 응답 ' + r.status);
   }
   // 연결하거나 싱크를 바꾸면 잠시 뒤 올린다. 연결 직후(withAudio)에는 소리 파일도 같이 올린다
+  /* 2026-12-04 수호: 「음원을 연결할 때 서버에 올리는 건 내가 공유폴더에 올릴 때 하면 돼, 작업하며 연결한 파일은 클로드 버전에만」
+     → 연결할 때 서버에 저절로 올리거나(soundRun) 열 때 서버에서 받지(soundFetch) 않는다. 작업 중인 연결은 이 기기(LAST)와 Claude 계정(songCloudSave)에만,
+     서버에는 「공유악보 → ⬆ 올리기」로만 올라간다. */
+  const SOUND_AUTO = false;
   function soundSchedule(withAudio) {
-    if (!soundOn() || !AUX.name || !S.score) return;
+    if (!SOUND_AUTO || !soundOn() || !AUX.name || !S.score) return;
     soundNext = { key: auxKey(S.fileName, S.score), name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, sync: AUX.sync, bytes: AUX.bytes, title: (S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') };
     if (withAudio) soundAudio = true;
     clearTimeout(soundTimer); soundTimer = setTimeout(soundRun, soundAudio ? 0 : 2000);
@@ -9564,7 +9568,7 @@ const GPV_BOOST = (() => {
   }
   // 서버에 올라간 소리 받기: 악보의 열쇠(auxKey)로 찾는다. 없거나 꺼져 있으면 null
   async function soundFetch(key) {
-    if (!soundOn() || shInClaude()) return null;
+    if (!SOUND_AUTO || !soundOn() || shInClaude()) return null;
     const h = await auxHash(key);
     const rj = await fetch(SOUND_HOST + '/s/' + h + '.json');
     if (!rj.ok) return null;
@@ -9958,11 +9962,11 @@ const GPV_BOOST = (() => {
       toast('공유 악보 「' + (d.title || name) + '」를 열었어요' + (d.hasAudio ? ' (음원' + (d.stems && d.stems.length ? '·악기별 음원' : '') + ' 포함)' : ''), 4000);
     } catch (e) { busy(null); console.error(e); toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); }
   }
-  async function sharedUpload(folder, sameId, say) {
+  async function sharedUpload(folder, sameId, say, keepTitle) {
     say = say || (() => {});
     if (!S.score || S.mode === 'doc') throw new Error('기타프로 악보를 연 뒤에 올려 주세요');
     if (!SOUND_HOST) throw new Error('공유 서버 주소가 없어요');
-    const title = ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') || '악보');
+    const title = (sameId && keepTitle) || ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') || '악보');
     const id = sameId || shNewId(), gpName = String(S.fileName || title).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
     say('악보를 올리는 중…');
     await soundPut(id + '.gp', gpExportBytes(true).bytes, 'application/octet-stream');
@@ -9989,7 +9993,9 @@ const GPV_BOOST = (() => {
     await soundPut(id + '.json', JSON.stringify({ v: 2, kind: 'folder', title: String(name).slice(0, 60), folder: parent || '', at: Date.now() }), 'application/json');
     return id;
   }
-  window.__gpvShared = { open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  // 공유에 올릴 파일명 (같으면 「수정」으로 그 곡을 새 내용으로 바꾼다) — sharedUpload 의 gpName 과 같은 규칙
+  const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
+  window.__gpvShared = { open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } soundSchedule(false); songCloudSave(); }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   /* 2026-12-03 수호: 「소리파일과 음원분리 파일까지 같이 기록」 — 큰 파일은 아티팩트 저장소(assets, 한 파일 20MB까지)에, 주소는 계정 문서(곡 이름 기준)에 둔다.
@@ -10425,7 +10431,7 @@ const GPV_BOOST = (() => {
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
         '<div class="r"><button type="button" data-a="lysync" title="시각이 붙은 가사(음원 분리기 노래방 가사·LRC)를 소리에 맞춰 음표에 한 글자씩 붙여요. 바뀐 마디는 수정 복구로 되돌릴 수 있어요">🎤 가사 자동 맞추기</button></div>' +
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
-        '<div class="r"><button type="button" data-a="share" id="auxShare" title="켜면 연결한 소리를 서버에 올려 폰·다른 기기와 GitHub 버전에서도 들을 수 있어요">🌐 서버에 공유</button></div>' +
+
         '<div class="r" style="justify-content:flex-end"><button type="button" data-a="x" class="ax">✕ 닫기</button></div>';
       document.body.appendChild(p); AUX.pad = p;
       padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
@@ -13922,10 +13928,19 @@ window.gpvOpts = {
   $('shUpload').addEventListener('click', function () {
     if (busyUp || !SH()) return;
     if (!SH().canUpload()) { say('먼저 기타프로 악보를 열어 주세요. 지금 보는 악보를 올려요.', true); return; }
-    var title = SH().title(), same = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === cur && x.title === title; })[0];
-    busyUp = true; $('shUpload').disabled = true;
-    SH().upload(cur, same ? same.id : '', function (t) { say(t); }).then(function (r) {
-      metaCache = {}; note = '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요' + (same ? ' (같은 이름이 있어 새 내용으로 바꿨어요)' : '') + '.'; load();
+    // 2026-12-04 수호: 「파일명이 같으면 수정으로 업데이트」 — 이 폴더에 같은 파일명(.gp)의 곡이 있으면 새로 만들지 않고 그 곡을 새 내용으로 바꾼다
+    var title = SH().title(), key = SH().nameKey(SH().gpName()), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === cur; });
+    busyUp = true; $('shUpload').disabled = true; say('같은 파일명이 있는지 보는 중…');
+    Promise.all(here.map(function (x) {
+      if (typeof x.gpName === 'string') return x;
+      return fetch(HOST() + '/s/' + x.id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        .then(function (m) { x.gpName = (m && m.gpName) || ''; return x; });
+    })).then(function () {
+      var same = here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === key; })[0] || here.filter(function (x) { return !x.gpName && x.title === title; })[0];
+      say(same ? '같은 파일명의 「' + (same.title || title) + '」를 새 내용으로 바꾸는 중…' : '올리는 중…');
+      return SH().upload(cur, same ? same.id : '', function (t) { say(t); }, same ? same.title : '').then(function (r) {
+        metaCache = {}; note = same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요.'; load();
+      });
     }).catch(function (er) { say('올리지 못했어요: ' + ((er && er.message) || er), true); })
       .then(function () { busyUp = false; $('shUpload').disabled = false; });
   });

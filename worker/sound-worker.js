@@ -168,6 +168,7 @@ async function list(env) {
         hasOptions: !!d.opts,
         kind: d.kind === 'folder' ? 'folder' : 'score',
         folder: typeof d.folder === 'string' ? d.folder : '',
+        gpName: typeof d.gpName === 'string' ? d.gpName : '',   // 같은 파일명이면 「수정」으로 바꾸기 (2026-12-04)
       };
     } catch (e) { return null; }
   });

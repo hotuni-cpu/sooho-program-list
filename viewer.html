@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 06:44">
+  <meta name="sooho-upgrade" content="2026-12-05 06:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -29,7 +29,15 @@ window.GPV_PHONE = (() => {
   } catch (e) { /* ignore */ }
   const short = Math.min(screen.width || 9999, screen.height || 9999);
   const coarse = !window.matchMedia || matchMedia('(pointer: coarse)').matches;
-  const detected = short <= 520 && coarse;
+  /* 자동 알아보기를 더 정확하게 (2026-12-05 수호: 「클로드와 깃허브 버전이 바뀌면 태블릿이 핸드폰 옵션으로 바뀌는 문제」 — 두 버전은 저장소가 따로라 한쪽에서 고른 종류가 다른 쪽에 없음)
+     화면 크기만 보지 않고 브라우저가 알려 주는 「휴대폰인지」(userAgentData.mobile, 안드로이드 태블릿은 Mobile 글자가 없음, 아이패드)를 먼저 본다 */
+  let mob = null;
+  try { const ua = navigator.userAgent || '', uad = navigator.userAgentData;
+    if (uad && typeof uad.mobile === 'boolean') mob = uad.mobile;
+    else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) mob = false;
+    else if (/Android/.test(ua)) mob = /Mobile/.test(ua);
+    else if (/iPhone|iPod/.test(ua)) mob = true; } catch (e) { mob = null; }
+  const detected = coarse && (mob === null ? short <= 520 : (mob && short <= 600));
   const detType = detected ? 'phone' : coarse ? 'tablet' : 'pc', type = mode === 'auto' ? detType : mode;
   const on = type === 'phone';
   /* 옵션은 화면 종류(PC·태블릿·핸드폰)마다 따로 기억 (2026-12-02 수호: 「옵션은 종류별로 따로 모두 기억했으면 좋겠어」).

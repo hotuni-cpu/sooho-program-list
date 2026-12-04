@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-05 07:55">
+<meta name="sooho-list" content="2026-12-05 08:05">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -79,7 +79,7 @@ var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'http
 var PROGRAMS = [
   { name: '클로드 AI', url: 'claude.html', emoji: '🤖', num: -1, desc: 'AI에게 무엇이든 질문하기 · 사진 보여주고 물어보기' },
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-05 06:44', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-05 06:53', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-05 05:59', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   { name: '유튜브 악보 캡처', url: 'ytcapture.html', upgraded: '2026-12-05 05:59', emoji: '📷', desc: '영상 속 악보 캡처 · PDF와 기타프로 파일로 저장' },
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-04 22:20', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' }
@@ -150,7 +150,12 @@ fetch('index.html?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').t
 if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);location.reload();}).catch(()=>{});}catch(e){}})();</script>
 <script>/* 지금 버전을 동그라미에 쓰고, 누르면 다른 버전 주소로 (GitHub → Claude 앱 안 리스트, Claude → GitHub 웹사이트) */
 (()=>{const b=document.getElementById('verBtn');if(!b)return;const gh=/github\.io$/.test(location.hostname);
+try{const h=/#gpvdev=([^&]+)/.exec(location.hash);if(h){const v=decodeURIComponent(h[1]).split('|');if(/^(auto|pc|tablet|phone)$/.test(v[0])){localStorage.setItem('gpv.phone',v[0]);if(+v[1]>0.2&&+v[1]<=1)localStorage.setItem('gpv.phoneScale',v[1]);}history.replaceState(null,'',location.pathname+location.search);}}catch(e){}
 b.textContent=gh?'깃허브':'클로드';b.classList.toggle('gh',gh);
 b.href=gh?'https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk':'https://hotuni-cpu.github.io/sooho-program-list/';
-b.target=gh?'_self':'_blank';b.title=gh?'지금은 깃허브 버전 — 누르면 클로드 버전으로':'지금은 클로드 버전 — 누르면 깃허브 버전으로';})();</script>
+b.target=gh?'_self':'_blank';
+/* 화면 종류(PC·태블릿·핸드폰)를 다른 버전으로 함께 가져가기 (2026-12-05 수호: 「버전이 바뀌면 태블릿이 핸드폰 옵션으로 바뀌는 문제」) — 두 버전은 저장소가 따로라
+   클로드 → 깃허브로 갈 때 주소 끝(#)에 실어 보내고, 깃허브 쪽 목록이 받아서 저장한다. (깃허브 → 클로드는 클로드 주소에 실을 수 없어 자동 알아보기에 맡김) */
+const devOf=()=>{try{const m=localStorage.getItem('gpv.phone'),k=localStorage.getItem('gpv.phoneScale');return m?'#gpvdev='+encodeURIComponent(m+'|'+(k||'')):'';}catch(e){return '';}};
+if(!gh)b.addEventListener('click',()=>{b.href='https://hotuni-cpu.github.io/sooho-program-list/'+devOf();});b.title=gh?'지금은 깃허브 버전 — 누르면 클로드 버전으로':'지금은 클로드 버전 — 누르면 깃허브 버전으로';})();</script>
 </body></html>

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 04:12">
+  <meta name="sooho-upgrade" content="2026-12-05 05:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8916,7 +8916,7 @@ const GPV_BOOST = (() => {
     ['pointerup', 'pointercancel'].forEach(t => grip.addEventListener(t, () => { dr = null; }));
     p.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (neMultiOn() && !/^(sup|sdn|shorter|longer|del|undo|redo|save|fix|close)$/.test(b.dataset.a || '')) { neMultiClear(); neShow(); }
+      if (neMultiOn() && !/^(up|down|sup|sdn|shorter|longer|del|undo|redo|save|fix|close)$/.test(b.dataset.a || '')) { neMultiClear(); neShow(); }
       if (b.dataset.d != null) { neType(b.dataset.d); return; }
       if (b.dataset.ts) { const m = b.dataset.ts.split('/'); neTimeSig(+m[0], +m[1]); return; }
       const a = b.dataset.a;
@@ -9002,7 +9002,7 @@ const GPV_BOOST = (() => {
   function neMultiBeatsAll() { const set = new Set(NE.multiBeats || []); (NE.multi || new Set()).forEach(n => { if (n && n.beat) set.add(n.beat); }); return Array.from(set).filter(b => b && b.voice && b.voice.bar); }
   function neMultiInfo() {
     const ns = NE.multi ? NE.multi.size : 0, bs = neMultiBeatsAll(), bis = bs.map(b => b.voice.bar.index), lo = Math.min(...bis) + 1, hi = Math.max(...bis) + 1;
-    return (ns ? '음 ' + ns + '개' : '박 ' + bs.length + '개') + ' 고름 · ' + (lo === hi ? lo + '마디' : lo + '~' + hi + '마디') + ' — 줄↑·줄↓·짧게·길게가 모두에 적용돼요';
+    return (ns ? '음 ' + ns + '개' : '박 ' + bs.length + '개') + ' 고름 · ' + (lo === hi ? lo + '마디' : lo + '~' + hi + '마디') + ' — ▲▼·줄↑·줄↓·짧게·길게가 모두에 적용돼요';
   }
   function neMultiDraw() {
     let box = document.getElementById('neMulti');
@@ -9428,7 +9428,33 @@ const GPV_BOOST = (() => {
     if (NE.at) neShow();
   }
   // ▲▼: 타브 숫자는 한 프렛씩, 오선 음표는 계이름 한 칸씩(그 마디 조의 도레미파솔라시 — 반음 1개 또는 2개)
+  /* 범위로 고른 음 모두 ▲▼ (2026-12-05 수호: 「다 선택한 상태에서 위 버튼을 누르면 다같이 올라가야 하는데 앞에만 올라가」) — 되돌리기 한 번에.
+     붙임줄 뒤쪽 음은 앞 음을 따라 바뀌므로(neWrite) 앞 음도 골랐으면 따로 올리지 않고, 앞 음을 안 골랐으면 붙임줄을 끊는다. 뮤트(x)·범위 밖은 그대로 */
+  function neStepAmt(n, d) {
+    if (NE.kind !== 'score') return d;
+    try {
+      const mb = S.score.masterBars[n.beat.voice.bar.index], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12, scale = [0, 2, 4, 5, 7, 9, 11];
+      const rel = ((n.realValue - doPc) % 12 + 12) % 12; let k = 0;
+      do { k += d; } while (scale.indexOf(((rel + k) % 12 + 12) % 12) < 0 && Math.abs(k) < 3);
+      return k;
+    } catch (e) { return d; }
+  }
+  function neStepMulti(d) {
+    const set = NE.multi || new Set(), plan = []; let skip = 0;
+    set.forEach(n => { if (!n || !n.beat || !n.beat.voice || !neEditable(n)) return; if (n.isDead) { skip++; return; }
+      if (n.isTieDestination && n.tieOrigin && set.has(n.tieOrigin)) return;
+      const v = n.fret + neStepAmt(n, d); if (v < 0 || v > NE_MAX) { skip++; return; } plan.push({ n, v }); });
+    if (!plan.length) { toast(d > 0 ? '고른 음을 더 높일 수 없어요.' : '고른 음을 더 낮출 수 없어요.'); return; }
+    const grp = (NE.grpSeq = (NE.grpSeq || 0) + 1), bis = Array.from(new Set(plan.map(p => p.n.beat.voice.bar.index))).sort((a, b) => a - b);
+    for (const bi of bis) {
+      const mine = plan.filter(p => p.n.beat.voice.bar.index === bi);
+      if (!neEdit(bi, () => { mine.forEach(p => { if (p.n.isTieDestination) { p.n.isTieDestination = false; p.n.tieOrigin = null; } neWrite(p.n, p.v); }); }, grp)) break;
+    }
+    neShow(); neMultiDraw();
+    if (skip) toast('음 ' + skip + '개는 ' + (d > 0 ? '더 높일' : '더 낮출') + ' 수 없거나 뮤트(x)라 그대로 두었어요.');
+  }
   function neStep(d) {
+    if (neMultiOn()) { neStepMulti(d); return; }
     if (!NE.at) return; neSync(); const n = NE.sel; NE.typed = '';
     if (!n) { toast('여기는 음이 없어요. 숫자를 누르면 음이 들어가요.'); return; }
     const v = neVal(n);
@@ -9526,7 +9552,7 @@ const GPV_BOOST = (() => {
   function neKey(e) {
     const k = e.key;
     if (neMultiOn() && (k === 'Delete' || k === 'Backspace')) { neDeleteMulti(); e.preventDefault(); return true; }   // 범위: 고른 음 모두 지우기
-    if (neMultiOn() && !(((k === 'ArrowUp' || k === 'ArrowDown') && (e.shiftKey || e.altKey)) || /^[-+=_zZyYㅋㅛsSㄴ]$/.test(k) || k === 'Shift' || k === 'Alt')) { neMultiClear(); neShow(); if (k === 'Escape') { e.preventDefault(); return true; } }
+    if (neMultiOn() && !(k === 'ArrowUp' || k === 'ArrowDown' || /^[-+=_zZyYㅋㅛsSㄴ]$/.test(k) || k === 'Shift' || k === 'Alt')) { neMultiClear(); neShow(); if (k === 'Escape') { e.preventDefault(); return true; } }
     if (k === 'ArrowUp') { if (e.shiftKey || e.altKey) neString(1); else neStep(1); } else if (k === 'ArrowDown') { if (e.shiftKey || e.altKey) neString(-1); else neStep(-1); }   // 줄↑↓ = Alt+↑↓(기타프로) · Shift+↑↓
     else if (k === 'ArrowLeft') neMove(-1); else if (k === 'ArrowRight') neMove(1);
     else if (/^[0-9]$/.test(k)) neType(k); else if (k === 'Backspace') neBack(); else if (k === 'Escape') neSelect(null);
@@ -9801,7 +9827,7 @@ const GPV_BOOST = (() => {
       '<div class="ly-row" style="flex-wrap:nowrap"><span class="ly-t">좌우</span><button type="button" data-a="xl" aria-label="왼쪽으로 10" title="왼쪽으로 10" style="flex:none;font-size:14px;padding:0 6px">−10</button><input type="range" id="lyX" min="-300" max="300" step="1" value="0" aria-label="가사를 좌우로 옮기기" style="flex:1 1 auto;min-width:60px;height:38px"><button type="button" data-a="xr" aria-label="오른쪽으로 10" title="오른쪽으로 10" style="flex:none;font-size:14px;padding:0 6px">+10</button><span class="ly-t" id="lyXv" style="min-width:40px;text-align:right">0</span><button type="button" data-a="x0" title="좌우 옮김을 처음으로">0</button></div>' +
       '<div class="ly-row"><span class="ly-t">크기</span><button type="button" data-a="small" aria-label="가사 글자 작게">가 −</button><span class="ly-t" id="lySize" style="min-width:44px;text-align:center"></span><button type="button" data-a="big" aria-label="가사 글자 크게">가 +</button>' +
       '<span class="ly-t" style="margin-left:8px">색</span>' + cols.map(c => '<button type="button" class="ly-sw" data-c="' + c + '" style="background:' + c + '" aria-label="가사 색 ' + c + '"></button>').join('') + '<input type="color" id="lyColorIn" aria-label="가사 색 직접 고르기"></div>' +
-      '<div class="ly-row" style="justify-content:center"><button type="button" data-a="lyundo" title="되돌리기 (Z)">↶</button><button type="button" data-a="lyredo" title="다시 하기 (Y)">↷</button><button type="button" data-a="fix" title="인식이 틀린 가사를 바로잡은 것 — 기록에 남겨 다음 인식이 배워요">🛠 오류 수정</button><button type="button" class="ly-done" data-a="done" title="가사 고치기 끝 — 저절로 저장돼요">✓ 완료</button></div>';
+      '<div class="ly-row" style="justify-content:center"><button type="button" data-a="lyundo" title="되돌리기 (Z)">↶</button><button type="button" data-a="lyredo" title="다시 하기 (Y)">↷</button><button type="button" data-a="fix" title="인식이 틀린 가사를 바로잡은 것 — 기록에 남겨 다음 인식이 배워요">🛠 오류 수정</button><button type="button" data-a="lycancel" title="가사 창을 연 뒤에 고친 것(글·자리·좌우·크기·색)을 모두 되돌리고 닫아요">취소</button><button type="button" class="ly-done" data-a="done" title="가사 고치기 끝 — 저절로 저장돼요">✓ 완료</button></div>';
     document.body.appendChild(p); LY.pad = p;
     padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
     const txt = p.querySelector('#lyText');
@@ -9828,6 +9854,7 @@ const GPV_BOOST = (() => {
       else if (a === 'fix') { neSave('fix'); lyClose(); }
       else if (a === 'lyundo') { neUndo(); lyRefresh(false); }
       else if (a === 'lyredo') { neRedo(); lyRefresh(false); }
+      else if (a === 'lycancel') lyCancel();
       else if (a === 'close') lyClose(); else if (a === 'done') { lyClose(); neSave('exit', true); }
     });
   }
@@ -9860,7 +9887,11 @@ const GPV_BOOST = (() => {
   function lyOpen(bi) {
     if (!S.score || S.mode === 'doc') return;
     if (!lyBeats(bi).length) { toast('이 마디에는 가사를 붙일 음이 없어요.'); return; }
-    lyBuild(); LY.bar = bi;
+    lyBuild();
+    /* 취소(2026-12-05 수호: 「취소 버튼이 없네」): 창을 연 때의 모습을 기억 — 마디를 옮겨 다니면 처음 들른 때의 가사를 하나씩 더 기억 */
+    if (!LY.sess || LY.pad.hidden) LY.sess = { orig: new Map(), lyr: new Set(NE.lyr.keys()), dirty: !!NE.dirty, undoN: NE.undo.length, scale: (() => { try { return localStorage.getItem('gpv.lyScale'); } catch (e) { return null; } })(), color: (() => { try { return localStorage.getItem('gpv.lyColor'); } catch (e) { return null; } })() };
+    if (!LY.sess.orig.has(bi)) { const g0 = lyGet(bi); LY.sess.orig.set(bi, { a: g0.a || 'N', t: g0.t || '', x: g0.x || 0 }); }
+    LY.bar = bi;
     if (!NE.lyr0.has(bi)) NE.lyr0.set(bi, lyGet(bi).t);   // 고치기 전 가사(인식 결과)를 기억 → 저장할 때 인식 학습에 씀
     // 가사 보기가 꺼져 있으면 켠다
     try { if (!lyricOn()) { localStorage.setItem('gpv.lyricOn', '1'); const ck = document.getElementById('chkLyric'); if (ck) ck.checked = true; NE.pending = true; clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 300); } } catch (e) { /* 무시 */ }
@@ -9871,7 +9902,21 @@ const GPV_BOOST = (() => {
     try { const sys = S.systems.find(o => o.bars.indexOf(bi) >= 0), r = el.at.getBoundingClientRect(), pr = p.getBoundingClientRect(); if (sys && r.top + sys.y + sys.h > pr.top - 8) { const tb = document.querySelector('.topbar'), top = tb && tb.offsetParent !== null ? tb.getBoundingClientRect().bottom : 0; if (r.top + sys.y > top + pr.height + 16) { p.style.bottom = ''; p.style.top = (top + 8) + 'px'; } } } catch (e) { /* 무시 */ }
     lyMark();
   }
-  function lyClose() { if (LY.pad) LY.pad.hidden = true; LY.bar = null; lyMark(); }
+  function lyClose() { if (LY.pad) LY.pad.hidden = true; LY.bar = null; LY.sess = null; lyMark(); }
+  function lyCancel() {
+    const ss = LY.sess; if (!ss) { lyClose(); return; }
+    const q = NE.quiet; NE.quiet = true;   // 되돌리기 목록에 쌓지 않고 되돌린다
+    try { ss.orig.forEach((g, bi) => { lySet(bi, g.a, g.t, g.x); if (!ss.lyr.has(bi)) NE.lyr.delete(bi); }); } catch (e) { console.warn('가사 취소', e); }
+    NE.quiet = q; NE.dirty = ss.dirty;
+    if (NE.undo.length >= ss.undoN) NE.undo = NE.undo.filter((u, i) => i < ss.undoN || !u.ly);   // 이 창에서 쌓인 가사 되돌리기는 뺌
+    try { neDraftSoon(); } catch (e) { /* 무시 */ }   // 저절로 저장되던 것도 되돌린 모습으로
+    const st = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { /* 무시 */ } };
+    let restyle = false; try { restyle = localStorage.getItem('gpv.lyScale') !== ss.scale || localStorage.getItem('gpv.lyColor') !== ss.color; } catch (e) { /* 무시 */ }
+    st('gpv.lyScale', ss.scale); st('gpv.lyColor', ss.color);
+    lyClose();
+    if (restyle) { NE.keep = { page: S.page, top: el.stage.scrollTop, t: performance.now() }; try { S.api.render(); } catch (e) { /* 무시 */ } }
+    toast('가사 고친 것을 취소했어요.', 2500);
+  }
   // 고르는 마디에 파란 테두리
   function lyMark() {
     let m = document.getElementById('lyBarMark');

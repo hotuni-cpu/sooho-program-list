@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 02:18">
+  <meta name="sooho-upgrade" content="2026-12-05 02:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2773,7 +2773,11 @@ const GPV_BOOST = (() => {
      처프는 넷: 0 = 2.0→3.4kHz 올라감, 1 = 3.4→2.0 내려감, 2 = 3.6→5.4 올라감, 3 = 5.4→3.6 내려감. 첫 소리는 박자(4/4 = 0, 3/4 = 1),
      나머지 소리마다 2비트씩 시작 마디 번호를 담는다(4/4: 8비트 = 1~255, 3/4: 6비트 = 1~63, 넘으면 되풀이 — 듣는 쪽이 지금 자리에서 가까운 쪽으로).
      크기: 더 세게 일그러뜨려(tanh 3.2) 평균 크기를 꼭대기 가까이 → 압축기. 기기 자체 볼륨보다 크게는 낼 수 없음. */
-  const CH_T = 0.07, CH = [[2000, 3400], [3400, 2000], [3600, 5400], [5400, 3600]];
+  /* 2026-12-05 02:49 수호: 「딱.딱.딱.딱 으로 해도 좋겠어, 이제 잘 들려」 — 시작음을 박마다 하나(4/4 = 넷, 3/4 = 셋)로.
+     소리가 줄어 마디 번호 자리가 모자라서 처프를 여덟 가지(3비트)로 늘림: 2.0–2.85·3.0–3.85·4.0–4.85·5.0–5.85kHz 네 구간 × 올라감/내려감, 길이 0.08초.
+     (2kHz 아래를 쓰면 크게 일그러뜨린 소리의 3배음이 다른 구간 처프와 닮아 헛꼭짓점이 생겨서 — 시험에서 확인 — 모두 2kHz 위, 3배음은 6kHz 위로)
+     첫 소리 = 박자 1비트(4/4 → 0, 3/4 → 1) + 마디 2비트, 나머지 소리마다 마디 3비트 → 4/4 는 1~2047마디, 3/4 는 1~255마디. */
+  const CH_T = 0.08, CH = [[2000, 2850], [2850, 2000], [3000, 3850], [3850, 3000], [4000, 4850], [4850, 4000], [5000, 5850], [5850, 5000]];
   function ensBus(ctx) {
     if (ENS.bus && ENS.busCtx === ctx) return ENS.bus;
     const g = ctx.createGain(); g.gain.value = 2.4;
@@ -2783,7 +2787,7 @@ const GPV_BOOST = (() => {
     ENS.bus = g; ENS.busCtx = ctx; return g;
   }
   function ensVoice(ctx, time, accent, keep, code) {
-    const out = ensBus(ctx), A = !!accent, k = code >= 0 && code < 4 ? code : 0;
+    const out = ensBus(ctx), A = !!accent, k = code >= 0 && code < CH.length ? code : 0;
     const nz = ctx.createBufferSource(), bq = ctx.createBiquadFilter(), gn = ctx.createGain(); nz.buffer = noiseBuf(ctx); bq.type = 'bandpass'; bq.frequency.value = 3000; bq.Q.value = 0.8;
     gn.gain.setValueAtTime(0.0001, time); gn.gain.exponentialRampToValueAtTime(A ? 1.4 : 1.1, time + 0.002); gn.gain.exponentialRampToValueAtTime(0.0001, time + 0.03);
     nz.connect(bq); bq.connect(gn); gn.connect(out); nz.start(time); nz.stop(time + 0.05); if (keep) keep.push(nz);
@@ -2794,13 +2798,13 @@ const GPV_BOOST = (() => {
   }
   // 시작음 소리마다의 처프 번호: [박자, 마디 번호 2비트씩…]
   function ensCodes(num, bar) {
-    const hitsN = num === 3 ? 4 : 5, bits = (hitsN - 1) * 2, mod = (1 << bits) - 1, v = ((Math.max(1, Math.round(bar || 1)) - 1) % mod) + 1, out = [num === 3 ? 1 : 0];
-    for (let i = 0; i < hitsN - 1; i++) out.push((v >> (2 * i)) & 3);
+    const hitsN = num === 3 ? 3 : 4, bits = 2 + (hitsN - 1) * 3, mod = (1 << bits) - 1, v = ((Math.max(1, Math.round(bar || 1)) - 1) % mod) + 1, out = [(num === 3 ? 1 : 0) | ((v & 3) << 1)];
+    for (let i = 0; i < hitsN - 1; i++) out.push((v >> (2 + 3 * i)) & 7);
     return out;
   }
   // 첫 박(target, performance 시각) 앞에 딱/딱딱/딱/딱 — 소리·큰 숫자·진동. 이미 지난 것은 건너뜀(늦게 받은 기기)
   function ensCount(target, beat, num, lead, bar) {
-    const hits = []; for (let k = 0; k < num; k++) { hits.push(k); if (k === 1) hits.push(1.5); }   // 시작음 「딱/딱딱/딱/딱」(2026-12-05 수호), 3/4 면 딱/딱딱/딱
+    const hits = []; for (let k = 0; k < num; k++) hits.push(k);   // 시작음 「딱.딱.딱.딱」(2026-12-05 02:49 수호, 그 전에는 딱/딱딱/딱/딱), 3/4 면 딱.딱.딱
     const ctx = metCtx(), now = performance.now();
     const outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0;
     // 소리: 시작한 기기는 바로(누른 손가락이라 소리 길이 열림), 받는 기기는 소리 길이 열려 있을 때만(안 열린 채 예약하면 나중에 한꺼번에 날 수 있어서)
@@ -2811,7 +2815,7 @@ const GPV_BOOST = (() => {
     hits.forEach(h => {
       const at = target - (num - h) * beat * 1000;   // 그 박이 들려야 하는 때
       if (at < now - 40) return;
-      const lbl = h === 1.5 ? '&' : String(Math.floor(h) + 1);
+      const lbl = String(Math.floor(h) + 1);
       setTimeout(() => { ensFlash(lbl, h === 0); try { if (navigator.vibrate) navigator.vibrate(h === 0 ? 90 : 45); } catch (e) { /* 무시 */ } }, Math.max(0, at - now));
     });
     setTimeout(() => ensFlash(''), Math.max(0, target - now) + 150);
@@ -2828,7 +2832,7 @@ const GPV_BOOST = (() => {
      합주 모드를 켜면 마이크로 듣는다(GitHub 버전 — Claude 앱 안은 마이크가 막힘). 잡음 제거·에코 제거·자동 음량은 끈다(「딱」을 지워 버려서).
      24kHz 로 줄인 소리를 0.1초마다, 시작음 처프 네 가지와 하나씩 맞대어(정규화 상호상관) 닮은 정도가 0.2 넘는 꼭짓점을 「딱」으로 본다.
      처프 하나는 0.07초 × 1.4~1.8kHz 폭이라 같은 모양만 골라내는 힘이 크다(잡음 속 20dB 남짓 아래도) — 드럼·말소리는 이 모양과 닮지 않음.
-     「딱 / 딱딱 / 딱 / 딱」 다섯 번(3/4 는 넷)이 정해진 간격(0·1·1.5·2·3박, 오차 6% 또는 30ms)으로 오고 첫 소리의 박자 표시가 맞아야 시작.
+     「딱.딱.딱.딱」 네 번(3/4 는 셋)이 박 간격(0·1·2·3박, 오차 6% 또는 30ms)으로 오고 첫 소리의 박자 표시가 맞아야 시작.
      박 길이 = 간격에서, 첫 박 = 첫 소리 + 박 수 × 박 길이, 마디 번호 = 나머지 소리의 처프 번호. 시작한 지 2.5초 안(내 소리·다른 기기 소리)은 무시. */
   const EAR = { on: false, ctx: null, stream: null, node: null, src: null, sr: 0, N: 4096, L: 0, tpl: null, buf: null, bufN: 0, total: 0, offMin: Infinity, ev: [], warned: false, lat: 20 };
   function earTemplates(sr) {
@@ -2900,44 +2904,54 @@ const GPV_BOOST = (() => {
     const half = L;   // 처프 하나 길이 안에서는 가장 닮은 꼭짓점 하나만 (다른 처프와 반쯤 겹친 헛꼭짓점 빼기)
     for (let n = 0; n < M; n++) {
       const v = best[n]; if (v < EAR_TH) continue;
+      { const h2 = n + (L >> 1), e1 = cs[h2] - cs[n], e2 = cs[n + L] - cs[h2]; if (Math.min(e1, e2) < 0.25 * Math.max(e1, e2)) continue; }   // 창 반쪽이 비어 있으면(처프 끝자락에 반만 걸친 것) 아님
       let peak = true; for (let j = Math.max(0, n - half); j < Math.min(M, n + half); j++) if (best[j] > v) { peak = false; break; }
       if (!peak) continue;
       const t = (segStart + n) / sr * 1000 + EAR.offMin - EAR.lat - 10;   // -10: 꼭짓점이 처프 시작보다 10ms 늦게 잡힘(시험으로 잰 값)
       const last = EAR.ev[EAR.ev.length - 1];
       if (last && Math.abs(last.t - t) < CH_T * 1000) { if (v > last.s) { last.t = t; last.k = bk[n]; last.s = v; last.s2 = sec[n]; } continue; }
-      EAR.ev.push({ t, k: bk[n], s: v, s2: sec[n] }); earMatch();
+      EAR.ev.push({ t, k: bk[n], s: v, s2: sec[n] });
     }
+    /* 「딱」은 뒤 조각에서 더 닮은 꼭짓점이 나올 수 있어(조각 경계), 처프 두 개 길이만큼 더 들은 뒤에 확정하고 짝 맞추기 */
+    const segEndT = (segStart + M) / sr * 1000 + EAR.offMin - EAR.lat - 10;
+    for (const x of EAR.ev.slice()) if (!x.settled && x.t < segEndT - 2 * CH_T * 1000) { x.settled = true; if (EAR.ev.indexOf(x) >= 0) earMatch(x); }
     const cut = (EAR.test ? (segStart / sr * 1000) : performance.now()) - 6000; while (EAR.ev.length && EAR.ev[0].t < cut) EAR.ev.shift();
   }
   /* 짝 맞추기 — 2026-12-05 수호: 「마디 수 소리를 정확히 인식하지 못할 경우는 1마디에서 시작해, 시작하지 못하는 것보다는 나아」
-     4/4: 첫 소리와 마지막 소리 + 가운데 셋 중 둘 이상이 박 간격에 맞으면 시작(하나 빠져도). 3/4 는 첫 소리가 「3/4」로 확실할 때만(4/4 앞부분과 모양이 같아서).
+     4/4: 첫 소리와 마지막 소리 + 가운데 둘 중 하나 이상이 박 간격에 맞으면 시작(하나 빠져도). 3/4 는 첫 소리가 「3/4」로 확실할 때만(4/4 앞부분과 모양이 같아서).
      마디 번호: 소리가 다 있고 소리마다 가장 닮은 처프가 둘째보다 확실히(0.08 넘게) 닮았을 때만 — 아니면 1마디부터. */
-  function earMatch() {
-    const ev = EAR.ev, e = ev[ev.length - 1];
+  function earMatch(e) {
+    const ev = EAR.ev.filter(x => x.settled);
     if (!EAR.test && (!ENS.on || (BAND.startAt && performance.now() - BAND.startAt < 2500))) return;   // 시작한 지 얼마 안 됨(내 소리·다른 기기 소리)
     const sure = x => x.s - (x.s2 || 0) > 0.08;
+    // 맞는 짝을 모두 찾아 「빠진 소리가 가장 적고, 닮은 정도 합이 가장 큰」 것 하나만 (처프 끝자락의 헛꼭짓점을 첫 소리로 잡지 않게)
+    let best = null;
     for (const num of [4, 3]) {
-      const rel = num === 4 ? [0, 1, 1.5, 2, 3] : [0, 1, 1.5, 2], lastR = rel[rel.length - 1];
-      for (let i = ev.length - 2; i >= 0; i--) {
+      const rel = num === 4 ? [0, 1, 2, 3] : [0, 1, 2], lastR = rel[rel.length - 1];
+      for (let i = ev.indexOf(e) - 1; i >= 0; i--) {
         const e0 = ev[i], beat = (e.t - e0.t) / lastR; if (beat > 1500) break; if (beat < 200) continue;
-        const is3 = e0.k === 1 && sure(e0);
+        const is3 = (e0.k & 1) === 1 && sure(e0);
         if (num === 3 ? !is3 : is3) continue;   // 첫 소리의 박자 표시
-        const tol = Math.max(30, beat * 0.06), codes = [e0.k]; let miss = 0, unsure = !sure(e0) || !sure(e);
+        const tol = Math.max(30, beat * 0.06), codes = [e0.k]; let miss = 0, unsure = !sure(e0) || !sure(e), sc = e0.s + e.s;
         for (let r = 1; r < rel.length - 1; r++) { const want = e0.t + rel[r] * beat; let hit = null; for (const x of ev) if (x !== e0 && x !== e && Math.abs(x.t - want) < tol && (!hit || x.s > hit.s)) hit = x;
-          if (!hit) { miss++; codes.push(-1); } else { codes.push(hit.k); if (!sure(hit)) unsure = true; } }
+          if (!hit) { miss++; codes.push(-1); } else { codes.push(hit.k); sc += hit.s; if (!sure(hit)) unsure = true; } }
         if (miss > (num === 4 ? 1 : 0)) continue;
         codes.push(e.k);
-        let v = 0; for (let c = 1; c < codes.length; c++) v |= Math.max(0, codes[c]) << (2 * (c - 1));
+        if (!best || miss < best.miss || (miss === best.miss && sc > best.sc)) best = { num, beat, e0, codes, miss, unsure, sc };
+      }
+      if (best) break;   // 4/4 로 맞으면 3/4 는 보지 않음
+    }
+    if (!best) return;
+    { const { num, beat, e0, codes, miss, unsure } = best;
+        let v = (codes[0] >> 1) & 3; for (let c = 1; c < codes.length; c++) v |= Math.max(0, codes[c]) << (2 + 3 * (c - 1));
         const known = !miss && !unsure && v > 0;
-        const mod = (1 << ((codes.length - 1) * 2)) - 1, target = e0.t + num * beat;
+        const mod = (1 << (2 + (codes.length - 1) * 3)) - 1, target = e0.t + num * beat;
         EAR.ev = [];
         if (EAR.test) { EAR.test.push({ bar: known ? v : 1, known, num, beat: Math.round(beat * 10) / 10, target: Math.round(target * 10) / 10 }); return; }
         EAR.lastHeard = { bar: known ? v : 1, known, beat: Math.round(beat), at: Date.now() };
         if (!known) toast('🎤 시작음은 들었는데 마디 번호를 확실히 못 알아들어서 1마디부터 시작해요', 3500);
         bandFollow({ t: 'go', id: 'ear' + Date.now().toString(36), ear: true, target, mod: known ? mod : 0, bar: known ? v : 1, beat: beat / 1000, den: 4, num, dt: Math.max(0, (target - performance.now()) / 1000) }, performance.now(), 0);
         bandInfo();
-        return;
-      }
     }
   }
   /* 연결 지키기 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」): 알림 서버 연결이 끊겼으면 10초 안에 다시 잇고,
@@ -11321,7 +11335,7 @@ const GPV_BOOST = (() => {
     p.hidden = false;
   }
   window.__gpvTest = { ens: { lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent) => { num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
-      ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) { hits.push(k); if (k === 1) hits.push(1.5); } hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null;
+      ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k); hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null;
       const b = await oc.startRendering(), x = b.getChannelData(0), y = new Float32Array(x.length); let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
       for (let i = 0; i < x.length; i++) y[i] = (silent ? 0 : x[i] * 0.05) + noise * rnd();   // 시작음은 아주 작게(5%) + 넓은 잡음
       for (let tt = 0.05; tt < dur; tt += beat / 2) { const i0 = Math.floor(tt * sr); for (let i = 0; i < 0.12 * sr && i0 + i < y.length; i++) { const a = Math.exp(-i / (0.03 * sr)); y[i0 + i] += noise * 6 * a * (Math.sin(2 * Math.PI * 70 * i / sr) + 0.6 * rnd()); } }   // 드럼(킥+심벌) 흉내: 8분마다 잡음의 6배

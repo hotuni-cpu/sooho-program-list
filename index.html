@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-05 02:38">
+<meta name="sooho-list" content="2026-12-05 02:42">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -47,6 +47,12 @@
   .myd{font-size:13px;color:#596579;margin-top:4px}
   .myitem audio{width:100%;margin-top:10px}
   :root[data-mode="dark"] .myd{color:#aab3c2}
+  .titlerow{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0 22px}
+  .titlerow h1{margin:0}
+  .verbtn{flex:none;width:58px;height:58px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 14px sans-serif;letter-spacing:-.5px;text-decoration:none;color:#fff;background:#d97757;border:3px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.2);cursor:pointer}
+  .verbtn.gh{background:#24292f}
+  .verbtn:active{transform:scale(.94)}
+  @media(max-width:420px){.verbtn{width:48px;height:48px;font-size:12px}}
   .qrbig{position:fixed;inset:0;z-index:50;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(64px + env(safe-area-inset-top,0px)) 16px 24px}
   .qrbig[hidden]{display:none}
   .qrcard{line-height:0}
@@ -56,7 +62,8 @@
   .qrclose{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;font:800 18px sans-serif;padding:10px 18px;border-radius:999px;border:0;background:#d32f2f;color:#fff;cursor:pointer}
 </style></head><body>
 <div class="wrap">
-  <h1>🗂 수호의 프로그램 리스트</h1>
+  <!-- 버전 동그라미 (2026-12-05 수호: 「프로그램 리스트 글자 오른쪽에 동그라미 버튼 안에 깃허브·클로드 버전을 표시해 주고 누르면 다른 버전으로 바꿀 수 있게」) -->
+  <div class="titlerow"><h1>🗂 수호의 프로그램 리스트</h1><a class="verbtn" id="verBtn" href="https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk" target="_blank" rel="noopener">클로드</a></div>
   <!-- 큰 QR (2026-12-05 수호: 「큐알코드가 너무 작아, 친구에게 보내기를 클릭하면 복사가 됨과 동시에 전체화면으로 큐알코드 보여줘, 닫기 버튼 필수」) -->
   <div class="qrbig" id="qrBig" role="dialog" aria-modal="true" aria-label="바로가기 QR" hidden>
     <button type="button" class="qrclose" id="qrClose">✕ 닫기</button>
@@ -173,4 +180,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!g.hidden)close();}
 (()=>{try{const mine=(document.querySelector('meta[name="sooho-list"]')||{}).content||'';const k='sooho-list-reload';
 fetch('index.html?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=/<meta name="sooho-list" content="([^"]*)">/.exec(t||'');if(!m||m[1]===mine)return;
 if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);location.reload();}).catch(()=>{});}catch(e){}})();</script>
+<script>/* 지금 버전을 동그라미에 쓰고, 누르면 다른 버전 주소로 (GitHub → Claude 앱 안 리스트, Claude → GitHub 웹사이트) */
+(()=>{const b=document.getElementById('verBtn');if(!b)return;const gh=/github\.io$/.test(location.hostname);
+b.textContent=gh?'깃허브':'클로드';b.classList.toggle('gh',gh);
+b.href=gh?'https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk':'https://hotuni-cpu.github.io/sooho-program-list/';
+b.target=gh?'_self':'_blank';b.title=gh?'지금은 깃허브 버전 — 누르면 클로드 버전으로':'지금은 클로드 버전 — 누르면 깃허브 버전으로';})();</script>
 </body></html>

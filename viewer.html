@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 03:18">
+  <meta name="sooho-upgrade" content="2026-12-05 03:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1153,9 +1153,11 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <div class="ly-font-row"><select id="selLyFont" style="flex:1 1 46%;min-width:0;font-size:15px;padding:6px" aria-label="가사 글꼴"></select><span class="ly-sample" id="lyFontSample" aria-hidden="true">안녕하세요</span><button type="button" class="pm-btn" id="lyFontPrev" aria-label="이전 가사 글꼴">−</button><button type="button" class="pm-btn" id="lyFontNext" aria-label="다음 가사 글꼴">+</button></div>
       <!-- 2026-12-02 수호: 「가사와 계이름 가늘게 중간 굵게 옵션이 필요해」 -->
       <p class="section-label" style="margin-top:6px">가사 굵기</p>
-      <div class="seg-ctl" data-pref="gpv.lyricWeight"><button type="button" data-v="thin">가늘게</button><button type="button" data-v="mid">중간</button><button type="button" data-v="bold">굵게</button></div>
+      <div class="seg-ctl" data-pref="gpv.lyricWeight"><button type="button" data-v="thin">가늘게</button><button type="button" data-v="mid">중간</button><button type="button" data-v="bold">굵게</button><button type="button" data-v="xbold">더 굵게</button></div>
+      <!-- 2026-12-05 수호: 「가사 굵기를 더 굵게를 만들어 주고, 그 아래 계이름 크기와 − 사이에 네모 칸 만들어서 v 표를 해야 나타나게 해 줘.
+           계이름을 쓰지 않더라도 그 공간은 비워 둬, 가사가 그 위로 침범하면 안 돼」 -->
       <div class="row" id="solfaRow">
-        <label for="rngSolfa">계이름 크기</label>
+        <span style="display:flex;align-items:center;justify-content:space-between;gap:4px"><label for="rngSolfa">계이름 크기</label><input type="checkbox" id="chkSolfaShow" title="v 하면 계이름이 보여요 (안 보여도 계이름 자리는 비워 둬요)" aria-label="계이름 보이기" style="width:22px;height:22px;margin:0;flex:none;accent-color:#d32f2f"></span>
         <input type="range" id="rngSolfa" min="20" max="200" step="10" value="100">
         <output class="val" id="outSolfa" for="rngSolfa">100%</output>
       </div>
@@ -3482,16 +3484,16 @@ const GPV_BOOST = (() => {
   function solfaK() { let ly = 1.6; try { ly = lySlot(); } catch (e) { /* 무시 */ } return solfaScale() * 1.6 / (ly || 1.6); }
   /* 가사 칸(alphaTab 가사 줄)은 160%(예전 기본) 밑으로 줄이지 않고 글자만 작게 그린다 — 계이름이 이 칸을 빌려 써서, 칸이 작아지면 계이름이 빔에 겹쳤음 (2026-12-01) */
   /* 계이름 줄(1줄)이 계이름에 필요한 높이보다 크면(가사가 더 커서) 남는 만큼 가사를 위로 — 「가사 더 위로 더 붙여」 (2026-12-01). f0 = 가사 칸 글자 크기(px) */
-  function lyE1(f0) { try { if (!solfaOn()) return 0; const sl = lySlot(), need = solfaScale() * 1.6 * 1.2; return sl > need ? f0 * (1 - need / sl) : 0; } catch (e) { return 0; } }
+  function lyE1(f0) { try { const sl = lySlot(), need = solfaScale() * 1.6 * 1.2; return sl > need ? f0 * (1 - need / sl) : 0; } catch (e) { return 0; } }
   /* 계이름이 작으면 ♯ 도 작아져 숫자와 멀어짐 → 줄어든 만큼 계이름을 위로. fz = 가사 칸 글자 크기(px) */
   function solfaUpSmall(fz) { try { const sc = solfaScale(); return fz * (1.6 / lySlot()) * (1 - sc) * 0.9; } catch (e) { return 0; } }
   /* 가사를 계이름 바로 밑으로: 계이름을 위로 올린 만큼 + 일정 간격(px, 화면 배율 곱함) — 가사·계이름 크기와 상관없이 늘 붙게 */
-  function lyUpFix(f0) { try { if (!solfaOn()) return 0; return solfaUpSmall(f0) + 0.24 * f0; } catch (e) { return 0; } }
+  function lyUpFix(f0) { try { return solfaUpSmall(f0) + 0.24 * f0; } catch (e) { return 0; } }
   /* 가사 글자 2배 (2026-12-02 수호: 「가사 크기 2배로 해줘」): 가사 크기 막대의 기준을 두 배로 — 막대 100% = 예전 200%(막대 20~200% = 예전 40~400%).
      계이름 크기는 그대로(solfaK 가 칸 크기로 나눠 되돌림). 가사 칸(줄 간격)도 이 크기에 맞춰 커진다(lySlot) */
   const LY_BASE = 2;
   function lyEff() { let f = 1; try { f = lyricSize(); } catch (e) { /* 무시 */ } return f * LY_BASE; }
-  function lySlot() { let f = 1, so = 1; try { f = lyEff(); } catch (e) { /* 무시 */ } try { so = solfaOn() ? solfaScale() * 1.6 * 1.2 : 0;   /* ♯ 자리 */ } catch (e) { so = 1.6; } return Math.max(0.2, f, so); }   /* 가사·계이름 중 큰 쪽에 맞춰 줄 간격도 함께 (2026-12-01 수호: 「가사 크기를 조정하면 위아래 간격도 조정해야, 계이름도 마찬가지」) */
+  function lySlot() { let f = 1, so = 1; try { f = lyEff(); } catch (e) { /* 무시 */ } try { so = solfaScale() * 1.6 * 1.2;   /* ♯ 자리 — 계이름을 안 보여도 자리는 늘 비워 둠(2026-12-05) */ } catch (e) { so = 1.6; } return Math.max(0.2, f, so); }   /* 가사·계이름 중 큰 쪽에 맞춰 줄 간격도 함께 (2026-12-01 수호: 「가사 크기를 조정하면 위아래 간격도 조정해야, 계이름도 마찬가지」) */
   /* 크기(확대)를 바꿔도 가사·계이름은 화면에서 같은 크기 (2026-12-02 수호: 「악보크기 조정하면 멜로디와 가사는 그대로 였으면」).
      alphaTab 은 확대 배율만큼 모든 글자를 키우므로 가사 칸 글자를 배율로 나눠 둔다. 기준은 처음 크기(PC 100%, 폰 85%) — 처음 크기에서는 예전과 똑같다. */
   function lyZoomK() { const s0 = (window.GPV_PHONE && window.GPV_PHONE.music) || 1, s = S.scale || s0; return s0 / s; }
@@ -3590,11 +3592,11 @@ const GPV_BOOST = (() => {
   function lyFam(k) { if (LY_FAMS[k]) return LY_FAMS[k]; if (/^f:/.test(k || '')) return '"' + k.slice(2).replace(/"/g, '') + '", ' + LY_FAMS.gothic; return LY_FAMS.gothic; }
   /* 2026-12-01 수호: 「기본 글꼴로, 굵기 조절하지 말고 무난하게」 → 「가사 글꼴 지정하는 게 없어졌어, 기본 글꼴 여러 가지 중에 고르게」: 굵기는 숨기고 글꼴은 무난한 것 14가지 중에 */ const lyricFont = () => { let v = null; try { v = localStorage.getItem('gpv.lyricFont'); } catch (e) { /* 무시 */ } if (v === 'gothic' || v === 'serif' || v === 'round') return v; if (/^f:./.test(v || '') && LY_LIST[0][1].some(x => x.split(':')[0] === v.slice(2))) return v; return 'gothic'; };
   /* 가사·계이름 굵기 (2026-12-02 수호: 「가사와 계이름 가늘게 중간 굵게 옵션이 필요해」): 가사 기본 = 중간(보통 400, 예전과 같음), 계이름 기본 = 굵게(예전과 같음) */
-  const lyricWeight = () => { const v = pref('gpv.lyricWeight', ['thin', 'mid', 'bold', 'normal'], 'mid'); return v === 'normal' ? 'mid' : v; };   // 예전 값 normal = 중간
+  const lyricWeight = () => { const v = pref('gpv.lyricWeight', ['thin', 'mid', 'bold', 'xbold', 'normal'], 'mid'); return v === 'normal' ? 'mid' : v; };   // 예전 값 normal = 중간
   const solfaWeight = () => pref('gpv.solfaWeight', ['thin', 'mid', 'bold'], 'bold');
   const SOLFA_WT = { thin: 300, mid: 500, bold: 700 };
   /* 가사 굵기 1~20 (5 = 보통, 2026-12-01 수호: 「가사 굵기도 옵션」) — 타브 숫자와 같은 방식(테두리로 두껍게 / 종이 색으로 깎아 가늘게). 예전 「굵게」는 11 */
-  const lyW = () => ({ thin: 3, mid: 5, bold: 14 })[lyricWeight()] || 5;   /* 가사 굵기 1~20 단계로: 가늘게 3(≈250) · 중간 5(400) · 굵게 14(≈700) — 2026-12-02 수호 옵션 */
+  const lyW = () => ({ thin: 3, mid: 5, bold: 14, xbold: 20 })[lyricWeight()] || 5;   /* 더 굵게 20(≈900) — 2026-12-05 */   /* 가사 굵기 1~20 단계로: 가늘게 3(≈250) · 중간 5(400) · 굵게 14(≈700) — 2026-12-02 수호 옵션 */
   /* 굵기 엔진 (2026-12-01 수호: 「가사·숫자를 굵게 하는 엔진을 손봐야겠어, 확대해서 해상도 높게 확인」):
      굵기가 100~900 까지 실제로 들어 있는 글꼴(숫자 Roboto, 가사 Noto Sans KR — 구글 웹 글꼴)로 그 굵기 그대로 그린다.
      덧칠은 17 넘을 때만 아주 조금. 웹 글꼴을 못 받으면(인터넷 없음) 예전 방식(굵은 글꼴 + 덧칠)으로 그린다. */
@@ -4140,7 +4142,7 @@ const GPV_BOOST = (() => {
     let n = 0;
     const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?[\^_]{0,2}$/.test(String(s).trim());
     try {
-      const on = solfaOn(), showLy = keepLyric || lyricOn();
+      const on = true, showLy = keepLyric || lyricOn();   // 계이름은 늘 넣어 자리를 잡고, 안 보이기는 그릴 때 숨김(solfaOn) — 2026-12-05
       score.tracks.forEach(t => {
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
@@ -4208,6 +4210,7 @@ const GPV_BOOST = (() => {
           } finally { if (sxw !== 1) this.restore(); }
         } finally { this.fillStyle = f0; this.font = ft0; this.textAlign = al0; }
       }
+      if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK && !solfaOn()) return;   // 계이름 안 보이기: 자리만 두고 그리지 않음
       if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
         const fs = this.fillStyle, ft = this.font, sgr = String(fs).toLowerCase() === GRACE_GRAY, sk = solfaK() * (sgr ? GRACE_SOL : 1); this.fillStyle = sgr ? GRACE_GRAY : '#d32f2f';   /* 꾸밈음 박(alphaTab 이 회색으로 칠하라고 넘김)의 계이름은 회색 (2026-12-02) */ { const sw = SOLFA_WT[solfaWeight()] || 700, px0 = (/(\d+(?:\.\d+)?px)/.exec(String(ft)) || [0, '12px'])[1]; this.font = sw + ' ' + px0 + ' ' + (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM; }   /* 계이름 굵기: 가늘게 300 · 중간 500 · 굵게 700 (2026-12-02 수호) */ if (sk !== 1) { let bz = 12; this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => { bz = +n; return (n * sk).toFixed(2) + 'px'; }); if (sk > 1) y -= (sk - 1) * bz * 0.55; else if (sk < 1) y -= (1 - sk) * bz * 0.5; }   /* 작으면 위(타브) 쪽으로 붙임 (2026-12-01 「계이름이 너무 위에랑 멀어」) */ y -= solfaUpSmall(parseFloat((/(\d+(?:\.\d+)?)px/.exec(ft) || [0, 12])[1]));   // 커지면 아래 가사와 겹치지 않게 위로
         { const fz0 = parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]); y -= fz0 * solfaUp();   // 4선 쪽으로 조금 더 (2026-12-01 수호)
@@ -4265,7 +4268,7 @@ const GPV_BOOST = (() => {
         /* f0 = 가사 칸 글자 크기(px). 예전에는 if 블록 안에서만 만들어 밖에서 쓰다가 「f0 is not defined」로 가볍게(캔버스) 모드에서 가사 있는 악보가 그리다 멈췄다 (2026-12-02 고침) */
         let f0 = 12; { const fm = /(\d+(?:\.\d+)?)px/.exec(ft2); if (fm) f0 = +fm[1]; }
         /* 캔버스는 alphaTab 이 가사 줄 자리를 실제 글자 높이로 재서 SVG 보다 계이름 줄 바로 밑에 놓는다 → SVG 처럼 「0.24 × 글자 크기」 만큼 더 끌어올리면 2배 가사가 계이름에 닿았다. 캔버스는 계이름 크기에 따른 몫만 (2026-12-02) */
-        if (k !== 1) this.font = ft2.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => (n * k).toFixed(2) + 'px'); y -= lyE1(f0) + (solfaOn() ? solfaUpSmall(f0) : 0);   /* 가사 글자가 칸보다 작으면 위(계이름) 쪽으로 붙임 (2026-12-01 「가사도 더 붙여」) */
+        if (k !== 1) this.font = ft2.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => (n * k).toFixed(2) + 'px'); y -= lyE1(f0) + solfaUpSmall(f0);   /* 가사 글자가 칸보다 작으면 위(계이름) 쪽으로 붙임 (2026-12-01 「가사도 더 붙여」) */
         if (code === 'L') this.textAlign = 'left'; else if (code === 'R') this.textAlign = 'right'; else if (code === 'C') this.textAlign = 'center';
         /* 가사끼리 겹치지 않게: 같은 줄(같은 높이)에서 앞 가사의 오른쪽 끝보다 왼쪽에서 시작하면 그만큼 오른쪽으로 밀어 그린다 (2026-12-01 수호 보고: 원래 가사가 겹쳐 있음) */
         try {
@@ -4439,7 +4442,7 @@ const GPV_BOOST = (() => {
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(csOf(t).fs) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }
         if (!t.dataset.chs) { const pp = chordSplit(t.textContent); t.dataset.chs = '1'; if (pp) { const NS = 'http://www.w3.org/2000/svg'; t.textContent = ''; pp.forEach((x, i) => { if (!x) return; const sp = document.createElementNS(NS, 'tspan'); sp.textContent = x; if (i === 1) sp.style.fontWeight = '400'; t.appendChild(sp); }); } } }   /* 타브 숫자를 줄 정중앙에 (2026-12-01 수호: 「숫자가 정중앙에 있어야 해」) — SVG 의 middle 은 소문자 높이의 가운데라 숫자가 위로 떠 보였다. central = 글자 칸의 가운데 */
-      if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY) t.dataset.sg = '1'; const sc0 = t.dataset.sg ? GRACE_GRAY : '#d32f2f'; t.setAttribute('fill', sc0); t.style.fill = sc0;   /* 꾸밈음 박의 계이름은 회색 (2026-12-02) */ t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK() * (t.dataset.sg ? GRACE_SOL : 1);   /* 꾸밈음 계이름은 작게(62% → 80%, 「솔 글자가 너무 작고 약간 오른쪽으로 가자」) — 바로 옆 본음 계이름과 겹쳤다 (2026-12-02) */ if (!t.dataset.fz) t.dataset.fz = String(parseFloat(csOf(t).fs) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
+      if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP || (t.textContent.charAt(0) === SOLFA_MARK && !solfaOn())) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY) t.dataset.sg = '1'; const sc0 = t.dataset.sg ? GRACE_GRAY : '#d32f2f'; t.setAttribute('fill', sc0); t.style.fill = sc0;   /* 꾸밈음 박의 계이름은 회색 (2026-12-02) */ t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK() * (t.dataset.sg ? GRACE_SOL : 1);   /* 꾸밈음 계이름은 작게(62% → 80%, 「솔 글자가 너무 작고 약간 오른쪽으로 가자」) — 바로 옆 본음 계이름과 겹쳤다 (2026-12-02) */ if (!t.dataset.fz) t.dataset.fz = String(parseFloat(csOf(t).fs) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
         const om = /^\u2060(.*?)([\^_]{1,2})$/.exec(t.textContent); if (om && !t.dataset.oct) { t.dataset.oct = (om[2].charAt(0) === '^' ? '' : '-') + om[2].length; t.textContent = '\u2060' + om[1]; }   // 옥타브 점
         const am = /^\u2060(.*?)(#|b)$/.exec(t.textContent); if (am && !t.dataset.acc) { t.dataset.acc = am[2]; t.textContent = '\u2060' + am[1]; }   // 샵·플랫은 글자 위에 작게
         if (t.dataset.acc || t.dataset.oct) accQ.push(t); } else if (t.textContent.charAt(0) === LY_MARK) {   /* ♯·♭ 자리는 다 손질한 뒤 한 번에(accPlaceAll) */ t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if (WF.noto && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(weightOf(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; t.style.whiteSpace = 'pre'; t.dataset.lyDx = String(pz.dx || 0); if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } else if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY || /158,\s*158,\s*158/.test(t.getAttribute('fill') || '')) { t.setAttribute('fill', '#000000'); }   /* 꾸밈음 박의 가사도 보통 색 */ if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(csOf(t).fs) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(csOf(t).fs) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); accPlaceAll(accQ); };
@@ -12201,12 +12204,14 @@ const GPV_BOOST = (() => {
     $('btnSndForget').addEventListener('click', () => { Object.keys(window.TabGP.sounds()).forEach(k => window.TabGP.forgetSound(k)); sndShow(); toast('기억한 소리를 지웠어요. 기본 미디 소리로 만들어요.'); });
     if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
     $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn();
-    VIEW_SYNC.push(() => { $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn(); });
+    VIEW_SYNC.push(() => { $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn(); const c2 = $('chkSolfaShow'); if (c2) c2.checked = solfaOn(); });
+    { const c2 = $('chkSolfaShow'); if (c2) { c2.checked = solfaOn(); c2.addEventListener('change', () => { $('chkSolfa').checked = c2.checked; $('chkSolfa').dispatchEvent(new Event('change')); }); } }
     // 핸드폰·태블릿을 가로 ↔ 세로로 돌리면 2배 그리기를 켜고 끔 (bigK)
     try { if (window.GPV_PHONE && window.GPV_PHONE.type !== 'pc' && window.matchMedia) { let lastK = bigK(); matchMedia('(orientation: landscape)').addEventListener('change', () => {
       const k = bigK(); if (k === lastK || !S.api) return; lastK = k;
       setTimeout(() => { try { applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); if (S.score && S.mode !== 'doc') { S.layoutReady = false; S.fitPasses = 0; S.api.updateSettings(); S.api.render(); } } catch (e) { /* 무시 */ } }, 400); }); } } catch (e) { /* 무시 */ }
     const lyricChanged = () => {
+      { const c2 = $('chkSolfaShow'); if (c2) c2.checked = $('chkSolfa').checked; }
       try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); localStorage.setItem('gpv.lyricOn', $('chkLyric').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
       if (S.score && S.mode !== 'doc') { applySolfa(S.score); try { applyLyricSize(lyricSize(), false); S.api.updateSettings(); } catch (e) { /* 무시 */ } busy('악보를 다시 그리는 중…'); S.api.renderScore(S.score, [S.trackIndex]); }
     };

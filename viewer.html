@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 07:19">
+  <meta name="sooho-upgrade" content="2026-12-05 07:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3145,7 +3145,7 @@ const GPV_BOOST = (() => {
     BAND.beatT = setInterval(() => {
       if (!ENS.on || !CLK.silent || !BAND.lead || BAND.follow) { clearInterval(BAND.beatT); BAND.beatT = 0; return; }
       const es = entries(); if (!es.length) return;
-      const tick = clockNowTick(), e = es[Core.findEntry(es, tick)], m = { t: 'sync', id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: BAND.lead, k: bandKey(), tick: Math.round(tick), bar: e.index + 1, frac: Math.round((tick - e.start) / Math.max(1, e.end - e.start) * 10000) / 10000, qms: Math.round(clkQ(tick) * 100) / 100 };
+      const tick = clockNowTick(), e = es[Core.findEntry(es, tick)], m = { t: 'sync', v: 2, id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: BAND.lead, k: bandKey(), tick: Math.round(tick), bar: e.index + 1, frac: Math.round((tick - e.start) / Math.max(1, e.end - e.start) * 10000) / 10000, qms: Math.round(clkQ(tick) * 100) / 100 };
       if (tsUnc() <= 150) { m.at = Math.round(trueNow()); m.q = Math.round(tsUnc()); }   // 자리 맞추기는 시계를 믿을 수 있을 때만, 빠르기 맞추기는 늘
       bandOut(m);
     }, 5000);
@@ -3179,7 +3179,7 @@ const GPV_BOOST = (() => {
   function bandSend(tick, bar, dt, beat, den, num) {
     if (!S.score) return;
     const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); bandSeen(id);
-    const base = { t: 'go', id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
+    const base = { t: 'go', v: 2, id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
     if (tsUnc() < 1e6) { base.at = Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow()); }   // 첫 박 = 서버 시각, 보낸 시각
     BAND.lead = id; BAND.follow = ''; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
     bandOut(base);
@@ -3203,11 +3203,15 @@ const GPV_BOOST = (() => {
     const rt = rt0 || performance.now();
     if (!d || typeof d !== 'object' || typeof d.id !== 'string' || d.id.length > 40) return;
     if (d.t === 'go' && (bandStale(d) || document.visibilityState === 'hidden')) { bandSeen(d.id); return; }   // 뒤에 숨은 탭·꺼진 화면은 따라 시작하지 않음
+    /* 2026-12-05 수호: 「자꾸 우왕좌왕 여기 시작하고 저기 시작하고」 — ① 합주 버튼을 켠 기기만 따라 시작(예전엔 열어만 둔 탭도 합주를 저절로 켜고 따라감)
+       ② 새로고침 안 한 예전 판 기기의 신호(v 없음)는 따르지 않음 — 옛 판은 옛 신호를 다시 받아 시작하고 그걸 또 퍼뜨릴 수 있어서 */
+    if ((d.t === 'go' || d.t === 'sync') && !ENS.on) return;
+    if ((d.t === 'go' || d.t === 'sync') && !(d.v >= 2)) { if (d.t === 'go' && !bandSeen(d.id) && rt - (BAND.oldWarn || -1e9) > 30000) { BAND.oldWarn = rt; toast('🥁 새로고침 안 한 예전 판 기기가 시작 신호를 보냈어요 — 따라가지 않았어요. 모든 기기를 새로고침해 주세요', 5000); } return; }
     if (d.t === 'ping') { if (src === 'nt' && NT.pend[d.id] != null) { NT.lags.push(rt - NT.pend[d.id]); delete NT.pend[d.id]; if (NT.lags.length > 9) NT.lags.shift(); bandInfo(); } return; }
     if (d.t === 'sync') { if (!bandSeen(d.id)) bandSync(d); return; }
     if (d.t !== 'go' || bandSeen(d.id)) return;
     const down = src === 'room' ? bandLag() : src === 'nt' ? lagOf(NT.lags, 0.15) : lagOf(MC.lags, 0.4);
-    BAND.lastFrom = { who: typeof d.who === 'string' ? d.who.slice(0, 20) : '예전 판 기기', how: src === 'room' ? 'Claude 연결' : src === 'nt' ? '인터넷 알림' : '공유 서버', bar: d.bar };
+    BAND.lastFrom = { who: typeof d.who === 'string' ? d.who.slice(0, 20) : '다른 기기', how: src === 'room' ? 'Claude 연결' : src === 'nt' ? '인터넷 알림' : '공유 서버', bar: d.bar };
     bandFollow(d, rt, down);
   }
   // 다른 기기가 카운트인을 시작함: 그 마디로 옮겨, 시작한 사람의 빠르기로, 그 첫 박에 커서 출발
@@ -3229,7 +3233,7 @@ const GPV_BOOST = (() => {
       if (j < 0) { toast('🥁 다른 기기가 ' + Math.round(d.bar) + '마디부터 시작했는데, 이 악보에는 그 마디가 없어요', 4000); return; }
       tick = es[j].start; }
     const lf = d.ear ? { who: '시작음(소리)', how: '마이크로 들음' } : (BAND.lastFrom || { who: '다른 기기', how: '' });
-    if (!ENS.on) ensSet(true, true);
+    if (!ENS.on) return;   // 합주를 켠 기기만
     toast('🥁 ' + lf.who + '에서 ' + Math.round(d.bar) + '마디부터 같이 시작' + (lf.how ? ' · ' + lf.how : ''), 3500);   // 누가·무슨 길로 시작했는지 (헛시작을 찾으려고)
     ensStop();
     if (S.fsImmersive && !pcMode()) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (PC 모드는 빼고) (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)

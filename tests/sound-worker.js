@@ -7,14 +7,16 @@ const calls = [];
 let assets = [];          // 릴리스 첨부 파일 목록
 let releaseExists = true;
 const jsonBodies = {};   // 릴리스 .json 첨부의 내용 (이름 → 글)
+const blobs = {};        // 올린 첨부 파일의 실제 내용 (이름 → 바이트)
+let honorRange = false;  // 받기에서 Range 를 지켜 206 으로 줄지
 globalThis.fetch = async (url, init = {}) => {
   calls.push({ url: String(url), method: init.method || 'GET' });
   const u = String(url);
   if (u.includes('/releases/tags/')) return releaseExists ? new Response(JSON.stringify({ id: 7, assets }), { status: 200 }) : new Response('{}', { status: 404 });
   if (u.endsWith('/releases') && init.method === 'POST') { releaseExists = true; return new Response(JSON.stringify({ id: 7, assets }), { status: 201 }); }
   if (u.includes('/releases/assets/') && init.method === 'DELETE') { const id = +u.split('/').pop(); assets = assets.filter(a => a.id !== id); return new Response(null, { status: 204 }); }
-  if (u.startsWith('https://uploads.github.com/')) { const name = decodeURIComponent(new URL(u).searchParams.get('name')); const buf = init.body; assets.push({ id: Math.floor(Math.random() * 1e9), name, size: buf.byteLength, browser_download_url: 'https://github.com/dl/' + name }); return new Response('{}', { status: 201 }); }
-  if (u.startsWith('https://github.com/dl/')) { const n = u.slice('https://github.com/dl/'.length); return jsonBodies[n] ? new Response(jsonBodies[n], { status: 200 }) : new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
+  if (u.startsWith('https://uploads.github.com/')) { const name = decodeURIComponent(new URL(u).searchParams.get('name')); const buf = init.body; blobs[name] = new Uint8Array(buf instanceof ArrayBuffer ? buf : (typeof buf === 'string' ? new TextEncoder().encode(buf) : buf)); assets.push({ id: Math.floor(Math.random() * 1e9), name, size: buf.byteLength, browser_download_url: 'https://github.com/dl/' + name }); return new Response('{}', { status: 201 }); }
+  if (u.startsWith('https://github.com/dl/')) { const n = u.slice('https://github.com/dl/'.length); const rg = init.headers && init.headers.Range; if (blobs[n] && !jsonBodies[n]) { if (honorRange && rg) { const [a, b] = rg.slice(6).split('-').map(Number); return new Response(blobs[n].slice(a, b + 1), { status: 206 }); } return new Response(blobs[n], { status: 200 }); } return jsonBodies[n] ? new Response(jsonBodies[n], { status: 200 }) : new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
   return new Response('unexpected ' + u, { status: 500 });
 };
 const env = { GH_TOKEN: 'gh', UPLOAD_KEY: 'pw', REPO: 'o/r', TAG: 'sounds' };
@@ -26,10 +28,10 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   // 1) 잘못된 이름은 404
   ok((await worker.fetch(req('GET', '/s/../x.json'), env)).status === 404, '잘못된 이름은 404');
   ok((await worker.fetch(req('GET', '/s/' + 'b'.repeat(24) + '.exe'), env)).status === 404, '허용되지 않은 확장자는 404');
-  // 2) 암호 없이 올리면 401
+  // 2) 올리기는 암호 없이 (2026-12-03 수호: 밴드원 누구나 올리기)
   const body = new Uint8Array([9, 9, 9]);
-  let r = await worker.fetch(req('PUT', '/s/' + NAME, { body, headers: { 'Content-Type': 'audio/mpeg', Authorization: 'Bearer wrong' } }), env);
-  ok(r.status === 401, '암호가 틀리면 401');
+  let r = await worker.fetch(req('PUT', '/s/' + NAME, { body, headers: { 'Content-Type': 'audio/mpeg' } }), env);
+  ok(r.status === 200, '암호 없이 올리기 됨');
   r = await worker.fetch(req('PUT', '/s/' + NAME, { body: new Uint8Array(0), headers: { 'Content-Type': 'audio/mpeg', Authorization: 'Bearer pw' } }), env);
   ok(r.status === 400, '빈 파일은 400');
   // 3) 올리기 → 같은 이름 두 번 올리면 하나만 남음
@@ -40,7 +42,7 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   // 4) 내려받기: 있으면 본문 그대로 + CORS, 없으면 404
   r = await worker.fetch(req('GET', '/s/' + NAME), env);
   const got = new Uint8Array(await r.arrayBuffer());
-  ok(r.status === 200 && r.headers.get('Access-Control-Allow-Origin') === '*' && got.length === 3, '받기: 본문과 CORS 헤더 확인');
+  ok(r.status === 200 && r.headers.get('Access-Control-Allow-Origin') === '*' && got.length === 2 && got[0] === 7, '받기: 본문과 CORS 헤더 확인');
   r = await worker.fetch(req('GET', '/s/' + 'c'.repeat(24) + '.json'), env);
   ok(r.status === 404, '없는 파일은 404');
   // 5) 릴리스가 없으면 올릴 때 만들고, 받을 때는 만들지 않음
@@ -52,9 +54,6 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   // 6) 크기 제한
   r = await worker.fetch(req('PUT', '/s/' + NAME, { body, headers: { 'Content-Type': 'audio/mpeg', 'Content-Length': String(200 * 1024 * 1024), Authorization: 'Bearer pw' } }), env);
   ok(r.status === 413, '95MB 를 넘으면 413');
-  // 7) 암호를 설정하지 않은 서버는 올리기를 모두 막음
-  r = await worker.fetch(req('PUT', '/s/' + NAME, { body, headers: { 'Content-Type': 'audio/mpeg', Authorization: 'Bearer ' } }), { ...env, UPLOAD_KEY: '' });
-  ok(r.status === 401, '서버에 암호가 없으면 올리기 불가');
   r = await worker.fetch(req('OPTIONS', '/s/' + NAME), env);
   ok(r.status === 204 && r.headers.get('Access-Control-Allow-Headers').includes('Authorization'), 'CORS 사전 요청 응답');
   // 8) 목록: 제목·시각·소리 유무, 최신순, 해시 이름이 아닌 파일은 뺌
@@ -92,6 +91,43 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   ok(r.status === 403 && assets.length === 3, '삭제: 틀린 열쇠는 403, 파일 그대로');
   r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer ' + env.ADMIN_KEY } }), env);
   ok(r.status === 200 && assets.length === 0, '삭제: 관리자 암호면 그 곡의 파일 모두 삭제');
+
+  // Claude 커넥터(MCP) 입구 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더」)
+  const rpc = async (method, params, id = 1) => { const rr = await worker.fetch(req('POST', '/mcp', { body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' } }), env); return rr.status === 202 ? null : rr.json(); };
+  const call = async args => JSON.parse((await rpc('tools/call', { name: 'request', arguments: args })).result.content[0].text);
+  const b64 = u => Buffer.from(u).toString('base64'), unb64 = s => new Uint8Array(Buffer.from(s || '', 'base64'));
+  let j = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+  ok(j.result.protocolVersion === '2025-06-18' && j.result.capabilities.tools, 'MCP: 시작 인사');
+  ok((await worker.fetch(req('POST', '/mcp', { body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) }), env)).status === 202, 'MCP: 알림은 202');
+  j = await rpc('tools/list', {});
+  ok(j.result.tools.length === 1 && j.result.tools[0].name === 'request', 'MCP: 도구 목록');
+  ok((await worker.fetch(req('GET', '/mcp'), env)).status === 405, 'MCP: GET 은 405');
+  releaseExists = true; assets = [];
+  let o = await call({ method: 'POST', path: '/check', body: b64(new TextEncoder().encode(JSON.stringify({ key: 'test-view' }))), contentType: 'application/json' });
+  ok(o.status === 200 && JSON.parse(Buffer.from(o.body, 'base64').toString()).role === 'member', 'MCP: 암호 확인');
+  // 큰 파일을 조각 3개로 올리고, 조각으로 받아 원래와 같은지
+  const E = 'e'.repeat(24), big = new Uint8Array(2500); for (let i = 0; i < big.length; i++) big[i] = (i * 7) & 255;
+  const cut = [big.slice(0, 1000), big.slice(1000, 2000), big.slice(2000)];
+  for (let k = 0; k < 3; k++) { o = await call({ method: 'PUT', path: '/s/' + E + '.audio', body: b64(cut[k]), part: k, parts: 3, contentType: 'audio/mpeg' }); ok(o.status === 200, 'MCP: 조각 ' + (k + 1) + '/3 올리기'); }
+  ok(assets.filter(a => a.name === E + '.audio').length === 1 && !assets.some(a => /\.p\d+$/.test(a.name)), 'MCP: 마지막 조각에서 합치고 임시 조각은 지움');
+  for (const hr of [false, true]) {
+    honorRange = hr; const got = [];
+    for (let off = 0, tot = 1; off < tot;) { o = await call({ method: 'GET', path: '/s/' + E + '.audio', offset: off, length: 900 }); tot = o.total; const u = unb64(o.body); got.push(...u); off += u.length; if (!u.length) break; }
+    ok(got.length === big.length && got.every((v, i) => v === big[i]), 'MCP: 조각으로 받기 ' + (hr ? '(Range 206)' : '(Range 무시)') + ' 원래와 같음');
+  }
+  honorRange = false;
+  o = await call({ method: 'GET', path: '/s/' + 'c'.repeat(24) + '.gp' });
+  ok(o.status === 404, 'MCP: 없는 파일은 404');
+  o = await call({ method: 'PUT', path: '/s/' + E + '.gp', body: b64(new Uint8Array([5, 6])), contentType: 'application/octet-stream' });
+  ok(o.status === 200 && assets.some(a => a.name === E + '.gp'), 'MCP: 작은 파일은 한 번에 올리기');
+  o = await call({ method: 'GET', path: '/list' });
+  ok(o.status === 200 && Array.isArray(JSON.parse(Buffer.from(o.body, 'base64').toString()).items), 'MCP: 목록');
+  o = await call({ method: 'DELETE', path: '/s/' + E, auth: 'wrong' });
+  ok(o.status === 403, 'MCP: 틀린 열쇠로 삭제 403');
+  o = await call({ method: 'DELETE', path: '/s/' + E, auth: env.ADMIN_KEY });
+  ok(o.status === 200 && !assets.some(a => a.name.startsWith(E)), 'MCP: 관리자 암호로 삭제');
+  o = await call({ method: 'GET', path: '/pair' });
+  ok(o.status === 404, 'MCP: 정해진 경로 밖은 404');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);
 })();

@@ -13,6 +13,10 @@
  *   POST   /pair                  → 등록된 기기가 호출하면 1회용 QR 코드(토큰)를 돌려줌. 10분 안에만 씀.
  *   POST   /join                  → QR 로 새 기기 등록 {token, key}. 토큰은 한 번만 쓸 수 있음.
  *   POST   /claim                 → 등록된 기기가 하나도 없을 때만, 처음 기기를 등록 {key}.
+ *   POST   /mcp                   → Claude 커넥터(MCP) 입구 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더를 쓸 수 있게」).
+ *                                    Claude 안의 아티팩트는 보안 규칙 때문에 이 서버에 직접 접속하지 못하므로,
+ *                                    claude.ai 「설정 → 커넥터 → 맞춤 커넥터 추가」에 https://<이 서버>/mcp 를 넣으면
+ *                                    도구 하나(request)로 위 경로를 그대로 부른다. 큰 파일은 조각(offset·length, part·parts)으로 주고받는다.
  *
  * 설정 (Cloudflare 대시보드, 비밀은 「암호화」로)
  *   GH_TOKEN  (비밀)  이 저장소 Contents 읽기·쓰기 권한만 준 fine-grained 토큰
@@ -33,7 +37,7 @@ const PAIR_MS = 10 * 60 * 1000;               // QR 토큰 유효 시간 10분
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version',
   'Access-Control-Max-Age': '600',
 };
 const API = 'https://api.github.com';
@@ -244,32 +248,182 @@ async function claim(request, env) {
   return json({ ok: true, devices: 1 });
 }
 
+// ---------- 경로 나누기 (HTTP 와 커넥터가 함께 씀) ----------
+async function route(request, env) {
+  const path = new URL(request.url).pathname;
+  if (path === '/list' && request.method === 'GET') return await list(env);
+  if (path === '/pair' && request.method === 'POST') return await pair(request, env);
+  if (path === '/join' && request.method === 'POST') return await join(request, env);
+  if (path === '/claim' && request.method === 'POST') return await claim(request, env);
+  if (path === '/check' && request.method === 'POST') return await check(request, env);
+  const m = /^\/s\/([^/]+)$/.exec(path);
+  if (!m) return text(404, '없어요');
+  const name = m[1];
+  if (request.method === 'GET') {
+    if (!FILE.test(name)) return text(404, '없어요');
+    return await getFile(env, name);
+  }
+  if (request.method === 'PUT') {
+    if (!FILE.test(name)) return text(400, '올릴 수 없는 파일 종류예요');
+    return await putFile(request, env, name);
+  }
+  if (request.method === 'DELETE') {
+    if (!ID.test(name)) return text(400, '잘못된 주소예요');
+    return await deleteWork(request, env, name);
+  }
+  return text(405, '허용되지 않은 요청이에요');
+}
+
+// ---------- Claude 커넥터 (MCP, 스트리밍 없는 JSON 응답) ----------
+const MCP_GET_MAX = 4 * 1024 * 1024;           // 한 번에 돌려주는 조각 최대 (부르는 쪽이 더 작게 정함)
+const MCP_PARTS_MAX = 400;
+function toB64(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function fromB64(b) {
+  const s = atob(String(b || ''));
+  const u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u;
+}
+const MCP_TOOL = {
+  name: 'request',
+  title: '수호 공유악보 서버',
+  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      method: { type: 'string', enum: ['GET', 'PUT', 'POST', 'DELETE'] },
+      path: { type: 'string', description: '/list, /check, /s/<name> or /s/<id>' },
+      auth: { type: 'string', description: 'Bearer key, if any' },
+      contentType: { type: 'string' },
+      body: { type: 'string', description: 'request body, base64' },
+      offset: { type: 'integer', minimum: 0, description: 'GET /s/<name>: first byte' },
+      length: { type: 'integer', minimum: 1, description: 'GET /s/<name>: bytes to read' },
+      part: { type: 'integer', minimum: 0, description: 'PUT in pieces: this piece (from 0)' },
+      parts: { type: 'integer', minimum: 1, description: 'PUT in pieces: number of pieces' },
+    },
+    required: ['method', 'path'],
+  },
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+};
+async function mcpRequest(env, a) {
+  const method = String(a.method || 'GET').toUpperCase();
+  const path = String(a.path || '');
+  const m = /^\/s\/([^/]+)$/.exec(path);
+  const enc = t => toB64(new TextEncoder().encode(t));
+  // 파일 받기: 조각으로 (GitHub 에 Range 로 그 부분만 달라고 하고, 안 주면 잘라서)
+  if (method === 'GET' && m && FILE.test(m[1])) {
+    const rel = await release(env, false);
+    const asset = rel && (rel.assets || []).find(x => x.name === m[1]);
+    if (!asset) return { status: 404, body: enc('없어요') };
+    const total = Number(asset.size) || 0;
+    const off = Math.max(0, Math.floor(Number(a.offset) || 0));
+    const len = Math.max(1, Math.min(MCP_GET_MAX, Math.floor(Number(a.length) || MCP_GET_MAX)));
+    const type = m[1].endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream';
+    if (off >= total) return { status: 200, type, total, offset: off, body: '' };
+    const end = Math.min(total, off + len) - 1;
+    const r = await fetch(asset.browser_download_url, { headers: { 'User-Agent': UA, Range: 'bytes=' + off + '-' + end } });
+    if (!r.ok) return { status: 502, body: enc('받지 못했어요 (' + r.status + ')') };
+    let buf = new Uint8Array(await r.arrayBuffer());
+    if (r.status !== 206) buf = buf.subarray(off, end + 1);
+    return { status: 200, type, total, offset: off, body: toB64(buf) };
+  }
+  // 파일 올리기: 조각으로. 앞 조각들은 「이름.p번호」로 잠시 올려 두고, 마지막 조각에서 합쳐 올린 뒤 지운다
+  const parts = Math.floor(Number(a.parts) || 1);
+  if (method === 'PUT' && m && parts > 1) {
+    const name = m[1];
+    if (!FILE.test(name)) return { status: 400, body: enc('올릴 수 없는 파일 종류예요') };
+    const part = Math.floor(Number(a.part) || 0);
+    if (parts > MCP_PARTS_MAX || part < 0 || part >= parts) return { status: 400, body: enc('조각 번호가 잘못됐어요') };
+    const chunk = fromB64(a.body);
+    if (!chunk.length) return { status: 400, body: enc('빈 조각이에요') };
+    if (part < parts - 1) {
+      await replaceAsset(env, name + '.p' + part, chunk, 'application/octet-stream');
+      return { status: 200, part, body: '' };
+    }
+    const rel = await release(env, true);
+    const pieces = [];
+    let total = chunk.length;
+    for (let k = 0; k < parts - 1; k++) {
+      const pa = (rel.assets || []).find(x => x.name === name + '.p' + k);
+      if (!pa) return { status: 409, body: enc('앞 조각(' + (k + 1) + '번째)이 없어요. 처음부터 다시 올려 주세요') };
+      total += Number(pa.size) || 0;
+      if (total > MAX) return { status: 413, body: enc('95MB 를 넘어서 올릴 수 없어요') };
+      const r = await fetchAsset(pa);
+      if (!r.ok) return { status: 502, body: enc('앞 조각을 읽지 못했어요 (' + r.status + ')') };
+      pieces.push(new Uint8Array(await r.arrayBuffer()));
+    }
+    pieces.push(chunk);
+    const all = new Uint8Array(pieces.reduce((s, p) => s + p.length, 0));
+    let o = 0; for (const p of pieces) { all.set(p, o); o += p.length; }
+    await replaceAsset(env, name, all, a.contentType || 'application/octet-stream');
+    for (const pa of (rel.assets || []).filter(x => x.name.startsWith(name + '.p') && /^\d+$/.test(x.name.slice(name.length + 2)))) {
+      await gh(env, `/repos/${env.REPO}/releases/assets/${pa.id}`, { method: 'DELETE' });
+    }
+    return { status: 200, size: all.length, body: enc(JSON.stringify({ ok: true, name, size: all.length })) };
+  }
+  // 그 밖(목록·암호 확인·작은 파일 올리기·삭제): HTTP 경로를 그대로 부른다
+  if (!/^\/(list|check|s\/[^/]+)$/.test(path)) return { status: 404, body: enc('없어요') };
+  const headers = {};
+  if (a.auth) headers.Authorization = 'Bearer ' + String(a.auth);
+  if (a.contentType) headers['Content-Type'] = String(a.contentType);
+  const init = { method, headers };
+  if (method !== 'GET' && a.body) init.body = fromB64(a.body);
+  const res = await route(new Request('https://mcp.local' + path, init), env);
+  const out = new Uint8Array(await res.arrayBuffer());
+  return { status: res.status, type: res.headers.get('Content-Type') || '', total: out.length, offset: 0, body: toB64(out) };
+}
+const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+async function mcpOne(msg, env) {
+  if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
+  if (msg.id === undefined || msg.id === null) return null;          // 알림(notifications/…)은 답하지 않음
+  const ok = result => ({ jsonrpc: '2.0', id: msg.id, result });
+  const p = msg.params || {};
+  switch (msg.method) {
+    case 'initialize':
+      return ok({
+        protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'sooho-sound', title: '수호 공유악보', version: '1.0.0' },
+        instructions: 'Shared scores of the sooho Guitar Pro viewer. The viewer page calls the request tool itself.',
+      });
+    case 'ping': return ok({});
+    case 'tools/list': return ok({ tools: [MCP_TOOL] });
+    case 'tools/call': {
+      if (p.name !== 'request') return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Unknown tool: ' + p.name } };
+      try {
+        const out = await mcpRequest(env, p.arguments || {});
+        return ok({ content: [{ type: 'text', text: JSON.stringify(out) }] });
+      } catch (e) {
+        return ok({ content: [{ type: 'text', text: String((e && e.message) || e) }], isError: true });
+      }
+    }
+    default:
+      return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found: ' + msg.method } };
+  }
+}
+async function mcp(request, env) {
+  if (request.method === 'GET') return new Response('Method Not Allowed', { status: 405, headers: { ...CORS, Allow: 'POST' } });
+  if (request.method === 'DELETE') return new Response(null, { status: 204, headers: CORS });
+  if (request.method !== 'POST') return text(405, '허용되지 않은 요청이에요');
+  const body = await request.json().catch(() => undefined);
+  if (body === undefined) return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400);
+  const batch = Array.isArray(body);
+  const outs = [];
+  for (const m of (batch ? body : [body])) { const r = await mcpOne(m, env); if (r) outs.push(r); }
+  if (!outs.length) return new Response(null, { status: 202, headers: CORS });
+  return json(batch ? outs : outs[0]);
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    const path = new URL(request.url).pathname;
     try {
-      if (path === '/list' && request.method === 'GET') return await list(env);
-      if (path === '/pair' && request.method === 'POST') return await pair(request, env);
-      if (path === '/join' && request.method === 'POST') return await join(request, env);
-      if (path === '/claim' && request.method === 'POST') return await claim(request, env);
-      if (path === '/check' && request.method === 'POST') return await check(request, env);
-      const m = /^\/s\/([^/]+)$/.exec(path);
-      if (!m) return text(404, '없어요');
-      const name = m[1];
-      if (request.method === 'GET') {
-        if (!FILE.test(name)) return text(404, '없어요');
-        return await getFile(env, name);
-      }
-      if (request.method === 'PUT') {
-        if (!FILE.test(name)) return text(400, '올릴 수 없는 파일 종류예요');
-        return await putFile(request, env, name);
-      }
-      if (request.method === 'DELETE') {
-        if (!ID.test(name)) return text(400, '잘못된 주소예요');
-        return await deleteWork(request, env, name);
-      }
-      return text(405, '허용되지 않은 요청이에요');
+      if (new URL(request.url).pathname === '/mcp') return await mcp(request, env);
+      return await route(request, env);
     } catch (e) {
       return text(500, String((e && e.message) || e));
     }

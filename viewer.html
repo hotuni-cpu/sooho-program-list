@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-04 22:31">
+  <meta name="sooho-upgrade" content="2026-12-04 22:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9432,6 +9432,96 @@ const GPV_BOOST = (() => {
   const SOUND_HOST = 'https://sooho-sound.hotuni.workers.dev';   // Cloudflare Worker 주소 (비우면 기능 꺼짐)
   const SOUND_MAX = 95 * 1024 * 1024;
   const soundOn = () => !!SOUND_HOST && localStorage.getItem('gpv.soundShare') !== '0';
+  /* ---------- Claude 안에서 공유 서버 쓰기 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더를 쓸 수 있게 하자」) ----------
+     claude.ai 의 아티팩트는 보안 규칙으로 바깥 서버(SOUND_HOST)에 직접 접속하지 못한다. 그래서 공유 서버를 Claude 커넥터(MCP)로도 열어 두고
+     (worker/sound-worker.js 의 /mcp, 도구 이름 request), 직접 접속이 막히면 그 커넥터로 같은 요청을 보낸다.
+     수호가 claude.ai 「설정 → 커넥터 → 맞춤 커넥터 추가」에 이름 sooho-sound, 주소 SOUND_HOST + '/mcp' 를 한 번 넣어 두면 된다.
+     큰 파일은 조각으로 받고(offset·length) 조각으로 올린다(part·parts). GitHub 주소에서는 지금처럼 바로 접속한다. */
+  const SH_MCP = 'sooho-sound', SH_MCP_TOOL = 'request', SH_MCP_URL = SOUND_HOST + '/mcp';
+  const shInClaude = () => !!(window.claude && typeof window.claude.use === 'function');
+  let shViaMcp = null;   // null = 아직 모름, true = 커넥터로, false = 바로 접속
+  function shB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function shUnB64(b) { const s = atob(String(b || '')); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function shConnErr(e) {
+    const c = e && e.code, er = new Error('');
+    er.shConn = true; er.code = c;
+    if (c === 'server_not_connected' || c === 'server_not_found' || c === 'selection_required')
+      er.message = 'Claude 안에서 공유악보를 쓰려면 커넥터를 한 번 추가해야 해요: claude.ai 「설정 → 커넥터 → 맞춤 커넥터 추가」에서 이름 「' + SH_MCP + '」, 주소 「' + SH_MCP_URL + '」';
+    else if (c === 'not_in_manifest' || c === 'approval_required' || c === 'consent_required')
+      er.message = '공유악보 커넥터(' + SH_MCP + ') 사용을 허락해 주세요. 다시 누르면 허락 창이 떠요.';
+    else if (c === 'needs_reauth') er.message = 'claude.ai 「설정 → 커넥터」에서 「' + SH_MCP + '」를 다시 연결해 주세요.';
+    else if (c === 'not_granted' || c === 'capability_disabled' || c === 'capability_removed') er.message = '이 화면에서는 커넥터를 쓸 수 없어요. 프로그램 리스트를 새로 열어 주세요.';
+    else er.message = '공유 서버 커넥터가 답하지 않았어요' + (e && e.message ? ' (' + String(e.message).slice(0, 120) + ')' : '') + '. 잠시 뒤 다시 해 보세요.';
+    return er;
+  }
+  let shMcpNs = null;
+  async function shMcpCall(args) {
+    if (!shMcpNs) shMcpNs = window.__gpvShTestMcp || await window.claude.use('mcp');   // __gpvShTestMcp: 시험에서 가짜 커넥터를 넣는 자리
+    if (!shMcpNs) throw shConnErr({ code: 'not_granted' });
+    let r;
+    try { r = await shMcpNs.callTool(SH_MCP, SH_MCP_TOOL, args, { cache: false }); } catch (e) { throw shConnErr(e); }
+    const p = r && r.payload;
+    if (!p || typeof p !== 'object' || typeof p.status !== 'number') { const er = new Error('커넥터 응답이 잘렸어요'); er.cut = true; throw er; }
+    return p;
+  }
+  async function shBodyBytes(b) {
+    if (b == null) return null;
+    if (typeof b === 'string') return new TextEncoder().encode(b);
+    if (b instanceof Uint8Array) return b;
+    if (b instanceof ArrayBuffer) return new Uint8Array(b);
+    if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    if (b instanceof Blob) return new Uint8Array(await b.arrayBuffer());
+    return new TextEncoder().encode(String(b));
+  }
+  let shGetChunk = 512 * 1024;            // 한 번에 받는 크기 (응답이 잘리면 줄임)
+  const SH_PUT_CHUNK = 512 * 1024;        // 한 번에 올리는 크기 (커넥터 입력 1MB 한도 안쪽, base64 로 1.33배)
+  function shProg(done, total, up) { try { if (total > SH_PUT_CHUNK && window.__gpvShProgress) window.__gpvShProgress(done, total, up); } catch (e) { /* 무시 */ } }
+  async function shMcpFetch(url, init) {
+    const u = new URL(url), path = u.pathname, method = String(init.method || 'GET').toUpperCase();
+    const h = new Headers(init.headers || {}), auth = (h.get('Authorization') || '').replace(/^Bearer\s+/i, ''), ct = h.get('Content-Type') || '';
+    const base = { method, path }; if (auth) base.auth = auth; if (ct) base.contentType = ct;
+    if (method === 'GET' && /^\/s\//.test(path)) {
+      const parts = []; let off = 0, total = null, type = '';
+      for (;;) {
+        let p;
+        try { p = await shMcpCall(Object.assign({}, base, { offset: off, length: shGetChunk })); }
+        catch (e) { if ((e.cut || (e.shConn && /^(upstream_error|bad_request|server_unavailable)$/.test(e.code || ''))) && shGetChunk > 64 * 1024) { shGetChunk = shGetChunk >> 1; continue; } throw e; }
+        if (p.status !== 200) return new Response(shUnB64(p.body), { status: p.status });
+        total = p.total || 0; type = p.type || type;
+        const b = shUnB64(p.body); parts.push(b); off += b.length; shProg(off, total, false);
+        if (!b.length || off >= total) break;
+      }
+      return new Response(new Blob(parts), { status: 200, headers: { 'Content-Type': type || 'application/octet-stream' } });
+    }
+    const body = method === 'GET' ? null : await shBodyBytes(init.body);
+    if (method === 'PUT' && body && body.length > SH_PUT_CHUNK) {
+      const n = Math.ceil(body.length / SH_PUT_CHUNK); let p = null;
+      for (let k = 0; k < n; k++) {
+        p = await shMcpCall(Object.assign({}, base, { body: shB64(body.subarray(k * SH_PUT_CHUNK, (k + 1) * SH_PUT_CHUNK)), part: k, parts: n }));
+        if (p.status !== 200) return new Response(shUnB64(p.body), { status: p.status });
+        shProg(Math.min(body.length, (k + 1) * SH_PUT_CHUNK), body.length, true);
+      }
+      return new Response(shUnB64(p.body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    if (body) base.body = shB64(body);
+    const p = await shMcpCall(base);
+    return new Response(shUnB64(p.body), { status: p.status, headers: { 'Content-Type': p.type || 'application/octet-stream' } });
+  }
+  // 공유 서버로 가는 요청만 가로챈다. 처음 한 번 바로 접속해 보고, 막히면(Claude 안) 그때부터 커넥터로
+  if (SOUND_HOST && !window.__gpvShFetch) {
+    const realFetch = window.fetch.bind(window);
+    window.__gpvShFetch = true;
+    window.fetch = async function (input, init) {
+      const url = typeof input === 'string' ? input : (input && input.url) || String(input || '');
+      if (url.indexOf(SOUND_HOST + '/') !== 0 || shViaMcp === false || !shInClaude()) return realFetch(input, init);
+      if (shViaMcp === null) {
+        try { const r = await realFetch(input, init); shViaMcp = false; return r; }
+        catch (e) { shViaMcp = true; }
+      }
+      return shMcpFetch(url, init || {});
+    };
+  }
+  window.__gpvShNet = { viaMcp: () => shViaMcp === true, inClaude: shInClaude, mcpUrl: SH_MCP_URL, mcpName: SH_MCP };
   let soundTimer = 0, soundNext = null, soundAudio = false;
   async function auxHash(key) {
     const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(key)));
@@ -9459,6 +9549,7 @@ const GPV_BOOST = (() => {
   async function soundRun() {
     const job = soundNext, withAudio = soundAudio; soundNext = null; soundAudio = false;
     if (!job || !job.sync) return;
+    if (shInClaude()) return;   // Claude 안: 계정 저장(songCloudSave)이 맡음. 공유는 「공유악보 → 올리기」로
     try {
       const h = await auxHash(job.key);
       if (withAudio) {
@@ -9473,7 +9564,7 @@ const GPV_BOOST = (() => {
   }
   // 서버에 올라간 소리 받기: 악보의 열쇠(auxKey)로 찾는다. 없거나 꺼져 있으면 null
   async function soundFetch(key) {
-    if (!soundOn()) return null;
+    if (!soundOn() || shInClaude()) return null;
     const h = await auxHash(key);
     const rj = await fetch(SOUND_HOST + '/s/' + h + '.json');
     if (!rj.ok) return null;
@@ -13708,8 +13799,29 @@ window.gpvOpts = {
         });
       }));
     }).then(function (all) { items = all || []; render(); })
-      .catch(function () { loaded = false; say('목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.', true); });
+      .catch(function (er) { loaded = false; say(er && er.shConn ? er.message : '목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.', true); });
   }
+  // 음원 미리 듣기. Claude 안(커넥터로 주고받을 때)은 주소로 바로 못 들으므로 「▶ 음원 듣기」를 누르면 받아서 튼다
+  function audioEl(it) {
+    var net = window.__gpvShNet;
+    if (!(net && net.viaMcp())) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST() + '/s/' + it.id + '.audio'; au.style.width = '100%'; return au; }
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = '▶ 음원 듣기';
+    b.addEventListener('click', function () {
+      if (b.disabled) return; b.disabled = true; b.textContent = '음원을 받는 중…';
+      fetch(HOST() + '/s/' + it.id + '.audio').then(function (r) { if (!r.ok) throw new Error('받지 못했어요 (' + r.status + ')'); return r.blob(); }).then(function (bl) {
+        var au = document.createElement('audio'); au.controls = true; au.src = URL.createObjectURL(bl); au.style.width = '100%';
+        b.replaceWith(au); au.play().catch(function () { /* 무시 */ });
+      }).catch(function (er) { b.disabled = false; b.textContent = '▶ 음원 듣기'; say((er && er.message) || String(er), true); });
+    });
+    return b;
+  }
+  // 큰 파일을 조각으로 주고받을 때 진행 정도 (Claude 안)
+  window.__gpvShProgress = function (done, total, up) {
+    var pct = ' (' + Math.min(100, Math.floor(done * 100 / Math.max(1, total))) + '%)', re = / \(\d+%\)$/;
+    var bz = document.getElementById('busy'), bt = document.getElementById('busyText');
+    if (bz && !bz.hidden && bt) bt.textContent = bt.textContent.replace(re, '') + pct;
+    else if (!panel.hidden && msg.textContent) msg.textContent = msg.textContent.replace(re, '') + pct;
+  };
   function folderTitle(id) { var f = items.filter(function (x) { return x.id === id; })[0]; return f ? f.title : ''; }
   function render() {
     list.replaceChildren();
@@ -13737,7 +13849,7 @@ window.gpvOpts = {
         ob.addEventListener('click', function () { if (SH()) { show(false); SH().open(it); } }); acts.appendChild(ob); }
       if (admin) { acts.appendChild(renBtn(it, card)); acts.appendChild(delBtn(it)); }
       if (acts.children.length) card.appendChild(acts);
-      if (it.hasAudio) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST() + '/s/' + it.id + '.audio'; au.style.width = '100%'; card.appendChild(au); }
+      if (it.hasAudio) card.appendChild(audioEl(it));
       list.appendChild(card);
     });
     if (note) { say(note); note = ''; } else if (!folders.length && !scores.length) say(cur ? '이 폴더는 비어 있어요. 「⬆ 올리기」로 지금 악보를 올려 보세요.' : '아직 올린 공유 악보가 없어요.'); else say('');
@@ -13752,7 +13864,7 @@ window.gpvOpts = {
         if (d && (d.role === 'admin' || d.role === 'member')) { unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); }
         else { $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
-      .catch(function () { $('shPwMsg').textContent = '공유 서버에 접속하지 못했어요. Claude 안에서는 공유악보를 쓸 수 없어요 — GitHub 주소의 프로그램에서 열어 주세요.'; });
+      .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : '공유 서버에 접속하지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.'; });
   });
   // 🗑 삭제: 한 번 누르면 「정말 삭제?」, 3초 안에 한 번 더 누르면 지운다. 폴더는 안에 든 폴더·곡까지 모두
   function delBtn(x) {

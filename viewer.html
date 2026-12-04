@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 06:18">
+  <meta name="sooho-upgrade" content="2026-12-05 06:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3300,7 +3300,7 @@ const GPV_BOOST = (() => {
       if (tick >= end && S.repeatAll && !R) { clockAnchor(es[0].start); tick = es[0].start; }   // 전체 반복: 처음으로
       if (tick >= end) { S.lastTick = end - 1; silentStop(); scheduleReturnToStart(); return; }
       S.lastTick = tick;
-      if (now - CLK.lastDraw > (GPV_LITE ? 50 : 33)) { CLK.lastDraw = now; followPlayback(tick); }
+      if (now - CLK.lastDraw > (GPV_LITE ? 50 : 33)) { CLK.lastDraw = now; followPlayback(tick); } else cursorFast(tick);
       CLK.raf = requestAnimationFrame(clockTick);
       return;
     }
@@ -3319,7 +3319,7 @@ const GPV_BOOST = (() => {
     if (tick >= end) tick = end - 1;
     S.lastTick = tick;
     // 화면은 초당 30번까지만 고친다 (느린 태블릿 배려). 블루투스 지연만큼 늦은 자리를 그린다.
-    if (now - CLK.lastDraw > (GPV_LITE ? 50 : 33)) { CLK.lastDraw = now; followPlayback(btClockTick(map, ms, tick)); }
+    if (now - CLK.lastDraw > (GPV_LITE ? 50 : 33)) { CLK.lastDraw = now; followPlayback(btClockTick(map, ms, tick)); } else cursorFast(btClockTick(map, ms, tick));
     // 소리가 늦으면 지금 시각의 자리로 건너뛴다
     const bar = es[Core.findEntry(es, tick)].index;
     const barChanged = bar !== CLK.lastBar;
@@ -8152,12 +8152,13 @@ const GPV_BOOST = (() => {
     if (!bb) { if (bar) bar.hidden = true; if (beat) beat.hidden = true; return; }
     if (!bar) { bar = document.createElement('div'); bar.className = 'curbar'; ovl.appendChild(bar); }
     if (!beat) { beat = document.createElement('div'); beat.className = 'curbeat'; ovl.appendChild(beat); }
-    bar.hidden = false; beat.hidden = false;
+    if (bar.hidden) bar.hidden = false; if (beat.hidden) beat.hidden = false;
     const idle = !S.playing;
-    bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle);
-    Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' });
+    if (bar.classList.contains('idle') !== idle) { bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle); }
+    { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k) { bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' }); } }   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
     // 박자 선: 지금 박의 음표 자리에서 다음 박으로 흘러간다
     const list = S.beats && S.beats.get(e.index) || [];
+    CUR.c = { s: e.start, e: e.end, sy, bb, list, beat };   // 빠른 길(cursorFast)이 같은 마디 안에서는 이것만으로 박자 선을 옮긴다
     const rel = tick - e.start;
     let x = bb.x + 4;
     if (list.length) {
@@ -8171,13 +8172,29 @@ const GPV_BOOST = (() => {
     beat.style.left = '0px';
     /* 줄이 바뀌거나 왼쪽으로 돌아갈 때(다음 줄 처음·반복 처음)는 미끄러지지 않고 바로 옮긴다 — 0.09초 움직임 효과 때문에 오른쪽 끝에서 왼쪽으로 쓸고 지나갔다
        (2026-12-05 수호: 「빨간 커서가 오른쪽으로 사라지고 왼쪽에서 나타나야 하는데 지금 오른쪽에서 왼쪽으로 이동했다가 다시 흐르네」) */
-    const px = +beat.dataset.x, py = +beat.dataset.y, jump = !(px === px) || sy.y !== py || x < px - 2;
+    const px = +beat.dataset.x, py = +beat.dataset.y, jump = !(px === px) || sy.y !== py || x < px - 2, run = CLK.active && S.playing;
     beat.dataset.x = x.toFixed(1); beat.dataset.y = sy.y;
-    if (jump) beat.style.transition = 'none';
+    if (run) { if (beat.style.transition !== 'none') beat.style.transition = 'none'; }   // 시계로 매 화면마다 옮길 때는 움직임 효과를 끔 — 효과가 매번 다시 시작돼 떨렸다
+    else if (jump) beat.style.transition = 'none';
     beat.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + sy.y + 'px,0)';
-    if (jump) { void beat.offsetWidth; beat.style.transition = ''; }
-    beat.style.height = sy.h + 'px';
-    beat.style.top = '0px';
+    if (!run && jump) { void beat.offsetWidth; beat.style.transition = ''; }
+    else if (!run && beat.style.transition === 'none') beat.style.transition = '';
+    { const h = sy.h + 'px'; if (beat.style.height !== h) beat.style.height = h; } if (beat.style.top !== '0px') beat.style.top = '0px';
+  }
+  /* 빨간(주황) 박자 선 부드럽게 (2026-12-05 수호: 「저사양 태블릿에서 빨간 바가 너무 떨리면서 가네, 끊김 있어」)
+     예전: 화면을 초당 30번(느린 기기 20번)만 고치면서 그때마다 마디 찾기·마디 칸·글자·진행 막대까지 모두 다시 → 느린 태블릿에서 띄엄띄엄 + 0.09초 움직임 효과가 매번 다시 시작돼 떨림.
+     이제: 박자 선은 매 화면(requestAnimationFrame)마다 같은 마디 안이면 x 만 계산해 transform 하나만 바꾼다(화면 다시 계산 없음).
+     마디가 바뀔 때만 drawCursor 로 칸을 다시 잡고, 페이지·글자·진행 막대는 지금처럼 띄엄띄엄 */
+  const CUR = { c: null };
+  function cursorFast(tick) {
+    const c = CUR.c; if (!c || tick < c.s || tick >= c.e || !c.beat || !c.beat.isConnected) { drawCursor(tick); return; }
+    const rel = tick - c.s, list = c.list, bb = c.bb; let x = bb.x + 4;
+    if (list.length) { let i = 0; while (i + 1 < list.length && list[i + 1].start <= rel) i++;
+      const a = list[i], nx = list[i + 1], endX = nx ? nx.x : bb.x + bb.w - 4, endT = nx ? nx.start : Math.max(a.start + 1, c.e - c.s);
+      x = a.x + (endX - a.x) * clamp((rel - a.start) / Math.max(1, endT - a.start), 0, 1); }
+    const xs = x.toFixed(1); if (c.beat.dataset.x === xs) return;
+    c.beat.dataset.x = xs; if (c.beat.style.transition !== 'none') c.beat.style.transition = 'none';
+    c.beat.style.transform = 'translate3d(' + xs + 'px,' + c.sy.y + 'px,0)';
   }
 
   /* 반복 구간 (파란 형광펜) */
@@ -8523,7 +8540,7 @@ const GPV_BOOST = (() => {
     if (!es.length || !total) { el.playhead.style.left = '0%'; return; }
     const e = es[Core.findEntry(es, tick)];
     const frac = e.end > e.start ? clamp((tick - e.start) / (e.end - e.start), 0, 1) : 0;
-    el.playhead.style.left = (((e.index + frac) / total) * 100).toFixed(3) + '%';
+    const pc = (((e.index + frac) / total) * 100).toFixed(2) + '%'; if (el.playhead.style.left !== pc) el.playhead.style.left = pc;
   }
 
   function updateTransportText() {
@@ -8531,8 +8548,9 @@ const GPV_BOOST = (() => {
     const total = S.score ? S.score.masterBars.length : 0;
     let bar = 1;
     if (es.length) bar = es[Core.findEntry(es, S.lastTick)].index + 1;
-    el.posBar.textContent = '마디 ' + bar + ' / ' + total;
-    el.posTime.textContent = Core.formatTime(S.curTime) + ' / ' + Core.formatTime(S.endTime);
+    const t1 = '마디 ' + bar + ' / ' + total, t2 = Core.formatTime(S.curTime) + ' / ' + Core.formatTime(S.endTime);
+    if (el.posBar.textContent !== t1) el.posBar.textContent = t1;   // 바뀔 때만 (같은 글자를 다시 넣어도 화면 계산이 생김)
+    if (el.posTime.textContent !== t2) el.posTime.textContent = t2;
   }
 
   /* ---------- navigation ---------- */

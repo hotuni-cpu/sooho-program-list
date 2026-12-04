@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 01:22">
+  <meta name="sooho-upgrade" content="2026-12-05 01:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2703,32 +2703,46 @@ const GPV_BOOST = (() => {
     b.setAttribute('aria-pressed', String(!!ENS.on));
     if (!ENS.on) { t.textContent = '합주'; b.title = b.title.split('\n')[0]; return; }
     const r = BAND.room; let n = 0, st = '';
-    if (!r) st = BAND.dead ? '다른 태블릿과 연결할 수 없어요 (이 태블릿만)' : '연결하는 중…';
+    if (!r) st = !inClaudeBand() ? (NT.es && NT.es.readyState === 1 ? '알림 서버로 연결됨' + (NT.lags.length ? ' · 전달 약 ' + Math.round(lagOf(NT.lags, 0) * 1000) + 'ms' : '') : '알림 서버에 연결하는 중…') : BAND.dead ? '공유 서버로만 연결' : '연결하는 중…';
     else if (!r.connected()) st = '연결이 끊겼어요 — 다시 잇는 중';
     else { try { r.peers().forEach(pe => { if (pe.presence && pe.presence.band === 1) n++; }); } catch (e) { /* 무시 */ } st = '합주 모드 태블릿 ' + Math.max(1, n) + '대' + (BAND.lags.length ? ' · 전달 약 ' + Math.round(bandLag() * 1000) + 'ms' : ''); }
     t.textContent = '합주' + (n > 1 ? ' ' + n : '');
     b.title = b.title.split('\n')[0] + '\n' + st;
   }
   function bandPing() {
-    if (!BAND.on || !BAND.room) return;
+    if (!BAND.room) return;
     const id = Math.random().toString(36).slice(2, 10); BAND.pend[id] = performance.now();
     BAND.room.emit('band.ping', { id }).catch(() => { /* 무시 */ }); setTimeout(() => { delete BAND.pend[id]; }, 5000);
   }
   function bandErr(e) { BAND.dead = (e && e.code) || 'error'; bandInfo(); }
+  /* 합주 버튼을 안 누른 기기도 듣고 있다가, 같은 곡을 합주로 시작하면 저절로 합주 모드를 켜고 따라감
+     (2026-12-05 수호: PC 에서 합주로 시작했는데 핸드폰이 안 따라옴 — 핸드폰은 합주 버튼을 안 눌렀을 가능성. 물음에 답이 없어 자동으로 따라가게 정함) */
+  async function bandRoom() {
+    if (BAND.room) return BAND.room;
+    if (BAND.getting) return BAND.getting;
+    BAND.getting = (async () => {
+      let r = null; try { r = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { r = null; }
+      if (r && !BAND.room) {
+        BAND.room = r;
+        r.on('band.ping', m => { if (!m || !m.sameTab || !m.data) return; const t = BAND.pend[m.data.id]; if (t == null) return; delete BAND.pend[m.data.id];
+          BAND.lags.push(performance.now() - t); if (BAND.lags.length > 9) BAND.lags.shift(); bandInfo(); }, bandErr);
+        r.on('band.go', m => { if (m && !m.sameTab) bandRecv(m.data, 'room'); }, bandErr);
+        r.onPeers(() => bandInfo(), bandErr); r.onConnection(() => bandInfo(), bandErr);
+        [1000, 1500, 2200].forEach(d => setTimeout(bandPing, d));   // 합주 버튼을 안 눌러도 전달 시간은 미리 재 둠(따라갈 때 씀)
+      }
+      BAND.getting = null; return BAND.room;
+    })();
+    return BAND.getting;
+  }
   async function bandSet(on) {
     BAND.on = !!on;
     clearInterval(BAND.pingT); BAND.pingT = 0;
     if (BAND.room) BAND.room.presence({ band: on ? 1 : null }).catch(() => { /* 무시 */ });
     bandInfo(); if (!on) return;
     if (!BAND.room) {
-      let r = null; try { r = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { r = null; }
+      const r = await bandRoom();
       if (!BAND.on) return;
-      if (!r) { BAND.on = false; BAND.dead = 'none'; bandInfo(); toast('다른 태블릿과 같이 시작하는 것은 Claude 앱 안의 프로그램 리스트에서만 돼요 (이 태블릿은 합주 모드로 혼자 시작)', 4500); return; }
-      BAND.room = r;
-      r.on('band.ping', m => { if (!m || !m.sameTab || !m.data) return; const t = BAND.pend[m.data.id]; if (t == null) return; delete BAND.pend[m.data.id];
-        BAND.lags.push(performance.now() - t); if (BAND.lags.length > 9) BAND.lags.shift(); bandInfo(); }, bandErr);
-      r.on('band.go', bandGo, bandErr);
-      r.onPeers(() => bandInfo(), bandErr); r.onConnection(() => bandInfo(), bandErr);
+      if (!r) { BAND.dead = 'none'; bandInfo(); return; }   // GitHub 버전: room 없이 알림 서버(ntfy)로
       r.presence({ band: 1 }).catch(() => { /* 무시 */ });
     }
     [0, 400, 900, 1600].forEach(d => setTimeout(bandPing, d)); BAND.pingT = setInterval(bandPing, 5000);
@@ -2739,11 +2753,11 @@ const GPV_BOOST = (() => {
     clearTimeout(BAND.timer); BAND.timer = 0;
     if (CLK.silent) silentStop(); else if (S.playing) { try { S.api.pause(); } catch (e) { /* 무시 */ } }
   }
-  function ensSet(on) {
+  function ensSet(on, quiet) {
     ENS.on = !!on;
-    if (on) { ensStop(); metCtx(); toast('🥁 합주 모드: 마디를 누르면 스틱 4번 치고, 합주 모드를 켠 태블릿 모두 그 마디부터 같이 시작해요. 기기 소리도 최대로 올려 주세요.', 6000); }
+    if (on) { ensStop(); metCtx(); if (!quiet) toast('🥁 합주 모드: 마디를 누르면 스틱 4번 치고, 합주 모드를 켠 태블릿 모두 그 마디부터 같이 시작해요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); toast('합주 모드를 껐어요', 1800); }
-    bandSet(on); bandInfo();
+    bandSet(on); if (on) { ntStart(); mcLoop(); } bandInfo();
   }
   // 합주 모드에서 시작: 전체 화면, 스틱 4번(가장 크게), 다른 태블릿에 알림, 첫 박에 커서만 출발
   function ensLead(tick) {
@@ -2759,41 +2773,107 @@ const GPV_BOOST = (() => {
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
     const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
     MET.counting = true; MET.ciNodes = [];
-    if (ctx) for (let k = 0; k < num; k++) playVoice(ctx, MET.out, ctx.currentTime + lead + k * beat, k === 0, ENS.vol, 'stick', MET.ciNodes);
+    /* 시작음 「딱/딱딱/딱/딱」(2026-12-05 수호) — 박마다 한 묶음, 둘째 박만 8분음표 두 번. 3/4 면 딱/딱딱/딱 */
+    const hits = []; for (let k = 0; k < num; k++) { hits.push(k); if (k === 1) hits.push(1.5); }
+    if (ctx) hits.forEach(h => playVoice(ctx, MET.out, ctx.currentTime + lead + h * beat, h === 0, ENS.vol, 'stick', MET.ciNodes));
     bandSend(tick, e.index, dt, beat, den);
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
     MET.ciTimer = setTimeout(() => { MET.counting = false; MET.ciNodes = []; silentStart(tick); }, dt * 1000);
   }
-  // 카운트인을 시작한 태블릿: 다른 태블릿에 알림
-  function bandSend(tick, bar, dt, beat, den) {
-    if (!BAND.on || !BAND.room || !S.score) return;
-    BAND.room.emit('band.go', { k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: Math.round(dt * 1000) / 1000, beat: Math.round(beat * 10000) / 10000, den, lag: Math.round(bandLag() * 1000) / 1000 })
-.catch(e => { if (e && e.code === 'not_permitted') toast('이 계정은 「같이 시작」을 보낼 수 없어요 (받기만 돼요)', 4000); });
+  /* ---------- GitHub 버전·섞인 기기 (2026-12-05 수호: 「깃허브 버전에서도 클로드 버전에서도 둘 다 돼야 해, 다른 악보를 보고 있더라도 돼야 해 — 개인적인 악보 선호가 있을 수 있어」
+     「합주 버전에서는 다른 빠르기로 세팅이 되어 있다고 해도 리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)
+     GitHub 버전은 room 이 없다 → 공개 알림 서버 ntfy.sh 의 주제 하나(BAND_TOPIC)로 브라우저에서 바로 주고받는다(보내기 POST, 받기 EventSource).
+     Claude 버전은 ntfy 에 직접 못 닿아서(바깥 주소 막힘) 공유 서버(sooho-sound)를 커넥터로 거친다: 보내기 /band/send, 받기 /band/wait(최대 15초 기다림, 합주 모드일 때만).
+     Claude 끼리는 room 이 가장 빠르고 정확해서 그것도 같이 보냄. 같은 신호가 여러 길로 오면 id 로 한 번만.
+     길마다 전달 시간을 따로 잰다: room·ntfy = 내가 보낸 신호가 나에게 돌아오는 시간의 반, 공유 서버 = 커넥터 왕복의 반.
+     다른 악보(파일)를 보고 있으면 같은 마디 번호부터, 빠르기는 시작한 사람의 박 길이를 따름(자기 악보 빠르기를 그만큼 바꿈). */
+  const BAND_TOPIC = 'sooho-gpv-hapju-k7m2x9';
+  const NT = { es: null, lags: [], pend: {}, base: window.__gpvNtfyBase || 'https://ntfy.sh/' };
+  const MC = { run: false, lags: [], since: '' };
+  const BAND_SEEN = new Set();
+  const inClaudeBand = () => !!(window.claude && typeof window.claude.use === 'function') && !window.__gpvNtfyBase;   // __gpvNtfyBase: 시험에서 GitHub 버전 흉내
+  const r3 = v => Math.round(v * 1000) / 1000;
+  function lagOf(a, def) { const b = a.slice().sort((x, y) => x - y); return b.length ? Math.min(b[b.length >> 1] / 2000, 1.5) : def; }
+  function bandSeen(id) { if (BAND_SEEN.has(id)) return true; BAND_SEEN.add(id); if (BAND_SEEN.size > 300) BAND_SEEN.delete(BAND_SEEN.values().next().value); return false; }
+  function ntStart() {
+    if (NT.es || inClaudeBand() || typeof EventSource !== 'function') return;
+    try {
+      const es = new EventSource(NT.base + BAND_TOPIC + '/sse');
+      es.onmessage = ev => { const rt = performance.now(); let o, d; try { o = JSON.parse(ev.data); } catch (e) { return; } if (!o || o.event !== 'message') return; try { d = JSON.parse(o.message); } catch (e) { return; } bandRecv(d, 'nt', rt); };
+      es.onopen = () => { [300, 1000, 1800].forEach(t => setTimeout(ntPing, t)); bandInfo(); };
+      NT.es = es;
+    } catch (e) { /* 무시 */ }
   }
-  // 다른 태블릿이 카운트인을 시작함: 같은 자리로 옮겨 그 첫 박에 재생
-  function bandGo(m) {
-    const rt = performance.now();
-    if (!BAND.on || !ENS.on || !m || m.sameTab || !m.data || typeof m.data !== 'object') return;
-    const d = m.data, num = v => typeof v === 'number' && isFinite(v);
-    if (!num(d.tick) || !num(d.dt) || !num(d.beat) || d.dt < 0 || d.dt > 15 || d.beat <= 0.05 || d.beat > 3) return;
+  function ntPost(d) { try { fetch(NT.base + BAND_TOPIC, { method: 'POST', body: JSON.stringify(d) }).catch(() => { /* 무시 */ }); } catch (e) { /* 무시 */ } }
+  function ntPing() { const id = 'p' + Math.random().toString(36).slice(2, 10); NT.pend[id] = performance.now(); ntPost({ t: 'ping', id }); setTimeout(() => { delete NT.pend[id]; }, 8000); }
+  async function mcTime() { for (let k = 0; k < 3; k++) { const t0 = performance.now(); try { const r = await fetch(SOUND_HOST + '/band/time'); if (!r.ok) return; await r.text(); MC.lags.push(performance.now() - t0); if (MC.lags.length > 7) MC.lags.shift(); } catch (e) { return; } } bandInfo(); }
+  async function mcLoop() {
+    if (MC.run || !inClaudeBand() || !SOUND_HOST) return; MC.run = true;
+    await mcTime();
+    let fails = 0;
+    while (ENS.on) {
+      try {
+        const r = await fetch(SOUND_HOST + '/band/wait?since=' + encodeURIComponent(MC.since || ''));
+        const rt = performance.now();
+        if (!r.ok) throw new Error(String(r.status));
+        const j = await r.json(); fails = 0; MC.ok = true;
+        if (j && typeof j.last === 'string') MC.since = j.last;
+        (Array.isArray(j && j.msgs) ? j.msgs : []).forEach(d => bandRecv(d, 'mc', rt));
+      } catch (e) { fails++; MC.ok = false; await new Promise(res => setTimeout(res, Math.min(15000, 1500 * fails))); }
+    }
+    MC.run = false;
+  }
+  // 카운트인을 시작한 기기: 다른 기기에 알림 (가는 길마다 그 길의 전달 시간을 함께)
+  function bandSend(tick, bar, dt, beat, den) {
+    if (!S.score) return;
+    const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); bandSeen(id);
+    const base = { t: 'go', id, k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den };
+    if (BAND.room) BAND.room.emit('band.go', Object.assign({}, base, { lag: r3(bandLag()) })).catch(e => { if (e && e.code === 'not_permitted') toast('이 계정은 Claude 통로로는 「같이 시작」을 보낼 수 없어요', 4000); });
+    if (!inClaudeBand()) ntPost(Object.assign({}, base, { lag: r3(lagOf(NT.lags, 0.15)) }));
+    else if (SOUND_HOST) { const t0 = performance.now(); fetch(SOUND_HOST + '/band/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, base, { lag: r3(lagOf(MC.lags, 0.4)) })) })
+      .then(r => { if (r.ok) { MC.lags.push(performance.now() - t0); if (MC.lags.length > 7) MC.lags.shift(); } }).catch(() => { /* 무시 */ }); }
+  }
+  // 신호 받기 (room·ntfy·공유 서버 어느 길이든)
+  function bandRecv(d, src, rt0) {
+    const rt = rt0 || performance.now();
+    if (!d || typeof d !== 'object' || typeof d.id !== 'string' || d.id.length > 40) return;
+    if (d.t === 'ping') { if (src === 'nt' && NT.pend[d.id] != null) { NT.lags.push(rt - NT.pend[d.id]); delete NT.pend[d.id]; if (NT.lags.length > 9) NT.lags.shift(); bandInfo(); } return; }
+    if (d.t !== 'go' || bandSeen(d.id)) return;
+    const down = src === 'room' ? bandLag() : src === 'nt' ? lagOf(NT.lags, 0.15) : lagOf(MC.lags, 0.4);
+    bandFollow(d, rt, down);
+  }
+  // 다른 기기가 카운트인을 시작함: 그 마디로 옮겨, 시작한 사람의 빠르기로, 그 첫 박에 커서 출발
+  function bandFollow(d, rt, down) {
+    const num = v => typeof v === 'number' && isFinite(v);
+    if (!num(d.dt) || !num(d.beat) || !num(d.bar) || d.dt < 0 || d.dt > 15 || d.beat <= 0.05 || d.beat > 3) return;
     if (!S.score || S.mode === 'doc') return;
     if (rt - BAND.lastGo < 300) return; BAND.lastGo = rt;
-    if (d.k !== bandKey()) { toast('👥 다른 태블릿이 다른 곡을 시작했어요. 같은 곡을 열어 두세요', 4000); return; }
     const es = entries(); if (!es.length) return;
-    let tick = Math.max(es[0].start, Math.min(d.tick, es[es.length - 1].end - 1));
+    // 같은 악보면 그 자리 그대로, 다른 악보면 같은 마디 번호(그 마디가 없으면 알림)
+    let tick;
+    if (d.k === bandKey() && num(d.tick)) tick = Math.max(es[0].start, Math.min(d.tick, es[es.length - 1].end - 1));
+    else { const bi = Math.round(d.bar) - 1; const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, S.lastTick) : -1;
+      if (j < 0) { toast('🥁 다른 기기가 ' + Math.round(d.bar) + '마디부터 시작했는데, 이 악보에는 그 마디가 없어요', 4000); return; }
+      tick = es[j].start; }
+    if (!ENS.on) { ensSet(true, true); toast('🥁 다른 기기가 합주로 시작해서 합주 모드를 켰어요', 3000); }
     ensStop();
     if (S.fsImmersive) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)
-    const wait = d.dt - (num(d.lag) ? Math.max(0, Math.min(0.5, d.lag)) : 0.08) - bandLag();   // 받은 때부터 첫 박까지(초)
-    const den = num(d.den) && d.den > 0 ? d.den : 4;
+    // 빠르기: 시작한 사람의 4분음표 길이에 맞춤 (2026-12-05 수호: 「리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)
+    const dL = num(d.den) && d.den > 0 ? d.den : 4, qL = d.beat * dL / 4;   // 시작한 사람의 4분음표 길이(초)
+    try { const e = es[Core.findEntry(es, tick)], mb = S.score.masterBars[e.index] || {}, dF = mb.timeSignatureDenominator || 4, step = Core.TICKS_PER_QUARTER * 4 / dF, at = Math.min(Math.max(tick, e.start), e.end - step);
+      const natQ = (metMs(at + step) - metMs(at)) / 1000 * dF / 4, want = natQ / qL / SPEED_CAL;
+      if (want > 0.2 && want < 5 && Math.abs(want - (S.speed || 1)) > 0.002) { S.speed = want; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); }
+    } catch (e) { /* 무시 */ }
+    const wait = d.dt - (num(d.lag) ? Math.max(0, Math.min(1.5, d.lag)) : 0.1) - down;   // 받은 때부터 첫 박까지(초)
     const go = () => {
       MET.counting = false; MET.ciNodes = []; BAND.timer = 0;
-      const late = (performance.now() - rt) / 1000 - wait;   // 첫 박을 지났으면 지난 만큼 앞으로
-      const t = late > 0.03 ? Math.min(es[es.length - 1].end - 1, tick + late / d.beat * (Core.TICKS_PER_QUARTER * 4 / den)) : tick;
+      const late = (performance.now() - rt) / 1000 - wait;   // 첫 박을 지났으면 지난 만큼 앞에서 출발
+      const t = late > 0.03 ? Math.min(es[es.length - 1].end - 1, tick + late / qL * Core.TICKS_PER_QUARTER) : tick;
       silentStart(t);   // 합주 모드: 음원·악기 소리 없이 커서만
     };
     seekTick(tick, false); { const pp = pageForTick(tick); if (pp != null) showPage(pp); }
     MET.counting = true; MET.ciNodes = [];
-    el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (num(d.bar) ? d.bar + '마디부터 같이' : '같이 시작');
+    el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + Math.round(d.bar) + '마디부터 같이';
     const ms = wait * 1000 - (performance.now() - rt);
     if (ms > 0) { BAND.timer = MET.ciTimer = setTimeout(go, ms); } else go();
   }
@@ -9631,7 +9711,7 @@ const GPV_BOOST = (() => {
   async function shMcpFetch(url, init) {
     const u = new URL(url), path = u.pathname, method = String(init.method || 'GET').toUpperCase();
     const h = new Headers(init.headers || {}), auth = (h.get('Authorization') || '').replace(/^Bearer\s+/i, ''), ct = h.get('Content-Type') || '';
-    const base = { method, path }; if (auth) base.auth = auth; if (ct) base.contentType = ct;
+    const base = { method, path: /^\/s\//.test(path) ? path : path + u.search }; if (auth) base.auth = auth; if (ct) base.contentType = ct;   // /band/wait?since= 처럼 물음표 뒤도 함께
     if (method === 'GET' && /^\/s\//.test(path)) {
       const parts = []; let off = 0, total = null, type = '';
       for (;;) {
@@ -12278,7 +12358,7 @@ const GPV_BOOST = (() => {
     try { const v = localStorage.getItem('gpv.countIn'); if (v === 'all' || v === 'first') { S.countIn = true; S.countWhen = v; el.chkCount.checked = true; } } catch (e) { /* 무시 */ }
     $('selCountWhen').value = S.countWhen || 'all';
     $('selCountWhen').addEventListener('change', () => { S.countWhen = $('selCountWhen').value; if (!S.countIn) { S.countIn = true; el.chkCount.checked = true; } ciSave(); });
-    { const b = $('btnEns'); if (b) b.addEventListener('click', () => ensSet(!ENS.on)); }
+    { const b = $('btnEns'); if (b) b.addEventListener('click', () => ensSet(!ENS.on)); setTimeout(() => { bandRoom().catch(() => { /* 무시 */ }); ntStart(); }, 1500); }
     el.chkCount.addEventListener('change', () => {
       S.countIn = el.chkCount.checked; S.countWhen = $('selCountWhen').value;
       if (S.countIn) metCtx();

@@ -249,9 +249,58 @@ async function claim(request, env) {
   return json({ ok: true, devices: 1 });
 }
 
+// ---------- 합주 모드 신호 (2026-12-05 수호: 「깃허브 버전에서도 클로드 버전에서도 둘 다 돼야 해」) ----------
+// GitHub 버전은 공개 알림 서버 ntfy.sh 의 주제 하나로 바로 주고받고, Claude 버전(바깥 주소에 직접 못 닿음)은 커넥터로 이 경로를 거친다.
+//   POST /band/send  : 받은 글(JSON, 4KB 까지)을 그 주제에 올림
+//   GET  /band/wait  : since(ntfy 메시지 id 나 유닉스 초) 뒤의 신호가 오면 바로, 없으면 최대 BAND_WAIT 뒤에 빈 목록으로 돌려줌
+//   GET  /band/time  : 서버 시각 (커넥터 왕복 시간 재기용)
+const BAND_TOPIC = 'sooho-gpv-hapju-k7m2x9';
+const NTFY = 'https://ntfy.sh/';
+const BAND_WAIT = 15000;
+async function band(request, path, env) {
+  const waitMs = Math.max(500, Math.min(BAND_WAIT, Number(env && env.BAND_WAIT_MS) || BAND_WAIT));   // BAND_WAIT_MS: 시험에서 짧게
+  if (path === '/band/time') return json({ now: Date.now() });
+  if (path === '/band/send' && request.method === 'POST') {
+    const t = await request.text();
+    if (!t || t.length > 4000) return text(413, '너무 커요');
+    try { JSON.parse(t); } catch (e) { return text(400, 'JSON 이 아니에요'); }
+    const r = await fetch(NTFY + BAND_TOPIC, { method: 'POST', body: t });
+    return json({ ok: r.ok, status: r.status }, r.ok ? 200 : 502);
+  }
+  if (path === '/band/wait' && request.method === 'GET') {
+    let since = new URL(request.url).searchParams.get('since') || '';
+    if (!/^[A-Za-z0-9]{1,24}$/.test(since)) since = String(Math.floor(Date.now() / 1000));
+    const msgs = []; let last = since;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), waitMs);
+    try {
+      const r = await fetch(NTFY + BAND_TOPIC + '/json?since=' + since, { signal: ctl.signal });
+      if (r.ok && r.body) {
+        const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+        while (!msgs.length) {
+          const { value, done } = await rd.read(); if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf('\n')) >= 0) {
+            const line = buf.slice(0, i); buf = buf.slice(i + 1);
+            let o; try { o = JSON.parse(line); } catch (e) { continue; }
+            if (!o || o.event !== 'message') continue;
+            if (typeof o.id === 'string') last = o.id;
+            try { const d = JSON.parse(o.message); if (d && typeof d === 'object') msgs.push(d); } catch (e) { /* 다른 글은 건너뜀 */ }
+          }
+        }
+        try { await rd.cancel(); } catch (e) { /* 무시 */ }
+      }
+    } catch (e) { /* 기다리다 시간이 다 됨 */ } finally { clearTimeout(timer); ctl.abort(); }
+    if (!msgs.length && !/[A-Za-z]/.test(last)) last = String(Math.floor(Date.now() / 1000) - 2);   // 아무것도 없으면 지금 조금 전부터 다시
+    return json({ msgs, last, now: Date.now() });
+  }
+  return text(404, '없어요');
+}
+
 // ---------- 경로 나누기 (HTTP 와 커넥터가 함께 씀) ----------
 async function route(request, env) {
   const path = new URL(request.url).pathname;
+  if (path.startsWith('/band/')) return await band(request, path, env);
   if (path === '/list' && request.method === 'GET') return await list(env);
   if (path === '/pair' && request.method === 'POST') return await pair(request, env);
   if (path === '/join' && request.method === 'POST') return await join(request, env);
@@ -292,12 +341,12 @@ function fromB64(b) {
 const MCP_TOOL = {
   name: 'request',
   title: '수호 공유악보 서버',
-  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
+  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>, and the band-mode signal paths POST /band/send, GET /band/wait?since=, GET /band/time). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
   inputSchema: {
     type: 'object',
     properties: {
       method: { type: 'string', enum: ['GET', 'PUT', 'POST', 'DELETE'] },
-      path: { type: 'string', description: '/list, /check, /s/<name> or /s/<id>' },
+      path: { type: 'string', description: '/list, /check, /s/<name>, /s/<id>, /band/send, /band/wait?since=… or /band/time' },
       auth: { type: 'string', description: 'Bearer key, if any' },
       contentType: { type: 'string' },
       body: { type: 'string', description: 'request body, base64' },
@@ -367,7 +416,7 @@ async function mcpRequest(env, a) {
     return { status: 200, size: all.length, body: enc(JSON.stringify({ ok: true, name, size: all.length })) };
   }
   // 그 밖(목록·암호 확인·작은 파일 올리기·삭제): HTTP 경로를 그대로 부른다
-  if (!/^\/(list|check|s\/[^/]+)$/.test(path)) return { status: 404, body: enc('없어요') };
+  if (!/^\/(list|check|s\/[^/]+|band\/(send|wait|time)(\?[A-Za-z0-9=&_.-]*)?)$/.test(path)) return { status: 404, body: enc('없어요') };
   const headers = {};
   if (a.auth) headers.Authorization = 'Bearer ' + String(a.auth);
   if (a.contentType) headers['Content-Type'] = String(a.contentType);

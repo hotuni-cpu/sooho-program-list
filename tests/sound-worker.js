@@ -17,8 +17,19 @@ globalThis.fetch = async (url, init = {}) => {
   if (u.includes('/releases/assets/') && init.method === 'DELETE') { const id = +u.split('/').pop(); assets = assets.filter(a => a.id !== id); return new Response(null, { status: 204 }); }
   if (u.startsWith('https://uploads.github.com/')) { const name = decodeURIComponent(new URL(u).searchParams.get('name')); const buf = init.body; blobs[name] = new Uint8Array(buf instanceof ArrayBuffer ? buf : (typeof buf === 'string' ? new TextEncoder().encode(buf) : buf)); assets.push({ id: Math.floor(Math.random() * 1e9), name, size: buf.byteLength, browser_download_url: 'https://github.com/dl/' + name }); return new Response('{}', { status: 201 }); }
   if (u.startsWith('https://github.com/dl/')) { const n = u.slice('https://github.com/dl/'.length); const rg = init.headers && init.headers.Range; if (blobs[n] && !jsonBodies[n]) { if (honorRange && rg) { const [a, b] = rg.slice(6).split('-').map(Number); return new Response(blobs[n].slice(a, b + 1), { status: 206 }); } return new Response(blobs[n], { status: 200 }); } return jsonBodies[n] ? new Response(jsonBodies[n], { status: 200 }) : new Response(new Uint8Array([1, 2, 3]), { status: 200 }); }
+  // 가짜 ntfy (합주 신호): 올리면 쌓고, /json?since= 은 그 뒤 것을 한 줄씩 흘려 보냄(없으면 계속 열어 둠)
+  if (u.startsWith('https://ntfy.sh/')) {
+    const tp = u.slice('https://ntfy.sh/'.length);
+    if ((init.method || 'GET') === 'POST') { ntfyMsgs.push({ id: 'm' + (ntfyMsgs.length + 1) + 'abcdefgh', time: 1, event: 'message', message: String(init.body) }); return new Response('{}', { status: 200 }); }
+    const since = new URL(u).searchParams.get('since'); const k = ntfyMsgs.findIndex(m => m.id === since);
+    const out = (k >= 0 ? ntfyMsgs.slice(k + 1) : /^[0-9]+$/.test(since) ? ntfyMsgs.slice(ntfySinceTimeFrom) : ntfyMsgs);
+    const enc = new TextEncoder();
+    const stream = new ReadableStream({ start(c) { c.enqueue(enc.encode(JSON.stringify({ event: 'open' }) + '\n')); out.forEach(m => c.enqueue(enc.encode(JSON.stringify(m) + '\n'))); if (init.signal) init.signal.addEventListener('abort', () => { try { c.error(new Error('abort')); } catch (e) { /* 무시 */ } }); } });
+    return new Response(stream, { status: 200 });
+  }
   return new Response('unexpected ' + u, { status: 500 });
 };
+const ntfyMsgs = []; let ntfySinceTimeFrom = 0;
 const env = { GH_TOKEN: 'gh', UPLOAD_KEY: 'pw', REPO: 'o/r', TAG: 'sounds' };
 const req = (method, p, opts = {}) => new Request('https://w.example' + p, { method, ...opts });
 let fail = 0;
@@ -128,6 +139,18 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   ok(o.status === 200 && !assets.some(a => a.name.startsWith(E)), 'MCP: 관리자 암호로 삭제');
   o = await call({ method: 'GET', path: '/pair' });
   ok(o.status === 404, 'MCP: 정해진 경로 밖은 404');
+  // 합주 신호
+  r = await worker.fetch(req('GET', '/band/time'), env); ok(r.status === 200 && (await r.json()).now > 0, '합주: 서버 시각');
+  r = await worker.fetch(req('POST', '/band/send', { body: 'not json' }), env); ok(r.status === 400, '합주: JSON 이 아니면 400');
+  r = await worker.fetch(req('POST', '/band/send', { body: JSON.stringify({ t: 'go', id: 'g1', bar: 20 }) }), env); ok(r.status === 200 && ntfyMsgs.length === 1, '합주: 보내기 → ntfy 에 올림');
+  ntfySinceTimeFrom = 0;
+  let bj = await (await worker.fetch(req('GET', '/band/wait?since=123'), env)).json();
+  ok(bj.msgs.length === 1 && bj.msgs[0].bar === 20 && bj.last === ntfyMsgs[0].id, '합주: 기다리기 → 온 신호와 마지막 id');
+  o = await call({ method: 'POST', path: '/band/send', body: b64(new TextEncoder().encode(JSON.stringify({ t: 'go', id: 'g2', bar: 7 }))), contentType: 'application/json' });
+  ok(o.status === 200 && ntfyMsgs.length === 2, 'MCP: 합주 보내기');
+  o = await call({ method: 'GET', path: '/band/wait?since=' + bj.last });
+  bj = JSON.parse(Buffer.from(o.body, 'base64').toString());
+  ok(o.status === 200 && bj.msgs.length === 1 && bj.msgs[0].id === 'g2', 'MCP: 합주 기다리기 (since 뒤 것만)');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);
 })();

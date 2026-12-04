@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 03:09">
+  <meta name="sooho-upgrade" content="2026-12-05 03:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3860,7 +3860,9 @@ const GPV_BOOST = (() => {
           /* 글자 묶음(♯ 포함)은 칸의 약 1.31배 높이 → 칸 아래에 (0.31 + 위아래 여백 0.12×2)칸 + 아래쪽 끝(위로 난 기둥 또는 맨 윗줄 숫자 반 높이) 자리 */
           const up2 = tab2Rhythm() === 'on' && tabStemDir() === 'up', nat = this.__lyNat;
           this.registerOverflowTop(Math.max(nat, this.topEffects.height * 0.55 + (up2 ? nat : Math.min(nat, f * 0.5)))); } } catch (e) { /* 무시 */ }
-        try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom(((this.lineSpacing || 10) / tabGap()) * (0.3 + 1.3 * lyZoomK()));   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + ((this.lineSpacing || 10) / tabGap()) * 1.5 * lyZoomK());   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리 (타브 줄 폭과는 상관없이 — 원래 줄 간격 기준). 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */} catch (e) { /* 무시 */ } return r; };
+        /* 가로 2배(bigK)에서는 타브 아래 빈자리를 0.6배로 — 계이름이 너무 아래로 내려옴(2026-12-05 수호: 「핸드폰 세로 모드는 괜찮은데 가로 모드에서 빨간 계이름이 너무 아래로 내려왔어, 좀 더 4선지에 바짝 붙여 줘」) */
+        const lkB = bigK() > 1 ? 0.6 : 1;
+        try { if (tabStemDir() === 'up' && this.registerOverflowBottom) this.registerOverflowBottom(((this.lineSpacing || 10) / tabGap()) * (0.3 + 1.3 * lyZoomK()) * lkB);   /* 숫자 아래 이음줄·♯ 자리 (2.0 → 1.6: 계이름을 4선 쪽으로) */ else if (this.registerOverflowBottom && this.settings && this.settings.notation.rhythmMode === AT.TabRhythmMode.ShowWithBars) this.registerOverflowBottom(((this.bottomOverflow || 0) - ((this.bottomEffects && this.bottomEffects.height) || 0)) + ((this.lineSpacing || 10) / tabGap()) * 1.5 * lyZoomK() * lkB);   /* 꼬리 아래: 빔 아래에 계이름 ♯ 자리 (타브 줄 폭과는 상관없이 — 원래 줄 간격 기준). 글자 자리는 확대해도 같은 크기(lyZoomK) — 계이름·가사 글자가 늘 같은 크기라서 (2026-12-02) */} catch (e) { /* 무시 */ } return r; };
       /* 2단(오선+타브): 계이름·가사 줄을 오선 아래 끝(낮은 음·기둥·빔)과 타브 위 끝(위로 난 기둥) 사이 빈 공간의 가운데로
          (2026-12-02 수호: 「2단 타브에서는 계이름과 가사가 빈 공간 중간에 오는 게 좋겠어」). alphaTab 은 가사 줄을 타브 위 효과 칸 맨 위(오선 바로 아래)에 둔다.
          타브 마디를 그리는 동안 그 줄(시스템)에서 내릴 양을 캔버스에 적어 두면 글자 그리기(fillText)가 계이름·가사 글자에만 더한다 — SVG·캔버스(가볍게) 둘 다.

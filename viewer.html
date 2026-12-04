@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 07:12">
+  <meta name="sooho-upgrade" content="2026-12-05 07:19">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3032,6 +3032,7 @@ const GPV_BOOST = (() => {
         EAR.ev = [];
         if (EAR.test) { EAR.test.push({ bar: known ? v : 1, known, num, beat: Math.round(beat * 10) / 10, target: Math.round(target * 10) / 10 }); return; }
         EAR.lastHeard = { bar: known ? v : 1, known, beat: Math.round(beat), at: Date.now() };
+        if (document.visibilityState === 'hidden') return;   // 뒤에 숨은 탭은 따라 시작하지 않음
         if (!known) toast('🎤 시작음은 들었는데 마디 번호를 확실히 못 알아들어서 1마디부터 시작해요', 3500);
         bandFollow({ t: 'go', id: 'ear' + Date.now().toString(36), ear: true, target, mod: known ? mod : 0, bar: known ? v : 1, beat: beat / 1000, den: 4, num, dt: Math.max(0, (target - performance.now()) / 1000) }, performance.now(), 0);
         bandInfo();
@@ -3080,7 +3081,10 @@ const GPV_BOOST = (() => {
     if (NT.es || inClaudeBand() || typeof EventSource !== 'function') return;
     try {
       const es = new EventSource(NT.base + BAND_TOPIC + '/sse');
-      es.onmessage = ev => { const rt = performance.now(); let o, d; try { o = JSON.parse(ev.data); } catch (e) { return; } if (!o || o.event !== 'message') return; try { d = JSON.parse(o.message); } catch (e) { return; } bandRecv(d, 'nt', rt); };
+      es.onmessage = ev => { const rt = performance.now(); let o, d; try { o = JSON.parse(ev.data); } catch (e) { return; } if (!o || o.event !== 'message') return;
+        // 다시 이어질 때 알림 서버가 「못 받은 옛 글」을 한꺼번에 다시 보내 줌(잠자던 핸드폰이 깨어나면) → 10초 넘은 글은 버림
+        if (typeof o.time === 'number' && tsUnc() < 1e6 && trueNow() / 1000 - o.time > 10) return;
+        try { d = JSON.parse(o.message); } catch (e) { return; } bandRecv(d, 'nt', rt); };
       es.onopen = () => { [300, 1000, 1800].forEach(t => setTimeout(ntPing, t)); bandInfo(); };
       NT.es = es;
     } catch (e) { /* 무시 */ }
@@ -3175,8 +3179,8 @@ const GPV_BOOST = (() => {
   function bandSend(tick, bar, dt, beat, den, num) {
     if (!S.score) return;
     const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); bandSeen(id);
-    const base = { t: 'go', id, k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
-    if (tsUnc() < 1e6) { base.at = Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); }   // 첫 박 = 서버 시각
+    const base = { t: 'go', id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
+    if (tsUnc() < 1e6) { base.at = Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow()); }   // 첫 박 = 서버 시각, 보낸 시각
     BAND.lead = id; BAND.follow = ''; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
     bandOut(base);
     /* 같은 신호를 0.25초·0.7초 뒤에 두 번 더 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」) — 하나가 빠져도 받게. 받는 쪽은 id 로 한 번만.
@@ -3185,13 +3189,25 @@ const GPV_BOOST = (() => {
     return id;
   }
   // 신호 받기 (room·ntfy·공유 서버 어느 길이든)
+  /* 누가 시작했는지 (2026-12-05 수호: 「조용한데도 여기저기에서 시작하는 일이 있어 왜 그럴까?」) — 신호에 보낸 기기(종류 + 기기마다 두 글자)를 싣고,
+     받은 기기는 「어느 기기에서·무슨 길로」 시작됐는지 알려 준다. 오래된 신호(보낸 지 8초 넘음·첫 박이 2초 넘게 지남)는 버린다 */
+  function bandWho() { let id = ''; try { id = localStorage.getItem('gpv.devId') || ''; if (!id) { id = Math.random().toString(36).slice(2, 4).toUpperCase(); localStorage.setItem('gpv.devId', id); } } catch (e) { /* 무시 */ }
+    const t = (window.GPV_PHONE && window.GPV_PHONE.type) || 'tablet'; return ({ pc: 'PC', tablet: '태블릿', phone: '핸드폰' })[t] + '-' + id; }
+  function bandStale(d) {
+    if (!(tsUnc() < 1e6)) return false; const now = trueNow();
+    if (typeof d.sent === 'number' && now - d.sent > 8000) return true;
+    if (typeof d.at === 'number' && d.at < now - 2000) return true;
+    return false;
+  }
   function bandRecv(d, src, rt0) {
     const rt = rt0 || performance.now();
     if (!d || typeof d !== 'object' || typeof d.id !== 'string' || d.id.length > 40) return;
+    if (d.t === 'go' && (bandStale(d) || document.visibilityState === 'hidden')) { bandSeen(d.id); return; }   // 뒤에 숨은 탭·꺼진 화면은 따라 시작하지 않음
     if (d.t === 'ping') { if (src === 'nt' && NT.pend[d.id] != null) { NT.lags.push(rt - NT.pend[d.id]); delete NT.pend[d.id]; if (NT.lags.length > 9) NT.lags.shift(); bandInfo(); } return; }
     if (d.t === 'sync') { if (!bandSeen(d.id)) bandSync(d); return; }
     if (d.t !== 'go' || bandSeen(d.id)) return;
     const down = src === 'room' ? bandLag() : src === 'nt' ? lagOf(NT.lags, 0.15) : lagOf(MC.lags, 0.4);
+    BAND.lastFrom = { who: typeof d.who === 'string' ? d.who.slice(0, 20) : '예전 판 기기', how: src === 'room' ? 'Claude 연결' : src === 'nt' ? '인터넷 알림' : '공유 서버', bar: d.bar };
     bandFollow(d, rt, down);
   }
   // 다른 기기가 카운트인을 시작함: 그 마디로 옮겨, 시작한 사람의 빠르기로, 그 첫 박에 커서 출발
@@ -3212,7 +3228,9 @@ const GPV_BOOST = (() => {
       const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, S.lastTick) : -1;
       if (j < 0) { toast('🥁 다른 기기가 ' + Math.round(d.bar) + '마디부터 시작했는데, 이 악보에는 그 마디가 없어요', 4000); return; }
       tick = es[j].start; }
-    if (!ENS.on) { ensSet(true, true); toast('🥁 다른 기기가 합주로 시작해서 합주 모드를 켰어요', 3000); }
+    const lf = d.ear ? { who: '시작음(소리)', how: '마이크로 들음' } : (BAND.lastFrom || { who: '다른 기기', how: '' });
+    if (!ENS.on) ensSet(true, true);
+    toast('🥁 ' + lf.who + '에서 ' + Math.round(d.bar) + '마디부터 같이 시작' + (lf.how ? ' · ' + lf.how : ''), 3500);   // 누가·무슨 길로 시작했는지 (헛시작을 찾으려고)
     ensStop();
     if (S.fsImmersive && !pcMode()) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (PC 모드는 빼고) (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)
     // 빠르기: 시작한 사람의 4분음표 길이에 맞춤 (2026-12-05 수호: 「리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)

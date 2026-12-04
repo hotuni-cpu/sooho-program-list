@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 00:54">
+  <meta name="sooho-upgrade" content="2026-12-05 01:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -10439,9 +10439,14 @@ const GPV_BOOST = (() => {
     try { LAST.putKey(auxKey(S.fileName, S.score), null); } catch (e) { /* 무시 */ }
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true; auxRerender(); toast('소리 파일 연결을 끊었어요. 악기 소리로 재생돼요.');
   }
-  async function auxReanalyze(useStem) {
+  /* 소리 연결 다시 하기 (2026-12-05 수호: 「음원연결 탭에 소리연결 다시하기 버튼 만들어줘」)
+     연결된 같은 소리 파일로 처음 연결할 때와 똑같이 다시 함: 손으로 고친 싱크(앞뒤·마디별·빠르기)는 버리고, 전체 소리로
+     처음 20마디 빠르기·빠르기 바뀌는 구간 묻기·박 위 싱크를 새로, 끝나면 처음부터 연주. 파일 고르기·음원 분리는 다시 안 함(나눈 소리는 그대로). */
+  function auxReconnect() { if (!AUX.bytes || AUX.busy || !S.score) return; auxReanalyze(false, true); }
+  async function auxReanalyze(useStem, fresh) {
     if (!AUX.bytes || AUX.busy || !S.score) return; AUX.busy = true;
-    try { busy('악보와 소리를 다시 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
+    try { if (fresh && S.playing) togglePlay();
+      busy(fresh ? '소리를 처음부터 다시 연결하는 중… (곡 길이에 따라 몇 초~수십 초)' : '악보와 소리를 다시 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
       if (S.score.__tfBase) auxTempoFit(S.score, null);   // 악보 원래 빠르기로 다시 잰다
       const T = auxScoreTimes(S.score), keepTf = !!(AUX.sync && AUX.sync.tempoFit);
       let which = '', sync = null;
@@ -10455,6 +10460,8 @@ const GPV_BOOST = (() => {
       sync.tempoFit = keepTf; AUX.sync = sync;
       busy(null); await auxTempoAsk(sync);   // 다시 맞추면 빠르기·구간도 다시 (2026-12-05 수호)
       auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender(); auxPanel(true);
+      if (fresh) { soundSchedule(true); S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };
+        toast('소리를 다시 연결했어요: 빠르기 ♩=' + AUX.sync.bpm + ' · 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + auxSyncNote(AUX.sync) + ' · 처음부터 연주해요.', 8000); return; }
       toast((which ? STEM().SHORT[which] + ' 소리의 음 높이로 마디마다 맞췄어요' : '전체 소리로 맞췄어요') + ': 첫 마디 ' + AUX.sync.off.toFixed(2) + '초 · ♩=' + AUX.sync.bpm + auxSyncNote(AUX.sync) + (which || AUX.stem || AUX.sync.grid ? '' : ' · 「음원분리」를 하면 더 정확하게 맞춰요'), 8000);
     } catch (e) { busy(null); console.error(e); toast('다시 맞추지 못했어요: ' + ((e && e.message) || e)); } finally { AUX.busy = false; }
   }
@@ -10811,6 +10818,7 @@ const GPV_BOOST = (() => {
         '<div class="r"><span class="t">빠르기</span><button type="button" data-a="b-1">− 0.1</button><span class="v" id="auxBpm"></span><button type="button" data-a="b1">+ 0.1</button><button type="button" data-a="tfit" id="auxTfit" title="악보 빠르기를 음원 빠르기로 바꿔요 (소수점까지)">🎼 음원 빠르기로</button></div>' +
         /* 빠르기가 바뀌는 구간 — 누르면 「악보에 적용」 ↔ 「음원을 악보 빠르기에」 (2026-12-05 수호) */
         '<div class="r" id="auxSecs" hidden></div>' +
+        '<div class="r act"><button type="button" data-a="recon" style="flex:1" title="같은 소리 파일로 처음 연결할 때처럼 다시 해요 (손으로 고친 싱크는 지우고, 20마디 빠르기·구간 묻기·박 싱크를 새로)">🔁 소리 연결 다시 하기</button></div>' +
         '<div class="r act"><button type="button" data-a="re" title="자동으로 다시 맞추기">🔄 다시 맞추기</button><button type="button" data-a="ch">다른 파일</button><button type="button" data-a="off">연결 끊기</button></div>' +
         /* 소리 끄기 (2026-12-02 수호: 「오디오 트랙도 메뉴 안에 뮤트 버튼 넣어줘, 악기도」) · 닫기는 오른쪽 아래 빨간 단추 */
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
@@ -10828,7 +10836,7 @@ const GPV_BOOST = (() => {
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
         else if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
-        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
+        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.parentNode.querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 06:25">
+  <meta name="sooho-upgrade" content="2026-12-05 06:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2296,8 +2296,14 @@ const GPV_BOOST = (() => {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.toast.hidden = true; }, ms || 3200);
   }
+  /* 로딩이 오래 걸릴 때 (2026-12-05 수호: 「로딩 화면이 오래 지속되네」): 4초가 넘으면 지난 시간을 함께 보여 주고, 20초가 넘으면 할 수 있는 일을 알려 준다 */
+  const BUSY = { t0: 0, msg: '', timer: 0 };
   function busy(msg) {
-    if (msg) { el.busyText.textContent = msg; el.busy.hidden = false; } else { el.busy.hidden = true; }
+    if (msg) { if (msg !== BUSY.msg) { BUSY.msg = msg; BUSY.t0 = performance.now(); } el.busyText.textContent = msg; el.busy.hidden = false;
+      if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; }
+        const sec = Math.round((performance.now() - BUSY.t0) / 1000); if (sec < 4) return;
+        el.busyText.textContent = BUSY.msg + ' (' + sec + '초)' + (sec >= 20 ? ' — 오래 걸리면: 열려 있는 이 프로그램 탭을 몇 개 닫고 새로 고침해 보세요' : ''); }, 1000);
+    } else { el.busy.hidden = true; BUSY.msg = ''; }
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -7324,7 +7330,8 @@ const GPV_BOOST = (() => {
   async function restoreLast() {
     // 계정에 더 최근 저장(다른 기기에서 보던 자리·옵션·악보)이 있으면 그걸로 맞춘다
     let cloud = null;
-    try { cloud = await Promise.race([cloudGet(LAST_CLOUD_KEY), new Promise(r => setTimeout(() => r(null), 3500))]); } catch (e) { cloud = null; }
+    busy('계정의 지난 기록을 보는 중…');
+    try { cloud = await Promise.race([cloudGet(LAST_CLOUD_KEY), new Promise(r => setTimeout(() => r(null), 2000))]); } catch (e) { cloud = null; }   // 3.5초 → 2초 (느린 인터넷에서 처음 화면이 늦었다)
     let localAt = 0; try { localAt = Number(localStorage.getItem('gpv.lastAt')) || 0; } catch (e) { /* ignore */ }
     const useCloud = !!(cloud && cloud.v === 1 && (cloud.at || 0) > localAt);
     if (useCloud) {
@@ -7333,7 +7340,8 @@ const GPV_BOOST = (() => {
       try { localStorage.setItem('gpv.lastAt', String(cloud.at)); } catch (e) { /* ignore */ }
       if (cloud.opts && window.gpvOpts) window.gpvOpts.apply(cloud.opts);
     }
-    let v = await LAST.get();
+    busy('지난 악보를 여는 중…');
+    let v = await Promise.race([LAST.get(), new Promise(r => setTimeout(() => r(null), 6000))]);   // 기기 저장소가 다른 탭 때문에 막히면 끝없이 기다렸다 → 6초 뒤에는 넘어감
     // 다른 악보를 보던 기기라면 이 기기 저장 대신 계정에 기록된 악보를 찾는다
     if (useCloud && v && v.files && v.files.length && songKey(v.files[0].name) !== songKey(cloud.name)) v = null;
     if (!v || !v.files || !v.files.length) {

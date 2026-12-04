@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 06:10">
+  <meta name="sooho-upgrade" content="2026-12-05 06:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2989,7 +2989,7 @@ const GPV_BOOST = (() => {
     seekTick(tick, false); { const pp = pageForTick(tick); if (pp != null) showPage(pp); }
     const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
     const step = Core.TICKS_PER_QUARTER * 4 / den, at = Math.min(Math.max(tick, e.start), e.end - step);
-    let beat = 0.5; try { beat = (metMs(at + step) - metMs(at)) / spd() / 1000; } catch (x) { /* 무시 */ }
+    let beat = 0.5; try { beat = (clkMs(at + step) - clkMs(at)) / spd() / 1000; } catch (x) { /* 무시 */ }   // 합주는 커서 시계(악보 빠르기) 기준 — 음원 싱크 시간(metMs)을 쓰면 실제 커서 속도와 달라 기기끼리 벌어졌다
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
     const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
     MET.counting = true; MET.ciNodes = [];
@@ -3068,20 +3068,30 @@ const GPV_BOOST = (() => {
   function silentStartAt(tick, wallPerf) { silentStart(tick); if (CLK.silent && wallPerf <= performance.now() + 1) CLK.wall0 = wallPerf; }
   function clockNowTick() { const map = clockMap(); return map && CLK.silent ? clockMsToTick(map, CLK.ms0 + (performance.now() - CLK.wall0) * spd()) : S.lastTick; }
   // 시작한 기기: 재생 중 5초마다 「서버 시각 at 에 여기」
+  /* 합주 시계 (2026-12-05 수호: 「PC·태블릿·핸드폰을 같이 합주 시작했는데 왜 40초쯤 되니 2마디 이상 차이가 나나?」)
+     원인: 시작한 기기가 보내는 박 길이와 받는 기기가 맞추는 빠르기를 「음원 싱크 시간」(소리 파일을 연결한 기기는 녹음의 실제 박)으로 쟀는데,
+     합주 커서는 「악보 빠르기」 시계로 움직였다. 녹음 빠르기가 악보 빠르기와 조금만 달라도(예: 9%) 40초면 2마디가 벌어졌다.
+     → 박 길이·빠르기 맞추기를 모두 커서 시계(clkMs)로. 그리고 5초마다 보내는 맞춤 신호에 지금 4분음표 길이(qms)를 넣어, 받는 기기가 빠르기도 계속 맞춘다 */
+  function clkMs(tick) { const map = clockMap(); return map ? Core.tickToSynthMs(map, tick) : 0; }
+  function clkQ(tick) { return (clkMs(tick + Core.TICKS_PER_QUARTER) - clkMs(tick)) / spd(); }   // 지금 빠르기로 4분음표 하나 = 몇 ms(실제 시간)
   function bandBeat() {
     clearInterval(BAND.beatT); BAND.beatT = 0;
     BAND.beatT = setInterval(() => {
       if (!ENS.on || !CLK.silent || !BAND.lead || BAND.follow) { clearInterval(BAND.beatT); BAND.beatT = 0; return; }
-      if (tsUnc() > 150) return;
       const es = entries(); if (!es.length) return;
-      const tick = clockNowTick(), e = es[Core.findEntry(es, tick)];
-      bandOut({ t: 'sync', id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: BAND.lead, k: bandKey(), tick: Math.round(tick), bar: e.index + 1, frac: Math.round((tick - e.start) / Math.max(1, e.end - e.start) * 10000) / 10000, at: Math.round(trueNow()), q: Math.round(tsUnc()) });
+      const tick = clockNowTick(), e = es[Core.findEntry(es, tick)], m = { t: 'sync', id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: BAND.lead, k: bandKey(), tick: Math.round(tick), bar: e.index + 1, frac: Math.round((tick - e.start) / Math.max(1, e.end - e.start) * 10000) / 10000, qms: Math.round(clkQ(tick) * 100) / 100 };
+      if (tsUnc() <= 150) { m.at = Math.round(trueNow()); m.q = Math.round(tsUnc()); }   // 자리 맞추기는 시계를 믿을 수 있을 때만, 빠르기 맞추기는 늘
+      bandOut(m);
     }, 5000);
   }
   // 따라가는 기기: 시작한 기기의 자리에 맞춰 고쳐 잡기
   function bandSync(d) {
     const num = v => typeof v === 'number' && isFinite(v);
-    if (!ENS.on || !CLK.silent || !BAND.follow || d.gid !== BAND.follow || !num(d.at) || !num(d.q) || !num(d.bar) || !num(d.frac)) return;
+    if (!ENS.on || !CLK.silent || !BAND.follow || d.gid !== BAND.follow) return;
+    // 빠르기 맞추기: 시작한 기기의 지금 4분음표 길이에 내 빠르기를 맞춤(자리는 그대로 이어서)
+    if (num(d.qms) && d.qms > 50 && d.qms < 3000) { try { const mine = clkQ(clockNowTick()), r = mine / d.qms;
+      if (r > 0.5 && r < 2 && Math.abs(r - 1) > 0.002) { const now = performance.now(), cur = CLK.ms0 + (now - CLK.wall0) * spd(); S.speed = (S.speed || 1) * r; CLK.ms0 = cur; CLK.wall0 = now; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); BAND.rateFix = (BAND.rateFix || 0) + 1; } } catch (e) { /* 무시 */ } }
+    if (!num(d.at) || !num(d.q) || !num(d.bar) || !num(d.frac)) return;
     if (d.q + tsUnc() > 200) return;
     const es = entries(), map = clockMap(); if (!es.length || !map) return;
     let tick;
@@ -3146,7 +3156,7 @@ const GPV_BOOST = (() => {
     // 빠르기: 시작한 사람의 4분음표 길이에 맞춤 (2026-12-05 수호: 「리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)
     const dL = num(d.den) && d.den > 0 ? d.den : 4, qL = d.beat * dL / 4;   // 시작한 사람의 4분음표 길이(초)
     try { const e = es[Core.findEntry(es, tick)], mb = S.score.masterBars[e.index] || {}, dF = mb.timeSignatureDenominator || 4, step = Core.TICKS_PER_QUARTER * 4 / dF, at = Math.min(Math.max(tick, e.start), e.end - step);
-      const natQ = (metMs(at + step) - metMs(at)) / 1000 * dF / 4, want = natQ / qL / SPEED_CAL;
+      const natQ = (clkMs(at + step) - clkMs(at)) / 1000 * dF / 4, want = natQ / qL / SPEED_CAL;
       if (want > 0.2 && want < 5 && Math.abs(want - (S.speed || 1)) > 0.002) { S.speed = want; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); }
     } catch (e) { /* 무시 */ }
     // 첫 박이 언제인지(내 performance 시각): 양쪽 시계를 믿을 수 있으면 절대 시간, 아니면 전달 시간 빼기

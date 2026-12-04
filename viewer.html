@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 04:00">
+  <meta name="sooho-upgrade" content="2026-12-05 04:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1433,6 +1433,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="shBack" type="button" hidden>◀ 위로</button><b id="shWhere" style="flex:1;min-width:120px">📂 공유 악보</b></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="shNewFolder" type="button">📁 새 폴더</button><button class="btn primary" id="shUpload" type="button" title="지금 보는 악보를 이 폴더에 올려요 (악보·음원·악기별 음원·싱크·옵션 함께)">⬆ 올리기</button></div>
     <form id="shFolderForm" hidden style="display:flex;gap:8px"><input id="shFolderName" type="text" maxlength="60" placeholder="새 폴더 이름" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">만들기</button><button class="btn" type="button" id="shFolderCancel">취소</button></form>
+    <form id="shUpForm" hidden style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:var(--ink-2)">올릴 파일 이름 (바꿀 수 있어요)</span><div style="display:flex;gap:6px;align-items:center"><input id="shUpName" type="text" maxlength="120" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><span>.gp</span></div><div style="display:flex;gap:8px"><button class="btn primary" type="submit">⬆ 올리기</button><button class="btn" type="button" id="shUpCancel">취소</button></div></form>
     <div class="gd-msg" id="sharedMsg" role="status"></div>
     <div class="gd-list" id="sharedList"></div>
     </div>
@@ -3601,10 +3602,10 @@ const GPV_BOOST = (() => {
   const solfaWeight = () => pref('gpv.solfaWeight', ['thin', 'mid', 'bold'], 'bold');
   const SOLFA_WT = { thin: 300, mid: 500, bold: 700 };
   /* 가사 굵기 1~20 (5 = 보통, 2026-12-01 수호: 「가사 굵기도 옵션」) — 타브 숫자와 같은 방식(테두리로 두껍게 / 종이 색으로 깎아 가늘게). 예전 「굵게」는 11 */
-  const lyW = () => ({ thin: 4, mid: 5, bold: 5.25, xbold: 7 })[lyricWeight()] || 5;   /* 03:57 다시: 굵게 5.5→5.25(≈410) */   /* 03:53 수호: 「가늘게는 더 진하고 가늘게 굵게는 더 가늘게」 → 굵게 6→5.5(≈420) */
+  const lyW = () => ({ thin: 4, mid: 5, bold: 5.25, xbold: 6 })[lyricWeight()] || 5;   /* 04:10 수호: 「가늘게가 너무 연해 진하게 더굵게는 좀더 가늘게」 → 더 굵게 7→6(≈430), 가늘게는 아래 lyWeightNum·테두리 */   /* 03:57 다시: 굵게 5.5→5.25(≈410) */   /* 03:53 수호: 「가늘게는 더 진하고 가늘게 굵게는 더 가늘게」 → 굵게 6→5.5(≈420) */
   /* 고딕 가늘게: 글꼴 굵기 300 + 같은 색 아주 가는 테두리(글자 크기의 1.5%). 웹 글꼴(Noto)이 안 받아져도 기기 글꼴(애플 고딕·맑은 고딕)의 가는 굵기로 — 종이색으로 깎으면 연해 보였다(03:57) — 가는 획이 흐리게(회색으로) 보이던 가장자리를 진하게 (2026-12-05) */
   const lyThinW = () => lyricWeight() === 'thin';
-  const lyWeightNum = LW => lyThinW() ? 300 : weightOf(LW);   /* 2026-12-05 03:51 수호: 「굵게와 더굵게가 너무 굵다 좀더 가늘게 / 가늘게는 너무 연하다 중간과 같은 진하기로 가늘게만」 → 가늘게 4(≈325, 테두리 깎기 반으로)·굵게 6(≈430)·더 굵게 7(≈470). 굵은 글꼴(8 이상)은 안 씀 */   /* 굵게·더 굵게는 중간보다 조금만 굵게: 굵게 7(≈470)·더 굵게 9(≈530) — 2026-12-05 03:49 수호 */   /* 더 굵게 = 예전 굵게 14(≈700), 굵게 = 중간과 그 사이 10(≈570) — 2026-12-05 03:48 수호 */   /* 더 굵게 20(≈900) — 2026-12-05 */   /* 가사 굵기 1~20 단계로: 가늘게 3(≈250) · 중간 5(400) · 굵게 14(≈700) — 2026-12-02 수호 옵션 */
+  const lyWeightNum = LW => lyThinW() ? 330 : weightOf(LW);   // 가늘게 300→330 (04:10)   /* 2026-12-05 03:51 수호: 「굵게와 더굵게가 너무 굵다 좀더 가늘게 / 가늘게는 너무 연하다 중간과 같은 진하기로 가늘게만」 → 가늘게 4(≈325, 테두리 깎기 반으로)·굵게 6(≈430)·더 굵게 7(≈470). 굵은 글꼴(8 이상)은 안 씀 */   /* 굵게·더 굵게는 중간보다 조금만 굵게: 굵게 7(≈470)·더 굵게 9(≈530) — 2026-12-05 03:49 수호 */   /* 더 굵게 = 예전 굵게 14(≈700), 굵게 = 중간과 그 사이 10(≈570) — 2026-12-05 03:48 수호 */   /* 더 굵게 20(≈900) — 2026-12-05 */   /* 가사 굵기 1~20 단계로: 가늘게 3(≈250) · 중간 5(400) · 굵게 14(≈700) — 2026-12-02 수호 옵션 */
   /* 굵기 엔진 (2026-12-01 수호: 「가사·숫자를 굵게 하는 엔진을 손봐야겠어, 확대해서 해상도 높게 확인」):
      굵기가 100~900 까지 실제로 들어 있는 글꼴(숫자 Roboto, 가사 Noto Sans KR — 구글 웹 글꼴)로 그 굵기 그대로 그린다.
      덧칠은 17 넘을 때만 아주 조금. 웹 글꼴을 못 받으면(인터넷 없음) 예전 방식(굵은 글꼴 + 덧칠)으로 그린다. */
@@ -4294,7 +4295,7 @@ const GPV_BOOST = (() => {
         } catch (e2) { /* 무시 */ }
         const wrap = this.__lyWrap; this.__lyWrap = null;
         try { const LW = lyW(), useW = (WF.noto || lyThinW()) && lyricFont() === 'gothic' && LW !== 5; if (useW) this.font = wfFont(this.font, lyWeightNum(LW), '"Noto Sans KR"'); const hair = useW && lyThinW();
-          const draw = (c, xx, yy) => { const r0 = w === undefined ? orig.call(c, t.slice(2), xx, yy) : orig.call(c, t.slice(2), xx, yy, w); if (!useW) strokeW(c, t.slice(2), xx, yy, LW); else if (hair) { try { const fz = parseFloat((/(\d+(?:\.\d+)?)px/.exec(c.font) || [0, 12])[1]); c.save(); c.strokeStyle = c.fillStyle; c.lineWidth = fz * 0.015; c.lineJoin = 'round'; c.strokeText(t.slice(2), xx, yy); c.restore(); } catch (e4) { /* 무시 */ } } return r0; };
+          const draw = (c, xx, yy) => { const r0 = w === undefined ? orig.call(c, t.slice(2), xx, yy) : orig.call(c, t.slice(2), xx, yy, w); if (!useW) strokeW(c, t.slice(2), xx, yy, LW); else if (hair) { try { const fz = parseFloat((/(\d+(?:\.\d+)?)px/.exec(c.font) || [0, 12])[1]); c.save(); c.strokeStyle = c.fillStyle; c.lineWidth = fz * 0.03; c.lineJoin = 'round'; c.strokeText(t.slice(2), xx, yy); c.restore(); } catch (e4) { /* 무시 */ } } return r0; };
           if (!wrap) return draw(this, x, y);
           /* 캔버스(가볍게 그리기): 이 줄에서는 왼쪽 끝(6) 밖을 가리고, 넘친 부분을 윗줄 그림(캔버스)의 오른쪽 끝에 그린다 (2026-12-02 수호: 「좌로 넘어가면 윗줄 맨 뒤로 조금씩」) */
           this.save(); this.beginPath(); this.rect(6, -1e5, 1e6, 2e5); this.clip(); const r = draw(this, x, y); this.restore();
@@ -4453,7 +4454,7 @@ const GPV_BOOST = (() => {
       if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP || (t.textContent.charAt(0) === SOLFA_MARK && !solfaOn())) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY) t.dataset.sg = '1'; const sc0 = t.dataset.sg ? GRACE_GRAY : '#d32f2f'; t.setAttribute('fill', sc0); t.style.fill = sc0;   /* 꾸밈음 박의 계이름은 회색 (2026-12-02) */ t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK() * (t.dataset.sg ? GRACE_SOL : 1);   /* 꾸밈음 계이름은 작게(62% → 80%, 「솔 글자가 너무 작고 약간 오른쪽으로 가자」) — 바로 옆 본음 계이름과 겹쳤다 (2026-12-02) */ if (!t.dataset.fz) t.dataset.fz = String(parseFloat(csOf(t).fs) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
         const om = /^\u2060(.*?)([\^_]{1,2})$/.exec(t.textContent); if (om && !t.dataset.oct) { t.dataset.oct = (om[2].charAt(0) === '^' ? '' : '-') + om[2].length; t.textContent = '\u2060' + om[1]; }   // 옥타브 점
         const am = /^\u2060(.*?)(#|b)$/.exec(t.textContent); if (am && !t.dataset.acc) { t.dataset.acc = am[2]; t.textContent = '\u2060' + am[1]; }   // 샵·플랫은 글자 위에 작게
-        if (t.dataset.acc || t.dataset.oct) accQ.push(t); } else if (t.textContent.charAt(0) === LY_MARK) {   /* ♯·♭ 자리는 다 손질한 뒤 한 번에(accPlaceAll) */ t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if ((WF.noto || lyThinW()) && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(lyWeightNum(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); if (lyThinW()) { const fz = parseFloat(csOf(t).fs) || 12; t.style.stroke = t.getAttribute('fill') || '#000'; t.style.strokeWidth = (fz * 0.015).toFixed(2) + 'px'; t.style.strokeLinejoin = 'round'; t.style.paintOrder = 'stroke'; } else if (!t.__boldC) { t.style.stroke = ''; t.style.strokeWidth = ''; } } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; t.style.whiteSpace = 'pre'; t.dataset.lyDx = String(pz.dx || 0); if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } else if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY || /158,\s*158,\s*158/.test(t.getAttribute('fill') || '')) { t.setAttribute('fill', '#000000'); }   /* 꾸밈음 박의 가사도 보통 색 */ if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(csOf(t).fs) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(csOf(t).fs) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); accPlaceAll(accQ); };
+        if (t.dataset.acc || t.dataset.oct) accQ.push(t); } else if (t.textContent.charAt(0) === LY_MARK) {   /* ♯·♭ 자리는 다 손질한 뒤 한 번에(accPlaceAll) */ t.dataset.ly = '1'; lyDeclumpSoon(); setTimeout(() => { const LW = lyW(); if ((WF.noto || lyThinW()) && lyricFont() === 'gothic' && LW !== 5) { t.style.fontWeight = String(lyWeightNum(LW)); t.style.fontFamily = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; strokeSvg(t, 5); if (lyThinW()) { const fz = parseFloat(csOf(t).fs) || 12; t.style.stroke = t.getAttribute('fill') || '#000'; t.style.strokeWidth = (fz * 0.03).toFixed(2) + 'px'; t.style.strokeLinejoin = 'round'; t.style.paintOrder = 'stroke'; } else if (!t.__boldC) { t.style.stroke = ''; t.style.strokeWidth = ''; } } else strokeSvg(t, LW); }, 0); const pz = lyParse(t.textContent), code = pz.code, col = lyColor(), k = lyDrawK(); t.textContent = pz.txt; t.style.whiteSpace = 'pre'; t.dataset.lyDx = String(pz.dx || 0); if (pz.dx) t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + pz.dx * (S.scale || 1) + ',0)').trim()); if (col) { t.setAttribute('fill', col); t.style.fill = col; } else if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY || /158,\s*158,\s*158/.test(t.getAttribute('fill') || '')) { t.setAttribute('fill', '#000000'); }   /* 꾸밈음 박의 가사도 보통 색 */ if (t.dataset.ly1 == null) { t.dataset.ly1 = '1'; const fz0 = parseFloat(csOf(t).fs) || 12, e1 = lyE1(fz0) + lyUpFix(fz0); if (e1) t.setAttribute('y', String((+t.getAttribute('y') || 0) - e1)); } if (k !== 1) { const fz = parseFloat(csOf(t).fs) || 12; t.style.fontSize = (fz * k).toFixed(2) + 'px';  } if (code === 'L') t.setAttribute('text-anchor', 'start'); else if (code === 'R') t.setAttribute('text-anchor', 'end'); else if (code === 'C') t.setAttribute('text-anchor', 'middle'); } }); accPlaceAll(accQ); };
     const start = () => {
       const host = document.getElementById('at'); if (!host) return;
       /* 새로 붙은 그림만 손질. 예전에는 ♯·♭ 글자나 굵게 사본을 하나 넣을 때마다 그 묶음의 글자 전체를 처음부터 다시 손질했다(휴대폰에서 느린 원인) →
@@ -10809,11 +10810,13 @@ const GPV_BOOST = (() => {
       if (!d || !d.gp) throw new Error('이 공유 항목에는 기타프로 악보가 없어요');
       const gp = await shGet(it.id + '.gp');
       const name = d.gpName || ((d.title || '악보') + '.gp');
-      if (d.hasAudio && d.key) {
+      let audioFail = false;
+      if (d.hasAudio && d.key) try {
+        const src = d.audioId || it.id;   // 음원 자리: 새 방식은 따로(같은 음원을 여러 곡이 같이 씀), 예전 방식은 곡 자리
         let had = null; try { had = await LAST.getKey(d.key); } catch (e) { had = null; }
         if (!(had && had.blob && had.sync)) {   // 이 기기에 이미 연결해 둔 소리가 있으면 그것이 우선
           busy('음원을 받는 중…');
-          const audio = await shGet(it.id + '.audio');
+          const audio = await shGet(src + '.audio');
           if (Array.isArray(d.stems) && d.stems.length && STEM()) {
             let m0 = null; try { m0 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m0 = null; }
             if (!m0) {
@@ -10822,7 +10825,7 @@ const GPV_BOOST = (() => {
               const getters = {};
               d.stems.forEach(n => { if (!SH_STEM[n]) return; getters[n] = async () => {
                 busy('악기별 음원을 받는 중… (' + (++k) + '/' + d.stems.length + ' ' + (STEM().SHORT[n] || n) + ')');
-                try { const dec = await STEM().decode(await shGet(it.id + '.s-' + SH_STEM[n] + '.mp3'));
+                try { const dec = await STEM().decode(await shGet(src + '.s-' + SH_STEM[n] + '.mp3'));
                   if (sh == null) sh = shAlignShift(ref, dec.left);
                   return [dec.left, dec.right].map(ch => { const o = new Float32Array(N); o.set(ch.subarray(sh, sh + N)); return o; });
                 } catch (e) { console.warn('줄기 받기', n, e); return null; } }; });
@@ -10832,40 +10835,56 @@ const GPV_BOOST = (() => {
           }
           await LAST.putKey(d.key, { name: d.name, type: d.type, fromVideo: !!d.fromVideo, blob: new Blob([audio], { type: d.type || 'audio/mpeg' }), sync: Object.assign({}, d.sync || {}, { keep: true }), stemKey: '', at: Date.now() });
         }
-      }
+      } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; }   // 음원을 못 받아도 악보는 연다
       // 옵션: 이 기기에 저장해 둔 것이 있으면 그것, 없으면 올린 사람의 것
       let o = shoptGet(name);
       if (!o && d.opts) { o = { v: 1, view: d.opts.view || {}, sound: d.opts.sound || {} }; try { localStorage.setItem(shoptKey(name), JSON.stringify(o)); } catch (e) { /* 무시 */ } }
       busy(null);
       openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
-      toast('공유 악보 「' + (d.title || name) + '」를 열었어요' + (d.hasAudio ? ' (음원' + (d.stems && d.stems.length ? '·악기별 음원' : '') + ' 포함)' : ''), 4000);
+      toast('공유 악보 「' + (d.title || name) + '」를 열었어요' + (audioFail ? ' (음원은 받지 못했어요)' : d.hasAudio ? ' (음원' + (d.stems && d.stems.length ? '·악기별 음원' : '') + ' 포함)' : ''), 4000);
     } catch (e) { busy(null); console.error(e); toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); }
   }
-  async function sharedUpload(folder, sameId, say, keepTitle) {
-    say = say || (() => {});
+  /* 2026-12-05 수호: 「공유폴더에서 올리기 전에 파일명 변경」 → opt.name(새 파일 이름, .gp 없이)
+     「같은 곡인데 파트가 다를 경우 음원과 분리 음원이 같은 파일이면(소리 기준) 새로 올리지 않고 기존의 음원을 쓴다」 →
+     음원은 곡과 따로 된 「음원 자리」(audioId)에 올리고, 음원 파일 내용의 지문(SHA-256, audioHash)을 정보에 적는다.
+     올릴 때 같은 지문의 곡이 이미 있으면(opt.reuse) 그 음원 자리를 그대로 가리키고 음원·악기별 음원은 안 올린다 */
+  async function shHash(u8) { const d = new Uint8Array(await crypto.subtle.digest('SHA-256', u8)); return Array.from(d).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  async function sharedUpload(folder, sameId, say, keepTitle, opt) {
+    say = say || (() => {}); opt = opt || {};
     if (!S.score || S.mode === 'doc') throw new Error('기타프로 악보를 연 뒤에 올려 주세요');
     if (!SOUND_HOST) throw new Error('공유 서버 주소가 없어요');
-    const title = (sameId && keepTitle) || ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') || '악보');
-    const id = sameId || shNewId(), gpName = String(S.fileName || title).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
+    const nm = String(opt.name || '').trim().replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '');
+    const title = (sameId && keepTitle) || (opt.renamed && nm) || ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') || '악보');
+    const id = sameId || shNewId(), gpName = (nm || String(S.fileName || title).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '')) + '.gp';
     say('악보를 올리는 중…');
     await soundPut(id + '.gp', gpExportBytes(true).bytes, 'application/octet-stream');
-    const stems = [];
-    if (AUX.name && AUX.bytes) {
-      if (AUX.bytes.length > SOUND_MAX) throw new Error('음원이 95MB 를 넘어 올릴 수 없어요');
-      say('음원을 올리는 중…'); await soundPut(id + '.audio', AUX.bytes, AUX.type || 'application/octet-stream');
-      if (AUX.stem && STEM()) for (const n of STEM().SOURCES) {
+    const stems = []; let audioId = '', audioHash = '';
+    const upStems = async to => { if (AUX.stem && STEM()) for (const n of STEM().SOURCES) {
         say('악기별 음원을 올리는 중… (' + STEM().SHORT[n] + ')');
         let b = null; try { b = await stemMp3Blob(AUX.stem.key, n); } catch (e) { b = null; }
-        if (!b) continue; await soundPut(id + '.s-' + SH_STEM[n] + '.mp3', b, 'audio/mpeg'); stems.push(n);
+        if (!b) continue; await soundPut(to + '.s-' + SH_STEM[n] + '.mp3', b, 'audio/mpeg'); stems.push(n);
+      } };
+    if (AUX.name && AUX.bytes) {
+      if (AUX.bytes.length > SOUND_MAX) throw new Error('음원이 95MB 를 넘어 올릴 수 없어요');
+      audioHash = opt.hash || await shHash(AUX.bytes);
+      const ru = opt.reuse;
+      if (ru && ru.audioId && ru.hash === audioHash) {
+        audioId = ru.audioId; (ru.stems || []).forEach(n => stems.push(n));
+        say('같은 음원이 이미 올라가 있어서 음원은 새로 올리지 않아요…');
+        if (!stems.length) await upStems(audioId);   // 전에 올린 곡에 악기별 음원이 없었으면 이번 것을 같은 자리에 더한다
+      } else {
+        audioId = shNewId();
+        say('음원을 올리는 중…'); await soundPut(audioId + '.audio', AUX.bytes, AUX.type || 'application/octet-stream');
+        await upStems(audioId);
       }
     }
     const meta = { v: 2, kind: 'score', title, at: Date.now(), folder: folder || '', gp: true, gpName, key: auxKey(gpName, S.score),
-      hasAudio: !!(AUX.name && AUX.bytes), name: AUX.name || '', type: AUX.type || '', fromVideo: !!AUX.fromVideo, sync: AUX.sync || null, stems,
+      hasAudio: !!(AUX.name && AUX.bytes), audioId, audioHash, reused: !!(opt.reuse && audioId === opt.reuse.audioId), name: AUX.name || '', type: AUX.type || '', fromVideo: !!AUX.fromVideo, sync: AUX.sync || null, stems,
       opts: { view: window.gpvOpts ? window.gpvOpts.capture() : {}, sound: shSoundSnap() } };
     say('정보를 올리는 중…'); await soundPut(id + '.json', JSON.stringify(meta), 'application/json');
     // 올린 사람 기기도 이 곡의 옵션을 곡마다 기억 (이후 바꾸면 저장)
     try { localStorage.setItem(shoptKey(gpName), JSON.stringify({ v: 1, view: meta.opts.view, sound: meta.opts.sound })); } catch (e) { /* 무시 */ }
-    return { id, title };
+    return { id, title, reused: meta.reused };
   }
   async function sharedNewFolder(name, parent) {
     const id = shNewId();
@@ -10874,7 +10893,7 @@ const GPV_BOOST = (() => {
   }
   // 공유에 올릴 파일명 (같으면 「수정」으로 그 곡을 새 내용으로 바꾼다) — sharedUpload 의 gpName 과 같은 규칙
   const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
-  window.__gpvShared = { open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } soundSchedule(false); songCloudSave(); }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   /* 2026-12-03 수호: 「소리파일과 음원분리 파일까지 같이 기록」 — 큰 파일은 아티팩트 저장소(assets, 한 파일 20MB까지)에, 주소는 계정 문서(곡 이름 기준)에 둔다.
@@ -14763,7 +14782,7 @@ window.gpvOpts = {
       var base = (d && d.items) || [];
       return Promise.all(base.map(function (it) {
         if (metaCache[it.id + '|' + it.at]) return Promise.resolve(Object.assign({}, it, metaCache[it.id + '|' + it.at]));
-        if (it.kind) { var y = { kind: it.kind, folder: it.folder || '', gp: !!(it.files && it.files.gp), stems: (it.files && it.files.stems) || [], hasAudio: !!it.sound }; metaCache[it.id + '|' + it.at] = y; return Promise.resolve(Object.assign({}, it, y)); }
+        if (it.kind && (it.kind === 'folder' || it.sound)) { var y = { kind: it.kind, folder: it.folder || '', gp: !!(it.files && it.files.gp), stems: (it.files && it.files.stems) || [], hasAudio: !!it.sound }; metaCache[it.id + '|' + it.at] = y; return Promise.resolve(Object.assign({}, it, y)); }
         return fetch(HOST() + '/s/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
           var x = { kind: (m && m.kind) || 'score', folder: (m && m.folder) || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound };
           metaCache[it.id + '|' + it.at] = x; return Object.assign({}, it, x);
@@ -14877,8 +14896,17 @@ window.gpvOpts = {
     if (!admin) return;
     var ids = (x.kind === 'folder' ? descendants(x.id) : []).concat([x.id]);
     say('지우는 중… (' + ids.length + '개)');
-    var p = Promise.resolve(), fail = 0;
+    /* 지운 곡이 쓰던 음원 자리를 이제 아무 곡도 안 쓰면 그것도 지운다 (같은 음원을 여러 파트가 같이 쓰므로 마지막 곡을 지울 때만).
+       남는 곡의 정보를 하나라도 못 받으면 음원 자리는 그대로 둔다(쓰는 곡이 있을 수 있음) */
+    var gone = items.filter(function (y) { return ids.indexOf(y.id) >= 0 && y.kind !== 'folder'; }), left = items.filter(function (y) { return ids.indexOf(y.id) < 0 && y.kind !== 'folder'; }), gm = [];
+    var p = Promise.all(gone.map(fullMeta)).then(function (r) { gm = r; }), fail = 0;
     ids.forEach(function (id) { p = p.then(function () { return fetch(HOST() + '/s/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + admin } }).then(function (r) { if (!r.ok) { fail++; if (r.status === 403) throw new Error('서버가 삭제를 허락하지 않았어요 (서버 프로그램을 새 버전으로 바꿔야 해요)'); } }); }); });
+    p = p.then(function () { return Promise.all(left.map(fullMeta)).then(function (lm) {
+      if (lm.some(function (m) { return !m; })) return;
+      var used = {}; lm.forEach(function (m) { if (m.audioId) used[m.audioId] = 1; });
+      var aids = {}; gm.forEach(function (m) { if (m && m.audioId && !used[m.audioId]) aids[m.audioId] = 1; });
+      return Promise.all(Object.keys(aids).map(function (aid) { return fetch(HOST() + '/s/' + aid, { method: 'DELETE', headers: { Authorization: 'Bearer ' + admin } }).catch(function () {}); }));
+    }); });
     p.then(function () { metaCache = {}; note = fail ? (ids.length - fail) + '개를 지웠고 ' + fail + '개는 지우지 못했어요.' : '「' + (x.title || '') + '」' + (x.kind === 'folder' ? ' 폴더(안에 든 것까지)를' : '를') + ' 지웠어요.'; load(); })
       .catch(function (er) { metaCache = {}; note = '지우지 못했어요: ' + ((er && er.message) || er); load(); });
   }
@@ -14890,21 +14918,45 @@ window.gpvOpts = {
     $('shFolderForm').hidden = true; say('폴더를 만드는 중…');
     SH().newFolder(nm, cur).then(function () { metaCache = {}; note = '「' + nm + '」 폴더를 만들었어요.'; load(); }).catch(function (er) { say('폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
   });
+  /* 2026-12-05 수호: 「공유폴더에서 올리기 전에 파일명 변경할 수 있도록」 — ⬆ 올리기를 누르면 파일 이름 칸이 먼저 나온다 */
+  function fullMeta(x) {   // 곡의 정보 파일 전체 (음원 자리·지문을 보려고) — 한 번 받으면 기억
+    if (x._m !== undefined) return Promise.resolve(x._m);
+    return fetch(HOST() + '/s/' + x.id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+      .then(function (m) { x._m = m; if (m && typeof x.gpName !== 'string') x.gpName = m.gpName || ''; return m; });
+  }
   $('shUpload').addEventListener('click', function () {
     if (busyUp || !SH()) return;
     if (!SH().canUpload()) { say('먼저 기타프로 악보를 열어 주세요. 지금 보는 악보를 올려요.', true); return; }
+    var fm = $('shUpForm'); fm.hidden = !fm.hidden; $('shFolderForm').hidden = true;
+    if (!fm.hidden) { var inp = $('shUpName'); inp.value = SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); }
+  });
+  $('shUpCancel').addEventListener('click', function () { $('shUpForm').hidden = true; });
+  $('shUpForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (busyUp || !SH()) return;
+    var def = SH().gpName().replace(/\.gp$/i, ''), nm = String($('shUpName').value || '').trim().replace(/\.gp$/i, '').replace(/[\\/:*?"<>|]/g, '_');
+    if (!nm) { $('shUpName').focus(); return; }
+    $('shUpForm').hidden = true;
+    var renamed = nm !== def;
     // 2026-12-04 수호: 「파일명이 같으면 수정으로 업데이트」 — 이 폴더에 같은 파일명(.gp)의 곡이 있으면 새로 만들지 않고 그 곡을 새 내용으로 바꾼다
-    var title = SH().title(), key = SH().nameKey(SH().gpName()), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === cur; });
+    var title = renamed ? nm : SH().title(), key = SH().nameKey(nm + '.gp'), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === cur; });
+    var scores = items.filter(function (x) { return x.kind !== 'folder'; }), hash = '', reuse = null;
     busyUp = true; $('shUpload').disabled = true; say('같은 파일명이 있는지 보는 중…');
-    Promise.all(here.map(function (x) {
-      if (typeof x.gpName === 'string') return x;
-      return fetch(HOST() + '/s/' + x.id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
-        .then(function (m) { x.gpName = (m && m.gpName) || ''; return x; });
-    })).then(function () {
+    Promise.all(here.map(function (x) { return typeof x.gpName === 'string' ? x : fullMeta(x).then(function () { return x; }); })).then(function () {
+      // 같은 음원(파일 내용이 똑같은 소리)이 이미 올라가 있는지 — 같은 곡의 다른 파트
+      say('같은 음원이 이미 올라가 있는지 보는 중…');
+      return SH().audioHash().then(function (h) {
+        hash = h || ''; if (!hash) return;
+        return Promise.all(scores.map(fullMeta)).then(function (ms) {
+          for (var i = 0; i < ms.length; i++) { var m = ms[i]; if (m && m.audioId && m.audioHash === hash) { reuse = { hash: hash, audioId: m.audioId, stems: m.stems || [], from: m.title || '' }; break; } }
+        });
+      }).catch(function () { /* 지문을 못 만들면 그냥 새로 올림 */ });
+    }).then(function () {
       var same = here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === key; })[0] || here.filter(function (x) { return !x.gpName && x.title === title; })[0];
       say(same ? '같은 파일명의 「' + (same.title || title) + '」를 새 내용으로 바꾸는 중…' : '올리는 중…');
-      return SH().upload(cur, same ? same.id : '', function (t) { say(t); }, same ? same.title : '').then(function (r) {
-        metaCache = {}; note = same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요.'; load();
+      return SH().upload(cur, same ? same.id : '', function (t) { say(t); }, same ? same.title : '', { name: nm, renamed: renamed, hash: hash, reuse: reuse }).then(function (r) {
+        metaCache = {}; note = (same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요.') +
+          (r.reused ? ' 음원·악기별 음원은 「' + (reuse.from || '같은 곡') + '」에 올린 것과 같아서 새로 올리지 않고 그것을 같이 써요.' : ''); load();
       });
     }).catch(function (er) { say('올리지 못했어요: ' + ((er && er.message) || er), true); })
       .then(function () { busyUp = false; $('shUpload').disabled = false; });

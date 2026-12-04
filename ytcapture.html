@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-05 05:43">
+<meta name="sooho-upgrade" content="2026-12-05 05:59">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -132,7 +132,7 @@
   <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">엔진 V4.4.7 · 최종 업그레이드 <span data-upgrade></span></small></h1><script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
   <p class="lead">받아 둔 악보 영상을 넣고 <b>악보로 전환</b>을 누르면, 악보가 바뀌거나 흘러갈 때마다 캡처해서 이어 붙여요. 그다음 <b>1번 기타프로 뷰어</b>가 같은 엔진으로 악보로 바꿔요(보기·고치기·PDF 저장은 1번에서).</p>
 
-  <section class="card yt" id="ytCard">
+  <section class="card yt" id="ytCard" hidden style="display:none"><!-- 유튜브 주소로 만들기: 화면에서 뺌 (2026-12-05 수호: 「이 부분은 없애자」) -->
     <div class="step"><i>▶</i>유튜브 주소로 만들기</div>
     <div class="urlrow">
       <input type="url" id="ytUrl" inputmode="url" autocomplete="off" placeholder="유튜브 주소를 여기에 붙여 넣으세요 (길게 눌러 붙여넣기)">
@@ -283,8 +283,18 @@
     </div>
   </section>
 
+  <section class="card" id="fixCard">
+    <div class="step"><i>3</i>캡처 보정 <span class="muted" style="font-weight:400;font-size:14px">(1번으로 넘기기 전에 캡처 그림을 얼마나 손볼지)</span></div>
+    <p class="muted" style="margin:0 0 6px">커서·강조 지우기, 겹쳐 찍어 깨끗하게 만들기, 마디 나누기는 자동이에요. 아래는 영상에 따라 골라 주세요. 바꾸면 [보정한 모습 보기]로 확인할 수 있어요.</p>
+    <label class="chk" style="display:block"><input type="checkbox" id="fxInk"> <b>진하기 고르게</b> — 연한 숫자·줄만 진하게 <span class="muted">(흐린 영상)</span>
+      <input type="range" id="fxInkAmt" min="50" max="250" step="10" value="120" style="width:140px;vertical-align:middle"> <output id="fxInkAmtV">120%</output></label>
+    <label class="chk" style="display:block"><input type="checkbox" id="fxTab"> <b>타브만 남기기</b> — 오선보 + 타브 2단 악보에서 위 오선보를 빼요 <span class="muted">(코드·가사는 남김)</span></label>
+    <label class="chk" style="display:block"><input type="checkbox" id="fxSharp"> <b>선명하게</b> — 그림을 2배로 키우면서 흐린 가장자리를 또렷하게 <span class="muted">(작은 글씨 영상)</span></label>
+    <div class="row" style="margin-top:6px"><button type="button" id="fxPreview" disabled>👀 보정한 모습 보기</button></div>
+  </section>
+
   <section class="card" id="goCard">
-    <div class="step"><i>3</i>악보로 전환</div>
+    <div class="step"><i>4</i>악보로 전환</div>
     <div class="runbox">
     <div class="row" style="margin-top:2px">
       <button type="button" class="main" id="go">악보로 전환</button>
@@ -3017,13 +3027,13 @@ function redrawAllAsync(rows,onStep,onAna){
 }
 </script>
 <script src="score-v3.js?v=3.0.15"></script>
-<script src="score-v4.js?v=4.4.59"></script>
+<script src="score-v4.js?v=4.4.59.1"></script>
 <script src="learn.js?v=10"></script>
 <script src="resume.js?v=1"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("ytcapture",["ytcap_","sooho.tabLearn."]);</script>
 <script src="aihelp.js?v=4"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=53"></script>
+<script src="tabscan.js?v=54"></script>
 <script src="stems.js?v=2"></script>
 <script>
 (function(){
@@ -3485,11 +3495,50 @@ function scHeaderEnd(a,b,w,h){
     if(!hangul&&sep==='-') return [B,A];
     return [A,B];
   }
+  /* 제목·가수 나누기 배우기 (2026-12-05 수호: 「악보 정보는 제목으로 가수와 제목을 분리하는 인식률을 높일 수 있는 방법을 내가 수동으로 한 부분을 바탕으로 학습하고 인식 엔진을 업데이트하도록」)
+     파일 이름(원래)과 내가 고친 제목·가수를 견줘서 ① 같은 파일 이름 → 그 답 그대로 ② 제목·가수 어디에도 안 쓴 낱말(Bass, 캡처 …)은 군더더기로 기억해 다음부터 뺌
+     ③ 가수 이름 기억(이름 안 어디에 있어도 가수로). 이 기기에 저장(ytcap_taLearn) */
+  function taGet(){try{return JSON.parse(localStorage.getItem('ytcap_taLearn')||'{}')||{};}catch(e){return {};}}
+  function taSave(o){try{localStorage.setItem('ytcap_taLearn',JSON.stringify(o));}catch(e){}}
+  function taKey(nm){return String(nm||'').toLowerCase().replace(/\.[a-z0-9]{2,4}$/,'').replace(/[\s_\-–—|·:()\[\]（）［］]+/g,' ').trim();}
+  function taWords(t){return String(t||'').toLowerCase().split(/[\s_\-–—|·:,.()\[\]{}（）［］'"‘’“”「」『』]+/).filter(Boolean);}
+  function taEsc(w){return w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+  function taSplit(nm){ var r=taSplit0(nm); return [String(r[0]||'').replace(/_+/g,' ').replace(/\s+/g,' ').trim(), String(r[1]||'').replace(/_+/g,' ').replace(/\s+/g,' ').trim()]; }
+  function taSplit0(nm){
+    var L=taGet(), k=taKey(nm);
+    if(L.memo&&L.memo[k])return L.memo[k].slice();
+    var n2=nm.replace(/\.[a-z0-9]{2,4}$/i,'');
+    (L.junk||[]).forEach(function(j){ n2=n2.replace(new RegExp('(^|[\\s_\\-–—|·:()\\[\\]])'+taEsc(j)+'(?=$|[\\s_\\-–—|·:()\\[\\]])','ig'),'$1'); });
+    n2=n2.replace(/(\s*[_\-–—|]\s*){2,}/g,' - ').replace(/^[\s_\-–—|·:]+|[\s_\-–—|·:]+$/g,'').trim()||nm;
+    // 기억한 가수 이름이 들어 있으면(앞·뒤·가운데) 그 이름을 가수로, 나머지를 제목으로 — 긴 이름부터
+    var flat=' '+n2.replace(/[_\-–—|·:()\[\]]+/g,' ').replace(/\s+/g,' ').trim()+' ', ks=knownArtists().slice().sort(function(a,b){return b.length-a.length;});
+    for(var i=0;i<ks.length;i++){ var a=ks[i].trim(); if(a.length<2)continue; var re=new RegExp('\\s'+taEsc(a).replace(/\s+/g,'\\s+')+'\\s','i');
+      if(re.test(flat)){ var ti=cleanPart(flat.replace(re,' ').trim()); if(ti&&!junkOnly(ti))return [ti,a]; } }
+    var r=splitTitleArtist(n2);
+    // 나누는 표시가 없어 가수를 못 찾았으면: 내가 가르친 순서(가수가 끝/앞)대로 마지막/첫 낱말을 가수로
+    if(!r[1]&&L.pos){ var tk=n2.split(/[\s_]+/).filter(Boolean); if(tk.length>=2){ if(L.pos==='end')return [cleanPart(tk.slice(0,-1).join(' ')),tk[tk.length-1]]; if(L.pos==='start')return [cleanPart(tk.slice(1).join(' ')),tk[0]]; } }
+    return r;
+  }
+  function taTeach(){
+    var src=S.taSrc, t=$('title').value.trim(), a=$('artist').value.trim(); if(!src||!t)return;
+    if(S.taAuto&&S.taAuto[0]===t&&S.taAuto[1]===a)return;   // 자동으로 나눈 그대로면 배울 것 없음
+    var L=taGet(); L.memo=L.memo||{}; L.memo[taKey(src)]=[t,a];
+    var ks=Object.keys(L.memo); while(ks.length>300){delete L.memo[ks.shift()];}
+    var keep=(t+' '+a).toLowerCase().replace(/\s+/g,''), kw=taWords(t+' '+a), junk=(L.junk||[]).filter(function(w){return kw.indexOf(w)<0;});
+    taWords(src.replace(/\.[a-z0-9]{2,4}$/i,'')).forEach(function(w){ if(/^\d+$/.test(w)||w.length>15||keep.indexOf(w)>=0||kw.some(function(x){return w.indexOf(x)>=0;}))return; if(junk.indexOf(w)<0)junk.push(w); });
+    L.junk=junk.slice(-300);
+    if(a){ var flat=taWords(src.replace(/\.[a-z0-9]{2,4}$/i,'')).filter(function(w){return L.junk.indexOf(w)<0;}).join(' '), al=taWords(a).join(' ');
+      if(flat.slice(-al.length)===al)L.pos='end'; else if(flat.slice(0,al.length)===al)L.pos='start'; }
+    taSave(L); if(a)learnArtist(a);
+    S.taAuto=[t,a];
+  }
+  var taTimer=0; function taSoon(){clearTimeout(taTimer);taTimer=setTimeout(taTeach,1500);}
   $('swapTA').addEventListener('click',function(){
     var t=$('title').value, a=$('artist').value; $('title').value=a; $('artist').value=t;
-    autoTitle=false; autoArtist=false; learnArtist(t);
+    autoTitle=false; autoArtist=false; learnArtist(t); taSoon();
   });
-  $('artist').addEventListener('change',function(){learnArtist(this.value);});
+  $('artist').addEventListener('change',function(){learnArtist(this.value); taSoon();});
+  $('title').addEventListener('change',taSoon);
 
   /* 남은 예상 시간: 「홈 버튼이 초록색이 되는 때」(모든 작업 끝)까지 남은 시간.
      작업이 끝날 때마다 실제로 걸린 시간을 단계·진행률별로 기록해 두고(이 기기에 저장), 다음 작업의 예상에 쓴다.
@@ -3687,7 +3736,7 @@ function scHeaderEnd(a,b,w,h){
     if(!f)return;
     S.file=f; S.title=f.name.replace(/\.[^.]+$/,'');
     /* "제목 _ 가수" 형식이면 나눠서 채우기 */
-    var sp=splitTitleArtist(S.title), ti=sp[0], ar=sp[1];
+    S.taSrc=f.name; var sp=taSplit(f.name), ti=sp[0], ar=sp[1]; S.taAuto=[ti,ar];
     S.title=ti;
     if(autoTitle||!$('title').value.trim()){ $('title').value=ti; autoTitle=true; }
     if(autoArtist||!$('artist').value.trim()){ $('artist').value=ar; autoArtist=true; }
@@ -3919,10 +3968,34 @@ function scHeaderEnd(a,b,w,h){
   }
   // PDF에 넣을 줄: 흐르는 악보는 이미 N마디 줄로 나눠져 있음 / 넘어가는 악보는 「한 줄 마디 수」가 있으면 다시 배치, 없으면 캡처 그대로
   function rowsForPdf(){
-    var n=+$('perLine').value||0;
-    if(!S.scrollStrips&&!S.scrollHead&&n){ try{ var rs=makeRows().map(rowCanvas); if(rs.length)return rs; }catch(e){ console.warn('줄 다시 배치',e); } }
-    return S.shots.map(function(q){return q.canvas;});
+    var n=+$('perLine').value||0, rows=null;
+    if(!S.scrollStrips&&!S.scrollHead&&n){ try{ var rs=makeRows().map(rowCanvas); if(rs.length)rows=rs; }catch(e){ console.warn('줄 다시 배치',e); } }
+    return fixRows(rows||S.shots.map(function(q){return q.canvas;}));
   }
+  /* 캡처 보정 (2026-12-05 수호: 「옵션표는 캡쳐한 이미지를 어디까지 보정할 것인가 나에게 묻는 용도로, 엔진으로 개선한 부분을 잘 활용」)
+     엔진(score-v4.js)의 타브만 남기기·진하기 고르게·선명하게를 캡처 줄 그림에 그대로 적용해 1번으로 넘긴다 */
+  function fixRows(rows){
+    var E=window.ScoreV4; if(!E)return rows;
+    var tab=$('fxTab').checked, ink=$('fxInk').checked, amt=(+$('fxInkAmt').value||120)/100, sharp=$('fxSharp').checked;
+    if(tab&&E.tabOnly){
+      var t2=rows.map(function(c,i){try{return E.tabOnly(c,{keepTop:i===0});}catch(e){console.warn('타브만 남기기',e);return c;}});
+      try{var e3=window.ScoreV3,has=t2.map(function(c){var st=e3.staves(e3.gray(c),c.width,c.height);return st.some(function(q){return q.lines.length===4||q.lines.length===6;});}); if(has.some(Boolean))t2=t2.filter(function(c,i){return has[i];});}catch(e){}
+      rows=t2;
+    }
+    if(ink&&E.evenInk) rows=rows.map(function(c){try{var m=E.analyze(c,{}), G=(m.staves&&m.staves[0]&&m.staves[0].gap)||Math.max(8,c.height/14), o=E.evenInk(c,c.width,c.height,G,amt); if(E.evenLines)E.evenLines(o,m,amt); return o;}catch(e){console.warn('진하기 고르게',e);return c;}});
+    if(sharp&&E.sharpUp) rows=rows.map(function(c){try{return E.sharpUp(c,c.width*2,c.height*2,2);}catch(e){console.warn('선명하게',e);return c;}});
+    return rows;
+  }
+  ['fxInk','fxTab','fxSharp'].forEach(function(id){var e=$(id); e.checked=lsGet(id,false)===true; e.addEventListener('change',function(){lsSet(id,e.checked);});});
+  $('fxInkAmt').value=String(lsGet('fxInkAmt',120)); $('fxInkAmtV').textContent=$('fxInkAmt').value+'%';
+  $('fxInkAmt').addEventListener('input',function(){$('fxInkAmtV').textContent=this.value+'%'; lsSet('fxInkAmt',+this.value);});
+  $('fxPreview').addEventListener('click',function(){
+    if(!S.shots.length||S.busy)return; var b=this; b.disabled=true; setStatus('보정한 모습을 만드는 중…');
+    setTimeout(function(){ try{ var pages=pagesFromRows(rowsForPdf()), box=$('viewBox'); box.innerHTML='';
+        pages.forEach(function(pg){var im=new Image(); im.src=pg.toDataURL('image/jpeg',0.9); im.alt='보정한 쪽'; im.style.border='1px solid #ddd'; im.style.marginBottom='10px'; box.appendChild(im);});
+        $('viewHint').innerHTML='1번으로 넘어갈 모습이에요 ('+pages.length+'쪽). 마음에 안 들면 닫고 「캡처 보정」을 바꿔 보세요.'; $('viewOv').classList.add('on'); setStatus('보정한 모습 '+pages.length+'쪽',100);
+      }catch(e){ setStatus('보정한 모습을 만들지 못했어요: '+((e&&e.message)||e)); } b.disabled=false; },30);
+  });
   function capPdfBlob(){
     var pages=pagesFromRows(rowsForPdf());
     var jp=[];return pages.reduce(function(p,pg){return p.then(function(){return toBlob(pg,'image/jpeg',0.92).then(u8).then(function(d){jp.push({w:pg.width,h:pg.height,data:d});});});},Promise.resolve())
@@ -3933,6 +4006,7 @@ function scHeaderEnd(a,b,w,h){
      1번에서 「오류 수정」으로 고친 것은 학습 기록에 남아 다음 인식(1·2·3번 모두)이 배운다 */
   (function(){var b0=$('toViewer'); if(!b0)return; b0.addEventListener('click',function(){
     if(!S.shots.length||S.busy)return; if(!window.TabGP){setStatus('기타프로 엔진 파일을 불러오지 못했어요. 페이지를 새로 고침하세요');return;}
+    try{taTeach();}catch(e){}
     b0.disabled=true; setStatus('캡처를 이어 붙여 1번 뷰어로 넘기는 중…',97);
     capPdfBlob().then(function(r){ var name=baseName()+' (캡처).pdf';
       try{localStorage.setItem('gpv.autoConvert',name);}catch(e){}
@@ -5812,7 +5886,7 @@ function scHeaderEnd(a,b,w,h){
     S.busy=true;lockSave(true);setStatus('악보 파일 읽는 중…',5);
     scoreCanvases(files).then(function(cs){if(!cs.length)throw new Error('읽을 수 있는 쪽이 없어요');
       S.shots=[];S.outputs=null;S.ana=null;S.file=null;S.v3Rows=[];S.v4Cache=null;S.v3Edits={};S.v3EditVer++;S.shotVer=(S.shotVer||0)+1;S.scrollHead=0;S.scrollStrips=null;detectBars.narrow=false;S.v3RawCapture=true;
-      S.title=files[0].name.replace(/\.[^.]+$/,'');$('title').value=S.title;$('v3Mode').value='v3';$('perLine').value='0';v3ModeUI();
+      S.taSrc=files[0].name; var sp0=taSplit(files[0].name); S.taAuto=[sp0[0],sp0[1]]; S.title=sp0[0]; $('title').value=sp0[0]; if(sp0[1]||autoArtist)$('artist').value=sp0[1];$('v3Mode').value='v3';$('perLine').value='0';v3ModeUI();
       cs.forEach(function(c,i){var w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,bars=detectBars(d,w,h);S.shots.push({canvas:c,t:i,bars:bars,pieces:measurePieces(bars,w),staffCol:bars?findStaffCol(d,w,h,bars):null});showShot(c,i);});
       setStatus('악보 파일을 불러왔어요 · '+cs.length+'쪽. [🎸 1번 뷰어에서 악보로 바꾸기]를 누르세요',100); if($('toViewer'))$('toViewer').disabled=false; return saveLast();
     }).catch(function(e){setStatus('악보 파일 처리 실패: '+(e.message||e));}).then(function(){S.busy=false;lockSave(!S.shots.length);});
@@ -5993,7 +6067,7 @@ function scHeaderEnd(a,b,w,h){
     function tryN(){return dir.getFileHandle(cur).then(function(){n++;cur=b+' ('+n+')'+ext;return tryN();},function(){return cur;});}
     return tryN();
   }
-  function lockSave(on){if($('toViewer'))$('toViewer').disabled=on||!S.shots.length;$('savePdf').disabled=on;$('save').disabled=on;$('view').disabled=on;if($('saveGp'))$('saveGp').disabled=on;}
+  function lockSave(on){if($('toViewer'))$('toViewer').disabled=on||!S.shots.length;if($('fxPreview'))$('fxPreview').disabled=on||!S.shots.length;$('savePdf').disabled=on;$('save').disabled=on;$('view').disabled=on;if($('saveGp'))$('saveGp').disabled=on;}
   /* 기타프로(.gp) 저장: 공용 엔진(tabscan.js 인식 결과→타브, tabgp.js 파일 쓰기). 사용자가 고친 숫자·쉼표·코드·지우기를 반영 (2026-11-29) */
   function gpModels(){
     return (S.v3Rows||[]).map(function(q,i){
@@ -6395,7 +6469,7 @@ function scHeaderEnd(a,b,w,h){
     });
   }
 
-  window.__yt={S:S,buildOutputs:buildOutputs,saveLast:saveLast,addShot:addShot,dedupeShots:dedupeShots};
+  window.__yt={taSplit:taSplit,taTeach:taTeach,S:S,buildOutputs:buildOutputs,saveLast:saveLast,addShot:addShot,dedupeShots:dedupeShots};
   /* PC 버전 코드 복사 */
   document.querySelectorAll('button[data-copy]').forEach(function(b){
     b.addEventListener('click',function(){

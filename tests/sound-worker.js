@@ -76,6 +76,22 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   assets = []; releaseExists = false;
   r = await worker.fetch(req('GET', '/list'), env);
   ok((await r.json()).items.length === 0, '목록: 릴리스가 없으면 빈 목록');
+  // 관리자 암호로 삭제·암호 확인 (2026-12-04). 시험용 암호는 가짜 값
+  env.ADMIN_KEY = 'test-admin'; env.VIEW_KEY = 'test-view';
+  for (const [k, want] of [['test-admin', 'admin'], ['test-view', 'member'], ['nope', '']]) { const rr = await worker.fetch(req('POST', '/check', { body: JSON.stringify({ key: k }), headers: { 'Content-Type': 'application/json' } }), env); ok((await rr.json()).role === want, '암호 확인: ' + (want || '틀림')); }
+  // 관리자 암호로 삭제 (2026-12-04): 틀린 열쇠는 403, 관리자 암호면 그 id 의 파일을 모두 지운다. 목록에는 폴더 표시(kind·folder)도 나온다
+  releaseExists = true; assets = [];
+  const D = 'd'.repeat(24);
+  for (const ext of ['json', 'gp', 'audio']) {
+    if (ext === 'json') jsonBodies[D + '.json'] = JSON.stringify({ title: '지울 곡', at: 5, kind: 'score', folder: 'f'.repeat(24) });
+    await worker.fetch(req('PUT', '/s/' + D + '.' + ext, { body: ext === 'json' ? jsonBodies[D + '.json'] : new Uint8Array([1, 2, 3]), headers: { 'Content-Type': 'application/octet-stream' } }), env);
+  }
+  r = await worker.fetch(req('GET', '/list'), env); const lk = await r.json();
+  ok(lk.items.length === 1 && lk.items[0].kind === 'score' && lk.items[0].folder === 'f'.repeat(24), '목록: 종류·폴더 정보');
+  r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer 1234' } }), env);
+  ok(r.status === 403 && assets.length === 3, '삭제: 틀린 열쇠는 403, 파일 그대로');
+  r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer ' + env.ADMIN_KEY } }), env);
+  ok(r.status === 200 && assets.length === 0, '삭제: 관리자 암호면 그 곡의 파일 모두 삭제');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);
 })();

@@ -12,19 +12,19 @@
  *                     공개 GitHub 저장소에는 넣지 않고 수호의 claude.ai 아티팩트에만 둔다. 없으면 모델 파일을 직접 지정한다.
  *
  * 보관: IndexedDB 'sooho-stems' (같은 주소의 1~4번 프로그램이 함께 본다)
- *   kv    'model:htdemucs' 모델 파일(한 번 받으면 다시 받지 않음)
+ *   kv    'model:htdemucs6' 모델 파일(한 번 받으면 다시 받지 않음)
  *   songs 곡 정보 { key, name, size, dur, sr, at, ms, backend, overlap, peaks }
  *   pcm   key + '#' + 줄기 이름 → 16비트 스테레오 소리(Blob)
  */
 (function (root) {
   'use strict';
   var VERSION = '1.1.0';
-  var SOURCES = ['vocals', 'bass', 'drums', 'other'];
-  var LABELS = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외 (기타·건반 등)' };
-  var SHORT = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외' };
-  var COLORS = { vocals: '#b7791f', bass: '#1d4ed8', drums: '#7c3aed', other: '#0f766e' };
+  var SOURCES = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
+  var LABELS = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외', guitar: '기타', piano: '건반' };
+  var SHORT = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외', guitar: '기타', piano: '건반' };
+  var COLORS = { vocals: '#b7791f', bass: '#1d4ed8', drums: '#7c3aed', other: '#0f766e', guitar: '#dc2626', piano: '#db2777' };
   var SR = 44100;
-  var MODEL_SHA = 'da9e5101ee0804d04933974b59d8aae9c862e80e14f2f24e7c74cae76bdbe748', MODEL_BYTES = 174263526;
+  var MODEL_SHA = 'cb2c631e809e0b03650b6da54b4d69ae5786c0d82a963e575c6ff8c881adaef8', MODEL_BYTES = 59796090;   // htdemucs6 (6악기, 16비트 가중치)
   var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; if (s) return s.slice(0, s.lastIndexOf('/') + 1); } catch (e) { /* 무시 */ } return ''; })();
 
   /* ---------- 작은 도구 ---------- */
@@ -93,32 +93,32 @@
   var M = { state: 'idle', hosted: null };   // state: idle | loading | ready(워커에 올라감) | error
   async function modelStatus() {
     var out = { cached: false, hosted: false, bytes: MODEL_BYTES, ready: M.state === 'ready' };
-    try { var rec = await idbGet('kv', 'model:htdemucs'); out.cached = !!(rec && rec.blob && rec.blob.size > 1e8); } catch (e) { /* 무시 */ }
-    if (M.hosted == null) { try { var r = await fetch(BASE + 'stems-model/htdemucs.json', { cache: 'no-cache' }); M.hosted = r.ok ? await r.json() : false; } catch (e) { M.hosted = false; } }
+    try { var rec = await idbGet('kv', 'model:htdemucs6'); out.cached = !!(rec && rec.blob && rec.blob.size > 5e7); /* 6악기 모델 약 60MB */ } catch (e) { /* 무시 */ }
+    if (M.hosted == null) { try { var r = await fetch(BASE + 'stems-model/htdemucs6.json', { cache: 'no-cache' }); M.hosted = r.ok ? await r.json() : false; } catch (e) { M.hosted = false; } }
     out.hosted = !!M.hosted; if (M.hosted) out.download = M.hosted.gzip || 0;
     return out;
   }
   // 모델 바이트를 구한다: ① 이 기기 보관함 ② 프로그램 폴더(stems-model/) ③ 없으면 code 'need-model'
   async function modelBytes(onStatus) {
-    var rec = null; try { rec = await idbGet('kv', 'model:htdemucs'); } catch (e) { rec = null; }
-    if (rec && rec.blob && rec.blob.size > 1e8) { if (onStatus) onStatus('분리 모델을 불러오는 중… (기기에 저장된 것)', 0.5); return rec.blob.arrayBuffer(); }
+    var rec = null; try { rec = await idbGet('kv', 'model:htdemucs6'); } catch (e) { rec = null; }
+    if (rec && rec.blob && rec.blob.size > 5e7) { if (onStatus) onStatus('분리 모델을 불러오는 중… (기기에 저장된 것)', 0.5); return rec.blob.arrayBuffer(); }
     var st = await modelStatus();
     if (!st.hosted) { var e = new Error('분리 모델 파일이 필요해요. 「모델 파일 지정」으로 htdemucs.onnx 를 한 번 골라 주세요.'); e.code = 'need-model'; throw e; }
     if (onStatus) onStatus('분리 모델을 받는 중… (' + fmtBytes(st.download || MODEL_BYTES) + ', 처음 한 번만)', 0);
-    var got = await loadPacked(BASE + 'stems-model/', 'htdemucs', function (p) { if (onStatus) onStatus('분리 모델을 받는 중… ' + Math.round(p * 100) + '% (처음 한 번만)', p); });
-    try { await idbPut('kv', 'model:htdemucs', { blob: new Blob([got.buffer]), at: Date.now(), from: 'hosted' }); } catch (e2) { console.warn('모델을 기기에 저장하지 못했어요(다음에 다시 받습니다)', e2); }
+    var got = await loadPacked(BASE + 'stems-model/', 'htdemucs6', function (p) { if (onStatus) onStatus('분리 모델을 받는 중… ' + Math.round(p * 100) + '% (처음 한 번만)', p); });
+    try { await idbPut('kv', 'model:htdemucs6', { blob: new Blob([got.buffer]), at: Date.now(), from: 'hosted' }); } catch (e2) { console.warn('모델을 기기에 저장하지 못했어요(다음에 다시 받습니다)', e2); }
     return got.buffer;
   }
   // 사용자가 고른 모델 파일(htdemucs.onnx)을 기기에 저장
   async function setModelFile(file) {
-    if (!file || file.size < 1e8) throw new Error('모델 파일이 아닌 것 같아요. (htdemucs.onnx, 약 166MB)');
+    if (!file || file.size < 5e7) throw new Error('모델 파일이 아닌 것 같아요. (htdemucs.onnx, 약 60MB)');
     var buf = await file.arrayBuffer(), h = await sha256(buf);
-    if (h && h !== MODEL_SHA && buf.byteLength !== MODEL_BYTES) throw new Error('이 엔진에 맞는 모델 파일이 아니에요. htdemucs.onnx(약 166MB)를 골라 주세요.');
-    await idbPut('kv', 'model:htdemucs', { blob: new Blob([buf]), at: Date.now(), from: 'file', name: file.name });
+    if (h && h !== MODEL_SHA && buf.byteLength !== MODEL_BYTES) throw new Error('이 엔진에 맞는 모델 파일이 아니에요. htdemucs.onnx(약 60MB)를 골라 주세요.');
+    await idbPut('kv', 'model:htdemucs6', { blob: new Blob([buf]), at: Date.now(), from: 'file', name: file.name });
     announce('model', { cached: true });
     return true;
   }
-  async function forgetModel() { stopWorker(); await idbDel('kv', 'model:htdemucs'); announce('model', { cached: false }); }
+  async function forgetModel() { stopWorker(); await idbDel('kv', 'model:htdemucs6'); announce('model', { cached: false }); }
 
   /* ---------- 워커 ---------- */
   var W = { w: null, ready: null, info: null, job: null, gpu: null };
@@ -215,7 +215,7 @@
   async function save(info, stems) {
     var key = info.key || keyOf(info), peaks = {}, bytes = 0;
     for (var i = 0; i < SOURCES.length; i++) {
-      var nm = SOURCES[i], st = stems[nm]; if (!st) continue;
+      var nm = SOURCES[i], st = stems[nm]; if (typeof st === 'function') { try { st = await st(); } catch (e) { st = null; } } if (!st) continue;   // 함수면 그때 받아서(하나씩 — 메모리 절약)
       var pcm = toInt16(st[0], st[1]); bytes += pcm.byteLength;
       peaks[nm] = Array.from(peaksOf(st[0], st[1], 1200));
       await idbPut('pcm', key + '#' + nm, new Blob([pcm.buffer]));
@@ -350,12 +350,12 @@
   function effGains(mix) { var solo = SOURCES.some(function (n) { return mix.s && mix.s[n]; }), o = {}; SOURCES.forEach(function (n) { o[n] = ((mix.m && mix.m[n]) || (solo && !(mix.s && mix.s[n]))) ? 0 : (mix.g && mix.g[n] != null ? +mix.g[n] : 1); }); return o; }
   function isPlainMix(mix) { var g = effGains(mix); return SOURCES.every(function (n) { return Math.abs(g[n] - 1) < 0.005; }); }
   var PRESETS = [
-    { id: 'all', label: '전체', mix: { vocals: 1, bass: 1, drums: 1, other: 1 } },
-    { id: 'nobass', label: '베이스 빼고 연습', mix: { vocals: 1, bass: 0, drums: 1, other: 1 } },
-    { id: 'bassup', label: '베이스 크게', mix: { vocals: 0.7, bass: 1.8, drums: 0.8, other: 0.6 } },
-    { id: 'bass', label: '베이스만', mix: { vocals: 0, bass: 1, drums: 0, other: 0 } },
-    { id: 'bassdrum', label: '베이스 + 드럼', mix: { vocals: 0, bass: 1, drums: 1, other: 0 } },
-    { id: 'novocal', label: '보컬 빼고 (반주)', mix: { vocals: 0, bass: 1, drums: 1, other: 1 } }
+    { id: 'all', label: '전체', mix: { vocals: 1, bass: 1, drums: 1, other: 1, guitar: 1, piano: 1 } },
+    { id: 'nobass', label: '베이스 빼고 연습', mix: { vocals: 1, bass: 0, drums: 1, other: 1, guitar: 1, piano: 1 } },
+    { id: 'bassup', label: '베이스 크게', mix: { vocals: 0.7, bass: 1.8, drums: 0.8, other: 0.6, guitar: 0.6, piano: 0.6 } },
+    { id: 'bass', label: '베이스만', mix: { vocals: 0, bass: 1, drums: 0, other: 0, guitar: 0, piano: 0 } },
+    { id: 'bassdrum', label: '베이스 + 드럼', mix: { vocals: 0, bass: 1, drums: 1, other: 0, guitar: 0, piano: 0 } },
+    { id: 'novocal', label: '보컬 빼고 (반주)', mix: { vocals: 0, bass: 1, drums: 1, other: 1, guitar: 1, piano: 1 } }
   ];
   function presetMix(id) { var p = PRESETS.filter(function (x) { return x.id === id; })[0], d = defMix(); if (p) SOURCES.forEach(function (n) { d.g[n] = p.mix[n]; }); return d; }
 

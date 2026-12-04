@@ -7,13 +7,18 @@
  *   GET    /list                 → 올린 악보 목록 (제목·시각·파일 구성·보기 옵션 요약). 누구나.
  *   GET    /s/<이름>              → 파일 내려받기. 누구나.
  *   PUT    /s/<이름>              → 올리기. 암호 없음. 허용된 이름·크기만.
- *   DELETE /s/<24자리 id>         → 그 악보의 파일 전부 삭제. 헤더 Authorization: Bearer <기기 열쇠> 가 등록된 기기여야 함.
+ *   DELETE /s/<24자리 id>         → 그 악보(또는 폴더 표시)의 파일 전부 삭제. 헤더 Authorization: Bearer <기기 열쇠> 가 등록된 기기이거나,
+ *                                    관리자 암호(ADMIN_KEY)여야 함 (2026-12-04 수호: 관리자 암호를 넣은 사람만 삭제)
+ *   POST   /check                 → 공유악보 암호 확인 {key} → {role: 'admin' | 'member' | ''}
  *   POST   /pair                  → 등록된 기기가 호출하면 1회용 QR 코드(토큰)를 돌려줌. 10분 안에만 씀.
  *   POST   /join                  → QR 로 새 기기 등록 {token, key}. 토큰은 한 번만 쓸 수 있음.
  *   POST   /claim                 → 등록된 기기가 하나도 없을 때만, 처음 기기를 등록 {key}.
  *
  * 설정 (Cloudflare 대시보드, 비밀은 「암호화」로)
  *   GH_TOKEN  (비밀)  이 저장소 Contents 읽기·쓰기 권한만 준 fine-grained 토큰
+ *   VIEW_KEY  (비밀)  공유악보를 여는 암호 (밴드원)
+ *   ADMIN_KEY (비밀)  관리자 암호 — 삭제·이름 바꾸기 단추가 보이고 삭제를 허락함
+ *   (두 암호는 공개 저장소에 적지 않는다. Cloudflare 대시보드의 「암호화」 변수로만 둔다)
  *   REPO      (변수)  hotuni-cpu/sooho-program-list
  *   TAG       (변수)  sounds
  * (UPLOAD_KEY 는 더 이상 쓰지 않음)
@@ -22,7 +27,7 @@
  */
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
-const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-vocal\.mp3|s-bass\.mp3|s-drums\.mp3|s-other\.mp3)$/;
+const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-vocal\.mp3|s-bass\.mp3|s-drums\.mp3|s-other\.mp3|s-guitar\.mp3|s-piano\.mp3)$/;
 const REG = 'devices.json';                    // 기기 명부 (목록에는 안 나옴)
 const PAIR_MS = 10 * 60 * 1000;               // QR 토큰 유효 시간 10분
 const CORS = {
@@ -109,6 +114,19 @@ async function isDevice(env, key) {
   const h = await sha256(key);
   return reg.devices.includes(h);
 }
+// 공유악보 암호 확인: 관리자(ADMIN_KEY) · 밴드원(VIEW_KEY). 설정이 없으면 아무도 아님
+function roleOf(env, key) {
+  if (!key) return '';
+  if (env.ADMIN_KEY && key === String(env.ADMIN_KEY)) return 'admin';
+  if (env.VIEW_KEY && key === String(env.VIEW_KEY)) return 'member';
+  return '';
+}
+async function check(request, env) {
+  const b = await request.json().catch(() => null);
+  const role = roleOf(env, b && String(b.key || ''));
+  if (!role) await new Promise(r => setTimeout(r, 800));   // 틀리면 조금 기다리게(여러 번 대 보기 늦추기)
+  return json({ role });
+}
 function bearer(request) {
   const h = request.headers.get('Authorization') || '';
   return h.startsWith('Bearer ') ? h.slice(7) : '';
@@ -141,9 +159,11 @@ async function list(env) {
         fromVideo: !!d.fromVideo,
         files: {
           gp: kinds.includes('gp'), pdf: kinds.includes('pdf'), image: kinds.includes('jpg') || kinds.includes('png'),
-          stems: ['s-vocal.mp3', 's-bass.mp3', 's-drums.mp3', 's-other.mp3'].filter(k => kinds.includes(k)).map(k => k.replace(/^s-|\.mp3$/g, '')),
+          stems: ['s-vocal.mp3', 's-bass.mp3', 's-drums.mp3', 's-other.mp3', 's-guitar.mp3', 's-piano.mp3'].filter(k => kinds.includes(k)).map(k => k.replace(/^s-|\.mp3$/g, '')),
         },
         hasOptions: !!d.opts,
+        kind: d.kind === 'folder' ? 'folder' : 'score',
+        folder: typeof d.folder === 'string' ? d.folder : '',
       };
     } catch (e) { return null; }
   });
@@ -181,7 +201,8 @@ async function putFile(request, env, name) {
   return json({ ok: true, name, size: body.byteLength });
 }
 async function deleteWork(request, env, id) {
-  if (!(await isDevice(env, bearer(request)))) return text(403, '이 기기는 삭제할 수 없어요. 「기기 추가」로 등록해 주세요.');
+  const key = bearer(request);
+  if (roleOf(env, key) !== 'admin' && !(await isDevice(env, key))) return text(403, '삭제할 수 없어요. 관리자 암호로 공유악보를 열어 주세요.');
   const rel = await release(env, false);
   const hits = ((rel && rel.assets) || []).filter(a => a.name.startsWith(id + '.'));
   for (const a of hits) {
@@ -232,6 +253,7 @@ export default {
       if (path === '/pair' && request.method === 'POST') return await pair(request, env);
       if (path === '/join' && request.method === 'POST') return await join(request, env);
       if (path === '/claim' && request.method === 'POST') return await claim(request, env);
+      if (path === '/check' && request.method === 'POST') return await check(request, env);
       const m = /^\/s\/([^/]+)$/.exec(path);
       if (!m) return text(404, '없어요');
       const name = m[1];

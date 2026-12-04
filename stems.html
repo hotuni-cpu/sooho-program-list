@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<meta name="sooho-upgrade" content="2026-12-01 15:14">
+<meta name="sooho-upgrade" content="2026-12-04 22:20">
 <title>음원 분리기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,7 +140,7 @@ dl.kv dt { color: var(--ink-soft); } dl.kv dd { margin: 0; }
 .lane .vol { display: grid; grid-template-columns: minmax(0, 1fr) 46px; gap: 6px; align-items: center; }
 .lane .vol output { font: 600 13px var(--font-num); text-align: right; }
 .lane.off .wave canvas { opacity: .25; }
-.lane[data-s=vocals] { --c: var(--vocals); } .lane[data-s=bass] { --c: var(--bass); } .lane[data-s=drums] { --c: var(--drums); } .lane[data-s=other] { --c: var(--other); }
+.lane[data-s=vocals] { --c: var(--vocals); } .lane[data-s=bass] { --c: var(--bass); } .lane[data-s=drums] { --c: var(--drums); } .lane[data-s=other] { --c: var(--other); } .lane[data-s=guitar] { --c: #dc2626; } .lane[data-s=piano] { --c: #db2777; }
 .lane input[type=range] { accent-color: var(--c); }
 .ctl { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 14px; }
 .ctl .k { font-weight: 700; }
@@ -242,7 +242,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
         <button type="button" id="qStop">⏹ 멈춤</button>
         <button type="button" id="qGo" hidden>▶ 이어서 나누기</button>
       </div>
-      <div class="note" id="needModel" hidden>분리 모델 파일이 이 주소에 없어요. <b>htdemucs.onnx</b>(약 166MB)를 한 번만 골라 주면 이 기기에 저장해 두고 계속 씁니다. <button type="button" class="primary" data-pickmodel style="margin-left:6px">모델 파일 지정…</button></div>
+      <div class="note" id="needModel" hidden>분리 모델 파일이 이 주소에 없어요. <b>htdemucs.onnx</b>(약 60MB)를 한 번만 골라 주면 이 기기에 저장해 두고 계속 씁니다. <button type="button" class="primary" data-pickmodel style="margin-left:6px">모델 파일 지정…</button></div>
       <label class="drop" id="drop" hidden><b>🎵 노래 파일을 여기에 끌어다 놓거나 눌러서 고르세요</b>mp3 · m4a · wav · flac · 유튜브에서 받은 mp4 · webm — 여러 곡을 한꺼번에 넣으면 차례로 나눠요</label>
       <div class="table" id="table">
         <div class="thead" role="row">
@@ -270,7 +270,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
           <input type="file" id="modelIn" accept=".onnx" hidden>
         </div>
         <p class="fine" id="engMsg" aria-live="polite"></p>
-        <p class="fine" style="margin-top:8px">분리에는 Meta 가 공개한 HTDemucs(4줄기) 모델을 ONNX 로 옮긴 것을 씁니다. 코드는 MIT 라이선스지만 모델(가중치)은 개인·연구용으로만 쓸 수 있어, 모델 파일은 수호의 claude.ai 페이지에만 두고 공개 저장소에는 넣지 않았어요. 신경망 실행은 onnxruntime-web 1.23.0(Microsoft, MIT)입니다. 그래픽 가속(WebGPU)이 되는 PC 크롬·엣지에서 가장 빠르고, 안 되면 CPU 로 천천히 나눕니다. 나눈 노래는 이 기기의 이 브라우저에만 보관돼요.</p>
+        <p class="fine" style="margin-top:8px">분리에는 Meta 가 공개한 HTDemucs 6s(6줄기) 모델을 ONNX 로 옮긴 것을 씁니다. 코드는 MIT 라이선스지만 모델(가중치)은 개인·연구용으로만 쓸 수 있어, 모델 파일은 수호의 claude.ai 페이지에만 두고 공개 저장소에는 넣지 않았어요. 신경망 실행은 onnxruntime-web 1.23.0(Microsoft, MIT)입니다. 그래픽 가속(WebGPU)이 되는 PC 크롬·엣지에서 가장 빠르고, 안 되면 CPU 로 천천히 나눕니다. 나눈 노래는 이 기기의 이 브라우저에만 보관돼요.</p>
       </details>
     </section>
 
@@ -309,7 +309,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
             <div class="ctl"><span class="k">전체 소리</span><input type="range" id="master" min="0" max="100" value="80" step="1" aria-label="전체 소리"><span class="v" id="masterV">80%</span></div>
             <div class="rowf">
               <button type="button" id="btnSaveMix">💾 지금 소리 저장</button>
-              <button type="button" id="btnSaveStems">💾 악기별 4개</button>
+              <button type="button" id="btnSaveStems">💾 악기별로</button>
             </div>
             <p class="fine" id="saveHint" aria-live="polite">빠르기·키·섞기를 바꾼 그대로 소리 파일을 만들어요.</p>
           </div>
@@ -347,7 +347,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
 <div class="menu" id="menu" hidden role="menu"></div>
 <div id="toast" role="status" hidden></div>
 
-<script src="stems.js?v=2"></script>
+<script src="stems.js?v=4"></script>
 <script>
 document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = document.querySelector('meta[name="sooho-upgrade"]'); e.textContent = m ? m.content : ''; });
 (function () {
@@ -381,7 +381,7 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
     cm.className = 'chip ' + (st && st.cached ? 'ok' : st && !st.hosted ? 'warn' : ''); cm.innerHTML = '분리 모델 <b></b>'; cm.querySelector('b').textContent = mtxt;
     const info = E.engineInfo(), dtxt = info ? BACK[info.backend] || info.backend : GPU ? '그래픽 가속' : 'CPU';
     cd.className = 'chip ' + (GPU ? 'ok' : ''); cd.innerHTML = '계산 장치 <b></b>'; cd.querySelector('b').textContent = dtxt;
-    $('engModel').textContent = !st ? '확인하지 못했어요' : st.cached ? '이 기기에 저장되어 있어요 (166MB). 다음부터는 받지 않고 바로 씁니다.' : st.hosted ? '아직 받지 않았어요. 처음 나눌 때 자동으로 받습니다 (' + E.fmtBytes(st.download || st.bytes) + ').' : '이 주소에는 모델이 없어요. 「모델 파일 지정」으로 htdemucs.onnx 를 골라 주세요.';
+    $('engModel').textContent = !st ? '확인하지 못했어요' : st.cached ? '이 기기에 저장되어 있어요 (60MB). 다음부터는 받지 않고 바로 씁니다.' : st.hosted ? '아직 받지 않았어요. 처음 나눌 때 자동으로 받습니다 (' + E.fmtBytes(st.download || st.bytes) + ').' : '이 주소에는 모델이 없어요. 「모델 파일 지정」으로 htdemucs.onnx 를 골라 주세요.';
     $('engDev').textContent = (GPU ? '그래픽 가속(WebGPU)을 쓸 수 있어요.' : '이 브라우저에서는 그래픽 가속(WebGPU)을 쓸 수 없어 CPU 로 나눕니다.') + (info ? ' 지금 엔진: ' + (BACK[info.backend] || info.backend) : '');
     $('needModel').hidden = !(st && !st.cached && !st.hosted);
     $('engVer').textContent = E.version;
@@ -578,7 +578,7 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
     $('btnWarm').disabled = false; refreshStatus();
   });
   $('btnForget').addEventListener('click', async () => {
-    const b = $('btnForget'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '정말 지우기 (166MB)'; b.classList.add('on'); setTimeout(() => { delete b.dataset.sure; b.textContent = '저장한 모델 지우기'; b.classList.remove('on'); }, 4000); return; }
+    const b = $('btnForget'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '정말 지우기 (60MB)'; b.classList.add('on'); setTimeout(() => { delete b.dataset.sure; b.textContent = '저장한 모델 지우기'; b.classList.remove('on'); }, 4000); return; }
     delete b.dataset.sure; b.textContent = '저장한 모델 지우기'; b.classList.remove('on');
     await E.forgetModel(); $('engMsg').textContent = '저장한 모델을 지웠어요. 나눈 노래는 그대로 있어요.'; refreshStatus();
   });
@@ -699,7 +699,6 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
         '<div class="wave" title="누르면 그 자리로 가요"><canvas></canvas><div class="lp" hidden></div><div class="ph2"></div></div>' +
         '<div class="vol"><input type="range" min="0" max="200" step="5" value="100" id="vol-' + n + '" aria-label="' + E.SHORT[n] + ' 크기"><output for="vol-' + n + '">100%</output></div>';
       lane.querySelector('.name span:last-child').textContent = E.SHORT[n];
-      if (n === 'other') { const sm = document.createElement('small'); sm.textContent = '기타·건반 등'; lane.querySelector('.name').appendChild(sm); }
       lane.querySelector('[data-k=m]').addEventListener('click', () => { P.mix.m[n] = !P.mix.m[n]; mixChanged(); });
       lane.querySelector('[data-k=s]').addEventListener('click', () => { P.mix.s[n] = !P.mix.s[n]; mixChanged(); });
       const r = lane.querySelector('input'); r.addEventListener('input', () => { P.mix.g[n] = +r.value / 100; if (P.mix.m[n] && +r.value > 0) P.mix.m[n] = false; mixChanged(); });
@@ -720,7 +719,7 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
       for (let x = 0; x < w; x++) { const a = Math.floor(x / w * pk.length), b = Math.max(a + 1, Math.floor((x + 1) / w * pk.length)); let m = 0; for (let i = a; i < b; i++) if (pk[i] > m) m = pk[i]; const y = Math.max(1, m / peakMax * (h - 4) / 2); g.fillRect(x, mid - y, 1, y * 2); }
     });
   }
-  const PRESETS = E.PRESETS.concat([{ id: 'karaoke', label: '🎤 노래방 (보컬 끔)', mix: { vocals: 0, bass: 1, drums: 1, other: 1 } }, { id: 'guide', label: '보컬 가이드', mix: { vocals: 0.2, bass: 1, drums: 1, other: 1 } }]);
+  const PRESETS = E.PRESETS.concat([{ id: 'karaoke', label: '🎤 노래방 (보컬 끔)', mix: { vocals: 0, bass: 1, drums: 1, other: 1, guitar: 1, piano: 1 } }, { id: 'guide', label: '보컬 가이드', mix: { vocals: 0.2, bass: 1, drums: 1, other: 1, guitar: 1, piano: 1 } }]);
   const presetMix = id => { const p = PRESETS.find(x => x.id === id), d = E.defMix(); if (p) SRC.forEach(n => { d.g[n] = p.mix[n]; }); return d; };
   function showMix() {
     const eff = E.effGains(P.mix), solo = SRC.some(n => P.mix.s[n]);

@@ -13,7 +13,7 @@
 (function (root) {
   'use strict';
   var SR = 44100, SEGMENT = 7.8, NFFT = 4096, HL = 1024;
-  var SOURCES = ['drums', 'bass', 'other', 'vocals'];
+  var SOURCES = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   var TRAIN = Math.floor(SEGMENT * SR);          // 343980 표본 = 신경망이 한 번에 받는 길이
   var LE = Math.ceil(TRAIN / HL);                // 336 프레임
   var FR = NFFT / 2;                             // 2048 주파수 칸(마지막 칸은 버림)

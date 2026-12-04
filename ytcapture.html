@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-05 04:38">
+<meta name="sooho-upgrade" content="2026-12-05 05:43">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -130,7 +130,7 @@
   </div>
   <div aria-hidden="true" style="height:calc(env(safe-area-inset-top,0px) + 58px)"></div>
   <h1>📼 유튜브 악보 캡처 <small style="font-size:14px;color:#16734b">엔진 V4.4.7 · 최종 업그레이드 <span data-upgrade></span></small></h1><script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
-  <p class="lead">받아 둔 악보 영상을 넣고 <b>악보로 전환</b>을 누르면, 아래쪽 악보가 바뀔 때마다 캡처해서 긴 악보와 PDF로 만들어요.</p>
+  <p class="lead">받아 둔 악보 영상을 넣고 <b>악보로 전환</b>을 누르면, 악보가 바뀌거나 흘러갈 때마다 캡처해서 이어 붙여요. 그다음 <b>1번 기타프로 뷰어</b>가 같은 엔진으로 악보로 바꿔요(보기·고치기·PDF 저장은 1번에서).</p>
 
   <section class="card yt" id="ytCard">
     <div class="step"><i>▶</i>유튜브 주소로 만들기</div>
@@ -200,8 +200,8 @@
     <div class="note" id="folderNote"></div>
   </section>
 
-  <section class="card">
-    <div class="step"><i>3</i>옵션 <span class="muted" style="font-weight:400;font-size:14px">(인식 방법 · 옵션 표)</span></div>
+  <section class="card" hidden style="display:none">
+    <div class="step"><i>3</i>옵션 <span class="muted" style="font-weight:400;font-size:14px">(인식 방법 · 옵션 표)</span></div><!-- 3번 엔진 옵션: 2026-12-05 부터 1번 엔진을 쓰므로 숨김 -->
     <div>
       <label class="chk" hidden><input type="checkbox" id="rmcol" checked>진행 표시(빨간·파란 커서) 지우기</label>
       <div id="v3Panel" style="padding:12px;margin:10px 0;border:1px solid #b9c9d5;border-radius:12px;background:#f6f9fb">
@@ -284,7 +284,7 @@
   </section>
 
   <section class="card" id="goCard">
-    <div class="step"><i>4</i>악보로 전환</div>
+    <div class="step"><i>3</i>악보로 전환</div>
     <div class="runbox">
     <div class="row" style="margin-top:2px">
       <button type="button" class="main" id="go">악보로 전환</button>
@@ -293,16 +293,18 @@
     <div class="bar"><div id="pb"></div></div>
     <div id="status">영상을 넣어 주세요</div>
     <div class="row" style="margin-top:10px">
-      <button type="button" class="main" id="savePdf" disabled>PDF로 저장</button>
-      <button type="button" id="save" disabled>전부 저장 (PDF+그림)</button>
-      <button type="button" id="view" disabled>긴 악보 보기</button>
-      <button type="button" id="saveGp" disabled title="인식한 숫자·마디·박자·코드로 기타프로(.gp) 파일을 만들어요">🎸 기타프로 파일로 저장</button>
+      <button type="button" class="main" id="toViewer" disabled title="캡처를 이어 붙인 PDF를 1번 기타프로 뷰어로 넘겨, 1번과 같은 엔진으로 악보(기타프로)로 바꿔요. 고치기·PDF 저장도 1번에서 해요">🎸 1번 뷰어에서 악보로 바꾸기</button>
+      <!-- 예전 3번 자체 변환 단추들 (2026-12-05 수호: 「1번으로 해도 될 것 같애」 — 인식·고치기·PDF는 1번에서). 코드가 쓰는 칸이라 숨기기만 -->
+      <button type="button" class="main" id="savePdf" disabled hidden style="display:none">PDF로 저장</button>
+      <button type="button" id="save" disabled hidden style="display:none">전부 저장 (PDF+그림)</button>
+      <button type="button" id="view" disabled hidden style="display:none">긴 악보 보기</button>
+      <button type="button" id="saveGp" disabled hidden style="display:none" title="인식한 숫자·마디·박자·코드로 기타프로(.gp) 파일을 만들어요">🎸 기타프로 파일로 저장</button>
     </div>
     <div class="note" id="saveNote"></div>
     </div>
   </section>
 
-  <section class="card" id="pvCard">
+  <section class="card" id="pvCard" hidden style="display:none"><!-- 3번 자체 미리보기·교정은 숨김(2026-12-05) — 1번 뷰어에서 보고 고침 -->
     <div class="step" style="flex-wrap:wrap"><i>👀</i>미리보기
       <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
         <button type="button" id="pvAmbig" style="min-height:40px;font-size:15px;padding:0 14px;background:#fff8e1">🧐 애매한 것 질문하기</button>
@@ -3275,7 +3277,10 @@ function scProfile(d,w,h){ /* 세로를 8칸으로 나눈 칸별 밝기 평균 (
 }
 function scColorCols(d,w,h){ /* 위아래로 길게 칠해진 색 줄(진행 커서)이 있는 열 */
   var cols=new Uint8Array(w);
-  for(var x=0;x<w;x++){var c=0; for(var y=0;y<h;y++){var p=(y*w+x)*4,r=d[p],g=d[p+1],b=d[p+2]; if(Math.max(r,g,b)-Math.min(r,g,b)>45)c++;} if(c>h*0.45)cols[x]=1;}
+  /* 커서가 악보 띠보다 짧을 수 있어(띠 위아래 흰 여백) 「화면 높이의 45%」만 보지 않고, 가장 많이 칠해진 열의 60% 이상 + 높이의 15% 이상이면 커서로 (2026-12-05) */
+  var cnt=new Uint16Array(w), mx=0;
+  for(var x=0;x<w;x++){var c=0; for(var y=0;y<h;y++){var p=(y*w+x)*4,r=d[p],g=d[p+1],b=d[p+2]; if(Math.max(r,g,b)-Math.min(r,g,b)>45)c++;} cnt[x]=c; if(c>mx)mx=c;}
+  var th=mx>h*0.15?Math.max(h*0.15,mx*0.6):h*0.45; for(var x1=0;x1<w;x1++) if(cnt[x1]>th)cols[x1]=1;
   for(var x2=0;x2<w;x2++) if(cols[x2]===1) for(var k=-3;k<=3;k++){var t=x2+k; if(t>=0&&t<w&&!cols[t])cols[t]=2;}  /* 번진 가장자리까지 */
   return cols;
 }
@@ -3630,7 +3635,7 @@ function scHeaderEnd(a,b,w,h){
       S.lastName=L.name||'';
       // 예전 버전에서 그린 선 그대로 넣었던 교정은 버림 (이제는 알아본 기호로만 넣음). 슬라이드 직선은 유지
       try{var ve=L.v3Edits||{};Object.keys(ve).forEach(function(lay){Object.keys(ve[lay]).forEach(function(r){ve[lay][r]=(ve[lay][r]||[]).filter(function(p){return !(p.type==='draw'&&!(p.strokes&&p.strokes.length===1&&p.strokes[0].p&&p.strokes[0].p.length===2));});});});}catch(e){}
-      S.scrollHead=L.scrollHead||0; detectBars.narrow=!!L.scrollHead; S.title=L.title||''; S.v3Edits=L.v3Edits||{}; S.v3RawCapture=!!L.v3RawCapture;
+      S.scrollHead=L.scrollHead||0;S.scrollStrips=null; detectBars.narrow=!!L.scrollHead; S.title=L.title||''; S.v3Edits=L.v3Edits||{}; S.v3RawCapture=!!L.v3RawCapture;
       if(!$('title').value)$('title').value=L.title||''; if(!$('artist').value)$('artist').value=L.artist||'';
       var chain=Promise.resolve();
       L.shots.forEach(function(it){chain=chain.then(function(){
@@ -3901,15 +3906,41 @@ function scHeaderEnd(a,b,w,h){
 
   /* ---- 캡처한 그림을 이어 붙인 PDF (2026-12-05 수호: 「유튜브 악보캡쳐가 끝난 후 캡쳐 파일을 이은 파일을 다운 받을 수 있도록 캡쳐된 악보 오른쪽에 다운받는 버튼」) ----
      악보로 전환한 결과가 아니라 캡처한 그림 그대로, 차례대로 A4 세로 쪽에 위에서부터 채운다(폭에 맞춤, 한 쪽보다 길면 쪽 높이에 맞춤) */
-  function capPdfBlob(){
-    var PW=1240,PH=1754,M=50,GAP=14,U=PW-2*M,pages=[],c,x,y;
-    function np(){c=document.createElement('canvas');c.width=PW;c.height=PH;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.imageSmoothingQuality='high';y=M;pages.push(c);}
+  /* 줄 그림들 → A4 세로 쪽(300dpi)에 위에서부터. 모든 줄을 같은 배율(가장 넓은 줄이 폭에 꽉 차게, 최대 3배)로 — 1번 엔진이 읽기 좋게 */
+  function pagesFromRows(rows){
+    var PW=2480,PH=3508,M=100,GAP=36,U=PW-2*M,pages=[],c,x,y,maxW=1;
+    rows.forEach(function(r){ if(r&&r.width)maxW=Math.max(maxW,r.width); });
+    var k=Math.min(3,U/maxW);
+    function np(){c=document.createElement('canvas');c.width=PW;c.height=PH;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';y=M;pages.push(c);}
     np();
-    S.shots.forEach(function(q){var s=q.canvas;if(!s||!s.width)return;var w=U,h=Math.round(s.height*U/s.width);if(h>PH-2*M){w=Math.round(w*(PH-2*M)/h);h=PH-2*M;}
-      if(y+h>PH-M&&y>M)np(); x.drawImage(s,M,y,w,h); y+=h+GAP;});
-    var jp=[];return pages.reduce(function(p,pg){return p.then(function(){return toBlob(pg,'image/jpeg',0.95).then(u8).then(function(d){jp.push({w:pg.width,h:pg.height,data:d});});});},Promise.resolve())
+    rows.forEach(function(r){ if(!r||!r.width)return; var w=Math.round(r.width*k),h=Math.round(r.height*k); if(h>PH-2*M){w=Math.round(w*(PH-2*M)/h);h=PH-2*M;}
+      if(y+h>PH-M&&y>M)np(); x.drawImage(r,M,y,w,h); y+=h+GAP; });
+    return pages;
+  }
+  // PDF에 넣을 줄: 흐르는 악보는 이미 N마디 줄로 나눠져 있음 / 넘어가는 악보는 「한 줄 마디 수」가 있으면 다시 배치, 없으면 캡처 그대로
+  function rowsForPdf(){
+    var n=+$('perLine').value||0;
+    if(!S.scrollStrips&&!S.scrollHead&&n){ try{ var rs=makeRows().map(rowCanvas); if(rs.length)return rs; }catch(e){ console.warn('줄 다시 배치',e); } }
+    return S.shots.map(function(q){return q.canvas;});
+  }
+  function capPdfBlob(){
+    var pages=pagesFromRows(rowsForPdf());
+    var jp=[];return pages.reduce(function(p,pg){return p.then(function(){return toBlob(pg,'image/jpeg',0.92).then(u8).then(function(d){jp.push({w:pg.width,h:pg.height,data:d});});});},Promise.resolve())
       .then(function(){return {blob:new Blob(makePdfParts(jp),{type:'application/pdf'}),pages:pages};});
   }
+  /* 🎸 1번 뷰어에서 악보로 바꾸기 (2026-12-05 수호: 「1번 프로그램의 인식 장점을 2번 3번에도 — 엔진 공유」, 「1번으로 해도 될 것 같애」)
+     캡처를 이어 붙인 PDF를 1번 뷰어에 넘기고(gpv.autoConvert), 1번이 열자마자 같은 엔진(TabScan)으로 악보를 만든다.
+     1번에서 「오류 수정」으로 고친 것은 학습 기록에 남아 다음 인식(1·2·3번 모두)이 배운다 */
+  (function(){var b0=$('toViewer'); if(!b0)return; b0.addEventListener('click',function(){
+    if(!S.shots.length||S.busy)return; if(!window.TabGP){setStatus('기타프로 엔진 파일을 불러오지 못했어요. 페이지를 새로 고침하세요');return;}
+    b0.disabled=true; setStatus('캡처를 이어 붙여 1번 뷰어로 넘기는 중…',97);
+    capPdfBlob().then(function(r){ var name=baseName()+' (캡처).pdf';
+      try{localStorage.setItem('gpv.autoConvert',name);}catch(e){}
+      return r.blob.arrayBuffer().then(function(ab){return window.TabGP.openInViewer(new Uint8Array(ab),name,$('saveNote'));}).then(function(opened){
+        var n=$('saveNote'); if(n)n.style.display='block';
+        setStatus(opened?'1번 뷰어를 열었어요 — 거기서 악보로 바꾸는 중이에요':'준비됐어요! 아래 노란 [🎸 악보 뷰어에서 … 열기]를 누르면 1번 뷰어가 열리면서 바로 악보로 바꿔요 ('+r.pages.length+'쪽)',100); });
+    }).catch(function(e){setStatus('1번 뷰어로 넘기지 못했어요: '+((e&&e.message)||e));}).then(function(){b0.disabled=!S.shots.length;});
+  });})();
   (function(){var b0=$('capPdf'); if(!b0)return; b0.addEventListener('click',function(){
     if(!S.shots.length)return; var b=b0; b.disabled=true; setStatus('캡처한 악보를 이어 붙이는 중…');
     capPdfBlob().then(function(r){var name=baseName()+' (캡처).pdf';
@@ -5780,10 +5811,10 @@ function scHeaderEnd(a,b,w,h){
     $('dropTxt').querySelector('b').textContent=files.length>1?files[0].name+' 외 '+(files.length-1)+'개':files[0].name;
     S.busy=true;lockSave(true);setStatus('악보 파일 읽는 중…',5);
     scoreCanvases(files).then(function(cs){if(!cs.length)throw new Error('읽을 수 있는 쪽이 없어요');
-      S.shots=[];S.outputs=null;S.ana=null;S.file=null;S.v3Rows=[];S.v4Cache=null;S.v3Edits={};S.v3EditVer++;S.shotVer=(S.shotVer||0)+1;S.scrollHead=0;detectBars.narrow=false;S.v3RawCapture=true;
+      S.shots=[];S.outputs=null;S.ana=null;S.file=null;S.v3Rows=[];S.v4Cache=null;S.v3Edits={};S.v3EditVer++;S.shotVer=(S.shotVer||0)+1;S.scrollHead=0;S.scrollStrips=null;detectBars.narrow=false;S.v3RawCapture=true;
       S.title=files[0].name.replace(/\.[^.]+$/,'');$('title').value=S.title;$('v3Mode').value='v3';$('perLine').value='0';v3ModeUI();
       cs.forEach(function(c,i){var w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data,bars=detectBars(d,w,h);S.shots.push({canvas:c,t:i,bars:bars,pieces:measurePieces(bars,w),staffCol:bars?findStaffCol(d,w,h,bars):null});showShot(c,i);});
-      return buildOutputs().then(function(){setStatus('악보 파일 변환 완료 · '+S.outputs.pages+'쪽. [PDF로 저장]이나 [기타프로 파일로 저장]을 누르세요',100);return saveLast();});
+      setStatus('악보 파일을 불러왔어요 · '+cs.length+'쪽. [🎸 1번 뷰어에서 악보로 바꾸기]를 누르세요',100); if($('toViewer'))$('toViewer').disabled=false; return saveLast();
     }).catch(function(e){setStatus('악보 파일 처리 실패: '+(e.message||e));}).then(function(){S.busy=false;lockSave(!S.shots.length);});
   }
   $('v3Image').accept='image/*,.pdf,application/pdf';
@@ -5962,7 +5993,7 @@ function scHeaderEnd(a,b,w,h){
     function tryN(){return dir.getFileHandle(cur).then(function(){n++;cur=b+' ('+n+')'+ext;return tryN();},function(){return cur;});}
     return tryN();
   }
-  function lockSave(on){$('savePdf').disabled=on;$('save').disabled=on;$('view').disabled=on;if($('saveGp'))$('saveGp').disabled=on;}
+  function lockSave(on){if($('toViewer'))$('toViewer').disabled=on||!S.shots.length;$('savePdf').disabled=on;$('save').disabled=on;$('view').disabled=on;if($('saveGp'))$('saveGp').disabled=on;}
   /* 기타프로(.gp) 저장: 공용 엔진(tabscan.js 인식 결과→타브, tabgp.js 파일 쓰기). 사용자가 고친 숫자·쉼표·코드·지우기를 반영 (2026-11-29) */
   function gpModels(){
     return (S.v3Rows||[]).map(function(q,i){
@@ -6053,15 +6084,15 @@ function scHeaderEnd(a,b,w,h){
   $('go').addEventListener('click',function(){
     if(S.busy){ setStatus('이미 작업 중이에요. 멈추려면 [중지]를 누르세요'); return; }
     if(!S.file){ setStatus('영상을 고르는 창을 열게요. 영상을 고른 뒤 다시 [악보로 전환]을 누르세요',0); $('file').click(); return; }
-    S.busy=true; S.stop=false; S.shots=[]; S.repeatFixed=0; S.styleInfo=null; S.outputs=null; S.ana=null; S.v3Rows=[]; S.v4Cache=null; S.v3Edits={}; S.v3EditVer++; S.v3RawCapture=$('v3Mode').value!=='legacy'||!$('fix').checked; S.shotVer=(S.shotVer||0)+1; S.scrollHead=0; detectBars.narrow=false; showPreview();
+    S.busy=true; S.stop=false; S.shots=[]; S.repeatFixed=0; S.styleInfo=null; S.outputs=null; S.ana=null; S.v3Rows=[]; S.v4Cache=null; S.v3Edits={}; S.v3EditVer++; S.v3RawCapture=$('v3Mode').value!=='legacy'||!$('fix').checked; S.shotVer=(S.shotVer||0)+1; S.scrollHead=0;S.scrollStrips=null; detectBars.narrow=false; showPreview();
     $('shots').innerHTML='<div class="empty">찾는 중…</div>'; $('count').textContent='';
     $('go').disabled=true; $('go').classList.remove('dimmed'); $('stop').disabled=false; lockSave(true); note('saveNote','');
     run().then(function(){
       var nb=0; S.shots.forEach(function(s){nb+=s.pieces.length;});
-      setStatus('완료! 악보 '+S.shots.length+'장 캡처 (마디 약 '+nb+'개). [PDF로 저장]을 누르세요',100);
       lockSave(false); saveLast();
-      setStatus('악보 '+S.shots.length+'장 캡처 완료, PDF 만드는 중…',97);
-      return buildOutputs().then(function(){ setStatus('자동 변환 완료! PDF '+S.outputs.pages+'쪽. [PDF로 저장]을 누르면 저장돼요',100); fbNote(); });
+      /* 2026-12-05: 악보 인식은 1번 뷰어와 같은 엔진으로 — 3번은 캡처해서 이어 붙이기까지 */
+      setStatus('캡처 완료! 악보 '+S.shots.length+'줄. [🎸 1번 뷰어에서 악보로 바꾸기]를 누르세요',100);
+      if($('toViewer'))$('toViewer').disabled=false;
     }).catch(function(e){
       setStatus('멈춤: '+(e&&e.message||e));
       if(S.shots.length){lockSave(false);setStatus('중간까지 '+S.shots.length+'장 캡처했어요. 저장할 수 있어요');}
@@ -6083,97 +6114,159 @@ function scHeaderEnd(a,b,w,h){
     });});
     return chain.then(function(){return out;});
   }
+  /* ---- 흐르는 악보 새 방식 (2026-12-05 수호: 「겹치는 것을 인식해서 한 줄로 쭉 만든 다음에 4마디(옵션)로 쪼개서 … 한 장으로」) ----
+     ① 찍는 동안에는 자르지 않는다. 화면의 세로 띠 5곳(오른쪽→왼쪽)에서 각각 곡 전체를 긴 한 줄로 이어 붙인다(겹 5장).
+        악보의 같은 자리는 다섯 띠를 차례로 지나가므로, 다 찍은 뒤 점마다 5장의 가운데 밝기를 쓰면 커서·강조·영상 얼룩이 사라지고 숫자가 또렷해진다.
+     ② 움직인 거리: 앞 장면과 견준 값(scShift)에서 시작해, 이미 이어 붙인 줄(맨 오른쪽 띠)과 그림을 직접 맞대어 0.1칸 단위까지 바로잡는다 → 오차가 쌓이지 않음.
+     ③ 다 이은 뒤 줄 전체에서 마디선을 찾고(너무 붙은 선은 뺌), 「한 줄 마디 수」(원본 그대로면 4마디)씩 잘라 줄머리를 붙인 한 줄 악보들로 만든다.
+        오선은 마디선에서, 위(코드)·아래(가사) 글자 줄은 마디선 뒤 빈칸에서 잘라 낱말이 쪼개지지 않게. */
+  var SCK=[0.84,0.70,0.56,0.42,0.28], SCCH=1024;
+  function scrollLinesBuild(){
+    var st=S.scrollStrips; if(!st||!st.segs.length)return;
+    var N=+$('perLine').value||4, rh=st.rh, hdr=st.header, out=[];
+    S.shots=[]; $('shots').innerHTML='';
+    st.segs.forEach(function(sg){
+      var W=sg.w, ch=sg.cv, bars=sg.bars||[], med=sg.med||W;
+      function draw(ctx,sx0,sx1,sy0,sy1,dx){ for(var ci=Math.floor(sx0/SCCH);ci*SCCH<sx1&&ci<ch.length;ci++){var c0=ci*SCCH,a=Math.max(sx0,c0),b=Math.min(sx1,c0+ch[ci].width); if(b>a)ctx.drawImage(ch[ci],a-c0,sy0,b-a,sy1-sy0,dx+(a-sx0),sy0,b-a,sy1-sy0);} }
+      // 마디선 뒤 빈칸(글자 줄): 잉크 없는 세로줄
+      var tmp=document.createElement('canvas'), tx=tmp.getContext('2d',{willReadFrequently:true});
+      function gapAfter(x,y0,y1){ if(y1-y0<3)return x; var lim=Math.round(Math.min(med*0.3,200)); tmp.width=lim+2; tmp.height=y1-y0; tx.fillStyle='#fff'; tx.fillRect(0,0,tmp.width,tmp.height); draw(tx,x,x+lim+2,y0,y1,0);
+        var dd=tx.getImageData(0,0,tmp.width,tmp.height).data, w2=tmp.width, ink=function(cx){for(var y=0;y<y1-y0;y++){var q=(y*w2+cx)*4;if(dd[q]<170)return true;}return false;};
+        for(var cx=0;cx<=lim;cx++) if(!ink(cx)&&!ink(cx+1)) return x+cx; return x; }
+      var yt=sg.yt, yb=sg.yt+sg.span, zU=Math.max(0,yt-3), zL=Math.min(rh,yb+3);
+      var cuts=[{s:0,u:0,l:0}], B=(bars.length&&bars[0]<med*0.3)?bars:[0].concat(bars);   /* 줄 맨 앞(첫 마디의 시작)도 경계 */
+      for(var bi=N;bi<B.length;bi+=N){ var x=B[bi]+2; if(x>=W-8)break; cuts.push({s:x,u:gapAfter(x,0,zU),l:gapAfter(x,zL,rh)}); }
+      var tail=W-cuts[cuts.length-1].s; if(cuts.length>1&&tail<med*0.6) cuts.pop();   /* 끝에 남은 작은 조각은 앞 줄에 붙임 */
+      cuts.push({s:W,u:W,l:W});
+      // 줄머리: 고정된 줄머리가 있으면 그것, 없으면 줄 맨 앞(첫 마디선 앞)의 음자리표 부분을 다음 줄부터 붙임
+      var head=hdr; if(!head&&bars.length&&bars[0]>4&&bars[0]<med*0.8){ head=document.createElement('canvas'); head.width=bars[0]+2; head.height=rh; var hx=head.getContext('2d'); hx.fillStyle='#fff'; hx.fillRect(0,0,head.width,rh); draw(hx,0,bars[0]+2,0,rh,0); }
+      for(var li=0;li+1<cuts.length;li++){
+        var a=cuts[li], b=cuts[li+1], hw=(head&&(hdr||li>0))?head.width:0, w=hw+Math.max(b.s,b.u,b.l)-a.s;
+        var c=document.createElement('canvas'); c.width=Math.max(8,w); c.height=rh; var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,rh);
+        if(hw)x.drawImage(head,0,0);
+        draw(x,a.u,b.u,0,zU,hw+(a.u-a.s)); draw(x,a.s,b.s,zU,zL,hw); draw(x,a.l,b.l,zL,rh,hw+(a.l-a.s));
+        out.push({c:c,t:sg.timeAt?sg.timeAt(a.s):sg.t0});
+      }
+    });
+    out.forEach(function(o){ var c=o.c, d=c.getContext('2d').getImageData(0,0,c.width,c.height).data, bars=detectBars(d,c.width,c.height);
+      S.shots.push({canvas:c,t:o.t,bars:bars,pieces:measurePieces(bars,c.width),staffCol:bars?findStaffCol(d,c.width,c.height,bars):null}); showShot(c,o.t); });
+    S.shotVer=(S.shotVer||0)+1; S.outputs=null; S.ana=null;
+    $('count').textContent=S.shots.length+'장'; if($('capPdf'))$('capPdf').disabled=!S.shots.length;
+  }
+  $('perLine').addEventListener('change',function(){ if(S.scrollStrips&&!S.busy){ scrollLinesBuild(); saveLast(); setStatus('흐르는 악보를 한 줄 '+(+this.value||4)+'마디로 다시 나눴어요 ('+S.shots.length+'줄)',100); } });
   function runScroll(dur,W,H,reg){
-    var rw=reg.x1-reg.x0, rh=reg.y1-reg.y0, STEPS=0.2, t=0;
-    var mask=null, hdrEnd=0, header=null, prevPr=null, lastS=0, bad=0, costs=[], E=0, refLines=null, yoff=0;
-    var pageW=0, buf=document.createElement('canvas'), bctx=buf.getContext('2d',{willReadFrequently:true}), bufW=0, segT=0;
-    var page=document.createElement('canvas'), pctx=page.getContext('2d',{willReadFrequently:true}), carry=null;
-    function startSegment(img){
-      mask=scColorCols(img.data,rw,rh);
-      var d=new Uint8ClampedArray(img.data); scClean(d,rw,rh,mask);
-      var clean=new ImageData(d,rw,rh);
-      header=document.createElement('canvas'); header.width=Math.max(1,hdrEnd); header.height=rh;
-      if(hdrEnd>0)header.getContext('2d').putImageData(clean,0,0,0,0,hdrEnd,rh);
-      pageW=rw-hdrEnd; buf.width=pageW*3; buf.height=rh; bctx.fillStyle='#fff'; bctx.fillRect(0,0,buf.width,rh);
-      bctx.putImageData(clean,-hdrEnd,0,hdrEnd,0,pageW,rh); bufW=pageW; segT=t;
-      prevPr=scProfile(img.data,rw,rh); lastS=0; bad=0; E=rw; refLines=scLines(img.data,rw,rh); yoff=0; carry=null;
+    var rw=reg.x1-reg.x0, rh=reg.y1-reg.y0, STEPS=0.2, t=0, hdrEnd=0, header=null, costs=[], bad=0, seg=null, segs=[], K=SCK.length, CH=SCCH;
+    function grayOf(d){var g=new Uint8Array(rw*rh);for(var i=0,p=0;i<g.length;i++,p+=4)g[i]=(d[p]*.299+d[p+1]*.587+d[p+2]*.114)|0;return g;}
+    function okCols(mask){var ok=new Uint8Array(rw);for(var x=0;x<rw;x++)ok[x]=mask[x]?0:1;return ok;}
+    function chunk(sg,ci){var c=sg.chunks[ci]; if(!c)c=sg.chunks[ci]={g:new Uint8Array(K*CH*rh).fill(255),v:new Uint8Array(K*CH)}; return c;}
+    // 겹 k 의 줄 위치 X(X0~X1)를 이 장면(오른쪽으로 G만큼 흐른 상태)의 화면 열 X-G+hdrEnd 에서 채움 (소수 자리는 옆 열과 섞음)
+    function fill(sg,k,X0,X1,g,ok,G){
+      for(var X=X0;X<X1;X++){ var sx=X-G+hdrEnd, x0=Math.floor(sx), a=sx-x0; if(x0<hdrEnd||x0+1>=rw)continue;
+        var c=chunk(sg,(X/CH)|0), col=X%CH, vi=k*CH+col, base=vi*rh, good=ok[x0]&&ok[x0+1];
+        if(!good&&c.v[vi])continue;
+        for(var y=0;y<rh;y++){var i=y*rw; c.g[base+y]=(g[i+x0]*(1-a)+g[i+x0+1]*a+0.5)|0;}
+        c.v[vi]=good?1:2; if(X+1>sg.w)sg.w=X+1; }
     }
-    function cutPage(final){
-      if(!header||bufW<=8)return;
-      var L=Math.min(bufW,pageW); page.width=hdrEnd+L; page.height=rh;
-      pctx.fillStyle='#fff'; pctx.fillRect(0,0,page.width,rh);
-      pctx.drawImage(header,0,0); pctx.drawImage(buf,0,0,L,rh,hdrEnd,0,L,rh);
-      var img=pctx.getImageData(0,0,page.width,rh), bars=detectBars(img.data,page.width,rh), cut=page.width-1;
-      if(bars){ for(var i=bars.length-1;i>=0;i--){ if(bars[i]>hdrEnd+pageW*0.3&&bars[i]<page.width-1){cut=bars[i];break;} } }
-      if(!final&&cut===page.width-1&&bufW<pageW*2)return;           /* 마디 줄이 안 보이면 조금 더 모아서 */
-      if(cut===page.width-1&&page.width-hdrEnd>pageW*0.7){
-        /* 마디선을 못 찾아 억지로 자를 때: 오선 말고는 아무것도 없는(숫자·글자·기둥이 안 걸친) 세로줄을 찾아 거기서 자른다 */
-        var fd=pctx.getImageData(0,0,page.width,rh).data, best=-1, bc=1e9;
-        for(var xx=page.width-2;xx>hdrEnd+pageW*0.6;xx--){ var c=0; for(var yy=0;yy<rh;yy++){ var q=(yy*page.width+xx)*4; if(fd[q]*.299+fd[q+1]*.587+fd[q+2]*.114<170) c++; } if(c<bc){ bc=c; best=xx; } }
-        if(best>0) cut=best;
+    function advance(sg,G,g,ok){ sg.G=G; sg.tG.push([t,G]); for(var k=0;k<K;k++){var to=Math.floor(G+SCK[k]*rw-hdrEnd); if(to>sg.last[k]){fill(sg,k,sg.last[k],to,g,ok,G); sg.last[k]=to;}} sg.gray=g; sg.ok=ok; }
+    // 이미 이어 붙인 맨 오른쪽 겹과 새 장면을 직접 맞대어 G 를 바로잡음 (±4칸, 0.5칸 간격 + 포물선으로 그 사이)
+    function refine(sg,Gp,g,ok){
+      var L0=sg.last[0], Wn=Math.min(320,L0); if(Wn<40)return Gp;
+      var cs=[], X0=L0-Wn;
+      for(var i=-8;i<=8;i++){ var G=Gp+i*0.5, sum=0, n=0;
+        for(var X=X0;X<L0;X++){ var sx=X-G+hdrEnd, x0=Math.floor(sx); if(x0<hdrEnd||x0+1>=rw||!ok[x0]||!ok[x0+1])continue;
+          var c=sg.chunks[(X/CH)|0]; if(!c)continue; var col=X%CH; if(c.v[col]!==1)continue; var a=sx-x0, base=col*rh;
+          for(var y=0;y<rh;y+=2){var q=y*rw, v=g[q+x0]*(1-a)+g[q+x0+1]*a-c.g[base+y]; sum+=v<0?-v:v; n++;} }
+        cs.push(n>rh*10?sum/n:1e9); }
+      var bi=0; for(var j=1;j<cs.length;j++) if(cs[j]<cs[bi])bi=j;
+      if(cs[bi]>=1e9)return Gp;
+      var f=0; if(bi>0&&bi<cs.length-1){var a1=cs[bi-1],c1=cs[bi+1],den=a1-2*cs[bi]+c1; if(den>1e-6)f=Math.max(-0.5,Math.min(0.5,(a1-c1)/(2*den)));}
+      return Gp+(bi-8+f)*0.5;
+    }
+    function startSeg(img){
+      var mask=scColorCols(img.data,rw,rh), d=new Uint8ClampedArray(img.data); scClean(d,rw,rh,mask);
+      if(!header&&hdrEnd>2){ header=document.createElement('canvas'); header.width=hdrEnd; header.height=rh; header.getContext('2d').putImageData(new ImageData(d,rw,rh),0,0,0,0,hdrEnd,rh); }
+      seg={t0:t,chunks:[],w:0,G:0,tG:[],last:SCK.map(function(){return 0;}),lastS:0,prevPr:scProfile(img.data,rw,rh),refLines:scLines(img.data,rw,rh),yoff:0};
+      advance(seg,0,grayOf(d),okCols(mask));
+    }
+    function endSeg(){
+      if(!seg)return; var sg=seg; seg=null;
+      for(var k=0;k<K;k++){var to=Math.floor(sg.G+rw-2-hdrEnd); if(to>sg.last[k]){fill(sg,k,sg.last[k],to,sg.gray,sg.ok,sg.G); sg.last[k]=to;}}
+      if(sg.w>rw*0.4) segs.push(sg);
+    }
+    // 다 찍은 뒤: 점마다 겹 5장의 가운데 밝기 → 긴 줄 그림(1024칸씩 나눈 캔버스)
+    function fuse(sg){
+      var out=[], vals=new Uint8Array(K);
+      for(var ci=0;ci*CH<sg.w;ci++){ var c=sg.chunks[ci], cw=Math.min(CH,sg.w-ci*CH), id=new ImageData(cw,rh), o=id.data; o.fill(255);
+        if(c) for(var col=0;col<cw;col++){ var ks=[],weak=[]; for(var k=0;k<K;k++){var v=c.v[k*CH+col]; if(v===1)ks.push(k); else if(v===2)weak.push(k);} if(!ks.length)ks=weak; var n=ks.length; if(!n)continue;
+          for(var y=0;y<rh;y++){ for(var j=0;j<n;j++){ var v2=c.g[(ks[j]*CH+col)*rh+y], b=j-1; while(b>=0&&vals[b]>v2){vals[b+1]=vals[b];b--;} vals[b+1]=v2; }
+            var m=n&1?vals[n>>1]:((vals[(n>>1)-1]+vals[n>>1])>>1), p=(y*cw+col)*4; o[p]=o[p+1]=o[p+2]=m; } }
+        var cv=document.createElement('canvas'); cv.width=cw; cv.height=rh; cv.getContext('2d').putImageData(id,0,0); out.push(cv); sg.chunks[ci]=null; }
+      return out;
+    }
+    // 긴 줄 전체에서 마디선 찾기: 2400칸 창을 2000칸씩 옮기며 detectBars → 합치고, 너무 붙은 선은 뺌
+    function stripBars(sg){
+      /* 오선: 가로로 길게 어두운 줄 묶음 중 간격이 고른 것(4~6줄) — 아래 박자 빔 줄은 간격이 달라 빠짐
+         마디선: 오선 맨 윗줄~맨 아랫줄을 거의 다 덮는 가는(6칸 이하) 세로줄 */
+      var Wn=2400, STEP=2400, xs=[], yts=[], ybs=[], tmp=document.createElement('canvas'), tx=tmp.getContext('2d',{willReadFrequently:true});
+      for(var x0=0;x0<sg.w;x0+=STEP){ var w=Math.min(Wn,sg.w-x0); if(w<60)break; tmp.width=w; tmp.height=rh; tx.fillStyle='#fff'; tx.fillRect(0,0,w,rh);
+        for(var ci=Math.floor(x0/CH);ci*CH<x0+w&&ci<sg.cv.length;ci++){var c0=ci*CH,a=Math.max(x0,c0),b=Math.min(x0+w,c0+sg.cv[ci].width); if(b>a)tx.drawImage(sg.cv[ci],a-c0,0,b-a,rh,a-x0,0,b-a,rh);}
+        var d=tx.getImageData(0,0,w,rh).data, rows=[], y, x;
+        for(y=0;y<rh;y++){var c=0; for(x=0;x<w;x+=2) if(d[(y*w+x)*4]<200)c++; if(c/(w/2)>0.45)rows.push(y);}
+        var gr=[]; rows.forEach(function(r){var g=gr[gr.length-1]; if(g&&r-g[1]<=2)g[1]=r; else gr.push([r,r]);});
+        var best=null; for(var s0=0;s0<gr.length;s0++){ var e=s0+1; if(e>=gr.length)break; var sp=gr[e][0]-gr[s0][0]; if(sp<5)continue;
+          while(e+1<gr.length&&Math.abs((gr[e+1][0]-gr[e][0])-sp)<=Math.max(2,sp*0.25))e++;
+          if(e-s0+1>=3&&(!best||e-s0>best[1]-best[0]))best=[s0,e]; }
+        if(!best)continue;
+        var yt=gr[best[0]][0], yb=gr[best[1]][1], span=yb-yt+1; yts.push(yt); ybs.push(yb);
+        var run=-1;
+        for(x=0;x<=w;x++){ var dark=false; if(x<w){var n=0; for(y=yt;y<=yb;y++) if(d[(y*w+x)*4]<215)n++; dark=n>=span*0.8;}
+          if(dark){ if(run<0)run=x; } else if(run>=0){ if(x-run<=6){ var cx=Math.round((run+x-1)/2); if(cx>2&&cx<w-3)xs.push(x0+cx); } run=-1; } }
       }
-      var pw=Math.min(page.width,cut+3);
-      /* 오선은 마디선에서 자르되, 위(코드)·아래(가사) 글자 줄은 마디선 근처의 빈칸에서 잘라 낱말이 쪼개지지 않게 */
-      var gU=pw-1, gL=pw-1, st0=bars?Math.max(0,bars.yt-2):0, sb0=bars?Math.min(rh-1,bars.yt+bars.span+2):rh-1;
-      if(bars&&cut<page.width-1){
-        var full=pctx.getImageData(0,0,page.width,rh).data, lim=Math.min(page.width-2,cut+Math.round(pageW*0.3));
-        var inkCol=function(x,y0,y1){ for(var y=y0;y<y1;y++){ var q=(y*page.width+x)*4; if(full[q]*.299+full[q+1]*.587+full[q+2]*.114<170) return true; } return false; };
-        var gapAfter=function(y0,y1){ if(y1-y0<3) return pw-1; var x=pw-1; if(!inkCol(x,y0,y1)&&!inkCol(Math.max(0,x-1),y0,y1)) return x; for(x=pw;x<lim;x++){ if(!inkCol(x,y0,y1)&&!inkCol(x+1,y0,y1)) return x; } return pw-1; };
-        gU=gapAfter(0,st0); gL=gapAfter(sb0+1,rh);
-      }
-      var sw=Math.min(page.width,Math.max(pw,gU+1,gL+1)), shot=pctx.getImageData(0,0,sw,rh), sd=shot.data;
-      function white(x0,x1,y0,y1){ for(var y=Math.max(0,y0);y<Math.min(rh,y1);y++) for(var x=Math.max(0,x0);x<Math.min(sw,x1);x++){ var q=(y*sw+x)*4; sd[q]=sd[q+1]=sd[q+2]=255; } }
-      if(sw>pw){ white(pw,sw,st0,sb0+1); white(gU+1,sw,0,st0); white(gL+1,sw,sb0+1,rh); }
-      if(carry){ white(hdrEnd,hdrEnd+carry.u,0,carry.st); white(hdrEnd,hdrEnd+carry.l,carry.sb+1,rh); }   /* 앞 장에 이미 실은 글자 조각은 지움 */
-      carry=(sw>pw)?{u:Math.max(0,gU+1-pw),l:Math.max(0,gL+1-pw),st:st0,sb:sb0}:null;
-      if(!(final&&(!bars||pw-hdrEnd<pageW*0.15)))addShot(shot,segT,sw,rh);   /* 끝에 남은 작은 조각은 버림 */
-      var used=Math.min(bufW,Math.max(1,cut-hdrEnd+3));
-      var tmp=document.createElement('canvas'); tmp.width=buf.width; tmp.height=rh; tmp.getContext('2d').drawImage(buf,0,0);
-      bctx.fillStyle='#fff'; bctx.fillRect(0,0,buf.width,rh); bctx.drawImage(tmp,used,0,buf.width-used,rh,0,0,buf.width-used,rh);
-      bufW-=used; segT=t;
+      var mid=function(a){if(!a.length)return 0;a=a.slice().sort(function(p,q){return p-q;});return a[a.length>>1];};
+      sg.yt=mid(yts)||Math.round(rh*0.3); sg.span=(mid(ybs)-sg.yt)||Math.round(rh*0.4);
+      xs.sort(function(a,b){return a-b;}); var m=[]; xs.forEach(function(x){ if(!m.length||x-m[m.length-1]>8)m.push(x); });
+      var gaps=[]; for(var i=1;i<m.length;i++)gaps.push(m[i]-m[i-1]); var med=mid(gaps)||sg.w;
+      var keep=[]; m.forEach(function(x){ if(!keep.length||x-keep[keep.length-1]>med*0.3)keep.push(x); });
+      sg.bars=keep; sg.med=med;
+      var tg=sg.tG; sg.timeAt=function(X){ for(var i=0;i<tg.length;i++) if(tg[i][1]+SCK[0]*rw-hdrEnd>=X) return tg[i][0]; return tg.length?tg[tg.length-1][0]:sg.t0; };
     }
-    function append(img,sf){
-      E-=sf; var s=Math.floor(rw-E); if(s<=0)return; var src=img.data, d=new Uint8ClampedArray(rh*s*4), m=new Uint8Array(s);
-      for(var x=0;x<s;x++){var fx=E+x, x0=Math.max(0,Math.min(rw-1,Math.floor(fx))), x1=Math.min(rw-1,x0+1), a=fx-Math.floor(fx);
-        m[x]=mask[x0]||mask[x1];
-        for(var y=0;y<rh;y++){var o=(y*s+x)*4, p=(y*rw+x0)*4, q=(y*rw+x1)*4;
-          d[o]=src[p]+(src[q]-src[p])*a; d[o+1]=src[p+1]+(src[q+1]-src[p+1])*a; d[o+2]=src[p+2]+(src[q+2]-src[p+2])*a; d[o+3]=255;}}
-      E+=s;
-      scClean(d,s,rh,m);
-      if(bufW+s>buf.width){cutPage(true);}
-      bctx.putImageData(new ImageData(d,s,rh),bufW,0); bufW+=s;
-      while(bufW>=pageW*1.6){var before=bufW; cutPage(false); if(bufW===before)break;}
+    function finish(){
+      setStatus('겹쳐 찍은 '+K+'장을 합쳐 깨끗한 한 줄로 만드는 중…',96);
+      segs.forEach(function(sg){ sg.cv=fuse(sg); stripBars(sg); sg.chunks=null; sg.gray=null; });
+      S.scrollStrips={segs:segs,header:header,rh:rh};
+      scrollLinesBuild();
     }
-    function endSegment(){ while(bufW>8){var b=bufW; cutPage(true); if(bufW===b)break;} header=null; bufW=0; }
     function step(){
       if(S.stop) return Promise.reject(new Error('중지했어요'));
-      if(t>=dur){ endSegment(); return Promise.resolve(); }
+      if(t>=dur){ endSeg(); finish(); return Promise.resolve(); }
       return seek(t).then(function(){
         var img=grabRegion(W,H,reg), ok=whiteFrac(img.data)>=0.55&&inkMask(img.data,rw,rh).frac>=MIN_INK;
-        if(!ok){ if(header)endSegment(); }
-        else if(!header){ startSegment(img); }
+        if(!ok){ if(seg)endSeg(); }
+        else if(!seg){ startSeg(img); }
         else {
-          var dy=scLineShift(refLines,scLines(img.data,rw,rh)); if(dy!==null)yoff=dy;
-          img=scShiftV(img,yoff);
-          var pr=scProfile(img.data,rw,rh), maxS=Math.round(rw*0.45);
-          var lo=0, hi=maxS; if(lastS>0){lo=Math.max(0,lastS-25);hi=Math.min(maxS,lastS+25);}
-          var r=scShift(prevPr,pr,rw,mask,lo,hi);
-          if(lastS>0&&r.cost>10){ var r2=scShift(prevPr,pr,rw,mask,0,maxS); if(r2.cost<r.cost)r=r2; }
+          var dy=scLineShift(seg.refLines,scLines(img.data,rw,rh)); if(dy!==null)seg.yoff=dy;
+          img=scShiftV(img,seg.yoff);
+          var pr=scProfile(img.data,rw,rh), maxS=Math.round(rw*0.45), lo=0, hi=maxS, mask=scColorCols(img.data,rw,rh);
+          if(seg.lastS>0){lo=Math.max(0,seg.lastS-25);hi=Math.min(maxS,seg.lastS+25);}
+          var r=scShift(seg.prevPr,pr,rw,mask,lo,hi);
+          if(seg.lastS>0&&r.cost>10){ var r2=scShift(seg.prevPr,pr,rw,mask,0,maxS); if(r2.cost<r.cost)r=r2; }
           var med=costs.length?costs.slice().sort(function(a,b){return a-b;})[costs.length>>1]:4;
           if(r.cost>Math.max(12,med*4)){ /* 장면이 바뀜 (다른 부분으로 건너뜀) */
-            if(++bad>=2){ endSegment(); startSegment(img); costs=[]; }
+            if(++bad>=2){ endSeg(); startSeg(img); costs=[]; bad=0; }
           } else {
             bad=0; costs.push(r.cost); if(costs.length>40)costs.shift();
-            if(r.f>0)append(img,r.f);
-            lastS=r.s>2?r.s:lastS; prevPr=pr;
+            var d=new Uint8ClampedArray(img.data); scClean(d,rw,rh,mask); var g=grayOf(d), oc=okCols(mask);
+            var G=refine(seg,seg.G+Math.max(0,r.f),g,oc); if(G<seg.G)G=seg.G;
+            advance(seg,G,g,oc);
+            seg.lastS=r.s>2?r.s:seg.lastS; seg.prevPr=pr;
           }
         }
-        setStatus('흐르는 악보 이어 붙이는 중… '+fmt(t)+' / '+fmt(dur)+'  (악보 '+S.shots.length+'장)',5+90*t/dur);
+        setStatus('흐르는 악보 이어 붙이는 중… '+fmt(t)+' / '+fmt(dur)+(seg?'  (긴 줄 '+Math.round(seg.w)+'칸)':''),5+90*t/dur);
         t+=STEPS; return step();
       });
     }
-    detectBars.narrow=true;
-    return seek(dur*0.35).then(function(){var a=grabRegion(W,H,reg); return seek(dur*0.35+3).then(function(){var b=grabRegion(W,H,reg); hdrEnd=scHeaderEnd(a.data,b.data,rw,rh); S.scrollHead=hdrEnd;});})
+    detectBars.narrow=true; S.scrollStrips=null;
+    return seek(dur*0.35).then(function(){var a=grabRegion(W,H,reg); return seek(dur*0.35+3).then(function(){var b=grabRegion(W,H,reg); hdrEnd=scHeaderEnd(a.data,b.data,rw,rh); S.scrollHead=hdrEnd||1;});})
       .then(step);
   }
 

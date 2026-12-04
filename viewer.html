@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 03:26">
+  <meta name="sooho-upgrade" content="2026-12-05 03:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -978,8 +978,9 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <div class="song-sub" id="songSub">gp · gp3~gp8 · gpx · PDF · jpg · png</div>
     </div>
     <div class="tools">
-      <label class="field score-only"><span>트랙</span><select id="selTrack" aria-label="악보에 표시할 트랙"></select></label>
-      <label class="field score-only"><span>표기</span>
+      <!-- 트랙·표기 고르기는 메인 화면에서 뺌 (2026-12-05 수호: 「이 두가지는 메인화면에서 지운다」). 코드가 쓰는 칸이라 숨기기만 한다(트랙은 자동 선택, 1단·2단은 옆 버튼) -->
+      <label class="field score-only" style="display:none"><span>트랙</span><select id="selTrack" aria-label="악보에 표시할 트랙"></select></label>
+      <label class="field score-only" style="display:none"><span>표기</span>
         <select id="selProfile" aria-label="악보 표기">
           <option value="default">파일 설정대로</option>
           <option value="scoretab">오선보 + 타브</option>
@@ -2964,7 +2965,7 @@ const GPV_BOOST = (() => {
   function ensLead(tick) {
     if (!S.score || S.mode === 'doc') return;
     const es = entries(); if (!es.length) return;
-    if (!S.immersive && S.fsEnter) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨
+    if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨 (PC 모드는 빼고)
     ensStop();
     const e = es[Core.findEntry(es, tick)]; tick = Math.max(tick, e.start);
     seekTick(tick, false); { const pp = pageForTick(tick); if (pp != null) showPage(pp); }
@@ -3123,7 +3124,7 @@ const GPV_BOOST = (() => {
       tick = es[j].start; }
     if (!ENS.on) { ensSet(true, true); toast('🥁 다른 기기가 합주로 시작해서 합주 모드를 켰어요', 3000); }
     ensStop();
-    if (S.fsImmersive) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)
+    if (S.fsImmersive && !pcMode()) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (PC 모드는 빼고) (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)
     // 빠르기: 시작한 사람의 4분음표 길이에 맞춤 (2026-12-05 수호: 「리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)
     const dL = num(d.den) && d.den > 0 ? d.den : 4, qL = d.beat * dL / 4;   // 시작한 사람의 4분음표 길이(초)
     try { const e = es[Core.findEntry(es, tick)], mb = S.score.masterBars[e.index] || {}, dF = mb.timeSignatureDenominator || 4, step = Core.TICKS_PER_QUARTER * 4 / dF, at = Math.min(Math.max(tick, e.start), e.end - step);
@@ -3468,13 +3469,17 @@ const GPV_BOOST = (() => {
   /* 핸드폰·태블릿 가로 모드는 2배로 그림 (2026-12-05 수호: 「핸드폰·태블릿 가로 모드에서는 옵션 숫자는 같아도 그 옵션의 2배 크기로
      tab 줄 폭, 음표 크기, 음표 머리 크기, 가사 크기, 계이름 크기, 타브 숫자 크기 등을 크게 그려 줘」) — 옵션 막대에 보이는 숫자는 그대로(…Raw),
      그릴 때 쓰는 값만 2배. 음표 머리·타브 숫자는 음표 크기를 따라 함께 2배(머리 크기 옵션은 그 위의 비율이라 그대로 두어야 머리만 4배가 되지 않음). */
+  /* PC 모드에서는 어떤 경우에도 저절로 전체 화면으로 바꾸지 않는다 (2026-12-05 수호: 「피시모드에서는 자동으로 전체화면으로 바꾸지 않는다 어떤 경우에든」).
+     합주 시작·합주 따라 시작·마디 고치기에서 막음. 전체 화면 버튼·세 번 누르기·F 키처럼 직접 고른 것은 그대로 */
+  function pcMode() { return !!(window.GPV_PHONE && window.GPV_PHONE.type === 'pc'); }
   function bigK() { const P = window.GPV_PHONE; if (!P || P.type === 'pc') return 1; try { return matchMedia('(orientation: landscape)').matches ? 2 : 1; } catch (e) { return 1; } }
   /* 2배로 그리면 같은 마디 수로는 음표·계이름이 겹치므로(시험 그림에서 확인), 가로 2배일 때만 한 줄 마디 수도 반으로(옵션 값은 그대로).
      「원본대로」 줄바꿈은 반으로 나눌 수 없어 그때는 원본 줄의 가장 많은 마디 수의 반으로 자동 배치 */
   function bigBars(st) {
     const d = st && st.display; if (!d || !S.score) return;
     const k = bigK(), lay = (() => { try { return localStorage.getItem('gpv.barsMode') === 'orig' ? layoutOf(S.score) : null; } catch (e) { return null; } })();
-    const want = k > 1 ? Math.max(1, Math.ceil(S.barsPerRow / k)) : S.barsPerRow, mode = k > 1 ? 0 : (lay ? 1 : 0);
+    // 가로 모드에서도 줄당 마디 수는 원래대로 (2026-12-05 수호: 「가로모드 일때도 2마디로 변하지 않고 원래대로 마디수를 보여준다」) — 글자·음표만 2배
+    void k; const want = S.barsPerRow, mode = lay ? 1 : 0;
     if (d.barsPerRow !== want || d.systemsLayoutMode !== mode) { d.barsPerRow = want; d.systemsLayoutMode = mode; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } }
   }
   function solfaScaleRaw() { try { const v = +localStorage.getItem('gpv.solfaSize'); return v >= 0.2 && v <= 2 ? v : 1; } catch (e) { return 1; } }
@@ -6305,8 +6310,8 @@ const GPV_BOOST = (() => {
       ED.undo = []; ED.redo = [];
       $('barEditor').hidden = false;
       el.app.classList.add('bar-editing');
-      ED.enteredFs = !S.immersive;
-      if (!S.immersive && S.fsEnter) S.fsEnter();
+      ED.enteredFs = !S.immersive && !pcMode();
+      if (ED.enteredFs && S.fsEnter) S.fsEnter();
       syncDocLayout();                       // 편집은 한 페이지씩 화면에 맞춰서
       if (!D.scroll) showDoc(D.page, true);
     } else {
@@ -12279,7 +12284,8 @@ const GPV_BOOST = (() => {
     /* 폴더 열기 (2026-12-03): 폴더를 한 번 고르면 같은 곡 이름의 파일들을 묶어 보여 주고, 고른 곡의 악보를 연다.
        옵션(.옵션.json)은 악보를 열기 전에 적용. 음원·줄기는 다음 단계에서 자동으로 붙인다. 파일 선택을 지원하지 않는 브라우저에서는 단추를 숨김. */
     const folderBtn = $('btnFolder');
-    if (folderBtn && window.showDirectoryPicker) folderBtn.hidden = false;
+    // 메인 화면에서 뺌 (2026-12-05 수호: 「이것도 지운다」) — 단추는 늘 숨김
+    // if (folderBtn && window.showDirectoryPicker) folderBtn.hidden = false;
     folderBtn && folderBtn.addEventListener('click', async () => {
       let dir;
       try { dir = await window.showDirectoryPicker({ mode: 'read' }); } catch (e) { return; }   // 취소하면 아무것도 안 함

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 00:05">
+  <meta name="sooho-upgrade" content="2026-12-05 00:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7619,7 +7619,13 @@ const GPV_BOOST = (() => {
       x = a.x + (endX - a.x) * f;
     }
     beat.style.left = '0px';
+    /* 줄이 바뀌거나 왼쪽으로 돌아갈 때(다음 줄 처음·반복 처음)는 미끄러지지 않고 바로 옮긴다 — 0.09초 움직임 효과 때문에 오른쪽 끝에서 왼쪽으로 쓸고 지나갔다
+       (2026-12-05 수호: 「빨간 커서가 오른쪽으로 사라지고 왼쪽에서 나타나야 하는데 지금 오른쪽에서 왼쪽으로 이동했다가 다시 흐르네」) */
+    const px = +beat.dataset.x, py = +beat.dataset.y, jump = !(px === px) || sy.y !== py || x < px - 2;
+    beat.dataset.x = x.toFixed(1); beat.dataset.y = sy.y;
+    if (jump) beat.style.transition = 'none';
     beat.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + sy.y + 'px,0)';
+    if (jump) { void beat.offsetWidth; beat.style.transition = ''; }
     beat.style.height = sy.h + 'px';
     beat.style.top = '0px';
   }
@@ -10203,7 +10209,9 @@ const GPV_BOOST = (() => {
     else {
       const eff = E.effGains(AUX.mix), which = stemForTrack();
       h = '<div class="nm">🎚 악기별 소리</div><div class="r">' + E.PRESETS.filter(p => /^(all|nobass|bassup|bass)$/.test(p.id)).map(p => { const pm = E.effGains(E.presetMix(p.id)), on = E.SOURCES.every(n => Math.abs(pm[n] - eff[n]) < 0.005); return '<button type="button" data-a="ps-' + p.id + '"' + (on ? ' class="on"' : '') + '>' + esc(p.label.replace(' 연습', '')) + '</button>'; }).join('') + '</div>';
-      E.SOURCES.forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !!AUX.mix.m[n];
+      // 보이는 순서: 보컬·기타·베이스·건반·그 외·드럼 (2026-12-05 수호). 엔진(stems.js SOURCES)의 저장 순서는 그대로
+      const STEM_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
+      STEM_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).concat(E.SOURCES.filter(n => STEM_VIEW.indexOf(n) < 0)).forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !!AUX.mix.m[n];
         h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><input type="range" min="0" max="200" step="5" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 크기" style="accent-color:' + E.COLORS[n] + '"><span class="v" style="min-width:48px">' + v + '%</span><button type="button" data-a="mute-' + n + '"' + (off ? ' class="on"' : '') + '>' + (off ? '꺼짐' : '끄기') + '</button></div>'; });
       h += '<div class="r"><button type="button" data-a="restem">🎯 ' + esc(E.SHORT[which]) + ' 소리로 싱크 다시 맞추기</button></div>';
     }

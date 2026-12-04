@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 01:00">
+  <meta name="sooho-upgrade" content="2026-12-05 01:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -10805,11 +10805,14 @@ const GPV_BOOST = (() => {
   function auxPanel(show) {
     if (!AUX.pad) {
       const st = document.createElement('style');
-      st.textContent = '#auxPad{position:fixed;right:10px;z-index:60;background:#fff;border:2px solid #1f9d55;border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;display:flex;flex-direction:column;gap:7px;width:min(380px,calc(100vw - 20px));box-sizing:border-box;font:600 14px system-ui,sans-serif;color:#111}#auxPad[hidden]{display:none}#auxPad{max-height:calc(100vh - 110px);overflow-y:auto}#auxPad button.on{background:#e7f0ff;border-color:#2563eb;color:#1d4ed8}#auxPad .sr input{flex:1;min-width:0;height:28px}#auxPad .r.sr{flex-wrap:nowrap;gap:4px}#auxPad .sr .pm-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:4px}#auxPad .sr .pm-btn{width:30px;height:30px;min-width:0;padding:0;border-radius:50%;flex:none}#auxPad .sr .t{min-width:40px;flex:none}#auxPad .sr .v{min-width:44px!important;flex:none}#auxPad .sr button[data-a]{flex:none;min-width:0;padding:0 9px}#auxStem{padding-bottom:4px;display:flex;flex-direction:column;gap:7px}' +
+      st.textContent = '#auxPad{z-index:60}#auxPad[hidden]{display:none}#auxPad .drawer-body{display:flex;flex-direction:column;gap:7px;flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px 24px;font:600 14px system-ui,sans-serif;color:#111}#auxPad .drawer-head .ax{height:auto;min-height:36px;padding:0 14px}#auxPad .drawer-body>*{flex-shrink:0}#auxPad button.on{background:#e7f0ff;border-color:#2563eb;color:#1d4ed8}#auxPad .sr input{flex:1;min-width:0;height:28px}#auxPad .r.sr{flex-wrap:nowrap;gap:4px}#auxPad .sr .pm-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:4px}#auxPad .sr .pm-btn{width:30px;height:30px;min-width:0;padding:0;border-radius:50%;flex:none}#auxPad .sr .t{min-width:40px;flex:none}#auxPad .sr .v{min-width:44px!important;flex:none}#auxPad .sr button[data-a]{flex:none;min-width:0;padding:0 9px}#auxStem{padding-bottom:4px;display:flex;flex-direction:column;gap:7px}' +
         '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad #auxInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4a60}#auxPad .r.one{flex-wrap:nowrap}#auxPad .r.one button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px;letter-spacing:-1px}#auxPad .r.one .v{min-width:64px;flex:none}#auxPad .r.act{flex-wrap:nowrap}#auxPad .r.act button{flex:1 1 auto;min-width:0;padding:0 6px;font-size:14px;white-space:nowrap}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#auxPad .ax{background:#d32f2f;color:#fff;border-color:#b71c1c}#auxPad button.mt{background:#fdecea;border-color:#d32f2f;color:#b71c1c}';
       document.head.appendChild(st);
-      const p = document.createElement('div'); p.id = 'auxPad'; p.hidden = true; p.setAttribute('role', 'group'); p.setAttribute('aria-label', '소리 파일 싱크');
-      p.innerHTML = '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
+      /* 악보 조절 창과 같은 모양·방식 (2026-12-05 수호: 「악보 조절 창의 메뉴 인터페이스를 따라 한다(모양, 방식)」) —
+         오른쪽 전체 높이 서랍, 「제목 + 닫기」 머리줄, 아래만 스크롤, 오른쪽으로 밀면 닫힘, 휴대폰은 화면 전체 */
+      const p = document.createElement('aside'); p.id = 'auxPad'; p.className = 'drawer'; p.hidden = true; p.setAttribute('aria-label', '음원 연결');
+      p.innerHTML = '<div class="drawer-head"><h2>음원 연결</h2><button type="button" class="btn ax" data-a="x">닫기</button></div><div class="drawer-body">' +
+        '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
         /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
         '<div id="auxStem" hidden></div><div id="auxSyncTop" style="border-top:1px solid #d5dde8;padding-top:8px;font-weight:700;color:#3a4a60">싱크</div>' +
         '<div class="r one"><span class="t">싱크</span><button type="button" data-a="n-200" title="소리를 0.2초 앞으로" aria-label="소리를 0.2초 앞으로">◀◀</button><button type="button" data-a="n-50" title="소리를 0.05초 앞으로" aria-label="소리를 0.05초 앞으로">◀</button><span class="v" id="auxNudge"></span><button type="button" data-a="n50" title="소리를 0.05초 뒤로" aria-label="소리를 0.05초 뒤로">▶</button><button type="button" data-a="n200" title="소리를 0.2초 뒤로" aria-label="소리를 0.2초 뒤로">▶▶</button></div>' +
@@ -10826,11 +10829,14 @@ const GPV_BOOST = (() => {
         '<div class="r"><button type="button" data-a="lysync" title="시각이 붙은 가사(음원 분리기 노래방 가사·LRC)를 소리에 맞춰 음표에 한 글자씩 붙여요. 바뀐 마디는 수정 복구로 되돌릴 수 있어요">🎤 가사 자동 맞추기</button></div>' +
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
 
-        '<div class="r" style="justify-content:flex-end"><button type="button" data-a="x" class="ax">✕ 닫기</button></div>';
+        '</div>';
       document.body.appendChild(p); AUX.pad = p;
-      padScrollThrough(p); p.addEventListener('pointerdown', e => e.stopPropagation());
-      /* 창 바깥(악보 등)을 누르면 저절로 닫힘 — 닫기를 꼭 누르지 않아도 (2026-12-02 수호: 「메인을 클릭해도 안 없어지는 문제」). 이 창을 여는 단추들은 빼고 */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnBassMute,#btnStemMenu,#auxInput')) return; p.hidden = true; }, true);
+      p.addEventListener('pointerdown', e => e.stopPropagation());
+      drawerSwipe(p, () => { p.hidden = true; });
+      /* 창 바깥을 누르면 저절로 닫힘 — 닫기를 꼭 누르지 않아도 (2026-12-02 수호: 「메인을 클릭해도 안 없어지는 문제」). 이 창을 여는 단추들은 빼고.
+         악보 쪽을 누르면 메뉴만 닫고 그 누름은 악보에 전하지 않음(재생 자리가 옮겨지거나 하지 않게) (2026-12-05 수호: 「악보 쪽을 터치하면 메뉴 창만 닫힌다」) */
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnBassMute,#btnStemMenu,#auxInput')) return; p.hidden = true;
+        if (el.stage && el.stage.contains(t)) swallowTap(e); }, true);
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a && a.indexOf('sec:') === 0) { auxSecToggle(+a.slice(4)); return; }
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
@@ -10843,8 +10849,8 @@ const GPV_BOOST = (() => {
     }
     const p = AUX.pad; if (!show || !AUX.name) { p.hidden = true; return; }
     document.getElementById('auxName').textContent = '🎵 ' + AUX.name;
-    { const inf = document.getElementById('auxInfo'), full = '첫 마디가 소리의 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 빠르기 ♩=' + (AUX.sync.scoreBpm || '') + (AUX.sync.conf ? ' · 맞춤 확신 ' + AUX.sync.conf + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : '');
-      inf.textContent = '시작 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 ♩=' + (AUX.sync.scoreBpm || '') + (AUX.sync.conf ? ' · 확신 ' + (+AUX.sync.conf).toFixed(1) + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : ''); inf.title = full; }   // 한 줄로 짧게, 자세한 말은 손가락을 대면(2026-12-02 수호: 「깨끗하게」)
+    { const inf = document.getElementById('auxInfo'), full = '첫 마디가 소리의 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 빠르기 ♩=' + (AUX.sync.scoreBpm ? Math.round(AUX.sync.scoreBpm * 10) / 10 : '') + (AUX.sync.conf ? ' · 맞춤 확신 ' + AUX.sync.conf + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : '');
+      inf.textContent = '시작 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 ♩=' + (AUX.sync.scoreBpm ? Math.round(AUX.sync.scoreBpm * 10) / 10 : '') + (AUX.sync.conf ? ' · 확신 ' + (+AUX.sync.conf).toFixed(1) + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : ''); inf.title = full; }   // 한 줄로 짧게, 자세한 말은 손가락을 대면(2026-12-02 수호: 「깨끗하게」)
     document.getElementById('auxNudge').textContent = ((AUX.sync.nudge || 0) > 0 ? '+' : '') + (AUX.sync.nudge || 0).toFixed(2) + '초';
     document.getElementById('auxBpm').textContent = '♩=' + AUX.sync.bpm;
     { const box = document.getElementById('auxSecs'), L = (AUX.sync.tempoFit && AUX.sync.secs) || [];
@@ -10856,7 +10862,7 @@ const GPV_BOOST = (() => {
         if (gp.length) { box.hidden = false; const t = document.createElement('span'); t.className = 't'; t.title = '음원에는 있고 악보에는 없는 박이에요. 그 동안 커서는 다음 마디 앞에서 기다려요.'; t.textContent = '음원에만 있는 박: ' + gp.map(g => (g[0] + 1) + '마디 앞 ' + g[1] + '박').join(', '); box.appendChild(t); } } }
     { const tf = document.getElementById('auxTfit'); if (tf) { tf.classList.toggle('on', !!AUX.sync.tempoFit); tf.textContent = AUX.sync.tempoFit ? '🎼 원래 빠르기로' : '🎼 음원 빠르기로'; } }
     stemPanel(); auxMuteSync(); soundLabel();
-    const tr = document.querySelector('footer.transport'), th = tr && tr.offsetParent !== null ? tr.getBoundingClientRect().height : 0; p.style.bottom = (th + 8) + 'px'; p.hidden = false;
+    p.hidden = false;
   }
   window.__gpvTest = { tempo: { measure: () => auxMeasure(S.score, AUX.sync), ask: async () => { await auxTempoAsk(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); }, warp: () => ({ sig: !!WARP.sig, bytes: WARP.bytes ? WARP.bytes.length : 0, busy: !!WARP.busy }), toggle: i => auxSecToggle(i) }, api: () => S.api, probe: () => ({ ts: TS_N, ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
@@ -11619,6 +11625,27 @@ const GPV_BOOST = (() => {
     updateSoundBadge();
   }
 
+  function drawerSwipe(pn, close) {
+    let sw = null;
+    pn.addEventListener('pointerdown', e => { sw = (e.pointerType === 'mouse' || (e.target.closest && e.target.closest('input:not([type=range]), select, textarea, canvas, .no-swipe'))) ? null : { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
+    const end = e => {
+      if (!sw || e.pointerId !== sw.id) return;
+      const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t; sw = null;
+      if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 900) close();
+    };
+    pn.addEventListener('pointerup', end);
+    /* 세로 스크롤 중이면 브라우저가 포인터를 가져가 pointerup 이 안 올 수 있어 손가락 끝(touchend)으로도 */
+    pn.addEventListener('touchend', e => { const t = e.changedTouches && e.changedTouches[0]; if (!sw || !t) return; end({ pointerId: sw.id, clientX: t.clientX, clientY: t.clientY }); }, { passive: true });
+  }
+  // 메뉴를 닫으려고 누른 한 번의 누름(손을 뗄 때까지)을 악보에 전하지 않음
+  function swallowTap(e) {
+    e.stopPropagation(); if (e.pointerType === 'mouse' && e.cancelable) e.preventDefault();
+    const evs = ['pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'];
+    let tm = 0;
+    const done = () => { evs.forEach(n => document.removeEventListener(n, stop, true)); clearTimeout(tm); };
+    function stop(ev) { ev.stopPropagation(); if (/^(mouse|click)/.test(ev.type) && ev.cancelable) ev.preventDefault(); if (ev.type === 'click') done(); }
+    evs.forEach(n => document.addEventListener(n, stop, true)); tm = setTimeout(done, 700);
+  }
   function closePanels() {
     if (S.closeDrive) S.closeDrive();
     if (S.closeLib) S.closeLib();
@@ -11859,18 +11886,7 @@ const GPV_BOOST = (() => {
       box.appendChild(w);
     });
     /* 메뉴는 오른쪽으로 밀면 닫힌다 (2026-12-02 수호: 「악보 조절 메뉴 등은 오른쪽으로 슬라이드 하면 닫힌다」) — 손가락·펜만, 막대·글 칸에서 시작하면 무시 */
-    document.querySelectorAll('.popover, .drawer').forEach(pn => {
-      let sw = null;
-      pn.addEventListener('pointerdown', e => { sw = (e.pointerType === 'mouse' || (e.target.closest && e.target.closest('input:not([type=range]), select, textarea, canvas, .no-swipe'))) ? null : { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
-      const end = e => {
-        if (!sw || e.pointerId !== sw.id) return;
-        const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t; sw = null;
-        if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 900) closePanels();
-      };
-      pn.addEventListener('pointerup', end);
-      /* 세로 스크롤 중이면 브라우저가 포인터를 가져가 pointerup 이 안 올 수 있어 손가락 끝(touchend)으로도 */
-      pn.addEventListener('touchend', e => { const t = e.changedTouches && e.changedTouches[0]; if (!sw || !t) return; end({ pointerId: sw.id, clientX: t.clientX, clientY: t.clientY }); }, { passive: true });
-    });
+    document.querySelectorAll('.popover, .drawer').forEach(pn => drawerSwipe(pn, closePanels));
     /* 막대(게이지): 왼쪽 −, 오른쪽 + 버튼. 막대는 밀어서 바뀌지 않는다 (2026-12-02 수호: 「바 조절 게이지는 왼쪽에 −, 오른쪽에 + 버튼을 만들고 슬라이드로 조절할 수 없다」)
        버튼을 길게 누르면 계속 바뀐다. 나중에 생기는 막대(소리 섞기 등)에도 붙인다. 빠르기 막대는 원래 −/+ 가 옆에 있어 버튼은 안 붙임 */
     (() => {

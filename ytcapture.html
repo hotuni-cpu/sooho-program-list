@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-04 22:31">
+<meta name="sooho-upgrade" content="2026-12-05 04:38">
 <title>유튜브 악보 캡처</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Nanum+Gothic:wght@400;700;800&family=Song+Myung&family=Gowun+Dodum&family=Do+Hyeon&family=Jua&family=Nanum+Pen+Script&family=Nanum+Brush+Script&family=Noto+Serif:wght@400;700&family=Noto+Sans:wght@400;700&family=Kalam:wght@700&family=Caveat:wght@700&family=Permanent+Marker&display=swap">
@@ -321,7 +321,7 @@
   </section>
 
   <section class="card">
-    <div class="step"><i>✓</i>캡처된 악보 <span class="muted" id="count"></span></div>
+    <div class="step"><i>✓</i>캡처된 악보 <span class="muted" id="count"></span><button type="button" id="capPdf" disabled style="margin-left:auto;min-height:40px;font-size:15px;padding:0 14px" title="캡처한 그림을 차례로 이어 붙여 PDF로 내려받아요">⬇ 이어 붙인 PDF 받기</button></div>
     <div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 8px"><select id="capList" aria-label="지난 캡처" style="flex:1;min-width:200px;padding:8px"><option value="">📂 지난 캡처 불러오기…</option></select><button type="button" id="capLoad">불러오기</button></div>
     <div class="shots" id="shots"><div class="empty">아직 없어요</div></div>
   </section>
@@ -3896,9 +3896,31 @@ function scHeaderEnd(a,b,w,h){
       };
       document.body.appendChild(dlg);paint();dlg.showModal();
     });
-    $('count').textContent=S.shots.length+'장';
+    $('count').textContent=S.shots.length+'장'; if($('capPdf'))$('capPdf').disabled=!S.shots.length;
   }
 
+  /* ---- 캡처한 그림을 이어 붙인 PDF (2026-12-05 수호: 「유튜브 악보캡쳐가 끝난 후 캡쳐 파일을 이은 파일을 다운 받을 수 있도록 캡쳐된 악보 오른쪽에 다운받는 버튼」) ----
+     악보로 전환한 결과가 아니라 캡처한 그림 그대로, 차례대로 A4 세로 쪽에 위에서부터 채운다(폭에 맞춤, 한 쪽보다 길면 쪽 높이에 맞춤) */
+  function capPdfBlob(){
+    var PW=1240,PH=1754,M=50,GAP=14,U=PW-2*M,pages=[],c,x,y;
+    function np(){c=document.createElement('canvas');c.width=PW;c.height=PH;x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,PW,PH);x.imageSmoothingQuality='high';y=M;pages.push(c);}
+    np();
+    S.shots.forEach(function(q){var s=q.canvas;if(!s||!s.width)return;var w=U,h=Math.round(s.height*U/s.width);if(h>PH-2*M){w=Math.round(w*(PH-2*M)/h);h=PH-2*M;}
+      if(y+h>PH-M&&y>M)np(); x.drawImage(s,M,y,w,h); y+=h+GAP;});
+    var jp=[];return pages.reduce(function(p,pg){return p.then(function(){return toBlob(pg,'image/jpeg',0.95).then(u8).then(function(d){jp.push({w:pg.width,h:pg.height,data:d});});});},Promise.resolve())
+      .then(function(){return {blob:new Blob(makePdfParts(jp),{type:'application/pdf'}),pages:pages};});
+  }
+  (function(){var b0=$('capPdf'); if(!b0)return; b0.addEventListener('click',function(){
+    if(!S.shots.length)return; var b=b0; b.disabled=true; setStatus('캡처한 악보를 이어 붙이는 중…');
+    capPdfBlob().then(function(r){var name=baseName()+' (캡처).pdf';
+      return tryDownload(r.blob,name).then(function(st){
+        if(st==='blocked'){   // 다운로드가 막힌 화면: 쪽 그림으로 보여 줌
+          setStatus('이 화면에서는 파일 다운로드가 막혀 있어요',100);
+          var box=$('viewBox'); box.innerHTML=''; r.pages.forEach(function(pg){var im=new Image(); im.src=pg.toDataURL('image/jpeg',0.92); im.alt='캡처 악보 쪽'; im.style.border='1px solid #ddd'; im.style.marginBottom='10px'; box.appendChild(im);});
+          $('viewHint').innerHTML='다운로드가 막힌 화면이라 그림으로 보여 드려요. <b>길게 누르거나 오른쪽 클릭 → 이미지 저장</b>으로 한 장씩 저장할 수 있어요.'; $('viewOv').classList.add('on'); return; }
+        setStatus((st==='saved'?'캡처를 이어 붙인 PDF를 저장했어요':'캡처를 이어 붙인 PDF 다운로드를 시작했어요')+'  ('+S.shots.length+'장 → '+r.pages.length+'쪽)',100);});
+    }).catch(function(e){setStatus('PDF를 만들지 못했어요: '+((e&&e.message)||e));}).then(function(){b.disabled=!S.shots.length;});
+  });})();
   /* ---- 결과물 만들기 ---- */
   function toBlob(c,type,q){return new Promise(function(res){c.toBlob(function(b){res(b);},type,q);});}
   function u8(b){return b.arrayBuffer().then(function(x){return new Uint8Array(x);});}

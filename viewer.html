@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 02:54">
+  <meta name="sooho-upgrade" content="2026-12-05 03:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7318,12 +7318,26 @@ const GPV_BOOST = (() => {
     return true;
   }
 
+  /* 저장소에 들어간 보기 옵션을 지금 화면에 다시 적용 (공유 악보를 받을 때) — 예전에는 값만 저장소에 쓰고, 악보 그리기 설정(코드 글꼴·기둥·날개·
+     음표·가사 크기 등)은 앱을 처음 켤 때 한 번만 읽어서, 다시 켜기 전까지 받은 옵션의 일부가 안 보였다. 화면의 단추·막대 표시도 맞춘다(VIEW_SYNC). */
+  const VIEW_SYNC = [];
+  function viewReapply() {
+    const api = S.api; if (!api) return;
+    const st = api.settings;
+    try { chordFontApply(st); } catch (e) { /* 무시 */ }
+    try { stemApply(st); } catch (e) { /* 무시 */ }
+    try { rhythmApply(st, localStorage.getItem('gpv.staves') || 'default'); } catch (e) { /* 무시 */ }
+    try { applyNoteSize(noteSize(), false); applyLyricSize(lyricSize(), false); } catch (e) { /* 무시 */ }
+    try { api.updateSettings(); } catch (e) { /* 무시 */ }
+    try { lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), false); api.updateSettings(); } catch (e) { /* 무시 */ } }); } catch (e) { /* 무시 */ }
+    VIEW_SYNC.forEach(f => { try { f(); } catch (e) { /* 무시 */ } });
+  }
   function openFiles(list, restoring, fromLib) {
     const files = Array.from(list || []).filter(Boolean);
     if (!files.length) return;
     S.curFiles = files;
     // 공유 악보로 받은 곡이면 이 기기에 저장된 그 곡의 보기 옵션을 먼저 맞춘다
-    try { const so = shoptGet(files[0].name); if (so && so.view && window.gpvOpts) window.gpvOpts.apply(so.view); } catch (e) { /* 무시 */ }
+    try { const so = shoptGet(files[0].name); if (so && so.view && window.gpvOpts && window.gpvOpts.apply(so.view)) viewReapply(); } catch (e) { /* 무시 */ }
     // 열었던 악보는 내 악보함에 자동으로 (악보함에서 연 것·다시 켤 때 연 것은 빼고)
     if (!restoring && !fromLib) { if (S.libAdd) S.libAdd(files); else S.libPending = files; }
     if (!restoring) {
@@ -12170,6 +12184,7 @@ const GPV_BOOST = (() => {
     $('btnSndForget').addEventListener('click', () => { Object.keys(window.TabGP.sounds()).forEach(k => window.TabGP.forgetSound(k)); sndShow(); toast('기억한 소리를 지웠어요. 기본 미디 소리로 만들어요.'); });
     if (window.AIHelp) window.AIHelp.panel($('aiBox'), { title: () => (S.score && S.score.title) || (S.fileName || '').replace(/\.[^.]+$/, '') });
     $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn();
+    VIEW_SYNC.push(() => { $('chkSolfa').checked = solfaOn(); $('chkLyric').checked = lyricOn(); });
     const lyricChanged = () => {
       try { localStorage.setItem('sooho.solfa', $('chkSolfa').checked ? '1' : '0'); localStorage.setItem('gpv.lyricOn', $('chkLyric').checked ? '1' : '0'); } catch (e) { /* 무시 */ }
       if (S.score && S.mode !== 'doc') { applySolfa(S.score); try { applyLyricSize(lyricSize(), false); S.api.updateSettings(); } catch (e) { /* 무시 */ } busy('악보를 다시 그리는 중…'); S.api.renderScore(S.score, [S.trackIndex]); }
@@ -12592,6 +12607,7 @@ const GPV_BOOST = (() => {
     let hlMode = 'yellow';
     try { const v = localStorage.getItem('gpv.hl'); hlMode = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* ignore */ }
     setHl(hlMode);
+    VIEW_SYNC.push(() => { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
     hlBtn.addEventListener('click', () => {
       const next = HL_ORDER[(HL_ORDER.indexOf(hlBtn.dataset.mode) + 1) % HL_ORDER.length];
       setHl(next);
@@ -14545,15 +14561,17 @@ const GPV_BOOST = (() => {
     document.querySelectorAll('#viewPop details.vgrp, #drawer details.vgrp').forEach(d => { try { const v = localStorage.getItem('gpv.grp.' + d.id); if (v === '1') d.open = true; else if (v === '0') d.open = false; } catch (e) { /* 무시 */ } d.addEventListener('toggle', () => { try { localStorage.setItem('gpv.grp.' + d.id, d.open ? '1' : '0'); } catch (e) { /* 무시 */ } }); });
     { const C = $('chkCrisp'), on = () => { try { return localStorage.getItem('gpv.crisp') !== '0'; } catch (e) { return true; } };
       const ap = () => { try { document.querySelector('.app').classList.toggle('crisp', on()); } catch (e) { /* 무시 */ } };
-      ap(); if (C) { C.checked = on(); C.addEventListener('change', () => { try { localStorage.setItem('gpv.crisp', C.checked ? '1' : '0'); } catch (e) { /* 무시 */ } ap(); }); } }
+      ap(); if (C) { C.checked = on(); C.addEventListener('change', () => { try { localStorage.setItem('gpv.crisp', C.checked ? '1' : '0'); } catch (e) { /* 무시 */ } ap(); }); }
+      VIEW_SYNC.push(() => { ap(); if (C) C.checked = on(); }); }
     /* 좌우 여백 0~10% */
     { const padX = () => numPref('gpv.padX', 0, 10, 5), apply = () => { try { document.documentElement.style.setProperty('--padX', padX() + '%'); } catch (e) { /* 무시 */ } };
-      apply(); const R = $('rngPadX'), O = $('outPadX'); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; let tm = 0;
+      apply(); const R = $('rngPadX'), O = $('outPadX'); VIEW_SYNC.push(() => { apply(); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; } }); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; let tm = 0;
         R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.padX', R.value); } catch (e) { /* 무시 */ } apply(); clearTimeout(tm); tm = setTimeout(() => { try { S.layoutReady = false; S.fitPasses = 0; if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 250); }); } }
     /* 코드 크기·가로 길이·색, 타브 숫자 굵기 (2026-12-01 수호) */
     const reChord = () => { try { chordFontApply(S.api.settings); S.api.updateSettings(); if (S.score) S.api.render(); } catch (e) { /* 무시 */ } };
     [['rngChSize', 'outChSize', 'gpv.chordSize', chordSize, true], ['rngChWidth', 'outChWidth', 'gpv.chordWidth', chordWidth, true], ['rngTabW', 'outTabW', 'gpv.tabW', tabW, false], ['rngTabSize', 'outTabSize', 'gpv.tabSize', tabSize, true], ['rngTabGap', 'outTabGap', 'gpv.tabGap', tabGap, true]].forEach(([r, o, k, get, pct]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); let tm = 0;
+      VIEW_SYNC.push(() => { R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); });
       R.addEventListener('input', () => { O.textContent = R.value + (pct ? '%' : ''); try { localStorage.setItem(k, String(pct ? +R.value / 100 : +R.value)); } catch (e) { /* 무시 */ } clearTimeout(tm); tm = setTimeout(() => { if (k === 'gpv.tabSize' || k === 'gpv.tabW' || k === 'gpv.tabGap') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.lyricW') { applyLyricSize(lyricSize(), true); return; } if (k === 'gpv.tabW') { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } } else reChord(); }, 200); });
     });
     { const P = $('pickChColor'), setC = v => { try { localStorage.setItem('gpv.chordColor', v); } catch (e) { /* 무시 */ } P.value = v || '#000000'; reChord(); };
@@ -14615,7 +14633,7 @@ const GPV_BOOST = (() => {
     }
     const prefDef = { 'gpv.tabStemDir': tabStemDir, 'gpv.dotAt': dotAt, 'gpv.tab2Rhythm': tab2Rhythm, 'gpv.tabWeight': tabWeight, 'gpv.lyricFont': lyricFont, 'gpv.lyricWeight': lyricWeight, 'gpv.solfaWeight': solfaWeight, 'gpv.chordFont': chordFont, 'gpv.chordWeight': chordWeight };
     document.querySelectorAll('#quickBox .seg-ctl[data-pref]').forEach(box => {
-      const k = box.dataset.pref, mark = () => { const v = prefDef[k](); box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+      const k = box.dataset.pref, mark = () => { const v = prefDef[k](); box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v))); }; VIEW_SYNC.push(mark);
       box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem(k, b.dataset.v); } catch (e) { /* 무시 */ } mark();
         try { if (k === 'gpv.tabWeight') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.chordFont' || k === 'gpv.chordWeight') { const re = () => { chordFontApply(S.api.settings); S.api.updateSettings(); if (S.score) S.api.render(); }; re(); webFontLoad(CH_WEB[chordFont()], re); return; }
           if (k === 'gpv.lyricFont' || k === 'gpv.lyricWeight') { applyLyricSize(lyricSize(), true); lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), true); } catch (e) { /* 무시 */ } }); return; } if (k === 'gpv.tab2Rhythm') { rhythmApply(S.api.settings, el.selProfile.value); S.api.updateSettings(); } if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
@@ -14651,11 +14669,17 @@ const GPV_BOOST = (() => {
 /* ---------- 보기 옵션 모으기·적용 (2026-12-03 수호 결정) ----------
  * 악보를 저장하거나 공유할 때 「보기 설정」(꼬리표, 계이름, 글씨 크기 등)을 한 덩어리로 모은다.
  * 받는 쪽은 그 옵션을 그대로 적용하고, 바꾼 옵션은 그 기기의 내 악보함에만 남긴다. */
+/* 2026-12-05 수호: 「같은 클로드 버전인데 공유 폴더에서 내려받은 파일이 악보 옵션이 적용되어 있지 않는 문제」 — 원인: 이 목록이 12-03 에 만들어진 뒤
+   「바로 조정」에 생긴 옵션(타브 숫자 크기·굵기·줄 폭, 기둥 거리·길이, 날개, 코드 글꼴·크기·굵기·가로, 가사 색·크기·굵기, 계이름 굵기, 점 자리, 꼬리 방향,
+   2단 타브 꼬리)이 빠져 있어 올릴 때 담기지 않았다. 그리고 기기 종류(핸드폰·핸드폰 크기)는 받는 기기를 바꿔 버리므로 뺀다. */
 const GPV_VIEW_KEYS = [
   'gpv.stemIn', 'gpv.tieLook', 'gpv.chordColor', 'gpv.lyricOn', 'gpv.lyricSize', 'gpv.lyricFont',
   'gpv.solfaSize', 'gpv.noteSize', 'gpv.headScale', 'gpv.crisp', 'gpv.hl', 'gpv.barsMode',
-  'gpv.staves', 'gpv.phone', 'gpv.phoneScale', 'gpv.saveSolfaDy2', 'gpv.saveLyDy', 'gpv.saveDigitDy',
-  'gpv.docView', 'gpv.padX', 'sooho.solfa'
+  'gpv.staves', 'gpv.saveSolfaDy2', 'gpv.saveLyDy', 'gpv.saveDigitDy',
+  'gpv.docView', 'gpv.padX', 'sooho.solfa',
+  'gpv.tabSize', 'gpv.tabW', 'gpv.tabWeight', 'gpv.tabGap', 'gpv.stemGap', 'gpv.stemNone', 'gpv.stemLen', 'gpv.flagSize',
+  'gpv.chordFont', 'gpv.chordSize', 'gpv.chordWeight', 'gpv.chordWidth', 'gpv.lyColor', 'gpv.lyScale', 'gpv.lyricW', 'gpv.lyricWeight',
+  'gpv.solfaWeight', 'gpv.dotAt', 'gpv.tabStemDir', 'gpv.tab2Rhythm'
 ];
 window.gpvOpts = {
   capture() {

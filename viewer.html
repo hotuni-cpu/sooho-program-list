@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 00:18">
+  <meta name="sooho-upgrade" content="2026-12-05 00:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3730,7 +3730,9 @@ const GPV_BOOST = (() => {
       }
       if (typeof t === 'string' && t.charAt(0) === SOLFA_MARK) {
         const fs = this.fillStyle, ft = this.font, sgr = String(fs).toLowerCase() === GRACE_GRAY, sk = solfaK() * (sgr ? GRACE_SOL : 1); this.fillStyle = sgr ? GRACE_GRAY : '#d32f2f';   /* 꾸밈음 박(alphaTab 이 회색으로 칠하라고 넘김)의 계이름은 회색 (2026-12-02) */ { const sw = SOLFA_WT[solfaWeight()] || 700, px0 = (/(\d+(?:\.\d+)?px)/.exec(String(ft)) || [0, '12px'])[1]; this.font = sw + ' ' + px0 + ' ' + (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM; }   /* 계이름 굵기: 가늘게 300 · 중간 500 · 굵게 700 (2026-12-02 수호) */ if (sk !== 1) { let bz = 12; this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => { bz = +n; return (n * sk).toFixed(2) + 'px'; }); if (sk > 1) y -= (sk - 1) * bz * 0.55; else if (sk < 1) y -= (1 - sk) * bz * 0.5; }   /* 작으면 위(타브) 쪽으로 붙임 (2026-12-01 「계이름이 너무 위에랑 멀어」) */ y -= solfaUpSmall(parseFloat((/(\d+(?:\.\d+)?)px/.exec(ft) || [0, 12])[1]));   // 커지면 아래 가사와 겹치지 않게 위로
-        { const fz0 = parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]); y -= fz0 * solfaUp(); }   // 4선 쪽으로 조금 더 (2026-12-01 수호)
+        { const fz0 = parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]); y -= fz0 * solfaUp();   // 4선 쪽으로 조금 더 (2026-12-01 수호)
+          /* 꾸밈음 계이름(작게)은 옆 계이름과 가운데 줄을 맞춘다 (2026-12-05 수호: 「계이름의 솔이 줄이 안 맞아, 중앙선이 맞게」) — 윗기준으로 그려 작은 글자가 위로 떠 있었다 */
+          if (sgr) { const big = fz0 / GRACE_SOL, half = (big - fz0) / 2, bl = String(this.textBaseline || 'alphabetic'); y += bl === 'top' || bl === 'hanging' ? half : bl === 'middle' ? 0 : -half; y -= (big - fz0) * solfaUp(); } }
         const om = /^(.*?)([\^_]{1,2})$/.exec(t.slice(1)); if (om) t = t.charAt(0) + om[1];   // 옥타브 점 표시를 떼어 냄
         const am = /^(.*?)(#|b)$/.exec(t.slice(1));
         /* 꾸밈음 계이름(회색·작게)은 바로 뒤 본음 계이름과 겹치지 않게 왼쪽으로 비켜 그림 — 앞 계이름 오른쪽 끝(this.__solRow)보다는 왼쪽으로 가지 않음 (2026-12-02, 캔버스) */
@@ -3933,11 +3935,14 @@ const GPV_BOOST = (() => {
     const isSol = t => !t.dataset.sg && !t.dataset.gpvAcc && t.textContent.charAt(0) === SOLFA_MARK && t.textContent !== SOLFA_GAP;
     const nb = new Map(); gs.forEach(t => { const svg = t.ownerSVGElement; if (svg && !nb.has(svg)) nb.set(svg, [...svg.querySelectorAll('text')].filter(isSol).map(x => x.getBoundingClientRect()).filter(r => r.width)); });
     const mv = gs.map(t => { const svg = t.ownerSVGElement, r = t.getBoundingClientRect(); if (!svg || !r.width) return null;
-      const c = (r.left + r.right) / 2; let lo = -Infinity, hi = Infinity;
-      (nb.get(svg) || []).forEach(q => { if (q.bottom < r.top || q.top > r.bottom) return; const qc = (q.left + q.right) / 2; if (qc < c) lo = Math.max(lo, q.right); else hi = Math.min(hi, q.left); });
+      const c = (r.left + r.right) / 2; let lo = -Infinity, hi = Infinity, ny = NaN, nd = Infinity;
+      (nb.get(svg) || []).forEach(q => { if (q.bottom < r.top || q.top > r.bottom) return; const qc = (q.left + q.right) / 2; if (qc < c) lo = Math.max(lo, q.right); else hi = Math.min(hi, q.left);
+        const d = Math.abs(qc - c); if (d < nd) { nd = d; ny = (q.top + q.bottom) / 2; } });
+      /* 세로: 가장 가까운 옆 계이름과 가운데 줄을 맞춤 (2026-12-05 수호: 「계이름의 솔이 줄이 안 맞아, 중앙선이 맞게 서로 정렬해줘」) */
+      const dyS = ny === ny ? ny - (r.top + r.bottom) / 2 : 0;
       let dx = 0; if (isFinite(lo) && isFinite(hi)) { dx = lo + (hi - lo) * 0.62 - c; if (r.right + dx > hi - 1) dx = hi - 1 - r.right; if (r.left + dx < lo + 1) dx = (lo + hi) / 2 - c; }   /* 가운데보다 조금 오른쪽 (「약간 오른쪽으로 가자」) */ else if (isFinite(hi) && r.right > hi - 1) dx = hi - 1 - r.right; else if (isFinite(lo) && r.left < lo + 1) dx = lo + 1 - r.left;
-      const ctm = t.getScreenCTM(), k = ctm && ctm.a ? ctm.a / (window.GPV_ZOOMFIX || 1) : 1; return Math.abs(dx) > 0.5 ? [t, dx / k] : null; });
-    mv.forEach(m => { if (!m) return; const [t, d] = m, tf = (t.dataset.sgBase + ' translate(' + d.toFixed(2) + ',0)').trim(); t.setAttribute('transform', tf); t.dataset.sgPush = '1'; if (t.__acc) t.__acc.setAttribute('transform', tf); });
+      const ctm = t.getScreenCTM(), k = ctm && ctm.a ? ctm.a / (window.GPV_ZOOMFIX || 1) : 1; return Math.abs(dx) > 0.5 || Math.abs(dyS) > 0.3 ? [t, dx / k, dyS / k] : null; });
+    mv.forEach(m => { if (!m) return; const [t, d, dv] = m, tf = (t.dataset.sgBase + ' translate(' + d.toFixed(2) + ',' + dv.toFixed(2) + ')').trim(); t.setAttribute('transform', tf); t.dataset.sgPush = '1'; if (t.__acc) t.__acc.setAttribute('transform', tf); });
   }
   (function solfaPaint() {
     const paint = root => { const accQ = []; (root.querySelectorAll ? root.querySelectorAll('text') : []).forEach(t => {
@@ -10239,8 +10244,12 @@ const GPV_BOOST = (() => {
   }
   function auxTweak(kind, d) {
     if (!AUX.sync) return; if (S.playing) togglePlay();
+    /* 손으로 고친 싱크는 다시 켤 때 자동으로 다시 맞추지 않는다(keep) — 전에는 빠르기를 고치면 다음에 켤 때 자동 맞추기가 덮어써 고친 것이 사라졌다
+       빠르기 ±: 마디마다 맞춘 싱크(pts)를 버리고 한 빠르기로 바꾸던 것을, 마디 자리 전체를 그 비율로 늘이고 줄이도록 (음원의 빠르기 흔들림은 그대로)
+       (2026-12-05 수호: 「싱크가 안 맞기 시작했어, 어느 부분은 맞고 어느 부분은 안 맞아」) */
+    AUX.sync.keep = true;
     if (kind === 'nudge') AUX.sync.nudge = Math.round(((AUX.sync.nudge || 0) + d) * 1000) / 1000;
-    else if (kind === 'bpm') { if (AUX.sync.pts) { AUX.sync.off = AUX.sync.pts[0]; delete AUX.sync.pts; AUX.sync.method = ''; } AUX.sync.bpm = Math.round((AUX.sync.bpm + d) * 100) / 100; AUX.sync.shifts = []; }
+    else if (kind === 'bpm') { const b0 = AUX.sync.bpm, b1 = Math.round((b0 + d) * 100) / 100; if (Array.isArray(AUX.sync.pts) && AUX.sync.pts.length > 1 && b0 > 0 && b1 > 0) { const p0 = AUX.sync.pts[0], k = b0 / b1; AUX.sync.pts = AUX.sync.pts.map(p => Math.round((p0 + (p - p0) * k) * 1000) / 1000); } AUX.sync.bpm = b1; AUX.sync.shifts = []; }
     auxApply(S.score, AUX.sync); auxSave(); auxPanel(true);
     clearTimeout(AUX.t); AUX.t = setTimeout(auxRerender, 500);
   }
@@ -10249,7 +10258,7 @@ const GPV_BOOST = (() => {
   function auxCurBar() { const t = S.lastTick || 0, mbs = S.score.masterBars; let k = 0; for (let i = 0; i < mbs.length; i++) { if (mbs[i].start <= t) k = i; else break; } return k; }
   function auxBarTweak(i, d) {
     if (!AUX.sync) return; if (S.playing) togglePlay();
-    AUX.sync.bars = AUX.sync.bars || {};
+    AUX.sync.bars = AUX.sync.bars || {}; AUX.sync.keep = true;
     AUX.sync.bars[i] = Math.round(((AUX.sync.bars[i] || 0) + d) * 1000) / 1000;
     auxApply(S.score, AUX.sync); auxSave(); auxPanel(true);
     clearTimeout(AUX.t); AUX.t = setTimeout(auxRerender, 500);

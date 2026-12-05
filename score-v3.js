@@ -1,6 +1,6 @@
 /* Score V3: independent raster recognition and local vector reconstruction. */
 (function(root){'use strict';
-const V='3.0.15', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+const V='3.0.16', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function gray(c){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=Math.round(.299*d[j]+.587*d[j+1]+.114*d[j+2]);return g;}
 function runs(a,join=0){let r=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){r.push([s,last]);s=i;}last=i;}if(s>=0)r.push([s,last]);return r;}
@@ -11,7 +11,10 @@ function col(X,a,b){if(X<0||X>=w)return false;for(let y=Math.max(0,Math.round(a)
 function blob(a,b){if(col(x-far,a,b)&&col(x+far,a,b))return 0;/* 양옆으로 길게 이어지면 숫자가 아니라 이음줄 */let n=0;for(let y=Math.max(0,Math.round(a));y<=Math.min(h-1,Math.round(b));y++){let l=0,r=0;for(let d=1;d<=R;d++){if(x-d>=0&&g[y*w+x-d]<150)l=1;if(x+d<w&&g[y*w+x+d]<150)r=1;}if(l||r)n++;}return n;}
 function line(a,b){let n=0,t=0;for(let y=Math.max(0,Math.round(a));y<=Math.min(h-1,Math.round(b));y++){t++;if(g[y*w+x]<170||(x>0&&g[y*w+x-1]<170)||(x+1<w&&g[y*w+x+1]<170))n++;}return t?n/t:0;}
 if(blob(bot+2,bot+G*.45)>=need&&line(top-G*.8,top-2)>=.8)return true;
-if(blob(top-G*.45,top-2)>=need&&line(bot+2,bot+G*.8)>=.8)return true;return false;}
+if(blob(top-G*.45,top-2)>=need&&line(bot+2,bot+G*.8)>=.8)return true;
+/* 붙임줄 뒤 음(자습 2026-12-05 (가), gpbench 「붙임줄」): 맨 윗줄 음에 붙임줄이 걸리면 뒤 음은 숫자 없이 기둥만 남아 맨 윗줄부터 줄 아래 꼬리까지 내려간다.
+   마디선은 줄 아래로 나가지 않거나(타브만) 묶인 다음 줄까지 계속 이어진다 → 위로는 줄 밖으로 안 나가고, 아래로 0.8칸 넘게 뻗었다가 3.5칸 안에 끝나면 기둥 */
+if(line(top-G*.8,top-2)<.3&&line(bot+2,bot+G*.8)>=.8&&line(bot+G*3.5,bot+G*4.5)<.3)return true;return false;}
 function staves(g,w,h){let count=new Float32Array(h);for(let y=0;y<h;y++){let n=0;for(let x=0;x<w;x++)if(g[y*w+x]<205)n++;count[y]=n/w;}/* 줄에 붙은 빔(2026-12-04 자습): 오선보 윗줄 바로 밑에 빔이 붙으면 줄과 빔이 한 덩어리로 잡혀 줄 자리가 빔 쪽으로 밀렸다(5줄 오선보 → 4줄 타브로 착각해 진짜 타브를 버림).
    덩어리 안에서 가장 진한 행의 60% 이상인 행(줄 몸통)만으로 자리를 잡는다. */
 let peaks=runs(Array.from(count,v=>v>.27),0).map(([a,b])=>{let p=Math.max(...count.slice(a,b+1)),c0=a,c1=b;while(c0<b&&count[c0]<p*.6)c0++;while(c1>a&&count[c1]<p*.6)c1--;if(c1-c0<b-a){let ok=true;for(let y=c0;y<=c1;y++)if(count[y]<p*.6)ok=false;if(ok){a=c0;b=c1;}}return {y:(a+b)/2,a,b,p};});

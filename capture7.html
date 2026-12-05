@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-05 23:48">
+<meta name="sooho-upgrade" content="2026-12-06 00:27">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -136,7 +136,7 @@
   </div>
 </div>
 
-<script src="capture7-core.js?v=7.0.0"></script>
+<script src="capture7-core.js?v=7.1.0"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=57"></script>
 <script src="aihelp.js?v=5"></script>
@@ -277,6 +277,7 @@ $('go').addEventListener('click', async function(){
     S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow }; });
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
+    if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 3번 칸에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 3번 칸에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; paintPreview(); }
@@ -311,6 +312,7 @@ function cleanCanvas(src){
   for(i = 0; i < d.length; i += 4){
     var r = d[i], g = d[i+1], b = d[i+2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
     if(mx - mn < 46){ var l = lut[(r * 77 + g * 150 + b * 29) >> 8]; d[i] = d[i+1] = d[i+2] = l; }   // 회색 계열은 무채색으로
+    else if(mn > 105){ var v = lut[mx]; d[i] = d[i+1] = d[i+2] = v; }                                  // 옅은 색(남은 마디 강조색 등)은 바탕으로 보고 희게
     else { d[i] = lut[r]; d[i+1] = lut[g]; d[i+2] = lut[b]; }
   }
   x.putImageData(im, 0, 0); return c;
@@ -418,6 +420,7 @@ function layout(o){
   imgs.forEach(function(im){
     /* 폭이 기준과 비슷하면 좌우로 꽉 채우고(줄 길이가 들쭉날쭉하지 않게), 많이 짧은 줄(마지막 줄)은 같은 배율로 왼쪽에 */
     var ratio = im.width / refW, dw = ratio > 0.8 && ratio < 1.25 ? usable : Math.min(usable, im.width * k), dh = im.height * k;
+    if(im.width * k > usable * 1.25){ dh = im.height * usable / im.width; dw = usable; }      // 아주 긴 줄은 눌러 넣지 않고 같은 비율로 줄임
     if(dh > PH - 2 * MY - 160){ var f = (PH - 2 * MY - 160) / dh; dh *= f; dw *= f; }
     if(!cur || y + dh > PH - MY) newPage();
     cur.items.push({ im: im, y: y, w: dw, h: dh }); y += dh + gap; cur.bottom = y - gap;

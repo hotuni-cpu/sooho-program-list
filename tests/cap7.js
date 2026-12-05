@@ -2,9 +2,9 @@
  * ffmpeg 로 영상을 10장/초의 그림으로 풀어 엔진(capture7-core.js)에 넣고, 찾은 악보 줄을 PPM 그림으로 적는다. */
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 require('../capture7-core.js');
-const file = process.argv[2], out = process.argv[3] || '/tmp/cap7out', mode = process.argv[4] || 'auto', FPS = 10;
+const file = process.argv[2], out = process.argv[3] || '/tmp/cap7out', mode = process.argv[4] || 'auto', FPS = +process.env.FPS || 10;
 if (!file) { console.log('사용: node tests/cap7.js 영상 [출력폴더] [auto|page|flow]'); process.exit(1); }
-fs.mkdirSync(out, { recursive: true });
+fs.mkdirSync(out, { recursive: true }); for (const n of fs.readdirSync(out)) if (/\.ppm$/.test(n)) fs.unlinkSync(path.join(out, n));
 const pr = JSON.parse(cp.execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file]));
 const W = pr.streams[0].width, H = pr.streams[0].height, dur = +pr.format.duration;
 const raw = path.join(out, 'frames.raw');
@@ -23,7 +23,7 @@ const src = { width: W, height: H, duration: dur, grab(t, R, ow, oh) {
 function ppm(f, name) { const b = Buffer.alloc(f.w * f.h * 3); for (let i = 0, j = 0; i < f.data.length; i += 4) { b[j++] = f.data[i]; b[j++] = f.data[i + 1]; b[j++] = f.data[i + 2]; } fs.writeFileSync(name, Buffer.concat([Buffer.from(`P6\n${f.w} ${f.h}\n255\n`), b])); }
 const t0 = Date.now(); let lastP = '';
 Cap7.run(src, { mode }, (t, f) => { const s = t.replace(/\d+/g, ''); if (s !== lastP) { lastP = s; } }).then(r => {
-  console.log(JSON.stringify({ mode: r.mode, region: r.region, auto: r.autoRegion, speed: Math.round(r.speed), info: r.info, systems: r.systems.map(s => s.w + 'x' + s.h + (s.n ? ' n' + s.n : '')), grabs, sec: (Date.now() - t0) / 1000 }, null, 1));
+  console.log(JSON.stringify({ mode: r.mode, region: r.region, auto: r.autoRegion, speed: Math.round(r.speed), info: r.info, systems: r.systems.map(s => s.w + 'x' + s.h + (s.n ? ' n' + s.n : '') + (s.occ ? ' o' + s.occ.toFixed(2) : '')), grabs, sec: (Date.now() - t0) / 1000 }, null, 1));
   r.systems.forEach((s, i) => ppm(s, path.join(out, 'sys' + String(i).padStart(2, '0') + '.ppm')));
   (r.strips || []).forEach((s, i) => ppm(s, path.join(out, 'strip' + i + '.ppm')));
   fs.closeSync(fd); fs.unlinkSync(raw);

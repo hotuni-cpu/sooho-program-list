@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.0.0';
+  var VERSION = '7.1.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -160,25 +160,31 @@
     return out;
   }
 
-  /* 잉크 지문: 8화소 칸마다 「그 칸의 밝은 바탕보다 훨씬 어두운 점」의 수 (강조색으로 바탕이 물들어도 같게 나옴) */
+  /* 잉크 지문: 8화소 칸마다 「그 칸의 밝은 바탕에 견주어 얼마나 어두운가(비율)」의 평균.
+     비율로 재므로 분홍·노랑 마디 강조색이 덮여 바탕과 글씨가 함께 물들어도 거의 같은 값이 나온다 → 강조 칸이 옮겨 가도 같은 화면으로 본다. */
   var BS = 8;
   function inkSig(f) {
-    var gw = Math.floor(f.w / BS), gh = Math.floor(f.h / BS), sig = new Uint8Array(gw * gh), d = f.data, bx, by, x, y, bright = 0;
+    var gw = Math.floor(f.w / BS), gh = Math.floor(f.h / BS), sig = new Uint8Array(gw * gh), tint = new Uint8Array(gw * gh), d = f.data, bx, by, x, y, bright = 0;
     var ls = new Uint8Array(BS * BS);
     for (by = 0; by < gh; by++) for (bx = 0; bx < gw; bx++) {
       var mx = 0, i = 0;
-      for (y = 0; y < BS; y++) for (x = 0; x < BS; x++) { var l = lum(d, ((by * BS + y) * f.w + bx * BS + x) * 4); ls[i++] = l; if (l > mx) mx = l; }
-      var c = 0; if (mx > 120) { bright++; for (i = 0; i < BS * BS; i++) if (ls[i] < mx - 70) c++; }
-      sig[by * gw + bx] = c;
+      var col = 0;
+      for (y = 0; y < BS; y++) for (x = 0; x < BS; x++) { var p = ((by * BS + y) * f.w + bx * BS + x) * 4, l = lum(d, p); ls[i++] = l; if (l > mx) mx = l;
+        var r = d[p], g = d[p + 1], b = d[p + 2], hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b); if (hi - lo > 45) col++; }
+      if (col >= 6) tint[by * gw + bx] = 1;                    // 색이 든 칸(강조 칸·커서): 화면 비교에서 뺌
+      var c = 0; if (mx > 120) { bright++; for (i = 0; i < BS * BS; i++) { var v = (mx - ls[i]) * 255 / mx - 14; if (v > 0) c += v; } }
+      sig[by * gw + bx] = Math.min(255, Math.round(c / (BS * BS) * 2));
     }
-    return { sig: sig, gw: gw, gh: gh, bright: bright / Math.max(1, gw * gh) };
+    return { sig: sig, tint: tint, gw: gw, gh: gh, bright: bright / Math.max(1, gw * gh) };
   }
-  /* 두 장이 다른 화면인가: 잉크가 많은 칸 가운데 달라진 칸의 비율. 커서는 세로 한두 줄만 바꾸므로, 가장 많이 달라진 세로 칸 4줄은 빼고 센다. */
+  function blockDiffers(va, vb) { var v = va - vb, m = va > vb ? va : vb; if (v < 0) v = -v; return v > m * 0.5 + 5; }
+  /* 두 장이 다른 화면인가: 잉크가 있는 칸 가운데 달라진 칸의 비율. 커서는 세로 한두 줄만 바꾸므로, 가장 많이 달라진 세로 칸 4줄은 빼고 센다. */
   function sigDiff(a, b) {
     var gw = a.gw, gh = a.gh, col = new Int32Array(gw), I = 0, D = 0, x, y;
     for (y = 0; y < gh; y++) for (x = 0; x < gw; x++) {
-      var va = a.sig[y * gw + x], vb = b.sig[y * gw + x];
-      if (va > 14 || vb > 14) { I++; var v = va - vb; if (v > 8 || v < -8) { D++; col[x]++; } }
+      var k = y * gw + x, va = a.sig[k], vb = b.sig[k];
+      if (a.tint[k] || b.tint[k]) continue;
+      if (va > 8 || vb > 8) { I++; if (blockDiffers(va, vb)) { D++; col[x]++; } }
     }
     var top = Array.prototype.slice.call(col).sort(function (p, q) { return q - p; });
     D -= (top[0] || 0) + (top[1] || 0) + (top[2] || 0) + (top[3] || 0);
@@ -204,7 +210,7 @@
     var staves = [], cur = [lines[0]];
     for (i = 1; i < lines.length; i++) { if (lines[i] - lines[i - 1] <= g0 * 2.2) cur.push(lines[i]); else { staves.push(cur); cur = [lines[i]]; } }
     staves.push(cur);
-    return { g: g0, staves: staves.filter(function (s) { return s.length >= 3; }).map(function (s) { return { top: s[0], bot: s[s.length - 1], n: s.length }; }) };
+    return { g: g0, staves: staves.filter(function (s) { return s.length >= 3; }).map(function (s) { return { top: s[0], bot: s[s.length - 1], n: s.length, lines: s }; }) };
   }
   function splitSystems(comp) {
     var W = comp.w, H = comp.h, A = analyzeRows(comp), g = A.g, rowInk = A.rowInk, x, y, i;
@@ -232,8 +238,27 @@
       }
       sys.push({ top: st.top, bot: st.bot, staves: [st], y0: st.top, y1: st.bot });
     });
+    /* 가려진 줄 찾기: 보표의 가로줄이 길게 끊겼거나(흰 글씨·그림이 덮음) 줄 위아래가 함께 길게 어두우면(어두운 그림이 덮음) 그 줄은 무언가에 가려진 것 */
+    sys.forEach(function (S) {
+      var worst = 0, h2 = Math.max(2, Math.round(g0 / 2));
+      S.staves.forEach(function (st) { st.lines.forEach(function (ly) {
+        var yy = Math.round(ly), xa = -1, xb = -1, bad = 0, run = 0, blob = 0;
+        for (x = 0; x < W; x++) if (g[yy * W + x] < INK) { if (xa < 0) xa = x; xb = x; }
+        if (xb - xa < W * 0.3) return;
+        for (x = xa; x <= xb; x++) {
+          var on = g[yy * W + x] < INK || g[(yy - 1) * W + x] < INK || g[(yy + 1) * W + x] < INK;
+          if (!on) run++; else { if (run > g0 * 4) bad += run; run = 0; }
+          var bl = on && yy - h2 >= 0 && yy + h2 < H && g[(yy - h2) * W + x] < INK && g[(yy + h2) * W + x] < INK;
+          if (bl) blob++; else { if (blob > g0 * 3) bad += blob; blob = 0; }
+        }
+        if (run > g0 * 4) bad += run; if (blob > g0 * 3) bad += blob;
+        var r = bad / (xb - xa + 1); if (r > worst) worst = r;
+      }); });
+      S.occ = worst;
+    });
     blocks.forEach(function (b) {
       var best = null, bd = 1e9, k;
+      if (b.top <= 1 || b.bot >= H - 2) { var hasStaff = staves.some(function (st) { return st.top >= b.top && st.bot <= b.bot; }); if (!hasStaff) return; }   // 화면 끝에 잘려 걸친 것(다음 줄의 코드 이름 등)
       for (k = 0; k < sys.length; k++) {
         var S = sys[k], dist = b.bot < S.top ? S.top - b.bot : (b.top > S.bot ? b.top - S.bot : 0);
         if (dist < bd) { bd = dist; best = S; }
@@ -242,7 +267,7 @@
       if (best === sys[0] && b.bot < best.top - g0 * 3.2 && b.top < best.top - g0 * 4.5) { best.header = true; return; }   // 맨 위 제목 줄: 새로 적으므로 캡처에서는 뺌
       if (b.top < best.y0) best.y0 = b.top; if (b.bot > best.y1) best.y1 = b.bot;
     });
-    var out = sys.map(function (S) { var fr = trimBox(comp, g, Math.max(0, Math.floor(S.y0)), Math.min(H - 1, Math.ceil(S.y1)), Math.round(g0 * 0.6)); fr.g = g0; fr.lines = S.staves.reduce(function (a, st) { return a + st.n; }, 0); return fr; });
+    var out = sys.map(function (S) { var fr = trimBox(comp, g, Math.max(0, Math.floor(S.y0)), Math.min(H - 1, Math.ceil(S.y1)), Math.round(g0 * 0.6)); fr.g = g0; fr.occ = S.occ; fr.lines = S.staves.reduce(function (a, st) { return a + st.n; }, 0); return fr; });
     return { systems: out, g: g0 };
   }
   function trimBox(f, g, y0, y1, pad) {
@@ -262,11 +287,12 @@
       var D = 0, I = 0;
       for (y = 1; y < gh - 1; y++) for (x = 1; x < gw - 1; x++) {
         var va = sa.sig[y * sa.gw + x], vb = sb.sig[(y + dy) * sb.gw + x + dx];
-        if (va > 14 || vb > 14) { I++; var v = va - vb; if (v > 8 || v < -8) D++; }
+        if (sa.tint[y * sa.gw + x] || sb.tint[(y + dy) * sb.gw + x + dx]) continue;
+        if (va > 8 || vb > 8) { I++; if (blockDiffers(va, vb)) D++; }
       }
       var r = I ? D / I : 1; if (r < best) best = r;
     }
-    return best < 0.14;
+    return best < 0.05;
   }
   function inkAmount(f) { var d = f.data, n = 0, i; for (i = 0; i < d.length; i += 4) if (lum(d, i) < INK) n++; return n; }
 
@@ -274,27 +300,29 @@
   async function runPage(src, R, opt, onP) {
     var W = R.w, H = R.h, dur = src.duration, dt = Math.max(0.4, dur / 700), t;
     var maxKeep = Math.max(6, Math.min(16, Math.floor(160e6 / (W * H * 4))));
-    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, headers = 0;
+    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0;
     function finish() {
       if (!scene) return;
       var fr = scene.frames.map(function (f) { return { data: f.data, ox: 0 }; });
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       var sp = splitSystems(comp); scenes++;
+      /* 같은 줄 거르기는 한 화면에 줄이 둘 이상일 때만(아랫줄이 먼저 바뀌는 영상), 바로 앞 화면에서 나온 줄과만 견준다.
+         한 화면에 한 줄인 영상에서 똑같은 줄이 또 나오면 그것은 진짜 되풀이(마디 번호만 다른 줄)이므로 그대로 둔다. */
+      var multi = sp.systems.length >= 2;
       sp.systems.forEach(function (s) {
-        s.n = scene.count; s.t = scene.t0;
-        var from = Math.max(0, systems.length - 5), i;
-        for (i = systems.length - 1; i >= from; i--) if (sameSystem(systems[i], s)) {
+        s.n = scene.count; s.t = scene.t0; s.scene = scenes;
+        if (s.occ > 0.12 && systems.length < 1 && scene.count < 12) { occluded++; return; }      // 시작할 때 제목 그림이 악보를 덮은 장면
+        if (multi) for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && systems[i].multi && sameSystem(systems[i], s)) {
           dups++;
-          /* 같은 줄이 또 나오면 더 많은 장으로 만든(더 깨끗한) 쪽을 남긴다 — 덜 나타난(잉크가 적은) 장은 버림 */
-          if (s.n > systems[i].n && inkAmount(s) >= inkAmount(systems[i]) * 0.97) { s.t = systems[i].t; systems[i] = s; }
+          if (s.n > systems[i].n && inkAmount(s) >= inkAmount(systems[i]) * 0.97) { s.t = systems[i].t; s.multi = true; systems[i] = s; }
           return;
         }
-        systems.push(s);
+        s.multi = multi; systems.push(s);
       });
       scene = null;
     }
     function add(f, sg, tt) {
-      scene.count++;
+      scene.count++; scene.last = f;
       if (scene.count % scene.stride) return;
       scene.frames.push(f);
       if (scene.frames.length > maxKeep) { scene.frames = scene.frames.filter(function (_, i) { return i % 2 === 0; }); scene.stride *= 2; }
@@ -306,6 +334,15 @@
       if (scene && sigDiff(scene.ref, sg) < 0.10) { add(f, sg, t); pending = null; continue; }
       /* 다른 화면: 바로 다음 장과도 같아야 새 장면으로 친다 (넘어가는 중간의 흐린 장을 버림) */
       if (pending && sigDiff(pending.sg, sg) < 0.10) {
+        /* 새 화면이 앞 화면을 옆으로 민 것과 같으면(멈췄다가 휙 넘어가는 영상) 흐름형으로 다시 한다 */
+        if (scene && opt.mode !== 'page') {
+          changes++;
+          var PA = colProfile(gray(scene.last || scene.frames[scene.frames.length - 1]), W, H, 12, 0, W, 0, H), PB = colProfile(gray(f), W, H, 12, 0, W, 0, H);
+          var cs = shiftCosts(PA, PB, W, 12, 0, Math.round(W * 0.9)), rr = bestShift(cs, 0, null), fin = [], q;
+          for (q = 0; q < cs.length; q++) if (cs[q] < 1e8) fin.push(cs[q]);
+          if (rr.s > W * 0.04 && rr.cost < median(fin) * 0.5) pans++;
+          if (changes >= 3 && changes <= 8 && pans >= changes * 0.6) return { switchTo: 'flow' };
+        }
         finish();
         scene = { ref: sg, frames: [pending.f, f], count: 2, stride: 1, t0: pending.t };
         pending = null;
@@ -313,41 +350,72 @@
     }
     if (pending && !scene) { scene = { ref: pending.sg, frames: [pending.f], count: 1, stride: 1, t0: pending.t }; }
     finish();
-    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, step: dt } };
+    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, step: dt } };
   }
 
-  /* ───────── 5. 흐름형(악보가 옆으로 흐름) ───────── */
+  /* ───────── 5. 흐름형(악보가 옆으로 흐름 — 꾸준히 흐르든, 멈췄다가 휙 넘어가든) ─────────
+     두 장 사이에 많이 밀렸거나 맞춤이 애매하면 그 사이 시각의 장을 더 찍어(최대 1/30초 간격까지) 조금씩 따라간다.
+     같은 마디가 되풀이되는 곳에서 한 마디만큼 건너뛰어 맞추는 실수를 막기 위함. */
   async function runFlow(src, R, opt, onP, speed) {
-    var W = R.w, H = R.h, dur = src.duration, FB = 12, TILE = 64;
-    var dt = speed > 0 ? Math.max(0.1, Math.min(1.0, W / 12 / speed)) : 0.25;
-    if (dur / dt > 1500) dt = dur / 1500;
-    var strips = [], cur = null, prevP = null, pred = speed * dt, t, costs = [], cuts = 0, skipped = 0;
-    function begin() { cur = { off: 0, buf: [], tiles: [], done: 0, lastStored: -1e9, lastPick: -1 }; }
+    var W = R.w, H = R.h, dur = src.duration, FB = 24, TILE = 64;
+    var dt = speed > 0 ? Math.max(0.15, Math.min(0.5, W / 16 / speed)) : 0.3;
+    if (dur / dt > 1600) dt = dur / 1600;
+    var strips = [], cur = null, prev = null, vel = speed || 0, cuts = 0, skipped = 0, extra = 0, id = 0;
+    async function getF(t) {
+      var f = await src.grab(t, R, W, H), g = gray(f), bright = 0, i;
+      for (i = 0; i < g.length; i += 7) if (g[i] > 150) bright++;
+      return { t: t, f: f, P: colProfile(g, W, H, FB, 0, W, 0, H), valid: bright >= g.length / 7 * 0.45 };
+    }
+    function match(a, b, pred) {
+      /* 먼저 예상 근처(좁은 범위)에서 찾고, 뚜렷하게 맞는 자리가 없을 때만 넓게 찾는다 — 겹치는 폭이 좁은 먼 자리는 우연히 잘 맞아 보이기 쉬움 */
+      function tryRange(hi) {
+        var cs = shiftCosts(a.P, b.P, W, FB, 0, hi), r = bestShift(cs, 0, pred), fin = [], i;
+        for (i = 0; i < cs.length; i++) if (cs[i] < 1e8) fin.push(cs[i]);
+        r.ok = r.cost < 1.2 || r.cost < median(fin) * 0.62; r.edge = r.s >= hi - 1;
+        return r;
+      }
+      var near = Math.min(Math.round(W * 0.75), Math.max(Math.round(W * 0.06), Math.round(pred * 2.5 + W * 0.04)));
+      var r = tryRange(near);
+      if ((!r.ok || r.edge) && near < Math.round(W * 0.75)) { var r2 = tryRange(Math.round(W * 0.75)); if (r2.ok || !r.ok) r = r2; }
+      return r;
+    }
+    /* a → b 사이를 필요한 만큼 잘게 나눠 [{fr, s, ok}] (시간 순서) */
+    async function link(a, b, depth) {
+      var pred = vel * (b.t - a.t), r = match(a, b, pred);
+      var big = r.s > W * 0.07, far = Math.abs(r.s - pred) > Math.max(W * 0.03, pred * 0.6);
+      if ((big || !r.ok || (far && r.s > 4)) && b.t - a.t > 0.06 && depth < 6) {
+        var mid = await getF((a.t + b.t) / 2); extra++;
+        if (mid.valid) { var h1 = await link(a, mid, depth + 1), h2 = await link(mid, b, depth + 1); return h1.concat(h2); }
+      }
+      if (r.ok && b.t > a.t) vel = vel * 0.5 + (r.s / (b.t - a.t)) * 0.5;
+      return [{ fr: b, s: r.s, ok: r.ok }];
+    }
+    function begin() { cur = { off: 0, buf: [], tiles: [], done: 0, lastOff: -1e9, lastT: -1e9, lastPick: -1, frames: 0 }; }
+    function store(fr) {
+      cur.frames++;
+      if (cur.off - cur.lastOff < W / 24 && fr.t - cur.lastT < 0.8 && cur.buf.length) return;
+      cur.buf.push({ f: fr.f, off: cur.off, id: id++ }); cur.lastOff = cur.off; cur.lastT = fr.t;
+      /* 멈춰 있는 동안 쌓인 장이 너무 많으면 같은 자리의 장을 솎아 냄 */
+      if (cur.buf.length > 30) { var seen = {}, out = []; cur.buf.forEach(function (b, i) { var k = Math.round(b.off / 4); seen[k] = (seen[k] || 0) + 1; if (seen[k] % 2 === 1 || i >= cur.buf.length - 4) out.push(b); }); cur.buf = out; }
+    }
     function flushTiles(final) {
-      /* 화면 왼쪽으로 완전히 나간 조각(또는 마지막)을 확정 */
       var end = final ? Math.ceil((cur.off + W) / TILE) : Math.floor(cur.off / TILE);
       for (; cur.done < end; cur.done++) {
         var x0 = cur.done * TILE, cand = cur.buf.filter(function (b) { return b.off <= x0 && b.off + W >= x0 + TILE; });
-        if (!cand.length) {      // 끝 조각: 일부만 걸친 장이라도
-          cand = cur.buf.filter(function (b) { return b.off <= x0 && b.off + W > x0; });
-          if (!cand.length) { cur.tiles.push(null); continue; }
-        }
+        if (!cand.length) { cand = cur.buf.filter(function (b) { return b.off <= x0 && b.off + W > x0; }); if (!cand.length) { cur.tiles.push(null); continue; } }
         var tw = Math.min(TILE, cand.reduce(function (m, b) { return Math.min(m, b.off + W - x0); }, TILE));
         var use = cand; if (use.length > 9) { var st = use.length / 9; use = []; for (var q = 0; q < 9; q++) use.push(cand[Math.floor(q * st)]); }
         var med = composite(use.map(function (b) { return { data: b.f.data, ox: x0 - b.off }; }), W, tw, H, 0);
-        /* 가운데값과 가장 닮은 한 장에서 그대로 가져옴 (여러 장을 섞으면 번지므로) */
-        var best = -1, bd = 1e18, k, i;
+        var best = -1, bd = 1e18, k;
         for (k = 0; k < use.length; k++) {
           var b = use[k], ox = x0 - b.off, d = 0, y, x;
           for (y = 0; y < H; y += 2) for (x = 0; x < tw; x += 2) { var v = lum(b.f.data, (y * W + x + ox) * 4) - lum(med.data, (y * tw + x) * 4); d += v < 0 ? -v : v; }
-          var edge = Math.min(ox, W - (ox + tw)) / W;                       // 화면 가장자리는 흐려지는 영상이 많아 조금 불리하게
-          d *= edge < 0.06 ? 1.25 : 1;
-          if (b.id === cur.lastPick) d *= 0.9;                               // 같은 장을 이어 쓰면 이음매가 줄어듦
+          var edge = Math.min(ox, W - (ox + tw)) / W; d *= edge < 0.06 ? 1.25 : 1;
+          if (b.id === cur.lastPick) d *= 0.9;
           if (d < bd) { bd = d; best = k; }
         }
         var pick = use[best], tile = crop(pick.f, x0 - pick.off, 0, tw, H); cur.lastPick = pick.id;
-        var mean = bd / Math.max(1, (H / 2) * (tw / 2));
-        cur.tiles.push(mean > 14 ? med : tile);
+        cur.tiles.push(bd / Math.max(1, (H / 2) * (tw / 2)) > 9 ? med : tile);
       }
       cur.buf = cur.buf.filter(function (b) { return final ? false : b.off + W > cur.done * TILE; });
     }
@@ -356,41 +424,33 @@
       var n = cur.tiles.length, total = 0, i;
       for (i = 0; i < n; i++) total += cur.tiles[i] ? cur.tiles[i].w : TILE;
       var out = newFrame(total, H), x = 0, y;
-      for (i = 0; i < n; i++) {
-        var tl = cur.tiles[i], tw = tl ? tl.w : TILE;
-        if (tl) for (y = 0; y < H; y++) out.data.set(tl.data.subarray(y * tw * 4, (y + 1) * tw * 4), (y * total + x) * 4);
-        x += tw;
-      }
-      strips.push(out); cur = null; prevP = null;
+      for (i = 0; i < n; i++) { var tl = cur.tiles[i], tw = tl ? tl.w : TILE; if (tl) for (y = 0; y < H; y++) out.data.set(tl.data.subarray(y * tw * 4, (y + 1) * tw * 4), (y * total + x) * 4); x += tw; }
+      out.frames = cur.frames; strips.push(out); cur = null;
     }
-    var id = 0;
-    for (t = 0; t < dur - 0.03; t += dt) {
+    for (var t = 0; t < dur - 0.03; t += dt) {
       if (onP) onP('흐르는 악보를 따라가며 모으는 중', t / dur);
-      var f = await src.grab(t, R, W, H), g = gray(f), bright = 0, i;
-      for (i = 0; i < g.length; i += 7) if (g[i] > 150) bright++;
-      if (bright < g.length / 7 * 0.45) { skipped++; continue; }
-      var P = colProfile(g, W, H, FB, 0, W, 0, H);
-      if (!cur) { begin(); }
-      else {
-        var hi = Math.min(Math.round(W * 0.6), Math.max(40, Math.round(pred * 3 + 40)));
-        var r = bestShift(shiftCosts(prevP, P, W, FB, 0, hi), 0, pred);
-        var typical = costs.length >= 5 ? median(costs) : null;
-        if (typical != null && r.cost > Math.max(typical * 4, typical + 6)) {
-          /* 넓게 다시 찾아보고, 그래도 안 맞으면 다른 화면으로 넘어간 것 → 새 띠 */
-          var r2 = bestShift(shiftCosts(prevP, P, W, FB, 0, Math.round(W * 0.85)), 0, pred);
-          if (r2.cost > Math.max(typical * 4, typical + 6)) { endStrip(); cuts++; begin(); r = null; } else r = r2;
-        }
-        if (r) { cur.off += r.s; costs.push(r.cost); if (costs.length > 60) costs.shift(); if (r.s > 0) pred = pred ? pred * 0.7 + r.s * 0.3 : r.s; }
+      var fr = await getF(t);
+      if (!fr.valid) { skipped++; continue; }
+      if (!cur || !prev) { if (cur) endStrip(); begin(); store(fr); prev = fr; continue; }
+      var hops = await link(prev, fr, 0), h;
+      for (h = 0; h < hops.length; h++) {
+        var hp = hops[h];
+        if (!hp.ok && hp.s > W * 0.3) { endStrip(); cuts++; begin(); }      // 끝까지 잘게 나눠도 안 맞음: 다른 화면으로 바뀐 것
+        else cur.off += hp.s;
+        store(hp.fr); flushTiles(false);
       }
-      prevP = P;
-      if (cur.off - cur.lastStored >= W / 24 || !cur.buf.length) { cur.buf.push({ f: f, off: cur.off, id: id++ }); cur.lastStored = cur.off; }
-      else { cur.buf[cur.buf.length - 1].last = true; }
-      flushTiles(false);
+      prev = fr;
     }
     endStrip();
+    /* 한두 장짜리 자투리 띠(넘어가는 순간·인트로 조각)는 다른 띠가 있으면 버림 */
+    var mainFrames = strips.reduce(function (m, s) { return Math.max(m, s.frames); }, 0);
+    var kept = strips.filter(function (s) { return s.frames >= 3 || s.frames === mainFrames; });
     var systems = [], bars = 0;
-    strips.forEach(function (s) { var c = cutStrip(s, W, opt.perLine || 0); bars += c.bars; c.lines.forEach(function (l) { systems.push(l); }); });
-    return { systems: systems, strips: strips, info: { strips: strips.length, cuts: cuts, skipped: skipped, step: dt, bars: bars, length: strips.reduce(function (a, s) { return a + s.w; }, 0) } };
+    kept.forEach(function (s) { var c = cutStrip(s, W, opt.perLine || 0); bars += c.bars; c.lines.forEach(function (l) { systems.push(l); }); });
+    /* 조각 줄(다른 줄 폭의 1/5 도 안 됨)은 뺌 */
+    var ws = systems.map(function (s) { return s.w; }), mw = median(ws);
+    systems = systems.filter(function (s) { return s.w >= mw * 0.2; });
+    return { systems: systems, strips: kept, info: { strips: kept.length, cuts: cuts, skipped: skipped, step: dt, extra: extra, bars: bars, length: kept.reduce(function (a, s) { return a + s.w; }, 0) } };
   }
 
   /* 긴 띠를 마디선에서 잘라 줄로 만든다 */
@@ -430,6 +490,18 @@
       var mw = median(widths), target = perLine > 0 ? 0 : Math.max(mw * 1.5, viewW * 0.98);
       /* 첫 마디선 앞(음자리표·TAB 글자, 또는 못갖춘마디)과 끝 마디선 뒤도 살린다 */
       var pts = barX.slice(); if (pts[0] - xa > g0 * 3) pts.unshift(xa); else pts[0] = Math.max(xa, pts[0] - 0); if (xb - pts[pts.length - 1] > g0 * 3) pts.push(xb);
+      /* 마디선을 놓쳐 너무 긴 칸이 생기면(한 줄에 수십 마디가 눌려 들어가지 않게) 잉크가 가장 적은 세로줄에서 더 나눈다 */
+      var lim = Math.max(viewW * 1.25, mw * 2.2), fixed = [pts[0]];
+      for (i = 1; i < pts.length; i++) {
+        var from = fixed[fixed.length - 1];
+        while (pts[i] - from > lim) {
+          var e2 = from + Math.round(viewW * 0.95), bx2 = e2, bv2 = 1e9;
+          for (x = e2 - Math.round(viewW * 0.12); x <= Math.min(e2, pts[i] - 20); x++) if (colInk[x] < bv2) { bv2 = colInk[x]; bx2 = x; }
+          fixed.push(bx2); from = bx2;
+        }
+        fixed.push(pts[i]);
+      }
+      pts = fixed;
       var a = 0;
       while (a < pts.length - 1) {
         var b = a + 1;
@@ -463,10 +535,13 @@
     var P = function (a, b) { return function (t, f) { if (onP) onP(t, a + (b - a) * Math.max(0, Math.min(1, f))); }; };
     var sv = await survey(src, opt, P(0, 0.12)), res;
     if (sv.mode === 'flow') res = await runFlow(src, sv.region, opt, P(0.12, 1), sv.speed);
-    else res = await runPage(src, sv.region, opt, P(0.12, 1));
+    else {
+      res = await runPage(src, sv.region, opt, P(0.12, 1));
+      if (res.switchTo === 'flow') { sv.mode = 'flow'; res = await runFlow(src, sv.region, opt, P(0.2, 1), 0); }
+    }
     res.systems.forEach(function (s) { delete s._sig; });
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 07:48">
+  <meta name="sooho-upgrade" content="2026-12-05 18:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -646,6 +646,13 @@ html, body { touch-action: manipulation; }
 .app.hl-orange #ovl .curbeat, .app.hl-orange .docov .beat { background: var(--hl-beat); }
 .cur-btn[data-mode="orange"] { background: #fb8c00; border-color: #e65100; color: #fff; box-shadow: 0 0 6px rgb(251 140 0 / 55%); }
 .app.hl-none .docov .hlcnt { display: none; }
+/* 합주 때 초록 커서 (2026-12-05 수호: 「커서 모드도 초록색 모드로 해서 고정, 첫 박은 마디가 빨간색·초록색 3번 깜빡이는 거야, 커서는 빨간색, 깜빡이는 시간은 0.1초」)
+   합주를 켜면 이 모드로 고정되고, 끄면 원래 커서로 돌아간다 */
+.cur-btn[data-mode="green"] { background: #2e7d32; border-color: #1b5e20; color: #fff; box-shadow: 0 0 6px rgb(46 125 50 / 55%); }
+.app.hl-green #ovl .curbar, .app.hl-green .docov .hl { background: rgb(0 200 83 / 34%) !important; }
+.app.hl-green #ovl .curbar.idle { background: rgb(0 200 83 / 20%) !important; }
+.app.hl-green.ens-red #ovl .curbar, .app.hl-green.ens-red .docov .hl { background: rgb(229 57 53 / 45%) !important; }
+.app.hl-green #ovl .curbeat, .app.hl-green .docov .beat, .app.hl-green .playhead { background: #e53935 !important; }
 body.gpv-playing #nePad { display: none !important; }
 #lyPad button.ly-done { background: #1f9d55 !important; color: #fff !important; border-color: #15803d !important; min-width: 96px; }
 .app:not(.ne-on) .ne-only { display: none !important; }
@@ -2816,8 +2823,8 @@ const GPV_BOOST = (() => {
       if (!ENS.on) ensSet(true); else { if (was !== c) { ensStop(); toast('🥁 합주 채널 ' + c + '번으로 바꿨어요', 2500); } bandInfo(); } });
   }
   function ensSet(on, quiet) {
-    ENS.on = !!on; ensRepeat(ENS.on);
-    if (on) { ensStop(); metCtx(); if (!quiet) toast('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 한 번 더 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
+    ENS.on = !!on; ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
+    if (on) { ensStop(); metCtx(); if (!quiet) toast('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); toast('합주 모드를 껐어요', 1800); }
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
     bandSet(on); if (on) { ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
@@ -2904,8 +2911,50 @@ const GPV_BOOST = (() => {
       if (at < now - 40) return;
       const lbl = String(Math.floor(h) + 1);
       setTimeout(() => { ensFlash(lbl, h === 0); try { if (navigator.vibrate) navigator.vibrate(h === 0 ? 90 : 45); } catch (e) { /* 무시 */ } }, Math.max(0, at - now));
+      setTimeout(() => torchPulse(h === 0), Math.max(0, at - now - TORCH.lead));   // 플래시: 켜지는 데 걸리는 시간만큼 미리
     });
     setTimeout(() => ensFlash(''), Math.max(0, target - now) + 150);
+    ENS.beatKey = ENS.torchKey = null; setTimeout(() => torchPulse(true), Math.max(0, target - now - TORCH.lead));   // 음악 첫 마디 첫 박 플래시(그다음 박부터는 재생 중에)
+  }
+  /* 합주 박자 표시 (2026-12-05 수호: 「합주할 때 핸드폰 플래시를 박자에 맞게 반짝거리게 — 무조건 켜져 있으면 돼, 아주 짧은 시간,
+     첫 박은 최대 밝기, 2·3·4박은 중간 밝기로 고정」 / 「첫 박은 마디가 빨간색·초록색 3번 깜빡, 0.1초」)
+     - 플래시: 뒤 카메라를 열어 손전등만 켰다 끈다(사진은 안 찍음). 웹에서는 밝기 단계를 정할 수 없어서(안드로이드 앱만 가능)
+       「중간 밝기」는 더 짧게 켜서 덜 밝아 보이게 한다: 첫 박 0.08초, 나머지 0.03초. 켜지는 데 걸리는 시간(약 0.06초)만큼 미리 켠다.
+       플래시가 없는 기기(태블릿·PC·아이폰)·카메라가 막힌 곳(Claude 앱 안)은 조용히 건너뜀.
+     - 마디 깜빡임: 마디 첫 박에 마디 칠이 빨강↔초록 0.1초씩 3번 */
+  const TORCH = { track: null, ok: false, busy: false, lead: 60, gen: 0 };
+  async function torchInit() {
+    if (TORCH.track || TORCH.busy) return; TORCH.busy = true; const g = ++TORCH.gen;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 } }, audio: false });
+      const tr = st.getVideoTracks()[0];
+      if (g !== TORCH.gen || !ENS.on) { st.getTracks().forEach(t => t.stop()); return; }
+      const cap = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+      if (!cap.torch) { st.getTracks().forEach(t => t.stop()); return; }   // 플래시 없는 카메라
+      TORCH.track = tr; TORCH.ok = true;
+    } catch (e) { /* 카메라 허락 안 함·막힘 → 플래시 없이 */ } finally { TORCH.busy = false; }
+  }
+  function torchStop() { TORCH.gen++; const t = TORCH.track; TORCH.track = null; TORCH.ok = false; if (t) { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } try { t.stop(); } catch (e) { /* 무시 */ } } }
+  function torchPulse(first) {
+    const t = TORCH.track; if (!t || !TORCH.ok || t.readyState !== 'live') return;
+    const dur = first ? 80 : 30;
+    try { t.applyConstraints({ advanced: [{ torch: true }] }).then(() => setTimeout(() => { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } }, dur)).catch(() => {}); } catch (e) { /* 무시 */ }
+  }
+  function beatOf(tick) {
+    const es = entries(); if (!es.length || !S.score) return null;
+    const i = Core.findEntry(es, tick); const e = es[i]; if (!e) return null;
+    const mb = S.score.masterBars[e.index] || {}, den = mb.timeSignatureDenominator || 4, bt = Core.TICKS_PER_QUARTER * 4 / den;
+    const b = Math.max(0, Math.floor((tick - e.start) / bt)); return { key: e.start + ':' + b, b };
+  }
+  function ensBeat(tick, now, map) {
+    const x = beatOf(tick); if (x && x.key !== ENS.beatKey) { ENS.beatKey = x.key; if (x.b === 0) ensBarBlink(); }
+    if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead - CLK.wall0) * spd())); if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key; if (fresh) torchPulse(y.b === 0); } }
+  }
+  function ensBarBlink() {
+    clearTimeout(ENS.blinkT); const a = el.app; let k = 0;
+    const step = () => { if (!ENS.on || !a.classList.contains('hl-green')) { a.classList.remove('ens-red'); return; } a.classList.toggle('ens-red', k % 2 === 0); if (++k < 6) ENS.blinkT = setTimeout(step, 100); else a.classList.remove('ens-red'); };
+    step();
   }
   function ensFlash(t, big) {
     let o = document.getElementById('ensCount');
@@ -3441,6 +3490,7 @@ const GPV_BOOST = (() => {
       if (tick >= end && S.repeatAll && !R) { clockAnchor(es[0].start); tick = es[0].start; }   // 전체 반복: 처음으로
       if (tick >= end) { S.lastTick = end - 1; silentStop(); scheduleReturnToStart(); return; }
       S.lastTick = tick;
+      if (ENS.on) ensBeat(tick, now, map);
       if (now - CLK.lastDraw > (GPV_LITE ? 50 : 33)) { CLK.lastDraw = now; followPlayback(tick); } else cursorFast(tick);
       CLK.raf = requestAnimationFrame(clockTick);
       return;
@@ -12942,24 +12992,28 @@ const GPV_BOOST = (() => {
     const hlBtn = $('btnHl');
     const HL_ORDER = ['yellow', 'orange', 'red', 'pink', 'none'];
     const HL_TEXT = { yellow: '커서: 노란 마디만 (선 없음)', orange: '커서: 노란 마디 + 빨간 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
-    const setHl = mode => {
-      if (HL_ORDER.indexOf(mode) < 0) mode = 'yellow';
+    const setHl = (mode, temp) => {
+      if (HL_ORDER.indexOf(mode) < 0 && !(temp && mode === 'green')) mode = 'yellow';
       hlBtn.dataset.mode = mode;
       hlBtn.setAttribute('aria-pressed', String(mode === 'yellow' || mode === 'orange'));
       hlBtn.setAttribute('aria-label', HL_TEXT[mode]);
-      el.app.classList.toggle('no-hl', mode !== 'yellow' && mode !== 'orange');
+      el.app.classList.toggle('no-hl', mode !== 'yellow' && mode !== 'orange' && mode !== 'green');
       el.app.classList.toggle('hl-yellow', mode === 'yellow');
       el.app.classList.toggle('hl-orange', mode === 'orange');
       el.app.classList.toggle('hl-pink', mode === 'pink');
       el.app.classList.toggle('hl-none', mode === 'none');
-      try { localStorage.setItem('gpv.hl', mode); } catch (e) { /* ignore */ }
+      el.app.classList.toggle('hl-green', mode === 'green'); if (mode !== 'green') el.app.classList.remove('ens-red');
+      if (mode === 'green') hlBtn.setAttribute('aria-pressed', 'true');
+      if (!temp) try { localStorage.setItem('gpv.hl', mode); } catch (e) { /* ignore */ }   // 합주 때 초록은 기억하지 않음 → 끝나면 원래 커서로
       if (S.mode === 'doc') { if (flReady()) flPlaceHighlight(); } else drawCursor(S.lastTick);
     };
     let hlMode = 'yellow';
     try { const v = localStorage.getItem('gpv.hl'); hlMode = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* ignore */ }
     setHl(hlMode);
-    VIEW_SYNC.push(() => { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
+    S.hlEns = on => { if (on) setHl('green', true); else { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } setHl(m, true); } };
+    VIEW_SYNC.push(() => { if (ENS.on) return; let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
     hlBtn.addEventListener('click', () => {
+      if (ENS.on) { toast('합주 중에는 초록 커서로 고정돼요 — 합주를 끄면 원래 커서로 돌아가요', 2200); return; }
       const next = HL_ORDER[(HL_ORDER.indexOf(hlBtn.dataset.mode) + 1) % HL_ORDER.length];
       setHl(next);
       toast(HL_TEXT[next], 1200);
@@ -13007,7 +13061,9 @@ const GPV_BOOST = (() => {
     try { const v = localStorage.getItem('gpv.countIn'); if (v === 'all' || v === 'first') { S.countIn = true; S.countWhen = v; el.chkCount.checked = true; } } catch (e) { /* 무시 */ }
     $('selCountWhen').value = S.countWhen || 'all';
     $('selCountWhen').addEventListener('change', () => { S.countWhen = $('selCountWhen').value; if (!S.countIn) { S.countIn = true; el.chkCount.checked = true; } ciSave(); });
-    { try { const c = +localStorage.getItem('gpv.ensCh'); if (c >= 1 && c <= 20) ENS.ch = c; } catch (e) { /* 무시 */ } const b = $('btnEns'); if (b) b.addEventListener('click', () => { if (!ENS.on) ensSet(true); else ensPick(); });   // 처음 누르면 켜기만(마지막 채널), 켜진 뒤 한 번 더 누르면 채널 고르기 (2026-12-05 수호) setTimeout(() => { bandRoom().catch(() => { /* 무시 */ }); ntStart(); if (!inClaudeBand()) tsSync(5); }, 1500);
+    { try { const c = +localStorage.getItem('gpv.ensCh'); if (c >= 1 && c <= 20) ENS.ch = c; } catch (e) { /* 무시 */ } const b = $('btnEns'); if (b) { b.style.touchAction = 'manipulation'; let tapT = 0;   // 한 번 누르면 켜기·끄기, 빨리 두 번 누르면 채널 고르기 (2026-12-05 수호: 「1번 누르면 켜지고 1번 누르면 꺼져, 두 번 누르면 채널 선택 화면이고 선택하면 바로 메뉴가 닫혀」)
+      b.addEventListener('click', () => { if (tapT) { clearTimeout(tapT); tapT = 0; ensPick(); return; }
+        tapT = setTimeout(() => { tapT = 0; if (document.getElementById('ensPick')) { ensPick(); return; } ensSet(!ENS.on); }, 320); }); }   // 창이 열려 있으면 한 번 누름 = 닫기 setTimeout(() => { bandRoom().catch(() => { /* 무시 */ }); ntStart(); if (!inClaudeBand()) tsSync(5); }, 1500);
       setInterval(ensKeep, 10000);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; ensKeep(); if (ENS.on) { tsSync(4); ensWake(); } }); }
     el.chkCount.addEventListener('change', () => {

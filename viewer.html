@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 18:27">
+  <meta name="sooho-upgrade" content="2026-12-05 18:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2922,7 +2922,7 @@ const GPV_BOOST = (() => {
      - 플래시: 뒤 카메라를 열어 손전등만 켰다 끈다(사진은 안 찍음). 웹에서는 밝기 단계를 정할 수 없어서(안드로이드 앱만 가능)
        「중간 밝기」는 더 짧게 켜서 덜 밝아 보이게 한다: 첫 박 0.08초, 나머지 0.03초. 켜지는 데 걸리는 시간(약 0.06초)만큼 미리 켠다.
        플래시가 없는 기기(태블릿·PC·아이폰)·카메라가 막힌 곳(Claude 앱 안)은 조용히 건너뜀.
-     - 마디 깜빡임: 마디 칠은 평소 흰색, 첫 박에 빨강 0.1초, 2·3·4박에 초록 0.1초 */
+     - 마디 깜빡임: 마디 칠은 평소 흰색, 첫 박에 빨강, 2·3·4박에 초록 — 박의 시계 시각부터 0.03초 */
   const TORCH = { track: null, ok: false, busy: false, lead: 60, gen: 0 };
   async function torchInit() {
     if (TORCH.track || TORCH.busy) return; TORCH.busy = true; const g = ++TORCH.gen;
@@ -2946,17 +2946,24 @@ const GPV_BOOST = (() => {
     const es = entries(); if (!es.length || !S.score) return null;
     const i = Core.findEntry(es, tick); const e = es[i]; if (!e) return null;
     const mb = S.score.masterBars[e.index] || {}, den = mb.timeSignatureDenominator || 4, bt = Core.TICKS_PER_QUARTER * 4 / den;
-    const b = Math.max(0, Math.floor((tick - e.start) / bt)); return { key: e.start + ':' + b, b };
+    const b = Math.max(0, Math.floor((tick - e.start) / bt)); return { key: e.start + ':' + b, b, bs: e.start + b * bt };
   }
   function ensBeat(tick, now, map) {
-    const x = beatOf(tick); if (x && x.key !== ENS.beatKey) { ENS.beatKey = x.key; ensBarBlink(x.b === 0); }
+    /* 마디 색: 박이 시작된 「시계 시각」에서 0.1초 동안만 (2026-12-05 18:29 수호: 「빨간색이 깜빡이는 시간이 달라, 절대시간으로 다시 한번」)
+       예전엔 박을 알아챈 화면 그림 때부터 setTimeout 0.1초 → 기기가 바쁘면 늦게 켜지고 길이도 들쭉날쭉. 이제는 그림마다
+       「지금 시계 시각 − 그 박의 시계 시각」으로 정함 — 합주 기기들은 같은 서버 시각에 맞춘 시계라 모든 기기가 같은 때 같은 길이로 깜빡인다 */
+    const x = beatOf(tick);
+    if (x) { const msNow = CLK.ms0 + (now - CLK.wall0) * spd(), el = (msNow - clockTickToMs(map, x.bs)) / Math.max(0.05, spd());
+      // 0.03초 (18:30 수호: 「깜빡이는 시간을 0.03초로」). 화면 그림 한 장이 0.03초보다 긴 느린 기기에서 통째로 건너뛰지 않게, 그 박을 아직 못 보였으면 0.1초 안에서 한 장은 보여 줌
+      const on = el >= 0 && (el < 30 || (ENS.shownKey !== x.key && el < 100));
+      if (on) ENS.shownKey = x.key;
+      ensBarColor(on ? (x.b === 0 ? 'R' : 'G') : 'W'); }
     if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead - CLK.wall0) * spd())); if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key; if (fresh) torchPulse(y.b === 0); } }
   }
-  function ensBarBlink(first) {   // 첫 박 = 빨강 0.1초, 나머지 박 = 초록 0.1초, 그 뒤 흰색
-    clearTimeout(ENS.blinkT); const a = el.app;
-    if (!ENS.on || !a.classList.contains('hl-green')) { a.classList.remove('ens-red', 'ens-grn'); return; }
-    a.classList.toggle('ens-red', !!first); a.classList.toggle('ens-grn', !first);
-    ENS.blinkT = setTimeout(() => a.classList.remove('ens-red', 'ens-grn'), 100);
+  function ensBarColor(c) {   // 첫 박 = 빨강, 나머지 박 = 초록, 평소 흰색
+    const a = el.app; if (!ENS.on || !a.classList.contains('hl-green')) c = 'W';
+    if (c === ENS.barC) return; ENS.barC = c;
+    a.classList.toggle('ens-red', c === 'R'); a.classList.toggle('ens-grn', c === 'G');
   }
   function ensFlash(t, big) {
     let o = document.getElementById('ensCount');
@@ -3413,6 +3420,12 @@ const GPV_BOOST = (() => {
     const e = map[lo];
     return e.tick + (ms - e.ms) * e.bpm * Core.TICKS_PER_QUARTER / 60000;
   }
+  function clockTickToMs(map, tick) {
+    let lo = 0, hi = map.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (map[mid].tick <= tick) lo = mid; else hi = mid - 1; }
+    const e = map[lo];
+    return e.ms + (tick - e.tick) * 60000 / (e.bpm * Core.TICKS_PER_QUARTER);
+  }
   function clockUsable() {
     return S.mode !== 'doc' && S.api && S.api.actualPlayerMode === PM.EnabledSynthesizer && !!clockMap();
   }
@@ -3440,6 +3453,7 @@ const GPV_BOOST = (() => {
     if (!CLK.raf) CLK.raf = requestAnimationFrame(clockTick);
   }
   function silentStop() {
+    try { ensBarColor('W'); } catch (e) { /* 무시 */ }   // 멈추면 마디 색은 흰색으로
     if (!CLK.silent) return;
     CLK.silent = false;
     CLK.active = false;

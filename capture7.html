@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 02:17">
+<meta name="sooho-upgrade" content="2026-12-06 02:21">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -21,7 +21,11 @@
   h1{font-size:24px;margin:10px 0 4px;text-wrap:balance}
   .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
   .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
-  .card h2{font-size:18px;margin:0 0 10px}
+  .card h2{font-size:19px;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+  .card h3{font-size:16px;margin:16px 0 6px}
+  .stepno{flex:none;width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:17px}
+  details.more{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+  details.more[open]{padding-bottom:10px}
   .muted{color:var(--muted);font-size:14px}
   .row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:8px 0}
   .row>.l{flex:none;width:64px;font-weight:700}
@@ -61,108 +65,104 @@
 </div>
 <div class="wrap">
   <h1>🎼 유튜브 악보 캡처 7</h1>
-  <p class="sub">커버 영상 속 악보를 여러 장 찍어, 커서 없는 깨끗한 악보 PDF로 만듭니다. <span id="ver"></span></p>
+  <p class="sub">위에서부터 번호 순서대로 하나씩 누르면 됩니다. 저절로 넘어가는 단계는 없습니다. <span id="ver"></span></p>
 
   <div class="card">
-    <h2>1 영상 파일 넣기</h2>
+    <h2><span class="stepno">1</span> 영상 넣기</h2>
     <div id="drop">
       <input type="file" id="vf" accept="video/*,.mp4,.webm,.mkv,.mov,.m4v">
       <div class="muted" id="info" style="margin-top:8px">유튜브에서 받아 둔 영상 파일을 고르거나 여기로 끌어 놓으세요.</div>
     </div>
     <div id="prevFile" class="note" hidden></div>
-    <div class="row" style="margin-top:12px"><button id="goTop" class="main" type="button" disabled>① 악보 캡처하기</button><span class="muted" id="goTopHint">영상을 넣은 뒤 이 단추를 눌러야 캡처를 시작합니다.</span></div>
     <video id="vid" muted playsinline preload="auto"></video>
   </div>
 
   <div class="card">
-    <h2>2 영상 종류와 악보 자리</h2>
-    <div class="row"><span class="l">종류</span>
-      <div class="seg" role="radiogroup" aria-label="영상 종류">
-        <label><input type="radio" name="mode" value="auto" checked> 자동으로 알아내기</label>
-        <label><input type="radio" name="mode" value="page"> 커서가 움직임 (악보는 멈춤)</label>
-        <label><input type="radio" name="mode" value="flow"> 악보가 옆으로 흐름</label>
-      </div></div>
-    <div class="row"><span class="l">한 줄</span>
-      <select id="perLine" aria-label="한 줄 마디 수"><option value="0" selected>자동 (영상 화면 폭만큼)</option><option value="2">2마디</option><option value="3">3마디</option><option value="4">4마디</option><option value="5">5마디</option><option value="6">6마디</option></select>
-      <span class="muted">흐르는 악보나 이어 붙인 악보를 줄로 자를 때 씁니다.</span></div>
-    <details id="regionBox"><summary>악보 자리 보기·직접 정하기 (보통은 자동으로 찾습니다)</summary>
-      <div class="muted" style="margin:8px 0">파란 네모가 자동으로 찾은 악보 자리입니다. 틀렸으면 아래 그림에서 악보 부분만 끌어서 네모로 정한 뒤 [악보 캡처하기]를 다시 누르세요(빨간 네모, 기억됩니다).</div>
-      <canvas id="pv" width="800" height="450"></canvas>
-      <div class="row"><label class="ck">장면 고르기 <input type="range" id="pvT" min="0" max="1000" value="300" style="width:220px"></label><button id="regAuto" type="button">자동으로 되돌리기</button><span id="regInfo" class="muted"></span></div>
+    <h2><span class="stepno">2</span> 악보 캡처</h2>
+    <div class="row"><button id="go" class="main" type="button" disabled>악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button><span class="muted" id="goTopHint"></span></div>
+    <div id="result" class="muted"></div>
+    <div id="memo" class="muted" role="status" style="margin-top:4px"></div>
+    <details class="more"><summary>캡처 설정 (보통은 그대로 두면 됩니다)</summary>
+      <div class="row"><span class="l">영상 종류</span>
+        <div class="seg" role="radiogroup" aria-label="영상 종류">
+          <label><input type="radio" name="mode" value="auto" checked> 자동</label>
+          <label><input type="radio" name="mode" value="page"> 커서가 움직임</label>
+          <label><input type="radio" name="mode" value="flow"> 악보가 옆으로 흐름</label>
+        </div></div>
+      <details id="regionBox"><summary>악보 자리 보기·직접 정하기</summary>
+        <div class="muted" style="margin:8px 0">파란 네모가 자동으로 찾은 악보 자리입니다. 틀렸으면 악보 부분만 끌어서 네모로 정한 뒤 [악보 캡처하기]를 다시 누르세요(빨간 네모, 기억됩니다).</div>
+        <canvas id="pv" width="800" height="450"></canvas>
+        <div class="row"><label class="ck">장면 고르기 <input type="range" id="pvT" min="0" max="1000" value="300" style="width:220px"></label><button id="regAuto" type="button">자동으로 되돌리기</button><span id="regInfo" class="muted"></span></div>
+      </details>
+      <div class="row"><label class="ck"><input type="checkbox" id="diagOn" checked> 캡처한 장면을 Claude가 직접 가져가 볼 수 있게 함께 올리기</label></div>
+      <div class="muted" id="diagMsg" role="status">결과가 이상할 때 Claude가 영상 파일을 따로 받지 않고도 그 장면으로 직접 확인합니다. 수호 님만 보는 보관함에 올라갑니다.</div>
     </details>
+    <div id="sysCard" hidden>
+      <h3>캡처한 악보 <span class="muted" id="sysCount" style="font-weight:400"></span></h3>
+      <div class="muted" id="capHint" style="margin-bottom:8px">잘못 들어간 그림은 [빼기]를 누르세요.</div>
+      <div id="sysList"></div>
+      <details id="sysMoreBox" hidden><summary id="sysMoreSum">자세히 보기</summary><div id="sysMore" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
+    </div>
   </div>
 
   <div class="card">
-    <h2>3 악보 캡처하기</h2>
-    <div class="row"><button id="go" class="main" type="button" disabled>① 악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button></div>
-    <div id="result" class="muted"></div>
-    <div class="row"><label class="ck"><input type="checkbox" id="diagOn" checked> 캡처한 장면을 Claude가 직접 가져가 볼 수 있게 함께 올리기</label></div>
-    <div class="muted" id="diagMsg" role="status">켜 두면, 캡처할 때 찍은 악보 장면들을 수호 님만 보는 이 프로그램 보관함에 올려 둡니다. 결과가 이상할 때 Claude가 영상 파일을 따로 받지 않고도 그 장면으로 직접 확인하고 고칩니다. (claude.ai 안에서만)</div>
-    <div class="muted" id="capHint">이미 캡처한 악보가 아래에 있으면 다시 누를 필요가 없습니다. 캡처가 끝나면 4.5번의 [② 악보 이어 붙이기]를 누르세요.</div>
-    <div id="memo" class="muted" role="status" style="margin-top:6px"></div>
-  </div>
-
-  <div class="card" id="sysCard" hidden>
-    <h2>4 캡처한 악보 <span class="muted" id="sysCount" style="font-weight:400"></span></h2>
-    <div class="muted" style="margin-bottom:8px">잘못 들어간 줄은 [빼기]를 누르면 악보에서 빠집니다. 다시 누르면 돌아옵니다.</div>
-    <div id="sysList"></div>
-    <details id="sysMoreBox" hidden><summary id="sysMoreSum">자세히 보기</summary><div id="sysMore" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
-  </div>
-
-  <div class="card" id="stitchCard" hidden>
-    <h2>4.5 악보 이어 붙이기 <span class="muted" id="lineCount" style="font-weight:400"></span></h2>
-    <div class="row"><span class="l">방법</span>
-      <div class="seg" role="radiogroup" aria-label="악보 이어 붙이기">
-        <label><input type="radio" name="stitch" value="auto" checked> 자동으로 이어 붙이기</label>
-        <label><input type="radio" name="stitch" value="off"> 이어 붙이지 않기</label>
-      </div></div>
-    <div class="row"><button id="stitchBtn" class="main" type="button" disabled>② 악보 이어 붙이기</button><span class="muted">캡처한 악보를 한 줄로 길게 잇습니다. 눌러야 시작합니다.</span></div>
-    <div class="muted" id="stitchInfo" style="margin-bottom:8px">화면이 넘어갈 때 앞 화면의 끝 마디와 다음 화면의 첫 마디가 겹쳐 찍힌 영상은, 겹친 만큼 포개어 한 줄로 이은 뒤 마디선에서 다시 줄로 나눕니다.</div>
+    <h2><span class="stepno">3</span> 악보 이어 붙이기 <span class="muted" id="lineCount" style="font-weight:400"></span></h2>
+    <div class="row"><button id="stitchBtn" class="main" type="button" disabled>악보 이어 붙이기</button><span class="muted" id="stitchInfo">캡처한 악보를 한 줄로 길게 잇습니다. 2번을 먼저 끝내야 누를 수 있습니다.</span></div>
+    <details class="more"><summary>이어 붙이기 설정</summary>
+      <div class="row"><span class="l">방법</span>
+        <div class="seg" role="radiogroup" aria-label="악보 이어 붙이기">
+          <label><input type="radio" name="stitch" value="auto" checked> 겹친 마디는 포개어 잇기</label>
+          <label><input type="radio" name="stitch" value="off"> 포개지 않고 그대로 늘어놓기</label>
+        </div></div>
+      <div class="row"><span class="l">한 줄</span>
+        <select id="perLine" aria-label="한 줄 마디 수"><option value="0" selected>자동 (영상 화면 폭만큼)</option><option value="2">2마디</option><option value="3">3마디</option><option value="4">4마디</option><option value="5">5마디</option><option value="6">6마디</option></select>
+        <span class="muted">이은 악보를 A4용 줄로 나눌 때의 마디 수</span></div>
+    </details>
+    <span id="stitchCard" hidden></span>
     <div id="longWrap" hidden>
-      <h3 style="font-size:16px;margin:12px 0 6px">길게 이어진 악보 <span class="muted" id="longInfo" style="font-weight:400"></span></h3>
-      <div class="muted" style="margin-bottom:6px">마우스로 잡고 좌우로 끌거나, 마우스 휠을 위아래로 굴리거나, 아래 스크롤 막대를 움직여 처음부터 끝까지 확인하세요. <button id="longHome" type="button">⏮ 처음</button> <button id="longEnd" type="button">끝 ⏭</button></div>
+      <h3>길게 이어진 악보 <span class="muted" id="longInfo" style="font-weight:400"></span></h3>
+      <div class="row" style="margin-top:0"><span class="muted">잡고 끌기 · 휠 · 스크롤 막대로 좌우 이동</span><button id="longHome" type="button">⏮ 처음</button><button id="longEnd" type="button">끝 ⏭</button><button id="longPdf" type="button">📄 가로로 긴 PDF 받기</button></div>
       <div id="longBox" tabindex="0" aria-label="길게 이어진 악보" style="overflow-x:scroll;overflow-y:hidden;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:flex-start;cursor:grab;touch-action:pan-x;user-select:none;scrollbar-width:auto"></div>
-      <div class="save"><button id="longPdf" type="button">📄 가로로 긴 PDF 받기 (한 줄)</button></div>
       <div id="longMsg" class="muted" role="status" style="margin-top:6px"></div>
-      <h3 style="font-size:16px;margin:16px 0 6px">줄로 나눈 악보 <span class="muted" id="lineCount2" style="font-weight:400"></span></h3>
+      <h3>줄로 나눈 악보 <span class="muted" id="lineCount2" style="font-weight:400"></span></h3>
     </div>
     <div id="lineList" style="display:flex;flex-direction:column;gap:8px"></div>
     <details id="lineMoreBox" hidden><summary id="lineMoreSum">자세히 보기</summary><div id="lineMore" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
   </div>
 
   <div class="card">
-    <h2>5 악보에 넣을 것</h2>
+    <h2><span class="stepno">4</span> 악보 완성</h2>
     <div class="row"><span class="l">제목</span><input type="text" id="title" placeholder="곡 제목" aria-label="제목"><label class="ck"><input type="checkbox" id="showTitle" checked> 악보에 적기</label></div>
-    <div class="row"><span class="l">가수</span><input type="text" id="artist" placeholder="가수 이름" aria-label="가수"><label class="ck"><input type="checkbox" id="showArtist" checked> 악보에 적기</label></div>
-    <div class="row"><span class="l"></span><button id="swapTA" type="button">↔ 제목과 가수 서로 바꾸기</button><span class="muted">파일 이름에서 자동으로 채웁니다. 거꾸로 들어갔으면 누르세요.</span></div>
-    <div class="row"><span class="l">가사</span>
-      <div class="seg" role="radiogroup" aria-label="가사">
-        <label><input type="radio" name="lyric" value="cap" checked> 캡처 그대로</label>
-        <label><input type="radio" name="lyric" value="ai"> 인공지능으로 새로</label>
-        <label><input type="radio" name="lyric" value="off"> 없음</label>
-      </div></div>
-    <div class="row"><span class="l">계이름</span>
-      <div class="seg" role="radiogroup" aria-label="계이름">
-        <label><input type="radio" name="solfa" value="off" checked> 없음</label>
-        <label><input type="radio" name="solfa" value="ai"> 인공지능으로 적기 (빨간 글씨)</label>
-      </div></div>
-    <div class="row"><span class="l">악보</span>
-      <label class="ck"><input type="checkbox" id="clean" checked> 바탕은 희게, 글씨는 진하게</label>
-      <label class="ck">한 줄 높이 <select id="gapSel"><option value="0.6">좁게</option><option value="1" selected>보통</option><option value="1.6">넓게</option></select></label>
-    </div>
-    <div class="row"><button id="finishBtn" class="main" type="button" disabled>③ 악보 완성하기</button><span class="muted">이어 붙인 악보를 A4 쪽으로 만듭니다. 눌러야 시작합니다.</span></div>
-    <div id="readBox" class="note" hidden>가사·계이름 「인공지능」은 아직 이 악보를 읽지 않았습니다(지금은 캡처 그대로 보여 드려요). 읽는 데 시간이 걸리니 필요할 때 누르세요. <button id="readBtn" type="button">🔎 인공지능으로 읽기 시작</button></div>
-    <div class="muted">제목·가수는 영상에 있던 글씨를 지우고 깨끗한 글씨로 새로 적습니다. 「인공지능」은 1번 프로그램과 같은 공용 악보 인식 엔진을 씁니다. [③ 악보 완성하기]를 한 번 누른 뒤에는 이 칸들을 바꾸면 완성된 악보가 바로 다시 그려집니다.</div>
+    <div class="row"><span class="l">가수</span><input type="text" id="artist" placeholder="가수 이름" aria-label="가수"><label class="ck"><input type="checkbox" id="showArtist" checked> 악보에 적기</label><button id="swapTA" type="button">↔ 제목·가수 바꾸기</button></div>
+    <details class="more"><summary>가사·계이름·글씨 설정</summary>
+      <div class="row"><span class="l">가사</span>
+        <div class="seg" role="radiogroup" aria-label="가사">
+          <label><input type="radio" name="lyric" value="cap" checked> 캡처 그대로</label>
+          <label><input type="radio" name="lyric" value="ai"> 인공지능으로 새로</label>
+          <label><input type="radio" name="lyric" value="off"> 없음</label>
+        </div></div>
+      <div class="row"><span class="l">계이름</span>
+        <div class="seg" role="radiogroup" aria-label="계이름">
+          <label><input type="radio" name="solfa" value="off" checked> 없음</label>
+          <label><input type="radio" name="solfa" value="ai"> 인공지능으로 적기 (빨간 글씨)</label>
+        </div></div>
+      <div class="row"><span class="l">악보</span>
+        <label class="ck"><input type="checkbox" id="clean" checked> 바탕은 희게, 글씨는 진하게</label>
+        <label class="ck">줄 사이 <select id="gapSel"><option value="0.6">좁게</option><option value="1" selected>보통</option><option value="1.6">넓게</option></select></label></div>
+      <div class="muted">「인공지능」은 1번 프로그램과 같은 공용 악보 인식 엔진을 씁니다. 읽기는 아래 단추를 눌렀을 때만 합니다.</div>
+    </details>
+    <div id="readBox" class="note" hidden>가사·계이름 「인공지능」은 아직 이 악보를 읽지 않았습니다(지금은 캡처 그대로). <button id="readBtn" type="button">🔎 인공지능으로 읽기 시작</button></div>
+    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">이어 붙인 악보를 A4 쪽으로 만듭니다. 3번을 먼저 끝내야 누를 수 있습니다.</span></div>
   </div>
 
-  <div class="card" id="pagesCard" hidden>
-    <h2>6 완성된 악보</h2>
-    <div class="save">
+  <div class="card">
+    <h2><span class="stepno">5</span> 저장</h2>
+    <div class="save" style="margin-top:0">
       <button id="pdf" type="button" disabled>📄 PDF 받기</button>
       <button id="gp" type="button" disabled>🎸 기타프로 파일 받기</button>
     </div>
     <div id="saveMsg" class="muted" role="status" style="margin-top:6px"></div>
-    <div id="pages"></div>
+    <div id="pagesCard" hidden><h3>완성된 악보</h3><div id="pages"></div></div>
   </div>
 </div>
 
@@ -186,7 +186,7 @@ function setSt(t, pct, done){
   $('barIn').classList.toggle('done', !!done); $('btnHome').classList.toggle('done', !!done);
   $('btnHome').textContent = done ? '🏠 홈 ✓' : '🏠 홈';
 }
-function setGo(dis){ $('go').disabled = dis; $('goTop').disabled = dis; $('goTopHint').textContent = S.busy ? '캡처하는 중입니다…' : (dis ? '영상을 넣은 뒤 이 단추를 눌러야 캡처를 시작합니다.' : '이 단추를 눌러야 캡처를 시작합니다. (그다음 ② 이어 붙이기 → ③ 완성하기)'); }
+function setGo(dis){ $('go').disabled = dis; $('goTopHint').textContent = S.busy ? '캡처하는 중입니다…' : (dis ? '1번에 영상을 넣으면 누를 수 있습니다.' : (S.systems.length ? '이미 캡처한 악보가 있습니다. 영상이나 악보 자리를 바꿨을 때만 다시 누르세요.' : '눌러야 캡처를 시작합니다.')); }
 function radio(name){ var e = document.querySelector('input[name="' + name + '"]:checked'); return e ? e.value : ''; }
 function setRadio(name, v){ var e = document.querySelector('input[name="' + name + '"][value="' + v + '"]'); if(e) e.checked = true; }
 function safeName(s){ return (s || '악보').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || '악보'; }
@@ -198,6 +198,7 @@ var OPT_IDS = ['showTitle','showArtist','clean','diagOn'], OPT_SEL = ['gapSel','
 function saveOpts(){ saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 loadOpts();
+setGo(true);
 
 /* ───── 파일 이름에서 제목·가수 ─────
    「제목 _ 가수」 · 「가수 - 제목」 · 「제목 (가수)」, 뒤에 붙은 Bass cover / TAB 같은 말은 뺌 */
@@ -241,8 +242,8 @@ vid.addEventListener('loadedmetadata', function(){
   if(!S.vw){ $('info').textContent = '이 파일에는 그림이 없어요(소리만 있는 파일). 영상 파일을 넣어 주세요.'; return; }
   pv.width = Math.min(960, S.vw); pv.height = Math.round(pv.width * S.vh / S.vw);
   var d = vid.duration, mm = Math.floor(d / 60), ss = Math.round(d % 60);
-  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.systems.length ? ' — 다시 캡처하려면 [① 악보 캡처하기]를 누르세요.' : ' — 이제 [① 악보 캡처하기]를 누르세요.');
-  setGo(false); if(!S.systems.length) setSt('준비됐어요. [① 악보 캡처하기]를 누르세요.', 0);
+  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.systems.length ? ' — 다시 캡처하려면 [악보 캡처하기]를 누르세요.' : ' — 이제 [악보 캡처하기]를 누르세요.');
+  setGo(false); if(!S.systems.length) setSt('준비됐어요. [악보 캡처하기]를 누르세요.', 0);
   drawPreview();
 });
 vid.addEventListener('error', function(){ $('info').textContent = '이 영상은 브라우저가 열지 못해요. mp4(H.264)나 webm 으로 받은 파일인지 확인해 주세요.'; setSt('영상을 열지 못했어요.', 0); });
@@ -360,10 +361,10 @@ $('go').addEventListener('click', async function(){
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
-    $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번 칸에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
+    $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번의 「캡처 설정 → 악보 자리」에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ S.lastRegion = r.region; }
-    if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번 칸에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; paintPreview(); }
-    else { renderSysList(); clearAfterCapture(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. 이제 4.5번에서 [② 악보 이어 붙이기]를 누르세요.', 100, true); saveLast(); }
+    if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
+    else { renderSysList(); clearAfterCapture(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. 이제 3번의 [악보 이어 붙이기]를 누르세요.', 100, true); saveLast(); }
   }catch(err){
     setSt(S.abort ? '중지했어요.' : '오류: ' + (err && err.message || err), 0); console.error(err);
   }
@@ -371,7 +372,7 @@ $('go').addEventListener('click', async function(){
   if(DIAG){ if(typeof diagInfo !== 'undefined' && !S.abort) diagUpload(diagInfo); else DIAG = null; }
 });
 $('stop').addEventListener('click', function(){ S.abort = true; });
-$('goTop').addEventListener('click', function(){ $('go').click(); });
+
 
 /* ───── 줄 목록 ───── */
 function renderSysList(){
@@ -381,7 +382,7 @@ function renderSysList(){
     var no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
     var c = mk(s.src.width, s.src.height); c.getContext('2d').drawImage(s.src, 0, 0);
     var b = document.createElement('button'); b.type = 'button'; b.textContent = s.on ? '빼기' : '넣기';
-    b.addEventListener('click', function(){ s.on = !s.on; row.className = 'sys' + (s.on ? '' : ' off'); b.textContent = s.on ? '빼기' : '넣기'; clearAfterCapture('줄을 바꿨어요. [② 악보 이어 붙이기]를 다시 눌러 주세요.'); saveLast(); });
+    b.addEventListener('click', function(){ s.on = !s.on; row.className = 'sys' + (s.on ? '' : ' off'); b.textContent = s.on ? '빼기' : '넣기'; clearAfterCapture('줄을 바꿨어요. [악보 이어 붙이기]를 다시 눌러 주세요.'); saveLast(); });
     row.appendChild(no); row.appendChild(c); row.appendChild(b); (i < 2 ? box : more).appendChild(row);     // 처음 2줄만 보이고 나머지는 「자세히 보기」 안에
   });
   $('sysCard').hidden = !S.systems.length; $('sysCount').textContent = '(' + S.systems.length + '줄)';
@@ -598,7 +599,7 @@ $('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); })
 async function runStitch(quiet){
   if(!S.systems.length || S.busy) return;
   $('stitchBtn').disabled = true; setSt('악보를 이어 붙이는 중…', 50); await new Promise(function(r){ setTimeout(r, 40); });
-  try{ clearFinished(); S.rec = quiet ? S.rec : null; if(!quiet) S.recKey = ''; doStitch(); setSt('이어 붙이기 끝: ' + S.lines.length + '줄' + (S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 확인한 뒤 5번의 [③ 악보 완성하기]를 누르세요.', 100, true); }
+  try{ clearFinished(); S.rec = quiet ? S.rec : null; if(!quiet) S.recKey = ''; doStitch(); setSt('이어 붙이기 끝: ' + S.lines.length + '줄' + (S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 확인한 뒤 4번의 [악보 완성하기]를 누르세요.', 100, true); }
   catch(err){ console.error(err); setSt('이어 붙이기 오류: ' + (err && err.message || err), 0); }
   $('stitchBtn').disabled = false; if(!quiet) saveLast();
 }
@@ -629,8 +630,8 @@ $('longPdf').addEventListener('click', async function(){
 });
 $('diagOn').addEventListener('change', saveOpts);
 ['mode'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', saveOpts); }); });
-$('perLine').addEventListener('change', function(){ saveOpts(); if(!S.busy && S.stitched) clearAfterCapture('한 줄 마디 수를 바꿨어요. [② 악보 이어 붙이기]를 다시 눌러 주세요.'); });
-Array.prototype.forEach.call(document.querySelectorAll('input[name="stitch"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.stitched) clearAfterCapture('방법을 바꿨어요. [② 악보 이어 붙이기]를 다시 눌러 주세요.'); }); });
+$('perLine').addEventListener('change', function(){ saveOpts(); if(!S.busy && S.stitched) clearAfterCapture('한 줄 마디 수를 바꿨어요. [악보 이어 붙이기]를 다시 눌러 주세요.'); });
+Array.prototype.forEach.call(document.querySelectorAll('input[name="stitch"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.stitched) clearAfterCapture('방법을 바꿨어요. [악보 이어 붙이기]를 다시 눌러 주세요.'); }); });
 $('swapTA').addEventListener('click', function(){ var t = $('title').value; $('title').value = $('artist').value; $('artist').value = t; saveLast(); if(!S.busy && S.finished) rebuild(); });
 var tT = null; ['title','artist'].forEach(function(id){ $(id).addEventListener('input', function(){ clearTimeout(tT); saveLast(); tT = setTimeout(function(){ if(!S.busy && S.finished) rebuild(); }, 500); }); });
 
@@ -679,7 +680,7 @@ $('pdf').addEventListener('click', async function(){
 $('gp').addEventListener('click', async function(){
   if(!S.systems.length) return; this.disabled = true; $('saveMsg').textContent = '악보를 읽어 기타프로 파일을 만드는 중…';
   try{
-    if(!S.lines){ $('saveMsg').textContent = '먼저 [② 악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
+    if(!S.lines){ $('saveMsg').textContent = '먼저 [악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
     if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }                 // 다시 연 뒤에는 기타프로용 자료를 새로 읽어야 함
     var rec = await ensureRec(); rec.tab.title = $('title').value.trim() || rec.tab.title; rec.tab.artist = $('artist').value.trim();
     var bytes = TabGP.writeGp(rec.tab, { tabber: '유튜브 악보 캡처 7', keepX: true }), r = await TabGP.save(bytes, outName() + '.gp');
@@ -757,7 +758,7 @@ async function restoreLast(){
       if(S.systems.length && m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
       if(S.systems.length){
         $('result').textContent = '지난번에 캡처한 악보 ' + S.systems.length + '줄을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + '). 다시 캡처하지 않아도 됩니다 — 다시 캡처하려면 1번에 영상을 넣으세요.';
-        renderSysList(); clearAfterCapture(); if(m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
+        renderSysList(); clearAfterCapture(); setGo($('go').disabled); if(m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
         /* 지난번에 끝내 둔 단계까지만 그대로 펼쳐 보인다 (새 작업은 시작하지 않음) */
         var stg = m.stage || {};
         if(stg.stitched){ var keepRec = S.rec, keepKey = S.recKey; await runStitch(true); S.rec = keepRec; S.recKey = keepKey; if(stg.finished) await rebuild(false); }

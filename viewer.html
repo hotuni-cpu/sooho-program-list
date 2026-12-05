@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 18:32">
+  <meta name="sooho-upgrade" content="2026-12-05 18:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2965,12 +2965,26 @@ const GPV_BOOST = (() => {
     if (c === ENS.barC) return; ENS.barC = c;
     a.classList.toggle('ens-red', c === 'R'); a.classList.toggle('ens-grn', c === 'G');
   }
+  /* 카운트 때 「첫 박이 서버 시각으로 1분 중 몇 초에 시작하는지」를 0.001초까지 (2026-12-05 18:32 수호: 「카운트 시작할 때 첫 박이 절대시간에 1분 중 몇 초에
+     시작하는지 자세하게 신호로 카운터에 신호로 보내줘」) — 시작 신호에 at(서버 시각 ms)·atSec(1분 중 초)를 싣고, 모든 기기의 카운트 숫자 아래에 같은 값이 보인다.
+     기기들이 서로 같은 숫자를 보이면 같은 때 시작한 것 */
+  function ensAtSet(at, how) { ENS.firstAt = at; ENS.firstHow = how; }
+  function ensAtText() {
+    if (ENS.firstAt == null) return '첫 박: 시계를 아직 못 맞춤';
+    const sec = ((ENS.firstAt % 60000) + 60000) % 60000 / 1000, q = tsUnc();
+    return '첫 박 ' + sec.toFixed(3) + '초' + (q < 1e6 ? ' (±' + Math.round(q) + 'ms)' : '') + ' · ' + (ENS.firstHow || '');
+  }
   function ensFlash(t, big) {
     let o = document.getElementById('ensCount');
     if (!o) { o = document.createElement('div'); o.id = 'ensCount'; o.setAttribute('aria-hidden', 'true');
       o.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:90;pointer-events:none;min-width:34vmin;height:34vmin;border-radius:50%;display:none;align-items:center;justify-content:center;background:rgba(230,81,0,.88);color:#fff;font:900 22vmin/1 system-ui,sans-serif;box-shadow:0 8px 40px rgba(0,0,0,.35)';
       document.body.appendChild(o); }
-    if (!t) { o.style.display = 'none'; return; }
+    let a = document.getElementById('ensCountAt');
+    if (!a) { a = document.createElement('div'); a.id = 'ensCountAt'; a.setAttribute('aria-hidden', 'true');
+      a.style.cssText = 'position:fixed;left:50%;top:calc(42% + 19vmin);transform:translateX(-50%);z-index:90;pointer-events:none;display:none;padding:1vmin 2.6vmin;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;font:700 4.2vmin/1.2 system-ui,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums';
+      document.body.appendChild(a); }
+    if (!t) { o.style.display = 'none'; a.style.display = 'none'; return; }
+    a.textContent = ensAtText(); a.style.display = 'block';
     o.textContent = t; o.style.display = 'flex'; o.style.background = big ? 'rgba(211,47,47,.92)' : 'rgba(230,81,0,.88)';
   }
   /* ---------- 소리로도 듣기 (2026-12-05 수호: 「시끄러운 환경에서도 작은 소리를 듣고 인식률을 높일 수 있는 방법」「소리로도 들을 수 있어야 해」)
@@ -3171,6 +3185,7 @@ const GPV_BOOST = (() => {
     const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
     MET.counting = true; MET.ciNodes = [];
     const target = performance.now() + dt * 1000;
+    ensAtSet(tsUnc() < 1e6 ? Math.round(trueNow() + dt * 1000) : null, '내 시계');
     ensCount(target, beat, num, true, e.index + 1);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
     bandSend(tick, e.index, dt, beat, den, num);
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
@@ -3294,7 +3309,8 @@ const GPV_BOOST = (() => {
     if (!S.score) return;
     const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); bandSeen(id);
     const base = { t: 'go', v: 3, ch: ENS.ch, id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
-    if (tsUnc() < 1e6) { base.at = Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow()); }   // 첫 박 = 서버 시각, 보낸 시각
+    if (tsUnc() < 1e6) { base.at = ENS.firstAt != null && Math.abs(ENS.firstAt - (trueNow() + dt * 1000)) < 50 ? ENS.firstAt : Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow());
+      base.atSec = +((base.at % 60000) / 1000).toFixed(3); }   // 첫 박 = 서버 시각 1분 중 몇 초(0.001초까지) — 신호에 그대로 실어 보냄   // 첫 박 = 서버 시각, 보낸 시각
     BAND.lead = id; BAND.follow = ''; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
     bandOut(base);
     /* 같은 신호를 0.25초·0.7초 뒤에 두 번 더 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」) — 하나가 빠져도 받게. 받는 쪽은 id 로 한 번만.
@@ -3371,6 +3387,7 @@ const GPV_BOOST = (() => {
     };
     seekTick(tick, false); ensJump(tick);
     MET.counting = true; MET.ciNodes = [];
+    ensAtSet(typeof d.at === 'number' ? d.at : (tsUnc() < 1e6 ? Math.round(trueNow() + (target - performance.now())) : null), typeof d.at === 'number' ? '받은 신호' : d.ear ? '소리로 들음 · 내 시계' : '내 시계');
     ensCount(target, d.beat, num(d.num) && d.num >= 1 && d.num <= 12 ? Math.round(d.num) : 4, false, Math.round(d.bar));   // 받는 기기도 같은 박에 딱/딱딱/딱/딱 + 큰 숫자 + 진동 (모두 같이 울려 더 크게)
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + Math.round(d.bar) + '마디부터 같이';
     const ms = target - performance.now();

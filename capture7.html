@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 02:11">
+<meta name="sooho-upgrade" content="2026-12-06 02:17">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -96,6 +96,8 @@
     <h2>3 악보 캡처하기</h2>
     <div class="row"><button id="go" class="main" type="button" disabled>① 악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button></div>
     <div id="result" class="muted"></div>
+    <div class="row"><label class="ck"><input type="checkbox" id="diagOn" checked> 캡처한 장면을 Claude가 직접 가져가 볼 수 있게 함께 올리기</label></div>
+    <div class="muted" id="diagMsg" role="status">켜 두면, 캡처할 때 찍은 악보 장면들을 수호 님만 보는 이 프로그램 보관함에 올려 둡니다. 결과가 이상할 때 Claude가 영상 파일을 따로 받지 않고도 그 장면으로 직접 확인하고 고칩니다. (claude.ai 안에서만)</div>
     <div class="muted" id="capHint">이미 캡처한 악보가 아래에 있으면 다시 누를 필요가 없습니다. 캡처가 끝나면 4.5번의 [② 악보 이어 붙이기]를 누르세요.</div>
     <div id="memo" class="muted" role="status" style="margin-top:6px"></div>
   </div>
@@ -192,7 +194,7 @@ function mk(w, h){ var c = document.createElement('canvas'); c.width = w; c.heig
 function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return c; }
 
 /* ───── 옵션 기억 (이 기기) ───── */
-var OPT_IDS = ['showTitle','showArtist','clean'], OPT_SEL = ['gapSel','perLine'], OPT_RADIO = ['lyric','solfa','mode','stitch'];
+var OPT_IDS = ['showTitle','showArtist','clean','diagOn'], OPT_SEL = ['gapSel','perLine'], OPT_RADIO = ['lyric','solfa','mode','stitch'];
 function saveOpts(){ saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 loadOpts();
@@ -264,8 +266,53 @@ function makeSource(){
     var key = ow + 'x' + oh, c = grabC[key] || (grabC[key] = mk(ow, oh)), x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(vid, R.x, R.y, R.w, R.h, 0, 0, ow, oh);
     var im = x.getImageData(0, 0, ow, oh);
+    try{ diagAdd(t, arguments[1], c, ow, oh); }catch(e){}
     return { w: ow, h: oh, data: im.data };
   } };
+}
+
+/* ───── Claude 가 직접 가져가 보는 장면 기록 (진단용) ─────
+   캡처할 때 엔진이 실제로 본 장면(악보 자리 그림 + 화면 전체 작은 그림)을 세로로 쌓은 JPEG 여러 장으로 만들어,
+   이 아티팩트의 보관함(assets, 주인만 봄)에 올리고 목록을 db `diag7/last` 에 적는다. Claude 는 그 목록과 그림을 읽어 같은 장면으로 엔진을 다시 돌려 본다.
+   (영상 파일 자체는 20MB 한도를 넘어 올릴 수 없어 장면으로 대신함) */
+var DIAG = null;
+function diagStart(){ DIAG = { frames: [], thumbs: [], sheets: [], tsheets: [], cur: null, tcur: null, pend: [], nf: 0, nt: 0 }; }
+function diagSheet(kind, c, w, h){
+  var per = Math.max(1, Math.min(60, Math.floor(12000 / h))), key = kind === 'f' ? 'cur' : 'tcur', sh = DIAG[key];
+  if(!sh || sh.w !== w || sh.h !== h || sh.n >= sh.per){ diagFlush(kind); sh = DIAG[key] = { c: mk(w, h * per), w: w, h: h, per: per, n: 0, idx: kind === 'f' ? DIAG.nf++ : DIAG.nt++ }; sh.x = sh.c.getContext('2d'); sh.x.fillStyle = '#fff'; sh.x.fillRect(0, 0, w, h * per); }
+  sh.x.drawImage(c, 0, sh.n * h); sh.n++;
+  return { sheet: sh.idx, row: sh.n - 1 };
+}
+function diagFlush(kind){
+  var key = kind === 'f' ? 'cur' : 'tcur', sh = DIAG[key]; if(!sh || !sh.n) return;
+  var c = sh.c; if(sh.n < sh.per){ var c2 = mk(sh.w, sh.h * sh.n); c2.getContext('2d').drawImage(c, 0, 0); c = c2; }
+  var arr = kind === 'f' ? DIAG.sheets : DIAG.tsheets, slot = sh.idx; arr[slot] = null;
+  DIAG.pend.push({ kind: kind, p: new Promise(function(r){ c.toBlob(function(b){ arr[slot] = { blob: b, w: sh.w, h: sh.h, n: sh.n }; r(); }, 'image/jpeg', kind === 'f' ? 0.8 : 0.7); }) });
+  DIAG[key] = null;
+}
+function diagAdd(t, R, c, ow, oh){
+  if(!DIAG) return;
+  if(R && ow === R.w && oh === R.h){ if(DIAG.frames.length < 1600){ var a = diagSheet('f', c, ow, oh); DIAG.frames.push([Math.round(t * 1000) / 1000, a.sheet, a.row]); } }
+  else if(!R && DIAG.thumbs.length < 80){ var b = diagSheet('t', c, ow, oh); DIAG.thumbs.push([Math.round(t * 1000) / 1000, b.sheet, b.row]); }
+}
+async function diagUpload(info){
+  var D = DIAG; DIAG = null; if(!D || !D.frames.length) return;
+  var say = function(t){ $('diagMsg').textContent = t; };
+  try{
+    DIAG = D; diagFlush('f'); diagFlush('t'); DIAG = null;
+    await Promise.all(D.pend.map(function(p){ return p.p; }));
+    if(!(window.claude && window.claude.use)){ say('Claude 밖(GitHub 웹사이트)에서는 장면을 올릴 수 없어요. claude.ai 안의 프로그램 리스트에서 캡처하면 Claude가 직접 가져갑니다.'); return; }
+    var got = await Promise.all([window.claude.use('assets'), window.claude.use('db')]), A = got[0], db2 = got[1];
+    if(!A || !db2){ say('이 화면에서는 보관함을 쓸 수 없어 장면을 올리지 못했어요.'); return; }
+    var doc = db2.doc('diag7/last'), old = null; try{ var od = await doc.get(); old = od.exists ? od.data() : null; }catch(e){}
+    var all = D.sheets.concat(D.tsheets).filter(Boolean), total = all.reduce(function(a, x){ return a + x.blob.size; }, 0), done = 0, ids = [], tids = [];
+    say('Claude가 볼 장면을 올리는 중… 0 / ' + all.length + ' (' + (total / 1048576).toFixed(1) + 'MB)');
+    for(var i = 0; i < D.sheets.length; i++){ var u = await A.upload(D.sheets[i].blob, { type: 'image/jpeg' }); ids.push({ id: u.id, w: D.sheets[i].w, h: D.sheets[i].h, n: D.sheets[i].n, bytes: D.sheets[i].blob.size }); say('Claude가 볼 장면을 올리는 중… ' + (++done) + ' / ' + all.length); }
+    for(i = 0; i < D.tsheets.length; i++){ var u2 = await A.upload(D.tsheets[i].blob, { type: 'image/jpeg' }); tids.push({ id: u2.id, w: D.tsheets[i].w, h: D.tsheets[i].h, n: D.tsheets[i].n, bytes: D.tsheets[i].blob.size }); say('Claude가 볼 장면을 올리는 중… ' + (++done) + ' / ' + all.length); }
+    await doc.set({ at: Date.now(), file: S.fileName, video: { w: S.vw, h: S.vh, dur: vid.duration }, engine: Cap7.version, info: info || null, sheets: ids, frames: JSON.stringify(D.frames), tsheets: tids, thumbs: JSON.stringify(D.thumbs) });
+    if(old){ var gone = (old.sheets || []).concat(old.tsheets || []); for(i = 0; i < gone.length; i++){ try{ await A.delete(gone[i].id); }catch(e){} } }
+    say('✔ Claude가 볼 장면 ' + D.frames.length + '장을 올렸어요 (' + (total / 1048576).toFixed(1) + 'MB, ' + new Date().toLocaleTimeString('ko-KR') + '). 결과가 이상하면 「지금 올린 걸로 봐 줘」라고만 말씀하세요.');
+  }catch(err){ console.warn(err); say('장면을 올리지 못했어요: ' + (err && err.message || err)); }
 }
 
 /* ───── 악보 자리 미리보기·직접 정하기 ───── */
@@ -304,9 +351,10 @@ function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000
 $('go').addEventListener('click', async function(){
   if(!S.vw || S.busy) return;
   S.busy = true; S.abort = false; setGo(true); $('stop').hidden = false; $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
-  T0 = Date.now();
+  T0 = Date.now(); if($('diagOn').checked) diagStart(); else DIAG = null;
   try{
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
+    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 } };
     S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null; S.lines = null;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow }; });
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
@@ -320,6 +368,7 @@ $('go').addEventListener('click', async function(){
     setSt(S.abort ? '중지했어요.' : '오류: ' + (err && err.message || err), 0); console.error(err);
   }
   S.busy = false; setGo(false); $('stop').hidden = true;
+  if(DIAG){ if(typeof diagInfo !== 'undefined' && !S.abort) diagUpload(diagInfo); else DIAG = null; }
 });
 $('stop').addEventListener('click', function(){ S.abort = true; });
 $('goTop').addEventListener('click', function(){ $('go').click(); });
@@ -578,6 +627,7 @@ $('longPdf').addEventListener('click', async function(){
   catch(err){ $('longMsg').textContent = '긴 PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
+$('diagOn').addEventListener('change', saveOpts);
 ['mode'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', saveOpts); }); });
 $('perLine').addEventListener('change', function(){ saveOpts(); if(!S.busy && S.stitched) clearAfterCapture('한 줄 마디 수를 바꿨어요. [② 악보 이어 붙이기]를 다시 눌러 주세요.'); });
 Array.prototype.forEach.call(document.querySelectorAll('input[name="stitch"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.stitched) clearAfterCapture('방법을 바꿨어요. [② 악보 이어 붙이기]를 다시 눌러 주세요.'); }); });

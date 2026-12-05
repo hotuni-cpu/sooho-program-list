@@ -24,7 +24,9 @@ function ppm(f, name) { const b = Buffer.alloc(f.w * f.h * 3); for (let i = 0, j
 const t0 = Date.now(); let lastP = '';
 Cap7.run(src, { mode }, (t, f) => { const s = t.replace(/\d+/g, ''); if (s !== lastP) { lastP = s; } }).then(r => {
   console.log(JSON.stringify({ mode: r.mode, region: r.region, auto: r.autoRegion, speed: Math.round(r.speed), info: r.info, systems: r.systems.map(s => s.w + 'x' + s.h + (s.n ? ' n' + s.n : '') + (s.occ ? ' o' + s.occ.toFixed(2) : '')), grabs, sec: (Date.now() - t0) / 1000 }, null, 1));
-  r.systems.forEach((s, i) => ppm(s, path.join(out, 'sys' + String(i).padStart(2, '0') + '.ppm')));
+  const st = Cap7.stitch(r.systems, {});
+  console.log('이어 붙이기:', JSON.stringify({ captured: r.systems.length, joins: st.joins, chains: st.chains, lines: st.lines.map(l => l.w + 'x' + l.h), detail: st.detail.slice(0, 30) }));
+  st.lines.forEach((s, i) => ppm(s, path.join(out, 'sys' + String(i).padStart(2, '0') + '.ppm')));
   (r.strips || []).forEach((s, i) => ppm(s, path.join(out, 'strip' + i + '.ppm')));
   fs.closeSync(fd); fs.unlinkSync(raw);
 }).catch(e => { console.error(e); process.exit(1); });

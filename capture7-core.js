@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.3.0';
+  var VERSION = '7.4.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -546,19 +546,115 @@
     return { lines: lines, bars: Math.max(0, barX.length - 1) };
   }
 
+  /* ───────── 5.5 악보 이어 붙이기 ─────────
+     캡처한 화면들(커서 없는 깨끗한 그림)을 차례로 견주어, 앞 그림의 오른쪽 끝과 다음 그림의 왼쪽이 같은 악보이면(화면이 넘어갈 때 한두 마디가 겹쳐 보이는 영상)
+     겹친 만큼 포개어 한 띠로 잇고, 이은 띠는 마디선에서 다시 줄로 자른다. 겹치지 않는 그림(한 줄씩 통째로 바뀌는 영상)은 그대로 둔다.
+     찾는 법: ① 보표 가로줄로 위아래를 맞춤 ② 세로 32칸 밝기 띠로 겹침 후보를 찾음 ③ 후보마다 잉크 지문으로 음표·숫자·마디 번호가 실제로 같은지 확인해 가장 잘 맞는 것. */
+  function rowInkOf(g, W, H) { var r = new Int32Array(H), x, y; for (y = 0; y < H; y++) { var c = 0; for (x = 0; x < W; x++) if (g[y * W + x] < INK) c++; r[y] = c; } return r; }
+  function staffOf(f) {
+    if (f._st) return f._st;
+    var g = gray(f), ri = rowInkOf(g, f.w, f.h), ST = groupStaves(staffLines(ri, f.w, 0.4)), lines = [];
+    ST.staves.forEach(function (st) { st.lines.forEach(function (l) { lines.push(l); }); });
+    return (f._st = { g: g, lines: lines, g0: ST.g });
+  }
+  function findOverlap(A, B) {
+    var sa = staffOf(A), sb = staffOf(B);
+    if (sa.lines.length < 3 || sa.lines.length !== sb.lines.length) return null;
+    var n = sa.lines.length, dy = 0, i, k;
+    for (i = 0; i < n; i++) dy += sa.lines[i] - sb.lines[i];
+    dy = Math.round(dy / n);
+    for (i = 0; i < n; i++) if (Math.abs(sa.lines[i] - sb.lines[i] - dy) > Math.max(2, sa.g0 * 0.2)) return null;   // 보표 모양(줄 간격)이 다름
+    /* 견줄 세로 범위: 두 그림에 다 있는 곳 */
+    var y0 = Math.max(0, dy), y1 = Math.min(A.h, B.h + dy), FB = 32;
+    if (y1 - y0 < sa.g0 * 4) return null;
+    var PA = colProfile(sa.g, A.w, A.h, FB, 0, A.w, y0, y1), PB = colProfile(sb.g, B.w, B.h, FB, 0, B.w, y0 - dy, y1 - dy);
+    var minOv = Math.max(40, Math.round(sa.g0 * 4)), sMax = A.w - minOv, costs = new Float32Array(Math.max(0, sMax + 1)), s, x, b;
+    if (sMax < 1) return null;
+    for (s = 0; s <= sMax; s++) {
+      var ov = Math.min(A.w - s, B.w), c = 0, step = ov > 600 ? 2 : 1, cnt = 0;
+      for (x = 0; x < ov; x += step) { var pa = (x + s) * FB, pb = x * FB; for (b = 0; b < FB; b++) { var v = PA[pa + b] - PB[pb + b]; c += v < 0 ? -v : v; } cnt += FB; }
+      costs[s] = c / cnt;
+    }
+    var med = median(costs), cands = [];
+    for (s = 0; s <= sMax; s++) {
+      if (costs[s] > med * 0.55) continue;
+      var lo = Math.max(0, s - 6), hi = Math.min(sMax, s + 6), isMin = true;
+      for (k = lo; k <= hi; k++) if (costs[k] < costs[s]) { isMin = false; break; }
+      if (isMin) cands.push(s);
+    }
+    cands.sort(function (p, q) { return costs[p] - costs[q]; });
+    var best = null, all = [];
+    cands.slice(0, 10).forEach(function (s2) {
+      var ov2 = Math.min(A.w - s2, B.w), ca = crop(A, s2, y0, ov2, y1 - y0), cb = crop(B, 0, y0 - dy, ov2, y1 - y0);
+      var ia = inkSig(ca), ib = inkSig(cb), I = 0, D = 0, q;
+      for (q = 0; q < ia.sig.length; q++) { if (ia.tint[q] || ib.tint[q]) continue; if (ia.sig[q] > 8 || ib.sig[q] > 8) { I++; if (blockDiffers(ia.sig[q], ib.sig[q])) D++; } }
+      if (I < 25) return;
+      var r = D / I;
+      if (r >= 0.10) return;
+      var cd = { s: s2, dy: dy, ov: ov2, diff: r, cost: costs[s2], ink: I }; all.push(cd);
+      if (!best || r < best.diff - 0.004 || (Math.abs(r - best.diff) <= 0.004 && costs[s2] < best.cost)) best = cd;
+    });
+    if (best) best.all = all;
+    return best;
+  }
+  function mergePair(A, B, r) {
+    /* A 좌표계: B 는 (r.s, r.dy) 에 놓인다. 겹친 곳의 가운데까지는 A, 그 뒤는 B */
+    var top = Math.min(0, r.dy), bot = Math.max(A.h, B.h + r.dy), W = Math.max(A.w, r.s + B.w), H = bot - top, out = newFrame(W, H), y;
+    var cutX = r.s + Math.floor(r.ov / 2);
+    for (y = 0; y < A.h; y++) out.data.set(A.data.subarray(y * A.w * 4, (y * A.w + Math.min(A.w, cutX)) * 4), ((y - top) * W) * 4);
+    var bx = cutX - r.s;
+    for (y = 0; y < B.h; y++) out.data.set(B.data.subarray((y * B.w + bx) * 4, (y + 1) * B.w * 4), ((y + r.dy - top) * W + cutX) * 4);
+    out.g = A.g || B.g; out.joined = (A.joined || 1) + 1;
+    return out;
+  }
+  function stitch(systems, opt) {
+    opt = opt || {};
+    var chains = [], cur = null, joins = 0, detail = [], i, pair = [];
+    /* 1) 이웃한 그림끼리 겹침 찾기 */
+    for (i = 1; i < systems.length; i++) pair[i] = systems[i].flow || systems[i - 1].flow ? null : findOverlap(systems[i - 1], systems[i]);
+    /* 2) 똑같은 마디가 되풀이되는 곳은 겹침 후보가 여럿(한 마디·두 마디…) 나온다. 이 영상의 다른 이음매들이 보통 겹치는 폭과 가장 가까운 후보를 고른다. */
+    var ovs = pair.filter(function (r) { return r && r.all.length === 1; }).map(function (r) { return r.ov; });
+    if (!ovs.length) ovs = pair.filter(Boolean).map(function (r) { return r.ov; });
+    var typ = median(ovs);
+    pair.forEach(function (r, k) {
+      if (!r || r.all.length < 2 || !typ) return;
+      var pick = r, pd = Math.abs(r.ov - typ);
+      r.all.forEach(function (c) { var d = Math.abs(c.ov - typ); if (c.diff <= r.diff + 0.03 && d < pd - 4) { pick = c; pd = d; } });
+      if (pick !== r) { pick.all = r.all; pick.swapped = true; pair[k] = pick; }
+    });
+    /* 3) 차례로 잇기 */
+    for (i = 0; i < systems.length; i++) {
+      var S2 = systems[i];
+      if (!cur) { cur = S2; continue; }
+      var r = pair[i];
+      if (r) {
+        var rr = { s: (cur.tailX || 0) + r.s, dy: (cur.tailY || 0) + r.dy, ov: r.ov };
+        var m = mergePair(cur, S2, rr);
+        m.tailX = rr.s; m.tailY = Math.max(0, rr.dy) ; if (rr.dy < 0) { m.tailY = 0; }
+        joins++; detail.push({ at: i, overlap: r.ov, diff: Math.round(r.diff * 1000) / 1000, cands: r.all.length, swapped: !!r.swapped });
+        cur = m;
+      } else { chains.push(cur); cur = S2; }
+    }
+    if (cur) chains.push(cur);
+    var ws = systems.map(function (x) { return x.w; }), viewW = median(ws) || 1000, lines = [];
+    chains.forEach(function (c) {
+      if (c.joined) { var cs = cutStrip(c, viewW, opt.perLine || 0); cs.lines.forEach(function (l) { l.stitched = true; lines.push(l); }); }
+      else lines.push(c);
+    });
+    systems.forEach(function (x) { delete x._st; });
+    return { lines: lines, joins: joins, chains: chains.length, detail: detail };
+  }
+
   /* ───────── 6. 전체 ───────── */
   async function run(src, opt, onP) {
     opt = opt || {};
     var P = function (a, b) { return function (t, f) { if (onP) onP(t, a + (b - a) * Math.max(0, Math.min(1, f))); }; };
     var sv = await survey(src, opt, P(0, 0.12)), res;
     if (sv.mode === 'flow') res = await runFlow(src, sv.region, opt, P(0.12, 1), sv.speed);
-    else {
-      res = await runPage(src, sv.region, opt, P(0.12, 1));
-      if (res.switchTo === 'flow') { sv.mode = 'flow'; res = await runFlow(src, sv.region, opt, P(0.2, 1), 0); }
-    }
+    else res = await runPage(src, sv.region, Object.assign({}, opt, { mode: 'page' }), P(0.12, 1));
     res.systems.forEach(function (s) { delete s._sig; });
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

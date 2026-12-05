@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 20:29">
+  <meta name="sooho-upgrade" content="2026-12-05 20:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2419,6 +2419,11 @@ const GPV_BOOST = (() => {
 
     const api = new AT.AlphaTabApi(el.at, settings);
     S.api = api;
+    /* 줄·프렛이 잘못된 음 바로잡기 (2026-12-05 수호 화면: 「문제가 생겼어요: Cannot read properties of undefined (reading 'find')」, 공유악보 올리기도 같은 글로 실패):
+       줄 번호가 악보 줄 수 밖(0, 4줄 베이스에 5번 줄 등)이거나 프렛이 숫자가 아닌 음이 하나라도 있으면 alphaTab 이 음 이름을 셀 때 멈춰
+       악보 그리기와 기타프로 저장(공유 올리기·오류 수정 기록)이 모두 실패했다 → 그리기·저장 바로 전에 그런 음을 가장 가까운 줄·숫자로 맞추고 몇 마디인지 알린다 */
+    api.render = (r0 => function () { noteGuard(S.score); return r0.apply(this, arguments); })(api.render);
+    api.renderScore = (r0 => function (sc) { noteGuard(sc); return r0.apply(this, arguments); })(api.renderScore);
     // 그릴 때마다 가사 줄 자리(타브만 볼 때는 타브 아래)를 맞춘다
     /* 그리기 한 번으로 (2026-12-02 수호: 「핸드폰에서 악보를 그리는 중이 너무 오래 걸려」): alphaTab 은 글꼴이 다 준비되기 전에 그리라고 하면
        「글꼴 준비되면 그리기」 약속을 걸어 두고 지우지 않아, 글꼴이 하나 더 들어올 때마다 악보 전체를 또 그렸다(실측: 한 곡 열 때 4번).
@@ -14404,9 +14409,33 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('gp 안 원본', e); }
   }
   window.__gpvGpSrc = { add: (b, f) => gpAddSrc(b, f), restore: f => gpSrcRestore(f), list: b => zipList(b), exp: () => gpExportBytes(true).bytes };   // 시험용
+  /* 줄 번호가 악보 줄 수 밖이거나 프렛이 숫자가 아닌 음을 가장 가까운 줄·숫자로 맞춘다 (2026-12-05, 위 api.render 감싸기 설명 참고).
+     줄 기타·베이스 트랙만(피아노·드럼은 줄이 없음). 고친 마디는 한 번 알린다 */
+  function noteGuard(sc) {
+    if (!sc || !sc.tracks) return 0;
+    const bad = new Set(); let cnt = 0;
+    try {
+      sc.tracks.forEach(t => (t.staves || []).forEach(st => {
+        const nS = (st.tuning && st.tuning.length) || 0; if (!nS || st.isPercussion) return;
+        (st.bars || []).forEach(b => (b.voices || []).forEach(v => (v.beats || []).forEach(bt => (bt.notes || []).forEach(n => {
+          let ok = true;
+          if (!(n.string >= 1 && n.string <= nS)) { n.string = Math.min(nS, Math.max(1, Math.round(+n.string) || 1)); ok = false; }
+          if (!Number.isFinite(n.fret)) { const f = parseInt(n.fret, 10); n.fret = Number.isFinite(f) ? Math.min(24, Math.max(0, f)) : 0; ok = false; }
+          if (!ok) { cnt++; bad.add(b.index + 1); }
+        }))));
+      }));
+    } catch (e) { console.warn('noteGuard', e); }
+    if (cnt) {
+      const list = Array.from(bad).sort((a, b) => a - b), txt = list.slice(0, 6).join('·') + (list.length > 6 ? ' 등' : '');
+      console.warn('noteGuard: 줄·프렛이 잘못된 음', cnt, '개 — 마디', list);
+      try { toast('🔧 ' + txt + '마디에 줄·숫자가 잘못된 음 ' + cnt + '개가 있어 가까운 줄·숫자로 맞췄어요. 맞는지 봐 주세요.', 7000); } catch (e) { /* 무시 */ }
+    }
+    return cnt;
+  }
   function gpExportBytes(dropAudio) {
     const Exp = AT.exporter && AT.exporter.Gp7Exporter;
     if (!S.score || !Exp) throw new Error('GP 저장을 쓸 수 없어요');
+    noteGuard(S.score);   // 줄·프렛이 잘못된 음이 있으면 저장이 「reading 'find'」로 멈췄다 (2026-12-05)
     let bytes;
     const hid = !lyricOn();
     if (hid) applySolfa(S.score, true);

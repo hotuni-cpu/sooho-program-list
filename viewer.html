@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 18:54">
+  <meta name="sooho-upgrade" content="2026-12-05 19:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -231,6 +231,20 @@ button { cursor: pointer; }
   display: flex; justify-content: space-between; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
 }
 .app.immersive .pgnav { grid-row: 1; }
+/* 2026-12-05 19:11 수호: 「전체화면 아래에 있는 화살표 워터마크를 없애고 왼쪽 아래에 커서라고 쓴 워터마크를 만들어 줘, 커서 기능 넣어 주고」
+   전체화면에서는 아래 좌우 화살표(페이지 넘김)를 숨기고(밀어서 넘기기는 그대로), 왼쪽 아래에 「커서」 글자 — 누르면 커서 버튼과 같음(모양 바꾸기, 합주 중에는 초록+줄 ↔ 초록만) */
+.app.immersive .pgnav { display: none !important; }
+.fs-cur { position: fixed; z-index: 45; display: none; left: max(12px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px; border-radius: 999px; border: 0; background: rgb(28 31 29 / 45%); color: #fff;
+  font: 700 14px/1 var(--font-ui); opacity: 0.55; touch-action: manipulation; transition: opacity 150ms; }
+.fs-cur:hover, .fs-cur:focus-visible, .fs-cur:active { opacity: 1; }
+.app.immersive ~ .fs-cur, .app.immersive .fs-cur { display: inline-flex; }
+.app.bar-editing ~ .fs-cur, .app.au-recording ~ .fs-cur { display: none !important; }
+.fs-cur i { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid rgb(255 255 255 / 80%); position: relative; background: transparent; }
+.fs-cur[data-mode="yellow"] i, .fs-cur[data-mode="orange"] i { background: #ffe14d; }
+.fs-cur[data-mode="green"] i, .fs-cur[data-mode="green0"] i { background: #2e7d32; }
+.fs-cur[data-mode="orange"] i::after, .fs-cur[data-mode="red"] i::after, .fs-cur[data-mode="pink"] i::after, .fs-cur[data-mode="green"] i::after { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #ff1744; }
+.fs-cur[data-mode="pink"] i::after { background: #f8bbd0; }
 /* 줄 자리를 정해 둔다 (넘김 버튼이 악보 칸 위에 겹쳐 앉도록) */
 .app > .topbar { grid-row: 1; grid-column: 1; }
 .app > .stage { grid-row: 2; grid-column: 1; }
@@ -910,7 +924,7 @@ body { font-size: 13px; }
 .app > .timeline { padding-right: 10%; }
 .timeline-track { right: 10%; }
 /* 휴대폰 버전: 화면 전체를 줄여 띄우므로(기본 65%) 메뉴·버튼 칸만 다시 1.5배 (2026-12-02 수호: 「휴대폰 버전에서는 메뉴크기를 50프로 크게」) */
-html.phone-mode .topbar, html.phone-mode .transport, html.phone-mode .timeline, html.phone-mode .popover, html.phone-mode .drawer, html.phone-mode .fs-exit { zoom: 1.5; }
+html.phone-mode .topbar, html.phone-mode .transport, html.phone-mode .timeline, html.phone-mode .popover, html.phone-mode .drawer, html.phone-mode .fs-exit, html.phone-mode .fs-cur { zoom: 1.5; }
 html.phone-mode .transport .group { flex-wrap: wrap; }   /* 1.5배가 되면 한 줄로는 화면보다 넓어서 줄을 바꿔 놓는다 */
 /* 휴대폰: 악보 조절·소리 메뉴 등은 화면 전체 크기 (2026-12-02 수호: 「악보 조절 메뉴 등은 핸드폰 모드에서는 전체화면 크기로」) — 전체화면 버튼보다 위에 */
 html.phone-mode .popover, html.phone-mode .drawer { top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0; border: 0; overflow-y: auto; z-index: 60; touch-action: pan-y; }
@@ -1421,6 +1435,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   <button class="fs-exit" id="btnFsExit" type="button" aria-label="전체화면에서 나가기 (Esc)" title="전체화면에서 나가기 (Esc)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
   </button>
+  <button class="fs-cur" id="btnFsCur" type="button" aria-label="커서 모양 바꾸기" title="커서 모양 바꾸기 (커서 버튼과 같아요)"><i aria-hidden="true"></i>커서</button>
   <button class="fs-exit fs-play" id="btnFsPlay" type="button" aria-label="재생 (스페이스)" title="재생 / 일시정지">
     <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
     <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></svg>
@@ -13058,6 +13073,7 @@ const GPV_BOOST = (() => {
       const gr = mode === 'green' || mode === 'green0';
       el.app.classList.toggle('no-hl', !(mode === 'yellow' || mode === 'orange' || gr));
       el.app.classList.toggle('hl-green', gr); el.app.classList.toggle('hl-noline', mode === 'green0'); if (!gr) el.app.classList.remove('ens-red', 'ens-grn');
+      { const fc = document.getElementById('btnFsCur'); if (fc) fc.dataset.mode = mode; }   // 전체화면 왼쪽 아래 「커서」도 같은 모양
       if (gr) { hlBtn.setAttribute('aria-pressed', 'true'); hlBtn.setAttribute('aria-label', mode === 'green' ? '커서: 초록 마디 + 빨간 줄 (합주)' : '커서: 초록 마디, 빨간 줄 없음 (합주)'); }
       if (!temp) try { localStorage.setItem('gpv.hl', mode); } catch (e) { /* ignore */ }   // 합주 때 초록은 기억하지 않음 → 끝나면 원래 커서로
       if (S.mode === 'doc') { if (flReady()) flPlaceHighlight(); } else drawCursor(S.lastTick);
@@ -13068,6 +13084,7 @@ const GPV_BOOST = (() => {
     const ensHlMode = () => { try { return localStorage.getItem('gpv.hlEns') === 'green0' ? 'green0' : 'green'; } catch (e) { return 'green'; } };
     S.hlEns = on => { if (on) setHl(ensHlMode(), true); else { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } setHl(m, true); } };
     VIEW_SYNC.push(() => { if (ENS.on) return; let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
+    { const fc = document.getElementById('btnFsCur'); if (fc) { fc.dataset.mode = hlBtn.dataset.mode; fc.addEventListener('click', e => { e.stopPropagation(); hlBtn.click(); }); } }
     hlBtn.addEventListener('click', () => {
       if (ENS.on) {   // 합주 중: 초록 + 빨간 줄 ↔ 초록만(따라가는 빨간 줄 끔). 고른 것은 다음 합주에도 (원래 커서와 따로 기억)
         const m = hlBtn.dataset.mode === 'green' ? 'green0' : 'green'; setHl(m, true); try { localStorage.setItem('gpv.hlEns', m); } catch (e) { /* 무시 */ }

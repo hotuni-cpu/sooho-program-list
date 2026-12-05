@@ -63,6 +63,18 @@
     const orig = L.logAnswer; L.__aihelp = true;
     L.logAnswer = function (o) { const r = orig.apply(this, arguments); try { record(S.owner ? 'owner-fix' : 'user-fix', { answer: o }); } catch (e) { /* 무시 */ } return r; };
   }
+  /* 2026-12-05 수호: 「지금까지 내가 악보 만들면서 수정해 준 점 … 프로그램에 교육해 줘」 — 살펴보니 1번 뷰어의 🛠 오류 수정 기록이 학습 기록(db journal)에
+     한 번도 안 올라갔다: learn.js 를 나중에(고칠 때) 불러오는데 이 고리(hookLearn)는 처음 한 번만 걸어서. → 뷰어가 learn.js 를 불러온 뒤 hook() 을 다시 부르고,
+     이 기기에 쌓여 있던 오류 수정 기록(sooho.fixlog.v1) 중 아직 안 올린 것도 한 번 올린다(올린 것은 sent 표시) */
+  function hook() { hookLearn(); flushFixlog(); }
+  function flushFixlog() {
+    if (!S.db || !S.owner || S.flushed) return; S.flushed = true;
+    try {
+      const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); let n = 0;
+      a.forEach(o => { if (o && !o.sent && n < 300) { n++; o.sent = 1; record('owner-fix', { answer: Object.assign({ kind: 'user-fix', src: 'viewer', backlog: true }, o) }); } });
+      if (n) localStorage.setItem(k, JSON.stringify(a));
+    } catch (e) { /* 무시 */ }
+  }
 
   // ---------- 파일 지문과 고친 답 (같은 파일을 다시 넣으면 고친 답을 그대로) ----------
   /* 악보 그림 지문: 32x32 흑백 평균 해시(1024비트 -> 16진수) + 가로세로 비율. 크기를 바꿔 다시 캡처해도 같게 나오도록 */
@@ -552,7 +564,7 @@
     return box;
   }
 
-  root.AIHelp = { fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

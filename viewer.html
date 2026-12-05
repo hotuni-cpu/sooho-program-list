@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 19:20">
+  <meta name="sooho-upgrade" content="2026-12-05 19:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1990,7 +1990,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
 <script src="resume.js?v=2"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
-<script src="aihelp.js?v=4"></script>
+<script src="aihelp.js?v=5"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=57"></script>
 <script src="stems.js?v=4"></script>
@@ -9913,8 +9913,11 @@ const GPV_BOOST = (() => {
      🛠 오류 수정 = 인식이 틀린 것을 바로잡은 것: 이 악보에 남는 것은 같고, 덧붙여 「인식 오류 기록」(이 기기 sooho.fixlog.v1 + 학습 기록 ScoreLearn.logAnswer kind 'user-fix')에 마디마다 틀린 모습 → 맞는 모습을 적는다.
      자습 예약 작업·다음 개발 AI 가 이 기록으로 엔진을 고친다. 마디마다 어느 쪽으로 저장했는지(m: 'fix' | 'arr') 기억한다. */
   function neFixLog(list) {
-    try { const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); list.forEach(o => a.push(o)); while (a.length > 800) a.shift(); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* 무시 */ }
-    const run = () => { const L = window.ScoreLearn; if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
+    const A = window.AIHelp, cloud = () => { try { const st = A && A.state && A.state(); return !!(st && st.cloud && st.owner); } catch (e) { return false; } };
+    const save = sent => { try { const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); list.forEach(o => a.push(Object.assign({}, o, sent ? { sent: 1 } : {}))); while (a.length > 800) a.shift(); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* 무시 */ } };
+    // 학습 기록(Claude 안 db)에 올리는 고리를 learn.js 를 불러온 뒤에 건다 — 전에는 고리가 안 걸려 오류 수정이 기록에 안 올라갔다 (2026-12-05)
+    const run = () => { const L = window.ScoreLearn; const go = () => { const up = cloud(); save(up); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
+      if (A && A.init && A.hook) A.init().then(() => { try { A.hook(); } catch (e) { /* 무시 */ } go(); }, go); else go(); };
     if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=10'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* ---------- 수정 기록·복구 (2026-12-02 수호: 「수정한 걸 기록하는 게 젤 중요」「수정 복구 = 고친 마디 목록 → 그 마디로 가서 되돌리기」「순서대로 복구 = 마지막 고친 것부터 한 마디씩 통째로」)
@@ -10133,7 +10136,7 @@ const GPV_BOOST = (() => {
     const todo = []; NE.lyr.forEach((r, bi) => { const o = NE.lyr0.get(bi); if (o == null || r.learned === r.t) return; const a = String(o).trim(), b = String(r.t || '').trim(); if (!a || !b || a === b) return; todo.push({ bi, a, b, r }); });
     const song = NE.lyr.size ? lySongText() : '';
     if (!todo.length && !(song && song !== NE.lySongSaved)) return;
-    const run = () => { const L = window.ScoreLearn; if (!L) return; let n = 0;
+    const run = () => { const L = window.ScoreLearn; if (!L) return; let n = 0; try { if (window.AIHelp && window.AIHelp.hook) window.AIHelp.hook(); } catch (e) { /* 무시 */ }   // 가사 고침도 학습 기록에 (2026-12-05)
       if (song && song !== NE.lySongSaved && L.songSet) { try {
         const keys = [(S.score && S.score.title) || '', String(S.fileName || '').replace(/\.[^.]+$/, '')].map(x => String(x).trim()).filter((x, i, a) => x && a.indexOf(x) === i);
         keys.forEach(k => L.songSet(k, { lyrics: song, lyAt: Date.now(), lyFrom: '1번 뷰어' }));
@@ -13094,13 +13097,13 @@ const GPV_BOOST = (() => {
     let hlMode = 'yellow';
     try { const v = localStorage.getItem('gpv.hl'); hlMode = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* ignore */ }
     setHl(hlMode);
-    const ensHlMode = () => { try { const v = localStorage.getItem('gpv.hlEns'); return v === 'green0' || v === 'greens' ? v : 'green'; } catch (e) { return 'green'; } };
+    const ensHlMode = () => { try { const v = localStorage.getItem('gpv.hlEns'); return v === 'green0' || v === 'green' ? v : 'greens'; } catch (e) { return 'greens'; } };   // 처음은 짧은 줄
     S.hlEns = on => { if (on) setHl(ensHlMode(), true); else { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } setHl(m, true); } };
     VIEW_SYNC.push(() => { if (ENS.on) return; let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
     { const fc = document.getElementById('btnFsCur'); if (fc) { fc.dataset.mode = hlBtn.dataset.mode; fc.addEventListener('click', e => { e.stopPropagation(); hlBtn.click(); }); } }
     hlBtn.addEventListener('click', () => {
       if (ENS.on) {   // 합주 중: 초록 + 빨간 줄 ↔ 초록만(따라가는 빨간 줄 끔). 고른 것은 다음 합주에도 (원래 커서와 따로 기억)
-        const m = ({ green: 'greens', greens: 'green0', green0: 'green' })[hlBtn.dataset.mode] || 'green'; setHl(m, true);   // 초록+줄 → 초록+짧은 줄 → 초록만 try { localStorage.setItem('gpv.hlEns', m); } catch (e) { /* 무시 */ }
+        const m = ({ greens: 'green', green: 'green0', green0: 'greens' })[hlBtn.dataset.mode] || 'greens'; setHl(m, true);   // 초록+짧은 줄 → 초록+줄 → 초록만 (19:22 수호: 「짧은 커서 모드가 순서가 먼저였으면」) try { localStorage.setItem('gpv.hlEns', m); } catch (e) { /* 무시 */ }
         toast(m === 'green' ? '합주 커서: 초록 마디 + 빨간 줄' : m === 'greens' ? '합주 커서: 초록 마디 + 짧은 빨간 줄 (줄 안쪽만)' : '합주 커서: 초록 마디만 (빨간 줄 끔)', 1400); return; }
       const next = HL_ORDER[(HL_ORDER.indexOf(hlBtn.dataset.mode) + 1) % HL_ORDER.length];
       setHl(next);

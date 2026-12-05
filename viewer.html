@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 20:46">
+  <meta name="sooho-upgrade" content="2026-12-05 21:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8269,6 +8269,7 @@ const GPV_BOOST = (() => {
 
     S.fitPasses = 0;
     S.layoutReady = true;
+    if (S.mode !== 'doc' && !S.isSample && S.score && S.score !== S.ocDone) { S.ocDone = S.score; setTimeout(() => { try { openCheck(); } catch (e) { console.warn('열기 점검', e); } }, 1500); }   // 열기만 해도 점검·기록 (2026-12-05)
     S.fitW = window.innerWidth;
     if (S.restoreTick != null && S.mode !== 'doc' && !S.isSample) {
       S.lastTick = S.restoreTick;
@@ -9959,14 +9960,60 @@ const GPV_BOOST = (() => {
     const dev = fixDevId(); if (!dev) return;
     if (withFiles) await fixFiles(dev);
     let a = []; try { a = JSON.parse(localStorage.getItem('sooho.fixlog.v1') || '[]'); } catch (e) { return; }
-    if (!a.length) return;
+    let checks = []; try { checks = Object.values(JSON.parse(localStorage.getItem('sooho.opencheck.v1') || '{}')); } catch (e) { checks = []; }   // 열기 점검·조언 (2026-12-05)
+    if (!a.length && !checks.length) return;
     const items = a.map(o => { const q = Object.assign({}, o); delete q.sent; if ('lyricWas' in q || 'lyricNow' in q) { q.lyric = true; q.lyricLen = [String(q.lyricWas || '').length, String(q.lyricNow || '').length]; delete q.lyricWas; delete q.lyricNow; } return q; });
     let files = {}; try { files = JSON.parse(localStorage.getItem('sooho.fixfiles') || '{}'); } catch (e) { files = {}; }   // 곡 파일 이름 → {src: 원본 기록 파일, gp: 고친 뒤 악보}
-    const body = JSON.stringify({ app: 'sooho-fixlog', v: 2, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: (window.TabScan && window.TabScan.engine) || '', items, files });
+    const body = JSON.stringify({ app: 'sooho-fixlog', v: 2, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: (window.TabScan && window.TabScan.engine) || '', items, files, checks });
     try { const r = await fetch(SOUND_HOST + '/s/fix-' + dev + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }); if (r.ok) { try { localStorage.setItem('sooho.fixlog.up', String(a.length) + '@' + Date.now()); } catch (e) { /* 무시 */ } } else try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (e) { /* 무시 */ } }
     catch (e) { try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (x) { /* 무시 */ } }
   }
   try { if (localStorage.getItem('sooho.fixlog.dirty') === '1' || (!localStorage.getItem('sooho.fixlog.up') && (localStorage.getItem('sooho.fixlog.v1') || '[]').length > 2)) { localStorage.removeItem('sooho.fixlog.dirty'); setTimeout(fixUpload, 8000); } } catch (e) { /* 무시 */ }   // 예전에 쌓인 것·못 올린 것
+  /* 열기만 해도 기록 + 다음 엔진을 위한 계산·조언 (2026-12-05 수호: 「악보를 열기만 해도 기록을 남기고 기록으로 다음 엔진에 도움이 되도록 연산하고 어드바이스를 남겨 주는 거지」)
+     악보를 처음 그릴 때 한 번: 마디마다 박 길이를 박자표와 견주고(꾸밈음 빼고, 점·셋잇단 셈), 안 맞는 마디의 모양으로 「무엇을 놓친 것 같은지」 조언을 붙인다.
+     줄·프렛이 잘못돼 noteGuard 가 맞춘 마디도 함께. 곡·엔진·결과가 같으면 다시 올리지 않는다. 기록은 이 기기(sooho.opencheck.v1) + 공유 서버 fix-<기기>.json 의 checks,
+     처음 보는 결과면 그 곡의 원본(이 기기에 있으면)과 지금 악보(.gp)도 함께 — 하루 4번 자습이 읽고 엔진 규칙·시험으로 옮긴다 */
+  const OC_W = { 1: 4, 2: 2, 4: 1, 8: 0.5, 16: 0.25, 32: 0.125, 64: 0.0625 };
+  function ocBeatLen(bt) { if (bt.graceType) return 0; let d = OC_W[bt.duration] || 0; if (bt.dots === 1) d *= 1.5; else if (bt.dots === 2) d *= 1.75; if (bt.hasTuplet && bt.tupletNumerator) d = d * bt.tupletDenominator / bt.tupletNumerator; return d; }
+  function ocAdvice(have, need, beats) {
+    const d = +(need - have).toFixed(4), q = beats.filter(b => !b.isRest && b.duration === 4 && !b.dots).length, h = beats.filter(b => !b.isRest && b.duration === 2 && !b.dots).length, sixt = beats.filter(b => b.duration === 16).length;
+    if (!beats.length) return 'empty: 빈 마디(박 없음) — 음·쉼표를 통째로 놓쳤거나 마디선을 하나 더 그음';
+    if (d < 0) { if (Math.abs(have - 2 * need) < 0.3) return 'merged: 두 마디가 하나로 묶임 — 마디선(또는 도돌이·같은 번호 되풀이 자리)을 놓침'; return 'over ' + (-d) + '박: 넘침 — 짧은 음을 길게 읽었거나(빔·꼬리 개수) 다른 마디 음이 섞임'; }
+    if (d === 0.5 && q) return 'dot4: 0.5박 모자람 + 점 없는 4분음표 ' + q + '개 — 점4분의 점을 놓친 듯(타브 아래 박자 줄의 「| + 점」)';
+    if (d === 1 && h) return 'dot2: 1박 모자람 + 점 없는 2분음표 — 점2분의 점을 놓친 듯';
+    if (d === 0.25 && sixt) return 'dot8: 0.25박 모자람 — 점8분의 점이나 16분 하나를 놓친 듯';
+    if (d >= need / 2) return 'lost ' + d + '박: 마디의 절반 넘게 빔 — 긴 음(점4분·2분 등)을 통째로 놓친 듯' + (have <= 1 && sixt ? ' (16분 묶음만 남음)' : '');
+    return 'short ' + d + '박: 모자람 — 쉼표·붙임줄 뒤 음(회색 숫자)·점을 놓쳤는지 볼 것';
+  }
+  function openCheck() {
+    const sc = S.score; if (!sc || !sc.tracks || !S.fileName) return;
+    const ti = sc.tracks[S.trackIndex || 0] ? (S.trackIndex || 0) : 0, st = sc.tracks[ti].staves[0]; if (!st) return;
+    const bad = [], sig = new Map();
+    st.bars.forEach((bar, i) => { const mb = sc.masterBars[i]; if (!mb) return; const need = mb.timeSignatureNumerator * 4 / mb.timeSignatureDenominator, v = bar.voices[0]; if (!v) return;
+      const beats = (v.beats || []).filter(b => !b.graceType && !(b.isEmpty && v.beats.length === 1)), have = +beats.reduce((a, b) => a + ocBeatLen(b), 0).toFixed(4);
+      if (Math.abs(have - need) < 0.01) return;
+      const shape = beats.map(b => (b.isRest ? 'r' : (b.notes || []).map(n => n.string + '-' + (n.isDead ? 'x' : n.fret) + (n.isTieDestination ? 't' : '')).join('+')) + '/' + b.duration + (b.dots ? '.' : '')).join(' ');
+      const adv = ocAdvice(have, need, beats), kind = adv.split(/[ :]/)[0];
+      bad.push({ bar: i + 1, have, need, beats: shape.slice(0, 300), adv: kind });
+      if (!sig.has(kind)) sig.set(kind, { kind, advice: adv.replace(/^[a-z0-9]+( [0-9.]+박)?: ?/, ''), bars: [] }); sig.get(kind).bars.push(i + 1); });
+    const ng = sc.__ngBars ? Array.from(sc.__ngBars).sort((a, b) => a - b) : [];
+    const advice = Array.from(sig.values()).sort((a, b) => b.bars.length - a.bars.length).map(o => ({ kind: o.kind, n: o.bars.length, bars: o.bars.slice(0, 60), advice: o.advice }));
+    if (ng.length) advice.push({ kind: 'badnote', n: ng.length, bars: ng.slice(0, 60), advice: '줄 번호가 줄 수 밖이거나 프렛이 숫자가 아닌 음 — 맞춤(noteGuard). 변환·고친 마디 기록을 다시 넣는 곳 확인' });
+    const same = new Map(); bad.forEach(b => same.set(b.beats, (same.get(b.beats) || 0) + 1));
+    const rep = Array.from(same.entries()).filter(e => e[1] >= 3).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => ({ n: e[1], beats: e[0] }));
+    const engine = (window.TabScan && window.TabScan.engine) || '', key = songKey(S.fileName) + '|' + engine;
+    const rec = { file: S.fileName, title: (sc.title || '').slice(0, 80), engine, t: Date.now(), bars: st.bars.length, ts: sc.masterBars[0] ? sc.masterBars[0].timeSignatureNumerator + '/' + sc.masterBars[0].timeSignatureDenominator : '', strings: (st.tuning || []).length,
+      badN: bad.length, bad: bad.slice(0, 120), advice, repeat: rep, badNotes: ng.slice(0, 60) };
+    const fp = neHash(JSON.stringify([rec.bars, rec.bad.map(b => b.bar + ':' + b.beats), ng]));
+    let m = {}; try { m = JSON.parse(localStorage.getItem('sooho.opencheck.v1') || '{}'); } catch (e) { m = {}; }
+    if (m[key] && m[key].fp === fp) return;   // 같은 곡·같은 엔진·같은 결과면 다시 안 올림
+    rec.fp = fp; m[key] = rec;
+    const ks = Object.keys(m).sort((a, b) => (m[a].t || 0) - (m[b].t || 0)); while (ks.length > 60) delete m[ks.shift()];
+    try { localStorage.setItem('sooho.opencheck.v1', JSON.stringify(m)); } catch (e) { /* 무시 */ }
+    try { const L = window.ScoreLearn; if (L && L.logAnswer) L.logAnswer({ kind: 'open-check', src: 'viewer', file: rec.file, engine, badN: rec.badN, advice }); } catch (e) { /* 무시 */ }
+    if (bad.length || ng.length) fixUpload(true); else fixUpload(false);
+    window.__gpvOpenCheck = rec;
+  }
   function neFixLog(list) {
     const A = window.AIHelp, cloud = () => { try { const st = A && A.state && A.state(); return !!(st && st.cloud && st.owner); } catch (e) { return false; } };
     const save = sent => { try { const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); list.forEach(o => a.push(Object.assign({}, o, sent ? { sent: 1 } : {}))); while (a.length > 800) a.shift(); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* 무시 */ } };
@@ -14421,7 +14468,7 @@ const GPV_BOOST = (() => {
           let ok = true;
           if (!(n.string >= 1 && n.string <= nS)) { n.string = Math.min(nS, Math.max(1, Math.round(+n.string) || 1)); ok = false; }
           if (!Number.isFinite(n.fret)) { const f = parseInt(n.fret, 10); n.fret = Number.isFinite(f) ? Math.min(24, Math.max(0, f)) : 0; ok = false; }
-          if (!ok) { cnt++; bad.add(b.index + 1); }
+          if (!ok) { cnt++; bad.add(b.index + 1); try { (sc.__ngBars || (sc.__ngBars = new Set())).add(b.index + 1); } catch (e) { /* 무시 */ } }
         }))));
       }));
     } catch (e) { console.warn('noteGuard', e); }

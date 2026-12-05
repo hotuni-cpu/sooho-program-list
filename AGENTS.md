@@ -35,6 +35,7 @@
 - GitHub 반영: 매일 Claude(예약 작업)가 db 의 shapes·state·fixes 를 꺼내 `node tools/build-learned.js <꺼낸폴더>` 로 `learned.json`(모양·가사 글자 교정 규칙·그린 기호, 가사 문장·곡 기록 제외)과 `learned-fixes.json`(지문별 고친 답)을 만들어 main 에 올린다. GitHub 웹사이트에서 여는 사람도 이 두 파일을 불러와 같은 답을 받는다.
 - 아티팩트 권한: sample(images), user, db 규칙 [루트 읽기 view·쓰기 owner, usage 읽기·쓰기 owner, usage/{self} 읽기·쓰기 view]. API 키는 코드에 넣지 않는다.
 - 악보 보관함(2026-11-29): 인식한 모든 악보의 원본 그림과 변환 결과를 같이 보관(기기 IndexedDB sooho-archive + 주인 클라우드 data/users/<id>/archive/items, 저장소에는 올리지 않음). 프로그램 시작 때 startup 이 엔진이 바뀐 악보를 다시 읽어 비교하고, 주인의 Claude 가 있으면 원본과 비교해 고친 답을 남긴다.
+- 열기 점검(2026-12-05 수호: 「악보를 열기만 해도 기록을 남기고, 기록으로 다음 엔진에 도움이 되도록 연산하고 어드바이스를 남겨」): 1번 뷰어는 악보를 처음 그릴 때마다 마디별 박 길이를 박자표와 견주고(openCheck), 안 맞는 마디를 모양별로 묶어 조언(kind: dot4 점4분의 점 놓침 · dot2 · dot8 · lost 긴 음 통째로 놓침 · short · over · merged 두 마디 묶임 · empty · badnote 줄·프렛 잘못된 음)과 되풀이 모양(repeat)을 남긴다. 이 기기 sooho.opencheck.v1 + 공유 서버(릴리스 sounds) fix-<기기>.json 의 `checks`, 그 곡의 원본(있으면)·지금 악보(.gp)도 같이. Claude 안에서는 db journal 에 kind 'open-check'. 자습·개발 AI 는 fix-*.json 의 items(수호가 고친 것)와 checks(열기 점검 조언)를 함께 읽고, 많이 나온 kind 부터 엔진 규칙·시험으로 옮긴다.
 - 다음 AI 개발자(ChatGPT·Claude)는 journal 의 오답 패턴(ai-compare·recheck 포함)을 보고 인식 규칙·시험(tests/)으로 옮긴다. 원본 악보 그림은 공개 저장소에 올리지 않는다.
 
 ## 수호의 요청 기록 (개발 요청 원문 요약 — AI 가 함께 남김)

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 00:27">
+<meta name="sooho-upgrade" content="2026-12-06 00:30">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -136,6 +136,7 @@
   </div>
 </div>
 
+<script src="resume.js?v=1"></script>
 <script src="capture7-core.js?v=7.1.0"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=57"></script>
@@ -163,7 +164,7 @@ function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData
 
 /* ───── 옵션 기억 (이 기기) ───── */
 var OPT_IDS = ['showTitle','showArtist','clean'], OPT_SEL = ['gapSel','perLine'], OPT_RADIO = ['lyric','solfa','mode'];
-function saveOpts(){ try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
+function saveOpts(){ saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 loadOpts();
 
@@ -192,9 +193,12 @@ function parseName(base){
 function loadFile(f){
   if(!f) return;
   if(S.url) URL.revokeObjectURL(S.url);
-  S.url = URL.createObjectURL(f); S.region = null; S.fileName = f.name; vid.src = S.url;
+  S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.fileName = f.name; S.keepMeta = false; vid.src = S.url;
   var pn = parseName(f.name.replace(/\.[^.]+$/, ''));
   $('title').value = pn.title; $('artist').value = pn.artist;
+  /* 영상 파일도 이 기기에 기억해 다시 열면 그대로 (너무 크면 건너뜀) */
+  if(f.size <= 600 * 1048576) kvPut('video', { blob: f, name: f.name, at: Date.now() }); else kvPut('video', null);
+  saveLast();
   $('info').textContent = '영상을 읽는 중…'; $('go').disabled = true;
 }
 $('vf').addEventListener('change', function(){ loadFile(this.files[0]); });
@@ -206,8 +210,8 @@ vid.addEventListener('loadedmetadata', function(){
   if(!S.vw){ $('info').textContent = '이 파일에는 그림이 없어요(소리만 있는 파일). 영상 파일을 넣어 주세요.'; return; }
   pv.width = Math.min(960, S.vw); pv.height = Math.round(pv.width * S.vh / S.vw);
   var d = vid.duration, mm = Math.floor(d / 60), ss = Math.round(d % 60);
-  $('info').textContent = '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초 — 이제 아래 [악보 만들기]를 누르세요.';
-  $('go').disabled = false; setSt('준비됐어요. [악보 만들기]를 누르세요.', 0);
+  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.systems.length ? ' — 다시 만들려면 [악보 만들기]를 누르세요.' : ' — 이제 아래 [악보 만들기]를 누르세요.');
+  $('go').disabled = false; if(!S.systems.length) setSt('준비됐어요. [악보 만들기]를 누르세요.', 0);
   drawPreview();
 });
 vid.addEventListener('error', function(){ $('info').textContent = '이 영상은 브라우저가 열지 못해요. mp4(H.264)나 webm 으로 받은 파일인지 확인해 주세요.'; setSt('영상을 열지 못했어요.', 0); });
@@ -260,8 +264,8 @@ pv.addEventListener('pointermove', function(e){
   S.region = { x: Math.round(x), y: Math.round(y), w: Math.round(Math.min(S.vw - x, Math.abs(p.x - drag.x))), h: Math.round(Math.min(S.vh - y, Math.abs(p.y - drag.y))) };
   paintPreview();
 });
-pv.addEventListener('pointerup', function(){ drag = null; if(S.region && (S.region.w < 60 || S.region.h < 40)) S.region = null; paintPreview(); });
-$('regAuto').addEventListener('click', function(){ S.region = null; paintPreview(); });
+pv.addEventListener('pointerup', function(){ drag = null; if(S.region && (S.region.w < 60 || S.region.h < 40)) S.region = null; paintPreview(); saveLast(); });
+$('regAuto').addEventListener('click', function(){ S.region = null; paintPreview(); saveLast(); });
 $('pvT').addEventListener('input', function(){ drawPreview(); });
 $('regionBox').addEventListener('toggle', function(){ if(this.open) drawPreview(); });
 
@@ -458,8 +462,8 @@ async function rebuild(){
 ['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy) rebuild(); }); }); });
 ['mode'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', saveOpts); }); });
 $('perLine').addEventListener('change', saveOpts);
-$('swapTA').addEventListener('click', function(){ var t = $('title').value; $('title').value = $('artist').value; $('artist').value = t; if(!S.busy && S.systems.length){ rebuild(); saveLast(); } });
-var tT = null; ['title','artist'].forEach(function(id){ $(id).addEventListener('input', function(){ clearTimeout(tT); tT = setTimeout(function(){ if(!S.busy && S.systems.length){ rebuild(); saveLast(); } }, 500); }); });
+$('swapTA').addEventListener('click', function(){ var t = $('title').value; $('title').value = $('artist').value; $('artist').value = t; saveLast(); if(!S.busy && S.systems.length) rebuild(); });
+var tT = null; ['title','artist'].forEach(function(id){ $(id).addEventListener('input', function(){ clearTimeout(tT); saveLast(); tT = setTimeout(function(){ if(!S.busy && S.systems.length) rebuild(); }, 500); }); });
 
 /* ───── 저장 ───── */
 async function saveFile(name, bytes, mime){
@@ -513,28 +517,59 @@ $('gp').addEventListener('click', async function(){
   this.disabled = false;
 });
 
-/* ───── 마지막 결과 기억 (이 기기): 다시 열면 영상을 다시 넣지 않아도 그대로 ───── */
+/* ───── 작업 기억: 제목·가수·모든 옵션·악보 자리·찾은 줄(뺀 줄 포함)·결과, 그리고 넣었던 영상 파일까지 ─────
+   바뀔 때마다 저장하고, 다시 열면 그 순간 그대로 되살린다.
+   공용 resume.js(이 기기 + claude.ai 안에서는 주인 클라우드)에 악보 줄과 설정을, 영상 파일은 크기가 커서 이 기기에만 둔다. */
 function db(){ return new Promise(function(res, rej){ var rq = indexedDB.open('capture7', 1); rq.onupgradeneeded = function(){ rq.result.createObjectStore('kv'); }; rq.onsuccess = function(){ res(rq.result); }; rq.onerror = function(){ rej(rq.error); }; }); }
-async function saveLast(){
+function kvPut(k, v){ return db().then(function(d){ return new Promise(function(res){ var tx = d.transaction('kv', 'readwrite'); if(v == null) tx.objectStore('kv').delete(k); else tx.objectStore('kv').put(v, k); tx.oncomplete = function(){ d.close(); res(true); }; tx.onerror = tx.onabort = function(){ d.close(); res(false); }; }); }).catch(function(){ return false; }); }
+function kvGet(k){ return db().then(function(d){ return new Promise(function(res){ var rq = d.transaction('kv').objectStore('kv').get(k); rq.onsuccess = function(){ d.close(); res(rq.result || null); }; rq.onerror = function(){ d.close(); res(null); }; }); }).catch(function(){ return null; }); }
+function optsNow(){ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
+function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }
+var saveT = null, saveBusy = false, saveAgain = false, restoring = true;
+function saveLast(){ if(restoring) return; clearTimeout(saveT); saveT = setTimeout(doSave, 400); }
+async function doSave(){
+  if(saveBusy){ saveAgain = true; return; }
+  saveBusy = true;
   try{
-    var list = []; for(var i = 0; i < S.systems.length; i++){ var s = S.systems[i]; list.push({ png: await new Promise(function(r){ s.src.toBlob(r, 'image/png'); }), g: s.g, on: s.on, flow: s.flow }); }
-    var d = await db(), tx = d.transaction('kv', 'readwrite'); tx.objectStore('kv').put({ systems: list, title: $('title').value, artist: $('artist').value, file: S.fileName, at: Date.now() }, 'last'); tx.oncomplete = function(){ d.close(); };
-  }catch(e){}
+    var files = [], sys = [];
+    for(var i = 0; i < S.systems.length; i++){
+      var s = S.systems[i]; if(!s.png) s.png = await new Promise(function(r){ s.src.toBlob(r, 'image/png'); });
+      files.push({ name: 'sys' + i + '.png', type: 'image/png', blob: s.png }); sys.push({ g: s.g, on: s.on, flow: s.flow });
+    }
+    var meta = { v: 1, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files });
+    else await kvPut('last', { meta: meta, files: files });
+  }catch(e){ console.warn('작업 기억 실패', e); }
+  saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); }
 }
 async function restoreLast(){
   try{
-    var d = await db(), v = await new Promise(function(res, rej){ var rq = d.transaction('kv').objectStore('kv').get('last'); rq.onsuccess = function(){ res(rq.result); }; rq.onerror = function(){ rej(rq.error); }; }); d.close();
-    if(!v || !v.systems || !v.systems.length || S.systems.length) return;
-    for(var i = 0; i < v.systems.length; i++){
-      var it = v.systems[i], bm = await createImageBitmap(it.png), c = mk(bm.width, bm.height); c.getContext('2d').drawImage(bm, 0, 0);
-      S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow });
+    var v = window.SoohoResume ? await SoohoResume.load('capture7') : await kvGet('last');
+    if(v && v.meta && !S.vw && !S.systems.length){
+      var m = v.meta; applyOpts(m.opts);
+      $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
+      var fl = v.files || [];
+      for(var i = 0; i < (m.sys || []).length && i < fl.length; i++){
+        var f = fl[i].blob || fl[i], bm = await createImageBitmap(f), c = mk(bm.width, bm.height); c.getContext('2d').drawImage(bm, 0, 0);
+        S.systems.push({ src: c, png: f, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
+      }
+      if(S.systems.length){
+        $('result').textContent = '지난번 작업을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + ').';
+        renderSysList(); await rebuild();
+      }
     }
-    $('title').value = v.title || ''; $('artist').value = v.artist || ''; S.fileName = v.file || '';
-    $('result').textContent = '지난번에 만든 악보를 다시 열었어요 (' + new Date(v.at).toLocaleString('ko-KR') + '). 영상을 다시 넣지 않아도 저장할 수 있어요.';
-    renderSysList(); await rebuild();
-  }catch(e){}
+    /* 넣었던 영상 파일 (이 기기에만 기억) */
+    var vf = await kvGet('video');
+    if(vf && vf.blob && !S.vw){
+      S.keepMeta = true; S.url = URL.createObjectURL(vf.blob); S.fileName = vf.name || S.fileName; vid.src = S.url;
+      $('info').textContent = '지난번 영상 「' + (vf.name || '') + '」을 다시 여는 중…';
+    }
+  }catch(e){ console.warn('작업 되살리기 실패', e); }
+  restoring = false;
 }
 restoreLast();
+if(window.SoohoResume && SoohoResume.settings) try{ SoohoResume.settings('capture7', ['cap7.']); }catch(e){}
+window.addEventListener('pagehide', function(){ if(!restoring){ clearTimeout(saveT); doSave(); } });
 window.__cap7 = S;
 })();
 </script>

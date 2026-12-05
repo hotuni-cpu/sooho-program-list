@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 01:38">
+<meta name="sooho-upgrade" content="2026-12-06 01:46">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -139,6 +139,7 @@
       <label class="ck"><input type="checkbox" id="clean" checked> 바탕은 희게, 글씨는 진하게</label>
       <label class="ck">한 줄 높이 <select id="gapSel"><option value="0.6">좁게</option><option value="1" selected>보통</option><option value="1.6">넓게</option></select></label>
     </div>
+    <div id="readBox" class="note" hidden>가사·계이름 「인공지능」은 아직 이 악보를 읽지 않았습니다(지금은 캡처 그대로 보여 드려요). 읽는 데 시간이 걸리니 필요할 때 누르세요. <button id="readBtn" type="button">🔎 인공지능으로 읽기 시작</button></div>
     <div class="muted">제목·가수는 영상에 있던 글씨를 지우고 깨끗한 글씨로 새로 적습니다. 「인공지능」은 1번 프로그램과 같은 공용 악보 인식 엔진을 씁니다. 이 칸들은 악보를 만든 뒤에 바꿔도 바로 다시 그려집니다.</div>
   </div>
 
@@ -304,7 +305,7 @@ $('go').addEventListener('click', async function(){
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번 칸에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ $('regionBox').open = true; setTimeout(function(){ if(!S.busy) drawPreview(); }, 300); }
     if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번 칸에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; paintPreview(); }
-    else { renderSysList(); await rebuild(); saveLast(); }
+    else { renderSysList(); await rebuild(true); saveLast(); }
   }catch(err){
     setSt(S.abort ? '중지했어요.' : '오류: ' + (err && err.message || err), 0); console.error(err);
   }
@@ -486,17 +487,26 @@ function layout(o){
   return pages.map(function(p){ return p.c; });
 }
 var rebuildN = 0;
-async function rebuild(){
+/* allowRead: 공용 인식 엔진(가사·계이름 읽기)을 돌려도 되는가 — 사용자가 직접 시킨 때만(악보 만들기·가사/계이름 옵션 바꿈·[읽기] 단추).
+   다시 열었을 때나 다른 칸을 바꿨을 때는 저절로 읽지 않는다: 읽어 둔 것이 있으면 그것을 쓰고, 없으면 캡처 그대로 보여 주고 단추로 묻는다. */
+async function rebuild(allowRead){
   if(!S.systems.length) return;
   if(!S.lines){ setSt('악보를 이어 붙이는 중…', 80); await new Promise(function(r){ setTimeout(r, 30); }); try{ doStitch(); }catch(err){ console.error(err); S.lines = S.systems.filter(function(x){ return x.on; }).map(function(x){ return { src: x.src, g: x.g, flow: x.flow }; }); $('stitchInfo').textContent = '이어 붙이기를 하지 못해 캡처한 그대로 씁니다: ' + (err && err.message || err); }
     if(S.pendingRi){ S.pendingRi.forEach(function(v, k){ if(S.lines[k]) S.lines[k].ri = v; }); S.pendingRi = null; } }
   var my = ++rebuildN, o = { showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: radio('lyric'), solfa: radio('solfa'), clean: $('clean').checked, gap: +$('gapSel').value || 1 };
   var note = '';
-  if(o.lyric !== 'cap' || o.solfa === 'ai'){
-    try{ setSt('악보를 읽는 중 (공용 인식 엔진)…', 82); await ensureRec(); }
-    catch(err){ note = ' (인식 엔진을 쓰지 못해 가사·계이름은 캡처 그대로예요: ' + (err && err.message || err) + ')'; S.rec = null; }
-    if(my !== rebuildN) return;
+  var wantAI = o.lyric !== 'cap' || o.solfa === 'ai', needRead = false;
+  if(wantAI){
+    var key = (S.lines || []).map(function(x){ return x.src.width + 'x' + x.src.height; }).join(',') + '|' + $('title').value.trim();
+    var have = S.rec && (S.recKey === key || S.recKey.split('|')[0] === key.split('|')[0]);       // 제목만 바뀐 것은 다시 읽지 않음
+    if(have) S.recKey = key;
+    else if(allowRead){
+      try{ setSt('악보를 읽는 중 (공용 인식 엔진)…', 82); await ensureRec(); }
+      catch(err){ note = ' (인식 엔진을 쓰지 못해 가사·계이름은 캡처 그대로예요: ' + (err && err.message || err) + ')'; S.rec = null; }
+      if(my !== rebuildN) return;
+    } else { S.rec = null; needRead = true; }
   }
+  $('readBox').hidden = !needRead;
   setSt('쪽을 그리는 중…', 96);
   S.pages = layout(o);
   var box = $('pages'); box.innerHTML = ''; S.pages.forEach(function(c){ box.appendChild(c); });
@@ -504,10 +514,11 @@ async function rebuild(){
   var n = S.lines.length, extra = S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '';
   if(S.rec && o.lyric === 'ai'){ var read = 0, all = 0; S.rec.models.forEach(function(m){ lyricBoxes(m).forEach(function(t){ all++; if(tokens(t.value).length) read++; }); }); extra += ' · 가사 ' + read + '/' + all + '곳을 새로 적음'; }
   if(S.rec && o.solfa === 'ai'){ extra += ' · 계이름 ' + S.rec.marks.reduce(function(a, l){ return a + l.length; }, 0) + '개'; }
-  setSt('다 됐어요: 악보 ' + n + '줄 · ' + S.pages.length + '쪽' + extra + note, 100, true);
+  setSt('다 됐어요: 악보 ' + n + '줄 · ' + S.pages.length + '쪽' + extra + note + (needRead ? ' · 가사·계이름은 아직 읽지 않음(캡처 그대로)' : ''), 100, true);
 }
 ['showTitle','showArtist','clean','gapSel'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy) rebuild(); }); });
-['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy) rebuild(); }); }); });
+['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy) rebuild(true); }); }); });
+$('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); });
 ['mode'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', saveOpts); }); });
 $('perLine').addEventListener('change', function(){ saveOpts(); if(!S.busy && S.systems.length){ S.lines = null; S.rec = null; S.recKey = ''; rebuild(); } });
 Array.prototype.forEach.call(document.querySelectorAll('input[name="stitch"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.systems.length){ S.lines = null; S.rec = null; S.recKey = ''; rebuild(); } }); });

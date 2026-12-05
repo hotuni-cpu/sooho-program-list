@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 00:58">
+<meta name="sooho-upgrade" content="2026-12-06 01:02">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -114,8 +114,8 @@
   </div>
 
   <div class="card">
-    <h2>4 악보 만들기</h2>
-    <div class="row"><button id="go" class="main" type="button" disabled>🎼 악보 만들기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button></div>
+    <h2>4 악보 캡처하기</h2>
+    <div class="row"><button id="go" class="main" type="button" disabled>🎼 악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button></div>
     <div id="result" class="muted"></div>
     <div class="save">
       <button id="pdf" type="button" disabled>📄 PDF 받기</button>
@@ -210,8 +210,8 @@ vid.addEventListener('loadedmetadata', function(){
   if(!S.vw){ $('info').textContent = '이 파일에는 그림이 없어요(소리만 있는 파일). 영상 파일을 넣어 주세요.'; return; }
   pv.width = Math.min(960, S.vw); pv.height = Math.round(pv.width * S.vh / S.vw);
   var d = vid.duration, mm = Math.floor(d / 60), ss = Math.round(d % 60);
-  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.systems.length ? ' — 다시 만들려면 [악보 만들기]를 누르세요.' : ' — 이제 아래 [악보 만들기]를 누르세요.');
-  $('go').disabled = false; if(!S.systems.length) setSt('준비됐어요. [악보 만들기]를 누르세요.', 0);
+  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.systems.length ? ' — 다시 만들려면 [악보 캡처하기]를 누르세요.' : ' — 이제 아래 [악보 캡처하기]를 누르세요.');
+  $('go').disabled = false; if(!S.systems.length) setSt('준비됐어요. [악보 캡처하기]를 누르세요.', 0);
   drawPreview();
 });
 vid.addEventListener('error', function(){ $('info').textContent = '이 영상은 브라우저가 열지 못해요. mp4(H.264)나 webm 으로 받은 파일인지 확인해 주세요.'; setSt('영상을 열지 못했어요.', 0); });
@@ -278,7 +278,7 @@ $('go').addEventListener('click', async function(){
   T0 = Date.now();
   try{
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
-    S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null;
+    S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.jpgQ = 0;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow }; });
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
@@ -531,13 +531,17 @@ async function doSave(){
   if(saveBusy){ saveAgain = true; return; }
   saveBusy = true;
   try{
-    var files = [], sys = [];
-    for(var i = 0; i < S.systems.length; i++){
-      var s = S.systems[i]; if(!s.png) s.png = await new Promise(function(r){ s.src.toBlob(r, 'image/png'); });
-      files.push({ name: 'sys' + i + '.png', type: 'image/png', blob: s.png }); sys.push({ g: s.g, on: s.on, flow: s.flow });
+    /* 찾은 줄 그림: 클라우드에 올릴 수 있는 크기(약 9MB) 안에 들도록 — PNG 로 넘치면 JPEG 로 줄여서 저장 (다시 열 때 다시 캡처하지 않게) */
+    var files = [], sys = [], total = 0, i, s, LIMIT = 9 * 1048576;
+    for(i = 0; i < S.systems.length; i++){ s = S.systems[i]; if(!s.png) s.png = await new Promise(function(r){ s.src.toBlob(r, 'image/png'); }); total += s.png.size; sys.push({ g: s.g, on: s.on, flow: s.flow }); }
+    var qs = [0.9, 0.8, 0.65, 0.5], qi = 0, blobs = S.systems.map(function(x){ return x.png; }), type = 'image/png';
+    while(total > LIMIT && qi < qs.length){
+      if(S.jpgQ !== qs[qi] || !S.systems.every(function(x){ return x.jpg; })){ for(i = 0; i < S.systems.length; i++){ s = S.systems[i]; s.jpg = await new Promise(function(r){ s.src.toBlob(r, 'image/jpeg', qs[qi]); }); } S.jpgQ = qs[qi]; }
+      blobs = S.systems.map(function(x){ return x.jpg; }); type = 'image/jpeg'; total = blobs.reduce(function(a, b){ return a + b.size; }, 0); qi++;
     }
+    blobs.forEach(function(b, k){ files.push({ name: 'sys' + k + (type === 'image/png' ? '.png' : '.jpg'), type: type, blob: b }); });
     var meta = { v: 1, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
-    if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files });
+    if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
   }catch(e){ console.warn('작업 기억 실패', e); }
   saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); }

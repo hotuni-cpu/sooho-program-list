@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 18:39">
+  <meta name="sooho-upgrade" content="2026-12-05 18:48">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -648,7 +648,11 @@ html, body { touch-action: manipulation; }
 .app.hl-none .docov .hlcnt { display: none; }
 /* 합주 때 초록 커서 (2026-12-05 수호: 「커서 모드도 초록색 모드로 해서 고정, 첫 박은 마디가 빨간색·초록색 3번 깜빡이는 거야, 커서는 빨간색, 깜빡이는 시간은 0.1초」)
    합주를 켜면 이 모드로 고정되고, 끄면 원래 커서로 돌아간다 */
-.cur-btn[data-mode="green"] { background: #2e7d32; border-color: #1b5e20; color: #fff; box-shadow: 0 0 6px rgb(46 125 50 / 55%); }
+.cur-btn[data-mode="green"], .cur-btn[data-mode="green0"] { background: #2e7d32; border-color: #1b5e20; color: #fff; box-shadow: 0 0 6px rgb(46 125 50 / 55%); }
+/* 2026-12-05 18:46 수호: 「커서 버튼에 초록색에 세로로 빨간 줄 그어 주고, 빨간 줄 없는 초록과 빨간 줄 있는 초록이 있고, 빨간 줄 없는 초록 버튼은 따라가는 빨간 줄을 꺼」 */
+.cur-btn[data-mode="green"] svg path { stroke: #ff1744; stroke-width: 3.4; }
+.cur-btn[data-mode="green0"] svg path { display: none; }
+.app.hl-green.hl-noline #ovl .curbeat, .app.hl-green.hl-noline #ovl .curbeat.idle, .app.hl-green.hl-noline .docov .beat { display: none !important; }
 /* 2026-12-05 18:26 수호: 「마디에 빨간색 0.1초 다시 흰색, 2번째 박에서 초록색 0.1초 다시 하얀색, 3·4박은 초록색 다시 흰색」 → 마디 칠은 평소 없음(흰색), 박마다 0.1초만 */
 .app.hl-green #ovl .curbar, .app.hl-green .docov .hl { background: transparent !important; }
 .app.hl-green.ens-grn #ovl .curbar, .app.hl-green.ens-grn .docov .hl { background: rgb(0 200 83 / 40%) !important; }
@@ -2922,7 +2926,7 @@ const GPV_BOOST = (() => {
      - 플래시: 뒤 카메라를 열어 손전등만 켰다 끈다(사진은 안 찍음). 웹에서는 밝기 단계를 정할 수 없어서(안드로이드 앱만 가능)
        「중간 밝기」는 더 짧게 켜서 덜 밝아 보이게 한다: 첫 박 0.08초, 나머지 0.03초. 켜지는 데 걸리는 시간(약 0.06초)만큼 미리 켠다.
        플래시가 없는 기기(태블릿·PC·아이폰)·카메라가 막힌 곳(Claude 앱 안)은 조용히 건너뜀.
-     - 마디 깜빡임: 마디 칠은 평소 흰색, 첫 박에 빨강, 2·3·4박에 초록 — 박의 시계 시각부터 0.07초 */
+     - 마디 깜빡임: 마디 칠은 평소 흰색, 첫 박에 빨강, 2·3·4박에 초록 — 박의 시계 시각부터 0.1초 */
   const TORCH = { track: null, ok: false, busy: false, lead: 60, gen: 0 };
   async function torchInit() {
     if (TORCH.track || TORCH.busy) return; TORCH.busy = true; const g = ++TORCH.gen;
@@ -2955,7 +2959,7 @@ const GPV_BOOST = (() => {
     const x = beatOf(tick);
     if (x) { const msNow = CLK.ms0 + (now - CLK.wall0) * spd(), el = (msNow - clockTickToMs(map, x.bs)) / Math.max(0.05, spd());
       // 0.03초 (18:30 수호: 「깜빡이는 시간을 0.03초로」). 화면 그림 한 장이 0.03초보다 긴 느린 기기에서 통째로 건너뛰지 않게, 그 박을 아직 못 보였으면 0.1초 안에서 한 장은 보여 줌
-      const on = el >= 0 && (el < 70 || (ENS.shownKey !== x.key && el < 140));   // 0.07초 (18:38 수호: 「0.07초로 깜빡이는 시간을 정해 줘」)
+      const on = el >= 0 && (el < 100 || (ENS.shownKey !== x.key && el < 170));   // 0.1초 (18:47 수호: 「깜빡이는 시간은 0.1초로 하자」)
       if (on) ENS.shownKey = x.key;
       ensBarColor(on ? (x.b === 0 ? 'R' : 'G') : 'W'); }
     if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead - CLK.wall0) * spd())); if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key; if (fresh) torchPulse(y.b === 0); } }
@@ -13026,27 +13030,31 @@ const GPV_BOOST = (() => {
     const HL_ORDER = ['yellow', 'orange', 'red', 'pink', 'none'];
     const HL_TEXT = { yellow: '커서: 노란 마디만 (선 없음)', orange: '커서: 노란 마디 + 빨간 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
     const setHl = (mode, temp) => {
-      if (HL_ORDER.indexOf(mode) < 0 && !(temp && mode === 'green')) mode = 'yellow';
+      if (HL_ORDER.indexOf(mode) < 0 && !(temp && (mode === 'green' || mode === 'green0'))) mode = 'yellow';
       hlBtn.dataset.mode = mode;
       hlBtn.setAttribute('aria-pressed', String(mode === 'yellow' || mode === 'orange'));
       hlBtn.setAttribute('aria-label', HL_TEXT[mode]);
-      el.app.classList.toggle('no-hl', mode !== 'yellow' && mode !== 'orange' && mode !== 'green');
       el.app.classList.toggle('hl-yellow', mode === 'yellow');
       el.app.classList.toggle('hl-orange', mode === 'orange');
       el.app.classList.toggle('hl-pink', mode === 'pink');
       el.app.classList.toggle('hl-none', mode === 'none');
-      el.app.classList.toggle('hl-green', mode === 'green'); if (mode !== 'green') el.app.classList.remove('ens-red', 'ens-grn');
-      if (mode === 'green') hlBtn.setAttribute('aria-pressed', 'true');
+      const gr = mode === 'green' || mode === 'green0';
+      el.app.classList.toggle('no-hl', !(mode === 'yellow' || mode === 'orange' || gr));
+      el.app.classList.toggle('hl-green', gr); el.app.classList.toggle('hl-noline', mode === 'green0'); if (!gr) el.app.classList.remove('ens-red', 'ens-grn');
+      if (gr) { hlBtn.setAttribute('aria-pressed', 'true'); hlBtn.setAttribute('aria-label', mode === 'green' ? '커서: 초록 마디 + 빨간 줄 (합주)' : '커서: 초록 마디, 빨간 줄 없음 (합주)'); }
       if (!temp) try { localStorage.setItem('gpv.hl', mode); } catch (e) { /* ignore */ }   // 합주 때 초록은 기억하지 않음 → 끝나면 원래 커서로
       if (S.mode === 'doc') { if (flReady()) flPlaceHighlight(); } else drawCursor(S.lastTick);
     };
     let hlMode = 'yellow';
     try { const v = localStorage.getItem('gpv.hl'); hlMode = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* ignore */ }
     setHl(hlMode);
-    S.hlEns = on => { if (on) setHl('green', true); else { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } setHl(m, true); } };
+    const ensHlMode = () => { try { return localStorage.getItem('gpv.hlEns') === 'green0' ? 'green0' : 'green'; } catch (e) { return 'green'; } };
+    S.hlEns = on => { if (on) setHl(ensHlMode(), true); else { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } setHl(m, true); } };
     VIEW_SYNC.push(() => { if (ENS.on) return; let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
     hlBtn.addEventListener('click', () => {
-      if (ENS.on) { toast('합주 중에는 초록 커서로 고정돼요 — 합주를 끄면 원래 커서로 돌아가요', 2200); return; }
+      if (ENS.on) {   // 합주 중: 초록 + 빨간 줄 ↔ 초록만(따라가는 빨간 줄 끔). 고른 것은 다음 합주에도 (원래 커서와 따로 기억)
+        const m = hlBtn.dataset.mode === 'green' ? 'green0' : 'green'; setHl(m, true); try { localStorage.setItem('gpv.hlEns', m); } catch (e) { /* 무시 */ }
+        toast(m === 'green' ? '합주 커서: 초록 마디 + 빨간 줄' : '합주 커서: 초록 마디만 (빨간 줄 끔)', 1400); return; }
       const next = HL_ORDER[(HL_ORDER.indexOf(hlBtn.dataset.mode) + 1) % HL_ORDER.length];
       setHl(next);
       toast(HL_TEXT[next], 1200);

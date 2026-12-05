@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 20:15">
+  <meta name="sooho-upgrade" content="2026-12-05 20:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1478,7 +1478,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <form id="shLock" hidden style="display:flex;flex-direction:column;gap:8px"><b>🔒 암호를 넣어 주세요</b><div style="display:flex;gap:8px"><input id="shPw" type="password" inputmode="numeric" autocomplete="off" placeholder="암호" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">확인</button></div><div class="gd-msg err" id="shPwMsg"></div></form>
     <div id="shBody" style="display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="shBack" type="button" hidden>◀ 위로</button><b id="shWhere" style="flex:1;min-width:120px">📂 공유 악보</b></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="shNewFolder" type="button">📁 새 폴더</button><button class="btn primary" id="shUpload" type="button" title="지금 보는 악보를 이 폴더에 올려요 (악보·음원·악기별 음원·싱크·옵션 함께)">⬆ 올리기</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="shNewFolder" type="button">📁 새 폴더</button><button class="btn primary" id="shUpload" type="button" title="지금 보는 악보를 이 폴더에 올려요 (악보·음원·악기별 음원·싱크·옵션 함께)">⬆ 올리기</button><button class="btn" id="shSecret" type="button" hidden title="관리자만 보는 「🔒 관리자 전용」 폴더에 올려요 (밴드원 목록에는 안 보여요)">🔒 비밀 올리기</button></div>
     <form id="shFolderForm" hidden style="display:flex;gap:8px"><input id="shFolderName" type="text" maxlength="60" placeholder="새 폴더 이름" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">만들기</button><button class="btn" type="button" id="shFolderCancel">취소</button></form>
     <form id="shUpForm" hidden style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;color:var(--ink-2)">올릴 파일 이름 (바꿀 수 있어요)</span><div style="display:flex;gap:6px;align-items:center"><input id="shUpName" type="text" maxlength="120" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><span>.gp</span></div><div style="display:flex;gap:8px"><button class="btn primary" type="submit">⬆ 올리기</button><button class="btn" type="button" id="shUpCancel">취소</button></div></form>
     <div class="gd-msg" id="sharedMsg" role="status"></div>
@@ -15319,7 +15319,13 @@ window.gpvOpts = {
      암호는 프로그램(공개 저장소)에 적지 않고 공유 서버(Cloudflare 비밀 변수 VIEW_KEY·ADMIN_KEY)가 확인한다.
      프로그램을 켤 때마다 한 번 묻는다. 관리자 암호는 이 창의 메모리에만 둔다 */
   var unlocked = false, admin = '';
-  function lockUI() { $('shLock').hidden = unlocked; $('shBody').hidden = !unlocked; if (!unlocked) { $('shPw').value = ''; $('shPwMsg').textContent = ''; setTimeout(function () { try { $('shPw').focus(); } catch (e) { /* 무시 */ } }, 50); } }
+  /* 🔒 비밀 올리기 (2026-12-05 수호: 「비밀 올리기 버튼 만들어 줘, 관리자만 볼 수 있는 파일을 올리게」) — 관리자 암호로 연 기기에만 단추가 보이고,
+     「🔒 관리자 전용」 폴더(없으면 만듦)에 올린다. 이름이 🔒 로 시작하는 폴더와 그 안의 것은 관리자가 아니면 목록에서 빠진다.
+     (파일 자체는 암호화하지 않음 — 프로그램 목록에서만 숨김. GitHub 릴리스 페이지를 직접 뒤지면 파일 이름은 보일 수 있음) */
+  var SECRET_TITLE = '🔒 관리자 전용', upSecret = false;
+  function secretIds(all) { var ids = {}, ch = true; all.forEach(function (x) { if (x.kind === 'folder' && /^🔒/.test(String(x.title || '').trim())) ids[x.id] = 1; });
+    while (ch) { ch = false; all.forEach(function (x) { if (!ids[x.id] && x.folder && ids[x.folder]) { ids[x.id] = 1; ch = true; } }); } return ids; }
+  function lockUI() { $('shSecret').hidden = !admin; $('shLock').hidden = unlocked; $('shBody').hidden = !unlocked; if (!unlocked) { $('shPw').value = ''; $('shPwMsg').textContent = ''; setTimeout(function () { try { $('shPw').focus(); } catch (e) { /* 무시 */ } }, 50); } }
   function show(on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { lockUI(); if (unlocked && !loaded) load(); } }
   function fmtAt(at) { return at ? new Date(at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   function load() {
@@ -15334,7 +15340,7 @@ window.gpvOpts = {
           metaCache[it.id + '|' + it.at] = x; return Object.assign({}, it, x);
         });
       }));
-    }).then(function (all) { items = all || []; render(); })
+    }).then(function (all) { items = all || []; if (!admin) { var sx = secretIds(items); items = items.filter(function (x) { return !sx[x.id]; }); } render(); })
       .catch(function (er) { loaded = false; say(er && er.shConn ? er.message : '목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.', true); });
   }
   // 음원 미리 듣기. Claude 안(커넥터로 주고받을 때)은 주소로 바로 못 들으므로 「▶ 음원 듣기」를 누르면 받아서 튼다
@@ -15470,20 +15476,34 @@ window.gpvOpts = {
     return fetch(HOST() + '/s/' + x.id + '.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
       .then(function (m) { x._m = m; if (m && typeof x.gpName !== 'string') x.gpName = m.gpName || ''; return m; });
   }
+  $('shSecret').addEventListener('click', function () {
+    if (busyUp || !SH() || !admin) return;
+    if (!SH().canUpload()) { say('먼저 기타프로 악보를 열어 주세요. 지금 보는 악보를 올려요.', true); return; }
+    upSecret = true; var fm = $('shUpForm'); fm.hidden = false; $('shFolderForm').hidden = true;
+    var inp = $('shUpName'); inp.value = SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); say('🔒 관리자만 보는 「' + SECRET_TITLE + '」 폴더에 올려요.');
+  });
   $('shUpload').addEventListener('click', function () {
+    upSecret = false;
     if (busyUp || !SH()) return;
     if (!SH().canUpload()) { say('먼저 기타프로 악보를 열어 주세요. 지금 보는 악보를 올려요.', true); return; }
     var fm = $('shUpForm'); fm.hidden = !fm.hidden; $('shFolderForm').hidden = true;
     if (!fm.hidden) { var inp = $('shUpName'); inp.value = SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); }
   });
-  $('shUpCancel').addEventListener('click', function () { $('shUpForm').hidden = true; });
+  $('shUpCancel').addEventListener('click', function () { $('shUpForm').hidden = true; upSecret = false; });
   $('shUpForm').addEventListener('submit', function (e) {
     e.preventDefault();
     if (busyUp || !SH()) return;
     var def = SH().gpName().replace(/\.gp$/i, ''), nm = String($('shUpName').value || '').trim().replace(/\.gp$/i, '').replace(/[\\/:*?"<>|]/g, '_');
     if (!nm) { $('shUpName').focus(); return; }
     $('shUpForm').hidden = true;
-    var renamed = nm !== def;
+    var renamed = nm !== def, secret = upSecret && !!admin; upSecret = false;
+    var stage = ''; var say0 = say; var sayS = function (t, er) { if (!er) stage = t; say0(t, er); };
+    var folderP = Promise.resolve(cur);
+    if (secret) { var sf = items.filter(function (x) { return x.kind === 'folder' && !x.folder && String(x.title || '').trim() === SECRET_TITLE; })[0];
+      folderP = sf ? Promise.resolve(sf.id) : SH().newFolder(SECRET_TITLE, '').then(function (id) { items.push({ id: id, kind: 'folder', title: SECRET_TITLE, folder: '', at: Date.now() }); return id; }); }
+    folderP.then(function (tgt) { upGo(tgt, nm, def, renamed, secret, sayS, function () { return stage; }); }, function (er) { say('🔒 폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
+  });
+  function upGo(cur, nm, def, renamed, secret, say, stageOf) {
     // 2026-12-04 수호: 「파일명이 같으면 수정으로 업데이트」 — 이 폴더에 같은 파일명(.gp)의 곡이 있으면 새로 만들지 않고 그 곡을 새 내용으로 바꾼다
     var title = renamed ? nm : SH().title(), key = SH().nameKey(nm + '.gp'), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === cur; });
     var scores = items.filter(function (x) { return x.kind !== 'folder'; }), hash = '', reuse = null;
@@ -15504,9 +15524,12 @@ window.gpvOpts = {
         metaCache = {}; note = (same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요.') +
           (r.reused ? ' 음원·악기별 음원은 「' + (reuse.from || '같은 곡') + '」에 올린 것과 같아서 새로 올리지 않고 그것을 같이 써요.' : ''); load();
       });
-    }).catch(function (er) { say('올리지 못했어요: ' + ((er && er.message) || er), true); })
+    }).catch(function (er) {   // 어디서 멈췄는지도 보이게 (2026-12-05 수호 화면: 「올리지 못했어요: Cannot read properties of undefined (reading 'find')」)
+      var at = ''; try { var m = /at (\w+)/.exec(String((er && er.stack) || '').split('\n').slice(1).join('\n')); at = m ? m[1] : ''; } catch (e) { /* 무시 */ }
+      try { console.error('공유 올리기', er); } catch (e) { /* 무시 */ }
+      say('올리지 못했어요: ' + ((er && er.message) || er) + (stageOf() ? ' — 「' + stageOf().replace(/…$/, '') + '」 하다가' : '') + (at ? ' [' + at + ']' : ''), true); })
       .then(function () { busyUp = false; $('shUpload').disabled = false; });
-  });
+  }
   btn.addEventListener('click', function () { show(panel.hidden); });
   closeBtn.addEventListener('click', function () { show(false); });
 })();

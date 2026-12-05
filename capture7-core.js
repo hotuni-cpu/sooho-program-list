@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.5.0';
+  var VERSION = '7.5.2';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -600,7 +600,17 @@
   function mergePair(A, B, r) {
     /* A 좌표계: B 는 (r.s, r.dy) 에 놓인다. 겹친 곳의 가운데까지는 A, 그 뒤는 B */
     var top = Math.min(0, r.dy), bot = Math.max(A.h, B.h + r.dy), W = Math.max(A.w, r.s + B.w), H = bot - top, out = newFrame(W, H), y;
+    /* 이음매 자리: 겹친 곳의 가운데 60% 안에서 잉크가 가장 적은 세로줄(음표·숫자 사이의 빈 곳) — 음표 한가운데를 자르면 두 그림의 미세한 차이로 음표가 깨져 보인다 */
     var cutX = r.s + Math.floor(r.ov / 2);
+    (function () {
+      var lo = r.s + Math.floor(r.ov * 0.2), hi = Math.min(A.w - 2, r.s + Math.floor(r.ov * 0.8)), best = 1e9, x, yy, mid = cutX;
+      for (x = lo; x <= hi; x++) {
+        var c = 0;
+        for (yy = 0; yy < A.h; yy++) { if (lum(A.data, (yy * A.w + x) * 4) < INK) c++; if (lum(A.data, (yy * A.w + x + 1) * 4) < INK) c++; }
+        var score = c + Math.abs(x - mid) / Math.max(1, r.ov) * 2;      // 같은 값이면 가운데 쪽
+        if (score < best) { best = score; cutX = x + 1; }
+      }
+    })();
     for (y = 0; y < A.h; y++) out.data.set(A.data.subarray(y * A.w * 4, (y * A.w + Math.min(A.w, cutX)) * 4), ((y - top) * W) * 4);
     var bx = cutX - r.s;
     for (y = 0; y < B.h; y++) out.data.set(B.data.subarray((y * B.w + bx) * 4, (y + 1) * B.w * 4), ((y + r.dy - top) * W + cutX) * 4);
@@ -654,6 +664,19 @@
     return out;
   }
 
+  /* 얼룩 빼기: 캡처한 그림에 남은 옅은 색(마디 강조색이 덜 지워진 누런·푸른 얼룩, 영상 압축으로 생긴 색 번짐)을 없앤다.
+     밝은 화소는 세 색 가운데 가장 밝은 값으로 무채색을 만들고 흰 점(228)을 255 로 올림 — 옅은 색 얼룩은 흰 바탕이 된다.
+     어두운 화소(잉크)는 색이 약하면 회색으로, 색이 뚜렷하면(빨간 표시 등) 그대로 둔다. */
+  function detint(f) {
+    var d = f.data, n = d.length, i;
+    for (i = 0; i < n; i += 4) {
+      var r = d[i], g = d[i + 1], b = d[i + 2], mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+      if (mn > 105) { var v = mx >= 228 ? 255 : Math.round(mx * 255 / 228); d[i] = d[i + 1] = d[i + 2] = v; }
+      else if (mx - mn < 70) { var l = (r * 77 + g * 150 + b * 29) >> 8; d[i] = d[i + 1] = d[i + 2] = l; }
+    }
+    return f;
+  }
+
   /* ───────── 6. 전체 ───────── */
   async function run(src, opt, onP) {
     opt = opt || {};
@@ -661,9 +684,9 @@
     var sv = await survey(src, opt, P(0, 0.12)), res;
     if (sv.mode === 'flow') res = await runFlow(src, sv.region, opt, P(0.12, 1), sv.speed);
     else res = await runPage(src, sv.region, Object.assign({}, opt, { mode: 'page' }), P(0.12, 1));
-    res.systems.forEach(function (s) { delete s._sig; });
+    res.systems.forEach(function (s) { delete s._sig; if (opt.detint !== false) detint(s); });
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

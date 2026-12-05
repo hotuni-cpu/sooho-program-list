@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.60';
+    const b = base(), v = '?v=4.4.61';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.16'))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
@@ -815,5 +815,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.63', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.64', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

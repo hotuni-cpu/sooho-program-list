@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 01:54">
+<meta name="sooho-upgrade" content="2026-12-06 01:58">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -118,8 +118,8 @@
     <div class="muted" id="stitchInfo" style="margin-bottom:8px">화면이 넘어갈 때 앞 화면의 끝 마디와 다음 화면의 첫 마디가 겹쳐 찍힌 영상은, 겹친 만큼 포개어 한 줄로 이은 뒤 마디선에서 다시 줄로 나눕니다.</div>
     <div id="longWrap" hidden>
       <h3 style="font-size:16px;margin:12px 0 6px">길게 이어진 악보 <span class="muted" id="longInfo" style="font-weight:400"></span></h3>
-      <div class="muted" style="margin-bottom:6px">옆으로 밀어서 처음부터 끝까지 확인하세요.</div>
-      <div id="longBox" tabindex="0" aria-label="길게 이어진 악보" style="overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:flex-start"></div>
+      <div class="muted" style="margin-bottom:6px">마우스로 잡고 좌우로 끌거나, 마우스 휠을 위아래로 굴리거나, 아래 스크롤 막대를 움직여 처음부터 끝까지 확인하세요. <button id="longHome" type="button">⏮ 처음</button> <button id="longEnd" type="button">끝 ⏭</button></div>
+      <div id="longBox" tabindex="0" aria-label="길게 이어진 악보" style="overflow-x:scroll;overflow-y:hidden;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:flex-start;cursor:grab;touch-action:pan-x;user-select:none;scrollbar-width:auto"></div>
       <div class="save"><button id="longPdf" type="button">📄 가로로 긴 PDF 받기 (한 줄)</button></div>
       <div id="longMsg" class="muted" role="status" style="margin-top:6px"></div>
       <h3 style="font-size:16px;margin:16px 0 6px">줄로 나눈 악보 <span class="muted" id="lineCount2" style="font-weight:400"></span></h3>
@@ -554,6 +554,22 @@ async function runStitch(quiet){
   $('stitchBtn').disabled = false; if(!quiet) saveLast();
 }
 $('stitchBtn').addEventListener('click', function(){ runStitch(false); });
+/* 길게 이어진 악보 보기: 잡고 끌기 · 마우스 휠(위아래)로 좌우 이동 · 스크롤 막대 · 화살표 키 */
+(function(){
+  var lb = $('longBox'), drag = null;
+  lb.addEventListener('wheel', function(e){
+    if(lb.scrollWidth <= lb.clientWidth) return;
+    var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if(e.deltaMode === 1) d *= 40; else if(e.deltaMode === 2) d *= lb.clientWidth;
+    var before = lb.scrollLeft; lb.scrollLeft += d * 1.5;
+    if(lb.scrollLeft !== before) e.preventDefault();                 // 끝에 닿으면 페이지 스크롤로 넘겨줌
+  }, { passive: false });
+  lb.addEventListener('pointerdown', function(e){ if(e.pointerType === 'touch') return; drag = { x: e.clientX, left: lb.scrollLeft }; lb.setPointerCapture(e.pointerId); lb.style.cursor = 'grabbing'; });
+  lb.addEventListener('pointermove', function(e){ if(drag) lb.scrollLeft = drag.left - (e.clientX - drag.x); });
+  ['pointerup','pointercancel'].forEach(function(n){ lb.addEventListener(n, function(){ drag = null; lb.style.cursor = 'grab'; }); });
+  lb.addEventListener('keydown', function(e){ var st = lb.clientWidth * 0.8; if(e.key === 'ArrowRight'){ lb.scrollLeft += st / 4; e.preventDefault(); } else if(e.key === 'ArrowLeft'){ lb.scrollLeft -= st / 4; e.preventDefault(); } else if(e.key === 'PageDown'){ lb.scrollLeft += st; e.preventDefault(); } else if(e.key === 'PageUp'){ lb.scrollLeft -= st; e.preventDefault(); } else if(e.key === 'Home'){ lb.scrollLeft = 0; e.preventDefault(); } else if(e.key === 'End'){ lb.scrollLeft = lb.scrollWidth; e.preventDefault(); } });
+  $('longHome').addEventListener('click', function(){ lb.scrollLeft = 0; });
+  $('longEnd').addEventListener('click', function(){ lb.scrollLeft = lb.scrollWidth; });
+})();
 $('finishBtn').addEventListener('click', async function(){ if(S.busy || !S.lines) return; this.disabled = true; await rebuild(false); this.disabled = false; saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('longPdf').addEventListener('click', async function(){
   if(!S.longs || !S.longs.length) return; this.disabled = true; $('longMsg').textContent = '긴 PDF를 만드는 중…';

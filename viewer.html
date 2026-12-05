@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 19:42">
+  <meta name="sooho-upgrade" content="2026-12-05 20:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2443,6 +2443,18 @@ const GPV_BOOST = (() => {
       /* 설정을 바꿔 다시 그릴 때(같은 악보, 멈춘 상태)는 보던 자리를 그대로 (2026-12-01 수호: 「타브 숫자 크기 조절하는데 왜 악보가 위로 스크롤 되는 거야?」) */
       try { S.keepFrac = (S.score && S.score === S.lastDrawnScore && !S.playing && el.stage.scrollHeight > 0) ? (S.keepFrac != null ? S.keepFrac : el.stage.scrollTop / el.stage.scrollHeight) : null; } catch (e) { S.keepFrac = null; } });
     api.postRenderFinished.on(onLayoutReady);
+    /* 악보 맨 끝의 「rendered by alphaTab」 글씨 지우기 (2026-12-05 수호가 보낸 그림) — alphaTab 1.8 이 악보 끝에 늘 그 글씨를 붙인다.
+       그 글씨를 그리는 함수(코드 안에 그 글귀가 있는 함수)를 찾아 아무것도 안 그리게(높이도 그대로) 바꾸고 한 번 다시 그린다 */
+    api.postRenderFinished.on(() => { if (window.__gpvNoTag) return; try {
+      const seen = new Set(); let hit = false;
+      const scan = (o, d) => { if (hit || !o || typeof o !== 'object' || seen.has(o) || d > 3) return; seen.add(o);
+        for (let p = Object.getPrototypeOf(o); p && p !== Object.prototype && !hit; p = Object.getPrototypeOf(p))
+          for (const k of Object.getOwnPropertyNames(p)) { let f; try { f = Object.getOwnPropertyDescriptor(p, k).value; } catch (e) { continue; }
+            if (typeof f === 'function' && k !== 'constructor' && /rendered by alphaTab/.test(Function.prototype.toString.call(f))) { p[k] = function (t) { return t; }; hit = true; break; } }
+        if (!hit) for (const k of Object.keys(o)) { try { scan(o[k], d + 1); } catch (e) { /* 무시 */ } if (hit) break; } };
+      scan(api.renderer, 0); window.__gpvNoTag = true;
+      if (hit) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0);
+    } catch (e) { window.__gpvNoTag = true; } });
     api.postRenderFinished.on(() => { try { if (siFindProto()) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); } catch (e) { /* 무시 */ } });
     api.postRenderFinished.on(() => { if (TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO) return; const cnt = () => !!TIE_PROTO + !!TAB_PROTO + !!REST_PROTO + !!TTIE_PROTO + !!TBEAT_PROTO + !!TPRE_PROTO, had = cnt(); if (tieFindProto() && cnt() > had) setTimeout(() => { try { S.api.render(); } catch (e) { /* 무시 */ } }, 0); });
     // Note: api.midiLoaded is not subscribed on purpose. In alphaTab 1.8.4 registering a

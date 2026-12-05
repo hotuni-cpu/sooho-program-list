@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 01:02">
+<meta name="sooho-upgrade" content="2026-12-06 01:18">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -106,8 +106,8 @@
     <div class="row"><span class="l">한 줄</span>
       <select id="perLine" aria-label="한 줄 마디 수"><option value="0" selected>자동 (영상 화면 폭만큼)</option><option value="2">2마디</option><option value="3">3마디</option><option value="4">4마디</option><option value="5">5마디</option><option value="6">6마디</option></select>
       <span class="muted">흐르는 악보를 줄로 자를 때만 씁니다.</span></div>
-    <details id="regionBox"><summary>악보 자리 직접 정하기 (보통은 자동으로 찾습니다)</summary>
-      <div class="muted" style="margin:8px 0">아래 그림에서 악보 부분을 끌어서 네모로 정하세요. 정하지 않으면 자동으로 찾습니다.</div>
+    <details id="regionBox"><summary>악보 자리 보기·직접 정하기 (보통은 자동으로 찾습니다)</summary>
+      <div class="muted" style="margin:8px 0">파란 네모가 자동으로 찾은 악보 자리입니다. 틀렸으면 아래 그림에서 악보 부분만 끌어서 네모로 정한 뒤 [악보 캡처하기]를 다시 누르세요(빨간 네모, 기억됩니다).</div>
       <canvas id="pv" width="800" height="450"></canvas>
       <div class="row"><label class="ck">장면 고르기 <input type="range" id="pvT" min="0" max="1000" value="300" style="width:220px"></label><button id="regAuto" type="button">자동으로 되돌리기</button><span id="regInfo" class="muted"></span></div>
     </details>
@@ -122,6 +122,7 @@
       <button id="gp" type="button" disabled>🎸 기타프로 파일 받기</button>
     </div>
     <div id="saveMsg" class="muted" role="status" style="margin-top:6px"></div>
+    <div id="memo" class="muted" role="status" style="margin-top:6px"></div>
   </div>
 
   <div class="card" id="pagesCard" hidden>
@@ -137,7 +138,7 @@
 </div>
 
 <script src="resume.js?v=1"></script>
-<script src="capture7-core.js?v=7.2.0"></script>
+<script src="capture7-core.js?v=7.3.0"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=57"></script>
 <script src="aihelp.js?v=5"></script>
@@ -278,12 +279,13 @@ $('go').addEventListener('click', async function(){
   T0 = Date.now();
   try{
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
-    S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.jpgQ = 0;
+    S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow }; });
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 3번 칸에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
+    if(r.region && !S.region){ $('regionBox').open = true; setTimeout(function(){ if(!S.busy) drawPreview(); }, 300); }
     if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 3번 칸에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; paintPreview(); }
     else { renderSysList(); await rebuild(); saveLast(); }
   }catch(err){
@@ -531,19 +533,32 @@ async function doSave(){
   if(saveBusy){ saveAgain = true; return; }
   saveBusy = true;
   try{
-    /* 찾은 줄 그림: 클라우드에 올릴 수 있는 크기(약 9MB) 안에 들도록 — PNG 로 넘치면 JPEG 로 줄여서 저장 (다시 열 때 다시 캡처하지 않게) */
-    var files = [], sys = [], total = 0, i, s, LIMIT = 9 * 1048576;
-    for(i = 0; i < S.systems.length; i++){ s = S.systems[i]; if(!s.png) s.png = await new Promise(function(r){ s.src.toBlob(r, 'image/png'); }); total += s.png.size; sys.push({ g: s.g, on: s.on, flow: s.flow }); }
-    var qs = [0.9, 0.8, 0.65, 0.5], qi = 0, blobs = S.systems.map(function(x){ return x.png; }), type = 'image/png';
-    while(total > LIMIT && qi < qs.length){
-      if(S.jpgQ !== qs[qi] || !S.systems.every(function(x){ return x.jpg; })){ for(i = 0; i < S.systems.length; i++){ s = S.systems[i]; s.jpg = await new Promise(function(r){ s.src.toBlob(r, 'image/jpeg', qs[qi]); }); } S.jpgQ = qs[qi]; }
-      blobs = S.systems.map(function(x){ return x.jpg; }); type = 'image/jpeg'; total = blobs.reduce(function(a, b){ return a + b.size; }, 0); qi++;
+    /* 캡처한 줄 그림을 큰 그림 몇 장(세로로 이어 붙인 JPEG)으로 묶어 저장한다 — 파일 수가 적어 빨리·한꺼번에 올라가고,
+       클라우드 한도(약 9MB) 안에 들도록 화질을 낮춰 가며 맞춘다. 줄이 바뀌지 않았으면 다시 만들지 않는다. */
+    var files = [], sys = [], i, s2, LIMIT = 9 * 1048576, sig = S.systems.map(function(x){ return x.src.width + 'x' + x.src.height; }).join(',') + '#' + (S.capId || 0);
+    if(!S.pack || S.pack.sig !== sig){
+      var sheets = [], cur = null, MAXH = 14000;
+      S.systems.forEach(function(x){
+        if(!cur || cur.h + x.src.height > MAXH){ cur = { w: 0, h: 0, items: [] }; sheets.push(cur); }
+        cur.items.push({ s: x, y: cur.h }); cur.h += x.src.height; cur.w = Math.max(cur.w, x.src.width);
+      });
+      var qs = [0.9, 0.8, 0.65, 0.5, 0.35], qi = 0, blobs = [], total = 0;
+      var cvs = sheets.map(function(sh){ var c = mk(Math.max(1, sh.w), Math.max(1, sh.h)), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); sh.items.forEach(function(it){ x.drawImage(it.s.src, 0, it.y); }); return c; });
+      do {
+        blobs = []; total = 0;
+        for(i = 0; i < cvs.length; i++){ var bl = await new Promise(function(r){ cvs[i].toBlob(r, 'image/jpeg', qs[qi]); }); blobs.push(bl); total += bl.size; }
+        qi++;
+      } while(total > LIMIT && qi < qs.length);
+      var pos = []; sheets.forEach(function(sh, si){ sh.items.forEach(function(it){ pos.push({ sp: si, y: it.y, w: it.s.src.width, h: it.s.src.height }); }); });
+      S.pack = { sig: sig, blobs: blobs, pos: pos };
     }
-    blobs.forEach(function(b, k){ files.push({ name: 'sys' + k + (type === 'image/png' ? '.png' : '.jpg'), type: type, blob: b }); });
+    S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + '.jpg', type: 'image/jpeg', blob: bl }); });
+    for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h }); }
     var meta = { v: 1, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
-  }catch(e){ console.warn('작업 기억 실패', e); }
+    if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
+  }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); }
   saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); }
 }
 async function restoreLast(){
@@ -552,11 +567,19 @@ async function restoreLast(){
     if(v && v.meta && !S.vw && !S.systems.length){
       var m = v.meta; applyOpts(m.opts);
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
-      var fl = v.files || [];
-      for(var i = 0; i < (m.sys || []).length && i < fl.length; i++){
-        var f = fl[i].blob || fl[i], bm = await createImageBitmap(f), c = mk(bm.width, bm.height); c.getContext('2d').drawImage(bm, 0, 0);
-        S.systems.push({ src: c, png: f, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
+      var fl = v.files || [], bms = [];
+      if((m.sys || []).length && m.sys[0].sp != null){
+        for(var q = 0; q < fl.length; q++) bms.push(await createImageBitmap(fl[q].blob || fl[q]));
+        m.sys.forEach(function(it){
+          var bm = bms[it.sp]; if(!bm) return;
+          var c = mk(it.w, it.h); c.getContext('2d').drawImage(bm, 0, it.y, it.w, it.h, 0, 0, it.w, it.h);
+          S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow });
+        });
+      } else for(var i = 0; i < (m.sys || []).length && i < fl.length; i++){      // 예전 방식(줄마다 한 장)으로 저장된 것
+        var f = fl[i].blob || fl[i], bm0 = await createImageBitmap(f), c0 = mk(bm0.width, bm0.height); c0.getContext('2d').drawImage(bm0, 0, 0);
+        S.systems.push({ src: c0, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
       }
+      if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
       if(S.systems.length){
         $('result').textContent = '지난번 작업을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + ').';
         renderSysList(); await rebuild();

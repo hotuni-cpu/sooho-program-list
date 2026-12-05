@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.2.0';
+  var VERSION = '7.3.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -76,30 +76,30 @@
   }
 
   async function survey(src, opt, onP) {
-    var aw = Math.min(320, src.width), ah = Math.max(8, Math.round(aw * src.height / src.width));
+    var aw = Math.min(480, src.width), ah = Math.max(8, Math.round(aw * src.height / src.width));
     var dur = src.duration, n = Math.max(6, Math.min(60, Math.round(dur / 2))), i, p;
     var cnt = new Uint16Array(aw * ah), used = 0, times = [];
     for (i = 0; i < n; i++) times.push(dur * (i + 0.5) / n);
     var region = opt.region || null;
     if (!region) {
       /* 악보 종이는 「거의 순백」이다. 먼저 순백 기준으로 찾고(밝은 회색 연주 영상·흰 옷이 악보 자리에 섞이지 않게), 못 찾으면 느슨한 기준(누런 종이)으로 다시 찾는다. */
-      var cntW = new Uint16Array(aw * ah);
+      var cntW = new Uint16Array(aw * ah), cntG = new Uint16Array(aw * ah);
       for (i = 0; i < n; i++) {
         if (onP) onP('영상을 살펴보는 중 (악보 자리 찾기)', 0.6 * i / n);
         var f = await src.grab(times[i], null, aw, ah), d = f.data, pc = 0;
         for (p = 0; p < aw * ah; p++) if (isPaper(d, p * 4)) pc++;
         if (pc < aw * ah * 0.06) continue;           // 악보가 안 보이는 장(검은 화면·인트로)
         used++;
-        for (p = 0; p < aw * ah; p++) { var q = p * 4; if (isPaper(d, q)) { cnt[p]++; if (d[q] > 228 && d[q + 1] > 228 && d[q + 2] > 228) cntW[p]++; } }
+        for (p = 0; p < aw * ah; p++) { var q = p * 4; if (isPaper(d, q)) { cnt[p]++; if (d[q] > 238 && d[q + 1] > 238 && d[q + 2] > 238) cntW[p]++; else if (lum(d, q) > 110) cntG[p]++; } else if (lum(d, q) > 110) cntG[p]++; }
       }
       var findBox = function (C, rowTh, need) {
         var th = Math.max(1, used * need), rowF = new Float32Array(ah), colF = new Float32Array(aw), x, y, c;
         for (y = 0; y < ah; y++) { c = 0; for (x = 0; x < aw; x++) if (C[y * aw + x] >= th) c++; rowF[y] = c / aw; }
-        var rr = longestRun(rowF, rowTh * 0.8, Math.max(1, Math.round(ah * 0.02))); if (!rr) return null;
+        var rr = longestRun(rowF, rowTh * 0.8, Math.max(1, Math.round(ah * 0.03))); if (!rr) return null;
         for (x = 0; x < aw; x++) { c = 0; for (y = rr[0]; y <= rr[1]; y++) if (C[y * aw + x] >= th) c++; colF[x] = c / (rr[1] - rr[0] + 1); }
         var cr = longestRun(colF, rowTh * 0.8, Math.max(1, Math.round(aw * 0.06))); if (!cr) return null;   // 화면에 고정된 굵은 커서가 있어도 악보 자리를 둘로 나누지 않게
         for (y = 0; y < ah; y++) { c = 0; for (x = cr[0]; x <= cr[1]; x++) if (C[y * aw + x] >= th) c++; rowF[y] = c / (cr[1] - cr[0] + 1); }
-        rr = longestRun(rowF, rowTh, Math.max(1, Math.round(ah * 0.02))) || rr;
+        rr = longestRun(rowF, rowTh, Math.max(1, Math.round(ah * 0.03))) || rr;
         var k = src.width / aw, ky = src.height / ah;
         var R = { x: Math.round(cr[0] * k), y: Math.round(rr[0] * ky), w: Math.round((cr[1] - cr[0] + 1) * k), h: Math.round((rr[1] - rr[0] + 1) * ky) };
         var inx = Math.ceil(k), iny = Math.ceil(ky);          // 가장자리 한 줄은 영상 화면과 섞여 있으므로 조금 안으로
@@ -107,7 +107,21 @@
         if (R.y > 0) { R.y += iny; R.h -= iny; } if (R.y + R.h < src.height) R.h -= iny;
         return (R.w * R.h < src.width * src.height * 0.03 || R.h < 40) ? null : R;
       };
-      if (used) region = findBox(cntW, 0.6, 0.6) || findBox(cnt, 0.5, 0.55);
+      if (used) region = findBox(cnt, 0.5, 0.55);
+      /* 밝은 연주 영상(흰 옷·밝은 벽)이 악보 자리에 붙어 들어온 줄을 잘라 낸다: 종이 줄은 흰 바탕 + 검은 잉크이고,
+         영상 줄은 「희지도 검지도 않은 옅은 회색·색」이 줄의 절반 가까이를 늘 차지한다. (오선 한 줄은 좁아서 건너뜀) */
+      if (region) {
+        var k3 = src.width / aw, ky3 = src.height / ah, bx0 = Math.max(0, Math.floor(region.x / k3)), bx1 = Math.min(aw - 1, Math.ceil((region.x + region.w) / k3) - 1);
+        var by0 = Math.max(0, Math.floor(region.y / ky3)), by1 = Math.min(ah - 1, Math.ceil((region.y + region.h) / ky3) - 1), good = new Float32Array(ah), yy, xx;
+        for (yy = by0; yy <= by1; yy++) { var gcount = 0; for (xx = bx0; xx <= bx1; xx++) if (cntG[yy * aw + xx] >= used * 0.6) gcount++; good[yy] = gcount / (bx1 - bx0 + 1) < 0.25 ? 1 : 0; }
+        var gr = longestRun(good, 1, Math.max(1, Math.round(ah * 0.025)));
+        if (gr && gr[1] - gr[0] + 1 >= Math.max(6, (by1 - by0 + 1) * 0.2) && (gr[0] > by0 + 1 || gr[1] < by1 - 1)) {
+          var ny0 = Math.round(gr[0] * ky3), ny1 = Math.round((gr[1] + 1) * ky3);
+          if (gr[0] > by0 + 1) ny0 += Math.ceil(ky3); if (gr[1] < by1 - 1) ny1 -= Math.ceil(ky3);
+          ny0 = Math.max(region.y, ny0); ny1 = Math.min(region.y + region.h, ny1);
+          if (ny1 - ny0 >= 40) { region.y = ny0; region.h = ny1 - ny0; region.trimmed = true; }
+        }
+      }
     }
     var auto = !!region;
     if (!region) region = { x: 0, y: 0, w: src.width, h: src.height };

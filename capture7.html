@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 01:18">
+<meta name="sooho-upgrade" content="2026-12-06 01:24">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -73,7 +73,40 @@
   </div>
 
   <div class="card">
-    <h2>2 악보에 넣을 것</h2>
+    <h2>2 영상 종류와 악보 자리</h2>
+    <div class="row"><span class="l">종류</span>
+      <div class="seg" role="radiogroup" aria-label="영상 종류">
+        <label><input type="radio" name="mode" value="auto" checked> 자동으로 알아내기</label>
+        <label><input type="radio" name="mode" value="page"> 커서가 움직임 (악보는 멈춤)</label>
+        <label><input type="radio" name="mode" value="flow"> 악보가 옆으로 흐름</label>
+      </div></div>
+    <div class="row"><span class="l">한 줄</span>
+      <select id="perLine" aria-label="한 줄 마디 수"><option value="0" selected>자동 (영상 화면 폭만큼)</option><option value="2">2마디</option><option value="3">3마디</option><option value="4">4마디</option><option value="5">5마디</option><option value="6">6마디</option></select>
+      <span class="muted">흐르는 악보를 줄로 자를 때만 씁니다.</span></div>
+    <details id="regionBox"><summary>악보 자리 보기·직접 정하기 (보통은 자동으로 찾습니다)</summary>
+      <div class="muted" style="margin:8px 0">파란 네모가 자동으로 찾은 악보 자리입니다. 틀렸으면 아래 그림에서 악보 부분만 끌어서 네모로 정한 뒤 [악보 캡처하기]를 다시 누르세요(빨간 네모, 기억됩니다).</div>
+      <canvas id="pv" width="800" height="450"></canvas>
+      <div class="row"><label class="ck">장면 고르기 <input type="range" id="pvT" min="0" max="1000" value="300" style="width:220px"></label><button id="regAuto" type="button">자동으로 되돌리기</button><span id="regInfo" class="muted"></span></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <h2>3 악보 캡처하기</h2>
+    <div class="row"><button id="go" class="main" type="button" disabled>🎼 악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button></div>
+    <div id="result" class="muted"></div>
+    <div class="muted" id="capHint">이미 캡처한 악보가 아래에 있으면 다시 누를 필요가 없습니다. 영상이나 악보 자리를 바꿨을 때만 다시 누르세요.</div>
+    <div id="memo" class="muted" role="status" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card" id="sysCard" hidden>
+    <h2>4 캡처한 악보 <span class="muted" id="sysCount" style="font-weight:400"></span></h2>
+    <div class="muted" style="margin-bottom:8px">잘못 들어간 줄은 [빼기]를 누르면 악보에서 빠집니다. 다시 누르면 돌아옵니다.</div>
+    <div id="sysList"></div>
+    <details id="sysMoreBox" hidden><summary id="sysMoreSum">자세히 보기</summary><div id="sysMore" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
+  </div>
+
+  <div class="card">
+    <h2>5 악보에 넣을 것</h2>
     <div class="row"><span class="l">제목</span><input type="text" id="title" placeholder="곡 제목" aria-label="제목"><label class="ck"><input type="checkbox" id="showTitle" checked> 악보에 적기</label></div>
     <div class="row"><span class="l">가수</span><input type="text" id="artist" placeholder="가수 이름" aria-label="가수"><label class="ck"><input type="checkbox" id="showArtist" checked> 악보에 적기</label></div>
     <div class="row"><span class="l"></span><button id="swapTA" type="button">↔ 제목과 가수 서로 바꾸기</button><span class="muted">파일 이름에서 자동으로 채웁니다. 거꾸로 들어갔으면 누르세요.</span></div>
@@ -95,45 +128,14 @@
     <div class="muted">제목·가수는 영상에 있던 글씨를 지우고 깨끗한 글씨로 새로 적습니다. 「인공지능」은 1번 프로그램과 같은 공용 악보 인식 엔진을 씁니다. 이 칸들은 악보를 만든 뒤에 바꿔도 바로 다시 그려집니다.</div>
   </div>
 
-  <div class="card">
-    <h2>3 영상 종류와 악보 자리</h2>
-    <div class="row"><span class="l">종류</span>
-      <div class="seg" role="radiogroup" aria-label="영상 종류">
-        <label><input type="radio" name="mode" value="auto" checked> 자동으로 알아내기</label>
-        <label><input type="radio" name="mode" value="page"> 커서가 움직임 (악보는 멈춤)</label>
-        <label><input type="radio" name="mode" value="flow"> 악보가 옆으로 흐름</label>
-      </div></div>
-    <div class="row"><span class="l">한 줄</span>
-      <select id="perLine" aria-label="한 줄 마디 수"><option value="0" selected>자동 (영상 화면 폭만큼)</option><option value="2">2마디</option><option value="3">3마디</option><option value="4">4마디</option><option value="5">5마디</option><option value="6">6마디</option></select>
-      <span class="muted">흐르는 악보를 줄로 자를 때만 씁니다.</span></div>
-    <details id="regionBox"><summary>악보 자리 보기·직접 정하기 (보통은 자동으로 찾습니다)</summary>
-      <div class="muted" style="margin:8px 0">파란 네모가 자동으로 찾은 악보 자리입니다. 틀렸으면 아래 그림에서 악보 부분만 끌어서 네모로 정한 뒤 [악보 캡처하기]를 다시 누르세요(빨간 네모, 기억됩니다).</div>
-      <canvas id="pv" width="800" height="450"></canvas>
-      <div class="row"><label class="ck">장면 고르기 <input type="range" id="pvT" min="0" max="1000" value="300" style="width:220px"></label><button id="regAuto" type="button">자동으로 되돌리기</button><span id="regInfo" class="muted"></span></div>
-    </details>
-  </div>
-
-  <div class="card">
-    <h2>4 악보 캡처하기</h2>
-    <div class="row"><button id="go" class="main" type="button" disabled>🎼 악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button></div>
-    <div id="result" class="muted"></div>
+  <div class="card" id="pagesCard" hidden>
+    <h2>6 완성된 악보</h2>
     <div class="save">
       <button id="pdf" type="button" disabled>📄 PDF 받기</button>
       <button id="gp" type="button" disabled>🎸 기타프로 파일 받기</button>
     </div>
     <div id="saveMsg" class="muted" role="status" style="margin-top:6px"></div>
-    <div id="memo" class="muted" role="status" style="margin-top:6px"></div>
-  </div>
-
-  <div class="card" id="pagesCard" hidden>
-    <h2>미리보기</h2>
     <div id="pages"></div>
-  </div>
-
-  <div class="card" id="sysCard" hidden>
-    <h2>찾은 악보 줄 <span class="muted" id="sysCount" style="font-weight:400"></span></h2>
-    <div class="muted" style="margin-bottom:8px">잘못 들어간 줄은 [빼기]를 누르면 악보에서 빠집니다. 다시 누르면 돌아옵니다.</div>
-    <div id="sysList"></div>
   </div>
 </div>
 
@@ -284,9 +286,9 @@ $('go').addEventListener('click', async function(){
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
-    $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 3번 칸에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
+    $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번 칸에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ $('regionBox').open = true; setTimeout(function(){ if(!S.busy) drawPreview(); }, 300); }
-    if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 3번 칸에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; paintPreview(); }
+    if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번 칸에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; paintPreview(); }
     else { renderSysList(); await rebuild(); saveLast(); }
   }catch(err){
     setSt(S.abort ? '중지했어요.' : '오류: ' + (err && err.message || err), 0); console.error(err);
@@ -297,16 +299,17 @@ $('stop').addEventListener('click', function(){ S.abort = true; });
 
 /* ───── 줄 목록 ───── */
 function renderSysList(){
-  var box = $('sysList'); box.innerHTML = '';
+  var box = $('sysList'), more = $('sysMore'); box.innerHTML = ''; more.innerHTML = '';
   S.systems.forEach(function(s, i){
     var row = document.createElement('div'); row.className = 'sys' + (s.on ? '' : ' off');
     var no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
     var c = mk(s.src.width, s.src.height); c.getContext('2d').drawImage(s.src, 0, 0);
     var b = document.createElement('button'); b.type = 'button'; b.textContent = s.on ? '빼기' : '넣기';
     b.addEventListener('click', function(){ s.on = !s.on; row.className = 'sys' + (s.on ? '' : ' off'); b.textContent = s.on ? '빼기' : '넣기'; rebuild(); saveLast(); });
-    row.appendChild(no); row.appendChild(c); row.appendChild(b); box.appendChild(row);
+    row.appendChild(no); row.appendChild(c); row.appendChild(b); (i < 2 ? box : more).appendChild(row);     // 처음 2줄만 보이고 나머지는 「자세히 보기」 안에
   });
   $('sysCard').hidden = !S.systems.length; $('sysCount').textContent = '(' + S.systems.length + '줄)';
+  $('sysMoreBox').hidden = S.systems.length <= 2; $('sysMoreSum').textContent = '자세히 보기 (나머지 ' + Math.max(0, S.systems.length - 2) + '줄)';
 }
 
 /* ───── 줄 그림 다듬기 ───── */
@@ -400,6 +403,7 @@ async function readScore(act, key){
   var marks = []; try{ marks = TabScan.solfaMarks(r.tab, r.models.length); }catch(e){ marks = []; }
   act.forEach(function(s, k){ s.ri = k; }); S.systems.forEach(function(s){ if(!s.on) s.ri = -1; });
   S.rec = { models: r.models, marks: marks, tab: r.tab, report: r.report }; S.recKey = key;
+  saveLast();                                                      // 읽은 가사·계이름도 기억해 다시 열 때 다시 읽지 않게
   return S.rec;
 }
 
@@ -511,6 +515,7 @@ $('pdf').addEventListener('click', async function(){
 $('gp').addEventListener('click', async function(){
   if(!S.systems.length) return; this.disabled = true; $('saveMsg').textContent = '악보를 읽어 기타프로 파일을 만드는 중…';
   try{
+    if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }                 // 다시 연 뒤에는 기타프로용 자료를 새로 읽어야 함
     var rec = await ensureRec(); rec.tab.title = $('title').value.trim() || rec.tab.title; rec.tab.artist = $('artist').value.trim();
     var bytes = TabGP.writeGp(rec.tab, { tabber: '유튜브 악보 캡처 7', keepX: true }), r = await TabGP.save(bytes, outName() + '.gp');
     $('saveMsg').textContent = TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.';
@@ -554,7 +559,10 @@ async function doSave(){
     }
     S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + '.jpg', type: 'image/jpeg', blob: bl }); });
     for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h }); }
-    var meta = { v: 1, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var recLite = null;
+    if(S.rec) try{ recLite = { key: S.recKey, ri: S.systems.map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
+      models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
+    var meta = { v: 1, rec: recLite, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
     if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
@@ -580,8 +588,9 @@ async function restoreLast(){
         S.systems.push({ src: c0, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
       }
       if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
+      if(S.systems.length && m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; (m.rec.ri || []).forEach(function(v, k){ if(S.systems[k]) S.systems[k].ri = v; }); }
       if(S.systems.length){
-        $('result').textContent = '지난번 작업을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + ').';
+        $('result').textContent = '지난번에 캡처한 악보 ' + S.systems.length + '줄을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + '). 다시 캡처하지 않아도 됩니다 — 다시 캡처하려면 1번에 영상을 넣으세요.';
         renderSysList(); await rebuild();
       }
     }

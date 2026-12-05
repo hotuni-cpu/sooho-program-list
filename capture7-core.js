@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.6.0';
+  var VERSION = '7.7.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -212,6 +212,18 @@
     for (y = 0; y < H; y++) { var c = 0; for (x = 0; x < W; x++) if (g[y * W + x] < INK) c++; rowInk[y] = c; }
     return { g: g, rowInk: rowInk };
   }
+  /* 보표의 가로줄 찾기: 「바로 위아래보다 뚜렷이 어두운 화소」가 가로로 길게 이어진 줄.
+     진한 검은 줄뿐 아니라 옅은 회색 줄(밝기 150~200, 바탕 240)도 찾는다 — 어두운 화소 수만 세면 옅은 줄을 못 찾아 줄 나누기·이어 붙이기가 통째로 안 됐다. */
+  function staffRows(g, W, H, xa, xb, frac) {
+    var lines = [], y, x, d = 3, need = (xb - xa + 1) * (frac || 0.42), on = new Uint8Array(H);
+    for (y = d; y < H - d; y++) {
+      var c = 0, row = y * W, up = (y - d) * W, dn = (y + d) * W;
+      for (x = xa; x <= xb; x++) { var v = g[row + x], a = g[up + x], b = g[dn + x]; if (v < (a < b ? a : b) - 18) c++; }
+      if (c >= need) on[y] = 1;
+    }
+    for (y = 0; y < H; y++) if (on[y]) { var s0 = y; while (y + 1 < H && on[y + 1]) y++; if (y - s0 < 6) lines.push((s0 + y) / 2); }
+    return lines;
+  }
   function staffLines(rowInk, W, frac) {
     var lines = [], y, H = rowInk.length, th = W * (frac || 0.42);
     for (y = 0; y < H; y++) if (rowInk[y] >= th) { var s = y; while (y + 1 < H && rowInk[y + 1] >= th) y++; lines.push((s + y) / 2); }
@@ -228,7 +240,7 @@
   }
   function splitSystems(comp) {
     var W = comp.w, H = comp.h, A = analyzeRows(comp), g = A.g, rowInk = A.rowInk, x, y, i;
-    var ST = groupStaves(staffLines(rowInk, W)), g0 = ST.g, staves = ST.staves;
+    var ST = groupStaves(staffRows(g, W, H, 0, W - 1, 0.42)), g0 = ST.g, staves = ST.staves;
     var total = 0; for (y = 0; y < H; y++) total += rowInk[y];
     if (!staves.length) {
       if (total < W * H * 0.002) return { systems: [], g: 0 };
@@ -241,6 +253,16 @@
       if (on) { if (s < 0) s = y; last = y; }
       else if (s >= 0 && (y >= H || y - last > tiny)) { blocks.push({ top: s, bot: last }); s = -1; }
     }
+    function staffBars(st) {
+      if (st._bars) return st._bars;
+      var out = [], ya2 = Math.round(st.top), yb2 = Math.round(st.bot), xx, yy2, run = -1;
+      for (xx = 0; xx <= W; xx++) {
+        var full = false;
+        if (xx < W) { var c2 = 0; for (yy2 = ya2; yy2 <= yb2; yy2++) if (g[yy2 * W + xx] < INK) c2++; full = c2 >= (yb2 - ya2 + 1) * 0.95; }
+        if (full) { if (run < 0) run = xx; } else if (run >= 0) { if (xx - run <= Math.max(5, g0)) out.push((run + xx - 1) / 2); run = -1; }
+      }
+      return (st._bars = out);
+    }
     /* 위아래 보표가 세로줄로 이어져 있으면 한 줄(오선보 + 타브) */
     var sys = [];
     staves.forEach(function (st) {
@@ -248,16 +270,28 @@
       if (prev) {
         var ya = Math.round(prev.bot) + 1, yb = Math.round(st.top) - 1, joined = false;
         if (yb - ya < g0 * 14) for (x = 0; x < W && !joined; x++) { var c = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) c++; if (c >= (yb - ya + 1) * 0.95) joined = true; }
+        /* 세로줄로 이어져 있지 않아도, 줄 수(또는 줄 간격)가 다른 두 보표의 마디선 자리가 같으면 한 줄(오선보 + 타브가 따로 그려진 악보) */
+        if (!joined && yb - ya < g0 * 22) {
+          var pst = prev.staves[prev.staves.length - 1], gp = (pst.bot - pst.top) / Math.max(1, pst.n - 1), gs = (st.bot - st.top) / Math.max(1, st.n - 1);
+          if (pst.n !== st.n || Math.abs(gp - gs) > Math.max(gp, gs) * 0.15) {
+            var ba = staffBars(pst), bb = staffBars(st), hit = 0;
+            ba.forEach(function (xa2) { if (bb.some(function (xb2) { return Math.abs(xa2 - xb2) <= 4; })) hit++; });
+            if (ba.length >= 2 && bb.length >= 2 && hit >= 2 && hit >= Math.min(ba.length, bb.length) * 0.7) joined = true;
+          }
+        }
         if (joined) { prev.bot = st.bot; prev.staves.push(st); return; }
       }
       sys.push({ top: st.top, bot: st.bot, staves: [st], y0: st.top, y1: st.bot });
     });
     /* 가려진 줄 찾기: 보표의 가로줄이 길게 끊겼거나(흰 글씨·그림이 덮음) 줄 위아래가 함께 길게 어두우면(어두운 그림이 덮음) 그 줄은 무언가에 가려진 것 */
     sys.forEach(function (S) {
-      var worst = 0, h2 = Math.max(2, Math.round(g0 / 2));
+      var worst = 0, h2 = Math.max(2, Math.round(g0 / 2)), ref = 0;
+      /* 같은 줄의 다른 가로줄은 끝까지 보이는데 이 가로줄만 짧으면(제목 그림이 한쪽을 덮음) 그만큼 가려진 것 */
+      S.staves.forEach(function (st) { st.lines.forEach(function (ly) { var yy = Math.round(ly), a = -1, b = -1; for (x = 0; x < W; x++) if (g[yy * W + x] < INK) { if (a < 0) a = x; b = x; } if (b - a > ref) ref = b - a; }); });
       S.staves.forEach(function (st) { st.lines.forEach(function (ly) {
         var yy = Math.round(ly), xa = -1, xb = -1, bad = 0, run = 0, blob = 0;
         for (x = 0; x < W; x++) if (g[yy * W + x] < INK) { if (xa < 0) xa = x; xb = x; }
+        if (ref > W * 0.3 && xb - xa < ref * 0.85) { var sh = 1 - Math.max(0, xb - xa) / ref; if (sh > worst) worst = sh; }
         if (xb - xa < W * 0.3) return;
         for (x = xa; x <= xb; x++) {
           var on = g[yy * W + x] < INK || g[(yy - 1) * W + x] < INK || g[(yy + 1) * W + x] < INK;
@@ -278,7 +312,12 @@
         if (dist < bd) { bd = dist; best = S; }
       }
       if (!best || bd > g0 * 9) return;                                   // 악보와 동떨어진 것(로고·주소)
-      if (best === sys[0] && b.bot < best.top - g0 * 3.2 && b.top < best.top - g0 * 4.5) { best.header = true; return; }   // 맨 위 제목 줄: 새로 적으므로 캡처에서는 뺌
+      if (best === sys[0] && b.bot < best.top - g0 * 3.2 && b.top < best.top - g0 * 4.5) {
+        /* 맨 위에 멀리 떨어진 글: 가로로 긴 것(곡 제목 줄)은 새로 적으므로 뺀다. 짧은 것(VERSE·CHORUS 같은 구간 이름, 빠르기)은 악보의 일부라 남긴다 */
+        var bx0 = W, bx1 = -1, yy3, xx3;
+        for (yy3 = b.top; yy3 <= b.bot; yy3++) for (xx3 = 0; xx3 < W; xx3++) if (g[yy3 * W + xx3] < INK) { if (xx3 < bx0) bx0 = xx3; if (xx3 > bx1) bx1 = xx3; }
+        if (bx1 - bx0 > W * 0.2) { best.header = true; return; }
+      }
       if (b.top < best.y0) best.y0 = b.top; if (b.bot > best.y1) best.y1 = b.bot;
     });
     var out = sys.map(function (S) { var fr = trimBox(comp, g, Math.max(0, Math.floor(S.y0)), Math.min(H - 1, Math.ceil(S.y1)), Math.round(g0 * 0.6)); fr.g = g0; fr.occ = S.occ; fr.lines = S.staves.reduce(function (a, st) { return a + st.n; }, 0); return fr; });
@@ -387,6 +426,8 @@
     }
     if (pending && !scene) { scene = { ref: pending.sg, refF: pending.f, frames: [pending.f], count: 1, stride: 1, t0: pending.t }; }
     finish();
+    /* 맨 처음 장면에서만 보표를 못 찾았고(제목 그림이 덮어 줄이 안 보임) 나머지는 거의 다 보표가 있으면, 그 첫 장면은 가려진 화면이라 뺀다 */
+    if (systems.length >= 3 && !systems[0].lines && systems[0].n < 12 && systems.slice(1).filter(function (x) { return x.lines; }).length >= (systems.length - 1) * 0.8) { systems.shift(); occluded++; }
     return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, aligned: aligned, step: dt } };
   }
 
@@ -498,7 +539,7 @@
     var xa = 0, xb = W - 1; while (xa < W && colInk[xa] === 0) xa++; while (xb > xa && colInk[xb] === 0) xb--;
     if (xb - xa < 20) return { lines: [], bars: 0 };
     var rowIn = new Int32Array(H); for (y = 0; y < H; y++) { c = 0; for (x = xa; x <= xb; x++) if (g[y * W + x] < INK) c++; rowIn[y] = c; }
-    var ST = groupStaves(staffLines(rowIn, xb - xa + 1, 0.5)), g0 = ST.g, staves = ST.staves;
+    var ST = groupStaves(staffRows(g, W, H, xa, xb, 0.5)), g0 = ST.g, staves = ST.staves;
     /* 세로 범위: 줄 + 그 위아래에 붙은 것(코드·가사·박자 기둥). 악보와 동떨어진 띠는 뺌 */
     var y0 = 0, y1 = H - 1;
     var rows = []; var s = -1, last = -1, tiny = Math.max(2, Math.round((g0 || 8) * 0.3));
@@ -573,7 +614,7 @@
   function rowInkOf(g, W, H) { var r = new Int32Array(H), x, y; for (y = 0; y < H; y++) { var c = 0; for (x = 0; x < W; x++) if (g[y * W + x] < INK) c++; r[y] = c; } return r; }
   function staffOf(f) {
     if (f._st) return f._st;
-    var g = gray(f), ri = rowInkOf(g, f.w, f.h), ST = groupStaves(staffLines(ri, f.w, 0.4)), lines = [];
+    var g = gray(f), ST = groupStaves(staffRows(g, f.w, f.h, 0, f.w - 1, 0.4)), lines = [];
     ST.staves.forEach(function (st) { st.lines.forEach(function (l) { lines.push(l); }); });
     return (f._st = { g: g, lines: lines, g0: ST.g });
   }
@@ -634,7 +675,7 @@
     for (y = 0; y < A.h; y++) out.data.set(A.data.subarray(y * A.w * 4, (y * A.w + Math.min(A.w, cutX)) * 4), ((y - top) * W) * 4);
     var bx = cutX - r.s;
     for (y = 0; y < B.h; y++) out.data.set(B.data.subarray((y * B.w + bx) * 4, (y + 1) * B.w * 4), ((y + r.dy - top) * W + cutX) * 4);
-    out.g = A.g || B.g; out.joined = (A.joined || 1) + 1;
+    out.g = A.g || B.g; out.joined = (A.joined || 1) + 1; out.cutX = cutX; out.topShift = -top;
     return out;
   }
   function stitch(systems, opt) {
@@ -656,7 +697,9 @@
     var ovs = pair.filter(function (r) { return r && r.all.length === 1; }).map(function (r) { return r.ov; });
     if (!ovs.length) ovs = pair.filter(Boolean).map(function (r) { return r.ov; });
     var typ = median(ovs);
+    pair.forEach(function (r, k) { if (r) r.all.sort(function (p, q) { return p.ov - q.ov; }); });
     pair.forEach(function (r, k) {
+      if (r && opt.choose && opt.choose[k] != null && r.all[opt.choose[k]]) { var pk = r.all[opt.choose[k]]; pk.all = r.all; pk.forced = true; pair[k] = pk; return; }   // 검사에서 다른 후보를 고르라고 한 이음매
       if (!r || r.all.length < 2 || !typ) return;
       var pick = r, pd = Math.abs(r.ov - typ);
       r.all.forEach(function (c) { var d = Math.abs(c.ov - typ); if (c.diff <= r.diff + 0.03 && d < pd - 4) { pick = c; pd = d; } });
@@ -671,7 +714,7 @@
         var rr = { s: (cur.tailX || 0) + r.s, dy: (cur.tailY || 0) + r.dy, ov: r.ov };
         var m = mergePair(cur, S2, rr);
         m.tailX = rr.s; m.tailY = Math.max(0, rr.dy) ; if (rr.dy < 0) { m.tailY = 0; }
-        joins++; detail.push({ at: i, overlap: r.ov, diff: Math.round(r.diff * 1000) / 1000, cands: r.all.length, swapped: !!r.swapped });
+        joins++; detail.push({ at: i, chain: chains.length, x: m.cutX, overlap: r.ov, diff: Math.round(r.diff * 1000) / 1000, cands: r.all.length, pick: r.all.indexOf(r), ovs: r.all.map(function (c) { return c.ov; }), swapped: !!r.swapped, forced: !!r.forced });
         cur = m;
       } else { chains.push(cur); cur = S2; }
     }
@@ -682,7 +725,18 @@
       else lines.push(c);
     });
     systems.forEach(function (x) { delete x._st; });
-    return { lines: lines, joins: joins, dupes: dupes, chains: chains.length, strips: chains, detail: detail };
+    return { lines: lines, joins: joins, dupes: dupes, chains: chains.length, strips: chains, detail: detail, kept: systems };
+  }
+  /* 마디선 자리(가로 좌표) — 이어 붙인 곳 검사용: 모든 보표를 위에서 아래까지 빈틈없이 지나는 가는 세로줄 */
+  function barsOf(f) {
+    var W = f.w, H = f.h, g = gray(f), ST = groupStaves(staffRows(g, W, H, 0, W - 1, 0.4)), staves = ST.staves, g0 = ST.g || 8, out = [], x, y, i, run = -1;
+    if (!staves.length) return out;
+    for (x = 0; x <= W; x++) {
+      var ok = x < W;
+      for (i = 0; i < staves.length && ok; i++) { var ya = Math.round(staves[i].top), yb = Math.round(staves[i].bot), n = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) n++; if (n < (yb - ya + 1) * 0.95) ok = false; }
+      if (ok) { if (run < 0) run = x; } else if (run >= 0) { if (x - run <= Math.max(4, g0 * 0.7)) out.push((run + x - 1) >> 1); run = -1; }
+    }
+    return out.filter(function (v, k) { return k === out.length - 1 || out[k + 1] - v > g0 * 2.5; });
   }
   /* 띠(또는 줄)들을 가로로 한 줄로 길게 잇는다 — 보표의 맨 윗줄 높이를 맞춰서. 「길게 확인하기·가로로 긴 PDF」용 */
   function longStrip(parts) {
@@ -718,5 +772,5 @@
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

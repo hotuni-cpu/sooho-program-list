@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 02:21">
+<meta name="sooho-upgrade" content="2026-12-06 02:47">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -32,7 +32,6 @@
   input[type=text]{font:inherit;padding:8px 10px;border:1px solid #b9c4d6;border-radius:8px;flex:1;min-width:160px;max-width:420px}
   select,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #b9c4d6;background:#fff;color:var(--ink);cursor:pointer}
   button.main{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700;padding:12px 26px;font-size:18px}
-  button.stop{background:#fff;color:#c62828;border-color:#c62828;font-weight:700}
   button:disabled{opacity:.45;cursor:default}
   label.ck{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
   input[type=checkbox],input[type=radio]{width:18px;height:18px}
@@ -79,7 +78,7 @@
 
   <div class="card">
     <h2><span class="stepno">2</span> 악보 캡처</h2>
-    <div class="row"><button id="go" class="main" type="button" disabled>악보 캡처하기</button><button id="stop" class="stop" type="button" hidden>■ 중지</button><span class="muted" id="goTopHint"></span></div>
+    <div class="row"><button id="go" class="main" type="button" disabled>악보 캡처하기</button><span class="muted" id="goTopHint"></span></div>
     <div id="result" class="muted"></div>
     <div id="memo" class="muted" role="status" style="margin-top:4px"></div>
     <details class="more"><summary>캡처 설정 (보통은 그대로 두면 됩니다)</summary>
@@ -108,6 +107,7 @@
   <div class="card">
     <h2><span class="stepno">3</span> 악보 이어 붙이기 <span class="muted" id="lineCount" style="font-weight:400"></span></h2>
     <div class="row"><button id="stitchBtn" class="main" type="button" disabled>악보 이어 붙이기</button><span class="muted" id="stitchInfo">캡처한 악보를 한 줄로 길게 잇습니다. 2번을 먼저 끝내야 누를 수 있습니다.</span></div>
+    <div id="checkBox" class="muted" hidden style="white-space:pre-line;margin-top:8px;padding:8px 10px;border:1px solid #d9c9b8;border-radius:8px;background:#fffaf3"></div>
     <details class="more"><summary>이어 붙이기 설정</summary>
       <div class="row"><span class="l">방법</span>
         <div class="seg" role="radiogroup" aria-label="악보 이어 붙이기">
@@ -167,9 +167,9 @@
 </div>
 
 <script src="resume.js?v=1"></script>
-<script src="capture7-core.js?v=7.6.0"></script>
+<script src="capture7-core.js?v=7.7.0"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=57"></script>
+<script src="tabscan.js?v=58"></script>
 <script src="aihelp.js?v=5"></script>
 <script>
 (function(){
@@ -261,7 +261,6 @@ function seekTo(t){
 var grabC = {};
 function makeSource(){
   return { width: S.vw, height: S.vh, duration: vid.duration, grab: async function(t, R, ow, oh){
-    if(S.abort) throw new Error('중지했어요');
     await seekTo(t);
     R = R || { x: 0, y: 0, w: S.vw, h: S.vh };
     var key = ow + 'x' + oh, c = grabC[key] || (grabC[key] = mk(ow, oh)), x = c.getContext('2d', { willReadFrequently: true });
@@ -351,7 +350,7 @@ var T0 = 0;
 function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000, left = el * (1 - frac) / frac; if(el < 3) return ''; return ' · 약 ' + (left >= 60 ? Math.floor(left / 60) + '분 ' : '') + Math.round(left % 60) + '초 남음'; }
 $('go').addEventListener('click', async function(){
   if(!S.vw || S.busy) return;
-  S.busy = true; S.abort = false; setGo(true); $('stop').hidden = false; $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
+  S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
   T0 = Date.now(); if($('diagOn').checked) diagStart(); else DIAG = null;
   try{
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
@@ -366,12 +365,11 @@ $('go').addEventListener('click', async function(){
     if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
     else { renderSysList(); clearAfterCapture(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. 이제 3번의 [악보 이어 붙이기]를 누르세요.', 100, true); saveLast(); }
   }catch(err){
-    setSt(S.abort ? '중지했어요.' : '오류: ' + (err && err.message || err), 0); console.error(err);
+    setSt('오류: ' + (err && err.message || err), 0); console.error(err);
   }
-  S.busy = false; setGo(false); $('stop').hidden = true;
-  if(DIAG){ if(typeof diagInfo !== 'undefined' && !S.abort) diagUpload(diagInfo); else DIAG = null; }
+  S.busy = false; setGo(false);
+  if(DIAG){ if(typeof diagInfo !== 'undefined') diagUpload(diagInfo); else DIAG = null; }
 });
-$('stop').addEventListener('click', function(){ S.abort = true; });
 
 
 /* ───── 줄 목록 ───── */
@@ -391,7 +389,7 @@ function renderSysList(){
 
 /* 단계: ① 캡처 → ② 이어 붙이기 → ③ 완성. 앞 단계를 다시 하면 뒤 단계 결과는 지운다 (저절로 다시 하지 않음) */
 function clearAfterCapture(msg){
-  S.lines = null; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; clearFinished();
+  S.lines = null; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; S.choose = {}; S.checkMsg = ''; $('checkBox').hidden = true; clearFinished();
   $('lineList').innerHTML = ''; $('lineMore').innerHTML = ''; $('lineMoreBox').hidden = true; $('longWrap').hidden = true; $('longBox').innerHTML = ''; $('lineCount').textContent = '';
   $('stitchCard').hidden = !S.systems.length; $('stitchBtn').disabled = !S.systems.length; $('finishBtn').disabled = true;
   $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 잇고, 마디선에서 다시 줄로 나눕니다.';
@@ -404,11 +402,12 @@ function doStitch(){
   var frames = act.map(function(x){ var f = canvasToFrame(x.src); f.g = x.g; f.flow = x.flow; f._c = x; return f; }), parts = frames;
   if(radio('stitch') === 'off' || act.length < 2){ S.lines = act.map(function(x){ return { src: x.src, clean: x.clean, g: x.g, flow: x.flow, from: x }; }); info = radio('stitch') === 'off' ? '겹친 마디를 포개지 않고 캡처한 그대로 차례로 늘어놓았습니다.' : ''; S.stitchInfo = { joins: 0 }; }
   else {
-    var r = Cap7.stitch(frames, { perLine: +$('perLine').value || 0 }); parts = r.strips;
+    var r = Cap7.stitch(frames, { perLine: +$('perLine').value || 0, choose: S.choose || {} }); parts = r.strips;
     S.lines = r.lines.map(function(f){ return f._c && !f.stitched ? { src: f._c.src, clean: f._c.clean, g: f._c.g, flow: f._c.flow, from: f._c } : { src: frameToCanvas(f), g: f.g || 0, flow: !!f.flow, stitched: !!f.stitched }; });
     S.stitchInfo = r;
     info = r.joins ? '캡처한 그림 ' + act.length + '장 가운데 ' + r.joins + '곳이 겹쳐 있어 이어 붙였습니다 → ' + S.lines.length + '줄.' : '겹치는 곳이 없어 캡처한 그대로 씁니다 (' + S.lines.length + '줄).';
   }
+  $('checkBox').hidden = !S.checkMsg; $('checkBox').textContent = S.checkMsg || '';
   $('stitchInfo').textContent = info + ' 화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 잇고, 마디선에서 다시 줄로 나눕니다.';
   /* 길게 이어진 악보: 가로로 한 줄 (그림 한 장이 너무 길면 3만 화소씩 나눠 나란히 둠) */
   S.longs = [];
@@ -596,10 +595,127 @@ async function rebuild(allowRead){
 ['showTitle','showArtist','clean','gapSel'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(); }); });
 ['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(false); }); }); });
 $('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); });
+/* ── 이어 붙인 곳 검사 (2026-12-06 수호: 「이어 붙일 때 1번 프로그램의 도움을 받아 오래 생각한 후 이어 붙여. 박자가 안 맞으면 뭔가 문제가 있는 것 — Claude AI 의 도움을 받아 고쳐」)
+   1) 이음매마다 그 마디와 앞뒤 마디를 잘라 1번의 공용 인식 엔진(tabscan.js)으로 읽고, 마디 길이(박자 합)가 이 곡의 보통 마디와 다르면 「의심」.
+   2) 겹침 후보가 여럿이었던 이음매(똑같은 마디가 되풀이되는 곳)도 「의심」.
+   3) 의심스러운 곳은 후보별로 이어 붙인 그림 + 원본 캡처 두 장을 내 Claude 에게 보여 주고 어느 것이 맞는지 묻는다 → 다른 후보가 맞다고 하면 그 후보로 다시 이어 붙임.
+   「악보 이어 붙이기」 단추를 눌렀을 때만 돈다(다시 열 때는 저장해 둔 선택만 다시 씀). */
+function seamWindow(strip, bars, x){
+  var i = 0, a, b; while(i < bars.length && bars[i] <= x) i++;                       // bars[i-1] <= x < bars[i]
+  if(bars.length >= 2){ a = bars[Math.max(0, i - 2)]; b = bars[Math.min(bars.length - 1, i + 1)]; if(i - 2 < 0) a = Math.max(0, x - 700); if(i + 1 > bars.length - 1) b = Math.min(strip.w - 1, x + 700); }
+  else { a = Math.max(0, x - 700); b = Math.min(strip.w - 1, x + 700); }
+  a = Math.max(0, a - 6); b = Math.min(strip.w - 1, b + 6);
+  return { x0: a, w: b - a + 1, inner: bars.filter(function(v){ return v > a + 12 && v < b - 12; }).length + 1 };
+}
+function labelRow(ctx, y, W, text){ ctx.fillStyle = '#1a3d7c'; ctx.fillRect(0, y, W, 30); ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif'; ctx.textBaseline = 'middle'; ctx.fillText(text, 10, y + 15); }
+async function askSeam(sample, d, kept){
+  var A = kept[d.at - 1], B = kept[d.at], alts = [], k, order = [d.pick];
+  for(k = 0; k < d.ovs.length; k++) if(k !== d.pick) order.push(k);
+  order = order.slice(0, 4);
+  order.forEach(function(idx){
+    var ch = {}; ch[1] = idx; var r2 = Cap7.stitch([A, B], { choose: ch, perLine: 0 });
+    if(r2.strips.length === 1 && r2.detail.length){ var st = r2.strips[0], cx = r2.detail[0].x, x0 = Math.max(0, Math.min(st.w - 1900, cx - 950)); alts.push({ idx: idx, c: frameToCanvas(Cap7.crop(st, x0, 0, Math.min(1900, st.w - x0), st.h)), seam: cx - x0 }); }
+  });
+  if(!alts.length) return null;
+  var W = 1920, y = 0, H = 0, rows = [];
+  alts.forEach(function(a, n){ rows.push({ t: '그림 ' + (n + 1) + ' — 이어 붙인 결과 후보 ' + (n + 1) + ' (빨간 세모 = 이은 자리)', c: a.c, seam: a.seam }); });
+  rows.push({ t: '원본 앞 화면 (영상에서 캡처한 그대로)', c: frameToCanvas(A) }); rows.push({ t: '원본 뒤 화면 (영상에서 캡처한 그대로)', c: frameToCanvas(B) });
+  rows.forEach(function(r){ r.h = Math.round(r.c.height * Math.min(1, W / r.c.width)); H += 30 + r.h + 8; });
+  var cv = mk(W, H), ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  rows.forEach(function(r){ labelRow(ctx, y, W, r.t); y += 30; var sc = Math.min(1, W / r.c.width); ctx.drawImage(r.c, 0, y, Math.round(r.c.width * sc), r.h);
+    if(r.seam != null){ ctx.fillStyle = '#e02020'; var sx = r.seam * sc; ctx.beginPath(); ctx.moveTo(sx - 9, y); ctx.lineTo(sx + 9, y); ctx.lineTo(sx, y + 14); ctx.closePath(); ctx.fill(); }
+    y += r.h + 8; });
+  var blob = await new Promise(function(res){ cv.toBlob(res, 'image/jpeg', 0.9); });
+  var prompt = '악보 영상에서 화면이 넘어갈 때 겹쳐 찍힌 두 화면(맨 아래 「원본 앞 화면」「원본 뒤 화면」)을 하나로 이어 붙였습니다. ' +
+    '위쪽 「그림 1」~「그림 ' + alts.length + '」은 겹치는 폭을 서로 다르게 잡아 이어 붙인 후보입니다. 원본 두 화면을 차례로 이었을 때와 똑같은 악보가 되는 후보를 고르세요.\n' +
+    '확인할 것: ① 마디선 위의 작은 마디 번호가 1씩 차례로 늘어나는가(같은 번호가 두 번 나오거나 건너뛰면 틀림) ② 같은 마디·같은 음이 두 번 나오거나 빠진 마디가 없는가 ③ 이은 자리(빨간 세모)에서 음표·타브 숫자가 잘리거나 반쪽만 남지 않았는가 ④ 이은 자리가 들어 있는 마디의 박자 합이 다른 마디와 같은가.\n' +
+    'JSON 으로만 답하세요: {"best": 맞는 그림 번호(모두 틀리면 0), "numbers": [고른 그림에서 읽은 마디 번호들], "problem": "고른 그림에도 남아 있는 문제(없으면 빈 문자열)", "why": "한 줄 이유"}';
+  var ans = await sample.json(prompt, { images: [blob], cache: false });
+  var best = +(ans && ans.best) || 0;
+  return { best: best >= 1 && best <= alts.length ? alts[best - 1].idx : -1, problem: String(ans && ans.problem || ''), why: String(ans && ans.why || ''), numbers: ans && ans.numbers || [] };
+}
+/* 의심스럽지 않은 이음매도 그냥 넘기지 않는다: 4곳씩 한 장에 모아 Claude 에게 「마디 번호 차례·겹친 마디·잘린 글자·박자」를 보게 한다 */
+async function askBatch(sample, group, wins, seams){
+  var W = 1920, H = 0, y = 0, rows = group.map(function(d){ var c = wins[seams.indexOf(d)], sc = Math.min(1, W / c.width); return { d: d, c: c, sc: sc, h: Math.round(c.height * sc) }; });
+  rows.forEach(function(r){ H += 30 + r.h + 8; });
+  var cv = mk(W, H), ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  rows.forEach(function(r, n){ labelRow(ctx, y, W, '이음매 ' + (n + 1) + ' (빨간 세모 = 두 화면을 이은 자리)'); y += 30; ctx.drawImage(r.c, 0, y, Math.round(r.c.width * r.sc), r.h);
+    ctx.fillStyle = '#e02020'; var sx = (r.d.x - r.d.win.x0) * r.sc; ctx.beginPath(); ctx.moveTo(sx - 9, y); ctx.lineTo(sx + 9, y); ctx.lineTo(sx, y + 14); ctx.closePath(); ctx.fill(); y += r.h + 8; });
+  var blob = await new Promise(function(res){ cv.toBlob(res, 'image/jpeg', 0.9); });
+  var prompt = '악보 영상의 두 화면을 이어 붙인 자리 ' + rows.length + '곳입니다(이음매별로 한 줄, 빨간 세모가 이은 자리). 이음매마다 잘못 이어졌는지 살펴보세요.\n' +
+    '확인할 것: ① 마디선 위의 작은 마디 번호가 왼쪽부터 1씩 차례로 늘어나는가(같은 번호가 두 번 나오거나 건너뛰거나 거꾸로 가면 틀림) ② 똑같은 음·숫자가 이은 자리에서 두 번 겹쳐 나오지 않는가 ③ 이은 자리에서 음표·타브 숫자가 잘리거나 반쪽만 남지 않았는가 ④ 이은 자리가 든 마디의 박자 합이 박자표(다른 마디)와 맞는가.\n' +
+    'JSON 배열로만 답하세요: [{"n": 이음매 번호, "ok": true/false, "numbers": [읽은 마디 번호들], "problem": "문제가 있으면 한 줄, 없으면 빈 문자열"}]';
+  var ans = await sample.json(prompt, { images: [blob], cache: false }); ans = Array.isArray(ans) ? ans : (ans && (ans.items || ans.seams || ans.result)) || [];
+  var bad = [];
+  ans.forEach(function(a){ var r = rows[(+a.n || 0) - 1]; if(!r) return; r.d.looked = true; if(a.ok === false){ r.d.suspect = true; r.d.aiProblem = String(a.problem || ''); bad.push(r.d); } });
+  return bad;
+}
+async function checkJoins(){
+  var r = S.stitchInfo; S.checkMsg = '';
+  if(!r || !r.detail || !r.detail.length) return;
+  var seams = r.detail, barsCache = {}, wins = [], k;
+  seams.forEach(function(d){
+    var st = r.strips[d.chain], bars = barsCache[d.chain] || (barsCache[d.chain] = Cap7.barsOf(st)), w = seamWindow(st, bars, d.x);
+    d.win = w; wins.push(frameToCanvas(Cap7.crop(st, w.x0, 0, w.w, st.h)));
+  });
+  /* 1) 공용 인식 엔진으로 이음매 둘레 마디의 박자 합 */
+  var beatsOk = 0, read = false;
+  if(window.TabScan){
+    try{
+      setSt('이어 붙인 ' + seams.length + '곳의 박자를 1번 인식 엔진으로 검사하는 중…', 55);
+      var rec = await TabScan.recognize(wins, { chords: false, lyrics: false, ai: false, archive: false, solfa: false,
+        onProgress: function(i, n){ setSt('이어 붙인 곳 박자 검사 (1번 인식 엔진) ' + i + ' / ' + n, 55 + 25 * i / n); } });
+      var per = seams.map(function(){ return []; }), cnt = {};
+      (rec.tab.bars || []).forEach(function(b){ if(b.at && per[b.at.page]) { per[b.at.page].push(b.at); if(b.at.timed >= b.at.n * 0.6){ cnt[b.at.raw] = (cnt[b.at.raw] || 0) + 1; } } });
+      var mode = 0, mc = 0; Object.keys(cnt).forEach(function(u){ if(cnt[u] > mc){ mc = cnt[u]; mode = +u; } });
+      if(mode){ read = true; seams.forEach(function(d, i){ var bs = per[i].filter(function(a){ return a.timed >= a.n * 0.6; }); d.beatBad = bs.filter(function(a){ return a.raw !== mode; }).length; d.beatRead = bs.length; if(bs.length && !d.beatBad) beatsOk++; }); S.barUnits = mode; }
+    }catch(e){ console.error(e); }
+  }
+  seams.forEach(function(d){ d.suspect = d.cands > 1 || !!d.beatBad; });
+  var asked = 0, fixed = 0, notes = [], sample = null, looked = 0;
+  /* 2) 의심스러운 곳은 Claude 에게 */
+  try{ if(window.claude && window.claude.use) sample = await window.claude.use('sample'); }catch(e){ sample = null; }
+  if(sample && sample.json){
+    var rest = seams.filter(function(d){ return !d.suspect; }).slice(0, 80), gi;
+    for(gi = 0; gi < rest.length; gi += 4){
+      setSt('이어 붙인 곳을 내 Claude 가 하나씩 살펴보는 중 (마디 번호·박자) ' + Math.min(rest.length, gi + 4) + ' / ' + rest.length + ' …', 80 + 6 * gi / rest.length);
+      try{ await askBatch(sample, rest.slice(gi, gi + 4), wins, seams); }catch(e){ console.error(e); }
+    }
+    looked = seams.filter(function(d){ return d.looked; }).length;
+  }
+  var sus = seams.filter(function(d){ return d.suspect; });
+  if(sus.length && sample && sample.json){
+    var choose = {};
+    for(k = 0; k < sus.length && k < 30; k++){
+      var d = sus[k]; setSt('의심스러운 이음매를 내 Claude 가 원본과 견주어 보는 중 ' + (k + 1) + ' / ' + sus.length + ' …', 82 + 14 * k / sus.length);
+      try{
+        if(d.cands < 2){ notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): 눈으로 확인해 주세요 — ' + (d.aiProblem || '박자 합이 다른 마디와 달라요')); continue; }
+        var a = await askSeam(sample, d, r.kept); asked++;
+        if(!a) continue;
+        d.ai = a;
+        if(a.best >= 0 && a.best !== d.pick){ choose[d.at] = a.best; fixed++; notes.push((seams.indexOf(d) + 1) + '번째 이음매: 겹침을 다시 잡아 고침' + (a.why ? ' — ' + a.why : '')); }
+        else if(a.best < 0 || a.problem) notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): 눈으로 확인해 주세요' + (a.problem ? ' — ' + a.problem : (a.why ? ' — ' + a.why : '')));
+      }catch(e){ console.error(e); notes.push((seams.indexOf(d) + 1) + '번째 이음매: Claude 에게 묻지 못했어요 (' + (e && e.message || e) + ')'); }
+    }
+    if(fixed){ S.choose = Object.assign({}, S.choose || {}, choose); }
+  } else if(sus.length){
+    sus.forEach(function(d){ notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): ' + (d.beatBad ? '박자 합이 다른 마디와 달라요' : '똑같은 마디가 되풀이되어 겹침 후보가 ' + d.cands + '개였어요') + ' — 눈으로 확인해 주세요'); });
+    notes.push('※ claude.ai 안의 프로그램 리스트에서 열면 이런 곳을 내 Claude 가 원본과 견주어 대신 확인하고 고칩니다.');
+  }
+  S.checkMsg = '🔎 이어 붙인 ' + seams.length + '곳 검사' + (read ? ' · 1번 인식 엔진으로 박자 확인: 맞음 ' + beatsOk + '곳' + (seams.filter(function(d){ return d.beatBad; }).length ? ', 안 맞음 ' + seams.filter(function(d){ return d.beatBad; }).length + '곳' : '') : ' · 1번 인식 엔진: 타브에 박자 기둥이 없는 악보라 박자 합은 재지 못함') +
+    (looked ? ' · Claude 가 마디 번호·박자를 살펴본 곳 ' + looked + '곳' : '') +
+    ' · 의심 ' + sus.length + '곳' + (asked ? ' → Claude 가 원본과 견줌 ' + asked + '곳, 고친 곳 ' + fixed + '곳' : '') + (notes.length ? '\n' + notes.join('\n') : (sus.length ? '' : ' · 문제 없음'));
+  return fixed;
+}
 async function runStitch(quiet){
   if(!S.systems.length || S.busy) return;
   $('stitchBtn').disabled = true; setSt('악보를 이어 붙이는 중…', 50); await new Promise(function(r){ setTimeout(r, 40); });
-  try{ clearFinished(); S.rec = quiet ? S.rec : null; if(!quiet) S.recKey = ''; doStitch(); setSt('이어 붙이기 끝: ' + S.lines.length + '줄' + (S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 확인한 뒤 4번의 [악보 완성하기]를 누르세요.', 100, true); }
+  try{
+    clearFinished(); S.rec = quiet ? S.rec : null; if(!quiet){ S.recKey = ''; S.choose = {}; S.checkMsg = ''; }
+    doStitch();
+    if(!quiet && radio('stitch') !== 'off'){ S.busy = true; try{ var fx = await checkJoins(); if(fx){ setSt('고친 겹침으로 다시 이어 붙이는 중…', 97); await new Promise(function(r){ setTimeout(r, 30); }); } doStitch(); } finally { S.busy = false; } }
+    setSt('이어 붙이기 끝: ' + S.lines.length + '줄' + (S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 이어진 악보를 확인한 뒤 「악보 완성하기」를 누르세요.', 100, true);
+  }
   catch(err){ console.error(err); setSt('이어 붙이기 오류: ' + (err && err.message || err), 0); }
   $('stitchBtn').disabled = false; if(!quiet) saveLast();
 }
@@ -728,7 +844,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '' }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
     if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
@@ -761,6 +877,7 @@ async function restoreLast(){
         renderSysList(); clearAfterCapture(); setGo($('go').disabled); if(m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
         /* 지난번에 끝내 둔 단계까지만 그대로 펼쳐 보인다 (새 작업은 시작하지 않음) */
         var stg = m.stage || {};
+        S.choose = stg.choose || {}; S.checkMsg = stg.check || '';
         if(stg.stitched){ var keepRec = S.rec, keepKey = S.recKey; await runStitch(true); S.rec = keepRec; S.recKey = keepKey; if(stg.finished) await rebuild(false); }
         setSt('지난번 작업을 그대로 열었어요: 캡처 ' + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
       }

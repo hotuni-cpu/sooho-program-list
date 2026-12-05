@@ -463,7 +463,7 @@
           if (!evs.length) continue;
           /* 끝 마디선(굵은 선)을 숫자 1 → 쉼표로 읽어 생긴 헛마디 (gpbench: 마디 수가 맞는 악보 11/22 의 주원인): 줄 끝의 좁은 칸(2.5칸 미만)에 쉼표만 있으면 마디가 아님 */
           if (i === edges.length - 1 && edges[i] - edges[i - 1] < G * 2.5 && evs.every(e => !e.notes.length)) continue;
-          bars.push({ evs, edge: edges[i], sid: report.staves }); inSys++;
+          bars.push({ evs, edge: edges[i], sid: report.staves, mi }); inSys++;
         }
         if (inSys) systems.push(inSys);   // 원본 악보 한 줄의 마디 수 (2026-12-01 수호: 「원본 악보와 비교하려고 한 줄에 몇 마디인지 원본대로」)
       });
@@ -471,7 +471,8 @@
     timeSig = timeSig || [4, 4];
     const barUnits = 16 * timeSig[0] / timeSig[1];
     halfByGap(bars, barUnits, report);
-    const tabBars = bars.map(b => ({ beats: settle(b.evs, barUnits) }));
+    /* at: 이 마디가 어느 그림(page)의 어디(edge = 오른쪽 마디선)에 있었고, 맞추기 전 읽은 길이(raw, 16분음표 단위)가 얼마였나 — 7번 「이어 붙인 곳 박자 검사」가 씀 */
+    const tabBars = bars.map(b => { const raw = b.evs.reduce((a, e) => a + (e.units || 0), 0), timed = b.evs.filter(e => e.timed).length; return { beats: settle(b.evs, barUnits), at: { page: b.mi, edge: b.edge, raw, timed, n: b.evs.length } }; });
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
     tabBars.forEach(b => b.beats.forEach(bt => { report.notes += bt.notes.length; }));
     // 조성 찾기 -> opt.solfa 를 켰을 때만, 가사가 없어도 음이 있는 모든 박에 멜로디(가장 높은 음)의 계이름

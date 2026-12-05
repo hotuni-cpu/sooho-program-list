@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.4.0';
+  var VERSION = '7.5.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -642,7 +642,16 @@
       else lines.push(c);
     });
     systems.forEach(function (x) { delete x._st; });
-    return { lines: lines, joins: joins, chains: chains.length, detail: detail };
+    return { lines: lines, joins: joins, chains: chains.length, strips: chains, detail: detail };
+  }
+  /* 띠(또는 줄)들을 가로로 한 줄로 길게 잇는다 — 보표의 맨 윗줄 높이를 맞춰서. 「길게 확인하기·가로로 긴 PDF」용 */
+  function longStrip(parts) {
+    var tops = parts.map(function (f) { var st = staffOf(f); delete f._st; return st.lines.length ? Math.round(st.lines[0]) : 0; });
+    var up = Math.max.apply(null, tops), H = 0, W = 0, i, y;
+    parts.forEach(function (f, k) { H = Math.max(H, up - tops[k] + f.h); W += f.w; });
+    var out = newFrame(W, H), x = 0;
+    for (i = 0; i < parts.length; i++) { var f = parts[i], oy = up - tops[i]; for (y = 0; y < f.h; y++) out.data.set(f.data.subarray(y * f.w * 4, (y + 1) * f.w * 4), ((y + oy) * W + x) * 4); x += f.w; }
+    return out;
   }
 
   /* ───────── 6. 전체 ───────── */
@@ -656,5 +665,5 @@
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

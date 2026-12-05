@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.1.0';
+  var VERSION = '7.2.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -82,34 +82,32 @@
     for (i = 0; i < n; i++) times.push(dur * (i + 0.5) / n);
     var region = opt.region || null;
     if (!region) {
+      /* 악보 종이는 「거의 순백」이다. 먼저 순백 기준으로 찾고(밝은 회색 연주 영상·흰 옷이 악보 자리에 섞이지 않게), 못 찾으면 느슨한 기준(누런 종이)으로 다시 찾는다. */
+      var cntW = new Uint16Array(aw * ah);
       for (i = 0; i < n; i++) {
         if (onP) onP('영상을 살펴보는 중 (악보 자리 찾기)', 0.6 * i / n);
         var f = await src.grab(times[i], null, aw, ah), d = f.data, pc = 0;
         for (p = 0; p < aw * ah; p++) if (isPaper(d, p * 4)) pc++;
         if (pc < aw * ah * 0.06) continue;           // 악보가 안 보이는 장(검은 화면·인트로)
         used++;
-        for (p = 0; p < aw * ah; p++) if (isPaper(d, p * 4)) cnt[p]++;
+        for (p = 0; p < aw * ah; p++) { var q = p * 4; if (isPaper(d, q)) { cnt[p]++; if (d[q] > 228 && d[q + 1] > 228 && d[q + 2] > 228) cntW[p]++; } }
       }
-      if (used) {
-        var th = Math.max(1, used * 0.55), rowF = new Float32Array(ah), colF = new Float32Array(aw), x, y, c;
-        for (y = 0; y < ah; y++) { c = 0; for (x = 0; x < aw; x++) if (cnt[y * aw + x] >= th) c++; rowF[y] = c / aw; }
-        var rr = longestRun(rowF, 0.4, Math.max(1, Math.round(ah * 0.02)));
-        if (rr) {
-          for (x = 0; x < aw; x++) { c = 0; for (y = rr[0]; y <= rr[1]; y++) if (cnt[y * aw + x] >= th) c++; colF[x] = c / (rr[1] - rr[0] + 1); }
-          var cr = longestRun(colF, 0.4, Math.max(1, Math.round(aw * 0.06)));   // 화면에 고정된 굵은 커서가 있어도 악보 자리를 둘로 나누지 않게
-          if (cr) {
-            for (y = 0; y < ah; y++) { c = 0; for (x = cr[0]; x <= cr[1]; x++) if (cnt[y * aw + x] >= th) c++; rowF[y] = c / (cr[1] - cr[0] + 1); }
-            rr = longestRun(rowF, 0.5, Math.max(1, Math.round(ah * 0.02))) || rr;
-            var k = src.width / aw, ky = src.height / ah;
-            region = { x: Math.round(cr[0] * k), y: Math.round(rr[0] * ky), w: Math.round((cr[1] - cr[0] + 1) * k), h: Math.round((rr[1] - rr[0] + 1) * ky) };
-            /* 가장자리 한 줄은 영상 화면과 섞여 있으므로 조금 안으로 */
-            var inx = Math.ceil(k), iny = Math.ceil(ky);
-            if (region.x > 0) { region.x += inx; region.w -= inx; } if (region.x + region.w < src.width) region.w -= inx;
-            if (region.y > 0) { region.y += iny; region.h -= iny; } if (region.y + region.h < src.height) region.h -= iny;
-            if (region.w * region.h < src.width * src.height * 0.03 || region.h < 40) region = null;
-          }
-        }
-      }
+      var findBox = function (C, rowTh, need) {
+        var th = Math.max(1, used * need), rowF = new Float32Array(ah), colF = new Float32Array(aw), x, y, c;
+        for (y = 0; y < ah; y++) { c = 0; for (x = 0; x < aw; x++) if (C[y * aw + x] >= th) c++; rowF[y] = c / aw; }
+        var rr = longestRun(rowF, rowTh * 0.8, Math.max(1, Math.round(ah * 0.02))); if (!rr) return null;
+        for (x = 0; x < aw; x++) { c = 0; for (y = rr[0]; y <= rr[1]; y++) if (C[y * aw + x] >= th) c++; colF[x] = c / (rr[1] - rr[0] + 1); }
+        var cr = longestRun(colF, rowTh * 0.8, Math.max(1, Math.round(aw * 0.06))); if (!cr) return null;   // 화면에 고정된 굵은 커서가 있어도 악보 자리를 둘로 나누지 않게
+        for (y = 0; y < ah; y++) { c = 0; for (x = cr[0]; x <= cr[1]; x++) if (C[y * aw + x] >= th) c++; rowF[y] = c / (cr[1] - cr[0] + 1); }
+        rr = longestRun(rowF, rowTh, Math.max(1, Math.round(ah * 0.02))) || rr;
+        var k = src.width / aw, ky = src.height / ah;
+        var R = { x: Math.round(cr[0] * k), y: Math.round(rr[0] * ky), w: Math.round((cr[1] - cr[0] + 1) * k), h: Math.round((rr[1] - rr[0] + 1) * ky) };
+        var inx = Math.ceil(k), iny = Math.ceil(ky);          // 가장자리 한 줄은 영상 화면과 섞여 있으므로 조금 안으로
+        if (R.x > 0) { R.x += inx; R.w -= inx; } if (R.x + R.w < src.width) R.w -= inx;
+        if (R.y > 0) { R.y += iny; R.h -= iny; } if (R.y + R.h < src.height) R.h -= iny;
+        return (R.w * R.h < src.width * src.height * 0.03 || R.h < 40) ? null : R;
+      };
+      if (used) region = findBox(cntW, 0.6, 0.6) || findBox(cnt, 0.5, 0.55);
     }
     var auto = !!region;
     if (!region) region = { x: 0, y: 0, w: src.width, h: src.height };
@@ -312,7 +310,7 @@
       sp.systems.forEach(function (s) {
         s.n = scene.count; s.t = scene.t0; s.scene = scenes;
         if (s.occ > 0.12 && systems.length < 1 && scene.count < 12) { occluded++; return; }      // 시작할 때 제목 그림이 악보를 덮은 장면
-        if (multi) for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && systems[i].multi && sameSystem(systems[i], s)) {
+        for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && (multi || systems[i].multi) && sameSystem(systems[i], s)) {
           dups++;
           if (s.n > systems[i].n && inkAmount(s) >= inkAmount(systems[i]) * 0.97) { s.t = systems[i].t; s.multi = true; systems[i] = s; }
           return;
@@ -338,10 +336,15 @@
         if (scene && opt.mode !== 'page') {
           changes++;
           var PA = colProfile(gray(scene.last || scene.frames[scene.frames.length - 1]), W, H, 12, 0, W, 0, H), PB = colProfile(gray(f), W, H, 12, 0, W, 0, H);
-          var cs = shiftCosts(PA, PB, W, 12, 0, Math.round(W * 0.9)), rr = bestShift(cs, 0, null), fin = [], q;
+          var cs = shiftCosts(PA, PB, W, 12, 0, Math.round(W * 0.93)), rr = bestShift(cs, 0, null), fin = [], q;
           for (q = 0; q < cs.length; q++) if (cs[q] < 1e8) fin.push(cs[q]);
-          if (rr.s > W * 0.04 && rr.cost < median(fin) * 0.5) pans++;
-          if (changes >= 3 && changes <= 8 && pans >= changes * 0.6) return { switchTo: 'flow' };
+          /* 밝기 띠로 찾은 자리를 잉크 지문으로 다시 확인: 겹치는 부분의 음표·숫자가 실제로 같아야 「옆으로 민 것」 */
+          if (rr.s > W * 0.04 && rr.s < W * 0.93 && rr.cost < median(fin) * 0.6) {
+            var ow = W - rr.s, sa = inkSig(crop(scene.last || scene.frames[scene.frames.length - 1], rr.s, 0, ow, H)), sb = inkSig(crop(f, 0, 0, ow, H)), I2 = 0, k2;
+            for (k2 = 0; k2 < sa.sig.length; k2++) if (sa.sig[k2] > 8 || sb.sig[k2] > 8) I2++;
+            if (I2 >= 30 && sigDiff(sa, sb) < 0.12) pans++;
+          }
+          if (changes >= 3 && changes <= 8 && pans >= changes * 0.67) return { switchTo: 'flow' };
         }
         finish();
         scene = { ref: sg, frames: [pending.f, f], count: 2, stride: 1, t0: pending.t };
@@ -374,9 +377,9 @@
         r.ok = r.cost < 1.2 || r.cost < median(fin) * 0.62; r.edge = r.s >= hi - 1;
         return r;
       }
-      var near = Math.min(Math.round(W * 0.75), Math.max(Math.round(W * 0.06), Math.round(pred * 2.5 + W * 0.04)));
+      var WIDE = Math.round(W * 0.93), near = Math.min(WIDE, Math.max(Math.round(W * 0.06), Math.round(pred * 2.5 + W * 0.04)));
       var r = tryRange(near);
-      if ((!r.ok || r.edge) && near < Math.round(W * 0.75)) { var r2 = tryRange(Math.round(W * 0.75)); if (r2.ok || !r.ok) r = r2; }
+      if ((!r.ok || r.edge) && near < WIDE) { var r2 = tryRange(WIDE); if (r2.ok || !r.ok) r = r2; }
       return r;
     }
     /* a → b 사이를 필요한 만큼 잘게 나눠 [{fr, s, ok}] (시간 순서) */

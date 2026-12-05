@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 20:25">
+  <meta name="sooho-upgrade" content="2026-12-05 20:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9929,14 +9929,35 @@ const GPV_BOOST = (() => {
      자습 예약 작업이 GitHub 릴리스에서 이 파일들을 받아 읽는다. 공개 저장소라 가사 글자는 빼고(고쳤다는 표시만) 올린다. 실패하면 다음 고침 때 다시 */
   function fixDevId() { try { let v = localStorage.getItem('gpv.fixDev'); if (!/^[0-9a-f]{24}$/.test(v || '')) { const a = new Uint8Array(12); crypto.getRandomValues(a); v = [...a].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gpv.fixDev', v); } return v; } catch (e) { return null; } }
   let fixUpT = 0;
-  function fixUpSoon() { clearTimeout(fixUpT); fixUpT = setTimeout(fixUpload, 3000); }
-  async function fixUpload() {
-    if (!SOUND_HOST || (window.claude && typeof window.claude.use === 'function')) return;   // Claude 안은 db 로 감
+  function fixUpSoon() { clearTimeout(fixUpT); fixUpT = setTimeout(() => fixUpload(true), 3000); }
+  /* 「올리지 않아도 기록에 남기는 게 중요해」(2026-12-05 수호) — 🛠 오류 수정을 하면 공유악보에 따로 올리지 않아도, 그 곡의 원본(PDF·사진, 처음 한 번)과
+     고친 뒤 악보(.gp, 기기·곡마다 한 파일 덮어씀)를 같은 서버에 기록으로 남긴다(목록에 안 나옴). 자습이 원본과 엔진 결과·수호의 정답을 함께 본다.
+     Claude 안에서도(공유악보 커넥터로) 보낸다. 실패하면 다음 고침 때 다시 */
+  async function fixFiles(dev) {
+    const out = {}; if (!S.score || !S.fileName || S.mode === 'doc') return out;
+    const name = S.fileName, put = (nm, body, type) => fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': type }, body }).then(r => { if (!r.ok) throw new Error('서버 ' + r.status); });
+    let up = {}; try { up = JSON.parse(localStorage.getItem('sooho.fixsrc.up') || '{}'); } catch (e) { up = {}; }
+    try { const rec = await LAST.getKey('src:' + name), fs = rec && Array.isArray(rec.files) ? rec.files : [];
+      const f = fs.find(x => /pdf/i.test(x.type || '') || /\.pdf$/i.test(x.name || '')) || fs.find(x => /\.(png|jpe?g)$/i.test(x.name || '') || /^image\//.test(x.type || ''));
+      if (f && f.blob && f.blob.size <= 40 * 1048576) { const ext = /pdf/i.test(f.type || '') || /\.pdf$/i.test(f.name || '') ? 'pdf' : /png/i.test(f.type || '') || /\.png$/i.test(f.name || '') ? 'png' : 'jpg';
+        const bytes = new Uint8Array(await f.blob.arrayBuffer()), nm = 'fix-' + (await shHash(bytes)).slice(0, 24) + '.' + ext;
+        if (!up[nm]) { await put(nm, bytes, ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'png' ? 'png' : 'jpeg')); up[nm] = Date.now(); }
+        out.src = nm; out.srcName = String(f.name || ''); } } catch (e) { console.warn('오류 수정 원본 기록', e); }
+    try { const nm = 'fix-' + (await shHash(new TextEncoder().encode('gp|' + dev + '|' + songKey(name)))).slice(0, 24) + '.gp';
+      await put(nm, gpExportBytes(true).bytes, 'application/octet-stream'); out.gp = nm; } catch (e) { console.warn('오류 수정 악보 기록', e); }
+    try { localStorage.setItem('sooho.fixsrc.up', JSON.stringify(up)); } catch (e) { /* 무시 */ }
+    if (out.src || out.gp) { try { const k = 'sooho.fixfiles', m = JSON.parse(localStorage.getItem(k) || '{}'); m[name] = Object.assign({}, m[name] || {}, out, { t: Date.now() }); localStorage.setItem(k, JSON.stringify(m)); } catch (e) { /* 무시 */ } }
+    return out;
+  }
+  async function fixUpload(withFiles) {
+    if (!SOUND_HOST) return;
     const dev = fixDevId(); if (!dev) return;
+    if (withFiles) await fixFiles(dev);
     let a = []; try { a = JSON.parse(localStorage.getItem('sooho.fixlog.v1') || '[]'); } catch (e) { return; }
     if (!a.length) return;
     const items = a.map(o => { const q = Object.assign({}, o); delete q.sent; if ('lyricWas' in q || 'lyricNow' in q) { q.lyric = true; q.lyricLen = [String(q.lyricWas || '').length, String(q.lyricNow || '').length]; delete q.lyricWas; delete q.lyricNow; } return q; });
-    const body = JSON.stringify({ app: 'sooho-fixlog', v: 1, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: (window.TabScan && window.TabScan.engine) || '', items });
+    let files = {}; try { files = JSON.parse(localStorage.getItem('sooho.fixfiles') || '{}'); } catch (e) { files = {}; }   // 곡 파일 이름 → {src: 원본 기록 파일, gp: 고친 뒤 악보}
+    const body = JSON.stringify({ app: 'sooho-fixlog', v: 2, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: (window.TabScan && window.TabScan.engine) || '', items, files });
     try { const r = await fetch(SOUND_HOST + '/s/fix-' + dev + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }); if (r.ok) { try { localStorage.setItem('sooho.fixlog.up', String(a.length) + '@' + Date.now()); } catch (e) { /* 무시 */ } } else try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (e) { /* 무시 */ } }
     catch (e) { try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (x) { /* 무시 */ } }
   }
@@ -9945,7 +9966,7 @@ const GPV_BOOST = (() => {
     const A = window.AIHelp, cloud = () => { try { const st = A && A.state && A.state(); return !!(st && st.cloud && st.owner); } catch (e) { return false; } };
     const save = sent => { try { const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); list.forEach(o => a.push(Object.assign({}, o, sent ? { sent: 1 } : {}))); while (a.length > 800) a.shift(); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* 무시 */ } };
     // 학습 기록(Claude 안 db)에 올리는 고리를 learn.js 를 불러온 뒤에 건다 — 전에는 고리가 안 걸려 오류 수정이 기록에 안 올라갔다 (2026-12-05)
-    const run = () => { const L = window.ScoreLearn; const go = () => { const up = cloud(); save(up); if (!up) fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
+    const run = () => { const L = window.ScoreLearn; const go = () => { const up = cloud(); save(up); fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
       if (A && A.init && A.hook) A.init().then(() => { try { A.hook(); } catch (e) { /* 무시 */ } go(); }, go); else go(); };
     if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=10'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }

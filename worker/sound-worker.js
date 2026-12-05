@@ -10,6 +10,7 @@
  *   DELETE /s/<24자리 id>         → 그 악보(또는 폴더 표시)의 파일 전부 삭제. 헤더 Authorization: Bearer <기기 열쇠> 가 등록된 기기이거나,
  *                                    관리자 암호(ADMIN_KEY)여야 함 (2026-12-04 수호: 관리자 암호를 넣은 사람만 삭제)
  *   PUT    /s/fix-<24자리>.json    → 오류 수정 기록(기기마다 한 파일, 덮어씀, 2MB까지). 목록에는 안 나옴. GET 도 됨.
+ *   PUT    /s/fix-<24자리>.pdf|png|jpg|gp → 고친 곡의 원본 그림·PDF 와 고친 뒤 악보(40MB까지). 「올리지 않아도 기록에 남기는 게 중요해」(2026-12-05 수호)
  *                                    (2026-12-05 수호: 「내가 고친 것도 하루 4번 수정에 들어가 주면 좋겠네」 — 깃허브 판 뷰어의 🛠 오류 수정을 자습 예약 작업이 읽게)
  *   POST   /check                 → 공유악보 암호 확인 {key} → {role: 'admin' | 'member' | ''}
  *   POST   /pair                  → 등록된 기기가 호출하면 1회용 QR 코드(토큰)를 돌려줌. 10분 안에만 씀.
@@ -34,8 +35,8 @@
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
 const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-vocal\.mp3|s-bass\.mp3|s-drums\.mp3|s-other\.mp3|s-guitar\.mp3|s-piano\.mp3)$/;
-const FIXFILE = /^fix-[0-9a-f]{24}\.json$/;      // 오류 수정 기록 (목록에 안 나옴)
-const FIX_MAX = 2 * 1024 * 1024;
+const FIXFILE = /^fix-[0-9a-f]{24}\.(json|pdf|png|jpg|gp)$/;      // 오류 수정 기록 + 그 곡의 원본·악보 (목록에 안 나옴)
+const FIX_MAX = 2 * 1024 * 1024, FIX_FILE_MAX = 40 * 1024 * 1024;
 const REG = 'devices.json';                    // 기기 명부 (목록에는 안 나옴)
 const PAIR_MS = 10 * 60 * 1000;               // QR 토큰 유효 시간 10분
 const CORS = {
@@ -316,10 +317,11 @@ async function route(request, env) {
   if (FIXFILE.test(name)) {
     if (request.method === 'GET') return await getFile(env, name);
     if (request.method === 'PUT') {
-      const body = await request.arrayBuffer();
-      if (!body.byteLength || body.byteLength > FIX_MAX) return text(400, '오류 수정 기록 크기가 맞지 않아요');
-      try { JSON.parse(new TextDecoder().decode(body)); } catch (e) { return text(400, 'JSON 이 아니에요'); }
-      await replaceAsset(env, name, body, 'application/json');
+      const body = await request.arrayBuffer(), isJson = name.endsWith('.json');
+      if (!body.byteLength || body.byteLength > (isJson ? FIX_MAX : FIX_FILE_MAX)) return text(400, '오류 수정 기록 크기가 맞지 않아요');
+      if (isJson) { try { JSON.parse(new TextDecoder().decode(body)); } catch (e) { return text(400, 'JSON 이 아니에요'); } }
+      const type = isJson ? 'application/json' : name.endsWith('.pdf') ? 'application/pdf' : name.endsWith('.png') ? 'image/png' : name.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream';
+      await replaceAsset(env, name, body, type);
       return json({ ok: true, name, size: body.byteLength });
     }
     return text(405, '허용되지 않은 요청이에요');

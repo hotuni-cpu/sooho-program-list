@@ -157,6 +157,8 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   ok(r.status === 200, '오류 수정 기록 올리기');
   r = await worker.fetch(req('PUT', '/s/' + FX, { body: 'not json' }), env); ok(r.status === 400, '오류 수정 기록: JSON 이 아니면 400');
   r = await worker.fetch(req('PUT', '/s/fix-zz.json', { body: '{}' }), env); ok(r.status === 400 || r.status === 404, '오류 수정 기록: 이름이 틀리면 거절');
+  r = await worker.fetch(req('PUT', '/s/fix-' + 'e'.repeat(24) + '.pdf', { body: new Uint8Array([37, 80, 68, 70]), headers: { 'Content-Type': 'application/pdf' } }), env); ok(r.status === 200, '오류 수정 원본 PDF 올리기');
+  r = await worker.fetch(req('PUT', '/s/fix-' + 'e'.repeat(24) + '.exe', { body: '{}' }), env); ok(r.status !== 200, '오류 수정: 허용 안 된 종류는 거절');
   r = await worker.fetch(req('GET', '/list'), env); const fxl = await r.json(); ok(!JSON.stringify(fxl).includes('fix-'), '오류 수정 기록은 목록에 안 나옴');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);

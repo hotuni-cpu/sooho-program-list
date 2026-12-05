@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 19:12">
+  <meta name="sooho-upgrade" content="2026-12-05 19:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8400,6 +8400,7 @@ const GPV_BOOST = (() => {
 
   /* 연주 위치 표시 (노란 마디 + 빨간 박자 선) */
   function drawCursor(tick) {
+    tick = curSnap(tick);
     const ovl = $('ovl');
     let bar = ovl.querySelector('.curbar'), beat = ovl.querySelector('.curbeat');
     const es = entries();
@@ -8448,7 +8449,11 @@ const GPV_BOOST = (() => {
      이제: 박자 선은 매 화면(requestAnimationFrame)마다 같은 마디 안이면 x 만 계산해 transform 하나만 바꾼다(화면 다시 계산 없음).
      마디가 바뀔 때만 drawCursor 로 칸을 다시 잡고, 페이지·글자·진행 막대는 지금처럼 띄엄띄엄 */
   const CUR = { c: null };
+  /* 합주 중 빨간 커서는 미끄러지지 않고 박마다 그 박 자리로 「딱」 (2026-12-05 19:15 수호: 「빨간색 커서를 미끄러지듯 가지 말고 4번 쪼개서 1박 2박 3박 4박 위치를 정확하게 찍어 줘」)
+     박의 시작 시각(마디 시작 + 박 번호 × 박 길이)으로 바꿔서 그린다 — 그 박에 음표가 있으면 음표 자리, 없으면(긴 음표 사이) 시간 비율 자리 */
+  function curSnap(tick) { if (!ENS.on) return tick; try { const x = beatOf(tick); return x ? x.bs : tick; } catch (e) { return tick; } }
   function cursorFast(tick) {
+    tick = curSnap(tick);
     const c = CUR.c; if (!c || tick < c.s || tick >= c.e || !c.beat || !c.beat.isConnected) { drawCursor(tick); return; }
     const rel = tick - c.s, list = c.list, bb = c.bb; let x = bb.x + 4;
     if (list.length) { let i = 0; while (i + 1 < list.length && list[i + 1].start <= rel) i++;

@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.5.2';
+  var VERSION = '7.6.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -154,7 +154,8 @@
     for (y = 0; y < H; y++) for (x = 0; x < W; x++) {
       var mn = 255, mx = 0, minS = 255;
       for (k = 0; k < n; k++) {
-        var d = frames[k].data, p = ((y + y0) * fw + x + frames[k].ox) * 4, r = d[p], g = d[p + 1], b = d[p + 2];
+        var xk = x + frames[k].ox; if (xk < 0) xk = 0; else if (xk >= fw) xk = fw - 1;
+        var d = frames[k].data, p = ((y + y0) * fw + xk) * 4, r = d[p], g = d[p + 1], b = d[p + 2];
         var l = (r * 77 + g * 150 + b * 29) >> 8, hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
         L[k] = l; S[k] = hi - lo; if (l < mn) mn = l; if (l > mx) mx = l; if (hi - lo < minS) minS = hi - lo;
       }
@@ -166,7 +167,8 @@
         for (k = 1; k < m; k++) { var v = idx[k]; for (j = k - 1; j >= 0 && L[idx[j]] > L[v]; j--) idx[j + 1] = idx[j]; idx[j + 1] = v; }
         pick = idx[m >> 1];
       }
-      var sp = ((y + y0) * fw + x + frames[pick].ox) * 4, sd = frames[pick].data, op = (y * W + x) * 4;
+      var xp = x + frames[pick].ox; if (xp < 0) xp = 0; else if (xp >= fw) xp = fw - 1;
+      var sp = ((y + y0) * fw + xp) * 4, sd = frames[pick].data, op = (y * W + x) * 4;
       od[op] = sd[sp]; od[op + 1] = sd[sp + 1]; od[op + 2] = sd[sp + 2]; od[op + 3] = 255;
     }
     return out;
@@ -312,10 +314,22 @@
   async function runPage(src, R, opt, onP) {
     var W = R.w, H = R.h, dur = src.duration, dt = Math.max(0.4, dur / 700), t;
     var maxKeep = Math.max(6, Math.min(16, Math.floor(160e6 / (W * H * 4))));
-    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0;
+    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0, aligned = 0;
+    /* 같은 화면으로 묶인 장들도 영상에 따라 한두 화소씩 옆으로 밀려 있다(천천히 흐르거나 넘어가다 멈추는 영상).
+       그대로 합치면 음표 기둥 같은 가는 세로줄이 지워지고 음표가 겹쳐 보이므로, 장마다 기준 장과의 어긋남(±MAXS 화소)을 재서 맞춘 뒤 합친다. */
+    var MAXS = 10, AFB = 16;
+    function microShift(refP, f) {
+      var P = colProfile(gray(f), W, H, AFB, 0, W, 0, H);
+      var a = shiftCosts(refP, P, W, AFB, 0, MAXS), b = shiftCosts(P, refP, W, AFB, 0, MAXS), best = a[0], sh = 0, k;
+      for (k = 1; k <= MAXS; k++) { if (a[k] < best - 0.02) { best = a[k]; sh = k; } }      // 내용이 왼쪽으로 k 화소 밀림
+      for (k = 1; k <= MAXS; k++) { if (b[k] < best - 0.02) { best = b[k]; sh = -k; } }     // 오른쪽으로 k 화소
+      return sh;
+    }
     function finish() {
       if (!scene) return;
-      var fr = scene.frames.map(function (f) { return { data: f.data, ox: 0 }; });
+      var refF = scene.frames.indexOf(scene.refF) >= 0 ? scene.refF : scene.frames[scene.frames.length >> 1], refP = colProfile(gray(refF), W, H, AFB, 0, W, 0, H), moved = 0;
+      var fr = scene.frames.map(function (f) { var sh = f === refF ? 0 : microShift(refP, f); if (sh) moved++; return { data: f.data, ox: -sh }; });
+      if (moved) aligned++;
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       var sp = splitSystems(comp); scenes++;
       /* 같은 줄 거르기는 한 화면에 줄이 둘 이상일 때만(아랫줄이 먼저 바뀌는 영상), 바로 앞 화면에서 나온 줄과만 견준다.
@@ -344,6 +358,12 @@
       var f = await src.grab(t, R, W, H), sg = inkSig(f);
       if (sg.bright < 0.45) { dropped++; continue; }                         // 악보가 안 보이는 장
       if (scene && sigDiff(scene.ref, sg) < 0.10) { add(f, sg, t); pending = null; continue; }
+      /* 몇 화소 옆으로 밀렸을 뿐인 같은 화면인지: 어긋남을 재서 되돌린 뒤 다시 견줌 */
+      if (scene) {
+        if (!scene.refP) scene.refP = colProfile(gray(scene.refF), W, H, AFB, 0, W, 0, H);
+        var msh = microShift(scene.refP, f);
+        if (msh && sigDiff(scene.ref, inkSig(crop(f, -msh, 0, W, H))) < 0.10) { add(f, sg, t); pending = null; continue; }
+      }
       /* 다른 화면: 바로 다음 장과도 같아야 새 장면으로 친다 (넘어가는 중간의 흐린 장을 버림) */
       if (pending && sigDiff(pending.sg, sg) < 0.10) {
         /* 새 화면이 앞 화면을 옆으로 민 것과 같으면(멈췄다가 휙 넘어가는 영상) 흐름형으로 다시 한다 */
@@ -361,13 +381,13 @@
           if (changes >= 3 && changes <= 8 && pans >= changes * 0.67) return { switchTo: 'flow' };
         }
         finish();
-        scene = { ref: sg, frames: [pending.f, f], count: 2, stride: 1, t0: pending.t };
+        scene = { ref: sg, refF: f, frames: [pending.f, f], count: 2, stride: 1, t0: pending.t };
         pending = null;
       } else { if (pending) dropped++; pending = { f: f, sg: sg, t: t }; }
     }
-    if (pending && !scene) { scene = { ref: pending.sg, frames: [pending.f], count: 1, stride: 1, t0: pending.t }; }
+    if (pending && !scene) { scene = { ref: pending.sg, refF: pending.f, frames: [pending.f], count: 1, stride: 1, t0: pending.t }; }
     finish();
-    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, step: dt } };
+    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, aligned: aligned, step: dt } };
   }
 
   /* ───────── 5. 흐름형(악보가 옆으로 흐름 — 꾸준히 흐르든, 멈췄다가 휙 넘어가든) ─────────
@@ -620,7 +640,17 @@
   function stitch(systems, opt) {
     opt = opt || {};
     var chains = [], cur = null, joins = 0, detail = [], i, pair = [];
-    /* 1) 이웃한 그림끼리 겹침 찾기 */
+    /* 1) 이웃한 그림끼리 겹침 찾기. 거의 같은 화면이 한 번 더 찍힌 것(몇 화소 밀린 같은 그림)은 하나만 남긴다 */
+    var kept = [], dupes = 0;
+    systems.forEach(function (S2) {
+      var prev = kept[kept.length - 1];
+      if (prev && !S2.flow && !prev.flow && Math.abs(prev.w - S2.w) < prev.w * 0.06) {
+        var lim = Math.max(14, prev.w * 0.03), f1 = findOverlap(prev, S2), f2 = f1 && f1.s <= lim ? null : findOverlap(S2, prev);
+        if ((f1 && f1.s <= lim) || (f2 && f2.s <= lim)) { dupes++; if ((S2.n || 0) > (prev.n || 0)) kept[kept.length - 1] = S2; return; }
+      }
+      kept.push(S2);
+    });
+    systems = kept;
     for (i = 1; i < systems.length; i++) pair[i] = systems[i].flow || systems[i - 1].flow ? null : findOverlap(systems[i - 1], systems[i]);
     /* 2) 똑같은 마디가 되풀이되는 곳은 겹침 후보가 여럿(한 마디·두 마디…) 나온다. 이 영상의 다른 이음매들이 보통 겹치는 폭과 가장 가까운 후보를 고른다. */
     var ovs = pair.filter(function (r) { return r && r.all.length === 1; }).map(function (r) { return r.ov; });
@@ -652,7 +682,7 @@
       else lines.push(c);
     });
     systems.forEach(function (x) { delete x._st; });
-    return { lines: lines, joins: joins, chains: chains.length, strips: chains, detail: detail };
+    return { lines: lines, joins: joins, dupes: dupes, chains: chains.length, strips: chains, detail: detail };
   }
   /* 띠(또는 줄)들을 가로로 한 줄로 길게 잇는다 — 보표의 맨 윗줄 높이를 맞춰서. 「길게 확인하기·가로로 긴 PDF」용 */
   function longStrip(parts) {

@@ -15,7 +15,7 @@
 
 ## 단일 원본 규칙 (2026-11-29 사용자 요구 — 반드시 지킬 것)
 - 모든 AI(Claude·ChatGPT)는 작업할 때마다 `ai-journal/YYYY-MM.md` 에 [Claude]/[ChatGPT] 이름을 붙여 요청·바꾼 것·확인·배운 것·남은 문제를 남긴다 (형식: ai-journal/README.md).
-- 프로그램마다 버전은 하나뿐이다. 올리는 순서(2026-11-29 수호 결정): 고친 것은 claude.ai 아티팩트에 먼저 올려 수호가 바로 쓰게 하고, GitHub main 은 그다음에 같은 파일로 맞춘다(늦어도 그 작업을 끝내기 전까지). 두 곳의 파일은 항상 같아야 하며, 다음 작업을 시작할 때 두 곳이 같은지부터 확인한다. 원본은 GitHub 저장소 main 의 `claude.html`(-1번), `viewer.html`(1번), `mp3tab.html`(2번), `ytcapture.html`(3번), `stems.html`(4번)과 공용 파일(`aihelp.js`, `tabgp.js`, `tabscan.js`, `score-v3.js`, `score-v4.js`, `learn.js`, `resume.js`, `ocr/`, 음원 분리 엔진 `stems.js`·`stems-core.js`·`stems-worker.js`·`stems-play.js`·`stems-ort/`, 실제 녹음 베이스 `bass-real/`, 1번 뷰어 홈 화면 앱 설정 `app.webmanifest`·`sw.js`·`app-icon-*.png`)뿐이다. 단, 분리 모델 조각(`stems-model/`)은 개인·연구용 라이선스라 아티팩트에만 두고 저장소에는 넣지 않는다(.gitignore).
+- 프로그램마다 버전은 하나뿐이다. 올리는 순서(2026-11-29 수호 결정): 고친 것은 claude.ai 아티팩트에 먼저 올려 수호가 바로 쓰게 하고, GitHub main 은 그다음에 같은 파일로 맞춘다(늦어도 그 작업을 끝내기 전까지). 두 곳의 파일은 항상 같아야 하며, 다음 작업을 시작할 때 두 곳이 같은지부터 확인한다. 원본은 GitHub 저장소 main 의 `claude.html`(-1번), `viewer.html`(1번), `mp3tab.html`(2번), `ytcapture.html`(3번), `stems.html`(4번), `capture7.html`(7번, 캡처 엔진 `capture7-core.js`)과 공용 파일(`aihelp.js`, `tabgp.js`, `tabscan.js`, `score-v3.js`, `score-v4.js`, `learn.js`, `resume.js`, `ocr/`, 음원 분리 엔진 `stems.js`·`stems-core.js`·`stems-worker.js`·`stems-play.js`·`stems-ort/`, 실제 녹음 베이스 `bass-real/`, 1번 뷰어 홈 화면 앱 설정 `app.webmanifest`·`sw.js`·`app-icon-*.png`)뿐이다. 단, 분리 모델 조각(`stems-model/`)은 개인·연구용 라이선스라 아티팩트에만 두고 저장소에는 넣지 않는다(.gitignore).
 - 목록에 있는 모든 프로그램에는 프로그램 리스트로 돌아가는 [🏠 홈] 버튼(id `btnHome`, `index.html` 로)을 눈에 띄게 넣는다. 새 프로그램을 추가할 때도 반드시 넣는다.
 - 비교용·시험용 복사본(예: `ytcapture-v42.html`, `score-v42.js`)을 저장소에 만들지 않는다. 새 엔진은 원본 파일 안에서 고치고, 옛 방식이 필요하면 Git 이력에서 찾는다.
 - claude.ai 에는 「수호의 프로그램 리스트」 아티팩트(https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk) 하나만 쓴다(수호가 주로 쓰는 곳, 주소를 바꾸거나 지우지 않는다). 프로그램을 따로 아티팩트로 만들지 않는다. 아티팩트에 올린 파일은 그대로 저장소 main 에도 올려 두 곳을 같게 유지한다. 올리기 전에 아티팩트의 현재 내용을 읽어 다른 창이 올린 것을 덮어쓰지 않는다.
@@ -72,6 +72,7 @@
 11. [안 함] Claude 비교의 「빠진 숫자」 답을 악보에 채우기(지금은 기록만). 12. [확인 필요] Claude 가 고친 모양이 다음 곡에 실제로 쓰이는지.
 
 ## 개발 이력
+- 2026-12-05 [Claude] 7번 「유튜브 악보 캡처 7」 새로 만듦(capture7.html + capture7-core.js, 수호: 「안되겠다 다시 만들자 … 7번에」). 커서형·흐름형 자동 구분, 여러 장을 화소별 가운데값으로 합쳐 커서·강조색 제거, 흐름형은 띠 조각마다 가장 깨끗한 한 장에서 가져와 마디선에서 자름. 제목·가수 새 글씨(끄기), 가사 캡처/인공지능(공용 엔진)/없음, 계이름, PDF·기타프로. 확인은 직접 만든 시험 영상 4개와 헤드리스 브라우저(tests/cap7.js) — 실제 유튜브 영상은 미확인. 3번·5번은 그대로 둠(수호가 7번이 낫다고 하면 정리).
 - 2026-12-02 [Claude] 수정 모드는 수정이 끝나도 계속(✓ 완료 = 저장 + 입력창 닫기, 숫자를 눌러 들어와도 보통 수정 모드, 끄기는 수정 단추로만). 수정 복구 파란 상자에 최근에 고친 순서 번호(1 = 가장 최근).
 - 2026-12-02 [Claude] 🎤 가사 자동 맞추기(소리 연결 창): 보컬 줄기(악기별로 나누기)에서 10ms 소리 크기로 「목소리가 새로 나오는 음표」를 찾아, 가사를 계이름처럼 음표마다 한 글자(한글)·한 낱말(영어)씩 붙임. 가사 칸을 비우면 악보에 있는 가사를 다시 맞추고, 붙여 넣은 가사·음원 분리기 노래방 싱크 가사(LRC 시각)를 쓰면 그 줄 시간 안에서만. 보컬이 없으면 모든 음표에 차례로. 마디마다 수정(neEdit)이라 수정 기록·파란 마디·순서대로 복구로 되돌릴 수 있고 저절로 저장. 시험용 __gpvVocalTest·__gpvTest.lySync/metMs.
 - 2026-12-02 [Claude] 수정 모드는 수정이 끝나도 계속: ✓ 완료 = 저장 + 입력창만 닫기(수정 모드 유지). 재생 모드에서 숫자를 눌러 들어온 수정도 보통 수정 모드(autoOn 안 씀) — 허공을 눌러도 끝나지 않고 재생도 안 함. 수정 모드 끄기는 수정 단추로만.

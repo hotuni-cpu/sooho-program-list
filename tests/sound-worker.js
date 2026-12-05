@@ -151,6 +151,13 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   o = await call({ method: 'GET', path: '/band/wait?since=' + bj.last });
   bj = JSON.parse(Buffer.from(o.body, 'base64').toString());
   ok(o.status === 200 && bj.msgs.length === 1 && bj.msgs[0].id === 'g2', 'MCP: 합주 기다리기 (since 뒤 것만)');
+  // 오류 수정 기록 (2026-12-05): fix-<24>.json 은 암호 없이 덮어쓰고, 목록에는 안 나오고, JSON·크기만 받음
+  const FX = 'fix-' + 'd'.repeat(24) + '.json';
+  r = await worker.fetch(req('PUT', '/s/' + FX, { body: JSON.stringify({ app: 'sooho-fixlog', items: [{ bar: 3 }] }), headers: { 'Content-Type': 'application/json' } }), env);
+  ok(r.status === 200, '오류 수정 기록 올리기');
+  r = await worker.fetch(req('PUT', '/s/' + FX, { body: 'not json' }), env); ok(r.status === 400, '오류 수정 기록: JSON 이 아니면 400');
+  r = await worker.fetch(req('PUT', '/s/fix-zz.json', { body: '{}' }), env); ok(r.status === 400 || r.status === 404, '오류 수정 기록: 이름이 틀리면 거절');
+  r = await worker.fetch(req('GET', '/list'), env); const fxl = await r.json(); ok(!JSON.stringify(fxl).includes('fix-'), '오류 수정 기록은 목록에 안 나옴');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);
 })();

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 19:25">
+  <meta name="sooho-upgrade" content="2026-12-05 19:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9912,11 +9912,28 @@ const GPV_BOOST = (() => {
      💾 저장 = 편곡: 내가 바꾼 것. 이 악보에만 남는다.
      🛠 오류 수정 = 인식이 틀린 것을 바로잡은 것: 이 악보에 남는 것은 같고, 덧붙여 「인식 오류 기록」(이 기기 sooho.fixlog.v1 + 학습 기록 ScoreLearn.logAnswer kind 'user-fix')에 마디마다 틀린 모습 → 맞는 모습을 적는다.
      자습 예약 작업·다음 개발 AI 가 이 기록으로 엔진을 고친다. 마디마다 어느 쪽으로 저장했는지(m: 'fix' | 'arr') 기억한다. */
+  /* 깃허브 판의 🛠 오류 수정도 하루 4번 자습이 읽게 (2026-12-05 수호: 「내가 고친 것도 하루 4번 수정에 들어가 주면 좋겠네」)
+     Claude 밖에서는 학습 기록(db)이 없어서 이 기기에만 쌓였다 → 공유 서버(Worker)에 기기마다 파일 하나(fix-<기기 번호>.json)로 통째로 덮어 올린다.
+     자습 예약 작업이 GitHub 릴리스에서 이 파일들을 받아 읽는다. 공개 저장소라 가사 글자는 빼고(고쳤다는 표시만) 올린다. 실패하면 다음 고침 때 다시 */
+  function fixDevId() { try { let v = localStorage.getItem('gpv.fixDev'); if (!/^[0-9a-f]{24}$/.test(v || '')) { const a = new Uint8Array(12); crypto.getRandomValues(a); v = [...a].map(b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('gpv.fixDev', v); } return v; } catch (e) { return null; } }
+  let fixUpT = 0;
+  function fixUpSoon() { clearTimeout(fixUpT); fixUpT = setTimeout(fixUpload, 3000); }
+  async function fixUpload() {
+    if (!SOUND_HOST || (window.claude && typeof window.claude.use === 'function')) return;   // Claude 안은 db 로 감
+    const dev = fixDevId(); if (!dev) return;
+    let a = []; try { a = JSON.parse(localStorage.getItem('sooho.fixlog.v1') || '[]'); } catch (e) { return; }
+    if (!a.length) return;
+    const items = a.map(o => { const q = Object.assign({}, o); delete q.sent; if ('lyricWas' in q || 'lyricNow' in q) { q.lyric = true; q.lyricLen = [String(q.lyricWas || '').length, String(q.lyricNow || '').length]; delete q.lyricWas; delete q.lyricNow; } return q; });
+    const body = JSON.stringify({ app: 'sooho-fixlog', v: 1, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: (window.TabScan && window.TabScan.engine) || '', items });
+    try { const r = await fetch(SOUND_HOST + '/s/fix-' + dev + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }); if (r.ok) { try { localStorage.setItem('sooho.fixlog.up', String(a.length) + '@' + Date.now()); } catch (e) { /* 무시 */ } } else try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (e) { /* 무시 */ } }
+    catch (e) { try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (x) { /* 무시 */ } }
+  }
+  try { if (localStorage.getItem('sooho.fixlog.dirty') === '1' || (!localStorage.getItem('sooho.fixlog.up') && (localStorage.getItem('sooho.fixlog.v1') || '[]').length > 2)) { localStorage.removeItem('sooho.fixlog.dirty'); setTimeout(fixUpload, 8000); } } catch (e) { /* 무시 */ }   // 예전에 쌓인 것·못 올린 것
   function neFixLog(list) {
     const A = window.AIHelp, cloud = () => { try { const st = A && A.state && A.state(); return !!(st && st.cloud && st.owner); } catch (e) { return false; } };
     const save = sent => { try { const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); list.forEach(o => a.push(Object.assign({}, o, sent ? { sent: 1 } : {}))); while (a.length > 800) a.shift(); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* 무시 */ } };
     // 학습 기록(Claude 안 db)에 올리는 고리를 learn.js 를 불러온 뒤에 건다 — 전에는 고리가 안 걸려 오류 수정이 기록에 안 올라갔다 (2026-12-05)
-    const run = () => { const L = window.ScoreLearn; const go = () => { const up = cloud(); save(up); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
+    const run = () => { const L = window.ScoreLearn; const go = () => { const up = cloud(); save(up); if (!up) fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
       if (A && A.init && A.hook) A.init().then(() => { try { A.hook(); } catch (e) { /* 무시 */ } go(); }, go); else go(); };
     if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=10'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }

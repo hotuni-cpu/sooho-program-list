@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 19:16">
+  <meta name="sooho-upgrade" content="2026-12-05 19:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -662,10 +662,17 @@ html, body { touch-action: manipulation; }
 .app.hl-none .docov .hlcnt { display: none; }
 /* 합주 때 초록 커서 (2026-12-05 수호: 「커서 모드도 초록색 모드로 해서 고정, 첫 박은 마디가 빨간색·초록색 3번 깜빡이는 거야, 커서는 빨간색, 깜빡이는 시간은 0.1초」)
    합주를 켜면 이 모드로 고정되고, 끄면 원래 커서로 돌아간다 */
-.cur-btn[data-mode="green"], .cur-btn[data-mode="green0"] { background: #2e7d32; border-color: #1b5e20; color: #fff; box-shadow: 0 0 6px rgb(46 125 50 / 55%); }
+.cur-btn[data-mode="green"], .cur-btn[data-mode="greens"], .cur-btn[data-mode="green0"] { background: #2e7d32; border-color: #1b5e20; color: #fff; box-shadow: 0 0 6px rgb(46 125 50 / 55%); }
 /* 2026-12-05 18:46 수호: 「커서 버튼에 초록색에 세로로 빨간 줄 그어 주고, 빨간 줄 없는 초록과 빨간 줄 있는 초록이 있고, 빨간 줄 없는 초록 버튼은 따라가는 빨간 줄을 꺼」 */
 .cur-btn[data-mode="green"] svg path { stroke: #ff1744; stroke-width: 3.4; }
 .cur-btn[data-mode="green0"] svg path { display: none; }
+/* 2026-12-05 19:19 수호: 「커서 모드를 하나 더 추가해, 빨간 선도 마디 영역 안에서만 그려지는 짧은 커서 모드」 — 오선·타브 줄 자리에만 빨간 선 */
+.cur-btn[data-mode="greens"] svg path { stroke: #ff1744; stroke-width: 3.4; stroke-dasharray: 0 5 8 100; stroke-linecap: butt; }
+#ovl .curbeat .cbl { position: absolute; left: 0; right: 0; display: none; background: #e53935; }
+.app.hl-green.hl-short #ovl .curbeat { background: transparent !important; }
+.app.hl-green.hl-short #ovl .curbeat .cbl { display: block; }
+.fs-cur[data-mode="greens"] i { background: #2e7d32; }
+.fs-cur[data-mode="greens"] i::after { content: ''; position: absolute; left: 50%; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: #ff1744; }
 .app.hl-green.hl-noline #ovl .curbeat, .app.hl-green.hl-noline #ovl .curbeat.idle, .app.hl-green.hl-noline .docov .beat { display: none !important; }
 /* 2026-12-05 18:26 수호: 「마디에 빨간색 0.1초 다시 흰색, 2번째 박에서 초록색 0.1초 다시 하얀색, 3·4박은 초록색 다시 흰색」 → 마디 칠은 평소 없음(흰색), 박마다 0.1초만 */
 .app.hl-green #ovl .curbar, .app.hl-green .docov .hl { background: transparent !important; }
@@ -8418,7 +8425,8 @@ const GPV_BOOST = (() => {
     if (bar.classList.contains('idle') !== idle) { bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle); }
     { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k) { bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' });
       // 합주 깜빡임은 오선·타브 줄 안쪽만 (2026-12-05 18:52 수호: 「깜빡이는 영역을 탭이나 오선지 안쪽만」) — 줄마다 칸을 하나씩
-      const st = (sy.staffs || []).map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = st; } }   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
+      const st = (sy.staffs || []).map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = st;
+      beat.innerHTML = (sy.staffs || []).map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
     // 박자 선: 지금 박의 음표 자리에서 다음 박으로 흘러간다
     const list = S.beats && S.beats.get(e.index) || [];
     CUR.c = { s: e.start, e: e.end, sy, bb, list, beat };   // 빠른 길(cursorFast)이 같은 마디 안에서는 이것만으로 박자 선을 옮긴다
@@ -13067,7 +13075,7 @@ const GPV_BOOST = (() => {
     const HL_ORDER = ['yellow', 'orange', 'red', 'pink', 'none'];
     const HL_TEXT = { yellow: '커서: 노란 마디만 (선 없음)', orange: '커서: 노란 마디 + 빨간 선', red: '커서: 빨간 선만', pink: '커서: 희미한 빨간 선', none: '커서: 없음' };
     const setHl = (mode, temp) => {
-      if (HL_ORDER.indexOf(mode) < 0 && !(temp && (mode === 'green' || mode === 'green0'))) mode = 'yellow';
+      if (HL_ORDER.indexOf(mode) < 0 && !(temp && (mode === 'green' || mode === 'greens' || mode === 'green0'))) mode = 'yellow';
       hlBtn.dataset.mode = mode;
       hlBtn.setAttribute('aria-pressed', String(mode === 'yellow' || mode === 'orange'));
       hlBtn.setAttribute('aria-label', HL_TEXT[mode]);
@@ -13075,25 +13083,25 @@ const GPV_BOOST = (() => {
       el.app.classList.toggle('hl-orange', mode === 'orange');
       el.app.classList.toggle('hl-pink', mode === 'pink');
       el.app.classList.toggle('hl-none', mode === 'none');
-      const gr = mode === 'green' || mode === 'green0';
+      const gr = mode === 'green' || mode === 'greens' || mode === 'green0';
       el.app.classList.toggle('no-hl', !(mode === 'yellow' || mode === 'orange' || gr));
-      el.app.classList.toggle('hl-green', gr); el.app.classList.toggle('hl-noline', mode === 'green0'); if (!gr) el.app.classList.remove('ens-red', 'ens-grn');
+      el.app.classList.toggle('hl-green', gr); el.app.classList.toggle('hl-noline', mode === 'green0'); el.app.classList.toggle('hl-short', mode === 'greens'); if (!gr) el.app.classList.remove('ens-red', 'ens-grn');
       { const fc = document.getElementById('btnFsCur'); if (fc) fc.dataset.mode = mode; }   // 전체화면 왼쪽 아래 「커서」도 같은 모양
-      if (gr) { hlBtn.setAttribute('aria-pressed', 'true'); hlBtn.setAttribute('aria-label', mode === 'green' ? '커서: 초록 마디 + 빨간 줄 (합주)' : '커서: 초록 마디, 빨간 줄 없음 (합주)'); }
+      if (gr) { hlBtn.setAttribute('aria-pressed', 'true'); hlBtn.setAttribute('aria-label', mode === 'green' ? '커서: 초록 마디 + 빨간 줄 (합주)' : mode === 'greens' ? '커서: 초록 마디 + 짧은 빨간 줄(줄 안쪽만) (합주)' : '커서: 초록 마디, 빨간 줄 없음 (합주)'); }
       if (!temp) try { localStorage.setItem('gpv.hl', mode); } catch (e) { /* ignore */ }   // 합주 때 초록은 기억하지 않음 → 끝나면 원래 커서로
       if (S.mode === 'doc') { if (flReady()) flPlaceHighlight(); } else drawCursor(S.lastTick);
     };
     let hlMode = 'yellow';
     try { const v = localStorage.getItem('gpv.hl'); hlMode = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* ignore */ }
     setHl(hlMode);
-    const ensHlMode = () => { try { return localStorage.getItem('gpv.hlEns') === 'green0' ? 'green0' : 'green'; } catch (e) { return 'green'; } };
+    const ensHlMode = () => { try { const v = localStorage.getItem('gpv.hlEns'); return v === 'green0' || v === 'greens' ? v : 'green'; } catch (e) { return 'green'; } };
     S.hlEns = on => { if (on) setHl(ensHlMode(), true); else { let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } setHl(m, true); } };
     VIEW_SYNC.push(() => { if (ENS.on) return; let m = 'yellow'; try { const v = localStorage.getItem('gpv.hl'); m = v === '0' ? 'red' : (v && v !== '1' ? v : 'yellow'); } catch (e) { /* 무시 */ } if (hlBtn.dataset.mode !== m) setHl(m); });
     { const fc = document.getElementById('btnFsCur'); if (fc) { fc.dataset.mode = hlBtn.dataset.mode; fc.addEventListener('click', e => { e.stopPropagation(); hlBtn.click(); }); } }
     hlBtn.addEventListener('click', () => {
       if (ENS.on) {   // 합주 중: 초록 + 빨간 줄 ↔ 초록만(따라가는 빨간 줄 끔). 고른 것은 다음 합주에도 (원래 커서와 따로 기억)
-        const m = hlBtn.dataset.mode === 'green' ? 'green0' : 'green'; setHl(m, true); try { localStorage.setItem('gpv.hlEns', m); } catch (e) { /* 무시 */ }
-        toast(m === 'green' ? '합주 커서: 초록 마디 + 빨간 줄' : '합주 커서: 초록 마디만 (빨간 줄 끔)', 1400); return; }
+        const m = ({ green: 'greens', greens: 'green0', green0: 'green' })[hlBtn.dataset.mode] || 'green'; setHl(m, true);   // 초록+줄 → 초록+짧은 줄 → 초록만 try { localStorage.setItem('gpv.hlEns', m); } catch (e) { /* 무시 */ }
+        toast(m === 'green' ? '합주 커서: 초록 마디 + 빨간 줄' : m === 'greens' ? '합주 커서: 초록 마디 + 짧은 빨간 줄 (줄 안쪽만)' : '합주 커서: 초록 마디만 (빨간 줄 끔)', 1400); return; }
       const next = HL_ORDER[(HL_ORDER.indexOf(hlBtn.dataset.mode) + 1) % HL_ORDER.length];
       setHl(next);
       toast(HL_TEXT[next], 1200);

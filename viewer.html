@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-05 20:12">
+  <meta name="sooho-upgrade" content="2026-12-05 20:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -10026,10 +10026,14 @@ const GPV_BOOST = (() => {
     if (!S.score) return;
     if (NE.pending && !quiet) neRender();
     const fix = mode === 'fix', logs = [];
-    NE.dirtyBars.forEach(bi => { NE.mode.set(bi, fix ? 'fix' : (NE.mode.get(bi) === 'fix' ? 'fix' : 'arr'));
+    /* 2026-12-05 수호: 「마지막 6을 7로 바꿨는데」 (🛠 오류 수정 기록이 안 남음) — 고칠 때마다 0.6초 뒤 저절로 저장(neDraftSoon → neSave(null, true))이
+       「고친 마디」 목록(dirtyBars)을 비워 버려서, 나중에 🛠 오류 수정을 눌러도 기록할 마디가 없었다. → 저절로 저장은 목록을 따로(fixPend) 남겨 두고,
+       🛠 오류 수정은 그 목록까지 기록한다. 💾 저장(편곡)을 누르면 그때 비운다 */
+    const pend = NE.fixPend || (NE.fixPend = new Set()); NE.dirtyBars.forEach(bi => pend.add(bi));
+    (fix ? pend : NE.dirtyBars).forEach(bi => { NE.mode.set(bi, fix ? 'fix' : (NE.mode.get(bi) === 'fix' ? 'fix' : 'arr'));
       if (fix && NE.bars2.has(bi)) { try { const rec = neBarRec(bi); logs.push({ bar: bi + 1, was: NE.sig0.get(bi) || '', now: neSig(rec), ts: rec.ts.join('/'), chords: rec.b.map(o => o.ch || o.p.text || '').filter(Boolean).join(' '), file: S.fileName || '', title: (S.score && S.score.title) || '', engine: (window.TabScan && TabScan.engine) || '' }); } catch (e) { /* 무시 */ } } });
     if (fix) NE.lyr.forEach((r, bi) => { const o = NE.lyr0.get(bi); if (o != null && String(o).trim() !== String(r.t || '').trim()) logs.push({ bar: bi + 1, lyricWas: String(o), lyricNow: String(r.t || ''), file: S.fileName || '', title: (S.score && S.score.title) || '' }); });
-    NE.dirtyBars = new Set();
+    NE.dirtyBars = new Set(); if (!quiet) pend.clear();
     if (logs.length) neFixLog(logs);
     const bars = []; Array.from(NE.bars2).sort((p, q) => p - q).forEach(bi => { try { const rec = neBarRec(bi); bars.push({ i: bi, s: NE.sig0.get(bi) || neSig(rec), r: rec, m: NE.mode.get(bi) || 'arr' }); } catch (e) { /* 무시 */ } });
     const lys = []; NE.lyr.forEach((r, bi) => { if (r.a != null) lys.push(bi + ':' + r.a + ':' + (r.x || 0) + ':' + encodeURIComponent(r.t || '')); });

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 06:47">
+  <meta name="sooho-upgrade" content="2026-12-07 07:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12354,6 +12354,11 @@ const GPV_BOOST = (() => {
       const k = recKey(), n = S.score.masterBars.length; let rec = null;
       try { rec = JSON.parse(localStorage.getItem('gpv.syncOk.' + k) || 'null'); } catch (e) { rec = null; }
       if (!rec) { const H = window.AIHelp; if (H && H.docGet) rec = await Promise.race([H.docGet('syncOk/' + k), new Promise(r => setTimeout(() => r(null), 4000))]); }
+      /* 같은 음원에 다른 악기 악보(다른 파일)로 이미 「✅ 싱크 완료」한 것이 있으면 그 싱크를 빌려 온다 (2026-12-07 수호: 싱크 아이디어 16번) —
+         음원 이름·크기가 같고, 마디 수·악보 빠르기가 같을 때만. 이 기기의 기록에서만 찾는다 */
+      if (!rec) { try { const T = auxScoreTimes(S.score); for (let i = 0; i < localStorage.length && !rec; i++) { const kk = localStorage.key(i); if (!kk || kk.indexOf('gpv.syncOk.') !== 0) continue;
+            let r2 = null; try { r2 = JSON.parse(localStorage.getItem(kk) || 'null'); } catch (e) { r2 = null; }
+            if (r2 && r2.sync && r2.size === AUX.bytes.length && r2.audio === (AUX.name || '') && r2.bars === n && r2.scoreBpm > 0 && Math.abs(r2.scoreBpm / T.bpm - 1) < 0.005) { rec = r2; try { if (window.AIHelp) window.AIHelp.record('sync-ok-borrow', { title: recTitle(), from: r2.file || '', audio: AUX.name || '' }); } catch (e) { /* 무시 */ } } } } catch (e) { /* 무시 */ } }
       const s = rec && rec.sync; if (!s || rec.bars !== n || rec.size !== AUX.bytes.length || !(s.bpm > 0)) return null;
       if (s.pts && s.pts.length !== n + 1) return null;
       return Object.assign({}, s, { keep: true });

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 03:58">
+  <meta name="sooho-upgrade" content="2026-12-07 04:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11371,7 +11371,12 @@ const GPV_BOOST = (() => {
     // 「악보에 적용」한 구간 빠르기로 넣었던 표시는 먼저 걷어 낸다 (아래에서 다시 넣음)
     score.masterBars.forEach(mb => { if (mb.tempoAutomations && mb.tempoAutomations.some(a => a.__gpvSec)) mb.tempoAutomations = mb.tempoAutomations.filter(a => !a.__gpvSec); });
     if (sync && sync.tempoFit && !score.__tfBase) { const mb0 = score.masterBars[0]; if (mb0 && !(mb0.tempoAutomations || []).length && AT.model.Automation.buildTempoAutomation) mb0.tempoAutomations = [AT.model.Automation.buildTempoAutomation(false, 0, score.tempo, 2, false)]; }
-    if (!score.__tfBase) score.__tfBase = { tempo: score.tempo, autos: score.masterBars.map(mb => (mb.tempoAutomations || []).map(a => a.value)) };
+    if (!score.__tfBase) { score.__tfBase = { tempo: score.tempo, autos: score.masterBars.map(mb => (mb.tempoAutomations || []).map(a => a.value)) };
+      /* 파일에 이미 음원 빠르기가 적혀 있는 악보(「원곡 길이에 맞추기」로 만든 파일·음원대로 둔 채 저장한 파일)는 그 빠르기를 원래 빠르기로 잘못 알아,
+         음원대로에서는 한 번 더 곱해지고 악보대로에서는 원래 빠르기로 못 돌아갔다 (2026-12-07 수호: 「악보대로 했는데 원 빠르기로 돌아오지 않네」).
+         싱크가 기억하는 원래 빠르기(scoreBpm)와 파일의 빠르기가 다르면 파일 쪽을 원래 빠르기로 되돌려 기억한다 */
+      try { if (sync && sync.tempoFit && sync.scoreBpm > 0) { const B0 = score.__tfBase; let qs = 0, bw = 0; for (let i = 0; i < Math.min(TEMPO_N, score.masterBars.length); i++) { const q = score.masterBars[i].calculateDuration() / 960; qs += q; bw += q / tfBaseAt(score, i); }
+          const r = bw > 0 ? sync.scoreBpm / (qs / bw) : 1; if (Math.abs(r - 1) > 0.003 && r > 0.4 && r < 2.5) { const rd = v => v > 0 ? Math.round(v * r * 10) / 10 : v; B0.tempo = rd(B0.tempo); B0.autos = B0.autos.map(l => l.map(rd)); } } } catch (e) { /* 무시 */ } }
     /* keepScore (2026-12-06 수호: 「음원 빠르기대로 악보 빠르기를 바꾸는 방법을 하지 말자, 무조건 악보 빠르기에 맞춰서 음원을 늘리거나 줄여서 맞춰」): 악보 빠르기는 그대로(f = 1) */
     const B = score.__tfBase, f = sync && sync.tempoFit && !sync.keepScore && sync.bpm && sync.scoreBpm ? sync.bpm / sync.scoreBpm : 1;
     score.masterBars.forEach((mb, i) => (mb.tempoAutomations || []).forEach((a, k) => { const v = B.autos[i] && B.autos[i][k]; if (v > 0) a.value = Math.round(v * f * 10) / 10; }));
@@ -11501,7 +11506,7 @@ const GPV_BOOST = (() => {
   const tempoMode = () => { try { return localStorage.getItem('gpv.tempoMode') === 'score' ? 'score' : 'audio'; } catch (e) { return 'audio'; } };
   function auxOldTempo(sync) {
     if (!sync) return sync;
-    if (tempoMode() === 'score') { if (sync.tempoFit && Array.isArray(sync.pts) && S.score) { sync.keepScore = true; const n = S.score.masterBars.length; sync.secs = [{ a: 0, b: n - 1, dir: 0, bpm: sync.bpm, apply: false, all: true }]; } }
+    if (tempoMode() === 'score') { if (sync.tempoFit && S.score) { sync.keepScore = true; const n = S.score.masterBars.length; sync.secs = [{ a: 0, b: n - 1, dir: 0, bpm: sync.bpm, apply: false, all: true }]; } }
     else if (sync.keepScore || (Array.isArray(sync.secs) && sync.secs.some(x => x.all))) { sync.keepScore = false; if (Array.isArray(sync.secs)) sync.secs = sync.secs.filter(x => !x.all); }
     return sync;
   }
@@ -11521,7 +11526,7 @@ const GPV_BOOST = (() => {
      음원을 악보 빠르기로 늘이고 줄이는 것(keepScore)은 싱크(마디마다의 시각)가 맞아야 제대로 된다 — 싱크가 틀리거나 마디마다 조금씩 흔들리면 음원 자체가 울퉁불퉁하게 늘어나서, 틀린 싱크를 듣고 가려내기도 어려웠다.
      → 순서를 나눈다: ① 「✅ 싱크 완료」를 누르기 전에는 음원을 원래 그대로 틀고 악보(커서·악기 소리)가 음원을 따라간다 — 싱크가 맞는지 깨끗한 소리로 듣고 고른다.
                       ② 「✅ 싱크 완료」를 누르면(sync.ok) 그 맞는 싱크로 음원을 악보 빠르기에 맞춰 늘이고 줄인다. 싱크를 다시 고르거나 마디를 고치면 ① 로 돌아간다 */
-  function auxWarpNeeded(sync) { return !!(sync && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply) && Array.isArray(sync.pts)); }
+  function auxWarpNeeded(sync) { return !!(sync && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply)); }   // 마디마다의 싱크(pts)가 없어도 됨 — 첫 마디 시각 + 같은 빠르기로 계산 (12-07)
   function auxWarpPlan(score, sync) {
     const T = auxScoreTimes(score), n = score.masterBars.length, f = sync.keepScore ? 1 : sync.bpm / (sync.scoreBpm || sync.bpm);
     const inT = []; for (let i = 0; i <= n; i++) inT.push(auxBarAt(sync, T, i));
@@ -12502,7 +12507,8 @@ const GPV_BOOST = (() => {
     if (NE.dirty) { try { neSave('fit', true); } catch (e) { /* 무시 */ } }
     try {
       const NONE = P.n; let m = P.m; while (m > 1 && P.map[m - 1] === NONE && P.quiet[m - 1]) m--;   // 끝의 조용한 마디는 뺀다
-      const ents = zipList(gpExportBytes(true).bytes), ge = ents.find(e => /(^|\/)score\.gpif$/.test(e.name)); if (!ge) throw new Error('악보 파일을 읽지 못했어요');
+      let exp; const hadTf = !!S.score.__tfBase; try { if (hadTf) auxTempoFit(S.score, null); exp = gpExportBytes(true).bytes; } finally { if (hadTf && AUX.sync) auxTempoFit(S.score, AUX.sync); }   // 새 파일에는 악보 원래 빠르기를 적는다 (12-07)
+      const ents = zipList(exp), ge = ents.find(e => /(^|\/)score\.gpif$/.test(e.name)); if (!ge) throw new Error('악보 파일을 읽지 못했어요');
       let d = ge.data; if (ge.method === 8) d = new Uint8Array(await new Response(new Blob([ge.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
       const doc = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml'); if (doc.querySelector('parsererror')) throw new Error('악보 파일 형식을 읽지 못했어요');
       const kid = (p, tag) => Array.from(p.children).find(c => c.tagName === tag), root = doc.documentElement;

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 00:19">
+  <meta name="sooho-upgrade" content="2026-12-07 00:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16643,7 +16643,7 @@ window.gpvOpts = {
 </script>
 <!-- ===== 튜너 (2026-12-07 수호) =====
      줄을 고르지 않는 튜너: 마이크 소리의 높이를 재서 가장 가까운 음 이름·옥타브, 헤르츠, 센트(100센트 = 반음)를 보여 준다. 27Hz(5현 베이스 낮은 B 아래)~1400Hz.
-     높이 재기: 소리를 약 12kHz 로 줄인 뒤 YIN 방식(자기 자신과 밀어 견주기)으로 주기를 찾는다. 화면: 가운데 초록 띠(±5센트)가 「정확」, 지나간 소리가 아래로 흘러내리는 띠 그림.
+     높이 재기: 소리를 약 12kHz 로 줄인 뒤 YIN 방식(자기 자신과 밀어 견주기)으로 주기를 찾는다. 화면: 지나간 소리가 흰 선 하나로 이어져 아래로 흘러내리고, 가운데 띠(±5센트)에 들어오면 판이 형광 초록으로 바뀐다.
      바깥을 누르거나 닫기·Esc 로 닫으면 마이크도 끈다. 뷰어의 다른 코드와 섞이지 않게 따로 둔다 -->
 <style>
 #tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */
@@ -16655,7 +16655,7 @@ window.gpvOpts = {
 #tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}
 #tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}
 #tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}
-#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#191e25;display:block;width:calc(100% - 28px)}
+#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}
 #tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}
 </style>
 <div id="tunerOv" hidden role="dialog" aria-label="튜너">
@@ -16698,17 +16698,28 @@ window.gpvOpts = {
       elNote.innerHTML = o.name + '<sub>' + o.oct + '</sub>'; elNote.style.color = Math.abs(o.cents) <= OK ? '#35c98a' : ''; T.hist.unshift(o.cents); }
     if (T.hist.length > HIST) T.hist.length = HIST; draw();
   }
-  function draw() {
+  /* 띠 그림 (2026-12-07 수호: 「연결된 선이 계속 움직여, 가운데 들어오면 형광색으로 변해」)
+     지나간 소리를 흰 선 하나로 이어서 그린다(맨 위가 지금, 아래로 흘러내림). 지금 소리가 정확(±5센트) 안이면 판 전체가 밝은 초록, 가운데 띠가 형광색이 된다.
+     frac: 다음 칸까지 얼마나 왔는지(0~1) — 칸 단위로 뚝뚝 끊기지 않고 매 화면마다 조금씩 흘러가게 */
+  function draw(frac) {
     var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    var g = cv.getContext('2d'), cx = w / 2, k = (w / 2) / SPAN, row = h / HIST, i; g.clearRect(0, 0, w, h);
-    g.fillStyle = 'rgba(53,201,138,.22)'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);            // 정확 띠
-    g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(cx - dpr * 0.75, 0, dpr * 1.5, h);          // 가운데 줄
-    for (i = 0; i < T.hist.length; i++) { var c = T.hist[i]; if (c == null) continue; var cc = Math.max(-SPAN, Math.min(SPAN, c)), x = cx + cc * k, good = Math.abs(c) <= OK;
-      g.fillStyle = good ? '#35c98a' : '#f0a23a'; var x0 = Math.min(cx, x), ww = Math.max(dpr * 2, Math.abs(x - cx)); g.fillRect(x0, i * row, ww, row + 1);
-      g.fillStyle = '#ffffff'; g.fillRect(x - dpr, i * row, dpr * 2, row + 1); }
+    var g = cv.getContext('2d'), cx = w / 2, k = (w / 2) / SPAN, row = h / (HIST - 2), i, off = (frac > 0 ? Math.min(1, frac) : 0) - 1;
+    var now = null; for (i = 0; i < 4 && i < T.hist.length; i++) if (T.hist[i] != null) { now = T.hist[i]; break; }   // 지금 소리(잠깐 끊긴 것은 넘어간다)
+    var good = now != null && Math.abs(now) <= OK;
+    g.fillStyle = good ? '#9bbb5c' : '#3a4630'; g.fillRect(0, 0, w, h);                              // 판
+    g.fillStyle = good ? '#b4ff5e' : '#566a3c'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);           // 가운데 띠: 맞으면 형광색
+    g.fillStyle = good ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.35)'; g.fillRect(cx - dpr * 0.75, 0, dpr * 1.5, h);   // 가운데 줄
+    /* 선: 3칸까지의 짧은 끊김은 이어 주고, 더 길게 조용하면 선을 끊는다. 점 사이는 둥글게 */
+    var runs = [], cur = null, gap = 99;
+    for (i = 0; i < T.hist.length; i++) { var c = T.hist[i]; if (c == null) { gap++; continue; } if (!cur || gap > 3) { cur = []; runs.push(cur); } gap = 0; cur.push([cx + Math.max(-SPAN, Math.min(SPAN, c)) * k, (i + off) * row]); }
+    g.lineWidth = Math.max(2, 3.2 * dpr); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#ffffff';
+    for (i = 0; i < runs.length; i++) { var p = runs[i], j; g.beginPath();
+      if (p.length === 1) { g.arc(p[0][0], p[0][1], g.lineWidth / 2, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill(); continue; }
+      g.moveTo(p[0][0], p[0][1]); for (j = 1; j < p.length - 1; j++) g.quadraticCurveTo(p[j][0], p[j][1], (p[j][0] + p[j + 1][0]) / 2, (p[j][1] + p[j + 1][1]) / 2);
+      g.lineTo(p[p.length - 1][0], p[p.length - 1][1]); g.stroke(); }
   }
   function tick(ts) {
-    if (!T.on) return; T.raf = requestAnimationFrame(tick); if (ts - T.last < 60) return; T.last = ts;
+    if (!T.on) return; T.raf = requestAnimationFrame(tick); if (ts - T.last < 60) { draw((ts - T.last) / 60); return; } T.last = ts;
     T.an.getFloatTimeDomainData(T.buf); var sr = T.ctx.sampleRate, D = Math.max(1, Math.round(sr / 12000)), n = Math.floor(T.buf.length / D), x = new Float32Array(n), i, j, s, e = 0;
     for (i = 0; i < n; i++) { s = 0; for (j = 0; j < D; j++) s += T.buf[i * D + j]; x[i] = s / D; e += x[i] * x[i]; }
     var f = 0; if (Math.sqrt(e / n) > 0.006) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
@@ -16732,7 +16743,7 @@ window.gpvOpts = {
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false }).then(function (stream) {
       if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0; src.connect(an);
-      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 초록 띠 안에 들어오면 맞는 거예요.';
+      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
       try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {} T.raf = requestAnimationFrame(tick);
     }).catch(function (er) { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
   }

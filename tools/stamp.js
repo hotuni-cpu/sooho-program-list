@@ -1,10 +1,10 @@
 /* 최종 업그레이드 날짜 찍기 / 검사 — 두 버전이 생기지 않게 하는 규칙의 핵심.
- *   node tools/stamp.js viewer.html [ytcapture.html ...]   고친 프로그램의 날짜를 지금(한국 시각)으로 바꾸고, 목록(index.html) 날짜도 같이 바꾼다
+ *   node tools/stamp.js viewer.html [mp3tab.html ...]   고친 프로그램의 날짜를 지금(한국 시각)으로 바꾸고, 목록(index.html) 날짜도 같이 바꾼다
  *   node tools/stamp.js --check                            각 프로그램 파일의 날짜와 목록 날짜가 같은지 검사 (다르면 실패)
  * 날짜는 프로그램 파일의 <meta name="sooho-upgrade" content="YYYY-MM-DD HH:MM"> 한 곳에만 있고, 화면 표시는 이것을 읽어 보여 준다. */
 const fs = require('fs'), path = require('path');
 const root = path.resolve(__dirname, '..');
-const PROGRAMS = ['viewer.html', 'mp3tab.html', 'ytcapture.html', 'stems.html', 'capture7.html', 'tuner.html'];
+const PROGRAMS = ['viewer.html', 'mp3tab.html', 'stems.html', 'capture7.html', 'tuner.html'];
 const META = /<meta name="sooho-upgrade" content="([^"]*)">/;
 function now() {
   const d = new Date(Date.now() + 9 * 3600e3);

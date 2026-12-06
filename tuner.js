@@ -13,7 +13,7 @@
   var elHz = document.getElementById('tunerHz'), elNote = document.getElementById('tunerNote'), elCt = document.getElementById('tunerCt'), cv = document.getElementById('tunerCv'), msg = document.getElementById('tunerMsg');
   var NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
   var T = { on: false, ctx: null, stream: null, an: null, buf: null, raf: 0, last: 0, hist: [], recent: [], shown: null, quiet: 0 };
-  var HIST = 80, OK = 5, SPAN = 50;   // 띠 그림: 지나간 80칸(약 5초 — 2026-12-07 수호: 「내려오는 속도가 너무 느려 3배」, 전에는 240칸), 정확 ±5센트, 좌우 끝 ±50센트
+  var HIST = 80, STEP = 20, OK = 5, SPAN = 50;   // 띠 그림: 지나간 80칸, 한 칸 = 20ms(전에는 60ms) → 위에서 아래까지 약 1.6초 (2026-12-07 수호: 「튜너 속도 지금의 3배로」 — 두 번째. 처음 약 14초 → 5초 → 1.6초), 정확 ±5센트, 좌우 끝 ±50센트
   /* 높이 재기(YIN). x: 약 12kHz 로 줄인 소리, sr: 그 빠르기 → 헤르츠 또는 0 */
   function pitchOf(x, sr) {
     var n = x.length, maxLag = Math.min(Math.floor(sr / 27), Math.floor(n / 2)), minLag = Math.max(2, Math.floor(sr / 1400)), W = n - maxLag, d = new Float32Array(maxLag + 1), tau, j, s, run = 0, best = -1, thr = 0.14;
@@ -33,7 +33,7 @@
   window.__tunerPitch = pitchOf; window.__tunerRefine = refine;   // 시험용
   function noteOf(f) { var m = 69 + 12 * Math.log(f / 440) / Math.LN2, r = Math.round(m); return { name: NAMES[((r % 12) + 12) % 12], oct: Math.floor(r / 12) - 1, cents: (m - r) * 100 }; }
   function show(f) {
-    if (!f) { T.quiet++; if (T.quiet > 12) { elHz.textContent = '–'; elCt.textContent = '–'; elNote.innerHTML = '<span style="opacity:.35;font-size:.45em">소리 없음</span>'; elNote.style.color = ''; T.shown = null; } T.hist.unshift(null); }
+    if (!f) { T.quiet++; if (T.quiet > 36) { elHz.textContent = '–'; elCt.textContent = '–'; elNote.innerHTML = '<span style="opacity:.35;font-size:.45em">소리 없음</span>'; elNote.style.color = ''; T.shown = null; } T.hist.unshift(null); }
     else { T.quiet = 0; var o = noteOf(f); T.shown = o; elHz.textContent = f.toFixed(1); elCt.textContent = (o.cents > 0 ? '+' : o.cents < 0 ? '−' : '') + Math.abs(o.cents).toFixed(1);
       elNote.innerHTML = o.name + '<sub>' + o.oct + '</sub>'; elNote.style.color = Math.abs(o.cents) <= OK ? '#35c98a' : ''; T.hist.unshift(o.cents); }
     if (T.hist.length > HIST) T.hist.length = HIST; draw();
@@ -44,14 +44,14 @@
   function draw(frac) {
     var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     var g = cv.getContext('2d'), cx = w / 2, k = (w / 2) / SPAN, row = h / (HIST - 2), i, off = (frac > 0 ? Math.min(1, frac) : 0) - 1;
-    var now = null; for (i = 0; i < 4 && i < T.hist.length; i++) if (T.hist[i] != null) { now = T.hist[i]; break; }   // 지금 소리(잠깐 끊긴 것은 넘어간다)
+    var now = null; for (i = 0; i < 10 && i < T.hist.length; i++) if (T.hist[i] != null) { now = T.hist[i]; break; }   // 지금 소리(잠깐 끊긴 것은 넘어간다)
     var good = now != null && Math.abs(now) <= OK;
     g.fillStyle = good ? '#9bbb5c' : '#3a4630'; g.fillRect(0, 0, w, h);                              // 판
     g.fillStyle = good ? '#b4ff5e' : '#566a3c'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);           // 가운데 띠: 맞으면 형광색
     g.fillStyle = good ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.35)'; g.fillRect(cx - dpr * 0.75, 0, dpr * 1.5, h);   // 가운데 줄
     /* 선: 3칸까지의 짧은 끊김은 이어 주고, 더 길게 조용하면 선을 끊는다. 점 사이는 둥글게 */
     var runs = [], cur = null, gap = 99;
-    for (i = 0; i < T.hist.length; i++) { var c = T.hist[i]; if (c == null) { gap++; continue; } if (!cur || gap > 3) { cur = []; runs.push(cur); } gap = 0; cur.push([cx + Math.max(-SPAN, Math.min(SPAN, c)) * k, (i + off) * row]); }
+    for (i = 0; i < T.hist.length; i++) { var c = T.hist[i]; if (c == null) { gap++; continue; } if (!cur || gap > 9) { cur = []; runs.push(cur); } gap = 0; cur.push([cx + Math.max(-SPAN, Math.min(SPAN, c)) * k, (i + off) * row]); }
     g.lineWidth = Math.max(2, 3.2 * dpr); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#ffffff';
     for (i = 0; i < runs.length; i++) { var p = runs[i], j; g.beginPath();
       if (p.length === 1) { g.arc(p[0][0], p[0][1], g.lineWidth / 2, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill(); continue; }
@@ -59,15 +59,16 @@
       g.lineTo(p[p.length - 1][0], p[p.length - 1][1]); g.stroke(); }
   }
   function tick(ts) {
-    if (!T.on) return; T.raf = requestAnimationFrame(tick); if (ts - T.last < 60) { draw((ts - T.last) / 60); return; } T.last = ts;
+    if (!T.on) return; T.raf = requestAnimationFrame(tick); if (ts - T.last < STEP) { draw((ts - T.last) / STEP); return; } T.last = ts;
     T.an.getFloatTimeDomainData(T.buf); var sr = T.ctx.sampleRate, D = Math.max(1, Math.round(sr / 12000)), n = Math.floor(T.buf.length / D), x = new Float32Array(n), i, j, s, e = 0;
     for (i = 0; i < n; i++) { s = 0; for (j = 0; j < D; j++) s += T.buf[i * D + j]; x[i] = s / D; e += x[i] * x[i]; }
     /* 얼마나 작은 소리까지 들을지 (2026-12-07 수호: 「마이크 센서가 너무 둔한 것 같아 더 민감하게」): 전에는 크기 0.006 아래를 모두 버렸다.
        이제는 방의 바닥 잡음 크기(T.floor)를 계속 재서 그 2.2배만 넘으면 듣는다(아주 조용한 방이면 0.0012 까지). 잡음뿐인 소리는 높이 재기(YIN)가 스스로 걸러 낸다 */
-    var rms = Math.sqrt(e / n); if (!(T.floor > 0)) T.floor = 0.003; T.floor = rms < T.floor ? rms : T.floor + (rms - T.floor) * 0.003; T.rms = rms;
-    var f = 0; if (rms > Math.max(0.0012, T.floor * 2.2)) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
-    /* 튀는 값 거르기: 최근 3번의 가운데값. 한 옥타브씩 튀는 것도 여기서 걸러진다 */
-    if (f) { T.recent.push(f); if (T.recent.length > 3) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
+    var rms = Math.sqrt(e / n); if (!(T.floor > 0)) T.floor = 0.003; T.floor = rms < T.floor ? rms : T.floor + (rms - T.floor) * 0.001; T.rms = rms;
+    var f = 0; /* 2026-12-07 수호: 「마이크 감도도 3배로 올려」 — 가장 낮은 문턱 0.0012 → 0.0004, 바닥 잡음의 2.2배 → 1.5배. 마이크 뒤에 거르개(24Hz 아래·1600Hz 위를 깎음)를 달아 잡음을 줄였다 */
+    if (rms > Math.max(0.0004, T.floor * 1.5)) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
+    /* 튀는 값 거르기: 최근 5번(0.1초)의 가운데값. 한 옥타브씩 튀는 것도 여기서 걸러진다 */
+    if (f) { T.recent.push(f); if (T.recent.length > 5) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
     show(f);
   }
   function stop() {
@@ -86,7 +87,8 @@
     msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now();
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false }).then(function (stream) {
       if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-      var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0; src.connect(an);
+      var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0;
+      var hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 24; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.7; src.connect(hp); hp.connect(lp); lp.connect(an);   // 악기 소리 높이(27~1400Hz) 밖의 웅웅·쉬익 잡음을 깎는다
       T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
       try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
     }).catch(function (er) { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });

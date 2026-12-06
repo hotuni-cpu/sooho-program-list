@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 05:10">
+  <meta name="sooho-upgrade" content="2026-12-07 06:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9478,7 +9478,7 @@ const GPV_BOOST = (() => {
     ['pointerup', 'pointercancel'].forEach(t => grip.addEventListener(t, () => { dr = null; }));
     p.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (neMultiOn() && !/^(up|down|sup|sdn|shorter|longer|del|undo|redo|save|fix|close)$/.test(b.dataset.a || '')) { neMultiClear(); neShow(); }
+      if (neMultiOn() && !/^(up|down|sup|sdn|shorter|longer|del|undo|redo|save|fix|close|copy)$/.test(b.dataset.a || '')) { neMultiClear(); neShow(); }   /* copy: 📋 복사 단추가 네모로 고른 것을 먼저 풀어 버려 박 하나만 복사됐다 (2026-12-07 수호: 「마디복사 붙여넣기 했는데 저렇게 됐어」) — Ctrl+C 는 됐음 */
       if (b.dataset.d != null) { neType(b.dataset.d); return; }
       if (b.dataset.ts) { const m = b.dataset.ts.split('/'); neTimeSig(+m[0], +m[1]); return; }
       const a = b.dataset.a;
@@ -9662,7 +9662,10 @@ const GPV_BOOST = (() => {
       a = { bi: bs[0].voice.bar.index, bx: bs[0].index }; b = { bi: bs[bs.length - 1].voice.bar.index, bx: bs[bs.length - 1].index };
     } else { const bt = neCurBeat(); if (!bt) { toast('복사할 자리를 먼저 누르거나 네모로 고르세요.'); return; } a = b = { bi: NE.at.bi, bx: NE.at.bx }; }
     const lastBx = bi => st.bars[bi].voices[0].beats.length - 1;
-    const whole = a.bx === 0 && b.bx === lastBx(b.bi) && (a.bi !== b.bi || lastBx(a.bi) > 0 || neMultiOn());
+    /* 마디째인지: 처음 박~끝 박을 다 골랐거나, 못 고른 쪽이 쉼표뿐일 때(네모가 가장자리 쉼표를 놓쳐도 마디째로 — 12-07) */
+    const hasN = (bi, i) => { const bt = st.bars[bi].voices[0].beats[i]; return !!(bt && bt.notes && bt.notes.length); };
+    const firstN = bi => { for (let i = 0; i <= lastBx(bi); i++) if (hasN(bi, i)) return i; return 0; }, lastN = bi => { for (let i = lastBx(bi); i >= 0; i--) if (hasN(bi, i)) return i; return lastBx(bi); };
+    const whole = (a.bx === 0 || (neMultiOn() && a.bx <= firstN(a.bi))) && (b.bx === lastBx(b.bi) || (neMultiOn() && b.bx >= lastN(b.bi))) && (a.bi !== b.bi || lastBx(a.bi) > 0 || neMultiOn());
     if (whole) {
       const bars = []; for (let bi = a.bi; bi <= b.bi; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); }
       NE.clip = { bars };
@@ -13258,7 +13261,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로

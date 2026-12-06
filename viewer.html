@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 03:01">
+  <meta name="sooho-upgrade" content="2026-12-07 03:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11397,6 +11397,29 @@ const GPV_BOOST = (() => {
     }
     return v;
   }
+  /* 곡 전체의 빠르기 재기 (싱크 연구 3 — 2026-12-07 수호: 「20마디까지 템포를 연구하라고 했었는데 그 부분 취소하고, 전체적으로 악보 템포와 비슷한 빠르기로 곡의 템포를 찾아봐, 어떤 방법이든 다 동원해보자」).
+     방법: 음원의 「소리가 커지는 순간」(10ms 마다의 세기가 늘어난 만큼)을 곡 처음부터 끝까지 놓고, 어떤 빠르기의 박(과 그 2배·4배·절반)에 얼마나 규칙적으로 실리는지를 잰다(그 박 주파수의 푸리에 성분 크기).
+       곡이 길수록 날카롭다 — 3분 곡이면 0.01 박/분까지 가려낸다. 악보의 음표는 쓰지 않으므로 싱크(시작 자리)가 틀려도 빠르기는 맞게 나온다.
+     찾는 범위: 먼저 악보 빠르기의 ±8%(「악보 템포와 비슷한」), 거기서 뚜렷하지 않으면(확신 6 아래) 80~125% 로 넓힌다. 확신 = 가장 큰 값 ÷ 범위 안 가운데값.
+     실제 값(진짜 음원): Kiss Me(악보 100) → 100.005·확신 9.7 (수호가 「싱크 완료」한 정답 100), 시험 음원(악보 100, 실제 약 118) → ±8% 에서는 확신 3.8 로 약함 → 넓혀서 117.97·확신 7.4.
+     env: auxEnvelope 의 세기(1초에 100칸), base: 악보 빠르기 → { bpm, conf, wide } 또는 null */
+  function auxSongTempo(env, base) {
+    if (!env || env.length < 3000 || !(base > 20)) return null;
+    const n = env.length, o = new Float32Array(n); let s = 0;
+    for (let i = 1; i < n; i++) { const d = env[i] - env[i - 1]; o[i] = d > 0 ? d : 0; s += o[i]; }
+    if (!(s > 0)) return null; const mean = s / n; for (let i = 0; i < n; i++) o[i] -= mean;
+    const H = [[1, 1], [2, 0.7], [4, 0.5], [0.5, 0.4]];
+    const sc = bpm => { let tot = 0; for (const hw of H) { const wv = 2 * Math.PI * (bpm * hw[0] / 60) / 100, c = Math.cos(wv), si = Math.sin(wv); let re = 0, im = 0, cr = 1, ci = 0;
+        for (let i = 0; i < n; i++) { re += o[i] * cr; im += o[i] * ci; const t2 = cr * c - ci * si; ci = cr * si + ci * c; cr = t2; } tot += hw[1] * Math.hypot(re, im); } return tot / s; };
+    const scan = (lo, hi) => { let best = null; const vs = []; for (let bpm = base * lo; bpm <= base * hi + 1e-9; bpm += 0.1) { const v = sc(bpm); vs.push(v); if (!best || v > best[1]) best = [bpm, v]; }
+      let b2 = best; for (let bpm = best[0] - 0.15; bpm <= best[0] + 0.15; bpm += 0.005) { const v = sc(bpm); if (v > b2[1]) b2 = [bpm, v]; }
+      vs.sort((a, b) => a - b); const med = vs[Math.floor(vs.length / 2)] || 1e-9; return { bpm: Math.round(b2[0] * 1000) / 1000, conf: Math.round(b2[1] / med * 100) / 100 }; };
+    let g = scan(0.92, 1.08); g.wide = false;
+    if (g.conf < 6) { const w = scan(0.80, 1.25); if (w.conf >= 6 && w.conf > g.conf + 1) { g = w; g.wide = true; } }
+    return g;
+  }
+  function auxSongTempoOf(T) { try { if (!AUX.env) return null; const k = AUX.env.length + '|' + T.bpm; if (AUX.songTempo && AUX.songTempo.k === k) return AUX.songTempo.g; const g = auxSongTempo(AUX.env, T.bpm); AUX.songTempo = { k, g }; return g; } catch (e) { return null; } }
+  window.__gpvSongTempo = () => { try { return auxSongTempoOf(auxScoreTimes(S.score)); } catch (e) { return null; } };   // 시험용
   function auxMeasure(score, sync) {
     const mbs = score.masterBars, n = mbs.length, pts = sync && sync.pts;
     if (!Array.isArray(pts) || pts.length !== n + 1) return null;
@@ -11454,13 +11477,15 @@ const GPV_BOOST = (() => {
   async function auxTempoAsk(sync) {
     if (!S.score || !sync) return;
     const m = auxMeasure(S.score, sync); if (!m) return;
-    sync.scoreBpm = m.base20; sync.bpm = m.bpm20; sync.tempoFit = true; sync.keepScore = false; sync.secs = [];
-    let all = '';
-    for (let i = 0; i < m.secs.length; i++) {
-      let c = all || await auxTempoDialog(m.secs[i], i, m.secs.length);
-      if (c === 'allNo' || c === 'allYes') { all = c === 'allNo' ? 'no' : 'yes'; c = all; }
-      const x = m.secs[i]; sync.secs.push({ a: x.a, b: x.b, dir: x.dir, bpm: x.bpm, apply: c === 'yes' });
-    }
+    /* 싱크 연구 3 (2026-12-07 수호): 처음 20마디로 재던 것을 그만두고 곡 전체의 빠르기로 악보 빠르기를 바꾼다. 빠르기가 바뀌는 구간을 묻는 창도 없앴다(그 구간은 20마디 빠르기와 견줘 찾던 것).
+       ① 싱크(마디마다의 시각)가 말하는 곡 전체 평균 빠르기를 구하고 ② 음원의 박에서 잰 곡 전체 빠르기(auxSongTempo)가 그것과 1.5% 안에서 같으면 더 정밀한 ② 를 쓴다.
+       둘이 다르면 싱크와 악보 빠르기가 어긋나지 않게 ① 을 쓴다(그때는 싱크가 다른 빠르기로 잡힌 것 — 「다른 싱크 추천」에 ② 의 빠르기 후보가 따로 나온다) */
+    const T = auxScoreTimes(S.score), n = S.score.masterBars.length, pts = sync.pts;
+    let all = m.bpm20; try { let qs = 0, bw = 0; for (let i = 0; i < n; i++) { const q = S.score.masterBars[i].calculateDuration() / 960; qs += q; bw += q / tfBaseAt(S.score, i); } const aud = pts[n] - pts[0], baseAll = qs / bw; if (aud > 2) all = (qs * 60 / aud) * (m.base20 / baseAll); } catch (e) { all = m.bpm20; }
+    const g = auxSongTempoOf(T); let bpm = all, by = 'pts';
+    if (g && g.conf >= 6) { const gb = g.bpm * (m.base20 / T.bpm); if (Math.abs(gb / all - 1) < 0.015) { bpm = gb; by = 'song'; } }
+    sync.scoreBpm = m.base20; sync.bpm = Math.round(bpm * 100) / 100; sync.tempoFit = true; sync.keepScore = false; sync.secs = []; sync.tempoBy = by;
+    try { if (window.AIHelp) window.AIHelp.record('song-tempo', { title: recTitle(), audio: AUX.name || '', scoreBpm: m.base20, song: g, ptsAll: Math.round(all * 100) / 100, bpm20: Math.round(m.bpm20 * 100) / 100, used: sync.bpm, by }); } catch (e) { /* 무시 */ }
   }
   /* keepScore 로 저장된 싱크(12-06~12-07 사이에 연결한 곡)를 예전 방식으로: 「처음~끝을 모두 늘이고 줄임」 구간을 걷어 내면, 악보 빠르기가 음원 빠르기(sync.bpm / sync.scoreBpm)로 바뀐다 */
   function auxOldTempo(sync) { if (sync && sync.keepScore) { sync.keepScore = false; if (Array.isArray(sync.secs)) sync.secs = sync.secs.filter(x => !x.all); } return sync; }
@@ -11468,7 +11493,7 @@ const GPV_BOOST = (() => {
   function auxSyncNote(sync) {
     if (!sync) return '';
     const n = Array.isArray(sync.secs) ? sync.secs.length : 0, gp = Array.isArray(sync.gaps) ? sync.gaps.filter(g => g[1] > 0) : [];
-    return (sync.keepScore ? (sync.ok ? ' · 악보 빠르기는 그대로 두고 음원을 악보 빠르기에 맞춰 늘이고 줄여요(음원 약 ♩=' + sync.bpm + ')' : ' · 지금은 음원을 원래 그대로 들려 드려요(음원 약 ♩=' + sync.bpm + '). 싱크가 맞으면 「✅ 싱크 완료」를 눌러 주세요 — 그때 음원을 악보 빠르기에 맞춰요') : (sync.tempoFit ? ' · 처음 20마디로 잰 빠르기로 악보를 바꿨어요' : '') + (n ? ' · 빠르기가 바뀌는 구간 ' + n + '곳' : '')) +
+    return (sync.keepScore ? (sync.ok ? ' · 악보 빠르기는 그대로 두고 음원을 악보 빠르기에 맞춰 늘이고 줄여요(음원 약 ♩=' + sync.bpm + ')' : ' · 지금은 음원을 원래 그대로 들려 드려요(음원 약 ♩=' + sync.bpm + '). 싱크가 맞으면 「✅ 싱크 완료」를 눌러 주세요 — 그때 음원을 악보 빠르기에 맞춰요') : (sync.tempoFit ? (sync.tempoBy === 'song' ? ' · 곡 전체의 박에서 잰 빠르기로 악보를 바꿨어요' : sync.tempoBy === 'pts' ? ' · 싱크의 곡 전체 평균 빠르기로 악보를 바꿨어요' : ' · 처음 20마디로 잰 빠르기로 악보를 바꿨어요') : '') + (n ? ' · 빠르기가 바뀌는 구간 ' + n + '곳' : '')) +
       (sync.grid ? ' · 박에 맞춰 마디·박마다 싱크를 넣었어요' : '') + (gp.length ? ' · 악보에 없고 음원에만 있는 박: ' + gp.map(g => (g[0] + 1) + '마디 앞 ' + g[1] + '박').join(', ') : '');
   }
   /* ---------- 음원을 악보 빠르기에 맞추기 (「적용 안 함」 구간) ----------
@@ -11607,7 +11632,8 @@ const GPV_BOOST = (() => {
          진짜 Kiss Me 음원으로 돌려 보니: 처음 자동 맞춤(DTW)은 음원 ♩=69.45·첫 마디 −10.25초(확신 1.4)로 크게 틀렸고, 「다른 싱크 추천」의 1번 후보(악보 빠르기 그대로)가 수호가 「싱크 완료」한 정답(♩=100·10.93초, 확신 2.9)이었다.
          → 처음 맞춤이 확실하지 않거나(확신 1.6 아래) 악보 빠르기와 20% 넘게 다르면 추천 후보를 바로 계산해, 1번이 뚜렷이 더 확실할 때(확신 2 이상·0.6 넘게 높음) 그것으로 시작한다. 처음 맞춤은 「틀린 싱크」로 적지 않는다 */
       let recAuto = '';
-      try { if (!sync.grid && ((sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2)) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
+      const gT = auxSongTempoOf(T);
+      try { if (!sync.grid && ((sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
           if (c && c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       { const okS = await auxOkLoad(); if (okS) { sync = okS; AUX.sync = okS; recAuto = ''; setTimeout(() => toast('전에 「✅ 싱크 완료」한 싱크를 그대로 썼어요.', 4000), 2500); } }   // 같은 곡·같은 음원 (2026-12-06)
@@ -12096,6 +12122,8 @@ const GPV_BOOST = (() => {
     const add = (arr, kind, label, e, bonus) => arr.forEach(c => list.push(Object.assign(c, { kind, label: label + ' · ' + e.name, by: e.by, rank: c.conf * bonus })));
     for (const e of envs) {
       add(recLinear(e.env, T, 0.97, 1.03, 0.005, 4), 'score', '악보 빠르기 그대로', e, 1.15); await new Promise(r => setTimeout(r, 0));
+      /* 싱크 연구 3: 음원의 박에서 잰 곡 전체 빠르기(auxSongTempo)가 뚜렷하면 그 빠르기로도 시작 자리를 찾는다 — 악보 빠르기와 3% 넘게 다른 음원에서 특히 */
+      { const g = auxSongTempoOf(T); if (g && g.conf >= 6) { const r = g.bpm / T.bpm; add(recLinear(e.env, T, r * 0.996, r * 1.004, 0.002, 4), 'song', '곡 전체에서 잰 빠르기 ♩=' + (Math.round(g.bpm * 10) / 10), e, 1.2); await new Promise(r2 => setTimeout(r2, 0)); } }
       if (info && info.bpm > 0) for (const m of [1, 0.5, 2]) { const r = info.bpm * m / T.bpm; if (r > 0.6 && r < 1.7 && Math.abs(r - 1) > 0.03) add(recLinear(e.env, T, r * 0.97, r * 1.03, 0.005, 3), 'claude', 'Claude 가 알려 준 원곡 빠르기 ♩=' + info.bpm + (m !== 1 ? ' ×' + m : ''), e, 1.1); }
       await new Promise(r => setTimeout(r, 0));
       add(recLinear(e.env, T, 0.80, 1.25, 0.01, 3), 'wide', '빠르기를 넓게(80~125%)', e, 1); await new Promise(r => setTimeout(r, 0));

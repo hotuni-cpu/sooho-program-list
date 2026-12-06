@@ -33,9 +33,11 @@
   window.__tunerPitch = pitchOf; window.__tunerRefine = refine;   // 시험용
   function noteOf(f) { var m = 69 + 12 * Math.log(f / 440) / Math.LN2, r = Math.round(m); return { name: NAMES[((r % 12) + 12) % 12], oct: Math.floor(r / 12) - 1, cents: (m - r) * 100 }; }
   function show(f) {
-    if (!f) { T.quiet++; if (T.quiet > 36) { elHz.textContent = '–'; elCt.textContent = '–'; elNote.innerHTML = '<span style="opacity:.35;font-size:.45em">소리 없음</span>'; elNote.style.color = ''; T.shown = null; } T.hist.unshift(null); }
+    if (!f) { T.quiet++; if (T.quiet > 36) { elHz.textContent = '–'; elCt.textContent = '–'; elNote.innerHTML = '<span style="opacity:.35;font-size:.45em">소리 없음</span>'; elNote.style.color = ''; T.shown = null; }
+      /* 2026-12-07 수호: 「왜 그래프 줄이 끊기지? 소리가 약할 때도 끊기지 말고 계속 선을 그려야 해」 — 소리를 못 읽은 칸은 비우지 않고 마지막 자리(T.held)를 그대로 이어 그린다 */
+      T.hist.unshift(T.held != null ? T.held : null); }
     else { T.quiet = 0; var o = noteOf(f); T.shown = o; elHz.textContent = f.toFixed(1); elCt.textContent = (o.cents > 0 ? '+' : o.cents < 0 ? '−' : '') + Math.abs(o.cents).toFixed(1);
-      elNote.innerHTML = o.name + '<sub>' + o.oct + '</sub>'; elNote.style.color = Math.abs(o.cents) <= OK ? '#35c98a' : ''; T.hist.unshift(o.cents); }
+      elNote.innerHTML = o.name + '<sub>' + o.oct + '</sub>'; elNote.style.color = Math.abs(o.cents) <= OK ? '#35c98a' : ''; T.held = o.cents; T.lastF = f; T.hist.unshift(o.cents); }
     if (T.hist.length > HIST) T.hist.length = HIST; draw();
   }
   /* 띠 그림 (2026-12-07 수호: 「연결된 선이 계속 움직여, 가운데 들어오면 형광색으로 변해」)
@@ -45,7 +47,7 @@
     var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     var g = cv.getContext('2d'), cx = w / 2, k = (w / 2) / SPAN, row = h / (HIST - 2), i, off = (frac > 0 ? Math.min(1, frac) : 0) - 1;
     var now = null; for (i = 0; i < 10 && i < T.hist.length; i++) if (T.hist[i] != null) { now = T.hist[i]; break; }   // 지금 소리(잠깐 끊긴 것은 넘어간다)
-    var good = now != null && Math.abs(now) <= OK;
+    var good = now != null && Math.abs(now) <= OK && T.quiet < 15;   // 이어 그리는 중(소리가 없는 동안)에는 형광색을 켜지 않는다
     g.fillStyle = good ? '#5c7836' : '#333d2b';   /* 2026-12-07 수호: 「형광색이 너무 밝아 … 어둡게 해」 — 전에는 판 #9bbb5c · 띠 #b4ff5e */
      g.fillRect(0, 0, w, h);                              // 판
     g.fillStyle = good ? '#86c93a' : '#4a5a35'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);           // 가운데 띠: 맞으면 형광색
@@ -67,7 +69,9 @@
        이제는 방의 바닥 잡음 크기(T.floor)를 계속 재서 그 2.2배만 넘으면 듣는다(아주 조용한 방이면 0.0012 까지). 잡음뿐인 소리는 높이 재기(YIN)가 스스로 걸러 낸다 */
     var rms = Math.sqrt(e / n); if (!(T.floor > 0)) T.floor = 0.003; T.floor = rms < T.floor ? rms : T.floor + (rms - T.floor) * 0.001; T.rms = rms;
     var f = 0; /* 2026-12-07 수호: 「마이크 감도도 3배로 올려」 — 가장 낮은 문턱 0.0012 → 0.0004, 바닥 잡음의 2.2배 → 1.5배. 마이크 뒤에 거르개(24Hz 아래·1600Hz 위를 깎음)를 달아 잡음을 줄였다 */
-    if (rms > Math.max(0.0004, T.floor * 1.5)) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
+    if (rms > Math.max(0.0004, T.floor * 1.5)) f = pitchOf(x, sr / D);
+    /* 줄 소리가 잦아들어 문턱 아래로 내려가도, 조금 전(1초 안)에 읽던 음과 반음 안쪽이면 계속 읽는다 — 선이 끝까지 이어지게 */
+    else if (T.lastF && T.quiet < 50 && rms > 0.00008) { f = pitchOf(x, sr / D); if (f && Math.abs(1200 * Math.log(f / T.lastF) / Math.LN2) > 80) f = 0; } if (f > 350 && D > 1) f = refine(T.buf, sr, f);
     /* 튀는 값 거르기: 최근 5번(0.1초)의 가운데값. 한 옥타브씩 튀는 것도 여기서 걸러진다 */
     if (f) { T.recent.push(f); if (T.recent.length > 5) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
     show(f);
@@ -78,7 +82,7 @@
     ov.hidden = true; btn.setAttribute('aria-pressed', 'false');
   }
   function start() {
-    ov.hidden = false; btn.setAttribute('aria-pressed', 'true'); T.hist = []; T.recent = []; T.quiet = 99; show(0);
+    ov.hidden = false; btn.setAttribute('aria-pressed', 'true'); T.hist = []; T.recent = []; T.held = null; T.lastF = 0; T.quiet = 99; show(0);
     if (window.__tunerFake) { msg.textContent = ''; T.on = true; return; }   // 시험: 마이크 없이 화면만
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) { msg.textContent = '이 화면에서는 마이크를 쓸 수 없어요.'; return; }
     /* 마이크가 막힌 화면이면(권한 정책·차단) 바로 알려 준다 (2026-12-07 수호: 「마이크 사용 허가를 안 묻는데?」). 주의: Claude 안에서 늘 막히는 것은 아니다 — 수호: 「클로드 버전도 시작 카운트는 됐잖아」. 이미 허용해 둔 화면은 다시 묻지 않고 바로 켜진다 */

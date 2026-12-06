@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 03:10">
+  <meta name="sooho-upgrade" content="2026-12-07 03:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12135,6 +12135,27 @@ const GPV_BOOST = (() => {
     REC.key = recKey(); REC.list = uniq; REC.T = T; REC.info = info;
     return uniq;
   }
+  /* 싱크 고르기 줄 (2026-12-07 수호: 「싱크가 틀려요 버튼을 누르면 음악을 확인할 수 있도록 재생하면서 아래로 가로 메뉴를 만들어줘, 가려져 있어서 잘 안 보여」).
+     「다른 싱크 추천」을 누르면 오른쪽 소리 창이 악보를 가려서, 커서가 음악과 맞는지 볼 수 없었다 → 소리 창을 닫고, 화면 맨 아래 조작 줄 위에 가로 한 줄(떠 있는 창이 아니라 아래 줄의 한 칸 — 악보를 가리지 않는다)을 보여 준다.
+     줄: 지금 후보 설명 · 「❌ 틀려요 · 다음 추천」 · 「✅ 싱크 완료」 · 「⏮ 처음부터 다시 듣기」 · 「닫기」. 싱크 완료를 누르거나 닫으면 사라진다 */
+  function recBarEl() {
+    let b = document.getElementById('recBar'); if (b) return b;
+    const foot = document.querySelector('footer.transport'); if (!foot) return null;
+    b = document.createElement('div'); b.id = 'recBar'; b.hidden = true;
+    b.style.cssText = 'flex:1 1 100%;order:-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 2px 8px;border-bottom:1px solid var(--line)';
+    b.innerHTML = '<span id="recBarMsg" style="flex:1 1 260px;font:600 14px system-ui,sans-serif;line-height:1.4"></span>' +
+      '<button type="button" class="btn" data-rb="next" style="min-height:44px;font-weight:700">❌ 틀려요 · 다음 추천</button>' +
+      '<button type="button" class="btn primary" data-rb="ok" style="min-height:44px;font-weight:700">✅ 싱크 완료</button>' +
+      '<button type="button" class="btn" data-rb="again" style="min-height:44px">⏮ 처음부터 다시 듣기</button>' +
+      '<button type="button" class="btn" data-rb="x" style="min-height:44px">닫기</button>';
+    b.addEventListener('click', e => { const t = e.target.closest ? e.target.closest('button[data-rb]') : null; if (!t) return; const a = t.dataset.rb;
+      if (a === 'next') auxRecNext(); else if (a === 'ok') auxRecOk(); else if (a === 'x') recBarHide();
+      else if (a === 'again') { try { if (S.playing) togglePlay(); document.getElementById('btnStart').click(); setTimeout(() => { if (!S.playing) togglePlay(); }, 250); } catch (er) { /* 무시 */ } } });
+    foot.insertBefore(b, foot.firstChild); return b;
+  }
+  function recBarShow(text, noNext) { const b = recBarEl(); if (!b) return false; b.hidden = false; b.style.display = 'flex'; document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
+    try { if (AUX.pad) AUX.pad.hidden = true; } catch (e) { /* 무시 */ } return true; }
+  function recBarHide() { const b = document.getElementById('recBar'); if (b) { b.hidden = true; b.style.display = 'none'; } }
   async function auxRecNext() {
     if (!AUX.bytes || AUX.busy || REC.busy || !S.score || !AUX.sync) return; REC.busy = true; AUX.busy = true;
     const keepSync = AUX.sync;
@@ -12148,15 +12169,16 @@ const GPV_BOOST = (() => {
       if (!REC.list || REC.key !== recKey()) await recBuild();
       const bad = recBadGet(), T = REC.T, left = REC.list.filter(c => !bad.some(q => recNear(c.sig, q)));
       if (!left.length) {
-        AUX.sync = keepSync; auxApply(S.score, AUX.sync); busy(null); auxRerender(); auxPanel(true);
+        AUX.sync = keepSync; auxApply(S.score, AUX.sync); busy(null); auxRerender(); recBarHide(); auxPanel(true);
         toast('추천할 싱크가 더 없어요 (' + REC.list.length + '개를 모두 틀렸다고 하셨어요). 「악기별로 나누기」를 한 뒤 다시 누르면 그 악기 소리로 새 후보를 찾고, ◀ ▶ 로 직접 맞춘 뒤 「✅ 싱크 완료」를 눌러도 돼요.', 9000);
         return;
       }
       const c = left[0], sync = recToSync(c, T);
       AUX.sync = sync; await auxTempoAsk(sync);
-      auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender(); auxPanel(true);
+      auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender();
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };
-      toast('싱크 추천 ' + (REC.list.length - left.length + 1) + ' / ' + REC.list.length + ': ' + c.label + ' · 첫 마디 ' + sync.off.toFixed(2) + '초 · 음원 ♩=' + sync.bpm + '. 처음부터 들려 드려요 — 맞으면 「✅ 싱크 완료」, 틀리면 다시 「다른 싱크 추천」을 눌러 주세요.', 9000);
+      { const txt = '싱크 추천 ' + (REC.list.length - left.length + 1) + ' / ' + REC.list.length + ' · ' + c.label + ' · 첫 마디 ' + sync.off.toFixed(2) + '초 · 음원 ♩=' + sync.bpm + ' — 처음부터 들려 드려요. 커서가 음악과 맞는지 보세요.';
+        if (!recBarShow(txt)) { auxPanel(true); toast(txt + ' 맞으면 「✅ 싱크 완료」, 틀리면 다시 「다른 싱크 추천」을 눌러 주세요.', 9000); } }
     } catch (e) { console.error(e); try { AUX.sync = keepSync; auxApply(S.score, AUX.sync); auxRerender(); } catch (e2) { /* 무시 */ } busy(null); toast('다른 싱크를 찾지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { REC.busy = false; AUX.busy = false; }
   }
@@ -12164,14 +12186,14 @@ const GPV_BOOST = (() => {
     if (!AUX.sync || !S.score || !AUX.bytes) return;
     try {
       const T = auxScoreTimes(S.score), sig = recSig(AUX.sync, T), bad = recBadGet(), m = String(AUX.sync.method || ''), kind = (m.indexOf('rec-') === 0 ? m.slice(4) : m || 'old') + (AUX.sync.by ? '+stem' : '');
-      AUX.sync.keep = true; AUX.sync.ok = Date.now(); auxSave();
+      AUX.sync.keep = true; AUX.sync.ok = Date.now(); auxSave(); recBarHide();
       const rec = { v: 1, t: Date.now(), title: recTitle(), file: S.fileName || '', audio: AUX.name || '', size: AUX.bytes.length, bars: S.score.masterBars.length, scoreBpm: AUX.sync.scoreBpm || T.bpm, sig, method: m, by: AUX.sync.by || '', label: AUX.sync.rec || '', tried: bad.length, bad: bad.slice(-20), sync: JSON.parse(JSON.stringify(AUX.sync)) };
       try { localStorage.setItem('gpv.syncOk.' + recKey(), JSON.stringify(rec)); } catch (e) { /* 무시 */ }
       try { const w = recWins(); w[kind] = (w[kind] || 0) + 1; localStorage.setItem('gpv.syncWin', JSON.stringify(w)); } catch (e) { /* 무시 */ }
       let saved = false; const H = window.AIHelp;
       try { if (H && H.docSet) saved = await H.docSet('syncOk/' + recKey(), rec); } catch (e) { saved = false; }
       try { if (H) H.record('sync-ok', { title: rec.title, audio: rec.audio, method: m, by: rec.by, label: rec.label, off: AUX.sync.off, nudge: AUX.sync.nudge || 0, bpm: AUX.sync.bpm, scoreBpm: rec.scoreBpm, conf: AUX.sync.conf || 0, tried: bad.length, sig }); } catch (e) { /* 무시 */ }
-      auxPanel(true);
+      if (AUX.pad && !AUX.pad.hidden) auxPanel(true);   // 아래 줄에서 눌렀을 때는 소리 창을 다시 열지 않는다(악보를 가리지 않게)
       toast('싱크 완료로 기록했어요' + (bad.length ? ' (틀린 싱크 ' + bad.length + '개 뒤에 맞음)' : '') + '. 같은 곡·같은 음원을 다시 연결하면 이 싱크를 그대로 써요' + (saved ? ' (다른 기기에서도).' : ' (이 기기에서).'), 6000);
     } catch (e) { console.error(e); toast('싱크 완료를 기록하지 못했어요: ' + ((e && e.message) || e), 5000); }
   }

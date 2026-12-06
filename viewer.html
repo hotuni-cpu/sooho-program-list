@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 00:38">
+  <meta name="sooho-upgrade" content="2026-12-07 00:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3083,7 +3083,7 @@ const GPV_BOOST = (() => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) return;
     EAR.starting = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false });
       if (!ENS.on) { stream.getTracks().forEach(t => t.stop()); return; }
       const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
       if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* 무시 */ } }
@@ -16722,7 +16722,10 @@ window.gpvOpts = {
     if (!T.on) return; T.raf = requestAnimationFrame(tick); if (ts - T.last < 60) { draw((ts - T.last) / 60); return; } T.last = ts;
     T.an.getFloatTimeDomainData(T.buf); var sr = T.ctx.sampleRate, D = Math.max(1, Math.round(sr / 12000)), n = Math.floor(T.buf.length / D), x = new Float32Array(n), i, j, s, e = 0;
     for (i = 0; i < n; i++) { s = 0; for (j = 0; j < D; j++) s += T.buf[i * D + j]; x[i] = s / D; e += x[i] * x[i]; }
-    var f = 0; if (Math.sqrt(e / n) > 0.006) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
+    /* 얼마나 작은 소리까지 들을지 (2026-12-07 수호: 「마이크 센서가 너무 둔한 것 같아 더 민감하게」): 전에는 크기 0.006 아래를 모두 버렸다.
+       이제는 방의 바닥 잡음 크기(T.floor)를 계속 재서 그 2.2배만 넘으면 듣는다(아주 조용한 방이면 0.0012 까지). 잡음뿐인 소리는 높이 재기(YIN)가 스스로 걸러 낸다 */
+    var rms = Math.sqrt(e / n); if (!(T.floor > 0)) T.floor = 0.003; T.floor = rms < T.floor ? rms : T.floor + (rms - T.floor) * 0.003; T.rms = rms;
+    var f = 0; if (rms > Math.max(0.0012, T.floor * 2.2)) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
     /* 튀는 값 거르기: 최근 3번의 가운데값. 한 옥타브씩 튀는 것도 여기서 걸러진다 */
     if (f) { T.recent.push(f); if (T.recent.length > 3) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
     show(f);
@@ -16740,10 +16743,10 @@ window.gpvOpts = {
     var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
     if (blocked) { msg.textContent = NOMIC; return; }
     msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now();
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: false }).then(function (stream) {
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false }).then(function (stream) {
       if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0; src.connect(an);
-      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
+      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
       try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
     }).catch(function (er) { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
   }

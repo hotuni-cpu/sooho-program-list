@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 07:32">
+  <meta name="sooho-upgrade" content="2026-12-07 07:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11745,8 +11745,9 @@ const GPV_BOOST = (() => {
          → 처음 맞춤이 확실하지 않거나(확신 1.6 아래) 악보 빠르기와 20% 넘게 다르면 추천 후보를 바로 계산해, 1번이 뚜렷이 더 확실할 때(확신 2 이상·0.6 넘게 높음) 그것으로 시작한다. 처음 맞춤은 「틀린 싱크」로 적지 않는다 */
       let recAuto = '';
       const gT = auxSongTempoOf(T);
-      try { if (!sync.grid && ((sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
-          if (c && c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
+      const vS = vsyncGet();   // 영상에서 만든 악보에 그 영상의 소리: 화면 넘김과 맞는 후보를 먼저 (아이디어 8번)
+      try { if (!sync.grid && (vS || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
+          if (c && ((c.vfit && c.vfit.first && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       { const okS = await auxOkLoad(); if (okS) { sync = okS; AUX.sync = okS; recAuto = ''; setTimeout(() => toast('전에 「✅ 싱크 완료」한 싱크를 그대로 썼어요.', 4000), 2500); } }   // 같은 곡·같은 음원 (2026-12-06)
       auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07)
@@ -12261,6 +12262,34 @@ const GPV_BOOST = (() => {
       return o;
     } catch (e) { return null; }
   }
+  /* 싱크 아이디어 8번 (2026-12-07 수호): 영상에서 만든 악보는 「화면이 넘어간 시각」을 안다(7번 캡처 → .gp 안 → gpv.vsync.<곡>).
+     화면은 보통 악보 한 줄(몇 마디)을 다 치면 넘어가므로, 넘어간 시각들은 일정한 간격 P(= 한 화면의 마디 수 × 마디 길이)로 늘어선다 → P 로 빠르기를, 넘어간 때로 마디 자리를 가린다.
+     시험 영상(걸어서 하늘까지): 넘어간 시각 7.574·14.681·21.788… = 7.107초 간격 = ♩135.08 의 네 마디. 같은 줄이 되풀이되면 화면이 안 바뀌어 간격이 P 의 배수가 된다.
+     쓰는 조건: 연결한 소리의 길이가 그 영상의 길이와 1.5초 안에서 같을 때만(그 영상의 소리일 때만) */
+  function vsyncGet() {
+    try { const V = JSON.parse(localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))) || 'null'); if (!V || !Array.isArray(V.t) || V.t.length < 4 || !(AUX.dur > 0) || Math.abs(AUX.dur - V.dur) > 1.5) return null;
+      const t = V.t.slice().sort((a, b) => a - b), df = []; for (let i = 2; i < t.length; i++) {   /* t[0] 은 첫 줄이 나타난 때(넘김이 아님) */ const d = t[i] - t[i - 1]; if (d > 1) df.push(d); } if (df.length < 3) return null;
+      df.sort((a, b) => a - b); let P = df[Math.floor(df.length * 0.25)];   // 짧은 쪽이 한 화면, 긴 것은 그 배수
+      const near = df.filter(d => Math.abs(d / P - 1) < 0.04); if (near.length < Math.max(2, df.length * 0.3)) return null; P = near.reduce((a, b) => a + b, 0) / near.length;
+      // 더 정밀하게: 배수로 떨어지는 간격을 모두 써서 P 를 다시 잰다
+      let sn = 0, sd = 0; df.forEach(d => { const k = Math.round(d / P); if (k >= 1 && Math.abs(d / P - k) < 0.08 * k) { sn += d; sd += k; } }); if (sd > 0) P = sn / sd;
+      const fl = t.slice(1), ph = fl.map(x => ((x % P) + P) % P), ref = ph[0]; let s2 = 0; ph.forEach(x => { let d = x - ref; if (d > P / 2) d -= P; if (d < -P / 2) d += P; s2 += d; });
+      return { P, phase: (((ref + s2 / ph.length) % P) + P) % P, first: fl[0], n: fl.length };
+    } catch (e) { return null; }
+  }
+  // 후보가 영상의 화면 넘김과 맞는지: { ok(마디 자리·빠르기 모두 맞음), first(악보 첫 줄이 첫 화면이라고 볼 때도 맞음), bars(한 화면의 마디 수) }
+  // 악보의 보통 마디 길이(초, 악보 빠르기) — 못갖춘마디·잘못 읽힌 짧은 마디에 휘둘리지 않게 가운데값
+  function vsyncBar(T) { const bs = T.barSec.concat([T.endSec]), d = []; for (let i = 1; i < bs.length; i++) d.push(bs[i] - bs[i - 1]); d.sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; }
+  function vsyncFit(V, c, T) {
+    const bar = vsyncBar(T) * T.bpm / c.bpm; if (!(bar > 0.2)) return null;
+    const n = V.P / bar, nI = Math.round(n); if (nI < 1 || Math.abs(n - nI) > 0.035 * nI) return { ok: false };
+    let e = ((c.off - V.phase) % bar + bar) % bar; if (e > bar / 2) e -= bar;   // 넘긴 때 ↔ 가장 가까운 마디 처음 (마디 단위 어긋남은 아래 first 로)
+    const ok = e / bar > -0.35 && e / bar < 0.3;   /* 캡처는 0.4초마다 보므로 넘긴 시각이 0~0.4초 늦게 적힌다 */   // 화면은 마디가 시작하기 조금 전에 넘어가기도 한다
+    const d1 = (c.off + V.P - V.first) / bar;     // 첫 화면 = 악보 첫 줄이면 0 근처
+    const in1 = x => x > -0.3 && x < 0.4;
+    // 첫 줄이 똑같이 되풀이되면 화면이 안 바뀌어 첫 넘김이 한두 줄 늦다 → rep = 1, 2
+    return { ok, first: ok && in1(d1), rep: ok && !in1(d1) && (in1(d1 + nI) || in1(d1 + 2 * nI)), bars: nI, e: e / bar, d1 };
+  }
   async function recBuild() {
     if (S.score.__tfBase) auxTempoFit(S.score, null);   // 악보 원래 빠르기로 잰다
     const T = auxScoreTimes(S.score);
@@ -12274,11 +12303,16 @@ const GPV_BOOST = (() => {
       add(recLinear(e.env, T, 0.97, 1.03, 0.005, 4), 'score', '악보 빠르기 그대로', e, 1.15); await new Promise(r => setTimeout(r, 0));
       /* 싱크 연구 3: 음원의 박에서 잰 곡 전체 빠르기(auxSongTempo)가 뚜렷하면 그 빠르기로도 시작 자리를 찾는다 — 악보 빠르기와 3% 넘게 다른 음원에서 특히 */
       { const g = auxSongTempoOf(T); if (g && g.conf >= 6) { const r = g.bpm / T.bpm; add(recLinear(e.env, T, r * 0.996, r * 1.004, 0.002, 4), 'song', '곡 전체에서 잰 빠르기 ♩=' + (Math.round(g.bpm * 10) / 10), e, 1.2); await new Promise(r2 => setTimeout(r2, 0)); } }
+      /* 아이디어 8번: 영상의 화면 넘김 간격으로 잰 빠르기로도 찾는다 — 악보에 적힌 빠르기가 엉뚱해도(캡처한 악보는 빠르기를 모름) 된다. 한 화면의 마디 수 = 전체 마디 ÷ 화면 수 */
+      { const V = vsyncGet(); if (V && T.barSec.length > 1) { const nS = Math.max(1, Math.round(T.barSec.length / (V.n + 1))), bar0 = vsyncBar(T);
+          for (const nn of [nS, nS + 1, nS - 1]) { if (nn < 1) continue; const r = bar0 / (V.P / nn); if (r > 0.4 && r < 2.6) add(recLinear(e.env, T, r * 0.996, r * 1.004, 0.002, 4), 'video', '영상 화면 넘김으로 잰 빠르기 ♩=' + (Math.round(T.bpm * r * 10) / 10), e, nn === nS ? 1.2 : 1.05); }
+          await new Promise(r2 => setTimeout(r2, 0)); } }
       if (info && info.bpm > 0) for (const m of [1, 0.5, 2]) { const r = info.bpm * m / T.bpm; if (r > 0.6 && r < 1.7 && Math.abs(r - 1) > 0.03) add(recLinear(e.env, T, r * 0.97, r * 1.03, 0.005, 3), 'claude', 'Claude 가 알려 준 원곡 빠르기 ♩=' + info.bpm + (m !== 1 ? ' ×' + m : ''), e, 1.1); }
       await new Promise(r => setTimeout(r, 0));
       add(recLinear(e.env, T, 0.80, 1.25, 0.01, 3), 'wide', '빠르기를 넓게(80~125%)', e, 1); await new Promise(r => setTimeout(r, 0));
     }
     if (info && info.intro > 0) list.forEach(c => { const first = c.off + (T.onsets[0] || 0) * 60 / c.bpm; if (Math.abs(first - info.intro) < 2.5) c.rank *= 1.08; });
+    { const V = vsyncGet(); if (V) list.forEach(c => { const f = vsyncFit(V, c, T); if (!f) return; c.vfit = f; if (f.first) { c.rank *= 1.8; c.label += ' · 영상 화면 넘김과 맞음'; } else if (f.rep) c.rank *= 1.3; else if (f.ok) c.rank *= 1.1; else c.rank *= 0.75; }); }
     const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
     list.sort((p, q) => q.rank - p.rank);
     const uniq = []; list.forEach(c => { c.sig = recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });
@@ -13307,7 +13341,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, v: () => vsyncGet(), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: c.conf, rank: Math.round(c.rank * 100) / 100, vf: c.vfit || null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로
@@ -15866,6 +15900,9 @@ const GPV_BOOST = (() => {
   async function gpSrcRestore(file) {
     try {
       const u8 = new Uint8Array(await file.arrayBuffer()); if (u8[0] !== 0x50 || u8[1] !== 0x4b) return;
+      /* 7번 캡처가 넣어 둔 「영상에서 악보 줄이 나타난 시각」(싱크 아이디어 8번) — 이 기기에 곡 이름으로 기억 */
+      try { const ev = (zipList(u8) || []).find(e => e.name === 'Content/sooho-sync/video.json'); if (ev) { let d = ev.data; if (ev.method === 8) d = new Uint8Array(await new Response(new Blob([ev.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+          const V = JSON.parse(new TextDecoder().decode(d)); if (V && Array.isArray(V.t) && V.t.length >= 4) localStorage.setItem('gpv.vsync.' + recHash(songKey(file.name)), JSON.stringify({ v: 1, video: V.video || '', dur: +V.dur || 0, t: V.t.slice(0, 600) })); } } catch (e) { console.warn('영상 시각 읽기', e); }
       const ents = (zipList(u8) || []).filter(e => e.name.indexOf(GP_SRC_DIR) === 0 && e.name.length > GP_SRC_DIR.length); if (!ents.length) return;
       const key = 'src:' + file.name; let had = null; try { had = await LAST.getKey(key); } catch (e) { had = null; } if (had && had.files && had.files.length) return;
       const files = [];

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-07 03:49">
+<meta name="sooho-upgrade" content="2026-12-07 07:45">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -438,7 +438,8 @@ $('go').addEventListener('click', async function(){
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 } };
     S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null; S.lines = null;
-    S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow }; });
+    S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow, t: f.t }; });   /* t: 이 줄이 영상에 처음 나타난 시각(초) — 1번 뷰어의 싱크 맞추기에 씀 (2026-12-07 수호: 싱크 아이디어 8번) */
+    S.vdur = vid.duration || 0;
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
@@ -1055,6 +1056,10 @@ $('gp').addEventListener('click', async function(){
        이 .gp 를 1번에서 열면 원본 PDF 로 기억되고, 공유악보에 올릴 때 PDF 도 같이 올라간다. 30MB 를 넘으면 넣지 않는다 */
     var extra = [], withPdf = false;
     if(S.finished && S.pages && S.pages.length){ try{ var pdfB = await makePdf(S.pages); if(pdfB.length <= 30 * 1048576){ extra.push(['Content/sooho-src/' + outName() + '.pdf', pdfB]); withPdf = true; } }catch(errP){ console.warn('PDF 넣기', errP); } }
+    /* 영상에서 악보 줄이 나타난 시각을 파일 안에 같이 (싱크 아이디어 8번) — 1번 뷰어가 이 영상의 소리를 연결할 때 「화면이 넘어가는 시각」으로 첫 마디 자리와 빠르기를 가린다.
+       옆으로 흐르는 영상(flow)은 화면이 넘어가는 때가 없어 넣지 않는다 */
+    try{ var vt = S.systems.filter(function(x){ return x.on && !x.flow && x.t >= 0; }).map(function(x){ return Math.round(x.t * 1000) / 1000; });
+      if(vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
     var bytes = TabGP.writeGp(gpTab, { tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra }), r = await TabGP.save(bytes, outName() + '.gp');
     $('saveMsg').textContent = (TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.') + (withPdf ? ' 완성된 악보 PDF 도 파일 안에 함께 넣었어요.' : ' (악보를 완성한 뒤 받으면 PDF 도 함께 들어가요.)');
     setSt('기타프로 파일: ' + (TabScan.summary ? TabScan.summary(rec.report) : ''), 100, true);
@@ -1096,11 +1101,11 @@ async function doSave(){
       S.pack = { sig: sig, blobs: blobs, pos: pos };
     }
     S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + '.jpg', type: 'image/jpeg', blob: bl }); });
-    for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h }); }
+    for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h, t: s2.t }); }
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
     if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
@@ -1119,13 +1124,14 @@ async function restoreLast(){
         m.sys.forEach(function(it){
           var bm = bms[it.sp]; if(!bm) return;
           var c = mk(it.w, it.h); c.getContext('2d').drawImage(bm, 0, it.y, it.w, it.h, 0, 0, it.w, it.h);
-          S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow });
+          S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow, t: it.t });
         });
       } else for(var i = 0; i < (m.sys || []).length && i < fl.length; i++){      // 예전 방식(줄마다 한 장)으로 저장된 것
         var f = fl[i].blob || fl[i], bm0 = await createImageBitmap(f), c0 = mk(bm0.width, bm0.height); c0.getContext('2d').drawImage(bm0, 0, 0);
         S.systems.push({ src: c0, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
       }
       if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
+      S.vdur = m.vdur || 0;
       if(m.file){ $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + m.file + '」' + (m.at ? ' · ' + new Date(m.at).toLocaleString('ko-KR') : '') + (((m.sys || []).length) ? ' · 캡처한 악보 ' + m.sys.length + '줄이 아래에 그대로 있습니다. 다시 캡처하려면 이 영상 파일을 다시 골라 주세요.' : ''); }
       if(S.systems.length && m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
       if(S.systems.length){

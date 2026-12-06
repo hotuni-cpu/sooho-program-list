@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 02:56">
+  <meta name="sooho-upgrade" content="2026-12-07 03:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11340,6 +11340,7 @@ const GPV_BOOST = (() => {
   }
   // 싱크를 악보에 넣기: 마디마다 「소리의 몇 밀리초」
   function auxApply(score, sync) {
+    auxOldTempo(sync);
     auxTempoFit(score, sync);   // 빠르기를 먼저 (구간 빠르기를 넣으면 악보 시각이 바뀜)
     const T = auxScoreTimes(score), pts = [], src = AUX.mixBytes || AUX.bytes;
     // 「적용 안 함」 구간이 있으면 늘이고 줄인 음원과 그 자리로 (아직 없으면 만들기 시작하고 그동안은 원래대로)
@@ -11447,12 +11448,22 @@ const GPV_BOOST = (() => {
   /* 2026-12-06 수호: 「이거 맞출 건지 물어보지 말고 음원을 악보에 맞추는 걸 기본으로 해 … 무조건 악보 빠르기에 맞춰서 음원을 늘리거나 줄이거나 해서 맞춰」
      → 묻지 않는다. 악보 빠르기는 바꾸지 않고(keepScore), 모든 마디의 음원을 악보 빠르기 길이로 늘이고 줄인다(구간 하나 = 처음~끝, 적용 안 함).
      전에는 처음 20마디로 잰 빠르기로 악보를 바꾸고, 빠르기가 바뀌는 구간마다 「악보에 적용할까요?」를 물었다(auxTempoDialog — 이제 안 씀) */
+  /* 2026-12-07 수호: 「예전처럼 악보 빠르기를 바꿔가며 싱크를 맞춰, 예전으로 돌아가는 게 낫겠다」 → 12-06 의 keepScore(악보 빠르기는 그대로, 음원을 늘이고 줄임)를 그만두고 그 전 방식으로 되돌림:
+     처음 20마디로 잰 음원 빠르기로 악보 빠르기를 바꾸고, 빠르기가 바뀌는 구간은 하나씩 묻는다(「악보에 적용」 = 그 구간에 빠르기 표시, 「적용 안 함」 = 그 구간만 음원을 늘이고 줄임).
+     keepScore 로 저장해 둔 예전 싱크는 auxApply 에서 이 방식으로 바꿔 읽는다(auxOldTempo). 다시 keepScore 로 바꾸지 말 것 — 수호가 두 방식을 다 써 보고 고른 것이다 */
   async function auxTempoAsk(sync) {
     if (!S.score || !sync) return;
     const m = auxMeasure(S.score, sync); if (!m) return;
-    sync.scoreBpm = m.base20; sync.bpm = m.bpm20; sync.tempoFit = true; sync.keepScore = true;
-    sync.secs = [{ a: 0, b: S.score.masterBars.length - 1, dir: 0, bpm: m.bpm20, apply: false, all: true }];
+    sync.scoreBpm = m.base20; sync.bpm = m.bpm20; sync.tempoFit = true; sync.keepScore = false; sync.secs = [];
+    let all = '';
+    for (let i = 0; i < m.secs.length; i++) {
+      let c = all || await auxTempoDialog(m.secs[i], i, m.secs.length);
+      if (c === 'allNo' || c === 'allYes') { all = c === 'allNo' ? 'no' : 'yes'; c = all; }
+      const x = m.secs[i]; sync.secs.push({ a: x.a, b: x.b, dir: x.dir, bpm: x.bpm, apply: c === 'yes' });
+    }
   }
+  /* keepScore 로 저장된 싱크(12-06~12-07 사이에 연결한 곡)를 예전 방식으로: 「처음~끝을 모두 늘이고 줄임」 구간을 걷어 내면, 악보 빠르기가 음원 빠르기(sync.bpm / sync.scoreBpm)로 바뀐다 */
+  function auxOldTempo(sync) { if (sync && sync.keepScore) { sync.keepScore = false; if (Array.isArray(sync.secs)) sync.secs = sync.secs.filter(x => !x.all); } return sync; }
   // 연결·다시 맞추기 뒤 알림에 붙이는 말: 20마디 빠르기, 구간, 박 위 싱크, 음원에만 있는 박
   function auxSyncNote(sync) {
     if (!sync) return '';
@@ -11464,11 +11475,12 @@ const GPV_BOOST = (() => {
      마디마다 음원의 시작 자리(inT)와, 그 구간 마디만 악보 빠르기 길이로 바꾼 자리(outT)를 만들고,
      WSOLA(겹쳐 붙이며 파형이 가장 닮은 자리를 찾음)로 음높이는 그대로 길이만 바꾼다. 구간 밖은 원래 소리 그대로 이어 붙인다. */
   const WARP = { sig: '', src: null, bytes: null, busy: '' };
-  /* 싱크 연구 2 (2026-12-07 수호: 「전에 음원 기준으로 빠르기 변경 옵션을 안 하기로 한 후부터 잘 맞지 않아. 원곡을 싱크가 맞는 상태에서 악보 빠르기로 하면 될 것 같은데」).
+  /* (그만둠 — 같은 날 수호: 「예전으로 돌아가는 게 낫겠다」. 아래 설명은 기록으로만 남긴다. 지금은 「싱크 완료」와 상관없이 「적용 안 함」 구간만 늘이고 줄인다)
+     싱크 연구 2 (2026-12-07 수호: 「전에 음원 기준으로 빠르기 변경 옵션을 안 하기로 한 후부터 잘 맞지 않아. 원곡을 싱크가 맞는 상태에서 악보 빠르기로 하면 될 것 같은데」).
      음원을 악보 빠르기로 늘이고 줄이는 것(keepScore)은 싱크(마디마다의 시각)가 맞아야 제대로 된다 — 싱크가 틀리거나 마디마다 조금씩 흔들리면 음원 자체가 울퉁불퉁하게 늘어나서, 틀린 싱크를 듣고 가려내기도 어려웠다.
      → 순서를 나눈다: ① 「✅ 싱크 완료」를 누르기 전에는 음원을 원래 그대로 틀고 악보(커서·악기 소리)가 음원을 따라간다 — 싱크가 맞는지 깨끗한 소리로 듣고 고른다.
                       ② 「✅ 싱크 완료」를 누르면(sync.ok) 그 맞는 싱크로 음원을 악보 빠르기에 맞춰 늘이고 줄인다. 싱크를 다시 고르거나 마디를 고치면 ① 로 돌아간다 */
-  function auxWarpNeeded(sync) { return !!(sync && sync.ok && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply) && Array.isArray(sync.pts)); }
+  function auxWarpNeeded(sync) { return !!(sync && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply) && Array.isArray(sync.pts)); }
   function auxWarpPlan(score, sync) {
     const T = auxScoreTimes(score), n = score.masterBars.length, f = sync.keepScore ? 1 : sync.bpm / (sync.scoreBpm || sync.bpm);
     const inT = []; for (let i = 0; i <= n; i++) inT.push(auxBarAt(sync, T, i));
@@ -12125,7 +12137,6 @@ const GPV_BOOST = (() => {
     try {
       const T = auxScoreTimes(S.score), sig = recSig(AUX.sync, T), bad = recBadGet(), m = String(AUX.sync.method || ''), kind = (m.indexOf('rec-') === 0 ? m.slice(4) : m || 'old') + (AUX.sync.by ? '+stem' : '');
       AUX.sync.keep = true; AUX.sync.ok = Date.now(); auxSave();
-      try { auxApply(S.score, AUX.sync); auxRerender(); } catch (e2) { console.warn(e2); }   // 이제부터 음원을 악보 빠르기에 맞춘다(싱크 연구 2)
       const rec = { v: 1, t: Date.now(), title: recTitle(), file: S.fileName || '', audio: AUX.name || '', size: AUX.bytes.length, bars: S.score.masterBars.length, scoreBpm: AUX.sync.scoreBpm || T.bpm, sig, method: m, by: AUX.sync.by || '', label: AUX.sync.rec || '', tried: bad.length, bad: bad.slice(-20), sync: JSON.parse(JSON.stringify(AUX.sync)) };
       try { localStorage.setItem('gpv.syncOk.' + recKey(), JSON.stringify(rec)); } catch (e) { /* 무시 */ }
       try { const w = recWins(); w[kind] = (w[kind] || 0) + 1; localStorage.setItem('gpv.syncWin', JSON.stringify(w)); } catch (e) { /* 무시 */ }

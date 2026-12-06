@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 04:26">
+  <meta name="sooho-upgrade" content="2026-12-07 04:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12620,6 +12620,10 @@ const GPV_BOOST = (() => {
         if (++tries > 15) { FIT.sched = 0; return; } setTimeout(go, 2000); }; setTimeout(go, 3500); }
     S.systems.forEach(sy => sy.barBounds.forEach(bb => { if (!set.has(bb.index)) return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;box-sizing:border-box;border:3px solid #00c853;background:rgb(0 200 83 / 10%);border-radius:5px;left:' + bb.x + 'px;top:' + sy.y + 'px;width:' + bb.w + 'px;height:' + sy.h + 'px'; box.appendChild(i); }));
   }
+  function fitMarksDone() {   // 「수정 완료」: 남은 초록(예상 마디)·주황(안 맞는 마디) 테두리를 모두 지운다 — 사람이 다 봤다는 뜻
+    try { const G = fitGreenGet(); if (G && G.green && G.green.length) { G.seen = G.green.slice(); G.green = []; G.todo = 0; G.done = Date.now(); localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); fitGreenDraw(); } } catch (e) { /* 무시 */ }
+    try { if (FITBAD.bars && FITBAD.bars.length) fitBadClear(); } catch (e) { /* 무시 */ }
+  }
   function fitGreenFixed(bi) {   // 초록 마디를 고쳤다 → 테두리를 지우고 기록
     if (FIT.auto) return;   // 프로그램이 다시 맞출 때는 초록을 지우지 않는다
     try { const G = fitGreenGet(); if (!G || !G.green) return; const k = G.green.indexOf(bi); if (k < 0) return; G.green.splice(k, 1); localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); fitGreenDraw();
@@ -16511,7 +16515,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnEdit').addEventListener('click', () => neMode(!NE.on));
+    $('btnEdit').addEventListener('click', () => { const was = NE.on; neMode(!NE.on); if (was) { try { fitMarksDone(); } catch (e) { /* 무시 */ } } });   // 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
     $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });

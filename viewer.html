@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 08:05">
+  <meta name="sooho-upgrade" content="2026-12-07 08:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11043,14 +11043,16 @@ const GPV_BOOST = (() => {
     const TM = auxTempoMap(score), ons = new Set(), notes = [];
     const bars = score.masterBars.map(mb => TM.beat(mb.start)), barSec = score.masterBars.map(mb => TM.sec(mb.start));
     const tr = score.tracks[S.trackIndex] || score.tracks[0];
+    const lys = [];   // 악보의 가사(박마다의 글자와 그 박의 시각) — 가사로 싱크 견주기(아이디어 1번)에 씀
     tr.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => {
+      try { const la = ('__ly' in bt) ? bt.__ly : bt.lyrics; let x = la && la.map(String).find(q => q.trim() && q.charAt(0) !== SOLFA_MARK); if (x) { if (x.charAt(0) === LY_MARK) x = lyParse(x).txt; x = String(x).trim(); if (x) lys.push({ t: TM.sec(bt.absolutePlaybackStart), x }); } } catch (e) { /* 무시 */ }
       if (!bt.notes || !bt.notes.length || bt.notes.every(n => n.isTieDestination)) return;
       ons.add(Math.round(TM.beat(bt.absolutePlaybackStart) * 1000) / 1000);
       const t = TM.sec(bt.absolutePlaybackStart), d = TM.sec(bt.absolutePlaybackStart + bt.playbackDuration) - t;
       bt.notes.forEach(n => { if (!n.isTieDestination && !n.isDead && n.realValue > 0) notes.push({ t, d, p: n.realValue }); });
     }))));
     const last = score.masterBars[score.masterBars.length - 1], endTick = last.start + last.calculateDuration();
-    return { bars, barSec, notes, onsets: Array.from(ons).sort((a, b) => a - b), end: TM.beat(endTick), endSec: TM.sec(endTick), bpm: TM.bpm };
+    return { bars, barSec, notes, ly: lys, onsets: Array.from(ons).sort((a, b) => a - b), end: TM.beat(endTick), endSec: TM.sec(endTick), bpm: TM.bpm };
   }
   // 소리 → 0.01초마다의 「새로 나는 소리」 세기
   function auxEnvelope(buf) {
@@ -11749,8 +11751,9 @@ const GPV_BOOST = (() => {
       const gT = auxSongTempoOf(T);
       if (vsP) { busy('영상의 화면 넘김을 보는 중…'); await Promise.race([vsP, new Promise(r => setTimeout(r, 45000))]); }
       const vS = vsyncGet();   // 영상에서 만든 악보에 그 영상의 소리: 화면 넘김과 맞는 후보를 먼저 (아이디어 8번)
-      try { if (!sync.grid && (vS || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
-          if (c && ((c.vfit && c.vfit.first && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
+      const lyA = lyAnchors(T);   // 가사 낱말 시각이 있으면 늘 후보를 견줘 본다 (아이디어 1번)
+      try { if (!sync.grid && (vS || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
+          if (c && ((c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       { const okS = await auxOkLoad(); if (okS) { sync = okS; AUX.sync = okS; recAuto = ''; setTimeout(() => toast('전에 「✅ 싱크 완료」한 싱크를 그대로 썼어요.', 4000), 2500); } }   // 같은 곡·같은 음원 (2026-12-06)
       auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07)
@@ -12358,6 +12361,27 @@ const GPV_BOOST = (() => {
     if (AUX.feat && AUX.featN === AUX.bytes.length) return AUX.feat;
     const buf = await auxDecode(AUX.bytes), mono = auxMonoOf(buf); AUX.feat = bsFeatures(mono, buf.sampleRate); AUX.featN = AUX.bytes.length; return AUX.feat;
   }
+  /* 싱크 아이디어 1번 (2026-12-07 수호): 가사로 견주기. 「🎧 보컬 받아적기」를 한 곡은 낱말마다 부르는 시각을 안다(gpv.lyWords.<곡·음원>).
+     악보에 가사가 있으면 글자를 차례대로 맞대어(가장 긴 같은 차례) 「악보의 이 박 ↔ 음원의 이 시각」 짝을 만들고, 후보마다 그 짝이 반 마디 안에서 맞는 비율을 잰다.
+     코드가 네 마디마다 되풀이돼 화음으로 못 가리는 「네 마디 밀림」도 가사는 가린다(가사는 절마다 다르므로) */
+  function lyAnchors(T) {
+    try { if (!T.ly || T.ly.length < 8 || !AUX.name) return null;
+      if (localStorage.getItem('gpv.lyFromStt.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')))) return null;   // 가사가 받아쓰기에서 온 악보는 제외(위 설명)
+      const W0 = JSON.parse(localStorage.getItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))) || 'null'); if (!Array.isArray(W0)) return null;
+      const nz = x => String(x || '').toLowerCase().replace(/[^0-9a-z\u3131-\u318e\uac00-\ud7a3\u3040-\u30ff\u4e00-\u9fff]/g, '');
+      const A = [], B = [];   // A: 악보 글자 [글자, 시각, 낱말 첫 글자?]  B: 받아 적은 글자
+      T.ly.forEach(o => { const c = nz(o.x); for (let i = 0; i < c.length; i++) A.push([c[i], o.t, i === 0]); });
+      W0.forEach(sg => (sg[2] || []).forEach(w => { const c = nz(w[1]); for (let i = 0; i < c.length; i++) B.push([c[i], +w[0], i === 0]); }));
+      const n = A.length, m = B.length; if (n < 12 || m < 12 || n * m > 9e6) return null;
+      const L = new Uint16Array((n + 1) * (m + 1)), ix = (i, j) => i * (m + 1) + j;
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[ix(i, j)] = A[i][0] === B[j][0] ? L[ix(i + 1, j + 1)] + 1 : Math.max(L[ix(i + 1, j)], L[ix(i, j + 1)]);
+      const out = []; let i = 0, j = 0, run = 0;
+      while (i < n && j < m) { if (A[i][0] === B[j][0]) { run++; if (B[j][2] && A[i][2]) out.push({ s: A[i][1], a: B[j][1], k: 0 }); if (out.length && run >= 2) out[out.length - 1].k = run; i++; j++; } else { run = 0; if (L[ix(i + 1, j)] >= L[ix(i, j + 1)]) i++; else j++; } }
+      const good = out.filter(o => o.k >= 2);   // 두 글자 이상 이어서 맞은 낱말만(한 글자짜리 우연을 뺌)
+      return good.length >= 8 ? { pairs: good, match: L[0] / Math.min(n, m) } : null;
+    } catch (e) { return null; }
+  }
+  function lyFit(An, T, c) { const r = T.bpm / c.bpm, bar = vsyncBar(T) * r; if (!(bar > 0.2)) return null; let k = 0; An.pairs.forEach(o => { if (Math.abs(o.a - (c.off + o.s * r)) < bar * 0.5) k++; }); return k / An.pairs.length; }
   async function recBuild() {
     if (S.score.__tfBase) auxTempoFit(S.score, null);   // 악보 원래 빠르기로 잰다
     const T = auxScoreTimes(S.score);
@@ -12386,6 +12410,9 @@ const GPV_BOOST = (() => {
       /* 값 자체는 작다(베이스 한 악기의 음 ↔ 전체 소리의 크로마: Kiss Me 정답 0.062) → 가장 닮은 후보와의 비율로 본다. Kiss Me: 정답 0.062 · 한 마디 밀림 0.020 · 두 마디 0.047 · 네 마디(같은 코드 차례) 0.056.
          악보와 음원의 구성이 다르면 틀릴 수 있으므로 순위를 조금만 움직인다(가장 닮음 ×1.2 ~ 많이 다름 ×0.85) */
       if (hb > 0.03) list.forEach(c => { if (c.harm == null) return; const d = (hb - c.harm) / hb; c.rank *= d < 0.15 ? 1.2 : d < 0.35 ? 1.05 : d < 0.6 ? 0.95 : 0.85; }); } catch (e) { console.warn('화음으로 견주기', e); }
+    /* 가사로 견주기: 받아 적은 낱말 시각과 맞는 후보를 앞으로 */
+    try { const An = lyAnchors(T); if (An && An.match >= 0.5) { let lb = 0; list.forEach(c => { c.lyr = lyFit(An, T, c); if (c.lyr != null && c.lyr > lb) lb = c.lyr; });
+        if (lb >= 0.5) list.forEach(c => { if (c.lyr == null) return; c.rank *= c.lyr >= lb - 0.1 ? 1.5 : c.lyr >= 0.4 ? 1.1 : c.lyr < 0.15 ? 0.7 : 0.9; }); } } catch (e) { console.warn('가사로 견주기', e); }
     const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
     list.sort((p, q) => q.rank - p.rank);
     const uniq = []; list.forEach(c => { c.sig = recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });
@@ -13203,6 +13230,7 @@ const GPV_BOOST = (() => {
       meta.forEach((g, b) => put.set(b, lyJoin(g.toks)));
       /* 어느 낱말을 몇 마디 어느 칸에 놓았는지도 기록(sttPut/) — 틀린 곳을 실제 값으로 확인하려고 */
       try { if (window.AIHelp && AIHelp.docSet) { const rows = []; meta.forEach((g, b) => rows.push([b.voice.bar.index + 1, g.slot, lyJoin(g.toks)])); rows.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        try { localStorage.setItem('gpv.lyFromStt.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), '1'); } catch (e2) { /* 무시 */ }   // 이 악보의 가사는 받아 적은 낱말을 싱크대로 놓은 것 → 가사로 싱크를 견주면 제자리 맴돌기라 쓰지 않는다
         AIHelp.docSet('sttPut/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.parse(JSON.stringify({ t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', wUsed, lines: L.lines.length, sync: AUX.sync ? { off: AUX.sync.off, bpm: AUX.sync.bpm, scoreBpm: AUX.sync.scoreBpm, nudge: AUX.sync.nudge, method: AUX.sync.method || '', keepScore: !!AUX.sync.keepScore } : null, rows: rows.slice(0, 80).map(r2 => r2[0] + '마디 ' + r2[1] + '/48: ' + r2[2]) }))); } } catch (e) { /* 무시 */ }
     } else {
       const toks = []; L.lines.forEach(ln => lyTokens(ln).forEach(t => toks.push(t)));
@@ -13415,7 +13443,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로

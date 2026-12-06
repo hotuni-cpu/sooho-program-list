@@ -46,8 +46,9 @@
     var g = cv.getContext('2d'), cx = w / 2, k = (w / 2) / SPAN, row = h / (HIST - 2), i, off = (frac > 0 ? Math.min(1, frac) : 0) - 1;
     var now = null; for (i = 0; i < 10 && i < T.hist.length; i++) if (T.hist[i] != null) { now = T.hist[i]; break; }   // 지금 소리(잠깐 끊긴 것은 넘어간다)
     var good = now != null && Math.abs(now) <= OK;
-    g.fillStyle = good ? '#9bbb5c' : '#3a4630'; g.fillRect(0, 0, w, h);                              // 판
-    g.fillStyle = good ? '#b4ff5e' : '#566a3c'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);           // 가운데 띠: 맞으면 형광색
+    g.fillStyle = good ? '#5c7836' : '#333d2b';   /* 2026-12-07 수호: 「형광색이 너무 밝아 … 어둡게 해」 — 전에는 판 #9bbb5c · 띠 #b4ff5e */
+     g.fillRect(0, 0, w, h);                              // 판
+    g.fillStyle = good ? '#86c93a' : '#4a5a35'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);           // 가운데 띠: 맞으면 형광색
     g.fillStyle = good ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.35)'; g.fillRect(cx - dpr * 0.75, 0, dpr * 1.5, h);   // 가운데 줄
     /* 선: 3칸까지의 짧은 끊김은 이어 주고, 더 길게 조용하면 선을 끊는다. 점 사이는 둥글게 */
     var runs = [], cur = null, gap = 99;

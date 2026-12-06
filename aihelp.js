@@ -517,9 +517,23 @@
             blobs.forEach(b => { q = q.then(() => A.upload(b, { type: 'image/jpeg' })).then(r => { ids.push(r.id); }); });
             return q.then(() => { body.pages = ids; return col.doc(id).set(body); });
           });
-        }).catch(e => { console.warn('악보 보관함: 클라우드에 저장하지 못했어요', e); });
+        }).then(() => archCloudTrim(col)).catch(e => { console.warn('악보 보관함: 클라우드에 저장하지 못했어요', e); });
       }).then(() => { S.archived = (S.archived || 0) + 1; notify(); return id; });
     }).catch(e => { console.warn('악보 보관함', e); return null; });
+  }
+  /* 계정 쪽 보관함도 ARCH_MAX 개까지만 (2026-12-07 수호: 「이런 파일들이 계속 쌓일 거잖아」 → 「4번도 하고」).
+     전에는 이 기기 목록만 오래된 것을 버리고, 계정의 기록과 그림(저장소 파일)은 끝없이 남았다. 새 악보를 올린 뒤, 날짜(at)가 가장 오래된 것부터 넘치는 만큼 그림과 기록을 함께 지운다.
+     저장소를 못 쓰는 화면이면 아무것도 지우지 않는다(기록만 지우면 그림이 버려진 채 남는다). 날짜가 없는 기록은 건드리지 않는다 */
+  function archCloudTrim(col) {
+    return Promise.all([col.limit(200).get(), use('assets')]).then(([sn, A]) => {
+      if (!A || !sn || !sn.docs) return;
+      const docs = sn.docs.map(d => ({ id: d.id, o: d.data() || {} })).filter(x => typeof x.o.at === 'number' && x.o.at > 0);
+      if (docs.length <= ARCH_MAX) return;
+      docs.sort((a, b) => b.o.at - a.o.at);
+      let q = Promise.resolve();
+      docs.slice(ARCH_MAX).forEach(x => { q = q.then(async () => { for (const pid of (x.o.pages || [])) { try { await A.delete(pid); } catch (e) { /* 이미 없음 */ } } await col.doc(x.id).delete(); }).catch(e => { console.warn('악보 보관함: 오래된 것을 지우지 못했어요', e); }); });
+      return q;
+    }).catch(e => { console.warn('악보 보관함 정리', e); });
   }
   // 이 기기에 없고 클라우드에만 있는 악보를 가져온다 (저장이 비워진 기기·다른 기기)
   function archPull() {

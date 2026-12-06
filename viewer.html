@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 01:18">
+  <meta name="sooho-upgrade" content="2026-12-07 01:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2016,7 +2016,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
 <script src="resume.js?v=2"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
-<script src="aihelp.js?v=10"></script>
+<script src="aihelp.js?v=11"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=67"></script>
 <script src="stems.js?v=4"></script>
@@ -11818,6 +11818,9 @@ const GPV_BOOST = (() => {
         }
       }
       await ref.set(out);
+      /* 같은 곡에 다른 소리 파일을 새로 연결하면 예전 소리·악기별 파일은 버려진다 → 새 기록을 쓴 뒤 바로 지운다 (2026-12-07 수호: 「이런 파일들이 계속 쌓일 거잖아」) */
+      if (old && !same) { const keep = new Set([out.sound && out.sound.id].concat(Object.values(out.stems || {}).map(x => x && x.id)).filter(Boolean));
+        for (const id of [old.sound && old.sound.id].concat(Object.values(old.stems || {}).map(x => x && x.id)).filter(Boolean)) { if (!keep.has(id)) { try { await A.delete(id); } catch (e) { /* 무시 */ } } } }
       try { localStorage.setItem('gpv.songUp', JSON.stringify({ song: out.song, name, sound: out.sound ? out.sound.id : '', stems: Object.values(out.stems || {}).map(x => x.id) })); } catch (e) { /* 무시 */ }
     } catch (e) { console.warn('계정에 곡 파일 저장 실패', e); }
   }

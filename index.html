@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-07 01:18">
+<meta name="sooho-list" content="2026-12-07 01:49">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -54,6 +54,8 @@
   .qrmsg{margin:0;font:800 clamp(16px,4.6vw,24px) sans-serif;text-align:center;word-break:keep-all}
   .qrurl{margin:0;color:#596579;font-size:14px}
   .qrclose{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:12px;font:800 18px sans-serif;padding:10px 18px;border-radius:999px;border:0;background:#d32f2f;color:#fff;cursor:pointer}
+  .cleanrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0 2px;padding:10px 12px;border-radius:12px;border:1px solid rgba(128,128,128,.35);font-size:14px;line-height:1.45}
+  .cleanrow span{flex:1 1 240px}
 </style></head><body>
 <div class="wrap">
   <!-- 버전 동그라미 (2026-12-05 수호: 「프로그램 리스트 글자 오른쪽에 동그라미 버튼 안에 깃허브·클로드 버전을 표시해 주고 누르면 다른 버전으로 바꿀 수 있게」) -->
@@ -67,6 +69,8 @@
   </div>
   <div class="fsrow"><button class="fsbtn" type="button">⛶ 전체화면</button><button class="modebtn" id="modeBtn" type="button">🌙 다크 모드</button><button class="modebtn" id="shareBtn" type="button">📤 친구에게 보내기</button><a class="modebtn" href="https://hotuni-cpu.github.io/sooho-program-list/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">🔗 다른 앱에서 열기</a></div>
   <p class="sharemsg" id="shareMsg" role="status" hidden></p>
+  <!-- 저장 공간 정리 (2026-12-07 수호: 「자동으로 지우게 하고 싶은데, 이런 파일들이 계속 쌓일 거잖아」 → 「버려진 파일도 지워」): 버려진 파일이 있을 때만 보인다 -->
+  <div class="cleanrow" id="cleanRow" hidden><span id="cleanMsg"></span><button type="button" class="modebtn" id="cleanBtn" hidden>지우기</button></div>
   <p class="status" role="status" id="status"></p><main class="list" id="list"></main>
 </div>
 <script>
@@ -79,11 +83,11 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-07 01:18', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
-  { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-06 22:37', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-07 01:49', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-07 01:49', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-04 22:20', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' },
-  { name: '유튜브 악보 캡처 7', num: 7, color: '#d9622b', url: 'capture7.html', upgraded: '2026-12-06 22:37', emoji: '🎼', desc: '커서형·흐름형 영상 자동 구분 · 여러 장을 모아 커서 없는 깨끗한 악보 PDF · 제목·가수·가사·계이름 옵션' },
+  { name: '유튜브 악보 캡처 7', num: 7, color: '#d9622b', url: 'capture7.html', upgraded: '2026-12-07 01:49', emoji: '🎼', desc: '커서형·흐름형 영상 자동 구분 · 여러 장을 모아 커서 없는 깨끗한 악보 PDF · 제목·가수·가사·계이름 옵션' },
   { name: '수호 심판', color: '#1e6fe0', url: 'judge.html', upgraded: '2026-12-06 21:28', emoji: '🧑‍⚖️', desc: '엔진과 Claude가 헷갈렸던 것을 모아 물어봐요 · 시간 날 때 답하면 그 답으로 인식을 고쳐요' },
   /* 튜너 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘 · 클로드 버전에서도 실행하면 깃허브 버전으로, pc에서도」)
      튜너만 나오는 화면(tuner.html). gh: true = Claude 안 화면은 마이크가 막혀 있어서, 어느 기기든 Claude 버전에서는 깃허브 주소를 새 창으로 연다 */
@@ -166,6 +170,62 @@ b.target=gh?'_self':'_blank';
    클로드 → 깃허브로 갈 때 주소 끝(#)에 실어 보내고, 깃허브 쪽 목록이 받아서 저장한다. (깃허브 → 클로드는 클로드 주소에 실을 수 없어 자동 알아보기에 맡김) */
 const devOf=()=>{try{const m=localStorage.getItem('gpv.phone'),k=localStorage.getItem('gpv.phoneScale');return m?'#gpvdev='+encodeURIComponent(m+'|'+(k||'')):'';}catch(e){return '';}};
 if(!gh)b.addEventListener('click',()=>{b.href='https://hotuni-cpu.github.io/sooho-program-list/'+devOf();});b.title=gh?'지금은 깃허브 버전 — 누르면 클로드 버전으로':'지금은 클로드 버전 — 누르면 깃허브 버전으로';})();</script>
+<script>/* ===== 저장 공간 정리 (2026-12-07 수호) =====
+   Claude 저장소(assets)에는 프로그램들이 올린 파일이 쌓인다(전체 1GB). 프로그램을 지우거나 곡을 바꾸면 「어떤 기록도 가리키지 않는 파일」이 남는다.
+   목록을 열 때마다 그런 파일을 찾아 두고(찾기만 함), 수호가 「지우기」를 눌렀을 때만 지운다 — 지운 파일은 되돌릴 수 없고, 저장소 규칙도 「사용자가 직접 누를 때만 삭제」다.
+   안전 규칙 (하나라도 어긋나면 아무것도 지우지 않는다):
+   ① 가리키는 곳 찾기: 계정 기록(db)의 알려진 묶음 전부 + 이 아티팩트의 프로그램·목록 파일(whisper-assets.json 처럼 파일 번호가 직접 적힌 곳)을 글자로 읽어, 파일 번호가 한 번이라도 나오면 「쓰는 파일」.
+      꼭 읽어야 하는 묶음·파일을 하나라도 못 읽으면 그만둔다(모르는 채로 지우지 않는다).
+   ② 올린 지 하루가 안 된 파일은 건드리지 않는다(올리는 중·기록이 아직 안 써진 파일).
+   ③ 지우는 것은 그림(png·jpeg·webp·gif)뿐. 그림이 아닌 버려진 파일(소리·글자로 바꾼 파일)은 개수와 크기만 보여 준다 — AI 모델 같은 큰 파일을 실수로 지우지 않기 위해서다.
+   새 프로그램이 저장소에 파일을 올리게 되면: 그 파일 번호를 적는 기록 묶음을 아래 MUST 에 꼭 넣을 것. */
+(function () {
+  if (/(^|\.)github\.io$/.test(location.hostname)) return;
+  var row = document.getElementById('cleanRow'), msg = document.getElementById('cleanMsg'), btn = document.getElementById('cleanBtn'); if (!row) return;
+  var CODE = ['index.html', 'viewer.html', 'mp3tab.html', 'stems.html', 'capture7.html', 'judge.html', 'claude.html', 'tuner.html',
+    'aihelp.js', 'alphatab-sooho.js', 'capture7-core.js', 'learn.js', 'mp3-worker.js', 'mp3engine.js', 'notebeat.js', 'resume.js', 'score-v3.js', 'score-v4.js', 'stems-core.js', 'stems-play.js', 'stems-worker.js', 'stems.js', 'sw.js', 'tabgp.js', 'tabscan.js', 'tuner.js', 'whisper-core.js', 'whisper-worker.js', 'whisper.js',
+    'learned-fixes.json', 'learned.json', 'whisper-assets.json', 'app.webmanifest', 'mp3-model/bp-model.json', 'stems-model/htdemucs.json', 'stems-model/htdemucs6.json', 'stems-ort/ort-jsep.json', 'stems-ort/ort-wasm.json', 'bass-real/real-bass.json'];
+  var MORE = ['judgeQ', 'fixes', 'styles', 'shapes', 'logs', 'journal', 'usage', 'ytopt', 'timing', 'diag'];   // 파일 번호를 적지 않는 묶음: 읽을 수 있는 만큼만
+  var DAY = 86400000, IMG = /^image\/(png|jpeg|webp|gif)$/;
+  function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 104857600 ? 0 : 1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; }
+  function sum(a) { return a.reduce(function (t, x) { return t + (x.sizeBytes || 0); }, 0); }
+  function wait(p, ms) { return Promise.race([p, new Promise(function (r, j) { setTimeout(function () { j(new Error('timeout')); }, ms); })]); }
+  async function scan() {
+    var use = window.claude && window.claude.use; if (!use) return null;
+    var got = await Promise.all([use('assets'), use('db'), use('user')]), A = got[0], db = got[1], U = got[2]; if (!A || !db || !U) return null;
+    var uid = await U.id(); if (!uid) return null;
+    var L = await wait(A.list(), 30000), hay = [];
+    var MUST = ['data/users/' + uid, 'data/users/' + uid + '/library/items', 'data/users/' + uid + '/archive/items', 'diag7', 'state', 'captures'];   // 파일 번호를 적는 묶음: 전부 읽어야 한다
+    for (var i = 0; i < MUST.length; i++) { var sn = await wait(db.collection(MUST[i]).limit(1000).get(), 30000); if (!sn || !sn.docs || sn.docs.length >= 1000) throw new Error('too many: ' + MUST[i]); sn.docs.forEach(function (d) { hay.push(d.id, JSON.stringify(d.data() || {})); }); }
+    for (i = 0; i < MORE.length; i++) { try { var s2 = await wait(db.collection(MORE[i]).limit(1000).get(), 20000); s2.docs.forEach(function (d) { hay.push(d.id, JSON.stringify(d.data() || {})); }); } catch (e) { /* 읽을 수 있는 만큼만 */ } }
+    for (i = 0; i < CODE.length; i++) { var r = await wait(fetch(CODE[i], { cache: 'no-cache' }), 30000); if (!r.ok) throw new Error('file ' + CODE[i]); hay.push(await r.text()); }
+    var text = hay.join('\n'), now = Date.now();
+    var lost = (L.assets || []).filter(function (a) { var t = Date.parse(a.createdAt); return a.id && a.id.length >= 16 && t > 0 && now - t > DAY && text.indexOf(a.id) < 0; });
+    return { A: A, usage: L.usage || {}, img: lost.filter(function (a) { return IMG.test(a.contentType || ''); }), other: lost.filter(function (a) { return !IMG.test(a.contentType || ''); }) };
+  }
+  function show(R) {
+    var u = R.usage, used = u.maxBytes ? ' (저장 공간 ' + Math.round(u.bytes / u.maxBytes * 100) + '% 사용 중)' : '';
+    if (!R.img.length && !R.other.length) { row.hidden = true; return; }
+    var t = ''; if (R.img.length) t = '안 쓰는 그림 파일 ' + R.img.length + '개 · ' + mb(sum(R.img)) + used + '. 어떤 기록도 가리키지 않아요. 지우면 되돌릴 수 없어요.';
+    if (R.other.length) t += (t ? ' ' : '') + '그림이 아닌 버려진 파일 ' + R.other.length + '개 · ' + mb(sum(R.other)) + '는 자동으로 지우지 않아요' + (t ? '.' : used + '.');
+    msg.textContent = t; btn.hidden = !R.img.length; btn.textContent = '🧹 그림 ' + R.img.length + '개 지우기'; row.hidden = false;
+  }
+  var busy = false, last = null;
+  btn.addEventListener('click', async function () {
+    if (busy || !last || !last.img.length) return; busy = true; btn.disabled = true;
+    var list = last.img.slice(), ok = 0, freed = 0, fail = '';
+    for (var i = 0; i < list.length; i++) {
+      msg.textContent = '지우는 중… ' + (i + 1) + ' / ' + list.length;
+      try { await last.A.delete(list[i].id); ok++; freed += list[i].sizeBytes || 0; }
+      catch (e) { var c = e && e.code; if (c === 'rate_limited' || c === 'store_unavailable') { await new Promise(function (r) { setTimeout(r, 4000); }); try { await last.A.delete(list[i].id); ok++; freed += list[i].sizeBytes || 0; continue; } catch (e2) { e = e2; } } fail = (e && (e.code || e.message)) || '알 수 없음'; break; }
+    }
+    busy = false; btn.disabled = false; btn.hidden = true;
+    msg.textContent = '그림 ' + ok + '개를 지워 ' + mb(freed) + '를 비웠어요.' + (fail ? ' 중간에 멈췄어요(' + fail + '). 목록을 다시 열면 남은 것을 이어서 지울 수 있어요.' : '');
+    last = null;
+  });
+  setTimeout(function () { scan().then(function (R) { if (!R) return; last = R; show(R); }).catch(function (e) { console.warn('저장 공간 정리: 찾지 못했어요(아무것도 지우지 않음)', e); }); }, 2500);
+  window.__cleanScan = scan;   // 시험용
+})();</script>
 </body></html>
 
 </body></html>

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 04:53">
+  <meta name="sooho-upgrade" content="2026-12-07 04:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11557,11 +11557,30 @@ const GPV_BOOST = (() => {
      → 순서를 나눈다: ① 「✅ 싱크 완료」를 누르기 전에는 음원을 원래 그대로 틀고 악보(커서·악기 소리)가 음원을 따라간다 — 싱크가 맞는지 깨끗한 소리로 듣고 고른다.
                       ② 「✅ 싱크 완료」를 누르면(sync.ok) 그 맞는 싱크로 음원을 악보 빠르기에 맞춰 늘이고 줄인다. 싱크를 다시 고르거나 마디를 고치면 ① 로 돌아간다 */
   function auxWarpNeeded(sync) { return !!(sync && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply)); }   // 마디마다의 싱크(pts)가 없어도 됨 — 첫 마디 시각 + 같은 빠르기로 계산 (12-07)
+  const RATE_MAX = 0.03;
+  // 배속 재생용: 첫 마디 앞은 그대로, 그 뒤는 rate 배속으로 다시 뽑는다(네 점 보간) — 늘이고 줄이기(WSOLA)와 달리 소리를 자르고 붙이지 않는다
+  function auxRateResample(chs, t0, rate, sr) {
+    const n0 = chs[0].length, a = Math.max(0, Math.min(n0, Math.round(t0 * sr))), outLen = a + Math.floor((n0 - a) / rate);
+    return chs.map(ch => { const o = new Float32Array(outLen); o.set(ch.subarray(0, a));
+      for (let j = a; j < outLen; j++) { const p = a + (j - a) * rate, i = Math.floor(p), u = p - i;
+        const y0 = ch[i > 0 ? i - 1 : 0], y1 = ch[i] || 0, y2 = i + 1 < n0 ? ch[i + 1] : y1, y3 = i + 2 < n0 ? ch[i + 2] : y2;
+        const c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        o[j] = ((c3 * u + c2) * u + c1) * u + y1; }
+      return o; });
+  }
   function auxWarpPlan(score, sync) {
     const T = auxScoreTimes(score), n = score.masterBars.length, f = sync.keepScore ? 1 : sync.bpm / (sync.scoreBpm || sync.bpm);
     const inT = []; for (let i = 0; i <= n; i++) inT.push(auxBarAt(sync, T, i));
     const wp = new Array(n).fill(false); sync.secs.forEach(x => { if (!x.apply) for (let i = x.a; i <= x.b && i < n; i++) wp[i] = true; });
     const outT = [inT[0]];
+    /* 악보대로 + 빠르기 차이가 작을 때(±3% 안, 반음의 반): 마디마다 늘이고 줄이지 않고 음원 전체를 「악보 빠르기 ÷ 음원 빠르기」 배속으로 그대로 재생한다
+       (2026-12-07 수호: 「악보대로 바꿨을 때 음원을 136/135.1 배속으로 재생할 순 없나?」). 소리가 깨끗한 대신 음높이가 그 비율만큼 달라진다(1% ≈ 17센트).
+       마디 시각은 음원의 마디 시각을 배속만큼 줄인 자리 — 커서는 음원을 따라가고, 악보에 적힌 빠르기는 그대로 */
+    const rate = sync.keepScore && sync.bpm > 0 && sync.scoreBpm > 0 && sync.secs.some(x => x.all && !x.apply) ? sync.scoreBpm / sync.bpm : 0;
+    if (rate && Math.abs(rate - 1) <= RATE_MAX) {
+      for (let i = 1; i <= n; i++) outT.push(inT[0] + (inT[i] - inT[0]) / rate);
+      return { inT, outT, wp, rate, sig: JSON.stringify(['rate', Math.round(rate * 1e5), inT.map(v => Math.round(v * 1000))]) };
+    }
     for (let i = 0; i < n; i++) { const d = wp[i] ? score.masterBars[i].calculateDuration() / 960 * 60 / (tfBaseAt(score, i) * f) : inT[i + 1] - inT[i]; outT.push(outT[i] + Math.max(0.05, d)); }
     return { inT, outT, wp, sig: JSON.stringify([inT.map(v => Math.round(v * 1000)), outT.map(v => Math.round(v * 1000))]) };
   }
@@ -11599,7 +11618,7 @@ const GPV_BOOST = (() => {
   }
   async function auxWarpBytes(src, plan) {
     const buf = await auxDecode(src), chs = []; for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chs.push(buf.getChannelData(c));
-    const out = auxWsola(chs, buf.sampleRate, plan.inT, plan.outT);
+    const out = plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : auxWsola(chs, buf.sampleRate, plan.inT, plan.outT);
     return auxWav({ sampleRate: buf.sampleRate, length: out[0].length, numberOfChannels: out.length, getChannelData: c => out[c] });
   }
   // 늘이고 줄인 음원을 만든 뒤 다시 싱크를 넣는다 (만드는 동안은 원래 음원과 원래 자리로)
@@ -11612,7 +11631,7 @@ const GPV_BOOST = (() => {
         const bytes = await auxWarpBytes(src, plan);
         if (WARP.busy !== key) return;
         WARP.sig = plan.sig; WARP.src = src; WARP.bytes = bytes;
-        if (S.score && AUX.sync && (AUX.mixBytes || AUX.bytes) === src) { auxApply(S.score, AUX.sync); auxRerender(); toast(AUX.sync.keepScore ? '음원을 악보 빠르기에 맞췄어요.' : '빠르기가 바뀌는 구간의 음원을 악보 빠르기에 맞췄어요.', 3500); }
+        if (S.score && AUX.sync && (AUX.mixBytes || AUX.bytes) === src) { auxApply(S.score, AUX.sync); auxRerender(); toast(plan.rate ? '음원을 ' + (Math.round(plan.rate * 1000) / 1000) + '배속으로 재생해요 (악보 ♩=' + (Math.round(AUX.sync.scoreBpm * 10) / 10) + ' ÷ 음원 ♩=' + AUX.sync.bpm + ').' : AUX.sync.keepScore ? '음원을 악보 빠르기에 맞췄어요.' : '빠르기가 바뀌는 구간의 음원을 악보 빠르기에 맞췄어요.', 3500); }
       } catch (e) { console.warn('음원 빠르기 맞추기', e); toast('음원을 악보 빠르기에 맞추지 못했어요: ' + ((e && e.message) || e), 5000); }
       finally { if (WARP.busy === key) WARP.busy = ''; try { stemNote(''); } catch (e) { /* 무시 */ } }
     }, 30);

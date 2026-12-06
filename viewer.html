@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 07:45">
+  <meta name="sooho-upgrade" content="2026-12-07 07:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12290,6 +12290,32 @@ const GPV_BOOST = (() => {
     // 첫 줄이 똑같이 되풀이되면 화면이 안 바뀌어 첫 넘김이 한두 줄 늦다 → rep = 1, 2
     return { ok, first: ok && in1(d1), rep: ok && !in1(d1) && (in1(d1 + nI) || in1(d1 + 2 * nI)), bars: nI, e: e / bar, d1 };
   }
+  /* 싱크 아이디어 9번(코드)·2번·10번의 가벼운 꼴 (2026-12-07 수호: 「모두 다 하자」): 화음으로 견주기.
+     마디마다 「악보가 말하는 음이름 분포」(그 마디 음들의 음이름 + 적혀 있으면 코드의 구성음)와 「음원에서 그 마디 시간에 울린 음이름 분포」(크로마)의 닮음을 재, 후보마다 평균을 낸다.
+     소리 세기(음 시작 자리)만으로는 한두 마디 밀린 후보가 똑같이 보이지만, 마디마다 코드가 바뀌는 곡은 밀리면 화음이 어긋난다 */
+  function harmBars(score, T) {
+    const tr = score.tracks[S.trackIndex] || score.tracks[0], n = T.barSec.length, out = [];
+    for (let i = 0; i < n; i++) out.push(new Float32Array(12));
+    const bs = T.barSec.concat([T.endSec]); let j = 0;
+    T.notes.forEach(nt => { while (j + 1 < n && bs[j + 1] <= nt.t + 1e-6) j++; let k = j; while (k > 0 && bs[k] > nt.t + 1e-6) k--; out[k][((nt.p % 12) + 12) % 12] += Math.max(0.05, Math.min(nt.d, bs[k + 1] - nt.t)); });
+    try { score.tracks.forEach(tk => tk.staves.forEach(st => st.bars.forEach((bar, bi) => { if (bi >= n) return; bar.voices.forEach(v => v.beats.forEach(bt => { let nm = bt.text || ''; if (bt.chordId) { try { const c = st.getChord(bt.chordId); if (c && c.name) nm = c.name; } catch (e) { /* 무시 */ } }
+        const m = CH_RE.exec(String(nm).trim()); if (!m) return; const root = (CH_PC[m[1]] + (m[2] === '#' || m[2] === '\u266f' ? 1 : m[2] ? -1 : 0) + 12) % 12, q = m[3] || '', minor = /^(m(?!aj)|min|dim)/.test(q), w = (bs[bi + 1] - bs[bi]) * 0.5;
+        out[bi][root] += w; out[bi][(root + (minor ? 3 : 4)) % 12] += w * 0.5; out[bi][(root + (/dim/.test(q) ? 6 : /aug|\+/.test(q) ? 8 : 7)) % 12] += w * 0.5; })); }))); } catch (e) { /* 무시 */ }
+    return out;
+  }
+  function harmScore(feat, T, HB, c) {
+    const bs = T.barSec.concat([T.endSec]), r = T.bpm / c.bpm, n = HB.length; let sum = 0, cnt = 0;
+    for (let i = 0; i < n; i++) { const e = HB[i]; let en = 0; for (let p = 0; p < 12; p++) en += e[p] * e[p]; if (en < 1e-6) continue;
+      const f0 = Math.round((c.off + bs[i] * r) * 20), f1 = Math.round((c.off + bs[i + 1] * r) * 20); if (f0 < 0 || f1 > feat.cn || f1 <= f0) continue;
+      const a = new Float32Array(12); for (let f = f0; f < f1; f++) for (let p = 0; p < 12; p++) a[p] += feat.chroma[f * 12 + p];
+      let mean = 0; for (let p = 0; p < 12; p++) mean += a[p]; mean /= 12; let an = 0, dot = 0; for (let p = 0; p < 12; p++) { const v = a[p] - mean; an += v * v; dot += v * e[p]; }
+      if (an < 1e-9) continue; sum += dot / Math.sqrt(an * en); cnt++; }
+    return cnt >= 4 ? sum / cnt : null;
+  }
+  async function harmFeat() {
+    if (AUX.feat && AUX.featN === AUX.bytes.length) return AUX.feat;
+    const buf = await auxDecode(AUX.bytes), mono = auxMonoOf(buf); AUX.feat = bsFeatures(mono, buf.sampleRate); AUX.featN = AUX.bytes.length; return AUX.feat;
+  }
   async function recBuild() {
     if (S.score.__tfBase) auxTempoFit(S.score, null);   // 악보 원래 빠르기로 잰다
     const T = auxScoreTimes(S.score);
@@ -12313,6 +12339,11 @@ const GPV_BOOST = (() => {
     }
     if (info && info.intro > 0) list.forEach(c => { const first = c.off + (T.onsets[0] || 0) * 60 / c.bpm; if (Math.abs(first - info.intro) < 2.5) c.rank *= 1.08; });
     { const V = vsyncGet(); if (V) list.forEach(c => { const f = vsyncFit(V, c, T); if (!f) return; c.vfit = f; if (f.first) { c.rank *= 1.8; c.label += ' · 영상 화면 넘김과 맞음'; } else if (f.rep) c.rank *= 1.3; else if (f.ok) c.rank *= 1.1; else c.rank *= 0.75; }); }
+    /* 화음으로 견주기: 후보마다 화음 닮음(h)을 재 두고, 가장 닮은 후보보다 뚜렷이 낮은 후보는 뒤로 */
+    try { const feat = await harmFeat(), HB = harmBars(S.score, T); let hb = -1; list.forEach(c => { c.harm = harmScore(feat, T, HB, c); if (c.harm != null && c.harm > hb) hb = c.harm; });
+      /* 값 자체는 작다(베이스 한 악기의 음 ↔ 전체 소리의 크로마: Kiss Me 정답 0.062) → 가장 닮은 후보와의 비율로 본다. Kiss Me: 정답 0.062 · 한 마디 밀림 0.020 · 두 마디 0.047 · 네 마디(같은 코드 차례) 0.056.
+         악보와 음원의 구성이 다르면 틀릴 수 있으므로 순위를 조금만 움직인다(가장 닮음 ×1.2 ~ 많이 다름 ×0.85) */
+      if (hb > 0.03) list.forEach(c => { if (c.harm == null) return; const d = (hb - c.harm) / hb; c.rank *= d < 0.15 ? 1.2 : d < 0.35 ? 1.05 : d < 0.6 ? 0.95 : 0.85; }); } catch (e) { console.warn('화음으로 견주기', e); }
     const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
     list.sort((p, q) => q.rank - p.rank);
     const uniq = []; list.forEach(c => { c.sig = recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });
@@ -12720,6 +12751,7 @@ const GPV_BOOST = (() => {
       const fake = { masterBars: { length: m }, tracks: { length: S.score.tracks.length } };
       try { if (AUX.bytes && AUX.name) await LAST.putKey(auxKey(name, fake), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { console.warn('소리 넘기기', e); }
       try { const rec = await LAST.getKey('src:' + S.fileName); if (rec && rec.files && rec.files.length) await LAST.putKey('src:' + name, rec); } catch (e) { /* 무시 */ }
+      try { const vs = localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))); if (vs) localStorage.setItem('gpv.vsync.' + recHash(songKey(name)), vs); } catch (e) { /* 무시 */ }   // 영상 시각도 새 파일 이름으로 (아이디어 8번)
       try { localStorage.setItem('gpv.fitGreen.' + recHash(songKey(name)), JSON.stringify({ ver: FIT_VER, todo: green.length ? 1 : 0, green, src: srcOf, sim: P.sims.slice(0, m).map(x => Math.round(x * 100)), from: S.fileName, at: Date.now() })); } catch (e) { /* 무시 */ }
       try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('fitApply/' + recHash(songKey(name)), JSON.parse(JSON.stringify({ t: Date.now(), from: S.fileName, to: name, n: P.n, m, off, bpm, green: green.map(x => x + 1).join(','), src: srcOf.join(',') }))); } catch (e) { /* 무시 */ }
       say('원곡 길이에 맞춘 새 악보 「' + name + '」를 열어요 (' + P.n + '마디 → ' + m + '마디' + (green.length ? ', 초록 마디 ' + green.length + '개는 확인이 필요해요' : '') + '). 전 악보는 그대로 남아 있어요.');
@@ -13341,7 +13373,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, v: () => vsyncGet(), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: c.conf, rank: Math.round(c.rank * 100) / 100, vf: c.vfit || null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로
@@ -15964,7 +15996,8 @@ const GPV_BOOST = (() => {
     // 화면에서 가사를 꺼 두었어도 파일에는 원래 가사를 넣는다
     let bigAux = false;
     try { const r = gpExportBytes(false); bytes = r.bytes; bigAux = r.bigAux; } catch (e) { console.error(e); toast('GP 파일로 바꾸지 못했어요.'); return; }
-    try { const rec = await LAST.getKey('src:' + S.fileName); if (rec && rec.files && rec.files.length) bytes = await gpAddSrc(bytes, rec.files); } catch (e) { console.warn('원본 넣기', e); }   // 원본 PDF·사진도 파일 안에
+    try { const rec = await LAST.getKey('src:' + S.fileName); if (rec && rec.files && rec.files.length) bytes = await gpAddSrc(bytes, rec.files); } catch (e) { console.warn('원본 넣기', e); }
+    try { const vs = localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))); if (vs) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(vs); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/video.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/video.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('영상 시각 넣기', e); }   // 저장한 파일을 다른 기기에서 열어도 영상 시각이 따라가게 (아이디어 8번)   // 원본 PDF·사진도 파일 안에
     if (bigAux) setTimeout(() => toast('연결한 소리는 커서 기타프로 파일에 넣지 않았어요. (악보만 저장)', 5000), 1500);
     const title = ((S.score.title || '').trim() || S.fileName.replace(/\.[^.]+$/, '') || '악보').replace(/[\\/:*?"<>|]+/g, '_');
     const blob = new Blob([bytes], { type: 'application/octet-stream' });

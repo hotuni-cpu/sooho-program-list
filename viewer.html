@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 04:45">
+  <meta name="sooho-upgrade" content="2026-12-07 04:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1188,12 +1188,27 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <button type="button" data-tm="score" title="악보에 적힌 빠르기 그대로 — 음원을 악보 빠르기에 맞춰 늘이고 줄여서 재생해요">악보대로</button>
         <button type="button" data-tm="audio" title="음원의 빠르기 그대로 — 악보 빠르기를 음원에 맞춰 바꿔요 (음원 소리는 그대로)">음원대로</button>
       </div>
-      <!-- 코드 옵션 (2026-12-07 수호: 「코드를 악보대로, 계이름대로 옵션을 빠르기 다음에 넣어줘. 계이름대로는 C 장조나 Am 단조를 기준으로 바꿔줘」) -->
-      <p class="section-label">코드</p>
+      <!-- 코드 묶음을 둘째 자리(빠르기 다음)로 올리고, 누르면 아래가 열림 (2026-12-07 수호: 「2번째 코드 버튼으로 만들고 열면 아래가 열리는 구조로 해서 이 부분 올려줘」). 코드 보기 옵션(악보대로·계이름대로)도 이 안 맨 위 -->
+      <details class="vgrp" id="chGroup"><summary>🎸 코드 (악보대로·계이름대로 · 글꼴 · 굵기 · 크기 · 색)</summary>   <!-- 2026-12-01 수호: 「이 화면을 코드 글꼴로 묶고 버튼으로 만들어, 너무 길어서 숨겨야 해」 -->
+      <p class="section-label">코드 보기</p>
       <div class="seg-ctl" id="chordModeSeg">
         <button type="button" data-cm="score" title="악보에 적힌 코드 그대로 보여 줘요">악보대로</button>
         <button type="button" data-cm="solfa" title="계이름과 같은 기준으로 — 다 장조(C)·가 단조(Am)로 옮긴 코드를 보여 줘요. 악보 파일은 바뀌지 않아요">계이름대로</button>
       </div>
+      <p class="section-label">코드 글꼴</p>
+      <div class="seg-ctl seg-wrap" data-pref="gpv.chordFont"><button type="button" data-v="times" style="font-family:'Times New Roman',serif">좁은 명조</button><button type="button" data-v="georgia" style="font-family:Georgia,serif">명조</button><button type="button" data-v="arial" style="font-family:Arial,sans-serif">고딕</button><button type="button" data-v="narrow" style="font-family:'Arial Narrow','Roboto Condensed',sans-serif">좁은 고딕</button>
+        <button type="button" data-v="caveat" style="font-family:Caveat,cursive">손글씨1</button><button type="button" data-v="patrick" style="font-family:'Patrick Hand',cursive">손글씨2</button><button type="button" data-v="kalam" style="font-family:Kalam,cursive">손글씨3</button><button type="button" data-v="indie" style="font-family:'Indie Flower',cursive">손글씨4</button><button type="button" data-v="marker" style="font-family:'Permanent Marker',cursive">마커</button><button type="button" data-v="shadows" style="font-family:'Shadows Into Light',cursive">연필</button></div>
+      <div class="seg-ctl" data-pref="gpv.chordWeight" style="margin-top:6px"><button type="button" data-v="normal">코드 보통</button><button type="button" data-v="bold" style="font-weight:800">코드 굵게</button></div>
+      <div class="row"><label for="rngChSize">코드 크기</label><input type="range" id="rngChSize" min="50" max="200" step="5"><output class="val" id="outChSize">100%</output></div>
+      <div class="row"><label for="rngChWidth">코드 가로 길이</label><input type="range" id="rngChWidth" min="50" max="150" step="5"><output class="val" id="outChWidth">100%</output></div>
+      <div class="row"><label for="pickChColor">코드 색</label><span style="display:flex;gap:6px;align-items:center"><button type="button" id="swChColor" title="색 판 열기" style="width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:#000"></button><input type="color" id="pickChColor" value="#000000" hidden><button type="button" class="btn" id="btnChBlack">검정</button></span><span></span></div>
+      <!-- 그림판 같은 색 판 (2026-12-01 수호: 「스포이드 방식이란 그림판에서처럼 가로세로 여러 색깔 중에 뽑는 거」): 위는 기본 색 칸, 아래는 가로 = 색상 · 세로 = 밝기 판. 누르거나 끌어서 고름 -->
+      <div id="chPal" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff">
+
+        <div style="position:relative"><canvas id="chSpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas><i id="chDot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 1px 3px rgba(0,0,0,.5);pointer-events:none;display:none"></i></div>
+        <div id="chBasic" style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:6px"></div>
+      </div>
+      </details>
       <p class="section-label">악보 보기</p>
       <div class="seg-ctl" id="stavesSeg">
         <button type="button" data-prof="scoretab">2단 (오선 + 타브)</button>
@@ -1276,20 +1291,6 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <div class="seg-ctl" data-pref="gpv.dotAt"><button type="button" data-v="stem">기둥에</button><button type="button" data-v="number">숫자에</button></div>
       <p class="section-label" style="margin-top:6px">2단 악보의 타브 꼬리</p>
       <div class="seg-ctl" data-pref="gpv.tab2Rhythm"><button type="button" data-v="off">안 보이기</button><button type="button" data-v="on">보이기</button></div>
-      </details>
-      <details class="vgrp" id="chGroup"><summary>🎨 코드 글꼴 · 굵기 · 크기 · 색</summary>   <!-- 2026-12-01 수호: 「이 화면을 코드 글꼴로 묶고 버튼으로 만들어, 너무 길어서 숨겨야 해」 -->
-      <div class="seg-ctl seg-wrap" data-pref="gpv.chordFont"><button type="button" data-v="times" style="font-family:'Times New Roman',serif">좁은 명조</button><button type="button" data-v="georgia" style="font-family:Georgia,serif">명조</button><button type="button" data-v="arial" style="font-family:Arial,sans-serif">고딕</button><button type="button" data-v="narrow" style="font-family:'Arial Narrow','Roboto Condensed',sans-serif">좁은 고딕</button>
-        <button type="button" data-v="caveat" style="font-family:Caveat,cursive">손글씨1</button><button type="button" data-v="patrick" style="font-family:'Patrick Hand',cursive">손글씨2</button><button type="button" data-v="kalam" style="font-family:Kalam,cursive">손글씨3</button><button type="button" data-v="indie" style="font-family:'Indie Flower',cursive">손글씨4</button><button type="button" data-v="marker" style="font-family:'Permanent Marker',cursive">마커</button><button type="button" data-v="shadows" style="font-family:'Shadows Into Light',cursive">연필</button></div>
-      <div class="seg-ctl" data-pref="gpv.chordWeight" style="margin-top:6px"><button type="button" data-v="normal">코드 보통</button><button type="button" data-v="bold" style="font-weight:800">코드 굵게</button></div>
-      <div class="row"><label for="rngChSize">코드 크기</label><input type="range" id="rngChSize" min="50" max="200" step="5"><output class="val" id="outChSize">100%</output></div>
-      <div class="row"><label for="rngChWidth">코드 가로 길이</label><input type="range" id="rngChWidth" min="50" max="150" step="5"><output class="val" id="outChWidth">100%</output></div>
-      <div class="row"><label for="pickChColor">코드 색</label><span style="display:flex;gap:6px;align-items:center"><button type="button" id="swChColor" title="색 판 열기" style="width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:#000"></button><input type="color" id="pickChColor" value="#000000" hidden><button type="button" class="btn" id="btnChBlack">검정</button></span><span></span></div>
-      <!-- 그림판 같은 색 판 (2026-12-01 수호: 「스포이드 방식이란 그림판에서처럼 가로세로 여러 색깔 중에 뽑는 거」): 위는 기본 색 칸, 아래는 가로 = 색상 · 세로 = 밝기 판. 누르거나 끌어서 고름 -->
-      <div id="chPal" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff">
-
-        <div style="position:relative"><canvas id="chSpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas><i id="chDot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 1px 3px rgba(0,0,0,.5);pointer-events:none;display:none"></i></div>
-        <div id="chBasic" style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:6px"></div>
-      </div>
       </details>
       <details class="vgrp" id="grpText"><summary>🔤 악보 글자 (가사·계이름 켜고 끄기, 선명하게)</summary>
       <div style="display:flex;align-items:center;gap:18px;margin:10px 0 0;font-weight:600;flex-wrap:wrap">

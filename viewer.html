@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 07:51">
+  <meta name="sooho-upgrade" content="2026-12-07 08:05">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11723,6 +11723,8 @@ const GPV_BOOST = (() => {
     try {
       if (S.playing) togglePlay();
       const isVid = auxIsVideo(file);
+      /* 동영상이면 화면 넘김 시각을 뒤에서 같이 찾는다(소리를 읽고 맞추는 동안) — 아이디어 8번을 자동으로 */
+      const vsP = isVid ? vidFlipScan(file).then(r => { if (r && r.flips.length >= 4) { try { localStorage.setItem('gpv.vsync.' + recHash(songKey(S.fileName)), JSON.stringify({ v: 1, video: file.name, dur: Math.round(r.dur * 100) / 100, t: [0].concat(r.flips).slice(0, 600), auto: 1 })); } catch (e) { /* 무시 */ } } return r; }).catch(e => { console.warn('화면 넘김 찾기', e); return null; }) : null;
       busy(isVid ? '동영상 파일을 읽는 중…' : '소리 파일을 읽는 중…');
       const ab = await file.arrayBuffer();
       let bytes = isVid ? null : new Uint8Array(ab.slice(0));   // 소리 파일은 원래 파일 그대로 재생에 씀
@@ -11745,6 +11747,7 @@ const GPV_BOOST = (() => {
          → 처음 맞춤이 확실하지 않거나(확신 1.6 아래) 악보 빠르기와 20% 넘게 다르면 추천 후보를 바로 계산해, 1번이 뚜렷이 더 확실할 때(확신 2 이상·0.6 넘게 높음) 그것으로 시작한다. 처음 맞춤은 「틀린 싱크」로 적지 않는다 */
       let recAuto = '';
       const gT = auxSongTempoOf(T);
+      if (vsP) { busy('영상의 화면 넘김을 보는 중…'); await Promise.race([vsP, new Promise(r => setTimeout(r, 45000))]); }
       const vS = vsyncGet();   // 영상에서 만든 악보에 그 영상의 소리: 화면 넘김과 맞는 후보를 먼저 (아이디어 8번)
       try { if (!sync.grid && (vS || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
           if (c && ((c.vfit && c.vfit.first && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
@@ -12266,15 +12269,54 @@ const GPV_BOOST = (() => {
      화면은 보통 악보 한 줄(몇 마디)을 다 치면 넘어가므로, 넘어간 시각들은 일정한 간격 P(= 한 화면의 마디 수 × 마디 길이)로 늘어선다 → P 로 빠르기를, 넘어간 때로 마디 자리를 가린다.
      시험 영상(걸어서 하늘까지): 넘어간 시각 7.574·14.681·21.788… = 7.107초 간격 = ♩135.08 의 네 마디. 같은 줄이 되풀이되면 화면이 안 바뀌어 간격이 P 의 배수가 된다.
      쓰는 조건: 연결한 소리의 길이가 그 영상의 길이와 1.5초 안에서 같을 때만(그 영상의 소리일 때만) */
+  /* 동영상을 연결하면 뷰어가 스스로 「화면이 넘어간 시각」을 찾는다 (2026-12-07 수호: 「수동으로 하는 것 말고 자동으로 하는 방법 위주로 하자, 초보자도 할 수 있어야 해」).
+     7번 캡처에서 파일을 다시 받지 않아도, 영상 파일을 소리로 연결하기만 하면 된다. 영상을 0.5초마다 작은 그림(64×36)으로 보고,
+     평소에 거의 안 변하는 칸(악보가 있는 곳 — 연주하는 손이 나오는 칸은 늘 변하므로 뺌)의 40% 이상이 한꺼번에 변한 때를 「넘김」으로 본 뒤, 그 사이를 반씩 좁혀 0.06초까지 잰다 */
+  async function vidFlipScan(file) {
+    const url = URL.createObjectURL(file), v = document.createElement('video'); v.muted = true; v.preload = 'auto'; v.playsInline = true; v.src = url;
+    try {
+      await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('video')); setTimeout(() => rej(new Error('timeout')), 15000); });
+      const dur = v.duration; if (!(dur > 20) || !v.videoWidth) return null;
+      const W = 64, H = 36, G = 8, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const cx = cv.getContext('2d', { willReadFrequently: true });
+      const grab = t => new Promise(res => { let done = false; const fin = () => { if (done) return; done = true; try { cx.drawImage(v, 0, 0, W, H); const d = cx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H); for (let i = 0; i < W * H; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10; res(g); } catch (e) { res(null); } };
+        v.onseeked = fin; setTimeout(fin, 1500); v.currentTime = Math.min(dur - 0.05, Math.max(0, t)); });
+      const cells = (a, b) => { const o = new Float32Array(G * G), cw = W / G, ch = H / G; for (let gy = 0; gy < G; gy++) for (let gx = 0; gx < G; gx++) { let s2 = 0, n = 0; for (let y = Math.floor(gy * ch); y < Math.floor((gy + 1) * ch); y++) for (let x = gx * cw; x < (gx + 1) * cw; x++) { s2 += Math.abs(a[y * W + x] - b[y * W + x]); n++; } o[gy * G + gx] = s2 / Math.max(1, n); } return o; };
+      const STEP = 0.5, ts = [], fr = [], t0 = performance.now();
+      for (let t = 0; t < dur - 0.1; t += STEP) { const g = await grab(t); if (!g) return null; ts.push(t); fr.push(g); if (performance.now() - t0 > 60000) return null; }
+      const D = []; for (let i = 1; i < fr.length; i++) D.push(cells(fr[i - 1], fr[i]));
+      // 평소에 조용한 칸(가운데값이 작음)
+      const quiet = []; for (let c = 0; c < G * G; c++) { const a = D.map(d => d[c]).sort((x, y) => x - y); if (a[a.length >> 1] < 2.5) quiet.push(c); }
+      if (quiet.length < 8) return null;
+      const frac = d => { let k = 0; quiet.forEach(c => { if (d[c] > 6) k++; }); return k / quiet.length; };
+      const flips = [];
+      for (let i = 0; i < D.length; i++) { if (frac(D[i]) < 0.4) continue;
+        let lo = ts[i], hi = ts[i + 1], a = fr[i];   // 반씩 좁히기: lo 의 그림과 같으면 뒤쪽에 있다
+        for (let k = 0; k < 3; k++) { const mid = (lo + hi) / 2, g = await grab(mid); if (!g) break; if (frac(cells(a, g)) >= 0.4) hi = mid; else lo = mid; }
+        flips.push(Math.round(hi * 1000) / 1000); }
+      return { dur, flips };
+    } finally { try { v.removeAttribute('src'); v.load(); } catch (e) { /* 무시 */ } URL.revokeObjectURL(url); }
+  }
   function vsyncGet() {
     try { const V = JSON.parse(localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))) || 'null'); if (!V || !Array.isArray(V.t) || V.t.length < 4 || !(AUX.dur > 0) || Math.abs(AUX.dur - V.dur) > 1.5) return null;
-      const t = V.t.slice().sort((a, b) => a - b), df = []; for (let i = 2; i < t.length; i++) {   /* t[0] 은 첫 줄이 나타난 때(넘김이 아님) */ const d = t[i] - t[i - 1]; if (d > 1) df.push(d); } if (df.length < 3) return null;
-      df.sort((a, b) => a - b); let P = df[Math.floor(df.length * 0.25)];   // 짧은 쪽이 한 화면, 긴 것은 그 배수
-      const near = df.filter(d => Math.abs(d / P - 1) < 0.04); if (near.length < Math.max(2, df.length * 0.3)) return null; P = near.reduce((a, b) => a + b, 0) / near.length;
-      // 더 정밀하게: 배수로 떨어지는 간격을 모두 써서 P 를 다시 잰다
-      let sn = 0, sd = 0; df.forEach(d => { const k = Math.round(d / P); if (k >= 1 && Math.abs(d / P - k) < 0.08 * k) { sn += d; sd += k; } }); if (sd > 0) P = sn / sd;
-      const fl = t.slice(1), ph = fl.map(x => ((x % P) + P) % P), ref = ph[0]; let s2 = 0; ph.forEach(x => { let d = x - ref; if (d > P / 2) d -= P; if (d < -P / 2) d += P; s2 += d; });
-      return { P, phase: (((ref + s2 / ph.length) % P) + P) % P, first: fl[0], n: fl.length };
+      /* 넘김 시각들에 가장 잘 맞는 「일정한 간격의 눈금」(간격 P, 첫 자리 φ)을 찾는다 — 뷰어가 스스로 찾은 넘김에는 헛것(화면 속 다른 움직임)이 섞이므로,
+         눈금에 맞는 것의 개수 × 눈금이 채워진 비율이 가장 큰 P 를 고른다(P 의 절반은 반만 채워지고, 두 배는 절반만 맞는다). V.t[0] 은 첫 줄이 나타난 때라 넘김이 아니다 */
+      const fl = V.t.slice(1).filter(x => x > 0.3).sort((a, b) => a - b); if (fl.length < 4) return null;
+      const TOL = V.auto ? 0.15 : 0.45   /* 7번 캡처는 0.4초마다 봐서 그만큼 거칠다 */, cand = new Set(); for (let a = 0; a < fl.length; a++) for (let b = a + 1; b < fl.length && b < a + 8; b++) { const d = fl[b] - fl[a]; if (d >= 2 && d <= 40) cand.add(Math.round(d * 50) / 50); }
+      let best = null;
+      // 간격이 조금 틀린 채로 시작해도 되게: 가까운 넘김부터 맞추고 → 직선으로 다시 재고 → 더 먼 넘김까지, 몇 번 되풀이
+      const grow = (P0, ref) => { let P1 = P0, r1 = ref, hit = [];
+        for (let it = 0; it < 5; it++) { hit = fl.filter(x => { const k = Math.round((x - r1) / P1); return Math.abs(x - r1 - k * P1) <= TOL; }); if (hit.length < 3) break;
+          const ks = hit.map(x => Math.round((x - r1) / P1)); let sk = 0, sx = 0, skk = 0, skx = 0; ks.forEach((k, q) => { sk += k; sx += hit[q]; skk += k * k; skx += k * hit[q]; });
+          const den = hit.length * skk - sk * sk; if (!(den > 0)) break; const Pn = (hit.length * skx - sk * sx) / den, rn = (sx - Pn * sk) / hit.length; if (Math.abs(Pn / P0 - 1) > 0.06) break; P1 = Pn; r1 = rn; }
+        return { P1, hit }; };
+      cand.forEach(P0 => { for (const ref of fl.slice(0, Math.min(fl.length, 12))) { const g = grow(P0, ref), hit = g.hit;
+          if (hit.length < 4) continue; const slots = Math.round((hit[hit.length - 1] - hit[0]) / g.P1) + 1, sc = hit.length * Math.min(1, hit.length / slots);
+          if (!best || sc > best.sc + 1e-9) best = { sc, P0: g.P1, hit, slots }; } });
+      if (!best || best.hit.length < Math.max(4, fl.length * 0.25) || best.hit.length / best.slots < 0.55) return null;
+      // 맞은 넘김만으로 P·φ 를 다시 잰다(직선 맞추기)
+      const h = best.hit, ks = h.map(x => Math.round((x - h[0]) / best.P0)); let sk = 0, sx = 0, skk = 0, skx = 0; ks.forEach((k, q) => { sk += k; sx += h[q]; skk += k * k; skx += k * h[q]; });
+      const nn = h.length, den = nn * skk - sk * sk; if (!(den > 0)) return null; const P = (nn * skx - sk * sx) / den, a0 = (sx - P * sk) / nn;
+      return { P, phase: ((a0 % P) + P) % P, first: a0, n: best.slots, hits: nn };
     } catch (e) { return null; }
   }
   // 후보가 영상의 화면 넘김과 맞는지: { ok(마디 자리·빠르기 모두 맞음), first(악보 첫 줄이 첫 화면이라고 볼 때도 맞음), bars(한 화면의 마디 수) }
@@ -12286,7 +12328,7 @@ const GPV_BOOST = (() => {
     let e = ((c.off - V.phase) % bar + bar) % bar; if (e > bar / 2) e -= bar;   // 넘긴 때 ↔ 가장 가까운 마디 처음 (마디 단위 어긋남은 아래 first 로)
     const ok = e / bar > -0.35 && e / bar < 0.3;   /* 캡처는 0.4초마다 보므로 넘긴 시각이 0~0.4초 늦게 적힌다 */   // 화면은 마디가 시작하기 조금 전에 넘어가기도 한다
     const d1 = (c.off + V.P - V.first) / bar;     // 첫 화면 = 악보 첫 줄이면 0 근처
-    const in1 = x => x > -0.3 && x < 0.4;
+    const in1 = x => x > -0.45 && x < 0.4;   // 넘김 시각은 조금 늦게 적힌다(7번 캡처 최대 0.4초)
     // 첫 줄이 똑같이 되풀이되면 화면이 안 바뀌어 첫 넘김이 한두 줄 늦다 → rep = 1, 2
     return { ok, first: ok && in1(d1), rep: ok && !in1(d1) && (in1(d1 + nI) || in1(d1 + 2 * nI)), bars: nI, e: e / bar, d1 };
   }

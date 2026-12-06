@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 02:39">
+  <meta name="sooho-upgrade" content="2026-12-07 02:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -10105,6 +10105,7 @@ const GPV_BOOST = (() => {
     if (NE.wantOn && S.mode !== 'doc') { NE.wantOn = false; neMode(true); }
     try { lyMark(); } catch (e) { /* 무시 */ }
     try { fitGreenDraw(); } catch (e) { /* 무시 */ }
+    try { fitBadDraw(); } catch (e) { /* 무시 */ }
     try { slDraw(); } catch (e) { /* 무시 */ }
     try { neBadDraw(); } catch (e) { console.warn('박자 검사', e); }
     if (NE.at) neShow();
@@ -12463,6 +12464,53 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('원곡 길이에 맞추기', e); say('새 악보를 만들지 못했어요: ' + ((e && e.message) || e)); }
   }
   /* 초록 테두리: 원곡 길이에 맞춰 만든 악보에서 불확실한 마디 */
+  /* 악보와 음원이 안 맞는 부분 찾아내기 (2026-12-07 수호: 「길이 견주기 다음에 "악보와 음원이 안맞는 부분찾아내기" 만들어줘」).
+     길이 견주기는 「원곡의 어느 마디가 악보의 어느 마디와 닮았나」(차례·길이)를 찾고, 이것은 「지금 싱크대로 나란히 놓았을 때 마디마다 소리와 악보가 같은가」를 본다.
+     마디 j 의 악보 음(박마다 12음)과 그 시각의 음원 소리(나눈 악기 소리, 박마다 12음 세기)를 견줘(fitFeat 의 닮음), 다음을 「안 맞음」으로 표시한다:
+       · 닮음이 기준(보통 55%, 곡 전체가 낮게 나오면 그 곡의 가운데값 − 18%p) 아래  · 악보는 쉼표인데 소리가 남  · 악보에는 음이 있는데 소리가 조용함  · 음원이 없는 구간(음원보다 악보가 김)
+     그 자리의 소리가 악보의 다른 마디와 훨씬 더 닮았으면(75% 이상, 20%p 넘게 차이) 「○마디와 더 닮음」도 알려 준다(되풀이·차례가 다른 경우).
+     악보는 바꾸지 않는다. 안 맞는 마디는 주황색 테두리(이 화면에서만, 저장하지 않음)와 소리 창의 글로 보여 준다 */
+  const FITBAD = { file: '', bars: [], n: 0 };
+  function fitBadDraw() {
+    let box = document.getElementById('fitBadOv'); const ovl = document.getElementById('ovl');
+    const on = S.score && S.mode !== 'doc' && S.systems && FITBAD.file === S.fileName && FITBAD.n === S.score.masterBars.length && FITBAD.bars.length && ovl;
+    if (!on) { if (box) box.textContent = ''; return; }
+    if (!box) { box = document.createElement('div'); box.id = 'fitBadOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
+    if (box.parentNode !== ovl) ovl.appendChild(box);
+    box.textContent = ''; const set = new Set(FITBAD.bars);
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { if (!set.has(bb.index)) return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;box-sizing:border-box;border:3px solid #ff6d00;background:rgb(255 109 0 / 9%);border-radius:5px;left:' + bb.x + 'px;top:' + sy.y + 'px;width:' + bb.w + 'px;height:' + sy.h + 'px'; box.appendChild(i); }));
+  }
+  function fitBadClear() { FITBAD.file = ''; FITBAD.bars = []; fitBadDraw(); const m = document.getElementById('auxBadMsg'), c = document.getElementById('auxBadClear'); if (m) { m.hidden = true; m.textContent = ''; } if (c) c.hidden = true; }
+  async function auxFitBad() {
+    const msg = document.getElementById('auxBadMsg'), clr = document.getElementById('auxBadClear'), say = t => { if (msg) { msg.hidden = false; msg.textContent = t; } };
+    if (!S.score || !AUX.sync) { say('먼저 소리를 연결하고 싱크를 맞춰 주세요.'); return null; }
+    const M0 = await fitMono(); if (!M0) { say('먼저 「악기별로 나누기」를 해 주세요. 나눈 악기 소리로 견줘요.'); return null; }
+    say('악보와 음원을 마디마다 견주는 중…'); await new Promise(r => setTimeout(r, 40));
+    try {
+      const F = await fitFeat(M0.mono, M0.sr), { n, kMin, m, AE, medE, empty, sim } = F, bad = [], sims = [];
+      /* 기준: 보통은 55%. 실제 음원은 나눈 소리가 깨끗하지 않아 곡 전체의 닮음이 낮게 나올 수 있다 → 그럴 때는 이 곡의 가운데값보다 18%p 넘게 낮은 마디만(30% 아래로는 안 내림) */
+      const pre = []; for (let j = 0; j < n; j++) { const a = j - kMin; if (a >= 0 && a < m && !empty[j] && !(AE[a] < medE * 0.03)) pre.push(sim(a, j)); } pre.sort((x, y) => x - y);
+      const med = pre.length ? pre[Math.floor(pre.length / 2)] : 0.7, THR = Math.min(0.55, Math.max(0.3, med - 0.18));
+      for (let j = 0; j < n; j++) { const a = j - kMin;
+        if (a < 0 || a >= m) { if (!empty[j]) bad.push({ j, why: '음원이 없는 구간' }); sims.push(-1); continue; }
+        const quiet = AE[a] < medE * 0.03, s = sim(a, j); sims.push(empty[j] || quiet ? -1 : s);
+        if (empty[j]) { if (!quiet) bad.push({ j, why: '악보는 쉼표인데 소리가 나요' }); continue; }
+        if (quiet) { bad.push({ j, why: '악보에는 음이 있는데 소리가 조용해요' }); continue; }
+        if (s < THR) { let bj = -1, bs = 0; for (let k = 0; k < n; k++) { if (k === j || empty[k]) continue; const v = sim(a, k); if (v > bs) { bs = v; bj = k; } }
+          bad.push({ j, why: '닮음 ' + Math.round(s * 100) + '%' + (bj >= 0 && bs >= 0.75 && bs >= s + 0.2 ? ' · 소리는 악보 ' + (bj + 1) + '마디와 더 닮음(' + Math.round(bs * 100) + '%)' : '') }); } }
+      const good = sims.filter(v => v >= 0), avg = good.length ? good.reduce((x, y) => x + y, 0) / good.length : 0;
+      FITBAD.file = S.fileName; FITBAD.n = n; FITBAD.bars = bad.map(b => b.j); fitBadDraw(); if (clr) clr.hidden = !bad.length;
+      /* 이어진 마디는 한 줄로 묶어 보여 준다(까닭이 같을 때) */
+      const lines = []; bad.forEach(b => { const L = lines[lines.length - 1], simple = /더 닮음/.test(b.why) ? b.why : b.why.replace(/닮음 \d+%.*/, '닮음 낮음'); if (L && L.j1 === b.j - 1 && L.simple === simple) { L.j1 = b.j; L.why.push(b.why); } else lines.push({ j0: b.j, j1: b.j, simple, why: [b.why] }); });
+      const text = lines.map(L => (L.j0 + 1) + (L.j1 > L.j0 ? '~' + (L.j1 + 1) : '') + '마디: ' + (L.j1 > L.j0 ? L.simple : L.why[0]));
+      const head = !bad.length ? '안 맞는 마디를 찾지 못했어요 (' + n + '마디 · 평균 닮음 ' + Math.round(avg * 100) + '% · ' + (STEM() && STEM().SHORT ? (STEM().SHORT[M0.which] || M0.which) : M0.which) + ' 소리로 견줌).'
+        : '안 맞는 마디 ' + bad.length + '개 / ' + n + '마디 (평균 닮음 ' + Math.round(avg * 100) + '%) — 주황색 테두리로 표시했어요.';
+      const warn = bad.length > n * 0.4 ? '\n※ 안 맞는 마디가 너무 많아요. 싱크가 밀렸거나 악보와 음원의 길이·차례가 다를 수 있어요 → 먼저 「원곡과 악보 길이 견주기」나 「다시 맞추기」를 해 보세요.' : '';
+      say(head + (text.length ? '\n' + text.slice(0, 16).join('\n') + (text.length > 16 ? '\n… (모두 ' + text.length + '곳, 악보의 주황색 테두리를 보세요)' : '') : '') + warn);
+      return { n, bad, avg, sims };
+    } catch (e) { console.warn('안 맞는 부분 찾기', e); say('찾지 못했어요: ' + ((e && e.message) || e)); return null; }
+  }
+  window.__gpvFitBad = () => auxFitBad();   // 시험용
   function fitGreenGet() { try { return JSON.parse(localStorage.getItem('gpv.fitGreen.' + recHash(songKey(S.fileName))) || 'null'); } catch (e) { return null; } }
   function fitGreenDraw() {
     let box = document.getElementById('fitGreenOv'); const ovl = document.getElementById('ovl');
@@ -12967,6 +13015,8 @@ const GPV_BOOST = (() => {
         '<div class="r" id="auxRec" style="flex-wrap:wrap"><span class="t" id="auxRecInfo" style="font-weight:500;flex:1 1 100%"></span><button type="button" data-a="rec-next" style="flex:1 1 150px" title="지금 싱크가 틀렸어요 — 틀린 싱크로 기억하고(다시 추천하지 않아요) 다른 방법으로 찾은 싱크를 넣어 처음부터 들려 줘요">🎯 싱크가 틀려요 · 다른 싱크 추천</button><button type="button" data-a="rec-ok" style="flex:1 1 110px" title="지금 싱크가 맞아요 — 기록에 남겨요. 같은 곡·같은 음원을 다시 연결하면 그대로 쓰고, 어떤 방법이 맞았는지 배워요">✅ 싱크 완료</button></div>' +
         '<div class="r act" id="auxRestemRow" hidden><button type="button" data-a="restem" id="auxRestemBtn" style="flex:1" title="나눈 악기 소리의 음 높이로 마디마다 다시 맞춰요"></button></div>' +
         '<div class="r act" style="flex-wrap:wrap"><button type="button" data-a="fit" id="auxFitBtn" style="flex:1 1 100%" title="원곡의 소리를 마디마다 악보와 견줘서, 원곡에만 있는 구간·한 번 더 되풀이하는 구간을 찾아요 (악보는 아직 바꾸지 않아요)">🧩 원곡과 악보 길이 견주기</button><span class="t" id="auxFitMsg" hidden style="flex:1 1 100%;font-weight:500;white-space:pre-line;text-align:left"></span><button type="button" data-a="fitgo" id="auxFitGo" hidden style="flex:1 1 100%;background:#1f9d55;color:#fff;border-color:#15803d" title="견준 결과대로 원곡 길이에 맞춘 새 악보를 만들어요. 지금 악보는 그대로 남아요">✅ 이대로 마디 수 바꾸기 (새 악보로)</button></div>' +
+        /* 악보와 음원이 안 맞는 부분 찾아내기 (2026-12-07 수호: 「길이 견주기 다음에 "악보와 음원이 안맞는 부분찾아내기" 만들어줘」) */
+        '<div class="r act" style="flex-wrap:wrap"><button type="button" data-a="fitbad" id="auxBadBtn" style="flex:1 1 100%" title="싱크가 맞춰진 자리에서 마디마다 음원의 소리와 악보의 음을 견줘, 서로 다른 마디를 주황색 테두리로 표시해요 (악보는 바꾸지 않아요)">🔍 악보와 음원이 안 맞는 부분 찾아내기</button><span class="t" id="auxBadMsg" hidden style="flex:1 1 100%;font-weight:500;white-space:pre-line;text-align:left"></span><button type="button" data-a="fitbadx" id="auxBadClear" hidden style="flex:1 1 100%">주황색 표시 지우기</button></div>' +
         '<div class="r act"><button type="button" data-a="re" title="자동으로 다시 맞추기">🔄 다시 맞추기</button><button type="button" data-a="ch">다른 파일</button><button type="button" data-a="off">연결 끊기</button></div>' +
         /* 소리 끄기 (2026-12-02 수호: 「오디오 트랙도 메뉴 안에 뮤트 버튼 넣어줘, 악기도」) · 닫기는 오른쪽 아래 빨간 단추 */
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
@@ -12988,7 +13038,7 @@ const GPV_BOOST = (() => {
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
         else if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
-        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
+        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'fitbad') auxFitBad(); else if (a === 'fitbadx') fitBadClear(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.parentNode.querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });

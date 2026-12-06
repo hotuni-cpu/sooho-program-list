@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-07 01:49">
+<meta name="sooho-upgrade" content="2026-12-07 03:29">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -177,7 +177,7 @@
         <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
         <label><input type="radio" name="draw" value="new"> 새로 그리기</label>
       </div><span class="muted">새로 그리기 = 읽은 타브 숫자·박자로 오선보와 타브를 처음부터 다시 그립니다(잘못 읽은 곳은 틀리게 나올 수 있어요).</span></div>
-    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">줄로 나눈 악보를 A4 쪽으로 만듭니다. 4번을 먼저 끝내야 누를 수 있습니다.</span></div>
+    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처만 했어도 누를 수 있어요 — 3번·4번을 아직 안 했으면 지금 설정대로 저절로 한 뒤 완성합니다.</span></div>
   </div>
 
   <div class="card">
@@ -389,7 +389,7 @@ $('go').addEventListener('click', async function(){
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번의 「캡처 설정 → 악보 자리」에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ S.lastRegion = r.region; }
     if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
-    else { renderSysList(); clearAfterCapture(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. 이제 3번의 [악보 이어 붙이기]를 누르세요.', 100, true); saveLast(); }
+    else { renderSysList(); clearAfterCapture(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. 이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.', 100, true); saveLast(); }
   }catch(err){
     setSt('오류: ' + (err && err.message || err), 0); console.error(err);
   }
@@ -417,7 +417,7 @@ function renderSysList(){
 function clearAfterCapture(msg){
   S.lines = null; S.rawLines = null; S.strips = null; S.engraved = false; $('engrBtn').disabled = true; $('lineCount2').textContent = ''; $('engrPrev').innerHTML = ''; $('lineMoreBox').hidden = true; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; S.choose = {}; S.checkMsg = ''; $('checkBox').hidden = true; clearFinished();
   $('lineList').innerHTML = ''; $('lineMore').innerHTML = ''; $('lineMoreBox').hidden = true; $('longWrap').hidden = true; $('longBox').innerHTML = ''; $('lineCount').textContent = '';
-  $('stitchCard').hidden = !S.systems.length; $('stitchBtn').disabled = !S.systems.length; $('finishBtn').disabled = true;
+  $('stitchCard').hidden = !S.systems.length; $('stitchBtn').disabled = !S.systems.length; $('finishBtn').disabled = !S.systems.length;   /* 캡처만 했어도 5번을 누를 수 있다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게 5번 악보 완성을 활성화해줘」) */
   $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
 }
 function clearFinished(){ S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
@@ -445,7 +445,7 @@ function doStitch(){
   }
   /* 줄 나누기는 4번 단추에서 */
   S.rawLines = S.lines; S.strips = parts; S.lines = null; S.engraved = false; S.stitched = true;
-  $('finishBtn').disabled = true; $('engrBtn').disabled = false; renderLines(); $('engrPrev').innerHTML = '';
+  $('finishBtn').disabled = !S.systems.length; $('engrBtn').disabled = false; renderLines(); $('engrPrev').innerHTML = '';
   $('engrInfo').textContent = '길게 이은 악보를 마디선에서 잘라 악보 줄로 만듭니다.';
   $('stitchCard').hidden = !S.systems.length; $('lineCount').textContent = '';
 }
@@ -906,7 +906,16 @@ $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
   $('longHome').addEventListener('click', function(){ lb.scrollLeft = 0; });
   $('longEnd').addEventListener('click', function(){ lb.scrollLeft = lb.scrollWidth; });
 })();
-$('finishBtn').addEventListener('click', async function(){ if(S.busy || !S.lines) return; this.disabled = true; await rebuild(radio('draw') === 'new'); this.disabled = false; saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+/* 5번 [악보 완성하기]: 캡처만 한 상태에서도 누를 수 있다 — 아직 안 한 3번(이어 붙이기)·4번(줄 나누기)을 지금 설정대로 차례로 한 뒤 완성한다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게」).
+   3번·4번을 이미 했으면 그 결과를 그대로 쓴다(손으로 고른 것을 다시 하지 않는다). 3번은 단추를 눌렀을 때와 똑같이 한다(겹침 확인 포함) */
+$('finishBtn').addEventListener('click', async function(){
+  if(S.busy || !S.systems.length) return; this.disabled = true;
+  try{
+    if(!S.stitched || !S.rawLines) await runStitch(false);
+    if(S.stitched && S.rawLines && (!S.engraved || !S.lines)) await runEngrave(false);
+    if(S.lines){ await rebuild(radio('draw') === 'new'); saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  } finally { this.disabled = !S.systems.length; }
+});
 $('longPdf').addEventListener('click', async function(){
   if(!S.longs || !S.longs.length) return; this.disabled = true; $('longMsg').textContent = '긴 PDF를 만드는 중…';
   try{ var cs = $('clean').checked ? S.longs.map(cleanCanvas) : S.longs, bytes = await makePdf(cs, function(c){ var k = Math.min(0.5, 14400 / c.width); return [c.width * k, c.height * k]; }), nm = outName() + ' (긴 악보).pdf', how = await saveFile(nm, bytes, 'application/pdf');

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 06:01">
+  <meta name="sooho-upgrade" content="2026-12-07 06:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2521,6 +2521,9 @@ const GPV_BOOST = (() => {
     });
     api.playerPositionChanged.on(e => {
       if (S.pendingSeek || CLK.silent) return; // player is reloading; keep showing where we were
+      /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
+         끝난 직후의 「처음으로」는 따라가지 않고 마지막 장에 그대로 둔다 — 10초 뒤 scheduleReturnToStart 가 첫 장으로 보낸다 (2026-12-07 수호: 「곡을 마치면 마지막 장에 10초 있다 처음으로 올라갈 것」) */
+      if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc' && e.endTick > 0 && S.lastTick > e.endTick - 7680 && e.currentTick < 960 && S.lastTick - e.currentTick > 1920) return;
       metPos(e.currentTick);
       S.endTick = e.endTick; S.curTime = e.currentTime; S.endTime = e.endTime;
       if (CLK.pending && e.currentTick > CLK.pendTick + 10) { clockAnchor(e.currentTick); if (S.sync) S.sync.anchors = [{ wall: performance.now(), ms: scoreMsOf(e.currentTick) }]; }   // 카운트인이 끝나고 실제로 흐르기 시작

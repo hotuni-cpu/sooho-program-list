@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 06:21">
+  <meta name="sooho-upgrade" content="2026-12-07 06:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9808,6 +9808,7 @@ const GPV_BOOST = (() => {
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return false; }
     let before; try { before = neBarRec(bi); } catch (e) { console.warn(e); return false; }
     if (fn() === false) return false;
+    try { SHA.dirty = S.fileName || ''; } catch (e) { /* 무시 */ }   // 공유 악보 자동 수정용: 이 곡을 고쳤다
     if (!NE.sig0.has(bi)) NE.sig0.set(bi, neSig(before));
     try { neHistAdd({ bi, rec: before }); } catch (e) { /* 무시 */ }   // 수정 기록(날짜가 지나도 되돌릴 수 있게)
     NE.undo.push({ bi, rec: before, was: NE.bars2.has(bi), at: NE.at ? Object.assign({}, NE.at) : null, grp: grp || 0 }); if (NE.undo.length > 400) NE.undo.shift(); NE.redo = [];
@@ -11895,17 +11896,20 @@ const GPV_BOOST = (() => {
       }
     }
     /* 원본(PDF·사진)도 같이 (2026-12-05 수호: 「gp파일로 전환한 원본 pdf파일도 같이 기록 파일로 저장해서 올릴 때 같이 올리도록」) — 첫 PDF, 없으면 첫 사진 하나 */
-    let src = null;
-    try { const rec = await LAST.getKey('src:' + S.fileName); const f = rec && rec.files && (rec.files.find(x => /pdf/i.test(x.type || '') || /\.pdf$/i.test(x.name || '')) || rec.files.find(x => /\.(png|jpe?g)$/i.test(x.name || '')));
+    let src = opt.keepSrc || null;
+    if (!opt.keepSrc) try { const rec = await LAST.getKey('src:' + S.fileName); const f = rec && rec.files && (rec.files.find(x => /pdf/i.test(x.type || '') || /\.pdf$/i.test(x.name || '')) || rec.files.find(x => /\.(png|jpe?g)$/i.test(x.name || '')));
       if (f && f.blob && f.blob.size <= SOUND_MAX) { const ext = /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || '') ? 'pdf' : /\.png$/i.test(f.name) ? 'png' : 'jpg';
         say('원본 ' + ext.toUpperCase() + '를 올리는 중…'); await soundPut(id + '.' + ext, new Uint8Array(await f.blob.arrayBuffer()), ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'png' ? 'png' : 'jpeg'));
         src = { name: f.name, type: f.type || '', ext, ver: rec.ver || '' }; } } catch (e) { console.warn('원본 올리기', e); }
     const meta = { v: 2, kind: 'score', title, at: Date.now(), folder: folder || '', gp: true, gpName, key: auxKey(gpName, S.score), src,
       hasAudio: !!(AUX.name && AUX.bytes), audioId, audioHash, reused: !!(opt.reuse && audioId === opt.reuse.audioId), name: AUX.name || '', type: AUX.type || '', fromVideo: !!AUX.fromVideo, sync: AUX.sync || null, stems,
       opts: { view: window.gpvOpts ? window.gpvOpts.capture() : {}, sound: shSoundSnap() } };
+    /* 자동 수정: 이 기기에 음원이 안 붙어 있으면 공유에 올라가 있던 음원·싱크 정보를 그대로 둔다(악보만 바꿈) */
+    if (opt.keepAudio && !(AUX.name && AUX.bytes)) ['hasAudio', 'audioId', 'audioHash', 'name', 'type', 'fromVideo', 'sync', 'stems'].forEach(k => { if (k in opt.keepAudio) meta[k] = opt.keepAudio[k]; });
     say('정보를 올리는 중…'); await soundPut(id + '.json', JSON.stringify(meta), 'application/json');
     // 올린 사람 기기도 이 곡의 옵션을 곡마다 기억 (이후 바꾸면 저장)
     try { localStorage.setItem(shoptKey(gpName), JSON.stringify({ v: 1, view: meta.opts.view, sound: meta.opts.sound })); } catch (e) { /* 무시 */ }
+    try { shMineSet(gpName, { id, title, at: Date.now() }); } catch (e) { /* 무시 */ }   // 내가 올린 곡으로 적어 둔다(자동 수정 대상)
     return { id, title, reused: meta.reused };
   }
   /* PDF 만 올리기 · 올라와 있는 원본 PDF 열기 (2026-12-06 수호: 「pdf도 올릴 수 있게 해줘」).
@@ -11938,6 +11942,40 @@ const GPV_BOOST = (() => {
     const id = shNewId();
     await soundPut(id + '.json', JSON.stringify({ v: 2, kind: 'folder', title: String(name).slice(0, 60), folder: parent || '', at: Date.now() }), 'application/json');
     return id;
+  }
+  /* 공유 악보 자동 수정 (2026-12-07 수호: 「예전에 공유파일에 올린 파일을 수정하면 자동으로 공유파일에 수정되게 할 수 있나?」 → 「수정 완료」를 누를 때 · 내가 올린 파일만).
+     내가 올린 곡 = 이 기기에서 공유에 올린 곡(gpv.shMine 에 곡 이름 → 공유 id). 전에 올려서 기록이 없는 곡은, 공유 목록에 같은 파일명이 하나 있으면 한 번만 물어보고 기억한다(아니라고 하면 다시 안 물음).
+     「수정 완료」 때 그 곡을 고쳤으면(SHA.dirty) 악보(.gp)와 정보(싱크·옵션)를 같은 id 로 다시 올린다. 음원·악기별 음원·원본 PDF 는 그대로 두고 다시 올리지 않는다(음원이 바뀌었을 때만 새로).
+     올리기 암호(gpv.soundKey)가 이 기기에 없으면 묻지 않고 건너뛴다 */
+  const SHA = { dirty: '', busy: false, asked: {} };
+  const shMineAll = () => { try { return JSON.parse(localStorage.getItem('gpv.shMine') || '{}') || {}; } catch (e) { return {}; } };
+  function shMineSet(gpName, rec) { const m = shMineAll(); if (rec) m[songKey(gpName)] = rec; else delete m[songKey(gpName)]; try { localStorage.setItem('gpv.shMine', JSON.stringify(m)); } catch (e) { /* 무시 */ } }
+  async function shAutoUpdate() {
+    if (SHA.busy || !S.score || S.mode === 'doc' || S.isSample || !SOUND_HOST || SHA.dirty !== (S.fileName || '') || !SHA.dirty) return;
+    if (!soundKey(false)) return;
+    const gpName = shGpName(), key = songKey(gpName); SHA.busy = true;
+    try {
+      let rec = shMineAll()[key];
+      if (!rec) {   // 전에 올린 곡인지: 공유 목록에서 같은 파일명을 찾아 한 번만 물어본다
+        let no = {}; try { no = JSON.parse(localStorage.getItem('gpv.shMineNo') || '{}') || {}; } catch (e) { no = {}; }
+        if (no[key] || SHA.asked[key]) return; SHA.asked[key] = 1;
+        const d = await (await fetch(SOUND_HOST + '/list', { cache: 'no-cache' })).json(), found = [];
+        for (const it of ((d && d.items) || [])) { if (it.kind === 'folder') continue; let g = it.gpName; if (typeof g !== 'string') { try { const m = await shGet(it.id + '.json', true); g = (m && m.gpName) || ''; } catch (e) { g = ''; } } if (g && songKey(g) === key) found.push(it); }
+        if (found.length !== 1) return;
+        const t = found[0].title || gpName;
+        if (!confirm('공유 악보에 같은 파일명의 「' + t + '」이 있어요.\n내가 올린 파일이면 [확인]을 누르세요 — 앞으로 「수정 완료」를 누를 때마다 공유 악보도 고친 내용으로 바꿔요.\n(다른 사람이 올린 파일이면 [취소])')) { no[key] = 1; try { localStorage.setItem('gpv.shMineNo', JSON.stringify(no)); } catch (e) { /* 무시 */ } return; }
+        rec = { id: found[0].id, title: t, at: Date.now() }; shMineSet(gpName, rec);
+      }
+      let meta; try { meta = await shGet(rec.id + '.json', true); } catch (e) { if (/\(404\)/.test(String(e && e.message))) shMineSet(gpName, null); return; }   // 공유에서 지워진 곡이면 연결을 끊는다
+      if (!meta || meta.kind === 'folder') return;
+      const hash = AUX.name && AUX.bytes ? await shHash(AUX.bytes) : '';
+      const reuse = meta.audioId && meta.audioHash && meta.audioHash === hash ? { hash, audioId: meta.audioId, stems: meta.stems || [], from: meta.title || '' } : null;
+      const file = S.fileName;
+      const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title, { name: gpName.replace(/\.gp$/i, ''), hash, reuse, keepSrc: meta.src || null, keepAudio: meta });
+      if (SHA.dirty === file) SHA.dirty = '';
+      toast('공유 악보 「' + (r.title || rec.title) + '」도 고친 내용으로 바꿨어요.', 3500);
+    } catch (e) { console.warn('공유 악보 자동 수정', e); toast('공유 악보는 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); }
+    finally { SHA.busy = false; }
   }
   // 공유에 올릴 파일명 (같으면 「수정」으로 그 곡을 새 내용으로 바꾼다) — sharedUpload 의 gpName 과 같은 규칙
   const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
@@ -16607,7 +16645,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnEdit').addEventListener('click', () => { const was = NE.on; neMode(!NE.on); if (was) { try { fitMarksDone(); } catch (e) { /* 무시 */ } } });   // 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
+    $('btnEdit').addEventListener('click', () => { const was = NE.on; neMode(!NE.on); if (was) { try { fitMarksDone(); } catch (e) { /* 무시 */ } setTimeout(() => { try { shAutoUpdate(); } catch (e) { /* 무시 */ } }, 800); } });   // 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
     $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });

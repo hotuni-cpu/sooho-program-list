@@ -4,7 +4,7 @@
  * 날짜는 프로그램 파일의 <meta name="sooho-upgrade" content="YYYY-MM-DD HH:MM"> 한 곳에만 있고, 화면 표시는 이것을 읽어 보여 준다. */
 const fs = require('fs'), path = require('path');
 const root = path.resolve(__dirname, '..');
-const PROGRAMS = ['viewer.html', 'mp3tab.html', 'ytcapture.html', 'stems.html', 'capture7.html'];
+const PROGRAMS = ['viewer.html', 'mp3tab.html', 'ytcapture.html', 'stems.html', 'capture7.html', 'tuner.html'];
 const META = /<meta name="sooho-upgrade" content="([^"]*)">/;
 function now() {
   const d = new Date(Date.now() + 9 * 3600e3);

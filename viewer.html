@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 00:39">
+  <meta name="sooho-upgrade" content="2026-12-07 00:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16641,125 +16641,6 @@ window.gpvOpts = {
   closeBtn.addEventListener('click', function () { show(false); });
 })();
 </script>
-<!-- ===== 튜너 (2026-12-07 수호) =====
-     줄을 고르지 않는 튜너: 마이크 소리의 높이를 재서 가장 가까운 음 이름·옥타브, 헤르츠, 센트(100센트 = 반음)를 보여 준다. 27Hz(5현 베이스 낮은 B 아래)~1400Hz.
-     높이 재기: 소리를 약 12kHz 로 줄인 뒤 YIN 방식(자기 자신과 밀어 견주기)으로 주기를 찾는다. 화면: 지나간 소리가 흰 선 하나로 이어져 아래로 흘러내리고, 가운데 띠(±5센트)에 들어오면 판이 형광 초록으로 바뀐다.
-     바깥을 누르거나 닫기·Esc 로 닫으면 마이크도 끈다. 뷰어의 다른 코드와 섞이지 않게 따로 둔다 -->
-<style>
-#tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */
-#tunerOv[hidden]{display:none}
-#tunerCard{width:100%;height:100%;background:#0f1318;display:flex;flex-direction:column;color:#f2f5f8;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
-#tunerCard .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px;font-weight:700;font-size:17px}
-#tunerCard .hd button{height:38px;min-width:64px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:700 15px system-ui,sans-serif;cursor:pointer}
-#tunerCard .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 18px 2px}
-#tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}
-#tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}
-#tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}
-#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}
-#tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}
-</style>
-<div id="tunerOv" hidden role="dialog" aria-label="튜너">
-  <div id="tunerCard">
-    <div class="hd"><span>튜너</span><button type="button" id="tunerClose">닫기</button></div>
-    <div class="top"><div class="side"><b id="tunerHz">–</b><span>헤르츠</span></div><div id="tunerNote">–</div><div class="side"><b id="tunerCt">–</b><span>센트</span></div></div>
-    <div class="lab"><span>낮음</span><span>정확</span><span>높음</span></div>
-    <canvas id="tunerCv"></canvas>
-    <div id="tunerMsg" aria-live="polite"></div>
-  </div>
-</div>
-<script>
-(function () {
-  var btn = document.getElementById('btnTuner'), ov = document.getElementById('tunerOv'); if (!btn || !ov) return;
-  var elHz = document.getElementById('tunerHz'), elNote = document.getElementById('tunerNote'), elCt = document.getElementById('tunerCt'), cv = document.getElementById('tunerCv'), msg = document.getElementById('tunerMsg');
-  var NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-  var T = { on: false, ctx: null, stream: null, an: null, buf: null, raf: 0, last: 0, hist: [], recent: [], shown: null, quiet: 0 };
-  var HIST = 80, OK = 5, SPAN = 50;   // 띠 그림: 지나간 80칸(약 5초 — 2026-12-07 수호: 「내려오는 속도가 너무 느려 3배」, 전에는 240칸), 정확 ±5센트, 좌우 끝 ±50센트
-  /* 높이 재기(YIN). x: 약 12kHz 로 줄인 소리, sr: 그 빠르기 → 헤르츠 또는 0 */
-  function pitchOf(x, sr) {
-    var n = x.length, maxLag = Math.min(Math.floor(sr / 27), Math.floor(n / 2)), minLag = Math.max(2, Math.floor(sr / 1400)), W = n - maxLag, d = new Float32Array(maxLag + 1), tau, j, s, run = 0, best = -1, thr = 0.14;
-    for (tau = 1; tau <= maxLag; tau++) { s = 0; for (j = 0; j < W; j += 2) { var q = x[j] - x[j + tau]; s += q * q; } d[tau] = s; }
-    d[0] = 1; for (tau = 1; tau <= maxLag; tau++) { run += d[tau]; d[tau] = run > 0 ? d[tau] * tau / run : 1; }
-    for (tau = minLag; tau < maxLag; tau++) { if (d[tau] < thr) { while (tau + 1 < maxLag && d[tau + 1] < d[tau]) tau++; best = tau; break; } }
-    if (best < 0) { var mn = 1, mi = -1; for (tau = minLag; tau < maxLag; tau++) if (d[tau] < mn) { mn = d[tau]; mi = tau; } if (mi < 0 || mn > 0.3) return 0; best = mi; }
-    var a = d[best - 1] != null ? d[best - 1] : d[best], b = d[best], c = d[best + 1] != null ? d[best + 1] : d[best], den = a - 2 * b + c, sh = den ? 0.5 * (a - c) / den : 0; if (!(Math.abs(sh) < 1)) sh = 0;
-    return sr / (best + sh);
-  }
-  /* 높은 음(350Hz 위)은 줄인 소리로는 주기가 몇 칸 안 돼 3~7센트 어긋난다 → 줄이지 않은 원래 소리로, 찾은 높이의 ±8% 안에서만 한 번 더 정밀하게 */
-  function refine(x, sr, f) {
-    var lo = Math.max(2, Math.floor(sr / (f * 1.08))), hi = Math.ceil(sr / (f * 0.92)), W = Math.min(4096, x.length - hi - 1), d = [], tau, j, s, best = -1, mn = Infinity; if (W < 256) return f;
-    for (tau = lo - 1; tau <= hi + 1; tau++) { s = 0; for (j = 0; j < W; j++) { var q = x[j] - x[j + tau]; s += q * q; } d[tau] = s; if (tau >= lo && tau <= hi && s < mn) { mn = s; best = tau; } }
-    if (best < 0) return f; var a = d[best - 1], b = d[best], c = d[best + 1], den = a - 2 * b + c, sh = den ? 0.5 * (a - c) / den : 0; if (!(Math.abs(sh) < 1)) sh = 0; return sr / (best + sh);
-  }
-  window.__tunerPitch = pitchOf; window.__tunerRefine = refine;   // 시험용
-  function noteOf(f) { var m = 69 + 12 * Math.log(f / 440) / Math.LN2, r = Math.round(m); return { name: NAMES[((r % 12) + 12) % 12], oct: Math.floor(r / 12) - 1, cents: (m - r) * 100 }; }
-  function show(f) {
-    if (!f) { T.quiet++; if (T.quiet > 12) { elHz.textContent = '–'; elCt.textContent = '–'; elNote.innerHTML = '<span style="opacity:.35;font-size:.45em">소리 없음</span>'; elNote.style.color = ''; T.shown = null; } T.hist.unshift(null); }
-    else { T.quiet = 0; var o = noteOf(f); T.shown = o; elHz.textContent = f.toFixed(1); elCt.textContent = (o.cents > 0 ? '+' : o.cents < 0 ? '−' : '') + Math.abs(o.cents).toFixed(1);
-      elNote.innerHTML = o.name + '<sub>' + o.oct + '</sub>'; elNote.style.color = Math.abs(o.cents) <= OK ? '#35c98a' : ''; T.hist.unshift(o.cents); }
-    if (T.hist.length > HIST) T.hist.length = HIST; draw();
-  }
-  /* 띠 그림 (2026-12-07 수호: 「연결된 선이 계속 움직여, 가운데 들어오면 형광색으로 변해」)
-     지나간 소리를 흰 선 하나로 이어서 그린다(맨 위가 지금, 아래로 흘러내림). 지금 소리가 정확(±5센트) 안이면 판 전체가 밝은 초록, 가운데 띠가 형광색이 된다.
-     frac: 다음 칸까지 얼마나 왔는지(0~1) — 칸 단위로 뚝뚝 끊기지 않고 매 화면마다 조금씩 흘러가게 */
-  function draw(frac) {
-    var r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    var g = cv.getContext('2d'), cx = w / 2, k = (w / 2) / SPAN, row = h / (HIST - 2), i, off = (frac > 0 ? Math.min(1, frac) : 0) - 1;
-    var now = null; for (i = 0; i < 4 && i < T.hist.length; i++) if (T.hist[i] != null) { now = T.hist[i]; break; }   // 지금 소리(잠깐 끊긴 것은 넘어간다)
-    var good = now != null && Math.abs(now) <= OK;
-    g.fillStyle = good ? '#9bbb5c' : '#3a4630'; g.fillRect(0, 0, w, h);                              // 판
-    g.fillStyle = good ? '#b4ff5e' : '#566a3c'; g.fillRect(cx - OK * k, 0, OK * 2 * k, h);           // 가운데 띠: 맞으면 형광색
-    g.fillStyle = good ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.35)'; g.fillRect(cx - dpr * 0.75, 0, dpr * 1.5, h);   // 가운데 줄
-    /* 선: 3칸까지의 짧은 끊김은 이어 주고, 더 길게 조용하면 선을 끊는다. 점 사이는 둥글게 */
-    var runs = [], cur = null, gap = 99;
-    for (i = 0; i < T.hist.length; i++) { var c = T.hist[i]; if (c == null) { gap++; continue; } if (!cur || gap > 3) { cur = []; runs.push(cur); } gap = 0; cur.push([cx + Math.max(-SPAN, Math.min(SPAN, c)) * k, (i + off) * row]); }
-    g.lineWidth = Math.max(2, 3.2 * dpr); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#ffffff';
-    for (i = 0; i < runs.length; i++) { var p = runs[i], j; g.beginPath();
-      if (p.length === 1) { g.arc(p[0][0], p[0][1], g.lineWidth / 2, 0, 6.2832); g.fillStyle = '#ffffff'; g.fill(); continue; }
-      g.moveTo(p[0][0], p[0][1]); for (j = 1; j < p.length - 1; j++) g.quadraticCurveTo(p[j][0], p[j][1], (p[j][0] + p[j + 1][0]) / 2, (p[j][1] + p[j + 1][1]) / 2);
-      g.lineTo(p[p.length - 1][0], p[p.length - 1][1]); g.stroke(); }
-  }
-  function tick(ts) {
-    if (!T.on) return; T.raf = requestAnimationFrame(tick); if (ts - T.last < 60) { draw((ts - T.last) / 60); return; } T.last = ts;
-    T.an.getFloatTimeDomainData(T.buf); var sr = T.ctx.sampleRate, D = Math.max(1, Math.round(sr / 12000)), n = Math.floor(T.buf.length / D), x = new Float32Array(n), i, j, s, e = 0;
-    for (i = 0; i < n; i++) { s = 0; for (j = 0; j < D; j++) s += T.buf[i * D + j]; x[i] = s / D; e += x[i] * x[i]; }
-    /* 얼마나 작은 소리까지 들을지 (2026-12-07 수호: 「마이크 센서가 너무 둔한 것 같아 더 민감하게」): 전에는 크기 0.006 아래를 모두 버렸다.
-       이제는 방의 바닥 잡음 크기(T.floor)를 계속 재서 그 2.2배만 넘으면 듣는다(아주 조용한 방이면 0.0012 까지). 잡음뿐인 소리는 높이 재기(YIN)가 스스로 걸러 낸다 */
-    var rms = Math.sqrt(e / n); if (!(T.floor > 0)) T.floor = 0.003; T.floor = rms < T.floor ? rms : T.floor + (rms - T.floor) * 0.003; T.rms = rms;
-    var f = 0; if (rms > Math.max(0.0012, T.floor * 2.2)) f = pitchOf(x, sr / D); if (f > 350 && D > 1) f = refine(T.buf, sr, f);
-    /* 튀는 값 거르기: 최근 3번의 가운데값. 한 옥타브씩 튀는 것도 여기서 걸러진다 */
-    if (f) { T.recent.push(f); if (T.recent.length > 3) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
-    show(f);
-  }
-  function stop() {
-    T.on = false; cancelAnimationFrame(T.raf); try { if (T.stream) T.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} try { if (T.ctx) T.ctx.close(); } catch (e) {}
-    T.stream = null; T.ctx = null; T.an = null; ov.hidden = true; btn.setAttribute('aria-pressed', 'false');
-  }
-  function start() {
-    ov.hidden = false; btn.setAttribute('aria-pressed', 'true'); T.hist = []; T.recent = []; T.quiet = 99; show(0);
-    if (window.__tunerFake) { msg.textContent = ''; T.on = true; return; }   // 시험: 마이크 없이 화면만
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) { msg.textContent = '이 화면에서는 마이크를 쓸 수 없어요.'; return; }
-    /* 마이크가 막힌 화면이면(권한 정책·차단) 바로 알려 준다 (2026-12-07 수호: 「마이크 사용 허가를 안 묻는데?」). 주의: Claude 안에서 늘 막히는 것은 아니다 — 수호: 「클로드 버전도 시작 카운트는 됐잖아」. 이미 허용해 둔 화면은 다시 묻지 않고 바로 켜진다 */
-    var blocked = false; try { var fp = document.permissionsPolicy || document.featurePolicy; if (fp && fp.allowsFeature && !fp.allowsFeature('microphone')) blocked = true; } catch (e) {}
-    var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
-    if (blocked) { msg.textContent = NOMIC; return; }
-    msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now();
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false }).then(function (stream) {
-      if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-      var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0; src.connect(an);
-      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
-      try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
-    }).catch(function (er) { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
-  }
-  window.__tunerShow = show;   // 시험용
-  btn.addEventListener('click', function () { if (ov.hidden) start(); else stop(); });
-  document.getElementById('tunerClose').addEventListener('click', stop);
-  ov.addEventListener('pointerdown', function (e) { if (e.target === ov) { stop(); return; }
-    /* 목록에서 바로 열면(#tuner) 누른 적이 없어 소리 장치가 잠들어 있을 수 있다 → 화면을 누르면 깨운다 */
-    try { if (T.ctx && T.ctx.state === 'suspended') T.ctx.resume().then(function () { if (T.on) msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }); } catch (er) {} });   // 바깥(어두운 곳)을 누르면 닫힘
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ov.hidden) stop(); });
-  window.addEventListener('resize', function () { if (!ov.hidden) draw(); });
-  /* 프로그램 리스트의 「튜너」로 들어오면(주소 끝 #tuner) 바로 튜너를 연다 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘」) */
-  if (/(^#|&)tuner\b/.test(location.hash)) setTimeout(function () { if (ov.hidden) start(); }, 400);
-})();
-</script>
+<!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
+<script src="tuner.js?v=1"></script>
 </body></html>

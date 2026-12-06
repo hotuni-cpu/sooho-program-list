@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 02:52">
+  <meta name="sooho-upgrade" content="2026-12-07 02:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11457,14 +11457,18 @@ const GPV_BOOST = (() => {
   function auxSyncNote(sync) {
     if (!sync) return '';
     const n = Array.isArray(sync.secs) ? sync.secs.length : 0, gp = Array.isArray(sync.gaps) ? sync.gaps.filter(g => g[1] > 0) : [];
-    return (sync.keepScore ? ' · 악보 빠르기는 그대로 두고 음원을 악보 빠르기에 맞춰 늘이고 줄여요(음원 약 ♩=' + sync.bpm + ')' : (sync.tempoFit ? ' · 처음 20마디로 잰 빠르기로 악보를 바꿨어요' : '') + (n ? ' · 빠르기가 바뀌는 구간 ' + n + '곳' : '')) +
+    return (sync.keepScore ? (sync.ok ? ' · 악보 빠르기는 그대로 두고 음원을 악보 빠르기에 맞춰 늘이고 줄여요(음원 약 ♩=' + sync.bpm + ')' : ' · 지금은 음원을 원래 그대로 들려 드려요(음원 약 ♩=' + sync.bpm + '). 싱크가 맞으면 「✅ 싱크 완료」를 눌러 주세요 — 그때 음원을 악보 빠르기에 맞춰요') : (sync.tempoFit ? ' · 처음 20마디로 잰 빠르기로 악보를 바꿨어요' : '') + (n ? ' · 빠르기가 바뀌는 구간 ' + n + '곳' : '')) +
       (sync.grid ? ' · 박에 맞춰 마디·박마다 싱크를 넣었어요' : '') + (gp.length ? ' · 악보에 없고 음원에만 있는 박: ' + gp.map(g => (g[0] + 1) + '마디 앞 ' + g[1] + '박').join(', ') : '');
   }
   /* ---------- 음원을 악보 빠르기에 맞추기 (「적용 안 함」 구간) ----------
      마디마다 음원의 시작 자리(inT)와, 그 구간 마디만 악보 빠르기 길이로 바꾼 자리(outT)를 만들고,
      WSOLA(겹쳐 붙이며 파형이 가장 닮은 자리를 찾음)로 음높이는 그대로 길이만 바꾼다. 구간 밖은 원래 소리 그대로 이어 붙인다. */
   const WARP = { sig: '', src: null, bytes: null, busy: '' };
-  function auxWarpNeeded(sync) { return !!(sync && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply) && Array.isArray(sync.pts)); }
+  /* 싱크 연구 2 (2026-12-07 수호: 「전에 음원 기준으로 빠르기 변경 옵션을 안 하기로 한 후부터 잘 맞지 않아. 원곡을 싱크가 맞는 상태에서 악보 빠르기로 하면 될 것 같은데」).
+     음원을 악보 빠르기로 늘이고 줄이는 것(keepScore)은 싱크(마디마다의 시각)가 맞아야 제대로 된다 — 싱크가 틀리거나 마디마다 조금씩 흔들리면 음원 자체가 울퉁불퉁하게 늘어나서, 틀린 싱크를 듣고 가려내기도 어려웠다.
+     → 순서를 나눈다: ① 「✅ 싱크 완료」를 누르기 전에는 음원을 원래 그대로 틀고 악보(커서·악기 소리)가 음원을 따라간다 — 싱크가 맞는지 깨끗한 소리로 듣고 고른다.
+                      ② 「✅ 싱크 완료」를 누르면(sync.ok) 그 맞는 싱크로 음원을 악보 빠르기에 맞춰 늘이고 줄인다. 싱크를 다시 고르거나 마디를 고치면 ① 로 돌아간다 */
+  function auxWarpNeeded(sync) { return !!(sync && sync.ok && sync.tempoFit && Array.isArray(sync.secs) && sync.secs.some(x => !x.apply) && Array.isArray(sync.pts)); }
   function auxWarpPlan(score, sync) {
     const T = auxScoreTimes(score), n = score.masterBars.length, f = sync.keepScore ? 1 : sync.bpm / (sync.scoreBpm || sync.bpm);
     const inT = []; for (let i = 0; i <= n; i++) inT.push(auxBarAt(sync, T, i));
@@ -12121,6 +12125,7 @@ const GPV_BOOST = (() => {
     try {
       const T = auxScoreTimes(S.score), sig = recSig(AUX.sync, T), bad = recBadGet(), m = String(AUX.sync.method || ''), kind = (m.indexOf('rec-') === 0 ? m.slice(4) : m || 'old') + (AUX.sync.by ? '+stem' : '');
       AUX.sync.keep = true; AUX.sync.ok = Date.now(); auxSave();
+      try { auxApply(S.score, AUX.sync); auxRerender(); } catch (e2) { console.warn(e2); }   // 이제부터 음원을 악보 빠르기에 맞춘다(싱크 연구 2)
       const rec = { v: 1, t: Date.now(), title: recTitle(), file: S.fileName || '', audio: AUX.name || '', size: AUX.bytes.length, bars: S.score.masterBars.length, scoreBpm: AUX.sync.scoreBpm || T.bpm, sig, method: m, by: AUX.sync.by || '', label: AUX.sync.rec || '', tried: bad.length, bad: bad.slice(-20), sync: JSON.parse(JSON.stringify(AUX.sync)) };
       try { localStorage.setItem('gpv.syncOk.' + recKey(), JSON.stringify(rec)); } catch (e) { /* 무시 */ }
       try { const w = recWins(); w[kind] = (w[kind] || 0) + 1; localStorage.setItem('gpv.syncWin', JSON.stringify(w)); } catch (e) { /* 무시 */ }
@@ -13066,7 +13071,7 @@ const GPV_BOOST = (() => {
       ri.textContent = (AUX.sync.ok ? '✅ 싱크 완료로 기록됨' : '싱크가 맞는지 들어 보고 골라 주세요') + (AUX.sync.rec ? ' · 지금: ' + AUX.sync.rec : '') + (nb ? ' · 틀렸다고 한 싱크 ' + nb + '개(다시 추천 안 함)' : ''); } }
     { const box = document.getElementById('auxSecs'), L = (AUX.sync.tempoFit && AUX.sync.secs) || [];
       if (box) { box.hidden = !L.length; box.replaceChildren(); if (L.length) { const t = document.createElement('span'); t.className = 't'; t.textContent = '빠르기 바뀌는 곳'; box.appendChild(t); }
-        if (AUX.sync.keepScore) { box.replaceChildren(); const t2 = document.createElement('span'); t2.className = 't'; t2.textContent = '음원을 악보 빠르기에 맞춰 재생 (음원 약 ♩=' + AUX.sync.bpm + ')'; box.appendChild(t2); }
+        if (AUX.sync.keepScore) { box.replaceChildren(); const t2 = document.createElement('span'); t2.className = 't'; t2.textContent = AUX.sync.ok ? '음원을 악보 빠르기에 맞춰 재생 (음원 약 ♩=' + AUX.sync.bpm + ')' : '지금은 음원 그대로 재생 (음원 약 ♩=' + AUX.sync.bpm + ') · 싱크 완료를 누르면 악보 빠르기에 맞춰요'; box.appendChild(t2); }
         else L.forEach((x, i) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'sec:' + i; b.title = '누르면 바꿔요: 악보에 적용 ↔ 음원을 악보 빠르기에 맞춤';
           b.textContent = (x.a + 1) + (x.b > x.a ? '~' + (x.b + 1) : '') + '마디 ' + (x.dir > 0 ? '빨라짐' : '느려짐') + ' ♩=' + x.bpm + ' · ' + (x.apply ? '악보에 적용' : '음원 맞춤'); box.appendChild(b); });
         // 박 위에 맞췄을 때: 음원에만 있는 박(악보와 구조가 다른 곳)을 알려 줌 — 그 박 동안 커서는 다음 마디 앞에서 기다림

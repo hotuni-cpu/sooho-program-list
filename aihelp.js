@@ -181,9 +181,16 @@
   const packZ = z => z ? Array.from(z, v => Math.round(v * 255)) : null;
 
   // ---------- Claude에게 묻기 ----------
+  /* 늘 지킬 것 (2026-12-06 수호: 「이음표랑 타브 괄호가 잘 인식이 안되네 … 다시는 실패하지 않도록 기록 저장 프로그램에 학습시켜 줘, AI가 항상 참여해서 조언하고 프로그램에 가르치도록」).
+     곡 메모와 달리 모든 곡·모든 질문(숫자 읽기·가사·비교)에 함께 보낸다. 수호가 가르친 것이 생기면 여기에 한 줄씩 더한다(기록은 journal 'lesson'). */
+  const LESSONS = [
+    '괄호 안 숫자 (6)·(8) 은 얼룩이 아니라 앞 음에서 붙임줄(이음표)로 이어진 음이에요. 숫자로 읽되(괄호는 떼고) 빠뜨리지 마세요. 두 줄에 겹쳐 쓴 (8)/(6) 은 화음이 통째로 이어진 것이에요.',
+    '붙임줄은 같은 숫자끼리 잇는 활 모양 줄이고 마디선·줄바꿈을 넘어가기도 해요. 서로 다른 숫자를 잇는 활은 해머온·풀오프·슬라이드(sl.)예요. 활 조각을 숫자 1 로 읽지 마세요.',
+    '프로그램이 붙임줄·괄호 숫자·슬라이드 빗금(＼ ／)을 놓쳤거나 숫자로 잘못 읽은 것이 보이면, 답할 칸이 있으면(notes) 어느 줄 몇째인지 꼭 적어 주세요.'
+  ];
   function context(opt) {
     const n = notesFor(opt && opt.title);
-    return (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + (n.length ? '수호(악보 주인)가 이 곡에 대해 남긴 메모:\n- ' + n.join('\n- ') + '\n' : '');
+    return (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + '늘 지킬 것(수호가 가르친 것):\n- ' + LESSONS.join('\n- ') + '\n' + (n.length ? '수호(악보 주인)가 이 곡에 대해 남긴 메모:\n- ' + n.join('\n- ') + '\n' : '');
   }
   const toDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
   /* 연결된 AI 모두에게 묻는다. 결과: [{ai:'Claude'|'ChatGPT', answers}] (실패한 AI 는 빠짐, 실패는 기록) */
@@ -191,6 +198,182 @@
     const jobs = [];
     if (claudeLive()) jobs.push(S.sample.json(prompt, { images: [img], cache: false }).then(a => ({ ai: 'Claude', answers: Array.isArray(a) ? a : (a && a.items) || [] })));
     return Promise.all(jobs.map(j => j.catch(e => { record('ai-error', { code: e && e.code, message: String(e && e.message || e) }); return null; }))).then(r => r.filter(Boolean));
+  }
+  /* 그림(캔버스)들을 보여 주고 JSON 답을 받는다 — 7번 「새로 그리기」가 줄 그림을 통째로 읽힐 때 씀 (2026-12-06).
+     주인이 Claude 안에서 열었을 때만. 아니면 null. 실패는 기록하고 던진다 */
+  function askImages(prompt, canvases, opt) {
+    return init().then(() => {
+      if (!claudeLive()) return null;
+      return Promise.all((canvases || []).map(toBlob)).then(imgs => S.sample.json(String(prompt), Object.assign({ images: imgs, cache: false }, opt || {})))
+        .then(a => { S.asked++; notify(); return a; })
+        .catch(e => { record('ai-error', { where: 'askImages', code: e && e.code, message: String(e && e.message || e) }); throw e; });
+    });
+  }
+  /* 글로만 묻고 JSON 답을 받는다 — 1번 뷰어의 싱크 추천이 원곡 빠르기·전주 길이를 물을 때 씀 (2026-12-06). 주인이 Claude 안에서 열었을 때만, 아니면 null */
+  function askJson(prompt, opt) {
+    return init().then(() => {
+      if (!claudeLive()) return null;
+      return S.sample.json(String(prompt), Object.assign({ cache: false }, opt || {})).then(a => { S.asked++; notify(); return a; })
+        .catch(e => { record('ai-error', { where: 'askJson', code: e && e.code, message: String(e && e.message || e) }); throw e; });
+    });
+  }
+  /* 기록(db) 문서 하나 읽기·쓰기 — 7번이 Claude 가 읽은 줄(aiRead/<줄 지문>)을 모든 기기에서 함께 쓰고, 자습 때 엔진 답과 비교하도록 남긴다 (2026-12-06 수호: 「이게 다 기록에 쌓여서 학습이 되냐」).
+     쓰기는 주인만. 실패해도 조용히 false/null */
+  function docGet(path) { return init().then(() => S.db ? S.db.doc(path).get().then(d => d && d.exists ? d.data() : null).catch(() => null) : null); }
+  function docSet(path, data) { return init().then(() => S.db && S.owner ? S.db.doc(path).set(data).then(() => true).catch(() => false) : false); }
+  /* ───── Claude 가 줄 그림을 직접 읽기 — 1·2·3·7번이 함께 쓴다 (2026-12-06 수호: 「7번에서 학습한 내용은 1번과 공유하도록 해」) ─────
+     오선보+타브 2단 악보는 음 길이·쉼표·붙임줄이 위쪽 오선보에만 있어 타브만 읽는 엔진은 박자를 알 수 없다. 줄 그림을 한 줄씩 Claude 에게 보여 주고
+     마디마다 음·길이·쉼표·붙임줄·괄호 숫자·슬라이드·해머온을 글 형식으로 받아 기타프로 자료로 바꾼다. 처음에는 7번(capture7.html) 안에 있던 것을 그대로 옮겼다.
+     읽은 줄은 이 기기(localStorage cap7.aiRead.v1)와 기록(db aiRead/<줄 지문>)에 남겨 어느 프로그램·어느 기기에서든 같은 줄을 다시 묻지 않는다.
+       AIHelp.readTab(줄 그림들, 엔진이 읽은 tab, {title, onStatus(글, 0~1), alive(), from}) -> tab 또는 null(Claude 를 못 씀)
+       AIHelp.lineImages(쪽 그림들, 엔진 models) -> 쪽 그림을 TAB 줄마다 자른 그림들(위 단 오선보 포함) */
+  const mkc = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  var AI7_KEY = 'cap7.aiRead.v1', AI7_UNITS = { 1: 1, 2: 1, 3: 1, 4: 1, 6: 1, 8: 1, 12: 1, 16: 1 };
+  function ai7Hash(c){
+    var W = 192, H = 32, t = mkc(W, H), x = t.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.drawImage(c, 0, 0, W, H);
+    var d = x.getImageData(0, 0, W, H).data, h1 = 0x811c9dc5, h2 = 0x1b873593;
+    for(var i = 0; i < d.length; i += 4){ var v = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10 >> 6; h1 = Math.imul(h1 ^ v, 16777619); h2 = Math.imul(h2 + v + (i >> 2), 0x85ebca6b) ^ (h2 >>> 13); }
+    return 'L' + c.width + 'x' + c.height + '-' + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+  }
+  function ai7Cache(){ try{ return JSON.parse(localStorage.getItem(AI7_KEY) || '{}') || {}; }catch(e){ return {}; } }
+  function ai7Remember(h, ans){ try{ var all = ai7Cache(); all[h] = { t: Date.now(), a: ans }; var ks = Object.keys(all); if(ks.length > 120){ ks.sort(function(p, q){ return all[p].t - all[q].t; }).slice(0, ks.length - 120).forEach(function(k){ delete all[k]; }); } localStorage.setItem(AI7_KEY, JSON.stringify(all)); }catch(e){} }
+  function ai7Prompt(nStr, first, bad){
+    return '악보 한 줄의 그림이에요. 위 단은 오선보(음 길이·쉼표·붙임줄이 여기 있어요), 아래 단은 TAB(가로줄 ' + nStr + '개, 숫자 = 프렛)예요. 위 단이 없으면 TAB 의 기둥·빔으로 길이를 읽으세요.\n' +
+      '이 줄의 모든 마디를 왼쪽부터 차례로, 음 하나도 빠뜨리지 말고 아래 형식으로 옮겨 주세요. 추측으로 채우지 말고 그림에 있는 그대로 읽으세요.\n\n' +
+      '형식 — 마디 하나 = 박들을 빈칸으로 띄운 글 한 줄. 박 하나 = 「음.길이」.\n' +
+      '· 음: 프렛.줄  (줄 번호는 TAB 맨 윗줄이 1, 아래로 2, 3, …)  예) 6.3 = 셋째 줄 6프렛\n' +
+      '· 화음(같은 박에 여러 음): (6.3 8.2)\n' +
+      '· 쉼표: r      · X 표(뮤트): x.줄  예) x.4\n' +
+      '· 붙임줄로 앞 음에서 이어진 음(새로 치지 않음. TAB 에 괄호 숫자 (6) 로 적혔거나 아무 숫자도 없고 오선보에 붙임줄만 있음): 앞에 ~ 를 붙임  예) ~6.3\n' +
+      '· 길이: 1=온음표 2=2분 4=4분 8=8분 16=16분, 점음표는 d, 겹점은 dd 를 뒤에  예) 6.3.2dd  r.8  x.4.16  (6.3 ~8.2).4\n' +
+      '· 주법은 음 뒤에 ! 와 글자: h=다음 음으로 해머온·풀오프(다른 숫자를 잇는 활), s=다음 음으로 슬라이드(sl.), u=위로 슬라이드 아웃(／), n=아래로 슬라이드 아웃(＼), t=스타카토 점  예) 1.4!s.8   6.2!h.16   ~6.3!n.8\n' +
+      '· 한 마디의 길이 합은 박자표와 꼭 같아야 해요(4/4 면 4분음표 4개 만큼). 합이 안 맞으면 오선보의 쉼표·점·붙임줄을 다시 세어 보세요.\n' +
+      '· 같은 숫자를 잇는 활 = 붙임줄(~), 다른 숫자를 잇는 활 = 해머온(h)·슬라이드(s). 줄 첫머리에서 왼쪽 밖으로 나간 활은 앞 줄에서 이어진 붙임줄이에요(그 음에 ~).\n' +
+      '· 괄호 숫자 (8) 의 괄호를 숫자 1 로 읽지 마세요.\n\n' +
+      (bad ? '아까 답에서 길이 합이 박자표와 안 맞은 마디: ' + bad + ' — 이 마디들을 특히 꼼꼼히 다시 세어 주세요.\n\n' : '') +
+      'JSON 으로만 답하세요: {"time":"4/4","flats":3,"sharps":0,"tempo":100,"bars":["6.3.2dd r.8","1.4!u.4 r.8 x.4.16 6.4.16 r.16 x.4.16 6.4.8 ~6.4.8 r.8"]}\n' +
+      'time·flats·sharps·tempo 는 이 줄에 박자표·조표·빠르기가 보일 때만 쓰고 안 보이면 null. ' + (first ? '' : '(조표는 줄마다 왼쪽 끝 음자리표 옆에 있어요.) ') + 'bars 는 이 줄의 마디 수만큼.';
+  }
+  /* 「6.3.4 r.8 (6.3 ~8.2).4」 → [{units, notes:[{s,f,dead,tie,fx}], dd}] . 못 읽으면 null */
+  function ai7ParseBar(str){
+    var out = [], toks = String(str || '').trim().match(/\([^)]*\)\.\S+|\S+/g) || [];
+    var note = function(t){ var m = /^(~?)(x|\d{1,2})\.(\d)(?:!([a-z]+))?$/i.exec(t); if(!m) return null; return { tie: !!m[1], dead: /x/i.test(m[2]), f: /x/i.test(m[2]) ? 0 : +m[2], s: +m[3], fx: (m[4] || '').toLowerCase() }; };
+    for(var i = 0; i < toks.length; i++){
+      var m = /^(.*)\.(16|1|2|4|8)(dd|d)?$/.exec(toks[i]); if(!m) return null;
+      var body = m[1], u = 16 / +m[2], dd = m[3] === 'dd'; if(m[3] === 'd') u *= 1.5; if(dd) u *= 1.75;
+      var notes = [];
+      if(/^r$/i.test(body)) notes = [];
+      else if(body.charAt(0) === '('){ var ps = body.slice(1, -1).trim().split(/\s+/); for(var k = 0; k < ps.length; k++){ var n = note(ps[k]); if(!n) return null; notes.push(n); } }
+      else { var n1 = note(body); if(!n1) return null; notes.push(n1); }
+      if(dd ? u !== 14 : !AI7_UNITS[u]) return null;
+      out.push({ units: u, notes: notes });
+    }
+    return out.length ? out : null;
+  }
+  function ai7Units(bar){ return bar.reduce(function(a, b){ return a + b.units; }, 0); }
+  function ai7Shrink(c){ var mx = 2000; if(c.width <= mx) return c; var k = mx / c.width, t = mkc(mx, Math.max(1, Math.round(c.height * k))), x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); x.drawImage(c, 0, 0, t.width, t.height); return t; }
+  /* 결과: 기타프로 자료(tab) 또는 null(Claude 를 못 씀 → 엔진 것 그대로) */
+  async function readTab(imgs, engTab, opt){
+    opt = opt || {}; var alive = opt.alive || function(){ return true; }, say = function(t, f){ if(opt.onStatus){ try{ opt.onStatus(t, f); }catch(e){} } }, rec = { tab: engTab }, buHint = 0;
+    try{ await init(); }catch(e){} if(!claudeLive()) return null;
+    var act = imgs || [], N = (rec.tab.tuning || []).length || 4, tuning = rec.tab.tuning, cache = ai7Cache();
+    var hs = imgs.map(ai7Hash), ans = new Array(act.length), done = 0, asked = 0;
+    /* 엔진이 읽은 마디를 줄마다 나눠 둠(Claude 답을 못 쓴 줄에 씀) */
+    var sys = rec.tab.systems || [], engOk = sys.length === act.length && sys.reduce(function(a, b){ return a + b; }, 0) === rec.tab.bars.length, engAt = 0, engLines = [];
+    if(engOk) sys.forEach(function(n){ engLines.push(rec.tab.bars.slice(engAt, engAt + n)); engAt += n; });
+    /* 엔진이 그 줄을 어떻게 읽었는지(길이:줄/프렛) — Claude 답과 나란히 기록해 두면 엔진을 가르칠 때 무엇을 틀렸는지 볼 수 있다 */
+    var engText = function(k){ return engOk ? engLines[k].map(function(b){ return (b.beats || []).map(function(bt){ return bt.units + ':' + ((bt.notes || []).map(function(n){ return n.string + '/' + (n.dead ? 'x' : n.fret) + (n.tieDest ? '~' : ''); }).join('+') || 'r'); }).join(' '); }) : null; };
+    var title7 = String(opt.title || '');
+    var one = async function(k){
+      if(cache[hs[k]] && cache[hs[k]].a){ ans[k] = cache[hs[k]].a; done++; return; }
+      /* 다른 기기에서 이미 읽은 줄이면 기록(db aiRead)에서 가져옴 — 다시 묻지 않음 */
+      { var d0 = null; try{ d0 = await docGet('aiRead/' + hs[k]); }catch(e){ d0 = null; } if(d0 && d0.a && Array.isArray(d0.a.bars)){ ans[k] = d0.a; ai7Remember(hs[k], d0.a); done++; return; } }
+      var a = null, bad = '';
+      for(var tryN = 0; tryN < 2; tryN++){
+        if(!alive()) return;
+        try{ a = await askImages(ai7Prompt(N, k === 0, bad), [ai7Shrink(imgs[k])], { modelTier: 'complex' }); asked++; }catch(e){ a = null; break; }
+        if(!a || !Array.isArray(a.bars)) { a = null; break; }
+        var bu = 16, tm = /^(\d{1,2})\/(2|4|8|16)$/.exec(String(a.time || '')); if(tm) bu = 16 * +tm[1] / +tm[2]; else if(buHint) bu = buHint;
+        var wrong = []; a.bars.forEach(function(b, i){ var p = ai7ParseBar(b); if(!p || ai7Units(p) !== bu) wrong.push(i + 1); });
+        if(!wrong.length) break; bad = wrong.join(', ') + '번째';
+      }
+      if(a){ if(k === 0){ var t0 = /^(\d{1,2})\/(2|4|8|16)$/.exec(String(a.time || '')); if(t0) buHint = 16 * +t0[1] / +t0[2]; } ans[k] = a; if(a.bars.length && a.bars.every(function(b){ return !!ai7ParseBar(b); })){ ai7Remember(hs[k], a); docSet('aiRead/' + hs[k], { v: 1, t: Date.now(), title: title7, line: k + 1, of: act.length, strings: N, a: a, engine: engText(k), engineVer: (root.TabScan && root.TabScan.engine) || '' }); } }   // 읽을 수 있는 답만 기억(못 읽은 답은 다음에 다시 물음)
+      done++; say('Claude 가 줄 그림을 읽는 중 ' + done + ' / ' + act.length + ' (박자·쉼표·이음표·괄호 숫자)', done / act.length);
+    };
+    buHint = 0;
+    say('Claude 가 줄 그림을 읽는 중 0 / ' + act.length, 0);
+    if(act.length) await one(0);                                   // 첫 줄에서 박자표를 먼저 안다
+    var next = 1, worker = async function(){ while(next < act.length && alive()){ var k = next++; await one(k); } };
+    await Promise.all([worker(), worker(), worker()]);
+    if(!alive()) return null;
+    var timeSig = null, acc = null, bpm = 0, bars = [], systems = [], last = {}, lost = 0, off = 0, aiLines = 0;
+    for(var k = 0; k < act.length; k++){
+      var a = ans[k], parsed = a && a.bars.map(ai7ParseBar);
+      if(!a || !parsed.length || parsed.some(function(p){ return !p; }) || parsed.some(function(p){ return p.some(function(bt){ return bt.notes.some(function(n){ return n.s < 1 || n.s > N; }); }); })){
+        if(!engOk) return null;                                    // 이 줄을 엔진 것으로 메울 수 없으면 전체를 엔진 것으로
+        engLines[k].forEach(function(b){ bars.push(b); }); systems.push(engLines[k].length); lost++; last = {}; continue;
+      }
+      aiLines++;
+      var tm = /^(\d{1,2})\/(2|4|8|16)$/.exec(String(a.time || '')); if(tm && !timeSig) timeSig = [+tm[1], +tm[2]];
+      if(acc == null){ if(+a.flats > 0 && +a.flats <= 7) acc = -(+a.flats); else if(+a.sharps > 0 && +a.sharps <= 7) acc = +a.sharps; }
+      if(!bpm && +a.tempo >= 30 && +a.tempo <= 300) bpm = Math.round(+a.tempo);
+      var bu = timeSig ? 16 * timeSig[0] / timeSig[1] : 16;
+      parsed.forEach(function(p){
+        if(ai7Units(p) !== bu) off++;
+        var beats = [], pend = [];                                 // pend: 바로 앞 박에서 h(해머온) 를 건 줄들
+        p.forEach(function(bt){
+          var mkBeat = function(units, cont){
+            var b = { units: units, notes: [] };
+            bt.notes.forEach(function(n){
+              var q = { string: N - n.s, fret: n.f, pitch: tuning[N - n.s] + n.f }, prev = last[q.string];
+              if(n.dead) q.dead = true;
+              if((n.tie || cont) && prev && !prev.dead){ q.fret = prev.fret; q.pitch = prev.pitch; q.tieDest = true; prev.tieOrigin = true; }
+              if(!cont){
+                if(pend.indexOf(q.string) >= 0 && !q.tieDest) q.hopoDest = true;
+                if(n.fx.indexOf('t') >= 0) q.staccato = true;
+              }
+              b.notes.push(q); last[q.string] = q;
+            });
+            return b;
+          };
+          var first;
+          if(bt.units === 14){ first = mkBeat(12, false); beats.push(first); beats.push(mkBeat(2, true)); }   // 겹점2분 = 점2분 + 붙임줄 8분 (기타프로 쓰기가 겹점을 모름)
+          else { first = mkBeat(bt.units, false); beats.push(first); }
+          var lastBeat = beats[beats.length - 1]; pend = [];
+          bt.notes.forEach(function(n, i){ var q = lastBeat.notes[i]; if(!q) return;
+            if(n.fx.indexOf('h') >= 0){ q.hopoOrigin = true; pend.push(q.string); }
+            if(n.fx.indexOf('s') >= 0) q.slide = 2; else if(n.fx.indexOf('u') >= 0) q.slide = 8; else if(n.fx.indexOf('n') >= 0) q.slide = 4; });
+          if(!bt.notes.length) Object.keys(last).forEach(function(s){ delete last[s]; });   // 쉼표 뒤에는 붙임줄이 이어지지 않음
+        });
+        bars.push({ beats: beats });
+      });
+      systems.push(parsed.length);
+    }
+    if(!aiLines) return null;
+    /* 가사·계이름·코드: 마디 수가 엔진과 같으면 같은 자리(마디 안에서 같은 시작 위치)의 것을 옮겨 둠 */
+    if(bars.length === rec.tab.bars.length) bars.forEach(function(b, i){ var e = rec.tab.bars[i]; if(!e || e === b || !e.beats) return; var at = {}, t = 0; e.beats.forEach(function(q){ at[t] = q; t += q.units; }); t = 0;
+      b.beats.forEach(function(q){ var s = at[t]; if(s){ if(s.lyric) q.lyric = s.lyric; if(s.solfa) q.solfa = s.solfa; if(s.chord) q.chord = s.chord; } t += q.units; }); });
+    var tab = Object.assign({}, rec.tab, { bars: bars, systems: systems, timeSig: timeSig || [4, 4], bpm: bpm || rec.tab.bpm || 90 });
+    if(acc != null) tab.key = { accidentals: acc, mode: 'major' };
+    tab.ai7 = { lines: act.length, aiLines: aiLines, engineLines: lost, offBars: off, asked: asked };
+    try{ record('ai-read', { title: title7, page: opt.from || '', lines: act.length, aiLines: aiLines, engineLines: lost, bars: bars.length, offBars: off, asked: asked, timeSig: tab.timeSig, key: acc }); }catch(e){}
+    return tab;
+  }
+
+  function lineImages(canvases, models) {
+    const out = [];
+    (models || []).forEach((m, i) => {
+      const c = canvases[i]; if (!c || !m || !m.staves) return;
+      const st = m.staves.slice().sort((a, b) => a.top - b.top);
+      st.forEach((s, k) => {
+        const g = s.gap || (s.bot - s.top) / 3 || 12, prev = st[k - 1];
+        const y0 = Math.max(0, Math.floor(prev ? prev.bot + (prev.gap || g) * 1.2 : s.top - g * 13)), y1 = Math.min(c.height, Math.ceil(s.bot + g * 4.5));
+        if (y1 - y0 < 8) return;
+        const t = mkc(c.width, y1 - y0), x = t.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); x.drawImage(c, 0, y0, c.width, y1 - y0, 0, 0, c.width, y1 - y0);
+        out.push(t);
+      });
+    });
+    return out;
   }
   /* 두 AI 의 답 합치기: 둘 다 답했으면 같은 값일 때만 sure */
   function merge(results, field) {
@@ -564,7 +747,7 @@
     return box;
   }
 
-  root.AIHelp = { hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { askJson, askImages, docGet, docSet, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

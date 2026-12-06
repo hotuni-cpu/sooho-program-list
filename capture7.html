@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-06 02:47">
+<meta name="sooho-upgrade" content="2026-12-06 22:37">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -17,7 +17,7 @@
   #bar{height:8px;background:#e4eaf3;border-radius:6px;overflow:hidden;margin-top:4px}
   #barIn{height:100%;width:0;background:var(--accent);transition:width .2s}
   #barIn.done{background:var(--ok)}
-  .wrap{max-width:980px;margin:0 auto;padding:14px 14px 60px}
+  .wrap{max-width:1500px;margin:0 auto;padding:14px 14px 60px}
   h1{font-size:24px;margin:10px 0 4px;text-wrap:balance}
   .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
   .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px}
@@ -52,7 +52,7 @@
   .sys button{flex:none;padding:6px 10px}
   .sys.off{opacity:.35}
   #pages{display:flex;flex-direction:column;gap:14px;align-items:center}
-  #pages canvas{width:100%;max-width:640px;height:auto;box-shadow:0 1px 5px rgba(0,0,0,.28);background:#fff;border:4px solid var(--accent);border-radius:4px}
+  #pages canvas{width:100%;max-width:none;height:auto;box-shadow:0 1px 5px rgba(0,0,0,.28);background:#fff;border:4px solid var(--accent);border-radius:4px}
   .save{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
   details summary{cursor:pointer;font-weight:700}
   .note{background:#fff8e1;border:1px solid #f0d98a;border-radius:8px;padding:8px 12px;font-size:14px;margin-top:8px}
@@ -114,7 +114,7 @@
           <label><input type="radio" name="stitch" value="auto" checked> 겹친 마디는 포개어 잇기</label>
           <label><input type="radio" name="stitch" value="off"> 포개지 않고 그대로 늘어놓기</label>
         </div></div>
-      <div class="row"><span class="l">한 줄</span>
+      <div class="row" hidden><span class="l">한 줄</span>
         <select id="perLine" aria-label="한 줄 마디 수"><option value="0" selected>자동 (영상 화면 폭만큼)</option><option value="2">2마디</option><option value="3">3마디</option><option value="4">4마디</option><option value="5">5마디</option><option value="6">6마디</option></select>
         <span class="muted">이은 악보를 A4용 줄로 나눌 때의 마디 수</span></div>
     </details>
@@ -124,14 +124,34 @@
       <div class="row" style="margin-top:0"><span class="muted">잡고 끌기 · 휠 · 스크롤 막대로 좌우 이동</span><button id="longHome" type="button">⏮ 처음</button><button id="longEnd" type="button">끝 ⏭</button><button id="longPdf" type="button">📄 가로로 긴 PDF 받기</button></div>
       <div id="longBox" tabindex="0" aria-label="길게 이어진 악보" style="overflow-x:scroll;overflow-y:hidden;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:flex-start;cursor:grab;touch-action:pan-x;user-select:none;scrollbar-width:auto"></div>
       <div id="longMsg" class="muted" role="status" style="margin-top:6px"></div>
-      <h3>줄로 나눈 악보 <span class="muted" id="lineCount2" style="font-weight:400"></span></h3>
     </div>
-    <div id="lineList" style="display:flex;flex-direction:column;gap:8px"></div>
-    <details id="lineMoreBox" hidden><summary id="lineMoreSum">자세히 보기</summary><div id="lineMore" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
   </div>
 
   <div class="card">
-    <h2><span class="stepno">4</span> 악보 완성</h2>
+    <h2><span class="stepno">4</span> 악보 줄 나누기 <span class="muted" id="lineCount2" style="font-weight:400"></span></h2>
+    <div class="row"><span class="l">한 줄에</span>
+      <div class="seg" role="radiogroup" aria-label="한 줄 마디 수">
+        <label><input type="radio" name="bars" value="4" checked> 4마디</label>
+        <label><input type="radio" name="bars" value="6"> 6마디</label>
+        <label><input type="radio" name="bars" value="raw"> 캡처한 그대로</label>
+      </div></div>
+    <div class="row"><button id="engrBtn" class="main" type="button" disabled>악보 줄 나누기</button><span class="muted" id="engrInfo">길게 이은 악보를 마디선에서 잘라 악보 줄로 만듭니다. 3번을 먼저 끝내야 누를 수 있습니다.</span></div>
+    <details class="more"><summary>줄 나누기 설정</summary>
+      <div class="row"><label><input type="checkbox" id="brkDouble" checked> 겹세로줄(구간이 바뀌는 곳)에서 줄 바꾸기</label></div>
+      <div class="row"><label><input type="checkbox" id="hdrEach" checked> 줄마다 맨 앞에 음자리표·조표·TAB 넣기</label></div>
+      <div class="row"><label><input type="checkbox" id="justify" checked> 줄 길이 맞추기 (음표 사이 빈 곳만 늘리거나 줄임)</label></div>
+    </details>
+    <div id="lineList" style="display:flex;flex-direction:column;gap:10px;margin-top:8px"></div>
+    <details id="lineMoreBox" hidden><summary id="lineMoreSum">자세히 보기</summary>
+      <div class="muted" id="engrPrevInfo" style="margin:6px 0"></div>
+      <div id="engrPrev" tabindex="0" aria-label="악보 미리보기" style="max-height:78vh;overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#e9edf3;padding:10px;display:flex;flex-direction:column;gap:12px"></div>
+      <div id="lineMore" hidden></div>
+    </details>
+    <span id="engrPrevWrap" hidden></span>
+  </div>
+
+  <div class="card">
+    <h2><span class="stepno">5</span> 악보 완성</h2>
     <div class="row"><span class="l">제목</span><input type="text" id="title" placeholder="곡 제목" aria-label="제목"><label class="ck"><input type="checkbox" id="showTitle" checked> 악보에 적기</label></div>
     <div class="row"><span class="l">가수</span><input type="text" id="artist" placeholder="가수 이름" aria-label="가수"><label class="ck"><input type="checkbox" id="showArtist" checked> 악보에 적기</label><button id="swapTA" type="button">↔ 제목·가수 바꾸기</button></div>
     <details class="more"><summary>가사·계이름·글씨 설정</summary>
@@ -152,11 +172,16 @@
       <div class="muted">「인공지능」은 1번 프로그램과 같은 공용 악보 인식 엔진을 씁니다. 읽기는 아래 단추를 눌렀을 때만 합니다.</div>
     </details>
     <div id="readBox" class="note" hidden>가사·계이름 「인공지능」은 아직 이 악보를 읽지 않았습니다(지금은 캡처 그대로). <button id="readBtn" type="button">🔎 인공지능으로 읽기 시작</button></div>
-    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">이어 붙인 악보를 A4 쪽으로 만듭니다. 3번을 먼저 끝내야 누를 수 있습니다.</span></div>
+    <div class="row"><span class="l">그리는 방법</span>
+      <div class="seg" role="radiogroup" aria-label="악보 그리는 방법">
+        <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
+        <label><input type="radio" name="draw" value="new"> 새로 그리기</label>
+      </div><span class="muted">새로 그리기 = 읽은 타브 숫자·박자로 오선보와 타브를 처음부터 다시 그립니다(잘못 읽은 곳은 틀리게 나올 수 있어요).</span></div>
+    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">줄로 나눈 악보를 A4 쪽으로 만듭니다. 4번을 먼저 끝내야 누를 수 있습니다.</span></div>
   </div>
 
   <div class="card">
-    <h2><span class="stepno">5</span> 저장</h2>
+    <h2><span class="stepno">6</span> 저장</h2>
     <div class="save" style="margin-top:0">
       <button id="pdf" type="button" disabled>📄 PDF 받기</button>
       <button id="gp" type="button" disabled>🎸 기타프로 파일 받기</button>
@@ -166,11 +191,12 @@
   </div>
 </div>
 
-<script src="resume.js?v=1"></script>
-<script src="capture7-core.js?v=7.7.0"></script>
-<script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=58"></script>
-<script src="aihelp.js?v=5"></script>
+<script src="resume.js?v=3"></script>
+<script src="capture7-core.js?v=7.9.0"></script>
+<script src="tabgp.js?v=18"></script>
+<script src="notebeat.js?v=1.3.0"></script>
+<script src="tabscan.js?v=67"></script>
+<script src="aihelp.js?v=9"></script>
 <script>
 (function(){
 'use strict';
@@ -194,7 +220,7 @@ function mk(w, h){ var c = document.createElement('canvas'); c.width = w; c.heig
 function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return c; }
 
 /* ───── 옵션 기억 (이 기기) ───── */
-var OPT_IDS = ['showTitle','showArtist','clean','diagOn'], OPT_SEL = ['gapSel','perLine'], OPT_RADIO = ['lyric','solfa','mode','stitch'];
+var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify'], OPT_SEL = ['gapSel'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
 function saveOpts(){ saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 loadOpts();
@@ -389,10 +415,10 @@ function renderSysList(){
 
 /* 단계: ① 캡처 → ② 이어 붙이기 → ③ 완성. 앞 단계를 다시 하면 뒤 단계 결과는 지운다 (저절로 다시 하지 않음) */
 function clearAfterCapture(msg){
-  S.lines = null; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; S.choose = {}; S.checkMsg = ''; $('checkBox').hidden = true; clearFinished();
+  S.lines = null; S.rawLines = null; S.strips = null; S.engraved = false; $('engrBtn').disabled = true; $('lineCount2').textContent = ''; $('engrPrev').innerHTML = ''; $('lineMoreBox').hidden = true; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; S.choose = {}; S.checkMsg = ''; $('checkBox').hidden = true; clearFinished();
   $('lineList').innerHTML = ''; $('lineMore').innerHTML = ''; $('lineMoreBox').hidden = true; $('longWrap').hidden = true; $('longBox').innerHTML = ''; $('lineCount').textContent = '';
   $('stitchCard').hidden = !S.systems.length; $('stitchBtn').disabled = !S.systems.length; $('finishBtn').disabled = true;
-  $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 잇고, 마디선에서 다시 줄로 나눕니다.';
+  $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
 }
 function clearFinished(){ S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
 /* ───── 4.5 악보 이어 붙이기: 캡처한 그림(켜 둔 것)들을 겹친 만큼 포개어 잇고 마디선에서 다시 줄로 ───── */
@@ -405,10 +431,10 @@ function doStitch(){
     var r = Cap7.stitch(frames, { perLine: +$('perLine').value || 0, choose: S.choose || {} }); parts = r.strips;
     S.lines = r.lines.map(function(f){ return f._c && !f.stitched ? { src: f._c.src, clean: f._c.clean, g: f._c.g, flow: f._c.flow, from: f._c } : { src: frameToCanvas(f), g: f.g || 0, flow: !!f.flow, stitched: !!f.stitched }; });
     S.stitchInfo = r;
-    info = r.joins ? '캡처한 그림 ' + act.length + '장 가운데 ' + r.joins + '곳이 겹쳐 있어 이어 붙였습니다 → ' + S.lines.length + '줄.' : '겹치는 곳이 없어 캡처한 그대로 씁니다 (' + S.lines.length + '줄).';
+    info = r.joins ? '캡처한 그림 ' + act.length + '장 가운데 ' + r.joins + '곳이 겹쳐 있어 한 줄로 길게 이어 붙였습니다.' : '겹치는 곳이 없어 캡처한 그대로 씁니다 (' + S.lines.length + '줄).';
   }
   $('checkBox').hidden = !S.checkMsg; $('checkBox').textContent = S.checkMsg || '';
-  $('stitchInfo').textContent = info + ' 화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 잇고, 마디선에서 다시 줄로 나눕니다.';
+  $('stitchInfo').textContent = info + ' 화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
   /* 길게 이어진 악보: 가로로 한 줄 (그림 한 장이 너무 길면 3만 화소씩 나눠 나란히 둠) */
   S.longs = [];
   if(parts.length){
@@ -417,16 +443,51 @@ function doStitch(){
     var lb = $('longBox'); lb.innerHTML = ''; S.longs.forEach(function(c){ var v = mk(c.width, c.height); v.getContext('2d').drawImage(c, 0, 0); v.style.cssText = 'flex:none;height:' + Math.min(c.height, 340) + 'px;width:auto;display:block'; lb.appendChild(v); });
     $('longWrap').hidden = false; $('longInfo').textContent = '(가로 ' + lf.w.toLocaleString('ko-KR') + ' × 세로 ' + lf.h + ' 화소)'; $('longMsg').textContent = '';
   }
-  S.stitched = true; $('finishBtn').disabled = false; $('lineCount2').textContent = '(' + S.lines.length + '줄)';
-  var box = $('lineList'), more = $('lineMore'); box.innerHTML = ''; more.innerHTML = '';
-  S.lines.forEach(function(l, i){
-    var row = document.createElement('div'); row.className = 'sys';
-    var no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
-    var c = mk(l.src.width, l.src.height); c.getContext('2d').drawImage(l.src, 0, 0);
-    row.appendChild(no); row.appendChild(c); (i < 2 ? box : more).appendChild(row);
-  });
-  $('stitchCard').hidden = !S.systems.length; $('lineCount').textContent = '(' + S.lines.length + '줄)';
-  $('lineMoreBox').hidden = S.lines.length <= 2; $('lineMoreSum').textContent = '자세히 보기 (나머지 ' + Math.max(0, S.lines.length - 2) + '줄)';
+  /* 줄 나누기는 4번 단추에서 */
+  S.rawLines = S.lines; S.strips = parts; S.lines = null; S.engraved = false; S.stitched = true;
+  $('finishBtn').disabled = true; $('engrBtn').disabled = false; renderLines(); $('engrPrev').innerHTML = '';
+  $('engrInfo').textContent = '길게 이은 악보를 마디선에서 잘라 악보 줄로 만듭니다.';
+  $('stitchCard').hidden = !S.systems.length; $('lineCount').textContent = '';
+}
+function renderLines(){
+  var box = $('lineList'), L = S.lines || []; box.innerHTML = '';
+  /* 처음 두 줄만 크게(화면 폭), 나머지는 「자세히 보기」의 미리보기에서 세로로 넘겨 봄 */
+  L.slice(0, 2).forEach(function(l){ var c = mk(l.src.width, l.src.height); c.getContext('2d').drawImage(l.src, 0, 0); c.style.cssText = 'width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px'; box.appendChild(c); });
+  $('lineCount2').textContent = L.length ? '(' + L.length + '줄)' : '';
+  $('lineMoreBox').hidden = L.length <= 0; if(!L.length){ $('engrPrev').innerHTML = ''; }
+}
+/* ── 4단계: 악보 줄 나누기 (2026-12-06 수호: 「이어 붙인 악보를 4마디 혹은 6마디로 악보법에 맞게 잘 그려야 해, 그 단계를 만들자」) */
+async function runEngrave(quiet){
+  if(!S.stitched || !S.rawLines || S.busy) return;
+  $('engrBtn').disabled = true; setSt('악보를 줄로 나누는 중…', 60); await new Promise(function(r){ setTimeout(r, 40); });
+  try{
+    var mode = radio('bars'), info = '';
+    clearFinished(); if(!quiet){ S.rec = null; S.recKey = ''; }
+    if(mode === 'raw' || !S.strips || !S.strips.length){
+      /* 캡처한 그대로여도 보표 줄은 진하게, 마디선은 진한 한 줄로 다듬는다 */
+      S.lines = S.rawLines.map(function(l){ try{ var f = Cap7.tidyLine(canvasToFrame(l.src), {}); return { src: frameToCanvas(f), rsrc: l.src, g: l.g, flow: l.flow, stitched: l.stitched, from: l.from }; }catch(e){ return l; } });
+      info = '캡처한(이어 붙인) 줄 그대로 씁니다 — ' + S.lines.length + '줄 (보표 줄·마디선만 진하게 다듬음).'; }
+    else {
+      var keyEnd = 0; try{ if(window.NoteBeat){ var nb = NoteBeat.read(S.strips[0]); if(nb.head) keyEnd = nb.head.keyEnd; } }catch(e){ keyEnd = 0; }
+      var r = Cap7.engrave(S.strips, { perLine: +mode || 4, breakAtDouble: $('brkDouble').checked, header: $('hdrEach').checked, justify: $('justify').checked, keyEnd: keyEnd, tidy: false });
+      /* rsrc = 다듬기 전 그림(악보를 읽을 때는 이것으로 — 다듬고 키운 그림은 사람이 보기 좋게 만든 것) */
+      S.lines = r.lines.map(function(f){ var raw = frameToCanvas(f), t = f; try{ t = Cap7.tidyLine({ w: f.w, h: f.h, data: new Uint8ClampedArray(f.data), g: f.g }, { leftEdge: true }); }catch(e){ t = f; } return { src: frameToCanvas(t), rsrc: raw, g: f.g || 0, flow: false, stitched: true }; });
+      info = r.info.measures + '마디를 한 줄에 ' + (+mode || 4) + '마디씩 ' + r.info.lines + '줄로 나눴습니다' + (r.info.doubleBreaks ? ' · 구간이 바뀌는 곳에서 줄 바꿈 ' + r.info.doubleBreaks + '번' : '') +
+        (r.info.headers ? ' · 줄 앞에 음자리표·TAB 넣음' : ($('hdrEach').checked ? ' · 음자리표를 찾지 못해 줄 앞머리는 넣지 않음' : '')) + (r.info.justified ? ' · 줄 길이 맞춤 ' + r.info.justified + '줄' : '') + '.';
+    }
+    /* 읽기용 그림(rsrc)은 원래 크기 그대로(인식 엔진은 원래 크기에서 가장 잘 읽음). 보이는 그림은 2배(rk) — 읽은 자리는 그릴 때 rk 를 곱해 맞춘다 */
+    S.lines = S.lines.map(function(l){ try{ return Object.assign({}, l, { src: enhanceLine(l.src), rsrc: l.rsrc || l.src, rk: 2, g: (l.g || 0) * 2, clean: null, hi: true }); }catch(e){ return l; } });
+    S.engraved = true; $('finishBtn').disabled = false; renderLines(); $('engrInfo').textContent = info;
+    /* 미리보기 (2026-12-06 수호: 「미리보기는 확대한 상태로 세로로 스크롤해서 볼 수 있게, 2줄 이상은 자세히 보기로」): A4 쪽을 화면 폭으로 크게, 상자 안에서 위아래로 넘겨 봄 */
+    try{
+      var pv = layout({ showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: 'cap', solfa: 'off', clean: $('clean').checked, gap: +$('gapSel').value || 1 }), pb = $('engrPrev'); pb.innerHTML = '';
+      pv.forEach(function(c){ c.style.cssText = 'width:100%;height:auto;display:block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18)'; pb.appendChild(c); });
+      $('engrPrevInfo').textContent = '전체 ' + S.lines.length + '줄 · A4 ' + pv.length + '쪽 (캡처한 그림 기준) — 상자 안에서 위아래로 넘겨 보세요.';
+      $('lineMoreSum').textContent = '자세히 보기 (전체 ' + S.lines.length + '줄 · A4 ' + pv.length + '쪽 미리보기)';
+    }catch(e){ console.error(e); }
+    setSt('줄 나누기 끝: ' + S.lines.length + '줄. 확인한 뒤 5번의 [악보 완성하기]를 누르세요.', 100, true);
+  }catch(err){ console.error(err); setSt('줄 나누기 오류: ' + (err && err.message || err), 0); }
+  $('engrBtn').disabled = false; if(!quiet) saveLast();
 }
 
 /* ───── 줄 그림 다듬기 ───── */
@@ -473,9 +534,10 @@ function finishSystem(s, i, o){
   var needLy = o.lyric !== 'cap' && m, needSf = o.solfa === 'ai' && marks.length;
   if(!needLy && !needSf) return base;
   var extra = 0;
-  if(needSf) marks.forEach(function(k){ extra = Math.max(extra, Math.ceil(k.y + k.size * 0.8 - base.height)); });
+  var RK = s.rk || 1;                                              // 읽은 자리(원래 크기) → 보이는 그림(RK 배)
+  if(needSf) marks.forEach(function(k){ extra = Math.max(extra, Math.ceil((k.y + k.size * 0.8) * RK - base.height)); });
   var c = mk(base.width, base.height + Math.max(0, extra)), x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(base, 0, 0);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(base, 0, 0); x.scale(RK, RK);
   if(needLy){
     /* 같은 가사 줄의 상자들은 위아래 범위를 하나로 맞춘다 (글자 일부만 잡힌 상자도 깨끗이 지우고, 새로 적는 글씨 크기도 같게) */
     var lbs = lyricBoxes(m), rows = [];
@@ -485,13 +547,13 @@ function finishSystem(s, i, o){
     });
     rows.forEach(function(r){
       var h = r.bot - r.top + 1, cy = (r.top + r.bot) / 2 + 1;
-      var jobs = r.list.map(function(t){ var bb = [t.box[0] - 2, r.top, t.box[2] + 2, r.bot]; return { t: t, bb: bb, cx: glyphCenters(x, bb), tk: tokens(t.value) }; });
+      var jobs = r.list.map(function(t){ var bb = [t.box[0] - 2, r.top, t.box[2] + 2, r.bot]; return { t: t, bb: bb, cx: glyphCenters(x, bb.map(function(v){ return v * RK; })).map(function(v){ return v / RK; }), tk: tokens(t.value) }; });
       jobs.forEach(function(j){
         if(o.lyric === 'ai' && !j.tk.length) return;                 // 못 읽은 가사는 캡처 그대로 둠
         x.fillStyle = '#fff'; x.fillRect(j.bb[0] - 2, r.top - 3, j.bb[2] - j.bb[0] + 5, h + 6);
       });
       if(o.lyric !== 'ai') return;
-      x.fillStyle = '#111'; x.textBaseline = 'middle'; x.font = '600 ' + Math.round(Math.min(h * 1.0, (s.g || h) * 1.9)) + 'px ' + FONT;
+      x.fillStyle = '#111'; x.textBaseline = 'middle'; x.font = '600 ' + Math.round(Math.min(h * 1.0, ((s.g || h * RK) / RK) * 1.9)) + 'px ' + FONT;
       jobs.forEach(function(j){
         if(!j.tk.length) return;
         if(j.cx.length === j.tk.length){ x.textAlign = 'center'; j.tk.forEach(function(w, k){ x.fillText(w, j.cx[k], cy); }); }
@@ -514,7 +576,8 @@ async function ensureRec(){
 }
 async function readScore(act, key){
   if(!window.TabScan) throw new Error('인식 엔진(tabscan.js)을 불러오지 못했어요');
-  var list = act.map(function(s){ var b = s.clean || (s.clean = cleanCanvas(s.src)), c = mk(b.width, b.height); c.getContext('2d').drawImage(b, 0, 0); return c; });
+  /* 읽을 때는 캡처한 그림 그대로(깨끗하게 만든 그림은 옅은 보표 줄이 더 옅어져 줄을 못 찾을 수 있음) */
+  var list = act.map(function(s){ var b = s.rsrc || s.src, c = mk(b.width, b.height); c.getContext('2d').drawImage(b, 0, 0); return c; });
   var r = await TabScan.recognize(list, { title: $('title').value.trim(), artist: $('artist').value.trim(), solfa: true, chords: true, lyrics: true, archive: false,
     onProgress: function(i, n){ setSt('악보를 읽는 중 (공용 인식 엔진) ' + i + ' / ' + n, 82 + 12 * i / n); }, onStatus: function(t){ setSt(t, 90); } });
   var marks = []; try{ marks = TabScan.solfaMarks(r.tab, r.models.length); }catch(e){ marks = []; }
@@ -525,6 +588,16 @@ async function readScore(act, key){
 }
 
 /* ───── A4 쪽 만들기 ───── */
+/* 쪽 그림 해상도 (2026-12-06 수호: 「화질이 너무 구린 것 같아, 타브도 연하고」): A4 를 가로 3308 화소(400dpi 쯤)로 — 줄 그림을 줄여 넣지 않게 */
+var PAGE_SC = 2;
+/* 줄 그림 또렷하게: 2배로 부드럽게 키운 뒤, 회색 번짐을 검정/흰색 쪽으로 당긴다 → 가는 타브 숫자·옅은 획이 진해지고 가장자리가 선명해짐. 색 있는 화소는 그대로 */
+function enhanceLine(src){
+  var c = mk(src.width * 2, src.height * 2), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+  var im = x.getImageData(0, 0, c.width, c.height), d = im.data, lut = new Uint8ClampedArray(256), i, LO = 70, HI = 236;
+  for(i = 0; i < 256; i++){ var t = (i - LO) / (HI - LO); t = t < 0 ? 0 : t > 1 ? 1 : t; lut[i] = Math.round(255 * Math.pow(t, 1.8)); }   // 옅은 회색(마디 번호·가는 기둥)은 지우지 않고 더 진하게
+  for(i = 0; i < d.length; i += 4){ var r = d[i], g = d[i+1], b = d[i+2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if(mx - mn < 46){ var l = lut[(r * 77 + g * 150 + b * 29) >> 8]; d[i] = d[i+1] = d[i+2] = l; } }
+  x.putImageData(im, 0, 0); return c;
+}
 function layout(o){
   var PW = 1654, PH = 2339, MX = 96, MY = 100, usable = PW - 2 * MX;
   var act = S.lines || [], imgs = act.map(function(s, i){ return finishSystem(s, i, o); });
@@ -533,7 +606,7 @@ function layout(o){
   var gap = Math.round(g * 2.2 * o.gap), pages = [], cur = null, y = 0;
   var title = o.showTitle ? $('title').value.trim() : '', artist = o.showArtist ? $('artist').value.trim() : '';
   function newPage(){
-    var c = mk(PW, PH), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH); x.imageSmoothingQuality = 'high';
+    var c = mk(PW * PAGE_SC, PH * PAGE_SC), x = c.getContext('2d'); x.scale(PAGE_SC, PAGE_SC); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
     cur = { c: c, x: x, items: [], top: MY }; y = MY;
     if(!pages.length){
       x.fillStyle = '#111'; x.textBaseline = 'top';
@@ -565,11 +638,84 @@ function layout(o){
 var rebuildN = 0;
 /* allowRead: 공용 인식 엔진(가사·계이름 읽기)을 돌려도 되는가 — 사용자가 직접 시킨 때만(악보 만들기·가사/계이름 옵션 바꿈·[읽기] 단추).
    다시 열었을 때나 다른 칸을 바꿨을 때는 저절로 읽지 않는다: 읽어 둔 것이 있으면 그것을 쓰고, 없으면 캡처 그대로 보여 주고 단추로 묻는다. */
+/* 읽은 악보(기타프로 자료)를 alphaTab(1번 뷰어와 같은 그리기 엔진)으로 그려 A4 쪽 그림으로 만든다 */
+var AT_CDN = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/';
+/* 2026-12-06 수호 「이음표랑 타브 괄호가 잘 인식이 안되네」: alphaTab 은 오선+타브 2단이면 타브 단의 붙임줄을 감추고, 붙임줄 뒤 음의 숫자는 마디 첫 박에만 (숫자) 로 쓴다.
+   → 같은 판(1.8.4)을 두 군데 고친 alphatab-sooho.js 를 프로그램과 함께 두고 먼저 쓴다(타브에도 붙임줄, 이어진 음은 어디서든 (숫자)). 못 불러오면 예전처럼 CDN 판으로 그린다. */
+var AT_LOCAL = 'alphatab-sooho.js?v=1', AT_FONT = AT_CDN + 'font/';
+function loadAT(){
+  if(window.alphaTab) return Promise.resolve();
+  var add = function(src){ return new Promise(function(res, rej){ var sc = document.createElement('script'); sc.src = src; sc.onload = function(){ window.alphaTab ? res() : rej(new Error('alphaTab')); }; sc.onerror = function(){ sc.remove(); rej(new Error(src)); }; document.head.appendChild(sc); }); };
+  return add(AT_LOCAL).then(function(){ AT_FONT = 'atfont/'; }, function(){ return add(AT_CDN + 'alphaTab.min.js'); })
+    .catch(function(){ throw new Error('악보 그리기 엔진을 불러오지 못했어요 — 인터넷 연결을 확인해 주세요'); });
+}
+async function drawNew(bytes, per){
+  await loadAT();
+  var AT = window.alphaTab, SC = PAGE_SC, PW = 1654 * SC, PH = 2339 * SC, MX = 44 * SC /* 2026-12-06 수호 「최대한 넓게 그려줘」: 좌우 여백 96 → 44 */, MY = 100 * SC, usable = PW - 2 * MX;
+  var host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-99999px;top:0;width:' + usable + 'px;background:#fff'; document.body.appendChild(host);
+  try{
+    var st = new AT.Settings();
+    st.core.engine = 'html5'; st.core.fontDirectory = AT_FONT; st.core.useWorkers = false; st.core.enableLazyLoading = false;
+    try{ st.player.playerMode = AT.PlayerMode ? AT.PlayerMode.Disabled : 0; st.player.enablePlayer = false; }catch(e){}
+    try{ st.notation.elements.set(AT.NotationElement.GuitarTuning, false); st.notation.elements.set(AT.NotationElement.TrackNames, false); }catch(e){}
+    st.display.layoutMode = AT.LayoutMode.Page; st.display.barsPerRow = per; st.display.scale = 1.25 * SC; st.display.staveProfile = AT.StaveProfile.ScoreTab;
+    try{ st.display.padding = [0, 0, 0, 0]; }catch(e){}
+    var api = new AT.AlphaTabApi(host, st);
+    await new Promise(function(res, rej){
+      var to = setTimeout(function(){ rej(new Error('악보 그리기가 너무 오래 걸려 멈췄어요')); }, 90000);
+      (api.postRenderFinished || api.renderFinished).on(function(){ clearTimeout(to); setTimeout(res, 150); });
+      api.error.on(function(e){ clearTimeout(to); rej(new Error('악보를 그리지 못했어요: ' + (e && e.message || e))); });
+      /* 그리기 전에 손보기: 플랫 조표인데 음마다 ♯ 이 붙던 것(파일에 음이름이 샵으로 적혀 있음) → 조표대로, X(뮤트)에는 임시표 없음 */
+      var score = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, st), NA = AT.model.NoteAccidentalMode;
+      score.tracks.forEach(function(t){ t.staves.forEach(function(sv){ sv.bars.forEach(function(b){ b.voices.forEach(function(v){ v.beats.forEach(function(bt){ bt.notes.forEach(function(n){ n.accidentalMode = n.isDead ? NA.ForceNone : NA.Default; }); }); }); }); }); });
+      api.renderScore(score, [0]);
+    });
+    /* alphaTab 이 줄마다 만든 조각 그림을 차례로 A4 쪽에 옮긴다 */
+    var hr = host.getBoundingClientRect(), parts = [];
+    Array.prototype.forEach.call(host.querySelectorAll('canvas'), function(c){ if(!c.width || !c.height) return; var r = c.getBoundingClientRect(); parts.push({ c: c, x: r.left - hr.left, y: r.top - hr.top, w: r.width, h: r.height }); });
+    parts.sort(function(a, b){ return a.y - b.y || a.x - b.x; });
+    if(!parts.length) throw new Error('그려진 악보가 없어요');
+    var rows = []; parts.forEach(function(p){ var last = rows[rows.length - 1]; if(last && Math.abs(last.y - p.y) < 2) { last.items.push(p); last.h = Math.max(last.h, p.h); } else rows.push({ y: p.y, h: p.h, items: [p] }); });
+    var pages = [], cur = null, y = 0, x2;
+    var newPage = function(){ var c = mk(PW, PH); x2 = c.getContext('2d'); x2.fillStyle = '#fff'; x2.fillRect(0, 0, PW, PH); x2.imageSmoothingQuality = 'high'; cur = c; pages.push(c); y = MY; };
+    rows.forEach(function(r){ if(!cur || y + r.h > PH - MY) newPage(); r.items.forEach(function(p){ x2.drawImage(p.c, MX + p.x, y, p.w, p.h); }); y += r.h; });
+    pages.forEach(function(c, i){ var g = c.getContext('2d'); g.fillStyle = '#888'; g.font = (24 * SC) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText((i + 1) + ' / ' + pages.length, PW / 2, PH - 44 * SC); });
+    try{ api.destroy(); }catch(e){}
+    return pages;
+  } finally { host.remove(); }
+}
+/* ───── Claude 가 줄 그림을 직접 읽기 (2026-12-06) — 읽는 일은 공용 AI 도우미(aihelp.js AIHelp.readTab)가 한다. 1번 뷰어와 같은 코드·같은 기록(db aiRead)을 쓴다 ───── */
+async function ai7ReadTab(rec, alive){
+  var H = window.AIHelp; if(!H || !H.readTab) return null;
+  return H.readTab((S.lines || []).map(function(s){ return s.rsrc || s.src; }), rec.tab, { title: $('title').value.trim(), from: 'capture7', alive: alive,
+    onStatus: function(t, f){ setSt(t, 72 + 16 * (f || 0)); } });
+}
 async function rebuild(allowRead){
   if(!S.systems.length) return;
   if(!S.lines || !S.lines.length) return;
   if(S.pendingRi){ S.pendingRi.forEach(function(v, k){ if(S.lines[k]) S.lines[k].ri = v; }); S.pendingRi = null; }
   var my = ++rebuildN, o = { showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: radio('lyric'), solfa: radio('solfa'), clean: $('clean').checked, gap: +$('gapSel').value || 1 };
+  if(radio('draw') === 'new'){
+    /* 새로 그리기 (2026-12-06 수호: 「처음부터 다시 그려야지」 → 악보 전체를 읽은 내용으로 새로 그림) */
+    if(!(S.rec && S.rec.tab) && !allowRead){ clearFinished(); setSt('「새로 그리기」는 5번의 [악보 완성하기]를 누르면 시작합니다.', 0); return; }
+    try{
+      if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }
+      setSt('악보를 읽는 중 (공용 인식 엔진)…', 70); var rec = await ensureRec(); if(my !== rebuildN) return;
+      /* Claude 가 줄 그림을 직접 읽은 것이 있으면 그것으로 그린다(박자·쉼표·이음표·괄호 숫자). 없으면 엔진이 읽은 것 */
+      if(!(S.aiTab && S.aiTab.key === S.recKey)){ var aiT = null; try{ aiT = await ai7ReadTab(rec, function(){ return my === rebuildN; }); }catch(err7){ console.error(err7); aiT = null; } if(my !== rebuildN) return; S.aiTab = aiT ? { key: S.recKey, tab: aiT } : null; }
+      var base = S.aiTab ? S.aiTab.tab : rec.tab, ai7 = base.ai7;
+      rec.tab.title = base.title = o.showTitle ? ($('title').value.trim() || '') : ''; rec.tab.artist = base.artist = o.showArtist ? $('artist').value.trim() : '';
+      /* 계이름·가사는 고른 대로만 (새로 그릴 때는 「인공지능」을 골랐을 때만 넣음) */
+      var tab2 = Object.assign({}, base, { bars: base.bars.map(function(b){ return Object.assign({}, b, { beats: b.beats.map(function(bt){ var q = Object.assign({}, bt); if(o.solfa !== 'ai') delete q.solfa; if(o.lyric !== 'ai') delete q.lyric; return q; }) }); }) });
+      var bytes = TabGP.writeGp(tab2, { tabber: '유튜브 악보 캡처 7', keepX: true });
+      setSt('악보를 새로 그리는 중…', 90);
+      S.pages = await drawNew(bytes, +radio('bars') || 4); if(my !== rebuildN) return;
+      var bx = $('pages'); bx.innerHTML = ''; S.pages.forEach(function(c){ bx.appendChild(c); });
+      $('readBox').hidden = true; $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = false; S.finished = true;
+      setSt('다 됐어요 (새로 그림): ' + S.pages.length + '쪽 · ' + (ai7 ? 'Claude 가 ' + ai7.aiLines + '줄을 읽음' + (ai7.engineLines ? ', ' + ai7.engineLines + '줄은 엔진이 읽은 대로' : '') + (ai7.offBars ? ' · 박자가 안 맞는 마디 ' + ai7.offBars + '개(확인해 주세요)' : '') : 'Claude 를 쓰지 못해 엔진이 읽은 대로 · ' + (TabScan.summary ? TabScan.summary(rec.report) : '')), 100, true);
+    }catch(err){ console.error(err); clearFinished(); setSt('새로 그리기 실패: ' + (err && err.message || err), 0); }
+    return;
+  }
   var note = '';
   var wantAI = o.lyric !== 'cap' || o.solfa === 'ai', needRead = false;
   if(wantAI){
@@ -593,6 +739,7 @@ async function rebuild(allowRead){
   setSt('다 됐어요: 악보 ' + n + '줄 · ' + S.pages.length + '쪽' + extra + note + (needRead ? ' · 가사·계이름은 아직 읽지 않음(캡처 그대로)' : ''), 100, true);
 }
 ['showTitle','showArtist','clean','gapSel'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(); }); });
+Array.prototype.forEach.call(document.querySelectorAll('input[name="draw"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished){ clearFinished(); setSt('그리는 방법을 바꿨어요. 5번의 [악보 완성하기]를 다시 눌러 주세요.', 0); } }); });
 ['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(false); }); }); });
 $('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); });
 /* ── 이어 붙인 곳 검사 (2026-12-06 수호: 「이어 붙일 때 1번 프로그램의 도움을 받아 오래 생각한 후 이어 붙여. 박자가 안 맞으면 뭔가 문제가 있는 것 — Claude AI 의 도움을 받아 고쳐」)
@@ -659,8 +806,30 @@ async function checkJoins(){
     d.win = w; wins.push(frameToCanvas(Cap7.crop(st, w.x0, 0, w.w, st.h)));
   });
   /* 1) 공용 인식 엔진으로 이음매 둘레 마디의 박자 합 */
-  var beatsOk = 0, read = false;
-  if(window.TabScan){
+  var beatsOk = 0, read = false, nbInfo = '';
+  /* 1-가) 오선보의 음표·쉼표 길이를 읽어(notebeat.js) 마디마다 박자 합을 잰다 — 이은 띠 전체를 한 번에 */
+  if(window.NoteBeat){
+    try{
+      setSt('이어 붙인 악보의 박자를 1번 인식 엔진으로 세는 중…', 55); await new Promise(function(r0){ setTimeout(r0, 30); });
+      var allBars = 0, goodBars = 0;
+      r.strips.forEach(function(st, ci){
+        var mine = seams.filter(function(d){ return d.chain === ci; }); if(!mine.length) return;
+        var nb = NoteBeat.read(st); if(!nb.ok || !nb.unit) return;
+        nb.bars.forEach(function(b){ if(b.cutL || b.cutR || (!b.units && !b.full)) return; allBars++; if(b.full || b.units === nb.unit) goodBars++; });
+        mine.forEach(function(d){
+          var i = -1; nb.bars.forEach(function(b, n){ if(d.x >= b.x0 && d.x < b.x1) i = n; }); if(i < 0) return;
+          var near = [nb.bars[i]]; if(d.x - nb.bars[i].x0 < 40 && nb.bars[i - 1]) near.push(nb.bars[i - 1]); if(nb.bars[i].x1 - d.x < 40 && nb.bars[i + 1]) near.push(nb.bars[i + 1]);
+          near = near.filter(function(b){ return !b.cutL && !b.cutR && (b.units || b.full); });
+          d.beatRead = near.length; d.beatBad = near.filter(function(b){ return !b.full && b.units !== nb.unit; }).length;
+          if(d.beatBad) d.beatNote = near.filter(function(b){ return !b.full && b.units !== nb.unit; }).map(function(b){ return (b.units / 4) + '박'; }).join(', ') + ' (보통 마디는 ' + (nb.unit / 4) + '박)';
+          if(near.length && !d.beatBad) beatsOk++;
+        });
+        S.barUnits = nb.unit; read = true;
+      });
+      if(read) nbInfo = ' (악보 전체 ' + allBars + '마디 가운데 ' + goodBars + '마디가 박자표와 맞게 읽힘)';
+    }catch(e){ console.error(e); read = false; }
+  }
+  if(!read && window.TabScan){
     try{
       setSt('이어 붙인 ' + seams.length + '곳의 박자를 1번 인식 엔진으로 검사하는 중…', 55);
       var rec = await TabScan.recognize(wins, { chords: false, lyrics: false, ai: false, archive: false, solfa: false,
@@ -689,7 +858,7 @@ async function checkJoins(){
     for(k = 0; k < sus.length && k < 30; k++){
       var d = sus[k]; setSt('의심스러운 이음매를 내 Claude 가 원본과 견주어 보는 중 ' + (k + 1) + ' / ' + sus.length + ' …', 82 + 14 * k / sus.length);
       try{
-        if(d.cands < 2){ notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): 눈으로 확인해 주세요 — ' + (d.aiProblem || '박자 합이 다른 마디와 달라요')); continue; }
+        if(d.cands < 2){ notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): 눈으로 확인해 주세요 — ' + (d.aiProblem || ('박자 합이 다른 마디와 달라요' + (d.beatNote ? ' — ' + d.beatNote : '')))); continue; }
         var a = await askSeam(sample, d, r.kept); asked++;
         if(!a) continue;
         d.ai = a;
@@ -699,10 +868,10 @@ async function checkJoins(){
     }
     if(fixed){ S.choose = Object.assign({}, S.choose || {}, choose); }
   } else if(sus.length){
-    sus.forEach(function(d){ notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): ' + (d.beatBad ? '박자 합이 다른 마디와 달라요' : '똑같은 마디가 되풀이되어 겹침 후보가 ' + d.cands + '개였어요') + ' — 눈으로 확인해 주세요'); });
+    sus.forEach(function(d){ notes.push((seams.indexOf(d) + 1) + '번째 이음매(길게 보기에서 왼쪽부터 ' + Math.round(d.x).toLocaleString('ko-KR') + ' 화소쯤): ' + (d.beatBad ? '박자 합이 다른 마디와 달라요' + (d.beatNote ? ' — ' + d.beatNote : '') : '똑같은 마디가 되풀이되어 겹침 후보가 ' + d.cands + '개였어요') + ' — 눈으로 확인해 주세요'); });
     notes.push('※ claude.ai 안의 프로그램 리스트에서 열면 이런 곳을 내 Claude 가 원본과 견주어 대신 확인하고 고칩니다.');
   }
-  S.checkMsg = '🔎 이어 붙인 ' + seams.length + '곳 검사' + (read ? ' · 1번 인식 엔진으로 박자 확인: 맞음 ' + beatsOk + '곳' + (seams.filter(function(d){ return d.beatBad; }).length ? ', 안 맞음 ' + seams.filter(function(d){ return d.beatBad; }).length + '곳' : '') : ' · 1번 인식 엔진: 타브에 박자 기둥이 없는 악보라 박자 합은 재지 못함') +
+  S.checkMsg = '🔎 이어 붙인 ' + seams.length + '곳 검사' + (read ? ' · 1번 인식 엔진으로 이음매 박자 확인: 맞음 ' + beatsOk + '곳' + (seams.filter(function(d){ return d.beatBad; }).length ? ', 안 맞음 ' + seams.filter(function(d){ return d.beatBad; }).length + '곳' : '') : ' · 박자를 읽을 수 있는 음표·기둥을 찾지 못함') + nbInfo +
     (looked ? ' · Claude 가 마디 번호·박자를 살펴본 곳 ' + looked + '곳' : '') +
     ' · 의심 ' + sus.length + '곳' + (asked ? ' → Claude 가 원본과 견줌 ' + asked + '곳, 고친 곳 ' + fixed + '곳' : '') + (notes.length ? '\n' + notes.join('\n') : (sus.length ? '' : ' · 문제 없음'));
   return fixed;
@@ -714,12 +883,13 @@ async function runStitch(quiet){
     clearFinished(); S.rec = quiet ? S.rec : null; if(!quiet){ S.recKey = ''; S.choose = {}; S.checkMsg = ''; }
     doStitch();
     if(!quiet && radio('stitch') !== 'off'){ S.busy = true; try{ var fx = await checkJoins(); if(fx){ setSt('고친 겹침으로 다시 이어 붙이는 중…', 97); await new Promise(function(r){ setTimeout(r, 30); }); } doStitch(); } finally { S.busy = false; } }
-    setSt('이어 붙이기 끝: ' + S.lines.length + '줄' + (S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 이어진 악보를 확인한 뒤 「악보 완성하기」를 누르세요.', 100, true);
+    setSt('이어 붙이기 끝' + (S.stitchInfo && S.stitchInfo.joins ? ': ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 이어진 악보를 확인한 뒤 4번의 [악보 줄 나누기]를 누르세요.', 100, true);
   }
   catch(err){ console.error(err); setSt('이어 붙이기 오류: ' + (err && err.message || err), 0); }
   $('stitchBtn').disabled = false; if(!quiet) saveLast();
 }
 $('stitchBtn').addEventListener('click', function(){ runStitch(false); });
+$('engrBtn').addEventListener('click', function(){ runEngrave(false); });
 /* 길게 이어진 악보 보기: 잡고 끌기 · 마우스 휠(위아래)로 좌우 이동 · 스크롤 막대 · 화살표 키 */
 (function(){
   var lb = $('longBox'), drag = null;
@@ -736,7 +906,7 @@ $('stitchBtn').addEventListener('click', function(){ runStitch(false); });
   $('longHome').addEventListener('click', function(){ lb.scrollLeft = 0; });
   $('longEnd').addEventListener('click', function(){ lb.scrollLeft = lb.scrollWidth; });
 })();
-$('finishBtn').addEventListener('click', async function(){ if(S.busy || !S.lines) return; this.disabled = true; await rebuild(false); this.disabled = false; saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('finishBtn').addEventListener('click', async function(){ if(S.busy || !S.lines) return; this.disabled = true; await rebuild(radio('draw') === 'new'); this.disabled = false; saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('longPdf').addEventListener('click', async function(){
   if(!S.longs || !S.longs.length) return; this.disabled = true; $('longMsg').textContent = '긴 PDF를 만드는 중…';
   try{ var cs = $('clean').checked ? S.longs.map(cleanCanvas) : S.longs, bytes = await makePdf(cs, function(c){ var k = Math.min(0.5, 14400 / c.width); return [c.width * k, c.height * k]; }), nm = outName() + ' (긴 악보).pdf', how = await saveFile(nm, bytes, 'application/pdf');
@@ -799,8 +969,13 @@ $('gp').addEventListener('click', async function(){
     if(!S.lines){ $('saveMsg').textContent = '먼저 [악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
     if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }                 // 다시 연 뒤에는 기타프로용 자료를 새로 읽어야 함
     var rec = await ensureRec(); rec.tab.title = $('title').value.trim() || rec.tab.title; rec.tab.artist = $('artist').value.trim();
-    var bytes = TabGP.writeGp(rec.tab, { tabber: '유튜브 악보 캡처 7', keepX: true }), r = await TabGP.save(bytes, outName() + '.gp');
-    $('saveMsg').textContent = TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.';
+    var gpTab = rec.tab; if(S.aiTab && S.aiTab.key === S.recKey && radio('draw') === 'new'){ gpTab = S.aiTab.tab; gpTab.title = rec.tab.title; gpTab.artist = rec.tab.artist; }   // 새로 그린 악보와 같은 내용(Claude 가 읽은 것)을 저장
+    /* 완성된 악보 PDF 를 기타프로 파일 안에 함께 (2026-12-06 수호: 「gp파일을 올려도 원곡의 pdf파일도 같이 올려줘」) — 1번 뷰어가 쓰는 자리(Content/sooho-src/)에 넣는다.
+       이 .gp 를 1번에서 열면 원본 PDF 로 기억되고, 공유악보에 올릴 때 PDF 도 같이 올라간다. 30MB 를 넘으면 넣지 않는다 */
+    var extra = [], withPdf = false;
+    if(S.finished && S.pages && S.pages.length){ try{ var pdfB = await makePdf(S.pages); if(pdfB.length <= 30 * 1048576){ extra.push(['Content/sooho-src/' + outName() + '.pdf', pdfB]); withPdf = true; } }catch(errP){ console.warn('PDF 넣기', errP); } }
+    var bytes = TabGP.writeGp(gpTab, { tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra }), r = await TabGP.save(bytes, outName() + '.gp');
+    $('saveMsg').textContent = (TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.') + (withPdf ? ' 완성된 악보 PDF 도 파일 안에 함께 넣었어요.' : ' (악보를 완성한 뒤 받으면 PDF 도 함께 들어가요.)');
     setSt('기타프로 파일: ' + (TabScan.summary ? TabScan.summary(rec.report) : ''), 100, true);
   }catch(err){ $('saveMsg').textContent = err && err.code === 'declined' ? '저장을 취소했어요.' : '기타프로 파일 만들기 실패: ' + (err && err.message || err); }
   this.disabled = false;
@@ -844,7 +1019,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '' }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
     if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
@@ -878,8 +1053,8 @@ async function restoreLast(){
         /* 지난번에 끝내 둔 단계까지만 그대로 펼쳐 보인다 (새 작업은 시작하지 않음) */
         var stg = m.stage || {};
         S.choose = stg.choose || {}; S.checkMsg = stg.check || '';
-        if(stg.stitched){ var keepRec = S.rec, keepKey = S.recKey; await runStitch(true); S.rec = keepRec; S.recKey = keepKey; if(stg.finished) await rebuild(false); }
-        setSt('지난번 작업을 그대로 열었어요: 캡처 ' + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
+        if(stg.stitched){ var keepRec = S.rec, keepKey = S.recKey; await runStitch(true); if(stg.engr || stg.engr === undefined){ if(stg.engr === undefined){ S.lines = S.rawLines; S.engraved = true; $('finishBtn').disabled = false; renderLines(); } else await runEngrave(true); } S.rec = keepRec; S.recKey = keepKey; if(stg.finished && S.engraved) await rebuild(false); }
+        setSt('지난번 작업을 그대로 열었어요: 캡처 ' + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.stitched && S.engraved ? ' · 줄 나누기 끝' : '') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
       }
     }
     /* 넣었던 영상 파일 (이 기기에만 기억) */

@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.7.0';
+  var VERSION = '7.9.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -738,6 +738,135 @@
     }
     return out.filter(function (v, k) { return k === out.length - 1 || out[k + 1] - v > g0 * 2.5; });
   }
+  /* ── 악보 줄 나누기 (2026-12-06 수호: 「4단계는 이어 붙인 악보를 4마디 혹은 6마디로 악보법에 맞게 잘 그려야 해」)
+     길게 이은 띠를 한 줄에 N마디씩 나눠 악보 줄로 만든다.
+       · 마디선에서만 자른다. 겹세로줄(구간이 바뀌는 곳)이 오면 줄이 반 넘게 찼을 때 거기서 줄을 바꾼다. 맨 끝에 한 마디만 남으면 앞줄에 붙인다.
+       · 둘째 줄부터는 맨 앞에 음자리표·조표·TAB 글자(띠 맨 앞의 머리)를 다시 붙인다(박자표는 첫 줄에만). 줄 첫 마디의 마디 번호는 살린다.
+       · 줄 길이 맞추기: 글자·음표는 건드리지 않고 「보표 줄만 지나가는 빈 세로줄」을 늘리거나 줄여서 모든 줄을 같은 길이로(마지막 짧은 줄은 그대로).
+     opt: { perLine, breakAtDouble, header, justify, keyEnd(머리 끝 x, 없으면 머리 안 붙임), target(맞출 길이, 없으면 꽉 찬 줄들의 가운데값) } */
+  function barGroups(f) {
+    var W = f.w, H = f.h, g = gray(f), ST = groupStaves(staffRows(g, W, H, 0, W - 1, 0.4)), staves = ST.staves, g0 = ST.g || 8, cols = [], x, y, i, run = -1;
+    if (!staves.length) return { g: g0, staves: staves, groups: [], gray: g };
+    for (x = 0; x <= W; x++) {
+      var ok = x < W;
+      for (i = 0; i < staves.length && ok; i++) { var ya = Math.round(staves[i].top), yb = Math.round(staves[i].bot), n = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) n++; if (n < (yb - ya + 1) * 0.95) ok = false; }
+      if (ok) { if (run < 0) run = x; } else if (run >= 0) { if (x - run <= Math.max(6, g0 * 0.9)) cols.push([run, x - 1]); run = -1; }
+    }
+    var groups = []; cols.forEach(function (c) { var p = groups[groups.length - 1]; if (p && c[0] - p.x1 <= g0 * 1.2) { p.x1 = c[1]; p.n++; } else groups.push({ x0: c[0], x1: c[1], n: 1 }); });
+    return { g: g0, staves: staves, groups: groups, gray: g };
+  }
+  function hscale(f, nw) {
+    if (nw === f.w) return f; var o = newFrame(nw, f.h), y, x, k, sd = f.data, od = o.data, r = (f.w - 1) / Math.max(1, nw - 1);
+    for (x = 0; x < nw; x++) { var sx = x * r, a = Math.floor(sx), b = Math.min(f.w - 1, a + 1), t = sx - a; for (y = 0; y < f.h; y++) { var p = (y * nw + x) * 4, pa = (y * f.w + a) * 4, pb = (y * f.w + b) * 4; for (k = 0; k < 3; k++) od[p + k] = sd[pa + k] * (1 - t) + sd[pb + k] * t; od[p + 3] = 255; } }
+    return o;
+  }
+  /* 빈 세로줄(보표 줄 말고는 잉크가 없는 줄)을 늘리거나 줄여 폭을 맞춘다. keepL: 왼쪽 머리(건드리지 않음) */
+  function fitWidth(f, target, lineRows, keepL) {
+    var W = f.w, H = f.h, g = gray(f), free = [], x, y, i, d = target - W;
+    if (!d) return f;
+    for (x = Math.max(2, keepL || 0); x < W - 2; x++) { var ink = false; for (y = 0; y < H && !ink; y++) if (!lineRows[y] && g[y * W + x] < 205) ink = true; if (!ink) free.push(x); }
+    /* 글자 사이의 좁은 틈(VERSE, = 100, 두 자리 숫자)은 벌리지 않는다: 반 칸보다 좁게 이어진 빈 줄은 뺌 */
+    var minRun = Math.max(5, Math.round((f.g || 12) * 0.55)), keep = [], rs = 0, q; for (q = 1; q <= free.length; q++) if (q === free.length || free[q] !== free[q - 1] + 1) { if (q - rs >= minRun) for (i = rs; i < q; i++) keep.push(free[i]); rs = q; }
+    free = keep;
+    var rep = new Int16Array(W).fill(1);
+    if (d > 0) {
+      if (!free.length) return hscale(f, target);
+      for (i = 0; i < d; i++) rep[free[Math.floor((i + 0.5) * free.length / d) % free.length]]++;
+    } else {
+      var cut = Math.min(-d, Math.floor(free.length * 0.6));
+      for (i = 0; i < cut; i++) { var idx = Math.floor((i + 0.5) * free.length / cut); if (rep[free[idx]] > 0) rep[free[idx]] = 0; }
+    }
+    var nw = 0; for (x = 0; x < W; x++) nw += rep[x];
+    var o = newFrame(nw, H), ox = 0, r, sd = f.data, od = o.data;
+    for (x = 0; x < W; x++) for (r = 0; r < rep[x]; r++) { for (y = 0; y < H; y++) { var p = (y * nw + ox) * 4, q = (y * W + x) * 4; od[p] = sd[q]; od[p + 1] = sd[q + 1]; od[p + 2] = sd[q + 2]; od[p + 3] = 255; } ox++; }
+    return nw === target ? o : hscale(o, target);
+  }
+  /* 줄 다듬기 (2026-12-06 수호: 「모든 마디줄을 진한 한 줄로 그리면 해결될 듯 … 연한 5선지 줄·타브 줄은 진하게 표현하고」):
+       · 보표 줄(오선·타브): 이미 줄이 그려져 있는 화소만 진하게(타브 숫자 둘레의 끊긴 자리는 그대로 둔다 — 숫자를 긋지 않게).
+       · 마디선: 겹세로줄·굵은 줄·흐린 줄을 모두 지우고 보표마다 진한 한 줄로. 줄의 맨 앞과 맨 끝에도 한 줄(끝이 열려 있어도 닫힌 줄로 보이게). */
+  function tidyLine(f, opt) {
+    opt = opt || {};
+    var A = barGroups(f), W = f.w, H = f.h, d = f.data, g = A.gray, staves = A.staves, g0 = A.g || 8, x, y, k, DARK = 48;
+    if (!staves.length) return f;
+    var setPx = function (xx, yy, v) { if (xx < 0 || yy < 0 || xx >= W || yy >= H) return; var p = (yy * W + xx) * 4; if (d[p] > v) d[p] = v; if (d[p + 1] > v) d[p + 1] = v; if (d[p + 2] > v) d[p + 2] = v; };
+    var white = function (xx, yy) { var p = (yy * W + xx) * 4; d[p] = d[p + 1] = d[p + 2] = 255; };
+    /* 캡처 자리의 맨 윗줄에 남은 옅은 가로줄(화면 경계)은 지운다 */
+    for (y = 0; y < Math.min(3, H); y++) for (x = 0; x < W; x++) if (g[y * W + x] > 150) white(x, y);
+    /* 1) 보표 줄 진하게: 줄이 아주 옅거나 군데군데 끊겨 보여도 끝까지 한 줄로 긋는다.
+          단, 글자·음표가 줄 위아래에 걸쳐 있는 자리(타브 숫자 둘레의 끊긴 곳)는 긋지 않고, 원래 있던 줄 화소만 진하게 한다 — 숫자에 줄이 그어지지 않게 */
+    staves.forEach(function (st) {
+      var gs = (st.bot - st.top) / Math.max(1, st.n - 1), r = Math.max(3, Math.round(gs * 0.42));
+      st.lines.forEach(function (ly) {
+        var yc = Math.round(ly), near = new Uint8Array(W), q;
+        for (x = 0; x < W; x++) { for (y = yc - r; y <= yc + r; y++) { if (y < 0 || y >= H || (y >= yc - 1 && y <= yc + 1)) continue; if (g[y * W + x] < 110) { near[x] = 1; break; } } }
+        var wide = new Uint8Array(W); for (x = 0; x < W; x++) if (near[x]) for (q = Math.max(0, x - 3); q <= Math.min(W - 1, x + 3); q++) wide[q] = 1;
+        for (x = 0; x < W; x++) {
+          if (!wide[x]) { setPx(x, yc, DARK + 8); for (y = yc - 1; y <= yc + 1; y += 2) { if (y < 0 || y >= H) continue; var l0 = g[y * W + x]; if (l0 < 236) setPx(x, y, Math.max(DARK, l0 - 110)); } }
+          else for (y = yc - 1; y <= yc + 1; y++) { if (y < 0 || y >= H) continue; var l = g[y * W + x]; if (l < 236) setPx(x, y, y === yc ? Math.min(l, DARK + 8) : Math.max(DARK, l - 110)); }
+        }
+      });
+    });
+    /* 2) 마디선: 지우고 한 줄로 */
+    var xs = A.groups.map(function (b) { return { x0: b.x0, x1: b.x1, c: Math.round((b.x0 + b.x1) / 2) }; });
+    if (opt.edges !== false) {
+      if (!xs.length || xs[0].x0 > g0 * 1.5) { var hasInk = false; for (y = Math.round(staves[0].top); y <= Math.round(staves[0].bot) && !hasInk; y++) if (g[y * W + 1] < 236) hasInk = true; if (hasInk || opt.leftEdge) xs.unshift({ x0: 0, x1: 0, c: 1, edge: true }); }
+      if (!xs.length || W - 1 - xs[xs.length - 1].x1 > g0 * 1.5) xs.push({ x0: W - 1, x1: W - 1, c: W - 2, edge: true });
+    }
+    xs.forEach(function (b) {
+      staves.forEach(function (st) {
+        var ya = Math.round(st.top), yb = Math.round(st.bot), isLine = {}; st.lines.forEach(function (ly) { var yc = Math.round(ly); isLine[yc - 1] = isLine[yc] = isLine[yc + 1] = 1; });
+        if (!b.edge) for (y = ya - 1; y <= yb + 1; y++) for (x = b.x0 - 2; x <= b.x1 + 2; x++) { if (x < 0 || x >= W || y < 0 || y >= H) continue; if (isLine[y]) { var yc2 = isLine[y - 1] && isLine[y + 1]; setPx(x, y, yc2 ? DARK + 8 : 150); } else white(x, y); }
+        for (y = ya - 1; y <= yb + 1; y++) { setPx(b.c, y, DARK); setPx(b.c + 1, y, DARK); }
+      });
+    });
+    return f;
+  }
+  function engrave(strips, opt) {
+    opt = opt || {};
+    var per = Math.max(1, opt.perLine || 4), out = [], info = { lines: 0, measures: 0, doubleBreaks: 0, headers: 0, justified: 0 };
+    strips.forEach(function (strip, si) {
+      var A = barGroups(strip), G = A.groups, g0 = A.g, W = strip.w, H = strip.h, i;
+      if (!A.staves.length || G.length < 2) { strip.short = true; out.push({ f: strip, n: 0, full: false, keepL: 0, lineRows: null }); return; }
+      /* 마디: [시작 x, 끝 x(닫는 마디선 포함), 앞 마디선이 겹세로줄인가] */
+      var ms = [], startX = 0, prevDbl = false;
+      if (G[0].x0 <= g0 * 3) { startX = G[0].x1 + 3; prevDbl = G[0].n >= 2; G = G.slice(1); }
+      G.forEach(function (b) { ms.push({ a: startX, b: b.x1, dbl: prevDbl }); startX = b.x1 + 3; prevDbl = b.n >= 2; });   // +3: 마디선의 번진 가장자리가 다음 줄 첫머리에 세로줄로 남지 않게
+      if (W - startX > g0 * 4) ms.push({ a: startX, b: W - 1, dbl: prevDbl, open: true });
+      info.measures += ms.length;
+      var lines = [], cur = [];
+      ms.forEach(function (m) {
+        if (cur.length >= per || (opt.breakAtDouble !== false && m.dbl && cur.length >= Math.max(2, per - (per >= 6 ? 2 : 1)))) { if (cur.length < per) info.doubleBreaks++; lines.push(cur); cur = []; }
+        cur.push(m);
+      });
+      if (cur.length) { if (cur.length === 1 && lines.length && lines[lines.length - 1].length <= per) lines[lines.length - 1].push(cur[0]); else lines.push(cur); }
+      var top = Math.round(A.staves[0].top), keyEnd = si === 0 || opt.headerAll ? (opt.keyEnd || 0) : (opt.keyEnd || 0), hdr = opt.header !== false && keyEnd > g0 * 2 && keyEnd < ms[0].b ? crop(strips[0], 0, 0, Math.min(strips[0].w, Math.round(keyEnd) - 2), strips[0].h) : null;
+      var lineRows = new Uint8Array(H); A.staves.forEach(function (st) { st.lines.forEach(function (ly) { for (var q = Math.round(ly) - 2; q <= Math.round(ly) + 2; q++) if (q >= 0 && q < H) lineRows[q] = 1; }); });
+      lines.forEach(function (L, li) {
+        var a = L[0].a, b = L[L.length - 1].b, first = si === 0 && li === 0, useHdr = hdr && !first && hdr.h === H, hw = useHdr ? hdr.w : 0;
+        var f = newFrame(hw + (b - a + 1), H), x, y, k, sd = strip.data, od = f.data;
+        if (useHdr) { for (y = 0; y < H; y++) for (x = 0; x < hw; x++) { var p = (y * f.w + x) * 4, q = (y * hdr.w + x) * 4; od[p] = hdr.data[q]; od[p + 1] = hdr.data[q + 1]; od[p + 2] = hdr.data[q + 2]; } info.headers++; }
+        for (y = 0; y < H; y++) for (x = a; x <= b; x++) { var p2 = (y * f.w + hw + x - a) * 4, q2 = (y * W + x) * 4; od[p2] = sd[q2]; od[p2 + 1] = sd[q2 + 1]; od[p2 + 2] = sd[q2 + 2]; }
+        /* 줄 첫 마디의 마디 번호(앞 마디선 위에 걸쳐 적혀 있음): 보표 위쪽에서 마디선 왼쪽으로 걸친 부분을 어두운 쪽으로 겹쳐 살림 */
+        if (!first && a > 0) {
+          var nw = Math.min(Math.round(g0 * 1.8), a, hw + 0 || Math.round(g0 * 1.8)), y0 = Math.max(0, Math.round(top - g0 * 3)), y1 = Math.max(0, Math.round(top - g0 * 0.35));
+          if (hw >= nw) for (y = y0; y < y1; y++) for (x = 1; x <= nw; x++) { var sp = (y * W + a - x) * 4, dp = (y * f.w + hw - x) * 4; for (k = 0; k < 3; k++) if (sd[sp + k] < od[dp + k]) od[dp + k] = sd[sp + k]; }
+        }
+        f.g = strip.g || g0; f.stitched = true; f.bars = L.length;
+        out.push({ f: f, n: L.length, full: L.length >= per && !L[L.length - 1].open, keepL: first ? Math.round((opt.keyEnd || 0) + g0 * 3) : hw, lineRows: lineRows });   // 첫 줄의 음자리표·박자표·TAB 글자는 늘리지 않음
+      });
+    });
+    /* 줄 길이 맞추기 */
+    var fulls = out.filter(function (o) { return o.full; }).map(function (o) { return o.f.w; }), target = opt.target || median(fulls);
+    var res = out.map(function (o) {
+      var f = o.f;
+      if (opt.justify !== false && target && o.lineRows && o.n >= Math.max(2, Math.ceil(per * 0.6)) && f.w > target * 0.38 && f.w < target * 1.7 && f.w !== target) { var nf = fitWidth(f, Math.round(target), o.lineRows, o.keepL); nf.g = f.g; nf.stitched = true; nf.bars = f.bars; f = nf; info.justified++; }
+      else if (target && f.w < target * 0.8) f.short = true;
+      return f;
+    });
+    if (opt.tidy !== false) res.forEach(function (f) { try { tidyLine(f, { leftEdge: true }); } catch (e) { /* 그대로 */ } });
+    info.lines = res.length; info.target = Math.round(target || 0);
+    return { lines: res, info: info };
+  }
   /* 띠(또는 줄)들을 가로로 한 줄로 길게 잇는다 — 보표의 맨 윗줄 높이를 맞춰서. 「길게 확인하기·가로로 긴 PDF」용 */
   function longStrip(parts) {
     var tops = parts.map(function (f) { var st = staffOf(f); delete f._st; return st.lines.length ? Math.round(st.lines[0]) : 0; });
@@ -772,5 +901,5 @@
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

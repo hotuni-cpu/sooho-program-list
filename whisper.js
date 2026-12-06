@@ -14,7 +14,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.6.0';   // 1.2.0: 쉬었다 부르는 낱말은 목소리가 다시 나오는 곳을 시작으로   // 1.1.0 (2026-12-06): 낱말마다 시작 시각(segs[].words = [[초, 낱말], …])
   var GH = 'https://hotuni-cpu.github.io/sooho-program-list/';
   var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; if (s) return s.slice(0, s.lastIndexOf('/') + 1); } catch (e) { /* 무시 */ } return ''; })();
   var SIZES = { enc: 424942775, dec: 334147222 };   // 원래 크기(바이트) — 다 받았는지 확인용, whisper-model/*.json 의 bytes 와 같다

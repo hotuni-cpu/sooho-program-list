@@ -237,15 +237,19 @@
     return out;
   }
 
+  /* opt.extra: [[zip 안 경로, Uint8Array]] — 기타프로 파일 안에 함께 넣을 것(예: 'Content/sooho-src/곡.pdf' = 원본 PDF. 기타프로는 모르는 파일을 건너뛰고,
+     1번 뷰어는 열 때 이 원본을 기억해 「📄 원본 열기」·공유악보 올리기에 쓴다) (2026-12-06) */
   function writeGp(tab, opt) {
-    return makeZip([
+    const files = [
       ['VERSION', utf8('7.0')],
       ['Content/', new Uint8Array(0)],
       ['Content/BinaryStylesheet', binaryStylesheet()],
       ['Content/PartConfiguration', partConfiguration()],
       ['Content/LayoutConfiguration', layoutConfiguration()],
       ['Content/score.gpif', utf8(buildGpif(tab, opt))],
-    ]);
+    ];
+    if (opt && Array.isArray(opt.extra)) opt.extra.forEach(e => { if (e && e[0] && e[1] instanceof Uint8Array) files.push([String(e[0]), e[1]]); });
+    return makeZip(files);
   }
 
   /** 내려받기. 결과: { name, renameNeeded }

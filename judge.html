@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="sooho-upgrade" content="2026-12-06 21:28">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수호 심판</title>
+<style>
+  :root { --ink:#16202c; --ink2:#51607a; --line:#cfd8e6; --bg:#f3f6fb; --card:#fff; --ok:#1f9d55; --blue:#1e6fe0; --red:#d32f2f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:500 16px/1.55 system-ui,-apple-system,"Malgun Gothic",sans-serif; color:var(--ink); background:var(--bg); }
+  .wrap { max-width:760px; margin:0 auto; padding:14px 12px 60px; }
+  h1 { font-size:22px; margin:6px 0 2px; }
+  .sub { color:var(--ink2); font-size:14px; margin:0 0 12px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 12px; }
+  .pill { background:#e6eefb; color:#12407f; border-radius:999px; padding:4px 12px; font-weight:700; font-size:14px; }
+  button { font:700 16px system-ui,sans-serif; border-radius:12px; border:1px solid var(--line); background:#f4f7fb; color:var(--ink); min-height:48px; padding:8px 14px; cursor:pointer; }
+  button:active { transform:translateY(1px); }
+  .card { background:var(--card); border:2px solid var(--blue); border-radius:16px; padding:16px; box-shadow:0 6px 20px rgba(20,40,80,.10); }
+  .meta { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:13px; color:var(--ink2); margin-bottom:8px; }
+  .tag { background:#eef2f8; border-radius:8px; padding:2px 8px; font-weight:700; }
+  .q { font-size:19px; font-weight:800; margin:4px 0 8px; white-space:pre-line; }
+  .ctx { background:#f6f8fc; border:1px dashed var(--line); border-radius:10px; padding:10px; font-size:14.5px; color:#2b3950; white-space:pre-line; margin:0 0 12px; }
+  .choices { display:flex; flex-direction:column; gap:8px; margin:0 0 12px; }
+  .choices button { text-align:left; background:#fff; border:2px solid var(--line); }
+  .choices button.on { border-color:var(--ok); background:#e9f8ef; }
+  textarea { width:100%; min-height:70px; border:1px solid var(--line); border-radius:12px; padding:10px; font:500 16px system-ui,sans-serif; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .go { background:var(--ok); color:#fff; border-color:#15803d; flex:1 1 180px; }
+  .skip { flex:0 0 auto; }
+  .done h2 { font-size:16px; margin:22px 0 8px; color:var(--ink2); }
+  .item { background:#fff; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin:0 0 8px; font-size:14.5px; }
+  .item b { display:block; }
+  .item .a { color:#0d6b3a; font-weight:700; white-space:pre-line; }
+  .item button { min-height:36px; font-size:13px; padding:4px 10px; margin-top:6px; }
+  .empty { text-align:center; padding:34px 10px; color:var(--ink2); }
+  .home { text-decoration:none; font-weight:700; color:#12407f; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="home" href="index.html">← 프로그램 리스트</a>
+  <h1>🧑‍⚖️ 수호 심판</h1>
+  <p class="sub">엔진과 Claude가 헷갈렸던 것을 모아 두었다가 여기서 물어봐요. 시간 날 때 답해 주시면 그 답으로 인식을 고쳐요. 최종 업그레이드 <b id="up"></b></p>
+  <div class="bar"><span class="pill" id="cnt">불러오는 중…</span><button type="button" id="reload">🔄 새로 불러오기</button></div>
+  <div id="main"></div>
+  <div class="done" id="done"></div>
+</div>
+<script>
+/* 수호 심판 (2026-12-06 수호: 「수호의 프로그램 리스트 마지막 번에 그동안 헷갈렸던 것들을 내가 직접 심판이 될 수 있는 프로그램을 만들자.
+   시간 날 때 인식도를 높이는 엔진을 도와주는 거야. 어떤 문제라도 상관없이 클로드가 직접 가장 궁금한 걸 기록했다가 물어보는 거야」)
+   질문은 프로그램 기록(db)의 judgeQ/ 에 쌓인다 — Claude(대화 창)·엔진이 넣는다:
+     { t, from:'Claude'|'엔진 이름', topic, q, ctx, choices:[글…], pri(클수록 먼저) }  답하면 같은 문서에 answer:{ v(고른 글), note(덧붙인 말), t } 가 붙는다.
+   답은 Claude 가 다음 작업 때 읽고 엔진·프로그램을 고친다. Claude 버전에서만 동작(깃허브 웹에서는 기록을 쓸 수 없음) */
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  try { var m = document.querySelector('meta[name="sooho-upgrade"]'); if (m) $('up').textContent = m.content; } catch (e) {}
+  var db = null, owner = false, items = [], skipped = {};
+  function use(n) { return window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(function () { return null; }) : Promise.resolve(null); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function when(t) { try { var d = new Date(t); return (d.getMonth() + 1) + '월 ' + d.getDate() + '일'; } catch (e) { return ''; } }
+  function load() {
+    $('cnt').textContent = '불러오는 중…';
+    if (!db) { $('main').innerHTML = '<div class="empty">이 프로그램은 Claude 버전에서만 쓸 수 있어요.<br>(질문과 답을 Claude 쪽 기록에 저장해요)</div>'; $('cnt').textContent = 'Claude 버전 전용'; return Promise.resolve(); }
+    return db.collection('judgeQ').get().then(function (sn) {
+      items = (sn.docs || []).map(function (d) { var v = (d.data && d.data()) || {}; v.id = d.id; return v; }).filter(function (v) { return v && v.q; });
+      render();
+    }).catch(function (e) { $('main').innerHTML = '<div class="empty">질문을 불러오지 못했어요: ' + esc((e && e.message) || e) + '</div>'; $('cnt').textContent = '오류'; });
+  }
+  function waiting() { return items.filter(function (v) { return !v.answer; }).sort(function (a, b) { return ((skipped[a.id] ? 1 : 0) - (skipped[b.id] ? 1 : 0)) || ((b.pri || 0) - (a.pri || 0)) || ((a.t || 0) - (b.t || 0)); }); }
+  function render(editId) {
+    var w = waiting(), cur = editId ? items.filter(function (v) { return v.id === editId; })[0] : w[0];
+    $('cnt').textContent = '기다리는 질문 ' + w.length + '개 · 답한 것 ' + (items.length - w.length) + '개';
+    var main = $('main'); main.innerHTML = '';
+    if (!cur) main.innerHTML = '<div class="empty">지금은 기다리는 질문이 없어요. 👍<br>엔진이나 Claude가 헷갈리는 게 생기면 여기에 쌓여요.</div>';
+    else {
+      var c = document.createElement('div'); c.className = 'card'; var pick = cur.answer ? cur.answer.v : '';
+      c.innerHTML = '<div class="meta"><span class="tag">' + esc(cur.from || 'Claude') + '</span>' + (cur.topic ? '<span class="tag">' + esc(cur.topic) + '</span>' : '') + '<span>' + when(cur.t) + '</span></div>' +
+        '<div class="q">' + esc(cur.q) + '</div>' + (cur.ctx ? '<div class="ctx">' + esc(cur.ctx) + '</div>' : '') + '<div class="choices"></div>' +
+        '<textarea placeholder="다른 답이 있거나 덧붙일 말이 있으면 적어 주세요 (안 적어도 돼요)">' + esc(cur.answer && cur.answer.note || '') + '</textarea>' +
+        '<div class="row"><button type="button" class="go">✅ 이렇게 답하기</button><button type="button" class="skip">나중에</button></div>';
+      var box = c.querySelector('.choices');
+      (cur.choices || []).forEach(function (t) { var b = document.createElement('button'); b.type = 'button'; b.textContent = t; if (t === pick) b.className = 'on';
+        b.addEventListener('click', function () { pick = (pick === t ? '' : t); Array.prototype.forEach.call(box.children, function (x) { x.className = x.textContent === pick ? 'on' : ''; }); }); box.appendChild(b); });
+      c.querySelector('.go').addEventListener('click', function () {
+        var note = c.querySelector('textarea').value.trim(); if (!pick && !note) { alert('답을 하나 고르거나 글로 적어 주세요.'); return; }
+        var ans = { v: pick, note: note, t: Date.now() }; cur.answer = ans;
+        var p = owner ? db.doc('judgeQ/' + cur.id).set({ answer: ans }, { merge: true }) : Promise.reject(new Error('이 계정으로는 저장할 수 없어요'));
+        p.then(function () { render(); }).catch(function (e) { cur.answer = null; alert('저장하지 못했어요: ' + ((e && e.message) || e)); });
+      });
+      c.querySelector('.skip').addEventListener('click', function () { skipped[cur.id] = 1; render(); });
+      main.appendChild(c);
+    }
+    var done = $('done'), ans = items.filter(function (v) { return v.answer; }).sort(function (a, b) { return (b.answer.t || 0) - (a.answer.t || 0); });
+    done.innerHTML = ans.length ? '<h2>답한 것 (' + ans.length + ')</h2>' : '';
+    ans.forEach(function (v) { var d = document.createElement('div'); d.className = 'item';
+      d.innerHTML = '<b>' + esc(v.q) + '</b><span class="a">→ ' + esc(v.answer.v || '') + (v.answer.note ? (v.answer.v ? '\n' : '') + esc(v.answer.note) : '') + '</span>' + (v.reply ? '<div style="color:#51607a;margin-top:4px">Claude: ' + esc(v.reply) + '</div>' : '') + '<br><button type="button">답 바꾸기</button>';
+      d.querySelector('button').addEventListener('click', function () { render(v.id); window.scrollTo(0, 0); }); done.appendChild(d); });
+  }
+  $('reload').addEventListener('click', load);
+  Promise.all([use('db'), use('user')]).then(function (r) { db = r[0]; var u = r[1]; return u && u.isOwner ? u.isOwner().catch(function () { return false; }) : false; }).then(function (o) { owner = !!o; return load(); });
+  window.__judge = { items: function () { return items; }, set: function (d, o) { db = d; owner = o; return load(); } };
+})();
+</script>
+</body>
+</html>

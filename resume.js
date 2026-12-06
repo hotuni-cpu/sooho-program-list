@@ -180,13 +180,17 @@
   }
   R.load = async function (app, opt) {
     var st = await idbGet(app);
-    if (st && st.metaText) return unpack(st);
-    if (!R.inClaude()) return null;
-    return timeout((async function () {
+    var local = st && st.metaText ? st : null;
+    if (!R.inClaude()) return local ? unpack(local) : null;
+    /* 2026-12-06 수호: 「여기서 완성했는데 다른 곳에서 열어 보니 작업이 안 돼 있어」 — 전에는 이 기기에 예전 작업이 남아 있으면 클라우드를 보지도 않고 그것을 열었다.
+       이제 클라우드의 저장 시각(at)이 이 기기 것보다 새로우면 클라우드 것을 받아 온다(다른 기기에서 한 작업이 이어짐). 클라우드가 느리거나 안 되면 이 기기 것. */
+    var fromCloud = await timeout((async function () {
       var c = await cloud(); if (!c) return null;
       var d = await c.doc(app).get();
       if (!d.exists) return null;
       var o = d.data() || {};
+      if (local && !((o.at || 0) > (local.at || 0) + 1500)) return null;   // 이 기기 것이 같거나 더 새것
+      if (o.skipped && !(o.parts || []).length && local) return null;       // 클라우드에는 설정만 있고 그림이 없으면(너무 커서 못 올림) 이 기기 것을 씀
       var metaText = o.meta || '';
       if (o.metaPart) metaText = await (await download({ id: o.metaPart, enc: 'b64' })).text();
       if (!metaText) return null;
@@ -199,7 +203,8 @@
       idbPut(app, got);
       var out = unpack(got); out.fromCloud = true;
       return out;
-    })().catch(function (e) { console.warn('이어서 시작: 클라우드에서 가져오지 못했어요', e); return null; }), (opt && opt.wait) || 15000, null);
+    })().catch(function (e) { console.warn('이어서 시작: 클라우드에서 가져오지 못했어요', e); return null; }), (opt && opt.wait) || (local ? 8000 : 15000), null);
+    return fromCloud || (local ? unpack(local) : null);
   };
   R.clear = async function (app) {
     pending[app] = null; clearTimeout(timers[app]);

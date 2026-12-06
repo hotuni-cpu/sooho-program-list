@@ -26,13 +26,14 @@
   }
   let readyP = null;
   function ready() {
-    if (root.ScoreV3 && root.ScoreV4 && root.TabGP) return Promise.resolve();
+    if (root.ScoreV3 && root.ScoreV4 && root.TabGP && root.NoteBeat) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.61';
-    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.16'))
+    const b = base(), v = '?v=4.4.65';
+    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.17'))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
+      .then(() => root.NoteBeat ? null : load(b + 'notebeat.js?v=1.3.0').catch(() => null))   // 오선보 박자 읽기(없어도 나머지는 동작)
       .catch(e => { readyP = null; throw e; });
     return readyP;
   }
@@ -140,6 +141,111 @@
   /* 기둥만 있는 2분음표 (2026-12-02 자습, 저장된 원본 12마디): 어떤 그림체는 2분음표도 4분음표와 같은 기둥(꼬리·빔 없음)으로 그리고 뒤 간격만 넓게 둔다
      (그 악보: 8분 약 52, 4분 약 75, 2분 약 117 화소). 마디가 정확히 4분 하나만큼 모자라고, 꼬리 없는 기둥 음 가운데 뒤 간격이
      같은 줄 8분음표 간격(가운데값)의 1.85배 이상인 음이 딱 하나면 그 음을 2분음표로 본다. 추측으로 쉼표를 넣는 것이 아니라 그림의 간격이 근거. */
+  /* 박자가 오선보에만 있는 악보 (2026-12-06 수호: 「엔진이 박자를 셀 수 있도록 업그레이드 해 줘」):
+     타브에 박자 기둥이 하나도 없는 마디는 위 오선보의 음표·쉼표 길이(notebeat.js 가 읽은 것)를 가져온다.
+     조건(틀린 박자를 넣지 않게): 오선보 마디의 합이 박자표와 정확히 같고, 타브의 음이 모두 오선보 음표와 가로 자리로 하나씩 짝지어질 때만.
+     오선보에만 있고 타브 숫자가 없는 음표는 앞 음에서 이어지는 음(붙임줄 뒤 음 — 타브는 숫자를 안 적는다)으로, 쉼표는 오선보에 그려진 것만 넣는다. */
+  /* 오선보 음높이로 타브 숫자 검산 (2026-12-06 수호가 고른 인식률 아이디어 1번):
+     오선보 음표 머리가 놓인 자리(줄·칸)와 타브 숫자가 내는 음을 가로 자리로 짝지어 견준다.
+     음자리표는 읽지 않는다 — 곡 전체에서 가장 잘 맞는 「맨 아랫줄의 음이름」과 옥타브를 통계로 정한다(85% 넘게 맞을 때만 믿음).
+     음이름이 안 맞는(2반음 넘게 다른) 숫자는 같은 줄에서 오선보 음이 나는 프렛으로 고친다. 임시표(♯♭♮)가 붙은 음표는 반음이 달라질 수 있어 고치지 않고 세기만 한다. */
+  /* 괄호 친 타브 숫자 「(8)」 찾기 (2026-12-06 수호: 「이음표를 잘 표현해 봐」): 기타프로식 악보는 붙임줄로 이어지는 음을 괄호 숫자로 적는다.
+     숫자 왼쪽에 「(」, 오른쪽에 「)」 — 숫자 키만큼 길고 가늘며 가운데가 바깥으로 휜 획 — 이 둘 다 있으면 d.paren. (곧은 획은 1 이므로 휜 정도로 가른다) */
+  function markParens(c, m) {
+    if (!m || !m.digits || !m.digits.length) return 0;
+    const W = c.width, H = c.height, d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+    const dark = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return false; const p = (y * W + x) * 4; return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8 < 120; };
+    const arc = (xa, xb, y0, y1, left) => {
+      const h = y1 - y0 + 1, xs = []; let rows = 0;
+      for (let y = y0; y <= y1; y++) { let a = -1, b = -1; for (let x = xa; x <= xb; x++) if (dark(x, y)) { if (a < 0) a = x; b = x; } if (a < 0) { xs.push(null); continue; } if (b - a + 1 > h * 0.34) return false; xs.push((a + b) / 2); rows++; }
+      if (rows < h * 0.72) return false;
+      const pick = (f0, f1) => { const v = xs.slice(Math.floor(h * f0), Math.ceil(h * f1)).filter(q => q != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+      const t = pick(0, 0.2), mid = pick(0.4, 0.6), bt = pick(0.8, 1); if (t == null || mid == null || bt == null) return false;
+      const bow = left ? (t + bt) / 2 - mid : mid - (t + bt) / 2;     // 「(」는 가운데가 왼쪽으로, 「)」는 오른쪽으로
+      return bow >= h * 0.07;
+    };
+    let n = 0;
+    m.digits.forEach(g => {
+      if (g.ignored || g.reject || !g.box) return;
+      const x0 = Math.round(g.box[0]), y0 = Math.round(g.box[1]), x1 = Math.round(g.box[2]), y1 = Math.round(g.box[3]), h = y1 - y0 + 1, r = Math.max(4, Math.round(h * 0.62)), pad = Math.round(h * 0.12);
+      if (h < 7) return;
+      if (arc(x0 - r, x0 - 1, y0 - pad, y1 + pad, true) && arc(x1 + 1, x1 + r, y0 - pad, y1 + pad, false)) { g.paren = true; n++; }
+    });
+    return n;
+  }
+  function notationPitch(bars, models, report) {
+    const NAT = [0, 2, 4, 5, 7, 9, 11], pairs = [];
+    bars.forEach(b => {
+      const m = models[b.mi], nbAll = m && m.noteBeat; if (!nbAll || !nbAll.systems || !nbAll.systems.length) return;
+      const sys = nbAll.systems.filter(q => q.bot < b.sTop).sort((p, q) => q.bot - p.bot)[0]; if (!sys || b.sTop - sys.bot > sys.g * 16) return;
+      const tol = Math.max(sys.g * 1.6, b.sG * 0.9), nb = sys.bars.find(q => Math.abs(q.x1 - b.edge) <= tol && (Math.abs(q.x0 - b.x0) <= tol || q === sys.bars[0])); if (!nb) return;
+      const N = nb.events.filter(e => !e.rest && e.step != null), lim = Math.max(sys.g * 1.2, b.sG * 0.7);
+      b.evs.forEach(t => {
+        if (t.notes.length !== 1) return; const n = t.notes[0]; if (n.dead || n.tieDest || n.fret == null || n.pitch == null) return;
+        let best = null, bd = 1e9; N.forEach(e => { const d = Math.abs(e.x - t.x); if (d < bd) { bd = d; best = e; } });
+        if (best && bd <= lim) pairs.push({ n, step: best.step, acc: best.acc });
+      });
+    });
+    if (pairs.length < 12) return;
+    const natOf = (base, step) => { const k = base + step; return 12 * Math.floor(k / 7) + NAT[((k % 7) + 7) % 7]; };
+    const agree = (base, p) => { const d = (((p.n.pitch - natOf(base, p.step)) % 12) + 12) % 12; return d === 0 || d === 1 || d === 11; };
+    let base = 0, top = -1; for (let b0 = 0; b0 < 7; b0++) { const c = pairs.filter(p => agree(b0, p)).length; if (c > top) { top = c; base = b0; } }
+    report.pitchPairs = pairs.length; report.pitchAgree = top;
+    if (top < pairs.length * 0.85) return;
+    /* 옥타브: 맞는 짝에서 (타브 음 − 오선 자리의 제자리음)을 12로 묶은 값의 가장 흔한 것. 음이름별 보통 변화(조표): 그 음이름의 맞는 짝에서 가장 흔한 반음 차 */
+    const octC = {}, altC = {};
+    pairs.forEach(p => { if (!agree(base, p)) return; const d = p.n.pitch - natOf(base, p.step), o = Math.round(d / 12) * 12; octC[o] = (octC[o] || 0) + 1; if (!p.acc) { const L = (((base + p.step) % 7) + 7) % 7; (altC[L] = altC[L] || {})[d - o] = ((altC[L] || {})[d - o] || 0) + 1; } });
+    const modeOf = o => { let k0 = null, c0 = -1; Object.keys(o || {}).forEach(k => { if (o[k] > c0) { c0 = o[k]; k0 = +k; } }); return k0; };
+    const oct = modeOf(octC); if (oct == null) return;
+    let fixed = 0, left = 0; const maxFix = Math.max(2, Math.round(pairs.length * 0.15));
+    pairs.forEach(p => {
+      if (agree(base, p)) return;
+      if (p.acc || fixed >= maxFix) { left++; return; }
+      const L = (((base + p.step) % 7) + 7) % 7, alt = modeOf(altC[L]) || 0, want = natOf(base, p.step) + oct + alt, open = p.n.pitch - p.n.fret, fret = want - open;
+      if (fret < 0 || fret > 24 || fret === p.n.fret) { left++; return; }
+      p.n.fretWas = p.n.fret; p.n.fret = fret; p.n.pitch = want; p.n.byNotation = true; fixed++;
+    });
+    report.pitchFixed = fixed; report.pitchDoubt = left;
+  }
+  function notationBeats(bars, models, barUnits, report) {
+    let lastNote = null; const why = k => { (report.nbWhy = report.nbWhy || {})[k] = (report.nbWhy[k] || 0) + 1; };
+    const pieces = u => { const out = []; let left = u, guard = 0; while (left > 1e-6 && guard++ < 6) { const a = ALLOWED.find(v => v <= left + 1e-6); if (!a) return null; out.push(a); left -= a; } return left > 1e-6 ? null : out; };
+    bars.forEach(b => {
+      const keep = () => { const ne = b.evs.filter(e => e.notes.length); if (ne.length) lastNote = ne[ne.length - 1]; };
+      const m = models[b.mi], nbAll = m && m.noteBeat;
+      if (!nbAll || !nbAll.systems || !nbAll.systems.length || !b.evs.length || b.evs.some(e => e.timed) || b.evs.some(e => !e.notes.length)) { why('pre:' + (!nbAll ? 'nonb' : !b.evs.length ? 'empty' : b.evs.some(e => e.timed) ? 'timed' : 'rest')); return keep(); }
+      const sys = nbAll.systems.filter(q => q.bot < b.sTop).sort((p, q) => q.bot - p.bot)[0];
+      if (!sys || b.sTop - sys.bot > sys.g * 16) { why('nosys'); return keep(); }
+      const tol = Math.max(sys.g * 1.6, b.sG * 0.9), nb = sys.bars.find(q => Math.abs(q.x1 - b.edge) <= tol && (Math.abs(q.x0 - b.x0) <= tol || q === sys.bars[0]));
+      if (!nb || nb.full || nb.units !== barUnits) { why(!nb ? 'nobar' : nb.full ? 'full' : 'units' + nb.units); return keep(); }
+      const T = b.evs.slice().sort((p, q) => p.x - q.x), N = nb.events.slice().sort((p, q) => p.x - q.x), used = new Map();
+      let from = 0, ok = true;
+      T.forEach(t => {
+        let best = -1, bd = 1e9;
+        for (let k = from; k < N.length; k++) { if (N[k].rest) continue; const d = Math.abs(N[k].x - t.x); if (d < bd) { bd = d; best = k; } }
+        if (best < 0 || bd > Math.max(sys.g * 1.5, b.sG * 0.8)) { ok = false; return; }
+        used.set(best, t); from = best + 1;
+      });
+      if (!ok) { why('pair' + T.length + '/' + N.filter(e => !e.rest).length); return keep(); }
+      const out = [];
+      let prev = lastNote, bad = false;
+      N.forEach((n, k) => {
+        const ps = pieces(n.units); if (!ps) { bad = true; return; }
+        ps.forEach((u, pi) => {
+          if (n.rest) { out.push({ x: n.x + pi, notes: [], units: u, timed: true, dot: false }); return; }
+          const t = pi === 0 ? used.get(k) : null;
+          if (t) { t.units = u; t.timed = true; t.dot = false; out.push(t); prev = t; return; }
+          if (!prev) { bad = true; return; }
+          prev.notes.forEach(z => { z.tieOrigin = true; });
+          const e = { x: n.x + pi, notes: prev.notes.map(z => ({ string: z.string, fret: z.fret, pitch: z.pitch, dead: z.dead, tied: true, tieDest: true, fromNotation: true })), units: u, timed: true, dot: false, tieDest: true, src: prev.src };
+          out.push(e); prev = e; report.notationTies = (report.notationTies || 0) + 1;
+        });
+      });
+      if (bad || out.reduce((a, e) => a + e.units, 0) !== barUnits) { T.forEach(t => { t.timed = false; }); return keep(); }
+      b.evs = out; report.notationBars = (report.notationBars || 0) + 1; report.timedBeats += out.length; report.guessedBeats = Math.max(0, report.guessedBeats - T.length);
+      lastNote = prev;
+    });
+  }
   function halfByGap(bars, barUnits, report) {
     const gapsOf = b => { const ev = b.evs.slice().sort((p, q) => p.x - q.x); return ev.map((e, i) => ({ e, gap: i + 1 < ev.length ? ev[i + 1].x - e.x : null })); };
     const e8 = {};
@@ -151,6 +257,22 @@
       const cand = gapsOf(b).filter(({ e, gap }) => gap && e.timed && e.units === 4 && !e.dot && e.notes.length && gap >= med * 1.85);
       if (cand.length !== 1) return;
       cand[0].e.units = 8; report.halfByGap = (report.halfByGap || 0) + 1;
+    });
+    /* 2026-12-06 수호: 「타브에 박이 안 맞을 때는 기둥이 4분음표가 아니라 2분음표일 수 있어, 그러면 2분음표로 표기해야 해」
+       위 규칙(딱 4분 하나 모자람 + 후보 하나)을 넓힘: 마디가 4분음표 몇 개만큼(4·8·12칸) 모자라면, 꼬리·빔 없는 기둥 음 가운데 「뒤 간격이 넓은 것」부터 그 수만큼 2분음표로.
+       근거는 그림의 간격: 마지막 음은 마디선까지의 거리. 후보가 필요한 수보다 많으면 고른 것의 간격이 남는 것보다 1.35배 넘게 넓을 때만(애매하면 그대로 둠). */
+    bars.forEach(b => {
+      if (!b.evs.length || b.evs.some(e => !e.timed)) return;
+      const sum = b.evs.reduce((a, e) => a + e.units, 0), lack = barUnits - sum; if (lack <= 0 || lack % 4) return;
+      const need = lack / 4, ev = b.evs.slice().sort((p, q) => p.x - q.x);
+      const cand = ev.map((e, i) => ({ e, gap: i + 1 < ev.length ? ev[i + 1].x - e.x : (b.edge != null ? b.edge - e.x : 0) })).filter(({ e, gap }) => gap > 0 && e.units === 4 && !e.dot && e.notes.length && !e.grace);
+      if (cand.length < need) return;
+      cand.sort((p, q) => q.gap - p.gap);
+      const pick = cand.slice(0, need), rest = cand.slice(need);
+      const g8 = (e8[b.sid] || []).slice().sort((p, q) => p - q), q4 = g8.length >= 3 ? g8[g8.length >> 1] * 2 : 0;
+      if (rest.length && pick[pick.length - 1].gap < rest[0].gap * 1.35) return;
+      if (q4 && pick[pick.length - 1].gap < q4 * 1.35) return;
+      pick.forEach(c => { c.e.units = 8; }); report.halfByGap = (report.halfByGap || 0) + need;
     });
   }
 
@@ -206,7 +328,9 @@
         report.staves++;
         if (!timeSig && s.header && s.header.time && +s.header.time.n && +s.header.time.d) timeSig = [+s.header.time.n, +s.header.time.d];
         const inStaff = d => d.y >= s.top - G * .3 && d.y <= s.bot + G * .3;
-        const digits = (m.digits || []).filter(d => !d.ignored && !d.reject && !d.merged && inStaff(d) && /^(\d{1,2}|X)$/.test(String(d.label)));
+        /* 오선보의 음자리표·조표·박자표 아래 자리(= 타브의 「TAB」 글자 자리)에 있는 숫자는 음이 아니다 — 음표가 없는 줄에서 TAB 글자를 1·8 로 읽던 것 */
+        const hdSys = m.noteBeat && m.noteBeat.systems && m.noteBeat.systems.filter(q => q.bot < s.top && s.top - q.bot < q.g * 16).sort((p, q) => q.bot - p.bot)[0], hdEnd = hdSys && hdSys.headEnd || 0;
+        const digits = (m.digits || []).filter(d => !d.ignored && !d.reject && !d.merged && inStaff(d) && /^(\d{1,2}|X)$/.test(String(d.label)) && !(hdEnd && d.box && (d.box[0] + d.box[2]) / 2 <= hdEnd));
         const rests = (m.rests || []).filter(r => { const y = (r.box[1] + r.box[3]) / 2; return y >= s.top - G && y <= s.bot + G; });
         const chords = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && (t.value || t.guess) &&
           /* 줄 맨 앞(4선 시작 바로 옆)의 글자는 마디 번호다 — 「39」를 「B9」로 읽어 코드로 넣던 실수 (2026-12-01, 퇴사할게여 39·87·95·101마디) */
@@ -305,7 +429,7 @@
             }
             notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
             if (d.slideInto && !dead) { notes[notes.length - 1].slide = (notes[notes.length - 1].slide || 0) | (d.slideInto === 'above' ? 32 : 16); report.slideIn = (report.slideIn || 0) + 1; }   /* 슬라이드 인 (V4.4.49) */
-            if (d.tied && !dead) notes[notes.length - 1].tied = true;   // 붙임줄 뒤 숫자
+            if ((d.tied || d.paren) && !dead) { notes[notes.length - 1].tied = true; if (d.paren) notes[notes.length - 1].paren = true; }   // 붙임줄 뒤 숫자, 괄호 친 숫자 (8) = 앞 음에서 이어지는 음
             if (d.hopo && !dead && !d.tied) notes[notes.length - 1].hopo = true;   // 해머온·풀오프 호 뒤 숫자 (자습 2026-12-03)
             if (dead) report.dead = (report.dead || 0) + 1;
           });
@@ -380,6 +504,7 @@
         events.sort((a, b) => a.x - b.x);
         graces.forEach(gr => { const e = events.find(o => o.notes && o.notes.length && o.x > gr.x && o.x - gr.x < G * 4 && !(s.bars || []).some(bx => bx > gr.x && bx < o.x)); if (e) { e.grace = (e.grace || []).concat(gr.notes); report.graceKept = (report.graceKept || 0) + 1; } });
         // 지워진 붙임줄 뒤 음의 프렛: 같은 줄(string)의 바로 앞 음과 같다. 앞 음을 모르면 그 음은 넣지 않는다(박은 쉼표로 남아 뒤가 밀리지 않음)
+        const prevOn = Object.assign({}, lastOn);   // 이 줄을 읽기 전, 앞 줄까지의 줄별 마지막 음 (줄 첫머리 괄호 음 잇기용)
         events.forEach(e => {
           e.notes = e.notes.filter(n => {
             if (!n.ghost) return true;
@@ -393,7 +518,10 @@
         { const ne = events.filter(e => e.notes.length);
           ne.forEach((e, i) => e.notes.forEach(n => { if (!n.tied) return;
             // 앞 음: 같은 줄에서 가장 가까운 앞 음이 같은 숫자여야 함 (사이에 다른 줄의 음이 끼어 있어도 됨)
-            for (let k = i - 1; k >= 0 && k >= i - 8; k--) { const o = ne[k].notes.find(z => z.string === n.string); if (!o) continue; if (o.fret === n.fret && !o.dead) { n.tieDest = true; o.tieOrigin = true; } break; }
+            let found = false;
+            for (let k = i - 1; k >= 0 && k >= i - 8; k--) { const o = ne[k].notes.find(z => z.string === n.string); if (!o) continue; found = true; if (o.fret === n.fret && !o.dead) { n.tieDest = true; o.tieOrigin = true; } break; }
+            /* 줄 첫머리의 괄호 숫자 「(4)」 (자습 2026-12-06 오후): 붙임줄이 앞 줄 끝에서 넘어온 음 — 이 줄에 앞 음이 없으면 앞 줄의 같은 기타 줄 마지막 음과 잇는다 */
+            if (!found && n.paren) { const o = prevOn[n.string]; if (o && o.fret === n.fret && !o.dead) { n.tieDest = true; o.tieOrigin = true; report.parenTie = (report.parenTie || 0) + 1; } }
           }));
           // 해머온·풀오프: 호로 이어진 뒤 음은 같은 줄의 바로 앞 음과 프렛이 달라야 함 (기타프로 HopoOrigin / HopoDestination)
           ne.forEach((e, i) => e.notes.forEach(n => { if (!n.hopo) return; delete n.hopo;
@@ -460,16 +588,26 @@
         let inSys = 0;
         for (let i = 1; i < edges.length; i++) {
           const evs = events.filter(e => e.x > edges[i - 1] && e.x <= edges[i]);
-          if (!evs.length) continue;
+          if (!evs.length) {
+            /* 타브는 비었지만 오선보에 온쉼표가 그려진 마디(전주의 쉬는 마디)는 버리지 않는다 — 버리면 마디 번호가 밀린다 */
+            const nbA = m.noteBeat, sy = nbA && nbA.systems && nbA.systems.filter(q => q.bot < s.top).sort((p, q) => q.bot - p.bot)[0];
+            const tl = sy ? Math.max(sy.g * 1.6, G * 0.9) : 0, nbB = sy && s.top - sy.bot < sy.g * 16 && sy.bars.find(q => Math.abs(q.x1 - edges[i]) <= tl && (Math.abs(q.x0 - edges[i - 1]) <= tl || q === sy.bars[0]));
+            if (!nbB || !nbB.full) continue;
+            bars.push({ evs: [{ x: (edges[i - 1] + edges[i]) / 2, notes: [], units: 16, timed: true, wholeRest: true }], edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++; report.restBars = (report.restBars || 0) + 1;
+            continue;
+          }
           /* 끝 마디선(굵은 선)을 숫자 1 → 쉼표로 읽어 생긴 헛마디 (gpbench: 마디 수가 맞는 악보 11/22 의 주원인): 줄 끝의 좁은 칸(2.5칸 미만)에 쉼표만 있으면 마디가 아님 */
           if (i === edges.length - 1 && edges[i] - edges[i - 1] < G * 2.5 && evs.every(e => !e.notes.length)) continue;
-          bars.push({ evs, edge: edges[i], sid: report.staves, mi }); inSys++;
+          bars.push({ evs, edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++;
         }
         if (inSys) systems.push(inSys);   // 원본 악보 한 줄의 마디 수 (2026-12-01 수호: 「원본 악보와 비교하려고 한 줄에 몇 마디인지 원본대로」)
       });
     });
     timeSig = timeSig || [4, 4];
     const barUnits = 16 * timeSig[0] / timeSig[1];
+    bars.forEach(b => { if (b.evs.length === 1 && b.evs[0].wholeRest) b.evs[0].units = ALLOWED.includes(barUnits) ? barUnits : 16; });
+    notationPitch(bars, models, report);
+    notationBeats(bars, models, barUnits, report);
     halfByGap(bars, barUnits, report);
     /* at: 이 마디가 어느 그림(page)의 어디(edge = 오른쪽 마디선)에 있었고, 맞추기 전 읽은 길이(raw, 16분음표 단위)가 얼마였나 — 7번 「이어 붙인 곳 박자 검사」가 씀 */
     const tabBars = bars.map(b => { const raw = b.evs.reduce((a, e) => a + (e.units || 0), 0), timed = b.evs.filter(e => e.timed).length; return { beats: settle(b.evs, barUnits), at: { page: b.mi, edge: b.edge, raw, timed, n: b.evs.length } }; });
@@ -522,6 +660,54 @@
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(src, b[0], b[1], w, h, p, p, w * k, h * k);
     return c;
   }
+  /* 가사 글자의 ㅇ↔ㅁ 바로잡기 (자습 2026-12-05). 한글 글자 읽기가 굵은 글꼴의 ㅇ 을 ㅁ 으로 자주 읽음(어→며, 억→먹, 상→삼, 강→감 —
+     수호가 고친 가사 8번, 원본 줄 6개에서 5번). 글자 칸마다 닫힌 빈칸(구멍)을 찾아 구멍 상자의 네 모서리가 구멍에 들어가는지 센다:
+     네모(ㅁ)는 2~4개, 동그라미(ㅇ)는 0개. 1개는 애매해서 그대로 둔다. 읽은 글자 수와 그림의 글자 칸 수가 같을 때만 바꾼다. */
+  function lyricMO(src, b, text) {
+    const s = String(text || ''), chars = Array.from(s.replace(/\s+/g, ''));
+    if (!chars.length || chars.some(ch => !/[가-힣]/.test(ch)) || !chars.some(ch => { const c = ch.charCodeAt(0) - 0xAC00, i = Math.floor(c / 588), j = c % 28; return i === 6 || i === 11 || j === 16 || j === 21; })) return s;
+    const x0 = Math.max(0, Math.floor(b[0])), y0 = Math.max(0, Math.floor(b[1])), W = Math.min(src.width - x0, Math.ceil(b[2] - b[0] + 1)), H = Math.min(src.height - y0, Math.ceil(b[3] - b[1] + 1));
+    if (W < 4 || H < 8) return s;
+    let d; try { d = src.getContext('2d').getImageData(x0, y0, W, H).data; } catch (e) { return s; }
+    const ink = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) ink[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3 < 140 ? 1 : 0;
+    let top = H, bot = -1; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (ink[y * W + x]) { if (y < top) top = y; if (y > bot) bot = y; }
+    if (bot - top < 6) return s; const gh = bot - top + 1;
+    // 잉크 열로 토막을 나누고, 한 글자 폭(≈ 글자 높이)을 넘지 않는 이웃 토막(예: 「이」의 ㅇ 과 ㅣ)은 합친다
+    const col = []; for (let x = 0; x < W; x++) { let n = 0; for (let y = top; y <= bot; y++) n += ink[y * W + x]; col.push(n); }
+    const segs = []; let st = -1; for (let x = 0; x <= W; x++) { const on = x < W && col[x] > 0; if (on && st < 0) st = x; if (!on && st >= 0) { segs.push([st, x - 1]); st = -1; } }
+    for (let k = 0; k + 1 < segs.length;) { const a = segs[k], c = segs[k + 1]; if (c[1] - a[0] + 1 <= gh * 1.12 && c[0] - a[1] - 1 < gh * 0.3) segs.splice(k, 2, [a[0], c[1]]); else k++; }
+    if (segs.length !== chars.length) return s;
+    const out = chars.slice();
+    segs.forEach((sg, ci) => {
+      const code = chars[ci].charCodeAt(0) - 0xAC00; let cho = Math.floor(code / 588); const jung = Math.floor(code % 588 / 28); let jong = code % 28;
+      if (cho !== 6 && cho !== 11 && jong !== 16 && jong !== 21) return;
+      const sx = sg[0], sw = sg[1] - sg[0] + 1, pw = sw + 2, ph = gh + 2, lab = new Int32Array(pw * ph).fill(-1);
+      const isInk = (px, py) => px > 0 && py > 0 && px <= sw && py <= gh && ink[(top + py - 1) * W + sx + px - 1] === 1;
+      const holes = []; let id = 0;
+      for (let py = 0; py < ph; py++) for (let px = 0; px < pw; px++) {
+        if (lab[py * pw + px] >= 0 || isInk(px, py)) continue;
+        const q = [py * pw + px]; lab[q[0]] = id; let n = 0, edge = false, mnx = 1e9, mxx = -1, mny = 1e9, mxy = -1;
+        while (q.length) {
+          const v = q.pop(), vx = v % pw, vy = (v / pw) | 0; n++;
+          if (vx === 0 || vy === 0 || vx === pw - 1 || vy === ph - 1) edge = true;
+          if (vx < mnx) mnx = vx; if (vx > mxx) mxx = vx; if (vy < mny) mny = vy; if (vy > mxy) mxy = vy;
+          for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = vx + ax, ny = vy + ay; if (nx < 0 || ny < 0 || nx >= pw || ny >= ph) continue; const u = ny * pw + nx; if (lab[u] < 0 && !isInk(nx, ny)) { lab[u] = id; q.push(u); } }
+        }
+        if (!edge && mxx - mnx >= 2 && mxy - mny >= 2 && n >= gh * gh * 0.012) {
+          let cn = 0; for (const [qx, qy] of [[mnx, mny], [mxx, mny], [mnx, mxy], [mxx, mxy]]) if (lab[qy * pw + qx] === id) cn++;
+          holes.push({ cn, big: mxx - mnx >= 3 && mxy - mny >= 3, cy: (mny + mxy) / 2 / ph, cx: (mnx + mxx) / 2 / pw });
+        }
+        id++;
+      }
+      if (!holes.length) return;
+      const shape = h => h.cn >= 2 && h.big ? 'M' : h.cn === 0 ? 'O' : '';   // 너무 작은 구멍(3칸 이하)은 네모로 보이기 쉬워 ㅁ 으로는 안 바꿈
+      if (jong === 16 || jong === 21) { const h = holes.slice().sort((a, c) => c.cy - a.cy)[0]; if (h.cy > 0.6) { const k = shape(h); if (k) jong = k === 'M' ? 16 : 21; } }
+      if (cho === 6 || cho === 11) { const h = holes.filter(o => o.cy < 0.6).sort((a, c) => a.cy - c.cy || a.cx - c.cx)[0]; if (h) { const k = shape(h); if (k) cho = k === 'M' ? 6 : 11; } }
+      out[ci] = String.fromCharCode(0xAC00 + cho * 588 + jung * 28 + jong);
+    });
+    let k = 0; return Array.from(s).map(ch => /\s/.test(ch) ? ch : out[k++]).join('');
+  }
   /** 악보 그림의 가사 칸(model.texts kind 'lyric')을 한국어로 읽어 value 에 넣는다. 실패해도 조용히 넘어감 */
   function readLyrics(canvas, m, onStatus) {
     const lys = (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && !t.value);
@@ -535,7 +721,7 @@
           const v = String(r.data.text || '').replace(/[^가-힣A-Za-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
           if (v && (+r.data.confidence || 0) >= 30) {
             /* 배운 가사 반영(2026-12-01): 사용자가 고쳐 준 적 있는 글이면 그 정답으로(lyricRecall), 아니면 배운 글자 바꿈표로 바로잡음(lyricFix) */
-            let fixed = v; try { const L = root.ScoreLearn; if (L) { t.raw = v; const mem = L.lyricRecall && L.lyricRecall(v); fixed = mem || (L.lyricFix ? L.lyricFix(v) : v) || v; if (fixed !== v) m.lyricLearned = (m.lyricLearned || 0) + 1; } } catch (e) { fixed = v; }
+            let fixed = v; try { const L = root.ScoreLearn; t.raw = v; const mo = lyricMO(canvas, t.box, v); if (mo !== v) m.lyricMO = (m.lyricMO || 0) + 1; fixed = mo; if (L) { const mem = L.lyricRecall && L.lyricRecall(v); fixed = mem || (L.lyricFix ? L.lyricFix(mo) : mo) || mo; if (fixed !== mo) m.lyricLearned = (m.lyricLearned || 0) + 1; } } catch (e) { fixed = v; }
             t.value = fixed; n++;
           }
         }).catch(() => {});
@@ -743,6 +929,9 @@
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });
+          /* 오선보의 박자(notebeat.js): 타브에 박자 기둥이 없는 악보용 */
+          try { markParens(c, m); } catch (e) { /* 무시 */ }
+          if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
           models.push(m); canvases.push(c);
           let q = Promise.resolve();
           if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
@@ -816,5 +1005,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.64', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.74', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

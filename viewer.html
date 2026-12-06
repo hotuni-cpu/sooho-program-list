@@ -16744,15 +16744,19 @@ window.gpvOpts = {
       if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0; src.connect(an);
       T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
-      try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {} T.raf = requestAnimationFrame(tick);
+      try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
     }).catch(function (er) { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
   }
   window.__tunerShow = show;   // 시험용
   btn.addEventListener('click', function () { if (ov.hidden) start(); else stop(); });
   document.getElementById('tunerClose').addEventListener('click', stop);
-  ov.addEventListener('pointerdown', function (e) { if (e.target === ov) stop(); });   // 바깥(어두운 곳)을 누르면 닫힘
+  ov.addEventListener('pointerdown', function (e) { if (e.target === ov) { stop(); return; }
+    /* 목록에서 바로 열면(#tuner) 누른 적이 없어 소리 장치가 잠들어 있을 수 있다 → 화면을 누르면 깨운다 */
+    try { if (T.ctx && T.ctx.state === 'suspended') T.ctx.resume().then(function () { if (T.on) msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }); } catch (er) {} });   // 바깥(어두운 곳)을 누르면 닫힘
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ov.hidden) stop(); });
   window.addEventListener('resize', function () { if (!ov.hidden) draw(); });
+  /* 프로그램 리스트의 「튜너」로 들어오면(주소 끝 #tuner) 바로 튜너를 연다 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘」) */
+  if (/(^#|&)tuner\b/.test(location.hash)) setTimeout(function () { if (ov.hidden) start(); }, 400);
 })();
 </script>
 </body></html>

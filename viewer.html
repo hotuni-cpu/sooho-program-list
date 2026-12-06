@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 01:04">
+  <meta name="sooho-upgrade" content="2026-12-07 01:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9950,7 +9950,9 @@ const GPV_BOOST = (() => {
           const pts = kind === 'ins' ? t.slice(0, bi + 1).concat(t.slice(bi).map(x => x + len)) : t.slice(0, bi + 1).concat(t.slice(be2 + 2).map(x => x - len));
           const sync = Object.assign({}, SY, { pts: pts.map(x => Math.round(x * 1000) / 1000), nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'rec', 'conf'].forEach(k => { delete sync[k]; });
           if (Array.isArray(sync.secs) && sync.secs.length) sync.secs = [Object.assign({}, sync.secs[0], { a: 0, b: m - 1, all: true })];
-          await LAST.putKey(auxKey(name, { masterBars: { length: m }, tracks: { length: tracks } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { console.warn('소리 넘기기', e); } }
+          await LAST.putKey(auxKey(name, { masterBars: { length: m }, tracks: { length: tracks } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync, stemKey: AUX.stemKey || '', at: Date.now() });
+          /* 예전 마디 수의 열쇠에 남은 소리·동영상 복사본은 비운다 — 마디를 고칠 때마다 큰 파일이 하나씩 더 쌓였다 (되돌리기는 지금 붙어 있는 소리로 다시 저장하므로 괜찮다) */
+          if (m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null); } catch (e) { console.warn('소리 넘기기', e); } }
       neBarKeysClear(name, tracks);
       neBarReopen(bytes, name, kind === 'ins' ? bi : Math.min(bi, m - 1), kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.');
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
@@ -11831,7 +11833,7 @@ const GPV_BOOST = (() => {
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; AUX.env = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true;
     /* 파일 안에 오디오가 들어 있어도(「오디오 트랙 포함」) 이 곡에 연결해 둔 소리가 있으면 그것으로 다시 시작한다 — 없을 때만 파일의 오디오
        (2026-12-05 수호: 「그전에 소리 연결해 뒀는데 다시 시작하니 해제돼 있어, 그전 연결 상태로 시작하는 거야」 — 오디오가 든 .gp 는 예전에 아예 건너뛰었다) */
-    const aKey = auxKey(fileName, score);
+    const aKey = auxKey(fileName, score), seq = AUX.restoreSeq = (AUX.restoreSeq || 0) + 1;
     LAST.getKey(aKey).then(async got0 => {
       // 예전 방식(파일 이름 그대로)으로 저장해 둔 소리도 찾는다
       let got = got0;
@@ -11840,9 +11842,14 @@ const GPV_BOOST = (() => {
       let rec = got && got.blob && got.sync ? got : null;
       if (!rec) { try { rec = await songCloudGet(fileName); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
       if (!rec) { try { rec = await soundFetch(aKey); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
-      if (!rec || !rec.blob || !rec.sync || S.fileName !== fileName || S.score !== score) return;
+      if (!rec || !rec.blob || !rec.sync) return;
+      /* 2026-12-07 수호: 「왜 동영상 연결이 해제돼 있지?」 — 큰 소리·동영상 파일을 기기 저장소에서 읽는 동안 악보가 잠깐 비거나(S.score = null) 다시 그려져 새 악보 물건으로 바뀌면,
+         예전에는 「다른 악보」로 보고 연결을 그냥 포기했다(열 때마다 될 때도 안 될 때도 있었음). 이제는 같은 곡·같은 마디 수의 악보가 준비될 때까지 기다렸다가 붙인다 */
+      for (let k = 0; k < 60 && S.fileName === fileName && AUX.restoreSeq === seq && !(S.score && auxKey(S.fileName, S.score) === aKey); k++) await new Promise(r => setTimeout(r, 250));
+      if (S.fileName !== fileName || AUX.restoreSeq !== seq || !S.score || auxKey(S.fileName, S.score) !== aKey) return;
+      score = S.score;
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
-      const wait = () => { if (S.score !== score) return; if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); setTimeout(() => stemLook(true), 900); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
+      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); setTimeout(() => stemLook(true), 900); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
       setTimeout(wait, 600);
     });
   }

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 18:34">
+  <meta name="sooho-upgrade" content="2026-12-07 18:47">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2033,7 +2033,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
-<script src="chatnote.js?v=1"></script>
+<script src="chatnote.js?v=2"></script>
 <script src="resume.js?v=2"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=12"></script>
@@ -2381,8 +2381,18 @@ const GPV_BOOST = (() => {
   };
 
   let toastTimer = 0;
+  function toastMinor(msg, ms) {
+    const t = String(msg == null ? '' : msg);
+    if (/먼저|주세요|못 |못했|못해|없어요|없습니다|안 돼|안돼|안 됐|실패|오류|막혀|막았|필요|아직|저장|올렸|올리|받았|받아|복사|지웠|지우|삭제|공유|\?/.test(t)) return false;
+    if (ms && ms <= 2600) return true;
+    return t.length <= 44 && /(켰어요|껐어요|바꿨어요|했어요|었어요|았어요|됐어요|였어요|돌렸어요|풀었어요|옮겼어요|맞췄어요)[\s.!]*(\([^)]*\))?[\s.!]*$/.test(t);
+  }
   function toast(msg, ms) {
     /* 알림은 채팅 말풍선으로 (2026-12-07 수호: 「모든 안내표시는 카카오톡 풍선채팅창처럼 옆에서 튀어나와 계속 머물러줘, 채팅창 밖을 클릭하거나 닫기를 누르면 없어지게」) — chatnote.js. ms(머무는 시간)는 이제 쓰지 않는다 */
+    /* 사소한 알림은 띄우지 않는다 (2026-12-07 수호: 「오디오의 베이스 소리를 껐어요」·「…켰어요」 그림 — 「이런 사소한 알림 하지마」).
+       사소함 = 방금 누른 것이 화면에 그대로 보이는 일의 확인(켰어요·껐어요·바꿨어요·되돌렸어요…)이나 잠깐 뜨던(2.6초 이하) 알림.
+       남기는 것: 왜 안 되는지·무엇을 해야 하는지(먼저·주세요·못·없어요·실패…), 눈에 안 보이는 결과(저장·올리기·받기·복사·지우기), 긴 설명 */
+    if (toastMinor(msg, ms)) return;
     if (window.SoohoChat) { try { window.SoohoChat.name = '기타프로 뷰어'; window.SoohoChat.say(msg); return; } catch (e) { /* 아래 예전 방식으로 */ } }
     el.toast.textContent = msg;
     el.toast.hidden = false;
@@ -2928,7 +2938,7 @@ const GPV_BOOST = (() => {
     o.innerHTML = h; document.body.appendChild(o);
     try { const r = document.getElementById('btnEns').getBoundingClientRect(), w = o.offsetWidth; if (r.bottom > 0) { o.style.top = Math.round(r.bottom + 6) + 'px'; o.style.transform = 'none'; o.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))) + 'px'; } } catch (e) { /* 무시 */ }   // 합주 버튼 바로 아래
     const close = () => { o.remove(); document.removeEventListener('pointerdown', away, true); };
-    const away = e => { if (!o.contains(e.target) && e.target.closest && !e.target.closest('#btnEns')) close(); };
+    const away = e => { if (!o.contains(e.target) && e.target.closest && !e.target.closest('#btnEns')) { close(); swallowTap(e); } };   /* 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-07 수호) */
     setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
     o.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.a === 'close') { close(); return; }
@@ -7639,9 +7649,9 @@ const GPV_BOOST = (() => {
     });
     document.addEventListener('pointerdown', e => {
       if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) {
-        pop.hidden = true; btn.setAttribute('aria-expanded', 'false');
+        pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); swallowTap(e);
       }
-    });
+    }, true);   /* 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-07 수호) */
     const bpm = $('flBpm');
     const applyBpm = () => {
       const v = Number(bpm.value);
@@ -13359,7 +13369,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
       /* 2026-12-06 수호: 「여기서 메뉴 밖을 클릭하면 닫기가 돼야 해」 → 창 밖을 누르면 닫는다(글 칸의 가사와 받아적기는 그대로 — 다시 열면 이어서). 이 창을 여는 단추는 빼고 */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('[data-a="lysync"]'))) return; p.hidden = true; }, true);
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('[data-a="lysync"]'))) return; p.hidden = true; swallowTap(e); }, true);
       /* 창 옮기기 (2026-12-06 수호: 「이 창이 고정돼서 움직이지가 않네」): 맨 위 제목 줄을 잡고 끌면 옮겨진다(악보를 가릴 때). 화면 밖으로는 안 나감 */
       { const grip = p.querySelector('b'); if (grip) { grip.style.cssText = 'cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;display:block;padding:4px 0'; grip.title = '잡고 끌면 창을 옮겨요'; let dr = null;
         grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px'; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } e.preventDefault(); });
@@ -13427,7 +13437,7 @@ const GPV_BOOST = (() => {
       /* 창 바깥을 누르면 저절로 닫힘 — 닫기를 꼭 누르지 않아도 (2026-12-02 수호: 「메인을 클릭해도 안 없어지는 문제」). 이 창을 여는 단추들은 빼고.
          악보 쪽을 누르면 메뉴만 닫고 그 누름은 악보에 전하지 않음(재생 자리가 옮겨지거나 하지 않게) (2026-12-05 수호: 「악보 쪽을 터치하면 메뉴 창만 닫힌다」) */
       document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnBassMute,#btnStemMenu,#auxInput')) return; p.hidden = true;
-        if (el.stage && el.stage.contains(t)) swallowTap(e); }, true);
+        swallowTap(e); }, true);   /* 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-07 수호) */
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a && a.indexOf('sec:') === 0) { auxSecToggle(+a.slice(4)); return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
@@ -14339,7 +14349,7 @@ const GPV_BOOST = (() => {
       /* 2026-12-06 수호: 「(악보 새로 변환)을 누르면 옵션을 보여 주고 마디 수를 변경할지 물어봐 줘야 해」
          → 누르면 단추 아래에 고를 것 두 가지: ① 원본(PDF·사진)을 다시 읽어 새로 만들기 ② 원곡 소리에 맞춰 마디 수 바꾸기(견준 결과를 보여 주고 바꿀지 물음). 밖을 누르면 닫힘 */
       const menuClose = () => { const m0 = document.getElementById('reconvMenu'); if (m0) m0.remove(); };
-      document.addEventListener('pointerdown', e => { const m0 = document.getElementById('reconvMenu'); if (m0 && !m0.contains(e.target) && !(b && b.contains(e.target))) m0.remove(); }, true);
+      document.addEventListener('pointerdown', e => { const m0 = document.getElementById('reconvMenu'); if (m0 && !m0.contains(e.target) && !(b && b.contains(e.target))) { m0.remove(); swallowTap(e); } }, true);
       if (b) b.addEventListener('click', () => {
         if (document.getElementById('reconvMenu')) { menuClose(); return; }
         disarm(); const src = S.reconvSrc && S.reconvSrc.name === S.fileName ? S.reconvSrc : null;
@@ -14530,9 +14540,9 @@ const GPV_BOOST = (() => {
     document.addEventListener('pointerdown', e => {
       if (!el.viewPop.hidden && !el.viewPop.contains(e.target) && !$('btnView').contains(e.target)) {
         el.viewPop.hidden = true;
-        $('btnView').setAttribute('aria-expanded', 'false');
+        $('btnView').setAttribute('aria-expanded', 'false'); swallowTap(e);
       }
-    });
+    }, true);   /* 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-07 수호) */
     /* 악보 조절 창을 소리·악기 서랍과 같은 모양으로 — 오른쪽 전체 높이, 「제목 + 닫기」 머리줄, 아래만 스크롤
        (2026-12-02 수호: 「악보 조정 인터페이스보다 소리·악기 인터페이스가 더 좋아, 그걸로 통일」) */
     { const vp = el.viewPop, cb = $('btnViewClose');
@@ -16398,7 +16408,7 @@ const GPV_BOOST = (() => {
       document.body.appendChild(m);
       m.addEventListener('pointerdown', e => e.stopPropagation());
       m.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; m.hidden = true; if (b.dataset.k) saveAs(b.dataset.k); });
-      document.addEventListener('pointerdown', () => { m.hidden = true; });
+      document.addEventListener('pointerdown', e => { if (!m.hidden) { m.hidden = true; swallowTap(e); } }, true);
     }
     if (!m.hidden) { m.hidden = true; return; }
     const r = $('btnSaveGp').getBoundingClientRect();
@@ -16778,11 +16788,10 @@ const GPV_BOOST = (() => {
       closePanels();
       open.forEach(pn => { pn.hidden = true; });
       document.querySelectorAll('[aria-controls][aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
-      if (!t.closest('button, a, input, select, textarea, label')) {
-        swallow = true;
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      /* 2026-12-07 수호: 「채팅창이나 메뉴에서 밖을 클릭해서 나갈 때는 재생 등 아무 동작을 하지 않는다」 — 전에는 단추를 누르면 닫고 그 단추도 동작했다. 이제 단추든 악보든 닫기만 한다 */
+      swallow = true;
+      e.preventDefault();
+      e.stopPropagation();
     }, true);
     const eat = e => { if (swallow) { e.preventDefault(); e.stopPropagation(); if (e.type === 'click') swallow = false; } };
     document.addEventListener('pointermove', e => { if (swallow) e.stopPropagation(); }, true);

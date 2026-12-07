@@ -45,7 +45,15 @@
     list = document.createElement('div'); list.className = 'sc-list';
     box.appendChild(head); box.appendChild(list); (document.body || document.documentElement).appendChild(box);
     // 채팅창 밖을 누르면 닫는다 — 알림을 띄운 바로 그 클릭은 빼려고 조금 기다림
-    document.addEventListener('pointerdown', function (e) { if (!box || box.hidden) return; if (box.contains(e.target)) return; if (Date.now() - lastAt < 400) return; close(); }, true);
+    /* 밖을 눌러 닫을 때 그 누름은 다른 일을 하지 않는다 — 재생·단추 동작 없이 닫기만 (2026-12-07 수호: 「밖을 클릭해서 나갈 때는 재생 등 아무 동작을 하지 않는다」) */
+    document.addEventListener('pointerdown', function (e) { if (!box || box.hidden) return; if (box.contains(e.target)) return; if (Date.now() - lastAt < 400) return; close(); eat(e); }, true);
+  }
+  function eat(e) {
+    try { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } catch (x) { /* 무시 */ }
+    var evs = ['pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'], tm = 0;
+    function done() { evs.forEach(function (n) { document.removeEventListener(n, stop, true); }); clearTimeout(tm); }
+    function stop(ev) { ev.stopPropagation(); if (ev.cancelable && /^(mouse|click)/.test(ev.type)) ev.preventDefault(); if (ev.type === 'click') done(); }
+    evs.forEach(function (n) { document.addEventListener(n, stop, true); }); tm = setTimeout(done, 700);
   }
   function timeText() { var d = new Date(), h = d.getHours(), m = d.getMinutes(); return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m; }
   function close() { if (!box) return; box.classList.remove('on'); lastText = ''; var b = box; setTimeout(function () { if (!b.classList.contains('on')) { b.hidden = true; list.textContent = ''; } }, 260); }

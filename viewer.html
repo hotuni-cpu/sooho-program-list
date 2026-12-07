@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 18:47">
+  <meta name="sooho-upgrade" content="2026-12-07 19:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11249,13 +11249,46 @@ const GPV_BOOST = (() => {
     for (let i = 0; i < n; i++) on[i] /= top;
     return on;
   }
-  function auxRefinePts(P0, bs, noteT, on) {
+  /* 빠르기가 바뀌는 구간 따라가기 (2026-12-07 수호: 「음원대로 했는데 뒤에 느려지는 부분에서 마디별 빠르기 체크 왜 안 해」).
+     auxRefinePts 는 예상 자리 ±0.25초 안에서만 찾는다 → 곡 끝에서 점점 느려지면(리타르단도) 어긋남이 마디마다 쌓여 0.25초를 넘고, 거기서부터 못 따라갔다(시험: 16마디에 걸쳐 느려지는 곡에서 끝이 7초 어긋남).
+     그래서 한 번 잰 뒤, 여덟 마디마다 그 자리에서 출발해 「앞 마디의 빠르기에서 조금씩만(−10% ~ +10%) 바꿔 가며」 음 시작 자리를 따라가 본다(여러 길을 함께 들고 가는 탐색).
+     따라간 길이 원래 길과 0.12초 넘게 벌어지는 구간에서, 음 시작 자리에 더 잘 맞으면(점수 1.15배 이상) 그 구간을 따라간 길로 바꾼다. 음이 없는 마디는 앞 빠르기 그대로 */
+  function auxTrackFix(P, bs, noteT, on) {
+    const nb = bs.length - 1; if (!P || P.length !== nb + 1 || nb < 8 || !on || !on.length) return P;
+    const q = []; for (let i = 0; i < nb; i++) q.push(Math.max(1e-3, bs[i + 1] - bs[i]));
+    const NB = Array.from({ length: nb }, () => []);
+    noteT.forEach(t => { let lo = 0, hi = nb - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bs[m] <= t) lo = m; else hi = m - 1; } if (t >= bs[lo] && t < bs[lo + 1]) NB[lo].push((t - bs[lo]) / q[lo]); });
+    const S = t => { const k = Math.round(t * 100); let m = 0; for (let j = k - 2; j <= k + 2; j++) if (j >= 0 && j < on.length && on[j] > m) m = on[j]; return m; };
+    const barSc = (i, t1, d) => { let v = 0; const fr = NB[i]; for (let k = 0; k < fr.length; k++) v += S(t1 + fr[k] * d); return v; };
+    const MUL = [0.9, 0.94, 0.97, 1, 1.03, 1.06, 1.1], BEAM = 60, LAM = 14;
+    const track = (F, a) => {   // a 마디에서 출발해 끝까지. 돌려줌: 마디 시작 시각들(a..nb)
+      const rs = []; for (let i = Math.max(0, a - 6); i < Math.min(nb, a + 2); i++) rs.push((F[i + 1] - F[i]) / q[i]); rs.sort((x, y) => x - y); const rho0 = rs[rs.length >> 1] || 1;
+      let hyps = [{ t: F[a], rho: rho0, sc: 0, path: [F[a]] }];
+      for (let i = a; i < nb; i++) { const nx = new Map(), has = NB[i].length > 0;
+        for (const h of hyps) for (const m of (has ? MUL : [1])) { const d = q[i] * h.rho * m; if (d < 0.15) continue; const lg = Math.log(m), sc = h.sc + barSc(i, h.t, d) - LAM * lg * lg, t2 = h.t + d, rho = h.rho * (0.5 + 0.5 * m);
+            const key = Math.round(t2 * 50) + ':' + Math.round(Math.log(rho) * 50), o = nx.get(key); if (!o || sc > o.sc) nx.set(key, { t: t2, rho, sc, path: h.path.concat([t2]) }); }
+        hyps = Array.from(nx.values()).sort((x, y) => y.sc - x.sc).slice(0, BEAM); if (!hyps.length) return null; }
+      return hyps[0].path; };
+    let F = P.slice(), changed = false;
+    for (let a = 0; a < nb - 3; a += 8) { const Tk = track(F, a); if (!Tk) continue;
+      let i = a + 1; while (i <= nb) { if (Math.abs(Tk[i - a] - F[i]) < 0.12) { i++; continue; }
+        let e = i; while (e <= nb && Math.abs(Tk[e - a] - F[e]) >= 0.12) e++;      // [i, e) 가 벌어진 구간 (e = nb+1 이면 끝까지)
+        let sT = 0, sF = 0, nn = 0; for (let b = i - 1; b < Math.min(nb, e); b++) { sT += barSc(b, Tk[b - a], Tk[b + 1 - a] - Tk[b - a]); sF += barSc(b, F[b], F[b + 1] - F[b]); nn += NB[b].length; }
+        if (nn >= 6 && sT >= sF * 1.15 && sT > 0) { for (let b = i; b < Math.min(nb + 1, e); b++) F[b] = Tk[b - a]; changed = true; }
+        i = e; } }
+    if (!changed) return P;
+    for (let i = 1; i <= nb; i++) if (!(F[i] > F[i - 1] + 0.05)) return P;
+    return F.map(v => Math.round(v * 1000) / 1000);
+  }
+  function auxRefineIter(P0, bs, noteT, on) { const Q = auxRefinePts(P0, bs, noteT, on); return auxTrackFix(Q, bs, noteT, on); }
+  function auxRefinePts(P0, bs, noteT, on, raw) {
     const nb = bs.length - 1; if (!P0 || P0.length !== nb + 1 || nb < 4 || !on || !on.length) return P0;
     const med = (arr, a, b) => { const w = arr.slice(Math.max(0, a), Math.min(arr.length, b)).sort((x, y) => x - y); const m = w.length >> 1; return w.length % 2 ? w[m] : (w[m - 1] + w[m]) / 2; };
     const q = []; for (let i = 0; i < nb; i++) q.push(Math.max(1e-3, bs[i + 1] - bs[i]));
     const r = q.map((v, i) => v / Math.max(0.05, P0[i + 1] - P0[i])), rm = r.map((_, i) => med(r, i - 4, i + 5));
     const c = [0]; for (let i = 0; i < nb; i++) c.push(c[i] + q[i] / rm[i]);
-    const res = P0.map((p, i) => p - c[i]), sm = c.map((v, i) => v + med(res, i - 4, i + 5));
+    /* raw: 되풀이할 때는 앞에서 잰 자리를 그대로 가운데로 삼는다 — 고르게 편 줄(sm)로 돌아가면 느려지는 구간의 어긋남이 쌓이지 못한다 */
+    const res = P0.map((p, i) => p - c[i]), sm = raw ? P0.slice() : c.map((v, i) => v + med(res, i - 4, i + 5));
     const NB = Array.from({ length: nb }, () => []);
     noteT.forEach(t => { let lo = 0, hi = nb - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bs[m] <= t) lo = m; else hi = m - 1; } if (t >= bs[lo] && t < bs[lo + 1]) NB[lo].push((t - bs[lo]) / q[lo]); });
     const S = t => { const k = Math.round(t * 100); let m = 0; for (let j = k - 2; j <= k + 2; j++) if (j >= 0 && j < on.length && on[j] > m) m = on[j]; return m; };
@@ -11403,10 +11436,14 @@ const GPV_BOOST = (() => {
     if (!res || !(res.rate > 0.5 && res.rate < 2)) return null;
     const base = (S.score && S.score.__tfBase && S.score.__tfBase.tempo) || T.bpm;
     let pts = res.pts.map(v => Math.round(v * 1000) / 1000), refined = 0;
-    try { await new Promise(r => setTimeout(r, 0)); const P = auxRefinePts(pts, T.barSec.concat([T.endSec]), T.notes.map(n => n.t), auxOnsetOf(mono, sr)); if (P !== pts && P.every((v, i) => i === 0 || v > P[i - 1])) { pts = P; refined = 1; } } catch (e) { console.warn('마디별 싱크 다듬기', e); }
+    try { await new Promise(r => setTimeout(r, 0)); const P = auxRefineIter(pts, T.barSec.concat([T.endSec]), T.notes.map(n => n.t), auxOnsetOf(mono, sr)); if (P !== pts && P.every((v, i) => i === 0 || v > P[i - 1])) { pts = P; refined = 1; } } catch (e) { console.warn('마디별 싱크 다듬기', e); }
     let beatT = null, gaps = null, grid = null;
     try { grid = await auxBeatGrid(mono, sr, pts); if (grid && !grid.skip && grid.pts.every((v, i) => i === 0 || v > grid.pts[i - 1])) { pts = grid.pts; beatT = grid.beatT; gaps = grid.gaps; } } catch (e) { console.warn('박 위에 마디 올리기', e); }
-    const out = { nudge: 0, scoreBpm: base, by: which || '', method: which ? 'dtw' : 'dtw-mix', refined, off: pts[0], bpm: Math.round(base / res.rate * 100) / 100, pts, conf: Math.round(res.match * 40) / 10, shifts: [] };
+    /* 박 위에 올린 싱크는 박 간격이 일정하다고 본다 → 곡 끝에서 느려지는 구간(리타르단도)이 일정한 박으로 펴져 버렸다(시험: 16마디에 걸쳐 느려지는 곡에서 끝이 7초 어긋남 — 2026-12-07 수호 「뒤에 느려지는 부분에서 마디별 빠르기 체크 왜 안 해」).
+       올린 뒤에 「빠르기 바뀌는 구간 따라가기」를 한 번 더 해서, 음 시작 자리에 더 잘 맞는 구간은 따라간 길로 바꾼다. 바뀐 마디의 박 자리는 버린다(마디 처음만 맞춤) */
+    if (beatT) { try { const bsG = T.barSec.concat([T.endSec]), P2 = auxTrackFix(pts, bsG, T.notes.map(n => n.t), auxOnsetOf(mono, sr));
+        if (P2 !== pts) { for (let i = 0; i < beatT.length; i++) if (Math.abs(P2[i] - pts[i]) > 0.03 || Math.abs(P2[i + 1] - pts[i + 1]) > 0.03) beatT[i] = null; pts = P2; refined = 1; } } catch (e) { console.warn('빠르기 바뀌는 구간 따라가기', e); } }
+    const out = { nudge: 0, scoreBpm: base, by: which || '', method: which ? 'dtw' : 'dtw-mix', refined, meas2: refined ? 1 : 0, off: pts[0], bpm: Math.round(base / res.rate * 100) / 100, pts, conf: Math.round(res.match * 40) / 10, shifts: [] };
     if (beatT) { out.grid = 1; out.beats = beatT; out.gaps = gaps; out.clear = grid.clear; } else if (grid) out.clear = grid.clear;
     return out;
   }
@@ -11613,17 +11650,27 @@ const GPV_BOOST = (() => {
   }
   function auxBarMeasure(sync, T, mono, sr) {
     let did = false;
-    try { if (sync && !sync.grid && !sync.refined && !sync.ok && mono && T.barSec.length >= 4) {
+    /* meas2 = 되풀이해서 잰 싱크(12-07 저녁). 전에 한 번만 잰 싱크(refined)도 다시 잰다 — 다만 사람이 손으로 옮긴 싱크(nudge·shifts·bars)는 건드리지 않는다 */
+    const manual = sync && (Math.abs(sync.nudge || 0) > 1e-6 || (sync.shifts && sync.shifts.length) || (sync.bars && sync.bars.length));
+    /* 박 위에 올린 싱크(grid)를 전에 만든 곡: 느려지는 구간만 따라가 고친다(위 auxSyncFromMono 와 같은 처리) — 다시 열면 뒤에서 저절로 */
+    try { if (sync && sync.grid && !sync.meas2 && !sync.ok && !manual && mono && Array.isArray(sync.pts) && sync.pts.length === T.barSec.length + 1) {
+        const P2 = auxTrackFix(sync.pts, T.barSec.concat([T.endSec]), T.notes.map(x => x.t), auxOnsetOf(mono, sr)); sync.meas2 = 1;
+        if (P2 !== sync.pts) { if (Array.isArray(sync.beats)) for (let i = 0; i < sync.beats.length; i++) if (Math.abs(P2[i] - sync.pts[i]) > 0.03 || Math.abs(P2[i + 1] - sync.pts[i + 1]) > 0.03) sync.beats[i] = null; sync.pts = P2; sync.off = P2[0]; did = true; }
+      } } catch (e) { console.warn('느려지는 구간 따라가기', e); }
+    try { if (sync && !sync.grid && !sync.meas2 && !sync.ok && !(sync.refined && manual) && mono && T.barSec.length >= 4) {
         const n = T.barSec.length, P0 = []; for (let i = 0; i <= n; i++) P0.push(auxBarAt(sync, T, i));
-        const P = auxRefinePts(P0, T.barSec.concat([T.endSec]), T.notes.map(x => x.t), auxOnsetOf(mono, sr));
-        if (P !== P0 && P.length === n + 1 && P.every((v, i) => isFinite(v) && (i === 0 || v > P[i - 1]))) { sync.pts = P; sync.off = P[0]; sync.nudge = 0; sync.shifts = []; delete sync.bars; sync.refined = 1; sync.meas = 1; did = true; }
+        /* 이미 마디마다 잰 싱크(refined)를 또 재면 고르게 편 줄로 되돌아가 느려지는 구간이 지워진다(시험에서 확인) → 그런 싱크는 「빠르기 바뀌는 구간 따라가기」만 한다 */
+        const onM = auxOnsetOf(mono, sr), bsM = T.barSec.concat([T.endSec]), ntM = T.notes.map(x => x.t);
+        const P = sync.refined && Array.isArray(sync.pts) ? auxTrackFix(P0, bsM, ntM, onM) : auxRefineIter(P0, bsM, ntM, onM);
+        sync.meas2 = 1;   // 다시 볼 필요 없음(바뀐 것이 없어도)
+        if (P !== P0 && P.length === n + 1 && P.every((v, i) => isFinite(v) && (i === 0 || v > P[i - 1]))) { sync.pts = P; sync.off = P[0]; sync.nudge = 0; sync.shifts = []; delete sync.bars; sync.refined = 1; sync.meas = 1; sync.meas2 = 1; did = true; }
       } } catch (e) { console.warn('마디마다 재기', e); }
     if (sync) auxBarBpm(sync, T);
     return did;
   }
   // 다시 붙인 소리(전에 재지 않은 싱크): 조용히 뒤에서 잰다 — 재생 중이면 멈출 때까지 기다림
   function auxMeasureSoon(tries) {
-    const sy = AUX.sync; if (!sy || sy.barBpm && (sy.refined || sy.grid || sy.ok)) return;
+    const sy = AUX.sync; if (!sy || sy.barBpm && (sy.meas2 || sy.ok || Math.abs(sy.nudge || 0) > 1e-6 || (sy.shifts && sy.shifts.length) || (sy.bars && sy.bars.length))) return;
     setTimeout(async () => {
       if (AUX.sync !== sy || !AUX.bytes || !S.score) return;
       if (S.playing || AUX.busy || REC.busy || NE.on || !S.layoutReady) { if ((tries || 0) < 40) auxMeasureSoon((tries || 0) + 1); return; }
@@ -13477,7 +13524,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { busy: m => busy(m), sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { busy: m => busy(m), sync: { T: () => { const T = auxScoreTimes(S.score); return { notes: T.notes.map(n => [n.t, n.p]), barSec: T.barSec, bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로

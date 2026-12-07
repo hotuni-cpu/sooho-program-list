@@ -250,10 +250,18 @@
       '· 한 마디의 길이 합은 박자표와 꼭 같아야 해요(4/4 면 4분음표 4개 만큼). 합이 안 맞으면 오선보의 쉼표·점·붙임줄을 다시 세어 보세요.\n' +
       '· 같은 숫자를 잇는 활 = 붙임줄(~), 다른 숫자를 잇는 활 = 해머온(h)·슬라이드(s). 줄 첫머리에서 왼쪽 밖으로 나간 활은 앞 줄에서 이어진 붙임줄이에요(그 음에 ~).\n' +
       '· 괄호 숫자 (8) 의 괄호를 숫자 1 로 읽지 마세요.\n\n' +
+      '· 코드 이름(악보 위의 G, B7, Em7, Cm6/D# 같은 글자)은 chords 에 따로: 마디마다 글 하나, 「몇째 박:코드」를 빈칸으로 띄워  예) "1:G 3:B7" = 그 마디의 첫째 박 위에 G, 셋째 박 위에 B7 (박 번호는 위 bars 의 그 마디에서 왼쪽부터 센 차례). 코드가 없는 마디는 "". 보이는 코드는 하나도 빠뜨리지 마세요.\n\n' +
       (bad ? '아까 답에서 길이 합이 박자표와 안 맞은 마디: ' + bad + ' — 이 마디들을 특히 꼼꼼히 다시 세어 주세요.\n\n' : '') +
-      'JSON 으로만 답하세요: {"time":"4/4","flats":3,"sharps":0,"tempo":100,"bars":["6.3.2dd r.8","1.4!u.4 r.8 x.4.16 6.4.16 r.16 x.4.16 6.4.8 ~6.4.8 r.8"]}\n' +
-      'time·flats·sharps·tempo 는 이 줄에 박자표·조표·빠르기가 보일 때만 쓰고 안 보이면 null. ' + (first ? '' : '(조표는 줄마다 왼쪽 끝 음자리표 옆에 있어요.) ') + 'bars 는 이 줄의 마디 수만큼.';
+      'JSON 으로만 답하세요: {"time":"4/4","flats":3,"sharps":0,"tempo":100,"bars":["6.3.2dd r.8","1.4!u.4 r.8 x.4.16 6.4.16 r.16 x.4.16 6.4.8 ~6.4.8 r.8"],"chords":["1:Cm7",""]}\n' +
+      'time·flats·sharps·tempo 는 이 줄에 박자표·조표·빠르기가 보일 때만 쓰고 안 보이면 null. ' + (first ? '' : '(조표는 줄마다 왼쪽 끝 음자리표 옆에 있어요.) ') + 'bars 와 chords 는 이 줄의 마디 수만큼.';
   }
+  /* 코드 이름만 다시 묻기 (2026-12-08 수호: 「코드가 빠져 있어, 코드는 무조건 넣어야 돼」) — 전에 읽어 둔 줄(코드를 안 물었던 답)에 코드만 더한다 */
+  function ai7ChordPrompt(bars){
+    return '악보 한 줄의 그림이에요. 이 줄을 이미 이렇게 읽어 두었어요(마디마다 한 줄, 박들을 빈칸으로 띄움):\n' + bars.map(function(b, i){ return (i + 1) + '마디: ' + b; }).join('\n') + '\n\n' +
+      '이제 악보 위에 적힌 코드 이름(G, B7, Em7, Cm6/D#, D7sus4 같은 글자)만 읽어 주세요. 마디마다 글 하나, 「몇째 박:코드」를 빈칸으로 띄워 적어요. 박 번호는 위에 적은 그 마디의 박을 왼쪽부터 센 차례예요(코드 글자가 놓인 가로 자리와 가장 가까운 박). 코드가 없는 마디는 "". 보이는 코드는 하나도 빠뜨리지 말고, 없는 코드를 지어내지 마세요.\n' +
+      'JSON 으로만 답하세요: {"chords":["1:G 3:B7","1:Em7",""]}  — chords 는 ' + bars.length + '개.';
+  }
+  function ai7ChordMap(str){ var o = {}; String(str || '').trim().split(/\s+/).forEach(function(t){ var m = /^(\d{1,2})\s*[:=]\s*([A-G][^\s]{0,11})$/.exec(t); if(m) o[+m[1] - 1] = m[2]; }); return o; }
   /* 「6.3.4 r.8 (6.3 ~8.2).4」 → [{units, notes:[{s,f,dead,tie,fx}], dd}] . 못 읽으면 null */
   function ai7ParseBar(str){
     var out = [], toks = String(str || '').trim().match(/\([^)]*\)\.\S+|\S+/g) || [];
@@ -285,9 +293,11 @@
     var engText = function(k){ return engOk ? engLines[k].map(function(b){ return (b.beats || []).map(function(bt){ return bt.units + ':' + ((bt.notes || []).map(function(n){ return n.string + '/' + (n.dead ? 'x' : n.fret) + (n.tieDest ? '~' : ''); }).join('+') || 'r'); }).join(' '); }) : null; };
     var title7 = String(opt.title || '');
     var one = async function(k){
-      if(cache[hs[k]] && cache[hs[k]].a){ ans[k] = cache[hs[k]].a; done++; return; }
+      var needCh = async function(a0){ if(!a0 || Array.isArray(a0.chords) || !Array.isArray(a0.bars) || !a0.bars.length) return a0;
+        try{ var c = await askImages(ai7ChordPrompt(a0.bars), [ai7Shrink(imgs[k])], { modelTier: 'complex' }); asked++; if(c && Array.isArray(c.chords)){ a0.chords = c.chords.slice(0, a0.bars.length).map(function(x){ return String(x || ''); }); ai7Remember(hs[k], a0); docSet('aiRead/' + hs[k], { v: 1, t: Date.now(), title: title7, line: k + 1, of: act.length, strings: N, a: a0, engine: engText(k), engineVer: (root.TabScan && root.TabScan.engine) || '' }); } }catch(e){} return a0; };
+      if(cache[hs[k]] && cache[hs[k]].a){ ans[k] = await needCh(cache[hs[k]].a); done++; say('Claude 가 코드 이름을 읽는 중 ' + done + ' / ' + act.length, done / act.length); return; }
       /* 다른 기기에서 이미 읽은 줄이면 기록(db aiRead)에서 가져옴 — 다시 묻지 않음 */
-      { var d0 = null; try{ d0 = await docGet('aiRead/' + hs[k]); }catch(e){ d0 = null; } if(d0 && d0.a && Array.isArray(d0.a.bars)){ ans[k] = d0.a; ai7Remember(hs[k], d0.a); done++; return; } }
+      { var d0 = null; try{ d0 = await docGet('aiRead/' + hs[k]); }catch(e){ d0 = null; } if(d0 && d0.a && Array.isArray(d0.a.bars)){ ai7Remember(hs[k], d0.a); ans[k] = await needCh(d0.a); done++; return; } }
       var a = null, bad = '';
       for(var tryN = 0; tryN < 2; tryN++){
         if(!alive()) return;
@@ -318,10 +328,11 @@
       if(acc == null){ if(+a.flats > 0 && +a.flats <= 7) acc = -(+a.flats); else if(+a.sharps > 0 && +a.sharps <= 7) acc = +a.sharps; }
       if(!bpm && +a.tempo >= 30 && +a.tempo <= 300) bpm = Math.round(+a.tempo);
       var bu = timeSig ? 16 * timeSig[0] / timeSig[1] : 16;
-      parsed.forEach(function(p){
+      parsed.forEach(function(p, pi){
+        var chm = ai7ChordMap(a.chords && a.chords[pi]);
         if(ai7Units(p) !== bu) off++;
         var beats = [], pend = [];                                 // pend: 바로 앞 박에서 h(해머온) 를 건 줄들
-        p.forEach(function(bt){
+        p.forEach(function(bt, ti){
           var mkBeat = function(units, cont){
             var b = { units: units, notes: [] };
             bt.notes.forEach(function(n){
@@ -339,6 +350,7 @@
           var first;
           if(bt.units === 14){ first = mkBeat(12, false); beats.push(first); beats.push(mkBeat(2, true)); }   // 겹점2분 = 점2분 + 붙임줄 8분 (기타프로 쓰기가 겹점을 모름)
           else { first = mkBeat(bt.units, false); beats.push(first); }
+          if(chm[ti]) first.chord = chm[ti];
           var lastBeat = beats[beats.length - 1]; pend = [];
           bt.notes.forEach(function(n, i){ var q = lastBeat.notes[i]; if(!q) return;
             if(n.fx.indexOf('h') >= 0){ q.hopoOrigin = true; pend.push(q.string); }
@@ -352,10 +364,10 @@
     if(!aiLines) return null;
     /* 가사·계이름·코드: 마디 수가 엔진과 같으면 같은 자리(마디 안에서 같은 시작 위치)의 것을 옮겨 둠 */
     if(bars.length === rec.tab.bars.length) bars.forEach(function(b, i){ var e = rec.tab.bars[i]; if(!e || e === b || !e.beats) return; var at = {}, t = 0; e.beats.forEach(function(q){ at[t] = q; t += q.units; }); t = 0;
-      b.beats.forEach(function(q){ var s = at[t]; if(s){ if(s.lyric) q.lyric = s.lyric; if(s.solfa) q.solfa = s.solfa; if(s.chord) q.chord = s.chord; } t += q.units; }); });
+      b.beats.forEach(function(q){ var s = at[t]; if(s){ if(s.lyric) q.lyric = s.lyric; if(s.solfa) q.solfa = s.solfa; if(s.chord && !q.chord) q.chord = s.chord; } t += q.units; }); });
     var tab = Object.assign({}, rec.tab, { bars: bars, systems: systems, timeSig: timeSig || [4, 4], bpm: bpm || rec.tab.bpm || 90 });
     if(acc != null) tab.key = { accidentals: acc, mode: 'major' };
-    tab.ai7 = { lines: act.length, aiLines: aiLines, engineLines: lost, offBars: off, asked: asked };
+    tab.ai7 = { ch: 1, lines: act.length, aiLines: aiLines, engineLines: lost, offBars: off, asked: asked };
     try{ record('ai-read', { title: title7, page: opt.from || '', lines: act.length, aiLines: aiLines, engineLines: lost, bars: bars.length, offBars: off, asked: asked, timeSig: tab.timeSig, key: acc }); }catch(e){}
     return tab;
   }

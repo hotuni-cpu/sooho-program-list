@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-08 01:45">
+<meta name="sooho-upgrade" content="2026-12-08 01:55">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -211,7 +211,7 @@
 <script src="notebeat.js?v=1.3.2"></script>
 <script src="tabscan.js?v=72"></script>
 <script src="tabdraw.js?v=1"></script>
-<script src="aihelp.js?v=12"></script>
+<script src="aihelp.js?v=13"></script>
 <script>
 (function(){
 'use strict';
@@ -845,7 +845,7 @@ async function rebuild(allowRead, forceCap){
       if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }
       setSt('악보를 읽는 중 (공용 인식 엔진)…', 70); var rec = await ensureRec(); if(my !== rebuildN) return;
       /* Claude 가 줄 그림을 직접 읽은 것이 있으면 그것으로 그린다(박자·쉼표·이음표·괄호 숫자). 없으면 엔진이 읽은 것 */
-      if(!(S.aiTab && S.aiTab.key === S.recKey)){ var aiT = null; try{ aiT = await ai7ReadTab(rec, function(){ return my === rebuildN; }); }catch(err7){ console.error(err7); aiT = null; } if(my !== rebuildN) return; S.aiTab = aiT ? { key: S.recKey, tab: aiT } : null; }
+      if(!(S.aiTab && S.aiTab.key === S.recKey && S.aiTab.tab && S.aiTab.tab.ai7 && S.aiTab.tab.ai7.ch)){   /* ch: 코드 이름까지 읽은 답(2026-12-08) — 예전 답이면 코드만 다시 물음 */ var aiT = null; try{ aiT = await ai7ReadTab(rec, function(){ return my === rebuildN; }); }catch(err7){ console.error(err7); aiT = null; } if(my !== rebuildN) return; S.aiTab = aiT ? { key: S.recKey, tab: aiT } : null; }
       var base = S.aiTab ? S.aiTab.tab : rec.tab, ai7 = base.ai7;
       rec.tab.title = base.title = o.showTitle ? ($('title').value.trim() || '') : ''; rec.tab.artist = base.artist = o.showArtist ? $('artist').value.trim() : '';
       /* 계이름·가사는 고른 대로만 (새로 그릴 때는 「인공지능」을 골랐을 때만 넣음) */

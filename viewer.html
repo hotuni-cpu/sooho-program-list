@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 20:52">
+  <meta name="sooho-upgrade" content="2026-12-07 20:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -847,7 +847,9 @@ input[type=range] { accent-color: var(--ink); width: 140px; min-height: 32px; }
 .au-msg { flex: 1 1 220px; font-weight: 600; font-size: 15px; }
 .app.au-recording .pgnav, .app.au-recording .fs-exit { display: none !important; }
 .popover select { max-width: none; width: 100%; }
-.inst-pop { width: min(380px, calc(100% - 32px)); gap: 8px; padding: 12px; }
+.inst-pop { width: min(380px, calc(100% - 32px)); gap: 8px; padding: 12px; z-index: 60; }
+.inst-pick { width: 100%; text-align: left; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #111; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inst-pop-list { position: relative; }
 .inst-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .inst-pop-head b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inst-pop-list { max-height: min(70vh, 640px); overflow-y: auto; display: grid; gap: 4px; overscroll-behavior: contain; }
@@ -2326,6 +2328,11 @@ const GPV_BOOST = (() => {
   const BM_FILE = new Map(BASS_MORE.map(([c, , , f]) => [c, f]));
   // 고른 번호 → [GM 프로그램, 뱅크]
   const instPB = c => c >= 3000 ? [32 + ((c - 3000) & 7), 10 + ((c - 3000) >> 3)] : c >= 2000 ? [c - 2000, 5] : c >= 1000 ? [c - 1000, 0] : [c, 0];
+  /* 악기별 소리 크기 맞춤 (2026-12-07 수호: 「모든 악기가 큰소리가 제각각이야, 모든 악기 소리 크기 노멀라이징 해줘」).
+     고르는 목록의 모든 악기를 같은 악보로 만들어 귀에 들리는 크기(K 가중, 0.4초 토막의 큰 쪽)를 재고, 모두 -30 에 오도록 곱할 값을 적었다(-8 ~ +9dB 안). 트랙 크기에 곱한다(effectiveVolume·applyTrackStates).
+     다시 재는 법: 시험 손잡이 __gpvTest.inst.try(번호, 20000, 베이스가 아니면 12) 의 lufs → 10^((-30 - lufs)/20). 새 악기를 넣으면 여기도 넣을 것 */
+  const INST_GAIN = {0:0.63,1:0.66,4:0.7,5:0.7,6:1.18,11:1.22,12:1.47,16:0.74,19:0.88,21:1.49,22:1.1,24:1.09,25:1.18,26:0.86,27:1.72,28:2.75,29:1.42,30:1.42,31:0.74,32:0.7,33:0.79,34:1.3,35:0.59,37:2.82,38:0.66,39:0.72,40:0.94,41:0.94,43:1.14,45:1.96,46:1.77,52:0.81,56:1.44,57:0.87,60:1.44,61:1.21,65:1.19,66:1.06,68:0.58,71:0.77,73:0.42,75:0.61,81:1.2,89:0.91,104:1.74,105:1.86,107:1.81,1029:1.51,1030:1.51,1087:1.28,2032:0.45,2033:1.11,3002:1.71,3008:0.75,3009:0.79,3010:1.41,3016:0.82,3017:1.13,3024:1.06,3026:1.56,3033:0.93,3034:1.35,3042:1.67,3050:1.33,3057:0.86,3058:1.56,3066:1.32,3072:0.83,3073:0.85,3074:1.36,3080:0.77,3081:0.76,3090:1.35,3096:0.92,3097:0.92,3098:1.57,3106:1.47,3113:0.93,3114:1.53,3120:1.14,3121:1.11,3128:1.07,3130:1.54,3138:1.64,3152:0.94,3153:1.98,3160:0.84,3161:1.8,3168:1.36,3169:2.49,3177:1.75,3185:1.94,3193:2,3200:0.78,3201:0.78,3202:1.32,3208:0.8,3209:0.8,3210:1.52,3216:1.25,3217:1.26,3232:1.08,3233:1.08,3234:1.5,3240:0.76,3241:0.76,3242:1.51,3256:0.88,3264:1.5,3272:1.25,3280:1.2,3288:0.88,3296:1.22,3304:0.93,3312:0.91,3328:0.84,3336:1.07,3344:1.14,3352:1.18,3368:0.71,3376:1.25,3384:0.88,3392:1.42,3400:1.38};
+  const instGainOf = i => { try { const st = S.tracks[i]; if (!st) return 1; const tr = S.score && S.score.tracks[i]; if (tr && (tr.isPercussion || (tr.staves[0] && tr.staves[0].isPercussion))) return 1; const c = st.override != null ? st.override : ((st.origBank || 0) === 0 ? st.origProgram : null); return (c != null && INST_GAIN[c]) || 1; } catch (e) { return 1; } };
   const INSTRUMENT_NAME = new Map();
   INSTRUMENT_GROUPS.forEach(([, list]) => list.forEach(([p, n]) => INSTRUMENT_NAME.set(p, n)));
   const programName = p => INSTRUMENT_NAME.get(p) || ('GM 악기 ' + (p + 1) + '번');
@@ -13843,7 +13850,7 @@ const GPV_BOOST = (() => {
     const st = S.tracks[i];
     if (!st || st.mute) return 0;
     if (anySolo() && !st.solo) return 0;
-    return st.volume;
+    return st.volume * instGainOf(i);
   }
 
   function applyTrackStates() {
@@ -13854,7 +13861,7 @@ const GPV_BOOST = (() => {
       if (!st) return;
       api.changeTrackMute([t], st.mute);
       api.changeTrackSolo([t], st.solo);
-      api.changeTrackVolume([t], st.volume);
+      api.changeTrackVolume([t], st.volume * instGainOf(i));
       if (!t.isPercussion) try { api.changeTrackTranspositionPitch([t], st.capo || 0); } catch (e) { /* 무시 */ }
     });
     tfxSync();
@@ -13982,25 +13989,36 @@ const GPV_BOOST = (() => {
   }
   /* 시험용: 지금 트랙을 번호 c 의 소리로 앞 ms 만큼만 만들어 크기를 잰다 (소리 묶음이 실제로 읽히고 나는지) */
   try { window.__gpvTest.aux = () => AUX; window.__gpvTest.warpSrc = () => WARP.src === AUX.bytes ? '원래' : WARP.src === AUX.mixBytes ? '섞은것' : '다른것'; window.__gpvTest.remix = () => { bassMuteSync(); stemRemix(0); }; window.__gpvTest.stemSwap = () => { const w0 = WARP.bytes; stemSwap(AUX.mixBytes || AUX.bytes); return { warpedNow: S.origAudio === w0, pend: S.pendingSeek ? 1 : 0 }; }; window.__gpvTest.warp = () => ({ same: S.origAudio === WARP.bytes, len: WARP.bytes ? WARP.bytes.length : 0, id: WARP.bytes ? (WARP.bytes.__id = WARP.bytes.__id || Math.random()) : 0, sound: S.sound, playing: S.playing, mixReady: S.mixReady }); } catch (e) { /* 무시 */ }
-  try { window.__gpvTest.inst = { open: () => instPopOpen(), on: () => Array.from(BM.on), list: () => BASS_MORE.map(x => x[0]), try: async (c, ms) => {
+  try { window.__gpvTest.inst = { open: () => instPopOpen(), on: () => Array.from(BM.on), list: () => BASS_MORE.map(x => x[0]), all: () => { const a = []; INSTRUMENT_GROUPS.forEach(([g, items]) => items.forEach(([c]) => a.push([c, g]))); return a; },
+    /* 지금 트랙을 번호 c 의 소리로 앞 ms 만큼 만들어 크기를 잰다(악기별 크기 맞춤 값은 빼고 원래 크기로). lufs = 귀에 들리는 크기(K 가중, 0.4초 토막 가운데 큰 쪽 95%째) */
+    try: async (c, ms, capo, fit) => {
     const i = S.trackIndex, score = S.score, api = S.api, M = AT.midi, keep = S.tracks[i].override; instApply(i, c);
     try { const midi = new M.MidiFile(), h = new M.AlphaSynthMidiFileHandler(midi), g = new M.MidiFileGenerator(score, api.settings, h); g.applyTranspositionPitches = false; g.generate();
       const opts = new AT.synth.AudioExportOptions(); opts.sampleRate = 44100; opts.useSyncPoints = false; const rb = await realBass(); opts.soundFonts = [soundFontBytes()].concat(rb ? [rb] : []);
       const f = c != null && BM_FILE.get(c); if (f) { const b = await bmFetch(f); if (!b) return { err: '못 받음' }; opts.soundFonts.push(b); }
-      opts.masterVolume = 1; opts.metronomeVolume = 0; score.tracks.forEach((t, k) => { const v = k === i ? 1 : 0; opts.trackVolume.set(t.playbackInfo.primaryChannel, v); opts.trackVolume.set(t.playbackInfo.secondaryChannel, v); });
-      const ex = api.uiFacade.createWorkerAudioExporter(null); let e2 = 0, n = 0, pk = 0, hi = 0, got = 0;
-      try { await ex.initialize(opts, midi, [], new Map(g.transpositionPitches)); while (got < ms) { const ch = await ex.render(500); if (!ch) break; got += 500; const d = ch.samples; let pv = 0; for (let k = 0; k < d.length; k += 2) { const v = d[k]; e2 += v * v; n++; if (Math.abs(v) > pk) pk = Math.abs(v); hi += (v - pv) * (v - pv); pv = v; } } } finally { try { ex.destroy(); } catch (e) { /* 무시 */ } }
-      return { rms: Math.sqrt(e2 / Math.max(1, n)), peak: pk, bright: Math.sqrt(hi / Math.max(1e-9, e2)) }; } finally { instApply(i, keep); } } }; } catch (e) { /* 무시 */ }
+      opts.masterVolume = 1; opts.metronomeVolume = 0; score.tracks.forEach((t, k) => { const v = k === i ? (fit ? instGainOf(i) : 1) : 0; opts.trackVolume.set(t.playbackInfo.primaryChannel, v); opts.trackVolume.set(t.playbackInfo.secondaryChannel, v); });
+      const tp = new Map(g.transpositionPitches); if (capo) { const t = score.tracks[i]; [t.playbackInfo.primaryChannel, t.playbackInfo.secondaryChannel].forEach(ch => tp.set(ch, (tp.get(ch) || 0) + capo)); }
+      const ex = api.uiFacade.createWorkerAudioExporter(null); let e2 = 0, n = 0, pk = 0, got = 0; const mono = [];
+      try { await ex.initialize(opts, midi, [], tp); while (got < ms) { const ch = await ex.render(500); if (!ch) break; got += 500; const d = ch.samples; for (let k = 0; k + 1 < d.length; k += 2) { const v = (d[k] + d[k + 1]) / 2; mono.push(v); e2 += v * v; n++; if (Math.abs(v) > pk) pk = Math.abs(v); } } } finally { try { ex.destroy(); } catch (e) { /* 무시 */ } }
+      // K 가중(ITU-R BS.1770): 높은 쪽 선반 + 낮은 쪽 자르기
+      const fs = 44100, bq = (b0, b1, b2, a1, a2) => { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return x => { const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; };
+      let K = Math.tan(Math.PI * 1681.974450955533 / fs), Q = 0.7071752369554196; const Vh = Math.pow(10, 3.999843853973347 / 20), Vb = Math.pow(Vh, 0.4996667741545416); let a0 = 1 + K / Q + K * K;
+      const sh = bq((Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0);
+      K = Math.tan(Math.PI * 38.13547087602444 / fs); Q = 0.5003270373238773; a0 = 1 + K / Q + K * K; const hp = bq(1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0);
+      const W = Math.round(fs * 0.4), H = Math.round(fs * 0.1), sq = new Float64Array(mono.length); for (let k = 0; k < mono.length; k++) { const y = hp(sh(mono[k])); sq[k] = y * y; }
+      const blocks = []; for (let o = 0; o + W <= sq.length; o += H) { let a = 0; for (let k = o; k < o + W; k++) a += sq[k]; blocks.push(a / W); }
+      blocks.sort((x, y) => x - y); const top = blocks.length ? blocks[Math.min(blocks.length - 1, Math.floor(blocks.length * 0.95))] : 0;
+      return { rms: Math.sqrt(e2 / Math.max(1, n)), peak: pk, lufs: top > 0 ? -0.691 + 10 * Math.log10(top) : -99 }; } finally { instApply(i, keep); } } }; } catch (e) { /* 무시 */ }
   /* 악기 고르는 창 (2026-12-07 수호: 「이 버튼(악기 음표 단추)을 빠르게 두 번 누르면 악기 선택을 할 수 있게, 베이스 파트는 베이스 목록만 나오게」).
      지금 보는 트랙의 악기를 고른다. 누르면 바로 그 소리로 바뀌고 창은 그대로 — 여러 개를 이어서 들어 볼 수 있게. 밖을 누르거나 「닫기」로 닫는다 */
   const instIsBassTrack = i => { try { const t = S.score.tracks[i], st = S.tracks[i]; if (t.isPercussion || (t.staves[0] && t.staves[0].isPercussion)) return false;
     return (st.origProgram >= 32 && st.origProgram <= 39) || /\bbass\b|베이스/i.test(t.name || ''); } catch (e) { return false; } };
-  function instPopOpen() {
-    const i = S.trackIndex, st = S.tracks && S.tracks[i], t = S.score && S.score.tracks[i]; if (!st || !t) return;
+  function instPopOpen(ti, keepPanels) {
+    const i = ti == null ? S.trackIndex : ti, st = S.tracks && S.tracks[i], t = S.score && S.score.tracks[i]; if (!st || !t) return;
     if (t.isPercussion || (t.staves[0] && t.staves[0].isPercussion)) { toast('드럼 트랙은 악기를 바꿀 수 없어요.', 4000); return; }
     let pop = document.getElementById('instPop');
     if (!pop) { pop = document.createElement('div'); pop.id = 'instPop'; pop.className = 'popover inst-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '악기 고르기'); document.body.appendChild(pop); }
-    closePanels(); pop.textContent = '';
+    if (!keepPanels) closePanels(); pop.textContent = '';
     const bass = instIsBassTrack(i);
     const head = document.createElement('div'); head.className = 'inst-pop-head';
     const ttl = document.createElement('b'); ttl.textContent = (bass ? '베이스 소리 고르기' : '악기 고르기') + ' · ' + (t.name || ('트랙 ' + (i + 1)));
@@ -14009,11 +14027,12 @@ const GPV_BOOST = (() => {
     const list = document.createElement('div'); list.className = 'inst-pop-list'; pop.appendChild(list);
     const mark = () => { const cur = st.override == null ? '' : String(st.override); list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === cur))); };
     const row = (c, name) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.c = c == null ? '' : String(c); b.textContent = name;
-      b.addEventListener('click', () => { setInstrument(i, c); mark(); const sel = document.getElementById('inst-' + i); if (sel) sel.value = b.dataset.c; }); list.appendChild(b); };
+      b.addEventListener('click', () => { setInstrument(i, c); mark(); const sel = document.getElementById('inst-' + i); if (sel) sel.textContent = c == null ? '원래 악기 · ' + programName(st.origProgram) : programName(c); }); list.appendChild(b); };
     row(null, '원래 악기 · ' + programName(st.origProgram));
     INSTRUMENT_GROUPS.forEach(([g, items]) => { if (bass && g.indexOf('베이스') !== 0) return; const h = document.createElement('h4'); h.textContent = g + ' (' + items.length + ')'; list.appendChild(h); items.forEach(([c, n]) => row(c, n)); });
     mark(); pop.hidden = false;
-    const cur = list.querySelector('button[aria-pressed="true"]'); if (cur) try { cur.scrollIntoView({ block: 'center' }); } catch (e) { /* 무시 */ }
+    /* 지금 고른 악기는 목록의 위에서 30% 자리에 보이게 (2026-12-07 수호: 「이게 젤 밑에 있어서 불편해, 위에서부터 30% 지점에 있게」) */
+    const cur = list.querySelector('button[aria-pressed="true"]'); if (cur) try { list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight * 0.3); } catch (e) { /* 무시 */ }
   }
 
   function onTrackSoundChanged(needsMidi) {
@@ -14276,27 +14295,13 @@ const GPV_BOOST = (() => {
 
   /* ---------- mixer UI ---------- */
   function instrumentSelect(i) {
+    /* 서랍의 악기 칸 — 전에는 브라우저의 펼침 목록(select)이라 이미 고른 악기가 목록 맨 아래에 놓여 불편했다. 이제 악기 고르는 창(instPopOpen)을 연다 */
     const st = S.tracks[i];
-    const s = document.createElement('select');
-    s.id = 'inst-' + i;
-    s.setAttribute('aria-label', '트랙 ' + (i + 1) + ' 악기');
-    const orig = document.createElement('option');
-    orig.value = '';
-    orig.textContent = '원래 악기 · ' + programName(st.origProgram);
-    s.appendChild(orig);
-    INSTRUMENT_GROUPS.forEach(([name, list]) => {
-      const g = document.createElement('optgroup');
-      g.label = name;
-      list.forEach(([p, n]) => {
-        const o = document.createElement('option');
-        o.value = String(p);
-        o.textContent = n;
-        g.appendChild(o);
-      });
-      s.appendChild(g);
-    });
-    s.value = st.override == null ? '' : String(st.override);
-    s.addEventListener('change', () => setInstrument(i, s.value === '' ? null : Number(s.value)));
+    const s = document.createElement('button');
+    s.type = 'button'; s.id = 'inst-' + i; s.className = 'inst-pick';
+    s.setAttribute('aria-label', '트랙 ' + (i + 1) + ' 악기 고르기');
+    s.textContent = st.override == null ? '원래 악기 · ' + programName(st.origProgram) : programName(st.override);
+    s.addEventListener('click', () => instPopOpen(i, true));
     return s;
   }
 

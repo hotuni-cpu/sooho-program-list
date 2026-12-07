@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 06:35">
+  <meta name="sooho-upgrade" content="2026-12-08 06:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11782,7 +11782,7 @@ const GPV_BOOST = (() => {
      결과(박·첫 박 시각)는 음원마다 이 기기(gpv.dbeat.<음원>)와 db(dbeat/<음원>)에 적어 두어 다시 계산하지 않는다(느린 태블릿은 PC 가 계산한 것을 받아 씀).
      사람이 손으로 옮긴 싱크·「싱크 완료」한 싱크는 건드리지 않는다. 느린 기기도 끝까지 계산한다(30분을 넘길 때만 그만둠). */
   const DBT = { key: '', data: null };
-  function dbKey() { return recHash((AUX.name || '') + '|' + (AUX.bytes ? AUX.bytes.length : 0)); }
+  function dbKey() { return recHash((AUX.name || '') + '|' + (AUX.bytes ? AUX.bytes.length : 0) + '|f0'); }   // '|f0' = 큰 모델(final0)로 다시 찾게 예전(작은 모델) 결과와 열쇠를 가름 (12-08)
   function dbOk(o) { return !!(o && Array.isArray(o.downs) && o.downs.length >= 8 && Array.isArray(o.beats)); }
   async function dbGet(getMono) {
     const k = dbKey(), lk = 'gpv.dbeat.' + k;
@@ -11795,7 +11795,7 @@ const GPV_BOOST = (() => {
       let no = 0; try { no = +localStorage.getItem(lk + '.no') || 0; } catch (e) { no = 0; }
       if (Date.now() - no < 7 * 864e5 || !getMono) return null;
       try {
-        if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=1', 'Downbeat');
+        if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=2', 'Downbeat');
         const a = await getMono(); if (!a || !a.mono) return null;
         busy('마디 첫 박자를 찾는 중… (처음 한 번만, 곡 길이에 따라 수십 초)'); await new Promise(r => setTimeout(r, 30));
         const r = await window.Downbeat.run(a.mono, a.sr, { maxSec: 1800 /* 2026-12-08 수호: 「시간은 늦어도 상관없어, 정확도가 더 중요해」 → 느린 기기도 끝까지 계산한다(전에는 2분 반을 넘길 것 같으면 그만둠) */, onProgress: p => { try { busy('마디 첫 박자를 찾는 중… ' + Math.round(p * 100) + '%'); } catch (e) { /* 무시 */ } } });

@@ -9,6 +9,15 @@
 - beat-small0.json + beat-small0.00.txt = 줄인 파일을 `node tools/pack-bin.js <파일> db-model beat-small0` 로 싼 것(gzip → base64 글 조각).
 - 돌리는 부품: stems-ort/ (onnxruntime-web, CPU). 앞뒤 계산(로그 멜·30초 조각·봉우리 고르기)은 원본 코드와 같게 downbeat-worker.js 에 직접 적음.
 
+[큰 모델 final0 — 2026-12-08 수호: 「큰 모델을 이식하자」]
+- 모델: Beat This! 의 본 모델 final0 (약 2천만 매개변수, GTZAN 을 뺀 모든 자료로 학습, 씨앗 0). 같은 논문·같은 라이선스(MIT).
+- ONNX 로 바꾼 파일은 https://github.com/b451c/ReaBeat 의 v2.0.0-model 배포본 beat_this_final0.onnx 를 그대로 가져옴
+  (입력 input_spectrogram [1, 시간, 128] → 출력 beat, downbeat [1, 시간]). sha256 552dfc2b0d705e8eba77f75d8e4635de121d1884bf8bb6f1e4ad6c882ff5e384 (83,077,779 바이트)
+- 작은 모델과 같은 방법으로 큰 가중치만 float16 으로 줄임(42,612,224 바이트). 줄이기 전과 견줌(진짜 음원 30초): 점수 차이 0.006 안, 박·첫 박 시각 모두 같음.
+- beat-final0.json + beat-final0.00~03.txt = 줄인 파일을 pack-bin.js 로 싼 것.
+- 견줌(진짜 음원 2곡, 2026-12-08): Kiss Me — 두 모델 모두 마디 2.40초로 고름(작은 모델은 곡 끝에 첫 박 하나를 더 냄). 범진–인사 — 둘레와 10% 넘게 다른 마디가 작은 모델 5개 → 큰 모델 2개.
+  걸리는 시간(시험 PC, 일꾼 한 가닥): 3분 반 곡에 약 1분(작은 모델의 몇 배). downbeat.js 는 큰 모델을 먼저 쓰고, 못 받거나 못 돌리면 작은 모델로 한다.
+
 MIT License
 
 Copyright (c) 2024 Institute of Computational Perception, JKU Linz, Austria

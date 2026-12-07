@@ -1,12 +1,12 @@
 /* 수호의 프로그램 리스트 — 첫 박자 찾기 엔진 (공용)
  * 2026-12-08 수호: 「마디의 첫 박자를 잘 못 잡고 있어, 사람은 첫 박자를 잡는 느낌이 뛰어난데 … 첫 박자 잘 잡는 방법」 → 아이디어 6번 「첫 박자 전용 AI 모델」을 가져옴.
- * 모델: Beat This! small0 (Foscarin·Schlüter·Widmer, ISMIR 2024, MIT — db-model/README.txt). 음악을 듣고 0.02초마다 「박」과 「마디 첫 박」 점수를 낸다.
+ * 모델: Beat This! final0(큰 모델, 못 쓰면 small0) (Foscarin·Schlüter·Widmer, ISMIR 2024, MIT — db-model/README.txt). 음악을 듣고 0.02초마다 「박」과 「마디 첫 박」 점수를 낸다.
  * 쓰는 법: Downbeat.run(mono, sampleRate, { onProgress(p) }) → { beats:[초…], downs:[초…], ms }   (downs = 마디 첫 박, beats 위에 있음)
  * 신경망 실행 부품은 음원 분리와 같은 것(stems-ort/, onnxruntime-web CPU)을 쓴다. 일꾼(Web Worker)에서 돌고, 못 만들면 화면 쪽에서 돈다.
  * 너무 느린 기기(전체가 opt.maxSec 초를 넘길 것 같으면)는 그만두고 code 'slow' 로 알린다 — 부르는 쪽은 예전 방법으로 계속한다. */
 window.Downbeat = (function (root) {
   'use strict';
-  var VERSION = '1.0.0', SR = 22050;
+  var VERSION = '1.1.0', SR = 22050;
   var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; return s ? s.slice(0, s.lastIndexOf('/') + 1) : ''; } catch (e) { return ''; } })();
   var W = { w: null, files: null, job: null }, jobId = 0;
   var B64 = (function () { var t = new Uint8Array(128), c = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'; for (var i = 0; i < 64; i++) t[c.charCodeAt(i)] = i; return t; })();
@@ -28,7 +28,10 @@ window.Downbeat = (function (root) {
     if (meta.bytes && buf.byteLength !== meta.bytes) throw new Error('받은 파일 크기가 달라요');
     return buf;
   }
-  function files() { if (!W.files) { W.files = Promise.all([loadPacked(BASE + 'db-model/', 'beat-small0'), loadPacked(BASE + 'stems-ort/', 'ort-wasm')]); W.files.catch(function () { W.files = null; }); } return W.files; }
+  /* 모델: 큰 모델 final0(2천만 매개변수 — 2026-12-08 수호: 「큰 모델을 이식하자」)을 먼저 쓰고, 못 받거나 못 돌리면 작은 모델 small0 */
+  var MODELS = ['final0', 'small0'];
+  function modelFile(tag) { W.mf = W.mf || {}; if (!W.mf[tag]) { W.mf[tag] = loadPacked(BASE + 'db-model/', 'beat-' + tag); W.mf[tag].catch(function () { W.mf[tag] = null; }); } return W.mf[tag]; }
+  function wasmFile() { if (!W.files) { W.files = loadPacked(BASE + 'stems-ort/', 'ort-wasm'); W.files.catch(function () { W.files = null; }); } return W.files; }
   function loadScript(url) { return new Promise(function (res, rej) { var s = document.createElement('script'); s.src = url; s.onload = function () { res(); }; s.onerror = function () { rej(new Error('불러오지 못했어요: ' + url)); }; document.head.appendChild(s); }); }
   async function inlineRunner() {
     if (!root.DownbeatRunner) await loadScript(BASE + 'downbeat-worker.js?v=' + VERSION);
@@ -54,12 +57,8 @@ window.Downbeat = (function (root) {
     return new Float32Array((await ctx.startRendering()).getChannelData(0));
   }
   function stop() { try { if (W.w) W.w.terminate(); } catch (e) { /* 무시 */ } W.w = null; }
-  async function run(mono, sr, opt) {
-    opt = opt || {};
-    if (W.job) throw new Error('이미 다른 곡의 첫 박자를 찾고 있어요');
-    W.job = true;
-    try {
-      var fs = await files(), pcm = await resample(mono, sr);
+  async function runWith(tag, pcm, opt) {
+      var model0 = await modelFile(tag), wasm0 = await wasmFile();
       if (!W.w) W.w = await makeRunner();
       var w = W.w, id = ++jobId, maxSec = opt.maxSec || 150;
       return await new Promise(function (resolve, reject) {
@@ -70,13 +69,26 @@ window.Downbeat = (function (root) {
           if (m.type === 'progress') { if (opt.onProgress) { try { opt.onProgress(m.total ? m.done / m.total : 0, m); } catch (e2) { /* 무시 */ } }
             /* 처음 한 조각이 걸린 시간으로 전체를 어림 — 너무 느리면 그만둔다 */
             if (m.done >= 1 && m.done < m.total && m.ms / m.done * m.total > maxSec * 1000) { clearTimeout(guard); fail(Object.assign(new Error('이 기기에서는 첫 박자 찾기가 너무 느려요'), { code: 'slow' })); } }
-          else if (m.type === 'done') { clearTimeout(guard); resolve({ beats: m.beats, downs: m.downs, raw: m.raw, ms: m.ms, inline: !!w.inline, v: VERSION }); }
+          else if (m.type === 'done') { clearTimeout(guard); resolve({ beats: m.beats, downs: m.downs, raw: m.raw, ms: m.ms, inline: !!w.inline, v: VERSION, model: tag }); }
           else if (m.type === 'error') { clearTimeout(guard); fail(new Error(m.message)); } };
-        /* 모델·실행 부품은 복사본을 넘긴다(다음 곡에도 쓰게 원본은 남김) */
-        var model = fs[0].slice(0), wasm = fs[1].slice(0);
-        w.postMessage({ type: 'run', id: id, model: model, wasm: wasm, pcm: pcm.buffer, base: BASE, ver: VERSION }, w.inline ? [] : [model, wasm, pcm.buffer]);
+        /* 모델·실행 부품·소리는 복사본을 넘긴다(다음 곡·다시 해 보기에 쓰게 원본은 남김) */
+        var model = model0.slice(0), wasm = wasm0.slice(0), buf = pcm.buffer.slice(0);
+        w.postMessage({ type: 'run', id: id, tag: tag, model: model, wasm: wasm, pcm: buf, base: BASE, ver: VERSION }, w.inline ? [] : [model, wasm, buf]);
       });
+  }
+  async function run(mono, sr, opt) {
+    opt = opt || {};
+    if (W.job) throw new Error('이미 다른 곡의 첫 박자를 찾고 있어요');
+    W.job = true;
+    try {
+      var pcm = await resample(mono, sr), last = null;
+      for (var i = 0; i < MODELS.length; i++) {
+        if (opt.model && MODELS[i] !== opt.model) continue;
+        try { return await runWith(MODELS[i], pcm, opt); }
+        catch (e) { last = e; if (e && (e.code === 'slow' || /cancelled/.test(String(e.message)))) throw e; try { console.warn('첫 박 모델 ' + MODELS[i] + ' 실패 — 다음 모델로', e); } catch (e2) { /* 무시 */ } }
+      }
+      throw last || new Error('첫 박 모델이 없어요');
     } finally { W.job = null; }
   }
-  return { run: run, stop: stop, VERSION: VERSION, SR: SR };
+  return { run: run, stop: stop, VERSION: VERSION, SR: SR, MODELS: MODELS };
 })(window);

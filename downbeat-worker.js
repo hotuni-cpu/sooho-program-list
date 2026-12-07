@@ -9,7 +9,7 @@
   'use strict';
   const IN_WORKER = typeof WorkerGlobalScope !== 'undefined' && g instanceof WorkerGlobalScope;
   const SR = 22050, N = 1024, HOP = 441, BANDS = 128, CHUNK = 1500, BORDER = 6, FPS = 50;
-  let session = null, cancelled = false, busy = false, ortLoaded = false;
+  let session = null, sessionTag = '', cancelled = false, busy = false, ortLoaded = false;
   function loadScript(url) {
     if (IN_WORKER) { importScripts(url); return Promise.resolve(); }
     return new Promise((res, rej) => { const s = document.createElement('script'); s.src = url; s.onload = () => res(); s.onerror = () => rej(new Error('불러오지 못했어요: ' + url)); document.head.appendChild(s); });
@@ -66,7 +66,10 @@
           ort.env.wasm.numThreads = g.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
           try { ort.env.logLevel = 'error'; } catch (e) { /* 무시 */ } }
         ortLoaded = true; }
-      if (!session) session = await ort.InferenceSession.create(new Uint8Array(m.model), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      /* 모델이 바뀌면(큰 모델 ↔ 작은 모델) 새로 올린다 */
+      if (!session || sessionTag !== (m.tag || '')) { if (session) { try { await session.release(); } catch (e) { /* 무시 */ } session = null; } session = await ort.InferenceSession.create(new Uint8Array(m.model), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' }); sessionTag = m.tag || ''; }
+      /* 나오는 값: 작은 모델 파일은 한 덩어리 [1, 길이, 2](박, 첫 박), 큰 모델 파일은 두 덩어리 beat·downbeat [1, 길이] */
+      const ON = session.outputNames, two = ON.length >= 2, oBeat = two ? (ON.indexOf('beat') >= 0 ? 'beat' : ON[0]) : ON[0], oDown = two ? (ON.indexOf('downbeat') >= 0 ? 'downbeat' : ON[1]) : ON[0];
       const M = logmel(new Float32Array(m.pcm)), n = M.frames, beat = new Float32Array(n).fill(-1000), down = new Float32Array(n).fill(-1000);
       const starts = []; for (let s = -BORDER; s < n - BORDER; s += CHUNK - 2 * BORDER) starts.push(s);
       if (n > CHUNK - 2 * BORDER) starts[starts.length - 1] = n - (CHUNK - BORDER);
@@ -77,8 +80,8 @@
         const s = starts[q], a = Math.max(s, 0), b = Math.min(s + CHUNK, n), padL = Math.max(0, -s), padR = Math.max(0, Math.min(BORDER, s + CHUNK - n)), len = padL + (b - a) + padR, seg = new Float32Array(len * BANDS);
         seg.set(M.data.subarray(a * BANDS, b * BANDS), padL * BANDS);
         const feeds = {}; feeds[session.inputNames[0]] = new ort.Tensor('float32', seg, [1, len, BANDS]);
-        const r = await session.run(feeds), y = r[session.outputNames[0]].data;   // [1, len, 2] = (박, 첫 박)
-        for (let i = BORDER; i < len - BORDER; i++) { const f = s + i; if (f >= 0 && f < n) { beat[f] = y[i * 2]; down[f] = y[i * 2 + 1]; } }
+        const r = await session.run(feeds), y = r[oBeat].data, y2 = two ? r[oDown].data : null;
+        for (let i = BORDER; i < len - BORDER; i++) { const f = s + i; if (f >= 0 && f < n) { if (two) { beat[f] = y[i]; down[f] = y2[i]; } else { beat[f] = y[i * 2]; down[f] = y[i * 2 + 1]; } } }
         post({ type: 'progress', id: m.id, done: k + 1, total: starts.length, ms: Date.now() - t0 });
         if (!IN_WORKER) await new Promise(r2 => setTimeout(r2, 0));
       }

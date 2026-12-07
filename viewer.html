@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 06:24">
+  <meta name="sooho-upgrade" content="2026-12-08 06:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11890,11 +11890,11 @@ const GPV_BOOST = (() => {
     const rate = sync.keepScore && sync.bpm > 0 && sync.scoreBpm > 0 && sync.secs.some(x => x.all && !x.apply) ? sync.scoreBpm / sync.bpm : 0;
     /* 박마다 악보 빠르기로 (2026-12-08 수호: 「악보대로 빠르기를 하면 악보 빠르기로 모든 박을 다 해줘야지, 음원 속도 조절해서 플레이해 주고」).
        전에는 마디 줄만 악보 빠르기 자리에 놓아, 마디 안에서 음원의 박이 밀리고 당겨지는 것은 그대로 남았다(커서는 고르게 가는데 소리의 박은 흔들림).
-       이제 늘이고 줄이는 마디마다 음원의 박 시각(sync.beats)도 「마디 안 고른 자리」로 옮긴다. 박 시각이 믿기 어려운 마디(순서가 어긋나거나, 한 박이 마디 평균보다 25% 넘게 늘거나 줄어야 하는 마디)는 전처럼 마디 줄만 */
+       이제 늘이고 줄이는 마디마다 음원의 박 시각(sync.beats)도 「마디 안 고른 자리」로 옮긴다. 박 시각이 믿기 어려운 마디(순서가 어긋나거나, 한 박이 마디 평균보다 10% 넘게 늘거나 줄어야 하는 마디)는 전처럼 마디 줄만 */
     const beatKeys = oT => { const inK = [inT[0]], outK = [oT[0]]; const ok = Array.isArray(sync.beats) && sync.beats.length === n && Array.isArray(sync.pts) && sync.pts.length === n + 1;
       for (let i = 0; i < n; i++) { const a = inT[i], b = inT[i + 1], oa = oT[i], ob = oT[i + 1], bs = ok ? sync.beats[i] : null, q = bs ? bs.length : 0;
         if (wp[i] && i >= skW && !(hcW && i === hcW.bar) && q > 1 && b - a > 0.2 && ob - oa > 0.2) { const ex = a - sync.pts[i], r0 = (ob - oa) / (b - a), ks = []; let good = true, pa = a, po = oa;
-          for (let u = 1; u <= q && good; u++) { const ti = u < q ? bs[u] + ex : b, to = u < q ? oa + (ob - oa) * u / q : ob; if (!(ti > pa + 0.05)) { good = false; break; } const r = (to - po) / (ti - pa); if (r / r0 > 1.25 || r / r0 < 0.8) good = false; if (u < q) ks.push([ti, to]); pa = ti; po = to; }
+          for (let u = 1; u <= q && good; u++) { const ti = u < q ? bs[u] + ex : b, to = u < q ? oa + (ob - oa) * u / q : ob; if (!(ti > pa + 0.05)) { good = false; break; } const r = (to - po) / (ti - pa); if (r / r0 > 1.1 || r / r0 < 0.91) good = false;   /* 25% → 10% (2026-12-08 수호: 「39번 마디에서 음질이 심하게 떨어지는 게 느껴져」 — 한 박을 크게 늘이고 줄이면 소리가 깨진다. 그런 마디는 박 시각이 틀렸을 가능성이 커서 마디 줄만 맞춘다) */ if (u < q) ks.push([ti, to]); pa = ti; po = to; }
           if (good) ks.forEach(k => { inK.push(k[0]); outK.push(k[1]); }); }
         inK.push(b); outK.push(ob); }
       return { inK, outK }; };

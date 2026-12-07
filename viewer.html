@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 02:13">
+  <meta name="sooho-upgrade" content="2026-12-08 02:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17672,7 +17672,9 @@ window.gpvOpts = {
   function fmtAt(at) { return at ? new Date(at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   function load() {
     loaded = true; say('불러오는 중…'); list.replaceChildren();
-    fetch(HOST() + '/list', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) {
+    /* 서버가 아직 다 못 읽었으면(more) 몇 번 더 부른다 — 항목이 많을 때 한 번에 다 못 읽음(2026-12-08 「그전에 만든 폴더가 사라져버렸어」) */
+    var listAll = function (n) { return fetch(HOST() + '/list', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then(function (d) { return d && d.more && n < 8 ? listAll(n + 1) : d; }); };
+    listAll(0).then(function (d) {
       var base = (d && d.items) || [];
       return Promise.all(base.map(function (it) {
         if (metaCache[it.id + '|' + it.at]) return Promise.resolve(Object.assign({}, it, metaCache[it.id + '|' + it.at]));

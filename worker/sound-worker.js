@@ -160,36 +160,42 @@ async function list(env) {
     if (!byId.has(m[1])) byId.set(m[1], []);
     byId.get(m[1]).push({ kind: m[2], asset: a });
   }
-  const jobs = [...byId.entries()].slice(0, 300).map(async ([id, parts]) => {
-    const meta = parts.find(p => p.kind === 'json');
-    if (!meta) return null;                              // 메타 정보가 없는 파일은 목록에 안 나옴
+  /* 2026-12-08: 곡·폴더가 24개쯤 넘으면 목록에서 사라졌다 — 항목마다 정보 파일(.json)을 따로 받았는데(한 개에 바깥 요청 2번) 무료 요금제는 한 번에 50번까지라
+     넘친 항목은 못 읽어 빠졌다(파일은 그대로 있음). → 읽은 정보를 「list-index.json」 한 파일에 모아 두고(정보 파일의 번호가 같으면 다시 안 받음),
+     새로 생겼거나 바뀐 것만 한 번에 16개까지 받아 채운다. 아직 못 읽은 것이 남으면 more: true — 프로그램이 한 번 더 부른다. */
+  const INDEX = 'list-index.json';
+  let idx = {}, idxDirty = false;
+  const ia = assets.find(x => x.name === INDEX);
+  if (ia) { try { const r = await fetchAsset(ia); if (r.ok) idx = (await r.json()) || {}; } catch (e) { idx = {}; } }
+  const rows = [...byId.entries()].slice(0, 600).map(([id, parts]) => ({ id, parts, meta: parts.find(p => p.kind === 'json') })).filter(x => x.meta);   // 메타 정보가 없는 파일은 목록에 안 나옴
+  const live = new Set(rows.map(x => x.id));
+  for (const k of Object.keys(idx)) if (!live.has(k)) { delete idx[k]; idxDirty = true; }
+  const need = rows.filter(x => !(idx[x.id] && idx[x.id].u === x.meta.asset.id));
+  await Promise.all(need.slice(0, 16).map(async x => {
     try {
-      const r = await fetchAsset(meta.asset);
-      if (!r.ok) return null;
+      const r = await fetchAsset(x.meta.asset); if (!r.ok) return;
       const d = await r.json();
-      const kinds = parts.map(p => p.kind);
-      return {
-        id,
-        title: String(d.title || ''),
-        at: Number(d.at) || 0,
-        sound: kinds.includes('audio'),
-        fromVideo: !!d.fromVideo,
-        files: {
-          gp: kinds.includes('gp'), pdf: kinds.includes('pdf'), image: kinds.includes('jpg') || kinds.includes('png'),
-          stems: ['s-vocal.mp3', 's-bass.mp3', 's-drums.mp3', 's-other.mp3', 's-guitar.mp3', 's-piano.mp3'].filter(k => kinds.includes(k)).map(k => k.replace(/^s-|\.mp3$/g, '')),
-        },
-        hasOptions: !!d.opts,
-        kind: d.kind === 'folder' ? 'folder' : 'score',
-        folder: typeof d.folder === 'string' ? d.folder : '',
-        gpName: typeof d.gpName === 'string' ? d.gpName : '',   // 같은 파일명이면 「수정」으로 바꾸기 (2026-12-04)
-      };
-    } catch (e) { return null; }
+      idx[x.id] = { u: x.meta.asset.id, title: String(d.title || ''), at: Number(d.at) || 0, fromVideo: !!d.fromVideo, hasOptions: !!d.opts, kind: d.kind === 'folder' ? 'folder' : 'score', folder: typeof d.folder === 'string' ? d.folder : '', gpName: typeof d.gpName === 'string' ? d.gpName : '' };
+      idxDirty = true;
+    } catch (e) { /* 다음에 다시 */ }
+  }));
+  if (idxDirty) { try { await replaceAsset(env, INDEX, JSON.stringify(idx), 'application/json', rel); } catch (e) { /* 못 적어도 목록은 보여 줌 */ } }
+  const items = rows.filter(x => idx[x.id] && idx[x.id].u === x.meta.asset.id).map(x => {
+    const d = idx[x.id], kinds = x.parts.map(p => p.kind);
+    return {
+      id: x.id, title: d.title, at: d.at, sound: kinds.includes('audio'), fromVideo: d.fromVideo,
+      files: {
+        gp: kinds.includes('gp'), pdf: kinds.includes('pdf'), image: kinds.includes('jpg') || kinds.includes('png'),
+        stems: ['s-vocal.mp3', 's-bass.mp3', 's-drums.mp3', 's-other.mp3', 's-guitar.mp3', 's-piano.mp3'].filter(k => kinds.includes(k)).map(k => k.replace(/^s-|\.mp3$/g, '')),
+      },
+      hasOptions: d.hasOptions, kind: d.kind, folder: d.folder, gpName: d.gpName,   // gpName: 같은 파일명이면 「수정」으로 바꾸기 (2026-12-04)
+    };
   });
-  const items = (await Promise.all(jobs)).filter(Boolean);
+  const more = items.length < rows.length;
   items.sort((x, y) => y.at - x.at);
-  return new Response(JSON.stringify({ items }), {
+  return new Response(JSON.stringify(more ? { items, more: true } : { items }), {
     status: 200,
-    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
+    headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': more ? 'no-store' : 'public, max-age=60' },
   });
 }
 

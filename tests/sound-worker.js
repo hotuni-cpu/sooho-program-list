@@ -99,9 +99,15 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   r = await worker.fetch(req('GET', '/list'), env); const lk = await r.json();
   ok(lk.items.length === 1 && lk.items[0].kind === 'score' && lk.items[0].folder === 'f'.repeat(24) && lk.items[0].gpName === '지울 곡.gp', '목록: 종류·폴더·파일명 정보');
   r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer 1234' } }), env);
-  ok(r.status === 403 && assets.length === 3, '삭제: 틀린 열쇠는 403, 파일 그대로');
+  ok(r.status === 403 && assets.filter(a => a.name !== 'list-index.json').length === 3, '삭제: 틀린 열쇠는 403, 파일 그대로');
   r = await worker.fetch(req('DELETE', '/s/' + D, { headers: { Authorization: 'Bearer ' + env.ADMIN_KEY } }), env);
-  ok(r.status === 200 && assets.length === 0, '삭제: 관리자 암호면 그 곡의 파일 모두 삭제');
+  ok(r.status === 200 && assets.filter(a => a.name !== 'list-index.json').length === 0, '삭제: 관리자 암호면 그 곡의 파일 모두 삭제');
+  // 항목 40개(2026-12-08 「그전에 만든 폴더가 사라져버렸어」): 한 번에 바깥 요청 50번 한도 안에서, 몇 번 부르면 모두 나오는지
+  { assets = []; const ids = []; for (let i = 0; i < 40; i++) { const id = (i.toString(16).padStart(2, '0')).repeat(12); ids.push(id); jsonBodies[id + '.json'] = JSON.stringify({ title: '곡 ' + i, at: 100 + i, kind: i % 5 ? 'score' : 'folder' }); await worker.fetch(req('PUT', '/s/' + id + '.json', { body: jsonBodies[id + '.json'], headers: { 'Content-Type': 'application/json' } }), env); }
+    let n = 0, worst = 0, lj = null; for (let t = 0; t < 6; t++) { const c0 = calls.length; lj = await (await worker.fetch(req('GET', '/list'), env)).json(); n++; worst = Math.max(worst, calls.slice(c0).reduce((q, c) => q + (c.url.startsWith('https://github.com/dl/') ? 2 : 1), 0)); if (!lj.more) break; }
+    ok(lj.items.length === 40 && !lj.more, '목록: 항목 40개가 모두 나옴 (' + n + '번 부름)'); ok(worst <= 45, '목록: 한 번에 바깥 요청 ' + worst + '번 (50번 한도 안)');
+    const c1 = calls.length; lj = await (await worker.fetch(req('GET', '/list'), env)).json(); ok(lj.items.length === 40 && calls.length - c1 <= 2, '목록: 다 읽은 뒤에는 요청 ' + (calls.length - c1) + '번으로 끝');
+    assets = []; }
 
   // Claude 커넥터(MCP) 입구 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더」)
   const rpc = async (method, params, id = 1) => { const rr = await worker.fetch(req('POST', '/mcp', { body: JSON.stringify({ jsonrpc: '2.0', id, method, params }), headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' } }), env); return rr.status === 202 ? null : rr.json(); };

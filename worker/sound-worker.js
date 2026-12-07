@@ -83,8 +83,8 @@ async function release(env, create) {
 }
 
 // 같은 이름의 첨부 파일이 있으면 지우고, 새로 올린다.
-async function replaceAsset(env, name, body, type) {
-  const rel = await release(env, true);
+async function replaceAsset(env, name, body, type, rel0) {
+  const rel = rel0 || await release(env, true);
   const old = (rel.assets || []).filter(a => a.name === name);
   for (const a of old) {
     const d = await gh(env, `/repos/${env.REPO}/releases/assets/${a.id}`, { method: 'DELETE' });
@@ -98,6 +98,14 @@ async function replaceAsset(env, name, body, type) {
   if (!up.ok) throw new Error('올리지 못했어요 (' + up.status + ')');
 }
 
+// 올리다 남은 조각(이름.p번호 · 이름.m번호) 치우기: 지금 올리는 파일의 예전 조각은 모두, 다른 파일 것은 한 시간 넘은 것만. 한 번에 20개까지(바깥 요청 한도)
+async function sweepParts(env, name) {
+  const rel = await release(env, false); if (!rel) return 0;
+  const old = Date.now() - 3600 * 1000;
+  const hits = (rel.assets || []).filter(x => { const m = /^(.+)\.[pm]\d+$/.exec(x.name); return m && (m[1] === name || !(Date.parse(x.updated_at || x.created_at || '') > old)); }).slice(0, 20);
+  for (const x of hits) await gh(env, `/repos/${env.REPO}/releases/assets/${x.id}`, { method: 'DELETE' });
+  return hits.length;
+}
 async function fetchAsset(asset) {
   return fetch(asset.browser_download_url, { headers: { 'User-Agent': UA } });
 }
@@ -407,29 +415,32 @@ async function mcpRequest(env, a) {
     if (parts > MCP_PARTS_MAX || part < 0 || part >= parts) return { status: 400, body: enc('조각 번호가 잘못됐어요') };
     const chunk = fromB64(a.body);
     if (!chunk.length) return { status: 400, body: enc('빈 조각이에요') };
+    /* 2026-12-08: 조각이 17개(8MB)쯤 넘으면 마지막에 「Too many subrequests」(무료 요금제는 한 번에 바깥 요청 50번)로 실패했다
+       — 마지막 조각에서 앞 조각을 모두 받고(조각마다 2번: GitHub 가 다른 주소로 넘겨줌) 모두 지웠기 때문.
+       → ① 조각 16개마다 그 자리에서 미리 합쳐 「이름.m번호」로 올려 둔다 ② 마지막에는 묶음들과 남은 조각만 받는다 ③ 쓰고 남은 조각은 그때 지우지 않고, 다음에 올리기를 시작할 때 조금씩 치운다(sweepParts). */
+    const GROUP = 16, cat = list => { const all = new Uint8Array(list.reduce((s, p) => s + p.length, 0)); let o = 0; for (const p of list) { all.set(p, o); o += p.length; } return all; };
+    const grab = async (rel, nm, what) => { const pa = (rel.assets || []).find(x => x.name === nm); if (!pa) return { err: { status: 409, body: enc('앞 조각(' + what + ')이 없어요. 처음부터 다시 올려 주세요') } };
+      const r = await fetchAsset(pa); if (!r.ok) return { err: { status: 502, body: enc('앞 조각을 읽지 못했어요 (' + r.status + ')') } }; return { u8: new Uint8Array(await r.arrayBuffer()) }; };
     if (part < parts - 1) {
+      if ((part + 1) % GROUP === 0) {   // 묶음의 마지막 조각: 앞 15개를 받아 이 조각과 합쳐 묶음 하나로
+        const g = (part + 1) / GROUP - 1, rel = await release(env, true), pieces = [];
+        for (let k = g * GROUP; k < part; k++) { const x = await grab(rel, name + '.p' + k, (k + 1) + '번째'); if (x.err) return x.err; pieces.push(x.u8); }
+        pieces.push(chunk);
+        await replaceAsset(env, name + '.m' + g, cat(pieces), 'application/octet-stream', rel);
+        return { status: 200, part, body: '' };
+      }
+      if (part === 0) { try { await sweepParts(env, name); } catch (e) { /* 치우기는 못 해도 올리기는 계속 */ } }
       await replaceAsset(env, name + '.p' + part, chunk, 'application/octet-stream');
       return { status: 200, part, body: '' };
     }
     const rel = await release(env, true);
-    const pieces = [];
+    const pieces = [], G = Math.floor((parts - 1) / GROUP);
     let total = chunk.length;
-    for (let k = 0; k < parts - 1; k++) {
-      const pa = (rel.assets || []).find(x => x.name === name + '.p' + k);
-      if (!pa) return { status: 409, body: enc('앞 조각(' + (k + 1) + '번째)이 없어요. 처음부터 다시 올려 주세요') };
-      total += Number(pa.size) || 0;
-      if (total > MAX) return { status: 413, body: enc('95MB 를 넘어서 올릴 수 없어요') };
-      const r = await fetchAsset(pa);
-      if (!r.ok) return { status: 502, body: enc('앞 조각을 읽지 못했어요 (' + r.status + ')') };
-      pieces.push(new Uint8Array(await r.arrayBuffer()));
-    }
+    for (let g = 0; g < G; g++) { const x = await grab(rel, name + '.m' + g, '묶음 ' + (g + 1)); if (x.err) return x.err; total += x.u8.length; if (total > MAX) return { status: 413, body: enc('95MB 를 넘어서 올릴 수 없어요') }; pieces.push(x.u8); }
+    for (let k = G * GROUP; k < parts - 1; k++) { const x = await grab(rel, name + '.p' + k, (k + 1) + '번째'); if (x.err) return x.err; total += x.u8.length; if (total > MAX) return { status: 413, body: enc('95MB 를 넘어서 올릴 수 없어요') }; pieces.push(x.u8); }
     pieces.push(chunk);
-    const all = new Uint8Array(pieces.reduce((s, p) => s + p.length, 0));
-    let o = 0; for (const p of pieces) { all.set(p, o); o += p.length; }
-    await replaceAsset(env, name, all, a.contentType || 'application/octet-stream');
-    for (const pa of (rel.assets || []).filter(x => x.name.startsWith(name + '.p') && /^\d+$/.test(x.name.slice(name.length + 2)))) {
-      await gh(env, `/repos/${env.REPO}/releases/assets/${pa.id}`, { method: 'DELETE' });
-    }
+    const all = cat(pieces);
+    await replaceAsset(env, name, all, a.contentType || 'application/octet-stream', rel);
     return { status: 200, size: all.length, body: enc(JSON.stringify({ ok: true, name, size: all.length })) };
   }
   // 그 밖(목록·암호 확인·작은 파일 올리기·삭제): HTTP 경로를 그대로 부른다

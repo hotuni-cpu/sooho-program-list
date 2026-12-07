@@ -120,7 +120,16 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   const E = 'e'.repeat(24), big = new Uint8Array(2500); for (let i = 0; i < big.length; i++) big[i] = (i * 7) & 255;
   const cut = [big.slice(0, 1000), big.slice(1000, 2000), big.slice(2000)];
   for (let k = 0; k < 3; k++) { o = await call({ method: 'PUT', path: '/s/' + E + '.audio', body: b64(cut[k]), part: k, parts: 3, contentType: 'audio/mpeg' }); ok(o.status === 200, 'MCP: 조각 ' + (k + 1) + '/3 올리기'); }
-  ok(assets.filter(a => a.name === E + '.audio').length === 1 && !assets.some(a => /\.p\d+$/.test(a.name)), 'MCP: 마지막 조각에서 합치고 임시 조각은 지움');
+  ok(assets.filter(a => a.name === E + '.audio').length === 1, 'MCP: 마지막 조각에서 합침');
+  { const lj = JSON.stringify(await (await worker.fetch(req('GET', '/list'), env)).json()); ok(!/\.p\d/.test(lj) && !/\.m\d/.test(lj), 'MCP: 남은 임시 조각은 목록에 안 나옴'); }
+  // 조각 40개(묶음 2개 + 남은 조각): 한 번의 호출이 바깥 요청 50번(무료 요금제 한도, 받기는 넘겨주기까지 2번으로 침)을 넘지 않고, 합친 내용이 원래와 같은지 (2026-12-08 「Too many subrequests」)
+  { const H = '9'.repeat(24), big2 = new Uint8Array(40 * 300 + 77); for (let i = 0; i < big2.length; i++) big2[i] = (i * 13 + 5) & 255; let worst = 0, okAll = true;
+    for (let k = 0; k < 41; k++) { const c0 = calls.length; const r2 = await call({ method: 'PUT', path: '/s/' + H + '.audio', body: b64(big2.slice(k * 300, (k + 1) * 300)), part: k, parts: 41, contentType: 'audio/mpeg' }); if (r2.status !== 200) okAll = false;
+      const used = calls.slice(c0).reduce((n, c) => n + (c.url.startsWith('https://github.com/dl/') ? 2 : 1), 0); worst = Math.max(worst, used); }
+    const gotB = blobs[H + '.audio']; ok(okAll && gotB && gotB.length === big2.length && gotB.every((v, i) => v === big2[i]), 'MCP: 조각 41개 올리기 — 합친 내용이 원래와 같음');
+    ok(worst <= 45, 'MCP: 한 번의 호출에서 바깥 요청 ' + worst + '번 (50번 한도 안)');
+    const left = assets.filter(a => /\.[pm]\d+$/.test(a.name)).length; await call({ method: 'PUT', path: '/s/' + H + '.audio', body: b64(big2.slice(0, 300)), part: 0, parts: 2, contentType: 'audio/mpeg' });
+    ok(assets.filter(a => /\.[pm]\d+$/.test(a.name)).length < left, 'MCP: 다음에 올리기 시작할 때 남은 조각을 치움 (' + left + ' → ' + assets.filter(a => /\.[pm]\d+$/.test(a.name)).length + ')'); }
   for (const hr of [false, true]) {
     honorRange = hr; const got = [];
     for (let off = 0, tot = 1; off < tot;) { o = await call({ method: 'GET', path: '/s/' + E + '.audio', offset: off, length: 900 }); tot = o.total; const u = unb64(o.body); got.push(...u); off += u.length; if (!u.length) break; }

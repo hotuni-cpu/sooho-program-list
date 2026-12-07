@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 01:55">
+  <meta name="sooho-upgrade" content="2026-12-08 02:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11004,7 +11004,8 @@ const GPV_BOOST = (() => {
     return new TextEncoder().encode(String(b));
   }
   let shGetChunk = 512 * 1024;            // 한 번에 받는 크기 (응답이 잘리면 줄임)
-  const SH_PUT_CHUNK = 512 * 1024;        // 한 번에 올리는 크기 (커넥터 입력 1MB 한도 안쪽, base64 로 1.33배)
+  let SH_PUT_CHUNK = 700 * 1024;   /* 2026-12-08: 512KB → 700KB — 조각 수를 줄임(서버가 마지막에 조각을 합칠 때 조각이 많으면 「Too many subrequests」). 커넥터가 큰 입력을 거절하면 512KB 로 되돌림 */
+  const SH_PUT_CHUNK_OLD = 512 * 1024;        // 한 번에 올리는 크기 (커넥터 입력 1MB 한도 안쪽, base64 로 1.33배)
   function shProg(done, total, up) { try { if (total > SH_PUT_CHUNK && window.__gpvShProgress) window.__gpvShProgress(done, total, up); } catch (e) { /* 무시 */ } }
   async function shMcpFetch(url, init) {
     const u = new URL(url), path = u.pathname, method = String(init.method || 'GET').toUpperCase();
@@ -11025,9 +11026,10 @@ const GPV_BOOST = (() => {
     }
     const body = method === 'GET' ? null : await shBodyBytes(init.body);
     if (method === 'PUT' && body && body.length > SH_PUT_CHUNK) {
-      const n = Math.ceil(body.length / SH_PUT_CHUNK); let p = null;
+      let n = Math.ceil(body.length / SH_PUT_CHUNK), p = null;
       for (let k = 0; k < n; k++) {
-        p = await shMcpCall(Object.assign({}, base, { body: shB64(body.subarray(k * SH_PUT_CHUNK, (k + 1) * SH_PUT_CHUNK)), part: k, parts: n }));
+        try { p = await shMcpCall(Object.assign({}, base, { body: shB64(body.subarray(k * SH_PUT_CHUNK, (k + 1) * SH_PUT_CHUNK)), part: k, parts: n })); }
+        catch (e) { if (k === 0 && SH_PUT_CHUNK > SH_PUT_CHUNK_OLD && e && e.shConn && /^(bad_request|upstream_error)$/.test(e.code || '')) { SH_PUT_CHUNK = SH_PUT_CHUNK_OLD; n = Math.ceil(body.length / SH_PUT_CHUNK); k = -1; continue; } throw e; }
         if (p.status !== 200) return new Response(shUnB64(p.body), { status: p.status });
         shProg(Math.min(body.length, (k + 1) * SH_PUT_CHUNK), body.length, true);
       }

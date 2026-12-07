@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 02:44">
+  <meta name="sooho-upgrade" content="2026-12-08 02:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12135,7 +12135,16 @@ const GPV_BOOST = (() => {
   // 공유에 올릴 파일명 (같으면 「수정」으로 그 곡을 새 내용으로 바꾼다) — sharedUpload 의 gpName 과 같은 규칙
   const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
   window.__gpvShared = { uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
-  function auxSave() { try { LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } }
+  /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
+     전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
+  function auxLog(o) {
+    try { const L = (AUX.alog = AUX.alog || []); L.push(Object.assign({ t: Date.now(), bars: S.score ? S.score.masterBars.length : 0, trk: S.score ? S.score.tracks.length : 0 }, o)); while (L.length > 40) L.shift();
+      clearTimeout(AUX.alogT); AUX.alogT = setTimeout(() => { try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('auxLog/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName || '', ua: navigator.userAgent.slice(0, 120), rows: L }))); } catch (e) { /* 무시 */ } }, 1500);
+    } catch (e) { /* 무시 */ }
+  }
+  function auxSave() { try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
+      LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() })
+        .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   /* 2026-12-03 수호: 「소리파일과 음원분리 파일까지 같이 기록」 — 큰 파일은 아티팩트 저장소(assets, 한 파일 20MB까지)에, 주소는 계정 문서(곡 이름 기준)에 둔다.
      다른 기기에서 같은 곡을 열면 계정 문서에서 소리 주소를 받아 붙인다. 음원 분리 파일은 계정에 올라가 있고, 받아서 엔진에 넣는 것은 다음 단계다. */
@@ -12334,6 +12343,7 @@ const GPV_BOOST = (() => {
       let rec = got && got.blob && got.sync ? got : null;
       if (!rec) { try { rec = await songCloudGet(fileName); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
       if (!rec) { try { rec = await soundFetch(aKey); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
+      auxLog({ ev: 'restore', local: !!(got && got.blob && got.sync), found: !!(rec && rec.blob && rec.sync), mb: rec && rec.blob ? Math.round(rec.blob.size / 104857.6) / 10 : 0, audio: (rec && rec.name) || '' });
       if (!rec || !rec.blob || !rec.sync) return;
       /* 2026-12-07 수호: 「왜 동영상 연결이 해제돼 있지?」 — 큰 소리·동영상 파일을 기기 저장소에서 읽는 동안 악보가 잠깐 비거나(S.score = null) 다시 그려져 새 악보 물건으로 바뀌면,
          예전에는 「다른 악보」로 보고 연결을 그냥 포기했다(열 때마다 될 때도 안 될 때도 있었음). 이제는 같은 곡·같은 마디 수의 악보가 준비될 때까지 기다렸다가 붙인다 */
@@ -12348,6 +12358,7 @@ const GPV_BOOST = (() => {
   function auxDetach() {
     if (!AUX.name) return; if (S.playing) togglePlay();
     try { S.score.backingTrack = undefined; S.score.masterBars.forEach(b => { b.syncPoints = undefined; }); } catch (e) { /* 무시 */ }
+    auxLog({ ev: 'cut', audio: AUX.name });
     try { LAST.putKey(auxKey(S.fileName, S.score), null); } catch (e) { /* 무시 */ }
     AUX.name = ''; AUX.bytes = null; AUX.sync = null; stemClear(); auxLabel(); if (AUX.pad) AUX.pad.hidden = true; auxRerender(); toast('소리 파일 연결을 끊었어요. 악기 소리로 재생돼요.');
   }
@@ -13904,6 +13915,7 @@ const GPV_BOOST = (() => {
           let cur = null, row = ''; W.forEach((w, k) => { const b = barOf(w[0] * 1000, k === 0); if (b == null || b !== cur || !row) { if (row) out.push(row); cur = b; row = (b != null ? (b + 1) + '마디 ' : '') + f2(w[0]) + w[1]; } else row += ' ' + f3(w[0]) + w[1]; });
           if (row) out.push(row); out.push(''); });
         ta.value = out.length ? out.join('\n').trim() : r.lrc; }
+      lyDraftSave();
       try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
       /* 받아 적은 낱말 시각을 프로그램 기록(sttLog/)에도 남긴다 — 틀렸을 때 Claude 가 실제 값을 보고 고칠 수 있게 (2026-12-06) */
       try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttLog/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.parse(JSON.stringify({ dropped: STT.dropped || [], t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: (window.WhisperEngine && WhisperEngine.VERSION) || '', lang, vocal: !!a.vocal, ms: r.ms, n: r.segs.length,
@@ -13948,6 +13960,9 @@ const GPV_BOOST = (() => {
     try { if (!p.dataset.langPicked) { const nm = recTitle() + ' ' + (AUX.name || ''), sel = p.querySelector('#lySttLang'), want = /[가-힣]/.test(nm) ? 'ko' : /[A-Za-z]{3}/.test(nm) ? 'en' : '';
       if (want && sel && Array.from(sel.options).some(o => o.value === want)) sel.value = want; } } catch (e) { /* 무시 */ }
     try { if (!AUX.stem && STEM() && AUX.name && AUX.bytes) AUX.stem = await STEM().find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { /* 무시 */ }
+    /* 받아 적거나 고치던 가사 글을 곡마다 기억 (2026-12-08 수호: 「어느 순간 또 없어졌네 … 기억하도록 해」) — 화면이 새로 고쳐져도(프로그램이 새로 올라올 때 등) 다시 열면 그대로 */
+    try { if (!ta.value.trim()) { const dv = localStorage.getItem(lyDraftKey()); if (dv) ta.value = dv; } } catch (e) { /* 무시 */ }
+    if (!ta.__draftOn) { ta.__draftOn = true; ta.addEventListener('input', lyDraftSave); }
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
     p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
@@ -13955,6 +13970,8 @@ const GPV_BOOST = (() => {
   /* 가사 칸 보기 (2026-12-08 수호: 「이렇게 보여주면 틀렸는지 잘 몰라. 단어별로 칸을 만들어 시간 없이 노래방 자막 길이로 보여줘」「수정하기 편하게」)
      글 칸의 「○마디 [분:초] 낱말 <분:초>낱말 …」(빈 줄 = 자막 한 줄의 끝)을 낱말마다 고칠 수 있는 칸으로 보여 준다. 마디 번호·시각은 숨긴 채 그대로 지킨다(맞추기는 전처럼 글 칸의 글로).
      칸 안에서: 글자를 고치면 바로 반영 · 띄어 쓰면 칸이 둘로 나뉨 · 다 지우고 한 번 더 지우면 그 낱말이 없어지고 앞 칸으로 · Enter 는 다음 칸. 시각이 없는 글(그냥 붙여 넣은 가사)은 글 칸 그대로. */
+  function lyDraftKey() { return 'gpv.lyDraft.' + recHash(songKey(S.fileName)); }
+  function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v.slice(0, 60000)); else localStorage.removeItem(lyDraftKey()); } catch (e) { /* 무시 */ } }
   function lyChips(p) {
     const ta = p.querySelector('#lySyncText'), box = p.querySelector('#lyChips'), rawBtn = p.querySelector('.raw'); if (!ta || !box) return;
     const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
@@ -13969,7 +13986,7 @@ const GPV_BOOST = (() => {
       m[2].split(/(<\d{1,2}:\d{2}(?:\.\d+)?>)/).forEach(seg => { if (/^<\d/.test(seg)) words.push({ pre: seg, text: '' }); else seg.trim().split(/\s+/).filter(Boolean).forEach((w, i) => { const last = words[words.length - 1]; if (last && last.pre && !last.text && i === 0) last.text = w; else words.push({ pre: '', text: w }); }); });
       if (!cur) { cur = []; blocks.push(cur); } cur.push({ head: m[1], words });
     });
-    const write = () => { ta.value = blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n'); };
+    const write = () => { ta.value = blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n'); lyDraftSave(); };
     const wid = t => { let n = 0; for (const ch of String(t)) n += /[\u1100-\uFFFF]/.test(ch) ? 2 : 1.1; return Math.max(2, n) + 1.6; };
     const focusAt = (bi, ri, wi, end) => { const e = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'); if (e) { e.focus(); const n = end ? e.value.length : 0; try { e.setSelectionRange(n, n); } catch (x) { /* 무시 */ } } };
     const draw = () => {

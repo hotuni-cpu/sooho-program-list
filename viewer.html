@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 06:23">
+  <meta name="sooho-upgrade" content="2026-12-08 06:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13206,7 +13206,7 @@ const GPV_BOOST = (() => {
     else if (!AUX.stem) h = '<div class="r"><button type="button" data-a="sep">🎚 악기별로 나누기</button><span class="t" style="font-weight:500;flex:1;min-width:120px">보컬·베이스·드럼·기타·건반·그 외로 나눠 따로 끄고 켜요</span></div>';
     else {
       const eff = E.effGains(AUX.mix), which = stemForTrack();
-      h = '<div class="nm">🎚 악기별 소리</div><div class="r">' + E.PRESETS.filter(p => /^(all|nobass|bassup|bass)$/.test(p.id)).map(p => { const pm = E.effGains(E.presetMix(p.id)), on = E.SOURCES.every(n => Math.abs(pm[n] - eff[n]) < 0.005); return '<button type="button" data-a="ps-' + p.id + '"' + (on ? ' class="on"' : '') + '>' + esc(p.label.replace(' 연습', '')) + '</button>'; }).join('') + '</div>';
+      h = '<div class="nm">🎚 악기별 소리</div><div class="r">' + E.PRESETS.filter(p => /^(all|nobass|bassup|bass)$/.test(p.id)).map(p => { const pm = E.effGains(E.presetMix(p.id)), on = E.SOURCES.every(n => Math.abs(pm[n] - eff[n]) < 0.005); return '<button type="button" data-a="ps-' + p.id + '"' + (on ? ' class="on"' : '') + '>' + esc(p.label.replace(' 연습', '')) + '</button>'; }).join('') + '<button type="button" data-a="ps-reset" title="전체 볼륨과 악기마다의 크기를 모두 100%로, 끈 악기도 다시 켜요">↺ 원래대로</button></div>';   /* 2026-12-08 수호: 「원래대로 버튼 만들어줘」 */
       // 보이는 순서: 보컬·기타·베이스·건반·그 외·드럼 (2026-12-05 수호). 엔진(stems.js SOURCES)의 저장 순서는 그대로
       const STEM_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
       /* 보컬 위에 굵은 빨간 「전체 볼륨」, 나머지 악기 줄은 검은색 (2026-12-06 수호: 「보컬 위에 굵게 전체볼륨 빨간색, 나머지는 검은색으로」) — 소리 창의 음원 크기(rngAudio)와 같은 값 */
@@ -13937,7 +13937,8 @@ const GPV_BOOST = (() => {
     if (a === 'sepstop') { E.stop(); return; }
     if (a === 'restem') { auxReanalyze(true); return; }
     if (!AUX.stem || !AUX.mix) return;
-    if (a.indexOf('ps-') === 0) { AUX.mix = E.presetMix(a.slice(3)); if (a === 'ps-nobass') rmSet('bass'); else if (a === 'ps-novocal') rmSet('vocals'); }
+    if (a === 'ps-reset') { AUX.mix = E.presetMix('all'); try { if (el.rngAudio && +el.rngAudio.value !== 100) { el.rngAudio.value = 100; el.rngAudio.dispatchEvent(new Event('input')); el.rngAudio.dispatchEvent(new Event('change')); } } catch (e) { console.warn(e); } }
+    else if (a.indexOf('ps-') === 0) { AUX.mix = E.presetMix(a.slice(3)); if (a === 'ps-nobass') rmSet('bass'); else if (a === 'ps-novocal') rmSet('vocals'); }
     else if (a.indexOf('mute-') === 0) { const n = a.slice(5); AUX.mix.m[n] = !AUX.mix.m[n]; AUX.mix.s = {}; if (RM_NAME[n]) rmSet(n); }
     else return;
     E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix();

@@ -2713,16 +2713,16 @@ const GPV_BOOST = (() => {
   function bkNote(tick) {
     const now = performance.now(), dt = now - BK.wall, d = tick - BK.tick;
     if (BK.wall && dt > 15 && dt < 400 && d > 0 && d < dt * 40) { const r = d / dt; BK.rate = BK.rate ? BK.rate * 0.75 + r * 0.25 : r; }
-    else if (d === 0 && dt < 400) { BK.wall = now - Math.min(dt, 120); return; }   // 같은 자리를 또 알려 줌: 빠르기는 그대로 두고 흐르는 셈을 이어 간다(전에는 빠르기를 0으로 → 커서가 알림마다 뚝뚝)
+    else if (dt < 400 && (d === 0 || (d < 0 && BK.rate > 0 && -d < BK.rate * 150))) return;   // 같은 자리·아주 조금 뒤 자리(알림이 늦게 옴)를 또 알려 줌   // 같은 자리를 또 알려 줌: 빠르기·시각을 그대로 두고 흐르는 셈을 이어 간다(전에는 빠르기를 0으로 → 커서가 알림마다 뚝뚝)   // 같은 자리를 또 알려 줌: 빠르기는 그대로 두고 흐르는 셈을 이어 간다(전에는 빠르기를 0으로 → 커서가 알림마다 뚝뚝)
     else if (d < 0 || dt >= 400 || d >= dt * 40) { BK.rate = 0; BK.shown = 0; }   // 자리를 옮겼거나 멈췄다 다시: 빠르기를 새로 잰다
     BK.tick = tick; BK.wall = now;
     if (!BK.raf && S.playing) BK.raf = requestAnimationFrame(bkFrame);
   }
-  const bkOn = () => S.playing && !CLK.active && !CLK.silent && !S.pendingSeek && S.mode !== 'doc' && BK.rate > 0 && performance.now() - BK.wall < 300;
+  const bkOn = () => S.playing && !CLK.active && !CLK.silent && !S.pendingSeek && S.mode !== 'doc' && BK.rate > 0 && performance.now() - BK.wall < 500;
   /* 커서가 뒤로 조금씩 물러나지 않게 (2026-12-08 수호: 「재생할 때 조금 버벅이는 것 같아」 — 음원을 연결했을 때만, 커서·화면이 뚝뚝): 새 알림이 오면 셈한 자리가 앞서 그린 자리보다
-     조금 뒤로 나올 때가 있어 커서가 앞뒤로 떨렸다 → 0.25초 거리 안으로 뒤로 가는 것은 그 자리에 잠깐 세워 두고, 그보다 크게 뒤로 가면(자리를 옮김) 그대로 따른다 */
-  const bkNow = () => { const t = bkRaw(); if (BK.shown && t < BK.shown && BK.shown - t < BK.rate * 250) return BK.shown; BK.shown = t; return t; };
-  const bkRaw = () => { let t = Math.max(0, BK.tick + BK.rate * (Math.min(120, performance.now() - BK.wall) + BK_LEAD - btDelayMs()));
+     조금 뒤로 나올 때가 있어 커서가 앞뒤로 떨렸다 → 0.4초 거리 안으로 뒤로 가는 것은 그 자리에 잠깐 세워 두고, 그보다 크게 뒤로 가면(자리를 옮김) 그대로 따른다 */
+  const bkNow = () => { const t = bkRaw(); if (BK.shown && t < BK.shown && BK.shown - t < BK.rate * 400) return BK.shown; BK.shown = t; return t; };
+  const bkRaw = () => { let t = Math.max(0, BK.tick + BK.rate * (Math.min(260, performance.now() - BK.wall) + BK_LEAD - btDelayMs()));
     try { const R = S.loop && S.loop.active && S.api ? S.api.playbackRange : null; if (R && t >= R.endTick) t = R.endTick - 1; if (S.endTick > 0 && t >= S.endTick) t = S.endTick - 1; } catch (e) { /* 무시 */ } return t; };   // 반복 구간·곡 끝을 넘겨 그리지 않는다
   function bkFrame() {
     BK.raf = 0;

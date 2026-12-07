@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.1';
+  var VERSION = '1.3.2';
   function toFrame(src) {
     if (src && src.data && src.w) return src;
     if (src && src.getContext) { var im = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height); return { w: src.width, h: src.height, data: im.data }; }
@@ -199,6 +199,20 @@
       for (yy = Math.round(s.y0 + L * 0.25); yy <= Math.round(s.y1 - L * 0.25); yy++) { tot++; xa2 = xm; xb2 = xm; while (xa2 - 1 >= 0 && K2[yy * W + xa2 - 1]) xa2--; while (xb2 + 1 < W && K2[yy * W + xb2 + 1]) xb2++; if (xb2 - xa2 + 1 <= G * 0.45) thinRows++; }
       return tot > 0 && thinRows >= tot * 0.6;
     });
+    /* 세로획 두 개짜리 좁은 덩어리 = 임시표 ♮ ♯ (자습 2026-12-07 (가): 음표 바로 왼쪽에 붙은 ♮ 를 16분쉼표로 읽고,
+       그 잉크를 「머리 밖까지 이어진 빔」으로 봐서 옆 음표까지 놓쳤다 — 오선보+타브 연습 악보 4장에서 5번) */
+    var accMemo = {};
+    function isAcc(id) {
+      if (!id) return false; if (accMemo[id] != null) return accMemo[id];
+      var c = comps[id - 1], w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1, res = false;
+      if (w >= G * 0.45 && w <= G * 1.15 && h >= G * 1.8 && h <= G * 3.6) {
+        var cols = [], xx, yy;
+        for (xx = c.x0; xx <= c.x1; xx++) { var r = 0, best = 0; for (yy = c.y0; yy <= c.y1; yy++) { if (lab[yy * W + xx] === id) { r++; if (r > best) best = r; } else r = 0; } if (best >= G * 1.2) cols.push(xx); }
+        var cl = []; cols.forEach(function (v) { var m = cl[cl.length - 1]; if (m && v - m[1] <= 1) m[1] = v; else cl.push([v, v]); });
+        res = cl.length >= 2 && cl.every(function (q) { return q[1] - q[0] + 1 <= G * 0.3; }) && (cl[cl.length - 1][0] + cl[cl.length - 1][1]) / 2 - (cl[0][0] + cl[0][1]) / 2 >= G * 0.3;
+      }
+      accMemo[id] = res; return res;
+    }
     /* 머리: 기둥 아래 끝 왼쪽(기둥이 위로) 또는 위 끝 오른쪽(기둥이 아래로) */
     function head(s, down) {
       var hw = G * 1.3, hx0 = down ? s.x1 + 1 : s.x0 - hw, hx1 = down ? s.x1 + hw : s.x0 - 1, yc = down ? s.y0 : s.y1;
@@ -223,7 +237,7 @@
       if (first < 0) { first = Math.round(y0); last = Math.round(y1); }
       /* 머리는 폭이 한 칸 남짓에서 끝난다 — 바로 바깥까지 같은 높이로 꽉 차 이어지면 빔이다 (옆의 임시표 ♮ 는 가는 획이라 꽉 차지 않는다) */
       var nx0 = down ? s.x1 + hw + G * 0.15 : s.x0 - hw - G * 0.5, nx1 = nx0 + G * 0.35, kn = 0, kt = 0;
-      for (yy2 = first; yy2 <= last; yy2++) for (xx2 = Math.max(0, Math.round(nx0)); xx2 <= Math.min(W - 1, Math.round(nx1)); xx2++) { kt++; if (K[yy2 * W + xx2]) kn++; }
+      for (yy2 = first; yy2 <= last; yy2++) for (xx2 = Math.max(0, Math.round(nx0)); xx2 <= Math.min(W - 1, Math.round(nx1)); xx2++) { kt++; if (K[yy2 * W + xx2] && !isAcc(lab[yy2 * W + xx2])) kn++; }
       if (kt && kn / kt > 0.5) return null;
       var cy = (first + last) / 2, cx = (hx0 + hx1) / 2, cen = dark(cx - G * 0.22, cy - G * 0.18, cx + G * 0.22, cy + G * 0.18);
       var kind = r >= 0.5 ? 'fill' : (r >= 0.27 ? (rows >= G * 0.72 ? 'open' : '') : 'x');
@@ -278,6 +292,7 @@
       var w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1, fill = c.n / (w * h), cy = (c.y0 + c.y1) / 2, cx = (c.x0 + c.x1) / 2;
       if (isBarCol(cx) && w <= G * 0.8) return;
       if (w >= G * 0.18 && w <= G * 0.55 && h >= G * 0.18 && h <= G * 0.55 && fill > 0.55) { dots.push({ x: cx, y: cy }); return; }
+      if (isAcc(n + 1)) { accs.push({ x1: c.x1, x0: c.x0, y: cy }); return; }
       if (c.y0 < top - G * 1.1 || c.y1 > bot + G * 1.1) {
         /* 보표 밖: 덧줄 위의 온음표만 본다 */
         if (!(w >= G * 1.2 && w <= G * 2.2 && h >= G * 0.7 && h <= G * 1.35)) return;

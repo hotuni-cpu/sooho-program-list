@@ -33,7 +33,7 @@
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
-      .then(() => root.NoteBeat ? null : load(b + 'notebeat.js?v=1.3.1').catch(() => null))   // 오선보 박자 읽기(없어도 나머지는 동작)
+      .then(() => root.NoteBeat ? null : load(b + 'notebeat.js?v=1.3.2').catch(() => null))   // 오선보 박자 읽기(없어도 나머지는 동작)
       .catch(e => { readyP = null; throw e; });
     return readyP;
   }
@@ -1005,5 +1005,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.77', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.78', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

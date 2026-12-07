@@ -5366,11 +5366,6 @@ const GPV_BOOST = (() => {
       const h = st.bot - st.top + 1, lr = isLineRow(st);
       let free = 0; for (let k = 0; k < h; k++) if (!lr[k]) free++;
       const colCov = x => { let c = 0; for (let y = st.top; y <= st.bot; y++) c += B(x, y); return c / h; };
-      const freeCov = x => {
-        if (x < 0 || x >= W) return 0;
-        let c = 0; for (let y = st.top; y <= st.bot; y++) if (!lr[y - st.top]) c += D(x, y);
-        return free ? c / free : 0;
-      };
       // 세로로 오선 전체를 덮는 기둥들
       const cand = [];
       for (let x = Math.max(0, st.x0 - 3); x <= Math.min(W - 1, st.x1 + 3); x++) {
@@ -9066,27 +9061,6 @@ const GPV_BOOST = (() => {
     S.flowGoal = target;
     if (!flowRaf) { flowT = 0; flowRaf = requestAnimationFrame(flowStep); }
   }
-  function placeBreaks(on) {
-    el.clip.querySelectorAll('.pgbreak').forEach(n => n.remove());
-    if (!on) return;
-    // 종이 왼쪽·오른쪽 끝까지 덮는다 (종이 여백 + 그림자 조금)
-    const pr = el.paper.getBoundingClientRect(), cr = el.clip.getBoundingClientRect();
-    const extL = Math.max(0, cr.left - pr.left) + 12, extR = Math.max(0, pr.right - cr.right) + 12;
-    S.pages.forEach((pg, i) => {
-      if (!i) return;
-      const prev = S.pages[i - 1].systems[S.pages[i - 1].systems.length - 1];
-      const next = pg.systems[0];
-      const a = prev.y + prev.h, b = next.y;            // 앞 페이지 마지막 줄 끝 ~ 다음 페이지 첫 줄 시작 (빈 종이)
-      const h = clamp(Math.floor(b - a - 4), 6, 14);    // 줄 사이 빈 곳보다 크지 않게
-      const d = document.createElement('div');
-      d.className = 'pgbreak';
-      d.style.top = Math.round((a + b) / 2 - h / 2) + 'px';
-      d.style.height = h + 'px';
-      d.style.left = (-extL) + 'px';
-      d.style.right = (-extR) + 'px';
-      el.clip.appendChild(d);
-    });
-  }
 
   function setShift(y) {
     const t = y ? 'translateY(' + (-y) + 'px)' : '';
@@ -9450,7 +9424,6 @@ const GPV_BOOST = (() => {
   function neFind(score, path) {
     try { const a = path.split('.').map(Number), bt = score.tracks[a[0]].staves[a[1]].bars[a[2]].voices[a[3]].beats[a[4]]; return (bt.notes || []).find(x => x.string === a[5]) || null; } catch (e) { return null; }
   }
-  function neOrigin(n) { let g = 0; while (n && n.isTieDestination && n.tieOrigin && g++ < 64) n = n.tieOrigin; return n; }
   function neEditable(n) { try { const st = n.beat.voice.bar.staff; return !st.isPercussion && n.string > 0 && st.tuning && st.tuning.length > 0; } catch (e) { return false; } }
   function neVal(n) { return n.isDead ? 'x' : n.fret; }
   function neStaffOf(score) { return score.tracks[Math.min(S.trackIndex || 0, score.tracks.length - 1)].staves[0]; }
@@ -14024,32 +13997,6 @@ const GPV_BOOST = (() => {
   /* 한 마디씩 싱크 (2026-12-03 수호: 「한마디씩 싱크 맞추기 옵션」「메뉴에 한마디씩 이동 버튼, 수동으로도」)
      마디마다 싱크 자리를 따로 옮긴다(sync.bars[마디번호] = 초 단위 이동). ◀▶ 는 손으로, 🎯 자동은 그 마디 시작을 소리의 가장 센 자리에 맞춘다. */
   function auxCurBar() { const t = S.lastTick || 0, mbs = S.score.masterBars; let k = 0; for (let i = 0; i < mbs.length; i++) { if (mbs[i].start <= t) k = i; else break; } return k; }
-  function auxBarTweak(i, d) {
-    if (!AUX.sync) return; if (S.playing) togglePlay();
-    AUX.sync.bars = AUX.sync.bars || {}; AUX.sync.keep = true;
-    AUX.sync.bars[i] = Math.round(((AUX.sync.bars[i] || 0) + d) * 1000) / 1000;
-    auxApply(S.score, AUX.sync); auxSave(); auxPanel(true);
-    clearTimeout(AUX.t); AUX.t = setTimeout(auxRerender, 500);
-  }
-  function auxSnapBar(i) {
-    if (!AUX.sync || !AUX.env) { toast('소리를 먼저 연결해 주세요.'); return; }
-    if (S.playing) togglePlay();
-    const T = auxScoreTimes(S.score), env = AUX.env;
-    const cur = (AUX.sync.bars && AUX.sync.bars[i]) || 0;
-    const expect = auxBarAt(AUX.sync, T, i);
-    let best = null;
-    for (let d = -0.15; d <= 0.1501; d += 0.01) {
-      const f = Math.round((expect + d) * 100); if (f < 0 || f >= env.length) continue;
-      const v = env[f] - Math.abs(d) * 0.5;
-      if (!best || v > best.v) best = { d, v };
-    }
-    if (!best) { toast((i + 1) + '마디 근처에서 소리를 찾지 못했어요.'); return; }
-    AUX.sync.bars = AUX.sync.bars || {};
-    AUX.sync.bars[i] = Math.round((cur + best.d) * 1000) / 1000;
-    auxApply(S.score, AUX.sync); auxSave(); auxPanel(true);
-    clearTimeout(AUX.t); AUX.t = setTimeout(auxRerender, 500);
-    toast((i + 1) + '마디를 소리에 맞췄어요 (' + (best.d >= 0 ? '+' : '') + best.d.toFixed(2) + '초)', 2500);
-  }
   /* 오디오 트랙 끄기·켜기: 오디오 트랙 크기를 0 으로(켜면 직전 크기로) — 소리·악기 메뉴의 오디오 트랙 막대와 같은 값 */
   /* 음원제거 단추 (2026-12-04 수호: 「음원 옵션에서 기타 제거를 누르면 밖의 베이스 버튼이 기타 버튼으로 — 그 버튼을 음원제거 버튼이라고 부른다」)
      음원 메뉴에서 기타·베이스·건반·보컬의 「끄기」를 누르면, 밖의 단추가 그 악기 그림으로 바뀌고 그 악기를 끄고 켠다. 고른 악기는 이 기기에 기억 */
@@ -15903,10 +15850,6 @@ const GPV_BOOST = (() => {
       });
     }
     const vb = $('btnBoost');
-    const paintBtn = (lv, counting) => {
-      vb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[lv] + '</svg><small>' + LABEL[lv] + '</small>';
-      vb.className = 'vol-btn score-only ' + lv + (counting ? ' counting' : '');
-    };
     const volText = () => GPV_BOOST.muted ? '음소거' : GPV_BOOST.step >= 10 ? '소리 최대' : '소리 ' + GPV_BOOST.step;
     const markBoost = () => {
       const lv = GPV_BOOST.level;

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-07 22:28">
+<meta name="sooho-upgrade" content="2026-12-08 00:40">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -649,9 +649,39 @@ async function readScore(act, key){
 /* 쪽 그림 해상도 (2026-12-06 수호: 「화질이 너무 구린 것 같아, 타브도 연하고」): A4 를 가로 3308 화소(400dpi 쯤)로 — 줄 그림을 줄여 넣지 않게 */
 var PAGE_SC = 2;
 /* 줄 그림 또렷하게: 2배로 부드럽게 키운 뒤, 회색 번짐을 검정/흰색 쪽으로 당긴다 → 가는 타브 숫자·옅은 획이 진해지고 가장자리가 선명해짐. 색 있는 화소는 그대로 */
+/* 옅은 보표 줄·마디선 살리기 (2026-12-08 수호: 「화질이 떨어지고 오선지가 너무 연한 이런 악보도 잘 캡처할 수 있게」)
+   바탕(흰색)과 밝기가 10~20밖에 차이 안 나는 옅은 줄은 아래 「또렷하게」(236 이상 → 흰색)·「깨끗하게」(222 이상 → 흰색)에서 통째로 지워졌다.
+   → 줄 그림에서 가로로 길게 이어진 옅은 가는 줄(행의 가운데값이 바탕보다 어두운 행)을 찾아, 그 행에서만 「바탕과의 차이」를 키워 중간 회색(180)까지 진하게 한다.
+     숫자 자리의 끊긴 틈(흰색)은 차이가 0이라 그대로 희다. 줄이 원래 진한 악보(150 이하)는 건드리지 않는다. 마디선(세로)도 보표 높이 안에서 같은 방법으로.
+   d: RGBA 화소(그 자리에서 고침) */
+function staffBoost(d, w, h){
+  var n = w * h, L = new Uint8Array(n), i, y, x, hist = new Uint32Array(256), T = 180;
+  for(i = 0; i < n; i++){ var p = i * 4; L[i] = (d[p] * 77 + d[p+1] * 150 + d[p+2] * 29) >> 8; }
+  for(i = 0; i < n; i += 7) hist[L[i]]++;
+  var tot = 0, acc = 0, bg = 255; for(i = 0; i < 256; i++) tot += hist[i];
+  for(i = 255; i >= 0; i--){ acc += hist[i]; if(acc >= tot * 0.3){ bg = i; break; } }          // 바탕 밝기(밝은 쪽 30% 자리)
+  if(bg < 200) return 0;                                                                        // 바탕이 어두운 그림은 건드리지 않음
+  function med(get, m, fr){ var hh = new Uint16Array(256), k, a = 0; for(k = 0; k < m; k++) hh[get(k)]++; for(k = 0; k < 256; k++){ a += hh[k]; if(a >= m * (fr || 0.5)) return k; } return 255; }   // fr: 이만큼의 화소가 이 밝기 이하
+  function runs(v, len, maxT, edge){ var out = [], s = -1, k; for(k = 0; k <= len; k++){ var on = k < len && v[k] <= bg - 5; if(on && s < 0) s = k; if(!on && s >= 0){ if(k - s <= maxT && s >= edge && k <= len - edge) out.push([s, k - 1]); s = -1; } } return out; }
+  function lift(i, k){ var p = i * 4, r = d[p], g = d[p+1], b = d[p+2]; if(Math.max(r, g, b) - Math.min(r, g, b) >= 46) return; var l = L[i], df = bg - l; if(df <= 1) return; var nv = Math.max(Math.min(l, T), Math.round(bg - df * k)); if(nv < l){ d[p] = d[p+1] = d[p+2] = nv; L[i] = nv; } }
+  /* 가로줄 */
+  var rm = new Uint8Array(h); for(y = 0; y < h; y++){ var o = y * w; rm[y] = med(function(k){ return L[o + k]; }, w); }
+  var rr = runs(rm, h, Math.max(6, Math.round(h * 0.03)), 3); if(rr.length < 3) return 0;
+  var lv = rr.map(function(r){ var m = 255; for(var q = r[0]; q <= r[1]; q++) m = Math.min(m, rm[q]); return m; }).sort(function(a, b){ return a - b; }), ll = lv[lv.length >> 1];
+  if(ll <= 150) return 0;                                                                       // 줄이 이미 진함
+  var kk = Math.min(8, (bg - T) / Math.max(2, bg - ll));
+  rr.forEach(function(r){ for(var q = Math.max(0, r[0] - 1); q <= Math.min(h - 1, r[1] + 1); q++){ var o = q * w; for(x = 0; x < w; x++) lift(o + x, kk); } });
+  /* 마디선: 보표(맨 윗줄~맨 아랫줄) 높이 안에서 세로로 이어진 옅은 가는 줄 */
+  var y0 = rr[0][0], y1 = rr[rr.length - 1][1], sh = y1 - y0 + 1; if(sh < 8) return rr.length;
+  var cm = new Uint8Array(w); for(x = 0; x < w; x++){ var xx = x; cm[x] = med(function(k){ return L[(y0 + k) * w + xx]; }, sh, 0.88); }   /* 마디선은 보표 높이를 거의 다(88%) 채워야 — 숫자·기둥의 번짐을 마디선으로 보지 않게 */
+  runs(cm, w, Math.max(6, Math.round(sh * 0.12)), 0).forEach(function(r){ var m = 255, q; for(q = r[0]; q <= r[1]; q++) m = Math.min(m, cm[q]); if(m <= 150) return; var k2 = Math.min(8, (bg - T) / Math.max(2, bg - m));
+    for(q = Math.max(0, r[0] - 1); q <= Math.min(w - 1, r[1] + 1); q++) for(y = y0; y <= y1; y++) lift(y * w + q, k2); });
+  return rr.length;
+}
 function enhanceLine(src){
   var c = mk(src.width * 2, src.height * 2), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
   var im = x.getImageData(0, 0, c.width, c.height), d = im.data, lut = new Uint8ClampedArray(256), i, LO = 70, HI = 236;
+  try{ staffBoost(d, c.width, c.height); }catch(e){ console.warn('옅은 줄 살리기', e); }
   for(i = 0; i < 256; i++){ var t = (i - LO) / (HI - LO); t = t < 0 ? 0 : t > 1 ? 1 : t; lut[i] = Math.round(255 * Math.pow(t, 1.8)); }   // 옅은 회색(마디 번호·가는 기둥)은 지우지 않고 더 진하게
   for(i = 0; i < d.length; i += 4){ var r = d[i], g = d[i+1], b = d[i+2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if(mx - mn < 46){ var l = lut[(r * 77 + g * 150 + b * 29) >> 8]; d[i] = d[i+1] = d[i+2] = l; } }
   x.putImageData(im, 0, 0); return c;

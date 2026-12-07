@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 06:12">
+  <meta name="sooho-upgrade" content="2026-12-08 06:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11888,15 +11888,27 @@ const GPV_BOOST = (() => {
        (2026-12-07 수호: 「악보대로 바꿨을 때 음원을 136/135.1 배속으로 재생할 순 없나?」). 소리가 깨끗한 대신 음높이가 그 비율만큼 달라진다(1% ≈ 17센트).
        마디 시각은 음원의 마디 시각을 배속만큼 줄인 자리 — 커서는 음원을 따라가고, 악보에 적힌 빠르기는 그대로 */
     const rate = sync.keepScore && sync.bpm > 0 && sync.scoreBpm > 0 && sync.secs.some(x => x.all && !x.apply) ? sync.scoreBpm / sync.bpm : 0;
+    /* 박마다 악보 빠르기로 (2026-12-08 수호: 「악보대로 빠르기를 하면 악보 빠르기로 모든 박을 다 해줘야지, 음원 속도 조절해서 플레이해 주고」).
+       전에는 마디 줄만 악보 빠르기 자리에 놓아, 마디 안에서 음원의 박이 밀리고 당겨지는 것은 그대로 남았다(커서는 고르게 가는데 소리의 박은 흔들림).
+       이제 늘이고 줄이는 마디마다 음원의 박 시각(sync.beats)도 「마디 안 고른 자리」로 옮긴다. 박 시각이 믿기 어려운 마디(순서가 어긋나거나, 한 박이 마디 평균보다 25% 넘게 늘거나 줄어야 하는 마디)는 전처럼 마디 줄만 */
+    const beatKeys = oT => { const inK = [inT[0]], outK = [oT[0]]; const ok = Array.isArray(sync.beats) && sync.beats.length === n && Array.isArray(sync.pts) && sync.pts.length === n + 1;
+      for (let i = 0; i < n; i++) { const a = inT[i], b = inT[i + 1], oa = oT[i], ob = oT[i + 1], bs = ok ? sync.beats[i] : null, q = bs ? bs.length : 0;
+        if (wp[i] && i >= skW && !(hcW && i === hcW.bar) && q > 1 && b - a > 0.2 && ob - oa > 0.2) { const ex = a - sync.pts[i], r0 = (ob - oa) / (b - a), ks = []; let good = true, pa = a, po = oa;
+          for (let u = 1; u <= q && good; u++) { const ti = u < q ? bs[u] + ex : b, to = u < q ? oa + (ob - oa) * u / q : ob; if (!(ti > pa + 0.05)) { good = false; break; } const r = (to - po) / (ti - pa); if (r / r0 > 1.25 || r / r0 < 0.8) good = false; if (u < q) ks.push([ti, to]); pa = ti; po = to; }
+          if (good) ks.forEach(k => { inK.push(k[0]); outK.push(k[1]); }); }
+        inK.push(b); outK.push(ob); }
+      return { inK, outK }; };
     if (rate && Math.abs(rate - 1) <= RATE_MAX) {
       /* 2026-12-07 밤 수호: 「악보대로 하면 빠르기 82로 환산해서 음원 속도를 계산해서 82로 계속 맞춰줘야 해」 — 배속만으로는 마디마다 80.1·82.8 처럼 흔들리는 것이 그대로 남았다.
          ① 음원 전체를 배속으로 다시 뽑고(midT) ② 남은 마디마다의 차이만 늘이고 줄여서(WSOLA, 음높이 그대로) 모든 마디가 악보 빠르기 길이가 되게 한다(outT) */
       const midT = inT.map(t => inT[0] + (t - inT[0]) / rate);
       for (let i = 0; i < n; i++) outT.push(outT[i] + Math.max(i < skW ? 0.005 : 0.05, headD(i, score.masterBars[i].calculateDuration() / 960 * 60 / tfBaseAt(score, i))));
-      return { inT, outT, wp, rate, midT, sig: JSON.stringify(['rate2', Math.round(rate * 1e5), inT.map(v => Math.round(v * 1000)), outT.map(v => Math.round(v * 1000))]) };
+      const K = beatKeys(outT), midK = K.inK.map(t => inT[0] + (t - inT[0]) / rate);
+      return { inT, outT, wp, rate, midT, inK: K.inK, outK: K.outK, midK, sig: JSON.stringify(['rate3', Math.round(rate * 1e5), K.inK.map(v => Math.round(v * 1000)), K.outK.map(v => Math.round(v * 1000))]) };
     }
     for (let i = 0; i < n; i++) { const d = wp[i] ? headD(i, score.masterBars[i].calculateDuration() / 960 * 60 / (tfBaseAt(score, i) * f)) : inT[i + 1] - inT[i]; outT.push(outT[i] + Math.max(i < skW ? 0.005 : 0.05, d)); }
-    return { inT, outT, wp, sig: JSON.stringify([inT.map(v => Math.round(v * 1000)), outT.map(v => Math.round(v * 1000))]) };
+    const K2 = beatKeys(outT);
+    return { inT, outT, wp, inK: K2.inK, outK: K2.outK, sig: JSON.stringify(['b', K2.inK.map(v => Math.round(v * 1000)), K2.outK.map(v => Math.round(v * 1000))]) };
   }
   // WSOLA: 출력 시각 → 입력 시각 지도(마디 자리 inK/outK)를 따라 프레임마다 가장 닮은 자리를 찾아 겹쳐 붙임
   async function auxWsola(chs, sr, inK, outK, onP) {   // 쉬어 가며 한다(200프레임마다): 긴 곡에서 화면이 얼어 단추가 안 듣던 것을 막는다 (2026-12-07)
@@ -11933,8 +11945,8 @@ const GPV_BOOST = (() => {
   }
   async function auxWarpBytes(src, plan, onP) {
     const buf = await auxDecode(src), chs = []; for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chs.push(buf.getChannelData(c));
-    let out = plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : await auxWsola(chs, buf.sampleRate, plan.inT, plan.outT, onP);
-    if (plan.rate && plan.midT) { await new Promise(r => setTimeout(r, 0)); out = await auxWsola(out, buf.sampleRate, plan.midT, plan.outT, onP); }
+    let out = plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : await auxWsola(chs, buf.sampleRate, plan.inK || plan.inT, plan.outK || plan.outT, onP);
+    if (plan.rate && plan.midT) { await new Promise(r => setTimeout(r, 0)); out = await auxWsola(out, buf.sampleRate, plan.midK || plan.midT, plan.outK || plan.outT, onP); }
     return auxWav({ sampleRate: buf.sampleRate, length: out[0].length, numberOfChannels: out.length, getChannelData: c => out[c] });
   }
   // 늘이고 줄인 음원을 만든 뒤 다시 싱크를 넣는다 (만드는 동안은 원래 음원과 원래 자리로)
@@ -13826,6 +13838,7 @@ const GPV_BOOST = (() => {
     let box = document.getElementById('barBpmOv'); const ovl = document.getElementById('ovl');
     /* 2026-12-07 저녁 수호: 「이것 때문에 틀린 곳을 알 수 있었어. 이제 모든 마디에 음원 빠르기를 측정해, 앞으로 계속」 → 처음 값을 1(모든 마디)로. 전에 80으로 적어 둔 값(barBpmFrom2 가 없을 때)은 무시 */
     let from = 1; try { const v = localStorage.getItem('gpv.barBpmFrom2'); if (v != null && v !== '') from = +v || 0; } catch (e) { /* 무시 */ }
+    if (AUX.showBpm) from = 1;   // 「마디별 빠르기 보기」를 켠 동안: 악보대로여도 모든 마디에 음원에서 잰 빠르기 (2026-12-08 수호: 「여기에 마디별 빠르기 보기 버튼」 「그럼 잠시 음원대로 빠르기를 보여주면 돼」) — 기억하지 않아 새로 열면 꺼져 있다
     const bb0 = AUX.name && AUX.sync && Array.isArray(AUX.sync.barBpm) ? AUX.sync.barBpm : null;
     if (!from || !bb0 || !S.score || S.mode === 'doc' || !S.systems || !ovl) { if (box) box.textContent = ''; return; }
     if (!box) { box = document.createElement('div'); box.id = 'barBpmOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
@@ -13833,8 +13846,12 @@ const GPV_BOOST = (() => {
     box.textContent = '';
     /* 둘레 마디(앞뒤 넷씩)의 가운데값과 25% 넘게 다른 마디는 빨갛게 — 싱크가 틀렸거나(마디가 두세 배 길게 잡힘) 음원이 정말 달라지는 곳. 수호가 ♩=27·40 으로 틀린 곳을 찾은 그 표시를 눈에 띄게 */
     const medAt = k => { const w = []; for (let j = Math.max(0, k - 4); j <= Math.min(bb0.length - 1, k + 4); j++) if (j !== k && bb0[j] > 0) w.push(bb0[j]); w.sort((x, y) => x - y); return w.length ? w[w.length >> 1] : 0; };
-    const fitScore = !!(AUX.sync.keepScore && auxWarpNeeded(AUX.sync)) && !document.body.classList.contains('rec-on');   // 싱크를 고르는 동안에는 악보대로여도 모든 마디에 (2026-12-08)
-    S.systems.forEach(sy => sy.barBounds.forEach(bb => { const v = bb0[bb.index]; if (bb.index < from - 1 || !(v > 0)) return; const i = document.createElement('i'); const md = medAt(bb.index), odd = md > 0 && Math.abs(v / md - 1) > 0.25;
+    const fitScore = !!(AUX.sync.keepScore && auxWarpNeeded(AUX.sync)) && !document.body.classList.contains('rec-on') && !AUX.showBpm;   // 싱크를 고르는 동안에는 악보대로여도 모든 마디에 (2026-12-08)
+    let headN = 0; while (headN < bb0.length && !(bb0[headN] > 0)) headN++; const headV = headN < bb0.length && headN <= 8 ? bb0[headN] : 0;
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { let v = bb0[bb.index];
+      /* 음원이 시작하기 전의 앞 마디(잴 소리가 없는 마디)는 뒤에 처음 나오는 마디의 빠르기를 적는다 (2026-12-08 수호: 「1마디 빠르기도 보여줘야 해」 「다음 빠르기와 같이」) */
+      if (!(v > 0) && bb.index < headN) v = headV;
+      if (bb.index < from - 1 || !(v > 0)) return; const i = document.createElement('i'); const md = medAt(bb.index), odd = md > 0 && Math.abs(v / md - 1) > 0.25;
       /* 악보대로: 음원을 마디마다 악보 빠르기로 맞춰 틀어 모두 같은 빠르기이므로 적지 않는다 (2026-12-07 수호: 「악보대로에서는 마디별 빠르기를 보여줄 필요없어 다 82잖아」). 빨간 마디(싱크가 의심스러운 곳)만 잰 값 그대로 남긴다 */
       if (fitScore && !odd) return;
       i.textContent = '♩=' + (Math.round(v * 10) / 10); i.style.cssText = 'position:absolute;font:700 12px/1 var(--font-ui, system-ui);font-style:normal;color:' + (odd ? '#fff' : '#1565c0') + ';background:' + (odd ? '#d32f2f' : 'rgb(255 255 255 / 80%)') + ';border-radius:4px;padding:1px 3px;white-space:nowrap;left:' + (bb.x + 3) + 'px;top:' + (sy.y + 1) + 'px'; box.appendChild(i); }));
@@ -14406,7 +14423,7 @@ const GPV_BOOST = (() => {
         '<div id="auxStem" hidden></div><div id="auxSyncTop" style="border-top:1px solid #d5dde8;padding-top:8px;font-weight:700;color:#3a4a60">싱크</div>' +
         /* 싱크에 관한 것은 한데 묶는다 (2026-12-08 수호: 「씽크 부분은 같이 묶어야겠어」): 추천·완료 → 찍기·미세조정·다시 세기 → 손으로 옮기기 → 다시 연결·다시 맞추기. 빠르기는 그 아래 따로 */
         '<div class="r" id="auxRec" style="flex-wrap:wrap"><span class="t" id="auxRecInfo" style="font-weight:500;flex:1 1 100%"></span><button type="button" data-a="rec-next" style="flex:1 1 150px" title="지금 싱크가 틀렸어요 — 틀린 싱크로 기억하고(다시 추천하지 않아요) 다른 방법으로 찾은 싱크를 넣어 처음부터 들려 줘요">🎯 싱크가 틀려요 · 다른 싱크 추천</button><button type="button" data-a="rec-ok" style="flex:1 1 110px" title="지금 싱크가 맞아요 — 기록에 남겨요. 같은 곡·같은 음원을 다시 연결하면 그대로 쓰고, 어떤 방법이 맞았는지 배워요">✅ 싱크 완료</button></div>' +
-        '<div class="r" style="flex-wrap:wrap"><button type="button" data-a="pin" style="flex:1 1 100%" title="음원을 처음부터 틀어 드려요. 지금 들리는 곳의 마디를 악보에서 누르면 그 자리에 맞춰 싱크를 추천해요">📍 수동으로 현재위치 찍어주기</button><button type="button" data-a="fine" style="flex:1 1 100%" title="지금 싱크의 자리는 그대로 두고, 마디 줄과 박만 음원의 박 위에 다시 올려요 (찍거나 ◀▶ 로 옮긴 뒤에)">🎚 박자 미세조정 다시하기</button><button type="button" data-a="recount" style="flex:1 1 100%" title="둘레 마디와 빠르기가 2% 넘게 다른 마디(마디 줄이 잘못 놓인 곳)만 다시 놓아요. 맞는 마디는 그대로예요">🔢 마디 박자 다시 세기</button><button type="button" data-a="predict" style="flex:1 1 100%" title="곡을 빠르기가 같은 구간으로 나누고, 구간마다 마디 줄을 같은 빠르기로 고르게 다시 놓아요 (마디 빠르기가 조금씩 흔들릴 때)">📐 마디 박자 예상 최적화</button></div>' +
+        '<div class="r" style="flex-wrap:wrap"><button type="button" data-a="pin" style="flex:1 1 100%" title="음원을 처음부터 틀어 드려요. 지금 들리는 곳의 마디를 악보에서 누르면 그 자리에 맞춰 싱크를 추천해요">📍 수동으로 현재위치 찍어주기</button><button type="button" data-a="fine" style="flex:1 1 100%" title="지금 싱크의 자리는 그대로 두고, 마디 줄과 박만 음원의 박 위에 다시 올려요 (찍거나 ◀▶ 로 옮긴 뒤에)">🎚 박자 미세조정 다시하기</button><button type="button" data-a="recount" style="flex:1 1 100%" title="둘레 마디와 빠르기가 2% 넘게 다른 마디(마디 줄이 잘못 놓인 곳)만 다시 놓아요. 맞는 마디는 그대로예요">🔢 마디 박자 다시 세기</button><button type="button" data-a="predict" style="flex:1 1 100%" title="곡을 빠르기가 같은 구간으로 나누고, 구간마다 마디 줄을 같은 빠르기로 고르게 다시 놓아요 (마디 빠르기가 조금씩 흔들릴 때)">📐 마디 박자 예상 최적화</button><button type="button" data-a="showbpm" id="auxShowBpm" style="flex:1 1 100%" title="마디마다 음원에서 잰 빠르기(♩=)를 악보 위에 잠시 보여 줘요. 한 번 더 누르면 숨겨요. 소리와 싱크는 바뀌지 않아요">👁 마디별 빠르기 보기</button></div>' +
         '<div class="r one"><span class="t">싱크</span><button type="button" data-a="n-200" title="소리를 0.2초 앞으로" aria-label="소리를 0.2초 앞으로">◀◀</button><button type="button" data-a="n-50" title="소리를 0.05초 앞으로" aria-label="소리를 0.05초 앞으로">◀</button><span class="v" id="auxNudge"></span><button type="button" data-a="n50" title="소리를 0.05초 뒤로" aria-label="소리를 0.05초 뒤로">▶</button><button type="button" data-a="n200" title="소리를 0.2초 뒤로" aria-label="소리를 0.2초 뒤로">▶▶</button></div>' +
         '<div class="r"><span class="t">한 박씩</span><button type="button" data-a="beat-">◀ 한 박 앞으로</button><button type="button" data-a="beat+">한 박 뒤로 ▶</button></div>' +
         '<div class="r"><span class="t">한 마디씩</span><button type="button" data-a="mbar-" title="음원을 한 마디만큼 앞으로">◀ 한 마디 앞으로</button><button type="button" data-a="mbar+" title="음원을 한 마디만큼 뒤로">한 마디 뒤로 ▶</button></div>' +
@@ -14441,6 +14458,8 @@ const GPV_BOOST = (() => {
         if (a && a.indexOf('sec:') === 0) { auxSecToggle(+a.slice(4)); return; }
         if (a === 'pin') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } pinStart(); return; }
         if (a === 'fine') { auxFineRedo(); return; }
+        if (a === 'showbpm') { AUX.showBpm = !AUX.showBpm; try { const T0 = S.score && AUX.sync && !(Array.isArray(AUX.sync.barBpm) && AUX.sync.barBpm.some(v => v > 0)) ? auxScoreTimes(S.score) : null; if (T0) auxBarBpm(AUX.sync, T0, true); } catch (er) { console.warn(er); }
+          try { barBpmDraw(); } catch (er) { /* 무시 */ } b.textContent = AUX.showBpm ? '👁 마디별 빠르기 숨기기' : '👁 마디별 빠르기 보기'; b.classList.toggle('on', !!AUX.showBpm); return; }
         if (a === 'predict') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarPredict(); return; }
         if (a === 'recount') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarRecount(); return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
@@ -14481,7 +14500,7 @@ const GPV_BOOST = (() => {
     p.hidden = false;
   }
   window.__gpvVline = vlineSolve;
-  window.__gpvTest = { busy: m => busy(m), sync: { T: () => { const T = auxScoreTimes(S.score); return { notes: T.notes.map(n => [n.t, n.p]), barSec: T.barSec, bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { busy: m => busy(m), warpPlan: () => { const pl = auxWarpPlan(S.score, AUX.sync); return { inT: pl.inT, outT: pl.outT, inK: pl.inK, outK: pl.outK, rate: pl.rate || 0, warped: !!(WARP.bytes && WARP.sig === pl.sig) }; }, sync: { T: () => { const T = auxScoreTimes(S.score); return { notes: T.notes.map(n => [n.t, n.p]), barSec: T.barSec, bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로

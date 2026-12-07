@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 02:46">
+  <meta name="sooho-upgrade" content="2026-12-08 02:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11874,7 +11874,7 @@ const GPV_BOOST = (() => {
       if (S.playing) togglePlay();
       const isVid = auxIsVideo(file);
       /* 동영상이면 화면 넘김 시각을 뒤에서 같이 찾는다(소리를 읽고 맞추는 동안) — 아이디어 8번을 자동으로 */
-      const vsP = isVid ? vidFlipScan(file).then(r => { if (r && r.flips.length >= 4) { try { localStorage.setItem('gpv.vsync.' + recHash(songKey(S.fileName)), JSON.stringify({ v: 1, video: file.name, dur: Math.round(r.dur * 100) / 100, t: [0].concat(r.flips).slice(0, 600), auto: 1 })); } catch (e) { /* 무시 */ } } return r; }).catch(e => { console.warn('화면 넘김 찾기', e); return null; }) : null;
+      const vsP = isVid ? vidFlipScan(file).then(r => { if (r && r.flips.length >= 4) { try { const k0 = 'gpv.vsync.' + recHash(songKey(S.fileName)), o0 = JSON.parse(localStorage.getItem(k0) || 'null'); if (o0 && !o0.auto && Array.isArray(o0.t) && o0.t.length >= 4 && Math.abs((+o0.dur || 0) - r.dur) <= 1.5) return r;   /* 7번 캡처가 적어 준 「줄마다 나타난 시각」이 더 깨끗하다 — 덮어쓰지 않음(2026-12-08) */ localStorage.setItem(k0, JSON.stringify({ v: 1, video: file.name, dur: Math.round(r.dur * 100) / 100, t: [0].concat(r.flips).slice(0, 600), auto: 1 })); } catch (e) { /* 무시 */ } } return r; }).catch(e => { console.warn('화면 넘김 찾기', e); return null; }) : null;
       busy(isVid ? '동영상 파일을 읽는 중…' : '소리 파일을 읽는 중…');
       const ab = await file.arrayBuffer();
       let bytes = isVid ? null : new Uint8Array(ab.slice(0));   // 소리 파일은 원래 파일 그대로 재생에 씀
@@ -11900,8 +11900,9 @@ const GPV_BOOST = (() => {
       if (vsP) { busy('영상의 화면 넘김을 보는 중…'); await Promise.race([vsP, new Promise(r => setTimeout(r, 45000))]); }
       const vS = vsyncGet();   // 영상에서 만든 악보에 그 영상의 소리: 화면 넘김과 맞는 후보를 먼저 (아이디어 8번)
       const lyA = lyAnchors(T);   // 가사 낱말 시각이 있으면 늘 후보를 견줘 본다 (아이디어 1번)
-      try { if (!sync.grid && (vS || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
-          if (c && ((c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
+      const vL0 = vlineFit(T);   // 줄 시각으로 맞출 수 있으면 늘 그것부터 (2026-12-08)
+      try { if ((!sync.grid || vL0) && (vS || vL0 || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
+          if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       { const okS = await auxOkLoad(); if (okS) { sync = okS; AUX.sync = okS; recAuto = ''; setTimeout(() => toast('전에 「✅ 싱크 완료」한 싱크를 그대로 썼어요.', 4000), 2500); } }   // 같은 곡·같은 음원 (2026-12-06)
       auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07)
@@ -12481,6 +12482,34 @@ const GPV_BOOST = (() => {
       return { P, phase: ((a0 % P) + P) % P, first: a0, n: best.slots, hits: nn };
     } catch (e) { return null; }
   }
+  /* 줄이 바뀐 시각으로 바로 맞추기 (2026-12-08 수호: 「싱크가 안 맞아 … 추천 싱크 알고리즘을 이제 좀 바꿔야겠어」 — 「범진 - 인사」: 줄마다 마디 수가 달라(6·5·4·4·4·3…)
+     「일정한 간격의 화면 넘김」(vsyncGet)이 성립하지 않아 영상 정보가 통째로 버려지고, 소리만으로 고른 후보는 빠르기가 1.6% 틀려 뒤로 갈수록 밀렸다.
+     → 악보의 줄 나눔(줄마다 마디 수)을 알면, 「k번째 줄의 첫 마디 시각 = 영상에서 그 줄이 나타난 시각」이다. 빠르기 비율 r·시작 off 를 훑어 가장 많은 줄이 넘김 시각과 맞는 것을 찾고, 맞은 쌍으로 직선을 다시 맞춘다.
+     실제 값으로 확인: 줄 15개 모두 맞음 · ♩=73.0(악보 73) · 첫 마디 1.1초. 자동으로 찾은 넘김(헛것이 섞임)에도 쓴다. 순수 계산(vlineSolve)은 시험하기 쉽게 따로 */
+  function vlineSolve(flips, lay, barSec, tol) {
+    const X = []; let b = 0; for (const n of lay) { if (b >= barSec.length) break; X.push(barSec[b]); b += n; }
+    const F = flips.filter(x => x > 0.3).sort((p, q) => p - q); if (X.length < 5 || F.length < 4) return null;
+    const near = t => { let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (F[m] < t) lo = m + 1; else hi = m; } let d = Math.abs(F[lo] - t), j = lo; if (lo > 0 && Math.abs(F[lo - 1] - t) < d) { d = Math.abs(F[lo - 1] - t); j = lo - 1; } return [d, j]; };
+    let best = null;
+    for (let r = 0.8; r <= 1.2501; r += 0.002) for (let k = 1; k <= 3 && k < X.length; k++) for (const f of F) {
+      const off = f - X[k] / r; if (off < -X[Math.min(2, X.length - 1)] / r || off > f) continue; let n = 0, err = 0;
+      for (let q = 1; q < X.length; q++) { const d = near(off + X[q] / r)[0]; if (d <= tol) { n++; err += d; } }
+      const sc = n - 0.5 * err / (tol * Math.max(1, n)); if (!best || sc > best.sc) best = { sc, n, r, off };
+    }
+    if (!best || best.n < Math.max(4, Math.ceil((X.length - 1) * 0.6))) return null;
+    let sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0; const used = new Set();
+    for (let q = 1; q < X.length; q++) { const nd = near(best.off + X[q] / best.r); if (nd[0] <= tol && !used.has(nd[1])) { used.add(nd[1]); const x = X[q], y = F[nd[1]]; sx += x; sy += y; sxx += x * x; sxy += x * y; m++; } }
+    const den = m * sxx - sx * sx; if (m < 4 || !(den > 0)) return null;
+    const sl = (m * sxy - sx * sy) / den, a = (sy - sl * sx) / m; if (!(sl > 0.7 && sl < 1.4)) return null;
+    let e2 = 0, cnt = 0; for (let q = 1; q < X.length; q++) { const d = near(a + sl * X[q])[0]; if (d <= tol) { e2 += d * d; cnt++; } }
+    return { off: a, r: 1 / sl, n: cnt, lines: X.length - 1, rms: Math.sqrt(e2 / Math.max(1, cnt)) };
+  }
+  function vlineFit(T) {
+    try { const V = JSON.parse(localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))) || 'null'); if (!V || !Array.isArray(V.t) || V.t.length < 4 || !(AUX.dur > 0) || Math.abs(AUX.dur - V.dur) > 1.5) return null;
+      const lay = layoutOf(S.score); if (!lay || lay.length < 5 || lay.reduce((p, c) => p + c, 0) !== S.score.masterBars.length) return null;
+      const L = vlineSolve(V.t, lay, T.barSec, V.auto ? 0.3 : 0.5); if (L) L.auto = !!V.auto; return L;
+    } catch (e) { return null; }
+  }
   // 후보가 영상의 화면 넘김과 맞는지: { ok(마디 자리·빠르기 모두 맞음), first(악보 첫 줄이 첫 화면이라고 볼 때도 맞음), bars(한 화면의 마디 수) }
   // 악보의 보통 마디 길이(초, 악보 빠르기) — 못갖춘마디·잘못 읽힌 짧은 마디에 휘둘리지 않게 가운데값
   function vsyncBar(T) { const bs = T.barSec.concat([T.endSec]), d = []; for (let i = 1; i < bs.length; i++) d.push(bs[i] - bs[i - 1]); d.sort((a, b) => a - b); return d.length ? d[d.length >> 1] : 0; }
@@ -12562,6 +12591,11 @@ const GPV_BOOST = (() => {
       await new Promise(r => setTimeout(r, 0));
       add(recLinear(e.env, T, 0.80, 1.25, 0.01, 3), 'wide', '빠르기를 넓게(80~125%)', e, 1); await new Promise(r => setTimeout(r, 0));
     }
+    let vlineC = null;
+    try { const VL = vlineFit(T); if (VL) { const e = envs[0];
+        /* 줄 시각은 0.4초쯤 거칠다 → 그 둘레(±0.6초)에서 소리(음 시작 자리)로 다듬은 것을 쓰고, 없으면 줄 시각 그대로 */
+        let fine = null; try { fine = recLinear(e.env, T, VL.r * 0.998, VL.r * 1.002, 0.001, 12).filter(x => Math.abs(x.off - VL.off) < 0.6).sort((p, q) => q.conf - p.conf)[0] || null; } catch (e3) { fine = null; }
+        vlineC = Object.assign(fine || { off: VL.off, bpm: T.bpm * VL.r, conf: 3 }, { kind: 'vline', label: '영상에서 줄이 바뀐 시각 (' + VL.n + '/' + VL.lines + '줄 맞음) ♩=' + (Math.round(T.bpm * VL.r * 10) / 10) + ' · ' + e.name, by: e.by, vline: VL }); vlineC.conf = Math.max(vlineC.conf || 0, 3); vlineC.rank = 1e6; list.push(vlineC); } } catch (e) { console.warn('줄 시각으로 맞추기', e); }
     if (info && info.intro > 0) list.forEach(c => { const first = c.off + (T.onsets[0] || 0) * 60 / c.bpm; if (Math.abs(first - info.intro) < 2.5) c.rank *= 1.08; });
     { const V = vsyncGet(); if (V) list.forEach(c => { const f = vsyncFit(V, c, T); if (!f) return; c.vfit = f; if (f.first) { c.rank *= 1.8; c.label += ' · 영상 화면 넘김과 맞음'; } else if (f.rep) c.rank *= 1.3; else if (f.ok) c.rank *= 1.1; else c.rank *= 0.75; }); }
     /* 화음으로 견주기: 후보마다 화음 닮음(h)을 재 두고, 가장 닮은 후보보다 뚜렷이 낮은 후보는 뒤로 */
@@ -12573,6 +12607,7 @@ const GPV_BOOST = (() => {
     try { const An = lyAnchors(T); if (An && An.match >= 0.5) { let lb = 0; list.forEach(c => { c.lyr = lyFit(An, T, c); if (c.lyr != null && c.lyr > lb) lb = c.lyr; });
         if (lb >= 0.5) list.forEach(c => { if (c.lyr == null) return; c.rank *= c.lyr >= lb - 0.1 ? 1.5 : c.lyr >= 0.4 ? 1.1 : c.lyr < 0.15 ? 0.7 : 0.9; }); } } catch (e) { console.warn('가사로 견주기', e); }
     const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
+    if (vlineC) vlineC.rank = 1e9;   // 줄 시각으로 맞춘 것은 늘 첫 추천(다른 견주기가 순위를 깎지 않게)
     list.sort((p, q) => q.rank - p.rank);
     const uniq = []; list.forEach(c => { c.sig = recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });
     REC.key = recKey(); REC.list = uniq; REC.T = T; REC.info = info;
@@ -12709,7 +12744,7 @@ const GPV_BOOST = (() => {
     // 아직 나눈 적 없는 소리면, 분리 모델이 이 기기에 있을 때 자동으로 나눈다 (2026-12-03 수호: 「파일을 올리면 분리도 자동으로 되게 해줘」) — 끝나면 그 소리로 싱크도 자동으로
     // 예전 방식으로 맞춰 저장된 곡(손으로 고친 적 없는 것)은 새 방식으로 한 번 다시 맞춘다
     if (!meta && applySaved && AUX.sync && !AUX.sync.method && !AUX.sync.keep && !(AUX.sync.nudge) && !(AUX.sync.bars && Object.keys(AUX.sync.bars).length) && AUX.dtwTried !== name) { AUX.dtwTried = name; setTimeout(() => auxReanalyze(false), 300); }
-    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus(); if (st.cached && !STEM().busy() && AUX.name === name) { toast('악기별로 나누는 중이에요. 끝나면 그 소리로 싱크를 자동으로 다시 맞춰요.', 4000); stemRun(); } } catch (e) { /* 무시 */ } }
+    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus(); if (st.cached && !STEM().busy() && AUX.name === name) { toastOff('악기별로 나누는 중이에요. 끝나면 그 소리로 싱크를 자동으로 다시 맞춰요.', 4000); stemRun(); } } catch (e) { /* 무시 */ } }
     if (AUX.pad && !AUX.pad.hidden) auxPanel(true);
   }
   /* 음원의 악기 끄기·켜기가 기기에서 어떻게 지나갔는지 프로그램 기록(stemLog/)에 남긴다 — 「꺼도 안 꺼지고 다시 켜지지도 않고」(2026-12-07 수호)를 실제 값으로 보려고. 곡마다 한 문서, 최근 30줄 */
@@ -14093,6 +14128,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
+  window.__gpvVline = vlineSolve;
   window.__gpvTest = { busy: m => busy(m), sync: { T: () => { const T = auxScoreTimes(S.score); return { notes: T.notes.map(n => [n.t, n.p]), barSec: T.barSec, bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」

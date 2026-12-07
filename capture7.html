@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-08 00:55">
+<meta name="sooho-upgrade" content="2026-12-08 00:56">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -101,6 +101,8 @@
       <div class="muted" id="capHint" style="margin-bottom:8px">잘못 들어간 그림은 [빼기]를 누르세요.</div>
       <div id="sysList"></div>
       <details id="sysMoreBox" hidden><summary id="sysMoreSum">자세히 보기</summary><div id="sysMore" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div></details>
+      <!-- 2026-12-08 수호: 「이 단계에서 제목을 빼고 pdf로 저장할 수 있는 버튼을 만들어 줘」 — 캡처한 줄을 그대로(빼기 한 줄은 빼고) A4 에 차례로 담아 저장 -->
+      <div class="row" style="margin-top:10px"><button id="capPdf" type="button">📄 캡처한 그대로 PDF 받기 (제목 없이)</button><span class="muted" id="capPdfMsg"></span></div>
     </div>
   </div>
 
@@ -720,7 +722,7 @@ function enhanceLine(src, up){
 }
 function layout(o){
   var PW = 1654, PH = 2339, MX = 96, MY = 100, usable = PW - 2 * MX;
-  var act = S.lines || [], imgs = act.map(function(s, i){ return finishSystem(s, i, o); });
+  var act = o.list || S.lines || [], imgs = act.map(function(s, i){ return finishSystem(s, i, o); });
   var ws = imgs.map(function(c){ return c.width; }).sort(function(a, b){ return a - b; }), refW = ws[ws.length >> 1] || 1, k = usable / refW;
   var gs = act.map(function(s){ return s.g; }).filter(Boolean).sort(function(a, b){ return a - b; }), g = (gs[gs.length >> 1] || 12) * k;
   var gap = Math.round(g * 2.2 * o.gap), pages = [], cur = null, y = 0;
@@ -1100,6 +1102,14 @@ async function makePdf(pages, sizeOf){
   return out;
 }
 function outName(){ var t = $('title').value.trim(), a = $('artist').value.trim(); return safeName(t && a ? t + ' - ' + a : (t || a || S.fileName.replace(/\.[^.]+$/, '') || '악보')); }
+$('capPdf').addEventListener('click', async function(){
+  var on = S.systems.filter(function(x){ return x.on; }); if(!on.length || S.busy) return; this.disabled = true; $('capPdfMsg').textContent = 'PDF를 만드는 중…'; await new Promise(function(r){ setTimeout(r, 30); });
+  try{ var list = on.map(function(x){ try{ return { src: enhanceLine(x.src), g: (x.g || 0) * 2 }; }catch(e){ return { src: x.src, g: x.g || 0 }; } });   // 옅은 줄 살리고 또렷하게(4번과 같은 다듬기)
+    var pg = layout({ list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = outName() + ' (캡처).pdf', how = await saveFile(nm, bytes, 'application/pdf');
+    $('capPdfMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」 (' + pg.length + '쪽)를 저장했어요.' + (how === 'link' ? ' 내려받기 폴더를 확인하세요.' : ''); }
+  catch(err){ console.error(err); $('capPdfMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
+  this.disabled = false;
+});
 $('pdf').addEventListener('click', async function(){
   if(!S.pages.length) return; this.disabled = true; $('saveMsg').textContent = 'PDF를 만드는 중…';
   try{ var bytes = await makePdf(S.pages), how = await saveFile(outName() + '.pdf', bytes, 'application/pdf');

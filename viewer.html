@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 21:20">
+  <meta name="sooho-upgrade" content="2026-12-07 21:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12808,7 +12808,7 @@ const GPV_BOOST = (() => {
      이 단계는 「찾기」만 한다(악보는 안 바꿈): 원곡 소리(나눈 악기 소리)를 싱크의 마디 길이로 잘라 마디마다 「박마다 어떤 음이 나는지」를 뽑고, 악보의 모든 마디와 견줘
      원곡 마디 하나하나가 악보의 몇 번째 마디와 같은지 길을 찾는다(차례대로 이어지는 것을 좋아하고, 건너뛰거나 되풀이하면 조금 깎음, 닮은 마디가 없으면 「없음」).
      결과는 소리 창에 글로 보여 주고 프로그램 기록(fitLog/)에 남긴다 → 실제 곡의 결과를 보고 다듬은 뒤, 2단계에서 이 결과대로 악보를 고친다(닮은 마디 복사 · 없는 곳은 2번 엔진 · 불확실한 마디 초록 표시) */
-  const FIT_VER = 1;   // 견주는 방법이 좋아질 때마다 올린다 → 예전 방법으로 만든 악보에서는 「초록 마디 다시 맞추기」를 권함
+  const FIT_VER = 2;   // 견주는 방법이 좋아질 때마다 올린다 → 예전 방법으로 만든 악보에서는 「초록 마디 다시 맞추기」를 권함
   async function fitMono() { let mono = null, sr = 44100, which = '';
     try { if (window.__gpvBassTest) { const r = window.__gpvBassTest(); mono = r.mono; sr = r.sr; which = 'test'; }
       else if (STEM() && AUX.stem && AUX.stem.key) { which = stemForTrack() || 'bass'; if (which === 'drums') which = 'bass'; mono = await STEM().stemMono(AUX.stem.key, which); sr = STEM().SR; } } catch (e) { mono = null; }
@@ -12849,8 +12849,53 @@ const GPV_BOOST = (() => {
      닮은 마디가 없어 쉼표로 비워 둔 초록 마디(원곡은 조용하지 않은 곳)의 그 구간 소리만 잘라 2번 엔진이 음을 읽고, 16분음표 칸에 맞춰 마디를 그린다.
      한 칸에 음이 여럿이면 가장 센 음 하나(베이스·단선율 기준), 음 길이는 다음 음 전까지(적을 수 있는 길이로, 남는 곳은 쉼표). 줄·프렛은 악보에 이미 있는 음에서 줄마다의 개방음 높이를 알아내 가장 낮은 프렛으로.
      그린 마디도 초록 그대로다(사람이 확인) */
+  /* 이 곡에서 바로 배우기 (2026-12-07 수호: 「음원으로 수정한 악보인데 너무 작은 소리를 다 받아적었어, 인식률을 향상시킬 방법을 알아봐」).
+     알아보니: 엔진이 들은 음을 거르는 기준(세기·확신도)은 「쉬는 동안 공부」(싱크 완료한 곡 2개·음 150개, 30분 한가할 때)가 끝나야 생기는데, 기기 기록(engineLearn/)이 비어 있었다 = 한 번도 못 끝냄 → 아무것도 안 거르고 들리는 대로 다 적고 있었다.
+     → 채우기 직전에, 같은 곡의 이미 맞는 마디(초록이 아닌 마디)를 엔진으로 읽어 악보와 견준다: 맞은 음과 지어낸 음을 세기·확신도로 나눠 보고, 「맞은 음은 거의 지키면서(처음의 90% 이상) 지어낸 음을 가장 많이 버리는」 기준을 고른다(F1 이 가장 큰 자리).
+        시각 치우침(dt)과, 이 곡이 8분음표 칸으로만 치는 곡인지(그러면 16분 칸에 흩어 적지 않는다), 음을 다음 음까지 이어 치는 곡인지(쉼표를 사이사이 넣지 않는다)도 같이 본다.
+     기준과 센 값은 프로그램 기록(fitCal/)에 남긴다 */
+  async function fitSelfCal(F, M, G, ML, lo, hi) {
+    const cal = { ok: false, lv: -99, act: 0, dt: null, grid: 1, legato: false };
+    try {
+      const gs = new Set(G.green), BN = auxBarNotes(S.score), byBar = new Map(); BN.notes.forEach(x => { if (!byBar.has(x[0])) byBar.set(x[0], []); byBar.get(x[0]).push(x); });
+      const known = []; for (let bi = F.kMin; bi < F.kMin + F.m && bi < S.score.masterBars.length; bi++) if (!gs.has(bi) && !F.empty[bi] && byBar.has(bi)) known.push(bi);
+      if (known.length < 4) return cal;
+      // 채울 마디에 가까운 것부터 16마디
+      const near = bi => Math.min.apply(null, G.green.map(g => Math.abs(g - bi))); const use = known.slice().sort((x, y) => near(x) - near(y)).slice(0, 16).sort((x, y) => x - y);
+      const groups = []; use.forEach(bi => { const L = groups[groups.length - 1]; if (L && bi === L[L.length - 1] + 1 && L.length < 8) L.push(bi); else groups.push([bi]); });
+      if (!FIT.lv || FIT.lvOf !== M.mono) { FIT.lv = ML.levels(M.mono, M.sr); FIT.lvOf = M.mono; }
+      const H = [], X = []; let nScore = 0, miss = 0, dtSum = 0, on8 = 0, onAll = 0, gapQ = 0, durQ = 0;
+      for (const g of groups) {
+        const tA = Math.max(0, F.t0 + g[0] * F.Lb - 0.3), tB = F.t0 + (g[g.length - 1] + 1) * F.Lb + 0.3, a = Math.floor(tA * M.sr), b = Math.min(M.mono.length, Math.ceil(tB * M.sr)); if (b - a < M.sr * 0.5) continue;
+        const ev = ML.tag(await ML.notes(M.mono.subarray(a, b), M.sr, { minPitch: Math.max(21, lo - 12), maxPitch: Math.min(108, hi + 12) }), FIT.lv, tA).map(e => ({ s: e.start + tA, p: e.pitch, a: e.amplitude || 0, lv: e.lv, u: false }))
+          .filter(e => e.s >= F.t0 + g[0] * F.Lb - 0.05 && e.s < F.t0 + (g[g.length - 1] + 1) * F.Lb - 0.05);
+        for (const bi of g) { const q = BN.bars[bi].q || 4, list = byBar.get(bi).slice().sort((x, y) => x[1] - y[1]), tol = Math.min(0.2, F.Lb / 10);
+          list.forEach((x, k) => { nScore++; onAll++; if (Math.abs(x[1] * 2 - Math.round(x[1] * 2)) < 0.01) on8++;
+            const ts = F.t0 + (bi + x[1] / q) * F.Lb; let best = null;
+            ev.forEach(e => { if (e.u || Math.abs(e.s - ts) > tol) return; const d = Math.abs(e.p - x[2]); if (d !== 0 && d !== 12) return; if (!best || Math.abs(e.s - ts) < Math.abs(best.s - ts)) best = e; });
+            if (!best) { miss++; return; } best.u = true; H.push(best); dtSum += best.s - ts; });
+          // 이어 치는 곡인가: 음과 음 사이가 얼마나 채워져 있나(악보 기준)
+          try { neStaffOf(S.score).bars[bi].voices[0].beats.forEach(bt => { const d = bt.playbackDuration / 960; if (bt.notes && bt.notes.length) durQ += d; else gapQ += d; }); } catch (e) { /* 무시 */ } }
+        ev.forEach(e => { if (!e.u) X.push(e); });
+        await new Promise(r => setTimeout(r, 0));
+      }
+      if (nScore < 16 || H.length < 10) { cal.note = '맞는 마디에서 읽힌 음이 너무 적음(' + H.length + '/' + nScore + ')'; }
+      else {
+        // 세기(lv)·확신도(act) 기준을 함께 고른다: F1 이 가장 크고, 맞은 음은 처음의 90% 이상 지키는 자리
+        const f1 = (tp, fp) => { const pr = tp / Math.max(1, tp + fp), rc = tp / nScore; return pr + rc > 0 ? 2 * pr * rc / (pr + rc) : 0; };
+        let best = { lv: -99, act: 0, f: f1(H.length, X.length), tp: H.length, fp: X.length };
+        for (let lv = -45; lv <= -6; lv += 3) for (let ac = 0; ac <= 0.7001; ac += 0.05) { const tp = H.filter(e => e.lv >= lv && e.a >= ac).length, fp = X.filter(e => e.lv >= lv && e.a >= ac).length; if (tp < H.length * 0.9) continue; const f = f1(tp, fp); if (f > best.f + 0.004) best = { lv, act: Math.round(ac * 100) / 100, f, tp, fp }; }
+        cal.ok = true; cal.lv = best.lv; cal.act = best.act; cal.dt = dtSum / H.length;
+        cal.grid = onAll >= 16 && on8 / onAll >= 0.92 ? 2 : 1; cal.legato = durQ + gapQ > 0 && gapQ / (durQ + gapQ) < 0.12;
+        cal.stat = { bars: use.length, score: nScore, hit: H.length, miss, extra: X.length, f0: Math.round(f1(H.length, X.length) * 100), f1: Math.round(best.f * 100), keep: best.tp, drop: X.length - best.fp, on8: Math.round(on8 / Math.max(1, onAll) * 100), rest: Math.round(gapQ / Math.max(0.001, durQ + gapQ) * 100) };
+      }
+      try { if (window.AIHelp && AIHelp.docSet) { const hist = arr => { const h = new Array(16).fill(0); arr.forEach(e => h[ML.lvBin(e.lv)]++); return h.join(','); }, ah = arr => { const h = new Array(20).fill(0); arr.forEach(e => h[Math.max(0, Math.min(19, Math.floor(e.a * 20)))]++); return h.join(','); };
+        AIHelp.docSet('fitCal/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName, audio: AUX.name || '', cal, lvHit: hist(H), lvExtra: hist(X), actHit: ah(H), actExtra: ah(X), lvRef: Math.round(FIT.lv.ref * 10) / 10 }))); } } catch (e) { /* 무시 */ }
+    } catch (e) { console.warn('이 곡에서 배우기', e); cal.note = String((e && e.message) || e); }
+    return cal;
+  }
   async function fitEngineFill(F, M, G, grp, log) {
-    const bars = G.green.filter(bi => { const a = bi - F.kMin; return a >= 0 && a < F.m && F.empty[bi] && !(F.AE[a] < F.medE * 0.03); }).sort((x, y) => x - y);
+    const bars = G.green.filter(bi => { const a = bi - F.kMin; return a >= 0 && a < F.m && (F.empty[bi] || (G.src && G.src[bi] === -2)) && !(F.AE[a] < F.medE * 0.03); }).sort((x, y) => x - y);   // 전에 2번 엔진이 그린 초록 마디(src -2)는 새 기준으로 다시 읽는다
     if (!bars.length) return 0;
     if (!window.Mp3Listen) await loadJs('mp3engine.js?v=3');
     if (!window.Mp3Listen) throw new Error('2번 엔진을 불러오지 못했어요');
@@ -12863,17 +12908,19 @@ const GPV_BOOST = (() => {
     const cut = len => { const out = []; while (len > 0) { const z = SIZES.find(x => x <= len); out.push(z); len -= z; } return out; };
     const groups = []; bars.forEach(bi => { const L = groups[groups.length - 1]; if (L && bi === L[L.length - 1] + 1) L.push(bi); else groups.push([bi]); });
     let done = 0;
+    const CAL = await fitSelfCal(F, M, G, window.Mp3Listen, lo, hi); if (CAL.ok) log.push('이 곡 기준: 세기 ' + CAL.lv + 'dB · 확신 ' + CAL.act + ' · ' + (CAL.grid === 2 ? '8분 칸' : '16분 칸') + (CAL.legato ? ' · 이어 침' : '') + ' (지어낸 음 ' + CAL.stat.extra + '개 중 ' + CAL.stat.drop + '개 버림, 맞은 음 ' + CAL.stat.hit + '개 중 ' + CAL.stat.keep + '개 지킴)');
     for (const g of groups) {
       const tA = Math.max(0, F.t0 + g[0] * F.Lb - 0.3), tB = F.t0 + (g[g.length - 1] + 1) * F.Lb + 0.3, a = Math.floor(tA * M.sr), b = Math.min(M.mono.length, Math.ceil(tB * M.sr)); if (b - a < M.sr * 0.5) continue;
       /* 쉬는 동안 공부한 기준으로 거른다: 그 곡의 큰 소리에 견줘 너무 약한 음(높이 구간마다 기준) · 확신도가 낮은 음 · 배음으로 보이는 음은 버리고, 시각 치우침·옥타브 버릇은 되돌린다 */
       const ML = window.Mp3Listen, LR = ML.learned(stemForTrack() || 'bass'); if (!FIT.lv || FIT.lvOf !== M.mono) { FIT.lv = ML.levels(M.mono, M.sr); FIT.lvOf = M.mono; }
-      const ev = ML.sift(ML.tag(await ML.notes(M.mono.subarray(a, b), M.sr, { minPitch: Math.max(21, lo - 12), maxPitch: Math.min(108, hi + 12) }), FIT.lv, tA), LR).map(e => ({ s: e.start + tA - LR.dt, e: e.end + tA - LR.dt, p: e.pitch - LR.oct, a: e.amplitude || 0 }));
+      const ev = ML.sift(ML.tag(await ML.notes(M.mono.subarray(a, b), M.sr, { minPitch: Math.max(21, lo - 12), maxPitch: Math.min(108, hi + 12) }), FIT.lv, tA), LR).filter(e => !CAL.ok || (e.lv >= CAL.lv && (e.amplitude || 0) >= CAL.act)).map(e => { const dt = CAL.ok && CAL.dt != null ? CAL.dt : LR.dt; return { s: e.start + tA - dt, e: e.end + tA - dt, p: e.pitch - LR.oct, a: e.amplitude || 0 }; });
       for (const bi of g) { const mb = S.score.masterBars[bi], U = Math.max(1, Math.round(mb.calculateDuration() / 240)), bs = F.t0 + bi * F.Lb, ud = F.Lb / U, on = new Map();
-        ev.forEach(e => { const u = Math.round((e.s - bs) / ud); if (u < 0 || u >= U) return; const c = on.get(u); if (!c || e.a > c.a) on.set(u, e); });
+        const GR = CAL.ok && CAL.grid === 2 && U % 2 === 0 ? 2 : 1;   // 8분음표로만 치는 곡이면 8분 칸에 맞춘다
+        ev.forEach(e => { const u = Math.round((e.s - bs) / (ud * GR)) * GR; if (u < 0 || u >= U) return; const c = on.get(u); if (!c || e.a > c.a) on.set(u, e); });
         const us = Array.from(on.keys()).sort((x, y) => x - y); if (!us.length) continue;
         const beats = [], rest = len => cut(len).forEach(z => beats.push({ p: { duration: DUR[z][0], dots: DUR[z][1] }, n: [] }));
         if (us[0] > 0) rest(us[0]);
-        us.forEach((u, k) => { const e = on.get(u), len = (k + 1 < us.length ? us[k + 1] : U) - u, want = Math.max(1, Math.min(len, Math.round((e.e - e.s) / ud))), z = SIZES.find(x => x <= want), pl = place(e.p);
+        us.forEach((u, k) => { const e = on.get(u), len = (k + 1 < us.length ? us[k + 1] : U) - u, want = CAL.ok && CAL.legato ? len : Math.max(1, Math.min(len, Math.round((e.e - e.s) / ud))), z = SIZES.find(x => x <= want), pl = place(e.p);   // 이어 치는 곡이면 다음 음까지 채운다
           if (!pl) { rest(len); return; } beats.push({ p: { duration: DUR[z][0], dots: DUR[z][1] }, n: [{ p: { fret: pl.fret, string: pl.string } }] }); if (len > z) rest(len - z); });
         const rec = { ts: [mb.timeSignatureNumerator, mb.timeSignatureDenominator], b: beats };
         if (neEdit(bi, () => { neBarApplyOf(S.score, bi, rec, true); }, grp)) { done++; log.push((bi + 1) + '←엔진2(' + us.length + '음)'); if (G.src) G.src[bi] = -2; } }

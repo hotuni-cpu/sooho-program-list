@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 02:55">
+  <meta name="sooho-upgrade" content="2026-12-08 03:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4729,6 +4729,7 @@ const GPV_BOOST = (() => {
       if (typeof t === 'string' && TIED_PAREN.test(t) && !(S.parenKeep && S.parenKeep.has(t))) return;   /* 「(4)」 붙임줄 뒤 음 — 타브 글꼴 처리보다 먼저 (가벼운 그림에서 다시 보이던 것) */
       if (typeof t === 'string' && this.font && this.font.indexOf('GpvTab') >= 0) { const L = tabW(), ft0 = this.font; if (WF.rob && L !== 5) this.font = wfFont(ft0, weightOf(L), '"Roboto"', '"GpvTab"'); const ls0 = this.letterSpacing; if (TAB_TIGHT.test(t) && 'letterSpacing' in this) this.letterSpacing = (-(parseFloat((/(\d+(?:\.\d+)?)px/.exec(this.font) || [0, 12])[1]) * tabTightK(t))).toFixed(2) + 'px'; try { if (this.textBaseline === 'middle') { const dm = digitMid(this.font); if (dm) { this.textBaseline = 'alphabetic'; y = y + dm; } } const r = orig.call(this, t, x, y); if (!WF.rob) strokeW(this, t, x, y, L); return r; } finally { this.font = ft0; if ('letterSpacing' in this) this.letterSpacing = ls0 || '0px'; } }
       if (typeof t === 'string' && this.font && this.font.indexOf('GpvChord') >= 0) {
+        if (document.body.classList.contains('rec-on')) return;   // 싱크를 고르는 동안 코드 숨김(가볍게 그리기)
         const cc = chordColor(), f0 = this.fillStyle, ft0 = this.font, al0 = this.textAlign; if (cc) this.fillStyle = cc; y -= chordLift(parseFloat((/(\d+(?:\.\d+)?)px/.exec(ft0) || [0, 13])[1]));
         try {
           /* m7·sus4·maj7 같은 붙는 글자(숫자 쪽)는 보통 굵기로 (2026-12-01 수호: 「m7 의 7 이 너무 굵어」) */
@@ -11705,7 +11706,20 @@ const GPV_BOOST = (() => {
      어떤 길로 싱크가 정해졌든(자동·추천 후보·원곡 길이 파일의 「첫 마디 + 같은 빠르기」) 마디마다 음원의 음 시작 자리를 찾아 그 마디의 시각을 다시 잰다(auxRefinePts: ±0.25초 안, 빠르기가 갑자기 튀지 않게).
      잰 시각은 sync.pts(재생할 때 마디마다 싱크 자리), 마디마다의 빠르기는 sync.barBpm 에 적어 둔다. 묻지 않고, 안내도 띄우지 않는다.
      박 위에 올린 싱크(grid)·이미 다듬은 싱크(refined)·사람이 「✅ 싱크 완료」한 싱크(ok)는 시각을 건드리지 않고 빠르기만 적는다 */
+  /* 첫 마디를 느리게 늘이지 않기 (2026-12-08 수호: 「음원이 먼저 시작되는 곡은 1번 마디가 노래 중간부터 들어가도 돼, 1마디 빠르기를 느리게 할 필요 없어」)
+     음원이 악보보다 먼저 시작하면(전주·앞소리) 첫 마디의 시작 자리가 앞쪽 소리에 끌려가 첫 마디만 길게(느리게) 잡히곤 했다.
+     → 첫 마디가 뒤 네 마디의 가운데 빠르기보다 8% 넘게 느리면, 둘째 마디 시작에서 그 빠르기로 거꾸로 세어 첫 마디 시작을 정한다(음원 중간에서 시작해도 됨). 손으로 옮긴 첫 마디는 그대로 */
+  function auxFirstBarFix(sync, T) {
+    try { const n = T.barSec.length, bs = T.barSec.concat([T.endSec]); if (!sync || !Array.isArray(sync.pts) || sync.pts.length !== n + 1 || n < 4 || (sync.bars && sync.bars[0])) return false;
+      const k = []; for (let i = 1; i <= Math.min(4, n - 1); i++) { const d = sync.pts[i + 1] - sync.pts[i], q = bs[i + 1] - bs[i]; if (d > 0.05 && q > 0) k.push(d / q); } if (k.length < 2) return false;
+      k.sort((x, y) => x - y); const med = k[k.length >> 1], q0 = bs[1] - bs[0], d0 = sync.pts[1] - sync.pts[0]; if (!(q0 > 0) || !(d0 > q0 * med * 1.08)) return false;
+      const p0 = sync.pts[1] - q0 * med, old = sync.pts[0];
+      if (Array.isArray(sync.beats) && sync.beats[0] && sync.beats[0].length) sync.beats[0] = sync.beats[0].map(t => p0 + (t - old) * (sync.pts[1] - p0) / (sync.pts[1] - old));
+      sync.pts[0] = p0; return true;
+    } catch (e) { return false; }
+  }
   function auxBarBpm(sync, T) {
+    auxFirstBarFix(sync, T);
     try { const n = T.barSec.length, bs = T.barSec.concat([T.endSec]), out = [];
       for (let i = 0; i < n; i++) { const d = auxBarAt(sync, T, i + 1) - auxBarAt(sync, T, i), q = bs[i + 1] - bs[i]; out.push(d > 0.05 && q > 0 ? Math.round(tfBaseAt(S.score, i) * q / d * 10) / 10 : 0); }
       sync.barBpm = out; } catch (e) { /* 무시 */ }
@@ -12631,9 +12645,13 @@ const GPV_BOOST = (() => {
       else if (a === 'again') { try { if (S.playing) togglePlay(); document.getElementById('btnStart').click(); setTimeout(() => { if (!S.playing) togglePlay(); }, 250); } catch (er) { /* 무시 */ } } });
     foot.insertBefore(b, foot.firstChild); return b;
   }
-  function recBarShow(text, noNext) { const b = recBarEl(); if (!b) return false; b.hidden = false; b.style.display = 'flex'; document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
+  function recBarShow(text, noNext) { const b = recBarEl(); if (!b) return false; b.hidden = false; b.style.display = 'flex'; recLook(true); document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
     try { if (AUX.pad) AUX.pad.hidden = true; } catch (e) { /* 무시 */ } return true; }
-  function recBarHide() { const b = document.getElementById('recBar'); if (b) { b.hidden = true; b.style.display = 'none'; } }
+  /* 싱크를 맞추는(추천을 고르는) 동안: 코드 이름은 숨기고 마디마다 음원 빠르기를 보여 준다 (2026-12-08 수호: 「씽크 맞출 때는 코드표가 보이지 말고 마디 속도가 보이게, 음원대로 옵션처럼」) */
+  function recLook(on) { try { if (document.body.classList.contains('rec-on') === !!on) return; document.body.classList.toggle('rec-on', !!on);
+      if (!document.getElementById('recLookCss')) { const st = document.createElement('style'); st.id = 'recLookCss'; st.textContent = 'body.rec-on #at text[style*="GpvChord"]{visibility:hidden}'; document.head.appendChild(st); }
+      barBpmDraw(); if (GPV_LITE && S.score && S.mode !== 'doc') { try { S.api.render(); } catch (e) { /* 무시 */ } } } catch (e) { /* 무시 */ } }
+  function recBarHide() { const b = document.getElementById('recBar'); if (b) { b.hidden = true; b.style.display = 'none'; } recLook(false); }
   async function auxRecNext() {
     if (!AUX.bytes || AUX.busy || REC.busy || !S.score || !AUX.sync) return; REC.busy = true; AUX.busy = true;
     const keepSync = AUX.sync;
@@ -13489,7 +13507,7 @@ const GPV_BOOST = (() => {
     box.textContent = '';
     /* 둘레 마디(앞뒤 넷씩)의 가운데값과 25% 넘게 다른 마디는 빨갛게 — 싱크가 틀렸거나(마디가 두세 배 길게 잡힘) 음원이 정말 달라지는 곳. 수호가 ♩=27·40 으로 틀린 곳을 찾은 그 표시를 눈에 띄게 */
     const medAt = k => { const w = []; for (let j = Math.max(0, k - 4); j <= Math.min(bb0.length - 1, k + 4); j++) if (j !== k && bb0[j] > 0) w.push(bb0[j]); w.sort((x, y) => x - y); return w.length ? w[w.length >> 1] : 0; };
-    const fitScore = !!(AUX.sync.keepScore && auxWarpNeeded(AUX.sync));
+    const fitScore = !!(AUX.sync.keepScore && auxWarpNeeded(AUX.sync)) && !document.body.classList.contains('rec-on');   // 싱크를 고르는 동안에는 악보대로여도 모든 마디에 (2026-12-08)
     S.systems.forEach(sy => sy.barBounds.forEach(bb => { const v = bb0[bb.index]; if (bb.index < from - 1 || !(v > 0)) return; const i = document.createElement('i'); const md = medAt(bb.index), odd = md > 0 && Math.abs(v / md - 1) > 0.25;
       /* 악보대로: 음원을 마디마다 악보 빠르기로 맞춰 틀어 모두 같은 빠르기이므로 적지 않는다 (2026-12-07 수호: 「악보대로에서는 마디별 빠르기를 보여줄 필요없어 다 82잖아」). 빨간 마디(싱크가 의심스러운 곳)만 잰 값 그대로 남긴다 */
       if (fitScore && !odd) return;

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 02:08">
+  <meta name="sooho-upgrade" content="2026-12-08 02:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17663,7 +17663,12 @@ window.gpvOpts = {
   function secretIds(all) { var ids = {}, ch = true; all.forEach(function (x) { if (x.kind === 'folder' && /^🔒/.test(String(x.title || '').trim())) ids[x.id] = 1; });
     while (ch) { ch = false; all.forEach(function (x) { if (!ids[x.id] && x.folder && ids[x.folder]) { ids[x.id] = 1; ch = true; } }); } return ids; }
   function lockUI() { $('shSecret').hidden = !admin; $('shLock').hidden = unlocked; $('shBody').hidden = !unlocked; if (!unlocked) { $('shPw').value = ''; $('shPwMsg').textContent = ''; setTimeout(function () { try { $('shPw').focus(); } catch (e) { /* 무시 */ } }, 50); } }
-  function show(on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { lockUI(); if (unlocked && !loaded) load(); } }
+  /* Claude 버전에서는 암호를 저절로 넣는다 (2026-12-08 수호: 「클로드 버전에는 굳이 비밀번호를 쳐야 하나? 자동으로 넣어 줘」)
+     암호는 프로그램(공개 저장소)에 적지 않고 수호 계정의 기록(db secret/shareKey, 주인만 읽고 씀)에 둔다. Claude 버전에서 손으로 넣어 맞으면 그 암호를 기록에 적어 두어 다음부터 저절로. 깃허브 버전은 전처럼 물음 */
+  var autoKeyTried = false, autoKeyOn = false;
+  function autoKey() { if (unlocked || autoKeyTried) return; var H = window.AIHelp; if (!H || !H.docGet || !H.init) return; autoKeyTried = true;
+    H.init().then(function () { if (!H.state().claude) return null; return H.docGet('secret/shareKey'); }).then(function (d) { var k = d && String(d.key || '').trim(); if (!k || unlocked) return; autoKeyOn = true; $('shPw').value = k; var f = $('shLock'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); }).catch(function () { /* 없으면 손으로 */ }); }
+  function show(on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { lockUI(); if (unlocked && !loaded) load(); else if (!unlocked) autoKey(); } }
   function fmtAt(at) { return at ? new Date(at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   function load() {
     loaded = true; say('불러오는 중…'); list.replaceChildren();
@@ -17743,7 +17748,7 @@ window.gpvOpts = {
     fetch(HOST() + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key }) })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(function (d) {
-        if (d && (d.role === 'admin' || d.role === 'member')) { unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); }
+        if (d && (d.role === 'admin' || d.role === 'member')) { unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
         else { $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
       .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : '공유 서버에 접속하지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.'; });

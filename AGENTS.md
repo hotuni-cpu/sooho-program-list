@@ -143,7 +143,7 @@
   - 프로그램: teachTick(1분 한가하면, 열어 둔 교재 곡) → 기록 teach/<곡>, 기기 요약 gpv.teachSum → teachAggregate → engineRules/bass-auto, teachAskClaude(프로그램 안의 Claude) → engineRules/bass-ai, 주고받은 것 teachAI/.
   - Claude(작업할 때): 먼저 teach/·teachAI/·fitCal/ 을 읽고, 고칠 지시는 engineRules/bass 에 적는다(같은 항목은 이것이 이김). 알고리즘을 바꿀 때는 tests/engine-real-check.mjs·engine-teach-check.mjs 로 실제 소리 숫자가 오르는지 확인.
   - 첫 교재 숫자(Kiss Me 전체 32마디): 악보 음 131 · 맞힘 105 · 지어냄 200 · 칸 정확도 8분 52% — 이 숫자를 올리는 것이 다음 일(확신도 바닥, 옥타브 12 간격 43번).
-  - 방법을 고칠 때의 순서(12-07 밤에 한 대로): ① 시험에서  을 켜고 교재 공부를 돌려 (마디마다 정답과 엔진이 읽은 음)를 파일로 받는다 ② tests/engine-offline-eval.py 로 방법·값을 바꿔 가며 숫자를 본다(몇 초) ③ 좋아진 것만 fitSlots 에 옮기고 프로그램 안에서 실제 소리로 다시 잰다. 이렇게 넣은 것: 「잇기」(join) — 가까운 16마디 77% → 80%, 앞 40마디 61% → 73%. Kiss Me 원래 악보는 41마디부터 음원과 차례가 달라 그 뒤는 정답으로 못 쓴다.
+  - 방법을 고칠 때의 순서(12-07 밤에 한 대로): ① 시험에서 window.__gpvDumpOn=1 을 켜고 교재 공부를 돌려 window.__gpvDump(마디마다 정답과 엔진이 읽은 음)를 파일로 받는다 ② tests/engine-offline-eval.py 로 방법·값을 바꿔 가며 숫자를 본다(몇 초) ③ 좋아진 것만 fitSlots 에 옮기고 프로그램 안에서 실제 소리로 다시 잰다. 이렇게 넣은 것: 「잇기」(join) — 가까운 16마디 77% → 80%, 앞 40마디 61% → 73%. Kiss Me 원래 악보는 41마디부터 음원과 차례가 달라 그 뒤는 정답으로 못 쓴다.
   - 공유 폴더 공부(teachShared, 12-07 밤): 한가할 때 목록에서 「.gp + 나눈 베이스」가 있는 곡을 하나씩 받아 fitCalCore(화면의 곡에 매이지 않음)로 견줌. 기기 표시 gpv.teachDone.
   - 아직: 2번·7번 화면에서도 공부가 돌게(지금은 1번을 켜 둔 동안만), 7번용 교재(공유 폴더의 PDF·그림 ↔ 악보 = 그림 읽기 엔진 tabscan 의 정답), 베이스 말고 다른 악기.
 

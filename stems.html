@@ -1,5 +1,5 @@
 <!doctype html><html lang="ko"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-<meta name="sooho-upgrade" content="2026-12-04 22:20">
+<meta name="sooho-upgrade" content="2026-12-07 18:34">
 <title>음원 분리기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -347,6 +347,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
 <div class="menu" id="menu" hidden role="menu"></div>
 <div id="toast" role="status" hidden></div>
 
+<script src="chatnote.js?v=1"></script>
 <script src="stems.js?v=4"></script>
 <script>
 document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = document.querySelector('meta[name="sooho-upgrade"]'); e.textContent = m ? m.content : ''; });
@@ -356,7 +357,8 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
   const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } } };
   let toastT = 0;
-  function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms || 3500); }
+  function toast(t, ms) { if (window.SoohoChat) { try { window.SoohoChat.name = '음원 분리'; window.SoohoChat.icon = '🎚️'; window.SoohoChat.say(t); return; } catch (e) { /* 아래 예전 방식 */ } }   /* 알림은 채팅 말풍선으로 (2026-12-07 수호) */
+    const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ms || 3500); }
   const BACK = { webgpu: '그래픽 가속', wasm: 'CPU' };
   const titleOf = m => (m && (m.title || String(m.name || '').replace(/\.[^.]+$/, ''))) || '이름 없는 곡';
   function hue(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h % 360; }

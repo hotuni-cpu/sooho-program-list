@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-08 00:40">
+<meta name="sooho-upgrade" content="2026-12-08 00:55">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -140,6 +140,7 @@
       <div class="row"><label><input type="checkbox" id="brkDouble" checked> 겹세로줄(구간이 바뀌는 곳)에서 줄 바꾸기</label></div>
       <div class="row"><label><input type="checkbox" id="hdrEach" checked> 줄마다 맨 앞에 음자리표·조표·TAB 넣기</label></div>
       <div class="row"><label><input type="checkbox" id="justify" checked> 줄 길이 맞추기 (음표 사이 빈 곳만 늘리거나 줄임)</label></div>
+      <div class="row"><label><input type="checkbox" id="aiUp" checked> AI로 화질 높이기 (흐릿한 영상의 글씨·숫자를 또렷하게 — 줄 나누기가 조금 더 걸려요)</label></div>
     </details>
     <div id="lineList" style="display:flex;flex-direction:column;gap:10px;margin-top:8px"></div>
     <details id="lineMoreBox" hidden><summary id="lineMoreSum">자세히 보기</summary>
@@ -243,7 +244,7 @@ function mk(w, h){ var c = document.createElement('canvas'); c.width = w; c.heig
 function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return c; }
 
 /* ───── 옵션 기억 (이 기기) ───── */
-var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
+var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
 function saveOpts(){ saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 loadOpts();
@@ -534,7 +535,8 @@ async function runEngrave(quiet){
         (r.info.headers ? ' · 줄 앞에 음자리표·TAB 넣음' : ($('hdrEach').checked ? ' · 음자리표를 찾지 못해 줄 앞머리는 넣지 않음' : '')) + (r.info.justified ? ' · 줄 길이 맞춤 ' + r.info.justified + '줄' : '') + '.';
     }
     /* 읽기용 그림(rsrc)은 원래 크기 그대로(인식 엔진은 원래 크기에서 가장 잘 읽음). 보이는 그림은 2배(rk) — 읽은 자리는 그릴 때 rk 를 곱해 맞춘다 */
-    S.lines = S.lines.map(function(l){ try{ return Object.assign({}, l, { src: enhanceLine(l.src), rsrc: l.rsrc || l.src, rk: 2, g: (l.g || 0) * 2, clean: null, hi: true }); }catch(e){ return l; } });
+    var ups = []; if($('aiUp').checked){ try{ ups = await aiUpAll(S.lines.map(function(l){ return l.src; })); }catch(e){ console.warn('AI 화질', e); ups = []; } }
+    S.lines = S.lines.map(function(l, li){ try{ return Object.assign({}, l, { src: enhanceLine(l.src, ups[li]), rsrc: l.rsrc || l.src, rk: 2, g: (l.g || 0) * 2, clean: null, hi: true }); }catch(e){ return l; } });
     S.engraved = true; $('finishBtn').disabled = false; renderLines(); $('engrInfo').textContent = info;
     /* 미리보기 (2026-12-06 수호: 「미리보기는 확대한 상태로 세로로 스크롤해서 볼 수 있게, 2줄 이상은 자세히 보기로」): A4 쪽을 화면 폭으로 크게, 상자 안에서 위아래로 넘겨 봄 */
     try{
@@ -678,8 +680,38 @@ function staffBoost(d, w, h){
     for(q = Math.max(0, r[0] - 1); q <= Math.min(w - 1, r[1] + 1); q++) for(y = y0; y <= y1; y++) lift(y * w + q, k2); });
   return rr.length;
 }
-function enhanceLine(src){
-  var c = mk(src.width * 2, src.height * 2), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height);
+/* AI 화질 높이기 (2026-12-08 수호: 「AI로 화질 업스케일링 할 수 있게 해봐」): 줄 그림을 Real-ESRGAN 작은 모델(c7-sr.js)로 4배 키운 뒤 2배 크기로 줄여 쓴다.
+   - 그래픽 가속(webgl·webgpu)이 될 때만. 안 되거나 너무 느리면(첫 조각 12초 넘음) 조용히 예전 방법(부드럽게 2배)으로.
+   - 한 번에 큰 그림을 넣으면 그래픽 메모리가 넘치므로 160화소 조각(둘레 12화소 겹침)으로 나눠 계산한다. */
+var AIUP = { m: null, fail: false };
+function loadScr(u){ return new Promise(function(ok, no){ var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = function(){ no(new Error('불러오기 실패: ' + u)); }; document.head.appendChild(s); }); }
+async function aiReady(){
+  if(AIUP.fail) return null; if(AIUP.m) return AIUP.m;
+  try{ if(!window.tf) await loadScr('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js'); if(!window.SR) await loadScr('c7-sr.js?v=1');
+    await tf.ready(); if(!/webgl|webgpu/.test(tf.getBackend())) throw new Error('그래픽 가속 없음(' + tf.getBackend() + ')');
+    AIUP.m = await SR.load('sr-model/gen'); return AIUP.m;
+  }catch(e){ console.warn('AI 화질 준비', e); AIUP.fail = true; return null; }
+}
+async function aiUpAll(list){
+  var m = await aiReady(); if(!m) return [];
+  var T = 160, P = 12, jobs = [], out = [], done = 0, t0 = 0;
+  list.forEach(function(src, li){ out.push(mk(src.width * 2, src.height * 2)); for(var y = 0; y < src.height; y += T) for(var x = 0; x < src.width; x += T) jobs.push([li, x, y]); });
+  for(var j = 0; j < jobs.length; j++){
+    var li = jobs[j][0], src = list[li], x0 = jobs[j][1], y0 = jobs[j][2], w = Math.min(T, src.width - x0), h = Math.min(T, src.height - y0);
+    var ax = Math.max(0, x0 - P), ay = Math.max(0, y0 - P), bx = Math.min(src.width, x0 + w + P), by = Math.min(src.height, y0 + h + P);
+    var t = mk(bx - ax, by - ay); t.getContext('2d').drawImage(src, ax, ay, bx - ax, by - ay, 0, 0, bx - ax, by - ay);
+    var st = performance.now(), xin = tf.tidy(function(){ return tf.browser.fromPixels(t).toFloat().div(255).expandDims(0); }), y4 = SR.run(m, xin), sq = y4.squeeze(), big = mk((bx - ax) * 4, (by - ay) * 4);
+    await tf.browser.toPixels(sq, big); xin.dispose(); y4.dispose(); sq.dispose();
+    var ox = out[li].getContext('2d'); ox.imageSmoothingEnabled = true; ox.imageSmoothingQuality = 'high'; ox.drawImage(big, (x0 - ax) * 4, (y0 - ay) * 4, w * 4, h * 4, x0 * 2, y0 * 2, w * 2, h * 2);
+    if(j === 1) t0 = performance.now() - st;                        // 첫 조각은 준비(셰이더 만들기)가 섞여 느리므로 둘째 조각으로 잰다
+    if(j === 1 && t0 > 12000){ AIUP.fail = true; return []; }
+    done++; setSt('AI로 화질을 높이는 중… ' + Math.round(100 * done / jobs.length) + '%', 60 + 20 * done / jobs.length);
+    await new Promise(function(r){ setTimeout(r, 0); });
+  }
+  return out;
+}
+function enhanceLine(src, up){
+  var c = mk(src.width * 2, src.height * 2), x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; if(up && up.width === c.width && up.height === c.height) x.drawImage(up, 0, 0); else x.drawImage(src, 0, 0, c.width, c.height);
   var im = x.getImageData(0, 0, c.width, c.height), d = im.data, lut = new Uint8ClampedArray(256), i, LO = 70, HI = 236;
   try{ staffBoost(d, c.width, c.height); }catch(e){ console.warn('옅은 줄 살리기', e); }
   for(i = 0; i < 256; i++){ var t = (i - LO) / (HI - LO); t = t < 0 ? 0 : t > 1 ? 1 : t; lut[i] = Math.round(255 * Math.pow(t, 1.8)); }   // 옅은 회색(마디 번호·가는 기둥)은 지우지 않고 더 진하게

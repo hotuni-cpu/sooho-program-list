@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 23:40">
+  <meta name="sooho-upgrade" content="2026-12-07 23:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3931,6 +3931,10 @@ const GPV_BOOST = (() => {
   /* 가사 글자 2배 (2026-12-02 수호: 「가사 크기 2배로 해줘」): 가사 크기 막대의 기준을 두 배로 — 막대 100% = 예전 200%(막대 20~200% = 예전 40~400%).
      계이름 크기는 그대로(solfaK 가 칸 크기로 나눠 되돌림). 가사 칸(줄 간격)도 이 크기에 맞춰 커진다(lySlot) */
   const LY_BASE = 2;
+  /* 2026-12-07 수호: 「가사 받아적기 했는데 크기가 너무 작아, 기본 옵션을 적당한 크기로」 — 겹친다고 저절로 줄일 때 80% 아래로는 안 줄인다(전에는 50%까지).
+     그보다 더 겹치는 곳은 「서로 물러나기」에 맡긴다. 전에 저절로 줄어 80% 아래로 남아 있던 값은 한 번만 100%로 되돌린다 */
+  const LY_AUTO_MIN = 80;
+  try { if (!localStorage.getItem('gpv.lyMig1')) { localStorage.setItem('gpv.lyMig1', '1'); const v = +localStorage.getItem('gpv.lyricSize'); if (v >= 0.2 && v < 0.8) localStorage.setItem('gpv.lyricSize', '1'); } } catch (e) { /* 무시 */ }
   function lyEff() { let f = 1; try { f = lyricSize(); } catch (e) { /* 무시 */ } return f * LY_BASE; }
   function lySlot() { let f = 1, so = 1; try { f = lyEff(); } catch (e) { /* 무시 */ } try { so = solfaScale() * 1.6 * 1.2;   /* ♯ 자리 — 계이름을 안 보여도 자리는 늘 비워 둠(2026-12-05) */ } catch (e) { so = 1.6; } return Math.max(0.2, f, so); }   /* 가사·계이름 중 큰 쪽에 맞춰 줄 간격도 함께 (2026-12-01 수호: 「가사 크기를 조정하면 위아래 간격도 조정해야, 계이름도 마찬가지」) */
   /* 크기(확대)를 바꿔도 가사·계이름은 화면에서 같은 크기 (2026-12-02 수호: 「악보크기 조정하면 멜로디와 가사는 그대로 였으면」).
@@ -4969,11 +4973,11 @@ const GPV_BOOST = (() => {
     /* 한 줄 가사가 종이 폭보다 길어 그 줄만 글자를 줄여 그렸을 때: 얼마로 해야 다 들어가는지 알려 준다
        (2026-12-06 수호: 「그래도 겹치면 가사 크기를 최소한 00 크기로 하셔야 해요 라고 나오고 자동으로 맞춰 주면」 — 맞추기는 위에서 그 줄만 저절로 줄임). 같은 악보·같은 값은 한 번만 */
     /* 2026-12-06 수호(다시): 「그래도 겹치면 가사 크기를 최소한 00 크기로 하셔야 해요 라고 나오고 자동으로 맞춰 주면 좋겠어」
-       → 줄 폭을 넘는 경우뿐 아니라, 이웃 가사가 제 음표 자리에서 서로 겹치는 경우도 센다(위 pairMin). 필요한 크기 = 지금 크기 × 겹침 정도(50% 아래로는 안 줄임 — 그 밑은 읽기 어려워 「서로 물러나기」에 맡김).
+       → 줄 폭을 넘는 경우뿐 아니라, 이웃 가사가 제 음표 자리에서 서로 겹치는 경우도 센다(위 pairMin). 필요한 크기 = 지금 크기 × 겹침 정도(80% 아래로는 안 줄임(2026-12-07) — 그 밑은 읽기 어려워 「서로 물러나기」에 맡김).
        「가사 자동 맞추기」를 한 직후에는 그 크기로 저절로 바꾸고 알려 주고, 그 밖에는 알려 주기만 한다(직접 키운 크기를 다시 줄이지 않게). 같은 악보·같은 값은 한 번만 */
     /* 가장 심하게 겹치는 한두 곳 때문에 곡 전체 글자를 줄이지 않게: 이웃 가사 열 쌍 중 한 쌍쯤은 「서로 물러나기」로 풀고, 그보다 많이 겹칠 때만 글자를 줄인다 */
     { pairR.sort((a, b) => a - b); const k = Math.floor(pairTot * 0.1); pairMin = pairR.length > k ? pairR[k] : 1; if (pairMin >= 1) pairN = 0; }
-    try { if ((fitN || pairN) && S.mode !== 'doc') { const now = Math.round(lyricSizeRaw() * 100), sc = Math.min(fitN ? fitMin : 1, pairN ? pairMin : 1), need = Math.max(50, Math.floor(now * sc / 10) * 10), key = (S.fileName || '') + '|' + now + '|' + need + '|' + fitN + '|' + pairN;   // 가사 크기 막대가 10% 칸
+    try { if ((fitN || pairN) && S.mode !== 'doc') { const now = Math.round(lyricSizeRaw() * 100), sc = Math.min(fitN ? fitMin : 1, pairN ? pairMin : 1), need = Math.max(LY_AUTO_MIN, Math.floor(now * sc / 10) * 10), key = (S.fileName || '') + '|' + now + '|' + need + '|' + fitN + '|' + pairN;   // 가사 크기 막대가 10% 칸
       const auto = LYFIT.at && Date.now() - LYFIT.at > 300 && Date.now() - LYFIT.at < 20000;
       /* 2026-12-06 수호: 「겹치는 가사가 많은 노래는 추천 글씨체로 자동 적용」 → 글자를 줄이기 전에 먼저 좁은 영어 글꼴(Barlow Condensed)로 바꿔 보고, 다시 그린 뒤에도 겹치면 그때 크기를 줄인다.
          영어 가사일 때만(한글은 이 글꼴로 안 좁아짐), 이미 좁은 글꼴이면 건너뜀. 자동 맞추기 한 번에 한 번만 */

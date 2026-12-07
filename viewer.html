@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 20:29">
+  <meta name="sooho-upgrade" content="2026-12-07 20:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11729,7 +11729,7 @@ const GPV_BOOST = (() => {
     return { inT, outT, wp, sig: JSON.stringify([inT.map(v => Math.round(v * 1000)), outT.map(v => Math.round(v * 1000))]) };
   }
   // WSOLA: 출력 시각 → 입력 시각 지도(마디 자리 inK/outK)를 따라 프레임마다 가장 닮은 자리를 찾아 겹쳐 붙임
-  function auxWsola(chs, sr, inK, outK) {
+  async function auxWsola(chs, sr, inK, outK, onP) {   // 쉬어 가며 한다(200프레임마다): 긴 곡에서 화면이 얼어 단추가 안 듣던 것을 막는다 (2026-12-07)
     const n0 = chs[0].length, N = 2048, H = 1024, D = 400, L = 512, K = inK.length - 1;
     const tail = Math.max(0, n0 / sr - inK[K]), outLen = Math.ceil((outK[K] + tail) * sr);
     const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
@@ -11740,8 +11740,9 @@ const GPV_BOOST = (() => {
       while (j > 0 && outK[j] > t) j--; while (j + 1 < K && outK[j + 1] <= t) j++;
       return inK[j] + (t - outK[j]) * (inK[j + 1] - inK[j]) / Math.max(1e-6, outK[j + 1] - outK[j]); };
     const slopeAt = t => { if (t <= outK[0] || t >= outK[K]) return 1; return (inK[j + 1] - inK[j]) / Math.max(1e-6, outK[j + 1] - outK[j]); };
-    let prev = -1;
+    let prev = -1, fr = 0, tY = performance.now();
     for (let o = 0; o < outLen; o += H) {
+      if (++fr % 200 === 0 && performance.now() - tY > 40) { if (onP) try { onP(o / outLen); } catch (e) { /* 무시 */ } await new Promise(r => setTimeout(r, 0)); tY = performance.now(); }
       const p = Math.round(mapIn(o / sr) * sr), sl = slopeAt(o / sr);
       let st = p;
       if (prev >= 0) {
@@ -11760,10 +11761,10 @@ const GPV_BOOST = (() => {
     }
     return out.map(a => a.subarray(0, outLen));
   }
-  async function auxWarpBytes(src, plan) {
+  async function auxWarpBytes(src, plan, onP) {
     const buf = await auxDecode(src), chs = []; for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chs.push(buf.getChannelData(c));
-    let out = plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : auxWsola(chs, buf.sampleRate, plan.inT, plan.outT);
-    if (plan.rate && plan.midT) out = auxWsola(out, buf.sampleRate, plan.midT, plan.outT);
+    let out = plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : await auxWsola(chs, buf.sampleRate, plan.inT, plan.outT, onP);
+    if (plan.rate && plan.midT) { await new Promise(r => setTimeout(r, 0)); out = await auxWsola(out, buf.sampleRate, plan.midT, plan.outT, onP); }
     return auxWav({ sampleRate: buf.sampleRate, length: out[0].length, numberOfChannels: out.length, getChannelData: c => out[c] });
   }
   // 늘이고 줄인 음원을 만든 뒤 다시 싱크를 넣는다 (만드는 동안은 원래 음원과 원래 자리로)
@@ -12630,7 +12631,7 @@ const GPV_BOOST = (() => {
      연결한 소리를 보컬·베이스·드럼·그 외로 나눠 두었으면(여기서 나누거나 4번에서 나눈 것), 줄기마다 크기를 바꿔 다시 섞은 소리로 연습한다.
      싱크는 그대로 두고 소리만 바꿔 끼운다. 섞기 설정은 곡마다 기억되고 4번과 같이 쓴다. */
   const STEM = () => window.StemEngine;
-  function stemClear() { clearTimeout(AUX.st); AUX.mixTok++; AUX.stem = null; AUX.stemKey = ''; AUX.mix = null; AUX.mixBytes = null; AUX.note = ''; }
+  function stemClear() { clearTimeout(AUX.st); AUX.mixTok++; AUX.wc = null; AUX.mixMemo = null; AUX.stem = null; AUX.stemKey = ''; AUX.mix = null; AUX.mixBytes = null; AUX.note = ''; }
   function stemNote(t) { AUX.note = t || ''; const e = document.getElementById('auxStemNote'); if (e) e.textContent = AUX.note; }
   function stemForTrack() {
     try { const tr = S.score.tracks[S.trackIndex], st = tr.staves[0], pr = tr.playbackInfo.program;
@@ -12655,6 +12656,12 @@ const GPV_BOOST = (() => {
     if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus(); if (st.cached && !STEM().busy() && AUX.name === name) { toast('악기별로 나누는 중이에요. 끝나면 그 소리로 싱크를 자동으로 다시 맞춰요.', 4000); stemRun(); } } catch (e) { /* 무시 */ } }
     if (AUX.pad && !AUX.pad.hidden) auxPanel(true);
   }
+  /* 음원의 악기 끄기·켜기가 기기에서 어떻게 지나갔는지 프로그램 기록(stemLog/)에 남긴다 — 「꺼도 안 꺼지고 다시 켜지지도 않고」(2026-12-07 수호)를 실제 값으로 보려고. 곡마다 한 문서, 최근 30줄 */
+  function stemLog(o) {
+    try { const L = (AUX.slog = AUX.slog || []); L.push(Object.assign({ t: Date.now(), tm: tempoMode(), lite: !!GPV_LITE }, o)); while (L.length > 30) L.shift();
+      clearTimeout(AUX.slogT); AUX.slogT = setTimeout(() => { try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('stemLog/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName || '', audio: AUX.name || '', ua: navigator.userAgent.slice(0, 120), rows: L }))); } catch (e) { /* 무시 */ } }, 1500);
+    } catch (e) { /* 무시 */ }
+  }
   // 소리만 바꿔 끼우기(싱크·자리는 그대로)
   function stemSwap(bytes) {
     if (!S.score || !S.score.backingTrack) return;
@@ -12663,20 +12670,33 @@ const GPV_BOOST = (() => {
          싱크 자리는 그대로이고 소리만 바뀌므로, 새 소리를 뒤에서 같은 길이로 늘이고 줄인 다음 재생 중인 소리와 겹쳐 바꾼다(멈추지 않음). 지금 소리가 이미 늘이고 줄인 것일 때만 */
       let plan = null; try { plan = auxWarpPlan(S.score, AUX.sync); } catch (e) { plan = null; }
       if (plan && WARP.bytes && WARP.sig === plan.sig && S.origAudio === WARP.bytes) {
-        const tok = (AUX.swapWarpTok = (AUX.swapWarpTok || 0) + 1);
-        auxWarpBytes(bytes, plan).then(w => {
-          if (tok !== AUX.swapWarpTok || !S.score || !S.score.backingTrack || (AUX.mixBytes || AUX.bytes) !== bytes) return;
+        const tok = (AUX.swapWarpTok = (AUX.swapWarpTok || 0) + 1), t0 = performance.now();
+        /* 한 번 만든 것은 기억해 둔다(늘이고 줄인 원래 소리 + 가장 최근에 섞은 것): 껐다 켰다 할 때 다시 만들지 않고 바로 바꾼다 */
+        if (!AUX.wc || AUX.wc.sig !== plan.sig) AUX.wc = { sig: plan.sig, m: new Map() };
+        if (WARP.src && !AUX.wc.m.has(WARP.src)) AUX.wc.m.set(WARP.src, WARP.bytes);
+        const put = w => { AUX.wc.m.set(bytes, w); for (const k of Array.from(AUX.wc.m.keys())) { if (AUX.wc.m.size <= 3) break; if (k !== bytes && k !== AUX.bytes) AUX.wc.m.delete(k); } };
+        const done = (w, how) => {
+          if (tok !== AUX.swapWarpTok || !S.score || !S.score.backingTrack || (AUX.mixBytes || AUX.bytes) !== bytes) { stemLog({ step: 'warp-stale', how }); return; }
           let now = null; try { now = auxWarpPlan(S.score, AUX.sync); } catch (e) { now = null; }
-          if (!now || now.sig !== plan.sig) { auxApply(S.score, AUX.sync); auxRerender(); return; }   // 그 사이 싱크가 바뀌었으면 예전 길로
+          if (!now || now.sig !== plan.sig) { stemLog({ step: 'warp-sigchange' }); busy(''); auxApply(S.score, AUX.sync); auxRerender(); return; }   // 그 사이 싱크가 바뀌었으면 예전 길로
           WARP.sig = plan.sig; WARP.src = bytes; WARP.bytes = w;
           S.origAudio = w; S.decoded = null; S.mixReady = false;
+          stemLog({ step: 'warp-swap', how, ms: Math.round(performance.now() - t0), sound: S.sound, playing: !!S.playing, len: w.length });
+          busy('');
           if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(w);
-        }).catch(e => { console.warn('음원 바꿔 끼우기', e); if (tok === AUX.swapWarpTok) { auxApply(S.score, AUX.sync); auxRerender(); } });
+        };
+        const hit = AUX.wc.m.get(bytes);
+        if (hit) { done(hit, 'cache'); return; }
+        busy('음원의 악기 소리를 바꾸는 중… 0%');
+        auxWarpBytes(bytes, plan, f => { if (tok === AUX.swapWarpTok) busy('음원의 악기 소리를 바꾸는 중… ' + Math.round(f * 100) + '%'); }).then(w => { put(w); if (tok === AUX.swapWarpTok) done(w, 'made'); })
+          .catch(e => { console.warn('음원 바꿔 끼우기', e); stemLog({ step: 'warp-error', err: String((e && e.message) || e) }); if (tok === AUX.swapWarpTok) { busy(''); auxApply(S.score, AUX.sync); auxRerender(); } });
         return;
       }
+      stemLog({ step: 'warp-old', hasWarp: !!WARP.bytes, sigSame: !!(plan && WARP.sig === plan.sig), origIsWarp: S.origAudio === WARP.bytes });
       auxApply(S.score, AUX.sync); auxRerender(); return;   // 늘이고 줄인 구간이 있으면 새 소리로 다시 만든다
     }
     S.origAudio = bytes; S.decoded = null; S.mixReady = false;
+    stemLog({ step: 'plain-swap', sound: S.sound, playing: !!S.playing, len: bytes.length });
     if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(bytes);
   }
   function stemRemix(delay) {
@@ -12684,11 +12704,14 @@ const GPV_BOOST = (() => {
     AUX.st = setTimeout(async () => {
       const token = ++AUX.mixTok, mix = AUX.mix;
       try {
-        let bytes = null;
-        if (!STEM().isPlainMix(mix)) { bytes = await STEM().mixWav(key, STEM().effGains(mix)); }
-        if (token !== AUX.mixTok || !AUX.stem || AUX.stem.key !== key) return;
+        let bytes = null; const t0 = performance.now();
+        if (!STEM().isPlainMix(mix)) { const g = STEM().effGains(mix), gk = key + '|' + JSON.stringify(g);
+          if (AUX.mixMemo && AUX.mixMemo.k === gk) bytes = AUX.mixMemo.b; else { busy('음원의 악기 소리를 섞는 중…'); bytes = await STEM().mixWav(key, g); AUX.mixMemo = { k: gk, b: bytes }; } }
+        stemLog({ step: 'mix', plain: !bytes, ms: Math.round(performance.now() - t0), m: Object.keys((mix && mix.m) || {}).filter(k => mix.m[k]).join(','), stale: token !== AUX.mixTok });
+        if (token !== AUX.mixTok || !AUX.stem || AUX.stem.key !== key) { busy(''); return; }
+        busy('');
         AUX.mixBytes = bytes; stemSwap(bytes || AUX.bytes); stemNote('');   // 모두 100% 면 원래 파일 그대로
-      } catch (e) { console.error(e); stemNote('섞지 못했어요: ' + ((e && e.message) || e)); }
+      } catch (e) { console.error(e); busy(''); stemLog({ step: 'mix-error', err: String((e && e.message) || e) }); stemNote('섞지 못했어요: ' + ((e && e.message) || e)); }
     }, delay == null ? 450 : delay);
   }
   /* 2026-12-04 수호: 악기별로 나눈 음원도 서버에 자동으로 올린다 (다른 기기에서 같은 곡을 열면 받아 쓸 수 있게) */
@@ -13178,6 +13201,7 @@ const GPV_BOOST = (() => {
     b.setAttribute('aria-pressed', String(off)); b.setAttribute('aria-label', '음원제거: ' + RM_NAME[t] + (off ? ' 켜기' : ' 끄기')); }
   function bassMuteClick() {
     const t = rmTarget(), nm = RM_NAME[t];
+    stemLog({ step: 'click', target: t, stem: !!AUX.stem, mix: !!AUX.mix, sep: !!AUX.sep, was: !!(AUX.mix && AUX.mix.m && AUX.mix.m[t]), eng: !!STEM() });
     if (AUX.stem && AUX.mix) { stemAct('mute-' + t); toast(AUX.mix.m[t] ? '오디오의 ' + nm + ' 소리를 껐어요 (다시 누르면 켜져요)' : '오디오의 ' + nm + ' 소리를 켰어요', 2200); return; }
     if (AUX.sep) { toast('악기별로 나누는 중이에요. 끝나면 ' + nm + ' 소리를 끌 수 있어요', 2600); return; }
     if (AUX.name) { auxPanel(true); toast('먼저 「음원분리」를 해 주세요. 그다음 ' + nm + ' 소리를 끌 수 있어요', 3200); return; }

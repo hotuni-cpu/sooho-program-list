@@ -56,6 +56,42 @@ window.GPV_PHONE = (() => {
     SP.setItem = function (k, v) { return s0.call(this, this === LS && per(k) ? k + '@' + type : k, v); };
     SP.removeItem = function (k) { return r0.call(this, this === LS && per(k) ? k + '@' + type : k); };
   } catch (e) { /* 저장이 안 되는 곳이면 그대로 */ }
+  /* 저장 값 청소기 (2026-12-08 수호: 「여러 번 수정해서 버리는 값들을 잘 정리하려면」 → 「다 해줘」).
+     곡마다 쌓이는 「다시 만들 수 있는 값」(받아 적은 낱말 시각·가사 초안·영상 화면 넘김·틀린 싱크 표시 등)은 지우는 곳이 없어 늘기만 했고,
+     기기 저장 공간(대개 5MB)이 차면 다른 저장까지 조용히 실패한다. → 그 값들을 쓰거나 읽은 날을 기억해 두고(gpv.keyAt, 날 번호),
+     하루 한 번 120일 넘게 안 쓴 것을 지운다. 그래도 3.5MB 를 넘으면 오래된 것부터 3MB 아래까지 지운다.
+     지우지 않는 것: 고친 악보(gpvne2.*), 「싱크 완료」 기록(gpv.syncOk.*), 옵션, 그 밖의 모든 값. 이름표를 늘릴 때는 아래 CACHE 에 앞부분을 더한다 */
+  try {
+    const LS = window.localStorage, SP = Storage.prototype, g1 = SP.getItem, s1 = SP.setItem, r1 = SP.removeItem;
+    const CACHE = ['gpv.lyEnds.', 'gpv.lyWords.', 'gpv.lyFromStt.', 'gpv.lyDraft.', 'gpv.vsync.', 'gpv.syncBad.', 'gpv.fitGreen.'];
+    const isC = k => typeof k === 'string' && CACHE.some(p => k.indexOf(p) === 0), day = () => Math.floor(Date.now() / 864e5), IDX = 'gpv.keyAt';
+    let at = null, dirty = 0;
+    const load = () => { if (at) return at; try { at = JSON.parse(g1.call(LS, IDX) || '{}') || {}; } catch (e) { at = {}; } return at; };
+    const flush = () => { dirty = 0; try { s1.call(LS, IDX, JSON.stringify(at)); } catch (e) { /* 꽉 차면 다음에 */ } };
+    const touch = k => { const a = load(), d = day(); if (a[k] === d) return; a[k] = d; if (!dirty) dirty = setTimeout(flush, 3000); };
+    SP.getItem = function (k) { const v = g1.call(this, k); if (this === LS && v != null && isC(k)) touch(k); return v; };
+    SP.setItem = function (k, v) { const r = s1.call(this, k, v); if (this === LS && isC(k)) touch(k); return r; };
+    SP.removeItem = function (k) { if (this === LS && isC(k)) { const a = load(); if (k in a) { delete a[k]; if (!dirty) dirty = setTimeout(flush, 3000); } } return r1.call(this, k); };
+    const sweep = () => {
+      try {
+        if (g1.call(LS, 'gpv.lsSweep') === String(day())) return;
+        const a = load(), d = day(), keys = [], seen = new Set(); let size = 0;
+        for (let i = 0; i < LS.length; i++) { const k = LS.key(i), v = g1.call(LS, k) || ''; size += (k.length + v.length) * 2; if (isC(k)) { keys.push([k, (k.length + v.length) * 2]); seen.add(k); } }
+        keys.forEach(([k]) => { if (a[k] == null) a[k] = d; });   // 처음 보는 값은 오늘부터 센다
+        Object.keys(a).forEach(k => { if (!seen.has(k)) delete a[k]; });
+        let gone = 0, freed = 0;
+        keys.forEach(([k, n]) => { if (d - a[k] > 120) { r1.call(LS, k); delete a[k]; gone++; freed += n; } });
+        if (size - freed > 3.5 * 1048576) {
+          keys.filter(([k]) => a[k] != null).sort((x, y) => a[x[0]] - a[y[0]]).some(([k, n]) => { if (size - freed < 3 * 1048576) return true; r1.call(LS, k); delete a[k]; gone++; freed += n; return false; });
+        }
+        flush(); s1.call(LS, 'gpv.lsSweep', String(d));
+        window.__gpvLsSweep = { gone, freedKB: Math.round(freed / 1024), sizeKB: Math.round((size - freed) / 1024), cache: keys.length - gone };
+        if (gone) console.info('저장 값 청소: ' + gone + '개, ' + Math.round(freed / 1024) + 'KB');
+      } catch (e) { /* 다음에 다시 */ }
+    };
+    window.__gpvLsSweepNow = () => { try { r1.call(LS, 'gpv.lsSweep'); } catch (e) { /* 무시 */ } sweep(); return window.__gpvLsSweep; };   // 시험용
+    setTimeout(() => { if (window.requestIdleCallback) requestIdleCallback(sweep, { timeout: 20000 }); else sweep(); }, 15000);
+  } catch (e) { /* 저장이 안 되는 곳이면 그대로 */ }
   if (on) {
     document.documentElement.style.zoom = String(scale);
     document.documentElement.classList.add('phone-mode');

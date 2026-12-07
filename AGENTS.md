@@ -143,7 +143,8 @@
   - 프로그램: teachTick(1분 한가하면, 열어 둔 교재 곡) → 기록 teach/<곡>, 기기 요약 gpv.teachSum → teachAggregate → engineRules/bass-auto, teachAskClaude(프로그램 안의 Claude) → engineRules/bass-ai, 주고받은 것 teachAI/.
   - Claude(작업할 때): 먼저 teach/·teachAI/·fitCal/ 을 읽고, 고칠 지시는 engineRules/bass 에 적는다(같은 항목은 이것이 이김). 알고리즘을 바꿀 때는 tests/engine-real-check.mjs·engine-teach-check.mjs 로 실제 소리 숫자가 오르는지 확인.
   - 첫 교재 숫자(Kiss Me 전체 32마디): 악보 음 131 · 맞힘 105 · 지어냄 200 · 칸 정확도 8분 52% — 이 숫자를 올리는 것이 다음 일(확신도 바닥, 옥타브 12 간격 43번).
-  - 아직: 공유 폴더의 다른 곡을 뒤에서 차례로 받아 공부하기, 2번·7번 프로그램 쪽의 공부.
+  - 공유 폴더 공부(teachShared, 12-07 밤): 한가할 때 목록에서 「.gp + 나눈 베이스」가 있는 곡을 하나씩 받아 fitCalCore(화면의 곡에 매이지 않음)로 견줌. 기기 표시 gpv.teachDone.
+  - 아직: 2번·7번 화면에서도 공부가 돌게(지금은 1번을 켜 둔 동안만), 7번용 교재(공유 폴더의 PDF·그림 ↔ 악보 = 그림 읽기 엔진 tabscan 의 정답), 베이스 말고 다른 악기.
 
 ## 개발 이력
 - 2026-12-07 [Claude] 뷰어: 80마디부터 마디 위에 음원의 마디 빠르기(♩=…)를 파란 글씨로 표시(barBpmDraw, gpv.barBpmFrom) — 수호가 싱크 확인용으로 요청.

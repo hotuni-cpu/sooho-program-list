@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 07:57">
+  <meta name="sooho-upgrade" content="2026-12-08 08:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14340,7 +14340,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
       /* 2026-12-06 수호: 「여기서 메뉴 밖을 클릭하면 닫기가 돼야 해」 → 창 밖을 누르면 닫는다(글 칸의 가사와 받아적기는 그대로 — 다시 열면 이어서). 이 창을 여는 단추는 빼고 */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('[data-a="lysync"]'))) return; p.hidden = true; swallowTap(e); }, true);
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('[data-a="lysync"]') || t.closest('[data-a="lykar"]'))) return; p.hidden = true; swallowTap(e); }, true);
       /* 창 옮기기 (2026-12-06 수호: 「이 창이 고정돼서 움직이지가 않네」): 맨 위 제목 줄을 잡고 끌면 옮겨진다(악보를 가릴 때). 화면 밖으로는 안 나감 */
       { const grip = p.querySelector('b'); if (grip) { grip.style.cssText = 'cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;display:block;padding:4px 0'; grip.title = '잡고 끌면 창을 옮겨요'; let dr = null;
         grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px'; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } e.preventDefault(); });
@@ -14367,6 +14367,21 @@ const GPV_BOOST = (() => {
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
     p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
+  }
+  /* 「📝 가사 칸 보기」: 가사 창을 열고 낱말 칸(노래방 자막 모양)으로 바로 보여 준다. 받아 적은 가사(시각이 붙은 글)가 없으면 글 칸 그대로 + 안내 */
+  async function lyKaraokeOpen() {
+    await lySyncOpen();
+    const p = document.getElementById('lySyncDlg'); if (!p) return;
+    const ta = p.querySelector('#lySyncText'), timed = ta && /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
+    if (timed) { p.dataset.raw = ''; try { lyChips(p); } catch (e) { /* 무시 */ } }
+    else toast('받아 적은 가사가 아직 없어요. 이 창의 「🎧 보컬 받아적기」를 먼저 눌러 주세요.', 4500);
+  }
+  /* 「✏️ 가사 오류 수정」: 음원 창을 닫고 수정 모드를 켠다 → 악보의 가사 글자를 누르면 그 마디 가사 고치기(lyOpen) */
+  function lyFixMode() {
+    try { if (AUX.pad) AUX.pad.hidden = true; } catch (e) { /* 무시 */ }
+    const b = document.getElementById('btnEdit');
+    if (!NE.on) { if (!b || !b.offsetParent) { toast('이 악보는 여기서 바로 고칠 수 없어요. 기타프로 악보로 바꾼 뒤 고쳐 주세요.', 4500); return; } b.click(); }
+    toast('악보 아래 가사 글자를 누르면 그 마디 가사를 고칠 수 있어요. 다 고치면 수정 단추를 한 번 더 눌러 끝내요.', 5000);
   }
   /* 가사 칸 보기 (2026-12-08 수호: 「이렇게 보여주면 틀렸는지 잘 몰라. 단어별로 칸을 만들어 시간 없이 노래방 자막 길이로 보여줘」「수정하기 편하게」)
      글 칸의 「○마디 [분:초] 낱말 <분:초>낱말 …」(빈 줄 = 자막 한 줄의 끝)을 낱말마다 고칠 수 있는 칸으로 보여 준다. 마디 번호·시각은 숨긴 채 그대로 지킨다(맞추기는 전처럼 글 칸의 글로).
@@ -14448,7 +14463,10 @@ const GPV_BOOST = (() => {
         /* 소리 끄기 (2026-12-02 수호: 「오디오 트랙도 메뉴 안에 뮤트 버튼 넣어줘, 악기도」) · 닫기는 오른쪽 아래 빨간 단추 */
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
-        '<div class="r"><button type="button" data-a="lysync" title="시각이 붙은 가사(음원 분리기 노래방 가사·LRC)를 소리에 맞춰 음표에 한 글자씩 붙여요. 바뀐 마디는 수정 복구로 되돌릴 수 있어요">🎤 가사 자동 맞추기</button></div>' +
+        /* 가사 칸 보기·가사 오류 수정 (2026-12-08 수호: 「여기 뒤에 아까 가사 수정창(노래방 형식) 나왔었는데 그거 보이는 버튼과 가사 오류수정 버튼 넣어줘」) */
+        '<div class="r" style="flex-wrap:wrap"><button type="button" data-a="lysync" title="시각이 붙은 가사(음원 분리기 노래방 가사·LRC)를 소리에 맞춰 음표에 한 글자씩 붙여요. 바뀐 마디는 수정 복구로 되돌릴 수 있어요">🎤 가사 자동 맞추기</button>' +
+        '<button type="button" data-a="lykar" title="받아 적은 가사를 낱말마다 칸으로(노래방 자막처럼) 보여 줘요. 칸에서 바로 고치고 「맞추기」를 누르면 다시 붙여요">📝 가사 칸 보기</button>' +
+        '<button type="button" data-a="lyfix" title="수정 모드를 켜요. 악보 아래 가사 글자를 누르면 그 마디 가사를 고칠 수 있어요">✏️ 가사 오류 수정</button></div>' +
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
 
         '</div>';
@@ -14472,7 +14490,7 @@ const GPV_BOOST = (() => {
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
         else if (a === 'n-200') auxTweak('nudge', -0.2); else if (a === 'n-50') auxTweak('nudge', -0.05); else if (a === 'n50') auxTweak('nudge', 0.05); else if (a === 'n200') auxTweak('nudge', 0.2);
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
-        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'fitre') auxFitReread(); else if (a === 'fitbad') auxFitBad(); else if (a === 'fitbadx') fitBadClear(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
+        else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'lykar') lyKaraokeOpen(); else if (a === 'lyfix') lyFixMode(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'fitre') auxFitReread(); else if (a === 'fitbad') auxFitBad(); else if (a === 'fitbadx') fitBadClear(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.parentNode.querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });

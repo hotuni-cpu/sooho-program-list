@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 02:43">
+  <meta name="sooho-upgrade" content="2026-12-08 02:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13904,6 +13904,7 @@ const GPV_BOOST = (() => {
           let cur = null, row = ''; W.forEach((w, k) => { const b = barOf(w[0] * 1000, k === 0); if (b == null || b !== cur || !row) { if (row) out.push(row); cur = b; row = (b != null ? (b + 1) + '마디 ' : '') + f2(w[0]) + w[1]; } else row += ' ' + f3(w[0]) + w[1]; });
           if (row) out.push(row); out.push(''); });
         ta.value = out.length ? out.join('\n').trim() : r.lrc; }
+      try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
       /* 받아 적은 낱말 시각을 프로그램 기록(sttLog/)에도 남긴다 — 틀렸을 때 Claude 가 실제 값을 보고 고칠 수 있게 (2026-12-06) */
       try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttLog/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.parse(JSON.stringify({ dropped: STT.dropped || [], t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: (window.WhisperEngine && WhisperEngine.VERSION) || '', lang, vocal: !!a.vocal, ms: r.ms, n: r.segs.length,
         segs: r.segs.slice(0, 40).map(s => ({ s: s.start, e: s.end, x: s.text, w: (s.words || []).map(q => q[0] + (q[2] ? '' : '?') + ' ' + q[1] + ' (' + (q[3] || 0) + '%' + (q[4] != null ? ' ' + q[4] : '') + ')').join(' | ') })) }))); } catch (e) { /* 무시 */ }
@@ -13921,7 +13922,7 @@ const GPV_BOOST = (() => {
       const st = document.createElement('style');
       st.textContent = '#lySyncDlg{position:fixed;z-index:63;top:60px;left:50%;transform:translateX(-50%);width:min(520px,calc(100vw - 16px));background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#lySyncDlg[hidden]{display:none}#lySyncDlg textarea{width:100%;box-sizing:border-box;height:min(40vh,300px);font:500 14px system-ui,sans-serif;border:1px solid #c5d0de;border-radius:10px;padding:8px}#lySyncDlg .r{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}#lySyncDlg .t{color:#3a4a60;font-weight:500;font-size:13px}#lySyncDlg button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer}#lySyncDlg .go{background:#1f9d55;color:#fff;border-color:#15803d}#lySyncDlg .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#lySyncDlg select{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#fff;font:700 14px system-ui,sans-serif;padding:0 6px}#lySyncDlg .stt.on{background:#fff4e5;border-color:#e0a040}';
       document.head.appendChild(st);
-      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div class="t">보컬 소리(「악기별로 나누기」 한 곡)에서 목소리가 새로 나오는 음표를 찾아 가사를 한 글자씩 붙여요. 비워 두면 악보에 있는 가사를 다시 맞추고, 가사를 붙여 넣으면 그 가사로 붙여요. 줄마다 [분:초] 시각(LRC)이 있으면 그 시간 안에서만 찾아요(음원 분리기 노래방 싱크 가사는 저절로 불러와요). 바뀐 마디는 파랗게 보이고 수정 복구로 되돌릴 수 있어요.</div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
+      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div class="t">보컬 소리(「악기별로 나누기」 한 곡)에서 목소리가 새로 나오는 음표를 찾아 가사를 한 글자씩 붙여요. 비워 두면 악보에 있는 가사를 다시 맞추고, 가사를 붙여 넣으면 그 가사로 붙여요. 줄마다 [분:초] 시각(LRC)이 있으면 그 시간 안에서만 찾아요(음원 분리기 노래방 싱크 가사는 저절로 불러와요). 바뀐 마디는 파랗게 보이고 수정 복구로 되돌릴 수 있어요.</div><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
@@ -13933,6 +13934,8 @@ const GPV_BOOST = (() => {
         grip.addEventListener('pointermove', e => { if (!dr || e.pointerId !== dr.id) return; const w = p.offsetWidth, h = p.offsetHeight; p.style.left = clamp(e.clientX - dr.dx, 4 - w * 0.6, innerWidth - w * 0.4) + 'px'; p.style.top = clamp(e.clientY - dr.dy, 0, Math.max(0, innerHeight - 60)) + 'px'; });
         ['pointerup', 'pointercancel'].forEach(t => grip.addEventListener(t, () => { dr = null; })); } }
       p.querySelector('.stt').addEventListener('click', () => lySttRun(p));
+      p.querySelector('.raw').addEventListener('click', () => { p.dataset.raw = p.dataset.raw === '1' ? '' : '1'; lyChips(p); });
+      p.querySelector('#lySyncText').addEventListener('input', () => { if (p.dataset.raw !== '1') return; });
       try { const lg = localStorage.getItem('gpv.sttLang'); if (lg) p.querySelector('#lySttLang').value = lg; } catch (e) { /* 무시 */ }
       p.querySelector('#lySttLang').addEventListener('change', () => { p.dataset.langPicked = '1'; });
       p.querySelector('#lySttLang').addEventListener('change', e => { try { localStorage.setItem('gpv.sttLang', e.target.value); } catch (x) { /* 무시 */ } });
@@ -13947,7 +13950,45 @@ const GPV_BOOST = (() => {
     try { if (!AUX.stem && STEM() && AUX.name && AUX.bytes) AUX.stem = await STEM().find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { /* 무시 */ }
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
-    p.hidden = false; setTimeout(() => ta.focus(), 50);
+    p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
+  }
+  /* 가사 칸 보기 (2026-12-08 수호: 「이렇게 보여주면 틀렸는지 잘 몰라. 단어별로 칸을 만들어 시간 없이 노래방 자막 길이로 보여줘」「수정하기 편하게」)
+     글 칸의 「○마디 [분:초] 낱말 <분:초>낱말 …」(빈 줄 = 자막 한 줄의 끝)을 낱말마다 고칠 수 있는 칸으로 보여 준다. 마디 번호·시각은 숨긴 채 그대로 지킨다(맞추기는 전처럼 글 칸의 글로).
+     칸 안에서: 글자를 고치면 바로 반영 · 띄어 쓰면 칸이 둘로 나뉨 · 다 지우고 한 번 더 지우면 그 낱말이 없어지고 앞 칸으로 · Enter 는 다음 칸. 시각이 없는 글(그냥 붙여 넣은 가사)은 글 칸 그대로. */
+  function lyChips(p) {
+    const ta = p.querySelector('#lySyncText'), box = p.querySelector('#lyChips'), rawBtn = p.querySelector('.raw'); if (!ta || !box) return;
+    const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
+    if (rawBtn) { rawBtn.hidden = !timed; rawBtn.textContent = p.dataset.raw === '1' ? '칸으로 보기' : '글로 보기'; }
+    if (!timed || p.dataset.raw === '1') { box.hidden = true; ta.hidden = false; return; }
+    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:46vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}'; document.head.appendChild(st); }
+    /* 글 → 줄 묶음(blocks) → 줄(rows: 머리 + 낱말들) */
+    const blocks = []; let cur = null;
+    ta.value.split('\n').forEach(line => {
+      if (!line.trim()) { cur = null; return; }
+      const m = /^(\s*(?:\d+마디\s*)?(?:\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*)?)(.*)$/.exec(line), words = [];
+      m[2].split(/(<\d{1,2}:\d{2}(?:\.\d+)?>)/).forEach(seg => { if (/^<\d/.test(seg)) words.push({ pre: seg, text: '' }); else seg.trim().split(/\s+/).filter(Boolean).forEach((w, i) => { const last = words[words.length - 1]; if (last && last.pre && !last.text && i === 0) last.text = w; else words.push({ pre: '', text: w }); }); });
+      if (!cur) { cur = []; blocks.push(cur); } cur.push({ head: m[1], words });
+    });
+    const write = () => { ta.value = blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n'); };
+    const wid = t => { let n = 0; for (const ch of String(t)) n += /[\u1100-\uFFFF]/.test(ch) ? 2 : 1.1; return Math.max(2, n) + 1.6; };
+    const focusAt = (bi, ri, wi, end) => { const e = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'); if (e) { e.focus(); const n = end ? e.value.length : 0; try { e.setSelectionRange(n, n); } catch (x) { /* 무시 */ } } };
+    const draw = () => {
+      box.replaceChildren();
+      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln';
+        b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
+          r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
+            e.addEventListener('input', () => { const v = e.value;
+              if (/\s/.test(v.trim())) { const parts = v.trim().split(/\s+/); w.text = parts[0]; r.words.splice(wi + 1, 0, ...parts.slice(1).map(t => ({ pre: '', text: t }))); write(); draw(); focusAt(bi, ri, wi + parts.length - 1, true); return; }   // 띄어 쓰면 칸을 나눔
+              w.text = v.trim(); e.style.width = wid(v) + 'ch'; write(); });
+            e.addEventListener('keydown', ev => {
+              if (ev.key === 'Enter') { ev.preventDefault(); const all = Array.from(box.querySelectorAll('input')), i = all.indexOf(e); if (all[i + 1]) all[i + 1].focus(); }
+              else if (ev.key === 'Backspace' && !e.value) { ev.preventDefault(); const all = Array.from(box.querySelectorAll('input')), i = all.indexOf(e), prevK = all[i - 1] && all[i - 1].dataset.k; r.words.splice(wi, 1); write(); draw(); if (prevK) { const q = box.querySelector('input[data-k="' + prevK + '"]'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (x) { /* 무시 */ } } } }
+            });
+            e.addEventListener('blur', () => { if (!e.value.trim() && r.words.length > 1) { r.words.splice(wi, 1); write(); setTimeout(() => { if (!box.contains(document.activeElement)) draw(); }, 0); } });
+            ln.appendChild(e); }); });
+        box.appendChild(ln); });
+    };
+    draw(); box.hidden = false; ta.hidden = true;
   }
   function auxMuteAudio() { const r = el.rngAudio; if (!r) return; if (+r.value > 0) { S.audioPrev = r.value; r.value = '0'; } else r.value = S.audioPrev && +S.audioPrev > 0 ? S.audioPrev : '100'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); auxMuteSync(); toast(+r.value > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200); }
   function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, st = S.tracks && S.tracks[S.trackIndex], im = !!(st && st.mute);

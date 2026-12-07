@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 21:47">
+  <meta name="sooho-upgrade" content="2026-12-07 22:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9884,6 +9884,7 @@ const GPV_BOOST = (() => {
   }
   /* 마디 고치기의 공통 틀: 고치기 전 모습을 기억(되돌리기·기록용) → fn() → 다시 계산 → 그리기 예약 */
   function neEdit(bi, fn, grp) {   // grp: 범위로 여러 마디를 한 번에 고칠 때 같은 번호 — 되돌리기·다시 하기가 한 번에
+    try { sugModelRestore(); } catch (e) { /* 무시 */ }
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return false; }
     let before; try { before = neBarRec(bi); } catch (e) { console.warn(e); return false; }
     if (fn() === false) return false;
@@ -10185,6 +10186,7 @@ const GPV_BOOST = (() => {
   }
   function neRender() {
     clearTimeout(NE.timer); NE.timer = null;
+    try { sugModelRestore(); } catch (e) { /* 무시 */ }   // 추천을 소리로만 들어 보는 중이면 악보는 원래대로 돌려놓고 그린다
     if (!NE.pending || !S.score || !S.api || S.mode === 'doc') return;
     if (S.playing) { NE.timer = setTimeout(neRender, 800); return; }
     NE.pending = false;
@@ -10561,6 +10563,7 @@ const GPV_BOOST = (() => {
     toast(n ? '고친 마디 ' + n + '개를 파랗게 표시했어요. 되돌리려면 위쪽 「순서대로 복구」를 누르세요.' : '아직 고친 기록이 없어요.', 3200);
   }
   function neSave(mode, quiet) {   // quiet: 저절로 저장(알림·네모 닫기 없음, 다시 그리기도 안 함)
+    try { sugModelRestore(); } catch (e) { /* 무시 */ }
     try { workTouch('ne'); } catch (e) { /* 무시 */ }   // 작업 이어 하기: 고친 것을 다른 기기로 (다시 켤 때의 저절로 저장은 WORK.mute 로 뺀다)
     if (!S.score) return;
     if (NE.pending && !quiet) neRender();
@@ -13090,7 +13093,9 @@ const GPV_BOOST = (() => {
     if (!box) { box = document.createElement('div'); box.id = 'fitBadOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
     if (box.parentNode !== ovl) ovl.appendChild(box);
     box.textContent = ''; const set = new Set(FITBAD.bars);
-    S.systems.forEach(sy => sy.barBounds.forEach(bb => { if (!set.has(bb.index)) return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;box-sizing:border-box;border:3px solid #ff6d00;background:rgb(255 109 0 / 9%);border-radius:5px;left:' + bb.x + 'px;top:' + sy.y + 'px;width:' + bb.w + 'px;height:' + sy.h + 'px'; box.appendChild(i); }));
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { if (!set.has(bb.index)) return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;box-sizing:border-box;border:3px solid #ff6d00;background:rgb(255 109 0 / 9%);border-radius:5px;left:' + bb.x + 'px;top:' + sy.y + 'px;width:' + bb.w + 'px;height:' + sy.h + 'px';
+      if (SUG.recs.has(bb.index) && SUG.file === S.fileName && !NE.on) { i.style.pointerEvents = 'auto'; i.style.cursor = 'pointer'; i.title = '누르면 이 마디부터 원래 악보의 악기 소리로 들어 봐요'; i.addEventListener('pointerdown', e => e.stopPropagation()); i.addEventListener('click', e => { e.stopPropagation(); sugListen(bb.index, false); }); }
+      box.appendChild(i); }));
   }
   function fitBadClear() { FITBAD.file = ''; FITBAD.bars = []; fitBadDraw(); try { sugClear(); } catch (e) { /* 무시 */ } const m = document.getElementById('auxBadMsg'), c = document.getElementById('auxBadClear'); if (m) { m.hidden = true; m.textContent = ''; } if (c) c.hidden = true; }
   async function auxFitBad() {
@@ -13135,10 +13140,47 @@ const GPV_BOOST = (() => {
   const sugOn = () => SUG.file === S.fileName && SUG.recs.size > 0 && S.mode !== 'doc';
   function sugH() { try { const st = neStaffOf(S.score), NS = (st.tuning && st.tuning.length) || 4; return 14 * (NS - 1) + 56; } catch (e) { return 98; } }
   function sugGap(sysList) { if (!sugOn()) return 0; return (sysList || []).some(sy => { const hit = sy.bars.some(bi => SUG.recs.has(bi)); if (hit) sy.sug = true; return hit; }) ? sugH() : 0; }
-  function sugRerender() { try { NE.pending = true; neRender(); } catch (e) { console.warn('추천 줄 다시 그리기', e); } }
+  /* 추천 들어 보기 (2026-12-07 수호: 「파란 부분을 클릭하면 음원과 함께 지금 재생 옵션으로 변화된 악보로 악기 소리를 들어볼 수 있다. 주황을 누르면 원래 악보의 악기를 들을 수 있다.
+     그 뒤에도 연주는 계속된다. 추천 악보가 있으면 추천 악보로 연주하고 없는 부분은 기존의 악보로 연주한다」).
+     파란 칸을 누르면: 추천이 있는 마디를 모두 추천대로 「소리만」 바꿔(악보 그림·수정 기록·저장은 그대로) 그 마디부터 재생. 주황 마디를 누르면 원래대로 되돌려 그 마디부터 재생.
+     악기 소리는 한 번 만든 것을 기억해(원래·추천) 다음부터는 바로 바꾼다. 멈추면 원래 악보로 되돌린다. 고치기·그리기·저장 앞에서는 꼭 원래대로(sugModelRestore) — 추천이 몰래 악보에 남지 않게 */
+  function sugModelSet(on) {
+    if (!!SUG.pvOn === !!on) return false;
+    if (on) { SUG.orig = new Map(); SUG.recs.forEach((r, bi) => { try { SUG.orig.set(bi, neBarRecOf(S.score, bi)); neBarApplyOf(S.score, bi, r.rec, true); neRefinishOf(S.score, bi); } catch (e) { console.warn('추천 들어 보기', bi, e); } }); }
+    else if (SUG.orig) { SUG.orig.forEach((rec, bi) => { try { neBarApplyOf(S.score, bi, rec, true); neRefinishOf(S.score, bi); } catch (e) { console.warn('추천 되돌리기', bi, e); } }); SUG.orig = null; }
+    SUG.pvOn = !!on; return true;
+  }
+  function sugModelRestore() { try { if (SUG.pvOn) { sugModelSet(false); SUG.sndStale = true; } } catch (e) { /* 무시 */ } }
+  async function sugListen(bi, wantSug) {
+    if (!S.score || SUG.busy) return; SUG.busy = true;
+    try {
+      const tick = S.score.masterBars[bi].start, api = S.api, from = SUG.sndMode || 'orig', to = wantSug ? 'sug' : 'orig';
+      sugModelSet(wantSug);
+      if (from !== to || SUG.sndStale) {
+        SUG.sndStale = false; SUG.sndMode = to;
+        if (S.sound === 'mix') {
+          SUG.syn = SUG.syn || {}; const k = synthKeyNow();
+          if (S.synthL && S.synthKey === k) SUG.syn[from] = { L: S.synthL, R: S.synthR, k };
+          const c = SUG.syn[to]; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; } else S.synthKey = '';
+          S.mixReady = false; busy(wantSug ? '추천 악보로 악기 소리를 만드는 중…' : '원래 악보로 악기 소리를 만드는 중…'); scheduleMix(0);
+          for (let i = 0; i < 600 && !S.mixReady && S.sound === 'mix'; i++) await new Promise(r => setTimeout(r, 100));
+          busy(''); await new Promise(r => setTimeout(r, 250));
+        } else if (S.sound === 'midi') { if (S.playing) api.pause(); S.pendingSeek = { tick, play: true }; api.loadMidiForScore(); SUG.pvT = performance.now(); return; }
+      }
+      SUG.pvT = performance.now();
+      if (S.pendingSeek) { S.pendingSeek.tick = tick; S.pendingSeek.play = true; } else seekTick(tick, true);
+    } catch (e) { console.warn('추천 들어 보기', e); busy(''); } finally { SUG.busy = false; }
+  }
+  // 멈추면 원래 악보(와 그 소리)로 되돌린다
+  setInterval(() => { try { if (SUG.pvOn && !SUG.busy && !S.playing && !S.pendingSeek && performance.now() - (SUG.pvT || 0) > 2500) { sugModelSet(false);
+      if (S.sound === 'mix') { SUG.syn = SUG.syn || {}; const k = synthKeyNow(); if (S.synthL && S.synthKey === k) SUG.syn.sug = { L: S.synthL, R: S.synthR, k }; const c = SUG.syn.orig; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; } else S.synthKey = ''; SUG.sndMode = 'orig'; scheduleMix(0); }
+      else if (S.sound === 'midi') { SUG.sndMode = 'orig'; try { reloadMidiKeepPosition(); } catch (e) { /* 무시 */ } } } } catch (e) { /* 무시 */ } }, 700);
+  function sugRerender() { sugModelRestore(); SUG.syn = {}; try { NE.pending = true; neRender(); } catch (e) { console.warn('추천 줄 다시 그리기', e); } }
   function sugClear() { if (!SUG.recs.size) return; SUG.recs.clear(); SUG.file = ''; sugRerender(); }
   function sugAccept(bi) {
     const r = SUG.recs.get(bi); if (!r) return;
+    if (S.playing) { toast('연주를 멈춘 뒤에 수락할 수 있어요.'); return; }
+    sugModelRestore(); SUG.syn = {};
     const grp = (NE.grpSeq = (NE.grpSeq || 0) + 1); FIT.auto = true;
     try { neEdit(bi, () => { neBarApplyOf(S.score, bi, r.rec, true); }, grp); } finally { FIT.auto = false; }
     SUG.recs.delete(bi); FITBAD.bars = FITBAD.bars.filter(x => x !== bi);
@@ -13154,6 +13196,8 @@ const GPV_BOOST = (() => {
     S.systems.forEach(sy => { const hit = sy.barBounds.filter(bb => SUG.recs.has(bb.index)); if (!hit.length) return; const top = sy.y + sy.h + 2;
       hit.forEach((bb, k) => { const r = SUG.recs.get(bb.index), d = document.createElement('div');
         d.style.cssText = 'position:absolute;box-sizing:border-box;left:' + bb.x + 'px;top:' + top + 'px;width:' + bb.w + 'px;height:' + (H - 6) + 'px;background:#eef6ff;border:2px solid #1565c0;border-radius:6px;overflow:hidden;font:700 13px/1 var(--font-ui, system-ui)';
+        d.style.pointerEvents = 'auto'; d.style.cursor = 'pointer'; d.title = '누르면 이 마디부터 추천 악보의 악기 소리로 들어 봐요 (주황 마디를 누르면 원래 악보로)';
+        d.addEventListener('pointerdown', e => e.stopPropagation()); d.addEventListener('click', e => { e.stopPropagation(); sugListen(bb.index, true); });
         const tag = document.createElement('span'); tag.textContent = '추천 · ' + (bb.index + 1) + '마디'; tag.style.cssText = 'position:absolute;left:6px;top:5px;color:#1565c0;font-size:12px'; d.appendChild(tag);
         const mk = (txt, bg, fn, right) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.style.cssText = 'position:absolute;top:3px;right:' + right + 'px;pointer-events:auto;font:700 12px/1 var(--font-ui, system-ui);padding:5px 9px;border-radius:6px;border:1px solid ' + bg + ';background:' + bg + ';color:#fff;cursor:pointer'; b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); fn(); }); d.appendChild(b); };
         mk('✕', '#78909c', () => { SUG.recs.delete(bb.index); sugRerender(); }, 4); mk('수락', '#1f9d55', () => sugAccept(bb.index), 36);
@@ -16430,6 +16474,7 @@ const GPV_BOOST = (() => {
     return cnt;
   }
   function gpExportBytes(dropAudio) {
+    try { sugModelRestore(); } catch (e) { /* 무시 */ }
     const Exp = AT.exporter && AT.exporter.Gp7Exporter;
     if (!S.score || !Exp) throw new Error('GP 저장을 쓸 수 없어요');
     noteGuard(S.score);   // 줄·프렛이 잘못된 음이 있으면 저장이 「reading 'find'」로 멈췄다 (2026-12-05)
@@ -16448,6 +16493,7 @@ const GPV_BOOST = (() => {
     return { bytes, bigAux };
   }
   async function saveAsGp() {
+    try { sugModelRestore(); } catch (e) { /* 무시 */ }
     const Exp = AT.exporter && AT.exporter.Gp7Exporter;
     if (!S.score) return;
     if (!Exp) { toast('이 악보 엔진 버전에서는 GP 저장을 쓸 수 없어요.'); return; }

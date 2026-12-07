@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 08:13">
+  <meta name="sooho-upgrade" content="2026-12-07 18:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -584,11 +584,17 @@ html, body { touch-action: manipulation; }
 .at-selection div { background: rgb(64 64 255 / 10%); }
 .at-highlight * { fill: var(--hl-beat); stroke: var(--hl-beat); }
 
-.busy {
-  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px;
-  color: var(--ink-2); pointer-events: none; font-size: 14px;
+.busy {   /* 안내는 악보 맨 위에 (2026-12-07 수호: 「이 안내창 악보 상단에 바로 만들고 남은시간 예상시간 알려줘」) — 전에는 화면 한가운데라 악보를 가렸다 */
+  position: absolute; left: 0; right: 0; top: 6px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  color: var(--ink-2); pointer-events: none; font-size: 14px; z-index: 5;
 }
-.busy > div:last-child { background: var(--chrome); padding: 8px 14px; border-radius: 999px; box-shadow: var(--shadow); }
+/* 7번(유튜브 악보 캡처)의 진행 게이지처럼: 굵은 글 한 줄 + 아래에 둥근 막대 (2026-12-07 수호: 「7번 프로그램의 진행상황 게이지가 이쁜 것 같애」) */
+.busy-box { background: var(--chrome); padding: 8px 16px 10px; border-radius: 14px; box-shadow: var(--shadow); min-width: min(420px, 80vw); max-width: 92vw; }
+.busy-box #busyText { font-weight: 700; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.busy-bar { height: 8px; background: #e4eaf3; border-radius: 6px; overflow: hidden; margin-top: 6px; position: relative; }
+#busyBarIn { height: 100%; width: 0; background: #2f6fed; border-radius: 6px; transition: width .4s; }
+.busy-bar.wait #busyBarIn { width: 30%; position: absolute; left: 0; animation: busySlide 1.4s ease-in-out infinite; }   /* 얼마나 했는지 모를 때: 좌우로 오가는 막대 */
+@keyframes busySlide { 0% { left: -30%; } 100% { left: 100%; } }
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--ink); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .drop {
@@ -1113,7 +1119,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <div class="docview" id="docview" aria-live="polite"></div>
       <div class="folio" id="folio">1 / 1</div>
     </div>
-    <div class="busy" id="busy"><div class="spinner"></div><div id="busyText">악보 엔진을 불러오는 중…</div></div>
+    <div class="busy" id="busy"><div class="busy-box"><div id="busyText" role="status">악보 엔진을 불러오는 중…</div><div class="busy-bar wait" id="busyBar"><div id="busyBarIn"></div></div></div></div>
   </main>
 
   <div class="loopchip" id="loopChip" hidden role="status"><span id="loopText"></span><button type="button" id="loopOff">반복 해제</button></div>
@@ -2029,7 +2035,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
 <script src="resume.js?v=2"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
-<script src="aihelp.js?v=11"></script>
+<script src="aihelp.js?v=12"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=67"></script>
 <script src="stems.js?v=4"></script>
@@ -2383,11 +2389,26 @@ const GPV_BOOST = (() => {
   /* 로딩이 오래 걸릴 때 (2026-12-05 수호: 「로딩 화면이 오래 지속되네」): 4초가 넘으면 지난 시간을 함께 보여 주고, 20초가 넘으면 할 수 있는 일을 알려 준다 */
   const BUSY = { t0: 0, msg: '', timer: 0 };
   function busy(msg) {
-    if (msg) { if (msg !== BUSY.msg) { BUSY.msg = msg; BUSY.t0 = performance.now(); } el.busyText.textContent = msg; el.busy.hidden = false;
-      if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; }
-        const sec = Math.round((performance.now() - BUSY.t0) / 1000); if (sec < 4) return;
-        el.busyText.textContent = BUSY.msg + ' (' + sec + '초)' + (sec >= 20 ? ' — 오래 걸리면: 열려 있는 이 프로그램 탭을 몇 개 닫고 새로 고침해 보세요' : ''); }, 1000);
-    } else { el.busy.hidden = true; BUSY.msg = ''; }
+    if (msg) {
+      /* 남은 시간 예상: 안내 글에 「3 / 8」·「3/8쪽」·「40%」처럼 얼마나 했는지가 있으면, 같은 일(숫자를 뺀 글이 같음)을 시작한 때부터 걸린 시간으로 남은 시간을 어림한다 */
+      const now = performance.now(), stem = String(msg).replace(/[0-9]+/g, '#');
+      let f = null; const m1 = /(\d+)\s*\/\s*(\d+)/.exec(msg), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(msg);
+      if (m1 && +m1[2] >= 2 && +m1[1] <= +m1[2]) f = Math.max(0, (+m1[1] - 1) / +m1[2]); else if (m2) f = Math.min(1, +m2[1] / 100);
+      if (stem !== BUSY.stem) { BUSY.stem = stem; BUSY.s0 = now; BUSY.f0 = f == null ? 0 : f; }
+      BUSY.f = f;
+      if (msg !== BUSY.msg) { BUSY.msg = msg; BUSY.t0 = now; }
+      const text = () => { const sec = Math.round((performance.now() - BUSY.t0) / 1000), el2 = (performance.now() - BUSY.s0) / 1000; let left = '';
+        if (BUSY.f != null) { const df = BUSY.f - BUSY.f0; if (df >= 0.03 && el2 >= 3) { const r = Math.max(1, Math.round(el2 * (1 - BUSY.f) / df)); left = ' · 남은 시간 약 ' + (r >= 90 ? Math.round(r / 60) + '분' : r >= 60 ? '1분 ' + (r - 60) + '초' : r + '초'); } else left = ' · 남은 시간 계산 중'; }
+        return BUSY.msg + (sec >= 4 ? ' (' + sec + '초)' : '') + left + (sec >= 20 && !left ? ' — 오래 걸리면: 열려 있는 이 프로그램 탭을 몇 개 닫고 새로 고침해 보세요' : ''); };
+      /* 막대: 얼마나 했는지 알면 그만큼(그 단계가 끝날 때를 어림해 조금씩 더), 모르면 오가는 막대 */
+      const bar = () => { try { const B = document.getElementById('busyBar'), I = document.getElementById('busyBarIn'); if (!B || !I) return;
+          if (BUSY.f == null) { B.classList.add('wait'); I.style.width = ''; return; } B.classList.remove('wait');
+          let f = BUSY.f; const df = BUSY.f - BUSY.f0, el2 = (performance.now() - BUSY.s0) / 1000; if (df >= 0.03 && el2 >= 3) f = Math.min(0.99, BUSY.f + (performance.now() - BUSY.t0) / 1000 * (df / el2) * 0.9);
+          I.style.width = Math.max(2, Math.round(f * 1000) / 10) + '%'; } catch (e) { /* 무시 */ } };
+      el.busyText.textContent = text(); bar(); el.busy.hidden = false;
+      if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; } el.busyText.textContent = BUSY.text ? BUSY.text() : BUSY.msg; if (BUSY.bar) BUSY.bar(); }, 1000);
+      BUSY.text = text; BUSY.bar = bar;
+    } else { el.busy.hidden = true; BUSY.msg = ''; BUSY.stem = ''; }
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -13443,7 +13464,7 @@ const GPV_BOOST = (() => {
     stemPanel(); auxMuteSync(); soundLabel();
     p.hidden = false;
   }
-  window.__gpvTest = { sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
+  window.__gpvTest = { busy: m => busy(m), sync: { T: () => { const T = auxScoreTimes(S.score); return { bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
       ENS.bus = null; const codes = ensCodes(num, bar), hits = []; for (let k = 0; k < num; k++) hits.push(k);
       if (beeps) hits.forEach((h, i) => { const f = beeps[i % beeps.length], o = oc.createOscillator(), g = oc.createGain(), tt = t0 + h * beat; o.frequency.value = f; g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.9, tt + 0.005); g.gain.setValueAtTime(0.9, tt + 0.1); g.gain.linearRampToValueAtTime(0, tt + 0.11); o.connect(g); g.connect(oc.destination); o.start(tt); o.stop(tt + 0.12); });   // 시험: 생활 속 「삑삑삑삑」
       else hits.forEach((h, i) => ensVoice(oc, t0 + h * beat, h === 0, null, codes[i])); ENS.bus = null; ENS.ch = chKeep;   // 보내는 채널(시험) → 듣는 채널은 원래대로

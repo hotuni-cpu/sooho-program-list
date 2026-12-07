@@ -607,9 +607,10 @@
     if (!claudeLive()) return Promise.resolve(null);
     const res = { pages: 0, fixed: 0, missing: 0, notes: [] }, logs = [];
     let p = Promise.resolve();
+    const nPages = Math.min(models.length, opt.maxPages || 6);   // 「1/3쪽」으로 알려 남은 시간을 어림할 수 있게 (2026-12-07 수호)
     models.slice(0, opt.maxPages || 6).forEach((m, i) => {
       const c = canvases[i]; if (!m || !c) return;
-      p = p.then(() => { if (opt.onStatus) opt.onStatus(`내 Claude가 원본과 읽은 악보를 비교하는 중… ${i + 1}쪽`); return comparePage(m, c, fingerprint(c), opt); }).then(r => {
+      p = p.then(() => { if (opt.onStatus) opt.onStatus(`내 Claude가 원본과 읽은 악보를 비교하는 중… ${i + 1}/${nPages}쪽`); return comparePage(m, c, fingerprint(c), opt); }).then(r => {
         res.pages++; res.fixed += r.fixed; res.missing += (r.missing || []).length; if (r.notes) res.notes.push(r.notes);
         logs.push({ page: i + 1, fixes: r.log, missing: r.missing, notes: r.notes });
       }).catch(e => { record('ai-error', { what: 'compare', code: e && e.code, message: String(e && e.message || e) }); });

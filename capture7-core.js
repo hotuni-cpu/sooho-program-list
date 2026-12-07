@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.9.0';
+  var VERSION = '7.9.1';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -349,11 +349,32 @@
   }
   function inkAmount(f) { var d = f.data, n = 0, i; for (i = 0; i < d.length; i += 4) if (lum(d, i) < INK) n++; return n; }
 
+  /* ───────── 멈춰 있는 커서 지우기 ─────────
+     2026-12-07 수호: 「캡쳐 엔진에 빨간 커서를 뺄 수 있는 방법」. 움직이는 커서는 composite 가 여러 장을 견주어 빼지만,
+     한 화면 내내 같은 자리에 서 있는 커서(곡 시작 전 첫 화면의 맨 왼쪽, 멈춘 영상)는 모든 장에 똑같이 있어 그대로 남는다.
+     → 합친 그림에서 「색이 든(채도 60 이상) 화소가 세로로 길게 이어진 가는 기둥」을 찾아 지우고, 그 자리는 줄마다 양옆 화소를 이어 메운다(오선·타브 줄은 양옆과 같은 색이라 그대로 이어짐).
+     조건: 세로로 이어진 길이가 max(40, 높이의 25%) 이상, 굵기는 max(6, 너비의 1.2%) 이하, 기둥 바로 옆은 색이 없어야 함(색칠된 넓은 칸은 건드리지 않음). 지운 기둥 수를 돌려준다 */
+  function eraseVLine(fr) {
+    var W = fr.w, H = fr.h, d = fr.data, run = new Int32Array(W), x, y, need = Math.max(40, Math.round(H * 0.25)), maxW = Math.max(6, Math.round(W * 0.012)), erased = 0;
+    for (x = 0; x < W; x++) { var cur = 0, best = 0; for (y = 0; y < H; y++) { var p = (y * W + x) * 4, r = d[p], g = d[p + 1], b = d[p + 2], hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        if (hi - lo >= 60) { cur++; if (cur > best) best = cur; } else cur = 0; } run[x] = best; }
+    for (x = 0; x < W; x++) { if (run[x] < need) continue; var x0 = x, x1 = x; while (x1 + 1 < W && run[x1 + 1] >= need) x1++;
+      if (x1 - x0 + 1 <= maxW) {
+        // 번진 가장자리(옅게 색이 든 옆 한두 줄)까지 넓힘
+        var a = x0, b2 = x1; while (a > 0 && x0 - a < 2 && run[a - 1] >= need * 0.3) a--; while (b2 < W - 1 && b2 - x1 < 2 && run[b2 + 1] >= need * 0.3) b2++;
+        var lx = a - 1, rx = b2 + 1, okL = lx >= 0 && run[lx] < need * 0.3, okR = rx < W && run[rx] < need * 0.3;
+        if (okL || okR) { for (y = 0; y < H; y++) { for (var xx = a; xx <= b2; xx++) { var q = (y * W + xx) * 4, t = (okL && okR) ? (xx - lx) / (rx - lx) : 0, pl = (y * W + (okL ? lx : rx)) * 4, pr = (y * W + (okR ? rx : lx)) * 4;
+              d[q] = Math.round(d[pl] * (1 - t) + d[pr] * t); d[q + 1] = Math.round(d[pl + 1] * (1 - t) + d[pr + 1] * t); d[q + 2] = Math.round(d[pl + 2] * (1 - t) + d[pr + 2] * t); } } erased++; }
+      }
+      x = x1; }
+    return erased;
+  }
+
   /* ───────── 4. 커서형(악보는 멈춰 있음) ───────── */
   async function runPage(src, R, opt, onP) {
     var W = R.w, H = R.h, dur = src.duration, dt = Math.max(0.4, dur / 700), t;
     var maxKeep = Math.max(6, Math.min(16, Math.floor(160e6 / (W * H * 4))));
-    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0, aligned = 0;
+    var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0, aligned = 0, cursors = 0;
     /* 같은 화면으로 묶인 장들도 영상에 따라 한두 화소씩 옆으로 밀려 있다(천천히 흐르거나 넘어가다 멈추는 영상).
        그대로 합치면 음표 기둥 같은 가는 세로줄이 지워지고 음표가 겹쳐 보이므로, 장마다 기준 장과의 어긋남(±MAXS 화소)을 재서 맞춘 뒤 합친다. */
     var MAXS = 10, AFB = 16;
@@ -370,6 +391,7 @@
       var fr = scene.frames.map(function (f) { var sh = f === refF ? 0 : microShift(refP, f); if (sh) moved++; return { data: f.data, ox: -sh }; });
       if (moved) aligned++;
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
+      try { if (eraseVLine(comp)) cursors++; } catch (eC) { /* 무시 */ }   // 한 화면 내내 서 있던 커서
       var sp = splitSystems(comp); scenes++;
       /* 같은 줄 거르기는 한 화면에 줄이 둘 이상일 때만(아랫줄이 먼저 바뀌는 영상), 바로 앞 화면에서 나온 줄과만 견준다.
          한 화면에 한 줄인 영상에서 똑같은 줄이 또 나오면 그것은 진짜 되풀이(마디 번호만 다른 줄)이므로 그대로 둔다. */
@@ -428,7 +450,7 @@
     finish();
     /* 맨 처음 장면에서만 보표를 못 찾았고(제목 그림이 덮어 줄이 안 보임) 나머지는 거의 다 보표가 있으면, 그 첫 장면은 가려진 화면이라 뺀다 */
     if (systems.length >= 3 && !systems[0].lines && systems[0].n < 12 && systems.slice(1).filter(function (x) { return x.lines; }).length >= (systems.length - 1) * 0.8) { systems.shift(); occluded++; }
-    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, aligned: aligned, step: dt } };
+    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
   }
 
   /* ───────── 5. 흐름형(악보가 옆으로 흐름 — 꾸준히 흐르든, 멈췄다가 휙 넘어가든) ─────────
@@ -901,5 +923,5 @@
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 20:50">
+  <meta name="sooho-upgrade" content="2026-12-07 20:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13202,7 +13202,12 @@ const GPV_BOOST = (() => {
   function bassMuteClick() {
     const t = rmTarget(), nm = RM_NAME[t];
     stemLog({ step: 'click', target: t, stem: !!AUX.stem, mix: !!AUX.mix, sep: !!AUX.sep, was: !!(AUX.mix && AUX.mix.m && AUX.mix.m[t]), eng: !!STEM() });
-    if (AUX.stem && AUX.mix) { stemAct('mute-' + t); toast(AUX.mix.m[t] ? '오디오의 ' + nm + ' 소리를 껐어요 (다시 누르면 켜져요)' : '오디오의 ' + nm + ' 소리를 켰어요', 2200); return; }
+    if (AUX.stem && AUX.mix) {
+      /* 기록(stemLog)으로 찾은 원인 (2026-12-07 수호: 「이게 다시 안 켜진다니까」): 그 악기의 크기가 0% 로 저장돼 있으면(「베이스 빼고」 고르기나 막대를 0 으로) 끄기 표시만 바꿔서는 소리가 그대로 0 이라 단추도 소리도 안 바뀌었다.
+         단추는 「지금 실제로 나는가」로 정한다: 안 나고 있으면(끄기·크기 0·다른 악기만 듣기) 켠다 — 끄기 풀고, 크기가 0 이면 100% 로, 「이것만 듣기」 풀기. 나고 있으면 끈다 */
+      const E = STEM(); let off = false; try { off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { off = !!AUX.mix.m[t]; }
+      if (off) { AUX.mix.m[t] = false; AUX.mix.s = {}; if (!AUX.mix.g) AUX.mix.g = {}; if (!(AUX.mix.g[t] >= 0.005)) AUX.mix.g[t] = 1; } else { AUX.mix.m[t] = true; AUX.mix.s = {}; }
+      rmSet(t); E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); toast(AUX.mix.m[t] ? '오디오의 ' + nm + ' 소리를 껐어요 (다시 누르면 켜져요)' : '오디오의 ' + nm + ' 소리를 켰어요', 2200); return; }
     if (AUX.sep) { toast('악기별로 나누는 중이에요. 끝나면 ' + nm + ' 소리를 끌 수 있어요', 2600); return; }
     if (AUX.name) { auxPanel(true); toast('먼저 「음원분리」를 해 주세요. 그다음 ' + nm + ' 소리를 끌 수 있어요', 3200); return; }
     toast('먼저 「소리 연결」로 오디오를 연결해 주세요', 2600); }

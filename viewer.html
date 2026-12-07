@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 23:15">
+  <meta name="sooho-upgrade" content="2026-12-07 23:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12889,12 +12889,12 @@ const GPV_BOOST = (() => {
     try { if (!(window.AIHelp && AIHelp.askJson && shInClaude())) return; const day = new Date().toISOString().slice(0, 10); let cnt = {}; try { cnt = JSON.parse(localStorage.getItem('gpv.teachAsk') || '{}') || {}; } catch (e) { cnt = {}; } if ((cnt[day] || 0) >= 6 || TEACH.asking) return; TEACH.asking = true;
       const rows = L.slice(-12).map(o => ({ 곡: o.file, 악보음: o.n, 맞힘: o.hit, 지어냄: o.extra, 방법별정확도: o.acc, 고른칸: o.grid === 2 ? '8분' : '16분', 고른방법: o.mode, '맞은음 세기분포(3dB 칸, -45dB 부터 16칸)': (o.lh || []).join(','), '지어낸음 세기분포': (o.lx || []).join(','), '맞은음 확신도분포(0.05 칸 20칸)': (o.ah || []).join(','), '지어낸음 확신도분포': (o.ax || []).join(','), '엔진음-악보음 간격(반음:번)': (o.iv || []).map(x => x[0] + ':' + x[1]).join(' ') }));
       const prompt = '너는 베이스 기타 악보 인식 프로그램의 조율 담당이다. 듣기 엔진(basic-pitch)이 나눈 베이스 소리에서 읽은 음을 정답 악보와 곡마다 견준 통계가 아래에 있다. 이 통계만 근거로, 정답 악보가 없는 새 곡을 읽을 때 쓸 기본 지시를 JSON 하나로만 답해라.\n'
-        + '형식: {"grid":0|1|2,"mode":""|"max"|"fold","lvMin":숫자|null,"actMin":숫자|null,"note":"한국어 두세 문장: 무엇을 근거로 그렇게 정했는지, 다음에 무엇을 더 재 보면 좋을지"}\n'
-        + '뜻: grid 1=16분음표 칸, 2=8분음표 칸, 0=곡마다 자동. mode max=칸마다 가장 센 음, fold=배음을 밑음으로 접기, 빈 글=자동. lvMin=이보다 약한 음은 버림(dB, -45~-9, 맞은 음을 10% 넘게 잃으면 안 됨), actMin=확신도 바닥(0~0.5). 근거가 약하면 0·빈 글·null 로 둬라.\n'
+        + '형식: {"grid":0|1|2,"mode":""|"max"|"fold"|"join","lvMin":숫자|null,"actMin":숫자|null,"note":"한국어 두세 문장: 무엇을 근거로 그렇게 정했는지, 다음에 무엇을 더 재 보면 좋을지"}\n'
+        + '뜻: grid 1=16분음표 칸, 2=8분음표 칸, 0=곡마다 자동. mode max=칸마다 가장 센 음, fold=배음을 밑음으로 접기, join=유령 음을 버리고 쪼개진 음을 잇기, 빈 글=자동. lvMin=이보다 약한 음은 버림(dB, -45~-9, 맞은 음을 10% 넘게 잃으면 안 됨), actMin=확신도 바닥(0~0.5). 근거가 약하면 0·빈 글·null 로 둬라.\n'
         + '프로그램이 스스로 셈한 값: ' + JSON.stringify({ lvMin: R.lvMin, actMin: R.actMin, dt: R.dt, 곡수: R.songs, 평균정확도: R.pct }) + '\n곡별 통계: ' + JSON.stringify(rows);
       const a = await AIHelp.askJson(prompt); cnt[day] = (cnt[day] || 0) + 1; try { localStorage.setItem('gpv.teachAsk', JSON.stringify(cnt)); } catch (e) { /* 무시 */ }
       if (a && typeof a === 'object') { const out = { v: Date.now(), who: 'Claude(프로그램 안)', stem: 'bass', songs: L.length, note: String(a.note || '').slice(0, 600) };
-        if (a.grid === 1 || a.grid === 2) out.grid = a.grid; if (a.mode === 'max' || a.mode === 'fold') out.mode = a.mode;
+        if (a.grid === 1 || a.grid === 2) out.grid = a.grid; if (a.mode === 'max' || a.mode === 'fold' || a.mode === 'join') out.mode = a.mode;
         if (typeof a.lvMin === 'number' && isFinite(a.lvMin)) out.lvMin = clamp(Math.round(a.lvMin), -45, -9); if (typeof a.actMin === 'number' && isFinite(a.actMin)) out.actMin = clamp(Math.round(a.actMin * 20) / 20, 0, 0.5);
         try { await AIHelp.docSet('engineRules/bass-ai', JSON.parse(JSON.stringify(out))); await AIHelp.docSet('teachAI/' + Date.now(), JSON.parse(JSON.stringify({ t: Date.now(), asked: rows, auto: R, answer: a, saved: out }))); } catch (e) { /* 무시 */ }
         teachRulesLoad(); }
@@ -12943,6 +12943,20 @@ const GPV_BOOST = (() => {
      추천 악보를 보니 F1(4번 줄 1프렛) 자리에 F2·C3 가 적혀 있었다 = 베이스 음의 배음(한 옥타브 위, 옥타브+5도 위)을 음으로 읽은 것. 낮은 밑음은 엔진이 약하게 듣는다.
      → 한 칸에 모인 음들을 「밑음 c 와 그 배음(+12·+19·+24·+28)」으로 가장 잘 설명하는 c 를 고른다. 이 곡의 맞는 마디에 자주 나오는 음(P)일수록, 그 곡에서 실제로 잘 나오는 간격(wH)일수록 점수를 준다 */
   function fitSlots(evs, bs, ud, U, GR, mode, PR) {
+    /* mode 'join' = 잇기 (2026-12-07 밤, 실제 Kiss Me 나눈 베이스 소리로 엔진이 읽은 음을 꺼내 놓고 방법을 견줘 고름 — 악보와 음원이 맞는 앞 40마디에서 칸 정확도 61% → 73%):
+       엔진의 버릇 세 가지를 고친다. ① 센 밑음과 같은 때(±0.6칸) 한 옥타브·옥타브+5도·두 옥타브 위에 약하게 따라 나오는 유령 음을 버린다
+       ② 한 음을 잘게 쪼개 여러 번 읽은 것(같은 높이, 시작이 한 칸 안쪽으로 이어짐)을 하나로 잇고, 시작은 「가장 센 조각의 80% 넘는 첫 조각」
+       ③ 약한 음(0.5 아래)인데 가까이(±1.5칸)에 훨씬 센 음(+0.3)이 있으면 버린다 */
+    if (mode === 'join') {
+      const E = evs.map(e => ({ p: e.p, a: e.a || 0, s: e.s, e: e.e, u: (e.s - bs) / ud })).sort((x, y) => x.u - y.u), HG = [12, 19, 24, 28];
+      const E1 = E.filter(e => !E.some(o => o !== e && Math.abs(o.u - e.u) <= 0.6 && HG.indexOf(e.p - o.p) >= 0 && o.a >= e.a)), out = [];
+      E1.forEach(e => { let m = null; for (let k = out.length - 1; k >= 0; k--) { const o = out[k]; if (o.p === e.p && e.u - o.last < 1.0) { m = o; break; } }
+        if (m) { m.last = e.u; m.e = Math.max(m.e, e.e); if (e.a > m.a) m.a = e.a; m.parts.push([e.u, e.a, e.s]); } else out.push({ p: e.p, u: e.u, last: e.u, a: e.a, s: e.s, e: e.e, parts: [[e.u, e.a, e.s]] }); });
+      out.forEach(o => { const f = o.parts.find(x => x[1] >= 0.8 * o.a) || o.parts[0]; o.u = f[0]; o.s = f[2]; });
+      const on2 = new Map();
+      out.filter(o => !(o.a < 0.5 && out.some(x => x !== o && Math.abs(x.u - o.u) <= 1.5 && x.a >= o.a + 0.3))).forEach(o => { const u = Math.round(o.u / GR) * GR; if (u < 0 || u >= U) return; const c = on2.get(u); if (!c || o.a > c.a) on2.set(u, { s: o.s, e: o.e, p: o.p, a: o.a }); });
+      return on2;
+    }
     const g = new Map(); evs.forEach(e => { const u = Math.round((e.s - bs) / (ud * GR)) * GR; if (u < 0 || u >= U) return; if (!g.has(u)) g.set(u, []); g.get(u).push(e); });
     const on = new Map();
     g.forEach((L, u) => { let top = L[0]; L.forEach(e => { if (e.a > top.a) top = e; });
@@ -12996,17 +13010,18 @@ const GPV_BOOST = (() => {
         cal.legato = durQ + gapQ > 0 && gapQ / (durQ + gapQ) < 0.12;
         const hmax = Math.max(1, Math.max.apply(null, Array.from(hc.values()))), wH = new Map(); hc.forEach((v, h) => wH.set(h, v / hmax)); if (wH.get(0) < 0.3) wH.set(0, 0.3);
         cal.PR = { P, wH, lo, hi };
+        if (window.__gpvDumpOn) { try { window.__gpvDump = { lo, hi, dt: cal.dt, lv: cal.lv, act: cal.act, P: Array.from(P), wH: Array.from(wH), bars: use.map(bi => { const mb = sc.masterBars[bi], q = BN.bars[bi].q || 4; return { bi, bs: C.at(bi), len: len(bi), U: Math.max(1, Math.round(mb.calculateDuration() / 240)), q, truth: byBar.get(bi).map(x => [x[1], x[2]]), ev: (perBar.get(bi) || []).filter(e => e.s >= C.at(bi) - 0.3 && e.s < C.at(bi + 1) + 0.3).map(e => ({ s: e.s, e: e.e, p: e.p, a: e.a, lv: e.lv })) }; }) }; } catch (e) { /* 무시 */ } }   // 시험용: 맞는 마디의 정답과 엔진이 읽은 음을 그대로 꺼낸다(방법을 기기 밖에서 견줘 보려고)
         // 방법 고르기: 맞는 마디를 네 가지 방법으로 채워 보고 악보와 견준다
-        const combos = [[1, 'max'], [2, 'max'], [1, 'fold'], [2, 'fold']], acc = combos.map(([GR0, mode]) => { let ok = 0, all = 0;
+        const combos = [[1, 'max'], [2, 'max'], [1, 'fold'], [2, 'fold'], [1, 'join'], [2, 'join']], acc = combos.map(([GR0, mode]) => { let ok = 0, all = 0;
           use.forEach(bi => { const mb = sc.masterBars[bi], U = Math.max(1, Math.round(mb.calculateDuration() / 240)), bs = C.at(bi), ud = len(bi) / U, GR = GR0 === 2 && U % 2 === 0 ? 2 : 1, q = BN.bars[bi].q || 4;
             const evs = (perBar.get(bi) || []).filter(e => e.lv >= cal.lv && e.a >= cal.act).map(e => ({ s: e.s - cal.dt, e: e.e - cal.dt, p: e.p, a: e.a }));
             const pred = fitSlots(evs, bs, ud, U, GR, mode, cal.PR), tru = new Map(); byBar.get(bi).forEach(x => { const u = Math.round(x[1] / q * U / GR) * GR; if (u >= 0 && u < U && !tru.has(u)) tru.set(u, x[2]); });
             const keys = new Set([...pred.keys(), ...tru.keys()]); keys.forEach(u => { all++; if (pred.has(u) && tru.has(u) && pred.get(u).p === tru.get(u)) ok++; }); });
           return { grid: GR0, mode, pct: Math.round(ok / Math.max(1, all) * 100) }; });
         let pick = acc[0]; acc.forEach(r => { if (r.pct > pick.pct) pick = r; });
-        cal.grid = pick.grid; cal.mode = pick.mode; cal.acc = acc.map(r => (r.grid === 2 ? '8분' : '16분') + (r.mode === 'fold' ? '+배음접기' : '') + ' ' + r.pct + '%').join(' · '); cal.pct = pick.pct;
+        cal.grid = pick.grid; cal.mode = pick.mode; cal.acc = acc.map(r => (r.grid === 2 ? '8분' : '16분') + (r.mode === 'fold' ? '+배음접기' : r.mode === 'join' ? '+잇기' : '') + ' ' + r.pct + '%').join(' · '); cal.pct = pick.pct;
         /* Claude 의 지시(프로그램 기록 engineRules/bass — 교재 기록 teach/ 들을 견줘 보고 적어 둠): 칸·방법을 못 박거나, 세기·확신도의 바닥을 올린다 */
-        { const R = TEACH.rules; if (R) { cal.auto = { grid: cal.grid, mode: cal.mode }; if (R.grid === 1 || R.grid === 2) cal.grid = R.grid; if (R.mode === 'max' || R.mode === 'fold') cal.mode = R.mode; if (typeof R.lvMin === 'number') cal.lv = Math.max(cal.lv, R.lvMin); if (typeof R.actMin === 'number') cal.act = Math.max(cal.act, R.actMin); cal.rules = R.v || 1; } }
+        { const R = TEACH.rules; if (R) { cal.auto = { grid: cal.grid, mode: cal.mode }; if (R.grid === 1 || R.grid === 2) cal.grid = R.grid; if (R.mode === 'max' || R.mode === 'fold' || R.mode === 'join') cal.mode = R.mode; if (typeof R.lvMin === 'number') cal.lv = Math.max(cal.lv, R.lvMin); if (typeof R.actMin === 'number') cal.act = Math.max(cal.act, R.actMin); cal.rules = R.v || 1; } }
         cal.stat = { bars: use.length, score: nScore, hit: H.length, miss, extra: X.length, f0: Math.round(f1(H.length, X.length) * 100), f1: Math.round(best.f * 100), keep: best.tp, drop: X.length - best.fp, on8: Math.round(on8 / Math.max(1, onAll) * 100), rest: Math.round(gapQ / Math.max(0.001, durQ + gapQ) * 100) };
       }
       if (G.teach && cal.ok) { try { const h16 = arr => { const h = new Array(16).fill(0); arr.forEach(e => h[ML.lvBin(e.lv)]++); return h; }, h20 = arr => { const h = new Array(20).fill(0); arr.forEach(e => h[Math.max(0, Math.min(19, Math.floor(e.a * 20)))]++); return h; };
@@ -13042,7 +13057,7 @@ const GPV_BOOST = (() => {
     const cut = len => { const out = []; while (len > 0) { const z = SIZES.find(x => x <= len); out.push(z); len -= z; } return out; };
     const groups = []; bars.forEach(bi => { const L = groups[groups.length - 1]; if (L && bi === L[L.length - 1] + 1) L.push(bi); else groups.push([bi]); });
     let done = 0;
-    const CAL = await fitSelfCal(F, M, G, window.Mp3Listen, lo, hi); if (CAL.ok) log.push('이 곡 기준: ' + (CAL.grid === 2 ? '8분 칸' : '16분 칸') + (CAL.mode === 'fold' ? ' · 배음 접기' : '') + (CAL.legato ? ' · 이어 침' : '') + ' — 맞는 마디로 시험해 보니 ' + CAL.pct + '% 맞음 (' + CAL.acc + ')');
+    const CAL = await fitSelfCal(F, M, G, window.Mp3Listen, lo, hi); if (CAL.ok) log.push('이 곡 기준: ' + (CAL.grid === 2 ? '8분 칸' : '16분 칸') + (CAL.mode === 'fold' ? ' · 배음 접기' : CAL.mode === 'join' ? ' · 잇기' : '') + (CAL.legato ? ' · 이어 침' : '') + ' — 맞는 마디로 시험해 보니 ' + CAL.pct + '% 맞음 (' + CAL.acc + ')');
     FIT.cal = CAL;
     for (const g of groups) {
       const tA = Math.max(0, F.t0 + g[0] * F.Lb - 0.3), tB = F.t0 + (g[g.length - 1] + 1) * F.Lb + 0.3, a = Math.floor(tA * M.sr), b = Math.min(M.mono.length, Math.ceil(tB * M.sr)); if (b - a < M.sr * 0.5) continue;

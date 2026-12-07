@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-08 01:55">
+<meta name="sooho-upgrade" content="2026-12-08 02:27">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -211,7 +211,7 @@
 <script src="notebeat.js?v=1.3.2"></script>
 <script src="tabscan.js?v=72"></script>
 <script src="tabdraw.js?v=1"></script>
-<script src="aihelp.js?v=13"></script>
+<script src="aihelp.js?v=14"></script>
 <script>
 (function(){
 'use strict';
@@ -1063,7 +1063,12 @@ $('finishBtn').addEventListener('click', async function(){
     if(!S.stitched || !S.rawLines) await runStitch(false);
     if(S.stitched && S.rawLines && (!S.engraved || !S.lines)) await runEngrave(false);
     /* 새로 그리기는 읽고 그리는 데 시간이 걸린다 → 먼저 캡처한 그림으로 만든 쪽을 미리 보여 주고, 다 그려지면 바꾼다 (2026-12-07 수호: 「완성하기 전에 캡처한 그림으로 미리보기 보여줘」) */
-    if(S.lines && radio('draw') === 'new'){ try{ await rebuild(false, true); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setSt('캡처한 그림으로 먼저 보여 드려요. 이어서 새로 그리는 중…', 60); }catch(e){ console.warn(e); } }
+    if(S.lines && radio('draw') === 'new'){ try{ await rebuild(false, true); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setSt('캡처한 그림으로 먼저 보여 드려요. 이어서 새로 그리는 중…', 60);
+      /* 이 그림은 아직 「새로 그린 악보」가 아니다 — 수호가 이것을 결과로 보고 「품질이 나쁘잖아」 함(2026-12-08). 그림 위에 큰 띠로 알리고, 저장 단추는 새로 그리기가 끝날 때까지 잠근다. 새 악보가 그려지면 띠는 함께 지워진다 */
+      var nt = document.createElement('div'); nt.id = 'interimNote'; nt.setAttribute('role', 'status'); nt.style.cssText = 'position:sticky;top:48px;z-index:5;background:#fff3cd;border:2px solid #e0a800;border-radius:10px;padding:10px 14px;margin:0 0 10px;font-weight:700;color:#5c4400';
+      nt.textContent = '⏳ 아직 새로 그린 악보가 아니에요 — 지금 보이는 것은 캡처한 그림이에요. Claude 가 줄을 읽는 중이고, 다 읽으면 이 자리가 새 악보로 바뀝니다. (위쪽 게이지에서 진행을 볼 수 있어요)';
+      $('pages').insertBefore(nt, $('pages').firstChild); $('pdf').disabled = true; $('gp').disabled = true;
+    }catch(e){ console.warn(e); } }
     if(S.lines){ await rebuild(radio('draw') === 'new'); saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   } finally { this.disabled = !S.systems.length; }
 });

@@ -294,7 +294,7 @@
     var title7 = String(opt.title || '');
     var one = async function(k){
       var needCh = async function(a0){ if(!a0 || Array.isArray(a0.chords) || !Array.isArray(a0.bars) || !a0.bars.length) return a0;
-        try{ var c = await askImages(ai7ChordPrompt(a0.bars), [ai7Shrink(imgs[k])], { modelTier: 'complex' }); asked++; if(c && Array.isArray(c.chords)){ a0.chords = c.chords.slice(0, a0.bars.length).map(function(x){ return String(x || ''); }); ai7Remember(hs[k], a0); docSet('aiRead/' + hs[k], { v: 1, t: Date.now(), title: title7, line: k + 1, of: act.length, strings: N, a: a0, engine: engText(k), engineVer: (root.TabScan && root.TabScan.engine) || '' }); } }catch(e){} return a0; };
+        try{ var c = await Promise.race([askImages(ai7ChordPrompt(a0.bars), [ai7Shrink(imgs[k])], { modelTier: 'complex' }), new Promise(function(res){ setTimeout(function(){ res(null); }, 60000); })]); asked++;   /* 1분 넘게 답이 없으면 이 줄의 코드는 건너뜀(다음에 다시 물음) */ if(c && Array.isArray(c.chords)){ a0.chords = c.chords.slice(0, a0.bars.length).map(function(x){ return String(x || ''); }); ai7Remember(hs[k], a0); docSet('aiRead/' + hs[k], { v: 1, t: Date.now(), title: title7, line: k + 1, of: act.length, strings: N, a: a0, engine: engText(k), engineVer: (root.TabScan && root.TabScan.engine) || '' }); } }catch(e){} return a0; };
       if(cache[hs[k]] && cache[hs[k]].a){ ans[k] = await needCh(cache[hs[k]].a); done++; say('Claude 가 코드 이름을 읽는 중 ' + done + ' / ' + act.length, done / act.length); return; }
       /* 다른 기기에서 이미 읽은 줄이면 기록(db aiRead)에서 가져옴 — 다시 묻지 않음 */
       { var d0 = null; try{ d0 = await docGet('aiRead/' + hs[k]); }catch(e){ d0 = null; } if(d0 && d0.a && Array.isArray(d0.a.bars)){ ai7Remember(hs[k], d0.a); ans[k] = await needCh(d0.a); done++; return; } }

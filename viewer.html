@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 23:51">
+  <meta name="sooho-upgrade" content="2026-12-08 00:05">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7946,7 +7946,7 @@ const GPV_BOOST = (() => {
       };
       setTimeout(wait, 600);
     }
-    toast('지난번에 보던 "' + files[0].name + '"을(를) 다시 열었어요.');
+    /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */
     return true;
   }
 
@@ -10643,7 +10643,7 @@ const GPV_BOOST = (() => {
       });
     }
     if (useDraft) { NE.undo = draft.undo || []; NE.redo = draft.redo || []; NE.dirty = !!draft.dirty; NE.dirtyBars = new Set(draft.dirtyBars || []);
-      if (NE.undo.length || NE.dirty) setTimeout(() => toast('고치던 그대로 이어서 열었어요' + (NE.dirty ? ' (아직 저장 안 함)' : '') + ' · 되돌리기 ' + NE.undo.length + '번 가능', 4000), 900); }
+       /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ }
     else if (ok) setTimeout(() => toast('고쳐서 저장해 둔 마디 ' + ok + '곳을 다시 넣었어요.', 3500), 900);
     return ok;
   }
@@ -12336,7 +12336,7 @@ const GPV_BOOST = (() => {
       if (S.fileName !== fileName || AUX.restoreSeq !== seq || !S.score || auxKey(S.fileName, S.score) !== aKey) return;
       score = S.score;
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
-      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); auxMeasureSoon(0); setTimeout(() => stemLook(true), 900); toast('연결해 둔 소리 파일 "' + AUX.name + '" 을 다시 붙였어요.', 3500); };
+      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); auxMeasureSoon(0); setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ };
       setTimeout(wait, 600);
     });
   }

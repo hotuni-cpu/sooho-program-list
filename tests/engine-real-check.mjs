@@ -1,0 +1,20 @@
+import {chromium} from '/opt/npm-tools/node_modules/playwright/index.mjs';
+import http from 'http';import fs from 'fs';import path from 'path';
+const root='/home/claude/work/p6';
+const srv=http.createServer((q,r)=>{const u=decodeURIComponent(q.url.split('?')[0]);const f=u.startsWith('/_w/')?'/home/claude/work/'+u.slice(4):path.join(root,u);fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return;}r.writeHead(200,{'content-type':f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':f.endsWith('.json')?'application/json':'application/octet-stream'});r.end(d);});}).listen(8179);
+const b=await chromium.launch({channel:'chrome',args:['--autoplay-policy=no-user-gesture-required']});
+const p=await b.newPage({viewport:{width:1300,height:1000}});
+p.on('pageerror',e=>console.log('[err]',e.message.slice(0,300)));p.on('console',m=>{const t=m.text();if(/배우기|엔진|Error/.test(t)&&!/404|TUNNEL/.test(t))console.log('[c]',t.slice(0,300));});
+await p.route('https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/**',r=>{const u=new URL(r.request().url());r.fulfill({path:'/home/claude/work/at184/node_modules/@coderline/alphatab/dist/'+u.pathname.split('/dist/')[1]});});
+await p.route('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',r=>r.fulfill({path:'/home/claude/work/tfj/package/dist/tf.min.js'}));
+await p.addInitScript(()=>{try{localStorage.setItem('gpv.lite','0');}catch(e){}});
+await p.goto('http://localhost:8179/viewer.html');await p.waitForTimeout(2500);
+await (await p.$('#fileInput')).setInputFiles('/tmp/kiss.gp');await p.waitForTimeout(6000);
+await (await p.$('#auxInput')).setInputFiles('/home/claude/work/real/kissL.mp3');
+for(let i=0;i<90;i++){await p.waitForTimeout(2000);if(await p.evaluate(()=>{const A=window.__gpvAUX();return !!(A&&A.sync&&A.sync.pts);}))break;}
+await p.waitForTimeout(10000);
+console.log('싱크',JSON.stringify(await p.evaluate(()=>{const y=window.__gpvTest.aux().sync;return {off:y.off,bpm:y.bpm,grid:y.grid,meas:y.meas2}})));
+await p.evaluate(async()=>{const ab=await (await fetch('/_w/real/kiss-bass.wav')).arrayBuffer();const ctx=new OfflineAudioContext(1,1,44100);const buf=await ctx.decodeAudioData(ab);const mono=buf.getChannelData(0);window.__gpvBassTest=()=>({mono,sr:buf.sampleRate});});
+const r=await p.evaluate(()=>window.__gpvCal());
+console.log('배우기',JSON.stringify(r));
+await b.close();srv.close();

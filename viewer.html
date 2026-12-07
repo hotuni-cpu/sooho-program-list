@@ -9021,7 +9021,12 @@ const GPV_BOOST = (() => {
   }
   let flowRaf = 0;
   // 마지막으로 받은 재생 위치와 그때 시각으로, 지금 이 순간의 위치를 추정한다 (화면마다 매끄럽게)
+  /* 재생 시계 하나로 (2026-12-08 수호: 「재생할 때 조금 버벅여」 → 「다 해줘」): 화면 흐르기(스크롤)가 커서와 따로 「악보 빠르기」로 자리를 어림해서,
+     음원을 연결해 음원 빠르기로 흐를 때 스크롤과 커서가 서로 다른 자리를 보고 화면이 출렁였다. 이제 커서가 쓰는 자리를 그대로 쓴다:
+     시계로 갈 때(악기 소리·음소거) = 그 시계의 자리, 음원으로 갈 때 = 커서의 이어 그린 자리(bkNow), 둘 다 아니면 예전 어림 */
   function estTickNow() {
+    if (S.playing && (CLK.active || CLK.silent)) return S.lastTick;
+    try { if (bkOn()) return bkNow(); } catch (e) { /* 예전 어림으로 */ }
     const map = clockMap();
     if (!map || S.posAt == null) return S.lastTick;
     const ms = Core.tickToSynthMs(map, S.posTick) + Math.min(300, performance.now() - S.posAt) * spd();

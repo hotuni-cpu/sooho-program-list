@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 23:46">
+  <meta name="sooho-upgrade" content="2026-12-07 23:48">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3933,7 +3933,8 @@ const GPV_BOOST = (() => {
   const LY_BASE = 2;
   /* 2026-12-07 수호: 「가사 받아적기 했는데 크기가 너무 작아, 기본 옵션을 적당한 크기로」 — 겹친다고 저절로 줄일 때 80% 아래로는 안 줄인다(전에는 50%까지).
      그보다 더 겹치는 곳은 「서로 물러나기」에 맡긴다. 전에 저절로 줄어 80% 아래로 남아 있던 값은 한 번만 100%로 되돌린다 */
-  const LY_AUTO_MIN = 80;
+  const LY_AUTO_MIN = 70, LY_DEF = 0.8;   /* 2026-12-07 수호(다시): 「조금 큰 것 같아」 — 100%는 조금 커서 기본 80%, 저절로 줄이는 한계 70% */
+  try { if (!localStorage.getItem('gpv.lyMig2')) { localStorage.setItem('gpv.lyMig2', '1'); const v = +localStorage.getItem('gpv.lyricSize'); if (v === 1) localStorage.setItem('gpv.lyricSize', String(LY_DEF)); } } catch (e) { /* 무시 */ }
   try { if (!localStorage.getItem('gpv.lyMig1')) { localStorage.setItem('gpv.lyMig1', '1'); const v = +localStorage.getItem('gpv.lyricSize'); if (v >= 0.2 && v < 0.8) localStorage.setItem('gpv.lyricSize', '1'); } } catch (e) { /* 무시 */ }
   function lyEff() { let f = 1; try { f = lyricSize(); } catch (e) { /* 무시 */ } return f * LY_BASE; }
   function lySlot() { let f = 1, so = 1; try { f = lyEff(); } catch (e) { /* 무시 */ } try { so = solfaScale() * 1.6 * 1.2;   /* ♯ 자리 — 계이름을 안 보여도 자리는 늘 비워 둠(2026-12-05) */ } catch (e) { so = 1.6; } return Math.max(0.2, f, so); }   /* 가사·계이름 중 큰 쪽에 맞춰 줄 간격도 함께 (2026-12-01 수호: 「가사 크기를 조정하면 위아래 간격도 조정해야, 계이름도 마찬가지」) */
@@ -8878,7 +8879,7 @@ const GPV_BOOST = (() => {
   function noteSizeRaw() { try { const v = +localStorage.getItem('gpv.noteSize'); return v >= 0.5 && v <= 2 ? v : 1; } catch (e) { return 1; } }
   function noteSize() { return noteSizeRaw() * bigK(); }
   /* 가사 크기 (2026-11-29): 가사·계이름 글자만 키운다. 처음 값 160% (기본 글자가 너무 작다는 수호 요청) */
-  function lyricSizeRaw() { try { const v = +localStorage.getItem('gpv.lyricSize'); return v >= 0.2 && v <= 2 ? v : (v > 2 ? 2 : 1); } catch (e) { return 1; } }
+  function lyricSizeRaw() { try { const v = +localStorage.getItem('gpv.lyricSize'); return v >= 0.2 && v <= 2 ? v : (v > 2 ? 2 : LY_DEF); } catch (e) { return LY_DEF; } }
   function lyricSize() { return lyricSizeRaw() * bigK(); }   /* 20~200%, 기본 100% (2026-12-01 수호: 「가사 크기 20~200 까지, 글자가 지금 너무 커」) */
   function applyLyricSize(f, render) {
     const api = S.api; if (!api) return;

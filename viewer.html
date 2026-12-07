@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 22:01">
+  <meta name="sooho-upgrade" content="2026-12-07 22:04">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13138,7 +13138,7 @@ const GPV_BOOST = (() => {
      마디마다 「수락」(그 마디를 추천대로 바꿈 — 수정 기록에 남아 되돌릴 수 있음)·「✕」(추천 닫기). 주황색 표시를 지우면 추천도 닫힌다 */
   const SUG = { file: '', recs: new Map(), note: '' };
   const sugOn = () => SUG.file === S.fileName && SUG.recs.size > 0 && S.mode !== 'doc';
-  function sugH() { try { const st = neStaffOf(S.score), NS = (st.tuning && st.tuning.length) || 4; return 14 * (NS - 1) + 56; } catch (e) { return 98; } }
+  function sugH() { try { const st = neStaffOf(S.score), NS = (st.tuning && st.tuning.length) || 4; return 14 * (NS - 1) + 76; } catch (e) { return 118; } }
   function sugGap(sysList) { if (!sugOn()) return 0; return (sysList || []).some(sy => { const hit = sy.bars.some(bi => SUG.recs.has(bi)); if (hit) sy.sug = true; return hit; }) ? sugH() : 0; }
   /* 추천 들어 보기 (2026-12-07 수호: 「파란 부분을 클릭하면 음원과 함께 지금 재생 옵션으로 변화된 악보로 악기 소리를 들어볼 수 있다. 주황을 누르면 원래 악보의 악기를 들을 수 있다.
      그 뒤에도 연주는 계속된다. 추천 악보가 있으면 추천 악보로 연주하고 없는 부분은 기존의 악보로 연주한다」).
@@ -13175,6 +13175,7 @@ const GPV_BOOST = (() => {
   setInterval(() => { try { if (SUG.pvOn && !SUG.busy && !S.playing && !S.pendingSeek && performance.now() - (SUG.pvT || 0) > 2500) { sugModelSet(false);
       if (S.sound === 'mix') { SUG.syn = SUG.syn || {}; const k = synthKeyNow(); if (S.synthL && S.synthKey === k) SUG.syn.sug = { L: S.synthL, R: S.synthR, k }; const c = SUG.syn.orig; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; } else S.synthKey = ''; SUG.sndMode = 'orig'; scheduleMix(0); }
       else if (S.sound === 'midi') { SUG.sndMode = 'orig'; try { reloadMidiKeepPosition(); } catch (e) { /* 무시 */ } } } } catch (e) { /* 무시 */ } }, 700);
+  try { window.__gpvSug = (bi, from) => { SUG.recs.set(bi, { rec: neBarRecOf(S.score, from), n: 0 }); SUG.file = S.fileName; }; window.__gpvSugShow = () => sugRerender(); } catch (e) { /* 무시 */ }
   function sugRerender() { sugModelRestore(); SUG.syn = {}; try { NE.pending = true; neRender(); } catch (e) { console.warn('추천 줄 다시 그리기', e); } }
   function sugClear() { if (!SUG.recs.size) return; SUG.recs.clear(); SUG.file = ''; sugRerender(); }
   function sugAccept(bi) {
@@ -13192,7 +13193,7 @@ const GPV_BOOST = (() => {
     if (!box) { box = document.createElement('div'); box.id = 'sugOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
     if (box.parentNode !== ovl) ovl.appendChild(box);
     box.textContent = '';
-    const st = neStaffOf(S.score), NS = (st.tuning && st.tuning.length) || 4, H = sugH(), LY = 34, GP = 14;
+    const st = neStaffOf(S.score), NS = (st.tuning && st.tuning.length) || 4, H = sugH(), LY = 54, GP = 14;
     S.systems.forEach(sy => { const hit = sy.barBounds.filter(bb => SUG.recs.has(bb.index)); if (!hit.length) return; const top = sy.y + sy.h + 2;
       hit.forEach((bb, k) => { const r = SUG.recs.get(bb.index), d = document.createElement('div');
         d.style.cssText = 'position:absolute;box-sizing:border-box;left:' + bb.x + 'px;top:' + top + 'px;width:' + bb.w + 'px;height:' + (H - 6) + 'px;background:#eef6ff;border:2px solid #1565c0;border-radius:6px;overflow:hidden;font:700 13px/1 var(--font-ui, system-ui)';
@@ -13201,10 +13202,28 @@ const GPV_BOOST = (() => {
         const tag = document.createElement('span'); tag.textContent = '추천 · ' + (bb.index + 1) + '마디'; tag.style.cssText = 'position:absolute;left:6px;top:5px;color:#1565c0;font-size:12px'; d.appendChild(tag);
         const mk = (txt, bg, fn, right) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.style.cssText = 'position:absolute;top:3px;right:' + right + 'px;pointer-events:auto;font:700 12px/1 var(--font-ui, system-ui);padding:5px 9px;border-radius:6px;border:1px solid ' + bg + ';background:' + bg + ';color:#fff;cursor:pointer'; b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); fn(); }); d.appendChild(b); };
         mk('✕', '#78909c', () => { SUG.recs.delete(bb.index); sugRerender(); }, 4); mk('수락', '#1f9d55', () => sugAccept(bb.index), 36);
-        for (let q = 0; q < NS; q++) { const l = document.createElement('i'); l.style.cssText = 'position:absolute;left:0;right:0;height:1px;background:#90a4ae;top:' + (LY + q * GP) + 'px'; d.appendChild(l); }
-        const U = r.rec.b.reduce((a, o) => a + 16 / o.p.duration * (o.p.dots ? 1.5 : 1), 0) || 16; let u = 0;
-        r.rec.b.forEach(o => { const w = 16 / o.p.duration * (o.p.dots ? 1.5 : 1); (o.n || []).forEach(nn => { const t = document.createElement('b'); t.textContent = String(nn.p.fret);
-            t.style.cssText = 'position:absolute;transform:translate(-50%,-50%);background:#eef6ff;padding:0 2px;color:#0d2a4a;font-size:14px;left:' + (10 + (bb.w - 20) * (u / U)) + 'px;top:' + (LY + (NS - nn.p.string) * GP) + 'px'; d.appendChild(t); }); u += w; });
+        /* 2단 악보처럼: 줄의 첫 칸에는 TAB 글자, 음마다 기둥·꼬리(8분 한 줄·16분 두 줄, 같은 박 안에서는 이어 묶음), 쉼표는 악보 글꼴로 (2026-12-07 수호: 「2단 악보처럼 앞부분을 그려줘, 음표 꼬리가 안 보여서 박자를 알 수가 없네」) */
+        for (let q = 0; q < NS; q++) { const l = document.createElement('i'); l.style.cssText = 'position:absolute;left:0;right:0;height:1px;background:#607d8b;top:' + (LY + q * GP) + 'px'; d.appendChild(l); }
+        const first = k === 0, padL = first ? 30 : 12, padR = 12, el2 = (css, txt) => { const e = document.createElement('i'); e.style.cssText = 'position:absolute;font-style:normal;' + css; if (txt != null) e.textContent = txt; d.appendChild(e); return e; };
+        if (first) ['T', 'A', 'B'].forEach((c, q) => el2('left:6px;color:#111;font:800 ' + Math.max(10, Math.round((NS - 1) * GP / 3)) + 'px/1 var(--font-ui, system-ui);transform:translateY(-50%);top:' + (LY + (NS - 1) * GP * (q + 0.5) / 3) + 'px', c));
+        const durOf = o => o.p.duration || 4, units = o => 16 / durOf(o) * (o.p.dots ? 1.5 : 1), U = r.rec.b.reduce((a, o) => a + units(o), 0) || 16, X = u => padL + (bb.w - padL - padR) * (u / U);
+        const BY = LY - 26, items = []; let u = 0;   // BY: 꼬리(묶음 줄) 높이
+        r.rec.b.forEach(o => { const w = units(o), x = X(u), ns = o.n || [];
+          if (ns.length) { let topY = 1e9; ns.forEach(nn => { const y = LY + (NS - nn.p.string) * GP; topY = Math.min(topY, y);
+              el2('transform:translate(-50%,-50%);background:#eef6ff;padding:0 2px;color:#0d2a4a;font:700 14px/1 var(--font-ui, system-ui);left:' + x + 'px;top:' + y + 'px', String(nn.p.fret)); });
+            if (durOf(o) >= 2) el2('width:1.6px;background:#111;left:' + (x - 0.8) + 'px;top:' + BY + 'px;height:' + Math.max(4, topY - 9 - BY) + 'px');
+            if (o.p.dots) el2('left:' + (x + 7) + 'px;top:' + (topY - 14) + 'px;color:#111;font:900 14px/1 system-ui', '·');
+            items.push({ x, u, d: durOf(o), note: true }); }
+          else { const G = { 1: '\uE4E3', 2: '\uE4E4', 4: '\uE4E5', 8: '\uE4E6', 16: '\uE4E7' }[durOf(o)] || '\uE4E5';
+            el2('transform:translate(-50%,-50%);color:#37474f;font:26px/1 alphaTab, Bravura, serif;left:' + x + 'px;top:' + (LY + (NS - 1) * GP / 2) + 'px', G); items.push({ x, u, d: durOf(o), note: false }); }
+          u += w; });
+        // 꼬리: 같은 박(4분음표 한 칸) 안에서 이웃한 8분·16분은 줄로 잇고, 혼자면 짧은 깃발
+        const beam = (x0, x1, lvl) => el2('height:3.5px;background:#111;left:' + Math.min(x0, x1) + 'px;width:' + Math.max(3, Math.abs(x1 - x0)) + 'px;top:' + (BY + lvl * 6) + 'px');
+        items.forEach((it, q) => { if (!it.note || it.d < 8) return; const nx = items[q + 1], pv = items[q - 1], same = o2 => o2 && o2.note && o2.d >= 8 && Math.floor(o2.u / 4 + 1e-6) === Math.floor(it.u / 4 + 1e-6);
+          for (let lvl = 0; lvl < (it.d >= 16 ? 2 : 1); lvl++) { const need = lvl === 0 ? 8 : 16;
+            if (same(nx) && nx.d >= need) beam(it.x, nx.x, lvl);
+            else if (!(same(pv) && pv.d >= need)) beam(it.x, it.x + 8, lvl);            // 혼자: 오른쪽으로 짧은 깃발
+            else if (lvl === 1 && !(same(nx) && nx.d >= 16) && pv.d < 16) beam(it.x - 7, it.x, lvl); } });
         box.appendChild(d); }); });
   }
   async function sugBuild(F, M, bad) {

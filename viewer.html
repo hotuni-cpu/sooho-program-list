@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 20:10">
+  <meta name="sooho-upgrade" content="2026-12-07 20:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12658,7 +12658,24 @@ const GPV_BOOST = (() => {
   // 소리만 바꿔 끼우기(싱크·자리는 그대로)
   function stemSwap(bytes) {
     if (!S.score || !S.score.backingTrack) return;
-    if (auxWarpNeeded(AUX.sync)) { auxApply(S.score, AUX.sync); auxRerender(); return; }   // 늘이고 줄인 구간이 있으면 새 소리로 다시 만든다
+    if (auxWarpNeeded(AUX.sync)) {
+      /* 「악보대로」(늘이고 줄인 음원)에서 음원의 악기를 끄고 켤 때: 전에는 악보를 다시 그리고 소리를 새로 읽어 음악이 멈췄다 (2026-12-07 수호: 「음원 베이스 제거를 누르면 음악이 멈춰, 안 멈추게 잘 이어지게」).
+         싱크 자리는 그대로이고 소리만 바뀌므로, 새 소리를 뒤에서 같은 길이로 늘이고 줄인 다음 재생 중인 소리와 겹쳐 바꾼다(멈추지 않음). 지금 소리가 이미 늘이고 줄인 것일 때만 */
+      let plan = null; try { plan = auxWarpPlan(S.score, AUX.sync); } catch (e) { plan = null; }
+      if (plan && WARP.bytes && WARP.sig === plan.sig && S.origAudio === WARP.bytes) {
+        const tok = (AUX.swapWarpTok = (AUX.swapWarpTok || 0) + 1);
+        auxWarpBytes(bytes, plan).then(w => {
+          if (tok !== AUX.swapWarpTok || !S.score || !S.score.backingTrack || (AUX.mixBytes || AUX.bytes) !== bytes) return;
+          let now = null; try { now = auxWarpPlan(S.score, AUX.sync); } catch (e) { now = null; }
+          if (!now || now.sig !== plan.sig) { auxApply(S.score, AUX.sync); auxRerender(); return; }   // 그 사이 싱크가 바뀌었으면 예전 길로
+          WARP.sig = plan.sig; WARP.src = bytes; WARP.bytes = w;
+          S.origAudio = w; S.decoded = null; S.mixReady = false;
+          if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(w);
+        }).catch(e => { console.warn('음원 바꿔 끼우기', e); if (tok === AUX.swapWarpTok) { auxApply(S.score, AUX.sync); auxRerender(); } });
+        return;
+      }
+      auxApply(S.score, AUX.sync); auxRerender(); return;   // 늘이고 줄인 구간이 있으면 새 소리로 다시 만든다
+    }
     S.origAudio = bytes; S.decoded = null; S.mixReady = false;
     if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(bytes);
   }
@@ -13935,6 +13952,7 @@ const GPV_BOOST = (() => {
     onTrackSoundChanged(true);
   }
   /* 시험용: 지금 트랙을 번호 c 의 소리로 앞 ms 만큼만 만들어 크기를 잰다 (소리 묶음이 실제로 읽히고 나는지) */
+  try { window.__gpvTest.stemSwap = () => { const w0 = WARP.bytes; stemSwap(AUX.mixBytes || AUX.bytes); return { warpedNow: S.origAudio === w0, pend: S.pendingSeek ? 1 : 0 }; }; window.__gpvTest.warp = () => ({ same: S.origAudio === WARP.bytes, len: WARP.bytes ? WARP.bytes.length : 0, id: WARP.bytes ? (WARP.bytes.__id = WARP.bytes.__id || Math.random()) : 0, sound: S.sound, playing: S.playing, mixReady: S.mixReady }); } catch (e) { /* 무시 */ }
   try { window.__gpvTest.inst = { open: () => instPopOpen(), on: () => Array.from(BM.on), list: () => BASS_MORE.map(x => x[0]), try: async (c, ms) => {
     const i = S.trackIndex, score = S.score, api = S.api, M = AT.midi, keep = S.tracks[i].override; instApply(i, c);
     try { const midi = new M.MidiFile(), h = new M.AlphaSynthMidiFileHandler(midi), g = new M.MidiFileGenerator(score, api.settings, h); g.applyTranspositionPitches = false; g.generate();

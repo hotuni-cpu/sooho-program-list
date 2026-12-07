@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 21:28">
+  <meta name="sooho-upgrade" content="2026-12-07 21:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12923,7 +12923,8 @@ const GPV_BOOST = (() => {
         us.forEach((u, k) => { const e = on.get(u), len = (k + 1 < us.length ? us[k + 1] : U) - u, want = CAL.ok && CAL.legato ? len : Math.max(1, Math.min(len, Math.round((e.e - e.s) / ud))), z = SIZES.find(x => x <= want), pl = place(e.p);   // 이어 치는 곡이면 다음 음까지 채운다
           if (!pl) { rest(len); return; } beats.push({ p: { duration: DUR[z][0], dots: DUR[z][1] }, n: [{ p: { fret: pl.fret, string: pl.string } }] }); if (len > z) rest(len - z); });
         const rec = { ts: [mb.timeSignatureNumerator, mb.timeSignatureDenominator], b: beats };
-        if (neEdit(bi, () => { neBarApplyOf(S.score, bi, rec, true); }, grp)) { done++; log.push((bi + 1) + '←엔진2(' + us.length + '음)'); if (G.src) G.src[bi] = -2; } }
+        const was = fitNoteCount(bi);
+        if (neEdit(bi, () => { neBarApplyOf(S.score, bi, rec, true); }, grp)) { done++; log.push((bi + 1) + '←엔진2(' + us.length + '음)'); if (G.src) G.src[bi] = -2; (G.chg = G.chg || []).push([bi, '음원을 듣고 ' + (was ? '다시 ' : '') + '그림 · 음 ' + was + '개 → ' + fitNoteCount(bi) + '개']); } }
       await new Promise(r => setTimeout(r, 0));
     }
     return done;
@@ -12937,22 +12938,38 @@ const GPV_BOOST = (() => {
     try { const G = fitGreenGet(); const set = new Set(G.green || []); bars.forEach(bi => set.add(bi)); G.green = Array.from(set).sort((x, y) => x - y); localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); fitGreenDraw(); } catch (e) { /* 무시 */ }
     await auxFitRedo(); fitReSync();
   }
+  /* 어디가 어떻게 바뀌었는지 보여 주기 (2026-12-07 수호: 「어디가 어떻게 바뀌었는지 알 수가 없잖아」).
+     다시 맞추기·다시 읽기로 바뀐 마디는 ① 악보에 파란 굵은 테두리(「수정 완료」를 누르면 사라짐) ② 소리 창의 견주기 단추 아래에 목록 — 마디 번호를 누르면 그 마디로 간다. 무엇이 어떻게 바뀌었는지(복사한 마디·음 개수)도 적는다 */
+  function fitNoteCount(bi) { let n = 0; try { neStaffOf(S.score).bars[bi].voices.forEach(v => v.beats.forEach(bt => { n += (bt.notes || []).filter(x => !x.isTieDestination).length; })); } catch (e) { /* 무시 */ } return n; }
+  function fitChgShow() {
+    const G = fitGreenGet(), msg = document.getElementById('auxFitMsg'); if (!msg) return;
+    let box = document.getElementById('auxFitChg'); if (!box) { box = document.createElement('div'); box.id = 'auxFitChg'; box.style.cssText = 'flex:1 1 100%;display:grid;gap:4px;text-align:left;font-weight:500'; msg.insertAdjacentElement('afterend', box); }
+    box.textContent = ''; const L = (G && G.chg) || []; if (!L.length) { box.hidden = true; return; } box.hidden = false;
+    const h = document.createElement('b'); h.textContent = '바뀐 마디 ' + L.length + '개 (악보에 파란 테두리) — 번호를 누르면 그 마디로 가요'; box.appendChild(h);
+    if (G.calNote) { const c = document.createElement('span'); c.textContent = G.calNote; c.style.color = '#555'; box.appendChild(c); }
+    L.slice().sort((x, y) => x[0] - y[0]).forEach(([bi, how]) => { const r = document.createElement('div'); r.style.cssText = 'display:flex;gap:6px;align-items:baseline';
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = (bi + 1) + '마디'; b.style.cssText = 'flex:0 0 auto;min-width:64px;background:#1565c0;color:#fff;border-color:#0d47a1';
+      b.addEventListener('click', e => { e.stopPropagation(); try { seekTick(S.score.masterBars[bi].start, false); } catch (e2) { /* 무시 */ } });
+      const t = document.createElement('span'); t.textContent = how; r.appendChild(b); r.appendChild(t); box.appendChild(r); });
+  }
   async function auxFitRedo() {
     const G = fitGreenGet(); if (!G || !G.green || !G.green.length) { toast('다시 맞출 초록(예상) 마디가 없어요.'); return; }
     if (S.playing) togglePlay();
     const M = await fitMono(); if (!M) { toast('먼저 「악기별로 나누기」를 해 주세요.'); return; }
     toast('초록 마디 ' + G.green.length + '개를 다시 견주는 중…', 3000); await new Promise(r => setTimeout(r, 40));
+    G.chg = [];
     try { const F = await fitFeat(M.mono, M.sr), gs = new Set(G.green), grp = (NE.grpSeq = (NE.grpSeq || 0) + 1); let ch = 0, rest = 0; const log = [];
       FIT.auto = true;
       try { G.green.slice().forEach(bi => { const a = bi - F.kMin; if (a < 0 || a >= F.m) return; const cur = F.sim(a, bi); let bj = -1, bs = -1;
           for (let j = 0; j < F.n; j++) { if (gs.has(j) || F.empty[j]) continue; const s = F.sim(a, j); if (s > bs) { bs = s; bj = j; } }
           if (bj >= 0 && bs >= 0.55 && bs > cur + 0.08) { const rec = neBarRecOf(S.score, bj); rec.b.forEach(o => { delete o.ly; delete o.la; delete o.lx; });
-            if (neEdit(bi, () => { neBarApplyOf(S.score, bi, rec, true); }, grp)) { ch++; log.push((bi + 1) + '←' + (bj + 1) + ' ' + Math.round(cur * 100) + '→' + Math.round(bs * 100)); if (G.src) G.src[bi] = bj + 1; if (G.sim) G.sim[bi] = Math.round(bs * 100); } } else rest++; }); }
+            if (neEdit(bi, () => { neBarApplyOf(S.score, bi, rec, true); }, grp)) { ch++; log.push((bi + 1) + '←' + (bj + 1) + ' ' + Math.round(cur * 100) + '→' + Math.round(bs * 100)); if (G.src) G.src[bi] = bj + 1; if (G.sim) G.sim[bi] = Math.round(bs * 100); (G.chg = G.chg || []).push([bi, (bj + 1) + '마디와 닮아서 그 마디를 복사 (닮음 ' + Math.round(cur * 100) + '% → ' + Math.round(bs * 100) + '%)']); } } else rest++; }); }
       finally { FIT.auto = false; }
       let eng = 0, engErr = '';
       try { FIT.auto = true; toast('닮은 마디가 없는 구간을 2번 엔진으로 읽는 중… (처음에는 모델을 받느라 조금 걸려요)', 5000); eng = await fitEngineFill(F, M, G, grp, log); } catch (e) { console.warn('2번 엔진으로 채우기', e); engErr = String((e && e.message) || e); } finally { FIT.auto = false; }
       G.ver = FIT_VER; G.redo = Date.now(); try { localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); } catch (e) { /* 무시 */ }
       if ((ch || eng) && !NE.on) { try { neRender(); neSave('refit', true); } catch (e) { /* 무시 */ } }
+      try { G.calNote = (log.find(x => x.indexOf('이 곡 기준') === 0) || ''); localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); fitGreenDraw(); fitChgShow(); } catch (e) { /* 무시 */ }
       toast((ch || eng) ? '초록 마디 ' + G.green.length + '개 중 ' + (ch ? ch + '개는 더 닮은 마디로 바꾸고 ' : '') + (eng ? eng + '개는 2번 엔진이 소리를 읽어 그렸어요' : '').replace(/ $/, '') + ' (초록 표시는 그대로 — 확인해서 고치면 사라져요). 「순서대로 복구」로 되돌릴 수 있어요.' + (engErr ? ' · 2번 엔진: ' + engErr : '') : '초록 마디 ' + G.green.length + '개를 다시 견줬지만 바꿀 것이 없어 그대로 뒀어요.' + (engErr ? ' (2번 엔진: ' + engErr + ')' : ''), 8000);
       try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('fitRedo/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName, ver: FIT_VER, green: G.green.length, changed: ch, engine: eng, engErr, log: log.join(' | ') }))); } catch (e) { /* 무시 */ }
     } catch (e) { console.warn('초록 마디 다시 맞추기', e); toast('다시 맞추지 못했어요: ' + ((e && e.message) || e), 5000); }
@@ -13127,18 +13144,19 @@ const GPV_BOOST = (() => {
   function fitGreenDraw() {
     let box = document.getElementById('fitGreenOv'); const ovl = document.getElementById('ovl');
     const G = S.score && S.mode !== 'doc' && S.systems ? fitGreenGet() : null;
-    if (!G || !G.green || !G.green.length || !ovl) { if (box) box.textContent = ''; return; }
+    if (!G || !((G.green && G.green.length) || (G.chg && G.chg.length)) || !ovl) { if (box) box.textContent = ''; return; }
     if (!box) { box = document.createElement('div'); box.id = 'fitGreenOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
     if (box.parentNode !== ovl) ovl.appendChild(box);
-    box.textContent = ''; const set = new Set(G.green);
+    box.textContent = ''; const set = new Set(G.green || []);
     /* 새 악보를 만든 직후 한 번: 소리(나눈 악기 소리)가 다시 붙으면 빈 초록 마디를 2번 엔진으로 채운다 */
     if (G.todo && !FIT.sched) { FIT.sched = 1; let tries = 0; const file = S.fileName, go = () => { if (S.fileName !== file) { FIT.sched = 0; return; }
         if (AUX.name && (window.__gpvBassTest || (AUX.stem && AUX.stem.key)) && S.layoutReady && !S.playing) { const G2 = fitGreenGet(); if (G2) { G2.todo = 0; try { localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G2)); } catch (e) { /* 무시 */ } } FIT.sched = 0; auxFitRedo(); return; }
         if (++tries > 15) { FIT.sched = 0; return; } setTimeout(go, 2000); }; setTimeout(go, 3500); }
-    S.systems.forEach(sy => sy.barBounds.forEach(bb => { if (!set.has(bb.index)) return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;box-sizing:border-box;border:3px solid #00c853;background:rgb(0 200 83 / 10%);border-radius:5px;left:' + bb.x + 'px;top:' + sy.y + 'px;width:' + bb.w + 'px;height:' + sy.h + 'px'; box.appendChild(i); }));
+    const chg = new Set(((G && G.chg) || []).map(x => x[0]));
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { const g = set.has(bb.index), c = chg.has(bb.index); if (!g && !c) return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;box-sizing:border-box;border:' + (c ? '4px solid #1565c0' : '3px solid #00c853') + ';background:' + (c ? 'rgb(21 101 192 / 8%)' : 'rgb(0 200 83 / 10%)') + ';border-radius:5px;left:' + bb.x + 'px;top:' + sy.y + 'px;width:' + bb.w + 'px;height:' + sy.h + 'px'; box.appendChild(i); }));
   }
   function fitMarksDone() {   // 「수정 완료」: 남은 초록(예상 마디)·주황(안 맞는 마디) 테두리를 모두 지운다 — 사람이 다 봤다는 뜻
-    try { const G = fitGreenGet(); if (G && G.green && G.green.length) { G.seen = G.green.slice(); G.green = []; G.todo = 0; G.done = Date.now(); localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); fitGreenDraw(); } } catch (e) { /* 무시 */ }
+    try { const G = fitGreenGet(); if (G && ((G.green && G.green.length) || (G.chg && G.chg.length))) { G.seen = (G.green || []).slice(); G.green = []; G.chg = []; G.todo = 0; G.done = Date.now(); localStorage.setItem('gpv.fitGreen.' + recHash(songKey(S.fileName)), JSON.stringify(G)); fitGreenDraw(); try { fitChgShow(); } catch (e2) { /* 무시 */ } } } catch (e) { /* 무시 */ }
     try { if (FITBAD.bars && FITBAD.bars.length) fitBadClear(); } catch (e) { /* 무시 */ }
   }
   function fitGreenFixed(bi) {   // 초록 마디를 고쳤다 → 테두리를 지우고 기록
@@ -13616,7 +13634,7 @@ const GPV_BOOST = (() => {
     a.textContent = (am ? '🔇 ' : '🔊 ') + '오디오 트랙' + (am ? ' 꺼짐' : ''); a.classList.toggle('mt', am); i.textContent = (im ? '🔇 ' : '🎵 ') + '악기' + (im ? ' 꺼짐' : ''); i.classList.toggle('mt', im); } catch (e) { /* 무시 */ } }
   { const bb = document.getElementById('btnBassMute'); if (bb) bb.addEventListener('click', bassMuteClick); bassMuteSync(); }
   function auxPanel(show) {
-    if (show) setTimeout(() => { try { fitReSync(); } catch (e) { /* 무시 */ } }, 0);
+    if (show) setTimeout(() => { try { fitReSync(); fitChgShow(); } catch (e) { /* 무시 */ } }, 0);
     if (!AUX.pad) {
       const st = document.createElement('style');
       st.textContent = '#auxPad{z-index:60}#auxPad[hidden]{display:none}#auxPad .drawer-body{display:flex;flex-direction:column;gap:7px;flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px 24px;font:600 14px system-ui,sans-serif;color:#111}#auxPad .drawer-head .ax{height:auto;min-height:36px;padding:0 14px}#auxPad .drawer-body>*{flex-shrink:0}#auxPad button.on{background:#e7f0ff;border-color:#2563eb;color:#1d4ed8}#auxPad .sr input{flex:1;min-width:0;height:28px}#auxPad .r.sr{flex-wrap:nowrap;gap:4px}#auxPad .sr .pm-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:4px}#auxPad .sr .pm-btn{width:30px;height:30px;min-width:0;padding:0;border-radius:50%;flex:none}#auxPad .sr .t{min-width:62px;flex:none;white-space:nowrap}#auxPad .sr .v{min-width:52px!important;width:52px;flex:none;text-align:right}#auxPad .sr button[data-a]{flex:none;min-width:0;padding:0 9px}#auxStem{padding-bottom:4px;display:flex;flex-direction:column;gap:7px}' +

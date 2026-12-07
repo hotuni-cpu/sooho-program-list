@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 04:29">
+  <meta name="sooho-upgrade" content="2026-12-08 04:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12816,14 +12816,17 @@ const GPV_BOOST = (() => {
       for (const sy of S.systems) { if (y < sy.y || y > sy.y + sy.h) continue; for (const b of sy.barBounds) if (x >= b.x && x <= b.x + b.w) return b.index; } return -1; } catch (er) { return -1; } }
   function pinClick(e) { if (!PIN.on || !PIN.au) return; const st = el.stage; if (!st || !st.contains(e.target)) return; const k = pinBarAt(e); if (k < 0) return;
     e.preventDefault(); e.stopPropagation(); const t = PIN.au.currentTime; if (!(t > 0.05) || PIN.au.paused) { toast('음원이 아직 나오지 않고 있어요. 소리가 들리면 그때 눌러 주세요.', 4000); return; } pinStop(true, true); pinPicked(k, t); }   // 음악은 끊지 않는다(둘째 true)
-  function pinStop(keepBar, keepAudio) { PIN.on = false; if (!keepAudio) { try { if (PIN.au) PIN.au.pause(); } catch (e) { /* 무시 */ } PIN.au = null; }
+  function pinStop(keepBar, keepAudio) { PIN.on = false; PIN.hold = false; if (!keepAudio) { try { if (PIN.au) PIN.au.pause(); } catch (e) { /* 무시 */ } PIN.au = null; }
     document.removeEventListener('click', pinClick, true); document.body.classList.remove('pin-on'); if (!keepBar) recBarHide(); }
   async function pinStart() {
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return;
-    try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ }
     pinStop(true); PIN.cur = null;
+    /* 단추를 누른 바로 그 순간부터 악보 재생(커서·악보 쪽 소리)을 막는다 (2026-12-08 수호: 「마지막 씽크의 악보 처음부터 노래가 나와, 음원 처음부터 나와야지」).
+       전에는 준비(첫 박 찾기·소리 풀기)가 끝난 뒤에야 막아서, 그 사이에 기다리던 「처음부터 들려 드려요」(직전 싱크의 악보 첫 마디부터)가 시작돼 버렸다 */
+    const hold = () => { try { if (S.pendingSeek) S.pendingSeek.play = false; if (MET.counting) metCancelCount(); if (S.playing) togglePlay(); if (S.api && S.api.playerState === 1) S.api.pause(); } catch (e) { /* 무시 */ } };
+    PIN.hold = true; hold(); clearInterval(PIN.guard); PIN.guard = setInterval(() => { if (!PIN.hold) { clearInterval(PIN.guard); return; } hold(); }, 150);
     /* 소리는 Web Audio 로 처음(0초)부터 튼다 — 전에는 <audio> 로 틀었는데 수호 기기에서 처음부터 나오지 않았다(「음원이 처음부터 나와야지 왜 중간부터 나와」). 소리 장치는 단추를 누른 그 순간에 만든다(브라우저가 막지 않게) */
-    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { toast('이 브라우저는 소리 틀기를 지원하지 않아요', 5000); return; } const ctx = new AC(); try { ctx.resume(); } catch (e) { /* 무시 */ }
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) { PIN.hold = false; toast('이 브라우저는 소리 틀기를 지원하지 않아요', 5000); return; } const ctx = new AC(); try { ctx.resume(); } catch (e) { /* 무시 */ }
     /* 첫 박은 음악을 틀기 전에 미리 찾아 둔다 — 찍은 뒤에 기다리지 않고 바로 이어 가게 */
     if (!(DBT.data && DBT.key === dbKey())) { AUX.busy = true; try { await dbGet(dbMono); } catch (e) { /* 무시 */ } finally { AUX.busy = false; busy(null); } }
     busy('음원을 처음부터 틀 준비를 하는 중…');
@@ -12834,10 +12837,7 @@ const GPV_BOOST = (() => {
         play() { this.start(); return Promise.resolve(); }, pause() { this.paused = true; try { if (this.src) this.src.stop(); } catch (e) { /* 무시 */ } this.src = null; try { ctx.close(); } catch (e) { /* 무시 */ } } };
       Object.defineProperty(au, 'currentTime', { get() { return au.paused ? 0 : Math.max(0, ctx.currentTime - au.t0 - (ctx.outputLatency || ctx.baseLatency || 0)); }, set(v) { if (v === 0) au.start(); } });
       au.start(); PIN.au = au; busy(null); }
-    catch (e) { busy(null); try { ctx.close(); } catch (e2) { /* 무시 */ } toast('음원을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
-    /* 찍는 동안에는 악보 재생(커서)이 절대 돌지 않게: 기다리던 「처음부터 연주」도 취소하고, 혹시 시작되면 바로 세운다 (2026-12-08 수호: 「커서 안 움직이고 음원 처음부터 나와야지, 내가 찍어 주는 부분이 음원의 현재 위치가 되는 거지」) */
-    try { if (S.pendingSeek) S.pendingSeek.play = false; if (S.playing) togglePlay(); } catch (e) { /* 무시 */ }
-    clearInterval(PIN.guard); PIN.guard = setInterval(() => { if (!PIN.on) { clearInterval(PIN.guard); return; } try { if (S.pendingSeek) S.pendingSeek.play = false; if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } }, 250);
+    catch (e) { busy(null); PIN.hold = false; try { ctx.close(); } catch (e2) { /* 무시 */ } toast('음원을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
     PIN.on = true; document.addEventListener('click', pinClick, true); document.body.classList.add('pin-on');
     if (!document.getElementById('pinCss')) { const st = document.createElement('style'); st.id = 'pinCss'; st.textContent = 'body.pin-on #recBar [data-rb="next"],body.pin-on #recBar [data-rb="ok"],body.pin-on #recBar [data-rb="pin"],body.pin-on #recBar [data-rb="fine"]{display:none}body.pin-on #clip{cursor:crosshair}body.pin-on #clip::after{content:"";position:absolute;inset:0;background:rgb(255 214 0 / 30%);mix-blend-mode:multiply;pointer-events:none;z-index:3}'; document.head.appendChild(st); }
     recBarShow('📍 수동으로 현재위치 찍어주기 — 음원을 처음부터 틀고 있어요. 지금 들리는 곳의 마디를 악보에서 눌러 주세요. (쪽은 넘겨도 돼요)', true);

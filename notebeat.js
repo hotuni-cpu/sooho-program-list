@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.0';
+  var VERSION = '1.3.1';
   function toFrame(src) {
     if (src && src.data && src.w) return src;
     if (src && src.getContext) { var im = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height); return { w: src.width, h: src.height, data: im.data }; }
@@ -107,15 +107,29 @@
     /* 줄 머리(음자리표 · 조표 · 박자표)는 음표가 아니다: 줄 맨 앞의 큰 덩어리(음자리표)에서 시작해, 바짝 붙어 이어지는 임시표 모양·박자표 숫자까지를 머리로 본다 */
     var headEnd = -1, keyEnd = -1;
     (function () {
-      var x0h = barX.length && barX[0] < G * 3 ? barX[0] : 0, clef = null;
+      /* 줄 머리를 찾는 시작점 = 보표 줄이 실제로 시작하는 곳. 전에는 그림 왼쪽 끝(0)이라, 쪽 여백이 있는 악보(PDF·기타프로식 그림)에서는
+         음자리표가 5칸보다 멀어 못 찾고 음자리표·조표 ♭ 을 음표로 셌다(자습 2026-12-07 (나): 줄마다 첫 마디 박 21~22.5) */
+      var lineX = function (yy) { yy = Math.round(yy); for (var xs = 0; xs < W * 0.3; xs++) { var ok2 = true; for (var q = 0; q < G * 3; q++) { var r3 = g[yy * W + xs + q], r4 = yy > 0 ? g[(yy - 1) * W + xs + q] : 255, r5 = yy + 1 < H ? g[(yy + 1) * W + xs + q] : 255; if (Math.min(r3, r4, r5) >= T) { ok2 = false; xs += q; break; } } if (ok2) return xs; } return 0; };
+      var lx = st.lines.map(function (ln) { return lineX(ln.y); }).sort(function (a, b) { return a - b; })[st.lines.length >> 1] || 0;
+      var x0h = barX.length && barX[0] < G * 3 ? barX[0] : (lx > G * 3 ? lx : 0), clef = null;
       comps.forEach(function (c, n) {
         var w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1; if (c.x0 >= x0h + G * 5 || c.y1 <= top || c.y0 >= bot || w > G * 3.6 || h > G * 8.5) return;
         var big = w >= G * 1.9 && h >= G * 4.5, bass = w >= G * 1.25 && h >= G * 2.5 && h <= G * 3.7 && c.n / (w * h) < 0.55 && c.y0 > top - G * 0.6 && c.y1 < bot + G * 0.6;
-        if (bass) { var st3 = 0, xx, yy, r2; for (xx = c.x0; xx <= c.x1; xx++) { r2 = 0; for (yy = c.y0; yy <= c.y1; yy++) { if (lab[yy * W + xx] === n + 1) { r2++; if (r2 > st3) st3 = r2; } else r2 = 0; } } if (st3 >= G * 2.6) bass = false; }
+        if (bass) { var st3 = 0, xx, yy, r2; for (xx = c.x0; xx <= c.x1; xx++) { r2 = 0; for (yy = c.y0; yy <= c.y1; yy++) { if (lab[yy * W + xx] === n + 1) { r2++; if (r2 > st3) st3 = r2; } else r2 = 0; } } if (st3 >= G * 2.6 && st3 >= h * 0.9) bass = false; }   // 기둥 달린 음표는 세로획이 덩어리 높이와 거의 같음. 낮은음자리표 몸통은 2.65칸이어도 높이의 0.8 쯤(자습 2026-12-07)
         /* 캡처 자리의 왼쪽 끝에 걸려 잘린 음자리표 */
         var cut = c.x0 <= x0h + 2 && h >= G * 1.3 && w >= G * 0.6 && c.y0 > top - G * 0.8 && c.y1 < bot + G * 0.8;
         if ((big || bass || cut) && (!clef || c.x0 < clef.x0)) clef = c;
       });
+      /* 줄 지우기로 낮은음자리표가 두세 조각으로 갈라진 때: 줄 시작 바로 뒤의 붙어 있는 조각을 합쳐 한 번 더 본다 (자습 2026-12-07) */
+      if (!clef) {
+        var pcs = comps.filter(function (c) { var w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1; return c.x0 >= x0h - 2 && c.x0 < x0h + G * 3 && c.y0 > top - G * 0.6 && c.y1 < bot + G * 0.6 && h >= G * 0.8 && w <= G * 2; }).sort(function (a, b) { return a.x0 - b.x0; });
+        if (pcs.length >= 2) {
+          var u = { x0: pcs[0].x0, x1: pcs[0].x1, y0: pcs[0].y0, y1: pcs[0].y1, n: pcs[0].n }, np = 1;
+          for (var pi = 1; pi < pcs.length && pcs[pi].x0 <= u.x1 + G * 0.35; pi++) { var pc = pcs[pi]; u.x1 = Math.max(u.x1, pc.x1); u.y0 = Math.min(u.y0, pc.y0); u.y1 = Math.max(u.y1, pc.y1); u.n += pc.n; np++; }
+          var uw = u.x1 - u.x0 + 1, uh = u.y1 - u.y0 + 1;
+          if (np >= 2 && uw >= G * 1.25 && uw <= G * 3 && uh >= G * 2.5 && uh <= G * 3.7 && u.n / (uw * uh) < 0.55) clef = u;
+        }
+      }
       if (!clef) return;
       headEnd = clef.x1;
       /* 음자리표의 다른 조각(같은 자리에서 시작해 더 오른쪽까지 가는 덩어리) */
@@ -130,8 +144,11 @@
           else if (w <= G * 1.4 && h >= G * 1.9 && h <= G * 3.4) {                                  // 임시표: 곧고 가는 세로획이 있음
             var st2 = 0, xx, yy, r2; for (xx = c.x0; xx <= c.x1; xx++) { r2 = 0; for (yy = c.y0; yy <= c.y1; yy++) { if (lab[yy * W + xx] === n + 1) { r2++; if (r2 > st2) st2 = r2; } else r2 = 0; } }
             ok = st2 >= G * 1.7 && c.n / (w * h) < 0.62;
+            /* 줄 지우기로 ♭ 이 세로획과 둥근 배로 갈라진 때: 가는 세로획 바로 오른쪽 아래에 배 조각이 붙어 있으면 ♭ 하나 (자습 2026-12-07) */
+            if (!ok && w <= G * 0.45) comps.forEach(function (o) { var ow = o.x1 - o.x0 + 1, oh = o.y1 - o.y0 + 1; if (o !== c && o.x0 >= c.x1 - 1 && o.x0 <= c.x1 + G * 0.4 && Math.abs(o.y1 - c.y1) <= G * 0.4 && oh >= G * 0.8 && oh <= G * 1.6 && ow <= G * 0.9) { ok = true; if (o.x1 > headEnd) headEnd = o.x1; } });
           }
-          if (!ok && w >= G * 0.8 && w <= G * 2.1 && h >= G * 3.6 && h <= G * 4.5 && Math.abs(c.y0 - top) < G * 0.5 && Math.abs(c.y1 - bot) < G * 0.6) {   // 위아래 숫자가 붙어 한 덩어리가 된 박자표
+          var vrun = function () { var st4 = 0, xx, yy, r4; for (xx = c.x0; xx <= c.x1; xx++) { r4 = 0; for (yy = c.y0; yy <= c.y1; yy++) { if (lab[yy * W + xx] === n + 1) { r4++; if (r4 > st4) st4 = r4; } else r4 = 0; } } return st4; };
+          if (!ok && w >= G * 0.8 && w <= G * 2.1 && h >= G * 3.6 && h <= G * 4.5 && Math.abs(c.y0 - top) < G * 0.5 && Math.abs(c.y1 - bot) < G * 0.6 && vrun() < h * 0.75) {   // 위아래 숫자가 붙어 한 덩어리가 된 박자표 (기둥이 위로 선 음표는 세로획이 덩어리 높이만큼 길어서 뺌, 자습 2026-12-07)
             if (keyEnd < 0) keyEnd = headEnd; headEnd = c.x1; again = true; firstKey = false; return;
           }
           if (!ok && w >= G * 0.8 && w <= G * 1.9 && h >= G * 1.6 && h <= G * 2.3) {                 // 박자표 숫자: 보표 위 절반 또는 아래 절반을 꼭 채움
@@ -142,13 +159,14 @@
         });
       }
       /* 박자표가 조금 떨어져 있어도(조표의 ♭ 이 줄 지우기로 조각나 이어 찾기가 끊긴 경우) 줄 맨 앞 12칸 안에서 따로 찾는다: 그 앞까지가 음자리표·조표 */
-      if (keyEnd < 0) comps.forEach(function (c) {
+      if (keyEnd < 0) comps.forEach(function (c, n) {
         var w = c.x1 - c.x0 + 1, h = c.y1 - c.y0 + 1; if (c.x0 <= headEnd || c.x0 > x0h + G * 12 || keyEnd >= 0) return;
         var fused = w >= G * 0.8 && w <= G * 2.1 && h >= G * 3.6 && h <= G * 4.5 && Math.abs(c.y0 - top) < G * 0.5 && Math.abs(c.y1 - bot) < G * 0.6;
+        if (fused) { var st5 = 0, xx, yy, r5; for (xx = c.x0; xx <= c.x1; xx++) { r5 = 0; for (yy = c.y0; yy <= c.y1; yy++) { if (lab[yy * W + xx] === n + 1) { r5++; if (r5 > st5) st5 = r5; } else r5 = 0; } } if (st5 >= h * 0.75) fused = false; }   // 기둥 선 음표는 박자표가 아님
         if (fused && c.n / (w * h) > 0.3) { keyEnd = c.x0 - 3; headEnd = c.x1; }
       });
       /* 조표(♭ ♯)는 줄을 지우면 조각나서 위 방법으로 못 잇는 때가 있다 → 세로줄 잉크로 한 번 더: 음자리표 뒤에 바짝 이어지는 좁은 잉크 덩어리들(긴 기둥이 없고 폭 2.2칸 이하)을 머리에 넣는다 */
-      if (keyEnd < 0) {
+      if (keyEnd < 0 && firstKey) {   // 임시표를 하나라도 이미 이었으면 하지 않음 — 붙임줄을 타고 첫 음표까지 머리로 먹는 일(자습 2026-12-07)
         var colHas = function (xx) { for (var yy = Math.max(ya, Math.round(top - G * 1.2)); yy <= Math.min(yb, Math.round(bot + G * 1.2)); yy++) if (B[yy * W + xx]) return true; return false; };
         var tallAt = function (xa2, xb2) { for (var xx = xa2; xx <= xb2; xx++) { var r = 0; for (var yy = ya; yy <= yb; yy++) { if (B[yy * W + xx]) { r++; if (r >= G * 3.1) return true; } else r = 0; } } return false; };
         var hx = headEnd, firstGap = true, guard = 0;

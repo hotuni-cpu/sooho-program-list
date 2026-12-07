@@ -1,6 +1,6 @@
 /* Score V3: independent raster recognition and local vector reconstruction. */
 (function(root){'use strict';
-const V='3.0.17', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+const V='3.0.18', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function gray(c){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=Math.round(.299*d[j]+.587*d[j+1]+.114*d[j+2]);return g;}
 function runs(a,join=0){let r=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){r.push([s,last]);s=i;}last=i;}if(s>=0)r.push([s,last]);return r;}
@@ -21,7 +21,9 @@ let peaks=runs(Array.from(count,v=>v>.27),0).map(([a,b])=>{let p=Math.max(...cou
 /* 빔은 줄이 아니다(자습 2026-12-03, 저장된 2단 베이스 악보): 타브 맨 아랫줄 0.85칸 아래 굵은 빔(굵기 6px·폭 33%)이 다섯째 줄로 붙어 「5줄 = 타브 아님」으로 줄 전체를 버렸다. 앞 줄들보다 1.8배 이상 굵고 덜 이어진(70% 미만) 가로 막대는 줄로 잇지 않는다 */
 const beamLike=(q,seq)=>{let th=Math.max(...seq.map(z=>z.b-z.a+1)),pm=Math.min(...seq.map(z=>z.p));return q.b-q.a+1>=Math.max(3,th*1.8)&&q.p<pm*.7;};
 function seqs(peaks,ok){let cand=[];for(let i=0;i<peaks.length;i++)for(let j=i+1;j<peaks.length;j++){let d=peaks[j].y-peaks[i].y;if(d<5||d>Math.min(100,h/2)||!ok(d))continue;let seq=[peaks[i],peaks[j]];for(let n=2;n<6;n++){let last=seq[seq.length-1].y,target=last+(last-seq[0].y)/(seq.length-1), p=peaks.find(q=>Math.abs(q.y-target)<=Math.max(1.6,d*.16)&&q.y>seq[seq.length-1].y&&!beamLike(q,seq));if(!p)break;seq.push(p);}if(seq.length>=4)cand.push({lines:seq,gap:med(seq.slice(1).map((q,k)=>q.y-seq[k].y)),score:seq.length+seq.reduce((s,q)=>s+q.p,0)/3});}return cand.sort((a,b)=>b.score-a.score);}
-let out=[];const colsOf=s=>{let xs=[];for(let x=0;x<w;x++){let n=0;for(let l of s.lines)if(g[Math.round(l.y)*w+x]<205)n++;if(n>=Math.ceil(s.lines.length*.65))xs.push(x);}return xs;};seqs(peaks,()=>true).forEach(s=>{let top=s.lines[0].y,bot=s.lines[s.lines.length-1].y;if(out.some(q=>top<=q.bot&&bot>=q.top))return;let xs=colsOf(s);if(xs.length<w*.25)return;out.push(mk(s,top,bot,xs[0],xs[xs.length-1]));});
+let out=[];const colsOf=s=>{let xs=[];for(let x=0;x<w;x++){let n=0;for(let l of s.lines)if(g[Math.round(l.y)*w+x]<205)n++;if(n>=Math.ceil(s.lines.length*.65))xs.push(x);}return xs;};/* 섞인 줄(2026-12-07 자습 (가), gpbench 「오선보+타브 (조표·여백)」): 오선보 줄과 타브 줄을 하나씩 건너 고른 성긴 6줄(간격 47~60)이 줄이 많다고 점수가 높아 진짜 4줄 타브(간격 17)를 밀어내 그림 전체를 못 읽었다.
+   간격이 0.7배 아래로 촘촘한 다른 후보와 줄을 같이 쓰는 성긴 후보는 진짜 보표가 아니다 */
+let C0=seqs(peaks,()=>true);C0.filter(s=>!C0.some(t=>t.gap<s.gap*.7&&t.lines.some(l=>s.lines.includes(l)))).forEach(s=>{let top=s.lines[0].y,bot=s.lines[s.lines.length-1].y;if(out.some(q=>top<=q.bot&&bot>=q.top))return;let xs=colsOf(s);if(xs.length<w*.25)return;out.push(mk(s,top,bot,xs[0],xs[xs.length-1]));});
 /* 짧은 줄(2026-12-02 자습): 곡 끝 줄처럼 쪽 폭의 일부만 그은 줄은 행 전체 비율(27%)·길이(25%) 기준에 못 미쳐 통째로 빠졌다.
    이미 찾은 줄과 간격·줄 수가 같고, 줄 굵기만 한 얇은 행들이 고르게 서 있고, 그 줄들이 끊김 없이(숫자 자리 틈만 허용) 이어진 것만 더 넣는다. */
 if(out.length){let G0=med(out.map(s=>s.gap)),nl=out.map(s=>s.lines.length),thin=Math.max(2,Math.round(G0*.25));let p2=runs(Array.from(count,v=>v>.04),0).filter(([a,b])=>b-a<=thin).map(([a,b])=>({y:(a+b)/2,a,b,p:Math.max(...count.slice(a,b+1))}));

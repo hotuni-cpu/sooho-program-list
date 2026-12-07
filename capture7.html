@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-08 01:13">
+<meta name="sooho-upgrade" content="2026-12-08 01:15">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -250,6 +250,9 @@ var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','
 function saveOpts(){ saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 loadOpts();
+/* Claude 가 적극적으로 돕게 (2026-12-08 수호: 「프로그램에도 클로드 ai가 도와 줄 수 있잖아, 왜 적극적으로 돕지 않는 거지?」):
+   Claude 가 줄 그림을 직접 읽는 일(ai7ReadTab)은 「새로 그리기」를 골랐을 때만 돌았고 처음 값은 「캡처한 그림으로」였다 → Claude 를 쓸 수 있는 곳(Claude 버전)에서는 「새로 그리기」를 처음 값으로. 한 번만 바꾸고, 그 뒤에 직접 고른 값은 그대로 둔다 */
+try{ var H0 = window.AIHelp; if(H0 && H0.init && !localStorage.getItem('cap7.drawMig')) H0.init().then(function(){ try{ if(H0.state().claude){ localStorage.setItem('cap7.drawMig', '1'); if(radio('draw') !== 'new'){ setRadio('draw', 'new'); saveOpts(); } } }catch(e){} }).catch(function(){}); }catch(e){}
 setGo(true);
 
 /* ───── 파일 이름에서 제목·가수 ─────

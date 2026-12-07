@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-08 01:15">
+<meta name="sooho-upgrade" content="2026-12-08 01:24">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -791,7 +791,7 @@ async function drawNew(bytes, per){
     st.core.engine = 'html5'; st.core.fontDirectory = AT_FONT; st.core.useWorkers = false; st.core.enableLazyLoading = false;
     try{ st.player.playerMode = AT.PlayerMode ? AT.PlayerMode.Disabled : 0; st.player.enablePlayer = false; }catch(e){}
     try{ st.notation.elements.set(AT.NotationElement.GuitarTuning, false); st.notation.elements.set(AT.NotationElement.TrackNames, false); }catch(e){}
-    st.display.layoutMode = AT.LayoutMode.Page; st.display.barsPerRow = per; st.display.scale = 1.25 * SC; st.display.staveProfile = radio('staves') === '1' ? AT.StaveProfile.Tab : AT.StaveProfile.ScoreTab;
+    var rowList = Array.isArray(per) ? per : null; st.display.layoutMode = AT.LayoutMode.Page; if(rowList){ try{ st.display.systemsLayoutMode = AT.SystemsLayoutMode.UseModelLayout; }catch(e){ rowList = null; } } st.display.barsPerRow = rowList ? -1 : per; st.display.scale = 1.25 * SC; st.display.staveProfile = radio('staves') === '1' ? AT.StaveProfile.Tab : AT.StaveProfile.ScoreTab;
     try{ if(radio('staves') === '1' && AT.TabRhythmMode) st.notation.rhythmMode = AT.TabRhythmMode.ShowWithBars; }catch(e){}   // 1단(타브만)일 때는 타브에 박자 기둥을 그린다
     try{ st.display.resources.elementFonts.set(AT.NotationElement.EffectLyrics, AT.model.Font.fromJson((12 * lyScale()).toFixed(1) + 'px ' + lyFam())); }catch(e){}   // 가사 글꼴·크기
     try{ st.display.padding = [0, 0, 0, 0]; }catch(e){}
@@ -803,6 +803,7 @@ async function drawNew(bytes, per){
       /* 그리기 전에 손보기: 플랫 조표인데 음마다 ♯ 이 붙던 것(파일에 음이름이 샵으로 적혀 있음) → 조표대로, X(뮤트)에는 임시표 없음 */
       var score = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, st), NA = AT.model.NoteAccidentalMode;
       score.tracks.forEach(function(t){ t.staves.forEach(function(sv){ sv.bars.forEach(function(b){ b.voices.forEach(function(v){ v.beats.forEach(function(bt){ bt.notes.forEach(function(n){ n.accidentalMode = n.isDead ? NA.ForceNone : NA.Default; }); }); }); }); }); });
+      if(rowList){ try{ score.defaultSystemsLayout = 4; score.systemsLayout = rowList.slice(); score.tracks.forEach(function(t){ t.defaultSystemsLayout = 4; t.systemsLayout = rowList.slice(); }); }catch(e){} }
       api.renderScore(score, [0]);
     });
     /* alphaTab 이 줄마다 만든 조각 그림을 차례로 A4 쪽에 옮긴다 */
@@ -845,7 +846,9 @@ async function rebuild(allowRead, forceCap){
       var tab2 = Object.assign({}, base, { bars: base.bars.map(function(b){ return Object.assign({}, b, { beats: b.beats.map(function(bt){ var q = Object.assign({}, bt); if(o.solfa !== 'ai') delete q.solfa; if(o.lyric !== 'ai') delete q.lyric; return q; }) }); }) });
       var bytes = TabGP.writeGp(tab2, { tabber: '유튜브 악보 캡처 7', keepX: true });
       setSt('악보를 새로 그리는 중…', 90);
-      S.pages = await drawNew(bytes, +radio('bars') || 4); if(my !== rebuildN) return;
+      /* 「한 줄에: 캡처한 그대로」면 캡처한 줄마다의 마디 수 그대로 (2026-12-08 수호: 「캡쳐한 그대로 옵션인데 4마디로 이어붙였어」 — 'raw' 가 숫자가 아니라 4로 떨어졌었다) */
+      var perRow = +radio('bars') || 4; if(radio('bars') === 'raw'){ var sy = (base.systems || []).filter(function(n){ return n > 0; }); if(sy.length && sy.reduce(function(p, c){ return p + c; }, 0) === base.bars.length) perRow = sy; }
+      S.pages = await drawNew(bytes, perRow); if(my !== rebuildN) return;
       var bx = $('pages'); bx.innerHTML = ''; S.pages.forEach(function(c){ bx.appendChild(c); });
       $('readBox').hidden = true; $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = false; S.finished = true;
       setSt('다 됐어요 (새로 그림): ' + S.pages.length + '쪽 · ' + (ai7 ? 'Claude 가 ' + ai7.aiLines + '줄을 읽음' + (ai7.engineLines ? ', ' + ai7.engineLines + '줄은 엔진이 읽은 대로' : '') + (ai7.offBars ? ' · 박자가 안 맞는 마디 ' + ai7.offBars + '개(확인해 주세요)' : '') : 'Claude 를 쓰지 못해 엔진이 읽은 대로 · ' + (TabScan.summary ? TabScan.summary(rec.report) : '')), 100, true);

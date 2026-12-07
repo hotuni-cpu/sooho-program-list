@@ -1673,6 +1673,8 @@
       z.harm = (A.harmX || 0) >= 10 && (A.harmX || 0) > (A.harmH || 0) * 3;
       if (A.up > A.hit * 1.5 && A.up > 40) z.oct = 12; else if (A.down > A.hit * 1.5 && A.down > 40) z.oct = -12;
     } catch (e2) { /* 무시 */ }
+    /* Claude 의 지시(1번 뷰어가 프로그램 기록 engineRules/bass 를 읽어 기기에 적어 둔 것 — gpv.engineRules): 세기·확신도의 바닥값 (2026-12-07) */
+    try { const R = JSON.parse(localStorage.getItem('gpv.engineRules') || 'null'); if (R && (!R.stem || R.stem === stem)) { if (typeof R.lvMin === 'number') z.lvMin = z.lvMin.map(v => Math.max(v, R.lvMin)); if (typeof R.actMin === 'number') z.actMin = Math.max(z.actMin, R.actMin); if (!z.dt && typeof R.dt === 'number') z.dt = Math.max(-0.1, Math.min(0.1, R.dt)); z.rules = R.v || 1; } } catch (e3) { /* 무시 */ }
     return z;
   }
   /* 공부한 기준으로 거르기 (꼬리표를 단 음들) */

@@ -139,6 +139,11 @@
   - 돌리는 법: tests/engine-real-check.mjs (머리 없는 크롬 + alphaTab·tfjs 를 npm 에서 받아 길 돌림 + `window.__gpvBassTest` 로 베이스 소리 넣기 + `window.__gpvCal()` = 「이 곡에서 배우기」만 실행). 6~8분 걸린다.
   - 첫 결과(Kiss Me, 맞는 마디 16개): 악보 음 40개 중 36개 맞힘 · 지어낸 음 52개 · 방법별로 채워 본 정확도 16분 칸 65% / 8분 칸 77% (배음 접기는 이 곡에선 차이 없음).
 - 다음: 곡을 늘려(수호가 나눈 베이스 소리를 Downloads 에 내려 주면) 방법을 바꿀 때마다 이 숫자가 오르는지 본다. 숫자가 안 오르는 변경은 넣지 않는다.
+- **교재로 공부하는 길 (수호 결정 2026-12-07 밤)**: 수호가 공유 폴더에 올린 곡 = 완벽한 교재. 수호에게 파일을 따로 내려 달라고 하지 않는다. 음원은 Claude 가 받을 수 없으니(공유 서버 → Claude 는 글자로만 오가서 너무 큼) **견주기는 기기의 프로그램이, 판단은 Claude 가** 한다.
+  - 프로그램: teachTick(1분 한가하면, 열어 둔 교재 곡) → 기록 teach/<곡>, 기기 요약 gpv.teachSum → teachAggregate → engineRules/bass-auto, teachAskClaude(프로그램 안의 Claude) → engineRules/bass-ai, 주고받은 것 teachAI/.
+  - Claude(작업할 때): 먼저 teach/·teachAI/·fitCal/ 을 읽고, 고칠 지시는 engineRules/bass 에 적는다(같은 항목은 이것이 이김). 알고리즘을 바꿀 때는 tests/engine-real-check.mjs·engine-teach-check.mjs 로 실제 소리 숫자가 오르는지 확인.
+  - 첫 교재 숫자(Kiss Me 전체 32마디): 악보 음 131 · 맞힘 105 · 지어냄 200 · 칸 정확도 8분 52% — 이 숫자를 올리는 것이 다음 일(확신도 바닥, 옥타브 12 간격 43번).
+  - 아직: 공유 폴더의 다른 곡을 뒤에서 차례로 받아 공부하기, 2번·7번 프로그램 쪽의 공부.
 
 ## 개발 이력
 - 2026-12-07 [Claude] 뷰어: 80마디부터 마디 위에 음원의 마디 빠르기(♩=…)를 파란 글씨로 표시(barBpmDraw, gpv.barBpmFrom) — 수호가 싱크 확인용으로 요청.

@@ -1,0 +1,23 @@
+import {chromium} from '/opt/npm-tools/node_modules/playwright/index.mjs';
+import http from 'http';import fs from 'fs';import path from 'path';
+const root='/home/claude/work/p6';
+const srv=http.createServer((q,r)=>{const u=decodeURIComponent(q.url.split('?')[0]);const f=u.startsWith('/_w/')?'/home/claude/work/'+u.slice(4):path.join(root,u);fs.readFile(f,(e,d)=>{if(e){r.writeHead(404);r.end();return;}r.writeHead(200,{'content-type':f.endsWith('.html')?'text/html':f.endsWith('.js')?'text/javascript':f.endsWith('.json')?'application/json':'application/octet-stream'});r.end(d);});}).listen(8179);
+const b=await chromium.launch({channel:'chrome',args:['--autoplay-policy=no-user-gesture-required']});
+const p=await b.newPage({viewport:{width:1300,height:1000}});
+p.on('pageerror',e=>console.log('[err]',e.message.slice(0,300)));p.on('console',m=>{const t=m.text();if(/배우기|엔진|Error|교재/.test(t)&&!/404|TUNNEL/.test(t))console.log('[c]',t.slice(0,300));});
+await p.route('https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/**',r=>{const u=new URL(r.request().url());r.fulfill({path:'/home/claude/work/at184/node_modules/@coderline/alphatab/dist/'+u.pathname.split('/dist/')[1]});});
+await p.route('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js',r=>r.fulfill({path:'/home/claude/work/tfj/package/dist/tf.min.js'}));
+await p.addInitScript(()=>{try{localStorage.setItem('gpv.lite','0');}catch(e){}});
+await p.goto('http://localhost:8179/viewer.html');await p.waitForTimeout(2500);
+await (await p.$('#fileInput')).setInputFiles('/tmp/kiss.gp');await p.waitForTimeout(6000);
+await (await p.$('#auxInput')).setInputFiles('/home/claude/work/real/kissL.mp3');
+for(let i=0;i<90;i++){await p.waitForTimeout(2000);if(await p.evaluate(()=>{const A=window.__gpvAUX();return !!(A&&A.sync&&A.sync.pts);}))break;}
+await p.waitForTimeout(10000);
+console.log('싱크',JSON.stringify(await p.evaluate(()=>{const y=window.__gpvTest.aux().sync;return {off:y.off,bpm:y.bpm,grid:y.grid,meas:y.meas2}})));
+await p.evaluate(async()=>{const ab=await (await fetch('/_w/real/kiss-bass.wav')).arrayBuffer();const ctx=new OfflineAudioContext(1,1,44100);const buf=await ctx.decodeAudioData(ab);const mono=buf.getChannelData(0);window.__gpvBassTest=()=>({mono,sr:buf.sampleRate});});
+await p.evaluate(()=>{window.__gpvTeachIdle=1;window.__gpvTest.aux().sync.ok=true;});
+console.log('조건',JSON.stringify(await p.evaluate(()=>{const S=window.__gpv,A=window.__gpvTest.aux();return {score:!!S.score,mode:S.mode,pl:S.playing,sync:!!A.sync,ok:A.sync&&A.sync.ok,bt:!!window.__gpvBassTest}})));if(await p.evaluate(()=>window.__gpv.playing)){await p.keyboard.press('Space');await p.waitForTimeout(1500);}await p.evaluate(()=>{window.__gpvTeachIdle=1;});await p.waitForTimeout(3500);const t0=Date.now();await p.evaluate(()=>window.__gpvTeachTick());
+console.log('교재 공부',Math.round((Date.now()-t0)/1000)+'초',JSON.stringify(await p.evaluate(()=>{const k=Object.keys(localStorage).filter(x=>x.indexOf('gpv.teach1.')===0);return {done:k.length};})));
+console.log('요약',JSON.stringify(await p.evaluate(()=>localStorage.getItem('gpv.teachSum'))).slice(0,500));await b.close();srv.close();process.exit(0);const r=0;
+console.log('배우기(가까운 16마디)',JSON.stringify(r));
+await b.close();srv.close();

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 22:32">
+  <meta name="sooho-upgrade" content="2026-12-07 22:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12859,6 +12859,62 @@ const GPV_BOOST = (() => {
      → 채우기 직전에, 같은 곡의 이미 맞는 마디(초록이 아닌 마디)를 엔진으로 읽어 악보와 견준다: 맞은 음과 지어낸 음을 세기·확신도로 나눠 보고, 「맞은 음은 거의 지키면서(처음의 90% 이상) 지어낸 음을 가장 많이 버리는」 기준을 고른다(F1 이 가장 큰 자리).
         시각 치우침(dt)과, 이 곡이 8분음표 칸으로만 치는 곡인지(그러면 16분 칸에 흩어 적지 않는다), 음을 다음 음까지 이어 치는 곡인지(쉼표를 사이사이 넣지 않는다)도 같이 본다.
      기준과 센 값은 프로그램 기록(fitCal/)에 남긴다 */
+  /* 교재로 공부하기 (2026-12-07 수호: 「내가 프로그램 리스트에서 쓰는 모든 프로그램이 내가 올려주는 음원과 악보를 교재로 삼아야 해. 내가 공유 폴더에 올리면 그게 완벽하다는 말이야.
+     그런 데이터를 비교해서 클로드가 프로그램에 지시를 내려줘야 해」).
+     길: ① 교재 = 내가 공유 폴더에 올린 곡(gpv.shMine) 또는 「싱크 완료」한 곡 + 나눈 악기 소리. ② 프로그램이 한가할 때(3분) 그 곡의 악보(정답)와 엔진이 읽은 음을 곡 전체에서 고르게 32마디 견줘
+     센 값을 프로그램 기록 teach/<곡> 에 남긴다(곡마다 한 번, 엔진이 바뀌면 다시). 음원 자체는 Claude 가 받을 수 없어(너무 큼) 견주기는 기기가 하고, Claude 는 그 기록들을 모아 본다.
+     ③ Claude 가 지시를 engineRules/bass 에 적는다 → 프로그램이 시작할 때 읽어(TEACH.rules, 기기에도 기억 gpv.engineRules) 따른다. 2번 엔진 파일(mp3engine.js)도 같은 기억을 읽는다 */
+  const TEACH = { rules: null, busy: false };
+  try { TEACH.rules = JSON.parse(localStorage.getItem('gpv.engineRules') || 'null'); } catch (e) { TEACH.rules = null; }
+  /* 지시는 두 벌: engineRules/bass-auto = 프로그램이 교재 요약을 모아 스스로 셈한 값(세기·확신도 바닥, 시각 치우침, 배음 간격) · engineRules/bass = Claude 가 기록을 보고 손으로 적은 값(같은 항목은 이것이 이김) */
+  async function teachRulesLoad() { try { if (!(window.AIHelp && AIHelp.docGet)) return; const a = await AIHelp.docGet('engineRules/bass-auto'), i2 = await AIHelp.docGet('engineRules/bass-ai'), m = await AIHelp.docGet('engineRules/bass'); if (a || i2 || m) { const strip = o => { const z = Object.assign({}, o || {}); ['grid', 'mode'].forEach(k => { if (!z[k]) delete z[k]; }); return z; }; TEACH.rules = Object.assign({}, a || {}, strip(i2), strip(m)); localStorage.setItem('gpv.engineRules', JSON.stringify(TEACH.rules)); } } catch (e) { /* 무시 */ } }
+  setTimeout(teachRulesLoad, 7000);
+  /* 교재 요약(곡마다)을 모아 지시를 셈한다 — 곡이 2개 넘게 모였을 때. 맞은 음(h)·지어낸 음(x)의 분포를 합쳐, 맞은 음을 90% 넘게 지키면서 F1 이 1점 넘게 오르는 바닥값만 정한다 */
+  function teachAggregate() {
+    try { const all = JSON.parse(localStorage.getItem('gpv.teachSum') || '{}') || {}, L = Object.values(all).filter(o => o && o.stem === 'bass' && o.n >= 16); if (L.length < 2) return null;
+      const add = (k, n) => { const z = new Array(n).fill(0); L.forEach(o => (o[k] || []).forEach((v, i) => { z[i] += v || 0; })); return z; }, lh = add('lh', 16), lx = add('lx', 16), ah = add('ah', 20), ax = add('ax', 20);
+      const N = L.reduce((a, o) => a + o.n, 0), HIT = L.reduce((a, o) => a + o.hit, 0), f1 = (tp, fp) => { const pr = tp / Math.max(1, tp + fp), rc = tp / Math.max(1, N); return pr + rc > 0 ? 2 * pr * rc / (pr + rc) : 0; };
+      const cut = (h, x) => { let tp = h.reduce((a, b) => a + b, 0), fp = x.reduce((a, b) => a + b, 0), best = -1, bf = f1(tp, fp); const tp0 = tp; for (let i = 0; i < h.length - 1; i++) { tp -= h[i]; fp -= x[i]; if (tp < tp0 * 0.9) break; const f = f1(tp, fp); if (f > bf + 0.01) { bf = f; best = i; } } return best; };
+      const ci = cut(lh, lx), ca = cut(ah, ax), iv = new Map(); L.forEach(o => (o.iv || []).forEach(([h, c]) => iv.set(h, (iv.get(h) || 0) + c)));
+      const R = { v: Date.now(), who: '프로그램(교재 ' + L.length + '곡)', stem: 'bass', songs: L.length, notes: N, hitPct: Math.round(HIT / Math.max(1, N) * 100), dt: Math.round(L.reduce((a, o) => a + o.dt, 0) / Math.max(1, HIT) * 1000) / 1000, wH: Array.from(iv), pct: Math.round(L.reduce((a, o) => a + (o.pct || 0), 0) / L.length), files: L.map(o => o.file).slice(0, 30) };
+      if (ci >= 0) R.lvMin = -45 + (ci + 1) * 3; if (ca >= 0) R.actMin = (ca + 1) / 20;
+      try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('engineRules/bass-auto', JSON.parse(JSON.stringify(R))); } catch (e) { /* 무시 */ }
+      TEACH.rules = Object.assign({}, R, TEACH.manual || {}); setTimeout(teachRulesLoad, 4000); setTimeout(() => teachAskClaude(L, R), 1500); return R;
+    } catch (e) { console.warn('교재 모으기', e); return null; }
+  }
+  /* Claude 와 함께 (2026-12-07 수호: 「Claude 버전은 자동 학습 기능을 넣어줘. 사용자가 조작이 없는 시간에 Claude 를 사용할 수 있다. 인식엔진을 위한 트레이닝을 계속한다. Claude AI 와 함께 진행한다」).
+     교재 요약이 새로 생길 때마다(곡 2개부터) 곡별 센 값을 Claude 에게 보여 주고 「새 곡을 읽을 때의 지시」를 받아 engineRules/bass-ai 에 적는다. 받은 값은 안전한 범위로 자르고, 주고받은 것은 teachAI/ 에 남긴다.
+     Claude 버전에서만 된다(claude.ai 안). 한 번에 한 번, 하루 6번까지 */
+  async function teachAskClaude(L, R) {
+    try { if (!(window.AIHelp && AIHelp.askJson && shInClaude())) return; const day = new Date().toISOString().slice(0, 10); let cnt = {}; try { cnt = JSON.parse(localStorage.getItem('gpv.teachAsk') || '{}') || {}; } catch (e) { cnt = {}; } if ((cnt[day] || 0) >= 6 || TEACH.asking) return; TEACH.asking = true;
+      const rows = L.slice(-12).map(o => ({ 곡: o.file, 악보음: o.n, 맞힘: o.hit, 지어냄: o.extra, 방법별정확도: o.acc, 고른칸: o.grid === 2 ? '8분' : '16분', 고른방법: o.mode, '맞은음 세기분포(3dB 칸, -45dB 부터 16칸)': (o.lh || []).join(','), '지어낸음 세기분포': (o.lx || []).join(','), '맞은음 확신도분포(0.05 칸 20칸)': (o.ah || []).join(','), '지어낸음 확신도분포': (o.ax || []).join(','), '엔진음-악보음 간격(반음:번)': (o.iv || []).map(x => x[0] + ':' + x[1]).join(' ') }));
+      const prompt = '너는 베이스 기타 악보 인식 프로그램의 조율 담당이다. 듣기 엔진(basic-pitch)이 나눈 베이스 소리에서 읽은 음을 정답 악보와 곡마다 견준 통계가 아래에 있다. 이 통계만 근거로, 정답 악보가 없는 새 곡을 읽을 때 쓸 기본 지시를 JSON 하나로만 답해라.\n'
+        + '형식: {"grid":0|1|2,"mode":""|"max"|"fold","lvMin":숫자|null,"actMin":숫자|null,"note":"한국어 두세 문장: 무엇을 근거로 그렇게 정했는지, 다음에 무엇을 더 재 보면 좋을지"}\n'
+        + '뜻: grid 1=16분음표 칸, 2=8분음표 칸, 0=곡마다 자동. mode max=칸마다 가장 센 음, fold=배음을 밑음으로 접기, 빈 글=자동. lvMin=이보다 약한 음은 버림(dB, -45~-9, 맞은 음을 10% 넘게 잃으면 안 됨), actMin=확신도 바닥(0~0.5). 근거가 약하면 0·빈 글·null 로 둬라.\n'
+        + '프로그램이 스스로 셈한 값: ' + JSON.stringify({ lvMin: R.lvMin, actMin: R.actMin, dt: R.dt, 곡수: R.songs, 평균정확도: R.pct }) + '\n곡별 통계: ' + JSON.stringify(rows);
+      const a = await AIHelp.askJson(prompt); cnt[day] = (cnt[day] || 0) + 1; try { localStorage.setItem('gpv.teachAsk', JSON.stringify(cnt)); } catch (e) { /* 무시 */ }
+      if (a && typeof a === 'object') { const out = { v: Date.now(), who: 'Claude(프로그램 안)', stem: 'bass', songs: L.length, note: String(a.note || '').slice(0, 600) };
+        if (a.grid === 1 || a.grid === 2) out.grid = a.grid; if (a.mode === 'max' || a.mode === 'fold') out.mode = a.mode;
+        if (typeof a.lvMin === 'number' && isFinite(a.lvMin)) out.lvMin = clamp(Math.round(a.lvMin), -45, -9); if (typeof a.actMin === 'number' && isFinite(a.actMin)) out.actMin = clamp(Math.round(a.actMin * 20) / 20, 0, 0.5);
+        try { await AIHelp.docSet('engineRules/bass-ai', JSON.parse(JSON.stringify(out))); await AIHelp.docSet('teachAI/' + Date.now(), JSON.parse(JSON.stringify({ t: Date.now(), asked: rows, auto: R, answer: a, saved: out }))); } catch (e) { /* 무시 */ }
+        teachRulesLoad(); }
+    } catch (e) { console.warn('Claude 와 함께 공부', e); } finally { TEACH.asking = false; }
+  }
+  async function teachTick() {
+    try {
+      if (TEACH.busy || LEARN.busy || !S.score || S.mode === 'doc' || S.playing || NE.on || !AUX.sync || Date.now() - LEARN.last < (window.__gpvTeachIdle || 60000)) return;   // 프로그램이 켜져 있고 1분 동안 손대지 않으면 공부 (2026-12-07 수호: 「프로그램이 켜져 있는 동안에는 계속 인식 알고리즘 단련을 해야 해」)
+      if (!(window.__gpvBassTest || (STEM() && AUX.stem && AUX.stem.key))) return;
+      let mine = false; try { mine = !!shMineAll()[songKey(S.fileName)]; } catch (e) { mine = false; }
+      const book = mine ? 'shared' : (AUX.sync.ok ? 'syncok' : ''); if (!book) return;
+      const key = 'gpv.teach1.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '') + '|' + (stemForTrack() || 'bass')); if (localStorage.getItem(key)) return;
+      TEACH.busy = true;
+      const M = await fitMono(); if (!M) return; if (!window.Mp3Listen) await loadJs('mp3engine.js?v=4'); if (!window.Mp3Listen) return;
+      const F = await fitFeat(M.mono, M.sr);
+      await fitEngineFill(F, M, { green: [], teach: book }, 0, [], { bars: [0], dry: new Map() });
+      if (FIT.cal && FIT.cal.ok && !FIT.cal.stopped) localStorage.setItem(key, String(Date.now()));
+    } catch (e) { console.warn('교재로 공부', e); } finally { TEACH.busy = false; }
+  }
+  setInterval(teachTick, 60000); window.__gpvTeachTick = () => teachTick();
   /* 칸마다 음 고르기. mode 'max' = 그 칸에서 가장 센 음(예전). mode 'fold' = 배음 접기:
      기기 기록(fitCal, Don't Look Back In Anger)으로 알아낸 것 — 맞는 마디 16개에서 악보 음 130개에 엔진이 지어낸 음이 130개, 그것도 맞은 음과 세기·확신도가 똑같았다(기준으로 못 거름).
      추천 악보를 보니 F1(4번 줄 1프렛) 자리에 F2·C3 가 적혀 있었다 = 베이스 음의 배음(한 옥타브 위, 옥타브+5도 위)을 음으로 읽은 것. 낮은 밑음은 엔진이 약하게 듣는다.
@@ -12886,13 +12942,15 @@ const GPV_BOOST = (() => {
       const gs = new Set(G.green), BN = auxBarNotes(S.score), byBar = new Map(); BN.notes.forEach(x => { if (!byBar.has(x[0])) byBar.set(x[0], []); byBar.get(x[0]).push(x); });
       const known = []; for (let bi = F.kMin; bi < F.kMin + F.m && bi < S.score.masterBars.length; bi++) if (!gs.has(bi) && !F.empty[bi] && byBar.has(bi)) known.push(bi);
       if (known.length < 4) return cal;
-      const near = bi => Math.min.apply(null, G.green.map(g => Math.abs(g - bi))); const use = known.slice().sort((x, y) => near(x) - near(y)).slice(0, 16).sort((x, y) => x - y);
+      const near = bi => Math.min.apply(null, G.green.map(g => Math.abs(g - bi)));
+      const use = G.teach ? known.filter((bi, k) => Math.floor(k * 32 / known.length) !== Math.floor((k - 1) * 32 / known.length) || k === 0).slice(0, 32) : known.slice().sort((x, y) => near(x) - near(y)).slice(0, 16).sort((x, y) => x - y);   // 교재로 공부할 때는 곡 전체에서 고르게 32마디
       const groups = []; use.forEach(bi => { const L = groups[groups.length - 1]; if (L && bi === L[L.length - 1] + 1 && L.length < 8) L.push(bi); else groups.push([bi]); });
       if (!FIT.lv || FIT.lvOf !== M.mono) { FIT.lv = ML.levels(M.mono, M.sr); FIT.lvOf = M.mono; }
       const P = new Map(); { let pn = 0; known.forEach(bi => byBar.get(bi).forEach(x => { P.set(x[2], (P.get(x[2]) || 0) + 1); pn++; })); P.forEach((v, k) => P.set(k, v / Math.max(1, pn))); }
       const HS = [0, 12, 19, 24, 28], hc = new Map(HS.map(h => [h, 0])), perBar = new Map();
       const H = [], X = []; let nScore = 0, miss = 0, dtSum = 0, on8 = 0, onAll = 0, gapQ = 0, durQ = 0;
       for (const g of groups) {
+        if (G.teach && (S.playing || NE.on || Date.now() - LEARN.last < 3000)) { cal.stopped = true; return cal; }   // 공부 중에 쓰기 시작하면 그만둔다(다음에 다시)
         const tA = Math.max(0, F.t0 + g[0] * F.Lb - 0.3), tB = F.t0 + (g[g.length - 1] + 1) * F.Lb + 0.3, a = Math.floor(tA * M.sr), b = Math.min(M.mono.length, Math.ceil(tB * M.sr)); if (b - a < M.sr * 0.5) continue;
         const ev = ML.tag(await ML.notes(M.mono.subarray(a, b), M.sr, { minPitch: Math.max(21, lo - 12), maxPitch: Math.min(108, hi + 12) }), FIT.lv, tA).map(e => ({ s: e.start + tA, e: e.end + tA, p: e.pitch, a: e.amplitude || 0, lv: e.lv, u: false }))
           .filter(e => e.s >= F.t0 + g[0] * F.Lb - 0.05 && e.s < F.t0 + (g[g.length - 1] + 1) * F.Lb - 0.05);
@@ -12923,18 +12981,23 @@ const GPV_BOOST = (() => {
           return { grid: GR0, mode, pct: Math.round(ok / Math.max(1, all) * 100) }; });
         let pick = acc[0]; acc.forEach(r => { if (r.pct > pick.pct) pick = r; });
         cal.grid = pick.grid; cal.mode = pick.mode; cal.acc = acc.map(r => (r.grid === 2 ? '8분' : '16분') + (r.mode === 'fold' ? '+배음접기' : '') + ' ' + r.pct + '%').join(' · '); cal.pct = pick.pct;
+        /* Claude 의 지시(프로그램 기록 engineRules/bass — 교재 기록 teach/ 들을 견줘 보고 적어 둠): 칸·방법을 못 박거나, 세기·확신도의 바닥을 올린다 */
+        { const R = TEACH.rules; if (R) { cal.auto = { grid: cal.grid, mode: cal.mode }; if (R.grid === 1 || R.grid === 2) cal.grid = R.grid; if (R.mode === 'max' || R.mode === 'fold') cal.mode = R.mode; if (typeof R.lvMin === 'number') cal.lv = Math.max(cal.lv, R.lvMin); if (typeof R.actMin === 'number') cal.act = Math.max(cal.act, R.actMin); cal.rules = R.v || 1; } }
         cal.stat = { bars: use.length, score: nScore, hit: H.length, miss, extra: X.length, f0: Math.round(f1(H.length, X.length) * 100), f1: Math.round(best.f * 100), keep: best.tp, drop: X.length - best.fp, on8: Math.round(on8 / Math.max(1, onAll) * 100), rest: Math.round(gapQ / Math.max(0.001, durQ + gapQ) * 100) };
       }
+      if (G.teach && cal.ok) { try { const h16 = arr => { const h = new Array(16).fill(0); arr.forEach(e => h[ML.lvBin(e.lv)]++); return h; }, h20 = arr => { const h = new Array(20).fill(0); arr.forEach(e => h[Math.max(0, Math.min(19, Math.floor(e.a * 20)))]++); return h; };
+          const all = JSON.parse(localStorage.getItem('gpv.teachSum') || '{}') || {}; all[recHash(songKey(S.fileName) + '|' + (stemForTrack() || 'bass'))] = { t: Date.now(), file: S.fileName, stem: stemForTrack() || 'bass', n: nScore, hit: H.length, extra: X.length, dt: dtSum, lh: h16(H), lx: h16(X), ah: h20(H), ax: h20(X), iv: Array.from(hc), acc: cal.acc, pct: cal.pct, grid: cal.auto ? cal.auto.grid : cal.grid, mode: cal.auto ? cal.auto.mode : cal.mode };
+          localStorage.setItem('gpv.teachSum', JSON.stringify(all)); teachAggregate(); } catch (e) { console.warn('교재 요약', e); } }
       try { if (window.AIHelp && AIHelp.docSet) { const hist = arr => { const h = new Array(16).fill(0); arr.forEach(e => h[ML.lvBin(e.lv)]++); return h.join(','); }, ah = arr => { const h = new Array(20).fill(0); arr.forEach(e => h[Math.max(0, Math.min(19, Math.floor(e.a * 20)))]++); return h.join(','); };
         const c2 = Object.assign({}, cal); delete c2.PR;
-        AIHelp.docSet('fitCal/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName, audio: AUX.name || '', cal: c2, intervals: Array.from(hc).map(x => x[0] + ':' + x[1]).join(' '), pitches: Array.from(P).sort((x, y) => y[1] - x[1]).slice(0, 12).map(x => x[0] + ':' + Math.round(x[1] * 100)).join(' '), lvHit: hist(H), lvExtra: hist(X), actHit: ah(H), actExtra: ah(X), lvRef: Math.round(FIT.lv.ref * 10) / 10 }))); } } catch (e) { /* 무시 */ }
+        AIHelp.docSet((G.teach ? 'teach/' : 'fitCal/') + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName, audio: AUX.name || '', book: G.teach || '', stem: stemForTrack() || 'bass', ver: (ML.VERSION || ''), cal: c2, intervals: Array.from(hc).map(x => x[0] + ':' + x[1]).join(' '), pitches: Array.from(P).sort((x, y) => y[1] - x[1]).slice(0, 12).map(x => x[0] + ':' + Math.round(x[1] * 100)).join(' '), lvHit: hist(H), lvExtra: hist(X), actHit: ah(H), actExtra: ah(X), lvRef: Math.round(FIT.lv.ref * 10) / 10 }))); } } catch (e) { /* 무시 */ }
     } catch (e) { console.warn('이 곡에서 배우기', e); cal.note = String((e && e.message) || e); }
     return cal;
   }
   async function fitEngineFill(F, M, G, grp, log, opt) {   // opt.bars: 읽을 마디를 직접 줌 · opt.dry(Map): 악보는 안 바꾸고 마디마다의 추천(rec)만 담는다
     const bars = opt && opt.bars ? opt.bars.slice().sort((x, y) => x - y) : G.green.filter(bi => { const a = bi - F.kMin; return a >= 0 && a < F.m && (F.empty[bi] || (G.src && G.src[bi] === -2)) && !(F.AE[a] < F.medE * 0.03); }).sort((x, y) => x - y);   // 전에 2번 엔진이 그린 초록 마디(src -2)는 새 기준으로 다시 읽는다
     if (!bars.length) return 0;
-    if (!window.Mp3Listen) await loadJs('mp3engine.js?v=3');
+    if (!window.Mp3Listen) await loadJs('mp3engine.js?v=4');
     if (!window.Mp3Listen) throw new Error('2번 엔진을 불러오지 못했어요');
     const st = neStaffOf(S.score), NS = (st.tuning && st.tuning.length) || 4, openP = new Map();
     st.bars.forEach(b => b.voices.forEach(vv => vv.beats.forEach(bt => (bt.notes || []).forEach(n => { if (!n.isDead && n.realValue > 0 && n.fret >= 0 && !openP.has(n.string)) openP.set(n.string, n.realValue - n.fret); }))));
@@ -13217,7 +13280,7 @@ const GPV_BOOST = (() => {
     if (SUG.pvOn && !SUG.busy && !S.playing && !S.pendingSeek && performance.now() - (SUG.pvT || 0) > 2500) { sugModelSet(false); sugMark();
       if (S.sound === 'mix') { SUG.syn = SUG.syn || {}; const k = synthKeyNow(); if (S.synthL && S.synthKey === k) SUG.syn.sug = { L: S.synthL, R: S.synthR, k }; const c = SUG.syn.orig; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; } else S.synthKey = ''; SUG.sndMode = 'orig'; scheduleMix(0); }
       else if (S.sound === 'midi') { SUG.sndMode = 'orig'; try { reloadMidiKeepPosition(); } catch (e) { /* 무시 */ } } } } catch (e) { /* 무시 */ } }, 700);
-  window.__gpvCal = async () => { const M = await fitMono(), F = await fitFeat(M.mono, M.sr); if (!window.Mp3Listen) await loadJs('mp3engine.js?v=3'); await fitEngineFill(F, M, { green: [] }, 0, [], { bars: [0], dry: new Map() }); const c = Object.assign({}, FIT.cal); delete c.PR; return c; };   // 시험용: 지금 곡·나눈 소리로 「이 곡에서 배우기」만 돌려 본다
+  window.__gpvCal = async () => { const M = await fitMono(), F = await fitFeat(M.mono, M.sr); if (!window.Mp3Listen) await loadJs('mp3engine.js?v=4'); await fitEngineFill(F, M, { green: [] }, 0, [], { bars: [0], dry: new Map() }); const c = Object.assign({}, FIT.cal); delete c.PR; return c; };   // 시험용: 지금 곡·나눈 소리로 「이 곡에서 배우기」만 돌려 본다
   try { window.__gpvSug = (bi, from) => { SUG.recs.set(bi, { rec: neBarRecOf(S.score, from), n: 0 }); SUG.file = S.fileName; }; window.__gpvSugShow = () => sugRerender(); } catch (e) { /* 무시 */ }
   /* 지금 어느 악보로 연주하는지: 추천으로 연주 중이면 파란 칸에 굵은 테두리와 「▶ 이 악보로 연주 중」, 그리고 빨간 줄이 파란 칸 안에서 흐른다 */
   function sugMark() { try { document.querySelectorAll('#sugOv > div').forEach(d => { d.style.boxShadow = SUG.pvOn ? '0 0 0 3px #0d47a1' : ''; const t = d.querySelector('span'); if (t && t.dataset.t) t.textContent = (SUG.pvOn ? '▶ 연주 중 · ' : '') + t.dataset.t; }); } catch (e) { /* 무시 */ } }
@@ -13291,7 +13354,7 @@ const GPV_BOOST = (() => {
   async function sugBuild(F, M, bad) {
     SUG.recs.clear(); SUG.file = ''; SUG.note = '';
     const bars = bad.filter(b => !/조용|음원이 없는/.test(b.why)).map(b => b.j).slice(0, 24); if (!bars.length) return 0;
-    if (!window.Mp3Listen) await loadJs('mp3engine.js?v=3');
+    if (!window.Mp3Listen) await loadJs('mp3engine.js?v=4');
     if (!window.Mp3Listen) throw new Error('2번 엔진을 불러오지 못했어요');
     const dry = new Map(), log = [];
     await fitEngineFill(F, M, { green: bad.map(b => b.j) }, 0, log, { bars, dry });
@@ -13362,7 +13425,7 @@ const GPV_BOOST = (() => {
     LEARN.busy = true; const file = S.fileName, score = S.score;
     try {
       const M = await fitMono(); if (!M) return;
-      if (!window.Mp3Listen) await loadJs('mp3engine.js?v=3');
+      if (!window.Mp3Listen) await loadJs('mp3engine.js?v=4');
       const T = auxScoreTimes(score), SY = AUX.sync, n = score.masterBars.length, BN = auxBarNotes(score), at = i => auxBarAt(SY, T, i);
       /* 2026-12-06 수호: 「어느 정도 볼륨이 정말 맞는 음표인지가 가장 중요」 → 음마다 「그 곡의 큰 소리에 견준 세기(dB)」를 재서, 높이 구간(낮음·가운데·높음)마다 3dB 칸으로
          맞은 음(hl)과 지어낸 음(xl)을 따로 센다. 모델의 확신도는 20칸(ah·ax). 배음 꼬리표가 붙은 음이 맞은 음이었는지 지어낸 음이었는지도 센다(harmH·harmX) */

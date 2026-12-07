@@ -28,7 +28,7 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP && root.NoteBeat) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.67';
+    const b = base(), v = '?v=4.4.68';
     readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.18'))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
@@ -398,7 +398,7 @@
           const c = cols[i], d = c.ds[0]; if (c.ds.length !== 1 || !d.box) continue;
           const st = rh.stems.filter(t => Math.abs(t.x - c.x) < G * .45).sort((a, b) => Math.abs(a.x - c.x) - Math.abs(b.x - c.x))[0];
           // 숫자 키 기준은 0.88배(전에는 0.8배: 쪽 그림을 0.99배로 줄였을 뿐인데 꾸밈음 키가 0.80배로 걸려 박으로 세어짐 — 실제 악보 52마디)
-          if (st && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .88) {
+          if (st && !st.half && Math.abs(st.b - st.a) < stemLen * .55 && d.box[3] - d.box[1] < digH * .88) {
             cols.splice(i, 1); report.grace = (report.grace || 0) + 1;
             /* 꾸밈음을 버리지 않고 뒤 음 앞의 꾸밈음으로 붙인다 (2026-12-01 수호: 「이 부분은 인식이 잘못됐어, 꾸밈음을 넣어 줘야지」 — 퇴사할게여 18마디 [2]→4) */
             if (String(d.label) !== 'X' && /^\d+$/.test(String(d.label))) { let li = 0; lines.forEach((y, k) => { if (Math.abs(y - d.y) < Math.abs(lines[li] - d.y)) li = k; }); const string = lines.length - 1 - li, fret = +d.label; graces.push({ x: c.x, notes: [{ string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret }] }); }
@@ -406,7 +406,9 @@
         }
         // 기둥 하나의 길이(16분 = 1): 빔/꼬리 개수로 4분·8분·16분, 옆에 점이 있으면 1.5배 (점4분 = 6, 점8분 = 3)
         const stemUnits = st => {
-          if (!st) return { units: 4, timed: false, dot: false };
+          /* 줄에서 멀리 떨어진 박자 줄(score-v4 ext, 2026-12-08 수호: 「짧은 기둥은 2분음표였네」): 짧은 기둥 = 2분음표(점이 있으면 점2분), 그 줄에서 기둥이 아예 없는 숫자 = 온음표 */
+          if (!st) return rh.ext ? { units: 16, timed: true, dot: false } : { units: 4, timed: false, dot: false };
+          if (st.half) { const d2 = !!st.dot || (rh.dotted || []).some(x => Math.abs(x - st.x) < G * .25); if (d2) report.dotted = (report.dotted || 0) + 1; report.halfStem = (report.halfStem || 0) + 1; return { units: d2 ? 12 : 8, timed: true, dot: d2 }; }
           const fl = rh.flags.find(f => Math.abs(f.x - st.x) < G * .25 && f.dir === st.dir);
           const nb = rh.beams.filter(b => st.x >= b.l - G * .22 && st.x <= b.r + G * .22 && b.dir === st.dir && Math.abs(b.y - st.far) < G * 1.1).length;
           const n = fl ? fl.n : nb; let units = n >= 2 ? 1 : n === 1 ? 2 : 4, dot = false;
@@ -449,7 +451,7 @@
           const string = lines.length - 1 - gp.line;
           const st = rh.stems.filter(t => Math.abs(t.x - gp.x) < G * .6).sort((a, b) => Math.abs(a.x - gp.x) - Math.abs(b.x - gp.x))[0] || gp.stem;   // 숫자가 지워진 음의 기둥은 빈칸 찾기에서 직접 찾음 (V4.4.49)
           if (rh.stems.length >= 4 && !st) return;                              // 리듬이 있는 줄인데 기둥이 없으면 음 자리가 아니다(줄의 얼룩)
-          if (st && stemLen && Math.abs(st.b - st.a) < stemLen * .55) return;   // 꾸밈음 기둥
+          if (st && !st.half && stemLen && Math.abs(st.b - st.a) < stemLen * .55) return;   // 꾸밈음 기둥
           const x = st ? st.x : gp.x;
           if (slideXs.some(q => Math.abs((typeof q === 'number' ? q : q.x) - x) < G * .5)) return;
           let e = events.find(o => Math.abs(o.x - x) < G * .55);

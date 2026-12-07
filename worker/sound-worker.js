@@ -106,8 +106,20 @@ async function sweepParts(env, name) {
   for (const x of hits) await gh(env, `/repos/${env.REPO}/releases/assets/${x.id}`, { method: 'DELETE' });
   return hits.length;
 }
+/* 첨부 파일 받기. 공개 주소가 거절하면(GitHub 가 한꺼번에 많이 받는 곳을 잠깐 막을 때가 있다 — 2026-12-08 목록에서 폴더가 빠져 보인 까닭으로 보임)
+   토큰을 쓰는 API 주소로 한 번 더: 넘겨주는 주소(Location)를 받아 토큰 없이 따라간다 */
+let ENV0 = null;
 async function fetchAsset(asset) {
-  return fetch(asset.browser_download_url, { headers: { 'User-Agent': UA } });
+  let r = null;
+  try { r = await fetch(asset.browser_download_url, { headers: { 'User-Agent': UA } }); } catch (e) { r = null; }
+  if (r && r.ok) return r;
+  if (!ENV0 || !asset.id) return r || new Response('', { status: 502 });
+  try {
+    const a = await fetch(`${API}/repos/${ENV0.REPO}/releases/assets/${asset.id}`, { redirect: 'manual', headers: { Accept: 'application/octet-stream', Authorization: 'Bearer ' + ENV0.GH_TOKEN, 'User-Agent': UA } });
+    if (a.ok) return a;
+    const loc = a.headers.get('Location'); if (loc) return fetch(loc, { headers: { 'User-Agent': UA } });
+  } catch (e) { /* 아래로 */ }
+  return r || new Response('', { status: 502 });
 }
 
 // ---------- 기기 명부 ----------
@@ -504,6 +516,7 @@ async function mcp(request, env) {
 
 export default {
   async fetch(request, env) {
+    ENV0 = env;
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (new URL(request.url).pathname === '/mcp') return await mcp(request, env);

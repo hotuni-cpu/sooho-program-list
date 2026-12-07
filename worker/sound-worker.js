@@ -16,6 +16,9 @@
  *   POST   /pair                  → 등록된 기기가 호출하면 1회용 QR 코드(토큰)를 돌려줌. 10분 안에만 씀.
  *   POST   /join                  → QR 로 새 기기 등록 {token, key}. 토큰은 한 번만 쓸 수 있음.
  *   POST   /claim                 → 등록된 기기가 하나도 없을 때만, 처음 기기를 등록 {key}.
+ *   GET    /m/<이름>              → AI 모델 조각 내려받기(Cloudflare R2 창고 「sooho-models」, 2026-12-08 수호: 「r2를 당장 시작하자」). 누구나. Range 지원.
+ *                                    지금은 보컬 받아적기 모델(whisper/ 아래 wt-enc·wt-dec 조각, tokenizer.json, generation_config.json)만.
+ *                                    깃허브 판 뷰어는 이 주소로 바로 받고, Claude 안의 뷰어는 커넥터로 조각조각(offset·length) 받는다.
  *   POST   /mcp                   → Claude 커넥터(MCP) 입구 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더를 쓸 수 있게」).
  *                                    Claude 안의 아티팩트는 보안 규칙 때문에 이 서버에 직접 접속하지 못하므로,
  *                                    claude.ai 「설정 → 커넥터 → 맞춤 커넥터 추가」에 https://<이 서버>/mcp 를 넣으면
@@ -28,6 +31,7 @@
  *   (두 암호는 공개 저장소에 적지 않는다. Cloudflare 대시보드의 「암호화」 변수로만 둔다)
  *   REPO      (변수)  hotuni-cpu/sooho-program-list
  *   TAG       (변수)  sounds
+ *   MODELS    (R2 버킷 바인딩)  sooho-models — 없으면 /m/ 은 503
  * (UPLOAD_KEY 는 더 이상 쓰지 않음)
  *
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
@@ -328,9 +332,36 @@ async function band(request, path, env) {
   return text(404, '없어요');
 }
 
+// ---------- AI 모델 창고 (Cloudflare R2) ----------
+// 아티팩트의 프로그램 파일은 256MB, 보관함은 1GB 까지라 큰 모델(받아적기 536MB)을 둘 곳이 없어서 R2 에 둔다.
+const MODEL = /^(wt-(enc|dec)\.(json|\d\d\.bin)|tokenizer\.json|generation_config\.json)$/;
+const modelType = name => name.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream';
+async function modelObj(env, name, opt) {
+  return (await env.MODELS.get('whisper/' + name, opt)) || (await env.MODELS.get(name, opt));   // 폴더째 올렸든 파일만 올렸든
+}
+async function getModel(request, env, name) {
+  if (!MODEL.test(name)) return text(404, '없어요');
+  if (!env.MODELS) return text(503, '모델 창고(R2)가 연결되지 않았어요');
+  const mr = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('Range') || '');
+  const range = mr ? (mr[2] ? { offset: +mr[1], length: +mr[2] - +mr[1] + 1 } : { offset: +mr[1] }) : null;
+  let obj;
+  try { obj = await modelObj(env, name, range ? { range } : undefined); } catch (e) { return text(416, '범위가 맞지 않아요'); }
+  if (!obj) return text(404, '없어요');
+  const headers = { ...CORS, 'Content-Type': modelType(name), 'Cache-Control': 'public, max-age=86400', 'Accept-Ranges': 'bytes', ETag: obj.httpEtag };
+  if (range) {
+    const o = (obj.range && obj.range.offset) || 0, l = (obj.range && obj.range.length) || (obj.size - o);
+    headers['Content-Range'] = 'bytes ' + o + '-' + (o + l - 1) + '/' + obj.size; headers['Content-Length'] = String(l);
+    return new Response(request.method === 'HEAD' ? null : obj.body, { status: 206, headers });
+  }
+  headers['Content-Length'] = String(obj.size);
+  return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers });
+}
+
 // ---------- 경로 나누기 (HTTP 와 커넥터가 함께 씀) ----------
 async function route(request, env) {
   const path = new URL(request.url).pathname;
+  const mo = /^\/m\/([^/]+)$/.exec(path);
+  if (mo && (request.method === 'GET' || request.method === 'HEAD')) return await getModel(request, env, mo[1]);
   if (path.startsWith('/band/')) return await band(request, path, env);
   if (path === '/list' && request.method === 'GET') return await list(env);
   if (path === '/pair' && request.method === 'POST') return await pair(request, env);
@@ -384,7 +415,7 @@ function fromB64(b) {
 const MCP_TOOL = {
   name: 'request',
   title: '수호 공유악보 서버',
-  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>, and the band-mode signal paths POST /band/send, GET /band/wait?since=, GET /band/time). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
+  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>, GET /m/<model piece>, and the band-mode signal paths POST /band/send, GET /band/wait?since=, GET /band/time). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -393,8 +424,8 @@ const MCP_TOOL = {
       auth: { type: 'string', description: 'Bearer key, if any' },
       contentType: { type: 'string' },
       body: { type: 'string', description: 'request body, base64' },
-      offset: { type: 'integer', minimum: 0, description: 'GET /s/<name>: first byte' },
-      length: { type: 'integer', minimum: 1, description: 'GET /s/<name>: bytes to read' },
+      offset: { type: 'integer', minimum: 0, description: 'GET /s/<name> or /m/<name>: first byte' },
+      length: { type: 'integer', minimum: 1, description: 'GET /s/<name> or /m/<name>: bytes to read' },
       part: { type: 'integer', minimum: 0, description: 'PUT in pieces: this piece (from 0)' },
       parts: { type: 'integer', minimum: 1, description: 'PUT in pieces: number of pieces' },
     },
@@ -407,6 +438,22 @@ async function mcpRequest(env, a) {
   const path = String(a.path || '');
   const m = /^\/s\/([^/]+)$/.exec(path);
   const enc = t => toB64(new TextEncoder().encode(t));
+  // 모델 조각 받기(R2): 그 부분만 읽어서
+  const mo = /^\/m\/([^/]+)$/.exec(path);
+  if (method === 'GET' && mo) {
+    if (!MODEL.test(mo[1])) return { status: 404, body: enc('없어요') };
+    if (!env.MODELS) return { status: 503, body: enc('모델 창고(R2)가 연결되지 않았어요') };
+    const off = Math.max(0, Math.floor(Number(a.offset) || 0));
+    const len = Math.max(1, Math.min(MCP_GET_MAX, Math.floor(Number(a.length) || MCP_GET_MAX)));
+    let obj = null;
+    try { obj = await modelObj(env, mo[1], { range: { offset: off, length: len } }); } catch (e) { obj = null; }
+    if (!obj) {   // 없거나, 끝을 넘겨 달라고 했거나
+      const h = (await env.MODELS.head('whisper/' + mo[1])) || (await env.MODELS.head(mo[1]));
+      if (!h) return { status: 404, body: enc('없어요') };
+      return { status: 200, type: modelType(mo[1]), total: h.size, offset: off, body: '' };
+    }
+    return { status: 200, type: modelType(mo[1]), total: obj.size, offset: off, body: toB64(new Uint8Array(await obj.arrayBuffer())) };
+  }
   // 파일 받기: 조각으로 (GitHub 에 Range 로 그 부분만 달라고 하고, 안 주면 잘라서)
   if (method === 'GET' && m && FILE.test(m[1])) {
     const rel = await release(env, false);

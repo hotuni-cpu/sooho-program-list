@@ -7,16 +7,22 @@
  *   whisper-core.js    소리 → 멜 스펙트럼, 글자 풀기(시간표 규칙), 보컬 구간 찾기, 헛말 거르기
  *   whisper-worker.js  신경망 실행(화면이 멈추지 않게 따로 돎), 실행 부품은 음원 분리기와 같은 stems-ort/
  *   whisper-model/     Whisper large-v3-turbo q4 (MIT) — gzip 이진 조각(깃허브 페이지용)
- *   whisper-assets.json (아티팩트에만) claude.ai 아티팩트 보관함에 올린 글 조각(gzip+base64)의 번호 목록
+ *   whisper-assets.json (아티팩트에만) claude.ai 아티팩트 보관함에 올린 글 조각(gzip+base64)의 번호 목록 — R2 로 옮긴 뒤 지울 예정
+ *   모델 창고 R2      Cloudflare R2 버킷 sooho-models 의 whisper/ (gzip 이진 조각 90MB씩: wt-enc 4개·wt-dec 3개 + 목록 json, tokenizer, generation_config)
+ *                    공유 서버(sooho-sound)의 /m/<이름> 으로 읽는다. 2026-12-08 수호: 「r2를 당장 시작하자」
+ *                    (아티팩트 프로그램 파일은 256MB·보관함은 1GB 까지라 536MB 모델을 둘 곳이 없었다)
  *
- * 모델을 구하는 순서: ① 이 기기 보관함(IndexedDB 'sooho-whisper') ② 아티팩트 보관함 ③ 프로그램 폴더 whisper-model/
- *                    ④ 깃허브 페이지 주소. 한 번 받으면 기기에 저장해 다시 받지 않는다.
+ * 모델을 구하는 순서: ① 이 기기 보관함(IndexedDB 'sooho-whisper')
+ *   ② R2 — Claude 안(아티팩트)에서는 커넥터 sooho-sound 로 4MB씩, 밖(깃허브 페이지 등)에서는 /m/ 주소로 바로
+ *   ③ 아티팩트 보관함(whisper-assets.json) ④ 프로그램 폴더 whisper-model/ ⑤ 깃허브 페이지 주소. 한 번 받으면 기기에 저장해 다시 받지 않는다.
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.6.0';   // 1.2.0: 쉬었다 부르는 낱말은 목소리가 다시 나오는 곳을 시작으로   // 1.1.0 (2026-12-06): 낱말마다 시작 시각(segs[].words = [[초, 낱말], …])
+  var VERSION = '1.7.0';   // 1.7.0 (2026-12-08): 모델을 R2(sooho-sound /m/)에서   // 1.2.0: 쉬었다 부르는 낱말은 목소리가 다시 나오는 곳을 시작으로   // 1.1.0 (2026-12-06): 낱말마다 시작 시각(segs[].words = [[초, 낱말], …])
   var GH = 'https://hotuni-cpu.github.io/sooho-program-list/';
   var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; if (s) return s.slice(0, s.lastIndexOf('/') + 1); } catch (e) { /* 무시 */ } return ''; })();
+  var R2 = 'https://sooho-sound.hotuni.workers.dev/m/';   // 모델 창고 (공유 서버가 R2 에서 읽어 줌)
+  var MCP_NAME = 'sooho-sound', MCP_PIECE = 4 * 1024 * 1024, MCP_PAR = 3;   // 커넥터로 한 번에 4MB, 동시에 3개
   var SIZES = { enc: 424942775, dec: 334147222 };   // 원래 크기(바이트) — 다 받았는지 확인용, whisper-model/*.json 의 bytes 와 같다
 
   /* ---------- 보관함(IndexedDB) ---------- */
@@ -64,9 +70,79 @@
   var SRC = null;
   async function findSource() {
     if (SRC) return SRC;
+    var r = await findR2(); if (r) return (SRC = r);
     var a = await getJson(BASE + 'whisper-assets.json');   // 아티팩트에만 있는 목록
     if (a && a.enc && a.dec) return (SRC = { kind: 'asset', ids: a });
     return findDirs();
+  }
+
+  /* ---------- R2 (공유 서버 /m/) ---------- */
+  var inClaude = function () { return !!(root.claude && typeof root.claude.use === 'function'); };
+  var mcpNs = null;
+  async function mcpGet(name, off, len) {
+    if (!mcpNs) {
+      mcpNs = root.__whisperTestMcp || await root.claude.use('mcp');   // __whisperTestMcp: 시험에서 가짜 커넥터를 넣는 자리
+      try { var P = await root.claude.use('permissions'); if (P && P.request) { var st = P.state ? await Promise.resolve(P.state('mcp:' + MCP_NAME)).catch(function () { return ''; }) : ''; if (st !== 'granted') await Promise.resolve(P.request(['mcp:' + MCP_NAME])).catch(function () { return null; }); } } catch (e) { /* 첫 호출이 묻는다 */ }
+    }
+    if (!mcpNs) throw new Error('커넥터를 쓸 수 없어요');
+    var args = { method: 'GET', path: '/m/' + name }; if (off != null) { args.offset = off; args.length = len; }
+    var r = null;
+    for (var t = 0; t < 3; t++) {   // 잠깐 끊겨도 두 번 더
+      try { r = await mcpNs.callTool(MCP_NAME, 'request', args, { cache: false }); if (r && r.payload && typeof r.payload.status === 'number') break; }
+      catch (e) { if (t === 2 || (e && e.retryable === false)) throw e; }
+      await new Promise(function (res) { setTimeout(res, 1200 * (t + 1)); });
+    }
+    var p = r && r.payload;
+    if (!p || p.status !== 200) throw new Error('모델 창고에서 받지 못했어요 (' + (p ? p.status : '응답 없음') + ')');
+    return p;
+  }
+  function unB64(b) { var s = atob(String(b || '')), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  async function mcpJson(name) { var p = await mcpGet(name); return JSON.parse(new TextDecoder().decode(unB64(p.body))); }
+  async function mcpText(name) { var p = await mcpGet(name); return new TextDecoder().decode(unB64(p.body)); }
+  async function findR2() {
+    try {
+      if (inClaude()) {
+        var e = await mcpJson('wt-enc.json'), d = await mcpJson('wt-dec.json');
+        if (e && d && e.parts && d.parts) return { kind: 'r2mcp', enc: e, dec: d };
+      } else {
+        var e2 = await getJson(R2 + 'wt-enc.json'), d2 = e2 && await getJson(R2 + 'wt-dec.json');
+        if (e2 && d2 && e2.parts && d2.parts) return { kind: 'dir', dir: R2, enc: e2, dec: d2 };
+      }
+    } catch (x) { console.warn('모델 창고(R2)를 쓸 수 없어 다른 곳에서 받아요', x); }
+    return null;
+  }
+  // 커넥터로 조각 파일 하나를 4MB씩 받는다. sizes: 조각 파일 크기(모르면 첫 응답의 total)
+  async function mcpPart(name, onBytes) {
+    var first = await mcpGet(name, 0, MCP_PIECE), total = first.total, out = new Uint8Array(total), b0 = unB64(first.body);
+    out.set(b0, 0); if (onBytes) onBytes(b0.length);
+    var offs = []; for (var o = b0.length; o < total; o += MCP_PIECE) offs.push(o);
+    var next = 0;
+    async function lane() {
+      while (next < offs.length) {
+        var off = offs[next++], p = await mcpGet(name, off, Math.min(MCP_PIECE, total - off)), b = unB64(p.body);
+        if (!b.length) throw new Error('모델 조각이 비어 있어요');
+        out.set(b, off); if (onBytes) onBytes(b.length);
+      }
+    }
+    var lanes = []; for (var k = 0; k < MCP_PAR; k++) lanes.push(lane());
+    await Promise.all(lanes);
+    return out;
+  }
+  async function fromR2mcp(s, onStatus) {
+    var all = s.enc.gzip + s.dec.gzip, got = 0, t0 = Date.now();
+    var tick = function (n) {
+      got += n; if (!onStatus) return;
+      var sec = (Date.now() - t0) / 1000, left = got > 0 ? Math.round(sec * (all - got) / got) : 0;
+      onStatus('받아적기 모델을 받는 중… ' + Math.round(got / all * 100) + '% (약 ' + Math.round(all / 1048576) + 'MB, 처음 한 번만' + (got > 8e6 ? ' — 남은 시간 약 ' + (left > 90 ? Math.round(left / 60) + '분' : left + '초') : '') + ')', got / all * 0.85);
+    };
+    var enc = [], dec = [];
+    for (var i = 0; i < s.enc.parts.length; i++) enc.push(await mcpPart(s.enc.parts[i], tick));
+    for (var j = 0; j < s.dec.parts.length; j++) dec.push(await mcpPart(s.dec.parts[j], tick));
+    if (onStatus) onStatus('받아적기 모델을 푸는 중…', 0.86);
+    var encB = await gunzip(enc); enc = null;
+    var decB = await gunzip(dec); dec = null;
+    var tk = await mcpText('tokenizer.json'), gc = await mcpText('generation_config.json');
+    return saveFiles(encB, decB, tk, gc);
   }
   async function findDirs() {
     var dirs = [BASE + 'whisper-model/', GH + 'whisper-model/'];
@@ -79,7 +155,7 @@
   async function status() {
     var out = { cached: false, source: '', download: 0 };
     try { var e = await idbGet('enc'), d = await idbGet('dec'); out.cached = !!(e && d && e.size === SIZES.enc && d.size === SIZES.dec); } catch (x) { /* 무시 */ }
-    if (!out.cached) { var s = await findSource(); out.source = s ? s.kind : ''; out.download = s ? (s.kind === 'asset' ? 675e6 : 506e6) : 0; }
+    if (!out.cached) { var s = await findSource(); out.source = s ? s.kind : ''; out.download = s ? (s.kind === 'asset' ? 675e6 : s.enc && s.enc.gzip ? s.enc.gzip + s.dec.gzip : 506e6) : 0; }
     return out;
   }
   async function modelFiles(onStatus) {
@@ -92,9 +168,18 @@
     var s = await findSource();
     if (!s) throw new Error('받아적기 모델을 찾지 못했어요. 인터넷 연결을 확인해 주세요.');
     var total = s.kind === 'asset' ? s.ids.enc.length + s.ids.dec.length : s.enc.parts.length + s.dec.parts.length, got = 0;
-    var tick = function () { got++; if (onStatus) onStatus('받아적기 모델을 받는 중… ' + Math.round(got / total * 100) + '% (약 ' + (s.kind === 'asset' ? 675 : 506) + 'MB, 처음 한 번만 — 몇 분 걸려요)', got / total * 0.85); };
+    var tick = function () { got++; if (onStatus) onStatus('받아적기 모델을 받는 중… ' + Math.round(got / total * 100) + '% (약 ' + (s.kind === 'asset' ? 675 : s.enc && s.enc.gzip ? Math.round((s.enc.gzip + s.dec.gzip) / 1048576) : 506) + 'MB, 처음 한 번만 — 몇 분 걸려요)', got / total * 0.85); };
     if (onStatus) onStatus('받아적기 모델을 받는 중… 0% (처음 한 번만)', 0);
     var encB, decB;
+    if (s.kind === 'r2mcp') {
+      try { return await fromR2mcp(s, onStatus); }
+      catch (x) {
+        console.warn('모델 창고(R2)에서 받지 못해 아티팩트 보관함에서 받아요', x); SRC = null; got = 0;
+        var a2 = await getJson(BASE + 'whisper-assets.json');
+        if (a2 && a2.enc && a2.dec) { s = SRC = { kind: 'asset', ids: a2 }; total = a2.enc.length + a2.dec.length; }
+        else { s = await findDirs(); if (!s) throw x; total = s.enc.parts.length + s.dec.parts.length; }
+      }
+    }
     if (s.kind === 'asset') {
       try { return await fromAssets(s, tick); }
       catch (x) { console.warn('아티팩트 보관함에서 받지 못해 깃허브에서 받아요', x); SRC = null; got = 0; s = await findDirs(); if (!s) throw x; total = s.enc.parts.length + s.dec.parts.length; }
@@ -195,5 +280,5 @@
   }
   function cancel() { if (W.w && W.job) W.w.postMessage({ type: 'cancel' }); }
 
-  root.WhisperEngine = { VERSION: VERSION, status: status, prepare: prepare, transcribe: transcribe, cancel: cancel, forget: forget, stop: stop, busy: function () { return !!W.job; }, info: function () { return W.info; } };
+  root.WhisperEngine = { VERSION: VERSION, status: status, prepare: prepare, transcribe: transcribe, cancel: cancel, forget: forget, stop: stop, busy: function () { return !!W.job; }, info: function () { return W.info; }, _model: modelFiles };   // _model: 시험용(모델 받기만)
 })(typeof self !== 'undefined' ? self : this);

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 03:10">
+  <meta name="sooho-upgrade" content="2026-12-08 03:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11768,6 +11768,85 @@ const GPV_BOOST = (() => {
     if (sync) auxBarBpm(sync, T);
     return did;
   }
+  /* ---------- 첫 박자 AI (2026-12-08 수호: 「마디의 첫 박자를 잘 못 잡고 있어, 사람은 첫 박자를 잡는 느낌이 뛰어난데 AI는 그게 잘 안 되나 봐 …
+       마디 첫 박자를 잘 잡아야 마디 빠르기도 잡을 수 있고」 → 아이디어 6번 「첫 박자 전용 AI 모델」: 「6번 엔진 가져와」) ----------
+     공용 엔진 downbeat.js(Beat This! small0)가 음원을 듣고 「박」과 「마디 첫 박」 시각을 낸다. 시험: Kiss Me — 첫 박 86개가 모두 수호가 「싱크 완료」한 마디 줄(10.93초 + 2.4초×k) 위(0.03초 안),
+     범진–인사 영상 — 3.28초 간격(♩73.2)으로 고름. 전에는 악보의 음과 소리가 커지는 때를 맞췄는데, 노래·멜로디는 박보다 먼저·늦게 나와(당김음) 마디 줄이 흔들렸다.
+     쓰는 곳: ① 싱크(추천 후보·처음 맞춤·다시 연결)의 마디 줄을 모두 「첫 박」 위에 올린다(dbApply) — 악보의 마디 하나 = 음원의 마디 하나.
+              ② 추천 후보: 「k번째 첫 박에서 악보가 시작」을 모두 후보로 넣고(aibar), 첫 박 간격으로 잰 빠르기로도 찾는다(ai). 첫 박과 안 맞는 후보는 뒤로.
+     결과(박·첫 박 시각)는 음원마다 이 기기(gpv.dbeat.<음원>)와 db(dbeat/<음원>)에 적어 두어 다시 계산하지 않는다(느린 태블릿은 PC 가 계산한 것을 받아 씀).
+     사람이 손으로 옮긴 싱크·「싱크 완료」한 싱크는 건드리지 않는다. 너무 느린 기기는 그만두고 예전 방법 그대로(7일 동안 다시 시도 안 함). */
+  const DBT = { key: '', data: null };
+  function dbKey() { return recHash((AUX.name || '') + '|' + (AUX.bytes ? AUX.bytes.length : 0)); }
+  function dbOk(o) { return !!(o && Array.isArray(o.downs) && o.downs.length >= 8 && Array.isArray(o.beats)); }
+  async function dbGet(getMono) {
+    const k = dbKey(), lk = 'gpv.dbeat.' + k;
+    if (DBT.key === k && DBT.data) return DBT.data;
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(lk) || 'null'); } catch (e) { o = null; }
+    if (!dbOk(o)) { o = null; try { const H = window.AIHelp; if (H && H.docGet) o = await Promise.race([H.docGet('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
+      if (dbOk(o)) { try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ } } else o = null; }
+    if (!o) {
+      let no = 0; try { no = +localStorage.getItem(lk + '.no') || 0; } catch (e) { no = 0; }
+      if (Date.now() - no < 7 * 864e5 || !getMono) return null;
+      try {
+        if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=1', 'Downbeat');
+        const a = await getMono(); if (!a || !a.mono) return null;
+        busy('마디 첫 박자를 찾는 중… (처음 한 번만, 곡 길이에 따라 수십 초)'); await new Promise(r => setTimeout(r, 30));
+        const r = await window.Downbeat.run(a.mono, a.sr, { maxSec: 150, onProgress: p => { try { busy('마디 첫 박자를 찾는 중… ' + Math.round(p * 100) + '%'); } catch (e) { /* 무시 */ } } });
+        const rd = v => Math.round(v * 1000) / 1000;
+        o = { v: 1, beats: r.beats.map(rd), downs: r.downs.map(rd), ms: r.ms, at: Date.now() };
+        try { auxLog({ ev: 'dbeat', ms: r.ms, beats: o.beats.length, downs: o.downs.length, inline: !!r.inline }); } catch (e) { /* 무시 */ }
+        if (!dbOk(o)) return null;
+        try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ }
+        try { const H = window.AIHelp; if (H && H.docSet) H.docSet('dbeat/' + k, o).catch(() => {}); } catch (e) { /* 무시 */ }
+      } catch (e) { console.warn('첫 박자 찾기', e); if (e && e.code === 'slow') { try { localStorage.setItem(lk + '.no', String(Date.now())); } catch (e2) { /* 무시 */ } }
+        try { auxLog({ ev: 'dbeat-fail', msg: String((e && e.message) || e).slice(0, 120) }); } catch (e2) { /* 무시 */ } return null; }
+    }
+    DBT.key = k; DBT.data = o; return o;
+  }
+  const dbMono = () => auxDecode(AUX.bytes).then(b => ({ mono: auxMonoOf(b), sr: b.sampleRate }));
+  function dbNear(a, t) { let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= t) lo = m; else hi = m; } return Math.abs(a[lo] - t) <= Math.abs(a[hi] - t) ? a[lo] : a[hi]; }
+  /* 마디 줄(P0: 마디마다 소리의 몇 초, 끝 포함) → 「첫 박」 위로. 가운데 마디에서 시작해 앞뒤로 한 마디씩 따라간다(앞부터 맞추지 않는다 — 12-08 수호).
+     다음 마디 = 앞 마디 + 악보의 마디 길이 × 지금 빠르기(가까운 다섯 마디의 가운데 값). 그 둘레(마디의 22% 안)에 첫 박이 있으면 그 위에, 없으면(못갖춘마디·박자가 바뀐 마디·AI 가 놓친 곳) 어림한 자리 그대로.
+     AI 가 마디 가운데에 첫 박을 하나 더 찍은 곳(범진–인사 58초·158초)은 둘레 밖이라 건너뛴다. fit = 첫 박 위에 올라간 마디의 비율 */
+  function dbSnap(P0, bs, dn) {
+    const n = P0.length - 1; if (n < 4 || !dn || dn.length < 8) return null;
+    const r0 = (P0[n] - P0[0]) / (bs[n] - bs[0]); if (!(r0 > 0)) return null;
+    const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+    const m = n >> 1, res = []; for (let i = Math.max(0, m - 6); i <= Math.min(n - 1, m + 6); i++) res.push(dbNear(dn, P0[i]) - P0[i]);
+    const P = new Array(n + 1), hit = new Uint8Array(n + 1); P[m] = dbNear(dn, P0[m] + med(res)); hit[m] = 1;
+    const walk = dir => { let rr = r0; const hist = [];
+      for (let k = m + dir; k >= 0 && k <= n; k += dir) { const j = k - dir, q = Math.abs(bs[k] - bs[j]), pred = P[j] + dir * q * rr, d = dbNear(dn, pred);
+        if (Math.abs(d - pred) <= Math.max(0.1, q * rr * 0.22) && (d - P[j]) * dir > q * rr * 0.5) { P[k] = d; hit[k] = 1;
+          if (hit[j] && q > 0) { hist.push(Math.abs(d - P[j]) / q); const v = med(hist.slice(-5)); if (v > r0 * 0.75 && v < r0 * 1.33) rr = v; } }
+        else P[k] = pred; } };
+    walk(1); walk(-1);
+    /* AI 의 시각은 0.02초 칸이라 고른 빠르기의 곡도 마디 길이가 2.38·2.40·2.42 로 흔들린다(마디 빠르기 99.2·100·100.8) → 앞뒤 마디의 가운데 쪽으로 조금(처음 자리에서 0.02초 안) 고르게 편다 */
+    { const o = P.slice(); for (let pass = 0; pass < 4; pass++) for (let k = 1; k < n; k++) { if (!hit[k] || !hit[k - 1] || !hit[k + 1]) continue; const qa = bs[k] - bs[k - 1], qb2 = bs[k + 1] - bs[k]; if (!(qa > 0 && qb2 > 0)) continue;
+        const tg = P[k - 1] + (P[k + 1] - P[k - 1]) * qa / (qa + qb2); P[k] = Math.max(o[k] - 0.02, Math.min(o[k] + 0.02, P[k] + (tg - P[k]) * 0.5)); } }
+    let hits = 0; for (let i = 0; i < n; i++) hits += hit[i];
+    for (let i = 0; i <= n; i++) P[i] = Math.round(P[i] * 1000) / 1000;
+    if (!P.every((v, i) => isFinite(v) && (i === 0 || v > P[i - 1]))) return null;
+    return { pts: P, hit, fit: hits / n };
+  }
+  /* 싱크의 마디 줄을 첫 박 위에 올린다. 마디 안의 박도 AI 가 찾은 박 수가 그 마디의 박 수와 같으면 그대로 쓴다 */
+  function dbApply(sync, T, D) {
+    try {
+      if (!sync || !dbOk(D) || sync.ok || sync.keep) return false;
+      if (Math.abs(sync.nudge || 0) > 1e-6 || (sync.shifts && sync.shifts.length) || (sync.bars && sync.bars.length)) return false;
+      const n = T.barSec.length, bs = T.barSec.concat([T.endSec]), P0 = []; for (let i = 0; i <= n; i++) P0.push(auxBarAt(sync, T, i));
+      const R = dbSnap(P0, bs, D.downs); sync.dbFit = R ? Math.round(R.fit * 100) / 100 : 0;
+      if (!R || R.fit < 0.6 || R.pts[0] < 0) return false;
+      const P = R.pts, qb = T.bars.concat([T.end]), beats = [];
+      for (let i = 0; i < n; i++) { const nb = Math.round(qb[i + 1] - qb[i]), len = P[i + 1] - P[i]; let in2 = null;
+        if (R.hit[i] && R.hit[i + 1] && nb >= 2 && nb <= 12 && Math.abs(qb[i + 1] - qb[i] - nb) < 0.01) { in2 = D.beats.filter(t => t > P[i] + len * 0.08 && t < P[i + 1] - len * 0.08); if (in2.length !== nb - 1) in2 = null; }
+        beats.push(in2 ? [P[i]].concat(in2) : null); }
+      sync.pts = P; sync.off = P[0]; sync.nudge = 0; sync.shifts = []; delete sync.bars; sync.beats = beats; sync.refined = 1; sync.meas = 1; sync.meas2 = 1; sync.db = 1;
+      if (P[n] > P[0]) sync.bpm = Math.round(T.bpm * (bs[n] - bs[0]) / (P[n] - P[0]) * 100) / 100;
+      auxBarBpm(sync, T); return true;
+    } catch (e) { console.warn('첫 박 위에 올리기', e); return false; }
+  }
   // 다시 붙인 소리(전에 재지 않은 싱크): 조용히 뒤에서 잰다 — 재생 중이면 멈출 때까지 기다림
   function auxMeasureSoon(tries) {
     const sy = AUX.sync; if (!sy || sy.barBpm && (sy.meas2 || sy.ok || Math.abs(sy.nudge || 0) > 1e-6 || (sy.shifts && sy.shifts.length) || (sy.bars && sy.bars.length))) return;
@@ -11943,7 +12022,8 @@ const GPV_BOOST = (() => {
           if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       { const okS = await auxOkLoad(); if (okS) { sync = okS; AUX.sync = okS; recAuto = ''; setTimeout(() => toast('전에 「✅ 싱크 완료」한 싱크를 그대로 썼어요.', 4000), 2500); } }   // 같은 곡·같은 음원 (2026-12-06)
-      auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07)
+      try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
+      auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
       busy(null); await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
       auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
@@ -12616,6 +12696,7 @@ const GPV_BOOST = (() => {
     try { if (AUX.stem && STEM()) { const w = stemForTrack(); if (w && w !== 'drums') { const mono = await STEM().stemMono(AUX.stem.key, w);
       if (mono) { const E2 = auxEnvelope({ sampleRate: STEM().SR, length: mono.length, numberOfChannels: 1, getChannelData: () => mono }); envs.unshift({ env: E2.env, by: w, name: STEM().SHORT[w] + ' 소리' }); } } } } catch (e) { console.warn('나눈 소리로 추천', e); }
     const info = await recSongInfo(T), list = [];
+    let DB = null; try { DB = await dbGet(dbMono); if (DB) busy('다른 싱크를 찾는 중…'); } catch (e) { DB = null; }   // 첫 박자 AI (12-08)
     const add = (arr, kind, label, e, bonus) => arr.forEach(c => list.push(Object.assign(c, { kind, label: label + ' · ' + e.name, by: e.by, rank: c.conf * bonus })));
     for (const e of envs) {
       add(recLinear(e.env, T, 0.97, 1.03, 0.005, 4), 'score', '악보 빠르기 그대로', e, 1.15); await new Promise(r => setTimeout(r, 0));
@@ -12628,6 +12709,12 @@ const GPV_BOOST = (() => {
       if (info && info.bpm > 0) for (const m of [1, 0.5, 2]) { const r = info.bpm * m / T.bpm; if (r > 0.6 && r < 1.7 && Math.abs(r - 1) > 0.03) add(recLinear(e.env, T, r * 0.97, r * 1.03, 0.005, 3), 'claude', 'Claude 가 알려 준 원곡 빠르기 ♩=' + info.bpm + (m !== 1 ? ' ×' + m : ''), e, 1.1); }
       await new Promise(r => setTimeout(r, 0));
       add(recLinear(e.env, T, 0.80, 1.25, 0.01, 3), 'wide', '빠르기를 넓게(80~125%)', e, 1); await new Promise(r => setTimeout(r, 0));
+      /* 첫 박자 AI: 첫 박 간격으로 잰 빠르기로 찾고(ai), 「k번째 첫 박에서 악보가 시작」을 모두 후보로(aibar) — 악보의 첫 마디가 못갖춘마디면 둘째 마디를 첫 박에 */
+      if (DB) { const dd = []; for (let i = 1; i < DB.downs.length; i++) dd.push(DB.downs[i] - DB.downs[i - 1]); dd.sort((p, q) => p - q); const per = dd[dd.length >> 1], bar0 = vsyncBar(T), r = per > 0.3 ? bar0 / per : 0;
+        if (r > 0.4 && r < 2.6) { add(recLinear(e.env, T, r * 0.996, r * 1.004, 0.002, 4), 'ai', '첫 박자 AI가 잰 빠르기 ♩=' + (Math.round(T.bpm * r * 10) / 10), e, 1.2);
+          const bpm = T.bpm * r, on = T.onsets || [], pick = T.barSec.length > 1 && T.barSec[1] - T.barSec[0] < bar0 * 0.75 ? (T.barSec[1] - T.barSec[0]) / r : 0, len = T.endSec / r, arr = [];
+          if (on.length >= 6) DB.downs.forEach(t => { const off = t - pick; if (off < 0 || off + len * 0.6 > e.env.length / 100) return; const v = auxScore(e.env, on, bpm, off); let rnd = 0; for (let i = 1; i <= 12; i++) rnd += auxScore(e.env, on, bpm, off + i * 0.137 + 0.21); rnd /= 12; arr.push({ bpm, off, conf: rnd > 0 ? v / rnd : 0 }); });
+          add(arr, 'aibar', '첫 박자 AI가 찾은 마디에서 시작', e, 1.1); } await new Promise(r2 => setTimeout(r2, 0)); }
       /* 가운데·뒤쪽부터 맞추고 앞을 예측 (2026-12-08 수호: 「모든 싱크 추천이 '돌아서는'(첫 가사)부터였어 … 씽크를 중간부터 맞추고 앞을 예측하는 게 좋겠어, 앞부터 맞추니까 추천이 계속 비슷해」)
          곡 전체의 음으로 점수를 매기면 소리가 뚜렷한 앞부분(전주 끝·첫 가사)이 자리를 정해 버려 후보가 다 비슷해진다 → 악보의 가운데 1/3·뒤 1/3 의 음만으로 자리를 찾고, 첫 마디는 그 빠르기로 거꾸로 세어 정한다 */
       { const on = T.onsets || [], p1 = T.end / 3, p2 = T.end * 2 / 3, mid = on.filter(x => x >= p1 && x < p2), tail = on.filter(x => x >= p2);
@@ -12650,10 +12737,12 @@ const GPV_BOOST = (() => {
     /* 가사로 견주기: 받아 적은 낱말 시각과 맞는 후보를 앞으로 */
     try { const An = lyAnchors(T); if (An && An.match >= 0.5) { let lb = 0; list.forEach(c => { c.lyr = lyFit(An, T, c); if (c.lyr != null && c.lyr > lb) lb = c.lyr; });
         if (lb >= 0.5) list.forEach(c => { if (c.lyr == null) return; c.rank *= c.lyr >= lb - 0.1 ? 1.5 : c.lyr >= 0.4 ? 1.1 : c.lyr < 0.15 ? 0.7 : 0.9; }); } } catch (e) { console.warn('가사로 견주기', e); }
+    if (DB) { const bsD = T.barSec.concat([T.endSec]); list.forEach(c => { try { const sy = recToSync(c, T), R = dbSnap(sy.pts, bsD, DB.downs); c.dbFit = R ? R.fit : 0;
+          if (R && R.fit >= 0.6 && R.pts[0] >= 0) { c.dbSig = { a: Math.round(R.pts[0] * 100) / 100, b: Math.round(R.pts[R.pts.length - 1] * 100) / 100 }; c.rank *= R.fit >= 0.85 ? 1.35 : 1.1; } else c.rank *= 0.8; } catch (e) { /* 무시 */ } }); }
     const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
     if (vlineC) vlineC.rank = 1e9;   // 줄 시각으로 맞춘 것은 늘 첫 추천(다른 견주기가 순위를 깎지 않게)
     list.sort((p, q) => q.rank - p.rank);
-    const uniq = []; list.forEach(c => { c.sig = recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });
+    const uniq = []; list.forEach(c => { c.sig = c.dbSig || recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });
     /* 비슷한 추천이 줄줄이 나오지 않게: 첫 마디 자리가 이미 나온 것들과 반 마디 넘게 다른 후보를 먼저 보여 주고, 비슷한 것은 뒤로 (순위는 그 안에서 그대로) */
     { const bl = vsyncBar(T) || 2, pool = uniq.slice(), outL = []; while (pool.length) { let k = pool.findIndex(c => !outL.some(u => Math.abs(u.sig.a - c.sig.a) < bl * 0.5)); if (k < 0) k = 0; outL.push(pool.splice(k, 1)[0]); } uniq.length = 0; outL.forEach(c => uniq.push(c)); }
     REC.key = recKey(); REC.list = uniq; REC.T = T; REC.info = info;
@@ -12702,6 +12791,7 @@ const GPV_BOOST = (() => {
         return;
       }
       const c = left[0], sync = recToSync(c, T);
+      try { if (DBT.data && DBT.key === dbKey()) dbApply(sync, T, DBT.data); } catch (e) { /* 무시 */ }   // 마디 줄을 첫 박 위로 (12-08)
       try { const bufM = await auxDecode(AUX.bytes); auxBarMeasure(sync, T, auxMonoOf(bufM), bufM.sampleRate); } catch (e) { console.warn(e); }   // 마디마다 재기 (12-07)
       AUX.sync = sync; await auxTempoAsk(sync);
       auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender();
@@ -12757,6 +12847,7 @@ const GPV_BOOST = (() => {
       }
       if (!sync) { const buf = await auxDecode(AUX.bytes); if (!AUX.env) { const E = auxEnvelope(buf); AUX.env = E.env; AUX.dur = E.dur; } sync = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T, ''); }
       if (!sync) sync = Object.assign({ nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
+      try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); busy(fresh ? '소리를 처음부터 다시 연결하는 중…' : '악보와 소리를 다시 맞추는 중…'); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       sync.tempoFit = keepTf; AUX.sync = sync;
       /* 전에 「틀려요」라고 한 싱크와 같은 자리가 또 나오면 그대로 넣지 않고 다른 방법의 추천으로 넘어간다 (2026-12-06 수호: 「한 번 틀렸던 씽크는 다시 시도하지 않는 방향으로」) */
       if (recIsBad(sync, T)) { busy(null); AUX.busy = false; toast('이 방법은 전에 틀렸다고 하신 싱크와 같은 자리가 나와요. 다른 방법으로 찾은 싱크를 넣을게요.', 4000); await auxRecNext(); return; }

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-07 19:15">
+  <meta name="sooho-upgrade" content="2026-12-07 19:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12960,18 +12960,21 @@ const GPV_BOOST = (() => {
   window.__gpvFitBad = () => auxFitBad();   // 시험용
   function fitGreenGet() { try { return JSON.parse(localStorage.getItem('gpv.fitGreen.' + recHash(songKey(S.fileName))) || 'null'); } catch (e) { return null; } }
   /* 마디 위에 음원의 빠르기 적기 (2026-12-07 수호: 「80번 마디부터 마디마다 음원의 빠르기를 마디 위에 다 표시해 봐, ♩=? 하고 다 붙여」).
-     싱크가 잰 마디마다의 빠르기(sync.barBpm — 그 마디를 음원이 실제로 연주한 빠르기)를 마디 왼쪽 위에 파란 글씨로. 몇 마디부터인지는 gpv.barBpmFrom(처음 값 80, 0 이면 끔).
+     싱크가 잰 마디마다의 빠르기(sync.barBpm — 그 마디를 음원이 실제로 연주한 빠르기)를 마디 왼쪽 위에 파란 글씨로. 몇 마디부터인지는 gpv.barBpmFrom2(처음 값 1 = 모든 마디, 0 이면 끔).
      화면에 그리기만 한다 — 악보 파일·재생은 그대로 */
   function barBpmDraw() {
     let box = document.getElementById('barBpmOv'); const ovl = document.getElementById('ovl');
-    let from = 80; try { const v = localStorage.getItem('gpv.barBpmFrom'); if (v != null && v !== '') from = +v || 0; } catch (e) { /* 무시 */ }
+    /* 2026-12-07 저녁 수호: 「이것 때문에 틀린 곳을 알 수 있었어. 이제 모든 마디에 음원 빠르기를 측정해, 앞으로 계속」 → 처음 값을 1(모든 마디)로. 전에 80으로 적어 둔 값(barBpmFrom2 가 없을 때)은 무시 */
+    let from = 1; try { const v = localStorage.getItem('gpv.barBpmFrom2'); if (v != null && v !== '') from = +v || 0; } catch (e) { /* 무시 */ }
     const bb0 = AUX.name && AUX.sync && Array.isArray(AUX.sync.barBpm) ? AUX.sync.barBpm : null;
     if (!from || !bb0 || !S.score || S.mode === 'doc' || !S.systems || !ovl) { if (box) box.textContent = ''; return; }
     if (!box) { box = document.createElement('div'); box.id = 'barBpmOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
     if (box.parentNode !== ovl) ovl.appendChild(box);
     box.textContent = '';
-    S.systems.forEach(sy => sy.barBounds.forEach(bb => { const v = bb0[bb.index]; if (bb.index < from - 1 || !(v > 0)) return; const i = document.createElement('i');
-      i.textContent = '♩=' + (Math.round(v * 10) / 10); i.style.cssText = 'position:absolute;font:700 12px/1 var(--font-ui, system-ui);font-style:normal;color:#1565c0;background:rgb(255 255 255 / 80%);border-radius:4px;padding:1px 3px;white-space:nowrap;left:' + (bb.x + 3) + 'px;top:' + (sy.y + 1) + 'px'; box.appendChild(i); }));
+    /* 둘레 마디(앞뒤 넷씩)의 가운데값과 25% 넘게 다른 마디는 빨갛게 — 싱크가 틀렸거나(마디가 두세 배 길게 잡힘) 음원이 정말 달라지는 곳. 수호가 ♩=27·40 으로 틀린 곳을 찾은 그 표시를 눈에 띄게 */
+    const medAt = k => { const w = []; for (let j = Math.max(0, k - 4); j <= Math.min(bb0.length - 1, k + 4); j++) if (j !== k && bb0[j] > 0) w.push(bb0[j]); w.sort((x, y) => x - y); return w.length ? w[w.length >> 1] : 0; };
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { const v = bb0[bb.index]; if (bb.index < from - 1 || !(v > 0)) return; const i = document.createElement('i'); const md = medAt(bb.index), odd = md > 0 && Math.abs(v / md - 1) > 0.25;
+      i.textContent = '♩=' + (Math.round(v * 10) / 10); i.style.cssText = 'position:absolute;font:700 12px/1 var(--font-ui, system-ui);font-style:normal;color:' + (odd ? '#fff' : '#1565c0') + ';background:' + (odd ? '#d32f2f' : 'rgb(255 255 255 / 80%)') + ';border-radius:4px;padding:1px 3px;white-space:nowrap;left:' + (bb.x + 3) + 'px;top:' + (sy.y + 1) + 'px'; box.appendChild(i); }));
   }
   function fitGreenDraw() {
     let box = document.getElementById('fitGreenOv'); const ovl = document.getElementById('ovl');

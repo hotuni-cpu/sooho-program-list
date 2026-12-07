@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 03:54">
+  <meta name="sooho-upgrade" content="2026-12-08 03:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14676,6 +14676,15 @@ const GPV_BOOST = (() => {
     const ttl = document.createElement('b'); ttl.textContent = (bass ? '베이스 소리 고르기' : '악기 고르기') + ' · ' + (t.name || ('트랙 ' + (i + 1)));
     const x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = '✕ 닫기'; x.addEventListener('click', () => { pop.hidden = true; });
     head.appendChild(ttl); head.appendChild(x); pop.appendChild(head);
+    /* 제목 바로 밑에 이 악기의 소리 크기 (2026-12-08 수호: 「여기 바로 밑에 음원 볼륨 넣어줘」) — 소리를 바꿔 가며 들을 때 바로 맞추게. 「소리」 창의 이 트랙 볼륨과 같은 값 */
+    { const vr = document.createElement('div'); vr.style.cssText = 'display:flex;align-items:center;gap:10px';
+      const lb = document.createElement('span'); lb.textContent = '소리 크기'; lb.style.cssText = 'flex:none;font-weight:600';
+      const vol = document.createElement('input'); vol.type = 'range'; vol.min = '0'; vol.max = '200'; vol.step = '5'; vol.value = String(Math.round(st.volume * 100)); vol.style.cssText = 'flex:1 1 auto;min-width:0;min-height:36px'; vol.setAttribute('aria-label', '이 악기 소리 크기');
+      const out = document.createElement('span'); out.textContent = vol.value + '%'; out.style.cssText = 'flex:none;min-width:48px;text-align:right;font-variant-numeric:tabular-nums';
+      vol.addEventListener('input', () => { st.volume = Number(vol.value) / 100; out.textContent = vol.value + '%'; const m = document.getElementById('vol-' + i); if (m) m.value = vol.value;
+        try { if (S.sound === 'midi') S.api.changeTrackVolume([t], st.volume * instGainOf(i)); } catch (e) { /* 무시 */ } });
+      vol.addEventListener('change', () => { if (S.sound === 'mix') onTrackSoundChanged(false); });
+      vr.appendChild(lb); vr.appendChild(vol); vr.appendChild(out); pop.appendChild(vr); }
     const list = document.createElement('div'); list.className = 'inst-pop-list'; pop.appendChild(list);
     const mark = () => { const cur = st.override == null ? '' : String(st.override); list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === cur))); };
     const row = (c, name) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.c = c == null ? '' : String(c); b.textContent = name;

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:16">
+  <meta name="sooho-upgrade" content="2026-12-09 03:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3608,7 +3608,7 @@ const GPV_BOOST = (() => {
       box.style.cssText = 'background:#fff;color:#222;border-radius:14px;padding:16px;max-width:min(92vw,420px);box-shadow:0 8px 30px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:8px;font-size:15px';
       const h = document.createElement('div'); h.style.cssText = 'font-weight:700;margin-bottom:4px;white-space:pre-line'; h.textContent = title; box.appendChild(h);
       const done = v => { w.remove(); res(v); };
-      opts.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (o.main ? ' primary' : ''); b.style.cssText = 'min-height:42px;justify-content:flex-start;text-align:left'; b.textContent = o.label; b.addEventListener('click', () => done(o.value)); box.appendChild(b); });
+      opts.forEach(o => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (o.main ? ' primary' : ''); b.style.cssText = 'min-height:42px;justify-content:flex-start;text-align:left;white-space:pre-line'; b.textContent = o.label; b.addEventListener('click', () => done(o.value)); box.appendChild(b); });
       const c = document.createElement('button'); c.type = 'button'; c.className = 'btn'; c.style.cssText = 'min-height:38px;opacity:.75'; c.textContent = '닫기'; c.addEventListener('click', () => done(null)); box.appendChild(c);
       w.addEventListener('click', e => { if (e.target === w) done(null); });
       w.appendChild(box); document.body.appendChild(w);
@@ -14832,7 +14832,7 @@ const GPV_BOOST = (() => {
      → 문장(빈 줄로 나뉜 묶음)마다 글자 시각 재기(강제 정렬) → 「한 줄 = 한 마디」로 다시 씀 */
   async function lyKeepRun(p, raw, say) {
     const ta = p.querySelector('#lySyncText');
-    try { localStorage.setItem(lyDraftKey() + '.prev', raw.slice(0, 60000)); } catch (e) { /* 무시 */ }
+    lyHistPush(raw, '시각 다시 재기 전'); try { localStorage.setItem(lyDraftKey() + '.prev', raw.slice(0, 60000)); } catch (e) { /* 무시 */ }
     // 문장 묶기: 「5마디」 줄들은 빈 줄까지 한 문장, 그 밖의 줄(LRC·그냥 글)은 한 줄이 한 문장. 줄 머리 「5마디」·[분:초]·낱말 앞 <분:초> 는 떼고 글만
     const list = [];
     { let grp = null; String(raw).replace(/\r/g, '').split('\n').forEach(line => {
@@ -14887,7 +14887,7 @@ const GPV_BOOST = (() => {
     if (STT.busy) { try { window.WhisperEngine.cancel(); } catch (e) { /* 무시 */ } try { if (window.AlignEngine) AlignEngine.cancel(); } catch (e) { /* 무시 */ } say('멈추는 중…'); return; }
     if (!AUX.bytes && !window.__gpvSttAudio) { say('먼저 소리 파일을 연결해 주세요.'); return; }
     /* 글 칸에 가사가 있으면 바꾸기 전에 따로 보관만 한다 — 아티팩트 안에서는 confirm 창이 막혀서(늘 「아니요」) 눌러도 아무 일이 없었다 (2026-12-08) */
-    if (ta.value.trim()) { try { localStorage.setItem(lyDraftKey() + '.prev', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ } }
+    if (ta.value.trim()) { lyHistPush(ta.value, '받아 적기 전'); try { localStorage.setItem(lyDraftKey() + '.prev', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ } }
     STT.busy = true; btn.classList.add('on'); btn.textContent = '⏹ 멈추기';
     try {
       /* 글 칸에 가사가 있으면 그 가사는 그대로 두고 시각만 새로 잰다 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어, 직접 지우기 전까지 지우지 마」
@@ -14971,18 +14971,26 @@ const GPV_BOOST = (() => {
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
       /* 2026-12-06 수호: 「여기서 메뉴 밖을 클릭하면 닫기가 돼야 해」 → 창 밖을 누르면 닫는다(글 칸의 가사와 받아적기는 그대로 — 다시 열면 이어서). 이 창을 여는 단추는 빼고 */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('[data-a="lysync"]') || t.closest('[data-a="lykar"]'))) return; p.hidden = true; swallowTap(e); }, true);
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('#viewAsk') || t.closest('[data-a="lysync"]') || t.closest('[data-a="lykar"]'))) return; p.hidden = true; swallowTap(e); }, true);
       /* 창 옮기기 (2026-12-06 수호: 「이 창이 고정돼서 움직이지가 않네」): 맨 위 제목 줄을 잡고 끌면 옮겨진다(악보를 가릴 때). 화면 밖으로는 안 나감 */
       { const grip = p.querySelector('b'); if (grip) { grip.style.cssText = 'cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;display:block;padding:4px 0'; grip.title = '잡고 끌면 창을 옮겨요'; let dr = null;
         grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px'; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } e.preventDefault(); });
         grip.addEventListener('pointermove', e => { if (!dr || e.pointerId !== dr.id) return; const w = p.offsetWidth, h = p.offsetHeight; p.style.left = clamp(e.clientX - dr.dx, 4 - w * 0.6, innerWidth - w * 0.4) + 'px'; p.style.top = clamp(e.clientY - dr.dy, 0, Math.max(0, innerHeight - 60)) + 'px'; });
         ['pointerup', 'pointercancel'].forEach(t => grip.addEventListener(t, () => { dr = null; })); } }
       p.querySelector('.stt').addEventListener('click', () => lySttRun(p));
-      /* ↩ 전 가사 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어」): 받아 적기 전에 보관해 둔 글과 지금 글을 맞바꾼다 — 다시 누르면 원래대로 */
-      p.querySelector('.prevback').addEventListener('click', () => { const ta = p.querySelector('#lySyncText'); let prev = ''; try { prev = localStorage.getItem(lyDraftKey() + '.prev') || ''; } catch (e) { prev = ''; }
-        if (!prev.trim()) { toast('되돌릴 전 가사가 없어요.', 2500); return; }
-        try { localStorage.setItem(lyDraftKey() + '.prev', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ }
-        ta.value = prev; lyDraftSave(); try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ } });
+      /* ↩ 전 가사 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어」「끝났는데 아무 일도 일어나지 않아」): 글 칸이 바뀌기 전 가사들(이 기기 기록)과
+         「🛠 오류 수정 완료」 때 남긴 가사(클라우드 sttFix/) 가운데 골라 되돌린다. 지금 글도 기록에 남기므로 언제든 다시 돌아올 수 있다 */
+      p.querySelector('.prevback').addEventListener('click', async () => { const ta = p.querySelector('#lySyncText'), cands = [], nz = t => String(t || '').replace(/\s+/g, ' ').trim();
+        lyHistGet().forEach(h => cands.push({ t: h.t, text: h.text, why: h.why || '바뀌기 전' }));
+        try { const pv = localStorage.getItem(lyDraftKey() + '.prev'); if (pv && pv.trim()) cands.push({ t: 0, text: pv, why: '받아 적기 전' }); } catch (e) { /* 무시 */ }
+        try { if (window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('sttFix/' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))); if (d && d.fixed) cands.push({ t: d.t || 0, text: d.fixed, why: '🛠 오류 수정 완료 때' }); } } catch (e) { /* 무시 */ }
+        const seen = new Set([nz(ta.value)]), list = cands.sort((x, y) => (y.t || 0) - (x.t || 0)).filter(c => { const k = nz(c.text); if (!k || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 8);
+        if (!list.length) { toast('되돌릴 전 가사가 없어요.', 2500); return; }
+        const fmt = t => { if (!t) return ''; const d = new Date(t); return (d.getMonth() + 1) + '.' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ' · '; };
+        const head = t => { const w = String(t).replace(/^\s*\d+\s*마디\s*/gm, '').replace(/\[[^\]]*\]|<[^>]*>/g, ' ').split(/\s+/).filter(Boolean); return w.slice(0, 6).join(' ') + (w.length > 6 ? ' …' : ''); };
+        const pick = await viewAsk('어느 가사로 되돌릴까요? (지금 가사도 기록에 남아요)', list.map((c, i) => ({ label: fmt(c.t) + c.why + '\n' + head(c.text), value: i, main: i === 0 })));
+        if (pick == null) return;
+        lyHistPush(ta.value, '되돌리기 전'); ta.value = list[pick].text; lyDraftSave(); try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ } });
       { const cb = p.querySelector('#lyAlignOn'); cb.checked = lyAlignOn(); cb.addEventListener('change', () => { try { localStorage.setItem('gpv.lyAlignOn', cb.checked ? '1' : '0'); } catch (e) { /* 무시 */ } }); }
       /* 🛠 오류 수정 완료 (2026-12-08 수호: 「여기도 오류수정완료 버튼 넣어줘」): 받아 적은 그대로(.stt)와 고친 가사를 프로그램 기록 sttFix/ 에 남기고(Claude 가 받아적기를 고칠 때 봄) 「맞추기」와 같이 붙인다 */
       p.querySelector('.fixdone').addEventListener('click', () => {
@@ -15031,6 +15039,9 @@ const GPV_BOOST = (() => {
   /* 가사 칸 보기 (2026-12-08 수호: 「이렇게 보여주면 틀렸는지 잘 몰라. 단어별로 칸을 만들어 시간 없이 노래방 자막 길이로 보여줘」「수정하기 편하게」)
      글 칸의 「○마디 [분:초] 낱말 <분:초>낱말 …」(빈 줄 = 자막 한 줄의 끝)을 낱말마다 고칠 수 있는 칸으로 보여 준다. 마디 번호·시각은 숨긴 채 그대로 지킨다(맞추기는 전처럼 글 칸의 글로).
      칸 안에서: 글자를 고치면 바로 반영 · 띄어 쓰면 칸이 둘로 나뉨 · 다 지우고 한 번 더 지우면 그 낱말이 없어지고 앞 칸으로 · Enter 는 다음 칸. 시각이 없는 글(그냥 붙여 넣은 가사)은 글 칸 그대로. */
+  /* 가사 글 칸이 통째로 바뀌기 전 모습 기록(이 기기, 곡마다 12개) — 「↩ 전 가사」에서 고른다 */
+  function lyHistGet() { try { return JSON.parse(localStorage.getItem(lyDraftKey() + '.hist') || '[]') || []; } catch (e) { return []; } }
+  function lyHistPush(text, why) { try { if (!String(text || '').trim()) return; const h = lyHistGet().filter(x => x.text !== text); h.unshift({ t: Date.now(), why: why || '', text: String(text).slice(0, 60000) }); localStorage.setItem(lyDraftKey() + '.hist', JSON.stringify(h.slice(0, 12))); } catch (e) { /* 무시 */ } }
   function lyDraftKey() { return 'gpv.lyDraft.' + recHash(songKey(S.fileName)); }
   function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v.slice(0, 60000)); else localStorage.removeItem(lyDraftKey()); } catch (e) { /* 무시 */ } }
   function lyChips(p) {

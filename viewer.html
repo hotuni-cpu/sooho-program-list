@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:47">
+  <meta name="sooho-upgrade" content="2026-12-09 07:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18920,7 +18920,7 @@ const GPV_BOOST = (() => {
           let tk = null; try { tk = S.playing ? estTickNow() : null; } catch (e) { tk = null; }
           const pTk = REC.endPrevTk; REC.endPrevTk = Number.isFinite(tk) ? tk : pTk;
           const nearEndTk = S.endTick > 0 && Number.isFinite(pTk) && pTk >= S.endTick - 3840 * 2;
-          if (nearEndTk && Number.isFinite(tk) && tk < pTk - 3840 * 4) return true;
+          void nearEndTk;   /* (뺌 07:49) 악보가 끝에서 처음으로 돌아가면 끝으로 보던 것 — 수호: 「마디는 끝에 닿아도 끝 마디에서 기다리고, 음원이 끝나면 녹음을 끝내」 */
           if (!S.hasAudio) return S.endTick > 0 && (S.lastTick || 0) >= S.endTick - 10;
           const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement;
           if (!ae || !isFinite(ae.duration) || ae.duration <= 1) return false;
@@ -18930,6 +18930,16 @@ const GPV_BOOST = (() => {
           if (Number.isFinite(pT) && pT >= dur - 2 && t < pT - 3) return true;   // 끝 근처에서 처음으로 되돌아감
           return false;
         } catch (e) { return false; }
+      }
+      /* 악보가 끝났는데 음원이 아직 남았으면: 커서는 끝 마디에서 기다리고 음원은 끝까지 틀며 녹음을 이어 간다 (2026-12-09 07:49 수호) */
+      function recSongAe() { try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; if (!S.hasAudio || !ae || !isFinite(ae.duration) || ae.duration <= 1) return null;
+        const dur = S.sound === 'mix' && S.decoded && S.decoded.length ? Math.min(ae.duration, S.decoded.length / SR) : ae.duration; return { ae, dur }; } catch (e) { return null; } }
+      function recTail() {   // true 면 지켜보기의 「재생이 멈추면 끝」을 건너뜀
+        const A = recSongAe(); if (!A) return false;
+        const { ae, dur } = A, left = dur - ae.currentTime;
+        if (REC.tailing) { try { cancelReturnToStart(); } catch (e) { /* 무시 */ } if (ae.ended || left <= 0.25 || ae.currentTime < (REC.tailT || 0) - 1) { REC.tailing = false; recEndSong(); return true; } REC.tailT = Math.max(REC.tailT || 0, ae.currentTime); if (ae.paused && !S.playing) { try { ae.play().catch(() => {}); } catch (e) { /* 무시 */ } } return true; }
+        if (!S.playing && left > 0.5 && S.endTick > 0 && (S.lastTick || 0) >= S.endTick - 960) { REC.tailing = true; REC.tailT = ae.currentTime; try { cancelReturnToStart(); } catch (e) { /* 무시 */ } try { ae.play().catch(() => {}); } catch (e) { /* 무시 */ } return true; }
+        return false;
       }
       function recEndSong() {
         try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/end', JSON.parse(JSON.stringify({ at: Date.now(), why: 'song-end', d: REC.endDbg || null }))); } catch (e) { /* 무시 */ }
@@ -18955,12 +18965,12 @@ const GPV_BOOST = (() => {
       }
       async function recStart() {
         if (REC.on || !REC.armed) return;
-        REC.paused = false; REC.pausedMs = 0; REC.endPrevT = null; REC.endPrevTk = null;
+        REC.paused = false; REC.pausedMs = 0; REC.endPrevT = null; REC.endPrevTk = null; REC.tailing = false;
         if (REC.ff) { try { if (REC.ff.kind === 'win') await wrStart(); else await ffStart(); REC.on = true; REC.t0 = Date.now(); recUI();
             REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = REC.p0;
             clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on || REC.paused) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0 - (REC.pausedMs || 0)) / 1000, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }, 100);
             let idle = 0; clearInterval(REC.watch);
-            REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } const busy2 = !!(S.playing || MET.counting); idle = busy2 ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);
+            REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } if (recTail()) { idle = 0; return; } const busy2 = !!(S.playing || MET.counting); idle = busy2 ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);
           } catch (e) { console.warn('녹음 시작(ffmpeg)', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); } return; }
         try {
           if (!REC.mic || !REC.mic.active) REC.mic = await micStream();
@@ -18981,11 +18991,11 @@ const GPV_BOOST = (() => {
           REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = performance.now();
           clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on || REC.paused) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0 - (REC.pausedMs || 0)) / 1000, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }, 100);
           let idle = 0; clearInterval(REC.watch);
-          REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
+          REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } if (recTail()) { idle = 0; return; } const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
         } catch (e) { console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
       }
       function recStop() {
-        if (!REC.on) return; REC.on = false; REC.paused = false;
+        if (!REC.on) return; REC.on = false; REC.paused = false; if (REC.tailing) { REC.tailing = false; try { const A = recSongAe(); if (A && !S.playing) A.ae.pause(); } catch (e) { /* 무시 */ } }
         try { if (REC.endDbg && window.AIHelp && AIHelp.docSet) AIHelp.docSet('recLog/stop', JSON.parse(JSON.stringify({ at: Date.now(), d: REC.endDbg }))); } catch (e) { /* 무시 */ } clearInterval(REC.watch); clearInterval(REC.tlT); recUI();
         if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
         setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; setTimeout(() => { try { REC.ctx && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더

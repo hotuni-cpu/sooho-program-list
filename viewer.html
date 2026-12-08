@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:54">
+  <meta name="sooho-upgrade" content="2026-12-09 07:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19218,6 +19218,7 @@ const GPV_BOOST = (() => {
          카운트 없이 악보를 그 마디로 옮기고, 녹음도 녹음할 때 적은 시각표로 그 마디 자리로. 녹음하지 않은 마디(앞·뒤)면 알림 */
       S.recBarJump = bar => {
         /* 녹음 중에 한 번 누름 = 그 마디로 옮겨 이어서 녹음(같은 파일, 카운트 없이 — 카운트를 누르면 새 파일). 잠깐 멈춤이었으면 다시 녹음 */
+        if (REC.audio && !REC.withScore) return true;   // 녹음만 듣는 중(악보 없이): 마디를 눌러도 녹음을 시작하지 않는다 — 듣기가 먼저
         if (REC.on && S.score && S.score.masterBars[bar]) { if (REC.paused) recPauseToggle(); try { seekTick(S.score.masterBars[bar].start, true); } catch (e) { /* 무시 */ } return true; }
         if (!REC.audio || !REC.withScore || !REC.curP || REC.curA !== REC.audio || !S.score) return false;
         const mb = S.score.masterBars[bar]; if (!mb) return false;
@@ -19238,6 +19239,8 @@ const GPV_BOOST = (() => {
         return false; };   // 악보를 두 번 누르면(setupDoubleTap) 녹음 중이면 잠깐 멈춤·다시
       S.recHook = () => {
         if (!REC.armed) return;
+        /* 녹음 듣기와 녹음이 같이 켜져 있으면 듣기가 먼저 — 카운트를 누르면 듣기를 끝내고 녹음 (2026-12-09 07:58 수호: 「재생 모드가 우선, 재생 모드를 끄거나 카운트를 시작해야 녹음이 되는 거야」) */
+        if (REC.audio) stopPlay();
         if (!REC.on) { recStart(); return; }
         if (REC.restarting) return; REC.restarting = true; const was = REC.last;
         recStop();

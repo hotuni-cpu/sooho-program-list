@@ -334,7 +334,7 @@ async function band(request, path, env) {
 
 // ---------- AI 모델 창고 (Cloudflare R2) ----------
 // 아티팩트의 프로그램 파일은 256MB, 보관함은 1GB 까지라 큰 모델(받아적기 536MB)을 둘 곳이 없어서 R2 에 둔다.
-const MODEL = /^(wt-(enc|dec)\.(json|\d\d\.bin)|tokenizer\.json|generation_config\.json)$/;
+const MODEL = /^(wt-(enc|dec)\.(json|\d\d\.bin)|mms-fa\.(json|\d\d\.bin)|tokenizer\.json|generation_config\.json)$/;   // mms-fa: 가사 강제 정렬 모델 (2026-12-09)
 const modelType = name => name.endsWith('.json') ? 'application/json; charset=utf-8' : 'application/octet-stream';
 async function modelObj(env, name, opt) {
   return (await env.MODELS.get('whisper/' + name, opt)) || (await env.MODELS.get(name, opt));   // 폴더째 올렸든 파일만 올렸든

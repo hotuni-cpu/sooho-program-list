@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 01:15">
+  <meta name="sooho-upgrade" content="2026-12-09 01:40">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3799,7 +3799,7 @@ const GPV_BOOST = (() => {
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toast('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
   }
-  window.__gpvView = { tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
+  window.__gpvView = { lySyncOpen: () => lySyncOpen(), tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
@@ -14925,11 +14925,34 @@ const GPV_BOOST = (() => {
     const write = () => { ta.value = blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n'); lyDraftSave(); };
     const wid = t => { let n = 0; for (const ch of String(t)) n += /[\u1100-\uFFFF]/.test(ch) ? 2 : 1.1; return Math.max(2, n) + 1.6; };
     const focusAt = (bi, ri, wi, end) => { const e = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'); if (e) { e.focus(); const n = end ? e.value.length : 0; try { e.setSelectionRange(n, n); } catch (x) { /* 무시 */ } } };
+    /* 칸 지우기(−)·넣기(+) (2026-12-09 수호: 「여기 −와 +를 넣어서 삭제하거나 추가할 수 있게, 추가한 것은 지금 + 누른 자리와 다음 칸의 중간쯤으로」)
+       누른(고르고 있는) 칸 바로 뒤에 작은 −·+ 단추가 붙는다. + 는 그 칸과 다음 칸 시각의 가운데 시각을 가진 빈 칸을 넣고 바로 글자를 치게 한다 */
+    const tSec = s => { const m = /(\d{1,2}):(\d{2}(?:\.\d+)?)/.exec(s || ''); return m ? +m[1] * 60 + parseFloat(m[2]) : null; };
+    const tFmt = t => { t = Math.max(0, t); const mm = Math.floor(t / 60), ss = t - mm * 60; return mm + ':' + (ss < 10 ? '0' : '') + ss.toFixed(2); };
+    const wordT = (bi, ri, wi) => { const r = blocks[bi] && blocks[bi][ri]; if (!r) return null; for (let k = wi; k >= 0; k--) { const w = r.words[k]; if (w && w.pre) { const t = tSec(w.pre); if (t != null) return t; } } return tSec(r.head); };
+    const nextT = (bi, ri, wi) => { const r = blocks[bi][ri]; for (let k = wi + 1; k < r.words.length; k++) { if (r.words[k].pre) { const t = tSec(r.words[k].pre); if (t != null) return t; } }
+      for (let b2 = bi, r2 = ri + 1; b2 < blocks.length; b2++, r2 = 0) for (; r2 < blocks[b2].length; r2++) { const rr = blocks[b2][r2], t0 = tSec(rr.head) != null ? tSec(rr.head) : (rr.words[0] && tSec(rr.words[0].pre)); if (t0 != null) return t0; } return null; };
+    let act = null;
+    const mini = document.createElement('span'); mini.className = 'ed'; mini.style.cssText = 'display:inline-flex;gap:3px;align-items:center';
+    mini.innerHTML = '<button type="button" data-ed="del" title="이 칸 지우기" style="min-width:30px;height:30px;padding:0 6px;border-radius:8px;border:1px solid #e0b4b4;background:#fff3f3;color:#c62828;font:800 16px system-ui">−</button><button type="button" data-ed="add" title="이 칸과 다음 칸 사이에 칸 넣기 (시각은 두 칸의 가운데)" style="min-width:30px;height:30px;padding:0 6px;border-radius:8px;border:1px solid #a8d5b0;background:#effaf1;color:#1b7a2e;font:800 16px system-ui">+</button>';
+    mini.addEventListener('pointerdown', ev => ev.preventDefault());   // 칸에서 포커스가 빠지지 않게
+    mini.addEventListener('mousedown', ev => ev.preventDefault());
+    mini.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || !act) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri];
+      if (b.dataset.ed === 'del') {
+        const w = r.words[wi]; if (!w) return;
+        if (w.pre && r.words[wi + 1] && !r.words[wi + 1].pre) r.words[wi + 1].pre = w.pre;   // 지운 칸의 시각은 다음 칸이 이어받음
+        r.words.splice(wi, 1); write(); draw();
+        const k = r.words.length ? Math.min(wi, r.words.length - 1) : -1; if (k >= 0) focusAt(bi, ri, k, true);
+      } else {
+        const a = wordT(bi, ri, wi), n = nextT(bi, ri, wi), t = a != null && n != null && n > a ? (a + n) / 2 : a != null ? a + 0.3 : null;
+        r.words.splice(wi + 1, 0, { pre: t != null ? '<' + tFmt(t) + '>' : '', text: '' }); draw(); focusAt(bi, ri, wi + 1, true);
+      } });
     const draw = () => {
       box.replaceChildren();
       blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln';
         b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
           r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
+            e.addEventListener('focus', () => { act = { bi, ri, wi }; e.insertAdjacentElement('afterend', mini); });
             e.addEventListener('input', () => { const v = e.value;
               if (/\s/.test(v.trim())) { const parts = v.trim().split(/\s+/); w.text = parts[0]; r.words.splice(wi + 1, 0, ...parts.slice(1).map(t => ({ pre: '', text: t }))); write(); draw(); focusAt(bi, ri, wi + parts.length - 1, true); return; }   // 띄어 쓰면 칸을 나눔
               w.text = v.trim(); e.style.width = wid(v) + 'ch'; write(); });

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 00:25">
+  <meta name="sooho-upgrade" content="2026-12-09 00:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9807,7 +9807,7 @@ const GPV_BOOST = (() => {
     const neWas = !!NE.on;
     NE.on = !!on; NE.autoOn = false;
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
-    if (neWas && !NE.on) setTimeout(() => { try { shAutoUpdate(); } catch (e) { /* 무시 */ } }, 800);
+    if (neWas && !NE.on) setTimeout(() => { const f = !!SHA.force; SHA.force = false; try { shAutoUpdate(f); } catch (e) { /* 무시 */ } }, 800);
     if (on) { try { pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear(); } catch (x) { /* 무시 */ } }   // 수정 모드로 들어오기 전에 눌렀던 「재생」 예약은 취소 (2026-12-03: 영역 지정 중 재생 방지)
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
@@ -10325,7 +10325,7 @@ const GPV_BOOST = (() => {
     if (S.playing) { toast('연주를 멈춘 뒤에 고칠 수 있어요.'); return false; }
     let before; try { before = neBarRec(bi); } catch (e) { console.warn(e); return false; }
     if (fn() === false) return false;
-    try { SHA.dirty = S.fileName || ''; } catch (e) { /* 무시 */ }   // 공유 악보 자동 수정용: 이 곡을 고쳤다
+    try { SHA.dirty = S.fileName || ''; shDirtyMark(S.fileName, true); } catch (e) { /* 무시 */ }   // 공유 악보 자동 수정용: 이 곡을 고쳤다 (새로고침해도 남게 기기에도)
     if (!NE.sig0.has(bi)) NE.sig0.set(bi, neSig(before));
     try { neHistAdd({ bi, rec: before }); } catch (e) { /* 무시 */ }   // 수정 기록(날짜가 지나도 되돌릴 수 있게)
     NE.undo.push({ bi, rec: before, was: NE.bars2.has(bi), at: NE.at ? Object.assign({}, NE.at) : null, grp: grp || 0 }); if (NE.undo.length > 400) NE.undo.shift(); NE.redo = [];
@@ -12719,8 +12719,13 @@ const GPV_BOOST = (() => {
   const SHA = { dirty: '', busy: false, asked: {} };
   const shMineAll = () => { try { return JSON.parse(localStorage.getItem('gpv.shMine') || '{}') || {}; } catch (e) { return {}; } };
   function shMineSet(gpName, rec) { const m = shMineAll(); if (rec) m[songKey(gpName)] = rec; else delete m[songKey(gpName)]; try { localStorage.setItem('gpv.shMine', JSON.stringify(m)); } catch (e) { /* 무시 */ } }
-  async function shAutoUpdate() {
-    if (SHA.busy || !S.score || S.mode === 'doc' || S.isSample || !SOUND_HOST || SHA.dirty !== (S.fileName || '') || !SHA.dirty) return;
+  /* 고친 곡 표시를 기기에도 (2026-12-09 수호: 「수정 완료 눌렀어」 — 고친 뒤 새로고침하면 고친 표시(SHA.dirty)가 사라져 수정 완료를 눌러도 안 올라갔다)
+     「수정 완료」 단추를 누르면 고친 표시가 없어도 내가 올린 곡이면 올린다(force) */
+  function shDirtyAll() { try { return JSON.parse(localStorage.getItem('gpv.shDirty') || '{}') || {}; } catch (e) { return {}; } }
+  function shDirtyMark(name, on) { if (!name) return; const m = shDirtyAll(), k = songKey(name); if (on) m[k] = Date.now(); else delete m[k]; try { localStorage.setItem('gpv.shDirty', JSON.stringify(m)); } catch (e) { /* 무시 */ } }
+  async function shAutoUpdate(force) {
+    const dirtyNow = !!S.fileName && (SHA.dirty === S.fileName || !!shDirtyAll()[songKey(S.fileName)]);
+    if (SHA.busy || !S.score || S.mode === 'doc' || S.isSample || !SOUND_HOST || !(force || dirtyNow)) return;
     const gpName = shGpName(), key = songKey(gpName);
     if (!soundKey(false)) {   // 올리기 암호가 이 기기에 없으면 못 올림 — 공유에 있는 곡이면 실패로 알림(조용히 건너뛰어 모르고 지나갔음)
       let shared = !!shMineAll()[key];
@@ -12747,7 +12752,7 @@ const GPV_BOOST = (() => {
       const reuse = meta.audioId && meta.audioHash && meta.audioHash === hash ? { hash, audioId: meta.audioId, stems: meta.stems || [], from: meta.title || '' } : null;
       const file = S.fileName;
       const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title, { name: gpName.replace(/\.gp$/i, ''), hash, reuse, keepSrc: meta.src || null, keepAudio: meta });
-      if (SHA.dirty === file) SHA.dirty = '';
+      if (SHA.dirty === file) SHA.dirty = ''; shDirtyMark(file, false);
       /* 성공 안내는 띄우지 않는다 (2026-12-07 수호: 「그런 안내는 안 오도록 해」) — 실패했을 때만 알림 */ void r;
     } catch (e) { console.warn('공유 악보 자동 수정', e); toast('공유 악보는 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); }
     finally { SHA.busy = false; }
@@ -18492,7 +18497,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnEdit').addEventListener('click', () => { const was = NE.on; neMode(!NE.on); if (was) { try { fitMarksDone(); } catch (e) { /* 무시 */ } } });   // (공유 자동 수정은 neMode 가 끝날 때 부름) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
+    $('btnEdit').addEventListener('click', () => { const was = NE.on; neMode(!NE.on); if (was) { try { fitMarksDone(); } catch (e) { /* 무시 */ } SHA.force = true; } });   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
     $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });

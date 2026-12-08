@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 01:10">
+  <meta name="sooho-upgrade" content="2026-12-09 01:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12741,12 +12741,15 @@ const GPV_BOOST = (() => {
       let rec = shMineAll()[key];
       if (!rec) {   // 전에 올린 곡인지: 공유 목록에서 같은 파일명을 찾아 한 번만 물어본다
         let no = {}; try { no = JSON.parse(localStorage.getItem('gpv.shMineNo') || '{}') || {}; } catch (e) { no = {}; }
-        if (no[key] || SHA.asked[key]) return; SHA.asked[key] = 1;
+        if (!force && (no[key] || SHA.asked[key])) return; SHA.asked[key] = 1;   // 「수정 완료」 단추면 전에 「아니요」였어도 다시 물음
         const d = await (await fetch(SOUND_HOST + '/list', { cache: 'no-cache' })).json(), found = [];
         for (const it of ((d && d.items) || [])) { if (it.kind === 'folder') continue; let g = it.gpName; if (typeof g !== 'string') { try { const m = await shGet(it.id + '.json', true); g = (m && m.gpName) || ''; } catch (e) { g = ''; } } if (g && songKey(g) === key) found.push(it); }
-        if (found.length !== 1) return;
+        if (found.length !== 1) { if (force) toast('⚠ 공유 악보에서 이 곡(' + gpName + ')을 ' + (found.length ? '여러 개 찾아서 어느 것인지 몰라요' : '찾지 못했어요') + ' — 📂 공유악보에서 올려 주세요', 6000); return; }
         const t = found[0].title || gpName;
-        if (!confirm('공유 악보에 같은 파일명의 「' + t + '」이 있어요.\n내가 올린 파일이면 [확인]을 누르세요 — 앞으로 「수정 완료」를 누를 때마다 공유 악보도 고친 내용으로 바꿔요.\n(다른 사람이 올린 파일이면 [취소])')) { no[key] = 1; try { localStorage.setItem('gpv.shMineNo', JSON.stringify(no)); } catch (e) { /* 무시 */ } return; }
+        /* 브라우저 확인 창(confirm) 대신 화면 안 고르기 창 — Claude 화면에서는 confirm 이 막혀 바로 「취소」가 되어, 그 뒤로 조용히 안 올라갔을 수 있다 (2026-12-09 「방금 수정했는데 왜 업데이트가 안 되지」) */
+        const yes = await viewAsk('공유 악보에 같은 파일 이름의 「' + t + '」이 있어요.\n내가 올린 곡이면, 앞으로 「수정 완료」를 누를 때마다 공유 악보도 고친 내용으로 바꿔요.', [{ label: '✅ 내가 올린 곡이에요 — 지금 공유도 바꾸기', value: 'yes', main: true }, { label: '아니에요 (다른 사람이 올린 곡)', value: 'no' }]);
+        if (yes !== 'yes') { if (yes === 'no') { no[key] = 1; try { localStorage.setItem('gpv.shMineNo', JSON.stringify(no)); } catch (e) { /* 무시 */ } } return; }
+        if (no[key]) { delete no[key]; try { localStorage.setItem('gpv.shMineNo', JSON.stringify(no)); } catch (e) { /* 무시 */ } }
         rec = { id: found[0].id, title: t, at: Date.now() }; shMineSet(gpName, rec);
       }
       let meta; try { meta = await shGet(rec.id + '.json', true); } catch (e) { if (/\(404\)/.test(String(e && e.message))) shMineSet(gpName, null); return; }   // 공유에서 지워진 곡이면 연결을 끊는다

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 23:46">
+  <meta name="sooho-upgrade" content="2026-12-09 00:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3799,7 +3799,7 @@ const GPV_BOOST = (() => {
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toast('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
   }
-  window.__gpvView = { pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
+  window.__gpvView = { tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
@@ -9800,7 +9800,6 @@ const GPV_BOOST = (() => {
    * 숫자키·화면 숫자패드로 바로 넣을 수도 있다. ◀▶ 는 옆 음으로 옮긴다. 고친 뒤 그대로 연주할 수 있고(소리도 바뀜),
    * 「저장」을 누르면 이 악보의 수정 목록이 기억되어 다음에 열 때 다시 반영된다. 빨간 계이름은 고칠 때마다 다시 계산한다.
    * 원래 파일은 바꾸지 않는다(수정 목록만 따로 저장). 바뀐 악보를 파일로 받으려면 「GP로 저장」. */
-  const GPV_TAP_NUMBER_EDIT = false;   /* 재생(보통) 모드에서 숫자를 찍으면 수정 모드로 가는 기능 — 잠시 끔 (2026-12-03). true 로 바꾸면 다시 켜짐 */
   const NE = { on: false, kind: 'tab', lyr: new Map(), lyr0: new Map(), boxes: [], bb: [], barsB: [], sel: null, at: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), bars2: new Set(), sig0: new Map(), dirtyBars: new Set(), mode: new Map(), bad: [], key: '', key2: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
@@ -9868,6 +9867,14 @@ const GPV_BOOST = (() => {
     if (S.mode === 'doc' || !NE.boxes.length) return null;
     const sc = neScale(), x = (clientX - sc.r.left) / sc.k, y = (clientY - sc.r.top) / sc.k;
     for (const b of NE.boxes) { if (b.kind !== 'tab') continue; const by = b.y + neDy(b), m = 2; if (x >= b.x - m && x <= b.x + b.w + m && y >= by - m && y <= by + b.h + m) return b.note; }
+    return null;
+  }
+  // 타브 숫자의 가운데(상자의 가운데 40%) — 재생 모드에서 눌러 수정 모드로 들어가기
+  function neCenterTab(clientX, clientY) {
+    if (S.mode === 'doc' || !NE.boxes.length) return null;
+    const sc = neScale(), x = (clientX - sc.r.left) / sc.k, y = (clientY - sc.r.top) / sc.k;
+    for (const b of NE.boxes) { if (b.kind !== 'tab') continue; const by = b.y + neDy(b), cx = b.x + b.w / 2, cy = by + b.h / 2, hx = Math.max(1.5, b.w * 0.2), hy = Math.max(1.5, b.h * 0.2);
+      if (Math.abs(x - cx) <= hx && Math.abs(y - cy) <= hy) return b.note; }
     return null;
   }
   // 누른 곳이 가사·계이름 글자면 그 마디 번호 (그림 글자 위를 직접 눌렀을 때)
@@ -11330,8 +11337,10 @@ const GPV_BOOST = (() => {
          그래도 모자라는 아주 빽빽한 마디에서만 최대 30% 까지 줄인다 */
       /* 8분음표·16분음표처럼 짧은 음(8분음표 둘 안)에 붙은 슬라이드 인은 같은 모양으로 30% 작게 (2026-12-02 수호: 「8분음표 2개 안에 있는 슬라이드 인 기호 길이를 30% 줄이자」) */
       const siK = dir < 0 && b.note && b.note.beat && b.note.beat.duration >= 8 ? 0.7 : 1, Lin = b.h * 1.5 * siK;
-      const L = dir > 0 ? Math.max(b.w * 0.9, Math.min(room, b.w * 1.5)) : (room >= Lin ? Lin : Math.max(Lin * 0.7, room)), drop = b.h * 0.7 * (dir < 0 ? siK : 1) * (down ? 1 : -1);
-      const teeth = Math.max(3, Math.round((dir < 0 ? Lin : L) / Math.max(4, b.h * 0.42))), amp = Math.max(0.9, b.h * 0.09), len = Math.hypot(L, drop)   /* 2026-12-01 수호: 「길이는 좋은데 폭이 너무 넓어, 좀 더 가늘게」 0.17 → 0.09 */, nx = -drop / len, ny = L / len;
+      /* 슬라이드 인·아웃을 모양 그대로 70% 로 (2026-12-08 23:58 수호: 「슬라이드 인아웃이 조금 큰 것 같아, 길이만 줄이지 말고 70%로 축소」) — 길이·높이·물결 폭 모두 0.7, 톱니 수·선 굵기는 그대로 */
+      const SK = 0.7;
+      const L = SK * (dir > 0 ? Math.max(b.w * 0.9, Math.min(room, b.w * 1.5)) : (room >= Lin ? Lin : Math.max(Lin * 0.7, room))), drop = SK * b.h * 0.7 * (dir < 0 ? siK : 1) * (down ? 1 : -1);
+      const teeth = Math.max(3, Math.round((dir < 0 ? Lin : L / SK) / Math.max(4, b.h * 0.42))), amp = Math.max(0.7, b.h * 0.09 * SK), len = Math.hypot(L, drop)   /* 2026-12-01 수호: 「길이는 좋은데 폭이 너무 넓어, 좀 더 가늘게」 0.17 → 0.09 */, nx = -drop / len, ny = L / len;
       let d = '';
       for (let i = 0; i <= teeth * 2; i++) { const t = i / (teeth * 2), side = i === 0 || i === teeth * 2 ? 0 : (i % 2 ? 1 : -1), px = x0 + dir * (L * t + nx * amp * side), py = yc + drop * t + ny * amp * side; d += (i ? 'L' : 'M') + px.toFixed(1) + ' ' + py.toFixed(1); }
       const pad = amp + 3, bx = (dir > 0 ? x0 : x0 - L) - pad, by = Math.min(yc, yc + drop) - pad, bw = L + pad * 2, bh = Math.abs(drop) + pad * 2;
@@ -15156,9 +15165,11 @@ const GPV_BOOST = (() => {
           else { if (NE.at) neSelect(null); lyClose(); }   // 바깥을 눌러도 수정 모드는 그대로 (2026-12-02 수호: 「수정 모드에서 밖에 클릭해서 나가는 것은 없애자」)   // 악보 바깥(음·박·가사·박자표가 아닌 곳)을 누르면 수정 모드 끝 (2026-12-02 수호: 「수정 모드에서 바깥을 클릭하면 수정 모드가 끝나게」)
           return;
         }
-        if (e.pointerType === 'mouse' && window.GPV_PHONE && window.GPV_PHONE.type === 'pc' && !S.playing) {
-          const xn = neExactTab(e.clientX, e.clientY);
-          if (GPV_TAP_NUMBER_EDIT && xn && neEditable(xn)) { if (S.playing) togglePlay(); neMode(true); NE.autoOn = false; lyClose(); neSelect(xn, 'tab'); return; }   // 잠시 꺼 둠 (2026-12-03 수호: 「재생 모드에서 숫자를 찍으면 수정 모드로 가는 기능 잠시 끄기」) — 다시 켜려면 GPV_TAP_NUMBER_EDIT = true   // 숫자를 눌러 들어와도 보통 수정 모드 — 수정이 끝나도 수정 모드는 계속 (2026-12-02 수호), 끄기는 수정 단추로
+        /* 재생 모드에서 타브 숫자를 정확히 가운데 누르고 그 자리에서 떼면 수정 모드로 (2026-12-09 00:00 수호: 「재생 모드에서 숫자를 정확히 가운데 클릭하고 그 자리에서 떼면 수정 모드로 들어가 줘」)
+           숫자 상자의 가운데 40%(가로·세로) 안을 누르고 4px 안에서 떼야 함 — 숫자 옆·마디를 누르면 예전처럼 그 마디부터 재생. 재생·세는 중이면 멈추고 들어감 */
+        if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4 && !e.__dblTap) {
+          const xn = neCenterTab(e.clientX, e.clientY);
+          if (xn && neEditable(xn)) { if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); } if (S.playing) togglePlay(); neMode(true); NE.autoOn = false; lyClose(); neSelect(xn, 'tab'); return; }
         }
         if (e.__dblTap) return;
         // 재생 중에 마디가 아닌 빈 곳이나 가사·계이름 글자를 누르면 재생을 멈춘다 (2026-12-04 수호)

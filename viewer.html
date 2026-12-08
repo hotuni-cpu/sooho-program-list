@@ -2093,7 +2093,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=14"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=73"></script>
+<script src="tabscan.js?v=76"></script>
 <script src="stems.js?v=4"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -2613,12 +2613,12 @@ const GPV_BOOST = (() => {
     // listener reads AlphaSynthWebWorkerApi.loadedMidiInfo, whose getter calls itself.
     // playerReady fires after every MIDI (re)load once the sound font is loaded.
     api.playerReady.on(() => { applyTrackStates(); applyPlayerExtras(); updateSoundBadge(); tryPendingSeek(); if (S.loop && S.loop.active) setTimeout(applyLoop, 200); else { try { api.isLooping = !!S.repeatAll; } catch (e) { /* ignore */ } } });
-    try { if (api.playerFinished) api.playerFinished.on(() => { if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); }); } catch (e) { /* ignore */ }
+    try { if (api.playerFinished) api.playerFinished.on(() => { if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') scheduleReturnToStart(); else if (S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc') repeatKick(); }); } catch (e) { /* ignore */ }
     api.playerStateChanged.on(e => {
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       if (wasPlay && !S.playing) S.pauseAt = performance.now();   // 멈춘 때 (다시 재생은 그 마디 처음부터)
-      if (S.playing) cancelReturnToStart();
+      if (S.playing) { cancelReturnToStart(); S.posAt = performance.now(); }
       btPlaying(S.playing);
       metPlaying(S.playing);
       clockState(S.playing);
@@ -2627,6 +2627,7 @@ const GPV_BOOST = (() => {
       el.btnPlay.setAttribute('aria-label', S.playing ? '일시정지 (스페이스)' : '재생 (스페이스)');
     });
     api.playerPositionChanged.on(e => {
+      if (e.currentTime !== S.posLastT) { S.posLastT = e.currentTime; S.posAt = performance.now(); }   // 연주기가 실제로 앞으로 가는지(멈춤 감시 stallWatch)
       if (S.pendingSeek || CLK.silent) return; // player is reloading; keep showing where we were
       /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
          끝난 직후의 「처음으로」는 따라가지 않고 마지막 장에 그대로 둔다 — 10초 뒤 scheduleReturnToStart 가 첫 장으로 보낸다 (2026-12-07 수호: 「곡을 마치면 마지막 장에 10초 있다 처음으로 올라갈 것」) */
@@ -4067,6 +4068,63 @@ const GPV_BOOST = (() => {
       if (isFlow()) el.stage.scrollTo({ top: 0, behavior: 'smooth' });
     }, 10000);
   }
+
+  /* 곡 끝에서 멈춰 버리던 것 (2026-12-08 수호: 「곡이 다 끝나고 이 상태에서 멈췄어, 전체 반복도 안 하고 마디 클릭해도 시작도 안 하고」).
+     연주기(alphaTab)가 곡 끝에서 「재생 중」 상태로 남은 채 자리가 더 나아가지 않으면, 전체 반복도 일어나지 않고
+     마디를 눌러도 「이미 재생 중」이라 다시 틀지 않았다(seekTick 은 재생 중이 아닐 때만 play).
+     → ① 자리가 2.5초 넘게 그대로인 「재생 중」을 멈춤으로 본다(playerStalled) ② 그때 마디를 누르면 한 번 멈췄다가 다시 튼다
+       ③ 0.7초마다 살펴 그런 상태면 풀어 준다: 전체 반복이면 처음부터 다시, 아니면 멈추고 10초 뒤 첫 장으로
+       ④ 곡이 끝났는데 전체 반복이 켜져 있는데도 다시 시작하지 않으면 처음부터 다시 튼다(repeatKick) */
+  function playerStalled() {
+    try {
+      const api = S.api; if (!api || CLK.silent || S.mode === 'doc' || S.pendingSeek) return false;
+      if (typeof MET !== 'undefined' && MET.counting) return false;
+      if (api.playerState !== AT.synth.PlayerState.Playing) return false;
+      /* 음원을 연결한 곡: alphaTab 이 소리를 내는 숨은 <audio> 가 곡 끝에서 「끝남(ended)」으로 서 버리면, 연주기는 재생 중인데 0:00 에 그대로 있었다
+         (2026-12-08 수호 화면: 전체 반복으로 1마디에 돌아왔는데 0:00/2:44 에서 안 움직임) → <audio> 가 끝났거나 0.8초 넘게 서 있으면 바로 멈춤으로 본다 */
+      let A = null; try { A = api.player && api.player.output && api.player.output.audioElement; } catch (e) { A = null; }
+      if (A && typeof HTMLMediaElement !== 'undefined' && A instanceof HTMLMediaElement && api.actualPlayerMode === PM.EnabledBackingTrack && !S.swapBusy) {
+        /* 연주기 자리(S.posAt)로는 못 가린다: 음원이 끝난 뒤에도 커서 시계가 연주기 자리를 계속 고쳐 넣어 「자리가 바뀌는 중」으로 보였다
+           (2026-12-08 실제 뷰어로 재현 — 걸어서 하늘까지 + 그 mp3, 2:46 에서 굳음). → <audio> 가 실제로 서 있은 시간으로 잰다 */
+        if (A.ended || A.paused) { const now = performance.now(); if (!S.audStall) S.audStall = now; return now - S.audStall > (A.ended ? 400 : 1000); }
+        S.audStall = 0;
+      }
+      if (document.visibilityState && document.visibilityState !== 'visible') return false;
+      return performance.now() - (S.posAt || 0) > 2500;
+    } catch (e) { return false; }
+  }
+  function playerRestart(tick) {
+    const api = S.api; if (!api) return; S.audStall = 0;
+    try { api.pause(); } catch (e) { /* 무시 */ }
+    try { api.tickPosition = Math.round(tick); } catch (e) { /* 무시 */ }
+    S.lastTick = tick; S.posAt = performance.now();
+    setTimeout(() => { try { api.tickPosition = Math.round(tick); if (api.playerState !== AT.synth.PlayerState.Playing) api.play(); S.posAt = performance.now(); } catch (e) { /* 무시 */ } }, 150);
+  }
+  function repeatKick() {
+    setTimeout(() => {
+      try {
+        if (!S.repeatAll || (S.loop && S.loop.active) || S.mode === 'doc' || CLK.silent) return;
+        if (S.playing && !playerStalled()) return;   // 이미 처음부터 다시 돌고 있음
+        const es = entries(); if (!es.length) return;
+        try { if (typeof liveEnd === 'function') liveEnd(); } catch (e) { /* 무시 */ }
+        cancelReturnToStart(); seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start);
+      } catch (e) { /* 무시 */ }
+    }, 700);
+  }
+  setInterval(() => {
+    if (!playerStalled()) return;
+    S.posAt = performance.now();   // 같은 멈춤을 두 번 풀지 않게
+    try { if (typeof liveEnd === 'function') liveEnd(); } catch (e) { /* 무시 */ }
+    const es = entries(); if (!es.length) return;
+    const end = es[es.length - 1].end, nearEnd = S.lastTick >= es[es.length - 1].start - 10;
+    /* 재현함 (2026-12-08): 음원이 악보 끝보다 먼저 끝나면 연주기는 「재생 중」인데 <audio> 만 서 버리고 「끝남」 알림도 오지 않는다.
+       그사이 커서 시계(전체 반복)가 이미 1마디로 돌아가 있을 수 있다(수호 화면: 1마디·0:00). → 전체 반복이면 커서가 어디 있든 처음부터 다시 튼다 */
+    if (S.repeatAll && !(S.loop && S.loop.active)) { cancelReturnToStart(); seekTick(es[0].start, false); showPage(0, true); playerRestart(es[0].start); return; }
+    const R = S.loop && S.loop.active ? S.api.playbackRange : null;
+    if (R) { playerRestart(R.startTick); return; }   // 구간 반복 중이면 구간 처음부터
+    try { S.api.pause(); } catch (e) { /* 무시 */ }
+    if (nearEnd || S.lastTick > es[0].start) { S.lastTick = Math.max(S.lastTick, 0); scheduleReturnToStart(); }
+  }, 700);
 
   function entries() {
     const tc = S.api && S.api.tickCache;
@@ -9450,9 +9508,12 @@ const GPV_BOOST = (() => {
       return;
     }
     if (ready()) {
+      if (play && playerStalled()) { try { if (typeof liveEnd === 'function') liveEnd(); } catch (e) { /* 무시 */ } cancelReturnToStart(); playerRestart(tick); }   // 곡 끝에서 「재생 중」으로 걸려 있으면 한 번 멈췄다가 다시 튼다
+      else {
       api.tickPosition = tick;
       if (CLK.active || CLK.pending) clockAnchor(tick);
       if (play && api.playerState !== AT.synth.PlayerState.Playing) api.play();
+      }
     } else if (play) {
       toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.');
     }
@@ -12444,8 +12505,20 @@ const GPV_BOOST = (() => {
       await BOX.put(Object.assign({}, rec, { title: d.title || rec.title, folder: d.folder || '', at: d.at, gpName: d.gpName || rec.gpName, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key) }));
     } catch (e) { /* 인터넷이 안 되면 다음에 */ } }, 1500);
   }
+  /* 재생 중에 공유 곡을 열면 늦게 열렸다 (2026-12-08 수호: 「재생 중에 공유폴더 곡이 빨리 안 열리는 단점이 있네」).
+     전에는 받기·풀기를 다 마친 뒤 새 악보를 넣는 순간(loadScore)에야 재생을 멈춰서, 그동안 커서·소리·음원 늘이기가 계속 돌며 느린 태블릿의 힘을 나눠 썼다.
+     → 곡을 누르는 그 순간 재생·카운트인·기다리던 재생을 모두 멈춘다 */
+  function shPlayHold() {
+    try { if (S.pendingSeek) S.pendingSeek.play = false; } catch (e) { /* 무시 */ }
+    try { NE.playAfter = false; } catch (e) { /* 무시 */ }
+    try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
+    try { clearTimeout(BAND.timer); BAND.timer = 0; } catch (e) { /* 무시 */ }
+    try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
+    try { if (S.api && (S.playing || S.api.playerState === AT.synth.PlayerState.Playing)) S.api.pause(); } catch (e) { /* 무시 */ }
+  }
   async function sharedOpen(it) {
     if (!it || !it.id) return;
+    shPlayHold();
     busy('공유 악보를 여는 중…');
     try {
       let rec = null; try { rec = await BOX.get(it.id); } catch (e) { rec = null; }
@@ -12569,6 +12642,7 @@ const GPV_BOOST = (() => {
   }
   async function sharedOpenDoc(it) {
     if (!it || !it.id) return;
+    shPlayHold();
     busy('원본 악보를 받는 중…');
     try {
       const d = await shGet(it.id + '.json', true), ext = (d && d.src && d.src.ext) || 'pdf', ty = ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'png' ? 'png' : 'jpeg');
@@ -13522,22 +13596,25 @@ const GPV_BOOST = (() => {
       toast('악기별로 나눈 음원을 서버에 올렸어요.', 4000);
     } catch (e) { toast('악기별 음원을 서버에 올리지 못했어요: ' + ((e && e.message) || e), 6000); }
   }
-  async function stemRun() {
+  async function stemRun(opt) {
+    const quiet = !!(opt && opt.quiet);   // 음원제거 단추에서 부를 때: 음원 메뉴를 열지 않고 뒤에서 나눈다 (2026-12-08 수호: 「이 버튼은 음원연결 메뉴가 아니라 베이스 끄기야」)
     if (!STEM()) { toast('악기 나누기 엔진을 불러오지 못했어요.'); return; }
     if (!AUX.bytes || AUX.sep) return;
     if (STEM().busy()) { toast('지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'); return; }
-    AUX.sep = true; const name = AUX.name; stemNote('준비하는 중…'); auxPanel(true);
+    AUX.sep = true; const name = AUX.name; stemNote('준비하는 중…'); if (!quiet) auxPanel(true);
     try {
       const meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });
       if (AUX.name !== name) return;
       AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(); stemNote(''); soundStemsUpload(meta.key);
-      toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);
+      if (!quiet) toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);
       if (!STEM().isPlainMix(AUX.mix)) stemRemix(0);
+      if (AUX.rmPending) { const t = AUX.rmPending; AUX.rmPending = ''; rmApply(t, true); }   // 음원제거 단추로 시작한 나누기면 끝나자마자 그 악기를 끈다
       /* (뺌 12-08) 나누기가 끝나면 그 소리로 싱크를 저절로 다시 맞추던 것 — 「이 악기 소리로 다시 맞추기」 단추로만 */
     } catch (e) {
       if (e && e.code === 'need-model') stemNote('분리 모델이 없어요. 홈의 4번 「음원 분리기」에서 모델 파일을 한 번 지정해 주세요.');
       else if (e && e.code === 'cancelled') stemNote('멈췄어요.');
       else { console.error(e); stemNote('나누지 못했어요: ' + ((e && e.message) || e)); }
+      if (AUX.rmPending) { AUX.rmPending = ''; if (!(e && e.code === 'cancelled')) toast(e && e.code === 'need-model' ? '분리 모델이 없어서 악기 소리를 끌 수 없어요. 홈의 4번 「음원 분리기」에서 모델 파일을 한 번 지정해 주세요.' : '악기별로 나누지 못해서 소리를 끄지 못했어요: ' + ((e && e.message) || e), 6000); }
     } finally { AUX.sep = false; if (AUX.pad && !AUX.pad.hidden) auxPanel(true); }
   }
   function stemPanel() {
@@ -14337,18 +14414,33 @@ const GPV_BOOST = (() => {
     if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[t] + RM_X + '</svg><span class="btn-text">' + RM_NAME[t] + '</span>'; b.title = '음원제거: ' + RM_NAME[t] + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)'; }
     try { if (E && AUX.stem && AUX.mix) off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { /* 무시 */ }
     b.setAttribute('aria-pressed', String(off)); b.setAttribute('aria-label', '음원제거: ' + RM_NAME[t] + (off ? ' 켜기' : ' 끄기')); }
-  function bassMuteClick() {
+  /* 고른 악기(t)를 끄거나 켠다. forceOff 면 무조건 끈다. 알림은 띄우지 않는다 — 단추의 빨간 X 가 끈 상태를 보여 준다 (2026-12-07 수호: 「소리를 껐어요/켰어요 같은 알림은 띄우지 마」) */
+  function rmApply(t, forceOff) {
+    const E = STEM(); if (!E || !AUX.stem || !AUX.mix) return false;
+    /* 기록(stemLog)으로 찾은 원인 (2026-12-07 수호: 「이게 다시 안 켜진다니까」): 그 악기의 크기가 0% 로 저장돼 있으면(「베이스 빼고」 고르기나 막대를 0 으로) 끄기 표시만 바꿔서는 소리가 그대로 0 이라 단추도 소리도 안 바뀌었다.
+       단추는 「지금 실제로 나는가」로 정한다: 안 나고 있으면(끄기·크기 0·다른 악기만 듣기) 켠다 — 끄기 풀고, 크기가 0 이면 100% 로, 「이것만 듣기」 풀기. 나고 있으면 끈다 */
+    let off = false; try { off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { off = !!AUX.mix.m[t]; }
+    if (forceOff && off) { rmSet(t); return true; }
+    if (off && !forceOff) { AUX.mix.m[t] = false; AUX.mix.s = {}; if (!AUX.mix.g) AUX.mix.g = {}; if (!(AUX.mix.g[t] >= 0.005)) AUX.mix.g[t] = 1; } else { AUX.mix.m[t] = true; AUX.mix.s = {}; }
+    rmSet(t); E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); return true;
+  }
+  /* 음원제거 단추 (2026-12-08 수호: 「이 버튼을 누르면 음원연결 메뉴를 보여주는 게 아니라 음원 중에 베이스 끄기야」)
+     전에는 악기별로 나눈 소리를 아직 불러오지 못했을 때(곡을 막 열었을 때 등) 음원 메뉴를 열고 「먼저 음원분리」만 알렸다.
+     이제는 메뉴를 열지 않는다: ① 나눈 소리가 이미 있으면 바로 찾아 불러와 끈다 ② 없으면 뒤에서 나누고, 끝나면 저절로 끈다. */
+  async function bassMuteClick() {
     const t = rmTarget(), nm = RM_NAME[t];
     stemLog({ step: 'click', target: t, stem: !!AUX.stem, mix: !!AUX.mix, sep: !!AUX.sep, was: !!(AUX.mix && AUX.mix.m && AUX.mix.m[t]), eng: !!STEM() });
-    if (AUX.stem && AUX.mix) {
-      /* 기록(stemLog)으로 찾은 원인 (2026-12-07 수호: 「이게 다시 안 켜진다니까」): 그 악기의 크기가 0% 로 저장돼 있으면(「베이스 빼고」 고르기나 막대를 0 으로) 끄기 표시만 바꿔서는 소리가 그대로 0 이라 단추도 소리도 안 바뀌었다.
-         단추는 「지금 실제로 나는가」로 정한다: 안 나고 있으면(끄기·크기 0·다른 악기만 듣기) 켠다 — 끄기 풀고, 크기가 0 이면 100% 로, 「이것만 듣기」 풀기. 나고 있으면 끈다 */
-      const E = STEM(); let off = false; try { off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { off = !!AUX.mix.m[t]; }
-      if (off) { AUX.mix.m[t] = false; AUX.mix.s = {}; if (!AUX.mix.g) AUX.mix.g = {}; if (!(AUX.mix.g[t] >= 0.005)) AUX.mix.g[t] = 1; } else { AUX.mix.m[t] = true; AUX.mix.s = {}; }
-      rmSet(t); E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); toast(AUX.mix.m[t] ? '오디오의 ' + nm + ' 소리를 껐어요 (다시 누르면 켜져요)' : '오디오의 ' + nm + ' 소리를 켰어요', 2200); return; }
-    if (AUX.sep) { toast('악기별로 나누는 중이에요. 끝나면 ' + nm + ' 소리를 끌 수 있어요', 2600); return; }
-    if (AUX.name) { auxPanel(true); toast('먼저 「음원분리」를 해 주세요. 그다음 ' + nm + ' 소리를 끌 수 있어요', 3200); return; }
-    toast('먼저 「소리 연결」로 오디오를 연결해 주세요', 2600); }
+    if (AUX.stem && AUX.mix) { rmApply(t); return; }
+    if (AUX.sep) { if (AUX.rmPending === t) { AUX.rmPending = ''; bassMuteSync(); toast('악기별로 나누기가 끝나도 ' + nm + ' 소리를 끄지 않아요', 2600); } else { AUX.rmPending = t; toast('악기별로 나누는 중이에요. 끝나면 ' + nm + ' 소리를 저절로 꺼요', 3000); } return; }
+    if (!AUX.name || !AUX.bytes) { toast('먼저 「소리 연결」로 오디오를 연결해 주세요', 2600); return; }
+    const E = STEM(); if (!E) { toast('악기 나누기 엔진을 불러오지 못했어요.'); return; }
+    // ① 이미 나눈 적 있는 소리: 보관함에서 찾아 불러온 뒤 끈다
+    const name = AUX.name; let meta = null;
+    try { meta = await E.find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; }
+    if (AUX.name !== name) return;
+    if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); rmApply(t); return; }
+    // ② 처음 나누는 소리: 메뉴를 열지 않고 뒤에서 나눈 다음 끈다
+    AUX.rmPending = t; toast(nm + ' 소리를 빼려고 악기별로 나누는 중이에요. 끝나면 저절로 꺼요', 3500); stemRun({ quiet: true }); }
   /* ---------- 가사 자동 맞추기 ----------
    * 가사(줄마다 시작 시각이 붙은 LRC, 또는 음원 분리기 「노래방」에서 싱크 찍은 가사)를 연결한 소리의 시각 → 악보 자리로 바꿔,
    * 그 줄 시간 안의 음표에 한 글자(한글)·한 낱말(영어)씩 차례로 붙인다. 시각이 없는 가사는 첫 음표부터 차례로.

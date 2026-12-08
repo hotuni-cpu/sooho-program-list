@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:23">
+  <meta name="sooho-upgrade" content="2026-12-09 06:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18869,8 +18869,8 @@ const GPV_BOOST = (() => {
         let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
         let ok = false; try { ok = await dk.fs.exists(dirRaw + '/' + name); } catch (e) { ok = false; }
         if (!ok) { toast('녹음 파일이 만들어지지 않았어요 (' + who + ' 끝 코드 ' + code + ').', 6000); return; }
-        REC.last = name;
         try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: lat - off, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
+        REC.last = name;   // 시각표를 저장한 뒤에 — 「녹음 중 바로 재생」이 이것을 보고 튼다
         if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
       }
       async function arm() {
@@ -18949,8 +18949,8 @@ const GPV_BOOST = (() => {
         const d = saved ? null : await recDir(false);
         if (d && d !== 'cancel') { try { const fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close(); saved = true; } catch (e) { console.warn('녹음 저장(폴더)', e); } }
         if (!saved) { try { await LAST.putKey('rec:' + name, { name, at: Date.now(), blob }); const ix = (await LAST.getKey('recIdx')) || []; ix.unshift(name); await LAST.putKey('recIdx', ix.slice(0, 200)); saved = true; } catch (e) { toast('녹음을 저장하지 못했어요: ' + ((e && e.message) || e), 6000); return; } }
-        REC.last = name;
         try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: REC.lat || 0, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
+        REC.last = name;
       }
       /* 녹음 목록: 폴더의 「녹음 …」 파일(새것부터) + 이 기기 저장소의 것 */
       async function recItems() {
@@ -19114,7 +19114,17 @@ const GPV_BOOST = (() => {
       pb.addEventListener('click', () => { const now = Date.now();
         if (now - pT < 450) { clearTimeout(pb.__t); pT = 0; openList(); return; }   // 빠르게 두 번 = 목록
         pT = now; clearTimeout(pb.__t);
-        pb.__t = setTimeout(async () => { if (REC.audio) { stopPlay(); return; } const it = (await recItems())[0]; if (!it) { toast('아직 녹음이 없어요. 「녹음」을 눌러 빨간불을 켠 뒤 「카운트」를 누르세요.', 4500); return; } playItem(it); }, 460); });
+        pb.__t = setTimeout(async () => { if (REC.audio) { stopPlay(); return; }
+          /* 녹음하는 중에 누르면: 곡과 녹음을 멈추고, 파일이 다 닫힌 뒤 방금 녹음한 것을 튼다 (2026-12-09 06:30 수호: 「녹음 중에서 바로 재생을 눌렀을 때 안 되네」 —
+             전에는 아직 쓰고 있는 파일을 골라 끝나기만 기다리다 멈췄다) */
+          if (REC.on) { const was = REC.last;
+            try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
+            try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
+            recStop(); busy('녹음을 마무리하는 중…');
+            for (let i = 0; i < 100 && REC.last === was; i++) await new Promise(r => setTimeout(r, 100));
+            busy(''); const its = await recItems(), nw = its.find(x => x.name === REC.last); if (nw && REC.last !== was) { playItem(nw); return; }
+            toast('녹음 파일을 마무리하지 못했어요. 목록에서 다시 눌러 주세요.', 4500); return; }
+          const it = (await recItems())[0]; if (!it) { toast('아직 녹음이 없어요. 「녹음」을 눌러 빨간불을 켠 뒤 「카운트」를 누르세요.', 4500); return; } playItem(it); }, 460); });
       window.__gpvRec = { start: () => recStart(), stop: () => recStop(), arm: () => arm(), state: () => ({ armed: REC.armed, on: REC.on, last: REC.last || '' }), items: () => recItems(), setTl: (n, v) => LAST.putKey('recTl:' + n, v), setArmed: v => { REC.armed = !!v; recUI(); } };   // 시험용
       S.recHook = () => { if (REC.armed && !REC.on) recStart(); };
       /* 🔄 새로 고침 단추 — 데스크톱 앱 창에는 주소창·새로 고침이 없어서 (2026-12-09 수호: 「앱에서 새로고침 하는 법 없나?」) */

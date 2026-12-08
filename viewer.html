@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 01:40">
+  <meta name="sooho-upgrade" content="2026-12-09 01:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3799,7 +3799,7 @@ const GPV_BOOST = (() => {
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toast('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
   }
-  window.__gpvView = { lySyncOpen: () => lySyncOpen(), tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
+  window.__gpvView = { lySyncApply: t => { if (!S.score.backingTrack && window.__gpvTestBt) S.score.backingTrack = {}; return lySyncApply(t); }, lyDump: () => S.score.tracks[S.trackIndex].staves[0].bars.map(b => b.voices[0].beats.map(bt => (bt.__ly || []).filter(x => String(x).trim()).join('/')).filter(Boolean).join(',')), lySyncOpen: () => lySyncOpen(), tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
@@ -14744,11 +14744,13 @@ const GPV_BOOST = (() => {
     /* 전에 붙였던 가사를 지운다 (2026-12-06 수호 화면: 다시 맞춘 뒤에도 예전 「youwearthoseshoes」가 남아 새 가사와 뒤섞임).
        시각이 있는 가사로 맞출 때는 곡 전체의 가사(첫째 줄)를 새로 쓰는 것이므로, 새 가사가 안 붙는 마디라도 가사가 남아 있으면 비운다.
        시각 없이 차례로 붙일 때는 붙이기 시작한 마디부터 끝 마디까지만 */
-    { let lo = 0, hi = S.score.masterBars.length - 1; if (!timed) { const ks = Array.from(bars.keys()); lo = Math.min.apply(null, ks); hi = Math.max.apply(null, ks); }
-      for (let bi = lo; bi <= hi; bi++) { if (bars.has(bi)) continue; let has = false; try { has = lyAllBeats(bi).some(b => b.__ly && String(b.__ly[0] || '').trim()); } catch (e) { has = false; } if (has) bars.set(bi, []); } }
+    /* 가사를 자동으로 만들 때는 그 전 가사를 곡 전체에서 깨끗이 지운다 — 둘째 줄(2절 자리)에 남은 예전 글자까지 (2026-12-09 수호: 「가사 자동으로 만들면 그전에 가사는 깨끗이 지워야지 쌓이면 안 돼」
+       — 예전 가사·손으로 옮긴 가사가 둘째 줄과 다른 마디에 남아 같은 가사가 두세 번 겹쳐 보였다) */
+    { const anyLy = b => !!(b.__ly && b.__ly.some(x => String(x || '').trim()));
+      for (let bi = 0; bi < S.score.masterBars.length; bi++) { if (bars.has(bi)) continue; let has = false; try { has = lyAllBeats(bi).some(anyLy); } catch (e) { has = false; } if (has) bars.set(bi, []); } }
     const grp = (NE.grpSeq = (NE.grpSeq || 0) + 1); let nb = 0;
     Array.from(bars.keys()).sort((a, b) => a - b).forEach(bi => {
-      const ok = neEdit(bi, () => { lyAllBeats(bi).forEach(b => { const rest = b.__ly && b.__ly.length > 1 ? b.__ly.slice(1) : []; const w = put.get(b) || '', g = meta.get(b); b.__ly = (w || rest.length) ? [w].concat(rest) : null; if (g) { b.__lyA = 'T'; b.__lyX = g.slot + (g.sent ? 100 : 0); } else { if (b.__lyA === 'T') b.__lyX = 0; b.__lyA = 'N'; } }); }, grp);
+      const ok = neEdit(bi, () => { lyAllBeats(bi).forEach(b => { const w = put.get(b) || '', g = meta.get(b); b.__ly = w ? [w] : null; /* 둘째 줄 이하도 지움 */ if (g) { b.__lyA = 'T'; b.__lyX = g.slot + (g.sent ? 100 : 0); } else { if (b.__lyA === 'T') b.__lyX = 0; b.__lyA = 'N'; } }); }, grp);
       if (ok) { nb++; NE.lyr.delete(bi); }
     });
     try { if (window.__lyFontRefill) setTimeout(window.__lyFontRefill, 800); } catch (e) { /* 무시 */ }

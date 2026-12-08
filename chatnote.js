@@ -47,6 +47,17 @@
     // 채팅창 밖을 누르면 닫는다 — 알림을 띄운 바로 그 클릭은 빼려고 조금 기다림
     /* 밖을 눌러 닫을 때 그 누름은 다른 일을 하지 않는다 — 재생·단추 동작 없이 닫기만 (2026-12-07 수호: 「밖을 클릭해서 나갈 때는 재생 등 아무 동작을 하지 않는다」) */
     document.addEventListener('pointerdown', function (e) { if (!box || box.hidden) return; if (box.contains(e.target)) return; if (Date.now() - lastAt < 400) return; close(); eat(e); }, true);
+    /* 오른쪽으로 밀어 닫기 (2026-12-08 수호: 「옆 채팅창과 메뉴창은 오른쪽으로 슬라이드해서 닫을 수 있어야 해」) — 손가락·마우스, 미는 동안 창이 따라 움직임 */
+    var sw = null;
+    box.addEventListener('pointerdown', function (e) { if (e.target.closest && e.target.closest('button')) { sw = null; return; } sw = { x: e.clientX, y: e.clientY, id: e.pointerId, t: Date.now(), m: e.pointerType === 'mouse' }; });
+    function mv(x, y) { if (!sw) return; var dx = x - sw.x; if (dx > 8 && Math.abs(dx) > Math.abs(y - sw.y)) { box.style.transition = 'none'; box.style.transform = 'translateX(' + dx + 'px)'; box.style.opacity = String(Math.max(0.3, 1 - dx / 300)); } }
+    function up(x, y) { if (!sw) return; var o = sw; sw = null; var dx = x - o.x, dy = y - o.y; box.style.transition = ''; box.style.transform = ''; box.style.opacity = '';
+      if (dx > (o.m ? 90 : 60) && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - o.t < 1200) close(); }
+    box.addEventListener('pointermove', function (e) { if (sw && e.pointerId === sw.id) mv(e.clientX, e.clientY); });
+    box.addEventListener('pointerup', function (e) { if (sw && e.pointerId === sw.id) up(e.clientX, e.clientY); });
+    box.addEventListener('pointercancel', function () { sw = null; box.style.transition = ''; box.style.transform = ''; box.style.opacity = ''; });
+    box.addEventListener('touchmove', function (e) { var t = e.touches && e.touches[0]; if (t) mv(t.clientX, t.clientY); }, { passive: true });
+    box.addEventListener('touchend', function (e) { var t = e.changedTouches && e.changedTouches[0]; if (t) up(t.clientX, t.clientY); }, { passive: true });
   }
   function eat(e) {
     try { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } catch (x) { /* 무시 */ }

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 09:05">
+  <meta name="sooho-upgrade" content="2026-12-08 09:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -131,7 +131,7 @@ window.GPV_PHONE = (() => {
       const ft = CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText = function (t, x, y, w) {
         if (isTabFont(this.font) && /^\(?\d{2}\)?$/.test(String(t).trim())) {   // 두 자리 숫자는 조금 작게, 키는 조금 크게 (그림 한 장으로 그릴 때도 같게)
-          const f = this.font; this.font = f.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (v * 0.88).toFixed(2) + 'px');
+          const f = this.font; this.font = f.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (v * 0.96).toFixed(2) + 'px');   /* 0.88 → 0.96 (2026-12-08 수호: 「10 이상 숫자 크기가 조금만 더 컸으면」) */
           this.save(); try { this.translate(x, y); this.scale(1, 1.14); return w === undefined ? ft.call(this, t, 0, 0) : ft.call(this, t, 0, 0, w); } finally { this.restore(); this.font = f; }
         }
         if (isTabFont(this.font) && oneDigit(t)) {
@@ -2078,7 +2078,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
-<script src="chatnote.js?v=2"></script>
+<script src="chatnote.js?v=3"></script>
 <script src="resume.js?v=2"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=14"></script>
@@ -5093,7 +5093,7 @@ const GPV_BOOST = (() => {
       if (WF.rob && t.dataset.gt) { const L = tabW(); if (L !== 5) { t.style.fontWeight = String(weightOf(L)); t.style.fontFamily = '"Roboto", Arial, sans-serif'; } else { t.style.fontWeight = ''; t.style.fontFamily = ''; } } if (/^[\d()x<>.]+$/.test(t.textContent) && t.style.dominantBaseline === 'middle' && !t.dataset.dy) { const cs = csOf(t), dm = digitMid(cs.fw + ' ' + cs.fs + ' ' + cs.ff); if (dm) { t.style.dominantBaseline = 'alphabetic'; t.dataset.dy = String(dm); t.setAttribute('y', String((+t.getAttribute('y') || 0) + dm)); } else t.style.dominantBaseline = 'central'; }
       if (t.dataset.gt && TAB_TIGHT.test(t.textContent || '')) { t.style.letterSpacing = (-tabTightK(t.textContent || '')) + 'em';
         /* 두 자리 숫자는 조금 작게(88%) — 한 자리보다 커 보였다 (2026-12-02 수호: 「원본에서도 10,11,12,13 이 조금더 큰것 같아」) */
-        if (!t.dataset.fz2) { t.dataset.fz2 = String(parseFloat(getComputedStyle(t).fontSize) || 14); } t.style.fontSize = (+t.dataset.fz2 * 0.88).toFixed(2) + 'px';
+        if (!t.dataset.fz2) { t.dataset.fz2 = String(parseFloat(getComputedStyle(t).fontSize) || 14); } t.style.fontSize = (+t.dataset.fz2 * 0.96).toFixed(2) + 'px';   /* 0.88 → 0.96 (2026-12-08 수호: 「10 이상 숫자 크기가 조금만 더 컸으면」) */
         t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scaleY(' + TAB2_Y + ')'; }   /* 폭은 그대로, 키만 조금 크게 (2026-12-02 수호: 「십의 자리 숫자 키만 조금더 크게 해줘」) */
       if (t.dataset.gt) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(csOf(t).fs) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
@@ -15388,17 +15388,28 @@ const GPV_BOOST = (() => {
   }
 
   function drawerSwipe(pn, close) {
-    let sw = null;
-    pn.addEventListener('pointerdown', e => { sw = (e.pointerType === 'mouse' || (e.target.closest && e.target.closest('input:not([type=range]), select, textarea, canvas, .no-swipe'))) ? null : { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId }; });
+    let sw = null; pn.dataset.sw = '1';
+    pn.addEventListener('pointerdown', e => { sw = ((e.target.closest && e.target.closest('input:not([type=range]), select, textarea, canvas, .no-swipe'))) ? null : { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, m: e.pointerType === 'mouse' }; });
     const end = e => {
       if (!sw || e.pointerId !== sw.id) return;
-      const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t; sw = null;
-      if (dx > 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 900) close();
+      const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = performance.now() - sw.t, mo = sw.m; sw = null;
+      if (dx > (mo ? 90 : 70) && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 900) close();   // 마우스로 끌어도 (2026-12-08 수호: 「메뉴창은 오른쪽으로 슬라이드해서 닫을 수 있어야 해」)
     };
     pn.addEventListener('pointerup', end);
     /* 세로 스크롤 중이면 브라우저가 포인터를 가져가 pointerup 이 안 올 수 있어 손가락 끝(touchend)으로도 */
     pn.addEventListener('touchend', e => { const t = e.changedTouches && e.changedTouches[0]; if (!sw || !t) return; end({ pointerId: sw.id, clientX: t.clientX, clientY: t.clientY }); }, { passive: true });
   }
+  /* 나중에 생기는 창도 오른쪽으로 밀어 닫기 (2026-12-08 수호): 가사 맞추기·수정 기록·저장 창, 그리고 처음에 못 잡은 서랍·설정 창. 이미 drawerSwipe 가 붙은 창(data-sw)은 건너뜀.
+     옮기는 손잡이(제목 줄)·글 칸·숫자 패드(nePad·lyPad, 손으로 끌어 옮기는 창)는 빼고 */
+  (function swipeAny() {
+    const SEL = '.popover, .drawer, #lySyncDlg, #neHistPop, #saveMenu, #savePrev', BAD = 'input:not([type=range]), select, textarea, canvas, .no-swipe, #lySyncDlg > b';
+    let sw = null;
+    document.addEventListener('pointerdown', e => { sw = null; const pn = e.target && e.target.closest && e.target.closest(SEL); if (!pn || pn.hidden || pn.dataset.sw || e.target.closest(BAD)) return; sw = { pn, x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, m: e.pointerType === 'mouse' }; }, true);
+    const end = (id, x, y) => { if (!sw || id !== sw.id) return; const o = sw; sw = null; const dx = x - o.x, dy = y - o.y;
+      if (dx > (o.m ? 90 : 70) && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - o.t < 900) { if (o.pn.matches('.popover, .drawer')) closePanels(); else o.pn.hidden = true; } };
+    document.addEventListener('pointerup', e => end(e.pointerId, e.clientX, e.clientY), true);
+    document.addEventListener('touchend', e => { const t = e.changedTouches && e.changedTouches[0]; if (sw && t) end(sw.id, t.clientX, t.clientY); }, { passive: true, capture: true });
+  })();
   // 메뉴를 닫으려고 누른 한 번의 누름(손을 뗄 때까지)을 악보에 전하지 않음
   function swallowTap(e) {
     e.stopPropagation(); if (e.pointerType === 'mouse' && e.cancelable) e.preventDefault();

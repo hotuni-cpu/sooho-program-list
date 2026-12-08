@@ -79,6 +79,21 @@ public static class SoohoRec
         quit = true; if (goPath == null) exitNow = true;   // 뷰어가 사라지면(입력이 끊기면) 녹음을 끝낸다
     }
 
+    // wav 머리말(44바이트)을 쓰고 원래 자리로 돌아간다
+    static void WriteHeader(FileStream fs, long dataLen, int rate, int ch)
+    {
+        long pos = fs.Position;
+        MemoryStream m = new MemoryStream(44);
+        BinaryWriter bw = new BinaryWriter(m);
+        bw.Write(Encoding.ASCII.GetBytes("RIFF")); bw.Write((int)(36 + dataLen)); bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+        bw.Write(Encoding.ASCII.GetBytes("fmt ")); bw.Write(16); bw.Write((short)1); bw.Write((short)ch); bw.Write(rate);
+        bw.Write(rate * ch * 2); bw.Write((short)(ch * 2)); bw.Write((short)16);
+        bw.Write(Encoding.ASCII.GetBytes("data")); bw.Write((int)dataLen);
+        bw.Flush();
+        fs.Seek(0, SeekOrigin.Begin); fs.Write(m.ToArray(), 0, 44);
+        fs.Seek(pos < 44 ? 44 : pos, SeekOrigin.Begin);
+    }
+
     static int Run(string[] a)
     {
         if (a.Length > 0 && a[0] == "list")
@@ -121,10 +136,10 @@ public static class SoohoRec
         long total = 0;
         if (!exitNow && goPath != null)
         {
-            FileStream fs = new FileStream(goPath, FileMode.Create, FileAccess.Write);
-            fs.Write(new byte[44], 0, 44);
+            FileStream fs = new FileStream(goPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            WriteHeader(fs, 0, rate, ch);   // 녹음 중에도 바른 wav 로 열리게 머리말을 먼저 쓰고 1초마다 길이를 고친다 (2026-12-09: 끝나기 전에 틀면 「no supported source」)
             byte[] buf = new byte[bytes];
-            int idx = 0, peak = 0; long lastPrint = 0; bool stopping = false;
+            int idx = 0, peak = 0; long lastPrint = 0, lastHead = 0; bool stopping = false;
             waveInStart(h);
             while (true)
             {
@@ -152,17 +167,11 @@ public static class SoohoRec
                     idx = (idx + 1) % N; got++;
                 }
                 if (!stopping && total - lastPrint >= 2400) { O.WriteLine("S\t" + total + "\t" + peak); lastPrint = total; peak = 0; }
+                if (!stopping && total - lastHead >= rate) { WriteHeader(fs, total * ch * 2, rate, ch); fs.Flush(); lastHead = total; }
                 if (stopping) break;
             }
-            // wav 머리말(44바이트)
-            long dataLen = total * ch * 2;
-            fs.Seek(0, SeekOrigin.Begin);
-            BinaryWriter bw = new BinaryWriter(fs);
-            bw.Write(Encoding.ASCII.GetBytes("RIFF")); bw.Write((int)(36 + dataLen)); bw.Write(Encoding.ASCII.GetBytes("WAVE"));
-            bw.Write(Encoding.ASCII.GetBytes("fmt ")); bw.Write(16); bw.Write((short)1); bw.Write((short)ch); bw.Write(rate);
-            bw.Write(rate * ch * 2); bw.Write((short)(ch * 2)); bw.Write((short)16);
-            bw.Write(Encoding.ASCII.GetBytes("data")); bw.Write((int)dataLen);
-            bw.Flush(); fs.Close();
+            WriteHeader(fs, total * ch * 2, rate, ch);
+            fs.Flush(); fs.Close();
         }
         else waveInReset(h);
         for (int i = 0; i < N; i++) { waveInUnprepareHeader(h, hd[i], hs); }

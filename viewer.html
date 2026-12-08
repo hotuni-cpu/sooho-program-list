@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:53">
+  <meta name="sooho-upgrade" content="2026-12-09 06:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18803,7 +18803,7 @@ const GPV_BOOST = (() => {
          윈도의 C# 컴파일러(csc.exe)로 한 번 만들어(%LOCALAPPDATA%\sooho-rec\soohorec<번호>.exe) 쓴다. ffmpeg 를 깔 필요가 없다.
          녹음 단추를 누르면(빨간불) 미리 장치를 열어 두고, 카운트를 누르는 순간 「g 경로」 한 줄로 바로 녹음을 시작한다.
          녹음기가 0.05초마다 보내는 「녹음된 프레임 수」로 녹음이 시작된 때를 잰다(받은 때 − 프레임/48000 의 가장 작은 값). 안 되면 예전 ffmpeg 길 */
-      const WR_VER = 1;
+      const WR_VER = 2;
       async function wrExe(dk) {
         const home = await dk.os.homedir(), dirW = home + '\\AppData\\Local\\sooho-rec', exe = dirW + '\\soohorec' + WR_VER + '.exe';
         try { if (await dk.fs.exists(exe)) return exe; } catch (e) { /* 아래 */ }
@@ -19007,6 +19007,8 @@ const GPV_BOOST = (() => {
         stopPlay(); if (!it) return;
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         let tl = null; try { tl = await LAST.getKey('recTl:' + it.name); } catch (e) { tl = null; }
+        /* 방금 끝낸 녹음은 파일이 닫힐 때까지 기다렸다가 연다 (2026-12-09: 멈추자마자 틀면 아직 쓰는 중인 파일이라 「no supported source」) */
+        if (REC.cp && it.name === REC.ffName) { busy('녹음 파일을 마무리하는 중…'); for (let i = 0; i < 80 && REC.cp; i++) await new Promise(r => setTimeout(r, 100)); busy(''); }
         const b = await it.get(), a = new Audio(URL.createObjectURL(b)); REC.audio = a; REC.cur = it.name; a.volume = recVol();
         a.onended = () => stopPlay(); pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
         const P = tl && tl.pts, first = P ? P.find(q => q[1] != null) : null;
@@ -19059,7 +19061,7 @@ const GPV_BOOST = (() => {
         box.querySelector('.rl-del').hidden = !items.length; }
       async function openList() {
         const r = pb.getBoundingClientRect(); box.style.top = Math.round(Math.min(r.bottom + 6, innerHeight - 200)) + 'px'; box.style.left = Math.round(Math.max(8, Math.min(innerWidth - Math.min(380, innerWidth - 16) - 8, r.left))) + 'px'; box.hidden = false;
-        const dkL = await deskFs(true), d = dkL ? null : await recDir(false);   // 목록을 연 것도 누름 — 새 버전마다 다시 묻는 파일 권한을 여기서 box.querySelector('.rl-dir').textContent = dkL ? recPath() : d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
+        const dkL = await deskFs(true), d = dkL ? null : await recDir(false);   /* 목록을 연 것도 누름 — 새 버전마다 다시 묻는 파일 권한을 여기서 */ box.querySelector('.rl-dir').textContent = dkL ? recPath() : d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
         if (REC.ff) { try { const sel = box.querySelector('.rl-mic'); sel.replaceChildren(); REC.ff.devs.forEach(n => { const o = document.createElement('option'); o.value = 'ff:' + n; o.textContent = n; sel.appendChild(o); }); sel.value = 'ff:' + REC.ff.dev; } catch (e) { /* 무시 */ } }
         else try { const sel = box.querySelector('.rl-mic'), cur = localStorage.getItem('gpv.recMic') || ''; const ds = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput'); sel.replaceChildren(); const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '저절로 (MAIN L/R 먼저)'; sel.appendChild(o0); ds.forEach(x => { if (!x.deviceId || x.deviceId === 'default' || x.deviceId === 'communications') return; /* 윈도의 「커뮤니케이션 - …」은 같은 장치의 통화용 별명이라 뺀다 */ const o = document.createElement('option'); o.value = x.deviceId; o.textContent = x.label || '마이크'; sel.appendChild(o); }); sel.value = Array.from(sel.options).some(o => o.value === cur) ? cur : ''; } catch (e) { /* 무시 */ }
         volShow(); items = await recItems(); drawList();

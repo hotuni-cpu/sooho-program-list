@@ -160,6 +160,15 @@ public static class SoohoRec
                     if (n > 0)
                     {
                         Marshal.Copy(Marshal.ReadIntPtr(hd[idx]), buf, 0, n);
+                        if (!live)
+                        {   // 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) — 넘치면 끝에서 자른다
+                            for (int k = 0; k + 1 < n; k += 2)
+                            {
+                                int v = (short)(buf[k] | (buf[k + 1] << 8)) * 3 / 2;
+                                if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
+                                buf[k] = (byte)(v & 0xff); buf[k + 1] = (byte)((v >> 8) & 0xff);
+                            }
+                        }
                         if (fs != null) fs.Write(buf, 0, n);
                         if (live)
                         {   // 스테레오 48kHz → 모노 24kHz (두 프레임·두 채널 평균)

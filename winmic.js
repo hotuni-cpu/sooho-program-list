@@ -10,7 +10,7 @@
    녹음기를 고치면 rec-win.cs 를 고치고 VER 를 올린다(새 exe 를 만든다). */
 (function () {
   'use strict';
-  var VER = 4;
+  var VER = 5;
   var desk = null;
   function getDesk() {
     if (desk) return desk;

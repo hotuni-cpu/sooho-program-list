@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:58">
+  <meta name="sooho-upgrade" content="2026-12-09 07:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -10690,7 +10690,8 @@ const GPV_BOOST = (() => {
     const last = new Map(); (NE.hist || []).forEach(e => { if (!last.has(e.bi) || last.get(e.bi) < e.t) last.set(e.bi, e.t); });
     const rank = new Map(Array.from(last.entries()).sort((a, b) => b[1] - a[1]).map((kv, k) => [kv[0], k + 1]));   // 최근에 고친 마디부터 1, 2, 3… (2026-12-02 수호)
     const has = rank, done = new Set(), big = new Map();
-    (NE.barsB || []).forEach(B => { if (!has.has(B.bi)) return; const i = document.createElement('i'), pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; if (NE.histBar === B.bi) i.className = 'on'; box.appendChild(i); const ar = B.w * B.h, cur = done.get ? null : null; const pv0 = big.get(B.bi); if (!pv0 || ar > pv0.ar) big.set(B.bi, { ar, i }); });
+    (NE.barsB || []).forEach(B => { if (!has.has(B.bi)) return; const i = document.createElement('i'); if (B.bi === NE.histBar) { i.style.borderColor = '#f57c00'; i.style.borderWidth = '3px'; i.style.background = 'rgba(245,124,0,.22)'; }   /* 눌러 고른 마디는 주황 — 「순서대로 복구」가 이 마디만 되돌림 */
+    const pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; if (NE.histBar === B.bi) i.className = 'on'; box.appendChild(i); const ar = B.w * B.h, cur = done.get ? null : null; const pv0 = big.get(B.bi); if (!pv0 || ar > pv0.ar) big.set(B.bi, { ar, i }); });
     big.forEach((v, bi) => { const n = document.createElement('b'); n.textContent = String(rank.get(bi)); v.i.appendChild(n); });   // 번호는 그 마디의 가장 큰(보이는) 상자에
   }
   function neAfterLayout() {
@@ -10970,6 +10971,8 @@ const GPV_BOOST = (() => {
   }
   function neHistStep() {   // 마지막 고친 마디부터 한 마디씩 통째로
     const h = NE.hist || []; if (!h.length) { toast('되돌릴 수정 기록이 없어요.'); return; }
+    /* 수정 복구 모드에서 파란 마디를 눌러 골랐으면 그 마디만 한 단계 (2026-12-09 수호: 「파란색 2번 마디 수정 복구」 — 따로 창은 띄우지 않는다(12-06 결정)) */
+    if (NE.histMode && NE.histBar != null && h.some(e => e.bi === NE.histBar)) { neHistBarUndo(false); return; }
     if (S.playing) togglePlay();
     const e = h.pop(); neHistApply(e); neHistSave(); try { neGoBar(e.bi); } catch (x) { /* 무시 */ }
     toast((e.bi + 1) + '마디를 ' + neHistWhen(e.t) + ' 고치기 전으로 되돌렸어요 · 남은 기록 ' + h.length + '개', 2600);
@@ -11003,8 +11006,9 @@ const GPV_BOOST = (() => {
     neHistSave(); neHistRender();
     if (!(NE.hist || []).some(e => e.bi === bi)) { NE.histBar = null; setTimeout(neHistRender, 50); }
   }
-  function neHistPick(bi) {   // 파란 마디를 누르면 그 마디로 들어가 기록 창
+  function neHistPick(bi) {   // 파란 마디를 누르면 그 마디를 고른다 — 그다음 「↶ 순서대로 복구」는 그 마디만 되돌림
     NE.histBar = bi; try { neGoBar(bi); } catch (e) { /* 무시 */ } neHistRender();
+    toastOff((bi + 1) + '마디를 골랐어요. 「↶ 순서대로 복구」를 누르면 이 마디만 한 단계씩 되돌려요.', 3500);
   }
   function neHistOpen() {
     let p = document.getElementById('neHistPop');

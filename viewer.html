@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 23:30">
+  <meta name="sooho-upgrade" content="2026-12-08 23:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9570,6 +9570,7 @@ const GPV_BOOST = (() => {
   function countGo(barIndex) {
     if (!S.score || S.mode === 'doc') return;
     S.ciMode = true;
+    try { ciMuteAll(); } catch (e) { /* 무시 */ }   // 음원 베이스·악기 소리 끄고 시작
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
     const was = S.playing;
     if (was) { if (CLK.silent) silentStop(); else { try { S.api.pause(); } catch (e) { /* 무시 */ } } S.pauseAt = performance.now(); }
@@ -14453,6 +14454,25 @@ const GPV_BOOST = (() => {
     if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); rmApply(t); return; }
     // ② 처음 나누는 소리: 메뉴를 열지 않고 뒤에서 나눈 다음 끈다
     AUX.rmPending = t; toast(nm + ' 소리를 빼려고 악기별로 나누는 중이에요. 끝나면 저절로 꺼요', 3500); stemRun({ quiet: true }); }
+  /* 카운트인으로 시작할 때는 음원의 베이스와 악기 소리를 끄고 시작 (2026-12-08 23:32 수호: 「카운트인으로 시작할 때는 음원 베이스와 악기를 음소거하고 시작한다」)
+     악기: 지금 트랙 소리 끄기(🎵 단추와 같음). 음원 베이스: 나눠 둔 소리가 있으면 바로 끄고, 아직 안 나눴으면 뒤에서 나눈 뒤 저절로 끈다(🎸 음원제거 단추와 같음). 알림 없음 */
+  async function ciMuteAll() {
+    try {
+      const st = S.tracks && S.tracks[S.trackIndex];
+      if (st && !st.mute) { st.mute = true; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); try { window.__gpvInstMuteSync && window.__gpvInstMuteSync(); renderMixerSoon(); } catch (e) { /* 무시 */ } }
+    } catch (e) { console.warn('카운트: 악기 끄기', e); }
+    try {
+      if (!AUX.name || !AUX.bytes) return;
+      if (AUX.stem && AUX.mix) { rmApply('bass', true); bassMuteSync(); return; }
+      if (AUX.sep) { AUX.rmPending = 'bass'; return; }
+      const E = STEM(); if (!E) return;
+      const name = AUX.name; let meta = null;
+      try { meta = await E.find({ key: AUX.stemKey || '', name, size: AUX.bytes.length }); } catch (e) { meta = null; }
+      if (AUX.name !== name) return;
+      if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); rmApply('bass', true); bassMuteSync(); return; }
+      AUX.rmPending = 'bass'; stemRun({ quiet: true });
+    } catch (e) { console.warn('카운트: 음원 베이스 끄기', e); }
+  }
   /* ---------- 가사 자동 맞추기 ----------
    * 가사(줄마다 시작 시각이 붙은 LRC, 또는 음원 분리기 「노래방」에서 싱크 찍은 가사)를 연결한 소리의 시각 → 악보 자리로 바꿔,
    * 그 줄 시간 안의 음표에 한 글자(한글)·한 낱말(영어)씩 차례로 붙인다. 시각이 없는 가사는 첫 음표부터 차례로.

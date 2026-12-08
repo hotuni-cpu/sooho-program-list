@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:31">
+  <meta name="sooho-upgrade" content="2026-12-09 06:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19007,6 +19007,21 @@ const GPV_BOOST = (() => {
         REC.cur = ''; REC.tlCur = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       const recTimeOfTick = (P, tk) => { let i = -1; for (let k = 0; k < P.length; k++) if (P[k][1] != null && P[k][1] <= tk) i = k; if (i < 0) return null; const q = P[i], n = P[i + 1]; if (n && n[1] != null && n[1] > q[1]) return q[0] + (n[0] - q[0]) * Math.min(1, (tk - q[1]) / (n[1] - q[1])); return q[0] + (tk - q[1]) / Math.max(1, (S.score ? 960 * (S.score.tempo || 120) / 60 * spd() : 1920)); };
+      /* 녹음 시각표 다듬기 (2026-12-09 06:46 수호: 「1마디부터 녹음했는데 재생이 18마디부터」 — 기록: 카운트가 끝나고 재생이 막 시작된 순간의 첫 자리가
+         그 전에 멈춰 있던 자리(18마디쯤)로 적혀 있었다. 재생 시작 직후 잠깐은 플레이어가 예전 자리를 알려 준다).
+         ① 숫자가 아닌 자리는 버리고 ② 곡의 빠르기로 이어지지 않고 1초 안에 다시 제자리로 돌아오는 짧은 튐(앞뒤 줄기와 안 맞는 토막)은 버린다.
+         1초보다 길게 이어지는 건너뜀(반복·되감기)은 진짜로 본다 */
+      function recClean(pts) {
+        const P = pts.filter(q => Array.isArray(q) && Number.isFinite(q[0])).map(q => [q[0], Number.isFinite(q[1]) && q[1] >= 0 ? q[1] : null]);
+        const V = P.map((q, i) => i).filter(i => P[i][1] != null); if (V.length < 3) return P;
+        const rs = []; for (let k = 1; k < V.length; k++) { const a = P[V[k - 1]], b = P[V[k]], dt = b[0] - a[0]; if (dt > 0 && dt <= 0.3 && b[1] > a[1]) rs.push((b[1] - a[1]) / dt); }
+        if (!rs.length) return P; rs.sort((x, y) => x - y); const r = rs[rs.length >> 1], tol = Math.max(480, r * 0.35);
+        const segs = []; let cur = [V[0]];
+        for (let k = 1; k < V.length; k++) { const a = P[V[k - 1]], b = P[V[k]], pred = a[1] + r * (b[0] - a[0]); if (Math.abs(b[1] - pred) > tol + r * 0.2 * Math.max(0, b[0] - a[0] - 0.15)) { segs.push(cur); cur = []; } cur.push(V[k]); }
+        segs.push(cur);
+        if (segs.length > 1) segs.forEach(sg => { const dur = P[sg[sg.length - 1]][0] - P[sg[0]][0]; if (sg.length <= 10 && dur < 1.0) sg.forEach(i => { P[i][1] = null; }); });
+        return P;
+      }
       async function playItem(it) {
         stopPlay(!!it); if (!it) return;
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
@@ -19017,7 +19032,7 @@ const GPV_BOOST = (() => {
         a.onended = () => stopPlay(); pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
         /* 녹음할 때 적은 「녹음 시각 → 악보 자리」 표에서 숫자가 아닌 자리를 걸러 낸다 (2026-12-09 06:22 기록: 첫 자리가 NaN 이라
            악보를 그 자리로 옮기다 「currentTime non-finite」 오류 → 악보 재생이 시작되지 않아 음원이 안 났다). 예전 녹음에도 섞여 있을 수 있다 */
-        const P = tl && Array.isArray(tl.pts) ? tl.pts.filter(q => Array.isArray(q) && Number.isFinite(q[0])).map(q => [q[0], Number.isFinite(q[1]) && q[1] >= 0 ? q[1] : null]) : null, first = P ? P.find(q => q[1] != null) : null;
+        const P = tl && Array.isArray(tl.pts) ? recClean(tl.pts) : null, first = P ? P.find(q => q[1] != null) : null;
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
           const lat = tl.lat || 0; REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();

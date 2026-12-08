@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:41">
+  <meta name="sooho-upgrade" content="2026-12-09 05:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18801,7 +18801,7 @@ const GPV_BOOST = (() => {
           let ok = false; try { ok = await dk.fs.exists(dirRaw + '/' + name); } catch (e) { ok = false; }
           if (!ok) { toast('녹음 파일이 만들어지지 않았어요 (ffmpeg 끝 코드 ' + code + ').', 6000); return; }
           REC.last = name;
-          try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: lat - off, pts: REC.tl, micOnly: true, adj: recAdjDefault() }); } catch (e) { /* 무시 */ } });
+          try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: lat - off, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ } });
       }
       async function arm() {
         if (REC.armed || REC.on) {
@@ -18880,7 +18880,7 @@ const GPV_BOOST = (() => {
         if (d && d !== 'cancel') { try { const fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close(); saved = true; } catch (e) { console.warn('녹음 저장(폴더)', e); } }
         if (!saved) { try { await LAST.putKey('rec:' + name, { name, at: Date.now(), blob }); const ix = (await LAST.getKey('recIdx')) || []; ix.unshift(name); await LAST.putKey('recIdx', ix.slice(0, 200)); saved = true; } catch (e) { toast('녹음을 저장하지 못했어요: ' + ((e && e.message) || e), 6000); return; } }
         REC.last = name;
-        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: REC.lat || 0, pts: REC.tl, micOnly: true, adj: recAdjDefault() }); } catch (e) { /* 무시 */ }
+        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: REC.lat || 0, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
       }
       /* 녹음 목록: 폴더의 「녹음 …」 파일(새것부터) + 이 기기 저장소의 것 */
       async function recItems() {
@@ -18911,9 +18911,25 @@ const GPV_BOOST = (() => {
       function syncShow() { const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = (REC.tlCur.adj > 0 ? '+' : '') + Math.round((REC.tlCur.adj || 0) * 1000) + 'ms'; }
       async function syncNudge(d) { const tl = REC.tlCur; if (!tl) return; tl.adj = Math.round(((tl.adj || 0) + d) * 1000) / 1000; REC.forceSync = true; syncShow();
         try { localStorage.setItem('gpv.recAdj', String(tl.adj)); } catch (e) { /* 무시 */ } try { await LAST.putKey('recTl:' + REC.tlName, tl); } catch (e) { /* 무시 */ } }
+      /* 녹음한 악기 기억 (2026-12-09 수호: 「녹음 재생할 때는 그 악기를 기억했다가 그 악기 분리 음원을 빼고 재생해 줘야 해」):
+         녹음할 때 연 악보의 악기(베이스·기타·드럼…)를 적어 두고, 들을 때 음원의 그 악기 줄기를 끈다(내 연주가 그 자리를 채움). 다 들으면 원래대로 */
+      function recStemOf() { let t = ''; try { t = stemForTrack(); if (t === 'other') { const tr = S.score.tracks[S.trackIndex], n = tr.staves[0].stringTuning.tunings.length; t = n >= 6 ? 'guitar' : rmTarget(); } } catch (e) { t = ''; } return t; }
+      async function recStemOff(t) {
+        const E = STEM(); if (!E || !t || !AUX.name || !AUX.bytes) return;
+        if (!AUX.stem) { let meta = null; try { meta = await E.find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { meta = null; } if (!meta) return; AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); }
+        if (!AUX.mix) return; let g = null; try { g = E.effGains(AUX.mix); } catch (e) { g = null; }
+        if (!g || !(t in g) || g[t] < 0.005) return;   // 그 악기 줄기가 없거나(4줄기로 나눈 곡의 기타 등) 이미 꺼져 있음
+        const before = S.origAudio; REC.rmBack = { t, m: !!AUX.mix.m[t], s: JSON.parse(JSON.stringify(AUX.mix.s || {})) };
+        AUX.mix.m[t] = true; AUX.mix.s = {}; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0);
+        busy('녹음과 같이 들으려고 음원에서 ' + (STEM().SHORT && STEM().SHORT[t] || t) + ' 소리를 빼는 중…');
+        for (let i = 0; i < 120 && S.origAudio === before; i++) await new Promise(r => setTimeout(r, 100));   // 바꿔 끼울 때까지(최대 12초)
+        busy(''); await new Promise(r => setTimeout(r, 250)); }
+      function recStemBack() { const b = REC.rmBack; REC.rmBack = null; const E = STEM(); if (!b || !E || !AUX.stem || !AUX.mix) return;
+        AUX.mix.m[b.t] = b.m; AUX.mix.s = b.s; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0); }
       function stopPlay() {
         if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } }
+        if (REC.rmBack) recStemBack();
         REC.cur = ''; REC.tlCur = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       const recTimeOfTick = (P, tk) => { let i = -1; for (let k = 0; k < P.length; k++) if (P[k][1] != null && P[k][1] <= tk) i = k; if (i < 0) return null; const q = P[i], n = P[i + 1]; if (n && n[1] != null && n[1] > q[1]) return q[0] + (n[0] - q[0]) * Math.min(1, (tk - q[1]) / (n[1] - q[1])); return q[0] + (tk - q[1]) / Math.max(1, (S.score ? 960 * (S.score.tempo || 120) / 60 * spd() : 1920)); };
@@ -18933,6 +18949,7 @@ const GPV_BOOST = (() => {
             try { if (S.api && S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause(); } catch (e) { /* 무시 */ }
             for (let i = 0; i < 30; i++) { let st = null; try { st = S.api && S.api.playerState; } catch (e) { st = null; } if (st !== AT.synth.PlayerState.Playing) break; await new Promise(r => setTimeout(r, 50)); }
             if (REC.audio !== a) return; try { seekTick(first[1], true); } catch (e) { /* 무시 */ } };
+          await recStemOff(tl.stem || recStemOf()); if (REC.audio !== a) return;
           await scoreGo(); if (REC.audio !== a) return;
           try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
           const t0 = performance.now(), D = []; REC.retried = false;

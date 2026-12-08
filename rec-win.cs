@@ -161,10 +161,11 @@ public static class SoohoRec
                     {
                         Marshal.Copy(Marshal.ReadIntPtr(hd[idx]), buf, 0, n);
                         if (!live)
-                        {   // 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) — 넘치면 끝에서 자른다
+                        {   // 녹음 크기 2배 (2026-12-09 수호: 「50% 더 크게」 → 「좀 더 올려 줘」) — 큰 소리는 24576 넘는 부분을 0.35배로 눌러(부드러운 리미터) 찌그러짐을 줄인다
                             for (int k = 0; k + 1 < n; k += 2)
                             {
-                                int v = (short)(buf[k] | (buf[k + 1] << 8)) * 3 / 2;
+                                int v = (short)(buf[k] | (buf[k + 1] << 8)) * 2;
+                                if (v > 24576) v = 24576 + (v - 24576) * 35 / 100; else if (v < -24576) v = -24576 + (v + 24576) * 35 / 100;
                                 if (v > 32767) v = 32767; else if (v < -32768) v = -32768;
                                 buf[k] = (byte)(v & 0xff); buf[k + 1] = (byte)((v >> 8) & 0xff);
                             }

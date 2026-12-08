@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:15">
+  <meta name="sooho-upgrade" content="2026-12-09 06:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19045,7 +19045,9 @@ const GPV_BOOST = (() => {
           const loop = () => { if (REC.audio !== a) return;
             if (!S.playing) { const el2 = performance.now() - t0; if (el2 > 900 && !REC.retried) { REC.retried = true; scoreGo(); } else if (el2 > 3500) { stopPlay(); return; } }
             else { let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
-              if (want != null) { const w = want + lat + (tl.adj || 0); if (w > a.duration - 0.05 && isFinite(a.duration)) { stopPlay(); return; }
+              /* 막 틀었을 때(0.8초 안)는 플레이어가 아직 예전 자리를 알려 줄 수 있다 — 그 자리로 계산하면 「녹음 끝을 넘었다」로 보고 바로 멈췄다
+                 (2026-12-09 06:19 수호: 「재생이 아예 안 돼」, 기록: 틀자마자 0.5초 안에 멈춤). 그동안은 바로잡지 않고, 끝은 녹음이 실제로 끝났을 때만 */
+              if (want != null && performance.now() - t0 > 800) { const w = want + lat + (tl.adj || 0); if (isFinite(a.duration) && w > a.duration + 0.3 && a.currentTime > a.duration - 0.3) { stopPlay(); return; }
                 if (REC.forceSync) { REC.forceSync = false; D.length = 0; }
                 D.push(a.currentTime - w); if (D.length > 5) D.shift();
                 const md = D.slice().sort((x, y) => x - y)[D.length >> 1];

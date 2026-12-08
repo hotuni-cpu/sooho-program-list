@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 09:42">
+  <meta name="sooho-upgrade" content="2026-12-08 09:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3402,6 +3402,7 @@ const GPV_BOOST = (() => {
     const off = sys ? Math.abs(el.stage.scrollTop - flowTarget(sys, sysProgress(sys, t))) > el.stage.clientHeight * 0.6 : (pp != null && pp !== S.page); if (off) ensJump(t); }, ms)); }
   function ensLead(tick) {
     if (!S.score || S.mode === 'doc') return;
+    if (!viewCanStart()) return;   // 📡 함께 보기 중 아직 새 악보를 안 연 기기가 있으면 시작 안 함
     const es = entries(); if (!es.length) return;
     if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨 (PC 모드는 빼고)
     ensStop();
@@ -3562,7 +3563,7 @@ const GPV_BOOST = (() => {
      「소리 말고 더 좋은 방법」 → 소리가 아니라 합주 신호 통로(인터넷)로. 「같은 곡의 다른 파트 — 누구는 기타 파일, 누구는 베이스 파일」 → 파일 이름 「인사(베이스)」처럼 괄호 안이 파트.
      리더가 곡(공유 id·제목·폴더)과 마디 번호를 보내면, 받은 기기는 같은 폴더에서 같은 곡의 「내 파트」 파일을 열고 같은 마디로 간다.
      리더가 멈춘 채 마디를 옮기면 따라 옮긴다(재생은 원래대로 「같이 시작」이 맞춤). 내 파트는 기기마다 처음 한 번 고르고 기억(gpv.myPart) */
-  const VIEW = { lead: '', follow: '', sentSid: '', sentBar: 0, t: 0, openAt: 0, opening: '', wait: null, lastBar: 0, meta: {} };
+  const VIEW = { lead: '', follow: '', sentSid: '', sentBar: 0, t: 0, openAt: 0, opening: '', wait: null, lastBar: 0, meta: {}, have: {}, song: '', forceAt: 0 };
   const PART_ALIAS = [['베이스', /베이스|bass/i], ['기타', /기타|guitar|gtr|일렉|어쿠/i], ['보컬', /보컬|vocal|vox|노래|가사/i], ['드럼', /드럼|drum/i], ['건반', /건반|키보드|피아노|keys?\b|piano/i]];
   function partOf(title) { const t = String(title || '').trim(), m = t.match(/^(.*?)\s*[(（\[]\s*([^()（）\[\]]+?)\s*[)）\]]\s*$/); return m && m[1].trim() ? { base: m[1].trim(), part: m[2].trim() } : { base: t, part: '' }; }
   function partNorm(p) { p = String(p || '').trim(); if (!p) return ''; for (const [n, re] of PART_ALIAS) if (re.test(p)) return n; return p.toLowerCase(); }
@@ -3581,7 +3582,7 @@ const GPV_BOOST = (() => {
     const id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); bandSeen(id);
     const bar = viewBar();
     bandOut({ t, v: 3, ch: ENS.ch, id, gid: VIEW.lead, who: bandWho(), sid: it.id, title: String(it.title || '').slice(0, 80), folder: it.folder || '', bar });
-    VIEW.sentSid = it.id; VIEW.sentBar = bar; if (t === 'open') VIEW.openAt = performance.now();
+    VIEW.sentSid = it.id; VIEW.sentBar = bar; if (t === 'open') { VIEW.openAt = performance.now(); viewSongSet(partOf(it.title).base); VIEW.have[bandWho()] = { ok: true, at: performance.now(), title: it.title }; }
   }
   // 고르기 창 (단추 몇 개) — 고른 것의 값을 돌려줌, 닫으면 null
   function viewAsk(title, opts) {
@@ -3649,12 +3650,46 @@ const GPV_BOOST = (() => {
       await window.__gpvShared.open(pick);
     } finally { VIEW.opening = ''; }
   }
+  /* 다 같이 새 악보를 열어야 시작 (2026-12-08 수호: 「합주를 누르고 있는 사람이 모두 새 악보를 고르지 않았다면 시작이 안 되게」)
+     함께 보기 신호를 받은 기기는 「have」(새 곡을 열었는지 ok)로 답하고, 다 열면 ok:true 를 한 번 더 보낸다. 모든 기기가 그 답을 듣고 기억(VIEW.have).
+     아직 안 연 기기가 있으면 마디를 눌러도 시작하지 않고 누가 남았는지 알림 — 4초 안에 한 번 더 누르면 그래도 시작(기기가 꺼졌을 때 막히지 않게).
+     50초 넘게 답이 없는 기기는 나간 것으로 침 */
+  function viewSess() { return VIEW.lead || VIEW.follow; }
+  function viewOnSong() { const c = viewCur(); return !!(c && VIEW.song && partOf(c.title).base === VIEW.song); }
+  function viewHave(kind) {
+    const g = viewSess(); if (!g || !ENS.on) return;
+    const id = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); bandSeen(id);
+    const c = viewCur(), me = bandWho(), ok = viewOnSong();
+    if (kind !== 'bye') VIEW.have[me] = { ok, at: performance.now(), title: c ? c.title : '' };
+    bandOut({ t: kind || 'have', v: 3, ch: ENS.ch, id, gid: g, who: me, ok, title: c ? String(c.title || '').slice(0, 80) : '' });
+  }
+  function viewPending() {
+    const now = performance.now(), me = bandWho(), out = [];
+    Object.keys(VIEW.have).forEach(k => { const h = VIEW.have[k]; if (now - h.at > 50000) { delete VIEW.have[k]; return; } if (k !== me && !h.ok) out.push(k); });
+    if (!viewOnSong() && viewSess() && VIEW.song) out.unshift('이 기기');
+    return out;
+  }
+  function viewCanStart() {
+    if (!viewSess() || !VIEW.song) return true;
+    const pend = viewPending(); if (!pend.length) return true;
+    const now = performance.now();
+    if (VIEW.forceAt && now - VIEW.forceAt < 4000) { VIEW.forceAt = 0; toast('🥁 기다리지 않고 시작해요', 2000); return true; }
+    VIEW.forceAt = now;
+    toast('⏳ 아직 새 악보 「' + VIEW.song + '」를 안 연 기기: ' + pend.join(', ') + ' — 모두 열면 시작할 수 있어요\n(그래도 시작하려면 4초 안에 한 번 더 누르세요)', 5000);
+    return false;
+  }
+  function viewSongSet(base) { if (VIEW.song !== base) { VIEW.song = base; VIEW.have = {}; } }
   async function viewRecv(d) {
+    if ((d.t === 'have' || d.t === 'bye') && typeof d.who === 'string' && d.who.length <= 20) {
+      if (d.gid === viewSess()) { if (d.t === 'bye') delete VIEW.have[d.who]; else VIEW.have[d.who] = { ok: !!d.ok, at: performance.now(), title: String(d.title || '').slice(0, 80) }; }
+      return;
+    }
     if (typeof d.sid !== 'string' || d.sid.length > 60 || typeof d.gid !== 'string' || d.gid.length > 40) return;
     if (VIEW.lead && VIEW.lead !== d.gid) VIEW.lead = '';   // 다른 기기가 함께 보기를 시작하면 나는 따라감
     if (typeof d.bar === 'number') VIEW.lastBar = d.bar;
     if (d.t === 'pos') { if (VIEW.follow === d.gid && !VIEW.wait) viewGo(d.bar); return; }
-    const first = VIEW.follow !== d.gid; VIEW.follow = d.gid; viewUI();
+    const first = VIEW.follow !== d.gid; if (first) VIEW.have = {}; VIEW.follow = d.gid; viewUI();
+    viewSongSet(partOf(String(d.title || '')).base); setTimeout(() => viewHave('have'), 150 + Math.random() * 600);   // 지금 새 곡을 열었는지 답함(겹치지 않게 조금씩 늦춰)
     const cur = viewCur(), title = String(d.title || ''), folder = typeof d.folder === 'string' ? d.folder : '';
     if (cur && partOf(cur.title).base === partOf(title).base && (cur.folder || '') === folder) { if (first) toast('📡 ' + (typeof d.who === 'string' ? d.who.slice(0, 20) : '다른 기기') + '와 함께 보는 중', 2500); viewGo(d.bar); return; }
     if (VIEW.declined === d.sid) return;   // 고르기 창을 닫았으면 20초마다 다시 묻지 않음
@@ -3663,23 +3698,24 @@ const GPV_BOOST = (() => {
   }
   async function viewClick() {
     if (!ENS.on) { toast('먼저 🥁 합주를 켜 주세요', 3000); return; }
-    if (VIEW.lead) { VIEW.lead = ''; viewUI(); toast('📡 함께 보기를 껐어요 (다른 기기는 지금 화면 그대로)', 3000); return; }
+    if (VIEW.lead) { VIEW.lead = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); toast('📡 함께 보기를 껐어요 (다른 기기는 지금 화면 그대로)', 3000); return; }
     const cur = viewCur();
     if (VIEW.follow) {
       const v = await viewAsk('📡 지금 다른 기기를 따라 보는 중이에요', [{ label: '📂 같은 악보 열기 (이 폴더의 파일 고르기)', value: 'part', main: true }].concat(cur ? [{ label: '📡 내가 이끌기 (이 곡을 다른 기기에 보내기)', value: 'lead' }] : []).concat([{ label: '따라가기 끄기', value: 'off' }]));
-      if (v === 'off') { VIEW.follow = ''; viewUI(); return; }
+      if (v === 'off') { viewHave('bye'); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); return; }
       if (v === 'part') { if (cur) viewOpenFrom(cur.id, cur.title, cur.folder, true); else toast('공유 악보에서 연 곡이 아니에요', 3000); return; }
       if (v !== 'lead') return;
     }
     if (!cur) { toast('📡 공유 악보에서 연 곡만 함께 볼 수 있어요 — 📂 공유 악보에서 곡을 열어 주세요', 4500); return; }
-    VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; viewSend('open'); viewUI();
+    if (VIEW.follow) viewHave('bye');
+    VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toast('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
   }
-  window.__gpvView = { recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart() }, VIEW) };   // 시험용
+  window.__gpvView = { recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
-    if (VIEW.wait) { const c = viewCur(); if (c && c.id === VIEW.wait.id && S.layoutReady) { VIEW.wait = null; setTimeout(() => viewGo(VIEW.lastBar), 300); } else if (performance.now() - VIEW.wait.at > 90000) VIEW.wait = null; }
+    if (VIEW.wait) { const c = viewCur(); if (c && c.id === VIEW.wait.id && S.layoutReady) { VIEW.wait = null; setTimeout(() => viewGo(VIEW.lastBar), 300); viewHave('have'); } else if (performance.now() - VIEW.wait.at > 90000) VIEW.wait = null; }
     // 리더: 곡이 바뀌면 다시 알리고, 멈춘 채 마디를 옮기면 알림 (늦게 켠 기기를 위해 20초마다 한 번 더)
     if (!VIEW.lead) return;
     if (!ENS.on) { VIEW.lead = ''; viewUI(); return; }
@@ -3699,7 +3735,7 @@ const GPV_BOOST = (() => {
     if ((d.t === 'go' || d.t === 'sync') && d.ch !== ENS.ch) return;   // 다른 채널
     if (d.t === 'ping') { if (src === 'nt' && NT.pend[d.id] != null) { NT.lags.push(rt - NT.pend[d.id]); delete NT.pend[d.id]; if (NT.lags.length > 9) NT.lags.shift(); bandInfo(); } return; }
     if (d.t === 'sync') { if (!bandSeen(d.id)) bandSync(d); return; }
-    if (d.t === 'open' || d.t === 'pos') { if (ENS.on && d.v >= 3 && d.ch === ENS.ch && !bandSeen(d.id)) viewRecv(d); return; }   // 📡 함께 보기
+    if (d.t === 'open' || d.t === 'pos' || d.t === 'have' || d.t === 'bye') { if (ENS.on && d.v >= 3 && d.ch === ENS.ch && !bandSeen(d.id)) viewRecv(d); return; }   // 📡 함께 보기
     if (d.t !== 'go' || bandSeen(d.id)) return;
     const down = src === 'room' ? bandLag() : src === 'nt' ? lagOf(NT.lags, 0.15) : lagOf(MC.lags, 0.4);
     BAND.lastFrom = { who: typeof d.who === 'string' ? d.who.slice(0, 20) : '다른 기기', how: src === 'room' ? 'Claude 연결' : src === 'nt' ? '인터넷 알림' : '공유 서버', bar: d.bar };

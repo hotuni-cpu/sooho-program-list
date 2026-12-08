@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 23:33">
+  <meta name="sooho-upgrade" content="2026-12-08 23:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3416,7 +3416,7 @@ const GPV_BOOST = (() => {
     if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨 (PC 모드는 빼고)
     ensStop();
     const e = es[Core.findEntry(es, tick)]; tick = Math.max(tick, e.start);
-    seekTick(tick, false); ensJump(tick);
+    seekTick(tick, false); ensJump(tick); S.playStart = tick;
     const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
     const step = Core.TICKS_PER_QUARTER * 4 / den, at = Math.min(Math.max(tick, e.start), e.end - step);
     let beat = 0.5; try { beat = (clkMs(at + step) - clkMs(at)) / spd() / 1000; } catch (x) { /* 무시 */ }   // 합주는 커서 시계(악보 빠르기) 기준 — 음원 싱크 시간(metMs)을 쓰면 실제 커서 속도와 달라 기기끼리 벌어졌다
@@ -9498,7 +9498,8 @@ const GPV_BOOST = (() => {
   }
 
   function seekTick(tick, play) {
-    S.seekT = performance.now();   // 직접 자리를 옮김 → 멈춰 있어도 그 자리로 화면을 데려감
+    S.seekT = performance.now();
+    if (play) S.playStart = tick;   // 백스페이스: 방금 시작한 곳   // 직접 자리를 옮김 → 멈춰 있어도 그 자리로 화면을 데려감
     if (S.mode === 'doc') { if (flReady()) flSeek(0); else showDoc(0); return; }
     const api = S.api;
     S.lastTick = tick;
@@ -9580,6 +9581,7 @@ const GPV_BOOST = (() => {
       const es = entries();
       if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
       else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(es[j].start, false); }   // 마디 누름: 그 마디
+      S.playStart = S.lastTick || 0;
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
       if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; S.ciKeep = true; togglePlay(); S.ciKeep = false; return; }
       if (!ready()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
@@ -9588,10 +9590,20 @@ const GPV_BOOST = (() => {
       try { S.api.play(); } catch (e) { /* 무시 */ }
     }, was ? 150 : 0);
   }
+  // 다시 시작: tick 이 있으면 그 자리, 없으면 지금 마디에서 back 마디 앞 처음. 카운트 재생·합주면 세고 시작
+  function replayFrom(tick, back) {
+    const es = entries(); if (!es.length || !S.score) return;
+    if (tick == null) { const k = Core.findEntry(es, S.lastTick || 0); tick = es[Math.max(0, k - (back || 0))].start; }
+    const e = es[Core.findEntry(es, tick)];
+    if (ENS.on && !NE.on) { ensLead(tick); return; }
+    if (S.ciMode && e) { if (MET.counting) { metCancelCount(); } countGo(e.index); return; }
+    if (MET.counting) metCancelCount();
+    S.pauseAt = 0; cancelReturnToStart(); seekTick(tick, true); S.playStart = tick;
+  }
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); countGo(null); } });
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
-    if (!S.playing) { resumeBarStart(); if (!S.ciKeep) S.ciMode = false; }   // 재생 단추로 새로 시작하면 카운트 재생은 풀림
+    if (!S.playing) { resumeBarStart(); if (!S.ciKeep) S.ciMode = false; if (!MET.counting) S.playStart = S.lastTick || 0; }   // 재생 단추로 새로 시작하면 카운트 재생은 풀림
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
     if (ENS.on && !NE.on) {   // 합주 모드: 재생 = 지금 자리부터 스틱 4번 치고 같이 시작, 세는 중·재생 중이면 멈춤
@@ -15157,6 +15169,14 @@ const GPV_BOOST = (() => {
       if (isText || tag === 'TEXTAREA') return;
       const isFormControl = tag === 'SELECT' || (tag === 'INPUT' && t.type === 'range');
       if (NE.at && S.mode !== 'doc' && !isFormControl && neKey(e)) return;   // 고치는 중: 방향키·숫자키·+ − R L
+      /* 재생 중 단축키 (2026-12-08 23:42 수호: 「재생 모드에서 백스페이스를 누르면 방금 시작한 곳에서 다시 시작 — 처음부터 시작했으면 처음부터, 중간부터 시작했으면 중간부터.
+         숫자패드를 누르면 그 숫자만큼 전 마디에서 다시 시작」) — 숫자 줄·숫자패드 모두. 0 은 지금 마디 처음 */
+      const npOpen = (() => { const n = document.getElementById('numPad'); return !!(n && !n.hidden); })(), auRec = typeof AU !== 'undefined' && AU && AU.rec;
+      if (!NE.on && S.mode !== 'doc' && !isFormControl && !npOpen && !auRec && (S.playing || MET.counting)) {
+        if (e.key === 'Backspace') { e.preventDefault(); replayFrom(S.playStart != null ? S.playStart : null, 0); return; }
+        const dg = /^[0-9]$/.test(e.key) ? +e.key : /^Numpad[0-9]$/.test(e.code || '') ? +e.code.slice(6) : -1;   // 숫자패드는 NumLock 이 꺼져 있어도
+        if (dg >= 0) { e.preventDefault(); replayFrom(null, dg); return; }
+      }
       switch (e.key) {
         case ' ':
         case 'Spacebar':

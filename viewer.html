@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:56">
+  <meta name="sooho-upgrade" content="2026-12-09 04:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -216,6 +216,22 @@ button { cursor: pointer; }
 .song-title { font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-wrap: balance; }
 .song-sub { color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#btnRec .rec-dot { color: #c62828; font-size: 15px; line-height: 1; }
+#btnRec.rec-armed { background: #e53935; color: #fff; border-color: #b71c1c; }
+#btnRec.rec-armed .rec-dot { color: #fff; }
+#btnRec.rec-on { animation: recBlink 1s steps(2, start) infinite; }
+@keyframes recBlink { to { background: #8e0000; } }
+#btnRecPlay.rec-playing { background: #1f9d55; color: #fff; border-color: transparent; }
+#recList { box-sizing: border-box; position: fixed; z-index: 90; background: var(--chrome); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; gap: 6px; }
+#recList[hidden] { display: none; }
+#recList .rl-h { display: flex; align-items: center; gap: 8px; font-weight: 700; padding: 2px 4px; }
+#recList .rl-items { overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+#recList .rl-it { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--chrome); cursor: pointer; font: inherit; color: inherit; }
+#recList .rl-it.on { background: #e8f5e9; border-color: #1f9d55; }
+#recList .rl-it small { color: var(--ink-2); font-size: 12px; }
+#recList .rl-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+#recList select { max-width: 100%; flex: 1; min-height: 36px; border-radius: 8px; border: 1px solid var(--line); }
+#recList .rl-del { background: #fdecea; color: #b71c1c; border-color: #f5c2c0; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -1163,6 +1179,13 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 카운트 (2026-12-08 수호: 「합주 오른쪽에 카운트 버튼 — 누르면 눌러진 채로 있는 게 아니라 그 자리에서 카운트하면서 시작, 잠금 단추가 아니라 카운트 시작」) -->
       <button class="btn score-only" id="btnCountGo" type="button" aria-pressed="false" title="카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)">
         <span aria-hidden="true">⏱</span><span class="btn-text">카운트</span>
+      </button>
+      <!-- 녹음 (2026-12-09 수호: 「카운트 옆에 녹음 버튼 — 누르면 빨간불, 카운트를 누르면 음원 + 마이크가 같이 녹음, 옆에 녹음 재생(두 번 누르면 목록, 맨 아래 모두 삭제), 내가 정한 폴더에 이 기기에만」) -->
+      <button class="btn score-only" id="btnRec" type="button" aria-pressed="false" title="녹음: 누르면 빨간불 — 그다음 「카운트」를 누르면 음원 + 마이크를 같이 녹음해요. 다시 누르면 꺼져요">
+        <span aria-hidden="true" class="rec-dot">●</span><span class="btn-text">녹음</span>
+      </button>
+      <button class="btn score-only" id="btnRecPlay" type="button" aria-pressed="false" title="녹음 재생: 방금 녹음한 것을 들려줘요 · 빠르게 두 번 누르면 녹음 목록">
+        <span aria-hidden="true">▶</span><span class="btn-text">녹음 재생</span>
       </button>
       <!-- 함께 보기 (2026-12-08 수호: 「합주모드일 때 한 명이 공유 파일 중 곡을 고르고 함께 보기를 누르면 다 같이 같은 악보」) — 합주를 켜면 보임 -->
       <button class="btn score-only" id="btnView2" type="button" aria-pressed="false" hidden title="함께 보기: 공유 악보에서 연 곡을 합주 채널의 다른 기기들도 열어요. 각 기기는 같은 곡의 「내 파트」 파일(예: 인사(베이스))을 열고, 내가 멈춘 채 마디를 옮기면 따라 옮겨요">
@@ -9596,6 +9619,7 @@ const GPV_BOOST = (() => {
   }
   function countGo(barIndex) {
     if (!S.score || S.mode === 'doc') return;
+    try { if (S.recHook) S.recHook(); } catch (e) { /* 무시 */ }   // ⏺ 녹음 빨간불이면 카운트와 함께 녹음 시작
     if (!S.ciMode) ciSet(true);
     try { ciMuteAll(); } catch (e) { /* 무시 */ }   // 음원 베이스·악기 소리 끄고 시작
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
@@ -18686,6 +18710,135 @@ const GPV_BOOST = (() => {
       S.backSave = () => { try { LAST.putKey('back', (S.backStack || []).slice(-5)); } catch (e) { /* 무시 */ } };
       LAST.getKey('back').then(v => { if (Array.isArray(v) && v.length && !(S.backStack && S.backStack.length)) { S.backStack = v.filter(fs => Array.isArray(fs) && fs.length && fs.every(f => f instanceof Blob)); S.backSync(); } }).catch(() => {});
       S.backSync(); }
+    /* ---------- ⏺ 녹음 (2026-12-09 수호) ----------
+       「녹음」을 누르면 빨간불(준비) → 「카운트」를 누르면 그때부터 지금 들리는 소리(음원·악보 악기)와 마이크를 한 파일로 같이 녹음, 재생이 멈추면 끝.
+       들리는 소리는 디지털로 그대로 받고(소리 다듬기 길 GPV_BOOST 의 끝 · 오디오 요소 captureStream), 마이크(수호 PC: BEHRINGER FLOW 8 「MAIN L/R」)는 그대로(잡음 줄이기·자동 크기 끔).
+       스피커로 나가는 시간 + 마이크로 들어오는 시간만큼 들리는 소리를 늦춰 연주와 맞춘다.
+       저장: 수호가 고른 폴더(이 기기만, showDirectoryPicker — 폴더 손잡이는 기기 저장소 gpv-last 'recDir'). 폴더를 못 쓰는 곳은 이 기기 저장소에(rec:<이름>).
+       「녹음 재생」 한 번 = 가장 최근 녹음 듣기(다시 누르면 멈춤), 빠르게 두 번 = 목록(고르면 재생, 맨 아래 모두 삭제, 마이크 고르기). Claude 안에서는 마이크가 막힐 수 있어 깃허브 버전을 권한다. */
+    { const REC = { armed: false, on: false, mr: null, chunks: [], ctx: null, parts: [], mic: null, t0: 0, watch: 0, dir: null, audio: null, cur: '' };
+      const rb = $('btnRec'), pb = $('btnRecPlay'), GHV = 'https://hotuni-cpu.github.io/sooho-program-list/viewer.html';
+      const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
+      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? '녹음 중' : '녹음'; };
+      const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
+      const songName = () => String((S.score && S.score.title) || S.fileName || '악보').replace(/(\.(gp\.zip|gp[0-9x]?|zip|pdf))+$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 40) || '악보';
+      /* 폴더: 처음 한 번 고르고, 다음부터는 그 폴더(허락만 다시 묻기 — 단추를 누른 그 순간에만 물을 수 있다) */
+      async function recDir(ask) {
+        if (!window.showDirectoryPicker) return null;
+        if (!REC.dir) { try { REC.dir = await LAST.getKey('recDir'); } catch (e) { REC.dir = null; } }
+        if (REC.dir) { try { const o = { mode: 'readwrite' }; let st = await REC.dir.queryPermission(o); if (st !== 'granted' && ask) st = await REC.dir.requestPermission(o); if (st === 'granted') return REC.dir; } catch (e) { /* 다시 고르기 */ } if (!ask) return null; }
+        if (!ask) return null;
+        try { const h = await window.showDirectoryPicker({ id: 'gpv-rec', mode: 'readwrite', startIn: 'music' }); REC.dir = h; try { await LAST.putKey('recDir', h); } catch (e) { /* 무시 */ } return h; }
+        catch (e) { if (e && e.name === 'AbortError') return 'cancel'; return null; }
+      }
+      /* 마이크 고르기: 고른 것(gpv.recMic) → 이름에 「MAIN L/R」 → 기본 */
+      async function micStream() {
+        const want = (() => { try { return localStorage.getItem('gpv.recMic') || ''; } catch (e) { return ''; } })();
+        const opt = id => ({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, latency: { ideal: 0.01 } }, id ? { deviceId: { exact: id } } : {}) });
+        let st = null; try { st = await navigator.mediaDevices.getUserMedia(opt(want || null)); } catch (e) { if (!want) throw e; st = await navigator.mediaDevices.getUserMedia(opt(null)); }
+        if (!want) { try { const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'), m = ds.find(d => /MAIN\s*L\/R/i.test(d.label));
+          const cur = st.getAudioTracks()[0] && st.getAudioTracks()[0].getSettings().deviceId; if (m && m.deviceId !== cur) { st.getTracks().forEach(t => t.stop()); st = await navigator.mediaDevices.getUserMedia(opt(m.deviceId)); } } catch (e) { /* 그대로 */ } }
+        return st;
+      }
+      async function arm() {
+        if (REC.armed || REC.on) { if (REC.on) recStop(); REC.armed = false; recUI(); return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('이 브라우저는 녹음을 지원하지 않아요. 크롬·엣지 최신판에서 열어 주세요.', 5000); return; }
+        const d = await recDir(true); if (d === 'cancel') return;   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
+        try { const t = await micStream(); REC.mic = t; }
+        catch (e) {
+          if (inClaude()) { const go = await viewAsk('Claude 앱 안에서는 마이크가 막혀 있어 녹음할 수 없어요.\n깃허브 버전(같은 프로그램)에서는 돼요.', [{ label: '🌐 깃허브 버전 열기', value: 'gh', main: true }]); if (go === 'gh') window.open(GHV, '_blank'); return; }
+          toast('마이크를 쓸 수 없어요 — 주소창 옆 자물쇠에서 마이크를 허용해 주세요. (' + ((e && e.name) || e) + ')', 6000); return; }
+        REC.armed = true; recUI();
+      }
+      /* 지금 들리는 소리 모으기: 소리 다듬기 길의 끝(악보 악기·나눈 음원) + 재생 중인 오디오 요소 */
+      function playSources(R, into) {
+        const used = [];
+        try { (GPV_BOOST.chainsForTest() || []).forEach(ch => { try { const c = ch.og.context; if (c.state === 'closed') return; const d = c.createMediaStreamDestination(); ch.og.connect(d); used.push(() => { try { ch.og.disconnect(d); } catch (e) { /* 무시 */ } }); R.createMediaStreamSource(d.stream).connect(into); } catch (e) { /* 무시 */ } }); } catch (e) { /* 무시 */ }
+        const els = new Set(Array.from(document.querySelectorAll('audio, video'))); try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; if (ae) els.add(ae); } catch (e) { /* 무시 */ }
+        els.forEach(el => { try { if (el.id === 'gpvRecAudio') return; const cs = el.captureStream || el.mozCaptureStream; if (!cs) return; const st = cs.call(el); const go = () => { if (st.getAudioTracks().length) { try { R.createMediaStreamSource(st).connect(into); } catch (e) { /* 무시 */ } return true; } return false; };
+          if (!go()) st.addEventListener('addtrack', go, { once: true }); } catch (e) { /* 무시 */ } });
+        return used;
+      }
+      async function recStart() {
+        if (REC.on || !REC.armed) return;
+        try {
+          if (!REC.mic || !REC.mic.active) REC.mic = await micStream();
+          const R = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); REC.ctx = R; try { await R.resume(); } catch (e) { /* 무시 */ }
+          const out = R.createMediaStreamDestination(), play = R.createGain(), dl = R.createDelay(1);
+          const mt = REC.mic.getAudioTracks()[0], ms = (mt && mt.getSettings && mt.getSettings()) || {};
+          let lat = 0; try { const c = (GPV_BOOST.contexts() || [])[0]; lat = ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0) + (ms.latency || 0.01); } catch (e) { lat = 0.03; }
+          dl.delayTime.value = Math.max(0, Math.min(0.5, lat));   // 들리는 소리를 연주가 들어오는 만큼 늦춘다
+          play.connect(dl); dl.connect(out); R.createMediaStreamSource(REC.mic).connect(out);
+          REC.parts = playSources(R, play);
+          const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
+          const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
+          mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
+          mr.onstop = () => recSave(mr.mimeType || type || 'audio/webm');
+          mr.start(1000); REC.on = true; REC.t0 = Date.now(); recUI();
+          let idle = 0; clearInterval(REC.watch);
+          REC.watch = setInterval(() => { if (!REC.on) return; const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
+        } catch (e) { console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
+      }
+      function recStop() {
+        if (!REC.on) return; REC.on = false; clearInterval(REC.watch); recUI();
+        setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; setTimeout(() => { try { REC.ctx && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
+      }
+      async function recSave(type) {
+        const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
+        if (!blob.size) { toast('녹음된 소리가 없어요.', 4000); return; }
+        let saved = false; const d = await recDir(false);
+        if (d && d !== 'cancel') { try { const fh = await d.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close(); saved = true; } catch (e) { console.warn('녹음 저장(폴더)', e); } }
+        if (!saved) { try { await LAST.putKey('rec:' + name, { name, at: Date.now(), blob }); const ix = (await LAST.getKey('recIdx')) || []; ix.unshift(name); await LAST.putKey('recIdx', ix.slice(0, 200)); saved = true; } catch (e) { toast('녹음을 저장하지 못했어요: ' + ((e && e.message) || e), 6000); return; } }
+        REC.last = name;
+      }
+      /* 녹음 목록: 폴더의 「녹음 …」 파일(새것부터) + 이 기기 저장소의 것 */
+      async function recItems() {
+        const out = []; const d = await recDir(false);
+        if (d && d !== 'cancel') { try { for await (const [nm, h] of d.entries()) { if (h.kind !== 'file' || !/^녹음 .*\.(webm|ogg|m4a|wav|mp3)$/i.test(nm)) continue; let f = null; try { f = await h.getFile(); } catch (e) { continue; } out.push({ name: nm, at: f.lastModified, size: f.size, get: async () => f, del: () => d.removeEntry(nm) }); } } catch (e) { console.warn('녹음 목록', e); } }
+        try { const ix = (await LAST.getKey('recIdx')) || []; for (const nm of ix) { const r = await LAST.getKey('rec:' + nm); if (r && r.blob) out.push({ name: nm, at: r.at, size: r.blob.size, get: async () => r.blob, del: async () => { await LAST.delKey('rec:' + nm); const j = ((await LAST.getKey('recIdx')) || []).filter(x => x !== nm); await LAST.putKey('recIdx', j); } }); } } catch (e) { /* 무시 */ }
+        return out.sort((a, b) => b.at - a.at);
+      }
+      function stopPlay() { if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; } REC.cur = ''; pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
+      async function playItem(it) {
+        stopPlay(); if (!it) return;
+        try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
+        const b = await it.get(), a = new Audio(URL.createObjectURL(b)); a.id = 'gpvRecAudio'; REC.audio = a; REC.cur = it.name;
+        a.onended = () => stopPlay(); pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
+        try { await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); }
+      }
+      /* 목록 창 */
+      const box = document.createElement('div'); box.id = 'recList'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '녹음 목록'); document.body.appendChild(box);
+      box.innerHTML = '<div class="rl-h">🎙 녹음 목록<span style="flex:1"></span><button type="button" class="btn rl-x" style="min-height:36px;background:#d32f2f;color:#fff;border-color:transparent">✕ 닫기</button></div>' +
+        '<div class="rl-row">폴더: <b class="rl-dir">(아직 안 고름)</b><button type="button" class="btn rl-pick" style="min-height:34px">📁 폴더 바꾸기</button></div>' +
+        '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
+        '<div class="rl-items"></div><button type="button" class="btn rl-del">🗑 모두 삭제</button>';
+      let items = [];
+      async function drawList() { if (box.hidden) return; const L = box.querySelector('.rl-items'); L.replaceChildren();
+        if (!items.length) { const m = document.createElement('div'); m.className = 'rl-row'; m.textContent = '아직 녹음이 없어요. 「녹음」 → 「카운트」로 녹음해요.'; L.appendChild(m); }
+        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? '■ ' : '▶ ') + it.name.replace(/^녹음 /, '').replace(/\.[a-z0-9]+$/i, ''); const sm = document.createElement('small'); sm.textContent = Math.max(1, Math.round(it.size / 1024)) + 'KB'; b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) stopPlay(); else playItem(it); }); L.appendChild(b); });
+        box.querySelector('.rl-del').hidden = !items.length; }
+      async function openList() {
+        const r = pb.getBoundingClientRect(); box.style.top = Math.round(Math.min(r.bottom + 6, innerHeight - 200)) + 'px'; box.style.left = Math.round(Math.max(8, Math.min(innerWidth - Math.min(380, innerWidth - 16) - 8, r.left))) + 'px'; box.hidden = false;
+        const d = await recDir(false); box.querySelector('.rl-dir').textContent = d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
+        try { const sel = box.querySelector('.rl-mic'), cur = localStorage.getItem('gpv.recMic') || ''; const ds = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput'); sel.replaceChildren(); const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '저절로 (MAIN L/R 먼저)'; sel.appendChild(o0); ds.forEach(x => { if (!x.deviceId || x.deviceId === 'default') return; const o = document.createElement('option'); o.value = x.deviceId; o.textContent = x.label || '마이크'; sel.appendChild(o); }); sel.value = Array.from(sel.options).some(o => o.value === cur) ? cur : ''; } catch (e) { /* 무시 */ }
+        items = await recItems(); drawList();
+      }
+      box.querySelector('.rl-x').addEventListener('click', () => { box.hidden = true; });
+      box.querySelector('.rl-pick').addEventListener('click', async () => { REC.dir = null; try { await LAST.delKey('recDir'); } catch (e) { /* 무시 */ } await recDir(true); openList(); });
+      box.querySelector('.rl-mic').addEventListener('change', e => { try { localStorage.setItem('gpv.recMic', e.target.value); } catch (x) { /* 무시 */ } if (REC.mic) { try { REC.mic.getTracks().forEach(t => t.stop()); } catch (x) { /* 무시 */ } REC.mic = null; } });
+      box.querySelector('.rl-del').addEventListener('click', async () => {
+        const yes = await viewAsk('녹음 ' + items.length + '개를 모두 지울까요?\n폴더에서도 지워지고 되돌릴 수 없어요.', [{ label: '🗑 모두 지우기', value: 'y', main: true }]); if (yes !== 'y') return;
+        stopPlay(); for (const it of items) { try { await it.del(); } catch (e) { console.warn('녹음 지우기', it.name, e); } } items = await recItems(); drawList(); });
+      document.addEventListener('pointerdown', e => { if (box.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#recList') || t.closest('#btnRecPlay') || t.closest('#viewAsk'))) return; box.hidden = true; }, true);
+      rb.addEventListener('click', () => { arm(); });
+      let pT = 0;
+      pb.addEventListener('click', () => { const now = Date.now();
+        if (now - pT < 450) { clearTimeout(pb.__t); pT = 0; openList(); return; }   // 빠르게 두 번 = 목록
+        pT = now; clearTimeout(pb.__t);
+        pb.__t = setTimeout(async () => { if (REC.audio) { stopPlay(); return; } const it = (await recItems())[0]; if (!it) { toast('아직 녹음이 없어요. 「녹음」을 눌러 빨간불을 켠 뒤 「카운트」를 누르세요.', 4500); return; } playItem(it); }, 460); });
+      window.__gpvRec = { start: () => recStart(), stop: () => recStop(), arm: () => arm(), state: () => ({ armed: REC.armed, on: REC.on, last: REC.last || '' }), items: () => recItems(), setArmed: v => { REC.armed = !!v; recUI(); } };   // 시험용
+      S.recHook = () => { if (REC.armed && !REC.on) recStart(); };
+    }
     /* 위쪽 줄 묶음·「⋯ 더보기」 정리(2026-12-09 03:50)는 수호 요청으로 되돌림: 「나머지는 원래대로 복귀해」 — 단추는 처음 자리 그대로 */
     /* 소리·악기 메뉴의 음원 분리: 소리를 아직 안 붙였으면 연결부터, 나눠 둔 게 있으면 줄별 크기 창, 없으면 바로 나누기 */
     { const im = $('btnInstMute'), sync = () => { const st = S.tracks && S.tracks[S.trackIndex]; const m = !!(st && st.mute); im.setAttribute('aria-pressed', String(m)); im.setAttribute('aria-label', m ? '악기 소리 켜기' : '악기 소리 끄기'); };

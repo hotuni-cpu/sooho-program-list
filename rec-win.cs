@@ -7,6 +7,7 @@
 //   soohorec rec <번호>      → 장치를 열고 「READY」, 그다음 표준 입력 줄:
 //        g <wav 경로>   녹음 시작(48kHz·16비트·스테레오 wav)
 //        q              녹음 끝(파일을 닫고 「END<tab>프레임 수」)
+//        p / r          잠깐 멈춤 / 다시(멈춘 동안 들어온 소리는 버린다 — 같은 파일에 이어 붙음)
 //        x              녹음하지 않고 끝
 //      녹음하는 동안 약 0.05초마다 「S<tab>지금까지 녹음된 프레임 수<tab>그동안의 가장 큰 소리(0~32767)」
 //      → 뷰어는 「받은 때 − 프레임 수/48000」 중 가장 작은 값으로 녹음이 시작된 때를 잰다.
@@ -53,7 +54,7 @@ public static class SoohoRec
     const int CALLBACK_EVENT = 0x50000, WHDR_DONE = 1;
     static StreamWriter O;
     static volatile string goPath = null;
-    static volatile bool quit = false, exitNow = false;
+    static volatile bool quit = false, exitNow = false, paused = false;
 
     public static int Main(string[] a)
     {
@@ -74,6 +75,8 @@ public static class SoohoRec
                 l = l.Trim();
                 if (l.StartsWith("g ")) goPath = l.Substring(2).Trim();
                 else if (l == "q") quit = true;
+                else if (l == "p") paused = true;
+                else if (l == "r") paused = false;
                 else if (l == "x") { exitNow = true; quit = true; }
             }
         }
@@ -153,6 +156,7 @@ public static class SoohoRec
                 while (got < N && (Marshal.ReadInt32(hd[idx], flagsOff) & WHDR_DONE) != 0)
                 {
                     int n = Marshal.ReadInt32(hd[idx], recOff);
+                    if (n > 0 && paused && !live) n = 0;   // 잠깐 멈춘 동안은 쓰지 않는다
                     if (n > 0)
                     {
                         Marshal.Copy(Marshal.ReadIntPtr(hd[idx]), buf, 0, n);

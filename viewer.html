@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 00:28">
+  <meta name="sooho-upgrade" content="2026-12-09 00:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12669,7 +12669,10 @@ const GPV_BOOST = (() => {
       if (f && f.blob && f.blob.size <= SOUND_MAX) { const ext = /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || '') ? 'pdf' : /\.png$/i.test(f.name) ? 'png' : 'jpg';
         say('원본 ' + ext.toUpperCase() + '를 올리는 중…'); await soundPut(id + '.' + ext, new Uint8Array(await f.blob.arrayBuffer()), ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'png' ? 'png' : 'jpeg'));
         src = { name: f.name, type: f.type || '', ext, ver: rec.ver || '' }; } } catch (e) { console.warn('원본 올리기', e); }
-    const meta = { v: 2, kind: 'score', title, at: Date.now(), folder: folder || '', gp: true, gpName, key: auxKey(gpName, S.score), src,
+    /* 처음 올린 때(created)와 고친 때(at)를 따로 (2026-12-09 수호: 「수정 날짜도 좀 써 놨으면 좋겠네」) — 같은 곡을 다시 올리면 처음 올린 때는 그대로 */
+    let created = Date.now();
+    if (sameId) { let prev = opt.keepAudio || null; if (!prev) { try { prev = await shGet(sameId + '.json', true); } catch (e) { prev = null; } } if (prev && (prev.created || prev.at)) created = Number(prev.created || prev.at); }
+    const meta = { v: 2, kind: 'score', title, at: Date.now(), created, folder: folder || '', gp: true, gpName, key: auxKey(gpName, S.score), src,
       hasAudio: !!(AUX.name && AUX.bytes), audioId, audioHash, reused: !!(opt.reuse && audioId === opt.reuse.audioId), name: AUX.name || '', type: AUX.type || '', fromVideo: !!AUX.fromVideo, sync: AUX.sync || null, stems,
       opts: { view: window.gpvOpts ? window.gpvOpts.capture() : {}, sound: shSoundSnap() } };
     /* 자동 수정: 이 기기에 음원이 안 붙어 있으면 공유에 올라가 있던 음원·싱크 정보를 그대로 둔다(악보만 바꿈) */
@@ -18704,6 +18707,13 @@ window.gpvOpts = {
   var SH = function () { return window.__gpvShared; };
   var HOST = function () { return (SH() && SH().host()) || 'https://sooho-sound.hotuni.workers.dev'; };
   var items = [], loaded = false, cur = '', busyUp = false, metaCache = {}, note = '';
+  // 공유 곡의 처음 올린 때 — 곡 정보(json)에서 읽어 이 기기에 기억(같은 판이면 다시 안 읽음)
+  var crMem = (function () { try { return JSON.parse(localStorage.getItem('gpv.shCreated') || '{}') || {}; } catch (e) { return {}; } })();
+  function createdOf(it) {
+    var k = it.id + '|' + it.at; if (k in crMem) return Promise.resolve(crMem[k]);
+    return fetch(HOST() + '/s/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
+      var c = m && m.created ? Number(m.created) || 0 : 0; crMem[k] = c; try { localStorage.setItem('gpv.shCreated', JSON.stringify(crMem)); } catch (e) { /* 무시 */ } return c; });
+  }
   function say(t, err) { msg.textContent = t || ''; msg.classList.toggle('err', !!err); }
   /* 공유악보 암호 (2026-12-04 수호: 공유악보를 열 때 암호, 관리자 암호를 넣은 사람만 삭제·변경 단추)
      암호는 프로그램(공개 저장소)에 적지 않고 공유 서버(Cloudflare 비밀 변수 VIEW_KEY·ADMIN_KEY)가 확인한다.
@@ -18806,6 +18816,8 @@ window.gpvOpts = {
       var t = document.createElement('div'); t.className = 'gd-name'; t.textContent = it.title || '(제목 없는 악보)'; card.appendChild(t);
       var tags = []; if (it.gp) tags.push('악보'); if (it.src) tags.push('원본 악보'); if (it.hasAudio) tags.push('음원'); if (it.stems && it.stems.length) tags.push('악기별 음원 ' + it.stems.length);
       var meta = document.createElement('div'); meta.className = 'gd-meta'; meta.textContent = (fmtAt(it.at) ? fmtAt(it.at) + ' 올림' : '') + (tags.length ? ' · ' + tags.join('·') : ''); card.appendChild(meta);
+      /* 고친 곡이면 「처음 올린 때 올림 · 고친 때 수정」 (2026-12-09 수호: 「수정 날짜도 좀 써 놨으면」) */
+      (function (it, meta, tags) { createdOf(it).then(function (cr) { if (cr && it.at - cr > 60000) meta.textContent = fmtAt(cr) + ' 올림 · ' + fmtAt(it.at) + ' 수정' + (tags.length ? ' · ' + tags.join('·') : ''); }); })(it, meta, tags);
       var acts = document.createElement('div'); acts.className = 'sh-row';
       if (it.gp) { var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn primary'; ob.textContent = '열기';
         ob.addEventListener('click', function () { if (SH()) { show(false); SH().open(Object.assign({}, it, { folderTitle: cur ? folderTitle(cur) : '' })); } }); acts.appendChild(ob); }

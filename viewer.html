@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 01:54">
+  <meta name="sooho-upgrade" content="2026-12-09 01:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12489,6 +12489,13 @@ const GPV_BOOST = (() => {
   const shoptKey = name => 'gpv.shopt.' + songKey(name);
   function shoptGet(name) { try { return JSON.parse(localStorage.getItem(shoptKey(name)) || 'null'); } catch (e) { return null; } }
   function shNewId() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  // 서버에 그 파일이 있는지만 (내용은 받지 않음): Claude 안에서는 커넥터로 16바이트만, 밖에서는 머리만 받고 끊음
+  async function shExists(name) {
+    try {
+      if (window.__gpvShNet && window.__gpvShNet.viaMcp()) { const p = await shMcpCall({ method: 'GET', path: '/s/' + name, offset: 0, length: 16 }); return p.status === 200; }
+      const ac = new AbortController(), r = await fetch(SOUND_HOST + '/s/' + name, { cache: 'no-cache', signal: ac.signal }); const ok = r.ok; try { ac.abort(); } catch (e) { /* 무시 */ } return ok;
+    } catch (e) { return true; }   // 알 수 없으면 있다고 봄(예전처럼)
+  }
   async function shGet(name, asJson) {
     const r = await fetch(SOUND_HOST + '/s/' + name, { cache: 'no-cache' });
     if (!r.ok) throw new Error('서버에서 받지 못했어요 (' + r.status + ')');
@@ -12662,7 +12669,9 @@ const GPV_BOOST = (() => {
       if (AUX.bytes.length > SOUND_MAX) throw new Error('음원이 95MB 를 넘어 올릴 수 없어요');
       audioHash = opt.hash || await shHash(AUX.bytes);
       const ru = opt.reuse;
-      if (ru && ru.audioId && ru.hash === audioHash) {
+      /* 같은 음원을 쓰는 곡이 있어도, 그 음원 파일이 서버에 정말 있는지 먼저 본다 (2026-12-09 퇴사할게여: 지워진 음원 자리(5c015b…)를 그대로 가리켜 음원이 사라짐) */
+      if (ru && ru.audioId && ru.hash === audioHash && !(await shExists(ru.audioId + '.audio'))) { console.warn('같은 음원 자리가 서버에 없어 새로 올림', ru.audioId); opt.reuse = null; }
+      if (opt.reuse && ru && ru.audioId && ru.hash === audioHash) {
         audioId = ru.audioId; (ru.stems || []).forEach(n => stems.push(n));
         say('같은 음원이 이미 올라가 있어서 음원은 새로 올리지 않아요…');
         if (!stems.length) await upStems(audioId);   // 전에 올린 곡에 악기별 음원이 없었으면 이번 것을 같은 자리에 더한다

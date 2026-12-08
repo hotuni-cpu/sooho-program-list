@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:43">
+  <meta name="sooho-upgrade" content="2026-12-09 03:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8347,9 +8347,9 @@ const GPV_BOOST = (() => {
   function openFiles(list, restoring, fromLib) {
     const files = Array.from(list || []).filter(Boolean);
     if (!files.length) return;
-    /* ◀ 뒤로 (2026-12-09 수호: 「원본 열기는 뭐고 뒤로 가기는 왜 없어?」): 새 파일을 열 때 지금 연 파일을 기억해 두고(이 창에서만, 5개) 「◀ 뒤로」로 다시 연다 */
+    /* ◀ 뒤로 (2026-12-09 수호: 「원본 열기는 뭐고 뒤로 가기는 왜 없어?」「어디?」): 새 파일을 열 때 지금 연 파일을 기억해 두고(5개, 기기 저장소 gpv-last 'back' — 새로 고침해도 남음) 「◀ 뒤로」로 다시 연다 */
     try { const nm = fs => (fs || []).map(f => f.name).join('|');
-      if (!restoring && !S.backing && S.curFiles && S.curFiles.length && nm(S.curFiles) !== nm(files)) { S.backStack = (S.backStack || []).filter(x => nm(x) !== nm(S.curFiles)); S.backStack.push(S.curFiles); if (S.backStack.length > 5) S.backStack.shift(); }
+      if (!restoring && !S.backing && S.curFiles && S.curFiles.length && nm(S.curFiles) !== nm(files)) { S.backStack = (S.backStack || []).filter(x => nm(x) !== nm(S.curFiles)); S.backStack.push(S.curFiles); if (S.backStack.length > 5) S.backStack.shift(); if (S.backSave) S.backSave(); }
       if (S.backSync) S.backSync(); } catch (e) { /* 무시 */ }
     S.curFiles = files;
     // 공유 악보로 받은 곡이면 이 기기에 저장된 그 곡의 보기 옵션을 먼저 맞춘다
@@ -18695,7 +18695,9 @@ const GPV_BOOST = (() => {
       S.backSync = () => { const st = S.backStack || [], prev = st[st.length - 1]; bb.hidden = !prev; if (prev) bb.title = '바로 전에 열었던 악보로 돌아가요: ' + nm(prev); };
       bb.addEventListener('click', () => { const st = S.backStack || [], prev = st.pop(); if (!prev) { S.backSync(); return; }
         try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
-        S.backing = true; try { openFiles(prev, false, true); } finally { S.backing = false; } S.backSync(); });
+        S.backing = true; try { openFiles(prev, false, true); } finally { S.backing = false; } S.backSave(); S.backSync(); });
+      S.backSave = () => { try { LAST.putKey('back', (S.backStack || []).slice(-5)); } catch (e) { /* 무시 */ } };
+      LAST.getKey('back').then(v => { if (Array.isArray(v) && v.length && !(S.backStack && S.backStack.length)) { S.backStack = v.filter(fs => Array.isArray(fs) && fs.length && fs.every(f => f instanceof Blob)); S.backSync(); } }).catch(() => {});
       S.backSync(); }
     /* ---------- 위쪽 줄 정리 (2026-12-09 수호: 「메뉴창·알림창·메뉴 구성을 모두 정리정돈해 봐, 안 물어보고 해도 돼」) ----------
        늘 쓰는 것만 위쪽 줄에 묶음별로: [악보] 1단·2단 · 수정(+수정 복구) · 저장 · 페이지 | [소리] 소리 연결 · 소리·악기 · 음원분리 · 베이스 · 악기 | [합주] 합주 · 카운트 · 함께 보기 | ⋯ 더보기

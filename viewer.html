@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:19">
+  <meta name="sooho-upgrade" content="2026-12-09 05:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18950,7 +18950,7 @@ const GPV_BOOST = (() => {
         box.querySelector('.rl-del').hidden = !items.length; }
       async function openList() {
         const r = pb.getBoundingClientRect(); box.style.top = Math.round(Math.min(r.bottom + 6, innerHeight - 200)) + 'px'; box.style.left = Math.round(Math.max(8, Math.min(innerWidth - Math.min(380, innerWidth - 16) - 8, r.left))) + 'px'; box.hidden = false;
-        const dkL = await deskFs(false), d = dkL ? null : await recDir(false); box.querySelector('.rl-dir').textContent = dkL ? recPath() : d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
+        const dkL = await deskFs(true), d = dkL ? null : await recDir(false);   // 목록을 연 것도 누름 — 새 버전마다 다시 묻는 파일 권한을 여기서 box.querySelector('.rl-dir').textContent = dkL ? recPath() : d && d !== 'cancel' ? d.name : (window.showDirectoryPicker ? '(아직 안 고름 — 이 기기 저장소에)' : '(이 브라우저는 폴더 저장이 안 돼 이 기기 저장소에)');
         if (REC.ff) { try { const sel = box.querySelector('.rl-mic'); sel.replaceChildren(); REC.ff.devs.forEach(n => { const o = document.createElement('option'); o.value = 'ff:' + n; o.textContent = n; sel.appendChild(o); }); sel.value = 'ff:' + REC.ff.dev; } catch (e) { /* 무시 */ } }
         else try { const sel = box.querySelector('.rl-mic'), cur = localStorage.getItem('gpv.recMic') || ''; const ds = (await navigator.mediaDevices.enumerateDevices()).filter(x => x.kind === 'audioinput'); sel.replaceChildren(); const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '저절로 (MAIN L/R 먼저)'; sel.appendChild(o0); ds.forEach(x => { if (!x.deviceId || x.deviceId === 'default' || x.deviceId === 'communications') return; /* 윈도의 「커뮤니케이션 - …」은 같은 장치의 통화용 별명이라 뺀다 */ const o = document.createElement('option'); o.value = x.deviceId; o.textContent = x.label || '마이크'; sel.appendChild(o); }); sel.value = Array.from(sel.options).some(o => o.value === cur) ? cur : ''; } catch (e) { /* 무시 */ }
         volShow(); items = await recItems(); drawList();
@@ -18962,7 +18962,14 @@ const GPV_BOOST = (() => {
       vp.addEventListener('input', () => { const rv = $('rngVol'); if (rv) { rv.value = vp.value; rv.dispatchEvent(new Event('input', { bubbles: true })); rv.dispatchEvent(new Event('change', { bubbles: true })); } box.querySelector('.rl-vpv').textContent = vp.value; });
       vr.addEventListener('input', () => { vols.rec = +vr.value / 100; try { localStorage.setItem('gpv.recVol', JSON.stringify(vols)); } catch (e) { /* 무시 */ } if (REC.audio) REC.audio.volume = recVol(); box.querySelector('.rl-vrv').textContent = vr.value + '%'; });
       box.querySelector('.rl-pick').addEventListener('click', async () => {
-        if (await deskFs(true)) { /* 데스크톱 앱: 폴더 경로를 글로 받는다(앱에는 폴더 고르기 창이 없음) */
+        const dkP = await deskFs(true);
+        if (dkP) { /* 데스크톱 앱: 윈도 폴더 고르기 창(PowerShell)으로 고른다 (2026-12-09 수호: 「폴더를 지정하게 해 줘」) — 안 되면 경로를 글로 */
+          try { const ps = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='녹음을 저장할 폴더'; $f.ShowNewFolderButton=$true; $w=New-Object System.Windows.Forms.Form; $w.TopMost=$true; if($f.ShowDialog($w) -eq 'OK'){ $f.SelectedPath }";
+            const r = await dkP.childProcess.exec('powershell -NoProfile -STA -ExecutionPolicy Bypass -Command "' + ps.replace(/"/g, '\\"') + '"', { timeout: 300000 });
+            const pick = String(r.stdout || '').trim().split(/\r?\n/).pop().trim();
+            if (pick) { try { localStorage.setItem('gpv.recPath', pick); } catch (e) { /* 무시 */ } openList(); return; }
+            if (r.code === 0) return;   // 취소
+          } catch (e) { console.warn('폴더 고르기', e); }
           const row = box.querySelector('.rl-dirin') || (() => { const r = document.createElement('div'); r.className = 'rl-row rl-dirin'; r.innerHTML = '<input type="text" style="flex:1;min-height:34px;border:1px solid var(--line);border-radius:8px;padding:0 8px" aria-label="녹음 폴더 경로"><button type="button" class="btn" style="min-height:34px">확인</button>'; box.querySelector('.rl-pick').closest('.rl-row').insertAdjacentElement('afterend', r);
             r.querySelector('button').addEventListener('click', () => { const v = r.querySelector('input').value.trim(); if (v) { try { localStorage.setItem('gpv.recPath', v); } catch (e) { /* 무시 */ } } r.remove(); openList(); }); return r; })();
           row.querySelector('input').value = recPath(); row.querySelector('input').focus(); return; }

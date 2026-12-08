@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:58">
+  <meta name="sooho-upgrade" content="2026-12-09 08:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19222,7 +19222,11 @@ const GPV_BOOST = (() => {
         if (REC.on && S.score && S.score.masterBars[bar]) { if (REC.paused) recPauseToggle(); try { seekTick(S.score.masterBars[bar].start, true); } catch (e) { /* 무시 */ } return true; }
         if (!REC.audio || !REC.withScore || !REC.curP || REC.curA !== REC.audio || !S.score) return false;
         const mb = S.score.masterBars[bar]; if (!mb) return false;
-        const P = REC.curP, tick = mb.start, w0 = recTimeOfTick(P, tick), last = P.filter(q => q[1] != null).pop();
+        const P = REC.curP, tick = mb.start, V = P.filter(q => q[1] != null), last = V[V.length - 1]; let w0 = recTimeOfTick(P, tick);
+        /* 녹음의 첫 기록은 마디 시작보다 조금 뒤(0.1초 간격)라 1마디(틱 0)가 「없다」로 나왔다 (2026-12-09 08:01 수호: 「왜 없어, 있는데」)
+           → 첫 기록보다 2마디 안쪽 앞이면 곡 빠르기로 거꾸로 계산해 그 자리(녹음 처음보다 앞이면 처음)로 */
+        if (w0 == null && V.length > 1) { const f = V[0], g = V[Math.min(V.length - 1, 10)], r = g[0] > f[0] && g[1] > f[1] ? (g[1] - f[1]) / (g[0] - f[0]) : 0;
+          if (r > 0 && tick >= f[1] - 3840 * 2) w0 = Math.max(0, f[0] - (f[1] - tick) / r); }
         if (w0 == null || (last && tick > last[1] + 960)) { toast((bar + 1) + '마디는 이 녹음에 없어요.', 2500); return true; }
         const tl = REC.tlCur || {}, w = Math.max(0, w0 + (tl.lat || 0) + (tl.adj || 0)), a = REC.audio;
         REC.forceSync = true; REC.tSeek = performance.now();

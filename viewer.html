@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:17">
+  <meta name="sooho-upgrade" content="2026-12-09 05:19">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18720,7 +18720,9 @@ const GPV_BOOST = (() => {
     { const REC = { armed: false, on: false, mr: null, chunks: [], ctx: null, parts: [], mic: null, t0: 0, watch: 0, dir: null, audio: null, cur: '' };
       const rb = $('btnRec'), pb = $('btnRecPlay'), GHV = 'https://hotuni-cpu.github.io/sooho-program-list/viewer.html';
       const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
-      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? '녹음 중' : '녹음'; };
+      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? '녹음 중 ' + mmss((Date.now() - REC.t0) / 1000) : '녹음';
+        clearInterval(REC.uiT); if (REC.on) REC.uiT = setInterval(() => { if (!REC.on) { clearInterval(REC.uiT); return; } rb.querySelector('.btn-text').textContent = '녹음 중 ' + mmss((Date.now() - REC.t0) / 1000); }, 1000); };   // 녹음 시간 (2026-12-09 수호: 「녹음 시간이 안 나오네」)
+      const mmss = t => { t = Math.max(0, Math.round(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
       const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
       const songName = () => String((S.score && S.score.title) || S.fileName || '악보').replace(/(\.(gp\.zip|gp[0-9x]?|zip|pdf))+$/i, '').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 40) || '악보';
       /* 폴더: 처음 한 번 고르고, 다음부터는 그 폴더(허락만 다시 묻기 — 단추를 누른 그 순간에만 물을 수 있다) */
@@ -18881,6 +18883,7 @@ const GPV_BOOST = (() => {
         const d = dk ? null : await recDir(false);
         if (d && d !== 'cancel') { try { for await (const [nm, h] of d.entries()) { if (h.kind !== 'file' || !/^녹음 .*\.(webm|ogg|m4a|wav|mp3)$/i.test(nm)) continue; let f = null; try { f = await h.getFile(); } catch (e) { continue; } out.push({ name: nm, at: f.lastModified, size: f.size, get: async () => f, del: () => d.removeEntry(nm) }); } } catch (e) { console.warn('녹음 목록', e); } }
         try { const ix = (await LAST.getKey('recIdx')) || []; for (const nm of ix) { const r = await LAST.getKey('rec:' + nm); if (r && r.blob) out.push({ name: nm, at: r.at, size: r.blob.size, get: async () => r.blob, del: async () => { await LAST.delKey('rec:' + nm); const j = ((await LAST.getKey('recIdx')) || []).filter(x => x !== nm); await LAST.putKey('recIdx', j); } }); } } catch (e) { /* 무시 */ }
+        for (const it of out) { if (/\.wav$/i.test(it.name) && it.size > 44) it.dur = (it.size - 44) / (48000 * 4); else { try { const t = await LAST.getKey('recTl:' + it.name); if (t && t.dur) it.dur = t.dur; else if (t && t.pts && t.pts.length) it.dur = t.pts[t.pts.length - 1][0]; } catch (e) { /* 무시 */ } } }
         return out.sort((a, b) => b.at - a.at);
       }
       /* 녹음을 들을 때 커서가 악보를 따라간다: 녹음할 때 적어 둔 「녹음 시각 → 틱」으로(같은 악보를 열어 둔 때만). 들리는 소리를 늦춘 만큼(lat) 빼서 맞춘다 */
@@ -18943,7 +18946,7 @@ const GPV_BOOST = (() => {
       let items = [];
       async function drawList() { if (box.hidden) return; const L = box.querySelector('.rl-items'); L.replaceChildren();
         if (!items.length) { const m = document.createElement('div'); m.className = 'rl-row'; m.textContent = '아직 녹음이 없어요. 「녹음」 → 「카운트」로 녹음해요.'; L.appendChild(m); }
-        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? '■ ' : '▶ ') + it.name.replace(/^녹음 /, '').replace(/\.[a-z0-9]+$/i, ''); const sm = document.createElement('small'); sm.textContent = Math.max(1, Math.round(it.size / 1024)) + 'KB'; b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) stopPlay(); else playItem(it); }); L.appendChild(b); });
+        items.forEach(it => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rl-it' + (REC.cur === it.name ? ' on' : ''); const t = document.createElement('span'); t.textContent = (REC.cur === it.name ? '■ ' : '▶ ') + it.name.replace(/^녹음 /, '').replace(/\.[a-z0-9]+$/i, ''); const sm = document.createElement('small'); sm.textContent = (it.dur ? mmss(it.dur) + ' · ' : '') + (it.size > 1048576 ? (it.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(it.size / 1024)) + 'KB'); b.append(t, sm); b.addEventListener('click', () => { if (REC.cur === it.name) stopPlay(); else playItem(it); }); L.appendChild(b); });
         box.querySelector('.rl-del').hidden = !items.length; }
       async function openList() {
         const r = pb.getBoundingClientRect(); box.style.top = Math.round(Math.min(r.bottom + 6, innerHeight - 200)) + 'px'; box.style.left = Math.round(Math.max(8, Math.min(innerWidth - Math.min(380, innerWidth - 16) - 8, r.left))) + 'px'; box.hidden = false;
@@ -18977,6 +18980,8 @@ const GPV_BOOST = (() => {
         pb.__t = setTimeout(async () => { if (REC.audio) { stopPlay(); return; } const it = (await recItems())[0]; if (!it) { toast('아직 녹음이 없어요. 「녹음」을 눌러 빨간불을 켠 뒤 「카운트」를 누르세요.', 4500); return; } playItem(it); }, 460); });
       window.__gpvRec = { start: () => recStart(), stop: () => recStop(), arm: () => arm(), state: () => ({ armed: REC.armed, on: REC.on, last: REC.last || '' }), items: () => recItems(), setTl: (n, v) => LAST.putKey('recTl:' + n, v), setArmed: v => { REC.armed = !!v; recUI(); } };   // 시험용
       S.recHook = () => { if (REC.armed && !REC.on) recStart(); };
+      /* 🔄 새로 고침 단추 — 데스크톱 앱 창에는 주소창·새로 고침이 없어서 (2026-12-09 수호: 「앱에서 새로고침 하는 법 없나?」) */
+      desk().then(dk => { if (!dk || !dk.fs) return; const hb = $('btnHome'); if (!hb || $('btnReload')) return; const b = document.createElement('button'); b.id = 'btnReload'; b.type = 'button'; b.className = 'btn'; b.textContent = '🔄 새로 고침'; b.title = '프로그램을 새로 불러와요 (고친 새 버전 받기)'; b.addEventListener('click', () => location.reload()); hb.insertAdjacentElement('afterend', b); }).catch(() => {});
     }
     /* 위쪽 줄 묶음·「⋯ 더보기」 정리(2026-12-09 03:50)는 수호 요청으로 되돌림: 「나머지는 원래대로 복귀해」 — 단추는 처음 자리 그대로 */
     /* 소리·악기 메뉴의 음원 분리: 소리를 아직 안 붙였으면 연결부터, 나눠 둔 게 있으면 줄별 크기 창, 없으면 바로 나누기 */

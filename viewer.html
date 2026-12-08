@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:33">
+  <meta name="sooho-upgrade" content="2026-12-09 07:37">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15403,7 +15403,7 @@ const GPV_BOOST = (() => {
         /* 가사·계이름 글자를 누르면 아무 일도 없게, 마우스 한 번 클릭은 오선(줄) 안쪽만 (2026-12-09 07:28 수호: 「마우스 클릭 한 번으로 재생할 때 오선지 마디 안쪽으로만, 가사 부분은 터치해도 무반응」) */
         if (!ENS.on && neLyricAt(e) != null) return;
         if (!ENS.on && !onStaffLines(e.clientX, e.clientY)) return;   // 줄(오선·타브) 밖 — 가사 줄의 빈칸 포함 — 은 마우스·손가락 모두 무반응
-        if (!ENS.on && e.pointerType !== 'mouse') { pendingTap(() => { try { el.btnPlay.click(); } catch (x) { /* 무시 */ } }); return; }   // 마우스 클릭은 예전대로 (2026-12-09 07:27 수호: 「마우스 클릭은 다시 원래대로」) — 손가락·펜만 바꿈
+        /* (뺌 12-09 07:37) 손가락 한 번 = 재생·정지로 바꿨던 것 — 수호: 「손으로도 한 번 눌러야지, 두 번 누르면 재생 정지잖아」 → 손가락도 마우스와 같이: 한 번 = 그 마디, 두 번 = 재생·정지 */
         // 재생 중에 마디가 아닌 빈 곳이나 가사·계이름 글자를 누르면 재생을 멈춘다 (2026-12-04 수호)
         /* 멈춤도 두세 번 누름을 기다렸다가 (2026-12-05 수호: 「전체 모드에서 일반 모드로 돌아오면 재생이 멈추는 오류」 — 세 번 누르기로 전체화면을 나갈 때
            첫 누름이 바로 「멈춤」이 되던 것. 두 번째 누름이 오면 취소된다) */
@@ -17129,7 +17129,7 @@ const GPV_BOOST = (() => {
         multiTimer = setTimeout(() => { multiTimer = 0;
           if (S.recPause && S.recPause()) return;   // 녹음 중: 두 번 누름 = 녹음 잠깐 멈춤 / 다시 (2026-12-09 수호)
           /* 기타프로 악보: 두 번 누름 = 그 마디로 가서 재생(전의 한 번 누름) — 2026-12-09 수호: 「한 번 클릭과 두 번 클릭을 서로 바꿔 줘」. 마디 밖이면 재생·정지 */
-          if (touchy && S.mode !== 'doc' && !ENS.on) { let bar = null; try { bar = hitTestBar(tx, ty); } catch (x) { bar = null; } if (bar != null) { tapBar(bar, tx, tapT); return; } }
+          if (false && touchy && S.mode !== 'doc' && !ENS.on) { let bar = null; try { bar = hitTestBar(tx, ty); } catch (x) { bar = null; } if (bar != null) { tapBar(bar, tx, tapT); return; } }
           el.btnPlay.click(); }, 350);
       } else if (count >= 3) {
         // 세 번: 전체화면 ↔ 메인 화면

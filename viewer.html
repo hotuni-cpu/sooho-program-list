@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:50">
+  <meta name="sooho-upgrade" content="2026-12-09 03:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5356,11 +5356,11 @@ const GPV_BOOST = (() => {
       const sel0 = document.getElementById('selLyFont'), latin = (() => { let en = 0, ko = 0; all.forEach(t => { const s = t.textContent || ''; en += (s.match(/[A-Za-z]/g) || []).length; ko += (s.match(/[가-힣]/g) || []).length; }); return en > ko * 2; })();
       if (need < now && auto && !LYFIT.font && latin && sel0 && !/Condensed|Narrow/.test(lyricFont()) && Array.from(sel0.options).some(o => o.value === 'f:Barlow Condensed')) {
         LYFIT.font = 1; LYFIT.at = Date.now(); LYFIT.quiet = Date.now(); sel0.value = 'f:Barlow Condensed'; sel0.dispatchEvent(new Event('change'));
-        toast('겹치는 가사가 많아서 가사 글꼴을 좁은 영어 글씨(Barlow Condensed)로 바꿨어요. 보기 옵션의 「가사 글꼴」에서 되돌릴 수 있어요.', 7000); }
+        toastOff();   /* 알리지 않음 — 저절로 고친 일 (2026-12-09 수호: 「조금씩 물려 그렸으면 수정하고 저장하면 될 일이잖아」) */ }
       else if (need < now && auto) { LYFIT.at = 0; LYFIT.quiet = Date.now(); lyDeclump.__told = key; const r = document.getElementById('rngLyric');
         if (r) { r.value = String(need); r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); }
-        toast('가사가 서로 겹쳐서, 음표 자리에 맞추려면 가사 크기를 최소한 ' + need + '% 로 하셔야 해요 — ' + need + '% 로 저절로 맞췄어요 (전에는 ' + now + '%). 보기 옵션의 「가사 크기」에서 다시 바꿀 수 있어요.', 9000); }
-      else if (need < now && lyDeclump.__told !== key && !(LYFIT.quiet && Date.now() - LYFIT.quiet < 30000)) { lyDeclump.__told = key; toast('가사가 서로 겹치는 곳이 ' + (pairN + fitN) + '곳 있어 옆으로 조금씩 물려 그렸어요. 음표 자리에 다 맞추려면 가사 크기를 최소한 ' + need + '% 로 하셔야 해요 (지금 ' + now + '%).', 7000); } }
+        toastOff();   /* 알리지 않음 — 저절로 고친 일 (2026-12-09 수호: 「조금씩 물려 그렸으면 수정하고 저장하면 될 일이잖아」) */ }
+      else if (need < now && lyDeclump.__told !== key && !(LYFIT.quiet && Date.now() - LYFIT.quiet < 30000)) { lyDeclump.__told = key; toastOff();   /* 알리지 않음 — 저절로 고친 일 (2026-12-09 수호: 「조금씩 물려 그렸으면 수정하고 저장하면 될 일이잖아」) */ } }
       else if (LYFIT.at && Date.now() - LYFIT.at > 3000) LYFIT.at = 0; } catch (e) { /* 무시 */ }
   }
   /* 가사를 왼쪽으로 옮겨 줄 첫머리(종이 왼쪽 + 6) 밖으로 나가면: 이 줄에서는 넘친 부분을 가리고, 그 넘친 부분이 윗줄 맨 뒤에 조금씩 나타난다

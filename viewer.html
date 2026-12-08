@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:09">
+  <meta name="sooho-upgrade" content="2026-12-09 07:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15397,6 +15397,9 @@ const GPV_BOOST = (() => {
           if (xn && neEditable(xn)) { if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); } if (S.playing) togglePlay(); neMode(true); NE.autoOn = false; lyClose(); neSelect(xn, 'tab'); return; }
         }
         if (e.__dblTap) return;
+        /* 한 번 누름 = 재생·정지, 두 번 누름 = 그 마디로 (2026-12-09 07:19 수호: 「터치 악보에 한 번 클릭과 두 번 클릭을 서로 바꿔 줘」) — 두 번째 누름이 오는지 기다렸다가.
+           합주 모드는 예전대로(한 번 누름 = 그 마디에서 같이 시작) */
+        if (!ENS.on) { pendingTap(() => { try { el.btnPlay.click(); } catch (x) { /* 무시 */ } }); return; }
         // 재생 중에 마디가 아닌 빈 곳이나 가사·계이름 글자를 누르면 재생을 멈춘다 (2026-12-04 수호)
         /* 멈춤도 두세 번 누름을 기다렸다가 (2026-12-05 수호: 「전체 모드에서 일반 모드로 돌아오면 재생이 멈추는 오류」 — 세 번 누르기로 전체화면을 나갈 때
            첫 누름이 바로 「멈춤」이 되던 것. 두 번째 누름이 오면 취소된다) */
@@ -17118,7 +17121,11 @@ const GPV_BOOST = (() => {
       if (count === 2) {
         // 두 번: 재생·정지 (세 번째 누름이 오는지 잠깐 기다린다)
         clearTimeout(multiTimer);
-        multiTimer = setTimeout(() => { multiTimer = 0; el.btnPlay.click(); }, 350);
+        const tx = e.clientX, ty = e.clientY, tapT = performance.now();
+        multiTimer = setTimeout(() => { multiTimer = 0;
+          /* 기타프로 악보: 두 번 누름 = 그 마디로 가서 재생(전의 한 번 누름) — 2026-12-09 수호: 「한 번 클릭과 두 번 클릭을 서로 바꿔 줘」. 마디 밖이면 재생·정지 */
+          if (S.mode !== 'doc' && !ENS.on) { let bar = null; try { bar = hitTestBar(tx, ty); } catch (x) { bar = null; } if (bar != null) { tapBar(bar, tx, tapT); return; } }
+          el.btnPlay.click(); }, 350);
       } else if (count >= 3) {
         // 세 번: 전체화면 ↔ 메인 화면
         clearTimeout(multiTimer); multiTimer = 0;
@@ -18898,13 +18905,27 @@ const GPV_BOOST = (() => {
           if (!go()) st.addEventListener('addtrack', go, { once: true }); } catch (e) { /* 무시 */ } });
         return used;
       }
+      /* 노래(음원)가 끝나면 녹음도 저절로 끝 (2026-12-09 07:19 수호: 「그 노래가 음원이 끝나면 녹음은 자동 종료해 줘」) — 악보가 음원보다 길거나 반복으로 계속 돌아도.
+         음원이 없는 곡은 악보 끝에서 */
+      function recSongEnded() {
+        if (!REC.on || Date.now() - REC.t0 < 2500) return false;
+        try {
+          if (S.hasAudio) { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; if (!ae || !isFinite(ae.duration) || ae.duration <= 1) return false; const dur = S.sound === 'mix' && S.decoded && S.decoded.length ? Math.min(ae.duration, S.decoded.length / SR) : ae.duration; return ae.ended || ae.currentTime >= dur - 0.15; }   /* 음원+악기 소리는 악보가 더 길면 그만큼 길다 — 음원 길이(S.decoded)에서 끝 */
+          return S.endTick > 0 && (S.lastTick || 0) >= S.endTick - 10;
+        } catch (e) { return false; }
+      }
+      function recEndSong() {
+        try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
+        try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
+        recStop();
+      }
       async function recStart() {
         if (REC.on || !REC.armed) return;
         if (REC.ff) { try { if (REC.ff.kind === 'win') await wrStart(); else await ffStart(); REC.on = true; REC.t0 = Date.now(); recUI();
             REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = REC.p0;
             clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0) / 1000, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }, 100);
             let idle = 0; clearInterval(REC.watch);
-            REC.watch = setInterval(() => { if (!REC.on) return; const busy2 = !!(S.playing || MET.counting); idle = busy2 ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);
+            REC.watch = setInterval(() => { if (!REC.on) return; if (recSongEnded()) { recEndSong(); return; } const busy2 = !!(S.playing || MET.counting); idle = busy2 ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);
           } catch (e) { console.warn('녹음 시작(ffmpeg)', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); } return; }
         try {
           if (!REC.mic || !REC.mic.active) REC.mic = await micStream();
@@ -18925,7 +18946,7 @@ const GPV_BOOST = (() => {
           REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = performance.now();
           clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0) / 1000, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }, 100);
           let idle = 0; clearInterval(REC.watch);
-          REC.watch = setInterval(() => { if (!REC.on) return; const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
+          REC.watch = setInterval(() => { if (!REC.on) return; if (recSongEnded()) { recEndSong(); return; } const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
         } catch (e) { console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
       }
       function recStop() {

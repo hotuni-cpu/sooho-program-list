@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 09:32">
+  <meta name="sooho-upgrade" content="2026-12-08 09:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3562,7 +3562,7 @@ const GPV_BOOST = (() => {
      「소리 말고 더 좋은 방법」 → 소리가 아니라 합주 신호 통로(인터넷)로. 「같은 곡의 다른 파트 — 누구는 기타 파일, 누구는 베이스 파일」 → 파일 이름 「인사(베이스)」처럼 괄호 안이 파트.
      리더가 곡(공유 id·제목·폴더)과 마디 번호를 보내면, 받은 기기는 같은 폴더에서 같은 곡의 「내 파트」 파일을 열고 같은 마디로 간다.
      리더가 멈춘 채 마디를 옮기면 따라 옮긴다(재생은 원래대로 「같이 시작」이 맞춤). 내 파트는 기기마다 처음 한 번 고르고 기억(gpv.myPart) */
-  const VIEW = { lead: '', follow: '', sentSid: '', sentBar: 0, t: 0, openAt: 0, opening: '', wait: null, lastBar: 0 };
+  const VIEW = { lead: '', follow: '', sentSid: '', sentBar: 0, t: 0, openAt: 0, opening: '', wait: null, lastBar: 0, meta: {} };
   const PART_ALIAS = [['베이스', /베이스|bass/i], ['기타', /기타|guitar|gtr|일렉|어쿠/i], ['보컬', /보컬|vocal|vox|노래|가사/i], ['드럼', /드럼|drum/i], ['건반', /건반|키보드|피아노|keys?\b|piano/i]];
   function partOf(title) { const t = String(title || '').trim(), m = t.match(/^(.*?)\s*[(（\[]\s*([^()（）\[\]]+?)\s*[)）\]]\s*$/); return m && m[1].trim() ? { base: m[1].trim(), part: m[2].trim() } : { base: t, part: '' }; }
   function partNorm(p) { p = String(p || '').trim(); if (!p) return ''; for (const [n, re] of PART_ALIAS) if (re.test(p)) return n; return p.toLowerCase(); }
@@ -3599,27 +3599,35 @@ const GPV_BOOST = (() => {
       w.appendChild(box); document.body.appendChild(w);
     });
   }
-  // 같은 폴더의 같은 곡(괄호 앞 이름이 같은 것) 파일들
+  // 그 폴더의 악보 파일 전부 (같은 곡 = 괄호 앞 이름이 같은 것을 앞에)
+  /* 2026-12-08 수호: 「리더가 아니라도 같은 악보 열기 누르면 그 폴더 안에 있는 파일들을 다 보여 줘서 여는 사람이 선택하게」
+     「클로드 버전을 쓰는 나는 (베이스)를 자동으로 열어 주고 없으면 (공용)을 열어 주면 돼」 */
   async function viewSiblings(sid, title, folder) {
     const base = partOf(title).base; let all = [];
     try { let d = null; for (let n = 0; n < 8; n++) { d = await (await fetch(SOUND_HOST + '/list', { cache: 'no-cache' })).json(); if (!(d && d.more)) break; } all = (d && d.items) || []; } catch (e) { all = []; }
-    const cands = all.filter(x => x && x.id && x.kind !== 'folder' && partOf(x.title).base === base);
     const out = [];
-    for (const x of cands.slice(0, 12)) {
+    await Promise.all(all.filter(x => x && x.id && x.kind !== 'folder' && !/^🔒/.test(String(x.title || '').trim())).slice(0, 300).map(async x => {
       let f = x.folder, gp = !!(x.files && x.files.gp), t = x.title;
-      if (f == null || !gp) { try { const m = await shGet(x.id + '.json', true); f = (m && m.folder) || ''; gp = !!(m && m.gp); t = (m && m.title) || t; } catch (e) { continue; } }
+      if (f == null || !gp) { if (VIEW.meta[x.id + '|' + x.at]) ({ f, gp, t } = VIEW.meta[x.id + '|' + x.at]);
+        else { try { const m = await shGet(x.id + '.json', true); f = (m && m.folder) || ''; gp = !!(m && m.gp); t = (m && m.title) || t; VIEW.meta[x.id + '|' + x.at] = { f, gp, t }; } catch (e) { return; } } }
       if (gp && (f || '') === (folder || '')) out.push({ id: x.id, title: t || '', kind: 'score' });
-    }
-    if (!out.some(x => x.id === sid)) out.unshift({ id: sid, title, kind: 'score' });
+    }));
+    if (!out.some(x => x.id === sid)) out.push({ id: sid, title, kind: 'score' });
+    const same = x => partOf(x.title).base === base ? 0 : 1;
+    out.sort((a, b) => same(a) - same(b) || String(a.title).localeCompare(String(b.title), 'ko'));
     return out;
   }
-  async function viewPick(sibs, ask) {
+  async function viewPick(sibs, ask, title) {
+    const base = partOf(title).base, same = sibs.filter(x => partOf(x.title).base === base);
+    if (!ask && inClaudeBand()) {   // 수호(Claude 버전): (베이스) → (공용) 순서로 저절로
+      const hit = same.find(x => partNorm(partOf(x.title).part) === '베이스') || same.find(x => /공용/.test(partOf(x.title).part));
+      if (hit) return hit;
+    }
     if (sibs.length === 1 && !ask) return sibs[0];
     const mp = myPart();
-    if (mp !== null && !ask) { const hit = sibs.find(x => partNorm(partOf(x.title).part) === partNorm(mp)); if (hit) return hit; }
-    const v = await viewAsk('📡 「' + partOf(sibs[0].title).base + '」을 함께 봐요\n이 기기의 내 파트를 골라 주세요 (다음부터는 기억해요)',
-      sibs.map(x => ({ label: x.title + '  —  ' + partLabel(partOf(x.title).part), value: x.id, main: mp !== null && partNorm(partOf(x.title).part) === partNorm(mp) })));
-    const pick = sibs.find(x => x.id === v); if (pick) setMyPart(partOf(pick.title).part);
+    const v = await viewAsk('📡 「' + base + '」을 함께 봐요\n이 폴더의 악보 중에서 열 파일을 골라 주세요',
+      sibs.map(x => ({ label: (partOf(x.title).base === base ? '🎵 ' : '') + x.title, value: x.id, main: partOf(x.title).base === base && mp !== null && partNorm(partOf(x.title).part) === partNorm(mp) })));
+    const pick = sibs.find(x => x.id === v); if (pick && partOf(pick.title).base === base) setMyPart(partOf(pick.title).part);
     return pick || null;
   }
   function viewGo(bar) {
@@ -3633,7 +3641,7 @@ const GPV_BOOST = (() => {
     if (VIEW.opening) return; VIEW.opening = sid;
     try {
       const sibs = await viewSiblings(sid, title, folder);
-      const pick = await viewPick(sibs, ask); if (!pick) { if (!ask) VIEW.declined = sid; return; }
+      const pick = await viewPick(sibs, ask, title); if (!pick) { if (!ask) VIEW.declined = sid; return; }
       const cur = viewCur(); if (cur && cur.id === pick.id) { viewGo(VIEW.lastBar); return; }
       if (!window.__gpvShared) return;
       VIEW.wait = { id: pick.id, at: performance.now() };
@@ -3658,7 +3666,7 @@ const GPV_BOOST = (() => {
     if (VIEW.lead) { VIEW.lead = ''; viewUI(); toast('📡 함께 보기를 껐어요 (다른 기기는 지금 화면 그대로)', 3000); return; }
     const cur = viewCur();
     if (VIEW.follow) {
-      const v = await viewAsk('📡 지금 다른 기기를 따라 보는 중이에요', [{ label: '🎸 내 파트 다시 고르기', value: 'part', main: true }].concat(cur ? [{ label: '📡 내가 이끌기 (이 곡을 다른 기기에 보내기)', value: 'lead' }] : []).concat([{ label: '따라가기 끄기', value: 'off' }]));
+      const v = await viewAsk('📡 지금 다른 기기를 따라 보는 중이에요', [{ label: '📂 같은 악보 열기 (이 폴더의 파일 고르기)', value: 'part', main: true }].concat(cur ? [{ label: '📡 내가 이끌기 (이 곡을 다른 기기에 보내기)', value: 'lead' }] : []).concat([{ label: '따라가기 끄기', value: 'off' }]));
       if (v === 'off') { VIEW.follow = ''; viewUI(); return; }
       if (v === 'part') { if (cur) viewOpenFrom(cur.id, cur.title, cur.folder, true); else toast('공유 악보에서 연 곡이 아니에요', 3000); return; }
       if (v !== 'lead') return;

@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:09">
+  <meta name="sooho-upgrade" content="2026-12-09 03:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -626,6 +626,8 @@ html, body { touch-action: manipulation; }
   position: absolute; left: 0; right: 0; top: 6px; display: flex; align-items: center; justify-content: center; gap: 10px;
   color: var(--ink-2); pointer-events: none; font-size: 14px; z-index: 5;
 }
+/* 떠 있는 창(가사 자동 맞추기 등)이 열려 있을 때는 그 창 위, 화면 맨 위에 (2026-12-09 수호: 「상단에 진행상황 보여줘」 — 창에 가려 안 보였다) */
+body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 /* 7번(유튜브 악보 캡처)의 진행 게이지처럼: 굵은 글 한 줄 + 아래에 둥근 막대 (2026-12-07 수호: 「7번 프로그램의 진행상황 게이지가 이쁜 것 같애」) */
 .busy-box { background: var(--chrome); padding: 8px 16px 10px; border-radius: 14px; box-shadow: var(--shadow); min-width: min(420px, 80vw); max-width: 92vw; }
 .busy-box #busyText { font-weight: 700; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2492,6 +2494,7 @@ const GPV_BOOST = (() => {
           if (BUSY.f == null) { B.classList.add('wait'); I.style.width = ''; return; } B.classList.remove('wait');
           let f = BUSY.f; const df = BUSY.f - BUSY.f0, el2 = (performance.now() - BUSY.s0) / 1000; if (df >= 0.03 && el2 >= 3) f = Math.min(0.99, BUSY.f + (performance.now() - BUSY.t0) / 1000 * (df / el2) * 0.9);
           I.style.width = Math.max(2, Math.round(f * 1000) / 10) + '%'; } catch (e) { /* 무시 */ } };
+      try { document.body.classList.toggle('busy-top', !!document.querySelector('#lySyncDlg:not([hidden]), #auxPad:not([hidden])')); } catch (e) { /* 무시 */ }
       el.busyText.textContent = text(); bar(); el.busy.hidden = false;
       if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; } el.busyText.textContent = BUSY.text ? BUSY.text() : BUSY.msg; if (BUSY.bar) BUSY.bar(); }, 1000);
       BUSY.text = text; BUSY.bar = bar;
@@ -14880,7 +14883,7 @@ const GPV_BOOST = (() => {
   }
   async function lySttRun(p) {
     const btn = p.querySelector('.stt'), msg = p.querySelector('#lySttMsg'), ta = p.querySelector('#lySyncText');
-    const say = t => { msg.textContent = t; };
+    const say = t => { msg.textContent = t; if (STT.busy) busy('🎤 ' + String(t).replace(/\s*[·—]\s*남은 시간[^)·]*/g, '')); };   // 남은 시간은 게이지가 따로 셈   // 악보 맨 위 게이지에도 (2026-12-09 수호: 「상단에 진행상황 보여줘」)
     if (STT.busy) { try { window.WhisperEngine.cancel(); } catch (e) { /* 무시 */ } try { if (window.AlignEngine) AlignEngine.cancel(); } catch (e) { /* 무시 */ } say('멈추는 중…'); return; }
     if (!AUX.bytes && !window.__gpvSttAudio) { say('먼저 소리 파일을 연결해 주세요.'); return; }
     /* 글 칸에 가사가 있으면 바꾸기 전에 따로 보관만 한다 — 아티팩트 안에서는 confirm 창이 막혀서(늘 「아니요」) 눌러도 아무 일이 없었다 (2026-12-08) */
@@ -14954,7 +14957,7 @@ const GPV_BOOST = (() => {
     } catch (e) {
       console.warn('받아적기', e);
       say(e && e.code === 'cancelled' ? '멈췄어요.' : '받아 적지 못했어요: ' + ((e && e.message) || e));
-    } finally { STT.busy = false; btn.classList.remove('on'); btn.textContent = '🎧 보컬 받아적기'; }
+    } finally { STT.busy = false; busy(''); btn.classList.remove('on'); btn.textContent = '🎧 보컬 받아적기'; }
   }
   async function lySyncOpen() {
     let p = document.getElementById('lySyncDlg');

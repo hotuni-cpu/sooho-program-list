@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:06">
+  <meta name="sooho-upgrade" content="2026-12-09 06:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18992,19 +18992,23 @@ const GPV_BOOST = (() => {
         const before = S.origAudio; REC.rmBack = { t, m: !!AUX.mix.m[t], s: JSON.parse(JSON.stringify(AUX.mix.s || {})) };
         AUX.mix.m[t] = true; AUX.mix.s = {}; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0);
         busy('녹음과 같이 들으려고 음원에서 ' + (STEM().SHORT && STEM().SHORT[t] || t) + ' 소리를 빼는 중…');
-        for (let i = 0; i < 120 && S.origAudio === before; i++) await new Promise(r => setTimeout(r, 100));   // 바꿔 끼울 때까지(최대 12초)
-        busy(''); await new Promise(r => setTimeout(r, 250)); }
+        /* 바꿔 끼우기가 다 끝날 때까지 기다린다 (2026-12-09 06:09 수호: 「또 음원 볼륨 안 나온다」 — 기록(stemLog)을 보니 「악보대로」 곡은 악기를 빼면
+           악보·소리를 통째로 다시 읽고(warp-old) 「음원+악기」 소리도 새로 합치는데, 그게 끝나기 전에 틀어서 음원이 안 났다).
+           새 소리가 들어오고(origAudio 바뀜) + 플레이어 준비 + 합친 소리 준비까지, 최대 30초 */
+        const t0 = performance.now(), okNow = () => ready() && (S.sound !== 'mix' || S.mixReady);
+        while (performance.now() - t0 < 30000) { const swapped = S.origAudio !== before; if ((swapped || performance.now() - t0 > 12000) && okNow()) break; await new Promise(r => setTimeout(r, 100)); }
+        busy(''); await new Promise(r => setTimeout(r, 400)); }
       function recStemBack() { const b = REC.rmBack; REC.rmBack = null; const E = STEM(); if (!b || !E || !AUX.stem || !AUX.mix) return;
         AUX.mix.m[b.t] = b.m; AUX.mix.s = b.s; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0); }
-      function stopPlay() {
+      function stopPlay(keepStem) {   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
         if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } }
-        if (REC.rmBack) recStemBack();
+        if (REC.rmBack && !keepStem) recStemBack();
         REC.cur = ''; REC.tlCur = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       const recTimeOfTick = (P, tk) => { let i = -1; for (let k = 0; k < P.length; k++) if (P[k][1] != null && P[k][1] <= tk) i = k; if (i < 0) return null; const q = P[i], n = P[i + 1]; if (n && n[1] != null && n[1] > q[1]) return q[0] + (n[0] - q[0]) * Math.min(1, (tk - q[1]) / (n[1] - q[1])); return q[0] + (tk - q[1]) / Math.max(1, (S.score ? 960 * (S.score.tempo || 120) / 60 * spd() : 1920)); };
       async function playItem(it) {
-        stopPlay(); if (!it) return;
+        stopPlay(!!it); if (!it) return;
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         let tl = null; try { tl = await LAST.getKey('recTl:' + it.name); } catch (e) { tl = null; }
         /* 방금 끝낸 녹음은 파일이 닫힐 때까지 기다렸다가 연다 (2026-12-09: 멈추자마자 틀면 아직 쓰는 중인 파일이라 「no supported source」) */

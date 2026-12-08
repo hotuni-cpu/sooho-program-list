@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:29">
+  <meta name="sooho-upgrade" content="2026-12-09 05:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18927,14 +18927,20 @@ const GPV_BOOST = (() => {
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
           const lat = tl.lat || 0; REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();
-          try { seekTick(first[1], true); } catch (e) { /* 무시 */ }
+          /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
+             플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
+          const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
+            try { if (S.api && S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause(); } catch (e) { /* 무시 */ }
+            for (let i = 0; i < 30; i++) { let st = null; try { st = S.api && S.api.playerState; } catch (e) { st = null; } if (st !== AT.synth.PlayerState.Playing) break; await new Promise(r => setTimeout(r, 50)); }
+            if (REC.audio !== a) return; try { seekTick(first[1], true); } catch (e) { /* 무시 */ } };
+          await scoreGo(); if (REC.audio !== a) return;
           try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
-          const t0 = performance.now(), D = [];
+          const t0 = performance.now(), D = []; REC.retried = false;
           /* 녹음을 악보 재생에 붙여 두기 (2026-12-09 수호: 「맞출 수는 있는데 자꾸 바뀌어」): 예전에는 0.12초 넘게 어긋날 때만 바로잡아서,
              틀 때마다 0~0.12초 사이 아무 데서나 멈춰 싱크가 매번 달랐다. 이제 0.1초마다 어긋남을 재고(최근 5번의 가운데값),
              0.25초 넘으면 그 자리로 옮기고, 그보다 작으면 재생 빠르기를 아주 조금(최대 ±4%) 바꿔 소리 끊김 없이 0.005초 안으로 끌어온다 */
           const loop = () => { if (REC.audio !== a) return;
-            if (!S.playing) { if (performance.now() - t0 > 2500) { stopPlay(); return; } }
+            if (!S.playing) { const el2 = performance.now() - t0; if (el2 > 900 && !REC.retried) { REC.retried = true; scoreGo(); } else if (el2 > 3500) { stopPlay(); return; } }
             else { let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
               if (want != null) { const w = want + lat + (tl.adj || 0); if (w > a.duration - 0.05 && isFinite(a.duration)) { stopPlay(); return; }
                 if (REC.forceSync) { REC.forceSync = false; D.length = 0; }

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:13">
+  <meta name="sooho-upgrade" content="2026-12-09 06:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19024,12 +19024,19 @@ const GPV_BOOST = (() => {
           const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
             try { if (S.api && S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause(); } catch (e) { /* 무시 */ }
             for (let i = 0; i < 30; i++) { let st = null; try { st = S.api && S.api.playerState; } catch (e) { st = null; } if (st !== AT.synth.PlayerState.Playing) break; await new Promise(r => setTimeout(r, 50)); }
-            if (REC.audio !== a) return; try { seekTick(first[1], true); } catch (e) { /* 무시 */ } };
+            if (REC.audio !== a) return;
+            /* 진단: 악보 재생이 안 시작되는 까닭 (2026-12-09 06:15 기록: 틀어도 playing false, 플레이어 상태 0, 숨은 <audio> 멈춤) */
+            const D2 = (REC.dbg = REC.dbg || []); const ae = (() => { try { return S.api.player.output.audioElement; } catch (e) { return null; } })();
+            D2.push({ k: 'go', t: Date.now(), ready: !!ready(), pend: S.pendingSeek ? JSON.stringify({ t: S.pendingSeek.tick, p: !!S.pendingSeek.play }) : '', stalled: (() => { try { return playerStalled(); } catch (e) { return 'x'; } })(), ci: !!S.ciMode, met: !!(MET && MET.counting), ne: !!NE.on, ens: !!ENS.on, end: !!endTimer, muted: !!isMuted() });
+            if (ae && !ae.__gpvDbg) { ae.__gpvDbg = true; const op = ae.play.bind(ae); ae.play = function () { const r = op(); (REC.dbg = REC.dbg || []).push({ k: 'ae.play', t: Date.now() }); if (r && r.catch) r.catch(e => (REC.dbg = REC.dbg || []).push({ k: 'ae.play-err', t: Date.now(), e: String((e && e.name) || e) + ':' + String((e && e.message) || '').slice(0, 80) })); return r; }; }
+            try { if (S.api && !S.api.__gpvDbg) { S.api.__gpvDbg = true; S.api.playerStateChanged.on(e => (REC.dbg = REC.dbg || []).push({ k: 'state', t: Date.now(), s: e && e.state, stop: !!(e && e.stopped) })); } } catch (e) { /* 무시 */ }
+            try { seekTick(first[1], true); } catch (e) { D2.push({ k: 'seek-err', e: String(e) }); }
+            D2.push({ k: 'after', t: Date.now(), ps: S.api && S.api.playerState, playing: !!S.playing }); };
           await recStemOff(tl.stem || recStemOf()); if (REC.audio !== a) return;
           await scoreGo(); if (REC.audio !== a) return;
           /* 진단 기록 (2026-12-09: 「음원이 안 나와」) — 틀고 0.5초·2.5초 뒤 소리 길 상태를 db recLog/last 에 */
           const snap = w => { try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; return { w, t: Date.now(), playing: !!S.playing, sound: S.sound, hasAudio: !!S.hasAudio, mixReady: !!S.mixReady, ready: !!ready(), silent: !!CLK.silent, level: GPV_BOOST.level, warpBusy: !!WARP.busy, warp: !!WARP.bytes, rmBack: REC.rmBack ? REC.rmBack.t : '', ps: S.api && S.api.playerState, mv: S.api && S.api.masterVolume, ae: ae ? { paused: ae.paused, vol: ae.volume, muted: ae.muted, ct: Math.round(ae.currentTime * 100) / 100, rs: ae.readyState } : null, rv: ($('rngVol') || {}).value, vol: S.vol }; } catch (e) { return { w, err: String(e) }; } };
-          const rows = [snap('start')]; [500, 2500].forEach(ms => setTimeout(() => { rows.push(snap(ms)); if (ms === 2500) try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/last', JSON.parse(JSON.stringify({ file: S.fileName || '', rec: it.name, rows }))); } catch (e) { /* 무시 */ } }, ms));
+          REC.dbg = REC.dbg || []; const rows = [snap('start')]; [500, 2500].forEach(ms => setTimeout(() => { rows.push(snap(ms)); if (ms === 2500) try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/last', JSON.parse(JSON.stringify({ file: S.fileName || '', rec: it.name, rows, dbg: (REC.dbg || []).slice(-30) }))); REC.dbg = []; } catch (e) { /* 무시 */ } }, ms));
           try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
           const t0 = performance.now(), D = []; REC.retried = false;
           /* 녹음을 악보 재생에 붙여 두기 (2026-12-09 수호: 「맞출 수는 있는데 자꾸 바뀌어」): 예전에는 0.12초 넘게 어긋날 때만 바로잡아서,

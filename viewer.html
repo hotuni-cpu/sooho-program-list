@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 00:30">
+  <meta name="sooho-upgrade" content="2026-12-09 01:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12680,7 +12680,7 @@ const GPV_BOOST = (() => {
     say('정보를 올리는 중…'); await soundPut(id + '.json', JSON.stringify(meta), 'application/json');
     // 올린 사람 기기도 이 곡의 옵션을 곡마다 기억 (이후 바꾸면 저장)
     try { localStorage.setItem(shoptKey(gpName), JSON.stringify({ v: 1, view: meta.opts.view, sound: meta.opts.sound })); } catch (e) { /* 무시 */ }
-    try { shMineSet(gpName, { id, title, at: Date.now() }); } catch (e) { /* 무시 */ }   // 내가 올린 곡으로 적어 둔다(자동 수정 대상)
+    try { shMineSet(gpName, { id, title, at: Date.now() }); if (songKey(shGpName()) !== songKey(gpName)) shMineSet(shGpName(), { id, title, at: Date.now() }); } catch (e) { /* 무시 */ }   // 올린 이름과 이 기기 파일 이름이 달라도 연결   // 내가 올린 곡으로 적어 둔다(자동 수정 대상)
     return { id, title, reused: meta.reused };
   }
   /* PDF 만 올리기 · 올라와 있는 원본 PDF 열기 (2026-12-06 수호: 「pdf도 올릴 수 있게 해줘」).
@@ -12754,15 +12754,26 @@ const GPV_BOOST = (() => {
       const hash = AUX.name && AUX.bytes ? await shHash(AUX.bytes) : '';
       const reuse = meta.audioId && meta.audioHash && meta.audioHash === hash ? { hash, audioId: meta.audioId, stems: meta.stems || [], from: meta.title || '' } : null;
       const file = S.fileName;
-      const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title, { name: gpName.replace(/\.gp$/i, ''), hash, reuse, keepSrc: meta.src || null, keepAudio: meta });
+      const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title, { name: String(meta.gpName || gpName).replace(/\.gp$/i, ''), hash, reuse, keepSrc: meta.src || null, keepAudio: meta });
       if (SHA.dirty === file) SHA.dirty = ''; shDirtyMark(file, false);
       /* 성공 안내는 띄우지 않는다 (2026-12-07 수호: 「그런 안내는 안 오도록 해」) — 실패했을 때만 알림 */ void r;
     } catch (e) { console.warn('공유 악보 자동 수정', e); toast('공유 악보는 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); }
     finally { SHA.busy = false; }
   }
   // 공유에 올릴 파일명 (같으면 「수정」으로 그 곡을 새 내용으로 바꾼다) — sharedUpload 의 gpName 과 같은 규칙
+  /* 공유에 올릴 이름 기본값 = 곡 제목 + (파트) (2026-12-09 수호: 「악보 올리는 파일명은 (제목+파트로) 지어 줘」 — 예: 퇴사할게여(베이스))
+     제목: 악보 제목(없으면 파일 이름)에서 괄호 꼬리를 뺀 것. 파트: 파일 이름·제목의 괄호가 아는 파트(베이스·기타·보컬·드럼·건반·공용)면 그것, 아니면 지금 트랙 악기로 */
+  function shUpName() {
+    const stem = String(S.fileName || '').replace(/(\.(gp\.zip|gp[0-9x]?|zip|pdf))+$/i, '').trim(), t0 = ((S.score && S.score.title) || '').trim() || stem;
+    const base = partOf(t0).base.replace(/\s*[-_]\s*\d+$/, '').trim() || partOf(stem).base || '악보';
+    const known = p => { const n = partNorm(p); return /공용/.test(p) ? '공용' : (['베이스', '기타', '보컬', '드럼', '건반'].indexOf(n) >= 0 ? n : ''); };
+    let part = known(partOf(stem).part) || known(partOf(t0).part);
+    if (!part) try { const tr = S.score.tracks[S.trackIndex || 0], pg = tr.playbackInfo ? tr.playbackInfo.program : -1, nStr = tr.staves && tr.staves[0] && tr.staves[0].tuning ? tr.staves[0].tuning.length : 6;
+      part = tr.isPercussion ? '드럼' : (pg >= 32 && pg <= 39) || /bass|베이스/i.test(tr.name || '') || (nStr > 0 && nStr <= 5) ? '베이스' : /vocal|voice|보컬|노래/i.test(tr.name || '') ? '보컬' : (pg >= 0 && pg <= 7) ? '건반' : (pg >= 24 && pg <= 31) ? '기타' : ''; } catch (e) { part = ''; }
+    return base + (part ? '(' + part + ')' : '');
+  }
   const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
-  window.__gpvShared = { get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
      전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
   function auxLog(o) {
@@ -18815,9 +18826,12 @@ window.gpvOpts = {
       var card = document.createElement('div'); card.className = 'gd-item sh-card';
       var t = document.createElement('div'); t.className = 'gd-name'; t.textContent = it.title || '(제목 없는 악보)'; card.appendChild(t);
       var tags = []; if (it.gp) tags.push('악보'); if (it.src) tags.push('원본 악보'); if (it.hasAudio) tags.push('음원'); if (it.stems && it.stems.length) tags.push('악기별 음원 ' + it.stems.length);
-      var meta = document.createElement('div'); meta.className = 'gd-meta'; meta.textContent = (fmtAt(it.at) ? fmtAt(it.at) + ' 올림' : '') + (tags.length ? ' · ' + tags.join('·') : ''); card.appendChild(meta);
-      /* 고친 곡이면 「처음 올린 때 올림 · 고친 때 수정」 (2026-12-09 수호: 「수정 날짜도 좀 써 놨으면」) */
-      (function (it, meta, tags) { createdOf(it).then(function (cr) { if (cr && it.at - cr > 60000) meta.textContent = fmtAt(cr) + ' 올림 · ' + fmtAt(it.at) + ' 수정' + (tags.length ? ' · ' + tags.join('·') : ''); }); })(it, meta, tags);
+      /* 올린 날짜와 수정한 날짜를 함께 (2026-12-09 수호: 「수정 날짜도 좀 써 놨으면」 「여기에 올린 날짜와 수정한 날짜 같이 보이게」) — 자동 수정도 수정 */
+      var meta = document.createElement('div'); meta.className = 'gd-meta';
+      var dateLine = function (cr) { var up = cr || it.at, mod = cr && it.at - cr > 60000 ? it.at : 0;
+        return (fmtAt(up) ? '올림 ' + fmtAt(up) : '') + ' · 수정 ' + (mod ? fmtAt(mod) : '없음') + (tags.length ? ' · ' + tags.join('·') : ''); };
+      meta.textContent = dateLine(0); card.appendChild(meta);
+      (function (it, meta, dateLine) { createdOf(it).then(function (cr) { meta.textContent = dateLine(cr); }); })(it, meta, dateLine);
       var acts = document.createElement('div'); acts.className = 'sh-row';
       if (it.gp) { var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn primary'; ob.textContent = '열기';
         ob.addEventListener('click', function () { if (SH()) { show(false); SH().open(Object.assign({}, it, { folderTitle: cur ? folderTitle(cur) : '' })); } }); acts.appendChild(ob); }
@@ -18915,14 +18929,14 @@ window.gpvOpts = {
     if (busyUp || !SH() || !admin) return;
     if (!SH().canUpload()) { say('먼저 기타프로 악보를 열어 주세요. 지금 보는 악보를 올려요.', true); return; }
     upSecret = true; var fm = $('shUpForm'); fm.hidden = false; $('shFolderForm').hidden = true;
-    var inp = $('shUpName'); inp.value = SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); say('🔒 관리자만 보는 「' + SECRET_TITLE + '」 폴더에 올려요.');
+    var inp = $('shUpName'); inp.value = SH().upName ? SH().upName() : SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); say('🔒 관리자만 보는 「' + SECRET_TITLE + '」 폴더에 올려요.');
   });
   $('shUpload').addEventListener('click', function () {
     upSecret = false;
     if (busyUp || !SH()) return;
     if (!SH().canUpload()) { say('먼저 기타프로 악보를 열어 주세요. 지금 보는 악보를 올려요.', true); return; }
     var fm = $('shUpForm'); fm.hidden = !fm.hidden; $('shFolderForm').hidden = true;
-    if (!fm.hidden) { var inp = $('shUpName'); inp.value = SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); }
+    if (!fm.hidden) { var inp = $('shUpName'); inp.value = SH().upName ? SH().upName() : SH().gpName().replace(/\.gp$/i, ''); inp.focus(); inp.select(); }
   });
   $('shUpCancel').addEventListener('click', function () { $('shUpForm').hidden = true; upSecret = false; });
   /* 📄 PDF 올리기 (2026-12-06 수호): 파일을 고르면 지금 폴더에 PDF 만 올린다. 이 폴더에 같은 이름의 PDF 가 있으면 새 내용으로 바꾼다 */
@@ -18965,7 +18979,10 @@ window.gpvOpts = {
         });
       }).catch(function () { /* 지문을 못 만들면 그냥 새로 올림 */ });
     }).then(function () {
-      var same = here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === key; })[0] || here.filter(function (x) { return !x.gpName && x.title === title; })[0];
+      /* 이름을 바꿔 올려도 같은 곡이면 수정: 지금 연 파일 이름과 같은 공유 곡, 또는 이 기기에서 올린(연결된) 곡 */
+      var defKey = SH().nameKey(def + '.gp'), mine = SH().mine ? SH().mine() : null;
+      var same = here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === key; })[0] || here.filter(function (x) { return !x.gpName && x.title === title; })[0]
+        || here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === defKey; })[0] || (mine && here.filter(function (x) { return x.id === mine.id; })[0]);
       say(same ? '같은 파일명의 「' + (same.title || title) + '」를 새 내용으로 바꾸는 중…' : '올리는 중…');
       return SH().upload(cur, same ? same.id : '', function (t) { say(t); }, same ? same.title : '', { name: nm, renamed: renamed, hash: hash, reuse: reuse }).then(function (r) {
         metaCache = {}; note = (same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요.') +

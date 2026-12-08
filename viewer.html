@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 09:51">
+  <meta name="sooho-upgrade" content="2026-12-08 10:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1569,6 +1569,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   </div>
   <div class="drawer-body" style="gap:12px">
     <p class="hint" style="margin:0">밴드원이 함께 쓰는 악보와 음원이에요. 「열기」를 누르면 올린 사람의 음원·악기별 음원·옵션 그대로 열려요.</p>
+    <button class="btn" id="shBoxBtn" type="button" style="align-self:flex-start" title="한 번 연 공유 악보는 이 기기에 넣어 둬요. 인터넷이 안 될 때도 여기서 열 수 있어요">📦 내 보관함</button>
+    <div id="shBox" hidden><div style="display:flex;flex-direction:column;gap:8px"><b>📦 내 보관함 — 이 기기에 받아 둔 공유 악보</b><div class="gd-msg" id="shBoxMsg" role="status"></div><div class="gd-list" id="shBoxList"></div></div></div>
     <form id="shLock" hidden style="display:flex;flex-direction:column;gap:8px"><b>🔒 암호를 넣어 주세요</b><div style="display:flex;gap:8px"><input id="shPw" type="password" inputmode="numeric" autocomplete="off" placeholder="암호" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">확인</button></div><div class="gd-msg err" id="shPwMsg"></div></form>
     <div id="shBody" style="display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="shBack" type="button" hidden>◀ 위로</button><b id="shWhere" style="flex:1;min-width:120px">📂 공유 악보</b></div>
@@ -3242,7 +3244,7 @@ const GPV_BOOST = (() => {
         for (let i = 0; i < m; i++) { let v = 0; for (let j = 0; j < dec; j++) v += x[i * dec + j]; y[i] = v / dec; }
         const cand = now - (EAR.total + m) / EAR.sr * 1000;   // 이 조각 끝 = 지금(늦게 불리는 일만 있어서 가장 이른 값이 참값에 가까움)
         EAR.offMin = Math.min(cand, EAR.offMin + m / EAR.sr * 1000 * 0.0005);   // 시계 차이가 조금씩 벌어지는 것도 따라감
-        earFeed(y); e.outputBuffer.getChannelData(0).fill(0);
+        earFeed(y); ggFeed(x, ctx.sampleRate); e.outputBuffer.getChannelData(0).fill(0);
       };
       src.connect(node); node.connect(ctx.destination);
       Object.assign(EAR, { on: true, ctx, stream, node, src });
@@ -3582,6 +3584,7 @@ const GPV_BOOST = (() => {
     const id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); bandSeen(id);
     const bar = viewBar();
     bandOut({ t, v: 3, ch: ENS.ch, id, gid: VIEW.lead, who: bandWho(), sid: it.id, title: String(it.title || '').slice(0, 80), folder: it.folder || '', bar });
+    if (t === 'open' && it.id !== VIEW.sentSid) ggSend(partOf(it.title).base, bar);   // 🔊 새 곡이면 소리로도 (인터넷 없는 기기용)
     VIEW.sentSid = it.id; VIEW.sentBar = bar; if (t === 'open') { VIEW.openAt = performance.now(); viewSongSet(partOf(it.title).base); VIEW.have[bandWho()] = { ok: true, at: performance.now(), title: it.title }; }
   }
   // 고르기 창 (단추 몇 개) — 고른 것의 값을 돌려줌, 닫으면 null
@@ -3611,9 +3614,9 @@ const GPV_BOOST = (() => {
       let f = x.folder, gp = !!(x.files && x.files.gp), t = x.title;
       if (f == null || !gp) { if (VIEW.meta[x.id + '|' + x.at]) ({ f, gp, t } = VIEW.meta[x.id + '|' + x.at]);
         else { try { const m = await shGet(x.id + '.json', true); f = (m && m.folder) || ''; gp = !!(m && m.gp); t = (m && m.title) || t; VIEW.meta[x.id + '|' + x.at] = { f, gp, t }; } catch (e) { return; } } }
-      if (gp && (f || '') === (folder || '')) out.push({ id: x.id, title: t || '', kind: 'score' });
+      if (gp && (folder == null ? partOf(t).base === base : (f || '') === (folder || ''))) out.push({ id: x.id, title: t || '', kind: 'score' });
     }));
-    if (!out.some(x => x.id === sid)) out.push({ id: sid, title, kind: 'score' });
+    if (sid && !out.some(x => x.id === sid)) out.push({ id: sid, title, kind: 'score' });
     const same = x => partOf(x.title).base === base ? 0 : 1;
     out.sort((a, b) => same(a) - same(b) || String(a.title).localeCompare(String(b.title), 'ko'));
     return out;
@@ -3631,6 +3634,59 @@ const GPV_BOOST = (() => {
     const pick = sibs.find(x => x.id === v); if (pick && partOf(pick.title).base === base) setMyPart(partOf(pick.title).part);
     return pick || null;
   }
+  /* 🔊 소리로 함께 보기 (2026-12-08 수호: 「소리로 열게 하는 기능도 넣어 줘, 오프라인 버전 사용자도 편하게 쓰도록」)
+     공개 소스 ggwave(MIT, github.com/ggerganov/ggwave — 소리로 짧은 글을 주고받는 엔진, 프로그램 폴더의 ggwave.js)로
+     리더 기기가 새 곡을 함께 보기 할 때 1.5초쯤 「삐리리」 소리에 「채널|마디|곡 이름」을 실어 보낸다.
+     🎤 마이크를 켠 합주 기기는 그 소리를 듣고 내 보관함(없으면 인터넷이 될 때 공유 악보)에서 같은 이름의 곡을 연다 — 인터넷이 없어도 됨 */
+  const GG = { load: null, mod: null, tx: null, txSr: 0, rx: null, rxSr: 0, last: '', lastAt: 0, sentAt: 0 };
+  function ggLoad() {
+    if (GG.load) return GG.load;
+    GG.load = new Promise((res, rej) => { if (window.ggwave_factory) return res(); const sc = document.createElement('script'); sc.src = 'ggwave.js?v=1'; sc.onload = () => res(); sc.onerror = () => rej(new Error('ggwave')); document.head.appendChild(sc); })
+      .then(() => window.ggwave_factory()).then(m => { GG.mod = m; try { m.disableLog(); } catch (e) { /* 무시 */ } return m; });
+    GG.load.catch(() => { GG.load = null; });
+    return GG.load;
+  }
+  function ggInst(m, sr) { const p = m.getDefaultParameters(); p.sampleRateInp = sr; p.sampleRateOut = sr; p.sampleFormatInp = m.SampleFormat.GGWAVE_SAMPLE_FORMAT_F32; p.sampleFormatOut = m.SampleFormat.GGWAVE_SAMPLE_FORMAT_F32; return m.init(p); }
+  function ggText(base, bar) {   // 소리에 실을 글: S채널|마디|곡 이름 (곡 이름은 48바이트까지)
+    let b = String(base || '').trim(); const enc = new TextEncoder(); while (enc.encode(b).length > 48) b = b.slice(0, -1);
+    return 'S' + ENS.ch + '|' + Math.max(1, Math.round(bar || 1)) + '|' + b;
+  }
+  async function ggSend(base, bar) {
+    try {
+      const m = await ggLoad(); const AC = window.AudioContext || window.webkitAudioContext; GG.ctx = GG.ctx || new AC();
+      if (GG.ctx.state === 'suspended') { try { await GG.ctx.resume(); } catch (e) { /* 무시 */ } }
+      const sr = GG.ctx.sampleRate; if (!GG.tx || GG.txSr !== sr) { GG.tx = ggInst(m, sr); GG.txSr = sr; }
+      const wf = m.encode(GG.tx, ggText(base, bar), m.ProtocolId.GGWAVE_PROTOCOL_AUDIBLE_FAST, 50);
+      const f = new Float32Array(wf.buffer, wf.byteOffset, wf.byteLength >> 2).slice();   // 엔진 메모리를 바로 복사
+      const buf = GG.ctx.createBuffer(1, f.length, sr); buf.getChannelData(0).set(f);
+      const n = GG.ctx.createBufferSource(); n.buffer = buf; n.connect(GG.ctx.destination); n.start(); GG.sentAt = performance.now();
+      GG.lastSent = f;   // 시험용
+    } catch (e) { console.warn('소리로 보내기', e); }
+  }
+  // 🎤 마이크 조각을 받아 소리 글을 찾음 (earStart 의 onaudioprocess 에서 부름)
+  function ggFeed(x, sr) {
+    if (!GG.mod) { if (!GG.load) ggLoad().catch(() => { /* 무시 */ }); return; }
+    if (performance.now() - GG.sentAt < 2500) return;   // 내가 보낸 소리는 안 들음
+    try {
+      if (!GG.rx || GG.rxSr !== sr) { GG.rx = ggInst(GG.mod, sr); GG.rxSr = sr; }
+      const c = new Float32Array(x), r = GG.mod.decode(GG.rx, new Int8Array(c.buffer));
+      if (r && r.length) { const t = new TextDecoder().decode(new Uint8Array(r)); ggHeard(t); }
+    } catch (e) { /* 무시 */ }
+  }
+  function ggHeard(t) {
+    const m = /^S(\d{1,2})\|(\d{1,4})\|(.+)$/.exec(t); if (!m) return;
+    const ch = +m[1], bar = +m[2], base = m[3].trim(), now = performance.now();
+    if (!ENS.on || ch !== ENS.ch || !base) return;
+    if (GG.last === t && now - GG.lastAt < 10000) return; GG.last = t; GG.lastAt = now;
+    VIEW.lastBar = bar; if (!VIEW.lead) { VIEW.follow = VIEW.follow || 'snd'; viewUI(); }
+    viewSongSet(base);
+    const cur = viewCur();
+    if (cur && partOf(cur.title).base === base) { viewGo(bar); return; }
+    if (S.playing) { toast('🔊 「' + base + '」를 함께 보자는 소리를 들었지만, 재생 중이라 열지 않았어요', 4000); return; }
+    if (VIEW.declined === base) return;
+    toast('🔊 소리로 「' + base + '」 함께 보기를 들었어요', 2500);
+    viewOpenFrom('', base, null, false);
+  }
   function viewGo(bar) {
     if (!S.score || S.mode === 'doc' || S.playing || typeof bar !== 'number' || !isFinite(bar)) return;
     const es = entries(); if (!es.length) return; const bi = Math.round(bar) - 1;
@@ -3638,11 +3694,33 @@ const GPV_BOOST = (() => {
     const j = Core.pickOccurrence(es, bi, S.lastTick || 0); if (j < 0) return;
     seekTick(es[j].start, false);
   }
+  /* 내 보관함 먼저 (2026-12-08 수호: 「내 보관함에 한 번 받아 놓은 파일을 먼저 열게, 이때는 이름이 같은 파일만 선택하게, 한 개면 그냥 열리면 돼」)
+     수호(Claude 버전)는 (베이스) → (공용) 순서: 보관함 (베이스) → 공유 (베이스) → 보관함 (공용) → 공유 (공용) */
+  async function viewBoxPick(title, ask) {
+    if (ask) return null;
+    const base = partOf(title).base; let boxed = [];
+    try { boxed = (await BOX.list()).filter(x => partOf(x.title).base === base).map(x => ({ id: x.id, title: x.title, folderTitle: x.folderTitle, kind: 'score' })); } catch (e) { boxed = []; }
+    if (!boxed.length) return null;
+    if (inClaudeBand()) return boxed.find(x => partNorm(partOf(x.title).part) === '베이스') || { later: boxed.find(x => /공용/.test(partOf(x.title).part)) || null };
+    if (boxed.length === 1) return boxed[0];
+    const v = await viewAsk('📡 「' + base + '」을 함께 봐요\n📦 내 보관함에 있는 같은 이름의 파일이에요', boxed.map(x => ({ label: '📦 ' + x.title, value: x.id })).concat([{ label: '📂 공유 폴더에서 고르기', value: '__shared' }]));
+    if (v === '__shared') return null;
+    const pick = boxed.find(x => x.id === v); if (pick) setMyPart(partOf(pick.title).part);
+    return pick || { cancel: true };
+  }
   async function viewOpenFrom(sid, title, folder, ask) {
-    if (VIEW.opening) return; VIEW.opening = sid;
+    if (VIEW.opening) return; VIEW.opening = sid || title;
     try {
-      const sibs = await viewSiblings(sid, title, folder);
-      const pick = await viewPick(sibs, ask, title); if (!pick) { if (!ask) VIEW.declined = sid; return; }
+      let pick = await viewBoxPick(title, ask), later = null;
+      if (pick && pick.cancel) { if (!ask) VIEW.declined = sid || title; return; }
+      if (pick && 'later' in pick) { later = pick.later; pick = null; }
+      if (!pick) {
+        const sibs = await viewSiblings(sid, title, folder);
+        if (later && inClaudeBand() && !ask && !sibs.some(x => partOf(x.title).base === partOf(title).base && partNorm(partOf(x.title).part) === '베이스')) pick = later;   // 공유에도 (베이스)가 없으면 보관함 (공용)
+        if (!pick) { if (!sibs.length) { toast('📡 「' + partOf(title).base + '」 악보가 이 기기 보관함에 없고, 공유 악보에서도 찾지 못했어요', 4500); return; }
+          pick = await viewPick(sibs, ask, title); }
+      }
+      if (!pick) { if (!ask) VIEW.declined = sid || title; return; }
       const cur = viewCur(); if (cur && cur.id === pick.id) { viewGo(VIEW.lastBar); return; }
       if (!window.__gpvShared) return;
       VIEW.wait = { id: pick.id, at: performance.now() };
@@ -3692,7 +3770,7 @@ const GPV_BOOST = (() => {
     viewSongSet(partOf(String(d.title || '')).base); setTimeout(() => viewHave('have'), 150 + Math.random() * 600);   // 지금 새 곡을 열었는지 답함(겹치지 않게 조금씩 늦춰)
     const cur = viewCur(), title = String(d.title || ''), folder = typeof d.folder === 'string' ? d.folder : '';
     if (cur && partOf(cur.title).base === partOf(title).base && (cur.folder || '') === folder) { if (first) toast('📡 ' + (typeof d.who === 'string' ? d.who.slice(0, 20) : '다른 기기') + '와 함께 보는 중', 2500); viewGo(d.bar); return; }
-    if (VIEW.declined === d.sid) return;   // 고르기 창을 닫았으면 20초마다 다시 묻지 않음
+    if (VIEW.declined === d.sid || VIEW.declined === String(d.title || '')) return;   // 고르기 창을 닫았으면 20초마다 다시 묻지 않음
     if (S.playing) { toast('📡 다른 기기가 「' + title + '」를 함께 보자고 했지만, 재생 중이라 열지 않았어요', 4000); return; }
     viewOpenFrom(d.sid, title, folder, false);
   }
@@ -3711,7 +3789,7 @@ const GPV_BOOST = (() => {
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toast('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
   }
-  window.__gpvView = { recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
+  window.__gpvView = { heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
@@ -8051,6 +8129,9 @@ const GPV_BOOST = (() => {
         });
       } catch (e) { console.warn('마지막 파일을 기억하지 못했어요', e); }
     },
+    async delKey(k) {
+      try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) { /* 무시 */ }
+    },
     async putKey(k, v) {
       try { const db = await this.open(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); }); return true; } catch (e) { return false; }
     },
@@ -12305,16 +12386,33 @@ const GPV_BOOST = (() => {
     for (let k = 0; k <= 3000; k += 1) { let a = 0; for (let i = c; i < c + 44100; i += 4) a += orig[i] * (sum[i + k] || 0); if (a > best) { best = a; bk = k; } }
     return bk;
   }
+  /* 📦 내 보관함 (2026-12-08 수호: 「공유 폴더는 받을 때마다 로딩하는데 내 보관함에 한 번 받아 놓은 파일을 먼저 열게」 「오프라인 버전 사용자도 편하게」)
+     공유 악보를 한 번 열면 악보(.gp)·정보를 이 기기(IndexedDB gpv-last 의 'box:<id>')에 넣어 두고, 다음에는 서버의 판(at)이 같으면 받지 않고 그것을 연다.
+     인터넷이 안 되면 넣어 둔 것을 그대로 연다. 음원은 원래대로 곡 열쇠(d.key)로 이 기기에 저장된 것을 쓴다 */
+  const BOX = {
+    async list() { return (await LAST.getKey('box:index')) || []; },
+    async get(id) { return await LAST.getKey('box:' + id); },
+    async put(rec) { await LAST.putKey('box:' + rec.id, rec); const L = (await BOX.list()).filter(x => x.id !== rec.id);
+      L.push({ id: rec.id, title: rec.title, folder: rec.folder, folderTitle: rec.folderTitle || '', at: rec.at, savedAt: Date.now(), audio: !!rec.audio }); await LAST.putKey('box:index', L); },
+    async del(id) { await LAST.delKey('box:' + id); await LAST.putKey('box:index', (await BOX.list()).filter(x => x.id !== id)); },
+    async hasAudio(key) { if (!key) return false; try { const h = await LAST.getKey(key); return !!(h && h.blob); } catch (e) { return false; } }
+  };
   async function sharedOpen(it) {
     if (!it || !it.id) return;
-    busy('공유 악보를 받는 중…');
+    busy('공유 악보를 여는 중…');
     try {
-      const d = await shGet(it.id + '.json', true);
+      let rec = null; try { rec = await BOX.get(it.id); } catch (e) { rec = null; }
+      let d = null, gp = null, fromBox = false;
+      try { d = await Promise.race([shGet(it.id + '.json', true), new Promise((_, rj) => setTimeout(() => rj(new Error('공유 서버가 대답하지 않아요')), rec ? 4000 : 30000))]); }
+      catch (e) { if (!rec) throw e; d = null; }   // 인터넷이 안 되면 보관함 것
+      if (rec && rec.gp && (!d || d.at === rec.at)) { d = d || rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; }
       if (!d || !d.gp) throw new Error('이 공유 항목에는 기타프로 악보가 없어요');
-      const gp = await shGet(it.id + '.gp');
+      if (!gp) { busy('공유 악보를 받는 중…'); gp = await shGet(it.id + '.gp'); }
       const name = d.gpName || ((d.title || '악보') + '.gp');
-      let audioFail = false;
-      if (d.hasAudio && d.key) try {
+      let audioFail = false, audioSkip = false;
+      /* 합주 모드에서는 공유 서버에서 음원을 받지 않는다 (2026-12-08 수호: 「합주 모드에서는 공유 폴더에서 음원은 받지 않도록, 내 보관함은 받아도 좋아」) — 이 기기에 있는 음원은 그대로 씀 */
+      if (d.hasAudio && d.key && ENS.on && !(await BOX.hasAudio(d.key))) audioSkip = true;
+      if (d.hasAudio && d.key && !audioSkip) try {
         const src = d.audioId || it.id;   // 음원 자리: 새 방식은 따로(같은 음원을 여러 곡이 같이 씀), 예전 방식은 곡 자리
         let had = null; try { had = await LAST.getKey(d.key); } catch (e) { had = null; }
         if (!(had && had.blob && had.sync)) {   // 이 기기에 이미 연결해 둔 소리가 있으면 그것이 우선
@@ -12340,7 +12438,8 @@ const GPV_BOOST = (() => {
         }
       } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; }   // 음원을 못 받아도 악보는 연다
       // 원본(PDF·사진)이 같이 올라와 있으면 이 기기에 기억 → 1번 「📄 원본 열기」「새로 변환」
-      if (d.src && d.src.ext) { try { busy('원본을 받는 중…'); const sb = await shGet(it.id + '.' + d.src.ext); const ty = d.src.type || (d.src.ext === 'pdf' ? 'application/pdf' : 'image/' + (d.src.ext === 'png' ? 'png' : 'jpeg'));
+      let srcHad = null; if (d.src && d.src.ext && (fromBox || ENS.on)) { try { srcHad = await LAST.getKey('src:' + name); } catch (e) { srcHad = null; } }
+      if (d.src && d.src.ext && !srcHad && !ENS.on) { try { busy('원본을 받는 중…'); const sb = await shGet(it.id + '.' + d.src.ext); const ty = d.src.type || (d.src.ext === 'pdf' ? 'application/pdf' : 'image/' + (d.src.ext === 'png' ? 'png' : 'jpeg'));
         await LAST.putKey('src:' + name, { ver: d.src.ver || '', at: Date.now(), files: [{ name: d.src.name || ('원본.' + d.src.ext), type: ty, blob: new Blob([sb], { type: ty }) }] }); } catch (e) { console.warn('공유 원본 받기', e); } }
       // 옵션: 이 기기에 저장해 둔 것이 있으면 그것, 없으면 올린 사람의 것
       let o = shoptGet(name);
@@ -12348,7 +12447,9 @@ const GPV_BOOST = (() => {
       busy(null);
       S.shItem = { id: it.id, title: d.title || it.title || '', folder: d.folder || '', fileName: name };   // 📡 함께 보기: 공유에서 연 곡인지
       openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
-      toast('공유 악보 「' + (d.title || name) + '」를 열었어요' + (audioFail ? ' (음원은 받지 못했어요)' : d.hasAudio ? ' (음원' + (d.stems && d.stems.length ? '·악기별 음원' : '') + ' 포함)' : ''), 4000);
+      if (!fromBox || (rec && rec.at !== d.at)) try { await BOX.put({ id: it.id, title: d.title || it.title || '', folder: d.folder || '', folderTitle: it.folderTitle || (rec && rec.folderTitle) || '', at: d.at, gpName: name, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key) }); } catch (e) { console.warn('내 보관함에 넣기', e); }
+      else if (rec && d.key && !rec.audio && await BOX.hasAudio(d.key)) try { rec.audio = true; await BOX.put(rec); } catch (e) { /* 무시 */ }
+      if (audioFail || audioSkip) toast(audioSkip ? '🥁 합주 모드라 「' + (d.title || name) + '」의 음원은 받지 않았어요' : '「' + (d.title || name) + '」의 음원은 받지 못했어요', 3500);
     } catch (e) { busy(null); console.error(e); toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); }
   }
   /* 2026-12-05 수호: 「공유폴더에서 올리기 전에 파일명 변경」 → opt.name(새 파일 이름, .gp 없이)
@@ -12469,7 +12570,7 @@ const GPV_BOOST = (() => {
   }
   // 공유에 올릴 파일명 (같으면 「수정」으로 그 곡을 새 내용으로 바꾼다) — sharedUpload 의 gpName 과 같은 규칙
   const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
-  window.__gpvShared = { uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
      전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
   function auxLog(o) {
@@ -18346,13 +18447,36 @@ window.gpvOpts = {
   var SECRET_TITLE = '🔒 관리자 전용', upSecret = false;
   function secretIds(all) { var ids = {}, ch = true; all.forEach(function (x) { if (x.kind === 'folder' && /^🔒/.test(String(x.title || '').trim())) ids[x.id] = 1; });
     while (ch) { ch = false; all.forEach(function (x) { if (!ids[x.id] && x.folder && ids[x.folder]) { ids[x.id] = 1; ch = true; } }); } return ids; }
-  function lockUI() { $('shSecret').hidden = !admin; $('shLock').hidden = unlocked; $('shBody').hidden = !unlocked; if (!unlocked) { $('shPw').value = ''; $('shPwMsg').textContent = ''; setTimeout(function () { try { $('shPw').focus(); } catch (e) { /* 무시 */ } }, 50); } }
+  function lockUI() { if (boxOn) { $('shLock').hidden = true; $('shBody').hidden = true; return; } $('shSecret').hidden = !admin; $('shLock').hidden = unlocked; $('shBody').hidden = !unlocked; if (!unlocked) { $('shPw').value = ''; $('shPwMsg').textContent = ''; setTimeout(function () { try { $('shPw').focus(); } catch (e) { /* 무시 */ } }, 50); } }
   /* Claude 버전에서는 암호를 저절로 넣는다 (2026-12-08 수호: 「클로드 버전에는 굳이 비밀번호를 쳐야 하나? 자동으로 넣어 줘」)
      암호는 프로그램(공개 저장소)에 적지 않고 수호 계정의 기록(db secret/shareKey, 주인만 읽고 씀)에 둔다. Claude 버전에서 손으로 넣어 맞으면 그 암호를 기록에 적어 두어 다음부터 저절로. 깃허브 버전은 전처럼 물음 */
   var autoKeyTried = false, autoKeyOn = false;
   function autoKey() { if (unlocked || autoKeyTried) return; var H = window.AIHelp; if (!H || !H.docGet || !H.init) return; autoKeyTried = true;
     H.init().then(function () { if (!H.state().claude) return null; return H.docGet('secret/shareKey'); }).then(function (d) { var k = d && String(d.key || '').trim(); if (!k || unlocked) return; autoKeyOn = true; $('shPw').value = k; var f = $('shLock'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); }).catch(function () { /* 없으면 손으로 */ }); }
-  function show(on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) { lockUI(); if (unlocked && !loaded) load(); else if (!unlocked) autoKey(); } }
+  /* 📦 내 보관함 보기 — 암호·인터넷 없이도 (이 기기에 받아 둔 것만) */
+  var boxOn = false;
+  function boxShow(on) { boxOn = !!on; $('shBox').hidden = !boxOn; $('shBoxBtn').textContent = boxOn ? '◀ 공유 악보로' : '📦 내 보관함'; if (boxOn) { $('shLock').hidden = true; $('shBody').hidden = true; boxRender(); } else lockUI(); }
+  function boxRender() {
+    var L = $('shBoxList'), M = $('shBoxMsg'); L.replaceChildren(); M.textContent = '불러오는 중…';
+    if (!SH() || !SH().box) { M.textContent = ''; return; }
+    SH().box.list().then(function (arr) {
+      arr = (arr || []).slice().sort(function (a, b) { return String(a.folderTitle || '').localeCompare(String(b.folderTitle || ''), 'ko') || String(a.title || '').localeCompare(String(b.title || ''), 'ko'); });
+      M.textContent = arr.length ? '' : '아직 받아 둔 악보가 없어요. 공유 악보에서 한 번 열면 여기에 들어와요.';
+      arr.forEach(function (x) {
+        var card = document.createElement('div'); card.className = 'gd-item sh-card';
+        var t = document.createElement('div'); t.className = 'gd-name'; t.textContent = x.title || '(제목 없는 악보)'; card.appendChild(t);
+        var m = document.createElement('div'); m.className = 'gd-meta'; m.textContent = (x.folderTitle ? '📁 ' + x.folderTitle + ' · ' : '') + (fmtAt(x.savedAt) ? fmtAt(x.savedAt) + ' 받음' : '') + (x.audio ? ' · 음원' : ''); card.appendChild(m);
+        var acts = document.createElement('div'); acts.className = 'sh-row';
+        var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn primary'; ob.textContent = '열기';
+        ob.addEventListener('click', function () { show(false); SH().open({ id: x.id, title: x.title, folderTitle: x.folderTitle }); }); acts.appendChild(ob);
+        var db = document.createElement('button'); db.type = 'button'; db.className = 'btn'; db.textContent = '보관함에서 빼기';
+        db.addEventListener('click', function () { SH().box.del(x.id).then(boxRender); }); acts.appendChild(db);
+        card.appendChild(acts); L.appendChild(card);
+      });
+    }).catch(function () { M.textContent = '보관함을 읽지 못했어요'; });
+  }
+  $('shBoxBtn').addEventListener('click', function () { boxShow(!boxOn); });
+  function show(on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on && boxOn) { boxRender(); return; } if (on) { lockUI(); if (unlocked && !loaded) load(); else if (!unlocked) autoKey(); } }
   function fmtAt(at) { return at ? new Date(at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   function load() {
     loaded = true; say('불러오는 중…'); list.replaceChildren();
@@ -18369,7 +18493,7 @@ window.gpvOpts = {
         });
       }));
     }).then(function (all) { items = all || []; if (!admin) { var sx = secretIds(items); items = items.filter(function (x) { return !sx[x.id]; }); } render(); })
-      .catch(function (er) { loaded = false; say(er && er.shConn ? er.message : '목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요.', true); });
+      .catch(function (er) { loaded = false; say(er && er.shConn ? er.message : '목록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요. (인터넷이 안 되면 위의 📦 내 보관함에서 열 수 있어요)', true); });
   }
   // 음원 미리 듣기. Claude 안(커넥터로 주고받을 때)은 주소로 바로 못 들으므로 「▶ 음원 듣기」를 누르면 받아서 튼다
   function audioEl(it) {
@@ -18416,7 +18540,7 @@ window.gpvOpts = {
       var meta = document.createElement('div'); meta.className = 'gd-meta'; meta.textContent = (fmtAt(it.at) ? fmtAt(it.at) + ' 올림' : '') + (tags.length ? ' · ' + tags.join('·') : ''); card.appendChild(meta);
       var acts = document.createElement('div'); acts.className = 'sh-row';
       if (it.gp) { var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn primary'; ob.textContent = '열기';
-        ob.addEventListener('click', function () { if (SH()) { show(false); SH().open(it); } }); acts.appendChild(ob); }
+        ob.addEventListener('click', function () { if (SH()) { show(false); SH().open(Object.assign({}, it, { folderTitle: cur ? folderTitle(cur) : '' })); } }); acts.appendChild(ob); }
       /* 원본 PDF·사진이 올라와 있으면 그것만 따로 열 수 있게 (PDF 만 올린 것은 이 단추가 「열기」) — 2026-12-06 */
       if (it.src && SH() && SH().openDoc) { var pb = document.createElement('button'); pb.type = 'button'; pb.className = it.gp ? 'btn' : 'btn primary'; pb.textContent = it.gp ? '📄 원본 PDF' : '📄 PDF 열기';
         pb.addEventListener('click', function () { if (SH()) { show(false); SH().openDoc(it); } }); acts.appendChild(pb); }

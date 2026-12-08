@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:20">
+  <meta name="sooho-upgrade" content="2026-12-09 05:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18784,9 +18784,16 @@ const GPV_BOOST = (() => {
         const h = await dk.os.homedir(), dirRaw = recPath(), dir = dirRaw.replace(/^~(?=[\\/]|$)/, h).replace(/\//g, '\\');
         await dk.fs.mkdir(dirRaw, { recursive: true });
         const name = '녹음 ' + stamp() + ' ' + songName() + '.wav', full = dir + '\\' + name;
-        const p0 = performance.now(); let startAt = null;
-        const cp = dk.childProcess.spawn(REC.ff.exe, ['-hide_banner', '-f', 'dshow', '-audio_buffer_size', '20', '-i', 'audio=' + REC.ff.dev, '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', '-y', full]);
-        cp.stderr.on('data', ch => { if (startAt != null) return; const m = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(String(ch)); if (m) { const t = (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]); startAt = (performance.now() - p0) / 1000 - t; } });
+        const p0 = performance.now(); let startAt = null, nT = 0;
+        /* 녹음 시작 시각 (2026-12-09 수호: 「씽크가 매번 다른 게 흠이네」): 예전에는 ffmpeg 의 첫 진행 줄(time=) 하나로 쟀다 — 그 줄이 늦게 오면(0.1~0.4초) 녹음마다 싱크가 달라졌다.
+           이제 0.1초마다 오는 진행 줄 모두에서 「받은 때 − 녹음된 길이」를 재고 가장 작은 값을 쓴다(늦게 온 줄은 크게 나오므로 가장 작은 것이 실제 시작에 가장 가깝다) */
+        const args = ['-hide_banner', '-stats_period', '0.1', '-f', 'dshow', '-audio_buffer_size', '20', '-i', 'audio=' + REC.ff.dev, '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', '-y', full];
+        let cp = dk.childProcess.spawn(REC.ff.exe, args), errTxt = '';
+        const onErr = ch => { const now = (performance.now() - p0) / 1000, str = String(ch); if (errTxt.length < 4000) errTxt += str;
+          const re = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/g; let m; while ((m = re.exec(str))) { const t = (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]); if (t <= 0) continue; const v = now - t; nT++; if (startAt == null || v < startAt) startAt = v; } };
+        cp.stderr.on('data', onErr);
+        /* 오래된 ffmpeg 는 -stats_period 를 모른다 → 곧바로 끝나면 그 옵션 없이 다시 */
+        await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; cp.on('exit', async () => { if (done) return; if (/stats_period/.test(errTxt)) { args.splice(1, 2); cp = dk.childProcess.spawn(REC.ff.exe, args); cp.stderr.on('data', onErr); } fin(); }); setTimeout(fin, 700); });
         cp.on('error', e => { console.warn('ffmpeg', e); toast('녹음 도구를 실행하지 못했어요: ' + ((e && e.message) || e), 6000); });
         REC.cp = cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
         cp.on('exit', async code => { REC.cp = null; const off = startAt == null ? 0.3 : startAt;
@@ -18922,13 +18929,22 @@ const GPV_BOOST = (() => {
           const lat = tl.lat || 0; REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();
           try { seekTick(first[1], true); } catch (e) { /* 무시 */ }
           try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
-          const t0 = performance.now();
+          const t0 = performance.now(), D = [];
+          /* 녹음을 악보 재생에 붙여 두기 (2026-12-09 수호: 「맞출 수는 있는데 자꾸 바뀌어」): 예전에는 0.12초 넘게 어긋날 때만 바로잡아서,
+             틀 때마다 0~0.12초 사이 아무 데서나 멈춰 싱크가 매번 달랐다. 이제 0.1초마다 어긋남을 재고(최근 5번의 가운데값),
+             0.25초 넘으면 그 자리로 옮기고, 그보다 작으면 재생 빠르기를 아주 조금(최대 ±4%) 바꿔 소리 끊김 없이 0.005초 안으로 끌어온다 */
           const loop = () => { if (REC.audio !== a) return;
             if (!S.playing) { if (performance.now() - t0 > 2500) { stopPlay(); return; } }
             else { let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
-              if (want != null) { const w = want + lat + (tl.adj || 0); if (w > a.duration - 0.05 && isFinite(a.duration)) { stopPlay(); return; } if (REC.forceSync || Math.abs(a.currentTime - w) > 0.12) { REC.forceSync = false; try { a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } } } }
-            setTimeout(loop, 200); };
-          setTimeout(loop, 400); return;
+              if (want != null) { const w = want + lat + (tl.adj || 0); if (w > a.duration - 0.05 && isFinite(a.duration)) { stopPlay(); return; }
+                if (REC.forceSync) { REC.forceSync = false; D.length = 0; }
+                D.push(a.currentTime - w); if (D.length > 5) D.shift();
+                const md = D.slice().sort((x, y) => x - y)[D.length >> 1];
+                if (Math.abs(D[D.length - 1]) > 0.25) { try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } D.length = 0; }
+                else if (D.length >= 3 && Math.abs(md) > 0.005) { try { a.playbackRate = 1 - Math.max(-0.04, Math.min(0.04, md * 1.5)); } catch (e) { /* 무시 */ } }
+                else if (a.playbackRate !== 1) { try { a.playbackRate = 1; } catch (e) { /* 무시 */ } } } }
+            setTimeout(loop, 100); };
+          setTimeout(loop, 300); return;
         }
         try { await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
         follow(a, tl);   // 예전 녹음(음원까지 같이 녹음된 것)은 녹음만 틀고 커서만 따라감

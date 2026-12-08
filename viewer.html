@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:20">
+  <meta name="sooho-upgrade" content="2026-12-09 03:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15094,9 +15094,9 @@ const GPV_BOOST = (() => {
               w.text = v.trim(); e.style.width = wid(v) + 'ch'; write(); });
             e.addEventListener('keydown', ev => {
               if (ev.key === 'Enter') { ev.preventDefault(); const all = Array.from(box.querySelectorAll('input')), i = all.indexOf(e); if (all[i + 1]) all[i + 1].focus(); }
-              else if (ev.key === 'Backspace' && !e.value) { ev.preventDefault(); const all = Array.from(box.querySelectorAll('input')), i = all.indexOf(e), prevK = all[i - 1] && all[i - 1].dataset.k; r.words.splice(wi, 1); write(); draw(); if (prevK) { const q = box.querySelector('input[data-k="' + prevK + '"]'); if (q) { q.focus(); try { q.setSelectionRange(q.value.length, q.value.length); } catch (x) { /* 무시 */ } } } }
+              else if (ev.key === 'Backspace' && !e.value) ev.preventDefault();   // 빈 칸에서 백스페이스: 낱말 칸을 지우거나 앞 칸으로 넘어가지 않는다 (2026-12-09 수호: 「백스페이스로 지우는 거 하지 말라고」 — 지우기는 − 단추로만)
             });
-            e.addEventListener('blur', () => { if (!e.value.trim() && r.words.length > 1) { r.words.splice(wi, 1); write(); setTimeout(() => { if (!box.contains(document.activeElement)) draw(); }, 0); } });
+            /* 글자를 다 지운 칸도 저절로 없애지 않는다 — 낱말 칸 지우기는 − 단추로만 (2026-12-09 수호) */
             ln.appendChild(e); }); });
         box.appendChild(ln); });
     };

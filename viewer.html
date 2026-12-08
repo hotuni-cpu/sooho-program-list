@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 23:25">
+  <meta name="sooho-upgrade" content="2026-12-08 23:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3798,7 +3798,7 @@ const GPV_BOOST = (() => {
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toast('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
   }
-  window.__gpvView = { pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting }; }, heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
+  window.__gpvView = { pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
@@ -8335,6 +8335,7 @@ const GPV_BOOST = (() => {
     // 열었던 악보는 내 악보함에 자동으로 (악보함에서 연 것·다시 켤 때 연 것은 빼고)
     const shInfo = S.shNext && files[0] && S.shNext.name === files[0].name ? { id: S.shNext.id, at: S.shNext.at } : null; S.shNext = null;   // 공유 악보에서 받은 것
     if (!restoring && !fromLib) { if (S.libAdd) S.libAdd(files, shInfo); else { S.libPending = files; S.libPendingSh = shInfo; } }
+    S.ciMode = false;   // 다른 악보: 카운트 재생 풀림
     if (!restoring) {
       S.restoreTick = null; S.restoringDoc = false;
       try { localStorage.removeItem('gpv.lastPos'); } catch (e) { /* ignore */ }
@@ -9563,27 +9564,33 @@ const GPV_BOOST = (() => {
     if (e && S.lastTick > e.start) seekTick(e.start, false);
   }
   // ⏱ 카운트: 첫 마디로 가서 한 마디 세고 시작 (합주 중이면 다 같이 — 재생 단추와 같은 길)
-  function countGo() {
+  /* 카운트로 시작한 재생은 「카운트 재생」으로 기억: 그 뒤로 어느 마디를 눌러도(멈췄다가 눌러도) 그 마디에서 한 마디 세고 시작
+     (2026-12-08 23:29 수호: 「카운터 버튼으로 시작한 재생은 어느 마디를 클릭해도 카운트인으로 시작한다, 중간에 멈췄다가 클릭해도 마찬가지」)
+     재생 단추·스페이스로 새로 시작하거나 다른 악보를 열면 풀린다 */
+  function countGo(barIndex) {
     if (!S.score || S.mode === 'doc') return;
+    S.ciMode = true;
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
     const was = S.playing;
     if (was) { if (CLK.silent) silentStop(); else { try { S.api.pause(); } catch (e) { /* 무시 */ } } S.pauseAt = performance.now(); }
     setTimeout(() => {
       /* 카운트는 언제나 첫 마디에서 (2026-12-08 23:12 수호: 「카운트는 항상 첫 마디에서 시작해 줘」) */
       S.pauseAt = 0; cancelReturnToStart();
-      const es = entries(); if (es.length) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }
+      const es = entries();
+      if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
+      else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(es[j].start, false); }   // 마디 누름: 그 마디
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
-      if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; togglePlay(); return; }
+      if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; S.ciKeep = true; togglePlay(); S.ciKeep = false; return; }
       if (!ready()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
       startLoopIfArmed();
       if (metCountIn()) return;
       try { S.api.play(); } catch (e) { /* 무시 */ }
     }, was ? 150 : 0);
   }
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); countGo(); } });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); countGo(null); } });
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
-    if (!S.playing) resumeBarStart();
+    if (!S.playing) { resumeBarStart(); if (!S.ciKeep) S.ciMode = false; }   // 재생 단추로 새로 시작하면 카운트 재생은 풀림
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
     if (ENS.on && !NE.on) {   // 합주 모드: 재생 = 지금 자리부터 스틱 4번 치고 같이 시작, 세는 중·재생 중이면 멈춤
@@ -9673,6 +9680,7 @@ const GPV_BOOST = (() => {
   }
   function tapBar(bar, clientX, tapT) {
     if (ENS.on) { const es = entries(), j = Core.pickOccurrence(es, bar, S.lastTick); if (j >= 0) ensLead(es[j].start); return; }   // 합주 모드: 누른 마디부터 같이
+    if (S.ciMode && S.mode !== 'doc' && !NE.on) { S.sync = null; if (S.loop && (bar < S.loop.a || bar > S.loop.b)) clearLoop(); countGo(bar); return; }   // ⏱ 카운트 재생 중: 누른 마디에서 세고 시작
     // 빠르기 추측은 쓰지 않는다 (빠르기는 손으로만). 누른 마디부터 재생.
     if (true) { S.sync = null; playFromBar(bar); return; }
     // 빠르기 추측은 '음소거'로 재생할 때만 (소리를 내며 재생할 때는 누른 마디부터 재생)

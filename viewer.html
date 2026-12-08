@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 05:45">
+  <meta name="sooho-upgrade" content="2026-12-09 05:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18796,12 +18796,82 @@ const GPV_BOOST = (() => {
         await new Promise(res => { let done = false; const fin = () => { if (!done) { done = true; res(); } }; cp.on('exit', async () => { if (done) return; if (/stats_period/.test(errTxt)) { args.splice(1, 2); cp = dk.childProcess.spawn(REC.ff.exe, args); cp.stderr.on('data', onErr); } fin(); }); setTimeout(fin, 700); });
         cp.on('error', e => { console.warn('ffmpeg', e); toast('녹음 도구를 실행하지 못했어요: ' + ((e && e.message) || e), 6000); });
         REC.cp = cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
-        cp.on('exit', async code => { REC.cp = null; const off = startAt == null ? 0.3 : startAt;
-          let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
-          let ok = false; try { ok = await dk.fs.exists(dirRaw + '/' + name); } catch (e) { ok = false; }
-          if (!ok) { toast('녹음 파일이 만들어지지 않았어요 (ffmpeg 끝 코드 ' + code + ').', 6000); return; }
-          REC.last = name;
-          try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: lat - off, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ } });
+        cp.on('exit', code => recFileDone(dk, dirRaw, name, startAt, code, 'ffmpeg'));
+      }
+      /* ---- 윈도 녹음 기능으로 녹음 (2026-12-09 수호: 「ffmpeg 말고 직접 마이크 허용 받는 법을 연구해 보자」 → 「1」)
+         Claude 앱 창의 마이크는 계정에서 막혀 있어(마이크 기능 신청 불가), 윈도에 원래 있는 녹음 기능(winmm)을 부르는 작은 녹음기 rec-win.cs 를
+         윈도의 C# 컴파일러(csc.exe)로 한 번 만들어(%LOCALAPPDATA%\sooho-rec\soohorec<번호>.exe) 쓴다. ffmpeg 를 깔 필요가 없다.
+         녹음 단추를 누르면(빨간불) 미리 장치를 열어 두고, 카운트를 누르는 순간 「g 경로」 한 줄로 바로 녹음을 시작한다.
+         녹음기가 0.05초마다 보내는 「녹음된 프레임 수」로 녹음이 시작된 때를 잰다(받은 때 − 프레임/48000 의 가장 작은 값). 안 되면 예전 ffmpeg 길 */
+      const WR_VER = 1;
+      async function wrExe(dk) {
+        const home = await dk.os.homedir(), dirW = home + '\\AppData\\Local\\sooho-rec', exe = dirW + '\\soohorec' + WR_VER + '.exe';
+        try { if (await dk.fs.exists(exe)) return exe; } catch (e) { /* 아래 */ }
+        let src = ''; try { const r = await fetch('rec-win.cs?v=' + WR_VER, { cache: 'no-store' }); if (r.ok) src = await r.text(); } catch (e) { src = ''; }
+        if (!/class SoohoRec/.test(src)) { console.warn('rec-win.cs 를 받지 못함'); return ''; }
+        const cs = dirW + '\\soohorec' + WR_VER + '.cs';
+        try { await dk.fs.mkdir(dirW, { recursive: true }); await dk.fs.writeFile(cs, src, 'utf8'); } catch (e) { console.warn('녹음기 소스 저장', e); return ''; }
+        busy('🎙 윈도 녹음기를 준비하는 중… (처음 한 번, 몇 초)');
+        try {
+          for (const fw of ['Framework64', 'Framework']) {
+            const csc = 'C:\\Windows\\Microsoft.NET\\' + fw + '\\v4.0.30319\\csc.exe';
+            try { const r = await dk.childProcess.exec('"' + csc + '" /nologo /optimize /out:"' + exe + '" "' + cs + '"', { timeout: 90000 }); if (await dk.fs.exists(exe)) return exe; console.warn('csc', fw, r && r.stdout, r && r.stderr); } catch (e) { console.warn('csc', fw, e); }
+          }
+        } finally { busy(''); }
+        return '';
+      }
+      async function wrPrepare(dk) {
+        const exe = await wrExe(dk); if (!exe) return null;
+        let out = ''; try { const r = await dk.childProcess.exec('"' + exe + '" list', { timeout: 15000 }); out = (r && r.stdout) || ''; } catch (e) { console.warn('녹음기 장치 목록', e); return null; }
+        const all = []; out.split(/\r?\n/).forEach(l => { const m = /^D\t(\d+)\t(.*)$/.exec(l); if (m) all.push({ i: +m[1], name: m[2].trim() }); });
+        const list = all.filter(d => !/^커뮤니케이션|^Communications/i.test(d.name)); if (!list.length) return null;
+        let want = ''; try { want = localStorage.getItem('gpv.recFfDev') || ''; } catch (e) { want = ''; }
+        const pick = list.find(d => d.name === want) || list.find(d => want && (want.startsWith(d.name) || d.name.startsWith(want))) || list.find(d => /MAIN\s*L\/R/i.test(d.name)) || list[0];
+        return { kind: 'win', exe, dev: pick.name, devs: list.map(d => d.name), idx: Object.fromEntries(list.map(d => [d.name, d.i])) };
+      }
+      /* 녹음기를 미리 띄워 장치를 열어 둔다(카운트를 누르면 바로 녹음되게) */
+      function wrStop() { const P = REC.wp; REC.wp = null; REC.wpDev = ''; if (P) P.then(W => { try { W.cp.stdin.write('x\n').catch(() => {}); } catch (e) { /* 무시 */ } }).catch(() => {}); }
+      function wrWarm() {
+        const F = REC.ff; if (!F || F.kind !== 'win') return null;
+        if (REC.wp && REC.wpDev === F.dev) return REC.wp;
+        wrStop();
+        const P = desk().then(dk => {
+          const cp = dk.childProcess.spawn(F.exe, ['rec', String(F.idx[F.dev] == null ? -1 : F.idx[F.dev])]);
+          const W = { cp, onLine: null, onExit: null, buf: '' };
+          W.ready = new Promise((res, rej) => {
+            cp.stdout.on('data', ch => { W.buf += String(ch); let k; while ((k = W.buf.indexOf('\n')) >= 0) { const l = W.buf.slice(0, k).replace(/\r$/, ''); W.buf = W.buf.slice(k + 1);
+              if (l === 'READY') res(W); else if (/^E\t/.test(l)) rej(new Error('녹음 장치를 열지 못했어요 (' + l.slice(2) + ')')); else if (W.onLine) W.onLine(l); } });
+            cp.on('error', e => rej(e));
+            cp.on('exit', code => { if (REC.wp === P) { REC.wp = null; REC.wpDev = ''; } rej(new Error('녹음기가 끝났어요 (' + code + ')')); if (W.onExit) W.onExit(code); });
+            setTimeout(() => rej(new Error('녹음기가 응답하지 않아요')), 15000);
+          });
+          W.ready.catch(e => { console.warn('윈도 녹음기', e); if (REC.wp === P) { REC.wp = null; REC.wpDev = ''; } });
+          return W;
+        });
+        REC.wp = P; REC.wpDev = F.dev; P.catch(() => { if (REC.wp === P) { REC.wp = null; REC.wpDev = ''; } });
+        return P;
+      }
+      async function wrStart() {
+        const dk = await deskFs(false); if (!dk) throw new Error('데스크톱 앱의 파일 권한이 없어요');
+        const h = await dk.os.homedir(), dirRaw = recPath(), dir = dirRaw.replace(/^~(?=[\\/]|$)/, h).replace(/\//g, '\\');
+        await dk.fs.mkdir(dirRaw, { recursive: true });
+        const name = '녹음 ' + stamp() + ' ' + songName() + '.wav', full = dir + '\\' + name;
+        const W = await (REC.wp || wrWarm()); await W.ready;
+        const p0 = performance.now(); let startAt = null;
+        W.onLine = l => { const m = /^S\t(\d+)\t(\d+)/.exec(l); if (!m) return; const v = (performance.now() - p0) / 1000 - (+m[1]) / 48000; if (startAt == null || v < startAt) startAt = v; REC.lvl = +m[2] / 32767; };
+        REC.wp = null; REC.wpDev = ''; REC.cp = W.cp; REC.ffName = name; REC.ffStart = () => startAt; REC.p0 = p0;
+        W.onExit = code => recFileDone(dk, dirRaw, name, startAt, code, '윈도 녹음기');
+        await W.cp.stdin.write('g ' + full + '\n');
+      }
+      /* 녹음 파일이 닫힌 뒤: 파일 확인 + 「녹음 시각 → 악보 자리」 표 저장 (ffmpeg·윈도 녹음기 같이 씀) */
+      async function recFileDone(dk, dirRaw, name, startAt, code, who) {
+        REC.cp = null; const off = startAt == null ? 0.3 : startAt;
+        let lat = 0.02; try { const c = (GPV_BOOST.contexts() || [])[0]; lat += ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0); } catch (e) { /* 무시 */ }
+        let ok = false; try { ok = await dk.fs.exists(dirRaw + '/' + name); } catch (e) { ok = false; }
+        if (!ok) { toast('녹음 파일이 만들어지지 않았어요 (' + who + ' 끝 코드 ' + code + ').', 6000); return; }
+        REC.last = name;
+        try { if (REC.tl && REC.tl.some(q => q[1] != null)) await LAST.putKey('recTl:' + name, { file: REC.tlFile, lat: lat - off, pts: REC.tl, micOnly: true, adj: recAdjDefault(), stem: recStemOf() }); } catch (e) { /* 무시 */ }
+        if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
       }
       async function arm() {
         if (REC.armed || REC.on) {
@@ -18809,7 +18879,7 @@ const GPV_BOOST = (() => {
             try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
             try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
             recStop(); }
-          REC.armed = false; recUI(); return; }
+          REC.armed = false; wrStop(); recUI(); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('이 브라우저는 녹음을 지원하지 않아요. 크롬·엣지 최신판에서 열어 주세요.', 5000); return; }
         const dk0 = await desk(); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
         const d = (dk0 && dk0.fs) ? null : await recDir(true); if (d === 'cancel') return;   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
@@ -18818,7 +18888,7 @@ const GPV_BOOST = (() => {
           if (inClaude()) { const dk = await desk(); let can = ''; try { can = dk && !dk.fs && dk.install ? await dk.install.state() : ''; } catch (x) { can = ''; }
             if (dk && dk.fs) {   // 데스크톱 앱: 마이크는 막혀도 ffmpeg 로 녹음
               if (!(await deskFs(true))) { toast('녹음하려면 이 앱의 「전체 권한」을 허락해 주세요.', 6000); return; }
-              const ff = await ffPrepare(dk); if (!ff) return; REC.ff = ff; REC.armed = true; recUI(); return; }
+              const ff = (await wrPrepare(dk)) || (await ffPrepare(dk)); if (!ff) return; REC.ff = ff; REC.armed = true; recUI(); if (ff.kind === 'win') wrWarm(); return; }
             const opts = []; if (can === 'available') opts.push({ label: '🖥 데스크톱 앱으로 설치하기 (Claude 데스크톱 앱에서 녹음이 돼요)', value: 'app', main: true }); else if (can === 'installed') opts.push({ label: '🖥 설치된 「수호의 프로그램 리스트」 앱을 열어 주세요 (거기서 녹음이 돼요)', value: 'x', main: true });
             opts.push({ label: '🌐 깃허브 버전 열기', value: 'gh' });
             const go = await viewAsk('여기(Claude 창 안)에서는 마이크가 막혀 있어 녹음할 수 없어요.\n이 프로그램을 데스크톱 앱으로 설치하면 그 창에서는 돼요.', opts);
@@ -18838,7 +18908,7 @@ const GPV_BOOST = (() => {
       }
       async function recStart() {
         if (REC.on || !REC.armed) return;
-        if (REC.ff) { try { await ffStart(); REC.on = true; REC.t0 = Date.now(); recUI();
+        if (REC.ff) { try { if (REC.ff.kind === 'win') await wrStart(); else await ffStart(); REC.on = true; REC.t0 = Date.now(); recUI();
             REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = REC.p0;
             clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0) / 1000, tk == null ? null : Math.round(tk)]); }, 100);
             let idle = 0; clearInterval(REC.watch);
@@ -18868,7 +18938,7 @@ const GPV_BOOST = (() => {
       }
       function recStop() {
         if (!REC.on) return; REC.on = false; clearInterval(REC.watch); clearInterval(REC.tlT); recUI();
-        if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
+        if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
         setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; setTimeout(() => { try { REC.ctx && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
       }
       async function recSave(type) {
@@ -19013,7 +19083,7 @@ const GPV_BOOST = (() => {
             r.querySelector('button').addEventListener('click', () => { const v = r.querySelector('input').value.trim(); if (v) { try { localStorage.setItem('gpv.recPath', v); } catch (e) { /* 무시 */ } } r.remove(); openList(); }); return r; })();
           row.querySelector('input').value = recPath(); row.querySelector('input').focus(); return; }
         REC.dir = null; try { await LAST.delKey('recDir'); } catch (e) { /* 무시 */ } await recDir(true); openList(); });
-      box.querySelector('.rl-mic').addEventListener('change', e => { if (/^ff:/.test(e.target.value)) { const n = e.target.value.slice(3); if (REC.ff) REC.ff.dev = n; try { localStorage.setItem('gpv.recFfDev', n); } catch (x) { /* 무시 */ } return; } try { localStorage.setItem('gpv.recMic', e.target.value); } catch (x) { /* 무시 */ } if (REC.mic) { try { REC.mic.getTracks().forEach(t => t.stop()); } catch (x) { /* 무시 */ } REC.mic = null; } });
+      box.querySelector('.rl-mic').addEventListener('change', e => { if (/^ff:/.test(e.target.value)) { const n = e.target.value.slice(3); if (REC.ff) REC.ff.dev = n; try { localStorage.setItem('gpv.recFfDev', n); } catch (x) { /* 무시 */ } if (REC.armed && !REC.on && REC.ff && REC.ff.kind === 'win') wrWarm(); return; } try { localStorage.setItem('gpv.recMic', e.target.value); } catch (x) { /* 무시 */ } if (REC.mic) { try { REC.mic.getTracks().forEach(t => t.stop()); } catch (x) { /* 무시 */ } REC.mic = null; } });
       box.querySelector('.rl-del').addEventListener('click', async () => {
         const yes = await viewAsk('녹음 ' + items.length + '개를 모두 지울까요?\n폴더에서도 지워지고 되돌릴 수 없어요.', [{ label: '🗑 모두 지우기', value: 'y', main: true }]); if (yes !== 'y') return;
         stopPlay(); for (const it of items) { try { await it.del(); } catch (e) { console.warn('녹음 지우기', it.name, e); } try { await LAST.delKey('recTl:' + it.name); } catch (e) { /* 무시 */ } } items = await recItems(); drawList(); });

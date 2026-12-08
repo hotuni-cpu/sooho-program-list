@@ -1,0 +1,173 @@
+// 수호의 프로그램 리스트 — 1번 뷰어의 윈도 녹음기 (2026-12-09 수호: 「ffmpeg 말고 직접 마이크」 → 「1」 윈도 녹음 기능)
+// Claude 데스크톱 앱 창은 마이크를 막아서(getUserMedia NotAllowedError), 윈도에 원래 있는 녹음 기능(winmm waveIn)을 직접 부른다.
+// 뷰어가 이 파일을 윈도의 C# 컴파일러(csc.exe, .NET Framework 4 — 윈도 10·11 에 들어 있음)로 soohorec<번호>.exe 로 만들어 실행한다.
+// C# 5 문법만 쓴다(csc 4.x).
+//
+//   soohorec list            → 줄마다 「D<tab>번호<tab>장치 이름」(이름은 윈도가 31글자로 자름)
+//   soohorec rec <번호>      → 장치를 열고 「READY」, 그다음 표준 입력 줄:
+//        g <wav 경로>   녹음 시작(48kHz·16비트·스테레오 wav)
+//        q              녹음 끝(파일을 닫고 「END<tab>프레임 수」)
+//        x              녹음하지 않고 끝
+//      녹음하는 동안 약 0.05초마다 「S<tab>지금까지 녹음된 프레임 수<tab>그동안의 가장 큰 소리(0~32767)」
+//      → 뷰어는 「받은 때 − 프레임 수/48000」 중 가장 작은 값으로 녹음이 시작된 때를 잰다.
+using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Runtime.InteropServices;
+
+public static class SoohoRec
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WAVEINCAPS
+    {
+        public ushort wMid; public ushort wPid; public uint vDriverVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szPname;
+        public uint dwFormats; public ushort wChannels; public ushort wReserved1;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct WAVEFORMATEX
+    {
+        public ushort wFormatTag; public ushort nChannels; public uint nSamplesPerSec; public uint nAvgBytesPerSec;
+        public ushort nBlockAlign; public ushort wBitsPerSample; public ushort cbSize;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct WAVEHDR
+    {
+        public IntPtr lpData; public uint dwBufferLength; public uint dwBytesRecorded; public IntPtr dwUser;
+        public uint dwFlags; public uint dwLoops; public IntPtr lpNext; public IntPtr reserved;
+    }
+
+    [DllImport("winmm.dll")] static extern int waveInGetNumDevs();
+    [DllImport("winmm.dll", CharSet = CharSet.Unicode, EntryPoint = "waveInGetDevCapsW")] static extern int waveInGetDevCaps(IntPtr id, ref WAVEINCAPS c, int size);
+    [DllImport("winmm.dll")] static extern int waveInOpen(out IntPtr h, int id, ref WAVEFORMATEX f, IntPtr cb, IntPtr inst, int flags);
+    [DllImport("winmm.dll")] static extern int waveInPrepareHeader(IntPtr h, IntPtr hdr, int size);
+    [DllImport("winmm.dll")] static extern int waveInUnprepareHeader(IntPtr h, IntPtr hdr, int size);
+    [DllImport("winmm.dll")] static extern int waveInAddBuffer(IntPtr h, IntPtr hdr, int size);
+    [DllImport("winmm.dll")] static extern int waveInStart(IntPtr h);
+    [DllImport("winmm.dll")] static extern int waveInReset(IntPtr h);
+    [DllImport("winmm.dll")] static extern int waveInClose(IntPtr h);
+
+    const int CALLBACK_EVENT = 0x50000, WHDR_DONE = 1;
+    static StreamWriter O;
+    static volatile string goPath = null;
+    static volatile bool quit = false, exitNow = false;
+
+    public static int Main(string[] a)
+    {
+        O = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
+        O.AutoFlush = true;
+        try { return Run(a); }
+        catch (Exception e) { O.WriteLine("E\t" + e.Message.Replace("\r", " ").Replace("\n", " ")); return 3; }
+    }
+
+    static void ReadIn()
+    {
+        try
+        {
+            StreamReader rd = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            string l;
+            while ((l = rd.ReadLine()) != null)
+            {
+                l = l.Trim();
+                if (l.StartsWith("g ")) goPath = l.Substring(2).Trim();
+                else if (l == "q") quit = true;
+                else if (l == "x") { exitNow = true; quit = true; }
+            }
+        }
+        catch (Exception) { }
+        quit = true; if (goPath == null) exitNow = true;   // 뷰어가 사라지면(입력이 끊기면) 녹음을 끝낸다
+    }
+
+    static int Run(string[] a)
+    {
+        if (a.Length > 0 && a[0] == "list")
+        {
+            int n = waveInGetNumDevs();
+            for (int i = 0; i < n; i++)
+            {
+                WAVEINCAPS c = new WAVEINCAPS();
+                if (waveInGetDevCaps(new IntPtr(i), ref c, Marshal.SizeOf(typeof(WAVEINCAPS))) == 0) O.WriteLine("D\t" + i + "\t" + c.szPname);
+            }
+            return 0;
+        }
+        int dev = a.Length > 1 ? int.Parse(a[1]) : -1;
+        const int rate = 48000, ch = 2;
+        WAVEFORMATEX f = new WAVEFORMATEX();
+        f.wFormatTag = 1; f.nChannels = ch; f.nSamplesPerSec = rate; f.wBitsPerSample = 16;
+        f.nBlockAlign = ch * 2; f.nAvgBytesPerSec = rate * ch * 2; f.cbSize = 0;
+        AutoResetEvent ev = new AutoResetEvent(false);
+        IntPtr h;
+        int r = waveInOpen(out h, dev, ref f, ev.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CALLBACK_EVENT);
+        if (r != 0) { O.WriteLine("E\topen " + r); return 2; }
+
+        // 10ms 조각 16개(0.16초) — 작게 잘라야 녹음 시각을 촘촘히 알 수 있다
+        int N = 16, frames = 480, bytes = frames * ch * 2, hs = Marshal.SizeOf(typeof(WAVEHDR));
+        int flagsOff = (int)Marshal.OffsetOf(typeof(WAVEHDR), "dwFlags"), recOff = (int)Marshal.OffsetOf(typeof(WAVEHDR), "dwBytesRecorded");
+        IntPtr[] hd = new IntPtr[N];
+        for (int i = 0; i < N; i++)
+        {
+            WAVEHDR w = new WAVEHDR();
+            w.lpData = Marshal.AllocHGlobal(bytes); w.dwBufferLength = (uint)bytes;
+            hd[i] = Marshal.AllocHGlobal(hs);
+            Marshal.StructureToPtr(w, hd[i], false);
+            waveInPrepareHeader(h, hd[i], hs);
+            waveInAddBuffer(h, hd[i], hs);
+        }
+        Thread t = new Thread(ReadIn); t.IsBackground = true; t.Start();
+        O.WriteLine("READY");
+        while (goPath == null && !exitNow) Thread.Sleep(1);
+
+        long total = 0;
+        if (!exitNow && goPath != null)
+        {
+            FileStream fs = new FileStream(goPath, FileMode.Create, FileAccess.Write);
+            fs.Write(new byte[44], 0, 44);
+            byte[] buf = new byte[bytes];
+            int idx = 0, peak = 0; long lastPrint = 0; bool stopping = false;
+            waveInStart(h);
+            while (true)
+            {
+                ev.WaitOne(20);
+                if (quit && !stopping) { stopping = true; waveInReset(h); Thread.Sleep(30); }
+                int got = 0;
+                while (got < N && (Marshal.ReadInt32(hd[idx], flagsOff) & WHDR_DONE) != 0)
+                {
+                    int n = Marshal.ReadInt32(hd[idx], recOff);
+                    if (n > 0)
+                    {
+                        Marshal.Copy(Marshal.ReadIntPtr(hd[idx]), buf, 0, n);
+                        fs.Write(buf, 0, n);
+                        for (int k = 0; k + 1 < n; k += 2)
+                        {
+                            int s = (short)(buf[k] | (buf[k + 1] << 8));
+                            if (s < 0) s = -s;
+                            if (s > peak) peak = s;
+                        }
+                        total += n / (ch * 2);
+                    }
+                    Marshal.WriteInt32(hd[idx], recOff, 0);
+                    if (!stopping) waveInAddBuffer(h, hd[idx], hs);
+                    else Marshal.WriteInt32(hd[idx], flagsOff, Marshal.ReadInt32(hd[idx], flagsOff) & ~WHDR_DONE);
+                    idx = (idx + 1) % N; got++;
+                }
+                if (!stopping && total - lastPrint >= 2400) { O.WriteLine("S\t" + total + "\t" + peak); lastPrint = total; peak = 0; }
+                if (stopping) break;
+            }
+            // wav 머리말(44바이트)
+            long dataLen = total * ch * 2;
+            fs.Seek(0, SeekOrigin.Begin);
+            BinaryWriter bw = new BinaryWriter(fs);
+            bw.Write(Encoding.ASCII.GetBytes("RIFF")); bw.Write((int)(36 + dataLen)); bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+            bw.Write(Encoding.ASCII.GetBytes("fmt ")); bw.Write(16); bw.Write((short)1); bw.Write((short)ch); bw.Write(rate);
+            bw.Write(rate * ch * 2); bw.Write((short)(ch * 2)); bw.Write((short)16);
+            bw.Write(Encoding.ASCII.GetBytes("data")); bw.Write((int)dataLen);
+            bw.Flush(); fs.Close();
+        }
+        else waveInReset(h);
+        for (int i = 0; i < N; i++) { waveInUnprepareHeader(h, hd[i], hs); }
+        waveInClose(h);
+        O.WriteLine("END\t" + total);
+        return 0;
+    }
+}

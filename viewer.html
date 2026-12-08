@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:37">
+  <meta name="sooho-upgrade" content="2026-12-09 07:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19096,11 +19096,16 @@ const GPV_BOOST = (() => {
           const snap = w => { try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; return { w, t: Date.now(), playing: !!S.playing, sound: S.sound, hasAudio: !!S.hasAudio, mixReady: !!S.mixReady, ready: !!ready(), silent: !!CLK.silent, level: GPV_BOOST.level, warpBusy: !!WARP.busy, warp: !!WARP.bytes, rmBack: REC.rmBack ? REC.rmBack.t : '', ps: S.api && S.api.playerState, mv: S.api && S.api.masterVolume, ae: ae ? { paused: ae.paused, vol: ae.volume, muted: ae.muted, ct: Math.round(ae.currentTime * 100) / 100, rs: ae.readyState } : null, rv: ($('rngVol') || {}).value, vol: S.vol }; } catch (e) { return { w, err: String(e) }; } };
           REC.dbg = REC.dbg || []; const rows = [snap('start')]; [500, 2500].forEach(ms => setTimeout(() => { rows.push(snap(ms)); if (ms === 2500) try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/last', JSON.parse(JSON.stringify({ file: S.fileName || '', rec: it.name, rows, dbg: (REC.dbg || []).slice(-30), raw: String(JSON.stringify(((tl && tl.pts) || []).slice(0, 6), (k, v) => typeof v === 'number' && !Number.isFinite(v) ? 'NaN' : v)), first, nP: P.length }))); REC.dbg = []; } catch (e) { /* 무시 */ } }, ms));
           try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
-          const t0 = performance.now(), D = []; REC.retried = false;
+          const t0 = performance.now(), D = []; REC.retried = false; REC.pbStarted = false; REC.pbPaused = false;
           /* 녹음을 악보 재생에 붙여 두기 (2026-12-09 수호: 「맞출 수는 있는데 자꾸 바뀌어」): 예전에는 0.12초 넘게 어긋날 때만 바로잡아서,
              틀 때마다 0~0.12초 사이 아무 데서나 멈춰 싱크가 매번 달랐다. 이제 0.1초마다 어긋남을 재고(최근 5번의 가운데값),
              0.25초 넘으면 그 자리로 옮기고, 그보다 작으면 재생 빠르기를 아주 조금(최대 ±4%) 바꿔 소리 끊김 없이 0.005초 안으로 끌어온다 */
           const loop = () => { if (REC.audio !== a) return; songVolApply();
+            /* 녹음 듣기 모드는 「녹음 재생(■ 멈추기)」 단추를 꺼야 끝난다 (2026-12-09 07:38 수호: 「두 번은 그 자리에서 재생·정지, 한 번은 자리 옮겨서 재생, 재생 아이콘을 꺼야 재생 모드 종료」)
+               — 악보가 한 번 돌기 시작한 뒤에 멈추면(두 번 누름·스페이스·재생 단추) 녹음도 그 자리에서 멈춰 기다리고, 악보가 다시 돌면 녹음도 이어서 */
+            if (S.playing) REC.pbStarted = true;
+            if (!S.playing && REC.pbStarted) { if (!a.paused) { try { a.pause(); } catch (e) { /* 무시 */ } } REC.pbPaused = true; setTimeout(loop, 100); return; }
+            if (S.playing && REC.pbPaused) { REC.pbPaused = false; REC.forceSync = true; REC.tSeek = performance.now(); try { a.play().catch(() => {}); } catch (e) { /* 무시 */ } }
             if (!S.playing) { const el2 = performance.now() - t0; if (el2 > 900 && !REC.retried) { REC.retried = true; scoreGo(); } else if (el2 > 3500) { const why = ((REC.dbg || []).filter(x => x.k === 'seek-err' || x.k === 'ae.play-err').pop() || {}).e || ''; stopPlay(); toast('악보(음원) 재생이 시작되지 않아 녹음도 멈췄어요.' + (why ? ' (' + why.slice(0, 80) + ')' : ''), 6000); return; } }
             else { let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
               /* 막 틀었을 때(0.8초 안)는 플레이어가 아직 예전 자리를 알려 줄 수 있다 — 그 자리로 계산하면 「녹음 끝을 넘었다」로 보고 바로 멈췄다
@@ -19186,6 +19191,8 @@ const GPV_BOOST = (() => {
       /* 녹음을 듣는 중에 마디를 누르면 녹음 파일의 그 마디부터 (2026-12-09 07:33 수호: 「녹음 파일 듣는 중에 마디를 클릭하면 녹음 파일의 그 마디 재생하기」)
          카운트 없이 악보를 그 마디로 옮기고, 녹음도 녹음할 때 적은 시각표로 그 마디 자리로. 녹음하지 않은 마디(앞·뒤)면 알림 */
       S.recBarJump = bar => {
+        /* 녹음 중에 한 번 누름 = 그 마디로 옮겨 이어서 녹음(같은 파일, 카운트 없이 — 카운트를 누르면 새 파일). 잠깐 멈춤이었으면 다시 녹음 */
+        if (REC.on && S.score && S.score.masterBars[bar]) { if (REC.paused) recPauseToggle(); try { seekTick(S.score.masterBars[bar].start, true); } catch (e) { /* 무시 */ } return true; }
         if (!REC.audio || !REC.withScore || !REC.curP || REC.curA !== REC.audio || !S.score) return false;
         const mb = S.score.masterBars[bar]; if (!mb) return false;
         const P = REC.curP, tick = mb.start, w0 = recTimeOfTick(P, tick), last = P.filter(q => q[1] != null).pop();
@@ -19197,7 +19204,12 @@ const GPV_BOOST = (() => {
         try { if (a.paused) a.play().catch(() => {}); } catch (e) { /* 무시 */ }
         return true;
       };
-      S.recPause = () => recPauseToggle();   // 악보를 두 번 누르면(setupDoubleTap) 녹음 중이면 잠깐 멈춤·다시
+      S.recPause = () => {
+        if (REC.on) return recPauseToggle();
+        if (REC.audio && REC.withScore) {   // 녹음 듣는 중: 두 번 누름 = 그 자리에서 멈춤·다시(듣기 모드는 그대로)
+          try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } else { REC.tSeek = performance.now(); seekTick(S.lastTick || 0, true); } } catch (e) { /* 무시 */ }
+          return true; }
+        return false; };   // 악보를 두 번 누르면(setupDoubleTap) 녹음 중이면 잠깐 멈춤·다시
       S.recHook = () => {
         if (!REC.armed) return;
         if (!REC.on) { recStart(); return; }

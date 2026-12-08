@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:30">
+  <meta name="sooho-upgrade" content="2026-12-09 07:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9744,6 +9744,7 @@ const GPV_BOOST = (() => {
     return entry.end - 1;
   }
   function tapBar(bar, clientX, tapT) {
+    try { if (S.recBarJump && S.recBarJump(bar)) return; } catch (e) { /* 무시 */ }   // 녹음을 듣는 중이면 녹음도 그 마디로 (2026-12-09 수호)
     if (ENS.on) { const es = entries(), j = Core.pickOccurrence(es, bar, S.lastTick); if (j >= 0) ensLead(es[j].start); return; }   // 합주 모드: 누른 마디부터 같이
     if (S.ciMode && S.mode !== 'doc' && !NE.on) { S.sync = null; if (S.loop && (bar < S.loop.a || bar > S.loop.b)) clearLoop(); countGo(bar); return; }   // ⏱ 카운트 재생 중: 누른 마디에서 세고 시작
     // 빠르기 추측은 쓰지 않는다 (빠르기는 손으로만). 누른 마디부터 재생.
@@ -19043,7 +19044,7 @@ const GPV_BOOST = (() => {
         if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
-        REC.cur = ''; REC.tlCur = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
+        REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       const recTimeOfTick = (P, tk) => { let i = -1; for (let k = 0; k < P.length; k++) if (P[k][1] != null && P[k][1] <= tk) i = k; if (i < 0) return null; const q = P[i], n = P[i + 1]; if (n && n[1] != null && n[1] > q[1]) return q[0] + (n[0] - q[0]) * Math.min(1, (tk - q[1]) / (n[1] - q[1])); return q[0] + (tk - q[1]) / Math.max(1, (S.score ? 960 * (S.score.tempo || 120) / 60 * spd() : 1920)); };
       /* 녹음 시각표 다듬기 (2026-12-09 06:46 수호: 「1마디부터 녹음했는데 재생이 18마디부터」 — 기록: 카운트가 끝나고 재생이 막 시작된 순간의 첫 자리가
@@ -19074,7 +19075,7 @@ const GPV_BOOST = (() => {
         const P = tl && Array.isArray(tl.pts) ? recClean(tl.pts) : null, first = P ? P.find(q => q[1] != null) : null;
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
-          const lat = tl.lat || 0; REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();
+          const lat = tl.lat || 0; REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();
           /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
              플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
           const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
@@ -19182,6 +19183,20 @@ const GPV_BOOST = (() => {
       window.__gpvRec = { start: () => recStart(), stop: () => recStop(), arm: () => arm(), state: () => ({ armed: REC.armed, on: REC.on, last: REC.last || '' }), items: () => recItems(), setTl: (n, v) => LAST.putKey('recTl:' + n, v), setArmed: v => { REC.armed = !!v; recUI(); } };   // 시험용
       /* 녹음 중에 카운트를 누르면: 지금 녹음을 끝내 파일로 남기고, 새 파일로 다시 녹음 (2026-12-09 06:58 수호: 「녹음 중에 카운트를 누르면 녹음 끝내고 다른 파일을 녹음하도록 하자」)
          카운트(한 마디)를 세는 동안 앞 파일을 닫고 새 녹음을 시작한다 */
+      /* 녹음을 듣는 중에 마디를 누르면 녹음 파일의 그 마디부터 (2026-12-09 07:33 수호: 「녹음 파일 듣는 중에 마디를 클릭하면 녹음 파일의 그 마디 재생하기」)
+         카운트 없이 악보를 그 마디로 옮기고, 녹음도 녹음할 때 적은 시각표로 그 마디 자리로. 녹음하지 않은 마디(앞·뒤)면 알림 */
+      S.recBarJump = bar => {
+        if (!REC.audio || !REC.withScore || !REC.curP || REC.curA !== REC.audio || !S.score) return false;
+        const mb = S.score.masterBars[bar]; if (!mb) return false;
+        const P = REC.curP, tick = mb.start, w0 = recTimeOfTick(P, tick), last = P.filter(q => q[1] != null).pop();
+        if (w0 == null || (last && tick > last[1] + 960)) { toast((bar + 1) + '마디는 이 녹음에 없어요.', 2500); return true; }
+        const tl = REC.tlCur || {}, w = Math.max(0, w0 + (tl.lat || 0) + (tl.adj || 0)), a = REC.audio;
+        REC.forceSync = true; REC.tSeek = performance.now();
+        try { a.currentTime = w; } catch (e) { /* 무시 */ }
+        try { seekTick(tick, true); } catch (e) { /* 무시 */ }
+        try { if (a.paused) a.play().catch(() => {}); } catch (e) { /* 무시 */ }
+        return true;
+      };
       S.recPause = () => recPauseToggle();   // 악보를 두 번 누르면(setupDoubleTap) 녹음 중이면 잠깐 멈춤·다시
       S.recHook = () => {
         if (!REC.armed) return;

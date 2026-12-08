@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 08:06">
+  <meta name="sooho-upgrade" content="2026-12-09 08:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19105,7 +19105,7 @@ const GPV_BOOST = (() => {
         let tl = null; try { tl = await LAST.getKey('recTl:' + it.name); } catch (e) { tl = null; }
         /* 방금 끝낸 녹음은 파일이 닫힐 때까지 기다렸다가 연다 (2026-12-09: 멈추자마자 틀면 아직 쓰는 중인 파일이라 「no supported source」) */
         if (REC.cp && it.name === REC.ffName) { busy('녹음 파일을 마무리하는 중…'); for (let i = 0; i < 80 && REC.cp; i++) await new Promise(r => setTimeout(r, 100)); busy(''); }
-        const b = await it.get(), a = new Audio(URL.createObjectURL(b)); REC.audio = a; REC.cur = it.name; a.volume = REC_GAIN * recVol();
+        const b = await it.get(), a = new Audio(URL.createObjectURL(b)); REC.audio = a; REC.cur = it.name; a.volume = REC_GAIN * recVol(); try { a.preservesPitch = false; } catch (e) { /* 무시 */ }
         a.onended = () => stopPlay(); pb.classList.add('rec-playing'); pb.setAttribute('aria-pressed', 'true'); pb.querySelector('.btn-text').textContent = '■ 멈추기'; drawList();
         /* 녹음할 때 적은 「녹음 시각 → 악보 자리」 표에서 숫자가 아닌 자리를 걸러 낸다 (2026-12-09 06:22 기록: 첫 자리가 NaN 이라
            악보를 그 자리로 옮기다 「currentTime non-finite」 오류 → 악보 재생이 시작되지 않아 음원이 안 났다). 예전 녹음에도 섞여 있을 수 있다 */
@@ -19152,8 +19152,10 @@ const GPV_BOOST = (() => {
                 D.push(a.currentTime - w); if (D.length > 5) D.shift();
                 const md = D.slice().sort((x, y) => x - y)[D.length >> 1];
                 if (Math.abs(D[D.length - 1]) > 0.25) { try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } D.length = 0; }
-                else if (D.length >= 3 && Math.abs(md) > 0.005) { try { a.playbackRate = 1 - Math.max(-0.04, Math.min(0.04, md * 1.5)); } catch (e) { /* 무시 */ } }
-                else if (a.playbackRate !== 1) { try { a.playbackRate = 1; } catch (e) { /* 무시 */ } } } }
+                /* 빠르기로 끌어오기는 드물게·부드럽게 (2026-12-09 08:09 수호: 「싱크는 맞는데 뻑뻑 하는 잡음」 — 녹음 파일은 깨끗했다(튐·끊김·넘침 0). 0.1초마다 재생 빠르기를
+                   1 ↔ 0.99 로 자주 바꾸며 음높이 유지(늘이기) 처리가 소리를 긁었다) → 음높이 유지는 끄고(잠깐 2% 음높이가 바뀌는 대신 깨끗함), 25ms 넘게 어긋날 때만 시작해 5ms 안이면 멈춤 */
+                else if (a.playbackRate === 1) { if (D.length >= 5 && Math.abs(md) > 0.025) { try { a.preservesPitch = false; a.playbackRate = md > 0 ? 0.98 : 1.02; } catch (e) { /* 무시 */ } } }
+                else if ((a.playbackRate < 1 && md <= 0.003) || (a.playbackRate > 1 && md >= -0.003)) { try { a.playbackRate = 1; } catch (e) { /* 무시 */ } D.length = 0; } } }   // 따라잡았으면(0 을 지나면) 바로 1 로
             setTimeout(loop, 100); };
           setTimeout(loop, 300); return;
         }

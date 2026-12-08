@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:10">
+  <meta name="sooho-upgrade" content="2026-12-09 06:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18995,7 +18995,7 @@ const GPV_BOOST = (() => {
         /* 바꿔 끼우기가 다 끝날 때까지 기다린다 (2026-12-09 06:09 수호: 「또 음원 볼륨 안 나온다」 — 기록(stemLog)을 보니 「악보대로」 곡은 악기를 빼면
            악보·소리를 통째로 다시 읽고(warp-old) 「음원+악기」 소리도 새로 합치는데, 그게 끝나기 전에 틀어서 음원이 안 났다).
            새 소리가 들어오고(origAudio 바뀜) + 플레이어 준비 + 합친 소리 준비까지, 최대 30초 */
-        const t0 = performance.now(), okNow = () => ready() && (S.sound !== 'mix' || S.mixReady);
+        const t0 = performance.now(); await new Promise(r => setTimeout(r, 300)); const okNow = () => !WARP.busy && ready() && (S.sound !== 'mix' || S.mixReady);   /* WARP.busy: 「악보대로」 음원을 뒤에서 늘이고 줄이는 중 — 끝나면 또 통째로 다시 읽으므로(auxWarpBuild) 그것까지 기다린다 */
         while (performance.now() - t0 < 30000) { const swapped = S.origAudio !== before; if ((swapped || performance.now() - t0 > 12000) && okNow()) break; await new Promise(r => setTimeout(r, 100)); }
         busy(''); await new Promise(r => setTimeout(r, 400)); }
       function recStemBack() { const b = REC.rmBack; REC.rmBack = null; const E = STEM(); if (!b || !E || !AUX.stem || !AUX.mix) return;
@@ -19027,6 +19027,9 @@ const GPV_BOOST = (() => {
             if (REC.audio !== a) return; try { seekTick(first[1], true); } catch (e) { /* 무시 */ } };
           await recStemOff(tl.stem || recStemOf()); if (REC.audio !== a) return;
           await scoreGo(); if (REC.audio !== a) return;
+          /* 진단 기록 (2026-12-09: 「음원이 안 나와」) — 틀고 0.5초·2.5초 뒤 소리 길 상태를 db recLog/last 에 */
+          const snap = w => { try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; return { w, t: Date.now(), playing: !!S.playing, sound: S.sound, hasAudio: !!S.hasAudio, mixReady: !!S.mixReady, ready: !!ready(), silent: !!CLK.silent, level: GPV_BOOST.level, warpBusy: !!WARP.busy, warp: !!WARP.bytes, rmBack: REC.rmBack ? REC.rmBack.t : '', ps: S.api && S.api.playerState, mv: S.api && S.api.masterVolume, ae: ae ? { paused: ae.paused, vol: ae.volume, muted: ae.muted, ct: Math.round(ae.currentTime * 100) / 100, rs: ae.readyState } : null, rv: ($('rngVol') || {}).value, vol: S.vol }; } catch (e) { return { w, err: String(e) }; } };
+          const rows = [snap('start')]; [500, 2500].forEach(ms => setTimeout(() => { rows.push(snap(ms)); if (ms === 2500) try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/last', JSON.parse(JSON.stringify({ file: S.fileName || '', rec: it.name, rows }))); } catch (e) { /* 무시 */ } }, ms));
           try { a.currentTime = Math.max(0, first[0] + lat + (tl.adj || 0)); await a.play(); } catch (e) { stopPlay(); toast('녹음을 틀지 못했어요: ' + ((e && e.message) || e), 5000); return; }
           const t0 = performance.now(), D = []; REC.retried = false;
           /* 녹음을 악보 재생에 붙여 두기 (2026-12-09 수호: 「맞출 수는 있는데 자꾸 바뀌어」): 예전에는 0.12초 넘게 어긋날 때만 바로잡아서,

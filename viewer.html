@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-09 03:24">
+  <meta name="sooho-upgrade" content="2026-12-09 03:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12749,12 +12749,7 @@ const GPV_BOOST = (() => {
     const dirtyNow = !!S.fileName && (SHA.dirty === S.fileName || !!shDirtyAll()[songKey(S.fileName)]);
     if (SHA.busy || !S.score || S.mode === 'doc' || S.isSample || !SOUND_HOST || !(force || dirtyNow)) return;
     const gpName = shGpName(), key = songKey(gpName);
-    if (!soundKey(false)) {   // 올리기 암호가 이 기기에 없으면 못 올림 — 공유에 있는 곡이면 실패로 알림(조용히 건너뛰어 모르고 지나갔음)
-      let shared = !!shMineAll()[key];
-      if (!shared) try { const d = await (await fetch(SOUND_HOST + '/list', { cache: 'no-cache' })).json(); shared = ((d && d.items) || []).some(it => it.kind !== 'folder' && it.gpName && songKey(it.gpName) === key); } catch (e) { /* 무시 */ }
-      if (shared && !SHA.keyWarned) { SHA.keyWarned = true; toast('⚠ 공유 악보는 바꾸지 못했어요 — 이 기기에 올리기 암호가 없어요. 📂 공유악보에서 이 곡을 한 번 올리면(같은 파일명이면 수정) 암호를 묻고 그다음부터는 저절로 바뀌어요', 8000); }
-      return;
-    }
+    /* 올리기 암호 검사는 뺐다 — 공유 서버는 이제 암호 없이 올린다(서버 머리말 「PUT /s/<이름> 암호 없음」, UPLOAD_KEY 안 씀). 그 검사 때문에 자동 수정이 「암호가 없어요」로 늘 막혔다 (2026-12-09 수호 화면) */
     SHA.busy = true;
     try {
       let rec = shMineAll()[key];

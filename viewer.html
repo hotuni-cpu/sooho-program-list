@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 23:43">
+  <meta name="sooho-upgrade" content="2026-12-08 23:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -377,7 +377,8 @@ button { cursor: pointer; }
 .gd-ic { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font: 700 10px var(--font-num); color: #fff; }
 .gd-ic.folder { background: #8a8f88; } .gd-ic.pdf { background: #c62828; } .gd-ic.gp { background: #1c1f1d; }
 .gd-ic.img { background: #2e7d32; } .gd-ic.xml { background: #6a1b9a; }
-.gd-ic.shared { box-shadow: 0 0 0 3px #f5c400; }   /* 공유 악보에서 받은 파일 (2026-12-08 수호: 「공유 악보에서 받은 파일은 아이콘에 노란색 테두리」) */
+.gd-ic.shared { box-shadow: 0 0 0 3px #f5c400; }
+#btnCountGo.ci-on { background: #ffd54a; border-color: #e0a800; color: #3a2a00; box-shadow: 0 0 0 2px rgba(245,196,0,.45), 0 0 10px rgba(245,196,0,.6); }   /* 카운트 모드 불 */   /* 공유 악보에서 받은 파일 (2026-12-08 수호: 「공유 악보에서 받은 파일은 아이콘에 노란색 테두리」) */
 .gd-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gd-meta { font-size: 12px; color: var(--ink-2); }
 .gd-crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 13px; color: var(--ink-2); }
@@ -1157,7 +1158,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span aria-hidden="true">🥁</span><span class="btn-text" id="ensText">합주</span>
       </button>
       <!-- 카운트 (2026-12-08 수호: 「합주 오른쪽에 카운트 버튼 — 누르면 눌러진 채로 있는 게 아니라 그 자리에서 카운트하면서 시작, 잠금 단추가 아니라 카운트 시작」) -->
-      <button class="btn score-only" id="btnCountGo" type="button" title="카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)">
+      <button class="btn score-only" id="btnCountGo" type="button" aria-pressed="false" title="카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)">
         <span aria-hidden="true">⏱</span><span class="btn-text">카운트</span>
       </button>
       <!-- 함께 보기 (2026-12-08 수호: 「합주모드일 때 한 명이 공유 파일 중 곡을 고르고 함께 보기를 누르면 다 같이 같은 악보」) — 합주를 켜면 보임 -->
@@ -8335,7 +8336,6 @@ const GPV_BOOST = (() => {
     // 열었던 악보는 내 악보함에 자동으로 (악보함에서 연 것·다시 켤 때 연 것은 빼고)
     const shInfo = S.shNext && files[0] && S.shNext.name === files[0].name ? { id: S.shNext.id, at: S.shNext.at } : null; S.shNext = null;   // 공유 악보에서 받은 것
     if (!restoring && !fromLib) { if (S.libAdd) S.libAdd(files, shInfo); else { S.libPending = files; S.libPendingSh = shInfo; } }
-    S.ciMode = false;   // 다른 악보: 카운트 재생 풀림
     if (!restoring) {
       S.restoreTick = null; S.restoringDoc = false;
       try { localStorage.removeItem('gpv.lastPos'); } catch (e) { /* ignore */ }
@@ -9568,9 +9568,27 @@ const GPV_BOOST = (() => {
   /* 카운트로 시작한 재생은 「카운트 재생」으로 기억: 그 뒤로 어느 마디를 눌러도(멈췄다가 눌러도) 그 마디에서 한 마디 세고 시작
      (2026-12-08 23:29 수호: 「카운터 버튼으로 시작한 재생은 어느 마디를 클릭해도 카운트인으로 시작한다, 중간에 멈췄다가 클릭해도 마찬가지」)
      재생 단추·스페이스로 새로 시작하거나 다른 악보를 열면 풀린다 */
+  /* 카운트 모드 (2026-12-08 23:45 수호: 「카운트 모드는 카운트 모드 불이 들어오고 두 번을 눌러야 해제할 수 있다, 한 번 누르면 해제가 아니라 처음부터 시작이다」)
+     켜져 있으면 단추에 불(노랑)이 들어오고, 재생 단추·스페이스·마디 누르기·백스페이스·숫자 다시 시작이 모두 한 마디 세고 시작한다.
+     켜진 채 한 번 누르면 처음부터 세고 시작, 빠르게 두 번 누르면 꺼짐(세기·재생도 멈춤). 다른 악보를 열어도 그대로 */
+  function ciSet(on) {
+    S.ciMode = !!on;
+    const b = document.getElementById('btnCountGo'); if (b) { b.setAttribute('aria-pressed', String(!!on)); b.classList.toggle('ci-on', !!on); b.title = on ? '카운트 모드 켜짐: 한 번 누르면 처음부터 세고 시작, 빠르게 두 번 누르면 꺼져요' : '카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)'; }
+  }
+  let ciClickT = 0;
+  function countClick() {
+    if (!S.ciMode) { ciSet(true); countGo(null); return; }
+    if (ciClickT) {   // 두 번째 누름(0.45초 안): 끄기
+      clearTimeout(ciClickT); ciClickT = 0; ciSet(false);
+      if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
+      if (S.playing) { if (CLK.silent) silentStop(); else { try { S.api.pause(); } catch (e) { /* 무시 */ } } }
+      return;
+    }
+    ciClickT = setTimeout(() => { ciClickT = 0; if (S.ciMode) countGo(null); }, 450);
+  }
   function countGo(barIndex) {
     if (!S.score || S.mode === 'doc') return;
-    S.ciMode = true;
+    if (!S.ciMode) ciSet(true);
     try { ciMuteAll(); } catch (e) { /* 무시 */ }   // 음원 베이스·악기 소리 끄고 시작
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
     const was = S.playing;
@@ -9600,10 +9618,11 @@ const GPV_BOOST = (() => {
     if (MET.counting) metCancelCount();
     S.pauseAt = 0; cancelReturnToStart(); seekTick(tick, true); S.playStart = tick;
   }
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); countGo(null); } });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (b) { e.preventDefault(); countClick(); } });
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
-    if (!S.playing) { resumeBarStart(); if (!S.ciKeep) S.ciMode = false; if (!MET.counting) S.playStart = S.lastTick || 0; }   // 재생 단추로 새로 시작하면 카운트 재생은 풀림
+    if (!S.playing) { resumeBarStart(); if (!MET.counting) S.playStart = S.lastTick || 0; }
+    if (S.ciMode && !S.ciKeep && !S.playing && !MET.counting && !NE.on && !ENS.on && S.score) { const es = entries(); if (es.length) { countGo(es[Core.findEntry(es, S.lastTick || 0)].index); return; } }   // 카운트 모드: 재생 단추도 세고 시작
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
     if (ENS.on && !NE.on) {   // 합주 모드: 재생 = 지금 자리부터 스틱 4번 치고 같이 시작, 세는 중·재생 중이면 멈춤

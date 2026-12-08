@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 07:20">
+  <meta name="sooho-upgrade" content="2026-12-09 07:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18987,8 +18987,13 @@ const GPV_BOOST = (() => {
           requestAnimationFrame(step); };
         requestAnimationFrame(step);
       }
-      const vols = (() => { try { return JSON.parse(localStorage.getItem('gpv.recVol') || '{}') || {}; } catch (e) { return {}; } })();
-      const recVol = () => Math.max(0, Math.min(1, vols.rec == null ? 1 : vols.rec));
+      /* 녹음 들을 때의 볼륨 둘 다 퍼센트(소리 크기 그대로의 비율) (2026-12-09 07:22 수호: 「음원 볼륨·연주 볼륨 둘 다 퍼센트로 바꿔 주고 둘 다 볼륨 줄여 줘」)
+         음원 볼륨은 이제 전체 소리 단계(1~10)와 따로 — 녹음을 들을 때만 음원 크기를 이 비율로. 처음 값은 둘 다 50% (예전 저장 gpv.recVol 은 안 씀) */
+      const vols = (() => { try { return JSON.parse(localStorage.getItem('gpv.recVol2') || '{}') || {}; } catch (e) { return {}; } })();
+      const recVol = () => Math.max(0, Math.min(1, vols.rec == null ? 0.5 : vols.rec));
+      const songVol = () => Math.max(0, Math.min(1, vols.song == null ? 0.5 : vols.song));
+      const volSave = () => { try { localStorage.setItem('gpv.recVol2', JSON.stringify(vols)); } catch (e) { /* 무시 */ } };
+      const songVolApply = () => { if (!REC.withScore || !S.api) return; try { const v = S.sound === 'midi' ? songVol() * S.vol.synth * (GPV_BOOST.attached() ? 3 : 6) : Math.min(1, songVol() * (S.sound === 'audio' ? S.vol.audio : 1)); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
       /* 싱크 맞추기 (2026-12-09 수호: 「씽크만 맞추면 되겠다」): 녹음을 음원보다 당기거나 늦춘다. 녹음마다 기억(recTl:<이름>.adj)하고, 마지막에 맞춘 값을 새 녹음의 처음 값(gpv.recAdj)으로 */
       const recAdjDefault = () => { try { return +(localStorage.getItem('gpv.recAdj') || 0) || 0; } catch (e) { return 0; } };
       function syncShow() { const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = (REC.tlCur.adj > 0 ? '+' : '') + Math.round((REC.tlCur.adj || 0) * 1000) + 'ms'; }
@@ -19015,7 +19020,7 @@ const GPV_BOOST = (() => {
         AUX.mix.m[b.t] = b.m; AUX.mix.s = b.s; E.setMix(AUX.stem.key, AUX.mix); try { stemPanel(); bassMuteSync(); } catch (e) { /* 무시 */ } stemRemix(0); }
       function stopPlay(keepStem) {   /* keepStem: 다른 녹음을 바로 이어 틀 때 — 뺀 악기를 되돌렸다 다시 빼지 않게 */
         if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
-        if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } }
+        if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
         REC.cur = ''; REC.tlCur = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
@@ -19064,7 +19069,7 @@ const GPV_BOOST = (() => {
             try { seekTick(first[1], true); } catch (e) { D2.push({ k: 'seek-err', e: String(e) }); }
             D2.push({ k: 'after', t: Date.now(), ps: S.api && S.api.playerState, playing: !!S.playing }); };
           await recStemOff(tl.stem || recStemOf()); if (REC.audio !== a) return;
-          await scoreGo(); if (REC.audio !== a) return;
+          await scoreGo(); if (REC.audio !== a) return; songVolApply();
           /* 진단 기록 (2026-12-09: 「음원이 안 나와」) — 틀고 0.5초·2.5초 뒤 소리 길 상태를 db recLog/last 에 */
           const snap = w => { try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; return { w, t: Date.now(), playing: !!S.playing, sound: S.sound, hasAudio: !!S.hasAudio, mixReady: !!S.mixReady, ready: !!ready(), silent: !!CLK.silent, level: GPV_BOOST.level, warpBusy: !!WARP.busy, warp: !!WARP.bytes, rmBack: REC.rmBack ? REC.rmBack.t : '', ps: S.api && S.api.playerState, mv: S.api && S.api.masterVolume, ae: ae ? { paused: ae.paused, vol: ae.volume, muted: ae.muted, ct: Math.round(ae.currentTime * 100) / 100, rs: ae.readyState } : null, rv: ($('rngVol') || {}).value, vol: S.vol }; } catch (e) { return { w, err: String(e) }; } };
           REC.dbg = REC.dbg || []; const rows = [snap('start')]; [500, 2500].forEach(ms => setTimeout(() => { rows.push(snap(ms)); if (ms === 2500) try { window.AIHelp && AIHelp.docSet && AIHelp.docSet('recLog/last', JSON.parse(JSON.stringify({ file: S.fileName || '', rec: it.name, rows, dbg: (REC.dbg || []).slice(-30), raw: String(JSON.stringify(((tl && tl.pts) || []).slice(0, 6), (k, v) => typeof v === 'number' && !Number.isFinite(v) ? 'NaN' : v)), first, nP: P.length }))); REC.dbg = []; } catch (e) { /* 무시 */ } }, ms));
@@ -19073,7 +19078,7 @@ const GPV_BOOST = (() => {
           /* 녹음을 악보 재생에 붙여 두기 (2026-12-09 수호: 「맞출 수는 있는데 자꾸 바뀌어」): 예전에는 0.12초 넘게 어긋날 때만 바로잡아서,
              틀 때마다 0~0.12초 사이 아무 데서나 멈춰 싱크가 매번 달랐다. 이제 0.1초마다 어긋남을 재고(최근 5번의 가운데값),
              0.25초 넘으면 그 자리로 옮기고, 그보다 작으면 재생 빠르기를 아주 조금(최대 ±4%) 바꿔 소리 끊김 없이 0.005초 안으로 끌어온다 */
-          const loop = () => { if (REC.audio !== a) return;
+          const loop = () => { if (REC.audio !== a) return; songVolApply();
             if (!S.playing) { const el2 = performance.now() - t0; if (el2 > 900 && !REC.retried) { REC.retried = true; scoreGo(); } else if (el2 > 3500) { const why = ((REC.dbg || []).filter(x => x.k === 'seek-err' || x.k === 'ae.play-err').pop() || {}).e || ''; stopPlay(); toast('악보(음원) 재생이 시작되지 않아 녹음도 멈췄어요.' + (why ? ' (' + why.slice(0, 80) + ')' : ''), 6000); return; } }
             else { let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
               /* 막 틀었을 때(0.8초 안)는 플레이어가 아직 예전 자리를 알려 줄 수 있다 — 그 자리로 계산하면 「녹음 끝을 넘었다」로 보고 바로 멈췄다
@@ -19096,7 +19101,7 @@ const GPV_BOOST = (() => {
       box.innerHTML = '<div class="rl-h">🎙 녹음 목록<span style="flex:1"></span><button type="button" class="btn rl-x" style="min-height:36px;background:#d32f2f;color:#fff;border-color:transparent">✕ 닫기</button></div>' +
         '<div class="rl-row">폴더: <b class="rl-dir">(아직 안 고름)</b><button type="button" class="btn rl-pick" style="min-height:34px">📁 폴더 바꾸기</button></div>' +
         '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="1" max="10" step="1" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="100" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="100" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row rl-sync" hidden style="flex-wrap:nowrap">싱크 <button type="button" class="btn rl-sm" style="min-height:36px" title="녹음이 음원보다 늦게 들리면">◀ 녹음 당기기</button><b style="min-width:4em;text-align:center">0ms</b><button type="button" class="btn rl-sp" style="min-height:36px" title="녹음이 음원보다 빨리 들리면">녹음 늦추기 ▶</button></div>' +
         '<div class="rl-items"></div><button type="button" class="btn rl-del">🗑 모두 삭제</button>';
@@ -19116,9 +19121,9 @@ const GPV_BOOST = (() => {
       box.querySelector('.rl-x').addEventListener('click', () => { box.hidden = true; });
       box.querySelector('.rl-sm').addEventListener('click', () => syncNudge(0.005)); box.querySelector('.rl-sp').addEventListener('click', () => syncNudge(-0.005));   // 5ms 씩 (2026-12-09 수호: 「씽크를 5씩 해 줘」)   // 당기기 = 녹음 자리를 앞으로(더 뒤 부분을 지금 틂)
       /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
-      const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { const rv = $('rngVol'); vp.value = rv ? Math.max(1, +rv.value || 10) : 10; box.querySelector('.rl-vpv').textContent = vp.value; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; };
-      vp.addEventListener('input', () => { const rv = $('rngVol'); if (rv) { rv.value = vp.value; rv.dispatchEvent(new Event('input', { bubbles: true })); rv.dispatchEvent(new Event('change', { bubbles: true })); } box.querySelector('.rl-vpv').textContent = vp.value; });
-      vr.addEventListener('input', () => { vols.rec = +vr.value / 100; try { localStorage.setItem('gpv.recVol', JSON.stringify(vols)); } catch (e) { /* 무시 */ } if (REC.audio) REC.audio.volume = recVol(); box.querySelector('.rl-vrv').textContent = vr.value + '%'; });
+      const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; };
+      vp.addEventListener('input', () => { vols.song = +vp.value / 100; volSave(); songVolApply(); box.querySelector('.rl-vpv').textContent = vp.value + '%'; });
+      vr.addEventListener('input', () => { vols.rec = +vr.value / 100; volSave(); if (REC.audio) REC.audio.volume = recVol(); box.querySelector('.rl-vrv').textContent = vr.value + '%'; });
       box.querySelector('.rl-pick').addEventListener('click', async () => {
         const dkP = await deskFs(true);
         if (dkP) { /* 데스크톱 앱: 윈도 폴더 고르기 창(PowerShell)으로 고른다 (2026-12-09 수호: 「폴더를 지정하게 해 줘」) — 안 되면 경로를 글로 */

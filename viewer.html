@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 10:07">
+  <meta name="sooho-upgrade" content="2026-12-08 10:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12399,15 +12399,25 @@ const GPV_BOOST = (() => {
     async del(id) { await LAST.delKey('box:' + id); await LAST.putKey('box:index', (await BOX.list()).filter(x => x.id !== id)); },
     async hasAudio(key) { if (!key) return false; try { const h = await LAST.getKey(key); return !!(h && h.blob); } catch (e) { return false; } }
   };
+  // 보관함 것이 서버보다 옛 판이면 뒤에서 받아 바꿔 둠 (지금 연 화면은 그대로)
+  function boxRefresh(it, rec) {
+    if (navigator.onLine === false) return;
+    setTimeout(async () => { try {
+      const d = await shGet(it.id + '.json', true); if (!d || !d.gp || d.at === rec.at) return;
+      const gp = await shGet(it.id + '.gp');
+      await BOX.put(Object.assign({}, rec, { title: d.title || rec.title, folder: d.folder || '', at: d.at, gpName: d.gpName || rec.gpName, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key) }));
+    } catch (e) { /* 인터넷이 안 되면 다음에 */ } }, 1500);
+  }
   async function sharedOpen(it) {
     if (!it || !it.id) return;
     busy('공유 악보를 여는 중…');
     try {
       let rec = null; try { rec = await BOX.get(it.id); } catch (e) { rec = null; }
       let d = null, gp = null, fromBox = false;
-      try { d = await Promise.race([shGet(it.id + '.json', true), new Promise((_, rj) => setTimeout(() => rj(new Error('공유 서버가 대답하지 않아요')), rec ? 4000 : 30000))]); }
-      catch (e) { if (!rec) throw e; d = null; }   // 인터넷이 안 되면 보관함 것
-      if (rec && rec.gp && (!d || d.at === rec.at)) { d = d || rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; }
+      /* 보관함에 있으면 서버를 기다리지 않고 바로 연다 (2026-12-08 수호: 「인터넷이 안 돼도 4초 기다리지 말고 바로 열어」)
+         서버의 새 판은 뒤에서 조용히 확인해 보관함만 바꿔 둔다(다음에 열 때 새 판) */
+      if (rec && rec.gp && rec.meta) { d = rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; boxRefresh(it, rec); }
+      else d = await shGet(it.id + '.json', true);
       if (!d || !d.gp) throw new Error('이 공유 항목에는 기타프로 악보가 없어요');
       if (!gp) { busy('공유 악보를 받는 중…'); gp = await shGet(it.id + '.gp'); }
       const name = d.gpName || ((d.title || '악보') + '.gp');

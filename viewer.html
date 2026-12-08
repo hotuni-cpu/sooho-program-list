@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
-  <meta name="sooho-upgrade" content="2026-12-08 23:10">
+  <meta name="sooho-upgrade" content="2026-12-08 23:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1156,7 +1156,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span aria-hidden="true">🥁</span><span class="btn-text" id="ensText">합주</span>
       </button>
       <!-- 카운트 (2026-12-08 수호: 「합주 오른쪽에 카운트 버튼 — 누르면 눌러진 채로 있는 게 아니라 그 자리에서 카운트하면서 시작, 잠금 단추가 아니라 카운트 시작」) -->
-      <button class="btn score-only" id="btnCountGo" type="button" title="카운트: 지금 마디 처음에서 한 마디를 세고 시작해요 (합주 중이면 다 같이)">
+      <button class="btn score-only" id="btnCountGo" type="button" title="카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)">
         <span aria-hidden="true">⏱</span><span class="btn-text">카운트</span>
       </button>
       <!-- 함께 보기 (2026-12-08 수호: 「합주모드일 때 한 명이 공유 파일 중 곡을 고르고 함께 보기를 누르면 다 같이 같은 악보」) — 합주를 켜면 보임 -->
@@ -9560,15 +9560,16 @@ const GPV_BOOST = (() => {
     const e = es[Core.findEntry(es, S.lastTick || 0)];
     if (e && S.lastTick > e.start) seekTick(e.start, false);
   }
-  // ⏱ 카운트: 지금 마디 처음에서 한 마디 세고 시작 (합주 중이면 다 같이 — 재생 단추와 같은 길)
+  // ⏱ 카운트: 첫 마디로 가서 한 마디 세고 시작 (합주 중이면 다 같이 — 재생 단추와 같은 길)
   function countGo() {
     if (!S.score || S.mode === 'doc') return;
     if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); }
     const was = S.playing;
     if (was) { if (CLK.silent) silentStop(); else { try { S.api.pause(); } catch (e) { /* 무시 */ } } S.pauseAt = performance.now(); }
     setTimeout(() => {
-      S.pauseAt = S.pauseAt || performance.now(); S.seekT = 0; resumeBarStart();
-      const es = entries(); if (es.length) { const e = es[Core.findEntry(es, S.lastTick || 0)]; if (e && S.lastTick > e.start) seekTick(e.start, false); }
+      /* 카운트는 언제나 첫 마디에서 (2026-12-08 23:12 수호: 「카운트는 항상 첫 마디에서 시작해 줘」) */
+      S.pauseAt = 0; cancelReturnToStart();
+      const es = entries(); if (es.length) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
       if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; togglePlay(); return; }
       if (!ready()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }

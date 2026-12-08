@@ -10,6 +10,8 @@
 //        x              녹음하지 않고 끝
 //      녹음하는 동안 약 0.05초마다 「S<tab>지금까지 녹음된 프레임 수<tab>그동안의 가장 큰 소리(0~32767)」
 //      → 뷰어는 「받은 때 − 프레임 수/48000」 중 가장 작은 값으로 녹음이 시작된 때를 잰다.
+//   soohorec live <번호>     → 장치를 열고 「READY」, 곧바로 0.01초마다 「P<tab>base64」(24kHz·16비트·모노 조각) — 튜너 등 실시간 소리용.
+//      표준 입력에 「x」(또는 입력이 끊기면) 끝 (2026-12-09 수호: 「그럼 이제 튜너도 그렇게 고쳐 줘」)
 using System;
 using System.IO;
 using System.Text;
@@ -129,15 +131,17 @@ public static class SoohoRec
             waveInPrepareHeader(h, hd[i], hs);
             waveInAddBuffer(h, hd[i], hs);
         }
+        bool live = a.Length > 0 && a[0] == "live";
         Thread t = new Thread(ReadIn); t.IsBackground = true; t.Start();
         O.WriteLine("READY");
-        while (goPath == null && !exitNow) Thread.Sleep(1);
+        while (!live && goPath == null && !exitNow) Thread.Sleep(1);
 
         long total = 0;
-        if (!exitNow && goPath != null)
+        if (!exitNow && (live || goPath != null))
         {
-            FileStream fs = new FileStream(goPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
-            WriteHeader(fs, 0, rate, ch);   // 녹음 중에도 바른 wav 로 열리게 머리말을 먼저 쓰고 1초마다 길이를 고친다 (2026-12-09: 끝나기 전에 틀면 「no supported source」)
+            FileStream fs = live ? null : new FileStream(goPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+            byte[] mono = new byte[bytes / 4 + 4];
+            if (fs != null) WriteHeader(fs, 0, rate, ch);   // 녹음 중에도 바른 wav 로 열리게 머리말을 먼저 쓰고 1초마다 길이를 고친다 (2026-12-09: 끝나기 전에 틀면 「no supported source」)
             byte[] buf = new byte[bytes];
             int idx = 0, peak = 0; long lastPrint = 0, lastHead = 0; bool stopping = false;
             waveInStart(h);
@@ -152,7 +156,17 @@ public static class SoohoRec
                     if (n > 0)
                     {
                         Marshal.Copy(Marshal.ReadIntPtr(hd[idx]), buf, 0, n);
-                        fs.Write(buf, 0, n);
+                        if (fs != null) fs.Write(buf, 0, n);
+                        if (live)
+                        {   // 스테레오 48kHz → 모노 24kHz (두 프레임·두 채널 평균)
+                            int m = 0;
+                            for (int k = 0; k + 7 < n; k += 8)
+                            {
+                                int v = ((short)(buf[k] | (buf[k + 1] << 8)) + (short)(buf[k + 2] | (buf[k + 3] << 8)) + (short)(buf[k + 4] | (buf[k + 5] << 8)) + (short)(buf[k + 6] | (buf[k + 7] << 8))) / 4;
+                                mono[m++] = (byte)(v & 0xff); mono[m++] = (byte)((v >> 8) & 0xff);
+                            }
+                            O.WriteLine("P\t" + Convert.ToBase64String(mono, 0, m));
+                        }
                         for (int k = 0; k + 1 < n; k += 2)
                         {
                             int s = (short)(buf[k] | (buf[k + 1] << 8));
@@ -166,12 +180,11 @@ public static class SoohoRec
                     else Marshal.WriteInt32(hd[idx], flagsOff, Marshal.ReadInt32(hd[idx], flagsOff) & ~WHDR_DONE);
                     idx = (idx + 1) % N; got++;
                 }
-                if (!stopping && total - lastPrint >= 2400) { O.WriteLine("S\t" + total + "\t" + peak); lastPrint = total; peak = 0; }
-                if (!stopping && total - lastHead >= rate) { WriteHeader(fs, total * ch * 2, rate, ch); fs.Flush(); lastHead = total; }
+                if (!live && !stopping && total - lastPrint >= 2400) { O.WriteLine("S\t" + total + "\t" + peak); lastPrint = total; peak = 0; }
+                if (fs != null && !stopping && total - lastHead >= rate) { WriteHeader(fs, total * ch * 2, rate, ch); fs.Flush(); lastHead = total; }
                 if (stopping) break;
             }
-            WriteHeader(fs, total * ch * 2, rate, ch);
-            fs.Flush(); fs.Close();
+            if (fs != null) { WriteHeader(fs, total * ch * 2, rate, ch); fs.Flush(); fs.Close(); }
         }
         else waveInReset(h);
         for (int i = 0; i < N; i++) { waveInUnprepareHeader(h, hd[i], hs); }

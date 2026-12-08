@@ -88,7 +88,7 @@
     /* 마이크가 막힌 화면이면(권한 정책·차단) 바로 알려 준다 (2026-12-07 수호: 「마이크 사용 허가를 안 묻는데?」). 주의: Claude 안에서 늘 막히는 것은 아니다 — 수호: 「클로드 버전도 시작 카운트는 됐잖아」. 이미 허용해 둔 화면은 다시 묻지 않고 바로 켜진다 */
     var blocked = false; try { var fp = document.permissionsPolicy || document.featurePolicy; if (fp && fp.allowsFeature && !fp.allowsFeature('microphone')) blocked = true; } catch (e) {}
     var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
-    if (blocked) { msg.textContent = NOMIC; return; }
+    if (blocked && !window.SoohoWinMic) { msg.textContent = NOMIC; return; }   // 데스크톱 앱 창: 막혀 있어도 윈도 마이크(winmic.js)로 (2026-12-09 수호: 「튜너도 그렇게 고쳐 줘」)
     msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now();
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false }).then(function (stream) {
       if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 06:46">
+  <meta name="sooho-upgrade" content="2026-12-09 06:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18746,9 +18746,10 @@ const GPV_BOOST = (() => {
       async function micStream() {
         const want = (() => { try { return localStorage.getItem('gpv.recMic') || ''; } catch (e) { return ''; } })();
         const opt = id => ({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, latency: { ideal: 0.01 } }, id ? { deviceId: { exact: id } } : {}) });
-        let st = null; try { st = await navigator.mediaDevices.getUserMedia(opt(want || null)); } catch (e) { if (!want) throw e; st = await navigator.mediaDevices.getUserMedia(opt(null)); }
+        const gum = (window.SoohoWinMic && SoohoWinMic.origGUM) || (c => navigator.mediaDevices.getUserMedia(c));   /* 녹음은 원래 마이크만(윈도 마이크 대체는 튜너용) */
+        let st = null; try { st = await gum(opt(want || null)); } catch (e) { if (!want) throw e; st = await gum(opt(null)); }
         if (!want) { try { const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'), m = ds.find(d => d.deviceId !== 'communications' && d.deviceId !== 'default' && /MAIN\s*L\/R/i.test(d.label));
-          const cur = st.getAudioTracks()[0] && st.getAudioTracks()[0].getSettings().deviceId; if (m && m.deviceId !== cur) { st.getTracks().forEach(t => t.stop()); st = await navigator.mediaDevices.getUserMedia(opt(m.deviceId)); } } catch (e) { /* 그대로 */ } }
+          const cur = st.getAudioTracks()[0] && st.getAudioTracks()[0].getSettings().deviceId; if (m && m.deviceId !== cur) { st.getTracks().forEach(t => t.stop()); st = await gum(opt(m.deviceId)); } } catch (e) { /* 그대로 */ } }
         return st;
       }
       /* ---- ffmpeg 로 L/R 녹음 (2026-12-09 수호: 데스크톱 앱 창에서도 마이크가 막혀(NotAllowedError — 이 계정은 마이크 기능 신청이 안 됨) 「A」 —
@@ -18803,30 +18804,11 @@ const GPV_BOOST = (() => {
          윈도의 C# 컴파일러(csc.exe)로 한 번 만들어(%LOCALAPPDATA%\sooho-rec\soohorec<번호>.exe) 쓴다. ffmpeg 를 깔 필요가 없다.
          녹음 단추를 누르면(빨간불) 미리 장치를 열어 두고, 카운트를 누르는 순간 「g 경로」 한 줄로 바로 녹음을 시작한다.
          녹음기가 0.05초마다 보내는 「녹음된 프레임 수」로 녹음이 시작된 때를 잰다(받은 때 − 프레임/48000 의 가장 작은 값). 안 되면 예전 ffmpeg 길 */
-      const WR_VER = 2;
-      async function wrExe(dk) {
-        const home = await dk.os.homedir(), dirW = home + '\\AppData\\Local\\sooho-rec', exe = dirW + '\\soohorec' + WR_VER + '.exe';
-        try { if (await dk.fs.exists(exe)) return exe; } catch (e) { /* 아래 */ }
-        let src = ''; try { const r = await fetch('rec-win.cs?v=' + WR_VER, { cache: 'no-store' }); if (r.ok) src = await r.text(); } catch (e) { src = ''; }
-        if (!/class SoohoRec/.test(src)) { console.warn('rec-win.cs 를 받지 못함'); return ''; }
-        const cs = dirW + '\\soohorec' + WR_VER + '.cs';
-        try { await dk.fs.mkdir(dirW, { recursive: true }); await dk.fs.writeFile(cs, src, 'utf8'); } catch (e) { console.warn('녹음기 소스 저장', e); return ''; }
-        busy('🎙 윈도 녹음기를 준비하는 중… (처음 한 번, 몇 초)');
-        try {
-          for (const fw of ['Framework64', 'Framework']) {
-            const csc = 'C:\\Windows\\Microsoft.NET\\' + fw + '\\v4.0.30319\\csc.exe';
-            try { const r = await dk.childProcess.exec('"' + csc + '" /nologo /optimize /out:"' + exe + '" "' + cs + '"', { timeout: 90000 }); if (await dk.fs.exists(exe)) return exe; console.warn('csc', fw, r && r.stdout, r && r.stderr); } catch (e) { console.warn('csc', fw, e); }
-          }
-        } finally { busy(''); }
-        return '';
-      }
+      async function wrExe(dk) { try { return window.SoohoWinMic ? await SoohoWinMic.ensureExe(dk, busy) : ''; } catch (e) { console.warn('윈도 녹음기', e); return ''; } }   // 녹음기 만들기는 공용 winmic.js 에서 (튜너와 같이 씀)
       async function wrPrepare(dk) {
         const exe = await wrExe(dk); if (!exe) return null;
-        let out = ''; try { const r = await dk.childProcess.exec('"' + exe + '" list', { timeout: 15000 }); out = (r && r.stdout) || ''; } catch (e) { console.warn('녹음기 장치 목록', e); return null; }
-        const all = []; out.split(/\r?\n/).forEach(l => { const m = /^D\t(\d+)\t(.*)$/.exec(l); if (m) all.push({ i: +m[1], name: m[2].trim() }); });
-        const list = all.filter(d => !/^커뮤니케이션|^Communications/i.test(d.name)); if (!list.length) return null;
-        let want = ''; try { want = localStorage.getItem('gpv.recFfDev') || ''; } catch (e) { want = ''; }
-        const pick = list.find(d => d.name === want) || list.find(d => want && (want.startsWith(d.name) || d.name.startsWith(want))) || list.find(d => /MAIN\s*L\/R/i.test(d.name)) || list[0];
+        let list = []; try { list = await SoohoWinMic.devices(dk, exe); } catch (e) { console.warn('녹음기 장치 목록', e); return null; } if (!list.length) return null;
+        const pick = SoohoWinMic.pick(list);
         return { kind: 'win', exe, dev: pick.name, devs: list.map(d => d.name), idx: Object.fromEntries(list.map(d => [d.name, d.i])) };
       }
       /* 녹음기를 미리 띄워 장치를 열어 둔다(카운트를 누르면 바로 녹음되게) */
@@ -19629,5 +19611,6 @@ window.gpvOpts = {
 })();
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
-<script src="tuner.js?v=4"></script>
+<script src="winmic.js?v=3"></script>
+<script src="tuner.js?v=5"></script>
 </body></html>

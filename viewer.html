@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:33">
+  <meta name="sooho-upgrade" content="2026-12-10 02:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1038,6 +1038,8 @@ html.phone-mode .transport .group { flex-wrap: wrap; }   /* 1.5배가 되면 한
 /* 휴대폰: 악보 조절·소리 메뉴 등은 화면 전체 크기 (2026-12-02 수호: 「악보 조절 메뉴 등은 핸드폰 모드에서는 전체화면 크기로」) — 전체화면 버튼보다 위에 */
 html.phone-mode .popover, html.phone-mode .drawer { top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0; border: 0; overflow-y: auto; z-index: 60; touch-action: pan-y; }
 html.phone-mode .drawer .drawer-body { touch-action: pan-y; }
+/* 녹음 목록·저장·가사 맞추기 같은 작은 창도 핸드폰은 화면 전체, 오른쪽으로 밀면 닫힘 (2026-12-10 02:36 수호: 「핸드폰은 메뉴 화면이 전체 화면이 돼야 하고 슬라이드로 닫을 수 있게」) */
+html.phone-mode #recList, html.phone-mode #lySyncDlg, html.phone-mode #neHistPop, html.phone-mode #saveMenu, html.phone-mode #savePrev { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; overflow-y: auto; z-index: 90; touch-action: pan-y; zoom: 1.5; }
 .pop-close { display: none; }
 .fs-hint { position: fixed; z-index: 70; top: 12px; left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 10px 18px; background: rgb(28 31 29 / 72%); color: #fff; font: 700 15px system-ui, sans-serif; box-shadow: 0 2px 10px rgb(0 0 0 / 25%); touch-action: manipulation; }
 html.phone-mode .fs-hint { zoom: 1.5; }
@@ -16354,7 +16356,7 @@ const GPV_BOOST = (() => {
   /* 나중에 생기는 창도 오른쪽으로 밀어 닫기 (2026-12-08 수호): 가사 맞추기·수정 기록·저장 창, 그리고 처음에 못 잡은 서랍·설정 창. 이미 drawerSwipe 가 붙은 창(data-sw)은 건너뜀.
      옮기는 손잡이(제목 줄)·글 칸·숫자 패드(nePad·lyPad, 손으로 끌어 옮기는 창)는 빼고 */
   (function swipeAny() {
-    const SEL = '.popover, .drawer, #lySyncDlg, #neHistPop, #saveMenu, #savePrev', BAD = 'input:not([type=range]), select, textarea, canvas, .no-swipe, #lySyncDlg > b';
+    const SEL = '.popover, .drawer, #lySyncDlg, #neHistPop, #saveMenu, #savePrev, #recList', BAD = 'input:not([type=range]), select, textarea, canvas, .no-swipe, #lySyncDlg > b';
     let sw = null;
     document.addEventListener('pointerdown', e => { sw = null; const pn = e.target && e.target.closest && e.target.closest(SEL); if (!pn || pn.hidden || pn.dataset.sw || e.target.closest(BAD)) return; sw = { pn, x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, m: e.pointerType === 'mouse' }; }, true);
     const end = (id, x, y) => { if (!sw || id !== sw.id) return; const o = sw; sw = null; const dx = x - o.x, dy = y - o.y;
@@ -17102,7 +17104,7 @@ const GPV_BOOST = (() => {
     /* 시작할 때 브라우저 전체화면 (2026-12-05 수호: 「기타프로 실행할 때 웹 메뉴가 안 나오는 전체화면으로 시작해 줘, 악보 전체가 나오는 전체화면을 말하는 게 아님」)
        주소창·탭 같은 브라우저 메뉴만 숨기고 뷰어의 단추들은 그대로(악보만 보기 아님). 브라우저는 손가락 누름이 있어야 전체화면을 허락해서
        켜진 뒤 첫 번째 누름(어디든)에 한 번 바꾼다. PC 모드는 하지 않음(2026-12-05 「PC 모드는 자동으로 전체화면으로 바꾸지 않는다」). 내가 전체화면을 빠져나오면 다시 하지 않음 */
-    if (req && !pcMode()) {
+    if (req && !pcMode() && !/ SoohoApp\//.test(navigator.userAgent || '')) {   // 안드로이드 앱은 앱이 화면을 맡는다(2026-12-10)
       /* 손가락 누름(pointerdown)은 브라우저가 「사용자가 누름」으로 쳐 주지 않아(마우스만) 휴대폰·태블릿에서 전체화면이 안 됐다 (2026-12-05 수호: 「그래도 메뉴가 나와」)
          → 손을 뗄 때(pointerup·touchend·click)·키 누름에 요청. 안 되면 다음 누름에 다시(된 뒤나 내가 빠져나온 뒤에는 그만) */
       const EVS = ['pointerup', 'touchend', 'click', 'keydown'];
@@ -19407,7 +19409,7 @@ const GPV_BOOST = (() => {
          그 값은 sooho.recLat 에 「loop」 표시와 함께(녹음 때 마이크 늦음을 따로 더하지 않음) */
       async function btLoop(ov, end) {
         const say = t => { ov.querySelector('.bt-say').innerHTML = t; };
-        say('이어폰 한쪽을 핸드폰 <b>마이크 구멍</b>(보통 아래쪽)에 바짝 대 주세요.<br>4초 뒤 딱 소리 10번을 들어요. 주위는 조용하게.');
+        say('이어폰 한쪽은 <b>귀에 낀 채로</b>, 다른 쪽의 소리 나오는 곳을 핸드폰 <b>아래쪽 마이크 구멍</b>에 바짝 대 주세요.<br>(귀에서 빼면 소리를 끄는 이어폰이 있어요) 4초 뒤 「휙」 소리 14번을 들어요. 주위는 조용하게.');
         let mic = null, own = false;
         try { mic = REC.mic && REC.mic.active ? REC.mic : null; if (!mic) { mic = await micStream(); own = true; } } catch (e) { end('마이크를 열지 못했어요: ' + ((e && e.message) || e)); return; }
         const AC = window.AudioContext || window.webkitAudioContext, nat = mic._soohoCtx && mic._soohoCtx.state !== 'closed';
@@ -19418,23 +19420,45 @@ const GPV_BOOST = (() => {
         try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WK], { type: 'application/javascript' }))); rec = new AudioWorkletNode(ctx, 'sooho-loop', { numberOfInputs: 1, numberOfOutputs: 1 }); rec.port.onmessage = e => chunks.push(e.data); }
         catch (e) { end('이 기기에서는 이 방법을 쓸 수 없어요. 두드려서 재기를 써 주세요'); if (own) micOff(); return; }
         const z = ctx.createGain(); z.gain.value = 0; src.connect(rec); rec.connect(z); z.connect(ctx.destination);
-        const N = 10, SP = 0.8, t0 = ctx.currentTime + 4, cl = [];
-        for (let i = 0; i < N; i++) { const t = t0 + i * SP, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 2000; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.05); cl.push(t); }
+        /* 더 정확하게 (2026-12-10 02:35 수호: 「이어폰 대기를 잘할 수 있는 방법을 더 연구해 봐」):
+           ① 짧은 「딱」 대신 0.04초 동안 낮은 소리에서 높은 소리로 올라가는 「휙」(처프) — 블루투스 압축을 지나도 모양이 남아 잡음 속에서도 찾기 쉽다
+           ② 소리가 커지는 자리(문턱)가 아니라 「휙」 모양 자체를 맞대 본다(상관) → 0.02ms 단위로 정확, 소리 크기와 상관없음
+           ③ 간격을 조금씩 달리(0.70~0.95초) 해서 메아리·다음 소리와 헷갈리지 않게, 14번 재서 가운데값
+           ④ 120ms 보다 짧으면 이어폰이 아니라 핸드폰 스피커로 나온 것(이어폰을 귀에서 빼면 소리를 끄는 이어폰) — 알려 준다 */
+        const sr0 = ctx.sampleRate, CL = Math.round(sr0 * 0.04), chirp = new Float32Array(CL);
+        for (let k = 0; k < CL; k++) { const t = k / sr0, f0 = 800, f1 = 5000, T = CL / sr0, ph = 2 * Math.PI * (f0 * t + (f1 - f0) * t * t / (2 * T)); chirp[k] = Math.sin(ph) * Math.sin(Math.PI * k / CL); }
+        const cb = ctx.createBuffer(1, CL, sr0); cb.copyToChannel(chirp, 0);
+        const N = 14, t0 = ctx.currentTime + 4, cl = []; let tt = t0;
+        for (let i = 0; i < N; i++) { const bs = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 0.9; bs.buffer = cb; bs.connect(g); g.connect(ctx.destination); bs.start(tt); cl.push(tt); tt += 0.70 + ((i * 7) % 6) * 0.05; }
         let n = 4; const tick = setInterval(() => { if (n > 0) ov.querySelector('.bt-n').textContent = String(n--); else ov.querySelector('.bt-n').textContent = '듣는 중…'; }, 1000);
-        await new Promise(r => setTimeout(r, (4 + N * SP + 1) * 1000));
+        await new Promise(r => setTimeout(r, (tt - ctx.currentTime + 1.2) * 1000));
         clearInterval(tick); try { src.disconnect(rec); } catch (e) { /* 무시 */ } try { rec.disconnect(); z.disconnect(); } catch (e) { /* 무시 */ }
         if (!nat) try { ctx.close(); } catch (e) { /* 무시 */ }
         if (own) micOff();
-        const sr = ctx.sampleRate, d = [];
-        // 소리 덩어리를 이어 붙여 [시각, 값] 으로 — 딱 소리마다 그 뒤 0.7초 안에서 바닥보다 확 커지는 첫 자리
-        const at = (t1, t2) => { const out = []; chunks.forEach(c => { if (c.t + c.d.length / sr < t1 || c.t > t2) return; for (let k = 0; k < c.d.length; k++) { const t = c.t + k / sr; if (t >= t1 && t < t2) out.push([t, Math.abs(c.d[k])]); } }); return out; };
-        cl.forEach(tc => { const w = at(tc - 0.05, tc + 0.7); if (w.length < 100) return; const base = w.filter(x => x[0] < tc).reduce((m, x) => Math.max(m, x[1]), 0); const pk = w.reduce((m, x) => Math.max(m, x[1]), 0);
-          if (pk < 0.02 || pk < base * 4) return; const th = base + (pk - base) * 0.4; const f = w.find(x => x[0] >= tc && x[1] >= th); if (f) d.push((f[0] - tc) * 1000); });
-        if (d.length < 5) { end('딱 소리를 마이크가 잘 못 들었어요 (' + d.length + '/' + N + '). 이어폰을 마이크 구멍에 더 바짝 대고 다시 해 주세요'); return; }
+        if (!chunks.length) { end('마이크 소리가 안 들어왔어요. 다시 해 주세요'); return; }
+        // 받은 소리를 한 줄로(시각 T0 부터)
+        const sr = sr0, T0 = chunks[0].t, total = Math.round((chunks[chunks.length - 1].t - T0) * sr) + 256, sig = new Float32Array(total);
+        chunks.forEach(c => { const o = Math.round((c.t - T0) * sr); if (o >= 0 && o + c.d.length <= total) sig.set(c.d, o); });
+        const d = [], q = [];
+        cl.forEach(tc => {
+          const s0 = Math.round((tc - T0) * sr), s1 = Math.min(total - CL, s0 + Math.round(1.2 * sr)); if (s0 < 0 || s1 <= s0) return;
+          // 1) 대강: 10ms 칸마다 에너지 → 바닥보다 크게 오르는 첫 칸
+          const W = Math.round(sr * 0.005); let base = 0, nb = 0; for (let k = Math.max(0, s0 - Math.round(0.1 * sr)); k < s0; k++) { base += sig[k] * sig[k]; nb++; } base = nb ? base / nb : 0;
+          let rough = -1, pk = 0; for (let k = s0; k < s1; k += W) { let e = 0; for (let j = 0; j < W; j++) e += sig[k + j] * sig[k + j]; e /= W; if (e > pk) pk = e; if (rough < 0 && e > base * 30 + 1e-7) rough = k; }
+          if (rough < 0) return;
+          // 2) 정밀: 그 둘레 ±25ms 에서 「휙」 모양과 맞대 보기(정규화 상관)
+          let best = -1, bk = -1; const lo = Math.max(s0, rough - Math.round(0.025 * sr)), hi = Math.min(s1, rough + Math.round(0.025 * sr));
+          let tn = 0; for (let j = 0; j < CL; j++) tn += chirp[j] * chirp[j];
+          for (let k = lo; k < hi; k++) { let c = 0, en = 0; for (let j = 0; j < CL; j += 2) { const v = sig[k + j]; c += v * chirp[j]; en += v * v; } const r = c / Math.sqrt(en * tn / 2 + 1e-12); if (r > best) { best = r; bk = k; } }
+          if (bk < 0 || best < 0.25) return;
+          d.push((bk - s0) / sr * 1000); q.push(best);
+        });
+        if (d.length < 6) { end('「휙」 소리를 마이크가 잘 못 들었어요 (' + d.length + '/' + N + '). 이어폰의 소리 나오는 쪽을 마이크 구멍에 바짝 대고, 이어폰 소리를 조금 키워서 다시 해 주세요'); return; }
         d.sort((a, b) => a - b); const med = d[d.length >> 1], spread = d[Math.floor(d.length * 0.8)] - d[Math.floor(d.length * 0.2)];
-        if (spread > 60) { end('잴 때마다 값이 달라요(±' + Math.round(spread / 2) + 'ms). 조용한 곳에서 다시 해 주세요'); return; }
+        if (spread > 30) { end('잴 때마다 값이 달라요(±' + Math.round(spread / 2) + 'ms). 조용한 곳에서 다시 해 주세요'); return; }
+        if (med < 120) { end('너무 짧아요(' + Math.round(med) + 'ms) — 이어폰이 아니라 핸드폰 스피커로 소리가 나온 것 같아요. 이어폰 한쪽은 귀에 낀 채로, 다른 쪽을 마이크에 대고 다시 해 주세요'); return; }
         const v = Math.max(0, Math.round(med)); try { localStorage.setItem('sooho.recLat', String(v)); localStorage.setItem('sooho.recLatLoop', '1'); } catch (e) { /* 무시 */ }
-        RLOG.add('btloop', v + 'ms ±' + Math.round(spread / 2) + ' (' + d.length + ')');
+        RLOG.add('btloop', v + 'ms ±' + Math.round(spread / 2) + ' (' + d.length + ', 닮음 ' + (q.reduce((a, b) => a + b, 0) / q.length).toFixed(2) + ')');
         end('녹음 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
       }
       function btShow() { const b = box.querySelector('.rl-btv'); if (b) { const v = recBtLat(); b.textContent = v ? v + 'ms' : '아직 안 잼'; } }

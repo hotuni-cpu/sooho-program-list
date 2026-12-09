@@ -40,7 +40,7 @@
     box = document.createElement('div'); box.id = 'soohoChat'; box.hidden = true; box.setAttribute('role', 'log'); box.setAttribute('aria-live', 'polite'); box.setAttribute('aria-label', '알림');
     var head = document.createElement('div'); head.className = 'sc-head';
     var ttl = document.createElement('span'); ttl.textContent = '알림';
-    var cl = document.createElement('button'); cl.type = 'button'; cl.className = 'sc-close'; cl.textContent = '닫기 ✕'; cl.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+    var cl = document.createElement('button'); cl.type = 'button'; cl.className = 'sc-close'; cl.textContent = '닫기 ✕'; cl.addEventListener('click', function (e) { e.stopPropagation(); hideAdd(); close(); });
     head.appendChild(ttl); head.appendChild(cl);
     list = document.createElement('div'); list.className = 'sc-list';
     box.appendChild(head); box.appendChild(list); (document.body || document.documentElement).appendChild(box);
@@ -70,8 +70,14 @@
   }
   function timeText() { var d = new Date(), h = d.getHours(), m = d.getMinutes(); return (h < 12 ? '오전 ' : '오후 ') + ((h % 12) || 12) + ':' + (m < 10 ? '0' : '') + m; }
   function close() { if (!box) return; box.classList.remove('on'); lastText = ''; var b = box; setTimeout(function () { if (!b.classList.contains('on')) { b.hidden = true; list.textContent = ''; } }, 260); }
+  /* 닫기를 눌러 닫은 알림은 같은 글이면 다시 보여 주지 않는다 — 이 기기에 기억(최근 300개) (2026-12-10 08:02 수호: 「알림은 닫기를 누르면 같은 알림은 다시 보여 주지 않는다」).
+     밖을 눌러 닫거나 밀어서 닫은 것은 그대로(다시 보임) */
+  var HK = 'soohoChat.hidden';
+  function hideList() { try { var a = JSON.parse(localStorage.getItem(HK) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function hideAdd() { try { if (!list) return; var a = hideList(); Array.prototype.forEach.call(list.querySelectorAll('.sc-bub'), function (b) { var t = String(b.textContent || '').trim(); if (t && a.indexOf(t) < 0) a.push(t); }); localStorage.setItem(HK, JSON.stringify(a.slice(-300))); } catch (e) { /* 무시 */ } }
   function say(text, opt) {
     text = String(text == null ? '' : text).trim(); if (!text) return;
+    if (hideList().indexOf(text) >= 0) return;
     opt = opt || {}; build(); lastAt = Date.now();
     if (box.hidden) { list.textContent = ''; box.hidden = false; void box.offsetWidth; }
     box.classList.add('on');

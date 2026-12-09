@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 08:09">
+  <meta name="sooho-upgrade" content="2026-12-10 08:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14151,6 +14151,7 @@ const GPV_BOOST = (() => {
     if (AUX.name !== name) return;
     AUX.stem = meta || null;
     if (meta) { AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key);
+      { const sk = meta.key; afterPlay(() => { if (AUX.stem && AUX.stem.key === sk) soundStemsUpload(sk); }, 8000); }   // 이 기기에 나눠 둔 것이 서버에 없으면 올려 둠(다른 기기는 받기만) (2026-12-10 08:27 수호)
       if (applySaved && !STEM().isPlainMix(AUX.mix)) stemRemix(0);
       // 악기별 소리가 있는데 아직 그 소리로 맞추지 않았으면 자동으로 맞춘다 (곡마다 한 번)
       /* (뺌 12-08) 악기별 소리가 있으면 그 소리로 저절로 다시 맞추던 것 — 곡을 열 때마다 싱크가 바뀌었다(AUX.dtwTried 는 화면을 새로 열면 지워짐) */ }
@@ -14170,20 +14171,45 @@ const GPV_BOOST = (() => {
   /* 악기 끄기·켜기·볼륨: 다시 섞어 바꿔 끼우지 않고 한 엔진(STP)에 숫자만 (2026-12-10 06:49 수호: 「같은 엔진을 써서 같은 원리로」) */
   function stemRemix() { AUX.mixBytes = null; try { stpTick(); } catch (e) { console.warn('악기 소리', e); } }
   /* 2026-12-04 수호: 악기별로 나눈 음원도 서버에 자동으로 올린다 (다른 기기에서 같은 곡을 열면 받아 쓸 수 있게) */
+  /* 악기별로 나눈 음원은 공유 서버에 「음원 지문」 이름으로 올리고, 다른 기기는 나누지 않고 받아 쓴다
+     (2026-12-10 08:27 수호: 「나눈 걸 기기에서만 갖고 있지 말고 공유 폴더에 올려, 나누는 거는 처음 나눈 사람만 하는 거야, 받을 때 나눠 놓은 걸 받으면 되잖아」).
+     전에는 악보 파일 이름에 묶어 올려서(같은 음원이라도 악보 파일이 다르면 못 찾음) 공유 악보로 연 곡만 받았다.
+     이름: stm1-<음원 SHA-256 앞 24자>.json(목록) · .s-<악기>.mp3. 올리기는 올리기 암호가 있는 기기만, 받기는 누구나 */
+  async function stemSrvName() { if (!AUX.bytes) return ''; return 'stm1-' + (await shHash(AUX.bytes)).slice(0, 24); }
   async function soundStemsUpload(key) {
-    if (!soundOn() || !STEM() || !AUX.name || !S.score) return;
+    if (!soundOn() || !STEM() || !AUX.bytes || !key) return;
     if (!soundKey(false)) return;
-    const names = { vocals: 'vocal', bass: 'bass', drums: 'drums', other: 'other', guitar: 'guitar', piano: 'piano' };
     try {
-      const h = await auxHash(auxKey(S.fileName, S.score));
+      const nm = await stemSrvName(); if (!nm || await shExists(nm + '.json')) return;   // 이미 누가 올렸으면 그대로
+      const done = [];
       for (const src of ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano']) {
         const b = await stemMp3Blob(key, src);
         if (!b) continue;
         if (b.size > SOUND_MAX) throw new Error(STEM_KO[src] + ' 음원이 95MB 를 넘어 올리지 않았어요');
-        await soundPut(h + '.s-' + names[src] + '.mp3', b, 'audio/mpeg');
+        await soundPut(nm + '.s-' + SH_STEM[src] + '.mp3', b, 'audio/mpeg'); done.push(src);
       }
-      toastOff('악기별로 나눈 음원을 서버에 올렸어요.', 4000);
-    } catch (e) { toast('악기별 음원을 서버에 올리지 못했어요: ' + ((e && e.message) || e), 6000); }
+      if (done.length) await soundPut(nm + '.json', new Blob([JSON.stringify({ v: 1, stems: done, name: AUX.name || '', at: Date.now() })], { type: 'application/json' }), 'application/json');
+    } catch (e) { console.warn('악기별 음원 올리기', e); }
+  }
+  /* 서버에 나눠 둔 것이 있으면 받아서 이 기기에 저장(나누기 없이). 없으면 null */
+  async function stemFromServer() {
+    try {
+      if (!STEM() || !AUX.bytes || !SOUND_HOST) return null;
+      const nm = await stemSrvName(), name = AUX.name, bytes = AUX.bytes; if (!nm) return null;
+      let man = null; try { man = await shGet(nm + '.json', true); } catch (e) { man = null; }
+      if (!man || !Array.isArray(man.stems) || !man.stems.length) return null;
+      const ref = (await STEM().decode(bytes)).left, N = ref.length; let sh = null;
+      const getters = {};
+      man.stems.forEach(n => { if (!SH_STEM[n]) return; getters[n] = async () => {
+        try { const dec = await STEM().decode(await shGet(nm + '.s-' + SH_STEM[n] + '.mp3'));
+          if (sh == null) sh = shAlignShift(ref, dec.left);
+          return [dec.left, dec.right].map(ch => { const o = new Float32Array(N); o.set(ch.subarray(sh, sh + N)); return o; });
+        } catch (e) { console.warn('나눈 음원 받기', n, e); return null; } }; });
+      if (AUX.bytes !== bytes) return null;
+      const m = await STEM().save({ name, size: bytes.length, dur: N / STEM().SR, backend: 'shared' }, getters);
+      try { JANK.mark('나눈 음원을 서버에서 받음'); } catch (e) { /* 무시 */ }
+      return m || null;
+    } catch (e) { console.warn('나눈 음원 받기', e); return null; }
   }
   async function stemRun(opt) {
     const quiet = !!(opt && opt.quiet);   // 음원제거 단추에서 부를 때: 음원 메뉴를 열지 않고 뒤에서 나눈다 (2026-12-08 수호: 「이 버튼은 음원연결 메뉴가 아니라 베이스 끄기야」)
@@ -14192,7 +14218,7 @@ const GPV_BOOST = (() => {
     if (STEM().busy()) { toast('지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'); return; }
     AUX.sep = true; const name = AUX.name; stemNote('준비하는 중…'); if (!quiet) auxPanel(true);
     try {
-      const meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });
+      const meta = (await stemFromServer()) || await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
       if (AUX.name !== name) return;
       AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(); stemNote(''); soundStemsUpload(meta.key);
       if (!quiet) toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);

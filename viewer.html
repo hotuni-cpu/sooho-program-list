@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:58">
+  <meta name="sooho-upgrade" content="2026-12-10 04:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2135,6 +2135,21 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
+<script>/* 열 때마다 판(버전) 보이기 (2026-12-10 04:02 수호: 「이제 열 때마다 버전 써 줘, 낮으면 안 열게」) — 화면 위 가운데에 6초. 목록(index.html)에 더 새 판이 있으면 같이 알림 */
+(function () {
+  var m = document.querySelector('meta[name="sooho-upgrade"]'), me = m ? m.content : '';
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#1f2933;color:#fff;font:700 17px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center;pointer-events:auto';
+  box.textContent = '판 ' + (me || '?');
+  var put = function () { document.body.appendChild(box); setTimeout(function () { if (!box.dataset.newer) box.remove(); }, 6000); };
+  if (document.body) put(); else document.addEventListener('DOMContentLoaded', put);
+  box.addEventListener('click', function () { box.remove(); });
+  try { fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+    var x = /url: 'viewer\.html'[^}]*?upgraded: '([^']*)'/.exec(t), nw = x && x[1];
+    if (nw && me && nw > me) { box.dataset.newer = '1'; box.style.background = '#b42318'; box.innerHTML = '판 ' + me + ' — 더 새 판 ' + nw + ' 있어요<br><button type="button" style="margin-top:6px;font:700 16px system-ui;padding:6px 14px;border-radius:9px;border:0">새 판으로 다시 열기</button>';
+      box.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); var u = new URL(location.href); u.searchParams.set('v', nw.replace(/\D/g, '')); location.replace(u.toString()); }); }
+  }).catch(function () {}); } catch (e) { /* 무시 */ }
+})();</script>
 <script src="chatnote.js?v=3"></script>
 <script src="resume.js?v=4"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>

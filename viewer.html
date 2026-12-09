@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 06:38">
+  <meta name="sooho-upgrade" content="2026-12-10 06:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3172,7 +3172,7 @@ const GPV_BOOST = (() => {
       if (!ENS.on) ensSet(true); else { if (was !== c) { ensStop(); toast('🥁 합주 채널 ' + c + '번으로 바꿨어요', 2500); } bandInfo(); } });
   }
   function ensSet(on, quiet) {
-    ENS.on = !!on; setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
+    ENS.on = !!on; setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); toast('합주 모드를 껐어요', 1800); }
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
@@ -3627,7 +3627,7 @@ const GPV_BOOST = (() => {
      합주 모드에서는 원래 음원을 틀지 않는다 → 켠 악기(악기별로 나눈 음원)만 섞어 소리 판(MET.ctx)에서 합주 시계에 맞춰 같이 튼다.
      시작: 합주 시계가 출발하는 그 순간(silentStartAt)에 그 마디의 음원 시각부터. 1초마다 커서 자리와 견줘 0.06초 넘게 어긋나면 다시 맞춘다. 멈추면(silentStop) 같이 멈춤.
      설정: gpv.help {on: 켠 악기, g: 크기 0~2, all: 전체 볼륨 0~2} — 모든 곡 공통 */
-  const HELP = { play: {}, bufs: {}, mk: {}, on: false, tok: 0, rst: [], timer: 0, ctx0: 0, off0: 0, rate: 1, lat: 0 };
+  const HELP = { play: {}, bufs: {}, mk: {}, want: {}, on: false, tok: 0, rst: [], timer: 0, ctx0: 0, off0: 0, rate: 1, lat: 0 };
   const HELP_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
   function helpCfg() { let o = null; try { o = JSON.parse(localStorage.getItem('gpv.help') || 'null'); } catch (e) { o = null; } o = o && typeof o === 'object' ? o : {}; o.on = o.on || {}; o.g = o.g || {}; if (typeof o.all !== 'number') o.all = 1; return o; }
   function helpSave(o) { try { localStorage.setItem('gpv.help', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
@@ -3667,21 +3667,21 @@ const GPV_BOOST = (() => {
     const src = ctx.createBufferSource(), gn = ctx.createGain(); src.buffer = buf; gn.gain.value = gain; src.connect(gn); gn.connect(ctx.destination); src.start(when, Math.max(0, off));
     HELP.play[name] = { src, gn };
   }
-  async function helpStart(tick, wallPerf) {
-    helpStop(); const tok = HELP.tok, g = helpGains(); if (!ENS.on || !g || !AUX.stem) return;
-    const rate = spd(), names = Object.keys(g).filter(n => g[n] > 0);
-    const bufs = {}; for (const n of names) { bufs[n] = await helpStemBuf(n, rate); if (tok !== HELP.tok) return; }
-    if (!ENS.on || !CLK.silent) return;
-    const ctx = metCtx(); if (!ctx) return; try { if (ctx.state !== 'running') await ctx.resume(); } catch (e) { /* 무시 */ } if (tok !== HELP.tok) return;
+  /* 지금 걸 볼륨(꺼졌으면 0) — 도움악기 단추가 꺼졌거나 그 악기를 껐으면 0 */
+  function helpLevels() { const o = helpCfg(), E = STEM(), g = {}; if (!E) return g; E.SOURCES.forEach(n => { g[n] = (o.en === true && o.on[n]) ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; }); return g; }
+  /* 한 번이라도 켠 악기는 소리를 준비해 두고 볼륨 0 으로 같이 흘려 둔다 → 끄기·켜기는 볼륨만 바꿔서 바로 (2026-12-10 06:41 수호: 「바로 안 켜지고 나중에 나오는데 음원이」 — 전에는 켤 때마다 소리를 새로 준비하느라 몇 초 늦게 들어왔다) */
+  function helpWant() { const o = helpCfg(); HELP.want = HELP.want || {}; Object.keys(o.on).forEach(n => { if (o.on[n]) HELP.want[n] = true; }); return Object.keys(HELP.want); }
+  function helpStart(tick, wallPerf) {
+    helpStop(); if (!ENS.on || !AUX.stem || !CLK.silent || !helpWant().length) return;
+    const ctx = metCtx(); if (!ctx) return; try { if (ctx.state !== 'running') ctx.resume(); } catch (e) { /* 무시 */ }
     const sec = helpTickSec(tick); if (sec == null) return;
-    const lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
+    const rate = spd(), lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
     let when = ctx.currentTime + (wallPerf - performance.now()) / 1000 - lat, off = sec / rate;   // 소리는 이미 빠르기만큼 늘이고 줄인 것 → 그 안의 자리(초)
     if (when < ctx.currentTime + 0.02) { off += ctx.currentTime + 0.02 - when; when = ctx.currentTime + 0.02; }
     if (off < 0) { when += -off; off = 0; }
-    HELP.play = {}; const gNow = helpGains() || {};
-    names.forEach(n => { if (bufs[n] && gNow[n] > 0) helpStartOne(n, bufs[n], gNow[n], when, off); });
     HELP.ctx0 = when + lat; HELP.off0 = off; HELP.rate = rate; HELP.lat = lat; HELP.on = true;
-    try { window.__soohoRecLog && window.__soohoRecLog('help', 'tick ' + Math.round(tick) + ' 음원 ' + (off * rate).toFixed(2) + 's 빠르기 ' + rate.toFixed(3) + ' ' + JSON.stringify(gNow)); } catch (e) { /* 무시 */ }
+    try { window.__soohoRecLog && window.__soohoRecLog('help', 'tick ' + Math.round(tick) + ' 음원 ' + (off * rate).toFixed(2) + 's 빠르기 ' + rate.toFixed(3) + ' ' + JSON.stringify(helpLevels())); } catch (e) { /* 무시 */ }
+    helpApply();
     HELP.timer = setInterval(() => {   // 커서와 견주기
       if (!ENS.on || !CLK.silent || !HELP.on) { helpStop(); return; }
       const want = helpTickSec(clockNowTick()); if (want == null) return;
@@ -3693,27 +3693,28 @@ const GPV_BOOST = (() => {
         helpStart(clockNowTick(), performance.now() + 30); }
     }, 1000);
   }
-  /* 켜기·끄기·볼륨이 바뀌면: 그 악기에만 — 볼륨은 바로, 끈 악기는 멈춤, 새로 켠 악기는 소리를 준비해 지금 자리에서 들어옴(다른 악기는 그대로) */
+  /* 볼륨 맞추기: 흐르는 악기는 볼륨만 바로 바꾸고(끄면 0), 아직 안 흐르는 켠 악기는 소리를 준비해 지금 자리에서 들어옴(다른 악기는 그대로) */
   async function helpApply() {
     if (!ENS.on || !CLK.silent || !HELP.on) return;
-    const g = helpGains() || {}, ctx = metCtx(), tok = HELP.tok;
-    Object.keys(HELP.play).forEach(n => { const x = HELP.play[n]; if (!(g[n] > 0)) { try { x.src.stop(); x.src.disconnect(); x.gn.disconnect(); } catch (e) { /* 무시 */ } delete HELP.play[n]; } else x.gn.gain.setTargetAtTime(g[n], ctx.currentTime, 0.03); });
-    for (const n of Object.keys(g)) {
-      if (!(g[n] > 0) || HELP.play[n]) continue;
-      const buf = await helpStemBuf(n, HELP.rate); if (tok !== HELP.tok || !buf || HELP.play[n]) continue;
-      const g2 = (helpGains() || {})[n]; if (!(g2 > 0)) continue;
+    const g = helpLevels(), ctx = metCtx(), tok = HELP.tok;
+    Object.keys(HELP.play).forEach(n => { HELP.play[n].gn.gain.setTargetAtTime(g[n] || 0, ctx.currentTime, 0.015); });
+    for (const n of helpWant()) {
+      if (HELP.play[n]) continue;
+      const buf = await helpStemBuf(n, HELP.rate); if (tok !== HELP.tok || !HELP.on || !buf || HELP.play[n]) continue;
       const when = ctx.currentTime + 0.05, off = (when - HELP.ctx0 + HELP.lat) + HELP.off0;   // 다른 악기와 같은 자리
-      helpStartOne(n, buf, g2, when, off);
+      helpStartOne(n, buf, helpLevels()[n] || 0, when, off);
     }
   }
+  /* 합주를 켜면 켠 적 있는 악기 소리를 미리 준비(재생을 누르기 전에) */
+  async function helpPreload() { if (!ENS.on || !AUX.stem) return; for (const n of helpWant()) { try { await helpStemBuf(n, spd()); } catch (e) { /* 무시 */ } if (!ENS.on) return; } }
   /* 새 곡을 열면 도움악기는 모두 꺼짐(단추·악기 줄 모두, 볼륨은 그대로) (2026-12-10 06:31 수호: 「새로운 곡을 불러오면 항상 도움 악기는 다 꺼지도록 세팅」) */
-  function helpNewSong() { const f = S.fileName || ''; if (HELP.file === f) return; HELP.file = f; helpStop(); const o = helpCfg(); o.en = false; o.on = {}; helpSave(o); HELP.bufs = {}; const pp = document.getElementById('helpPop'); if (pp) pp.remove(); try { helpBtnSync(); } catch (e) { /* 무시 */ } }
-  function helpRestartSoon() { clearTimeout(HELP.rs); HELP.rs = setTimeout(() => { if (!helpGains()) { helpStop(); return; } if (ENS.on && CLK.silent) { if (HELP.on) helpApply(); else helpStart(clockNowTick(), performance.now() + 60); } }, 150); }
+  function helpNewSong() { const f = S.fileName || ''; if (HELP.file === f) return; HELP.file = f; helpStop(); const o = helpCfg(); o.en = false; o.on = {}; helpSave(o); HELP.bufs = {}; HELP.want = {}; const pp = document.getElementById('helpPop'); if (pp) pp.remove(); try { helpBtnSync(); } catch (e) { /* 무시 */ } }
+  function helpRestartSoon() { clearTimeout(HELP.rs); HELP.rs = setTimeout(() => { if (ENS.on && CLK.silent) { if (HELP.on) helpApply(); else helpStart(clockNowTick(), performance.now() + 60); } else helpPreload(); }, 0); }
   function helpBtnSync() {
     let b = document.getElementById('btnHelp'); const ens = document.getElementById('btnEns');
     if (!b && ens) { b = document.createElement('button'); b.className = 'btn score-only'; b.id = 'btnHelp'; b.type = 'button'; b.title = '합주할 때 빠진 멤버의 악기를 음원에서 같이 연주해요(악기별로 나눈 음원)'; b.innerHTML = '<span class="btn-text">🎸 도움악기</span>'; ens.after(b);
       /* 처음에는 꺼짐 · 한 번 누름 = 켜기/끄기 · 빠르게 두 번 = 도움악기 창 (2026-12-10 05:12 수호: 「도움악기는 처음에 꺼져 있고 한 번 누르면 켜지고 한 번 누르면 꺼지게 해, 두 번 누르면 메뉴가 나와」 — 05:08 의 반대) */
-      let tT = 0; b.addEventListener('click', e => { e.stopPropagation(); if (tT) { clearTimeout(tT); tT = 0; helpPanel(); return; } tT = setTimeout(() => { tT = 0; const o = helpCfg(); o.en = o.en !== true; helpSave(o); helpBtnSync(); if (o.en) helpRestartSoon(); else helpStop(); }, 350); }); }
+      let tT = 0; b.addEventListener('click', e => { e.stopPropagation(); if (tT) { clearTimeout(tT); tT = 0; helpPanel(); return; } tT = setTimeout(() => { tT = 0; const o = helpCfg(); o.en = o.en !== true; helpSave(o); helpBtnSync(); helpRestartSoon(); }, 350); }); }
     if (b) { b.hidden = !ENS.on; const dis = helpCfg().en !== true, on = !dis;   /* 불은 켜고 끈 상태대로 (2026-12-10 05:46 수호: 「도움악기를 눌러도 불이 안 들어와」 — 전에는 켠 악기가 있고 악기 나누기 엔진이 불러와졌을 때만 초록) */ b.setAttribute('aria-pressed', String(on)); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.title = (dis ? '도움악기 꺼짐 — 한 번 누르면 켜져요' : '도움악기 켜짐 — 한 번 누르면 꺼져요') + ' · 빠르게 두 번: 도움악기 창'; }
     if (!ENS.on) { helpStop(); const p = document.getElementById('helpPop'); if (p) p.remove(); }
   }

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 05:46">
+  <meta name="sooho-upgrade" content="2026-12-10 06:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3682,6 +3682,8 @@ const GPV_BOOST = (() => {
         const t = clockNowTick(); helpStart(t, performance.now() + 30); }
     }, 1000);
   }
+  /* 새 곡을 열면 도움악기는 모두 꺼짐(단추·악기 줄 모두, 볼륨은 그대로) (2026-12-10 06:31 수호: 「새로운 곡을 불러오면 항상 도움 악기는 다 꺼지도록 세팅」) */
+  function helpNewSong() { const f = S.fileName || ''; if (HELP.file === f) return; HELP.file = f; helpStop(); const o = helpCfg(); o.en = false; o.on = {}; helpSave(o); HELP.buf = null; HELP.bufKey = ''; const pp = document.getElementById('helpPop'); if (pp) pp.remove(); try { helpBtnSync(); } catch (e) { /* 무시 */ } }
   function helpRestartSoon() { clearTimeout(HELP.rs); HELP.rs = setTimeout(() => { if (ENS.on && CLK.silent) helpStart(clockNowTick(), performance.now() + 60); else if (!helpGains()) helpStop(); }, 350); }
   function helpBtnSync() {
     let b = document.getElementById('btnHelp'); const ens = document.getElementById('btnEns');
@@ -9100,6 +9102,7 @@ const GPV_BOOST = (() => {
 
   function onScoreLoaded(score) {
     S.score = score;
+    try { helpNewSong(); } catch (e) { /* 무시 */ }
     const bt = score.backingTrack;
     S.hasAudio = !!(bt && bt.rawAudioFile && bt.rawAudioFile.length);
     S.origAudio = S.hasAudio ? bt.rawAudioFile : null;

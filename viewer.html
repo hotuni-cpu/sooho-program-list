@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 22:29">
+  <meta name="sooho-upgrade" content="2026-12-09 22:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2137,7 +2137,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=15"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=80"></script>
+<script src="tabscan.js?v=81"></script>
 <script src="stems.js?v=4"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -9686,7 +9686,9 @@ const GPV_BOOST = (() => {
       try { S.api.play(); } catch (e) { /* 무시 */ }
     };
     /* 카운트로 시작할 때 음원 베이스·악기를 끄면(ciMuteAll) 음원을 다시 섞는다 → 그 준비가 끝난 뒤에 세기 시작 (재생 중 바꿔 끼우기로 멈추지 않게, 2026-12-09) */
-    setTimeout(() => { if (prepGate(goCount)) return; goCount(); }, was ? 150 : 60);
+    /* 카운트는 한 번 누르면 바로 (2026-12-09 22:34 수호: 「카운트를 누르면 바로 동작이 안 되고 회색으로만 변해, 한 번 더 눌러야 작동돼」) —
+       음원 베이스 끄기 등 준비는 1.5초까지만 기다리고 세기 시작(남은 준비는 재생 중 끊김 없이 바꿔 끼움) */
+    setTimeout(() => { if (prepGate(goCount, 1500)) return; goCount(); }, was ? 150 : 60);
   }
   // 다시 시작: tick 이 있으면 그 자리, 없으면 지금 마디에서 back 마디 앞 처음. 카운트 재생·합주면 세고 시작
   function replayFrom(tick, back) {
@@ -9772,12 +9774,12 @@ const GPV_BOOST = (() => {
     busy('▶ 재생 준비 중… ' + (j.label || '') + (j.f != null ? ' ' + Math.round(clamp(j.f, 0, 1) * 100) + '%' : '') + ' (한 번 더 누르면 바로 재생)');
   }
   // 재생을 누름: 준비할 일이 남았으면 다 끝난 뒤 go() 를 부른다. true = 기다리기로 함(부른 쪽은 여기서 멈춘다)
-  function prepGate(go) {
+  function prepGate(go, maxMs) {
     const P = prepS();
     if (P.want) { P.want = null; clearTimeout(P.timer); busy(''); try { JANK.mark('기다리지 않고 바로 재생'); } catch (e) { /* 무시 */ } return false; }   // 기다리는 중에 다시 누름 = 바로
     if (!P.jobs.size) return false;
     P.want = go; clearTimeout(P.timer);
-    P.timer = setTimeout(() => { if (!P.want) return; const g = P.want; P.want = null; busy(''); try { JANK.mark('준비가 90초 넘게 걸려 그냥 재생'); g(); } catch (e) { /* 무시 */ } }, 90000);
+    P.timer = setTimeout(() => { if (!P.want) return; const g = P.want; P.want = null; busy(''); try { JANK.mark('준비를 더 기다리지 않고 재생(' + Math.round((maxMs || 90000) / 1000) + '초)'); g(); } catch (e) { /* 무시 */ } }, maxMs || 90000);
     try { JANK.mark('준비를 기다림: ' + Array.from(P.jobs.keys()).join(',')); } catch (e) { /* 무시 */ }
     prepShow(); return true;
   }

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:47">
+  <meta name="sooho-upgrade" content="2026-12-10 03:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19774,8 +19774,8 @@ const GPV_BOOST = (() => {
             else { let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } const want = tk == null ? null : recTimeOfTick(P, tk);
               /* 막 틀었을 때(0.8초 안)는 플레이어가 아직 예전 자리를 알려 줄 수 있다 — 그 자리로 계산하면 「녹음 끝을 넘었다」로 보고 바로 멈췄다
                  (2026-12-09 06:19 수호: 「재생이 아예 안 돼」, 기록: 틀자마자 0.5초 안에 멈춤). 그동안은 바로잡지 않고, 끝은 녹음이 실제로 끝났을 때만 */
-              if (want != null && performance.now() - t0 > 800 && (S.posAt || 0) > (REC.tSeek || 0)) { const w = want + lat + (tl.adj || 0); if (isFinite(a.duration) && w > a.duration + 0.3 && a.currentTime > a.duration - 0.3) { stopPlay(); return; }
-                if (REC.forceSync) { REC.forceSync = false; D.length = 0; }
+              if (want != null && performance.now() - t0 > 800 && (S.posAt || 0) > (REC.tSeek || 0)) { const w = want + (tl.lat || 0) + (tl.adj || 0); if (isFinite(a.duration) && w > a.duration + 0.3 && a.currentTime > a.duration - 0.3) { stopPlay(); return; }
+                if (REC.forceSync) { REC.forceSync = false; D.length = 0; try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } setTimeout(loop, 100); return; }   // 싱크 당기기·늦추기·사용자 지정을 누르면 그 자리로 바로 (2026-12-10 03:55 수호: 「싱크 당기기 하면 실시간으로 조절 안 되나, 왜 똑같은 것 같지」 — 전에는 2% 빠르기로 천천히 끌어와 바로 안 들렸고, 사용자 지정 값은 틀 때 값에 묶여 아예 안 바뀌었다)
                 D.push(a.currentTime - w); if (D.length > 5) D.shift();
                 const md = D.slice().sort((x, y) => x - y)[D.length >> 1];
                 if (Math.abs(D[D.length - 1]) > 0.25) { try { a.playbackRate = 1; a.currentTime = Math.max(0, w); } catch (e) { /* 무시 */ } D.length = 0; }

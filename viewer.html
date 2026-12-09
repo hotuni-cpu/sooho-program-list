@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 07:11">
+  <meta name="sooho-upgrade" content="2026-12-10 07:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3889,7 +3889,15 @@ const GPV_BOOST = (() => {
   function partLabel(p) { return p ? p : '기본(괄호 없는 파일)'; }
   function myPart() { try { return localStorage.getItem('gpv.myPart'); } catch (e) { return null; } }   // null = 아직 안 정함, '' = 괄호 없는 파일
   function setMyPart(p) { try { localStorage.setItem('gpv.myPart', p); } catch (e) { /* 무시 */ } }
-  function viewCur() { const it = S.shItem; return it && S.score && S.mode !== 'doc' && it.fileName === S.fileName ? it : null; }
+  function viewCur() { const it = S.shItem; if (it && S.score && S.mode !== 'doc' && it.fileName === S.fileName) return it; const a = VIEW.alt; return a && S.score && S.mode !== 'doc' && a.fileName === S.fileName ? a : null; }
+  /* 공유 악보에서 열지 않은 곡(보관함·내 파일)이어도, 공유 악보에 같은 곡이 있으면 그것으로 함께 보기 (2026-12-10 07:13 수호: 「공유 폴더에서 악보 자동으로 받아 열어 주고 음원은 받지 않는다」)
+     — 다른 기기는 공유 악보에서 받아 열고(합주 모드라 음원은 안 받음). 같은 이름(파트까지) → 같은 곡 다른 파트 순으로 */
+  async function viewFindShared() {
+    const t = window.__gpvShared ? window.__gpvShared.title() : ''; if (!t) return null;
+    const sibs = await viewSiblings(null, t, null); if (!sibs.length) return null;
+    const same = sibs.find(x => String(x.title).trim() === t.trim()) || sibs.find(x => partNorm(partOf(x.title).part) === partNorm(partOf(t).part)) || sibs[0];
+    VIEW.alt = { id: same.id, title: same.title, folder: same.folder || '', fileName: S.fileName }; return VIEW.alt;
+  }
   function viewBar() { const es = entries(); if (!es.length) return 1; const e = es[Core.findEntry(es, S.lastTick || 0)]; return e ? e.index + 1 : 1; }
   function viewUI() {
     const b = document.getElementById('btnView2'); if (!b) return;
@@ -3931,7 +3939,7 @@ const GPV_BOOST = (() => {
       let f = x.folder, gp = !!(x.files && x.files.gp), t = x.title;
       if (f == null || !gp) { if (VIEW.meta[x.id + '|' + x.at]) ({ f, gp, t } = VIEW.meta[x.id + '|' + x.at]);
         else { try { const m = await shGet(x.id + '.json', true); f = (m && m.folder) || ''; gp = !!(m && m.gp); t = (m && m.title) || t; VIEW.meta[x.id + '|' + x.at] = { f, gp, t }; } catch (e) { return; } } }
-      if (gp && (folder == null ? partOf(t).base === base : (f || '') === (folder || ''))) out.push({ id: x.id, title: t || '', kind: 'score' });
+      if (gp && (folder == null ? partOf(t).base === base : (f || '') === (folder || ''))) out.push({ id: x.id, title: t || '', kind: 'score', folder: f || '' });
     }));
     if (sid && !out.some(x => x.id === sid)) out.push({ id: sid, title, kind: 'score' });
     const same = x => partOf(x.title).base === base ? 0 : 1;
@@ -4104,7 +4112,12 @@ const GPV_BOOST = (() => {
       if (v === 'part') { if (cur) viewOpenFrom(cur.id, cur.title, cur.folder, true); else toast('공유 악보에서 연 곡이 아니에요', 3000); return; }
       if (v !== 'lead') return;
     }
-    if (!cur) { toast('📡 공유 악보에서 연 곡만 함께 볼 수 있어요 — 📂 공유 악보에서 곡을 열어 주세요', 4500); return; }
+    if (!cur) {
+      toastOff('📡 공유 악보에서 같은 곡을 찾는 중…', 3000);
+      const f = await viewFindShared();
+      if (!f) { toast('📡 공유 악보에 「' + partOf(window.__gpvShared ? window.__gpvShared.title() : '').base + '」가 없어요 — 공유 악보에 올린 곡만 함께 볼 수 있어요', 4500); return; }
+      return viewClick();
+    }
     if (VIEW.follow) viewHave('bye');
     VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
     toastOff('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);

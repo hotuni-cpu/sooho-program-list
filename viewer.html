@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 07:14">
+  <meta name="sooho-upgrade" content="2026-12-10 07:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3948,10 +3948,9 @@ const GPV_BOOST = (() => {
   }
   async function viewPick(sibs, ask, title) {
     const base = partOf(title).base, same = sibs.filter(x => partOf(x.title).base === base);
-    if (!ask && inClaudeBand()) {   // 수호(Claude 버전): (베이스) → (공용) 순서로 저절로
-      const hit = same.find(x => partNorm(partOf(x.title).part) === '베이스') || same.find(x => /공용/.test(partOf(x.title).part));
-      if (hit) return hit;
-    }
+    /* 받을 파일은 기기(회원)마다 다름 → 같은 곡의 파일 중에서 고르게만 (2026-12-10 07:16 수호: 「같은 곡의 어떤 파일을 받을 건지 회원들마다 달라, 기타를 받든지 공용을 받든지 선택만 하게 해」)
+       — 전에는 Claude 버전이 (베이스)→(공용)을 저절로 골랐다. 같은 곡 파일이 있으면 그것만 보여 줌 */
+    if (same.length) sibs = same;
     if (sibs.length === 1 && !ask) return sibs[0];
     const mp = myPart();
     const v = await viewAsk('📡 「' + base + '」을 함께 봐요\n이 폴더의 악보 중에서 열 파일을 골라 주세요',
@@ -4028,7 +4027,6 @@ const GPV_BOOST = (() => {
     const base = partOf(title).base; let boxed = [];
     try { boxed = (await BOX.list()).filter(x => partOf(x.title).base === base).map(x => ({ id: x.id, title: x.title, folderTitle: x.folderTitle, kind: 'score' })); } catch (e) { boxed = []; }
     if (!boxed.length) return null;
-    if (inClaudeBand()) return boxed.find(x => partNorm(partOf(x.title).part) === '베이스') || { later: boxed.find(x => /공용/.test(partOf(x.title).part)) || null };
     if (boxed.length === 1) return boxed[0];
     const v = await viewAsk('📡 「' + base + '」을 함께 봐요\n📦 내 보관함에 있는 같은 이름의 파일이에요', boxed.map(x => ({ label: '📦 ' + x.title, value: x.id })).concat([{ label: '📂 공유 폴더에서 고르기', value: '__shared' }]));
     if (v === '__shared') return null;
@@ -4038,14 +4036,15 @@ const GPV_BOOST = (() => {
   async function viewOpenFrom(sid, title, folder, ask) {
     if (VIEW.opening) return; VIEW.opening = sid || title;
     try {
-      let pick = await viewBoxPick(title, ask), later = null;
-      if (pick && pick.cancel) { if (!ask) VIEW.declined = sid || title; return; }
-      if (pick && 'later' in pick) { later = pick.later; pick = null; }
-      if (!pick) {
-        const sibs = await viewSiblings(sid, title, folder);
-        if (later && inClaudeBand() && !ask && !sibs.some(x => partOf(x.title).base === partOf(title).base && partNorm(partOf(x.title).part) === '베이스')) pick = later;   // 공유에도 (베이스)가 없으면 보관함 (공용)
-        if (!pick) { if (!sibs.length) { toast('📡 「' + partOf(title).base + '」 악보가 이 기기 보관함에 없고, 공유 악보에서도 찾지 못했어요', 4500); return; }
-          pick = await viewPick(sibs, ask, title); }
+      /* 공유 악보의 같은 곡 파일 중에서 고르기(받기) → 공유에 못 닿으면(인터넷 없음) 내 보관함에서 (2026-12-10 07:16 수호) */
+      let pick = null;
+      const sibs = await viewSiblings(sid, title, folder);
+      if (sibs.length) pick = await viewPick(sibs, ask, title);
+      else {
+        pick = await viewBoxPick(title, ask);
+        if (pick && 'later' in pick) pick = pick.later;
+        if (pick && pick.cancel) { if (!ask) VIEW.declined = sid || title; return; }
+        if (!pick) { toast('📡 「' + partOf(title).base + '」 악보를 공유 악보에서도, 이 기기 보관함에서도 찾지 못했어요', 4500); return; }
       }
       if (!pick) { if (!ask) VIEW.declined = sid || title; return; }
       const cur = viewCur(); if (cur && cur.id === pick.id) { viewGo(VIEW.lastBar); return; }

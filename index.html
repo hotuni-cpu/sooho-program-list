@@ -130,7 +130,8 @@ PROGRAMS.forEach(function (p) {
       var d = new Date(); tag.textContent = '🔄 10초마다 새 판 확인 · 마지막 ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
       if (!t) return; var re = /url: '([^']+)'[^}]*?upgraded: '([^']*)'/g, m, changed = false;
       while ((m = re.exec(t))) { if (m[1] in mine && mine[m[1]] !== m[2]) changed = true; }
-      if (changed) { tag.textContent = '새 판이 올라왔어요 — 새로 읽는 중…'; var u = new URL(location.href); u.searchParams.set('v', String(Date.now())); location.replace(u.toString()); }
+      if (changed) { var k = 'sooho.listReload', n = 0, now = Date.now(); try { var o = JSON.parse(sessionStorage.getItem(k) || '{}'); n = now - (o.t || 0) < 60000 ? (o.n || 0) : 0; sessionStorage.setItem(k, JSON.stringify({ t: now, n: n + 1 })); } catch (e) { /* 무시 */ } if (n >= 3) { tag.textContent = '⚠ 새 판이 있는데 아직 예전 판이 열려요 — 잠시 뒤 다시 확인해요'; return; }   /* 1분에 3번 넘게 새로 읽지 않게(받은 파일이 아직 예전이면 끝없이 도는 것 막기) */
+        tag.textContent = '새 판이 올라왔어요 — 새로 읽는 중…'; var u = new URL(location.href); u.searchParams.set('v', String(Date.now())); location.replace(u.toString()); }
     }).catch(function () {});
   }
   check(); setInterval(check, 10000);

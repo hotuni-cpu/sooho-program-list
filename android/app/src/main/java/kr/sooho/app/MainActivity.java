@@ -86,6 +86,16 @@ public class MainActivity extends Activity {
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);   // claude.ai 로그인 유지 + 아티팩트 틀
         web.addJavascriptInterface(new Bridge(), "SoohoNative");
         web.setWebViewClient(new WebViewClient() {
+            /* 클로드 앱: 가로로 눕히면 Claude 머리줄을 가리고 아티팩트(가장 큰 틀)를 화면 전체로 — 브라우저 전체화면 요청 없이 (2026-12-09 수호: 「가로모드 자동 전체화면이 안 돼」) */
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                if (!BuildConfig.CLAUDE) return;
+                v.evaluateJavascript("(function(){if(window.__soohoFull)return;window.__soohoFull=1;"
+                    + "var st=document.createElement('style');st.textContent='@media (orientation:landscape){iframe[data-sooho-full]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;border:0!important;margin:0!important;transform:none!important}}';"
+                    + "(document.head||document.documentElement).appendChild(st);"
+                    + "setInterval(function(){var b=null,ba=0;document.querySelectorAll('iframe').forEach(function(f){if(f.hasAttribute('data-sooho-full')){b=b||f;return;}var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>ba&&r.width>200&&r.height>150){ba=a;b=f;}});"
+                    + "document.querySelectorAll('iframe[data-sooho-full]').forEach(function(f){if(f!==b||!f.isConnected)f.removeAttribute('data-sooho-full');});if(b&&!b.hasAttribute('data-sooho-full'))b.setAttribute('data-sooho-full','');},800);})()", null);
+            }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();

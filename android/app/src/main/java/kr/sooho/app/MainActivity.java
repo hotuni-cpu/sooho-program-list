@@ -31,7 +31,10 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.content.res.Configuration;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -52,6 +55,8 @@ public class MainActivity extends Activity {
 
     WebView web;
     ValueCallback<Uri[]> fileCb;
+    FrameLayout root;
+    View fsView; WebChromeClient.CustomViewCallback fsCb;
     volatile Thread micThread;
     volatile AudioRecord rec;
 
@@ -60,7 +65,10 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        bars();
         WebView.setWebContentsDebuggingEnabled(true);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -90,6 +98,21 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
+            /* 화면의 「전체화면」(requestFullscreen)을 앱에서도 되게 — 앱 화면에는 이것이 없으면 늘 거절된다 (2026-12-09) */
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback cb) {
+                if (fsView != null) { cb.onCustomViewHidden(); return; }
+                fsView = view; fsCb = cb;
+                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+                bars();
+            }
+            @Override
+            public void onHideCustomView() {
+                if (fsView == null) return;
+                root.removeView(fsView); fsView = null;
+                if (fsCb != null) fsCb.onCustomViewHidden(); fsCb = null;
+                bars();
+            }
             @Override
             public void onPermissionRequest(PermissionRequest req) {
                 req.deny();   // 웹 마이크(통화 모드)는 쓰지 않는다 — 앱 마이크(SoohoNative)로
@@ -117,7 +140,24 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override
-    public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+    public void onBackPressed() {
+        if (fsView != null) { web.evaluateJavascript("try{document.exitFullscreen()}catch(e){}", null); return; }
+        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    /* 가로로 눕히거나 전체화면이면 맨 위 상태 줄·아래 단추 줄을 숨김(밀면 잠깐 나옴), 세로면 보임 */
+    @Override
+    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); }
+    @Override
+    public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) bars(); }
+    @SuppressWarnings("deprecation")
+    void bars() {
+        boolean hide = fsView != null || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        View d = getWindow().getDecorView();
+        if (hide) d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        else d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
 
     @Override
     protected void onDestroy() { stopMic(); super.onDestroy(); }

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 04:45">
+  <meta name="sooho-upgrade" content="2026-12-10 04:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3171,7 +3171,7 @@ const GPV_BOOST = (() => {
       if (!ENS.on) ensSet(true); else { if (was !== c) { ensStop(); toast('🥁 합주 채널 ' + c + '번으로 바꿨어요', 2500); } bandInfo(); } });
   }
   function ensSet(on, quiet) {
-    ENS.on = !!on; ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
+    ENS.on = !!on; setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); toast('합주 모드를 껐어요', 1800); }
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
@@ -12387,7 +12387,19 @@ const GPV_BOOST = (() => {
        음원대로(audio): 악보 빠르기를 음원 빠르기로 바꾼다. 음원 소리는 그대로.
        악보대로(score): 악보 빠르기는 그대로. 음원을 마디마다 악보 빠르기 길이로 늘이고 줄인다(keepScore — 「처음~끝 모두 늘임」 구간 하나).
      auxApply 가 부를 때마다 지금 고른 방식으로 싱크를 맞춰 읽으므로, 옵션을 바꾸면 저장된 싱크도 그 자리에서 그 방식으로 재생된다 */
-  const tempoMode = () => { try { return localStorage.getItem('gpv.tempoMode') === 'audio' ? 'audio' : 'score'; } catch (e) { return 'score'; } };   // 처음 기본값은 「악보대로」 (2026-12-09 17:43 수호: 「깃허브 버전 기본 옵션이 음원대로로 되어 있네, 악보대로가 기본 옵션이야」) — 고른 적 있으면 그대로
+  const tempoMode = () => { if (S.tmForce) return S.tmForce; try { return localStorage.getItem('gpv.tempoMode') === 'audio' ? 'audio' : 'score'; } catch (e) { return 'score'; } };   // 처음 기본값은 「악보대로」 (2026-12-09 17:43 수호: 「깃허브 버전 기본 옵션이 음원대로로 되어 있네, 악보대로가 기본 옵션이야」) — 고른 적 있으면 그대로
+  /* 녹음·합주·녹음 들어보기는 언제나 「음원대로」, 마디 빠르기 숫자는 숨김 — 일반 연습·재생은 고른 방식 그대로 (2026-12-10 04:53 수호: 「녹음 버전과 합주 버전은 악보대로가 아니라 음원대로 항상 플레이해, 그리고 악보 마디 속도는 숨겨. 들어보기 재생도 음원대로. 다만 일반 모드로 연습이나 재생할 때는 원래대로」).
+     빨간불(녹음 준비)·녹음 중·녹음 들어보기·합주 모드인 동안 S.tmForce = 'audio'. 바뀌면 음원을 그 방식으로 다시 읽는다(싱크 저장은 하지 않음) */
+  function tmForceSync() {
+    const want = ((S.recWant && S.recWant()) || (typeof ENS !== 'undefined' && ENS.on)) ? 'audio' : null;
+    if (want === (S.tmForce || null)) return false;
+    const before = tempoMode(); S.tmForce = want; const after = tempoMode();
+    let did = false;
+    if (before !== after) { try { if (S.score && AUX.sync && AUX.bytes) { if (S.playing && !(S.recWant && S.recWant())) togglePlay(); auxApply(S.score, AUX.sync); auxRerender(); did = true; } } catch (e) { console.warn('음원대로 바꾸기', e); } }
+    try { barBpmDraw(); } catch (e) { /* 무시 */ } try { VIEW_SYNC.forEach(f => { try { f(); } catch (x) { /* 무시 */ } }); } catch (e) { /* 무시 */ }
+    return did;
+  }
+  S.tmForceSync = tmForceSync;
   function auxOldTempo(sync) {
     if (!sync) return sync;
     if (tempoMode() === 'score') { if (sync.tempoFit && S.score) { sync.keepScore = true; const n = S.score.masterBars.length; sync.secs = [{ a: 0, b: n - 1, dir: 0, bpm: sync.bpm, apply: false, all: true }]; } }
@@ -14673,7 +14685,8 @@ const GPV_BOOST = (() => {
     let box = document.getElementById('barBpmOv'); const ovl = document.getElementById('ovl');
     /* 2026-12-07 저녁 수호: 「이것 때문에 틀린 곳을 알 수 있었어. 이제 모든 마디에 음원 빠르기를 측정해, 앞으로 계속」 → 처음 값을 1(모든 마디)로. 전에 80으로 적어 둔 값(barBpmFrom2 가 없을 때)은 무시 */
     let from = 1; try { const v = localStorage.getItem('gpv.barBpmFrom2'); if (v != null && v !== '') from = +v || 0; } catch (e) { /* 무시 */ }
-    if (AUX.showBpm) from = 1;   // 「마디별 빠르기 보기」를 켠 동안: 악보대로여도 모든 마디에 음원에서 잰 빠르기 (2026-12-08 수호: 「여기에 마디별 빠르기 보기 버튼」 「그럼 잠시 음원대로 빠르기를 보여주면 돼」) — 기억하지 않아 새로 열면 꺼져 있다
+    if (AUX.showBpm) from = 1;
+    if (S.tmForce) from = 0;   // 녹음·합주·들어보기 중에는 마디 빠르기 숨김   // 「마디별 빠르기 보기」를 켠 동안: 악보대로여도 모든 마디에 음원에서 잰 빠르기 (2026-12-08 수호: 「여기에 마디별 빠르기 보기 버튼」 「그럼 잠시 음원대로 빠르기를 보여주면 돼」) — 기억하지 않아 새로 열면 꺼져 있다
     const bb0 = AUX.name && AUX.sync && Array.isArray(AUX.sync.barBpm) ? AUX.sync.barBpm : null;
     if (!from || !bb0 || !S.score || S.mode === 'doc' || !S.systems || !ovl) { if (box) box.textContent = ''; return; }
     if (!box) { box = document.createElement('div'); box.id = 'barBpmOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
@@ -19242,12 +19255,13 @@ const GPV_BOOST = (() => {
           await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-reclog', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log: this.a }) }); } catch (e) { /* 무시 */ } } };
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       S.recArming = () => !!REC.arming;
-      S.recListening = () => !!(REC.audio && REC.withScore);   // 녹음을 들을 때는 음원도 화면 소리로(앱 저지연 끔)
+      S.recListening = () => !!(REC.audio && REC.withScore);
+      S.recWant = () => !!(REC.armed || REC.on || REC.arming || REC.listenGo);   // 녹음을 들을 때는 음원도 화면 소리로(앱 저지연 끔)
       async function arm() {
         RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
-        if (!REC.armed && !REC.on) { REC.arming = true; try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } }
+        if (!REC.armed && !REC.on) { REC.arming = true; try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } try { S.tmForceSync(); } catch (e) { /* 무시 */ } }
         try { await arm0(); RLOG.add('arm-end', REC.armed); } catch (e) { RLOG.add('arm-err', (e && (e.name + ' ' + e.message)) || e); toast('녹음 준비를 하지 못했어요: ' + ((e && e.message) || e), 6000); }
-        finally { REC.arming = false; recUI(); const g = S.recAfterArm; S.recAfterArm = null; if (g) { RLOG.add('arm-count', ''); try { g(); } catch (e) { console.warn('준비 뒤 카운트', e); } } }
+        finally { REC.arming = false; recUI(); try { S.tmForceSync(); } catch (e) { /* 무시 */ } const g = S.recAfterArm; S.recAfterArm = null; if (g) { RLOG.add('arm-count', ''); try { g(); } catch (e) { console.warn('준비 뒤 카운트', e); } } }
       }
       async function arm0() {
         if (REC.armed || REC.on) {
@@ -19805,6 +19819,7 @@ const GPV_BOOST = (() => {
         if (REC.audio) { try { REC.audio.pause(); URL.revokeObjectURL(REC.audio.src); } catch (e) { /* 무시 */ } REC.audio = null; }
         if (REC.withScore) { REC.withScore = false; try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ } try { applyPlayerExtras(); } catch (e) { /* 무시 */ } }   // 음원 크기를 원래 소리 단계로
         if (REC.rmBack && !keepStem) recStemBack();
+        if (!keepStem && REC.listenGo) { REC.listenGo = false; setTimeout(() => { try { S.tmForceSync(); } catch (e) { /* 무시 */ } }, 0); }
         REC.cur = ''; REC.tlCur = null; REC.curP = null; REC.curA = null; try { syncShow(); } catch (e) { /* 무시 */ } pb.classList.remove('rec-playing'); pb.setAttribute('aria-pressed', 'false'); pb.querySelector('.btn-text').textContent = '녹음 재생'; drawList(); }
       /* 녹음 시각 ↔ 틱 (녹음할 때 적은 표) */
       /* 녹음 중 마이크 늦음이 가운데값보다 얼마나 달랐는지(초) — 녹음 시각 t 자리 */
@@ -19838,6 +19853,7 @@ const GPV_BOOST = (() => {
       }
       async function playItem(it) {
         stopPlay(!!it); if (!it) return;
+        REC.listenGo = true; try { if (S.tmForceSync()) { for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 100)); if (ready() && !S.pendingSeek) break; } } } catch (e) { /* 무시 */ }   // 들어보기도 음원대로
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         let tl = null; try { tl = await LAST.getKey('recTl:' + it.name); } catch (e) { tl = null; }
         try { const lv = recBtLat(); if (tl && Math.abs((tl.lat || 0) - 0.5) < 0.002 && lv > 500 && localStorage.getItem('sooho.recLatLoop') === '1') tl.lat = lv / 1000; } catch (e) { /* 무시 */ }   // 0.5초에서 잘려 녹음된 것(12-10 전)은 잰 값으로

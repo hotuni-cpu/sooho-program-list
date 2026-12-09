@@ -33,9 +33,10 @@ window.soohoNativeMic = function () {
         for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; var a = v < 0 ? -v : v; if (a > ST.peak) ST.peak = a; if (a >= 32000) ST.clip++; }
         return f;
       };
-      var WK = "class SoohoMic extends AudioWorkletProcessor{constructor(o){super();var p=o.processorOptions||{};this.N=p.cap||96000;this.b=new Float32Array(this.N);this.r=0;this.w=0;this.n=0;this.pre=p.pre||7680;this.on=false;this.u=0;this.d=0;"
-        + "this.port.onmessage=e=>{var f=e.data;if(!f||!f.length)return;if(this.n+f.length>this.N){var k=this.n+f.length-this.N;this.r=(this.r+k)%this.N;this.n-=k;this.d+=k;}for(var i=0;i<f.length;i++){this.b[this.w]=f[i];this.w=(this.w+1)%this.N;}this.n+=f.length;if(!this.on&&this.n>=this.pre)this.on=true;};}"
-        + "process(i,o){var c=o[0][0];if(!c)return true;if(!this.on){c.fill(0);return true;}var L=c.length;if(this.n<L){c.fill(0);this.on=false;this.pre=Math.max(2400,Math.round(this.pre*0.75));this.u++;this.port.postMessage({u:this.u,d:this.d});return true;}"
+      var WK = "class SoohoMic extends AudioWorkletProcessor{constructor(o){super();var p=o.processorOptions||{};this.N=p.cap||96000;this.b=new Float32Array(this.N);this.r=0;this.w=0;this.n=0;this.pre=p.pre||7680;this.T=this.pre;this.H=this.T+(p.slack||3840);this.on=false;this.u=0;this.d=0;this.t=0;this.k=0;"
+        + "this.port.onmessage=e=>{var f=e.data;if(!f||!f.length)return;if(this.n+f.length>this.N){var k=this.n+f.length-this.N;this.r=(this.r+k)%this.N;this.n-=k;this.d+=k;}for(var i=0;i<f.length;i++){this.b[this.w]=f[i];this.w=(this.w+1)%this.N;}this.n+=f.length;if(!this.on&&this.n>=this.pre)this.on=true;"
+        + "if(this.on&&this.n>this.H){var x=this.n-this.T;this.r=(this.r+x)%this.N;this.n-=x;this.t++;this.port.postMessage({u:this.u,d:this.d,t:this.t,l:this.n});}};}"
+        + "process(i,o){var c=o[0][0];if(!c)return true;if(++this.k>=375){this.k=0;this.port.postMessage({u:this.u,d:this.d,t:this.t,l:this.n});}if(!this.on){c.fill(0);return true;}var L=c.length;if(this.n<L){c.fill(0);this.on=false;this.pre=Math.max(2400,Math.round(this.pre*0.75));this.u++;this.port.postMessage({u:this.u,d:this.d});return true;}"
         + "for(var j=0;j<L;j++){c[j]=this.b[this.r];this.r=(this.r+1)%this.N;}this.n-=L;return true;}}registerProcessor('sooho-mic',SoohoMic);";
       var dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
       var finish = function (node, lat) {
@@ -65,8 +66,8 @@ window.soohoNativeMic = function () {
       if (ctx.audioWorklet && window.AudioWorkletNode && window.Blob && window.URL) {
         var url = URL.createObjectURL(new Blob([WK], { type: 'application/javascript' }));
         ctx.audioWorklet.addModule(url).then(function () {
-          var node = new AudioWorkletNode(ctx, 'sooho-mic', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cap: rate * 2, pre: PRE } });
-          node.port.onmessage = function (e) { var d = e.data || {}; window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; };
+          var node = new AudioWorkletNode(ctx, 'sooho-mic', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cap: rate * 2, pre: PRE, slack: Math.round(rate * 0.08) } });   /* 밀린 소리가 0.24초를 넘으면 0.16초로 잘라 늘 같은 늦음 (2026-12-10 03:27 수호: 「유선 이어폰이 뭔 783이야」 — 화면이 멈췄다 풀리면 쌓인 소리가 그대로 남아 마이크 늦음이 0.67~0.78초로 커지고 그때그때 달라졌다) */
+          node.port.onmessage = function (e) { var d = e.data || {}; window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; window.__soohoMicStats.trim = d.t || 0; if (d.l != null) window.__soohoMicStats.lvl = Math.round(d.l / rate * 1000); };
           window.__soohoMicStats.wk = 1;
           window.__soohoMicData = function (b64) { var f = decode(b64); node.port.postMessage(f, [f.buffer]); };
           finish(node, LAT + 128 / rate);

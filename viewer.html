@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:23">
+  <meta name="sooho-upgrade" content="2026-12-10 03:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19293,7 +19293,7 @@ const GPV_BOOST = (() => {
           const mt = REC.mic.getAudioTracks()[0], ms = (mt && mt.getSettings && mt.getSettings()) || {};
           let lat = 0; try { const c = (GPV_BOOST.contexts() || [])[0]; lat = ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0) + (ms.latency || 0.01); } catch (e) { lat = 0.03; }
           /* 이어폰 늦음을 잰 값이 있으면 그것으로 (2026-12-10 수호: 「이어폰 늦음 한 번 재기」) — 들리는 늦음(블루투스 포함) + 마이크 늦음 */
-          const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : '') + ' ' + latMode());
+          try { latStore(); } catch (e) { /* 무시 */ } const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : '') + ' ' + latMode());
           /* 0.5초에서 잘리던 것 (2026-12-10 02:32 수호: 「휴대폰에 이어폰 대기는 정확하지 않아」 — 기록: 잰 값 670ms ±1 로 아주 고른데 녹음에는 500ms 만 들어갔다) → 1.5초까지 */
           const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
           /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고
@@ -19384,7 +19384,7 @@ const GPV_BOOST = (() => {
       /* 소리 나오는 곳마다 따로 (2026-12-10 03:17 수호: 「여러 가지 모드를 넣어 — 핸드폰 스피커, 유선 이어폰, 블루투스 이어폰 1·2·3」).
          고른 곳의 잰 값을 sooho.recLat(·recLatLoop)에 옮겨 두어, 녹음은 예전처럼 그 값을 쓴다 */
       const LAT_MODES = [['spk', '📱 핸드폰 스피커'], ['wired', '🎧 유선 이어폰'], ['bt1', '🎧 블루투스 이어폰 1'], ['bt2', '🎧 블루투스 이어폰 2'], ['bt3', '🎧 블루투스 이어폰 3']];
-      const latStore = () => { let o = null; try { o = JSON.parse(localStorage.getItem('sooho.recLatModes') || 'null'); } catch (e) { /* 무시 */ }
+      const latStore = () => { let o = null; try { if (localStorage.getItem('sooho.recLatV') !== '2') { ['sooho.recLatModes', 'sooho.recLat', 'sooho.recLatLoop'].forEach(k => localStorage.removeItem(k)); localStorage.setItem('sooho.recLatV', '2'); } o = JSON.parse(localStorage.getItem('sooho.recLatModes') || 'null'); } catch (e) { /* 무시 */ }   // 12-10 03:30 전에 잰 값은 앱 마이크가 밀려 있던 때라 버림(다시 한 번 재기)
         if (!o || typeof o !== 'object') { o = {}; const v0 = recBtLat(); if (v0) { o.bt1 = { v: v0, loop: localStorage.getItem('sooho.recLatLoop') === '1' }; try { localStorage.setItem('sooho.recLatMode', 'bt1'); } catch (e) { /* 무시 */ } }   // 전에 잰 값(블루투스로 잼)은 블루투스 이어폰 1 로
           try { localStorage.setItem('sooho.recLatModes', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
         return o; };
@@ -19529,7 +19529,7 @@ const GPV_BOOST = (() => {
         RLOG.add('btloop-d', d.map(x => Math.round(x)).join(','));
         /* 120ms 미만을 「스피커」로 버리던 것 뺌 — 유선 이어폰은 원래 짧다(블루투스만 길다). 잰 길 그대로가 그 이어폰의 늦음 */
         const v = Math.max(0, Math.round(med)); latSave(v, true);
-        RLOG.add('btloop2', latMode() + ' ' + v + 'ms (' + J.n + '/' + d.length + '/' + N + ' 몰림 ±' + Math.round(J.spread / 2) + ', 닮음 ' + (q.reduce((a, b) => a + b, 0) / q.length).toFixed(2) + ', ' + sr + 'Hz)');
+        RLOG.add('btloop2', latMode() + ' ' + v + 'ms (' + J.n + '/' + d.length + '/' + N + ' 몰림 ±' + Math.round(J.spread / 2) + ', 닮음 ' + (q.reduce((a, b) => a + b, 0) / q.length).toFixed(2) + ', ' + sr + 'Hz, 마이크 밀림 ' + ((window.__soohoMicStats || {}).lvl) + 'ms 자름 ' + ((window.__soohoMicStats || {}).trim) + ')');
         end(latName(latMode()) + ' 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
       }
       /* 🥁 퐁당퐁당 리듬 게임으로 재기 (2026-12-10 02:47 수호: 「손으로 누르기는 퐁당퐁당 노래 반주를 들려주면 내가 가사 부분부터 리듬을 쳐 줄게,
@@ -20297,5 +20297,5 @@ window.gpvOpts = {
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=11"></script>
+<script src="tuner.js?v=12"></script>
 </body></html>

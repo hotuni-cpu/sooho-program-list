@@ -9,7 +9,8 @@ package kr.sooho.app;
  * 화면 쪽과 주고받는 것 (window.SoohoNative):
  *   micStart(원하는 표본 수) -> "ok|실제 표본 수|장치 이름" · "perm"(권한을 묻는 중 — 답이 오면 window.__soohoMicPerm(true/false))
  *   micStop()
- *   소리: 0.02초마다 window.__soohoMicData('16비트 리틀엔디언 모노 PCM 의 base64')
+ *   소리: 0.02초마다 window.__soohoMicData('16비트 리틀엔디언 모노 PCM 의 base64', 녹음된 시각(벽시계 ms, 조각 첫 표본))
+ *     — 녹음된 시각은 AudioRecord.getTimestamp(소리가 실제로 마이크에 들어온 때) 로 구한다 (2026-12-10 04:37 수호: 「그래」 — 늦음 줄이기 3번 1단계)
  *   saveFile(파일 이름, 종류, base64) -> 저장한 곳(글) 또는 "" — 내려받기(blob:·data:)를 핸드폰의 다운로드·음악 폴더에
  *   version() -> 앱 판 번호
  * 웹 페이지가 getUserMedia 로 마이크를 달라고 하면 거절한다(그 길은 통화 모드가 되므로) — tuner.js 의 soohoPhoneMic 이 앱이면 위 길을 쓴다. */
@@ -24,6 +25,7 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
+import android.media.AudioTimestamp;
 import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
@@ -236,12 +238,21 @@ public class MainActivity extends Activity {
         final AudioRecord fr = r; final int frame = rate / 50;   // 0.02초씩
         Thread t = new Thread(() -> {
             short[] sb = new short[frame]; byte[] bb = new byte[frame * 2];
+            AudioTimestamp ts = new AudioTimestamp(); long total = 0; final int sr = fr.getSampleRate();
             while (micThread == Thread.currentThread()) {
                 int n = fr.read(sb, 0, frame);
                 if (n <= 0) { if (n < 0) break; continue; }
+                long first = total; total += n;
+                // 이 조각 첫 표본이 마이크에 들어온 때: 기기가 알려 주는 (표본 번호, 시각) 짝에서 거꾸로 계산. 못 받으면 「지금 − 조각 길이」
+                long nowNs = System.nanoTime(), capNs;
+                try {
+                    if (fr.getTimestamp(ts, AudioTimestamp.TIMEBASE_MONOTONIC) == AudioRecord.SUCCESS && ts.nanoTime > 0) capNs = ts.nanoTime + (first - ts.framePosition) * 1000000000L / sr;
+                    else capNs = nowNs - (long) n * 1000000000L / sr;
+                } catch (Exception e) { capNs = nowNs - (long) n * 1000000000L / sr; }
+                double capWall = System.currentTimeMillis() + (capNs - nowNs) / 1e6;
                 for (int i = 0; i < n; i++) { bb[2 * i] = (byte) (sb[i] & 0xff); bb[2 * i + 1] = (byte) ((sb[i] >> 8) & 0xff); }
                 final String b64 = Base64.encodeToString(bb, 0, n * 2, Base64.NO_WRAP);
-                js("window.__soohoMicData && window.__soohoMicData('" + b64 + "')");
+                js("window.__soohoMicData && window.__soohoMicData('" + b64 + "'," + String.format(java.util.Locale.ROOT, "%.1f", capWall) + ")");
             }
         }, "sooho-mic");
         micThread = t; t.start();

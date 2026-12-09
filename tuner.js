@@ -33,11 +33,16 @@ window.soohoNativeMic = function () {
         for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; var a = v < 0 ? -v : v; if (a > ST.peak) ST.peak = a; if (a >= 32000) ST.clip++; }
         return f;
       };
-      var WK = "class SoohoMic extends AudioWorkletProcessor{constructor(o){super();var p=o.processorOptions||{};this.N=p.cap||96000;this.b=new Float32Array(this.N);this.r=0;this.w=0;this.n=0;this.pre=p.pre||7680;this.T=this.pre;this.H=this.T+(p.slack||3840);this.on=false;this.u=0;this.d=0;this.t=0;this.k=0;"
-        + "this.port.onmessage=e=>{var f=e.data;if(!f||!f.length)return;if(this.n+f.length>this.N){var k=this.n+f.length-this.N;this.r=(this.r+k)%this.N;this.n-=k;this.d+=k;}for(var i=0;i<f.length;i++){this.b[this.w]=f[i];this.w=(this.w+1)%this.N;}this.n+=f.length;if(!this.on&&this.n>=this.pre)this.on=true;"
-        + "if(this.on&&this.n>this.H){var x=this.n-this.T;this.r=(this.r+x)%this.N;this.n-=x;this.t++;this.port.postMessage({u:this.u,d:this.d,t:this.t,l:this.n});}};}"
+      /* 2026-12-10 04:37 (늦음 줄이기 3번 1단계): 앱이 조각마다 「실제로 녹음된 시각」(cap, 화면 시각 ms)을 같이 보낸다. 일꾼은 몇 번째 표본을 내보내는지 세어(wa·ra)
+         0.1초마다 「지금 내보내는 표본의 녹음된 시각」과 소리 판 시각(ct)을 알려 준다 → 화면이 마이크 늦음(내보낸 때 − 녹음된 때)을 정확히 안다 */
+      var WK = "class SoohoMic extends AudioWorkletProcessor{constructor(o){super();var p=o.processorOptions||{};this.N=p.cap||96000;this.b=new Float32Array(this.N);this.r=0;this.w=0;this.n=0;this.pre=p.pre||7680;this.T=this.pre;this.H=this.T+(p.slack||3840);this.on=false;this.u=0;this.d=0;this.t=0;this.k=0;this.q=0;this.wa=0;this.ra=0;this.m=[];this.sr=p.sr||48000;"
+        + "this.port.onmessage=e=>{var x0=e.data,f=x0&&x0.f?x0.f:x0;if(!f||!f.length)return;if(x0&&x0.f&&x0.cap>0){this.m.push([this.wa,f.length,x0.cap]);if(this.m.length>400)this.m.shift();}"
+        + "if(this.n+f.length>this.N){var k=this.n+f.length-this.N;this.r=(this.r+k)%this.N;this.n-=k;this.d+=k;this.ra+=k;}for(var i=0;i<f.length;i++){this.b[this.w]=f[i];this.w=(this.w+1)%this.N;}this.n+=f.length;this.wa+=f.length;if(!this.on&&this.n>=this.pre)this.on=true;"
+        + "if(this.on&&this.n>this.H){var x=this.n-this.T;this.r=(this.r+x)%this.N;this.n-=x;this.ra+=x;this.t++;this.port.postMessage({u:this.u,d:this.d,t:this.t,l:this.n});}};}"
+        + "capAt(a){var m=this.m;while(m.length&&m[0][0]+m[0][1]<=a&&m.length>1)m.shift();for(var i=0;i<m.length;i++){var z=m[i];if(a>=z[0]&&a<z[0]+z[1])return z[2]+(a-z[0])/this.sr*1000;}return 0;}"
         + "process(i,o){var c=o[0][0];if(!c)return true;if(++this.k>=375){this.k=0;this.port.postMessage({u:this.u,d:this.d,t:this.t,l:this.n});}if(!this.on){c.fill(0);return true;}var L=c.length;if(this.n<L){c.fill(0);this.on=false;this.pre=Math.max(2400,Math.round(this.pre*0.75));this.u++;this.port.postMessage({u:this.u,d:this.d});return true;}"
-        + "for(var j=0;j<L;j++){c[j]=this.b[this.r];this.r=(this.r+1)%this.N;}this.n-=L;return true;}}registerProcessor('sooho-mic',SoohoMic);";
+        + "if(++this.q>=38){this.q=0;var cp=this.capAt(this.ra);if(cp>0)this.port.postMessage({ct:currentTime,cap:cp});}"
+        + "for(var j=0;j<L;j++){c[j]=this.b[this.r];this.r=(this.r+1)%this.N;}this.n-=L;this.ra+=L;return true;}}registerProcessor('sooho-mic',SoohoMic);";
       var dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
       var finish = function (node, lat) {
         node.connect(dest); node.connect(mute); mute.connect(ctx.destination);
@@ -66,10 +71,12 @@ window.soohoNativeMic = function () {
       if (ctx.audioWorklet && window.AudioWorkletNode && window.Blob && window.URL) {
         var url = URL.createObjectURL(new Blob([WK], { type: 'application/javascript' }));
         ctx.audioWorklet.addModule(url).then(function () {
-          var node = new AudioWorkletNode(ctx, 'sooho-mic', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cap: rate * 2, pre: PRE, slack: Math.round(rate * 0.08) } });   /* 밀린 소리가 0.24초를 넘으면 0.16초로 잘라 늘 같은 늦음 (2026-12-10 03:27 수호: 「유선 이어폰이 뭔 783이야」 — 화면이 멈췄다 풀리면 쌓인 소리가 그대로 남아 마이크 늦음이 0.67~0.78초로 커지고 그때그때 달라졌다) */
-          node.port.onmessage = function (e) { var d = e.data || {}; window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; window.__soohoMicStats.trim = d.t || 0; if (d.l != null) window.__soohoMicStats.lvl = Math.round(d.l / rate * 1000); };
+          var node = new AudioWorkletNode(ctx, 'sooho-mic', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cap: rate * 2, pre: PRE, slack: Math.round(rate * 0.08), sr: rate } });   /* 밀린 소리가 0.24초를 넘으면 0.16초로 잘라 늘 같은 늦음 (2026-12-10 03:27 수호: 「유선 이어폰이 뭔 783이야」 — 화면이 멈췄다 풀리면 쌓인 소리가 그대로 남아 마이크 늦음이 0.67~0.78초로 커지고 그때그때 달라졌다) */
+          var CQ = []; var cmap = setInterval(function () { if (ctx.state === 'closed') { clearInterval(cmap); return; } CQ.push(performance.now() - ctx.currentTime * 1000); if (CQ.length > 60) CQ.shift(); }, 50);   // 화면 시각 − 소리 판 시각(ms)
+          var LQ = []; window.__soohoMicLat = function () { if (!LQ.length) return null; var a = LQ.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; };
+          node.port.onmessage = function (e) { var d = e.data || {}; if (d.ct != null) { if (CQ.length > 4) { var a = CQ.slice().sort(function (x, y) { return x - y; }), off = a[a.length >> 1], lat = d.ct * 1000 + off - d.cap; if (lat > 0 && lat < 3000) { LQ.push(lat); if (LQ.length > 30) LQ.shift(); window.__soohoMicStats.capLat = Math.round(lat); } } return; } window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; window.__soohoMicStats.trim = d.t || 0; if (d.l != null) window.__soohoMicStats.lvl = Math.round(d.l / rate * 1000); };
           window.__soohoMicStats.wk = 1;
-          window.__soohoMicData = function (b64) { var f = decode(b64); node.port.postMessage(f, [f.buffer]); };
+          window.__soohoMicData = function (b64, capWall) { var f = decode(b64); if (capWall > 0) { window.__soohoMicStats.cap = 1; node.port.postMessage({ f: f, cap: capWall - performance.timeOrigin }, [f.buffer]); } else node.port.postMessage(f, [f.buffer]); };   // 새 앱: 녹음된 시각(벽시계) → 화면 시각
           finish(node, LAT + 128 / rate);
         }).catch(function (e) { L('worklet-err', e && e.message); useSP(); });
       } else useSP();

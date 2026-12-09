@@ -60,6 +60,8 @@
     box.addEventListener('touchend', function (e) { var t = e.changedTouches && e.changedTouches[0]; if (t) up(t.clientX, t.clientY); }, { passive: true });
   }
   function eat(e) {
+    // 단추를 누른 것이면 알림만 닫고 그 단추는 그대로 작동 (2026-12-10 07:26 수호: 「메뉴창이 열려 있어도 메인 화면의 버튼을 클릭하면 그 버튼이 작동해야 한다」)
+    try { var t = e && e.target; if (t && t.closest && t.closest('button, a[href], input, select, textarea, label, [role="button"], [role="slider"], [role="tab"], .btn, .icon-btn')) return; } catch (x) { /* 무시 */ }
     try { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } catch (x) { /* 무시 */ }
     var evs = ['pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'], tm = 0;
     function done() { evs.forEach(function (n) { document.removeEventListener(n, stop, true); }); clearTimeout(tm); }

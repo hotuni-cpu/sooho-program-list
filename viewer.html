@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 04:24">
+  <meta name="sooho-upgrade" content="2026-12-10 04:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9679,12 +9679,12 @@ const GPV_BOOST = (() => {
      켜진 채 한 번 누르면 처음부터 세고 시작, 빠르게 두 번 누르면 꺼짐(세기·재생도 멈춤). 다른 악보를 열어도 그대로 */
   function ciSet(on) {
     S.ciMode = !!on;
-    const b = document.getElementById('btnCountGo'); if (b) { b.setAttribute('aria-pressed', String(!!on)); b.classList.toggle('ci-on', !!on); b.title = on ? '카운트 모드 켜짐: 한 번 누르면 처음부터 세고 시작, 길게 누르면 꺼져요' : '카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)'; }
+    const b = document.getElementById('btnCountGo'); if (b) { b.setAttribute('aria-pressed', String(!!on)); b.classList.toggle('ci-on', !!on); b.title = on ? '카운트 모드 켜짐: 한 번 누르면 처음부터 세고 시작, 언제나 바로 시작해요' : '카운트: 첫 마디로 가서 한 마디를 세고 시작해요 (합주 중이면 다 같이)'; }
   }
   /* 카운트 단추: 한 번 누르면 바로 시작 (2026-12-10 03:44 수호: 「버튼이 회색으로 변하고 또 눌러야 돼, 그거 좀 잡아 줘」).
      전에는 두 번 누름(0.45초)을 「끄기」로 보느라 한 번 누름을 0.45초 기다렸다 → 반응이 없어 보여 또 누르면 그게 「두 번 누름」이 되어
      카운트 모드가 꺼짐(노란색 → 회색)·시작 안 함. 이제: 누르면 바로 시작, 0.6초 안의 거듭 누름은 무시, 끄기는 길게 누르기(0.7초) */
-  let ciLast = 0, ciHoldT = 0, ciHeld = false;
+  let ciLast = 0;
   function countLog(x) { try { window.__soohoRecLog && window.__soohoRecLog('count', x); } catch (e) { /* 무시 */ } }
   function countOff() {
     ciSet(false);
@@ -9693,16 +9693,13 @@ const GPV_BOOST = (() => {
     toast('카운트 모드를 껐어요', 1500);
   }
   function countClick() {
-    if (ciHeld) { ciHeld = false; return; }   // 길게 눌러 끈 뒤 따라오는 누름
     const now = performance.now();
     if (now - ciLast < 600) { countLog('again-ignored'); return; }   // 거듭 누름은 무시(끄지 않음)
     ciLast = now; countLog('go ci=' + !!S.ciMode + ' rec=' + !!(S.recArming && S.recArming()));
     if (!S.ciMode) ciSet(true);
     countGo(null);
   }
-  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('#btnCountGo'); if (!b) return; clearTimeout(ciHoldT); ciHeld = false;
-    ciHoldT = setTimeout(() => { if (S.ciMode) { ciHeld = true; countLog('hold-off'); countOff(); } }, 700); }, true);
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => document.addEventListener(t, () => clearTimeout(ciHoldT), true));
+  /* 길게 눌러 끄기도 뺌 (2026-12-10 04:25 수호: 「눌러서 회색 버튼 나오면 안 된다」 — 화면이 바쁠 때(녹음 자동 맞추기 계산 등) 짧게 눌러도 0.7초 「길게 누름」으로 잡혀 꺼질 수 있었다). 카운트 단추로는 꺼지지 않는다 */
   function countGo(barIndex) {
     if (!S.score || S.mode === 'doc') return;
     if (S.recArming && S.recArming()) { S.recAfterArm = () => countGo(barIndex); return; }   // 녹음 준비중에 누른 카운트: 준비가 끝나는 대로 녹음과 함께 바로 시작 (한 번만 눌러도)
@@ -9721,7 +9718,7 @@ const GPV_BOOST = (() => {
       S.playStart = S.lastTick || 0;
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
       if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; S.ciKeep = true; togglePlay(); S.ciKeep = false; return; }
-      if (!ready()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
+      if (!ready()) { const t0 = performance.now(); const w = () => { if (ready()) { goCount(); return; } if (performance.now() - t0 < 6000) setTimeout(w, 100); else toast('소리를 준비하지 못했어요.'); }; setTimeout(w, 100); return; }   // 다시 누르라고 하지 않고 준비되면 저절로 시작 (2026-12-10 04:25)
       startLoopIfArmed();
       if (metCountIn()) return;
       try { S.api.play(); } catch (e) { /* 무시 */ }
@@ -9818,6 +9815,10 @@ const GPV_BOOST = (() => {
   // 재생을 누름: 준비할 일이 남았으면 다 끝난 뒤 go() 를 부른다. true = 기다리기로 함(부른 쪽은 여기서 멈춘다)
   function prepGate(go, maxMs) {
     const P = prepS();
+    /* 기다리지 않는다 (2026-12-10 04:25 수호: 「눌러서 회색 버튼 나오면 안 된다, 회색 버튼 만들라고 한 적 없는데」) — 회색 상자 「▶ 재생 준비 중… (한 번 더 누르면 바로 재생)」가 이것이었다.
+       카운트로 음원 악기를 끄면 음원을 다시 섞는 준비가 생기고, 카운트가 끝나 재생할 때 그 준비를 기다리며 회색 상자를 띄워 한 번 더 눌러야 했다. 이제 언제나 바로 재생하고 준비가 끝나면 재생 중에 바꿔 끼운다 */
+    if (P.want) { P.want = null; clearTimeout(P.timer); busy(''); }
+    return false;
     if (P.want) { P.want = null; clearTimeout(P.timer); busy(''); try { JANK.mark('기다리지 않고 바로 재생'); } catch (e) { /* 무시 */ } return false; }   // 기다리는 중에 다시 누름 = 바로
     if (!P.jobs.size) return false;
     P.want = go; clearTimeout(P.timer);

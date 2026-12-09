@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 17:18">
+  <meta name="sooho-upgrade" content="2026-12-09 17:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4421,9 +4421,9 @@ const GPV_BOOST = (() => {
   function chordFontApply(settings) {
     /* 마디 번호 글꼴 앞에 "GpvBarNo" 표시 — 줄 첫 마디 번호를 TAB 글자와 같은 세로줄에 맞출 때 알아봄 (2026-12-01 수호: 「마디 숫자는 TAB 글자와 한 라인으로」) */
     try { settings.display.resources.elementFonts.set(AT.NotationElement.BarNumber, AT.model.Font.fromJson('11px "GpvBarNo", Arial, sans-serif')); } catch (e) { /* 무시 */ }
-    /* 핸드폰 가로에서만 코드 글자 1.3배 (2026-12-09 17:18 수호: 「핸드폰 가로 모드에서 코드가 좀 작네」) — 돌릴 때 sysPadApply 가 다시 */
+    /* 핸드폰 가로에서만 코드 글자 1.6배 (2026-12-09 17:18 수호: 「핸드폰 가로 모드에서 코드가 좀 작네」 → 17:33 「그래도 작고」) — 돌릴 때 sysPadApply 가 다시 */
     const land = !!(window.GPV_PHONE && window.GPV_PHONE.on) && !phonePortrait();
-    const px = (13 * chordSize() * (land ? 1.3 : 1)).toFixed(2) + 'px', f = AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]);
+    const px = (13 * chordSize() * (land ? 1.6 : 1)).toFixed(2) + 'px', f = AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]);
     settings.display.resources.elementFonts.set(AT.NotationElement.EffectChordNames, f);
     settings.display.resources.elementFonts.set(AT.NotationElement.EffectText, AT.model.Font.fromJson((chordWeight() === 'bold' ? 'bold ' : '') + px + ' "GpvChord", ' + CH_FAMS[chordFont()]));
   }
@@ -4538,7 +4538,10 @@ const GPV_BOOST = (() => {
     const f = lenPref('gpv.stemLen') * (land ? 1.2 : 1), es = settings.display.resources.engravingSettings;
     settings.notation.rhythmHeight = Math.round(25 * f);
     if (es && typeof es.standardStemLength === 'number') { if (STEM0 == null) STEM0 = es.standardStemLength; es.standardStemLength = STEM0 * f; }
+    /* 핸드폰 가로에서 8분·16분 가로선(빔)이 너무 두꺼움 → 0.6배 (2026-12-09 17:33 수호) */
+    if (es && typeof es.beamThickness === 'number') { if (BEAM0 == null) BEAM0 = es.beamThickness; es.beamThickness = BEAM0 * (land ? 0.6 : 1); }
   }
+  let BEAM0 = null;
   /* 이은 음(붙임줄로 이어진 뒤쪽 음)의 타브 숫자를 원래대로 / 하얗게(안 보임) / 투명하게(흐리게). 붙임줄 곡선은 그대로 둔다. */
   /* 이은 음(붙임줄 뒤쪽 음)의 타브 숫자 (2026-12-01 수호: 「같은 숫자로는 같은 숫자를 표기하고 없는 것은 만들어 그려내, 하얗게는 숫자를 지우고,
      투명하게는 오선지(타브 줄)는 있고 숫자만 없애라」).

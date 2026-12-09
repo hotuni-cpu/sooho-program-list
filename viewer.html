@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 17:43">
+  <meta name="sooho-upgrade" content="2026-12-09 17:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -57,6 +57,17 @@ window.GPV_PHONE = (() => {
     SP.setItem = function (k, v) { return s0.call(this, this === LS && per(k) ? k + '@' + type : k, v); };
     SP.removeItem = function (k) { return r0.call(this, this === LS && per(k) ? k + '@' + type : k); };
   } catch (e) { /* 저장이 안 되는 곳이면 그대로 */ }
+  /* 처음 여는 사람의 기본 옵션 (2026-12-09 수호: 핸드폰 화면의 설정을 「깃허브 기본 옵션」으로). 아직 한 번도 고르지 않은 옵션만 채우고, 직접 고른 값은 그대로 둔다.
+     화면 종류(PC·태블릿·핸드폰)마다 따로 기억하는 옵션은 위 열쇠 바꾸기를 거쳐 종류마다 채워진다. 가사 옛 값 옮기기(lyMig)는 새로 여는 기기에서 이 값을 덮지 않게 끝난 것으로 표시 */
+  try {
+    const LS = window.localStorage, D = { 'gpv.chordFont': 'kalam', 'gpv.chordWeight': 'bold', 'gpv.chordSize': '1.25', 'gpv.chordWidth': '1.25', 'gpv.chordColor': '#0061e3',
+      'gpv.staves': 'tab', 'gpv.tabGap': '1.2', 'gpv.noteSize': '1', 'gpv.headScale': '0.8', 'gpv.lyricSize': '1.1', 'gpv.lyricFont': 'f:Gaegu', 'gpv.lyricWeight': 'bold',
+      'gpv.solfaSize': '0.7', 'gpv.solfaWeight': 'thin', 'gpv.tabSize': '1.15', 'gpv.tabW': '10', 'gpv.padX': '0.5', 'gpv.beatKeep': '90', 'gpv.stemLen': '1.1', 'gpv.flagSize': '1',
+      'gpv.tieLook': 'pblank', 'gpv.stemIn': 'none', 'gpv.stemGap': '2', 'gpv.stemNone': '3', 'gpv.tabStemDir': 'up', 'gpv.dotAt': 'number', 'gpv.tab2Rhythm': 'on' };
+    const fresh = LS.getItem('gpv.lyricSize') == null;
+    Object.keys(D).forEach(k => { if (LS.getItem(k) == null) LS.setItem(k, D[k]); });
+    if (fresh) ['gpv.lyMig1', 'gpv.lyMig2', 'gpv.lyMig3'].forEach(k => { if (LS.getItem(k) == null) LS.setItem(k, '1'); });
+  } catch (e) { /* 무시 */ }
   /* 저장 값 청소기 (2026-12-08 수호: 「여러 번 수정해서 버리는 값들을 잘 정리하려면」 → 「다 해줘」).
      곡마다 쌓이는 「다시 만들 수 있는 값」(받아 적은 낱말 시각·가사 초안·영상 화면 넘김·틀린 싱크 표시 등)은 지우는 곳이 없어 늘기만 했고,
      기기 저장 공간(대개 5MB)이 차면 다른 저장까지 조용히 실패한다. → 그 값들을 쓰거나 읽은 날을 기억해 두고(gpv.keyAt, 날 번호),

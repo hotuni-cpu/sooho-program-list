@@ -47,7 +47,7 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends Activity {
-    static final String START_URL = "https://hotuni-cpu.github.io/sooho-program-list/";
+    static final String START_URL = BuildConfig.START_URL;   // 깃허브 앱 = 깃허브 버전, 클로드 앱 = Claude 아티팩트 (app/build.gradle 의 두 종류)
     static final int REQ_MIC = 11, REQ_FILE = 12;
 
     WebView web;
@@ -71,7 +71,11 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " SoohoApp/" + appVersion());
+        String ua = s.getUserAgentString();
+        if (BuildConfig.CLAUDE) ua = ua.replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");   // 클로드 로그인(구글)이 앱 안 화면을 막지 않게 보통 크롬처럼
+        s.setUserAgentString(ua + " SoohoApp/" + appVersion());
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);   // claude.ai 로그인 유지 + 아티팩트 틀
         web.addJavascriptInterface(new Bridge(), "SoohoNative");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -79,6 +83,8 @@ public class MainActivity extends Activity {
                 Uri u = r.getUrl();
                 String host = u.getHost() == null ? "" : u.getHost();
                 if (host.endsWith("github.io") || host.endsWith("workers.dev")) return false;   // 프로그램 안 이동은 앱 안에서
+                if (BuildConfig.CLAUDE && (host.equals("claude.ai") || host.endsWith(".claude.ai") || host.endsWith("claudeusercontent.com") || host.endsWith("anthropic.com")
+                        || host.equals("accounts.google.com") || host.endsWith(".google.com") || host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com"))) return false;   // 클로드 앱: 로그인·아티팩트는 앱 안에서
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* 무시 */ }
                 return true;   // 다른 사이트는 브라우저로
             }

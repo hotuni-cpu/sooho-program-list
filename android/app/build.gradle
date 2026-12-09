@@ -14,6 +14,20 @@ android {
         targetSdk 34
         versionCode run
         versionName '1.0.' + run
+        buildConfigField 'String', 'START_URL', '"https://hotuni-cpu.github.io/sooho-program-list/"'
+        buildConfigField 'boolean', 'CLAUDE', 'false'
+    }
+    buildFeatures { buildConfig true }
+    /* 앱 두 개(2026-12-09 수호: 「두 앱은 따로 설치할 수 있도록」): 이름·아이콘·여는 곳·앱 번호(applicationId)가 달라 같이 설치된다.
+       github = 「수호의 프로그램」 노란 아이콘, 깃허브 버전 / claude = 「수호 프로그램 (클로드)」 주황 아이콘, Claude 아티팩트 */
+    flavorDimensions 'where'
+    productFlavors {
+        github { dimension 'where'; applicationId 'kr.sooho.app' }
+        claude {
+            dimension 'where'; applicationId 'kr.sooho.claude'
+            buildConfigField 'String', 'START_URL', '"https://claude.ai/artifact/7nqnFHbaRcmPTjoDJbh7Wk"'
+            buildConfigField 'boolean', 'CLAUDE', 'true'
+        }
     }
     signingConfigs {
         fixed { storeFile file('sooho.keystore'); storePassword(System.getenv('SOOHO_KS_PASS') ?: 'sooho-app'); keyAlias 'sooho'; keyPassword(System.getenv('SOOHO_KS_PASS') ?: 'sooho-app') }

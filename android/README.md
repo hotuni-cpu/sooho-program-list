@@ -11,3 +11,5 @@
   받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-claude.apk
 - 서명 열쇠는 저장소에 두지 않는다(공개 저장소). 깃허브 Settings → Secrets and variables → Actions 의 `SOOHO_KEYSTORE`(열쇠 파일 base64)와 `SOOHO_KS_PASS`(암호)를 빌드가 쓴다. 없으면 임시 열쇠(새 판을 덮어 설치하지 못할 수 있음).
 - 화면(프로그램)을 고치면 앱은 다시 설치할 필요가 없다. 앱 자체(이 폴더)를 고쳤을 때만 새 APK 를 다시 설치한다.
+
+- 앱 두 개(같이 설치됨): github 종류 = 「수호의 프로그램」 kr.sooho.app 노란 아이콘 → sooho-github.apk, claude 종류 = 「수호 프로그램 (클로드)」 kr.sooho.claude 주황 아이콘·Claude 아티팩트 → sooho-claude.apk (app/build.gradle productFlavors, 종류별 이름·아이콘은 app/src/claude/res).

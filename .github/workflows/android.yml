@@ -29,20 +29,26 @@ jobs:
           if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/app/sooho.keystore; echo "SOOHO_KS_PASS=$KSP" >> $GITHUB_ENV
           else keytool -genkeypair -keystore android/app/sooho.keystore -storetype PKCS12 -storepass sooho-app -keypass sooho-app -alias sooho -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Sooho App, C=KR"; echo "::warning::SOOHO_KEYSTORE 가 없어 임시 열쇠로 서명했어요 — 다음 판은 덮어 설치가 안 될 수 있어요"; fi
       - name: 앱 만들기
-        run: gradle -p android assembleRelease --no-daemon --stacktrace
+        run: gradle -p android assembleGithubRelease assembleClaudeRelease --no-daemon --stacktrace
       - name: 파일 이름
-        run: cp android/app/build/outputs/apk/release/app-release.apk sooho-claude.apk
+        run: |
+          cp android/app/build/outputs/apk/github/release/app-github-release.apk sooho-github.apk
+          cp android/app/build/outputs/apk/claude/release/app-claude-release.apk sooho-claude.apk
       - name: 예전 이름(sooho-app.apk) 지우기
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release delete-asset android-app sooho-app.apk -y -R ${{ github.repository }} || true
+          gh release delete-asset android-app sooho-claude.apk -y -R ${{ github.repository }} || true
+          gh release delete-asset android-app sooho-github.apk -y -R ${{ github.repository }} || true
       - name: 릴리스에 올리기
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-app
           name: 수호의 프로그램 앱 (안드로이드)
           make_latest: false
-          files: sooho-claude.apk
+          files: |
+            sooho-github.apk
+            sooho-claude.apk
           body: |
             핸드폰에 설치하는 「수호의 프로그램」 앱입니다. 화면은 깃허브 버전 그대로이고, 녹음·튜너는 핸드폰 마이크로 들어서 블루투스 이어폰이 통화 모드(먹먹한 소리)로 바뀌지 않습니다.
-            받기: sooho-claude.apk
+            sooho-github.apk = 「수호의 프로그램」(노란 아이콘, 깃허브 버전) · sooho-claude.apk = 「수호 프로그램 (클로드)」(주황 아이콘, Claude 버전). 둘 다 같이 설치할 수 있어요.

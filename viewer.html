@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 05:19">
+  <meta name="sooho-upgrade" content="2026-12-10 05:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3627,7 +3627,7 @@ const GPV_BOOST = (() => {
      합주 모드에서는 원래 음원을 틀지 않는다 → 켠 악기(악기별로 나눈 음원)만 섞어 소리 판(MET.ctx)에서 합주 시계에 맞춰 같이 튼다.
      시작: 합주 시계가 출발하는 그 순간(silentStartAt)에 그 마디의 음원 시각부터. 1초마다 커서 자리와 견줘 0.06초 넘게 어긋나면 다시 맞춘다. 멈추면(silentStop) 같이 멈춤.
      설정: gpv.help {on: 켠 악기, g: 크기 0~2, all: 전체 볼륨 0~2} — 모든 곡 공통 */
-  const HELP = { src: null, gain: null, buf: null, bufKey: '', building: '', timer: 0, tick0: 0, ctx0: 0, off0: 0, rate: 1 };
+  const HELP = { srcs: [], tok: 0, rst: [], src: null, gain: null, buf: null, bufKey: '', building: '', timer: 0, tick0: 0, ctx0: 0, off0: 0, rate: 1 };
   const HELP_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
   function helpCfg() { let o = null; try { o = JSON.parse(localStorage.getItem('gpv.help') || 'null'); } catch (e) { o = null; } o = o && typeof o === 'object' ? o : {}; o.on = o.on || {}; o.g = o.g || {}; if (typeof o.all !== 'number') o.all = 1; return o; }
   function helpSave(o) { try { localStorage.setItem('gpv.help', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
@@ -3647,11 +3647,12 @@ const GPV_BOOST = (() => {
     try { const bytes = await STEM().mixWav(key, g), ctx = metCtx(); const buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); if (HELP.building === k) { HELP.buf = buf; HELP.bufKey = k; } return buf; }
     finally { if (HELP.building === k) HELP.building = ''; }
   }
-  function helpStop() { clearInterval(HELP.timer); HELP.timer = 0; if (HELP.src) { try { HELP.src.stop(); } catch (e) { /* 무시 */ } try { HELP.src.disconnect(); } catch (e) { /* 무시 */ } HELP.src = null; } }
+  /* 멈출 때는 만든 소리를 모두(겹쳐 틀어진 것까지) 끈다 (2026-12-10 05:29 수호: 「엄청 시끄러운 소리가 났어」 — 1초마다 다시 맞추기가 기다리는 사이에 또 시작해 같은 소리가 여러 겹으로 겹칠 수 있었다) */
+  function helpStop() { HELP.tok++; clearInterval(HELP.timer); HELP.timer = 0; HELP.srcs.forEach(x => { try { x.stop(); } catch (e) { /* 무시 */ } try { x.disconnect(); } catch (e) { /* 무시 */ } }); HELP.srcs = []; HELP.src = null; }
   async function helpStart(tick, wallPerf) {
-    helpStop(); if (!ENS.on || !helpGains() || !AUX.stem) return;
-    const buf = await helpBuffer(); if (!buf || !ENS.on || !CLK.silent) return;
-    const ctx = metCtx(); if (!ctx) return; try { if (ctx.state !== 'running') await ctx.resume(); } catch (e) { /* 무시 */ }
+    helpStop(); const tok = HELP.tok; if (!ENS.on || !helpGains() || !AUX.stem) return;
+    const buf = await helpBuffer(); if (tok !== HELP.tok || !buf || !ENS.on || !CLK.silent) return;
+    const ctx = metCtx(); if (!ctx) return; try { if (ctx.state !== 'running') await ctx.resume(); } catch (e) { /* 무시 */ } if (tok !== HELP.tok) return;   // 그 사이 다른 시작·멈춤이 있었으면 그만(겹침 막기)
     const sec = helpTickSec(tick); if (sec == null) return;
     const rate = spd(), lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
     let when = ctx.currentTime + (wallPerf - performance.now()) / 1000 - lat, off = sec;
@@ -3659,13 +3660,18 @@ const GPV_BOOST = (() => {
     if (off < 0) { when += -off / rate; off = 0; }
     if (off >= buf.duration) return;
     const src = ctx.createBufferSource(), gn = ctx.createGain(); src.buffer = buf; src.playbackRate.value = rate; gn.gain.value = 1;
-    src.connect(gn); gn.connect(ctx.destination); src.start(when, off);
+    src.connect(gn); gn.connect(ctx.destination); src.start(when, off); HELP.srcs.push(src);
+    try { window.__soohoRecLog && window.__soohoRecLog('help', 'tick ' + Math.round(tick) + ' 음원 ' + off.toFixed(2) + 's 빠르기 ' + rate.toFixed(3) + ' ' + JSON.stringify(helpGains())); } catch (e) { /* 무시 */ }
     HELP.src = src; HELP.gain = gn; HELP.ctx0 = when + lat; HELP.off0 = off; HELP.rate = rate;
     HELP.timer = setInterval(() => {   // 커서와 견주기
       if (!ENS.on || !CLK.silent || !HELP.src) { helpStop(); return; }
       const want = helpTickSec(clockNowTick()); if (want == null) return;
       const now = (metCtx().currentTime - HELP.ctx0) * HELP.rate + HELP.off0;
-      if (Math.abs(now - want) > 0.06 || Math.abs(spd() - HELP.rate) > 0.001) { const t = clockNowTick(); helpStart(t, performance.now() + 30); }
+      if (Math.abs(now - want) > 0.06 || Math.abs(spd() - HELP.rate) > 0.001) {
+        const tn = performance.now(); HELP.rst = HELP.rst.filter(x => tn - x < 15000); HELP.rst.push(tn);
+        try { window.__soohoRecLog && window.__soohoRecLog('help-fix', (now - want).toFixed(3) + 's (' + HELP.rst.length + '번)'); } catch (e) { /* 무시 */ }
+        if (HELP.rst.length > 3) return;   // 15초에 3번 넘게 어긋나면(되돌이표 등으로 자리 계산이 안 맞음) 더 고치지 않음 — 되풀이 다시 시작으로 소리가 끊기지 않게
+        const t = clockNowTick(); helpStart(t, performance.now() + 30); }
     }, 1000);
   }
   function helpRestartSoon() { clearTimeout(HELP.rs); HELP.rs = setTimeout(() => { if (ENS.on && CLK.silent) helpStart(clockNowTick(), performance.now() + 60); else if (!helpGains()) helpStop(); }, 350); }

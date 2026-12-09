@@ -13,6 +13,7 @@ package kr.sooho.app;
  *     — 녹음된 시각은 AudioRecord.getTimestamp(소리가 실제로 마이크에 들어온 때) 로 구한다 (2026-12-10 04:37 수호: 「그래」 — 늦음 줄이기 3번 1단계)
  *   saveFile(파일 이름, 종류, base64) -> 저장한 곳(글) 또는 "" — 내려받기(blob:·data:)를 핸드폰의 다운로드·음악 폴더에
  *   version() -> 앱 판 번호
+ *   npBegin·npChunk·npEnd·npSync·npStop — 음원 저지연 재생(NativePlayer.java)
  * 웹 페이지가 getUserMedia 로 마이크를 달라고 하면 거절한다(그 길은 통화 모드가 되므로) — tuner.js 의 soohoPhoneMic 이 앱이면 위 길을 쓴다. */
 
 import android.Manifest;
@@ -173,7 +174,8 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onDestroy() { stopMic(); super.onDestroy(); }
+    final NativePlayer np = new NativePlayer();   // 음원 저지연 재생 (2026-12-10 2단계)
+    protected void onDestroy() { stopMic(); np.stop(); super.onDestroy(); }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
@@ -377,6 +379,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String micStart(int want) { return startMic(want); }
         @JavascriptInterface public void micStop() { stopMic(); }
         @JavascriptInterface public String version() { return appVersion(); }
+        @JavascriptInterface public String npBegin(int rate, int ch, int frames) { return np.begin(rate, ch, frames); }
+        @JavascriptInterface public String npChunk(String b64) { return np.chunk(b64); }
+        @JavascriptInterface public String npEnd() { return np.end(); }
+        @JavascriptInterface public String npSync(double pos, double vol, boolean playing) { return np.sync(pos, vol, playing); }
+        @JavascriptInterface public void npStop() { np.stop(); }
         @JavascriptInterface public String saveFile(String name, String mime, String b64) {
             final String where = save(name, mime, b64);
             runOnUiThread(() -> Toast.makeText(MainActivity.this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show());

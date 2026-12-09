@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 04:39">
+  <meta name="sooho-upgrade" content="2026-12-10 04:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2760,6 +2760,46 @@ const GPV_BOOST = (() => {
   function btSave() { try { localStorage.setItem('gpv.btSync', JSON.stringify({ manual: BT.manual, auto: BT.auto })); } catch (e) { /* ignore */ } }
   function btSec() { return BT.auto && BT.supported !== false ? BT.autoSec : BT.manual; }
   function btDelayMs() { return S.playing && !CLK.silent ? Math.round(btSec() * 1000) : 0; }
+  /* 음원을 앱이 저지연으로 (2026-12-10 04:43 수호: 「2단계 하자」 — 늦음 줄이기 3번 2단계, NativePlayer.java).
+     화면 재생기(alphaTab 의 숨은 <audio>)는 그대로 두고 소리만 끈다(muted — 시계로만 씀). 같은 음원을 앱에 넘겨 두고, 0.25초마다 「화면 재생 위치」를 알려
+     앱이 귀에 들리는 위치를 거기에 맞춘다. 음원이 바뀌면(악기 끄기 등으로 다시 섞음) 넘기는 동안은 화면이 소리를 낸다.
+     빠르기가 1배가 아니면·녹음을 들을 때(녹음도 화면 <audio> 라 같은 길이어야 맞음)·문제가 생기면 화면 소리로. 앱이 아니면 아무것도 안 함 */
+  const NAP = { on: false, src: '', ae: null, loading: '', fail: 0, last: null };
+  window.__soohoNP = { on: () => NAP.on, st: () => NAP.last };
+  function npOff(ae) { if (NAP.on) { try { window.SoohoNative.npSync(0, 0, false); } catch (e) { /* 무시 */ } } NAP.on = false; if (ae && ae.__npMuted) { ae.muted = false; ae.__npMuted = false; } }
+  async function npLoad(ae, src) {
+    NAP.loading = src; const N = window.SoohoNative;
+    try {
+      const ab = await (await fetch(src)).arrayBuffer(); if (NAP.loading !== src) return;
+      const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); let buf; try { buf = await ac.decodeAudioData(ab); } finally { try { ac.close(); } catch (e) { /* 무시 */ } }
+      const ch = Math.min(2, buf.numberOfChannels), n = buf.length, L = buf.getChannelData(0), R = ch > 1 ? buf.getChannelData(1) : null;
+      if (!/^ok/.test(String(N.npBegin(buf.sampleRate, ch, n)))) throw new Error('앱 메모리');
+      const F = 65536, i16 = new Int16Array(F * ch), u8 = new Uint8Array(i16.buffer);
+      for (let o = 0; o < n; o += F) {
+        if (NAP.loading !== src) return;
+        const m = Math.min(F, n - o); let j = 0;
+        for (let k = 0; k < m; k++) { let v = L[o + k]; i16[j++] = v > 1 ? 32767 : v < -1 ? -32768 : Math.round(v * 32767); if (R) { v = R[o + k]; i16[j++] = v > 1 ? 32767 : v < -1 ? -32768 : Math.round(v * 32767); } }
+        let bin = ''; const len = m * ch * 2; for (let k = 0; k < len; k += 32768) bin += String.fromCharCode.apply(null, u8.subarray(k, Math.min(len, k + 32768)));
+        N.npChunk(btoa(bin)); await new Promise(r => setTimeout(r, 0));
+      }
+      if (String(N.npEnd()) !== 'ok') throw new Error('앱 받기');
+      NAP.src = src; NAP.loading = ''; try { window.__soohoRecLog && window.__soohoRecLog('np-load', Math.round(n / buf.sampleRate) + '초 ' + buf.sampleRate + 'Hz'); } catch (e) { /* 무시 */ }
+    } catch (e) { NAP.loading = ''; NAP.fail++; try { window.__soohoRecLog && window.__soohoRecLog('np-err', String((e && e.message) || e)); } catch (x) { /* 무시 */ } }
+  }
+  function npTick() {
+    const N = window.SoohoNative; if (!N || !N.npSync) return;
+    let ae = null; try { ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; } catch (e) { ae = null; }
+    if (NAP.ae && NAP.ae !== ae) npOff(NAP.ae);
+    NAP.ae = ae;
+    const ok = ae && ae instanceof HTMLMediaElement && S.hasAudio && !CLK.silent && ae.src && Math.abs((ae.playbackRate || 1) - 1) < 0.001 && !(S.recListening && S.recListening()) && NAP.fail < 3;
+    if (!ok) { npOff(ae); return; }
+    if (ae.src !== NAP.src) { npOff(ae); if (NAP.loading !== ae.src) npLoad(ae, ae.src); return; }
+    const playing = !!(S.playing && !ae.paused);
+    if (!ae.__npMuted) { ae.muted = true; ae.__npMuted = true; }
+    NAP.on = true;
+    try { NAP.last = JSON.parse(String(N.npSync(ae.currentTime, ae.volume, playing))); } catch (e) { NAP.last = null; }
+  }
+  setInterval(npTick, 250);
   function btMeasure() {
     if (!BT.auto) return;
     let ctxs = GPV_BOOST.contexts().filter(c => c && c.state !== 'closed');
@@ -19202,6 +19242,7 @@ const GPV_BOOST = (() => {
           await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-reclog', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log: this.a }) }); } catch (e) { /* 무시 */ } } };
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       S.recArming = () => !!REC.arming;
+      S.recListening = () => !!(REC.audio && REC.withScore);   // 녹음을 들을 때는 음원도 화면 소리로(앱 저지연 끔)
       async function arm() {
         RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
         if (!REC.armed && !REC.on) { REC.arming = true; try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } }
@@ -19320,7 +19361,9 @@ const GPV_BOOST = (() => {
           const mt = REC.mic.getAudioTracks()[0], ms = (mt && mt.getSettings && mt.getSettings()) || {};
           let lat = 0; try { const c = (GPV_BOOST.contexts() || [])[0]; lat = ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0) + (ms.latency || 0.01); } catch (e) { lat = 0.03; }
           /* 이어폰 늦음을 잰 값이 있으면 그것으로 (2026-12-10 수호: 「이어폰 늦음 한 번 재기」) — 들리는 늦음(블루투스 포함) + 마이크 늦음 */
-          try { latSync(); } catch (e) { /* 무시 */ } const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); let btc = 0; try { if (btm > 0 && localStorage.getItem('sooho.recLatMedia') === '1') { btc = Math.max(0, btSec() || 0); lat = Math.max(0, lat - btc); } } catch (e) { /* 무시 */ }   // 음원 길로 잰 값은 「재생 위치 → 마이크」 전체. 악보 자리(estTickNow)는 커서 늦춤(btSec)만큼 이미 뒤로 적으니 그만큼 뺀다 RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : '') + ' ' + latMode() + ' 커서늦춤 ' + Math.round(btc * 1000));
+          try { latSync(); } catch (e) { /* 무시 */ } const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); let btc = 0; const npOn = !!(window.__soohoNP && window.__soohoNP.on()), mL = window.__soohoMicLat ? window.__soohoMicLat() : null;
+          if (npOn) { btc = Math.max(0, btSec() || 0); lat = Math.max(0, ((mL != null ? mL : 160) / 1000) - btc); }   // 앱이 음원을 냄: 귀에 들리는 때 = 화면 재생 위치 → 늦음은 마이크 늦음뿐(커서 늦춤만큼 뺌)
+          else try { if (btm > 0 && localStorage.getItem('sooho.recLatMedia') === '1') { btc = Math.max(0, btSec() || 0); lat = Math.max(0, lat - btc); } } catch (e) { /* 무시 */ }   // 음원 길로 잰 값은 「재생 위치 → 마이크」 전체. 악보 자리(estTickNow)는 커서 늦춤(btSec)만큼 이미 뒤로 적으니 그만큼 뺀다 RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : '') + ' ' + latMode() + ' 커서늦춤 ' + Math.round(btc * 1000) + (npOn ? ' 앱음원 마이크' + Math.round(mL || 0) : ''));
           /* 0.5초에서 잘리던 것 (2026-12-10 02:32 수호: 「휴대폰에 이어폰 대기는 정확하지 않아」 — 기록: 잰 값 670ms ±1 로 아주 고른데 녹음에는 500ms 만 들어갔다) → 1.5초까지 */
           const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
           /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고

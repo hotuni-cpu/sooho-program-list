@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 08:28">
+  <meta name="sooho-upgrade" content="2026-12-10 08:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13159,6 +13159,8 @@ const GPV_BOOST = (() => {
               const mix = d.opts && d.opts.sound && d.opts.sound.mix; if (m && mix) STEM().setMix(m.key, mix);
             }
           }
+          /* 음원을 받을 때는 나눠 둔 악기별 음원도 무조건 같이 받는다 (2026-12-10 08:31 수호: 「다운받을 때 음원 분리를 무조건 원곡이랑 같이 받아와야지」) — 음원 지문으로 올라온 것 */
+          else if (STEM()) { let m1 = null; try { m1 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m1 = null; } if (!m1) await stemFromServer(audio, d.name); }
           await LAST.putKey(d.key, { name: d.name, type: d.type, fromVideo: !!d.fromVideo, blob: new Blob([audio], { type: d.type || 'audio/mpeg' }), sync: Object.assign({}, d.sync || {}, { keep: true }), stemKey: '', at: Date.now() });
         }
       } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; }   // 음원을 못 받아도 악보는 연다
@@ -14175,7 +14177,7 @@ const GPV_BOOST = (() => {
      (2026-12-10 08:27 수호: 「나눈 걸 기기에서만 갖고 있지 말고 공유 폴더에 올려, 나누는 거는 처음 나눈 사람만 하는 거야, 받을 때 나눠 놓은 걸 받으면 되잖아」).
      전에는 악보 파일 이름에 묶어 올려서(같은 음원이라도 악보 파일이 다르면 못 찾음) 공유 악보로 연 곡만 받았다.
      이름: stm1-<음원 SHA-256 앞 24자>.json(목록) · .s-<악기>.mp3. 올리기는 올리기 암호가 있는 기기만, 받기는 누구나 */
-  async function stemSrvName() { if (!AUX.bytes) return ''; return 'stm1-' + (await shHash(AUX.bytes)).slice(0, 24); }
+  async function stemSrvName(b) { b = b || AUX.bytes; if (!b) return ''; return 'stm1-' + (await shHash(b)).slice(0, 24); }
   async function soundStemsUpload(key) {
     if (!soundOn() || !STEM() || !AUX.bytes || !key) return;
     if (!soundKey(false)) return;
@@ -14192,10 +14194,11 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('악기별 음원 올리기', e); }
   }
   /* 서버에 나눠 둔 것이 있으면 받아서 이 기기에 저장(나누기 없이). 없으면 null */
-  async function stemFromServer() {
+  async function stemFromServer(bytes0, name0) {
     try {
-      if (!STEM() || !AUX.bytes || !SOUND_HOST) return null;
-      const nm = await stemSrvName(), name = AUX.name, bytes = AUX.bytes; if (!nm) return null;
+      const bytes = bytes0 || AUX.bytes, name = name0 || AUX.name;
+      if (!STEM() || !bytes || !SOUND_HOST) return null;
+      const nm = await stemSrvName(bytes); if (!nm) return null;
       let man = null; try { man = await shGet(nm + '.json', true); } catch (e) { man = null; }
       if (!man || !Array.isArray(man.stems) || !man.stems.length) return null;
       const ref = (await STEM().decode(bytes)).left, N = ref.length; let sh = null;
@@ -14205,7 +14208,7 @@ const GPV_BOOST = (() => {
           if (sh == null) sh = shAlignShift(ref, dec.left);
           return [dec.left, dec.right].map(ch => { const o = new Float32Array(N); o.set(ch.subarray(sh, sh + N)); return o; });
         } catch (e) { console.warn('나눈 음원 받기', n, e); return null; } }; });
-      if (AUX.bytes !== bytes) return null;
+      if (!bytes0 && AUX.bytes !== bytes) return null;
       const m = await STEM().save({ name, size: bytes.length, dur: N / STEM().SR, backend: 'shared' }, getters);
       try { JANK.mark('나눈 음원을 서버에서 받음'); } catch (e) { /* 무시 */ }
       return m || null;

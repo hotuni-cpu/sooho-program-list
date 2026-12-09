@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 04:54">
+  <meta name="sooho-upgrade" content="2026-12-10 04:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9763,7 +9763,8 @@ const GPV_BOOST = (() => {
     /* 카운트는 한 번 누르면 바로 (2026-12-09 22:34 수호: 「카운트를 누르면 바로 동작이 안 되고 회색으로만 변해, 한 번 더 눌러야 작동돼」) —
        음원 베이스 끄기 등 준비는 1.5초까지만 기다리고 세기 시작(남은 준비는 재생 중 끊김 없이 바꿔 끼움) */
     /* 기다리지 않고 바로 세기 (2026-12-10 03:22 수호: 「녹음 준비중에 카운트 누르면 회색이 돼, 그다음 누르면 시작돼 — 바로 시작될 수 있게」) — 남은 준비는 세는 동안·재생 중에 바꿔 끼움 */
-    setTimeout(() => { const P = prepS(); if (P.want) { P.want = null; clearTimeout(P.timer); busy(''); } goCount(); }, was ? 150 : 60);
+    /* 카운트는 준비가 다 끝나면 시작 (2026-12-10 04:55 수호: 「카운트는 준비가 다 되면 하는 걸로 해」) — 회색 상자·다시 누르기 없이, 음원 다시 읽기·섞기 준비가 끝나고 소리가 준비되는 대로 저절로(최대 90초) */
+    setTimeout(() => { const P = prepS(); if (P.want) { P.want = null; clearTimeout(P.timer); busy(''); } const t0 = performance.now(); const w = () => { if (performance.now() - t0 < 90000 && (prepBusy() || !ready() || S.pendingSeek)) { setTimeout(w, 100); return; } goCount(); }; w(); }, was ? 150 : 60);
   }
   // 다시 시작: tick 이 있으면 그 자리, 없으면 지금 마디에서 back 마디 앞 처음. 카운트 재생·합주면 세고 시작
   function replayFrom(tick, back) {

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:42">
+  <meta name="sooho-upgrade" content="2026-12-10 02:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1039,6 +1039,7 @@ html.phone-mode .transport .group { flex-wrap: wrap; }   /* 1.5배가 되면 한
 html.phone-mode .popover, html.phone-mode .drawer { top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0; border: 0; overflow-y: auto; z-index: 60; touch-action: pan-y; }
 html.phone-mode .drawer .drawer-body { touch-action: pan-y; }
 /* 녹음 목록·저장·가사 맞추기 같은 작은 창도 핸드폰은 화면 전체, 오른쪽으로 밀면 닫힘 (2026-12-10 02:36 수호: 「핸드폰은 메뉴 화면이 전체 화면이 돼야 하고 슬라이드로 닫을 수 있게」) */
+@media (max-width: 700px) and (pointer: coarse) { #recList { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; overflow-y: auto; z-index: 90; touch-action: pan-y; font-size: 18px; } #recList .btn { min-height: 44px !important; } }   /* 화면 종류를 PC·태블릿으로 골라 둔 핸드폰도 녹음 목록은 화면 전체 (2026-12-10 02:44 수호: 「핸드폰 버전은 작아서 안 보여」) */
 html.phone-mode #recList, html.phone-mode #lySyncDlg, html.phone-mode #neHistPop, html.phone-mode #saveMenu, html.phone-mode #savePrev { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; overflow-y: auto; z-index: 90; touch-action: pan-y; zoom: 1.5; }
 .pop-close { display: none; }
 .fs-hint { position: fixed; z-index: 70; top: 12px; left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 10px 18px; background: rgb(28 31 29 / 72%); color: #fff; font: 700 15px system-ui, sans-serif; box-shadow: 0 2px 10px rgb(0 0 0 / 25%); touch-action: manipulation; }
@@ -19024,7 +19025,7 @@ const GPV_BOOST = (() => {
     { const REC = { armed: false, on: false, mr: null, chunks: [], ctx: null, parts: [], mic: null, t0: 0, watch: 0, dir: null, audio: null, cur: '' };
       const rb = $('btnRec'), pb = $('btnRecPlay'), GHV = 'https://hotuni-cpu.github.io/sooho-program-list/viewer.html';
       const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
-      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? (REC.paused ? '⏸ 멈춤 ' : '녹음 중 ') + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0) - (REC.paused ? performance.now() - REC.pauseAt : 0)) / 1000) : REC.armed ? '녹음 준비중' : '녹음';   /* 빨간불만 켜지고 아직 녹음 안 할 때는 「녹음 준비중」 (2026-12-09 21:56 수호) */
+      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? (REC.paused ? '⏸ 멈춤 ' : '녹음 중 ') + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0) - (REC.paused ? performance.now() - REC.pauseAt : 0)) / 1000) : (REC.armed || REC.arming) ? '녹음 준비중' : '녹음';   /* 빨간불만 켜지고 아직 녹음 안 할 때는 「녹음 준비중」 (2026-12-09 21:56 수호) */
         clearInterval(REC.uiT); if (REC.on) REC.uiT = setInterval(() => { if (!REC.on) { clearInterval(REC.uiT); return; } if (REC.paused) return; rb.querySelector('.btn-text').textContent = '녹음 중 ' + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0)) / 1000); }, 1000); };   // 녹음 시간 (2026-12-09 수호: 「녹음 시간이 안 나오네」)
       const mmss = t => { t = Math.max(0, Math.round(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
       const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
@@ -19173,9 +19174,9 @@ const GPV_BOOST = (() => {
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       async function arm() {
         RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
-        if (!REC.armed && !REC.on) { try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } }
+        if (!REC.armed && !REC.on) { REC.arming = true; try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } }
         try { await arm0(); RLOG.add('arm-end', REC.armed); } catch (e) { RLOG.add('arm-err', (e && (e.name + ' ' + e.message)) || e); toast('녹음 준비를 하지 못했어요: ' + ((e && e.message) || e), 6000); }
-        finally { recUI(); }
+        finally { REC.arming = false; recUI(); }
       }
       async function arm0() {
         if (REC.armed || REC.on) {
@@ -19186,7 +19187,9 @@ const GPV_BOOST = (() => {
           REC.armed = false; wrStop(); if (!REC.on) micOff(); recUI(); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('이 브라우저는 녹음을 지원하지 않아요. 크롬·엣지 최신판에서 열어 주세요.', 5000); return; }
         RLOG.add('desk?'); const dk0 = await desk(); RLOG.add('desk', !!dk0); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
-        const d = (dk0 && dk0.fs) ? null : await recDir(true); if (d === 'cancel') return;   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
+        let d = (dk0 && dk0.fs) ? null : await recDir(true);   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
+        /* 폴더 창을 닫아도(또는 못 열어도) 녹음 준비는 한다 — 이 기기 저장소에 (2026-12-10 02:43 수호: 「녹음 누르면 녹음 준비중이 안 떠, 깃허브 버전」) */
+        if (d === 'cancel') { d = null; toast('폴더를 안 골라서 이 기기 저장소에 녹음해요. 폴더는 녹음 목록의 「📁 폴더 바꾸기」로 정할 수 있어요.', 5000); }
         RLOG.add('dir', d && d.name ? d.name : String(d)); RLOG.add('mic?');
         try { const t = await micStream(); REC.mic = t; RLOG.add('mic', (t.getAudioTracks()[0] || {}).label); if (recMobile() && !window.SoohoNative) micOff(); }   /* 앱은 빨간불 동안 마이크를 열어 둔다 — 앱 마이크는 통화 모드가 아니고, 카운트 순간에 마이크를 열면 소리 길이 흔들려 첫 카운트 소리가 작아졌다 (2026-12-09 22:03 수호) */
         catch (e) { RLOG.add('mic-err', (e && (e.name + ' ' + e.message)) || e);
@@ -19648,7 +19651,7 @@ const GPV_BOOST = (() => {
             busy(''); const its = await recItems(), nw = its.find(x => x.name === REC.last); if (nw && REC.last !== was) { playItem(nw); return; }
             toast('녹음 파일을 마무리하지 못했어요. 목록에서 다시 눌러 주세요.', 4500); return; }
           const it = (await recItems())[0]; if (!it) { toast('아직 녹음이 없어요. 「녹음」을 눌러 빨간불을 켠 뒤 「카운트」를 누르세요.', 4500); return; } playItem(it); }, 460); });
-      window.__gpvRec = { start: () => recStart(), stop: () => recStop(), arm: () => arm(), state: () => ({ armed: REC.armed, on: REC.on, last: REC.last || '' }), items: () => recItems(), setTl: (n, v) => LAST.putKey('recTl:' + n, v), setArmed: v => { REC.armed = !!v; recUI(); } };   // 시험용
+      window.__gpvRec = { log: () => RLOG.a, start: () => recStart(), stop: () => recStop(), arm: () => arm(), state: () => ({ armed: REC.armed, on: REC.on, last: REC.last || '' }), items: () => recItems(), setTl: (n, v) => LAST.putKey('recTl:' + n, v), setArmed: v => { REC.armed = !!v; recUI(); } };   // 시험용
       /* 녹음 중에 카운트를 누르면: 지금 녹음을 끝내 파일로 남기고, 새 파일로 다시 녹음 (2026-12-09 06:58 수호: 「녹음 중에 카운트를 누르면 녹음 끝내고 다른 파일을 녹음하도록 하자」)
          카운트(한 마디)를 세는 동안 앞 파일을 닫고 새 녹음을 시작한다 */
       /* 녹음을 듣는 중에 마디를 누르면 녹음 파일의 그 마디부터 (2026-12-09 07:33 수호: 「녹음 파일 듣는 중에 마디를 클릭하면 녹음 파일의 그 마디 재생하기」)

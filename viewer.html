@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 07:29">
+  <meta name="sooho-upgrade" content="2026-12-10 07:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3901,8 +3901,9 @@ const GPV_BOOST = (() => {
   function viewBar() { const es = entries(); if (!es.length) return 1; const e = es[Core.findEntry(es, S.lastTick || 0)]; return e ? e.index + 1 : 1; }
   function viewUI() {
     const b = document.getElementById('btnView2'); if (!b) return;
-    b.hidden = !ENS.on; b.setAttribute('aria-pressed', String(!!VIEW.lead));
-    const t = b.querySelector('.btn-text'); if (t) t.textContent = VIEW.lead ? '함께 보는 중' : VIEW.follow ? '따라 보는 중' : '함께 보기';
+    b.hidden = !ENS.on; b.setAttribute('aria-pressed', String(!!VIEW.calling));
+    const t = b.querySelector('.btn-text'); if (t) t.textContent = VIEW.calling ? '보내는 중' : '함께 보기';
+    const ic = b.querySelector('span[aria-hidden]'); if (ic) ic.textContent = VIEW.calling ? '📞' : '📡';
   }
   function viewSend(t) {
     const it = viewCur(); if (!it || !ENS.on || !VIEW.lead) return;
@@ -4058,7 +4059,7 @@ const GPV_BOOST = (() => {
      함께 보기 신호를 받은 기기는 「have」(새 곡을 열었는지 ok)로 답하고, 다 열면 ok:true 를 한 번 더 보낸다. 모든 기기가 그 답을 듣고 기억(VIEW.have).
      아직 안 연 기기가 있으면 마디를 눌러도 시작하지 않고 누가 남았는지 알림 — 4초 안에 한 번 더 누르면 그래도 시작(기기가 꺼졌을 때 막히지 않게).
      50초 넘게 답이 없는 기기는 나간 것으로 침 */
-  function viewSess() { return VIEW.lead || VIEW.follow; }
+  function viewSess() { return VIEW.lead || VIEW.follow || VIEW.gid || ''; }
   function viewOnSong() { const c = viewCur(); return !!(c && VIEW.song && partOf(c.title).base === VIEW.song); }
   function viewHave(kind) {
     const g = viewSess(); if (!g || !ENS.on) return;
@@ -4090,6 +4091,7 @@ const GPV_BOOST = (() => {
     }
     if (typeof d.sid !== 'string' || d.sid.length > 60 || typeof d.gid !== 'string' || d.gid.length > 40) return;
     if (VIEW.lead && VIEW.lead !== d.gid) VIEW.lead = '';   // 다른 기기가 함께 보기를 시작하면 나는 따라감
+    if (VIEW.gid && VIEW.gid !== d.gid) VIEW.gid = '';
     if (typeof d.bar === 'number') VIEW.lastBar = d.bar;
     if (d.t === 'pos') { if (VIEW.follow === d.gid && !VIEW.wait) viewGo(d.bar); return; }
     const first = VIEW.follow !== d.gid; if (first) VIEW.have = {}; VIEW.follow = d.gid; viewUI();
@@ -4100,26 +4102,20 @@ const GPV_BOOST = (() => {
     if (S.playing) { toast('📡 다른 기기가 「' + title + '」를 함께 보자고 했지만, 재생 중이라 열지 않았어요', 4000); return; }
     viewOpenFrom(d.sid, title, folder, false);
   }
+  /* 📡 함께 보기 = 한 번 거는 「콜」 (2026-12-10 07:32 수호: 「함께 보기 버튼은 콜이 끝나면 원래로 돌아와야 해. 콜 할 때는 전화기 그림으로 버튼이 바뀌고 "보내는 중"으로 하고,
+     그 즉시 보통 모드로 받을 수도 있고 다시 보낼 수도 있게 한다」). 전에는 누르면 「함께 보는 중」으로 남아 곡을 바꾸면 따라 알리고 다시 누르면 껐다(따라가는 기기는 「따라 보는 중」).
+     이제 누르면 📞 보내는 중(소리 신호 길이, 약 2초) → 바로 📡 함께 보기로. 다른 기기의 신호도 그대로 받고, 언제든 다시 누르면 지금 곡을 다시 보냄.
+     「모두 새 악보를 열어야 시작」은 보낸 신호(VIEW.gid)로 그대로 */
   async function viewClick() {
     if (!ENS.on) { toast('먼저 🥁 합주를 켜 주세요', 3000); return; }
-    const cur = viewCur();
-    if (VIEW.lead && cur && cur.id !== VIEW.sentSid) { VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI(); toastOff('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000); return; }   // 이끄는 중 새 곡을 골랐으면: 누를 때 그 곡을 알림
-    if (VIEW.lead) { VIEW.lead = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); toast('📡 함께 보기를 껐어요 (다른 기기는 지금 화면 그대로)', 3000); return; }
-    if (VIEW.follow) {
-      const v = await viewAsk('📡 지금 다른 기기를 따라 보는 중이에요', [{ label: '📂 같은 악보 열기 (이 폴더의 파일 고르기)', value: 'part', main: true }].concat(cur ? [{ label: '📡 내가 이끌기 (이 곡을 다른 기기에 보내기)', value: 'lead' }] : []).concat([{ label: '따라가기 끄기', value: 'off' }]));
-      if (v === 'off') { viewHave('bye'); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); return; }
-      if (v === 'part') { if (cur) viewOpenFrom(cur.id, cur.title, cur.folder, true); else toast('공유 악보에서 연 곡이 아니에요', 3000); return; }
-      if (v !== 'lead') return;
-    }
-    if (!cur) {
-      toastOff('📡 공유 악보에서 같은 곡을 찾는 중…', 3000);
-      const f = await viewFindShared();
-      if (!f) { toast('📡 공유 악보에 「' + partOf(window.__gpvShared ? window.__gpvShared.title() : '').base + '」가 없어요 — 공유 악보에 올린 곡만 함께 볼 수 있어요', 4500); return; }
-      return viewClick();
-    }
+    if (VIEW.calling) return;
+    let cur = viewCur();
+    if (!cur) { cur = await viewFindShared();
+      if (!cur) { toast('📡 공유 악보에 「' + partOf(window.__gpvShared ? window.__gpvShared.title() : '').base + '」가 없어요 — 공유 악보에 올린 곡만 함께 볼 수 있어요', 4500); return; } }
     if (VIEW.follow) viewHave('bye');
-    VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI();
-    toastOff('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000);
+    VIEW.lead = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); VIEW.gid = VIEW.lead; VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; VIEW.sentSid = '';
+    VIEW.calling = true; viewUI(); viewSend('open');
+    clearTimeout(VIEW.callT); VIEW.callT = setTimeout(() => { VIEW.calling = false; VIEW.lead = ''; viewUI(); }, 2000);   // 콜 끝 → 원래 단추로(받기·다시 보내기)
   }
   window.__gpvView = { lySyncApply: t => { if (!S.score.backingTrack && window.__gpvTestBt) S.score.backingTrack = {}; return lySyncApply(t); }, lyDump: () => S.score.tracks[S.trackIndex].staves[0].bars.map(b => b.voices[0].beats.map(bt => (bt.__ly || []).filter(x => String(x).trim()).join('/')).filter(Boolean).join(',')), lySyncOpen: () => lySyncOpen(), tabBoxes: () => { const sc = neScale(); return NE.boxes.filter(b => b.kind === 'tab').map(b => ({ cx: sc.r.left + (b.x + b.w / 2) * sc.k, cy: sc.r.top + (b.y + neDy(b) + b.h / 2) * sc.k, w: b.w * sc.k, h: b.h * sc.k })); }, ne: () => ({ on: !!NE.on, at: !!NE.at }), pos: () => { const es = entries(), e = es.length ? es[Core.findEntry(es, S.lastTick || 0)] : null; return { tick: S.lastTick, start: e && e.start, bar: e ? e.index + 1 : 0, playing: !!S.playing, counting: !!MET.counting, ciMode: !!S.ciMode }; }, tap: b => tapBar(b, 0, performance.now()), heard: t => ggHeard(t), gg: () => GG, ggText: (b, n) => ggText(b, n), feed: (x, sr) => ggFeed(x, sr), recv: d => bandRecv(d, 'mc'), state: () => Object.assign({ cur: viewCur(), bar: S.score ? viewBar() : 0, myPart: myPart(), pending: viewPending(), playing: !!S.playing }, VIEW) };   // 시험용
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
@@ -20218,7 +20214,7 @@ const GPV_BOOST = (() => {
       mb(); window.addEventListener('resize', () => setTimeout(mb, 120)); try { new ResizeObserver(mb).observe(document.querySelector('.app > .topbar') || document.body); } catch (e) { /* 무시 */ } document.addEventListener('pointerdown', mb, true); }
     /* 악보 위 단추는 글자가 바뀌어도 크기가 그대로 (2026-12-10 04:58 수호: 「악보 위의 메뉴 버튼은 커졌다 작아졌다 하면 안 돼, 버튼을 누르다가 딴 걸 누르게 돼. 크기는 가장 긴 단어일 때 크기로 고정해」).
        바뀌는 글자를 모두 넣어 재 보고 가장 넓은 폭을 최소 폭으로. 화면 크기·글꼴이 바뀌면 다시 잰다 */
-    { const LOCK = [['btnRec', '.btn-text', ['녹음', '녹음 준비중', '녹음 중 00:00', '⏸ 멈춤 00:00']], ['btnRecPlay', '.btn-text', ['녹음 재생', '■ 멈추기']], ['btnStaves', '#btnStavesText', ['1단으로', '2단으로']], ['btnAux', '#btnAuxText', ['🎵 소리·동영상 연결', '🎵 소리 연결됨']]];
+    { const LOCK = [['btnRec', '.btn-text', ['녹음', '녹음 준비중', '녹음 중 00:00', '⏸ 멈춤 00:00']], ['btnRecPlay', '.btn-text', ['녹음 재생', '■ 멈추기']], ['btnStaves', '#btnStavesText', ['1단으로', '2단으로']], ['btnAux', '#btnAuxText', ['🎵 소리·동영상 연결', '🎵 소리 연결됨']], ['btnView2', '.btn-text', ['함께 보기', '보내는 중']]];
       const lockAll = () => { LOCK.forEach(([id, sel, vs]) => { const b = document.getElementById(id); if (!b) return; const t = sel[0] === '#' ? document.getElementById(sel.slice(1)) : b.querySelector(sel); if (!t) return;
         const cur = t.textContent; b.style.minWidth = ''; let w = 0; for (const v of vs) { t.textContent = v; w = Math.max(w, b.offsetWidth);   /* offsetWidth = 확대(zoom) 전 폭 — 핸드폰 1.5배 메뉴에서도 맞음 */ } t.textContent = cur; if (w > 0) { b.style.minWidth = Math.ceil(w) + 'px'; b.style.justifyContent = 'center'; } }); };
       setTimeout(lockAll, 0); try { document.fonts && document.fonts.ready.then(lockAll); } catch (e) { /* 무시 */ } window.addEventListener('resize', () => { clearTimeout(lockAll.t); lockAll.t = setTimeout(lockAll, 200); }); }

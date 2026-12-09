@@ -28,8 +28,8 @@
   function ready() {
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP && root.NoteBeat) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.72';
-    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.18'))
+    const b = base(), v = '?v=4.4.73';
+    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.19'))
       .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
@@ -1007,5 +1007,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.82', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.83', ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

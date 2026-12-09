@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.72', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.73', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -155,7 +155,7 @@ function solfaRoom(ctx,out,m,k,marks,sc){if(!marks.length||!m.staves.length)retu
 function parenMarks(g,w,h,m){for(const s of m.staves){const G=s.gap,onLine=y=>s.lines.some(l=>y>=l.a-1&&y<=l.b+1);
 const bend=d=>{/* +면 「(」(가운데가 왼쪽), −면 「)」 */const x0=Math.max(0,Math.round(d.box[0])-1),x1=Math.min(w-1,Math.round(d.box[2])+1),y0=Math.max(0,Math.round(d.box[1]-G*.2)),y1=Math.min(h-1,Math.round(d.box[3]+G*.2)),rows=[];for(let y=y0;y<=y1;y++){if(onLine(y))continue;let sx=0,n=0;for(let x=x0;x<=x1;x++)if(g[y*w+x]<150){sx+=x;n++;}if(n)rows.push(sx/n);}if(rows.length<5)return 0;const k=Math.max(1,Math.round(rows.length*.22)),avg=a=>a.reduce((p,c)=>p+c,0)/a.length,ends=(avg(rows.slice(0,k))+avg(rows.slice(-k)))/2,mid=avg(rows.slice(Math.floor(rows.length*.35),Math.ceil(rows.length*.65)));return (ends-mid)/Math.max(3,rows.length);};
 for(const l of s.lines){const ds=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x),tight=(a,b)=>b.x-a.x<G*.85&&b.box[0]-a.box[2]-1<=G*.35&&!s.bars.some(x=>x>a.x&&x<b.x),one=d=>String(d.label)==='1'&&!d.verified&&bw(d.box)<=G*.5,drop=(d,c)=>{d.reject=true;d.paren=c;};
-const strip=d=>{d.was=d.label;d.label=String(d.label).slice(1);d.ghost=true;d.parenIn=true;const bx=d.box[0]+bw(d.box)*.42;d.box=[bx,d.box[1],d.box[2],d.box[3]];d.x=(d.box[0]+d.box[2])/2;},two1=d=>/^1\d$/.test(String(d.label))&&!d.verified;
+const strip=d=>{d.was=d.label;d.label=String(d.label).slice(1);d.ghost=true;d.parenIn=true;const bx=d.box[0]+bw(d.box)*.42;d.box=[bx,d.box[1],d.box[2],d.box[3]];d.x=(d.box[0]+d.box[2])/2;},two1=d=>/^1\d$/.test(String(d.label))&&!d.verified&&!d.paren;/* 괄호 획을 따로 찾아 이미 paren 인 「(12)」의 1 은 괄호가 아님(자습 2026-12-09 저녁) */
 for(let i=0;i<ds.length;){let j=i;while(j+1<ds.length&&tight(ds[j],ds[j+1]))j++;const run=ds.slice(i,j+1);i=j+1;
 /* 「(2」가 이미 한 글자 상자 「12」로 읽힌 경우: 뒤에 딱 붙은 1 이 있으면(세 자리 121 은 없음) 앞의 1 은 괄호. 뒤 괄호를 못 읽었으면 상자 왼쪽이 활처럼 굽었을 때만 */
 if(run.length===2&&two1(run[0])&&one(run[1])){strip(run[0]);drop(run[1],')');continue;}

@@ -643,6 +643,8 @@
       const live = claudeLive();
       const todo = list.slice().reverse().filter(x => x.engine !== ver || live).slice(0, opt.max || 3);
       for (const head of todo) {
+        /* 재생하는 동안은 쉰다 (2026-12-09 수호: 「처음 플레이 하다가 몇 번 멈추는 일」 → 재생 중 다른 일 쉬기) — 악보를 다시 읽는 일은 무거워 핸드폰 재생을 멈칫하게 했다 */
+        for (let w = 0; w < 600 && typeof root.__soohoBusy === 'function' && root.__soohoBusy(); w++) await new Promise(res => setTimeout(res, 2000));
         const it = await aget('item:' + head.id); if (!it || !it.pages || !it.pages.length) continue;
         const needRead = it.engine !== ver, needAi = live && !(it.ai && it.ai.engine === ver);
         if (!needRead && !needAi) continue;

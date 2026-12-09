@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.2';
+  var VERSION = '1.3.4';
   function toFrame(src) {
     if (src && src.data && src.w) return src;
     if (src && src.getContext) { var im = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height); return { w: src.width, h: src.height, data: im.data }; }
@@ -241,6 +241,10 @@
       if (kt && kn / kt > 0.5) return null;
       var cy = (first + last) / 2, cx = (hx0 + hx1) / 2, cen = dark(cx - G * 0.22, cy - G * 0.18, cx + G * 0.22, cy + G * 0.18);
       var kind = r >= 0.5 ? 'fill' : (r >= 0.27 ? (rows >= G * 0.72 ? 'open' : '') : 'x');
+      /* 오선 줄에 걸친 흰 머리(2분음표): 줄 지우기에 고리 위아래가 깎여 잉크가 0.27 아래로 떨어져 X 머리로 보였다(자습 2026-12-08 (가),
+         오선보+타브 연습 악보 4장에서 6번 → 2분을 4분으로). 줄 위의 머리도, 칸에 든 머리(위아래 두 줄에 닿음)도 깎인다.
+         머리 높이가 한 칸쯤이고 가운데가 비었고 오선 안(지우기를 한 곳)에 있으면 흰 머리. X 머리는 가운데에서 두 획이 엇갈려 가운데가 진하다 */
+      if (kind === 'x' && r >= 0.15 && rows >= G * 0.72 && cen < 0.45 && cy >= top - G * 0.3 && cy <= bot + G * 0.3) kind = 'open';
       if (!kind) return null;
       return { kind: kind, r: r, y: cy, x: cx, xr: Math.max(hx1, s.x1) };
     }
@@ -283,7 +287,16 @@
       }
       s.note = true;
       var nb = beams(s, down), units = nb ? 4 / Math.pow(2, nb) : (h.kind === 'open' ? 8 : 4);
-      events.push({ x: (s.x0 + s.x1) / 2, units: units, kind: nb ? (nb === 1 ? '8' : nb === 2 ? '16' : '32') : (h.kind === 'open' ? '2' : '4'), head: h.kind, hy: h.y, xr: h.xr, beams: nb, stem: s });
+      events.push({ x: (s.x0 + s.x1) / 2, units: units, kind: nb ? (nb === 1 ? '8' : nb === 2 ? '16' : '32') : (h.kind === 'open' ? '2' : '4'), head: h.kind, hy: h.y, hx: h.x, xr: h.xr, beams: nb, stem: s });
+    });
+    /* 음표 바로 왼쪽의 임시표(♭ ♮)를 X 머리 8분음표로 셌다(자습 2026-12-09 (가), 오선보+타브 연습 악보 4장에서 3마디 — 마디가 18 이 되어 고르게 나눔):
+       임시표의 곧은 세로획이 기둥으로, 배·갈고리가 꼬리로 보였다. X 머리로 본 짧은 기둥(3.3칸 이하) 오른쪽 0.3~2.3칸 안에 진짜 머리(검은·흰)의 가운데가 있고
+       그 머리 높이가 이 기둥 위아래 안에 들면 음표가 아니라 그 음의 임시표 */
+    events = events.filter(function (e) {
+      var s = e.stem; if (e.head !== 'x' || !s || s.y1 - s.y0 > G * 3.3) return true;
+      var acc = events.some(function (o) { return o !== e && o.head && o.head !== 'x' && o.hx - e.x > G * 0.3 && o.hx - e.x <= G * 2.3 && o.hy >= s.y0 - G * 0.3 && o.hy <= s.y1 + G * 0.3; });
+      if (acc) s.note = false;
+      return !acc;
     });
     stems.forEach(function (s) { if (!s.note) return; var id2 = lab[((s.y0 + s.y1) >> 1) * W + s.x0]; if (id2) comps[id2 - 1].note = true; });
     var dots = [], accs = [];

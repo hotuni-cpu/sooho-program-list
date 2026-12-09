@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:12">
+  <meta name="sooho-upgrade" content="2026-12-10 03:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19449,7 +19449,8 @@ const GPV_BOOST = (() => {
         } catch (e) { /* 무시 */ }
         return '';
       };
-      async function btLoop(ov, end) {
+      async function btLoop(ov, end0) {
+        const end = m => { RLOG.add('btloop-end', m); end0(m); };   // 잰 결과(실패 포함)를 기록에 남겨 Claude 가 볼 수 있게 (2026-12-10 03:15 수호: 「유선 이어폰으로 하는데 씽크가 안 맞아」)
         const say = t => { ov.querySelector('.bt-say').innerHTML = t; };
         const android = /Android/i.test(navigator.userAgent || '');
         if (android && !(window.SoohoNative && window.SoohoNative.micStart)) { end('이 화면(브라우저)에서는 마이크를 열면 이어폰이 통화 모드로 바뀌어 정확히 잴 수 없어요. 노란 「수호의 프로그램」 앱에서 재 주세요'); return; }   // 앱만 핸드폰 마이크를 통화 모드 없이 연다
@@ -19510,7 +19511,8 @@ const GPV_BOOST = (() => {
         }
         if (d.length < 6) { end('「휙」 소리를 마이크가 잘 못 들었어요 (' + d.length + '/' + N + '). 이어폰의 소리 나오는 쪽을 마이크 구멍에 바짝 대고, 이어폰 소리를 조금 키워 주세요'); return; }
         const J = btJudge(d, 8), med = J.v;
-        if (med < 120) { end('너무 짧아요(' + Math.round(med) + 'ms) — 이어폰이 아니라 핸드폰 스피커로 소리가 나온 것 같아요. 이어폰 한쪽은 귀에 낀 채로, 다른 쪽을 마이크에 대 주세요'); return; }
+        RLOG.add('btloop-d', d.map(x => Math.round(x)).join(','));
+        /* 120ms 미만을 「스피커」로 버리던 것 뺌 — 유선 이어폰은 원래 짧다(블루투스만 길다). 잰 길 그대로가 그 이어폰의 늦음 */
         const v = Math.max(0, Math.round(med)); try { localStorage.setItem('sooho.recLat', String(v)); localStorage.setItem('sooho.recLatLoop', '1'); } catch (e) { /* 무시 */ }
         RLOG.add('btloop2', v + 'ms (' + J.n + '/' + d.length + '/' + N + ' 몰림 ±' + Math.round(J.spread / 2) + ', 닮음 ' + (q.reduce((a, b) => a + b, 0) / q.length).toFixed(2) + ', ' + sr + 'Hz)');
         end('녹음 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 04:55">
+  <meta name="sooho-upgrade" content="2026-12-10 04:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -20051,6 +20051,12 @@ const GPV_BOOST = (() => {
     });
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });
     /* 1단·2단 바꾸기(2026-12-01 수호: 「2단 악보만 되고 1단 악보로 보기를 추가해줘」): 「표기」 고르기와 같은 일을 버튼 하나로. 1단 = 타브만, 2단 = 오선보 + 타브 */
+    /* 악보 위 단추는 글자가 바뀌어도 크기가 그대로 (2026-12-10 04:58 수호: 「악보 위의 메뉴 버튼은 커졌다 작아졌다 하면 안 돼, 버튼을 누르다가 딴 걸 누르게 돼. 크기는 가장 긴 단어일 때 크기로 고정해」).
+       바뀌는 글자를 모두 넣어 재 보고 가장 넓은 폭을 최소 폭으로. 화면 크기·글꼴이 바뀌면 다시 잰다 */
+    { const LOCK = [['btnRec', '.btn-text', ['녹음', '녹음 준비중', '녹음 중 00:00', '⏸ 멈춤 00:00']], ['btnRecPlay', '.btn-text', ['녹음 재생', '■ 멈추기']], ['btnStaves', '#btnStavesText', ['1단으로', '2단으로']], ['btnAux', '#btnAuxText', ['🎵 소리·동영상 연결', '🎵 소리 연결됨']]];
+      const lockAll = () => { LOCK.forEach(([id, sel, vs]) => { const b = document.getElementById(id); if (!b) return; const t = sel[0] === '#' ? document.getElementById(sel.slice(1)) : b.querySelector(sel); if (!t) return;
+        const cur = t.textContent; b.style.minWidth = ''; let w = 0; for (const v of vs) { t.textContent = v; w = Math.max(w, b.offsetWidth);   /* offsetWidth = 확대(zoom) 전 폭 — 핸드폰 1.5배 메뉴에서도 맞음 */ } t.textContent = cur; if (w > 0) { b.style.minWidth = Math.ceil(w) + 'px'; b.style.justifyContent = 'center'; } }); };
+      setTimeout(lockAll, 0); try { document.fonts && document.fonts.ready.then(lockAll); } catch (e) { /* 무시 */ } window.addEventListener('resize', () => { clearTimeout(lockAll.t); lockAll.t = setTimeout(lockAll, 200); }); }
     const stavesLabel = () => { const t = $('btnStavesText'); if (t) t.textContent = el.selProfile.value === 'tab' ? '2단으로' : '1단으로'; };
     $('btnStaves').addEventListener('click', () => { el.selProfile.value = el.selProfile.value === 'tab' ? 'scoretab' : 'tab'; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } });
     el.selProfile.addEventListener('change', stavesLabel);

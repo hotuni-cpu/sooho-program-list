@@ -118,6 +118,23 @@ PROGRAMS.forEach(function (p) {
   }).catch(function () {});
   list.appendChild(a);
 });
+// 10초마다 새 판 확인 (2026-12-10 04:17 수호: 「수호의 프로그램 리스트는 10초마다 새로고침을 해 줘, 쳐다만 봐도 버전을 비교할 수 있게」)
+// 10초마다 목록 파일을 새로 받아 날짜를 비교하고, 하나라도 바뀌었으면 화면을 새로 읽는다(안 바뀌면 그대로 — 보고 있던 화면이 흔들리지 않게). 맨 위에 마지막 확인 시각
+(function () {
+  var mine = {}; PROGRAMS.forEach(function (p) { mine[p.url] = p.upgraded || ''; });
+  var tag = document.createElement('div'); tag.id = 'verTick'; tag.style.cssText = 'text-align:center;font-size:13px;color:#2e7d32;margin:4px 0 8px;font-weight:700';
+  var row = document.querySelector('.fsrow'); if (row && row.parentNode) row.parentNode.insertBefore(tag, row.nextSibling); else document.body.insertBefore(tag, document.body.firstChild);
+  var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  function check() {
+    fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) {
+      var d = new Date(); tag.textContent = '🔄 10초마다 새 판 확인 · 마지막 ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+      if (!t) return; var re = /url: '([^']+)'[^}]*?upgraded: '([^']*)'/g, m, changed = false;
+      while ((m = re.exec(t))) { if (m[1] in mine && mine[m[1]] !== m[2]) changed = true; }
+      if (changed) { tag.textContent = '새 판이 올라왔어요 — 새로 읽는 중…'; var u = new URL(location.href); u.searchParams.set('v', String(Date.now())); location.replace(u.toString()); }
+    }).catch(function () {});
+  }
+  check(); setInterval(check, 10000);
+})();
 // 다크 모드 / 일반 모드
 (function () {
   var K = 'sooho.listTheme', root = document.documentElement, b = document.getElementById('modeBtn');

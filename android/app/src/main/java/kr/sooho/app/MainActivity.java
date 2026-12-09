@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);   // claude.ai 로그인 유지 + 아티팩트 틀
         web.addJavascriptInterface(new Bridge(), "SoohoNative");
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);   // 화면 밖에 있어도 웹 화면을 낮추지 않음(재생이 안 끊기게)
         web.setWebViewClient(new WebViewClient() {
             /* 클로드 앱: 가로로 눕히면 Claude 머리줄을 가리고 아티팩트(가장 큰 틀)를 화면 전체로 — 브라우저 전체화면 요청 없이 (2026-12-09 수호: 「가로모드 자동 전체화면이 안 돼」) */
             @Override
@@ -175,7 +176,7 @@ public class MainActivity extends Activity {
 
     final NativePlayer np = new NativePlayer();   // 음원 저지연 재생 (2026-12-10 2단계)
     @Override
-    protected void onDestroy() { stopMic(); np.stop(); super.onDestroy(); }
+    protected void onDestroy() { stopMic(); np.stop(); try { playState(false); } catch (Exception e) { /* 무시 */ } super.onDestroy(); }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
@@ -384,6 +385,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String npEnd() { return np.end(); }
         @JavascriptInterface public String npSync(double pos, double vol, boolean playing) { return np.sync(pos, vol, playing); }
         @JavascriptInterface public void npStop() { np.stop(); }
+        /* 재생 중이면 앱을 살려 둠(PlayService) — 다른 앱·화면 끄기에도 계속 (2026-12-10 수호) */
+        @JavascriptInterface public void playState(boolean on) { MainActivity.this.playState(on); }
         @JavascriptInterface public String saveFile(String name, String mime, String b64) {
             final String where = save(name, mime, b64);
             runOnUiThread(() -> Toast.makeText(MainActivity.this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show());
@@ -451,6 +454,18 @@ public class MainActivity extends Activity {
         }).start();
     }
     String pendingApk = null;
+    boolean playOn = false;
+    void playState(boolean on) {
+        if (on == playOn) return; playOn = on;
+        try {
+            Intent it = new Intent(this, PlayService.class);
+            if (on) {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) runOnUiThread(() -> { try { requestPermissions(new String[]{ Manifest.permission.POST_NOTIFICATIONS }, 41); } catch (Exception e) { /* 무시 */ } });
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it);
+            } else { it.setAction("stop"); startService(it); }
+        } catch (Exception e) { /* 무시 — 알림 없이도 화면을 켜 두면 재생은 됨 */ }
+    }
+
 
     /* 로그인(Claude·구글)을 한 번 하면 다음에 앱을 켜도 그대로 — 쿠키를 바로 기기에 적어 둔다 */
     @Override

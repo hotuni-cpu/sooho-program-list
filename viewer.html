@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 21:12">
+  <meta name="sooho-upgrade" content="2026-12-09 21:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19711,7 +19711,13 @@ window.gpvOpts = {
   /* Claude 버전에서는 암호를 저절로 넣는다 (2026-12-08 수호: 「클로드 버전에는 굳이 비밀번호를 쳐야 하나? 자동으로 넣어 줘」)
      암호는 프로그램(공개 저장소)에 적지 않고 수호 계정의 기록(db secret/shareKey, 주인만 읽고 씀)에 둔다. Claude 버전에서 손으로 넣어 맞으면 그 암호를 기록에 적어 두어 다음부터 저절로. 깃허브 버전은 전처럼 물음 */
   var autoKeyTried = false, autoKeyOn = false;
-  function autoKey() { if (unlocked || autoKeyTried) return; var H = window.AIHelp; if (!H || !H.docGet || !H.init) return; autoKeyTried = true;
+  /* 이 기기에 기억한 암호로 저절로 (2026-12-09 수호: 「공유폴더 암호 한 번 물어보고 다음엔 저절로 열리게」) — 깃허브 버전·앱 포함 모든 기기.
+     한 번 맞게 넣으면 이 기기(sooho.shKey)에 적어 두고, 다음부터 공유 악보를 열 때 그것으로 확인. 암호가 바뀌어 틀리면 지우고 다시 묻는다 */
+  var LK = 'sooho.shKey';
+  function autoKey() { if (unlocked || autoKeyTried) return;
+    var lk = ''; try { lk = String(localStorage.getItem(LK) || '').trim(); } catch (e) { /* 무시 */ }
+    if (lk) { autoKeyTried = true; autoKeyOn = 'local'; $('shPw').value = lk; var f0 = $('shLock'); if (f0.requestSubmit) f0.requestSubmit(); else f0.dispatchEvent(new Event('submit', { cancelable: true })); return; }
+    var H = window.AIHelp; if (!H || !H.docGet || !H.init) return; autoKeyTried = true;
     H.init().then(function () { if (!H.state().claude) return null; return H.docGet('secret/shareKey'); }).then(function (d) { var k = d && String(d.key || '').trim(); if (!k || unlocked) return; autoKeyOn = true; $('shPw').value = k; var f = $('shLock'); if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true })); }).catch(function () { /* 없으면 손으로 */ }); }
   /* 📦 내 보관함 보기 — 암호·인터넷 없이도 (이 기기에 받아 둔 것만) */
   var boxOn = false;
@@ -19823,8 +19829,8 @@ window.gpvOpts = {
     fetch(HOST() + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key }) })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(function (d) {
-        if (d && (d.role === 'admin' || d.role === 'member')) { unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
-        else { $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
+        if (d && (d.role === 'admin' || d.role === 'member')) { try { localStorage.setItem(LK, key); } catch (e4) { /* 무시 */ } unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
+        else { if (autoKeyOn === 'local') { try { localStorage.removeItem(LK); } catch (e5) { /* 무시 */ } autoKeyOn = false; $('shPwMsg').textContent = '암호가 바뀌었어요. 새 암호를 넣어 주세요.'; } else $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
       .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : '공유 서버에 접속하지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.'; });
   });

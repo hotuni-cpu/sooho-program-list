@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 17:09">
+  <meta name="sooho-upgrade" content="2026-12-09 17:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4531,7 +4531,9 @@ const GPV_BOOST = (() => {
   }
   let STEM0 = null;
   function stemApply(settings) {
-    const f = lenPref('gpv.stemLen'), es = settings.display.resources.engravingSettings;
+    /* 핸드폰 가로에서만 꼬리 기둥 1.4배 (2026-12-09 17:14 수호: 「핸드폰 가로 화면에서 음표 꼬리 기둥 길이가 짧게 나오네, 가로 모드에서 값만 길게」) — 돌릴 때 sysPadApply 가 다시 */
+    const land = !!(window.GPV_PHONE && window.GPV_PHONE.on) && !phonePortrait();
+    const f = lenPref('gpv.stemLen') * (land ? 1.4 : 1), es = settings.display.resources.engravingSettings;
     settings.notation.rhythmHeight = Math.round(25 * f);
     if (es && typeof es.standardStemLength === 'number') { if (STEM0 == null) STEM0 = es.standardStemLength; es.standardStemLength = STEM0 * f; }
   }
@@ -8983,7 +8985,8 @@ const GPV_BOOST = (() => {
   /* 줄(시스템) 아래 여백: 휴대폰 세로는 윗줄·아랫줄 사이를 조금 더 (2026-12-02 수호: 「핸드폰 세로모드는 윗줄과 아래줄 거리를 조금 더 멀리한다」) — 돌릴 때 다시 적용(setupFullscreen 의 onOri) */
   const phonePortrait = () => !!(window.GPV_PHONE && window.GPV_PHONE.on && !(window.matchMedia && matchMedia('(orientation: landscape)').matches));
   const sysPadBottom = () => 2 + (phonePortrait() ? 12 : 0);
-  function sysPadApply() { try { const d = S.api && S.api.settings.display; if (!d) return false; const v = sysPadBottom(); if (d.systemPaddingBottom === v) return false; d.systemPaddingBottom = v; S.api.updateSettings(); return true; } catch (e) { return false; } }
+  function sysPadApply() { try { const d = S.api && S.api.settings.display; if (!d) return false; const v = sysPadBottom(), rh0 = S.api.settings.notation.rhythmHeight; stemApply(S.api.settings); const stemCh = S.api.settings.notation.rhythmHeight !== rh0;   /* 꼬리 길이도 가로·세로 따라 */
+    if (d.systemPaddingBottom === v && !stemCh) return false; d.systemPaddingBottom = v; S.api.updateSettings(); return true; } catch (e) { return false; } }
   /* 휴대폰 가로: 페이지를 나누지 않고 이어서(한 장) 보이고, 세로로 볼 때의 페이지 경계에만 회색 굵은 선 (2026-12-02 수호: 「가로모드에서는 페이지를 구분하지 않는다, 회색 굵은 선으로만, 선은 세로모드일 때 페이지 기준」) */
   const contMode = () => !!(window.GPV_PHONE && window.GPV_PHONE.on && window.matchMedia && matchMedia('(orientation: landscape)').matches);
   function contLayout(merged, W, extL, surface, ratio) {

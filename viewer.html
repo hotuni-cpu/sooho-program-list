@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 06:42">
+  <meta name="sooho-upgrade" content="2026-12-10 07:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2792,7 +2792,7 @@ const GPV_BOOST = (() => {
     let ae = null; try { ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; } catch (e) { ae = null; }
     if (NAP.ae && NAP.ae !== ae) npOff(NAP.ae);
     NAP.ae = ae;
-    const ok = ae && ae instanceof HTMLMediaElement && S.hasAudio && !CLK.silent && ae.src && Math.abs((ae.playbackRate || 1) - 1) < 0.001 && !(S.recListening && S.recListening()) && NAP.fail < 3;
+    const ok = ae && ae instanceof HTMLMediaElement && S.hasAudio && !CLK.silent && ae.src && Math.abs((ae.playbackRate || 1) - 1) < 0.001 && !(S.recListening && S.recListening()) && NAP.fail < 3 && STP.mode !== 'link';   // 악기 소리 한 엔진이 음원을 틀 때는 앱 재생기 안 씀
     if (!ok) { npOff(ae); return; }
     if (ae.src !== NAP.src) { npOff(ae); if (NAP.loading !== ae.src) npLoad(ae, ae.src); return; }
     const playing = !!(S.playing && !ae.paused);
@@ -3627,11 +3627,10 @@ const GPV_BOOST = (() => {
      합주 모드에서는 원래 음원을 틀지 않는다 → 켠 악기(악기별로 나눈 음원)만 섞어 소리 판(MET.ctx)에서 합주 시계에 맞춰 같이 튼다.
      시작: 합주 시계가 출발하는 그 순간(silentStartAt)에 그 마디의 음원 시각부터. 1초마다 커서 자리와 견줘 0.06초 넘게 어긋나면 다시 맞춘다. 멈추면(silentStop) 같이 멈춤.
      설정: gpv.help {on: 켠 악기, g: 크기 0~2, all: 전체 볼륨 0~2} — 모든 곡 공통 */
-  const HELP = { play: {}, bufs: {}, mk: {}, want: {}, on: false, tok: 0, rst: [], timer: 0, ctx0: 0, off0: 0, rate: 1, lat: 0 };
+  const HELP = { file: '' };
   const HELP_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
   function helpCfg() { let o = null; try { o = JSON.parse(localStorage.getItem('gpv.help') || 'null'); } catch (e) { o = null; } o = o && typeof o === 'object' ? o : {}; o.on = o.on || {}; o.g = o.g || {}; if (typeof o.all !== 'number') o.all = 1; return o; }
   function helpSave(o) { try { localStorage.setItem('gpv.help', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
-  function helpGains() { const o = helpCfg(), E = STEM(); if (!E || o.en !== true) return null;   /* 처음에는 꺼짐(en 이 true 일 때만) */ const g = {}; let any = false; E.SOURCES.forEach(n => { const v = o.on[n] ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; g[n] = v; if (v > 0) any = true; }); return any ? g : null; }
   /* 악보 자리(틱) → 음원 시각(초): 마디 시각 사이를 고르게 */
   function helpTickSec(tick) {
     const es = entries(); if (!es.length || !AUX.sync || !S.score) return null;
@@ -3639,77 +3638,125 @@ const GPV_BOOST = (() => {
     const a = auxBarAt(AUX.sync, T, i), b = auxBarAt(AUX.sync, T, i + 1), f = e.end > e.start ? Math.max(0, Math.min(1, (tick - e.start) / (e.end - e.start))) : 0;
     return a + (b - a) * f;
   }
-  /* 악기마다 따로 튼다 (2026-12-10 06:37 수호: 「합주할 때 보컬 껐는데 드럼도 같이 꺼짐」 — 전에는 켠 악기를 한 소리로 섞어 틀어서,
-     하나를 바꾸면 섞은 소리를 새로 만드는 동안(몇 초) 모든 악기가 멈췄다). 이제 악기마다 소리·볼륨이 따로라 끄기·켜기·볼륨은 그 악기에만 바로 걸린다.
-     빠르기가 1배가 아니면(재생 빠르기 보정 1.02 등) 음높이는 그대로 길이만 바꾼 소리를 악기마다 한 번 만들어 둔다(sstretch.js) */
-  async function helpStemBuf(name, rate) {
-    const key = AUX.stem && AUX.stem.key; if (!key) return null;
-    rate = Math.round((rate || 1) * 10000) / 10000; const k = key + '|' + name + '|' + rate;
-    HELP.bufs = HELP.bufs || {}; if (HELP.bufs[name] && HELP.bufs[name].k === k) return HELP.bufs[name].buf;
-    HELP.mk = HELP.mk || {}; if (HELP.mk[k]) return HELP.mk[k];
-    HELP.mk[k] = (async () => {
-      const bytes = await STEM().stemWav(key, name); if (!bytes) return null;
-      const ctx = metCtx(); let buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-      if (Math.abs(rate - 1) > 0.0005) {
-        if (!window.SStretch) await loadScriptOnce('sstretch.js?v=1', 'SStretch');
-        const chs = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
-        const D = buf.duration, o = await window.SStretch.run(chs, buf.sampleRate, [0, D], [0, D / rate]);
-        const nb = ctx.createBuffer(o.length, o[0].length, buf.sampleRate); o.forEach((a, c) => nb.copyToChannel(a, c)); buf = nb; }
-      HELP.bufs[name] = { k, buf }; return buf;
+  /* ---------- 악기 소리 한 엔진 STP (2026-12-10 06:49 수호: 「같은 엔진을 써서 같은 원리로 하자, 동시에 틀어서 바로 꺼지고 바로 켜지도록」 「최대한 가볍게」) ----------
+     전에는 음원 연결의 악기 끄기는 「켠 악기를 한 파일로 다시 섞고(+악보대로면 4.8초 다시 늘이고) 재생 중인 소리와 바꿔 끼우기」(화면 0.2초 멈춤),
+     합주 도움악기는 악기마다 곡 전체를 늘여 따로 틀기(켤 때 몇 초)였다. 이제 둘 다 소리 일꾼 하나(sstretch.js 의 sooho-stem):
+     악기마다 16비트로 한 번 넘겨 두고, 일꾼이 지금 자리의 켠 악기만 섞어 빠르기·늘이기를 실시간으로 → 끄기·켜기·볼륨은 숫자만(약 0.12초 뒤 들림).
+     음원 연결: 화면 재생기(alphaTab <audio>)는 시계로만 쓰고(오디오 트랙이면 소리 끔, 오디오+악기면 악기 소리만 담음) 그 재생 자리를 0.1초마다 일꾼에게.
+     합주: 합주 시계 자리를 일꾼에게. 악기를 하나도 안 건드렸으면(모두 100%) 예전처럼 원래 음원 그대로 */
+  const STP = { node: null, ctx: null, mk: null, key: '', loading: '', failed: '', ready: false, sticky: '', plan: null, planSig: '', timer: 0, info: null, mode: '', note: '' };
+  window.__soohoSTP = () => ({ key: STP.key, ready: STP.ready, mode: STP.mode, loading: STP.loading, failed: STP.failed, info: STP.info, sound: S.sound, warp: !!stpPlan(), maf: !!S.mixAudioOff, ens: !!ENS.on, silent: !!CLK.silent, hl: helpLevels(), map: t => stpMap(t) });
+  async function stpNode() {
+    const ctx = metCtx(); if (!ctx || !ctx.audioWorklet || !window.AudioWorkletNode) throw new Error('이 브라우저는 소리 일꾼(AudioWorklet)을 못 써요');
+    if (STP.node && STP.ctx === ctx) return STP.node;
+    if (STP.mk && STP.ctx === ctx) return STP.mk;
+    STP.ctx = ctx;
+    STP.mk = (async () => {
+      await ctx.audioWorklet.addModule(new URL('sstretch.js?v=2', location.href).href);
+      const node = new AudioWorkletNode(ctx, 'sooho-stem', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+      const ready = new Promise((res, rej) => { node.port.onmessage = e => { const d = e.data || {}; if (d.ready) { STP.info = d; res(); } else if (d.err) rej(new Error(d.err)); else if (d.pos != null) STP.info = Object.assign({}, STP.info, { pos: d.pos, diff: d.diff }); }; setTimeout(() => rej(new Error('소리 일꾼이 대답이 없어요')), 15000); });
+      const out = ctx.createGain(); node.connect(out); out.connect(ctx.destination);   // 가운데 GainNode: 소리 크기 묶음(GPV_BOOST)이 악기 소리로 잡지 않게 — 크기는 화면 재생기 볼륨을 그대로 따름
+      await ready; STP.node = node; return node;
     })();
-    try { return await HELP.mk[k]; } finally { delete HELP.mk[k]; }
+    try { return await STP.mk; } finally { STP.mk = null; }
   }
-  /* 멈출 때는 모든 악기 소리를 끈다 */
-  function helpStop() { HELP.tok++; clearInterval(HELP.timer); HELP.timer = 0; Object.keys(HELP.play || {}).forEach(n => { const x = HELP.play[n]; try { x.src.stop(); } catch (e) { /* 무시 */ } try { x.src.disconnect(); x.gn.disconnect(); } catch (e) { /* 무시 */ } }); HELP.play = {}; HELP.on = false; }
-  /* 한 악기를 지금 시계 자리에 맞춰 틀기 */
-  function helpStartOne(name, buf, gain, when, off) {
-    const ctx = metCtx(); if (off >= buf.duration) return;
-    const src = ctx.createBufferSource(), gn = ctx.createGain(); src.buffer = buf; gn.gain.value = gain; src.connect(gn); gn.connect(ctx.destination); src.start(when, Math.max(0, off));
-    HELP.play[name] = { src, gn };
+  function stpPost(d, tr) { try { if (STP.node) STP.node.port.postMessage(d, tr || []); } catch (e) { /* 무시 */ } }
+  async function stpLoad(key) {
+    STP.loading = key; STP.ready = false; STP.key = '';
+    const t0 = performance.now(); let n = 0;
+    try {
+      await stpNode(); stpPost({ clear: true });
+      const E = STEM(), ctx = metCtx(), all = E.SOURCES.slice();
+      const toI = async a => { const o = new Int16Array(a.length); for (let i = 0; i < a.length; i += 262144) { const e = Math.min(a.length, i + 262144); for (let j = i; j < e; j++) { const v = a[j]; o[j] = v >= 1 ? 32767 : v <= -1 ? -32768 : (v * 32767) | 0; } await new Promise(r => setTimeout(r, 0)); } return o; };
+      for (let k = 0; k < all.length; k++) {
+        if (STP.loading !== key) return;
+        stpNote('악기 소리 준비 중… ' + k + '/' + all.length);
+        const bytes = await E.stemWav(key, all[k]); if (!bytes || STP.loading !== key) continue;
+        const buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+        const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
+        let pk = 0; for (let i = 0; i < L.length; i += 61) { const v = Math.abs(L[i]) + (R ? Math.abs(R[i]) : 0); if (v > pk) pk = v; }
+        if (pk < 0.003) continue;   // 소리가 없는 악기는 안 넘김(메모리 아낌)
+        const iL = await toI(L), iR = R ? await toI(R) : null;
+        if (STP.loading !== key) return;
+        stpPost({ stem: all[k], L: iL, R: iR }, iR ? [iL.buffer, iR.buffer] : [iL.buffer]); n++;
+      }
+      STP.key = key; STP.ready = true; stpNote('');
+      try { window.__soohoRecLog && window.__soohoRecLog('stp-load', n + '악기 ' + Math.round(performance.now() - t0) + 'ms'); } catch (e) { /* 무시 */ }
+      try { JANK.mark('악기 소리 준비 ' + n + '개 ' + Math.round(performance.now() - t0) + 'ms'); } catch (e) { /* 무시 */ }
+      stpTick();
+    } catch (e) {
+      console.warn('악기 소리 엔진', e); STP.failed = key; stpNote('악기 소리를 준비하지 못했어요: ' + ((e && e.message) || e));
+      try { window.__soohoRecLog && window.__soohoRecLog('stp-err', String((e && e.message) || e)); } catch (x) { /* 무시 */ }
+    } finally { if (STP.loading === key) STP.loading = ''; }
   }
-  /* 지금 걸 볼륨(꺼졌으면 0) — 도움악기 단추가 꺼졌거나 그 악기를 껐으면 0 */
+  /* 도움악기 볼륨(꺼졌으면 0) — 도움악기 단추가 꺼졌거나 그 악기를 껐으면 0 */
   function helpLevels() { const o = helpCfg(), E = STEM(), g = {}; if (!E) return g; E.SOURCES.forEach(n => { g[n] = (o.en === true && o.on[n]) ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; }); return g; }
-  /* 한 번이라도 켠 악기는 소리를 준비해 두고 볼륨 0 으로 같이 흘려 둔다 → 끄기·켜기는 볼륨만 바꿔서 바로 (2026-12-10 06:41 수호: 「바로 안 켜지고 나중에 나오는데 음원이」 — 전에는 켤 때마다 소리를 새로 준비하느라 몇 초 늦게 들어왔다) */
-  function helpWant() { const o = helpCfg(); HELP.want = HELP.want || {}; Object.keys(o.on).forEach(n => { if (o.on[n]) HELP.want[n] = true; }); return Object.keys(HELP.want); }
-  function helpStart(tick, wallPerf) {
-    helpStop(); if (!ENS.on || !AUX.stem || !CLK.silent || !helpWant().length) return;
-    const ctx = metCtx(); if (!ctx) return; try { if (ctx.state !== 'running') ctx.resume(); } catch (e) { /* 무시 */ }
-    const sec = helpTickSec(tick); if (sec == null) return;
-    const rate = spd(), lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
-    let when = ctx.currentTime + (wallPerf - performance.now()) / 1000 - lat, off = sec / rate;   // 소리는 이미 빠르기만큼 늘이고 줄인 것 → 그 안의 자리(초)
-    if (when < ctx.currentTime + 0.02) { off += ctx.currentTime + 0.02 - when; when = ctx.currentTime + 0.02; }
-    if (off < 0) { when += -off; off = 0; }
-    HELP.ctx0 = when + lat; HELP.off0 = off; HELP.rate = rate; HELP.lat = lat; HELP.on = true;
-    try { window.__soohoRecLog && window.__soohoRecLog('help', 'tick ' + Math.round(tick) + ' 음원 ' + (off * rate).toFixed(2) + 's 빠르기 ' + rate.toFixed(3) + ' ' + JSON.stringify(helpLevels())); } catch (e) { /* 무시 */ }
-    helpApply();
-    HELP.timer = setInterval(() => {   // 커서와 견주기
-      if (!ENS.on || !CLK.silent || !HELP.on) { helpStop(); return; }
-      const want = helpTickSec(clockNowTick()); if (want == null) return;
-      const now = ((metCtx().currentTime - HELP.ctx0) + HELP.off0) * HELP.rate;   // 원래 음원 시각으로
-      if (Math.abs(now - want) > 0.06 || Math.abs(spd() - HELP.rate) > 0.001) {
-        const tn = performance.now(); HELP.rst = HELP.rst.filter(x => tn - x < 15000); HELP.rst.push(tn);
-        try { window.__soohoRecLog && window.__soohoRecLog('help-fix', (now - want).toFixed(3) + 's (' + HELP.rst.length + '번)'); } catch (e) { /* 무시 */ }
-        if (HELP.rst.length > 3) return;   // 15초에 3번 넘게 어긋나면(되돌이표 등으로 자리 계산이 안 맞음) 더 고치지 않음
-        helpStart(clockNowTick(), performance.now() + 30); }
-    }, 1000);
+  function stpNote(t) { STP.note = t; try { stemNote(t); } catch (e) { /* 무시 */ } }
+  /* 화면 재생기 시각(초) → 원래 음원 시각과 그 자리의 배속. 악보대로(늘이고 줄인 음원)를 틀고 있으면 그 늘이기 지도(auxWarpPlan)를 거꾸로 따라간다 */
+  function stpPlan() {
+    if (!(WARP.bytes && S.origAudio === WARP.bytes && WARP.sig && S.score && AUX.sync)) return null;
+    if (STP.planSig === WARP.sig) return STP.plan;
+    let p = null; try { p = auxWarpPlan(S.score, AUX.sync); } catch (e) { p = null; }
+    STP.planSig = WARP.sig; STP.plan = p && p.sig === WARP.sig ? p : null; return STP.plan;
   }
-  /* 볼륨 맞추기: 흐르는 악기는 볼륨만 바로 바꾸고(끄면 0), 아직 안 흐르는 켠 악기는 소리를 준비해 지금 자리에서 들어옴(다른 악기는 그대로) */
-  async function helpApply() {
-    if (!ENS.on || !CLK.silent || !HELP.on) return;
-    const g = helpLevels(), ctx = metCtx(), tok = HELP.tok;
-    Object.keys(HELP.play).forEach(n => { HELP.play[n].gn.gain.setTargetAtTime(g[n] || 0, ctx.currentTime, 0.015); });
-    for (const n of helpWant()) {
-      if (HELP.play[n]) continue;
-      const buf = await helpStemBuf(n, HELP.rate); if (tok !== HELP.tok || !HELP.on || !buf || HELP.play[n]) continue;
-      const when = ctx.currentTime + 0.05, off = (when - HELP.ctx0 + HELP.lat) + HELP.off0;   // 다른 악기와 같은 자리
-      helpStartOne(n, buf, helpLevels()[n] || 0, when, off);
+  function stpMapK(t, A, B) {   // 결과 시각 t → 입력 시각 (열쇠 A=결과, B=입력)
+    const K = A.length - 1; if (K < 1) return [t, 1];
+    if (t <= A[0]) return [B[0] + (t - A[0]), 1]; if (t >= A[K]) return [B[K] + (t - A[K]), 1];
+    let lo = 0, hi = K; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (A[m] <= t) lo = m; else hi = m; }
+    const d = A[lo + 1] - A[lo], r = d > 1e-6 ? (B[lo + 1] - B[lo]) / d : 1; return [B[lo] + (t - A[lo]) * r, r];
+  }
+  function stpMap(t) {
+    const p = stpPlan(); if (!p) return [t, 1];
+    const A = p.outK || p.outT;
+    if (p.rate && p.midT) { const m = stpMapK(t, A, p.midK || p.midT), t0 = p.inT[0]; return [t0 + (m[0] - t0) * p.rate, m[1] * p.rate]; }
+    return stpMapK(t, A, p.inK || p.inT);
+  }
+  const stpAe = () => { try { return S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; } catch (e) { return null; } };
+  /* 오디오+악기 모드에서 화면 재생기 소리에 음원을 빼고 악기만 담을지 (빼면 음원은 일꾼이) */
+  function stpMixAudioOff() { const key = AUX.stem && AUX.stem.key, E = STEM(); return !!(key && E && STP.ready && STP.key === key && (STP.sticky === key || (AUX.mix && !E.isPlainMix(AUX.mix)))); }
+  function stpUnmute(ae) { if (ae && ae.__stpMuted) { ae.muted = false; ae.__stpMuted = false; } }
+  function stpTick() {
+    const E = STEM(), key = AUX.stem && AUX.stem.key, ae = stpAe();
+    const plain = !AUX.mix || !E || E.isPlainMix(AUX.mix);
+    let mode = '';
+    if (key && E) { if (ENS.on && CLK.silent) mode = 'help'; else if (!ENS.on && (!plain || STP.sticky === key)) mode = 'link'; }
+    const hc = helpCfg(), helpWant = ENS.on && hc.en === true && Object.keys(hc.on).some(k => hc.on[k]);
+    if (key && E && (mode === 'link' || helpWant) && STP.key !== key && STP.loading !== key && STP.failed !== key) stpLoad(key);
+    if (STP.key && STP.key !== key && STP.loading !== key) { stpPost({ clear: true }); STP.key = ''; STP.ready = false; STP.sticky = ''; }   // 다른 곡: 넘겨 둔 악기 소리를 비움
+    const ok = !!(STP.node && STP.ready && STP.key === key);
+    /* 오디오+악기: 화면 재생기 소리를 다시 만든다(음원 빼기/넣기) — 바뀔 때 한 번만 */
+    if (S.sound === 'mix' && S.hasAudio && !ENS.on) { const want = stpMixAudioOff(); if (!!S.mixAudioOff !== want && S.mixAudioAsk !== want) { S.mixAudioAsk = want; scheduleMix(50); } }
+    let link = false;
+    if (ok && mode === 'link' && ae && ae.src && S.hasAudio) {
+      if (S.sound === 'audio') link = true;
+      else if (S.sound === 'mix' && S.mixAudioOff) { link = true; STP.sticky = key; }   // 오디오+악기는 한 번 바꾼 뒤 그대로(다시 만들기 없이 바로 끄고 켜기)
     }
+    STP.mode = link ? 'link' : (ok && mode === 'help') ? 'help' : '';
+    if (link) {
+      if (S.sound === 'audio' && !ae.__stpMuted) { try { npOff(ae); } catch (e) { /* 무시 */ } ae.muted = true; ae.__stpMuted = true; }
+      if (S.sound !== 'audio') stpUnmute(ae);
+      const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1;
+      stpPost({ at: ctx.currentTime, src: m[0], ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.sound === 'audio' ? ae.volume : ae.volume * (S.vol.audio == null ? 1 : S.vol.audio), g: E.effGains(AUX.mix) });
+      return;
+    }
+    stpUnmute(ae);
+    if (STP.mode === 'help') {
+      const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), sec = helpTickSec(clockNowTick()), r = spd();
+      const started = performance.now() >= CLK.wall0 - lat * 1000;
+      stpPost({ at: ctx.currentTime, src: sec == null ? 0 : sec + lat * r, ratio: r, play: !!(sec != null && started && helpWant), vol: 1, g: helpLevels() });
+      return;
+    }
+    if (STP.node) stpPost({ play: false });
   }
-  /* 합주를 켜면 켠 적 있는 악기 소리를 미리 준비(재생을 누르기 전에) */
-  async function helpPreload() { if (!ENS.on || !AUX.stem) return; for (const n of helpWant()) { try { await helpStemBuf(n, spd()); } catch (e) { /* 무시 */ } if (!ENS.on) return; } }
+  STP.timer = setInterval(stpTick, 100);
+  /* 도움악기 쪽 이름은 그대로 두고 한 엔진으로 */
+  function helpStop() { stpTick(); }
+  function helpStart() { stpTick(); }
+  function helpApply() { stpTick(); }
+  function helpPreload() { stpTick(); }
   /* 새 곡을 열면 도움악기는 모두 꺼짐(단추·악기 줄 모두, 볼륨은 그대로) (2026-12-10 06:31 수호: 「새로운 곡을 불러오면 항상 도움 악기는 다 꺼지도록 세팅」) */
-  function helpNewSong() { const f = S.fileName || ''; if (HELP.file === f) return; HELP.file = f; helpStop(); const o = helpCfg(); o.en = false; o.on = {}; helpSave(o); HELP.bufs = {}; HELP.want = {}; const pp = document.getElementById('helpPop'); if (pp) pp.remove(); try { helpBtnSync(); } catch (e) { /* 무시 */ } }
-  function helpRestartSoon() { clearTimeout(HELP.rs); HELP.rs = setTimeout(() => { if (ENS.on && CLK.silent) { if (HELP.on) helpApply(); else helpStart(clockNowTick(), performance.now() + 60); } else helpPreload(); }, 0); }
+  function helpNewSong() { const f = S.fileName || ''; if (HELP.file === f) return; HELP.file = f; const o = helpCfg(); o.en = false; o.on = {}; helpSave(o); helpStop(); const pp = document.getElementById('helpPop'); if (pp) pp.remove(); try { helpBtnSync(); } catch (e) { /* 무시 */ } }
+  function helpRestartSoon() { stpTick(); }
   function helpBtnSync() {
     let b = document.getElementById('btnHelp'); const ens = document.getElementById('btnEns');
     if (!b && ens) { b = document.createElement('button'); b.className = 'btn score-only'; b.id = 'btnHelp'; b.type = 'button'; b.title = '합주할 때 빠진 멤버의 악기를 음원에서 같이 연주해요(악기별로 나눈 음원)'; b.innerHTML = '<span class="btn-text">🎸 도움악기</span>'; ens.after(b);
@@ -12787,7 +12834,7 @@ const GPV_BOOST = (() => {
     const buf = await auxDecode(src), chs = []; for (let c = 0; c < Math.min(2, buf.numberOfChannels); c++) chs.push(buf.getChannelData(c));
     /* 늘이고 줄이는 엔진 (2026-12-08 수호: 「39번 마디에서 음질이 심하게 떨어져」 「빠르기가 변화돼도 음질을 지킬 수 있는 방법 연구해 봐」 「1번으로 하자」):
        공용 엔진 sstretch.js(Signalsmith Stretch, MIT)로 바꿈. 직접 만든 WSOLA(잘라서 겹쳐 붙이기)는 엔진을 못 읽거나 실패했을 때만 쓴다 */
-    const stretch = async (c2, inK, outK) => { try { if (!window.SStretch) await loadScriptOnce('sstretch.js?v=1', 'SStretch'); const o = await window.SStretch.run(c2, buf.sampleRate, inK, outK, onP); if (o && o.length === c2.length && o[0].length > 0) { WARP.engine = 'ss'; return o; } } catch (e) { console.warn('sstretch — 예전 방식으로', e); }
+    const stretch = async (c2, inK, outK) => { try { if (!window.SStretch) await loadScriptOnce('sstretch.js?v=2', 'SStretch'); const o = await window.SStretch.run(c2, buf.sampleRate, inK, outK, onP); if (o && o.length === c2.length && o[0].length > 0) { WARP.engine = 'ss'; return o; } } catch (e) { console.warn('sstretch — 예전 방식으로', e); }
       WARP.engine = 'wsola'; return auxWsola(c2, buf.sampleRate, inK, outK, onP); };
     let out = plan.rate ? auxRateResample(chs, plan.inT[0], plan.rate, buf.sampleRate) : await stretch(chs, plan.inK || plan.inT, plan.outK || plan.outT);
     if (plan.rate && plan.midT) { await new Promise(r => setTimeout(r, 0)); out = await stretch(out, plan.midK || plan.midT, plan.outK || plan.outT); }
@@ -14096,60 +14143,8 @@ const GPV_BOOST = (() => {
     } catch (e) { /* 무시 */ }
   }
   // 소리만 바꿔 끼우기(싱크·자리는 그대로)
-  function stemSwap(bytes) {
-    if (!S.score || !S.score.backingTrack) return;
-    if (auxWarpNeeded(AUX.sync)) {
-      /* 「악보대로」(늘이고 줄인 음원)에서 음원의 악기를 끄고 켤 때: 전에는 악보를 다시 그리고 소리를 새로 읽어 음악이 멈췄다 (2026-12-07 수호: 「음원 베이스 제거를 누르면 음악이 멈춰, 안 멈추게 잘 이어지게」).
-         싱크 자리는 그대로이고 소리만 바뀌므로, 새 소리를 뒤에서 같은 길이로 늘이고 줄인 다음 재생 중인 소리와 겹쳐 바꾼다(멈추지 않음). 지금 소리가 이미 늘이고 줄인 것일 때만 */
-      let plan = null; try { plan = auxWarpPlan(S.score, AUX.sync); } catch (e) { plan = null; }
-      if (plan && WARP.bytes && WARP.sig === plan.sig && S.origAudio === WARP.bytes) {
-        const tok = (AUX.swapWarpTok = (AUX.swapWarpTok || 0) + 1), t0 = performance.now();
-        /* 한 번 만든 것은 기억해 둔다(늘이고 줄인 원래 소리 + 가장 최근에 섞은 것): 껐다 켰다 할 때 다시 만들지 않고 바로 바꾼다 */
-        if (!AUX.wc || AUX.wc.sig !== plan.sig) AUX.wc = { sig: plan.sig, m: new Map() };
-        if (WARP.src && !AUX.wc.m.has(WARP.src)) AUX.wc.m.set(WARP.src, WARP.bytes);
-        const put = w => { AUX.wc.m.set(bytes, w); for (const k of Array.from(AUX.wc.m.keys())) { if (AUX.wc.m.size <= 3) break; if (k !== bytes && k !== AUX.bytes) AUX.wc.m.delete(k); } };
-        const done = (w, how) => {
-          if (tok !== AUX.swapWarpTok || !S.score || !S.score.backingTrack || (AUX.mixBytes || AUX.bytes) !== bytes) { stemLog({ step: 'warp-stale', how }); return; }
-          let now = null; try { now = auxWarpPlan(S.score, AUX.sync); } catch (e) { now = null; }
-          if (!now || now.sig !== plan.sig) { stemLog({ step: 'warp-sigchange' }); busy(''); auxApply(S.score, AUX.sync); auxRerender(); return; }   // 그 사이 싱크가 바뀌었으면 예전 길로
-          WARP.sig = plan.sig; WARP.src = bytes; WARP.bytes = w;
-          S.origAudio = w; S.decoded = null; S.mixReady = false;
-          stemLog({ step: 'warp-swap', how, ms: Math.round(performance.now() - t0), sound: S.sound, playing: !!S.playing, len: w.length });
-          busy('');
-          if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(w);
-        };
-        const hit = AUX.wc.m.get(bytes);
-        if (hit) { done(hit, 'cache'); return; }
-        busy('음원의 악기 소리를 바꾸는 중… 0%'); prepStart('stemwarp', '악기 소리 바꾸기'); AUX.swRun = (AUX.swRun || 0) + 1;
-        auxWarpGet(bytes, plan, f => { prepProg('stemwarp', f); if (tok === AUX.swapWarpTok && !prepWaiting()) busy('음원의 악기 소리를 바꾸는 중… ' + Math.round(f * 100) + '%'); }).then(w => { put(w); if (tok === AUX.swapWarpTok) done(w, 'made'); })
-          .catch(e => { console.warn('음원 바꿔 끼우기', e); stemLog({ step: 'warp-error', err: String((e && e.message) || e) }); if (tok === AUX.swapWarpTok) { busy(''); auxApply(S.score, AUX.sync); auxRerender(); } })
-          .finally(() => { AUX.swRun = Math.max(0, (AUX.swRun || 1) - 1); if (!AUX.swRun) prepEnd('stemwarp'); });
-        return;
-      }
-      stemLog({ step: 'warp-old', hasWarp: !!WARP.bytes, sigSame: !!(plan && WARP.sig === plan.sig), origIsWarp: S.origAudio === WARP.bytes });
-      auxApply(S.score, AUX.sync); auxRerender(); return;   // 늘이고 줄인 구간이 있으면 새 소리로 다시 만든다
-    }
-    S.origAudio = bytes; S.decoded = null; S.mixReady = false;
-    stemLog({ step: 'plain-swap', sound: S.sound, playing: !!S.playing, len: bytes.length });
-    if (S.sound === 'mix') scheduleMix(60); else swapBackingAudio(bytes);
-  }
-  function stemRemix(delay) {
-    clearTimeout(AUX.st); const key = AUX.stem && AUX.stem.key; if (!key) return;
-    prepStart('stem', '악기별 음원 섞기');
-    AUX.st = setTimeout(async () => {
-      const token = ++AUX.mixTok, mix = AUX.mix;
-      try {
-        let bytes = null; const t0 = performance.now();
-        if (!STEM().isPlainMix(mix)) { const g = STEM().effGains(mix), gk = key + '|' + JSON.stringify(g);
-          if (AUX.mixMemo && AUX.mixMemo.k === gk) bytes = AUX.mixMemo.b; else { busy('음원의 악기 소리를 섞는 중…'); bytes = await STEM().mixWav(key, g); AUX.mixMemo = { k: gk, b: bytes }; } }
-        stemLog({ step: 'mix', plain: !bytes, ms: Math.round(performance.now() - t0), m: Object.keys((mix && mix.m) || {}).filter(k => mix.m[k]).join(','), stale: token !== AUX.mixTok });
-        if (token !== AUX.mixTok || !AUX.stem || AUX.stem.key !== key) { busy(''); return; }
-        busy('');
-        AUX.mixBytes = bytes; stemSwap(bytes || AUX.bytes); stemNote('');   // 모두 100% 면 원래 파일 그대로
-      } catch (e) { console.error(e); busy(''); stemLog({ step: 'mix-error', err: String((e && e.message) || e) }); stemNote('섞지 못했어요: ' + ((e && e.message) || e)); }
-      finally { if (token === AUX.mixTok) prepEnd('stem'); }
-    }, delay == null ? 450 : delay);
-  }
+  /* 악기 끄기·켜기·볼륨: 다시 섞어 바꿔 끼우지 않고 한 엔진(STP)에 숫자만 (2026-12-10 06:49 수호: 「같은 엔진을 써서 같은 원리로」) */
+  function stemRemix() { AUX.mixBytes = null; try { stpTick(); } catch (e) { console.warn('악기 소리', e); } }
   /* 2026-12-04 수호: 악기별로 나눈 음원도 서버에 자동으로 올린다 (다른 기기에서 같은 곡을 열면 받아 쓸 수 있게) */
   async function soundStemsUpload(key) {
     if (!soundOn() || !STEM() || !AUX.name || !S.score) return;
@@ -16214,10 +16209,11 @@ const GPV_BOOST = (() => {
       setMixStatus('소리를 합치는 중…', 1);
       await new Promise(r => setTimeout(r, 30));
       if (!alive()) return;
-      const wav = Core.mixToWav(S.decoded.L, S.decoded.R, noSynth ? null : S.synthL, noSynth ? null : S.synthR, S.vol.audio, S.vol.synth * 6, SR, 1);   // 악기 소리 6배. 끝을 최대치로 끌어올리지 않는다(boost 1 = 넘칠 때만 줄임) — 2026-12-02 수호: 「두 가지 동시에 껐을 때 음원 볼륨이 갑자기 올라가는 문제」. 크기는 출력 단계(outGain)가 맡음
+      const aOff = stpMixAudioOff();   // 악기 소리 한 엔진이 음원을 틀면 여기엔 악기 소리만
+      const wav = Core.mixToWav(S.decoded.L, S.decoded.R, noSynth ? null : S.synthL, noSynth ? null : S.synthR, aOff ? 0 : S.vol.audio, S.vol.synth * 6, SR, 1);   // 악기 소리 6배. 끝을 최대치로 끌어올리지 않는다(boost 1 = 넘칠 때만 줄임) — 2026-12-02 수호: 「두 가지 동시에 껐을 때 음원 볼륨이 갑자기 올라가는 문제」. 크기는 출력 단계(outGain)가 맡음
       if (!alive()) return;
       swapBackingAudio(wav);
-      S.mixReady = true;
+      S.mixReady = true; S.mixAudioOff = aOff; S.mixAudioAsk = null;
       setMixStatus('', null);
     } catch (e) {
       console.error(e);

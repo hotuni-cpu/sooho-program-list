@@ -21,7 +21,8 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
 })();
 (function (g) {
   'use strict';
-  var VER = '1.0.0', SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+  if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor !== 'undefined') { stemWorklet(); return; }
+  var VER = '1.1.0', SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
   // 결과 시각 t(초)에서 음원의 시각과 그 자리의 배속
   function mapper(inK, outK) { var k = 0, K = inK.length - 1;
     return function (t) {
@@ -64,4 +65,67 @@ var Module=moduleArg;var readyPromiseResolve,readyPromiseReject;var readyPromise
       w.postMessage({ cmd: 'run', chs: copy, sr: sr, inK: Array.from(inK), outK: Array.from(outK) }, copy.map(function (a) { return a.buffer; })); });
   }
   g.SStretch = { run: run, inline: inline, VER: VER };
-})(typeof self !== 'undefined' ? self : this);
+
+  /* 악기 소리 한 엔진 (2026-12-10 06:49 수호: 「같은 엔진을 써서 같은 원리로 하자, 동시에 틀어서 바로 꺼지고 바로 켜지도록」 「최대한 가볍게」).
+     소리 일꾼(AudioWorklet, 화면과 따로 도는 소리 쪽)에서: 악기마다 16비트로 받아 두고 → 지금 자리의 켠 악기만 그때그때 섞고(볼륨) →
+     섞은 한 소리만 Signalsmith 로 빠르기·늘이기를 실시간으로. 미리 만들어 둘 것이 없어 끄기·켜기·볼륨은 숫자만 바뀜.
+     화면 쪽은 0.1초마다 「지금 이 시각에 음원의 몇 초여야 하고 빠르기는 얼마」만 알려 준다(at, src, ratio, play, vol, g) */
+  function stemWorklet() {
+    var MAXB = 2048;
+    class Proc extends AudioWorkletProcessor { constructor() { super(); this.init(); } }
+    Proc.prototype.init = function () {
+      var me = this; this.st = {}; this.g = {}; this.gNow = {}; this.vol = 1; this.volNow = 1; this.play = false; this.want = null; this.ratio = 1;
+      this.M = null; this.ok = false; this.next = 0; this.acc = 0; this.fresh = true; this.n = 0;
+      this.port.onmessage = function (e) { me.msg(e.data || {}); };
+      SStretchModule().then(function (M) {
+        me.M = M; M._presetDefault(2, sampleRate); me.inLat = M._inputLatency(); me.outLat = M._outputLatency();
+        me.BL = me.inLat + me.outLat; me.cap = Math.max(MAXB, me.BL); me.ptr = M._setBuffers(2, me.cap); me.ok = true;
+        me.port.postMessage({ ready: true, BL: me.BL, inLat: me.inLat, outLat: me.outLat, sr: sampleRate });
+      }, function (er) { me.port.postMessage({ err: String((er && er.message) || er) }); });
+    };
+    Proc.prototype.msg = function (d) {
+      if (d.stem) { this.st[d.stem] = [d.L, d.R || d.L]; if (this.g[d.stem] == null) this.g[d.stem] = 0; this.port.postMessage({ got: d.stem }); return; }
+      if (d.clear) { this.st = {}; this.g = {}; this.gNow = {}; this.play = false; return; }
+      if (d.g) { for (var k in d.g) this.g[k] = +d.g[k] || 0; }
+      if (d.vol != null) this.vol = Math.max(0, +d.vol || 0);
+      if (d.src != null) { this.want = { at: d.at, src: d.src, ratio: d.ratio > 0 ? d.ratio : 1 }; this.ratio = this.want.ratio; }
+      if (d.play != null) { var p = !!d.play; if (p && !this.play) this.fresh = true; this.play = p; }
+    };
+    // 섞기: 음원 자리 a 부터 n 개를 out(L,R) 의 o 자리부터 (볼륨은 블록 안에서 부드럽게 옮김)
+    Proc.prototype.mix = function (a, n, L, R, o, ramp) {
+      for (var i = 0; i < n; i++) { L[o + i] = 0; R[o + i] = 0; }
+      for (var k in this.st) {
+        var g1 = this.g[k] || 0, g0 = ramp ? (this.gNow[k] == null ? g1 : this.gNow[k]) : g1; if (g0 <= 0 && g1 <= 0) continue;
+        var s = this.st[k], sL = s[0], sR = s[1], len = sL.length, st = Math.max(0, a), en = Math.min(len, a + n); if (en <= st) continue;
+        var dg = (g1 - g0) / n, q = 1 / 32768;
+        for (var j = st; j < en; j++) { var gg = (g0 + dg * (j - a)) * q, x = o + j - a; L[x] += sL[j] * gg; R[x] += sR[j] * gg; }
+      }
+      if (ramp) for (var k2 in this.g) this.gNow[k2] = this.g[k2];
+    };
+    Proc.prototype.process = function (ins, outs) {
+      var out = outs[0], oL = out[0], oR = out[1] || out[0], nb = oL.length;
+      if (!this.ok || !this.play || !this.want) { this.fresh = true; return true; }
+      var M = this.M, sr = sampleRate, w = this.want, ratio = w.ratio;
+      var target = w.src + (currentTime - w.at) * ratio;                                  // 지금 들려야 할 음원 자리(초)
+      var heard = (this.next - this.inLat) / sr - ratio * this.outLat / sr;              // 지금 나가는 소리의 음원 자리(초)
+      var diff = heard - target, mem, bytes = this.cap * 4, c;
+      if (this.fresh || Math.abs(diff) > 0.05) {                                        // 처음·자리 옮김: 그 자리로 건너뛰기
+        var end = Math.round((target + ratio * this.outLat / sr) * sr) + this.inLat, st0 = end - this.BL; mem = M.exports ? M.exports.memory.buffer : M.HEAP8.buffer;
+        this.mix(st0, this.BL, new Float32Array(mem, this.ptr, this.cap), new Float32Array(mem, this.ptr + bytes, this.cap), 0, false);
+        M._seek(this.BL, ratio); this.next = end; this.acc = 0; this.fresh = false; diff = 0;
+      }
+      var eff = ratio * (1 - Math.max(-0.02, Math.min(0.02, diff)));                       // 조금 어긋나면 빠르기를 살짝 바꿔 따라감(1초에 최대 20ms)
+      this.acc += nb * eff; var nIn = Math.floor(this.acc); this.acc -= nIn; if (nIn > this.cap) nIn = this.cap;
+      mem = M.exports ? M.exports.memory.buffer : M.HEAP8.buffer;
+      this.mix(this.next, nIn, new Float32Array(mem, this.ptr, this.cap), new Float32Array(mem, this.ptr + bytes, this.cap), 0, true);
+      M._process(nIn, nb); this.next += nIn;
+      mem = M.exports ? M.exports.memory.buffer : M.HEAP8.buffer;
+      var aL = new Float32Array(mem, this.ptr + bytes * 2, nb), aR = new Float32Array(mem, this.ptr + bytes * 3, nb), v0 = this.volNow, dv = (this.vol - v0) / nb;
+      for (c = 0; c < nb; c++) { var vv = v0 + dv * c; oL[c] = aL[c] * vv; if (oR !== oL) oR[c] = aR[c] * vv; }
+      this.volNow = this.vol;
+      if (++this.n % 375 === 0) this.port.postMessage({ pos: heard, diff: diff });
+      return true;
+    };
+    registerProcessor('sooho-stem', Proc);
+  }
+})(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this);

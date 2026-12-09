@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:55">
+  <meta name="sooho-upgrade" content="2026-12-10 03:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19670,8 +19670,8 @@ const GPV_BOOST = (() => {
       }
       function btShow() { const b = box.querySelector('.rl-btv'); if (b) { const v = recBtLat(); b.textContent = v ? v + 'ms' : '아직 안 잼'; } }
       const recAdjDefault = () => { try { return +(localStorage.getItem('gpv.recAdj') || 0) || 0; } catch (e) { return 0; } };
-      function syncShow() { const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = (REC.tlCur.adj > 0 ? '+' : '') + Math.round((REC.tlCur.adj || 0) * 1000) + 'ms'; }
-      async function syncNudge(d) { const tl = REC.tlCur; if (!tl) return; tl.adj = Math.round(((tl.adj || 0) + d) * 1000) / 1000; REC.forceSync = true; syncShow();
+      function syncShow() { const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = Math.max(0, Math.round(((REC.tlCur.lat || 0) + (REC.tlCur.adj || 0)) * 1000)) + 'ms'; }   // 늦음 전체(잰 값 + 맞춘 값), 0 아래로 안 감 (2026-12-10 03:58 수호: 「−로 가는 건 필요 없겠네, 버튼만 양쪽으로 있으면 되겠네」)
+      async function syncNudge(d) { const tl = REC.tlCur; if (!tl) return; const tot = Math.max(0, Math.round(((tl.lat || 0) + (tl.adj || 0) + d) * 1000) / 1000); tl.adj = Math.round((tot - (tl.lat || 0)) * 1000) / 1000; REC.forceSync = true; syncShow();
         try { localStorage.setItem('gpv.recAdj', String(tl.adj)); } catch (e) { /* 무시 */ } try { await LAST.putKey('recTl:' + REC.tlName, tl); } catch (e) { /* 무시 */ } }
       /* 녹음한 악기 기억 (2026-12-09 수호: 「녹음 재생할 때는 그 악기를 기억했다가 그 악기 분리 음원을 빼고 재생해 줘야 해」):
          녹음할 때 연 악보의 악기(베이스·기타·드럼…)를 적어 두고, 들을 때 음원의 그 악기 줄기를 끈다(내 연주가 그 자리를 채움). 다 들으면 원래대로 */

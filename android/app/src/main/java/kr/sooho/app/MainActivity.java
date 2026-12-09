@@ -352,6 +352,10 @@ public class MainActivity extends Activity {
     }
     String pendingApk = null;
 
+    /* 로그인(Claude·구글)을 한 번 하면 다음에 앱을 켜도 그대로 — 쿠키를 바로 기기에 적어 둔다 */
+    @Override
+    protected void onPause() { super.onPause(); try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ } }
+
     @Override
     protected void onResume() {
         super.onResume();

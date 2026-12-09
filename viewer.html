@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 21:51">
+  <meta name="sooho-upgrade" content="2026-12-09 21:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -229,6 +229,9 @@ button { cursor: pointer; }
 .song-sub { color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #btnRec .rec-dot { color: #c62828; font-size: 15px; line-height: 1; }
+/* 단추 크기가 글자(녹음 · 녹음 준비중 · 녹음 중 0:12)에 따라 바뀌지 않게 (2026-12-09 21:56 수호: 「아이콘 크기가 안 변하게」) */
+#btnRec { white-space: nowrap; justify-content: center; }
+#btnRec .btn-text { display: inline-block; min-width: 6.2em; text-align: center; font-variant-numeric: tabular-nums; }
 #btnRec.rec-armed { background: #e53935; color: #fff; border-color: #b71c1c; }
 #btnRec.rec-armed .rec-dot { color: #fff; }
 #btnRec.rec-on { animation: recBlink 1s steps(2, start) infinite; }
@@ -18956,7 +18959,7 @@ const GPV_BOOST = (() => {
     { const REC = { armed: false, on: false, mr: null, chunks: [], ctx: null, parts: [], mic: null, t0: 0, watch: 0, dir: null, audio: null, cur: '' };
       const rb = $('btnRec'), pb = $('btnRecPlay'), GHV = 'https://hotuni-cpu.github.io/sooho-program-list/viewer.html';
       const inClaude = () => !!(window.claude && typeof window.claude.use === 'function');
-      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? (REC.paused ? '⏸ 녹음 멈춤 ' : '녹음 중 ') + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0) - (REC.paused ? performance.now() - REC.pauseAt : 0)) / 1000) : '녹음';
+      const recUI = () => { rb.classList.toggle('rec-armed', REC.armed || REC.on); rb.classList.toggle('rec-on', REC.on); rb.setAttribute('aria-pressed', String(REC.armed || REC.on)); rb.querySelector('.btn-text').textContent = REC.on ? (REC.paused ? '⏸ 멈춤 ' : '녹음 중 ') + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0) - (REC.paused ? performance.now() - REC.pauseAt : 0)) / 1000) : REC.armed ? '녹음 준비중' : '녹음';   /* 빨간불만 켜지고 아직 녹음 안 할 때는 「녹음 준비중」 (2026-12-09 21:56 수호) */
         clearInterval(REC.uiT); if (REC.on) REC.uiT = setInterval(() => { if (!REC.on) { clearInterval(REC.uiT); return; } if (REC.paused) return; rb.querySelector('.btn-text').textContent = '녹음 중 ' + mmss((Date.now() - REC.t0 - (REC.pausedMs || 0)) / 1000); }, 1000); };   // 녹음 시간 (2026-12-09 수호: 「녹음 시간이 안 나오네」)
       const mmss = t => { t = Math.max(0, Math.round(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
       const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + '-' + z(d.getMinutes()) + '-' + z(d.getSeconds()); };
@@ -19105,7 +19108,7 @@ const GPV_BOOST = (() => {
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       async function arm() {
         RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
-        if (!REC.armed && !REC.on) { try { rb.querySelector('.btn-text').textContent = '녹음 준비…'; } catch (e) { /* 무시 */ } }
+        if (!REC.armed && !REC.on) { try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } }
         try { await arm0(); RLOG.add('arm-end', REC.armed); } catch (e) { RLOG.add('arm-err', (e && (e.name + ' ' + e.message)) || e); toast('녹음 준비를 하지 못했어요: ' + ((e && e.message) || e), 6000); }
         finally { recUI(); }
       }
@@ -19281,7 +19284,9 @@ const GPV_BOOST = (() => {
       /* 핸드폰은 소리가 작다 (2026-12-09 21:51 수호, 노란 앱·블루투스 이어폰: 「녹음 재생에 음원 볼륨 7 했는데도 작게 나와, 더 크게」) — 위의 줄임은 PC 에서 크다고 해서 한 것이라
          핸드폰·태블릿에서는 음원 4배(줄임 없음), 녹음 2배로 */
       const REC_GAIN = recMobile() ? 1 : 0.5, SONG_GAIN = recMobile() ? 1 : 0.25;   // 음원은 한 번 더 절반 (2026-12-09 07:54 수호: 「여기 볼륨을 줄여 줘, 내렸는데도 크네, 2배로 작게」 — 기록: 음원 30% 에서도 크다고 함)
-      const songVolApply = () => { if (!REC.withScore || !S.api) return; try { const v = S.sound === 'midi' ? SONG_GAIN * songVol() * S.vol.synth * (GPV_BOOST.attached() ? 3 : 6) : Math.min(1, SONG_GAIN * songVol() * (S.sound === 'audio' ? S.vol.audio : 1)); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
+      /* 핸드폰·태블릿: 음원 볼륨 50% = 보통 재생 때와 같은 크기, 100% = 그 2배(오디오는 끝이 1) (2026-12-09 21:56 수호: 「음원 5로 해도 재생 때처럼 크게 들려야 해」) */
+      const songVolMobile = () => { const k = songVol() / 0.5; return S.sound === 'midi' ? synthMaster() * k : Math.min(1, Math.max(0.0001, (S.sound === 'audio' ? S.vol.audio : 1) * GPV_BOOST.outGain() * k)); };
+      const songVolApply = () => { if (!REC.withScore || !S.api) return; try { const v = recMobile() ? songVolMobile() : S.sound === 'midi' ? SONG_GAIN * songVol() * S.vol.synth * (GPV_BOOST.attached() ? 3 : 6) : Math.min(1, SONG_GAIN * songVol() * (S.sound === 'audio' ? S.vol.audio : 1)); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
       /* 싱크 맞추기 (2026-12-09 수호: 「씽크만 맞추면 되겠다」): 녹음을 음원보다 당기거나 늦춘다. 녹음마다 기억(recTl:<이름>.adj)하고, 마지막에 맞춘 값을 새 녹음의 처음 값(gpv.recAdj)으로 */
       const recAdjDefault = () => { try { return +(localStorage.getItem('gpv.recAdj') || 0) || 0; } catch (e) { return 0; } };
       function syncShow() { const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = (REC.tlCur.adj > 0 ? '+' : '') + Math.round((REC.tlCur.adj || 0) * 1000) + 'ms'; }
@@ -19997,5 +20002,5 @@ window.gpvOpts = {
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=8"></script>
+<script src="tuner.js?v=9"></script>
 </body></html>

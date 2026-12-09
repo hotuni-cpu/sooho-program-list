@@ -21,25 +21,28 @@ window.soohoNativeMic = function () {
       var parts = r.split('|'), rate = +parts[1] || 48000, name = parts[2] || '핸드폰 마이크 (앱)';
       var AC = window.AudioContext || window.webkitAudioContext, ctx;
       try { ctx = new AC({ sampleRate: rate }); } catch (e) { ctx = new AC(); }
-      var q = [], cur = null, qi = 0, ready = false;
+      /* 찌직거림 막기 (2026-12-09 21:56 수호: 「마이크는 아직도 찢어져」): 앱이 0.02초씩 보내는 소리가 화면이 바쁠 때(악보 재생 중) 늦게 와서
+         중간중간 비었다(빈 곳 = 찌직). 0.16초를 먼저 모아 두고 시작하고, 비면 다시 0.12초 모을 때까지 기다린다. 그만큼의 늦음은 녹음 시각표에 넣는다(latency) */
+      var PRE = 8, q = [], cur = null, qi = 0, ready = false;
       window.__soohoMicData = function (b64) {
         var bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n);
         for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; }
-        q.push(f); if (q.length > 40) q.splice(0, q.length - 8);   // 너무 밀리면(화면이 바빴을 때) 앞을 버려 늦어지지 않게
-        if (q.length >= 2) ready = true;
+        q.push(f); if (q.length > 60) q.splice(0, q.length - 12);   // 너무 밀리면(화면이 바빴을 때) 앞을 버려 늦어지지 않게
+        if (!ready && q.length >= PRE) ready = true;
       };
-      var sp = ctx.createScriptProcessor(1024, 1, 1), dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
+      var sp = ctx.createScriptProcessor(2048, 1, 1), dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
       sp.onaudioprocess = function (e) {
         var out = e.outputBuffer.getChannelData(0), o = 0;
         if (!ready) { out.fill(0); return; }
         while (o < out.length) {
-          if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; return; } }
+          if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; PRE = 6; return; } }
           var k = Math.min(out.length - o, cur.length - qi); out.set(cur.subarray(qi, qi + k), o); o += k; qi += k;
         }
       };
       sp.connect(dest); sp.connect(mute); mute.connect(ctx.destination);
       var st = dest.stream, tr = st.getAudioTracks()[0], stop0 = tr.stop.bind(tr);
       try { Object.defineProperty(tr, 'label', { value: name }); } catch (e) {}
+      try { var gs0 = tr.getSettings ? tr.getSettings.bind(tr) : function () { return {}; }; tr.getSettings = function () { var o = gs0() || {}; o.latency = 0.16 + 2048 / rate; return o; }; } catch (e) {}
       tr.stop = function () { try { N.micStop(); } catch (e) {} window.__soohoMicData = null; try { sp.disconnect(); mute.disconnect(); ctx.close(); } catch (e) {} stop0(); };
       try { ctx.resume(); } catch (e) {}
       res(st);

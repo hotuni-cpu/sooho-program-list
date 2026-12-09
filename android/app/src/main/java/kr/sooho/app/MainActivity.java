@@ -173,8 +173,8 @@ public class MainActivity extends Activity {
         else d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
-    @Override
     final NativePlayer np = new NativePlayer();   // 음원 저지연 재생 (2026-12-10 2단계)
+    @Override
     protected void onDestroy() { stopMic(); np.stop(); super.onDestroy(); }
 
     @Override

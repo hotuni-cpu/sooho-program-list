@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:16">
+  <meta name="sooho-upgrade" content="2026-12-10 02:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -8287,8 +8287,20 @@ const GPV_BOOST = (() => {
     }
   };
   // 고른 파일을 가리키기만 하면 나중에 못 읽는 기기가 있어, 내용을 통째로 복사해 넣는다
+  /* 마지막 악보는 열자마자 이 기기에 먼저 적는다 (2026-12-10 02:20 수호: 「퇴사할게요 보고 있었는데 다시 켜니 돈룩백이 나옴」) —
+     전에는 계정(클라우드) 기록을 최대 3.5초 기다린 뒤에 적어서, 그사이 앱을 닫으면 앞 악보가 남았다. 앱을 내릴 때(화면 숨김)도 한 번 더 확인해 적는다 */
+  let lastSaved = '';
+  async function lastPutNow(files) {
+    try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) });
+      await LAST.put({ at: Date.now(), files: copy }); lastSaved = files.map(f => f.name + ':' + f.size).join('|'); try { localStorage.setItem('gpv.lastName', files[0].name); } catch (e) { /* 무시 */ } }
+    catch (e) { console.warn('마지막 파일을 기억하지 못했어요', e); }
+  }
+  const lastFlush = () => { try { const fs = S.curFiles; if (fs && fs.length && fs.map(f => f.name + ':' + f.size).join('|') !== lastSaved) lastPutNow(fs); } catch (e) { /* 무시 */ } };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') lastFlush(); });
+  window.addEventListener('pagehide', lastFlush);
   async function rememberLast(files) {
     const name = files[0].name;
+    await lastPutNow(files);
     let c = null;
     try { c = await Promise.race([cloudGet(LAST_CLOUD_KEY), new Promise(r => setTimeout(() => r(null), 3500))]); } catch (e) { c = null; }
     if (c && c.v === 1 && songKey(c.name) === songKey(name)) {
@@ -8302,11 +8314,6 @@ const GPV_BOOST = (() => {
       try { localStorage.setItem('gpv.lastName', name); } catch (e) { /* ignore */ }
       lastCloudSave();
     }
-    try {
-      const copy = [];
-      for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) });
-      await LAST.put({ at: Date.now(), files: copy });
-    } catch (e) { console.warn('마지막 파일을 기억하지 못했어요', e); }
   }
   function savePos() {
     if (S.restoreTick != null || S.restoringDoc) return;   // 아직 지난 위치로 가는 중

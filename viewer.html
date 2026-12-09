@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 21:21">
+  <meta name="sooho-upgrade" content="2026-12-09 21:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2130,7 +2130,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 </script>
 <script>document.querySelectorAll('[data-upgrade]').forEach(function(e){var m=document.querySelector('meta[name="sooho-upgrade"]');e.textContent=m?m.content:'';});</script>
 <script src="chatnote.js?v=3"></script>
-<script src="resume.js?v=2"></script>
+<script src="resume.js?v=4"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
 <script src="aihelp.js?v=15"></script>
 <script src="tabgp.js?v=17"></script>
@@ -19097,7 +19097,19 @@ const GPV_BOOST = (() => {
         REC.last = name;   // 시각표를 저장한 뒤에 — 「녹음 중 바로 재생」이 이것을 보고 튼다
         if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
       }
+      /* 녹음 단계 기록 (2026-12-09 수호: 노란 앱에서 「녹음」을 누르면 회색이 되고 빨간불이 안 켜짐) — 어디서 멈추는지 보려고 단계마다 적어
+         공유 서버 fix-<sha256('reclog|'+기기) 앞 24자>.json(app: 'sooho-reclog')에 올린다. 개발 AI 는 sooho-sound 로 읽는다 */
+      const RLOG = { a: [], t: 0, add(step, x) { try { this.a.push([Math.round(performance.now()), step, x == null ? '' : String(x).slice(0, 200)]); if (this.a.length > 80) this.a.splice(0, this.a.length - 80); clearTimeout(this.t); this.t = setTimeout(() => this.up(), 1500); } catch (e) { /* 무시 */ } },
+        async up() { try { if (!SOUND_HOST) return; const dev = fixDevId(); if (!dev) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('reclog|' + dev))).slice(0, 24) + '.json';
+          await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-reclog', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log: this.a }) }); } catch (e) { /* 무시 */ } } };
+      window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       async function arm() {
+        RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
+        if (!REC.armed && !REC.on) { try { rb.querySelector('.btn-text').textContent = '녹음 준비…'; } catch (e) { /* 무시 */ } }
+        try { await arm0(); RLOG.add('arm-end', REC.armed); } catch (e) { RLOG.add('arm-err', (e && (e.name + ' ' + e.message)) || e); toast('녹음 준비를 하지 못했어요: ' + ((e && e.message) || e), 6000); }
+        finally { recUI(); }
+      }
+      async function arm0() {
         if (REC.armed || REC.on) {
           if (REC.on) {   // 「녹음 중」을 누르면 곡도 멈춘다 (2026-12-09 수호)
             try { if (MET.counting) metCancelCount(); } catch (e) { /* 무시 */ }
@@ -19105,10 +19117,11 @@ const GPV_BOOST = (() => {
             recStop(); }
           REC.armed = false; wrStop(); if (!REC.on) micOff(); recUI(); return; }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast('이 브라우저는 녹음을 지원하지 않아요. 크롬·엣지 최신판에서 열어 주세요.', 5000); return; }
-        const dk0 = await desk(); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
+        RLOG.add('desk?'); const dk0 = await desk(); RLOG.add('desk', !!dk0); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
         const d = (dk0 && dk0.fs) ? null : await recDir(true); if (d === 'cancel') return;   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
-        try { const t = await micStream(); REC.mic = t; if (recMobile()) micOff(); }
-        catch (e) {
+        RLOG.add('dir', d && d.name ? d.name : String(d)); RLOG.add('mic?');
+        try { const t = await micStream(); REC.mic = t; RLOG.add('mic', (t.getAudioTracks()[0] || {}).label); if (recMobile()) micOff(); }
+        catch (e) { RLOG.add('mic-err', (e && (e.name + ' ' + e.message)) || e);
           if (inClaude()) { const dk = await desk(); let can = ''; try { can = dk && !dk.fs && dk.install ? await dk.install.state() : ''; } catch (x) { can = ''; }
             if (dk && dk.fs) {   // 데스크톱 앱: 마이크는 막혀도 ffmpeg 로 녹음
               if (!(await deskFs(true))) { toast('녹음하려면 이 앱의 「전체 권한」을 허락해 주세요.', 6000); return; }
@@ -19118,7 +19131,7 @@ const GPV_BOOST = (() => {
             const go = await viewAsk('여기(Claude 창 안)에서는 마이크가 막혀 있어 녹음할 수 없어요.\n이 프로그램을 데스크톱 앱으로 설치하면 그 창에서는 돼요.', opts);
             if (go === 'app') { try { const r = await dk.install.request(); if (r === 'installed') toast('설치했어요. 시작 메뉴·바탕화면의 「수호의 프로그램 리스트」 앱을 열고 1번 뷰어에서 녹음하세요.', 8000); } catch (x) { toast('설치하지 못했어요: ' + ((x && x.message) || x), 6000); } }
             else if (go === 'gh') window.open(GHV, '_blank'); return; }
-          toast('마이크를 쓸 수 없어요 — 주소창 옆 자물쇠에서 마이크를 허용해 주세요. (' + ((e && e.name) || e) + ')', 6000); return; }
+          toast(window.SoohoNative ? ((e && e.message) || '마이크를 쓸 수 없어요') : '마이크를 쓸 수 없어요 — 주소창 옆 자물쇠에서 마이크를 허용해 주세요. (' + ((e && e.name) || e) + ')', 8000); return; }
         REC.armed = true; recUI();
       }
       /* 지금 들리는 소리 모으기: 소리 다듬기 길의 끝(악보 악기·나눈 음원) + 재생 중인 오디오 요소 */
@@ -19192,8 +19205,9 @@ const GPV_BOOST = (() => {
             let idle = 0; clearInterval(REC.watch);
             REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } if (recTail()) { idle = 0; return; } const busy2 = !!(S.playing || MET.counting); idle = busy2 ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);
           } catch (e) { console.warn('녹음 시작(ffmpeg)', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); } return; }
+        RLOG.add('start');
         try {
-          if (!REC.mic || !REC.mic.active) REC.mic = await micStream();
+          if (!REC.mic || !REC.mic.active) REC.mic = await micStream(); RLOG.add('start-mic', (REC.mic.getAudioTracks()[0] || {}).label);
           const R = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); REC.ctx = R; try { await R.resume(); } catch (e) { /* 무시 */ }
           /* 마이크만 녹음한다 (2026-12-09 04:31 수호: 「녹음할 때 마이크만 녹음해서 틀 때는 음원이랑 같이 틀자, 그래야 들을 때 볼륨을 조절할 수 있어」).
              들을 때 악보 재생(음원·악기)과 같이 튼다 — 스피커로 나간 시간 + 마이크로 들어온 시간(lat)만큼 녹음이 늦으므로 그만큼 앞당겨 맞춘다 */
@@ -19206,13 +19220,13 @@ const GPV_BOOST = (() => {
           const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
           mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
           mr.onstop = () => recSave(mr.mimeType || type || 'audio/webm');
-          mr.start(1000); REC.on = true; REC.t0 = Date.now(); REC.lat = dl.delayTime.value; recUI();
+          mr.start(1000); RLOG.add('mr', mr.state + ' ' + (mr.mimeType || type)); REC.on = true; REC.t0 = Date.now(); REC.lat = dl.delayTime.value; recUI();
           /* 녹음하는 동안 「녹음 시각 → 악보 자리(틱)」를 0.1초마다 적어 둔다 — 녹음을 들을 때 커서가 따라가게 (2026-12-09 수호: 「녹음 플레이하는 동안 커서가 같이 악보를 따라가 줘」) */
           REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = performance.now();
           clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on || REC.paused) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0 - (REC.pausedMs || 0)) / 1000, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }, 100);
           let idle = 0; clearInterval(REC.watch);
           REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } if (recTail()) { idle = 0; return; } const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
-        } catch (e) { console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
+        } catch (e) { RLOG.add('start-err', (e && (e.name + ' ' + e.message)) || e); console.warn('녹음 시작', e); toast('녹음을 시작하지 못했어요: ' + ((e && e.message) || e), 6000); REC.on = false; recUI(); }
       }
       function recStop() {
         if (!REC.on) return; REC.on = false; REC.paused = false; if (REC.tailing) { REC.tailing = false; try { const A = recSongAe(); if (A && !S.playing) A.ae.pause(); } catch (e) { /* 무시 */ } }
@@ -19977,5 +19991,5 @@ window.gpvOpts = {
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=7"></script>
+<script src="tuner.js?v=8"></script>
 </body></html>

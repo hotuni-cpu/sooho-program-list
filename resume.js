@@ -271,3 +271,14 @@
     })().catch(function () { return false; }), 8000, false);
   };
 })();
+/* 홈 단추 색으로 어느 버전인지 (2026-12-09 수호: 「깃허브인지 클로드인지 알 수 있도록 홈 버튼을 노란색 갈색으로」)
+   깃허브 버전(github.io · 노란 앱) = 노랑, Claude 버전(아티팩트 · 주황 앱) = 갈색. 모든 프로그램의 [🏠 홈](id btnHome) */
+(function () {
+  function paint() {
+    var b = document.getElementById('btnHome'); if (!b) return;
+    var gh = /github\.io$/i.test(location.hostname || '') || /^(127\.0\.0\.1|localhost)$/.test(location.hostname || '');
+    b.style.background = gh ? '#ffd21f' : '#8b5a3c'; b.style.color = gh ? '#3a2a00' : '#fff'; b.style.borderColor = gh ? '#d4a900' : '#6b3f26';
+    b.title = (gh ? '깃허브 버전' : 'Claude 버전') + ' — 수호의 프로그램 리스트(홈)로 돌아가기';
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
+})();

@@ -11,9 +11,12 @@
 window.soohoNativeMic = function () {
   var N = window.SoohoNative;
   return new Promise(function (res, rej) {
+    var L = function (a, b) { try { window.__soohoRecLog && window.__soohoRecLog(a, b); } catch (e) { /* 무시 */ } };
+    var permT = 0;
     var start = function () {
-      var r = String(N.micStart(48000));
-      if (r === 'perm') { window.__soohoMicPerm = function (ok) { window.__soohoMicPerm = null; if (ok) start(); else { var e = new Error('마이크 권한을 허락해 주세요'); e.name = 'NotAllowedError'; rej(e); } }; return; }
+      var r = String(N.micStart(48000)); L('nat', r);
+      if (r === 'perm') { clearTimeout(permT); permT = setTimeout(function () { if (window.__soohoMicPerm) { window.__soohoMicPerm = null; var e = new Error('마이크 허락 창에 답이 없어요 — 핸드폰 설정 → 애플리케이션 → 이 앱 → 권한 → 마이크를 「허용」으로 바꿔 주세요'); e.name = 'NotAllowedError'; rej(e); } }, 25000); }
+      if (r === 'perm') { window.__soohoMicPerm = function (ok) { window.__soohoMicPerm = null; clearTimeout(permT); L('perm', ok); if (ok) start(); else { var e = new Error('마이크 권한이 꺼져 있어요 — 핸드폰 설정 → 애플리케이션 → 「수호의 프로그램」 → 권한 → 마이크를 「허용」으로 바꿔 주세요'); e.name = 'NotAllowedError'; rej(e); } }; return; }
       if (!/^ok\|/.test(r)) { rej(new Error(r.replace(/^error\|/, '') || '마이크를 열지 못했어요')); return; }
       var parts = r.split('|'), rate = +parts[1] || 48000, name = parts[2] || '핸드폰 마이크 (앱)';
       var AC = window.AudioContext || window.webkitAudioContext, ctx;

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 17:33">
+  <meta name="sooho-upgrade" content="2026-12-09 17:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2144,15 +2144,18 @@ const GPV_BOOST = (() => {
   /* 소리 크기 10단계 (2026-11-29): step 1~10, 10 = 쩌렁쩌렁(4배). 음소거는 따로 기억해서 풀면 직전 크기로 돌아온다.
      level 이름(mute·normal·loud·max)은 예전 코드·아이콘용으로 step 에서 계산한다. */
   const LEVELS = { mute: 0, small: 0.5, normal: 1, loud: 2.5, max: 4 };
-  /* 쩌렁쩌렁(키우기) 없앰 (2026-12-02 수호: 「게인 디폴트로 하고 쩌렁쩌렁 옵션 빼죠」): 10 = 원래 크기(1배)가 최대. 로그 단계(4dB)라 작게 5 = −20dB, 보통 8 = −8dB, 크게 10 = 원래 */
-  const STEP_OF = { small: 5, normal: 8, loud: 10, max: 10 };
-  let step = 10, muted = false;
+  /* 쩌렁쩌렁(키우기) 없앰 (2026-12-02 수호: 「게인 디폴트로 하고 쩌렁쩌렁 옵션 빼죠」): 10 = 원래 크기(1배)가 최대. 로그 단계(4dB)라 작게 6 = −16dB(12-09 전에는 5 = −20dB), 보통 8 = −8dB, 크게 10 = 원래 */
+  /* 작게 5 → 6(조금 더 크게, 보통보다는 작게), 처음 기본값은 보통(8) (2026-12-09 17:42 수호: 「깃허브 버전 기본 옵션이 음향 작게로 되어 있네, 기본 옵션 보통으로 하고 작게 옵션도 소리 좀 더 크게 보통보다는 작게」)
+     — 예전에 저장된 「작게 5」는 한 번만 보통(8)으로 옮김(gpv.boostV2) */
+  const STEP_OF = { small: 6, normal: 8, loud: 10, max: 10 };
+  let step = 8, muted = false;
   try {
-    const v = localStorage.getItem('gpv.boost'), n = +localStorage.getItem('gpv.boostStep');
+    const v = localStorage.getItem('gpv.boost'); let n = +localStorage.getItem('gpv.boostStep');
+    if (!localStorage.getItem('gpv.boostV2')) { localStorage.setItem('gpv.boostV2', '1'); if (n === 5 || (!n && v === 'small')) { n = 8; localStorage.setItem('gpv.boostStep', '8'); localStorage.setItem('gpv.boost', 'normal'); } }
     if (n >= 1 && n <= 10) step = Math.round(n); else if (v && STEP_OF[v]) step = STEP_OF[v];
     muted = v === 'mute';
   } catch (e) { /* ignore */ }
-  const nameOf = () => muted ? 'mute' : step <= 5 ? 'small' : step <= 8 ? 'normal' : 'loud';
+  const nameOf = () => muted ? 'mute' : step <= 6 ? 'small' : step <= 8 ? 'normal' : 'loud';
   let level = nameOf();
   const chains = [];
   const byCtx = new WeakMap();

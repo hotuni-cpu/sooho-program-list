@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 21:56">
+  <meta name="sooho-upgrade" content="2026-12-09 22:04">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19123,7 +19123,7 @@ const GPV_BOOST = (() => {
         RLOG.add('desk?'); const dk0 = await desk(); RLOG.add('desk', !!dk0); if (dk0 && dk0.fs) await deskFs(true);   // 데스크톱 앱: 파일에 저장할 권한을 누른 이때 묻는다
         const d = (dk0 && dk0.fs) ? null : await recDir(true); if (d === 'cancel') return;   // 폴더 먼저 — 누른 그 순간에만 폴더 창을 열 수 있다
         RLOG.add('dir', d && d.name ? d.name : String(d)); RLOG.add('mic?');
-        try { const t = await micStream(); REC.mic = t; RLOG.add('mic', (t.getAudioTracks()[0] || {}).label); if (recMobile()) micOff(); }
+        try { const t = await micStream(); REC.mic = t; RLOG.add('mic', (t.getAudioTracks()[0] || {}).label); if (recMobile() && !window.SoohoNative) micOff(); }   /* 앱은 빨간불 동안 마이크를 열어 둔다 — 앱 마이크는 통화 모드가 아니고, 카운트 순간에 마이크를 열면 소리 길이 흔들려 첫 카운트 소리가 작아졌다 (2026-12-09 22:03 수호) */
         catch (e) { RLOG.add('mic-err', (e && (e.name + ' ' + e.message)) || e);
           if (inClaude()) { const dk = await desk(); let can = ''; try { can = dk && !dk.fs && dk.install ? await dk.install.state() : ''; } catch (x) { can = ''; }
             if (dk && dk.fs) {   // 데스크톱 앱: 마이크는 막혀도 ffmpeg 로 녹음
@@ -19239,7 +19239,7 @@ const GPV_BOOST = (() => {
         if (!REC.on) return; REC.on = false; REC.paused = false; if (REC.tailing) { REC.tailing = false; try { const A = recSongAe(); if (A && !S.playing) A.ae.pause(); } catch (e) { /* 무시 */ } }
         try { if (REC.endDbg && window.AIHelp && AIHelp.docSet) AIHelp.docSet('recLog/stop', JSON.parse(JSON.stringify({ at: Date.now(), d: REC.endDbg }))); } catch (e) { /* 무시 */ } clearInterval(REC.watch); clearInterval(REC.tlT); recUI();
         if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
-        setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && (recMobile() || !REC.armed)) micOff(); setTimeout(() => { try { REC.ctx && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
+        setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && ((recMobile() && !window.SoohoNative) || !REC.armed)) micOff(); try { const st = window.__soohoMicStats; if (st) RLOG.add('micstats', JSON.stringify(Object.assign({}, st, { lastT: undefined }))); } catch (e) { /* 무시 */ } setTimeout(() => { try { REC.ctx && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
       }
       async function recSave(type) {
         const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
@@ -20002,5 +20002,5 @@ window.gpvOpts = {
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=9"></script>
+<script src="tuner.js?v=10"></script>
 </body></html>

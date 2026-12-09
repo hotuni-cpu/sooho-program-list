@@ -24,10 +24,12 @@ window.soohoNativeMic = function () {
       /* 찌직거림 막기 (2026-12-09 21:56 수호: 「마이크는 아직도 찢어져」): 앱이 0.02초씩 보내는 소리가 화면이 바쁠 때(악보 재생 중) 늦게 와서
          중간중간 비었다(빈 곳 = 찌직). 0.16초를 먼저 모아 두고 시작하고, 비면 다시 0.12초 모을 때까지 기다린다. 그만큼의 늦음은 녹음 시각표에 넣는다(latency) */
       var PRE = 8, q = [], cur = null, qi = 0, ready = false;
+      window.__soohoMicStats = { chunks: 0, under: 0, drop: 0, peak: 0, clip: 0, maxGap: 0, lastT: 0, rate: rate, dev: name };   // 녹음 단계 기록(RLOG)에 남겨 찢어짐 원인을 본다
       window.__soohoMicData = function (b64) {
         var bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n);
-        for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; }
-        q.push(f); if (q.length > 60) q.splice(0, q.length - 12);   // 너무 밀리면(화면이 바빴을 때) 앞을 버려 늦어지지 않게
+        var ST = window.__soohoMicStats; ST.chunks++; var nowT = performance.now(); if (ST.lastT && nowT - ST.lastT > ST.maxGap) ST.maxGap = Math.round(nowT - ST.lastT); ST.lastT = nowT;
+        for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; var a = v < 0 ? -v : v; if (a > ST.peak) ST.peak = a; if (a >= 32000) ST.clip++; }
+        q.push(f); if (q.length > 60) { window.__soohoMicStats.drop += q.length - 12; q.splice(0, q.length - 12); }   // 너무 밀리면(화면이 바빴을 때) 앞을 버려 늦어지지 않게
         if (!ready && q.length >= PRE) ready = true;
       };
       var sp = ctx.createScriptProcessor(2048, 1, 1), dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
@@ -35,7 +37,7 @@ window.soohoNativeMic = function () {
         var out = e.outputBuffer.getChannelData(0), o = 0;
         if (!ready) { out.fill(0); return; }
         while (o < out.length) {
-          if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; PRE = 6; return; } }
+          if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; PRE = 6; window.__soohoMicStats.under++; return; } }
           var k = Math.min(out.length - o, cur.length - qi); out.set(cur.subarray(qi, qi + k), o); o += k; qi += k;
         }
       };

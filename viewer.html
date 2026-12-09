@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:16">
+  <meta name="sooho-upgrade" content="2026-12-10 03:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19290,7 +19290,7 @@ const GPV_BOOST = (() => {
           const mt = REC.mic.getAudioTracks()[0], ms = (mt && mt.getSettings && mt.getSettings()) || {};
           let lat = 0; try { const c = (GPV_BOOST.contexts() || [])[0]; lat = ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0) + (ms.latency || 0.01); } catch (e) { lat = 0.03; }
           /* 이어폰 늦음을 잰 값이 있으면 그것으로 (2026-12-10 수호: 「이어폰 늦음 한 번 재기」) — 들리는 늦음(블루투스 포함) + 마이크 늦음 */
-          const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : ''));
+          const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : '') + ' ' + latMode());
           /* 0.5초에서 잘리던 것 (2026-12-10 02:32 수호: 「휴대폰에 이어폰 대기는 정확하지 않아」 — 기록: 잰 값 670ms ±1 로 아주 고른데 녹음에는 500ms 만 들어갔다) → 1.5초까지 */
           const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
           /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고
@@ -19378,10 +19378,22 @@ const GPV_BOOST = (() => {
       /* 이어폰 늦음 재기: 딱딱 소리에 맞춰 화면을 두드리면, 소리를 낸 때와 두드린 때의 차이(가운데값)가 「들리는 늦음」.
          블루투스 이어폰은 0.15~0.3초 늦게 들려, 그 소리에 맞춰 친 연주가 그만큼 늦게 녹음된다 → 녹음 시각표(lat)에 넣는다. 이 기기에만(sooho.recLat) */
       const recBtLat = () => { try { const v = +localStorage.getItem('sooho.recLat'); return v > 0 && v < 800 ? v : 0; } catch (e) { return 0; } };
+      /* 소리 나오는 곳마다 따로 (2026-12-10 03:17 수호: 「여러 가지 모드를 넣어 — 핸드폰 스피커, 유선 이어폰, 블루투스 이어폰 1·2·3」).
+         고른 곳의 잰 값을 sooho.recLat(·recLatLoop)에 옮겨 두어, 녹음은 예전처럼 그 값을 쓴다 */
+      const LAT_MODES = [['spk', '📱 핸드폰 스피커'], ['wired', '🎧 유선 이어폰'], ['bt1', '🎧 블루투스 이어폰 1'], ['bt2', '🎧 블루투스 이어폰 2'], ['bt3', '🎧 블루투스 이어폰 3']];
+      const latStore = () => { let o = null; try { o = JSON.parse(localStorage.getItem('sooho.recLatModes') || 'null'); } catch (e) { /* 무시 */ }
+        if (!o || typeof o !== 'object') { o = {}; const v0 = recBtLat(); if (v0) { o.bt1 = { v: v0, loop: localStorage.getItem('sooho.recLatLoop') === '1' }; try { localStorage.setItem('sooho.recLatMode', 'bt1'); } catch (e) { /* 무시 */ } }   // 전에 잰 값(블루투스로 잼)은 블루투스 이어폰 1 로
+          try { localStorage.setItem('sooho.recLatModes', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
+        return o; };
+      const latMode = () => { latStore(); let m = ''; try { m = localStorage.getItem('sooho.recLatMode') || ''; } catch (e) { /* 무시 */ } return LAT_MODES.some(x => x[0] === m) ? m : 'wired'; };
+      const latName = m => (LAT_MODES.find(x => x[0] === m) || ['', m])[1];
+      const latSync = () => { const o = latStore(), r = o[latMode()]; try { if (r && r.v > 0) { localStorage.setItem('sooho.recLat', String(r.v)); if (r.loop) localStorage.setItem('sooho.recLatLoop', '1'); else localStorage.removeItem('sooho.recLatLoop'); } else { localStorage.removeItem('sooho.recLat'); localStorage.removeItem('sooho.recLatLoop'); } } catch (e) { /* 무시 */ } };
+      const latSetMode = m => { try { localStorage.setItem('sooho.recLatMode', m); } catch (e) { /* 무시 */ } latSync(); RLOG.add('latmode', m); };
+      const latSave = (v, loop) => { const o = latStore(); o[latMode()] = { v, loop: !!loop }; try { localStorage.setItem('sooho.recLatModes', JSON.stringify(o)); } catch (e) { /* 무시 */ } latSync(); };
       function btMeasure() {
         const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
         const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(20,24,30,.94);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px;touch-action:none;user-select:none;font-size:20px';
-        ov.innerHTML = '<div style="font-size:22px;font-weight:700">🎧 이어폰 늦음 재기</div><div class="bt-say">이어폰을 핸드폰 마이크에 대고 재요. 준비되면 시작을 눌러 주세요.</div><div class="bt-n" style="font-size:44px;font-weight:800"></div><div class="bt-pick" style="display:flex;flex-direction:column;gap:12px"><button type="button" class="btn bt-loop" style="min-height:56px;font-size:20px">🎙 시작</button></div><button type="button" class="btn bt-x" style="min-height:44px">✕ 그만두기</button>';
+        ov.innerHTML = '<div style="font-size:22px;font-weight:700">' + latName(latMode()) + ' 늦음 재기</div><div class="bt-say">' + (latMode() === 'spk' ? '핸드폰 스피커 소리를 핸드폰 마이크로 들어 재요. 이어폰은 빼 주세요.' : '이어폰을 핸드폰 마이크에 대고 재요.') + ' 준비되면 시작을 눌러 주세요.</div><div class="bt-n" style="font-size:44px;font-weight:800"></div><div class="bt-pick" style="display:flex;flex-direction:column;gap:12px"><button type="button" class="btn bt-loop" style="min-height:56px;font-size:20px">🎙 시작</button></div><button type="button" class="btn bt-x" style="min-height:44px">✕ 그만두기</button>';
         document.body.appendChild(ov);
         let ctx = null; const N = 24, SP = 0.6, LEAD = 8, ST = 2.0, clicks = [], taps = []; let done = false, mode = '';
         const end = msg => { if (done) return; done = true; try { ctx && ctx.close(); } catch (e) { /* 무시 */ } const n = ov.querySelector('.bt-n'); n.textContent = msg; n.style.fontSize = '24px'; ov.querySelector('.bt-say').textContent = ''; ov.querySelector('.bt-x').textContent = '닫기'; };
@@ -19454,7 +19466,7 @@ const GPV_BOOST = (() => {
         const say = t => { ov.querySelector('.bt-say').innerHTML = t; };
         const android = /Android/i.test(navigator.userAgent || '');
         if (android && !(window.SoohoNative && window.SoohoNative.micStart)) { end('이 화면(브라우저)에서는 마이크를 열면 이어폰이 통화 모드로 바뀌어 정확히 잴 수 없어요. 노란 「수호의 프로그램」 앱에서 재 주세요'); return; }   // 앱만 핸드폰 마이크를 통화 모드 없이 연다
-        say('이어폰 한쪽은 <b>귀에 낀 채로</b>, 다른 쪽의 소리 나오는 곳을 핸드폰 <b>아래쪽 마이크 구멍</b>에 바짝 대 주세요.<br>주위는 조용하게. 30초쯤 걸려요.');
+        say(latMode() === 'spk' ? '핸드폰을 바닥에 놓아 두세요. 스피커 소리를 핸드폰 마이크가 들어요.<br>주위는 조용하게. 30초쯤 걸려요.' : '이어폰 한쪽은 <b>귀에 낀 채로</b>, 다른 쪽의 소리 나오는 곳을 핸드폰 <b>아래쪽 마이크 구멍</b>에 바짝 대 주세요.<br>주위는 조용하게. 30초쯤 걸려요.');
         let mic = null, own = false;
         try { mic = REC.mic && REC.mic.active ? REC.mic : null; if (!mic) { mic = await micStream(); own = true; } } catch (e) { end('마이크를 열지 못했어요: ' + ((e && e.message) || e)); return; }
         const AC = window.AudioContext || window.webkitAudioContext, nat = mic._soohoCtx && mic._soohoCtx.state !== 'closed';
@@ -19513,9 +19525,9 @@ const GPV_BOOST = (() => {
         const J = btJudge(d, 8), med = J.v;
         RLOG.add('btloop-d', d.map(x => Math.round(x)).join(','));
         /* 120ms 미만을 「스피커」로 버리던 것 뺌 — 유선 이어폰은 원래 짧다(블루투스만 길다). 잰 길 그대로가 그 이어폰의 늦음 */
-        const v = Math.max(0, Math.round(med)); try { localStorage.setItem('sooho.recLat', String(v)); localStorage.setItem('sooho.recLatLoop', '1'); } catch (e) { /* 무시 */ }
-        RLOG.add('btloop2', v + 'ms (' + J.n + '/' + d.length + '/' + N + ' 몰림 ±' + Math.round(J.spread / 2) + ', 닮음 ' + (q.reduce((a, b) => a + b, 0) / q.length).toFixed(2) + ', ' + sr + 'Hz)');
-        end('녹음 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
+        const v = Math.max(0, Math.round(med)); latSave(v, true);
+        RLOG.add('btloop2', latMode() + ' ' + v + 'ms (' + J.n + '/' + d.length + '/' + N + ' 몰림 ±' + Math.round(J.spread / 2) + ', 닮음 ' + (q.reduce((a, b) => a + b, 0) / q.length).toFixed(2) + ', ' + sr + 'Hz)');
+        end(latName(latMode()) + ' 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
       }
       /* 🥁 퐁당퐁당 리듬 게임으로 재기 (2026-12-10 02:47 수호: 「손으로 누르기는 퐁당퐁당 노래 반주를 들려주면 내가 가사 부분부터 리듬을 쳐 줄게,
          드럼 모양으로 소리도 나게 게임처럼」) — 곡은 홍난파 작곡(1927, 저작권 끝남) 「퐁당퐁당」 앞 여섯 마디 가락(라장조 2/4, ♩=86).
@@ -19691,7 +19703,7 @@ const GPV_BOOST = (() => {
         '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
         '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="100" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="100" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
-        '<div class="rl-row" style="flex-wrap:nowrap">🎧 이어폰 늦음: <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><button type="button" class="btn rl-bt" style="min-height:36px" title="딱딱 소리에 맞춰 두드려 이어폰이 얼마나 늦게 들리는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
+        '<div class="rl-row" style="flex-wrap:wrap">소리 나오는 곳: <select class="rl-lm" aria-label="소리 나오는 곳">' + LAT_MODES.map(x => '<option value="' + x[0] + '">' + x[1] + '</option>').join('') + '</select> 늦음 <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><button type="button" class="btn rl-bt" style="min-height:36px" title="고른 곳(스피커·이어폰)이 얼마나 늦는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
         '<div class="rl-row rl-sync" hidden style="flex-wrap:nowrap">싱크 <button type="button" class="btn rl-sm" style="min-height:36px" title="녹음이 음원보다 늦게 들리면">◀ 녹음 당기기</button><b style="min-width:4em;text-align:center">0ms</b><button type="button" class="btn rl-sp" style="min-height:36px" title="녹음이 음원보다 빨리 들리면">녹음 늦추기 ▶</button></div>' +
         '<div class="rl-items"></div><button type="button" class="btn rl-del">🗑 모두 삭제</button>';
       box.addEventListener('keydown', e => e.stopPropagation());   // 경로를 칠 때 재생 단축키(스페이스·숫자·백스페이스)가 먹지 않게
@@ -19708,7 +19720,8 @@ const GPV_BOOST = (() => {
         volShow(); items = await recItems(); drawList();
       }
       box.querySelector('.rl-x').addEventListener('click', () => { box.hidden = true; });
-      box.querySelector('.rl-bt').addEventListener('click', e => { e.stopPropagation(); btMeasure(); }); btShow();
+      box.querySelector('.rl-bt').addEventListener('click', e => { e.stopPropagation(); btMeasure(); });
+      { const lm = box.querySelector('.rl-lm'); lm.value = latMode(); latSync(); lm.addEventListener('change', e => { e.stopPropagation(); latSetMode(lm.value); btShow(); }); } btShow();
       box.querySelector('.rl-sm').addEventListener('click', () => syncNudge(0.005)); box.querySelector('.rl-sp').addEventListener('click', () => syncNudge(-0.005));   // 5ms 씩 (2026-12-09 수호: 「씽크를 5씩 해 줘」)   // 당기기 = 녹음 자리를 앞으로(더 뒤 부분을 지금 틂)
       /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
       const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; };

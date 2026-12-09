@@ -25,7 +25,7 @@ public class PlayService extends Service {
         if (it != null && "stop".equals(it.getAction())) { stopNow(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CH) == null) {
-            NotificationChannel c = new NotificationChannel(CH, "재생 중", NotificationManager.IMPORTANCE_MIN);   // 알림은 필요 없음(2026-12-10 수호) — 가장 낮게(소리·상태 줄 그림 없음) c.setShowBadge(false); nm.createNotificationChannel(c);
+            NotificationChannel c = new NotificationChannel(CH, "재생 중", NotificationManager.IMPORTANCE_MIN); /* 알림은 필요 없음(2026-12-10 수호) — 가장 낮게 */ c.setShowBadge(false); nm.createNotificationChannel(c);
         }
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         PendingIntent pi = PendingIntent.getActivity(this, 11, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

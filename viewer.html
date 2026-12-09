@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 05:16">
+  <meta name="sooho-upgrade" content="2026-12-10 05:19">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -818,6 +818,7 @@ input[type=range] { accent-color: var(--ink); width: 140px; min-height: 32px; }
   background: var(--chrome); border-left: 1px solid var(--line); box-shadow: var(--shadow);
   display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px);
 }
+html:not(.phone-mode) .drawer { top: var(--menuBottom, 0px); }   /* 메뉴 창은 위 메뉴를 가리지 않고 악보 위에 (2026-12-10 05:18 수호: 「메뉴를 가리면 안 되지」 — 핸드폰은 전처럼 화면 전체) */
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .drawer-head h2 { margin: 0; font-size: 17px; }
 .drawer-body { overflow: auto; padding: 14px 16px 24px; display: grid; gap: 18px; align-content: start; }
@@ -3678,13 +3679,21 @@ const GPV_BOOST = (() => {
   }
   function helpPanel() {
     let p = document.getElementById('helpPop'); if (p) { p.remove(); return; }
-    p = document.createElement('div'); p.id = 'helpPop';
-    p.style.cssText = 'position:fixed;z-index:200;left:50%;top:120px;transform:translateX(-50%);width:min(420px,94vw);max-height:80vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#eaf4fd;border:1px solid #b9d6f2;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:12px 12px 14px;font:15px system-ui,sans-serif;color:#111';
+    /* 다른 메뉴(음원 연결·악보 조절)와 같은 서랍 모양 (2026-12-10 05:18 수호: 「악보 위에 띄워야지, 메뉴를 가리면 안 되지. 메뉴는 늘 딴 곳 찍으면 없어지게, 메뉴 창이 일관성 있게, 메뉴 스타일 통일해」):
+       오른쪽 서랍 · 「제목 + 닫기」 머리줄 · 아래만 스크롤 · 오른쪽으로 밀면 닫힘 · 밖을 누르면 닫힘(그 누름은 악보에 안 전함) */
+    p = document.createElement('aside'); p.id = 'helpPop'; p.className = 'drawer'; p.setAttribute('aria-label', '도움악기');
+    p.style.cssText = 'z-index:60;user-select:none;-webkit-user-select:none';
+    p.innerHTML = '<div class="drawer-head"><h2>🎸 도움악기</h2><button type="button" class="btn ax" data-a="close" style="background:#d32f2f;color:#fff;border-color:#b71c1c">닫기</button></div><div class="drawer-body" style="display:block;font:600 15px system-ui,sans-serif;color:#111"></div>';
     document.body.appendChild(p);
+    const body = p.querySelector('.drawer-body');
+    const close = () => { p.remove(); document.removeEventListener('pointerdown', away, true); };
+    const away = e => { const t = e.target; if (!document.body.contains(p) || !t || !t.closest || p.contains(t) || t.closest('#btnHelp')) return; close(); swallowTap(e); };
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+    drawerSwipe(p, close);
     const E = STEM();
     const draw = () => {
       const o = helpCfg();
-      let h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:17px">🎸 도움악기</b><button type="button" data-a="close" style="background:#d81e1e;color:#fff;border:0;border-radius:10px;padding:6px 12px;font-weight:700">✕ 닫기</button></div>';
+      let h = '';
       if (!E || !AUX.name) h += '<div style="padding:8px 0">먼저 이 악보에 음원(소리 파일)을 연결해 주세요.</div>';
       else if (!AUX.stem) h += '<div style="padding:8px 0">음원을 악기별로 나눠야 쓸 수 있어요.</div><button type="button" data-a="sep" style="padding:8px 14px;border-radius:10px;border:1px solid #9cc3ea;background:#fff;font-weight:700">🎚 악기별로 나누기</button>';
       else {
@@ -3700,19 +3709,18 @@ const GPV_BOOST = (() => {
         h += row('모두 다', gv, 'data-k="grp"', '#1e5fd8', '', !c);
         h += '<div style="font-size:13px;color:#555;margin-top:6px">켠 악기만 합주에서 같이 연주해요(이 기기에서만). 마디를 눌러 합주를 시작하면 그 마디부터 같이 나와요.</div>';
       }
-      p.innerHTML = h;
+      body.innerHTML = h;
     };
     const setVal = (k, v) => { const o = helpCfg(); v = Math.max(0, Math.min(200, v)) / 100;
       if (k === 'all') o.all = v; else if (k === 'grp') { const on = HELP_VIEW.filter(n => o.on[n]); let sum = 0; on.forEach(n => { sum += o.g[n] == null ? 1 : o.g[n]; }); const cur = on.length ? sum / on.length : 1, d = v - cur; on.forEach(n => { o.g[n] = Math.max(0, Math.min(2, (o.g[n] == null ? 1 : o.g[n]) + d)); }); }
       else o.g[k] = v;
       helpSave(o); draw(); helpBtnSync(); helpRestartSoon(); };
     p.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; e.stopPropagation();
-      if (t.dataset.a === 'close') { p.remove(); return; }
-      if (t.dataset.a === 'sep') { p.remove(); stemRun({ quiet: false }); return; }
+      if (t.dataset.a === 'close') { close(); return; }
+      if (t.dataset.a === 'sep') { close(); stemRun({ quiet: false }); return; }
       if (t.dataset.on) { const o = helpCfg(); o.on[t.dataset.on] = !o.on[t.dataset.on]; helpSave(o); draw(); helpBtnSync(); helpRestartSoon(); return; }
       if (t.dataset.step && t.dataset.k) { const inp = p.querySelector('input[data-k="' + t.dataset.k + '"]'); setVal(t.dataset.k, (+(inp && inp.value) || 0) + (+t.dataset.step)); } });
     p.addEventListener('change', e => { const t = e.target; if (t.matches('input[data-k]')) setVal(t.dataset.k, +t.value); });
-    p.addEventListener('pointerdown', e => e.stopPropagation());
     draw();
   }
   function clockNowTick() { const map = clockMap(); return map && CLK.silent ? clockMsToTick(map, CLK.ms0 + (performance.now() - CLK.wall0) * spd()) : S.lastTick; }
@@ -20146,6 +20154,9 @@ const GPV_BOOST = (() => {
     });
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });
     /* 1단·2단 바꾸기(2026-12-01 수호: 「2단 악보만 되고 1단 악보로 보기를 추가해줘」): 「표기」 고르기와 같은 일을 버튼 하나로. 1단 = 타브만, 2단 = 오선보 + 타브 */
+    /* 메뉴 창(서랍)이 위 메뉴 아래에서 시작하게 — 악보 칸(#stage)의 위 끝을 --menuBottom 으로 (2026-12-10 05:18 수호: 「메뉴를 가리면 안 되지」) */
+    { const mb = () => { try { const st = document.getElementById('stage'); if (!st) return; const y = Math.max(0, Math.round(st.getBoundingClientRect().top)); document.documentElement.style.setProperty('--menuBottom', y + 'px'); } catch (e) { /* 무시 */ } };
+      mb(); window.addEventListener('resize', () => setTimeout(mb, 120)); try { new ResizeObserver(mb).observe(document.querySelector('.app > .topbar') || document.body); } catch (e) { /* 무시 */ } document.addEventListener('pointerdown', mb, true); }
     /* 악보 위 단추는 글자가 바뀌어도 크기가 그대로 (2026-12-10 04:58 수호: 「악보 위의 메뉴 버튼은 커졌다 작아졌다 하면 안 돼, 버튼을 누르다가 딴 걸 누르게 돼. 크기는 가장 긴 단어일 때 크기로 고정해」).
        바뀌는 글자를 모두 넣어 재 보고 가장 넓은 폭을 최소 폭으로. 화면 크기·글꼴이 바뀌면 다시 잰다 */
     { const LOCK = [['btnRec', '.btn-text', ['녹음', '녹음 준비중', '녹음 중 00:00', '⏸ 멈춤 00:00']], ['btnRecPlay', '.btn-text', ['녹음 재생', '■ 멈추기']], ['btnStaves', '#btnStavesText', ['1단으로', '2단으로']], ['btnAux', '#btnAuxText', ['🎵 소리·동영상 연결', '🎵 소리 연결됨']]];

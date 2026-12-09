@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:12">
+  <meta name="sooho-upgrade" content="2026-12-10 02:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19277,6 +19277,8 @@ const GPV_BOOST = (() => {
           const out = R.createMediaStreamDestination();
           const mt = REC.mic.getAudioTracks()[0], ms = (mt && mt.getSettings && mt.getSettings()) || {};
           let lat = 0; try { const c = (GPV_BOOST.contexts() || [])[0]; lat = ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0) + (ms.latency || 0.01); } catch (e) { lat = 0.03; }
+          /* 이어폰 늦음을 잰 값이 있으면 그것으로 (2026-12-10 수호: 「이어폰 늦음 한 번 재기」) — 들리는 늦음(블루투스 포함) + 마이크 늦음 */
+          const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : ''));
           const dl = { delayTime: { value: Math.max(0, Math.min(0.5, lat)) } };
           /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고
              넘치기 전에 부드럽게 누르는 압축(−10dB·4:1)과 끝 리미터(−1dB)를 둔다. 작아진 만큼은 들을 때(REC_GAIN) 키운다 */
@@ -19360,6 +19362,72 @@ const GPV_BOOST = (() => {
       const songVolMobile = () => { const k = songVol() / 0.5; return S.sound === 'midi' ? synthMaster() * k : Math.min(1, Math.max(0.0001, (S.sound === 'audio' ? S.vol.audio : 1) * GPV_BOOST.outGain() * k)); };
       const songVolApply = () => { if (!REC.withScore || !S.api) return; try { const v = recMobile() ? songVolMobile() : S.sound === 'midi' ? SONG_GAIN * songVol() * S.vol.synth * (GPV_BOOST.attached() ? 3 : 6) : Math.min(1, SONG_GAIN * songVol() * (S.sound === 'audio' ? S.vol.audio : 1)); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
       /* 싱크 맞추기 (2026-12-09 수호: 「씽크만 맞추면 되겠다」): 녹음을 음원보다 당기거나 늦춘다. 녹음마다 기억(recTl:<이름>.adj)하고, 마지막에 맞춘 값을 새 녹음의 처음 값(gpv.recAdj)으로 */
+      /* 이어폰 늦음 재기: 딱딱 소리에 맞춰 화면을 두드리면, 소리를 낸 때와 두드린 때의 차이(가운데값)가 「들리는 늦음」.
+         블루투스 이어폰은 0.15~0.3초 늦게 들려, 그 소리에 맞춰 친 연주가 그만큼 늦게 녹음된다 → 녹음 시각표(lat)에 넣는다. 이 기기에만(sooho.recLat) */
+      const recBtLat = () => { try { const v = +localStorage.getItem('sooho.recLat'); return v > 0 && v < 800 ? v : 0; } catch (e) { return 0; } };
+      function btMeasure() {
+        const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+        const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(20,24,30,.94);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px;touch-action:none;user-select:none;font-size:20px';
+        ov.innerHTML = '<div style="font-size:22px;font-weight:700">🎧 이어폰 늦음 재기</div><div class="bt-say">어떻게 잴까요?</div><div class="bt-n" style="font-size:44px;font-weight:800"></div><div class="bt-pick" style="display:flex;flex-direction:column;gap:12px"><button type="button" class="btn bt-loop" style="min-height:52px;font-size:19px">🎙 이어폰을 핸드폰 마이크에 대고 (정확)</button><button type="button" class="btn bt-tap" style="min-height:52px;font-size:19px">👆 딱 소리에 맞춰 두드리기</button></div><button type="button" class="btn bt-x" style="min-height:44px">✕ 그만두기</button>';
+        document.body.appendChild(ov);
+        let ctx = null; const N = 16, SP = 0.6, clicks = [], taps = []; let done = false, mode = '';
+        const end = msg => { if (done) return; done = true; try { ctx && ctx.close(); } catch (e) { /* 무시 */ } const n = ov.querySelector('.bt-n'); n.textContent = msg; n.style.fontSize = '24px'; ov.querySelector('.bt-say').textContent = ''; ov.querySelector('.bt-x').textContent = '닫기'; };
+        ov.querySelector('.bt-x').addEventListener('click', e => { e.stopPropagation(); done = true; try { ctx && ctx.close(); } catch (x) { /* 무시 */ } ov.remove(); btShow(); });
+        ov.querySelector('.bt-loop').addEventListener('click', e => { e.stopPropagation(); mode = 'loop'; ov.querySelector('.bt-pick').remove(); btLoop(ov, end); });
+        ov.addEventListener('pointerdown', e => { if (done || mode !== 'tap' || e.target.closest('.bt-x')) return; e.preventDefault(); taps.push(e.timeStamp || performance.now()); ov.querySelector('.bt-n').textContent = taps.length + ' / ' + N; });
+        ov.querySelector('.bt-tap').addEventListener('click', e => { e.stopPropagation(); mode = 'tap'; ov.querySelector('.bt-pick').remove(); ov.querySelector('.bt-say').innerHTML = '이어폰을 낀 채로, 「딱」 소리가 들릴 때마다<br>화면 아무 데나 두드려 주세요 (16번)'; ov.querySelector('.bt-n').textContent = '준비'; ctx = new AC({ latencyHint: 'interactive' }); tapRun(); });
+        const tapRun = () => (async () => {
+          try { await ctx.resume(); } catch (e) { /* 무시 */ }
+          const t0 = ctx.currentTime + 1.2, p0 = performance.now() + 1200;
+          for (let i = 0; i < N; i++) { const t = t0 + i * SP, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = i % 4 ? 1000 : 1500; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.8, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.08); clicks.push(p0 + i * SP * 1000); }
+          setTimeout(() => {
+            if (done) return;
+            const d = []; taps.forEach(tp => { let best = null; clicks.forEach((c, i) => { if (i < 3) return; const x = tp - c; if (x > -150 && x < 700 && (best == null || Math.abs(x - 200) < Math.abs(best - 200))) best = x; }); if (best != null) d.push(best); });
+            if (d.length < 6) { end('두드림이 너무 적어요 (' + d.length + '번). 다시 해 주세요'); return; }
+            d.sort((a, b) => a - b); const med = d[d.length >> 1], spread = d[Math.floor(d.length * 0.8)] - d[Math.floor(d.length * 0.2)];
+            if (spread > 160) { end('두드림이 고르지 않아요. 다시 해 주세요'); return; }
+            const v = Math.max(0, Math.round(med)); try { localStorage.setItem('sooho.recLat', String(v)); localStorage.removeItem('sooho.recLatLoop'); } catch (e) { /* 무시 */ }
+            RLOG.add('btlat', v + 'ms ±' + Math.round(spread / 2) + ' (' + d.length + ')');
+            end('이어폰 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
+          }, 1200 + N * SP * 1000 + 900);
+        })();
+      }
+      /* 이어폰을 핸드폰 마이크에 대고 재기 (2026-12-10 02:14 수호: 「이어폰을 핸드폰 마이크에 대는 방법이 없을까?」) — 사람 손 없이 정확하게.
+         녹음과 같은 마이크 길(앱 마이크 판·지연 완충 포함)로 딱 소리를 듣고, 소리를 낸 때 → 마이크에 들어온 때를 잰다 = 녹음이 밀리는 시간 그대로.
+         그 값은 sooho.recLat 에 「loop」 표시와 함께(녹음 때 마이크 늦음을 따로 더하지 않음) */
+      async function btLoop(ov, end) {
+        const say = t => { ov.querySelector('.bt-say').innerHTML = t; };
+        say('이어폰 한쪽을 핸드폰 <b>마이크 구멍</b>(보통 아래쪽)에 바짝 대 주세요.<br>4초 뒤 딱 소리 10번을 들어요. 주위는 조용하게.');
+        let mic = null, own = false;
+        try { mic = REC.mic && REC.mic.active ? REC.mic : null; if (!mic) { mic = await micStream(); own = true; } } catch (e) { end('마이크를 열지 못했어요: ' + ((e && e.message) || e)); return; }
+        const AC = window.AudioContext || window.webkitAudioContext, nat = mic._soohoCtx && mic._soohoCtx.state !== 'closed';
+        const ctx = nat ? mic._soohoCtx : new AC({ latencyHint: 'interactive' }); try { await ctx.resume(); } catch (e) { /* 무시 */ }
+        const src = nat ? mic._soohoNode : ctx.createMediaStreamSource(mic);
+        const WK = "class R extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage({t:currentTime,d:c.slice(0)});return true;}}registerProcessor('sooho-loop',R);";
+        let rec = null; const chunks = [];
+        try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WK], { type: 'application/javascript' }))); rec = new AudioWorkletNode(ctx, 'sooho-loop', { numberOfInputs: 1, numberOfOutputs: 1 }); rec.port.onmessage = e => chunks.push(e.data); }
+        catch (e) { end('이 기기에서는 이 방법을 쓸 수 없어요. 두드려서 재기를 써 주세요'); if (own) micOff(); return; }
+        const z = ctx.createGain(); z.gain.value = 0; src.connect(rec); rec.connect(z); z.connect(ctx.destination);
+        const N = 10, SP = 0.8, t0 = ctx.currentTime + 4, cl = [];
+        for (let i = 0; i < N; i++) { const t = t0 + i * SP, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 2000; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.05); cl.push(t); }
+        let n = 4; const tick = setInterval(() => { if (n > 0) ov.querySelector('.bt-n').textContent = String(n--); else ov.querySelector('.bt-n').textContent = '듣는 중…'; }, 1000);
+        await new Promise(r => setTimeout(r, (4 + N * SP + 1) * 1000));
+        clearInterval(tick); try { src.disconnect(rec); } catch (e) { /* 무시 */ } try { rec.disconnect(); z.disconnect(); } catch (e) { /* 무시 */ }
+        if (!nat) try { ctx.close(); } catch (e) { /* 무시 */ }
+        if (own) micOff();
+        const sr = ctx.sampleRate, d = [];
+        // 소리 덩어리를 이어 붙여 [시각, 값] 으로 — 딱 소리마다 그 뒤 0.7초 안에서 바닥보다 확 커지는 첫 자리
+        const at = (t1, t2) => { const out = []; chunks.forEach(c => { if (c.t + c.d.length / sr < t1 || c.t > t2) return; for (let k = 0; k < c.d.length; k++) { const t = c.t + k / sr; if (t >= t1 && t < t2) out.push([t, Math.abs(c.d[k])]); } }); return out; };
+        cl.forEach(tc => { const w = at(tc - 0.05, tc + 0.7); if (w.length < 100) return; const base = w.filter(x => x[0] < tc).reduce((m, x) => Math.max(m, x[1]), 0); const pk = w.reduce((m, x) => Math.max(m, x[1]), 0);
+          if (pk < 0.02 || pk < base * 4) return; const th = base + (pk - base) * 0.4; const f = w.find(x => x[0] >= tc && x[1] >= th); if (f) d.push((f[0] - tc) * 1000); });
+        if (d.length < 5) { end('딱 소리를 마이크가 잘 못 들었어요 (' + d.length + '/' + N + '). 이어폰을 마이크 구멍에 더 바짝 대고 다시 해 주세요'); return; }
+        d.sort((a, b) => a - b); const med = d[d.length >> 1], spread = d[Math.floor(d.length * 0.8)] - d[Math.floor(d.length * 0.2)];
+        if (spread > 60) { end('잴 때마다 값이 달라요(±' + Math.round(spread / 2) + 'ms). 조용한 곳에서 다시 해 주세요'); return; }
+        const v = Math.max(0, Math.round(med)); try { localStorage.setItem('sooho.recLat', String(v)); localStorage.setItem('sooho.recLatLoop', '1'); } catch (e) { /* 무시 */ }
+        RLOG.add('btloop', v + 'ms ±' + Math.round(spread / 2) + ' (' + d.length + ')');
+        end('녹음 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
+      }
+      function btShow() { const b = box.querySelector('.rl-btv'); if (b) { const v = recBtLat(); b.textContent = v ? v + 'ms' : '아직 안 잼'; } }
       const recAdjDefault = () => { try { return +(localStorage.getItem('gpv.recAdj') || 0) || 0; } catch (e) { return 0; } };
       function syncShow() { const r = box.querySelector('.rl-sync'); if (!r) return; const on = !!(REC.audio && REC.tlCur && REC.withScore); r.hidden = !on; if (on) r.querySelector('b').textContent = (REC.tlCur.adj > 0 ? '+' : '') + Math.round((REC.tlCur.adj || 0) * 1000) + 'ms'; }
       async function syncNudge(d) { const tl = REC.tlCur; if (!tl) return; tl.adj = Math.round(((tl.adj || 0) + d) * 1000) / 1000; REC.forceSync = true; syncShow();
@@ -19486,6 +19554,7 @@ const GPV_BOOST = (() => {
         '<div class="rl-row">마이크: <select class="rl-mic" aria-label="녹음할 마이크"></select></div>' +
         '<div class="rl-row" style="flex-wrap:nowrap">🎵 음원 볼륨 <input type="range" class="rl-vp" min="0" max="100" step="5" style="flex:1" aria-label="음원 볼륨"><b class="rl-vpv" style="min-width:2.5em;text-align:right"></b></div>' +
         '<div class="rl-row" style="flex-wrap:nowrap">🎙 연주 볼륨 <input type="range" class="rl-vr" min="0" max="100" step="5" style="flex:1" aria-label="연주 볼륨"><b class="rl-vrv" style="min-width:2.5em;text-align:right"></b></div>' +
+        '<div class="rl-row" style="flex-wrap:nowrap">🎧 이어폰 늦음: <b class="rl-btv" style="min-width:4.5em">아직 안 잼</b><button type="button" class="btn rl-bt" style="min-height:36px" title="딱딱 소리에 맞춰 두드려 이어폰이 얼마나 늦게 들리는지 재요 — 녹음 싱크에 써요">재기</button></div>' +
         '<div class="rl-row rl-sync" hidden style="flex-wrap:nowrap">싱크 <button type="button" class="btn rl-sm" style="min-height:36px" title="녹음이 음원보다 늦게 들리면">◀ 녹음 당기기</button><b style="min-width:4em;text-align:center">0ms</b><button type="button" class="btn rl-sp" style="min-height:36px" title="녹음이 음원보다 빨리 들리면">녹음 늦추기 ▶</button></div>' +
         '<div class="rl-items"></div><button type="button" class="btn rl-del">🗑 모두 삭제</button>';
       box.addEventListener('keydown', e => e.stopPropagation());   // 경로를 칠 때 재생 단축키(스페이스·숫자·백스페이스)가 먹지 않게
@@ -19502,6 +19571,7 @@ const GPV_BOOST = (() => {
         volShow(); items = await recItems(); drawList();
       }
       box.querySelector('.rl-x').addEventListener('click', () => { box.hidden = true; });
+      box.querySelector('.rl-bt').addEventListener('click', e => { e.stopPropagation(); btMeasure(); }); btShow();
       box.querySelector('.rl-sm').addEventListener('click', () => syncNudge(0.005)); box.querySelector('.rl-sp').addEventListener('click', () => syncNudge(-0.005));   // 5ms 씩 (2026-12-09 수호: 「씽크를 5씩 해 줘」)   // 당기기 = 녹음 자리를 앞으로(더 뒤 부분을 지금 틂)
       /* 음원 볼륨 = 아래쪽 소리 크기(1~10, 악보 재생 전체), 연주 볼륨 = 녹음(0~100%) — 들으면서 바로 바뀜 */
       const vp = box.querySelector('.rl-vp'), vr = box.querySelector('.rl-vr'), volShow = () => { vp.value = Math.round(songVol() * 100); box.querySelector('.rl-vpv').textContent = vp.value + '%'; vr.value = Math.round(recVol() * 100); box.querySelector('.rl-vrv').textContent = vr.value + '%'; };

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 08:02">
+  <meta name="sooho-upgrade" content="2026-12-10 08:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14134,7 +14134,7 @@ const GPV_BOOST = (() => {
      싱크는 그대로 두고 소리만 바꿔 끼운다. 섞기 설정은 곡마다 기억되고 4번과 같이 쓴다. */
   const STEM = () => window.StemEngine;
   function stemClear() { clearTimeout(AUX.st); prepEnd('stem'); AUX.mixTok++; AUX.wc = null; AUX.mixMemo = null; AUX.stem = null; AUX.stemKey = ''; AUX.mix = null; AUX.mixBytes = null; AUX.note = ''; }
-  function stemNote(t) { AUX.note = t || ''; const e = document.getElementById('auxStemNote'); if (e) e.textContent = AUX.note; }
+  function stemNote(t) { AUX.note = t || ''; }   // 음원 창 안에 안내 글을 띄우지 않음(단추 자리가 밀림) (2026-12-10 08:06 수호: 「이런 알림 모두 다 하지 마, 키 위치가 바뀌면 혼란해」)
   function stemForTrack() {
     try { const tr = S.score.tracks[S.trackIndex], st = tr.staves[0], pr = tr.playbackInfo.program;
       if (st.isPercussion) return 'drums';
@@ -14228,7 +14228,6 @@ const GPV_BOOST = (() => {
         h += '<div class="r sr"><span class="t" style="font-weight:900;color:#1e5fd8">모두 다</span><input type="range" min="0" max="200" step="5" value="' + gv + '" data-grp="1" data-last="' + gv + '" aria-label="악기 모두 크기" style="accent-color:#1e5fd8"><span class="v" style="min-width:48px;font-weight:900;color:#1e5fd8">' + gv + '%</span><button type="button" data-a="" disabled tabindex="-1" aria-hidden="true" style="visibility:hidden">끄기</button></div>'; }
     }
     box.innerHTML = h + '<div class="t" id="auxStemNote" style="font-weight:500" aria-live="polite"></div>';
-    document.getElementById('auxStemNote').textContent = AUX.note || '';
     /* 「○○ 소리로 싱크 다시 맞추기」는 싱크 칸의 「다시 맞추기」 바로 위로 (2026-12-06 수호: 「적절한 위치로」) */
     { const rr = document.getElementById('auxRestemRow'), rb = document.getElementById('auxRestemBtn'); if (rr && rb) { const on = !!(E && AUX.stem); rr.hidden = !on; if (on) rb.textContent = '🎯 ' + E.SHORT[stemForTrack()] + ' 소리로 싱크 다시 맞추기'; } }
   }
@@ -16187,7 +16186,7 @@ const GPV_BOOST = (() => {
 
   function setMixStatus(text, frac) {
     if (text && frac != null) prepProg('mix', frac);
-    el.mixStatus.hidden = !text;
+    el.mixStatus.hidden = true;   /* 메뉴 창 안에 진행 글을 띄우지 않음 — 글이 나타났다 사라지며 아래 단추 자리가 밀림 (2026-12-10 08:06 수호: 「볼륨 올리면 메뉴 창에 뭐뭐라고 뜨는데, 이런 알림 모두 다 하지 마, 키 위치가 바뀌면 혼란해」) */
     el.mixText.textContent = text || '';
     el.mixBar.style.width = frac == null ? '0%' : Math.round(frac * 100) + '%';
     updateSoundBadge();

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 05:10">
+  <meta name="sooho-upgrade" content="2026-12-10 05:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3630,7 +3630,7 @@ const GPV_BOOST = (() => {
   const HELP_VIEW = ['vocals', 'guitar', 'bass', 'piano', 'other', 'drums'];
   function helpCfg() { let o = null; try { o = JSON.parse(localStorage.getItem('gpv.help') || 'null'); } catch (e) { o = null; } o = o && typeof o === 'object' ? o : {}; o.on = o.on || {}; o.g = o.g || {}; if (typeof o.all !== 'number') o.all = 1; return o; }
   function helpSave(o) { try { localStorage.setItem('gpv.help', JSON.stringify(o)); } catch (e) { /* 무시 */ } }
-  function helpGains() { const o = helpCfg(), E = STEM(); if (!E || o.en === false) return null; const g = {}; let any = false; E.SOURCES.forEach(n => { const v = o.on[n] ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; g[n] = v; if (v > 0) any = true; }); return any ? g : null; }
+  function helpGains() { const o = helpCfg(), E = STEM(); if (!E || o.en !== true) return null;   /* 처음에는 꺼짐(en 이 true 일 때만) */ const g = {}; let any = false; E.SOURCES.forEach(n => { const v = o.on[n] ? (o.g[n] == null ? 1 : o.g[n]) * o.all : 0; g[n] = v; if (v > 0) any = true; }); return any ? g : null; }
   /* 악보 자리(틱) → 음원 시각(초): 마디 시각 사이를 고르게 */
   function helpTickSec(tick) {
     const es = entries(); if (!es.length || !AUX.sync || !S.score) return null;
@@ -3671,9 +3671,9 @@ const GPV_BOOST = (() => {
   function helpBtnSync() {
     let b = document.getElementById('btnHelp'); const ens = document.getElementById('btnEns');
     if (!b && ens) { b = document.createElement('button'); b.className = 'btn score-only'; b.id = 'btnHelp'; b.type = 'button'; b.title = '합주할 때 빠진 멤버의 악기를 음원에서 같이 연주해요(악기별로 나눈 음원)'; b.innerHTML = '<span class="btn-text">🎸 도움악기</span>'; ens.after(b);
-      /* 한 번 누름 = 창 열기, 빠르게 두 번 = 도움악기 전체 끄기·켜기(악기별 설정은 그대로) (2026-12-10 05:08 수호: 「도움 악기 단추는 두 번 누르면 켜지고 꺼지게 해 줘」) */
-      let tT = 0; b.addEventListener('click', e => { e.stopPropagation(); if (tT) { clearTimeout(tT); tT = 0; const o = helpCfg(); o.en = o.en === false; helpSave(o); helpBtnSync(); if (o.en) helpRestartSoon(); else helpStop(); const pp = document.getElementById('helpPop'); if (pp) pp.remove(); return; } tT = setTimeout(() => { tT = 0; helpPanel(); }, 350); }); }
-    if (b) { b.hidden = !ENS.on; const on = !!helpGains(), dis = helpCfg().en === false; b.setAttribute('aria-pressed', String(on)); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.opacity = dis ? '0.45' : ''; b.style.textDecoration = dis ? 'line-through' : ''; b.title = dis ? '도움악기 꺼짐 — 빠르게 두 번 누르면 켜져요' : '한 번: 도움악기 창 · 빠르게 두 번: 도움악기 끄기'; }
+      /* 처음에는 꺼짐 · 한 번 누름 = 켜기/끄기 · 빠르게 두 번 = 도움악기 창 (2026-12-10 05:12 수호: 「도움악기는 처음에 꺼져 있고 한 번 누르면 켜지고 한 번 누르면 꺼지게 해, 두 번 누르면 메뉴가 나와」 — 05:08 의 반대) */
+      let tT = 0; b.addEventListener('click', e => { e.stopPropagation(); if (tT) { clearTimeout(tT); tT = 0; helpPanel(); return; } tT = setTimeout(() => { tT = 0; const o = helpCfg(); o.en = o.en !== true; helpSave(o); helpBtnSync(); if (o.en) helpRestartSoon(); else helpStop(); }, 350); }); }
+    if (b) { b.hidden = !ENS.on; const on = !!helpGains(), dis = helpCfg().en !== true; b.setAttribute('aria-pressed', String(on)); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.opacity = dis ? '0.45' : ''; b.style.textDecoration = dis ? 'line-through' : ''; b.title = (dis ? '도움악기 꺼짐 — 한 번 누르면 켜져요' : '도움악기 켜짐 — 한 번 누르면 꺼져요') + ' · 빠르게 두 번: 도움악기 창'; }
     if (!ENS.on) { helpStop(); const p = document.getElementById('helpPop'); if (p) p.remove(); }
   }
   function helpPanel() {

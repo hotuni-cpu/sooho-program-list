@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:28">
+  <meta name="sooho-upgrade" content="2026-12-10 03:38">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19309,6 +19309,8 @@ const GPV_BOOST = (() => {
           mr.start(1000); RLOG.add('mr', mr.state + ' ' + (mr.mimeType || type)); REC.on = true; REC.t0 = Date.now(); REC.lat = dl.delayTime.value; recUI();
           /* 녹음하는 동안 「녹음 시각 → 악보 자리(틱)」를 0.1초마다 적어 둔다 — 녹음을 들을 때 커서가 따라가게 (2026-12-09 수호: 「녹음 플레이하는 동안 커서가 같이 악보를 따라가 줘」) */
           REC.tl = []; REC.tlFile = S.fileName || ''; const p0 = performance.now();
+          try { RLOG.add('rec-cfg', JSON.stringify({ adj: recAdjDefault(), prep: Array.from(prepS().jobs.keys()), snd: S.sound, ci: !!MET.counting })); } catch (e) { /* 무시 */ }
+          { let nS = 0; const sT = setInterval(() => { if (!REC.on || ++nS > 12) { clearInterval(sT); return; } try { const ae = (() => { try { return S.api.player.output.audioElement; } catch (e) { return null; } })(); RLOG.add('rec-pos', Math.round(performance.now() - p0) + ' tk' + (S.playing ? Math.round(estTickNow()) : '-') + ' ae' + (ae ? ae.currentTime.toFixed(2) + (ae.paused ? 'p' : '') : '-') + ' prep' + prepS().jobs.size); } catch (e) { /* 무시 */ } }, 1500); }   // 진단 (2026-12-10 03:37 수호: 「한 박자 이상 차이 나」 — 연주가 늦게)
           clearInterval(REC.tlT); REC.tlT = setInterval(() => { if (!REC.on || REC.paused) return; let tk = null; try { if (S.playing) tk = estTickNow(); } catch (e) { tk = null; } REC.tl.push([Math.round(performance.now() - p0 - (REC.pausedMs || 0)) / 1000, Number.isFinite(tk) && tk >= 0 ? Math.round(tk) : null]); }, 100);
           let idle = 0; clearInterval(REC.watch);
           REC.watch = setInterval(() => { if (!REC.on || REC.paused) return; if (recSongEnded()) { recEndSong(); return; } if (recTail()) { idle = 0; return; } const busy = !!(S.playing || MET.counting || (CLK && CLK.silent && S.playing)); idle = busy ? 0 : idle + 1; if (idle >= 4 && Date.now() - REC.t0 > 2500) recStop(); }, 250);   // 재생이 멈추면 1초 뒤에 끝
@@ -19649,7 +19651,7 @@ const GPV_BOOST = (() => {
         const P = tl && Array.isArray(tl.pts) ? recClean(tl.pts) : null, first = P ? P.find(q => q[1] != null) : null;
         if (tl && tl.micOnly && first && S.score && S.mode !== 'doc' && (!tl.file || !S.fileName || tl.file === S.fileName)) {
           /* 악보 재생(음원·악기)과 같이 튼다 — 악보 재생이 박자를 잡고, 녹음은 그 자리에 맞춰 따라간다(어긋나면 바로잡음) */
-          const lat = tl.lat || 0; REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();
+          const lat = tl.lat || 0; RLOG.add('play-cfg', JSON.stringify({ lat: tl.lat, adj: tl.adj, def: recAdjDefault(), p0: P.slice(0, 3) })); REC.withScore = true; REC.tlCur = tl; REC.tlName = it.name; REC.curP = P; REC.curA = a; REC.forceSync = false; if (tl.adj == null) tl.adj = recAdjDefault(); syncShow();
           /* 음원이 가끔 안 나오던 것 (2026-12-09 수호: 「음원 볼륨 다 올려도 안 나올 때도 있고 나올 때도 있고」): 멈추라고 한 바로 뒤에 틀라고 하면
              플레이어가 아직 「재생 중」이라 틀기를 건너뛰고, 곧 멈춰 버렸다. 완전히 멈출 때까지 기다렸다가 튼다. 그래도 안 나면 한 번 더 */
           const scoreGo = async () => { try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }

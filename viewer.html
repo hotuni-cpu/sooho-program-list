@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:22">
+  <meta name="sooho-upgrade" content="2026-12-10 02:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19286,7 +19286,8 @@ const GPV_BOOST = (() => {
           let lat = 0; try { const c = (GPV_BOOST.contexts() || [])[0]; lat = ((c && c.outputLatency) || 0) + ((c && c.baseLatency) || 0) + (ms.latency || 0.01); } catch (e) { lat = 0.03; }
           /* 이어폰 늦음을 잰 값이 있으면 그것으로 (2026-12-10 수호: 「이어폰 늦음 한 번 재기」) — 들리는 늦음(블루투스 포함) + 마이크 늦음 */
           const btm = recBtLat(); let loopV = false; try { loopV = localStorage.getItem('sooho.recLatLoop') === '1'; } catch (e) { /* 무시 */ } if (btm > 0) lat = btm / 1000 + (loopV ? 0 : (ms.latency || 0.01)); RLOG.add('lat', Math.round(lat * 1000) + 'ms' + (btm > 0 ? ' (잰 값 ' + btm + ')' : ''));
-          const dl = { delayTime: { value: Math.max(0, Math.min(0.5, lat)) } };
+          /* 0.5초에서 잘리던 것 (2026-12-10 02:32 수호: 「휴대폰에 이어폰 대기는 정확하지 않아」 — 기록: 잰 값 670ms ±1 로 아주 고른데 녹음에는 500ms 만 들어갔다) → 1.5초까지 */
+          const dl = { delayTime: { value: Math.max(0, Math.min(1.5, lat)) } };
           /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고
              넘치기 전에 부드럽게 누르는 압축(−10dB·4:1)과 끝 리미터(−1dB)를 둔다. 작아진 만큼은 들을 때(REC_GAIN) 키운다 */
           { const g = R.createGain(); g.gain.value = recMobile() ? 2.5 : 1.4; const cp = R.createDynamicsCompressor(); cp.threshold.value = -12;   /* 2026-12-10 02:11 수호: 「녹음을 좀 더 크게」 — 핸드폰은 2.5배(퍽 소리는 넘침이 아니었음: 기록상 최고 50%·넘침 0) */ cp.knee.value = 8; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.15;
@@ -19377,19 +19378,21 @@ const GPV_BOOST = (() => {
         const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(20,24,30,.94);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px;touch-action:none;user-select:none;font-size:20px';
         ov.innerHTML = '<div style="font-size:22px;font-weight:700">🎧 이어폰 늦음 재기</div><div class="bt-say">어떻게 잴까요?</div><div class="bt-n" style="font-size:44px;font-weight:800"></div><div class="bt-pick" style="display:flex;flex-direction:column;gap:12px"><button type="button" class="btn bt-loop" style="min-height:52px;font-size:19px">🎙 이어폰을 핸드폰 마이크에 대고 (정확)</button><button type="button" class="btn bt-tap" style="min-height:52px;font-size:19px">👆 딱 소리에 맞춰 두드리기</button></div><button type="button" class="btn bt-x" style="min-height:44px">✕ 그만두기</button>';
         document.body.appendChild(ov);
-        let ctx = null; const N = 16, SP = 0.6, clicks = [], taps = []; let done = false, mode = '';
+        let ctx = null; const N = 20, SP = 0.6, LEAD = 4, clicks = [], taps = []; let done = false, mode = '';
         const end = msg => { if (done) return; done = true; try { ctx && ctx.close(); } catch (e) { /* 무시 */ } const n = ov.querySelector('.bt-n'); n.textContent = msg; n.style.fontSize = '24px'; ov.querySelector('.bt-say').textContent = ''; ov.querySelector('.bt-x').textContent = '닫기'; };
         ov.querySelector('.bt-x').addEventListener('click', e => { e.stopPropagation(); done = true; try { ctx && ctx.close(); } catch (x) { /* 무시 */ } ov.remove(); btShow(); });
         ov.querySelector('.bt-loop').addEventListener('click', e => { e.stopPropagation(); mode = 'loop'; ov.querySelector('.bt-pick').remove(); btLoop(ov, end); });
-        ov.addEventListener('pointerdown', e => { if (done || mode !== 'tap' || e.target.closest('.bt-x')) return; e.preventDefault(); taps.push(e.timeStamp || performance.now()); ov.querySelector('.bt-n').textContent = taps.length + ' / ' + N; });
-        ov.querySelector('.bt-tap').addEventListener('click', e => { e.stopPropagation(); mode = 'tap'; ov.querySelector('.bt-pick').remove(); ov.querySelector('.bt-say').innerHTML = '이어폰을 낀 채로, 「딱」 소리가 들릴 때마다<br>화면 아무 데나 두드려 주세요 (16번)'; ov.querySelector('.bt-n').textContent = '준비'; ctx = new AC({ latencyHint: 'interactive' }); tapRun(); });
+        ov.addEventListener('pointerdown', e => { if (done || mode !== 'tap' || e.target.closest('.bt-x')) return; e.preventDefault(); taps.push(e.timeStamp || performance.now()); ov.querySelector('.bt-n').textContent = '두드림 ' + taps.length + ' / ' + (N - LEAD); });
+        ov.querySelector('.bt-tap').addEventListener('click', e => { e.stopPropagation(); mode = 'tap'; ov.querySelector('.bt-pick').remove(); ov.querySelector('.bt-say').innerHTML = '먼저 「딱」 소리 4번은 <b>듣기만</b> 하세요.<br>「지금부터 두드리기」가 나오면 소리에 맞춰 화면을 두드려요.'; ov.querySelector('.bt-n').textContent = '곧 시작'; ctx = new AC({ latencyHint: 'interactive' }); tapRun(); });
         const tapRun = () => (async () => {
           try { await ctx.resume(); } catch (e) { /* 무시 */ }
           const t0 = ctx.currentTime + 1.2, p0 = performance.now() + 1200;
-          for (let i = 0; i < N; i++) { const t = t0 + i * SP, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = i % 4 ? 1000 : 1500; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.8, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.08); clicks.push(p0 + i * SP * 1000); }
+          [0, 1, 2, 3].forEach(k => setTimeout(() => { if (!done) ov.querySelector('.bt-n').textContent = '듣기 ' + (k + 1); }, 1200 + k * SP * 1000));
+          setTimeout(() => { if (done) return; ov.querySelector('.bt-say').innerHTML = '<b style="color:#ffd54a;font-size:24px">지금부터 두드리기!</b>'; ov.querySelector('.bt-n').textContent = '두드림 ' + taps.length + ' / ' + (N - LEAD); }, 1200 + (LEAD - 0.5) * SP * 1000);
+          for (let i = 0; i < N; i++) { const t = t0 + i * SP, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = i < LEAD ? 700 : i % 4 ? 1000 : 1500; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.8, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.08); clicks.push(p0 + i * SP * 1000); }
           setTimeout(() => {
             if (done) return;
-            const d = []; taps.forEach(tp => { let best = null; clicks.forEach((c, i) => { if (i < 3) return; const x = tp - c; if (x > -150 && x < 700 && (best == null || Math.abs(x - 200) < Math.abs(best - 200))) best = x; }); if (best != null) d.push(best); });
+            const d = []; taps.forEach(tp => { let best = null; clicks.forEach((c, i) => { if (i < LEAD) return; const x = tp - c; if (x > -150 && x < 700 && (best == null || Math.abs(x - 200) < Math.abs(best - 200))) best = x; }); if (best != null) d.push(best); });
             if (d.length < 6) { end('두드림이 너무 적어요 (' + d.length + '번). 다시 해 주세요'); return; }
             d.sort((a, b) => a - b); const med = d[d.length >> 1], spread = d[Math.floor(d.length * 0.8)] - d[Math.floor(d.length * 0.2)];
             if (spread > 160) { end('두드림이 고르지 않아요. 다시 해 주세요'); return; }
@@ -19495,6 +19498,7 @@ const GPV_BOOST = (() => {
         stopPlay(!!it); if (!it) return;
         try { if (S.playing) { if (CLK.silent) silentStop(); else S.api.pause(); } } catch (e) { /* 무시 */ }
         let tl = null; try { tl = await LAST.getKey('recTl:' + it.name); } catch (e) { tl = null; }
+        try { const lv = recBtLat(); if (tl && Math.abs((tl.lat || 0) - 0.5) < 0.002 && lv > 500 && localStorage.getItem('sooho.recLatLoop') === '1') tl.lat = lv / 1000; } catch (e) { /* 무시 */ }   // 0.5초에서 잘려 녹음된 것(12-10 전)은 잰 값으로
         /* 방금 끝낸 녹음은 파일이 닫힐 때까지 기다렸다가 연다 (2026-12-09: 멈추자마자 틀면 아직 쓰는 중인 파일이라 「no supported source」) */
         if (REC.cp && it.name === REC.ffName) { busy('녹음 파일을 마무리하는 중…'); for (let i = 0; i < 80 && REC.cp; i++) await new Promise(r => setTimeout(r, 100)); busy(''); }
         const b = await it.get(), a = new Audio(URL.createObjectURL(b)); REC.audio = a; REC.cur = it.name; recAmpOn(a); try { a.preservesPitch = false; } catch (e) { /* 무시 */ }

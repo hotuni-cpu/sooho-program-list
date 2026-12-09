@@ -2,6 +2,29 @@
    줄을 고르지 않는 튜너: 마이크 소리의 높이를 재서 가장 가까운 음 이름·옥타브, 헤르츠, 센트(100센트 = 반음)를 보여 준다. 27Hz(5현 베이스 낮은 B 아래)~1400Hz.
      높이 재기: 소리를 약 12kHz 로 줄인 뒤 YIN 방식(자기 자신과 밀어 견주기)으로 주기를 찾는다. 화면: 지나간 소리가 흰 선 하나로 이어져 아래로 흘러내리고, 가운데 띠(±5센트)에 들어오면 판이 형광 초록으로 바뀐다.
      바깥을 누르거나 닫기·Esc 로 닫으면 마이크도 끈다. 뷰어의 다른 코드와 섞이지 않게 따로 둔다 */
+/* 핸드폰 마이크로 듣기 (2026-12-09 수호: 「이어폰 마이크를 쓰면 안 돼, 핸드폰 마이크로 녹음해야 돼」) — 녹음·튜너·마이크 커서·합주 카운트가 같이 쓴다.
+   안드로이드에서 블루투스 이어폰이 연결돼 있으면 이어폰 마이크(블루투스) 대신 핸드폰 마이크를 고른다. 녹음 목록의 「마이크」에서 고른 것(gpv.recMic)이 있으면 그것.
+   한계(실험): 크롬·삼성 인터넷은 마이크를 열면 늘 「통화 모드」로 바꾸고, 장치를 고르면 나가는 소리 길도 같이 바뀔 수 있다 — 음악이 이어폰 대신 핸드폰 스피커로 나올 수 있음.
+   그래서 이것으로 안 되면 안드로이드 앱(SoohoNative)으로 듣는다 */
+window.soohoPhoneMic = function (audio, gum) {
+  var BT = /bluetooth|블루투스|\bbt\b|sco|hands-?free|airpods|buds/i;
+  gum = gum || function (c) { return navigator.mediaDevices.getUserMedia(c); };
+  var want = ''; try { want = localStorage.getItem('gpv.recMic') || ''; } catch (e) {}
+  var mk = function (id) { var a = Object.assign({}, audio || {}); if (id) a.deviceId = { exact: id }; return { audio: a }; };
+  var list = function () { return navigator.mediaDevices.enumerateDevices().then(function (ds) { return ds.filter(function (d) { return d.kind === 'audioinput'; }); }).catch(function () { return []; }); };
+  var phoneOf = function (ds) { return ds.find(function (d) { return d.label && !BT.test(d.label) && d.deviceId !== 'default' && d.deviceId !== 'communications'; }); };
+  var android = /Android/i.test(navigator.userAgent || '');
+  return list().then(function (ds) {
+    var pick = '';
+    if (want && ds.some(function (d) { return d.deviceId === want; })) pick = want;
+    else if (android && ds.some(function (d) { return d.label && BT.test(d.label); })) { var ph = phoneOf(ds); if (ph) pick = ph.deviceId; }   // 이미 허락한 기기: 블루투스 마이크를 한 번도 열지 않고 바로 핸드폰 마이크
+    return gum(mk(pick)).catch(function (e) { if (!pick) throw e; return gum(mk('')); }).then(function (st) {
+      var tr = st.getAudioTracks()[0];
+      if (pick || !android || !tr || !BT.test(tr.label || '')) return st;
+      return list().then(function (ds2) { var ph2 = phoneOf(ds2); if (!ph2) return st; st.getTracks().forEach(function (t) { t.stop(); }); return gum(mk(ph2.deviceId)); });   // 처음 허락: 열어 보니 블루투스면 핸드폰 마이크로 다시
+    });
+  });
+};
 (function () {
   var CSS = "#tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */\n#tunerOv[hidden]{display:none}\n#tunerCard{width:100%;height:100%;background:#0f1318;display:flex;flex-direction:column;color:#f2f5f8;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}\n#tunerCard .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px;font-weight:700;font-size:17px}\n#tunerCard .hd button{height:38px;min-width:64px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:700 15px system-ui,sans-serif;cursor:pointer}\n#tunerCard .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 18px 2px}\n#tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}\n#tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}\n#tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}\n#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}\n#tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}";
   var HTML = "<div id=\"tunerOv\" hidden role=\"dialog\" aria-label=\"튜너\">\n  <div id=\"tunerCard\">\n    <div class=\"hd\"><span>튜너</span><button type=\"button\" id=\"tunerClose\">닫기</button></div>\n    <div class=\"top\"><div class=\"side\"><b id=\"tunerHz\">–</b><span>헤르츠</span></div><div id=\"tunerNote\">–</div><div class=\"side\"><b id=\"tunerCt\">–</b><span>센트</span></div></div>\n    <div class=\"lab\"><span>낮음</span><span>정확</span><span>높음</span></div>\n    <canvas id=\"tunerCv\"></canvas>\n    <div id=\"tunerMsg\" aria-live=\"polite\"></div>\n  </div>\n</div>";
@@ -90,7 +113,7 @@
     var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
     if (blocked && !window.SoohoWinMic) { msg.textContent = NOMIC; return; }   // 데스크톱 앱 창: 막혀 있어도 윈도 마이크(winmic.js)로 (2026-12-09 수호: 「튜너도 그렇게 고쳐 줘」)
     msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now();
-    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false }).then(function (stream) {
+    window.soohoPhoneMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */).then(function (stream) {
       if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0;
       var hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 24; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.7; src.connect(hp); hp.connect(lp); lp.connect(an);   // 악기 소리 높이(27~1400Hz) 밖의 웅웅·쉬익 잡음을 깎는다

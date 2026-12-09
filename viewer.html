@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 20:21">
+  <meta name="sooho-upgrade" content="2026-12-09 20:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3297,7 +3297,7 @@ const GPV_BOOST = (() => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) return;
     EAR.starting = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */, video: false });
+      const stream = await (window.soohoPhoneMic ? window.soohoPhoneMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }, null) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 } }))   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */;   // 핸드폰 마이크로 (2026-12-09)
       if (!ENS.on) { stream.getTracks().forEach(t => t.stop()); return; }
       const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
       if (ctx.state === 'suspended') { try { await ctx.resume(); } catch (e) { /* 무시 */ } }
@@ -18846,7 +18846,7 @@ const GPV_BOOST = (() => {
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomedia');
         // 음악 소리를 그대로 듣도록 통화용 잡음 제거·자동 음량은 끈다
-        M.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
+        M.stream = await (window.soohoPhoneMic ? window.soohoPhoneMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: false }) : navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false }));   // 핸드폰 마이크로 (2026-12-09)
         M.ctx = new (window.AudioContext || window.webkitAudioContext)();
         try { await M.ctx.resume(); } catch (e) { /* ignore */ }
         M.an = M.ctx.createAnalyser(); M.an.fftSize = 2048; M.buf = new Float32Array(M.an.fftSize);
@@ -18988,6 +18988,7 @@ const GPV_BOOST = (() => {
         const want = (() => { try { return localStorage.getItem('gpv.recMic') || ''; } catch (e) { return ''; } })();
         const opt = id => ({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, latency: { ideal: 0.01 } }, id ? { deviceId: { exact: id } } : {}) });
         const gum = (window.SoohoWinMic && SoohoWinMic.origGUM) || (c => navigator.mediaDevices.getUserMedia(c));   /* 녹음은 원래 마이크만(윈도 마이크 대체는 튜너용) */
+        if (window.soohoPhoneMic && /Android/i.test(navigator.userAgent || '')) return window.soohoPhoneMic(opt(null).audio, gum);   // 안드로이드: 이어폰(블루투스) 마이크 말고 핸드폰 마이크로 (2026-12-09 수호)
         let st = null; try { st = await gum(opt(want || null)); } catch (e) { if (!want) throw e; st = await gum(opt(null)); }
         if (!want) { try { const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput'), m = ds.find(d => d.deviceId !== 'communications' && d.deviceId !== 'default' && /MAIN\s*L\/R/i.test(d.label));
           const cur = st.getAudioTracks()[0] && st.getAudioTracks()[0].getSettings().deviceId; if (m && m.deviceId !== cur) { st.getTracks().forEach(t => t.stop()); st = await gum(opt(m.deviceId)); } } catch (e) { /* 그대로 */ } }
@@ -19970,5 +19971,5 @@ window.gpvOpts = {
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=5"></script>
+<script src="tuner.js?v=6"></script>
 </body></html>

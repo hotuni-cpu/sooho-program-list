@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:07">
+  <meta name="sooho-upgrade" content="2026-12-10 02:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19280,7 +19280,7 @@ const GPV_BOOST = (() => {
           const dl = { delayTime: { value: Math.max(0, Math.min(0.5, lat)) } };
           /* 마이크 소리가 찢어짐 (2026-12-09 21:51 수호, 노란 앱: 「마이크 소리가 약간 찢어져」) — 2배로 키운 채 넘쳤다. 키우기를 1.4배로 줄이고
              넘치기 전에 부드럽게 누르는 압축(−10dB·4:1)과 끝 리미터(−1dB)를 둔다. 작아진 만큼은 들을 때(REC_GAIN) 키운다 */
-          { const g = R.createGain(); g.gain.value = 1.4; const cp = R.createDynamicsCompressor(); cp.threshold.value = -10; cp.knee.value = 8; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.15;
+          { const g = R.createGain(); g.gain.value = recMobile() ? 2.5 : 1.4; const cp = R.createDynamicsCompressor(); cp.threshold.value = -12;   /* 2026-12-10 02:11 수호: 「녹음을 좀 더 크게」 — 핸드폰은 2.5배(퍽 소리는 넘침이 아니었음: 기록상 최고 50%·넘침 0) */ cp.knee.value = 8; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.15;
             const lm = R.createDynamicsCompressor(); lm.threshold.value = -1; lm.knee.value = 0; lm.ratio.value = 20; lm.attack.value = 0.001; lm.release.value = 0.05;
             if (nat) { nat._soohoNode.connect(g); REC.parts = [() => { try { nat._soohoNode.disconnect(g); } catch (e) { /* 무시 */ } }]; } else R.createMediaStreamSource(REC.mic).connect(g);
             g.connect(cp); cp.connect(lm); lm.connect(out); }   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = REC.parts && nat ? REC.parts : [];

@@ -8,6 +8,6 @@
   웹 마이크(getUserMedia) 요청은 앱이 거절한다(그 길은 통화 모드).
 - 내려받기: tuner.js 가 blob:/data: 다운로드 링크를 가로채 `saveFile` 로 보냄 → 다운로드/수호, 소리는 음악/수호 녹음.
 - 만들기: 깃허브 Actions(.github/workflows/android.yml)가 android/ 가 바뀔 때마다 APK 를 만들어 릴리스 「android-app」에 올린다.
-  받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-app.apk
+  받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-claude.apk
 - 서명 열쇠는 저장소에 두지 않는다(공개 저장소). 깃허브 Settings → Secrets and variables → Actions 의 `SOOHO_KEYSTORE`(열쇠 파일 base64)와 `SOOHO_KS_PASS`(암호)를 빌드가 쓴다. 없으면 임시 열쇠(새 판을 덮어 설치하지 못할 수 있음).
 - 화면(프로그램)을 고치면 앱은 다시 설치할 필요가 없다. 앱 자체(이 폴더)를 고쳤을 때만 새 APK 를 다시 설치한다.

@@ -1,6 +1,6 @@
 # 수호의 프로그램 — 안드로이드 앱 만들기 (2026-12-09)
 # android/ 가 바뀌면 깃허브가 앱 설치 파일(APK)을 만들어 「android-app」 릴리스에 올린다.
-# 받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-app.apk
+# 받는 주소: https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-claude.apk
 name: 안드로이드 앱
 on:
   push:
@@ -31,14 +31,18 @@ jobs:
       - name: 앱 만들기
         run: gradle -p android assembleRelease --no-daemon --stacktrace
       - name: 파일 이름
-        run: cp android/app/build/outputs/apk/release/app-release.apk sooho-app.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk sooho-claude.apk
+      - name: 예전 이름(sooho-app.apk) 지우기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset android-app sooho-app.apk -y -R ${{ github.repository }} || true
       - name: 릴리스에 올리기
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-app
           name: 수호의 프로그램 앱 (안드로이드)
           make_latest: false
-          files: sooho-app.apk
+          files: sooho-claude.apk
           body: |
             핸드폰에 설치하는 「수호의 프로그램」 앱입니다. 화면은 깃허브 버전 그대로이고, 녹음·튜너는 핸드폰 마이크로 들어서 블루투스 이어폰이 통화 모드(먹먹한 소리)로 바뀌지 않습니다.
-            받기: sooho-app.apk
+            받기: sooho-claude.apk

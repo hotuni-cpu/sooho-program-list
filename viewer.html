@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 07:33">
+  <meta name="sooho-upgrade" content="2026-12-10 07:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -404,6 +404,12 @@ button { cursor: pointer; }
 #sharedList .sh-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 10px; box-sizing: border-box; width: 100%; min-width: 0; }
 #sharedList .sh-card form .btn { flex: 0 0 auto; }
 #sharedList .sh-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 내 보관함 줄: 제목이 잘 보이게, 열기·빼기는 오른쪽에 작게 (2026-12-10 07:41 수호: 「제목이 잘 보이게 폴더는 없애고 열기와 빼기는 오른쪽으로 작게」) */
+.box-card { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; min-width: 0; }
+.box-card:hover { background: var(--chrome-2); }
+.box-card .box-txt { flex: 1 1 auto; min-width: 0; }
+.box-card .gd-name { white-space: normal; overflow-wrap: anywhere; }
+.box-card .btn { flex: 0 0 auto; min-height: 28px; padding: 2px 10px; font-size: 13px; }
 #sharedList .sh-row .btn { min-height: 36px; }
 .gd-ic { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; font: 700 10px var(--font-num); color: #fff; }
 .gd-ic.folder { background: #8a8f88; } .gd-ic.pdf { background: #c62828; } .gd-ic.gp { background: #1c1f1d; }
@@ -20442,15 +20448,15 @@ window.gpvOpts = {
       arr = (arr || []).slice().sort(function (a, b) { return String(a.folderTitle || '').localeCompare(String(b.folderTitle || ''), 'ko') || String(a.title || '').localeCompare(String(b.title || ''), 'ko'); });
       M.textContent = arr.length ? '' : '아직 받아 둔 악보가 없어요. 공유 악보에서 한 번 열면 여기에 들어와요.';
       arr.forEach(function (x) {
-        var card = document.createElement('div'); card.className = 'gd-item sh-card';
-        var t = document.createElement('div'); t.className = 'gd-name'; t.textContent = x.title || '(제목 없는 악보)'; card.appendChild(t);
-        var m = document.createElement('div'); m.className = 'gd-meta'; m.textContent = (x.folderTitle ? '📁 ' + x.folderTitle + ' · ' : '') + (fmtAt(x.savedAt) ? fmtAt(x.savedAt) + ' 받음' : '') + (x.audio ? ' · 음원' : ''); card.appendChild(m);
-        var acts = document.createElement('div'); acts.className = 'sh-row';
+        var card = document.createElement('div'), txt = document.createElement('div'); card.className = 'box-card'; txt.className = 'box-txt'; card.appendChild(txt);
+        var t = document.createElement('div'); t.className = 'gd-name'; t.textContent = x.title || '(제목 없는 악보)'; txt.appendChild(t);
+        var m = document.createElement('div'); m.className = 'gd-meta'; m.textContent = (fmtAt(x.savedAt) ? fmtAt(x.savedAt) + ' 받음' : '') + (x.audio ? ' · 음원' : ''); txt.appendChild(m);
+        var acts = card;
         var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn primary'; ob.textContent = '열기';
         ob.addEventListener('click', function () { show(false); SH().open({ id: x.id, title: x.title, folderTitle: x.folderTitle }); }); acts.appendChild(ob);
-        var db = document.createElement('button'); db.type = 'button'; db.className = 'btn'; db.textContent = '보관함에서 빼기';
+        var db = document.createElement('button'); db.type = 'button'; db.className = 'btn'; db.textContent = '빼기'; db.title = '보관함에서 빼기';
         db.addEventListener('click', function () { SH().box.del(x.id).then(boxRender); }); acts.appendChild(db);
-        card.appendChild(acts); L.appendChild(card);
+        L.appendChild(card);
       });
     }).catch(function () { M.textContent = '보관함을 읽지 못했어요'; });
   }

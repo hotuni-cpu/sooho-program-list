@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 05:30">
+  <meta name="sooho-upgrade" content="2026-12-10 05:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3639,34 +3639,42 @@ const GPV_BOOST = (() => {
     const a = auxBarAt(AUX.sync, T, i), b = auxBarAt(AUX.sync, T, i + 1), f = e.end > e.start ? Math.max(0, Math.min(1, (tick - e.start) / (e.end - e.start))) : 0;
     return a + (b - a) * f;
   }
-  async function helpBuffer() {
+  /* 빠르기가 1배가 아니면(재생 빠르기 보정 1.02 등) 음높이는 그대로 길이만 바꾼 소리를 미리 만든다(sstretch.js) — 그냥 빠르게 틀면 음이 높아져 듣기 싫은 소리가 났다 (2026-12-10 05:32) */
+  async function helpBuffer(rate) {
     const g = helpGains(), key = AUX.stem && AUX.stem.key; if (!g || !key) return null;
-    const k = key + '|' + JSON.stringify(g); if (HELP.buf && HELP.bufKey === k) return HELP.buf;
+    rate = Math.round((rate || 1) * 10000) / 10000;
+    const k = key + '|' + JSON.stringify(g) + '|' + rate; if (HELP.buf && HELP.bufKey === k) return HELP.buf;
     if (HELP.building === k) { for (let i = 0; i < 300 && HELP.building === k; i++) await new Promise(r => setTimeout(r, 100)); return HELP.bufKey === k ? HELP.buf : null; }
     HELP.building = k;
-    try { const bytes = await STEM().mixWav(key, g), ctx = metCtx(); const buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); if (HELP.building === k) { HELP.buf = buf; HELP.bufKey = k; } return buf; }
+    try { const bytes = await STEM().mixWav(key, g), ctx = metCtx(); let buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+      if (Math.abs(rate - 1) > 0.0005) {
+        if (!window.SStretch) await loadScriptOnce('sstretch.js?v=1', 'SStretch');
+        const chs = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+        const D = buf.duration, o = await window.SStretch.run(chs, buf.sampleRate, [0, D], [0, D / rate]);
+        const nb = ctx.createBuffer(o.length, o[0].length, buf.sampleRate); o.forEach((a, c) => nb.copyToChannel(a, c)); buf = nb; }
+      if (HELP.building === k) { HELP.buf = buf; HELP.bufKey = k; } return buf; }
     finally { if (HELP.building === k) HELP.building = ''; }
   }
   /* 멈출 때는 만든 소리를 모두(겹쳐 틀어진 것까지) 끈다 (2026-12-10 05:29 수호: 「엄청 시끄러운 소리가 났어」 — 1초마다 다시 맞추기가 기다리는 사이에 또 시작해 같은 소리가 여러 겹으로 겹칠 수 있었다) */
   function helpStop() { HELP.tok++; clearInterval(HELP.timer); HELP.timer = 0; HELP.srcs.forEach(x => { try { x.stop(); } catch (e) { /* 무시 */ } try { x.disconnect(); } catch (e) { /* 무시 */ } }); HELP.srcs = []; HELP.src = null; }
   async function helpStart(tick, wallPerf) {
     helpStop(); const tok = HELP.tok; if (!ENS.on || !helpGains() || !AUX.stem) return;
-    const buf = await helpBuffer(); if (tok !== HELP.tok || !buf || !ENS.on || !CLK.silent) return;
+    const buf = await helpBuffer(spd()); if (tok !== HELP.tok || !buf || !ENS.on || !CLK.silent) return;
     const ctx = metCtx(); if (!ctx) return; try { if (ctx.state !== 'running') await ctx.resume(); } catch (e) { /* 무시 */ } if (tok !== HELP.tok) return;   // 그 사이 다른 시작·멈춤이 있었으면 그만(겹침 막기)
     const sec = helpTickSec(tick); if (sec == null) return;
     const rate = spd(), lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0);
-    let when = ctx.currentTime + (wallPerf - performance.now()) / 1000 - lat, off = sec;
-    if (when < ctx.currentTime + 0.02) { off += (ctx.currentTime + 0.02 - when) * rate; when = ctx.currentTime + 0.02; }   // 늦게 준비됐으면 그만큼 뒤에서
-    if (off < 0) { when += -off / rate; off = 0; }
+    let when = ctx.currentTime + (wallPerf - performance.now()) / 1000 - lat, off = sec / rate;   // 소리는 이미 빠르기만큼 늘이고 줄인 것 → 그 안의 자리(초)
+    if (when < ctx.currentTime + 0.02) { off += ctx.currentTime + 0.02 - when; when = ctx.currentTime + 0.02; }   // 늦게 준비됐으면 그만큼 뒤에서
+    if (off < 0) { when += -off; off = 0; }
     if (off >= buf.duration) return;
-    const src = ctx.createBufferSource(), gn = ctx.createGain(); src.buffer = buf; src.playbackRate.value = rate; gn.gain.value = 1;
+    const src = ctx.createBufferSource(), gn = ctx.createGain(); src.buffer = buf; src.playbackRate.value = 1; gn.gain.value = 1;
     src.connect(gn); gn.connect(ctx.destination); src.start(when, off); HELP.srcs.push(src);
-    try { window.__soohoRecLog && window.__soohoRecLog('help', 'tick ' + Math.round(tick) + ' 음원 ' + off.toFixed(2) + 's 빠르기 ' + rate.toFixed(3) + ' ' + JSON.stringify(helpGains())); } catch (e) { /* 무시 */ }
+    try { window.__soohoRecLog && window.__soohoRecLog('help', 'tick ' + Math.round(tick) + ' 음원 ' + (off * rate).toFixed(2) + 's 빠르기 ' + rate.toFixed(3) + ' ' + JSON.stringify(helpGains())); } catch (e) { /* 무시 */ }
     HELP.src = src; HELP.gain = gn; HELP.ctx0 = when + lat; HELP.off0 = off; HELP.rate = rate;
     HELP.timer = setInterval(() => {   // 커서와 견주기
       if (!ENS.on || !CLK.silent || !HELP.src) { helpStop(); return; }
       const want = helpTickSec(clockNowTick()); if (want == null) return;
-      const now = (metCtx().currentTime - HELP.ctx0) * HELP.rate + HELP.off0;
+      const now = ((metCtx().currentTime - HELP.ctx0) + HELP.off0) * HELP.rate;   // 원래 음원 시각으로
       if (Math.abs(now - want) > 0.06 || Math.abs(spd() - HELP.rate) > 0.001) {
         const tn = performance.now(); HELP.rst = HELP.rst.filter(x => tn - x < 15000); HELP.rst.push(tn);
         try { window.__soohoRecLog && window.__soohoRecLog('help-fix', (now - want).toFixed(3) + 's (' + HELP.rst.length + '번)'); } catch (e) { /* 무시 */ }
@@ -3711,8 +3719,7 @@ const GPV_BOOST = (() => {
         h += row('전체 볼륨', Math.round(o.all * 100), 'data-k="all"', '#d81e1e');
         HELP_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).forEach(n => { const on = !!o.on[n], v = Math.round((o.g[n] == null ? 1 : o.g[n]) * 100);
           h += row(E.SHORT[n], v, 'data-k="' + n + '"', '', '<button type="button" data-on="' + n + '" style="width:58px;height:38px;border-radius:10px;font-weight:800;' + (on ? 'background:#1e5fd8;color:#fff;border:1px solid #1e5fd8' : 'background:#fff;color:#333;border:1px solid #bbb') + '">' + (on ? '켜짐' : '켜기') + '</button>', !on); });
-        let sum = 0, c = 0; HELP_VIEW.forEach(n => { if (o.on[n]) { sum += (o.g[n] == null ? 1 : o.g[n]) * 100; c++; } }); const gv = c ? Math.round(sum / c / 5) * 5 : 100;
-        h += row('모두 다', gv, 'data-k="grp"', '#1e5fd8', '', !c);
+        /* 「모두 다」 줄은 뺌 (2026-12-10 05:32 수호: 「모두 다를 없애자」) */
         h += '<div style="font-size:13px;color:#555;margin-top:6px">켠 악기만 합주에서 같이 연주해요(이 기기에서만). 마디를 눌러 합주를 시작하면 그 마디부터 같이 나와요.</div>';
       }
       body.innerHTML = h;

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 04:19">
+  <meta name="sooho-upgrade" content="2026-12-10 04:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19722,10 +19722,13 @@ const GPV_BOOST = (() => {
         const SMIN = -10, SMAX = 160, sc = []; for (let sf = SMIN; sf <= SMAX; sf++) { let a = 0; for (const t of on) a += sm(Math.round(t * 100) + sf); sc.push(a); }
         const peaks = []; for (let i = 1; i < sc.length - 1; i++) if (sc[i] >= sc[i - 1] && sc[i] >= sc[i + 1]) peaks.push(i); peaks.sort((a, b) => sc[b] - sc[a]);
         if (!peaks.length) return null;
-        const bi = peaks[0], y0 = sc[bi - 1], y1 = sc[bi], y2 = sc[bi + 1], dd = y0 - 2 * y1 + y2, frac = dd < 0 ? 0.5 * (y0 - y2) / dd : 0;
-        const sBest = Math.max(0, (bi + SMIN + frac) / 100 + W / (2 * sr)),   /* 창 가운데 보정(+약 10ms) — 시험: 가짜 녹음 0.45·0.73·0.19초 → 창 앞머리 기준이면 10ms 일찍 나옴 */ second = peaks.find(i => Math.abs(i - bi) > 5), ratio = second != null ? sc[bi] / Math.max(1e-9, sc[second]) : 9;
-        const med = sc.slice().sort((a, b) => a - b)[sc.length >> 1], snr = sc[bi] / Math.max(1e-9, med), sure = ratio >= 1.08 && snr >= 1.6;
-        RLOG.add('autosync', name.slice(3, 22) + ' ' + Math.round(sBest * 1000) + 'ms 음' + on.length + ' 1/2등 ' + ratio.toFixed(2) + ' 바탕대비 ' + snr.toFixed(2) + ' 2등 ' + (second != null ? (second + SMIN) * 10 + 'ms' : '-') + ' 전 ' + Math.round(((tl.lat || 0) + (tl.adj || 0)) * 1000));
+        /* 1등·2등이 거의 같으면(박이 고른 곡: 한 박 밀어도 맞음) 녹음 때 쓴 늦음(사용자가 귀로 맞춘 값 등)에 가까운 쪽 (2026-12-10 04:24 기록: 04-22-55 녹음 — 1등 503ms·2등 250ms 비 1.01, 수호가 귀로 맞춘 값 500) */
+        const prior = (tl.lat || 0) + (tl.adj || 0); let pick = peaks[0], byPrior = false;
+        { const near = peaks.filter(i => sc[i] >= sc[peaks[0]] * 0.95); if (near.length > 1) { near.sort((a, b) => Math.abs((a + SMIN) / 100 - prior) - Math.abs((b + SMIN) / 100 - prior)); if (near[0] !== pick) { pick = near[0]; byPrior = true; } } }
+        const bi = pick, y0 = sc[bi - 1], y1 = sc[bi], y2 = sc[bi + 1], dd = y0 - 2 * y1 + y2, frac = dd < 0 ? 0.5 * (y0 - y2) / dd : 0;
+        const sBest = Math.max(0, (bi + SMIN + frac) / 100 + W / (2 * sr)),   /* 창 가운데 보정(+약 10ms) — 시험: 가짜 녹음 0.45·0.73·0.19초 → 창 앞머리 기준이면 10ms 일찍 나옴 */ second = peaks.find(i => i !== bi && Math.abs(i - bi) > 5), ratio = second != null ? sc[bi] / Math.max(1e-9, sc[second]) : 9;
+        const med = sc.slice().sort((a, b) => a - b)[sc.length >> 1], snr = sc[bi] / Math.max(1e-9, med), sure = snr >= 1.6 && (ratio >= 1.08 || Math.abs(sBest - prior) <= 0.06);   // 박이 고른 곡이라도 녹음 때 값과 60ms 안이면 믿는다
+        RLOG.add('autosync', name.slice(3, 22) + ' ' + Math.round(sBest * 1000) + 'ms 음' + on.length + ' 1/2등 ' + ratio.toFixed(2) + ' 바탕대비 ' + snr.toFixed(2) + ' 2등 ' + (second != null ? (second + SMIN) * 10 + 'ms' : '-') + ' 전 ' + Math.round(prior * 1000) + (byPrior ? ' (가까운 쪽)' : ''));
         tl.auto = { s: Math.round(sBest * 1000) / 1000, ratio: Math.round(ratio * 100) / 100, snr: Math.round(snr * 100) / 100, notes: on.length };
         if (!sure && !manual) { try { await LAST.putKey('recTl:' + name, tl); } catch (e) { /* 무시 */ } toast('🎯 자동 싱크: 자신이 없어 그대로 뒀어요 (찾은 값 ' + Math.round(sBest * 1000) + 'ms). 들어 보고 「🎯 자동」이나 당기기로 맞춰 주세요.', 6000); return tl.auto; }
         tl.adj = Math.round((sBest - (tl.lat || 0)) * 1000) / 1000;

@@ -15,7 +15,7 @@ import android.os.PowerManager;
    안드로이드는 화면 밖으로 나간 앱을 잠재우거나 얼려서 소리가 끊긴다 → 재생 중에만 「재생 중」 알림을 띄운 앞쪽 일(포그라운드 서비스, 음악 재생 종류)과 CPU 깨움(부분 깨움 잠금)으로 앱을 살려 둔다.
    화면의 뷰어가 재생을 시작·멈출 때 SoohoNative.playState(true/false) 로 켜고 끈다. 알림을 누르면 앱으로 돌아옴 */
 public class PlayService extends Service {
-    static final String CH = "play";
+    static final String CH = "play2";   // 낮춘 알림 칸(예전 play 칸은 바꿀 수 없어 새 이름)
     PowerManager.WakeLock wl;
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -25,7 +25,7 @@ public class PlayService extends Service {
         if (it != null && "stop".equals(it.getAction())) { stopNow(); return START_NOT_STICKY; }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CH) == null) {
-            NotificationChannel c = new NotificationChannel(CH, "재생 중", NotificationManager.IMPORTANCE_LOW); c.setShowBadge(false); nm.createNotificationChannel(c);
+            NotificationChannel c = new NotificationChannel(CH, "재생 중", NotificationManager.IMPORTANCE_MIN);   // 알림은 필요 없음(2026-12-10 수호) — 가장 낮게(소리·상태 줄 그림 없음) c.setShowBadge(false); nm.createNotificationChannel(c);
         }
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
         PendingIntent pi = PendingIntent.getActivity(this, 11, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

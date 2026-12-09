@@ -460,7 +460,7 @@ public class MainActivity extends Activity {
         try {
             Intent it = new Intent(this, PlayService.class);
             if (on) {
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) runOnUiThread(() -> { try { requestPermissions(new String[]{ Manifest.permission.POST_NOTIFICATIONS }, 41); } catch (Exception e) { /* 무시 */ } });
+                /* 알림 허용은 묻지 않음 (2026-12-10 07:57 수호: 「알림은 필요 없어」) — 안드로이드 13 이상은 허용이 없으면 알림이 안 보여도 앱은 살아 있음 */
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it);
             } else { it.setAction("stop"); startService(it); }
         } catch (Exception e) { /* 무시 — 알림 없이도 화면을 켜 두면 재생은 됨 */ }

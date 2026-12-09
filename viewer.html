@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 08:06">
+  <meta name="sooho-upgrade" content="2026-12-10 08:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2545,6 +2545,7 @@ const GPV_BOOST = (() => {
        사소함 = 방금 누른 것이 화면에 그대로 보이는 일의 확인(켰어요·껐어요·바꿨어요·되돌렸어요…)이나 잠깐 뜨던(2.6초 이하) 알림.
        남기는 것: 왜 안 되는지·무엇을 해야 하는지(먼저·주세요·못·없어요·실패…), 눈에 안 보이는 결과(저장·올리기·받기·복사·지우기), 긴 설명 */
     if (toastMinor(msg, ms)) return;
+    if (/(하는|찾는|받는|여는|읽는|만드는|맞추는|올리는|섞는|바꾸는|준비|기다리는|보내는|불러오는|재는|알아보는|확인하는|살펴보는|나누는|그리는|정리하는|저장하는|고르는|듣는)\s*중/.test(String(msg))) return;   // 「…하는 중」 알림은 안 띄움 (2026-12-10 08:07 수호)
     /* 전체화면에서는 알림 창을 띄우지 않음 (2026-12-10 08:00 수호: 「전체화면에서는 알림창도 나타나지 않는다」) */
     try { if (S.immersive || document.fullscreenElement || document.webkitFullscreenElement) return; } catch (e) { /* 무시 */ }
     if (window.SoohoChat) { try { window.SoohoChat.name = '기타프로 뷰어'; window.SoohoChat.say(msg); return; } catch (e) { /* 아래 예전 방식으로 */ } }
@@ -2573,7 +2574,7 @@ const GPV_BOOST = (() => {
           let f = BUSY.f; const df = BUSY.f - BUSY.f0, el2 = (performance.now() - BUSY.s0) / 1000; if (df >= 0.03 && el2 >= 3) f = Math.min(0.99, BUSY.f + (performance.now() - BUSY.t0) / 1000 * (df / el2) * 0.9);
           I.style.width = Math.max(2, Math.round(f * 1000) / 10) + '%'; } catch (e) { /* 무시 */ } };
       try { document.body.classList.toggle('busy-top', !!document.querySelector('#lySyncDlg:not([hidden]), #auxPad:not([hidden])')); } catch (e) { /* 무시 */ }
-      el.busyText.textContent = text(); bar(); el.busy.hidden = false;
+      el.busyText.textContent = text(); bar(); el.busy.hidden = true;   /* 「…하는 중」 안내는 띄우지 않고 기능만 실행 (2026-12-10 08:07 수호: 「그냥 기능만 실행하면 돼, 뭐뭐 찾는 중 이런 것도 하지 마」) */
       if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; } el.busyText.textContent = BUSY.text ? BUSY.text() : BUSY.msg; if (BUSY.bar) BUSY.bar(); }, 1000);
       BUSY.text = text; BUSY.bar = bar;
     } else { el.busy.hidden = true; BUSY.msg = ''; BUSY.stem = ''; }

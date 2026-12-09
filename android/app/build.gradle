@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+
+/* 수호의 프로그램 리스트 — 안드로이드 앱 (2026-12-09)
+   화면은 깃허브 버전을 그대로 띄우고, 마이크만 앱이 직접 연다(핸드폰 마이크, 통화 모드 없이).
+   서명 열쇠는 저장소에 두지 않는다(공개 저장소라서). 깃허브 「Secrets」의 SOOHO_KEYSTORE(열쇠 파일의 base64)를 빌드 때 sooho.keystore 로 풀어 쓴다.
+   늘 같은 열쇠여야 새 판을 지우지 않고 덮어 설치할 수 있다. 열쇠가 없으면 그때그때 만든 임시 열쇠로 서명(덮어 설치가 안 될 수 있음). */
+def run = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as int
+android {
+    namespace 'kr.sooho.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'kr.sooho.app'
+        minSdk 26
+        targetSdk 34
+        versionCode run
+        versionName '1.0.' + run
+    }
+    signingConfigs {
+        fixed { storeFile file('sooho.keystore'); storePassword(System.getenv('SOOHO_KS_PASS') ?: 'sooho-app'); keyAlias 'sooho'; keyPassword(System.getenv('SOOHO_KS_PASS') ?: 'sooho-app') }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.fixed }
+        debug { signingConfig signingConfigs.fixed }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

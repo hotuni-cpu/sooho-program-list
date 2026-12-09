@@ -1,0 +1,236 @@
+package kr.sooho.app;
+
+/* 수호의 프로그램 리스트 — 안드로이드 앱 (2026-12-09 수호: 「이어폰 마이크를 쓰면 안 돼, 핸드폰 마이크로 녹음해야 돼」)
+ *
+ * 왜 앱인가: 크롬·삼성 인터넷(그리고 WebView 의 getUserMedia)은 마이크를 「인터넷 전화」용으로 열어 핸드폰을 통화 모드로 바꾼다.
+ * 블루투스 이어폰이 연결돼 있으면 음악까지 통화 품질(먹먹·작게)이 된다. 일반 앱은 AudioRecord(MIC)로 핸드폰 마이크를
+ * 통화 모드 없이 열 수 있다 → 이 앱은 화면은 깃허브 버전을 그대로 띄우고, 마이크만 직접 열어 소리를 화면(자바스크립트)에 넘긴다.
+ *
+ * 화면 쪽과 주고받는 것 (window.SoohoNative):
+ *   micStart(원하는 표본 수) -> "ok|실제 표본 수|장치 이름" · "perm"(권한을 묻는 중 — 답이 오면 window.__soohoMicPerm(true/false))
+ *   micStop()
+ *   소리: 0.02초마다 window.__soohoMicData('16비트 리틀엔디언 모노 PCM 의 base64')
+ *   saveFile(파일 이름, 종류, base64) -> 저장한 곳(글) 또는 "" — 내려받기(blob:·data:)를 핸드폰의 다운로드·음악 폴더에
+ *   version() -> 앱 판 번호
+ * 웹 페이지가 getUserMedia 로 마이크를 달라고 하면 거절한다(그 길은 통화 모드가 되므로) — tuner.js 의 soohoPhoneMic 이 앱이면 위 길을 쓴다. */
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.MediaRecorder;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+public class MainActivity extends Activity {
+    static final String START_URL = "https://hotuni-cpu.github.io/sooho-program-list/";
+    static final int REQ_MIC = 11, REQ_FILE = 12;
+
+    WebView web;
+    ValueCallback<Uri[]> fileCb;
+    volatile Thread micThread;
+    volatile AudioRecord rec;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
+        web = new WebView(this);
+        setContentView(web);
+        WebView.setWebContentsDebuggingEnabled(true);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setUserAgentString(s.getUserAgentString() + " SoohoApp/" + appVersion());
+        web.addJavascriptInterface(new Bridge(), "SoohoNative");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                String host = u.getHost() == null ? "" : u.getHost();
+                if (host.endsWith("github.io") || host.endsWith("workers.dev")) return false;   // 프로그램 안 이동은 앱 안에서
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* 무시 */ }
+                return true;   // 다른 사이트는 브라우저로
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest req) {
+                req.deny();   // 웹 마이크(통화 모드)는 쓰지 않는다 — 앱 마이크(SoohoNative)로
+            }
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent it = p.createIntent();
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    if (it.getType() == null || it.getType().isEmpty()) it.setType("*/*");
+                    startActivityForResult(it, REQ_FILE);
+                } catch (Exception e) {
+                    fileCb = null; cb.onReceiveValue(null); return false;
+                }
+                return true;
+            }
+        });
+        if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
+
+    @Override
+    public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
+
+    @Override
+    protected void onDestroy() { stopMic(); super.onDestroy(); }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_FILE || fileCb == null) return;
+        Uri[] out = null;
+        if (res == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int n = data.getClipData().getItemCount(); out = new Uri[n];
+                for (int i = 0; i < n; i++) out[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) out = new Uri[] { data.getData() };
+        }
+        fileCb.onReceiveValue(out); fileCb = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req != REQ_MIC) return;
+        boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+        js("window.__soohoMicPerm && window.__soohoMicPerm(" + ok + ")");
+    }
+
+    String appVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "1"; }
+    }
+
+    void js(final String code) { runOnUiThread(() -> { try { web.evaluateJavascript(code, null); } catch (Exception e) { /* 무시 */ } }); }
+
+    /* ---------- 마이크: 핸드폰 마이크, 통화 모드 없이 ---------- */
+    synchronized String startMic(int want) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread(() -> requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC));
+            return "perm";
+        }
+        stopMic();
+        AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+        try { am.setMode(AudioManager.MODE_NORMAL); } catch (Exception e) { /* 무시 */ }   // 통화 모드로 두지 않는다
+        try { if (am.isBluetoothScoOn()) { am.stopBluetoothSco(); am.setBluetoothScoOn(false); } } catch (Exception e) { /* 무시 */ }
+        int[] rates = want > 0 ? new int[] { want, 48000, 44100 } : new int[] { 48000, 44100 };
+        AudioRecord r = null; int rate = 0, buf = 0;
+        for (int sr : rates) {
+            int min = AudioRecord.getMinBufferSize(sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            if (min <= 0) continue;
+            buf = Math.max(min, sr / 5 * 2);   // 0.2초
+            try {
+                @SuppressWarnings("MissingPermission")
+                AudioRecord t = new AudioRecord(MediaRecorder.AudioSource.MIC, sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
+                if (t.getState() == AudioRecord.STATE_INITIALIZED) { r = t; rate = sr; break; }
+                t.release();
+            } catch (Exception e) { /* 다음 표본 수 */ }
+        }
+        if (r == null) return "error|마이크를 열지 못했어요";
+        String dev = "핸드폰 마이크";
+        try {   // 핸드폰에 붙은 마이크를 고른다(블루투스 이어폰 마이크 말고)
+            for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
+                if (d.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) { r.setPreferredDevice(d); break; }
+            }
+        } catch (Exception e) { /* 무시 */ }
+        try { r.startRecording(); } catch (Exception e) { r.release(); return "error|녹음을 시작하지 못했어요"; }
+        rec = r;
+        final AudioRecord fr = r; final int frame = rate / 50;   // 0.02초씩
+        Thread t = new Thread(() -> {
+            short[] sb = new short[frame]; byte[] bb = new byte[frame * 2];
+            while (micThread == Thread.currentThread()) {
+                int n = fr.read(sb, 0, frame);
+                if (n <= 0) { if (n < 0) break; continue; }
+                for (int i = 0; i < n; i++) { bb[2 * i] = (byte) (sb[i] & 0xff); bb[2 * i + 1] = (byte) ((sb[i] >> 8) & 0xff); }
+                final String b64 = Base64.encodeToString(bb, 0, n * 2, Base64.NO_WRAP);
+                js("window.__soohoMicData && window.__soohoMicData('" + b64 + "')");
+            }
+        }, "sooho-mic");
+        micThread = t; t.start();
+        try { AudioDeviceInfo rd = r.getRoutedDevice(); if (rd != null) dev = String.valueOf(rd.getProductName()) + (rd.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC ? " (핸드폰 마이크)" : ""); } catch (Exception e) { /* 무시 */ }
+        return "ok|" + rate + "|" + dev;
+    }
+
+    synchronized void stopMic() {
+        micThread = null;
+        AudioRecord r = rec; rec = null;
+        if (r != null) { try { r.stop(); } catch (Exception e) { /* 무시 */ } try { r.release(); } catch (Exception e) { /* 무시 */ } }
+    }
+
+    /* ---------- 파일 저장: 다운로드 폴더(소리는 음악/수호 녹음) ---------- */
+    String save(String name, String mime, String b64) {
+        try {
+            byte[] data = Base64.decode(b64, Base64.DEFAULT);
+            String safe = name == null || name.isEmpty() ? "수호 파일" : name.replaceAll("[\\\\/:*?\"<>|]", " ");
+            boolean audio = mime != null && mime.startsWith("audio/");
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, safe);
+                if (mime != null && !mime.isEmpty()) v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                v.put(MediaStore.MediaColumns.RELATIVE_PATH, audio ? Environment.DIRECTORY_MUSIC + "/수호 녹음" : Environment.DIRECTORY_DOWNLOADS + "/수호");
+                Uri base = audio ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI : MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                Uri u = getContentResolver().insert(base, v);
+                if (u == null) return "";
+                try (OutputStream os = getContentResolver().openOutputStream(u)) { os.write(data); }
+                return (audio ? "음악/수호 녹음/" : "다운로드/수호/") + safe;
+            } else {
+                File dir = new File(Environment.getExternalStoragePublicDirectory(audio ? Environment.DIRECTORY_MUSIC : Environment.DIRECTORY_DOWNLOADS), audio ? "수호 녹음" : "수호");
+                if (!dir.exists()) dir.mkdirs();
+                File f = new File(dir, safe);
+                try (FileOutputStream os = new FileOutputStream(f)) { os.write(data); }
+                return f.getAbsolutePath();
+            }
+        } catch (Exception e) { return ""; }
+    }
+
+    class Bridge {
+        @JavascriptInterface public String micStart(int want) { return startMic(want); }
+        @JavascriptInterface public void micStop() { stopMic(); }
+        @JavascriptInterface public String version() { return appVersion(); }
+        @JavascriptInterface public String saveFile(String name, String mime, String b64) {
+            final String where = save(name, mime, b64);
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show());
+            return where;
+        }
+    }
+}

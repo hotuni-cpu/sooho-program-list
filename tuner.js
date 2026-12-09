@@ -6,7 +6,62 @@
    안드로이드에서 블루투스 이어폰이 연결돼 있으면 이어폰 마이크(블루투스) 대신 핸드폰 마이크를 고른다. 녹음 목록의 「마이크」에서 고른 것(gpv.recMic)이 있으면 그것.
    한계(실험): 크롬·삼성 인터넷은 마이크를 열면 늘 「통화 모드」로 바꾸고, 장치를 고르면 나가는 소리 길도 같이 바뀔 수 있다 — 음악이 이어폰 대신 핸드폰 스피커로 나올 수 있음.
    그래서 이것으로 안 되면 안드로이드 앱(SoohoNative)으로 듣는다 */
+/* 안드로이드 앱(수호의 프로그램 앱, android/)에서 열렸으면 마이크는 앱이 직접 연다 — 핸드폰 마이크, 통화 모드 없음 (2026-12-09).
+   앱이 0.02초마다 보내는 소리(16비트 모노)를 이어 붙여 보통 MediaStream 처럼 만들어 준다 → 튜너·녹음 코드는 그대로 쓴다. 트랙을 멈추면(stop) 앱 마이크도 끈다. */
+window.soohoNativeMic = function () {
+  var N = window.SoohoNative;
+  return new Promise(function (res, rej) {
+    var start = function () {
+      var r = String(N.micStart(48000));
+      if (r === 'perm') { window.__soohoMicPerm = function (ok) { window.__soohoMicPerm = null; if (ok) start(); else { var e = new Error('마이크 권한을 허락해 주세요'); e.name = 'NotAllowedError'; rej(e); } }; return; }
+      if (!/^ok\|/.test(r)) { rej(new Error(r.replace(/^error\|/, '') || '마이크를 열지 못했어요')); return; }
+      var parts = r.split('|'), rate = +parts[1] || 48000, name = parts[2] || '핸드폰 마이크 (앱)';
+      var AC = window.AudioContext || window.webkitAudioContext, ctx;
+      try { ctx = new AC({ sampleRate: rate }); } catch (e) { ctx = new AC(); }
+      var q = [], cur = null, qi = 0, ready = false;
+      window.__soohoMicData = function (b64) {
+        var bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n);
+        for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; }
+        q.push(f); if (q.length > 40) q.splice(0, q.length - 8);   // 너무 밀리면(화면이 바빴을 때) 앞을 버려 늦어지지 않게
+        if (q.length >= 2) ready = true;
+      };
+      var sp = ctx.createScriptProcessor(1024, 1, 1), dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
+      sp.onaudioprocess = function (e) {
+        var out = e.outputBuffer.getChannelData(0), o = 0;
+        if (!ready) { out.fill(0); return; }
+        while (o < out.length) {
+          if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; return; } }
+          var k = Math.min(out.length - o, cur.length - qi); out.set(cur.subarray(qi, qi + k), o); o += k; qi += k;
+        }
+      };
+      sp.connect(dest); sp.connect(mute); mute.connect(ctx.destination);
+      var st = dest.stream, tr = st.getAudioTracks()[0], stop0 = tr.stop.bind(tr);
+      try { Object.defineProperty(tr, 'label', { value: name }); } catch (e) {}
+      tr.stop = function () { try { N.micStop(); } catch (e) {} window.__soohoMicData = null; try { sp.disconnect(); mute.disconnect(); ctx.close(); } catch (e) {} stop0(); };
+      try { ctx.resume(); } catch (e) {}
+      res(st);
+    };
+    try { start(); } catch (e) { rej(e); }
+  });
+};
+/* 안드로이드 앱: 내려받기(blob:·data: 주소에 download 이름이 붙은 링크)를 앱이 핸드폰의 다운로드·음악 폴더에 저장 */
+(function () {
+  if (!window.SoohoNative || window.__soohoDlHook) return; window.__soohoDlHook = true;
+  var click0 = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    var href = this.href || '';
+    if (this.download != null && this.download !== undefined && this.hasAttribute('download') && /^(blob:|data:)/.test(href)) {
+      var name = this.download || '수호 파일';
+      fetch(href).then(function (r) { return r.blob(); }).then(function (b) {
+        return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok({ b64: String(fr.result).split(',')[1] || '', type: b.type }); }; fr.readAsDataURL(b); });
+      }).then(function (x) { window.SoohoNative.saveFile(name, x.type || '', x.b64); }).catch(function (e) { console.warn('앱 저장', e); });
+      return;
+    }
+    return click0.apply(this, arguments);
+  };
+})();
 window.soohoPhoneMic = function (audio, gum) {
+  if (window.SoohoNative && window.SoohoNative.micStart) return window.soohoNativeMic();   // 앱: 앱이 직접 연 핸드폰 마이크(통화 모드 없음)
   var BT = /bluetooth|블루투스|\bbt\b|sco|hands-?free|airpods|buds/i;
   gum = gum || function (c) { return navigator.mediaDevices.getUserMedia(c); };
   var want = ''; try { want = localStorage.getItem('gpv.recMic') || ''; } catch (e) {}

@@ -179,6 +179,7 @@
 - 노란 「수호의 프로그램」(kr.sooho.app, sooho-github.apk) = 깃허브 버전, 주황 「수호 프로그램 (클로드)」(kr.sooho.claude, sooho-claude.apk) = Claude 아티팩트. 같이 설치된다.
 - 화면(프로그램)을 고치면 앱은 다시 설치할 필요 없다. android/ 를 고치면 깃허브 Actions 가 두 APK + version.json 을 릴리스 android-app 에 올리고, 앱이 켤 때 새 판을 묻고 설치한다.
 - 서명 열쇠는 Secrets(SOOHO_KEYSTORE·SOOHO_KS_PASS)에만. 저장소에 넣지 말 것. 열쇠가 바뀌면 덮어 설치가 안 된다. 이 작업 환경에서는 Secrets API 가 막혀 있다(수호가 웹에서 넣음).
+- 내 악보함(2026-12-10 수호: 「깃허브 버전은 각자 기기에」 「앱 삭제할 때 지워지지 않게, 다음 버전 설치하면 사용할 수 있게」): Claude 버전 = Claude 계정, 깃허브 버전 = 이 기기 IndexedDB sooho-lib, 노란 앱 = 핸드폰 「문서/수호 악보함」 폴더(_악보함.json + 악보 파일, SAF 폴더 허락 — 새로 깔면 악보함을 열 때 한 번 「이 폴더 사용」). viewer setupLibrary 의 LOC 가 col()·assets() 를 흉내 낸다.
 - 뷰어는 UA 의 「 SoohoApp/」를 보고 앱으로 안다(appMode: 브라우저 전체화면 요청·안내 없음). 가로일 때 상태 줄 숨김은 앱이, 클로드 앱의 Claude 머리줄 가리기는 앱이 claude.ai 화면에 넣는 CSS 가 한다.
 
 ## 개발 이력

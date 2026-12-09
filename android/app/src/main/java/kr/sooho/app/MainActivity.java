@@ -51,7 +51,7 @@ import java.io.OutputStream;
 
 public class MainActivity extends Activity {
     static final String START_URL = BuildConfig.START_URL;   // 깃허브 앱 = 깃허브 버전, 클로드 앱 = Claude 아티팩트 (app/build.gradle 의 두 종류)
-    static final int REQ_MIC = 11, REQ_FILE = 12;
+    static final int REQ_MIC = 11, REQ_FILE = 12, REQ_LIB = 13;
 
     WebView web;
     ValueCallback<Uri[]> fileCb;
@@ -176,6 +176,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_LIB) { libPicked(res == RESULT_OK && data != null ? data.getData() : null); return; }
         if (req != REQ_FILE || fileCb == null) return;
         Uri[] out = null;
         if (res == RESULT_OK && data != null) {
@@ -280,7 +281,88 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return ""; }
     }
 
+    /* ===== 내 악보함을 앱 밖 폴더에 (2026-12-10 수호: 「앱 삭제할 때 지워지지 않도록」 「다음 버전 설치하면 사용할 수 있게」) =====
+       앱 안 저장(IndexedDB)은 앱을 지우면 같이 지워진다 → 핸드폰의 「문서/수호 악보함」 폴더에 악보 파일 + 목록(_악보함.json)을 둔다.
+       안드로이드는 앱을 새로 깔면 폴더 허락이 사라지므로, 그때 한 번 폴더 고르기 창이 그 폴더를 열어 둔 채 뜨고 「이 폴더 사용」만 누르면 된다. */
+    static final String LIB_DIR = "수호 악보함";
+    Uri libTree() {
+        String u = getSharedPreferences("sooho", MODE_PRIVATE).getString("libTree", null);
+        if (u == null) return null;
+        Uri t = Uri.parse(u);
+        for (android.content.UriPermission p : getContentResolver().getPersistedUriPermissions()) if (p.getUri().equals(t) && p.isWritePermission()) return t;
+        return null;
+    }
+    void libPick() {
+        runOnUiThread(() -> {
+            try {
+                if (Build.VERSION.SDK_INT >= 29) {   // 폴더가 없으면 먼저 만든다(안내 글 하나) — 고르기 창이 바로 그 폴더를 열게
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, "수호 악보함 안내.txt");
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/" + LIB_DIR);
+                    if (!getSharedPreferences("sooho", MODE_PRIVATE).getBoolean("libNote", false)) {
+                        try { Uri n = getContentResolver().insert(MediaStore.Files.getContentUri("external"), v); if (n != null) try (OutputStream os = getContentResolver().openOutputStream(n)) { os.write("수호의 프로그램 「내 악보함」 폴더예요. 이 폴더를 지우면 악보함이 비어요.\n".getBytes("UTF-8")); } } catch (Exception e) { /* 이미 있음 */ }
+                        getSharedPreferences("sooho", MODE_PRIVATE).edit().putBoolean("libNote", true).apply();
+                    }
+                }
+                Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                if (Build.VERSION.SDK_INT >= 26) it.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                    android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + Environment.DIRECTORY_DOCUMENTS + "/" + LIB_DIR));
+                Toast.makeText(this, "「" + LIB_DIR + "」 폴더에서 「이 폴더 사용」을 눌러 주세요", Toast.LENGTH_LONG).show();
+                startActivityForResult(it, REQ_LIB);
+            } catch (Exception e) { js("window.__soohoLibPicked && window.__soohoLibPicked(false)"); }
+        });
+    }
+    void libPicked(Uri t) {
+        boolean ok = false;
+        if (t != null) try {
+            getContentResolver().takePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            getSharedPreferences("sooho", MODE_PRIVATE).edit().putString("libTree", t.toString()).apply(); ok = true;
+        } catch (Exception e) { ok = false; }
+        js("window.__soohoLibPicked && window.__soohoLibPicked(" + ok + ")");
+    }
+    /* 폴더 안 파일: 이름 → 문서 id */
+    java.util.Map<String, String> libKids(Uri t) {
+        java.util.Map<String, String> m = new java.util.HashMap<>();
+        Uri kids = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t));
+        try (android.database.Cursor c = getContentResolver().query(kids, new String[] { android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID, android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
+            while (c != null && c.moveToNext()) m.put(c.getString(1), c.getString(0));
+        } catch (Exception e) { /* 무시 */ }
+        return m;
+    }
+    synchronized String libRead(String name) {
+        Uri t = libTree(); if (t == null) return null;
+        String id = libKids(t).get(name); if (id == null) return "";
+        try (java.io.InputStream in = getContentResolver().openInputStream(android.provider.DocumentsContract.buildDocumentUriUsingTree(t, id))) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(); byte[] b = new byte[65536]; int n;
+            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+            return Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) { return null; }
+    }
+    synchronized String libWrite(String name, String mime, String b64) {
+        Uri t = libTree(); if (t == null) return "none";
+        try {
+            String id = libKids(t).get(name); Uri u;
+            if (id != null) u = android.provider.DocumentsContract.buildDocumentUriUsingTree(t, id);
+            else u = android.provider.DocumentsContract.createDocument(getContentResolver(), android.provider.DocumentsContract.buildDocumentUriUsingTree(t, android.provider.DocumentsContract.getTreeDocumentId(t)), mime == null || mime.isEmpty() ? "application/octet-stream" : mime, name);
+            if (u == null) return "error";
+            try (OutputStream os = getContentResolver().openOutputStream(u, "wt")) { os.write(Base64.decode(b64, Base64.DEFAULT)); }
+            return "ok";
+        } catch (Exception e) { return "error|" + e.getMessage(); }
+    }
+    synchronized String libDelete(String name) {
+        Uri t = libTree(); if (t == null) return "none";
+        String id = libKids(t).get(name); if (id == null) return "ok";
+        try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), android.provider.DocumentsContract.buildDocumentUriUsingTree(t, id)); return "ok"; } catch (Exception e) { return "error"; }
+    }
+
     class Bridge {
+        @JavascriptInterface public String libState() { return libTree() != null ? "ok" : "none"; }
+        @JavascriptInterface public void libPick() { MainActivity.this.libPick(); }
+        @JavascriptInterface public String libRead(String name) { String r = MainActivity.this.libRead(name); return r == null ? "!" : r; }
+        @JavascriptInterface public String libWrite(String name, String mime, String b64) { return MainActivity.this.libWrite(name, mime, b64); }
+        @JavascriptInterface public String libDelete(String name) { return MainActivity.this.libDelete(name); }
         @JavascriptInterface public String micStart(int want) { return startMic(want); }
         @JavascriptInterface public void micStop() { stopMic(); }
         @JavascriptInterface public String version() { return appVersion(); }

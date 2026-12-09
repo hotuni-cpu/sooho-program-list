@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 22:35">
+  <meta name="sooho-upgrade" content="2026-12-10 02:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18561,7 +18561,58 @@ const GPV_BOOST = (() => {
     L.loaded = new Promise(res => { L.gotFirst = res; });
     const say = (t, err) => { msg.textContent = t || ''; msg.classList.toggle('err', !!err); };
     const fmt = b => b > 1048576 ? (b / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(b / 1024)) + 'KB';
-    const col = () => L.db.collection('data/users/' + L.uid + '/library/items');
+    const col = () => L.local ? LOC.col() : L.db.collection('data/users/' + L.uid + '/library/items');
+    /* 깃허브 버전(Claude 밖)은 이 기기에만 (2026-12-10 수호: 「깃허브 버전은 각자 기기에 저장하도록 해」) — IndexedDB sooho-lib 에
+       Claude 버전과 같은 모양(목록 + 파일 조각)으로 둔다. 아래 코드는 col()·assets() 를 그대로 쓰고, 여기서 그 둘을 흉내 낸다 */
+    const LOC = (() => {
+      let dbp = null; const subs = [];
+      const idb = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('sooho-lib', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+      const tx = async (mode, fn) => { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction('kv', mode), st = t.objectStore('kv'); let out; Promise.resolve(fn(st, v => { out = v; })).catch(rej); t.oncomplete = () => res(out); t.onerror = () => rej(t.error); }); };
+      const get = k => tx('readonly', (st, put) => { const r = st.get(k); r.onsuccess = () => put(r.result); });
+      const set = (k, v) => tx('readwrite', st => { st.put(v, k); });
+      const del = k => tx('readwrite', st => { st.delete(k); });
+      const all = () => tx('readonly', (st, put) => { const a = []; const r = st.openCursor(); r.onsuccess = () => { const c = r.result; if (!c) { put(a); return; } if (String(c.key).startsWith('item:')) a.push(Object.assign({}, c.value, { docId: String(c.key).slice(5) })); c.continue(); }; });
+      const emit = async () => { try { const a = (await all()).sort((x, y) => (y.at || 0) - (x.at || 0)); const snap = { docs: a.map(it => ({ id: it.docId, data: () => it })) }; subs.forEach(f => { try { f(snap); } catch (e) { /* 무시 */ } }); } catch (e) { console.warn('악보함(기기)', e); } };
+      const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+      const docRef = id => ({ id, set: async v => { const o = Object.assign({}, v); delete o.docId; await set('item:' + id, o); emit(); }, update: async v => { const o = Object.assign({}, (await get('item:' + id)) || {}, v); delete o.docId; await set('item:' + id, o); emit(); }, delete: async () => { await del('item:' + id); emit(); } });
+      /* 노란 앱(SoohoNative): 앱 밖 폴더 「문서/수호 악보함」 — 앱을 지우거나 새 판을 깔아도 남는다. 목록은 그 폴더의 _악보함.json, 악보는 원래 이름 그대로 */
+      const N = () => window.SoohoNative && window.SoohoNative.libState ? window.SoohoNative : null;
+      const IDX = '_악보함.json';
+      let nat = false, idx = null;
+      const b64of = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const t = String(fr.result); res(t.slice(t.indexOf(',') + 1)); }; fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+      const unb64 = (t, type) => { const bin = atob(t); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: type || '' }); };
+      const nIdx = () => { if (idx) return idx; idx = { items: {} }; try { const t = N().libRead(IDX); if (t && t !== '!') { const j = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t), c => c.charCodeAt(0)))); if (j && j.items) idx = j; } } catch (e) { console.warn('악보함 목록', e); } return idx; };
+      const nSave = async () => { const r = N().libWrite(IDX, 'application/json', await b64of(new Blob([JSON.stringify(idx)], { type: 'application/json' }))); if (r !== 'ok') throw new Error('악보함 폴더에 쓰지 못했어요 (' + r + ')'); };
+      const nEmit = () => { const a = Object.keys(nIdx().items).map(k => Object.assign({}, idx.items[k], { docId: k })).sort((x, y) => (y.at || 0) - (x.at || 0)); const snap = { docs: a.map(it => ({ id: it.docId, data: () => it })) }; subs.forEach(f => { try { f(snap); } catch (e) { /* 무시 */ } }); };
+      const used = () => { const u = new Set(); Object.values(nIdx().items).forEach(it => (it.parts || []).forEach(p => u.add(p.id))); return u; };
+      const nDoc = id => ({ id, set: async v => { const o = Object.assign({}, v); delete o.docId; nIdx().items[id] = o; await nSave(); nEmit(); }, update: async v => { const o = Object.assign({}, nIdx().items[id] || {}, v); delete o.docId; idx.items[id] = o; await nSave(); nEmit(); }, delete: async () => { delete nIdx().items[id]; await nSave(); nEmit(); } });
+      const NAT = {
+        col: () => ({ orderBy: () => ({ onSnapshot: (cb) => { subs.push(cb); setTimeout(nEmit, 0); return () => { const i = subs.indexOf(cb); if (i >= 0) subs.splice(i, 1); }; } }), doc: id => nDoc(id || nid()) }),
+        assets: { upload: async (blob, o) => { let nm = String((o && o.name) || nid()).replace(/[\\/:*?"<>|]/g, ' '); const u = used(); if (u.has(nm) || nm === IDX) { const d = nm.lastIndexOf('.'); nm = (d > 0 ? nm.slice(0, d) : nm) + ' (' + nid().slice(-4) + ')' + (d > 0 ? nm.slice(d) : ''); }
+            const r = N().libWrite(nm, (o && o.type) || blob.type || '', await b64of(blob)); if (r !== 'ok') throw new Error('악보함 폴더에 쓰지 못했어요 (' + r + ')'); return { id: nm }; },
+          delete: async id => { N().libDelete(id); } },
+        blob: async id => { const t = N().libRead(id); if (!t || t === '!') return null; return unb64(t); }
+      };
+      const IDBB = {
+        col: () => ({ orderBy: () => ({ onSnapshot: (cb) => { subs.push(cb); emit(); return () => { const i = subs.indexOf(cb); if (i >= 0) subs.splice(i, 1); }; } }), doc: id => docRef(id || nid()) }),
+        assets: { upload: async (blob) => { const id = nid(); await set('blob:' + id, blob); return { id }; }, delete: id => del('blob:' + id) },
+        blob: id => get('blob:' + id)
+      };
+      const cur = () => nat ? NAT : IDBB;
+      /* 폴더를 정하면: 이 기기(IndexedDB)에 있던 악보를 폴더로 옮긴다 */
+      async function toFolder() {
+        nat = true; idx = null; nIdx();
+        try { const a = await all(); for (const it of a) { if (idx.items[it.docId]) continue; const parts = []; for (const pt of it.parts || []) { const b = await get('blob:' + pt.id); if (!b) continue; const r = await NAT.assets.upload(b, { name: pt.name || it.name, type: pt.type }); parts.push(Object.assign({}, pt, { id: r.id, enc: 'raw' })); } if (parts.length) { const o = Object.assign({}, it, { parts }); delete o.docId; idx.items[it.docId] = o; } } await nSave(); for (const it of a) { for (const pt of it.parts || []) await del('blob:' + pt.id); await del('item:' + it.docId); } } catch (e) { console.warn('악보함 옮기기', e); }
+        nEmit();
+      }
+      return {
+        col: () => cur().col(),
+        assets: { upload: (b, o) => cur().assets.upload(b, o), delete: id => cur().assets.delete(id) },
+        blob: id => cur().blob(id),
+        nativeState: () => (N() ? (nat ? 'folder' : (N().libState() === 'ok' ? (toFolder(), 'folder') : 'none')) : 'web'),
+        pick: () => new Promise(res => { if (!N()) { res(false); return; } window.__soohoLibPicked = async ok => { window.__soohoLibPicked = null; if (ok) await toFolder(); res(!!ok); }; N().libPick(); })
+      };
+    })();
     const RAW = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
     const kindLabel = it => it.kind === 'pdf' ? ['pdf', 'PDF'] : it.kind === 'image' ? ['img', 'IMG'] : /\.(xml|musicxml|mxl)$/i.test(it.name) ? ['xml', 'XML'] : ['gp', 'GP'];
     const errText = e => {
@@ -18574,7 +18625,7 @@ const GPV_BOOST = (() => {
     };
 
     async function init() {
-      if (!(window.claude && window.claude.use)) return false;
+      if (!(window.claude && window.claude.use)) { if (!window.indexedDB) return false; L.local = true; L.assets = LOC.assets; btn.title = '내 악보함: 이 기기에 넣어 두고 바로 열어요 (깃허브 버전은 기기마다 따로)'; try { L.nat = LOC.nativeState(); } catch (e) { L.nat = 'web'; } return true; }
       const [db, u] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
       if (!db || !u) return false;
       const id = await u.id();
@@ -18651,7 +18702,7 @@ const GPV_BOOST = (() => {
       if (!A) return;
       const kind = fileKind(first);
       for (const f of files) {
-        const raw = RAW.indexOf(f.type) >= 0;
+        const raw = L.local || RAW.indexOf(f.type) >= 0;
         if ((raw ? f.size : Math.ceil(f.size / 3) * 4) > MAX) {
           toast('"' + f.name + '"은(는) 커서 악보함에는 넣지 못했어요 (' + (raw ? 'PDF·이미지 20MB' : '기타프로 15MB') + '까지).', 3500);
           return;
@@ -18663,9 +18714,9 @@ const GPV_BOOST = (() => {
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
           if (!panel.hidden) say('"' + f.name + '" 넣는 중…' + (files.length > 1 ? ' (' + (i + 1) + '/' + files.length + ')' : ''));
-          const raw = RAW.indexOf(f.type) >= 0;
+          const raw = L.local || RAW.indexOf(f.type) >= 0;   // 기기 저장은 글자로 바꾸지 않고 그대로
           const blob = raw ? f : new Blob([await readB64(f)], { type: 'text/plain' });
-          const r = await A.upload(blob, { type: raw ? f.type : 'text/plain' });
+          const r = await A.upload(blob, L.local ? { type: f.type || '', name: f.name } : { type: raw ? f.type : 'text/plain' });
           parts.push({ id: r.id, enc: raw ? 'raw' : 'b64', type: f.type || '', name: f.name });
         }
         if (old) {
@@ -18708,6 +18759,7 @@ const GPV_BOOST = (() => {
       {
         const files = [];
         for (const pt of it.parts) {
+          if (L.local) { const b = await LOC.blob(pt.id); if (!b) throw new Error('파일이 지워졌어요.'); files.push(new File([b], pt.name || it.name, { type: pt.type || '' })); continue; }
           const res = await fetch('/_blob/' + pt.id);
           if (!res.ok) throw new Error(res.status === 404 ? '파일이 지워졌어요.' : '받지 못했어요 (' + res.status + ')');
           let blob;
@@ -18724,7 +18776,7 @@ const GPV_BOOST = (() => {
       }
     }
     async function removeItem(it) {
-      if (!confirm('"' + it.name + '"을(를) 악보함에서 지울까요? 다른 기기에서도 사라져요.')) return;
+      if (!confirm('"' + it.name + '"을(를) 악보함에서 지울까요?' + (L.local ? '' : ' 다른 기기에서도 사라져요.'))) return;
       const A = await assets();
       if (!A) { say('이 화면에서는 악보함을 고칠 수 없어요.', true); return; }
       try {
@@ -18765,6 +18817,8 @@ const GPV_BOOST = (() => {
       btn.setAttribute('aria-expanded', 'true');
       watch(); sharedRefresh(false);
       if (!L.items.length) say('불러오는 중…');
+      if (L.local && L.nat === 'none' && !L.asked) { L.asked = true; say('앱을 지우거나 새 판을 깔아도 악보함이 남도록 핸드폰의 「문서/수호 악보함」 폴더에 둘게요 — 뜨는 창에서 「이 폴더 사용」 → 「허용」을 눌러 주세요.');
+        LOC.pick().then(ok => { L.nat = ok ? 'folder' : 'none'; L.unsub && L.unsub(); L.unsub = null; watch(); say(ok ? '이제 악보함은 「문서/수호 악보함」 폴더에 있어요. 앱을 지워도 남아요.' : '폴더를 안 정했어요. 지금은 앱 안에만 있어서 앱을 지우면 사라져요. 악보함을 다시 열면 또 물어볼게요.'); if (!ok) L.asked = false; }); }
     }
     function close() { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
     S.closeLib = close;

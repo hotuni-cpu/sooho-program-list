@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 02:39">
+  <meta name="sooho-upgrade" content="2026-12-10 02:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19380,17 +19380,19 @@ const GPV_BOOST = (() => {
         const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(20,24,30,.94);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:20px;touch-action:none;user-select:none;font-size:20px';
         ov.innerHTML = '<div style="font-size:22px;font-weight:700">🎧 이어폰 늦음 재기</div><div class="bt-say">어떻게 잴까요?</div><div class="bt-n" style="font-size:44px;font-weight:800"></div><div class="bt-pick" style="display:flex;flex-direction:column;gap:12px"><button type="button" class="btn bt-loop" style="min-height:52px;font-size:19px">🎙 이어폰을 핸드폰 마이크에 대고 (정확)</button><button type="button" class="btn bt-tap" style="min-height:52px;font-size:19px">👆 딱 소리에 맞춰 두드리기</button></div><button type="button" class="btn bt-x" style="min-height:44px">✕ 그만두기</button>';
         document.body.appendChild(ov);
-        let ctx = null; const N = 20, SP = 0.6, LEAD = 4, clicks = [], taps = []; let done = false, mode = '';
+        let ctx = null; const N = 24, SP = 0.6, LEAD = 8, ST = 2.0, clicks = [], taps = []; let done = false, mode = '';
         const end = msg => { if (done) return; done = true; try { ctx && ctx.close(); } catch (e) { /* 무시 */ } const n = ov.querySelector('.bt-n'); n.textContent = msg; n.style.fontSize = '24px'; ov.querySelector('.bt-say').textContent = ''; ov.querySelector('.bt-x').textContent = '닫기'; };
         ov.querySelector('.bt-x').addEventListener('click', e => { e.stopPropagation(); done = true; try { ctx && ctx.close(); } catch (x) { /* 무시 */ } ov.remove(); btShow(); });
         ov.querySelector('.bt-loop').addEventListener('click', e => { e.stopPropagation(); mode = 'loop'; ov.querySelector('.bt-pick').remove(); btLoop(ov, end); });
         ov.addEventListener('pointerdown', e => { if (done || mode !== 'tap' || e.target.closest('.bt-x')) return; e.preventDefault(); taps.push(e.timeStamp || performance.now()); ov.querySelector('.bt-n').textContent = '두드림 ' + taps.length + ' / ' + (N - LEAD); });
-        ov.querySelector('.bt-tap').addEventListener('click', e => { e.stopPropagation(); mode = 'tap'; ov.querySelector('.bt-pick').remove(); ov.querySelector('.bt-say').innerHTML = '먼저 「딱」 소리 4번은 <b>듣기만</b> 하세요.<br>「지금부터 두드리기」가 나오면 소리에 맞춰 화면을 두드려요.'; ov.querySelector('.bt-n').textContent = '곧 시작'; ctx = new AC({ latencyHint: 'interactive' }); tapRun(); });
+        ov.querySelector('.bt-tap').addEventListener('click', e => { e.stopPropagation(); mode = 'tap'; ov.querySelector('.bt-pick').remove(); ov.querySelector('.bt-say').innerHTML = '먼저 「딱」 소리 8번은 <b>듣기만</b> 하세요.<br>「지금부터 두드리기」가 나오면 소리에 맞춰 화면을 두드려요.'; ov.querySelector('.bt-n').textContent = '곧 시작'; ctx = new AC({ latencyHint: 'interactive' }); tapRun(); });
         const tapRun = () => (async () => {
           try { await ctx.resume(); } catch (e) { /* 무시 */ }
-          const t0 = ctx.currentTime + 1.2, p0 = performance.now() + 1200;
-          [0, 1, 2, 3].forEach(k => setTimeout(() => { if (!done) ov.querySelector('.bt-n').textContent = '듣기 ' + (k + 1); }, 1200 + k * SP * 1000));
-          setTimeout(() => { if (done) return; ov.querySelector('.bt-say').innerHTML = '<b style="color:#ffd54a;font-size:24px">지금부터 두드리기!</b>'; ov.querySelector('.bt-n').textContent = '두드림 ' + taps.length + ' / ' + (N - LEAD); }, 1200 + (LEAD - 0.5) * SP * 1000);
+          /* 블루투스 이어폰은 조용하다가 소리가 나면 첫 소리를 놓치곤 한다 → 시작 전부터 아주 작은 소리를 흘려 깨워 둔다 */
+          try { const nb = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), ch = nb.getChannelData(0); for (let k = 0; k < ch.length; k++) ch[k] = (Math.random() - 0.5) * 0.002; const ns = ctx.createBufferSource(); ns.buffer = nb; ns.loop = true; ns.connect(ctx.destination); ns.start(); } catch (e) { /* 무시 */ }
+          const t0 = ctx.currentTime + ST, p0 = performance.now() + ST * 1000;
+          Array.from({ length: LEAD }, (x, k) => k).forEach(k => setTimeout(() => { if (!done) ov.querySelector('.bt-n').textContent = '듣기 ' + (k + 1); }, ST * 1000 + k * SP * 1000));
+          setTimeout(() => { if (done) return; ov.querySelector('.bt-say').innerHTML = '<b style="color:#ffd54a;font-size:24px">지금부터 두드리기!</b>'; ov.querySelector('.bt-n').textContent = '두드림 ' + taps.length + ' / ' + (N - LEAD); }, ST * 1000 + (LEAD - 0.5) * SP * 1000);
           for (let i = 0; i < N; i++) { const t = t0 + i * SP, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = i < LEAD ? 700 : i % 4 ? 1000 : 1500; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.8, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.08); clicks.push(p0 + i * SP * 1000); }
           setTimeout(() => {
             if (done) return;
@@ -19401,7 +19403,7 @@ const GPV_BOOST = (() => {
             const v = Math.max(0, Math.round(med)); try { localStorage.setItem('sooho.recLat', String(v)); localStorage.removeItem('sooho.recLatLoop'); } catch (e) { /* 무시 */ }
             RLOG.add('btlat', v + 'ms ±' + Math.round(spread / 2) + ' (' + d.length + ')');
             end('이어폰 늦음 ' + v + 'ms — 다음 녹음부터 맞춰요'); btShow();
-          }, 1200 + N * SP * 1000 + 900);
+          }, ST * 1000 + N * SP * 1000 + 900);
         })();
       }
       /* 이어폰을 핸드폰 마이크에 대고 재기 (2026-12-10 02:14 수호: 「이어폰을 핸드폰 마이크에 대는 방법이 없을까?」) — 사람 손 없이 정확하게.

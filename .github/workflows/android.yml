@@ -34,7 +34,8 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/github/release/app-github-release.apk sooho-github.apk
           cp android/app/build/outputs/apk/claude/release/app-claude-release.apk sooho-claude.apk
-          echo "{\"code\": ${GITHUB_RUN_NUMBER}}" > version.json
+          # 서명 열쇠(Secrets)가 있을 때만 새 판을 알림 — 임시 열쇠 판은 덮어 설치가 안 되므로 앱이 묻지 않게 0
+          if [ -n "$SOOHO_KS_PASS" ]; then echo "{\"code\": ${GITHUB_RUN_NUMBER}}" > version.json; else echo "{\"code\": 0}" > version.json; fi
       - name: 예전 이름(sooho-app.apk) 지우기
         env:
           GH_TOKEN: ${{ github.token }}

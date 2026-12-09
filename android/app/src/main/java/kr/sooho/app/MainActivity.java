@@ -144,6 +144,7 @@ public class MainActivity extends Activity {
             }
         });
         if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
+        web.postDelayed(this::checkUpdate, 4000);
     }
 
     @Override
@@ -287,6 +288,87 @@ public class MainActivity extends Activity {
             final String where = save(name, mime, b64);
             runOnUiThread(() -> Toast.makeText(MainActivity.this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show());
             return where;
+        }
+    }
+
+    /* ===== 앱 저절로 새 판 (2026-12-09 수호: 「업데이트가 잘되는 앱이어야 해, 자동으로」) =====
+       화면(프로그램)은 열 때마다 깃허브의 새 판이라 따로 할 일이 없다. 앱 자체가 바뀌었을 때만:
+       켤 때 릴리스의 version.json(깃허브가 앱을 만들 때 같이 올림)을 보고, 지금 앱보다 새것이면 묻고 → 받아서 → 안드로이드 설치 창(「업데이트」 한 번 누름).
+       같은 서명 열쇠(Secrets 의 SOOHO_KEYSTORE)로 만든 판끼리만 덮어 설치된다. */
+    static final String REL = "https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/";
+    static final String ACT_INSTALLED = "kr.sooho.app.INSTALLED";
+    boolean updAsked = false;
+
+    void checkUpdate() {
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setInstanceFollowRedirects(true);
+                if (c.getResponseCode() != 200) return;
+                java.io.InputStream in = c.getInputStream(); byte[] b = new byte[4096]; int n, t = 0; java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                while ((n = in.read(b)) > 0 && (t += n) < 65536) bo.write(b, 0, n); in.close();
+                org.json.JSONObject j = new org.json.JSONObject(bo.toString("UTF-8"));
+                final int code = j.optInt("code", 0);
+                if (code <= BuildConfig.VERSION_CODE) return;
+                final String apk = BuildConfig.CLAUDE ? "sooho-claude.apk" : "sooho-github.apk";
+                runOnUiThread(() -> {
+                    if (updAsked || isFinishing()) return; updAsked = true;
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("앱 새 판이 있어요")
+                        .setMessage("새 판(" + code + ")을 받아 설치할까요? 악보·설정은 그대로 남아요.")
+                        .setPositiveButton("설치", (d, w) -> downloadInstall(apk))
+                        .setNegativeButton("나중에", null).show();
+                });
+            } catch (Exception e) { /* 인터넷이 없으면 다음에 */ }
+        }).start();
+    }
+
+    void downloadInstall(String apk) {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "「이 출처 허용」을 켜고 뒤로 돌아오면 설치가 이어져요", Toast.LENGTH_LONG).show();
+            pendingApk = apk;
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { /* 무시 */ }
+            return;
+        }
+        Toast.makeText(this, "새 판을 받는 중이에요…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + apk + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(10000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
+                android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
+                android.content.pm.PackageInstaller.SessionParams sp = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                int id = pi.createSession(sp);
+                android.content.pm.PackageInstaller.Session ss = pi.openSession(id);
+                try (java.io.InputStream in = c.getInputStream(); OutputStream out = ss.openWrite("app", 0, -1)) {
+                    byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); ss.fsync(out);
+                }
+                Intent it = new Intent(this, MainActivity.class).setAction(ACT_INSTALLED);
+                android.app.PendingIntent p = android.app.PendingIntent.getActivity(this, 7, it, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE);
+                ss.commit(p.getIntentSender()); ss.close();
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "새 판을 받지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show());
+            }
+        }).start();
+    }
+    String pendingApk = null;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) { String a = pendingApk; pendingApk = null; downloadInstall(a); }
+    }
+
+    @Override
+    protected void onNewIntent(Intent it) {
+        super.onNewIntent(it);
+        if (it == null || !ACT_INSTALLED.equals(it.getAction())) return;
+        int st = it.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+        if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = it.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) try { startActivity(confirm); } catch (Exception e) { /* 무시 */ }
+        } else if (st != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            String m = it.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
+            Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 앱을 지우고 새로 설치해 주세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show();
         }
     }
 }

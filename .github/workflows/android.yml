@@ -34,6 +34,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/github/release/app-github-release.apk sooho-github.apk
           cp android/app/build/outputs/apk/claude/release/app-claude-release.apk sooho-claude.apk
+          echo "{\"code\": ${GITHUB_RUN_NUMBER}}" > version.json
       - name: 예전 이름(sooho-app.apk) 지우기
         env:
           GH_TOKEN: ${{ github.token }}
@@ -41,6 +42,7 @@ jobs:
           gh release delete-asset android-app sooho-app.apk -y -R ${{ github.repository }} || true
           gh release delete-asset android-app sooho-claude.apk -y -R ${{ github.repository }} || true
           gh release delete-asset android-app sooho-github.apk -y -R ${{ github.repository }} || true
+          gh release delete-asset android-app version.json -y -R ${{ github.repository }} || true
       - name: 릴리스에 올리기
         uses: softprops/action-gh-release@v2
         with:
@@ -50,6 +52,7 @@ jobs:
           files: |
             sooho-github.apk
             sooho-claude.apk
+            version.json
           body: |
             핸드폰에 설치하는 「수호의 프로그램」 앱입니다. 화면은 깃허브 버전 그대로이고, 녹음·튜너는 핸드폰 마이크로 들어서 블루투스 이어폰이 통화 모드(먹먹한 소리)로 바뀌지 않습니다.
             sooho-github.apk = 「수호의 프로그램」(노란 아이콘, 깃허브 버전) · sooho-claude.apk = 「수호 프로그램 (클로드)」(주황 아이콘, Claude 버전). 둘 다 같이 설치할 수 있어요.

@@ -174,6 +174,13 @@
 - 녹음: 마이크(REC.mic)는 녹음할 때만 열고 끝나면·빨간불을 끄면 닫는다(micOff) — 열어 두면 안드로이드가 블루투스 이어폰을 통화 모드로 바꿔 음악이 작고 먹먹해진다. 핸드폰·태블릿은 빨간불 켤 때 허락만 받고 바로 닫음.
 - 시험(헤드리스, 이 환경): Playwright 의 route 를 쓰면 페이지가 멈춘다 → 저장소를 작은 http 서버로 띄우고 viewer.html 의 alphaTab CDN 주소를 그 서버의 /_at/(npm @coderline/alphatab@1.8.4 dist)로 바꿔 내보낸다. 크롬은 --no-proxy-server.
 
+## 안드로이드 앱 두 개 (2026-12-09, android/ — 자세한 것은 android/README.md)
+- 왜: 크롬은 마이크를 열면 블루투스 이어폰을 통화 모드(먹먹·작은 소리)로 바꾼다 → 앱이 핸드폰 마이크를 직접 연다(SoohoNative, tuner.js 의 soohoNativeMic). 웹 마이크(getUserMedia)는 앱이 거절한다.
+- 노란 「수호의 프로그램」(kr.sooho.app, sooho-github.apk) = 깃허브 버전, 주황 「수호 프로그램 (클로드)」(kr.sooho.claude, sooho-claude.apk) = Claude 아티팩트. 같이 설치된다.
+- 화면(프로그램)을 고치면 앱은 다시 설치할 필요 없다. android/ 를 고치면 깃허브 Actions 가 두 APK + version.json 을 릴리스 android-app 에 올리고, 앱이 켤 때 새 판을 묻고 설치한다.
+- 서명 열쇠는 Secrets(SOOHO_KEYSTORE·SOOHO_KS_PASS)에만. 저장소에 넣지 말 것. 열쇠가 바뀌면 덮어 설치가 안 된다. 이 작업 환경에서는 Secrets API 가 막혀 있다(수호가 웹에서 넣음).
+- 뷰어는 UA 의 「 SoohoApp/」를 보고 앱으로 안다(appMode: 브라우저 전체화면 요청·안내 없음). 가로일 때 상태 줄 숨김은 앱이, 클로드 앱의 Claude 머리줄 가리기는 앱이 claude.ai 화면에 넣는 CSS 가 한다.
+
 ## 개발 이력
 - 2026-12-09 [Claude] 1번 뷰어 재생 부드럽게(재생 준비·만든 소리 저장·공유 서버 warp·재생 중 다른 일 쉬기·끊김 기록기·핸드폰 여유 칸·가볍게 그리기 옵션) + 녹음 마이크 닫기 + 캔버스 굵기 무한 되풀이 버그. 위 절 참고.
 - 2026-12-07 [Claude] 뷰어: 80마디부터 마디 위에 음원의 마디 빠르기(♩=…)를 파란 글씨로 표시(barBpmDraw, gpv.barBpmFrom) — 수호가 싱크 확인용으로 요청.

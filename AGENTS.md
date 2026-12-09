@@ -14,6 +14,7 @@
 - 브라우저 로컬 학습 데이터는 AI가 GitHub에서 자동으로 읽을 수 없다. 명시적인 내보내기 및 공유 절차를 구현해야 한다. API 키를 공개 코드에 넣지 않는다.
 
 ## 단일 원본 규칙 (2026-11-29 사용자 요구 — 반드시 지킬 것)
+- (2026-12-10 08:13 수호: 「그렇게 해, 새로고쳐 줘 하면 새로고쳐, 신호는 090」) 고친 것은 GitHub 에만 바로 올리고, claude.ai 아티팩트에는 수호가 「새로고쳐 줘」 또는 「090」 이라고 할 때만 모아서 올린다 — 아티팩트를 올릴 때마다 claude.ai(클로드 버전 앱 포함)가 열린 화면을 저절로 새 판으로 바꾸기 때문.
 - (2026-12-10 08:06 수호: 「앞으로 프로그램 만들 때도 이건 절대 안 돼」) 메뉴 창·화면 안에 진행·안내 글(…하는 중, 준비 중 %, 바뀌었어요 등)이 나타났다 사라지며 아래 단추 자리를 밀어내게 만들지 않는다 — 「키 위치가 바뀌면 혼란해」. 「…찾는 중」·「…하는 중」 같은 진행 안내(가운데 진행 창 포함)도 띄우지 않고 기능만 실행한다(08:07 「그냥 기능만 실행하면 돼」). 모든 프로그램 공통.
 - 모든 AI(Claude·ChatGPT)는 작업할 때마다 `ai-journal/YYYY-MM.md` 에 [Claude]/[ChatGPT] 이름을 붙여 요청·바꾼 것·확인·배운 것·남은 문제를 남긴다 (형식: ai-journal/README.md).
 - 프로그램마다 버전은 하나뿐이다. 올리는 순서(2026-11-29 수호 결정): 고친 것은 claude.ai 아티팩트에 먼저 올려 수호가 바로 쓰게 하고, GitHub main 은 그다음에 같은 파일로 맞춘다(늦어도 그 작업을 끝내기 전까지). 두 곳의 파일은 항상 같아야 하며, 다음 작업을 시작할 때 두 곳이 같은지부터 확인한다. 원본은 GitHub 저장소 main 의 `claude.html`(-1번), `viewer.html`(1번), `mp3tab.html`(2번), `ytcapture.html`(3번), `stems.html`(4번), `capture7.html`(7번, 캡처 엔진 `capture7-core.js`)과 공용 파일(`aihelp.js`, `tabgp.js`, `tabscan.js`, `score-v3.js`, `score-v4.js`, `learn.js`, `resume.js`, `ocr/`, 음원 분리 엔진 `stems.js`·`stems-core.js`·`stems-worker.js`·`stems-play.js`·`stems-ort/`, 실제 녹음 베이스 `bass-real/`, 1번 뷰어 홈 화면 앱 설정 `app.webmanifest`·`sw.js`·`app-icon-*.png`)뿐이다. 단, 분리 모델 조각(`stems-model/`)은 개인·연구용 라이선스라 아티팩트에만 두고 저장소에는 넣지 않는다(.gitignore).

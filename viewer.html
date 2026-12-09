@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 07:03">
+  <meta name="sooho-upgrade" content="2026-12-10 07:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4095,8 +4095,9 @@ const GPV_BOOST = (() => {
   }
   async function viewClick() {
     if (!ENS.on) { toast('먼저 🥁 합주를 켜 주세요', 3000); return; }
-    if (VIEW.lead) { VIEW.lead = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); toast('📡 함께 보기를 껐어요 (다른 기기는 지금 화면 그대로)', 3000); return; }
     const cur = viewCur();
+    if (VIEW.lead && cur && cur.id !== VIEW.sentSid) { VIEW.song = ''; VIEW.have = {}; viewSend('open'); viewUI(); toastOff('📡 「' + partOf(cur.title).base + '」 함께 보기 — 합주 채널 ' + ENS.ch + '의 기기들이 각자 내 파트로 열어요', 4000); return; }   // 이끄는 중 새 곡을 골랐으면: 누를 때 그 곡을 알림
+    if (VIEW.lead) { VIEW.lead = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); toast('📡 함께 보기를 껐어요 (다른 기기는 지금 화면 그대로)', 3000); return; }
     if (VIEW.follow) {
       const v = await viewAsk('📡 지금 다른 기기를 따라 보는 중이에요', [{ label: '📂 같은 악보 열기 (이 폴더의 파일 고르기)', value: 'part', main: true }].concat(cur ? [{ label: '📡 내가 이끌기 (이 곡을 다른 기기에 보내기)', value: 'lead' }] : []).concat([{ label: '따라가기 끄기', value: 'off' }]));
       if (v === 'off') { viewHave('bye'); VIEW.follow = ''; VIEW.song = ''; VIEW.have = {}; viewUI(); return; }
@@ -4117,7 +4118,9 @@ const GPV_BOOST = (() => {
     if (!VIEW.lead) return;
     if (!ENS.on) { VIEW.lead = ''; viewUI(); return; }
     const it = viewCur(); if (!it) return;
-    if (it.id !== VIEW.sentSid || performance.now() - VIEW.openAt > 20000) { viewSend('open'); return; }
+    /* 곡을 고를 때는 알리지 않고, 고른 뒤 📡 함께 보기를 눌러야 알림 (2026-12-10 07:10 수호: 「악보를 고를 때 신호를 전달하는 것이 아니라 악보를 내가 고르고 난 후 함께 보기를 누르면 신호를 준다」) */
+    if (it.id !== VIEW.sentSid) return;
+    if (performance.now() - VIEW.openAt > 20000) { viewSend('open'); return; }
     if (S.playing) return;
     if (viewBar() !== VIEW.sentBar && performance.now() - VIEW.t > 500) { VIEW.t = performance.now(); viewSend('pos'); }
   }, 400);

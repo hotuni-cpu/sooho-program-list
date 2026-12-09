@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 22:04">
+  <meta name="sooho-upgrade" content="2026-12-09 22:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19101,9 +19101,9 @@ const GPV_BOOST = (() => {
         if (REC.armed && REC.ff && REC.ff.kind === 'win') try { wrWarm(); } catch (e) { /* 무시 */ }   // 다음 녹음 준비
       }
       /* 녹음 단계 기록 (2026-12-09 수호: 노란 앱에서 「녹음」을 누르면 회색이 되고 빨간불이 안 켜짐) — 어디서 멈추는지 보려고 단계마다 적어
-         공유 서버 fix-<sha256('reclog|'+기기) 앞 24자>.json(app: 'sooho-reclog')에 올린다. 개발 AI 는 sooho-sound 로 읽는다 */
+         공유 서버 fix-<sha256('reclog') 앞 24자>.json(app: 'sooho-reclog', 마지막 기기 것만)에 올린다. 개발 AI 는 sooho-sound 로 읽는다 */
       const RLOG = { a: [], t: 0, add(step, x) { try { this.a.push([Math.round(performance.now()), step, x == null ? '' : String(x).slice(0, 200)]); if (this.a.length > 80) this.a.splice(0, this.a.length - 80); clearTimeout(this.t); this.t = setTimeout(() => this.up(), 1500); } catch (e) { /* 무시 */ } },
-        async up() { try { if (!SOUND_HOST) return; const dev = fixDevId(); if (!dev) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('reclog|' + dev))).slice(0, 24) + '.json';
+        async up() { try { if (!SOUND_HOST) return; const dev = fixDevId(); if (!dev) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('reclog'))).slice(0, 24) + '.json';   /* 기기마다가 아니라 하나의 이름 — 개발 AI 가 이름을 알아야 읽을 수 있다(서버 목록에 안 나옴) */
           await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-reclog', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log: this.a }) }); } catch (e) { /* 무시 */ } } };
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
       async function arm() {

@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 03:20">
+  <meta name="sooho-upgrade" content="2026-12-10 03:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9675,6 +9675,7 @@ const GPV_BOOST = (() => {
   }
   function countGo(barIndex) {
     if (!S.score || S.mode === 'doc') return;
+    if (S.recArming && S.recArming()) { S.recAfterArm = () => countGo(barIndex); return; }   // 녹음 준비중에 누른 카운트: 준비가 끝나는 대로 녹음과 함께 바로 시작 (한 번만 눌러도)
     try { if (S.recHook) S.recHook(); } catch (e) { /* 무시 */ }   // ⏺ 녹음 빨간불이면 카운트와 함께 녹음 시작
     if (!S.ciMode) ciSet(true);
     try { ciMuteAll(); } catch (e) { /* 무시 */ }   // 음원 베이스·악기 소리 끄고 시작
@@ -9698,7 +9699,8 @@ const GPV_BOOST = (() => {
     /* 카운트로 시작할 때 음원 베이스·악기를 끄면(ciMuteAll) 음원을 다시 섞는다 → 그 준비가 끝난 뒤에 세기 시작 (재생 중 바꿔 끼우기로 멈추지 않게, 2026-12-09) */
     /* 카운트는 한 번 누르면 바로 (2026-12-09 22:34 수호: 「카운트를 누르면 바로 동작이 안 되고 회색으로만 변해, 한 번 더 눌러야 작동돼」) —
        음원 베이스 끄기 등 준비는 1.5초까지만 기다리고 세기 시작(남은 준비는 재생 중 끊김 없이 바꿔 끼움) */
-    setTimeout(() => { if (prepGate(goCount, 1500)) return; goCount(); }, was ? 150 : 60);
+    /* 기다리지 않고 바로 세기 (2026-12-10 03:22 수호: 「녹음 준비중에 카운트 누르면 회색이 돼, 그다음 누르면 시작돼 — 바로 시작될 수 있게」) — 남은 준비는 세는 동안·재생 중에 바꿔 끼움 */
+    setTimeout(() => { const P = prepS(); if (P.want) { P.want = null; clearTimeout(P.timer); busy(''); } goCount(); }, was ? 150 : 60);
   }
   // 다시 시작: tick 이 있으면 그 자리, 없으면 지금 마디에서 back 마디 앞 처음. 카운트 재생·합주면 세고 시작
   function replayFrom(tick, back) {
@@ -19172,11 +19174,12 @@ const GPV_BOOST = (() => {
         async up() { try { if (!SOUND_HOST) return; const dev = fixDevId(); if (!dev) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('reclog'))).slice(0, 24) + '.json';   /* 기기마다가 아니라 하나의 이름 — 개발 AI 가 이름을 알아야 읽을 수 있다(서버 목록에 안 나옴) */
           await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-reclog', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log: this.a }) }); } catch (e) { /* 무시 */ } } };
       window.__soohoRecLog = (st, x) => RLOG.add(st, x);
+      S.recArming = () => !!REC.arming;
       async function arm() {
         RLOG.add('arm', JSON.stringify({ armed: REC.armed, on: REC.on, nat: !!window.SoohoNative, gum: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), mr: !!window.MediaRecorder }));
         if (!REC.armed && !REC.on) { REC.arming = true; try { rb.querySelector('.btn-text').textContent = '녹음 준비중'; } catch (e) { /* 무시 */ } }
         try { await arm0(); RLOG.add('arm-end', REC.armed); } catch (e) { RLOG.add('arm-err', (e && (e.name + ' ' + e.message)) || e); toast('녹음 준비를 하지 못했어요: ' + ((e && e.message) || e), 6000); }
-        finally { REC.arming = false; recUI(); }
+        finally { REC.arming = false; recUI(); const g = S.recAfterArm; S.recAfterArm = null; if (g) { RLOG.add('arm-count', ''); try { g(); } catch (e) { console.warn('준비 뒤 카운트', e); } } }
       }
       async function arm0() {
         if (REC.armed || REC.on) {

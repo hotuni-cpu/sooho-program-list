@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-09 22:07">
+  <meta name="sooho-upgrade" content="2026-12-09 22:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -19211,7 +19211,11 @@ const GPV_BOOST = (() => {
         RLOG.add('start');
         try {
           if (!REC.mic || !REC.mic.active) REC.mic = await micStream(); RLOG.add('start-mic', (REC.mic.getAudioTracks()[0] || {}).label);
-          const R = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); REC.ctx = R; try { await R.resume(); } catch (e) { /* 무시 */ }
+          /* 앱 마이크는 그 마이크 소리 판(AudioContext) 안에서 바로 녹음한다 (2026-12-09 22:28 수호: 「마이크에서 2초 주기로 퍽퍽 하는 소리」 —
+             기록을 보니 앱이 보낸 소리는 빈 곳·넘침이 없었다(조각 853개, 빔 0, 최고 50%). 소리 판 둘(마이크 판 → 녹음 판) 사이를 건너며 두 시계가 조금씩 어긋나
+             주기적으로 맞추는 자리에서 퍽 소리가 났다 → 같은 판에서 녹음) */
+          const nat = REC.mic && REC.mic._soohoCtx && REC.mic._soohoCtx.state !== 'closed' ? REC.mic : null;
+          const R = nat ? nat._soohoCtx : new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); REC.ctx = R; REC.ctxOwn = !nat; try { await R.resume(); } catch (e) { /* 무시 */ }
           /* 마이크만 녹음한다 (2026-12-09 04:31 수호: 「녹음할 때 마이크만 녹음해서 틀 때는 음원이랑 같이 틀자, 그래야 들을 때 볼륨을 조절할 수 있어」).
              들을 때 악보 재생(음원·악기)과 같이 튼다 — 스피커로 나간 시간 + 마이크로 들어온 시간(lat)만큼 녹음이 늦으므로 그만큼 앞당겨 맞춘다 */
           const out = R.createMediaStreamDestination();
@@ -19222,7 +19226,8 @@ const GPV_BOOST = (() => {
              넘치기 전에 부드럽게 누르는 압축(−10dB·4:1)과 끝 리미터(−1dB)를 둔다. 작아진 만큼은 들을 때(REC_GAIN) 키운다 */
           { const g = R.createGain(); g.gain.value = 1.4; const cp = R.createDynamicsCompressor(); cp.threshold.value = -10; cp.knee.value = 8; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.15;
             const lm = R.createDynamicsCompressor(); lm.threshold.value = -1; lm.knee.value = 0; lm.ratio.value = 20; lm.attack.value = 0.001; lm.release.value = 0.05;
-            R.createMediaStreamSource(REC.mic).connect(g); g.connect(cp); cp.connect(lm); lm.connect(out); }   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = [];
+            if (nat) { nat._soohoNode.connect(g); REC.parts = [() => { try { nat._soohoNode.disconnect(g); } catch (e) { /* 무시 */ } }]; } else R.createMediaStreamSource(REC.mic).connect(g);
+            g.connect(cp); cp.connect(lm); lm.connect(out); }   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = REC.parts && nat ? REC.parts : [];
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
           const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
           mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
@@ -19239,7 +19244,7 @@ const GPV_BOOST = (() => {
         if (!REC.on) return; REC.on = false; REC.paused = false; if (REC.tailing) { REC.tailing = false; try { const A = recSongAe(); if (A && !S.playing) A.ae.pause(); } catch (e) { /* 무시 */ } }
         try { if (REC.endDbg && window.AIHelp && AIHelp.docSet) AIHelp.docSet('recLog/stop', JSON.parse(JSON.stringify({ at: Date.now(), d: REC.endDbg }))); } catch (e) { /* 무시 */ } clearInterval(REC.watch); clearInterval(REC.tlT); recUI();
         if (REC.cp) { const cp = REC.cp; setTimeout(() => { cp.stdin.write('q\n').catch(() => {}); setTimeout(() => { if (REC.cp === cp) cp.kill().catch(() => {}); }, 4000); }, 600); return; }   // ffmpeg: q 로 끝내면 파일이 바르게 닫힌다
-        setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && ((recMobile() && !window.SoohoNative) || !REC.armed)) micOff(); try { const st = window.__soohoMicStats; if (st) RLOG.add('micstats', JSON.stringify(Object.assign({}, st, { lastT: undefined }))); } catch (e) { /* 무시 */ } setTimeout(() => { try { REC.ctx && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
+        setTimeout(() => { try { REC.mr && REC.mr.state !== 'inactive' && REC.mr.stop(); } catch (e) { /* 무시 */ } (REC.parts || []).forEach(f => f()); REC.parts = []; if (!REC.on && ((recMobile() && !window.SoohoNative) || !REC.armed)) micOff(); try { const st = window.__soohoMicStats; if (st) RLOG.add('micstats', JSON.stringify(Object.assign({}, st, { lastT: undefined }))); } catch (e) { /* 무시 */ } setTimeout(() => { try { REC.ctx && REC.ctxOwn !== false && REC.ctx.close(); } catch (e) { /* 무시 */ } REC.ctx = null; }, 300); }, 600);   // 끝 울림까지 조금 더
       }
       async function recSave(type) {
         const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
@@ -20002,5 +20007,5 @@ window.gpvOpts = {
 </script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=10"></script>
+<script src="tuner.js?v=11"></script>
 </body></html>

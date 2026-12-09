@@ -21,33 +21,57 @@ window.soohoNativeMic = function () {
       var parts = r.split('|'), rate = +parts[1] || 48000, name = parts[2] || '핸드폰 마이크 (앱)';
       var AC = window.AudioContext || window.webkitAudioContext, ctx;
       try { ctx = new AC({ sampleRate: rate }); } catch (e) { ctx = new AC(); }
-      /* 찌직거림 막기 (2026-12-09 21:56 수호: 「마이크는 아직도 찢어져」): 앱이 0.02초씩 보내는 소리가 화면이 바쁠 때(악보 재생 중) 늦게 와서
-         중간중간 비었다(빈 곳 = 찌직). 0.16초를 먼저 모아 두고 시작하고, 비면 다시 0.12초 모을 때까지 기다린다. 그만큼의 늦음은 녹음 시각표에 넣는다(latency) */
-      var PRE = 8, q = [], cur = null, qi = 0, ready = false;
-      window.__soohoMicStats = { chunks: 0, under: 0, drop: 0, peak: 0, clip: 0, maxGap: 0, lastT: 0, rate: rate, dev: name };   // 녹음 단계 기록(RLOG)에 남겨 찢어짐 원인을 본다
-      window.__soohoMicData = function (b64) {
-        var bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n);
-        var ST = window.__soohoMicStats; ST.chunks++; var nowT = performance.now(); if (ST.lastT && nowT - ST.lastT > ST.maxGap) ST.maxGap = Math.round(nowT - ST.lastT); ST.lastT = nowT;
+      /* 찌직·퍽 막기 (2026-12-09 21:56·22:28 수호: 「마이크는 아직도 찢어져」 「2초 주기로 퍽퍽」):
+         기록을 보니 앱이 보낸 소리 자체는 깨끗했다(빈 곳·넘침 없음). 소리를 내보내던 ScriptProcessor 는 화면 일꾼(메인 스레드)에서 돌아
+         악보를 그리느라 바쁜 순간마다 제때 못 돌아 퍽 소리가 났다 → 소리 일꾼(AudioWorklet, 오디오 스레드)이 0.16초를 모아 두고 내보낸다.
+         화면이 0.16초 넘게 멈춰도 소리는 끊기지 않는다. 오디오 일꾼을 못 쓰는 곳만 예전 ScriptProcessor */
+      window.__soohoMicStats = { chunks: 0, under: 0, drop: 0, peak: 0, clip: 0, maxGap: 0, lastT: 0, rate: rate, dev: name, wk: 0 };   // 녹음 단계 기록(RLOG)에 남겨 원인을 본다
+      var PRE = Math.round(rate * 0.16), LAT = 0.16;
+      var decode = function (b64) {
+        var bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n), ST = window.__soohoMicStats; ST.chunks++;
+        var nowT = performance.now(); if (ST.lastT && nowT - ST.lastT > ST.maxGap) ST.maxGap = Math.round(nowT - ST.lastT); ST.lastT = nowT;
         for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; var a = v < 0 ? -v : v; if (a > ST.peak) ST.peak = a; if (a >= 32000) ST.clip++; }
-        q.push(f); if (q.length > 60) { window.__soohoMicStats.drop += q.length - 12; q.splice(0, q.length - 12); }   // 너무 밀리면(화면이 바빴을 때) 앞을 버려 늦어지지 않게
-        if (!ready && q.length >= PRE) ready = true;
+        return f;
       };
-      var sp = ctx.createScriptProcessor(2048, 1, 1), dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
-      sp.onaudioprocess = function (e) {
-        var out = e.outputBuffer.getChannelData(0), o = 0;
-        if (!ready) { out.fill(0); return; }
-        while (o < out.length) {
-          if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; PRE = 6; window.__soohoMicStats.under++; return; } }
-          var k = Math.min(out.length - o, cur.length - qi); out.set(cur.subarray(qi, qi + k), o); o += k; qi += k;
-        }
+      var WK = "class SoohoMic extends AudioWorkletProcessor{constructor(o){super();var p=o.processorOptions||{};this.N=p.cap||96000;this.b=new Float32Array(this.N);this.r=0;this.w=0;this.n=0;this.pre=p.pre||7680;this.on=false;this.u=0;this.d=0;"
+        + "this.port.onmessage=e=>{var f=e.data;if(!f||!f.length)return;if(this.n+f.length>this.N){var k=this.n+f.length-this.N;this.r=(this.r+k)%this.N;this.n-=k;this.d+=k;}for(var i=0;i<f.length;i++){this.b[this.w]=f[i];this.w=(this.w+1)%this.N;}this.n+=f.length;if(!this.on&&this.n>=this.pre)this.on=true;};}"
+        + "process(i,o){var c=o[0][0];if(!c)return true;if(!this.on){c.fill(0);return true;}var L=c.length;if(this.n<L){c.fill(0);this.on=false;this.pre=Math.max(2400,Math.round(this.pre*0.75));this.u++;this.port.postMessage({u:this.u,d:this.d});return true;}"
+        + "for(var j=0;j<L;j++){c[j]=this.b[this.r];this.r=(this.r+1)%this.N;}this.n-=L;return true;}}registerProcessor('sooho-mic',SoohoMic);";
+      var dest = ctx.createMediaStreamDestination(), mute = ctx.createGain(); mute.gain.value = 0;
+      var finish = function (node, lat) {
+        node.connect(dest); node.connect(mute); mute.connect(ctx.destination);
+        var st = dest.stream, tr = st.getAudioTracks()[0], stop0 = tr.stop.bind(tr);
+        try { Object.defineProperty(tr, 'label', { value: name }); } catch (e) {}
+        st._soohoCtx = ctx; st._soohoNode = node;   // 녹음은 같은 소리 판에서 이 마디를 바로 이어 쓴다(판을 건너면 퍽 소리) — viewer recStart
+        try { var gs0 = tr.getSettings ? tr.getSettings.bind(tr) : function () { return {}; }; tr.getSettings = function () { var o = gs0() || {}; o.latency = lat; return o; }; } catch (e) {}
+        tr.stop = function () { try { N.micStop(); } catch (e) {} window.__soohoMicData = null; try { node.disconnect(); mute.disconnect(); ctx.close(); } catch (e) {} stop0(); };
+        try { ctx.resume(); } catch (e) {}
+        res(st);
       };
-      sp.connect(dest); sp.connect(mute); mute.connect(ctx.destination);
-      var st = dest.stream, tr = st.getAudioTracks()[0], stop0 = tr.stop.bind(tr);
-      try { Object.defineProperty(tr, 'label', { value: name }); } catch (e) {}
-      try { var gs0 = tr.getSettings ? tr.getSettings.bind(tr) : function () { return {}; }; tr.getSettings = function () { var o = gs0() || {}; o.latency = 0.16 + 2048 / rate; return o; }; } catch (e) {}
-      tr.stop = function () { try { N.micStop(); } catch (e) {} window.__soohoMicData = null; try { sp.disconnect(); mute.disconnect(); ctx.close(); } catch (e) {} stop0(); };
-      try { ctx.resume(); } catch (e) {}
-      res(st);
+      var useSP = function () {
+        var q = [], cur = null, qi = 0, ready = false, P = 8;
+        window.__soohoMicData = function (b64) { var f = decode(b64); q.push(f); if (q.length > 60) { window.__soohoMicStats.drop += q.length - 12; q.splice(0, q.length - 12); } if (!ready && q.length >= P) ready = true; };
+        var sp = ctx.createScriptProcessor(2048, 1, 1);
+        sp.onaudioprocess = function (e) {
+          var out = e.outputBuffer.getChannelData(0), o = 0;
+          if (!ready) { out.fill(0); return; }
+          while (o < out.length) {
+            if (!cur || qi >= cur.length) { cur = q.shift(); qi = 0; if (!cur) { out.fill(0, o); ready = false; P = 6; window.__soohoMicStats.under++; return; } }
+            var k = Math.min(out.length - o, cur.length - qi); out.set(cur.subarray(qi, qi + k), o); o += k; qi += k;
+          }
+        };
+        finish(sp, LAT + 2048 / rate);
+      };
+      if (ctx.audioWorklet && window.AudioWorkletNode && window.Blob && window.URL) {
+        var url = URL.createObjectURL(new Blob([WK], { type: 'application/javascript' }));
+        ctx.audioWorklet.addModule(url).then(function () {
+          var node = new AudioWorkletNode(ctx, 'sooho-mic', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { cap: rate * 2, pre: PRE } });
+          node.port.onmessage = function (e) { var d = e.data || {}; window.__soohoMicStats.under = d.u || 0; window.__soohoMicStats.drop = d.d || 0; };
+          window.__soohoMicStats.wk = 1;
+          window.__soohoMicData = function (b64) { var f = decode(b64); node.port.postMessage(f, [f.buffer]); };
+          finish(node, LAT + 128 / rate);
+        }).catch(function (e) { L('worklet-err', e && e.message); useSP(); });
+      } else useSP();
     };
     try { start(); } catch (e) { rej(e); }
   });

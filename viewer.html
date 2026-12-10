@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 08:31">
+  <meta name="sooho-upgrade" content="2026-12-10 09:05">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1216,6 +1216,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 함께 보기 (2026-12-08 수호: 「합주모드일 때 한 명이 공유 파일 중 곡을 고르고 함께 보기를 누르면 다 같이 같은 악보」) — 합주를 켜면 보임 -->
       <button class="btn score-only" id="btnView2" type="button" aria-pressed="false" hidden title="함께 보기: 공유 악보에서 연 곡을 합주 채널의 다른 기기들도 열어요. 각 기기는 같은 곡의 「내 파트」 파일(예: 인사(베이스))을 열고, 내가 멈춘 채 마디를 옮기면 따라 옮겨요">
         <span aria-hidden="true">📡</span><span class="btn-text">함께 보기</span>
+      </button>
+      <!-- 내 악기 (2026-12-10 09:05 수호: 「합주 버튼 그 줄에 제일 마지막에 네모 버튼 '내 악기'… 보컬, 드럼, 베이스, 건반, 통기타, 일렉기타 1, 일렉기타 2, 보컬 2」) — 누르면 고르는 창, 이 기기에 기억 -->
+      <button class="btn score-only" id="btnMyInst" type="button" aria-expanded="false" aria-controls="myInstPop" title="내 악기: 이 기기에서 연주하는 악기를 골라 두어요">
+        <span class="btn-text">내 악기</span>
       </button>
     </div>
   </header>
@@ -20731,4 +20735,19 @@ window.gpvOpts = {
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
 <script src="tuner.js?v=13"></script>
+<script>/* 내 악기 고르기 창 (2026-12-10 09:05 수호) — 고른 악기는 이 기기에 기억(gpv.myInst). 아직 고르기만(악보에 쓰는 것은 수호가 만들라고 할 때) */
+(function () {
+  var LIST = ['보컬', '드럼', '베이스', '건반', '통기타', '일렉기타 1', '일렉기타 2', '보컬 2'];
+  var b = document.getElementById('btnMyInst'); if (!b) return;
+  var pop = document.createElement('aside'); pop.className = 'drawer'; pop.id = 'myInstPop'; pop.hidden = true; pop.setAttribute('aria-label', '내 악기');
+  pop.innerHTML = '<div class="drawer-head"><h2>내 악기</h2><button type="button" class="btn" data-a="x">닫기</button></div><div class="drawer-body" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start"></div>';
+  document.body.appendChild(pop);
+  var body = pop.querySelector('.drawer-body');
+  var cur = function () { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
+  function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; if (n === c) { x.style.background = '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = '#1b7f45'; x.setAttribute('aria-pressed', 'true'); } body.appendChild(x); }); }
+  function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
+  b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); close(); } });
+})();
+</script>
 </body></html>

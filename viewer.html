@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 12:08">
+  <meta name="sooho-upgrade" content="2026-12-10 18:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2569,6 +2569,25 @@ const GPV_BOOST = (() => {
   }
   /* 로딩이 오래 걸릴 때 (2026-12-05 수호: 「로딩 화면이 오래 지속되네」): 4초가 넘으면 지난 시간을 함께 보여 주고, 20초가 넘으면 할 수 있는 일을 알려 준다 */
   const BUSY = { t0: 0, msg: '', timer: 0 };
+  /* 진행 게이지 (2026-12-10 17:57 수호: 「1번 프로그램 GP 전환이나 소리 연결 등등 할 때 악보 상단에 진행 상황 게이지 올려 줘」, 17:58 「둘 다 좋아」 = GP 전환·소리 연결·악기 나누기·음원 받기·악보대로 음원 만들기 + % 숫자, 18:08 「070」):
+     악보 칸 맨 위에 얇은 막대와 % 를 겹쳐 띄운다(단추·악보 자리를 밀지 않음, 누르는 것을 막지 않음). 글 안내는 없음. 얼마나 했는지 모르면 오가는 막대(% 없음) */
+  const GAUGE = { jobs: new Map(), el: null };
+  function gaugeEl() {
+    if (GAUGE.el) return GAUGE.el;
+    if (!document.getElementById('gpvGaugeCss')) { const st = document.createElement('style'); st.id = 'gpvGaugeCss'; st.textContent = '#gpvGauge{position:fixed;left:0;right:0;top:var(--menuBottom,0px);height:16px;z-index:60;pointer-events:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:rgba(255,255,255,.85)}#gpvGauge[hidden]{display:none}#gpvGauge .g-bar{flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative}#gpvGauge .g-in{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s}#gpvGauge.wait .g-in{width:30%!important;animation:gpvGaugeW 1.2s ease-in-out infinite alternate}@keyframes gpvGaugeW{from{left:0}to{left:70%}}#gpvGauge .g-pc{font:600 12px/1 system-ui,sans-serif;color:#334;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}'; document.head.appendChild(st); }
+    const g = document.createElement('div'); g.id = 'gpvGauge'; g.hidden = true; g.setAttribute('aria-hidden', 'true'); g.innerHTML = '<div class="g-bar"><div class="g-in"></div></div><span class="g-pc"></span>'; document.body.appendChild(g); GAUGE.el = g; return g;
+  }
+  function gaugeDraw() {
+    const g = gaugeEl(); if (!GAUGE.jobs.size) { g.hidden = true; return; }
+    const js = Array.from(GAUGE.jobs.values()), k = js.find(x => x != null && isFinite(x));
+    g.hidden = false; g.classList.toggle('wait', k == null);
+    g.querySelector('.g-in').style.width = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
+    g.querySelector('.g-pc').textContent = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%';
+  }
+  function gaugeSet(key, f) { GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
+  window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
+  function gaugeEnd(key) { if (GAUGE.jobs.delete(key)) gaugeDraw(); }
+  function gaugeFromText(key, t) { t = String(t || ''); if (!t) { gaugeEnd(key); return; } const m1 = /(\d+)\s*\/\s*(\d+)/.exec(t), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(t); gaugeSet(key, m2 ? +m2[1] / 100 : m1 && +m1[2] > 0 ? +m1[1] / +m1[2] : null); }
   function busy(msg) {
     if (msg) {
       /* 남은 시간 예상: 안내 글에 「3 / 8」·「3/8쪽」·「40%」처럼 얼마나 했는지가 있으면, 같은 일(숫자를 뺀 글이 같음)을 시작한 때부터 걸린 시간으로 남은 시간을 어림한다 */
@@ -2587,10 +2606,11 @@ const GPV_BOOST = (() => {
           let f = BUSY.f; const df = BUSY.f - BUSY.f0, el2 = (performance.now() - BUSY.s0) / 1000; if (df >= 0.03 && el2 >= 3) f = Math.min(0.99, BUSY.f + (performance.now() - BUSY.t0) / 1000 * (df / el2) * 0.9);
           I.style.width = Math.max(2, Math.round(f * 1000) / 10) + '%'; } catch (e) { /* 무시 */ } };
       try { document.body.classList.toggle('busy-top', !!document.querySelector('#lySyncDlg:not([hidden]), #auxPad:not([hidden])')); } catch (e) { /* 무시 */ }
+      try { gaugeSet('busy', BUSY.f); } catch (e) { /* 무시 */ }
       el.busyText.textContent = text(); bar(); el.busy.hidden = true;   /* 「…하는 중」 안내는 띄우지 않고 기능만 실행 (2026-12-10 08:07 수호: 「그냥 기능만 실행하면 돼, 뭐뭐 찾는 중 이런 것도 하지 마」) */
       if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; } el.busyText.textContent = BUSY.text ? BUSY.text() : BUSY.msg; if (BUSY.bar) BUSY.bar(); }, 1000);
       BUSY.text = text; BUSY.bar = bar;
-    } else { el.busy.hidden = true; BUSY.msg = ''; BUSY.stem = ''; }
+    } else { el.busy.hidden = true; BUSY.msg = ''; BUSY.stem = ''; try { gaugeEnd('busy'); } catch (e) { /* 무시 */ } }
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -2640,7 +2660,10 @@ const GPV_BOOST = (() => {
       ['svg', 'html5'].forEach(en => { const f = AT.Environment.getRenderEngineFactory(en); const c = f && f.createCanvas(); let pr = c && Object.getPrototypeOf(c);
         while (pr && !Object.prototype.hasOwnProperty.call(pr, 'fillText')) pr = Object.getPrototypeOf(pr);
         if (!pr || pr.__gpvBarNo) return; const t0 = pr.fillText; pr.__gpvBarNo = 1;
-        { let pb = pr; while (pb && !Object.prototype.hasOwnProperty.call(pb, 'beginRender')) pb = Object.getPrototypeOf(pb); if (pb && !pb.__gpvOcc) { const b0 = pb.beginRender; pb.__gpvOcc = 1; pb.beginRender = function () { this.__occ = []; this.__tabX = null; return b0.apply(this, arguments); }; } }   /* 그림 조각마다 음표 높이 기록을 새로 */
+        { let pb = pr; while (pb && !Object.prototype.hasOwnProperty.call(pb, 'beginRender')) pb = Object.getPrototypeOf(pb); if (pb && !pb.__gpvOcc) { const b0 = pb.beginRender; pb.__gpvOcc = 1; pb.beginRender = function () { this.__occ = []; this.__tabX = null; this.__chq = []; return b0.apply(this, arguments); }; } }   /* 그림 조각마다 음표 높이 기록을 새로 */
+        /* 겹치는 코드 이름은 겹치지 않을 만큼 글자를 작게 (2026-12-10 18:07 수호: 「코드가 이렇게 겹치면 코드 글자 크기를 자동으로 안 겹칠 만큼 줄여 줘」, 18:08 「070」):
+           코드 글자는 바로 그리지 않고 그림 조각(줄)이 끝날 때 모아서, 같은 높이에서 옆 코드와 겹치는 두 코드만 겹치지 않을 만큼 줄여 그린다(가장 작게는 원래의 50%). 안 겹치는 코드는 원래 크기 */
+        { let pe = pr; while (pe && !Object.prototype.hasOwnProperty.call(pe, 'endRender')) pe = Object.getPrototypeOf(pe); if (pe && !pe.__gpvChFit) { const e0 = pe.endRender; pe.__gpvChFit = 1; pe.endRender = function () { try { chFitFlush(this, t0); } catch (e) { console.warn('코드 글자 줄이기', e); } return e0.apply(this, arguments); }; } }
         pr.fillText = function (t, x, y) { if (this.__lyDy && typeof t === 'string' && (t.charAt(0) === '\u2060' || t.charAt(0) === '\u2061')) y += this.__lyDy;
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
@@ -2655,7 +2678,9 @@ const GPV_BOOST = (() => {
           } if (this.__tabX != null && /^\d+\s*$/.test(String(t)) && fn && String(fn.families || fn.family || fn).indexOf('GpvBarNo') >= 0) { x = this.__tabX; this.__tabX = null; }
           /* 뮤트 X 는 숫자와 같은 높이의 대문자로 (2026-12-02 수호: 「X 도 tab 숫자 크기에 따라 같이 커지고 작아진다」) — 소문자 x 는 숫자의 반 높이라 늘 작아 보였다.
              SVG·캔버스 공통(alphaTab 그리기 단계). 넓어진 만큼 왼쪽으로 옮겨 원래 가운데에 맞춘다 */
-          if (typeof t === 'string' && /^\(?x\)?$/.test(t) && fam.indexOf('GpvTab') >= 0) { const w1 = this.measureText ? (this.measureText(t).width || 0) : 0; t = t.replace('x', 'X'); const w2 = this.measureText ? (this.measureText(t).width || 0) : 0, al = this.textAlign; if (al === 1 || al === 'center') { /* 가운데 정렬은 그대로 */ } else if (al === 2 || al === 'right') x += (w2 - w1) / 2; else x -= (w2 - w1) / 2; } } catch (e) { /* 무시 */ } return t0.apply(this, [t, x, y].concat([].slice.call(arguments, 3))); };
+          if (typeof t === 'string' && /^\(?x\)?$/.test(t) && fam.indexOf('GpvTab') >= 0) { const w1 = this.measureText ? (this.measureText(t).width || 0) : 0; t = t.replace('x', 'X'); const w2 = this.measureText ? (this.measureText(t).width || 0) : 0, al = this.textAlign; if (al === 1 || al === 'center') { /* 가운데 정렬은 그대로 */ } else if (al === 2 || al === 'right') x += (w2 - w1) / 2; else x -= (w2 - w1) / 2; } } catch (e) { /* 무시 */ }
+          try { const fn2 = this.font, fam2 = String(fn2 && (fn2.families || fn2.family) || ''); if (fam2.indexOf('GpvChord') >= 0 && Array.isArray(this.__chq) && !this.__chFlush && typeof t === 'string') { this.__chq.push({ t, x, y, rest: [].slice.call(arguments, 3), font: fn2, align: this.textAlign, base: this.textBaseline, color: this.color }); return; } } catch (e) { /* 무시 */ }
+          return t0.apply(this, [t, x, y].concat([].slice.call(arguments, 3))); };
       });
     } catch (e) { console.warn('날개 크기', e); }
     try { settings.player.slide.simpleSlidePitchOffset = 16; settings.player.slide.simpleSlideDurationRatio = 0.7; } catch (e) { /* 무시 */ }
@@ -4738,6 +4763,22 @@ const GPV_BOOST = (() => {
   function paperColor() { if (PAPER_C) return PAPER_C; try { PAPER_C = getComputedStyle(document.querySelector('.app') || document.body).getPropertyValue('--paper').trim() || '#fff'; } catch (e) { PAPER_C = '#fff'; } setTimeout(() => { PAPER_C = null; }, 0); return PAPER_C; }
   /* 악보에 원본 줄바꿈(줄마다 마디 수)이 있으면 그 목록, 없으면 null */
   function layoutOf(score) { try { const t = score.tracks[0]; const L = (t.systemsLayout && t.systemsLayout.length ? t.systemsLayout : score.systemsLayout) || []; return L.length > 1 || (L.length === 1 && score.masterBars.length <= L[0]) ? L : null; } catch (e) { return null; } }
+  function chFitFlush(cv, t0) {
+    const q = cv.__chq; cv.__chq = []; if (!q || !q.length) return;
+    const sxw = chordWidth() || 1, MIN = 0.5;
+    q.forEach(o => { const f0 = cv.font; cv.font = o.font; let w = 0; try { w = (cv.measureText(o.t) || {}).width || 0; } catch (e) { w = 0; } cv.font = f0;
+      const fz = (o.font && o.font.size) || 13; if (!w) w = fz * o.t.length * 0.6; o.w = w * sxw; o.fz = fz; o.s = 1;
+      const al = o.align; o.c = al === 1 || al === 'center' ? o.x : al === 2 || al === 'right' || al === 'end' ? o.x - o.w / 2 : o.x + o.w / 2; });
+    const rows = []; q.slice().sort((a, b) => a.y - b.y).forEach(o => { const r = rows.find(r => Math.abs(r.y - o.y) < o.fz * 0.8); if (r) r.a.push(o); else rows.push({ y: o.y, a: [o] }); });
+    rows.forEach(r => { r.a.sort((a, b) => a.c - b.c); for (let i = 0; i + 1 < r.a.length; i++) { const A = r.a[i], B = r.a[i + 1], gap = Math.min(A.fz, B.fz) * 0.25, room = B.c - A.c - gap, need = (A.w + B.w) / 2;
+      if (need > room) { const k = Math.max(MIN, room / need); A.s = Math.min(A.s, k); B.s = Math.min(B.s, k); } } });
+    const F0 = cv.font, A0 = cv.textAlign, B0 = cv.textBaseline, C0 = cv.color; cv.__chFlush = true;
+    try { q.forEach(o => { let f = o.font; if (o.s < 0.999) { try { const css = f.toCssString ? f.toCssString(1) : String(f); f = AT.model.Font.fromJson(css.replace(/(\d+(?:\.\d+)?)px/, (m, v) => (parseFloat(v) * o.s).toFixed(2) + 'px')); } catch (e) { f = o.font; } }
+      cv.font = f; cv.textAlign = o.align; cv.textBaseline = o.base; if (o.color) cv.color = o.color;
+      let x = o.x; if (o.s < 0.999) { const al = o.align; if (al === 2 || al === 'right' || al === 'end') x = o.c + o.w * o.s / 2; else if (!(al === 1 || al === 'center')) x = o.c - o.w * o.s / 2; }
+      t0.apply(cv, [o.t, x, o.y].concat(o.rest)); }); }
+    finally { cv.__chFlush = false; cv.font = F0; cv.textAlign = A0; cv.textBaseline = B0; cv.color = C0; }
+  }
   function chordFontApply(settings) {
     /* 마디 번호 글꼴 앞에 "GpvBarNo" 표시 — 줄 첫 마디 번호를 TAB 글자와 같은 세로줄에 맞출 때 알아봄 (2026-12-01 수호: 「마디 숫자는 TAB 글자와 한 라인으로」) */
     try { settings.display.resources.elementFonts.set(AT.NotationElement.BarNumber, AT.model.Font.fromJson('11px "GpvBarNo", Arial, sans-serif')); } catch (e) { /* 무시 */ }
@@ -10061,9 +10102,10 @@ const GPV_BOOST = (() => {
      기다리는 중에 한 번 더 누르면 기다리지 않고 바로 재생. 90초가 지나도 안 끝나면 그냥 재생한다(멈춰 있지 않게).
      일: prepStart(이름, 글) … prepProg(이름, 0~1) … prepEnd(이름) — 이름이 같으면 하나로 센다 */
   function prepS() { return prepS.s || (prepS.s = { jobs: new Map(), want: null, timer: 0 }); }
-  function prepStart(name, label) { const P = prepS(), j = P.jobs.get(name); if (j) { j.label = label || j.label; j.t = performance.now(); } else P.jobs.set(name, { label: label || '', f: null, t: performance.now() }); try { JANK.mark('준비 시작 ' + name); } catch (e) { /* 무시 */ } prepShow(); }
-  function prepProg(name, f) { const j = prepS().jobs.get(name); if (j) { j.f = f; prepShow(); } }
+  function prepStart(name, label) { if (name === 'warp' || name === 'mix') { try { gaugeSet('prep:' + name, null); } catch (e) { /* 무시 */ } } const P = prepS(), j = P.jobs.get(name); if (j) { j.label = label || j.label; j.t = performance.now(); } else P.jobs.set(name, { label: label || '', f: null, t: performance.now() }); try { JANK.mark('준비 시작 ' + name); } catch (e) { /* 무시 */ } prepShow(); }
+  function prepProg(name, f) { const j = prepS().jobs.get(name); if (j) { j.f = f; prepShow(); } if (name === 'warp' || name === 'mix') gaugeSet('prep:' + name, f); }
   function prepEnd(name) {
+    try { gaugeEnd('prep:' + name); } catch (e) { /* 무시 */ }
     const P = prepS(); if (!P.jobs.delete(name)) return;
     try { JANK.mark('준비 끝 ' + name); } catch (e) { /* 무시 */ }
     prepShow();
@@ -14154,7 +14196,7 @@ const GPV_BOOST = (() => {
      싱크는 그대로 두고 소리만 바꿔 끼운다. 섞기 설정은 곡마다 기억되고 4번과 같이 쓴다. */
   const STEM = () => window.StemEngine;
   function stemClear() { clearTimeout(AUX.st); prepEnd('stem'); AUX.mixTok++; AUX.wc = null; AUX.mixMemo = null; AUX.stem = null; AUX.stemKey = ''; AUX.mix = null; AUX.mixBytes = null; AUX.note = ''; }
-  function stemNote(t) { AUX.note = t || ''; }   // 음원 창 안에 안내 글을 띄우지 않음(단추 자리가 밀림) (2026-12-10 08:06 수호: 「이런 알림 모두 다 하지 마, 키 위치가 바뀌면 혼란해」)
+  function stemNote(t) { AUX.note = t || ''; try { gaugeFromText('stem', t); } catch (e) { /* 무시 */ } }   // 음원 창 안에 안내 글을 띄우지 않음(단추 자리가 밀림) (2026-12-10 08:06 수호: 「이런 알림 모두 다 하지 마, 키 위치가 바뀌면 혼란해」)
   function stemForTrack() {
     try { const tr = S.score.tracks[S.trackIndex], st = tr.staves[0], pr = tr.playbackInfo.program;
       if (st.isPercussion) return 'drums';

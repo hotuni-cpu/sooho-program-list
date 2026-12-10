@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 09:05">
+  <meta name="sooho-upgrade" content="2026-12-10 12:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1220,6 +1220,14 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 내 악기 (2026-12-10 09:05 수호: 「합주 버튼 그 줄에 제일 마지막에 네모 버튼 '내 악기'… 보컬, 드럼, 베이스, 건반, 통기타, 일렉기타 1, 일렉기타 2, 보컬 2」) — 누르면 고르는 창, 이 기기에 기억 -->
       <button class="btn score-only" id="btnMyInst" type="button" aria-expanded="false" aria-controls="myInstPop" title="내 악기: 이 기기에서 연주하는 악기를 골라 두어요">
         <span class="btn-text">내 악기</span>
+      </button>
+      <!-- 연습 (2026-12-10 09:15~09:56 수호: 「내 악기 오른쪽에 네모 단추 '연습'」) — 빠르기 % 를 고르면 카운트하고 처음부터 녹음하며 연습, 끝나면 평가 -->
+      <button class="btn score-only" id="btnPrac" type="button" aria-expanded="false" aria-controls="pracPop" title="연습: 빠르기(50~100%)를 고르면 내 악기 소리를 끄고, 카운트하고 처음부터 녹음하며 연습해요. 끝나면 마디마다 점수와 조언">
+        <span class="btn-text">연습</span>
+      </button>
+      <!-- 조옮김 (2026-12-10 09:57 수호: 「단추는 연습 오른쪽에」) — 조옮김(악보·소리) · 카포(타브만) · 옥타버(실제 소리만) -->
+      <button class="btn score-only" id="btnTrn" type="button" aria-expanded="false" aria-controls="trnPop" title="조옮김: 악보 전체를 반음씩 올리고 내려요 · 카포(타브 숫자만) · 옥타버(실제 소리만)">
+        <span class="btn-text">조옮김</span>
       </button>
     </div>
   </header>
@@ -2637,6 +2645,8 @@ const GPV_BOOST = (() => {
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && chordMode() === 'solfa') { t = chordView(t); arguments[0] = t; }   /* 코드: 계이름대로 (12-07) */
+          if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && CH_RE.test(t.trim())) { const sh = chordMode() === 'solfa' ? (TRN.susp ? 0 : TRN.semi) : trnChordShift(); if (sh) { t = trnSpell(chordShift(t, sh)); arguments[0] = t; } }   /* 🎼 조옮김·카포: 코드 이름도 (2카포면 D → C, 2026-12-10 10:12) */
+          if (typeof t === 'string' && t && S.score && t === S.score.title && (this.textAlign === 1 || this.textAlign === 'center')) { const ct = trnCapoTitle(); if (ct) { try { const f0 = this.font, a0 = this.textAlign; this.font = AT.model.Font.fromJson(Math.max(9, (f0.size || 20) * 0.45).toFixed(1) + 'px ' + (f0.families && f0.families.length ? f0.families.map(q => /\s/.test(q) ? '"' + q + '"' : q).join(', ') : 'sans-serif')); this.textAlign = 2; t0.call(this, ct, x * 2 - 2, y); this.font = f0; this.textAlign = a0; } catch (e) { /* 무시 */ } } }   /* 카포 숫자는 제목 줄 오른쪽 끝에 작게 (10:14) */
           if (fam.indexOf('GpvChord') >= 0 && this.__occ && this.__occ.length && tabStemDir() === 'up') {
             const fz = (fn && fn.size) || 13, w = (this.measureText ? (this.measureText(String(t)).width || 0) : 0) || fz * String(t).length * 0.6, al = this.textAlign;
             const x0 = al === 1 || al === 'center' ? x - w / 2 : al === 2 || al === 'right' ? x - w : x, x1 = x0 + w;
@@ -4550,6 +4560,7 @@ const GPV_BOOST = (() => {
     /* X(뮤트·고스트) 음의 오선 자리 (2026-12-01 수호: 「오선지 맨 아랫줄과 2번째 줄로, 음이 없으니까 타브 아랫줄과 비슷하게」):
        맨 아랫줄(가장 굵은 줄) X 는 오선 맨 아랫줄, 다음 줄은 둘째 줄 … 처럼 타브 줄 순서대로 오선 줄 위에 놓는다. 자세한 것은 gpvDeadSpot. */
     try { score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { if (n.isDead) window.gpvDeadSpot(n); })))))); } catch (e) { /* 무시 */ }
+    try { trnOnLoad(score, fileName); } catch (e) { console.warn('조옮김', e); }   // 🎼 기억해 둔 조옮김·카포 (2026-12-10)
     applySolfa(score);
     { const dWas = NE.dirty; NE.quiet = true; try { if (NE.lyPend) { const pd = NE.lyPend; NE.lyPend = null; S.score = score; const keepTi = S.trackIndex; S.trackIndex = pd.tr < score.tracks.length ? pd.tr : S.trackIndex; let n = 0; pd.l.split(';').forEach(it => { const m = /^(\d+):([NLCR]):(?:(-?\d+):)?(.*)$/.exec(it); if (m && lySet(+m[1], m[2], decodeURIComponent(m[4]), +m[3] || 0)) n++; }); S.trackIndex = keepTi; clearTimeout(NE.timer); NE.timer = null; NE.pending = false; NE.dirty = false; if (n) applySolfa(score); } } catch (e) { console.warn('저장한 가사', e); } NE.quiet = false; if (dWas) NE.dirty = true; }   // 저장 안 한 채 이어서 연 경우 「저장 안 됨」을 지키기
     try { if (lyAuto(score)) applySolfa(score); } catch (e) { /* 무시 */ }
@@ -10279,8 +10290,8 @@ const GPV_BOOST = (() => {
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
     /* 2026-12-06 수호: 「(수정 모드일 때) 이 부분은 수정 완료로 바꿔」 → 켜지면 「수정 완료」, 꺼지면 「수정」. 글자 길이가 바뀌어도 위쪽 줄이 밀리지 않게 자리는 늘 「수정 완료」 폭만큼 잡아 둔다 */
     if (t) { t.textContent = NE.on ? '수정 완료' : '수정'; t.style.display = 'inline-block'; t.style.minWidth = '4.4em'; t.style.textAlign = 'center'; }
-    if (!NE.on) { if (NE.pending) neRender(); neSelect(null); lyClose(); try { neSave('exit', true); } catch (e) { /* 무시 */ } try { neHistClose(); } catch (e) { /* 무시 */ } }   // 수정이 끝나면 저절로 저장 (2026-12-02 수호: 「수정 끝나면 자동 저장」)
-    else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } /* 안내 자막은 띄우지 않는다 (2026-12-02 수호: 「수정 모드 안내 자막 열지 마」) */ }
+    if (!NE.on) { if (NE.pending) neRender(); neSelect(null); lyClose(); try { neSave('exit', true); } catch (e) { /* 무시 */ } try { neHistClose(); } catch (e) { /* 무시 */ } if (neWas) try { trnSuspend(false); } catch (e) { console.warn('조옮김 다시', e); } }   // 수정이 끝나면 저절로 저장 (2026-12-02 수호: 「수정 끝나면 자동 저장」) · 🎼 조옮김·카포 다시 적용
+    else { try { if (S.playing) togglePlay(); } catch (e) { /* 무시 */ } if (!neWas) try { trnSuspend(true); } catch (e) { console.warn('조옮김 잠시 풀기', e); }   /* 🎼 수정은 처음 모습에서 (고친 것이 저장·다시 열기와 맞게) */ /* 안내 자막은 띄우지 않는다 (2026-12-02 수호: 「수정 모드 안내 자막 열지 마」) */ }
     try { neBadDraw(); } catch (e) { /* 무시 */ }
   }
   function nePath(n) { const bt = n.beat, v = bt.voice, bar = v.bar, st = bar.staff; return [st.track.index, st.index, bar.index, v.index, bt.index, n.string].join('.'); }
@@ -11133,6 +11144,7 @@ const GPV_BOOST = (() => {
     big.forEach((v, bi) => { const n = document.createElement('b'); n.textContent = String(rank.get(bi)); v.i.appendChild(n); });   // 번호는 그 마디의 가장 큰(보이는) 상자에
   }
   function neAfterLayout() {
+    try { pracDraw(); } catch (e) { /* 무시 */ }   // 🎯 연습: 지나간 마디 색
     const k = NE.keep; NE.keep = null;
     if (k && S.mode !== 'doc') { try { const userMoved = (S.userWheelT || 0) > k.t && S.userTop != null; if (S.pages && S.pages.length) showPage(clamp(k.page, 0, S.pages.length - 1), true); el.stage.scrollTop = userMoved ? S.userTop : k.top; } catch (e) { /* 무시 */ } }   // 다시 그리는 사이 손으로 스크롤했으면 그 자리를 지킨다 (2026-12-02 수호: 「수정 모드에서 마우스 스크롤하면 안 내려갈 때가 있어」)
     if (NE.wantOn && S.mode !== 'doc') { NE.wantOn = false; neMode(true); }
@@ -15072,16 +15084,258 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('카운트: 악기 끄기', e); }
     try {
       if (!AUX.name || !AUX.bytes) return;
-      if (AUX.stem && AUX.mix) { rmApply('bass', true); bassMuteSync(); return; }
-      if (AUX.sep) { AUX.rmPending = 'bass'; return; }
+      /* 🎯 연습 중이면 베이스 대신 「내 악기」 소리를 끈다 (2026-12-10 12시 작업 — 수호: 「내 악기에서 고른 악기 소리를 음원에서 끄고」) */
+      const tgt = S.pracStem || 'bass', off = () => { if (S.pracStem) pracStemOff(tgt); else { rmApply('bass', true); bassMuteSync(); } };
+      if (AUX.stem && AUX.mix) { off(); return; }
+      if (AUX.sep) { if (!S.pracStem) AUX.rmPending = 'bass'; return; }
       const E = STEM(); if (!E) return;
       const name = AUX.name; let meta = null;
       try { meta = await E.find({ key: AUX.stemKey || '', name, size: AUX.bytes.length }); } catch (e) { meta = null; }
       if (AUX.name !== name) return;
-      if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); rmApply('bass', true); bassMuteSync(); return; }
-      AUX.rmPending = 'bass'; stemRun({ quiet: true });
+      if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); off(); return; }
+      if (!S.pracStem) { AUX.rmPending = 'bass'; stemRun({ quiet: true }); }   /* 연습 중에는 무거운 나누기를 새로 시작하지 않는다(재생이 멈칫하지 않게) */
     } catch (e) { console.warn('카운트: 음원 베이스 끄기', e); }
   }
+  /* ---------- 🎯 연습 (2026-12-10 09:15~09:56 수호와 정함, 12시 작업으로 만듦) ----------
+     「연습」 단추 → 50·60·70·80·90·100% 를 세로로. 고르면 그 빠르기로 카운트하고 곡 처음부터, 저절로 녹음(지금의 녹음 기능), 곡 전체를 한 번 치고 멈춘다.
+     연습하는 동안 「내 악기」 소리를 음원(악기별로 나눈 소리)에서 끄고 악보의 악기 소리(지금 트랙)도 끈다. 합주처럼 전체화면으로.
+     실시간: 마이크 소리에서 음 시작을 찾아(aubio 방식 — 스펙트럼이 갑자기 커지는 순간) 악보의 음 시작과 견줘 박마다 아주 정확·좋음·밀림·놓침,
+     커서가 지나간 마디를 점수 색으로 오선 안에 칠하고(0 빨강 → 50 주황 → 70 노랑 → 100 초록), 박자가 늦거나 빠르면 악보 맨 아래에 영화 자막처럼.
+     끝난 뒤: 녹음 파일로 다시 재고(박자·버릇·빠르기 흔들림·세기 고르기), 틀린 음은 Basic Pitch(이미 있는 mp3-model)로, Claude 버전이면 Claude 조언.
+     결과는 알림 창으로 — 전체화면 중에는 들고 있다가 전체화면을 닫으면 보여 준다. 「다시 도전」 = 같은 빠르기로 다시, 색은 지금까지 가장 좋은 점수로 */
+  const PRAC_PCTS = [50, 60, 70, 80, 90, 100];
+  const PRAC_STEM = { '보컬': 'vocals', '보컬 2': 'vocals', '드럼': 'drums', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar' };
+  const PRAC = { on: false, pct: 0, ring: [], onsets: [], exp: [], fin: 0, bars: new Map(), tap: null, rec: null, msg: '', stemUndo: '', trkMuted: null, wasArmed: false, seen: false, endT: 0, subT: 0, show: 0 };
+  const pracMyInst = () => { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
+  function pracKey() { try { const k = (S.fileName || '') + '|' + S.trackIndex; let h = 5381; for (let i = 0; i < k.length; i++) h = ((h * 33) ^ k.charCodeAt(i)) >>> 0; return 'gpv.prac.' + h.toString(36); } catch (e) { return ''; } }
+  function pracDb() { const k = pracKey(); let d = null; try { d = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { d = null; } if (!d || typeof d !== 'object') d = {}; if (!d.rows) d.rows = {}; if (!d.best) d.best = {}; return d; }
+  function pracDbSave(d) { try { localStorage.setItem(pracKey(), JSON.stringify(d)); } catch (e) { /* 무시 */ } }
+  /* 점수 → 끊김 없는 색: 빨강 → 다홍 → 주황 → 노랑 → 연두 → 초록 (09:49·09:50 수호) */
+  function pracHue(sc) { const P = [[0, 0], [30, 14], [50, 32], [70, 54], [85, 88], [100, 125]]; sc = clamp(sc, 0, 100); for (let i = 1; i < P.length; i++) if (sc <= P[i][0]) { const a = P[i - 1], b = P[i]; return a[1] + (b[1] - a[1]) * (sc - a[0]) / (b[0] - a[0]); } return 125; }
+  /* 내 악기 소리를 음원에서 끄기 — 🎸 음원제거 단추의 대상(gpv.rmStem)은 건드리지 않는다 */
+  function pracStemOff(t) {
+    const E = STEM(); if (!E || !AUX.stem || !AUX.mix) return;
+    let off = false; try { off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { off = !!(AUX.mix.m && AUX.mix.m[t]); }
+    if (off) return; if (!AUX.mix.m) AUX.mix.m = {}; AUX.mix.m[t] = true; PRAC.stemUndo = t;
+    try { E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); } catch (e) { console.warn('연습: 내 악기 끄기', e); }
+  }
+  function pracRestore() {
+    try { const t = PRAC.stemUndo; PRAC.stemUndo = ''; const E = STEM(); if (t && E && AUX.stem && AUX.mix) { AUX.mix.m[t] = false; E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); } } catch (e) { /* 무시 */ }
+    try { const st = S.tracks && S.tracks[PRAC.trk]; if (st && PRAC.trkMuted === false && st.mute) { st.mute = false; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); try { window.__gpvInstMuteSync && window.__gpvInstMuteSync(); renderMixerSoon(); } catch (e) { /* 무시 */ } } } catch (e) { /* 무시 */ }
+    PRAC.trkMuted = null; S.pracStem = '';
+  }
+  /* 악보의 음 시작(지금 트랙): 재생 차례(되풀이 포함)대로 [틱, 차례 번호, 마디 번호, 음 높이들] */
+  function pracExpect() {
+    const out = [], es = entries(), tr = S.score && S.score.tracks[S.trackIndex]; if (!tr) return out;
+    es.forEach((e, k) => { tr.staves.forEach(st => { const bar = st.bars[e.index]; if (!bar) return; bar.voices.forEach(v => v.beats.forEach(bt => {
+      if (bt.isRest || bt.isEmpty || !bt.notes || !bt.notes.length || bt.graceType) return;
+      const ns = bt.notes.filter(n => !n.isTieDestination && !n.isDead); if (!ns.length) return;
+      out.push({ tk: e.start + (bt.playbackStart || 0), k, bi: e.index, p: ns.map(n => { try { return n.realValue; } catch (x) { return -1; } }) }); })); }); });
+    out.sort((a, b) => a.tk - b.tk);
+    return out.filter((o, i) => !i || o.tk !== out[i - 1].tk || o.k !== out[i - 1].k);
+  }
+  /* 시각 ↔ 틱 (재생하는 동안 0.05초마다 적은 표) */
+  function pracTickAt(perf) { const R = PRAC.ring; if (!R.length) return null; let lo = 0, hi = R.length - 1; if (perf <= R[0][0]) return R[0][1]; if (perf >= R[hi][0]) return R[hi][1];
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m][0] <= perf) lo = m; else hi = m; } const a = R[lo], b = R[hi]; return a[1] + (b[1] - a[1]) * (perf - a[0]) / Math.max(1e-6, b[0] - a[0]); }
+  function pracPerfAt(tk) { const R = PRAC.ring; if (R.length < 2 || tk < R[0][1] || tk > R[R.length - 1][1]) return null; let lo = 0, hi = R.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R[m][1] <= tk) lo = m; else hi = m; } const a = R[lo], b = R[hi]; if (b[1] === a[1]) return a[0]; return a[0] + (b[0] - a[0]) * (tk - a[1]) / (b[1] - a[1]); }
+  /* 판정: |어긋남| ≤ 45ms 아주 정확(100) · ≤ 100 좋음(80) · ≤ 180 밀림(45) · 그 밖 놓침(0) */
+  const PRAC_GR = [[45, 100, 'great'], [100, 80, 'good'], [180, 45, 'off']];
+  function pracGrade(d) { if (d == null) return [0, 'miss']; const a = Math.abs(d); for (const g of PRAC_GR) if (a <= g[0]) return [g[1], g[2]]; return [0, 'miss']; }
+  /* 음 시작 찾기 (aubio 의 「specflux」 방식을 그대로 짠 것): 1024 칸 FFT, 0.5 겹침, 로그 크기의 늘어난 양을 더해
+     가운데값 + 위쪽 폭의 25% 를 넘는 봉우리 · 아주 작은 소리(−55dB 아래)는 빼고 · 0.07초 안에 두 번은 하나로 */
+  function pracDetector(sr, onOnset) {
+    const N = 1024, H = 512, win = new Float32Array(N), re = new Float32Array(N), im = new Float32Array(N), prev = new Float32Array(N / 2), buf = new Float32Array(N);
+    for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+    const rev = new Uint16Array(N); for (let i = 0, j = 0; i < N; i++) { rev[i] = j; let b = N >> 1; while (j & b) { j ^= b; b >>= 1; } j |= b; }
+    const fft = () => { for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let s = 2; s <= N; s <<= 1) { const h = s >> 1, a = -2 * Math.PI / s; for (let k = 0; k < N; k += s) for (let j = 0; j < h; j++) { const c = Math.cos(a * j), si = Math.sin(a * j), xr = re[k + j + h] * c - im[k + j + h] * si, xi = re[k + j + h] * si + im[k + j + h] * c; re[k + j + h] = re[k + j] - xr; im[k + j + h] = im[k + j] - xi; re[k + j] += xr; im[k + j] += xi; } } };
+    const hiBin = Math.min(N / 2, Math.round(8000 / (sr / N)));
+    let fill = 0, n = 0, pend = null, pk = 0; const hist = [], sfs = [], rms = [];
+    return { push(x, t0) {   // x: 소리 조각, t0: 첫 표본의 시각(초)
+      for (let i = 0; i < x.length; i++) { buf[fill++] = x[i]; if (fill < N) continue;
+        let e = 0; for (let k = 0; k < N; k++) { re[k] = buf[k] * win[k]; im[k] = 0; e += buf[k] * buf[k]; } fft();
+        let sf = 0; for (let k = 1; k < hiBin; k++) { const m = Math.log1p(10 * Math.hypot(re[k], im[k])), d = m - prev[k]; if (d > 0) sf += d; prev[k] = m; }
+        const db = 10 * Math.log10(e / N + 1e-12), tF = t0 + (i + 1 - N / 2) / sr; sfs.push(sf); rms.push(db); hist.push(sf); if (hist.length > 24) hist.shift();
+        if (sfs.length >= 3) { const a = sfs[sfs.length - 3], b = sfs[sfs.length - 2], c = sfs[sfs.length - 1], srt = hist.slice().sort((p, q) => p - q), med = srt[srt.length >> 1], mx = srt[srt.length - 1];
+          const thr = med + 0.25 * (mx - med) + 0.5, tB = tF - H / sr;
+          pk = Math.max(b, pk * 0.9985);   /* 요즘 큰 음 시작의 세기 — 그 12% 도 안 되는 작은 흔들림(줄 울림이 줄어드는 것 등)은 음 시작이 아님 */
+          if (b > thr && b > pk * 0.12 && b >= a && b > c && rms[rms.length - 2] > -55) { const cand = [tB, b, rms[rms.length - 2]];   /* 0.07초 안에 둘이면 더 센 것 하나만 (약한 것이 먼저 잡혀 진짜를 가리지 않게) */
+            if (pend && tB - pend[0] <= 0.07) { if (b > pend[1]) pend = cand; } else { if (pend) onOnset(pend[0], pend[1], pend[2]); pend = cand; } }
+          if (pend && tF - pend[0] > 0.09) { onOnset(pend[0], pend[1], pend[2]); pend = null; } }
+        if (sfs.length > 8) { sfs.shift(); rms.shift(); }
+        buf.copyWithin(0, H, N); fill = N - H; n++; } } };
+  }
+  /* 녹음 시작 때 마이크 소리를 받는다(recStart → __gpvPracTap). 앱 마이크·브라우저 마이크 모두. 윈도 녹음기(데스크톱 앱)는 여기로 안 옴 → 끝난 뒤 분석만 */
+  window.__gpvPracTap = (ctx, node, lat) => {
+    if (!PRAC.on) return; pracTapOff();
+    try { const sp = ctx.createScriptProcessor(1024, 1, 1), z = ctx.createGain(); z.gain.value = 0; const det = pracDetector(ctx.sampleRate, (t, s, db) => { const perf = t * 1000 - lat * 1000; PRAC.onsets.push({ perf, s, db, used: false }); });
+      sp.onaudioprocess = e => { if (!PRAC.on) return; const x = e.inputBuffer.getChannelData(0), now = performance.now(); det.push(x, (now - x.length / ctx.sampleRate * 1000) / 1000); };
+      node.connect(sp); sp.connect(z); z.connect(ctx.destination); PRAC.tap = () => { try { node.disconnect(sp); } catch (e) { /* 무시 */ } try { sp.disconnect(); z.disconnect(); } catch (e) { /* 무시 */ } };
+    } catch (e) { console.warn('연습: 마이크 듣기', e); }
+  };
+  function pracTapOff() { const f = PRAC.tap; PRAC.tap = null; if (f) f(); }
+  /* 마디 하나 판정: 그 마디의 음마다 가장 가까운 음 시작(±0.25초, 한 번씩만) */
+  function pracJudgeEntry(k) {
+    const ex = PRAC.exp.filter(o => o.k === k); if (!ex.length) return null;
+    let sum = 0, n = 0, bi = ex[0].bi; const ds = [];
+    ex.forEach(o => { const ep = pracPerfAt(o.tk); if (ep == null) return; let best = null;
+      PRAC.onsets.forEach(on => { if (on.used) return; const d = on.perf - ep; if (Math.abs(d) <= 250 && (!best || Math.abs(d) < Math.abs(best.d))) best = { on, d }; });
+      if (best) best.on.used = true; const [pt, g] = pracGrade(best ? best.d : null); sum += pt; n++; o.g = g; o.d = best ? best.d : null; o.s = best ? best.on.s : null; if (best) ds.push(best.d); });
+    if (!n) return null; return { bi, sc: Math.round(sum / n), ds };
+  }
+  function pracSub(t) {
+    let o = document.getElementById('pracSub');
+    if (!o) { o = document.createElement('div'); o.id = 'pracSub'; o.setAttribute('aria-live', 'polite'); o.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:95;pointer-events:none;background:rgba(0,0,0,.82);color:#fff;font:800 clamp(22px,5vmin,46px)/1.25 system-ui,sans-serif;padding:.25em .8em;border-radius:10px;display:none;white-space:nowrap'; document.body.appendChild(o); }
+    o.textContent = t; o.style.display = 'block'; clearTimeout(PRAC.subHide); PRAC.subHide = setTimeout(() => { o.style.display = 'none'; }, 1800);
+  }
+  function pracSet(bi, sc) { const db = pracDb(), m = db.best[PRAC.pct] || (db.best[PRAC.pct] = {}); if (!(m[bi] >= sc)) { m[bi] = sc; db.last = PRAC.pct; pracDbSave(db); } }
+  function pracDraw() {
+    let box = document.getElementById('pracOv'); const ovl = document.getElementById('ovl');
+    if (!S.score || S.mode === 'doc' || !S.systems || !ovl) { if (box) box.textContent = ''; return; }
+    const db = pracDb(), pct = PRAC.on ? PRAC.pct : db.last, m = (pct && db.best[pct]) || null;
+    if (!box) { box = document.createElement('div'); box.id = 'pracOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none'; }
+    if (box.parentNode !== ovl) ovl.appendChild(box);
+    box.textContent = ''; if (!m) return;
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { const sc = m[bb.index]; if (sc == null) return; const col = 'hsl(' + pracHue(sc).toFixed(0) + ' 85% 50% / 30%)';
+      (sy.staffs && sy.staffs.length ? sy.staffs : [{ y: 0, h: sy.h }]).forEach(sf => { const i = document.createElement('i'); i.style.cssText = 'position:absolute;mix-blend-mode:multiply;background:' + col + ';left:' + bb.x + 'px;top:' + (sy.y + sf.y) + 'px;width:' + bb.w + 'px;height:' + sf.h + 'px'; box.appendChild(i); }); }));
+  }
+  function pracTick() {
+    if (!PRAC.on) return;
+    const now = performance.now();
+    if (S.playing && !MET.counting) { PRAC.seen = true; let tk = null; try { tk = estTickNow(); } catch (e) { tk = null; } if (Number.isFinite(tk)) { const R = PRAC.ring; if (!R.length || tk >= R[R.length - 1][1]) R.push([now, tk]); } }
+    /* 커서가 지난 마디 판정(0.35초 늦게 — 늦게 친 음까지 들어오게) */
+    const es = entries(), tkAgo = pracTickAt(now - 350);
+    while (PRAC.seen && tkAgo != null && PRAC.fin < es.length && es[PRAC.fin].end <= tkAgo) {
+      const r = pracJudgeEntry(PRAC.fin); PRAC.fin++;
+      if (r) { PRAC.bars.set(r.bi, Math.max(PRAC.bars.get(r.bi) || 0, r.sc)); pracSet(r.bi, r.sc); pracDraw(); PRAC.ds = (PRAC.ds || []).concat(r.ds).slice(-8);
+        const D = PRAC.ds; if (D.length >= 4 && now - PRAC.subT > 4000) { const mean = D.reduce((a, b) => a + b, 0) / D.length; if (mean > 60) { pracSub('박자가 늦어요'); PRAC.subT = now; } else if (mean < -60) { pracSub('박자가 빨라요'); PRAC.subT = now; } } } }
+    /* 끝: 재생이 멈추고 녹음도 끝났으면 */
+    const R = window.__gpvRec, recOn = !!(R && R.state().on);
+    if (PRAC.seen && !recOn && !PRAC.wasArmed && R && R.state().armed) { try { R.setArmed(false); } catch (e) { /* 무시 */ } }   // 연습 때문에 켠 녹음 빨간불은 끈다
+    if (PRAC.seen && !S.playing && !MET.counting && !recOn) { if (!PRAC.endT) PRAC.endT = now; else if (now - PRAC.endT > 900) { pracEnd(); return; } } else PRAC.endT = 0;
+    if (!PRAC.seen && now - PRAC.t0 > 120000) { pracEnd(true); return; }   // 2분이 지나도 시작을 못 했으면 그만
+  }
+  function pracStart(pct, retry) {
+    if (!S.score || S.mode === 'doc' || PRAC.on) return;
+    const mi = pracMyInst();
+    if (!mi) { pracPopClose(); const b = document.getElementById('btnMyInst'); if (b) b.click(); return; }   // 내 악기를 아직 안 골랐으면 그 창을 연다 (09:33)
+    pracPopClose();
+    if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 합주처럼 전체화면 (누른 순간이라 브라우저 전체화면도 됨)
+    if (S.playing) { try { if (CLK.silent) silentStop(); else S.api.pause(); } catch (e) { /* 무시 */ } }
+    Object.assign(PRAC, { on: true, pct, retry: !!retry, t0: performance.now(), ring: [], onsets: [], fin: 0, bars: new Map(), rec: null, ds: [], seen: false, endT: 0, subT: 0, trk: S.trackIndex });
+    PRAC.exp = pracExpect();
+    { const db = pracDb(); if (!retry) db.best[pct] = {}; db.last = pct; pracDbSave(db); } pracDraw();
+    try { setTempo(scoreTempo() * pct / 100); } catch (e) { /* 무시 */ }
+    try { const st = S.tracks && S.tracks[S.trackIndex]; PRAC.trkMuted = st ? !!st.mute : null; } catch (e) { PRAC.trkMuted = null; }
+    S.pracStem = PRAC_STEM[mi] || '';
+    const R = window.__gpvRec; PRAC.wasArmed = !!(R && R.state().armed);
+    if (R && !PRAC.wasArmed) { try { R.arm(); } catch (e) { console.warn('연습: 녹음 준비', e); } }
+    try { countGo(null); } catch (e) { console.warn('연습: 카운트', e); }
+    clearInterval(PRAC.timer); PRAC.timer = setInterval(pracTick, 50);
+  }
+  window.__gpvPracRec = (blob, tl) => { if (PRAC.on || (PRAC.wait && performance.now() - PRAC.wait < 20000)) PRAC.rec = { blob, tl }; };
+  async function pracEnd(failed) {
+    clearInterval(PRAC.timer); pracTapOff();
+    const pct = PRAC.pct, exp = PRAC.exp, live = new Map(PRAC.bars); PRAC.on = false; PRAC.wait = performance.now();
+    pracRestore();
+    try { const sb = document.getElementById('pracSub'); if (sb) sb.style.display = 'none'; } catch (e) { /* 무시 */ }
+    /* 곡이 끝나면 전체화면을 끈다 — 가로 모드면 그대로 (09:37 수호) */
+    const land = (() => { try { return matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } })();
+    if (S.immersive && !land && S.leaveFullscreen) { try { S.leaveFullscreen(); } catch (e) { /* 무시 */ } }
+    if (failed) { pracDraw(); return; }
+    for (let i = 0; i < 100 && !PRAC.rec; i++) await new Promise(r => setTimeout(r, 100));   // 녹음 파일이 닫히길 기다림(10초까지)
+    let A = null; try { A = await pracAnalyze(exp, PRAC.rec, live); } catch (e) { console.warn('연습 분석', e); }
+    if (!A) A = pracSummary(exp, live, null);
+    const db = pracDb(); if (A.fill) A.fill.forEach((sc, bi) => { const m = db.best[pct] || (db.best[pct] = {}); if (m[bi] == null) m[bi] = sc; });
+    let advice = ''; try { advice = await pracAdvice(A, pct); } catch (e) { advice = ''; }
+    const short = (advice && advice.short) || A.short;
+    db.rows[pct] = { sc: A.score, ev: short, at: Date.now() }; db.last = pct; pracDbSave(db); pracDraw();
+    pracShow('🎯 연습 결과 (' + pct + '%) — ' + A.score + '점\n' + A.lines.join('\n') + (advice && advice.text ? '\n\n💬 ' + advice.text : '\n\n' + A.fixed));
+  }
+  /* 결과는 알림 창으로. 전체화면이면 들고 있다가 닫을 때 (09:36 수호: 「전체 화면을 닫으면 보이잖아」) */
+  function pracShow(msg) {
+    PRAC.msg = msg; clearInterval(PRAC.msgT);
+    const go = () => { if (S.immersive || fsElement()) return false; clearInterval(PRAC.msgT); const m = PRAC.msg; PRAC.msg = ''; if (!m) return true; try { if (window.SoohoChat) { window.SoohoChat.name = '기타프로 뷰어'; window.SoohoChat.say(m); } else toast(m); } catch (e) { /* 무시 */ } return true; };
+    if (!go()) PRAC.msgT = setInterval(go, 500);
+  }
+  /* 끝난 뒤 분석: 녹음 파일에서 음 시작을 다시 찾아(같은 방법) 「녹음 시각 → 악보 자리」 표로 맞춰 견준다 + Basic Pitch 로 틀린 음 */
+  async function pracAnalyze(exp, rec, live) {
+    if (!rec || !rec.blob || !rec.tl || !rec.tl.pts || !rec.tl.pts.length) return null;
+    const ab = await rec.blob.arrayBuffer(); const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!AC) return null;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(); let buf; try { buf = await ctx.decodeAudioData(ab); } finally { try { ctx.close(); } catch (e) { /* 무시 */ } }
+    const sr = buf.sampleRate, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L, mono = new Float32Array(L.length); for (let i = 0; i < L.length; i++) mono[i] = (L[i] + R[i]) / 2;
+    const ons = []; const det = pracDetector(sr, (t, s, db) => ons.push({ t, s, db, used: false })); for (let o = 0; o < mono.length; o += 4096) det.push(mono.subarray(o, Math.min(mono.length, o + 4096)), o / sr);
+    const P = rec.tl.pts.filter(q => q[1] != null), lat = rec.tl.lat || 0;   // [녹음 시각(초), 틱]
+    if (P.length < 2) return null;
+    const recAt = tk => { if (tk < P[0][1] || tk > P[P.length - 1][1]) return null; let lo = 0, hi = P.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (P[m][1] <= tk) lo = m; else hi = m; } const a = P[lo], b = P[hi]; return (b[1] === a[1] ? a[0] : a[0] + (b[0] - a[0]) * (tk - a[1]) / (b[1] - a[1])) + lat; };
+    exp = exp.map(o => Object.assign({}, o, { t: recAt(o.tk) })).filter(o => o.t != null);
+    exp.forEach(o => { let best = null; ons.forEach(on => { if (on.used) return; const d = (on.t - o.t) * 1000; if (Math.abs(d) <= 250 && (!best || Math.abs(d) < Math.abs(best.d))) best = { on, d }; }); if (best) best.on.used = true; o.d = best ? best.d : null; o.s = best ? best.on.db : null; });
+    /* 틀린 음: Basic Pitch (녹음이 6분 이하일 때만) */
+    let wrong = null;
+    if (mono.length / sr <= 360) try {
+      if (!window.Mp3Listen) await loadJs('mp3engine.js?v=4');
+      if (window.Mp3Listen) { const ev = await window.Mp3Listen.notes(mono, sr, {}); wrong = 0;
+        exp.forEach(o => { if (o.d == null) return; const near = ev.filter(e => Math.abs(e.start - (o.t + o.d / 1000)) <= 0.12); if (!near.length) return; const ok = near.some(e => o.p.some(p => p >= 0 && ((e.pitch - p) % 12 + 12) % 12 === 0)); if (!ok) { o.wrong = true; wrong++; } }); } } catch (e) { console.warn('연습: 틀린 음 찾기', e); wrong = null; }
+    return pracSummary(exp, live, wrong);
+  }
+  function pracSummary(exp, live, wrong) {
+    const per = new Map(), cnt = { great: 0, good: 0, off: 0, miss: 0 }, ds = [], ss = [], wb = new Map();
+    exp.forEach(o => { const [pt, g] = pracGrade(o.d); cnt[g]++; let r = per.get(o.bi); if (!r) per.set(o.bi, r = [0, 0]); r[0] += pt; r[1]++; if (o.d != null) ds.push(o.d); if (o.s != null) ss.push(o.s); if (o.wrong) wb.set(o.bi, (wb.get(o.bi) || 0) + 1); });
+    const fill = new Map(); per.forEach((r, bi) => { if (!live.has(bi)) fill.set(bi, Math.round(r[0] / r[1])); });
+    const scores = []; per.forEach((r, bi) => scores.push([bi, Math.round(r[0] / r[1])])); live.forEach((sc, bi) => { if (!per.has(bi)) scores.push([bi, sc]); });
+    const total = scores.length ? Math.round(scores.reduce((a, b) => a + b[1], 0) / scores.length) : 0;
+    const mean = ds.length ? ds.reduce((a, b) => a + b, 0) / ds.length : 0, sd = ds.length > 1 ? Math.sqrt(ds.reduce((a, b) => a + (b - mean) * (b - mean), 0) / ds.length) : 0;
+    let jit = 0; if (ds.length > 2) { const df = []; for (let i = 1; i < ds.length; i++) df.push(ds[i] - ds[i - 1]); jit = Math.sqrt(df.reduce((a, b) => a + b * b, 0) / df.length); }
+    const sMean = ss.length ? ss.reduce((a, b) => a + b, 0) / ss.length : 0, sSd = ss.length > 1 ? Math.sqrt(ss.reduce((a, b) => a + (b - sMean) * (b - sMean), 0) / ss.length) : 0;
+    /* 버릇: 늘 앞섬 · 늘 뒤처짐 · 들쭉날쭉 (09:40 수호) */
+    const habit = !ds.length ? '' : sd > 70 ? '들쭉날쭉' : mean > 35 ? '늘 뒤처짐' : mean < -35 ? '늘 앞섬' : '고름';
+    const worst = scores.slice().sort((a, b) => a[1] - b[1]).filter(x => x[1] < 60).slice(0, 4).map(x => x[0] + 1).sort((a, b) => a - b);
+    const lines = ['아주 정확 ' + cnt.great + ' · 좋음 ' + cnt.good + ' · 밀림 ' + cnt.off + ' · 놓침 ' + cnt.miss];
+    if (habit) lines.push('버릇: ' + (habit === '들쭉날쭉' ? '박자가 들쭉날쭉해요' : habit === '늘 뒤처짐' ? '조금씩 늦게 치는 편이에요' : habit === '늘 앞섬' ? '조금씩 빨리 치는 편이에요' : '박자가 고른 편이에요') + ' (평균 ' + (mean > 0 ? '+' : '') + Math.round(mean) + 'ms, 흩어짐 ' + Math.round(sd) + 'ms)');
+    if (ds.length > 2) lines.push('빠르기 흔들림: ' + (jit > 80 ? '빠르기가 자주 흔들려요' : jit > 45 ? '조금 흔들려요' : '고른 편이에요') + ' (' + Math.round(jit) + 'ms)');
+    if (ss.length > 3) lines.push('세기 고르기: ' + (sSd > 8 ? '소리 크기가 많이 달라요' : sSd > 5 ? '조금 달라요' : '고른 편이에요') + ' (' + sSd.toFixed(1) + 'dB)');
+    if (wrong != null) lines.push('틀린 음: ' + (wrong ? wrong + '개' + (wb.size ? ' (' + Array.from(wb.keys()).sort((a, b) => a - b).slice(0, 6).map(b => (b + 1) + '마디').join(', ') + ')' : '') : '없어요'));
+    if (worst.length) lines.push('더 연습할 마디: ' + worst.map(b => b + '마디').join(', '));
+    /* 정해진 문장 조언 (깃허브 버전 — Claude 를 못 부름) */
+    const tips = [];
+    if (habit === '늘 뒤처짐') tips.push('카운트 소리를 들으며 한 박 먼저 준비하고 치면 덜 늦어요.');
+    else if (habit === '늘 앞섬') tips.push('서두르지 말고 박자를 귀로 끝까지 듣고 쳐 보세요.');
+    else if (habit === '들쭉날쭉') tips.push('조금 더 느린 빠르기로 박자를 고르게 맞춘 뒤 올려 보세요.');
+    if (worst.length) tips.push(worst[0] + '마디부터 「다시 도전」으로 연습해 보세요.');
+    if (total >= 85) tips.push('잘했어요! 다음 빠르기로 올려 보세요.');
+    const fixed = (tips.join(' ') || '꾸준히 연습해 보세요.') + ((window.claude && window.claude.use) ? '' : ' (Claude 조언은 「클로드 버전으로 바꾸기」 단추로 클로드 버전에서 받을 수 있어요.)');
+    const short = habit === '늘 뒤처짐' ? '조금 늦어요' : habit === '늘 앞섬' ? '조금 빨라요' : habit === '들쭉날쭉' ? '박자가 들쭉날쭉' : total >= 85 ? '잘했어요' : '박자 고름';
+    return { score: total, lines, fixed, short: short + (wrong ? ' · 틀린 음 ' + wrong : ''), fill, habit, mean: Math.round(mean), sd: Math.round(sd), jit: Math.round(jit), cnt, worst, wrong };
+  }
+  /* Claude 조언 (클로드 버전: 주인이 열었을 때 안에서 Claude 를 부름). 아니면 null → 정해진 문장 */
+  async function pracAdvice(A, pct) {
+    if (!(window.AIHelp && AIHelp.askJson)) return null;
+    const q = '기타프로 악보 뷰어에서 사용자가 「' + pracMyInst() + '」로 곡 「' + (S.fileName || '') + '」을 빠르기 ' + pct + '% 로 연습했어요. 측정 결과: ' + JSON.stringify({ 점수: A.score, 판정: A.cnt, 버릇: A.habit, 평균어긋남ms: A.mean, 흩어짐ms: A.sd, 빠르기흔들림ms: A.jit, 틀린음: A.wrong, 어려운마디: A.worst }) +
+      '. 음악 선생님처럼 짧고 따뜻하게 한국어 쉬운 말로 조언해 주세요. JSON 으로만: {"short": "12자 안의 한 줄 평가", "text": "2~4문장 조언"}';
+    const a = await AIHelp.askJson(q); if (!a || typeof a !== 'object') return null;
+    return { short: String(a.short || '').slice(0, 24), text: String(a.text || '').slice(0, 600) };
+  }
+  /* 연습 메뉴 창: 50~100 세로, 줄마다 「50%」 · 「다시 도전」 · 점수 · 평가 (09:54~09:56 수호). 글이 길어도 단추 자리가 밀리지 않게 칸 폭 고정 */
+  function pracPopClose() { const p = document.getElementById('pracPop'); if (p) p.hidden = true; const b = document.getElementById('btnPrac'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function pracPopOpen() {
+    let p = document.getElementById('pracPop');
+    if (!p) { p = document.createElement('aside'); p.className = 'drawer'; p.id = 'pracPop'; p.hidden = true; p.setAttribute('aria-label', '연습');
+      p.innerHTML = '<div class="drawer-head"><h2>연습</h2><button type="button" class="btn" data-a="x">닫기</button></div><div class="drawer-body" style="display:grid;gap:8px;align-content:start"></div>';
+      document.body.appendChild(p);
+      p.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { pracPopClose(); return; } if (t.dataset.p) pracStart(+t.dataset.p, false); else if (t.dataset.r) pracStart(+t.dataset.r, true); });
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnPrac')) return; pracPopClose(); swallowTap(e); }, true); }
+    const body = p.querySelector('.drawer-body'), db = pracDb(); body.replaceChildren();
+    PRAC_PCTS.forEach(pc => { const r = db.rows[pc], row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:72px 96px 52px minmax(0,1fr);gap:8px;align-items:center;min-height:48px';
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'btn'; a.dataset.p = String(pc); a.textContent = pc + '%'; a.style.minHeight = '44px'; a.style.justifyContent = 'center'; if (db.last === pc) { a.style.background = '#1f9d55'; a.style.color = '#fff'; a.style.borderColor = '#1b7f45'; }
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.dataset.r = String(pc); b.textContent = '다시 도전'; b.style.minHeight = '44px'; b.style.justifyContent = 'center'; if (!r) b.style.visibility = 'hidden';
+      const s = document.createElement('b'); s.textContent = r ? r.sc + '점' : ''; s.style.cssText = 'text-align:right;font-variant-numeric:tabular-nums';
+      const v = document.createElement('span'); v.textContent = r ? (r.ev || '') : ''; v.title = v.textContent; v.style.cssText = 'font-size:13px;line-height:1.3;height:2.6em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all';
+      row.append(a, b, s, v); body.appendChild(row); });
+    p.hidden = false; document.getElementById('btnPrac').setAttribute('aria-expanded', 'true');
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnPrac'); if (!b) return; e.preventDefault(); const p = document.getElementById('pracPop'); if (p && !p.hidden) { pracPopClose(); return; } try { closePanels(); } catch (x) { /* 무시 */ } pracPopOpen(); });
+  window.__gpvPrac = { state: () => ({ on: PRAC.on, pct: PRAC.pct, exp: PRAC.exp.length, onsets: PRAC.onsets.length, fin: PRAC.fin, bars: Array.from(PRAC.bars.entries()), ring: PRAC.ring.length, msg: PRAC.msg }), db: () => pracDb(), start: pracStart, end: pracEnd, det: pracDetector, summary: pracSummary, draw: pracDraw, hue: pracHue, sub: pracSub, show: pracShow, push: o => PRAC.onsets.push(o), perfAt: tk => pracPerfAt(tk) };   // 시험용
   /* ---------- 가사 자동 맞추기 ----------
    * 가사(줄마다 시작 시각이 붙은 LRC, 또는 음원 분리기 「노래방」에서 싱크 찍은 가사)를 연결한 소리의 시각 → 악보 자리로 바꿔,
    * 그 줄 시간 안의 음표에 한 글자(한글)·한 낱말(영어)씩 차례로 붙인다. 시각이 없는 가사는 첫 음표부터 차례로.
@@ -15982,7 +16236,7 @@ const GPV_BOOST = (() => {
       api.changeTrackMute([t], st.mute);
       api.changeTrackSolo([t], st.solo);
       api.changeTrackVolume([t], st.volume * instGainOf(i));
-      if (!t.isPercussion) try { api.changeTrackTranspositionPitch([t], st.capo || 0); } catch (e) { /* 무시 */ }
+      if (!t.isPercussion) try { api.changeTrackTranspositionPitch([t], soundTp(i)); } catch (e) { /* 무시 */ }
     });
     tfxSync();
   }
@@ -16019,6 +16273,151 @@ const GPV_BOOST = (() => {
     try { (S.tracks || []).forEach((st, i) => { eqApplyInst(i, false); fxApplyInst(i, false); }); } catch (e) { /* 무시 */ }   // 악기별 EQ·FX 가 있으면 그것으로   // 악기별 EQ 가 있으면 그것으로 (곡에 남은 예전 EQ 보다 먼저)
     tfxSync();
   }
+  /* ---------- 🎼 조옮김 · 카포 · 옥타버 (2026-12-10 09:57~10:14 수호와 정함, 12시 작업으로 만듦) ----------
+     조옮김: 악보 전체(오선·타브·소리·조표·코드 이름)를 반음씩. 카포: 타브 숫자만(소리·오선 그대로), 코드 이름은 카포 기준 손 모양으로(2카포면 D → C),
+     마이너스 카포는 내림 튜닝(−1 반음 내림 E♭, −2 온음 내림 D …), ☑ 드롭 D(가장 낮은 줄만 한 음 내림) — 기타·베이스(타브가 있는 트랙)에만.
+     옥타버 (실제 소리만): 악보는 그대로, 들리는 소리만 반음씩 ±12.
+     악보 모델을 바꾸되 처음 모습(TRN.orig)을 기억해 두고 늘 「처음 모습 + 지금 값」으로 다시 계산한다 — 몇 번을 바꿔도 어긋나지 않게.
+     수정 모드를 켜면 처음 모습으로 돌려 두었다가(고친 것이 처음 모습에 들어가게) 끄면 다시 적용. 곡마다 이 기기에 기억(gpv.trn.<곡>) */
+  const TRN = { orig: null, sc: null, semi: 0, oct: 0, trk: {}, susp: false, key: '' };
+  const TRN_MAJ = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'], TRN_MIN = ['A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯', 'G♯', 'D♯', 'A♯'];
+  const TRN_PC = { 0: 0, 7: 1, 2: 2, 9: 3, 4: 4, 11: 5, 1: -5, 8: -4, 3: -3, 10: -2, 5: -1 };
+  const TRN_NM = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+  function trnKeyOf(score, fileName) { try { const k = (fileName || '') + '|' + score.tracks.map(t => t.name).join(','); let h = 5381; for (let i = 0; i < k.length; i++) h = ((h * 33) ^ k.charCodeAt(i)) >>> 0; return 'gpv.trn.' + h.toString(36); } catch (e) { return ''; } }
+  const trnIsStr = t => !!(t && !t.isPercussion && t.staves[0] && t.staves[0].tuning && t.staves[0].tuning.length > 0);
+  function trnKs(ks0, semi) { if (!semi) return ks0; const pc = (((ks0 * 7) % 12) + 12) % 12, np = (((pc + semi) % 12) + 12) % 12; return np === 6 ? (ks0 < 0 ? -6 : 6) : TRN_PC[np]; }
+  const trnTc = i => (TRN.trk[i] || {});
+  function trnCapture(score) {
+    const O = { tracks: [], ks: score.masterBars.map(m => +m.keySignature || 0), notes: new Map() };
+    score.tracks.forEach(t => O.tracks.push(t.staves.map(st => { st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => O.notes.set(n, { s: n.string, f: n.fret, o: n.octave, t: n.tone }))))); return { tun: (st.tuning || []).slice(), capo: st.capo || 0 }; })));
+    TRN.orig = O; TRN.sc = score;
+  }
+  /* 음 하나를 줄·프렛에 놓기: 원래 줄이 되면 그 줄, 안 되면 원래 프렛과 가장 가까운 줄(한 박 안에서 같은 줄은 한 번만). 어디에도 안 되면 한 옥타브 옮겨서 */
+  function trnPlace(P, tun, capo, o, used) {
+    const N = tun.length;
+    for (let shift = 0; shift < 4; shift++) { const PP = P + (shift === 0 ? 0 : shift === 1 ? 12 : shift === 2 ? -12 : 24); let best = null;
+      for (let s = 1; s <= N; s++) { if (used.has(s)) continue; const f = PP - tun[N - s] - capo; if (f < 0 || f > 24) continue; const c = (s === o.s ? 0 : 100) + Math.abs(f - o.f); if (!best || c < best.c) best = { s, f, c }; }
+      if (best) return best; }
+    return null;
+  }
+  function trnApply(score) {
+    const O = TRN.orig; if (!O || TRN.sc !== score) return;
+    const semi = TRN.susp ? 0 : TRN.semi;
+    score.masterBars.forEach((m, i) => { m.keySignature = trnKs(O.ks[i] || 0, semi); });
+    score.tracks.forEach((t, ti) => { if (t.isPercussion) return; const str = trnIsStr(t), c = TRN.susp ? {} : trnTc(ti), cap = str ? (+c.capo || 0) : 0, drop = str && !!c.drop;
+      t.staves.forEach((st, si) => { const OS = O.tracks[ti] && O.tracks[ti][si]; if (!OS) return;
+        let tun = OS.tun.slice();
+        if (str && tun.length) { if (cap < 0) tun = tun.map(v => v + cap); if (drop) { let lo = 0; tun.forEach((v, k) => { if (v < tun[lo]) lo = k; }); tun[lo] -= 2; }
+          try { st.stringTuning.tunings = tun; } catch (e) { /* 무시 */ } }
+        const capo = OS.capo + Math.max(0, cap); try { st.capo = capo; } catch (e) { /* 무시 */ }
+        const N = OS.tun.length;
+        st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => {
+          const used = new Set(), ns = (bt.notes || []).slice().sort((a, b2) => { const oa = O.notes.get(a), ob = O.notes.get(b2); return (oa ? oa.s : 0) - (ob ? ob.s : 0); });
+          ns.forEach(n => { const o = O.notes.get(n); if (!o) return;
+            if (o.s >= 0 && N) {
+              if (n.isDead) { n.string = o.s; n.fret = o.f; used.add(o.s); return; }   // X 는 소리가 없어 그 줄 그대로
+              const tie = n.isTieDestination && n.tieOrigin && n.tieOrigin.beat !== bt ? n.tieOrigin : null;
+              if (tie && !used.has(tie.string)) { n.string = tie.string; n.fret = tie.fret; used.add(n.string); return; }   // 이은 음은 앞 음과 같은 자리
+              const P = OS.capo + OS.tun[N - o.s] + o.f + semi, pl = trnPlace(P, tun, capo, o, used);
+              if (pl) { n.string = pl.s; n.fret = pl.f; used.add(pl.s); } else { n.string = o.s; n.fret = o.f; }
+            } else if (o.o >= 0 && o.t >= 0) { const val = o.o * 12 + o.t + semi; n.octave = Math.floor(val / 12); n.tone = ((val % 12) + 12) % 12; } });
+          try { bt.noteStringLookup.clear(); (bt.notes || []).forEach(n => { if (n.isStringed) bt.noteStringLookup.set(n.string, n); }); } catch (e) { /* 무시 */ }
+          try { let mn = null, mx = null, ms = null, xs = null; (bt.notes || []).forEach(n => { const rv = n.realValue; if (!mn || rv < mn.realValue) mn = n; if (!mx || rv > mx.realValue) mx = n; if (n.isStringed) { if (!ms || n.string < ms.string) ms = n; if (!xs || n.string > xs.string) xs = n; } });
+            if (bt.notes && bt.notes.length) { bt.minNote = mn; bt.maxNote = mx; bt.minStringNote = ms; bt.maxStringNote = xs; } } catch (e) { /* 무시 */ } })));
+      }); });
+  }
+  const trnActive = () => !!(TRN.semi || Object.keys(TRN.trk).some(k => TRN.trk[k] && (TRN.trk[k].capo || TRN.trk[k].drop)));
+  function trnSave() { if (!TRN.key) return; try { if (trnActive() || TRN.oct) localStorage.setItem(TRN.key, JSON.stringify({ semi: TRN.semi, oct: TRN.oct, trk: TRN.trk })); else localStorage.removeItem(TRN.key); } catch (e) { /* 무시 */ } }
+  /* 악보를 열 때(loadScore, 그리기 전): 처음 모습을 기억하고 기억해 둔 값을 적용 */
+  function trnOnLoad(score, fileName) {
+    TRN.key = trnKeyOf(score, fileName); TRN.semi = 0; TRN.oct = 0; TRN.trk = {}; TRN.susp = false;
+    try { const d = JSON.parse(localStorage.getItem(TRN.key) || 'null'); if (d) { TRN.semi = clamp(+d.semi || 0, -12, 12); TRN.oct = clamp(+d.oct || 0, -12, 12); if (d.trk && typeof d.trk === 'object') TRN.trk = d.trk; } } catch (e) { /* 무시 */ }
+    trnCapture(score); try { if (S.api) S.api.settings.notation.elements.set(AT.NotationElement.EffectCapo, false); } catch (e) { /* 무시 */ }   // alphaTab 의 「Capo. fret 2」 글은 안 그림 — 카포는 제목 줄 오른쪽에
+    if (trnActive()) trnApply(score);
+  }
+  /* 코드 이름 옮김: 조옮김만큼 올리고, 지금 보는 트랙의 카포만큼 내림(마이너스 카포 = 내림 튜닝이면 그만큼 올림) */
+  function trnChordShift() { if (!S.score || TRN.sc !== S.score || TRN.susp) return 0; const c = trnIsStr(S.score.tracks[S.trackIndex]) ? (+trnTc(S.trackIndex).capo || 0) : 0; return TRN.semi - c; }
+  /* 옮긴 코드 이름은 조표에 맞춰 ♯ 조면 샵(G#m), ♭ 조면 플랫(A♭)으로 */
+  const TRN_SH = { Db: 'C#', Eb: 'D#', Gb: 'F#', Ab: 'G#', Bb: 'A#' }, TRN_FL = { 'C#': 'Db', 'D#': 'Eb', 'F#': 'Gb', 'G#': 'Ab', 'A#': 'Bb' };
+  function trnSpell(nm) { try { const ks = +(S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0; if (!ks) return nm; return String(nm).replace(/(^|\/)([A-G][#b])/g, (m0, a, r) => a + ((ks > 0 ? TRN_SH : TRN_FL)[r] || r)); } catch (e) { return nm; } }
+  function trnCapoTitle() { if (!S.score || TRN.sc !== S.score || TRN.susp || !trnIsStr(S.score.tracks[S.trackIndex])) return ''; const c = +trnTc(S.trackIndex).capo || 0; return c > 0 ? '카포 ' + c : ''; }
+  function soundTp(i) { const st = S.tracks && S.tracks[i]; return clamp(((st && st.capo) || 0) + (TRN.oct || 0), -24, 24); }   // 실제 소리만: 예전 트랙별 「카포(실제 소리만)」 값 + 옥타버
+  function trnRefresh() {
+    if (!S.score || !S.api) return;
+    if (S.playing) { try { if (CLK.silent) silentStop(); else S.api.pause(); } catch (e) { /* 무시 */ } }
+    if (TRN.sc !== S.score) trnCapture(S.score);
+    trnApply(S.score); trnSave();
+    try { applySolfa(S.score); collectParenKeep(S.score); } catch (e) { /* 무시 */ }
+    try { S.api.settings.notation.elements.set(AT.NotationElement.EffectCapo, false); S.api.updateSettings(); } catch (e) { /* 무시 */ }
+    CHV.score = null;
+    NE.keep = { page: S.page, top: el.stage.scrollTop, t: performance.now() };
+    S.pendingSeek = { tick: S.lastTick || 0, play: false };
+    S.api.renderScore(S.score, [S.trackIndex]);
+    trnPopDraw();
+  }
+  function trnOct(d) { TRN.oct = clamp((TRN.oct || 0) + d, -12, 12); trnSave(); try { if (S.sound === 'mix') scheduleMix(250); else applyTrackStates(); } catch (e) { /* 무시 */ } trnPopDraw(); }
+  function trnSetCapo(i, v) { const c = Object.assign({}, trnTc(i)); c.capo = clamp(Math.round(v), -6, 12); if (!c.capo) delete c.capo; if (c.capo || c.drop) TRN.trk[i] = c; else delete TRN.trk[i]; trnRefresh(); }
+  function trnSetDrop(i, on) { const c = Object.assign({}, trnTc(i)); if (on) c.drop = true; else delete c.drop; if (c.capo || c.drop) TRN.trk[i] = c; else delete TRN.trk[i]; trnRefresh(); }
+  /* 수정 모드: 켜면 처음 모습으로, 끄면 다시 (고친 음이 처음 모습에 들어가게) */
+  function trnSuspend(on) {
+    if (!S.score) return;
+    if (on) { if (!trnActive() || TRN.susp) return; TRN.susp = true; trnApply(S.score); try { applySolfa(S.score); } catch (e) { /* 무시 */ } S.api.renderScore(S.score, [S.trackIndex]); }
+    else { if (!TRN.susp) return; TRN.susp = false; trnCapture(S.score); trnRefresh(); }
+  }
+  function trnCapoLabel(c) { if (!c) return '카포 없음'; if (c > 0) return '카포 ' + c; const nm = ['', '반음 내림 (E♭ 튜닝)', '온음 내림 (D 튜닝)', '1음 반 내림 (C♯ 튜닝)', '2음 내림 (C 튜닝)', '2음 반 내림 (B 튜닝)', '3음 내림 (B♭ 튜닝)']; return nm[-c] || (c + ' 반음 내림'); }
+  /* 카포 추천: 지금 곡의 코드가 쉬운 손 모양(C·D·E·G·A·Am·Em·Dm 등 열린 코드)이 가장 많아지는 카포 자리(0~7) */
+  function trnCapoAdvice() {
+    const sc = S.score; if (!sc) return null; const names = [];
+    sc.tracks.forEach(tk => tk.staves.forEach(st => st.bars.forEach(bar => bar.voices.forEach(v => v.beats.forEach(bt => { let nm = bt.text || ''; if (bt.chordId) { try { const c = st.getChord(bt.chordId); if (c && c.name) nm = c.name; } catch (e) { /* 무시 */ } } nm = String(nm).trim(); if (nm && CH_RE.test(nm)) names.push(nm); })))));
+    if (!names.length) return null;
+    const EASY = /^(C|D|E|G|A|Am|Em|Dm|C7|D7|E7|G7|A7|B7|Am7|Em7|Dm7|Cmaj7|Fmaj7|Dsus4|Asus4|Esus4|Dsus2|Asus2)$/;
+    let best = null;
+    for (let c = 0; c <= 7; c++) { let n = 0; names.forEach(nm => { const sh = chordShift(nm, TRN.semi - c).split('/')[0]; if (EASY.test(sh)) n++; }); if (!best || n > best.n) best = { c, n }; }
+    return best ? { c: best.c, n: best.n, all: names.length } : null;
+  }
+  /* 조표 그림: 높은음자리표 + 샵·플랫 (alphaTab 의 악보 글꼴 Bravura) */
+  function trnKeySvg(ks) {
+    const s = 8, top = 14, sh = [0, 3, -1, 2, 5, 1, 4], fl = [4, 1, 5, 2, 6, 3, 7], n = Math.abs(ks), w = 40 + n * 10 + 8;
+    let h = '<svg width="' + w + '" height="62" viewBox="0 0 ' + w + ' 62" aria-hidden="true" style="flex:none">';
+    for (let i = 0; i < 5; i++) h += '<line x1="0" x2="' + w + '" y1="' + (top + i * s) + '" y2="' + (top + i * s) + '" stroke="currentColor" stroke-width="1"/>';
+    h += '<text x="3" y="' + (top + 3 * s) + '" font-family="alphaTab, Bravura" font-size="32" fill="currentColor"></text>';
+    for (let i = 0; i < n; i++) h += '<text x="' + (36 + i * 10) + '" y="' + (top + (ks > 0 ? sh[i] : fl[i]) * s / 2) + '" font-family="alphaTab, Bravura" font-size="32" fill="currentColor">' + (ks > 0 ? '' : '') + '</text>';
+    return h + '</svg>';
+  }
+  function trnPopClose() { const p = document.getElementById('trnPop'); if (p) p.hidden = true; const b = document.getElementById('btnTrn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  function trnPopDraw() {
+    const p = document.getElementById('trnPop'); if (!p || p.hidden || !S.score) return;
+    const body = p.querySelector('.drawer-body'), ks = +(S.score.masterBars[0] && S.score.masterBars[0].keySignature) || 0, ti = S.trackIndex, t = S.score.tracks[ti], str = trnIsStr(t), c = +trnTc(ti).capo || 0;
+    const row = (lab, val, a, extra) => '<div style="display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center"><button type="button" class="btn" data-a="' + a + '-" style="min-height:44px;justify-content:center">−</button><b style="text-align:center">' + val + '</b><button type="button" class="btn" data-a="' + a + '+" style="min-height:44px;justify-content:center">+</button></div>' + (extra || '');
+    let lowE = false; try { const tun = TRN.orig && TRN.orig.tracks[ti] && TRN.orig.tracks[ti][0] ? TRN.orig.tracks[ti][0].tun : t.staves[0].tuning; lowE = tun.length > 0 && ((Math.min.apply(null, tun) % 12) + 12) % 12 === 4; } catch (e) { lowE = false; }
+    const adv = str ? trnCapoAdvice() : null;
+    let h = '<section style="display:grid;gap:8px"><h3 style="margin:0;font-size:15px">조옮김 <small style="font-weight:400">(오선·타브·소리 다 바뀜)</small></h3>' + row('', (TRN.semi > 0 ? '+' : '') + TRN.semi + ' 반음', 'semi') +
+      '<div style="display:flex;align-items:center;gap:12px">' + trnKeySvg(ks) + '<b style="font-size:16px">' + TRN_MAJ[ks + 7] + '장조 / ' + TRN_MIN[ks + 7] + '단조</b></div></section>';
+    if (str) h += '<section style="display:grid;gap:8px"><h3 style="margin:0;font-size:15px">카포 <small style="font-weight:400">(타브 숫자만 — 오선·소리 그대로)</small></h3>' + row('', trnCapoLabel(c), 'capo') +
+      (lowE ? '<label style="display:flex;align-items:center;gap:8px;min-height:40px"><input type="checkbox" data-a="drop"' + (trnTc(ti).drop ? ' checked' : '') + ' style="width:22px;height:22px"> 드롭 D</label>' : '') +
+      (adv ? '<button type="button" class="btn" data-a="adv" data-c="' + adv.c + '" style="min-height:44px">카포 추천: ' + (adv.c ? adv.c + ' 카포' : '카포 없이') + ' (쉬운 코드 ' + adv.n + '/' + adv.all + ')</button>' : '') + '</section>';
+    h += '<section style="display:grid;gap:8px"><h3 style="margin:0;font-size:15px">옥타버 (실제 소리만)</h3>' + row('', (TRN.oct > 0 ? '+' : '') + TRN.oct + ' 반음', 'oct') + '</section>';
+    body.innerHTML = h;
+  }
+  function trnPopOpen() {
+    let p = document.getElementById('trnPop');
+    if (!p) { p = document.createElement('aside'); p.className = 'drawer'; p.id = 'trnPop'; p.hidden = true; p.setAttribute('aria-label', '조옮김');
+      p.innerHTML = '<div class="drawer-head"><h2>조옮김</h2><button type="button" class="btn" data-a="x">닫기</button></div><div class="drawer-body" style="display:grid;gap:18px;align-content:start"></div>';
+      document.body.appendChild(p);
+      p.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button'); if (!t || !S.score) return; const a = t.dataset.a, ti = S.trackIndex;
+        if (a === 'x') { trnPopClose(); return; }
+        if (NE.on && a !== 'oct+' && a !== 'oct-') { toast('수정 모드에서는 조옮김·카포를 바꿀 수 없어요. 수정 모드를 끈 뒤에 바꿔 주세요.'); return; }
+        if (a === 'semi+' || a === 'semi-') { TRN.semi = clamp(TRN.semi + (a === 'semi+' ? 1 : -1), -12, 12); trnRefresh(); }
+        else if (a === 'capo+' || a === 'capo-') trnSetCapo(ti, (+trnTc(ti).capo || 0) + (a === 'capo+' ? 1 : -1));
+        else if (a === 'adv') trnSetCapo(ti, +t.dataset.c || 0);
+        else if (a === 'oct+' || a === 'oct-') trnOct(a === 'oct+' ? 1 : -1); });
+      p.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.a === 'drop') { if (NE.on) { t.checked = !t.checked; toast('수정 모드에서는 조옮김·카포를 바꿀 수 없어요. 수정 모드를 끈 뒤에 바꿔 주세요.'); return; } trnSetDrop(S.trackIndex, t.checked); } });
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnTrn')) return; trnPopClose(); swallowTap(e); }, true); }
+    p.hidden = false; document.getElementById('btnTrn').setAttribute('aria-expanded', 'true'); trnPopDraw();
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnTrn'); if (!b) return; e.preventDefault(); const p = document.getElementById('trnPop'); if (p && !p.hidden) { trnPopClose(); return; } try { closePanels(); } catch (x) { /* 무시 */ } if (!S.score) return; trnPopOpen(); });
+  window.__gpvTrn = { state: () => ({ semi: TRN.semi, oct: TRN.oct, trk: JSON.parse(JSON.stringify(TRN.trk)), susp: TRN.susp }), semi: v => { TRN.semi = v; trnRefresh(); }, capo: (i, v) => trnSetCapo(i, v), drop: (i, on) => trnSetDrop(i, on), oct: d => trnOct(d), ks: trnKs, advice: () => trnCapoAdvice(), shift: () => trnChordShift(), title: () => trnCapoTitle(), tp: i => soundTp(i), snap: () => { const o = []; S.score.tracks.forEach(t => t.staves.forEach(st => { o.push('T' + st.tuning.join(',') + 'C' + st.capo); st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => o.push(n.string + ':' + n.fret + '=' + n.realValue)))));
+ })); return o.concat(S.score.masterBars.map(m => 'K' + m.keySignature)); }, susp: on => trnSuspend(on) };   // 시험용
 
   // 악기 소리 크기: alphaTab 자체 볼륨도 2배. 이 기기에서 증폭기가 붙지 못했으면(소리 길이 다름) 4배로 직접 키운다.
   /* 소리 다듬기 길(GPV_BOOST)에 악기 소리가 물리지 않은 기기에서는 단계 막대가 전혀 듣지 않아 1단계도 6배로 났다(2026-12-01 수호: 「소리 1인데 왜 이렇게 커」).
@@ -16321,7 +16720,7 @@ const GPV_BOOST = (() => {
       }
     }
     /* ② 이 기기에 저장해 둔 악기 소리(16비트, 넘치지 않게 ¼로 줄여 저장): 미디·카포·소리 크기·악기·EQ/FX·베이스 소리 묶음·길이가 모두 같으면 다시 만들지 않는다 (2026-12-09) */
-    const tpKey = (() => { const m = new Map(out.g.transpositionPitches); score.tracks.forEach((t, i) => { const c = S.tracks[i] && S.tracks[i].capo; if (c) m.set('c' + i, c); }); return JSON.stringify(Array.from(m.entries())); })();
+    const tpKey = (() => { const m = new Map(out.g.transpositionPitches); score.tracks.forEach((t, i) => { const c = soundTp(i); if (c) m.set('c' + i, c); }); return JSON.stringify(Array.from(m.entries())); })();
     let n0 = S.decoded.length; try { const endMs = model.tickToAudio(endTick); if (isFinite(endMs) && endMs > 0) n0 = Math.max(n0, Math.min(Math.ceil((endMs / 1000 + 1.5) * SR), SR * 60 * 20)); } catch (e) { /* 무시 */ }
     let synFull = '';
     const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
@@ -16352,7 +16751,7 @@ const GPV_BOOST = (() => {
     try {
       setMixStatus('악기 소리를 오디오 트랙에 맞추는 중… 0%', 0);
       const tp = new Map(out.g.transpositionPitches);   // 카포(소리만): 채널마다 더한다
-      score.tracks.forEach((t, i) => { const c = S.tracks[i] && S.tracks[i].capo; if (!c || t.isPercussion) return; [t.playbackInfo.primaryChannel, t.playbackInfo.secondaryChannel].forEach(ch => tp.set(ch, (tp.get(ch) || 0) + c)); });
+      score.tracks.forEach((t, i) => { const c = soundTp(i); if (!c || t.isPercussion) return; [t.playbackInfo.primaryChannel, t.playbackInfo.secondaryChannel].forEach(ch => tp.set(ch, (tp.get(ch) || 0) + c)); });
       tfxSync();
       await exporter.initialize(opts, out.midi, [], tp);
       const shift = out.handler.tickShift || 0;
@@ -16466,7 +16865,7 @@ const GPV_BOOST = (() => {
     let mixT = 0;
     const changed = (fin) => { tfxSync(); tfxSave(); if (S.sound === 'mix' && fin) { clearTimeout(mixT); mixT = setTimeout(() => onTrackSoundChanged(false), 400); } };
     const head = document.createElement('div'); head.className = 'tfx-head';
-    const ttl = document.createElement('b'); ttl.textContent = kind === 'eq' ? '이퀄라이저 (EQ)' : kind === 'fx' ? '효과 (FX)' : '카포 (실제 소리만)';
+    const ttl = document.createElement('b'); ttl.textContent = kind === 'eq' ? '이퀄라이저 (EQ)' : kind === 'fx' ? '효과 (FX)' : '카포';
     const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'btn tfx-reset'; reset.textContent = '처음대로';
     head.appendChild(ttl); head.appendChild(reset); pane.appendChild(head);
     const slider = (label, get, set, min, max, step, fmt) => {
@@ -16514,13 +16913,13 @@ const GPV_BOOST = (() => {
     } else {
       const r = document.createElement('div'); r.className = 'tfx-capo';
       const lab = document.createElement('output');
-      const show = () => { lab.textContent = st.capo ? (st.capo > 0 ? '+' : '') + st.capo + ' 반음' + (st.capo > 0 ? ' 높게' : ' 낮게') : '0 (원래 음)'; };
-      const go = d => { st.capo = clamp((st.capo || 0) + d, -12, 12); show(); try { if (S.api && S.sound === 'midi') S.api.changeTrackTranspositionPitch([t], st.capo); } catch (e) { /* 무시 */ } changed(true); renderMixerSoon(); };
+      const show = () => { lab.textContent = trnCapoLabel(+trnTc(i).capo || 0); };
+      const go = d => { if (NE.on) { toast('수정 모드에서는 카포를 바꿀 수 없어요. 수정 모드를 끈 뒤에 바꿔 주세요.'); return; } trnSetCapo(i, (+trnTc(i).capo || 0) + d); show(); renderMixerSoon(); };
       const bm = document.createElement('button'); bm.type = 'button'; bm.className = 'btn'; bm.textContent = '− 내림'; bm.addEventListener('click', () => go(-1));
       const bp = document.createElement('button'); bp.type = 'button'; bp.className = 'btn'; bp.textContent = '+올림'; bp.addEventListener('click', () => go(1));
       show(); r.appendChild(bm); r.appendChild(lab); r.appendChild(bp); pane.appendChild(r);
-      const h = document.createElement('p'); h.className = 'hint'; h.textContent = '−12 ~ +12 반음. 악보의 숫자는 그대로, 들리는 소리만 바뀌어요.'; pane.appendChild(h);
-      reset.addEventListener('click', () => { st.capo = 0; try { if (S.api) S.api.changeTrackTranspositionPitch([t], 0); } catch (e) { /* 무시 */ } changed(true); renderMixer(); });
+      const h = document.createElement('p'); h.className = 'hint'; h.textContent = '타브 숫자만 바뀌어요(오선·소리는 그대로). 마이너스는 내림 튜닝. 드롭 D·카포 추천은 「조옮김」 창에.'; pane.appendChild(h);
+      reset.addEventListener('click', () => { trnSetCapo(i, 0); renderMixer(); });
     }
   }
   let rmT = 0;
@@ -16587,7 +16986,8 @@ const GPV_BOOST = (() => {
         ms.appendChild(mkp('EQ', 'eq', '이퀄라이저: 저음·중음·고음 크기', st.eq.some(v => v)));
         ms.appendChild(mkp('FX', 'fx', '효과: 딜레이·리버브·드라이브·디스토션·컴프', Object.keys(st.fx).some(k => st.fx[k] > 0)));
       }
-      if (!t.isPercussion) ms.appendChild(mkp(st.capo ? (st.capo > 0 ? '카포+' : '카포') + st.capo : '카포', 'capo', '카포: 실제 소리만 반음 단위로 올리고 내림 (악보는 그대로)', !!st.capo));
+      /* 카포는 진짜 카포로 — 타브 숫자만 바뀜(오선·소리 그대로), 기타·베이스(타브 트랙)에만 (2026-12-10 10:11·10:13 수호). 실제 소리만 바꾸기는 조옮김 창의 「옥타버」로 */
+      if (trnIsStr(t)) { const cv = +trnTc(i).capo || 0; ms.appendChild(mkp(cv ? (cv > 0 ? '카포' + cv : '내림' + (-cv)) : '카포', 'capo', '카포: 타브 숫자만 바뀌어요 (오선·소리는 그대로)', !!cv)); }
       if (S.tfxOpen && S.tfxOpen.i === i) { pane.hidden = false; tfxPane(pane, i, S.tfxOpen.k); const ob = ms.querySelector('[data-k="' + S.tfxOpen.k + '"]'); if (ob) ob.setAttribute('aria-expanded', 'true'); }
       head.appendChild(name);
       head.appendChild(ms);
@@ -19588,7 +19988,8 @@ const GPV_BOOST = (() => {
           { const g = R.createGain(); g.gain.value = recMobile() ? 2.5 : 1.4; const cp = R.createDynamicsCompressor(); cp.threshold.value = -12;   /* 2026-12-10 02:11 수호: 「녹음을 좀 더 크게」 — 핸드폰은 2.5배(퍽 소리는 넘침이 아니었음: 기록상 최고 50%·넘침 0) */ cp.knee.value = 8; cp.ratio.value = 4; cp.attack.value = 0.003; cp.release.value = 0.15;
             const lm = R.createDynamicsCompressor(); lm.threshold.value = -1; lm.knee.value = 0; lm.ratio.value = 20; lm.attack.value = 0.001; lm.release.value = 0.05;
             if (nat) { nat._soohoNode.connect(g); REC.parts = [() => { try { nat._soohoNode.disconnect(g); } catch (e) { /* 무시 */ } }]; } else R.createMediaStreamSource(REC.mic).connect(g);
-            g.connect(cp); cp.connect(lm); lm.connect(out); }   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = REC.parts && nat ? REC.parts : [];
+            g.connect(cp); cp.connect(lm); lm.connect(out);
+            try { if (window.__gpvPracTap) window.__gpvPracTap(R, g, dl.delayTime.value); } catch (e) { /* 무시 */ } }   /* 🎯 연습: 마이크 소리를 실시간 박자 판정에 같이 (2026-12-10 12시 작업) */   /* 녹음 크기 1.5배 (2026-12-09 수호: 「녹음 볼륨을 50% 더 크게」) */ REC.parts = REC.parts && nat ? REC.parts : [];
           const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } }) || '';
           const mr = new MediaRecorder(out.stream, type ? { mimeType: type, audioBitsPerSecond: 192000 } : undefined); REC.mr = mr; REC.chunks = [];
           mr.ondataavailable = e => { if (e.data && e.data.size) REC.chunks.push(e.data); };
@@ -19614,6 +20015,7 @@ const GPV_BOOST = (() => {
       async function recSave(type) {
         const ext = /ogg/.test(type) ? 'ogg' : /mp4/.test(type) ? 'm4a' : 'webm', name = '녹음 ' + stamp() + ' ' + songName() + '.' + ext, blob = new Blob(REC.chunks, { type }); REC.chunks = [];
         if (!blob.size) { toast('녹음된 소리가 없어요.', 4000); return; }
+        try { if (window.__gpvPracRec) window.__gpvPracRec(blob, { lat: REC.lat || 0, pts: (REC.tl || []).slice() }); } catch (e) { /* 무시 */ }   /* 🎯 연습: 끝난 뒤 분석에 녹음을 넘김 */
         let saved = false; const dk = await deskFs(false);
         if (dk) { try { const dir = recPath(); await dk.fs.mkdir(dir, { recursive: true }); await dk.fs.writeFile(dir + '/' + name, new Uint8Array(await blob.arrayBuffer())); saved = true; } catch (e) { console.warn('녹음 저장(데스크톱)', e); } }
         const d = saved ? null : await recDir(false);

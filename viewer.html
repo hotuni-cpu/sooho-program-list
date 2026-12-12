@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 00:17">
+  <meta name="sooho-upgrade" content="2026-12-13 00:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16692,10 +16692,30 @@ const GPV_BOOST = (() => {
   /* 인터넷에서 가사 찾기 — Parallel Search 커넥터(수호 계정에 연결, 2026-12-12 23:30 「커넥터를 연결해 줘, 오늘의 제일 큰 성과야」)
      곡 제목·가수로 검색해 가사 사이트 글 조각을 모아 Claude 검토에 넘긴다. 커넥터가 없거나 막히면 '' (검색 없이 하던 대로). 곡마다 이 기기에 기억 */
   const LYW = { ns: null, asked: false };
+  /* 잔잔 기타 코드악보(zanzan.kr, 2279곡 — 운영자가 직접 딴 코드·가사, 12-13 00:20 수호: 운영자에게 전화로 허락받음) — 클로드 버전 안에만 둔 사본(zanzan/index.json + s0~15.json, 깃허브에는 넣지 않음).
+     목록(100KB)으로 곡을 찾고 그 곡이 든 조각(약 280KB) 하나만 받는다 — 저사양 기기에서도 가볍게. 깃허브 버전(파일 없음)에서는 조용히 '' */
+  const ZZ = { idx: null, sh: {} };
+  const zzNorm = t => String(t || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^0-9a-z가-힣ぁ-ヿ一-鿿]+/g, '');
+  async function lyZanzan(title, artist) {
+    try {
+      if (!ZZ.idx) { const r = await fetch('zanzan/index.json'); if (!r.ok) { ZZ.idx = { i: [] }; return ''; } ZZ.idx = await r.json(); }
+      const T = zzNorm(title), A = zzNorm(artist); if (!T) return '';
+      let best = null, bs = 0;
+      (ZZ.idx.i || []).forEach(x => { const t = zzNorm(x[0]), t2 = zzNorm(x[1]), a = zzNorm(x[2]); let sc = 0;
+        if (t === T || (t2 && t2 === T)) sc = 10; else if (t && T.length >= 2 && (t.includes(T) || T.includes(t)) && Math.min(t.length, T.length) >= 2) sc = 5; if (!sc) return;
+        if (A && a && (a === A || a.includes(A) || A.includes(a))) sc += 5; if (sc > bs) { bs = sc; best = x; } });
+      if (!best || (bs < 10)) return '';   /* 제목이 똑같거나(10) 제목 일부 + 가수가 같을 때만 */
+      const k = best[3]; if (!ZZ.sh[k]) { const r = await fetch('zanzan/s' + k + '.json'); if (!r.ok) return ''; ZZ.sh[k] = await r.json(); }
+      const it = ZZ.sh[k][best[4]]; if (!it) return '';
+      const chordTok = /^\(?[A-G][#b♭♯]?(m|maj|min|dim|aug|sus|add|M|°|ø)?[0-9]*(sus[0-9]*|add[0-9]*|b[0-9]+|#[0-9]+)*(\/[A-G][#b]?)?\)?$/;
+      const lines = String(it[3] || '').split('\n').filter(l => { const w = l.trim().split(/\s+/).filter(Boolean); if (!w.length) return true; if (w.every(t => /^[0-9]+$/.test(t))) return false; if (w.every(t => chordTok.test(t))) return false; return true; });
+      return '[' + it[0] + ' - ' + it[1] + (it[2] ? ' · ♩=' + it[2] : '') + ']\n' + lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    } catch (e) { console.warn('잔잔 악보 찾기', e); return ''; }
+  }
   async function lyWebLyrics() {
     const title = String((S.score && S.score.title) || S.fileName || '').replace(/\.(gp\.zip|gp[0-9x]?|zip)$/i, '').replace(/\((베이스|기타|보컬|드럼|건반|공용|bass|guitar)[^)]*\)/gi, '').trim(), artist = String((S.score && S.score.artist) || '').trim();
     if (!title) return '';
-    const key = 'gpv.lyWeb3.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
+    const key = 'gpv.lyWeb4.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
     try {
       if (!LYW.ns) LYW.ns = await window.claude.use('mcp'); if (!LYW.ns) return '';
       if (!LYW.asked) { LYW.asked = true; try { const P = await window.claude.use('permissions'); if (P && P.request) { const st = P.state ? await Promise.all(['mcp:Exa','mcp:Parallel Search'].map(k => Promise.resolve(P.state(k)).catch(() => ''))) : []; if (st.some(s => s !== 'granted')) await Promise.resolve(P.request(['mcp:Exa', 'mcp:Parallel Search'])).catch(() => null); } } catch (e) { /* 무시 */ } }
@@ -16724,12 +16744,12 @@ const GPV_BOOST = (() => {
         /* 곡 이름·가수로 먼저, 없으면 낱말 검색(q)으로 — 가수 이름이 한글/영어로 달라도 찾게 (12-13 00:12: 「밤편지」는 「Through the Night (밤편지)」·IU 로 들어 있음) */
         return (await one(lrcUrl)) || (await one('https://lrclib.net/api/search?q=' + encodeURIComponent((title + ' ' + artist).trim())));
       })();
-      const [lr, ex, pa] = await Promise.all([lrc,
+      const [zz, lr, ex, pa] = await Promise.all([lyZanzan(title, artist),lrc,
         call('Exa', 'web_search_exa', /[가-힣]/.test(title + artist) ? { query: (artist ? artist + ' ' : '') + title + ' 가사', objective: '이 노래의 가사 전문이 있는 페이지(가사 사이트 먼저)', numResults: 3 }   /* 한국 노래는 한글로 묻기 (12-13 00:17 수호: 「그래」 — 「씨없는수박 김대중 300/30 가사」로 가사집·지니·벅스 가사가 나왔다) */
           : { query: 'lyrics page for the song ' + title + (artist ? ' by ' + artist : ''), objective: 'Find pages with the full lyrics text of this song; rank lyrics sites first.', numResults: 3 }),
         call('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] })
       ]);
-      let txt = [lr && ('=== LRCLIB (줄 앞 [분:초] = 원곡 녹음에서 그 줄이 시작되는 시각) ===\n' + lr.slice(0, 6000)), ex && ('=== Exa ===\n' + ex.slice(0, 4000)), pa && ('=== Parallel Search ===\n' + pa.slice(0, 4000))].filter(Boolean).join('\n\n').slice(0, 14000);
+      let txt = [zz && ('=== 잔잔 기타 코드악보 (운영자가 정식 음원을 들으며 직접 맞춘 가사 — 가장 믿을 만함) ===\n' + zz.slice(0, 6000)), lr && ('=== LRCLIB (줄 앞 [분:초] = 원곡 녹음에서 그 줄이 시작되는 시각) ===\n' + lr.slice(0, 6000)), ex && ('=== Exa ===\n' + ex.slice(0, 4000)), pa && ('=== Parallel Search ===\n' + pa.slice(0, 4000))].filter(Boolean).join('\n\n').slice(0, 18000);
       if (txt.trim()) try { localStorage.setItem(key, txt); } catch (e) { /* 무시 */ }
       return txt;
     } catch (e) { console.warn('인터넷 가사 찾기', e); return ''; }

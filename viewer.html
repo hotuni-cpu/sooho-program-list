@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 12:11">
+  <meta name="sooho-upgrade" content="2026-12-12 12:47">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13730,7 +13730,7 @@ const GPV_BOOST = (() => {
       if (S.fileName !== fileName || AUX.restoreSeq !== seq || !S.score || auxKey(S.fileName, S.score) !== aKey) return;
       score = S.score;
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
-      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxScoreTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ };
+      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxScoreTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(() => { if (AUX.restoreSeq === seq && S.fileName === fileName) auxFixOverlong(); }, 1500); };
       setTimeout(wait, 600);
     });
   }
@@ -13999,6 +13999,8 @@ const GPV_BOOST = (() => {
         if (lb >= 0.5) list.forEach(c => { if (c.lyr == null) return; c.rank *= c.lyr >= lb - 0.1 ? 1.5 : c.lyr >= 0.4 ? 1.1 : c.lyr < 0.15 ? 0.7 : 0.9; }); } } catch (e) { console.warn('가사로 견주기', e); }
     if (DB) { const bsD = T.barSec.concat([T.endSec]); list.forEach(c => { try { const sy = recToSync(c, T), R = dbSnap(sy.pts, bsD, DB.downs); c.dbFit = R ? R.fit : 0;
           if (R && R.fit >= 0.6 && R.pts[0] >= 0) { c.dbSig = { a: Math.round(R.pts[0] * 100) / 100, b: Math.round(R.pts[R.pts.length - 1] * 100) / 100 }; c.rank *= R.fit >= 0.85 ? 1.35 : 1.1; } else c.rank *= 0.8; } catch (e) { /* 무시 */ } }); }
+    /* 음원보다 반 마디 넘게 길게 끝나는 후보는 틀린 것이 확실 — 맨 뒤로 (2026-12-12 Creep: 「곡 가운데부터 맞추고 앞을 예측」 후보가 두 마디 밀려 90마디 끝이 음원 끝을 넘었다) */
+    if (AUX.dur > 0) list.forEach(c => { try { if (auxSyncOver(recToSync(c, T), T, AUX.dur)) { c.rank *= 0.05; c.over = 1; } } catch (e) { /* 무시 */ } });
     const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
     if (vlineC) vlineC.rank = 1e9;   // 줄 시각으로 맞춘 것은 늘 첫 추천(다른 견주기가 순위를 깎지 않게)
     list.sort((p, q) => q.rank - p.rank);
@@ -14286,6 +14288,35 @@ const GPV_BOOST = (() => {
       if (s.pts && s.pts.length !== n + 1) return null;
       return Object.assign({}, s, { keep: true });
     } catch (e) { return null; }
+  }
+  /* 음원보다 긴 싱크 고치기 (2026-12-12 수호: 「음원이 88마디에서 끝나버려」 → 「090」).
+     Creep 의 저장된 싱크가 1마디를 한 마디 늦게(4.16초, 실제 1.62초) 잡고 가운데서 또 한 마디 밀려, 90마디 끝(240.2초)이 음원 끝(238.3초)을 넘었다 —
+     그래서 음원이 88마디쯤에서 끝났다. 음원보다 반 마디 넘게 길게 끝나는 싱크는 틀린 것이 확실하므로, 이때만 「저절로 다시 맞추지 않기」의 예외로
+     처음 연결할 때와 같은 자동 싱크로 한 번 조용히 다시 맞춘다(알림·재생 없음). 「싱크 완료」를 누른 싱크와 손으로 찍은 싱크도 이 경우엔 다시 맞춘다(음원 밖은 들을 수 없는 자리) */
+  function auxSyncOver(sync, T, dur) {
+    try { if (!sync || !(dur > 0)) return 0; const n = T.bars.length, end = auxBarAt(sync, T, n), bl = n > 0 ? (auxBarAt(sync, T, n) - auxBarAt(sync, T, 0)) / n : 2;
+      return end > dur + Math.max(0.6, bl * 0.5) ? end - dur : 0; } catch (e) { return 0; }
+  }
+  async function auxFixOverlong() {
+    if (!AUX.bytes || AUX.busy || !S.score || !AUX.sync) return;
+    let buf = null;
+    try {
+      if (!(AUX.dur > 0)) { buf = await auxDecode(AUX.bytes); const E = auxEnvelope(buf); AUX.env = E.env; AUX.dur = E.dur; }
+      if (S.score.__tfBase) auxTempoFit(S.score, null);
+      const T = auxScoreTimes(S.score), over = auxSyncOver(AUX.sync, T, AUX.dur);
+      if (!over) return;
+      AUX.busy = true;
+      if (!buf) buf = await auxDecode(AUX.bytes);
+      let sync = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T, '');
+      if (!sync) sync = Object.assign({ nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
+      try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); } catch (e) { /* 무시 */ }
+      if (auxSyncOver(sync, T, AUX.dur)) { auxApply(S.score, AUX.sync); try { JANK.mark('음원보다 긴 싱크 — 새로 맞춰도 길어서 그대로 둠'); } catch (e) { /* 무시 */ } return; }
+      const old = AUX.sync; ['tempoFit', 'keepScore', 'tempoBy'].forEach(k => { if (old[k] !== undefined) sync[k] = old[k]; });
+      try { auxBarBpm(sync, T, true); } catch (e) { /* 무시 */ }
+      AUX.sync = sync; auxApply(S.score, AUX.sync); auxSave(); auxRerender();
+      try { JANK.mark('음원보다 긴 싱크를 다시 맞춤 (' + Math.round(over * 10) / 10 + '초 넘쳤음)'); auxLog({ ev: 'fix-overlong', over: Math.round(over * 100) / 100, audio: AUX.name }); } catch (e) { /* 무시 */ }
+    } catch (e) { console.warn('음원보다 긴 싱크 고치기', e); try { auxApply(S.score, AUX.sync); } catch (x) { /* 무시 */ } }
+    finally { AUX.busy = false; }
   }
   function auxReconnect() { if (!AUX.bytes || AUX.busy || !S.score) return; auxReanalyze(false, true); }
   async function auxReanalyze(useStem, fresh) {
@@ -16686,6 +16717,7 @@ const GPV_BOOST = (() => {
     onTrackSoundChanged(true);
   }
   /* 시험용: 지금 트랙을 번호 c 의 소리로 앞 ms 만큼만 만들어 크기를 잰다 (소리 묶음이 실제로 읽히고 나는지) */
+  try { window.__gpvTest.fixOver = () => auxFixOverlong(); } catch (e) { /* 무시 */ }
   try { window.__gpvTest.aux = () => AUX; window.__gpvTest.warpSrc = () => WARP.src === AUX.bytes ? '원래' : WARP.src === AUX.mixBytes ? '섞은것' : '다른것'; window.__gpvTest.remix = () => { bassMuteSync(); stemRemix(0); }; window.__gpvTest.stemSwap = () => { const w0 = WARP.bytes; stemSwap(AUX.mixBytes || AUX.bytes); return { warpedNow: S.origAudio === w0, pend: S.pendingSeek ? 1 : 0 }; }; window.__gpvTest.warp = () => ({ same: S.origAudio === WARP.bytes, len: WARP.bytes ? WARP.bytes.length : 0, id: WARP.bytes ? (WARP.bytes.__id = WARP.bytes.__id || Math.random()) : 0, sound: S.sound, playing: S.playing, mixReady: S.mixReady }); } catch (e) { /* 무시 */ }
   try { window.__gpvTest.inst = { open: () => instPopOpen(), on: () => Array.from(BM.on), list: () => BASS_MORE.map(x => x[0]), all: () => { const a = []; INSTRUMENT_GROUPS.forEach(([g, items]) => items.forEach(([c]) => a.push([c, g]))); return a; },
     /* 지금 트랙을 번호 c 의 소리로 앞 ms 만큼 만들어 크기를 잰다(악기별 크기 맞춤 값은 빼고 원래 크기로). lufs = 귀에 들리는 크기(K 가중, 0.4초 토막 가운데 큰 쪽 95%째) */

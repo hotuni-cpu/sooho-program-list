@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:40">
+  <meta name="sooho-upgrade" content="2026-12-12 19:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12061,7 +12061,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s');
         if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }
         VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300); });
-      const mark = () => voxBrowse(); p.addEventListener('wheel', mark, { passive: true }); p.addEventListener('touchmove', mark, { passive: true });   // 손으로 넘겨 보는 동안(3초)은 지금 줄로 끌어오지 않음
+      const mark = () => voxBrowse(); p.addEventListener('wheel', mark, { passive: true }); p.addEventListener('touchmove', mark, { passive: true }); p.addEventListener('scroll', () => { if (VOX.browse) voxBrowse(); }, { passive: true });   // 세로 화면도 마지막으로 굴리고 3초 뒤 지금 줄로 (19:41 수호)   // 손으로 넘겨 보는 동안(3초)은 지금 줄로 끌어오지 않음
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
       f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; document.body.appendChild(f); VOX.fs = f;
@@ -12155,7 +12155,7 @@ const GPV_BOOST = (() => {
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
     if (VOX.fitAt !== list.clientWidth) { VOX.fitAt = list.clientWidth; list.querySelectorAll('.vx-s').forEach(d => { d.style.fontSize = ''; const w = d.scrollWidth, cw = d.clientWidth; if (w > cw + 1) { const f0 = parseFloat(getComputedStyle(d).fontSize) || 30; d.style.fontSize = Math.max(f0 * 0.55, f0 * cw / w * 0.98).toFixed(1) + 'px'; } }); }
     const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = true;
-    if (nowEl && !VOX.browse) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing ? 'smooth' : 'auto' }); }
+    if (nowEl && !VOX.browse) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing || VOX.back ? 'smooth' : 'auto' }); }
   }
   async function voxWake(on) {
     try { if (on) { if (navigator.wakeLock && document.visibilityState === 'visible' && (!VOX.wake || VOX.wake.released)) VOX.wake = await navigator.wakeLock.request('screen'); }

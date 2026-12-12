@@ -401,6 +401,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String npEnd() { return np.end(); }
         @JavascriptInterface public String npSync(double pos, double vol, boolean playing) { return np.sync(pos, vol, playing); }
         @JavascriptInterface public void npStop() { np.stop(); }
+        @JavascriptInterface public String npSpeed(double sp) { return np.setSpeed(sp); }   // 1배가 아닌 빠르기 (2026-12-12)
         /* 재생 중이면 앱을 살려 둠(PlayService) — 다른 앱·화면 끄기에도 계속 (2026-12-10 수호) */
         @JavascriptInterface public void playState(boolean on) { MainActivity.this.playState(on); }
         @JavascriptInterface public String saveFile(String name, String mime, String b64) {

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:30">
+  <meta name="sooho-upgrade" content="2026-12-12 14:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2904,14 +2904,21 @@ const GPV_BOOST = (() => {
   function btSec() { return BT.auto && BT.supported !== false ? BT.autoSec : BT.manual; }
   /* 앱이 음원을 직접 틀 때(NativePlayer)는 앱이 귀에 들리는 자리를 화면 자리에 맞추므로 커서를 늦출 필요가 없다 (2026-12-12 수호: 「그래도 핸드폰 싱크가 안 맞아」 —
      블루투스 싱크 값까지 빼면 커서·자막이 소리보다 늦었다). 블루투스 싱크 값은 기기마다 따로(설정 이어 하기에서 뺌) */
-  function btDelayMs() { if (typeof NAP !== 'undefined' && NAP.on) return 0; return S.playing && !CLK.silent ? Math.round(btSec() * 1000) : 0; }
+  /* 앱(수호 프로그램)인데 앱이 음원을 못 틀고 웹 소리로 나갈 때(예전 앱 + 1배가 아닌 빠르기 등): 웹 소리는 늦게 나오므로 그만큼 커서·자막을 늦춘다 (2026-12-12 수호: 「두 버전이 함께 작동하도록 해야 해」).
+     늦음은 이 기기의 오디오 출력 지연(AudioContext outputLatency+baseLatency)으로 재고, 모르면 0.25초 */
+  function appWebLatMs() {
+    try { if (!window.SoohoNative || !S.hasAudio || CLK.silent || !S.playing) return 0;
+      if (BT.appLat == null) { BT.appLat = 250; try { const AC = window.AudioContext || window.webkitAudioContext, c = new AC(); setTimeout(() => { try { const v = ((c.outputLatency || 0) + (c.baseLatency || 0)) * 1000; if (v > 40) BT.appLat = Math.min(600, Math.round(v)); c.close(); } catch (e) { /* 무시 */ } }, 600); } catch (e) { /* 무시 */ } }
+      return BT.appLat; } catch (e) { return 0; }
+  }
+  function btDelayMs() { if (typeof NAP !== 'undefined' && NAP.on) return 0; const w = typeof NAP !== 'undefined' ? appWebLatMs() : 0; return (S.playing && !CLK.silent ? Math.round(btSec() * 1000) : 0) + w; }
   /* 음원을 앱이 저지연으로 (2026-12-10 04:43 수호: 「2단계 하자」 — 늦음 줄이기 3번 2단계, NativePlayer.java).
      화면 재생기(alphaTab 의 숨은 <audio>)는 그대로 두고 소리만 끈다(muted — 시계로만 씀). 같은 음원을 앱에 넘겨 두고, 0.25초마다 「화면 재생 위치」를 알려
      앱이 귀에 들리는 위치를 거기에 맞춘다. 음원이 바뀌면(악기 끄기 등으로 다시 섞음) 넘기는 동안은 화면이 소리를 낸다.
      빠르기가 1배가 아니면·녹음을 들을 때(녹음도 화면 <audio> 라 같은 길이어야 맞음)·문제가 생기면 화면 소리로. 앱이 아니면 아무것도 안 함 */
   const NAP = { on: false, src: '', ae: null, loading: '', fail: 0, last: null };
   window.__soohoNP = { on: () => NAP.on, st: () => NAP.last };
-  function npOff(ae) { if (NAP.on) { try { window.SoohoNative.npSync(0, 0, false); } catch (e) { /* 무시 */ } } NAP.on = false; if (ae && ae.__npMuted) { ae.muted = false; ae.__npMuted = false; } }
+  function npOff(ae) { NAP.sp = 0; if (NAP.on) { try { window.SoohoNative.npSync(0, 0, false); } catch (e) { /* 무시 */ } } NAP.on = false; if (ae && ae.__npMuted) { ae.muted = false; ae.__npMuted = false; } }
   async function npLoad(ae, src) {
     NAP.loading = src; const N = window.SoohoNative;
     try {
@@ -2936,12 +2943,13 @@ const GPV_BOOST = (() => {
     let ae = null; try { ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; } catch (e) { ae = null; }
     if (NAP.ae && NAP.ae !== ae) npOff(NAP.ae);
     NAP.ae = ae;
-    const ok = ae && ae instanceof HTMLMediaElement && S.hasAudio && !CLK.silent && ae.src && Math.abs((ae.playbackRate || 1) - 1) < 0.001 && !(S.recListening && S.recListening()) && NAP.fail < 3 && STP.mode !== 'link';   // 악기 소리 한 엔진이 음원을 틀 때는 앱 재생기 안 씀
+    const ok = ae && ae instanceof HTMLMediaElement && S.hasAudio && !CLK.silent && ae.src && (Math.abs((ae.playbackRate || 1) - 1) < 0.001 || (N.npSpeed && Math.abs((ae.playbackRate || 1) - 1) < 0.25)) &&   /* 새 앱은 1배가 아니어도 앱이 튼다(npSpeed) — 예전 앱은 1배일 때만 (2026-12-12) */ !(S.recListening && S.recListening()) && NAP.fail < 3 && STP.mode !== 'link';   // 악기 소리 한 엔진이 음원을 틀 때는 앱 재생기 안 씀
     if (!ok) { npOff(ae); return; }
     if (ae.src !== NAP.src) { npOff(ae); if (NAP.loading !== ae.src) npLoad(ae, ae.src); return; }
     const playing = !!(S.playing && !ae.paused);
     if (!ae.__npMuted) { ae.muted = true; ae.__npMuted = true; }
     NAP.on = true;
+    if (N.npSpeed) { const sp = Math.round((ae.playbackRate || 1) * 500) / 500; if (sp !== NAP.sp) { NAP.sp = sp; try { N.npSpeed(sp); } catch (e) { /* 무시 */ } } }
     try { NAP.last = JSON.parse(String(N.npSync(ae.currentTime, ae.volume, playing))); } catch (e) { NAP.last = null; }
   }
   setInterval(npTick, 250);

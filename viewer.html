@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:06">
+  <meta name="sooho-upgrade" content="2026-12-12 23:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16637,13 +16637,16 @@ const GPV_BOOST = (() => {
         if (!ta.value.trim()) { toast('검사할 가사가 없어요.', 2500); return; }
         if (!(window.AIHelp && AIHelp.askJson)) { toast('틀린 가사 검사는 클로드 버전에서 돼요.', 3500); return; }
         b.disabled = true; const before = ta.value; let n = 0;
-        try { busy('🔍 Claude 가 가사를 살펴보는 중…'); await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', t => { const m = /(\d+)개/.exec(t); if (m) n = +m[1]; });
+        try { busy('🔍 박자·가사 싱크를 살펴보는 중…'); const tc0 = await lyTimingCheck(ta.value);
+          busy('🔍 Claude 가 가사·박자를 살펴보는 중…'); const rv = await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', null, { full: true, timing: tc0.list }); n = rv.n;
           if (ta.value !== before) { lyHistPush(before, '틀린 가사 검사 전'); lyDraftSave(); try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ } }
-          busy('🔍 박자·가사 싱크를 살펴보는 중…'); const tc = await lyTimingCheck(ta.value);
-          const msg = (n ? 'Claude 가 틀린 낱말 ' + n + '개를 고쳤어요 (되돌리기: ↩ 전 가사).' : 'Claude 가 보기에 틀린 가사는 없어요.') + ' ' +
-            (tc.list.length ? '싱크가 의심되는 낱말 ' + tc.list.length + '개: ' + tc.list.slice(0, 6).map(x => (x.bar ? x.bar + '마디 ' : '') + '「' + x.w + '」(' + x.why + ')').join(', ') + (tc.list.length > 6 ? ' …' : '') : '박자·가사 싱크도 이상한 곳이 없어요.') +
-            (tc.voice ? '' : ' (보컬을 악기별로 나눠 두지 않아 목소리 확인은 못 했어요)') + (n || tc.list.length ? ' 고친 뒤 「맞추기」를 누르세요.' : '');
-          toast(msg, 9000);
+          const tc = ta.value !== before ? await lyTimingCheck(ta.value) : tc0;
+          /* 말풍선으로 결과와 Claude 의견 (23:07 「다 하고 나서 말풍선으로 뭘 고쳤는지 의견 남겨 줘」) */
+          const msg = '🔍 틀린 가사 검사 — ' + (rv.n ? '잘못 들은 낱말 ' + rv.n + '개 고침' : '틀린 낱말 없음') + (rv.moved ? ', 마디 자리 ' + rv.moved + '줄 옮김' : '') + '.' +
+            (tc.list.length ? ' 싱크 의심 ' + tc.list.length + '곳: ' + tc.list.slice(0, 6).map(x => (x.bar ? x.bar + '마디 ' : '') + '「' + x.w + '」(' + x.why + ')').join(', ') + (tc.list.length > 6 ? ' …' : '') + '.' : ' 박자·싱크 이상 없음.') +
+            (tc.voice ? '' : ' (보컬을 악기별로 나눠 두지 않아 목소리 확인은 못 했어요)') +
+            (rv.note ? '\n💬 Claude: ' + rv.note : '') + (rv.n || rv.moved ? '\n고친 것이 맞으면 「맞추기」를 누르세요 (되돌리기: ↩ 전 가사).' : '');
+          toast(msg, 15000);
         } catch (e) { console.warn('틀린 가사 검사', e); toast('검사하지 못했어요: ' + ((e && e.message) || e), 4000); }
         finally { busy(''); b.disabled = false; } });
       p.querySelector('.scorefix').addEventListener('click', () => { p.hidden = true; if (AUX.pad) AUX.pad.hidden = true; try { lyFixMode(); } catch (er) { console.warn(er); } });
@@ -16680,24 +16683,35 @@ const GPV_BOOST = (() => {
   }
   /* 받아 적은 글을 Claude 가 검토 (2026-12-12 16:48 수호: 「클로드가 잘못된 글자도 바꿔 주면 좋아」) — 클로드 버전(주인)만.
      줄(한 마디)마다 낱말 수는 그대로, 잘못 들은 글자만 고친 낱말을 받아 낱말 시각 <분:초> 는 그대로 두고 글자만 바꾼다. 악보 가사가 있으면 참고로 같이 보낸다. 낱말 수가 다른 줄은 손대지 않음 */
-  async function lySttReview(ta, lang, say) {
-    if (!(window.AIHelp && AIHelp.askJson) || !ta || !ta.value.trim()) return;
+  /* 받아 적은 가사 검토 (Claude) — opt.timing: 싱크 의심 목록(lyTimingCheck), opt.full: 검사 단추(마디 옮기기·의견까지)
+     2026-12-12 23:07 수호: 「악보에 적힌 가사도 참고하여 박자와 싱크까지 같이 검사해 줘, 다 하고 나서 말풍선으로 뭘 고쳤는지 의견 남겨 줘」
+     → 줄마다 「N마디」(어느 마디에 붙일지)도 악보에 적힌 가사의 마디와 견주어 틀리면 옮김(맞추기 때 그 마디로 감). 돌려주는 것: { n: 고친 낱말 수, moved: 옮긴 줄 수, note: Claude 의견 } */
+  async function lySttReview(ta, lang, say, opt) {
+    opt = opt || {}; const res = { n: 0, moved: 0, note: '' };
+    if (!(window.AIHelp && AIHelp.askJson) || !ta || !ta.value.trim()) return res;
     const rows = ta.value.split('\n'), items = [];
-    rows.forEach((r, i) => { const m = /^(\s*(?:\d+마디\s*)?(?:\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*)?)(.*)$/.exec(r); if (!m || !m[2].trim()) return;
-      const toks = m[2].trim().split(/\s+/).map(t => { const q = /^(<\d{1,2}:\d{2}(?:\.\d+)?>)?(.*)$/.exec(t); return { tag: q[1] || '', w: q[2] }; }).filter(t => t.w);
-      if (toks.length) items.push({ i, head: m[1], toks }); });
-    if (items.length < 2) return;
-    let ref = ''; try { ref = (localStorage.getItem('gpv.lyOrig.' + voxUserKey()) || lyScoreText()).replace(/^\s*\d+\s*마디\s*/gm, '').replace(/\s+/g, ' ').trim().slice(0, 3000); } catch (e) { ref = ''; }   // 악보에 적힌 가사(처음 것)를 참고로 (23:05 수호: 「악보에 적힌 가사도 참고하면 좋겠어」)
+    rows.forEach((r, i) => { const m = /^(\s*(?:(\d+)마디\s*)?(?:\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*)?)(.*)$/.exec(r); if (!m || !m[3].trim()) return;
+      const toks = m[3].trim().split(/\s+/).map(t => { const q = /^(<\d{1,2}:\d{2}(?:\.\d+)?>)?(.*)$/.exec(t); return { tag: q[1] || '', w: q[2] }; }).filter(t => t.w);
+      if (toks.length) items.push({ i, head: m[1], bar: m[2] ? +m[2] : null, toks }); });
+    if (items.length < 2) return res;
+    let ref = ''; try { ref = (localStorage.getItem('gpv.lyOrig.' + voxUserKey()) || lyScoreText()).split('\n').map(l => l.trim()).filter(Boolean).join(' / ').slice(0, 4000); } catch (e) { ref = ''; }
     say && say('Claude 가 받아 적은 글자를 살펴보는 중…');
-    const q = '노래를 받아 적기 엔진(Whisper)으로 받아 적은 가사예요. 잘못 들은 글자(비슷한 소리로 틀린 낱말·맞춤법)를 노래 가사답게 고쳐 주세요. 언어: ' + lang + '.' +
-      '\n규칙: 줄마다 낱말 수를 절대 바꾸지 마세요(합치거나 나누지 말고 낱말 하나를 고친 낱말 하나로). 확실하지 않으면 그대로 두세요. 뜻을 지어내지 마세요.' +
-      (ref ? '\n참고 — 악보에 적힌 가사(틀린 곳이 있을 수 있음): ' + ref : '') +
-      '\n받아 적은 줄(번호: 낱말들): \n' + items.map((x, k) => k + ': ' + x.toks.map(t => t.w).join(' | ')).join('\n') +
-      '\n답은 JSON 만: {"rows":[{"k":번호,"w":["고친","낱말"]}]} — 고친 줄만 넣어요.';
-    const a = await AIHelp.askJson(q); if (!a || !Array.isArray(a.rows)) return;
-    let n = 0; a.rows.forEach(r => { const x = items[+r.k]; if (!x || !Array.isArray(r.w) || r.w.length !== x.toks.length) return; const ws = r.w.map(v => String(v || '').trim()); if (ws.some(v => !v || /\s/.test(v))) return;
-      x.toks.forEach((t, j) => { if (t.w !== ws[j]) { t.w = ws[j]; n++; } }); rows[x.i] = x.head + x.toks.map(t => t.tag + t.w).join(' '); });
-    if (n) { ta.value = rows.join('\n'); say && say('Claude 가 잘못 들은 낱말 ' + n + '개를 고쳤어요'); }
+    const tl = (opt.timing || []).slice(0, 20);
+    const q = '노래를 받아 적기 엔진(Whisper)으로 받아 적은 가사예요. 언어: ' + lang + '.' +
+      '\n1) 잘못 들은 글자(비슷한 소리로 틀린 낱말·맞춤법)를 노래 가사답게 고쳐 주세요. 줄마다 낱말 수는 절대 바꾸지 마세요(낱말 하나 → 고친 낱말 하나). 확실하지 않으면 그대로. 뜻을 지어내지 마세요.' +
+      (opt.full && ref ? '\n2) 박자 자리: 줄 앞의 「N마디」는 그 줄을 붙일 악보 마디예요. 아래 악보에 적힌 가사(마디마다)와 견주어, 같은 가사가 분명히 다른 마디에 있으면 그 줄의 마디 번호(bar)를 고쳐 주세요. 확실할 때만.' : '') +
+      (ref ? '\n참고 — 악보에 적힌 가사(「N마디 낱말…」, 틀린 곳이 있을 수 있음): ' + ref : '') +
+      (tl.length ? '\n참고 — 소리로 본 싱크 의심(그 낱말 시각에 목소리가 없거나 시각이 거꾸로): ' + tl.map(x => (x.bar ? x.bar + '마디 ' : '') + x.w + '(' + x.why + ')').join(', ') : '') +
+      '\n받아 적은 줄(번호: [마디] 낱말들): \n' + items.map((x, k) => k + ': [' + (x.bar != null ? x.bar : '?') + '] ' + x.toks.map(t => t.w).join(' | ')).join('\n') +
+      '\n답은 JSON 만: {"rows":[{"k":번호,"w":["고친","낱말"],"bar":마디번호}],"note":"무엇을 고쳤는지와 싱크·박자에 대한 의견 (한국어, 2~4문장)"} — 고친 줄만 rows 에(w·bar 는 바꾼 것만).';
+    const a = await AIHelp.askJson(q); if (!a) return res;
+    if (Array.isArray(a.rows)) a.rows.forEach(r => { const x = items[+r.k]; if (!x) return;
+      if (Array.isArray(r.w) && r.w.length === x.toks.length) { const ws = r.w.map(v => String(v || '').trim()); if (!ws.some(v => !v || /\s/.test(v))) x.toks.forEach((t, j) => { if (t.w !== ws[j]) { t.w = ws[j]; res.n++; } }); }
+      if (opt.full && x.bar != null && Number.isFinite(+r.bar) && +r.bar >= 1 && +r.bar !== x.bar && Math.abs(+r.bar - x.bar) <= 16) { x.head = x.head.replace(/^(\s*)\d+마디/, '$1' + (+r.bar) + '마디'); x.bar = +r.bar; res.moved++; }
+      rows[x.i] = x.head + x.toks.map(t => t.tag + t.w).join(' '); });
+    if (typeof a.note === 'string') res.note = a.note.trim().slice(0, 400);
+    if (res.n || res.moved) { ta.value = rows.join('\n'); say && say('Claude 가 잘못 들은 낱말 ' + res.n + '개를 고쳤어요'); }
+    return res;
   }
   /* 🔁 가사 싱크만 다시 맞추기 = 가사 칸에서 고친 가사도 반영 (2026-12-12 21:29 수호: 「가사 싱크만 다시 맞추기를 눌러도 가사가 반영돼야 돼, 지금은 오류 수정을 눌러야 반영돼」)
      가사 창 글 칸(없으면 이 기기에 둔 글)에 가사가 있으면 그 글로 — 오류 수정 완료와 같이 자막에도 바로 쓰고(보컬 완성본) 음표에 다시 붙임. 글이 없으면 전처럼 악보 가사로 */

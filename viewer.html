@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 02:30">
+  <meta name="sooho-upgrade" content="2026-12-13 02:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16909,12 +16909,15 @@ const GPV_BOOST = (() => {
         const fixed = p.querySelector('#lySyncText').value; if (!fixed.trim()) { toast('고친 가사가 없어요.', 2500); return; }
         let raw = ''; try { raw = localStorage.getItem(lyDraftKey() + '.stt') || ''; } catch (e) { /* 무시 */ }
         try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttFix/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), { t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: (window.WhisperEngine && WhisperEngine.VERSION) || '', same: raw === fixed, raw: raw.slice(0, 30000), fixed: fixed.slice(0, 30000) }); } catch (e) { console.warn('오류 수정 기록', e); }
-        toast(raw && raw !== fixed ? '고친 가사를 기록에 남겼어요. 악보에 맞춰 붙이는 중…' : '기록에 남겼어요. 악보에 맞춰 붙이는 중…', 2500);
+        /* 그대로 저장하고 올리기 (12-13 02:31 수호: 「수정 완료는 고대로 저장하고 올려 줘야지」) — 전에는 가사 칸 시각대로 악보에 다시 붙여서(「맞추기」), 칸에 틀린 시각이 있으면 맞던 싱크가 망가졌다.
+           이제는 악보에 붙은 가사·싱크는 건드리지 않고, 가사 칸 글을 기록·자막(보컬 완성본)에 저장한 뒤 지금 악보 그대로 공유 악보에 올린다 */
+        try { lyDraftSave(); } catch (e) { /* 무시 */ }
         try { voxUserSave(fixed); } catch (e) { console.warn('보컬 자막 저장', e); }
         lySyncDocPut(fixed, 'fix');
-        p.querySelector('.go').click();
-        /* 악보에 붙인 뒤 공유 악보에도 (내가 올린 곡이면) — 가사·자막이 바뀐 악보 파일로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
-        setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
+        toast('저장했어요. 지금 악보 그대로 공유 악보에 올려요.', 2500);
+        p.hidden = true; if (AUX.pad) AUX.pad.hidden = true;
+        /* 공유 악보에도 (내가 올린 곡이면) — 지금 악보 그대로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
+        setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 800);
       });
       p.querySelector('.resync').addEventListener('click', () => { p.hidden = true; if (AUX.pad) AUX.pad.hidden = true; lyResync().catch(er => console.warn(er)); });
       /* 🔍 틀린 가사 검사 (2026-12-12 23:04 수호: 「여기에 틀린 가사 없는지 검사하는 버튼 만들어 주고 클로드에게 검토하게 해」) — 글 칸의 가사를 Claude 가 보고 잘못 들은 낱말만 고침(줄·낱말 수·시각 그대로) */

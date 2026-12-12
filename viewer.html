@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 16:10">
+  <meta name="sooho-upgrade" content="2026-12-12 16:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18432,10 +18432,11 @@ const GPV_BOOST = (() => {
       /* 2026-12-02 수호: 「아직도 간헐적으로 전체화면에 메뉴가 나타난다」 — 브라우저는 누른 뒤 잠깐만 전체화면을 허락해서, 돌리기 전에 안 눌렀으면 다음 누름까지 메뉴가 보였다.
          → 가로인데 진짜 전체화면이 아니면 누를 때마다(손 떼는 순간 모두) 다시 요청하고, 그동안 「한 번 누르면 전체화면」 안내를 띄운다. 사용자가 나가기 버튼으로 나간 것만 존중 */
       const hint = document.createElement('button'); hint.type = 'button'; hint.className = 'fs-hint'; hint.hidden = true; hint.textContent = '⛶ 한 번 누르면 전체화면'; document.body.appendChild(hint);
-      let denied = 0, pending = false, soPending = false;
+      let denied = 0, pending = false, soPending = false, reqN = 0;
       /* 홈 화면 앱으로 열렸으면(주소창 없는 전체화면 앱) 브라우저 전체화면은 필요 없다 — 요청도 「한 번 누르면 전체화면」 안내도 하지 않고 화면 모양만 바꾼다 */
       const appMode = () => { try { return / SoohoApp\//.test(navigator.userAgent || '') || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches; } catch (x) { return false; } };
-      const needFs = () => !!(wantFs && S.immersive && !fsElement() && req && mq.matches && !appMode());
+      const voxFullOn = () => document.documentElement.classList.contains('vox-full');   // 보컬 자막 가로 화면은 늘 전체 화면이어야 함 (2026-12-12 16:12 수호)
+      const needFs = () => !!(((wantFs && S.immersive) || voxFullOn()) && !fsElement() && req && mq.matches && !appMode());
       const showHint = () => { hint.hidden = !(needFs() && denied < 3 && !soPending); };
       /* 돌리는 순간 바로 진짜 전체화면 (2026-12-02 수호: 「가로모드 전체화면은 한 번 더 눌러야만 하나, 한 번 더 눌렀는데 세웠다 다시 눕히면 또 안 되네」):
          크롬·삼성 인터넷은 화면 방향이 바뀐 그 순간(screen.orientation 의 change 안)에 한해 손가락 누름 없이도 전체화면을 허락한다(동영상 「돌리면 전체화면」과 같은 방법,
@@ -18453,7 +18454,9 @@ const GPV_BOOST = (() => {
         if (e && e.target && e.target.closest && e.target.closest('#btnFsExit')) return;
         if (pending) return;   // 한 번 누를 때 pointerup·touchend·click 이 잇따라 와도 요청은 하나만
         const act = !navigator.userActivation || navigator.userActivation.isActive;
-        try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) { pending = true; r.then(() => { pending = false; wantFs = false; denied = 0; showHint(); }, () => { pending = false; if (act && e) denied++; showHint(); }); } } catch (x) { pending = false; showHint(); }
+        /* 2026-12-12 16:12 수호: 「가로화면 전체화면이 안 되는 문제 다시 나타났어」(보컬 자막 가로 화면, 클로드 앱) — 요청의 답이 영영 안 오면 pending 이 true 로 남아
+           그 뒤 누름이 모두 무시될 수 있었다 → 1.5초 안에 답이 없으면 풀어 다음 누름에 다시 요청 */
+        try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) { pending = true; const my = ++reqN; setTimeout(() => { if (pending && my === reqN) { pending = false; showHint(); } }, 1500); r.then(() => { pending = false; wantFs = false; denied = 0; showHint(); }, () => { pending = false; if (act && e) denied++; showHint(); }); } } catch (x) { pending = false; showHint(); }
       };
       ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, tryFs, true));
       document.addEventListener('fullscreenchange', showHint); document.addEventListener('webkitfullscreenchange', showHint);

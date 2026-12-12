@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:09">
+  <meta name="sooho-upgrade" content="2026-12-12 17:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11952,6 +11952,28 @@ const GPV_BOOST = (() => {
       PNC.sig = sig; PNC.res = res; PNC.busy = ''; PNC.st = 2; VOX.t = 0; VOX.dirty = 1; try { JANK.mark('보컬 자막: 영어 문장부호 ' + r.ends.filter(Boolean).length + '곳'); } catch (e) { /* 무시 */ }
     }).catch(e => { console.warn('영어 문장 끝 엔진', e); PNC.busy = ''; PNC.st = 3; });
   }
+  /* 보컬이 「오류 수정 완료」한 노래방 자막 (2026-12-12 17:09 수호: 「오류 수정하면 바로 적용이 돼야 해」 · 16:46 「보컬이 오류 수정 완료를 하면 그건 보컬이 완성한 노래방 자막인 거야」)
+     가사 칸 보기의 줄(빈 줄로 나뉜 묶음) = 자막 한 줄, 칸 = 띄어쓰기. 곡마다 이 기기(gpv.voxUser.<곡>)와 기록(db vox/user_<곡>)에 두고 가장 먼저 쓴다. 줄마다 배운 띄어쓰기로도 넣는다 */
+  const voxUserKey = () => recHash(songKey(S.fileName || ''));
+  function voxUserLines(text) {
+    return String(text || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => b.split('\n').map(l => l.replace(/^\s*\d+\s*마디\s*/, '').replace(/\[[^\]]*\]/g, ' ').replace(/<[^>]*>/g, ' ')).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  }
+  function voxUserSave(text) {
+    const L = voxUserLines(text); if (!L.length) return;
+    try { localStorage.setItem('gpv.voxUser.' + voxUserKey(), JSON.stringify(L)); } catch (e) { /* 무시 */ }
+    try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('vox/user_' + voxUserKey(), { lines: L, title: (S.score && S.score.title) || S.fileName || '', at: Date.now() }); } catch (e) { /* 무시 */ }
+    voxLearnPut(L); VOX.t = 0; VOX.dirty = 1;
+  }
+  function voxUserGet() { try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
+  /* 자막 줄 글 → 악보 낱말(W) 차례대로 글자 수만큼 묶음. 글자가 같으면 띄어쓰기도 입힘, 남은 낱말은 끝 줄들로 */
+  function voxUserParts(W, L) {
+    const parts = []; let i = 0;
+    for (const line of L) { const n = voxBare(line).length; if (!n || i >= W.length) continue; const seg = []; let c = 0;
+      while (i < W.length && c < n) { seg.push(W[i]); c += voxBare(W[i].w).length; i++; }
+      if (seg.length) { voxSpace(seg, line); parts.push(seg); } }
+    if (i < W.length) { const rest = W.slice(i), o = voxHeur(rest), LL = voxLearnGet(); o.forEach(x => { const bare = voxBare(x.map(y => y.w).join('')), t = LL[bare] || voxEngSpace(bare); if (t) voxSpace(x, t); parts.push(x); }); }
+    return parts;
+  }
   function voxAiAsk(W, sig) {
     if (VOX.aiAsked === sig) return; VOX.aiAsked = sig;   // 재생 중에도 묻는다(전에는 멈춰 있을 때만 물어 자막이 안 바뀌었음 — 16:15 수호 「띄어쓰기가 전혀 안 돼」)
     const fromDb = () => (window.AIHelp && AIHelp.docGet ? AIHelp.docGet('vox/song4_' + sig) : Promise.resolve(null)).then(d => d && Array.isArray(d.lines) && d.lines.length ? d.lines : null).catch(() => null);
@@ -11985,7 +12007,8 @@ const GPV_BOOST = (() => {
     const sig = recHash(W.map(x => x.w).join(' ') + '|' + W.length);
     voxEnMarks(W, sig);
     let parts = null;
-    try { const ls = JSON.parse(localStorage.getItem('gpv.voxAI4.' + sig) || 'null'); if (Array.isArray(ls) && ls.length) { parts = [];
+    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    if (!parts) try { const ls = JSON.parse(localStorage.getItem('gpv.voxAI4.' + sig) || 'null'); if (Array.isArray(ls) && ls.length) { parts = [];
       ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, seg = W.slice(l.s, e); if (!seg.length) return; if (!(l.t && voxSpace(seg, l.t))) { const t = voxEngSpace(voxBare(seg.map(x => x.w).join(''))); if (t) voxSpace(seg, t); } parts.push(seg); });
       const o1 = []; parts.forEach(sg => { let cur = []; sg.forEach(x => { const i = W.indexOf(x), p = W[i - 1]; if (cur.length && p && x.tick - p.end > VOX_GAP) { o1.push(cur); cur = []; } cur.push(x); }); if (cur.length) o1.push(cur); });   // 2박 넘게 쉬면 Claude 답과 상관없이 나눔
       const o2 = []; o1.forEach(sg => voxSplitLong(sg, o2)); parts = o2; } } catch (e) { parts = null; }
@@ -16421,6 +16444,7 @@ const GPV_BOOST = (() => {
         let raw = ''; try { raw = localStorage.getItem(lyDraftKey() + '.stt') || ''; } catch (e) { /* 무시 */ }
         try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttFix/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), { t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: (window.WhisperEngine && WhisperEngine.VERSION) || '', same: raw === fixed, raw: raw.slice(0, 30000), fixed: fixed.slice(0, 30000) }); } catch (e) { console.warn('오류 수정 기록', e); }
         toast(raw && raw !== fixed ? '고친 가사를 기록에 남겼어요. 악보에 맞춰 붙이는 중…' : '기록에 남겼어요. 악보에 맞춰 붙이는 중…', 2500);
+        try { voxUserSave(fixed); } catch (e) { console.warn('보컬 자막 저장', e); }
         p.querySelector('.go').click();
       });
       p.querySelector('.raw').addEventListener('click', () => { p.dataset.raw = p.dataset.raw === '1' ? '' : '1'; lyChips(p); });

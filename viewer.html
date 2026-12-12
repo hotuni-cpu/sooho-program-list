@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:54">
+  <meta name="sooho-upgrade" content="2026-12-12 20:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -640,7 +640,7 @@ select {
 #voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #voxPane .vx-list { padding-top: 24vh; }
 #voxFull .vx-sz { position: absolute; left: 3vw; bottom: 4vh; display: flex; gap: 10px; z-index: 4; }
-#voxPane .vx-sz { position: sticky; bottom: 3vh; display: flex; gap: 10px; z-index: 4; width: max-content; }
+#voxPane .vx-sz { position: sticky; bottom: 3vh; display: flex; gap: 10px; z-index: 4; width: max-content; margin-left: auto; }   /* 세로 화면은 오른쪽 아래 (20:00 수호) */
 #voxPane .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
 #voxFull .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
 #voxFull .vx-sz button:active { background: #555; }
@@ -11854,10 +11854,18 @@ const GPV_BOOST = (() => {
   const voxLand = () => { try { return !!(window.GPV_PHONE && window.GPV_PHONE.type !== 'pc') && matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };
   function voxWords() {
     const es = entries(); if (!es.length || !S.score) return [];
-    const words = (ti) => { const out = [];
+    /* 낱말이 끝나는 때 = 그 음이 모두 끝날 때 (2026-12-12 20:00 수호: 「자막이 노래가 다 끝나지도 않았는데 사라지는 결함, 그 음이 모두 끝나면 끝나도록」)
+       전에는 가사가 붙은 음표 하나의 길이만 써서, 붙임줄로 이어진 음·가사 없이 끌어 부르는 음(멜리스마)을 부르는 중에 자막이 사라졌다.
+       → 가사 없는 다음 음표가 붙임줄로 이어지면 끝까지, 다른 음이면 2박까지 이어 붙임. 쉼표나 다음 가사가 나오면 멈춤 */
+    const words = (ti) => { const out = []; let lw = null, ext = 0;
       es.forEach((e, ei) => { let bs = []; try { bs = S.score.tracks[ti].staves[0].bars[e.index].voices[0].beats; } catch (er) { bs = []; }
-        bs.forEach(b => { const raw = (b.__ly ? [b.__ly[0]] : []).concat(b.lyrics || []).find(c => c && String(c).trim() && String(c).charAt(0) !== SOLFA_MARK); let w = String(raw || '');   /* 계이름(SOLFA_MARK)은 가사가 아님 */ if (w.charAt(0) === LY_MARK) w = lyParse(w).txt; w = w.replace(/\s+/g, ' ').trim(); if (!w) return;
-          out.push({ tick: e.start + (b.playbackStart || 0), end: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 }); }); });
+        bs.forEach(b => { const raw = (b.__ly ? [b.__ly[0]] : []).concat(b.lyrics || []).find(c => c && String(c).trim() && String(c).charAt(0) !== SOLFA_MARK); let w = String(raw || '');   /* 계이름(SOLFA_MARK)은 가사가 아님 */ if (w.charAt(0) === LY_MARK) w = lyParse(w).txt; w = w.replace(/\s+/g, ' ').trim();
+          if (!w) { if (!lw) return; const b0 = e.start + (b.playbackStart || 0), b1 = b0 + (b.playbackDuration || 480);
+            if (b.isRest || !b.notes || !b.notes.length || b0 > lw.end + 2) { lw = null; return; }
+            const tied = b.notes.every(q => q.isTieDestination); if (!tied) { ext += b1 - b0; if (ext > BEAT * 2) { lw = null; return; } }
+            lw.end = b1; return; }
+          ext = 0; lw = { tick: e.start + (b.playbackStart || 0), end: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 };
+          out.push(lw); }); });
       return out; };
     let best = words(S.trackIndex);
     if (best.length < 4) S.score.tracks.forEach((t, ti) => { if (ti === S.trackIndex) return; const w = words(ti); if (w.length > best.length) best = w; });   // 이 트랙에 가사가 없으면 가사가 가장 많은 트랙

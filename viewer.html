@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:49">
+  <meta name="sooho-upgrade" content="2026-12-12 22:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16578,6 +16578,8 @@ const GPV_BOOST = (() => {
         segs: r.segs.slice(0, 40).map(s => ({ s: s.start, e: s.end, x: s.text, w: (s.words || []).map(q => q[0] + (q[2] ? '' : '?') + ' ' + q[1] + ' (' + (q[3] || 0) + '%' + (q[4] != null ? ' ' + q[4] : '') + ')').join(' | ') })) }))); } catch (e) { /* 무시 */ }
       let wAll = 0, wMeas = 0; try { r.segs.forEach(s => (s.words || []).forEach(x => { wAll++; if (x[2]) wMeas++; })); } catch (e) { /* 무시 */ }
       say('받아 적었어요 (' + r.segs.length + '줄, ' + Math.round(r.ms / 1000) + '초' + (wAll ? ' · 낱말 ' + wAll + '개 중 ' + wMeas + '개는 시각을 직접 쟀어요 — 한 줄이 한 마디예요. 줄 머리의 「○마디」 숫자를 고치면 그 마디로 옮겨지고, 낱말 앞 <분:초> 는 그 낱말을 부르는 시각이에요' : ' · 낱말 시각 없음') + (alN ? ' · 🎯 ' + alN + '줄은 글자 시각을 다시 쟀어요' : '') + (a.vocal ? '' : ' · 보컬만 나누면 더 정확해요') + '). 틀린 글자를 고친 뒤 「맞추기」를 누르세요.');
+      /* 받아 적으면 바로 악보 음표에 붙임 (2026-12-12 22:56 수호: 「당연히 같이 해 줘야지, 꼭」) — 전에는 「맞추기」를 따로 눌러야 악보·노래방 자막에 나왔다. 창은 그대로(칸을 보며 고칠 수 있게) */
+      if (ta.value.trim()) { STT.busy = false; try { await lySyncApply(ta.value); } catch (e) { console.warn('받아 적은 뒤 맞추기', e); } }
     } catch (e) {
       console.warn('받아적기', e);
       say(e && e.code === 'cancelled' ? '멈췄어요.' : '받아 적지 못했어요: ' + ((e && e.message) || e));

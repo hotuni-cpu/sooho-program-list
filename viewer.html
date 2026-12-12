@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:45">
+  <meta name="sooho-upgrade" content="2026-12-12 23:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11950,7 +11950,7 @@ const GPV_BOOST = (() => {
     lim = lim || VOX_SPLIT; if (seg.length < 2 || voxLen(voxJoin(seg)) <= lim) { out.push(seg); return; }
     let bi = -1, bs = -1e9; const tot = voxLen(voxJoin(seg));
     for (let i = 1; i < seg.length; i++) { const g = seg[i].tick - seg[i - 1].end, left = voxLen(voxJoin(seg.slice(0, i)));
-      const sc = g / BEAT * 2 + (/[,.!?]$/.test(seg[i - 1].w) ? 3 : 0) + (/^[A-Z]/.test(seg[i].w) && !/^I\b/.test(seg[i].w) ? 1 : 0) + (seg[i].start ? 1 : 0) + (voxEnd(seg, i) ? 4 : 0) + (seg[i - 1].pc ? 2 : 0) - Math.abs(left - tot / 2) / 6;
+      const sc = g / BEAT * 2 + (/[,.!?;:]$/.test(seg[i - 1].d || seg[i - 1].w) ? 3 : 0) + (/^[A-Z]/.test(seg[i].w) && !/^I\b/.test(seg[i].w) ? 1 : 0) + (seg[i].start ? 1 : 0) + (voxEnd(seg, i) ? 4 : 0) + (seg[i - 1].pc ? 2 : 0) - (seg[i].sp === false || /-$/.test(seg[i - 1].w) ? 8 : 0) - (/^(a|an|the|of|in|on|at|to|for|from|with|my|your|his|her|our|their|and|or|but|is|are|was|i|you|we|they|it|that|this)$/i.test(String(seg[i - 1].d || seg[i - 1].w).replace(/[^A-Za-z']/g, '')) ? 4 : 0) + (() => { const nw = String(seg[i].d || seg[i].w).replace(/[^A-Za-z']/g, '').toLowerCase(); return /^(in|on|at|to|for|from|with|who|who'll|where|when|while|if|because|cause|'cause|and|but|so|till|until)$/.test(nw) ? 2 : nw === 'of' ? -3 : 0; })() - Math.abs(left - tot / 2) / 6;   // 영어: 전치사·접속사 앞에서 끊기 좋음, of 앞은 안 끊음   // 한 낱말의 음절 사이에서는 웬만해선 안 끊음
       if (sc > bs) { bs = sc; bi = i; } }
     voxSplitLong(seg.slice(0, bi), out, lim); voxSplitLong(seg.slice(bi), out, lim);
   }
@@ -12093,10 +12093,11 @@ const GPV_BOOST = (() => {
     const sig = recHash(W.map(x => x.w).join(' ') + '|' + W.length);
     voxEnMarks(W, sig);
     let parts = null;
-    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); if (parts) { const o = []; parts.forEach(sg => voxSplitLong(sg, o)); parts = o; } } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    /* 받아 적은·고친 줄도 길면(VOX_SPLIT 넘게) 쉼표·쉬는 틈·가운데 쪽에서 저절로 둘로 (12-12 23:52 수호: 「이렇게 길면 ,단위나 음절단위로 적절히 끊어줘야해 그게 자동화야」) — 전에는 그 줄 그대로라 가로 화면에서 3~4줄로 접혔다 */
     /* Claude 줄 나누기를 가사 글자로도 찾기 (21:17 수호: 「가사 싱크만 다시 맞췄는데 줄까지 다 흐트러졌어」) — 지문(sig)은 음표에 붙은 자리로 만들어서 싱크를 다시 맞추면 바뀐다.
        글자가 같으면 예전 답(줄 글)을 보컬 완성본처럼 글자로 맞대어 쓴다 */
-    if (!parts && !localStorage.getItem('gpv.voxAI4.' + sig)) { try { const L2 = voxAiByText(W); if (L2) parts = voxUserParts(W, L2); } catch (e) { parts = null; } }
+    if (!parts && !localStorage.getItem('gpv.voxAI4.' + sig)) { try { const L2 = voxAiByText(W); if (L2) parts = voxUserParts(W, L2); if (parts) { const o = []; parts.forEach(sg => voxSplitLong(sg, o)); parts = o; } } catch (e) { parts = null; } }
     if (!parts) try { const ls = JSON.parse(localStorage.getItem('gpv.voxAI4.' + sig) || 'null'); if (Array.isArray(ls) && ls.length) { parts = [];
       ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, seg = W.slice(l.s, e); if (!seg.length) return; if (!(l.t && voxSpace(seg, l.t))) { const t = voxEngSpace(voxBare(seg.map(x => x.w).join(''))); if (t) voxSpace(seg, t); } parts.push(seg); });
       const o1 = []; parts.forEach(sg => { let cur = []; sg.forEach(x => { const i = W.indexOf(x), p = W[i - 1]; if (cur.length && p && x.tick - p.end > VOX_GAP) { o1.push(cur); cur = []; } cur.push(x); }); if (cur.length) o1.push(cur); });   // 2박 넘게 쉬면 Claude 답과 상관없이 나눔
@@ -12172,7 +12173,8 @@ const GPV_BOOST = (() => {
       else if (rem > 0) { const h = u.bl / 2, n = Math.ceil(rem / h - 1e-6); cd = Math.max(1, Math.min(3, n)); fr = Math.max(0, Math.min(1, 1 - (rem - (cd - 1) * h) / h)); } }
     else if (wait) { const es = entries(); let ei = -1; for (let i = 0; i < es.length; i++) if (tick >= es[i].start && tick < es[i].end) { ei = i; break; } if (ei >= 0 && u.e0 - ei > 2) hide = true; }
     const yy = Math.min(y, L.length - 1); let nx = false;
-    if (L[yy + 1]) { nx = !L[yy + 1].cnt; }   // 다음 줄(회색)은 카운트 없이 이어 부를 때만 미리 보임
+    if (L[yy + 1]) { const cu = L[yy], nn = L[yy + 1]; nx = !nn.cnt && !(nn.t0 - cu.t1 >= (nn.bl || BEAT * 4) * 2); }   /* t1(낱말 끝) 기준 — t2(이어 부름)는 반주 음까지 늘어나 쉼을 못 알아봄 */
+    /* 지금 줄 뒤에 2마디 넘게 쉬면 다음 줄을 미리 보이지 않음 — 다음 줄은 제 노란불(1.2초 전)에 처음 나타남 (12-12 23:52 수호: 「I heard you say 뒤에 쉬었다 나오는데 가사가 보이면 안돼」) */
     return { y: yy, cd, fr, hide, nx, wait };
   }
   const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 2 ? k : 1; };
@@ -12287,7 +12289,7 @@ const GPV_BOOST = (() => {
   document.addEventListener('visibilitychange', () => { if (VOX.on) voxWake(true); });
   addEventListener('resize', () => { if (VOX.on) { VOX.last = ''; VOX.fitAt = 0; VOX.layStamp = (VOX.layStamp || 0) + 1; } });
   setTimeout(voxTick, 1500);
-  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text) };   // 시험용
+  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), raw: VOX.sents.map(s => ({ t: s.text, t0: s.t0, t1: s.t1, t2: s.t2, bl: s.bl, cnt: s.cnt })), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text) };   // 시험용
   /* 가사 두 줄 정리 (2026-12-05 수호: 「수정한 가사가 잘 인식이 안 되고 있네」 — 고친 가사 옆에 예전 글자가 작게 한 번 더 나옴)
      예전 3번에서 만든 .gp 는 한 줄 가사가 두 줄(1절·2절 자리)에 나뉘어 들어간 경우가 있다. 둘째 줄 글자는 우리 가사 모양이 안 입혀져 작게 그려지고,
      첫 줄을 고치면 둘째 줄이 그대로 남아 같은 글자가 두 번 보였다.

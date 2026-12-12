@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 00:04">
+  <meta name="sooho-upgrade" content="2026-12-13 00:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16716,10 +16716,14 @@ const GPV_BOOST = (() => {
         if (!c) return ''; const x = c.x; return '[' + (x.artistName || '') + ' - ' + (x.trackName || '') + (x.duration ? ' · ' + Math.round(x.duration) + '초' : '') + ']\n' + String(x.syncedLyrics || x.plainLyrics); };
       const lrcUrl = 'https://lrclib.net/api/search?track_name=' + encodeURIComponent(title) + (artist ? '&artist_name=' + encodeURIComponent(artist) : '');
       const lrc = (async () => {
+        const one = async (lrcUrl) => {
         try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); const r = await fetch(lrcUrl, { signal: ac.signal }); clearTimeout(tm); if (r.ok) { const t = lrcPick(await r.json()); if (t) return t; } } catch (e) { /* 클로드 창에서는 막힘 — Exa 로 */ }
-        try { const r = await LYW.ns.callTool('Exa', 'web_fetch_exa', { urls: [lrcUrl], maxCharacters: 40000 }, { cache: false }); let t = r && r.payload; if (t && typeof t !== 'string') t = (t.content || []).map(c => c && c.text || '').join('\n') || JSON.stringify(t);
-          const T = String(t || ''), i = T.indexOf('[{'); if (i >= 0) { let body = T.slice(i), arr = null; try { arr = JSON.parse(body.slice(0, body.lastIndexOf('}]') + 2)); } catch (e) { const k = body.lastIndexOf('},{'); if (k > 0) try { arr = JSON.parse(body.slice(0, k + 1) + ']'); } catch (e2) { arr = null; } } return lrcPick(arr); } }   /* 글이 잘려 와도(40000자) 앞의 온전한 것들만 */ catch (e) { console.warn('LRCLIB 가사 찾기', e); }
-        return ''; })();
+          try { const r = await LYW.ns.callTool('Exa', 'web_fetch_exa', { urls: [lrcUrl], maxCharacters: 40000 }, { cache: false }); let t = r && r.payload; if (t && typeof t !== 'string') t = (t.content || []).map(c => c && c.text || '').join('\n') || JSON.stringify(t);
+            const T = String(t || ''), i = T.indexOf('[{'); if (i >= 0) { let body = T.slice(i), arr = null; try { arr = JSON.parse(body.slice(0, body.lastIndexOf('}]') + 2)); } catch (e) { const k = body.lastIndexOf('},{'); if (k > 0) try { arr = JSON.parse(body.slice(0, k + 1) + ']'); } catch (e2) { arr = null; } } return lrcPick(arr); } }   /* 글이 잘려 와도(40000자) 앞의 온전한 것들만 */ catch (e) { console.warn('LRCLIB 가사 찾기', e); }
+          return ''; };
+        /* 곡 이름·가수로 먼저, 없으면 낱말 검색(q)으로 — 가수 이름이 한글/영어로 달라도 찾게 (12-13 00:12: 「밤편지」는 「Through the Night (밤편지)」·IU 로 들어 있음) */
+        return (await one(lrcUrl)) || (await one('https://lrclib.net/api/search?q=' + encodeURIComponent((title + ' ' + artist).trim())));
+      })();
       const [lr, ex, pa] = await Promise.all([lrc,
         call('Exa', 'web_search_exa', { query: 'lyrics page for the song ' + title + (artist ? ' by ' + artist : ''), objective: 'Find pages with the full lyrics text of this song; rank lyrics sites first.', numResults: 3 }),
         call('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] })

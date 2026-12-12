@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 00:35">
+  <meta name="sooho-upgrade" content="2026-12-13 00:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1184,6 +1184,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   html.phone-mode #drawer .drawer-body, html.phone-mode #viewPop .drawer-body { display: block; }
   html.phone-mode .clip.flow { touch-action: pan-y; }   /* 가로 이어 보기: 위아래 스크롤만 브라우저에 — 좌우로 밀면 메뉴 열기 */
 }
+  /* 맨 위 단추 불 켜기 (12-13 00:47 수호: 「누르면 불이 들어왔으면」「메뉴창이 나오면 닫을 때까지 불이 들어오게」) */
+  .topbar .btn.lit { background: #ffe066 !important; border-color: #e0a800 !important; box-shadow: 0 0 0 2px #ffd43b, 0 0 10px rgba(255,200,0,.65) !important; color: #222 !important; }
 </style>
 
 <!-- 글자 선명하게 (2026-12-01 수호: 「한 가지 색으로 해, 가장 진한 부분만 써」 → 「해상도가 너무 낮아」: 진한/안 진한 두 단계는 계단처럼 보여서, 필터를 걸어 윈도 색 테두리 없이 한 색으로 그리고 가장자리만 짧고 부드럽게(투명도 ×1.7 −0.12)): 글자를 따로 그려 반투명한 가장자리(윈도의 주황·파랑 테두리 포함)는 버리고 진한 부분만 한 색으로 -->
@@ -18198,6 +18200,25 @@ const GPV_BOOST = (() => {
   /* 메뉴 창이 열려 있어도 메인 화면의 단추를 누르면 메뉴는 닫히고 그 단추도 바로 작동 — 악보(단추가 아닌 곳)를 누르면 메뉴만 닫힘
      (2026-12-10 07:26 수호: 「메뉴창이 열려 있어도 메인 화면의 버튼을 클릭하면 그 버튼이 작동해야 한다, 악보를 클릭하면 메뉴창만 닫힌다」) */
   const TAP_CTRL = 'button, a[href], input, select, textarea, label, [role="button"], [role="slider"], [role="tab"], .btn, .icon-btn';
+  /* 맨 위 단추 불 켜기: 누르면 잠깐 켜지고, 그 단추로 메뉴 창(펼침 창·서랍·대화창)이 열렸으면 그 창이 닫힐 때까지 켜 둔다.
+     저사양: 늘 도는 감시는 없고, 불이 켜진 동안만 0.3초마다 한 번 본다 */
+  (function topLit() {
+    const SEL = '.popover,.drawer,[role="dialog"],#sharedPanel,#gdPanel,#libPanel,#winkPanel,#saveMenu,#reconvMenu,#lySyncDlg,div[id$="Pop"],div[id$="Menu"],div[id$="Panel"]';
+    const vis = el => { if (!el || el.hidden || !el.isConnected) return false; if (!el.getClientRects().length) return false; const cs = getComputedStyle(el); return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity !== 0; };
+    const openNow = () => new Set([...document.querySelectorAll(SEL)].filter(vis));
+    let cur = null;
+    const off = () => { if (!cur) return; clearInterval(cur.iv); clearTimeout(cur.t); cur.b.classList.remove('lit'); cur = null; };
+    document.addEventListener('click', e => {
+      const b = e.target && e.target.closest && e.target.closest('.topbar .btn'); if (!b) return;
+      off(); const before = openNow(); b.classList.add('lit'); const me = cur = { b, iv: 0, t: 0 };
+      me.t = setTimeout(() => { if (cur !== me) return;
+        const ctl = b.getAttribute('aria-controls'), byCtl = ctl && document.getElementById(ctl);
+        const opened = (byCtl && vis(byCtl)) ? byCtl : [...openNow()].find(x => !before.has(x));
+        if (!opened) { me.t = setTimeout(() => { if (cur === me) off(); }, 350); return; }   /* 메뉴가 안 열리는 단추 = 잠깐(0.35초 더)만 — 무거운 일 뒤에도 불이 보이게 */
+        me.iv = setInterval(() => { if (cur !== me) return; if (!vis(opened)) off(); }, 300);
+      }, 180);
+    }, true);
+  })();
   function swallowTap(e) {
     try { const t = e && e.target; if (t && t.closest && t.closest(TAP_CTRL)) return; } catch (x) { /* 무시 */ }
     e.stopPropagation(); if (e.pointerType === 'mouse' && e.cancelable) e.preventDefault();

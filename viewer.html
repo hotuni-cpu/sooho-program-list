@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 11:39">
+  <meta name="sooho-upgrade" content="2026-12-12 11:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -168,6 +168,33 @@ window.GPV_PHONE = (() => {
     } catch (e) { /* ignore */ }
   }
   return { mode, scale, detected, on, type, detType, music: on ? 0.85 : 1 };
+})();
+/* 화면 밖으로 넘치는 메뉴 막기 (2026-12-12 수호: 「메뉴가 화면을 넘어갔네」 → 「화면에 맞게 넘어가지 않도록」)
+   Claude 앱 안에서는 프로그램 틀(iframe)이 핸드폰 화면보다 넓게 놓여, 줄을 바꿔야 할 단추들이 화면 오른쪽 밖으로 나가 잘렸다.
+   실제로 보이는 폭을 재서(IntersectionObserver — 바깥 틀에 가려진 부분도 알려 줌) 프로그램 칸과 메뉴 창을 그 폭 안으로 줄인다. 잘리지 않으면 아무것도 바꾸지 않는다 */
+(function () {
+  if (!window.IntersectionObserver) return;
+  function start() {
+    const h = document.documentElement, p = document.createElement('div');
+    p.setAttribute('aria-hidden', 'true');
+    p.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:2px;opacity:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(p);
+    const th = []; for (let i = 0; i <= 200; i++) th.push(i / 200);
+    let last = -1;
+    const io = new IntersectionObserver(es => {
+      const e = es[es.length - 1], b = e.boundingClientRect, r = e.intersectionRect; if (!(b.width > 0)) return;
+      let cut = 0; if (e.isIntersecting && r.width > 0 && Math.abs(r.left - b.left) < 2) cut = Math.max(0, Math.round(b.right - r.right));   // 왼쪽은 맞고 오른쪽만 가려진 때
+      if (cut < 6 || cut > b.width * 0.6) cut = 0;
+      if (cut === last) return; const prev = last; last = cut;
+      let hz = 1; try { hz = parseFloat(getComputedStyle(h).zoom) || 1; } catch (x) { /* 무시 */ }
+      h.style.setProperty('--visCut', String(cut)); h.style.setProperty('--hz', String(hz)); h.classList.toggle('vis-cut', cut > 0);
+      try { window.__gpvVisCut = { cut, w: Math.round(b.width), hz }; } catch (x) { /* 무시 */ }
+      if (cut > 0 || prev > 0) { try { window.dispatchEvent(new Event('resize')); } catch (x) { /* 무시 */ } }   // 폭이 바뀐 때만 악보 폭·자리도 다시 맞춘다
+    }, { threshold: th });
+    io.observe(p);
+    let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { io.unobserve(p); io.observe(p); }, 400); });   // 돌리거나 창 크기가 바뀌면 다시 잰다(같은 값이면 아무것도 안 함)
+  }
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
 </script>
 <meta name="description" content="Guitar Pro 파일을 종이 악보처럼 페이지 단위로 넘겨 보며 연주하는 태블릿용 뷰어">
@@ -1044,6 +1071,11 @@ body { font-size: 13px; }
 /* 휴대폰 버전: 화면 전체를 줄여 띄우므로(기본 65%) 메뉴·버튼 칸만 다시 1.5배 (2026-12-02 수호: 「휴대폰 버전에서는 메뉴크기를 50프로 크게」) */
 html.phone-mode .topbar, html.phone-mode .transport, html.phone-mode .timeline, html.phone-mode .popover, html.phone-mode .drawer, html.phone-mode .fs-exit, html.phone-mode .fs-cur { zoom: 1.5; }
 html.phone-mode .transport .group { flex-wrap: wrap; }   /* 1.5배가 되면 한 줄로는 화면보다 넓어서 줄을 바꿔 놓는다 */
+/* 보이는 폭이 틀보다 좁을 때(Claude 앱 안 — 오른쪽이 화면 밖) 프로그램 칸과 메뉴 창을 보이는 폭 안으로 (2026-12-12 수호: 「화면에 맞게 넘어가지 않도록」, 맨 위 스크립트가 --visCut 을 잼) */
+html.vis-cut .app { width: calc(100% - var(--visCut) * 1px / var(--hz, 1)); }
+html.vis-cut:not(.phone-mode) .drawer { right: calc(var(--visCut) * 1px) !important; max-width: calc(100% - var(--visCut) * 1px) !important; }
+html.phone-mode.vis-cut .popover, html.phone-mode.vis-cut .drawer { right: calc(var(--visCut) * 1px / (var(--hz, 1) * 1.5)) !important; }
+html.phone-mode.vis-cut #recList, html.phone-mode.vis-cut #lySyncDlg, html.phone-mode.vis-cut #neHistPop, html.phone-mode.vis-cut #saveMenu, html.phone-mode.vis-cut #savePrev { right: calc(var(--visCut) * 1px / var(--hz, 1)) !important; }
 /* 휴대폰: 악보 조절·소리 메뉴 등은 화면 전체 크기 (2026-12-02 수호: 「악보 조절 메뉴 등은 핸드폰 모드에서는 전체화면 크기로」) — 전체화면 버튼보다 위에 */
 html.phone-mode .popover, html.phone-mode .drawer { top: calc(var(--menuBottom, 0px) / 1.5) !important; right: 0 !important; bottom: calc(var(--stageGap, 0px) / 1.5) !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0; border: 0; overflow-y: auto; z-index: 60; touch-action: pan-y; }
 html.phone-mode .drawer .drawer-body { touch-action: pan-y; }

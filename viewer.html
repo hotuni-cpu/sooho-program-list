@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:33">
+  <meta name="sooho-upgrade" content="2026-12-12 23:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16693,21 +16693,26 @@ const GPV_BOOST = (() => {
   async function lyWebLyrics() {
     const title = String((S.score && S.score.title) || S.fileName || '').replace(/\.(gp\.zip|gp[0-9x]?|zip)$/i, '').replace(/\((베이스|기타|보컬|드럼|건반|공용|bass|guitar)[^)]*\)/gi, '').trim(), artist = String((S.score && S.score.artist) || '').trim();
     if (!title) return '';
-    const key = 'gpv.lyWeb.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
+    const key = 'gpv.lyWeb2.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
     try {
       if (!LYW.ns) LYW.ns = await window.claude.use('mcp'); if (!LYW.ns) return '';
-      if (!LYW.asked) { LYW.asked = true; try { const P = await window.claude.use('permissions'); if (P && P.request) { const st = P.state ? await Promise.resolve(P.state('mcp:Exa')).catch(() => '') : ''; if (st !== 'granted') await Promise.resolve(P.request(['mcp:Exa', 'mcp:Parallel Search'])).catch(() => null); } } catch (e) { /* 무시 */ } }
+      if (!LYW.asked) { LYW.asked = true; try { const P = await window.claude.use('permissions'); if (P && P.request) { const st = P.state ? await Promise.all(['mcp:Exa','mcp:Parallel Search'].map(k => Promise.resolve(P.state(k)).catch(() => ''))) : []; if (st.some(s => s !== 'granted')) await Promise.resolve(P.request(['mcp:Exa', 'mcp:Parallel Search'])).catch(() => null); } } catch (e) { /* 무시 */ } }
       const q = (artist ? artist + ' ' : '') + title;
-      /* Exa 먼저 (23:32 수호: 「Use Exa for this」), 안 되면 Parallel Search */
-      let r = null;
-      try { r = await LYW.ns.callTool('Exa', 'web_search_exa', { query: 'lyrics page for the song ' + title + (artist ? ' by ' + artist : ''), objective: 'Find pages with the full lyrics text of this song; rank lyrics sites first.', numResults: 3 }, { cache: false }); } catch (e) { r = null; console.warn('Exa 가사 찾기', e); }
-      if (!r) r = await LYW.ns.callTool('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] }, { cache: false });
-      let pl = r && r.payload; if (typeof pl === 'string') { try { pl = JSON.parse(pl); } catch (e) { /* 글 그대로 */ } }
-      if (pl && pl.content && Array.isArray(pl.content)) { const t = pl.content.map(c => c && c.text || '').join('\n'); try { pl = JSON.parse(t); } catch (e) { pl = t; } }
-      let txt = '';
-      if (pl && Array.isArray(pl.results)) txt = pl.results.slice(0, 3).map(x => '[' + (x.title || x.url || '') + ']\n' + (x.excerpts || []).join('\n')).join('\n\n');
-      else if (typeof pl === 'string') txt = pl;
-      txt = txt.replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/\n{3,}/g, '\n\n').slice(0, 9000);
+      /* Exa 와 Parallel Search 둘 다 한꺼번에 (23:33 수호: 「둘다쓰게 해줘」) — 두 곳의 가사를 같이 Claude 에게 줌, 한쪽이 안 되면 다른 쪽만 */
+      const one = (r) => {
+        let pl = r && r.payload; if (typeof pl === 'string') { try { pl = JSON.parse(pl); } catch (e) { /* 글 그대로 */ } }
+        if (pl && pl.content && Array.isArray(pl.content)) { const t = pl.content.map(c => c && c.text || '').join('\n'); try { pl = JSON.parse(t); } catch (e) { pl = t; } }
+        let t = '';
+        if (pl && Array.isArray(pl.results)) t = pl.results.slice(0, 3).map(x => '[' + (x.title || x.url || '') + ']\n' + (x.excerpts || (x.text ? [x.text] : [])).join('\n')).join('\n\n');
+        else if (typeof pl === 'string') t = pl;
+        return t.replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/\n{3,}/g, '\n\n').trim();
+      };
+      const call = (srv, tool, inp) => LYW.ns.callTool(srv, tool, inp, { cache: false }).then(one).catch(e => { console.warn(srv + ' 가사 찾기', e); return ''; });
+      const [ex, pa] = await Promise.all([
+        call('Exa', 'web_search_exa', { query: 'lyrics page for the song ' + title + (artist ? ' by ' + artist : ''), objective: 'Find pages with the full lyrics text of this song; rank lyrics sites first.', numResults: 3 }),
+        call('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] })
+      ]);
+      let txt = [ex && ('=== Exa ===\n' + ex.slice(0, 5000)), pa && ('=== Parallel Search ===\n' + pa.slice(0, 5000))].filter(Boolean).join('\n\n').slice(0, 10000);
       if (txt.trim()) try { localStorage.setItem(key, txt); } catch (e) { /* 무시 */ }
       return txt;
     } catch (e) { console.warn('인터넷 가사 찾기', e); return ''; }

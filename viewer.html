@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 01:08">
+  <meta name="sooho-upgrade" content="2026-12-13 01:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14114,7 +14114,7 @@ const GPV_BOOST = (() => {
       clearTimeout(AUX.alogT); AUX.alogT = setTimeout(() => { try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('auxLog/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName || '', ua: navigator.userAgent.slice(0, 120), rows: L }))); } catch (e) { /* 무시 */ } }, 1500);
     } catch (e) { /* 무시 */ }
   }
-  function auxSave() { try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
+  function auxSave() { try { syncOkCheck(); syncOkRefresh(); } catch (e) { /* 무시 */ } try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
       LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() })
         .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } try { shAutoSoon(); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
@@ -14624,6 +14624,7 @@ const GPV_BOOST = (() => {
   function recBarEl() {
     let b = document.getElementById('recBar'); if (b) return b;
     const foot = document.querySelector('footer.transport'); if (!foot) return null;
+    if (!document.getElementById('recOkCss')) { const st = document.createElement('style'); st.id = 'recOkCss'; st.textContent = '#recBar [data-rb="ok"].done{background:#1f9d55!important;border-color:#1b7f45!important;color:#fff!important;box-shadow:0 0 0 2px #7bd88f,0 0 10px rgba(31,157,85,.55)}'; document.head.appendChild(st); }
     b = document.createElement('div'); b.id = 'recBar'; b.hidden = true;
     b.style.cssText = 'flex:1 1 100%;order:-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 2px 8px;border-bottom:1px solid var(--line)';
     b.innerHTML = '<span id="recBarMsg" style="flex:1 1 260px;font:600 14px system-ui,sans-serif;line-height:1.4"></span>' +
@@ -14633,16 +14634,17 @@ const GPV_BOOST = (() => {
       '<button type="button" class="btn" data-rb="pin" style="min-height:44px">📍 수동으로 현재위치 찍어주기</button>' +
       '<button type="button" class="btn" data-rb="fine" style="min-height:44px">🎚 박자 미세조정 다시하기</button>' +
       '<button type="button" class="btn" data-rb="undo" style="min-height:44px">↩ 싱크 되돌리기</button>' +
+      '<button type="button" class="btn" data-rb="okback" style="min-height:44px">✅↩ 싱크 완료한 싱크로</button>' +
       '<button type="button" class="btn" data-rb="recount" style="min-height:44px">🔢 마디 박자 다시 세기</button>' +
       '<button type="button" class="btn" data-rb="predict" style="min-height:44px">📐 마디 박자 예상 최적화</button>' +
       '<button type="button" class="btn" data-rb="x" style="min-height:44px">닫기</button>';
     b.addEventListener('click', e => { const t = e.target.closest ? e.target.closest('button[data-rb]') : null; if (!t) return; const a = t.dataset.rb;
-      if (a === 'pin') { pinStart(); return; } if (a === 'fine') { auxFineRedo(); return; } if (a === 'undo') { syncUndo(); return; } if (a === 'recount') { auxBarRecount(); return; } if (a === 'predict') { auxBarPredict(); return; } if (PIN.on) { if (a === 'x') pinStop(); else if (a === 'again') { try { PIN.au.start(); } catch (er) { /* 무시 */ } } return; }
+      if (a === 'pin') { pinStart(); return; } if (a === 'fine') { auxFineRedo(); return; } if (a === 'undo') { syncUndo(); return; } if (a === 'okback') { syncBackToOk(); return; } if (a === 'recount') { auxBarRecount(); return; } if (a === 'predict') { auxBarPredict(); return; } if (PIN.on) { if (a === 'x') pinStop(); else if (a === 'again') { try { PIN.au.start(); } catch (er) { /* 무시 */ } } return; }
       if (a === 'next') { if (PIN.cur && AUX.sync && AUX.sync.method === 'pin') pinNext(); else auxRecNext(); } else if (a === 'ok') auxRecOk(); else if (a === 'x') recBarHide();
       else if (a === 'again') { try { if (S.playing) togglePlay(); document.getElementById('btnStart').click(); setTimeout(() => { if (!S.playing) togglePlay(); }, 250); } catch (er) { /* 무시 */ } } });
     foot.insertBefore(b, foot.firstChild); return b;
   }
-  function recBarShow(text, noNext) { const b = recBarEl(); if (!b) return false; b.hidden = false; b.style.display = 'flex'; recLook(true); document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
+  function recBarShow(text, noNext) { const b = recBarEl(); if (!b) return false; setTimeout(syncOkRefresh, 0); b.hidden = false; b.style.display = 'flex'; recLook(true); document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
     try { if (AUX.pad) AUX.pad.hidden = true; } catch (e) { /* 무시 */ } return true; }
   /* 싱크를 맞추는(추천을 고르는) 동안: 코드 이름은 숨기고 마디마다 음원 빠르기를 보여 준다 (2026-12-08 수호: 「씽크 맞출 때는 코드표가 보이지 말고 마디 속도가 보이게, 음원대로 옵션처럼」) */
   function recLook(on) { try { if (document.body.classList.contains('rec-on') === !!on) return; document.body.classList.toggle('rec-on', !!on);
@@ -14782,6 +14784,16 @@ const GPV_BOOST = (() => {
     AUX.busy = true; REC.busy = true; try { if (LIVE.on) clearInterval(LIVE.timer); else if (S.playing) togglePlay(); C.i++; await pinUse(); } catch (e) { console.error(e); busy(null); } finally { AUX.busy = false; REC.busy = false; } }
   /* 싱크 되돌리기 (12-13 01:06 수호: 「씽크가 맞았었는데 박자 미세조정 하고 나니 싱크가 틀려졌어, 그다음은 맞아지지가 않네」)
      미세조정·마디 박자 다시 세기·예상 최적화·다시 맞추기를 하기 전의 싱크를 곡마다 5개까지 이 기기에 기억 → 「↩ 싱크 되돌리기」로 하나씩 되돌림 */
+  /* 「✅ 싱크 완료」 불 (12-13 01:10 수호: 「싱크를 바꾸면 수정 완료가 불이 꺼지는 게 좋겠어, 다시 누를 때까지」) — 완료한 그때의 싱크 지문(okSig)과 지금 싱크가 다르면 완료를 푼다 */
+  const syncSigOf = y => { try { return JSON.stringify([+(y.off || 0).toFixed(3), +(y.nudge || 0).toFixed(3), +(y.bpm || 0).toFixed(3), (y.pts || []).map(v => Math.round(v * 1000)), y.skipHead || 0]); } catch (e) { return ''; } };
+  function syncOkRefresh() { try { const on = !!(AUX.sync && AUX.sync.ok);
+      document.querySelectorAll('#recBar [data-rb="ok"], #auxPad [data-a="rec-ok"]').forEach(b => { b.classList.toggle('done', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); } catch (e) { /* 무시 */ } }
+  function syncOkCheck() { const y = AUX.sync; if (!y || !y.ok) return; const g = syncSigOf(y); if (!y.okSig) { y.okSig = g; return; } if (y.okSig !== g) { delete y.ok; delete y.okSig; } }
+  /* 그전에 「✅ 싱크 완료」한 싱크로 돌아가기 (12-13 01:10 수호: 「그전 수정 완료한 싱크로 돌아가기도 있어야 할 것 같아」) */
+  async function syncBackToOk() { try { if (!S.score || !AUX.bytes) return; const ok = await auxOkLoad(); if (!ok) { toast('「✅ 싱크 완료」한 싱크가 아직 없어요', 2500); return; }
+      syncUndoPush('싱크 완료한 싱크로 돌아가기'); AUX.sync = Object.assign({}, ok, { ok: Date.now() }); AUX.sync.okSig = syncSigOf(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender();
+      S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; recBarShow('✅ 그전에 「싱크 완료」했던 싱크로 돌아갔어요 — 처음부터 들려 드려요.', true);
+    } catch (e) { console.warn('싱크 완료로 돌아가기', e); } }
   const syncUndoKey = () => 'gpv.syncUndo.' + recHash(songKey(S.fileName || '') + '|' + (AUX.name || ''));
   function syncUndoPush(why) { try { if (!AUX.sync) return; const k = syncUndoKey(); let a = []; try { a = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { a = []; }
       a.unshift({ at: Date.now(), why: why || '', sync: AUX.sync }); localStorage.setItem(k, JSON.stringify(a.slice(0, 5))); } catch (e) { /* 무시 */ } }
@@ -14893,7 +14905,7 @@ const GPV_BOOST = (() => {
     if (!AUX.sync || !S.score || !AUX.bytes) return;
     try {
       const T = auxScoreTimes(S.score), sig = recSig(AUX.sync, T), bad = recBadGet(), m = String(AUX.sync.method || ''), kind = (m.indexOf('rec-') === 0 ? m.slice(4) : m || 'old') + (AUX.sync.by ? '+stem' : '');
-      AUX.sync.keep = true; AUX.sync.ok = Date.now(); auxSave(); recBarHide();
+      AUX.sync.keep = true; AUX.sync.ok = Date.now(); AUX.sync.okSig = syncSigOf(AUX.sync); auxSave(); recBarHide();
       const rec = { v: 1, t: Date.now(), title: recTitle(), file: S.fileName || '', audio: AUX.name || '', size: AUX.bytes.length, bars: S.score.masterBars.length, scoreBpm: AUX.sync.scoreBpm || T.bpm, sig, method: m, by: AUX.sync.by || '', label: AUX.sync.rec || '', tried: bad.length, bad: bad.slice(-20), sync: JSON.parse(JSON.stringify(AUX.sync)) };
       try { localStorage.setItem('gpv.syncOk.' + recKey(), JSON.stringify(rec)); } catch (e) { /* 무시 */ }
       try { const w = recWins(); w[kind] = (w[kind] || 0) + 1; localStorage.setItem('gpv.syncWin', JSON.stringify(w)); } catch (e) { /* 무시 */ }

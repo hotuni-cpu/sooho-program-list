@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 16:13">
+  <meta name="sooho-upgrade" content="2026-12-12 16:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11874,7 +11874,7 @@ const GPV_BOOST = (() => {
   }
   function voxLearnPull() {   // 다른 기기에서 배운 것 합치기 — 켤 때 한 번
     if (VOX.learnPulled || !(window.AIHelp && AIHelp.docGet)) return; VOX.learnPulled = 1;
-    AIHelp.docGet('vox/lessons').then(d => { if (!d || !d.pairs) return; const m = Object.assign({}, d.pairs, voxLearnGet()); try { localStorage.setItem('gpv.voxLearn', JSON.stringify(m)); } catch (e) { /* 무시 */ } VOX.t = 0; }).catch(() => {});
+    AIHelp.docGet('vox/lessons').then(d => { if (!d || !d.pairs) return; const m = Object.assign({}, d.pairs, voxLearnGet()); try { localStorage.setItem('gpv.voxLearn', JSON.stringify(m)); } catch (e) { /* 무시 */ } VOX.t = 0; VOX.dirty = 1; }).catch(() => {});
   }
   /* 한 줄 낱말들(ws)에 띄어쓴 글 t 를 입힌다: 낱말마다 d(그 낱말 글자 + 안에 든 띄어쓰기)와 sp(앞에서 띄움). 글자가 다르면 입히지 않음(false) */
   function voxSpace(ws, t) {
@@ -11914,29 +11914,47 @@ const GPV_BOOST = (() => {
       if ((la < 14 || lb < 10) && la + lb + 1 <= VOX_MAX && gap <= BEAT * 6 && !voxEnd(W, W.indexOf(b[0])) && !/[.!?。]$/.test(a[a.length - 1].w)) { out[k] = a.concat(b); out.splice(k + 1, 1); k--; } }
     return out;
   }
+  /* ① 받은 띄어쓰기 엔진(spacer.js, quickspacer MIT) — 2026-12-12 16:16 수호 「1,2,3」: 엔진이 먼저 바로 띄어 쓰고, Claude 가 다시 보고, 고친 것을 배운다.
+     엔진은 보컬 자막이 켜질 때 한 번 받아 두고(약 9MB, 기기에 캐시), 줄 글마다 결과를 기억해 다시 계산하지 않는다 */
+  const SPC = { st: 0, memo: new Map() };
+  function voxEngine() {
+    if (SPC.st) return SPC.st === 2;
+    SPC.st = 1;
+    loadScriptOnce('spacer.js?v=1', 'Spacer').then(sp => sp.ready(3)).then(() => { SPC.st = 2; VOX.t = 0; VOX.dirty = 1; try { JANK.mark('보컬 자막: 띄어쓰기 엔진 준비'); } catch (e) { /* 무시 */ } })
+      .catch(e => { console.warn('띄어쓰기 엔진', e); SPC.st = 3; });
+    return false;
+  }
+  function voxEngSpace(bare) {
+    if (!voxEngine() || !/[가-힣]/.test(bare)) return null;
+    if (SPC.memo.has(bare)) return SPC.memo.get(bare);
+    let t = null; try { t = window.Spacer.space(bare).replace(/ 요(?= |$)/g, '요'); } catch (e) { t = null; }   // 「어때 요」처럼 끝의 「요」만 떨어뜨리는 엔진 버릇은 붙임
+    if (SPC.memo.size > 4000) SPC.memo.clear(); SPC.memo.set(bare, t); return t;
+  }
   function voxAiAsk(W, sig) {
-    if (VOX.aiAsked === sig || S.playing) return; VOX.aiAsked = sig;
+    if (VOX.aiAsked === sig) return; VOX.aiAsked = sig;   // 재생 중에도 묻는다(전에는 멈춰 있을 때만 물어 자막이 안 바뀌었음 — 16:15 수호 「띄어쓰기가 전혀 안 돼」)
     const fromDb = () => (window.AIHelp && AIHelp.docGet ? AIHelp.docGet('vox/song_' + sig) : Promise.resolve(null)).then(d => d && Array.isArray(d.lines) && d.lines.length ? d.lines : null).catch(() => null);
     const ask = () => {
       if (!(window.AIHelp && AIHelp.askJson)) return Promise.resolve(null);
       const list = W.map((x, i) => i + ':' + x.w + (i ? '(' + Math.round((x.tick - W[i - 1].end) / BEAT * 10) / 10 + ')' : '')).join(' ');
       const L = voxLearnGet(), ex = Object.keys(L).slice(-25).map(k => '「' + k + '」→「' + L[k] + '」').join(' ');
+      const draft = (VOX.sents || []).map(x => x.text).filter(Boolean).slice(0, 80).join(' / ');
       const q = '노래 가사를 노래방 자막으로 다시 만들어 주세요. 아래는 악보에 붙은 가사 낱말을 부르는 차례대로 적은 것「번호:낱말(앞 낱말이 끝난 뒤 쉬는 박 수)」이에요.\n' + list +
         '\n악보의 낱말 나눔·띄어쓰기는 음표에 맞춘 것일 뿐 문장이 아니에요(음절마다 끊겨 있거나 「안녕히계」「세요그」처럼 잘못 붙어 있어요). 글자를 이어 의미를 읽고 다시 써 주세요:' +
         '\n1) 줄 나누기: 한 줄 = 의미가 이어지는 한 문장·구절. 한 줄에 두 문장이 들어가면 절대 안 돼요 — 문장이 끝나는 말(…요·…니다·…다·…까 등) 뒤에서는 꼭 다음 줄로. 한 줄은 한글 ' + (VOX_MAX / 2) + '자(영어 ' + VOX_MAX + '자) 안팎. 쉬는 박이 2 넘으면 나눠도 돼요. 한두 낱말만 떨어진 줄은 만들지 말아요.' +
         '\n2) 띄어쓰기: 줄마다 맞춤법에 맞게 띄어 쓴 글(t)을 주세요. 글자는 하나도 바꾸거나 빼거나 더하지 말고 띄어쓰기만 바꿔요(틀린 것 같아도 글자는 그대로). 영어는 낱말마다 띄어요.' +
-        '\n예: 「모두 안녕히 계세요」 / 「그래 이팔청춘 어때요」 / 「당장 저 문밖으로 떠나요」' + (ex ? '\n전에 바르게 고친 줄(참고): ' + ex : '') +
+        '\n예: 「모두 안녕히 계세요」 / 「그래 이팔청춘 어때요」 / 「당장 저 문밖으로 떠나요」' + (draft ? '\n띄어쓰기 엔진이 먼저 만든 안(틀린 곳이 있을 수 있어요, 고쳐 주세요): ' + draft : '') + (ex ? '\n전에 바르게 고친 줄(참고): ' + ex : '') +
         '\nJSON 으로만: {"lines":[{"s":그 줄이 시작하는 낱말 번호,"t":"띄어 쓴 그 줄 글"}, …]} — s 는 0 부터 오름차순, 모든 낱말이 빠짐없이 한 줄에 들어가게.';
       return AIHelp.askJson(q).then(a => { const ls = a && Array.isArray(a.lines) ? a.lines.map(l => ({ s: +l.s, t: String(l.t || '') })).filter(l => l.s >= 0 && l.s < W.length).sort((x, y) => x.s - y.s) : null;
         if (!ls || !ls.length) return null; if (ls[0].s !== 0) ls.unshift({ s: 0, t: '' });
         try { AIHelp.docSet('vox/song_' + sig, { lines: ls, words: W.map(x => x.w).join(' '), at: Date.now() }); } catch (e) { /* 무시 */ }
         return ls; }).catch(() => null);
     };
-    fromDb().then(ls => ls || ask()).then(ls => { if (!ls) return;
+    const waitEng = () => new Promise(res => { let n = 0; const t = () => { if (SPC.st >= 2 || ++n > 40) { setTimeout(res, 300); return; } voxEngine(); setTimeout(t, 500); }; t(); });   // 엔진 안을 함께 보내려고 엔진 준비를 20초까지 기다림
+    fromDb().then(ls => ls || waitEng().then(ask)).then(ls => { if (!ls) return;
       try { localStorage.setItem('gpv.voxAI3.' + sig, JSON.stringify(ls)); } catch (e) { /* 무시 */ }
       const good = []; ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, ws = W.slice(l.s, e).map(x => ({ w: x.w })); if (l.t && voxSpace(ws, l.t)) good.push(l.t.replace(/\s+/g, ' ').trim()); });
       voxLearnPut(good);
-      VOX.t = 0; try { JANK.mark('보컬 자막: Claude 가 자막을 다시 만듦 ' + ls.length + '줄'); } catch (e) { /* 무시 */ } });
+      VOX.t = 0; VOX.dirty = 1; try { JANK.mark('보컬 자막: Claude 가 자막을 다시 만듦 ' + ls.length + '줄'); } catch (e) { /* 무시 */ } });
   }
   function voxBuild() {
     const W = voxWords(); if (!W.length) return [];
@@ -11944,10 +11962,12 @@ const GPV_BOOST = (() => {
     const sig = recHash(W.map(x => x.w).join(' ') + '|' + W.length);
     let parts = null;
     try { const ls = JSON.parse(localStorage.getItem('gpv.voxAI3.' + sig) || 'null'); if (Array.isArray(ls) && ls.length) { parts = [];
-      ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, seg = W.slice(l.s, e); if (!seg.length) return; if (l.t) voxSpace(seg, l.t); parts.push(seg); });
+      ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, seg = W.slice(l.s, e); if (!seg.length) return; if (!(l.t && voxSpace(seg, l.t))) { const t = voxEngSpace(voxBare(seg.map(x => x.w).join(''))); if (t) voxSpace(seg, t); } parts.push(seg); });
       const o1 = []; parts.forEach(sg => { let cur = []; sg.forEach(x => { const i = W.indexOf(x), p = W[i - 1]; if (cur.length && p && x.tick - p.end > BEAT * 2) { o1.push(cur); cur = []; } cur.push(x); }); if (cur.length) o1.push(cur); });   // 2박 넘게 쉬면 Claude 답과 상관없이 나눔
       const o2 = []; o1.forEach(sg => voxSplitLong(sg, o2)); parts = o2; } } catch (e) { parts = null; }
-    if (!parts) { parts = voxHeur(W); const L = voxLearnGet(); parts.forEach(sg => { const t = L[voxBare(sg.map(x => x.w).join(''))]; if (t) voxSpace(sg, t); }); voxAiAsk(W, sig); }   // 배운 줄이면 그 띄어쓰기로
+    if (!parts) { parts = voxHeur(W); const L = voxLearnGet();
+      parts.forEach(sg => { const bare = voxBare(sg.map(x => x.w).join('')), t = L[bare] || voxEngSpace(bare); if (t) voxSpace(sg, t); });   // 배운 줄이면 그 띄어쓰기로, 아니면 엔진
+      voxAiAsk(W, sig); }
     return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, d: x.d, sp: x.sp, tick: x.tick, end: x.end })) }));
   }
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
@@ -12060,7 +12080,7 @@ const GPV_BOOST = (() => {
     let force = false;
     if (!VOX.on || mode !== VOX.mode) { VOX.on = true; VOX.mode = mode; force = true; VOX.pane.hidden = mode !== 'pane'; VOX.fs.hidden = mode !== 'full'; document.documentElement.classList.add('vox-on'); document.documentElement.classList.toggle('vox-full', mode === 'full'); voxWake(true); }
     const tc = S.api && S.api.tickCache;
-    if (key !== VOX.key || tc !== VOX.tc || (!S.playing && performance.now() - VOX.t > 2500)) { const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text).join('|');
+    if (key !== VOX.key || tc !== VOX.tc || VOX.dirty || (!S.playing && performance.now() - VOX.t > 2500)) { VOX.dirty = 0; const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text).join('|');
       if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
     voxDraw(force); try { voxCaret(); } catch (e) { /* 무시 */ }
     VOX.raf = setTimeout(voxTick, S.playing ? 40 : 300);

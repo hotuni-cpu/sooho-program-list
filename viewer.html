@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:32">
+  <meta name="sooho-upgrade" content="2026-12-12 17:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12046,13 +12046,19 @@ const GPV_BOOST = (() => {
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
       p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
-      p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s'); if (d && d.dataset.i != null) voxPlayAt(+d.dataset.i); });
+      /* 두 번 누르기 = 재생·정지 (2026-12-12 17:35 수호: 「여기서 더블클릭은 재생 정지」 — 악보 누르기 규칙과 같게). 한 번은 0.3초 기다렸다가 그 문장 마디부터 재생 */
+      p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s');
+        if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }
+        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) voxPlayAt(+d.dataset.i); }, 300); });
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
       f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; document.body.appendChild(f); VOX.fs = f;
       /* 왼쪽 아래 가사 크기 −·+ (2026-12-12 17:22 수호: 「왼쪽 아래에 가사 크기 −+ 단추 넣어 줘, 핸드폰·태블릿 가로 모드 전체 화면에」) — 화면에 맞춘 가장 큰 크기의 40~100%, 이 기기에 기억 */
       f.querySelector('.vx-sz').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); let k = voxScale() + 0.1 * +b.dataset.z; k = Math.round(Math.max(0.4, Math.min(1, k)) * 10) / 10; try { localStorage.setItem('gpv.voxScale', String(k)); } catch (x) { /* 무시 */ } VOX.last = ''; VOX.fitAt = 0; voxFit(); });
-      f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-a')) voxPlayAt(VOX.y); else if (t.closest && t.closest('.vx-b')) voxPlayAt(VOX.y + 1); }); }
+      f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-sz')) return;
+        if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }   // 두 번 누르기 = 재생·정지
+        const i = t.closest && t.closest('.vx-a') ? VOX.y : t.closest && t.closest('.vx-b') ? VOX.y + 1 : -1;
+        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (i >= 0) voxPlayAt(i); }, 300); }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
   function voxAt(tick) {

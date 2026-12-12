@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:39">
+  <meta name="sooho-upgrade" content="2026-12-12 22:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16638,7 +16638,14 @@ const GPV_BOOST = (() => {
     const ta = p.querySelector('#lySyncText');
     /* 받아 적기 언어를 곡 이름으로 미리 고른다(이 창에서 직접 고르기 전까지): 제목·음원 파일 이름에 한글이 있으면 한국어, 영문뿐이면 영어.
        영어 노래를 한국어로 받아 적으면 엉뚱한 한글이 섞여 나온다 (2026-12-06 수호 화면) */
-    try { if (!p.dataset.langPicked) { const nm = recTitle() + ' ' + (AUX.name || ''), sel = p.querySelector('#lySttLang'), want = /[가-힣]/.test(nm) ? 'ko' : /[A-Za-z]{3}/.test(nm) ? 'en' : '';
+    /* 영어·한국어 저절로 (2026-12-12 22:41 수호: 「영어 한국어 자동으로 바꿔 줘」 — Oasis 음원 이름의 「(한글 가사 해석)」 때문에 영어 노래를 한국어로 받아 적어 중간이 통째로 빠졌다)
+       ① 악보 가사 글자(한글 vs 영어 글자 수) ② 곡 제목 ③ 음원 파일 이름 — 괄호·대괄호 안 설명(「한글 가사 해석」「가사_Lyrics」 등)은 빼고. 직접 고르면 그대로 */
+    const lyLang = () => { const cnt = t => { const h = (String(t).match(/[가-힣]/g) || []).length, e = (String(t).match(/[A-Za-z]/g) || []).length; return h + e >= 6 ? (h * 2 >= e ? 'ko' : 'en') : ''; };
+      let t = ''; try { t = lyScoreText().replace(/^\s*\d+\s*마디\s*/gm, ''); } catch (e) { t = ''; }
+      const strip = x => String(x || '').replace(/\([^)]*\)|\[[^\]]*\]|【[^】]*】|「[^」]*」/g, ' ').replace(/\.[a-z0-9]{2,4}$/i, '');
+      return cnt(t) || cnt(strip(recTitle())) || cnt(strip(AUX.name)) || (/[가-힣]/.test(strip(recTitle() + ' ' + (AUX.name || ''))) ? 'ko' : /[A-Za-z]{3}/.test(strip(recTitle() + ' ' + (AUX.name || ''))) ? 'en' : ''); };
+    if (p.dataset.langSong !== String(S.fileName || '')) { p.dataset.langSong = String(S.fileName || ''); delete p.dataset.langPicked; }   // 곡이 바뀌면 다시 저절로
+    try { if (!p.dataset.langPicked) { const sel = p.querySelector('#lySttLang'), want = lyLang();
       if (want && sel && Array.from(sel.options).some(o => o.value === want)) sel.value = want; } } catch (e) { /* 무시 */ }
     try { if (!AUX.stem && STEM() && AUX.name && AUX.bytes) AUX.stem = await STEM().find({ key: AUX.stemKey || '', name: AUX.name, size: AUX.bytes.length }); } catch (e) { /* 무시 */ }
     /* 받아 적거나 고치던 가사 글을 곡마다 기억 (2026-12-08 수호: 「어느 순간 또 없어졌네 … 기억하도록 해」) — 화면이 새로 고쳐져도(프로그램이 새로 올라올 때 등) 다시 열면 그대로 */

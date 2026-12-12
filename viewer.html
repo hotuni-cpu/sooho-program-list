@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:10">
+  <meta name="sooho-upgrade" content="2026-12-12 17:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16446,6 +16446,8 @@ const GPV_BOOST = (() => {
         toast(raw && raw !== fixed ? '고친 가사를 기록에 남겼어요. 악보에 맞춰 붙이는 중…' : '기록에 남겼어요. 악보에 맞춰 붙이는 중…', 2500);
         try { voxUserSave(fixed); } catch (e) { console.warn('보컬 자막 저장', e); }
         p.querySelector('.go').click();
+        /* 악보에 붙인 뒤 공유 악보에도 (내가 올린 곡이면) — 가사·자막이 바뀐 악보 파일로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
+        setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
       });
       p.querySelector('.raw').addEventListener('click', () => { p.dataset.raw = p.dataset.raw === '1' ? '' : '1'; lyChips(p); });
       p.querySelector('#lySyncText').addEventListener('input', () => { if (p.dataset.raw !== '1') return; });
@@ -19553,6 +19555,8 @@ const GPV_BOOST = (() => {
       /* 7번 캡처가 넣어 둔 「영상에서 악보 줄이 나타난 시각」(싱크 아이디어 8번) — 이 기기에 곡 이름으로 기억 */
       try { const ev = (zipList(u8) || []).find(e => e.name === 'Content/sooho-sync/video.json'); if (ev) { let d = ev.data; if (ev.method === 8) d = new Uint8Array(await new Response(new Blob([ev.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
           const V = JSON.parse(new TextDecoder().decode(d)); if (V && Array.isArray(V.t) && V.t.length >= 4) localStorage.setItem('gpv.vsync.' + recHash(songKey(file.name)), JSON.stringify({ v: 1, video: V.video || '', dur: +V.dur || 0, t: V.t.slice(0, 600) })); } } catch (e) { console.warn('영상 시각 읽기', e); }
+      try { const ev = (zipList(u8) || []).find(e => e.name === 'Content/sooho-sync/vox.json'); if (ev) { let d = ev.data; if (ev.method === 8) d = new Uint8Array(await new Response(new Blob([ev.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+          const V = JSON.parse(new TextDecoder().decode(d)); if (V && Array.isArray(V.lines) && V.lines.length) { localStorage.setItem('gpv.voxUser.' + recHash(songKey(file.name)), JSON.stringify(V.lines.slice(0, 400))); VOX.t = 0; VOX.dirty = 1; } } } catch (e) { console.warn('보컬 자막 읽기', e); }   // 공유 악보에서 받은 보컬 완성 자막
       const ents = (zipList(u8) || []).filter(e => e.name.indexOf(GP_SRC_DIR) === 0 && e.name.length > GP_SRC_DIR.length); if (!ents.length) return;
       const key = 'src:' + file.name; let had = null; try { had = await LAST.getKey(key); } catch (e) { had = null; } if (had && had.files && had.files.length) return;
       const files = [];
@@ -19605,6 +19609,8 @@ const GPV_BOOST = (() => {
     try { S.score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const o = n.hammerPullOrigin; if (o && (!o.isHammerPullOrigin || o.hammerPullDestination !== n)) n.hammerPullOrigin = null; })))))); } catch (e) { /* 무시 */ }   // 지운 해머링의 남은 도착 표시
     try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xsl.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } }); bytes = new Exp().export(S.score, S.api.settings); }
     finally { try { xsl.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e2) { /* 무시 */ } if (bigAux) S.score.backingTrack = keepBt; if (hid) applySolfa(S.score); }
+    /* 보컬이 완성한 노래방 자막도 파일 안에 (2026-12-12 17:11 수호: 「이 악보부터 바꾸고 서버에도 바꿔 줘」) — 공유 악보로 올리면 다른 기기·보컬도 같은 자막 */
+    try { const L = voxUserGet(); if (L) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(JSON.stringify({ v: 1, lines: L })); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/vox.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/vox.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('보컬 자막 넣기', e); }
     return { bytes, bigAux };
   }
   async function saveAsGp() {

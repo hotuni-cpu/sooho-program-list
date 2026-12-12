@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 01:14">
+  <meta name="sooho-upgrade" content="2026-12-13 01:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -22392,9 +22392,13 @@ window.gpvOpts = {
   var body = pop.querySelector('.drawer-body');
   var cur = function () { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
   function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; if (n === c) { x.style.background = '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = '#1b7f45'; x.setAttribute('aria-pressed', 'true'); } body.appendChild(x); }); }
+  /* 고르면 단추 글씨 = 고른 악기 이름 + 초록 불 (12-13 01:14 수호: 「고르면 내 악기 글씨가 악기 이름으로 변하고 불이 들어오게 하자」) */
+  if (!document.getElementById('miCss')) { var st = document.createElement('style'); st.id = 'miCss'; st.textContent = '#btnMyInst.mi-on{background:#1f9d55!important;border-color:#1b7f45!important;color:#fff!important;box-shadow:0 0 0 2px #7bd88f,0 0 10px rgba(31,157,85,.5)}'; document.head.appendChild(st); }
+  function lab() { var c = cur(), t = b.querySelector('.btn-text'); if (t) t.textContent = c || '내 악기'; b.classList.toggle('mi-on', !!c); b.title = c ? '내 악기: ' + c + ' (누르면 바꿀 수 있어요)' : '내 악기: 이 기기에서 연주하는 악기를 골라 두어요'; }
+  lab();
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
   b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
-  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }; try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }; try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
 })();
 </script>
 </body></html>

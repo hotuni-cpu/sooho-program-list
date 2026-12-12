@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 15:57">
+  <meta name="sooho-upgrade" content="2026-12-12 16:04">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11861,37 +11861,47 @@ const GPV_BOOST = (() => {
     if (seg.length < 2 || voxLen(voxJoin(seg)) <= VOX_MAX) { out.push(seg); return; }
     let bi = -1, bs = -1e9; const tot = voxLen(voxJoin(seg));
     for (let i = 1; i < seg.length; i++) { const g = seg[i].tick - seg[i - 1].end, left = voxLen(voxJoin(seg.slice(0, i)));
-      const sc = g / BEAT * 2 + (/[,.!?]$/.test(seg[i - 1].w) ? 3 : 0) + (/^[A-Z]/.test(seg[i].w) && !/^I\b/.test(seg[i].w) ? 1 : 0) + (seg[i].start ? 1 : 0) - Math.abs(left - tot / 2) / 6;
+      const sc = g / BEAT * 2 + (/[,.!?]$/.test(seg[i - 1].w) ? 3 : 0) + (/^[A-Z]/.test(seg[i].w) && !/^I\b/.test(seg[i].w) ? 1 : 0) + (seg[i].start ? 1 : 0) + (voxEnd(seg, i) ? 4 : 0) - Math.abs(left - tot / 2) / 6;
       if (sc > bs) { bs = sc; bi = i; } }
     voxSplitLong(seg.slice(0, bi), out); voxSplitLong(seg.slice(bi), out);
+  }
+  /* 한국말 문장 끝 (2026-12-12 16:02 수호: 「모두 안녕히 계세요 / 그래…」 — 「그래부터는 의미상 다른 문장인데 붙이면 안 돼, 다음 줄로 가야 해」)
+     i 번째 낱말 바로 앞에서 문장이 끝났는가 — 앞 낱말들을 이어 붙인 한글이 「…세요·…어요·…니다·…죠」처럼 끝나면 그 뒤는 새 문장. 「…다」는 뒤에 쉬는 틈(1박 넘게)이 있을 때만 */
+  function voxEnd(W, i) {
+    if (i <= 0 || i >= W.length) return false;
+    let t = ''; for (let k = Math.max(0, i - 4); k < i; k++) t += String(W[k].w);
+    t = t.replace(/[\s\-~,'"’…]+/g, ''); if (!/[가-힣]$/.test(t)) return false;
+    if (/(세|셔|어|아|해|예|에|네|데|래|때|나|가|까|지|군|줘|워|와|봐|져|려|서|게|걸|대|돼|겠|았|었|했|잖|거|던|든|라|자|니|죠|파|커|러|더|쳐|겨|녀|뇨|여)요$|니다$|니까$|죠$/.test(t)) return true;
+    if (/다$/.test(t) && W[i].tick - W[i - 1].end > BEAT) return true;
+    return false;
   }
   function voxHeur(W) {
     let segs = [], cur = [];
     W.forEach((x, i) => { const p = W[i - 1], gap = p ? x.tick - p.end : 0;
-      if (cur.length && (gap > BEAT * 2 || /[.!?。]$/.test(p.w))) { segs.push(cur); cur = []; } cur.push(x); });
+      if (cur.length && (gap > BEAT * 2 || /[.!?。]$/.test(p.w) || voxEnd(W, i))) { segs.push(cur); cur = []; } cur.push(x); });
     if (cur.length) segs.push(cur);
     const out = []; segs.forEach(sg => voxSplitLong(sg, out));
     /* 짧은 조각은 한 줄에 들어가면 앞뒤와 붙인다(사이가 1마디 반 안) — 「I don't / belong / here」 같은 것 */
     for (let k = 0; k + 1 < out.length; k++) { const a = out[k], b = out[k + 1], gap = b[0].tick - a[a.length - 1].end, la = voxLen(voxJoin(a)), lb = voxLen(voxJoin(b));
-      if ((la < 14 || lb < 10) && la + lb + 1 <= VOX_MAX && gap <= BEAT * 6) { out[k] = a.concat(b); out.splice(k + 1, 1); k--; } }
+      if ((la < 14 || lb < 10) && la + lb + 1 <= VOX_MAX && gap <= BEAT * 6 && !voxEnd(W, W.indexOf(b[0])) && !/[.!?。]$/.test(a[a.length - 1].w)) { out[k] = a.concat(b); out.splice(k + 1, 1); k--; } }
     return out;
   }
   function voxAiAsk(W, sig) {
     if (VOX.aiAsked === sig || !(window.AIHelp && AIHelp.askJson) || S.playing) return; VOX.aiAsked = sig;
     const list = W.map((x, i) => i + ':' + x.w + (i ? '(' + Math.round((x.tick - W[i - 1].end) / BEAT * 10) / 10 + ')' : '')).join(' ');
     const q = '노래 가사를 노래방 자막 줄로 나눠 주세요. 아래는 부르는 차례대로 「번호:낱말(앞 낱말이 끝난 뒤 쉬는 박 수)」예요.\n' + list +
-      '\n규칙: 의미가 이어지는 말(한 문장·한 구절)은 한 줄에. 한 줄은 영어 ' + VOX_MAX + '자(한글 ' + (VOX_MAX / 2) + '자) 안팎을 넘지 않게. 쉬는 박이 2 넘으면 나눠도 돼요. 한두 낱말만 따로 떨어진 줄은 만들지 말고 앞뒤에 붙여요.' +
+      '\n규칙: 의미가 이어지는 말(한 문장·한 구절)은 한 줄에. 한 줄에 두 문장이 들어가면 절대 안 돼요 — 문장이 끝나는 말(…요·…니다·…다·…까 등) 뒤에서는 꼭 다음 줄로(예: 「모두 안녕히 계세요」 / 「그래 이팔청춘 어때요」). 한 줄은 영어 ' + VOX_MAX + '자(한글 ' + (VOX_MAX / 2) + '자) 안팎을 넘지 않게. 쉬는 박이 2 넘으면 나눠도 돼요. 한두 낱말만 따로 떨어진 줄은 만들지 말고 앞뒤에 붙여요.' +
       ' JSON 으로만: {"starts":[각 줄이 시작하는 낱말 번호, 0 포함, 오름차순]}';
     AIHelp.askJson(q).then(a => { const st = a && Array.isArray(a.starts) ? a.starts.map(Number).filter(n => n >= 0 && n < W.length) : null; if (!st || !st.length) return;
-      try { localStorage.setItem('gpv.voxAI.' + sig, JSON.stringify(Array.from(new Set([0].concat(st))).sort((x, y) => x - y))); } catch (e) { /* 무시 */ }
+      try { localStorage.setItem('gpv.voxAI2.' + sig, JSON.stringify(Array.from(new Set([0].concat(st))).sort((x, y) => x - y))); } catch (e) { /* 무시 */ }
       VOX.t = 0; try { JANK.mark('보컬 자막: Claude 가 줄을 나눔 ' + st.length + '줄'); } catch (e) { /* 무시 */ } }).catch(() => { /* 없으면 바로 나누기 그대로 */ });
   }
   function voxBuild() {
     const W = voxWords(); if (!W.length) return [];
     const sig = recHash(W.map(x => x.w).join(' ') + '|' + W.length);
     let parts = null;
-    try { const st = JSON.parse(localStorage.getItem('gpv.voxAI.' + sig) || 'null'); if (Array.isArray(st) && st.length) { parts = []; const set = new Set(st); let cur = [];
-      W.forEach((x, i) => { const p = W[i - 1]; if (cur.length && (set.has(i) || (p && x.tick - p.end > BEAT * 2))) { parts.push(cur); cur = []; } cur.push(x); }); if (cur.length) parts.push(cur);
+    try { const st = JSON.parse(localStorage.getItem('gpv.voxAI2.' + sig) || 'null'); if (Array.isArray(st) && st.length) { parts = []; const set = new Set(st); let cur = [];
+      W.forEach((x, i) => { const p = W[i - 1]; if (cur.length && (set.has(i) || (p && x.tick - p.end > BEAT * 2) || voxEnd(W, i))) { parts.push(cur); cur = []; } cur.push(x); }); if (cur.length) parts.push(cur);
       const o2 = []; parts.forEach(sg => voxSplitLong(sg, o2)); parts = o2; } } catch (e) { parts = null; }
     if (!parts) { parts = voxHeur(W); voxAiAsk(W, sig); }
     return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, tick: x.tick, end: x.end })) }));

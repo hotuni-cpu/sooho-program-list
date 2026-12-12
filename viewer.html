@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:05">
+  <meta name="sooho-upgrade" content="2026-12-12 17:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16513,10 +16513,15 @@ const GPV_BOOST = (() => {
     if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px'; head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
     const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
     mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center';
-    mini.innerHTML = mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
+    mini.innerHTML = mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
     mini.onclick = ev => { const btn = ev.target.closest('button'); if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
+      if (ed === 'tab') {   // 다음 칸으로 — 줄 끝이면 다음 줄 첫 칸 (2026-12-12 17:09 수호: 「젤 앞에 tab 버튼 넣어 줘」)
+        const all = Array.from(box.querySelectorAll('input[data-k]')), cur = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'), i = all.indexOf(cur);
+        if (all[i + 1]) all[i + 1].focus();
+        return;
+      }
       if (ed === 'del') {
         const w = r.words[wi]; if (!w) return;
         if (w.pre && r.words[wi + 1] && !r.words[wi + 1].pre) r.words[wi + 1].pre = w.pre;   // 지운 칸의 시각은 다음 칸이 이어받음

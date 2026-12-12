@@ -16,6 +16,7 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTimestamp;
 import android.media.AudioTrack;
+import android.media.PlaybackParams;
 import android.util.Base64;
 
 class NativePlayer {
@@ -26,6 +27,9 @@ class NativePlayer {
     double lead = 0.0;                  // 다시 시작할 때 앞당기는 시간(초) — 시작 늦음을 배운 값
     long startedAt = 0; float vol = 1f; boolean wantPlay = false;
     final AudioTimestamp ts = new AudioTimestamp();
+    /* 빠르기(1배가 아닐 때) (2026-12-12 수호: 「클로드 apk 버전만 싱크가 안 맞네」 — 화면이 음원을 1.02배로 틀자 이 저지연 재생이 꺼지고 웹 소리(늦게 나옴)로 나갔다).
+       음높이는 그대로 두고 빠르기만 바꾼다(PlaybackParams). 1배가 아니면 저지연 길(빠르기를 못 바꿈) 대신 보통 길로 연다 — 늦음은 getTimestamp 로 재서 맞추므로 괜찮다 */
+    volatile float speed = 1f;
 
     synchronized String begin(int r, int c, int n) {
         stop(); ready = false;
@@ -45,7 +49,7 @@ class NativePlayer {
     double heard() {
         AudioTrack t = tr; if (t == null) return -1;
         try {
-            if (t.getTimestamp(ts) && ts.nanoTime > 0) return (srcStart + ts.framePosition + (System.nanoTime() - ts.nanoTime) / 1e9 * rate) / rate;
+            if (t.getTimestamp(ts) && ts.nanoTime > 0) return (srcStart + ts.framePosition + (System.nanoTime() - ts.nanoTime) / 1e9 * rate * speed) / rate;
         } catch (Exception e) { /* 아래로 */ }
         return -1;
     }
@@ -60,12 +64,13 @@ class NativePlayer {
             t = new AudioTrack.Builder()
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(cm).build())
-                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                .setPerformanceMode(Math.abs(speed - 1f) < 0.001f ? AudioTrack.PERFORMANCE_MODE_LOW_LATENCY : AudioTrack.PERFORMANCE_MODE_NONE)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(Math.max(min, 2048 * ch * 2))
                 .build();
         } catch (Exception e) { return; }
         try { t.setVolume(vol); } catch (Exception e) { /* 무시 */ }
+        if (Math.abs(speed - 1f) >= 0.001f) { try { t.setPlaybackParams(new PlaybackParams().setSpeed(speed).setPitch(1f)); } catch (Exception e) { /* 못 바꾸면 1배로 — 맞추기가 다시 시작해 따라감 */ } }
         tr = t; srcStart = from; wpos = from; run = true; startedAt = System.nanoTime();
         try { t.play(); } catch (Exception e) { stopTrack(); return; }
         final AudioTrack ft = t;
@@ -88,6 +93,16 @@ class NativePlayer {
     }
     synchronized void stop() { stopTrack(); wantPlay = false; }
 
+    /* 빠르기 바꾸기: 바뀌면 지금 자리에서 다시 연다(빠르기에 맞는 길로) */
+    synchronized String setSpeed(double sp) {
+        float v = (float) Math.max(0.5, Math.min(2.0, sp));
+        if (Math.abs(v - speed) < 0.0005f) return "ok";
+        double h = heard(); boolean modeSame = (Math.abs(speed - 1f) < 0.001f) == (Math.abs(v - 1f) < 0.001f); speed = v;
+        AudioTrack t = tr;
+        if (t != null && modeSame && Math.abs(v - 1f) >= 0.001f) { try { t.setPlaybackParams(new PlaybackParams().setSpeed(v).setPitch(1f)); return "ok"; } catch (Exception e) { /* 아래: 다시 열기 */ } }   // 보통 길끼리는 끊지 않고 바로
+        if (t != null && h >= 0) startAt(h);
+        return "ok";
+    }
     /* 화면 위치(pos)에 맞추기. playing=false 면 멈춤 */
     synchronized String sync(double pos, double volume, boolean playing) {
         vol = (float) Math.max(0, Math.min(1, volume));

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 01:50">
+  <meta name="sooho-upgrade" content="2026-12-13 01:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1149,6 +1149,7 @@ html.phone-mode .drawer .drawer-body { touch-action: pan-y; }
 /* 녹음 목록·저장·가사 맞추기 같은 작은 창도 핸드폰은 화면 전체, 오른쪽으로 밀면 닫힘 (2026-12-10 02:36 수호: 「핸드폰은 메뉴 화면이 전체 화면이 돼야 하고 슬라이드로 닫을 수 있게」) */
 @media (max-width: 700px) and (pointer: coarse) { #recList { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; overflow-y: auto; z-index: 90; touch-action: pan-y; font-size: 18px; } #recList .btn { min-height: 44px !important; } }   /* 화면 종류를 PC·태블릿으로 골라 둔 핸드폰도 녹음 목록은 화면 전체 (2026-12-10 02:44 수호: 「핸드폰 버전은 작아서 안 보여」) */
 html.phone-mode #recList, html.phone-mode #lySyncDlg, html.phone-mode #neHistPop, html.phone-mode #saveMenu, html.phone-mode #savePrev { position: fixed !important; top: 0 !important; right: 0 !important; bottom: 0 !important; left: 0 !important; width: auto !important; max-width: none !important; max-height: none !important; border-radius: 0 !important; overflow-y: auto; z-index: 90; touch-action: pan-y; zoom: 1.5; }
+html.phone-mode #lySyncDlg { top: calc(var(--menuBottom, 0px) / 1.5) !important; bottom: calc(var(--stageGap, 0px) / 1.5) !important; z-index: 60; transform: none !important; }   /* 가사 자동 맞추기 창도 위 메뉴(제목 옆 게이지)를 가리지 않음 (12-13 01:54 수호) */
 .pop-close { display: none; }
 .fs-hint { position: fixed; z-index: 70; top: 12px; left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px; padding: 10px 18px; background: rgb(28 31 29 / 72%); color: #fff; font: 700 15px system-ui, sans-serif; box-shadow: 0 2px 10px rgb(0 0 0 / 25%); touch-action: manipulation; }
 html.phone-mode .fs-hint { zoom: 1.5; }
@@ -2698,18 +2699,38 @@ const GPV_BOOST = (() => {
     return '남은 약 ' + (r >= 90 ? Math.round(r / 60) + '분' : r >= 60 ? '1분 ' + (r - 60) + '초' : r + '초');
   }
   function gaugeDraw() {
-    const g = gaugeEl(); const mirs = [];
-    /* 떠 있는 창이 위 게이지를 가리면 그 창 안에도 같은 게이지를 겹쳐 그린다(자리 차지 없음): 가사 자동 맞추기 창, 공유 악보 창(2026-12-12 수호: 「이것도 게이지로 바꿔줘」 — 올리기 「(55%)」 글 대신) */
-    const mirOf = (host, css) => { let m = host.querySelector(':scope > .ly-gauge'); if (!m) { m = document.createElement('div'); m.className = 'ly-gauge'; m.setAttribute('aria-hidden', 'true'); m.style.cssText = css + ';height:16px;display:flex;align-items:center;gap:6px;pointer-events:none'; m.innerHTML = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>'; host.appendChild(m); } return m; };
-    try { const d = document.getElementById('lySyncDlg'); if (d && !d.hidden) mirs.push(mirOf(d, 'position:absolute;top:10px;right:14px;width:46%')); } catch (e) { /* 무시 */ }
-    try { const sp = document.getElementById('sharedPanel'), hd = sp && sp.querySelector('.drawer-head'); if (sp && !sp.hidden && hd) { if (!hd.style.position) hd.style.position = 'relative'; mirs.push(mirOf(hd, 'position:absolute;top:50%;transform:translateY(-50%);left:120px;right:86px')); } } catch (e) { /* 무시 */ }
-    if (!GAUGE.jobs.size) { g.hidden = true; mirs.forEach(m => { m.style.visibility = 'hidden'; }); document.querySelectorAll('.ly-gauge').forEach(m => { m.style.visibility = 'hidden'; }); return; }
+    /* 게이지는 하나만, 제목 옆에 (12-13 01:54 수호: 「메인에 제목 옆에 게이지를 넣어 다른 작업할 때 보이도록」「다른 게이지도 제목 옆에 만들어 통일성」「그게 안 보이는 메뉴만 작은 메뉴창 안에 게이지」「중복으로 2개가 나오는 게이지는 하나로」)
+       ① 위 메뉴의 곡 제목 오른쪽(자리가 모자라면 제목 아래 작은 글 줄 위에 겹쳐) — 자리를 차지하지 않아 단추가 밀리지 않음
+       ② 떠 있는 창이 제목을 가리면 그 창 안에만 (제목 쪽은 숨김) ③ 위 메뉴가 없으면(전체화면) 화면 맨 위 얇은 막대 */
+    const g = gaugeEl(), bar = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative;min-width:40px"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>';
+    const mirOf = (host, css) => { let m = host.querySelector(':scope > .ly-gauge'); if (!m) { m = document.createElement('div'); m.className = 'ly-gauge'; m.setAttribute('aria-hidden', 'true'); m.innerHTML = bar; host.appendChild(m); } m.style.cssText = css + ';height:16px;display:flex;align-items:center;gap:6px;pointer-events:none;z-index:5'; return m; };
+    const hideAll = () => { g.hidden = true; document.querySelectorAll('.ly-gauge').forEach(m => { m.style.visibility = 'hidden'; }); };
+    if (!GAUGE.jobs.size) { hideAll(); if (GAUGE.poll) { clearInterval(GAUGE.poll); GAUGE.poll = 0; } return; }
+    if (!GAUGE.poll) GAUGE.poll = setInterval(() => { if (GAUGE.jobs.size) gaugeDraw(); }, 800);   // 창을 열고 닫을 때 자리 다시 고르기
     let key = null, k = null; for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
     const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', left = k == null ? '' : gaugeLeft(key, k), txt = pc + (left ? ' · ' + left : '');
+    const fill = m => { m.style.visibility = 'visible'; m.querySelector('.g-in').style.width = k == null ? '30%' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%'; m.querySelector('.g-pc').textContent = txt; };
+    let use = null;
+    try { const si = document.querySelector('.topbar .songinfo'), tt = document.getElementById('songTitle');
+      if (si && tt && si.offsetParent && si.offsetWidth > 40) {
+        if (getComputedStyle(si).position === 'static') si.style.position = 'relative';
+        const sc = (tt.getBoundingClientRect().width / Math.max(1, tt.offsetWidth)) || 1; let tw = tt.offsetWidth; try { const rg = document.createRange(); rg.selectNodeContents(tt); tw = Math.min(tt.offsetWidth, rg.getBoundingClientRect().width / sc); } catch (e) { /* 무시 */ }
+        const x0 = tt.offsetLeft + tw + 10, room = si.clientWidth - x0;
+        const css = room >= 130 ? 'position:absolute;left:' + x0 + 'px;right:0;top:' + (tt.offsetTop + Math.max(0, (tt.offsetHeight - 16) / 2)) + 'px'
+          : 'position:absolute;left:0;right:0;top:' + (tt.offsetTop + tt.offsetHeight) + 'px;background:var(--panel,#fff)';
+        const tg = mirOf(si, css); tg.id = 'gpvTitleGauge';
+        /* 제목 자리를 떠 있는 창이 가리는지: 게이지 가운데 점에 무엇이 있는지 본다 */
+        const r = tg.getBoundingClientRect(), hit = document.elementFromPoint(r.left + Math.min(r.width / 2, 40), r.top + 8);
+        const cover = hit && !si.contains(hit) && hit.closest ? hit.closest('#lySyncDlg, .drawer, .popover, #auxPad, #recList, #saveMenu, #savePrev, #neHistPop, [role="dialog"]') : null;
+        if (!cover) use = tg;
+        else { const hd = cover.querySelector(':scope > .drawer-head'); if (hd) { if (getComputedStyle(hd).position === 'static') hd.style.position = 'relative'; use = mirOf(hd, 'position:absolute;top:50%;transform:translateY(-50%);left:120px;right:86px'); }
+          else { if (getComputedStyle(cover).position === 'static') cover.style.position = 'relative'; use = mirOf(cover, 'position:absolute;top:10px;right:14px;width:46%'); } }
+      } } catch (e) { /* 무시 */ }
+    document.querySelectorAll('.ly-gauge').forEach(m => { if (m !== use) m.style.visibility = 'hidden'; });
+    if (use) { g.hidden = true; fill(use); return; }
     g.hidden = false; g.classList.toggle('wait', k == null);
     g.querySelector('.g-in').style.width = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
     g.querySelector('.g-pc').textContent = txt;
-    mirs.forEach(mir => { mir.style.visibility = 'visible'; const gi = mir.querySelector('.g-in'); gi.style.width = k == null ? '30%' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%'; mir.querySelector('.g-pc').textContent = txt; });
   }
   function gaugeSet(key, f) { if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
   window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
@@ -16817,7 +16838,7 @@ const GPV_BOOST = (() => {
     if (!p) {
       p = document.createElement('div'); p.id = 'lySyncDlg'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', '가사 자동 맞추기');
       const st = document.createElement('style');
-      st.textContent = '#lySyncDlg{position:fixed;z-index:63;top:60px;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px));background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#lySyncDlg[hidden]{display:none}#lySyncDlg textarea{width:100%;box-sizing:border-box;height:min(55vh,460px);font:500 14px system-ui,sans-serif;border:1px solid #c5d0de;border-radius:10px;padding:8px}#lySyncDlg .r{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}#lySyncDlg .t{color:#3a4a60;font-weight:500;font-size:13px}#lySyncDlg button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer}#lySyncDlg .go{background:#1f9d55;color:#fff;border-color:#15803d}#lySyncDlg .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#lySyncDlg select{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#fff;font:700 14px system-ui,sans-serif;padding:0 6px}#lySyncDlg .stt.on{background:#fff4e5;border-color:#e0a040}';
+      st.textContent = '#lySyncDlg{position:fixed;z-index:63;box-sizing:border-box;top:calc(var(--menuBottom,56px) + 4px);max-height:calc(100vh - var(--menuBottom,56px) - var(--stageGap,0px) - 8px);overflow-y:auto;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px));background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#lySyncDlg[hidden]{display:none}#lySyncDlg textarea{width:100%;box-sizing:border-box;height:min(55vh,460px);flex:0 1 auto;min-height:90px;font:500 14px system-ui,sans-serif;border:1px solid #c5d0de;border-radius:10px;padding:8px}#lySyncDlg .r{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}#lySyncDlg .t{color:#3a4a60;font-weight:500;font-size:13px}#lySyncDlg button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer}#lySyncDlg .go{background:#1f9d55;color:#fff;border-color:#15803d}#lySyncDlg .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#lySyncDlg select{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#fff;font:700 14px system-ui,sans-serif;padding:0 6px}#lySyncDlg .stt.on{background:#fff4e5;border-color:#e0a040}';
       document.head.appendChild(st);
       p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크만 다시 맞추기</button><button type="button" class="lycheck" title="Claude 가 틀린 가사(잘못 들은 낱말·맞춤법)가 없는지 살펴보고 고쳐요 — 낱말 수와 시각은 그대로">🔍 틀린 가사 검사</button><label class="t" title="가사 글자마다 부르는 시각을 보컬 소리에서 재요(강제 정렬). 처음 한 번 약 300MB 모델을 받아 기기에 저장해요" style="margin-right:auto;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="lyAlignOn"> 🎯 글자 시각 재기</label><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);

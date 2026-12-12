@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 02:01">
+  <meta name="sooho-upgrade" content="2026-12-13 02:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13978,7 +13978,7 @@ const GPV_BOOST = (() => {
     if (!S.score || S.mode === 'doc') throw new Error('기타프로 악보를 연 뒤에 올려 주세요');
     if (!SOUND_HOST) throw new Error('공유 서버 주소가 없어요');
     const nm = String(opt.name || '').trim().replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '');
-    const title = (sameId && keepTitle) || (opt.renamed && nm) || ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') || '악보');
+    const title = (sameId && keepTitle) || (!sameId && nm) || (opt.renamed && nm) || ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '') || '악보');
     const id = sameId || shNewId(), gpName = (nm || String(S.fileName || title).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '')) + '.gp';
     /* 처음 올린 때(created)는 올리기 전에 먼저 읽어 둔다 — 올리는 중에 읽으면 서버가 바빠(429) 못 읽어 「지금」이 처음 올린 때로 잘못 적혔다 (2026-12-09 01:48 퇴사할게여).
        못 읽으면 한 번 더, 그래도 못 읽으면 공유 목록의 그 곡 시각(opt.prevAt)으로 */
@@ -22417,8 +22417,9 @@ window.gpvOpts = {
         if (metaCache[it.id + '|' + it.at]) return Promise.resolve(Object.assign({}, it, metaCache[it.id + '|' + it.at]));
         if (it.kind && (it.kind === 'folder' || it.sound)) { var y = { kind: it.kind, folder: it.folder || '', gp: !!(it.files && it.files.gp), stems: (it.files && it.files.stems) || [], hasAudio: !!it.sound, src: !!(it.files && (it.files.pdf || it.files.image)) }; metaCache[it.id + '|' + it.at] = y; return Promise.resolve(Object.assign({}, it, y)); }
         return fetch(HOST() + '/s/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
-          var x = { kind: (m && m.kind) || 'score', folder: (m && m.folder) || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound, src: !!(m && m.src) || !!(it.files && (it.files.pdf || it.files.image)) };
-          metaCache[it.id + '|' + it.at] = x; return Object.assign({}, it, x);
+          /* 정보 파일을 못 받아도 목록에 적힌 폴더에 둔다 — 전에는 폴더가 빈 값이 되어 곡이 맨 위 폴더로 가 버려 「올렸는데 파일이 없어」(12-13 02:01 수호). 못 받은 것은 기억하지 않고 다음에 다시 */
+          var x = { kind: (m && m.kind) || it.kind || 'score', folder: (m && m.folder) || it.folder || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || (it.files && it.files.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound, src: !!(m && m.src) || !!(it.files && (it.files.pdf || it.files.image)) };
+          if (m) metaCache[it.id + '|' + it.at] = x; return Object.assign({}, it, x);
         });
       }));
     }).then(function (all) { items = all || []; if (!admin) { var sx = secretIds(items); items = items.filter(function (x) { return !sx[x.id]; }); } render(); })
@@ -22612,6 +22613,8 @@ window.gpvOpts = {
     var title = renamed ? nm : SH().title(), key = SH().nameKey(nm + '.gp'), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === tgt; });
     var scores = items.filter(function (x) { return x.kind !== 'folder'; }), hash = '', reuse = null;
     busyUp = true; $('shUpload').disabled = true; say('같은 파일명이 있는지 보는 중…');
+    /* 올리기 시작부터 끝까지 게이지 (12-13 02:01 수호: 「올라가는 진행 상황도 명확히 안 보여」) — 같은 이름·같은 음원 찾기 동안은 오가는 막대, 올리기가 시작되면 % */
+    try { if (window.__gpvGauge) window.__gpvGauge.set('shUp', null); } catch (e) { /* 무시 */ }
     Promise.all(here.map(function (x) { return typeof x.gpName === 'string' ? x : fullMeta(x).then(function () { return x; }); })).then(function () {
       // 같은 음원(파일 내용이 똑같은 소리)이 이미 올라가 있는지 — 같은 곡의 다른 파트
       say('같은 음원이 이미 올라가 있는지 보는 중…');
@@ -22635,7 +22638,7 @@ window.gpvOpts = {
       var at = ''; try { var m = /at (\w+)/.exec(String((er && er.stack) || '').split('\n').slice(1).join('\n')); at = m ? m[1] : ''; } catch (e) { /* 무시 */ }
       try { console.error('공유 올리기', er); } catch (e) { /* 무시 */ }
       say('올리지 못했어요: ' + ((er && er.message) || er) + (stageOf() ? ' — 「' + stageOf().replace(/…$/, '') + '」 하다가' : '') + (at ? ' [' + at + ']' : ''), true); })
-      .then(function () { busyUp = false; $('shUpload').disabled = false; });
+      .then(function () { busyUp = false; $('shUpload').disabled = false; try { if (window.__gpvGauge) window.__gpvGauge.end('shUp'); } catch (e) { /* 무시 */ } });
   }
   btn.addEventListener('click', function () { show(panel.hidden); });
   closeBtn.addEventListener('click', function () { show(false); });

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 20:28">
+  <meta name="sooho-upgrade" content="2026-12-12 20:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -641,8 +641,9 @@ select {
 #voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #voxPane .vx-list { padding-top: 24vh; }
 #voxFull .vx-sz { position: absolute; left: 3vw; bottom: 4vh; display: flex; gap: 10px; z-index: 4; }
-#voxPane .vx-sz { position: sticky; bottom: calc(3vh + 72px); display: flex; gap: 10px; z-index: 4; width: max-content; margin-left: auto; }   /* 세로 화면은 오른쪽 아래 (20:00 수호) */
-#voxPane .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
+#voxSzP { position: fixed; z-index: 31; display: flex; gap: 10px; }
+#voxSzP[hidden] { display: none; }
+#voxSzP button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
 #voxFull .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
 #voxFull .vx-sz button:active { background: #555; }
 #voxFull .vx-title { position: absolute; top: 2.5vh; left: 4vw; right: 4vw; color: #9a9a9a; font: 700 4.2vh/1.2 "Noto Sans KR", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
@@ -12081,7 +12082,7 @@ const GPV_BOOST = (() => {
   function voxScrollTo(box, top) { box.scrollTo({ top: Math.max(0, top), behavior: VOX.still ? 'auto' : (S.playing || VOX.back) ? 'smooth' : 'auto' }); }
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
-      p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; p.querySelector('.vx-sz').addEventListener('click', voxSz); const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
+      p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const z = document.createElement('div'); z.id = 'voxSzP'; z.className = 'vx-sz'; z.hidden = true; z.innerHTML = '<button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button>'; z.addEventListener('click', voxSz); document.body.appendChild(z); VOX.szp = z;   /* 세로 −/+ 는 목록 밖에 붙여 자막 칸 오른쪽 아래에 늘 (20:28 수호: 「조금만 더 내려 줘, 재생 중 안 보이는 데로 숨어」 — 목록 안에 있어서 굴릴 때 같이 밀렸다) */ const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
       /* 두 번 누르기 = 재생·정지 (2026-12-12 17:35 수호: 「여기서 더블클릭은 재생 정지」 — 악보 누르기 규칙과 같게). 한 번은 0.3초 기다렸다가 그 문장 마디부터 재생 */
       p.addEventListener('click', e => { if (e.target.closest && e.target.closest('.vx-sz')) return; const d = e.target.closest && e.target.closest('.vx-s');
         if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }
@@ -12196,7 +12197,7 @@ const GPV_BOOST = (() => {
     VOX.raf = 0;
     { let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo !== VOX.wasVo) { VOX.wasVo = vo; try { bassMuteSync(); } catch (e) { /* 무시 */ } } }   // 내 악기를 보컬로 바꾸면 음원제거 단추도 보컬(마이크)로
     const want = voxIs() && !!S.score && S.mode !== 'doc';
-    if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
+    if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
     voxEls();
     const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex;
     let force = false;
@@ -12205,6 +12206,7 @@ const GPV_BOOST = (() => {
     if (key !== VOX.key || tc !== VOX.tc || VOX.dirty || (!S.playing && performance.now() - VOX.t > 2500)) { VOX.dirty = 0; const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text).join('|');
       if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
     voxDraw(force); try { voxCaret(); } catch (e) { /* 무시 */ }
+    if (VOX.szp) { const on = mode === 'pane' && !VOX.pane.hidden; if (on) { const R = VOX.pane.getBoundingClientRect(); VOX.szp.style.right = Math.round(innerWidth - R.right + 14) + 'px'; VOX.szp.style.bottom = Math.round(innerHeight - R.bottom + 12) + 'px'; } VOX.szp.hidden = !on || VOX.pane.getBoundingClientRect().height < 150; }
     if (S.playing && !VOX.crf) { const fr = () => { VOX.crf = 0; if (!S.playing || !VOX.on) return; try { voxCaret(); } catch (e) { /* 무시 */ } VOX.crf = requestAnimationFrame(fr); }; VOX.crf = requestAnimationFrame(fr); }   // 빨간 커서는 매 화면마다 (부드럽게)
     VOX.raf = setTimeout(voxTick, S.playing ? 40 : 300);
   }

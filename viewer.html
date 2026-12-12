@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:26">
+  <meta name="sooho-upgrade" content="2026-12-12 14:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11686,7 +11686,8 @@ const GPV_BOOST = (() => {
   }
   function neSave(mode, quiet) {   // quiet: 저절로 저장(알림·네모 닫기 없음, 다시 그리기도 안 함)
     try { sugModelRestore(); } catch (e) { /* 무시 */ }
-    try { workTouch('ne'); } catch (e) { /* 무시 */ }   // 작업 이어 하기: 고친 것을 다른 기기로 (다시 켤 때의 저절로 저장은 WORK.mute 로 뺀다)
+    try { workTouch('ne'); } catch (e) { /* 무시 */ }
+    try { shAutoSoon(); } catch (e) { /* 무시 */ }   // 공유 악보에도 (2026-12-12)   // 작업 이어 하기: 고친 것을 다른 기기로 (다시 켤 때의 저절로 저장은 WORK.mute 로 뺀다)
     if (!S.score) return;
     if (NE.pending && !quiet) neRender();
     const fix = mode === 'fix', logs = [];
@@ -13650,6 +13651,13 @@ const GPV_BOOST = (() => {
      「수정 완료」 단추를 누르면 고친 표시가 없어도 내가 올린 곡이면 올린다(force) */
   function shDirtyAll() { try { return JSON.parse(localStorage.getItem('gpv.shDirty') || '{}') || {}; } catch (e) { return {}; } }
   function shDirtyMark(name, on) { if (!name) return; const m = shDirtyAll(), k = songKey(name); if (on) m[k] = Date.now(); else delete m[k]; try { localStorage.setItem('gpv.shDirty', JSON.stringify(m)); } catch (e) { /* 무시 */ } }
+  /* 싱크·가사·마디를 고칠 때마다 공유 악보에도 (2026-12-12 수호: 「공유 파일에도 수정사항이 올라가야 돼」) — 전에는 「수정 완료」를 누를 때만 올렸다.
+     내가 올린 곡(gpv.shMine 에 이어진 곡)만, 묻지 않고. 고친 뒤 5초 조용하면(재생 중이면 멈춘 뒤) 한 번 올린다. 다른 기기에서 받아 온 고침(작업 이어 하기)은 다시 올리지 않는다 */
+  function shAutoSoon() {
+    try { if (WORK.applying || WORK.mute || !S.fileName || S.isSample || !shMineAll()[songKey(shGpName())]) return; } catch (e) { return; }
+    shDirtyMark(S.fileName, true); SHA.dirty = S.fileName;
+    clearTimeout(SHA.soon); SHA.soon = setTimeout(() => afterPlay(() => { try { if (!NE.on) shAutoUpdate(false); } catch (e) { /* 무시 */ } }, 1500), 5000);   // 수정 모드 중이면 「수정 완료」 때 올라감
+  }
   async function shAutoUpdate(force) {
     const dirtyNow = !!S.fileName && (SHA.dirty === S.fileName || !!shDirtyAll()[songKey(S.fileName)]);
     if (SHA.busy || !S.score || S.mode === 'doc' || S.isSample || !SOUND_HOST || !(force || dirtyNow)) return;
@@ -13705,7 +13713,7 @@ const GPV_BOOST = (() => {
   }
   function auxSave() { try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
       LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() })
-        .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } }
+        .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } try { shAutoSoon(); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   /* 2026-12-03 수호: 「소리파일과 음원분리 파일까지 같이 기록」 — 큰 파일은 아티팩트 저장소(assets, 한 파일 20MB까지)에, 주소는 계정 문서(곡 이름 기준)에 둔다.
      다른 기기에서 같은 곡을 열면 계정 문서에서 소리 주소를 받아 붙인다. 음원 분리 파일은 계정에 올라가 있고, 받아서 엔진에 넣는 것은 다음 단계다. */

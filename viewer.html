@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 21:15">
+  <meta name="sooho-upgrade" content="2026-12-12 21:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11920,13 +11920,21 @@ const GPV_BOOST = (() => {
       out.push({ d: d.replace(/\s+$/, ''), sp }); }
     ws.forEach((x, k) => { x.d = out[k].d; x.sp = out[k].sp; }); return true;
   }   // 한글 낱자는 붙이고, 이음표(-)로 나눈 음절도 붙인다
-  function voxSplitLong(seg, out) {   // 한 줄보다 길면 가장 알맞은 자리(긴 틈·문장 부호·대문자·가운데 가까움)에서 둘로
-    if (seg.length < 2 || voxLen(voxJoin(seg)) <= VOX_SPLIT) { out.push(seg); return; }
+  function voxAiByText(W) {
+    const bare = voxBare(W.map(x => x.w).join('')).replace(/-/g, ''); if (!bare) return null; const tk = recHash(bare);
+    try { const d = JSON.parse(localStorage.getItem('gpv.voxAI4t.' + tk) || 'null'); if (Array.isArray(d) && d.length) return d; } catch (e) { /* 무시 */ }
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || k.indexOf('gpv.voxAI4.') !== 0) continue;
+        const ls = JSON.parse(localStorage.getItem(k) || 'null'); if (!Array.isArray(ls) || !ls.length || ls.some(l => !l.t)) continue;
+        if (voxBare(ls.map(l => l.t).join('')).replace(/-/g, '') === bare) { const L2 = ls.map(l => l.t); try { localStorage.setItem('gpv.voxAI4t.' + tk, JSON.stringify(L2)); } catch (e) { /* 무시 */ } return L2; } } } catch (e) { /* 무시 */ }
+    return null;
+  }
+  function voxSplitLong(seg, out, lim) {   // 한 줄보다 길면 가장 알맞은 자리(긴 틈·문장 부호·대문자·가운데 가까움)에서 둘로. lim: 자동 나누기는 VOX_MAX(12자), Claude·보컬이 정한 줄은 VOX_SPLIT(22자) (21:25)
+    lim = lim || VOX_SPLIT; if (seg.length < 2 || voxLen(voxJoin(seg)) <= lim) { out.push(seg); return; }
     let bi = -1, bs = -1e9; const tot = voxLen(voxJoin(seg));
     for (let i = 1; i < seg.length; i++) { const g = seg[i].tick - seg[i - 1].end, left = voxLen(voxJoin(seg.slice(0, i)));
       const sc = g / BEAT * 2 + (/[,.!?]$/.test(seg[i - 1].w) ? 3 : 0) + (/^[A-Z]/.test(seg[i].w) && !/^I\b/.test(seg[i].w) ? 1 : 0) + (seg[i].start ? 1 : 0) + (voxEnd(seg, i) ? 4 : 0) + (seg[i - 1].pc ? 2 : 0) - Math.abs(left - tot / 2) / 6;
       if (sc > bs) { bs = sc; bi = i; } }
-    voxSplitLong(seg.slice(0, bi), out); voxSplitLong(seg.slice(bi), out);
+    voxSplitLong(seg.slice(0, bi), out, lim); voxSplitLong(seg.slice(bi), out, lim);
   }
   /* 한국말 문장 끝 (2026-12-12 16:02 수호: 「모두 안녕히 계세요 / 그래…」 — 「그래부터는 의미상 다른 문장인데 붙이면 안 돼, 다음 줄로 가야 해」)
      i 번째 낱말 바로 앞에서 문장이 끝났는가 — 앞 낱말들을 이어 붙인 한글이 「…세요·…어요·…니다·…죠」처럼 끝나면 그 뒤는 새 문장. 「…다」는 뒤에 쉬는 틈(1박 넘게)이 있을 때만 */
@@ -11946,7 +11954,7 @@ const GPV_BOOST = (() => {
     W.forEach((x, i) => { const p = W[i - 1], gap = p ? x.tick - p.end : 0;
       if (cur.length && (gap > VOX_GAP || /[.!?。]$/.test(p.w) || voxEnd(W, i))) { segs.push(cur); cur = []; } cur.push(x); });
     if (cur.length) segs.push(cur);
-    const out = []; segs.forEach(sg => voxSplitLong(sg, out));
+    const out = []; segs.forEach(sg => voxSplitLong(sg, out, VOX_MAX));   // 자동 나누기는 12자 한도(22자로 늘렸더니 문장 끝을 못 알아본 곳이 길게 이어졌다 — 21:17)
     /* 짧은 조각은 한 줄에 들어가면 앞뒤와 붙인다(사이가 1마디 반 안) — 「I don't / belong / here」 같은 것 */
     for (let k = 0; k + 1 < out.length; k++) { const a = out[k], b = out[k + 1], gap = b[0].tick - a[a.length - 1].end, la = voxLen(voxJoin(a)), lb = voxLen(voxJoin(b));
       if ((la < 14 || lb < 10) && la + lb + 1 <= VOX_MAX && gap <= BEAT * 2 && !voxEnd(W, W.indexOf(b[0])) && !/[.!?。]$/.test(a[a.length - 1].w)) { out[k] = a.concat(b); out.splice(k + 1, 1); k--; } }
@@ -12055,7 +12063,7 @@ const GPV_BOOST = (() => {
     const ko = W.some(x => /[가-힣]/.test(x.w)), en = W.filter(x => /[A-Za-z]/.test(x.w)).length >= Math.max(4, W.length * 0.5);
     const waitEng = () => new Promise(res => { let n = 0; const t = () => { if (((!ko || SPC.st >= 2) && (!en || PNC.st >= 2)) || ++n > 40) { setTimeout(res, 300); return; } if (ko) voxEngine(); setTimeout(t, 500); }; t(); });   // 한국어 띄어쓰기·영어 문장부호 엔진의 안을 함께 보내려고 20초까지 기다림   // 엔진 안을 함께 보내려고 엔진 준비를 20초까지 기다림
     fromDb().then(ls => ls || waitEng().then(ask)).then(ls => { if (!ls) return;
-      try { localStorage.setItem('gpv.voxAI4.' + sig, JSON.stringify(ls)); } catch (e) { /* 무시 */ }
+      try { localStorage.setItem('gpv.voxAI4.' + sig, JSON.stringify(ls)); if (ls.every(l => l.t)) localStorage.setItem('gpv.voxAI4t.' + recHash(voxBare(W.map(x => x.w).join('')).replace(/-/g, '')), JSON.stringify(ls.map(l => l.t))); } catch (e) { /* 무시 */ }
       const good = []; ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, ws = W.slice(l.s, e).map(x => ({ w: x.w })); if (l.t && voxSpace(ws, l.t)) good.push(l.t.replace(/\s+/g, ' ').trim()); });
       voxLearnPut(good);
       VOX.t = 0; VOX.dirty = 1; try { JANK.mark('보컬 자막: Claude 가 자막을 다시 만듦 ' + ls.length + '줄'); } catch (e) { /* 무시 */ } });
@@ -12067,6 +12075,9 @@ const GPV_BOOST = (() => {
     voxEnMarks(W, sig);
     let parts = null;
     const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    /* Claude 줄 나누기를 가사 글자로도 찾기 (21:17 수호: 「가사 싱크만 다시 맞췄는데 줄까지 다 흐트러졌어」) — 지문(sig)은 음표에 붙은 자리로 만들어서 싱크를 다시 맞추면 바뀐다.
+       글자가 같으면 예전 답(줄 글)을 보컬 완성본처럼 글자로 맞대어 쓴다 */
+    if (!parts && !localStorage.getItem('gpv.voxAI4.' + sig)) { try { const L2 = voxAiByText(W); if (L2) parts = voxUserParts(W, L2); } catch (e) { parts = null; } }
     if (!parts) try { const ls = JSON.parse(localStorage.getItem('gpv.voxAI4.' + sig) || 'null'); if (Array.isArray(ls) && ls.length) { parts = [];
       ls.forEach((l, k) => { const e = k + 1 < ls.length ? ls[k + 1].s : W.length, seg = W.slice(l.s, e); if (!seg.length) return; if (!(l.t && voxSpace(seg, l.t))) { const t = voxEngSpace(voxBare(seg.map(x => x.w).join(''))); if (t) voxSpace(seg, t); } parts.push(seg); });
       const o1 = []; parts.forEach(sg => { let cur = []; sg.forEach(x => { const i = W.indexOf(x), p = W[i - 1]; if (cur.length && p && x.tick - p.end > VOX_GAP) { o1.push(cur); cur = []; } cur.push(x); }); if (cur.length) o1.push(cur); });   // 2박 넘게 쉬면 Claude 답과 상관없이 나눔

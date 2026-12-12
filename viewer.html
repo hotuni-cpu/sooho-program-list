@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:36">
+  <meta name="sooho-upgrade" content="2026-12-12 22:38">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1250,6 +1250,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only" id="btnAux" type="button" title="이 악보에 소리 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
         <span id="btnAuxText">🎵 소리·동영상 연결</span>
       </button>
+      <!-- 가사 (2026-12-12 22:37 수호: 「가사를 메인에 소리 연결됨 다음으로 따로 만들자」) — 누르면 가사 창(받아 적기·칸 고치기·싱크 다시 맞추기·악보에서 고치기·오류 수정 완료) -->
+      <button class="btn score-only" id="btnLyrics" type="button" title="가사 창: 보컬음원으로 받아 적기 · 낱말 칸으로 고치기 · 싱크만 다시 맞추기 · 악보에서 고치기 · 오류 수정 완료"><span class="btn-text">🎤 가사</span></button>
       <input type="file" id="auxInput" accept="audio/*,video/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.mp4,.m4v,.mov,.webm,.mkv" hidden>
       <button class="btn score-only" id="btnStaves" type="button" title="1단(타브만) ↔ 2단(오선보 + 타브) 바꾸기">
         <span id="btnStavesText">1단으로</span>
@@ -16712,6 +16714,7 @@ const GPV_BOOST = (() => {
     finally { LYA.busy = false; LYA.stop = 0; }
   }
   /* 「📝 가사 칸 보기」: 가사 창을 열고 낱말 칸(노래방 자막 모양)으로 바로 보여 준다. 받아 적은 가사(시각이 붙은 글)가 없으면 글 칸 그대로 + 안내 */
+  { const lb = document.getElementById('btnLyrics'); if (lb) lb.addEventListener('click', () => { if (!S.score || S.mode === 'doc') { toast('기타프로 악보를 연 뒤에 써 주세요.', 2600); return; } lyKaraokeOpen().catch(er => console.warn('가사 창', er)); }); }
   async function lyKaraokeOpen() {
     await lySyncOpen();
     const p = document.getElementById('lySyncDlg'); if (!p) return;
@@ -16777,9 +16780,9 @@ const GPV_BOOST = (() => {
        누른 칸은 노란 테두리. 단추를 눌러도 칸에서 포커스가 빠지지 않게 pointerdown 을 막음 */
     let act = null;
     const head0 = p.querySelector('b'); let mini = p.querySelector('#lyEdBar');
-    if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px'; head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
+    if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap'; head0.style.whiteSpace = 'nowrap';   /* 좁은 휴대폰에서 제목이 세로로 찌그러지지 않게 — 단추 줄이 아랫줄로 */ head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
     const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
-    mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center';
+    mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end';
     mini.innerHTML = mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '<small style="font-size:.75em">◀</small>합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };

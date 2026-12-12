@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (BuildConfig.CLAUDE) { setupClaude(saved); return; }   // 클로드 앱은 웹(브라우저)과 똑같이 — 아래 setupClaude 설명
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
         root = new FrameLayout(this);
@@ -210,6 +211,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req == REQ_WEBMIC) { PermissionRequest pr = webPerm; webPerm = null; if (pr != null) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pr.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); else pr.deny(); } return; }
         if (req != REQ_MIC) return;
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
         js("window.__soohoMicPerm && window.__soohoMicPerm(" + ok + ")");
@@ -507,4 +509,106 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 앱을 지우고 새로 설치해 주세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show();
         }
     }
+    /* ===== 클로드 앱을 처음부터 웹 버전 기반으로 다시 (2026-12-12 15:23 수호: 「apk 버전은 쓰레기야, 처음부터 웹버전 기반으로 다시 만들어」) =====
+       핸드폰 삼성 인터넷으로 claude.ai 를 여는 것과 똑같이 동작하게: 화면(프로그램)에 아무것도 덧붙이지 않는다.
+       뺀 것: 앱 다리(window.SoohoNative — 앱 재생기·앱 마이크·악보함 폴더·화면 꺼져도 재생), 「SoohoApp」 이름표, 머리줄 가리기 스크립트·웹 화면 옮기기, 웹 마이크 거절.
+       남긴 것(브라우저가 원래 하는 일): 로그인 유지(쿠키), 파일 고르기, 전체화면, 마이크 허락 묻기, 내려받기, 뒤로 가기, 화면 켜 두기, 앱 새 판 확인.
+       노란 앱(깃허브 버전)은 그대로 둔다. */
+    static final int REQ_WEBMIC = 14;
+    PermissionRequest webPerm;
+    void setupClaude(Bundle saved) {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = new WebView(this);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        bars();
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(false);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportMultipleWindows(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // 보통 크롬과 같은 이름 — 구글 로그인이 앱 안 화면을 막지 않게(「; wv」 빼기). 앱 이름표는 붙이지 않는다(화면이 앱인 줄 모르게)
+        s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", ""));
+        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        web.addJavascriptInterface(new DL(), "SoohoDL");   // 내려받기(blob:) 한 가지만 — 화면 프로그램은 이 이름을 쓰지 않는다
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl(); String host = u.getHost() == null ? "" : u.getHost();
+                if (host.equals("claude.ai") || host.endsWith(".claude.ai") || host.endsWith("claudeusercontent.com") || host.endsWith("anthropic.com") || host.endsWith("github.io") || host.endsWith("workers.dev")
+                        || host.equals("accounts.google.com") || host.endsWith(".google.com") || host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com")) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* 무시 */ }
+                return true;
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback cb) {
+                if (fsView != null) { cb.onCustomViewHidden(); return; }
+                fsView = view; fsCb = cb; root.addView(view, new FrameLayout.LayoutParams(-1, -1)); bars();
+            }
+            @Override
+            public void onHideCustomView() {
+                if (fsView == null) return;
+                root.removeView(fsView); fsView = null; if (fsCb != null) fsCb.onCustomViewHidden(); fsCb = null; bars();
+            }
+            @Override
+            public void onPermissionRequest(PermissionRequest req) {   // 브라우저처럼: 마이크는 허락을 받아 넘기고, 카메라 등은 거절
+                runOnUiThread(() -> {
+                    boolean mic = false; for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) mic = true;
+                    if (!mic) { req.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { req.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); return; }
+                    if (webPerm != null) webPerm.deny();
+                    webPerm = req; requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_WEBMIC);
+                });
+            }
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try {
+                    Intent it = p.createIntent(); it.addCategory(Intent.CATEGORY_OPENABLE);
+                    if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                    if (it.getType() == null || it.getType().isEmpty()) it.setType("*/*");
+                    startActivityForResult(it, REQ_FILE);
+                } catch (Exception e) { fileCb = null; cb.onReceiveValue(null); return false; }
+                return true;
+            }
+        });
+        web.setDownloadListener((url, ua, cd, mime, len) -> {
+            String name = android.webkit.URLUtil.guessFileName(url, cd, mime);
+            if (url.startsWith("blob:")) {   // 화면 안에서 만든 파일: 그 화면에서 읽어 다리로 넘김(받는 이름은 그 내려받기 링크의 이름)
+                String q = org.json.JSONObject.quote(url), n = org.json.JSONObject.quote(name), m = org.json.JSONObject.quote(mime == null ? "" : mime);
+                web.evaluateJavascript("(function(){var u=" + q + ",nm=" + n + ";try{var a=document.querySelector('a[href=\"'+u+'\"]');if(a&&a.download)nm=a.download;}catch(e){}"
+                    + "fetch(u).then(function(r){return r.blob();}).then(function(b){var f=new FileReader();f.onload=function(){var s=String(f.result);SoohoDL.save(nm,b.type||" + m + ",s.slice(s.indexOf(',')+1));};f.readAsDataURL(b);})"
+                    + ".catch(function(e){SoohoDL.fail(nm,String(e));});})()", null);
+                return;
+            }
+            if (url.startsWith("data:")) { int c = url.indexOf(','); if (c > 0) dlDone(name, save(name, mime, url.substring(c + 1))); return; }
+            try {
+                android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
+                String ck = android.webkit.CookieManager.getInstance().getCookie(url); if (ck != null) r.addRequestHeader("Cookie", ck);
+                r.addRequestHeader("User-Agent", ua); r.setMimeType(mime);
+                r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
+                Toast.makeText(this, "받는 중: " + name, Toast.LENGTH_SHORT).show();
+            } catch (Exception e) { Toast.makeText(this, "받지 못했어요: " + name, Toast.LENGTH_LONG).show(); }
+        });
+        if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
+        web.postDelayed(this::checkUpdate, 4000);
+    }
+    void dlDone(String name, String where) { runOnUiThread(() -> Toast.makeText(this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show()); }
+    class DL {
+        @JavascriptInterface public void save(String name, String mime, String b64) { dlDone(name, MainActivity.this.save(name, mime, b64)); }
+        @JavascriptInterface public void fail(String name, String err) { dlDone(name, ""); }
+    }
+
 }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:07">
+  <meta name="sooho-upgrade" content="2026-12-12 23:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16698,7 +16698,7 @@ const GPV_BOOST = (() => {
     say && say('Claude 가 받아 적은 글자를 살펴보는 중…');
     const tl = (opt.timing || []).slice(0, 20);
     const q = '노래를 받아 적기 엔진(Whisper)으로 받아 적은 가사예요. 언어: ' + lang + '.' +
-      '\n1) 잘못 들은 글자(비슷한 소리로 틀린 낱말·맞춤법)를 노래 가사답게 고쳐 주세요. 줄마다 낱말 수는 절대 바꾸지 마세요(낱말 하나 → 고친 낱말 하나). 확실하지 않으면 그대로. 뜻을 지어내지 마세요.' +
+      (opt.full ? '\n1) 잘못 들은 글자(비슷한 소리로 틀린 낱말·맞춤법)를 노래 가사답게 고쳐 주세요. 악보에 적힌 가사로 보아 빠진 낱말은 넣고 군더더기 낱말은 빼도 돼요(낱말 수가 바뀌어도 됨 — 그 줄 시각은 프로그램이 다시 나눠요). 확실하지 않으면 그대로. 뜻을 지어내지 마세요.' : '\n1) 잘못 들은 글자(비슷한 소리로 틀린 낱말·맞춤법)를 노래 가사답게 고쳐 주세요. 줄마다 낱말 수는 절대 바꾸지 마세요(낱말 하나 → 고친 낱말 하나). 확실하지 않으면 그대로. 뜻을 지어내지 마세요.') +
       (opt.full && ref ? '\n2) 박자 자리: 줄 앞의 「N마디」는 그 줄을 붙일 악보 마디예요. 아래 악보에 적힌 가사(마디마다)와 견주어, 같은 가사가 분명히 다른 마디에 있으면 그 줄의 마디 번호(bar)를 고쳐 주세요. 확실할 때만.' : '') +
       (ref ? '\n참고 — 악보에 적힌 가사(「N마디 낱말…」, 틀린 곳이 있을 수 있음): ' + ref : '') +
       (tl.length ? '\n참고 — 소리로 본 싱크 의심(그 낱말 시각에 목소리가 없거나 시각이 거꾸로): ' + tl.map(x => (x.bar ? x.bar + '마디 ' : '') + x.w + '(' + x.why + ')').join(', ') : '') +
@@ -16707,6 +16707,15 @@ const GPV_BOOST = (() => {
     const a = await AIHelp.askJson(q); if (!a) return res;
     if (Array.isArray(a.rows)) a.rows.forEach(r => { const x = items[+r.k]; if (!x) return;
       if (Array.isArray(r.w) && r.w.length === x.toks.length) { const ws = r.w.map(v => String(v || '').trim()); if (!ws.some(v => !v || /\s/.test(v))) x.toks.forEach((t, j) => { if (t.w !== ws[j]) { t.w = ws[j]; res.n++; } }); }
+      /* 낱말을 넣거나 뺀 줄 (23:12 수호: 「작업하지 않은 부분 스스로 작업할 수 있게」 — 전에는 낱말 수가 바뀌는 고침(빠진 'cause' 등)은 Claude 가 손대지 않았다):
+         그 줄 첫 낱말 시각 ~ 마지막 낱말 시각 사이에 새 낱말들의 시각을 고르게 다시 나눔(줄 머리 시각은 그대로) */
+      else if (opt.full && Array.isArray(r.w) && r.w.length && Math.abs(r.w.length - x.toks.length) <= 6) { const ws = r.w.map(v => String(v || '').trim()).filter(v => v && !/\s/.test(v)); if (ws.length) {
+        const sec = tg => { const m = /<(\d{1,2}):(\d{2}(?:\.\d+)?)>/.exec(tg || ''); return m ? +m[1] * 60 + parseFloat(m[2]) : null; }, hm = /\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]/.exec(x.head);
+        const t0 = hm ? +hm[1] * 60 + parseFloat(hm[2]) : null, ts = x.toks.map(t => sec(t.tag)).filter(v => v != null), t1 = ts.length ? Math.max.apply(null, ts) : (t0 != null ? t0 + 0.4 * x.toks.length : null);
+        const f3 = t => { const mm = Math.floor(t / 60), ss = t - mm * 60; return '<' + String(mm).padStart(2, '0') + ':' + ss.toFixed(2).padStart(5, '0') + '>'; };
+        const old = x.toks.map(t => t.w).join(' ');
+        x.toks = ws.map((w, j) => ({ tag: j === 0 || t0 == null || t1 == null ? (j === 0 ? '' : x.toks[Math.min(j, x.toks.length - 1)].tag) : f3(t0 + (t1 - t0) * j / Math.max(1, ws.length - 1)), w }));
+        if (x.toks.map(t => t.w).join(' ') !== old) res.n += Math.abs(ws.length - (old.split(' ').length)) || 1; } }
       if (opt.full && x.bar != null && Number.isFinite(+r.bar) && +r.bar >= 1 && +r.bar !== x.bar && Math.abs(+r.bar - x.bar) <= 16) { x.head = x.head.replace(/^(\s*)\d+마디/, '$1' + (+r.bar) + '마디'); x.bar = +r.bar; res.moved++; }
       rows[x.i] = x.head + x.toks.map(t => t.tag + t.w).join(' '); });
     if (typeof a.note === 'string') res.note = a.note.trim().slice(0, 400);

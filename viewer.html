@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 00:31">
+  <meta name="sooho-upgrade" content="2026-12-13 00:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16715,7 +16715,7 @@ const GPV_BOOST = (() => {
   async function lyWebLyrics() {
     const title = String((S.score && S.score.title) || S.fileName || '').replace(/\.(gp\.zip|gp[0-9x]?|zip)$/i, '').replace(/\((베이스|기타|보컬|드럼|건반|공용|bass|guitar)[^)]*\)/gi, '').trim(), artist = String((S.score && S.score.artist) || '').trim();
     if (!title) return '';
-    const key = 'gpv.lyWeb4.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
+    const key = 'gpv.lyWeb5.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
     try {
       if (!LYW.ns) LYW.ns = await window.claude.use('mcp'); if (!LYW.ns) return '';
       if (!LYW.asked) { LYW.asked = true; try { const P = await window.claude.use('permissions'); if (P && P.request) { const st = P.state ? await Promise.all(['mcp:Exa','mcp:Parallel Search'].map(k => Promise.resolve(P.state(k)).catch(() => ''))) : []; if (st.some(s => s !== 'granted')) await Promise.resolve(P.request(['mcp:Exa', 'mcp:Parallel Search'])).catch(() => null); } } catch (e) { /* 무시 */ } }
@@ -16744,12 +16744,19 @@ const GPV_BOOST = (() => {
         /* 곡 이름·가수로 먼저, 없으면 낱말 검색(q)으로 — 가수 이름이 한글/영어로 달라도 찾게 (12-13 00:12: 「밤편지」는 「Through the Night (밤편지)」·IU 로 들어 있음) */
         return (await one(lrcUrl)) || (await one('https://lrclib.net/api/search?q=' + encodeURIComponent((title + ' ' + artist).trim())));
       })();
-      const [zz, lr, ex, pa] = await Promise.all([lyZanzan(title, artist),lrc,
+      /* 코드툴(chordtool.com — 곡마다 가사·원키, 12-13 00:33 수호: 허락받음, robots 모두 허용) — 그 곡 한 곡만: Exa 검색에서 chordtool.com 페이지만 골라 씀 */
+      const ctl = (async () => { try { const r = await LYW.ns.callTool('Exa', 'web_search_exa', { query: 'chordtool.com ' + (artist ? artist + ' ' : '') + title + ' 가사', objective: 'chordtool.com 의 이 곡 가사 페이지', numResults: 3 }, { cache: false });
+          let t = r && r.payload; if (t && typeof t !== 'string') t = (t.content || []).map(c => c && c.text || '').join('\n') || '';
+          const bl = String(t || '').split(/\n---+\n/).filter(b => /URL:\s*https?:\/\/(www\.)?chordtool\.com\//.test(b));
+          const T = zzNorm(title), b0 = bl.find(b => { const m = b.match(/Title:\s*([^\n]*)/); return m && zzNorm(m[1].split(/코드\s*\/|\|/)[0]).includes(T.slice(0, 6)); }) || '';
+          if (!b0) return ''; const i = b0.lastIndexOf('## 가사'); return (i >= 0 ? b0.slice(i + 5) : b0).replace(/[^\n]*가사를 확인할 수 있습니다[^\n]*\n?/g, '').trim();
+        } catch (e) { console.warn('코드툴 가사 찾기', e); return ''; } })();
+      const [zz, ct, lr, ex, pa] = await Promise.all([lyZanzan(title, artist),ctl,lrc,
         call('Exa', 'web_search_exa', /[가-힣]/.test(title + artist) ? { query: (artist ? artist + ' ' : '') + title + ' 가사', objective: '이 노래의 가사 전문이 있는 페이지(가사 사이트 먼저)', numResults: 3 }   /* 한국 노래는 한글로 묻기 (12-13 00:17 수호: 「그래」 — 「씨없는수박 김대중 300/30 가사」로 가사집·지니·벅스 가사가 나왔다) */
           : { query: 'lyrics page for the song ' + title + (artist ? ' by ' + artist : ''), objective: 'Find pages with the full lyrics text of this song; rank lyrics sites first.', numResults: 3 }),
         call('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] })
       ]);
-      let txt = [zz && ('=== 잔잔 기타 코드악보 (운영자가 정식 음원을 들으며 직접 맞춘 가사 — 가장 믿을 만함) ===\n' + zz.slice(0, 6000)), lr && ('=== LRCLIB (줄 앞 [분:초] = 원곡 녹음에서 그 줄이 시작되는 시각) ===\n' + lr.slice(0, 6000)), ex && ('=== Exa ===\n' + ex.slice(0, 4000)), pa && ('=== Parallel Search ===\n' + pa.slice(0, 4000))].filter(Boolean).join('\n\n').slice(0, 18000);
+      let txt = [zz && ('=== 잔잔 기타 코드악보 (운영자가 정식 음원을 들으며 직접 맞춘 가사 — 가장 믿을 만함) ===\n' + zz.slice(0, 6000)), ct && ('=== 코드툴 (chordtool.com) ===\n' + ct.slice(0, 4000)), lr && ('=== LRCLIB (줄 앞 [분:초] = 원곡 녹음에서 그 줄이 시작되는 시각) ===\n' + lr.slice(0, 6000)), ex && ('=== Exa ===\n' + ex.slice(0, 4000)), pa && ('=== Parallel Search ===\n' + pa.slice(0, 4000))].filter(Boolean).join('\n\n').slice(0, 22000);
       if (txt.trim()) try { localStorage.setItem(key, txt); } catch (e) { /* 무시 */ }
       return txt;
     } catch (e) { console.warn('인터넷 가사 찾기', e); return ''; }

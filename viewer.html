@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 13:04">
+  <meta name="sooho-upgrade" content="2026-12-12 13:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2644,15 +2644,18 @@ const GPV_BOOST = (() => {
     return '남은 약 ' + (r >= 90 ? Math.round(r / 60) + '분' : r >= 60 ? '1분 ' + (r - 60) + '초' : r + '초');
   }
   function gaugeDraw() {
-    const g = gaugeEl(); let mir = null;
-    try { const d = document.getElementById('lySyncDlg'); if (d && !d.hidden) { mir = d.querySelector('.ly-gauge'); if (!mir) { mir = document.createElement('div'); mir.className = 'ly-gauge'; mir.setAttribute('aria-hidden', 'true'); mir.style.cssText = 'position:absolute;top:10px;right:14px;width:46%;height:16px;display:flex;align-items:center;gap:6px;pointer-events:none'; mir.innerHTML = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>'; d.appendChild(mir); } } } catch (e) { mir = null; }
-    if (!GAUGE.jobs.size) { g.hidden = true; if (mir) mir.style.visibility = 'hidden'; return; }
+    const g = gaugeEl(); const mirs = [];
+    /* 떠 있는 창이 위 게이지를 가리면 그 창 안에도 같은 게이지를 겹쳐 그린다(자리 차지 없음): 가사 자동 맞추기 창, 공유 악보 창(2026-12-12 수호: 「이것도 게이지로 바꿔줘」 — 올리기 「(55%)」 글 대신) */
+    const mirOf = (host, css) => { let m = host.querySelector(':scope > .ly-gauge'); if (!m) { m = document.createElement('div'); m.className = 'ly-gauge'; m.setAttribute('aria-hidden', 'true'); m.style.cssText = css + ';height:16px;display:flex;align-items:center;gap:6px;pointer-events:none'; m.innerHTML = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>'; host.appendChild(m); } return m; };
+    try { const d = document.getElementById('lySyncDlg'); if (d && !d.hidden) mirs.push(mirOf(d, 'position:absolute;top:10px;right:14px;width:46%')); } catch (e) { /* 무시 */ }
+    try { const sp = document.getElementById('sharedPanel'), hd = sp && sp.querySelector('.drawer-head'); if (sp && !sp.hidden && hd) { if (!hd.style.position) hd.style.position = 'relative'; mirs.push(mirOf(hd, 'position:absolute;top:50%;transform:translateY(-50%);left:120px;right:86px')); } } catch (e) { /* 무시 */ }
+    if (!GAUGE.jobs.size) { g.hidden = true; mirs.forEach(m => { m.style.visibility = 'hidden'; }); document.querySelectorAll('.ly-gauge').forEach(m => { m.style.visibility = 'hidden'; }); return; }
     let key = null, k = null; for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
     const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', left = k == null ? '' : gaugeLeft(key, k), txt = pc + (left ? ' · ' + left : '');
     g.hidden = false; g.classList.toggle('wait', k == null);
     g.querySelector('.g-in').style.width = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
     g.querySelector('.g-pc').textContent = txt;
-    if (mir) { mir.style.visibility = 'visible'; const gi = mir.querySelector('.g-in'); gi.style.width = k == null ? '30%' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%'; mir.querySelector('.g-pc').textContent = txt; }
+    mirs.forEach(mir => { mir.style.visibility = 'visible'; const gi = mir.querySelector('.g-in'); gi.style.width = k == null ? '30%' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%'; mir.querySelector('.g-pc').textContent = txt; });
   }
   function gaugeSet(key, f) { if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
   window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
@@ -14496,11 +14499,14 @@ const GPV_BOOST = (() => {
       else if (STEM() && AUX.stem && AUX.stem.key) { which = stemForTrack() || 'bass'; if (which === 'drums') which = 'bass'; mono = await STEM().stemMono(AUX.stem.key, which); sr = STEM().SR; } } catch (e) { mono = null; }
     return mono && mono.length ? { mono, sr, which } : null; }
   /* 견줄 재료: 원곡 마디마다·악보 마디마다의 「박마다 어떤 음」 벡터와 닮음 함수 */
-  async function fitFeat(mono, sr) {
+  async function fitFeat(mono, sr, warp) {   /* warp: 마디 자리를 싱크 그대로(마디마다 길이가 다름). 없으면 고른 길이(원곡 길이 견주기용) */
       const T = auxScoreTimes(S.score), BN = auxBarNotes(S.score), n = S.score.masterBars.length, SY = AUX.sync;
       const t0 = auxBarAt(SY, T, 0), tN = auxBarAt(SY, T, n), Lb = (tN - t0) / n, D = mono.length / sr;
       if (!(Lb > 0.3)) throw new Error('싱크를 읽지 못했어요.');
       const kMin = -Math.floor((t0 + 0.02) / Lb), kMax = Math.floor((D - t0 + 0.05) / Lb) - 1, m = kMax - kMin + 1, SL = 4;
+      /* 안 맞는 부분 찾기·추천은 싱크의 마디 자리 그대로 본다 (2026-12-12 수호: 「악보와 음원 안 맞는 부분이 너무 터무니없어」).
+         전에는 모든 마디를 같은 길이(첫 마디~끝 마디 ÷ 마디 수)로 잘랐는데, Creep 은 앞쪽이 빠르고(95) 뒤가 느려(90) 8~20마디에서 실제 마디와 1~2박 어긋나 노래가 나오는 마디마다 안 맞는다고 했다 */
+      const barT = k => (warp && k >= 0 && k <= n) ? auxBarAt(SY, T, k) : t0 + k * Lb;
       if (m < 2) throw new Error('원곡이 너무 짧아요.');
       /* 소리: 16분의 1로 솎아(낮은 음만 남김) 박마다 E1~B3 의 세기를 재고 12음으로 접는다 */
       const dec = Math.max(1, Math.floor(sr / 2756)), dsr = sr / dec, dn = Math.floor(mono.length / dec), ds = new Float32Array(dn);
@@ -14508,7 +14514,7 @@ const GPV_BOOST = (() => {
       const P0 = 28, P1 = 59, coef = []; for (let p = P0; p <= P1; p++) coef.push(2 * Math.cos(2 * Math.PI * 440 * Math.pow(2, (p - 69) / 12) / dsr));
       const A = [], AE = [];
       for (let k = kMin; k <= kMax; k++) { const vec = new Float32Array(SL * 12); let en = 0;
-        for (let s = 0; s < SL; s++) { const a = Math.max(0, Math.round((t0 + (k + s / SL) * Lb) * dsr)), b = Math.min(dn, Math.round((t0 + (k + (s + 1) / SL) * Lb) * dsr)); if (b - a < 16) continue;
+        const k0 = barT(k), kL = barT(k + 1) - k0; for (let s = 0; s < SL; s++) { const a = Math.max(0, Math.round((k0 + s / SL * kL) * dsr)), b = Math.min(dn, Math.round((k0 + (s + 1) / SL * kL) * dsr)); if (b - a < 16) continue;
           for (let q = 0; q < coef.length; q++) { const c = coef[q]; let s1 = 0, s2 = 0; for (let i = a; i < b; i++) { const x = ds[i] + c * s1 - s2; s2 = s1; s1 = x; } const pw = Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2) / ((b - a) * (b - a)); vec[s * 12 + ((P0 + q) % 12)] += Math.sqrt(pw); en += pw; } }
         let nm = 0; for (let i = 0; i < vec.length; i++) nm += vec[i] * vec[i]; nm = Math.sqrt(nm) || 1; for (let i = 0; i < vec.length; i++) vec[i] /= nm; A.push(vec); AE.push(en);
         if ((k - kMin) % 16 === 15) await new Promise(r => setTimeout(r, 0)); }
@@ -14520,7 +14526,7 @@ const GPV_BOOST = (() => {
           for (let s = 0; s < SL; s++) { const a = s * q / SL, b = (s + 1) * q / SL, ov = Math.min(b, e) - Math.max(a, x[1]); if (ov > 0) vec[s * 12 + (((x[2] % 12) + 12) % 12)] += ov; } });
         let nm = 0; for (let i = 0; i < vec.length; i++) nm += vec[i] * vec[i]; nm = Math.sqrt(nm); empty.push(!(nm > 0)); if (nm > 0) for (let i = 0; i < vec.length; i++) vec[i] /= nm; Sv.push(vec); }
       const sim = (a, j) => { const quiet = AE[a] < medE * 0.03; if (empty[j]) return quiet ? 0.9 : 0.15; if (quiet) return 0.1; let d = 0; const x = A[a], y = Sv[j]; for (let i = 0; i < x.length; i++) d += x[i] * y[i]; return d; };
-      return { T, n, t0, Lb, D, kMin, kMax, m, A, AE, medE, Sv, empty, sim };
+      return { T, n, t0, Lb, D, kMin, kMax, m, A, AE, medE, Sv, empty, sim, barT };
   }
   /* 초록(예상) 마디 다시 맞추기 (2026-12-06 수호: 「예상으로 만든 마디는 초록색으로 표시하고 인식률이 바뀔 때마다 수정할 수 있도록 단추를 만들어 줘」).
      원곡 길이에 맞춰 만든 악보에서, 아직 사람이 고치지 않은 초록 마디만 지금의 견주는 방법으로 다시 본다: 그 자리의 원곡 소리와 가장 닮은 「믿을 수 있는 마디」(초록이 아닌 마디)를 찾아,
@@ -14724,7 +14730,7 @@ const GPV_BOOST = (() => {
   }
   async function fitSelfCal(F, M, G, ML, lo, hi) {   // 화면에 연 곡: 원곡 길이에 맞춘 악보(마디 길이가 같음)
     const gs = new Set(G.green), known = []; for (let bi = F.kMin; bi < F.kMin + F.m && bi < S.score.masterBars.length; bi++) if (!gs.has(bi) && !F.empty[bi]) known.push(bi);
-    return fitCalCore({ score: S.score, ti: S.trackIndex, at: i => F.t0 + i * F.Lb, known, green: G.green, teach: G.teach, lo, hi, file: S.fileName, audio: AUX.name || '', stem: stemForTrack() || 'bass' }, M, ML);
+    return fitCalCore({ score: S.score, ti: S.trackIndex, at: i => (F.barT ? F.barT(i) : F.t0 + i * F.Lb), known, green: G.green, teach: G.teach, lo, hi, file: S.fileName, audio: AUX.name || '', stem: stemForTrack() || 'bass' }, M, ML);
   }
   async function fitEngineFill(F, M, G, grp, log, opt) {   // opt.bars: 읽을 마디를 직접 줌 · opt.dry(Map): 악보는 안 바꾸고 마디마다의 추천(rec)만 담는다
     const bars = opt && opt.bars ? opt.bars.slice().sort((x, y) => x - y) : G.green.filter(bi => { const a = bi - F.kMin; return a >= 0 && a < F.m && (F.empty[bi] || (G.src && G.src[bi] === -2)) && !(F.AE[a] < F.medE * 0.03); }).sort((x, y) => x - y);   // 전에 2번 엔진이 그린 초록 마디(src -2)는 새 기준으로 다시 읽는다
@@ -14743,11 +14749,11 @@ const GPV_BOOST = (() => {
     const CAL = await fitSelfCal(F, M, G, window.Mp3Listen, lo, hi); if (CAL.ok) log.push('이 곡 기준: ' + (CAL.grid === 2 ? '8분 칸' : '16분 칸') + (CAL.mode === 'fold' ? ' · 배음 접기' : CAL.mode === 'join' ? ' · 잇기' : '') + (CAL.legato ? ' · 이어 침' : '') + ' — 맞는 마디로 시험해 보니 ' + CAL.pct + '% 맞음 (' + CAL.acc + ')');
     FIT.cal = CAL;
     for (const g of groups) {
-      const tA = Math.max(0, F.t0 + g[0] * F.Lb - 0.3), tB = F.t0 + (g[g.length - 1] + 1) * F.Lb + 0.3, a = Math.floor(tA * M.sr), b = Math.min(M.mono.length, Math.ceil(tB * M.sr)); if (b - a < M.sr * 0.5) continue;
+      const bT = F.barT || (k => F.t0 + k * F.Lb), tA = Math.max(0, bT(g[0]) - 0.3), tB = bT(g[g.length - 1] + 1) + 0.3, a = Math.floor(tA * M.sr), b = Math.min(M.mono.length, Math.ceil(tB * M.sr)); if (b - a < M.sr * 0.5) continue;
       /* 쉬는 동안 공부한 기준으로 거른다: 그 곡의 큰 소리에 견줘 너무 약한 음(높이 구간마다 기준) · 확신도가 낮은 음 · 배음으로 보이는 음은 버리고, 시각 치우침·옥타브 버릇은 되돌린다 */
       const ML = window.Mp3Listen, LR = ML.learned(stemForTrack() || 'bass'); if (!FIT.lv || FIT.lvOf !== M.mono) { FIT.lv = ML.levels(M.mono, M.sr); FIT.lvOf = M.mono; }
       const ev = ML.sift(ML.tag(await ML.notes(M.mono.subarray(a, b), M.sr, { minPitch: Math.max(21, lo - 12), maxPitch: Math.min(108, hi + 12) }), FIT.lv, tA), LR).filter(e => !CAL.ok || (e.lv >= CAL.lv && (e.amplitude || 0) >= CAL.act)).map(e => { const dt = CAL.ok && CAL.dt != null ? CAL.dt : LR.dt; return { s: e.start + tA - dt, e: e.end + tA - dt, p: e.pitch - LR.oct, a: e.amplitude || 0 }; });
-      for (const bi of g) { const mb = S.score.masterBars[bi], U = Math.max(1, Math.round(mb.calculateDuration() / 240)), bs = F.t0 + bi * F.Lb, ud = F.Lb / U;
+      for (const bi of g) { const mb = S.score.masterBars[bi], U = Math.max(1, Math.round(mb.calculateDuration() / 240)), bs = bT(bi), ud = (bT(bi + 1) - bs) / U;
         const GR = CAL.ok && CAL.grid === 2 && U % 2 === 0 ? 2 : 1;   // 맞는 마디로 시험해 고른 칸(8분·16분)과 방법(가장 센 음·배음 접기)
         const on = fitSlots(ev, bs, ud, U, GR, CAL.ok ? CAL.mode : 'max', CAL.PR);
         const us = Array.from(on.keys()).sort((x, y) => x - y); if (!us.length) continue;
@@ -14932,7 +14938,7 @@ const GPV_BOOST = (() => {
     const M0 = await fitMono(); if (!M0) { say('먼저 「악기별로 나누기」를 해 주세요. 나눈 악기 소리로 견줘요.'); return null; }
     say('악보와 음원을 마디마다 견주는 중…'); await new Promise(r => setTimeout(r, 40));
     try {
-      const F = await fitFeat(M0.mono, M0.sr), { n, kMin, m, AE, medE, empty, sim } = F, bad = [], sims = [];
+      const F = await fitFeat(M0.mono, M0.sr, true), { n, kMin, m, AE, medE, empty, sim } = F, bad = [], sims = [];
       /* 기준: 보통은 55%. 실제 음원은 나눈 소리가 깨끗하지 않아 곡 전체의 닮음이 낮게 나올 수 있다 → 그럴 때는 이 곡의 가운데값보다 18%p 넘게 낮은 마디만(30% 아래로는 안 내림) */
       const pre = []; for (let j = 0; j < n; j++) { const a = j - kMin; if (a >= 0 && a < m && !empty[j] && !(AE[a] < medE * 0.03)) pre.push(sim(a, j)); } pre.sort((x, y) => x - y);
       const med = pre.length ? pre[Math.floor(pre.length / 2)] : 0.7, THR = Math.min(0.55, Math.max(0.3, med - 0.18));
@@ -21198,10 +21204,11 @@ window.gpvOpts = {
   }
   // 큰 파일을 조각으로 주고받을 때 진행 정도 (Claude 안)
   window.__gpvShProgress = function (done, total, up) {
-    var pct = ' (' + Math.min(100, Math.floor(done * 100 / Math.max(1, total))) + '%)', re = / \(\d+%\)$/;
-    var bz = document.getElementById('busy'), bt = document.getElementById('busyText');
-    if (bz && !bz.hidden && bt) bt.textContent = bt.textContent.replace(re, '') + pct;
-    else if (!panel.hidden && msg.textContent) msg.textContent = msg.textContent.replace(re, '') + pct;
+    /* 「(55%)」 글을 붙이던 것을 게이지로 (2026-12-12 수호: 「이것도 게이지로 바꿔줘」) — 다 받으면/다 올리면 게이지를 닫는다 */
+    var G = window.__gpvGauge; if (!G) return; var key = up ? 'shUp' : 'shGet';
+    var T = window.__gpvShProgress.tm || (window.__gpvShProgress.tm = {}); clearTimeout(T[key]);
+    if (done >= total) { G.end(key); return; } G.set(key, Math.min(1, done / Math.max(1, total)));
+    T[key] = setTimeout(function () { G.end(key); }, 30000);   // 끊기거나 실패해 더 오지 않으면 게이지를 닫는다
   };
   function folderTitle(id) { var f = items.filter(function (x) { return x.id === id; })[0]; return f ? f.title : ''; }
   function render() {
@@ -21315,7 +21322,7 @@ window.gpvOpts = {
   $('shFolderForm').addEventListener('submit', function (e) {
     e.preventDefault(); var nm = String($('shFolderName').value || '').trim(); if (!nm || !SH()) return;
     $('shFolderForm').hidden = true; say('폴더를 만드는 중…');
-    SH().newFolder(nm, cur).then(function () { metaCache = {}; note = '「' + nm + '」 폴더를 만들었어요.'; load(); }).catch(function (er) { say('폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
+    SH().newFolder(nm, cur).then(function (id) { metaCache = {}; note = '「' + nm + '」 폴더를 만들었어요.'; if (id) { items.push({ id: id, kind: 'folder', title: nm, folder: cur, at: Date.now() }); cur = id; } load(); })   /* 만든 폴더로 바로 들어간다 — 만든 뒤 바깥에서 ⬆ 올리기를 눌러 바깥 폴더에 올라갔음 (2026-12-12 수호: 「파일을 올렸는데 올라가지가 않아」) */.catch(function (er) { say('폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
   });
   /* 2026-12-05 수호: 「공유폴더에서 올리기 전에 파일명 변경할 수 있도록」 — ⬆ 올리기를 누르면 파일 이름 칸이 먼저 나온다 */
   function fullMeta(x) {   // 곡의 정보 파일 전체 (음원 자리·지문을 보려고) — 한 번 받으면 기억
@@ -21362,9 +21369,9 @@ window.gpvOpts = {
       folderP = sf ? Promise.resolve(sf.id) : SH().newFolder(SECRET_TITLE, '').then(function (id) { items.push({ id: id, kind: 'folder', title: SECRET_TITLE, folder: '', at: Date.now() }); return id; }); }
     folderP.then(function (tgt) { upGo(tgt, nm, def, renamed, secret, sayS, function () { return stage; }); }, function (er) { say('🔒 폴더를 만들지 못했어요: ' + ((er && er.message) || er), true); });
   });
-  function upGo(cur, nm, def, renamed, secret, say, stageOf) {
+  function upGo(tgt, nm, def, renamed, secret, say, stageOf) {
     // 2026-12-04 수호: 「파일명이 같으면 수정으로 업데이트」 — 이 폴더에 같은 파일명(.gp)의 곡이 있으면 새로 만들지 않고 그 곡을 새 내용으로 바꾼다
-    var title = renamed ? nm : SH().title(), key = SH().nameKey(nm + '.gp'), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === cur; });
+    var title = renamed ? nm : SH().title(), key = SH().nameKey(nm + '.gp'), here = items.filter(function (x) { return x.kind !== 'folder' && (x.folder || '') === tgt; });
     var scores = items.filter(function (x) { return x.kind !== 'folder'; }), hash = '', reuse = null;
     busyUp = true; $('shUpload').disabled = true; say('같은 파일명이 있는지 보는 중…');
     Promise.all(here.map(function (x) { return typeof x.gpName === 'string' ? x : fullMeta(x).then(function () { return x; }); })).then(function () {
@@ -21382,8 +21389,8 @@ window.gpvOpts = {
       var same = here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === key; })[0] || here.filter(function (x) { return !x.gpName && x.title === title; })[0]
         || here.filter(function (x) { return x.gpName && SH().nameKey(x.gpName) === defKey; })[0] || (mine && here.filter(function (x) { return x.id === mine.id; })[0]);
       say(same ? '같은 파일명의 「' + (same.title || title) + '」를 새 내용으로 바꾸는 중…' : '올리는 중…');
-      return SH().upload(cur, same ? same.id : '', function (t) { say(t); }, same ? same.title : '', { name: nm, renamed: renamed, hash: hash, reuse: reuse, prevAt: same ? same.at : 0 }).then(function (r) {
-        metaCache = {}; note = (same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (cur ? '「' + folderTitle(cur) + '」 폴더에' : '공유 악보에') + ' 올렸어요.') +
+      return SH().upload(tgt, same ? same.id : '', function (t) { say(t); }, same ? same.title : '', { name: nm, renamed: renamed, hash: hash, reuse: reuse, prevAt: same ? same.at : 0 }).then(function (r) {
+        metaCache = {}; cur = tgt; note = (same ? '같은 파일명이라 「' + r.title + '」를 수정했어요 (새 내용으로 업데이트).' : '「' + r.title + '」를 ' + (tgt ? '「' + folderTitle(tgt) + '」 폴더에' : '공유 악보에') + ' 올렸어요.') +
           (r.reused ? ' 음원·악기별 음원은 「' + (reuse.from || '같은 곡') + '」에 올린 것과 같아서 새로 올리지 않고 그것을 같이 써요.' : ''); load();
       });
     }).catch(function (er) {   // 어디서 멈췄는지도 보이게 (2026-12-05 수호 화면: 「올리지 못했어요: Cannot read properties of undefined (reading 'find')」)

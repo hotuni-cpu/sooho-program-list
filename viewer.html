@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 20:22">
+  <meta name="sooho-upgrade" content="2026-12-12 20:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11862,10 +11862,11 @@ const GPV_BOOST = (() => {
       es.forEach((e, ei) => { let bs = []; try { bs = S.score.tracks[ti].staves[0].bars[e.index].voices[0].beats; } catch (er) { bs = []; }
         bs.forEach(b => { const raw = (b.__ly ? [b.__ly[0]] : []).concat(b.lyrics || []).find(c => c && String(c).trim() && String(c).charAt(0) !== SOLFA_MARK); let w = String(raw || '');   /* 계이름(SOLFA_MARK)은 가사가 아님 */ if (w.charAt(0) === LY_MARK) w = lyParse(w).txt; w = w.replace(/\s+/g, ' ').trim();
           if (!w) { if (!lw) return; const b0 = e.start + (b.playbackStart || 0), b1 = b0 + (b.playbackDuration || 480);
-            if (b.isRest || !b.notes || !b.notes.length || b0 > lw.end + 2) { lw = null; return; }
-            const tied = b.notes.every(q => q.isTieDestination); if (!tied) { ext += b1 - b0; if (ext > BEAT * 2) { lw = null; return; } }
+            if (b.isRest || !b.notes || !b.notes.length || b0 > lw.sg + 2) { lw = null; return; }
+            lw.sg = b1;   // 쉼 없이 이어지는 음 끝(빈 줄 셈에 씀 — 가사 없이 길게 끌어 부르는 곳은 쉬는 게 아님)
+            if (lw.cap) return; const tied = b.notes.every(q => q.isTieDestination); if (!tied) { ext += b1 - b0; if (ext > BEAT * 2) { lw.cap = 1; return; } }
             lw.end = b1; return; }
-          ext = 0; lw = { tick: e.start + (b.playbackStart || 0), end: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 };
+          ext = 0; lw = { tick: e.start + (b.playbackStart || 0), end: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), sg: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 };
           out.push(lw); }); });
       return out; };
     let best = words(S.trackIndex);
@@ -12065,7 +12066,7 @@ const GPV_BOOST = (() => {
     if (!parts) { parts = voxHeur(W); const L = voxLearnGet();
       parts.forEach(sg => { const bare = voxBare(sg.map(x => x.w).join('')), t = L[bare] || voxEngSpace(bare); if (t) voxSpace(sg, t); });   // 배운 줄이면 그 띄어쓰기로, 아니면 엔진
       voxAiAsk(W, sig); }
-    return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, d: x.d, sp: x.sp, tick: x.tick, end: x.end })) }));
+    return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, t2: w[w.length - 1].sg || w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, d: x.d, sp: x.sp, tick: x.tick, end: x.end })) }));
   }
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
   function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }
@@ -12180,7 +12181,7 @@ const GPV_BOOST = (() => {
         const top = nowEl.offsetTop - (fl.clientHeight - hh) / 2; const st0 = VOX.still; if (VOX.fullY == null) VOX.still = true; VOX.fullY = r.y; voxScrollTo(fl, top); VOX.still = st0; }
       return; }
     const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
-    let fresh = false; if (VOX.paneN !== L.length || force) { fresh = true; VOX.paneN = L.length; list.replaceChildren(); L.forEach((s, i) => { if (i > 0 && s.t0 - L[i - 1].t1 >= BEAT * 6) { const g = document.createElement('div'); g.className = 'vx-gap'; list.appendChild(g); }   /* 가사 없이 6박 넘게 쉬면 한 줄 비움 (20:20 수호) */ const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
+    let fresh = false; if (VOX.paneN !== L.length || force) { fresh = true; VOX.paneN = L.length; list.replaceChildren(); L.forEach((s, i) => { if (i > 0 && s.t0 - (L[i - 1].t2 || L[i - 1].t1) >= BEAT * 6) { const g = document.createElement('div'); g.className = 'vx-gap'; list.appendChild(g); }   /* 가사 없이 6박 넘게 쉬면 한 줄 비움 (20:20 수호) */ const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
     list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
     p.style.setProperty('--vs', String(voxScale()));   // 줄이지 않고, 칸보다 긴 줄은 낱말 단위로 아랫줄

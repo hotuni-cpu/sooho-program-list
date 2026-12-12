@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:36">
+  <meta name="sooho-upgrade" content="2026-12-12 14:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -621,7 +621,7 @@ select {
 /* ---------- stage & paper ---------- */
 .app > #voxPane { grid-row: 2; grid-column: 1; }
 .app.immersive > #voxPane { grid-row: 1; }
-#voxPane { position: relative; z-index: 5; background: #000; overflow-y: auto; overscroll-behavior: contain; padding: 30vh 24px 50vh; min-height: 0; }
+#voxPane { position: relative; z-index: 5; background: #000; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 50vh; min-height: 0; }
 #voxPane[hidden], #voxFull[hidden] { display: none !important; }
 #voxPane .vx-s { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: clip; color: #8a8a8a; font: 700 clamp(30px, 5vw, 46px)/1.35 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; margin: 0 0 .55em; word-break: keep-all; overflow-wrap: anywhere; transition: color .2s; }
 #voxPane .vx-s.past { color: #5f5f5f; }
@@ -631,6 +631,11 @@ select {
 #voxFull .vx-a, #voxFull .vx-b { cursor: pointer; font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; white-space: nowrap; }   /* 한 문장은 한 줄 — 넘치면 글자를 줄여 맞춤 (2026-12-12 수호: 「의미 문장 1줄이 넘어가지 않게」) */
 #voxFull .vx-a { color: #ffd400; margin-bottom: .5em; }
 #voxFull .vx-b { color: #8a8a8a; }
+#voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#voxPane .vx-list { padding-top: 24vh; }
+#voxFull .vx-title { position: absolute; top: 2.5vh; left: 4vw; right: 4vw; color: #9a9a9a; font: 700 4.2vh/1.2 "Noto Sans KR", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+#voxPane .vx-car, #voxFull .vx-car { position: absolute; left: 0; top: 0; width: 4px; border-radius: 2px; background: #ff2a2a; box-shadow: 0 0 8px rgba(255, 42, 42, .8); pointer-events: none; z-index: 3; transition: transform .06s linear; }
+#voxPane .vx-car[hidden], #voxFull .vx-car[hidden] { display: none; }
 #voxFull .vx-cnt, #voxCnt { position: absolute; right: 3vw; bottom: 4vh; width: min(46vh, 30vw); aspect-ratio: 1; border-radius: 50%; background: conic-gradient(#ffd400 calc(var(--p, 1) * 1turn), rgba(255, 212, 0, .16) 0); display: grid; place-items: center; pointer-events: none; }
 #voxCnt { position: fixed; z-index: 30; }
 #voxFull .vx-cnt::before, #voxCnt::before { content: ''; position: absolute; inset: 9%; border-radius: 50%; background: rgba(0, 0, 0, .72); }
@@ -11872,17 +11877,17 @@ const GPV_BOOST = (() => {
       W.forEach((x, i) => { const p = W[i - 1]; if (cur.length && (set.has(i) || (p && x.tick - p.end > BEAT * 2))) { parts.push(cur); cur = []; } cur.push(x); }); if (cur.length) parts.push(cur);
       const o2 = []; parts.forEach(sg => voxSplitLong(sg, o2)); parts = o2; } } catch (e) { parts = null; }
     if (!parts) { parts = voxHeur(W); voxAiAsk(W, sig); }
-    return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w) }));
+    return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, tick: x.tick, end: x.end })) }));
   }
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
   function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
-      p.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-list"></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
+      p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
       p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s'); if (d && d.dataset.i != null) voxPlayAt(+d.dataset.i); });
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
-      f.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div>'; document.body.appendChild(f); VOX.fs = f;
+      f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div>'; document.body.appendChild(f); VOX.fs = f;
       f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-a')) voxPlayAt(VOX.y); else if (t.closest && t.closest('.vx-b')) voxPlayAt(VOX.y + 1); }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
@@ -11912,19 +11917,43 @@ const GPV_BOOST = (() => {
     const b = k.firstChild; if (b.textContent !== String(r.cd)) { b.textContent = String(r.cd); k.classList.remove('pop'); void k.offsetWidth; k.classList.add('pop'); }
     k.style.setProperty('--p', String(1 - (r.fr || 0))); k.hidden = false;
   }
+  /* 노란 문장을 낱말마다 칸(span)으로 — 빨간 커서가 지금 부르는 낱말 위를 지나가게 (2026-12-12 수호: 「노란 자막에 빨간 커서를 달아 지금 진행 중인 곳을 보여줘」) */
+  function voxFill(el, s) {
+    el.replaceChildren(); if (!s || !s.ws) { el.textContent = s ? s.text : ''; return; }
+    let prev = '';
+    s.ws.forEach((x, k) => { let w = x.w; const glue = k > 0 && ((/^[가-힣]$/.test(w) && /[가-힣]$/.test(prev)) || /-$/.test(prev)); if (k > 0 && !glue) el.appendChild(document.createTextNode(' '));
+      const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = w.replace(/-$/, ''); el.appendChild(sp); prev = w; });
+  }
+  function voxCaret() {
+    const full = VOX.mode === 'full', box = full ? VOX.fs : VOX.pane, car = box && box.querySelector('.vx-car'); if (!car) return;
+    const other = (full ? VOX.pane : VOX.fs); if (other) { const oc = other.querySelector('.vx-car'); if (oc) oc.hidden = true; }
+    let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
+    const s = VOX.sents[VOX.y], line = full ? box.querySelector('.vx-a') : box.querySelector('.vx-s.now');
+    if (!s || !s.ws || !line || tick < s.t0 || tick >= s.t1) { car.hidden = true; return; }
+    let k = 0; for (let i = 0; i < s.ws.length; i++) if (s.ws[i].tick <= tick) k = i;
+    const sp = line.querySelector('.vx-w[data-k="' + k + '"]'); if (!sp) { car.hidden = true; return; }
+    const nx = k + 1 < s.ws.length ? s.ws[k + 1].tick : s.t1, fr = Math.max(0, Math.min(1, (tick - s.ws[k].tick) / Math.max(1, nx - s.ws[k].tick)));
+    const R = sp.getBoundingClientRect(), B = box.getBoundingClientRect(), x = R.left - B.left + box.scrollLeft + fr * R.width, y = R.top - B.top + box.scrollTop;
+    car.style.height = Math.round(R.height) + 'px'; car.style.transform = 'translate(' + Math.round(x - 2) + 'px,' + Math.round(y) + 'px)'; car.hidden = false;
+  }
+  /* 곡 제목 (2026-12-12 수호: 「제목이 나오게 해」) — 악보 칸 화면은 맨 위에 붙어 있고, 가로 전체 화면은 왼쪽 위에 작게 */
+  function voxTitle() {
+    const t = S.score ? (((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) + ((S.score.artist || '').trim() ? ' — ' + S.score.artist.trim() : '')) : '';
+    [VOX.pane, VOX.fs].forEach(b => { const e = b && b.querySelector('.vx-title'); if (e && e.textContent !== t) e.textContent = t; });
+  }
   function voxDraw(force) {
     /* 자막 자리 = 화면 커서와 같은 자리 (2026-12-12 수호: 「PC 는 싱크가 맞는데 휴대폰은 안 맞아」) — 전에는 재생기가 알려 준 자리(S.lastTick)를 그대로 써서
        블루투스 싱크(소리가 늦게 나오는 만큼 커서를 늦춤)·알림 사이를 메우는 흐름이 빠졌다. 커서가 쓰는 자리(bkRaw: 지연을 뺀 지금 자리)를 그대로 쓴다 */
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
-    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
+    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd');
-      f.querySelector('.vx-a').textContent = L[r.y] ? L[r.y].text : '';
+      voxFill(f.querySelector('.vx-a'), L[r.y]);
       f.querySelector('.vx-b').textContent = L[r.y + 1] ? L[r.y + 1].text : '';
       cdEl.hidden = true; voxFit(); return; }
     const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
     if (list.childElementCount !== L.length || force) { list.replaceChildren(); L.forEach((s, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
-    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); });
+    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
     if (VOX.fitAt !== list.clientWidth) { VOX.fitAt = list.clientWidth; list.querySelectorAll('.vx-s').forEach(d => { d.style.fontSize = ''; const w = d.scrollWidth, cw = d.clientWidth; if (w > cw + 1) { const f0 = parseFloat(getComputedStyle(d).fontSize) || 30; d.style.fontSize = Math.max(f0 * 0.55, f0 * cw / w * 0.98).toFixed(1) + 'px'; } }); }
     const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = true;
@@ -11945,8 +11974,8 @@ const GPV_BOOST = (() => {
     const tc = S.api && S.api.tickCache;
     if (key !== VOX.key || tc !== VOX.tc || (!S.playing && performance.now() - VOX.t > 2500)) { const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text).join('|');
       if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
-    voxDraw(force);
-    VOX.raf = setTimeout(voxTick, S.playing ? 60 : 300);
+    voxDraw(force); try { voxCaret(); } catch (e) { /* 무시 */ }
+    VOX.raf = setTimeout(voxTick, S.playing ? 40 : 300);
   }
   document.addEventListener('visibilitychange', () => { if (VOX.on) voxWake(true); });
   addEventListener('resize', () => { if (VOX.on) { VOX.last = ''; VOX.fitAt = 0; } });

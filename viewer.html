@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:19">
+  <meta name="sooho-upgrade" content="2026-12-12 17:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -632,6 +632,9 @@ select {
 #voxFull .vx-b { color: #8a8a8a; }
 #voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #voxPane .vx-list { padding-top: 24vh; }
+#voxFull .vx-sz { position: absolute; left: 3vw; bottom: 4vh; display: flex; gap: 10px; z-index: 4; }
+#voxFull .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
+#voxFull .vx-sz button:active { background: #555; }
 #voxFull .vx-title { position: absolute; top: 2.5vh; left: 4vw; right: 4vw; color: #9a9a9a; font: 700 4.2vh/1.2 "Noto Sans KR", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 #voxPane .vx-car, #voxFull .vx-car { position: absolute; left: 0; top: 0; width: 4px; border-radius: 2px; background: #ff2a2a; box-shadow: 0 0 8px rgba(255, 42, 42, .8); pointer-events: none; z-index: 3; transition: transform .06s linear; }
 #voxPane .vx-car[hidden], #voxFull .vx-car[hidden] { display: none; }
@@ -12025,7 +12028,9 @@ const GPV_BOOST = (() => {
       p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s'); if (d && d.dataset.i != null) voxPlayAt(+d.dataset.i); });
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
-      f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div>'; document.body.appendChild(f); VOX.fs = f;
+      f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; document.body.appendChild(f); VOX.fs = f;
+      /* 왼쪽 아래 가사 크기 −·+ (2026-12-12 17:22 수호: 「왼쪽 아래에 가사 크기 −+ 단추 넣어 줘, 핸드폰·태블릿 가로 모드 전체 화면에」) — 화면에 맞춘 가장 큰 크기의 40~100%, 이 기기에 기억 */
+      f.querySelector('.vx-sz').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); let k = voxScale() + 0.1 * +b.dataset.z; k = Math.round(Math.max(0.4, Math.min(1, k)) * 10) / 10; try { localStorage.setItem('gpv.voxScale', String(k)); } catch (x) { /* 무시 */ } VOX.last = ''; VOX.fitAt = 0; voxFit(); });
       f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-a')) voxPlayAt(VOX.y); else if (t.closest && t.closest('.vx-b')) voxPlayAt(VOX.y + 1); }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
@@ -12040,10 +12045,12 @@ const GPV_BOOST = (() => {
       if (room && ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
     return { y: Math.min(y, L.length - 1), cd, fr, hide };
   }
+  const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 1 ? k : 1; };
   function voxFit() {   // 전체 화면: 두 문장이 화면에 들어가는 가장 큰 글자
     const f = VOX.fs, a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), H = f.clientHeight, Wd = f.clientWidth; if (!H || !Wd) return;
     const c = f.querySelector('.vx-cd'), ch = () => c.hidden ? 0 : c.scrollHeight * 1.15;
     let lo = 16, hi = Math.min(220, H / 2.2); for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; a.style.fontSize = b.style.fontSize = c.style.fontSize = m + 'px'; if (a.scrollHeight + b.scrollHeight + ch() + m * 0.6 <= H * 0.86 && a.scrollWidth <= a.clientWidth + 1 && b.scrollWidth <= b.clientWidth + 1) lo = m; else hi = m; }
+    lo = Math.max(12, lo * voxScale());   // 가사 크기 −·+ (왼쪽 아래)
     a.style.fontSize = b.style.fontSize = c.style.fontSize = lo + 'px';
   }
   /* 남은 마디 카운트 (2026-12-12 수호: 「숫자는 오른쪽 아래에 자막 형식이 아닌 그래픽으로 카운트처럼」): 오른쪽 아래 동그라미 안에 3·2·1,

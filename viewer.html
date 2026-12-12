@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:30">
+  <meta name="sooho-upgrade" content="2026-12-12 23:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16696,9 +16696,12 @@ const GPV_BOOST = (() => {
     const key = 'gpv.lyWeb.' + recHash((title + '|' + artist).toLowerCase()); try { const c = localStorage.getItem(key); if (c) return c; } catch (e) { /* 무시 */ }
     try {
       if (!LYW.ns) LYW.ns = await window.claude.use('mcp'); if (!LYW.ns) return '';
-      if (!LYW.asked) { LYW.asked = true; try { const P = await window.claude.use('permissions'); if (P && P.request) { const st = P.state ? await Promise.resolve(P.state('mcp:Parallel Search')).catch(() => '') : ''; if (st !== 'granted') await Promise.resolve(P.request(['mcp:Parallel Search'])).catch(() => null); } } catch (e) { /* 무시 */ } }
+      if (!LYW.asked) { LYW.asked = true; try { const P = await window.claude.use('permissions'); if (P && P.request) { const st = P.state ? await Promise.resolve(P.state('mcp:Exa')).catch(() => '') : ''; if (st !== 'granted') await Promise.resolve(P.request(['mcp:Exa', 'mcp:Parallel Search'])).catch(() => null); } } catch (e) { /* 무시 */ } }
       const q = (artist ? artist + ' ' : '') + title;
-      const r = await LYW.ns.callTool('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] }, { cache: false });
+      /* Exa 먼저 (23:32 수호: 「Use Exa for this」), 안 되면 Parallel Search */
+      let r = null;
+      try { r = await LYW.ns.callTool('Exa', 'web_search_exa', { query: 'lyrics page for the song ' + title + (artist ? ' by ' + artist : ''), objective: 'Find pages with the full lyrics text of this song; rank lyrics sites first.', numResults: 3 }, { cache: false }); } catch (e) { r = null; console.warn('Exa 가사 찾기', e); }
+      if (!r) r = await LYW.ns.callTool('Parallel Search', 'web_search', { objective: 'Full song lyrics of "' + title + '"' + (artist ? ' by ' + artist : '') + ' (official/accurate lyrics text)', search_queries: [q + ' lyrics', q + ' 가사'] }, { cache: false });
       let pl = r && r.payload; if (typeof pl === 'string') { try { pl = JSON.parse(pl); } catch (e) { /* 글 그대로 */ } }
       if (pl && pl.content && Array.isArray(pl.content)) { const t = pl.content.map(c => c && c.text || '').join('\n'); try { pl = JSON.parse(t); } catch (e) { pl = t; } }
       let txt = '';

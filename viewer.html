@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 20:48">
+  <meta name="sooho-upgrade" content="2026-12-12 20:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9650,7 +9650,9 @@ const GPV_BOOST = (() => {
   }
 
   /* 연주 위치 표시 (노란 마디 + 빨간 박자 선) */
+  const voxCover = () => document.documentElement.classList.contains('vox-on');   // 보컬 자막이 악보를 덮고 있음 — 안 보이는 악보 커서·넘기기는 하지 않음(저사양, 20:49 수호 「저사양 기준으로」)
   function drawCursor(tick) {
+    if (voxCover()) return;
     tick = curSnap(tick);
     const ovl = $('ovl');
     let bar = ovl.querySelector('.curbar'), beat = ovl.querySelector('.curbeat');
@@ -9706,6 +9708,7 @@ const GPV_BOOST = (() => {
   /* 2026-12-06 수호: 「빨간 커서가 한 마디를 4번 쪼개서 가기로 했는데 합주에서만 그러지 말고 모두 다」 → 재생 중이면 언제나 박마다. 멈춰 있을 때는 누른 자리 그대로 */
   function curSnap(tick) { if (!ENS.on && !S.playing) return tick; try { const x = beatOf(tick); return x ? x.bs : tick; } catch (e) { return tick; } }
   function cursorFast(tick) {
+    if (voxCover()) return;
     tick = curSnap(tick);
     const c = CUR.c; if (!c || tick < c.s || tick >= c.e || !c.beat || !c.beat.isConnected) { drawCursor(tick); return; }
     const rel = tick - c.s, list = c.list, bb = c.bb; let x = bb.x + 4;
@@ -10002,7 +10005,7 @@ const GPV_BOOST = (() => {
   }
 
   function followPlayback(tick) {
-    if (!S.layoutReady) return;
+    if (!S.layoutReady || voxCover()) return;
     if (S.playing) { S.posTick = tick; S.posAt = performance.now(); } else S.posAt = null;
     /* 혼자 볼 때(합주 아님)의 초록 커서: 박이 시작된 뒤 0.1초 동안 마디를 첫 박 빨강·나머지 박 초록으로 (2026-12-06 수호: 「초록, 합주 하지 않아도 선택할 수 있게」).
        합주 때는 기기끼리 맞춘 시계로 따로 한다(ensBeat). 여기는 커서 자리(틱)만으로 — 그 박을 아직 못 보였으면 0.17초 안에서 한 번은 보여 준다 */
@@ -12155,7 +12158,7 @@ const GPV_BOOST = (() => {
     if (!box.__car) box.__car = box.querySelector('.vx-car'); const car = box.__car; if (!car) return;   // 커서는 줄 안으로 옮겨 다니므로 처음 찾은 것을 기억(줄 글이 바뀌면 줄 밖으로 빠질 수 있음)
     const other = (full ? VOX.pane : VOX.fs); if (other && other.__car) other.__car.hidden = true;
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkNow(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }   // 악보 빨간 커서와 같은 시계(뒤로 떨리지 않는 것)
-    const s = VOX.sents[VOX.y], line = box.querySelector('.vx-s.now');
+    const s = VOX.sents[VOX.y], line = VOX.carLine && VOX.carLine.isConnected && VOX.carLine.classList.contains('now') && box.contains(VOX.carLine) ? VOX.carLine : box.querySelector('.vx-s.now');
     if (!s || !s.ws || !line || tick < s.t0 || tick >= s.t1) { car.hidden = true; return; }
     let k = 0; for (let i = 0; i < s.ws.length; i++) if (s.ws[i].tick <= tick) k = i;
     /* 낱말 자리는 줄이 바뀔 때·크기가 바뀔 때만 한 번 재고(줄 안 자리), 커서는 그 줄 안에 넣어 매 화면 옮기기만 한다 — 전에는 매 화면마다 화면 전체 자리를 다시 재게 해서(getBoundingClientRect)
@@ -12209,7 +12212,7 @@ const GPV_BOOST = (() => {
     VOX.raf = 0;
     { let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo !== VOX.wasVo) { VOX.wasVo = vo; try { bassMuteSync(); } catch (e) { /* 무시 */ } } }   // 내 악기를 보컬로 바꾸면 음원제거 단추도 보컬(마이크)로
     const want = voxIs() && !!S.score && S.mode !== 'doc';
-    if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
+    if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); try { drawCursor(S.lastTick || 0); } catch (e) { /* 무시 */ } voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
     voxEls();
     const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex;
     let force = false;

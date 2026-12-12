@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:00">
+  <meta name="sooho-upgrade" content="2026-12-12 14:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -623,12 +623,12 @@ select {
 .app.immersive > #voxPane { grid-row: 1; }
 #voxPane { position: relative; z-index: 5; background: #000; overflow-y: auto; overscroll-behavior: contain; padding: 30vh 24px 50vh; min-height: 0; }
 #voxPane[hidden], #voxFull[hidden] { display: none !important; }
-#voxPane .vx-s { white-space: nowrap; overflow: hidden; text-overflow: clip; color: #8a8a8a; font: 700 clamp(30px, 5vw, 46px)/1.35 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; margin: 0 0 .55em; word-break: keep-all; overflow-wrap: anywhere; transition: color .2s; }
+#voxPane .vx-s { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: clip; color: #8a8a8a; font: 700 clamp(30px, 5vw, 46px)/1.35 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; margin: 0 0 .55em; word-break: keep-all; overflow-wrap: anywhere; transition: color .2s; }
 #voxPane .vx-s.past { color: #5f5f5f; }
 #voxPane .vx-s.now { color: #ffd400; }
 #voxPane .vx-cd { position: sticky; top: 0; float: right; margin: -26vh 0 0; color: #ffd400; font: 800 clamp(40px, 7vw, 90px)/1 system-ui, sans-serif; }
 #voxFull { position: fixed; inset: 0; z-index: 2147482000; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: stretch; padding: 4vh 4vw; box-sizing: border-box; overflow: hidden; }
-#voxFull .vx-a, #voxFull .vx-b { font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; white-space: nowrap; }   /* 한 문장은 한 줄 — 넘치면 글자를 줄여 맞춤 (2026-12-12 수호: 「의미 문장 1줄이 넘어가지 않게」) */
+#voxFull .vx-a, #voxFull .vx-b { cursor: pointer; font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; white-space: nowrap; }   /* 한 문장은 한 줄 — 넘치면 글자를 줄여 맞춤 (2026-12-12 수호: 「의미 문장 1줄이 넘어가지 않게」) */
 #voxFull .vx-a { color: #ffd400; margin-bottom: .5em; }
 #voxFull .vx-b { color: #8a8a8a; }
 #voxFull .vx-cnt, #voxCnt { position: absolute; right: 3vw; bottom: 4vh; width: min(46vh, 30vw); aspect-ratio: 1; border-radius: 50%; background: conic-gradient(#ffd400 calc(var(--p, 1) * 1turn), rgba(255, 212, 0, .16) 0); display: grid; place-items: center; pointer-events: none; }
@@ -11846,12 +11846,16 @@ const GPV_BOOST = (() => {
     if (!parts) { parts = voxHeur(W); voxAiAsk(W, sig); }
     return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w) }));
   }
+  /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
+  function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
       p.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-list"></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
+      p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s'); if (d && d.dataset.i != null) voxPlayAt(+d.dataset.i); });
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
-      f.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div>'; document.body.appendChild(f); VOX.fs = f; }
+      f.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div>'; document.body.appendChild(f); VOX.fs = f;
+      f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-a')) voxPlayAt(VOX.y); else if (t.closest && t.closest('.vx-b')) voxPlayAt(VOX.y + 1); }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
   function voxAt(tick) {
@@ -11879,7 +11883,7 @@ const GPV_BOOST = (() => {
     k.style.setProperty('--p', String(1 - (r.fr || 0))); k.hidden = false;
   }
   function voxDraw(force) {
-    const L = VOX.sents, tick = S.lastTick || 0, r = voxAt(tick); voxCount(r); const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
+    const L = VOX.sents, tick = S.lastTick || 0, r = voxAt(tick); voxCount(r); VOX.y = r.y; const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd');
       f.querySelector('.vx-a').textContent = L[r.y] ? L[r.y].text : '';

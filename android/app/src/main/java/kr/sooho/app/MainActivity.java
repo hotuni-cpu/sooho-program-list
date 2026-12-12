@@ -85,7 +85,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        if (BuildConfig.CLAUDE) { setupClaude(saved); return; }   // 클로드 앱은 웹(브라우저)과 똑같이 — 아래 setupClaude 설명
+        /* 클로드 앱 = 핸드폰 브라우저로 여는 단추 (2026-12-12 15:46 수호: 「apk 버전 싹 다 지우고 새로 웹 버전을 기반으로 다시 만들어」 → 15:48 「브라우저로 열면 맞아, 핸드폰도」).
+           앱 안 웹 화면(WebView)은 소리 내는 길이 브라우저와 달라 싱크가 어긋났다 → 앱은 화면을 직접 그리지 않고, 기본 브라우저(크롬·삼성 인터넷)의 맞춤 탭으로 Claude 버전을 연다.
+           엔진·소리·로그인이 브라우저와 똑같다(브라우저에 로그인돼 있으면 다시 로그인 안 함). 예전 앱 화면(setupClaude)은 쓰지 않는다 */
+        if (BuildConfig.CLAUDE) { openInBrowser(); return; }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
         root = new FrameLayout(this);
@@ -168,7 +171,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
+    protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
 
     @Override
     public void onBackPressed() {
@@ -178,7 +181,7 @@ public class MainActivity extends Activity {
 
     /* 가로로 눕히거나 전체화면이면 맨 위 상태 줄·아래 단추 줄을 숨김(밀면 잠깐 나옴), 세로면 보임 */
     @Override
-    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); if (c.orientation != Configuration.ORIENTATION_LANDSCAPE) shiftWeb(0); }
+    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (web == null) return; bars(); if (c.orientation != Configuration.ORIENTATION_LANDSCAPE) shiftWeb(0); }
     @Override
     public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) bars(); }
     @SuppressWarnings("deprecation")
@@ -514,6 +517,14 @@ public class MainActivity extends Activity {
        뺀 것: 앱 다리(window.SoohoNative — 앱 재생기·앱 마이크·악보함 폴더·화면 꺼져도 재생), 「SoohoApp」 이름표, 머리줄 가리기 스크립트·웹 화면 옮기기, 웹 마이크 거절.
        남긴 것(브라우저가 원래 하는 일): 로그인 유지(쿠키), 파일 고르기, 전체화면, 마이크 허락 묻기, 내려받기, 뒤로 가기, 화면 켜 두기, 앱 새 판 확인.
        노란 앱(깃허브 버전)은 그대로 둔다. */
+    void openInBrowser() {
+        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL));
+        Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
+        it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
+        it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(it); } catch (ActivityNotFoundException e) { Toast.makeText(this, "브라우저를 찾지 못했어요", Toast.LENGTH_LONG).show(); }
+        finish();
+    }
     static final int REQ_WEBMIC = 14;
     PermissionRequest webPerm;
     void setupClaude(Bundle saved) {

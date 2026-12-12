@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:33">
+  <meta name="sooho-upgrade" content="2026-12-12 19:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12046,9 +12046,13 @@ const GPV_BOOST = (() => {
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
   function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }
   /* 자막 넘겨 보기: d = ±1 줄(가로 전체 화면), 0 = 목록을 손으로 굴림. 마지막으로 만진 뒤 3초가 지나면 지금 부르는 줄로 돌아옴 */
-  function voxBrowse(d) { const n = VOX.sents.length; VOX.off = Math.max(-VOX.y, Math.min(Math.max(0, n - 1 - VOX.y), (VOX.off || 0) + d)); VOX.browse = true;
-    clearTimeout(VOX.browseT); VOX.browseT = setTimeout(() => { voxBrowseEnd(); }, 3000); if (d) { VOX.last = ''; try { voxDraw(true); } catch (e) { /* 무시 */ } } }
-  function voxBrowseEnd() { clearTimeout(VOX.browseT); if (!VOX.browse) return; VOX.browse = false; VOX.off = 0; VOX.last = ''; try { voxDraw(true); } catch (e) { /* 무시 */ } }
+  function voxBrowse(d) { const n = VOX.sents.length, o0 = VOX.off || 0; VOX.off = Math.max(-VOX.y, Math.min(Math.max(0, n - 1 - VOX.y), o0 + d)); VOX.browse = true;
+    clearTimeout(VOX.browseT); VOX.browseT = setTimeout(() => { voxBrowseEnd(); }, 3000); if (d && VOX.off !== o0) { VOX.last = ''; try { voxDraw(true); } catch (e) { /* 무시 */ } return true; } return false; }
+  /* 넘겨 볼 때 갑자기 바뀌지 않고 손가락을 따라 미끄러지듯이 (2026-12-12 19:35 수호: 「스크롤할 때도 갑자기 나타나지 말고 스크롤하면서 미끄러지듯이 내려와야지」) */
+  function voxShift(px, ms) { const f = VOX.fs; if (!f) return; [f.querySelector('.vx-a'), f.querySelector('.vx-b')].forEach(e => { e.style.transition = ms ? 'transform ' + ms + 'ms ease-out' : 'none'; e.style.transform = px ? 'translateY(' + px + 'px)' : ''; }); }
+  function voxStep() { const f = VOX.fs, a = f && f.querySelector('.vx-a'), b = f && f.querySelector('.vx-b'); return Math.max(50, a && b ? b.offsetTop - a.offsetTop : 0); }
+  function voxBrowseEnd() { clearTimeout(VOX.browseT); if (!VOX.browse) return; const o = VOX.off || 0; VOX.browse = false; VOX.off = 0; VOX.last = ''; try { voxDraw(true); } catch (e) { /* 무시 */ }
+    if (o && VOX.mode === 'full' && VOX.fs) { voxShift(-Math.sign(o) * voxStep(), 0); void VOX.fs.offsetWidth; voxShift(0, 300); } }   // 지금 줄로 돌아올 때도 미끄러지듯이
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
       p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
@@ -12068,10 +12072,14 @@ const GPV_BOOST = (() => {
         VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (i >= 0) { voxBrowseEnd(); voxPlayAt(i); } }, 300); });
       /* 위아래로 밀기·휠 = 앞뒤 자막 넘겨 보기, 음악은 그대로 (2026-12-12 19:29 수호: 「가로 화면에서 스크롤을 위아래로 하면 음악은 계속되고 앞뒤 자막을 돌려 볼 수 있게, 거기서 다시 클릭할 수 있게, 3초 지나면 지금 재생되는 곳으로」) */
       let ty = null, acc = 0;
-      f.addEventListener('wheel', e => { e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) >= 60) { voxBrowse(acc > 0 ? 1 : -1); acc = 0; } }, { passive: false });
+      f.addEventListener('wheel', e => { e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) >= 60) { const d = acc > 0 ? 1 : -1; acc = 0; const st = voxStep();
+        if (voxBrowse(d)) { voxShift(d * st, 0); void f.offsetWidth; voxShift(0, 260); } } }, { passive: false });   // 새 줄이 굴린 쪽에서 미끄러져 들어옴
       f.addEventListener('touchstart', e => { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
-      f.addEventListener('touchmove', e => { if (ty == null || e.touches.length !== 1) return; const dy = e.touches[0].clientY - ty, step = Math.max(50, f.clientHeight * 0.12); if (Math.abs(dy) >= step) { voxBrowse(dy < 0 ? 1 : -1); ty = e.touches[0].clientY; } e.preventDefault(); }, { passive: false });
-      f.addEventListener('touchend', () => { ty = null; }, { passive: true }); }
+      f.addEventListener('touchmove', e => { if (ty == null || e.touches.length !== 1 || VOX.sliding) return; e.preventDefault(); const y = e.touches[0].clientY, st = voxStep(); let dy = y - ty;
+        if (Math.abs(dy) >= st) { const d = dy < 0 ? 1 : -1; if (voxBrowse(d)) { ty += d < 0 ? st : -st; dy = y - ty; } else { dy = Math.sign(dy) * (st + (Math.abs(dy) - st) * 0.25); } }   // 끝 줄이면 살짝만 끌려옴
+        else voxBrowse(0);
+        voxShift(dy, 0); }, { passive: false });
+      f.addEventListener('touchend', () => { if (ty != null) voxShift(0, 220); ty = null; }, { passive: true }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
   function voxAt(tick) {
@@ -12142,7 +12150,7 @@ const GPV_BOOST = (() => {
       const a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), prevY = VOX.fullY; VOX.fullY = r.y;
       const yy = VOX.browse && VOX.off ? Math.max(0, Math.min(L.length - 1, r.y + VOX.off)) : r.y; VOX.dispY = yy; a.classList.toggle('vx-look', yy !== r.y);
       const put = () => { if (r.hide && yy === r.y) { a.replaceChildren(); b.textContent = ''; return; } voxFill(a, L[yy]); b.textContent = L[yy + 1] ? L[yy + 1].text : ''; voxFit(); };   // 노래 3마디 전까지는 빈 화면
-      if (!force && yy === r.y && prevY != null && r.y === prevY + 1 && b.textContent && !VOX.sliding) {
+      if (!force && !VOX.browse && yy === r.y && prevY != null && r.y === prevY + 1 && b.textContent && !VOX.sliding) {
         VOX.sliding = true; const dy = b.offsetTop - a.offsetTop;
         a.style.transition = b.style.transition = 'transform .38s ease, opacity .38s ease';
         a.style.transform = 'translateY(' + (-dy * 0.6) + 'px)'; a.style.opacity = '0';                   // 다 부른 노란 줄은 위로 사라지고

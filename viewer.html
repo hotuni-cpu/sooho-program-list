@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 02:03">
+  <meta name="sooho-upgrade" content="2026-12-13 02:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11918,7 +11918,10 @@ const GPV_BOOST = (() => {
             lw.sg = b1;   // 쉼 없이 이어지는 음 끝(빈 줄 셈에 씀 — 가사 없이 길게 끌어 부르는 곳은 쉬는 게 아님)
             if (lw.cap) return; const tied = b.notes.every(q => q.isTieDestination); if (!tied) { ext += b1 - b0; if (ext > BEAT * 2) { lw.cap = 1; return; } }
             lw.end = b1; return; }
-          ext = 0; lw = { tick: e.start + (b.playbackStart || 0), end: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), sg: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 };
+          /* 노래방 시각: 가사 맞추기가 적은 마디 안 자리(__lyX 칸, 48칸)가 있으면 그것으로 — 베이스 음표 시각을 쓰지 않음 (12-13 02:14 수호: 「베이스 악보는 참고하지 않기(중요)」) */
+          let tk = e.start + (b.playbackStart || 0); if (b.__lyA === 'T' && b.__lyX != null && isFinite(+b.__lyX)) { const sl = (+b.__lyX) % 100; if (sl >= 0 && sl < 48) tk = e.start + Math.round(sl / 48 * Math.max(1, e.end - e.start)); }
+          const tEnd = Math.max(tk + 240, e.start + (b.playbackStart || 0) + (b.playbackDuration || 480));
+          ext = 0; lw = { tick: tk, end: tEnd, sg: tEnd, ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 };
           out.push(lw); }); });
       return out; };
     let best = words(S.trackIndex);
@@ -16556,15 +16559,18 @@ const GPV_BOOST = (() => {
       /* 마디 끝에서 시작하는 낱말은 다음 마디 가사로 본다 (2026-12-06 수호: 「nightly 는 7번 마디 가사인데」「beside 는 8마디 가사인데」 — 실제 기록: nightly 는 7마디 시작 0.09초 전, Beside 는 8마디 시작 0.73초 전에 부르기 시작).
          노래는 박보다 조금 일찍 들어가고, 새 문장은 앞 마디 끝에서 미리 시작(못갖춘 시작)하는 일이 많다 → 보통 낱말은 16분음표 남짓(300틱), 문장 첫 낱말은 한 박 반(1440틱) 안쪽이면 다음 마디 첫머리로 */
       if (!fixed) { const nx = firstE[firstE.indexOf(e) + 1], left = e.end - at; if (nx && nx.index === e.index + 1 && left > 0 && left <= 300) { e = nx; at = nx.start; } }   // 1440 → 300 (2026-12-06 수호: 「| so kiss | me~ | 이렇게 돼야 하는데」): 낱말마다 시각을 재게 된 뒤로는 문장 첫 낱말도 부른 마디에 그대로 — 미리 부르는 낱말(못갖춘 시작)은 앞 마디 끝에, 박에 떨어지는 낱말부터 다음 마디
-      const bs = lyBeats(e.index), rel = Math.max(0, at - e.start), dur = Math.max(1, e.end - e.start); let b = null;
-      for (const x of bs) if ((x.playbackStart || 0) <= rel + 120) b = x;
+      /* ⚠ 가사 자리는 악보 음표가 아니라 마디를 4등분한 박으로 (12-13 02:14 수호: 「이건 멜로디 악보가 아니라 베이스 악보이기 때문에 베이스를 참고하면 절대 안 돼,
+         음표를 참고하지 않고 마디를 4등분해서 어딘지를 따져야 해, 안 그러면 그전 가사가 빨리 사라져서 노래를 못 부를 수 있어」「베이스 악보는 참고하지 않기(중요)」).
+         낱말을 부르는 시각이 마디의 몇째 박(4칸)에 드는지로 정하고(박 1/8 전이면 그 박으로), 노래방 시각은 그 박 시각(__lyX 칸)으로 잰다 — 붙이는 음표는 그 박이 시작될 때 울리는 음표(그림 자리일 뿐) */
+      const bs = lyBeats(e.index), rel = Math.max(0, at - e.start), dur = Math.max(1, e.end - e.start), q = Math.max(0, Math.min(3, Math.floor((rel + 120) / (dur / 4)))), qt = q * dur / 4; let b = null;
+      for (const x of bs) if ((x.playbackStart || 0) <= qt + 1) b = x;
       if (!b) b = bs[0]; if (!b) return;
-      const slot = Math.max(0, Math.min(47, exact ? Math.round(rel / dur * 48) : Math.round(rel / dur * 8) * 6));   // 음표에 딱 맞는 낱말은 그 음표 자리, 나눠 놓는 낱말은 8칸 중 가까운 칸
+      const slot = q * 12;   // 48칸 중 박 자리(0·12·24·36)
       /* 한 음표에 앞 문장의 끝과 새 문장의 처음이 같이 붙으면 그 사이를 세 칸 띄운다 (2026-12-06 수호: 「의미 문장이 끝나면 3칸 정도 띄워서」— 전에는 「step You」처럼 한 칸) */
       const g = meta.get(b); if (g) g.toks.push(sent ? '\u00a0\u00a0' + tk : tk); else meta.set(b, { toks: [tk], slot, sent: !!sent });
     };
-    let ends = []; try { ends = (STT && STT.ends) || JSON.parse(localStorage.getItem('gpv.lyEnds.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))) || '[]') || []; } catch (e) { ends = []; }
-    let wtimes = []; try { wtimes = (STT && STT.words) || JSON.parse(localStorage.getItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))) || '[]') || []; } catch (e) { wtimes = []; }
+    let ends = []; if (!LY_FRESH.on) try { ends = (STT && STT.ends) || JSON.parse(localStorage.getItem('gpv.lyEnds.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))) || '[]') || []; } catch (e) { ends = []; }
+    let wtimes = []; if (!LY_FRESH.on) try { wtimes = (STT && STT.words) || JSON.parse(localStorage.getItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))) || '[]') || []; } catch (e) { wtimes = []; }
     if (inl.length) wtimes = inl.concat(wtimes);   // 글 칸에 적힌 시각이 먼저
     /* 🎯 줄마다 글자 시각을 보컬 소리에서 잰다(강제 정렬, 2026-12-09) — 고친 가사도 글자마다 제 시각에. 글 칸의 시각보다 먼저 쓴다(같은 줄·같은 소리는 기기에 기억해 다시 안 잼) */
     let alN = 0;
@@ -16663,10 +16669,13 @@ const GPV_BOOST = (() => {
      가사 글을 이미 알 때 그 글자들을 보컬 소리에 줄 세워 글자마다 부르는 시각을 잰다. 받아 적기(Whisper)의 낱말 시각보다 정확하고, 고친 가사에도 맞는다.
      lines: [{ T: 줄 머리 시각(초), t1: 다음 줄 시각(초, 없으면 null), text }] → 줄마다 [[초, 글자·낱말], …] 또는 null. 같은 줄·같은 소리는 기기에 기억(gpv.lyAlign.) */
   const lyAlignOn = () => { try { return localStorage.getItem('gpv.lyAlignOn') !== '0'; } catch (e) { return true; } };
+  /* 그전 싱크를 참고하지 않고 새로 (12-13 02:16 수호: 「그전 싱크도 참고하지 않고 만들기」): 「싱크만 다시 맞추기」 동안 켬 —
+     글 칸의 예전 시각([분:초]·<분:초>·「5마디」)을 지우고 받아 적기로 줄 시각부터 새로 찾고, 기억해 둔 글자 시각·낱말 시각·줄 끝도 쓰지 않는다 */
+  const LY_FRESH = { on: false };
   async function lyAlignLines(lines, say) {
     if (!lines.length || (!AUX.bytes && !window.__gpvSttAudio)) return null;
     const key = 'gpv.lyAlign.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '') + '|' + (AUX.stem && AUX.stem.key ? 'v' : 'm'));
-    let memo = {}; try { memo = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { memo = {}; }
+    let memo = {}; try { memo = LY_FRESH.on ? {} : (JSON.parse(localStorage.getItem(key) || '{}') || {}); } catch (e) { memo = {}; }   // 다시 맞추기: 전에 잰 글자 시각을 쓰지 않음
     const lk = l => l.T.toFixed(2) + '|' + (l.t1 != null ? l.t1.toFixed(2) : '') + '|' + l.text;
     const need = lines.filter(l => !memo[lk(l)]);
     if (need.length) {
@@ -17061,11 +17070,16 @@ const GPV_BOOST = (() => {
     let text = ''; try { const ta = document.getElementById('lySyncText'); text = ta && ta.value.trim() ? ta.value : (localStorage.getItem(lyDraftKey()) || ''); } catch (e) { text = ''; }
     /* 진짜로 다시 맞추기 (12-13 01:17 수호: 「이걸 눌렀는데도 가사와 싱크가 안 맞아지네」) — 전에는 글 칸에 적힌 시각을 그대로 다시 붙였다.
        그 시각이 악보에서 나온 것(가사 칸 보기)이면 아무것도 바뀌지 않았다. 이제는 가사 글자 그대로 보컬 소리에서 낱말 시각을 다시 재고(받아적기와 같은 엔진, 글자는 안 바꿈) 그 시각으로 붙인다 */
+    /* 그전 싱크는 참고하지 않음 (12-13 02:16 수호): 예전 시각·마디 표시를 지운 가사 글자만으로 새로 잰다 */
+    const bare = String(text).replace(/\r/g, '').split('\n').map(l => l.replace(/^\s*\d{1,4}\s*마디\s*/, '').replace(/^\s*\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]\s*/, '').replace(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/g, ' ').replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (bare && AUX.bytes) text = bare;
+    LY_FRESH.on = true; try {
     if (text.trim() && AUX.bytes) { const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText');
       if (p && ta) { try { if (S.playing) togglePlay(); ta.value = text; await lyKeepRun(p, text, () => {}); if (/(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value)) { text = ta.value; try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ } } }
         catch (e) { if (e && e.code === 'cancelled') return; console.warn('가사 시각 다시 재기', e); } } }
     if (text.trim()) { try { voxUserSave(text); } catch (e) { console.warn('보컬 자막 저장', e); } lySyncDocPut(text, 'resync'); }
     await lySyncApply(text.trim() ? text : '');
+    } finally { LY_FRESH.on = false; }
     if (text.trim()) setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
   }
   function lyEditReset() {

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 16:49">
+  <meta name="sooho-upgrade" content="2026-12-12 16:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16449,8 +16449,22 @@ const GPV_BOOST = (() => {
     await lySyncOpen();
     const p = document.getElementById('lySyncDlg'); if (!p) return;
     const ta = p.querySelector('#lySyncText'), timed = ta && /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
-    if (timed) { p.dataset.raw = ''; try { lyChips(p); } catch (e) { /* 무시 */ } }
-    else toast('받아 적은 가사가 아직 없어요. 이 창의 「🎧 보컬음원으로 받아적기」를 먼저 눌러 주세요.', 4500);
+    /* 받아 적은 글이 없으면 지금 악보 가사로 칸을 만든다 (2026-12-12 16:52 수호: 「가사 칸 보기를 보컬음원 받아적기로 나온 것처럼 단어별·문장별 네모 칸들이 나와야 해」)
+       보컬 자막과 같은 줄 나누기·띄어쓰기(엔진·Claude·배운 것)로 한 줄 = 자막 한 줄, 낱말마다 그 음의 소리 시각 — 받아적기 결과와 같은 모양이라 그대로 고치고 「맞추기」할 수 있다 */
+    if (!timed && ta && !ta.value.trim()) { const t = lyScoreChipsText(); if (t) { ta.value = t; lyDraftSave(); } }
+    if (ta && /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value)) { p.dataset.raw = ''; try { lyChips(p); } catch (e) { /* 무시 */ } }
+    else toast('이 악보에는 가사가 없어요. 이 창의 「🎧 보컬음원으로 받아적기」를 먼저 눌러 주세요.', 4500);
+  }
+  function lyScoreChipsText() {
+    let L = []; try { L = voxBuild(); } catch (e) { L = []; } if (!L.length) return '';
+    const es = entries(), ft = tick => { let ms = 0; try { ms = metMs(tick); } catch (e) { ms = 0; } const sec = Math.max(0, ms / 1000), m = Math.floor(sec / 60), r = sec - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(2); };
+    return L.map(ln => { const words = [];
+      (ln.ws || []).forEach((x, k) => { const glue = x.d != null ? (k > 0 && !x.sp) : (k > 0 && /^[가-힣]$/.test(x.w) && words.length && /[가-힣]$/.test(words[words.length - 1].t)); const txt = String(x.d != null ? x.d : x.w).replace(/-$/, '');
+        if (glue && words.length) { const parts = txt.split(' '); words[words.length - 1].t += parts.shift(); parts.forEach(q => q && words.push({ t: q, tick: x.tick })); }
+        else txt.split(' ').forEach((q, j) => q && words.push({ t: q, tick: x.tick })); });
+      if (!words.length) return ''; const e = es[ln.e0], bar = e ? e.index + 1 : 1;
+      return bar + '마디 [' + ft(words[0].tick) + '] ' + words.map((w, i) => (i ? '<' + ft(w.tick) + '>' : '') + w.t).join(' ');
+    }).filter(Boolean).join('\n\n');
   }
   /* 「✏️ 가사 오류 수정」: 음원 창을 닫고 수정 모드를 켠다 → 악보의 가사 글자를 누르면 그 마디 가사 고치기(lyOpen) */
   function lyFixMode() {

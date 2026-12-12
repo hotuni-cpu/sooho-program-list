@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 01:46">
+  <meta name="sooho-upgrade" content="2026-12-13 01:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14104,12 +14104,22 @@ const GPV_BOOST = (() => {
     const base = partOf(t0).base.replace(/\s*[-_]\s*\d+$/, '').trim() || partOf(stem).base || '악보';
     const known = p => { const n = partNorm(p); return /공용/.test(p) ? '공용' : (['베이스', '기타', '보컬', '드럼', '건반'].indexOf(n) >= 0 ? n : ''); };
     let part = known(partOf(stem).part) || known(partOf(t0).part);
-    if (!part) try { const tr = S.score.tracks[S.trackIndex || 0], pg = tr.playbackInfo ? tr.playbackInfo.program : -1, nStr = tr.staves && tr.staves[0] && tr.staves[0].tuning ? tr.staves[0].tuning.length : 6;
-      part = tr.isPercussion ? '드럼' : (pg >= 32 && pg <= 39) || /bass|베이스/i.test(tr.name || '') || (nStr > 0 && nStr <= 5) ? '베이스' : /vocal|voice|보컬|노래/i.test(tr.name || '') ? '보컬' : (pg >= 0 && pg <= 7) ? '건반' : (pg >= 24 && pg <= 31) ? '기타' : ''; } catch (e) { part = ''; }
+    if (!part) part = shTrackPart(S.score, S.trackIndex || 0);
     return base + (part ? '(' + part + ')' : '');
   }
+  function shTrackPart(score, ti) { try { const tr = score.tracks[ti || 0], pg = tr.playbackInfo ? tr.playbackInfo.program : -1, nStr = tr.staves && tr.staves[0] && tr.staves[0].tuning ? tr.staves[0].tuning.length : 6;
+      return tr.isPercussion ? '드럼' : (pg >= 32 && pg <= 39) || /bass|베이스/i.test(tr.name || '') || (nStr > 0 && nStr <= 5) ? '베이스' : /vocal|voice|보컬|노래/i.test(tr.name || '') ? '보컬' : (pg >= 0 && pg <= 7) ? '건반' : (pg >= 24 && pg <= 31) ? '기타' : ''; } catch (e) { return ''; } }
+  /* ✏️ 변경 창의 추천 이름 (12-13 01:48 수호: 「다음에 실수하지 않게 추천 파일명을 제목(악기)로 자동으로」 → 변경 창에 넣기로): 곡 이름 + (파트).
+     이름에 이미 아는 파트 괄호가 있으면 그대로. 파트는 올린 파일 이름의 괄호 → 지금 연 곡이면 보는 트랙 → 아니면 그 곡 악보를 받아 첫 트랙 악기로 */
+  async function shRenName(it) { try { if (!it || it.kind === 'folder' || it.gp === false) return '';
+      const t = String(it.title || '').trim(), known = p => { const n = partNorm(p); return /공용/.test(p) ? '공용' : (['베이스', '기타', '보컬', '드럼', '건반'].indexOf(n) >= 0 ? n : ''); };
+      if (known(partOf(t).part)) return ''; const base = partOf(t).base || t; if (!base) return '';
+      let part = known(partOf(String(it.gpName || '').replace(/\.gp$/i, '')).part);
+      if (!part && S.shItem && S.shItem.id === it.id && S.score) part = shTrackPart(S.score, S.trackIndex || 0);
+      if (!part) { const AT = window.alphaTab; const by = await shGet(it.id + '.gp'); if (AT && by) part = shTrackPart(AT.importer.ScoreLoader.loadScoreFromBytes(by, S.api.settings), 0); }
+      return part ? base + '(' + part + ')' : ''; } catch (e) { console.warn('변경 추천 이름', e); return ''; } }
   const shGpName = () => String(S.fileName || ((S.score && S.score.title) || '악보')).replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '') + '.gp';
-  window.__gpvShared = { get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
      전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
   function auxLog(o) {
@@ -22487,6 +22497,8 @@ window.gpvOpts = {
       var fm = document.createElement('form'); fm.className = 'sh-renform'; fm.style.cssText = 'display:flex;gap:6px;width:100%';
       fm.innerHTML = '<input type="text" maxlength="80" style="flex:1;min-width:0;height:38px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">저장</button><button class="btn" type="button">취소</button>';
       var inp = fm.querySelector('input'); inp.value = x.title || '';
+      /* 추천 이름 「제목(악기)」 — 손대기 전이면 바꿔 넣음 (12-13 01:48 수호) */
+      if (x.kind !== 'folder' && SH() && SH().renName) SH().renName(x).then(function (nm) { if (nm && inp.isConnected && inp.value === (x.title || '')) { inp.value = nm; inp.focus(); inp.select(); } });
       fm.querySelector('button[type=button]').addEventListener('click', function (ev) { ev.stopPropagation(); fm.remove(); });
       fm.addEventListener('click', function (ev) { ev.stopPropagation(); });
       fm.addEventListener('submit', function (ev) { ev.preventDefault(); ev.stopPropagation(); var nm = String(inp.value || '').trim(); if (!nm || nm === x.title) { fm.remove(); return; } renItem(x, nm); });

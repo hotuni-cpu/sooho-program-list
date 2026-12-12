@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:41">
+  <meta name="sooho-upgrade" content="2026-12-12 22:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12026,7 +12026,8 @@ const GPV_BOOST = (() => {
   /* 곡 제목으로도 찾기 — 같은 곡을 다른 파일 이름(공유 악보·「퇴사할게요」「퇴사할게여」 등)으로 열어도 고친 자막이 나오게 (20:20 수호: 「여행 갈까요가 분명 다른 줄인데 가로 모드에서 붙어 있어」) */
   const voxTitleKey = () => { const t = String((S.score && S.score.title) || '').replace(/\s+/g, '').toLowerCase(); return t ? recHash('t:' + t) : ''; };
   function voxUserPull() { const k = voxUserKey(); if (VOX.upPulled === k || !(window.AIHelp && AIHelp.docGet)) return; VOX.upPulled = k; const tk = voxTitleKey();
-    AIHelp.docGet('vox/user_' + k).then(d => d && Array.isArray(d.lines) && d.lines.length ? d : (tk ? AIHelp.docGet('vox/usert_' + tk) : null)).then(d => { if (!d || !Array.isArray(d.lines) || !d.lines.length || voxUserKey() !== k) return; let my = 0; try { my = +localStorage.getItem('gpv.voxUserAt.' + k) || 0; } catch (e) { my = 0; }
+    AIHelp.docGet('vox/user_' + k).then(d => { if (d && Array.isArray(d.lines) && !d.lines.length) { let my = 0; try { my = +localStorage.getItem('gpv.voxUserAt.' + k) || 0; } catch (e) { my = 0; } if ((+d.at || 0) > my) { try { localStorage.removeItem('gpv.voxUser.' + k); localStorage.setItem('gpv.voxUserAt.' + k, String(d.at)); } catch (e) { /* 무시 */ } VOX.t = 0; VOX.dirty = 1; } return null; }   // 다른 기기에서 지운 것도 따라 지움
+      return d && Array.isArray(d.lines) && d.lines.length ? d : (tk ? AIHelp.docGet('vox/usert_' + tk) : null); }).then(d => { if (!d || !Array.isArray(d.lines) || !d.lines.length || voxUserKey() !== k) return; let my = 0; try { my = +localStorage.getItem('gpv.voxUserAt.' + k) || 0; } catch (e) { my = 0; }
       const cur = localStorage.getItem('gpv.voxUser.' + k); if ((+d.at || 0) > my || !cur) { if (cur === JSON.stringify(d.lines)) return; try { localStorage.setItem('gpv.voxUser.' + k, JSON.stringify(d.lines)); localStorage.setItem('gpv.voxUserAt.' + k, String(+d.at || Date.now())); } catch (e) { /* 무시 */ } VOX.t = 0; VOX.dirty = 1; VOX.last = ''; } }).catch(() => {}); }
   function voxUserGet() { try { voxUserPull(); } catch (e) { /* 무시 */ } try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
   /* 자막 줄 글 → 악보 낱말(W) 맞대기 (2026-12-12 17:31 수호: 「오류 수정 버튼을 눌렀는데 바로 적용이 되지 않는 문제」 — 글자 수로만 세다가
@@ -16504,6 +16505,9 @@ const GPV_BOOST = (() => {
     if (!AUX.bytes && !window.__gpvSttAudio) { say('먼저 소리 파일을 연결해 주세요.'); return; }
     /* 글 칸에 가사가 있으면 바꾸기 전에 따로 보관만 한다 — 아티팩트 안에서는 confirm 창이 막혀서(늘 「아니요」) 눌러도 아무 일이 없었다 (2026-12-08) */
     if (ta.value.trim()) { lyHistPush(ta.value, '받아 적기 전'); try { localStorage.setItem(lyDraftKey() + '.prev', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ } }
+    /* 받아 적기 = 늘 처음부터 (2026-12-12 22:48 수호: 「받아 적기 버튼을 누르면 다 비우고 처음부터 다시 받아 적게, 그 전 수정 데이터도 지워 줘」)
+       글 칸을 비우고(지운 글은 「↩ 전 가사」에만 보관), 이 곡의 보컬 완성 자막·맞춘 가사 글(이 기기·기록)도 지운다 */
+    ta.value = ''; lyDraftSave(); try { localStorage.removeItem(lyDraftKey() + '.stt'); } catch (e) { /* 무시 */ } try { lyEditReset(); } catch (e) { console.warn('전 수정 지우기', e); } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
     STT.busy = true; btn.classList.add('on'); btn.textContent = '⏹ 멈추기';
     /* 단계 몫(대략의 걸리는 시간): 글이 있으면 시각만 다시 재기(실마리 받아 적기 → 글자 시각), 없으면 받아 적기 → 글자 시각 → Claude 검토 */
     gaugePlan('busy', ta.value.trim() ? [{ re: /준비/, w: 3 }, { re: /실마리|받아 적|모델|엔진|불러오/, w: 45 }, { re: /시각을 재|글자마다/, w: 52 }]
@@ -16511,7 +16515,6 @@ const GPV_BOOST = (() => {
     try {
       /* 글 칸에 가사가 있으면 그 가사는 그대로 두고 시각만 새로 잰다 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어, 직접 지우기 전까지 지우지 마」
          — 받아 적기가 고쳐 둔 「퇴사」를 「됐어」로 다시 적어 덮었다). 새로 받아 적으려면 글 칸을 직접 비운다 */
-      if (ta.value.trim()) { await lyKeepRun(p, ta.value, say); return; }
       if (!window.WhisperEngine) await loadJs('whisper.js?v=9');
       say('보컬 소리를 준비하는 중…');
       const a = await lySttAudio(); if (!a) throw new Error('소리를 읽지 못했어요');
@@ -16686,6 +16689,12 @@ const GPV_BOOST = (() => {
     if (text.trim()) { try { voxUserSave(text); } catch (e) { console.warn('보컬 자막 저장', e); } lySyncDocPut(text, 'resync'); }
     await lySyncApply(text.trim() ? text : '');
     if (text.trim()) setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
+  }
+  function lyEditReset() {
+    const k = voxUserKey(), at = Date.now();
+    try { localStorage.removeItem('gpv.voxUser.' + k); localStorage.setItem('gpv.voxUserAt.' + k, String(at)); localStorage.removeItem('gpv.voxAuto.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))); } catch (e) { /* 무시 */ }
+    try { if (window.AIHelp && AIHelp.docSet) { const z = { lines: [], at, title: (S.score && S.score.title) || S.fileName || '' }; AIHelp.docSet('vox/user_' + k, z); const tk = voxTitleKey(); if (tk) AIHelp.docSet('vox/usert_' + tk, z); AIHelp.docSet('vox/sync_' + k, { text: '', how: 'reset', at }); } } catch (e) { /* 무시 */ }
+    VOX.upKey = ''; VOX.upRes = null; VOX.t = 0; VOX.dirty = 1;
   }
   function lySyncDocPut(text, how) { try { if (text && text.trim() && window.AIHelp && AIHelp.docSet) AIHelp.docSet('vox/sync_' + voxUserKey(), { text: text.slice(0, 60000), how, audio: AUX.name || '', title: (S.score && S.score.title) || S.fileName || '', at: Date.now() }); } catch (e) { /* 무시 */ } }
   /* 악보에서 온 가사는 가사 싱크를 꼭 다시 본다 (2026-12-12 20:31 수호: 「악보로 내려받은 가사 같은 경우는 필수로 가사 싱크를 다시 봐 줘, 노래방 자막 기능은 가사 싱크가 생명이야」)

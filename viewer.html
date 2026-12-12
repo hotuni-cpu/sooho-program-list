@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 13:44">
+  <meta name="sooho-upgrade" content="2026-12-12 13:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11831,12 +11831,14 @@ const GPV_BOOST = (() => {
     const L = VOX.sents, tick = S.lastTick || 0, r = voxAt(tick), sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd');
-      f.querySelector('.vx-a').textContent = L[r.y] ? L[r.y].text : ''; f.querySelector('.vx-b').textContent = L[r.y + 1] ? L[r.y + 1].text : '';
-      cdEl.hidden = !r.cd; cdEl.textContent = r.cd ? String(r.cd) : ''; voxFit(); return; }
+      /* 남은 마디 숫자는 위 칸이 아니라 노란 자막과 같은 줄 앞에 (2026-12-12 수호: 「숫자는 위칸이 아닌 자막 같은줄 앞에」) */
+      const fa = f.querySelector('.vx-a'); fa.replaceChildren(); if (r.cd) { const n = document.createElement('span'); n.className = 'vx-n'; n.textContent = r.cd + '\u00a0\u00a0'; fa.appendChild(n); } fa.appendChild(document.createTextNode(L[r.y] ? L[r.y].text : ''));
+      f.querySelector('.vx-b').textContent = L[r.y + 1] ? L[r.y + 1].text : '';
+      cdEl.hidden = true; voxFit(); return; }
     const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
     if (list.childElementCount !== L.length || force) { list.replaceChildren(); L.forEach((s, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
-    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); });
-    const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = !r.cd; cdEl.textContent = r.cd ? String(r.cd) : '';
+    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); d.textContent = (i === r.y && r.cd ? r.cd + '\u00a0\u00a0' : '') + (L[i] ? L[i].text : ''); });   // 남은 마디 숫자도 지금 줄 앞에
+    const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = true;
     if (nowEl) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing ? 'smooth' : 'auto' }); }
   }
   async function voxWake(on) {

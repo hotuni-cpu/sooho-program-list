@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 15:44">
+  <meta name="sooho-upgrade" content="2026-12-12 15:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -189,8 +189,7 @@ window.GPV_PHONE = (() => {
       const e = es[es.length - 1], b = e.boundingClientRect, r = e.intersectionRect; if (!(b.width > 0)) return;
       let cut = 0; if (e.isIntersecting && r.width > 0 && Math.abs(r.left - b.left) < 2) cut = Math.max(0, Math.round(b.right - r.right));   // 왼쪽은 맞고 오른쪽만 가려진 때
       /* 클로드 APK 앱(2026-12-12): 바깥 Claude 화면이 핸드폰보다 넓게 잡혀 가려진 것을 위 방법으로 못 알아봄 → 손가락 기기에서 틀 폭이 핸드폰 화면 폭보다 넓으면 그만큼을 가려진 것으로 본다 */
-      try { const sw = screen.width || 0, coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
-        if (coarse && sw > 200 && b.left >= -1 && b.width > sw + 4) cut = Math.max(cut, Math.round(b.width - sw)); } catch (x) { /* 무시 */ }
+      /* 화면 폭(screen.width)으로 짐작하던 것은 뺌 (2026-12-12 15:56 수호 핸드폰 삼성 인터넷: screen.width 360 · 보이는 폭 411 이라 51px 가려졌다고 잘못 보고 오른쪽에 회색 빈 줄) — 메뉴 넘침은 칸 폭 묶기(minmax)로 이미 고쳐짐 */
       if (cut < 6 || cut > b.width * 0.6) cut = 0;
       if (cut === last) return; const prev = last; last = cut;
       let hz = 1; try { hz = parseFloat(getComputedStyle(h).zoom) || 1; } catch (x) { /* 무시 */ }

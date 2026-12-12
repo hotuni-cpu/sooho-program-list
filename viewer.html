@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:41">
+  <meta name="sooho-upgrade" content="2026-12-12 19:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11971,11 +11971,16 @@ const GPV_BOOST = (() => {
   }
   function voxUserSave(text) {
     const L = voxUserLines(text); if (!L.length) return;
-    try { localStorage.setItem('gpv.voxUser.' + voxUserKey(), JSON.stringify(L)); } catch (e) { /* 무시 */ }
-    try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('vox/user_' + voxUserKey(), { lines: L, title: (S.score && S.score.title) || S.fileName || '', at: Date.now() }); } catch (e) { /* 무시 */ }
+    const at = Date.now(); try { localStorage.setItem('gpv.voxUser.' + voxUserKey(), JSON.stringify(L)); localStorage.setItem('gpv.voxUserAt.' + voxUserKey(), String(at)); } catch (e) { /* 무시 */ }
+    try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('vox/user_' + voxUserKey(), { lines: L, title: (S.score && S.score.title) || S.fileName || '', at }); } catch (e) { /* 무시 */ }
     voxLearnPut(L); VOX.t = 0; VOX.dirty = 1;
   }
-  function voxUserGet() { try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
+  /* 다른 기기에서 고친 자막 가져오기 (2026-12-12 19:42 수호: 「거도로 바꿨는데 왜 딴 데서 열면 수정이 안 되어 있지?」) — 전에는 이 기기에 저장된 것만 봐서,
+     기록(db vox/user_<곡>)에 올라간 것을 다른 기기가 읽지 않았다. 곡을 열 때마다 한 번 기록을 보고 이 기기 것보다 새로우면 그것으로 */
+  function voxUserPull() { const k = voxUserKey(); if (VOX.upPulled === k || !(window.AIHelp && AIHelp.docGet)) return; VOX.upPulled = k;
+    AIHelp.docGet('vox/user_' + k).then(d => { if (!d || !Array.isArray(d.lines) || !d.lines.length || voxUserKey() !== k) return; let my = 0; try { my = +localStorage.getItem('gpv.voxUserAt.' + k) || 0; } catch (e) { my = 0; }
+      const cur = localStorage.getItem('gpv.voxUser.' + k); if ((+d.at || 0) > my || !cur) { if (cur === JSON.stringify(d.lines)) return; try { localStorage.setItem('gpv.voxUser.' + k, JSON.stringify(d.lines)); localStorage.setItem('gpv.voxUserAt.' + k, String(+d.at || Date.now())); } catch (e) { /* 무시 */ } VOX.t = 0; VOX.dirty = 1; VOX.last = ''; } }).catch(() => {}); }
+  function voxUserGet() { try { voxUserPull(); } catch (e) { /* 무시 */ } try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
   /* 자막 줄 글 → 악보 낱말(W) 맞대기 (2026-12-12 17:31 수호: 「오류 수정 버튼을 눌렀는데 바로 적용이 되지 않는 문제」 — 글자 수로만 세다가
      악보 가사와 고친 글이 한 글자라도 다르면(여 하나 더 넣음 등) 그 뒤가 줄줄이 밀려 「하여행 / 네갈까요 버킷」처럼 엉켰다)
      → 고친 글과 악보 글자를 LCS(가장 긴 같은 차례)로 맞대어, 낱말마다 고친 글의 어느 부분인지 찾는다. 보이는 글은 보컬이 고친 글 그대로(띄어쓰기·바뀐 글자 포함), 시각만 악보 음표 */

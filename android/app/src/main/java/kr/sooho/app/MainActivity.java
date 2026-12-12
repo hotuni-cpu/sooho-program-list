@@ -95,10 +95,14 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView v, String url) {
                 if (!BuildConfig.CLAUDE) return;
                 v.evaluateJavascript("(function(){if(window.__soohoFull)return;window.__soohoFull=1;"
-                    + "var st=document.createElement('style');st.textContent='@media (orientation:landscape){iframe[data-sooho-full]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;border:0!important;margin:0!important;transform:none!important}}';"
+                    + "var st=document.createElement('style');st.textContent='@media (orientation:landscape){iframe[data-sooho-full]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;border:0!important;margin:0!important;transform:none!important;visibility:visible!important}"
+                    /* 2026-12-12 수호: 「위쪽에 완전 전체화면이 되지 않는 문제」 — Claude 머리줄이 틀 위에 남음(틀을 감싼 상자의 transform·쌓임 때문). 틀을 감싼 상자들의 transform 등을 끄고, 나머지(머리줄 등)는 안 보이게 */
+                    + "html.sooho-has-full [data-sooho-anc]{transform:none!important;filter:none!important;backdrop-filter:none!important;contain:none!important;will-change:auto!important;clip-path:none!important}html.sooho-has-full body *:not([data-sooho-anc]):not([data-sooho-full]){visibility:hidden!important}}';"
                     + "(document.head||document.documentElement).appendChild(st);"
                     + "setInterval(function(){var b=null,ba=0;document.querySelectorAll('iframe').forEach(function(f){if(f.hasAttribute('data-sooho-full')){b=b||f;return;}var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>ba&&r.width>200&&r.height>150){ba=a;b=f;}});"
-                    + "document.querySelectorAll('iframe[data-sooho-full]').forEach(function(f){if(f!==b||!f.isConnected)f.removeAttribute('data-sooho-full');});if(b&&!b.hasAttribute('data-sooho-full'))b.setAttribute('data-sooho-full','');},800);})()", null);
+                    + "document.querySelectorAll('iframe[data-sooho-full]').forEach(function(f){if(f!==b||!f.isConnected)f.removeAttribute('data-sooho-full');});if(b&&!b.hasAttribute('data-sooho-full'))b.setAttribute('data-sooho-full','');"
+                    + "var de=document.documentElement;de.classList.toggle('sooho-has-full',!!b);var keep=new Set();for(var e=b&&b.parentElement;e&&e!==de;e=e.parentElement){keep.add(e);if(!e.hasAttribute('data-sooho-anc'))e.setAttribute('data-sooho-anc','');}"
+                    + "document.querySelectorAll('[data-sooho-anc]').forEach(function(e){if(!keep.has(e))e.removeAttribute('data-sooho-anc');});},800);})()", null);
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {

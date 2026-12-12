@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:32">
+  <meta name="sooho-upgrade" content="2026-12-12 22:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16880,6 +16880,9 @@ const GPV_BOOST = (() => {
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
         /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
         '<div id="auxStem" hidden></div><div id="auxSyncTop" style="border-top:1px solid #d5dde8;padding-top:8px;font-weight:700;color:#3a4a60">싱크</div>' +
+        /* 22:36 수호: 「가사 버튼을 싱크 바로 아래로 옮기자」 · 「🎤 가사」 단추 하나 (2026-12-12 22:24 수호: 「여기에 가사에 관련된 모든 기능 넣어서 소리 끄기 밑에 가사 버튼을 하나 만들어 줘」) — 누르면 가사 창(칸 보기).
+           가사 자동 맞추기·싱크만 다시 맞추기·칸 보기·악보에서 고치기는 모두 그 창 안에 */
+        '<div class="r"><span class="t">가사</span><button type="button" data-a="lykar" title="가사 창: 받아 적기·칸으로 고치기·싱크 다시 맞추기·악보에서 고치기·오류 수정 완료">🎤 가사</button></div>' +
         /* 싱크에 관한 것은 한데 묶는다 (2026-12-08 수호: 「씽크 부분은 같이 묶어야겠어」): 추천·완료 → 찍기·미세조정·다시 세기 → 손으로 옮기기 → 다시 연결·다시 맞추기. 빠르기는 그 아래 따로 */
         '<div class="r" id="auxRec" style="flex-wrap:wrap"><span class="t" id="auxRecInfo" style="font-weight:500;flex:1 1 100%"></span><button type="button" data-a="rec-next" style="flex:1 1 150px" title="지금 싱크가 틀렸어요 — 틀린 싱크로 기억하고(다시 추천하지 않아요) 다른 방법으로 찾은 싱크를 넣어 처음부터 들려 줘요">🎯 싱크가 틀려요 · 다른 싱크 추천</button><button type="button" data-a="rec-ok" style="flex:1 1 110px" title="지금 싱크가 맞아요 — 기록에 남겨요. 같은 곡·같은 음원을 다시 연결하면 그대로 쓰고, 어떤 방법이 맞았는지 배워요">✅ 싱크 완료</button></div>' +
         '<div class="r" style="flex-wrap:wrap"><button type="button" data-a="pin" style="flex:1 1 100%" title="음원을 처음부터 틀어 드려요. 지금 들리는 곳의 마디를 악보에서 누르면 그 자리에 맞춰 싱크를 추천해요">📍 수동으로 현재위치 찍어주기</button><button type="button" data-a="fine" style="flex:1 1 100%" title="지금 싱크의 자리는 그대로 두고, 마디 줄과 박만 음원의 박 위에 다시 올려요 (찍거나 ◀▶ 로 옮긴 뒤에)">🎚 박자 미세조정 다시하기</button><button type="button" data-a="recount" style="flex:1 1 100%" title="둘레 마디와 빠르기가 2% 넘게 다른 마디(마디 줄이 잘못 놓인 곳)만 다시 놓아요. 맞는 마디는 그대로예요">🔢 마디 박자 다시 세기</button><button type="button" data-a="predict" style="flex:1 1 100%" title="곡을 빠르기가 같은 구간으로 나누고, 구간마다 마디 줄을 같은 빠르기로 고르게 다시 놓아요 (마디 빠르기가 조금씩 흔들릴 때)">📐 마디 박자 예상 최적화</button><button type="button" data-a="showbpm" id="auxShowBpm" style="flex:1 1 100%" title="마디마다 음원에서 잰 빠르기(♩=)를 악보 위에 잠시 보여 줘요. 한 번 더 누르면 숨겨요. 소리와 싱크는 바뀌지 않아요">👁 마디별 빠르기 보기</button></div>' +
@@ -16903,9 +16906,6 @@ const GPV_BOOST = (() => {
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
         /* 가사 칸 보기·가사 오류 수정 (2026-12-08 수호: 「여기 뒤에 아까 가사 수정창(노래방 형식) 나왔었는데 그거 보이는 버튼과 가사 오류수정 버튼 넣어줘」) */
-        /* 「🎤 가사」 단추 하나 (2026-12-12 22:24 수호: 「여기에 가사에 관련된 모든 기능 넣어서 소리 끄기 밑에 가사 버튼을 하나 만들어 줘」) — 누르면 가사 창(칸 보기).
-           가사 자동 맞추기·싱크만 다시 맞추기·칸 보기·악보에서 고치기는 모두 그 창 안에 */
-        '<div class="r"><span class="t">가사</span><button type="button" data-a="lykar" title="가사 창: 받아 적기·칸으로 고치기·싱크 다시 맞추기·악보에서 고치기·오류 수정 완료">🎤 가사</button></div>' +
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
 
         '</div>';

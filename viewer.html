@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 16:52">
+  <meta name="sooho-upgrade" content="2026-12-12 16:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16521,7 +16521,7 @@ const GPV_BOOST = (() => {
         r.words.splice(wi + 1, 0, { pre: t != null ? '<' + tFmt(t) + '>' : '', text: '' }); draw(); focusAt(bi, ri, wi + 1, true);
       } });
     const draw = () => {
-      box.replaceChildren();
+      box.replaceChildren(); setTimeout(() => { if (act && !mini.isConnected) { const f = box.querySelector('input[data-k="' + act.bi + '.' + act.ri + '.' + act.wi + '"]') || box.querySelector('input[data-k]'); if (f) f.insertAdjacentElement('afterend', mini); } }, 0);
       blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln';
         b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
           r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
@@ -16538,6 +16538,8 @@ const GPV_BOOST = (() => {
         box.appendChild(ln); });
     };
     draw(); box.hidden = false; ta.hidden = true;
+    /* − · + 단추는 칸을 누르기 전에도 보이게 — 처음에는 첫 칸 옆에 (2026-12-12 16:54 수호: 「음원 가사 받아적기처럼 − + 가 있어야 해」). 칸을 누르면 그 칸 옆으로 옮겨 감 */
+    if (!act) { const f = box.querySelector('input[data-k]'); if (f) { const k = f.dataset.k.split('.').map(Number); act = { bi: k[0], ri: k[1], wi: k[2] }; f.insertAdjacentElement('afterend', mini); } }
   }
   function auxMuteAudio() { const r = el.rngAudio; if (!r) return; if (+r.value > 0) { S.audioPrev = r.value; r.value = '0'; } else r.value = S.audioPrev && +S.audioPrev > 0 ? S.audioPrev : '100'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); auxMuteSync(); toast(+r.value > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200); }
   function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, st = S.tracks && S.tracks[S.trackIndex], im = !!(st && st.mute);

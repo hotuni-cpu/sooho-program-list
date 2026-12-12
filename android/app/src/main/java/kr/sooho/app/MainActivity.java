@@ -59,6 +59,25 @@ public class MainActivity extends Activity {
     WebView web;
     ValueCallback<Uri[]> fileCb;
     FrameLayout root;
+    /* 클로드 앱: 가로로 눕히면 Claude 머리줄(「채팅하기·공유」)을 화면 밖으로 (2026-12-12 수호: 「가로화면 윗부분 없애는 방법 강구해봐」).
+       전에는 Claude 화면 안에서 틀(아티팩트)을 CSS 로 화면 전체로 띄웠는데, 실제 Claude 화면에서는 머리줄이 그대로 남았다.
+       → 웹 화면 안은 건드리지 않고, 앱이 웹 화면 자체를 머리줄 높이만큼 위로 올리고 그만큼 길게 만든다(머리줄은 화면 위 밖으로 나감).
+       화면 쪽 스크립트는 가장 큰 틀(아티팩트)의 위쪽 자리(머리줄 높이)만 앱에 알려 준다. 세로면 원래대로 */
+    static final String FULL_JS = "(function(){if(window.__soohoFull2)return;window.__soohoFull2=1;var last=-1;"
+        + "setInterval(function(){var b=null,ba=0;document.querySelectorAll('iframe').forEach(function(f){var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>ba&&r.width>200&&r.height>150){ba=a;b=f;}});"
+        + "var land=innerWidth>innerHeight,t=land&&b?Math.round(b.getBoundingClientRect().top):0;if(t<0||t>240)t=0;"
+        + "if(t!==last){last=t;try{SoohoNative.fullTop(t);}catch(e){}}},700);})()";
+    int webShift = 0;
+    void shiftWeb(float cssTop) {
+        boolean land = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        @SuppressWarnings("deprecation") float k = web.getScale();
+        int px = land && cssTop > 1 ? Math.round(cssTop * (k > 0 ? k : getResources().getDisplayMetrics().density)) : 0;
+        if (px == webShift) return;
+        webShift = px;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) web.getLayoutParams();
+        lp.topMargin = -px; lp.height = px > 0 ? root.getHeight() + px : FrameLayout.LayoutParams.MATCH_PARENT;
+        web.setLayoutParams(lp);
+    }
     View fsView; WebChromeClient.CustomViewCallback fsCb;
     volatile Thread micThread;
     volatile AudioRecord rec;
@@ -70,6 +89,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        if (BuildConfig.CLAUDE) { final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper()); h.postDelayed(new Runnable() { public void run() { try { web.evaluateJavascript(FULL_JS, null); } catch (Exception e) { /* 무시 */ } h.postDelayed(this, 3000); } }, 3000); }   // 페이지 안에서 옮겨 다녀도(새로 읽지 않아도) 늘 붙어 있게
         setContentView(root);
         bars();
         WebView.setWebContentsDebuggingEnabled(true);
@@ -93,16 +113,7 @@ public class MainActivity extends Activity {
             /* 클로드 앱: 가로로 눕히면 Claude 머리줄을 가리고 아티팩트(가장 큰 틀)를 화면 전체로 — 브라우저 전체화면 요청 없이 (2026-12-09 수호: 「가로모드 자동 전체화면이 안 돼」) */
             @Override
             public void onPageFinished(WebView v, String url) {
-                if (!BuildConfig.CLAUDE) return;
-                v.evaluateJavascript("(function(){if(window.__soohoFull)return;window.__soohoFull=1;"
-                    + "var st=document.createElement('style');st.textContent='@media (orientation:landscape){iframe[data-sooho-full]{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;z-index:2147483647!important;border:0!important;margin:0!important;transform:none!important;visibility:visible!important}"
-                    /* 2026-12-12 수호: 「위쪽에 완전 전체화면이 되지 않는 문제」 — Claude 머리줄이 틀 위에 남음(틀을 감싼 상자의 transform·쌓임 때문). 틀을 감싼 상자들의 transform 등을 끄고, 나머지(머리줄 등)는 안 보이게 */
-                    + "html.sooho-has-full [data-sooho-anc]{transform:none!important;filter:none!important;backdrop-filter:none!important;contain:none!important;will-change:auto!important;clip-path:none!important}html.sooho-has-full body *:not([data-sooho-anc]):not([data-sooho-full]){visibility:hidden!important}}';"
-                    + "(document.head||document.documentElement).appendChild(st);"
-                    + "setInterval(function(){var b=null,ba=0;document.querySelectorAll('iframe').forEach(function(f){if(f.hasAttribute('data-sooho-full')){b=b||f;return;}var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>ba&&r.width>200&&r.height>150){ba=a;b=f;}});"
-                    + "document.querySelectorAll('iframe[data-sooho-full]').forEach(function(f){if(f!==b||!f.isConnected)f.removeAttribute('data-sooho-full');});if(b&&!b.hasAttribute('data-sooho-full'))b.setAttribute('data-sooho-full','');"
-                    + "var de=document.documentElement;de.classList.toggle('sooho-has-full',!!b);var keep=new Set();for(var e=b&&b.parentElement;e&&e!==de;e=e.parentElement){keep.add(e);if(!e.hasAttribute('data-sooho-anc'))e.setAttribute('data-sooho-anc','');}"
-                    + "document.querySelectorAll('[data-sooho-anc]').forEach(function(e){if(!keep.has(e))e.removeAttribute('data-sooho-anc');});},800);})()", null);
+                if (BuildConfig.CLAUDE) v.evaluateJavascript(FULL_JS, null);
             }
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -166,7 +177,7 @@ public class MainActivity extends Activity {
 
     /* 가로로 눕히거나 전체화면이면 맨 위 상태 줄·아래 단추 줄을 숨김(밀면 잠깐 나옴), 세로면 보임 */
     @Override
-    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); }
+    public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); bars(); if (c.orientation != Configuration.ORIENTATION_LANDSCAPE) shiftWeb(0); }
     @Override
     public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) bars(); }
     @SuppressWarnings("deprecation")
@@ -384,6 +395,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String micStart(int want) { return startMic(want); }
         @JavascriptInterface public void micStop() { stopMic(); }
         @JavascriptInterface public String version() { return appVersion(); }
+        @JavascriptInterface public void fullTop(final float top) { runOnUiThread(() -> shiftWeb(top)); }
         @JavascriptInterface public String npBegin(int rate, int ch, int frames) { return np.begin(rate, ch, frames); }
         @JavascriptInterface public String npChunk(String b64) { return np.chunk(b64); }
         @JavascriptInterface public String npEnd() { return np.end(); }

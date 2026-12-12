@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 00:54">
+  <meta name="sooho-upgrade" content="2026-12-13 01:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14632,11 +14632,12 @@ const GPV_BOOST = (() => {
       '<button type="button" class="btn" data-rb="again" style="min-height:44px">⏮ 처음부터 다시 듣기</button>' +
       '<button type="button" class="btn" data-rb="pin" style="min-height:44px">📍 수동으로 현재위치 찍어주기</button>' +
       '<button type="button" class="btn" data-rb="fine" style="min-height:44px">🎚 박자 미세조정 다시하기</button>' +
+      '<button type="button" class="btn" data-rb="undo" style="min-height:44px">↩ 싱크 되돌리기</button>' +
       '<button type="button" class="btn" data-rb="recount" style="min-height:44px">🔢 마디 박자 다시 세기</button>' +
       '<button type="button" class="btn" data-rb="predict" style="min-height:44px">📐 마디 박자 예상 최적화</button>' +
       '<button type="button" class="btn" data-rb="x" style="min-height:44px">닫기</button>';
     b.addEventListener('click', e => { const t = e.target.closest ? e.target.closest('button[data-rb]') : null; if (!t) return; const a = t.dataset.rb;
-      if (a === 'pin') { pinStart(); return; } if (a === 'fine') { auxFineRedo(); return; } if (a === 'recount') { auxBarRecount(); return; } if (a === 'predict') { auxBarPredict(); return; } if (PIN.on) { if (a === 'x') pinStop(); else if (a === 'again') { try { PIN.au.start(); } catch (er) { /* 무시 */ } } return; }
+      if (a === 'pin') { pinStart(); return; } if (a === 'fine') { auxFineRedo(); return; } if (a === 'undo') { syncUndo(); return; } if (a === 'recount') { auxBarRecount(); return; } if (a === 'predict') { auxBarPredict(); return; } if (PIN.on) { if (a === 'x') pinStop(); else if (a === 'again') { try { PIN.au.start(); } catch (er) { /* 무시 */ } } return; }
       if (a === 'next') { if (PIN.cur && AUX.sync && AUX.sync.method === 'pin') pinNext(); else auxRecNext(); } else if (a === 'ok') auxRecOk(); else if (a === 'x') recBarHide();
       else if (a === 'again') { try { if (S.playing) togglePlay(); document.getElementById('btnStart').click(); setTimeout(() => { if (!S.playing) togglePlay(); }, 250); } catch (er) { /* 무시 */ } } });
     foot.insertBefore(b, foot.firstChild); return b;
@@ -14779,6 +14780,22 @@ const GPV_BOOST = (() => {
   }
   async function pinNext() { const C = PIN.cur; if (!C || AUX.busy || REC.busy) return; if (C.i + 1 >= C.js.length) { toast('찍은 자리 둘레의 추천을 다 썼어요. 「📍 수동으로 현재위치 찍어주기」로 다시 찍어 주세요.', 6000); return; }
     AUX.busy = true; REC.busy = true; try { if (LIVE.on) clearInterval(LIVE.timer); else if (S.playing) togglePlay(); C.i++; await pinUse(); } catch (e) { console.error(e); busy(null); } finally { AUX.busy = false; REC.busy = false; } }
+  /* 싱크 되돌리기 (12-13 01:06 수호: 「씽크가 맞았었는데 박자 미세조정 하고 나니 싱크가 틀려졌어, 그다음은 맞아지지가 않네」)
+     미세조정·마디 박자 다시 세기·예상 최적화·다시 맞추기를 하기 전의 싱크를 곡마다 5개까지 이 기기에 기억 → 「↩ 싱크 되돌리기」로 하나씩 되돌림 */
+  const syncUndoKey = () => 'gpv.syncUndo.' + recHash(songKey(S.fileName || '') + '|' + (AUX.name || ''));
+  function syncUndoPush(why) { try { if (!AUX.sync) return; const k = syncUndoKey(); let a = []; try { a = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { a = []; }
+      a.unshift({ at: Date.now(), why: why || '', sync: AUX.sync }); localStorage.setItem(k, JSON.stringify(a.slice(0, 5))); } catch (e) { /* 무시 */ } }
+  async function syncUndo() { try { const k = syncUndoKey(); const a = JSON.parse(localStorage.getItem(k) || '[]') || []; let x = a.shift();
+      if ((!x || !x.sync) && S.score && AUX.bytes) { const ok = await auxOkLoad(); if (ok) x = { sync: ok, why: '', okRec: true }; }   /* 기억이 없으면(이 기능 전에 바뀐 싱크) 마지막으로 「✅ 싱크 완료」한 싱크로 */
+      if (!x || !x.sync || !S.score) { toast('되돌릴 싱크가 없어요', 2500); return; }
+      if (x.okRec) { AUX.sync = x.sync; auxApply(S.score, AUX.sync); auxSave(); auxRerender(); S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; recBarShow('↩ 마지막으로 「✅ 싱크 완료」 했던 싱크로 되돌렸어요 — 처음부터 들려 드려요.', true); return; }
+      localStorage.setItem(k, JSON.stringify(a)); AUX.sync = x.sync; auxApply(S.score, AUX.sync); auxSave(); auxRerender();
+      S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };
+      recBarShow('↩ 「' + (x.why || '싱크 바꾸기') + '」 하기 전 싱크로 되돌렸어요 — 처음부터 들려 드려요.' + (a.length ? ' (더 되돌릴 수 있어요: ' + a.length + '번)' : ''), true);
+    } catch (e) { console.warn('싱크 되돌리기', e); } }
+  /* 마디 길이가 둘레(앞뒤 4마디 가운데값)와 10% 넘게 다른 마디 수 — 미세조정 결과가 이것보다 나빠지면 받아들이지 않는다 */
+  function syncOdd(pts, from) { if (!Array.isArray(pts)) return 0; const L = []; for (let i = Math.max(0, from || 0); i + 1 < pts.length; i++) { const d = pts[i + 1] - pts[i]; if (d > 0) L.push(d); }
+    let bad = 0; for (let i = 0; i < L.length; i++) { const w = L.slice(Math.max(0, i - 4), i + 5).sort((x, y) => x - y), m = w[w.length >> 1]; if (m > 0 && Math.abs(L[i] / m - 1) > 0.10) bad++; } return bad; }
   /* 박자 미세조정 다시하기 (2026-12-08 수호: 「그다음 박자 미세조정 다시하기 버튼도 만들어서 정확한 박자를 찾자」): 지금 싱크의 자리(어느 마디가 음원의 어디쯤인지)는 그대로 두고,
      마디 줄과 마디 안의 박만 다시 음원의 박 위에 올린다 — 수동으로 찍거나 ◀▶ 로 옮긴 뒤에 누르는 단추. 손으로 옮긴 싱크·「싱크 완료」한 싱크도 수호가 눌렀으므로 다시 올린다(싱크 완료 표시는 지워짐 → 듣고 다시 누름).
      첫 박자 AI 가 있으면 가장 가까운 첫 박으로(dbApply), 없으면 예전 방법(음 시작 자리로 마디마다 재기) */
@@ -14788,12 +14805,17 @@ const GPV_BOOST = (() => {
       busy('박자를 미세조정하는 중…'); await new Promise(r => setTimeout(r, 30));
       if (S.score.__tfBase) auxTempoFit(S.score, null);
       const T = auxScoreTimes(S.score), n = T.barSec.length, P0 = []; for (let i = 0; i <= n; i++) P0.push(Math.round(auxBarAt(AUX.sync, T, i) * 1000) / 1000);
+      syncUndoPush('박자 미세조정');
       const sync = JSON.parse(JSON.stringify(AUX.sync)); sync.pts = P0.slice(); sync.off = P0[0]; sync.nudge = 0; sync.shifts = []; delete sync.bars; delete sync.ok; delete sync.keep;
       let D = null; try { D = await dbGet(dbMono); } catch (e) { D = null; }
       let did = D ? dbApply(sync, T, D) : false, how = '첫 박자 AI';
       if (sync.skipHead) { for (let i = 0; i < sync.skipHead && i <= n; i++) { sync.pts[i] = P0[i]; if (Array.isArray(sync.beats)) sync.beats[i] = null; } sync.off = sync.pts[0]; }   // 음원에 없어 건너뛴 앞 마디는 그대로
       if (!did) { how = '음 시작 자리'; sync.beats = null; sync.meas2 = 0; sync.refined = 0; sync.grid = 0; try { const b = await auxDecode(AUX.bytes); did = auxBarMeasure(sync, T, auxMonoOf(b), b.sampleRate); } catch (e) { console.warn(e); } }
       let mv = 0, far = 0; for (let i = 0; i < n; i++) { const d = Math.abs(sync.pts[i] - P0[i]); if (d > 0.015) mv++; if (d > far) far = d; }
+      /* 지키기: 마디 길이가 들쭉날쭉해지면(둘레와 10% 넘게 다른 마디가 늘면) 미세조정 결과를 버리고 전 싱크 그대로 (12-13 01:06 — Kiss Me 에서 맞던 싱크가 망가졌다) */
+      { const sk = sync.skipHead || 0, b0 = syncOdd(P0, sk), b1 = syncOdd(sync.pts, sk);
+        if (mv && b1 > b0) { busy(null); recBarShow('🎚 박자 미세조정: 해 보니 마디 길이가 들쭉날쭉해져서(어긋난 마디 ' + b0 + ' → ' + b1 + ') 바꾸지 않았어요. 지금 싱크 그대로예요.', true);
+          try { if (window.AIHelp) window.AIHelp.record('sync-fine-rejected', { title: recTitle(), audio: AUX.name || '', how, b0, b1, moved: mv }); } catch (e) { /* 무시 */ } return; } }
       AUX.sync = sync; auxBarBpm(sync, T, true); auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender();
       try { if (window.AIHelp) window.AIHelp.record('sync-fine', { title: recTitle(), audio: AUX.name || '', how, moved: mv, far: Math.round(far * 1000) / 1000, fit: sync.dbFit || 0 }); } catch (e) { /* 무시 */ }
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };
@@ -14849,6 +14871,7 @@ const GPV_BOOST = (() => {
   }
   async function auxBarPredict() { return auxBarRecount(true); }
   async function auxBarRecount(predict) {
+    try { if (AUX.sync && !AUX.busy) syncUndoPush(predict ? '마디 박자 예상 최적화' : '마디 박자 다시 세기'); } catch (e) { /* 무시 */ }
     if (!AUX.bytes || !S.score || !AUX.sync || AUX.busy || REC.busy) return; AUX.busy = true;
     try { const live = LIVE.on; if (!live && S.playing) togglePlay();
       if (S.score.__tfBase) auxTempoFit(S.score, null);
@@ -14928,7 +14951,7 @@ const GPV_BOOST = (() => {
   }
   function auxReconnect() { if (!AUX.bytes || AUX.busy || !S.score) return; auxReanalyze(false, true); }
   async function auxReanalyze(useStem, fresh) {
-    if (!AUX.bytes || AUX.busy || !S.score) return; AUX.busy = true;
+    if (!AUX.bytes || AUX.busy || !S.score) return; syncUndoPush(fresh ? '처음부터 다시 연결' : '싱크 다시 맞추기'); AUX.busy = true;
     try { if (fresh && S.playing) togglePlay();
       busy(fresh ? '소리를 처음부터 다시 연결하는 중… (곡 길이에 따라 몇 초~수십 초)' : '악보와 소리를 다시 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
       if (S.score.__tfBase) auxTempoFit(S.score, null);   // 악보 원래 빠르기로 다시 잰다
@@ -17089,7 +17112,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a && a.indexOf('sec:') === 0) { auxSecToggle(+a.slice(4)); return; }
         if (a === 'pin') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } pinStart(); return; }
-        if (a === 'fine') { auxFineRedo(); return; }
+        if (a === 'fine') { auxFineRedo(); return; } if (a === 'undo') { syncUndo(); return; }
         if (a === 'showbpm') { AUX.showBpm = !AUX.showBpm; try { const T0 = S.score && AUX.sync && !(Array.isArray(AUX.sync.barBpm) && AUX.sync.barBpm.some(v => v > 0)) ? auxScoreTimes(S.score) : null; if (T0) auxBarBpm(AUX.sync, T0, true); } catch (er) { console.warn(er); }
           try { barBpmDraw(); } catch (er) { /* 무시 */ } b.textContent = AUX.showBpm ? '👁 마디별 빠르기 숨기기' : '👁 마디별 빠르기 보기'; b.classList.toggle('on', !!AUX.showBpm); return; }
         if (a === 'predict') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarPredict(); return; }

@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
         /* 클로드 앱 = 핸드폰 브라우저로 여는 단추 (2026-12-12 15:46 수호: 「apk 버전 싹 다 지우고 새로 웹 버전을 기반으로 다시 만들어」 → 15:48 「브라우저로 열면 맞아, 핸드폰도」).
            앱 안 웹 화면(WebView)은 소리 내는 길이 브라우저와 달라 싱크가 어긋났다 → 앱은 화면을 직접 그리지 않고, 기본 브라우저(크롬·삼성 인터넷)의 맞춤 탭으로 Claude 버전을 연다.
            엔진·소리·로그인이 브라우저와 똑같다(브라우저에 로그인돼 있으면 다시 로그인 안 함). 예전 앱 화면(setupClaude)은 쓰지 않는다 */
-        if (BuildConfig.CLAUDE) { openInBrowser(); return; }
+        openInBrowser(); if (true) return;   // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
         root = new FrameLayout(this);

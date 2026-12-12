@@ -13,3 +13,5 @@
 - 화면(프로그램)을 고치면 앱은 다시 설치할 필요가 없다. 앱 자체(이 폴더)를 고쳤을 때만 새 APK 를 다시 설치한다.
 
 - 앱 두 개(같이 설치됨): github 종류 = 「수호의 프로그램」 kr.sooho.app 노란 아이콘 → sooho-github.apk, claude 종류 = 「수호 프로그램 (클로드)」 kr.sooho.claude 주황 아이콘·Claude 아티팩트 → sooho-claude.apk (app/build.gradle productFlavors, 종류별 이름·아이콘은 app/src/claude/res).
+
+- 2026-12-12: 고정 서명 열쇠(SOOHO_KEYSTORE·SOOHO_KS_PASS)를 Secrets 에 등록 — 이 판부터 덮어 설치가 되어 다시 깔아도 로그인이 유지된다(이 판 한 번만 지우고 새로 깔아야 함).

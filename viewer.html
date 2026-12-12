@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 12:47">
+  <meta name="sooho-upgrade" content="2026-12-12 12:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2632,19 +2632,31 @@ const GPV_BOOST = (() => {
   const GAUGE = { jobs: new Map(), el: null };
   function gaugeEl() {
     if (GAUGE.el) return GAUGE.el;
-    if (!document.getElementById('gpvGaugeCss')) { const st = document.createElement('style'); st.id = 'gpvGaugeCss'; st.textContent = '#gpvGauge{position:fixed;left:0;right:0;top:var(--menuBottom,0px);height:16px;z-index:60;pointer-events:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:rgba(255,255,255,.85)}#gpvGauge[hidden]{display:none}#gpvGauge .g-bar{flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative}#gpvGauge .g-in{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s}#gpvGauge.wait .g-in{width:30%!important;animation:gpvGaugeW 1.2s ease-in-out infinite alternate}@keyframes gpvGaugeW{from{left:0}to{left:70%}}#gpvGauge .g-pc{font:600 12px/1 system-ui,sans-serif;color:#334;min-width:3.2em;text-align:right;font-variant-numeric:tabular-nums}'; document.head.appendChild(st); }
+    if (!document.getElementById('gpvGaugeCss')) { const st = document.createElement('style'); st.id = 'gpvGaugeCss'; st.textContent = '#gpvGauge{position:fixed;left:0;right:0;top:var(--menuBottom,0px);height:16px;z-index:60;pointer-events:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:rgba(255,255,255,.85)}#gpvGauge[hidden]{display:none}#gpvGauge .g-bar{flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative}#gpvGauge .g-in{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s}#gpvGauge.wait .g-in{width:30%!important;animation:gpvGaugeW 1.2s ease-in-out infinite alternate}@keyframes gpvGaugeW{from{left:0}to{left:70%}}#gpvGauge .g-pc{font:600 12px/1 system-ui,sans-serif;color:#334;min-width:3.2em;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}'; document.head.appendChild(st); }
     const g = document.createElement('div'); g.id = 'gpvGauge'; g.hidden = true; g.setAttribute('aria-hidden', 'true'); g.innerHTML = '<div class="g-bar"><div class="g-in"></div></div><span class="g-pc"></span>'; document.body.appendChild(g); GAUGE.el = g; return g;
   }
+  /* 남은 시간 (2026-12-12 수호: 「가사 자동 맞추기 작업시간 게이지를 나타내 줬으면 좋겠어, 오래 걸리면 기다리기라도 할 수 있게」):
+     일마다 처음 % 와 시작 시각을 기억해, 3% 넘게·3초 넘게 진행되면 「남은 약 …」을 % 옆에 붙인다. 가사 자동 맞추기 창이 열려 있으면 창이 위 게이지를 가리므로 창 제목 줄 오른쪽에도 같은 게이지를 겹쳐 그린다(자리를 차지하지 않음 — 단추가 밀리지 않음) */
+  function gaugeLeft(key, f) {
+    const t = GAUGE.t && GAUGE.t.get(key); if (!t || f == null) return '';
+    const df = f - t.f0, el = (performance.now() - t.t0) / 1000; if (!(df >= 0.03 && el >= 3)) return '';
+    const r = Math.max(1, Math.round(el * (1 - f) / df));
+    return '남은 약 ' + (r >= 90 ? Math.round(r / 60) + '분' : r >= 60 ? '1분 ' + (r - 60) + '초' : r + '초');
+  }
   function gaugeDraw() {
-    const g = gaugeEl(); if (!GAUGE.jobs.size) { g.hidden = true; return; }
-    const js = Array.from(GAUGE.jobs.values()), k = js.find(x => x != null && isFinite(x));
+    const g = gaugeEl(); let mir = null;
+    try { const d = document.getElementById('lySyncDlg'); if (d && !d.hidden) { mir = d.querySelector('.ly-gauge'); if (!mir) { mir = document.createElement('div'); mir.className = 'ly-gauge'; mir.setAttribute('aria-hidden', 'true'); mir.style.cssText = 'position:absolute;top:10px;right:14px;width:46%;height:16px;display:flex;align-items:center;gap:6px;pointer-events:none'; mir.innerHTML = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>'; d.appendChild(mir); } } } catch (e) { mir = null; }
+    if (!GAUGE.jobs.size) { g.hidden = true; if (mir) mir.style.visibility = 'hidden'; return; }
+    let key = null, k = null; for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
+    const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', left = k == null ? '' : gaugeLeft(key, k), txt = pc + (left ? ' · ' + left : '');
     g.hidden = false; g.classList.toggle('wait', k == null);
     g.querySelector('.g-in').style.width = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
-    g.querySelector('.g-pc').textContent = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%';
+    g.querySelector('.g-pc').textContent = txt;
+    if (mir) { mir.style.visibility = 'visible'; const gi = mir.querySelector('.g-in'); gi.style.width = k == null ? '30%' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%'; mir.querySelector('.g-pc').textContent = txt; }
   }
-  function gaugeSet(key, f) { GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
+  function gaugeSet(key, f) { if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
   window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
-  function gaugeEnd(key) { if (GAUGE.jobs.delete(key)) gaugeDraw(); }
+  function gaugeEnd(key) { try { GAUGE.t && GAUGE.t.delete(key); } catch (e) { /* 무시 */ } if (GAUGE.jobs.delete(key)) gaugeDraw(); }
   function gaugeFromText(key, t) { t = String(t || ''); if (!t) { gaugeEnd(key); return; } const m1 = /(\d+)\s*\/\s*(\d+)/.exec(t), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(t); gaugeSet(key, m2 ? +m2[1] / 100 : m1 && +m1[2] > 0 ? +m1[1] / +m1[2] : null); }
   function busy(msg) {
     if (msg) {
@@ -2652,7 +2664,7 @@ const GPV_BOOST = (() => {
       const now = performance.now(), stem = String(msg).replace(/[0-9]+/g, '#');
       let f = null; const m1 = /(\d+)\s*\/\s*(\d+)/.exec(msg), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(msg);
       if (m1 && +m1[2] >= 2 && +m1[1] <= +m1[2]) f = Math.max(0, (+m1[1] - 1) / +m1[2]); else if (m2) f = Math.min(1, +m2[1] / 100);
-      if (stem !== BUSY.stem) { BUSY.stem = stem; BUSY.s0 = now; BUSY.f0 = f == null ? 0 : f; }
+      if (stem !== BUSY.stem) { BUSY.stem = stem; BUSY.s0 = now; BUSY.f0 = f == null ? 0 : f; try { GAUGE.t && GAUGE.t.delete('busy'); } catch (e) { /* 무시 */ } }
       BUSY.f = f;
       if (msg !== BUSY.msg) { BUSY.msg = msg; BUSY.t0 = now; }
       const text = () => { const sec = Math.round((performance.now() - BUSY.t0) / 1000), el2 = (performance.now() - BUSY.s0) / 1000; let left = '';

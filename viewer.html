@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 20:58">
+  <meta name="sooho-upgrade" content="2026-12-12 21:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15770,10 +15770,14 @@ const GPV_BOOST = (() => {
     vocals: '<circle cx="12" cy="7" r="4.6"/><path d="M7.9 5.4h8.2M7.4 7.4h9.2M7.9 9.4h8.2" stroke-width="1.1"/><path d="M8.6 11.6h6.8l-.4 1.8H9z"/><path d="M9.4 13.4l.9 7.6h3.4l.9-7.6"/>'   // 다이내믹 마이크(둥근 그릴 + 손잡이) (2026-12-12 17:18 수호: 「녹음 아이콘 같애, 다이나믹 마이크 아이콘으로」)
   };
   /* 내 악기가 보컬인 기기는 음원제거 단추가 보컬(마이크 그림)이고, 단추 다섯 개 중 맨 앞에 (2026-12-12 17:17 수호: 「보컬인데 아직 베이스 아이콘이 나오네, 보컬 버튼은 마이크 아이콘으로, 5개 중에 맨 처음 위치로」) */
-  function rmTarget() { let t = ''; try { t = localStorage.getItem('gpv.rmStem') || ''; } catch (e) { /* 무시 */ } let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo && (!t || t === 'bass')) return 'vocals'; return RM_NAME[t] ? t : 'bass'; }
+  /* 음원제거 단추 대상 = 「내 악기」 (2026-12-12 20:59 수호: 「베이스로 내 악기를 바꿨는데 아직 마이크가 있네, 베이스 아이콘으로 바뀌어야지」)
+     음원 메뉴에서 다른 악기를 고르면 그 악기로 — 단, 내 악기를 바꾸면 다시 내 악기로(고른 것은 그때의 내 악기와 함께 기억) */
+  const RM_OF = { '보컬': 'vocals', '보컬 2': 'vocals', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar' };
+  function rmTarget() { let t = '', fr = '', mi = ''; try { t = localStorage.getItem('gpv.rmStem') || ''; fr = localStorage.getItem('gpv.rmStemFor') || ''; mi = localStorage.getItem('gpv.myInst') || ''; } catch (e) { /* 무시 */ }
+    if (RM_NAME[t] && fr === mi) return t; return RM_OF[mi] || 'bass'; }
   function rmPlace() { const b = document.getElementById('btnBassMute'), v = document.getElementById('btnView'), sm = document.getElementById('btnStemMenu'); if (!b || !v || !sm) return;
     if (b.dataset.t === 'vocals') { if (b.nextElementSibling !== v) v.parentNode.insertBefore(b, v); } else if (sm.nextElementSibling !== b) sm.parentNode.insertBefore(b, sm.nextElementSibling); }
-  function rmSet(t) { if (!RM_NAME[t]) return; try { localStorage.setItem('gpv.rmStem', t); } catch (e) { /* 무시 */ } bassMuteSync(); }
+  function rmSet(t) { if (!RM_NAME[t]) return; try { localStorage.setItem('gpv.rmStem', t); localStorage.setItem('gpv.rmStemFor', localStorage.getItem('gpv.myInst') || ''); } catch (e) { /* 무시 */ } bassMuteSync(); }
   // 밖의 음원제거 단추: 고른 악기(처음엔 베이스)를 악기별로 나눈 오디오에서 끄기·켜기
   function bassMuteSync() { const b = document.getElementById('btnBassMute'); if (!b) return; const E = STEM(), t = rmTarget(); let off = false;
     if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[t] + RM_X + '</svg><span class="btn-text">' + RM_NAME[t] + '</span>'; b.title = '음원제거: ' + RM_NAME[t] + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)'; }
@@ -16761,7 +16765,7 @@ const GPV_BOOST = (() => {
   function auxMuteAudio() { const r = el.rngAudio; if (!r) return; if (+r.value > 0) { S.audioPrev = r.value; r.value = '0'; } else r.value = S.audioPrev && +S.audioPrev > 0 ? S.audioPrev : '100'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); auxMuteSync(); toast(+r.value > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200); }
   function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, ix0 = S.imIdx ? S.imIdx() : S.trackIndex, st = S.tracks && S.tracks[ix0], im = ix0 < 0 || !!(st && st.mute);
     a.textContent = (am ? '🔇 ' : '🔊 ') + '오디오 트랙' + (am ? ' 꺼짐' : ''); a.classList.toggle('mt', am); i.textContent = (im ? '🔇 ' : '🎵 ') + '악기' + (im ? ' 꺼짐' : ''); i.classList.toggle('mt', im); } catch (e) { /* 무시 */ } }
-  { const bb = document.getElementById('btnBassMute'); if (bb) bb.addEventListener('click', bassMuteClick); bassMuteSync(); }
+  { const bb = document.getElementById('btnBassMute'); if (bb) bb.addEventListener('click', bassMuteClick); bassMuteSync(); window.__gpvRmSync = bassMuteSync; }
   function auxPanel(show) {
     if (show) setTimeout(() => { try { fitReSync(); fitChgShow(); } catch (e) { /* 무시 */ } }, 0);
     if (!AUX.pad) {
@@ -22067,7 +22071,7 @@ window.gpvOpts = {
   function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; if (n === c) { x.style.background = '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = '#1b7f45'; x.setAttribute('aria-pressed', 'true'); } body.appendChild(x); }); }
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
   b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
-  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); close(); } });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); close(); try { if (window.__gpvRmSync) window.__gpvRmSync(); if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림도 바로 */ } });
 })();
 </script>
 </body></html>

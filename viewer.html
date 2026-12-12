@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:48">
+  <meta name="sooho-upgrade" content="2026-12-12 19:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -622,7 +622,7 @@ select {
 .app.immersive > #voxPane { grid-row: 1; }
 #voxPane { position: relative; z-index: 5; background: #000; overflow-y: auto; overscroll-behavior: contain; padding: 0 24px 50vh; min-height: 0; }
 #voxPane[hidden], #voxFull[hidden] { display: none !important; }
-#voxPane .vx-s { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: clip; color: #8a8a8a; font: 700 clamp(30px, 5vw, 46px)/1.35 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; margin: 0 0 .55em; word-break: keep-all; overflow-wrap: anywhere; transition: color .2s; }
+#voxPane .vx-s { cursor: pointer; white-space: normal; color: #8a8a8a; font: 700 calc(clamp(30px, 5vw, 46px) * var(--vs, 1))/1.35 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; margin: 0 0 .55em; word-break: keep-all; overflow-wrap: anywhere; transition: color .2s; }
 #voxPane .vx-s.past { color: #5f5f5f; }
 #voxPane .vx-s.now { color: #ffd400; }
 #voxPane .vx-cd { position: sticky; top: 0; float: right; margin: -26vh 0 0; color: #ffd400; font: 800 clamp(40px, 7vw, 90px)/1 system-ui, sans-serif; }
@@ -640,6 +640,8 @@ select {
 #voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #voxPane .vx-list { padding-top: 24vh; }
 #voxFull .vx-sz { position: absolute; left: 3vw; bottom: 4vh; display: flex; gap: 10px; z-index: 4; }
+#voxPane .vx-sz { position: sticky; bottom: 3vh; display: flex; gap: 10px; z-index: 4; width: max-content; }
+#voxPane .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
 #voxFull .vx-sz button { width: 56px; height: 56px; border-radius: 50%; border: 2px solid #555; background: rgba(40, 40, 40, .85); color: #ddd; font: 800 30px/1 system-ui, sans-serif; cursor: pointer; }
 #voxFull .vx-sz button:active { background: #555; }
 #voxFull .vx-title { position: absolute; top: 2.5vh; left: 4vw; right: 4vw; color: #9a9a9a; font: 700 4.2vh/1.2 "Noto Sans KR", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
@@ -12059,11 +12061,13 @@ const GPV_BOOST = (() => {
   /* 자막 넘겨 보기: d = ±1 줄(가로 전체 화면), 0 = 목록을 손으로 굴림. 마지막으로 만진 뒤 3초가 지나면 지금 부르는 줄로 돌아옴 */
   function voxBrowse() { VOX.browse = true; if (VOX.fs) VOX.fs.classList.add('look'); clearTimeout(VOX.browseT); VOX.browseT = setTimeout(() => { voxBrowseEnd(); }, 3000); }
   function voxBrowseEnd() { clearTimeout(VOX.browseT); if (!VOX.browse) return; VOX.browse = false; if (VOX.fs) VOX.fs.classList.remove('look'); VOX.last = ''; VOX.back = true; try { voxDraw(true); } catch (e) { /* 무시 */ } VOX.back = false; }
+  /* 가사 크기 −·+ (가로 전체 화면·세로 화면 같이, 이 기기에 기억). 너무 커서 한 줄에 안 들어가면 그 줄이 낱말 단위로 아랫줄로(노란색 그대로) (19:53 수호: 「세로 모드에서 가사 크기가 더 안 커지네, 너무 크면 다음 줄 노란색으로 넘기면 돼」) */
+  function voxSz(e) { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); let k = voxScale() + 0.1 * +b.dataset.z; k = Math.round(Math.max(0.4, Math.min(2, k)) * 10) / 10; try { localStorage.setItem('gpv.voxScale', String(k)); } catch (x) { /* 무시 */ } VOX.last = ''; VOX.fitAt = 0; voxFit(); try { voxDraw(true); } catch (x) { /* 무시 */ } }
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
-      p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
+      p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; p.querySelector('.vx-sz').addEventListener('click', voxSz); const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
       /* 두 번 누르기 = 재생·정지 (2026-12-12 17:35 수호: 「여기서 더블클릭은 재생 정지」 — 악보 누르기 규칙과 같게). 한 번은 0.3초 기다렸다가 그 문장 마디부터 재생 */
-      p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s');
+      p.addEventListener('click', e => { if (e.target.closest && e.target.closest('.vx-sz')) return; const d = e.target.closest && e.target.closest('.vx-s');
         if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }
         VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300); });
       const mark = () => voxBrowse(); p.addEventListener('wheel', mark, { passive: true }); p.addEventListener('touchmove', mark, { passive: true }); p.addEventListener('scroll', () => { if (VOX.browse) voxBrowse(); }, { passive: true });   // 세로 화면도 마지막으로 굴리고 3초 뒤 지금 줄로 (19:41 수호)   // 손으로 넘겨 보는 동안(3초)은 지금 줄로 끌어오지 않음
@@ -12071,7 +12075,7 @@ const GPV_BOOST = (() => {
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
       f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; document.body.appendChild(f); VOX.fs = f;
       /* 왼쪽 아래 가사 크기 −·+ (2026-12-12 17:22 수호: 「왼쪽 아래에 가사 크기 −+ 단추 넣어 줘, 핸드폰·태블릿 가로 모드 전체 화면에」) — 화면에 맞춘 가장 큰 크기의 40~100%, 이 기기에 기억 */
-      f.querySelector('.vx-sz').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); let k = voxScale() + 0.1 * +b.dataset.z; k = Math.round(Math.max(0.4, Math.min(1, k)) * 10) / 10; try { localStorage.setItem('gpv.voxScale', String(k)); } catch (x) { /* 무시 */ } VOX.last = ''; VOX.fitAt = 0; voxFit(); });
+      f.querySelector('.vx-sz').addEventListener('click', voxSz);
       f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-sz')) return; const d = t.closest && t.closest('.vx-s');
         if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }   // 두 번 누르기 = 재생·정지
         VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300); });
@@ -12093,7 +12097,7 @@ const GPV_BOOST = (() => {
     if (L[yy + 1]) { const es = entries(), t = L[yy].t1 - 1; let ee = -1; for (let i = 0; i < es.length; i++) if (t >= es[i].start && t < es[i].end) { ee = i; break; } nx = ee >= 0 && L[yy + 1].e0 - ee <= 3; }
     return { y: yy, cd, fr, hide, nx };
   }
-  const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 1 ? k : 1; };
+  const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 2 ? k : 1; };
   function voxFit() {   // 전체 화면 글자 크기 — 한 곡 내내 같은 크기 (2026-12-12 17:31 수호: 「글자 크기는 한 곡이 모두 같은 글자로, 긴 글자는 글자 크기를 줄이지 않는다면 몇 단어는 다음 줄로」)
     /* 전에는 줄마다 화면에 꽉 차게 맞춰 짧은 줄은 크고 긴 줄은 작았다 → 한 줄 길이(한글 VOX_MAX/2 자 + 여유)가 화면 폭에 들어가는 크기로 고정, 더 긴 줄은 낱말 단위로 아랫줄로 넘김 */
     const f = VOX.fs, a = f.querySelector('.vx-list'), c = f.querySelector('.vx-cd'), H = f.clientHeight, Wd = f.clientWidth; if (!H || !Wd) return;
@@ -12161,7 +12165,7 @@ const GPV_BOOST = (() => {
     if (list.childElementCount !== L.length || force) { list.replaceChildren(); L.forEach((s, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
     list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
-    if (VOX.fitAt !== list.clientWidth) { VOX.fitAt = list.clientWidth; list.querySelectorAll('.vx-s').forEach(d => { d.style.fontSize = ''; const w = d.scrollWidth, cw = d.clientWidth; if (w > cw + 1) { const f0 = parseFloat(getComputedStyle(d).fontSize) || 30; d.style.fontSize = Math.max(f0 * 0.55, f0 * cw / w * 0.98).toFixed(1) + 'px'; } }); }
+    p.style.setProperty('--vs', String(voxScale()));   // 줄이지 않고, 칸보다 긴 줄은 낱말 단위로 아랫줄
     const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = true;
     if (nowEl && !VOX.browse) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing || VOX.back ? 'smooth' : 'auto' }); }
   }

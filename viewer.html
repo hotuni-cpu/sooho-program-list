@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 20:29">
+  <meta name="sooho-upgrade" content="2026-12-12 20:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12207,6 +12207,7 @@ const GPV_BOOST = (() => {
       if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
     voxDraw(force); try { voxCaret(); } catch (e) { /* 무시 */ }
     if (VOX.szp) { const on = mode === 'pane' && !VOX.pane.hidden; if (on) { const R = VOX.pane.getBoundingClientRect(); VOX.szp.style.right = Math.round(innerWidth - R.right + 14) + 'px'; VOX.szp.style.bottom = Math.round(innerHeight - R.bottom + 12) + 'px'; } VOX.szp.hidden = !on || VOX.pane.getBoundingClientRect().height < 150; }
+    if (!S.playing && VOX.sents.length && performance.now() - (VOX.lyaT || 0) > 5000) { VOX.lyaT = performance.now(); setTimeout(() => { lyAutoSync().catch(() => {}); }, 0); }
     if (S.playing && !VOX.crf) { const fr = () => { VOX.crf = 0; if (!S.playing || !VOX.on) return; try { voxCaret(); } catch (e) { /* 무시 */ } VOX.crf = requestAnimationFrame(fr); }; VOX.crf = requestAnimationFrame(fr); }   // 빨간 커서는 매 화면마다 (부드럽게)
     VOX.raf = setTimeout(voxTick, S.playing ? 40 : 300);
   }
@@ -16473,6 +16474,8 @@ const GPV_BOOST = (() => {
           let cur = null, row = ''; W.forEach((w, k) => { const b = barOf(w[0] * 1000, k === 0); if (b == null || b !== cur || !row) { if (row) out.push(row); cur = b; row = (b != null ? (b + 1) + '마디 ' : '') + f2(w[0]) + w[1]; } else row += ' ' + f3(w[0]) + w[1]; });
           if (row) out.push(row); out.push(''); });
         ta.value = out.length ? out.join('\n').trim() : r.lrc; }
+      try { await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', say); } catch (e) { console.warn('받아 적기 Claude 검토', e); }   // 잘못 들은 글자 고치기 (TODO 노래방 자막 5번)
+      lySyncDocPut(ta.value, 'stt');   // 받아 적은 결과를 곡마다 기록에 → 어느 기기든 가사 칸 보기에 (TODO 1번)
       try { localStorage.setItem(lyDraftKey() + '.stt', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ }   // 받아 적은 그대로 — 「오류 수정 완료」가 고친 것과 견줌
       lyDraftSave();
       try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
@@ -16486,7 +16489,7 @@ const GPV_BOOST = (() => {
       say(e && e.code === 'cancelled' ? '멈췄어요.' : '받아 적지 못했어요: ' + ((e && e.message) || e));
     } finally { STT.busy = false; busy(''); btn.classList.remove('on'); btn.textContent = '🎧 보컬음원으로 받아적기'; }
   }
-  async function lySyncOpen() {
+  async function lySyncOpen(silent) {
     let p = document.getElementById('lySyncDlg');
     if (!p) {
       p = document.createElement('div'); p.id = 'lySyncDlg'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', '가사 자동 맞추기');
@@ -16526,6 +16529,7 @@ const GPV_BOOST = (() => {
         try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('sttFix/' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), { t: Date.now(), title: (S.score && S.score.title) || S.fileName || '', audio: AUX.name || '', ver: (window.WhisperEngine && WhisperEngine.VERSION) || '', same: raw === fixed, raw: raw.slice(0, 30000), fixed: fixed.slice(0, 30000) }); } catch (e) { console.warn('오류 수정 기록', e); }
         toast(raw && raw !== fixed ? '고친 가사를 기록에 남겼어요. 악보에 맞춰 붙이는 중…' : '기록에 남겼어요. 악보에 맞춰 붙이는 중…', 2500);
         try { voxUserSave(fixed); } catch (e) { console.warn('보컬 자막 저장', e); }
+        lySyncDocPut(fixed, 'fix');
         p.querySelector('.go').click();
         /* 악보에 붙인 뒤 공유 악보에도 (내가 올린 곡이면) — 가사·자막이 바뀐 악보 파일로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
         setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
@@ -16549,7 +16553,65 @@ const GPV_BOOST = (() => {
     if (!ta.__draftOn) { ta.__draftOn = true; ta.addEventListener('input', lyDraftSave); }
     const ly = AUX.stem && AUX.stem.lyrics;
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
+    /* 이 기기에 없으면 기록(vox/sync_<곡>)의 받아 적은·맞춘 가사 글을 가져온다 — 어느 기기에서 열어도 가사 칸 보기가 비지 않게 (TODO 노래방 자막 1번) */
+    try { if (!ta.value.trim() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('vox/sync_' + voxUserKey()); if (d && d.text && !ta.value.trim()) { ta.value = d.text; lyDraftSave(); } } } catch (e) { /* 무시 */ }
+    if (silent) return;
     p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
+  }
+  /* 받아 적은 글을 Claude 가 검토 (2026-12-12 16:48 수호: 「클로드가 잘못된 글자도 바꿔 주면 좋아」) — 클로드 버전(주인)만.
+     줄(한 마디)마다 낱말 수는 그대로, 잘못 들은 글자만 고친 낱말을 받아 낱말 시각 <분:초> 는 그대로 두고 글자만 바꾼다. 악보 가사가 있으면 참고로 같이 보낸다. 낱말 수가 다른 줄은 손대지 않음 */
+  async function lySttReview(ta, lang, say) {
+    if (!(window.AIHelp && AIHelp.askJson) || !ta || !ta.value.trim()) return;
+    const rows = ta.value.split('\n'), items = [];
+    rows.forEach((r, i) => { const m = /^(\s*(?:\d+마디\s*)?(?:\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*)?)(.*)$/.exec(r); if (!m || !m[2].trim()) return;
+      const toks = m[2].trim().split(/\s+/).map(t => { const q = /^(<\d{1,2}:\d{2}(?:\.\d+)?>)?(.*)$/.exec(t); return { tag: q[1] || '', w: q[2] }; }).filter(t => t.w);
+      if (toks.length) items.push({ i, head: m[1], toks }); });
+    if (items.length < 2) return;
+    let ref = ''; try { ref = lyScoreText().replace(/^\s*\d+\s*마디\s*/gm, '').replace(/\s+/g, ' ').trim().slice(0, 3000); } catch (e) { ref = ''; }
+    say && say('Claude 가 받아 적은 글자를 살펴보는 중…');
+    const q = '노래를 받아 적기 엔진(Whisper)으로 받아 적은 가사예요. 잘못 들은 글자(비슷한 소리로 틀린 낱말·맞춤법)를 노래 가사답게 고쳐 주세요. 언어: ' + lang + '.' +
+      '\n규칙: 줄마다 낱말 수를 절대 바꾸지 마세요(합치거나 나누지 말고 낱말 하나를 고친 낱말 하나로). 확실하지 않으면 그대로 두세요. 뜻을 지어내지 마세요.' +
+      (ref ? '\n참고 — 악보에 적힌 가사(틀린 곳이 있을 수 있음): ' + ref : '') +
+      '\n받아 적은 줄(번호: 낱말들): \n' + items.map((x, k) => k + ': ' + x.toks.map(t => t.w).join(' | ')).join('\n') +
+      '\n답은 JSON 만: {"rows":[{"k":번호,"w":["고친","낱말"]}]} — 고친 줄만 넣어요.';
+    const a = await AIHelp.askJson(q); if (!a || !Array.isArray(a.rows)) return;
+    let n = 0; a.rows.forEach(r => { const x = items[+r.k]; if (!x || !Array.isArray(r.w) || r.w.length !== x.toks.length) return; const ws = r.w.map(v => String(v || '').trim()); if (ws.some(v => !v || /\s/.test(v))) return;
+      x.toks.forEach((t, j) => { if (t.w !== ws[j]) { t.w = ws[j]; n++; } }); rows[x.i] = x.head + x.toks.map(t => t.tag + t.w).join(' '); });
+    if (n) { ta.value = rows.join('\n'); say && say('Claude 가 잘못 들은 낱말 ' + n + '개를 고쳤어요'); }
+  }
+  function lySyncDocPut(text, how) { try { if (text && text.trim() && window.AIHelp && AIHelp.docSet) AIHelp.docSet('vox/sync_' + voxUserKey(), { text: text.slice(0, 60000), how, audio: AUX.name || '', title: (S.score && S.score.title) || S.fileName || '', at: Date.now() }); } catch (e) { /* 무시 */ } }
+  /* 악보에서 온 가사는 가사 싱크를 꼭 다시 본다 (2026-12-12 20:31 수호: 「악보로 내려받은 가사 같은 경우는 필수로 가사 싱크를 다시 봐 줘, 노래방 자막 기능은 가사 싱크가 생명이야」)
+     보컬 기기 · 음원이 연결됨 · 악보에 가사가 있음 · 이 곡에 시각이 붙은 가사 글(받아 적기·맞춘 것)이 아직 없음 → 멈춰 있을 때 조용히 한 번:
+     자막 줄 글자는 그대로 두고 보컬 소리에서 줄마다·글자마다 부른 시각을 재서(받아 적기 실마리 + 글자 시각 재기) → 그 시각대로 음표에 다시 붙임(「하여행 / 네갈까요」처럼 밀린 글자도 제자리로).
+     맞춘 글은 곡마다 기록(vox/sync_)에 올려 다른 기기는 소리를 다시 재지 않고 그 글로 바로 붙인다. 곡·음원마다 한 번(gpv.voxAuto.) */
+  const LYA = { busy: false, tried: '' };
+  async function lyAutoSync() {
+    if (LYA.busy || STT.busy || S.playing || !S.score || !S.score.backingTrack || !AUX.bytes || S.mode === 'doc') return;
+    let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (!vo) return;
+    const key = 'gpv.voxAuto.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''));
+    if (LYA.tried === key) return; LYA.tried = key;
+    try { if (localStorage.getItem(key)) return; } catch (e) { return; }
+    const L = (VOX.sents || []).map(x => String(x.text || '').trim()).filter(Boolean); if (L.length < 3) { LYA.tried = ''; return; }
+    try { const dv = localStorage.getItem(lyDraftKey()) || ''; if (/(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(dv)) { localStorage.setItem(key, 'draft'); return; } } catch (e) { /* 무시 */ }   // 이 기기에서 이미 받아 적고 맞춘 곡은 그대로
+    LYA.busy = true;
+    try {
+      await lySyncOpen(true); const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText'); if (!ta) return;
+      let timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value), how = 'draft';
+      if (!timed) {   // 시각 있는 글이 없으면 자막 줄 글로 소리에서 시각을 잰다
+        ta.value = L.join('\n'); how = 'auto';
+        try { const sel = p.querySelector('#lySttLang'); if (sel && !p.dataset.langPicked) sel.value = /[가-힣]/.test(L.join('')) ? 'ko' : 'en'; } catch (e) { /* 무시 */ }
+        await lyKeepRun(p, ta.value, () => {});
+        timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value); if (!timed) return;
+        lySyncDocPut(ta.value, how);
+      }
+      for (let k = 0; S.playing && k < 600; k++) await new Promise(r => setTimeout(r, 1000));   // 재생 중이면 멈출 때까지 기다렸다가 붙임(붙일 때 재생이 멈추므로)
+      if (S.playing) return;
+      await lySyncApply(ta.value);
+      try { localStorage.setItem(key, String(Date.now())); } catch (e) { /* 무시 */ }
+      VOX.dirty = 1; VOX.t = 0;
+      setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);   // 바뀐 가사 자리를 공유 악보에도(내가 올린 곡이면)
+    } catch (e) { if (!(e && e.code === 'cancelled')) console.warn('가사 싱크 저절로 맞추기', e); }
+    finally { LYA.busy = false; }
   }
   /* 「📝 가사 칸 보기」: 가사 창을 열고 낱말 칸(노래방 자막 모양)으로 바로 보여 준다. 받아 적은 가사(시각이 붙은 글)가 없으면 글 칸 그대로 + 안내 */
   async function lyKaraokeOpen() {

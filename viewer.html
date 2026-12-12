@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:35">
+  <meta name="sooho-upgrade" content="2026-12-12 23:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16599,7 +16599,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
       /* 2026-12-06 수호: 「여기서 메뉴 밖을 클릭하면 닫기가 돼야 해」 → 창 밖을 누르면 닫는다(글 칸의 가사와 받아적기는 그대로 — 다시 열면 이어서). 이 창을 여는 단추는 빼고 */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('#viewAsk') || t.closest('[data-a="lysync"]') || t.closest('[data-a="lykar"]'))) return; p.hidden = true; swallowTap(e); }, true);
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (t && t.closest && (t.closest('#lySyncDlg') || t.closest('#soohoChat') || t.closest('#viewAsk') || t.closest('[data-a="lysync"]') || t.closest('[data-a="lykar"]'))) return; p.hidden = true; swallowTap(e); }, true);   /* #soohoChat: 말풍선(닫기 포함)을 누른 것은 가사 창 「밖」이 아니다 (12-12 23:42 수호: 「말풍선 닫기를 누르면 가사메뉴창이 닫히는 문제」) */
       /* 창 옮기기 (2026-12-06 수호: 「이 창이 고정돼서 움직이지가 않네」): 맨 위 제목 줄을 잡고 끌면 옮겨진다(악보를 가릴 때). 화면 밖으로는 안 나감 */
       { const grip = p.querySelector('b'); if (grip) { grip.style.cssText = 'cursor:move;touch-action:none;user-select:none;-webkit-user-select:none;display:block;padding:4px 0'; grip.title = '잡고 끌면 창을 옮겨요'; let dr = null;
         grip.addEventListener('pointerdown', e => { const r = p.getBoundingClientRect(); dr = { dx: e.clientX - r.left, dy: e.clientY - r.top, id: e.pointerId }; p.style.transform = 'none'; p.style.left = r.left + 'px'; p.style.top = r.top + 'px'; try { grip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } e.preventDefault(); });
@@ -17027,7 +17027,7 @@ const GPV_BOOST = (() => {
       drawerSwipe(p, () => { p.hidden = true; });
       /* 창 바깥을 누르면 저절로 닫힘 — 닫기를 꼭 누르지 않아도 (2026-12-02 수호: 「메인을 클릭해도 안 없어지는 문제」). 이 창을 여는 단추들은 빼고.
          악보 쪽을 누르면 메뉴만 닫고 그 누름은 악보에 전하지 않음(재생 자리가 옮겨지거나 하지 않게) (2026-12-05 수호: 「악보 쪽을 터치하면 메뉴 창만 닫힌다」) */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnBassMute,#btnStemMenu,#auxInput,#lySyncDlg')) return; p.hidden = true;   /* #lySyncDlg: 가사 창은 음원 창 위에 뜨므로, 그 창을 누른 것은 「밖」이 아니다 — 첫 누름이 음원 창 닫기에 먹혀 「보컬 받아적기」를 두 번 눌러야 했다 (2026-12-08 수호) */
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnBassMute,#btnStemMenu,#auxInput,#lySyncDlg,#soohoChat')) return; p.hidden = true;   /* #lySyncDlg: 가사 창은 음원 창 위에 뜨므로, 그 창을 누른 것은 「밖」이 아니다 — 첫 누름이 음원 창 닫기에 먹혀 「보컬 받아적기」를 두 번 눌러야 했다 (2026-12-08 수호) */
         swallowTap(e); }, true);   /* 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-07 수호) */
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a && a.indexOf('sec:') === 0) { auxSecToggle(+a.slice(4)); return; }

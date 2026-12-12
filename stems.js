@@ -25,6 +25,7 @@
   var COLORS = { vocals: '#b7791f', bass: '#1d4ed8', drums: '#7c3aed', other: '#0f766e', guitar: '#dc2626', piano: '#db2777' };
   var SR = 44100;
   var MODEL_SHA = 'cb2c631e809e0b03650b6da54b4d69ae5786c0d82a963e575c6ff8c881adaef8', MODEL_BYTES = 59796090;   // htdemucs6 (6악기, 16비트 가중치)
+  var SOUND = 'https://sooho-sound.hotuni.workers.dev';   // 밴드 공유 서버 — 모델을 프로그램 폴더에 둘 수 없는 깃허브 버전이 받는 곳
   var BASE = (function () { try { var s = document.currentScript && document.currentScript.src; if (s) return s.slice(0, s.lastIndexOf('/') + 1); } catch (e) { /* 무시 */ } return ''; })();
 
   /* ---------- 작은 도구 ---------- */
@@ -94,7 +95,10 @@
   async function modelStatus() {
     var out = { cached: false, hosted: false, bytes: MODEL_BYTES, ready: M.state === 'ready' };
     try { var rec = await idbGet('kv', 'model:htdemucs6'); out.cached = !!(rec && rec.blob && rec.blob.size > 5e7); /* 6악기 모델 약 60MB */ } catch (e) { /* 무시 */ }
-    if (M.hosted == null) { try { var r = await fetch(BASE + 'stems-model/htdemucs6.json', { cache: 'no-cache' }); M.hosted = r.ok ? await r.json() : false; } catch (e) { M.hosted = false; } }
+    if (M.hosted == null) { M.dir = BASE + 'stems-model/'; try { var r = await fetch(M.dir + 'htdemucs6.json', { cache: 'no-cache' }); M.hosted = r.ok ? await r.json() : false; } catch (e) { M.hosted = false; }
+      /* 깃허브(웹) 버전에도 악기 나누기 (2026-12-12 수호: 「악기 나누기도 깃허브 버전에 있어야 해, 멤버가 새로 올리는 파일이 있을 수 있어」):
+         모델은 공개 저장소에 넣지 않으므로, 프로그램 폴더에 없으면 밴드 공유 서버(sooho-sound)에 올려 둔 것을 받는다(클로드 버전이 한 번 올려 둠, 이름 stems-htdemucs6.*) */
+      if (!M.hosted) { try { var d2 = SOUND + '/s/stems-'; var r2 = await fetch(d2 + 'htdemucs6.json', { cache: 'no-cache' }); if (r2.ok) { M.hosted = await r2.json(); M.dir = d2; } } catch (e) { /* 무시 */ } } }
     out.hosted = !!M.hosted; if (M.hosted) out.download = M.hosted.gzip || 0;
     return out;
   }
@@ -105,7 +109,7 @@
     var st = await modelStatus();
     if (!st.hosted) { var e = new Error('분리 모델 파일이 필요해요. 「모델 파일 지정」으로 htdemucs.onnx 를 한 번 골라 주세요.'); e.code = 'need-model'; throw e; }
     if (onStatus) onStatus('분리 모델을 받는 중… (' + fmtBytes(st.download || MODEL_BYTES) + ', 처음 한 번만)', 0);
-    var got = await loadPacked(BASE + 'stems-model/', 'htdemucs6', function (p) { if (onStatus) onStatus('분리 모델을 받는 중… ' + Math.round(p * 100) + '% (처음 한 번만)', p); });
+    var got = await loadPacked(M.dir || (BASE + 'stems-model/'), 'htdemucs6', function (p) { if (onStatus) onStatus('분리 모델을 받는 중… ' + Math.round(p * 100) + '% (처음 한 번만)', p); });
     try { await idbPut('kv', 'model:htdemucs6', { blob: new Blob([got.buffer]), at: Date.now(), from: 'hosted' }); } catch (e2) { console.warn('모델을 기기에 저장하지 못했어요(다음에 다시 받습니다)', e2); }
     return got.buffer;
   }

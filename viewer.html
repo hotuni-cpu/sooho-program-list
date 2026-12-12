@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:52">
+  <meta name="sooho-upgrade" content="2026-12-12 15:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2259,7 +2259,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="aihelp.js?v=16"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=82"></script>
-<script src="stems.js?v=4"></script>
+<script src="stems.js?v=5"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -13454,6 +13454,25 @@ const GPV_BOOST = (() => {
       const ac = new AbortController(), r = await fetch(SOUND_HOST + '/s/' + name, { cache: 'no-cache', signal: ac.signal }); const ok = r.ok; try { ac.abort(); } catch (e) { /* 무시 */ } return ok;
     } catch (e) { return true; }   // 알 수 없으면 있다고 봄(예전처럼)
   }
+  /* 악기 나누기 모델을 공유 서버에도 (2026-12-12 수호: 「악기 나누기도 깃허브 버전에 있어야 해」) — 모델은 클로드 버전(아티팩트) 폴더에만 있다(공개 저장소에 못 넣음).
+     클로드 버전이 열려 있고 한가할 때 한 번, 서버에 없으면 조각을 7MB 씩 나눠 서버(stems-htdemucs6.*)에 올린다 → 깃허브 버전 stems.js 가 거기서 받는다. 다 올리면 기기에 기억(다시 안 함) */
+  async function stemsMirror() {
+    try {
+      if (!SOUND_HOST || localStorage.getItem('gpv.stemsMirror') === '2') return;
+      const r = await fetch('stems-model/htdemucs6.json', { cache: 'no-cache' }); if (!r.ok) return;   // 이 폴더에 모델이 있는 버전(클로드)만
+      const meta = await r.json(); if (!meta || !Array.isArray(meta.parts)) return;
+      if (await shExists('stems-htdemucs6.json')) { localStorage.setItem('gpv.stemsMirror', '2'); return; }
+      const PIECE = 7 * 1024 * 1024, parts = [];
+      for (const pn of meta.parts) {
+        for (let k = 0; k < 60 && (S.playing || MET.counting); k++) await new Promise(res => setTimeout(res, 5000));   // 재생 중이면 기다림
+        const t = await (await fetch('stems-model/' + pn, { cache: 'no-cache' })).text(), clean = t.replace(/\s+/g, '');
+        for (let o = 0, i = 0; o < clean.length; o += PIECE, i++) { const nm = pn.replace(/\.txt$/, '') + '-' + i + '.txt'; await soundPut('stems-' + nm, new TextEncoder().encode(clean.slice(o, o + PIECE)), 'text/plain'); parts.push(nm); }
+      }
+      await soundPut('stems-htdemucs6.json', new TextEncoder().encode(JSON.stringify(Object.assign({}, meta, { parts }))), 'application/json');
+      localStorage.setItem('gpv.stemsMirror', '2'); JANK.mark('악기 나누기 모델을 공유 서버에 올림 (' + parts.length + '조각)');
+    } catch (e) { console.warn('악기 나누기 모델 서버에 올리기', e); }
+  }
+  setTimeout(() => { if (!S.playing) stemsMirror(); }, 90000);
   async function shGet(name, asJson) {
     const r = await fetch(SOUND_HOST + '/s/' + name, { cache: 'no-cache' });
     if (!r.ok) throw new Error('서버에서 받지 못했어요 (' + r.status + ')');

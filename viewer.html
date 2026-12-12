@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 15:20">
+  <meta name="sooho-upgrade" content="2026-12-12 15:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11946,6 +11946,7 @@ const GPV_BOOST = (() => {
     const full = VOX.mode === 'full', box = full ? VOX.fs : VOX.pane, car = box && box.querySelector('.vx-car'); if (!car) return;
     const other = (full ? VOX.pane : VOX.fs); if (other) { const oc = other.querySelector('.vx-car'); if (oc) oc.hidden = true; }
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
+    if (full && VOX.sliding) { car.hidden = true; return; }
     const s = VOX.sents[VOX.y], line = full ? box.querySelector('.vx-a') : box.querySelector('.vx-s.now');
     if (!s || !s.ws || !line || tick < s.t0 || tick >= s.t1) { car.hidden = true; return; }
     let k = 0; for (let i = 0; i < s.ws.length; i++) if (s.ws[i].tick <= tick) k = i;
@@ -11965,10 +11966,26 @@ const GPV_BOOST = (() => {
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
     const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
-    if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd');
-      voxFill(f.querySelector('.vx-a'), L[r.y]);
-      f.querySelector('.vx-b').textContent = L[r.y + 1] ? L[r.y + 1].text : '';
-      cdEl.hidden = true; voxFit(); return; }
+    if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd'); cdEl.hidden = true;
+      /* 한 줄을 다 부르면 아래(회색) 줄이 위로 올라와 그 자리를 채우고, 제자리에 오면 노란색으로 (2026-12-12 15:33 수호: 「보컬 자막이 그냥 툭 튀어나오게 하지 말고
+         한 줄 끝나고 나면 아래 줄이 위로 올라오면서 그 자리를 채우도록 해, 제자리로 진입하면 회색이 노란색으로 바뀌게 해」). 다음 문장으로 한 칸 넘어갈 때만 — 자리를 옮기면(다른 곳 누르기 등) 바로 바꿈 */
+      const a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), prevY = VOX.fullY; VOX.fullY = r.y;
+      const put = () => { voxFill(a, L[r.y]); b.textContent = L[r.y + 1] ? L[r.y + 1].text : ''; voxFit(); };
+      if (!force && prevY != null && r.y === prevY + 1 && b.textContent && !VOX.sliding) {
+        VOX.sliding = true; const dy = b.offsetTop - a.offsetTop;
+        a.style.transition = b.style.transition = 'transform .38s ease, opacity .38s ease';
+        a.style.transform = 'translateY(' + (-dy * 0.6) + 'px)'; a.style.opacity = '0';                   // 다 부른 노란 줄은 위로 사라지고
+        b.style.transform = 'translateY(' + (-dy) + 'px)';                                                  // 회색 줄이 그 자리로 올라온다
+        setTimeout(() => {
+          a.style.transition = b.style.transition = 'none'; a.style.transform = b.style.transform = ''; a.style.opacity = '';
+          put(); a.style.color = '#8a8a8a'; b.style.opacity = '0'; b.style.transform = 'translateY(40%)'; void a.offsetWidth;   // 제자리: 아직 회색
+          a.style.transition = 'color .25s ease'; a.style.color = '';                                         // → 노란색으로
+          b.style.transition = 'transform .3s ease, opacity .3s ease'; b.style.transform = ''; b.style.opacity = '';   // 새 회색 줄은 아래에서 올라옴
+          setTimeout(() => { a.style.transition = b.style.transition = ''; VOX.sliding = false; VOX.last = ''; }, 320);
+        }, 390);
+        return; }
+      if (VOX.sliding) { VOX.last = ''; return; }
+      put(); return; }
     const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
     if (list.childElementCount !== L.length || force) { list.replaceChildren(); L.forEach((s, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
     list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });

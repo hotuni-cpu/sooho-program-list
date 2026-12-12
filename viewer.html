@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:27">
+  <meta name="sooho-upgrade" content="2026-12-12 19:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -630,6 +630,7 @@ select {
 #voxFull .vx-a, #voxFull .vx-b { cursor: pointer; font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }   /* 한 곡 같은 글자 크기 — 긴 줄은 낱말 단위로 아랫줄로 (2026-12-12 17:31) */   /* 한 문장은 한 줄 — 넘치면 글자를 줄여 맞춤 (2026-12-12 수호: 「의미 문장 1줄이 넘어가지 않게」) */
 #voxFull .vx-a { color: #ffd400; margin-bottom: .5em; }
 #voxFull .vx-b { color: #8a8a8a; }
+#voxFull .vx-a.vx-look { color: #e8e8e8; }
 #voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #voxPane .vx-list { padding-top: 24vh; }
 #voxFull .vx-sz { position: absolute; left: 3vw; bottom: 4vh; display: flex; gap: 10px; z-index: 4; }
@@ -12043,13 +12044,18 @@ const GPV_BOOST = (() => {
   }
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
   function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }
+  /* 자막 넘겨 보기: d = ±1 줄(가로 전체 화면), 0 = 목록을 손으로 굴림. 마지막으로 만진 뒤 3초가 지나면 지금 부르는 줄로 돌아옴 */
+  function voxBrowse(d) { const n = VOX.sents.length; VOX.off = Math.max(-VOX.y, Math.min(Math.max(0, n - 1 - VOX.y), (VOX.off || 0) + d)); VOX.browse = true;
+    clearTimeout(VOX.browseT); VOX.browseT = setTimeout(() => { voxBrowseEnd(); }, 3000); if (d) { VOX.last = ''; try { voxDraw(true); } catch (e) { /* 무시 */ } } }
+  function voxBrowseEnd() { clearTimeout(VOX.browseT); if (!VOX.browse) return; VOX.browse = false; VOX.off = 0; VOX.last = ''; try { voxDraw(true); } catch (e) { /* 무시 */ } }
   function voxEls() {
     if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
       p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p;
       /* 두 번 누르기 = 재생·정지 (2026-12-12 17:35 수호: 「여기서 더블클릭은 재생 정지」 — 악보 누르기 규칙과 같게). 한 번은 0.3초 기다렸다가 그 문장 마디부터 재생 */
       p.addEventListener('click', e => { const d = e.target.closest && e.target.closest('.vx-s');
         if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }
-        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) voxPlayAt(+d.dataset.i); }, 300); });
+        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300); });
+      const mark = () => voxBrowse(0); p.addEventListener('wheel', mark, { passive: true }); p.addEventListener('touchmove', mark, { passive: true });   // 손으로 넘겨 보는 동안(3초)은 지금 줄로 끌어오지 않음
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
       f.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div><div class="vx-car" hidden></div><div class="vx-cnt" hidden aria-hidden="true"><b></b></div><div class="vx-sz"><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button></div>'; document.body.appendChild(f); VOX.fs = f;
@@ -12057,8 +12063,14 @@ const GPV_BOOST = (() => {
       f.querySelector('.vx-sz').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); let k = voxScale() + 0.1 * +b.dataset.z; k = Math.round(Math.max(0.4, Math.min(1, k)) * 10) / 10; try { localStorage.setItem('gpv.voxScale', String(k)); } catch (x) { /* 무시 */ } VOX.last = ''; VOX.fitAt = 0; voxFit(); });
       f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-sz')) return;
         if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }   // 두 번 누르기 = 재생·정지
-        const i = t.closest && t.closest('.vx-a') ? VOX.y : t.closest && t.closest('.vx-b') ? VOX.y + 1 : -1;
-        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (i >= 0) voxPlayAt(i); }, 300); }); }
+        const y0 = VOX.dispY != null ? VOX.dispY : VOX.y, i = t.closest && t.closest('.vx-a') ? y0 : t.closest && t.closest('.vx-b') ? y0 + 1 : -1;
+        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (i >= 0) { voxBrowseEnd(); voxPlayAt(i); } }, 300); });
+      /* 위아래로 밀기·휠 = 앞뒤 자막 넘겨 보기, 음악은 그대로 (2026-12-12 19:29 수호: 「가로 화면에서 스크롤을 위아래로 하면 음악은 계속되고 앞뒤 자막을 돌려 볼 수 있게, 거기서 다시 클릭할 수 있게, 3초 지나면 지금 재생되는 곳으로」) */
+      let ty = null, acc = 0;
+      f.addEventListener('wheel', e => { e.preventDefault(); acc += e.deltaY; if (Math.abs(acc) >= 60) { voxBrowse(acc > 0 ? 1 : -1); acc = 0; } }, { passive: false });
+      f.addEventListener('touchstart', e => { ty = e.touches.length === 1 ? e.touches[0].clientY : null; }, { passive: true });
+      f.addEventListener('touchmove', e => { if (ty == null || e.touches.length !== 1) return; const dy = e.touches[0].clientY - ty, step = Math.max(50, f.clientHeight * 0.12); if (Math.abs(dy) >= step) { voxBrowse(dy < 0 ? 1 : -1); ty = e.touches[0].clientY; } e.preventDefault(); }, { passive: false });
+      f.addEventListener('touchend', () => { ty = null; }, { passive: true }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
   function voxAt(tick) {
@@ -12102,7 +12114,7 @@ const GPV_BOOST = (() => {
     const full = VOX.mode === 'full', box = full ? VOX.fs : VOX.pane, car = box && box.querySelector('.vx-car'); if (!car) return;
     const other = (full ? VOX.pane : VOX.fs); if (other) { const oc = other.querySelector('.vx-car'); if (oc) oc.hidden = true; }
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
-    if (full && VOX.sliding) { car.hidden = true; return; }
+    if (full && (VOX.sliding || (VOX.browse && VOX.off))) { car.hidden = true; return; }
     const s = VOX.sents[VOX.y], line = full ? box.querySelector('.vx-a') : box.querySelector('.vx-s.now');
     if (!s || !s.ws || !line || tick < s.t0 || tick >= s.t1) { car.hidden = true; return; }
     let k = 0; for (let i = 0; i < s.ws.length; i++) if (s.ws[i].tick <= tick) k = i;
@@ -12120,14 +12132,15 @@ const GPV_BOOST = (() => {
     /* 자막 자리 = 화면 커서와 같은 자리 (2026-12-12 수호: 「PC 는 싱크가 맞는데 휴대폰은 안 맞아」) — 전에는 재생기가 알려 준 자리(S.lastTick)를 그대로 써서
        블루투스 싱크(소리가 늦게 나오는 만큼 커서를 늦춤)·알림 사이를 메우는 흐름이 빠졌다. 커서가 쓰는 자리(bkRaw: 지연을 뺀 지금 자리)를 그대로 쓴다 */
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
-    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + (r.hide ? 'h' : '') + '|' + L.length + '|' + VOX.key;
+    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + (VOX.browse ? VOX.off || 0 : 0) + '|' + r.cd + '|' + (r.hide ? 'h' : '') + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd'); cdEl.hidden = true;
       /* 한 줄을 다 부르면 아래(회색) 줄이 위로 올라와 그 자리를 채우고, 제자리에 오면 노란색으로 (2026-12-12 15:33 수호: 「보컬 자막이 그냥 툭 튀어나오게 하지 말고
          한 줄 끝나고 나면 아래 줄이 위로 올라오면서 그 자리를 채우도록 해, 제자리로 진입하면 회색이 노란색으로 바뀌게 해」). 다음 문장으로 한 칸 넘어갈 때만 — 자리를 옮기면(다른 곳 누르기 등) 바로 바꿈 */
       const a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), prevY = VOX.fullY; VOX.fullY = r.y;
-      const put = () => { if (r.hide) { a.replaceChildren(); b.textContent = ''; return; } voxFill(a, L[r.y]); b.textContent = L[r.y + 1] ? L[r.y + 1].text : ''; voxFit(); };   // 노래 3마디 전까지는 빈 화면
-      if (!force && prevY != null && r.y === prevY + 1 && b.textContent && !VOX.sliding) {
+      const yy = VOX.browse && VOX.off ? Math.max(0, Math.min(L.length - 1, r.y + VOX.off)) : r.y; VOX.dispY = yy; a.classList.toggle('vx-look', yy !== r.y);
+      const put = () => { if (r.hide && yy === r.y) { a.replaceChildren(); b.textContent = ''; return; } voxFill(a, L[yy]); b.textContent = L[yy + 1] ? L[yy + 1].text : ''; voxFit(); };   // 노래 3마디 전까지는 빈 화면
+      if (!force && yy === r.y && prevY != null && r.y === prevY + 1 && b.textContent && !VOX.sliding) {
         VOX.sliding = true; const dy = b.offsetTop - a.offsetTop;
         a.style.transition = b.style.transition = 'transform .38s ease, opacity .38s ease';
         a.style.transform = 'translateY(' + (-dy * 0.6) + 'px)'; a.style.opacity = '0';                   // 다 부른 노란 줄은 위로 사라지고
@@ -12148,7 +12161,7 @@ const GPV_BOOST = (() => {
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
     if (VOX.fitAt !== list.clientWidth) { VOX.fitAt = list.clientWidth; list.querySelectorAll('.vx-s').forEach(d => { d.style.fontSize = ''; const w = d.scrollWidth, cw = d.clientWidth; if (w > cw + 1) { const f0 = parseFloat(getComputedStyle(d).fontSize) || 30; d.style.fontSize = Math.max(f0 * 0.55, f0 * cw / w * 0.98).toFixed(1) + 'px'; } }); }
     const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = true;
-    if (nowEl) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing ? 'smooth' : 'auto' }); }
+    if (nowEl && !VOX.browse) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing ? 'smooth' : 'auto' }); }
   }
   async function voxWake(on) {
     try { if (on) { if (navigator.wakeLock && document.visibilityState === 'visible' && (!VOX.wake || VOX.wake.released)) VOX.wake = await navigator.wakeLock.request('screen'); }

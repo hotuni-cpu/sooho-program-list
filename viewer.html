@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:06">
+  <meta name="sooho-upgrade" content="2026-12-12 22:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2706,14 +2706,28 @@ const GPV_BOOST = (() => {
   function gaugeSet(key, f) { if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
   window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
   function gaugeEnd(key) { try { GAUGE.t && GAUGE.t.delete(key); } catch (e) { /* 무시 */ } if (GAUGE.jobs.delete(key)) gaugeDraw(); }
-  function gaugeFromText(key, t) { t = String(t || ''); if (!t) { gaugeEnd(key); return; } const m1 = /(\d+)\s*\/\s*(\d+)/.exec(t), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(t); gaugeSet(key, m2 ? +m2[1] / 100 : m1 && +m1[2] > 0 ? +m1[1] / +m1[2] : null); }
+  /* 게이지 = 일 전체에 걸리는 시간 기준 (2026-12-12 22:19 수호: 「자동 가사 맞추기 등 모든 게이지를 전체 걸리는 시간 기준으로 바꿔 줘」)
+     여러 단계로 된 일(받아 적기 → 글자 시각 재기 → 검토, 모델 받기 → 악기 나누기 …)은 단계마다 0% 부터 다시 차던 것을, 단계마다 걸리는 시간 몫(w)을 정해 한 게이지로 이어 그린다.
+     GAUGE.plan[key] = [{ re: 단계 안내 글 무늬, w: 몫 }, …] — 안내 글로 지금 단계를 알아내고, 게이지는 뒤로 가지 않는다 */
+  function gaugePlanF(key, t, f) {
+    const P = GAUGE.plan && GAUGE.plan[key]; if (!P) return f;
+    let i = -1; for (let k = P.length - 1; k >= 0; k--) if (P[k].re.test(String(t || ''))) { i = k; break; }   // 뒤 단계 무늬부터 if (i < 0) i = GAUGE.planI && GAUGE.planI[key] != null ? GAUGE.planI[key] : 0;
+    if (!GAUGE.planI) GAUGE.planI = {}; if (GAUGE.planI[key] != null && i < GAUGE.planI[key]) i = GAUGE.planI[key]; GAUGE.planI[key] = i;   // 단계는 앞으로만
+    const tot = P.reduce((a, x) => a + x.w, 0), b = P.slice(0, i).reduce((a, x) => a + x.w, 0);
+    let g = (b + P[i].w * (f == null ? 0 : Math.max(0, Math.min(1, f)))) / tot;
+    if (!GAUGE.planG) GAUGE.planG = {}; if (GAUGE.planG[key] != null && g < GAUGE.planG[key]) g = GAUGE.planG[key]; GAUGE.planG[key] = g; return g;
+  }
+  function gaugePlan(key, plan) { if (!GAUGE.plan) GAUGE.plan = {}; if (plan) GAUGE.plan[key] = plan; else delete GAUGE.plan[key]; if (GAUGE.planI) delete GAUGE.planI[key]; if (GAUGE.planG) delete GAUGE.planG[key]; try { GAUGE.t && GAUGE.t.delete(key); } catch (e) { /* 무시 */ } }
+  function gaugeFromText(key, t) { t = String(t || ''); if (!t) { gaugeEnd(key); if (GAUGE.planI) delete GAUGE.planI[key]; if (GAUGE.planG) delete GAUGE.planG[key]; return; } const m1 = /(\d+)\s*\/\s*(\d+)/.exec(t), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(t); gaugeSet(key, gaugePlanF(key, t, m2 ? +m2[1] / 100 : m1 && +m1[2] > 0 ? +m1[1] / +m1[2] : null)); }
   function busy(msg) {
     if (msg) {
       /* 남은 시간 예상: 안내 글에 「3 / 8」·「3/8쪽」·「40%」처럼 얼마나 했는지가 있으면, 같은 일(숫자를 뺀 글이 같음)을 시작한 때부터 걸린 시간으로 남은 시간을 어림한다 */
       const now = performance.now(), stem = String(msg).replace(/[0-9]+/g, '#');
       let f = null; const m1 = /(\d+)\s*\/\s*(\d+)/.exec(msg), m2 = /(\d+(?:\.\d+)?)\s*%/.exec(msg);
       if (m1 && +m1[2] >= 2 && +m1[1] <= +m1[2]) f = Math.max(0, (+m1[1] - 1) / +m1[2]); else if (m2) f = Math.min(1, +m2[1] / 100);
-      if (stem !== BUSY.stem) { BUSY.stem = stem; BUSY.s0 = now; BUSY.f0 = f == null ? 0 : f; try { GAUGE.t && GAUGE.t.delete('busy'); } catch (e) { /* 무시 */ } }
+      const planned = !!(GAUGE.plan && GAUGE.plan.busy); if (planned) f = gaugePlanF('busy', msg, f);   // 여러 단계 일: 전체 기준
+      if (stem !== BUSY.stem && planned) { BUSY.stem = stem; if (!BUSY.s0) { BUSY.s0 = now; BUSY.f0 = f || 0; } }
+      else if (stem !== BUSY.stem) { BUSY.stem = stem; BUSY.s0 = now; BUSY.f0 = f == null ? 0 : f; try { GAUGE.t && GAUGE.t.delete('busy'); } catch (e) { /* 무시 */ } }
       BUSY.f = f;
       if (msg !== BUSY.msg) { BUSY.msg = msg; BUSY.t0 = now; }
       const text = () => { const sec = Math.round((performance.now() - BUSY.t0) / 1000), el2 = (performance.now() - BUSY.s0) / 1000; let left = '';
@@ -2729,7 +2743,7 @@ const GPV_BOOST = (() => {
       el.busyText.textContent = text(); bar(); el.busy.hidden = true;   /* 「…하는 중」 안내는 띄우지 않고 기능만 실행 (2026-12-10 08:07 수호: 「그냥 기능만 실행하면 돼, 뭐뭐 찾는 중 이런 것도 하지 마」) */
       if (!BUSY.timer) BUSY.timer = setInterval(() => { if (el.busy.hidden) { clearInterval(BUSY.timer); BUSY.timer = 0; return; } el.busyText.textContent = BUSY.text ? BUSY.text() : BUSY.msg; if (BUSY.bar) BUSY.bar(); }, 1000);
       BUSY.text = text; BUSY.bar = bar;
-    } else { el.busy.hidden = true; BUSY.msg = ''; BUSY.stem = ''; try { gaugeEnd('busy'); } catch (e) { /* 무시 */ } }
+    } else { el.busy.hidden = true; BUSY.msg = ''; BUSY.stem = ''; BUSY.s0 = 0; try { gaugeEnd('busy'); } catch (e) { /* 무시 */ } }
   }
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -14926,6 +14940,7 @@ const GPV_BOOST = (() => {
      싱크는 그대로 두고 소리만 바꿔 끼운다. 섞기 설정은 곡마다 기억되고 4번과 같이 쓴다. */
   const STEM = () => window.StemEngine;
   function stemClear() { clearTimeout(AUX.st); prepEnd('stem'); AUX.mixTok++; AUX.wc = null; AUX.mixMemo = null; AUX.stem = null; AUX.stemKey = ''; AUX.mix = null; AUX.mixBytes = null; AUX.note = ''; }
+  try { gaugePlan('stem', [{ re: /준비하는/, w: 1 }, { re: /모델|부품|신경망/, w: 9 }, { re: /나누는|조각/, w: 85 }, { re: /저장|정리|압축|mp3|MP3|만드는/, w: 5 }]); } catch (e) { /* 무시 */ }   // 악기 나누기: 모델 받기·준비 → 나누기 → 저장을 한 게이지로
   function stemNote(t) { AUX.note = t || ''; try { gaugeFromText('stem', t); } catch (e) { /* 무시 */ } }   // 음원 창 안에 안내 글을 띄우지 않음(단추 자리가 밀림) (2026-12-10 08:06 수호: 「이런 알림 모두 다 하지 마, 키 위치가 바뀌면 혼란해」)
   function stemForTrack() {
     try { const tr = S.score.tracks[S.trackIndex], st = tr.staves[0], pr = tr.playbackInfo.program;
@@ -16485,6 +16500,9 @@ const GPV_BOOST = (() => {
     /* 글 칸에 가사가 있으면 바꾸기 전에 따로 보관만 한다 — 아티팩트 안에서는 confirm 창이 막혀서(늘 「아니요」) 눌러도 아무 일이 없었다 (2026-12-08) */
     if (ta.value.trim()) { lyHistPush(ta.value, '받아 적기 전'); try { localStorage.setItem(lyDraftKey() + '.prev', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ } }
     STT.busy = true; btn.classList.add('on'); btn.textContent = '⏹ 멈추기';
+    /* 단계 몫(대략의 걸리는 시간): 글이 있으면 시각만 다시 재기(실마리 받아 적기 → 글자 시각), 없으면 받아 적기 → 글자 시각 → Claude 검토 */
+    gaugePlan('busy', ta.value.trim() ? [{ re: /준비/, w: 3 }, { re: /실마리|받아 적|모델|엔진|불러오/, w: 45 }, { re: /시각을 재|글자마다/, w: 52 }]
+      : [{ re: /준비/, w: 3 }, { re: /받아 적|모델|엔진|불러오/, w: 62 }, { re: /시각을 재|글자마다/, w: 30 }, { re: /Claude/, w: 5 }]);
     try {
       /* 글 칸에 가사가 있으면 그 가사는 그대로 두고 시각만 새로 잰다 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어, 직접 지우기 전까지 지우지 마」
          — 받아 적기가 고쳐 둔 「퇴사」를 「됐어」로 다시 적어 덮었다). 새로 받아 적으려면 글 칸을 직접 비운다 */
@@ -16555,7 +16573,7 @@ const GPV_BOOST = (() => {
     } catch (e) {
       console.warn('받아적기', e);
       say(e && e.code === 'cancelled' ? '멈췄어요.' : '받아 적지 못했어요: ' + ((e && e.message) || e));
-    } finally { STT.busy = false; busy(''); btn.classList.remove('on'); btn.textContent = '🎧 보컬음원으로 받아적기'; }
+    } finally { STT.busy = false; busy(''); gaugePlan('busy', null); btn.classList.remove('on'); btn.textContent = '🎧 보컬음원으로 받아적기'; }
   }
   async function lySyncOpen(silent) {
     let p = document.getElementById('lySyncDlg');

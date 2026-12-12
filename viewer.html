@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:25">
+  <meta name="sooho-upgrade" content="2026-12-12 22:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12194,11 +12194,13 @@ const GPV_BOOST = (() => {
     k.style.setProperty('--p', String(1 - (r.fr || 0))); k.hidden = false;
   }
   /* 노란 문장을 낱말마다 칸(span)으로 — 빨간 커서가 지금 부르는 낱말 위를 지나가게 (2026-12-12 수호: 「노란 자막에 빨간 커서를 달아 지금 진행 중인 곳을 보여줘」) */
+  /* 노래방 자막에 보일 때만 영어 줄 첫 글자를 대문자로 (2026-12-12 22:32 수호) — 가사 글 자체(칸 보기·악보)는 그대로 */
+  const voxCap = t => String(t || '').replace(/^(\s*["'(]?)([a-z])/, (m, a, b) => a + b.toUpperCase());
   function voxFill(el, s) {
-    el.replaceChildren(); if (!s || !s.ws) { el.textContent = s ? s.text : ''; return; }
+    el.replaceChildren(); if (!s || !s.ws) { el.textContent = s ? voxCap(s.text) : ''; return; }
     let prev = '';
     s.ws.forEach((x, k) => { let w = x.w; const glue = x.d != null ? !x.sp : k > 0 && ((/^[가-힣]$/.test(w) && /[가-힣]$/.test(prev)) || /-$/.test(prev)); if (k > 0 && !glue) el.appendChild(document.createTextNode(' '));   // Claude 가 다시 띄어 쓴 낱말이면 그 띄어쓰기로
-      const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = x.d != null ? x.d : w.replace(/-$/, ''); el.appendChild(sp); prev = w; });
+      const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = (k === 0 ? voxCap : String)(x.d != null ? x.d : w.replace(/-$/, '')); el.appendChild(sp); prev = w; });
   }
   function voxCaret() {
     const full = VOX.mode === 'full', box = full ? VOX.fs : VOX.pane; if (!box) return;
@@ -12233,21 +12235,21 @@ const GPV_BOOST = (() => {
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd'), fl = f.querySelector('.vx-list'); cdEl.hidden = true;
       /* 세로 화면(목록)과 같은 방식: 한 줄 다 부르면 목록이 위로 미끄러져 다음 줄이 그 자리로 올라오고 노란색으로. 평소엔 지금·다음 줄만 보임, 노래 3마디 전까지는 빈 화면 */
       if (fl.childElementCount !== L.length + 2 || force) { fl.replaceChildren(); const pt = document.createElement('div'); pt.className = 'vx-pad'; fl.appendChild(pt);
-        L.forEach((x, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = x.text; fl.appendChild(d); });
+        L.forEach((x, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = voxCap(x.text); fl.appendChild(d); });
         const pb = document.createElement('div'); pb.className = 'vx-pad'; fl.appendChild(pb); voxFit(); VOX.fullY = null; }
       f.classList.toggle('vhide', !!r.hide);
       /* 줄 바꾸기(굴리기)도 노란불과 같은 때 (21:36 수호: 「노란불이 들어오는 시점과 줄을 바꾸는 시점이 같아야 해」) — 노란불을 기다리는 동안은 앞 줄 자리에 머묾 */
       const sy = r.wait && r.y > 0 ? r.y - 1 : r.y;
       fl.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.hide && !r.wait); d.classList.toggle('pv', i === sy && sy !== r.y && !r.hide); d.classList.toggle('nx', i === sy + 1 && !r.hide && (r.nx || sy !== r.y));
-        if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });
+        if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? voxCap(L[i].text) : ''; d.__sp = 0; } });
       voxFit();
       const nowEl = fl.querySelector('.vx-s[data-i="' + Math.max(0, sy) + '"]');
       if (nowEl && !VOX.browse) { const nx = nowEl.nextElementSibling, hh = nowEl.offsetHeight + (nx && nx.classList.contains('vx-s') ? nx.offsetHeight + parseFloat(getComputedStyle(nowEl).marginBottom || 0) : 0);
         const top = nowEl.offsetTop - (fl.clientHeight - hh) / 2; const st0 = VOX.still; if (VOX.fullY == null) VOX.still = true; VOX.fullY = sy; voxScrollTo(fl, top); VOX.still = st0; }
       return; }
     const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
-    let fresh = false; if (VOX.paneN !== L.length || force) { fresh = true; VOX.paneN = L.length; list.replaceChildren(); L.forEach((s, i) => { if (i > 0 && s.t0 - (L[i - 1].t2 || L[i - 1].t1) >= BEAT * 6) { const g = document.createElement('div'); g.className = 'vx-gap'; list.appendChild(g); }   /* 가사 없이 6박 넘게 쉬면 한 줄 비움 (20:20 수호) */ const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
-    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.wait); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });
+    let fresh = false; if (VOX.paneN !== L.length || force) { fresh = true; VOX.paneN = L.length; list.replaceChildren(); L.forEach((s, i) => { if (i > 0 && s.t0 - (L[i - 1].t2 || L[i - 1].t1) >= BEAT * 6) { const g = document.createElement('div'); g.className = 'vx-gap'; list.appendChild(g); }   /* 가사 없이 6박 넘게 쉬면 한 줄 비움 (20:20 수호) */ const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = voxCap(s.text); list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
+    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.wait); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? voxCap(L[i].text) : ''; d.__sp = 0; } });
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
     p.style.setProperty('--vs', String(voxScale()));   // 줄이지 않고, 칸보다 긴 줄은 낱말 단위로 아랫줄
     const nowEl = list.querySelector('.vx-s[data-i="' + Math.max(0, r.wait && r.y > 0 ? r.y - 1 : r.y) + '"]'); cdEl.hidden = true;   // 줄 바꾸기도 노란불과 같은 때

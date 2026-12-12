@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 15:35">
+  <meta name="sooho-upgrade" content="2026-12-12 15:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16686,7 +16686,8 @@ const GPV_BOOST = (() => {
         }
         /* 재생 모드에서 타브 숫자를 정확히 가운데 누르고 그 자리에서 떼면 수정 모드로 (2026-12-09 00:00 수호: 「재생 모드에서 숫자를 정확히 가운데 클릭하고 그 자리에서 떼면 수정 모드로 들어가 줘」)
            숫자 상자의 가운데 40%(가로·세로) 안을 누르고 4px 안에서 떼야 함 — 숫자 옆·마디를 누르면 예전처럼 그 마디부터 재생. 재생·세는 중이면 멈추고 들어감 */
-        if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4 && !e.__dblTap) {
+        /* PC 버전만 (2026-12-12 15:43 수호: 「타브 숫자를 눌러 수정 모드로 들어가는 것은 PC 버전만 하도록 해, 태블릿·핸드폰은 수정 모드로 들어가지 않게」) — 태블릿·핸드폰은 예전처럼 그 마디부터 재생 */
+        if (pcMode() && Math.abs(dx) <= 4 && Math.abs(dy) <= 4 && !e.__dblTap) {
           const xn = neCenterTab(e.clientX, e.clientY);
           if (xn && neEditable(xn)) { if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); } if (S.playing) togglePlay(); neMode(true); NE.autoOn = false; lyClose(); neSelect(xn, 'tab'); return; }
         }

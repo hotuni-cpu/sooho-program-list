@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 13:20">
+  <meta name="sooho-upgrade" content="2026-12-12 13:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -619,6 +619,19 @@ select {
 }
 
 /* ---------- stage & paper ---------- */
+.app > #voxPane { grid-row: 2; grid-column: 1; }
+.app.immersive > #voxPane { grid-row: 1; }
+#voxPane { position: relative; z-index: 5; background: #000; overflow-y: auto; overscroll-behavior: contain; padding: 30vh 24px 50vh; min-height: 0; }
+#voxPane[hidden], #voxFull[hidden] { display: none !important; }
+#voxPane .vx-s { color: #8a8a8a; font: 700 clamp(30px, 5vw, 46px)/1.35 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; margin: 0 0 .55em; word-break: keep-all; overflow-wrap: anywhere; transition: color .2s; }
+#voxPane .vx-s.past { color: #5f5f5f; }
+#voxPane .vx-s.now { color: #ffd400; }
+#voxPane .vx-cd { position: sticky; top: 0; float: right; margin: -26vh 0 0; color: #ffd400; font: 800 clamp(40px, 7vw, 90px)/1 system-ui, sans-serif; }
+#voxFull { position: fixed; inset: 0; z-index: 2147482000; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: stretch; padding: 4vh 4vw; box-sizing: border-box; overflow: hidden; }
+#voxFull .vx-a, #voxFull .vx-b { font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
+#voxFull .vx-a { color: #ffd400; margin-bottom: .5em; }
+#voxFull .vx-b { color: #8a8a8a; }
+#voxFull .vx-cd { color: #ffd400; font: 800 60px/1.1 system-ui, sans-serif; text-align: center; margin-bottom: .15em; }   /* 노래 들어가기 전 남은 마디 3·2·1 — 글과 겹치지 않게 위 줄에 */
 .stage { position: relative; overflow: auto; padding: 12px 16px; min-height: 0; overscroll-behavior: contain; }
 .paper {
   position: relative; margin: 0 auto; background: var(--paper); color: var(--paper-ink);
@@ -2230,7 +2243,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 })();</script>
 <script src="chatnote.js?v=5"></script>
 <script src="resume.js?v=5"></script>
-<script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev"]);</script>
+<script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst"]);</script>
 <script src="aihelp.js?v=16"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=82"></script>
@@ -4074,6 +4087,8 @@ const GPV_BOOST = (() => {
     /* 받을 파일은 기기(회원)마다 다름 → 같은 곡의 파일 중에서 고르게만 (2026-12-10 07:16 수호: 「같은 곡의 어떤 파일을 받을 건지 회원들마다 달라, 기타를 받든지 공용을 받든지 선택만 하게 해」)
        — 전에는 Claude 버전이 (베이스)→(공용)을 저절로 골랐다. 같은 곡 파일이 있으면 그것만 보여 줌 */
     if (same.length) sibs = same;
+    /* 보컬 기기는 묻지 않고 보컬 → 공용 → 베이스 → 아무 파일 (2026-12-12 수호: 보컬 자막 모드 「보컬은 고르지 않아도 보컬 파일 먼저 고르고 없으면 공용 없으면 베이스 없으면 아무거나」) */
+    if (voxIs() && sibs.length) { for (const want of ['보컬', '공용', '베이스']) { const f = sibs.find(x => partNorm(partOf(x.title).part) === partNorm(want)); if (f) return f; } return sibs[0]; }
     if (sibs.length === 1 && !ask) return sibs[0];
     const mp = myPart();
     const v = await viewAsk('📡 「' + base + '」을 함께 봐요\n이 폴더의 악보 중에서 열 파일을 골라 주세요',
@@ -11758,6 +11773,94 @@ const GPV_BOOST = (() => {
     bs.forEach(b => { if (b.__lyA && b.__lyA !== 'N' && b.__lyA !== 'T') a = b.__lyA; const w = b.__ly && String(b.__ly[0] || '').trim(); if (w) { words.push(w); if (b.__lyX && b.__lyA !== 'T') x = b.__lyX; } });   /* 'T'(자동 맞추기의 시간 자리)는 손으로 고칠 때 「음마다」로 본다 */   // 자리(한 줄로)는 가사를 다 지워도 기억 — 지운 뒤 새로 쓰면 음마다로 돌아가 띄어쓰기가 사라졌다
     return { a, t: words.join(' '), x };
   }
+  /* ---------- 🎤 보컬 자막 모드 (2026-12-12 수호: 「이제 보컬 자막모드 만들자」) ----------
+     「내 악기」를 보컬(보컬 2)로 고른 기기에서만 켜진다 — 기타 치는 사람이 화면을 돌려도 자막이 나오지 않게.
+     · PC·세로 화면(핸드폰·태블릿): 메뉴는 그대로, 악보 칸만 검게 바꾸고 가사 전체를 문장마다 한 줄씩 — 지금 문장 노란색, 다음·지나간 문장 회색. 지금 문장을 저절로 따라 내려감.
+     · 핸드폰·태블릿 가로 화면: 화면 전체를 검게, 지금 문장(노란색)과 다음 문장(회색)을 같은 크기로 화면에 맞게 최대한 크게.
+     · 전주·간주(앞 문장을 다 부른 뒤): 다음 문장이 노란색. 노래가 다시 나오기 3마디 전부터 남은 마디 수 3·2·1 을 보여 줌.
+     · 문장 나누기는 저절로: 가사 자동 맞추기가 적어 둔 「문장 첫 낱말」 표시를 쓰고, 없으면 쉬는 틈(2박 넘게)·문장 부호·영어 대문자로 나눔. 너무 긴 문장은 가장 긴 틈에서 한 번 더 나눔.
+     · 자막이 보이는 동안 화면이 꺼지지 않게(wake lock). 아무것도 누르지 않아도 재생 자리를 따라 저절로 넘어감 */
+  const VOX = { on: false, full: false, pane: null, fs: null, sents: [], key: '', t: 0, cur: -2, mode: '', wake: null, raf: 0, last: '' };
+  const voxIs = () => { try { return /^보컬/.test(localStorage.getItem('gpv.myInst') || ''); } catch (e) { return false; } };
+  const voxLand = () => { try { return !!(window.GPV_PHONE && window.GPV_PHONE.type !== 'pc') && matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };
+  function voxWords() {
+    const es = entries(); if (!es.length || !S.score) return [];
+    const words = (ti) => { const out = [];
+      es.forEach((e, ei) => { let bs = []; try { bs = S.score.tracks[ti].staves[0].bars[e.index].voices[0].beats; } catch (er) { bs = []; }
+        bs.forEach(b => { const raw = (b.__ly ? [b.__ly[0]] : []).concat(b.lyrics || []).find(c => c && String(c).trim() && String(c).charAt(0) !== SOLFA_MARK); let w = String(raw || '');   /* 계이름(SOLFA_MARK)은 가사가 아님 */ if (w.charAt(0) === LY_MARK) w = lyParse(w).txt; w = w.replace(/\s+/g, ' ').trim(); if (!w) return;
+          out.push({ tick: e.start + (b.playbackStart || 0), end: e.start + (b.playbackStart || 0) + (b.playbackDuration || 480), ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 }); }); });
+      return out; };
+    let best = words(S.trackIndex);
+    if (best.length < 4) S.score.tracks.forEach((t, ti) => { if (ti === S.trackIndex) return; const w = words(ti); if (w.length > best.length) best = w; });   // 이 트랙에 가사가 없으면 가사가 가장 많은 트랙
+    return best;
+  }
+  function voxBuild() {
+    const W = voxWords(), out = []; if (!W.length) return out;
+    const hasMark = W.some(x => x.start), BEAT = 960;
+    let cur = null;
+    W.forEach((x, i) => { const p = W[i - 1], gap = p ? x.tick - p.end : 1e9;
+      const brk = !cur || (hasMark ? (x.start || gap > BEAT * 4) : (gap > BEAT * 2 || /[.!?。]$/.test(p.w) || (gap > BEAT && /^[A-Z]/.test(x.w) && !/^I\b/.test(x.w))));
+      if (brk) { cur = { w: [] }; out.push(cur); } cur.w.push(x); });
+    /* 너무 긴 문장(낱말 12개 넘게)은 가장 긴 틈에서 나눔 */
+    for (let k = 0; k < out.length; k++) { const w = out[k].w; if (w.length <= 12) continue; let bi = -1, bg = -1; for (let i = 3; i < w.length - 3; i++) { const g = w[i].tick - w[i - 1].end; if (g > bg) { bg = g; bi = i; } } if (bi > 0) { out.splice(k + 1, 0, { w: w.slice(bi) }); out[k].w = w.slice(0, bi); k--; } }
+    const join = ws => ws.reduce((s, x) => s + (s && !(/^[가-힣]$/.test(x.w) && /[가-힣]$/.test(s)) ? ' ' : '') + x.w, '').replace(/-\s+/g, '').trim();   // 한글 낱자는 붙이고, 이음표(-)로 나눈 음절도 붙인다
+    return out.map(s => ({ t0: s.w[0].tick, t1: s.w[s.w.length - 1].end, e0: s.w[0].ei, text: join(s.w) }));
+  }
+  function voxEls() {
+    if (!VOX.pane) { const p = document.createElement('div'); p.id = 'voxPane'; p.hidden = true; p.setAttribute('aria-label', '보컬 자막');
+      p.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-list"></div>'; const app = document.querySelector('.app'); (app || document.body).appendChild(p); VOX.pane = p; }
+    if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
+      f.innerHTML = '<div class="vx-cd" hidden></div><div class="vx-a"></div><div class="vx-b"></div>'; document.body.appendChild(f); VOX.fs = f; }
+  }
+  /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
+  function voxAt(tick) {
+    const L = VOX.sents; let c = -1; for (let i = 0; i < L.length; i++) { if (L[i].t0 <= tick) c = i; else break; }
+    let y = c, cd = 0;
+    if (c < 0 || tick >= L[c].t1) y = c + 1;   // 앞 문장을 다 불렀으면(전주·간주) 다음 문장이 노란색
+    if (y < L.length && y !== c) { const es = entries(); let ei = -1; for (let i = 0; i < es.length; i++) if (tick >= es[i].start && tick < es[i].end) { ei = i; break; }
+      const left = L[y].e0 - ei; if (ei >= 0 && left >= 1 && left <= 3) cd = left; }
+    return { y: Math.min(y, L.length - 1), cd };
+  }
+  function voxFit() {   // 전체 화면: 두 문장이 화면에 들어가는 가장 큰 글자
+    const f = VOX.fs, a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), H = f.clientHeight, Wd = f.clientWidth; if (!H || !Wd) return;
+    const c = f.querySelector('.vx-cd'), ch = () => c.hidden ? 0 : c.scrollHeight * 1.15;
+    let lo = 16, hi = Math.min(220, H / 2.2); for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; a.style.fontSize = b.style.fontSize = c.style.fontSize = m + 'px'; if (a.scrollHeight + b.scrollHeight + ch() + m * 0.6 <= H * 0.86 && a.scrollWidth <= Wd && b.scrollWidth <= Wd) lo = m; else hi = m; }
+    a.style.fontSize = b.style.fontSize = c.style.fontSize = lo + 'px';
+  }
+  function voxDraw(force) {
+    const L = VOX.sents, tick = S.lastTick || 0, r = voxAt(tick), sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
+    if (!force && sig === VOX.last) return; VOX.last = sig;
+    if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd');
+      f.querySelector('.vx-a').textContent = L[r.y] ? L[r.y].text : ''; f.querySelector('.vx-b').textContent = L[r.y + 1] ? L[r.y + 1].text : '';
+      cdEl.hidden = !r.cd; cdEl.textContent = r.cd ? String(r.cd) : ''; voxFit(); return; }
+    const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
+    if (list.childElementCount !== L.length || force) { list.replaceChildren(); L.forEach((s, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = s.text; list.appendChild(d); }); if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
+    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y); d.classList.toggle('past', i < r.y); });
+    const nowEl = list.querySelector('.vx-s.now'); cdEl.hidden = !r.cd; cdEl.textContent = r.cd ? String(r.cd) : '';
+    if (nowEl) { const top = nowEl.offsetTop - p.clientHeight * 0.35; p.scrollTo({ top: Math.max(0, top), behavior: S.playing ? 'smooth' : 'auto' }); }
+  }
+  async function voxWake(on) {
+    try { if (on) { if (navigator.wakeLock && document.visibilityState === 'visible' && (!VOX.wake || VOX.wake.released)) VOX.wake = await navigator.wakeLock.request('screen'); }
+      else if (VOX.wake) { const w = VOX.wake; VOX.wake = null; await w.release(); } } catch (e) { /* 막힌 화면(Claude 앱 안 등) */ }
+  }
+  function voxTick() {
+    VOX.raf = 0;
+    const want = voxIs() && !!S.score && S.mode !== 'doc';
+    if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
+    voxEls();
+    const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex;
+    let force = false;
+    if (!VOX.on || mode !== VOX.mode) { VOX.on = true; VOX.mode = mode; force = true; VOX.pane.hidden = mode !== 'pane'; VOX.fs.hidden = mode !== 'full'; document.documentElement.classList.add('vox-on'); document.documentElement.classList.toggle('vox-full', mode === 'full'); voxWake(true); }
+    const tc = S.api && S.api.tickCache;
+    if (key !== VOX.key || tc !== VOX.tc || (!S.playing && performance.now() - VOX.t > 2500)) { const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text).join('|');
+      if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
+    voxDraw(force);
+    VOX.raf = setTimeout(voxTick, S.playing ? 60 : 300);
+  }
+  document.addEventListener('visibilitychange', () => { if (VOX.on) voxWake(true); });
+  addEventListener('resize', () => { if (VOX.on) { VOX.last = ''; } });
+  setTimeout(voxTick, 1500);
+  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text) };   // 시험용
   /* 가사 두 줄 정리 (2026-12-05 수호: 「수정한 가사가 잘 인식이 안 되고 있네」 — 고친 가사 옆에 예전 글자가 작게 한 번 더 나옴)
      예전 3번에서 만든 .gp 는 한 줄 가사가 두 줄(1절·2절 자리)에 나뉘어 들어간 경우가 있다. 둘째 줄 글자는 우리 가사 모양이 안 입혀져 작게 그려지고,
      첫 줄을 고치면 둘째 줄이 그대로 남아 같은 글자가 두 번 보였다.

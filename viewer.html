@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 23:13">
+  <meta name="sooho-upgrade" content="2026-12-12 23:19">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16264,7 +16264,7 @@ const GPV_BOOST = (() => {
   }
   async function lySyncApply(text) {
     if (!S.score || !S.score.backingTrack) { toast('먼저 소리를 연결해 주세요.'); return; }
-    try { const ok = 'gpv.lyOrig.' + voxUserKey(); if (!localStorage.getItem(ok)) { const t0 = lyScoreText(); if (t0 && t0.trim()) localStorage.setItem(ok, t0.slice(0, 30000)); } } catch (e) { /* 무시 */ }   // 처음 붙이기 전 악보 가사를 기억 — 틀린 가사 검사 때 「악보에 적힌 가사」로 참고
+    try { const ok = 'gpv.lyOrig.' + voxUserKey(); if (!localStorage.getItem(ok)) { const t0 = lyScoreBarsText(); if (t0 && t0.trim()) localStorage.setItem(ok, t0.slice(0, 30000)); } } catch (e) { /* 무시 */ }   // 처음 붙이기 전 악보 가사를 기억 — 틀린 가사 검사 때 「악보에 적힌 가사」로 참고
     if (!String(text || '').trim()) text = lyScoreText();   // 비워 두면 악보에 있는 가사를 다시 맞춘다
     /* 글 칸의 낱말 시각 <분:초> 읽기: 그 표시 뒤의 낱말은 그 시각에 부른다(표시 앞의 낱말은 줄 머리 시각). 읽은 뒤 표시는 글에서 뺀다 */
     /* 「한 줄 = 한 마디」 줄: 줄 머리의 「5마디」는 그 줄의 낱말을 넣을 마디(숫자를 고치면 그 마디로 옮겨짐). 빈 줄 다음 줄이 새 문장의 처음, 이어지는 줄은 같은 문장 */
@@ -16404,6 +16404,7 @@ const GPV_BOOST = (() => {
   }
   /* 이 악보의 가사가 영어인가 (영어 글자가 한글의 두 배보다 많으면) */
   function lyIsEnglish() { try { const s = lyScoreText() || ''; const en = (s.match(/[A-Za-z]/g) || []).length, ko = (s.match(/[가-힣]/g) || []).length; return en > 10 && en > ko * 2; } catch (e) { return false; } }
+  function lyScoreBarsText() { const out = []; try { const n = S.score.masterBars.length; for (let bi = 0; bi < n; bi++) { const g = lyGet(bi); if (g.t && g.t.trim()) out.push((bi + 1) + '마디 ' + g.t.trim()); } } catch (e) { /* 무시 */ } return out.join('\n'); }   // 마디 번호를 붙인 악보 가사(원본 견주기용)
   function lyScoreText() {   // 악보에 지금 있는 가사(첫째 줄)를 마디마다 한 줄로
     const out = []; try { const n = S.score.masterBars.length; for (let bi = 0; bi < n; bi++) { const g = lyGet(bi); if (g.t && g.t.trim()) out.push(g.t.trim()); } } catch (e) { /* 무시 */ }
     return out.join('\n');
@@ -16693,8 +16694,14 @@ const GPV_BOOST = (() => {
     rows.forEach((r, i) => { const m = /^(\s*(?:(\d+)마디\s*)?(?:\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*)?)(.*)$/.exec(r); if (!m || !m[3].trim()) return;
       const toks = m[3].trim().split(/\s+/).map(t => { const q = /^(<\d{1,2}:\d{2}(?:\.\d+)?>)?(.*)$/.exec(t); return { tag: q[1] || '', w: q[2] }; }).filter(t => t.w);
       if (toks.length) items.push({ i, head: m[1], bar: m[2] ? +m[2] : null, toks }); });
+    { let blk = 0, prevI = -2, sub = 0; items.forEach(x => { const gap = rows.slice(prevI + 1, x.i).some(r => !r.trim()); if (prevI < 0 || gap) { blk++; sub = 1; } else sub++; x.blk = blk; x.sub = sub; prevI = x.i; });
+      items.forEach(x => { x.lab = items.some(y => y.blk === x.blk && y !== x) ? x.blk + '-' + x.sub : String(x.blk); }); }   // 가사 창의 줄 번호와 같게
     if (items.length < 2) return res;
-    let ref = ''; try { ref = (localStorage.getItem('gpv.lyOrig.' + voxUserKey()) || lyScoreText()).split('\n').map(l => l.trim()).filter(Boolean).join(' / ').slice(0, 4000); } catch (e) { ref = ''; }
+    let ref = '', orig = ''; try { orig = localStorage.getItem('gpv.lyOrig.' + voxUserKey()) || lyScoreBarsText(); ref = orig.split('\n').map(l => l.trim()).filter(Boolean).join(' / ').slice(0, 4000); } catch (e) { ref = ''; }
+    /* 줄마다 그 마디들의 악보 가사를 옆에 붙여 하나하나 견주게 (23:18 수호: 「원본 악보와 비교도 해 줘, 헷갈리는 게 있으면 안 돼」) */
+    const ob = {}; String(orig || '').split('\n').forEach(l => { const m = /^\s*(\d+)\s*마디\s*(.*)$/.exec(l); if (m && m[2].trim()) ob[+m[1]] = m[2].trim(); });
+    const hasOb = Object.keys(ob).length > 0;
+    items.forEach((x, k) => { if (!hasOb || x.bar == null) return; const nb = items.slice(k + 1).find(y => y.bar != null), end = nb ? Math.max(x.bar, nb.bar - 1) : x.bar + 3; const parts = []; for (let b = x.bar; b <= Math.min(end, x.bar + 4); b++) if (ob[b]) parts.push(ob[b]); x.orig = parts.join(' '); });
     say && say('Claude 가 받아 적은 글자를 살펴보는 중…');
     const tl = (opt.timing || []).slice(0, 20);
     const q = '노래를 받아 적기 엔진(Whisper)으로 받아 적은 가사예요. 언어: ' + lang + '.' +
@@ -16702,8 +16709,9 @@ const GPV_BOOST = (() => {
       (opt.full && ref ? '\n2) 박자 자리: 줄 앞의 「N마디」는 그 줄을 붙일 악보 마디예요. 아래 악보에 적힌 가사(마디마다)와 견주어, 같은 가사가 분명히 다른 마디에 있으면 그 줄의 마디 번호(bar)를 고쳐 주세요. 확실할 때만.' : '') +
       (ref ? '\n참고 — 악보에 적힌 가사(「N마디 낱말…」, 틀린 곳이 있을 수 있음): ' + ref : '') +
       (tl.length ? '\n참고 — 소리로 본 싱크 의심(그 낱말 시각에 목소리가 없거나 시각이 거꾸로): ' + tl.map(x => (x.bar ? x.bar + '마디 ' : '') + x.w + '(' + x.why + ')').join(', ') : '') +
-      '\n받아 적은 줄(번호: [마디] 낱말들): \n' + items.map((x, k) => k + ': [' + (x.bar != null ? x.bar : '?') + '] ' + x.toks.map(t => t.w).join(' | ')).join('\n') +
-      '\n답은 JSON 만: {"rows":[{"k":번호,"w":["고친","낱말"],"bar":마디번호}],"note":"무엇을 고쳤는지와 싱크·박자에 대한 의견 (한국어, 2~4문장)"} — 고친 줄만 rows 에(w·bar 는 바꾼 것만).';
+      (opt.full ? '\n곡: ' + ((S.score && S.score.title) || S.fileName || '') + (S.score && S.score.artist ? ' — ' + S.score.artist : '') + ' — 이 노래를 알고 있으면 헷갈리는 곳을 가리는 데 참고하세요(모르면 지어내지 말 것).' : '') +
+      '\n받아 적은 줄(k번: 줄 번호 [마디] 낱말들 ‖ 그 마디 악보 가사): \n' + items.map((x, k) => k + '번: 줄 ' + (x.lab || k + 1) + ' [' + (x.bar != null ? x.bar : '?') + '] ' + x.toks.map(t => t.w).join(' | ') + (x.orig ? ' ‖ 악보: ' + x.orig : '')).join('\n') +
+      '\n답은 JSON 만: {"rows":[{"k":번호,"w":["고친","낱말"],"bar":마디번호}],"note":"무엇을 고쳤는지와 싱크·박자에 대한 의견 (한국어, 2~5문장). 줄은 꼭 「줄 번호」(위의 「줄 N」)로 말하고, 받아 적은 것과 악보 가사가 달라 헷갈리는데 못 정한 곳은 줄 번호와 두 글을 함께 적어 수호가 확인하게"} — 고친 줄만 rows 에(w·bar 는 바꾼 것만).';
     const a = await AIHelp.askJson(q); if (!a) return res;
     if (Array.isArray(a.rows)) a.rows.forEach(r => { const x = items[+r.k]; if (!x) return;
       if (Array.isArray(r.w) && r.w.length === x.toks.length) { const ws = r.w.map(v => String(v || '').trim()); if (!ws.some(v => !v || /\s/.test(v))) x.toks.forEach((t, j) => { if (t.w !== ws[j]) { t.w = ws[j]; res.n++; } }); }
@@ -16826,7 +16834,7 @@ const GPV_BOOST = (() => {
     const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
     if (rawBtn) { rawBtn.hidden = !timed; rawBtn.textContent = p.dataset.raw === '1' ? '칸으로 보기' : '글로 보기'; }
     if (!timed || p.dataset.raw === '1') { box.hidden = true; ta.hidden = false; const eb = p.querySelector('#lyEdBar'); if (eb) eb.hidden = true; return; }
-    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}'; document.head.appendChild(st); }
+    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .ln-no{min-width:2.2em;text-align:right;font:700 13px system-ui,sans-serif;color:#9a8f6a;margin-right:2px;user-select:none}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}'; document.head.appendChild(st); }
     /* 글 → 줄 묶음(blocks) → 줄(rows: 머리 + 낱말들) */
     const blocks = []; let cur = null;
     ta.value.split('\n').forEach(line => {
@@ -16891,7 +16899,7 @@ const GPV_BOOST = (() => {
       } };
     const draw = () => {
       box.replaceChildren();
-      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln';
+      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄'; ln.appendChild(no); }   // 줄 번호 (23:18 수호: 「줄 번호 좀 매겨 줘, 몇 번 줄이라 얘기하는데 찾기가 힘드네」)
         b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
           r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
             e.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); });

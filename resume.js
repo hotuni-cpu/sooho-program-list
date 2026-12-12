@@ -223,13 +223,16 @@
 
   /* ---------- 설정 따라 적기 ---------- */
   var syncNow = null;
-  R.settings = function (app, prefixes) {
+  /* skip: 기기마다 다른 값(화면 버전·기기 번호 등)은 다른 기기로 옮기지도, 클라우드에 적지도 않는다 (2026-12-12 수호: 「기본이 자동으로 되게」 — PC 의 화면 버전 「PC」가 새 핸드폰에 옮겨졌다) */
+  R.settings = function (app, prefixes, skip) {
+    skip = skip || [];
     function snap() {
       var o = {};
       try {
         for (var i = 0; i < localStorage.length; i++) {
           var k = localStorage.key(i);
           if (!prefixes.some(function (p) { return k.indexOf(p) === 0; })) continue;
+          if (skip.indexOf(k) >= 0) continue;
           var v = localStorage.getItem(k);
           if (v != null && v.length <= 4000) o[k] = v;
         }
@@ -245,7 +248,7 @@
       if (!seen) {
         // 이 기기에 표시가 없다 = 처음 여는 기기이거나 저장이 지워졌다 → 클라우드에 적어 둔 설정을 되살린다
         // 화면 종류별 열쇠(「…@pc」 등)는 맨 나중에 — 1번 뷰어는 종류 없는 열쇠를 지금 종류 칸에 적으므로, 그 종류의 제 값이 이기게
-        Object.keys(saved).sort(function (a, b) { return (a.indexOf('@') > 0) - (b.indexOf('@') > 0); }).forEach(function (k) { try { localStorage.setItem(k, saved[k]); filled++; } catch (e) { /* 무시 */ } });
+        Object.keys(saved).filter(function (k) { return skip.indexOf(k) < 0; }).sort(function (a, b) { return (a.indexOf('@') > 0) - (b.indexOf('@') > 0); }).forEach(function (k) { try { localStorage.setItem(k, saved[k]); filled++; } catch (e) { /* 무시 */ } });
         try { localStorage.setItem(MARK, '1'); } catch (e) { /* 무시 */ }
         try { if (localStorage.getItem(MARK) !== '1') filled = 0; } catch (e) { filled = 0; }   // 저장이 아예 안 되는 곳이면 새로 열지 않음
       }

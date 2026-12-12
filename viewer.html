@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 12:06">
+  <meta name="sooho-upgrade" content="2026-12-12 12:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -26,8 +26,12 @@
 window.GPV_PHONE = (() => {
   let mode = 'auto', scale = 0.65;
   try {
-    const m = localStorage.getItem('gpv.phone'); if (m === 'phone' || m === 'tablet' || m === 'pc') mode = m;
-    const k = parseFloat(localStorage.getItem('gpv.phoneScale')); if (k > 0.2 && k <= 1) scale = k;
+    /* 기본은 「자동」 (2026-12-12 수호: 「기본이 자동으로 되게 설정해줘」) — 화면 버전·줄이는 비율은 이 기기에서 직접 고른 때(gpv.phoneHere=1)만 따른다.
+       전에는 클라우드 옵션 되살리기(resume.js)가 PC 의 「PC」 값을 새 핸드폰에 옮겨, 클로드 APK 핸드폰이 PC 버전으로 열렸다 */
+    if (localStorage.getItem('gpv.phoneHere') === '1') {
+      const m = localStorage.getItem('gpv.phone'); if (m === 'phone' || m === 'tablet' || m === 'pc') mode = m;
+      const k = parseFloat(localStorage.getItem('gpv.phoneScale')); if (k > 0.2 && k <= 1) scale = k;
+    }
   } catch (e) { /* ignore */ }
   const short = Math.min(screen.width || 9999, screen.height || 9999);
   const coarse = !window.matchMedia || matchMedia('(pointer: coarse)').matches;
@@ -2225,8 +2229,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="resume.js?v=4"></script>
-<script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
+<script src="resume.js?v=5"></script>
+<script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev"]);</script>
 <script src="aihelp.js?v=16"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=82"></script>
@@ -17588,11 +17592,11 @@ const GPV_BOOST = (() => {
       const reload = msg => { savePos(); toast(msg); setTimeout(() => location.reload(), 400); };
       seg.addEventListener('click', e => {
         const b = e.target.closest('button[data-phone]'); if (!b || b.dataset.phone === P.mode) return;
-        try { localStorage.setItem('gpv.phone', b.dataset.phone); } catch (err) { /* ignore */ }
+        try { localStorage.setItem('gpv.phone', b.dataset.phone); localStorage.setItem('gpv.phoneHere', '1'); } catch (err) { /* ignore */ }
         reload(b.dataset.phone === 'auto' ? '자동 감지로 다시 불러와요…' : (TN[b.dataset.phone] || '태블릿') + ' 버전으로 다시 불러와요… (옵션은 ' + (TN[b.dataset.phone] || '태블릿') + ' 것으로)');
       });
       selS.addEventListener('change', () => {
-        try { localStorage.setItem('gpv.phoneScale', selS.value); } catch (err) { /* ignore */ }
+        try { localStorage.setItem('gpv.phoneScale', selS.value); localStorage.setItem('gpv.phoneHere', '1'); if (!localStorage.getItem('gpv.phone')) localStorage.setItem('gpv.phone', P.mode); } catch (err) { /* ignore */ }
         if (P.on) reload('핸드폰 크기를 바꿔서 다시 불러와요…');
         else toast('핸드폰 버전일 때 이 크기로 보여요');
       });

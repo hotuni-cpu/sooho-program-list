@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 22:00">
+  <meta name="sooho-upgrade" content="2026-12-12 22:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12609,7 +12609,12 @@ const GPV_BOOST = (() => {
   let shGetChunk = 512 * 1024;            // 한 번에 받는 크기 (응답이 잘리면 줄임)
   let SH_PUT_CHUNK = 700 * 1024;   /* 2026-12-08: 512KB → 700KB — 조각 수를 줄임(서버가 마지막에 조각을 합칠 때 조각이 많으면 「Too many subrequests」). 커넥터가 큰 입력을 거절하면 512KB 로 되돌림 */
   const SH_PUT_CHUNK_OLD = 512 * 1024;        // 한 번에 올리는 크기 (커넥터 입력 1MB 한도 안쪽, base64 로 1.33배)
-  function shProg(done, total, up) { try { if (total > SH_PUT_CHUNK && window.__gpvShProgress) window.__gpvShProgress(done, total, up); } catch (e) { /* 무시 */ } }
+  /* 올리기 진행 = 올릴 파일 전체 기준 (2026-12-12 22:05 수호: 「올리기 할 때도 전체 파일을 모두 올리는 기준으로 진행 상황을 알려 줘」) — 전에는 파일 하나마다 0→100% 를 다시 셌다.
+     UPB.on 인 동안(공유 악보 올리기 한 번) 악보·음원·악기별 음원·원본·정보를 모두 합친 바이트로 한 게이지 */
+  const UPB = { on: false, total: 0, done: 0 };
+  const upbLen = b => !b ? 0 : (typeof b === 'string' ? b.length : (b.byteLength != null ? b.byteLength : (b.size || 0)));
+  function upbShow(cur) { try { if (window.__gpvShProgress) window.__gpvShProgress(Math.min(UPB.total - 1, UPB.done + (cur || 0)), Math.max(1, UPB.total), true); } catch (e) { /* 무시 */ } }
+  function shProg(done, total, up) { if (up && UPB.on) { upbShow(done); return; } try { if (total > SH_PUT_CHUNK && window.__gpvShProgress) window.__gpvShProgress(done, total, up); } catch (e) { /* 무시 */ } }
   async function shMcpFetch(url, init) {
     const u = new URL(url), path = u.pathname, method = String(init.method || 'GET').toUpperCase();
     const h = new Headers(init.headers || {}), auth = (h.get('Authorization') || '').replace(/^Bearer\s+/i, ''), ct = h.get('Content-Type') || '';
@@ -12669,10 +12674,11 @@ const GPV_BOOST = (() => {
     return k;
   }
   async function soundPut(name, body, type) {
-    const k = soundKey(false);
+    const k = soundKey(false), sz = upbLen(body);
     const r = await fetch(SOUND_HOST + '/s/' + name, { method: 'PUT', headers: { Authorization: 'Bearer ' + k, 'Content-Type': type }, body });
     if (r.status === 401) { localStorage.removeItem('gpv.soundKey'); throw new Error('올리기 암호가 맞지 않아요. 다시 연결하면 암호를 물어볼게요'); }
     if (!r.ok) throw new Error('서버 응답 ' + r.status);
+    if (UPB.on) { UPB.done += sz; upbShow(0); }
   }
   // 연결하거나 싱크를 바꾸면 잠시 뒤 올린다. 연결 직후(withAudio)에는 소리 파일도 같이 올린다
   /* 2026-12-04 수호: 「음원을 연결할 때 서버에 올리는 건 내가 공유폴더에 올릴 때 하면 돼, 작업하며 연결한 파일은 클로드 버전에만」
@@ -13910,7 +13916,8 @@ const GPV_BOOST = (() => {
      음원은 곡과 따로 된 「음원 자리」(audioId)에 올리고, 음원 파일 내용의 지문(SHA-256, audioHash)을 정보에 적는다.
      올릴 때 같은 지문의 곡이 이미 있으면(opt.reuse) 그 음원 자리를 그대로 가리키고 음원·악기별 음원은 안 올린다 */
   async function shHash(u8) { const d = new Uint8Array(await crypto.subtle.digest('SHA-256', u8)); return Array.from(d).map(b => b.toString(16).padStart(2, '0')).join(''); }
-  async function sharedUpload(folder, sameId, say, keepTitle, opt) {
+  async function sharedUpload() { try { return await sharedUpload0.apply(null, arguments); } finally { if (UPB.on) { UPB.on = false; try { if (window.__gpvShProgress) window.__gpvShProgress(1, 1, true); } catch (e) { /* 무시 */ } } } }   // 끝나거나 실패하면 전체 게이지를 닫음
+  async function sharedUpload0(folder, sameId, say, keepTitle, opt) {
     say = say || (() => {}); opt = opt || {};
     if (!S.score || S.mode === 'doc') throw new Error('기타프로 악보를 연 뒤에 올려 주세요');
     if (!SOUND_HOST) throw new Error('공유 서버 주소가 없어요');
@@ -13927,11 +13934,15 @@ const GPV_BOOST = (() => {
       const cands = [prev && prev.created, prev && prev.at, opt.prevAt, boxRec && boxRec.at, boxRec && boxRec.meta && boxRec.meta.created].map(Number).filter(v => v > 1.6e12);
       if (cands.length) created = Math.min.apply(null, cands); }
     say('악보를 올리는 중…');
-    await soundPut(id + '.gp', gpExportBytes(true).bytes, 'application/octet-stream');
+    const gpBytes = gpExportBytes(true).bytes;
+    { const newAudio = !!(AUX.name && AUX.bytes) && !(opt.reuse && opt.reuse.audioId), stemN = AUX.stem && STEM() ? STEM().SOURCES.length : 0, stemEst = AUX.bytes ? Math.round(AUX.bytes.length * 0.6) : 0;
+      UPB.on = true; UPB.done = 0; UPB.stemEst = stemEst; UPB.total = upbLen(gpBytes) + (newAudio ? AUX.bytes.length : 0) + (AUX.name && AUX.bytes && (newAudio || !(opt.reuse && (opt.reuse.stems || []).length)) ? stemN * stemEst : 0) + 4096; upbShow(0); }
+    await soundPut(id + '.gp', gpBytes, 'application/octet-stream');
     const stems = []; let audioId = '', audioHash = '';
     const upStems = async to => { if (AUX.stem && STEM()) for (const n of STEM().SOURCES) {
         say('악기별 음원을 올리는 중… (' + STEM().SHORT[n] + ')');
         let b = null; try { b = await stemMp3Blob(AUX.stem.key, n); } catch (e) { b = null; }
+        if (UPB.on) UPB.total += (b ? upbLen(b) : 0) - (UPB.stemEst || 0);   // 짐작한 크기를 실제 크기로
         if (!b) continue; await soundPut(to + '.s-' + SH_STEM[n] + '.mp3', b, 'audio/mpeg'); stems.push(n);
       } };
     if (AUX.name && AUX.bytes) {
@@ -13953,7 +13964,7 @@ const GPV_BOOST = (() => {
     /* 원본(PDF·사진)도 같이 (2026-12-05 수호: 「gp파일로 전환한 원본 pdf파일도 같이 기록 파일로 저장해서 올릴 때 같이 올리도록」) — 첫 PDF, 없으면 첫 사진 하나 */
     let src = opt.keepSrc || null;
     if (!opt.keepSrc) try { const rec = await LAST.getKey('src:' + S.fileName); const f = rec && rec.files && (rec.files.find(x => /pdf/i.test(x.type || '') || /\.pdf$/i.test(x.name || '')) || rec.files.find(x => /\.(png|jpe?g)$/i.test(x.name || '')));
-      if (f && f.blob && f.blob.size <= SOUND_MAX) { const ext = /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || '') ? 'pdf' : /\.png$/i.test(f.name) ? 'png' : 'jpg';
+      if (f && f.blob && f.blob.size <= SOUND_MAX) { if (UPB.on) UPB.total += f.blob.size; const ext = /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || '') ? 'pdf' : /\.png$/i.test(f.name) ? 'png' : 'jpg';
         say('원본 ' + ext.toUpperCase() + '를 올리는 중…'); await soundPut(id + '.' + ext, new Uint8Array(await f.blob.arrayBuffer()), ext === 'pdf' ? 'application/pdf' : 'image/' + (ext === 'png' ? 'png' : 'jpeg'));
         src = { name: f.name, type: f.type || '', ext, ver: rec.ver || '' }; } } catch (e) { console.warn('원본 올리기', e); }
     /* 처음 올린 때(created)와 고친 때(at)를 따로 (2026-12-09 수호: 「수정 날짜도 좀 써 놨으면 좋겠네」) — 같은 곡을 다시 올리면 처음 올린 때는 그대로 */

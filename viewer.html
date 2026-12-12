@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 15:00">
+  <meta name="sooho-upgrade" content="2026-12-12 15:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2912,6 +2912,7 @@ const GPV_BOOST = (() => {
   /* 앱(수호 프로그램)인데 앱이 음원을 못 틀고 웹 소리로 나갈 때(예전 앱 + 1배가 아닌 빠르기 등): 웹 소리는 늦게 나오므로 그만큼 커서·자막을 늦춘다 (2026-12-12 수호: 「두 버전이 함께 작동하도록 해야 해」).
      늦음은 이 기기의 오디오 출력 지연(AudioContext outputLatency+baseLatency)으로 재고, 모르면 0.25초 */
   function appWebLatMs() {
+    if (!NP_USE) return 0;   // 같은 엔진 — APK 도 웹과 같은 셈 (아래 npTick 위 설명)
     try { if (!window.SoohoNative || !S.hasAudio || CLK.silent || !S.playing) return 0;
       if (BT.appLat == null) { BT.appLat = 250; try { const AC = window.AudioContext || window.webkitAudioContext, c = new AC(); setTimeout(() => { try { const v = ((c.outputLatency || 0) + (c.baseLatency || 0)) * 1000; if (v > 40) BT.appLat = Math.min(600, Math.round(v)); c.close(); } catch (e) { /* 무시 */ } }, 600); } catch (e) { /* 무시 */ } }
       return BT.appLat; } catch (e) { return 0; }
@@ -2943,7 +2944,11 @@ const GPV_BOOST = (() => {
       NAP.src = src; NAP.loading = ''; try { window.__soohoRecLog && window.__soohoRecLog('np-load', Math.round(n / buf.sampleRate) + '초 ' + buf.sampleRate + 'Hz'); } catch (e) { /* 무시 */ }
     } catch (e) { NAP.loading = ''; NAP.fail++; try { window.__soohoRecLog && window.__soohoRecLog('np-err', String((e && e.message) || e)); } catch (x) { /* 무시 */ } }
   }
+  /* 같은 엔진 하나로 (2026-12-12 15:10 수호: 「같은 엔진을 써서 하나로 만들어야 해」) — 클로드 APK 만 음원을 앱 재생기(NativePlayer)로 따로 틀고 커서 늦춤도 따로 셈해서
+     핸드폰 Claude 앱(웹)과 싱크가 달랐다. 이제 APK 도 웹과 똑같이 화면 재생기(alphaTab <audio>)로 틀고 커서도 같은 셈을 쓴다. 앱 재생기 코드는 남겨 두되 쓰지 않는다(NP_USE) */
+  const NP_USE = false;
   function npTick() {
+    if (!NP_USE) { if (NAP.on || (NAP.ae && NAP.ae.__npMuted)) npOff(NAP.ae); return; }
     const N = window.SoohoNative; if (!N || !N.npSync) return;
     let ae = null; try { ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement; } catch (e) { ae = null; }
     if (NAP.ae && NAP.ae !== ae) npOff(NAP.ae);
@@ -10260,8 +10265,17 @@ const GPV_BOOST = (() => {
       const info = { at: new Date().toISOString(), file: S.fileName, phone: (window.GPV_PHONE || {}).type, app: !!window.SoohoNative, nap: NAP.on, napLast: NAP.last, napFail: NAP.fail, bt: { auto: BT.auto, manual: BT.manual, autoSec: BT.autoSec, sup: BT.supported, sec: btSec(), delayMs: btDelayMs() },
         ctx, silent: !!CLK.silent, ens: !!ENS.on, hasAudio: !!S.hasAudio, stem: !!AUX.stem, ae: ae ? { t: ae.currentTime, rate: ae.playbackRate, muted: ae.muted, paused: ae.paused } : null, tick: lt, bkTick: bk,
         auxT: (() => { try { return Math.round(metMs(lt)) / 1000; } catch (e) { return null; } })(), sync0: AUX.sync && AUX.sync.pts ? AUX.sync.pts[0] : null, speed: S.speed, vox: VOX.on ? VOX.mode : '' };
-      const nm = 'fix-' + (await shHash(new TextEncoder().encode('synclog'))).slice(0, 24) + '.json';
-      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-synclog', v: 1, dev: fixDevId(), info }) });
+      /* 기기마다 따로 남긴다 (2026-12-12 15:10 수호: 「넌 교묘하게 날 속이고 있어」 — 예전에는 모든 기기가 같은 이름 하나에 써서 APK 기록과 웹 기록이 서로 덮였다, 그래서 둘을 견줄 수 없었다).
+         기기 이름표는 'gpv.' 가 아닌 열쇠에 — 'gpv.' 값은 설정 이어 하기로 다른 기기에 옮겨질 수 있다. 싱크 지문·판도 함께 남겨 두 버전이 같은 싱크를 쓰는지 숫자로 본다 */
+      try { const p = (AUX.sync && AUX.sync.pts) || []; let h = 0x811c9dc5; const js = JSON.stringify(p); for (let i = 0; i < js.length; i++) h = Math.imul(h ^ js.charCodeAt(i), 0x01000193) >>> 0;
+        info.syncSig = { n: p.length, first: p[0], last: p[p.length - 1], h: h.toString(36), ok: !!(AUX.sync && AUX.sync.ok), keep: !!(AUX.sync && AUX.sync.keep), tempoMode: (() => { try { return localStorage.getItem('gpv.tempoMode') || ''; } catch (e) { return ''; } })() };
+        info.audio = { name: AUX.name, size: AUX.bytes ? AUX.bytes.length : 0 }; info.ver = (document.querySelector('meta[name="sooho-upgrade"]') || {}).content || ''; info.ua = (navigator.userAgent || '').slice(-90); info.cal = SPEED_CAL; } catch (e) { /* 무시 */ }
+      let sd = ''; try { sd = localStorage.getItem('sooho.syncLogDev') || ''; if (!/^[0-9a-z]{10}$/.test(sd)) { sd = Math.random().toString(36).slice(2, 12).padEnd(10, '0'); localStorage.setItem('sooho.syncLogDev', sd); } } catch (e) { sd = 'x'; }
+      const tag = (window.SoohoNative ? 'apk' : 'web') + '-' + sd;
+      const nm = 'fix-' + (await shHash(new TextEncoder().encode('synclog|' + tag))).slice(0, 24) + '.json';
+      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-synclog', v: 2, dev: tag, info }) });
+      try { const ix = 'fix-' + (await shHash(new TextEncoder().encode('synclog-index'))).slice(0, 24) + '.json'; let L = []; try { const r = await fetch(SOUND_HOST + '/s/' + ix, { cache: 'no-store' }); if (r.ok) L = (await r.json()).list || []; } catch (e) { L = []; }
+        if (!L.some(x => x.tag === tag)) { L.push({ tag, nm }); await fetch(SOUND_HOST + '/s/' + ix, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-synclog-index', list: L.slice(-20) }) }); } } catch (e) { /* 무시 */ }
     } catch (e) { /* 다음에 */ }
   }, 1000);
   setTimeout(async () => {

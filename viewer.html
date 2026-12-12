@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:11">
+  <meta name="sooho-upgrade" content="2026-12-12 14:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11885,7 +11885,10 @@ const GPV_BOOST = (() => {
     k.style.setProperty('--p', String(1 - (r.fr || 0))); k.hidden = false;
   }
   function voxDraw(force) {
-    const L = VOX.sents, tick = S.lastTick || 0, r = voxAt(tick); voxCount(r); VOX.y = r.y; const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
+    /* 자막 자리 = 화면 커서와 같은 자리 (2026-12-12 수호: 「PC 는 싱크가 맞는데 휴대폰은 안 맞아」) — 전에는 재생기가 알려 준 자리(S.lastTick)를 그대로 써서
+       블루투스 싱크(소리가 늦게 나오는 만큼 커서를 늦춤)·알림 사이를 메우는 흐름이 빠졌다. 커서가 쓰는 자리(bkRaw: 지연을 뺀 지금 자리)를 그대로 쓴다 */
+    let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
+    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd');
       f.querySelector('.vx-a').textContent = L[r.y] ? L[r.y].text : '';

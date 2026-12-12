@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:21">
+  <meta name="sooho-upgrade" content="2026-12-12 14:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3679,6 +3679,7 @@ const GPV_BOOST = (() => {
     const es = entries(); if (!es.length) return;
     if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨 (PC 모드는 빼고)
     ensStop();
+    try { if (WORK.timer) { clearTimeout(WORK.timer); WORK.timer = 0; workPush(); } } catch (x) { /* 무시 */ }   // 고친 싱크가 아직 안 올라갔으면 시작 전에 바로 올린다 (2026-12-12)
     const e = es[Core.findEntry(es, tick)]; tick = Math.max(tick, e.start);
     seekTick(tick, false); ensJump(tick); S.playStart = tick;
     const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
@@ -4302,6 +4303,7 @@ const GPV_BOOST = (() => {
     // 이미 같은 시작을 다른 길(소리 ↔ 인터넷)로 받아 출발했거나 출발할 참이면 건너뜀
     if (BAND.startAt && rt - BAND.startAt < 2500 && Math.round(d.bar) === BAND.startBar) return;
     BAND.lastGo = rt;
+    try { workSyncNow(); } catch (x) { /* 무시 */ }   // 따라 시작: 계정에 더 새 싱크가 있으면 시작 전에 끼운다 (2026-12-12)
     const es = entries(); if (!es.length) return;
     // 같은 악보면 그 자리 그대로, 다른 악보면 같은 마디 번호(그 마디가 없으면 알림)
     let tick;
@@ -13796,7 +13798,7 @@ const GPV_BOOST = (() => {
       const st = L.st, c = WORK.cloud, me = workDev(), same = !!(c && songKey(c.name) === songKey(st.name));
       if (!st.aux && same && c.aux) st.aux = c.aux;                        // 이 기기에 음원이 아직 없으면 계정의 음원 기록을 그대로 둔다
       if (c && workSig(c) === workSig(st)) return;                          // 바뀐 것이 없다
-      if (c && c.dev !== me && c.at > workBase() && !(fileOpened && !same)) { if (same || WORK.first) workApply(c); return; }   // 다른 기기의 것이 더 새롭다 → 내 것을 올리지 않고 그쪽으로 맞춘다
+      if (c && c.dev !== me && c.at > workBase() && !(fileOpened && !same)) { try { JANK.mark('작업 이어 하기: 다른 기기 것이 더 새로워 올리지 않고 받음'); } catch (e) { /* 무시 */ } if (same || WORK.first) workApply(c); return; }   // 다른 기기의 것이 더 새롭다 → 내 것을 올리지 않고 그쪽으로 맞춘다
       st.file = same && c.file && c.fsig === st.fsig ? c.file : null;
       if (!st.file) { const r = await WORK.A.upload(new Blob([await workB64(new Blob([L.bytes]))], { type: 'text/plain' }), { type: 'text/plain' }); st.file = { id: r.id }; }
       if (st.aux && !st.aux.id && !st.aux.big) {
@@ -13811,7 +13813,7 @@ const GPV_BOOST = (() => {
         }
       }
       const at = Date.now(), doc = Object.assign({ k: 'work', v: 1, at, dev: me }, st);
-      await WORK.ref.set(doc); workBase(at); WORK.cloud = doc;
+      await WORK.ref.set(doc); workBase(at); WORK.cloud = doc; try { JANK.mark('작업 이어 하기: 올림' + (st.aux ? ' (싱크 ' + (JSON.parse(st.aux.sync).pts || [])[0] + '초~)' : '')); } catch (e) { /* 무시 */ }
       /* 바뀌어서 버려진 예전 파일은 새 기록을 쓴 뒤 지운다 */
       const keep = new Set([doc.file && doc.file.id, doc.aux && doc.aux.id].filter(Boolean));
       for (const id of [c && c.file && c.file.id, c && c.aux && c.aux.id]) { if (id && !keep.has(id)) { try { await WORK.A.delete(id); } catch (e) { /* 무시 */ } } }
@@ -13866,6 +13868,20 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('작업 이어 하기: 받지 못했어요', e); }
     finally { WORK.applying = false; }
   }
+  /* 합주 따라 시작할 때 싱크만 바로 받기 (2026-12-12 수호: 「싱크를 고치면 따라 시작한 폰이 수정이 반영돼야 하는데」) — 계정에 다른 기기가 올린 더 새 싱크가 있고
+     같은 곡·같은 음원이면, 다시 열지 않고 싱크만 바꿔 끼운다(다시 그리기는 재생이 끝난 뒤). 전에는 재생·따라 재생 중이면 멈출 때까지(최대 2분) 기다렸다 */
+  function workSyncNow(c) {
+    try {
+      c = c || WORK.cloud; if (!c || !c.aux || !c.aux.sync || c.dev === workDev() || !(c.at > workBase()) || !S.score || songKey(c.name) !== songKey(S.fileName)) return false;
+      if (AUX.name !== c.aux.name || !AUX.bytes || AUX.bytes.length !== c.aux.size) return false;
+      if (JSON.stringify(AUX.sync) === c.aux.sync) return false;
+      const sy = JSON.parse(c.aux.sync); AUX.sync = sy; auxApply(S.score, sy); try { auxLabel(); } catch (e) { /* 무시 */ }
+      LAST.getKey(auxKey(S.fileName, S.score)).then(h => { if (h && h.blob) LAST.putKey(auxKey(S.fileName, S.score), Object.assign({}, h, { sync: sy, at: Date.now() })); }).catch(() => {});
+      afterPlay(() => { try { auxRerender(); } catch (e) { /* 무시 */ } }, 500);
+      JANK.mark('합주: 다른 기기 싱크를 바로 받음 (' + ((sy.pts || [])[0]) + '초~)');
+      return true;
+    } catch (e) { console.warn('싱크 바로 받기', e); return false; }
+  }
   async function workInit() {
     try {
       if (WORK.ref || !(await cloudInit())) return;
@@ -13875,7 +13891,7 @@ const GPV_BOOST = (() => {
         const doc = snap && snap.docs && snap.docs[0], d = doc && doc.data ? doc.data() : null, first = WORK.first;
         WORK.cloud = d && d.v === 1 ? d : null; WORK.ready = true;
         const c = WORK.cloud;
-        if (c && c.dev !== workDev() && c.at > workBase()) { const same = !!(S.fileName && songKey(c.name) === songKey(S.fileName)); if (first || same) workApply(c).then(() => { WORK.first = false; }); else WORK.first = false; }
+        if (c && c.dev !== workDev() && c.at > workBase()) { const same = !!(S.fileName && songKey(c.name) === songKey(S.fileName)); if (same && (S.playing || MET.counting) && workSyncNow(c)) { /* 재생 중이라도 싱크만은 바로 */ } if (first || same) workApply(c).then(() => { WORK.first = false; }); else WORK.first = false; }
         else { WORK.first = false; if (WORK.queued) { WORK.queued = false; workTouch(); } }
       }, e => { console.warn('작업 이어 하기: 계정 알림을 받지 못했어요', e); });
     } catch (e) { console.warn('작업 이어 하기', e); }
@@ -16304,7 +16320,7 @@ const GPV_BOOST = (() => {
     if (show) setTimeout(() => { try { fitReSync(); fitChgShow(); } catch (e) { /* 무시 */ } }, 0);
     if (!AUX.pad) {
       const st = document.createElement('style');
-      st.textContent = '#auxPad{z-index:60}#auxPad[hidden]{display:none}#auxPad .drawer-body{display:flex;flex-direction:column;gap:7px;flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px 24px;font:600 14px system-ui,sans-serif;color:#111}#auxPad .drawer-head .ax{height:auto;min-height:36px;padding:0 14px}#auxPad .drawer-body>*{flex-shrink:0}#auxPad button.on{background:#e7f0ff;border-color:#2563eb;color:#1d4ed8}#auxPad .sr input{flex:1;min-width:0;height:28px}#auxPad .r.sr{flex-wrap:nowrap;gap:4px}#auxPad .sr .pm-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:4px}#auxPad .sr .pm-btn{width:30px;height:30px;min-width:0;padding:0;border-radius:50%;flex:none}#auxPad .sr .t{min-width:62px;flex:none;white-space:nowrap}#auxPad .sr .v{min-width:52px!important;width:52px;flex:none;text-align:right}#auxPad .sr button[data-a]{flex:none;min-width:0;padding:0 9px}#auxStem{padding-bottom:4px;display:flex;flex-direction:column;gap:7px}' +
+      st.textContent = '#auxPad{z-index:60}#auxPad[hidden]{display:none}#auxPad .drawer-body{display:flex;flex-direction:column;gap:7px;flex:1 1 auto;min-height:0;overflow-y:auto;padding:12px 14px 24px;font:600 14px system-ui,sans-serif;color:#111}#auxPad .drawer-head .ax{height:auto;min-height:36px;padding:0 14px}#auxPad .drawer-body>*{flex-shrink:0}#auxPad button.on{background:#e7f0ff;border-color:#2563eb;color:#1d4ed8}#auxPad button.done{background:#1f9d55;border-color:#1b7f45;color:#fff}#auxPad .sr input{flex:1;min-width:0;height:28px}#auxPad .r.sr{flex-wrap:nowrap;gap:4px}#auxPad .sr .pm-wrap{flex:1;min-width:0;display:flex;align-items:center;gap:4px}#auxPad .sr .pm-btn{width:30px;height:30px;min-width:0;padding:0;border-radius:50%;flex:none}#auxPad .sr .t{min-width:62px;flex:none;white-space:nowrap}#auxPad .sr .v{min-width:52px!important;width:52px;flex:none;text-align:right}#auxPad .sr button[data-a]{flex:none;min-width:0;padding:0 9px}#auxStem{padding-bottom:4px;display:flex;flex-direction:column;gap:7px}' +
         '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad #auxInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4a60}#auxPad .r.one{flex-wrap:nowrap}#auxPad .r.one button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px;letter-spacing:-1px}#auxPad .r.one .v{min-width:64px;flex:none}#auxPad .r.act{flex-wrap:nowrap}#auxPad .r.act button{flex:1 1 auto;min-width:0;padding:0 6px;font-size:14px;white-space:nowrap}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#auxPad .ax{background:#d32f2f;color:#fff;border-color:#b71c1c}#auxPad button.mt{background:#fdecea;border-color:#d32f2f;color:#b71c1c}';
       document.head.appendChild(st);
       /* 악보 조절 창과 같은 모양·방식 (2026-12-05 수호: 「악보 조절 창의 메뉴 인터페이스를 따라 한다(모양, 방식)」) —
@@ -16383,6 +16399,7 @@ const GPV_BOOST = (() => {
     document.getElementById('auxNudge').textContent = ((AUX.sync.nudge || 0) > 0 ? '+' : '') + (AUX.sync.nudge || 0).toFixed(2) + '초';
     document.getElementById('auxBpm').textContent = '♩=' + AUX.sync.bpm;
     { const ri = document.getElementById('auxRecInfo'); if (ri) { let nb = 0; try { nb = recBadGet().length; } catch (e) { nb = 0; }
+      { const okb = document.querySelector('#auxPad [data-a="rec-ok"]'); if (okb) { okb.classList.toggle('done', !!AUX.sync.ok); okb.setAttribute('aria-pressed', AUX.sync.ok ? 'true' : 'false'); } }   /* 싱크 완료면 단추에 불 (2026-12-12 수호: 「싱크 완료를 눌렀는데 버튼에 불이 안 들어오네」) */
       ri.textContent = (AUX.sync.ok ? '✅ 싱크 완료로 기록됨' : '싱크가 맞는지 들어 보고 골라 주세요') + (AUX.sync.rec ? ' · 지금: ' + AUX.sync.rec : '') + (nb ? ' · 틀렸다고 한 싱크 ' + nb + '개(다시 추천 안 함)' : ''); } }
     { const box = document.getElementById('auxSecs'), L = (AUX.sync.tempoFit && AUX.sync.secs) || [];
       if (box) { box.hidden = !L.length; box.replaceChildren(); if (L.length) { const t = document.createElement('span'); t.className = 't'; t.textContent = '빠르기 바뀌는 곳'; box.appendChild(t); }

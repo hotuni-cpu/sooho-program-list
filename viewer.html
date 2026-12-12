@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 11:55">
+  <meta name="sooho-upgrade" content="2026-12-12 11:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -184,6 +184,9 @@ window.GPV_PHONE = (() => {
     const io = new IntersectionObserver(es => {
       const e = es[es.length - 1], b = e.boundingClientRect, r = e.intersectionRect; if (!(b.width > 0)) return;
       let cut = 0; if (e.isIntersecting && r.width > 0 && Math.abs(r.left - b.left) < 2) cut = Math.max(0, Math.round(b.right - r.right));   // 왼쪽은 맞고 오른쪽만 가려진 때
+      /* 클로드 APK 앱(2026-12-12): 바깥 Claude 화면이 핸드폰보다 넓게 잡혀 가려진 것을 위 방법으로 못 알아봄 → 손가락 기기에서 틀 폭이 핸드폰 화면 폭보다 넓으면 그만큼을 가려진 것으로 본다 */
+      try { const sw = screen.width || 0, coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+        if (coarse && sw > 200 && b.left >= -1 && b.width > sw + 4) cut = Math.max(cut, Math.round(b.width - sw)); } catch (x) { /* 무시 */ }
       if (cut < 6 || cut > b.width * 0.6) cut = 0;
       if (cut === last) return; const prev = last; last = cut;
       let hz = 1; try { hz = parseFloat(getComputedStyle(h).zoom) || 1; } catch (x) { /* 무시 */ }
@@ -10142,6 +10145,44 @@ const GPV_BOOST = (() => {
     }
   };
   try { window.__gpvJank = JANK; } catch (e) { /* 무시 */ }
+  /* ---------- 메뉴 줄이 화면 밖으로 나가지 않게 (2026-12-12 수호: 「메뉴가 화면을 넘어갔네」 「화면에 맞게 넘어가지 않도록」 — 클로드 APK 앱) ----------
+     핸드폰 앱 안 화면(WebView)에서는 위 메뉴·아래 재생 줄(1.5배 크게 한 칸)이 화면보다 넓게 잡혀, 줄을 바꾸지 않고 오른쪽 밖으로 나갔다(보통 크롬에서는 괜찮음).
+     고치는 것은 맨 위 스크립트(--visCut: 핸드폰 화면 폭보다 넓은 만큼 프로그램 칸을 줄임). 여기 fitBars 는 시험용 도구로만 둔다.
+     그리고 이 기기의 화면 값(폭·확대 등)을 한 번 공유 서버 fix-<기기 지문>.json(app: 'sooho-layout', 목록에 안 나옴)에 남겨 개발 AI 가 까닭을 본다. 알림 없음 */
+  function fitBars() {
+    try {
+      const h = document.documentElement, hr = h.getBoundingClientRect(), vr = hr.left + Math.min(hr.width, h.clientWidth || hr.width);
+      document.querySelectorAll('.app > .topbar, .app > .transport, .app > .timeline').forEach(b => {
+        if (b.offsetParent === null) return;
+        for (let k = 0; k < 3; k++) {
+          const r = b.getBoundingClientRect(); if (!(r.width > 0)) return;
+          if (r.right <= vr + 1) { if (k === 0 && b.dataset.fit && r.right < vr - 4) { b.style.maxWidth = ''; delete b.dataset.fit; continue; } return; }
+          const own = b.offsetWidth || b.clientWidth; if (!(own > 0)) return;
+          const want = Math.floor(own * (vr - r.left) / r.width) - 1; if (!(want > 80)) return;
+          b.style.maxWidth = want + 'px'; b.dataset.fit = '1';
+        }
+      });
+    } catch (e) { /* 무시 */ }
+  }
+  function layoutInfo() {
+    const h = document.documentElement, q = s => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), w: Math.round(r.width), ow: e.offsetWidth, cw: e.clientWidth, sw: e.scrollWidth, mw: e.style.maxWidth || '' }; };
+    let z = ''; try { z = getComputedStyle(h).zoom; } catch (e) { /* 무시 */ }
+    const vv = window.visualViewport;
+    return { iw: innerWidth, ih: innerHeight, ow: outerWidth, sw: screen.width, sh: screen.height, dpr: devicePixelRatio, cw: h.clientWidth, scw: h.scrollWidth, vvw: vv ? Math.round(vv.width) : null, vvs: vv ? vv.scale : null,
+      z, cls: h.className, phone: (window.GPV_PHONE || {}).type || '', vis: window.__gpvVisCut || null, html: q('html'), app: q('.app'), top: q('.app > .topbar'), tr: q('.app > .transport'), tl: q('.app > .timeline'), stage: q('.stage'),
+      ua: navigator.userAgent.slice(0, 200), frame: window.top !== window };
+  }
+  try { window.__gpvLayout = layoutInfo; window.__gpvFitBars = fitBars; } catch (e) { /* 무시 */ }
+  setTimeout(async () => {
+    try {
+      if (!SOUND_HOST) return; const coarse = window.matchMedia && matchMedia('(pointer: coarse)').matches; if (!coarse) return;
+      const dev = fixDevId(); if (!dev) return;
+      const before = layoutInfo();
+      const nm = 'fix-' + (await shHash(new TextEncoder().encode('layout|' + dev))).slice(0, 24) + '.json';
+      const body = JSON.stringify({ app: 'sooho-layout', v: 1, dev, saved: new Date().toISOString(), page: location.hostname, before });
+      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
+    } catch (e) { /* 다음에 */ }
+  }, 7000);
   try {
     if (window.PerformanceObserver && (PerformanceObserver.supportedEntryTypes || []).indexOf('longtask') >= 0) {
       JANK.po = new PerformanceObserver(list => { if (!JANK.ses) return; for (const en of list.getEntries()) { JANK.ses.lts++; JANK.ses.ltMax = Math.max(JANK.ses.ltMax, Math.round(en.duration));

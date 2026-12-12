@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 21:29">
+  <meta name="sooho-upgrade" content="2026-12-12 21:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12121,10 +12121,18 @@ const GPV_BOOST = (() => {
       const fl = f.querySelector('.vx-list'), mk = () => voxBrowse(); fl.addEventListener('wheel', mk, { passive: true }); voxTouchBrowse(fl); fl.addEventListener('scroll', () => { if (VOX.browse) voxBrowse(); }, { passive: true }); }
   }
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
+  /* 노란불(지금 줄) 들어오는 때 = 새 줄 첫 박 1초 전 (2026-12-12 21:32 수호: 「새로 시작되는 가사의 박자 1초 전, 전 가사가 다 읽히지 않더라도 1초 전에는 다음 가사에 노란불, 물론 줄도 바뀌고」)
+     줄마다 「첫 박 소리 시각 − 1초」의 자리(ta)를 한 번만 셈해 둔다(곡·줄이 바뀔 때만 — 저사양) */
+  function voxLead(L) {
+    if (VOX.taArr === L) return; VOX.taArr = L;   // 줄 목록이 새로 만들어질 때만
+    let ok = true; try { metMs(0); } catch (e) { ok = false; }
+    L.forEach((x, i) => { x.ta = x.t0; if (!ok) return; try { const want = metMs(x.t0) - 1000; let lo = i > 0 ? L[i - 1].t0 : 0, hi = x.t0; if (metMs(lo) > want) { x.ta = lo; return; }
+      for (let k = 0; k < 24 && hi - lo > 8; k++) { const mid = (lo + hi) / 2; if (metMs(mid) < want) lo = mid; else hi = mid; } x.ta = Math.round(hi); } catch (e) { x.ta = x.t0; } });
+  }
   function voxAt(tick) {
-    const L = VOX.sents; let c = -1; for (let i = 0; i < L.length; i++) { if (L[i].t0 <= tick) c = i; else break; }
+    const L = VOX.sents; voxLead(L); let c = -1; for (let i = 0; i < L.length; i++) { if ((L[i].ta != null ? L[i].ta : L[i].t0) <= tick) c = i; else break; }
     let y = c, cd = 0, fr = 0, hide = false;
-    if (c < 0 || tick >= L[c].t1) y = c + 1;   // 앞 문장을 다 불렀으면(전주·간주) 다음 문장이 노란색
+    if (c < 0 || tick >= Math.max(L[c].t1, L[c].t0)) y = c + 1;   // 앞 문장을 다 불렀으면(전주·간주) 다음 줄로(노란불은 그 줄 1초 전에)
     if (y < L.length && y !== c) { const es = entries(); let ei = -1; for (let i = 0; i < es.length; i++) if (tick >= es[i].start && tick < es[i].end) { ei = i; break; }
       /* 카운트는 3부터 셀 수 있을 때만 (2026-12-12 수호: 「카운트는 3부터 시작할 때만 해」) — 앞 문장이 노래 시작 3마디 전 마디가 오기 전에 끝났을 때(전주·긴 간주) */
       const k3 = es[L[y].e0 - 3], room = !!k3 && (y === 0 || L[y - 1].t1 <= k3.start + 1);
@@ -12132,7 +12140,7 @@ const GPV_BOOST = (() => {
       if (room && ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
     /* 다음 줄(회색)은 이 줄을 부르고 쉼 없이(3마디 안에) 이어 부를 때만 미리 보임 — 긴 간주로 사라질 줄을 미리 띄우면 부를 준비를 하게 되니까 (2026-12-12 19:48 수호: 「사라질 자막은 미리 나오게 하지 마」) */
     /* 비어 있는 곳(전주·간주)에서는 다음 줄을 미리 노랗게 하지 않음 — 카운트 2(노래 2마디 전)부터 노랑 (21:09 수호: 「자막 노란색은 미리 들어오지 말고 카운터 2 될 때 처음으로, 비어 있는 구간에서는 다음 자막에 노란색이 들어오면 안 돼」) */
-    let wait = false; if (y !== c && y < L.length) { const es2 = entries(); let ei2 = -1; for (let i = 0; i < es2.length; i++) if (tick >= es2[i].start && tick < es2[i].end) { ei2 = i; break; } if (ei2 >= 0 && L[y].e0 - ei2 > 2) wait = true; }
+    let wait = false; if (y !== c && y < L.length) { const es2 = entries(); let ei2 = -1; for (let i = 0; i < es2.length; i++) if (tick >= es2[i].start && tick < es2[i].end) { ei2 = i; break; } if (ei2 >= 0 && tick < (L[y].ta != null ? L[y].ta : L[y].t0)) wait = true; }   /* 카운트 2 → 첫 박 1초 전으로 바꿈 (21:32) */
     const yy = Math.min(y, L.length - 1); let nx = false;
     if (L[yy + 1]) { const es = entries(), t = L[yy].t1 - 1; let ee = -1; for (let i = 0; i < es.length; i++) if (t >= es[i].start && t < es[i].end) { ee = i; break; } nx = ee >= 0 && L[yy + 1].e0 - ee <= 3; }
     return { y: yy, cd, fr, hide, nx, wait };

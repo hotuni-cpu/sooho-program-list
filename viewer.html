@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:22">
+  <meta name="sooho-upgrade" content="2026-12-12 17:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -627,7 +627,7 @@ select {
 #voxPane .vx-s.now { color: #ffd400; }
 #voxPane .vx-cd { position: sticky; top: 0; float: right; margin: -26vh 0 0; color: #ffd400; font: 800 clamp(40px, 7vw, 90px)/1 system-ui, sans-serif; }
 #voxFull { position: fixed; inset: 0; z-index: 2147482000; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: stretch; padding: 4vh 4vw; box-sizing: border-box; overflow: hidden; }
-#voxFull .vx-a, #voxFull .vx-b { cursor: pointer; font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; white-space: nowrap; }   /* 한 문장은 한 줄 — 넘치면 글자를 줄여 맞춤 (2026-12-12 수호: 「의미 문장 1줄이 넘어가지 않게」) */
+#voxFull .vx-a, #voxFull .vx-b { cursor: pointer; font: 800 60px/1.2 "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; text-align: center; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }   /* 한 곡 같은 글자 크기 — 긴 줄은 낱말 단위로 아랫줄로 (2026-12-12 17:31) */   /* 한 문장은 한 줄 — 넘치면 글자를 줄여 맞춤 (2026-12-12 수호: 「의미 문장 1줄이 넘어가지 않게」) */
 #voxFull .vx-a { color: #ffd400; margin-bottom: .5em; }
 #voxFull .vx-b { color: #8a8a8a; }
 #voxPane .vx-title { position: sticky; top: 0; z-index: 2; background: #000; color: #cfcfcf; font: 700 clamp(16px, 2.2vw, 24px)/1.3 "Noto Sans KR", system-ui, sans-serif; padding: 12px 0 10px; margin-bottom: 0; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -11968,14 +11968,35 @@ const GPV_BOOST = (() => {
     voxLearnPut(L); VOX.t = 0; VOX.dirty = 1;
   }
   function voxUserGet() { try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
-  /* 자막 줄 글 → 악보 낱말(W) 차례대로 글자 수만큼 묶음. 글자가 같으면 띄어쓰기도 입힘, 남은 낱말은 끝 줄들로 */
+  /* 자막 줄 글 → 악보 낱말(W) 맞대기 (2026-12-12 17:31 수호: 「오류 수정 버튼을 눌렀는데 바로 적용이 되지 않는 문제」 — 글자 수로만 세다가
+     악보 가사와 고친 글이 한 글자라도 다르면(여 하나 더 넣음 등) 그 뒤가 줄줄이 밀려 「하여행 / 네갈까요 버킷」처럼 엉켰다)
+     → 고친 글과 악보 글자를 LCS(가장 긴 같은 차례)로 맞대어, 낱말마다 고친 글의 어느 부분인지 찾는다. 보이는 글은 보컬이 고친 글 그대로(띄어쓰기·바뀐 글자 포함), 시각만 악보 음표 */
   function voxUserParts(W, L) {
-    const parts = []; let i = 0;
-    for (const line of L) { const n = voxBare(line).length; if (!n || i >= W.length) continue; const seg = []; let c = 0;
-      while (i < W.length && c < n) { seg.push(W[i]); c += voxBare(W[i].w).length; i++; }
-      if (seg.length) { voxSpace(seg, line); parts.push(seg); } }
-    if (i < W.length) { const rest = W.slice(i), o = voxHeur(rest), LL = voxLearnGet(); o.forEach(x => { const bare = voxBare(x.map(y => y.w).join('')), t = LL[bare] || voxEngSpace(bare); if (t) voxSpace(x, t); parts.push(x); }); }
-    return parts;
+    const key = L.join('\n') + '|' + W.map(x => x.w).join(' ');
+    if (VOX.upKey === key && VOX.upRes) { const R = VOX.upRes; W.forEach((x, i) => { const r = R.tok[i]; if (r) { x.d = r.d; x.sp = r.sp; } }); const out = R.lines.map(ix => ix.map(i => W[i])); if (R.rest.length) { const LL = voxLearnGet(); voxHeur(R.rest.map(i => W[i])).forEach(x => { const bare = voxBare(x.map(y => y.w).join('')), t = LL[bare] || voxEngSpace(bare); if (t) voxSpace(x, t); out.push(x); }); } return out; }
+    const U = []; L.forEach((line, li) => { Array.from(line).forEach((ch, ci) => { if (!/\s/.test(ch) && ch !== '-') U.push({ ch, li, ci }); }); });
+    const T = []; W.forEach((x, k) => { Array.from(voxBare(x.w)).forEach(ch => T.push({ ch, k })); });
+    const n = U.length, m = T.length; if (!n || !m) return null;
+    const dp = new Uint16Array((n + 1) * (m + 1)), at = (i, j) => i * (m + 1) + j;
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[at(i, j)] = U[i].ch === T[j].ch ? dp[at(i + 1, j + 1)] + 1 : Math.max(dp[at(i + 1, j)], dp[at(i, j + 1)]);
+    const tu = new Int32Array(m).fill(-1); for (let i = 0, j = 0; i < n && j < m;) { if (U[i].ch === T[j].ch) { tu[j] = i; i++; j++; } else if (dp[at(i + 1, j)] >= dp[at(i, j + 1)]) i++; else j++; }
+    /* 낱말 k 의 고친 글 시작 자리(U 번호): 그 낱말의 첫 맞은 글자, 없으면 앞 낱말 다음 */
+    const first = new Int32Array(W.length).fill(-1); T.forEach((t, j) => { if (tu[j] >= 0 && first[t.k] < 0) first[t.k] = tu[j]; });
+    let lastK = -1; for (let k = W.length - 1; k >= 0; k--) if (first[k] >= 0) { lastK = k; break; } if (lastK < 0) return null;
+    const us = new Int32Array(W.length); let prev = 0; for (let k = 0; k <= lastK; k++) { us[k] = first[k] >= 0 ? Math.max(first[k], prev) : prev; if (k === 0) us[k] = 0; prev = us[k]; }
+    const lines = [], tok = []; let cur = [], curLi = -1;
+    for (let k = 0; k <= lastK; k++) { const li = U[Math.min(us[k], n - 1)].li; if (cur.length && li !== curLi) { lines.push(cur); cur = []; } curLi = li; cur.push(k); }
+    if (cur.length) lines.push(cur);
+    /* 보이는 글: 줄 안에서 이 낱말의 시작 글자 자리 ~ 다음 낱말 시작 글자 자리(줄 끝이면 줄 끝까지) */
+    lines.forEach(ix => ix.forEach((k, q) => { const u0 = U[Math.min(us[k], n - 1)], line = L[u0.li], nk = ix[q + 1];
+      const c0 = q === 0 ? 0 : u0.ci, c1 = nk != null ? U[Math.min(us[nk], n - 1)].ci : line.length; let seg = c1 > c0 ? line.slice(c0, c1) : '';
+      if (q === ix.length - 1 && ix === lines[lines.length - 1]) { let end = line.length; seg = line.slice(c0, end); }
+      const sp = q > 0 && (/^\s/.test(seg) || /\s/.test(line.charAt(c0 - 1))); tok[k] = { d: seg.trim(), sp }; }));
+    /* 마지막 줄 뒤에 남은 고친 줄(악보 음표가 모자람)은 마지막 낱말에 붙인다 */
+    const lastLi = U[Math.min(us[lastK], n - 1)].li; if (lastLi < L.length - 1 && tok[lastK]) tok[lastK].d += ' ' + L.slice(lastLi + 1).join(' ');
+    const rest = []; for (let k = lastK + 1; k < W.length; k++) rest.push(k);
+    VOX.upKey = key; VOX.upRes = { lines, tok, rest };
+    return voxUserParts(W, L);
   }
   function voxAiAsk(W, sig) {
     if (VOX.aiAsked === sig) return; VOX.aiAsked = sig;   // 재생 중에도 묻는다(전에는 멈춰 있을 때만 물어 자막이 안 바뀌었음 — 16:15 수호 「띄어쓰기가 전혀 안 돼」)
@@ -12046,13 +12067,14 @@ const GPV_BOOST = (() => {
     return { y: Math.min(y, L.length - 1), cd, fr, hide };
   }
   const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 1 ? k : 1; };
-  function voxFit() {   // 전체 화면: 두 문장이 화면에 들어가는 가장 큰 글자
-    const f = VOX.fs, a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), H = f.clientHeight, Wd = f.clientWidth; if (!H || !Wd) return;
-    const c = f.querySelector('.vx-cd'), ch = () => c.hidden ? 0 : c.scrollHeight * 1.15;
-    let lo = 16, hi = Math.min(220, H / 2.2); for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; a.style.fontSize = b.style.fontSize = c.style.fontSize = m + 'px'; if (a.scrollHeight + b.scrollHeight + ch() + m * 0.6 <= H * 0.86 && a.scrollWidth <= a.clientWidth + 1 && b.scrollWidth <= b.clientWidth + 1) lo = m; else hi = m; }
-    lo = Math.max(12, lo * voxScale());   // 가사 크기 −·+ (왼쪽 아래)
-    a.style.fontSize = b.style.fontSize = c.style.fontSize = lo + 'px';
+  function voxFit() {   // 전체 화면 글자 크기 — 한 곡 내내 같은 크기 (2026-12-12 17:31 수호: 「글자 크기는 한 곡이 모두 같은 글자로, 긴 글자는 글자 크기를 줄이지 않는다면 몇 단어는 다음 줄로」)
+    /* 전에는 줄마다 화면에 꽉 차게 맞춰 짧은 줄은 크고 긴 줄은 작았다 → 한 줄 길이(한글 VOX_MAX/2 자 + 여유)가 화면 폭에 들어가는 크기로 고정, 더 긴 줄은 낱말 단위로 아랫줄로 넘김 */
+    const f = VOX.fs, a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), c = f.querySelector('.vx-cd'), H = f.clientHeight, Wd = f.clientWidth; if (!H || !Wd) return;
+    const w = Wd * 0.92 / (VOX_MAX / 2 + 1.5), h = H * 0.86 / (2 * 1.2 + 0.6);
+    const fz = Math.max(12, Math.min(220, w, h) * voxScale());
+    a.style.fontSize = b.style.fontSize = c.style.fontSize = fz + 'px';
   }
+
   /* 남은 마디 카운트 (2026-12-12 수호: 「숫자는 오른쪽 아래에 자막 형식이 아닌 그래픽으로 카운트처럼」): 오른쪽 아래 동그라미 안에 3·2·1,
      둘레의 노란 고리가 그 마디가 지나는 만큼 줄어든다. 가로 전체 화면은 화면 오른쪽 아래, 악보 칸 화면은 그 칸의 오른쪽 아래 */
   function voxCount(r) {
@@ -16551,7 +16573,7 @@ const GPV_BOOST = (() => {
     if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px'; head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
     const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
     mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center';
-    mini.innerHTML = mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
+    mini.innerHTML = mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '‿합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
     mini.onclick = ev => { const btn = ev.target.closest('button'); if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;

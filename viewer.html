@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 15:10">
+  <meta name="sooho-upgrade" content="2026-12-12 15:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2244,13 +2244,14 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   var box = document.createElement('div');
   box.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:2147483000;background:#1f2933;color:#fff;font:700 17px system-ui,sans-serif;padding:10px 16px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center;pointer-events:auto';
   box.textContent = '판 ' + (me || '?');
-  var put = function () { document.body.appendChild(box); setTimeout(function () { if (!box.dataset.newer) box.remove(); }, 6000); };
-  if (document.body) put(); else document.addEventListener('DOMContentLoaded', put);
+  /* 검은 판 알림은 띄우지 않음 (2026-12-12 15:18 수호: 「위에 검은색 알림 없애, 악보를 가리잖아」) — 더 새 판이 있을 때만 빨간 알림을 띄운다 */
+  var put = function () { if (box.dataset.newer && !box.parentNode) document.body.appendChild(box); };
   box.addEventListener('click', function () { box.remove(); });
   try { fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
     var x = /url: 'viewer\.html'[^}]*?upgraded: '([^']*)'/.exec(t), nw = x && x[1];
     if (nw && me && nw > me) { box.dataset.newer = '1'; box.style.background = '#b42318'; box.innerHTML = '판 ' + me + ' — 더 새 판 ' + nw + ' 있어요<br><button type="button" style="margin-top:6px;font:700 16px system-ui;padding:6px 14px;border-radius:9px;border:0">새 판으로 다시 열기</button>';
-      box.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); var u = new URL(location.href); u.searchParams.set('v', nw.replace(/\D/g, '')); location.replace(u.toString()); }); }
+      box.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); var u = new URL(location.href); u.searchParams.set('v', nw.replace(/\D/g, '')); location.replace(u.toString()); });
+      if (document.body) put(); else document.addEventListener('DOMContentLoaded', put); }
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
@@ -2270,6 +2271,9 @@ const GPV_LITE = (() => {
   try { v = localStorage.getItem('gpv.lite'); } catch (e) { /* ignore */ }
   if (v === '1') return true;
   if (v === '0') return false;
+  /* 같은 엔진 하나로 (2026-12-12 15:19 수호: 「두 개의 엔진을 따로 쓰고 있다면 웹 버전이 맞아, apk 버전은 틀린 엔진이니까 지워」) — 같은 핸드폰인데
+     앱(웹뷰)은 코어·메모리를 브라우저와 다르게 알려 줄 수 있어, 앱만 「가볍게 실행」(소리 = 음원만, 그리기 = 캔버스)으로 켜질 수 있었다. 앱에서는 짐작하지 않고 웹과 같게(끔) */
+  if (/ SoohoApp\//.test(navigator.userAgent || '')) return false;
   const cores = navigator.hardwareConcurrency || 8, mem = navigator.deviceMemory || 8;
   return cores <= 4 || mem <= 3;
 })();
@@ -10269,10 +10273,10 @@ const GPV_BOOST = (() => {
          기기 이름표는 'gpv.' 가 아닌 열쇠에 — 'gpv.' 값은 설정 이어 하기로 다른 기기에 옮겨질 수 있다. 싱크 지문·판도 함께 남겨 두 버전이 같은 싱크를 쓰는지 숫자로 본다 */
       try { const p = (AUX.sync && AUX.sync.pts) || []; let h = 0x811c9dc5; const js = JSON.stringify(p); for (let i = 0; i < js.length; i++) h = Math.imul(h ^ js.charCodeAt(i), 0x01000193) >>> 0;
         info.syncSig = { n: p.length, first: p[0], last: p[p.length - 1], h: h.toString(36), ok: !!(AUX.sync && AUX.sync.ok), keep: !!(AUX.sync && AUX.sync.keep), tempoMode: (() => { try { return localStorage.getItem('gpv.tempoMode') || ''; } catch (e) { return ''; } })() };
-        info.audio = { name: AUX.name, size: AUX.bytes ? AUX.bytes.length : 0 }; info.ver = (document.querySelector('meta[name="sooho-upgrade"]') || {}).content || ''; info.ua = (navigator.userAgent || '').slice(-90); info.cal = SPEED_CAL; } catch (e) { /* 무시 */ }
+        info.audio = { name: AUX.name, size: AUX.bytes ? AUX.bytes.length : 0 }; info.ver = (document.querySelector('meta[name="sooho-upgrade"]') || {}).content || ''; info.ua = (navigator.userAgent || '').slice(-90); info.cal = SPEED_CAL; info.sound = S.sound; info.lite = GPV_LITE; info.canvas = GPV_CANVAS; info.mix = !!AUX.mixBytes; info.warped = !!(S.score && S.score.backingTrack && WARP.bytes && S.score.backingTrack.rawAudioFile === WARP.bytes); } catch (e) { /* 무시 */ }
       let sd = ''; try { sd = localStorage.getItem('sooho.syncLogDev') || ''; if (!/^[0-9a-z]{10}$/.test(sd)) { sd = Math.random().toString(36).slice(2, 12).padEnd(10, '0'); localStorage.setItem('sooho.syncLogDev', sd); } } catch (e) { sd = 'x'; }
       const tag = (window.SoohoNative ? 'apk' : 'web') + '-' + sd;
-      const nm = 'fix-' + (await shHash(new TextEncoder().encode('synclog|' + tag))).slice(0, 24) + '.json';
+      const nm = 'fix-' + (await shHash(new TextEncoder().encode('synclog|' + (window.SoohoNative ? 'apk' : 'web')))).slice(0, 24) + '.json';   // 이름은 apk·web 둘로 고정 — 목록 파일이 서로 덮이던 것(15:17) 없앰
       await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-synclog', v: 2, dev: tag, info }) });
       try { const ix = 'fix-' + (await shHash(new TextEncoder().encode('synclog-index'))).slice(0, 24) + '.json'; let L = []; try { const r = await fetch(SOUND_HOST + '/s/' + ix, { cache: 'no-store' }); if (r.ok) L = (await r.json()).list || []; } catch (e) { L = []; }
         if (!L.some(x => x.tag === tag)) { L.push({ tag, nm }); await fetch(SOUND_HOST + '/s/' + ix, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-synclog-index', list: L.slice(-20) }) }); } } catch (e) { /* 무시 */ }

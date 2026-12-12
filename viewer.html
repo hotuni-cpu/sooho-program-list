@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-10 18:23">
+  <meta name="sooho-upgrade" content="2026-12-12 11:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -826,6 +826,7 @@ input[type=range] { accent-color: var(--ink); width: 140px; min-height: 32px; }
   display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px);
 }
 html:not(.phone-mode) .drawer { top: var(--menuBottom, 0px); bottom: var(--stageGap, 0px); }   /* 아래 단추줄도 가리지 않음 (2026-12-10 07:27 수호: 「메뉴창은 메인 버튼을 가리지 않는다」) */   /* 메뉴 창은 위 메뉴를 가리지 않고 악보 위에 (2026-12-10 05:18 수호: 「메뉴를 가리면 안 되지」 — 핸드폰은 전처럼 화면 전체) */
+#sharedPanel, html.phone-mode #sharedPanel { top: 0 !important; bottom: 0 !important; z-index: 50; }   /* 공유 악보 창은 세로 창 그대로, 위 메뉴·아래 단추줄까지 덮으며 위아래 꽉 차게 (2026-12-12 수호: 「꽉차게는 전체화면이 아니라 세로로 있는 상태에서 일반 메뉴 버튼까지 다 가리면서 크게 본다는 의미」 — 다른 메뉴 창의 「메인 버튼을 가리지 않는다」 규칙에서 이 창만 뺌). 알림(60)보다는 아래 */
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .drawer-head h2 { margin: 0; font-size: 17px; }
 .drawer-body { overflow: auto; padding: 14px 16px 24px; display: grid; gap: 18px; align-content: start; }
@@ -2173,9 +2174,9 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="chatnote.js?v=5"></script>
 <script src="resume.js?v=4"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"]);</script>
-<script src="aihelp.js?v=15"></script>
+<script src="aihelp.js?v=16"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=81"></script>
+<script src="tabscan.js?v=82"></script>
 <script src="stems.js?v=4"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -13007,7 +13008,12 @@ const GPV_BOOST = (() => {
         const bytes = await auxWarpGet(src, plan, f => prepProg('warp', f));
         if (WARP.busy !== key) return;
         WARP.sig = plan.sig; WARP.src = src; WARP.bytes = bytes;
-        if (S.score && AUX.sync && (AUX.mixBytes || AUX.bytes) === src) { auxApply(S.score, AUX.sync); auxRerender(); }
+        /* 재생(카운트) 중에 다 만들어지면 지금 바꿔 끼우지 않고 멈춘 뒤에 넣는다 (2026-12-12 수호: 「플레이 하다 멈추는 문제」).
+           끊김 기록(Radiohead - Creep, 12-10·12-12)마다 「악보대로 음원 새로 만듦」 → 「악보 다시 그리기(음원)」(재생 중) → 바로 「재생 멈춤」이었다 —
+           다시 그리기(renderScore)가 재생기를 새로 꾸리면서 재생을 끊는다. 그동안은 원래 음원·원래 자리로 그대로 이어 간다(커서·소리 맞음) */
+        const put = () => { if (WARP.sig !== plan.sig || WARP.src !== src || WARP.bytes !== bytes) return; if (S.score && AUX.sync && (AUX.mixBytes || AUX.bytes) === src) { auxApply(S.score, AUX.sync); auxRerender(); } };
+        if (S.playing || MET.counting) { try { JANK.mark('악보대로 음원 — 멈춘 뒤에 바꿔 끼움'); } catch (e) { /* 무시 */ } afterPlay(put, 500); }
+        else put();
       } catch (e) { console.warn('음원 빠르기 맞추기', e); toast('음원을 악보 빠르기에 맞추지 못했어요: ' + ((e && e.message) || e), 5000); }
       finally { if (WARP.busy === key) WARP.busy = ''; try { stemNote(''); } catch (e) { /* 무시 */ } if (!WARP.busy) prepEnd('warp'); }
     }, 30);
@@ -13182,6 +13188,7 @@ const GPV_BOOST = (() => {
     if (navigator.onLine === false) return;
     setTimeout(async () => { try {
       const d = await shGet(it.id + '.json', true); if (!d || !d.gp || d.at === rec.at) return;
+      try { JANK.mark('보관함 곡 새 판 받기'); } catch (e) { /* 무시 */ }
       const gp = await shGet(it.id + '.gp');
       await BOX.put(Object.assign({}, rec, { title: d.title || rec.title, folder: d.folder || '', at: d.at, gpName: d.gpName || rec.gpName, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key) }));
     } catch (e) { /* 인터넷이 안 되면 다음에 */ } }, 1500);
@@ -13250,6 +13257,7 @@ const GPV_BOOST = (() => {
       let o = shoptGet(name);
       if (!o && d.opts) { o = { v: 1, view: d.opts.view || {}, sound: d.opts.sound || {} }; try { localStorage.setItem(shoptKey(name), JSON.stringify(o)); } catch (e) { /* 무시 */ } }
       busy(null);
+      try { JANK.mark('공유 곡 받기 끝 (' + (fromBox ? '보관함' : '서버') + (d.hasAudio ? (audioSkip ? ', 음원 안 받음' : audioFail ? ', 음원 실패' : ', 음원') : '') + (Array.isArray(d.stems) && d.stems.length ? ', 악기별 ' + d.stems.length : '') + ')'); } catch (e) { /* 무시 */ }   // 공유 곡 재생 끊김을 찾기 위한 표시 (2026-12-12 수호: 「공유폴더 다운로드 후 재생하다 끊기는 문제」)
       S.shItem = { id: it.id, title: d.title || it.title || '', folder: d.folder || '', fileName: name };   // 📡 함께 보기: 공유에서 연 곡인지
       S.shNext = { id: it.id, at: d.at || 0, name };   // 내 악보함에 「공유에서 받은 것」으로 (노란 테두리·새 판 저절로)
       openFiles([new File([gp], name, { type: 'application/octet-stream' })]);

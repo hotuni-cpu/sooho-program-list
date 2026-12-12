@@ -278,6 +278,27 @@
     }
     return out.length ? out : null;
   }
+  /* 엔진이 읽은 가사·계이름·코드를 Claude 가 읽은 악보로 옮김. 예전에는 곡 전체 마디 수가 같고 박 시작 자리가 딱 맞을 때만 옮겨,
+     하나라도 다르면 가사가 통째로 빠졌다 (2026-12-12 수호: 「7번 프로그램 가사가 악보에 실리지 않는 문제」).
+     → 줄(systems)마다 맞춤: 마디 수가 같은 줄은 마디 안 자리로, 다른 줄(또는 줄 나눔이 다르면 곡 전체)은 줄 안의 시간 비율로 가장 가까운 박에. 같은 박에 두 글자가 오면 이어 씀 */
+  function ai7Carry(et, bars, systems){
+    if(!et || !et.bars || !bars.length) return;
+    var put = function(q, s){ if(s.lyric) q.lyric = q.lyric ? q.lyric + ' ' + s.lyric : s.lyric; if(s.solfa && !q.solfa) q.solfa = s.solfa; if(s.chord && !q.chord) q.chord = s.chord; };
+    var has = function(s){ return s && (s.lyric || s.solfa || s.chord); };
+    var units = function(b){ return (b.beats || []).reduce(function(a, q){ return a + (q.units || 0); }, 0) || 16; };
+    // 박마다 (줄 안 비율) — 줄 = 마디 묶음 [a, b)
+    var slots = function(list, a, b){ var out = [], n = b - a; for(var i = a; i < b; i++){ var bb = list[i], U = units(bb), t = 0; (bb.beats || []).forEach(function(q){ out.push({ q: q, f: (i - a + t / U) / n, bar: i - a, t: t / U }); t += q.units || 0; }); } return out; };
+    var mapRange = function(ea, eb, aa, ab){
+      var es = slots(et.bars, ea, eb), as = slots(bars, aa, ab), same = eb - ea === ab - aa; if(!as.length) return;
+      es.forEach(function(e){ if(!has(e.q)) return; var best = null, bd = 1e9;
+        as.forEach(function(x){ if(same && x.bar !== e.bar) return; var d = same ? Math.abs(x.t - e.t) : Math.abs(x.f - e.f); if(!x.q.notes || !x.q.notes.length) d += 0.02; if(d < bd){ bd = d; best = x; } });
+        if(best) put(best.q, e.q); });
+    };
+    var es = et.systems || [], ok = es.length && es.length === systems.length && es.reduce(function(a, b){ return a + b; }, 0) === et.bars.length && systems.reduce(function(a, b){ return a + b; }, 0) === bars.length;
+    if(ok){ var ea = 0, aa = 0; for(var k = 0; k < es.length; k++){ mapRange(ea, ea + es[k], aa, aa + systems[k]); ea += es[k]; aa += systems[k]; } }
+    else if(et.bars.length === bars.length){ for(var i = 0; i < bars.length; i++) mapRange(i, i + 1, i, i + 1); }
+    else mapRange(0, et.bars.length, 0, bars.length);
+  }
   function ai7Units(bar){ return bar.reduce(function(a, b){ return a + b.units; }, 0); }
   function ai7Shrink(c){ var mx = 2000; if(c.width <= mx) return c; var k = mx / c.width, t = mkc(mx, Math.max(1, Math.round(c.height * k))), x = t.getContext('2d'); x.imageSmoothingQuality = 'high'; x.fillStyle = '#fff'; x.fillRect(0, 0, t.width, t.height); x.drawImage(c, 0, 0, t.width, t.height); return t; }
   /* 결과: 기타프로 자료(tab) 또는 null(Claude 를 못 씀 → 엔진 것 그대로) */
@@ -363,8 +384,7 @@
     }
     if(!aiLines) return null;
     /* 가사·계이름·코드: 마디 수가 엔진과 같으면 같은 자리(마디 안에서 같은 시작 위치)의 것을 옮겨 둠 */
-    if(bars.length === rec.tab.bars.length) bars.forEach(function(b, i){ var e = rec.tab.bars[i]; if(!e || e === b || !e.beats) return; var at = {}, t = 0; e.beats.forEach(function(q){ at[t] = q; t += q.units; }); t = 0;
-      b.beats.forEach(function(q){ var s = at[t]; if(s){ if(s.lyric) q.lyric = s.lyric; if(s.solfa) q.solfa = s.solfa; if(s.chord && !q.chord) q.chord = s.chord; } t += q.units; }); });
+    ai7Carry(rec.tab, bars, systems);
     var tab = Object.assign({}, rec.tab, { bars: bars, systems: systems, timeSig: timeSig || [4, 4], bpm: bpm || rec.tab.bpm || 90 });
     if(acc != null) tab.key = { accidentals: acc, mode: 'major' };
     tab.ai7 = { ch: 1, lines: act.length, aiLines: aiLines, engineLines: lost, offBars: off, asked: asked };

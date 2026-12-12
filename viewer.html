@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 01:57">
+  <meta name="sooho-upgrade" content="2026-12-13 02:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12180,7 +12180,7 @@ const GPV_BOOST = (() => {
     let bad = 0;
     L.forEach((x, i) => { if (x.cnt) { x.ta = Math.round(x.cs); return; }
       if (!(base > 0)) { x.ta = x.t0; bad++; return; }   // 빠르기 정보가 아직 없으면 다음에 다시(기억하지 않음)
-      try { const want = metMs(x.t0) - 1200;   // 1.2초 전 (23:01 수호: 「1.2초로」 — 노란불 = 줄 넘어감, 전에는 1.5초)
+      try { const want = metMs(x.t0) - 1000;   // 첫 낱말 1초 전 (12-13 02:00 수호: 「줄이 바뀌는 시점을 첫 단어 1초 전으로」 — 노란불 = 줄 넘어감, 전에는 1.2초·1.5초)
         let lo = i > 0 ? (L[i - 1].t0 + x.t0) / 2 : 0, hi = x.t0;   // 앞 줄과 2초도 안 떨어졌으면 두 줄 시작의 가운데에서 바꿈(앞 줄도 노란불을 받게)
         if (metMs(lo) > want) { x.ta = Math.round(lo); return; }
         for (let k = 0; k < 24 && hi - lo > 8; k++) { const mid = (lo + hi) / 2; if (metMs(mid) < want) lo = mid; else hi = mid; } x.ta = Math.round(hi); } catch (e) { x.ta = x.t0; bad++; } });
@@ -12200,7 +12200,7 @@ const GPV_BOOST = (() => {
     else if (wait) { const es = entries(); let ei = -1; for (let i = 0; i < es.length; i++) if (tick >= es[i].start && tick < es[i].end) { ei = i; break; } if (ei >= 0 && u.e0 - ei > 2) hide = true; }
     const yy = Math.min(y, L.length - 1); let nx = false;
     if (L[yy + 1]) { const cu = L[yy], nn = L[yy + 1]; nx = !nn.cnt && !(nn.t0 - cu.t1 >= (nn.bl || BEAT * 4) * 2); }   /* t1(낱말 끝) 기준 — t2(이어 부름)는 반주 음까지 늘어나 쉼을 못 알아봄 */
-    /* 지금 줄 뒤에 2마디 넘게 쉬면 다음 줄을 미리 보이지 않음 — 다음 줄은 제 노란불(1.2초 전)에 처음 나타남 (12-12 23:52 수호: 「I heard you say 뒤에 쉬었다 나오는데 가사가 보이면 안돼」) */
+    /* 지금 줄 뒤에 2마디 넘게 쉬면 다음 줄을 미리 보이지 않음 — 다음 줄은 제 노란불(1초 전)에 처음 나타남 (12-12 23:52 수호: 「I heard you say 뒤에 쉬었다 나오는데 가사가 보이면 안돼」) */
     return { y: yy, cd, fr, hide, nx, wait };
   }
   const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 2 ? k : 1; };
@@ -12315,7 +12315,7 @@ const GPV_BOOST = (() => {
   document.addEventListener('visibilitychange', () => { if (VOX.on) voxWake(true); });
   addEventListener('resize', () => { if (VOX.on) { VOX.last = ''; VOX.fitAt = 0; VOX.layStamp = (VOX.layStamp || 0) + 1; } });
   setTimeout(voxTick, 1500);
-  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), raw: VOX.sents.map(s => ({ t: s.text, t0: s.t0, t1: s.t1, t2: s.t2, bl: s.bl, cnt: s.cnt })), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text) };   // 시험용
+  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), raw: VOX.sents.map(s => ({ t: s.text, t0: s.t0, t1: s.t1, t2: s.t2, bl: s.bl, cnt: s.cnt, lead: s.ta != null ? Math.round(metMs(s.t0) - metMs(s.ta)) : null })), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text) };   // 시험용
   /* 가사 두 줄 정리 (2026-12-05 수호: 「수정한 가사가 잘 인식이 안 되고 있네」 — 고친 가사 옆에 예전 글자가 작게 한 번 더 나옴)
      예전 3번에서 만든 .gp 는 한 줄 가사가 두 줄(1절·2절 자리)에 나뉘어 들어간 경우가 있다. 둘째 줄 글자는 우리 가사 모양이 안 입혀져 작게 그려지고,
      첫 줄을 고치면 둘째 줄이 그대로 남아 같은 글자가 두 번 보였다.

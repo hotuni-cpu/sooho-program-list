@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 17:12">
+  <meta name="sooho-upgrade" content="2026-12-12 17:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12031,13 +12031,14 @@ const GPV_BOOST = (() => {
   /* 지금 자리 → 노란 문장 번호 c, 남은 마디(전주·간주) cd */
   function voxAt(tick) {
     const L = VOX.sents; let c = -1; for (let i = 0; i < L.length; i++) { if (L[i].t0 <= tick) c = i; else break; }
-    let y = c, cd = 0, fr = 0;
+    let y = c, cd = 0, fr = 0, hide = false;
     if (c < 0 || tick >= L[c].t1) y = c + 1;   // 앞 문장을 다 불렀으면(전주·간주) 다음 문장이 노란색
     if (y < L.length && y !== c) { const es = entries(); let ei = -1; for (let i = 0; i < es.length; i++) if (tick >= es[i].start && tick < es[i].end) { ei = i; break; }
       /* 카운트는 3부터 셀 수 있을 때만 (2026-12-12 수호: 「카운트는 3부터 시작할 때만 해」) — 앞 문장이 노래 시작 3마디 전 마디가 오기 전에 끝났을 때(전주·긴 간주) */
       const k3 = es[L[y].e0 - 3], room = !!k3 && (y === 0 || L[y - 1].t1 <= k3.start + 1);
-      const left = L[y].e0 - ei; if (room && ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
-    return { y: Math.min(y, L.length - 1), cd, fr };
+      const left = L[y].e0 - ei; if (ei >= 0 && left > 3) hide = true;   // 노래가 3마디보다 더 뒤에 나오면 가사를 아직 보이지 않음 (2026-12-12 17:13 수호: 「가사가 3마디 이전에는 보여 주지 말자」)
+      if (room && ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
+    return { y: Math.min(y, L.length - 1), cd, fr, hide };
   }
   function voxFit() {   // 전체 화면: 두 문장이 화면에 들어가는 가장 큰 글자
     const f = VOX.fs, a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), H = f.clientHeight, Wd = f.clientWidth; if (!H || !Wd) return;
@@ -12084,13 +12085,13 @@ const GPV_BOOST = (() => {
     /* 자막 자리 = 화면 커서와 같은 자리 (2026-12-12 수호: 「PC 는 싱크가 맞는데 휴대폰은 안 맞아」) — 전에는 재생기가 알려 준 자리(S.lastTick)를 그대로 써서
        블루투스 싱크(소리가 늦게 나오는 만큼 커서를 늦춤)·알림 사이를 메우는 흐름이 빠졌다. 커서가 쓰는 자리(bkRaw: 지연을 뺀 지금 자리)를 그대로 쓴다 */
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
-    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + L.length + '|' + VOX.key;
+    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + (r.hide ? 'h' : '') + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd'); cdEl.hidden = true;
       /* 한 줄을 다 부르면 아래(회색) 줄이 위로 올라와 그 자리를 채우고, 제자리에 오면 노란색으로 (2026-12-12 15:33 수호: 「보컬 자막이 그냥 툭 튀어나오게 하지 말고
          한 줄 끝나고 나면 아래 줄이 위로 올라오면서 그 자리를 채우도록 해, 제자리로 진입하면 회색이 노란색으로 바뀌게 해」). 다음 문장으로 한 칸 넘어갈 때만 — 자리를 옮기면(다른 곳 누르기 등) 바로 바꿈 */
       const a = f.querySelector('.vx-a'), b = f.querySelector('.vx-b'), prevY = VOX.fullY; VOX.fullY = r.y;
-      const put = () => { voxFill(a, L[r.y]); b.textContent = L[r.y + 1] ? L[r.y + 1].text : ''; voxFit(); };
+      const put = () => { if (r.hide) { a.replaceChildren(); b.textContent = ''; return; } voxFill(a, L[r.y]); b.textContent = L[r.y + 1] ? L[r.y + 1].text : ''; voxFit(); };   // 노래 3마디 전까지는 빈 화면
       if (!force && prevY != null && r.y === prevY + 1 && b.textContent && !VOX.sliding) {
         VOX.sliding = true; const dy = b.offsetTop - a.offsetTop;
         a.style.transition = b.style.transition = 'transform .38s ease, opacity .38s ease';

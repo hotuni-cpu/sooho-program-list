@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 02:28">
+  <meta name="sooho-upgrade" content="2026-12-13 02:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16747,6 +16747,8 @@ const GPV_BOOST = (() => {
       for (let i = 1; i <= nL; i++) { for (let j = 1; j <= nW; j++) { const s3 = simW(LW[i - 1].n, WW[j - 1].n); let v = Math.max(F[at(i - 1, j)], F[at(i, j - 1)]); if (s3 > 0) v = Math.max(v, F[at(i - 1, j - 1)] + s3); F[at(i, j)] = v; } if (i % 40 === 0) await new Promise(rs => setTimeout(rs, 0)); }
       const hitT = new Array(nL).fill(null); { let i = nL, j = nW; while (i > 0 && j > 0) { const s3 = simW(LW[i - 1].n, WW[j - 1].n); if (s3 > 0 && Math.abs(F[at(i, j)] - (F[at(i - 1, j - 1)] + s3)) < 1e-4) { hitT[i - 1] = WW[j - 1].t; i--; j--; } else if (F[at(i - 1, j)] >= F[at(i, j - 1)]) i--; else j--; } }
       list.forEach((x, li) => { if (x.T != null) return; let best = null; LW.forEach((q, gi) => { if (q.li === li && hitT[gi] != null && best == null) best = Math.max(0, hitT[gi] - q.k * 0.35); }); x.dpT = best; });
+      /* 안전장치 (12-13 02:28 수호: 「맞았던 싱크가 개박살 나버렸어」): 새로 잴 때 받아 적은 글과 짝을 찾은 줄이 절반이 안 되면 새 시각을 믿지 않고 멈춤 → 그전 가사 시각 그대로 */
+      if (LY_FRESH.on) { const nd = list.filter(x => x.dpT != null).length; if (nd < list.length * 0.5) throw Object.assign(new Error('받아 적은 글과 가사가 잘 맞지 않아요 (' + nd + '/' + list.length + '줄)'), { code: 'lowmatch' }); }
       /* 순서 지키기: 앞 줄보다 이르면 버리고, 비운 줄은 앞뒤 줄 사이를 낱말 수로 나눔 */
       let prevT = -1; list.forEach(x => { const t = x.T != null ? x.T : x.dpT; if (t != null && t > prevT + 0.2) { x.T = t; prevT = t; } else if (x.T == null) x.T = null; });
       /* 짝 없는 줄 묶음(앞 줄 a 와 뒤 줄 b 사이): 그 사이에 받아 적힌 낱말들(글자는 틀려도 노래한 때)에 낱말 순서대로 나눠 놓는다. 그런 낱말도 없으면 앞뒤 줄 사이를 낱말 수로 */
@@ -17099,11 +17101,14 @@ const GPV_BOOST = (() => {
        그 시각이 악보에서 나온 것(가사 칸 보기)이면 아무것도 바뀌지 않았다. 이제는 가사 글자 그대로 보컬 소리에서 낱말 시각을 다시 재고(받아적기와 같은 엔진, 글자는 안 바꿈) 그 시각으로 붙인다 */
     /* 그전 싱크는 참고하지 않음 (12-13 02:16 수호): 예전 시각·마디 표시를 지운 가사 글자만으로 새로 잰다 */
     const bare = String(text).replace(/\r/g, '').split('\n').map(l => l.replace(/^\s*\d{1,4}\s*마디\s*/, '').replace(/^\s*\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]\s*/, '').replace(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/g, ' ').replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    const orig = text;
     if (bare && AUX.bytes) { try { if (/\[\d{1,2}:\d{2}/.test(text)) lyHistPush(text, '싱크 다시 맞추기 전(시각 있는 가사)'); } catch (e) { /* 무시 */ } text = bare; }   // 지우기 전 시각 있는 가사를 「↩ 전 가사」에 남김
     LY_FRESH.on = true; try {
     if (text.trim() && AUX.bytes) { const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText');
       if (p && ta) { try { if (S.playing) togglePlay(); ta.value = text; await lyKeepRun(p, text, () => {}); if (/(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value)) { text = ta.value; try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ } } }
-        catch (e) { if (e && e.code === 'cancelled') return; console.warn('가사 시각 다시 재기', e); } } }
+        catch (e) { if (e && e.code === 'cancelled') return;
+          if (e && e.code === 'lowmatch') { text = orig; ta.value = orig; try { lyDraftSave(); } catch (e2) { /* 무시 */ } toast('새로 잰 가사 시각을 믿기 어려워서(' + e.message + ') 그전 시각 그대로 뒀어요.', 6000); return; }
+          console.warn('가사 시각 다시 재기', e); } } }
     if (text.trim()) { try { voxUserSave(text); } catch (e) { console.warn('보컬 자막 저장', e); } lySyncDocPut(text, 'resync'); }
     await lySyncApply(text.trim() ? text : '');
     } finally { LY_FRESH.on = false; }

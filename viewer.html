@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 16:59">
+  <meta name="sooho-upgrade" content="2026-12-12 17:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16506,14 +16506,14 @@ const GPV_BOOST = (() => {
     const nextT = (bi, ri, wi) => { const r = blocks[bi][ri]; for (let k = wi + 1; k < r.words.length; k++) { if (r.words[k].pre) { const t = tSec(r.words[k].pre); if (t != null) return t; } }
       for (let b2 = bi, r2 = ri + 1; b2 < blocks.length; b2++, r2 = 0) for (; r2 < blocks[b2].length; r2++) { const rr = blocks[b2][r2], t0 = tSec(rr.head) != null ? tSec(rr.head) : (rr.words[0] && tSec(rr.words[0].pre)); if (t0 != null) return t0; } return null; };
     /* 낱말 칸 고치기 단추 4개 — 창 제목 오른쪽에 늘 (2026-12-12 16:58 수호: 「<-, -, +, 다음줄 이렇게 있어야 할 것 같아, 이 표는 제목 오른쪽에 항상 있게」)
-       ⬅ 윗줄로: 고른 칸과 그 앞 칸들을 윗줄 끝에 붙임(줄 합치기) · − 고른 칸 지우기 · + 고른 칸 뒤에 빈 칸(다음 칸 시각과의 가운데) · 다음 줄 ⏎: 고른 칸부터 새 줄(줄 나누기)
+       ⬅ 윗줄로: 고른 칸이 있는 줄을 뒤 칸들까지 통째로 윗줄 끝에 붙임(줄 합치기) · − 고른 칸 지우기 · + 고른 칸 뒤에 빈 칸(다음 칸 시각과의 가운데) · 다음 줄 ⏎: 고른 칸부터 새 줄(줄 나누기)
        누른 칸은 노란 테두리. 단추를 눌러도 칸에서 포커스가 빠지지 않게 pointerdown 을 막음 */
     let act = null;
     const head0 = p.querySelector('b'); let mini = p.querySelector('#lyEdBar');
     if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px'; head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
     const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
     mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center';
-    mini.innerHTML = mk('prev', '⬅', '고른 칸까지 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '−', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
+    mini.innerHTML = mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '−', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
     mini.onclick = ev => { const btn = ev.target.closest('button'); if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
@@ -16531,13 +16531,10 @@ const GPV_BOOST = (() => {
         const tail = []; if (rest.length) tail.push({ head: rowHead(r, rest[0], t), words: rest });
         tail.push(...blocks[bi].splice(ri + 1)); if (!r.words.length) blocks[bi].splice(ri, 1);
         blocks.splice(bi + 1, 0, tail); write(); draw(); focusAt(bi + 1, 0, 0, false);
-      } else if (ed === 'prev') {   // 고른 칸까지 윗줄 끝으로
+      } else if (ed === 'prev') {   // 고른 칸이 있는 줄을 통째로 윗줄 끝에 붙임 — 고른 칸 뒤의 모든 칸도 함께 딸려 감 (2026-12-12 17:03 수호: 「국을 당기면 뒤에 모든 것들이 다 앞줄로 딸려와야 해」)
         if (bi === 0) return;
-        const up = blocks[bi].splice(0, ri), front = r.words.splice(0, wi + 1), prevB = blocks[bi - 1];
-        up.forEach(x => prevB.push(x)); if (front.length) prevB.push({ head: r.head, words: front });
-        if (r.words.length) { const t = tSec(r.words[0].pre); r.head = rowHead(r, r.words[0], t != null ? t : wordT(bi, 0, 0)); r.words[0].pre = ''; } else blocks[bi].splice(blocks[bi].indexOf(r), 1);
-        if (!blocks[bi].length) blocks.splice(bi, 1);
-        write(); draw(); const pr = blocks[bi - 1].length - 1; focusAt(bi - 1, pr, blocks[bi - 1][pr].words.length - 1, true);
+        const prevB = blocks[bi - 1], n0 = prevB.length; blocks[bi].forEach(x => prevB.push(x)); blocks.splice(bi, 1);
+        write(); draw(); focusAt(bi - 1, n0 + ri, wi, true);
       } };
     const draw = () => {
       box.replaceChildren();

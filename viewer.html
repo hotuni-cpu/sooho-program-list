@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 19:43">
+  <meta name="sooho-upgrade" content="2026-12-12 19:48">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12088,7 +12088,10 @@ const GPV_BOOST = (() => {
       const k3 = es[L[y].e0 - 3], room = !!k3 && (y === 0 || L[y - 1].t1 <= k3.start + 1);
       const left = L[y].e0 - ei; if (ei >= 0 && left > 3) hide = true;   // 노래가 3마디보다 더 뒤에 나오면 가사를 아직 보이지 않음 (2026-12-12 17:13 수호: 「가사가 3마디 이전에는 보여 주지 말자」)
       if (room && ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
-    return { y: Math.min(y, L.length - 1), cd, fr, hide };
+    /* 다음 줄(회색)은 이 줄을 부르고 쉼 없이(3마디 안에) 이어 부를 때만 미리 보임 — 긴 간주로 사라질 줄을 미리 띄우면 부를 준비를 하게 되니까 (2026-12-12 19:48 수호: 「사라질 자막은 미리 나오게 하지 마」) */
+    const yy = Math.min(y, L.length - 1); let nx = false;
+    if (L[yy + 1]) { const es = entries(), t = L[yy].t1 - 1; let ee = -1; for (let i = 0; i < es.length; i++) if (t >= es[i].start && t < es[i].end) { ee = i; break; } nx = ee >= 0 && L[yy + 1].e0 - ee <= 3; }
+    return { y: yy, cd, fr, hide, nx };
   }
   const voxScale = () => { let k = 1; try { k = parseFloat(localStorage.getItem('gpv.voxScale') || '1'); } catch (e) { k = 1; } return k >= 0.4 && k <= 1 ? k : 1; };
   function voxFit() {   // 전체 화면 글자 크기 — 한 곡 내내 같은 크기 (2026-12-12 17:31 수호: 「글자 크기는 한 곡이 모두 같은 글자로, 긴 글자는 글자 크기를 줄이지 않는다면 몇 단어는 다음 줄로」)
@@ -12139,7 +12142,7 @@ const GPV_BOOST = (() => {
     /* 자막 자리 = 화면 커서와 같은 자리 (2026-12-12 수호: 「PC 는 싱크가 맞는데 휴대폰은 안 맞아」) — 전에는 재생기가 알려 준 자리(S.lastTick)를 그대로 써서
        블루투스 싱크(소리가 늦게 나오는 만큼 커서를 늦춤)·알림 사이를 메우는 흐름이 빠졌다. 커서가 쓰는 자리(bkRaw: 지연을 뺀 지금 자리)를 그대로 쓴다 */
     let tick = S.lastTick || 0; try { if (bkOn()) tick = bkRaw(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }
-    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + r.cd + '|' + (r.hide ? 'h' : '') + '|' + L.length + '|' + VOX.key;
+    const L = VOX.sents, r = voxAt(tick); voxCount(r); VOX.y = r.y; try { voxTitle(); } catch (e) { /* 무시 */ } const sig = VOX.mode + '|' + r.y + '|' + (r.nx ? 'n' : '') + '|' + r.cd + '|' + (r.hide ? 'h' : '') + '|' + L.length + '|' + VOX.key;
     if (!force && sig === VOX.last) return; VOX.last = sig;
     if (VOX.mode === 'full') { const f = VOX.fs, cdEl = f.querySelector('.vx-cd'), fl = f.querySelector('.vx-list'); cdEl.hidden = true;
       /* 세로 화면(목록)과 같은 방식: 한 줄 다 부르면 목록이 위로 미끄러져 다음 줄이 그 자리로 올라오고 노란색으로. 평소엔 지금·다음 줄만 보임, 노래 3마디 전까지는 빈 화면 */
@@ -12147,7 +12150,7 @@ const GPV_BOOST = (() => {
         L.forEach((x, i) => { const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = x.text; fl.appendChild(d); });
         const pb = document.createElement('div'); pb.className = 'vx-pad'; fl.appendChild(pb); voxFit(); }
       f.classList.toggle('vhide', !!r.hide);
-      fl.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.hide); d.classList.toggle('nx', i === r.y + 1 && !r.hide);
+      fl.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.hide); d.classList.toggle('nx', i === r.y + 1 && !r.hide && r.nx);
         if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? L[i].text : ''; d.__sp = 0; } });
       voxFit();
       const nowEl = fl.querySelector('.vx-s[data-i="' + Math.max(0, r.y) + '"]');

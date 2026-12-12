@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 21:10">
+  <meta name="sooho-upgrade" content="2026-12-12 21:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12225,6 +12225,7 @@ const GPV_BOOST = (() => {
       if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
     voxDraw(force); try { voxCaret(); } catch (e) { /* 무시 */ }
     if (VOX.szp) { const hide = mode !== 'pane' || VOX.pane.hidden; if (VOX.szp.hidden !== hide) VOX.szp.hidden = hide; }
+    if (!S.playing && performance.now() - (VOX.tidyT || 0) > 3000) { VOX.tidyT = performance.now(); try { myInstTidy(); } catch (e) { /* 무시 */ } }
     if (!S.playing && VOX.sents.length && performance.now() - (VOX.lyaT || 0) > 5000) { VOX.lyaT = performance.now(); setTimeout(() => { lyAutoSync().catch(() => {}); }, 0); }
     if (S.playing && LYA.busy && !LYA.stop) { LYA.stop = 1; LYA.tried = ''; try { if (window.WhisperEngine) WhisperEngine.cancel(); } catch (e) { /* 무시 */ } try { if (window.AlignEngine) AlignEngine.cancel(); } catch (e) { /* 무시 */ } }   // 재생을 시작하면 무거운 가사 싱크 재기는 멈추고 다음에 다시(재생이 버벅이지 않게)
     if (S.playing && !VOX.crf) { const fr = () => { VOX.crf = 0; if (!S.playing || !VOX.on) return; try { voxCaret(); } catch (e) { /* 무시 */ } VOX.crf = requestAnimationFrame(fr); }; VOX.crf = requestAnimationFrame(fr); }   // 빨간 커서는 매 화면마다 (부드럽게)
@@ -16768,6 +16769,29 @@ const GPV_BOOST = (() => {
   function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, ix0 = S.imIdx ? S.imIdx() : S.trackIndex, st = S.tracks && S.tracks[ix0], im = ix0 < 0 || !!(st && st.mute);
     a.textContent = (am ? '🔇 ' : '🔊 ') + '오디오 트랙' + (am ? ' 꺼짐' : ''); a.classList.toggle('mt', am); i.textContent = (im ? '🔇 ' : '🎵 ') + '악기' + (im ? ' 꺼짐' : ''); i.classList.toggle('mt', im); } catch (e) { /* 무시 */ } }
   { const bb = document.getElementById('btnBassMute'); if (bb) bb.addEventListener('click', bassMuteClick); bassMuteSync(); window.__gpvRmSync = bassMuteSync; }
+  /* 내 악기를 바꿀 때 (2026-12-12 21:14 수호: 「보컬 모드로 바꿨는데 베이스 음원이 꺼져 있고 베이스 악기가 연주되고 있어」)
+     ① 전 악기 때 음원제거 단추로 꺼 둔 음원(베이스 등)은 다시 켠다 — 새 내 악기의 음원만 단추로 끄고 켬
+     ② 보컬인데 멜로디(보컬) 트랙이 없으면 악보 악기 소리(지금 트랙 = 베이스)는 끈다 — 보컬 기기에서 악보 악기가 울리면 안 됨. 다른 악기로 바꾸면 그 트랙을 다시 켠다 */
+  window.__gpvMyInstChange = function (before) {
+    try { const E = STEM(), t0 = before && before.rm, t1 = rmTarget();
+      if (t0 && t0 !== t1 && E && AUX.stem && AUX.mix && AUX.mix.m && AUX.mix.m[t0]) { AUX.mix.m[t0] = false; AUX.mix.s = {}; E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); } } catch (e) { console.warn('내 악기 바꿈: 음원', e); }
+    try { const ix = S.imIdx ? S.imIdx() : S.trackIndex, vo = voxIs();
+      if (vo && ix < 0) { const st = S.tracks && S.tracks[S.trackIndex]; if (st && !st.mute) { st.mute = true; S.voxSynMuted = S.trackIndex; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); } }
+      else if (S.voxSynMuted != null) { const st = S.tracks && S.tracks[S.voxSynMuted]; S.voxSynMuted = null; if (st && st.mute) { st.mute = false; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); } }
+      try { renderMixerSoon(); } catch (e) { /* 무시 */ } } catch (e) { console.warn('내 악기 바꿈: 악기 소리', e); }
+    bassMuteSync(); try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ }
+  };
+  window.__gpvRmTarget = () => rmTarget();
+  /* 곡을 열었을 때도 같은 정리(이미 보컬로 바꿔 둔 기기): 예전 악기 때 단추로 꺼 둔 음원이 남아 있으면 켜고, 멜로디 트랙이 없으면 악보 악기 소리는 끔. 곡마다 한 번 */
+  function myInstTidy() {
+    let mi = '', t = '', fr = ''; try { mi = localStorage.getItem('gpv.myInst') || ''; t = localStorage.getItem('gpv.rmStem') || ''; fr = localStorage.getItem('gpv.rmStemFor'); } catch (e) { return; }
+    const key = (S.fileName || '') + '|' + (AUX.name || '') + '|' + mi; if (S.myTidy === key || !S.score) return;
+    const E = STEM(); if (AUX.name && !(E && AUX.stem && AUX.mix)) return;   // 음원이 있으면 나눈 소리가 준비될 때까지 기다림
+    S.myTidy = key;
+    try { if (t && fr !== mi && t !== rmTarget() && AUX.mix && AUX.mix.m && AUX.mix.m[t]) { AUX.mix.m[t] = false; AUX.mix.s = {}; E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); try { localStorage.removeItem('gpv.rmStem'); } catch (e) { /* 무시 */ } } } catch (e) { /* 무시 */ }
+    try { if (voxIs() && S.imIdx && S.imIdx() < 0) { const st = S.tracks && S.tracks[S.trackIndex]; if (st && !st.mute) { st.mute = true; S.voxSynMuted = S.trackIndex; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); try { renderMixerSoon(); } catch (e) { /* 무시 */ } } } } catch (e) { /* 무시 */ }
+    bassMuteSync(); try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ }
+  }
   function auxPanel(show) {
     if (show) setTimeout(() => { try { fitReSync(); fitChgShow(); } catch (e) { /* 무시 */ } }, 0);
     if (!AUX.pad) {
@@ -22073,7 +22097,7 @@ window.gpvOpts = {
   function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; if (n === c) { x.style.background = '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = '#1b7f45'; x.setAttribute('aria-pressed', 'true'); } body.appendChild(x); }); }
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
   b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
-  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); close(); try { if (window.__gpvRmSync) window.__gpvRmSync(); if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림도 바로 */ } });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }; try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
 })();
 </script>
 </body></html>

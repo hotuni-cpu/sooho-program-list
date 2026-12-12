@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 14:01">
+  <meta name="sooho-upgrade" content="2026-12-12 14:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11863,7 +11863,9 @@ const GPV_BOOST = (() => {
     let y = c, cd = 0, fr = 0;
     if (c < 0 || tick >= L[c].t1) y = c + 1;   // 앞 문장을 다 불렀으면(전주·간주) 다음 문장이 노란색
     if (y < L.length && y !== c) { const es = entries(); let ei = -1; for (let i = 0; i < es.length; i++) if (tick >= es[i].start && tick < es[i].end) { ei = i; break; }
-      const left = L[y].e0 - ei; if (ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
+      /* 카운트는 3부터 셀 수 있을 때만 (2026-12-12 수호: 「카운트는 3부터 시작할 때만 해」) — 앞 문장이 노래 시작 3마디 전 마디가 오기 전에 끝났을 때(전주·긴 간주) */
+      const k3 = es[L[y].e0 - 3], room = !!k3 && (y === 0 || L[y - 1].t1 <= k3.start + 1);
+      const left = L[y].e0 - ei; if (room && ei >= 0 && left >= 1 && left <= 3) { cd = left; fr = Math.max(0, Math.min(1, (tick - es[ei].start) / Math.max(1, es[ei].end - es[ei].start))); } }
     return { y: Math.min(y, L.length - 1), cd, fr };
   }
   function voxFit() {   // 전체 화면: 두 문장이 화면에 들어가는 가장 큰 글자

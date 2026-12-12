@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 16:55">
+  <meta name="sooho-upgrade" content="2026-12-12 16:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16485,8 +16485,8 @@ const GPV_BOOST = (() => {
     const ta = p.querySelector('#lySyncText'), box = p.querySelector('#lyChips'), rawBtn = p.querySelector('.raw'); if (!ta || !box) return;
     const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
     if (rawBtn) { rawBtn.hidden = !timed; rawBtn.textContent = p.dataset.raw === '1' ? '칸으로 보기' : '글로 보기'; }
-    if (!timed || p.dataset.raw === '1') { box.hidden = true; ta.hidden = false; return; }
-    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}'; document.head.appendChild(st); }
+    if (!timed || p.dataset.raw === '1') { box.hidden = true; ta.hidden = false; const eb = p.querySelector('#lyEdBar'); if (eb) eb.hidden = true; return; }
+    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}'; document.head.appendChild(st); }
     /* 글 → 줄 묶음(blocks) → 줄(rows: 머리 + 낱말들) */
     const blocks = []; let cur = null;
     ta.value.split('\n').forEach(line => {
@@ -16505,27 +16505,47 @@ const GPV_BOOST = (() => {
     const wordT = (bi, ri, wi) => { const r = blocks[bi] && blocks[bi][ri]; if (!r) return null; for (let k = wi; k >= 0; k--) { const w = r.words[k]; if (w && w.pre) { const t = tSec(w.pre); if (t != null) return t; } } return tSec(r.head); };
     const nextT = (bi, ri, wi) => { const r = blocks[bi][ri]; for (let k = wi + 1; k < r.words.length; k++) { if (r.words[k].pre) { const t = tSec(r.words[k].pre); if (t != null) return t; } }
       for (let b2 = bi, r2 = ri + 1; b2 < blocks.length; b2++, r2 = 0) for (; r2 < blocks[b2].length; r2++) { const rr = blocks[b2][r2], t0 = tSec(rr.head) != null ? tSec(rr.head) : (rr.words[0] && tSec(rr.words[0].pre)); if (t0 != null) return t0; } return null; };
+    /* 낱말 칸 고치기 단추 4개 — 창 제목 오른쪽에 늘 (2026-12-12 16:58 수호: 「<-, -, +, 다음줄 이렇게 있어야 할 것 같아, 이 표는 제목 오른쪽에 항상 있게」)
+       ⬅ 윗줄로: 고른 칸과 그 앞 칸들을 윗줄 끝에 붙임(줄 합치기) · − 고른 칸 지우기 · + 고른 칸 뒤에 빈 칸(다음 칸 시각과의 가운데) · 다음 줄 ⏎: 고른 칸부터 새 줄(줄 나누기)
+       누른 칸은 노란 테두리. 단추를 눌러도 칸에서 포커스가 빠지지 않게 pointerdown 을 막음 */
     let act = null;
-    const mini = document.createElement('span'); mini.className = 'ed'; mini.style.cssText = 'display:inline-flex;gap:3px;align-items:center';
-    mini.innerHTML = '<button type="button" data-ed="del" title="이 칸 지우기" style="min-width:30px;height:30px;padding:0 6px;border-radius:8px;border:1px solid #e0b4b4;background:#fff3f3;color:#c62828;font:800 16px system-ui">−</button><button type="button" data-ed="add" title="이 칸과 다음 칸 사이에 칸 넣기 (시각은 두 칸의 가운데)" style="min-width:30px;height:30px;padding:0 6px;border-radius:8px;border:1px solid #a8d5b0;background:#effaf1;color:#1b7a2e;font:800 16px system-ui">+</button>';
-    mini.addEventListener('pointerdown', ev => ev.preventDefault());   // 칸에서 포커스가 빠지지 않게
-    mini.addEventListener('mousedown', ev => ev.preventDefault());
-    mini.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || !act) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri];
-      if (b.dataset.ed === 'del') {
+    const head0 = p.querySelector('b'); let mini = p.querySelector('#lyEdBar');
+    if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px'; head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
+    const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
+    mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center';
+    mini.innerHTML = mk('prev', '⬅', '고른 칸까지 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '−', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
+    mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
+    const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
+    mini.onclick = ev => { const btn = ev.target.closest('button'); if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
+      if (ed === 'del') {
         const w = r.words[wi]; if (!w) return;
         if (w.pre && r.words[wi + 1] && !r.words[wi + 1].pre) r.words[wi + 1].pre = w.pre;   // 지운 칸의 시각은 다음 칸이 이어받음
         r.words.splice(wi, 1); write(); draw();
         const k = r.words.length ? Math.min(wi, r.words.length - 1) : -1; if (k >= 0) focusAt(bi, ri, k, true);
-      } else {
+      } else if (ed === 'add') {
         const a = wordT(bi, ri, wi), n = nextT(bi, ri, wi), t = a != null && n != null && n > a ? (a + n) / 2 : a != null ? a + 0.3 : null;
         r.words.splice(wi + 1, 0, { pre: t != null ? '<' + tFmt(t) + '>' : '', text: '' }); draw(); focusAt(bi, ri, wi + 1, true);
-      } });
+      } else if (ed === 'next') {   // 고른 칸부터 새 줄
+        if (ri === 0 && wi === 0) return;
+        const t = wordT(bi, ri, wi), rest = r.words.splice(wi); if (rest[0]) rest[0].pre = '';
+        const tail = []; if (rest.length) tail.push({ head: rowHead(r, rest[0], t), words: rest });
+        tail.push(...blocks[bi].splice(ri + 1)); if (!r.words.length) blocks[bi].splice(ri, 1);
+        blocks.splice(bi + 1, 0, tail); write(); draw(); focusAt(bi + 1, 0, 0, false);
+      } else if (ed === 'prev') {   // 고른 칸까지 윗줄 끝으로
+        if (bi === 0) return;
+        const up = blocks[bi].splice(0, ri), front = r.words.splice(0, wi + 1), prevB = blocks[bi - 1];
+        up.forEach(x => prevB.push(x)); if (front.length) prevB.push({ head: r.head, words: front });
+        if (r.words.length) { const t = tSec(r.words[0].pre); r.head = rowHead(r, r.words[0], t != null ? t : wordT(bi, 0, 0)); r.words[0].pre = ''; } else blocks[bi].splice(blocks[bi].indexOf(r), 1);
+        if (!blocks[bi].length) blocks.splice(bi, 1);
+        write(); draw(); const pr = blocks[bi - 1].length - 1; focusAt(bi - 1, pr, blocks[bi - 1][pr].words.length - 1, true);
+      } };
     const draw = () => {
-      box.replaceChildren(); setTimeout(() => { if (act && !mini.isConnected) { const f = box.querySelector('input[data-k="' + act.bi + '.' + act.ri + '.' + act.wi + '"]') || box.querySelector('input[data-k]'); if (f) f.insertAdjacentElement('afterend', mini); } }, 0);
+      box.replaceChildren();
       blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln';
         b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
           r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
-            e.addEventListener('focus', () => { act = { bi, ri, wi }; e.insertAdjacentElement('afterend', mini); });
+            e.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); });
+            if (act && act.bi === bi && act.ri === ri && act.wi === wi) e.classList.add('act');
             e.addEventListener('input', () => { const v = e.value;
               if (/\s/.test(v.trim())) { const parts = v.trim().split(/\s+/); w.text = parts[0]; r.words.splice(wi + 1, 0, ...parts.slice(1).map(t => ({ pre: '', text: t }))); write(); draw(); focusAt(bi, ri, wi + parts.length - 1, true); return; }   // 띄어 쓰면 칸을 나눔
               w.text = v.trim(); e.style.width = wid(v) + 'ch'; write(); });
@@ -16539,7 +16559,8 @@ const GPV_BOOST = (() => {
     };
     draw(); box.hidden = false; ta.hidden = true;
     /* − · + 단추는 칸을 누르기 전에도 보이게 — 처음에는 첫 칸 옆에 (2026-12-12 16:54 수호: 「음원 가사 받아적기처럼 − + 가 있어야 해」). 칸을 누르면 그 칸 옆으로 옮겨 감 */
-    if (!act) { const f = box.querySelector('input[data-k]'); if (f) { const k = f.dataset.k.split('.').map(Number); act = { bi: k[0], ri: k[1], wi: k[2] }; f.insertAdjacentElement('afterend', mini); } }
+    mini.hidden = false;
+    if (!act) { const f = box.querySelector('input[data-k]'); if (f) { const k = f.dataset.k.split('.').map(Number); act = { bi: k[0], ri: k[1], wi: k[2] }; f.classList.add('act'); } }
   }
   function auxMuteAudio() { const r = el.rngAudio; if (!r) return; if (+r.value > 0) { S.audioPrev = r.value; r.value = '0'; } else r.value = S.audioPrev && +S.audioPrev > 0 ? S.audioPrev : '100'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); auxMuteSync(); toast(+r.value > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200); }
   function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, st = S.tracks && S.tracks[S.trackIndex], im = !!(st && st.mute);

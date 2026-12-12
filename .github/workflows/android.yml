@@ -26,7 +26,7 @@ jobs:
           KS: ${{ secrets.SOOHO_KEYSTORE }}
           KSP: ${{ secrets.SOOHO_KS_PASS }}
         run: |
-          if [ -n "$KS" ]; then printf %s "$KS" | tr -d ' \r\n' | base64 -d > android/app/sooho.keystore; KSP=$(printf %s "$KSP" | tr -d ' \r\n'); echo "SOOHO_KS_PASS=$KSP" >> $GITHUB_ENV; keytool -list -keystore android/app/sooho.keystore -storepass "$KSP" >/dev/null && echo "열쇠 확인 됨" || echo "::warning::열쇠 암호가 안 맞아요"
+          if [ -n "$KS" ]; then printf %s "$KS" | tr -d ' \r\n' | base64 -d > android/app/sooho.keystore; KSP=$(printf %s "$KSP" | tr -d ' \r\n'); echo "SOOHO_KS_PASS=$KSP" >> $GITHUB_ENV; if keytool -list -keystore android/app/sooho.keystore -storepass "$KSP" >/dev/null 2>&1; then echo "열쇠 확인 됨"; elif keytool -list -keystore android/app/sooho.keystore -storepass sooho-app >/dev/null 2>&1; then echo "SOOHO_KS_PASS=sooho-app" >> $GITHUB_ENV; echo "열쇠 확인 됨(기본 암호)"; else echo "::error::서명 열쇠를 열지 못했어요(SOOHO_KEYSTORE 를 다시 넣어 주세요)"; exit 1; fi
           else keytool -genkeypair -keystore android/app/sooho.keystore -storetype PKCS12 -storepass sooho-app -keypass sooho-app -alias sooho -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Sooho App, C=KR"; echo "::warning::SOOHO_KEYSTORE 가 없어 임시 열쇠로 서명했어요 — 다음 판은 덮어 설치가 안 될 수 있어요"; fi
       - name: 앱 만들기
         run: gradle -p android assembleGithubRelease assembleClaudeRelease --no-daemon --stacktrace

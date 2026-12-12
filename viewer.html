@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 01:22">
+  <meta name="sooho-upgrade" content="2026-12-13 01:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1185,6 +1185,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   html.phone-mode .clip.flow { touch-action: pan-y; }   /* 가로 이어 보기: 위아래 스크롤만 브라우저에 — 좌우로 밀면 메뉴 열기 */
 }
   /* 맨 위 단추 불 켜기 (12-13 00:47 수호: 「누르면 불이 들어왔으면」「메뉴창이 나오면 닫을 때까지 불이 들어오게」) */
+  .topbar .btn.auto-on { background: #ffe066 !important; border-color: #e0a800 !important; box-shadow: 0 0 0 2px #ffd43b, 0 0 10px rgba(255,200,0,.65) !important; color: #222 !important; }   /* ⚡ 자동완성 하는 동안 켜 둠 */
   .topbar .btn.lit { background: #ffe066 !important; border-color: #e0a800 !important; box-shadow: 0 0 0 2px #ffd43b, 0 0 10px rgba(255,200,0,.65) !important; color: #222 !important; }
 </style>
 
@@ -1254,6 +1255,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
           <option value="score">오선보만</option>
         </select>
       </label>
+      <!-- ⚡ 자동완성 (12-13 01:25 수호: 「자동으로 모든 작업을 다 하는 키, 소리 연결됨 앞에 자동완성」) -->
+      <button class="btn score-only" id="btnAuto" type="button" title="⚡ 자동완성: 싱크 → 박자 미세조정 → 악기별로 나누기 → 가사(악보 가사 글자 + 보컬에서 잰 시각) → 틀린 가사 검사를 차례로 한 번에. 끝나면 처음부터 들려 드려요 — 맞으면 「✅ 싱크 완료」는 직접"><span class="btn-text">⚡ 자동완성</span></button>
       <button class="btn score-only" id="btnAux" type="button" title="이 악보에 소리 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
         <span id="btnAuxText">🎵 소리·동영상 연결</span>
       </button>
@@ -16894,6 +16897,51 @@ const GPV_BOOST = (() => {
      자막 줄 글자는 그대로 두고 보컬 소리에서 줄마다·글자마다 부른 시각을 재서(받아 적기 실마리 + 글자 시각 재기) → 그 시각대로 음표에 다시 붙임(「하여행 / 네갈까요」처럼 밀린 글자도 제자리로).
      맞춘 글은 곡마다 기록(vox/sync_)에 올려 다른 기기는 소리를 다시 재지 않고 그 글로 바로 붙인다. 곡·음원마다 한 번(gpv.voxAuto.) */
   const LYA = { busy: false, tried: '' };
+  /* ⚡ 자동완성 (12-13 01:24~01:25 수호: 「자동으로 모든 작업을 다 하는 키 … 순서대로 가장 적합한 방법으로 한 번에」「자동 미세조정도」「악보 가사 + 받아적기」 → 「그렇게 해 줘」)
+     순서: ① 음원 확인(없으면 파일 고르기만) ② 싱크 — 전에 「✅ 싱크 완료」한 싱크가 있으면 그것, 없고 싱크도 없으면 다시 맞추기
+     ③ 박자 미세조정(완료한 싱크는 건드리지 않음 · 들쭉날쭉해지면 저절로 버림) ④ 악기별로 나누기(이미 나눴으면 건너뜀)
+     ⑤ 가사 — 악보에 가사가 있으면: 악보 가사 글자 + 보컬에서 잰 시각(싱크만 다시 맞추기) → 틀린 가사 검사 / 없고 내 악기가 보컬이면: 받아적기(검사 포함)
+     ⑥ 처음부터 들려줌. 「✅ 싱크 완료」는 사람이 듣고 누른다. 게이지는 전체 기준(단계마다 1/단계 수). 단계 전 싱크는 「↩ 싱크 되돌리기」에 기억 */
+  const AUTO = { busy: false };
+  async function autoRun() {
+    if (AUTO.busy || !S.score) return;
+    if (!AUX.bytes) { try { document.getElementById('auxInput').click(); } catch (e) { /* 무시 */ } return; }
+    if (AUX.busy || STT.busy || LYA.busy) { toast('지금 다른 작업 중이에요. 끝난 뒤에 다시 눌러 주세요.', 3000); return; }
+    AUTO.busy = true; const btn = document.getElementById('btnAuto'); if (btn) btn.classList.add('auto-on');
+    const hasLy = (() => { try { return !!lyScoreText().trim(); } catch (e) { return false; } })(), vo = (() => { try { return voxIs(); } catch (e) { return false; } })();
+    const N = 4 + ((hasLy || vo) ? 1 : 0); let k = 0; const step = () => { k++; gaugeSet('auto', Math.min(0.99, k / N)); };
+    const done = [];
+    try { if (S.playing) togglePlay(); gaugeSet('auto', 0.01);
+      /* ② 싱크 */
+      if (!(AUX.sync && AUX.sync.ok)) { const ok = await auxOkLoad(); if (ok) { syncUndoPush('자동완성'); AUX.sync = Object.assign({}, ok, { ok: Date.now() }); AUX.sync.okSig = syncSigOf(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); done.push('싱크 완료했던 싱크'); }
+        else if (!AUX.sync) { await auxReanalyze(false, false); done.push('싱크 맞추기'); } else done.push('지금 싱크'); } else done.push('싱크 완료한 싱크 그대로');
+      step();
+      /* ③ 박자 미세조정 */
+      if (!(AUX.sync && AUX.sync.ok)) { await auxFineRedo(); if (S.pendingSeek) S.pendingSeek.play = false; done.push('박자 미세조정'); }
+      step();
+      /* ④ 악기별로 나누기 */
+      if (!AUX.stem && !AUX.stemKey && STEM()) { try { await stemRun({ quiet: true }); done.push('악기별로 나누기'); } catch (e) { console.warn('자동완성: 나누기', e); } }
+      step();
+      /* ⑤ 가사 */
+      if (hasLy || vo) {
+        await lySyncOpen(true); const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText');
+        if (p && ta) {
+          if (hasLy) { const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value); if (!timed) { const t = lyScoreChipsText(); if (t) { ta.value = t; lyDraftSave(); } }
+            await lyResync(); done.push('가사 시각 맞추기');
+            const cb = p.querySelector('.lycheck'); if (cb && !cb.disabled) { cb.click(); for (let i = 0; i < 600; i++) { await new Promise(r => setTimeout(r, 500)); if (!cb.disabled) break; } done.push('틀린 가사 검사'); } }
+          else { await lySttRun(p); done.push('받아적기'); }
+        }
+        step();
+      }
+      step();
+      gaugeEnd('auto');
+      S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; try { tryPendingSeek(); } catch (e) { /* 무시 */ }
+      recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + ' — 처음부터 들려 드려요. 맞으면 「✅ 싱크 완료」, 이상하면 「↩ 싱크 되돌리기」.', true);
+      try { if (window.AIHelp) window.AIHelp.record('auto-run', { title: recTitle(), audio: AUX.name || '', done }); } catch (e) { /* 무시 */ }
+    } catch (e) { gaugeEnd('auto'); console.error(e); toast('자동완성을 끝내지 못했어요: ' + ((e && e.message) || e), 6000); }
+    finally { AUTO.busy = false; if (btn) btn.classList.remove('auto-on'); }
+  }
+  try { const ab = document.getElementById('btnAuto'); if (ab) ab.addEventListener('click', () => { autoRun(); }); } catch (e) { /* 무시 */ }
   async function lyAutoSync() {
     if (LYA.busy || STT.busy || S.playing || !S.score || !S.score.backingTrack || !AUX.bytes || S.mode === 'doc') return;
     let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (!vo) return;

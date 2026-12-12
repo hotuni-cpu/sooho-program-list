@@ -9,8 +9,8 @@
  * SoohoResume.save(app, { meta, files })   meta: 작은 JSON, files: [{name,type,blob}] (없어도 됨)
  * SoohoResume.load(app) → { at, meta, files:[File] } 또는 null
  * SoohoResume.clear(app)
- * SoohoResume.settings(app, ['gpv.', ...]) → 그 머리글자로 시작하는 설정(localStorage)을 클라우드에 따라 적어 두고,
- *                                           이 기기 설정이 통째로 비어 있으면 되살린 뒤 한 번만 새로 연다.
+ * SoohoResume.settings(app, ['gpv.', ...]) → 그 머리글자로 시작하는 설정(localStorage)을 모든 기기에서 같게 맞춘다(열쇠마다 가장 늦게 고친 값),
+ *                                           켤 때 다른 기기에서 바뀐 것이 있으면 받아 넣고 한 번 새로 연다.
  * 개인 자료는 클라우드의 그 사람 자리에만 둔다. 저장소(GitHub)에는 올라가지 않는다. */
 (function () {
   'use strict';
@@ -223,56 +223,114 @@
 
   /* ---------- 설정 따라 적기 ---------- */
   var syncNow = null;
-  /* skip: 기기마다 다른 값(화면 버전·기기 번호 등)은 다른 기기로 옮기지도, 클라우드에 적지도 않는다 (2026-12-12 수호: 「기본이 자동으로 되게」 — PC 의 화면 버전 「PC」가 새 핸드폰에 옮겨졌다) */
+  /* 설정 이어 하기 — 두 쪽 같이 맞추기 (2026-12-12 수호: 「웹버전이랑 클로드 apk 버전이 다른 부분이 있어, 같은 엔진으로 100퍼센트 일치하게」)
+     전에는 클라우드 설정을 「처음 여는 기기」에서 한 번만 되살리고, 그 뒤로는 기기마다 따로 놀았다. 두 기기가 20초마다 제 설정을 통째로 올려
+     마지막에 올린 쪽이 이겼고, 다른 쪽은 그 값을 다시 받지 않았다(같은 핸드폰의 Claude 앱과 클로드 APK 는 저장소가 따로라 계이름·가사 글꼴·가사 자리가 달랐다).
+     이제: 열쇠마다 「바뀐 시각」을 붙여 계정 문서(resume-set2-<이름>)에 합쳐 두고, 어느 기기에서 고치든 가장 늦게 고친 값이 모든 기기에 들어간다.
+       · 받는 때: 켤 때(바뀐 것이 있으면 한 번 새로 열기), 쓰는 도중에는 값만 받아 두었다가 다른 앱에 갔다 돌아올 때(재생 중이 아니면) 새로 열기.
+       · 처음 맞출 때의 기준 = 핸드폰 Claude 앱(앱 「수호 프로그램 (클로드)」이 아닌 것) — 수호가 고름. 다른 기기의 처음 값은 그보다 오래된 것으로 친다.
+       · skip(화면 버전 등)과 기기마다 재는 값(DEV)은 주고받지 않는다.
+     값 읽고 쓰기는 localStorage[열쇠] 로 한다 — 1번 뷰어가 getItem/setItem 을 화면 종류별 열쇠로 바꿔 끼우므로, 진짜 열쇠 이름 그대로 다루려고 */
+  var DEV = ['gpv.devId', 'gpv.lite', 'gpv.canvas', 'gpv.fsOri', 'gpv.jank', 'gpv.jankUp', 'gpv.keyAt', 'gpv.lsSweep', 'gpv.lastPos', 'gpv.lastAt', 'gpv.recPath', 'gpv.recMic', 'gpv.recFfDev', 'gpv.recAdj',
+    'gpv.speedCal', 'gpv.teachSum', 'gpv.teachDone', 'gpv.portraitW', 'gpv.lyMig1', 'gpv.lyMig2', 'gpv.lyMig3'];
+  var DEV_PRE = ['gpv.opt@', 'gpv.teach1.', 'gpv.jank'];
+  var VAL_MAX = 60000, DOC_MAX = 900000;
   R.settings = function (app, prefixes, skip) {
     skip = skip || [];
+    var LS; try { LS = window.localStorage; } catch (e) { return Promise.resolve(false); }
+    var TK = 'sooho.sync2t.' + app;
+    var mine = function (k) {
+      if (typeof k !== 'string' || !prefixes.some(function (p) { return k.indexOf(p) === 0; })) return false;
+      if (skip.indexOf(k) >= 0 || DEV.indexOf(k) >= 0 || DEV_PRE.some(function (p) { return k.indexOf(p) === 0; })) return false;
+      return true;
+    };
+    var rawGet = function (k) { try { var v = LS[k]; return typeof v === 'string' && Object.prototype.hasOwnProperty.call(LS, k) ? v : null; } catch (e) { return null; } };
+    var rawSet = function (k, v) { try { if (v == null) delete LS[k]; else LS[k] = v; } catch (e) { /* 꽉 참 */ } };
     function snap() {
       var o = {};
-      try {
-        for (var i = 0; i < localStorage.length; i++) {
-          var k = localStorage.key(i);
-          if (!prefixes.some(function (p) { return k.indexOf(p) === 0; })) continue;
-          if (skip.indexOf(k) >= 0) continue;
-          var v = localStorage.getItem(k);
-          if (v != null && v.length <= 4000) o[k] = v;
-        }
-      } catch (e) { /* 무시 */ }
+      try { for (var i = 0; i < LS.length; i++) { var k = LS.key(i); if (!mine(k)) continue; var v = rawGet(k); if (v != null && v.length <= VAL_MAX) o[k] = v; } } catch (e) { /* 무시 */ }
       return o;
+    }
+    var isApp = / SoohoApp\//.test(navigator.userAgent || '');
+    var ref = !isApp && window.GPV_PHONE && window.GPV_PHONE.type === 'phone';   // 처음 기준 기기
+    var T = null; try { T = JSON.parse(LS.getItem(TK) || 'null'); } catch (e) { T = null; }
+    var known = snap(), firstHere = !T;
+    if (!T) { T = {}; var t0 = ref ? Date.now() : 1; Object.keys(known).forEach(function (k) { T[k] = isApp ? 0 : t0; }); }
+    var saveT = function () { try { LS.setItem(TK, JSON.stringify(T)); } catch (e) { /* 무시 */ } };
+    saveT();
+    /* 이 기기에서 바뀐 열쇠 찾기 — 값을 견줘서(누가 바꿨든) */
+    function scan() {
+      var cur = snap(), now = Date.now(), ch = 0;
+      Object.keys(cur).forEach(function (k) { if (known[k] !== cur[k]) { T[k] = now; ch++; } });
+      Object.keys(known).forEach(function (k) { if (!(k in cur)) { T[k] = now; ch++; } });   // 지워진 열쇠도 지운 것으로 퍼뜨린다
+      known = cur; if (ch) saveT(); return ch;
+    }
+    var pendingReload = false, applying = false;
+    /* 계정 값 받아 넣기: 계정 쪽이 더 늦게 바뀐 열쇠만 */
+    function take(map) {
+      var n = 0; scan(); applying = true;
+      Object.keys(map || {}).forEach(function (k) {
+        if (!mine(k)) return; var e = map[k]; if (!e || !(e[1] > (T[k] || 0))) return;
+        var v = e[0]; if (rawGet(k) !== v) { rawSet(k, v); n++; }
+        T[k] = e[1];
+      });
+      applying = false; known = snap(); saveT();
+      return n;
     }
     return timeout((async function () {
       var c = await cloud(); if (!c) return false;
-      var doc = c.doc('set-' + app), saved = {}, last = '';
-      try { var d = await doc.get(); if (d.exists) { last = (d.data() || {}).kv || ''; saved = JSON.parse(last || '{}'); } } catch (e) { saved = {}; }
-      var filled = 0, MARK = 'sooho.resume.' + app, seen = null;
-      try { seen = localStorage.getItem(MARK); } catch (e) { /* 무시 */ }
-      if (!seen) {
-        // 이 기기에 표시가 없다 = 처음 여는 기기이거나 저장이 지워졌다 → 클라우드에 적어 둔 설정을 되살린다
-        // 화면 종류별 열쇠(「…@pc」 등)는 맨 나중에 — 1번 뷰어는 종류 없는 열쇠를 지금 종류 칸에 적으므로, 그 종류의 제 값이 이기게
-        Object.keys(saved).filter(function (k) { return skip.indexOf(k) < 0; }).sort(function (a, b) { return (a.indexOf('@') > 0) - (b.indexOf('@') > 0); }).forEach(function (k) { try { localStorage.setItem(k, saved[k]); filled++; } catch (e) { /* 무시 */ } });
-        try { localStorage.setItem(MARK, '1'); } catch (e) { /* 무시 */ }
-        try { if (localStorage.getItem(MARK) !== '1') filled = 0; } catch (e) { filled = 0; }   // 저장이 아예 안 되는 곳이면 새로 열지 않음
+      var doc = c.doc('set2-' + app), cloudMap = null, lastSent = '';
+      var read = async function () { try { var d = await doc.get(); return d.exists ? JSON.parse((d.data() || {}).kv || '{}') : null; } catch (e) { return undefined; } };
+      cloudMap = await read();
+      if (cloudMap === undefined) return false;
+      if (cloudMap === null) {   // 새 문서가 아직 없으면 예전 문서(resume-set-<이름>) 값을 오래된 것(시각 1)으로 깔고 시작
+        cloudMap = {};
+        try { var od = await c.doc('set-' + app).get(); if (od.exists) { var o = JSON.parse((od.data() || {}).kv || '{}'); Object.keys(o).forEach(function (k) { if (mine(k)) cloudMap[k] = [o[k], 1]; }); } } catch (e) { /* 무시 */ }
       }
-      var push = function () {
-        /* 화면 종류별 옵션(「열쇠@pc」·「@tablet」·「@phone」, 1번 뷰어)은 다른 기기가 적어 둔 것을 지우지 않게 클라우드 값과 합친다
-           (2026-12-02 수호: 「옵션은 종류별로 따로 모두 기억」) — PC 가 마지막에 적어도 핸드폰 옵션이 클라우드에 남아 새 핸드폰이 핸드폰 옵션을 받는다 */
-        var cur = snap();
-        Object.keys(saved).forEach(function (k) { if (k.indexOf('@') > 0 && !(k in cur)) cur[k] = saved[k]; });
-        var s = JSON.stringify(cur);
-        if (s === last || s === '{}') return;
-        last = s;
-        doc.set({ kv: s, at: Date.now() }).catch(function (e) { console.warn(e); });
+      var got = take(cloudMap);
+      var push = async function () {
+        if (applying) return; scan();
+        var fresh = await read(); if (fresh === undefined) return; fresh = fresh || {};
+        var got2 = take(fresh); if (got2) pendingReload = true;
+        var out = {}, size = 0, chg = false;
+        Object.keys(fresh).forEach(function (k) { if (mine(k)) out[k] = fresh[k]; });
+        Object.keys(T).forEach(function (k) {
+          if (!mine(k)) return; var e = out[k];
+          if (!e || (T[k] || 0) > e[1]) { var v = rawGet(k); if (v != null && v.length > VAL_MAX) return; out[k] = [v, T[k] || 0]; chg = true; }
+        });
+        if (!chg) return;
+        var s = JSON.stringify(out);
+        if (s.length > DOC_MAX) {   // 너무 크면 큰 값(곡마다 쌓이는 기록)부터 뺀다 — 옵션은 작아서 남는다
+          Object.keys(out).sort(function (a, b) { return String((out[b] || [])[0] || '').length - String((out[a] || [])[0] || '').length; }).some(function (k) { if (s.length <= DOC_MAX) return true; delete out[k]; s = JSON.stringify(out); return false; });
+        }
+        if (s === lastSent) return; lastSent = s;
+        try { await doc.set({ kv: s, at: Date.now() }); } catch (e) { console.warn('설정 이어 하기: 올리지 못했어요', e); }
       };
-      syncNow = push;
-      setInterval(push, 20000);
-      if (filled && String(window.name).indexOf('[sooho-resumed]') < 0) {
-        // 설정은 시작할 때 읽으므로 되살린 뒤 한 번만 새로 연다 (창 이름으로 되풀이를 막음)
-        window.name = String(window.name || '') + '[sooho-resumed]';
-        location.reload();
-        return new Promise(function () {});
-      }
-      return filled > 0;
+      syncNow = function () { push(); };
+      setInterval(push, 15000);
+      setTimeout(push, 1500);
+      /* 쓰는 도중 다른 기기가 바꾼 것: 값만 받아 두고, 다른 앱에 갔다가 돌아왔을 때 새로 연다(재생 중이면 안 함) */
+      setInterval(function () { if (document.visibilityState === 'visible') return; read().then(function (m) { if (m && take(m)) pendingReload = true; }); }, 20000);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState !== 'visible') return;
+        read().then(function (m) {
+          if (m && take(m)) pendingReload = true;
+          var busy = false; try { busy = !!(window.__soohoBusy && window.__soohoBusy()); } catch (e) { busy = false; }
+          if (pendingReload && !busy) { pendingReload = false; reloadOnce(); }
+        });
+      });
+      if (got) { reloadOnce(); return new Promise(function () {}); }
+      return got > 0 || firstHere;
     })().catch(function () { return false; }), 8000, false);
   };
+  /* 설정을 받아 넣은 뒤 새로 열기 — 끝없이 되풀이하지 않게 20초 안에는 한 번만 */
+  function reloadOnce() {
+    var k = 'sooho.reloadAt', now = Date.now(), last = 0;
+    try { last = +sessionStorage.getItem(k) || 0; } catch (e) { last = 0; }
+    if (now - last < 20000) return;
+    try { sessionStorage.setItem(k, String(now)); } catch (e) { /* 무시 */ }
+    location.reload();
+  }
 })();
 /* 홈 단추 색으로 어느 버전인지 (2026-12-09 수호: 「깃허브인지 클로드인지 알 수 있도록 홈 버튼을 노란색 갈색으로」)
    깃허브 버전(github.io · 노란 앱) = 노랑, Claude 버전(아티팩트 · 주황 앱) = 갈색. 모든 프로그램의 [🏠 홈](id btnHome) */

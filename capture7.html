@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-10 08:09">
+<meta name="sooho-upgrade" content="2026-12-12 10:39">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -210,9 +210,9 @@
 <script src="capture7-core.js?v=8.9.0"></script>
 <script src="tabgp.js?v=18"></script>
 <script src="notebeat.js?v=1.3.4"></script>
-<script src="tabscan.js?v=81"></script>
+<script src="tabscan.js?v=82"></script>
 <script src="tabdraw.js?v=1"></script>
-<script src="aihelp.js?v=15"></script>
+<script src="aihelp.js?v=16"></script>
 <script>
 (function(){
 'use strict';
@@ -849,15 +849,15 @@ async function rebuild(allowRead, forceCap){
       if(!(S.aiTab && S.aiTab.key === S.recKey && S.aiTab.tab && S.aiTab.tab.ai7 && S.aiTab.tab.ai7.ch)){   /* ch: 코드 이름까지 읽은 답(2026-12-08) — 예전 답이면 코드만 다시 물음 */ var aiT = null; try{ aiT = await ai7ReadTab(rec, function(){ return my === rebuildN; }); }catch(err7){ console.error(err7); aiT = null; } if(my !== rebuildN) return; S.aiTab = aiT ? { key: S.recKey, tab: aiT } : null; }
       var base = S.aiTab ? S.aiTab.tab : rec.tab, ai7 = base.ai7;
       rec.tab.title = base.title = o.showTitle ? ($('title').value.trim() || '') : ''; rec.tab.artist = base.artist = o.showArtist ? $('artist').value.trim() : '';
-      /* 계이름·가사는 고른 대로만 (새로 그릴 때는 「인공지능」을 골랐을 때만 넣음) */
-      var tab2 = Object.assign({}, base, { bars: base.bars.map(function(b){ return Object.assign({}, b, { beats: b.beats.map(function(bt){ var q = Object.assign({}, bt); if(o.solfa !== 'ai') delete q.solfa; if(o.lyric !== 'ai') delete q.lyric; return q; }) }); }) });
+      /* 계이름은 「인공지능」을 골랐을 때만. 가사는 「없음」만 빼고 넣는다 — 새로 그린 악보에는 캡처 그림이 없어서 「캡처 그대로」(기본)면 가사가 통째로 빠졌다 (2026-12-12 수호: 「7번 프로그램 가사가 악보에 실리지 않는 문제 해결」) */
+      var tab2 = Object.assign({}, base, { bars: base.bars.map(function(b){ return Object.assign({}, b, { beats: b.beats.map(function(bt){ var q = Object.assign({}, bt); if(o.solfa !== 'ai') delete q.solfa; if(o.lyric === 'off') delete q.lyric; return q; }) }); }) });
       var bytes = TabGP.writeGp(tab2, { tabber: '유튜브 악보 캡처 7', keepX: true });
       setSt('악보를 새로 그리는 중…', 90);
       /* 「한 줄에: 캡처한 그대로」면 캡처한 줄마다의 마디 수 그대로 (2026-12-08 수호: 「캡쳐한 그대로 옵션인데 4마디로 이어붙였어」 — 'raw' 가 숫자가 아니라 4로 떨어졌었다) */
       asCaptured(); var perRow = +radio('bars') || 4; if(radio('bars') === 'raw'){ var sy = (base.systems || []).filter(function(n){ return n > 0; }); if(sy.length && sy.reduce(function(p, c){ return p + c; }, 0) === base.bars.length) perRow = sy; }
       /* 1단(타브만) 악보는 수호가 고른 기본 모양(tabdraw.js — 2026-12-08 「이 스타일이 딱 좋네, 앞으로 이걸 디폴트로」)으로 직접 그린다. 2단(오선 + 타브)이나 그리기에 실패하면 예전 그리기(alphaTab) */
       var drew = null;
-      if(radio('staves') === '1' && window.TabDraw){ try{ drew = TabDraw.pages(tab2, { perRow: perRow, scale: PAGE_SC, lyric: o.lyric === 'ai', solfa: o.solfa === 'ai', title: tab2.title, artist: tab2.artist }); }catch(errD){ console.error('새 모양 그리기', errD); drew = null; } }
+      if(radio('staves') === '1' && window.TabDraw){ try{ drew = TabDraw.pages(tab2, { perRow: perRow, scale: PAGE_SC, lyric: o.lyric !== 'off', solfa: o.solfa === 'ai', title: tab2.title, artist: tab2.artist }); }catch(errD){ console.error('새 모양 그리기', errD); drew = null; } }
       S.pages = drew && drew.length ? drew : await drawNew(bytes, perRow); if(my !== rebuildN) return;
       var bx = $('pages'); bx.innerHTML = ''; S.pages.forEach(function(c){ bx.appendChild(c); });
       $('readBox').hidden = true; $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = false; S.finished = true;

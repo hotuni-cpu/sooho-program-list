@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-12 20:55">
+  <meta name="sooho-upgrade" content="2026-12-12 20:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12210,7 +12210,7 @@ const GPV_BOOST = (() => {
   }
   function voxTick() {
     VOX.raf = 0;
-    { let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo !== VOX.wasVo) { VOX.wasVo = vo; try { bassMuteSync(); } catch (e) { /* 무시 */ } } }   // 내 악기를 보컬로 바꾸면 음원제거 단추도 보컬(마이크)로
+    { let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo !== VOX.wasVo) { VOX.wasVo = vo; try { bassMuteSync(); } catch (e) { /* 무시 */ } try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ } } }   // 내 악기를 보컬로 바꾸면 음원제거 단추도 보컬(마이크)로
     const want = voxIs() && !!S.score && S.mode !== 'doc';
     if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); try { drawCursor(S.lastTick || 0); } catch (e) { /* 무시 */ } voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
     voxEls();
@@ -16759,7 +16759,7 @@ const GPV_BOOST = (() => {
     if (!act) { const f = box.querySelector('input[data-k]'); if (f) { const k = f.dataset.k.split('.').map(Number); act = { bi: k[0], ri: k[1], wi: k[2] }; f.classList.add('act'); } }
   }
   function auxMuteAudio() { const r = el.rngAudio; if (!r) return; if (+r.value > 0) { S.audioPrev = r.value; r.value = '0'; } else r.value = S.audioPrev && +S.audioPrev > 0 ? S.audioPrev : '100'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); auxMuteSync(); toast(+r.value > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200); }
-  function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, st = S.tracks && S.tracks[S.imIdx ? S.imIdx() : S.trackIndex], im = !!(st && st.mute);
+  function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, ix0 = S.imIdx ? S.imIdx() : S.trackIndex, st = S.tracks && S.tracks[ix0], im = ix0 < 0 || !!(st && st.mute);
     a.textContent = (am ? '🔇 ' : '🔊 ') + '오디오 트랙' + (am ? ' 꺼짐' : ''); a.classList.toggle('mt', am); i.textContent = (im ? '🔇 ' : '🎵 ') + '악기' + (im ? ' 꺼짐' : ''); i.classList.toggle('mt', im); } catch (e) { /* 무시 */ } }
   { const bb = document.getElementById('btnBassMute'); if (bb) bb.addEventListener('click', bassMuteClick); bassMuteSync(); }
   function auxPanel(show) {
@@ -21552,12 +21552,12 @@ const GPV_BOOST = (() => {
       const hits = []; ts.forEach((t, i) => { if (rx.test(t.name || '')) hits.push(i); });
       if (mi === '일렉기타 2' && hits.length > 1) return hits[1];
       if (hits.length) return hits[0];
-      if (/^보컬/.test(mi)) { let bi = -1, bn = 0; ts.forEach((t, i) => { let n = 0; try { t.staves[0].bars.forEach(b => b.voices[0].beats.forEach(x => { if ((x.lyrics || []).some(c => c && String(c).trim()) || x.__ly) n++; })); } catch (e) { /* 무시 */ } if (n > bn) { bn = n; bi = i; } }); if (bi >= 0 && bn >= 4) return bi; }
+      if (/^보컬/.test(mi)) return -1;   // 보컬인데 멜로디(보컬) 트랙이 없으면 끌 악기가 없다 — 늘 꺼진 모양, 눌러도 다른 트랙(베이스)은 안 건드림 (20:58 수호: 「보컬인데 베이스가 꺼지고 켜져, 멜로디 악보가 없으니 항상 꺼져 있어야지」. 전에는 가사가 가장 많은 트랙 = 베이스를 골랐다)
       return cur; };
     S.imIdx = imIdx;
-    { const im = $('btnInstMute'), sync = () => { const st = S.tracks && S.tracks[imIdx()]; const m = !!(st && st.mute); im.setAttribute('aria-pressed', String(m)); im.setAttribute('aria-label', m ? '악기 소리 켜기' : '악기 소리 끄기'); };
+    { const im = $('btnInstMute'), sync = () => { const ix = imIdx(), st = S.tracks && S.tracks[ix]; const m = ix < 0 || !!(st && st.mute); im.setAttribute('aria-pressed', String(m)); im.setAttribute('aria-label', m ? '악기 소리 켜기' : '악기 소리 끄기'); };
       let imT = 0, imWas = false;
-      im.addEventListener('click', () => { const st = S.tracks && S.tracks[imIdx()]; if (!st) return;
+      im.addEventListener('click', () => { const ix = imIdx(); if (ix < 0) { const n = performance.now(); if (n - imT < 450) { imT = 0; instPopOpen(); } else imT = n; sync(); return; } const st = S.tracks && S.tracks[ix]; if (!st) return;
         /* 빠르게 두 번(0.45초 안): 악기 고르는 창. 첫 번째 누름으로 바뀐 켜짐·꺼짐은 되돌린다 */
         const now = performance.now();
         if (now - imT < 450) { imT = 0; if (st.mute !== imWas) { st.mute = imWas; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); sync(); auxMuteSync(); try { renderMixerSoon(); } catch (e) { /* 무시 */ } } instPopOpen(); return; }

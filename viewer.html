@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 05:14">
+  <meta name="sooho-upgrade" content="2026-12-14 05:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15059,7 +15059,7 @@ const GPV_BOOST = (() => {
   async function syncGo() {
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return;
     const k = recKey();
-    if (AUX.goKey !== k || !AUX.sync) { AUX.goKey = k; if (S.playing) togglePlay(); await auxReanalyze(!!(AUX.stem && STEM()), false);   /* 나눠 둔 악기 소리가 있으면 이 악보 악기의 소리로 (12-14 04:18) */ try { await syncFix(); } catch (e) { console.warn('싱크 맞추기: 스스로 검사·고치기', e); }   /* 맞춘 뒤 스스로 검사해 틀린 구간만 다시(점수가 오를 때만) */ if (AUX.pad) AUX.pad.hidden = true; S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; return; }
+    if (AUX.goKey !== k || !AUX.sync) { AUX.goKey = k; if (S.playing) togglePlay(); await auxReanalyze(!!(AUX.stem && STEM()), false);   /* 나눠 둔 악기 소리가 있으면 이 악보 악기의 소리로 (12-14 04:18) */ try { if (!(AUX.sync && (AUX.sync.dbFit || 0) >= 0.85)) await syncFix(); } catch (e) { console.warn('싱크 맞추기: 스스로 검사·고치기', e); }   /* 맞춘 뒤 스스로 검사해 틀린 구간만 다시(점수가 오를 때만) */ if (AUX.pad) AUX.pad.hidden = true; S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; return; }
     if (AUX.pad) AUX.pad.hidden = true; await auxRecNext();
   }
   async function auxRecNext() {
@@ -17837,18 +17837,22 @@ const GPV_BOOST = (() => {
       let ck = null; try { ck = await syncCheck(); } catch (e) { ck = null; }
       if (ck && ck.score < 70 && !(AUX.sync && AUX.sync.ok)) { const keep = JSON.parse(JSON.stringify(AUX.sync)); await auxReanalyze(false, false); let c2 = null; try { c2 = await syncCheck(); } catch (e) { c2 = null; }
         if (c2 && c2.score > ck.score) { ck = c2; done.push('다시 맞추기(검사 ' + c2.score + '점)'); } else { AUX.sync = keep; auxApply(S.score, AUX.sync); auxSave(); auxRerender(); } }
+      /* 마디 줄이 첫 박자 AI 의 첫 박 위에 올라가 있으면(dbFit 0.85 이상) 「틀린 곳 고치기」·「박자 미세조정」을 하지 않는다.
+         (12-14 05:20 수호가 보낸 「흔들리는 시간 속에」로 재현: 연결 직후에는 78마디가 모두 2.00초(첫 박 위)인데, 이 두 단계를 거치면 2.5·1.5·3.5초 마디가 생겨 한 박·한 마디씩 밀렸다) */
+      const onGrid = () => !!(AUX.sync && (AUX.sync.dbFit || 0) >= 0.85);
       /* 틀린 곳만 고치기 (12-13 「//」) */
+      if (onGrid()) done.push('첫 박 위에 맞음(고치기·미세조정 건너뜀)'); else
       try { const fx = await syncFix(); if (fx && fx.changed) { ck = fx.r; done.push('🔧 틀린 곳 고치기(' + fx.before + '→' + fx.after + '점)'); } } catch (e) { console.warn('자동완성: 싱크 고치기', e); }
       step();
       /* ③ 박자 미세조정 — 검사 점수가 떨어지면 되돌림 */
-      if (!(AUX.sync && AUX.sync.ok)) { const keep = JSON.parse(JSON.stringify(AUX.sync)); await auxFineRedo(); if (S.pendingSeek) S.pendingSeek.play = false;
+      if (!(AUX.sync && AUX.sync.ok) && !onGrid()) { const keep = JSON.parse(JSON.stringify(AUX.sync)); await auxFineRedo(); if (S.pendingSeek) S.pendingSeek.play = false;
         let c3 = null; try { c3 = await syncCheck(); } catch (e) { c3 = null; }
         if (ck && c3 && c3.score < ck.score) { AUX.sync = keep; auxApply(S.score, AUX.sync); auxSave(); auxRerender(); done.push('박자 미세조정(점수가 떨어져 안 씀)'); } else { if (c3) ck = c3; done.push('박자 미세조정'); } }
       step();
       /* ④ 악기별로 나누기 */
       if (!AUX.stem && !AUX.stemKey && STEM()) { try { await stemRun({ quiet: true }); done.push('악기별로 나누기'); } catch (e) { console.warn('자동완성: 나누기', e); } }
       /* 나눈 소리로 악기마다 시작·끝까지 보고 한 번 더 고치기 */
-      if (AUX.stem) { try { const fx = await syncFix(); if (fx && fx.changed) done.push('🔧 악기 시작·끝으로 고치기(' + fx.before + '→' + fx.after + '점)'); } catch (e) { console.warn('자동완성: 악기 시작·끝', e); } }
+      if (AUX.stem && !onGrid()) { try { const fx = await syncFix(); if (fx && fx.changed) done.push('🔧 악기 시작·끝으로 고치기(' + fx.before + '→' + fx.after + '점)'); } catch (e) { console.warn('자동완성: 악기 시작·끝', e); } }
       step();
       /* ⑤ 가사 — 악보 가사·내 악기와 상관없이 늘(음원이 있으면 받아적기) (12-14 02:09 수호) */
       {
@@ -18317,6 +18321,7 @@ const GPV_BOOST = (() => {
   window.__gpvAuxKeyDbg = async () => { const k = auxKey(S.fileName, S.score); const r = await LAST.getKey(k); return { k, has: !!r, blob: !!(r && r.blob), sync: !!(r && r.sync) }; };
   window.__gpvRecTest = { next: () => auxRecNext(), pts: () => { const T = auxScoreTimes(S.score), o = []; for (let i = 0; i <= T.bars.length; i++) o.push(Math.round(auxBarAt(AUX.sync, T, i) * 1000) / 1000); return o; }, at: bi => { S.lastTick = S.score.masterBars[bi].start; } };   // 시험용
   window.__gpvVid = () => AUX.vidLast; window.__gpvLay = () => layoutOf(S.score);
+  window.__gpvDb = () => DBT.data;   // 시험용
   window.__gpvEng = () => AUX.engLast;   // 시험용
   window.__gpvAUX = () => ({ name: AUX.name, hasSync: !!AUX.sync, lr: !!S.layoutReady, busy: !!AUX.busy, file: S.fileName, bars: S.score ? S.score.masterBars.length : 0, master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
 

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 21:36">
+  <meta name="sooho-upgrade" content="2026-12-13 21:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12162,7 +12162,9 @@ const GPV_BOOST = (() => {
     const sig = recHash(W.map(x => x.w).join(' ') + '|' + W.length);
     voxEnMarks(W, sig);
     let parts = null;
-    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); if (parts) { const o = []; parts.forEach(sg => voxSplitLong(sg, o)); parts = o; } } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    /* 보컬이 완성한 자막의 한 줄은 길어도 나누지 않는다 (12-13 21:42 수호: 「이건 한 줄이기 때문에 한 줄에 보여줘야 해」 — 「Strike up the band make the fireflies and silver moon sparkling」이
+       글자 수(VOX_SPLIT 44자)를 넘어 세 문장으로 나뉘어 보였다). 화면 폭에 안 들어가면 같은 문장 안에서 낱말 단위로 아랫줄(같은 노란색)로만 넘어감 */
+    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
     /* 받아 적은·고친 줄도 길면(VOX_SPLIT 넘게) 쉼표·쉬는 틈·가운데 쪽에서 저절로 둘로 (12-12 23:52 수호: 「이렇게 길면 ,단위나 음절단위로 적절히 끊어줘야해 그게 자동화야」) — 전에는 그 줄 그대로라 가로 화면에서 3~4줄로 접혔다 */
     /* Claude 줄 나누기를 가사 글자로도 찾기 (21:17 수호: 「가사 싱크만 다시 맞췄는데 줄까지 다 흐트러졌어」) — 지문(sig)은 음표에 붙은 자리로 만들어서 싱크를 다시 맞추면 바뀐다.
        글자가 같으면 예전 답(줄 글)을 보컬 완성본처럼 글자로 맞대어 쓴다 */

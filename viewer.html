@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 02:26">
+  <meta name="sooho-upgrade" content="2026-12-14 02:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14895,7 +14895,7 @@ const GPV_BOOST = (() => {
       else if (a === 'again') { try { if (S.playing) togglePlay(); document.getElementById('btnStart').click(); setTimeout(() => { if (!S.playing) togglePlay(); }, 250); } catch (er) { /* 무시 */ } } });
     foot.insertBefore(b, foot.firstChild); return b;
   }
-  function recBarShow(text, noNext) { const b = recBarEl(); if (!b) return false; setTimeout(syncOkRefresh, 0); b.hidden = false; b.style.display = 'flex'; recLook(true); document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
+  function recBarShow(text, noNext, keepLook) { const b = recBarEl(); if (!b) return false; setTimeout(syncOkRefresh, 0); b.hidden = false; b.style.display = 'flex'; recLook(!keepLook);   /* keepLook: 알림만 — 코드 이름을 숨기지 않음 (12-14 02:27 수호: 「왜 코드가 안 나와? 코드 나오게 해 줘」) */ document.getElementById('recBarMsg').textContent = text; const nx = b.querySelector('[data-rb="next"]'); if (nx) nx.hidden = !!noNext;
     try { if (AUX.pad) AUX.pad.hidden = true; } catch (e) { /* 무시 */ } return true; }
   /* 싱크를 맞추는(추천을 고르는) 동안: 코드 이름은 숨기고 마디마다 음원 빠르기를 보여 준다 (2026-12-08 수호: 「씽크 맞출 때는 코드표가 보이지 말고 마디 속도가 보이게, 음원대로 옵션처럼」) */
   function recLook(on) { try { if (document.body.classList.contains('rec-on') === !!on) return; document.body.classList.toggle('rec-on', !!on);
@@ -17669,7 +17669,7 @@ const GPV_BOOST = (() => {
       gaugeKeyJobEnd('auto', true); gaugeEnd('auto');
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; try { tryPendingSeek(); } catch (e) { /* 무시 */ }
       let fin = null; try { fin = await syncCheck(); } catch (e) { fin = null; }
-      recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + (fin ? ' · 🩺 싱크 검사 ' + fin.score + '점(' + syncVerdict(fin) + ')' + (fin.score < 85 && syncRunsText(fin) ? ' 어긋난 곳: ' + syncRunsText(fin) : '') : '') + ' — 처음부터 들려 드려요. 맞으면 「✅ 싱크 완료」, 이상하면 「↩ 싱크 되돌리기」.', true);
+      recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + (fin ? ' · 🩺 싱크 검사 ' + fin.score + '점(' + syncVerdict(fin) + ')' + (fin.score < 85 && syncRunsText(fin) ? ' 어긋난 곳: ' + syncRunsText(fin) : '') : '') + ' — 처음부터 들려 드려요. 맞으면 「✅ 싱크 완료」, 이상하면 「↩ 싱크 되돌리기」.', true, true);
       try { if (window.AIHelp) window.AIHelp.record('auto-run', { title: recTitle(), audio: AUX.name || '', done }); } catch (e) { /* 무시 */ }
     } catch (e) { gaugeKeyJobEnd('auto', false); gaugeEnd('auto'); console.error(e); toast('자동완성을 끝내지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { clearInterval(aPoll); AUTO.busy = false; if (btn) btn.classList.remove('auto-on'); }

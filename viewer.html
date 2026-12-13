@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 01:33">
+  <meta name="sooho-upgrade" content="2026-12-14 01:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -15324,6 +15324,7 @@ const GPV_BOOST = (() => {
   }
   // 음원을 연결할 때: 전에 「싱크 완료」한 같은 곡·같은 음원이면 그 싱크를 그대로
   async function auxOkLoad() {
+    if (AUX.freshSync) return null;   // 다시 만들기 중에는 그전 「싱크 완료」를 쓰지 않음 (12-14 01:36)
     try {
       const k = recKey(), n = S.score.masterBars.length; let rec = null;
       try { rec = JSON.parse(localStorage.getItem('gpv.syncOk.' + k) || 'null'); } catch (e) { rec = null; }
@@ -17540,6 +17541,25 @@ const GPV_BOOST = (() => {
   /* 새 악보로 처음부터 (12-14 00:53·01:25 수호: 「악보를 바꿨는데 그전 수정사항이 적용되면 어떡하니」「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」)
      고친 것(수정 기록·고치던 것·복구 기록 gpvne2.*)과 가사(가사 창 글·받아 적은 글·보컬 완성 자막·고친 줄)는 곡 이름 열쇠라 같은 이름으로 새 악보를 열면 그대로 입혀졌다.
      지우지 않고 swapbak 열쇠로 옮겨 둔 뒤(되살릴 수 있게) 비운다 → 새 악보에 적힌 것만 */
+  /* 다시 만들 때 음원은 그대로, 싱크는 처음부터 (12-14 01:36 수호: 「음원과 싱크도 개판이라 다시 하는 건데」「싱크 완료한 게 개판인데」 → 1번)
+     그전 싱크(기기 저장의 연결 기록)·「✅ 싱크 완료」 기록(이 기기·서버)·악기별로 나눈 소리를 버리고, 새 악보가 열리면 같은 음원을 처음 연결할 때처럼 새로 맞춘다(싱크 완료를 빌려 오지 않음) */
+  async function audioFreshPrep(name, scores) {
+    if (!AUX.name || !AUX.bytes) return null;
+    const keep = { name: AUX.name, type: AUX.type || 'audio/mpeg', bytes: AUX.bytes, stem: AUX.stem && AUX.stem.key };
+    try { const k = recKey(), v = localStorage.getItem('gpv.syncOk.' + k); if (v != null) { try { localStorage.setItem('gpv.swapbak.' + Date.now() + '.gpv.syncOk.' + k, v); } catch (e) { /* 무시 */ } localStorage.removeItem('gpv.syncOk.' + k); }
+      if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('syncOk/' + k, { sync: null, at: Date.now(), why: 'fresh' }); } catch (e) { /* 무시 */ }
+    for (const sc of scores) { if (!sc) continue; for (const key of [auxKey(name, sc), auxKeyOld(name, sc)]) { try { await LAST.delKey(key); } catch (e) { /* 무시 */ } } }
+    try { if (keep.stem && STEM() && STEM().remove) await STEM().remove(keep.stem); } catch (e) { /* 무시 */ } try { stemClear(); } catch (e) { /* 무시 */ }
+    return keep;
+  }
+  function audioFreshAfter(name, old, keep, share) {
+    let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 120) setTimeout(back, 500); return; }
+      setTimeout(async () => { try { if (S.fileName !== name) return;
+          if (keep) { AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; for (let k = 0; k < 60 && AUX.busy; k++) await new Promise(r => setTimeout(r, 500)); AUX.freshSync = true;
+            try { await auxAttach(new File([keep.bytes], keep.name, { type: keep.type })); } finally { AUX.freshSync = false; } }
+          if (share) shAutoSoon(); } catch (e) { console.warn('다시 만들기: 음원 새로 맞추기', e); } }, 1200); };
+    setTimeout(back, 500);
+  }
   function songForget(name, trackCounts) {
     const at = Date.now(), mv = k => { const v = localStorage.getItem(k); if (v == null) return; try { localStorage.setItem('gpv.swapbak.' + at + '.' + k, v); } catch (e) { /* 공간이 모자라면 옮기지 못해도 지움 */ } localStorage.removeItem(k); };
     try { Array.from(new Set(trackCounts.concat([1, 2, 3, 4]))).forEach(tn => { const h = neHash(String(name) + '|' + tn); ['gpvne2.', 'gpvne2.draft.', 'gpvne2.hist.'].forEach(p => mv(p + h)); });
@@ -19263,7 +19283,8 @@ const GPV_BOOST = (() => {
         m.style.cssText = 'position:fixed;z-index:64;left:' + Math.max(6, Math.min(r.left, innerWidth - 346)) + 'px;top:' + (r.bottom + 6) + 'px;width:min(340px,calc(100vw - 12px));background:#fff;border:2px solid #1e6fe0;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px;display:flex;flex-direction:column;gap:8px;font:600 14px system-ui,sans-serif;color:#111';
         const mkB = (txt, sub, fn, off) => { const x = document.createElement('button'); x.type = 'button'; x.style.cssText = 'text-align:left;border:1px solid #c5d0de;border-radius:10px;background:' + (off ? '#f0f0f0;color:#888' : '#f4f7fb') + ';padding:9px 10px;font:700 14px system-ui,sans-serif;cursor:pointer'; x.innerHTML = txt + '<br><span style="font-weight:500;font-size:12.5px;color:#4a5a70">' + sub + '</span>'; x.disabled = !!off; x.addEventListener('click', fn); m.appendChild(x); return x; };
         mkB('📄 원본을 다시 읽어 새로 만들기', src ? '원본(' + src.rec.files.map(f => f.name).join(', ') + ')을 지금의 악보 읽기 방법으로 다시 읽어요. 그전에 고친 것·가사는 쓰지 않고 원본만 보고 새로 만들어요.' : '이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', () => { menuClose(); try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
-          try { songForget(S.fileName, [S.score.tracks.length]); } catch (e) { S.lyCarry = null; }   // 새로 변환 = 원본만 보고 새로 (12-14 01:25 수호: 「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」) — 전에는 지금 가사를 옮겨 붙이고(lyCarry) 고친 숫자·가사도 다시 입혔다
+          try { songForget(S.fileName, [S.score.tracks.length]); } catch (e) { S.lyCarry = null; }
+          { const nm0 = S.fileName, old0 = S.score; audioFreshPrep(nm0, [old0]).then(fr => audioFreshAfter(nm0, old0, fr, false)).catch(() => {}); }   // 음원은 그대로, 싱크는 처음부터 (12-14 01:36)   // 새로 변환 = 원본만 보고 새로 (12-14 01:25 수호: 「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」) — 전에는 지금 가사를 옮겨 붙이고(lyCarry) 고친 숫자·가사도 다시 입혔다
           convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false, { fresh: true }); }, !src);   // 그림 읽기 기록(전에 고친 숫자·Claude 가 읽은 줄·곡 가사 기억)도 쓰지 않음 (12-14 01:33 「쓰지 마」)
         const fitB = mkB('🧩 원곡 소리에 맞춰 마디 수 바꾸기', AUX.name ? '원곡과 악보를 마디마다 견줘서, 되풀이·빠진 구간을 찾아 보여 준 뒤 바꿀지 물어봐요.' : '먼저 소리를 연결해 주세요.', async () => {
           fitB.disabled = true; const info = document.createElement('div'); info.style.cssText = 'font-weight:500;font-size:13px;white-space:pre-line;max-height:40vh;overflow:auto'; info.textContent = '원곡과 악보를 마디마다 견주는 중…'; m.appendChild(info);
@@ -22826,23 +22847,14 @@ const GPV_BOOST = (() => {
           const img = fl.filter(x => fileKind(x) === 'pdf' || fileKind(x) === 'image');
           if (img.length) { if (S.convertToGp) S.convertToGp(img, false, { fresh: true, swap: (bytes) => scoreSwapBytes(bytes, img[0].name) }); return; }
           try { await scoreSwapBytes(new Uint8Array(await fl[0].arrayBuffer()), fl[0].name); } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }); } }
-    async function scoreSwapBytes(bytes, srcName) { const f = { name: srcName };
+    async function scoreSwapBytes(bytes, srcName) {
           try { if (S.playing) togglePlay(); const name = S.fileName;
-            const ns = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings), oldK = auxKey(name, S.score), newK = auxKey(name, ns);
-            if (oldK !== newK) { const rec = await LAST.getKey(oldK); if (rec && rec.blob && rec.sync) { const sy = JSON.parse(JSON.stringify(rec.sync));
-                if (ns.masterBars.length !== S.score.masterBars.length) { delete sy.ok; delete sy.okSig; }   // 마디 수가 다르면 「싱크 완료」는 풀고 다시 맞춰 보게
-                await LAST.putKey(newK, Object.assign({}, rec, { sync: sy, at: Date.now() })); } }
-            try { AIHelp && AIHelp.record && AIHelp.record('score-swap', { title: recTitle(), from: name, file: f.name, bars: [S.score.masterBars.length, ns.masterBars.length] }); } catch (e) { /* 무시 */ }
-            /* 기기 저장에 기록이 없어도(저장 공간 등) 지금 들고 있는 음원·싱크를 그대로 새 악보에 다시 붙인다 */
-            const keep = AUX.name && AUX.bytes ? { name: AUX.name, type: AUX.type, fromVideo: AUX.fromVideo, bytes: AUX.bytes, env: AUX.env, dur: AUX.dur, stemKey: AUX.stemKey || '', sync: JSON.parse(JSON.stringify(AUX.sync || null)) } : null;
-            if (keep && keep.sync && ns.masterBars.length !== S.score.masterBars.length) { delete keep.sync.ok; delete keep.sync.okSig; }
+            const ns = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings);
+            try { AIHelp && AIHelp.record && AIHelp.record('score-swap', { title: recTitle(), from: name, file: srcName, bars: [S.score.masterBars.length, ns.masterBars.length] }); } catch (e) { /* 무시 */ }
             songForget(name, [S.score.tracks.length, ns.tracks.length]);   // 그전 악보에 고친 것·가사는 새 악보에 입히지 않음 (12-14 00:53)
+            const fr = await audioFreshPrep(name, [S.score, ns]);   // 음원은 그대로, 싱크·싱크 완료·나눈 소리는 버리고 새로 맞춤 (12-14 01:36)
             const old = S.score; openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
-            let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 60) setTimeout(back, 500); return; }
-              setTimeout(() => { try { if (keep && !AUX.name && S.fileName === name && !AUX.busy) { Object.assign(AUX, { name: keep.name, type: keep.type, fromVideo: keep.fromVideo, bytes: keep.bytes, env: keep.env, dur: keep.dur, stemKey: keep.stemKey, sync: keep.sync });
-                    auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }
-                  shAutoSoon(); } catch (e) { console.warn('악보 교체: 음원 다시 붙이기', e); } }, 1500); };   // 공유악보에 올린 곡이면 새 악보로 올림(shAutoSoon)
-            setTimeout(back, 500);
+            audioFreshAfter(name, old, fr, true);
           } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }
 
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });

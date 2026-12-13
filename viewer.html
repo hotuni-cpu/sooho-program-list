@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 23:25">
+  <meta name="sooho-upgrade" content="2026-12-13 23:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2693,11 +2693,21 @@ const GPV_BOOST = (() => {
      ① 이 기기에서 같은 일(job 이름)에 걸린 시간을 기록(gpv.gaugeStat: 줄 하나당 초·단계별 몫, 최근 것에 무게) → 다음부터 처음부터 그 값으로 전체 시간·단계 몫을 정함
      ② 지금 진행으로 어림한 값과 섞음(처음에는 기록을 더 믿고, 진행될수록 지금 값을 더 믿음)
      ③ 보이는 숫자는 1초마다 1초씩 줄고, 어림이 더 길어져도 한 번에 늘지 않고 천천히(1초에 0.5초까지)만 늘어남 — 갑자기 뛰지 않게 */
+  /* 남은 시간 글: 1분 넘으면 「2분 10초」처럼 초까지(10분 넘으면 분만) — 전에는 90초부터 분으로 반올림해 「2분」이 1분 넘게 그대로였다 (12-13 23:27) */
+  function gaugeFmt(r) { r = Math.max(1, Math.round(r)); if (r < 60) return r + '초'; const m = Math.floor(r / 60), x = r - m * 60; return r >= 600 ? Math.round(r / 60) + '분' : m + '분' + (x ? ' ' + x + '초' : ''); }
   function gaugeStatGet() { try { return JSON.parse(localStorage.getItem('gpv.gaugeStat') || '{}') || {}; } catch (e) { return {}; } }
   function gaugeJobStart(name, unit, stages) {
     const st = gaugeStat0(name), w = stages.map((x, i) => ({ re: x.re, w: st && st.fr && st.fr[i] != null ? Math.max(1, st.fr[i] * 100) : x.w }));
     gaugePlan('busy', w); if (GAUGE.sm) delete GAUGE.sm.busy; GAUGE.job = { name, unit, t0: performance.now(), est: st && st.perU ? st.perU * unit : null, st: [performance.now()], si: 0 };
   }
+  /* 다른 게이지(자동완성 등)도 이 기기에서 전에 걸린 시간으로 어림 (12-13 23:26 수호: 「이전 작업 시간 체크해서 비슷하게 예측해야 할 거 아냐」)
+     곡 길이(초) 하나당 걸린 시간을 일 이름마다 기록(gpv.gaugeStat) → 다음에는 처음부터 그 값으로 남은 시간을 셈. 곡 길이를 모르면 한 번에 걸린 시간으로 */
+  function songSecs() { try { const a = stpAe(); if (a && isFinite(a.duration) && a.duration > 1) return a.duration; } catch (e) { /* 무시 */ } return 0; }
+  function gaugeKeyJobStart(key, name, perSong) { const du = perSong === false ? 0 : songSecs(), nm = du ? name : name + '#1', st = gaugeStat0(nm), unit = du || 1;
+    (GAUGE.kj = GAUGE.kj || {})[key] = { name: nm, unit, t0: performance.now(), est: st && st.perU ? st.perU * unit : null }; if (GAUGE.sm) delete GAUGE.sm[key]; }
+  function gaugeKeyJobEnd(key, ok) { const J = GAUGE.kj && GAUGE.kj[key]; if (!J) return; delete GAUGE.kj[key]; if (!ok) return; const tot = (performance.now() - J.t0) / 1000; if (tot < 2) return;
+    const all = gaugeStatGet(), o = all[J.name] || { n: 0 }, al = o.n ? 0.4 : 1; o.perU = (o.perU || 0) * (1 - al) + (tot / J.unit) * al; o.n = (o.n || 0) + 1; o.last = Math.round(tot); all[J.name] = o;
+    try { localStorage.setItem('gpv.gaugeStat', JSON.stringify(all)); } catch (e) { /* 무시 */ } }
   function gaugeStat0(name) { const a = gaugeStatGet()[name]; return a && a.n ? a : null; }
   function gaugeJobStage(i) { const J = GAUGE.job; if (!J || i <= J.si) return; for (let k = J.si + 1; k <= i; k++) J.st[k] = performance.now(); J.si = i; }
   function gaugeJobEnd(ok) {
@@ -2710,7 +2720,7 @@ const GPV_BOOST = (() => {
   }
   function gaugeLeft(key, f) {
     if (f == null) return '';
-    const J = key === 'busy' ? GAUGE.job : null, t = GAUGE.t && GAUGE.t.get(key), now = performance.now();
+    const J = key === 'busy' ? GAUGE.job : (GAUGE.kj && GAUGE.kj[key]) || null, t = GAUGE.t && GAUGE.t.get(key), now = performance.now();
     let proj = null, el = 0;
     if (J) { el = (now - J.t0) / 1000; if (f >= 0.03 && el >= 3) proj = el * (1 - f) / f; }
     else if (t) { const df = f - t.f0; el = (now - t.t0) / 1000; if (df >= 0.03 && el >= 3) proj = el * (1 - f) / df; }
@@ -2720,7 +2730,7 @@ const GPV_BOOST = (() => {
     let v; if (!sm) v = est; else { const dt = (now - sm.at) / 1000, down = sm.v - dt; v = est <= down ? est : Math.min(est, sm.v + dt * 0.5); }   /* 어림이 지금 보이는 값보다 길면 줄이지 않고 1초에 0.5초씩 늘림 (12-13 23:24 수호: 「1초를 몇 번이나 기다려야 해」 — 전에는 어림이 더 길어도 1초에 0.5초씩 줄어 「남은 약 1초」에 멈춰 있었다) */
     v = Math.max(1, v); GAUGE.sm[key] = { v, at: now };
     const r = Math.round(v);
-    return '남은 약 ' + (r >= 90 ? Math.round(r / 60) + '분' : r >= 60 ? '1분 ' + (r - 60) + '초' : r + '초');
+    return '남은 약 ' + gaugeFmt(r);
   }
   function gaugeDraw() {
     /* 게이지는 하나만 (12-13 02:21 수호: 「게이지를 메인 아이콘들 맨 아래 한 줄을 만들어 그쪽으로 옮긴다, 메뉴는 꽉 찬 메뉴가 아니면 게이지를 가리지 않는다,
@@ -2752,9 +2762,12 @@ const GPV_BOOST = (() => {
     if (mir) { g.hidden = true; mir.style.visibility = 'visible'; mir.querySelector('.g-in').style.width = k == null ? '30%' : wd; mir.querySelector('.g-pc').textContent = txt; return; }
     g.hidden = false; g.classList.toggle('wait', k == null); g.querySelector('.g-in').style.width = wd; g.querySelector('.g-pc').textContent = txt;
   }
-  function gaugeSet(key, f) { if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
+  /* 모든 게이지가 이 기기에서 전에 같은 일에 걸린 시간을 참고 (12-13 23:27 수호: 「모든 작업 시간 측정, 이전 작업 시간 참고해서 계산해」)
+     게이지가 처음 켜질 때 일 이름(busy 는 그 안내 글, 숫자는 뺌)으로 기록을 찾고, 끝날 때 거의 다(90% 넘게) 했으면 걸린 시간을 기록. 악기 나누기·자동완성처럼 곡 길이에 따라 다른 일은 곡 길이 1초당 */
+  function gaugeSet(key, f) { try { if (!(GAUGE.kj && GAUGE.kj[key]) && !(key === 'busy' && GAUGE.job)) gaugeKeyJobStart(key, key === 'busy' ? 'busy:' + String(BUSY.stem || '').slice(0, 40) : key, key !== 'busy'); } catch (e) { /* 무시 */ }
+    if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
   window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
-  function gaugeEnd(key) { try { GAUGE.t && GAUGE.t.delete(key); if (GAUGE.sm) delete GAUGE.sm[key]; } catch (e) { /* 무시 */ } if (GAUGE.jobs.delete(key)) gaugeDraw(); }
+  function gaugeEnd(key) { try { const lf = GAUGE.jobs.get(key); gaugeKeyJobEnd(key, lf != null && lf >= 0.9); } catch (e) { /* 무시 */ } try { GAUGE.t && GAUGE.t.delete(key); if (GAUGE.sm) delete GAUGE.sm[key]; } catch (e) { /* 무시 */ } if (GAUGE.jobs.delete(key)) gaugeDraw(); }
   /* 게이지 = 일 전체에 걸리는 시간 기준 (2026-12-12 22:19 수호: 「자동 가사 맞추기 등 모든 게이지를 전체 걸리는 시간 기준으로 바꿔 줘」)
      여러 단계로 된 일(받아 적기 → 글자 시각 재기 → 검토, 모델 받기 → 악기 나누기 …)은 단계마다 0% 부터 다시 차던 것을, 단계마다 걸리는 시간 몫(w)을 정해 한 게이지로 이어 그린다.
      GAUGE.plan[key] = [{ re: 단계 안내 글 무늬, w: 몫 }, …] — 안내 글로 지금 단계를 알아내고, 게이지는 뒤로 가지 않는다 */
@@ -2782,7 +2795,7 @@ const GPV_BOOST = (() => {
       BUSY.f = f;
       if (msg !== BUSY.msg) { BUSY.msg = msg; BUSY.t0 = now; }
       const text = () => { const sec = Math.round((performance.now() - BUSY.t0) / 1000), el2 = (performance.now() - BUSY.s0) / 1000; let left = '';
-        if (BUSY.f != null) { const df = BUSY.f - BUSY.f0; if (df >= 0.03 && el2 >= 3) { const r = Math.max(1, Math.round(el2 * (1 - BUSY.f) / df)); left = ' · 남은 시간 약 ' + (r >= 90 ? Math.round(r / 60) + '분' : r >= 60 ? '1분 ' + (r - 60) + '초' : r + '초'); } else left = ' · 남은 시간 계산 중'; }
+        if (BUSY.f != null) { const df = BUSY.f - BUSY.f0; if (df >= 0.03 && el2 >= 3) { const r = Math.max(1, Math.round(el2 * (1 - BUSY.f) / df)); left = ' · 남은 시간 약 ' + gaugeFmt(r); } else left = ' · 남은 시간 계산 중'; }
         return BUSY.msg + (sec >= 4 ? ' (' + sec + '초)' : '') + left + (sec >= 20 && !left ? ' — 오래 걸리면: 열려 있는 이 프로그램 탭을 몇 개 닫고 새로 고침해 보세요' : ''); };
       /* 막대: 얼마나 했는지 알면 그만큼(그 단계가 끝날 때를 어림해 조금씩 더), 모르면 오가는 막대 */
       const bar = () => { try { const B = document.getElementById('busyBar'), I = document.getElementById('busyBarIn'); if (!B || !I) return;
@@ -17091,8 +17104,7 @@ const GPV_BOOST = (() => {
     ta.value = ''; lyDraftSave(); try { localStorage.removeItem(lyDraftKey() + '.stt'); } catch (e) { /* 무시 */ } try { lyEditReset(); } catch (e) { console.warn('전 수정 지우기', e); } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
     STT.busy = true; btn.classList.add('on'); btn.textContent = '⏹ 멈추기';
     /* 단계 몫(대략의 걸리는 시간): 글이 있으면 시각만 다시 재기(실마리 받아 적기 → 글자 시각), 없으면 받아 적기 → 글자 시각 → Claude 검토 */
-    gaugePlan('busy', ta.value.trim() ? [{ re: /준비/, w: 3 }, { re: /실마리|받아 적|모델|엔진|불러오/, w: 45 }, { re: /시각을 재|글자마다/, w: 52 }]
-      : [{ re: /준비/, w: 3 }, { re: /받아 적|모델|엔진|불러오/, w: 62 }, { re: /시각을 재|글자마다/, w: 30 }, { re: /Claude/, w: 5 }]);
+    { const du = songSecs(); gaugeJobStart(du ? 'stt' : 'stt#1', du || 1, [{ re: /준비/, w: 3 }, { re: /받아 적|모델|엔진|불러오/, w: 62 }, { re: /시각을 재|글자마다/, w: 30 }, { re: /Claude/, w: 5 }]); }   // 전에 받아 적는 데 걸린 시간(곡 길이 1초당)으로 어림 (12-13 23:26 수호)
     try {
       /* 글 칸에 가사가 있으면 그 가사는 그대로 두고 시각만 새로 잰다 (2026-12-09 수호: 「내가 안 지웠는데 지워졌어, 직접 지우기 전까지 지우지 마」
          — 받아 적기가 고쳐 둔 「퇴사」를 「됐어」로 다시 적어 덮었다). 새로 받아 적으려면 글 칸을 직접 비운다 */
@@ -17161,10 +17173,11 @@ const GPV_BOOST = (() => {
       say('받아 적었어요 (' + r.segs.length + '줄, ' + Math.round(r.ms / 1000) + '초' + (wAll ? ' · 낱말 ' + wAll + '개 중 ' + wMeas + '개는 시각을 직접 쟀어요 — 한 줄이 한 마디예요. 줄 머리의 「○마디」 숫자를 고치면 그 마디로 옮겨지고, 낱말 앞 <분:초> 는 그 낱말을 부르는 시각이에요' : ' · 낱말 시각 없음') + (alN ? ' · 🎯 ' + alN + '줄은 글자 시각을 다시 쟀어요' : '') + (a.vocal ? '' : ' · 보컬만 나누면 더 정확해요') + '). 틀린 글자를 고친 뒤 「맞추기」를 누르세요.');
       /* 받아 적으면 바로 악보 음표에 붙임 (2026-12-12 22:56 수호: 「당연히 같이 해 줘야지, 꼭」) — 전에는 「맞추기」를 따로 눌러야 악보·노래방 자막에 나왔다. 창은 그대로(칸을 보며 고칠 수 있게) */
       if (ta.value.trim()) { STT.busy = false; try { await lySyncApply(ta.value); } catch (e) { console.warn('받아 적은 뒤 맞추기', e); } }
+      gaugeJobEnd(true);   // 걸린 시간 기록
     } catch (e) {
       console.warn('받아적기', e);
       say(e && e.code === 'cancelled' ? '멈췄어요.' : '받아 적지 못했어요: ' + ((e && e.message) || e));
-    } finally { STT.busy = false; busy(''); gaugePlan('busy', null); btn.classList.remove('on'); btn.textContent = '🎧 보컬음원으로 받아적기'; }
+    } finally { STT.busy = false; busy(''); gaugeJobEnd(false); gaugePlan('busy', null); btn.classList.remove('on'); btn.textContent = '🎧 보컬음원으로 받아적기'; }
   }
   /* 곡을 여는 동안·곡이 바뀌면 그전 곡 가사를 보이지 않음 (12-13 23:06 수호: 「creep을 열었는데 여는 동안 돈룩백 가사가 나오면 안 돼」)
      여는 동안: 가사 창 칸·글·안내 글을 비우고 보컬 자막도 숨김 → 새 곡이 열리면 가사 창이 열려 있던 경우 새 곡 가사로 다시 채움 */
@@ -17499,7 +17512,7 @@ const GPV_BOOST = (() => {
     const hasLy = (() => { try { return !!lyScoreText().trim(); } catch (e) { return false; } })(), vo = (() => { try { return voxIs(); } catch (e) { return false; } })();
     const N = 4 + ((hasLy || vo) ? 1 : 0); let k = 0; const step = () => { k++; gaugeSet('auto', Math.min(0.99, k / N)); };
     const done = [];
-    try { if (S.playing) togglePlay(); gaugeSet('auto', 0.01);
+    try { if (S.playing) togglePlay(); gaugeKeyJobStart('auto', 'auto' + ((hasLy || vo) ? '+가사' : '')); gaugeSet('auto', 0.01);
       /* ② 싱크 */
       if (!(AUX.sync && AUX.sync.ok)) { const ok = await auxOkLoad(); if (ok) { syncUndoPush('자동완성'); AUX.sync = Object.assign({}, ok, { ok: Date.now() }); AUX.sync.okSig = syncSigOf(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); done.push('싱크 완료했던 싱크'); }
         else if (!AUX.sync) { await auxReanalyze(false, false); done.push('싱크 맞추기'); } else done.push('지금 싱크'); } else done.push('싱크 완료한 싱크 그대로');
@@ -17529,12 +17542,12 @@ const GPV_BOOST = (() => {
         step();
       }
       step();
-      gaugeEnd('auto');
+      gaugeKeyJobEnd('auto', true); gaugeEnd('auto');
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; try { tryPendingSeek(); } catch (e) { /* 무시 */ }
       let fin = null; try { fin = await syncCheck(); } catch (e) { fin = null; }
       recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + (fin ? ' · 🩺 싱크 검사 ' + fin.score + '점(' + syncVerdict(fin) + ')' + (fin.score < 85 && syncRunsText(fin) ? ' 어긋난 곳: ' + syncRunsText(fin) : '') : '') + ' — 처음부터 들려 드려요. 맞으면 「✅ 싱크 완료」, 이상하면 「↩ 싱크 되돌리기」.', true);
       try { if (window.AIHelp) window.AIHelp.record('auto-run', { title: recTitle(), audio: AUX.name || '', done }); } catch (e) { /* 무시 */ }
-    } catch (e) { gaugeEnd('auto'); console.error(e); toast('자동완성을 끝내지 못했어요: ' + ((e && e.message) || e), 6000); }
+    } catch (e) { gaugeKeyJobEnd('auto', false); gaugeEnd('auto'); console.error(e); toast('자동완성을 끝내지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUTO.busy = false; if (btn) btn.classList.remove('auto-on'); }
   }
   try { const ab = document.getElementById('btnAuto'); if (ab) ab.addEventListener('click', () => { autoRun(); }); } catch (e) { /* 무시 */ }

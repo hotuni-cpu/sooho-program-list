@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 19:04">
+  <meta name="sooho-upgrade" content="2026-12-13 19:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16716,7 +16716,7 @@ const GPV_BOOST = (() => {
   /* 🎯 글자마다 시각 재기 — 강제 정렬(align.js, MMS forced aligner) (2026-12-09 수호: 가사 싱크 개선 6번 「6번 하자」)
      가사 글을 이미 알 때 그 글자들을 보컬 소리에 줄 세워 글자마다 부르는 시각을 잰다. 받아 적기(Whisper)의 낱말 시각보다 정확하고, 고친 가사에도 맞는다.
      lines: [{ T: 줄 머리 시각(초), t1: 다음 줄 시각(초, 없으면 null), text }] → 줄마다 [[초, 글자·낱말], …] 또는 null. 같은 줄·같은 소리는 기기에 기억(gpv.lyAlign.) */
-  const lyAlignOn = () => { try { return localStorage.getItem('gpv.lyAlignOn') !== '0'; } catch (e) { return true; } };
+  const lyAlignOn = () => true;   // 늘 켬 — 끄는 칸은 없앰 (12-13 19:09 수호: 「이건 당연한 거니까 빼 줘」)
   /* 그전 싱크를 참고하지 않고 새로 (12-13 02:16 수호: 「그전 싱크도 참고하지 않고 만들기」): 「싱크만 다시 맞추기」 동안 켬 —
      글 칸의 예전 시각([분:초]·<분:초>·「5마디」)을 지우고 받아 적기로 줄 시각부터 새로 찾고, 기억해 둔 글자 시각·낱말 시각·줄 끝도 쓰지 않는다 */
   const LY_FRESH = { on: false };
@@ -16921,7 +16921,7 @@ const GPV_BOOST = (() => {
       const st = document.createElement('style');
       st.textContent = '#lySyncDlg{position:fixed;z-index:63;box-sizing:border-box;top:calc(var(--menuBottom,56px) + 4px);max-height:calc(100vh - var(--menuBottom,56px) - var(--stageGap,0px) - 8px);overflow-y:auto;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px));background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#lySyncDlg[hidden]{display:none}#lySyncDlg textarea{width:100%;box-sizing:border-box;height:min(55vh,460px);flex:0 1 auto;min-height:90px;font:500 14px system-ui,sans-serif;border:1px solid #c5d0de;border-radius:10px;padding:8px}#lySyncDlg .r{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}#lySyncDlg .t{color:#3a4a60;font-weight:500;font-size:13px}#lySyncDlg button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer}#lySyncDlg .go{background:#1f9d55;color:#fff;border-color:#15803d}#lySyncDlg .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#lySyncDlg select{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#fff;font:700 14px system-ui,sans-serif;padding:0 6px}#lySyncDlg .stt.on{background:#fff4e5;border-color:#e0a040}';
       document.head.appendChild(st);
-      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크만 다시 맞추기</button><button type="button" class="lycheck" title="Claude 가 틀린 가사(잘못 들은 낱말·맞춤법)가 없는지 살펴보고 고쳐요 — 낱말 수와 시각은 그대로">🔍 틀린 가사 검사</button><label class="t" title="가사 글자마다 부르는 시각을 보컬 소리에서 재요(강제 정렬). 처음 한 번 약 300MB 모델을 받아 기기에 저장해요" style="margin-right:auto;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="lyAlignOn"> 🎯 글자 시각 재기</label><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
+      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크만 다시 맞추기</button><button type="button" class="lycheck" title="Claude 가 틀린 가사(잘못 들은 낱말·맞춤법)가 없는지 살펴보고 고쳐요 — 낱말 수와 시각은 그대로">🔍 틀린 가사 검사</button><span style="margin-right:auto"></span><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
@@ -16946,7 +16946,7 @@ const GPV_BOOST = (() => {
         const pick = await viewAsk('어느 가사로 되돌릴까요? (지금 가사도 기록에 남아요)', list.map((c, i) => ({ label: fmt(c.t) + c.why + '\n' + head(c.text), value: i, main: i === 0 })));
         if (pick == null) return;
         lyHistPush(ta.value, '되돌리기 전'); ta.value = list[pick].text; lyDraftSave(); try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ } });
-      { const cb = p.querySelector('#lyAlignOn'); cb.checked = lyAlignOn(); cb.addEventListener('change', () => { try { localStorage.setItem('gpv.lyAlignOn', cb.checked ? '1' : '0'); } catch (e) { /* 무시 */ } }); }
+
       /* 🛠 오류 수정 완료 (2026-12-08 수호: 「여기도 오류수정완료 버튼 넣어줘」): 받아 적은 그대로(.stt)와 고친 가사를 프로그램 기록 sttFix/ 에 남기고(Claude 가 받아적기를 고칠 때 봄) 「맞추기」와 같이 붙인다 */
       p.querySelector('.fixdone').addEventListener('click', () => {
         const fixed = p.querySelector('#lySyncText').value; if (!fixed.trim()) { toast('고친 가사가 없어요.', 2500); return; }

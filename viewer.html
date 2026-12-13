@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 02:06">
+  <meta name="sooho-upgrade" content="2026-12-14 02:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17628,12 +17628,12 @@ const GPV_BOOST = (() => {
     if (AUX.busy || STT.busy || LYA.busy) { toast('지금 다른 작업 중이에요. 끝난 뒤에 다시 눌러 주세요.', 3000); return; }
     AUTO.busy = true; const btn = document.getElementById('btnAuto'); if (btn) btn.classList.add('auto-on');
     const hasLy = (() => { try { return !!lyScoreText().trim(); } catch (e) { return false; } })(), vo = (() => { try { return voxIs(); } catch (e) { return false; } })();
-    const N = 4 + ((hasLy || vo) ? 1 : 0); let k = 0, aMax = 0; const aSet = v => { aMax = Math.max(aMax, Math.min(0.99, v)); gaugeSet('auto', aMax); }; const step = () => { k++; aSet(k / N); };
+    const N = 5;   // 가사 단계는 늘 (12-14 02:09 수호: 「누가 악기가 보컬일 때만 한다고 했어」) let k = 0, aMax = 0; const aSet = v => { aMax = Math.max(aMax, Math.min(0.99, v)); gaugeSet('auto', aMax); }; const step = () => { k++; aSet(k / N); };
     /* 단계 안에서도 게이지가 차게 (12-13 23:35 수호: 「이거 왜 60% 에서 멈춘 거야?」 — 자동완성 게이지는 단계가 끝날 때만 올라서, 악기 나누기·받아적기처럼 긴 단계 동안 60% 그대로였다.
        그 단계가 돌리는 일의 게이지(악기 나누기·받아적기 등)를 0.5초마다 읽어 (끝난 단계 + 지금 단계 진행) ÷ 단계 수로. 뒤로 가지 않음 */
     const aPoll = setInterval(() => { try { let sub = 0; for (const [kk, v] of GAUGE.jobs) if (kk !== 'auto' && v != null && isFinite(v)) sub = Math.max(sub, Math.min(1, v)); if (sub > 0) aSet((k + sub) / N); } catch (e) { /* 무시 */ } }, 500);
     const done = [];
-    try { if (S.playing) togglePlay(); gaugeKeyJobStart('auto', 'auto' + ((hasLy || vo) ? '+가사' : '')); gaugeSet('auto', 0.01);
+    try { if (S.playing) togglePlay(); gaugeKeyJobStart('auto', 'auto+가사'); gaugeSet('auto', 0.01);
       /* ② 싱크 */
       if (!(AUX.sync && AUX.sync.ok)) { const ok = await auxOkLoad(); if (ok) { syncUndoPush('자동완성'); AUX.sync = Object.assign({}, ok, { ok: Date.now() }); AUX.sync.okSig = syncSigOf(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); done.push('싱크 완료했던 싱크'); }
         else if (!AUX.sync) { await auxReanalyze(false, false); done.push('싱크 맞추기'); } else done.push('지금 싱크'); } else done.push('싱크 완료한 싱크 그대로');
@@ -17654,8 +17654,8 @@ const GPV_BOOST = (() => {
       /* 나눈 소리로 악기마다 시작·끝까지 보고 한 번 더 고치기 */
       if (AUX.stem) { try { const fx = await syncFix(); if (fx && fx.changed) done.push('🔧 악기 시작·끝으로 고치기(' + fx.before + '→' + fx.after + '점)'); } catch (e) { console.warn('자동완성: 악기 시작·끝', e); } }
       step();
-      /* ⑤ 가사 */
-      if (hasLy || vo) {
+      /* ⑤ 가사 — 악보 가사·내 악기와 상관없이 늘(음원이 있으면 받아적기) (12-14 02:09 수호) */
+      {
         await lySyncOpen(true); const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText');
         /* 자동완성의 가사는 늘 처음부터 음원으로 (12-13 23:18 수호: 「자동완성이나 받아적기를 하면 악보만 참고하고 가사는 참고하지 말고 음원으로 시작해, 처음부터」)
            악보 가사·글 칸에 있던 글·인터넷 가사는 쓰지 않는다(틀린 가사 검사는 하지 않음). 음원이 없으면 가사는 건너뜀 */

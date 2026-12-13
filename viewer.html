@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 23:10">
+  <meta name="sooho-upgrade" content="2026-12-13 23:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17074,6 +17074,11 @@ const GPV_BOOST = (() => {
     say('시각이 어긋난 낱말 ' + sus.length + '개를 고쳤어요' + (nAi ? ' (Claude ' + nAi + ')' : '') + (nRe ? ' (다시 잼 ' + nRe + ')' : '') + (nEst ? ' (어림 ' + nEst + ')' : ''));
     return sus.length;
   }
+  /* 이 곡 음원에서 받아 적은 글인지 (12-13 23:14 수호: 「그냥 처음부터 하라고」 — Creep 을 열었는데 글 칸에 남은 그전 곡 글로 틀린 가사 검사를 해 Oasis 가사로 고쳤다)
+     이 곡 받아적기 결과(.stt)가 없거나, 글 칸 낱말이 그 결과와 30% 도 안 겹치면 아니다 → 처음부터 이 곡 음원으로 받아 적는다 */
+  function lyFromThisAudio(text) { let st = ''; try { st = localStorage.getItem(lyDraftKey() + '.stt') || ''; } catch (e) { st = ''; } if (!st.trim()) return false;
+    const ws = t => String(t || '').replace(/\[[^\]]*\]|<[^>]*>/g, ' ').replace(/^\s*\d+\s*마디/gm, ' ').toLowerCase().split(/[^a-z0-9가-힣']+/).filter(w => w.length >= 4 || /[가-힣]/.test(w));   // the·you 같은 흔한 짧은 영어 낱말은 빼고 견줌
+    const A = ws(text), B = new Set(ws(st)); if (!A.length) return false; let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / A.length > 0.3; }
   async function lySttRun(p) {
     const btn = p.querySelector('.stt'), msg = p.querySelector('#lySttMsg'), ta = p.querySelector('#lySyncText');
     const say = t => { msg.textContent = t; if (STT.busy) busy('🎤 ' + String(t).replace(/\s*[·—]\s*남은 시간[^)·]*/g, '')); };   // 남은 시간은 게이지가 따로 셈   // 악보 맨 위 게이지에도 (2026-12-09 수호: 「상단에 진행상황 보여줘」)
@@ -17225,6 +17230,8 @@ const GPV_BOOST = (() => {
       p.querySelector('.lycheck').addEventListener('click', async () => { const b = p.querySelector('.lycheck'), ta = p.querySelector('#lySyncText'); if (b.disabled) return;
         if (!ta.value.trim()) { toast('검사할 가사가 없어요.', 2500); return; }
         if (!(window.AIHelp && AIHelp.askJson)) { toast('틀린 가사 검사는 클로드 버전에서 돼요.', 3500); return; }
+        if (!lyFromThisAudio(ta.value)) { if (!AUX.name) { toast('음원을 연결한 뒤에 검사해요.', 3000); return; }   // 이 곡 음원에서 받아 적은 글이 아니면 처음부터 받아 적고 검사
+          b.disabled = true; try { await lySttRun(p); } finally { b.disabled = false; } if (!lyFromThisAudio(ta.value)) return; }
         b.disabled = true; const before = ta.value; let n = 0;
         try { busy('🔍 박자·가사 싱크를 살펴보는 중…'); const tc0 = await lyTimingCheck(ta.value);
           busy('🔍 Claude 가 가사·박자를 살펴보는 중…'); const rv = await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', null, { full: true, timing: tc0.list }); n = rv.n;
@@ -17516,7 +17523,9 @@ const GPV_BOOST = (() => {
       if (hasLy || vo) {
         await lySyncOpen(true); const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText');
         if (p && ta) {
-          if (hasLy) { const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value); if (!timed) { const t = lyScoreChipsText(); if (t) { ta.value = t; lyDraftSave(); } }
+          if (AUX.name && !lyFromThisAudio(ta.value)) { await lySttRun(p); done.push('받아적기(처음부터)');   // 이 곡 음원에서 받아 적은 글이 아니면 처음부터 (23:14 수호)
+            const cb = p.querySelector('.lycheck'); if (cb && !cb.disabled && lyFromThisAudio(ta.value)) { cb.click(); for (let i = 0; i < 600; i++) { await new Promise(r => setTimeout(r, 500)); if (!cb.disabled) break; } done.push('틀린 가사 검사'); } }
+          else if (hasLy) { const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value); if (!timed) { const t = lyScoreChipsText(); if (t) { ta.value = t; lyDraftSave(); } }
             await lyResync(); done.push('가사 시각 맞추기');
             const cb = p.querySelector('.lycheck'); if (cb && !cb.disabled) { cb.click(); for (let i = 0; i < 600; i++) { await new Promise(r => setTimeout(r, 500)); if (!cb.disabled) break; } done.push('틀린 가사 검사'); } }
           else { await lySttRun(p); done.push('받아적기'); }

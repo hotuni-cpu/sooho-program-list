@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 19:34">
+  <meta name="sooho-upgrade" content="2026-12-13 19:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17412,6 +17412,8 @@ const GPV_BOOST = (() => {
     H.last = ta.value;
     const write0 = () => blocks.map(b => b.map(r => r.head + r.words.filter(w => w.text).map(w => w.pre + w.text).join(' ')).filter(l => l.replace(/^\s*(?:\d+마디\s*)?(?:\[[^\]]*\]\s*)?$/, '') !== '').join('\n')).filter(Boolean).join('\n\n');
     const write = typing => { const before = ta.value, nv = write0(); if (nv !== before) { const now = Date.now(); if (!(typing && H.typing && now - H.at < 800)) { H.u.push(before); if (H.u.length > 100) H.u.shift(); } H.r.length = 0; H.at = now; H.typing = !!typing; } ta.value = nv; H.last = nv; lyDraftSave(); undoSync(); };
+    const playSync = () => { const b2 = mini && mini.querySelector('[data-ed="play"]'); if (b2) b2.textContent = S.playing ? '⏸' : '▶'; };
+    if (!p.__playPoll) p.__playPoll = setInterval(() => { if (p.hidden || !p.isConnected) return; const b2 = p.querySelector('#lyEdBar [data-ed="play"]'); if (b2) { const t = S.playing ? '⏸' : '▶'; if (b2.textContent !== t) b2.textContent = t; } }, 700);   // 다른 곳(두 번 톡톡 등)에서 재생·멈춤해도 단추 모양 맞춤
     const undoSync = () => { const u = mini && mini.querySelector('[data-ed="undo"]'), r2 = mini && mini.querySelector('[data-ed="redo"]'); if (u) { u.disabled = !H.u.length; u.style.opacity = H.u.length ? '1' : '.4'; } if (r2) { r2.disabled = !H.r.length; r2.style.opacity = H.r.length ? '1' : '.4'; } };
     p.__lyUndo = dir => { const from = dir < 0 ? H.u : H.r, to = dir < 0 ? H.r : H.u; if (!from.length) return; to.push(ta.value); ta.value = from.pop(); H.last = ta.value; H.typing = false; lyDraftSave(); const keep = act; lyChips(p); if (keep) { const e = box.querySelector('input[data-k="' + keep.bi + '.' + keep.ri + '.' + keep.wi + '"]') || box.querySelector('input[data-k]'); if (e) e.focus(); } };
     if (!box.__undoKey) { box.__undoKey = 1; box.addEventListener('keydown', ev => { if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return; const k = String(ev.key || '').toLowerCase();
@@ -17433,10 +17435,11 @@ const GPV_BOOST = (() => {
     if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap'; head0.style.whiteSpace = 'nowrap';   /* 좁은 휴대폰에서 제목이 세로로 찌그러지지 않게 — 단추 줄이 아랫줄로 */ head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
     const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
     mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end';
-    mini.innerHTML = mk('undo', '↶ 되돌리기', '방금 전으로 되돌리기 (Ctrl+Z)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('redo', '다시 ↷', '되돌린 것을 다시 하기 (Ctrl+Y)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '<small style="font-size:.75em">◀</small>합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
+    mini.innerHTML = mk('play', S.playing ? '⏸' : '▶', '재생·멈춤', ['#9fc4a8', '#effaf1', '#1b6e33']) + mk('undo', '↶ 되돌리기', '방금 전으로 되돌리기 (Ctrl+Z)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('redo', '다시 ↷', '되돌린 것을 다시 하기 (Ctrl+Y)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기)', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '<small style="font-size:.75em">◀</small>합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기)', ['#b9c7de', '#f2f6fd', '#24508f']);
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
-    mini.onclick = ev => { const btn = ev.target.closest('button'); if (btn && (btn.dataset.ed === 'undo' || btn.dataset.ed === 'redo')) { ev.preventDefault(); if (p.__lyUndo) p.__lyUndo(btn.dataset.ed === 'undo' ? -1 : 1); return; } if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
+    mini.onclick = ev => { const btn = ev.target.closest('button'); if (btn && btn.dataset.ed === 'play') { ev.preventDefault(); try { togglePlay(); } catch (er) { console.warn(er); } setTimeout(playSync, 250); return; }   /* 재생·멈춤 — 되돌리기 앞 (12-13 19:34 수호) */
+      if (btn && (btn.dataset.ed === 'undo' || btn.dataset.ed === 'redo')) { ev.preventDefault(); if (p.__lyUndo) p.__lyUndo(btn.dataset.ed === 'undo' ? -1 : 1); return; } if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
       if (ed === 'tab') {   // 다음 칸으로 — 줄 끝이면 다음 줄 첫 칸 (2026-12-12 17:09 수호: 「젤 앞에 tab 버튼 넣어 줘」)
         const all = Array.from(box.querySelectorAll('input[data-k]')), cur = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'), i = all.indexOf(cur);
         if (all[i + 1]) all[i + 1].focus();
@@ -17471,7 +17474,12 @@ const GPV_BOOST = (() => {
       } };
     const draw = () => {
       box.replaceChildren();
-      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄'; ln.appendChild(no); }   // 줄 번호 (23:18 수호: 「줄 번호 좀 매겨 줘, 몇 번 줄이라 얘기하는데 찾기가 힘드네」)
+      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 — 누르면 이 줄 노래부터 재생'; no.style.cursor = 'pointer';
+          /* 줄 번호를 누르면 그 줄을 부르는 마디 처음부터 재생 (12-13 19:34 수호: 「이 부분(가사 메뉴 안 줄 번호)을 누르면 그 부분에 맞는 노래 실행」) — 가사 창은 그대로 */
+          no.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); try { const r0 = b[0], bm = /^\s*(\d+)마디/.exec(r0.head || ''); let bar = bm ? +bm[1] - 1 : null;
+            if (bar == null) { const t0 = tSec(r0.head) != null ? tSec(r0.head) : (r0.words[0] && tSec(r0.words[0].pre)); const f = t0 != null ? lyBarFinder() : null; const b2 = f ? f(t0 * 1000, true) : null; if (b2 != null) bar = b2; }
+            if (bar == null) return; const e = entries().find(q => q.index === bar); if (e) { replayFrom(e.start); setTimeout(playSync, 250); } } catch (er) { console.warn('줄 번호 재생', er); } });
+          ln.appendChild(no); }   // 줄 번호 (23:18 수호: 「줄 번호 좀 매겨 줘, 몇 번 줄이라 얘기하는데 찾기가 힘드네」)
         b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
           r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
             e.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); });

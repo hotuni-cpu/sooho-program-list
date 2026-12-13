@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 05:32">
+  <meta name="sooho-upgrade" content="2026-12-14 05:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13375,9 +13375,25 @@ const GPV_BOOST = (() => {
     return { pts: r.pts.map(rnd), beatT: r.beatT.map(a => a.map(rnd)), gaps, bpm: Math.round(bpm * 100) / 100, clear: Math.round(clear * 100) / 100 };
   }
   // 소리(전체 또는 악기 하나)로 자동 싱크를 만든다. 맞추지 못하면 null
+  /* 마디 단위 짝짓기 (12-14 05:34 수호: 「노래 처음 씽크가 처음부터 안 맞아, 첫박은 맞아가고 있어」 — 「흔들리는 시간 속에」: 첫 마디가 네 마디(8초) 늦게 잡혔고, 음원에 악보보다 28마디가 더 있음)
+     첫 박자 AI 의 마디와 악보 마디를 통째로 짝지어(SyncEngines.barMatch) 지금 싱크보다 뚜렷이 더 닮으면(평균 닮음 +0.04) 그것으로 바꾼다. 음원에만 있는 마디는 건너뛴다 */
+  async function barMatchApply(sync, T, mono, sr) {
+    try { const D = DBT.data && DBT.key === dbKey() ? DBT.data : null; if (!D || !sync || sync.ok || !mono) return false;
+      if (!window.SyncEngines) await loadJs('syncengines.js?v=2'); const SE = window.SyncEngines; if (!SE || !SE.barMatch) return false;
+      const n = T.barSec.length, bs = T.barSec.concat([T.endSec]), cur = []; for (let i = 0; i <= n; i++) cur.push(auxBarAt(sync, T, i));
+      const R = await SE.barMatch(mono, sr, D.downs, T.notes, bs, cur);
+      const use = !!(R && R.simNew >= R.simCur + 0.04);
+      try { AIHelp && AIHelp.record && AIHelp.record('sync-barmatch', { title: recTitle(), audio: AUX.name || '', n, used: use ? 1 : 0, simNew: R && R.simNew, simCur: R && R.simCur, segs: R && R.segs, off0: cur[0], off1: R && R.pts[0] }); } catch (e) { /* 무시 */ }
+      AUX.bmLast = R ? { use, simNew: R.simNew, simCur: R.simCur, segs: R.segs, off: R.pts[0] } : null;
+      if (!use) return false;
+      sync.pts = R.pts; sync.off = R.pts[0]; sync.nudge = 0; sync.shifts = []; delete sync.bars; delete sync.beats; delete sync.headCut; sync.skipHead = 0;
+      sync.grid = 1; sync.refined = 1; sync.meas = 1; sync.meas2 = 1; sync.dbFit = 1; sync.barMatch = R.segs; sync.bpm = Math.round(T.bpm * vsyncBar(T) / R.per * 100) / 100;
+      auxBarBpm(sync, T, true); return true;
+    } catch (e) { console.warn('마디 단위 짝짓기', e); return false; }
+  }
   async function syncEnginesRun(mono, sr, T) {
     if (window.__gpvNoEng) return null;   // 시험용: 예전 DTW 만
-    if (!window.SyncEngines) await loadJs('syncengines.js?v=1');
+    if (!window.SyncEngines) await loadJs('syncengines.js?v=2');
     const SE = window.SyncEngines; if (!SE) return null;
     const bs = T.barSec.concat([T.endSec]), n = T.barSec.length;
     let chords = null; try { const HB = harmBars(S.score, T); chords = HB.map((h, i) => { let m = 0; for (let p = 0; p < 12; p++) m = Math.max(m, h[p]); const pcs = []; if (m > 0) for (let p = 0; p < 12; p++) if (h[p] > m * 0.3) pcs.push(p); return { t0: bs[i], t1: bs[i + 1], pcs }; }).filter(c => c.pcs.length); } catch (e) { chords = null; }
@@ -13603,6 +13619,8 @@ const GPV_BOOST = (() => {
        둘이 다르면 싱크와 악보 빠르기가 어긋나지 않게 ① 을 쓴다(그때는 싱크가 다른 빠르기로 잡힌 것 — 「다른 싱크 추천」에 ② 의 빠르기 후보가 따로 나온다) */
     const T = auxScoreTimes(S.score), n = S.score.masterBars.length, pts = sync.pts;
     let all = m.bpm20; try { let qs = 0, bw = 0; for (let i = 0; i < n; i++) { const q = S.score.masterBars[i].calculateDuration() / 960; qs += q; bw += q / tfBaseAt(S.score, i); } const aud = pts[n] - pts[0], baseAll = qs / bw; if (aud > 2) all = (qs * 60 / aud) * (m.base20 / baseAll); } catch (e) { all = m.bpm20; }
+    /* 마디 단위로 짝지은 싱크(음원에만 있는 마디를 건너뜀)는 처음~끝 평균이 느리게 나온다 → 마디마다의 빠르기 가운데값 (12-14) */
+    if (sync.barMatch) { try { const v = []; for (let i = 0; i < n; i++) { const q = S.score.masterBars[i].calculateDuration() / 960, d = pts[i + 1] - pts[i]; if (d > 0.05) v.push(q * 60 / d * (m.base20 / tfBaseAt(S.score, i))); } v.sort((x, y) => x - y); if (v.length) all = v[v.length >> 1]; } catch (e) { /* 무시 */ } }
     const g = auxSongTempoOf(T); let bpm = all, by = 'pts';
     if (g && g.conf >= 6) { const gb = g.bpm * (m.base20 / T.bpm); if (Math.abs(gb / all - 1) < 0.015) { bpm = gb; by = 'song'; } }
     sync.scoreBpm = m.base20; sync.bpm = Math.round(bpm * 100) / 100; sync.tempoFit = true; sync.keepScore = false; sync.secs = []; sync.tempoBy = by;
@@ -14028,7 +14046,7 @@ const GPV_BOOST = (() => {
           if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       /* 전에 「✅ 싱크 완료」한 싱크로 바꿔 쓰던 것(auxOkLoad, 12-06)은 뺌 — 그전 싱크는 쓰지 않는다 (12-14 03:15·03:57 수호: 「이전 씽크 쓰지 말라고」「너 또 이전 거 참고했지?」) */
-      try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
+      try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); await barMatchApply(sync, T, mono0, buf.sampleRate); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
       busy(null); await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
       auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
@@ -15009,7 +15027,7 @@ const GPV_BOOST = (() => {
     try {
       if (S.playing) togglePlay();
       gaugeKeyJobStart('vsync', 'vsync'); gaugeSet('vsync', 0.02);
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=1');
+      if (!window.SyncEngines) await loadJs('syncengines.js?v=2');
       const SE = window.SyncEngines;
       const V = window.__gpvFlipsTest ? { flips: window.__gpvFlipsTest, ms: 0 } /* 시험용 */ : await vidFlipScan2(file, f => gaugeSet('vsync', 0.02 + f * 0.33)); gaugeSet('vsync', 0.35); rec.flips = V && V.flips; rec.scanMs = V && V.ms;
       if (!V || !V.flips || V.flips.length < 4) { rec.fail = 'flips'; toast('🎬 영상에서 악보 줄이 넘어가는 순간을 찾지 못했어요.', 7000); return; }
@@ -15589,7 +15607,7 @@ const GPV_BOOST = (() => {
       }
       if (!sync) { const buf = await auxDecode(AUX.bytes); if (!AUX.env) { const E = auxEnvelope(buf); AUX.env = E.env; AUX.dur = E.dur; } sync = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T, ''); }
       if (!sync) sync = Object.assign({ nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
-      try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); busy(fresh ? '소리를 처음부터 다시 연결하는 중…' : '악보와 소리를 다시 맞추는 중…'); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
+      try { const D = await dbGet(dbMono); if (D) { dbApply(sync, T, D); const mm = await dbMono(); await barMatchApply(sync, T, mm.mono, mm.sr); } busy(fresh ? '소리를 처음부터 다시 연결하는 중…' : '악보와 소리를 다시 맞추는 중…'); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       sync.tempoFit = keepTf; AUX.sync = sync;
       /* 전에 「틀려요」라고 한 싱크와 같은 자리가 또 나오면 그대로 넣지 않고 다른 방법의 추천으로 넘어간다 (2026-12-06 수호: 「한 번 틀렸던 씽크는 다시 시도하지 않는 방향으로」) */
       if (false && recIsBad(sync, T)) { busy(null); AUX.busy = false;   /* 전에 틀렸다고 한 싱크 기록도 보지 않음 (12-14 03:57) */ toastOff('이 방법은 전에 틀렸다고 하신 싱크와 같은 자리가 나와요. 다른 방법으로 찾은 싱크를 넣을게요.', 4000); await auxRecNext(); return; }
@@ -18325,6 +18343,7 @@ const GPV_BOOST = (() => {
   window.__gpvAuxKeyDbg = async () => { const k = auxKey(S.fileName, S.score); const r = await LAST.getKey(k); return { k, has: !!r, blob: !!(r && r.blob), sync: !!(r && r.sync) }; };
   window.__gpvRecTest = { next: () => auxRecNext(), pts: () => { const T = auxScoreTimes(S.score), o = []; for (let i = 0; i <= T.bars.length; i++) o.push(Math.round(auxBarAt(AUX.sync, T, i) * 1000) / 1000); return o; }, at: bi => { S.lastTick = S.score.masterBars[bi].start; } };   // 시험용
   window.__gpvVid = () => AUX.vidLast; window.__gpvLay = () => layoutOf(S.score);
+  window.__gpvBm = () => AUX.bmLast;
   window.__gpvDb = () => DBT.data;   // 시험용
   window.__gpvEng = () => AUX.engLast;   // 시험용
   window.__gpvAUX = () => ({ name: AUX.name, hasSync: !!AUX.sync, lr: !!S.layoutReady, busy: !!AUX.busy, file: S.fileName, bars: S.score ? S.score.masterBars.length : 0, master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });

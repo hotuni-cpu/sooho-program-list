@@ -937,12 +937,12 @@
           models.push(m); canvases.push(c);
           let q = Promise.resolve();
           if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
-          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); })).then(() => { try { const k = songLyrics(m, opt.title); if (k) opt.songLyricFixed = (opt.songLyricFixed || 0) + k; } catch (e) { /* 무시 */ } });
+          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); })).then(() => { try { const k = opt.fresh ? 0 : songLyrics(m, opt.title); if (k) opt.songLyricFixed = (opt.songLyricFixed || 0) + k; } catch (e) { /* 무시 */ } });
           return q;
         });
       });
       // AI 도우미(aihelp.js): 주인의 Claude·ChatGPT 가 있으면 확실하지 않은 숫자·가사를 묻고 배움, 없으면 기록만
-      if (root.AIHelp && opt.ai !== false) p = p.then(() => root.AIHelp.improve(models, canvases, { title: opt.title, onStatus: opt.onStatus, compare: opt.compare }).then(r => { opt.aiResult = r; }).catch(() => {}));
+      if (root.AIHelp && opt.ai !== false) p = p.then(() => root.AIHelp.improve(models, canvases, { title: opt.title, onStatus: opt.onStatus, compare: opt.compare, fresh: !!opt.fresh }).then(r => { opt.aiResult = r; }).catch(() => {}));
       return p.then(() => {
         // 반복 마디끼리 맞춰 보고 확신 없는 숫자를 다수 쪽으로 고침
         try { if (root.ScoreV4.repeatFix) opt.repeatFixed = root.ScoreV4.repeatFix(models); } catch (e) { /* 무시 */ }

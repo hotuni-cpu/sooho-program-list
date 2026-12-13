@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 01:27">
+  <meta name="sooho-upgrade" content="2026-12-14 01:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2283,9 +2283,9 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="chatnote.js?v=5"></script>
 <script src="resume.js?v=6"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
-<script src="aihelp.js?v=16"></script>
+<script src="aihelp.js?v=17"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=82"></script>
+<script src="tabscan.js?v=83"></script>
 <script src="stems.js?v=5"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -19264,7 +19264,7 @@ const GPV_BOOST = (() => {
         const mkB = (txt, sub, fn, off) => { const x = document.createElement('button'); x.type = 'button'; x.style.cssText = 'text-align:left;border:1px solid #c5d0de;border-radius:10px;background:' + (off ? '#f0f0f0;color:#888' : '#f4f7fb') + ';padding:9px 10px;font:700 14px system-ui,sans-serif;cursor:pointer'; x.innerHTML = txt + '<br><span style="font-weight:500;font-size:12.5px;color:#4a5a70">' + sub + '</span>'; x.disabled = !!off; x.addEventListener('click', fn); m.appendChild(x); return x; };
         mkB('📄 원본을 다시 읽어 새로 만들기', src ? '원본(' + src.rec.files.map(f => f.name).join(', ') + ')을 지금의 악보 읽기 방법으로 다시 읽어요. 그전에 고친 것·가사는 쓰지 않고 원본만 보고 새로 만들어요.' : '이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', () => { menuClose(); try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
           try { songForget(S.fileName, [S.score.tracks.length]); } catch (e) { S.lyCarry = null; }   // 새로 변환 = 원본만 보고 새로 (12-14 01:25 수호: 「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」) — 전에는 지금 가사를 옮겨 붙이고(lyCarry) 고친 숫자·가사도 다시 입혔다
-          convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false); }, !src);
+          convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false, { fresh: true }); }, !src);   // 그림 읽기 기록(전에 고친 숫자·Claude 가 읽은 줄·곡 가사 기억)도 쓰지 않음 (12-14 01:33 「쓰지 마」)
         const fitB = mkB('🧩 원곡 소리에 맞춰 마디 수 바꾸기', AUX.name ? '원곡과 악보를 마디마다 견줘서, 되풀이·빠진 구간을 찾아 보여 준 뒤 바꿀지 물어봐요.' : '먼저 소리를 연결해 주세요.', async () => {
           fitB.disabled = true; const info = document.createElement('div'); info.style.cssText = 'font-weight:500;font-size:13px;white-space:pre-line;max-height:40vh;overflow:auto'; info.textContent = '원곡과 악보를 마디마다 견주는 중…'; m.appendChild(info);
           let P = null; try { P = await auxFitAnalyze(); } catch (e) { P = null; }
@@ -19292,11 +19292,11 @@ const GPV_BOOST = (() => {
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
       busy('악보를 읽는 중…');
       try {
-        const r = await window.TabScan.recognize(files, { title, solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+        const r = await window.TabScan.recognize(files, { title, fresh: !!(opt && opt.fresh), solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
         /* Claude 가 줄 그림을 직접 읽기 (2026-12-06 수호: 「7번에서 학습한 내용은 1번과 공유하도록 해」) — 7번 「새로 그리기」와 같은 공용 코드(aihelp.js readTab)·같은 기록(db aiRead).
            쪽 그림을 TAB 줄마다 잘라 Claude 에게 읽혀 박자·쉼표·이음표·괄호 숫자를 채운다. Claude 를 못 쓰면(주인 아님·GitHub 판) 엔진이 읽은 그대로 */
         let aiNote = '';
-        try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', onStatus: t => busy(t) });
+        try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: !!(opt && opt.fresh), onStatus: t => busy(t) });
           if (t2) { r.tab = t2; const q = t2.ai7 || {}; aiNote = ' · Claude 가 ' + (q.aiLines || 0) + '줄을 읽음' + (q.offBars ? ' (박자가 안 맞는 마디 ' + q.offBars + '개)' : ''); } } } catch (e) { console.warn('Claude 줄 읽기', e); }
         const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
         busy(null);
@@ -22824,7 +22824,7 @@ const GPV_BOOST = (() => {
         /* PDF·사진도 (12-14 00:14 수호: 「pdf 파일로 열 거야//」) — 「사진·PDF 인식」과 같은 엔진으로 기타프로 악보로 바꾼 뒤 같은 방법으로 바꿔 끼움 */
         si.addEventListener('change', async () => { const fl = Array.from(si.files || []); si.value = ''; if (!fl.length) return;
           const img = fl.filter(x => fileKind(x) === 'pdf' || fileKind(x) === 'image');
-          if (img.length) { if (S.convertToGp) S.convertToGp(img, false, { swap: (bytes) => scoreSwapBytes(bytes, img[0].name) }); return; }
+          if (img.length) { if (S.convertToGp) S.convertToGp(img, false, { fresh: true, swap: (bytes) => scoreSwapBytes(bytes, img[0].name) }); return; }
           try { await scoreSwapBytes(new Uint8Array(await fl[0].arrayBuffer()), fl[0].name); } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }); } }
     async function scoreSwapBytes(bytes, srcName) { const f = { name: srcName };
           try { if (S.playing) togglePlay(); const name = S.fileName;

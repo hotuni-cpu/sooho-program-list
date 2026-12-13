@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 00:01">
+  <meta name="sooho-upgrade" content="2026-12-14 00:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1430,6 +1430,9 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <button class="btn pop-close" id="btnViewClose" type="button" aria-label="닫기">✕ 닫기</button>
     <!-- 바로 조정 (2026-12-01 수호: 「바로 조정하는 모든 것들은 같이 한꺼번에 모여 있으면 좋겠다」) — 누르거나 끌면 악보가 곧바로 바뀌는 것만 여기에 모음 -->
     <div class="quick" id="quickBox">
+      <!-- 악보 교체 (2026-12-14 00:08 수호: 「악보 조절 젤 위 목록에」 · 뜻 1·2) — 연결한 음원·싱크는 그대로 두고 악보 파일만 바꿔 끼움, 공유악보에 올린 곡이면 공유악보도 새 악보로 -->
+      <button type="button" class="btn" id="btnScoreSwap" style="width:100%;justify-content:center;margin-bottom:8px">🔄 악보 교체 (음원·싱크는 그대로)</button>
+      <input type="file" id="scoreSwapInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml" hidden>
       <p class="section-label" style="font-size:14px">⚡ 바로 조정</p>
       <!-- 빠르기 옵션 (2026-12-07 수호: 「악보조절 옵션 맨 처음에 빠르기 옵션(악보대로, 음원대로) 넣어줘」) — 음원을 연결했을 때 누구의 빠르기로 재생할지 -->
       <p class="section-label">빠르기 (음원을 연결했을 때)</p>
@@ -18047,7 +18050,8 @@ const GPV_BOOST = (() => {
       const b = await oc.startRendering(), d = b.getChannelData(0); let pk = 0, e = 0, n = 0; for (let i = 0; i < d.length; i++) { pk = Math.max(pk, Math.abs(d[i])); } for (let i = 2205; i < 2205 + 4410; i++) { e += d[i] * d[i]; n++; } r[k] = { peak: +pk.toFixed(3), rms100ms: +Math.sqrt(e / n).toFixed(4) }; } ENS.bus = null; return r; }, pos: () => ({ tick: clockNowTick(), t: Date.now() }), ts: () => ({ off: TS.off, unc: tsUnc(), how: BAND.how, err: BAND.lastErr }), st: () => ({ on: ENS.on, band: BAND.on, silent: !!CLK.silent, start: CLK.silent ? Date.now() - (performance.now() - CLK.wall0) : 0, ms0: CLK.ms0, imm: !!S.immersive, counting: !!MET.counting, txt: (document.getElementById('ensText') || {}).textContent }) }, tempo: { measure: () => auxMeasure(S.score, AUX.sync), ask: async () => { await auxTempoAsk(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender(); }, warp: () => ({ sig: !!WARP.sig, bytes: WARP.bytes ? WARP.bytes.length : 0, busy: !!WARP.busy }), toggle: i => auxSecToggle(i) }, api: () => S.api, probe: () => ({ ts: TS_N, ms: S.probeMs, all: !!(TIE_PROTO && TAB_PROTO && REST_PROTO && TTIE_PROTO && TBEAT_PROTO && TPRE_PROTO), si: SI_PROTOS.size }), setInst: (i, c) => setInstrument(i, c), metMs: t => metMs(t), lySync: t => lySyncApply(t), lyOpen: () => lySyncOpen(), saveAs: k => saveAs(k), lySetT: (bi, t) => { NE.quiet = true; try { lySet(bi, "N", t); } finally { NE.quiet = false; } }, saveMenu: () => saveMenu(), swapNow: () => swapBackingAudio(S.score.backingTrack.rawAudioFile.slice()), tfxSave: () => tfxSave(), sf: () => soundFontBytes(), rb: () => realBass(), rbOn: () => RB.on, tfx: () => TFX, wf: () => WF, solfa: () => applySolfa(S.score), tracks: () => S.tracks, tfxSync: () => tfxSync(), mixer: () => renderMixer() };   // 시험용
   // 시험용: 지금 악보로 소리(미디)를 만들면 음 휘기(슬라이드 아웃 소리) 사건이 몇 개인지
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
-  window.__gpvAUX = () => ({ master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
+  window.__gpvAuxKeyDbg = async () => { const k = auxKey(S.fileName, S.score); const r = await LAST.getKey(k); return { k, has: !!r, blob: !!(r && r.blob), sync: !!(r && r.sync) }; };
+  window.__gpvAUX = () => ({ name: AUX.name, hasSync: !!AUX.sync, lr: !!S.layoutReady, busy: !!AUX.busy, file: S.fileName, bars: S.score ? S.score.masterBars.length : 0, master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
 
   /* ---------- touch / mouse on the paper ---------- */
   function setupPaperInput() {
@@ -22798,6 +22802,26 @@ const GPV_BOOST = (() => {
       auxPanel(true);
       if (!AUX.stem && !AUX.sep) stemRun();
     });
+    /* 🔄 악보 교체: 새 악보를 지금 곡 이름으로 연다 → 연결해 둔 음원·싱크 기록을 새 악보(마디 수가 달라도)의 열쇠로 옮겨 두어 그대로 다시 붙고, 공유악보에 올린 곡이면 새 악보로 올림 */
+    { const sb = $('btnScoreSwap'), si = $('scoreSwapInput');
+      if (sb && si) { sb.addEventListener('click', () => { if (!S.score || S.mode === 'doc' || !S.fileName) { toast('먼저 바꿀 악보를 열어 주세요.', 2500); return; } si.click(); });
+        si.addEventListener('change', async () => { const f = si.files && si.files[0]; si.value = ''; if (!f) return;
+          try { if (S.playing) togglePlay(); const name = S.fileName, bytes = new Uint8Array(await f.arrayBuffer());
+            const ns = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings), oldK = auxKey(name, S.score), newK = auxKey(name, ns);
+            if (oldK !== newK) { const rec = await LAST.getKey(oldK); if (rec && rec.blob && rec.sync) { const sy = JSON.parse(JSON.stringify(rec.sync));
+                if (ns.masterBars.length !== S.score.masterBars.length) { delete sy.ok; delete sy.okSig; }   // 마디 수가 다르면 「싱크 완료」는 풀고 다시 맞춰 보게
+                await LAST.putKey(newK, Object.assign({}, rec, { sync: sy, at: Date.now() })); } }
+            try { AIHelp && AIHelp.record && AIHelp.record('score-swap', { title: recTitle(), from: name, file: f.name, bars: [S.score.masterBars.length, ns.masterBars.length] }); } catch (e) { /* 무시 */ }
+            /* 기기 저장에 기록이 없어도(저장 공간 등) 지금 들고 있는 음원·싱크를 그대로 새 악보에 다시 붙인다 */
+            const keep = AUX.name && AUX.bytes ? { name: AUX.name, type: AUX.type, fromVideo: AUX.fromVideo, bytes: AUX.bytes, env: AUX.env, dur: AUX.dur, stemKey: AUX.stemKey || '', sync: JSON.parse(JSON.stringify(AUX.sync || null)) } : null;
+            if (keep && keep.sync && ns.masterBars.length !== S.score.masterBars.length) { delete keep.sync.ok; delete keep.sync.okSig; }
+            const old = S.score; openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
+            let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 60) setTimeout(back, 500); return; }
+              setTimeout(() => { try { if (keep && !AUX.name && S.fileName === name && !AUX.busy) { Object.assign(AUX, { name: keep.name, type: keep.type, fromVideo: keep.fromVideo, bytes: keep.bytes, env: keep.env, dur: keep.dur, stemKey: keep.stemKey, sync: keep.sync });
+                    auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }
+                  shAutoSoon(); } catch (e) { console.warn('악보 교체: 음원 다시 붙이기', e); } }, 1500); };   // 공유악보에 올린 곡이면 새 악보로 올림(shAutoSoon)
+            setTimeout(back, 500);
+          } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }); } }
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });
     /* 1단·2단 바꾸기(2026-12-01 수호: 「2단 악보만 되고 1단 악보로 보기를 추가해줘」): 「표기」 고르기와 같은 일을 버튼 하나로. 1단 = 타브만, 2단 = 오선보 + 타브 */
     /* 메뉴 창(서랍)이 위 메뉴 아래에서 시작하게 — 악보 칸(#stage)의 위 끝을 --menuBottom 으로 (2026-12-10 05:18 수호: 「메뉴를 가리면 안 되지」) */

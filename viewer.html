@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 21:05">
+  <meta name="sooho-upgrade" content="2026-12-13 21:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16937,6 +16937,7 @@ const GPV_BOOST = (() => {
     }
     // 시각을 못 잰 낱말은 앞 낱말 시각을 따라간다(줄을 바꾸지 않음)
     W.forEach(ws => { let last = null; ws.forEach(q => { if (q[0] == null) q[0] = last; else last = q[0]; }); });
+    try { lyJoinShort(W); } catch (e) { console.warn('끊긴 문장 잇기', e); }
     try { await lyWordFix(W, say); } catch (e) { console.warn('어긋난 낱말 시각 고치기', e); }
     const out = lyWriteW(W);
     // 시각 실마리를 끝내 못 찾은 문장도 지우지 않고 맨 뒤에 그대로 둔다
@@ -16966,6 +16967,21 @@ const GPV_BOOST = (() => {
       while ((m = rx.exec(l))) { add(l.slice(last, m.index)); t = +m[1] * 60 + parseFloat(m[2]); last = rx.lastIndex; } add(l.slice(last)); });
     return bad || !W.length ? null : W.filter(ws => ws.length);
   }
+  /* 끊긴 문장 잇기 (12-13 21:07 수호: 「So kiss | me 이렇게 붙여서 결론 나도록 알고리즘을 고쳐 줘」 — 「So kiss」와 「me」가 따로 문장(따로 줄)으로 나뉘어 있었다)
+     뒤 문장을 앞 문장 끝에 붙이는 때: ① 보컬 완성 자막(오류 수정 완료한 줄)에 두 문장을 이은 글이 한 줄로 있고 앞 문장만으로는 그 줄이 아닐 때
+     ② 또는 뒤 문장이 한 낱말이고 앞 문장 끝 낱말과 1.2초 안일 때(앞 문장이 완성 자막의 한 줄 그대로면 잇지 않음). 낱말 순서·시각은 그대로(줄만 합침). 합친 수를 돌려줌 */
+  function lyJoinShort(W) {
+    const nz = t => String(t || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '');
+    let UL = null; try { UL = voxUserGet(); } catch (e) { UL = null; }
+    const lines = Array.isArray(UL) ? UL.map(x => nz(typeof x === 'string' ? x : (x && (x.t || x.text)) || '')).filter(Boolean) : [];
+    const set = new Set(lines); let n = 0;
+    for (let i = 0; i + 1 < W.length; i++) { const A = W[i], B = W[i + 1]; if (!A.length || !B.length) continue;
+      const a = nz(A.map(q => q[1]).join('')), ab = a + nz(B.map(q => q[1]).join(''));
+      const la = A[A.length - 1][0], fb = B[0][0], near = B.length === 1 && la != null && fb != null && fb - la >= 0 && fb - la <= 1.2;
+      const join = !set.has(a) && (set.has(ab) || near);   // 앞 문장이 완성 자막의 한 줄 그대로면 잇지 않음
+      if (join) { A.push(...B); W.splice(i + 1, 1); n++; i--; } }
+    return n;
+  }
   /* 저절로 고치기 (12-13 20:54 수호: 「나는 모든 권한을 프로그램에 준다, 고쳐서 나쁜 것보다 안 고쳐서 나쁜 것을 더 중요하게 생각한다」)
      가사 칸에 시각이 어긋난 낱말(빨간 칸)이 있으면 묻지 않고 lyWordFix 로 고친 뒤, 고친 시각 그대로 악보에 다시 붙인다(글자 시각을 또 재지 않음). 같은 글은 한 번만 */
   async function lyAutoFix(p, say) {
@@ -16973,7 +16989,7 @@ const GPV_BOOST = (() => {
     const raw = ta.value, h = recHash(raw); if (LYAF.done === h) return 0; LYAF.done = h;
     const W = lyReadW(raw); if (!W) return 0;
     LYAF.busy = true; let n = 0;
-    try { n = await lyWordFix(W, say || (() => {})); if (!n || ta.value !== raw) return 0;
+    try { n = lyJoinShort(W); n += await lyWordFix(W, say || (() => {})); if (!n || ta.value !== raw) return 0;
       lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = lyWriteW(W).join('\n').trim(); LYAF.done = recHash(ta.value);
       try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
       if (S.score && S.score.backingTrack) { LY_FRESH.measured = true; try { await lySyncApply(ta.value); } finally { LY_FRESH.measured = false; } }
@@ -17694,8 +17710,8 @@ const GPV_BOOST = (() => {
         tm.classList.toggle('lybad', bad); const w = tm.parentNode && tm.parentNode.querySelector('input[data-k]'); if (w) { w.classList.toggle('lybad', bad); w.title = bad ? '시각 순서가 어긋났어요 — 노래방에서 따로 떨어져 보여요. 밑의 시각을 고쳐 주세요' : ''; } });
     }
     draw(); box.hidden = false; ta.hidden = true; undoSync(); try { markBad(); } catch (e) { /* 무시 */ }
-    /* 빨간 칸이 있으면 묻지 않고 저절로 고침 (12-13 20:54 수호: 「모든 권한을 프로그램에 준다」) — 가사 창을 열어 칸을 그릴 때만(손으로 시각을 고치는 중에는 안 건드림) */
-    if (box.querySelector('input.lybad') && !LYAF.busy) setTimeout(() => { const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if (ms) ms.textContent = t; }).catch(e => console.warn(e)); }, 300);
+    /* 빨간 칸·끊긴 문장이 있으면 묻지 않고 저절로 고침 (12-13 20:54 수호: 「모든 권한을 프로그램에 준다」 · 21:07 「So kiss | me 이렇게 붙여서」) — 가사 창을 열어 칸을 그릴 때만(손으로 시각을 고치는 중에는 안 건드림) */
+    if (!LYAF.busy) setTimeout(() => { const ms = p.querySelector('#lySttMsg'); lyAutoFix(p, t => { if (ms) ms.textContent = t; }).catch(e => console.warn(e)); }, 300);
     /* 재생하는 동안 지금 부르는 낱말 칸에 파란 테두리가 따라감 (12-13 19:36 수호: 「재생 때 이 테두리도 같이 움직였으면 좋겠네, 파란색 테두리가 좋겠다 재생이니까」)
        0.1초마다 지금 음원 시각과 칸 밑 시각을 견줌(가벼운 일만). 그 칸이 안 보이면 칸 목록만 살짝 굴려 보이게. 노란 테두리(고른 칸)는 그대로 */
     if (p.__playT) clearInterval(p.__playT);

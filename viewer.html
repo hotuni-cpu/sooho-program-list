@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 04:43">
+  <meta name="sooho-upgrade" content="2026-12-14 05:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -21281,7 +21281,10 @@ const GPV_BOOST = (() => {
     let bytes;
     // 화면에서 가사를 꺼 두었어도 파일에는 원래 가사를 넣는다
     let bigAux = false;
-    try { const r = gpExportBytes(false); bytes = r.bytes; bigAux = r.bigAux; } catch (e) { console.error(e); toast('GP 파일로 바꾸지 못했어요.'); return; }
+    const gpLog = (step, e) => { try { window.AIHelp && AIHelp.record && AIHelp.record('gp-save', { title: recTitle(), step, err: e ? String((e && (e.name + ': ' + e.message)) || e) : '', picker: !!window.showSaveFilePicker, dl: !!(window.claude && window.claude.use) }); } catch (er) { /* 무시 */ } };
+    try { const r = gpExportBytes(false); bytes = r.bytes; bigAux = r.bigAux; } catch (e) { console.error(e); gpLog('export', e); toast('GP 파일로 바꾸지 못했어요: ' + ((e && e.message) || e)); return; }
+    /* 저장이 안 될 때 Claude 가 악보를 받아 볼 수 있게: 소리를 뺀 악보를 내 기록(dbg/gp)에도 적어 둔다 (12-14 05:08 수호 허락: 「1,2 올려」) */
+    try { const sb = gpExportBytes(true).bytes; if (sb && sb.length < 400000 && window.AIHelp && AIHelp.docSet) { const b64 = await workB64(new Blob([sb])); AIHelp.docSet('dbg/gp', { t: Date.now(), name: S.fileName, title: recTitle(), bars: S.score.masterBars.length, n: sb.length, b64 }); } } catch (e) { /* 무시 */ }
     try { const rec = await LAST.getKey('src:' + S.fileName); if (rec && rec.files && rec.files.length) bytes = await gpAddSrc(bytes, rec.files); } catch (e) { console.warn('원본 넣기', e); }
     try { const vs = localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))); if (vs) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(vs); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/video.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/video.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('영상 시각 넣기', e); }   // 저장한 파일을 다른 기기에서 열어도 영상 시각이 따라가게 (아이디어 8번)   // 원본 PDF·사진도 파일 안에
     if (bigAux) setTimeout(() => toast('연결한 소리는 커서 기타프로 파일에 넣지 않았어요. (악보만 저장)', 5000), 1500);
@@ -21293,18 +21296,19 @@ const GPV_BOOST = (() => {
         const fh = await window.showSaveFilePicker({ suggestedName: title + '.gp', types: [{ description: 'Guitar Pro 악보', accept: { 'application/octet-stream': ['.gp'] } }] });
         const w = await fh.createWritable(); await w.write(blob); await w.close();
         toast('「' + fh.name + '」로 저장했어요.', 4000); saveExtras(title).catch(() => {}); return;
-      } catch (e) { if (e && e.name === 'AbortError') return; console.warn('저장 창을 열지 못해 내려받기로 저장해요', e); }
+      } catch (e) { if (e && e.name === 'AbortError') { gpLog('picker-abort', e); return; } gpLog('picker', e); console.warn('저장 창을 열지 못해 내려받기로 저장해요', e); }
     }
     // Claude 화면 안에서는 저장 창을 통해 내려받는다 (.gp는 zip 형식이라 .zip으로 받고 이름만 바꾸면 된다)
     let dl = null;
     try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
     if (dl) {
       try {
-        await dl.save({ filename: title + '.gp.zip', data: blob });
-        toast('저장했어요. 파일 이름 끝의 ".zip"을 지우면 Guitar Pro에서 열려요.', 6000);
+        const r0 = await Promise.race([dl.save({ filename: title + '.gp.zip', data: blob }).then(() => 'ok'), new Promise(r => setTimeout(() => r('wait'), 20000))]);
+        if (r0 === 'wait') { gpLog('dl-wait'); toast('저장 창이 20초 동안 열리지 않았어요. Claude 채팅 쪽에 허락을 묻는 창이 떠 있는지 봐 주세요.', 9000); return; }
+        gpLog('dl-ok'); toast('저장했어요. 파일 이름 끝의 ".zip"을 지우면 Guitar Pro에서 열려요.', 6000);
         saveExtras(title).catch(() => {});
       } catch (e) {
-        if (!e || e.code !== 'declined') toast('저장하지 못했어요: ' + ((e && e.message) || e));
+        gpLog('dl', e); toast(e && e.code === 'declined' ? '저장을 취소했어요(저장 허락이 거절됨).' : '저장하지 못했어요: ' + ((e && e.message) || e), 6000);
       }
       return;
     }

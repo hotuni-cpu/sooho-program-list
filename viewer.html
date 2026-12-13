@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 03:49">
+  <meta name="sooho-upgrade" content="2026-12-14 03:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14020,7 +14020,7 @@ const GPV_BOOST = (() => {
       try { if ((!sync.grid || vL0) && (vS || vL0 || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
           if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
-      { const okS = await auxOkLoad(); if (okS) { sync = okS; AUX.sync = okS; recAuto = ''; setTimeout(() => toastOff('전에 「✅ 싱크 완료」한 싱크를 그대로 썼어요.', 4000), 2500); } }   // 같은 곡·같은 음원 (2026-12-06)
+      /* 전에 「✅ 싱크 완료」한 싱크로 바꿔 쓰던 것(auxOkLoad, 12-06)은 뺌 — 그전 싱크는 쓰지 않는다 (12-14 03:15·03:57 수호: 「이전 씽크 쓰지 말라고」「너 또 이전 거 참고했지?」) */
       try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
       busy(null); await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
@@ -15478,7 +15478,7 @@ const GPV_BOOST = (() => {
       try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); busy(fresh ? '소리를 처음부터 다시 연결하는 중…' : '악보와 소리를 다시 맞추는 중…'); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       sync.tempoFit = keepTf; AUX.sync = sync;
       /* 전에 「틀려요」라고 한 싱크와 같은 자리가 또 나오면 그대로 넣지 않고 다른 방법의 추천으로 넘어간다 (2026-12-06 수호: 「한 번 틀렸던 씽크는 다시 시도하지 않는 방향으로」) */
-      if (recIsBad(sync, T)) { busy(null); AUX.busy = false; toastOff('이 방법은 전에 틀렸다고 하신 싱크와 같은 자리가 나와요. 다른 방법으로 찾은 싱크를 넣을게요.', 4000); await auxRecNext(); return; }
+      if (false && recIsBad(sync, T)) { busy(null); AUX.busy = false;   /* 전에 틀렸다고 한 싱크 기록도 보지 않음 (12-14 03:57) */ toastOff('이 방법은 전에 틀렸다고 하신 싱크와 같은 자리가 나와요. 다른 방법으로 찾은 싱크를 넣을게요.', 4000); await auxRecNext(); return; }
       busy(null); await auxTempoAsk(sync);   // 다시 맞추면 빠르기·구간도 다시 (2026-12-05 수호)
       auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender(); auxPanel(true);
       if (fresh) { soundSchedule(true); S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };

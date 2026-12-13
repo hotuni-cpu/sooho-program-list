@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 20:47">
+  <meta name="sooho-upgrade" content="2026-12-13 20:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16937,6 +16937,7 @@ const GPV_BOOST = (() => {
     }
     // 시각을 못 잰 낱말은 앞 낱말 시각을 따라간다(줄을 바꾸지 않음)
     W.forEach(ws => { let last = null; ws.forEach(q => { if (q[0] == null) q[0] = last; else last = q[0]; }); });
+    try { await lyWordFix(W, say); } catch (e) { console.warn('어긋난 낱말 시각 고치기', e); }
     const f2 = t => { const mm = Math.floor(t / 60), ss = t - mm * 60; return '[' + String(mm).padStart(2, '0') + ':' + ss.toFixed(2).padStart(5, '0') + '] '; };
     const f3 = t => { const mm = Math.floor(t / 60), ss = t - mm * 60; return '<' + String(mm).padStart(2, '0') + ':' + ss.toFixed(2).padStart(5, '0') + '>'; };
     const barOf = lyBarFinder(), out = [];
@@ -16948,6 +16949,56 @@ const GPV_BOOST = (() => {
     ta.value = out.join('\n').trim();
     lyDraftSave(); try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
     say('글 칸의 가사는 그대로 두고 시각만 새로 쟀어요 (' + timed.length + '문장' + (alN ? ' · 🎯 ' + alN + '문장은 글자마다' : '') + (lost.length ? ' · 시각을 못 찾은 ' + lost.length + '문장은 맨 뒤에 그대로' : '') + '). 새로 받아 적으려면 글 칸을 비운 뒤 누르세요.');
+  }
+  /* 어긋난 낱말 시각 고치기 (12-13 20:49·20:51 수호: 「단어 순서는 절대로 안 바꾼다, 그 시각은 AI 가 예측한다, 권한을 AI 에게 준다」 「1을 보고 클로드가 예측하여 결론」)
+     W = 문장마다 [[초, 낱말], …](가사 글 순서 그대로). 같은 줄에서 ① 앞 낱말보다 이르거나 ② 다음 문장 시작 이후거나 ③ 앞 낱말과 LYF_GAP 초 넘게 떨어진 낱말을 찾아
+     (1) 앞 낱말 바로 뒤 몇 초만 글자 시각 엔진(AlignEngine)으로 그 낱말을 다시 재고 → (2) Claude 가 원래 잰 값·다시 잰 값·앞뒤 낱말 간격을 보고 시각을 정한다(묻지 않음).
+     Claude 가 없으면(깃허브 버전) 다시 잰 값(확신 30% 넘게), 그것도 없으면 앞 낱말 간격으로. 낱말 순서는 절대 바꾸지 않는다 — 정한 시각은 늘 앞 낱말과 뒤 낱말(또는 다음 문장) 사이 */
+  const LYF_GAP = 3;
+  async function lyWordFix(W, say) {
+    const sus = [];
+    W.forEach((ws, i) => { const nxT = W[i + 1] && W[i + 1][0] && W[i + 1][0][0] != null ? W[i + 1][0][0] : Infinity, t0 = ws[0] ? ws[0][0] : null; if (t0 == null) return;
+      /* 순서가 어긋난 곳은 차례가 맞는 가장 긴 줄(가장 긴 증가 부분 수열)에 못 든 낱말만 범인 — 첫 낱말(줄 시작)은 기준이라 고치지 않음 */
+      const idx = []; for (let k = 1; k < ws.length; k++) if (ws[k][0] != null && ws[k][0] >= t0 - 0.05) idx.push(k);
+      const tails = [], prevI = {}; idx.forEach(k => { let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; if (ws[tails[m]][0] <= ws[k][0] + 0.05) lo = m + 1; else hi = m; } prevI[k] = lo > 0 ? tails[lo - 1] : -1; tails[lo] = k; });
+      const good = new Set([0]); for (let k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = prevI[k]) good.add(k);
+      let pvT = t0;
+      for (let k = 1; k < ws.length; k++) { const t = ws[k][0]; if (t == null) continue;
+        const why = !good.has(k) ? 'early' : t >= nxT - 0.05 ? 'pastNext' : t - pvT > LYF_GAP ? 'gap' : '';
+        if (why) sus.push({ i, k, why, t0: t }); else pvT = t; } });
+    if (!sus.length) return 0;
+    say('시각이 어긋난 낱말 ' + sus.length + '개를 다시 재는 중…');
+    let a = null; try { if (!window.AlignEngine) await loadJs('align.js?v=1'); a = await lySttAudio(); } catch (e) { a = null; }
+    const bounds = s => { const ws = W[s.i], pv = ws[s.k - 1][0], nxT = W[s.i + 1] && W[s.i + 1][0] ? W[s.i + 1][0][0] : Infinity;
+      let up = nxT; for (let k = s.k + 1; k < ws.length; k++) { const t = ws[k][0]; if (t != null && t > pv && t < nxT && !sus.some(q => q.i === s.i && q.k === k)) { up = t; break; } }
+      return { pv, up }; };
+    for (const s of sus) { const { pv, up } = bounds(s), ws = W[s.i];
+      const g0 = s.k >= 2 && ws[s.k - 2][0] != null ? pv - ws[s.k - 2][0] : 0.5; s.est = pv + Math.max(0.15, Math.min(1.2, g0 || 0.5));
+      if (!a || !window.AlignEngine) continue;
+      try { const t1 = Math.min(up, pv + LYF_GAP), r = await window.AlignEngine.align(a.mono, a.sr, [{ t0: Math.max(0, pv + 0.03), t1: Math.max(pv + 0.6, t1) + 0.1, text: ws[s.k][1] }], {});
+        const u = r && r.lines && r.lines[0] && r.lines[0][0]; if (u && u.t != null) { s.re = Math.round(u.t * 100) / 100; s.conf = Math.round((u.conf || 0) * 100); } } catch (e) { /* 다시 재기 실패 — 어림·Claude 로 */ } }
+    let ai = null;
+    try { if (window.AIHelp && AIHelp.askJson) {
+      const items = sus.map((s, n) => { const { pv, up } = bounds(s), ws = W[s.i];
+        return { n, line: ws.map(q => (q[0] != null ? q[0].toFixed(2) : '?') + ' ' + q[1]).join(' | '), word: ws[s.k][1], index: s.k, prevWordT: +pv.toFixed(2), mustBeBefore: isFinite(up) ? +up.toFixed(2) : null,
+          problem: { early: '줄 안 순서가 어긋남', pastNext: '다음 줄 시작보다 늦음', gap: '앞 낱말과 ' + (s.t0 - pv).toFixed(1) + '초 떨어짐' }[s.why], firstMeasured: s.t0, remeasured: s.re != null ? s.re : null, remeasureConfPct: s.conf != null ? s.conf : null, estimateByPrevGap: +s.est.toFixed(2) }; });
+      const q = '노래 가사 낱말의 시각(초)을 정해 주세요. 받아쓰기·글자 시각 엔진이 잰 시각 가운데 같은 줄 안에서 어긋난 낱말들입니다.\n' +
+        '규칙: 낱말 순서는 절대 바꾸지 않습니다. 정하는 시각 t 는 반드시 prevWordT 보다 크고 mustBeBefore 보다 작아야 합니다(null 이면 위쪽 제한 없음).\n' +
+        '사람은 한 줄의 낱말을 이어서 부릅니다(예: 「So kiss me」의 me 는 kiss 바로 뒤). 다만 길게 끄는 노래도 있으니 remeasured(앞 낱말 바로 뒤 몇 초만 다시 들은 값, 확신 %)와 줄의 다른 낱말 간격을 보고 판단하세요.\n' +
+        '항목: ' + JSON.stringify(items) + '\n' +
+        'JSON 만 답하세요: {"fix":[{"n":항목번호,"t":초,"why":"짧은 까닭(한국어)"}]}';
+      const r = await AIHelp.askJson(q); if (r && Array.isArray(r.fix)) ai = r.fix; } } catch (e) { ai = null; }
+    let nAi = 0, nRe = 0, nEst = 0; const log = [];
+    sus.forEach((s, n) => { const { pv, up } = bounds(s), lo = pv + 0.02, hi = isFinite(up) ? up - 0.02 : Infinity, ok = t => t != null && isFinite(t) && t > lo && t < hi;
+      const f = ai && ai.find(x => +x.n === n); let t = null, by = '';
+      if (f && ok(+f.t)) { t = +f.t; by = 'claude'; nAi++; }
+      else if (ok(s.re) && (s.conf || 0) >= 30) { t = s.re; by = 'remeasure'; nRe++; }
+      else { t = Math.min(s.est, isFinite(hi) ? pv + (hi - pv) * 0.5 : s.est); if (!(t > pv)) t = pv + 0.02; by = 'estimate'; nEst++; }
+      t = Math.round(t * 100) / 100; log.push({ word: W[s.i][s.k][1], was: s.t0, re: s.re, conf: s.conf, t, by, why: f ? String(f.why || '').slice(0, 80) : s.why }); W[s.i][s.k][0] = t; });
+    try { if (window.AIHelp && AIHelp.record) AIHelp.record('ly-wordfix', { file: S.fileName || '', audio: AUX.name || '', items: log }); } catch (e) { /* 무시 */ }
+    try { localStorage.setItem('gpv.lyWordFix', JSON.stringify({ at: Date.now(), file: S.fileName || '', items: log })); } catch (e) { /* 무시 */ }
+    say('시각이 어긋난 낱말 ' + sus.length + '개를 고쳤어요' + (nAi ? ' (Claude ' + nAi + ')' : '') + (nRe ? ' (다시 잼 ' + nRe + ')' : '') + (nEst ? ' (어림 ' + nEst + ')' : ''));
+    return sus.length;
   }
   async function lySttRun(p) {
     const btn = p.querySelector('.stt'), msg = p.querySelector('#lySttMsg'), ta = p.querySelector('#lySyncText');

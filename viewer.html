@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 20:30">
+  <meta name="sooho-upgrade" content="2026-12-13 20:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16693,7 +16693,9 @@ const GPV_BOOST = (() => {
        그 시각에 울리고 있는 음표(그 마디에서 그 시각 이전에 시작한 마지막 음표 — 긴 음표 포함)에 붙이고, 마디 안의 자리(48칸)를 같이 적는다.
        전에는 그 줄이 시작한 뒤에 「새로 시작하는」 음표에만 붙여서, 긴 음표가 울리는 동안 부르는 낱말이 다음 마디 음표로 밀렸다 */
     const meta = new Map(), firstE = []; { const sn = new Set(); es.forEach(e => { if (!sn.has(e.index)) { sn.add(e.index); firstE.push(e); } }); }
+    let lastAt = -1e9;   // 낱말 차례 지키기 (12-13 20:33 수호: 「글자 순서 틀렸어」 — So kiss | me 가 노래방에서 「So me kiss」: me 가 kiss 보다 앞 박에 놓였다) — 글 칸 차례대로 놓으므로 앞 낱말보다 앞 박으로는 안 감
     const place = (at, tk, sent, fb, exact, fbar) => {
+      if (at < lastAt) at = lastAt; lastAt = at;
       let e = null; for (const q of firstE) if (at >= q.start - 1 && at < q.end) { e = q; break; }
       const fixed = fbar != null ? firstE.find(q => q.index === fbar) : null; if (fixed) { e = fixed; at = Math.max(e.start, Math.min(e.end - 1, at)); }   // 글 칸에 적힌 마디가 먼저
       if (!e && fb) { e = firstE.find(q => q.index === fb.bi) || null; at = fb.tick; }
@@ -17460,7 +17462,7 @@ const GPV_BOOST = (() => {
     const chipsOn = p.dataset.raw === '1' ? false : (timed || p.dataset.raw === '0') && !!ta.value.trim();
     if (rawBtn) { rawBtn.hidden = !ta.value.trim(); rawBtn.textContent = chipsOn ? '글로 보기' : '칸으로 보기'; }
     if (!chipsOn) { box.hidden = true; ta.hidden = false; const eb = p.querySelector('#lyEdBar'); if (eb) eb.hidden = true; return; }
-    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .ln-no{min-width:2.2em;text-align:right;font:700 13px system-ui,sans-serif;color:#9a8f6a;margin-right:2px;user-select:none}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}#lyChips .cw{display:inline-flex;flex-direction:column;align-items:center;gap:2px}#lyChips input.lybad{border-color:#e53935;background:#fff0f0;box-shadow:inset 0 0 0 2px #e53935}#lyChips input.tm.lybad{color:#d32f2f;background:#fff0f0;border-color:#e53935}#lyChips input.lynow{outline:3px solid #1e6fe0;outline-offset:1px}#lyChips input.lynow.act{outline-color:#1e6fe0;border-color:#f2b705;box-shadow:inset 0 0 0 2px #f2b705}#lyChips input.tm{font:600 11px ui-monospace,Consolas,monospace;padding:1px 2px;border:1px solid transparent;border-radius:5px;background:transparent;color:#6b7c93;width:8.4ch;min-width:0;box-sizing:border-box;text-align:center}#lyChips input.tm:focus{border-color:#1e6fe0;background:#fff;outline:2px solid #8ecae6;color:#123}#lyChips input.tm.none{color:#c4c4c4}#lyChips .bar{height:44px}'; document.head.appendChild(st); }
+    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .ln-no{min-width:2.2em;text-align:right;font:700 13px system-ui,sans-serif;color:#9a8f6a;margin-right:2px;user-select:none}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}#lyChips .cw{display:inline-flex;flex-direction:column;align-items:center;gap:2px}#lyChips .ln.lyhere{background:#eaf3ff;border-radius:8px}#lyChips input.lybad{border-color:#e53935;background:#fff0f0;box-shadow:inset 0 0 0 2px #e53935}#lyChips input.tm.lybad{color:#d32f2f;background:#fff0f0;border-color:#e53935}#lyChips input.lynow{outline:3px solid #1e6fe0;outline-offset:1px}#lyChips input.lynow.act{outline-color:#1e6fe0;border-color:#f2b705;box-shadow:inset 0 0 0 2px #f2b705}#lyChips input.tm{font:600 11px ui-monospace,Consolas,monospace;padding:1px 2px;border:1px solid transparent;border-radius:5px;background:transparent;color:#6b7c93;width:8.4ch;min-width:0;box-sizing:border-box;text-align:center}#lyChips input.tm:focus{border-color:#1e6fe0;background:#fff;outline:2px solid #8ecae6;color:#123}#lyChips input.tm.none{color:#c4c4c4}#lyChips .bar{height:44px}'; document.head.appendChild(st); }
     /* 글 → 줄 묶음(blocks) → 줄(rows: 머리 + 낱말들) */
     const blocks = []; let cur = null;
     ta.value.split('\n').forEach(line => {
@@ -17542,9 +17544,16 @@ const GPV_BOOST = (() => {
         const prevB = blocks[bi - 1], n0 = prevB.length; blocks[bi].forEach(x => prevB.push(x)); blocks.splice(bi, 1);
         write(); draw(); focusAt(bi - 1, n0 + ri, wi, true);
       } };
+    /* 가사 칸 ↔ 악보 같은 자리 (12-13 20:33 수호: 「가사 악보가 어딨냐에 따라서 가사 맞추기 메뉴도 같은 곳을 보여 줘, 반대로도 하고 연결시켜 줘, 그래야 고치기 쉬워」)
+       칸을 고르면(멈춰 있을 때) 악보 커서를 그 줄의 마디 처음으로 옮겨 악보도 그 자리를 보이고, 악보 커서가 다른 마디로 가면(누르거나 재생) 가사 칸도 그 마디의 줄로 굴러감 */
+    const lyGoScore = r => { try { if (S.playing) return; const bm = /^\s*(\d+)마디/.exec(r.head || ''); let bar = bm ? +bm[1] - 1 : null;
+        if (bar == null) { const t0 = tSec(r.head) != null ? tSec(r.head) : (r.words[0] && tSec(r.words[0].pre)); const f = t0 != null ? lyBarFinder() : null; const b2 = f ? f(t0 * 1000, true) : null; if (b2 != null) bar = b2; }
+        if (bar == null) return; const e = entries().find(q => q.index === bar); if (!e) return; p.__linkBar = bar; if (Math.abs((S.lastTick || 0) - e.start) > 1) seekTick(e.start, false); } catch (er) { /* 무시 */ } };
     const draw = () => {
       box.replaceChildren();
-      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 — 누르면 이 줄 노래부터 재생'; no.style.cursor = 'pointer';
+      let bf = null; try { bf = lyBarFinder(); } catch (e) { bf = null; }
+      const barOfRow = r => { const bm = /^\s*(\d+)마디/.exec(r.head || ''); if (bm) return +bm[1] - 1; const t0 = tSec(r.head) != null ? tSec(r.head) : (r.words[0] && tSec(r.words[0].pre)); const b2 = t0 != null && bf ? bf(t0 * 1000, true) : null; return b2 != null ? b2 : null; };
+      blocks.forEach((b, bi) => { const ln = document.createElement('div'); ln.className = 'ln'; { const b0 = b.length ? barOfRow(b[0]) : null; if (b0 != null) ln.dataset.bar = String(b0); } { const no = document.createElement('span'); no.className = 'ln-no'; no.textContent = String(bi + 1); no.title = bi + 1 + '번 줄 — 누르면 이 줄 노래부터 재생'; no.style.cursor = 'pointer';
           /* 줄 번호를 누르면 그 줄을 부르는 마디 처음부터 재생 (12-13 19:34 수호: 「이 부분(가사 메뉴 안 줄 번호)을 누르면 그 부분에 맞는 노래 실행」) — 가사 창은 그대로 */
           no.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); try { const r0 = b[0], bm = /^\s*(\d+)마디/.exec(r0.head || ''); let bar = bm ? +bm[1] - 1 : null;
             if (bar == null) { const t0 = tSec(r0.head) != null ? tSec(r0.head) : (r0.words[0] && tSec(r0.words[0].pre)); const f = t0 != null ? lyBarFinder() : null; const b2 = f ? f(t0 * 1000, true) : null; if (b2 != null) bar = b2; }
@@ -17552,7 +17561,7 @@ const GPV_BOOST = (() => {
           ln.appendChild(no); }   // 줄 번호 (23:18 수호: 「줄 번호 좀 매겨 줘, 몇 번 줄이라 얘기하는데 찾기가 힘드네」)
         b.forEach((r, ri) => { if (ri) { const sp = document.createElement('span'); sp.className = 'bar'; sp.title = '마디가 바뀌는 곳'; ln.appendChild(sp); }
           r.words.forEach((w, wi) => { const e = document.createElement('input'); e.type = 'text'; e.value = w.text; e.spellcheck = false; e.autocomplete = 'off'; e.dataset.k = bi + '.' + ri + '.' + wi; e.style.width = wid(w.text) + 'ch'; e.setAttribute('aria-label', '가사 낱말');
-            e.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); });
+            e.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); lyGoScore(r); });
             if (act && act.bi === bi && act.ri === ri && act.wi === wi) e.classList.add('act');
             e.addEventListener('input', () => { const v = e.value;
               if (/\s/.test(v.trim())) { const parts = v.trim().split(/\s+/); w.text = parts[0]; r.words.splice(wi + 1, 0, ...parts.slice(1).map(t => ({ pre: '', text: t }))); write(); draw(); focusAt(bi, ri, wi + parts.length - 1, true); return; }   // 띄어 쓰면 칸을 나눔
@@ -17574,7 +17583,7 @@ const GPV_BOOST = (() => {
               tm.value = tFmt(t); tm.classList.remove('none'); write(); try { markBad(); } catch (x) { /* 무시 */ } };
             const tmParse = v => { v = String(v || '').trim().replace(/,/g, '.'); let m = /^(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(v); if (m) return +m[1] * 60 + parseFloat(m[2]); m = /^\d+(?:\.\d+)?$/.exec(v); return m ? parseFloat(v) : null; };
             const tmCur = () => { const t = tmParse(tm.value); return t != null ? t : (shown != null ? shown : 0); };
-            tm.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); try { tm.select(); } catch (x) { /* 무시 */ } });
+            tm.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); lyGoScore(r); try { tm.select(); } catch (x) { /* 무시 */ } });
             tm.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); tm.blur(); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); tmSet(tmCur() + (ev.key === 'ArrowUp' ? 0.05 : -0.05)); } else if (ev.key === 'Escape') { tm.value = shown != null ? tFmt(shown) : ''; tm.blur(); } });
             tm.addEventListener('wheel', ev => { if (document.activeElement !== tm) return; ev.preventDefault(); tmSet(tmCur() + (ev.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
             tm.addEventListener('change', () => { const v = tm.value.trim(); if (!v) { tm.value = shown != null ? tFmt(shown) : ''; return; } tmSet(tmParse(v)); });
@@ -17598,6 +17607,11 @@ const GPV_BOOST = (() => {
     if (p.__playT) clearInterval(p.__playT);
     p.__playT = setInterval(() => { try {
       if (!p.isConnected || p.hidden || box.hidden) { if (p.__playOn) { p.__playOn.classList.remove('lynow'); p.__playOn = null; } return; }
+      /* 악보 커서 마디 → 가사 칸의 그 줄로(마디가 바뀔 때만, 글을 쓰는 중이 아닐 때) */
+      try { const es = entries(), tk = S.lastTick || 0; let cb = null; for (const q of es) { if (tk >= q.start && tk < q.end) { cb = q.index; break; } }
+        if (cb != null && cb !== p.__linkBar) { p.__linkBar = cb; const rows = Array.from(box.querySelectorAll('.ln[data-bar]')); let hitR = null; for (const r2 of rows) { if (+r2.dataset.bar <= cb) hitR = r2; else break; }
+          const ae = document.activeElement, editing = ae && box.contains(ae) && ae.closest('.ln') === hitR;
+          if (hitR && !editing && !S.playing) { const br = box.getBoundingClientRect(), ir = hitR.getBoundingClientRect(); if (ir.top < br.top || ir.bottom > br.bottom) box.scrollTop += ir.top - br.top - box.clientHeight / 3; box.querySelectorAll('.ln.lyhere').forEach(x => x.classList.remove('lyhere')); hitR.classList.add('lyhere'); } } } catch (e) { /* 무시 */ }
       if (!S.playing) { if (p.__playOn) { p.__playOn.classList.remove('lynow'); p.__playOn = null; } return; }
       let tick = S.lastTick || 0; try { if (bkOn()) tick = bkNow(); } catch (e) { /* 무시 */ }
       const ms = lyAudioMsAt(tick); if (ms == null) return; const now = ms / 1000;

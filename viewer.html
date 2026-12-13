@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 00:56">
+  <meta name="sooho-upgrade" content="2026-12-14 01:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17537,6 +17537,16 @@ const GPV_BOOST = (() => {
     } finally { LY_FRESH.on = false; LY_FRESH.measured = false; gaugeJobEnd(false); try { busy(''); } catch (e) { /* 무시 */ } }
     if (text.trim()) setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 4000);
   }
+  /* 새 악보로 처음부터 (12-14 00:53·01:25 수호: 「악보를 바꿨는데 그전 수정사항이 적용되면 어떡하니」「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」)
+     고친 것(수정 기록·고치던 것·복구 기록 gpvne2.*)과 가사(가사 창 글·받아 적은 글·보컬 완성 자막·고친 줄)는 곡 이름 열쇠라 같은 이름으로 새 악보를 열면 그대로 입혀졌다.
+     지우지 않고 swapbak 열쇠로 옮겨 둔 뒤(되살릴 수 있게) 비운다 → 새 악보에 적힌 것만 */
+  function songForget(name, trackCounts) {
+    const at = Date.now(), mv = k => { const v = localStorage.getItem(k); if (v == null) return; try { localStorage.setItem('gpv.swapbak.' + at + '.' + k, v); } catch (e) { /* 공간이 모자라면 옮기지 못해도 지움 */ } localStorage.removeItem(k); };
+    try { Array.from(new Set(trackCounts.concat([1, 2, 3, 4]))).forEach(tn => { const h = neHash(String(name) + '|' + tn); ['gpvne2.', 'gpvne2.draft.', 'gpvne2.hist.'].forEach(p => mv(p + h)); });
+      NE.undo = []; NE.redo = []; NE.hist = []; } catch (e) { console.warn('그전 수정 치우기', e); }
+    try { const dk = 'gpv.lyDraft.' + recHash(songKey(name)); ['', '.stt', '.prev'].forEach(x => mv(dk + x)); lyEditReset(); const lp = document.getElementById('lySyncDlg'); if (lp) { lySongReset(lp); lp.dataset.song = '\u0000'; } } catch (e) { console.warn('그전 가사 치우기', e); }
+    S.lyCarry = null;
+  }
   function lyEditReset() {
     const k = voxUserKey(), at = Date.now();
     try { localStorage.removeItem('gpv.lyFixLines.' + k); localStorage.setItem('gpv.lyFreshAt.' + k, String(at)); } catch (e) { /* 무시 */ }   // 처음부터 — 그전 「오류 수정 완료」 줄도 참고하지 않음 (12-13 23:18 수호)
@@ -19252,8 +19262,8 @@ const GPV_BOOST = (() => {
         const m = document.createElement('div'); m.id = 'reconvMenu'; const r = b.getBoundingClientRect();
         m.style.cssText = 'position:fixed;z-index:64;left:' + Math.max(6, Math.min(r.left, innerWidth - 346)) + 'px;top:' + (r.bottom + 6) + 'px;width:min(340px,calc(100vw - 12px));background:#fff;border:2px solid #1e6fe0;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px;display:flex;flex-direction:column;gap:8px;font:600 14px system-ui,sans-serif;color:#111';
         const mkB = (txt, sub, fn, off) => { const x = document.createElement('button'); x.type = 'button'; x.style.cssText = 'text-align:left;border:1px solid #c5d0de;border-radius:10px;background:' + (off ? '#f0f0f0;color:#888' : '#f4f7fb') + ';padding:9px 10px;font:700 14px system-ui,sans-serif;cursor:pointer'; x.innerHTML = txt + '<br><span style="font-weight:500;font-size:12.5px;color:#4a5a70">' + sub + '</span>'; x.disabled = !!off; x.addEventListener('click', fn); m.appendChild(x); return x; };
-        mkB('📄 원본을 다시 읽어 새로 만들기', src ? '원본(' + src.rec.files.map(f => f.name).join(', ') + ')을 지금의 악보 읽기 방법으로 다시 읽어요. 고쳐서 저장한 숫자·가사는 다시 들어가요.' : '이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', () => { menuClose(); try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
-          try { S.lyCarry = lyCarrySnap(S.score); } catch (e) { S.lyCarry = null; }   // 지금 악보의 가사를 그 자리(마디·박 위치)째 기억 → 새로 변환한 악보에 같은 자리로 (2026-12-10 18:19 수호 \\)
+        mkB('📄 원본을 다시 읽어 새로 만들기', src ? '원본(' + src.rec.files.map(f => f.name).join(', ') + ')을 지금의 악보 읽기 방법으로 다시 읽어요. 그전에 고친 것·가사는 쓰지 않고 원본만 보고 새로 만들어요.' : '이 악보를 만든 원본(PDF·사진)이 이 기기에 없어요.', () => { menuClose(); try { if (S.playing) S.api.pause(); } catch (e) { /* 무시 */ }
+          try { songForget(S.fileName, [S.score.tracks.length]); } catch (e) { S.lyCarry = null; }   // 새로 변환 = 원본만 보고 새로 (12-14 01:25 수호: 「새로 변환하면 새로 만들어야지, 왜 그전 정보를 갖다 써」) — 전에는 지금 가사를 옮겨 붙이고(lyCarry) 고친 숫자·가사도 다시 입혔다
           convertToGp(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })), false); }, !src);
         const fitB = mkB('🧩 원곡 소리에 맞춰 마디 수 바꾸기', AUX.name ? '원곡과 악보를 마디마다 견줘서, 되풀이·빠진 구간을 찾아 보여 준 뒤 바꿀지 물어봐요.' : '먼저 소리를 연결해 주세요.', async () => {
           fitB.disabled = true; const info = document.createElement('div'); info.style.cssText = 'font-weight:500;font-size:13px;white-space:pre-line;max-height:40vh;overflow:auto'; info.textContent = '원곡과 악보를 마디마다 견주는 중…'; m.appendChild(info);
@@ -22826,14 +22836,7 @@ const GPV_BOOST = (() => {
             /* 기기 저장에 기록이 없어도(저장 공간 등) 지금 들고 있는 음원·싱크를 그대로 새 악보에 다시 붙인다 */
             const keep = AUX.name && AUX.bytes ? { name: AUX.name, type: AUX.type, fromVideo: AUX.fromVideo, bytes: AUX.bytes, env: AUX.env, dur: AUX.dur, stemKey: AUX.stemKey || '', sync: JSON.parse(JSON.stringify(AUX.sync || null)) } : null;
             if (keep && keep.sync && ns.masterBars.length !== S.score.masterBars.length) { delete keep.sync.ok; delete keep.sync.okSig; }
-            /* 그전 악보에 고친 것(수정 기록·고치던 것·복구 기록)은 새 악보에 입히지 않는다 (12-14 00:53 수호: 「악보를 바꿨는데 그전 수정사항이 적용되면 어떡하니」) —
-               고친 것은 파일 이름+트랙 수 열쇠(gpvne2.*)라 같은 이름으로 열면 그대로 입혀졌다. 지우지 않고 gpvne2.swapbak.* 으로 옮겨 둠(되살릴 수 있게) */
-            try { const at = Date.now(); [S.score.tracks.length, ns.tracks.length].forEach(tn => { const h = neHash(String(name) + '|' + tn);
-                ['gpvne2.', 'gpvne2.draft.', 'gpvne2.hist.'].forEach(p => { const v = localStorage.getItem(p + h); if (v != null) { try { localStorage.setItem('gpvne2.swapbak.' + at + '.' + p + h, v); } catch (e) { /* 공간이 모자라면 옮기지 못해도 지움 */ } localStorage.removeItem(p + h); } }); });
-              NE.undo = []; NE.redo = []; NE.hist = []; } catch (e) { console.warn('악보 교체: 그전 수정 치우기', e); }
-            /* 가사도 그전 악보 것을 입히지 않음 (12-14 00:54 수호: 「악보 읽으면 악보만 보고 악보 변환해」) — 가사 창 글·받아 적은 글·보컬 완성 자막·고친 줄은 치우고(글은 gpv.swapbak.* 에 보관), 새 악보에 적힌 가사만 */
-            try { const at2 = Date.now(), dk = lyDraftKey(); ['', '.stt', '.prev'].forEach(x => { const v = localStorage.getItem(dk + x); if (v != null) { try { localStorage.setItem('gpv.swapbak.' + at2 + '.' + dk + x, v); } catch (e) { /* 무시 */ } localStorage.removeItem(dk + x); } });
-              lyEditReset(); const lp = document.getElementById('lySyncDlg'); if (lp) { lySongReset(lp); lp.dataset.song = '\u0000'; } } catch (e) { console.warn('악보 교체: 그전 가사 치우기', e); }
+            songForget(name, [S.score.tracks.length, ns.tracks.length]);   // 그전 악보에 고친 것·가사는 새 악보에 입히지 않음 (12-14 00:53)
             const old = S.score; openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
             let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 60) setTimeout(back, 500); return; }
               setTimeout(() => { try { if (keep && !AUX.name && S.fileName === name && !AUX.busy) { Object.assign(AUX, { name: keep.name, type: keep.type, fromVideo: keep.fromVideo, bytes: keep.bytes, env: keep.env, dur: keep.dur, stemKey: keep.stemKey, sync: keep.sync });

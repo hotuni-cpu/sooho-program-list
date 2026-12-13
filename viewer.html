@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 23:39">
+  <meta name="sooho-upgrade" content="2026-12-13 23:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2725,6 +2725,9 @@ const GPV_BOOST = (() => {
     if (J) { el = (now - J.t0) / 1000; if (f >= 0.03 && el >= 3) proj = el * (1 - f) / f; }
     else if (t) { const df = f - t.f0; el = (now - t.t0) / 1000; if (df >= 0.03 && el >= 3) proj = el * (1 - f) / df; }
     const prior = J && J.est ? (J.est - el > 1 ? J.est - el : Math.max(1, el * 0.1)) : null;   // 전에 걸린 시간 − 지난 시간(진행 숫자가 멈춰 있어도 시간대로 줄어듦). 기록보다 오래 걸리면 지난 시간의 1/10 만큼 남았다고 봄 (12-13 23:37)
+    /* 기록이 없는 첫 번인데 진행 숫자가 5초 넘게 그대로면 지어낸 숫자(「남은 약 7초」가 20초 넘게)를 보이지 않고 「처음이라 기록 없음 · 지난 N초」 — 이번에 걸린 시간을 기록해 다음부터 맞춤 (12-13 23:40 수호: 「20초도 넘게 지났거든」) */
+    if (!GAUGE.fc) GAUGE.fc = {}; { const c = GAUGE.fc[key]; if (!c || f > c.f + 1e-6 || (J && c.t0 !== J.t0)) GAUGE.fc[key] = { f, at: now, t0: J && J.t0 }; }
+    if (!(J && J.est) && now - GAUGE.fc[key].at > 5000) { const e0 = J ? J.t0 : t ? t.t0 : now; return '처음이라 기록 없음 · 지난 ' + gaugeFmt((now - e0) / 1000); }   // 「…중」 글은 noprog.js 가 지우므로 지난 시간만
     let est = proj != null && prior != null ? prior * (1 - f) + proj * f : proj != null ? proj : prior; if (est == null) return '';
     if (!GAUGE.sm) GAUGE.sm = {}; const sm = GAUGE.sm[key];
     let v; if (!sm) v = est; else { const dt = (now - sm.at) / 1000, down = sm.v - dt; v = est <= down ? est : Math.min(est, sm.v + dt * 0.5); }   /* 어림이 지금 보이는 값보다 길면 줄이지 않고 1초에 0.5초씩 늘림 (12-13 23:24 수호: 「1초를 몇 번이나 기다려야 해」 — 전에는 어림이 더 길어도 1초에 0.5초씩 줄어 「남은 약 1초」에 멈춰 있었다) */
@@ -2772,7 +2775,7 @@ const GPV_BOOST = (() => {
      게이지가 처음 켜질 때 일 이름(busy 는 그 안내 글, 숫자는 뺌)으로 기록을 찾고, 끝날 때 거의 다(90% 넘게) 했으면 걸린 시간을 기록. 악기 나누기·자동완성처럼 곡 길이에 따라 다른 일은 곡 길이 1초당 */
   function gaugeSet(key, f) { try { if (!(GAUGE.kj && GAUGE.kj[key]) && !(key === 'busy' && GAUGE.job)) gaugeKeyJobStart(key, key === 'busy' ? 'busy:' + String(BUSY.stem || '').slice(0, 40) : key, key !== 'busy'); } catch (e) { /* 무시 */ }
     if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
-  window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k) };
+  window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k), dbg: () => ({ jobs: [...GAUGE.jobs], fc: GAUGE.fc, kj: GAUGE.kj }) };
   function gaugeEnd(key) { try { const lf = GAUGE.jobs.get(key); gaugeKeyJobEnd(key, lf != null && lf >= 0.9); } catch (e) { /* 무시 */ } try { GAUGE.t && GAUGE.t.delete(key); if (GAUGE.sm) delete GAUGE.sm[key]; } catch (e) { /* 무시 */ } if (GAUGE.jobs.delete(key)) gaugeDraw(); }
   /* 게이지 = 일 전체에 걸리는 시간 기준 (2026-12-12 22:19 수호: 「자동 가사 맞추기 등 모든 게이지를 전체 걸리는 시간 기준으로 바꿔 줘」)
      여러 단계로 된 일(받아 적기 → 글자 시각 재기 → 검토, 모델 받기 → 악기 나누기 …)은 단계마다 0% 부터 다시 차던 것을, 단계마다 걸리는 시간 몫(w)을 정해 한 게이지로 이어 그린다.

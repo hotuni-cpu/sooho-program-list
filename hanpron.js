@@ -22,6 +22,7 @@
   function look(w) { if (!DICT) return null; var i = DICT.indexOf('\n' + w + ' '); if (i < 0) return null; var j = DICT.indexOf('\n', i + 1); return DICT.slice(i + w.length + 2, j < 0 ? undefined : j).trim().split(' '); }
   // 약하게 읽는 낱말 · 붙어서 줄어드는 말
   var WEAK = { the: 'DH AH0', to: 'T AH0', and: 'AE0 N', a: 'AH0', of: 'AH0 V', an: 'AH0 N', for: 'F ER0', your: 'Y UH1 R', "you're": 'Y UH1 R', 'gonna': 'G AA1 N AH0', 'wanna': 'W AA1 N AH0', 'gotta': 'G AA1 T AH0', 'oh': 'OW1' };
+  var BREAK = { oh: 1, ooh: 1, ah: 1, aah: 1, oo: 1, whoa: 1, woah: 1, yeah: 1, hey: 1 };
   var OVR = { lead: 'L IY1 D', live: 'L IH1 V', tear: 'T IH1 R', wind: 'W IH1 N D' };   // 사전 첫 소리가 노래에서 드문 것
   var PAIR = { 'want to': 'W AA1 N AH0', 'going to': 'G AA1 N AH0', 'got to': 'G AA1 T AH0', 'let me': 'L EH1 M IY0', 'give me': 'G IH1 M IY0', 'kind of': 'K AY1 N AH0' };
   // 글자로 어림(사전에 없는 낱말)
@@ -56,6 +57,7 @@
       else if (OVR[x.w]) ph = OVR[x.w].split(' ');
       else ph = (WEAK[x.w] && W.length > 1 ? WEAK[x.w].split(' ') : null) || look(x.w) || look(x.w.replace(/'/g, '')) || (x.w.slice(-2) === "in" && look(x.w + 'g') ? look(x.w + 'g').map(function (q) { return q === 'NG' ? 'N' : q; }) : null) || guess(x.w);
       if (x.w === 'the' && i + 1 < W.length && /^[aeiou]/.test(W[i + 1].w)) ph = ['DH', 'IY0'];
+      if (BREAK[x.w] && P.length) P.push({ br: true });   // oh 등 감탄사는 앞 낱말과 이어 읽지 않음 (20:40 수호: 「oh 는 오로 따로, 마우쓰 오 · 드레스 오~」)
       var oo = /o/.test(x.w) && !/a/.test(x.w);
       (ph || []).forEach(function (q) { P.push({ p: q, wi: i, o: oo }); });
       if (pair) { i++; res[i] = { h: '', glue: true, keep: true }; }

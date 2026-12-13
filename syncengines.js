@@ -185,11 +185,24 @@
       const q0 = Math.max(0, Math.min(15, Math.floor((nt.t - bs[i]) / L * 16 + 1e-6))), q1 = Math.max(q0 + 1, Math.min(16, Math.ceil((nt.t + nt.d - bs[i]) / L * 16 - 1e-6))), pc = ((nt.p % 12) + 12) % 12;
       for (let q = q0; q < q1; q++) S[(i * 16 + q) * 12 + pc] = 1; has[i] = 1; }
     const sim = (i, j) => { if (!has[i]) return null; let v = 0, c = 0; for (let q = 0; q < 16; q++) { let m = 0, d = 0; const so = (i * 16 + q) * 12, ao = (j * 16 + q) * 12; for (let k = 0; k < 12; k++) if (S[so + k]) { m++; d += A[ao + k]; } if (m) { v += d / Math.sqrt(m); c++; } } return c ? v / c : null; };
-    const gapA = 0.12, gapS = 0.25, REST = 0.30, Wd = NA + 1, D = new Float32Array((n + 1) * Wd).fill(-1e9), B = new Uint8Array((n + 1) * Wd);
-    for (let j = 0; j <= NA; j++) D[j] = 0;
-    for (let i = 1; i <= n; i++) for (let j = 1; j <= NA; j++) { let sm = sim(i - 1, j - 1); if (sm == null) sm = REST; const a = D[(i - 1) * Wd + j - 1] + sm, b = D[i * Wd + j - 1] - gapA, c = D[(i - 1) * Wd + j] - gapS; if (a >= b && a >= c) { D[i * Wd + j] = a; B[i * Wd + j] = 0; } else if (b >= c) { D[i * Wd + j] = b; B[i * Wd + j] = 1; } else { D[i * Wd + j] = c; B[i * Wd + j] = 2; } }
-    let j = 0, best = -1e9; for (let q = 1; q <= NA; q++) if (D[n * Wd + q] > best) { best = D[n * Wd + q]; j = q; }
-    const map = new Int32Array(n).fill(-1); let i = n; while (i > 0 && j > 0) { const k = B[i * Wd + j]; if (k === 0) { map[i - 1] = j - 1; i--; j--; } else if (k === 1) j--; else i--; }
+    /* 짝짓기 DP — 음원 마디 건너뛰기는 「시작 0.5 + 마디마다 0.03」(한 번에 길게 건너뛰는 것은 싸고, 여기저기 조금씩 건너뛰는 것은 비싸게), 악보 마디 건너뛰기 0.4 */
+    const OPEN = 0.5, EXT = 0.03, gapS = 0.4, REST = 0.30, Wd = NA + 1, NEG = -1e9;
+    const Mx = new Float32Array((n + 1) * Wd).fill(NEG), Gx = new Float32Array((n + 1) * Wd).fill(NEG), bM = new Uint8Array((n + 1) * Wd), bG = new Uint8Array((n + 1) * Wd);
+    for (let j = 0; j <= NA; j++) { Mx[j] = 0; Gx[j] = 0; }
+    for (let i = 1; i <= n; i++) for (let j = 1; j <= NA; j++) { let sm = sim(i - 1, j - 1); if (sm == null) sm = REST; const o = i * Wd + j, p = (i - 1) * Wd + j - 1;
+      const c0 = Mx[p] + sm, c1 = Gx[p] + sm, c2 = Mx[(i - 1) * Wd + j] - gapS; if (c0 >= c1 && c0 >= c2) { Mx[o] = c0; bM[o] = 0; } else if (c1 >= c2) { Mx[o] = c1; bM[o] = 1; } else { Mx[o] = c2; bM[o] = 2; }
+      const g0 = Mx[i * Wd + j - 1] - OPEN, g1 = Gx[i * Wd + j - 1] - EXT; if (g0 >= g1) { Gx[o] = g0; bG[o] = 0; } else { Gx[o] = g1; bG[o] = 1; } }
+    let j = 0, best = NEG; for (let q = 1; q <= NA; q++) if (Mx[n * Wd + q] > best) { best = Mx[n * Wd + q]; j = q; }
+    const map = new Int32Array(n).fill(-1); { let i = n, st = 0; while (i > 0 && j > 0) { const o = i * Wd + j; if (st === 0) { const k = bM[o]; if (k === 2) { i--; continue; } map[i - 1] = j - 1; i--; j--; st = k === 1 ? 1 : 0; } else { const k = bG[o]; j--; st = k === 1 ? 1 : 0; } } }
+    /* 약한 구간 붙이기: 같은 밀림으로 이어진 구간이 짧거나(6마디 미만) 닮음이 낮으면(0.5 미만) 믿지 않고 바로 앞 구간의 밀림을 이어 쓴다 — 악보는 이어서 연주된다고 본다
+       (「흔들리는 시간 속에」: 원본 PDF 의 마디 번호가 49 다음 74 — 24마디가 악보에 없음. 그 둘레의 3마디짜리 조각들이 엉뚱한 자리에 붙었다) */
+    { const runs = []; for (let q = 0; q < n; q++) { if (map[q] < 0) continue; const off = map[q] - q, r = runs[runs.length - 1]; if (r && r.off === off) r.b = q; else runs.push({ a: q, b: q, off }); }
+      runs.forEach(r => { let v = 0, c = 0; for (let q = r.a; q <= r.b; q++) { const sm = sim(q, q + r.off); if (sm != null) { v += sm; c++; } } r.sim = c ? v / c : 0; r.c = c; r.weak = (r.b - r.a + 1) < 6 || (c > 0 && r.sim < 0.5); });
+      for (let k = 1; k < runs.length; k++) { const r = runs[k]; if (!r.weak) continue; let pv = k - 1; while (pv >= 0 && runs[pv].weak && runs[pv].moved == null) pv--; if (pv < 0) continue; const off = runs[pv].moved != null ? runs[pv].moved : runs[pv].off;
+        let nx = k + 1; while (nx < runs.length && runs[nx].weak) nx++; const lim = nx < runs.length ? runs[nx].a + runs[nx].off : NA;   // 다음 믿을 구간이 시작하는 음원 마디
+        if (r.b + off < lim && r.b + off < NA) { r.moved = off; for (let q = r.a; q <= r.b; q++) map[q] = q + off; } }
+      /* 구간 사이의 짝 없는 악보 마디도 앞 구간을 이어서 */
+      for (let q = 1; q < n; q++) if (map[q] < 0 && map[q - 1] >= 0) { let z = q; while (z < n && map[z] < 0) z++; const nxt = z < n ? map[z] : NA; if (map[q - 1] + 1 < nxt) map[q] = map[q - 1] + 1; } }
     const meanOf = f => { let v = 0, c = 0; for (let q = 0; q < n; q++) { const jj = f(q); if (jj < 0 || jj >= NA) continue; const sm = sim(q, jj); if (sm != null) { v += sm; c++; } } return c ? v / c : 0; };
     const nearBar = t => { let lo = 0, hi = NA - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (AB[m] <= t + (AB[m + 1] - AB[m]) * 0.5) lo = m; else hi = m - 1; } return lo; };
     const simNew = meanOf(q => map[q]), simCur = curPts ? meanOf(q => nearBar(curPts[q])) : 0;

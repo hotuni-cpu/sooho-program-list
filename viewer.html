@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 18:50">
+  <meta name="sooho-upgrade" content="2026-12-13 18:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -10273,6 +10273,7 @@ const GPV_BOOST = (() => {
         speed: S.speed, tempo: (() => { try { return tempoMode(); } catch (e) { return ''; } })(), evs: this.evs.slice(-15), gaps: 0, gapMax: 0, lts: 0, ltMax: 0 };
       this.last = performance.now();
       const loop = () => { if (!this.ses) return; const t = performance.now(), d = t - this.last; this.last = t;
+        try { if (VOX.on && !document.hidden) { this.ses.vxCar = VOX.carMode || ''; if (d > 50) this.ses.vxSkip = (this.ses.vxSkip || 0) + 1; this.ses.vxFrames = (this.ses.vxFrames || 0) + 1; } } catch (e) { /* 무시 */ }   // ⑥ 자막 커서 끊김 기록(0.05초 넘게 건너뛴 화면 수)
         if (d > 150 && !document.hidden) { this.ses.gaps++; this.ses.gapMax = Math.max(this.ses.gapMax, Math.round(d)); this.mark('화면 멈춤', { ms: Math.round(d), tick: Math.round(S.lastTick || 0) }); }
         this.raf = requestAnimationFrame(loop); };
       this.raf = requestAnimationFrame(loop);
@@ -12242,24 +12243,65 @@ const GPV_BOOST = (() => {
     s.ws.forEach((x, k) => { let w = x.w; const glue = x.d != null ? !x.sp : k > 0 && ((/^[가-힣]$/.test(w) && /[가-힣]$/.test(prev)) || /-$/.test(prev)); if (k > 0 && !glue) el.appendChild(document.createTextNode(' '));   // Claude 가 다시 띄어 쓴 낱말이면 그 띄어쓰기로
       const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = (k === 0 ? voxCap : String)(x.d != null ? x.d : w.replace(/-$/, '')); el.appendChild(sp); prev = w; });
   }
+  /* ── 자막 커서 부드럽게 (2026-12-13 18:55 수호: 「아직 자막커서가 끊기는 경향이 있어」 → 아이디어 1~6 모두 「//」) ──
+     ① 커서 움직임은 브라우저(합성 단계 애니메이션, Web Animations)에 맡긴다 — 한 화면 줄(행)마다 「지금부터 그 행 끝까지」 길을 한 번 주면
+        자바스크립트가 바빠도(음원 늘이기·악보 그리기) 커서는 끊기지 않고 간다. 0.04초마다 시계와 견줘 어긋나면 그 자리로 살짝 맞춤(다시 만들지 않음).
+     ② 낱말 사이도 이어서 흐름 — 낱말 끝에서 서 있다가 다음 낱말로 툭 뛰지 않고, 쉬는 동안 빈칸을 천천히 건넘. 다음 낱말 시작 시각에 그 첫머리에 닿음(노래보다 앞서지 않음)
+     ③ 빠르기 고르게 — 낱말 시작·끝 자리는 지키면서 그 사이를 매끄러운 곡선(단조 3차)으로 이어 빠르기가 급하게 바뀌지 않음
+     ⑤ 소수점 자리로 움직임(반올림 안 함) · ⑥ 끊김 기록은 JANK(vxSkip: 0.05초 넘게 화면을 건너뛴 횟수, vxCar: 쓴 방식) */
+  const VXC = { anim: null, key: '', run: -1, t0: 0, rate: 0, path: null, pkey: '', loop: 0 };
+  const vxWaapi = (() => { try { return typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function'; } catch (e) { return false; } })();
+  function voxCarPath(s, M) {
+    const pts = [], n = s.ws.length;
+    for (let k = 0; k < n; k++) { const m = M[k]; if (!m) continue; const w = s.ws[k], nx = k + 1 < n ? s.ws[k + 1].tick : s.t1;
+      let we = Math.min(nx, Math.max(w.tick + 1, w.end || nx)); const sp = Math.min(60, Math.max(1, (nx - w.tick) * 0.15));   // 빈칸을 건너는 짧은 틈은 늘 남김
+      if (k + 1 < n && we > nx - sp) we = Math.max(w.tick + 1, nx - sp);
+      pts.push({ t: w.tick, x: m[0], y: m[1], h: m[3] }, { t: we, x: m[0] + m[2], y: m[1], h: m[3] }); }
+    for (let i = 1; i < pts.length; i++) { if (pts[i].t <= pts[i - 1].t) pts[i].t = pts[i - 1].t + 0.5; }
+    const runs = []; let cur = null;
+    pts.forEach(q => { if (!cur || Math.abs(q.y - cur.y) > 2 || q.x < cur.P[cur.P.length - 1].x - 1) { cur = { y: q.y, h: q.h, P: [] }; runs.push(cur); } cur.P.push(q); });
+    runs.forEach(r => { const P = r.P, N = P.length, d = [], m = new Array(N).fill(0);
+      for (let i = 0; i < N - 1; i++) d.push((P[i + 1].x - P[i].x) / (P[i + 1].t - P[i].t));
+      if (N > 1) { m[0] = d[0]; m[N - 1] = d[N - 2]; for (let i = 1; i < N - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+        for (let i = 0; i < N - 1; i++) { if (!d[i]) { m[i] = 0; m[i + 1] = 0; continue; } const al = m[i] / d[i], be = m[i + 1] / d[i], hh = al * al + be * be; if (hh > 9) { const ta = 3 / Math.sqrt(hh); m[i] = ta * al * d[i]; m[i + 1] = ta * be * d[i]; } } }
+      r.m = m; r.t0 = P[0].t; r.t1 = P[N - 1].t; });
+    return runs;
+  }
+  function voxCarX(r, t) { const P = r.P, N = P.length; if (t <= P[0].t) return P[0].x; if (t >= P[N - 1].t) return P[N - 1].x;
+    let lo = 0, hi = N - 1; while (hi - lo > 1) { const mi = (lo + hi) >> 1; if (P[mi].t <= t) lo = mi; else hi = mi; }
+    const h = P[hi].t - P[lo].t, u = (t - P[lo].t) / h, u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * P[lo].x + (u3 - 2 * u2 + u) * h * r.m[lo] + (-2 * u3 + 3 * u2) * P[hi].x + (u3 - u2) * h * r.m[hi]; }
+  function voxCarRun(runs, t) { let i = 0; for (let k = 0; k < runs.length; k++) if (runs[k].t0 <= t) i = k; return i; }   // 행 사이(앞 행 끝 ~ 다음 행 시작)는 앞 행 끝에 서 있음
+  function voxCarStop() { if (VXC.anim) { try { VXC.anim.cancel(); } catch (e) { /* 무시 */ } VXC.anim = null; } VXC.key = ''; VXC.run = -1; }
   function voxCaret() {
     const full = VOX.mode === 'full', box = full ? VOX.fs : VOX.pane; if (!box) return;
     if (!box.__car) box.__car = box.querySelector('.vx-car'); const car = box.__car; if (!car) return;   // 커서는 줄 안으로 옮겨 다니므로 처음 찾은 것을 기억(줄 글이 바뀌면 줄 밖으로 빠질 수 있음)
     const other = (full ? VOX.pane : VOX.fs); if (other && other.__car) other.__car.hidden = true;
-    let tick = S.lastTick || 0; try { if (bkOn()) tick = bkNow(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }   // 악보 빨간 커서와 같은 시계(뒤로 떨리지 않는 것)
+    const live = (() => { try { return bkOn(); } catch (e) { return false; } })();
+    let tick = S.lastTick || 0; try { if (live) tick = bkNow(); else { const d = btDelayMs(); if (d && S.playing && BK.rate > 0) tick = Math.max(0, tick - BK.rate * d); } } catch (e) { /* 무시 */ }   // 악보 빨간 커서와 같은 시계(뒤로 떨리지 않는 것)
     const s = VOX.sents[VOX.y], line = VOX.carLine && VOX.carLine.isConnected && VOX.carLine.classList.contains('now') && box.contains(VOX.carLine) ? VOX.carLine : box.querySelector('.vx-s.now');
-    if (!s || !s.ws || !line || tick < s.t0 || tick >= s.t1) { car.hidden = true; return; }
-    let k = 0; for (let i = 0; i < s.ws.length; i++) if (s.ws[i].tick <= tick) k = i;
-    /* 낱말 자리는 줄이 바뀔 때·크기가 바뀔 때만 한 번 재고(줄 안 자리), 커서는 그 줄 안에 넣어 매 화면 옮기기만 한다 — 전에는 매 화면마다 화면 전체 자리를 다시 재게 해서(getBoundingClientRect)
-       뒤의 악보까지 다시 배치하느라 휴대폰에서 버벅였다 (20:42 수호: 「더 찾아봐, 심각해」) */
-    if (VOX.carLine !== line || car.parentNode !== line || VOX.carStamp !== VOX.layStamp) { VOX.carLine = line; VOX.carStamp = VOX.layStamp; if (car.parentNode !== line) line.appendChild(car);
+    if (!s || !s.ws || !line || tick < s.t0 || tick >= s.t1) { voxCarStop(); car.hidden = true; return; }
+    /* 낱말 자리는 줄이 바뀔 때·크기가 바뀔 때만 한 번 재고(줄 안 자리), 커서는 그 줄 안에 넣어 옮기기만 한다 (20:42 수호: 「더 찾아봐, 심각해」) */
+    if (VOX.carLine !== line || car.parentNode !== line || VOX.carStamp !== VOX.layStamp) { voxCarStop(); VOX.carLine = line; VOX.carStamp = VOX.layStamp; if (car.parentNode !== line) line.appendChild(car);
       VOX.carM = Array.from(line.querySelectorAll('.vx-w')).map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]); }
-    const m = VOX.carM && VOX.carM[k]; if (!m) { car.hidden = true; return; }
-    /* 낱말 안에서는 그 음이 울리는 동안(붙임줄까지)만 나아가고, 다음 낱말까지 쉬는 동안은 낱말 끝에 서 있음 (20:20 수호: 「가사랑 음이랑 싱크가 안 맞아, 커서가 부드럽게 흐르면서도 가사랑 잘 맞게」)
-       — 전에는 다음 낱말 시작까지 고르게 나아가서, 음이 짧고 쉼이 길면 커서가 노래보다 늦게 갔다 */
-    const w0 = s.ws[k], nx = k + 1 < s.ws.length ? s.ws[k + 1].tick : s.t1, we = Math.min(nx, Math.max(w0.tick + 1, w0.end || nx)), fr = Math.max(0, Math.min(1, (tick - w0.tick) / Math.max(1, we - w0.tick)));
-    const x = m[0] + fr * m[2], h = Math.round(m[3]) + 'px', tf = 'translate(' + Math.round(x - 2) + 'px,' + Math.round(m[1]) + 'px)';
-    if (car.style.height !== h) car.style.height = h; if (car.style.transform !== tf) car.style.transform = tf; if (car.hidden) car.hidden = false;
+    const pkey = VOX.carStamp + '|' + VOX.y + '|' + s.t0; if (VXC.pkey !== pkey || !VXC.path) { VXC.pkey = pkey; VXC.path = VOX.carM && VOX.carM.length ? voxCarPath(s, VOX.carM) : null; voxCarStop(); }
+    const runs = VXC.path; if (!runs || !runs.length) { voxCarStop(); car.hidden = true; return; }
+    const ri = voxCarRun(runs, tick), r = runs[ri], h = Math.round(r.h) + 'px', tf = x => 'translate(' + (x - 2).toFixed(1) + 'px,' + r.y + 'px)';
+    if (car.style.height !== h) car.style.height = h; if (car.hidden) car.hidden = false;
+    const rate = BK.rate;
+    if (vxWaapi && live && S.playing && rate > 0 && tick < r.t1) {
+      const key = pkey + '|' + ri;
+      if (VXC.anim && VXC.key === key && Math.abs(rate - VXC.rate) <= VXC.rate * 0.02) {   // 같은 길: 시계와 견줘 어긋난 만큼만 맞춤
+        const want = (tick - VXC.t0) / VXC.rate; let ct = 0; try { ct = +VXC.anim.currentTime || 0; } catch (e) { ct = 0; }
+        if (want < -5 || Math.abs(ct - want) > 35) { try { VXC.anim.currentTime = Math.max(0, want); } catch (e) { voxCarStop(); } }
+        if (VXC.anim) return; }
+      voxCarStop();
+      const span = r.t1 - tick, dur = span / rate; if (dur > 20) {
+        const nK = Math.max(2, Math.min(160, Math.ceil(dur / 40))), kf = [];
+        for (let i = 0; i <= nK; i++) { const t = tick + span * i / nK; kf.push({ transform: tf(voxCarX(r, t)), offset: i / nK }); }
+        try { VXC.anim = car.animate(kf, { duration: dur, easing: 'linear', fill: 'forwards' }); VXC.key = key; VXC.run = ri; VXC.t0 = tick; VXC.rate = rate; car.style.transform = kf[kf.length - 1].transform; VOX.carMode = 'waapi'; return; } catch (e) { VXC.anim = null; } }
+    } else if (VXC.anim) voxCarStop();
+    const t2 = tf(voxCarX(r, tick)); if (car.style.transform !== t2) car.style.transform = t2; if (S.playing) VOX.carMode = 'raf';
   }
   /* 곡 제목 (2026-12-12 수호: 「제목이 나오게 해」) — 악보 칸 화면은 맨 위에 붙어 있고, 가로 전체 화면은 왼쪽 위에 작게 */
   function voxTitle() {
@@ -12281,7 +12323,8 @@ const GPV_BOOST = (() => {
       /* 줄 바꾸기(굴리기)도 노란불과 같은 때 (21:36 수호: 「노란불이 들어오는 시점과 줄을 바꾸는 시점이 같아야 해」) — 노란불을 기다리는 동안은 앞 줄 자리에 머묾 */
       const sy = r.wait && r.y > 0 ? r.y - 1 : r.y;
       fl.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.hide && !r.wait); d.classList.toggle('pv', i === sy && sy !== r.y && !r.hide); d.classList.toggle('nx', i === sy + 1 && !r.hide && (r.nx || sy !== r.y));
-        if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? voxCap(L[i].text) : ''; d.__sp = 0; } });
+        const keep = i === r.y || i === r.y + 1;   // ④ 다음 줄도 낱말 칸을 미리 만들어 둠 — 줄이 바뀌는 순간 할 일을 줄임
+        if (keep && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (!keep && d.__sp) { d.textContent = L[i] ? voxCap(L[i].text) : ''; d.__sp = 0; } });
       voxFit();
       const nowEl = fl.querySelector('.vx-s[data-i="' + Math.max(0, sy) + '"]');
       if (nowEl && !VOX.browse) { const nx = nowEl.nextElementSibling, hh = nowEl.offsetHeight + (nx && nx.classList.contains('vx-s') ? nx.offsetHeight + parseFloat(getComputedStyle(nowEl).marginBottom || 0) : 0);
@@ -12289,7 +12332,7 @@ const GPV_BOOST = (() => {
       return; }
     const p = VOX.pane, list = p.querySelector('.vx-list'), cdEl = p.querySelector('.vx-cd');
     let fresh = false; if (VOX.paneN !== L.length || force) { fresh = true; VOX.paneN = L.length; list.replaceChildren(); L.forEach((s, i) => { if (i > 0 && s.cnt) { const g = document.createElement('div'); g.className = 'vx-gap'; list.appendChild(g); }   /* 가사 없이 6박 넘게 쉬면 한 줄 비움 (20:20 수호) */ const d = document.createElement('div'); d.className = 'vx-s'; d.dataset.i = String(i); d.textContent = voxCap(s.text); list.appendChild(d); }); VOX.fitAt = 0; if (!L.length) { const d = document.createElement('div'); d.className = 'vx-s vx-none'; d.textContent = '이 악보에는 가사가 없어요'; list.appendChild(d); } }
-    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.wait); d.classList.toggle('past', i < r.y); if (i === r.y && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (i !== r.y && d.__sp) { d.textContent = L[i] ? voxCap(L[i].text) : ''; d.__sp = 0; } });
+    list.querySelectorAll('.vx-s').forEach(d => { const i = +d.dataset.i; d.classList.toggle('now', i === r.y && !r.wait); d.classList.toggle('past', i < r.y); const keep = i === r.y || i === r.y + 1; if (keep && !d.__sp) { voxFill(d, L[i]); d.__sp = 1; } else if (!keep && d.__sp) { d.textContent = L[i] ? voxCap(L[i].text) : ''; d.__sp = 0; } });
     /* 한 문장은 한 줄 — 칸보다 긴 줄만 글자를 줄여 맞춤(가장 작게 원래의 55%) (2026-12-12 수호: 「글자 크기를 꼭 줄여야 한 문장에 들어갈 때는 글자 크기를 조금 줄여도 돼」) */
     p.style.setProperty('--vs', String(voxScale()));   // 줄이지 않고, 칸보다 긴 줄은 낱말 단위로 아랫줄
     const nowEl = list.querySelector('.vx-s[data-i="' + Math.max(0, r.wait && r.y > 0 ? r.y - 1 : r.y) + '"]'); cdEl.hidden = true;   // 줄 바꾸기도 노란불과 같은 때
@@ -12317,7 +12360,7 @@ const GPV_BOOST = (() => {
     if (!S.playing && performance.now() - (VOX.tidyT || 0) > 3000) { VOX.tidyT = performance.now(); try { myInstTidy(); } catch (e) { /* 무시 */ } }
     if (!S.playing && VOX.sents.length && performance.now() - (VOX.lyaT || 0) > 5000) { VOX.lyaT = performance.now(); setTimeout(() => { lyAutoSync().catch(() => {}); }, 0); }
     if (S.playing && LYA.busy && !LYA.stop) { LYA.stop = 1; LYA.tried = ''; try { if (window.WhisperEngine) WhisperEngine.cancel(); } catch (e) { /* 무시 */ } try { if (window.AlignEngine) AlignEngine.cancel(); } catch (e) { /* 무시 */ } }   // 재생을 시작하면 무거운 가사 싱크 재기는 멈추고 다음에 다시(재생이 버벅이지 않게)
-    if (S.playing && !VOX.crf) { const fr = () => { VOX.crf = 0; if (!S.playing || !VOX.on) return; try { voxCaret(); } catch (e) { /* 무시 */ } VOX.crf = requestAnimationFrame(fr); }; VOX.crf = requestAnimationFrame(fr); }   // 빨간 커서는 매 화면마다 (부드럽게)
+    if (S.playing && !VOX.crf && !(vxWaapi && VOX.carMode === 'waapi')) { const fr = () => { VOX.crf = 0; if (!S.playing || !VOX.on || (vxWaapi && VOX.carMode === 'waapi')) return; try { voxCaret(); } catch (e) { /* 무시 */ } VOX.crf = requestAnimationFrame(fr); }; VOX.crf = requestAnimationFrame(fr); }   // 빨간 커서: 브라우저 애니메이션이 안 되면 매 화면마다 (부드럽게)
     VOX.raf = setTimeout(voxTick, S.playing ? 40 : 300);
   }
   document.addEventListener('visibilitychange', () => { if (VOX.on) voxWake(true); });

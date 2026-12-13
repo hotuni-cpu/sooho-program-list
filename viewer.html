@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 19:09">
+  <meta name="sooho-upgrade" content="2026-12-13 19:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17141,6 +17141,27 @@ const GPV_BOOST = (() => {
   }
   /* 🔁 가사 싱크만 다시 맞추기 = 가사 칸에서 고친 가사도 반영 (2026-12-12 21:29 수호: 「가사 싱크만 다시 맞추기를 눌러도 가사가 반영돼야 돼, 지금은 오류 수정을 눌러야 반영돼」)
      가사 창 글 칸(없으면 이 기기에 둔 글)에 가사가 있으면 그 글로 — 오류 수정 완료와 같이 자막에도 바로 쓰고(보컬 완성본) 음표에 다시 붙임. 글이 없으면 전처럼 악보 가사로 */
+  /* 「싱크만 다시 맞추기」는 그전 것을 참고하지 않고 완전히 새로 (12-13 19:11 수호: 「dressOh, 이거 실수로 붙인 건데 왜 계속 붙어 있어 — 그전 건 참고하지 말고 했으면 저렇게 되지는 않잖아, 완전히 새로 해」)
+     낱말은 이 곡을 처음 맞추기 전 악보에 있던 가사(gpv.lyOrig.)에서 다시 가져온다 — 칸에서 실수로 합치거나 지운 것이 따라오지 않게.
+     지금 글은 줄(자막 한 줄) 나눔만 빌려 쓴다(낱말끼리 맞대어 어느 줄인지만). 원래 가사가 없거나 지금 글과 절반도 안 맞으면(다른 가사) 지금 글 그대로.
+     바뀌기 전 글은 「↶ 되돌리기」·「↩ 전 가사」로 되돌릴 수 있음 */
+  function lyFreshWords(bare) {
+    let o = ''; try { o = localStorage.getItem('gpv.lyOrig.' + voxUserKey()) || ''; } catch (e) { o = ''; }
+    const OW = String(o).replace(/\r/g, '').split('\n').map(l => l.replace(/^\s*\d{1,4}\s*마디\s*/, '')).join(' ').split(/\s+/).filter(Boolean);
+    if (OW.length < 3) return bare;
+    const lines = String(bare || '').replace(/\r/g, '').split('\n'), CW = []; lines.forEach((l, li) => l.split(/\s+/).filter(Boolean).forEach(w => CW.push({ w, li })));
+    if (!CW.length) return OW.join(' ');
+    const nz = t => String(t || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '');
+    const lev = (a, b) => { let pv = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(pv[j] + 1, c[j - 1] + 1, pv[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); pv = c; } return pv[b.length]; };
+    const sim = (a, b) => { a = nz(a); b = nz(b); if (!a || !b) return 0; if (a === b) return 1; if (a.length > 1 && b.length > 1 && (a.startsWith(b) || b.startsWith(a))) return 0.6; const L = Math.max(a.length, b.length); if (L <= 2) return 0; const v = 1 - lev(a, b) / L; return v >= 0.6 ? v : 0; };
+    const nO = OW.length, nC = CW.length, F = new Float32Array((nO + 1) * (nC + 1)), at = (i, j) => i * (nC + 1) + j;
+    for (let i = 1; i <= nO; i++) for (let j = 1; j <= nC; j++) { const sv = sim(OW[i - 1], CW[j - 1].w); let v = Math.max(F[at(i - 1, j)], F[at(i, j - 1)]); if (sv > 0) v = Math.max(v, F[at(i - 1, j - 1)] + sv); F[at(i, j)] = v; }
+    const li = new Array(nO).fill(null); let hit = 0; { let i = nO, j = nC; while (i > 0 && j > 0) { const sv = sim(OW[i - 1], CW[j - 1].w); if (sv > 0 && Math.abs(F[at(i, j)] - (F[at(i - 1, j - 1)] + sv)) < 1e-4) { li[i - 1] = CW[j - 1].li; hit++; i--; j--; } else if (F[at(i - 1, j)] >= F[at(i, j - 1)]) i--; else j--; } }
+    if (hit < Math.min(nO, nC) * 0.5) return bare;   // 지금 글과 너무 다르면(다른 가사) 손대지 않음
+    for (let i = 0; i < nO; i++) if (li[i] == null) { let k = i - 1; while (k >= 0 && li[k] == null) k--; if (k >= 0) li[i] = li[k]; else { k = i + 1; while (k < nO && li[k] == null) k++; li[i] = k < nO ? li[k] : 0; } }
+    const out = lines.map(() => []); OW.forEach((w, i) => out[li[i]].push(w));
+    return lines.map((l, k) => l.trim() ? out[k].join(' ') : '').filter((l, k) => l || !lines[k].trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   async function lyResync() {
     let text = ''; try { const ta = document.getElementById('lySyncText'); text = ta && ta.value.trim() ? ta.value : (localStorage.getItem(lyDraftKey()) || ''); } catch (e) { text = ''; }
     if (!String(text).trim() && AUX.bytes) { try { text = lyScoreText() || ''; } catch (e) { text = ''; } }   // 글이 없으면 악보 가사 글자로 — 그래도 시각은 새로 재서 붙인다(차례로 흩뿌리지 않음)
@@ -17148,13 +17169,13 @@ const GPV_BOOST = (() => {
        그 시각이 악보에서 나온 것(가사 칸 보기)이면 아무것도 바뀌지 않았다. 이제는 가사 글자 그대로 보컬 소리에서 낱말 시각을 다시 재고(받아적기와 같은 엔진, 글자는 안 바꿈) 그 시각으로 붙인다 */
     /* 그전 싱크는 참고하지 않음 (12-13 02:16 수호): 예전 시각·마디 표시를 지운 가사 글자만으로 새로 잰다 */
     const bare = String(text).replace(/\r/g, '').split('\n').map(l => l.replace(/^\s*\d{1,4}\s*마디\s*/, '').replace(/^\s*\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]\s*/, '').replace(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/g, ' ').replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-    const orig = text;
+    const orig = text, bareF = lyFreshWords(bare);   // 낱말은 악보에 처음 있던 가사로 새로 (줄 나눔만 지금 글을 따름)
     const dlg = document.getElementById('lySyncDlg'), dta = dlg && dlg.querySelector('#lySyncText');
     /* ⚠ 시각을 못 재면 아무것도 바꾸지 않는다 (12-13 18:44 수호 화면: 「싱크만 다시 맞추기를 누르면 가사가 이렇게 돼 버려」 — Kiss | me | … | out | of 처럼 음표마다 한 낱말씩 흩어짐).
        원인: 시각 다시 재기(받아적기·글자 시각)가 도중에 실패하면 오류를 콘솔에만 남기고, 시각을 지운 가사 글자만으로 붙이기를 계속했다 → 시각 없는 가사는 「음표마다 차례로」 붙어 가사가 박살.
        이제: 시각을 지우는 것은 창이 열려 있어 새로 잴 수 있을 때만, 새로 잰 시각이 안 나오면(실패·취소·짝이 적음) 그전 가사·자리 그대로 두고 멈춘다 */
     let fresh = false;
-    if (bare && AUX.bytes && dlg && dta) { try { if (/\[\d{1,2}:\d{2}/.test(text)) lyHistPush(text, '싱크 다시 맞추기 전(시각 있는 가사)'); } catch (e) { /* 무시 */ } text = bare; fresh = true; }   // 지우기 전 시각 있는 가사를 「↩ 전 가사」에 남김
+    if (bare && AUX.bytes && dlg && dta) { try { if (/\[\d{1,2}:\d{2}/.test(text)) lyHistPush(text, '싱크 다시 맞추기 전(시각 있는 가사)'); } catch (e) { /* 무시 */ } text = bareF; fresh = true; }   // 지우기 전 시각 있는 가사를 「↩ 전 가사」에 남김
     const keepOld = why => { text = orig; if (dta) dta.value = orig; try { lyDraftSave(); } catch (e2) { /* 무시 */ } if (why) toast('가사 시각을 다시 재지 못해서(' + why + ') 그전 가사 그대로 뒀어요.', 6000); };
     LY_FRESH.on = true; const sayG = t => { try { busy('🔁 ' + String(t || '싱크 다시 맞추기')); } catch (e) { /* 무시 */ } }; sayG('싱크 다시 맞추기'); try {   // 누르자마자 게이지(위 메뉴 맨 아래 줄)
     if (fresh) { const p = dlg, ta = dta; let ok = false, why = '';

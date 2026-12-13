@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 20:07">
+  <meta name="sooho-upgrade" content="2026-12-13 20:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -659,8 +659,9 @@ html.vox-on #stage { visibility: hidden; }   /* 보컬 자막이 덮고 있는 �
 #voxFull .vx-sz button:active { background: #555; }
 #voxFull .vx-sz, #voxSzP { display: grid; grid-template-columns: auto auto; }   /* 한/영 단추는 −·+ 위에 (12-13 19:58 수호: 「−+ 윗쪽에」) */
 #voxFull .vx-sz button.vx-hanb, #voxSzP button.vx-hanb { grid-column: 1 / 3; width: auto; height: 44px; border-radius: 22px; font: 800 18px/1 system-ui, sans-serif; }
-.vx-s .vx-han { display: block; color: #7fd3ff; font-size: .5em; font-weight: 700; line-height: 1.25; margin-top: .1em; white-space: normal; }   /* 둘 다: 노란 줄 밑에 밝은 파란색으로 작게 (20:01 수호) */
-.vx-s:not(.now) .vx-han { display: none; }
+.vx-s .vx-wb { display: inline-flex; flex-direction: column; align-items: center; vertical-align: top; }
+.vx-s .vx-hw { color: #7fd3ff; font-size: .45em; font-weight: 700; line-height: 1.15; white-space: nowrap; }   /* 둘 다: 노란 줄 낱말마다 바로 밑에 밝은 파란색으로 작게 (20:01·20:09 수호) */
+.vx-s:not(.now) .vx-hw { display: none; }
 #voxFull .vx-title { position: absolute; top: 2.5vh; left: 4vw; right: 4vw; color: #9a9a9a; font: 700 4.2vh/1.2 "Noto Sans KR", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 #voxPane .vx-car, #voxFull .vx-car { position: absolute; left: 0; top: 0; width: 4px; border-radius: 2px; background: #ff2a2a; box-shadow: 0 0 8px rgba(255, 42, 42, .8); pointer-events: none; z-index: 3; will-change: transform; }
 #voxPane .vx-car[hidden], #voxFull .vx-car[hidden] { display: none; }
@@ -12278,7 +12279,7 @@ const GPV_BOOST = (() => {
   function voxHanBtns() { const t = ['EN', '한', 'EN+한'][voxHanMode()] || 'EN'; document.querySelectorAll('.vx-hanb').forEach(b => { if (b.textContent !== t) b.textContent = t; b.title = '가사: ' + ['영어', '한글 발음', '둘 다'][voxHanMode()] + ' (누르면 바뀜)'; }); }
   function voxHanReady() {
     if (window.HanPron && HanPron.ready()) return true;
-    if (!VOX.hanLoad) { VOX.hanLoad = (window.HanPron ? Promise.resolve() : loadJs('hanpron.js?v=1')).then(() => HanPron.load()).then(ok => { if (ok) { VOX.last = ''; VOX.layStamp = (VOX.layStamp || 0) + 1; try { voxDraw(true); } catch (e) { /* 무시 */ } } else VOX.hanLoad = null; }).catch(() => { VOX.hanLoad = null; }); }
+    if (!VOX.hanLoad) { VOX.hanLoad = (window.HanPron ? Promise.resolve() : loadJs('hanpron.js?v=2')).then(() => HanPron.load()).then(ok => { if (ok) { VOX.last = ''; VOX.layStamp = (VOX.layStamp || 0) + 1; try { voxDraw(true); } catch (e) { /* 무시 */ } } else VOX.hanLoad = null; }).catch(() => { VOX.hanLoad = null; }); }
     return false;
   }
   function voxHanWords(s) {   // 낱말마다 [{h, glue}] — 영어가 없는 줄은 null
@@ -12296,8 +12297,9 @@ const GPV_BOOST = (() => {
     if (hm === 1 && hw) { s.ws.forEach((x, k) => { if (k > 0 && !hw[k].glue) el.appendChild(document.createTextNode(' ')); const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = hw[k].h; el.appendChild(sp); }); return; }
     let prev = '';
     s.ws.forEach((x, k) => { let w = x.w; const glue = x.d != null ? !x.sp : k > 0 && ((/^[가-힣]$/.test(w) && /[가-힣]$/.test(prev)) || /-$/.test(prev)); if (k > 0 && !glue) el.appendChild(document.createTextNode(' '));   // Claude 가 다시 띄어 쓴 낱말이면 그 띄어쓰기로
-      const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = (k === 0 ? voxCap : String)(x.d != null ? x.d : w.replace(/-$/, '')); el.appendChild(sp); prev = w; });
-    if (hm === 2 && hw) { const d = document.createElement('span'); d.className = 'vx-han'; d.textContent = voxHanLine(s) || ''; el.appendChild(d); }
+      const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = (k === 0 ? voxCap : String)(x.d != null ? x.d : w.replace(/-$/, ''));
+      if (hm === 2 && hw) { const wb = document.createElement('span'); wb.className = 'vx-wb'; const hs = document.createElement('span'); hs.className = 'vx-hw'; hs.textContent = hw[k] ? hw[k].h : ''; wb.appendChild(sp); wb.appendChild(hs); el.appendChild(wb); }   // 둘 다: 낱말마다 바로 아래에 한글 (20:09 수호: 「위 영어 바로 아래에 딱 맞게, 단어마다」)
+      else el.appendChild(sp); prev = w; });
   }
   /* ── 자막 커서 부드럽게 (2026-12-13 18:55 수호: 「아직 자막커서가 끊기는 경향이 있어」 → 아이디어 1~6 모두 「//」) ──
      ① 커서 움직임은 브라우저(합성 단계 애니메이션, Web Animations)에 맡긴다 — 한 화면 줄(행)마다 「지금부터 그 행 끝까지」 길을 한 번 주면

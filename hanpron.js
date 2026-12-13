@@ -11,8 +11,12 @@
   var DICT = null, loading = null, MEMO = new Map();
   function load() {
     if (DICT) return Promise.resolve(true);
-    if (!loading) loading = fetch(BASE + 'cmudict.txt').then(function (r) { if (!r.ok) throw new Error('사전 ' + r.status); return r.text(); })
-      .then(function (t) { DICT = '\n' + t; return true; }).catch(function (e) { loading = null; console.warn('발음 사전', e); return false; });
+    /* 사전은 페이지와 같은 곳에서(다른 공용 파일처럼 'cmudict.txt') — 스크립트 주소로 찾으면 Claude 창 안에서 엉뚱한 곳을 받아 모든 낱말을 글자로 어림했다(20:09 수호 화면: 이아우위어싸…).
+       받은 글이 정말 사전인지(the·you 가 있는지) 보고, 아니면 스크립트 주소로 한 번 더 */
+    var ok = function (t) { return t && t.indexOf('\nthe ') >= 0 && t.indexOf('\nyou ') >= 0; };
+    var get = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error('사전 ' + r.status); return r.text(); }).then(function (t) { t = '\n' + String(t).replace(/\r/g, ''); if (!ok(t)) throw new Error('사전 내용이 아님'); return t; }); };
+    if (!loading) loading = get('cmudict.txt').catch(function () { return BASE ? get(BASE + 'cmudict.txt') : Promise.reject(new Error('사전 없음')); })
+      .then(function (t) { DICT = t; MEMO.clear(); return true; }).catch(function (e) { loading = null; console.warn('발음 사전', e); return false; });
     return loading;
   }
   function look(w) { if (!DICT) return null; var i = DICT.indexOf('\n' + w + ' '); if (i < 0) return null; var j = DICT.indexOf('\n', i + 1); return DICT.slice(i + w.length + 2, j < 0 ? undefined : j).trim().split(' '); }

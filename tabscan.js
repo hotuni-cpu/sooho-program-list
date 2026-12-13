@@ -711,6 +711,7 @@
     let k = 0; return Array.from(s).map(ch => /\s/.test(ch) ? ch : out[k++]).join('');
   }
   /** 악보 그림의 가사 칸(model.texts kind 'lyric')을 한국어로 읽어 value 에 넣는다. 실패해도 조용히 넘어감 */
+  const lyricJunk = s => /www|https?:|\.(com|net|org|kr|co)\b|\bcom\b|@|©|copyright|all rights|musicsheet|coverskills/i.test(String(s || ''));
   function readLyrics(canvas, m, onStatus) {
     const lys = (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && !t.value);
     if (!lys.length) return Promise.resolve(0);
@@ -721,6 +722,8 @@
       lys.forEach((t, i) => {
         p = p.then(() => { if (onStatus) onStatus(i + 1, lys.length); return w.recognize(crop(canvas, t.box)); }).then(r => {
           const v = String(r.data.text || '').replace(/[^가-힣A-Za-z' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+          /* 사이트 주소·저작권 같은 글(악보 사이 「www.mymusicsheet.com/coverskills」 워터마크)은 가사가 아님 — 빼고 다시 묻지도 않음 (12-14 02:00 수호: 「이런 것은 좀 빼 줘」) */
+          if (lyricJunk(String(r.data.text || '')) || lyricJunk(v)) { t.deleted = true; t.junk = true; return; }
           if (v && (+r.data.confidence || 0) >= 30) {
             /* 배운 가사 반영(2026-12-01): 사용자가 고쳐 준 적 있는 글이면 그 정답으로(lyricRecall), 아니면 배운 글자 바꿈표로 바로잡음(lyricFix) */
             let fixed = v; try { const L = root.ScoreLearn; t.raw = v; const mo = lyricMO(canvas, t.box, v); if (mo !== v) m.lyricMO = (m.lyricMO || 0) + 1; fixed = mo; if (L) { const mem = L.lyricRecall && L.lyricRecall(v); fixed = mem || (L.lyricFix ? L.lyricFix(mo) : mo) || mo; if (fixed !== mo) m.lyricLearned = (m.lyricLearned || 0) + 1; } } catch (e) { fixed = v; }

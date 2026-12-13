@@ -446,7 +446,7 @@
           const st = (m.staves || []).find(s => d.y >= s.top - 1 && d.y <= s.bot + 1);
           digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label, fp: fps[mi], x: d.x / src.width, y: d.y / src.height });
         });
-        (m.texts || []).forEach(t => { if (t.kind === 'lyric' && !t.section && !t.value && t.box) { const st = (m.staves || [])[0]; lyrics.push({ t, src, box: t.box, g: st ? st.gap : 12 }); } });
+        (m.texts || []).forEach(t => { if (t.kind === 'lyric' && !t.section && !t.value && !t.deleted && t.box) { const st = (m.staves || [])[0]; lyrics.push({ t, src, box: t.box, g: st ? st.gap : 12 }); } });
       });
       const max = opt.maxDigits || 36;
       const dq = digits.slice(0, max), lq = lyrics.slice(0, 20), res = { digits: dq.length, lyrics: lq.length, fixed: 0, taught: 0, lyricRead: 0, memory: fixedByMemory, mode: '' };
@@ -483,7 +483,7 @@
       }).catch(e => record('ai-error', { what: 'digits', code: e && e.code, message: String(e && e.message || e) }));
       if (lq.length) p = p.then(() => { if (opt.onStatus) opt.onStatus(`${names()}에게 가사 ${lq.length}줄을 묻는 중…`); return askLyrics(lq, opt); }).then(R => {
         S.asked += lq.length;
-        R.answers.forEach(a => { const it = lq[(+a.n || 0) - 1]; if (it && a.text && a.sure) { it.t.value = String(a.text).trim(); it.t.ai = true; res.lyricRead++; } });
+        R.answers.forEach(a => { const it = lq[(+a.n || 0) - 1]; if (it && a.text && a.sure && !/www|https?:|\.(com|net|org|kr|co)\b|\bcom\b|@|©|copyright|all rights|musicsheet|coverskills/i.test(String(a.text))) { it.t.value = String(a.text).trim();   /* 사이트 주소·저작권 글은 가사로 넣지 않음 (12-14 02:00) */ it.t.ai = true; res.lyricRead++; } });
         return record('ai-lyrics', { title: opt.title || '', ai: R.who, n: lq.length, read: res.lyricRead, answers: R.answers });
       }).catch(e => record('ai-error', { what: 'lyrics', code: e && e.code, message: String(e && e.message || e) }));
       return p.then(() => { models.forEach(m => { if (m) m.aiDone = true; }); notify(); return res; });

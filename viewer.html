@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 02:03">
+  <meta name="sooho-upgrade" content="2026-12-14 02:05">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13975,6 +13975,7 @@ const GPV_BOOST = (() => {
       auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
       busy(null); await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
       auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
+      try { LAST.delKey('audfresh:' + songKey(S.fileName)); } catch (e) { /* 무시 */ }   // 새로 맞췄으면 「음원만 기억」은 지움
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
       toastOff((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + auxSyncNote(AUX.sync) + (recAuto ? ' · 처음 맞춤이 확실하지 않아 더 확실한 「' + recAuto + '」 싱크로 맞췄어요. 들어 보고 틀리면 「다른 싱크 추천」을 눌러 주세요.' : AUX.sync.conf < 1.6 && !AUX.sync.grid ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       setTimeout(() => { auxPanel(true); stemLook(true); }, 600);
@@ -14572,6 +14573,12 @@ const GPV_BOOST = (() => {
       if (!(got && got.blob && got.sync)) { try { got = await LAST.getKey(auxKeyOld(fileName, score)); } catch (e) { got = null; } }
       // 이 기기에 없으면 서버에 올라간 소리를 받아 이 기기에도 저장해 둔다 (PC 에서 연결한 소리를 폰에서 바로 듣기)
       let rec = got && got.blob && got.sync ? got : null;
+      /* 다시 만들기(새로 변환·악보 교체) 뒤: 음원만 기억해 둔 것이 있으면 그 음원으로 처음부터 새로 맞춘다 — 서버·다른 기기의 그전 싱크를 가져오지 않음.
+         (12-14 02:03 수호: 「자동완성을 눌렀는데 파일을 여네」 — 다시 만들기 중 그전 연결 기록을 먼저 지워서, 새 악보가 열리기 전에 화면이 새로 고쳐지면 음원이 풀릴 수 있었다) */
+      if (!rec) { let pend = null; try { pend = await LAST.getKey('audfresh:' + songKey(fileName)); } catch (e) { pend = null; }
+        if (pend && pend.blob && Date.now() - (pend.at || 0) < 7 * 864e5) { const wait2 = async () => { for (let k = 0; k < 120 && (!S.score || S.fileName !== fileName || AUX.busy); k++) await new Promise(r => setTimeout(r, 500));
+            if (AUX.restoreSeq !== seq || S.fileName !== fileName || AUX.name) return; AUX.freshSync = true; try { await auxAttach(new File([pend.blob], pend.name, { type: pend.type || pend.blob.type || 'audio/mpeg' })); } finally { AUX.freshSync = false; } };
+          wait2().catch(e => console.warn('다시 만들기: 음원 새로 맞추기', e)); return; } }
       if (!rec) { try { rec = await songCloudGet(fileName); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
       if (!rec) { try { rec = await soundFetch(aKey); if (rec) LAST.putKey(aKey, Object.assign({ stemKey: '', at: Date.now() }, rec)); } catch (e) { rec = null; } }
       auxLog({ ev: 'restore', local: !!(got && got.blob && got.sync), found: !!(rec && rec.blob && rec.sync), mb: rec && rec.blob ? Math.round(rec.blob.size / 104857.6) / 10 : 0, audio: (rec && rec.name) || '' });
@@ -17549,6 +17556,7 @@ const GPV_BOOST = (() => {
   async function audioFreshPrep(name, scores) {
     if (!AUX.name || !AUX.bytes) return null;
     const keep = { name: AUX.name, type: AUX.type || 'audio/mpeg', bytes: AUX.bytes, stem: AUX.stem && AUX.stem.key };
+    try { await LAST.putKey('audfresh:' + songKey(name), { name: keep.name, type: keep.type, blob: new Blob([keep.bytes], { type: keep.type }), at: Date.now() }); } catch (e) { /* 무시 */ }   // 화면이 새로 고쳐져도 이 음원으로 새로 맞추게
     try { const k = recKey(), v = localStorage.getItem('gpv.syncOk.' + k); if (v != null) { try { localStorage.setItem('gpv.swapbak.' + Date.now() + '.gpv.syncOk.' + k, v); } catch (e) { /* 무시 */ } localStorage.removeItem('gpv.syncOk.' + k); }
       if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('syncOk/' + k, { sync: null, at: Date.now(), why: 'fresh' }); } catch (e) { /* 무시 */ }
     for (const sc of scores) { if (!sc) continue; for (const key of [auxKey(name, sc), auxKeyOld(name, sc)]) { try { await LAST.delKey(key); } catch (e) { /* 무시 */ } } }
@@ -17558,8 +17566,10 @@ const GPV_BOOST = (() => {
   function audioFreshAfter(name, old, keep, share) {
     let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 120) setTimeout(back, 500); return; }
       setTimeout(async () => { try { if (S.fileName !== name) return;
-          if (keep) { AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; for (let k = 0; k < 60 && AUX.busy; k++) await new Promise(r => setTimeout(r, 500)); AUX.freshSync = true;
+          if (keep) { AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; for (let k = 0; k < 60 && AUX.busy; k++) await new Promise(r => setTimeout(r, 500)); if (AUX.name === keep.name && AUX.sync) { if (share) shAutoSoon(); return; }   // 되살리기(audfresh)가 이미 새로 맞췄으면 다시 안 함
+            AUX.freshSync = true;
             try { await auxAttach(new File([keep.bytes], keep.name, { type: keep.type })); } finally { AUX.freshSync = false; } }
+          else if (!AUX.name) { /* 이 화면에 음원을 못 들고 있으면 auxRestore 가 audfresh 기록으로 맞춤 */ }
           if (share) shAutoSoon(); } catch (e) { console.warn('다시 만들기: 음원 새로 맞추기', e); } }, 1200); };
     setTimeout(back, 500);
   }

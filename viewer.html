@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 02:17">
+  <meta name="sooho-upgrade" content="2026-12-14 02:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16774,6 +16774,8 @@ const GPV_BOOST = (() => {
   }
   async function lySyncApply(text) {
     if (!S.score || !S.score.backingTrack) { toast('먼저 소리를 연결해 주세요.'); return; }
+    /* 재생 중이면 마디 고치기(neEdit)가 「연주를 멈춘 뒤에」 하고 모두 거절해 가사가 한 글자도 안 붙는다 → 멈춘 뒤에 붙인다 (12-14 02:25 수호: 「자동완성을 했는데 가사가 안 나와」) */
+    if (S.playing) { try { AIHelp && AIHelp.record && AIHelp.record('ly-apply', { title: recTitle(), wait: 'playing' }); } catch (e) { /* 무시 */ } await new Promise(res => afterPlay(res, 300)); if (!S.score) return; }
     try { const ok = 'gpv.lyOrig.' + voxUserKey(); if (!localStorage.getItem(ok)) { const t0 = lyScoreBarsText(); if (t0 && t0.trim()) localStorage.setItem(ok, t0.slice(0, 30000)); } } catch (e) { /* 무시 */ }   // 처음 붙이기 전 악보 가사를 기억 — 틀린 가사 검사 때 「악보에 적힌 가사」로 참고
     if (!String(text || '').trim()) text = lyScoreText();   // 비워 두면 악보에 있는 가사를 다시 맞춘다
     /* 글 칸의 낱말 시각 <분:초> 읽기: 그 표시 뒤의 낱말은 그 시각에 부른다(표시 앞의 낱말은 줄 머리 시각). 읽은 뒤 표시는 글에서 뺀다 */
@@ -16915,6 +16917,7 @@ const GPV_BOOST = (() => {
     LYFIT.at = Date.now(); LYFIT.font = 0;   // 다시 그린 뒤 겹치면 좁은 글꼴 → 가사 크기를 저절로 맞춤
     try { neMode(true); neHistOpen(); } catch (e) { /* 무시 */ }   // 바뀐 마디를 파랗게 — 그 마디로 들어가 거꾸로 되돌릴 수 있다
     lySigSave();
+    try { AIHelp && AIHelp.record && AIHelp.record('ly-apply', { title: recTitle(), words: put.size, bars: nb, want: bars.size, playing: !!S.playing }); } catch (e) { /* 무시 */ }   // 가사가 몇 마디에 붙었는지 기록(안 나올 때 원인 찾기)
     toastOff((L.cut ? '노래가 아닌 줄 ' + L.cut + '개는 뺐어요 · ' : '') + '가사 ' + put.size + '글자를 ' + nb + '마디 음표에 붙였어요' + (alN ? ' · 🎯 ' + alN + '줄은 보컬 소리에서 글자마다 잰 시각대로' : wUsed ? ' · ' + wUsed + '줄은 받아 적을 때 잰 낱말 시각대로 놓았어요' : '') + (wUsed ? '' : V ? ' · 보컬 소리로 노래하는 음표를 찾았어요' : ' · 보컬 소리가 없어 모든 음표에 차례로 (「악기별로 나누기」를 하면 더 정확해요)') + '. 「순서대로 복구」로 되돌릴 수 있어요.', 6000);
   }
   /* 이 악보의 가사가 영어인가 (영어 글자가 한글의 두 배보다 많으면) */

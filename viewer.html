@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 18:46">
+  <meta name="sooho-upgrade" content="2026-12-13 18:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16938,8 +16938,8 @@ const GPV_BOOST = (() => {
         } catch (e) { console.warn('틀린 가사 검사', e); toast('검사하지 못했어요: ' + ((e && e.message) || e), 4000); }
         finally { busy(''); b.disabled = false; } });
       /* 「✏️ 악보에서 고치기」 단추는 뺌 (12-12 23:45 수호: 「없애면 안돼?」) — 악보에서 가사 고치기는 위 「수정」 단추로 */
-      p.querySelector('.raw').addEventListener('click', () => { p.dataset.raw = p.dataset.raw === '1' ? '' : '1'; lyChips(p); });
-      p.querySelector('#lySyncText').addEventListener('input', () => { if (p.dataset.raw !== '1') return; });
+      p.querySelector('.raw').addEventListener('click', () => { const bx = p.querySelector('#lyChips'); p.dataset.raw = bx && !bx.hidden ? '1' : '0'; lyChips(p); });
+      p.querySelector('#lySyncText').addEventListener('input', () => { const rb = p.querySelector('.raw'), t2 = p.querySelector('#lySyncText'); if (rb && t2) { rb.hidden = !t2.value.trim(); if (!rb.hidden) rb.textContent = '칸으로 보기'; } });
       try { const lg = localStorage.getItem('gpv.sttLang'); if (lg) p.querySelector('#lySttLang').value = lg; } catch (e) { /* 무시 */ }
       p.querySelector('#lySttLang').addEventListener('change', () => { p.dataset.langPicked = '1'; });
       p.querySelector('#lySttLang').addEventListener('change', e => { try { localStorage.setItem('gpv.sttLang', e.target.value); } catch (x) { /* 무시 */ } });
@@ -17245,6 +17245,7 @@ const GPV_BOOST = (() => {
        보컬 자막과 같은 줄 나누기·띄어쓰기(엔진·Claude·배운 것)로 한 줄 = 자막 한 줄, 낱말마다 그 음의 소리 시각 — 받아적기 결과와 같은 모양이라 그대로 고치고 「맞추기」할 수 있다 */
     if (!timed && ta && !ta.value.trim()) { const t = lyScoreChipsText(); if (t) { ta.value = t; lyDraftSave(); } }
     if (ta && /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value)) { p.dataset.raw = ''; try { lyChips(p); } catch (e) { /* 무시 */ } }
+    else if (ta && ta.value.trim()) { p.dataset.raw = '0'; try { lyChips(p); } catch (e) { /* 무시 */ } }   // 시각 없는 글도 칸으로
     else toast('이 악보에는 가사가 없어요. 이 창의 「🎧 보컬음원으로 받아적기」를 먼저 눌러 주세요.', 4500);
   }
   function lyScoreChipsText() {
@@ -17276,9 +17277,12 @@ const GPV_BOOST = (() => {
   function lyChips(p) {
     const ta = p.querySelector('#lySyncText'), box = p.querySelector('#lyChips'), rawBtn = p.querySelector('.raw'); if (!ta || !box) return;
     const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
-    if (rawBtn) { rawBtn.hidden = !timed; rawBtn.textContent = p.dataset.raw === '1' ? '칸으로 보기' : '글로 보기'; }
-    if (!timed || p.dataset.raw === '1') { box.hidden = true; ta.hidden = false; const eb = p.querySelector('#lyEdBar'); if (eb) eb.hidden = true; return; }
-    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .ln-no{min-width:2.2em;text-align:right;font:700 13px system-ui,sans-serif;color:#9a8f6a;margin-right:2px;user-select:none}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}'; document.head.appendChild(st); }
+    /* 「칸으로 보기」 단추는 글이 있으면 늘 보인다 (12-13 18:48 수호: 「가사 칸으로 보기 버튼이 사라졌어 다시 만들어 줘」 — 시각이 없는 글이 되면 단추가 숨어서 칸으로 돌아갈 길이 없었다).
+       시각이 없는 글도 「칸으로 보기」를 누르면 칸으로(dataset.raw '0' = 칸으로 보기를 고름) */
+    const chipsOn = p.dataset.raw === '1' ? false : (timed || p.dataset.raw === '0') && !!ta.value.trim();
+    if (rawBtn) { rawBtn.hidden = !ta.value.trim(); rawBtn.textContent = chipsOn ? '글로 보기' : '칸으로 보기'; }
+    if (!chipsOn) { box.hidden = true; ta.hidden = false; const eb = p.querySelector('#lyEdBar'); if (eb) eb.hidden = true; return; }
+    if (!document.getElementById('lyChipsCss')) { const st = document.createElement('style'); st.id = 'lyChipsCss'; st.textContent = '#lyChips{max-height:58vh;overflow:auto;border:2px solid #e0a800;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;background:#fffdf5}#lyChips .ln{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0;border-bottom:1px dashed #e6dfc8}#lyChips .ln:last-child{border-bottom:0}#lyChips .ln-no{min-width:2.2em;text-align:right;font:700 13px system-ui,sans-serif;color:#9a8f6a;margin-right:2px;user-select:none}#lyChips input.act{outline:3px solid #f2b705;outline-offset:1px}#lyChips .bar{width:2px;height:22px;background:#c9c2a8;margin:0 3px;border-radius:1px}#lyChips input{font:inherit;font-size:17px;padding:5px 7px;border:1.5px solid #b9c4d6;border-radius:8px;background:#fff;min-width:28px;text-align:center}#lyChips input:focus{outline:3px solid #8ecae6;border-color:#1e6fe0}#lyChips .cw{display:inline-flex;flex-direction:column;align-items:center;gap:2px}#lyChips input.tm{font:600 11px ui-monospace,Consolas,monospace;padding:1px 2px;border:1px solid transparent;border-radius:5px;background:transparent;color:#6b7c93;width:8.4ch;min-width:0;box-sizing:border-box;text-align:center}#lyChips input.tm:focus{border-color:#1e6fe0;background:#fff;outline:2px solid #8ecae6;color:#123}#lyChips input.tm.none{color:#c4c4c4}#lyChips .bar{height:44px}'; document.head.appendChild(st); }
     /* 글 → 줄 묶음(blocks) → 줄(rows: 머리 + 낱말들) */
     const blocks = []; let cur = null;
     ta.value.split('\n').forEach(line => {
@@ -17352,11 +17356,27 @@ const GPV_BOOST = (() => {
               if (/\s/.test(v.trim())) { const parts = v.trim().split(/\s+/); w.text = parts[0]; r.words.splice(wi + 1, 0, ...parts.slice(1).map(t => ({ pre: '', text: t }))); write(); draw(); focusAt(bi, ri, wi + parts.length - 1, true); return; }   // 띄어 쓰면 칸을 나눔
               w.text = v.trim(); e.style.width = wid(v) + 'ch'; write(); });
             e.addEventListener('keydown', ev => {
-              if (ev.key === 'Enter') { ev.preventDefault(); const all = Array.from(box.querySelectorAll('input')), i = all.indexOf(e); if (all[i + 1]) all[i + 1].focus(); }
+              if (ev.key === 'Enter') { ev.preventDefault(); const all = Array.from(box.querySelectorAll('input[data-k]')), i = all.indexOf(e); if (all[i + 1]) all[i + 1].focus(); }
               else if (ev.key === 'Backspace' && !e.value) ev.preventDefault();   // 빈 칸에서 백스페이스: 낱말 칸을 지우거나 앞 칸으로 넘어가지 않는다 (2026-12-09 수호: 「백스페이스로 지우는 거 하지 말라고」 — 지우기는 − 단추로만)
             });
             /* 글자를 다 지운 칸도 저절로 없애지 않는다 — 낱말 칸 지우기는 − 단추로만 (2026-12-09 수호) */
-            ln.appendChild(e); }); });
+            /* 칸 밑에 낱말마다 부르는 시각 (12-13 18:48 수호: 「칸 밑에 시간 하나하나 다 넣어 줘, 조절도 할 수 있게 해 줘」)
+               누르면 고칠 수 있음: 「0:12.30」 또는 초로 「12.3」 · ↑↓ 키·마우스 휠 = 0.05초씩 · Enter·칸을 벗어나면 적용. 줄 첫 칸의 시각을 바꾸면 그 줄의 마디도 그 시각에 맞춰 다시 찾음.
+               시각이 따로 없는 칸(앞 칸 시각을 따라감)은 흐리게 — 숫자를 넣으면 그 칸만의 시각이 생김 */
+            const own = wi === 0 && !w.pre ? tSec(r.head) : tSec(w.pre), shown = own != null ? own : wordT(bi, ri, wi);
+            const tm = document.createElement('input'); tm.type = 'text'; tm.className = 'tm' + (own == null ? ' none' : ''); tm.spellcheck = false; tm.autocomplete = 'off'; tm.dataset.tk = bi + '.' + ri + '.' + wi;
+            tm.value = shown != null ? tFmt(shown) : ''; tm.placeholder = '-:--'; tm.title = '이 낱말을 부르는 시각 — 눌러서 고치기 (↑↓ 0.05초)'; tm.setAttribute('aria-label', '낱말 시각');
+            const tmSet = t => { if (t == null || !isFinite(t) || t < 0) { tm.value = shown != null ? tFmt(shown) : ''; return; } t = Math.round(t * 100) / 100;
+              if (wi === 0 && !w.pre) { const bm = /^\s*(\d+)마디/.exec(r.head || ''); let bar = bm ? +bm[1] : null; try { const f = lyBarFinder(); const b2 = f ? f(t * 1000, true) : null; if (b2 != null && bm) bar = b2 + 1; } catch (x) { /* 무시 */ } r.head = (bar != null ? bar + '마디 ' : '') + '[' + tFmt(t) + '] '; }
+              else w.pre = '<' + tFmt(t) + '>';
+              tm.value = tFmt(t); tm.classList.remove('none'); write(); };
+            const tmParse = v => { v = String(v || '').trim().replace(/,/g, '.'); let m = /^(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/.exec(v); if (m) return +m[1] * 60 + parseFloat(m[2]); m = /^\d+(?:\.\d+)?$/.exec(v); return m ? parseFloat(v) : null; };
+            const tmCur = () => { const t = tmParse(tm.value); return t != null ? t : (shown != null ? shown : 0); };
+            tm.addEventListener('focus', () => { act = { bi, ri, wi }; box.querySelectorAll('input.act').forEach(x => x.classList.remove('act')); e.classList.add('act'); try { tm.select(); } catch (x) { /* 무시 */ } });
+            tm.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); tm.blur(); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); tmSet(tmCur() + (ev.key === 'ArrowUp' ? 0.05 : -0.05)); } else if (ev.key === 'Escape') { tm.value = shown != null ? tFmt(shown) : ''; tm.blur(); } });
+            tm.addEventListener('wheel', ev => { if (document.activeElement !== tm) return; ev.preventDefault(); tmSet(tmCur() + (ev.deltaY < 0 ? 0.05 : -0.05)); }, { passive: false });
+            tm.addEventListener('change', () => { const v = tm.value.trim(); if (!v) { tm.value = shown != null ? tFmt(shown) : ''; return; } tmSet(tmParse(v)); });
+            const cw = document.createElement('span'); cw.className = 'cw'; cw.appendChild(e); cw.appendChild(tm); ln.appendChild(cw); }); });
         box.appendChild(ln); });
     };
     draw(); box.hidden = false; ta.hidden = true;

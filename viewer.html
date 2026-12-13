@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 04:01">
+  <meta name="sooho-upgrade" content="2026-12-14 04:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14667,8 +14667,10 @@ const GPV_BOOST = (() => {
   function recHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); }
   function recKey() { return recHash(songKey(S.fileName) + '|' + (AUX.bytes ? AUX.bytes.length : 0) + '|' + (S.score ? S.score.masterBars.length : 0)); }
   function recTitle() { return (S.score && (S.score.title || '').trim()) || String(S.fileName || '').replace(/\.[^.]+$/, ''); }
-  function recBadGet() { try { const a = JSON.parse(localStorage.getItem('gpv.syncBad.' + recKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function recBadAdd(sig) { const a = recBadGet(); a.push(sig); try { localStorage.setItem('gpv.syncBad.' + recKey(), JSON.stringify(a.slice(-80))); } catch (e) { /* 무시 */ } }
+  /* 「틀린 싱크」 기억은 이 화면을 켜 둔 동안만(저장 안 함) — 그전 기록은 쓰지 않는다 (12-14 03:57 수호). 다시 맞추기를 거듭 누를 때 같은 싱크가 또 나오지 않게만 씀 */
+  const REC_BAD = { k: '', a: [] };
+  function recBadGet() { const k = recKey(); if (REC_BAD.k !== k) { REC_BAD.k = k; REC_BAD.a = []; } return REC_BAD.a; }
+  function recBadAdd(sig) { recBadGet().push(sig); }
   function recWins() { try { return JSON.parse(localStorage.getItem('gpv.syncWin') || '{}') || {}; } catch (e) { return {}; } }
   // 싱크의 지문: 첫 마디와 끝이 소리의 몇 초인지 (방법이 달라도 같은 자리면 같은 싱크)
   function recSig(sync, T) { const n = T.bars.length; return { a: Math.round(auxBarAt(sync, T, 0) * 100) / 100, b: Math.round(auxBarAt(sync, T, n) * 100) / 100 }; }
@@ -14953,6 +14955,13 @@ const GPV_BOOST = (() => {
       if (!document.getElementById('recLookCss')) { const st = document.createElement('style'); st.id = 'recLookCss'; st.textContent = 'body.rec-on #at text[style*="GpvChord"]{visibility:hidden}'; document.head.appendChild(st); }
       barBpmDraw(); if (GPV_CANVAS && S.score && S.mode !== 'doc') { try { S.api.render(); } catch (e) { /* 무시 */ } } } catch (e) { /* 무시 */ } }
   function recBarHide() { const b = document.getElementById('recBar'); if (b) { b.hidden = true; b.style.display = 'none'; } recLook(false); }
+  /* 🎯 싱크 맞추기 단추: 이 곡에서 처음 누르면 세 엔진으로 처음부터, 다시 누르면(안 맞음) 지금 싱크는 빼고 커서 앞은 그대로 둔 채 다른 싱크 */
+  async function syncGo() {
+    if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return;
+    const k = recKey();
+    if (AUX.goKey !== k || !AUX.sync) { AUX.goKey = k; if (S.playing) togglePlay(); await auxReanalyze(false, false); if (AUX.pad) AUX.pad.hidden = true; S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; return; }
+    if (AUX.pad) AUX.pad.hidden = true; await auxRecNext();
+  }
   async function auxRecNext() {
     if (!AUX.bytes || AUX.busy || REC.busy || !S.score || !AUX.sync) return; REC.busy = true; AUX.busy = true;
     const keepSync = AUX.sync;
@@ -14989,7 +14998,7 @@ const GPV_BOOST = (() => {
       }
       if (!cands.length) {
         AUX.sync = keepSync; auxApply(S.score, AUX.sync); busy(null); auxRerender(); recBarHide(); auxPanel(true);
-        toast('추천할 싱크가 더 없어요 (틀렸다고 하신 싱크와 같은 자리뿐이에요). ◀ ▶ 로 직접 맞추거나 「📍 수동으로 현재위치 찍어주기」를 써 주세요.', 9000);
+        toast('🎯 다른 싱크를 찾지 못했어요 — 찾은 후보가 모두 지금 싱크와 같은 자리예요. 싱크는 그대로 뒀어요.', 7000);
         return;
       }
       /* Claude 가 고름 — 소리는 못 들으므로 프로그램이 잰 숫자로. 답이 없으면(12초) 프로그램 순위 1번 */
@@ -18115,6 +18124,8 @@ const GPV_BOOST = (() => {
         '<div class="r act"><button type="button" data-a="ch" title="지금 연결된 소리(MP3·동영상)를 다른 파일로 바꿔요 — 예: 다른 녹음, 라이브 버전">📂 소리 파일 바꾸기</button><button type="button" data-a="off">연결 끊기</button></div>' +
         /* 소리 끄기 (2026-12-02 수호: 「오디오 트랙도 메뉴 안에 뮤트 버튼 넣어줘, 악기도」) · 닫기는 오른쪽 아래 빨간 단추 */
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
+        /* 🎯 싱크 맞추기 — 음원 연결 창 맨 끝 (12-14 04:06 수호: 「음원연결 제일 마지막에 씽크맞추기 버튼 만들어 줘(자동), 안 맞으면 다시 맞추기도 겸용」) */
+        '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="세 엔진으로 처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
         /* 가사 칸 보기·가사 오류 수정 (2026-12-08 수호: 「여기 뒤에 아까 가사 수정창(노래방 형식) 나왔었는데 그거 보이는 버튼과 가사 오류수정 버튼 넣어줘」) */
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
@@ -18135,6 +18146,7 @@ const GPV_BOOST = (() => {
           try { barBpmDraw(); } catch (er) { /* 무시 */ } b.textContent = AUX.showBpm ? '👁 마디별 빠르기 숨기기' : '👁 마디별 빠르기 보기'; b.classList.toggle('on', !!AUX.showBpm); return; }
         if (a === 'predict') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarPredict(); return; }
         if (a === 'recount') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarRecount(); return; }
+        if (a === 'syncgo') { syncGo(); return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
         if (a === 'tm-score' || a === 'tm-audio') { const q = document.querySelector('#tempoSeg [data-tm="' + a.slice(3) + '"]'); if (q) q.click(); return; }   // 악보 조절의 빠르기 옵션을 그대로 누른다(한 곳에서 처리)
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());

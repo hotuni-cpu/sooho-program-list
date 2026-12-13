@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 05:53">
+  <meta name="sooho-upgrade" content="2026-12-14 06:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1269,6 +1269,31 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
           <option value="score">오선보만</option>
         </select>
       </label>
+      <!-- 12-14 06:07 수호: 「이 다섯개 아이콘을 자동완성 왼쪽 처음으로」 — 베이스·페이지·소리악기·음원분리·악기 -->
+      <!-- 오디오 음원의 베이스 끄기·켜기 (2026-12-02 수호: 「베이스 헤드 그림 네모 단추, 밖에 3번째」) — 악기별로 나눈 오디오에서 베이스만 -->
+      <button class="btn score-only icon-btn" id="btnBassMute" type="button" aria-pressed="false" aria-label="음원제거: 베이스 끄기" title="음원제거: 베이스 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19.2h6l.9-11.6-2-3.4h-3.8l-2 3.4z"/><circle cx="6.4" cy="9" r="1.15" fill="currentColor"/><circle cx="6.4" cy="14.2" r="1.15" fill="currentColor"/><circle cx="17.6" cy="9" r="1.15" fill="currentColor"/><circle cx="17.6" cy="14.2" r="1.15" fill="currentColor"/><path d="M7.5 9h1.6M7.5 14.2h1.6M14.9 9h1.6M14.9 14.2h1.6"/><path class="im-x" d="M4 4L20 20M4 20L20 4"/></svg>
+        <span class="btn-text">베이스</span>
+      </button>
+      <button class="btn score-only icon-btn" id="btnView" type="button" aria-expanded="false" aria-controls="viewPop" aria-label="페이지 보기 설정" title="페이지 보기 설정">
+        <!-- 2026-12-02 수호: 「악보 버튼도 동그라미 안에 책 펼친 그림으로」 -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.6C10.2 5.2 7.4 4.7 3.5 5v13c3.9-.3 6.7.2 8.5 1.6 1.8-1.4 4.6-1.9 8.5-1.6V5c-3.9-.3-6.7.2-8.5 1.6z"/><path d="M12 6.6v13"/><path d="M6 8.6c1.4-.1 2.6.1 3.6.6M6 11.6c1.4-.1 2.6.1 3.6.6M18 8.6c-1.4-.1-2.6.1-3.6.6M18 11.6c-1.4-.1-2.6.1-3.6.6"/></svg>
+        <span class="btn-text">페이지</span>
+      </button>
+      <button class="btn score-only icon-btn" id="btnMixer" type="button" aria-expanded="false" aria-controls="drawer" aria-label="소리·악기" title="소리·악기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="10" cy="6" r="2.2" fill="currentColor"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/><circle cx="8" cy="18" r="2.2" fill="currentColor"/></svg>
+        <span class="btn-text">소리·악기</span> <span class="badge" id="soundBadge">악기</span>
+      </button>
+      <!-- 음원 분리 (2026-12-04 수호: 「음원분리를 음향 메뉴 안에서 빼서 메인에 음향버튼 옆에」) -->
+      <button class="btn score-only icon-btn" id="btnStemMenu" type="button" aria-label="음원 분리" title="음원 분리 — 연결한 소리를 보컬·베이스·드럼·기타·건반·그 외로 나눠요">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4"/><path d="M7 12c3 0 4-6 8-6h6"/><path d="M7 12h14"/><path d="M7 12c3 0 4 6 8 6h6"/></svg>
+        <span class="btn-text">음원분리</span>
+      </button>
+      <!-- 악기 소리 끄기·켜기 (2026-12-02 수호: 「음향 버튼 오른쪽에 네모 단추, 음표 그림으로 악기 뮤트」) — 지금 보는 트랙의 악기 소리만 -->
+      <button class="btn score-only icon-btn" id="btnInstMute" type="button" aria-pressed="false" aria-label="악기 소리 끄기" title="악기 소리 끄기·켜기 (지금 트랙) · 빠르게 두 번 누르면 악기 고르기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17.5V5l8-1.6v3.4l-8 1.6"/><ellipse cx="7.4" cy="17.6" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-20 7.4 17.6)"/><path class="im-x" d="M4 4L20 20M4 20L20 4"/></svg>
+        <span class="btn-text">악기</span>
+      </button>
       <!-- ⚡ 자동완성 (12-13 01:25 수호: 「자동으로 모든 작업을 다 하는 키, 소리 연결됨 앞에 자동완성」) -->
       <button class="btn score-only" id="btnAuto" type="button" title="⚡ 자동완성: 싱크 → 박자 미세조정 → 악기별로 나누기 → 가사(악보 가사 글자 + 보컬에서 잰 시각) → 틀린 가사 검사를 차례로 한 번에. 맞으면 「✅ 싱크 완료」는 직접"><span class="btn-text">⚡ 자동완성</span></button>
       <button class="btn score-only" id="btnAux" type="button" title="이 악보에 소리 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
@@ -1294,30 +1319,6 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <span class="rc-text">악보 새로 변환</span>
       </button>
       <button class="btn score-only" id="btnOrig" type="button" hidden title="이 기타프로 악보를 만들 때 쓴 원본 PDF·사진을 열어요. 「◀ 뒤로」로 다시 기타프로 악보로 돌아와요">📄 원본 PDF·사진 보기</button>
-      <button class="btn score-only icon-btn" id="btnView" type="button" aria-expanded="false" aria-controls="viewPop" aria-label="페이지 보기 설정" title="페이지 보기 설정">
-        <!-- 2026-12-02 수호: 「악보 버튼도 동그라미 안에 책 펼친 그림으로」 -->
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.6C10.2 5.2 7.4 4.7 3.5 5v13c3.9-.3 6.7.2 8.5 1.6 1.8-1.4 4.6-1.9 8.5-1.6V5c-3.9-.3-6.7.2-8.5 1.6z"/><path d="M12 6.6v13"/><path d="M6 8.6c1.4-.1 2.6.1 3.6.6M6 11.6c1.4-.1 2.6.1 3.6.6M18 8.6c-1.4-.1-2.6.1-3.6.6M18 11.6c-1.4-.1-2.6.1-3.6.6"/></svg>
-        <span class="btn-text">페이지</span>
-      </button>
-      <button class="btn score-only icon-btn" id="btnMixer" type="button" aria-expanded="false" aria-controls="drawer" aria-label="소리·악기" title="소리·악기">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="10" cy="6" r="2.2" fill="currentColor"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/><circle cx="8" cy="18" r="2.2" fill="currentColor"/></svg>
-        <span class="btn-text">소리·악기</span> <span class="badge" id="soundBadge">악기</span>
-      </button>
-      <!-- 음원 분리 (2026-12-04 수호: 「음원분리를 음향 메뉴 안에서 빼서 메인에 음향버튼 옆에」) -->
-      <button class="btn score-only icon-btn" id="btnStemMenu" type="button" aria-label="음원 분리" title="음원 분리 — 연결한 소리를 보컬·베이스·드럼·기타·건반·그 외로 나눠요">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4"/><path d="M7 12c3 0 4-6 8-6h6"/><path d="M7 12h14"/><path d="M7 12c3 0 4 6 8 6h6"/></svg>
-        <span class="btn-text">음원분리</span>
-      </button>
-      <!-- 오디오 음원의 베이스 끄기·켜기 (2026-12-02 수호: 「베이스 헤드 그림 네모 단추, 밖에 3번째」) — 악기별로 나눈 오디오에서 베이스만 -->
-      <button class="btn score-only icon-btn" id="btnBassMute" type="button" aria-pressed="false" aria-label="음원제거: 베이스 끄기" title="음원제거: 베이스 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19.2h6l.9-11.6-2-3.4h-3.8l-2 3.4z"/><circle cx="6.4" cy="9" r="1.15" fill="currentColor"/><circle cx="6.4" cy="14.2" r="1.15" fill="currentColor"/><circle cx="17.6" cy="9" r="1.15" fill="currentColor"/><circle cx="17.6" cy="14.2" r="1.15" fill="currentColor"/><path d="M7.5 9h1.6M7.5 14.2h1.6M14.9 9h1.6M14.9 14.2h1.6"/><path class="im-x" d="M4 4L20 20M4 20L20 4"/></svg>
-        <span class="btn-text">베이스</span>
-      </button>
-      <!-- 악기 소리 끄기·켜기 (2026-12-02 수호: 「음향 버튼 오른쪽에 네모 단추, 음표 그림으로 악기 뮤트」) — 지금 보는 트랙의 악기 소리만 -->
-      <button class="btn score-only icon-btn" id="btnInstMute" type="button" aria-pressed="false" aria-label="악기 소리 끄기" title="악기 소리 끄기·켜기 (지금 트랙) · 빠르게 두 번 누르면 악기 고르기">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17.5V5l8-1.6v3.4l-8 1.6"/><ellipse cx="7.4" cy="17.6" rx="2.7" ry="2.1" fill="currentColor" transform="rotate(-20 7.4 17.6)"/><path class="im-x" d="M4 4L20 20M4 20L20 4"/></svg>
-        <span class="btn-text">악기</span>
-      </button>
       <!-- 튜너 (2026-12-07 수호: 「합주 왼쪽에 튜너 버튼을 넣어줘, 기타줄 상관없이 베이스도 되는 튜너야」) — 아래 맨 끝의 튜너 스크립트 -->
       <button class="btn" id="btnTuner" type="button" aria-pressed="false" title="튜너: 마이크로 들은 소리의 음 이름과 높낮이를 보여 줘요. 줄을 고를 필요 없이 기타·베이스 모두 돼요">
         <span aria-hidden="true">🎯</span><span class="btn-text">튜너</span>
@@ -13379,7 +13380,7 @@ const GPV_BOOST = (() => {
      첫 박자 AI 의 마디와 악보 마디를 통째로 짝지어(SyncEngines.barMatch) 지금 싱크보다 뚜렷이 더 닮으면(평균 닮음 +0.04) 그것으로 바꾼다. 음원에만 있는 마디는 건너뛴다 */
   async function barMatchApply(sync, T, mono, sr) {
     try { const D = DBT.data && DBT.key === dbKey() ? DBT.data : null; if (!D || !sync || sync.ok || !mono) return false;
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=4'); const SE = window.SyncEngines; if (!SE || !SE.barMatch) return false;
+      if (!window.SyncEngines) await loadJs('syncengines.js?v=5'); const SE = window.SyncEngines; if (!SE || !SE.barMatch) return false;
       const n = T.barSec.length, bs = T.barSec.concat([T.endSec]), cur = []; for (let i = 0; i <= n; i++) cur.push(auxBarAt(sync, T, i));
       const R = await SE.barMatch(mono, sr, D.downs, T.notes, bs, cur);
       const use = !!(R && R.simNew >= R.simCur + 0.04);
@@ -13405,43 +13406,10 @@ const GPV_BOOST = (() => {
     try { AIHelp && AIHelp.record && AIHelp.record('bar-gap-fill', { title: recTitle(), n, m, add: g, segs: R.segs }); } catch (e) { /* 무시 */ }
     if (AUX.pad) AUX.pad.hidden = true; await auxFitApply();
   }
-  async function syncEnginesRun(mono, sr, T) {
-    if (window.__gpvNoEng) return null;   // 시험용: 예전 DTW 만
-    if (!window.SyncEngines) await loadJs('syncengines.js?v=4');
-    const SE = window.SyncEngines; if (!SE) return null;
-    const bs = T.barSec.concat([T.endSec]), n = T.barSec.length;
-    let chords = null; try { const HB = harmBars(S.score, T); chords = HB.map((h, i) => { let m = 0; for (let p = 0; p < 12; p++) m = Math.max(m, h[p]); const pcs = []; if (m > 0) for (let p = 0; p < 12; p++) if (h[p] > m * 0.3) pcs.push(p); return { t0: bs[i], t1: bs[i + 1], pcs }; }).filter(c => c.pcs.length); } catch (e) { chords = null; }
-    const R = await SE.runAll(mono, sr, T.notes, bs, chords);
-    const E = ['e1', 'e2', 'e3'].map(k => (Array.isArray(R[k]) && R[k].length === n + 1 && R[k].every((v, i) => isFinite(v) && (i === 0 || v > R[k][i - 1]))) ? R[k] : null);
-    AUX.engLast = { e1: E[0], e2: E[1], e3: E[2], ms: [R.e1ms, R.e2ms, R.e3ms] };
-    const ok = E.filter(Boolean); if (!ok.length) return null;
-    const P = []; for (let i = 0; i <= n; i++) { const v = ok.map(a => a[i]).sort((x, y) => x - y); P.push(v.length === 2 ? (v[0] + v[1]) / 2 : v[v.length >> 1]); }
-    /* 세 엔진이 반 마디 넘게 다른 마디 → Claude 가 엔진을 고름(숫자만 보고) */
-    const bar0 = (bs[1] - bs[0]) || 2, dis = [];
-    if (ok.length >= 2) for (let i = 0; i <= n; i++) { const v = E.map(a => a ? a[i] : null), w = v.filter(x => x != null); if (Math.max(...w) - Math.min(...w) > bar0 * 0.5) dis.push(i); }
-    /* 세 엔진이 마디 줄의 30% 넘게 서로 다르면 가운데값을 믿을 수 없다 → 쓰지 않고 예전 맞춤(auxDtw)으로
-       (12-14 04:43 수호: 「마디별 씽크는 예전만 못해, 예전에는 마디는 잘 맞았는데」 — 기록: 이 곡에서 90줄 중 81줄이 달랐음) */
-    if (dis.length > (n + 1) * 0.3) { try { AIHelp && AIHelp.record && AIHelp.record('sync-engines', { title: recTitle(), audio: AUX.name || '', n, ok: E.map(Boolean), ms: AUX.engLast.ms, dis: dis.length, used: 0 }); } catch (e) { /* 무시 */ } return null; }
-    let pick = null;
-    if (dis.length && window.AIHelp && AIHelp.askJson) {
-      try { const rows = dis.slice(0, 40).map(i => ({ 마디줄: i + 1, 악보초: Math.round(bs[i] * 100) / 100, 엔진1: E[0] ? E[0][i] : null, 엔진2: E[1] ? E[1][i] : null, 엔진3: E[2] ? E[2][i] : null, 가운데: Math.round(P[i] * 1000) / 1000 }));
-        const q = '음원과 악보 싱크를 세 엔진이 따로 계산했어요(마디 줄마다 음원의 몇 초). 엔진1 = Sync Toolbox 방식(곡 전체 DTW), 엔진2 = Dixon 온라인 DTW, 엔진3 = Arzt 온라인 DTW. 곡: ' + recTitle() + ', 악보 ' + n + '마디, 한 마디 약 ' + Math.round(bar0 * 100) / 100 + '초(악보 빠르기 기준).\n' +
-          '아래는 세 엔진이 반 마디 넘게 다른 마디 줄이에요. 앞뒤 마디 줄과 간격이 고르게 이어지는(곡 빠르기가 크게 안 바뀐다고 보고) 쪽을 마디 줄마다 고르세요. 모르겠으면 "가운데".\n' + JSON.stringify(rows) + '\nJSON 으로만: {"pick":[{"마디줄":번호,"엔진":1|2|3|"가운데"}]}';
-        const a = await Promise.race([AIHelp.askJson(q), new Promise(r => setTimeout(() => r(null), 15000))]);
-        if (a && Array.isArray(a.pick)) { pick = a.pick; const Q = P.slice(); a.pick.forEach(o => { const i = (+o.마디줄 || 0) - 1, e = +o.엔진; if (i >= 0 && i <= n && e >= 1 && e <= 3 && E[e - 1]) Q[i] = E[e - 1][i]; });
-          if (Q.every((v, i) => i === 0 || v > Q[i - 1])) for (let i = 0; i <= n; i++) P[i] = Q[i]; }
-      } catch (e) { console.warn('싱크 엔진 Claude 고르기', e); } }
-    for (let i = 1; i <= n; i++) if (!(P[i] > P[i - 1])) P[i] = P[i - 1] + Math.max(0.05, bs[i] - bs[i - 1]);
-    try { AIHelp && AIHelp.record && AIHelp.record('sync-engines', { title: recTitle(), audio: AUX.name || '', n, ok: E.map(Boolean), ms: AUX.engLast.ms, dis: dis.length, pick: pick ? pick.length : 0 }); } catch (e) { /* 무시 */ }
-    const span = (P[n] - P[0]), sspan = bs[n] - bs[0], rate = sspan > 0 ? span / sspan : 1;   // 음원 길이 ÷ 악보 길이 (auxDtw 와 같은 뜻)
-    return { pts: P, rate, match: Math.max(0.2, 1 - dis.length / (n + 1)) };
-  }
   async function auxSyncFromMono(mono, sr, T, which) {
     if (!mono || T.notes.length < 8) return null;
-    /* 싱크 엔진 세 가지 (12-14 03:37 수호: 「1번 2번 3번 엔진 모두 탑재시켜」 「느려도 좋아」): Sync Toolbox 방식 · web-score-following(Dixon OTW) · Matchmaker(Arzt OLTW)
-       세 결과를 마디마다 견줘 가운데값, 크게 다른 곳은 Claude 가 고름. 셋 다 못 내면 예전 DTW */
+    /* 12-14 06:14 수호: 「세 엔진을 빼고」 — 03:37 의 세 엔진은 뺐다. 새 후보 셋(Parangonar · JLTR 방식 · 줄 단위 HDTW 방식)은 두 곡에서 재 보니 지금 것보다 못해서 넣지 않았다(ai-journal) */
     let res = null;
-    try { res = await syncEnginesRun(mono, sr, T); } catch (e) { console.warn('싱크 엔진 셋', e); res = null; }
     if (!res) res = await auxDtw(mono, sr, T.notes, T.barSec.concat([T.endSec]), () => new Promise(r => setTimeout(r, 0)));
     if (!res || !(res.rate > 0.5 && res.rate < 2)) return null;
     const base = (S.score && S.score.__tfBase && S.score.__tfBase.tempo) || T.bpm;
@@ -15041,7 +15009,7 @@ const GPV_BOOST = (() => {
     try {
       if (S.playing) togglePlay();
       gaugeKeyJobStart('vsync', 'vsync'); gaugeSet('vsync', 0.02);
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=4');
+      if (!window.SyncEngines) await loadJs('syncengines.js?v=5');
       const SE = window.SyncEngines;
       const V = window.__gpvFlipsTest ? { flips: window.__gpvFlipsTest, ms: 0 } /* 시험용 */ : await vidFlipScan2(file, f => gaugeSet('vsync', 0.02 + f * 0.33)); gaugeSet('vsync', 0.35); rec.flips = V && V.flips; rec.scanMs = V && V.ms;
       if (!V || !V.flips || V.flips.length < 4) { rec.fail = 'flips'; toast('🎬 영상에서 악보 줄이 넘어가는 순간을 찾지 못했어요.', 7000); return; }
@@ -18362,8 +18330,8 @@ const GPV_BOOST = (() => {
   window.__gpvVid = () => AUX.vidLast; window.__gpvLay = () => layoutOf(S.score);
   window.__gpvGap = () => ({ g: barGapCount(), plan: S.fitPlan && { m: S.fitPlan.m, n: S.fitPlan.n, t0: S.fitPlan.t0 } });
   window.__gpvBm = () => AUX.bmLast;
+  window.__gpvT = () => { const T = auxScoreTimes(S.score); return { bars: Array.from(T.bars), barSec: Array.from(T.barSec || []), endSec: T.endSec, bpm: T.bpm, notes: T.notes }; };   /* 시험용 */
   window.__gpvDb = () => DBT.data;   // 시험용
-  window.__gpvEng = () => AUX.engLast;   // 시험용
   window.__gpvAUX = () => ({ name: AUX.name, hasSync: !!AUX.sync, lr: !!S.layoutReady, busy: !!AUX.busy, file: S.fileName, bars: S.score ? S.score.masterBars.length : 0, master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
 
   /* ---------- touch / mouse on the paper ---------- */

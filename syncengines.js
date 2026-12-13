@@ -1,11 +1,5 @@
-/* 싱크 엔진 세 가지 (2026-12-14 03:37 수호: 「1번 2번 3번 엔진 모두 탑재시켜」 「느려도 좋아」)
-   파이썬 원본을 브라우저에서 돌리지 않고, 맞추는 방법(알고리즘)을 자바스크립트로 옮겼다.
-   1번 Sync Toolbox (groupmm/synctoolbox, MIT): 음 높이(크로마) + 음 시작(활성) 비용, 여러 단계 DTW(거친 단계 → 좁은 띠 안의 고운 단계),
-       걸음 (1,0)(0,1)(1,1) 무게 1:1:1, 비용 = 0.5 × 코사인(1~2) + 0.5 × 음 시작 차이. 여기서는 음원 쪽 시작·끝을 자유롭게(악보가 곡의 일부여도 됨).
-   2번 web-score-following (matthewcaren, MIT — Dixon 의 온라인 시간 왜곡 OTW): c=28초, max_run_count=3, diag_weight=0.4, 비용 1 − 크로마 내적,
-       CENS 처럼 L1 정규화 → 로그 4단계 양자화 → L2 정규화.
-   3번 Matchmaker (pymatchmaker, Arzt 방식 OLTW): 창 ±10초, 한 걸음 최대 3칸, 처음 창 0.1초, 맨해튼 거리, 누적 비용을 (입력+악보 칸 수)로 나눈 값이 가장 작은 곳.
-   세 엔진 모두 0.1초 칸. 결과 = 마디마다 음원의 몇 초(pts, 마디 수 + 1). */
+/* 싱크 도우미 (2026-12-14 06:14 수호: 「세 엔진을 빼고」) — 03:37 에 넣었던 세 엔진(Sync Toolbox 방식 · Dixon OTW · Arzt OLTW 를 자바스크립트로 옮긴 것)은 뺐다.
+   남은 것: audioFeat(음원 크로마, 캡처 영상 싱크가 씀) · barMatch(마디 단위 짝짓기). 0.1초 칸. */
 (function (root) {
   'use strict';
   const H = 0.1;   // 칸 길이(초) — web-score-following 의 약 0.093초와 비슷
@@ -46,119 +40,6 @@
     return { C, A, n: nf, a0, a1, t0: W / 2 / sr2 - H / 2 };   // t0: 칸 f 의 가운데 = f × H + t0
   }
   /* 악보: 0.1초마다 크로마 12(음 + 코드) + 음 시작 1 */
-  function scoreFeat(notes, tEnd, chords) {
-    const M = Math.max(1, Math.ceil(tEnd / H)), C = new Float32Array(M * 12), A = new Float32Array(M);
-    for (const nt of notes) { const s = Math.max(0, Math.floor(nt.t / H)), e = Math.max(s + 1, Math.ceil((nt.t + nt.d) / H)), p = ((nt.p % 12) + 12) % 12;
-      for (let i = s; i < e && i < M; i++) C[i * 12 + p] += 1 / (1 + 0.15 * (i - s)); if (s < M) A[s] = 1; }
-    if (chords) chords.forEach(ch => { const s = Math.max(0, Math.floor(ch.t0 / H)), e = Math.min(M, Math.ceil(ch.t1 / H)); for (let i = s; i < e; i++) for (const p of ch.pcs) C[i * 12 + p] += 0.5; });
-    for (let i = 0; i < M; i++) cens(C.subarray(i * 12, i * 12 + 12));
-    return { C, A, n: M };
-  }
-  const cosD = (S, i, Au, j) => { let d = 0; for (let k = 0; k < 12; k++) d += S.C[i * 12 + k] * Au.C[j * 12 + k]; return 1 - d; };
-  /* ---------- 1번: Sync Toolbox 방식 여러 단계 DTW ---------- */
-  function costST(S, i, Au, j) { return 0.5 * (1 + cosD(S, i, Au, j)) + 0.5 * Math.abs(S.A[i] - Au.A[j]); }   // 코사인 1~2 (cos_meas_min 1, max 2) + 음 시작
-  function down(F, f) {
-    const n = Math.ceil(F.n / f), C = new Float32Array(n * 12), A = new Float32Array(n);
-    for (let i = 0; i < n; i++) { let c = 0; for (let j = i * f; j < Math.min(F.n, (i + 1) * f); j++) { for (let k = 0; k < 12; k++) C[i * 12 + k] += F.C[j * 12 + k]; A[i] = Math.max(A[i], F.A[j]); c++; }
-      let l2 = 0; for (let k = 0; k < 12; k++) l2 += C[i * 12 + k] ** 2; l2 = Math.sqrt(l2) || 1; for (let k = 0; k < 12; k++) C[i * 12 + k] /= l2; }
-    return { C, A, n };
-  }
-  /* 띠 DTW: 행 = 악보 칸, 열 = 음원 칸. lo/hi = 행마다 계산할 열 범위. 첫 행·끝 행은 음원 쪽 자유 */
-  /* 띠 DTW (Sync Toolbox 와 같게): 걸음 (1,0)(0,1)(1,1) 무게 1:1:1, 시작 (0, j0) · 끝 (M−1, j1) 고정 — j0·j1 = 음원에서 소리가 나기 시작·끝나는 칸 */
-  async function bandDtw(S, Au, lo, hi, j0, j1) {
-    const M = S.n, off = new Int32Array(M + 1); for (let i = 0; i < M; i++) off[i + 1] = off[i] + Math.max(0, hi[i] - lo[i] + 1);
-    const D = new Float32Array(off[M]).fill(Infinity), B = new Uint8Array(off[M]);
-    const ix = (i, j) => (i < 0 || j < lo[i] || j > hi[i]) ? -1 : off[i] + j - lo[i];
-    for (let i = 0; i < M; i++) { for (let j = lo[i]; j <= hi[i]; j++) { const c = costST(S, i, Au, j), k = off[i] + j - lo[i];
-        if (i === 0 && j === j0) { D[k] = c; B[k] = 0; continue; }
-        let best = Infinity, b = 0; const kd = ix(i - 1, j - 1), ku = ix(i - 1, j), kl = j > lo[i] ? k - 1 : -1;
-        if (kd >= 0 && D[kd] < best) { best = D[kd]; b = 1; } if (ku >= 0 && D[ku] < best) { best = D[ku]; b = 3; } if (kl >= 0 && D[kl] < best) { best = D[kl]; b = 2; }
-        D[k] = best + c; B[k] = b; }
-      if (i % 300 === 299) await yl(); }
-    let j = j1; const ke = ix(M - 1, j1); if (ke < 0 || !isFinite(D[ke])) return null;
-    const path = new Int32Array(M).fill(-1); let i = M - 1;
-    while (i >= 0) { if (path[i] < 0) path[i] = j; const k = ix(i, j); if (k < 0) break; const b = B[k]; if (b === 0) break; if (b === 1) { i--; j--; } else if (b === 3) i--; else j--; }
-    for (let q = 1; q < M; q++) if (path[q] < 0) path[q] = path[q - 1]; if (path[0] < 0) path[0] = j0;
-    return { path, cost: D[ke] / M };
-  }
-  async function engine1(S, Au) {
-    const f = 10, S1 = down(S, f), A1 = down(Au, f), c0 = Math.floor(Au.a0 / f), c1 = Math.min(A1.n - 1, Math.floor(Au.a1 / f));
-    const lo1 = new Int32Array(S1.n).fill(c0), hi1 = new Int32Array(S1.n).fill(c1);
-    const r1 = await bandDtw(S1, A1, lo1, hi1, c0, c1); if (!r1) return null;
-    const R = 3, lo = new Int32Array(S.n).fill(Au.n), hi = new Int32Array(S.n).fill(-1);
-    for (let i = 0; i < S1.n; i++) { const a = Math.max(Au.a0, (r1.path[Math.max(0, i - 1)] - R) * f), b = Math.min(Au.a1, (r1.path[Math.min(S1.n - 1, i + 1)] + R + 1) * f);
-      for (let q = i * f; q < Math.min(S.n, (i + 1) * f); q++) { lo[q] = Math.min(lo[q], a); hi[q] = Math.max(hi[q], b); } }
-    for (let q = 1; q < S.n; q++) { if (lo[q] < lo[q - 1]) lo[q] = lo[q - 1]; } for (let q = S.n - 2; q >= 0; q--) if (hi[q] > hi[q + 1]) hi[q] = hi[q + 1];
-    lo[0] = Au.a0; hi[S.n - 1] = Au.a1; for (let q = 0; q < S.n; q++) if (hi[q] < lo[q]) hi[q] = lo[q];
-    /* 띠가 끊기지 않게: 다음 행의 lo 는 이 행 hi + 1 을 넘지 않게 */
-    for (let q = 1; q < S.n; q++) if (lo[q] > hi[q - 1] + 1) lo[q] = hi[q - 1] + 1;
-    const r = await bandDtw(S, Au, lo, hi, Au.a0, Au.a1); return r ? { pos: r.path, kind: 'score' } : null;
-  }
-  /* ---------- 2번: Dixon OTW (web-score-following otw.py 그대로) ---------- */
-  async function engine2(S, Au) {
-    const ref = S, M = ref.n, t0 = Au.a0, L = Au.n - t0; if (L < 20) return null;
-    const c = Math.round(28 / H), maxRun = 3, dw = 0.4;
-    const D = new Float32Array(M * L).fill(Infinity), cost = (j, t) => cosD(ref, j, Au, t + t0);
-    const ev = (j, t) => { const cs = cost(j, t); if (j === 0 && t === 0) { D[0] = cs; return; } let m = Infinity;
-      if (j > 0 && t > 0) m = Math.min(m, D[(j - 1) * L + t - 1] + dw * cs); if (j > 0) m = Math.min(m, D[(j - 1) * L + t] + cs); if (t > 0) m = Math.min(m, D[j * L + t - 1] + cs); D[j * L + t] = m; };
-    let t = -1, j = 0, prev = '', run = 1, lastJ = 0; const pos = new Int32Array(L);
-    for (let step = 0; step < L; step++) {
-      t++; for (let k = Math.max(0, j - c + 1); k <= j; k++) ev(k, t);
-      let pj = j;
-      for (;;) {
-        let bt = 0, bv = Infinity; for (let q = 0; q <= t; q++) { const v = D[j * L + q]; if (v < bv) { bv = v; bt = q; } }
-        let bj = 0, bw = Infinity; for (let q = 0; q <= j; q++) { const v = D[q * L + t]; if (v < bw) { bw = v; bj = q; } }
-        let inc; if (D[bj * L + t] < D[j * L + bt]) { bt = t; inc = 'live'; } else { bj = j; inc = 'ref'; }
-        if (bt === t && bj === j) inc = 'both'; if (t < c) inc = 'both';
-        if (run >= maxRun) inc = prev === 'ref' ? 'live' : 'ref';
-        if (inc === 'both' || prev !== inc) run = 1; else run++; prev = inc; if (j === M - 1) inc = 'live';
-        pj = bj; if (inc === 'live') break;
-        j = Math.min(j + 1, M - 1); for (let k = Math.max(t - c + 1, 0); k <= t; k++) ev(j, k);
-        if (inc === 'both') break;
-      }
-      if (pj < lastJ) pj = lastJ; lastJ = pj; pos[t] = pj;
-      if (step % 200 === 199) await yl();
-    }
-    return { pos, t0, kind: 'live' };
-  }
-  /* ---------- 3번: Arzt OLTW (matchmaker oltw_arzt.py 의 한 칸씩 굴리는 계산) ---------- */
-  async function engine3(S, Au) {
-    const M = S.n, t0 = Au.a0, L = Au.n - t0; if (L < 20) return null;
-    const w = Math.round(10 / H), step = 3, w0 = Math.max(1, Math.round(0.1 / H));
-    let c0 = new Float32Array(M + 1).fill(Infinity), c1 = new Float32Array(M + 1).fill(Infinity);
-    let cur = 0, wi = 0; const pos = new Int32Array(L);
-    const man = (i, t) => { let d = 0; for (let k = 0; k < 12; k++) d += Math.abs(S.C[i * 12 + k] - Au.C[t * 12 + k]); return d + Math.abs(S.A[i] - Au.A[t]); };
-    for (let x = 0; x < L; x++) {
-      const ww = wi < w0 ? w0 : w, ws = Math.max(wi - ww, 0), we = Math.min(wi + ww, M);
-      let minC = Infinity, minI = Math.max(wi - step, 0);
-      for (let s = ws; s < we; s++) { const si = s + 1, ld = man(s, x + t0);
-        if (s === 0 && x === 0) { c1[1] = ld; minC = ld; minI = 0; continue; }
-        const best = Math.min(c1[si - 1] + ld, c0[si] + ld, c0[si - 1] + ld); c1[si] = best;
-        const nc = best / (x + s + 1); if (nc < minC) { minC = nc; minI = s; } }
-      const tmp = c0; c0 = c1; c1 = tmp; c1.fill(Infinity);
-      cur = x > 0 ? Math.max(cur, Math.min(minI, cur + step)) : minI; wi = cur; pos[x] = cur;
-      if (x % 200 === 199) await yl();
-    }
-    return { pos, t0, kind: 'live' };
-  }
-  /* 엔진의 길 → 마디마다 음원의 몇 초 */
-  function toBars(r, S, Au, barSec) {
-    if (!r) return null; const out = [];
-    if (r.kind === 'score') { for (const s of barSec) { const x = s / H, i = Math.max(0, Math.min(S.n - 1, Math.floor(x))), i2 = Math.min(S.n - 1, i + 1), fr = x - Math.floor(x); out.push(((r.pos[i] * (1 - fr) + r.pos[i2] * fr) * H) + Au.t0); } }
-    else { const L = r.pos.length; for (const s of barSec) { const target = s / H; let k = 0; while (k < L && r.pos[k] < target) k++; if (k >= L) { out.push(null); continue; }
-        const a = k > 0 ? r.pos[k - 1] : r.pos[k], b = r.pos[k], fr = b > a ? (target - a) / (b - a) : 0; out.push(((k - 1 + Math.max(0, Math.min(1, fr)) + r.t0) * H) + Au.t0); } }
-    /* 끝이 안 나온 마디(음원이 먼저 끝남)는 앞 마디 간격으로 이어서 */
-    for (let i = 1; i < out.length; i++) if (out[i] == null || !(out[i] > out[i - 1])) { const g = i >= 2 && out[i - 1] != null && out[i - 2] != null ? out[i - 1] - out[i - 2] : (barSec[i] - barSec[i - 1]); out[i] = (out[i - 1] == null ? 0 : out[i - 1]) + Math.max(0.05, g); }
-    if (out[0] == null) out[0] = Math.max(0, out[1] - (barSec[1] - barSec[0]));
-    return out.map(v => Math.round(v * 1000) / 1000);
-  }
-  /* 세 엔진을 차례로 돌려 마디 시각 세 벌 */
-  async function runAll(mono, sr, notes, barSec, chords, onStep) {
-    const Au = await audioFeat(mono, sr), S = scoreFeat(notes, barSec[barSec.length - 1], chords), out = {};
-    const run = async (k, fn) => { try { if (onStep) onStep(k); const t = performance.now(); const r = await fn(S, Au); out[k] = toBars(r, S, Au, barSec); out[k + 'ms'] = Math.round(performance.now() - t); } catch (e) { console.warn('싱크 엔진 ' + k, e); out[k] = null; } };
-    await run('e1', engine1); await yl(); await run('e2', engine2); await yl(); await run('e3', engine3);
-    return out;
-  }
   /* ---------- 마디 단위 짝짓기 (2026-12-14 수호 「아이디어도 모두 적용하자」 1번, 「흔들리는 시간 속에」로 확인) ----------
      첫 박자 AI 가 찾은 음원의 마디(첫 박 ~ 다음 첫 박)와 악보의 마디를 통째로 짝짓는다. 악보 악기의 음 높이 띠(낮은 음~높은 음의 기본음)만 보고
      마디를 16칸으로 나눠 「그 칸에 악보가 말하는 음이름의 세기」를 잰다. 음원에만 있는 마디(되풀이·간주)와 악보에만 있는 마디는 벌점을 주고 건너뛴다.
@@ -216,5 +97,5 @@
     for (let q = 1; q <= n; q++) if (!(pts[q] > pts[q - 1] + 0.02)) pts[q] = pts[q - 1] + 0.05;
     return { pts: pts.map(v => Math.round(v * 1000) / 1000), simNew: Math.round(simNew * 1000) / 1000, simCur: Math.round(simCur * 1000) / 1000, segs, per, NA, map: Array.from(map), AB, sims: Array.from(map).map((jj, q) => { const v = jj >= 0 ? sim(q, jj) : null; return v == null ? 0 : v; }) };
   }
-  root.SyncEngines = { barMatch, runAll, engine1, engine2, engine3, audioFeat, scoreFeat, toBars, H };
+  root.SyncEngines = { barMatch, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);

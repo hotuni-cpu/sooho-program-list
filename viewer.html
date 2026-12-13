@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 23:51">
+  <meta name="sooho-upgrade" content="2026-12-13 23:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11122,8 +11122,16 @@ const GPV_BOOST = (() => {
       const o = { p: nePrims(bt, NE_DEF.b, NE_SKIP_B), n: (bt.notes || []).map(n => { const q = { p: nePrims(n, NE_DEF.n, NE_SKIP_N) }; const so = S.slOut && S.slOut.get(n); if (so != null) q.so = so; return q; }) };
       if ('__ly' in bt && bt.__ly) { o.ly = bt.__ly; if (bt.__lyA) o.la = bt.__lyA; if (bt.__lyX) o.lx = bt.__lyX; }
       if (bt.chordId) { try { const c = bar.staff.getChord(bt.chordId); if (c) o.ch = c.name; } catch (e) { /* 무시 */ } }
-      return o; }) };
+      return o; }), ...neTpGet(score, bi) };
   }
+  /* 마디의 빠르기 표시도 수정 기록에 (12-13 23:52 수호: 악보의 「♩ = 90」을 눌러 빠르기 고치기) — 음원 빠르기로 곱하기 전 원래 값(__tfBase)으로 적는다. 예전 기록(tp 없음)은 빠르기를 건드리지 않음 */
+  function neTpGet(score, bi) { try { const mb = score.masterBars[bi], B = score.__tfBase, L = (mb.tempoAutomations || []).filter(a => !a.__gpvSec);
+      const o = { tp: L.map((a, k) => [a.ratioPosition || 0, B && B.autos[bi] && B.autos[bi][k] > 0 ? B.autos[bi][k] : a.value]) }; if (bi === 0) o.t0 = B ? B.tempo : score.tempo; return o; } catch (e) { return {}; } }
+  function neTpSet(score, bi, rec) { if (!rec || !Array.isArray(rec.tp) || !AT.model.Automation || !AT.model.Automation.buildTempoAutomation) return;
+    const mb = score.masterBars[bi], B = score.__tfBase, all = mb.tempoAutomations || [], L = all.filter(a => !a.__gpvSec), sec = all.filter(a => a.__gpvSec);
+    mb.tempoAutomations = sec.concat(rec.tp.map(([r, v], k) => { const a = L[k] && Math.abs((L[k].ratioPosition || 0) - r) < 1e-6 ? L[k] : AT.model.Automation.buildTempoAutomation(false, r, v, 2, false); a.value = v; return a; }));
+    if (B) B.autos[bi] = rec.tp.map(x => x[1]);
+    if (bi === 0 && rec.t0 > 0 && B) B.tempo = rec.t0; }   // score.tempo 는 첫 마디 빠르기 표시에서 읽는 값(바꿀 수 없음)
   const neBarRec = bi => neBarRecOf(S.score, bi);
   // 마디 모습 지문(길이·점·쉼표·음): 다시 변환했을 때 마디 수가 달라졌으면 자리를 맞추는 데 쓴다
   const neSig = rec => rec.b.map(o => (o.p.duration || 4) + (o.p.dots ? '.' : '') + ':' + (o.n.length ? o.n.map(q => (q.p.string || 0) + '-' + (q.p.isDead ? 'x' : (q.p.fret || 0)) + (q.p.isTieDestination ? 't' : '')).join('+') : 'r')).join(' ');
@@ -11138,6 +11146,7 @@ const GPV_BOOST = (() => {
       if (b.chordId && o.ch) { try { if (!bar.staff.getChord(b.chordId)) { const c = new AT.model.Chord(); c.name = o.ch; bar.staff.addChord(b.chordId, c); } } catch (e) { /* 무시 */ } }
     });
     if (rec.ts && rec.ts[0] > 0 && rec.ts[1] > 0) { mb.timeSignatureNumerator = rec.ts[0]; mb.timeSignatureDenominator = rec.ts[1]; }
+    try { neTpSet(score, bi, rec); } catch (e) { console.warn('마디 빠르기', e); }
   }
   // 고친 마디(와 그 다음 마디)를 alphaTab 이 다시 계산하게 한다: 박 순서·시작 시각·붙임줄 잇기
   function neRefinishOf(score, bi) {
@@ -16122,7 +16131,47 @@ const GPV_BOOST = (() => {
   /* 마디 위에 음원의 빠르기 적기 (2026-12-07 수호: 「80번 마디부터 마디마다 음원의 빠르기를 마디 위에 다 표시해 봐, ♩=? 하고 다 붙여」).
      싱크가 잰 마디마다의 빠르기(sync.barBpm — 그 마디를 음원이 실제로 연주한 빠르기)를 마디 왼쪽 위에 파란 글씨로. 몇 마디부터인지는 gpv.barBpmFrom2(처음 값 1 = 모든 마디, 0 이면 끔).
      화면에 그리기만 한다 — 악보 파일·재생은 그대로 */
+  /* 악보의 빠르기 표시(「♩ = 90」)를 누르면 빠르기 고치기 (12-13 23:52 수호: 「악보에 있는 숫자를 누르면 빠르기를 고칠 수 있게」 → 1번 「♩ = 90」)
+     첫 마디와 빠르기 표시가 있는 마디의 오선 위 왼쪽에 누를 자리(안 보임)를 둔다. 고친 값은 수정 기록(되돌리기·다른 기기)에 남고, 음원이 있으면 악보대로일 때 그 빠르기로 음원을 맞춘다 */
+  function tempoHitDraw() {
+    let box = document.getElementById('tempoHitOv'); const ovl = document.getElementById('ovl');
+    if (!S.score || S.mode === 'doc' || !S.systems || !ovl || S.tmForce) { if (box) box.textContent = ''; return; }
+    if (!box) { box = document.createElement('div'); box.id = 'tempoHitOv'; box.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;z-index:3'; }
+    if (box.parentNode !== ovl) ovl.appendChild(box); box.textContent = '';
+    S.systems.forEach(sy => sy.barBounds.forEach(bb => { const mb = S.score.masterBars[bb.index]; if (!mb) return;
+      if (bb.index > 0 && !(mb.tempoAutomations || []).some(a => !a.__gpvSec && a.value > 0)) return;
+      const st = sy.staffs && sy.staffs[0], sTop = sy.y + (st ? st.y : 60), top = Math.max(sy.y, sTop - 70), h = Math.max(24, sTop - 28 - top), i = document.createElement('b');   // 빠르기 표시는 오선(타브) 위 리듬 줄보다 더 위
+      i.className = 'tempo-hit'; i.title = '누르면 빠르기를 고쳐요'; i.style.cssText = 'position:absolute;pointer-events:auto;cursor:pointer;left:' + (bb.x + 30) + 'px;top:' + top + 'px;width:90px;height:' + h + 'px';
+      i.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); swallowTap(e); tempoEditOpen(bb.index, i); }, true);
+      box.appendChild(i); }));
+  }
+  function tempoNowAt(bi) { try { const sc = S.score; if (sc.__tfBase) return tfBaseAt(sc, bi); let v = sc.tempo; for (let k = 0; k <= bi; k++) (sc.masterBars[k].tempoAutomations || []).filter(a => !a.__gpvSec).forEach(a => { if (a.value > 0) v = a.value; }); return v; } catch (e) { return 0; } }
+  function tempoEditOpen(bi, anchor) {
+    let pop = document.getElementById('tempoEdit'); if (pop) pop.remove();
+    pop = document.createElement('div'); pop.id = 'tempoEdit'; const r = anchor.getBoundingClientRect();
+    pop.style.cssText = 'position:fixed;z-index:80;left:' + Math.round(r.left) + 'px;top:' + Math.round(r.bottom + 4) + 'px;background:#fff;border:2px solid #1565c0;border-radius:10px;padding:6px 8px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;gap:6px;align-items:center;font:600 15px system-ui';
+    const cur = Math.round(tempoNowAt(bi) * 10) / 10;
+    pop.innerHTML = '<span>♩ =</span><input type="number" min="20" max="400" step="0.1" style="width:80px;font:700 16px system-ui;padding:4px 6px;border:1px solid #9ab;border-radius:6px"><button type="button" class="ok" style="padding:5px 10px;border-radius:7px;border:1px solid #1565c0;background:#1565c0;color:#fff;font:700 14px system-ui">확인</button><button type="button" class="no" style="padding:5px 10px;border-radius:7px;border:1px solid #bbb;background:#fff;font:600 14px system-ui">닫기</button>';
+    document.body.appendChild(pop); const inp = pop.querySelector('input'); inp.value = String(cur); setTimeout(() => { inp.focus(); inp.select(); }, 0);
+    const close = () => { pop.remove(); document.removeEventListener('pointerdown', out, true); };
+    const out = e => { if (!pop.contains(e.target)) close(); };
+    setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+    pop.addEventListener('pointerdown', e => e.stopPropagation()); pop.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') go(); else if (e.key === 'Escape') close(); });
+    const go = () => { const v = Math.round(parseFloat(inp.value) * 10) / 10; if (!(v >= 20 && v <= 400)) { inp.focus(); return; } close(); if (Math.abs(v - cur) < 0.05) return; tempoSet(bi, v); };
+    pop.querySelector('.ok').addEventListener('click', go); pop.querySelector('.no').addEventListener('click', close);
+  }
+  function tempoSet(bi, v) {
+    if (S.playing) { try { togglePlay(); } catch (e) { /* 무시 */ } }
+    const ok = neEdit(bi, () => { const rec = neTpGet(S.score, bi); if (!rec.tp) return false; const k = rec.tp.findIndex(x => x[0] === 0);
+      if (k >= 0) rec.tp[k][1] = v; else rec.tp.unshift([0, v]); if (bi === 0) rec.t0 = v; neTpSet(S.score, bi, rec); });
+    if (ok === false) return;
+    try { const sy = AUX.sync; if (sy && sy.tempoFit && S.score.__tfBase) { let qs = 0, bw = 0; for (let i = 0; i < Math.min(TEMPO_N, S.score.masterBars.length); i++) { const q = S.score.masterBars[i].calculateDuration() / 960; qs += q; bw += q / tfBaseAt(S.score, i); } if (bw > 0) sy.scoreBpm = Math.round(qs / bw * 100) / 100; }   // 원래 빠르기 기억도 같이(다시 열 때 되돌려지지 않게)
+      if (sy) { auxApply(S.score, sy); auxSave(); auxRerender(); } } catch (e) { console.warn('빠르기 고친 뒤 음원 맞추기', e); }
+    try { AIHelp && AIHelp.record && AIHelp.record('tempo-edit', { title: recTitle(), bar: bi + 1, bpm: v }); } catch (e) { /* 무시 */ }
+  }
+  window.__gpvTempoSet = (bi, v) => tempoSet(bi, v); window.__gpvTempoInfo = () => ({ t: S.score && S.score.tempo, a0: S.score && (S.score.masterBars[0].tempoAutomations || []).map(a => a.value), midiTempo: (() => { try { return S.api.score.tempo; } catch (e) { return null; } })(), undo: NE.undo.length });
   function barBpmDraw() {
+    try { tempoHitDraw(); } catch (e) { console.warn('빠르기 누를 자리', e); }
     let box = document.getElementById('barBpmOv'); const ovl = document.getElementById('ovl');
     /* 2026-12-07 저녁 수호: 「이것 때문에 틀린 곳을 알 수 있었어. 이제 모든 마디에 음원 빠르기를 측정해, 앞으로 계속」 → 처음 값을 1(모든 마디)로. 전에 80으로 적어 둔 값(barBpmFrom2 가 없을 때)은 무시 */
     let from = 1; try { const v = localStorage.getItem('gpv.barBpmFrom2'); if (v != null && v !== '') from = +v || 0; } catch (e) { /* 무시 */ }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 21:42">
+  <meta name="sooho-upgrade" content="2026-12-13 21:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12102,6 +12102,13 @@ const GPV_BOOST = (() => {
   /* 자막 줄 글 → 악보 낱말(W) 맞대기 (2026-12-12 17:31 수호: 「오류 수정 버튼을 눌렀는데 바로 적용이 되지 않는 문제」 — 글자 수로만 세다가
      악보 가사와 고친 글이 한 글자라도 다르면(여 하나 더 넣음 등) 그 뒤가 줄줄이 밀려 「하여행 / 네갈까요 버킷」처럼 엉켰다)
      → 고친 글과 악보 글자를 LCS(가장 긴 같은 차례)로 맞대어, 낱말마다 고친 글의 어느 부분인지 찾는다. 보이는 글은 보컬이 고친 글 그대로(띄어쓰기·바뀐 글자 포함), 시각만 악보 음표 */
+  function voxSplitItems(W) {
+    const out = []; W.forEach(x => { const ws = String(x.w || '').split(/[\s\u00a0]+/).filter(Boolean); if (ws.length < 2) { out.push(x); return; }
+      const t0 = x.tick, t1 = Math.max(x.tick + ws.length, x.end || x.tick), n = ws.length;
+      ws.forEach((w, i) => { const y = Object.assign({}, x, { w, tick: Math.round(t0 + (t1 - t0) * i / n), end: Math.round(t0 + (t1 - t0) * (i + 1) / n), d: null, sp: undefined });
+        if (i > 0) { delete y.start; } if (i < n - 1) { delete y.pe; delete y.pc; delete y.sg; } out.push(y); }); });
+    return out;
+  }
   function voxUserParts(W, L) {
     const key = L.join('\n') + '|' + W.map(x => x.w).join(' ');
     if (VOX.upKey === key && VOX.upRes) { const R = VOX.upRes; W.forEach((x, i) => { const r = R.tok[i]; if (r) { x.d = r.d; x.sp = r.sp; } }); const out = R.lines.map(ix => ix.map(i => W[i])); if (R.rest.length) { const LL = voxLearnGet(); voxHeur(R.rest.map(i => W[i])).forEach(x => { const bare = voxBare(x.map(y => y.w).join('')), t = LL[bare] || voxEngSpace(bare); if (t) voxSpace(x, t); out.push(x); }); } return out; }
@@ -12164,7 +12171,9 @@ const GPV_BOOST = (() => {
     let parts = null;
     /* 보컬이 완성한 자막의 한 줄은 길어도 나누지 않는다 (12-13 21:42 수호: 「이건 한 줄이기 때문에 한 줄에 보여줘야 해」 — 「Strike up the band make the fireflies and silver moon sparkling」이
        글자 수(VOX_SPLIT 44자)를 넘어 세 문장으로 나뉘어 보였다). 화면 폭에 안 들어가면 같은 문장 안에서 낱말 단위로 아랫줄(같은 노란색)로만 넘어감 */
-    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(W, UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    /* 한 박에 여러 낱말이 붙은 칸(「your   lift」)은 낱말마다 나눠서 맞댄다 (12-13 21:49 수호: 「lift 위치가 아랫줄인데」 — 37마디 넷째 박의 「your」와 「lift」가 한 칸이라
+       완성 자막의 줄 경계(…lift your | lift your open hand)를 넘지 못하고 둘 다 윗줄로 갔다. 기록 sttPut: 「37마디 36/48: your   lift」). 박 안에서 시각을 고르게 나눔 */
+    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(voxSplitItems(W), UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
     /* 받아 적은·고친 줄도 길면(VOX_SPLIT 넘게) 쉼표·쉬는 틈·가운데 쪽에서 저절로 둘로 (12-12 23:52 수호: 「이렇게 길면 ,단위나 음절단위로 적절히 끊어줘야해 그게 자동화야」) — 전에는 그 줄 그대로라 가로 화면에서 3~4줄로 접혔다 */
     /* Claude 줄 나누기를 가사 글자로도 찾기 (21:17 수호: 「가사 싱크만 다시 맞췄는데 줄까지 다 흐트러졌어」) — 지문(sig)은 음표에 붙은 자리로 만들어서 싱크를 다시 맞추면 바뀐다.
        글자가 같으면 예전 답(줄 글)을 보컬 완성본처럼 글자로 맞대어 쓴다 */
@@ -17570,6 +17579,28 @@ const GPV_BOOST = (() => {
   function lyHistPush(text, why) { try { if (!String(text || '').trim()) return; const h = lyHistGet().filter(x => x.text !== text); h.unshift({ t: Date.now(), why: why || '', text: String(text).slice(0, 60000) }); localStorage.setItem(lyDraftKey() + '.hist', JSON.stringify(h.slice(0, 12))); } catch (e) { /* 무시 */ } }
   function lyDraftKey() { return 'gpv.lyDraft.' + recHash(songKey(S.fileName)); }
   function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v.slice(0, 60000)); else localStorage.removeItem(lyDraftKey()); } catch (e) { /* 무시 */ } }
+  /* 🔍 가사 찾기 (12-13 21:49 수호: 「여기에 돋보기 검색 버튼 만들어」) — 단추 바로 위에 떠 있는 작은 찾기 칸(다른 단추 자리를 밀지 않음).
+     치는 대로 그 글이 든 낱말 칸에 주황 테두리, 첫 칸으로 굴림. Enter = 다음 칸, Shift+Enter = 앞 칸, Esc·✕ = 닫기(테두리 지움) */
+  function lyFindOpen(p, box, btn) {
+    let f = document.getElementById('lyFind');
+    const clear = () => box.querySelectorAll('input.lyfind,input.lyfind1').forEach(e => e.classList.remove('lyfind', 'lyfind1'));
+    if (f) { f.remove(); clear(); return; }
+    if (!document.getElementById('lyFindCss')) { const st = document.createElement('style'); st.id = 'lyFindCss'; st.textContent = '#lyChips input.lyfind{box-shadow:0 0 0 3px #ff9f1a}#lyChips input.lyfind1{box-shadow:0 0 0 4px #ff6a00;background:#fff4e0}#lyFind{position:fixed;z-index:2147483000;display:flex;gap:4px;align-items:center;background:#fff;border:2px solid #ff9f1a;border-radius:10px;padding:4px 6px;box-shadow:0 4px 14px rgba(0,0,0,.25)}#lyFind input{font:600 16px system-ui;width:180px;border:1px solid #ccc;border-radius:6px;padding:4px 6px}#lyFind span{font:12px system-ui;color:#666;min-width:3.5em;text-align:center}#lyFind button{border:1px solid #ccc;background:#f7f7f7;border-radius:6px;height:28px;min-width:28px;font:700 14px system-ui}'; document.head.appendChild(st); }
+    f = document.createElement('div'); f.id = 'lyFind'; f.innerHTML = '<input type="search" placeholder="찾을 낱말" aria-label="가사 찾기"><span></span><button type="button" data-d="-1" title="앞 칸 (Shift+Enter)">▲</button><button type="button" data-d="1" title="다음 칸 (Enter)">▼</button><button type="button" data-d="x" title="닫기 (Esc)">✕</button>';
+    document.body.appendChild(f);
+    const r = btn.getBoundingClientRect(); f.style.top = Math.round(r.top - f.offsetHeight - 6 >= 4 ? r.top - f.offsetHeight - 6 : r.bottom + 6) + 'px';   /* 단추 위쪽에 띄워 가사 칸을 가리지 않게 */ f.style.left = Math.max(6, Math.round(Math.min(window.innerWidth - f.offsetWidth - 6, r.left))) + 'px';
+    const inp = f.querySelector('input'), cnt = f.querySelector('span'); let hits = [], at = -1;
+    const nz = t => String(t || '').toLowerCase().replace(/[^가-힣a-z0-9']/g, '');
+    const go = d => { if (!hits.length) return; at = (at + d + hits.length) % hits.length; hits.forEach(e => e.classList.remove('lyfind1')); const e = hits[at]; e.classList.add('lyfind1'); try { e.scrollIntoView({ block: 'center' }); } catch (x) { /* 무시 */ } cnt.textContent = (at + 1) + '/' + hits.length; };
+    const run = () => { clear(); const q = nz(inp.value); hits = []; at = -1; if (q) hits = Array.from(box.querySelectorAll('input[data-k]')).filter(e => nz(e.value).includes(q)); hits.forEach(e => e.classList.add('lyfind')); cnt.textContent = q ? (hits.length ? '' : '없음') : ''; if (hits.length) go(1); };
+    const close = () => { f.remove(); clear(); };
+    inp.addEventListener('input', run);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+    f.addEventListener('pointerdown', e => e.stopPropagation());
+    f.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.d === 'x') close(); else go(+b.dataset.d); inp.focus(); });
+    setTimeout(() => inp.focus(), 0);
+    const watch = setInterval(() => { if (!f.isConnected) { clearInterval(watch); return; } if (p.hidden || !p.isConnected) { clearInterval(watch); close(); } }, 500);
+  }
   function lyChips(p) {
     const ta = p.querySelector('#lySyncText'), box = p.querySelector('#lyChips'), rawBtn = p.querySelector('.raw'); if (!ta || !box) return;
     const timed = /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
@@ -17625,7 +17656,7 @@ const GPV_BOOST = (() => {
     if (!mini) { mini = document.createElement('span'); mini.id = 'lyEdBar'; if (head0 && head0.parentNode) { const hb = document.createElement('div'); hb.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap'; head0.style.whiteSpace = 'nowrap';   /* 좁은 휴대폰에서 제목이 세로로 찌그러지지 않게 — 단추 줄이 아랫줄로 */ head0.parentNode.insertBefore(hb, head0); hb.appendChild(head0); hb.appendChild(mini); } else p.insertBefore(mini, p.firstChild); }
     const mk = (ed, txt, tip, c) => '<button type="button" data-ed="' + ed + '" title="' + tip + '" style="min-width:40px;height:34px;padding:0 9px;border-radius:9px;border:1px solid ' + c[0] + ';background:' + c[1] + ';color:' + c[2] + ';font:800 15px system-ui;white-space:nowrap">' + txt + '</button>';
     mini.style.cssText = 'margin-left:auto;display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end';
-    mini.innerHTML = mk('play', S.playing ? '⏸' : '▶', '재생·멈춤', ['#9fc4a8', '#effaf1', '#1b6e33']) + mk('undo', '↶ 되돌리기', '방금 전으로 되돌리기 (Ctrl+Z)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('redo', '다시 ↷', '되돌린 것을 다시 하기 (Ctrl+Y)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기) — ` 키 · Ctrl+Backspace · Shift+Backspace', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '<small style="font-size:.75em">◀</small>합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기) — Ctrl+Enter · Shift+Enter', ['#b9c7de', '#f2f6fd', '#24508f']);
+    mini.innerHTML = mk('find', '🔍', '가사 찾기 — 낱말을 치면 그 칸으로 (Enter = 다음, Esc = 닫기)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('play', S.playing ? '⏸' : '▶', '재생·멈춤', ['#9fc4a8', '#effaf1', '#1b6e33']) + mk('undo', '↶ 되돌리기', '방금 전으로 되돌리기 (Ctrl+Z)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('redo', '다시 ↷', '되돌린 것을 다시 하기 (Ctrl+Y)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('tab', 'Tab ⇥', '다음 칸으로 (키보드 Tab 처럼)', ['#c9c9c9', '#f7f7f7', '#333']) + mk('prev', '⬅', '이 줄을 통째로 윗줄 끝에 붙이기(줄 합치기) — ` 키 · Ctrl+Backspace · Shift+Backspace', ['#b9c7de', '#f2f6fd', '#24508f']) + mk('del', '✕', '고른 칸 지우기', ['#e0b4b4', '#fff3f3', '#c62828']) + mk('join', '<small style="font-size:.75em">◀</small>합치기', '고른 칸을 앞 칸에 붙여 한 낱말로(「할」+「머니가」→「할머니가」)', ['#d8c38a', '#fff8e6', '#7a5a00']) + mk('add', '+', '고른 칸 뒤에 칸 넣기', ['#b4d6b9', '#f1fbf2', '#1b7a2c']) + mk('next', '다음 줄 ⏎', '고른 칸부터 다음 줄로(줄 나누기) — Ctrl+Enter · Shift+Enter', ['#b9c7de', '#f2f6fd', '#24508f']);
     mini.onpointerdown = ev => ev.preventDefault(); mini.onmousedown = ev => ev.preventDefault();
     /* ▶ 재생·멈춤은 누르는 순간 창(window) 맨 앞에서 바로 처리 (12-13 21:06·21:20 수호: 「재생 버튼이 안 먹네」) — 다른 창의 「밖을 누르면 닫기」(swallowTap)나 칸이 다시 그려지는 것에
        누름을 빼앗기지 않게. 원인은 아직 확인 못 함 → 누를 때마다 그때 상태와 1초 뒤 재생 여부를 기록(journal ly-play, 이 기기 gpv.lyPlayLog)에 남겨 다음에 원인을 찾는다 */
@@ -17642,7 +17673,7 @@ const GPV_BOOST = (() => {
       window.addEventListener('click', ev => { if (ev.target && ev.target.closest && ev.target.closest('#lyEdBar [data-ed="play"]')) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); } }, true);   // 눌림은 위에서 처리 — click 으로 한 번 더 바뀌지 않게
     }
     const rowHead = (r, w, t) => { const bm = /^\s*(\d+마디)/.exec(r.head || ''); return (bm ? bm[1] + ' ' : '') + (t != null ? '[' + tFmt(t) + '] ' : ''); };
-    mini.onclick = ev => { const btn = ev.target.closest('button'); if (btn && btn.dataset.ed === 'play') { ev.preventDefault(); try { togglePlay(); } catch (er) { console.warn(er); } setTimeout(playSync, 250); return; }   /* 재생·멈춤 — 되돌리기 앞 (12-13 19:34 수호) */
+    mini.onclick = ev => { const btn = ev.target.closest('button'); if (btn && btn.dataset.ed === 'find') { ev.preventDefault(); lyFindOpen(p, box, btn); return; } if (btn && btn.dataset.ed === 'play') { ev.preventDefault(); try { togglePlay(); } catch (er) { console.warn(er); } setTimeout(playSync, 250); return; }   /* 재생·멈춤 — 되돌리기 앞 (12-13 19:34 수호) */
       if (btn && (btn.dataset.ed === 'undo' || btn.dataset.ed === 'redo')) { ev.preventDefault(); if (p.__lyUndo) p.__lyUndo(btn.dataset.ed === 'undo' ? -1 : 1); return; } if (!btn || !act || !blocks[act.bi] || !blocks[act.bi][act.ri]) return; ev.preventDefault(); const { bi, ri, wi } = act, r = blocks[bi][ri], ed = btn.dataset.ed;
       if (ed === 'tab') {   // 다음 칸으로 — 줄 끝이면 다음 줄 첫 칸 (2026-12-12 17:09 수호: 「젤 앞에 tab 버튼 넣어 줘」)
         const all = Array.from(box.querySelectorAll('input[data-k]')), cur = box.querySelector('input[data-k="' + bi + '.' + ri + '.' + wi + '"]'), i = all.indexOf(cur);

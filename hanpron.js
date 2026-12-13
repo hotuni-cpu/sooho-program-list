@@ -22,7 +22,7 @@
   function look(w) { if (!DICT) return null; var i = DICT.indexOf('\n' + w + ' '); if (i < 0) return null; var j = DICT.indexOf('\n', i + 1); return DICT.slice(i + w.length + 2, j < 0 ? undefined : j).trim().split(' '); }
   // 약하게 읽는 낱말 · 붙어서 줄어드는 말
   var WEAK = { the: 'DH AH0', to: 'T AH0', and: 'AE0 N', a: 'AH0', of: 'AH0 V', an: 'AH0 N', for: 'F ER0', your: 'Y UH1 R', "you're": 'Y UH1 R', 'gonna': 'G AA1 N AH0', 'wanna': 'W AA1 N AH0', 'gotta': 'G AA1 T AH0', 'oh': 'OW1' };
-  var BREAK = { oh: 1, ooh: 1, ah: 1, aah: 1, oo: 1, whoa: 1, woah: 1, yeah: 1, hey: 1 };
+  var BREAK = { oh: 1 };   // oh 만 (20:41 수호: 「oh 만 특별히 그러네」)
   var OVR = { lead: 'L IY1 D', live: 'L IH1 V', tear: 'T IH1 R', wind: 'W IH1 N D' };   // 사전 첫 소리가 노래에서 드문 것
   var PAIR = { 'want to': 'W AA1 N AH0', 'going to': 'G AA1 N AH0', 'got to': 'G AA1 T AH0', 'let me': 'L EH1 M IY0', 'give me': 'G IH1 M IY0', 'kind of': 'K AY1 N AH0' };
   // 글자로 어림(사전에 없는 낱말)

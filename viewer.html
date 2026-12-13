@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 03:57">
+  <meta name="sooho-upgrade" content="2026-12-14 04:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13701,12 +13701,11 @@ const GPV_BOOST = (() => {
     const k = dbKey(), lk = 'gpv.dbeat.' + k;
     if (DBT.key === k && DBT.data) return DBT.data;
     let o = null;
-    try { o = JSON.parse(localStorage.getItem(lk) || 'null'); } catch (e) { o = null; }
-    if (!dbOk(o)) { o = null; try { const H = window.AIHelp; if (H && H.docGet) o = await Promise.race([H.docGet('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
+    /* 저장해 둔 첫 박자 결과(이 기기·db)는 읽지 않고 늘 새로 계산 (12-14 03:58 수호: 「제발 쓰지 말라고」) — 같은 화면 안에서만 DBT 로 다시 씀 */
+    if (false) { o = null; try { const H = window.AIHelp; if (H && H.docGet) o = await Promise.race([H.docGet('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
       if (dbOk(o)) { try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ } } else o = null; }
     if (!o) {
-      let no = 0; try { no = +localStorage.getItem(lk + '.no') || 0; } catch (e) { no = 0; }
-      if (Date.now() - no < 7 * 864e5 || !getMono) return null;
+      if (!getMono) return null;
       try {
         if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=2', 'Downbeat');
         const a = await getMono(); if (!a || !a.mono) return null;
@@ -14638,6 +14637,8 @@ const GPV_BOOST = (() => {
       for (let k = 0; k < 60 && S.fileName === fileName && AUX.restoreSeq === seq && !(S.score && auxKey(S.fileName, S.score) === aKey); k++) await new Promise(r => setTimeout(r, 250));
       if (S.fileName !== fileName || AUX.restoreSeq !== seq || !S.score || auxKey(S.fileName, S.score) !== aKey) return;
       score = S.score;
+      /* 다시 열 때도 저장해 둔 싱크는 쓰지 않고 음원만 다시 연결해 세 엔진으로 처음부터 맞춘다 (12-14 03:58 수호: 「제발 쓰지 말라고」) */
+      if (!AUX.name && !AUX.busy) { AUX.freshSync = true; try { await auxAttach(new File([rec.blob], rec.name, { type: rec.type || rec.blob.type || 'audio/mpeg' })); } catch (e) { console.warn('다시 열 때 새로 맞추기', e); } finally { AUX.freshSync = false; } return; }
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
       const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxScoreTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
       setTimeout(wait, 600);

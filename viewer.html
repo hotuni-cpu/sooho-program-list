@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 20:41">
+  <meta name="sooho-upgrade" content="2026-12-13 20:47">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12178,7 +12178,15 @@ const GPV_BOOST = (() => {
        띄어쓰기 엔진·배운 띄어쓰기는 낱말이 붙어 있는 글자에서 다시 나누므로 영어에서는 낱말 속을 가를 수 있다 → 영어 칸은 표시 글의 띄어쓰기가 악보 글과 다르면 표시 글을 쓰지 않음 */
     parts.forEach(seg => seg.forEach(x => { if (x && x.d != null && /[A-Za-z]/.test(String(x.w || ''))) { const sw = String(x.w).replace(/-$/, '').trim().split(/\s+/).length, sd = String(x.d).trim().split(/\s+/).length, lw = String(x.w).toLowerCase().replace(/[^a-z0-9가-힣]/g, ''), ld = String(x.d).toLowerCase().replace(/[^a-z0-9가-힣]/g, '');
       if (sw !== sd || lw !== ld) { x.d = null; x.sp = undefined; } } }));   // 글자도 같아야 — 고친 줄을 글자로 맞댈 때 앞 칸이 「moonlit f」, 뒤 칸이 「loor」처럼 글자를 나눠 가질 수 있음
-    return parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, t2: w[w.length - 1].sg || w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, d: x.d, sp: x.sp, tick: x.tick, end: x.end })) }));
+    const R = parts.map(w => ({ t0: w[0].tick, t1: w[w.length - 1].end, t2: w[w.length - 1].sg || w[w.length - 1].end, e0: w[0].ei, text: voxJoin(w), ws: w.map(x => ({ w: x.w, d: x.d, sp: x.sp, tick: x.tick, end: x.end })) }));
+    /* 다음 줄 시작보다 늦게 찍힌 낱말 시각은 노래방에서 쓰지 않음 (12-13 20:46 수호: 「이건 왜 커서가 스에 멈추나」 — Kiss Me 71마디 「So kiss me」의 me 가 3:10.30 으로 찍혀
+       다음 줄 So 3:09.96 보다 늦었고, 커서가 kiss 에서 me 까지 10초 가까이 기어갔다). 그런 낱말은 바로 앞 낱말 간격만큼 뒤로 놓고(1/4박~2박), 가사 칸의 빨간 표시는 그대로 */
+    R.forEach((s, i) => { const nx = R[i + 1]; if (!nx || !s.ws || s.ws.length < 2) return; let ch = false;
+      for (let k = 1; k < s.ws.length; k++) { const w = s.ws[k], p = s.ws[k - 1]; if (w.tick < nx.t0) continue;
+        const g0 = k >= 2 ? p.tick - s.ws[k - 2].tick : 960, g = Math.max(240, Math.min(1920, g0 || 960));
+        w.tick = Math.min(p.tick + g, nx.t0 - 60); if (w.tick <= p.tick) w.tick = p.tick + 1; w.end = Math.min(w.tick + g, nx.t0 - 30); w.bad = true; ch = true; }
+      if (ch) { const L = s.ws[s.ws.length - 1]; s.t1 = L.end; s.t2 = L.end; } });
+    return R;
   }
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
   function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }

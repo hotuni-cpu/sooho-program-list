@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 00:27">
+  <meta name="sooho-upgrade" content="2026-12-14 00:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -22826,6 +22826,14 @@ const GPV_BOOST = (() => {
             /* 기기 저장에 기록이 없어도(저장 공간 등) 지금 들고 있는 음원·싱크를 그대로 새 악보에 다시 붙인다 */
             const keep = AUX.name && AUX.bytes ? { name: AUX.name, type: AUX.type, fromVideo: AUX.fromVideo, bytes: AUX.bytes, env: AUX.env, dur: AUX.dur, stemKey: AUX.stemKey || '', sync: JSON.parse(JSON.stringify(AUX.sync || null)) } : null;
             if (keep && keep.sync && ns.masterBars.length !== S.score.masterBars.length) { delete keep.sync.ok; delete keep.sync.okSig; }
+            /* 그전 악보에 고친 것(수정 기록·고치던 것·복구 기록)은 새 악보에 입히지 않는다 (12-14 00:53 수호: 「악보를 바꿨는데 그전 수정사항이 적용되면 어떡하니」) —
+               고친 것은 파일 이름+트랙 수 열쇠(gpvne2.*)라 같은 이름으로 열면 그대로 입혀졌다. 지우지 않고 gpvne2.swapbak.* 으로 옮겨 둠(되살릴 수 있게) */
+            try { const at = Date.now(); [S.score.tracks.length, ns.tracks.length].forEach(tn => { const h = neHash(String(name) + '|' + tn);
+                ['gpvne2.', 'gpvne2.draft.', 'gpvne2.hist.'].forEach(p => { const v = localStorage.getItem(p + h); if (v != null) { try { localStorage.setItem('gpvne2.swapbak.' + at + '.' + p + h, v); } catch (e) { /* 공간이 모자라면 옮기지 못해도 지움 */ } localStorage.removeItem(p + h); } }); });
+              NE.undo = []; NE.redo = []; NE.hist = []; } catch (e) { console.warn('악보 교체: 그전 수정 치우기', e); }
+            /* 가사도 그전 악보 것을 입히지 않음 (12-14 00:54 수호: 「악보 읽으면 악보만 보고 악보 변환해」) — 가사 창 글·받아 적은 글·보컬 완성 자막·고친 줄은 치우고(글은 gpv.swapbak.* 에 보관), 새 악보에 적힌 가사만 */
+            try { const at2 = Date.now(), dk = lyDraftKey(); ['', '.stt', '.prev'].forEach(x => { const v = localStorage.getItem(dk + x); if (v != null) { try { localStorage.setItem('gpv.swapbak.' + at2 + '.' + dk + x, v); } catch (e) { /* 무시 */ } localStorage.removeItem(dk + x); } });
+              lyEditReset(); const lp = document.getElementById('lySyncDlg'); if (lp) { lySongReset(lp); lp.dataset.song = '\u0000'; } } catch (e) { console.warn('악보 교체: 그전 가사 치우기', e); }
             const old = S.score; openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
             let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 60) setTimeout(back, 500); return; }
               setTimeout(() => { try { if (keep && !AUX.name && S.fileName === name && !AUX.busy) { Object.assign(AUX, { name: keep.name, type: keep.type, fromVideo: keep.fromVideo, bytes: keep.bytes, env: keep.env, dur: keep.dur, stemKey: keep.stemKey, sync: keep.sync });

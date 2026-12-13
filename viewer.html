@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 20:14">
+  <meta name="sooho-upgrade" content="2026-12-13 20:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12290,7 +12290,7 @@ const GPV_BOOST = (() => {
         ps.forEach(p => { words.push({ t: p.replace(/-$/, ''), k }); }); own[k] = []; });
       const hw = HanPron.words(words.map(w => w.t));
       words.forEach((w, i) => own[w.k].push({ en: w.t, h: hw[i] ? hw[i].h : '', glue: !!(hw[i] && hw[i].glue) }));
-      const out = raw.map((t, k) => { const ps = own[k] || []; return { parts: ps, glue: ps.length ? ps[0].glue : true, h: ps.map((q, j) => (j && !q.glue ? ' ' : '') + q.h).join('') }; });
+      const out = raw.map((t, k) => { const ps = own[k] || []; return { parts: ps, glue: !ps.length || !ps.some(q => q.h), h: ps.map(q => q.h).filter(Boolean).join(' ') }; });   // 띄어쓰기는 영어 낱말 그대로 (20:21 수호: 「한글도 영어 단어에 맞게 띄어쓰기」 — 이어 읽어도 낱말마다 띄움)
       s.__han = out; return out; } catch (e) { console.warn('한글 발음', e); return null; }
   }
   function voxHanLine(s) { const hw = voxHanWords(s); return hw ? hw.map((x, i) => (i && !x.glue ? ' ' : '') + x.h).join('').trim() : null; }
@@ -12314,7 +12314,7 @@ const GPV_BOOST = (() => {
      ⑤ 소수점 자리로 움직임(반올림 안 함) · ⑥ 끊김 기록은 JANK(vxSkip: 0.05초 넘게 화면을 건너뛴 횟수, vxCar: 쓴 방식) */
   const VXC = { anim: null, key: '', run: -1, t0: 0, rate: 0, path: null, pkey: '', loop: 0 };
   const vxWaapi = (() => { try { return typeof Element !== 'undefined' && typeof Element.prototype.animate === 'function'; } catch (e) { return false; } })();
-  function voxCarPath(s, M) {
+  function voxCarPath(s, M, cap) {
     const pts = [], n = s.ws.length, tE = Math.max(s.t1, s.t2 || 0);
     for (let k = 0; k < n; k++) { const m = M[k]; if (!m) continue; const w = s.ws[k], nx = k + 1 < n ? s.ws[k + 1].tick : tE;
       let we = Math.min(nx, Math.max(w.tick + 1, w.end || nx)); const sp = Math.min(60, Math.max(1, (nx - w.tick) * 0.15));   // 빈칸을 건너는 짧은 틈은 늘 남김
@@ -12322,6 +12322,13 @@ const GPV_BOOST = (() => {
       if (k + 1 === n) we = Math.max(we, tE);   // 줄 마지막 낱말은 끝까지 부르는 동안 천천히 — 끝에 먼저 가서 서 있다가 넘어가지 않게 (20:04 수호: 「영어가 그 줄 마지막에 멈춰 있는 경우가 있어」)
       pts.push({ t: w.tick, x: m[0], y: m[1], h: m[3] }, { t: we, x: m[0] + m[2], y: m[1], h: m[3] }); }
     for (let i = 1; i < pts.length; i++) { if (pts[i].t <= pts[i - 1].t) pts[i].t = pts[i - 1].t + 0.5; }
+    /* 줄이 바뀌기 전에 마지막 낱말까지 다 지나가게 (20:21 수호: 「커서가 마지막 단어에서 안 지나가, 그냥 지나가 버려」) — 노래방 줄은 다음 줄 노란불(새 가사 2초 전, voxAt 의 ta)에 바뀌는데
+       커서 길은 마지막 낱말 끝(이어 부르는 끝 t2)까지라, 그 전에 줄이 바뀌어 마지막 낱말을 못 지나갔다. 끝이 그보다 늦으면: 마지막 낱말 시작이 그 전이면 끝만 당기고, 시작부터 늦으면 줄 전체를 고르게 당김 */
+    if (cap != null && pts.length >= 2 && pts[pts.length - 1].t > cap) {
+      const L = pts.length, ls = pts[L - 2], p0 = pts[0].t;
+      if (ls.t < cap - 60) pts[L - 1].t = cap;
+      else if (cap > p0 + 60) { const k = (cap - p0) / (pts[L - 1].t - p0); pts.forEach(q => { q.t = p0 + (q.t - p0) * k; }); }
+      for (let i = 1; i < pts.length; i++) { if (pts[i].t <= pts[i - 1].t) pts[i].t = pts[i - 1].t + 0.5; } }
     const runs = []; let cur = null;
     pts.forEach(q => { if (!cur || Math.abs(q.y - cur.y) > 2 || q.x < cur.P[cur.P.length - 1].x - 1) { cur = { y: q.y, h: q.h, P: [] }; runs.push(cur); } cur.P.push(q); });
     runs.forEach(r => { const P = r.P, N = P.length, d = [], m = new Array(N).fill(0);
@@ -12352,7 +12359,7 @@ const GPV_BOOST = (() => {
     /* 낱말 자리는 줄이 바뀔 때·크기가 바뀔 때만 한 번 재고(줄 안 자리), 커서는 그 줄 안에 넣어 옮기기만 한다 (20:42 수호: 「더 찾아봐, 심각해」) */
     if (VOX.carLine !== line || car.parentNode !== line || VOX.carStamp !== VOX.layStamp) { voxCarStop(); VOX.carLine = line; VOX.carStamp = VOX.layStamp; if (car.parentNode !== line) line.appendChild(car);
       VOX.carM = Array.from(line.querySelectorAll('.vx-w')).map(e => [e.offsetLeft, e.offsetTop, e.offsetWidth, e.offsetHeight]); }
-    const pkey = VOX.carStamp + '|' + VOX.y + '|' + s.t0; if (VXC.pkey !== pkey || !VXC.path) { VXC.pkey = pkey; VXC.path = VOX.carM && VOX.carM.length ? voxCarPath(s, VOX.carM) : null; voxCarStop(); }
+    const pkey = VOX.carStamp + '|' + VOX.y + '|' + s.t0; if (VXC.pkey !== pkey || !VXC.path) { VXC.pkey = pkey; const nx2 = VOX.sents[VOX.y + 1], cap = nx2 ? (nx2.cnt ? Math.max(s.t1, s.t0) : (nx2.ta != null ? nx2.ta : nx2.t0)) - 30 : null; VXC.path = VOX.carM && VOX.carM.length ? voxCarPath(s, VOX.carM, cap) : null; voxCarStop(); }
     const runs = VXC.path; if (!runs || !runs.length) { voxCarStop(); car.hidden = true; return; }
     const ri = voxCarRun(runs, tick), r = runs[ri], h = Math.round(r.h) + 'px', tf = x => 'translate(' + (x - 2).toFixed(1) + 'px,' + r.y + 'px)';
     if (car.style.height !== h) car.style.height = h; if (car.hidden) car.hidden = false;

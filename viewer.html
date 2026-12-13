@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 02:05">
+  <meta name="sooho-upgrade" content="2026-12-14 02:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17265,6 +17265,15 @@ const GPV_BOOST = (() => {
   window.__gpvSongArrive = function (score) { let n = 0; const go = () => { if (S.score !== score && ++n < 150) { setTimeout(go, 200); return; }
     S.opening = 0; clearTimeout(S.openingTO); document.documentElement.classList.remove('gpv-opening');
     const p = document.getElementById('lySyncDlg'); if (p && p.dataset.song !== songKey(S.fileName)) { lySongReset(p); if (!p.hidden && S.score) lyKaraokeOpen().catch(e => console.warn('새 곡 가사 창', e)); } }; go(); };
+  /* 가사 창 글에서도 사이트 주소·숫자만 있는 낱말을 뺀다 (12-14 02:06 수호 화면 — 악보 가사는 걸렀는데 가사 창 글(이 기기에 둔 글·기록)에 www·mymusicsheet·1 4 가 남아 있었다).
+     낱말 시각은 그대로, 줄 첫 낱말이 빠지면 다음 낱말 시각이 줄 머리 시각이 됨. 낱말이 다 빠진 줄은 줄째로 뺌 */
+  function lyJunkStrip(text) { let n = 0;
+    const out = String(text || '').replace(/\r/g, '').split('\n').map(line => { if (!line.trim()) return line;
+      const m = /^(\s*(?:\d+\s*마디\s*)?)(?:\[(\d{1,2}:\d{2}(?:\.\d+)?)\]\s*)?(.*)$/.exec(line); if (!m) return line;
+      const toks = m[3].trim().split(/\s+/).filter(Boolean).map((tk, i) => { const q = /^<(\d{1,2}:\d{2}(?:\.\d+)?)>(.*)$/.exec(tk); return q ? { t: q[1], w: q[2] } : { t: i === 0 ? m[2] : null, w: tk }; });
+      const keep = toks.filter(o => !lyJunkWord(o.w)); if (keep.length === toks.length) return line; n += toks.length - keep.length; if (!keep.length) return null;
+      return m[1] + (keep[0].t ? '[' + keep[0].t + '] ' : '') + keep.map((o, i) => (i && o.t ? '<' + o.t + '>' : '') + o.w).join(' '); }).filter(l => l !== null);
+    return { text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), n }; }
   async function lySyncOpen(silent) {
     let p = document.getElementById('lySyncDlg');
     if (!p) {
@@ -17364,6 +17373,7 @@ const GPV_BOOST = (() => {
     if (ly && ly.lines && ly.lines.length && !ta.value.trim()) { const f = t => { const m = Math.floor(t / 60), sec = t - m * 60; return '[' + String(m).padStart(2, '0') + ':' + sec.toFixed(2).padStart(5, '0') + '] '; }; ta.value = ly.lines.map((l, i) => (ly.times && ly.times[i] != null ? f(ly.times[i]) : '') + l).join('\n'); }
     /* 이 기기에 없으면 기록(vox/sync_<곡>)의 받아 적은·맞춘 가사 글을 가져온다 — 어느 기기에서 열어도 가사 칸 보기가 비지 않게 (TODO 노래방 자막 1번) */
     try { if (!ta.value.trim() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('vox/sync_' + voxUserKey()); if (d && d.text && !ta.value.trim()) { ta.value = d.text; lyDraftSave(); } } } catch (e) { /* 무시 */ }
+    try { const j = lyJunkStrip(ta.value); if (j.n) { ta.value = j.text; lyDraftSave(); } } catch (e) { /* 무시 */ }   // 사이트 주소·숫자 낱말 빼기
     if (silent) return;
     p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
   }

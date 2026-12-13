@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 02:01">
+  <meta name="sooho-upgrade" content="2026-12-14 02:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5688,6 +5688,9 @@ const GPV_BOOST = (() => {
       best.lyrics = o.ly.slice(); n++; });
     return n;
   }
+  /* 가사가 아닌 글 (12-14 02:00·02:02 수호: 「이런 것은 좀 빼 줘」 — PDF 악보의 사이트 주소 워터마크와 「1 4」「2 4」 같은 숫자가 가사 칸에 들어갔다).
+     열 때마다 악보 가사에서 저절로 뺀다(이미 만든 악보도) */
+  function lyJunkWord(x) { const w = String(x || '').trim(); return !!w && (/www|https?:|\.(com|net|org|kr|co)\b|^com$|@|©|copyright|musicsheet|coverskills/i.test(w) || /^[\d\s.,:\/\-]+$/.test(w)); }
   function applySolfa(score, keepLyric) {
     let n = 0;
     const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?[\^_]{0,2}$/.test(String(s).trim());
@@ -5702,7 +5705,7 @@ const GPV_BOOST = (() => {
         t.staves.forEach(st => st.bars.forEach((bar, bi) => bar.voices.forEach(v => v.beats.forEach(bt => {
           // 박마다 원래 가사를 한 번만 기억 (전에 넣은 계이름 줄·기타프로 파일에 이미 들어 있던 계이름 줄은 뺌)
           if (!('__ly' in bt)) {
-            let ly = bt.lyrics ? bt.lyrics.filter(s => String(s).charAt(0) !== SOLFA_MARK) : null;
+            let ly = bt.lyrics ? bt.lyrics.filter(s => String(s).charAt(0) !== SOLFA_MARK && !lyJunkWord(s)) : null;   // 사이트 주소·숫자만 있는 글은 가사가 아님 (12-14 02:02 수호 화면: www·mymusicsheet·com·coverskills·1 4)
             if (ly && ly.some(s => String(s).charAt(0) === LY_MARK)) { const f0 = lyParse(String(ly.find(s => String(s).charAt(0) === LY_MARK))); bt.__lyA = f0.code; bt.__lyX = f0.dx; ly = ly.map(s => String(s).charAt(0) === LY_MARK ? lyParse(String(s)).txt : s); }
             if (ly && stripSol) ly = ly.map(s => isSolfa(s) ? '' : s);
             if (ly && ly.length > 1 && isSolfa(ly[1])) ly.splice(1, 1);   // 예전 파일: 가사 아래 줄에 계이름

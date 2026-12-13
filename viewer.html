@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 20:12">
+  <meta name="sooho-upgrade" content="2026-12-13 20:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12284,9 +12284,13 @@ const GPV_BOOST = (() => {
   }
   function voxHanWords(s) {   // 낱말마다 [{h, glue}] — 영어가 없는 줄은 null
     if (!s || !s.ws || !/[A-Za-z]/.test(s.text || '')) return null; if (s.__han) return s.__han; if (!voxHanReady()) return null;
-    try { const raw = s.ws.map(x => String(x.d != null ? x.d : x.w)); const grp = []; raw.forEach((w, k) => { if (k && /-$/.test(raw[k - 1])) grp[grp.length - 1].push(k); else grp.push([k]); });
-      const hw = HanPron.words(grp.map(g => g.map(k => raw[k].replace(/-$/, '')).join(''))), out = new Array(raw.length);
-      grp.forEach((g, i) => g.forEach((k, j) => { out[k] = j ? { h: '', glue: true } : hw[i]; }));
+    /* 박 하나에 낱말이 여럿 붙은 칸(「Beside the green green grass」가 한 칸)도 낱말마다 나눠서 바꾼다 (20:14 수호: 「각각 영어 단어 아래 각각 한글 하나씩」 — 칸째로 한 낱말로 보고 사전에서 못 찾아 글자로 어림했다) */
+    try { const raw = s.ws.map(x => String(x.d != null ? x.d : x.w)), words = [], own = [];
+      raw.forEach((t, k) => { const ps = t.split(/\s+/).filter(Boolean); if (k && /-$/.test(raw[k - 1]) && words.length) { words[words.length - 1].t += (ps.shift() || '').replace(/-$/, ''); }
+        ps.forEach(p => { words.push({ t: p.replace(/-$/, ''), k }); }); own[k] = []; });
+      const hw = HanPron.words(words.map(w => w.t));
+      words.forEach((w, i) => own[w.k].push({ en: w.t, h: hw[i] ? hw[i].h : '', glue: !!(hw[i] && hw[i].glue) }));
+      const out = raw.map((t, k) => { const ps = own[k] || []; return { parts: ps, glue: ps.length ? ps[0].glue : true, h: ps.map((q, j) => (j && !q.glue ? ' ' : '') + q.h).join('') }; });
       s.__han = out; return out; } catch (e) { console.warn('한글 발음', e); return null; }
   }
   function voxHanLine(s) { const hw = voxHanWords(s); return hw ? hw.map((x, i) => (i && !x.glue ? ' ' : '') + x.h).join('').trim() : null; }
@@ -12298,8 +12302,9 @@ const GPV_BOOST = (() => {
     let prev = '';
     s.ws.forEach((x, k) => { let w = x.w; const glue = x.d != null ? !x.sp : k > 0 && ((/^[가-힣]$/.test(w) && /[가-힣]$/.test(prev)) || /-$/.test(prev)); if (k > 0 && !glue) el.appendChild(document.createTextNode(' '));   // Claude 가 다시 띄어 쓴 낱말이면 그 띄어쓰기로
       const sp = document.createElement('span'); sp.className = 'vx-w'; sp.dataset.k = String(k); sp.textContent = (k === 0 ? voxCap : String)(x.d != null ? x.d : w.replace(/-$/, ''));
-      if (hm === 2 && hw) { const wb = document.createElement('span'); wb.className = 'vx-wb'; const hs = document.createElement('span'); hs.className = 'vx-hw'; hs.textContent = hw[k] ? hw[k].h : ''; wb.appendChild(sp); wb.appendChild(hs); el.appendChild(wb); }   // 둘 다: 낱말마다 바로 아래에 한글 (20:09 수호: 「위 영어 바로 아래에 딱 맞게, 단어마다」)
-      else el.appendChild(sp); prev = w; });
+      if (hm === 2 && hw && hw[k] && hw[k].parts.length) {   // 둘 다: 영어 낱말마다 바로 아래에 그 낱말의 한글 (20:09·20:14 수호: 「각각 영어 단어 아래 각각 한글 하나씩」) — 한 칸에 낱말이 여럿이면 칸 안에서 낱말마다
+        sp.textContent = ''; hw[k].parts.forEach((q, j) => { if (j) sp.appendChild(document.createTextNode(' ')); const wb = document.createElement('span'); wb.className = 'vx-wb'; const en = document.createElement('span'); en.textContent = (k === 0 && j === 0 ? voxCap : String)(q.en); const hs = document.createElement('span'); hs.className = 'vx-hw'; hs.textContent = q.h; wb.appendChild(en); wb.appendChild(hs); sp.appendChild(wb); }); }
+      el.appendChild(sp); prev = w; });
   }
   /* ── 자막 커서 부드럽게 (2026-12-13 18:55 수호: 「아직 자막커서가 끊기는 경향이 있어」 → 아이디어 1~6 모두 「//」) ──
      ① 커서 움직임은 브라우저(합성 단계 애니메이션, Web Animations)에 맡긴다 — 한 화면 줄(행)마다 「지금부터 그 행 끝까지」 길을 한 번 주면

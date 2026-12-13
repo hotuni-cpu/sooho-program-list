@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 04:38">
+  <meta name="sooho-upgrade" content="2026-12-14 04:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14540,7 +14540,7 @@ const GPV_BOOST = (() => {
       let auxChanged = false;
       if (d.aux && d.aux.sync) {
         const sync = JSON.parse(d.aux.sync); let have = null; try { have = await LAST.getKey(aKey); } catch (e) { have = null; }
-        if (have && have.blob && have.name === d.aux.name && have.blob.size === d.aux.size) { if (JSON.stringify(have.sync) !== d.aux.sync) { await LAST.putKey(aKey, Object.assign({}, have, { sync, at: Date.now() })); auxChanged = true; } }
+        if (have && have.blob && have.name === d.aux.name && have.blob.size === d.aux.size) { /* 다른 기기의 싱크는 받아 오지 않는다 — 싱크는 이 기기에서 새 엔진으로 새로 (12-14 04:38 수호: 「씽크는 새로운 엔진으로 새롭게 만들어야 해, 지금이 시작이야」) */ }
         else if (d.aux.id) {
           toast('다른 기기에서 연결한 음원을 받는 중이에요…', 4000);
           const r = await fetch('/_blob/' + d.aux.id);
@@ -14549,7 +14549,7 @@ const GPV_BOOST = (() => {
         }
       }
       if (sameFile && sameNe) {   // 악보·가사는 같고 음원이나 싱크만 바뀜 → 다시 열지 않고 음원만 맞춘다
-        if (auxChanged) { if (AUX.name === d.aux.name && AUX.bytes && AUX.bytes.length === d.aux.size) { AUX.sync = JSON.parse(d.aux.sync); auxApply(S.score, AUX.sync); auxLabel(); auxRerender(); } else auxRestore(S.score, S.fileName); toastOff('다른 기기에서 맞춘 음원·싱크를 받아 왔어요.', 3000); }
+        if (auxChanged) { if (AUX.name === d.aux.name && AUX.bytes && AUX.bytes.length === d.aux.size) { /* 같은 음원이면 지금 싱크 그대로 */ } else { auxRestore(S.score, S.fileName); toastOff('다른 기기에서 연결한 음원을 받아 왔어요. 싱크는 새로 맞춰요.', 3000); } }
         workBase(d.at); return;
       }
       let files = sameFile ? S.curFiles : null;
@@ -14914,7 +14914,7 @@ const GPV_BOOST = (() => {
           if (R && R.fit >= 0.6 && R.pts[0] >= 0) { c.dbSig = { a: Math.round(R.pts[0] * 100) / 100, b: Math.round(R.pts[R.pts.length - 1] * 100) / 100 }; c.rank *= R.fit >= 0.85 ? 1.35 : 1.1; } else c.rank *= 0.8; } catch (e) { /* 무시 */ } }); }
     /* 음원보다 반 마디 넘게 길게 끝나는 후보는 틀린 것이 확실 — 맨 뒤로 (2026-12-12 Creep: 「곡 가운데부터 맞추고 앞을 예측」 후보가 두 마디 밀려 90마디 끝이 음원 끝을 넘었다) */
     if (AUX.dur > 0) list.forEach(c => { try { if (auxSyncOver(recToSync(c, T), T, AUX.dur)) { c.rank *= 0.05; c.over = 1; } } catch (e) { /* 무시 */ } });
-    const win = recWins(); list.forEach(c => { const w = win[c.kind + (c.by ? '+stem' : '')] || 0; c.rank *= 1 + Math.min(0.15, w * 0.03); });   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
+    /* 전에 「싱크 완료」가 나온 방법을 앞에 두던 것(gpv.syncWin)은 뺌 — 그전 기록은 쓰지 않는다 (12-14 04:38) */   // 전에 「싱크 완료」가 나온 방법을 조금 앞에
     if (vlineC) vlineC.rank = 1e9;   // 줄 시각으로 맞춘 것은 늘 첫 추천(다른 견주기가 순위를 깎지 않게)
     list.sort((p, q) => q.rank - p.rank);
     const uniq = []; list.forEach(c => { c.sig = c.dbSig || recSig(recToSync(c, T), T); if (!uniq.some(u => recNear(u.sig, c.sig))) uniq.push(c); });

@@ -16,13 +16,16 @@ const CASES = [
   { name: '원래 따로인 줄은 잇지 않음', user: ['Lead me', 'out on the moonlit floor'],
     text: '15마디 [00:44.80] Lead\n15마디 [00:45.42] me\n\n16마디 [00:46.00] out <00:46.30>on',
     want: [['Lead', 'me'], ['out', 'on']] },
+  { name: '싱크 다시 맞추기가 마디마다 나눈 문장 — 오류 수정 완료 때 줄로 다시 잇기(12-13 21:13)', fix: ['You wear those shoes and I will', 'wear that dress Oh', 'Strike up the band Make the fireflies dance Silver moon sparkling'], user: ['wear', 'that dress Oh'],
+    text: '11마디 [00:35.20] You <00:35.50>wear\n\n12마디 [00:37.66] wear\n\n12마디 [00:37.68] that <00:38.22>dress <00:38.88>Oh\n\n18마디 [00:51.92] Strike <00:52.52>up <00:52.60>the <00:52.74>band\n\n18마디 [00:53.38] Make\n\n18마디 [00:53.40] the\n\n18마디 [00:53.85] fireflies\n\n19마디 [00:54.34] dance\n\n19마디 [00:55.24] Silver <00:55.78>moon <00:56.20>sparkling',
+    want: [['You', 'wear'], ['wear', 'that', 'dress', 'Oh'], ['Strike', 'up', 'the', 'band', 'Make', 'the', 'fireflies', 'dance', 'Silver', 'moon', 'sparkling']] },
 ];
 let all = true;
 (async () => {
   for (const c of CASES) {
-    const env = { S: { fileName: 't.gp', score: null }, AUX: { name: 'a' }, STT: { busy: false }, LY_FRESH: {}, localStorage: { setItem() {}, getItem() { return null; } },
+    const env = { S: { fileName: 't.gp', score: null }, AUX: { name: 'a' }, STT: { busy: false }, LY_FRESH: {}, localStorage: { setItem() {}, getItem(k) { return /lyFixLines/.test(k) && c.fix ? JSON.stringify(c.fix) : null; } },
       loadJs: async () => {}, lySttAudio: async () => null, recHash: s => String(s), lyBarFinder: () => null, lyHistPush() {}, lyDraftSave() {}, lyChips() {}, lySyncApply: async () => {},
-      voxUserGet: () => c.user || null, window: {}, console };
+      voxUserGet: () => c.user || null, voxUserKey: () => 'k', voxUserLines: t => [t], window: {}, console };
     const f = new Function(...Object.keys(env), src.slice(a, b) + '; return { lyReadW, lyWriteW, lyJoinShort, lyWordFix };');
     const k = f(...Object.values(env));
     const W = k.lyReadW(c.text); k.lyJoinShort(W); await k.lyWordFix(W, () => {});

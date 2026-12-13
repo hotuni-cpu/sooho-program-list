@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 21:10">
+  <meta name="sooho-upgrade" content="2026-12-13 21:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16967,18 +16967,22 @@ const GPV_BOOST = (() => {
       while ((m = rx.exec(l))) { add(l.slice(last, m.index)); t = +m[1] * 60 + parseFloat(m[2]); last = rx.lastIndex; } add(l.slice(last)); });
     return bad || !W.length ? null : W.filter(ws => ws.length);
   }
+  /* 「오류 수정 완료」 때 수호가 나눈 문장 줄(이 기기). 없으면 null — lyAutoFix 가 기록(sttFix/)에서 한 번 받아 둔다 */
+  function lyFixLines() { try { const L = JSON.parse(localStorage.getItem('gpv.lyFixLines.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
+  function lyFixLinesSave(text) { try { const L = voxUserLines(text); if (L.length) localStorage.setItem('gpv.lyFixLines.' + voxUserKey(), JSON.stringify(L)); } catch (e) { /* 무시 */ } }
   /* 끊긴 문장 잇기 (12-13 21:07 수호: 「So kiss | me 이렇게 붙여서 결론 나도록 알고리즘을 고쳐 줘」 — 「So kiss」와 「me」가 따로 문장(따로 줄)으로 나뉘어 있었다)
      뒤 문장을 앞 문장 끝에 붙이는 때: ① 보컬 완성 자막(오류 수정 완료한 줄)에 두 문장을 이은 글이 한 줄로 있고 앞 문장만으로는 그 줄이 아닐 때
      ② 또는 뒤 문장이 한 낱말이고 앞 문장 끝 낱말과 1.2초 안일 때(앞 문장이 완성 자막의 한 줄 그대로면 잇지 않음). 낱말 순서·시각은 그대로(줄만 합침). 합친 수를 돌려줌 */
   function lyJoinShort(W) {
     const nz = t => String(t || '').toLowerCase().replace(/[^가-힣a-z0-9]/g, '');
-    let UL = null; try { UL = voxUserGet(); } catch (e) { UL = null; }
+    let UL = null; try { UL = lyFixLines() || voxUserGet(); } catch (e) { UL = null; }   // 「오류 수정 완료」 때의 줄이 먼저(싱크 다시 맞추기가 완성 자막을 덮을 수 있어서)
     const lines = Array.isArray(UL) ? UL.map(x => nz(typeof x === 'string' ? x : (x && (x.t || x.text)) || '')).filter(Boolean) : [];
     const set = new Set(lines); let n = 0;
+    const inLine = ab => lines.some(L => L === ab || L.startsWith(ab));   // 한 줄 전체이거나 한 줄의 앞부분(「Strike up the band」+「Make」…)
     for (let i = 0; i + 1 < W.length; i++) { const A = W[i], B = W[i + 1]; if (!A.length || !B.length) continue;
       const a = nz(A.map(q => q[1]).join('')), ab = a + nz(B.map(q => q[1]).join(''));
       const la = A[A.length - 1][0], fb = B[0][0], near = B.length === 1 && la != null && fb != null && fb - la >= 0 && fb - la <= 1.2;
-      const join = !set.has(a) && (set.has(ab) || near);   // 앞 문장이 완성 자막의 한 줄 그대로면 잇지 않음
+      const join = !set.has(a) && (inLine(ab) || near);   // 앞 문장이 완성 자막의 한 줄 그대로면 잇지 않음
       if (join) { A.push(...B); W.splice(i + 1, 1); n++; i--; } }
     return n;
   }
@@ -16989,6 +16993,7 @@ const GPV_BOOST = (() => {
     const raw = ta.value, h = recHash(raw); if (LYAF.done === h) return 0; LYAF.done = h;
     const W = lyReadW(raw); if (!W) return 0;
     LYAF.busy = true; let n = 0;
+    try { if (!lyFixLines() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('sttFix/' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))); if (d && d.fixed) lyFixLinesSave(d.fixed); } } catch (e) { /* 무시 */ }
     try { n = lyJoinShort(W); n += await lyWordFix(W, say || (() => {})); if (!n || ta.value !== raw) return 0;
       lyHistPush(raw, '어긋난 시각 저절로 고치기 전'); ta.value = lyWriteW(W).join('\n').trim(); LYAF.done = recHash(ta.value);
       try { lyDraftSave(); } catch (e) { /* 무시 */ } try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
@@ -17176,6 +17181,7 @@ const GPV_BOOST = (() => {
            이제는 악보에 붙은 가사·싱크는 건드리지 않고, 가사 칸 글을 기록·자막(보컬 완성본)에 저장한 뒤 지금 악보 그대로 공유 악보에 올린다 */
         try { lyDraftSave(); } catch (e) { /* 무시 */ }
         try { voxUserSave(fixed); } catch (e) { console.warn('보컬 자막 저장', e); }
+        lyFixLinesSave(fixed);   // 문장 나눔 기준(끊긴 문장 잇기가 봄)
         lySyncDocPut(fixed, 'fix');
         toast('저장했어요. 지금 악보 그대로 공유 악보에 올려요.', 2500);
         p.hidden = true; if (AUX.pad) AUX.pad.hidden = true;
@@ -17388,7 +17394,9 @@ const GPV_BOOST = (() => {
     /* 진짜로 다시 맞추기 (12-13 01:17 수호: 「이걸 눌렀는데도 가사와 싱크가 안 맞아지네」) — 전에는 글 칸에 적힌 시각을 그대로 다시 붙였다.
        그 시각이 악보에서 나온 것(가사 칸 보기)이면 아무것도 바뀌지 않았다. 이제는 가사 글자 그대로 보컬 소리에서 낱말 시각을 다시 재고(받아적기와 같은 엔진, 글자는 안 바꿈) 그 시각으로 붙인다 */
     /* 그전 싱크는 참고하지 않음 (12-13 02:16 수호): 예전 시각·마디 표시를 지운 가사 글자만으로 새로 잰다 */
-    const bare = String(text).replace(/\r/g, '').split('\n').map(l => l.replace(/^\s*\d{1,4}\s*마디\s*/, '').replace(/^\s*\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]\s*/, '').replace(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/g, ' ').replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    /* 문장(빈 줄로 나뉜 묶음) 안의 여러 마디 줄은 한 줄로 이어서 넘긴다 (12-13 21:13 수호: 「이건 왜 다 줄 바꾼 거야」 — 「12마디 wear / 12마디 that dress Oh」가 한 문장인데,
+       마디 표시를 지운 뒤 줄마다 따로 문장으로 다시 재서(lyKeepRun 은 마디 표시 없는 줄 하나를 한 문장으로 봄) 「wear」「that dress Oh」가 따로 줄이 되었다) */
+    const bare = String(text).replace(/\r/g, '').split(/\n\s*\n/).map(b => b.split('\n').map(l => l.replace(/^\s*\d{1,4}\s*마디\s*/, '').replace(/^\s*\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]\s*/, '').replace(/<\d{1,2}:\d{1,2}(?:\.\d{1,3})?>/g, ' ')).join(' ').replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n\n');
     const orig = text, bareF = lyFreshWords(bare);   // 낱말은 악보에 처음 있던 가사로 새로 (줄 나눔만 지금 글을 따름)
     const dlg = document.getElementById('lySyncDlg'), dta = dlg && dlg.querySelector('#lySyncText');
     /* ⚠ 시각을 못 재면 아무것도 바꾸지 않는다 (12-13 18:44 수호 화면: 「싱크만 다시 맞추기를 누르면 가사가 이렇게 돼 버려」 — Kiss | me | … | out | of 처럼 음표마다 한 낱말씩 흩어짐).

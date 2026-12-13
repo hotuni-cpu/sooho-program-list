@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 00:13">
+  <meta name="sooho-upgrade" content="2026-12-14 00:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1432,7 +1432,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <div class="quick" id="quickBox">
       <!-- 악보 교체 (2026-12-14 00:08 수호: 「악보 조절 젤 위 목록에」 · 뜻 1·2) — 연결한 음원·싱크는 그대로 두고 악보 파일만 바꿔 끼움, 공유악보에 올린 곡이면 공유악보도 새 악보로 -->
       <button type="button" class="btn" id="btnScoreSwap" style="width:100%;justify-content:center;margin-bottom:8px">🔄 악보 교체 (음원·싱크는 그대로)</button>
-      <input type="file" id="scoreSwapInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml" hidden>
+      <input type="file" id="scoreSwapInput" accept=".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.mxl,.xml,.pdf,application/pdf,image/*" multiple hidden>
       <p class="section-label" style="font-size:14px">⚡ 바로 조정</p>
       <!-- 빠르기 옵션 (2026-12-07 수호: 「악보조절 옵션 맨 처음에 빠르기 옵션(악보대로, 음원대로) 넣어줘」) — 음원을 연결했을 때 누구의 빠르기로 재생할지 -->
       <p class="section-label">빠르기 (음원을 연결했을 때)</p>
@@ -19233,7 +19233,7 @@ const GPV_BOOST = (() => {
     $('chkLyric').addEventListener('change', lyricChanged);
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
-    S.convertToGp = (files, save) => convertToGp(files, save);
+    S.convertToGp = (files, save, opt) => convertToGp(files, save, opt);
     /* 새로 변환 (2026-12-02 수호: 「새로 변환 버튼 넣어줘」): 이 악보를 만든 원본(PDF·사진)을 지금의 악보 읽는 방법으로 다시 읽어 악보를 새로 만든다.
        시간이 걸리고 지금 악보가 바뀌므로 잘못 눌러도 괜찮게 한 번 더 눌러야 시작(4초 안) */
     { const b = $('btnReconv'), lbl = b && b.querySelector('.rc-text'); let armT = 0;
@@ -19273,7 +19273,7 @@ const GPV_BOOST = (() => {
       openFiles(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })));
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
-    async function convertToGp(files, save) {
+    async function convertToGp(files, save, opt) {
       if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
       busy('악보를 읽는 중…');
@@ -19289,6 +19289,8 @@ const GPV_BOOST = (() => {
         /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
         try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + title + '.gp', { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); } catch (e) { console.warn('원본 기억', e); }
+        if (opt && opt.swap) { try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + S.fileName, { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); } catch (e) { /* 무시 */ }   // 「새로 변환」이 이 곡 이름으로 원본을 찾게
+          await opt.swap(bytes); toast('PDF 악보로 바꿔 끼웠어요: ' + window.TabScan.summary(r.report) + aiNote, 7000); return; }
         openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
         const sum = window.TabScan.summary(r.report) + aiNote;
         if (save) {
@@ -22805,8 +22807,13 @@ const GPV_BOOST = (() => {
     /* 🔄 악보 교체: 새 악보를 지금 곡 이름으로 연다 → 연결해 둔 음원·싱크 기록을 새 악보(마디 수가 달라도)의 열쇠로 옮겨 두어 그대로 다시 붙고, 공유악보에 올린 곡이면 새 악보로 올림 */
     { const sb = $('btnScoreSwap'), si = $('scoreSwapInput');
       if (sb && si) { sb.addEventListener('click', () => { if (!S.score || S.mode === 'doc' || !S.fileName) { toast('먼저 바꿀 악보를 열어 주세요.', 2500); return; } si.click(); });
-        si.addEventListener('change', async () => { const f = si.files && si.files[0]; si.value = ''; if (!f) return;
-          try { if (S.playing) togglePlay(); const name = S.fileName, bytes = new Uint8Array(await f.arrayBuffer());
+        /* PDF·사진도 (12-14 00:14 수호: 「pdf 파일로 열 거야//」) — 「사진·PDF 인식」과 같은 엔진으로 기타프로 악보로 바꾼 뒤 같은 방법으로 바꿔 끼움 */
+        si.addEventListener('change', async () => { const fl = Array.from(si.files || []); si.value = ''; if (!fl.length) return;
+          const img = fl.filter(x => fileKind(x) === 'pdf' || fileKind(x) === 'image');
+          if (img.length) { if (S.convertToGp) S.convertToGp(img, false, { swap: (bytes) => scoreSwapBytes(bytes, img[0].name) }); return; }
+          try { await scoreSwapBytes(new Uint8Array(await fl[0].arrayBuffer()), fl[0].name); } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }); } }
+    async function scoreSwapBytes(bytes, srcName) { const f = { name: srcName };
+          try { if (S.playing) togglePlay(); const name = S.fileName;
             const ns = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings), oldK = auxKey(name, S.score), newK = auxKey(name, ns);
             if (oldK !== newK) { const rec = await LAST.getKey(oldK); if (rec && rec.blob && rec.sync) { const sy = JSON.parse(JSON.stringify(rec.sync));
                 if (ns.masterBars.length !== S.score.masterBars.length) { delete sy.ok; delete sy.okSig; }   // 마디 수가 다르면 「싱크 완료」는 풀고 다시 맞춰 보게
@@ -22821,7 +22828,8 @@ const GPV_BOOST = (() => {
                     auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }
                   shAutoSoon(); } catch (e) { console.warn('악보 교체: 음원 다시 붙이기', e); } }, 1500); };   // 공유악보에 올린 곡이면 새 악보로 올림(shAutoSoon)
             setTimeout(back, 500);
-          } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }); } }
+          } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }
+
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });
     /* 1단·2단 바꾸기(2026-12-01 수호: 「2단 악보만 되고 1단 악보로 보기를 추가해줘」): 「표기」 고르기와 같은 일을 버튼 하나로. 1단 = 타브만, 2단 = 오선보 + 타브 */
     /* 메뉴 창(서랍)이 위 메뉴 아래에서 시작하게 — 악보 칸(#stage)의 위 끝을 --menuBottom 으로 (2026-12-10 05:18 수호: 「메뉴를 가리면 안 되지」) */

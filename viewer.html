@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-13 22:18">
+  <meta name="sooho-upgrade" content="2026-12-13 23:05">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2879,6 +2879,14 @@ const GPV_BOOST = (() => {
        악보 그리기와 기타프로 저장(공유 올리기·오류 수정 기록)이 모두 실패했다 → 그리기·저장 바로 전에 그런 음을 가장 가까운 줄·숫자로 맞추고 몇 마디인지 알린다 */
     api.render = (r0 => function () { noteGuard(S.score); return r0.apply(this, arguments); })(api.render);
     api.renderScore = (r0 => function (sc) { noteGuard(sc); return r0.apply(this, arguments); })(api.renderScore);
+    /* ① 재생 중에는 악보를 다시 그리지 않는다 (12-13 22:34 수호: 「1,2,3,4,5 다 반영해」 — 끊김 기록: 핸드폰 재생 중 「악보 그리기」마다 화면 0.16~0.26초, 한 번은 1.2초 멈춤).
+       재생 중에 들어온 그리기는 마지막 것만 기억했다가 멈추면 한 번 그린다. 사람이 방금(1초 안) 누르거나 친 것·화면 크기가 방금 바뀐 것은 바로 그린다(보고 있는 것이 바로 바뀌어야 하므로) */
+    { const D = window.__gpvRDefer = { r: false, s: null, n: 0, inT: 0, rsT: 0 };
+      ['pointerdown', 'keydown', 'wheel'].forEach(n => window.addEventListener(n, () => { D.inT = performance.now(); }, { capture: true, passive: true }));
+      window.addEventListener('resize', () => { D.rsT = performance.now(); }, { passive: true });
+      const hold = () => S.playing && !S.forceRender && performance.now() - D.inT > 1000 && performance.now() - D.rsT > 1500;
+      ['render', 'renderScore'].forEach(k => { const f0 = api[k]; api[k] = function () { if (hold()) { if (k === 'renderScore') D.s = Array.from(arguments); else D.r = true; D.n++; if (D.n === 1 || D.n % 10 === 0) try { JANK.mark('재생 중 악보 그리기 미룸 ' + D.n); } catch (e) { /* 무시 */ } return; } return f0.apply(this, arguments); }; });
+      setInterval(() => { if (S.playing || (!D.r && !D.s)) return; const sArgs = D.s, r = D.r; D.s = null; D.r = false; D.n = 0; try { if (sArgs) api.renderScore.apply(api, sArgs); else if (r) api.render(); } catch (e) { console.warn('미룬 악보 그리기', e); } }, 400); }
     // 그릴 때마다 가사 줄 자리(타브만 볼 때는 타브 아래)를 맞춘다
     /* 그리기 한 번으로 (2026-12-02 수호: 「핸드폰에서 악보를 그리는 중이 너무 오래 걸려」): alphaTab 은 글꼴이 다 준비되기 전에 그리라고 하면
        「글꼴 준비되면 그리기」 약속을 걸어 두고 지우지 않아, 글꼴이 하나 더 들어올 때마다 악보 전체를 또 그렸다(실측: 한 곡 열 때 4번).
@@ -10293,7 +10301,8 @@ const GPV_BOOST = (() => {
         this.raf = requestAnimationFrame(loop); };
       this.raf = requestAnimationFrame(loop);
       try { const ae = S.api && S.api.player && S.api.player.output && S.api.player.output.audioElement;
-        if (ae && ae !== this.ae) { this.ae = ae; ['waiting', 'stalled'].forEach(k => ae.addEventListener(k, () => { if (this.ses) this.mark('음원 소리 ' + k, { at: Math.round((ae.currentTime || 0) * 100) / 100 }); })); } } catch (e) { /* 무시 */ }
+        if (ae && ae !== this.ae) { this.ae = ae; ['waiting', 'stalled'].forEach(k => ae.addEventListener(k, () => { if (this.ses) { let buf = ''; try { const b = ae.buffered; for (let i = 0; i < b.length && i < 4; i++) buf += (i ? ',' : '') + b.start(i).toFixed(1) + '-' + b.end(i).toFixed(1); } catch (e) { buf = '?'; }   /* ② 같은 자리에서 되풀이되는 「기다림」 까닭을 찾으려고 그때 상태를 더 남김 (12-13 22:34) */
+            this.mark('음원 소리 ' + k, { at: Math.round((ae.currentTime || 0) * 100) / 100, rs: ae.readyState, ns: ae.networkState, seeking: !!ae.seeking, rate: ae.playbackRate, dur: Math.round((ae.duration || 0) * 10) / 10, buf, src: String(ae.currentSrc || ae.src || '').slice(0, 12), syn: (() => { try { return window.__gpvSYN ? window.__gpvSYN().t : null; } catch (e) { return null; } })() }); } })); } } catch (e) { /* 무시 */ }
     },
     stop() {
       const z = this.ses; if (!z) return; this.ses = null; cancelAnimationFrame(this.raf);
@@ -12033,6 +12042,7 @@ const GPV_BOOST = (() => {
   const SPC = { st: 0, memo: new Map() };
   function voxEngine() {
     if (SPC.st) return SPC.st === 2;
+    if (S.playing) return false;   // ⑤ 무거운 엔진(약 9MB) 받기·준비는 재생이 멈췄을 때 (12-13 22:34 — 끊김 기록: 재생 중 「띄어쓰기 엔진 준비」)
     SPC.st = 1;
     loadScriptOnce('spacer.js?v=1', 'Spacer').then(sp => sp.ready(3)).then(() => { SPC.st = 2; VOX.t = 0; VOX.dirty = 1; try { JANK.mark('보컬 자막: 띄어쓰기 엔진 준비'); } catch (e) { /* 무시 */ } })
       .catch(e => { console.warn('띄어쓰기 엔진', e); SPC.st = 3; });
@@ -12050,7 +12060,8 @@ const GPV_BOOST = (() => {
   function voxEnMarks(W, sig) {
     const en = W.filter(x => /[A-Za-z]/.test(x.w)).length; if (en < W.length * 0.5 || en < 4) return;
     if (PNC.sig === sig && PNC.res) { PNC.res.forEach((m, i) => { if (W[i]) { W[i].pe = m === '.' || m === '?'; W[i].pc = m === ','; } }); return; }
-    if (PNC.busy === sig || PNC.st === 3) return; PNC.busy = sig;
+    if (PNC.busy === sig || PNC.st === 3) return; if (S.playing) return;   // ⑤ 문장부호 엔진도 재생이 멈췄을 때
+    PNC.busy = sig;
     /* 음절로 나뉜 낱말(be- long)은 이어서 한 낱말로, 끝 음절 자리에 부호를 둔다 */
     const words = [], last = []; let cur = '';
     W.forEach((x, i) => { const w = String(x.w).replace(/[.,!?;:"]+$/g, ''); if (/-$/.test(w)) { cur += w.replace(/-$/, ''); return; } words.push(cur + w); last.push(i); cur = ''; });
@@ -15984,7 +15995,7 @@ const GPV_BOOST = (() => {
         if (S.sound === 'mix') {
           SUG.syn = SUG.syn || {}; const k = synthKeyNow();
           if (S.synthL && S.synthKey === k) SUG.syn[from] = { L: S.synthL, R: S.synthR, k };
-          const c = SUG.syn[to]; let how = 'made'; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; how = 'cache'; } else S.synthKey = '';
+          const c = SUG.syn[to]; let how = 'made'; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; S.synthVer = (S.synthVer || 0) + 1; how = 'cache'; } else S.synthKey = '';
           SUG.how = how; S.mixReady = false; busy(wantSug ? '추천 악보로 악기 소리를 만드는 중…' : '원래 악보로 악기 소리를 만드는 중…'); scheduleMix(0);
           for (let i = 0; i < 600 && !S.mixReady && S.sound === 'mix'; i++) await new Promise(r => setTimeout(r, 100));
           busy(''); await new Promise(r => setTimeout(r, 250));
@@ -18359,7 +18370,7 @@ const GPV_BOOST = (() => {
   function applyPlayerExtras() {
     const api = S.api;
     if (!api) return;
-    api.playbackSpeed = spd();
+    if (Math.abs((+api.playbackSpeed || 0) - spd()) > 1e-6) api.playbackSpeed = spd();   // 같은 값이면 다시 넣지 않음 — 넣을 때마다 alphaTab 이 음원 자리를 다시 잡아 재생 중 0.4초 되돌아가 끊겼다(12-13 시험: -388ms)
     if (GPV_BOOST.level === 'mute' || S.liveMute) { api.masterVolume = 0; try { SYN.apply(); } catch (e) { /* 무시 */ } return; }   // liveMute: 수동으로 찍은 뒤 — 음악은 찍는 동안 틀던 소리가 내고 악보 재생은 커서만(12-08)
     if (api.actualPlayerMode === PM.EnabledSynthesizer) {
       api.masterVolume = synthMaster();
@@ -18585,16 +18596,18 @@ const GPV_BOOST = (() => {
   async function buildMixRun(token, alive) {
     try {
       const key = synthKeyNow(), noSynth = S.tracks.every((st, i) => !(effectiveVolume(i) > 0));   // 악기를 모두 껐으면 다시 만들지 않고 소리만 끔(켜면 전에 만든 것을 다시 씀)
-      if (!noSynth && (S.synthKey !== key || !S.synthL)) {
+      const cur = () => S.synthKey + '#' + (S.synthVer || 0);   // 악기 소리 판(만들 때마다 하나씩) — 싱크가 바뀌면 악기 내용 열쇠는 같아도 새 판
+      if (!noSynth && (S.synthKey !== key || (!S.synthL && SYN.key !== cur() && !(SYN.nx && SYN.nx.key === cur())))) {   // 같은 악기 소리를 이미 SYN 에 넣었으면(SYN.key) 다시 만들지 않음 — 만든 자료는 버렸어도(④)
         const ok = await renderSynth(token, alive);
         if (!ok || !alive()) return;
-        S.synthKey = key;
+        S.synthKey = key; S.synthVer = (S.synthVer || 0) + 1;
       }
       if (!alive()) return;
-      if (!noSynth && S.synthL && SYN.key !== S.synthKey) { SYN.load(Core.synthToWav(S.synthL, S.synthR, 6, SR), S.synthKey); }   // 악기 소리 6배(전과 같은 크기)
+      if (!noSynth && S.synthL && SYN.key !== cur() && !(SYN.nx && SYN.nx.key === cur())) { SYN.load(Core.synthToWav(S.synthL, S.synthR, 6, SR), cur()); }   // 악기 소리 6배(전과 같은 크기)
+      if (S.synthL && (SYN.key === cur() || (SYN.nx && SYN.nx.key === cur()))) { S.synthL = null; S.synthR = null; }   // ④ 만든 자료는 버림(저사양 메모리)
       SYN.off = noSynth; SYN.apply();
       S.mixReady = true; S.mixAudioOff = stpMixAudioOff(); S.mixAudioAsk = null;
-      try { applyPlayerExtras(); } catch (e) { /* 무시 */ }
+      try { if (S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) { const v = Math.min(1, Math.max(0.0001, S.vol.audio * GPV_BOOST.outGain())); if (Math.abs((+S.api.masterVolume || 0) - v) > 1e-4) S.api.masterVolume = v; } } catch (e) { /* 무시 */ }   // 음원 크기만 — playbackSpeed 를 다시 넣으면 alphaTab 이 음원 자리를 다시 잡아 0.4초 되돌아가 끊겼다(시험: 끄는 순간 음원 -388ms)
       setMixStatus('', null);
     } catch (e) {
       console.error(e);
@@ -18604,25 +18617,50 @@ const GPV_BOOST = (() => {
       }
     }
   }
-  /* SYN — 악기 소리를 음원 재생기 옆에서 따로 트는 두 번째 재생기. 음원 재생기(alphaTab 의 audio 요소)를 따라 재생·멈춤·자리·빠르기를 맞추고,
-     0.2초마다 어긋남을 재서 조금 어긋나면 빠르기를 살짝(±1.5%, 음높이 그대로) 바꿔 따라붙고, 많이 어긋나면(0.12초 넘게) 그 자리로 옮긴다. 저사양: 디코딩 없이 audio 요소 하나 */
-  const SYN = { el: null, url: '', key: '', off: true, ae: null, t: 0,
-    load(bytes, key) { try { if (!this.el) { this.el = new Audio(); this.el.preload = 'auto'; try { this.el.preservesPitch = true; this.el.mozPreservesPitch = true; this.el.webkitPreservesPitch = true; } catch (e) { /* 무시 */ } }
-        const old = this.url; this.url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })); this.el.src = this.url; this.key = key; if (old) setTimeout(() => URL.revokeObjectURL(old), 3000);
-        this.el.load(); this.bind(true); } catch (e) { console.warn('악기 소리 재생기', e); } },
+  /* SYN — 악기 소리를 음원 재생기 옆에서 따로 트는 재생기. 음원 재생기(alphaTab 의 audio 요소)를 따라 재생·멈춤·자리·빠르기를 맞춘다.
+     ③ 끊김 없이 (12-13 22:28·22:34 수호: 「악기 소리도 늦게 나오는 건 아무 상관이 없어, 안 끊기는 게 중요해」「1,2,3,4,5 다 반영해」):
+       · 맞춤은 빠르기를 살짝(최대 ±3%, 음높이 그대로) 바꿔 따라붙는 것으로만. 자리를 옮기는 것은 0.3초 넘게 크게 어긋났을 때·멈췄다 다시 틀 때만
+       · 새 악기 소리는 쉬고 있는 두 번째 요소에 넣고, 지금 자리로 맞춰 재생 준비가 다 되면 0.2초 동안 소리를 바꿔 넘긴다(그동안 그전 소리가 계속 남)
+     ④ 악기 소리를 요소에 넣은 뒤에는 만들 때 쓴 큰 계산 자료(S.synthL/R)를 버린다(저사양 메모리) — 같은 악기 소리면 SYN.key 로 다시 쓰므로 다시 만들지 않음 */
+  const SYN = { el: null, url: '', key: '', off: true, ae: null, nx: null, fadeT: 0,
+    mk() { const el = new Audio(); el.preload = 'auto'; try { el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true; } catch (e) { /* 무시 */ } return el; },
+    load(bytes, key) { try { const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+        if (!this.el) { this.el = this.mk(); this.el.src = url; this.url = url; this.key = key; this.el.load(); this.bind(true); return; }
+        if (this.nx) { try { this.nx.el.pause(); this.nx.el.removeAttribute('src'); this.nx.el.load(); URL.revokeObjectURL(this.nx.url); } catch (e) { /* 무시 */ } this.nx = null; }
+        const n = { el: this.mk(), url, key }; this.nx = n; n.el.src = url; n.el.volume = 0; n.el.muted = true; n.el.load();
+        const go = () => { if (this.nx !== n) return; this.swap(n); };
+        n.el.addEventListener('canplaythrough', go, { once: true }); setTimeout(go, 8000);   // 준비 알림이 안 와도 8초 뒤에는 바꿈
+      } catch (e) { console.warn('악기 소리 재생기', e); } },
+    swap(n) { const old = this.el, oldUrl = this.url, ae = this.ae, play = ae && !ae.paused && !ae.ended;
+      try { if (ae) n.el.currentTime = Math.max(0, ae.currentTime); n.el.playbackRate = (ae && ae.playbackRate) || 1; } catch (e) { /* 무시 */ }
+      const v = this.vol(); n.el.muted = v <= 0; n.el.volume = 0;
+      const fin = () => { this.el = n.el; this.url = n.url; this.key = n.key; this.nx = null; this.apply(); try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) { /* 무시 */ } setTimeout(() => URL.revokeObjectURL(oldUrl), 1000); };
+      if (!play || !old) { fin(); return; }
+      /* 소리 0 으로 먼저 틀어 둔 뒤 음원 자리에 다시 맞추고(옮기는 동안은 안 들림), 어긋남이 0.04초 안이 되면 0.2초 동안 넘긴다 — 넘긴 뒤 자리를 또 옮기지 않게 */
+      const fade = () => { const t0 = performance.now(); clearInterval(this.fadeT);
+        this.fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 200), vv = this.vol(); try { n.el.volume = vv * k; old.volume = vv * (1 - k); } catch (e) { /* 무시 */ } if (k >= 1) { clearInterval(this.fadeT); this.fadeT = 0; fin(); } }, 20); };
+      let tries = 0;
+      const align = () => { if (this.nx !== n && this.el !== old) return; const a2 = this.ae; if (!a2 || a2.paused) { fin(); return; }
+        const d = n.el.currentTime - a2.currentTime; if (Math.abs(d) <= 0.04 || tries >= 4) { n.el.playbackRate = a2.playbackRate || 1; fade(); return; }
+        tries++; try { n.el.currentTime = Math.max(0, a2.currentTime + 0.03); } catch (e) { /* 무시 */ } setTimeout(align, 250); };
+      n.el.play().then(() => setTimeout(align, 150)).catch(() => fin());
+      try { JANK.mark('악기 소리 겹쳐 바꿈'); } catch (e) { /* 무시 */ } },
     vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
-    apply() { const el = this.el; if (!el) return; const v = this.vol(); el.volume = v; el.muted = v <= 0; this.sync(true); },
-    bind(force) { const ae = stpAe(); if (!ae || (ae === this.ae && !force)) return; const me = this; this.ae = ae;
-      if (!ae.__synBound) { ae.__synBound = true; ['play', 'playing', 'pause', 'seeked', 'ratechange', 'ended'].forEach(n => ae.addEventListener(n, () => { if (me.ae === ae) me.sync(true); })); } this.sync(true); },
+    apply() { const el = this.el; if (!el) return; const v = this.vol(); if (!this.fadeT || !this.nx) { el.volume = v; el.muted = v <= 0; } this.sync(true); },
+    bind(force) { const ae = stpAe(); if (!ae || (ae === this.ae && !force)) return; const me = this; this.ae = ae; this.playT = performance.now();   // 음원 재생기가 바뀐 직후도 「막 시작」으로 보고 바로 맞춤
+      if (!ae.__synBound) { ae.__synBound = true; ['play', 'playing', 'pause', 'seeked', 'ratechange', 'ended'].forEach(n => ae.addEventListener(n, () => { if (n === 'play' || n === 'playing' || n === 'seeked') me.playT = performance.now(); if (me.ae === ae) me.sync(n === 'seeked' || n === 'play'); })); } this.sync(true); },
     sync(hard) { const el = this.el, ae = this.ae; if (!el || !ae || !this.url) return;
-      const want = S.sound === 'mix' && !this.off && !ae.paused && !ae.ended && el.volume > 0;
+      const want = S.sound === 'mix' && !this.off && !ae.paused && !ae.ended && !el.muted;
       if (!want) { if (!el.paused) el.pause(); if (hard && isFinite(ae.currentTime)) { try { if (Math.abs(el.currentTime - ae.currentTime) > 0.03) el.currentTime = ae.currentTime; } catch (e) { /* 무시 */ } } return; }
       const r = ae.playbackRate || 1; let d = 0; try { d = el.currentTime - ae.currentTime; } catch (e) { d = 0; }
-      if (el.paused || Math.abs(d) > 0.12 || (hard && Math.abs(d) > 0.04)) { try { el.currentTime = Math.max(0, ae.currentTime + (el.paused ? 0.02 : 0)); } catch (e) { /* 무시 */ } el.playbackRate = r; if (el.paused) el.play().catch(() => {}); try { JANK.mark('악기 소리 자리 맞춤 ' + Math.round(d * 1000) + 'ms'); } catch (e) { /* 무시 */ } return; }
-      el.playbackRate = Math.abs(d) > 0.015 ? r * (d > 0 ? 0.985 : 1.015) : r; },
-    stop() { if (this.el && !this.el.paused) this.el.pause(); } };
+      const early = performance.now() - (this.playT || 0) < 2500;   // 재생을 막 시작한 2.5초 안(음원 자리가 한 번 더 옮겨지는 때)은 작게 어긋나도 바로 맞춤
+      if (this.seekT && performance.now() - this.seekT < 600 && !el.paused) return;   // 방금 자리를 옮겼으면 옮김이 끝날 때까지 기다림(잇달아 옮기면 소리가 끊김)
+      if (this.seekT && performance.now() - this.seekT < 1500) { this.lead = Math.max(0, Math.min(0.4, (this.lead || 0) - d)); this.seekT = 0; }   // 자리 옮긴 뒤 남은 어긋남만큼 다음엔 미리 앞서 옮김(기기마다 다른 옮김 지연을 배움)
+      if (el.paused || Math.abs(d) > 0.3 || ((hard || early) && Math.abs(d) > 0.04)) { const lead = el.paused ? 0 : (this.lead || 0); try { el.currentTime = Math.max(0, ae.currentTime + lead); } catch (e) { /* 무시 */ } this.seekT = el.paused ? 0 : performance.now(); el.playbackRate = r; if (el.paused) el.play().catch(() => {}); if (!el.paused) try { JANK.mark('악기 소리 자리 맞춤 ' + Math.round(d * 1000) + 'ms', { el: Math.round(el.currentTime * 100) / 100, ae: Math.round(ae.currentTime * 100) / 100, hard: !!hard, paused: el.paused }); } catch (e) { /* 무시 */ } return; }
+      el.playbackRate = Math.abs(d) > 0.012 ? r * (d > 0 ? 1 - Math.min(0.03, Math.abs(d) * 0.2) : 1 + Math.min(0.03, Math.abs(d) * 0.2)) : r; },
+    stop() { if (this.el && !this.el.paused) this.el.pause(); if (this.nx && !this.nx.el.paused) this.nx.el.pause(); } };
   window.__gpvSynMute = () => { const st = S.tracks && S.tracks[0]; if (!st) return null; st.mute = !st.mute; if (S.sound === 'mix') scheduleMix(250); return { mute: st.mute, n: S.tracks.length }; };   // 시험용
-  window.__gpvSYN = () => ({ has: !!SYN.el, off: SYN.off, vol: SYN.el ? SYN.el.volume : null, muted: SYN.el ? SYN.el.muted : null, paused: SYN.el ? SYN.el.paused : null, t: SYN.el ? SYN.el.currentTime : null, at: SYN.ae ? SYN.ae.currentTime : null, aeSrc: SYN.ae ? String(SYN.ae.src).slice(0, 40) : '', sound: S.sound, mixReady: S.mixReady });   // 시험용
+  window.__gpvSYN = () => ({ key: SYN.key, nx: SYN.nx ? SYN.nx.key : '', has: !!SYN.el, off: SYN.off, vol: SYN.el ? SYN.el.volume : null, muted: SYN.el ? SYN.el.muted : null, paused: SYN.el ? SYN.el.paused : null, t: SYN.el ? SYN.el.currentTime : null, at: SYN.ae ? SYN.ae.currentTime : null, aeSrc: SYN.ae ? String(SYN.ae.src).slice(0, 40) : '', sound: S.sound, mixReady: S.mixReady });   // 시험용
   setInterval(() => { try { if (!SYN.el) return; if (S.sound !== 'mix') { SYN.stop(); return; } SYN.bind(false); SYN.sync(false); } catch (e) { /* 무시 */ } }, 200);
 
   async function renderSynth(token, alive) {

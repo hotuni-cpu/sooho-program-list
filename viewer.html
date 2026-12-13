@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 05:49">
+  <meta name="sooho-upgrade" content="2026-12-14 05:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13379,21 +13379,35 @@ const GPV_BOOST = (() => {
      첫 박자 AI 의 마디와 악보 마디를 통째로 짝지어(SyncEngines.barMatch) 지금 싱크보다 뚜렷이 더 닮으면(평균 닮음 +0.04) 그것으로 바꾼다. 음원에만 있는 마디는 건너뛴다 */
   async function barMatchApply(sync, T, mono, sr) {
     try { const D = DBT.data && DBT.key === dbKey() ? DBT.data : null; if (!D || !sync || sync.ok || !mono) return false;
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=3'); const SE = window.SyncEngines; if (!SE || !SE.barMatch) return false;
+      if (!window.SyncEngines) await loadJs('syncengines.js?v=4'); const SE = window.SyncEngines; if (!SE || !SE.barMatch) return false;
       const n = T.barSec.length, bs = T.barSec.concat([T.endSec]), cur = []; for (let i = 0; i <= n; i++) cur.push(auxBarAt(sync, T, i));
       const R = await SE.barMatch(mono, sr, D.downs, T.notes, bs, cur);
       const use = !!(R && R.simNew >= R.simCur + 0.04);
       try { AIHelp && AIHelp.record && AIHelp.record('sync-barmatch', { title: recTitle(), audio: AUX.name || '', n, used: use ? 1 : 0, simNew: R && R.simNew, simCur: R && R.simCur, segs: R && R.segs, off0: cur[0], off1: R && R.pts[0] }); } catch (e) { /* 무시 */ }
       AUX.bmLast = R ? { use, simNew: R.simNew, simCur: R.simCur, segs: R.segs, off: R.pts[0] } : null;
+      AUX.bmRes = use ? { R, n, file: S.fileName, beats: T.end / n } : null; try { barGapLabel(); } catch (e) { /* 무시 */ }
       if (!use) return false;
       sync.pts = R.pts; sync.off = R.pts[0]; sync.nudge = 0; sync.shifts = []; delete sync.bars; delete sync.beats; delete sync.headCut; sync.skipHead = 0;
       sync.grid = 1; sync.refined = 1; sync.meas = 1; sync.meas2 = 1; sync.dbFit = 1; sync.barMatch = R.segs; sync.bpm = Math.round(T.bpm * vsyncBar(T) / R.per * 100) / 100;
       auxBarBpm(sync, T, true); return true;
     } catch (e) { console.warn('마디 단위 짝짓기', e); return false; }
   }
+  /* 🎼 음원에만 있는 마디를 악보에 그려 넣기 (12-14 05:50 수호: 「악보를 그려서 넣어 줘」)
+     마디 단위 짝짓기가 찾은 「음원에는 있는데 악보에는 없는 마디」 자리에 마디를 끼워 넣은 새 악보 「이름 (원곡 길이).gp」를 만든다(지금 악보는 그대로 남음).
+     만드는 일은 「원곡 길이에 맞춘 새 악보 만들기」(auxFitApply)가 한다 — 끼워 넣은 마디는 초록 테두리, 악기별로 나눈 소리가 있으면 2번 엔진이 그 소리를 읽어 음을 그려 넣는다 */
+  function barGapCount() { const B = AUX.bmRes; if (!B || !S.score || B.file !== S.fileName || B.n !== S.score.masterBars.length) return 0; const mp = B.R.map; let j0 = -1, j1 = -1, k = 0; for (let q = 0; q < mp.length; q++) if (mp[q] >= 0) { if (j0 < 0) j0 = mp[q]; j1 = mp[q]; k++; } return j0 < 0 ? 0 : (j1 - j0 + 1) - k; }
+  function barGapLabel() { const b = document.getElementById('auxGapBtn'); if (!b) return; const g = barGapCount(); b.textContent = '🎼 음원에만 있는 마디를 악보에 그려 넣기' + (g ? ' (' + g + '마디)' : ''); b.style.opacity = g ? '1' : '.5'; }
+  async function barGapFill() {
+    const g = barGapCount(); if (!g) { toast('🎼 지금 싱크에서는 음원에만 있는 마디를 찾지 못했어요. (「🎯 싱크 맞추기」를 먼저 해 주세요)', 6000); return; }
+    const B = AUX.bmRes, R = B.R, n = B.n, NONE = n, mp = R.map; let j0 = -1, j1 = -1; for (let q = 0; q < n; q++) if (mp[q] >= 0) { if (j0 < 0) j0 = mp[q]; j1 = mp[q]; }
+    const m = j1 - j0 + 1, map = new Array(m).fill(NONE), sims = new Array(m).fill(0); for (let q = 0; q < n; q++) if (mp[q] >= 0) { map[mp[q] - j0] = q; sims[mp[q] - j0] = Math.max(0.6, R.sims[q] || 0); }   // 원래 있던 마디는 초록으로 하지 않음(닮음 0.55 아래면 초록이 됨)
+    S.fitPlan = { t0: R.AB[j0], Lb: R.per, kMin: 0, m, n, map, segs: [], which: '', same: false, head: '', file: S.fileName, sims, quiet: new Array(m).fill(false), beats: B.beats };
+    try { AIHelp && AIHelp.record && AIHelp.record('bar-gap-fill', { title: recTitle(), n, m, add: g, segs: R.segs }); } catch (e) { /* 무시 */ }
+    if (AUX.pad) AUX.pad.hidden = true; await auxFitApply();
+  }
   async function syncEnginesRun(mono, sr, T) {
     if (window.__gpvNoEng) return null;   // 시험용: 예전 DTW 만
-    if (!window.SyncEngines) await loadJs('syncengines.js?v=3');
+    if (!window.SyncEngines) await loadJs('syncengines.js?v=4');
     const SE = window.SyncEngines; if (!SE) return null;
     const bs = T.barSec.concat([T.endSec]), n = T.barSec.length;
     let chords = null; try { const HB = harmBars(S.score, T); chords = HB.map((h, i) => { let m = 0; for (let p = 0; p < 12; p++) m = Math.max(m, h[p]); const pcs = []; if (m > 0) for (let p = 0; p < 12; p++) if (h[p] > m * 0.3) pcs.push(p); return { t0: bs[i], t1: bs[i + 1], pcs }; }).filter(c => c.pcs.length); } catch (e) { chords = null; }
@@ -15027,7 +15041,7 @@ const GPV_BOOST = (() => {
     try {
       if (S.playing) togglePlay();
       gaugeKeyJobStart('vsync', 'vsync'); gaugeSet('vsync', 0.02);
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=3');
+      if (!window.SyncEngines) await loadJs('syncengines.js?v=4');
       const SE = window.SyncEngines;
       const V = window.__gpvFlipsTest ? { flips: window.__gpvFlipsTest, ms: 0 } /* 시험용 */ : await vidFlipScan2(file, f => gaugeSet('vsync', 0.02 + f * 0.33)); gaugeSet('vsync', 0.35); rec.flips = V && V.flips; rec.scanMs = V && V.ms;
       if (!V || !V.flips || V.flips.length < 4) { rec.fail = 'flips'; toast('🎬 영상에서 악보 줄이 넘어가는 순간을 찾지 못했어요.', 7000); return; }
@@ -18212,6 +18226,7 @@ const GPV_BOOST = (() => {
     bassMuteSync(); try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ }
   }
   function auxPanel(show) {
+    try { setTimeout(barGapLabel, 0); } catch (e) { /* 무시 */ }
     if (show) setTimeout(() => { try { fitReSync(); fitChgShow(); } catch (e) { /* 무시 */ } }, 0);
     if (!AUX.pad) {
       const st = document.createElement('style');
@@ -18251,6 +18266,7 @@ const GPV_BOOST = (() => {
         /* 소리 끄기 (2026-12-02 수호: 「오디오 트랙도 메뉴 안에 뮤트 버튼 넣어줘, 악기도」) · 닫기는 오른쪽 아래 빨간 단추 */
         '<div class="r"><span class="t">소리 끄기</span><button type="button" data-a="mA" id="auxMuteA"></button><button type="button" data-a="mI" id="auxMuteI"></button></div>' +
         /* 🎯 싱크 맞추기 — 음원 연결 창 맨 끝 (12-14 04:06 수호: 「음원연결 제일 마지막에 씽크맞추기 버튼 만들어 줘(자동), 안 맞으면 다시 맞추기도 겸용」) */
+        '<div class="r act"><button type="button" data-a="gapfill" id="auxGapBtn" style="flex:1;min-height:48px;font-weight:700;opacity:.5" title="음원에는 있는데 악보에는 없는 마디 자리에 마디를 끼워 넣은 새 악보를 만들어요. 악기별로 나눈 소리가 있으면 그 소리를 읽어 음을 그려 넣어요. 지금 악보는 그대로 남아요">🎼 음원에만 있는 마디를 악보에 그려 넣기</button></div>' +
         '<div class="r act"><button type="button" data-a="vidsync" style="flex:1;min-height:48px;font-weight:700" title="악보를 캡처한 영상 파일을 고르면, 영상의 소리와 연결한 음원을 맞추고 영상에서 악보 줄이 넘어가는 시각으로 싱크를 맞춰요">🎬 캡처한 영상으로 싱크 맞추기</button><input type="file" id="vidSyncInput" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden></div>' +
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="세 엔진으로 처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
@@ -18274,6 +18290,7 @@ const GPV_BOOST = (() => {
         if (a === 'predict') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarPredict(); return; }
         if (a === 'recount') { try { if (AUX.pad) AUX.pad.hidden = true; } catch (er) { /* 무시 */ } auxBarRecount(); return; }
         if (a === 'vidsync') { const fi = document.getElementById('vidSyncInput'); if (fi) { if (!fi.__on) { fi.__on = 1; fi.addEventListener('change', () => { const f = fi.files && fi.files[0]; fi.value = ''; if (f) vidSyncRun(f); }); } fi.click(); } return; }
+        if (a === 'gapfill') { barGapFill(); return; }
         if (a === 'syncgo') { syncGo(); return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
         if (a === 'tm-score' || a === 'tm-audio') { const q = document.querySelector('#tempoSeg [data-tm="' + a.slice(3) + '"]'); if (q) q.click(); return; }   // 악보 조절의 빠르기 옵션을 그대로 누른다(한 곳에서 처리)
@@ -18343,6 +18360,7 @@ const GPV_BOOST = (() => {
   window.__gpvAuxKeyDbg = async () => { const k = auxKey(S.fileName, S.score); const r = await LAST.getKey(k); return { k, has: !!r, blob: !!(r && r.blob), sync: !!(r && r.sync) }; };
   window.__gpvRecTest = { next: () => auxRecNext(), pts: () => { const T = auxScoreTimes(S.score), o = []; for (let i = 0; i <= T.bars.length; i++) o.push(Math.round(auxBarAt(AUX.sync, T, i) * 1000) / 1000); return o; }, at: bi => { S.lastTick = S.score.masterBars[bi].start; } };   // 시험용
   window.__gpvVid = () => AUX.vidLast; window.__gpvLay = () => layoutOf(S.score);
+  window.__gpvGap = () => ({ g: barGapCount(), plan: S.fitPlan && { m: S.fitPlan.m, n: S.fitPlan.n, t0: S.fitPlan.t0 } });
   window.__gpvBm = () => AUX.bmLast;
   window.__gpvDb = () => DBT.data;   // 시험용
   window.__gpvEng = () => AUX.engLast;   // 시험용

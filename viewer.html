@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 03:35">
+  <meta name="sooho-upgrade" content="2026-12-14 03:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13370,9 +13370,41 @@ const GPV_BOOST = (() => {
     return { pts: r.pts.map(rnd), beatT: r.beatT.map(a => a.map(rnd)), gaps, bpm: Math.round(bpm * 100) / 100, clear: Math.round(clear * 100) / 100 };
   }
   // 소리(전체 또는 악기 하나)로 자동 싱크를 만든다. 맞추지 못하면 null
+  async function syncEnginesRun(mono, sr, T) {
+    if (window.__gpvNoEng) return null;   // 시험용: 예전 DTW 만
+    if (!window.SyncEngines) await loadJs('syncengines.js?v=1');
+    const SE = window.SyncEngines; if (!SE) return null;
+    const bs = T.barSec.concat([T.endSec]), n = T.barSec.length;
+    let chords = null; try { const HB = harmBars(S.score, T); chords = HB.map((h, i) => { let m = 0; for (let p = 0; p < 12; p++) m = Math.max(m, h[p]); const pcs = []; if (m > 0) for (let p = 0; p < 12; p++) if (h[p] > m * 0.3) pcs.push(p); return { t0: bs[i], t1: bs[i + 1], pcs }; }).filter(c => c.pcs.length); } catch (e) { chords = null; }
+    const R = await SE.runAll(mono, sr, T.notes, bs, chords);
+    const E = ['e1', 'e2', 'e3'].map(k => (Array.isArray(R[k]) && R[k].length === n + 1 && R[k].every((v, i) => isFinite(v) && (i === 0 || v > R[k][i - 1]))) ? R[k] : null);
+    AUX.engLast = { e1: E[0], e2: E[1], e3: E[2], ms: [R.e1ms, R.e2ms, R.e3ms] };
+    const ok = E.filter(Boolean); if (!ok.length) return null;
+    const P = []; for (let i = 0; i <= n; i++) { const v = ok.map(a => a[i]).sort((x, y) => x - y); P.push(v.length === 2 ? (v[0] + v[1]) / 2 : v[v.length >> 1]); }
+    /* 세 엔진이 반 마디 넘게 다른 마디 → Claude 가 엔진을 고름(숫자만 보고) */
+    const bar0 = (bs[1] - bs[0]) || 2, dis = [];
+    if (ok.length >= 2) for (let i = 0; i <= n; i++) { const v = E.map(a => a ? a[i] : null), w = v.filter(x => x != null); if (Math.max(...w) - Math.min(...w) > bar0 * 0.5) dis.push(i); }
+    let pick = null;
+    if (dis.length && window.AIHelp && AIHelp.askJson) {
+      try { const rows = dis.slice(0, 40).map(i => ({ 마디줄: i + 1, 악보초: Math.round(bs[i] * 100) / 100, 엔진1: E[0] ? E[0][i] : null, 엔진2: E[1] ? E[1][i] : null, 엔진3: E[2] ? E[2][i] : null, 가운데: Math.round(P[i] * 1000) / 1000 }));
+        const q = '음원과 악보 싱크를 세 엔진이 따로 계산했어요(마디 줄마다 음원의 몇 초). 엔진1 = Sync Toolbox 방식(곡 전체 DTW), 엔진2 = Dixon 온라인 DTW, 엔진3 = Arzt 온라인 DTW. 곡: ' + recTitle() + ', 악보 ' + n + '마디, 한 마디 약 ' + Math.round(bar0 * 100) / 100 + '초(악보 빠르기 기준).\n' +
+          '아래는 세 엔진이 반 마디 넘게 다른 마디 줄이에요. 앞뒤 마디 줄과 간격이 고르게 이어지는(곡 빠르기가 크게 안 바뀐다고 보고) 쪽을 마디 줄마다 고르세요. 모르겠으면 "가운데".\n' + JSON.stringify(rows) + '\nJSON 으로만: {"pick":[{"마디줄":번호,"엔진":1|2|3|"가운데"}]}';
+        const a = await Promise.race([AIHelp.askJson(q), new Promise(r => setTimeout(() => r(null), 15000))]);
+        if (a && Array.isArray(a.pick)) { pick = a.pick; const Q = P.slice(); a.pick.forEach(o => { const i = (+o.마디줄 || 0) - 1, e = +o.엔진; if (i >= 0 && i <= n && e >= 1 && e <= 3 && E[e - 1]) Q[i] = E[e - 1][i]; });
+          if (Q.every((v, i) => i === 0 || v > Q[i - 1])) for (let i = 0; i <= n; i++) P[i] = Q[i]; }
+      } catch (e) { console.warn('싱크 엔진 Claude 고르기', e); } }
+    for (let i = 1; i <= n; i++) if (!(P[i] > P[i - 1])) P[i] = P[i - 1] + Math.max(0.05, bs[i] - bs[i - 1]);
+    try { AIHelp && AIHelp.record && AIHelp.record('sync-engines', { title: recTitle(), audio: AUX.name || '', n, ok: E.map(Boolean), ms: AUX.engLast.ms, dis: dis.length, pick: pick ? pick.length : 0 }); } catch (e) { /* 무시 */ }
+    const span = (P[n] - P[0]), sspan = bs[n] - bs[0], rate = sspan > 0 ? span / sspan : 1;   // 음원 길이 ÷ 악보 길이 (auxDtw 와 같은 뜻)
+    return { pts: P, rate, match: Math.max(0.2, 1 - dis.length / (n + 1)) };
+  }
   async function auxSyncFromMono(mono, sr, T, which) {
     if (!mono || T.notes.length < 8) return null;
-    const res = await auxDtw(mono, sr, T.notes, T.barSec.concat([T.endSec]), () => new Promise(r => setTimeout(r, 0)));
+    /* 싱크 엔진 세 가지 (12-14 03:37 수호: 「1번 2번 3번 엔진 모두 탑재시켜」 「느려도 좋아」): Sync Toolbox 방식 · web-score-following(Dixon OTW) · Matchmaker(Arzt OLTW)
+       세 결과를 마디마다 견줘 가운데값, 크게 다른 곳은 Claude 가 고름. 셋 다 못 내면 예전 DTW */
+    let res = null;
+    try { res = await syncEnginesRun(mono, sr, T); } catch (e) { console.warn('싱크 엔진 셋', e); res = null; }
+    if (!res) res = await auxDtw(mono, sr, T.notes, T.barSec.concat([T.endSec]), () => new Promise(r => setTimeout(r, 0)));
     if (!res || !(res.rate > 0.5 && res.rate < 2)) return null;
     const base = (S.score && S.score.__tfBase && S.score.__tfBase.tempo) || T.bpm;
     let pts = res.pts.map(v => Math.round(v * 1000) / 1000), refined = 0;
@@ -14893,7 +14925,7 @@ const GPV_BOOST = (() => {
   function recBarEl() {
     let b = document.getElementById('recBar'); if (b) return b;
     const foot = document.querySelector('footer.transport'); if (!foot) return null;
-    if (!document.getElementById('recOkCss')) { const st = document.createElement('style'); st.id = 'recOkCss'; st.textContent = '#recBar [data-rb="ok"].done{background:#1f9d55!important;border-color:#1b7f45!important;color:#fff!important;box-shadow:0 0 0 2px #7bd88f,0 0 10px rgba(31,157,85,.55)}'; document.head.appendChild(st); }
+    if (!document.getElementById('recOkCss')) { const st = document.createElement('style'); st.id = 'recOkCss'; st.textContent = '#recBar button[data-rb]:not([data-rb="x"]){display:none!important}' + '#recBar [data-rb="ok"].done{background:#1f9d55!important;border-color:#1b7f45!important;color:#fff!important;box-shadow:0 0 0 2px #7bd88f,0 0 10px rgba(31,157,85,.55)}'; document.head.appendChild(st); }
     b = document.createElement('div'); b.id = 'recBar'; b.hidden = true;
     b.style.cssText = 'flex:1 1 100%;order:-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 2px 8px;border-bottom:1px solid var(--line)';
     b.innerHTML = '<span id="recBarMsg" style="flex:1 1 260px;font:600 14px system-ui,sans-serif;line-height:1.4"></span>' +
@@ -17723,7 +17755,7 @@ const GPV_BOOST = (() => {
       gaugeKeyJobEnd('auto', true); gaugeEnd('auto');
       S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true }; try { tryPendingSeek(); } catch (e) { /* 무시 */ }
       let fin = null; try { fin = await syncCheck(); } catch (e) { fin = null; }
-      recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + (fin ? ' · 🩺 싱크 검사 ' + fin.score + '점(' + syncVerdict(fin) + ')' + (fin.score < 85 && syncRunsText(fin) ? ' 어긋난 곳: ' + syncRunsText(fin) : '') : '') + ' — 처음부터 들려 드려요. 맞으면 「✅ 싱크 완료」, 이상하면 「↩ 싱크 되돌리기」.', true, true);
+      recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + (fin ? ' · 🩺 싱크 검사 ' + fin.score + '점(' + syncVerdict(fin) + ')' + (fin.score < 85 && syncRunsText(fin) ? ' 어긋난 곳: ' + syncRunsText(fin) : '') : '') + ' — 처음부터 들려 드려요.', true, true);
       try { if (window.AIHelp) window.AIHelp.record('auto-run', { title: recTitle(), audio: AUX.name || '', done }); } catch (e) { /* 무시 */ }
     } catch (e) { gaugeKeyJobEnd('auto', false); gaugeEnd('auto'); console.error(e); toast('자동완성을 끝내지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { clearInterval(aPoll); AUTO.busy = false; if (btn) btn.classList.remove('auto-on'); }
@@ -18056,9 +18088,11 @@ const GPV_BOOST = (() => {
       p.innerHTML = '<div class="drawer-head"><h2>음원 연결</h2><button type="button" class="btn ax" data-a="x">닫기</button></div><div class="drawer-body">' +
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
         /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
-        '<div id="auxStem" hidden></div><div id="auxSyncTop" style="border-top:1px solid #d5dde8;padding-top:8px;font-weight:700;color:#3a4a60">싱크</div>' +
+        '<div id="auxStem" hidden></div><div id="auxSyncTop" hidden style="display:none">싱크</div>' +
         /* 가사 단추는 메인(「소리 연결」 다음)에만 — 음원 창 것은 뺌 (23:03 수호: 「삭제」) */
         /* 싱크에 관한 것은 한데 묶는다 (2026-12-08 수호: 「씽크 부분은 같이 묶어야겠어」): 추천·완료 → 찍기·미세조정·다시 세기 → 손으로 옮기기 → 다시 연결·다시 맞추기. 빠르기는 그 아래 따로 */
+        /* 싱크 단추는 모두 지움 — 싱크는 세 엔진이 저절로 (12-14 03:37 수호: 「이거 싹 다 지우고 모두 자동화해」). 다른 코드가 찾는 요소라 숨겨 둠 */
+        '<div id="auxSyncOld" hidden style="display:none">' +
         '<div class="r" id="auxRec" style="flex-wrap:wrap"><span class="t" id="auxRecInfo" style="font-weight:500;flex:1 1 100%"></span><button type="button" data-a="rec-next" style="flex:1 1 150px" title="지금 싱크가 틀렸어요 — 틀린 싱크로 기억하고(다시 추천하지 않아요) 다른 방법으로 찾은 싱크를 넣어 처음부터 들려 줘요">🎯 싱크가 틀려요 · 다른 싱크 추천</button><button type="button" data-a="rec-ok" style="flex:1 1 110px" title="지금 싱크가 맞아요 — 기록에 남겨요. 같은 곡·같은 음원을 다시 연결하면 그대로 쓰고, 어떤 방법이 맞았는지 배워요">✅ 싱크 완료</button></div>' +
         '<div class="r" style="flex-wrap:wrap"><button type="button" data-a="pin" style="flex:1 1 100%" title="음원을 처음부터 틀어 드려요. 지금 들리는 곳의 마디를 악보에서 누르면 그 자리에 맞춰 싱크를 추천해요">📍 수동으로 현재위치 찍어주기</button><button type="button" data-a="fine" style="flex:1 1 100%" title="지금 싱크의 자리는 그대로 두고, 마디 줄과 박만 음원의 박 위에 다시 올려요 (찍거나 ◀▶ 로 옮긴 뒤에)">🎚 박자 미세조정 다시하기</button><button type="button" data-a="undo" style="flex:1 1 140px" title="미세조정·다시 맞추기 등을 하기 전의 싱크로 한 단계씩 되돌려요 (곡마다 5번까지)">↩ 싱크 되돌리기</button><button type="button" data-a="okback" style="flex:1 1 140px" title="마지막으로 「✅ 싱크 완료」를 눌렀던 싱크로 돌아가요">✅↩ 싱크 완료한 싱크로</button><button type="button" data-a="scheck" style="flex:1 1 100%" title="지금 싱크가 맞는지 음원으로 검사해요: 마디마다 악보 음 자리에 소리가 나는지(반 박·한 박·한 마디 옮긴 자리와 견줌) → 0~100점, 어긋난 마디. 85점 아래면 틀린 구간만 옮겨 고쳐요(「✅ 싱크 완료」한 싱크는 그대로, 「↩ 싱크 되돌리기」로 돌아갈 수 있어요). 악기별로 나눴으면 악기마다 시작·끝도 봐요">🩺 싱크 검사·고치기</button><button type="button" data-a="recount" style="flex:1 1 100%" title="둘레 마디와 빠르기가 2% 넘게 다른 마디(마디 줄이 잘못 놓인 곳)만 다시 놓아요. 맞는 마디는 그대로예요">🔢 마디 박자 다시 세기</button><button type="button" data-a="predict" style="flex:1 1 100%" title="곡을 빠르기가 같은 구간으로 나누고, 구간마다 마디 줄을 같은 빠르기로 고르게 다시 놓아요 (마디 빠르기가 조금씩 흔들릴 때)">📐 마디 박자 예상 최적화</button><button type="button" data-a="showbpm" id="auxShowBpm" style="flex:1 1 100%" title="마디마다 음원에서 잰 빠르기(♩=)를 악보 위에 잠시 보여 줘요. 한 번 더 누르면 숨겨요. 소리와 싱크는 바뀌지 않아요">👁 마디별 빠르기 보기</button></div>' +
         '<div class="r one"><span class="t">싱크</span><button type="button" data-a="n-200" title="소리를 0.2초 앞으로" aria-label="소리를 0.2초 앞으로">◀◀</button><button type="button" data-a="n-50" title="소리를 0.05초 앞으로" aria-label="소리를 0.05초 앞으로">◀</button><span class="v" id="auxNudge"></span><button type="button" data-a="n50" title="소리를 0.05초 뒤로" aria-label="소리를 0.05초 뒤로">▶</button><button type="button" data-a="n200" title="소리를 0.2초 뒤로" aria-label="소리를 0.2초 뒤로">▶▶</button></div>' +
@@ -18067,6 +18101,7 @@ const GPV_BOOST = (() => {
         '<div class="r act"><button type="button" data-a="recon" style="flex:1" title="같은 소리 파일로 처음 연결할 때처럼 다시 해요 (손으로 고친 싱크는 지우고, 음원을 악보 빠르기에 맞추기·박 싱크를 새로)">🔁 소리 연결 다시 하기</button></div>' +
         '<div class="r act" id="auxRestemRow" hidden><button type="button" data-a="restem" id="auxRestemBtn" style="flex:1" title="나눈 악기 소리의 음 높이로 마디마다 다시 맞춰요"></button></div>' +
         '<div class="r act"><button type="button" data-a="re" style="flex:1" title="자동으로 다시 맞추기">🔄 다시 맞추기</button></div>' +
+        '</div>' +
         '<div style="border-top:1px solid #d5dde8;padding-top:8px;font-weight:700;color:#3a4a60">빠르기</div>' +
         /* 빠르기 기준 — 악보 조절 맨 위의 옵션과 같은 것 (2026-12-07 수호: 「음원옵션에도 같은 걸 넣어줘」) */
         '<div class="r"><span class="t">빠르기 기준</span><button type="button" data-a="tm-score" id="auxTmScore" title="악보에 적힌 빠르기 그대로 — 음원을 악보 빠르기에 맞춰 늘이고 줄여서 재생해요">악보대로</button><button type="button" data-a="tm-audio" id="auxTmAudio" title="음원의 빠르기 그대로 — 악보 빠르기를 음원에 맞춰 바꿔요">음원대로</button></div>' +
@@ -18166,6 +18201,7 @@ const GPV_BOOST = (() => {
   window.__gpvBends = () => { try { const mf = new AT.midi.MidiFile(), h = new AT.midi.AlphaSynthMidiFileHandler(mf), g = new AT.midi.MidiFileGenerator(S.score, S.api.settings, h); let n = 0; const nb = h.addNoteBend; h.addNoteBend = function () { n++; return nb.apply(this, arguments); }; g.generate(); return { bends: n, slOut: S.slOut ? S.slOut.size : 0 }; } catch (e) { return { err: String(e) }; } };
   window.__gpvAuxKeyDbg = async () => { const k = auxKey(S.fileName, S.score); const r = await LAST.getKey(k); return { k, has: !!r, blob: !!(r && r.blob), sync: !!(r && r.sync) }; };
   window.__gpvRecTest = { next: () => auxRecNext(), pts: () => { const T = auxScoreTimes(S.score), o = []; for (let i = 0; i <= T.bars.length; i++) o.push(Math.round(auxBarAt(AUX.sync, T, i) * 1000) / 1000); return o; }, at: bi => { S.lastTick = S.score.masterBars[bi].start; } };   // 시험용
+  window.__gpvEng = () => AUX.engLast;   // 시험용
   window.__gpvAUX = () => ({ name: AUX.name, hasSync: !!AUX.sync, lr: !!S.layoutReady, busy: !!AUX.busy, file: S.fileName, bars: S.score ? S.score.masterBars.length : 0, master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
 
   /* ---------- touch / mouse on the paper ---------- */

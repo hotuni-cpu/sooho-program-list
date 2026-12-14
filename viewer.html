@@ -12533,7 +12533,7 @@ const GPV_BOOST = (() => {
   }, true);
   addEventListener('resize', () => { if (VOX.on) { VOX.last = ''; VOX.fitAt = 0; VOX.layStamp = (VOX.layStamp || 0) + 1; } });
   setTimeout(voxTick, 1500);
-  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), raw: VOX.sents.map(s => ({ t: s.text, t0: s.t0, t1: s.t1, t2: s.t2, bl: s.bl, cnt: s.cnt, lead: s.ta != null ? Math.round(metMs(s.t0) - metMs(s.ta)) : null })), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text) };   // 시험용
+  window.__gpvVox = { state: () => ({ on: VOX.on, mode: VOX.mode, sents: VOX.sents.map(s => s.text), raw: VOX.sents.map(s => ({ t: s.text, t0: s.t0, t1: s.t1, t2: s.t2, bl: s.bl, cnt: s.cnt, lead: s.ta != null ? Math.round(metMs(s.t0) - metMs(s.ta)) : null })), at: voxAt(S.lastTick || 0) }), build: () => voxBuild().map(s => s.text), words: () => voxBuild().map(s => ({ t: s.text, t0: s.t0, t1: s.t1, t2: s.t2, ta: s.ta, ws: (s.ws || []).map(w => [w.w != null ? w.w : w.x, w.tick, w.end]) })) };   // 시험용
   /* 가사 두 줄 정리 (2026-12-05 수호: 「수정한 가사가 잘 인식이 안 되고 있네」 — 고친 가사 옆에 예전 글자가 작게 한 번 더 나옴)
      예전 3번에서 만든 .gp 는 한 줄 가사가 두 줄(1절·2절 자리)에 나뉘어 들어간 경우가 있다. 둘째 줄 글자는 우리 가사 모양이 안 입혀져 작게 그려지고,
      첫 줄을 고치면 둘째 줄이 그대로 남아 같은 글자가 두 번 보였다.

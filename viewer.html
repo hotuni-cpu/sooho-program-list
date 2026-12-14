@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 23:54">
+  <meta name="sooho-upgrade" content="2026-12-15 00:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17247,7 +17247,9 @@ const GPV_BOOST = (() => {
             const wbs = []; { let pos = 0; toks.forEach(tk => { const ix = ln.indexOf(String(tk).trim(), pos); wbs.push(ix > 0 && /\s/.test(ln.charAt(ix - 1))); if (ix >= 0) pos = ix + String(tk).trim().length; }); }
             let acc = 0; toks.forEach((tk, k) => { const c = acc / ttot * ctot; acc += tl[k]; let j = 0, cum = 0; while (j + 1 < cw.length && cum + cw[j] <= c + 1e-6) { cum += cw[j]; j++; }
               const tj = W2[j][0], tn0 = j + 1 < W2.length ? W2[j + 1][0] : (ws[1] != null && ws[1] > tj ? ws[1] : tj + 0.3), tn = Math.min(tn0, tj + cw[j] * 0.35), fr = Math.max(0, Math.min(1, (c - cum) / cw[j]));
-              place(o2t((tj + fr * Math.max(0, tn - tj)) * 1000), tk, k === 0 && !contT.has(Math.round(L.times[i] * 100)), null, false, forced.get(Math.round(L.times[i] * 100)), k > 0 && wbs[k]); });
+              /* 낱말 단위로 — 낱말의 글자는 모두 그 낱말이 시작하는 때에 놓는다 (12-14 23:59 수호: 「단어별로 다시 고쳐, 단어 시작만 싱크 잘 맞추면 나는 좋아'」).
+                 전에는 글자를 다음 낱말까지 퍼뜨려, 긴 낱말의 뒤 글자가 다음 박·다음 마디로 넘어갔다 */
+              place(o2t(tj * 1000), tk, k === 0 && !contT.has(Math.round(L.times[i] * 100)), null, false, forced.get(Math.round(L.times[i] * 100)), k > 0 && wbs[k]); });
             wUsed++; return; } }
         const inWin = notes.filter(o => o.tick >= t0 && o.tick < t1 && !meta.has(o.b)); if (!inWin.length) return;
         // 받아 적을 때 기억한 그 줄의 끝 시각 (없으면 null)

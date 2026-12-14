@@ -237,17 +237,25 @@ public class MainActivity extends Activity {
         try { am.setMode(AudioManager.MODE_NORMAL); } catch (Exception e) { /* 무시 */ }   // 통화 모드로 두지 않는다
         try { if (am.isBluetoothScoOn()) { am.stopBluetoothSco(); am.setBluetoothScoOn(false); } } catch (Exception e) { /* 무시 */ }
         int[] rates = want > 0 ? new int[] { want, 48000, 44100 } : new int[] { 48000, 44100 };
-        AudioRecord r = null; int rate = 0, buf = 0;
-        for (int sr : rates) {
-            int min = AudioRecord.getMinBufferSize(sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            if (min <= 0) continue;
-            buf = Math.max(min, sr / 5 * 2);   // 0.2초
-            try {
-                @SuppressWarnings("MissingPermission")
-                AudioRecord t = new AudioRecord(MediaRecorder.AudioSource.MIC, sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
-                if (t.getState() == AudioRecord.STATE_INITIALIZED) { r = t; rate = sr; break; }
-                t.release();
-            } catch (Exception e) { /* 다음 표본 수 */ }
+        AudioRecord r = null; int rate = 0, buf = 0; boolean raw = false;
+        /* 가공 안 함 길 먼저 (2026-12-15 02:15 수호: 「핸드폰 녹음이 통화음질로 녹음되는데」→「그래 만들자'」):
+           일반 마이크 길(MIC)은 기기 제조사의 잡음 줄이기·자동 음량을 거칠 수 있다 → 기기가 지원하면 UNPROCESSED(가공 안 함)로 받고, 안 되면 예전 MIC 로 */
+        boolean rawOk = false;
+        try { rawOk = Build.VERSION.SDK_INT >= 24 && "true".equals(am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED)); } catch (Exception e) { rawOk = false; }
+        int[] srcs = rawOk ? new int[] { MediaRecorder.AudioSource.UNPROCESSED, MediaRecorder.AudioSource.MIC } : new int[] { MediaRecorder.AudioSource.MIC };
+        for (int src : srcs) {
+            for (int sr : rates) {
+                int min = AudioRecord.getMinBufferSize(sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (min <= 0) continue;
+                buf = Math.max(min, sr / 5 * 2);   // 0.2초
+                try {
+                    @SuppressWarnings("MissingPermission")
+                    AudioRecord t = new AudioRecord(src, sr, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, buf);
+                    if (t.getState() == AudioRecord.STATE_INITIALIZED) { r = t; rate = sr; raw = src == MediaRecorder.AudioSource.UNPROCESSED; break; }
+                    t.release();
+                } catch (Exception e) { /* 다음 표본 수 */ }
+            }
+            if (r != null) break;
         }
         if (r == null) return "error|마이크를 열지 못했어요";
         String dev = "핸드폰 마이크";
@@ -280,7 +288,7 @@ public class MainActivity extends Activity {
         }, "sooho-mic");
         micThread = t; t.start();
         try { AudioDeviceInfo rd = r.getRoutedDevice(); if (rd != null) dev = String.valueOf(rd.getProductName()) + (rd.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC ? " (핸드폰 마이크)" : ""); } catch (Exception e) { /* 무시 */ }
-        return "ok|" + rate + "|" + dev;
+        return "ok|" + rate + "|" + dev + (raw ? " · 가공 안 함" : rawOk ? " · 일반(가공 안 함 못 엶)" : " · 일반(가공 안 함 지원 없음)");
     }
 
     synchronized void stopMic() {

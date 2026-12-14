@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 01:31">
+  <meta name="sooho-upgrade" content="2026-12-15 01:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2770,7 +2770,7 @@ const GPV_BOOST = (() => {
   function gaugeWhat(key) { try {
       if (key === 'syncdone' || key == null) return '';
       if (key === 'busy') return String(BUSY.msg || '').replace(/\s+/g, ' ').trim();
-      if (key.indexOf('prep:') === 0) { const n = key.slice(5), j = prepS().jobs.get(n); return ((j && j.label) || (n === 'warp' ? '악보대로 음원' : n === 'mix' ? '악기 소리 맞추기' : n)) + ' 만드는 중'; }
+      if (key.indexOf('prep:') === 0) { const n = key.slice(5), j = prepS().jobs.get(n); return n === 'mix' ? '악기 소리 맞추는 중' : n === 'warp' ? '악보대로 음원 만드는 중' : ((j && j.label) || n) + ' 준비하는 중'; }
       if (key === 'stem') return String(AUX.note || '악기별로 나누는 중').replace(/\s+/g, ' ').trim();
       if (key === 'auto') return '⚡ 자동완성' + (BUSY.msg ? ' · ' + String(BUSY.msg).replace(/\s+/g, ' ').trim() : '');
       if (key === 'vsync') return '🎬 캡처한 영상으로 싱크 맞추는 중';
@@ -13790,7 +13790,10 @@ const GPV_BOOST = (() => {
     if (DBT.key === k && DBT.data) return DBT.data;
     let o = null;
     /* 저장해 둔 첫 박자 결과(이 기기·db)는 읽지 않고 늘 새로 계산 (12-14 03:58 수호: 「제발 쓰지 말라고」) — 같은 화면 안에서만 DBT 로 다시 씀 */
-    if (false) { o = null; try { const H = window.AIHelp; if (H && H.docGet) o = await Promise.race([H.docGet('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
+    /* 다시 기억해 두고 씀 (12-15 01:35 수호: 「기억해 두고 써야지, 내가 처음부터 다시 하란 건 싱크를 찾을 때야, 다 해'」 — 화면 01:32: 열 때마다 「마디 첫 박자를 찾는 중」 게이지).
+       첫 박자는 음원만 듣고 찾는 것(악보·싱크와 상관없음)이라 같은 음원이면 답이 같다 → 이 기기(gpv.dbeat.<음원>)·기록(dbeat/<음원>)에 둔 결과를 쓴다. 싱크 찾기는 전처럼 늘 새로 */
+    try { o = JSON.parse(localStorage.getItem(lk) || 'null'); } catch (e) { o = null; } if (!dbOk(o)) o = null;
+    if (!o) { o = null; try { const H = window.AIHelp; if (H && H.docGet) o = await Promise.race([H.docGet('dbeat/' + k), new Promise(r => setTimeout(() => r(null), 3000))]); } catch (e) { o = null; }
       if (dbOk(o)) { try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ } } else o = null; }
     if (!o) {
       if (!getMono) return null;

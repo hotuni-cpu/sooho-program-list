@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 01:16">
+  <meta name="sooho-upgrade" content="2026-12-15 01:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -278,6 +278,9 @@ button { cursor: pointer; }
 }
 .songinfo { min-width: 0; flex: 1 1 200px; }
 .gauge-row { flex: 1 1 100%; order: 999; height: 14px; margin: -4px 0 -2px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.gauge-row { position: relative; }
+.gauge-row .g-what { position: absolute; left: 2px; top: 100%; margin-top: -1px; font: 500 10px/1.1 system-ui, sans-serif; color: #5a6676; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 80%; background: rgba(255,255,255,.8); padding: 0 3px; border-radius: 3px; z-index: 5; }   /* 게이지가 무슨 일을 하는 중인지 게이지 밑에 아주 작게 (12-15 01:22 수호) — 줄 높이는 그대로(자리 안 밀림) */
+.gauge-row .g-what:empty { display: none; }
 .gauge-row > * { visibility: hidden; }
 .gauge-row.on > * { visibility: visible; }
 .gauge-row .g-bar { flex: 1; height: 6px; border-radius: 3px; background: #dfe6ee; overflow: hidden; position: relative; }
@@ -1360,7 +1363,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       </button>
     </div>
     <!-- 게이지 줄 (12-13 02:21 수호: 「게이지를 메인 아이콘들 맨 아래 한 줄을 만들어 그쪽으로 옮긴다」) — 늘 자리를 잡아 두어 게이지가 나타나도 단추가 밀리지 않음 -->
-    <div class="gauge-row" id="gpvGaugeRow" aria-hidden="true"><div class="g-bar"><div class="g-in"></div></div><span class="g-pc"></span></div>
+    <div class="gauge-row" id="gpvGaugeRow" aria-hidden="true"><div class="g-bar"><div class="g-in"></div></div><span class="g-pc"></span><span class="g-what" data-np-skip="1"></span></div>
   </header>
 
   <main class="stage" id="stage">
@@ -2709,7 +2712,7 @@ const GPV_BOOST = (() => {
   function gaugeEl() {
     if (GAUGE.el) return GAUGE.el;
     if (!document.getElementById('gpvGaugeCss')) { const st = document.createElement('style'); st.id = 'gpvGaugeCss'; st.textContent = '#gpvGauge{position:fixed;left:0;right:0;top:var(--menuBottom,0px);height:16px;z-index:60;pointer-events:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:rgba(255,255,255,.85)}#gpvGauge[hidden]{display:none}#gpvGauge .g-bar{flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative}#gpvGauge .g-in{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s}#gpvGauge.wait .g-in{width:30%!important;animation:gpvGaugeW 1.2s ease-in-out infinite alternate}@keyframes gpvGaugeW{from{left:0}to{left:70%}}#gpvGauge .g-pc{font:600 12px/1 system-ui,sans-serif;color:#334;min-width:3.2em;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}'; document.head.appendChild(st); }
-    const g = document.createElement('div'); g.id = 'gpvGauge'; g.hidden = true; g.setAttribute('aria-hidden', 'true'); g.innerHTML = '<div class="g-bar"><div class="g-in"></div></div><span class="g-pc"></span>'; document.body.appendChild(g); GAUGE.el = g; return g;
+    const g = document.createElement('div'); g.id = 'gpvGauge'; g.hidden = true; g.setAttribute('aria-hidden', 'true'); g.innerHTML = '<div class="g-bar"><div class="g-in"></div></div><span class="g-pc" data-np-skip="1"></span>'; document.body.appendChild(g); GAUGE.el = g; return g;
   }
   /* 남은 시간 (2026-12-12 수호: 「가사 자동 맞추기 작업시간 게이지를 나타내 줬으면 좋겠어, 오래 걸리면 기다리기라도 할 수 있게」):
      일마다 처음 % 와 시작 시각을 기억해, 3% 넘게·3초 넘게 진행되면 「남은 약 …」을 % 옆에 붙인다. 가사 자동 맞추기 창이 열려 있으면 창이 위 게이지를 가리므로 창 제목 줄 오른쪽에도 같은 게이지를 겹쳐 그린다(자리를 차지하지 않음 — 단추가 밀리지 않음) */
@@ -2763,15 +2766,24 @@ const GPV_BOOST = (() => {
     const r = Math.round(v);
     return '남은 약 ' + gaugeFmt(r);
   }
+  /* 게이지가 지금 하는 일 이름 (12-15 01:22 수호: 「모든 게이지가 무슨 동작을 하고 있는지 게이지 밑에 아주 작게 써 줘'」) */
+  function gaugeWhat(key) { try {
+      if (key === 'syncdone' || key == null) return '';
+      if (key === 'busy') return String(BUSY.msg || '').replace(/\s+/g, ' ').trim();
+      if (key.indexOf('prep:') === 0) { const n = key.slice(5), j = prepS().jobs.get(n); return ((j && j.label) || (n === 'warp' ? '악보대로 음원' : n === 'mix' ? '악기 소리 맞추기' : n)) + ' 만드는 중'; }
+      if (key === 'stem') return String(AUX.note || '악기별로 나누는 중').replace(/\s+/g, ' ').trim();
+      if (key === 'auto') return '⚡ 자동완성' + (BUSY.msg ? ' · ' + String(BUSY.msg).replace(/\s+/g, ' ').trim() : '');
+      if (key === 'vsync') return '🎬 캡처한 영상으로 싱크 맞추는 중';
+      return key; } catch (e) { return ''; } }
   function gaugeDraw() {
     /* 게이지는 하나만 (12-13 02:21 수호: 「게이지를 메인 아이콘들 맨 아래 한 줄을 만들어 그쪽으로 옮긴다, 메뉴는 꽉 찬 메뉴가 아니면 게이지를 가리지 않는다,
        꽉 찬 메뉴는 꽉 찬 메뉴 안에 게이지를 하나 더 만든다, 중복으로 보이는 게이지는 하나 없앤다」)
        ① 위 메뉴 맨 아래 게이지 줄(#gpvGaugeRow — 늘 자리를 잡아 둠, 메뉴 창은 그 아래에서 시작)
        ② 화면을 꽉 채운 창이 그 줄을 가리면 그 창 안에만(위 줄은 숨김) ③ 위 메뉴가 없으면(전체화면) 화면 맨 위 얇은 막대 */
-    const g = gaugeEl(), row = document.getElementById('gpvGaugeRow'), bar = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative;min-width:40px"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>';
+    const g = gaugeEl(), row = document.getElementById('gpvGaugeRow'), bar = '<div style="flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative;min-width:40px"><div class="g-in" style="position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s"></div></div><span class="g-pc" data-np-skip="1" style="font:600 12px/1 system-ui,sans-serif;color:#334;white-space:nowrap;font-variant-numeric:tabular-nums"></span>';
     const mirOf = (host, css) => { let m = host.querySelector(':scope > .ly-gauge'); if (!m) { m = document.createElement('div'); m.className = 'ly-gauge'; m.setAttribute('aria-hidden', 'true'); m.innerHTML = bar; host.appendChild(m); } m.style.cssText = css + ';height:16px;display:flex;align-items:center;gap:6px;pointer-events:none;z-index:5'; return m; };
     try { const old = document.getElementById('gpvTitleGauge'); if (old) old.remove(); } catch (e) { /* 무시 */ }
-    const rowOff = () => { if (row) { row.classList.remove('on', 'wait'); } };
+    const rowOff = () => { if (row) { row.classList.remove('on', 'wait'); const w9 = row.querySelector('.g-what'); if (w9) w9.textContent = ''; } };
     if (!GAUGE.jobs.size) { g.hidden = true; rowOff(); document.querySelectorAll('.ly-gauge').forEach(m => { m.style.visibility = 'hidden'; }); if (GAUGE.poll) { clearInterval(GAUGE.poll); GAUGE.poll = 0; } return; }
     if (!GAUGE.poll) GAUGE.poll = setInterval(() => { if (GAUGE.jobs.size) gaugeDraw(); }, 800);   // 창을 열고 닫을 때 자리 다시 고르기
     let key = null, k = null; if (GAUGE.jobs.has('syncdone')) { key = 'syncdone'; k = 1; } else for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
@@ -2781,6 +2793,8 @@ const GPV_BOOST = (() => {
     try { const J = key === 'busy' ? GAUGE.job : (GAUGE.kj && GAUGE.kj[key]) || null, sm = GAUGE.sm && GAUGE.sm[key];
       if (k != null && J && J.est && sm && sm.v > 0) { const el = (performance.now() - J.t0) / 1000, kt = Math.min(0.99, el / (el + sm.v));
         if (!GAUGE.pcT) GAUGE.pcT = {}; const pv = GAUGE.pcT[key]; k = pv && pv.t0 === J.t0 ? Math.max(pv.k, kt) : kt; GAUGE.pcT[key] = { t0: J.t0, k }; } } catch (e) { /* 무시 */ }
+    if (key == null) { for (const [kk] of GAUGE.jobs) { key = kk; break; } }   // % 를 모르는 일(오가는 막대)도 이름은 보이게
+    const what = gaugeWhat(key);
     const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', txt = key === 'syncdone' ? '✅ 완료됨' : pc + (left ? ' · ' + left : '');
     const wd = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
     let mir = null, inRow = false;
@@ -2794,10 +2808,11 @@ const GPV_BOOST = (() => {
           else { if (getComputedStyle(cover).position === 'static') cover.style.position = 'relative'; mir = mirOf(cover, 'position:absolute;top:10px;right:14px;width:46%'); } }
       } } catch (e) { /* 무시 */ }
     document.querySelectorAll('.ly-gauge').forEach(m => { if (m !== mir) m.style.visibility = 'hidden'; });
-    if (inRow) { g.hidden = true; row.classList.add('on'); row.classList.toggle('wait', k == null); row.querySelector('.g-in').style.width = wd; row.querySelector('.g-pc').textContent = txt; return; }
-    rowOff();
-    if (mir) { g.hidden = true; mir.style.visibility = 'visible'; mir.querySelector('.g-in').style.width = k == null ? '30%' : wd; mir.querySelector('.g-pc').textContent = txt; return; }
-    g.hidden = false; g.classList.toggle('wait', k == null); g.querySelector('.g-in').style.width = wd; g.querySelector('.g-pc').textContent = txt;
+    if (inRow) { g.hidden = true; row.classList.add('on'); row.classList.toggle('wait', k == null); row.querySelector('.g-in').style.width = wd; row.querySelector('.g-pc').textContent = txt; { const w = row.querySelector('.g-what'); if (w && w.textContent !== what) w.textContent = what; } return; }
+    rowOff(); { const w0 = row && row.querySelector('.g-what'); if (w0) w0.textContent = ''; }
+    const txt2 = (what ? what + ' · ' : '') + txt;   // 창 안·화면 맨 위 게이지는 밑에 자리가 없어 숫자 앞에 작게
+    if (mir) { g.hidden = true; mir.style.visibility = 'visible'; mir.querySelector('.g-in').style.width = k == null ? '30%' : wd; mir.querySelector('.g-pc').textContent = txt2; return; }
+    g.hidden = false; g.classList.toggle('wait', k == null); g.querySelector('.g-in').style.width = wd; g.querySelector('.g-pc').textContent = txt2;
   }
   /* 모든 게이지가 이 기기에서 전에 같은 일에 걸린 시간을 참고 (12-13 23:27 수호: 「모든 작업 시간 측정, 이전 작업 시간 참고해서 계산해」)
      게이지가 처음 켜질 때 일 이름(busy 는 그 안내 글, 숫자는 뺌)으로 기록을 찾고, 끝날 때 거의 다(90% 넘게) 했으면 걸린 시간을 기록. 악기 나누기·자동완성처럼 곡 길이에 따라 다른 일은 곡 길이 1초당 */

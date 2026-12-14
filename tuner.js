@@ -238,7 +238,14 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     /* 마이크가 막힌 화면이면(권한 정책·차단) 바로 알려 준다 (2026-12-07 수호: 「마이크 사용 허가를 안 묻는데?」). 주의: Claude 안에서 늘 막히는 것은 아니다 — 수호: 「클로드 버전도 시작 카운트는 됐잖아」. 이미 허용해 둔 화면은 다시 묻지 않고 바로 켜진다 */
     var blocked = false; try { var fp = document.permissionsPolicy || document.featurePolicy; if (fp && fp.allowsFeature && !fp.allowsFeature('microphone')) blocked = true; } catch (e) {}
     var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
-    if (blocked && !window.SoohoWinMic) { msg.textContent = NOMIC; return; }   // 데스크톱 앱 창: 막혀 있어도 윈도 마이크(winmic.js)로 (2026-12-09 수호: 「튜너도 그렇게 고쳐 줘」)
+    /* 클로드 버전에서 마이크가 막혀 있으면 깃허브 버전 튜너를 새 창으로 띄운다 (2026-12-15 05:30 수호: 「클로드 버전에서 1번 프로그램에서 튜너 버튼을 누르면 깃허브 버전으로 띄워주면 안 되나?」)
+       — 목록의 8번 튜너와 같은 주소·같은 방식(새 창 링크). 깃허브 버전·내 컴퓨터 주소에서는 하지 않는다. 데스크톱 앱 창은 윈도 마이크가 있어 그대로 */
+    var GH_TUNER = 'https://hotuni-cpu.github.io/sooho-program-list/tuner.html';
+    var notGh = !/github\.io$/.test(location.hostname) && !/^(localhost|127\.)/.test(location.hostname);
+    var openGh = function () { if (!notGh || window.SoohoNative) return false;
+      try { var a = document.createElement('a'); a.href = GH_TUNER; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { return false; }
+      msg.textContent = '여기(Claude 안)는 마이크가 막혀 있어서 깃허브 버전 튜너를 새 창으로 열었어요.'; return true; };
+    if (blocked && !window.SoohoWinMic) { if (!openGh()) msg.textContent = NOMIC; return; }   /* winmic.js 가 실린 화면(뷰어)은 아래에서 마이크를 못 켰을 때 본다 */   // 데스크톱 앱 창: 막혀 있어도 윈도 마이크(winmic.js)로 (2026-12-09 수호: 「튜너도 그렇게 고쳐 줘」)
     msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now(); var TL = function (b) { try { window.__soohoRecLog && window.__soohoRecLog('tuner', b); } catch (e) { /* 무시 */ } }; TL('start');
     window.soohoPhoneMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */).then(function (stream) {
       if (ov.hidden) { TL('closed-before-mic'); stream.getTracks().forEach(function (t) { t.stop(); }); return; }
@@ -246,7 +253,10 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
       var hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 24; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.7; src.connect(hp); hp.connect(lp); lp.connect(an);   // 악기 소리 높이(27~1400Hz) 밖의 웅웅·쉬익 잡음을 깎는다
       T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; TL('ok ' + (Date.now() - t0) + 'ms ' + ((stream.getAudioTracks()[0] || {}).label || '') + ' ctx ' + ctx.state); msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
       try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
-    }).catch(function (er) { TL('err ' + (Date.now() - t0) + 'ms ' + ((er && (er.name + ' ' + er.message)) || er)); msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
+    }).catch(function (er) { TL('err ' + (Date.now() - t0) + 'ms ' + ((er && (er.name + ' ' + er.message)) || er)); var showErr = function () { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; };
+      /* 데스크톱 앱 창(윈도 마이크를 쓸 수 있음)이면 그대로 알리고, 아니면(핸드폰·브라우저의 Claude 화면) 깃허브 버전 튜너를 연다 */
+      var W = window.SoohoWinMic; if (W && W.available) { W.available().then(function (ok) { if (ok || !openGh()) showErr(); }, function () { if (!openGh()) showErr(); }); return; }
+      if (!openGh()) showErr(); });
   }
   window.__tunerShow = show;   // 시험용
   btn.addEventListener('click', function () { if (ov.hidden) start(); else stop(); });

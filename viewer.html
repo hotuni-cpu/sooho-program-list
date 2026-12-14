@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 23:29">
+  <meta name="sooho-upgrade" content="2026-12-14 23:37">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9570,7 +9570,7 @@ const GPV_BOOST = (() => {
     else if (S.fileName) parts.push(S.fileName);
     if (S.hasAudio) parts.push('오디오 트랙 포함');
     /* 이 곡 싱크를 맞춘 방법 번호 (12-14 23:28 수호: 「메인메뉴 제목 뒤 설명에도 싱크 알고리즘 버전 몇 번인지 적어 놔 줘」) — 싱크 1~10 고르기로 맞춘 때만 */
-    try { const a = AUX.sync && AUX.sync.algo && SYNC_ALGOS.find(x => x.k === AUX.sync.algo); if (a) parts.push(a.n); } catch (e) { /* 무시 */ }
+    try { const a = AUX.sync && AUX.sync.algo && algoAll().find(x => x.k === AUX.sync.algo); if (a) parts.push(a.n); } catch (e) { /* 무시 */ }
     el.sub.textContent = parts.join(' · ');
     document.title = title + ' · 기타프로 페이지 뷰어';
   }
@@ -15115,9 +15115,31 @@ const GPV_BOOST = (() => {
     { k: 'p3', p: 3, n: '싱크10 — 화음 먼저', d: '마디의 화음으로 뼈대. 음은 달라도 화음이 같은 연주 · 시험: 한 곡에서 뒤쪽이 틀렸음' }
   ];
   /* 좋아요·싫어요 (12-14 21:30 수호: 「잘 안 맞는 것은 점수를 줄 수 있게 좋아요와 싫어요까지 붙여 카운트를 세 줘」) — 누를 때마다 1씩. 이 기기에 저장하고, 클로드 창에서 주인이면 클로드에도(여러 기기가 같은 수를 봄) */
+  /* 싱크 목록 고치기 (12-14 23:36 수호: 「이 싱크 알고리즘 저장하기 누르면 그 뒷번호에 저장」「다른 건 삭제할 수 있게, 중간에 번호가 비더라도 채우지 말고 뒷번호부터 늘려서 저장」)
+     지운 것(del)·저장한 것(user)·다음 번호(next, 줄지 않음)를 이 기기에 두고, 클로드 창에서는 클로드에도(여러 기기가 같은 목록). 저장한 것 = 방법(recipe): p = 싱크 계획 번호(0 은 기본 방법), stem = 나눈 악기 소리로 맞춤 */
+  const ALGO_LIST = 'sooho.syncAlgoList.v1', LIST_DOC = 'prefs/syncAlgoList';
+  function algoStore() { try { const o = JSON.parse(localStorage.getItem(ALGO_LIST) || '{}') || {}; return { del: Array.isArray(o.del) ? o.del : [], user: Array.isArray(o.user) ? o.user : [], next: Math.max(SYNC_ALGOS.length + 1, +o.next || 0) }; } catch (e) { return { del: [], user: [], next: SYNC_ALGOS.length + 1 }; } }
+  function algoStoreSet(o) { o.t = Date.now(); try { localStorage.setItem(ALGO_LIST, JSON.stringify(o)); } catch (e) { /* 무시 */ } try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet(LIST_DOC, o); } catch (e) { /* 무시 */ } }
+  async function algoStorePull() { try { if (!(window.AIHelp && AIHelp.docGet)) return; const d = await AIHelp.docGet(LIST_DOC); if (!d || !(+d.t > 0)) return; let cur = {}; try { cur = JSON.parse(localStorage.getItem(ALGO_LIST) || '{}') || {}; } catch (e) { cur = {}; }
+      if (+d.t > (+cur.t || 0)) { localStorage.setItem(ALGO_LIST, JSON.stringify(d)); AUX.algoOrder = null; syncAlgoDraw(true); try { if (S.score) renderHeader(); } catch (e) { /* 무시 */ } } } catch (e) { /* 무시 */ } }
+  function algoAll() { const st = algoStore(); return SYNC_ALGOS.filter(a => !st.del.includes(a.k)).concat(st.user.filter(u => u && u.k && !st.del.includes(u.k)).map(u => ({ k: u.k, p: +u.p || 0, stem: !!u.stem, n: u.n, d: u.d, user: 1 }))); }
+  function algoDel(k) { const st = algoStore(); if (!algoAll().some(a => a.k === k)) return; st.del.push(k); st.user = st.user.filter(u => u.k !== k); algoStoreSet(st); if (AUX.algo === k) AUX.algo = '';
+    try { AIHelp && AIHelp.record && AIHelp.record('sync-algo-del', { algo: k }); } catch (e) { /* 무시 */ } AUX.algoDelAsk = ''; AUX.algoOrder = AUX.algoOrder ? AUX.algoOrder.filter(x => x !== k) : null; syncAlgoDraw(false); try { if (S.score) renderHeader(); } catch (e) { /* 무시 */ } }
+  /* 지금 싱크를 맞춘 방법을 맨 뒷번호로 저장. 같은 방법이 목록에 이미 있으면 새로 만들지 않음 */
+  function algoSaveCur() {
+    if (!AUX.sync || !S.score) { toast('먼저 싱크를 맞춰 주세요.'); return; }
+    const all = algoAll(), cur = AUX.sync.algo && all.find(a => a.k === AUX.sync.algo), p = cur ? cur.p : 0, stem = cur ? !!cur.stem : !!AUX.sync.by;
+    const same = all.find(a => a.p === p && (p ? true : !!a.stem === stem) && (p || a.user));
+    if (same) { if (AUX.sync.algo !== same.k) { AUX.sync.algo = same.k; try { auxSave(); } catch (e) { /* 무시 */ } auxLabel(); } toast('이 방법은 이미 「' + same.n + '」으로 목록에 있어요.', 4000); return; }
+    const st = algoStore(), num = st.next, base = SYNC_ALGOS.find(a => a.p === p), k = 'u' + num;
+    st.user.push({ k, p, stem, n: '싱크' + num + ' — ' + (p ? (base ? base.n.replace(/^싱크\d+ — /, '') : '계획 ' + p) : '기본 방법' + (stem ? '(내 악기 소리)' : '')), d: '「' + recTitle() + '」에서 맞아서 저장 · ' + new Date().toISOString().slice(0, 10) });
+    st.next = num + 1; algoStoreSet(st); AUX.sync.algo = k; AUX.algo = k; try { auxSave(); } catch (e) { /* 무시 */ }
+    try { AIHelp && AIHelp.record && AIHelp.record('sync-algo-save', Object.assign(syncLearnRow(), { algo: k, p, stemUsed: stem })); } catch (e) { /* 무시 */ }
+    AUX.algoOrder = null; syncAlgoDraw(true); auxLabel();
+  }
   const ALGO_VOTE = 'sooho.syncPlanVote.v1', VOTE_DOC = 'prefs/syncPlanVotes';
   function syncVotes() { try { const o = JSON.parse(localStorage.getItem(ALGO_VOTE) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
-  function syncVoteAdd(k, w) { if (!SYNC_ALGOS.some(a => a.k === k) || (w !== 'up' && w !== 'dn')) return; const V = syncVotes(), c = V[k] || { up: 0, dn: 0 }; c[w] = (+c[w] || 0) + 1; V[k] = c;
+  function syncVoteAdd(k, w) { if (!algoAll().some(a => a.k === k) || (w !== 'up' && w !== 'dn')) return; const V = syncVotes(), c = V[k] || { up: 0, dn: 0 }; c[w] = (+c[w] || 0) + 1; V[k] = c;
     try { localStorage.setItem(ALGO_VOTE, JSON.stringify(V)); } catch (e) { /* 무시 */ }
     try { if (window.AIHelp) { if (AIHelp.docSet) AIHelp.docSet(VOTE_DOC, { v: V, t: Date.now() }); if (AIHelp.record) AIHelp.record('sync-vote', { algo: k, vote: w, up: c.up, dn: c.dn, title: recTitle(), audio: AUX.name || '', cur: AUX.algo || '' }); } } catch (e) { /* 무시 */ }
     syncAlgoDraw(false); }
@@ -15125,20 +15147,23 @@ const GPV_BOOST = (() => {
       Object.keys(d.v).forEach(k => { const a = d.v[k] || {}, b = V[k] || { up: 0, dn: 0 }, up = Math.max(+a.up || 0, +b.up || 0), dn = Math.max(+a.dn || 0, +b.dn || 0); if (up !== b.up || dn !== b.dn) ch = true; V[k] = { up, dn }; });
       if (ch) { try { localStorage.setItem(ALGO_VOTE, JSON.stringify(V)); } catch (e) { /* 무시 */ } syncAlgoDraw(false); } } catch (e) { /* 무시 */ } }
   const ALGO_FAV = 'sooho.syncPlanFav.v1';
-  function syncAlgoFavs() { try { const a = JSON.parse(localStorage.getItem(ALGO_FAV) || '[]'); return Array.isArray(a) ? a.filter(k => SYNC_ALGOS.some(x => x.k === k)) : []; } catch (e) { return []; } }
+  function syncAlgoFavs() { try { const a = JSON.parse(localStorage.getItem(ALGO_FAV) || '[]'); return Array.isArray(a) ? a.filter(k => algoAll().some(x => x.k === k)) : []; } catch (e) { return []; } }
   function syncAlgoDraw(reorder) {
     const box = document.getElementById('auxAlgoList'); if (!box) return; const fav = syncAlgoFavs(), VT = syncVotes();
-    if (reorder || !AUX.algoOrder) AUX.algoOrder = SYNC_ALGOS.filter(a => fav.includes(a.k)).concat(SYNC_ALGOS.filter(a => !fav.includes(a.k))).map(a => a.k);
-    box.innerHTML = AUX.algoOrder.map(k => { const a = SYNC_ALGOS.find(x => x.k === k), f = fav.includes(k), on = AUX.algo === k;
+    const ALL = algoAll();
+    if (reorder || !AUX.algoOrder) AUX.algoOrder = ALL.filter(a => fav.includes(a.k)).concat(ALL.filter(a => !fav.includes(a.k))).map(a => a.k);
+    box.innerHTML = AUX.algoOrder.filter(k => ALL.some(x => x.k === k)).map(k => { const a = ALL.find(x => x.k === k), f = fav.includes(k), on = AUX.algo === k, ask = AUX.algoDelAsk === k;
       return '<div class="r act" style="align-items:stretch"><button type="button" data-a="algofav" data-k="' + k + '" aria-pressed="' + (f ? 'true' : 'false') + '" aria-label="즐겨찾기" title="즐겨찾기" style="flex:none;width:48px;min-height:52px;font-size:20px">' + (f ? '★' : '☆') + '</button>' +
         '<button type="button" data-a="algorun" data-k="' + k + '" style="flex:1;min-width:0;min-height:52px;text-align:left;white-space:normal;height:auto;padding:6px 10px;line-height:1.35;' + (on ? 'border-color:#1565c0;border-width:2px;' : '') + '"><b>' + a.n + (AUX.sync && AUX.sync.algo === k ? ' <span style="color:#1f9d55">(이 곡)</span>' : '') + '</b><br><span style="font-weight:500;font-size:12px">' + a.d + '</span></button>' +
         '<button type="button" data-a="algoup" data-k="' + k + '" aria-label="좋아요" title="좋아요 — 잘 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👍<br><span style="font-size:12px">' + ((VT[k] && VT[k].up) || 0) + '</span></button>' +
-        '<button type="button" data-a="algodn" data-k="' + k + '" aria-label="싫어요" title="싫어요 — 잘 안 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👎<br><span style="font-size:12px">' + ((VT[k] && VT[k].dn) || 0) + '</span></button></div>'; }).join('');
+        '<button type="button" data-a="algodn" data-k="' + k + '" aria-label="싫어요" title="싫어요 — 잘 안 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👎<br><span style="font-size:12px">' + ((VT[k] && VT[k].dn) || 0) + '</span></button>' +
+        '<button type="button" data-a="algodel" data-k="' + k + '" aria-label="목록에서 지우기" title="목록에서 지워요 — 한 번 더 누르면 지워져요. 번호는 다시 쓰지 않아요" style="flex:none;width:46px;min-height:52px;padding:0;' + (ask ? 'background:#d32f2f;color:#fff;border-color:#b71c1c;font-size:12px' : '') + '">' + (ask ? '지움?' : '🗑') + '</button></div>'; }).join('') +
+      '<div class="r act"><button type="button" data-a="algosave" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크를 맞춘 방법을 목록 맨 뒷번호로 저장해요. 다음에 목록에서 골라 다시 쓸 수 있어요">💾 이 싱크 알고리즘 저장하기</button></div>';
   }
-  function syncAlgoToggle() { const box = document.getElementById('auxAlgoList'), b = document.getElementById('auxAlgoBtn'); if (!box) return; const open = box.hidden; if (open) { syncAlgoDraw(true); syncVotesPull(); } box.hidden = !open; if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 무시 */ } } }
-  function syncAlgoFav(k) { if (!SYNC_ALGOS.some(a => a.k === k)) return; let f = syncAlgoFavs(); f = f.includes(k) ? f.filter(x => x !== k) : f.concat([k]); try { localStorage.setItem(ALGO_FAV, JSON.stringify(f)); } catch (e) { /* 무시 */ } syncAlgoDraw(false); }
+  function syncAlgoToggle() { const box = document.getElementById('auxAlgoList'), b = document.getElementById('auxAlgoBtn'); if (!box) return; const open = box.hidden; if (open) { AUX.algoDelAsk = ''; syncAlgoDraw(true); syncVotesPull(); algoStorePull(); } box.hidden = !open; if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 무시 */ } } }
+  function syncAlgoFav(k) { if (!algoAll().some(a => a.k === k)) return; let f = syncAlgoFavs(); f = f.includes(k) ? f.filter(x => x !== k) : f.concat([k]); try { localStorage.setItem(ALGO_FAV, JSON.stringify(f)); } catch (e) { /* 무시 */ } syncAlgoDraw(false); }
   async function syncAlgoRun(k) {
-    const A = SYNC_ALGOS.find(a => a.k === k); if (!A) return false;
+    const A = algoAll().find(a => a.k === k); if (!A) return false;
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return false;
     const stemOk = !!(AUX.stem && STEM());
     if (A.p === 5 && !stemOk) { toast('「' + A.n + '」은 나눈 악기 소리가 있어야 해요. 먼저 「🎚 악기별로 나누기」를 해 주세요.', 6000); return false; }
@@ -15146,11 +15171,11 @@ const GPV_BOOST = (() => {
     /* 누른 것에 바로 테두리 — 돌아가는 동안 전에 고른 것(예: 5)에 테두리가 남아 있던 것 없앰 (12-14 23:22 수호: 「6을 눌렀는데 5에 커서가 머물러 있는 오류」).
        쓰지 못하면(기본 방법으로 맞춤) 어느 것에도 테두리 없음 */
     AUX.algo = k; syncAlgoDraw(false);
-    AUX.bmMode = { plan: A.p }; AUX.planRes = null;
-    try { await auxReanalyze(A.p === 5, false); } finally { AUX.bmMode = ''; }
-    const PR = AUX.planRes;
+    AUX.bmMode = A.p ? { plan: A.p } : ''; AUX.planRes = null;
+    try { await auxReanalyze(A.p ? A.p === 5 : !!(A.stem && stemOk), false); } finally { AUX.bmMode = ''; }
+    const PR = A.p ? AUX.planRes : { plan: 0 };   /* 저장해 둔 「기본 방법」은 계획 없이 기본 길 그대로 */
     /* 싱크 고르기로 맞춰도 끝나면 「✅ 완료됨」 + 처음부터 재생 (12-14 23:22 수호: 「싱크 고르기에서 눌러도 끝나면 재생해야지」) — 기본 방법으로 맞춘 때도 */
-    if (!PR || PR.plan !== A.p) { AUX.algo = ''; syncAlgoDraw(false); syncDoneGo(); toast('「' + A.n + '」을 쓰지 못했어요 — 첫 박자 AI 가 이 음원의 마디를 찾지 못했어요. 싱크는 기본 방법으로 맞췄어요.', 8000); return false; }
+    if (!PR || PR.plan !== (A.p || 0)) { AUX.algo = ''; syncAlgoDraw(false); syncDoneGo(); toast('「' + A.n + '」을 쓰지 못했어요 — 첫 박자 AI 가 이 음원의 마디를 찾지 못했어요. 싱크는 기본 방법으로 맞췄어요.', 8000); return false; }
     if (PR.fail) { AUX.algo = ''; syncAlgoDraw(false); syncDoneGo(); toast('「' + A.n + '」: ' + PR.fail + '. 싱크는 기본 방법으로 맞췄어요.', 8000); return false; }
     AUX.algo = k; AUX.goKey = recKey(); if (AUX.sync) { AUX.sync.algo = k; try { auxSave(); } catch (e) { /* 무시 */ } }   // 방법 번호를 싱크와 함께 기억 — 목록의 「(이 곡)」·제목 아래 설명 (12-14 23:28)
     try { AIHelp && AIHelp.record && AIHelp.record('sync-algo', Object.assign(syncLearnRow(), { algo: k })); } catch (e) { /* 무시 */ }
@@ -18406,7 +18431,9 @@ const GPV_BOOST = (() => {
         /* ✅ 싱크 완료 (12-14 20:23 수호: 「씽크 만들기 옆에 씽크완료 버튼 만들자」, 20:22 「씽크를 저장해서 같은 곡에 다시 쓰라는 말이 아니고 학습 도구로만」) — 「이 싱크가 맞다」는 표시만 기록 */
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 맞았다는 표시만 학습 기록에 남겨요 — 이 싱크를 저장해 다시 쓰지는 않아요">✅ 싱크 완료</button></div>' +
         /* 싱크 1~10 목록 (12-14 20:32·21:15 수호: 「씽크 다시 버튼 아래 목록 열 수 있게 해서 10개 중 하나를 고르고 즐겨찾기 체크 가능하게」) — 창 맨 아래라 열어도 다른 단추가 안 밀림 */
-        '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 1~10 고르기</button></div><div id="auxAlgoList" hidden></div>' +
+        '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
+        /* ↩ 이전 싱크 되돌리기 (12-14 23:36 수호: 「이전 싱크 되돌리기 버튼도 만들어 줘'」) — 싱크를 바꾸기 전 것으로 한 단계씩 */
+        '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="싱크를 바꾸기 전 것으로 되돌려요. 누를 때마다 한 단계씩">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
         /* 가사 칸 보기·가사 오류 수정 (2026-12-08 수호: 「여기 뒤에 아까 가사 수정창(노래방 형식) 나왔었는데 그거 보이는 버튼과 가사 오류수정 버튼 넣어줘」) */
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
@@ -18434,6 +18461,9 @@ const GPV_BOOST = (() => {
         if (a === 'algofav') { syncAlgoFav(b.dataset.k || ''); return; }
         if (a === 'algoup' || a === 'algodn') { syncVoteAdd(b.dataset.k || '', a === 'algoup' ? 'up' : 'dn'); return; }
         if (a === 'algorun') { syncAlgoRun(b.dataset.k || ''); return; }
+        if (a === 'algodel') { const k2 = b.dataset.k || ''; if (AUX.algoDelAsk === k2) algoDel(k2); else { AUX.algoDelAsk = k2; syncAlgoDraw(false); } return; }
+        if (a === 'algosave') { algoSaveCur(); return; }
+        if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
         if (a === 'syncgo') { syncGo(); return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
         if (a === 'tm-score' || a === 'tm-audio') { const q = document.querySelector('#tempoSeg [data-tm="' + a.slice(3) + '"]'); if (q) q.click(); return; }   // 악보 조절의 빠르기 옵션을 그대로 누른다(한 곳에서 처리)

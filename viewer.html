@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 05:53">
+  <meta name="sooho-upgrade" content="2026-12-15 06:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1765,6 +1765,21 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   </div>
   <div class="drawer-body" style="gap:12px">
     <p class="hint" style="margin:0">열었던 악보가 최근 순서로 들어와요 · 어느 기기에서든 바로 열려요 · 노란 테두리 = 공유 악보에서 받은 곡</p>
+    <!-- 구글 드라이브 창처럼: 이름으로 찾기 + 정렬 (2026-12-15 06:20 수호: 「내악보함도 이런식으로 만들어줘」) -->
+    <form class="gd-search" id="libSearch">
+      <input type="search" id="libQuery" placeholder="파일 이름으로 찾기" aria-label="내 악보함에서 파일 이름 찾기">
+      <button class="btn" type="submit">찾기</button>
+    </form>
+    <div class="gd-bar">
+      <label class="field" style="margin-left:auto"><span>정렬</span>
+        <select id="libSort" aria-label="정렬 기준">
+          <option value="recent">최근순</option>
+          <option value="name">이름</option>
+          <option value="type">유형</option>
+        </select>
+      </label>
+      <button class="btn gd-dir" id="libDir" type="button" aria-label="정렬 순서 바꾸기"></button>
+    </div>
     <div class="gd-msg" id="libMsg" role="status"></div>
     <div class="gd-list" id="libList"></div>
     <div class="lib-meter" id="libMeter"></div>
@@ -22128,13 +22143,31 @@ const GPV_BOOST = (() => {
       if (L.assets === undefined) { try { L.assets = await window.claude.use('assets'); } catch (e) { L.assets = null; } }
       return L.assets;
     }
+    const V = { sort: 'recent', asc: false };
+    try { const v = JSON.parse(localStorage.getItem('gpv.libSort') || 'null'); if (v && /^(recent|name|type)$/.test(v.sort)) { V.sort = v.sort; V.asc = !!v.asc; } } catch (e) { /* 무시 */ }
+    const sortUi = () => { $('libSort').value = V.sort; $('libDir').textContent = V.sort === 'recent' ? (V.asc ? '오래된 순 ↑' : '최근 순 ↓') : (V.asc ? '오름차순 ↑' : '내림차순 ↓'); };
+    const sortSave = () => { try { localStorage.setItem('gpv.libSort', JSON.stringify(V)); } catch (e) { /* 무시 */ } sortUi(); render(); };
+    $('libSort').addEventListener('change', () => { V.sort = $('libSort').value; V.asc = V.sort !== 'recent'; sortSave(); });   /* 드라이브 창과 같게: 최근순은 최근 것부터, 이름·유형은 오름차순부터 */
+    $('libDir').addEventListener('click', () => { V.asc = !V.asc; sortSave(); });
+    $('libSearch').addEventListener('submit', e => { e.preventDefault(); render(); });
+    $('libQuery').addEventListener('input', () => render());
+    sortUi();
     function render() {
       list.replaceChildren();
       if (!L.items.length) { say('아직 넣은 악보가 없어요. 위 버튼으로 넣어 보세요.'); meter.textContent = ''; return; }
-      say('');
-      let total = 0;
-      L.items.forEach(it => {
-        total += it.size || 0;
+      let total = 0; L.items.forEach(it => { total += it.size || 0; });
+      /* 찾기·정렬 (구글 드라이브 창과 같은 모양). 목록 자체(L.items)는 그대로 두고 보여 줄 때만 거르고 줄 세운다 */
+      const q = String(($('libQuery') || {}).value || '').trim().toLowerCase();
+      const dir = V.asc ? 1 : -1, KO = { gp: 1, xml: 2, pdf: 3, img: 4 };
+      const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' });
+      const shown = (q ? L.items.filter(it => String(it.name || '').toLowerCase().indexOf(q) >= 0) : L.items.slice()).sort((a, b) => {
+        let r = 0;
+        if (V.sort === 'type') r = ((KO[kindLabel(a)[0]] || 9) - (KO[kindLabel(b)[0]] || 9));
+        else if (V.sort === 'recent') r = (a.at || 0) - (b.at || 0);
+        return (r || byName(a, b)) * dir;
+      });
+      say(shown.length ? '' : '「' + q + '」 이름이 들어간 악보가 없어요.');
+      shown.forEach(it => {
         const row = document.createElement('div');
         row.className = 'lib-row';
         const b = document.createElement('button');

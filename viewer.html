@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 00:25">
+  <meta name="sooho-upgrade" content="2026-12-15 00:37">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17607,6 +17607,10 @@ const GPV_BOOST = (() => {
           let left = ''; const df = m.f - sttF0, el = (now - sttT0) / 1000;
           if (m.f >= 0.999) left = ''; else if (df >= 0.03 && el >= 3) { const s = Math.max(1, Math.round(el * (1 - m.f) / df)); left = ' · 남은 시간 약 ' + (s >= 90 ? Math.round(s / 60) + '분' : s >= 60 ? '1분 ' + (s - 60) + '초' : s + '초'); } else left = ' · 남은 시간 계산 중';
           say('받아 적는 중… ' + Math.round(m.f * 100) + '%' + left + (m.text ? ' · ' + m.text.slice(0, 24) : '')); } });
+      /* 한글 노래에서 받아 적힌 「Oh」는 「오~」로 (12-15 00:32 수호: 「oh는 한글에서는 오~ 로 바꿔 줘'」) — 받아 적기 언어가 한국어일 때만, 낱말이 통째로 Oh 일 때만 */
+      if (lang === 'ko') { try { const oh = w => /^oh[.,!?~]*$/i.test(String(w || '').trim()) ? '오~' : w; let n = 0;
+          (r.segs || []).forEach(sg => { if (Array.isArray(sg.words)) sg.words.forEach(q => { const v = oh(q[1]); if (v !== q[1]) { q[1] = v; n++; } }); if (sg.text != null) { const t2 = String(sg.text).split(/(\s+)/).map(x => /\S/.test(x) ? oh(x) : x).join(''); if (t2 !== sg.text) { sg.text = t2; n++; } } });
+          if (typeof r.lrc === 'string') r.lrc = r.lrc.replace(/(^|[\s\]>])oh[.,!?~]*(?=\s|<|$)/gim, '$1오~'); } catch (e) { console.warn('Oh → 오~', e); } }
       /* 받아쓰기가 지어낸 글 거르기 (2026-12-07 수호: 「자동 가사 했는데 이상한 게 같이 있어」 — 「자세한자세한자세한…」「시각세계였습니다」「한일」).
          받아쓰기 엔진(Whisper)은 노래가 없는 구간에서 같은 말을 되풀이하거나 방송 맺음말 같은 글을 지어낸다. 버리는 것:
          ① 같은 짧은 말이 4번 넘게 이어진 줄 ② 방송·자막에서 온 굳은 말 ③ (보컬만 나눈 소리로 받아 적을 때) 그 줄 동안 보컬 소리가 거의 없는 줄 ④ 바로 앞 줄과 글이 같은데 3번째부터 */

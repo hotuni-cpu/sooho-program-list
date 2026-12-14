@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 06:30">
+  <meta name="sooho-upgrade" content="2026-12-15 06:37">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1775,6 +1775,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn" type="submit">찾기</button>
     </form>
     <div class="gd-bar">
+      <button class="btn gd-back" id="libRefresh" type="button" title="공유 악보에서 받은 곡(노란 테두리)이 바뀌었는지 보고, 바뀐 곡을 새로 내려받아요">새로고침</button>
       <label class="field" style="margin-left:auto"><span>정렬</span>
         <select id="libSort" aria-label="정렬 기준">
           <option value="recent">최근순</option>
@@ -14250,6 +14251,21 @@ const GPV_BOOST = (() => {
     async del(id) { await LAST.delKey('box:' + id); await LAST.putKey('box:index', (await BOX.list()).filter(x => x.id !== id)); },
     async hasAudio(key) { if (!key) return false; try { const h = await LAST.getKey(key); return !!(h && h.blob); } catch (e) { return false; } }
   };
+  /* 공유 곡의 새 판에서 음원·싱크가 바뀌었는지 (2026-12-15 06:25 수호: 「달라진 공유파일은 새로고침해서 내려받는다」).
+     새 판을 받은 그때는 그 곡이 열려 있을 수 있어(열린 곡이 제 음원 기록을 다시 적음) 표시(pend)만 해 두고, 그 곡을 다음에 열 때 적용한다:
+     음원이 바뀌었으면 이 기기의 옛 음원 기록을 지워 새로 받는다. 싱크는 건드리지 않는다(다시 열 때 싱크를 어떻게 할지는 12-14 수호와 따로 정한 것이 있어서 — 물어본 뒤에) */
+  function shDiff(o, d, was) {
+    o = o || {}; const aud = m => String(m.audioHash || '') + '|' + String(m.audioId || '') + '|' + (m.hasAudio ? 1 : 0);
+    const p = { audio: !!(was && was.audio) };
+    if (o.key && o.key === d.key && aud(o) !== aud(d)) p.audio = true;
+    return p.audio ? p : null;
+  }
+  async function shPendApply(d, pend) {
+    if (!pend || !d || !d.key) return;
+    try { const had = await LAST.getKey(d.key); if (!(had && had.blob)) return;
+      if (pend.audio) await LAST.delKey(d.key);
+    } catch (e) { console.warn('공유 새 판 음원 기록', e); }
+  }
   // 보관함 것이 서버보다 옛 판이면 뒤에서 받아 바꿔 둠 (지금 연 화면은 그대로)
   function boxRefresh(it, rec) {
     if (navigator.onLine === false) return;
@@ -14257,7 +14273,7 @@ const GPV_BOOST = (() => {
       const d = await shGet(it.id + '.json', true); if (!d || !d.gp || d.at === rec.at) return;
       try { JANK.mark('보관함 곡 새 판 받기'); } catch (e) { /* 무시 */ }
       const gp = await shGet(it.id + '.gp');
-      await BOX.put(Object.assign({}, rec, { title: d.title || rec.title, folder: d.folder || '', at: d.at, gpName: d.gpName || rec.gpName, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key) }));
+      await BOX.put(Object.assign({}, rec, { title: d.title || rec.title, folder: d.folder || '', at: d.at, gpName: d.gpName || rec.gpName, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key), pend: shDiff(rec.meta, d, rec.pend) }));
     } catch (e) { /* 인터넷이 안 되면 다음에 */ } }, 1500);
   }
   /* 재생 중에 공유 곡을 열면 늦게 열렸다 (2026-12-08 수호: 「재생 중에 공유폴더 곡이 빨리 안 열리는 단점이 있네」).
@@ -14271,8 +14287,11 @@ const GPV_BOOST = (() => {
     try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
     try { if (S.api && (S.playing || S.api.playerState === AT.synth.PlayerState.Playing)) S.api.pause(); } catch (e) { /* 무시 */ }
   }
-  async function sharedOpen(it) {
-    if (!it || !it.id) return;
+  /* lib = 내 악보함에서 연 공유 곡 { at, gp } (2026-12-15 06:25 수호: 「공유악보함에서 받은 파일도 내 악보함에 포함… 음원 등등 모두… 파일을 다시 열면 음원은 내 악보함에서 로딩」)
+     악보는 내 악보함 것을 쓰고, 음원·악기별 음원·싱크·옵션은 이 기기에 있으면 그것, 없으면(다른 기기에서 받은 곡) 공유 서버에서 받아 이 기기에 넣어 둔다.
+     서버의 판이 내 악보함 것보다 새것이면 악보도 새로 받는다. 못 열면 false (부른 쪽이 악보만 연다) */
+  async function sharedOpen(it, lib) {
+    if (!it || !it.id) return false;
     try { window.__gpvSongLeave(); } catch (e) { /* 무시 */ }   // 여는 동안 그전 곡 가사를 숨김
     shPlayHold();
     busy('공유 악보를 여는 중…');
@@ -14281,9 +14300,14 @@ const GPV_BOOST = (() => {
       let d = null, gp = null, fromBox = false;
       /* 보관함에 있으면 서버를 기다리지 않고 바로 연다 (2026-12-08 수호: 「인터넷이 안 돼도 4초 기다리지 말고 바로 열어」)
          서버의 새 판은 뒤에서 조용히 확인해 보관함만 바꿔 둔다(다음에 열 때 새 판) */
-      if (rec && rec.gp && rec.meta) { d = rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; boxRefresh(it, rec); }
+      let libGp = false;
+      if (lib && rec && rec.meta && rec.at === lib.at) { d = rec.meta; gp = lib.gp; fromBox = true; libGp = true; }
+      else if (lib) { d = await shGet(it.id + '.json', true); if (d && d.gp && d.at === lib.at) { gp = lib.gp; libGp = true; } }
+      else if (rec && rec.gp && rec.meta) { d = rec.meta; gp = new Uint8Array(await rec.gp.arrayBuffer()); fromBox = true; boxRefresh(it, rec); }
       else d = await shGet(it.id + '.json', true);
       if (!d || !d.gp) throw new Error('이 공유 항목에는 기타프로 악보가 없어요');
+      const pend = rec && rec.meta ? (rec.at !== d.at ? shDiff(rec.meta, d, rec.pend) : rec.pend) : null;
+      if (pend) await shPendApply(d, pend);
       const nSt = Array.isArray(d.stems) ? d.stems.length : 0;
       Object.assign(DLB, { on: true, done: 0, cur: 0, tot: (gp ? 0 : 0.5) + (d.hasAudio && d.key ? 6 + nSt * 4 : 0) + (d.src && d.src.ext ? 1 : 0) || 1 }); dlbShow(0);
       if (!gp) { busy('공유 악보를 받는 중…'); gp = await dlbGet(it.id + '.gp', 0.5); }
@@ -14330,11 +14354,19 @@ const GPV_BOOST = (() => {
       try { JANK.mark('공유 곡 받기 끝 (' + (fromBox ? '보관함' : '서버') + (d.hasAudio ? (audioSkip ? ', 음원 안 받음' : audioFail ? ', 음원 실패' : ', 음원') : '') + (Array.isArray(d.stems) && d.stems.length ? ', 악기별 ' + d.stems.length : '') + ')'); } catch (e) { /* 무시 */ }   // 공유 곡 재생 끊김을 찾기 위한 표시 (2026-12-12 수호: 「공유폴더 다운로드 후 재생하다 끊기는 문제」)
       S.shItem = { id: it.id, title: d.title || it.title || '', folder: d.folder || '', fileName: name };   // 📡 함께 보기: 공유에서 연 곡인지
       S.shNext = { id: it.id, at: d.at || 0, name };   // 내 악보함에 「공유에서 받은 것」으로 (노란 테두리·새 판 저절로)
-      openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
+      if (libGp) { S.shNext = null; openFiles([new File([gp], name, { type: 'application/octet-stream' })], false, true); }   // 내 악보함 것 그대로 — 악보함에 다시 넣지 않음
+      else openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
       if (!fromBox || (rec && rec.at !== d.at)) try { await BOX.put({ id: it.id, title: d.title || it.title || '', folder: d.folder || '', folderTitle: it.folderTitle || (rec && rec.folderTitle) || '', at: d.at, gpName: name, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key) }); } catch (e) { console.warn('내 보관함에 넣기', e); }
-      else if (rec && d.key && !rec.audio && await BOX.hasAudio(d.key)) try { rec.audio = true; await BOX.put(rec); } catch (e) { /* 무시 */ }
+      else if (rec && (rec.pend || (d.key && !rec.audio && await BOX.hasAudio(d.key)))) try { rec.pend = null; rec.audio = await BOX.hasAudio(d.key); await BOX.put(rec); } catch (e) { /* 무시 */ }
       if (audioFail || audioSkip) if (!audioSkip) toast(audioSkip ? '🥁 합주 모드라 「' + (d.title || name) + '」의 음원은 받지 않았어요' : '「' + (d.title || name) + '」의 음원은 받지 못했어요', 3500);
-    } catch (e) { busy(null); dlbEnd(); console.error(e); toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); }
+      return true;
+    } catch (e) { busy(null); dlbEnd(); console.error(e); if (!lib) toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); return false; }
+  }
+  /* 내 악보함 새로고침으로 공유 곡의 새 판을 받았을 때 이 기기 보관함도 새 판으로 — 음원·싱크가 바뀐 것은 표시(pend)해 두고 다음에 열 때 적용 (shDiff 참고) */
+  async function shFresh(id, d, gp) {
+    let rec = null; try { rec = await BOX.get(id); } catch (e) { rec = null; }
+    if (!rec || !d || rec.at === d.at) return;   // 이 기기에서 연 적 없는 곡은 열 때 모두 받으므로 할 일이 없다
+    await BOX.put(Object.assign({}, rec, { title: d.title || rec.title, folder: d.folder || '', at: d.at, gpName: d.gpName || rec.gpName, gp: new Blob([gp]), meta: d, audio: await BOX.hasAudio(d.key), pend: shDiff(rec.meta, d, rec.pend) }));
   }
   /* 2026-12-05 수호: 「공유폴더에서 올리기 전에 파일명 변경」 → opt.name(새 파일 이름, .gp 없이)
      「같은 곡인데 파트가 다를 경우 음원과 분리 음원이 같은 파일이면(소리 기준) 새로 올리지 않고 기존의 음원을 쓴다」 →
@@ -14534,7 +14566,7 @@ const GPV_BOOST = (() => {
     const ck = 'gpv.shFp.' + it.id + '.' + ((meta && meta.at) || it.at || 0); try { const c = localStorage.getItem(ck); if (c) return c; } catch (e) { /* 무시 */ }
     try { const by = await shGet(it.id + '.gp'); const fp = await scoreFp(AT.importer.ScoreLoader.loadScoreFromBytes(by, S.api.settings)); try { localStorage.setItem(ck, fp); } catch (e) { /* 무시 */ } return fp; } catch (e) { return ''; }
   }
-  window.__gpvShared = { contentFp: () => (S.score ? scoreFp(S.score) : Promise.resolve('')), itemFp: shItemFp, get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { fresh: shFresh, contentFp: () => (S.score ? scoreFp(S.score) : Promise.resolve('')), itemFp: shItemFp, get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
      전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
   function auxLog(o) {
@@ -22153,6 +22185,7 @@ const GPV_BOOST = (() => {
     const sortSave = () => { try { localStorage.setItem('gpv.libSort', JSON.stringify(V)); } catch (e) { /* 무시 */ } sortUi(); render(); };
     $('libSort').addEventListener('change', () => { V.sort = $('libSort').value; V.asc = V.sort !== 'recent'; sortSave(); });   /* 드라이브 창과 같게: 최근순은 최근 것부터, 이름·유형은 오름차순부터 */
     $('libDir').addEventListener('click', () => { V.asc = !V.asc; sortSave(); });
+    $('libRefresh').addEventListener('click', () => { const b = $('libRefresh'); if (b.disabled) return; b.disabled = true; Promise.resolve(sharedRefresh(true)).then(() => { b.disabled = false; }); });   /* 글을 띄우지 않고(단추 자리가 안 밀리게) 하는 동안 단추만 흐리게 */
     $('libSearch').addEventListener('submit', e => { e.preventDefault(); render(); });
     $('libQuery').addEventListener('input', () => render());
     sortUi();
@@ -22267,7 +22300,12 @@ const GPV_BOOST = (() => {
         const files = await fetchItem(it);
         busy(null);
         close();
-        openFiles(files, false, true);
+        /* 공유 악보에서 받은 곡은 음원·악기별 음원·싱크·옵션까지 (이 기기에 있으면 그것, 없으면 공유 서버에서 받아 둠). 못 하면 악보만 */
+        let done = false;
+        if (it.shared && it.shared.id && it.kind === 'score' && files.length === 1 && window.__gpvShared && window.__gpvShared.open) {
+          try { done = await window.__gpvShared.open({ id: it.shared.id, title: it.name }, { at: it.shared.at, gp: new Uint8Array(await files[0].arrayBuffer()) }); } catch (e) { done = false; }
+        }
+        if (!done) openFiles(files, false, true);
         try { await col().doc(it.docId).update({ at: Date.now() }); } catch (e) { /* ignore */ }
       } catch (e) {
         console.error(e);
@@ -22315,8 +22353,9 @@ const GPV_BOOST = (() => {
     }
     /* 공유 악보가 새로 바뀌면 내 악보함도 저절로 (2026-12-08 수호: 「공유 악보에서 받은 파일은 공유 파일을 새로 업데이트하면 자동으로 내 악보함에 업데이트되게」)
        악보함을 열 때·프로그램을 켠 뒤·30분마다, 공유에서 받은 칸마다 서버 정보(at)를 보고 다르면 새 악보를 받아 그 칸을 바꾼다. 알림은 없음 */
-    let shCheckAt = 0;
-    async function sharedRefresh(force) {
+    let shCheckAt = 0, shChecking = null;
+    function sharedRefresh(force) { if (shChecking) return shChecking; shChecking = sharedRefresh0(force).catch(e => console.warn(e)).then(() => { shChecking = null; }); return shChecking; }
+    async function sharedRefresh0(force) {
       if (!(await L.ready)) return;
       if (!force && Date.now() - shCheckAt < 10 * 60000) return; shCheckAt = Date.now();
       watch(); await Promise.race([L.loaded, new Promise(r => setTimeout(r, 8000))]);
@@ -22335,6 +22374,7 @@ const GPV_BOOST = (() => {
           const gp = await SHR.get(it.shared.id + '.gp');
           const name = d.gpName || it.name;
           await new Promise(res => { L.queue = L.queue.then(() => addFiles([new File([gp], name, { type: 'application/octet-stream' })], { id: it.shared.id, at: d.at })).catch(e => console.warn(e)).then(res); });
+          try { if (SHR.fresh) await SHR.fresh(it.shared.id, d, gp); } catch (e) { console.warn(e); }
         } catch (e) { /* 지워진 공유 곡·인터넷 끊김: 다음에 */ }
       }
     }

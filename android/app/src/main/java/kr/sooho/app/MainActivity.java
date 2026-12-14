@@ -91,12 +91,10 @@ public class MainActivity extends Activity {
            엔진·소리·로그인이 브라우저와 똑같다(브라우저에 로그인돼 있으면 다시 로그인 안 함). 예전 앱 화면(setupClaude)은 쓰지 않는다 */
         /* 노란 앱(깃허브 버전): 화면은 브라우저 그대로, 마이크만 앱이 뒤에서 받아 넘긴다 (2026-12-15 03:23 수호 「2」 = ㄱ-2). MicService 머리말 참고.
            마이크 허락을 먼저 받고(허락이 있어야 마이크 종류의 앞쪽 일을 띄울 수 있다) → 마이크 대기 일을 띄우고 → 브라우저를 연다. 허락을 안 하면 예전처럼 브라우저만 */
-        if (!BuildConfig.CLAUDE) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
-            else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
-            return;
-        }
-        openInBrowser(); if (true) return;   // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
+        /* 앱 새 판 확인을 다시 (2026-12-15 04:55 수호: 「업그레이드 되게 버전 만들 수 없나?」): 12-12 에 브라우저만 여는 앱으로 바꾸면서 새 판 확인(checkUpdate)이 돌지 않게 됐었다.
+           브라우저를 열기 전에 릴리스의 version.json 을 잠깐(길어도 2초) 보고, 새 판이 있으면 묻고 → 받아 설치. 없거나 「나중에」면 바로 연다 */
+        if (true) { updateGate(); return; }   // 아래 예전 앱 화면은 쓰지 않음 (2026-12-12 15:53 수호: 「깃허브 버전도」)
+        // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
         root = new FrameLayout(this);
@@ -488,7 +486,7 @@ public class MainActivity extends Activity {
                 android.app.PendingIntent p = android.app.PendingIntent.getActivity(this, 7, it, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE);
                 ss.commit(p.getIntentSender()); ss.close();
             } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "새 판을 받지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> { Toast.makeText(this, "새 판을 받지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show(); gateFail(); });
             }
         }).start();
     }
@@ -526,7 +524,7 @@ public class MainActivity extends Activity {
             if (confirm != null) try { startActivity(confirm); } catch (Exception e) { /* 무시 */ }
         } else if (st != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
             String m = it.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 앱을 지우고 새로 설치해 주세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 앱을 지우고 새로 설치해 주세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show(); gateFail();
         }
     }
     /* ===== 클로드 앱을 처음부터 웹 버전 기반으로 다시 (2026-12-12 15:23 수호: 「apk 버전은 쓰레기야, 처음부터 웹버전 기반으로 다시 만들어」) =====
@@ -534,6 +532,49 @@ public class MainActivity extends Activity {
        뺀 것: 앱 다리(window.SoohoNative — 앱 재생기·앱 마이크·악보함 폴더·화면 꺼져도 재생), 「SoohoApp」 이름표, 머리줄 가리기 스크립트·웹 화면 옮기기, 웹 마이크 거절.
        남긴 것(브라우저가 원래 하는 일): 로그인 유지(쿠키), 파일 고르기, 전체화면, 마이크 허락 묻기, 내려받기, 뒤로 가기, 화면 켜 두기, 앱 새 판 확인.
        노란 앱(깃허브 버전)은 그대로 둔다. */
+    boolean gateDone = false, gateHold = false;
+    /* 여는 차례: 노란 앱은 마이크 허락 → 마이크 대기 일 → 브라우저, 주황 앱은 바로 브라우저 */
+    void proceedOpen() {
+        if (!BuildConfig.CLAUDE) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
+            else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
+            return;
+        }
+        openInBrowser();
+    }
+    void updateGate() {
+        final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable go = () -> { if (gateDone) return; gateDone = true; proceedOpen(); };
+        h.postDelayed(go, 2000);   // 답이 늦으면(인터넷 느림·없음) 기다리지 않고 연다
+        new Thread(() -> {
+            int code = 0;
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(1800); c.setReadTimeout(1800); c.setInstanceFollowRedirects(true);
+                if (c.getResponseCode() == 200) {
+                    java.io.InputStream in = c.getInputStream(); byte[] b = new byte[4096]; int n, t = 0; java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    while ((n = in.read(b)) > 0 && (t += n) < 65536) bo.write(b, 0, n); in.close();
+                    code = new org.json.JSONObject(bo.toString("UTF-8")).optInt("code", 0);
+                }
+            } catch (Exception e) { code = 0; }
+            final int fc = code;
+            runOnUiThread(() -> {
+                if (gateDone) return;
+                if (fc <= BuildConfig.VERSION_CODE || isFinishing()) { go.run(); return; }
+                gateDone = true;
+                final String apk = BuildConfig.CLAUDE ? "sooho-claude.apk" : "sooho-github.apk";
+                try {
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("앱 새 판이 있어요")
+                        .setMessage("새 판(" + fc + ")을 받아 설치할까요? 악보·설정은 그대로 남아요.")
+                        .setCancelable(false)
+                        .setPositiveButton("설치", (d, w) -> { gateHold = true; downloadInstall(apk); })
+                        .setNegativeButton("나중에", (d, w) -> proceedOpen()).show();
+                } catch (Exception e) { proceedOpen(); }
+            });
+        }, "sooho-update").start();
+    }
+    void gateFail() { if (gateHold) { gateHold = false; proceedOpen(); } }   // 새 판 설치가 안 되면 지금 판으로 그냥 연다
     void startMicService() {
         try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }

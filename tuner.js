@@ -158,6 +158,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   /* 화면(모양·틀)도 여기서 만든다 — 1번 뷰어(viewer.html)와 8번 튜너(tuner.html)가 이 파일 하나를 같이 쓴다 */
   var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   var holder = document.createElement('div'); holder.innerHTML = HTML; document.body.appendChild(holder.firstElementChild);
+  var FROM_CLAUDE = /[#&]fromclaude\b/.test(location.hash || '');
   var ONLY = !!window.SOOHO_TUNER_ONLY;   // 8번 튜너: 튜너만 나오는 화면 (2026-12-07 수호: 「8번 튜너는 튜너만 나오면 돼」)
   var btn = document.getElementById('btnTuner') || document.createElement('button'), ov = document.getElementById('tunerOv');
   var elHz = document.getElementById('tunerHz'), elNote = document.getElementById('tunerNote'), elCt = document.getElementById('tunerCt'), cv = document.getElementById('tunerCv'), msg = document.getElementById('tunerMsg');
@@ -228,7 +229,11 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   }
   function stop() {
     T.on = false; cancelAnimationFrame(T.raf); try { if (T.stream) T.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} try { if (T.ctx) T.ctx.close(); } catch (e) {}
-    T.stream = null; T.ctx = null; T.an = null; if (ONLY) { location.href = './'; return; }   // 튜너만 있는 화면에서는 닫으면 프로그램 리스트로
+    T.stream = null; T.ctx = null; T.an = null;
+    /* 클로드 버전에서 띄운 튜너(#fromclaude)는 닫으면 이 창을 닫아 Claude 로 돌아간다 (2026-12-15 05:47 수호: 「닫기를 한 번 눌렀다고」「한 번 눌렀는데 목록으로 간다고」 — 전에는 깃허브 버전 목록으로 갔다).
+       브라우저가 창을 못 닫게 하면 뒤로, 그것도 안 되면 예전처럼 목록 */
+    if (ONLY && FROM_CLAUDE) { try { window.close(); } catch (e) { /* 무시 */ } setTimeout(function () { try { if (history.length > 1) history.back(); else location.href = './'; } catch (e) { location.href = './'; } }, 400); return; }
+    if (ONLY) { location.href = './'; return; }   // 튜너만 있는 화면에서는 닫으면 프로그램 리스트로
     ov.hidden = true; btn.setAttribute('aria-pressed', 'false');
   }
   function start() {
@@ -240,7 +245,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
     /* 클로드 버전에서 마이크가 막혀 있으면 깃허브 버전 튜너를 새 창으로 띄운다 (2026-12-15 05:30 수호: 「클로드 버전에서 1번 프로그램에서 튜너 버튼을 누르면 깃허브 버전으로 띄워주면 안 되나?」)
        — 목록의 8번 튜너와 같은 주소·같은 방식(새 창 링크). 깃허브 버전·내 컴퓨터 주소에서는 하지 않는다. 데스크톱 앱 창은 윈도 마이크가 있어 그대로 */
-    var GH_TUNER = 'https://hotuni-cpu.github.io/sooho-program-list/tuner.html';
+    var GH_TUNER = 'https://hotuni-cpu.github.io/sooho-program-list/tuner.html#fromclaude';   /* 클로드 버전에서 띄운 튜너 표시 — 닫기를 누르면 목록으로 가지 않고 창을 닫는다 */
     var notGh = !/github\.io$/.test(location.hostname) && !/^(localhost|127\.)/.test(location.hostname);
     var openGh = function () { if (!notGh || window.SoohoNative) return false;
       try { var a = document.createElement('a'); a.href = GH_TUNER; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { return false; }
@@ -267,6 +272,6 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ov.hidden && !ONLY) stop(); });
   window.addEventListener('resize', function () { if (!ov.hidden) draw(); });
   /* 프로그램 리스트의 「튜너」로 들어오면(주소 끝 #tuner) 바로 튜너를 연다 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘」) */
-  if (ONLY) { document.getElementById('tunerClose').textContent = '← 목록'; start(); }
+  if (ONLY) { document.getElementById('tunerClose').textContent = FROM_CLAUDE ? '✕ 닫기' : '← 목록'; start(); }
   else if (/(^#|&)tuner\b/.test(location.hash)) setTimeout(function () { if (ov.hidden) start(); }, 400);
 })();

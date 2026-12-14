@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 00:47">
+  <meta name="sooho-upgrade" content="2026-12-15 00:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17740,7 +17740,12 @@ const GPV_BOOST = (() => {
         /* 공유 악보에도 (내가 올린 곡이면) — 지금 악보 그대로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
         setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 800);
       });
-      p.querySelector('.lydone').addEventListener('click', () => { if (!lyDone()) lyDoneSet(true); });   /* 다시 눌러도 풀리지 않음 (12-15 00:14 수호: 「다시 누르면 풀려요 ← 이건 누가 하라 그랬어」 — 가사 완성, 프로그램이 바꾸지 않음) */
+      /* 누를 때마다 지금 가사 칸 글을 저장하고 단추가 잠깐 반짝임 — 이미 완료인 때도 다시 저장 (12-15 00:53 수호: 「가사 싱크 완료된 상태에서 누르면 아무 변화가 없어, 잠시 반짝이게 해 줘 그리고 다시 저장해'」).
+         저장 = 가사 칸 글(이 기기)·보컬 자막 완성본·기록(vox/sync_…, how 'done'). 악보에 붙은 가사 자리는 건드리지 않음 */
+      p.querySelector('.lydone').addEventListener('click', ev => { const b = ev.currentTarget, t = p.querySelector('#lySyncText').value;
+        try { lyDraftSave(); } catch (e) { /* 무시 */ } if (t.trim()) { try { voxUserSave(t); } catch (e) { console.warn('보컬 자막 저장', e); } lySyncDocPut(t, 'done'); }
+        lyDoneSet(true);
+        try { b.animate([{ filter: 'brightness(1.9)', transform: 'scale(1.06)' }, { filter: 'brightness(1)', transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' }); } catch (e) { /* 무시 */ } });   /* 다시 눌러도 풀리지 않음 (12-15 00:14 수호: 「다시 누르면 풀려요 ← 이건 누가 하라 그랬어」 — 가사 완성, 프로그램이 바꾸지 않음) */
       p.querySelector('.resync').addEventListener('click', () => { lyResync().catch(er => console.warn(er)); });   /* 창을 닫지 않고 바로 게이지 (12-13 19:03 수호: 「싱크만 다시 맞추기를 누르면 바로 게이지가 뜨지 않고 메뉴창이 꺼져 버려」) */
       /* 🔍 틀린 가사 검사 (2026-12-12 23:04 수호: 「여기에 틀린 가사 없는지 검사하는 버튼 만들어 주고 클로드에게 검토하게 해」) — 글 칸의 가사를 Claude 가 보고 잘못 들은 낱말만 고침(줄·낱말 수·시각 그대로) */
       p.__lyCheck = async () => { const b = p.querySelector('.lycheck'), ta = p.querySelector('#lySyncText'); if (b.disabled) return;

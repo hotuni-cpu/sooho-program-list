@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 06:58">
+  <meta name="sooho-upgrade" content="2026-12-15 07:14">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14805,7 +14805,9 @@ const GPV_BOOST = (() => {
       score = S.score;
       /* 다시 열 때도 저장해 둔 싱크는 쓰지 않고 음원만 다시 연결해 세 엔진으로 처음부터 맞춘다 (12-14 03:58 수호: 「제발 쓰지 말라고」) */
       /* 🎬 영상으로 맞춘 싱크도 다시 쓰지 않는다 (12-14 04:38 수호: 「그것도 하지 마, 그 곡도 다시 쓰면 안 돼」) */
-      if (!AUX.name && !AUX.busy) { AUX.freshSync = true; try { await auxAttach(new File([rec.blob], rec.name, { type: rec.type || rec.blob.type || 'audio/mpeg' })); } catch (e) { console.warn('다시 열 때 새로 맞추기', e); } finally { AUX.freshSync = false; } return; }
+      /* 「악보 올리기」로 파트를 넣고 다시 열 때만은 넘겨 둔 싱크를 그대로 쓴다 — 그전 마디의 싱크는 그대로, 늘린 마디는 올린 악보를 음원에 맞춘 시각 (12-15 07:05 수호: 「마디수를 늘리고 음원에 맞춘다」) */
+      const keepPart = AUX.partKeep === aKey; if (keepPart) AUX.partKeep = '';
+      if (!keepPart && !AUX.name && !AUX.busy) { AUX.freshSync = true; try { await auxAttach(new File([rec.blob], rec.name, { type: rec.type || rec.blob.type || 'audio/mpeg' })); } catch (e) { console.warn('다시 열 때 새로 맞추기', e); } finally { AUX.freshSync = false; } return; }
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
       const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 곡을 불러올 때 「✅ 싱크 완료」한 싱크가 있고 지금 것과 다르면 그것으로 (12-14 23:43) */ auxOkLoad().then(ok => { if (!ok || AUX.restoreSeq !== seq || S.fileName !== fileName || !AUX.sync || !S.score) return; if (JSON.stringify(AUX.sync.pts || null) === JSON.stringify(ok.pts || null) && AUX.sync.off === ok.off && (AUX.sync.nudge || 0) === (ok.nudge || 0)) return; AUX.sync = ok; auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }).catch(() => { /* 무시 */ }); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxScoreTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
       setTimeout(wait, 600);
@@ -23580,7 +23582,7 @@ const GPV_BOOST = (() => {
     /* 악보 올리기 (12-15 06:40~06:45 수호: 「내악기에서 파트를 고른후 악보 올리기 버튼을 누르면 파일,카메라,사진,기타프로 중에 고르게」「pdf파일을 올리면 기타프로로 변환하고 열려있는 악보의 같은 음원에 맞춘다」
        「씽크 프로그램으로 자동 연결시켜 씽크를 체크」「열려 있는 악보 안에 새트랙으로」「같은 악기면 대체할까 물어본다 — 아니오 하면 뭐뭐2로 할까요, 또 3,4,5」「안맞아도 작업한다」「올리기는 바로 올린다」)
        올린 악보(PDF·사진은 인식 엔진으로 기타프로로 바꿈)를 연결해 둔 음원에 싱크 엔진(auxSyncFromMono)으로 따로 맞춰 마디마다의 시각을 재고, 지금 악보의 마디 시각과 가장 가까운 마디에 넣는다.
-       지금 악보의 마디 수·싱크는 그대로. 자리가 없는 마디(지금 악보보다 앞·뒤)는 빠지고, 올린 악보에 없는 마디는 쉼표. 음원이 없거나 못 맞추면 첫 마디부터 차례로. 끝나면 공유 악보에도(shAutoUpdate) */
+       그전 마디의 싱크는 그대로. 올린 악보가 지금 악보보다 앞에서 시작하거나 뒤까지 가면 악보 마디를 앞·뒤로 늘린다(12-15 07:05), 올린 악보에 없는 마디는 쉼표. 음원이 없거나 못 맞추면 첫 마디부터 차례로. 끝나면 공유 악보에도(shAutoUpdate) */
     const PART = { busy: false };
     function partMap(p1, p2) {   // p1 = 지금 악보 마디 시각(n+1개), p2 = 올린 악보 마디 시각(m+1개) → map[j] = 들어갈 마디(없으면 -1)
       const n = p1.length - 1, m = p2.length - 1, best = new Array(n).fill(-1), bd = new Array(n).fill(1e9), map = new Array(m).fill(-1); let i = 0;
@@ -23616,7 +23618,7 @@ const GPV_BOOST = (() => {
             if (!pick) return; tname = pick; }
         }
         /* 같은 음원에 맞추기: 올린 악보를 싱크 엔진으로 음원에 따로 맞춰 마디 시각을 재고, 지금 악보의 마디 시각과 견준다 */
-        let M = null, how = 'count';
+        let M = null, how = 'count', P1 = null, P2 = null;
         if (AUX.bytes && AUX.sync) { try {
             busy('올린 악보를 음원에 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
             const T1 = auxScoreTimes(S.score), p1 = []; for (let i = 0; i <= n; i++) p1.push(auxBarAt(AUX.sync, T1, i));
@@ -23625,42 +23627,68 @@ const GPV_BOOST = (() => {
             try { const st = STEM && STEM(), w = ({ '베이스': 'bass', '보컬': 'vocals', '건반': 'piano', '통기타': 'guitar', '일렉기타': 'guitar' })[partBase(part)] || '';
               if (w && st && AUX.stem && AUX.stem.key) { const mono = await st.stemMono(AUX.stem.key, w); if (mono) { s2 = await auxSyncFromMono(mono, st.SR, T2, w); if (s2) by = w; } } } catch (e) { console.warn('악보 올리기: 나눈 소리로 맞추기', e); }
             if (!s2) { const buf = await auxDecode(AUX.bytes); s2 = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T2, ''); }
-            if (s2 && Array.isArray(s2.pts) && s2.pts.length === m + 1) { M = partMap(p1, s2.pts); how = 'audio'; log.t1 = [Math.round(p1[0] * 100) / 100, Math.round(p1[n] * 100) / 100]; log.t2 = [Math.round(s2.pts[0] * 100) / 100, Math.round(s2.pts[m] * 100) / 100]; log.by = by; log.conf = s2.conf; log.off = s2.off; log.bpm = s2.bpm; }
+            if (s2 && Array.isArray(s2.pts) && s2.pts.length === m + 1) { M = partMap(p1, s2.pts); how = 'audio'; P1 = p1; P2 = s2.pts; log.t1 = [Math.round(p1[0] * 100) / 100, Math.round(p1[n] * 100) / 100]; log.t2 = [Math.round(s2.pts[0] * 100) / 100, Math.round(s2.pts[m] * 100) / 100]; log.by = by; log.conf = s2.conf; log.off = s2.off; log.bpm = s2.bpm; }
           } catch (e) { console.warn('악보 올리기: 음원에 맞추기', e); log.syncErr = String((e && e.message) || e).slice(0, 120); } finally { busy(null); } }
         if (!M) { const map = [], best = new Array(n).fill(-1); for (let j = 0; j < m; j++) { map.push(j < n ? j : -1); if (j < n) best[j] = j; } M = { map, best, bd: [] }; }
         const used = M.best.filter(j => j >= 0).length, first = M.map.findIndex(i => i >= 0), lastJ = M.map.length - 1 - M.map.slice().reverse().findIndex(i => i >= 0);
-        const head = used ? first : 0, tail = used ? m - 1 - lastJ : 0, lost = m - used, holes = n - used;
-        Object.assign(log, { how, bars: [n, m], used, head, tail, lost, holes, rep: rep >= 0 ? names[rep] : '', as: tname });
+        /* 마디 늘리기 (12-15 07:05 수호: 「이전 악보보다 앞부분부터 시작된다면 앞부분 마디수를 늘리고 음원에 맞춘다. 뒷부분도 마찬가지로 악보마디수를 늘린다」)
+           올린 악보가 지금 악보의 첫 마디보다 앞에서 시작하면 그만큼 앞에(H), 끝 마디보다 뒤까지 가면 그만큼 뒤에(Tl) 빈 마디를 모든 트랙에 늘리고, 늘린 마디의 음원 시각은 올린 악보를 음원에 맞춘 시각(P2)을 쓴다 */
+        let H = 0, Tl = 0;
+        /* 겹치는 마디가 거의 다(10마디 가운데 8마디 넘게) 맞을 때만 늘린다 — 싱크가 틀리면 엉뚱하게 여러 마디가 늘어난다(시험: 틀린 싱크에서 10마디가 늘어남). 덜 맞으면 늘리지 않고 그전처럼 자리 없는 마디는 뺀다 */
+        const solid = used >= Math.max(1, Math.ceil(Math.min(n, m) * 0.8)) || how === 'count';
+        if (used && solid) { if (first > 0 && M.map[first] === 0) H = first; if (lastJ < m - 1 && M.map[lastJ] === n - 1) Tl = m - 1 - lastJ; }
+        const N = H + n + Tl, srcOf = i => i < H ? i : i < H + n ? M.best[i - H] : lastJ + 1 + (i - H - n);
+        const head = used ? first - H : 0, tail = used ? m - 1 - lastJ - Tl : 0, lost = m - used - H - Tl, holes = n - used;
+        Object.assign(log, { how, bars: [n, m], used, head, tail, lost, holes, addHead: H, addTail: Tl, rep: rep >= 0 ? names[rep] : '', as: tname });
         try { console.info('악보 올리기 맞춤', JSON.stringify(log), JSON.stringify(M.best)); } catch (e) { /* 무시 */ }
         if (!used) throw new Error('올린 악보의 마디를 한 마디도 맞추지 못했어요');
-        /* 트랙 만들기: 올린 악보의 트랙을 가져와 마디를 지금 악보의 마디 자리로 다시 늘어놓는다 */
-        nt.staves.forEach(st => { const src = st.bars; st.bars = [];
-          for (let i = 0; i < n; i++) { let b = M.best[i] >= 0 ? src[M.best[i]] : null;
-            if (!b) { b = new AT.model.Bar(); const ref = src[0]; if (ref) { b.clef = ref.clef; b.clefOttava = ref.clefOttava; } const nv = Math.max(1, (ref && ref.voices.length) || 1); for (let vi = 0; vi < nv; vi++) { const v = new AT.model.Voice(); b.addVoice(v); const r = new AT.model.Beat(); r.duration = AT.model.Duration.Whole; r.isEmpty = vi > 0; v.addBeat(r); } }   // 목소리 수는 다른 마디와 같게(다르면 파일을 다시 읽을 때 멈춤), 첫 목소리에 온쉼표
-            b.previousBar = null; b.nextBar = null; st.addBar(b); } });
+        /* 지금 악보(고친 것 포함)를 파일로 꺼내 그 복사본에 넣는다 — 화면의 악보는 건드리지 않고, 다 되면 같은 이름으로 다시 연다 */
+        const before = gpExportBytes(true).bytes, base = AT.importer.ScoreLoader.loadScoreFromBytes(before, S.api.settings);
+        if (base.masterBars.length !== n || base.tracks.length !== tracks0) throw new Error('지금 악보를 파일로 꺼내지 못했어요');
+        const blank = (ref) => { const b = new AT.model.Bar(); if (ref) { b.clef = ref.clef; b.clefOttava = ref.clefOttava; if ('keySignature' in ref) { b.keySignature = ref.keySignature; b.keySignatureType = ref.keySignatureType; } }
+          const nv = Math.max(1, (ref && ref.voices.length) || 1); for (let vi = 0; vi < nv; vi++) { const v = new AT.model.Voice(); b.addVoice(v); const r = new AT.model.Beat(); r.duration = AT.model.Duration.Whole; r.isEmpty = vi > 0; v.addBeat(r); } return b; };   // 목소리 수는 다른 마디와 같게(다르면 파일을 다시 읽을 때 멈춤), 첫 목소리에 온쉼표
+        const relay = (st, list) => { st.bars = []; list.forEach(b => { b.previousBar = null; b.nextBar = null; st.addBar(b); }); };
+        if (H || Tl) {
+          const mbs = base.masterBars, mk = (ref, tempo) => { const x = new AT.model.MasterBar(); ['timeSignatureNumerator', 'timeSignatureDenominator', 'timeSignatureCommon', 'keySignature', 'keySignatureType', 'tripletFeel'].forEach(k => { try { if (k in ref && ref[k] !== undefined) x[k] = ref[k]; } catch (e) { /* 무시 */ } });
+            if (tempo) (ref.tempoAutomations || []).forEach(a => { if (!(a.ratioPosition > 0)) x.tempoAutomations.push(Object.assign(new AT.model.Automation(), a)); }); x.score = base; x.repeatGroup = ref.repeatGroup;   /* 되돌이 묶음이 비면 파일로 꺼낼 때 멈춤 */ return x; };
+          const hd = [], tl = []; for (let k = 0; k < H; k++) hd.push(mk(mbs[0], k === 0)); for (let k = 0; k < Tl; k++) tl.push(mk(mbs[n - 1], false));
+          const all = hd.concat(mbs, tl); base.masterBars.length = 0; all.forEach((x, k) => { x.index = k; x.previousMasterBar = k ? all[k - 1] : null; x.nextMasterBar = null; if (k) all[k - 1].nextMasterBar = x; base.masterBars.push(x); });
+          base.tracks.forEach(t => t.staves.forEach(st => { const old = st.bars, a = []; for (let k = 0; k < H; k++) a.push(blank(old[0])); old.forEach(b => a.push(b)); for (let k = 0; k < Tl; k++) a.push(blank(old[old.length - 1])); relay(st, a); }));
+        }
+        /* 올린 악보의 트랙: 마디를 (늘린) 지금 악보의 마디 자리로 다시 늘어놓는다 */
+        nt.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
         nt.name = tname; nt.shortName = tname;
-        /* 마디·목소리·박·음의 번호(id)를 지금 악보와 안 겹치게 새로 매긴다 — 악보를 읽을 때마다 번호가 0부터 다시 시작해서, 그대로 넣으면 파일 안에서 두 트랙의 마디가 같은 번호로 섞였다 (시험에서 찾음) */
-        { const mx = { b: -1, v: -1, t: -1, n: -1 }; S.score.tracks.forEach((t, k) => { if (k === rep) return; t.staves.forEach(st => st.bars.forEach(b => { if (b.id > mx.b) mx.b = b.id; b.voices.forEach(v => { if (v.id > mx.v) mx.v = v.id; v.beats.forEach(bt => { if (bt.id > mx.t) mx.t = bt.id; (bt.notes || []).forEach(x => { if (x.id > mx.n) mx.n = x.id; }); }); }); })); });
-          nt.staves.forEach(st => st.bars.forEach(b => { b.id = ++mx.b; b.voices.forEach(v => { v.id = ++mx.v; v.beats.forEach(bt => { bt.id = ++mx.t; (bt.notes || []).forEach(x => { x.id = ++mx.n; }); }); }); })); }
-        try { const usedCh = new Set(); S.score.tracks.forEach((t, k) => { if (k !== rep) { usedCh.add(t.playbackInfo.primaryChannel); usedCh.add(t.playbackInfo.secondaryChannel); } });
+        try { const usedCh = new Set(); base.tracks.forEach((t, k) => { if (k !== rep) { usedCh.add(t.playbackInfo.primaryChannel); usedCh.add(t.playbackInfo.secondaryChannel); } });
           const perc = nt.staves.some(st => st.isPercussion); if (!perc) { let c = 0; const next = () => { while (usedCh.has(c) || c === 9) c++; usedCh.add(c); return c; }; nt.playbackInfo.primaryChannel = next(); nt.playbackInfo.secondaryChannel = next(); } } catch (e) { /* 무시 */ }
-        /* 지금 악보에 넣고 파일로 꺼낸다 — 못 꺼내면 넣기 전으로 */
-        const oldTracks = S.score.tracks.slice(); let out;
-        try { nt.score = S.score; if (rep >= 0) { nt.index = rep; S.score.tracks[rep] = nt; } else { nt.index = S.score.tracks.length; S.score.tracks.push(nt); }
-          out = gpExportBytes(true).bytes; AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings); }
-        catch (e) { S.score.tracks.length = 0; oldTracks.forEach(t => S.score.tracks.push(t)); throw e; }
-        const tracks1 = S.score.tracks.length;
-        /* 고친 마디 기록은 파일 안에 들어갔으므로 비우고(되돌리기 목록은 새 열쇠로), 소리·싱크는 새 트랙 수의 열쇠로 넘긴다 */
-        try { const h0 = neBarKeysClear(name, tracks0); if (tracks1 !== tracks0) { const h1 = neBarKeysClear(name, tracks1), hv = localStorage.getItem('gpvne2.hist.' + h0); if (hv != null) localStorage.setItem('gpvne2.hist.' + h1, hv); } } catch (e) { /* 무시 */ }
-        if (tracks1 !== tracks0 && AUX.bytes && AUX.name) { try {
-            await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks1 } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() });
-            await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks0 } }), null); } catch (e) { console.warn('악보 올리기: 소리 넘기기', e); } }
+        nt.score = base; if (rep >= 0) { nt.index = rep; base.tracks[rep] = nt; } else { nt.index = base.tracks.length; base.tracks.push(nt); }
+        /* 마디·목소리·박·음의 번호(id)를 처음부터 다시 매긴다 — 악보를 읽을 때마다 번호가 0부터라, 그대로 넣으면 파일 안에서 두 트랙의 마디가 같은 번호로 섞였다 (시험에서 찾음) */
+        { const mx = { b: 0, v: 0, t: 0, n: 0 }; base.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); }
+        let out = new AT.exporter.Gp7Exporter().export(base, S.api.settings);
+        { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = rep >= 0 ? tracks0 : tracks0 + 1; if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요'); }
+        /* 파일 안의 다른 것(보컬 자막 등 악보 밖 기록)은 그대로 옮긴다 */
+        try { const e0 = zipList(before), e1 = zipList(out); if (e0 && e1) { const have = new Set(e1.map(e => e.name)), add = e0.filter(e => !have.has(e.name)); if (add.length) out = zipMake(e1.concat(add)); } } catch (e) { console.warn('악보 올리기: 파일 안 기록 옮기기', e); }
+        const tracks1 = rep >= 0 ? tracks0 : tracks0 + 1;
+        /* 고친 마디 기록은 파일 안에 들어갔으므로 비우고(되돌리기 목록·초록 표시는 밀린 마디 번호로 새 열쇠에), 소리·싱크는 새 마디 수·트랙 수의 열쇠로 넘긴다 */
+        try { const h0 = neBarKeysClear(name, tracks0), h1 = tracks1 !== tracks0 ? neBarKeysClear(name, tracks1) : h0; let hv = localStorage.getItem('gpvne2.hist.' + h0);
+          if (hv != null && H) { try { const a = JSON.parse(hv); if (Array.isArray(a)) hv = JSON.stringify(a.map(e => { e.bi = +e.bi + H; return e; })); } catch (e) { /* 무시 */ } }
+          if (hv != null && (H || h1 !== h0)) localStorage.setItem('gpvne2.hist.' + h1, hv);
+          if (H || Tl) { const gk = 'gpv.fitGreen.' + recHash(songKey(name)), g0 = localStorage.getItem(gk); if (g0) { const G = JSON.parse(g0); if (G && Array.isArray(G.green)) { G.green = G.green.map(k => k + H); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) G[f] = new Array(H).fill(0).concat(G[f], new Array(Tl).fill(0)); }); localStorage.setItem(gk, JSON.stringify(G)); } } } } catch (e) { /* 무시 */ }
+        if (AUX.bytes && AUX.name && AUX.sync) { try {
+            let sync = AUX.sync; const kNew = auxKey(name, { masterBars: { length: N }, tracks: { length: tracks1 } }), kOld = auxKey(name, { masterBars: { length: n }, tracks: { length: tracks0 } });
+            if (N !== n && sync && P1 && P2) { let pts = P2.slice(0, H).concat(P1); for (let j = lastJ + 2; j <= m && Tl; j++) pts.push(P2[j]);
+              if (pts.length !== N + 1 || !pts.every((v, i) => i === 0 || v > pts[i - 1] + 0.05)) { const len0 = P1[1] - P1[0], len1 = P1[n] - P1[n - 1]; pts = []; for (let k = H; k > 0; k--) pts.push(P1[0] - k * len0); P1.forEach(v => pts.push(v)); for (let k = 1; k <= Tl; k++) pts.push(P1[n] + k * len1); log.even = 1; }   // 늘린 마디 시각이 뒤죽박죽이면 옆 마디 길이로 고르게
+              sync = Object.assign({}, sync, { pts: pts.map(x => Math.round(x * 1000) / 1000), off: Math.round(pts[0] * 1000) / 1000, nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'okSig', 'rec', 'conf', 'keepHead', 'headCut', 'skipHead'].forEach(k => { delete sync[k]; });
+              if (Array.isArray(sync.secs) && sync.secs.length) sync.secs = [Object.assign({}, sync.secs[0], { a: 0, b: N - 1, all: true })]; }
+            const okPut = await LAST.putKey(kNew, { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync, stemKey: AUX.stemKey || '', at: Date.now() });
+            if (okPut !== false) AUX.partKeep = kNew;
+            if (kNew !== kOld) await LAST.putKey(kOld, null); } catch (e) { console.warn('악보 올리기: 소리 넘기기', e); } }
         try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e) { /* 무시 */ }
+        const score0 = S.score;
         openFiles([new File([out], name, { type: 'application/octet-stream' })]);
-        const msg = '「' + tname + '」 파트를 ' + (rep >= 0 ? '대체했어요' : '넣었어요') + ': 올린 악보 ' + m + '마디 중 ' + used + '마디' + (how === 'audio' ? '를 음원 시각으로 맞춰 넣음' : '를 첫 마디부터 차례로 넣음 (음원 싱크로는 못 맞춤)')
-          + (head ? ' · 앞 ' + head + '마디는 지금 악보에 자리가 없어 빠짐' : '') + (tail ? ' · 뒤 ' + tail + '마디 빠짐' : '') + (lost - head - tail > 0 ? ' · 가운데 ' + (lost - head - tail) + '마디는 자리가 겹쳐 빠짐' : '') + (holes ? ' · 쉼표로 둔 마디 ' + holes + '개' : '') + (sum ? ' · 인식: ' + sum : '');
+        const msg = '「' + tname + '」 파트를 ' + (rep >= 0 ? '대체했어요' : '넣었어요') + ': 올린 악보 ' + m + '마디 중 ' + (used + H + Tl) + '마디' + (how === 'audio' ? '를 음원 시각으로 맞춰 넣음' : '를 첫 마디부터 차례로 넣음 (음원 싱크로는 못 맞춤)')
+          + (head ? ' · 앞 ' + head + '마디는 지금 악보에 자리가 없어 빠짐' : '') + (tail ? ' · 뒤 ' + tail + '마디 빠짐' : '') + (lost - head - tail > 0 ? ' · 가운데 ' + (lost - head - tail) + '마디는 자리가 겹쳐 빠짐' : '') + (H || Tl ? ' · 악보 마디를 ' + (H ? '앞에 ' + H + '마디' : '') + (H && Tl ? ', ' : '') + (Tl ? '뒤에 ' + Tl + '마디' : '') + ' 늘림 (' + n + ' → ' + N + '마디)' : '') + (holes ? ' · 쉼표로 둔 마디 ' + holes + '개' : '') + (sum ? ' · 인식: ' + sum : '');
         let tries = 0; const tm = setInterval(() => { tries++;
-          try { if (S.score && S.fileName === name && S.systems && S.score.tracks.length === tracks1 && S.score.tracks !== oldTracks) { clearInterval(tm); PART.busy = false; toast(msg, 12000); setTimeout(() => { try { shAutoUpdate(true); } catch (e) { /* 무시 */ } }, 800); return; } } catch (e) { /* 무시 */ }
+          try { if (S.score && S.score !== score0 && S.fileName === name && S.systems && S.score.tracks.length === tracks1 && S.score.masterBars.length === N) { clearInterval(tm); PART.busy = false; toast(msg, 12000); setTimeout(() => { try { shAutoUpdate(true); } catch (e) { /* 무시 */ } }, 800); return; } } catch (e) { /* 무시 */ }
           if (tries > 80) { clearInterval(tm); PART.busy = false; } }, 250);
         return;
       } catch (e) { console.warn('악보 올리기', e); log.err = String((e && e.message) || e).slice(0, 160); try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e2) { /* 무시 */ } busy(null); toast('악보를 올리지 못했어요: ' + ((e && e.message) || e), 6000); }

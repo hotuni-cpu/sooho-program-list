@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 22:13">
+  <meta name="sooho-upgrade" content="2026-12-14 22:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12402,7 +12402,10 @@ const GPV_BOOST = (() => {
     for (let k = 0; k < n; k++) { const m = M[k]; if (!m) continue; const w = s.ws[k], nx = k + 1 < n ? s.ws[k + 1].tick : tE;
       let we = Math.min(nx, Math.max(w.tick + 1, w.end || nx)); const sp = Math.min(60, Math.max(1, (nx - w.tick) * 0.15));   // 빈칸을 건너는 짧은 틈은 늘 남김
       if (k + 1 < n && we > nx - sp) we = Math.max(w.tick + 1, nx - sp);
-      if (k + 1 === n) we = Math.max(we, tE);   // 줄 마지막 낱말은 끝까지 부르는 동안 천천히 — 끝에 먼저 가서 서 있다가 넘어가지 않게 (20:04 수호: 「영어가 그 줄 마지막에 멈춰 있는 경우가 있어」)
+      if (k + 1 === n) we = Math.max(we, tE);
+      /* 낱말을 다 부르면 커서는 빨리 지나간다 (2026-12-14 22:23 수호: 「흔들리는 시간 속에 클로드 앱 버전 — 가사가 끝나면 빨리 지나가야 한다」, 녹화 30초 동안 커서가 「달려가는 중」을
+         「가→는→중」으로 기어감). 한 낱말에 쓰는 시간은 그 낱말 길이(음표 길이)까지, 길어도 2박 — 다음 낱말·줄이 멀어도 커서가 그 사이를 기어가지 않고 낱말 끝에 가 있음 */
+      we = Math.min(we, w.tick + Math.max(240, Math.min(1920, (w.end || 0) - w.tick > 0 ? (w.end - w.tick) : 960)));   // 줄 마지막 낱말은 끝까지 부르는 동안 천천히 — 끝에 먼저 가서 서 있다가 넘어가지 않게 (20:04 수호: 「영어가 그 줄 마지막에 멈춰 있는 경우가 있어」)
       pts.push({ t: w.tick, x: m[0], y: m[1], h: m[3] }, { t: we, x: m[0] + m[2], y: m[1], h: m[3] }); }
     for (let i = 1; i < pts.length; i++) { if (pts[i].t <= pts[i - 1].t) pts[i].t = pts[i - 1].t + 0.5; }
     /* 줄이 바뀌기 전에 마지막 낱말까지 다 지나가게 (20:21 수호: 「커서가 마지막 단어에서 안 지나가, 그냥 지나가 버려」) — 노래방 줄은 다음 줄 노란불(새 가사 2초 전, voxAt 의 ta)에 바뀌는데

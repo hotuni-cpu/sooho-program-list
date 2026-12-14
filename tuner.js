@@ -116,11 +116,14 @@ window.soohoAppMicTry = function () {
     var done = false, ws = null, fin = function (v) { if (done) return; done = true; res(v); };
     try { ws = new WebSocket('ws://127.0.0.1:47615/mic'); } catch (e) { L('new-err ' + ((e && e.message) || e)); fin(null); return; }
     ws.binaryType = 'arraybuffer';
-    var t = setTimeout(function () { L('timeout'); try { ws.close(); } catch (e) { /* 무시 */ } fin(null); }, 4000);
-    ws.onerror = function () { clearTimeout(t); L('error'); fin(null); };
+    /* 한 번 안 붙은 탭에서는 1.2초만 기다린다 (12-15 05:27 수호 T70: 「튜너가 안 돼」「아무것도 없어」 — 기록: 크롬이 아닌 브라우저에서 켤 때마다 4초씩 답 없이 기다림) */
+    var bad = false; try { bad = sessionStorage.getItem('sooho.appMicBad') === '1'; } catch (e) { bad = false; }
+    var markBad = function () { try { sessionStorage.setItem('sooho.appMicBad', '1'); } catch (e) { /* 무시 */ } };
+    var t = setTimeout(function () { L('timeout' + (bad ? ' 1.2s' : '')); markBad(); try { ws.close(); } catch (e) { /* 무시 */ } fin(null); }, bad ? 1200 : 4000);
+    ws.onerror = function () { clearTimeout(t); if (!done) { L('error'); markBad(); } fin(null); };
     ws.onclose = function (e) { clearTimeout(t); if (!done) L('closed ' + (e && e.code)); fin(null); };
     ws.onmessage = function (e) {
-      if (typeof e.data === 'string') { clearTimeout(t); L(e.data); if (/^ok\|/.test(e.data)) fin({ hello: e.data, ws: ws }); else { try { ws.close(); } catch (x) { /* 무시 */ } fin(null); } return; }
+      if (typeof e.data === 'string') { clearTimeout(t); L(e.data); if (/^ok\|/.test(e.data)) { try { sessionStorage.removeItem('sooho.appMicBad'); } catch (x) { /* 무시 */ } fin({ hello: e.data, ws: ws }); } else { try { ws.close(); } catch (x) { /* 무시 */ } fin(null); } return; }
       var fn = window.__soohoMicData; if (!fn || !e.data || e.data.byteLength < 10) return;
       try { fn(new Int16Array(e.data, 8), new DataView(e.data).getFloat64(0, true)); } catch (x) { /* 무시 */ }
     };
@@ -236,14 +239,14 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     var blocked = false; try { var fp = document.permissionsPolicy || document.featurePolicy; if (fp && fp.allowsFeature && !fp.allowsFeature('microphone')) blocked = true; } catch (e) {}
     var NOMIC = '이 화면에서는 마이크가 막혀 있어서 튜너를 쓸 수 없어요. Claude 안에서 여는 화면은 마이크 사용이 꺼져 있어요 — 깃허브 주소로 연 프로그램에서는 돼요.';
     if (blocked && !window.SoohoWinMic) { msg.textContent = NOMIC; return; }   // 데스크톱 앱 창: 막혀 있어도 윈도 마이크(winmic.js)로 (2026-12-09 수호: 「튜너도 그렇게 고쳐 줘」)
-    msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now();
+    msg.textContent = '마이크를 켜는 중이에요…'; var t0 = Date.now(); var TL = function (b) { try { window.__soohoRecLog && window.__soohoRecLog('tuner', b); } catch (e) { /* 무시 */ } }; TL('start');
     window.soohoPhoneMic({ echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }   /* 작은 소리를 기기가 스스로 키우게(autoGainControl) — 소리 크기만 바뀌고 높이는 그대로라 튜너에는 해가 없다 */).then(function (stream) {
-      if (ov.hidden) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+      if (ov.hidden) { TL('closed-before-mic'); stream.getTracks().forEach(function (t) { t.stop(); }); return; }
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0;
       var hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 24; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.7; src.connect(hp); hp.connect(lp); lp.connect(an);   // 악기 소리 높이(27~1400Hz) 밖의 웅웅·쉬익 잡음을 깎는다
-      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
+      T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; TL('ok ' + (Date.now() - t0) + 'ms ' + ((stream.getAudioTracks()[0] || {}).label || '') + ' ctx ' + ctx.state); msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
       try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
-    }).catch(function (er) { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
+    }).catch(function (er) { TL('err ' + (Date.now() - t0) + 'ms ' + ((er && (er.name + ' ' + er.message)) || er)); msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; });
   }
   window.__tunerShow = show;   // 시험용
   btn.addEventListener('click', function () { if (ov.hidden) start(); else stop(); });

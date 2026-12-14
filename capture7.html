@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-14 02:01">
+<meta name="sooho-upgrade" content="2026-12-15 06:11">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -332,9 +332,12 @@ vid.addEventListener('loadedmetadata', function(){
   if(!S.vw){ $('info').textContent = '이 파일에는 그림이 없어요(소리만 있는 파일). 영상 파일을 넣어 주세요.'; return; }
   pv.width = Math.min(960, S.vw); pv.height = Math.round(pv.width * S.vh / S.vw);
   var d = vid.duration, mm = Math.floor(d / 60), ss = Math.round(d % 60);
-  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.systems.length ? ' — 다시 캡처하려면 [악보 캡처하기]를 누르세요.' : ' — 이제 [악보 캡처하기]를 누르세요.');
+  $('info').textContent = (S.keepMeta ? '지난번 영상 「' + S.fileName + '」 · ' : '') + '영상 ' + S.vw + '×' + S.vh + ' · 길이 ' + mm + '분 ' + ss + '초' + (S.keepMeta ? (S.systems.length ? ' — 다시 캡처하려면 [악보 캡처하기]를 누르세요.' : ' — 이제 [악보 캡처하기]를 누르세요.') : ' — 악보 캡처를 저절로 시작합니다.');
   setGo(false); if(!S.systems.length) setSt('준비됐어요. [악보 캡처하기]를 누르세요.', 0);
   drawPreview();
+  /* 2026-12-15 수호: 「악보 캡쳐까지는 자동으로 해줘」 — 1번에 새 영상을 넣으면 [악보 캡처하기]를 저절로 누른다.
+     다시 열 때 기억해 둔 영상(keepMeta)은 누르지 않는다(지난번 캡처를 그대로 두기). */
+  if(!S.keepMeta && !S.busy) setTimeout(function(){ if(!S.busy && S.vw && !$('go').disabled) $('go').click(); }, 0);
 });
 vid.addEventListener('error', function(){ $('info').textContent = '이 영상은 브라우저가 열지 못해요. mp4(H.264)나 webm 으로 받은 파일인지 확인해 주세요.'; setSt('영상을 열지 못했어요.', 0); });
 

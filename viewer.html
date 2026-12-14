@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 01:43">
+  <meta name="sooho-upgrade" content="2026-12-15 01:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3997,7 +3997,7 @@ const GPV_BOOST = (() => {
   function stpPost(d, tr) { try { if (STP.node) STP.node.port.postMessage(d, tr || []); } catch (e) { /* 무시 */ } }
   async function stpLoad(key) {
     STP.loading = key; STP.ready = false; STP.key = '';
-    const t0 = performance.now(); let n = 0;
+    const t0 = performance.now(); let n = 0, fast = 0;
     try {
       await stpNode(); stpPost({ clear: true });
       const E = STEM(), ctx = metCtx(), all = E.SOURCES.slice();
@@ -4005,18 +4005,29 @@ const GPV_BOOST = (() => {
       for (let k = 0; k < all.length; k++) {
         if (STP.loading !== key) return;
         stpNote('악기 소리 준비 중… ' + k + '/' + all.length);
+        /* 12-15 01:45 수호 「그래'」: 저장된 소리(16비트 44100)가 이 기기 소리 판과 같은 빠르기면 풀었다 다시 바꾸지 않고 좌우로만 나눠 바로 넘김(소리는 같음). 다르면 예전대로 */
+        let iL = null, iR = null;
+        if (E.SR === ctx.sampleRate && E.stemInt16) {
+          const a = await E.stemInt16(key, all[k]); if (!a || STP.loading !== key) continue;
+          const m = a.length >> 1; let pk = 0; for (let i = 0; i < m; i += 61) { const v = Math.abs(a[i * 2]) + Math.abs(a[i * 2 + 1]); if (v > pk) pk = v; }
+          if (pk < 0.003 * 32767) continue;   // 소리가 없는 악기는 안 넘김(메모리 아낌)
+          iL = new Int16Array(m); iR = new Int16Array(m);
+          for (let i = 0; i < m; i += 262144) { const e = Math.min(m, i + 262144); for (let j = i; j < e; j++) { iL[j] = a[j * 2]; iR[j] = a[j * 2 + 1]; } await new Promise(r => setTimeout(r, 0)); }
+          fast++;
+        } else {
         const bytes = await E.stemWav(key, all[k]); if (!bytes || STP.loading !== key) continue;
         const buf = await ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
         const L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
         let pk = 0; for (let i = 0; i < L.length; i += 61) { const v = Math.abs(L[i]) + (R ? Math.abs(R[i]) : 0); if (v > pk) pk = v; }
         if (pk < 0.003) continue;   // 소리가 없는 악기는 안 넘김(메모리 아낌)
-        const iL = await toI(L), iR = R ? await toI(R) : null;
+        iL = await toI(L); iR = R ? await toI(R) : null;
+        }
         if (STP.loading !== key) return;
         stpPost({ stem: all[k], L: iL, R: iR }, iR ? [iL.buffer, iR.buffer] : [iL.buffer]); n++;
       }
       STP.key = key; STP.ready = true; stpNote('');
       try { window.__soohoRecLog && window.__soohoRecLog('stp-load', n + '악기 ' + Math.round(performance.now() - t0) + 'ms'); } catch (e) { /* 무시 */ }
-      try { JANK.mark('악기 소리 준비 ' + n + '개 ' + Math.round(performance.now() - t0) + 'ms'); } catch (e) { /* 무시 */ }
+      try { JANK.mark('악기 소리 준비 ' + n + '개 ' + Math.round(performance.now() - t0) + 'ms' + ' · 소리 판 ' + metCtx().sampleRate + (fast ? ' · 바로 넘김 ' + fast : '')); } catch (e) { /* 무시 */ }
       stpTick();
     } catch (e) {
       console.warn('악기 소리 엔진', e); STP.failed = key; stpNote('악기 소리를 준비하지 못했어요: ' + ((e && e.message) || e));

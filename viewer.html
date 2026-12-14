@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 22:25">
+  <meta name="sooho-upgrade" content="2026-12-14 23:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18439,6 +18439,13 @@ const GPV_BOOST = (() => {
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-grp]') : null; if (r) stemPanel(); });
     }
     const p = AUX.pad; if (!show || !AUX.name) { p.hidden = true; return; }
+    /* 창은 먼저 연다 — 안을 채우다 무엇이 잘못돼도 창은 늘 나온다 (2026-12-14 23:03 수호: 「소리 연결 눌러도 메뉴창이 안 나와'」 — 머리 없는 시험(1280·900·760 폭, 같은 싱크 값)에서는 열려서 까닭은 못 찾음).
+       채우다 난 오류는 이 기기 gpv.auxPanelErr 에 남김(알림 없음). 창이 문서에서 떨어져 있으면 다시 붙임 */
+    if (!p.isConnected) document.body.appendChild(p);
+    p.hidden = false;
+    try { auxPanelFill(); } catch (e) { try { localStorage.setItem('gpv.auxPanelErr', JSON.stringify({ t: Date.now(), m: String(e && e.message), s: String(e && e.stack || '').slice(0, 600) })); } catch (e2) { /* 무시 */ } console.warn('음원 연결 창 채우기', e); }
+  }
+  function auxPanelFill() {
     document.getElementById('auxName').textContent = '🎵 ' + AUX.name;
     try { syncOkLabel(); } catch (e) { /* 무시 */ }
     { const inf = document.getElementById('auxInfo'), full = '첫 마디가 소리의 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 빠르기 ♩=' + (AUX.sync.scoreBpm ? Math.round(AUX.sync.scoreBpm * 10) / 10 : '') + (AUX.sync.conf ? ' · 맞춤 확신 ' + AUX.sync.conf + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : '');
@@ -18459,7 +18466,6 @@ const GPV_BOOST = (() => {
     { const m = tempoMode(), b1 = document.getElementById('auxTmScore'), b2 = document.getElementById('auxTmAudio'); if (b1) b1.classList.toggle('on', m === 'score'); if (b2) b2.classList.toggle('on', m === 'audio'); }
     { const tf = document.getElementById('auxTfit'); if (tf) { tf.hidden = !!AUX.sync.keepScore; tf.classList.toggle('on', !!AUX.sync.tempoFit); tf.textContent = AUX.sync.tempoFit ? '🎼 원래 빠르기로' : '🎼 음원 빠르기로'; } }
     stemPanel(); auxMuteSync(); soundLabel();
-    p.hidden = false;
   }
   window.__gpvVline = vlineSolve;
   window.__gpvTest = { busy: m => busy(m), warpPlan: () => { const pl = auxWarpPlan(S.score, AUX.sync); return { inT: pl.inT, outT: pl.outT, inK: pl.inK, outK: pl.outK, rate: pl.rate || 0, warped: !!(WARP.bytes && WARP.sig === pl.sig), engine: WARP.engine || '' }; }, sync: { T: () => { const T = auxScoreTimes(S.score); return { notes: T.notes.map(n => [n.t, n.p]), barSec: T.barSec, bar: vsyncBar(T), bs: T.barSec.slice(0, 8), end: T.endSec, bpm: T.bpm, n: T.barSec.length }; }, setWords: W => localStorage.setItem('gpv.lyWords.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), JSON.stringify(W)), an: () => { const A = lyAnchors(auxScoreTimes(S.score)); return A ? { n: A.pairs.length, match: A.match } : null; }, v: () => vsyncGet(), build: () => recBuild().then(() => 1), list: () => (REC.list || []).map(c => ({ k: c.kind, off: Math.round(c.off * 100) / 100, bpm: c.bpm, conf: Math.round(c.conf * 100) / 100, rank: Math.round(c.rank * 100) / 100, harm: c.harm == null ? null : Math.round(c.harm * 1000) / 1000, lyr: c.lyr == null ? null : Math.round(c.lyr * 100) / 100, vf: c.vfit ? (c.vfit.first ? 'first' : c.vfit.rep ? 'rep' : c.vfit.ok ? 'ok' : 'no') : null })) }, ne: { rec: bi => neBarRec(bi), on: () => neMode(true), copyBars: (a, b) => { const bars = []; for (let bi = a; bi <= b; bi++) { const r = neBarRec(bi); bars.push({ ts: r.ts, b: r.b.map(neRecPlain) }); } NE.clip = { bars }; }, pasteAt: bi => { NE.at = { bi, bx: 0, str: 1 }; nePaste(); }, box: (x0, y0, x1, y1) => { neMqBegin(x0, y0); neMqEnd(x1, y1); } }, ens: { ch: c => { ENS.ch = c; }, dbgOn: () => { EAR.dbg = []; }, dbg: () => { const d = EAR.dbg || []; EAR.dbg = null; return d; }, lead: t => ensLead(t), tap: b => tapBar(b, 0, performance.now()), skew: ms => { CLK.wall0 += ms; }, earTest: async (noise, bar, bpm, num, lagMs, silent, beeps, music, chSend, gain) => { const chKeep = ENS.ch; if (chSend) ENS.ch = chSend; num = num || 4; const sr = 48000, beat = 60 / (bpm || 120), t0 = 0.5, dur = silent ? 30 : t0 + (num + 1) * beat + 0.5, oc = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);

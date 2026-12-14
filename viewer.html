@@ -1,8 +1,8 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="noprog.js?v=1"></script>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="noprog.js?v=2"></script>
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 20:08">
+  <meta name="sooho-upgrade" content="2026-12-14 20:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2290,7 +2290,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="chatnote.js?v=5"></script>
 <script src="resume.js?v=6"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
-<script src="aihelp.js?v=18"></script>
+<script src="aihelp.js?v=19"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=84"></script>
 <script src="stems.js?v=5"></script>
@@ -2672,15 +2672,29 @@ const GPV_BOOST = (() => {
     if (ms && ms <= 2600) return true;
     return t.length <= 44 && /(켰어요|껐어요|바꿨어요|했어요|었어요|았어요|됐어요|였어요|돌렸어요|풀었어요|옮겼어요|맞췄어요)[\s.!]*(\([^)]*\))?[\s.!]*$/.test(t);
   }
+  /* 알림 기록 (12-14 20:13 수호: 「그거도 기록에는 남겨야지」 「깃허브는 회원들 거니까 각자 기기에 저장하고, 클로드는 내가 여러 기기를 쓰니까 클로드에 매번 저장해, 모아서 하지 말고」)
+     알림 하나마다 바로: 클로드 창에서 주인이 열었으면 클로드 저장소(notes/), 아니면(깃허브 웹·저장 실패) 이 기기(최근 300개). 안 띄운 알림도 why 에 까닭을 적어 남긴다 */
+  const NOTE_LS = 'sooho.notelog.v1';
+  function noteDev() { const u = navigator.userAgent || ''; return /iPhone/.test(u) || (/Android/.test(u) && /Mobile/.test(u)) ? '휴대폰' : (/Android|iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) ? '태블릿' : 'PC'; }
+  function noteLocal() { try { const a = JSON.parse(localStorage.getItem(NOTE_LS) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function noteLog(msg, why) {
+    try { const text = String(msg == null ? '' : msg).slice(0, 600); if (!text.trim()) return;
+      const t = Date.now(), k = new Date(t + 9 * 3600e3), p2 = n => String(n).padStart(2, '0');
+      const o = { t, d: k.getUTCFullYear() + '-' + p2(k.getUTCMonth() + 1) + '-' + p2(k.getUTCDate()), h: p2(k.getUTCHours()) + ':' + p2(k.getUTCMinutes()) + ':' + p2(k.getUTCSeconds()), dev: noteDev(), song: (typeof S !== 'undefined' && S && S.fileName) || '', text, why: why || '', ver: (document.querySelector('meta[name="sooho-upgrade"]') || {}).content || '' };
+      const keep = () => { try { const a = noteLocal(); a.push(o); while (a.length > 300) a.shift(); localStorage.setItem(NOTE_LS, JSON.stringify(a)); } catch (e) { /* 무시 */ } };
+      if (window.AIHelp && AIHelp.noteAdd) AIHelp.noteAdd(o).then(ok => { if (!ok) keep(); }).catch(keep); else keep();
+    } catch (e) { /* 무시 */ }
+  }
   function toast(msg, ms) {
     /* 알림은 채팅 말풍선으로 (2026-12-07 수호: 「모든 안내표시는 카카오톡 풍선채팅창처럼 옆에서 튀어나와 계속 머물러줘, 채팅창 밖을 클릭하거나 닫기를 누르면 없어지게」) — chatnote.js. ms(머무는 시간)는 이제 쓰지 않는다 */
     /* 사소한 알림은 띄우지 않는다 (2026-12-07 수호: 「오디오의 베이스 소리를 껐어요」·「…켰어요」 그림 — 「이런 사소한 알림 하지마」).
        사소함 = 방금 누른 것이 화면에 그대로 보이는 일의 확인(켰어요·껐어요·바꿨어요·되돌렸어요…)이나 잠깐 뜨던(2.6초 이하) 알림.
        남기는 것: 왜 안 되는지·무엇을 해야 하는지(먼저·주세요·못·없어요·실패…), 눈에 안 보이는 결과(저장·올리기·받기·복사·지우기), 긴 설명 */
-    if (toastMinor(msg, ms)) return;
-    if (/(하는|찾는|받는|여는|읽는|만드는|맞추는|올리는|섞는|바꾸는|준비|기다리는|보내는|불러오는|재는|알아보는|확인하는|살펴보는|나누는|그리는|정리하는|저장하는|고르는|듣는)\s*중/.test(String(msg))) return;   // 「…하는 중」 알림은 안 띄움 (2026-12-10 08:07 수호)
+    if (toastMinor(msg, ms)) { noteLog(msg, '사소해서 안 띄움'); return; }
+    if (/(하는|찾는|받는|여는|읽는|만드는|맞추는|올리는|섞는|바꾸는|준비|기다리는|보내는|불러오는|재는|알아보는|확인하는|살펴보는|나누는|그리는|정리하는|저장하는|고르는|듣는)\s*중/.test(String(msg))) { noteLog(msg, '「…중」이라 안 띄움'); return; }   // 「…하는 중」 알림은 안 띄움 (2026-12-10 08:07 수호)
     /* 전체화면에서는 알림 창을 띄우지 않음 (2026-12-10 08:00 수호: 「전체화면에서는 알림창도 나타나지 않는다」) */
-    try { if (S.immersive || document.fullscreenElement || document.webkitFullscreenElement) return; } catch (e) { /* 무시 */ }
+    try { if (S.immersive || document.fullscreenElement || document.webkitFullscreenElement) { noteLog(msg, '전체화면이라 안 띄움'); return; } } catch (e) { /* 무시 */ }
+    noteLog(msg, '');
     if (window.SoohoChat) { try { window.SoohoChat.name = '기타프로 뷰어'; window.SoohoChat.say(msg); return; } catch (e) { /* 아래 예전 방식으로 */ } }
     el.toast.textContent = msg;
     el.toast.hidden = false;
@@ -18336,6 +18350,7 @@ const GPV_BOOST = (() => {
   window.__gpvVid = () => AUX.vidLast; window.__gpvLay = () => layoutOf(S.score);
   window.__gpvGap = () => ({ g: barGapCount(), plan: S.fitPlan && { m: S.fitPlan.m, n: S.fitPlan.n, t0: S.fitPlan.t0 } });
   window.__gpvBm = () => AUX.bmLast;
+  window.__gpvToast = (m, ms) => toast(m, ms);   /* 시험용 */
   window.__gpvT = () => { const T = auxScoreTimes(S.score); return { bars: Array.from(T.bars), barSec: Array.from(T.barSec || []), endSec: T.endSec, bpm: T.bpm, notes: T.notes }; };   /* 시험용 */
   window.__gpvDb = () => DBT.data;   // 시험용
   window.__gpvAUX = () => ({ name: AUX.name, hasSync: !!AUX.sync, lr: !!S.layoutReady, busy: !!AUX.busy, file: S.fileName, bars: S.score ? S.score.masterBars.length : 0, master: S.api ? +S.api.masterVolume : null, stem: AUX.stem ? AUX.stem.key : '', mix: AUX.mix, eff: AUX.stem && AUX.mix && STEM() ? STEM().effGains(AUX.mix) : null, mixBytes: AUX.mixBytes ? AUX.mixBytes.length : 0, orig: S.origAudio ? S.origAudio.length : 0, raw: S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile ? S.score.backingTrack.rawAudioFile.length : 0, note: AUX.note, sep: AUX.sep, mixReady: !!S.mixReady, which: S.score ? stemForTrack() : '', by: AUX.sync ? AUX.sync.by || '' : '', bytes: AUX.bytes ? AUX.bytes.length : 0, type: AUX.type, fromVideo: !!AUX.fromVideo, times: S.score ? auxScoreTimes(S.score) : null, name: AUX.name, sync: AUX.sync, has: !!(S.score && S.score.backingTrack && S.score.backingTrack.rawAudioFile), sound: S.sound, pts: S.score ? S.score.exportFlatSyncPoints().length : 0 });
@@ -18740,15 +18755,41 @@ const GPV_BOOST = (() => {
   /* 도움말 창 (12-14 20:05 수호) — helplog.js(작업 일지 제목, 오래된 것부터)를 날짜별로 묶어 보여 준다. 글자를 미리 다 그려 두고 창만 열고 닫는다 */
   async function guidePopOpen() {
     let p = document.getElementById('guidePop');
+    const esc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const dayHead = d => '<div style="font-weight:800;margin:14px 0 4px;position:sticky;top:0;background:var(--chrome);padding:4px 0">' + esc(d) + '</div>';
     if (!p) { p = document.createElement('aside'); p.className = 'drawer'; p.id = 'guidePop'; p.hidden = true; p.setAttribute('aria-label', '도움말');
-      p.innerHTML = '<div class="drawer-head"><h2>도움말 — 만든 순서 기록</h2><button type="button" class="btn" data-a="x">닫기</button></div><div class="drawer-body" style="display:block;font:500 14px/1.5 system-ui,sans-serif;color:var(--ink)"></div>';
-      document.body.appendChild(p); p.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button[data-a="x"]'); if (t) p.hidden = true; });
+      p.innerHTML = '<div class="drawer-head"><h2>도움말</h2><button type="button" class="btn" data-a="x">닫기</button></div>' +
+        '<div style="display:flex;gap:8px;padding:8px 14px 0"><button type="button" class="btn" data-a="made" aria-pressed="true" style="flex:1">만든 순서 기록</button><button type="button" class="btn" data-a="notes" aria-pressed="false" style="flex:1">알림 기록</button></div>' +
+        '<div class="drawer-body" data-np-skip style="display:block;font:500 14px/1.5 system-ui,sans-serif;color:var(--ink)"><div data-v="made"></div><div data-v="notes" hidden></div></div>';
+      document.body.appendChild(p);
+      const show = k => { p.querySelectorAll('[data-v]').forEach(v => { v.hidden = v.dataset.v !== k; }); p.querySelectorAll('button[data-a="made"],button[data-a="notes"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === k ? 'true' : 'false')); if (k === 'notes') guideNotes(p, 0); };
+      p.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button[data-a]'); if (!t) return; const a = t.dataset.a; if (a === 'x') p.hidden = true; else if (a === 'made' || a === 'notes') show(a); else if (a === 'more') guideNotes(p, 1); });
       try { if (!window.SOOHO_HELPLOG) await loadJs('helplog.js?v=' + encodeURIComponent((document.querySelector('meta[name="sooho-upgrade"]') || {}).content || '')); } catch (e) { /* 무시 */ }
-      const L = window.SOOHO_HELPLOG || [], esc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); let h = '', day = '';
-      L.forEach(o => { if (o.d !== day) { if (day) h += '</ol>'; day = o.d; h += '<div style="font-weight:800;margin:14px 0 4px;position:sticky;top:0;background:var(--chrome);padding:4px 0">' + esc(o.d) + '</div><ol style="margin:0;padding-left:1.6em">'; }
+      const L = window.SOOHO_HELPLOG || []; let h = '', day = '';
+      L.forEach(o => { if (o.d !== day) { if (day) h += '</ol>'; day = o.d; h += dayHead(o.d) + '<ol style="margin:0;padding-left:1.6em">'; }
         h += '<li style="margin:3px 0">' + (o.h ? '<b>' + esc(o.h) + '</b> ' : '') + esc(o.t) + '</li>'; });
-      p.querySelector('.drawer-body').innerHTML = L.length ? h + '</ol>' : '기록을 읽지 못했어요.'; }
+      p.querySelector('[data-v="made"]').innerHTML = L.length ? h + '</ol>' : '기록을 읽지 못했어요.'; }
     p.hidden = !p.hidden;
+    if (!p.hidden && !p.querySelector('[data-v="notes"]').hidden) guideNotes(p, 0);
+  }
+  /* 알림 기록 보기: 최근 날짜가 위, 하루 안에서는 시각 순서. 클로드 저장소(있으면) + 이 기기 것. more = 3일 더 */
+  const GNOTE = { days: 3, busy: false };
+  async function guideNotes(p, more) {
+    if (GNOTE.busy) return; GNOTE.busy = true; if (more) GNOTE.days += 3;
+    try { const box = p.querySelector('[data-v="notes"]'), esc = v => String(v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      const p2 = n => String(n).padStart(2, '0'), dayOf = i => { const k = new Date(Date.now() + 9 * 3600e3 - i * 86400e3); return k.getUTCFullYear() + '-' + p2(k.getUTCMonth() + 1) + '-' + p2(k.getUTCDate()); };
+      const days = []; for (let i = 0; i < GNOTE.days; i++) days.push(dayOf(i));
+      let cloud = false; const all = noteLocal().filter(o => o && days.includes(o.d));
+      if (window.AIHelp && AIHelp.notesOf) for (const d of days) { const r = await AIHelp.notesOf(d); if (r) { cloud = true; r.forEach(o => all.push(o)); } }
+      all.sort((a, b) => (a.t || 0) - (b.t || 0));
+      let h = '<div style="margin:10px 0 0;color:var(--ink-2)">' + (cloud ? '클로드에 저장된 내 모든 기기의 알림이에요.' : '이 기기에 저장된 알림이에요.') + ' 화면에 안 띄운 알림도 들어 있어요.</div>';
+      days.forEach(d => { const L = all.filter(o => o.d === d); if (!L.length) return; h += '<div style="font-weight:800;margin:14px 0 4px;position:sticky;top:0;background:var(--chrome);padding:4px 0">' + esc(d) + '</div>';
+        let prev = null, cnt = 0, rows = []; const flush = () => { if (prev) rows.push('<div style="margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px"><div style="font-size:12px;color:var(--ink-2)"><b>' + esc(prev.h || '') + '</b> · ' + esc(prev.dev || '') + (prev.song ? ' · ' + esc(prev.song) : '') + (prev.why ? ' · ' + esc(prev.why) : '') + (cnt > 1 ? ' · ' + cnt + '번' : '') + '</div><div style="white-space:pre-wrap">' + esc(prev.text || '') + '</div></div>'); };
+        L.forEach(o => { if (prev && prev.text === o.text && prev.dev === o.dev && prev.why === o.why) { cnt++; return; } flush(); prev = o; cnt = 1; }); flush(); h += rows.join(''); });
+      if (!all.length) h += '<div style="margin:14px 0">최근 ' + GNOTE.days + '일 동안 기록된 알림이 없어요.</div>';
+      h += '<button type="button" class="btn" data-a="more" style="width:100%;margin:12px 0">더 옛날 3일 보기</button>';
+      box.innerHTML = h;
+    } catch (e) { console.warn('알림 기록', e); } GNOTE.busy = false;
   }
   { const hb = document.getElementById('btnGuide'); if (hb) hb.addEventListener('click', () => { guidePopOpen(); }); }
   function trnPopOpen() {

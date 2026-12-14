@@ -220,6 +220,10 @@
   /* 기록(db) 문서 하나 읽기·쓰기 — 7번이 Claude 가 읽은 줄(aiRead/<줄 지문>)을 모든 기기에서 함께 쓰고, 자습 때 엔진 답과 비교하도록 남긴다 (2026-12-06 수호: 「이게 다 기록에 쌓여서 학습이 되냐」).
      쓰기는 주인만. 실패해도 조용히 false/null */
   function docGet(path) { return init().then(() => S.db ? S.db.doc(path).get().then(d => d && d.exists ? d.data() : null).catch(() => null) : null); }
+  /* 알림 기록 (12-14 20:13 수호: 「클로드는 내가 여러 기기를 쓰니까 클로드에 매번 저장해, 모아서 하지 말고」) — 주인이 claude.ai 안에서 열었을 때만 notes/ 에 알림 하나당 문서 하나.
+     true = 클라우드에 저장됨, false = 못 함(부르는 쪽이 기기에 남김). notesOf(날짜 'YYYY-MM-DD') = 그날 알림들, 클라우드가 없으면 null */
+  function noteAdd(o) { return init().then(() => (S.db && S.owner) ? S.db.doc('notes/' + key()).set(o).then(() => true).catch(() => false) : false).catch(() => false); }
+  function notesOf(day) { return init().then(() => (S.db && S.owner) ? S.db.collection('notes').where('d', '==', day).get().then(sn => sn.docs.map(d => d.data && d.data()).filter(Boolean)).catch(() => null) : null).catch(() => null); }
   function docSet(path, data) { return init().then(() => S.db && S.owner ? S.db.doc(path).set(data).then(() => true).catch(() => false) : false); }
   /* ───── Claude 가 줄 그림을 직접 읽기 — 1·2·3·7번이 함께 쓴다 (2026-12-06 수호: 「7번에서 학습한 내용은 1번과 공유하도록 해」) ─────
      오선보+타브 2단 악보는 음 길이·쉼표·붙임줄이 위쪽 오선보에만 있어 타브만 읽는 엔진은 박자를 알 수 없다. 줄 그림을 한 줄씩 Claude 에게 보여 주고
@@ -796,7 +800,7 @@
     return box;
   }
 
-  root.AIHelp = { askJson, askImages, docGet, docSet, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { noteAdd, notesOf, askJson, askImages, docGet, docSet, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

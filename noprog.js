@@ -5,7 +5,7 @@
   'use strict';
   if (window.__soohoNoProg) return; window.__soohoNoProg = true;
   var RE = /(는|준비|확인|계산|생각|분석|처리|변환|연결|설치|업로드|다운로드)\s?중(?=$|[\s…\.!,·(%\d이입])/;
-  var SKIP = 'button, [role="button"], .btn, .icon-btn, .at-surface, svg, script, style, textarea, input, select, option';
+  var SKIP = 'button, [role="button"], .btn, .icon-btn, .at-surface, svg, script, style, textarea, input, select, option, [data-np-skip]';   /* [data-np-skip] = 지난 기록을 보여 주는 칸(도움말 창) — 12-14 20:13 */
   function fix(t) {
     if (!t || t.nodeType !== 3) return; var s = t.nodeValue, p = t.parentElement; if (!p) return;
     if (!s || s.length > 400 || !RE.test(s)) { if (p.__npHid && String(p.textContent || '').trim()) { p.style.visibility = ''; p.__npHid = false; } return; }

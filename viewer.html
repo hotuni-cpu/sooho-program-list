@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 23:23">
+  <meta name="sooho-upgrade" content="2026-12-14 23:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9569,6 +9569,8 @@ const GPV_BOOST = (() => {
     if (S.isSample) parts.push('예시 악보 · 파일 열기로 내 악보를 불러오세요');
     else if (S.fileName) parts.push(S.fileName);
     if (S.hasAudio) parts.push('오디오 트랙 포함');
+    /* 이 곡 싱크를 맞춘 방법 번호 (12-14 23:28 수호: 「메인메뉴 제목 뒤 설명에도 싱크 알고리즘 버전 몇 번인지 적어 놔 줘」) — 싱크 1~10 고르기로 맞춘 때만 */
+    try { const a = AUX.sync && AUX.sync.algo && SYNC_ALGOS.find(x => x.k === AUX.sync.algo); if (a) parts.push(a.n); } catch (e) { /* 무시 */ }
     el.sub.textContent = parts.join(' · ');
     document.title = title + ' · 기타프로 페이지 뷰어';
   }
@@ -13984,7 +13986,7 @@ const GPV_BOOST = (() => {
       finally { if (WARP.busy === key) WARP.busy = ''; try { stemNote(''); } catch (e) { /* 무시 */ } if (!WARP.busy) prepEnd('warp'); }
     }, 30);
   }
-  function auxLabel() { try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 소리 연결됨' : '🎵 소리·동영상 연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
+  function auxLabel() { try { if (S.score) renderHeader(); syncAlgoDraw(false); } catch (e) { /* 무시 */ } try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 소리 연결됨' : '🎵 소리·동영상 연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
   function auxRerender() {
     try { JANK.mark('악보 다시 그리기(음원)', { playing: !!S.playing }); } catch (e) { /* 무시 */ }
     if (NE.pending) { NE.pending = false; applySolfa(S.score); }
@@ -15129,7 +15131,7 @@ const GPV_BOOST = (() => {
     if (reorder || !AUX.algoOrder) AUX.algoOrder = SYNC_ALGOS.filter(a => fav.includes(a.k)).concat(SYNC_ALGOS.filter(a => !fav.includes(a.k))).map(a => a.k);
     box.innerHTML = AUX.algoOrder.map(k => { const a = SYNC_ALGOS.find(x => x.k === k), f = fav.includes(k), on = AUX.algo === k;
       return '<div class="r act" style="align-items:stretch"><button type="button" data-a="algofav" data-k="' + k + '" aria-pressed="' + (f ? 'true' : 'false') + '" aria-label="즐겨찾기" title="즐겨찾기" style="flex:none;width:48px;min-height:52px;font-size:20px">' + (f ? '★' : '☆') + '</button>' +
-        '<button type="button" data-a="algorun" data-k="' + k + '" style="flex:1;min-width:0;min-height:52px;text-align:left;white-space:normal;height:auto;padding:6px 10px;line-height:1.35;' + (on ? 'border-color:#1565c0;border-width:2px;' : '') + '"><b>' + a.n + '</b><br><span style="font-weight:500;font-size:12px">' + a.d + '</span></button>' +
+        '<button type="button" data-a="algorun" data-k="' + k + '" style="flex:1;min-width:0;min-height:52px;text-align:left;white-space:normal;height:auto;padding:6px 10px;line-height:1.35;' + (on ? 'border-color:#1565c0;border-width:2px;' : '') + '"><b>' + a.n + (AUX.sync && AUX.sync.algo === k ? ' <span style="color:#1f9d55">(이 곡)</span>' : '') + '</b><br><span style="font-weight:500;font-size:12px">' + a.d + '</span></button>' +
         '<button type="button" data-a="algoup" data-k="' + k + '" aria-label="좋아요" title="좋아요 — 잘 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👍<br><span style="font-size:12px">' + ((VT[k] && VT[k].up) || 0) + '</span></button>' +
         '<button type="button" data-a="algodn" data-k="' + k + '" aria-label="싫어요" title="싫어요 — 잘 안 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👎<br><span style="font-size:12px">' + ((VT[k] && VT[k].dn) || 0) + '</span></button></div>'; }).join('');
   }
@@ -15150,9 +15152,9 @@ const GPV_BOOST = (() => {
     /* 싱크 고르기로 맞춰도 끝나면 「✅ 완료됨」 + 처음부터 재생 (12-14 23:22 수호: 「싱크 고르기에서 눌러도 끝나면 재생해야지」) — 기본 방법으로 맞춘 때도 */
     if (!PR || PR.plan !== A.p) { AUX.algo = ''; syncAlgoDraw(false); syncDoneGo(); toast('「' + A.n + '」을 쓰지 못했어요 — 첫 박자 AI 가 이 음원의 마디를 찾지 못했어요. 싱크는 기본 방법으로 맞췄어요.', 8000); return false; }
     if (PR.fail) { AUX.algo = ''; syncAlgoDraw(false); syncDoneGo(); toast('「' + A.n + '」: ' + PR.fail + '. 싱크는 기본 방법으로 맞췄어요.', 8000); return false; }
-    AUX.algo = k; AUX.goKey = recKey(); if (AUX.sync) AUX.sync.algo = k;
+    AUX.algo = k; AUX.goKey = recKey(); if (AUX.sync) { AUX.sync.algo = k; try { auxSave(); } catch (e) { /* 무시 */ } }   // 방법 번호를 싱크와 함께 기억 — 목록의 「(이 곡)」·제목 아래 설명 (12-14 23:28)
     try { AIHelp && AIHelp.record && AIHelp.record('sync-algo', Object.assign(syncLearnRow(), { algo: k })); } catch (e) { /* 무시 */ }
-    syncAlgoDraw(false); syncOkLabel(); syncDoneGo(); return true;
+    syncAlgoDraw(false); syncOkLabel(); auxLabel(); syncDoneGo(); return true;
   }
   /* ✅ 싱크 완료 = 학습 표시 (12-14 20:23). 맞았다고 한 싱크의 숫자(마디 시각·방법·짝짓기 결과·🎯 다시 누른 횟수)를 기록 'sync-ok' 로 남긴다.
      🎯 을 다시 누르면 'sync-redo'(그 싱크는 틀렸다는 표시). 어느 쪽도 싱크를 저장해 다시 쓰지 않는다 — 곡을 열 때마다 새로 찾는 것은 그대로 */

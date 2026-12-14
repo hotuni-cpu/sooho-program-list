@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 22:01">
+  <meta name="sooho-upgrade" content="2026-12-14 22:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17014,14 +17014,29 @@ const GPV_BOOST = (() => {
       let bk = -1, bv = oThr; for (let k = ix(Math.max(lo, t - 0.15)); k <= ix(Math.min(hi, t + 0.15)); k++) if (E.o[k] > bv) { bv = E.o[k]; bk = k; }
       if (bk >= 0) { nt = bk * E.dt; if (Math.abs(nt - t) > 0.02 && nt >= lo && nt <= hi) { W[i][0] = Math.round(nt * 100) / 100; moved++; } } }
     return { moved, pulled }; }
-  async function lyVocalSnap(wtimes) {
-    if (!(AUX.stem && STEM() && AUX.stem.key) || !Array.isArray(wtimes) || !wtimes.length) return null;
-    let E = AUX.voxEnv && AUX.voxEnv.key === AUX.stem.key ? AUX.voxEnv.E : null;
-    if (!E) { const mono = await STEM().stemMono(AUX.stem.key, 'vocals'); if (!mono) return null; E = lyVoxEnv(mono, STEM().SR); AUX.voxEnv = { key: AUX.stem.key, E }; }
-    let moved = 0, pulled = 0, lines = 0, prevEnd = null;
-    wtimes.forEach(q => { if (!q || q.al || !Array.isArray(q[2]) || !q[2].length) return; const r = lyVocalFix(q[2], E, prevEnd); moved += r.moved; pulled += r.pulled; lines++; prevEnd = +q[2][q[2].length - 1][0] + 0.08; });
-    try { AIHelp && AIHelp.record && AIHelp.record('ly-vocal-snap', { title: recTitle(), audio: AUX.name || '', lines, moved, pulled }); } catch (e) { /* 무시 */ }
-    return { moved, pulled, lines };
+  async function lyVoxE() { if (!(AUX.stem && STEM() && AUX.stem.key)) return null; if (AUX.voxEnv && AUX.voxEnv.key === AUX.stem.key) return AUX.voxEnv.E;
+    const mono = await STEM().stemMono(AUX.stem.key, 'vocals'); if (!mono) return null; const E = lyVoxEnv(mono, STEM().SR); AUX.voxEnv = { key: AUX.stem.key, E }; return E; }
+  /* 놓기 전의 줄 손보기 (12-14 22:06 수호: 「중 / 다음 마디에 흔들리는 인데 이걸 못 잡아」). Q = [틱, 글자, 문장 첫?, …] 을 문장 줄로 묶어:
+     ㉮ 나눈 보컬 소리가 있으면 글자 시각을 보컬에 맞춤(lyVocalFix) ㉯ 같은 글의 줄이 세 번 넘게 나오면 박 자리(마디를 4등분한 칸)를 서로 견줌 —
+        문장이 시작하는 칸(마디 안 몇째 박)은 가장 많은 쪽으로(한 칸 차이일 때만: 앞 마디 끝 → 다음 마디 첫 박), 글자 사이 칸 수는 가운데값으로(두 칸 안에서만).
+     글 칸에 마디를 적어 둔 줄(fbar)·음표에 바로 붙이는 줄(exact)은 그대로. 기록 'ly-queue-fix' */
+  async function lyQueueFix(Q, firstE, o2t) {
+    if (!Q.length || !firstE.length) return null; const lines = []; Q.forEach(a => { if (a[2] || !lines.length) lines.push([]); lines[lines.length - 1].push(a); });
+    const free = Ln => Ln.every(a => a[5] == null && !a[4]);
+    let E = null; try { E = await lyVoxE(); } catch (e) { E = null; } let moved = 0, pulled = 0, rep = 0;
+    if (E) { let prevEnd = null; lines.forEach(Ln => { if (!free(Ln)) return; const W = Ln.map(a => [lyAudioMsAt(a[0]) / 1000, a[1]]), W0 = W.map(w => w[0]); if (W.some(w => !(w[0] >= 0))) return;
+        const r = lyVocalFix(W, E, prevEnd); moved += r.moved; pulled += r.pulled; W.forEach((w, k) => { if (w[0] !== W0[k]) Ln[k][0] = o2t(w[0] * 1000); }); prevEnd = W[W.length - 1][0] + 0.08; }); }
+    const slotOf = at => { let ei = -1; for (let q = 0; q < firstE.length; q++) if (at >= firstE[q].start - 1 && at < firstE[q].end) { ei = q; break; } if (ei < 0) return null; let e = firstE[ei]; const nx = firstE[ei + 1], left = e.end - at;
+      if (nx && nx.index === e.index + 1 && left > 0 && left <= 300) return (ei + 1) * 4; const dur = Math.max(1, e.end - e.start); return ei * 4 + Math.max(0, Math.min(3, Math.floor((Math.max(0, at - e.start) + 120) / (dur / 4)))); };
+    const tickOf = ab => { const e = firstE[Math.floor(ab / 4)]; return e ? e.start + (ab % 4) * (e.end - e.start) / 4 : null; };
+    const groups = new Map(); lines.forEach(Ln => { if (Ln.length < 2 || !free(Ln)) return; const k = Ln.map(a => String(a[1]).toLowerCase().replace(/[^a-z0-9가-힣]/g, '')).join('|'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(Ln); });
+    groups.forEach(g => { if (g.length < 3) return; const inst = g.map(Ln => ({ Ln, ab: Ln.map(a => slotOf(a[0])) })).filter(o => o.ab.every(v => v != null)); if (inst.length < 3) return;
+      const cnt = [0, 0, 0, 0]; inst.forEach(o => cnt[o.ab[0] % 4]++); let ph = 0; for (let q = 1; q < 4; q++) if (cnt[q] > cnt[ph]) ph = q; if (cnt[ph] * 2 <= inst.length) return;   /* 과반일 때만 */
+      const med = a => { const b = a.slice().sort((x, y) => x - y); return b[(b.length - 1) >> 1]; }, rel = inst[0].ab.map((_, k) => med(inst.filter(o => o.ab[0] % 4 === ph).map(o => o.ab[k] - o.ab[0])));
+      inst.forEach(o => { let a0 = o.ab[0]; if (a0 % 4 !== ph) { const base = Math.floor(a0 / 4) * 4 + ph, c = [base - 4, base, base + 4].filter(v => Math.abs(v - a0) === 1)[0]; if (c == null) return; a0 = c; }
+        o.ab.forEach((v, k) => { let t = a0 + rel[k]; if (Math.abs(t - v) > 2) t = v + (a0 - o.ab[0]); if (t !== v) { const tk = tickOf(t); if (tk != null) { o.Ln[k][0] = tk; rep++; } } }); }); });
+    try { AIHelp && AIHelp.record && AIHelp.record('ly-queue-fix', { title: recTitle(), audio: AUX.name || '', lines: lines.length, stems: !!E, moved, pulled, rep }); } catch (e) { /* 무시 */ }
+    return { moved, pulled, rep, stems: !!E };
   }
   function lyRepeatFix(list) {
     const es = entries(); if (!es.length || !S.score || !list) return 0; const endTick = es[es.length - 1].end;
@@ -17079,13 +17094,13 @@ const GPV_BOOST = (() => {
         let old = null; try { old = JSON.parse(localStorage.getItem(lySigKey()) || 'null'); } catch (e) { old = null; }
         const n = S.score.masterBars.length || 1, bl = Math.max(0.5, (now.b - now.a) / n);
         /* 가사 붙이는 규칙이 바뀌면(12-14 21:58: 보컬 소리에 맞추기·문장 사이 띄우기) 이미 붙여 둔 곡도 열 때 한 번 다시 붙인다 */
-        const verK = 'gpv.lyVer.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), verOld = localStorage.getItem(verK) !== '2';
+        const verK = 'gpv.lyVer.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')), verOld = localStorage.getItem(verK) !== '3';
         const stale = force || verOld || (old && Math.abs(old.a - now.a) > bl * 0.5) || (!old && AUX.sync.method === 'dtw-mix' && !AUX.sync.ok);
         if (!stale) { if (!old) lySigSave(); return; }
         for (let k = 0; k < 50 && (S.pendingSeek || !S.layoutReady); k++) await new Promise(r => setTimeout(r, 200));
         if (S.playing) return;
         await lySyncApply('');
-        try { localStorage.setItem(verK, '2'); } catch (e) { /* 무시 */ }
+        try { localStorage.setItem(verK, '3'); } catch (e) { /* 무시 */ }
         try { JANK.mark('싱크가 바뀌어 가사를 다시 붙임'); } catch (e) { /* 무시 */ }
       } catch (e) { console.warn('가사 다시 붙이기', e); } finally { lyRedoIfStale.on = 0; }
     }, 300);
@@ -17134,7 +17149,9 @@ const GPV_BOOST = (() => {
     const meta = new Map(), firstE = []; { const sn = new Set(); es.forEach(e => { if (!sn.has(e.index)) { sn.add(e.index); firstE.push(e); } }); }
     let lyLastP = null;   /* 바로 앞에 놓은 낱말의 마디·박 — 문장 사이 띄우기 (12-14 21:58 수호: 「중/흔들리는 인데 띄워 써 줘야지」) */
     let lastAt = -1e9;   // 낱말 차례 지키기 (12-13 20:33 수호: 「글자 순서 틀렸어」 — So kiss | me 가 노래방에서 「So me kiss」: me 가 kiss 보다 앞 박에 놓였다) — 글 칸 차례대로 놓으므로 앞 낱말보다 앞 박으로는 안 감
-    const place = (at, tk, sent, fb, exact, fbar) => {
+    /* 낱말을 바로 놓지 않고 먼저 모은다(lyQ) → 줄 단위로 손본 뒤(lyQueueFix: 보컬 소리·되풀이 견주기) 차례대로 놓는다 (12-14 22:06) */
+    const lyQ = [], place = (...a) => { lyQ.push(a); };
+    const placeNow = (at, tk, sent, fb, exact, fbar, wb) => {
       if (at < lastAt) at = lastAt; lastAt = at;
       let e = null; for (const q of firstE) if (at >= q.start - 1 && at < q.end) { e = q; break; }
       const fixed = fbar != null ? firstE.find(q => q.index === fbar) : null; if (fixed) { e = fixed; at = Math.max(e.start, Math.min(e.end - 1, at)); }   // 글 칸에 적힌 마디가 먼저
@@ -17153,7 +17170,7 @@ const GPV_BOOST = (() => {
       /* 한 음표에 앞 문장의 끝과 새 문장의 처음이 같이 붙으면 그 사이를 세 칸 띄운다 (2026-12-06 수호: 「의미 문장이 끝나면 3칸 정도 띄워서」— 전에는 「step You」처럼 한 칸) */
       /* 새 문장의 첫 낱말이 앞 문장 끝 낱말의 바로 다음 박에 놓이면 글자가 붙어 보인다(「중흔들리는」) → 앞에 빈칸 둘을 넣어 띄움 */
       const near = sent && lyLastP && lyLastP.bi === e.index && q - lyLastP.q === 1;
-      const g = meta.get(b); if (g) g.toks.push(sent ? '\u00a0\u00a0' + tk : tk); else meta.set(b, { toks: [near ? '\u00a0\u00a0' + tk : tk], slot, sent: !!sent });
+      const g = meta.get(b); if (g) g.toks.push(sent ? '\u00a0\u00a0' + tk : (wb ? '\u00a0' + tk : tk)); else meta.set(b, { toks: [near ? '\u00a0\u00a0' + tk : tk], slot, sent: !!sent });   /* wb = 새 낱말의 첫 글자: 같은 박의 앞 낱말 글자와 띄움(「는마」→「는 마」, 22:06) */
       lyLastP = { bi: e.index, q };
     };
     let ends = []; if (!LY_FRESH.on) try { ends = (STT && STT.ends) || JSON.parse(localStorage.getItem('gpv.lyEnds.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''))) || '[]') || []; } catch (e) { ends = []; }
@@ -17166,7 +17183,6 @@ const GPV_BOOST = (() => {
       const al = await lyAlignLines(lines, t => busy('🎯 ' + t)); busy('');
       if (al) { const add = []; lines.forEach((l, k) => { const u = al[k]; if (!u || !u.length) return; const q = [l.T, l.t1, u.map(x => [x[0], String(x[1]).replace(/[^가-힣A-Za-z0-9']/g, '') || x[1]])]; q.al = true; add.push(q); }); alN = add.length; wtimes = add.concat(wtimes); }
     } catch (e) { busy(''); console.warn('글자 시각 재기', e); } }
-    try { await lyVocalSnap(wtimes); } catch (e) { console.warn('보컬 소리에 맞추기', e); }   /* 12-14 21:58: 같은 문장 견주기보다 먼저 — 보컬 소리로 잰 값끼리 견주게 */
     try { lyRepeatFix(wtimes.map(q => q && !q.al && q[2])); } catch (e) { console.warn('같은 문장 견주기', e); }   // 글자마다 잰 줄(al)은 견주어 옮기지 않는다
     let wUsed = 0;
     const timed = L.times.some(t => t != null);
@@ -17180,9 +17196,12 @@ const GPV_BOOST = (() => {
            (한글은 한 글자씩 붙이므로 낱말 안에서는 다음 낱말 시각까지를 글자 수로 나눔) */
         { let ws = null; for (const q of wtimes) { if (Math.abs(q[0] - L.times[i]) < 0.06 && q[2] && q[2].length) { ws = q; break; } }
           if (ws) { const W2 = ws[2], cw = W2.map(x => Math.max(1, String(x[1]).replace(/\s/g, '').length)), ctot = cw.reduce((p, q) => p + q, 0), tl = toks.map(t => Math.max(1, String(t).replace(/\s/g, '').length)), ttot = tl.reduce((p, q) => p + q, 0);
+            /* 글자를 다음 낱말 시각까지 고르게 퍼뜨리되 한 글자에 0.35초까지만 (12-14 22:07 수호: 「한참 동안 끝날 때까지 이러고 있어」 — 「달려가는」 네 글자가 다음 낱말 「중」까지의 한 마디에 퍼져 커서가 낱말 가운데서 기어감).
+               wbs = 그 글자가 새 낱말의 첫 글자인가(줄 글의 빈칸으로) */
+            const wbs = []; { let pos = 0; toks.forEach(tk => { const ix = ln.indexOf(String(tk).trim(), pos); wbs.push(ix > 0 && /\s/.test(ln.charAt(ix - 1))); if (ix >= 0) pos = ix + String(tk).trim().length; }); }
             let acc = 0; toks.forEach((tk, k) => { const c = acc / ttot * ctot; acc += tl[k]; let j = 0, cum = 0; while (j + 1 < cw.length && cum + cw[j] <= c + 1e-6) { cum += cw[j]; j++; }
-              const tj = W2[j][0], tn = j + 1 < W2.length ? W2[j + 1][0] : (ws[1] != null && ws[1] > tj ? ws[1] : tj + 0.3), fr = Math.max(0, Math.min(1, (c - cum) / cw[j]));
-              place(o2t((tj + fr * Math.max(0, tn - tj)) * 1000), tk, k === 0 && !contT.has(Math.round(L.times[i] * 100)), null, false, forced.get(Math.round(L.times[i] * 100))); });
+              const tj = W2[j][0], tn0 = j + 1 < W2.length ? W2[j + 1][0] : (ws[1] != null && ws[1] > tj ? ws[1] : tj + 0.3), tn = Math.min(tn0, tj + cw[j] * 0.35), fr = Math.max(0, Math.min(1, (c - cum) / cw[j]));
+              place(o2t((tj + fr * Math.max(0, tn - tj)) * 1000), tk, k === 0 && !contT.has(Math.round(L.times[i] * 100)), null, false, forced.get(Math.round(L.times[i] * 100)), k > 0 && wbs[k]); });
             wUsed++; return; } }
         const inWin = notes.filter(o => o.tick >= t0 && o.tick < t1 && !meta.has(o.b)); if (!inWin.length) return;
         // 받아 적을 때 기억한 그 줄의 끝 시각 (없으면 null)
@@ -17211,6 +17230,8 @@ const GPV_BOOST = (() => {
           const tot = cum[cum.length - 1]; if (tot >= 20 && tot >= (i1 - i0) * 0.25) fracMs = fr => { const want = fr * tot; let q = 0; while (q + 1 < cum.length && cum[q + 1] <= want) q++; return (i0 + q) * V.ms; }; }
         toks.forEach((tk, k) => { const at = Math.max(t0 + tol, Math.min(t0 + tol + span, o2t(fracMs(wat[k])))); let pick = pool[0]; for (const o of pool) { if (o.tick <= at + 120) pick = o; else break; } place(at, tk, k === 0, pick, false); });
       });
+      try { await lyQueueFix(lyQ, firstE, o2t); } catch (e) { console.warn('가사 줄 손보기', e); }
+      lyQ.forEach(a => placeNow.apply(null, a));
       meta.forEach((g, b) => put.set(b, lyJoin(g.toks)));
       /* 어느 낱말을 몇 마디 어느 칸에 놓았는지도 기록(sttPut/) — 틀린 곳을 실제 값으로 확인하려고 */
       try { if (window.AIHelp && AIHelp.docSet) { const rows = []; meta.forEach((g, b) => rows.push([b.voice.bar.index + 1, g.slot, lyJoin(g.toks)])); rows.sort((p, q) => p[0] - q[0] || p[1] - q[1]);

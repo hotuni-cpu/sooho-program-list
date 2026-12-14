@@ -55,6 +55,7 @@ import java.io.OutputStream;
 public class MainActivity extends Activity {
     static final String START_URL = BuildConfig.START_URL;   // 깃허브 앱 = 깃허브 버전, 클로드 앱 = Claude 아티팩트 (app/build.gradle 의 두 종류)
     static final int REQ_MIC = 11, REQ_FILE = 12, REQ_LIB = 13;
+    static final int REQ_MIC2 = 15;   // 노란 앱: 켤 때 마이크 허락(마이크 대기 일용)
 
     WebView web;
     ValueCallback<Uri[]> fileCb;
@@ -88,6 +89,13 @@ public class MainActivity extends Activity {
         /* 클로드 앱 = 핸드폰 브라우저로 여는 단추 (2026-12-12 15:46 수호: 「apk 버전 싹 다 지우고 새로 웹 버전을 기반으로 다시 만들어」 → 15:48 「브라우저로 열면 맞아, 핸드폰도」).
            앱 안 웹 화면(WebView)은 소리 내는 길이 브라우저와 달라 싱크가 어긋났다 → 앱은 화면을 직접 그리지 않고, 기본 브라우저(크롬·삼성 인터넷)의 맞춤 탭으로 Claude 버전을 연다.
            엔진·소리·로그인이 브라우저와 똑같다(브라우저에 로그인돼 있으면 다시 로그인 안 함). 예전 앱 화면(setupClaude)은 쓰지 않는다 */
+        /* 노란 앱(깃허브 버전): 화면은 브라우저 그대로, 마이크만 앱이 뒤에서 받아 넘긴다 (2026-12-15 03:23 수호 「2」 = ㄱ-2). MicService 머리말 참고.
+           마이크 허락을 먼저 받고(허락이 있어야 마이크 종류의 앞쪽 일을 띄울 수 있다) → 마이크 대기 일을 띄우고 → 브라우저를 연다. 허락을 안 하면 예전처럼 브라우저만 */
+        if (!BuildConfig.CLAUDE) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
+            else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
+            return;
+        }
         openInBrowser(); if (true) return;   // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
@@ -214,6 +222,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        if (req == REQ_MIC2) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startMicService(); openInBrowser(); return; }
         if (req == REQ_WEBMIC) { PermissionRequest pr = webPerm; webPerm = null; if (pr != null) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pr.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); else pr.deny(); } return; }
         if (req != REQ_MIC) return;
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
@@ -525,8 +534,11 @@ public class MainActivity extends Activity {
        뺀 것: 앱 다리(window.SoohoNative — 앱 재생기·앱 마이크·악보함 폴더·화면 꺼져도 재생), 「SoohoApp」 이름표, 머리줄 가리기 스크립트·웹 화면 옮기기, 웹 마이크 거절.
        남긴 것(브라우저가 원래 하는 일): 로그인 유지(쿠키), 파일 고르기, 전체화면, 마이크 허락 묻기, 내려받기, 뒤로 가기, 화면 켜 두기, 앱 새 판 확인.
        노란 앱(깃허브 버전)은 그대로 둔다. */
+    void startMicService() {
+        try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { /* 못 띄우면 브라우저 마이크로(예전대로) */ }
+    }
     void openInBrowser() {
-        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL));
+        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.CLAUDE ? START_URL : START_URL + "#soohoapp"));   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
         Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
         it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

@@ -8,8 +8,8 @@
    그래서 이것으로 안 되면 안드로이드 앱(SoohoNative)으로 듣는다 */
 /* 안드로이드 앱(수호의 프로그램 앱, android/)에서 열렸으면 마이크는 앱이 직접 연다 — 핸드폰 마이크, 통화 모드 없음 (2026-12-09).
    앱이 0.02초마다 보내는 소리(16비트 모노)를 이어 붙여 보통 MediaStream 처럼 만들어 준다 → 튜너·녹음 코드는 그대로 쓴다. 트랙을 멈추면(stop) 앱 마이크도 끈다. */
-window.soohoNativeMic = function () {
-  var N = window.SoohoNative;
+window.soohoNativeMic = function (N0) {
+  var N = N0 || window.SoohoNative;   /* N0: 브라우저에서 앱 마이크 문(웹소켓)으로 받을 때의 대역 (12-15 ㄱ-2) */
   return new Promise(function (res, rej) {
     var L = function (a, b) { try { window.__soohoRecLog && window.__soohoRecLog(a, b); } catch (e) { /* 무시 */ } };
     var permT = 0;
@@ -28,6 +28,12 @@ window.soohoNativeMic = function () {
       window.__soohoMicStats = { chunks: 0, under: 0, drop: 0, peak: 0, clip: 0, maxGap: 0, lastT: 0, rate: rate, dev: name, wk: 0 };   // 녹음 단계 기록(RLOG)에 남겨 원인을 본다
       var PRE = Math.round(rate * 0.16), LAT = 0.16;
       var decode = function (b64) {
+        if (typeof b64 !== 'string') {   /* 앱 마이크 문(웹소켓): 16비트 조각 그대로 */
+          var n2 = b64.length, f2 = new Float32Array(n2), S2 = window.__soohoMicStats; S2.chunks++;
+          var t2 = performance.now(); if (S2.lastT && t2 - S2.lastT > S2.maxGap) S2.maxGap = Math.round(t2 - S2.lastT); S2.lastT = t2;
+          for (var k2 = 0; k2 < n2; k2++) { var v2 = b64[k2]; f2[k2] = v2 / 32768; var a2 = v2 < 0 ? -v2 : v2; if (a2 > S2.peak) S2.peak = a2; if (a2 >= 32000) S2.clip++; }
+          return f2;
+        }
         var bin = atob(b64), n = bin.length >> 1, f = new Float32Array(n), ST = window.__soohoMicStats; ST.chunks++;
         var nowT = performance.now(); if (ST.lastT && nowT - ST.lastT > ST.maxGap) ST.maxGap = Math.round(nowT - ST.lastT); ST.lastT = nowT;
         for (var i = 0; i < n; i++) { var v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v & 0x8000) v -= 0x10000; f[i] = v / 32768; var a = v < 0 ? -v : v; if (a > ST.peak) ST.peak = a; if (a >= 32000) ST.clip++; }
@@ -100,8 +106,31 @@ window.soohoNativeMic = function () {
     return click0.apply(this, arguments);
   };
 })();
-window.soohoPhoneMic = function (audio, gum) {
-  if (window.SoohoNative && window.SoohoNative.micStart) return window.soohoNativeMic();   // 앱: 앱이 직접 연 핸드폰 마이크(통화 모드 없음)
+/* 화면은 브라우저 그대로, 마이크만 앱이 (2026-12-15 03:23 수호 「2」 = ㄱ-2): 노란 앱이 브라우저를 열 때 주소 끝에 #soohoapp 을 붙인다 → 이 탭에서만 기억(sessionStorage).
+   그 탭에서 마이크를 열 때 먼저 앱의 마이크 문(이 기기 안 ws://127.0.0.1:47615, android MicService)을 두드려 보고, 열리면 앱이 보내는 소리(가공 안 함·통화 모드 없음)를 쓴다.
+   안 열리면(앱이 꺼졌거나 브라우저가 막음) 예전처럼 브라우저 마이크. 결과는 녹음 기록(appmic)에 남는다. 앱에서 열지 않은 탭은 두드리지 않는다 */
+try { if (/[#&]soohoapp\b/.test(location.hash || '')) sessionStorage.setItem('sooho.appMic', '1'); } catch (e) { /* 무시 */ }
+window.soohoAppMicTry = function () {
+  var L = function (b) { try { window.__soohoRecLog && window.__soohoRecLog('appmic', b); } catch (e) { /* 무시 */ } };
+  return new Promise(function (res) {
+    var done = false, ws = null, fin = function (v) { if (done) return; done = true; res(v); };
+    try { ws = new WebSocket('ws://127.0.0.1:47615/mic'); } catch (e) { L('new-err ' + ((e && e.message) || e)); fin(null); return; }
+    ws.binaryType = 'arraybuffer';
+    var t = setTimeout(function () { L('timeout'); try { ws.close(); } catch (e) { /* 무시 */ } fin(null); }, 4000);
+    ws.onerror = function () { clearTimeout(t); L('error'); fin(null); };
+    ws.onclose = function (e) { clearTimeout(t); if (!done) L('closed ' + (e && e.code)); fin(null); };
+    ws.onmessage = function (e) {
+      if (typeof e.data === 'string') { clearTimeout(t); L(e.data); if (/^ok\|/.test(e.data)) fin({ hello: e.data, ws: ws }); else { try { ws.close(); } catch (x) { /* 무시 */ } fin(null); } return; }
+      var fn = window.__soohoMicData; if (!fn || !e.data || e.data.byteLength < 10) return;
+      try { fn(new Int16Array(e.data, 8), new DataView(e.data).getFloat64(0, true)); } catch (x) { /* 무시 */ }
+    };
+  });
+};
+window.soohoPhoneMic = function (audio, gum, noApp) {
+  if (window.SoohoNative && window.SoohoNative.micStart) return window.soohoNativeMic();
+  if (!noApp && /Android/i.test(navigator.userAgent || '')) { var af = false; try { af = sessionStorage.getItem('sooho.appMic') === '1'; } catch (e) { af = false; }
+    if (af) return window.soohoAppMicTry().then(function (r) { if (!r) return window.soohoPhoneMic(audio, gum, true);
+      return window.soohoNativeMic({ micStart: function () { return r.hello; }, micStop: function () { try { r.ws.close(); } catch (e) { /* 무시 */ } } }); }); }   // 앱: 앱이 직접 연 핸드폰 마이크(통화 모드 없음)
   var BT = /bluetooth|블루투스|\bbt\b|sco|hands-?free|airpods|buds/i;
   gum = gum || function (c) { return navigator.mediaDevices.getUserMedia(c); };
   var want = ''; try { want = localStorage.getItem('gpv.recMic') || ''; } catch (e) {}

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-14 23:10">
+  <meta name="sooho-upgrade" content="2026-12-14 23:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2774,14 +2774,14 @@ const GPV_BOOST = (() => {
     const rowOff = () => { if (row) { row.classList.remove('on', 'wait'); } };
     if (!GAUGE.jobs.size) { g.hidden = true; rowOff(); document.querySelectorAll('.ly-gauge').forEach(m => { m.style.visibility = 'hidden'; }); if (GAUGE.poll) { clearInterval(GAUGE.poll); GAUGE.poll = 0; } return; }
     if (!GAUGE.poll) GAUGE.poll = setInterval(() => { if (GAUGE.jobs.size) gaugeDraw(); }, 800);   // 창을 열고 닫을 때 자리 다시 고르기
-    let key = null, k = null; for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
+    let key = null, k = null; if (GAUGE.jobs.has('syncdone')) { key = 'syncdone'; k = 1; } else for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
     const left = k == null ? '' : gaugeLeft(key, k);
     /* % 는 시간으로 (12-13 23:36 수호: 「% 는 시간으로 해야지 누가 단계로 하냐, 그럼 1단계짜리 작업은 0에서 바로 100이야?」)
        전에 같은 일에 걸린 시간 기록이 있으면 % = 지난 시간 ÷ (지난 시간 + 남은 시간). 기록이 없는 첫 번만 일이 알려 준 진행(단계·쪽수) 그대로. 뒤로 가지 않음 */
     try { const J = key === 'busy' ? GAUGE.job : (GAUGE.kj && GAUGE.kj[key]) || null, sm = GAUGE.sm && GAUGE.sm[key];
       if (k != null && J && J.est && sm && sm.v > 0) { const el = (performance.now() - J.t0) / 1000, kt = Math.min(0.99, el / (el + sm.v));
         if (!GAUGE.pcT) GAUGE.pcT = {}; const pv = GAUGE.pcT[key]; k = pv && pv.t0 === J.t0 ? Math.max(pv.k, kt) : kt; GAUGE.pcT[key] = { t0: J.t0, k }; } } catch (e) { /* 무시 */ }
-    const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', txt = pc + (left ? ' · ' + left : '');
+    const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', txt = key === 'syncdone' ? '✅ 완료됨' : pc + (left ? ' · ' + left : '');
     const wd = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
     let mir = null, inRow = false;
     try { if (row && row.offsetParent && row.offsetWidth > 40) {
@@ -2804,6 +2804,13 @@ const GPV_BOOST = (() => {
   function gaugeSet(key, f) { try { if (!(GAUGE.kj && GAUGE.kj[key]) && !(key === 'busy' && GAUGE.job)) gaugeKeyJobStart(key, key === 'busy' ? 'busy:' + String(BUSY.stem || '').slice(0, 40) : key, key !== 'busy'); } catch (e) { /* 무시 */ }
     if (!GAUGE.t) GAUGE.t = new Map(); if (f != null && isFinite(+f) && !GAUGE.t.has(key)) GAUGE.t.set(key, { t0: performance.now(), f0: +f }); GAUGE.jobs.set(key, f == null ? null : +f); gaugeDraw(); }
   window.__gpvGauge = { set: (k, f) => gaugeSet(k, f), end: k => gaugeEnd(k), dbg: () => ({ jobs: [...GAUGE.jobs], fc: GAUGE.fc, kj: GAUGE.kj }) };
+  /* 음원 싱크가 끝나면 게이지 줄에 「✅ 완료됨」을 잠깐 띄우고 처음부터 저절로 재생 (2026-12-14 23:17 수호: 「음원 싱크가 완료되면 완료됨이라고 보여 주고 자동 재생해 줘'」 —
+     12-14 05:14 「작업이 끝나면 자동 재생 안 되게」를 싱크가 끝났을 때(소리 연결·동영상 싱크·다시 맞추기·⚡ 자동완성 끝)만 바꿈). 게이지 줄은 늘 자리를 잡아 두어 단추가 밀리지 않음 */
+  function syncDoneGo() {
+    S.lastTick = 0; S.pendingSeek = { tick: 0, play: true, ci: true };
+    GAUGE.jobs.set('syncdone', 1); gaugeDraw(); clearTimeout(GAUGE.doneT); GAUGE.doneT = setTimeout(() => { if (GAUGE.jobs.delete('syncdone')) gaugeDraw(); }, 3000);
+    setTimeout(() => { try { if (S.pendingSeek && S.pendingSeek.play) tryPendingSeek(); } catch (e) { /* 무시 */ } }, 1200);
+  }
   function gaugeEnd(key) { try { const lf = GAUGE.jobs.get(key); gaugeKeyJobEnd(key, lf != null && lf >= 0.9); } catch (e) { /* 무시 */ } try { GAUGE.t && GAUGE.t.delete(key); if (GAUGE.sm) delete GAUGE.sm[key]; } catch (e) { /* 무시 */ } if (GAUGE.jobs.delete(key)) gaugeDraw(); }
   /* 게이지 = 일 전체에 걸리는 시간 기준 (2026-12-12 22:19 수호: 「자동 가사 맞추기 등 모든 게이지를 전체 걸리는 시간 기준으로 바꿔 줘」)
      여러 단계로 된 일(받아 적기 → 글자 시각 재기 → 검토, 모델 받기 → 악기 나누기 …)은 단계마다 0% 부터 다시 차던 것을, 단계마다 걸리는 시간 몫(w)을 정해 한 게이지로 이어 그린다.
@@ -14061,7 +14068,7 @@ const GPV_BOOST = (() => {
       busy(null); await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
       auxApply(S.score, AUX.sync); auxSave(); soundSchedule(true); auxLabel(); busy(null); auxRerender();
       try { LAST.delKey('audfresh:' + songKey(S.fileName)); } catch (e) { /* 무시 */ }   // 새로 맞췄으면 「음원만 기억」은 지움
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false };   // 연결되면 바로 처음부터 연주 (2026-12-02 수호: 「소리 연결됨 되면 바로 처음부터 음악을 연주해줘」)
+      syncDoneGo();   // 연결되면 「완료됨」 + 처음부터 연주 (2026-12-02 「소리 연결됨 되면 바로 처음부터 음악을 연주해 줘」, 12-14 23:17)
       toastOff((isVid ? '동영상에서 소리를 꺼내 연결했어요' : '소리 파일을 연결했어요') + ': 첫 마디 ' + AUX.sync.off.toFixed(2) + '초' + auxSyncNote(AUX.sync) + (recAuto ? ' · 처음 맞춤이 확실하지 않아 더 확실한 「' + recAuto + '」 싱크로 맞췄어요. 들어 보고 틀리면 「다른 싱크 추천」을 눌러 주세요.' : AUX.sync.conf < 1.6 && !AUX.sync.grid ? ' · 자동 맞춤이 확실하지 않아요. 들어 보고 어긋나면 패널에서 조절해 주세요.' : ' · 재생해 보세요.'), 7000);
       setTimeout(() => { auxPanel(true); stemLook(true); }, 600);
     } catch (e) { console.error(e); busy(null); toast('소리 파일을 연결하지 못했어요: ' + ((e && e.message) || e), 6000); }
@@ -15081,7 +15088,7 @@ const GPV_BOOST = (() => {
       try { if (DBd) dbApply(sync, T, DBd); } catch (e) { /* 무시 */ }   // 마디 줄을 첫 박 위로
       auxBarBpm(sync, T, true); AUX.sync = sync; await auxTempoAsk(sync);
       auxApply(S.score, AUX.sync); auxSave(); auxRerender(); if (AUX.pad) AUX.pad.hidden = true;
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false };
+      syncDoneGo();
       rec.ok = 1; rec.lines = anc.length; rec.real = anc.filter(a => a.real).length; rec.off = pts[0];
       toast('🎬 영상으로 싱크를 맞췄어요 — 줄 ' + rec.real + ' / ' + (anc.length - 1) + '개가 영상의 줄 넘김과 맞음 · 영상과 음원 차이 ' + LG.lag.toFixed(2) + '초 · 첫 마디 ' + pts[0].toFixed(2) + '초.', 9000);
     } catch (e) { console.error(e); rec.fail = String((e && e.message) || e); toast('🎬 영상으로 싱크를 맞추지 못했어요: ' + ((e && e.message) || e), 7000); }
@@ -15159,7 +15166,7 @@ const GPV_BOOST = (() => {
     if (AUX.goKey === k && AUX.sync) { AUX.goN = (AUX.goN || 0) + 1; try { const r = syncLearnRow(); AIHelp && AIHelp.record && AIHelp.record('sync-redo', r); } catch (e) { /* 무시 */ } } else AUX.goN = 0;
     /* ★ 즐겨찾기한 싱크가 있으면 그것을 차례로 (21:16 수호) — 처음엔 첫 ★, 다시 누르면 다음 ★ */
     { const fav = syncAlgoFavs(); if (fav.length) { AUX.favI = (AUX.favKey === k ? (AUX.favI || 0) + 1 : 0) % fav.length; AUX.favKey = k; AUX.goKey = k; if (AUX.pad) AUX.pad.hidden = true; await syncAlgoRun(fav[AUX.favI]); return; } }
-    if (AUX.goKey !== k || !AUX.sync) { AUX.goKey = k; if (S.playing) togglePlay(); await auxReanalyze(!!(AUX.stem && STEM()), false);   /* 나눠 둔 악기 소리가 있으면 이 악보 악기의 소리로 (12-14 04:18) */ try { if (!(AUX.sync && (AUX.sync.dbFit || 0) >= 0.85)) await syncFix(); } catch (e) { console.warn('싱크 맞추기: 스스로 검사·고치기', e); }   /* 맞춘 뒤 스스로 검사해 틀린 구간만 다시(점수가 오를 때만) */ if (AUX.pad) AUX.pad.hidden = true; S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; return; }
+    if (AUX.goKey !== k || !AUX.sync) { AUX.goKey = k; if (S.playing) togglePlay(); await auxReanalyze(!!(AUX.stem && STEM()), false);   /* 나눠 둔 악기 소리가 있으면 이 악보 악기의 소리로 (12-14 04:18) */ try { if (!(AUX.sync && (AUX.sync.dbFit || 0) >= 0.85)) await syncFix(); } catch (e) { console.warn('싱크 맞추기: 스스로 검사·고치기', e); }   /* 맞춘 뒤 스스로 검사해 틀린 구간만 다시(점수가 오를 때만) */ if (AUX.pad) AUX.pad.hidden = true; syncDoneGo(); return; }
     if (AUX.pad) AUX.pad.hidden = true; await auxRecNext();
   }
   async function auxRecNext() {
@@ -18022,7 +18029,7 @@ const GPV_BOOST = (() => {
       }
       step();
       gaugeKeyJobEnd('auto', true); gaugeEnd('auto');
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; try { tryPendingSeek(); } catch (e) { /* 무시 */ }
+      syncDoneGo();
       let fin = null; try { fin = await syncCheck(); } catch (e) { fin = null; }
       recBarShow('⚡ 자동완성 끝: ' + done.join(' → ') + (fin ? ' · 🩺 싱크 검사 ' + fin.score + '점(' + syncVerdict(fin) + ')' + (fin.score < 85 && syncRunsText(fin) ? ' 어긋난 곳: ' + syncRunsText(fin) : '') : '') + '.', true, true);
       try { if (window.AIHelp) window.AIHelp.record('auto-run', { title: recTitle(), audio: AUX.name || '', done }); } catch (e) { /* 무시 */ }

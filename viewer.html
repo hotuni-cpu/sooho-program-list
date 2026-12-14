@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 01:46">
+  <meta name="sooho-upgrade" content="2026-12-15 01:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3294,7 +3294,8 @@ const GPV_BOOST = (() => {
     if (!MET.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      const ctx = new AC();
+      /* 12-15 01:47 수호 「44100 48000 둘 중에 하나만 쓸 순 없나?」→「그래」: 소리 판을 44100으로 고정(저장된 악기 소리와 같은 빠르기 → 풀지 않고 바로 넘김). 기기가 48000이면 브라우저가 내보낼 때 바꿔 줌. 고정을 못 하는 브라우저는 예전대로 */
+      let ctx = null; try { ctx = new AC({ sampleRate: 44100 }); } catch (e) { ctx = null; } if (!ctx) ctx = new AC();
       const c = ctx.createDynamicsCompressor();   // 크게 키워도 찢어지지 않게
       c.threshold.value = -2; c.knee.value = 2; c.ratio.value = 20; c.attack.value = 0.001; c.release.value = 0.05;
       c.connect(ctx.destination);

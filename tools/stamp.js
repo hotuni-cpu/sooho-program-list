@@ -35,3 +35,4 @@ for (const f of args) {
   console.log(f + ' -> ' + t);
 }
 write('index.html', idx);
+try { require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'helplog.js')], { stdio: 'inherit' }); } catch (e) { console.log('helplog 실패: ' + e.message); }

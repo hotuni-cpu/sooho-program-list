@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 00:05">
+  <meta name="sooho-upgrade" content="2026-12-15 00:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17131,7 +17131,18 @@ const GPV_BOOST = (() => {
   function lySigKey() { return 'gpv.lySig.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '')); }
   function lySigNow() { try { if (!AUX.sync || !S.score) return null; const T = auxScoreTimes(S.score); return recSig(AUX.sync, T); } catch (e) { return null; } }
   function lySigSave() { try { const g = lySigNow(); if (g) localStorage.setItem(lySigKey(), JSON.stringify(g)); } catch (e) { /* 무시 */ } }
+  /* ✅ 가사 싱크 완료 = 「이제 건드리지 마」 (12-15 00:07·00:09 수호: 「가사 싱크 완료 버튼 만들어 줘.」「오류 수정 완료는 오류에 관한 거고 가사 싱크 완료는 이제 건드리지 마란 이야기야」)
+     곡마다 이 기기에 기억(gpv.lyDone.<곡>), 클로드 창에서는 클로드에도(vox/done_<곡>). 완료인 동안 가사 자리를 바꾸는 일 — 받아 적기·맞추기·싱크 시간만 다시 맞추기·자동완성의 가사·저절로 다시 붙이기·저절로 고치기 — 을 하지 않는다.
+     「🛠 오류 수정 완료」(틀린 글자 고치기)는 그대로 된다. 단추를 다시 누르면 풀림 */
+  function lyDoneKey() { return 'gpv.lyDone.' + voxUserKey(); }
+  function lyDone() { try { return !!localStorage.getItem(lyDoneKey()); } catch (e) { return false; } }
+  function lyDoneSet(on) { try { if (on) localStorage.setItem(lyDoneKey(), String(Date.now())); else localStorage.removeItem(lyDoneKey()); } catch (e) { /* 무시 */ }
+    try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('vox/done_' + voxUserKey(), { on: on ? 1 : 0, at: Date.now(), title: recTitle() }); } catch (e) { /* 무시 */ } lyDoneLabel(); }
+  function lyDonePull() { try { if (!(window.AIHelp && AIHelp.docGet)) return; const k = lyDoneKey(); AIHelp.docGet('vox/done_' + voxUserKey()).then(d => { if (!d || k !== lyDoneKey()) return; const loc = +(localStorage.getItem(k) || 0); if (d.on && !loc) localStorage.setItem(k, String(d.at || Date.now())); else if (!d.on && loc && (+d.at || 0) > loc) localStorage.removeItem(k); lyDoneLabel(); }).catch(() => { /* 무시 */ }); } catch (e) { /* 무시 */ } }
+  function lyDoneLabel() { const b = document.querySelector('#lySyncDlg .lydone'); if (!b) return; const on = lyDone(); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
+  function lyDoneStop(quiet) { if (!lyDone()) return false; if (!quiet) toast('✅ 가사 싱크 완료 상태라 가사를 바꾸지 않았어요. 바꾸려면 가사 창의 「✅ 가사 싱크 완료」를 다시 눌러 푸세요.', 6000); return true; }
   function lyRedoIfStale(force) {
+    if (lyDoneStop(true)) return;
     if (lyRedoIfStale.on) return; lyRedoIfStale.on = 1;
     afterPlay(async () => {
       try {
@@ -17498,6 +17509,7 @@ const GPV_BOOST = (() => {
   /* 저절로 고치기 (12-13 20:54 수호: 「나는 모든 권한을 프로그램에 준다, 고쳐서 나쁜 것보다 안 고쳐서 나쁜 것을 더 중요하게 생각한다」)
      가사 칸에 시각이 어긋난 낱말(빨간 칸)이 있으면 묻지 않고 lyWordFix 로 고친 뒤, 고친 시각 그대로 악보에 다시 붙인다(글자 시각을 또 재지 않음). 같은 글은 한 번만 */
   async function lyAutoFix(p, say) {
+    if (lyDoneStop(true)) return 0;
     const ta = p && p.querySelector('#lySyncText'); if (!ta || LYAF.busy || STT.busy) return 0;
     const raw = ta.value, h = recHash(raw); if (LYAF.done === h) return 0; LYAF.done = h;
     const W = lyReadW(raw); if (!W) return 0;
@@ -17567,6 +17579,7 @@ const GPV_BOOST = (() => {
     const ws = t => String(t || '').replace(/\[[^\]]*\]|<[^>]*>/g, ' ').replace(/^\s*\d+\s*마디/gm, ' ').toLowerCase().split(/[^a-z0-9가-힣']+/).filter(w => w.length >= 4 || /[가-힣]/.test(w));   // the·you 같은 흔한 짧은 영어 낱말은 빼고 견줌
     const A = ws(text), B = new Set(ws(st)); if (!A.length) return false; let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / A.length > 0.3; }
   async function lySttRun(p) {
+    if (lyDoneStop()) return;
     S.apOk = 0; if (S.pendingSeek && S.pendingSeek.done) S.pendingSeek.play = false;
     const btn = p.querySelector('.stt'), msg = p.querySelector('#lySttMsg'), ta = p.querySelector('#lySyncText');
     const say = t => { msg.textContent = t; if (STT.busy) busy('🎤 ' + String(t).replace(/\s*[·—]\s*남은 시간[^)·]*/g, '')); };   // 남은 시간은 게이지가 따로 셈   // 악보 맨 위 게이지에도 (2026-12-09 수호: 「상단에 진행상황 보여줘」)
@@ -17674,13 +17687,14 @@ const GPV_BOOST = (() => {
       return m[1] + (keep[0].t ? '[' + keep[0].t + '] ' : '') + keep.map((o, i) => (i && o.t ? '<' + o.t + '>' : '') + o.w).join(' '); }).filter(l => l !== null);
     return { text: out.join('\n').replace(/\n{3,}/g, '\n\n').trim(), n }; }
   async function lySyncOpen(silent) {
+    setTimeout(() => { try { lyDoneLabel(); lyDonePull(); } catch (e) { /* 무시 */ } }, 50);
     let p = document.getElementById('lySyncDlg');
     if (!p) {
       p = document.createElement('div'); p.id = 'lySyncDlg'; p.hidden = true; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', '가사 자동 맞추기');
       const st = document.createElement('style');
       st.textContent = '#lySyncDlg{position:fixed;z-index:63;box-sizing:border-box;top:calc(var(--menuBottom,56px) + 4px);max-height:calc(100vh - var(--menuBottom,56px) - var(--stageGap,0px) - 8px);overflow-y:auto;left:50%;transform:translateX(-50%);width:min(860px,calc(100vw - 16px));background:#fff;border:2px solid #1f9d55;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.25);padding:10px 12px;font:600 14px system-ui,sans-serif;color:#111;display:flex;flex-direction:column;gap:8px}#lySyncDlg[hidden]{display:none}#lySyncDlg textarea{width:100%;box-sizing:border-box;height:min(55vh,460px);flex:0 1 auto;min-height:90px;font:500 14px system-ui,sans-serif;border:1px solid #c5d0de;border-radius:10px;padding:8px}#lySyncDlg .r{display:flex;gap:6px;justify-content:flex-end;align-items:center;flex-wrap:wrap}#lySyncDlg .t{color:#3a4a60;font-weight:500;font-size:13px}#lySyncDlg button{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;font:700 14px system-ui,sans-serif;padding:0 12px;cursor:pointer}#lySyncDlg .go{background:#1f9d55;color:#fff;border-color:#15803d}#lySyncDlg .x{background:#d32f2f;color:#fff;border-color:#b71c1c}#lySyncDlg select{height:40px;border-radius:10px;border:1px solid #c5d0de;background:#fff;font:700 14px system-ui,sans-serif;padding:0 6px}#lySyncDlg .stt.on{background:#fff4e5;border-color:#e0a040}';
       document.head.appendChild(st);
-      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크 시간만 다시 맞추기</button><button type="button" class="lycheck" title="Claude 가 틀린 가사(잘못 들은 낱말·맞춤법)가 없는지 살펴보고 고쳐요 — 낱말 수와 시각은 그대로">🔍 틀린 가사 검사</button><span style="margin-right:auto"></span><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
+      p.innerHTML = '<b>🎤 가사 자동 맞추기</b><div id="lyChips" hidden></div><textarea id="lySyncText" spellcheck="false" placeholder="비워 두면 악보에 있는 가사를 보컬 소리에 맞춰 다시 붙여요.&#10;또는 가사를 붙여 넣으세요 ([00:12.30] 처럼 시각이 있으면 더 정확)"></textarea><div class="r" id="lyStt"><button type="button" class="stt">🎧 보컬음원으로 받아적기</button><select id="lySttLang" aria-label="노래 말"><option value="ko">한국어</option><option value="en">English</option></select><span class="t" id="lySttMsg" style="flex:1;min-width:140px;text-align:left">가사가 없으면 노래를 듣고 받아 적어요</span></div><div class="r"><button type="button" class="raw" hidden style="margin-right:auto">글로 보기</button><button type="button" class="prevback" title="받아 적기 전에 글 칸에 있던 가사로 되돌려요(지금 글은 맞바꿔 보관)">↩ 전 가사</button><button type="button" class="resync" title="글 칸의 가사로(없으면 악보 가사로) 지금 싱크에 맞춰 음표에 다시 붙여요">🔁 싱크 시간만 다시 맞추기</button><button type="button" class="lydone" aria-pressed="false" title="가사 싱크가 다 맞으면 눌러 주세요. 이제부터 이 곡의 가사 자리를 프로그램이 바꾸지 않아요(받아 적기·맞추기·다시 맞추기·자동완성 모두). 다시 누르면 풀려요">✅ 가사 싱크 완료</button><button type="button" class="lycheck" title="Claude 가 틀린 가사(잘못 들은 낱말·맞춤법)가 없는지 살펴보고 고쳐요 — 낱말 수와 시각은 그대로">🔍 틀린 가사 검사</button><span style="margin-right:auto"></span><button type="button" class="fixdone" title="받아 적은 가사에서 틀린 곳을 고쳤어요 — 고치기 전·후를 기록에 남기고 악보에 맞춰 붙여요">🛠 오류 수정 완료</button><button type="button" class="go">맞추기</button><button type="button" class="x">✕ 닫기</button></div>';
       document.body.appendChild(p);
       p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('keydown', e => e.stopPropagation());
       p.querySelector('.x').addEventListener('click', () => { p.hidden = true; });
@@ -17722,6 +17736,7 @@ const GPV_BOOST = (() => {
         /* 공유 악보에도 (내가 올린 곡이면) — 지금 악보 그대로 (2026-12-12 17:11 「서버에도 바꿔 줘」) */
         setTimeout(() => { try { shAutoSoon(); } catch (e) { /* 무시 */ } }, 800);
       });
+      p.querySelector('.lydone').addEventListener('click', () => { lyDoneSet(!lyDone()); });
       p.querySelector('.resync').addEventListener('click', () => { lyResync().catch(er => console.warn(er)); });   /* 창을 닫지 않고 바로 게이지 (12-13 19:03 수호: 「싱크만 다시 맞추기를 누르면 바로 게이지가 뜨지 않고 메뉴창이 꺼져 버려」) */
       /* 🔍 틀린 가사 검사 (2026-12-12 23:04 수호: 「여기에 틀린 가사 없는지 검사하는 버튼 만들어 주고 클로드에게 검토하게 해」) — 글 칸의 가사를 Claude 가 보고 잘못 들은 낱말만 고침(줄·낱말 수·시각 그대로) */
       p.__lyCheck = async () => { const b = p.querySelector('.lycheck'), ta = p.querySelector('#lySyncText'); if (b.disabled) return;
@@ -17749,7 +17764,7 @@ const GPV_BOOST = (() => {
       try { const lg = localStorage.getItem('gpv.sttLang'); if (lg) p.querySelector('#lySttLang').value = lg; } catch (e) { /* 무시 */ }
       p.querySelector('#lySttLang').addEventListener('change', () => { p.dataset.langPicked = '1'; });
       p.querySelector('#lySttLang').addEventListener('change', e => { try { localStorage.setItem('gpv.sttLang', e.target.value); } catch (x) { /* 무시 */ } });
-      p.querySelector('.go').addEventListener('click', () => { const t = p.querySelector('#lySyncText').value; p.hidden = true; if (AUX.pad) AUX.pad.hidden = true; toast('보컬 소리를 살펴보는 중…', 1500); lySyncApply(t).catch(e => { console.warn(e); toast('가사를 맞추지 못했어요: ' + ((e && e.message) || e)); }); });
+      p.querySelector('.go').addEventListener('click', () => { if (lyDoneStop()) return; const t = p.querySelector('#lySyncText').value; p.hidden = true; if (AUX.pad) AUX.pad.hidden = true; toast('보컬 소리를 살펴보는 중…', 1500); lySyncApply(t).catch(e => { console.warn(e); toast('가사를 맞추지 못했어요: ' + ((e && e.message) || e)); }); });
     }
     // 음원 분리기 보관함에 이 곡 가사(싱크)가 있으면 불러온다
     const ta = p.querySelector('#lySyncText');
@@ -17928,6 +17943,7 @@ const GPV_BOOST = (() => {
     return lines.map((l, k) => l.trim() ? out[k].join(' ') : '').filter((l, k) => l || !lines[k].trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
   async function lyResync() {
+    if (lyDoneStop()) return;
     S.apOk = 0; if (S.pendingSeek && S.pendingSeek.done) S.pendingSeek.play = false;
     let text = ''; try { const ta = document.getElementById('lySyncText'); text = ta && ta.value.trim() ? ta.value : (localStorage.getItem(lyDraftKey()) || ''); } catch (e) { text = ''; }
     if (!String(text).trim() && AUX.bytes) { try { text = lyScoreText() || ''; } catch (e) { text = ''; } }   // 글이 없으면 악보 가사 글자로 — 그래도 시각은 새로 재서 붙인다(차례로 흩뿌리지 않음)
@@ -18064,6 +18080,7 @@ const GPV_BOOST = (() => {
         await lySyncOpen(true); const p = document.getElementById('lySyncDlg'), ta = p && p.querySelector('#lySyncText');
         /* 자동완성의 가사는 늘 처음부터 음원으로 (12-13 23:18 수호: 「자동완성이나 받아적기를 하면 악보만 참고하고 가사는 참고하지 말고 음원으로 시작해, 처음부터」)
            악보 가사·글 칸에 있던 글은 쓰지 않는다. 받아 적은 뒤 🔍 틀린 가사 검사 단추를 누른다(12-14 02:46, 인터넷 가사와 견줌). 음원이 없으면 가사는 건너뜀 */
+        if (lyDone()) done.push('가사: ✅ 가사 싱크 완료라 그대로 둠'); else
         if (p && ta) { if (AUX.name) { await lySttRun(p); done.push('받아적기(처음부터, 음원만)');
             /* 받아적기 뒤 🔍 틀린 가사 검사 단추를 누름 (12-14 02:46 수호: 「단추를 누르는 절차를 넣도록 해」) */
             if (p.__lyCheck && ta.value.trim()) { try { await p.__lyCheck(); done.push('틀린 가사 검사'); } catch (e) { console.warn('자동완성: 틀린 가사 검사', e); } } }
@@ -18081,6 +18098,7 @@ const GPV_BOOST = (() => {
   }
   try { const ab = document.getElementById('btnAuto'); if (ab) ab.addEventListener('click', () => { autoRun(); }); } catch (e) { /* 무시 */ }
   async function lyAutoSync() {
+    if (lyDoneStop(true)) return;
     if (LYA.busy || STT.busy || S.playing || !S.score || !S.score.backingTrack || !AUX.bytes || S.mode === 'doc') return;
     let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (!vo) return;
     const key = 'gpv.voxAuto.' + recHash(songKey(S.fileName) + '|' + (AUX.name || ''));

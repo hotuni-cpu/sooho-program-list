@@ -542,7 +542,11 @@ public class MainActivity extends Activity {
         Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
         it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { startActivity(it); } catch (ActivityNotFoundException e) { Toast.makeText(this, "브라우저를 찾지 못했어요", Toast.LENGTH_LONG).show(); }
+        /* 노란 앱은 크롬으로 연다 (2026-12-15 04:50 수호: 「사람들에게 어려운 걸 시킬 순 없어」): 삼성 인터넷은 앱 마이크 문(127.0.0.1) 연결을 곧바로 막고(기록 appmic error),
+           같은 갤럭시의 크롬은 허락 창 한 번 뒤 연결됐다. 기본 브라우저를 바꾸라고 시키지 않게 앱이 크롬을 직접 연다. 크롬이 없으면 예전처럼 기본 브라우저 */
+        boolean opened = false;
+        if (!BuildConfig.CLAUDE) { try { Intent ch = new Intent(it); ch.setPackage("com.android.chrome"); startActivity(ch); opened = true; } catch (Exception e) { opened = false; } }
+        if (!opened) { try { startActivity(it); } catch (ActivityNotFoundException e) { Toast.makeText(this, "브라우저를 찾지 못했어요", Toast.LENGTH_LONG).show(); } }
         finish();
     }
     static final int REQ_WEBMIC = 14;

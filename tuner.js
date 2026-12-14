@@ -153,8 +153,8 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   });
 };
 (function () {
-  var CSS = "#tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */\n#tunerOv[hidden]{display:none}\n#tunerCard{width:100%;height:100%;background:#0f1318;display:flex;flex-direction:column;color:#f2f5f8;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}\n#tunerCard .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px;font-weight:700;font-size:17px}\n#tunerCard .hd button{height:38px;min-width:64px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:700 15px system-ui,sans-serif;cursor:pointer}\n#tunerCard .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 18px 2px}\n#tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}\n#tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}\n#tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}\n#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}\n#tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}";
-  var HTML = "<div id=\"tunerOv\" hidden role=\"dialog\" aria-label=\"튜너\">\n  <div id=\"tunerCard\">\n    <div class=\"hd\"><span>튜너</span><button type=\"button\" id=\"tunerClose\">닫기</button></div>\n    <div class=\"top\"><div class=\"side\"><b id=\"tunerHz\">–</b><span>헤르츠</span></div><div id=\"tunerNote\">–</div><div class=\"side\"><b id=\"tunerCt\">–</b><span>센트</span></div></div>\n    <div class=\"lab\"><span>낮음</span><span>정확</span><span>높음</span></div>\n    <canvas id=\"tunerCv\"></canvas>\n    <div id=\"tunerMsg\" aria-live=\"polite\"></div>\n  </div>\n</div>";
+  var CSS = "#tunerOv{position:fixed;inset:0;z-index:90;background:#0f1318;display:flex;align-items:stretch;justify-content:center;box-sizing:border-box}   /* 전체 화면 (2026-12-07 수호: 「전체화면으로 해줘」) */\n#tunerOv[hidden]{display:none}\n#tunerCard{width:100%;height:100%;background:#0f1318;display:flex;flex-direction:column;color:#f2f5f8;font-family:system-ui,sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}\n#tunerCard .hd{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 4px;font-weight:700;font-size:17px}\n#tunerCard .hd button{height:38px;min-width:64px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:700 15px system-ui,sans-serif;cursor:pointer}\n#tunerMic{flex:1 1 auto;min-width:0;max-width:62%;margin:0 10px;height:38px;border-radius:11px;border:1px solid #3a4452;background:#1b222b;color:#f2f5f8;font:600 14px system-ui,sans-serif;padding:0 8px}   /* 입력(마이크) 고르기 (2026-12-15 07:28 수호: 「튜너를 켜면 튜너안에 입력/마이크 선택창을 만든다」) */\n#tunerCard .top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 18px 2px}\n#tunerCard .side{text-align:center}#tunerCard .side b{display:block;font-size:clamp(26px,4.6vmin,48px);font-weight:800;font-variant-numeric:tabular-nums}#tunerCard .side span{font-size:12px;color:#aeb8c4}\n#tunerNote{font-size:clamp(92px,16vmin,170px);font-weight:500;line-height:1;min-width:140px;text-align:center}#tunerNote sub{font-size:34px;vertical-align:baseline;margin-left:2px;color:#d5dbe2}\n#tunerCard .lab{display:flex;justify-content:space-between;padding:8px 22px 4px;font-size:12.5px;color:#aeb8c4;font-weight:600}\n#tunerCv{flex:1 1 0;height:0;min-height:120px;margin:0 14px;border-radius:12px;background:#3a4630;display:block;width:calc(100% - 28px)}\n#tunerMsg{flex:none;padding:10px 16px 18px;text-align:center;font-size:15px;line-height:1.45;color:#c9d1da;min-height:22px}";
+  var HTML = "<div id=\"tunerOv\" hidden role=\"dialog\" aria-label=\"튜너\">\n  <div id=\"tunerCard\">\n    <div class=\"hd\"><span>튜너</span><select id=\"tunerMic\" aria-label=\"입력(마이크) 고르기\"><option value=\"\">입력: 자동</option></select><button type=\"button\" id=\"tunerClose\">닫기</button></div>\n    <div class=\"top\"><div class=\"side\"><b id=\"tunerHz\">–</b><span>헤르츠</span></div><div id=\"tunerNote\">–</div><div class=\"side\"><b id=\"tunerCt\">–</b><span>센트</span></div></div>\n    <div class=\"lab\"><span>낮음</span><span>정확</span><span>높음</span></div>\n    <canvas id=\"tunerCv\"></canvas>\n    <div id=\"tunerMsg\" aria-live=\"polite\"></div>\n  </div>\n</div>";
   /* 화면(모양·틀)도 여기서 만든다 — 1번 뷰어(viewer.html)와 8번 튜너(tuner.html)가 이 파일 하나를 같이 쓴다 */
   var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   var holder = document.createElement('div'); holder.innerHTML = HTML; document.body.appendChild(holder.firstElementChild);
@@ -227,9 +227,27 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     if (f) { T.recent.push(f); if (T.recent.length > 5) T.recent.shift(); var a = T.recent.slice().sort(function (p, q) { return p - q; }); f = a[Math.floor(a.length / 2)]; } else T.recent = [];
     show(f);
   }
-  function stop() {
+  /* 입력(마이크) 고르기 (2026-12-15 07:28 수호) — 이 기기의 소리 입력을 늘어놓고, 고르면 그 입력으로 다시 듣는다. 고른 것은 녹음 목록의 「마이크」와 같은 자리(gpv.recMic)에 기억 — 녹음·튜너가 같은 입력을 쓴다.
+     「입력: 자동」 = 고르지 않음(전과 같음: 안드로이드는 블루투스 이어폰 마이크 대신 핸드폰 마이크). 입력 이름은 마이크를 허락한 뒤에야 보여서, 마이크가 켜진 뒤와 장치가 바뀔 때 다시 채운다 */
+  var selMic = document.getElementById('tunerMic');
+  function micList() {
+    try { if (!selMic || !navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      navigator.mediaDevices.enumerateDevices().then(function (ds) {
+        var want = ''; try { want = localStorage.getItem('gpv.recMic') || ''; } catch (e) {}
+        var a = ds.filter(function (d) { return d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications' && d.label; });
+        selMic.textContent = ''; var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '입력: 자동'; selMic.appendChild(o0);
+        a.forEach(function (d) { var o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label; selMic.appendChild(o); });
+        selMic.value = want && a.some(function (d) { return d.deviceId === want; }) ? want : '';
+      }).catch(function () {}); } catch (e) {}
+  }
+  function micOff() {
     T.on = false; cancelAnimationFrame(T.raf); try { if (T.stream) T.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} try { if (T.ctx) T.ctx.close(); } catch (e) {}
     T.stream = null; T.ctx = null; T.an = null;
+  }
+  if (selMic) { selMic.addEventListener('change', function () { try { if (selMic.value) localStorage.setItem('gpv.recMic', selMic.value); else localStorage.removeItem('gpv.recMic'); } catch (e) {} if (ov.hidden) return; micOff(); start(); });
+    try { navigator.mediaDevices.addEventListener('devicechange', function () { if (!ov.hidden) micList(); }); } catch (e) {} }
+  function stop() {
+    micOff();
     /* 클로드 버전에서 띄운 튜너(#fromclaude)는 닫으면 이 창을 닫아 Claude 로 돌아간다 (2026-12-15 05:47 수호: 「닫기를 한 번 눌렀다고」「한 번 눌렀는데 목록으로 간다고」 — 전에는 깃허브 버전 목록으로 갔다).
        브라우저가 창을 못 닫게 하면 뒤로, 그것도 안 되면 예전처럼 목록 */
     if (ONLY && FROM_CLAUDE) { try { window.close(); } catch (e) { /* 무시 */ } setTimeout(function () { try { if (history.length > 1) history.back(); else location.href = './'; } catch (e) { location.href = './'; } }, 400); return; }
@@ -237,7 +255,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
     ov.hidden = true; btn.setAttribute('aria-pressed', 'false');
   }
   function start() {
-    ov.hidden = false; btn.setAttribute('aria-pressed', 'true'); T.hist = []; T.recent = []; T.held = null; T.lastF = 0; T.quiet = 99; show(0);
+    ov.hidden = false; btn.setAttribute('aria-pressed', 'true'); T.hist = []; T.recent = []; T.held = null; T.lastF = 0; T.quiet = 99; show(0); micList();
     if (window.__tunerFake) { msg.textContent = ''; T.on = true; return; }   // 시험: 마이크 없이 화면만
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) { msg.textContent = '이 화면에서는 마이크를 쓸 수 없어요.'; return; }
     /* 마이크가 막힌 화면이면(권한 정책·차단) 바로 알려 준다 (2026-12-07 수호: 「마이크 사용 허가를 안 묻는데?」). 주의: Claude 안에서 늘 막히는 것은 아니다 — 수호: 「클로드 버전도 시작 카운트는 됐잖아」. 이미 허용해 둔 화면은 다시 묻지 않고 바로 켜진다 */
@@ -257,7 +275,7 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
       var AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(), src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(); an.fftSize = 16384; an.smoothingTimeConstant = 0;
       var hp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 24; hp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 1600; lp.Q.value = 0.7; src.connect(hp); hp.connect(lp); lp.connect(an);   // 악기 소리 높이(27~1400Hz) 밖의 웅웅·쉬익 잡음을 깎는다
       T.stream = stream; T.ctx = ctx; T.an = an; T.buf = new Float32Array(an.fftSize); T.on = true; T.last = 0; T.floor = 0; TL('ok ' + (Date.now() - t0) + 'ms ' + ((stream.getAudioTracks()[0] || {}).label || '') + ' ctx ' + ctx.state); msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.';
-      try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick);
+      try { if (ctx.state === 'suspended') { ctx.resume(); setTimeout(function () { if (T.ctx === ctx && ctx.state === 'suspended') msg.textContent = '화면을 한 번 눌러 주세요. 그러면 튜너가 소리를 듣기 시작해요.'; }, 700); } } catch (e) {} T.raf = requestAnimationFrame(tick); micList();
     }).catch(function (er) { TL('err ' + (Date.now() - t0) + 'ms ' + ((er && (er.name + ' ' + er.message)) || er)); var showErr = function () { msg.textContent = Date.now() - t0 < 400 && (!er || er.name === 'NotAllowedError' || er.name === 'SecurityError') ? NOMIC + ' 브라우저나 앱의 마이크 권한이 「차단」으로 되어 있는지 봐 주세요.' : '마이크를 켜지 못했어요. 마이크 사용을 허용해 주세요.'; };
       /* 데스크톱 앱 창(윈도 마이크를 쓸 수 있음)이면 그대로 알리고, 아니면(핸드폰·브라우저의 Claude 화면) 깃허브 버전 튜너를 연다 */
       var W = window.SoohoWinMic; if (W && W.available) { W.available().then(function (ok) { if (ok || !openGh()) showErr(); }, function () { if (!openGh()) showErr(); }); return; }

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-15 06:11">
+<meta name="sooho-upgrade" content="2026-12-15 06:23">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -352,12 +352,39 @@ function seekTo(t){
   });
 }
 var grabC = {};
+var GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' };
+function grabDrawn(x, w, h){
+  /* 영상 장면은 불투명하다 — 그려졌으면 알파 값이 255, 안 그려졌으면(지운 그대로) 0 */
+  var pts = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.2], [0.5, 0.8]];
+  for(var i = 0; i < pts.length; i++){ var px = Math.min(w - 1, Math.floor(pts[i][0] * w)), py = Math.min(h - 1, Math.floor(pts[i][1] * h)); if(x.getImageData(px, py, 1, 1).data[3] > 0) return true; }
+  return false;
+}
 function makeSource(){
   return { width: S.vw, height: S.vh, duration: vid.duration, grab: async function(t, R, ow, oh){
     await seekTo(t);
     R = R || { x: 0, y: 0, w: S.vw, h: S.vh };
     var key = ow + 'x' + oh, c = grabC[key] || (grabC[key] = mk(ow, oh)), x = c.getContext('2d', { willReadFrequently: true });
-    x.drawImage(vid, R.x, R.y, R.w, R.h, 0, 0, ow, oh);
+    /* 2026-12-15 수호: 소연 영상 525장이 모두 하얀 그림으로 찍힘(같은 영상을 엔진에 직접 넣으면 28줄이 나옴).
+       그림을 지운 뒤 그려서, 영상 장면이 실제로 그려졌는지(불투명한 점이 있는지) 확인한다.
+       안 그려졌으면: 화면이 가려져 있으면 보일 때까지 기다리고, 조금 기다렸다 다시 그리고, 그래도 안 되면 다른 방법(createImageBitmap)으로 그린다.
+       몇 번째 방법으로 그렸는지·끝내 못 그린 장 수는 진단 기록(GRAB)에 남는다. */
+    var got = false, tries = 0;
+    while(true){
+      x.clearRect(0, 0, ow, oh);
+      try{
+        if(tries < 3) x.drawImage(vid, R.x, R.y, R.w, R.h, 0, 0, ow, oh);
+        else { var bm = await createImageBitmap(vid, R.x, R.y, R.w, R.h); x.drawImage(bm, 0, 0, ow, oh); try{ bm.close(); }catch(e){} }
+      }catch(e){ GRAB.err = String(e && e.message || e).slice(0, 120); }
+      got = grabDrawn(x, ow, oh);
+      if(got){ if(tries) GRAB.fixed++; if(tries >= 3) GRAB.bitmap++; break; }
+      if(tries >= 3) break;
+      tries++;
+      if(document.hidden){ GRAB.hidden++; await new Promise(function(r){ var f = function(){ if(!document.hidden){ document.removeEventListener('visibilitychange', f); r(); } }; document.addEventListener('visibilitychange', f); }); }
+      await new Promise(function(r){ setTimeout(r, 150 * tries); });
+      if(tries === 2){ var tt = vid.currentTime; await seekTo(Math.max(0, tt - 0.05)); await seekTo(tt); }
+    }
+    if(!got) GRAB.none++;
+    GRAB.n++;
     var im = x.getImageData(0, 0, ow, oh);
     try{ diagAdd(t, arguments[1], c, ow, oh); }catch(e){}
     return { w: ow, h: oh, data: im.data };
@@ -444,10 +471,10 @@ function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000
 $('go').addEventListener('click', async function(){
   if(!S.vw || S.busy) return;
   S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
-  T0 = Date.now(); if($('diagOn').checked) diagStart(); else DIAG = null;
+  T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; if($('diagOn').checked) diagStart(); else DIAG = null;
   try{
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
-    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 } };
+    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState } };
     S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null; S.lines = null;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow, t: f.t }; });   /* t: 이 줄이 영상에 처음 나타난 시각(초) — 1번 뷰어의 싱크 맞추기에 씀 (2026-12-07 수호: 싱크 아이디어 8번) */
     S.vdur = vid.duration || 0;
@@ -456,7 +483,8 @@ $('go').addEventListener('click', async function(){
     var sec = Math.round((Date.now() - T0) / 1000);
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번의 「캡처 설정 → 악보 자리」에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ S.lastRegion = r.region; }
-    if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
+    if(!S.systems.length && GRAB.n && GRAB.none * 2 > GRAB.n){ setSt('영상 장면을 받지 못했어요 (' + GRAB.n + '장 중 ' + GRAB.none + '장이 빈 그림).', 0); }
+    else if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
     else { renderSysList(); clearAfterCapture(); var asCap = asCaptured(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. ' + (asCap ? '흐르는 악보가 아니라서 캡처한 줄을 그대로 씁니다 — 바로 5번의 [악보 완성하기]를 누르세요.' : '이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.'), 100, true); saveLast(); }
   }catch(err){
     setSt('오류: ' + (err && err.message || err), 0); console.error(err);

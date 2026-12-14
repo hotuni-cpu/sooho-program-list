@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 00:53">
+  <meta name="sooho-upgrade" content="2026-12-15 01:04">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12170,7 +12170,11 @@ const GPV_BOOST = (() => {
     AIHelp.docGet('vox/user_' + k).then(d => { if (d && Array.isArray(d.lines) && !d.lines.length) { let my = 0; try { my = +localStorage.getItem('gpv.voxUserAt.' + k) || 0; } catch (e) { my = 0; } if ((+d.at || 0) > my) { try { localStorage.removeItem('gpv.voxUser.' + k); localStorage.setItem('gpv.voxUserAt.' + k, String(d.at)); } catch (e) { /* 무시 */ } VOX.t = 0; VOX.dirty = 1; } return null; }   // 다른 기기에서 지운 것도 따라 지움
       return d && Array.isArray(d.lines) && d.lines.length ? d : (tk ? AIHelp.docGet('vox/usert_' + tk) : null); }).then(d => { if (!d || !Array.isArray(d.lines) || !d.lines.length || voxUserKey() !== k) return; let my = 0; try { my = +localStorage.getItem('gpv.voxUserAt.' + k) || 0; } catch (e) { my = 0; }
       const cur = localStorage.getItem('gpv.voxUser.' + k); if ((+d.at || 0) > my || !cur) { if (cur === JSON.stringify(d.lines)) return; try { localStorage.setItem('gpv.voxUser.' + k, JSON.stringify(d.lines)); localStorage.setItem('gpv.voxUserAt.' + k, String(+d.at || Date.now())); } catch (e) { /* 무시 */ } VOX.t = 0; VOX.dirty = 1; VOX.last = ''; } }).catch(() => {}); }
-  function voxUserGet() { try { voxUserPull(); } catch (e) { /* 무시 */ } try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); return Array.isArray(L) && L.length ? L : null; } catch (e) { return null; } }
+  function voxUserGet() { try { voxUserPull(); } catch (e) { /* 무시 */ } try { const L = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); if (Array.isArray(L) && L.length) return L; } catch (e) { /* 무시 */ }
+    /* 완성 자막이 없으면 가사 칸의 줄을 그대로 자막 줄로 (12-15 01:01·01:03 수호: 「고와 다음 단어는 다른 줄인데 왜 같은 줄에 있어」「이건 다 노란색으로 한 번에 나와야지」 —
+       기록 vox/user_… 로 확인: 00:40 받아 적기가 완성 자막을 비운 뒤 다시 저장된 적이 없어, 자막이 가사 칸의 줄이 아니라 악보 토막을 저절로 나눈 줄로 나왔다). 가사 칸 글은 이 기기의 gpv.lyDraft.<곡> */
+    try { const d = localStorage.getItem(lyDraftKey()) || ''; if (d.trim()) { const L2 = voxUserLines(d); if (L2.length) return L2; } } catch (e) { /* 무시 */ }
+    return null; }
   /* 자막 줄 글 → 악보 낱말(W) 맞대기 (2026-12-12 17:31 수호: 「오류 수정 버튼을 눌렀는데 바로 적용이 되지 않는 문제」 — 글자 수로만 세다가
      악보 가사와 고친 글이 한 글자라도 다르면(여 하나 더 넣음 등) 그 뒤가 줄줄이 밀려 「하여행 / 네갈까요 버킷」처럼 엉켰다)
      → 고친 글과 악보 글자를 LCS(가장 긴 같은 차례)로 맞대어, 낱말마다 고친 글의 어느 부분인지 찾는다. 보이는 글은 보컬이 고친 글 그대로(띄어쓰기·바뀐 글자 포함), 시각만 악보 음표 */
@@ -12180,6 +12184,27 @@ const GPV_BOOST = (() => {
       ws.forEach((w, i) => { const y = Object.assign({}, x, { w, tick: Math.round(t0 + (t1 - t0) * i / n), end: Math.round(t0 + (t1 - t0) * (i + 1) / n), d: null, sp: undefined });
         if (i > 0) { delete y.start; } if (i < n - 1) { delete y.pe; delete y.pc; delete y.sg; } out.push(y); }); });
     return out;
+  }
+  /* 완성 자막의 줄 경계에 걸친 악보 낱말은 경계에서 나눈다 (12-15 01:01 수호 화면: 「우리는 뜨겁게 웃고 있」/「고 흔들리는 마음 안에서」 — 「있고가 왜 다른 줄이야, 고와 다음 단어는 다른 줄인데 왜 같은 줄에 있어,
+     다음 줄로 가는 건 그 단어가 모두 가야지」). 악보에 「있」「고흔들리」처럼 붙은 토막이 있으면 토막 하나가 통째로 한 줄에만 들어가, 줄 끝 글자가 다음 줄로 넘어가거나 다음 줄 첫 글자가 윗줄에 남았다.
+     → 완성 자막 글자와 악보 글자를 차례대로 맞대어(가장 긴 같은 차례) 토막의 글자가 두 줄에 걸치면 그 자리에서 토막을 나눈다(시각은 글자 수대로) */
+  function voxSplitAtLines(W, L) {
+    try { const key = L.join('\n') + '|' + W.map(x => x.w).join(' '); if (VOX.slKey === key && VOX.slRes) { const R = VOX.slRes; if (!R.length) return W; }
+      const U = []; L.forEach((line, li) => { Array.from(line).forEach(ch => { if (!/\s/.test(ch) && ch !== '-') U.push({ ch, li }); }); });
+      const T = [], B = W.map(x => Array.from(voxBare(x.w))); B.forEach((bs, k) => bs.forEach((ch, c) => T.push({ ch, k, c })));
+      const n = U.length, m = T.length; if (!n || !m || (n + 1) * (m + 1) > 4e6) return W;
+      const dp = new Uint16Array((n + 1) * (m + 1)), at = (i, j) => i * (m + 1) + j;
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[at(i, j)] = U[i].ch === T[j].ch ? dp[at(i + 1, j + 1)] + 1 : Math.max(dp[at(i + 1, j)], dp[at(i, j + 1)]);
+      const li = new Int32Array(m).fill(-1); for (let i = 0, j = 0; i < n && j < m;) { if (U[i].ch === T[j].ch) { li[j] = U[i].li; i++; j++; } else if (dp[at(i + 1, j)] >= dp[at(i, j + 1)]) i++; else j++; }
+      const out = []; let j0 = 0, cut = 0;
+      W.forEach((x, k) => { const bs = B[k], len = bs.length, ls = []; let last = -1; for (let c = 0; c < len; c++) { const v = li[j0 + c]; if (v >= 0) last = v; ls.push(last); } for (let c = len - 1, nx = -1; c >= 0; c--) { if (ls[c] >= 0) nx = ls[c]; else ls[c] = nx; } j0 += len;
+        const cuts = []; for (let c = 1; c < len; c++) if (ls[c] >= 0 && ls[c - 1] >= 0 && ls[c] !== ls[c - 1]) cuts.push(c);
+        if (!cuts.length) { out.push(x); return; } cut++;
+        const t0 = x.tick, t1 = Math.max(x.tick + len, x.end || x.tick), ed = [0].concat(cuts, [len]);
+        for (let q = 0; q + 1 < ed.length; q++) { const y = Object.assign({}, x, { w: bs.slice(ed[q], ed[q + 1]).join(''), tick: Math.round(t0 + (t1 - t0) * ed[q] / len), end: Math.round(t0 + (t1 - t0) * ed[q + 1] / len), d: null, sp: undefined });
+          if (q > 0) { delete y.start; } if (q < ed.length - 2) { delete y.pe; delete y.pc; delete y.sg; } out.push(y); } });
+      VOX.slKey = key; VOX.slRes = cut ? [1] : []; return cut ? out : W;
+    } catch (e) { console.warn('자막 줄 경계에서 낱말 나누기', e); return W; }
   }
   function voxUserParts(W, L) {
     const key = L.join('\n') + '|' + W.map(x => x.w).join(' ');
@@ -12245,7 +12270,7 @@ const GPV_BOOST = (() => {
        글자 수(VOX_SPLIT 44자)를 넘어 세 문장으로 나뉘어 보였다). 화면 폭에 안 들어가면 같은 문장 안에서 낱말 단위로 아랫줄(같은 노란색)로만 넘어감 */
     /* 한 박에 여러 낱말이 붙은 칸(「your   lift」)은 낱말마다 나눠서 맞댄다 (12-13 21:49 수호: 「lift 위치가 아랫줄인데」 — 37마디 넷째 박의 「your」와 「lift」가 한 칸이라
        완성 자막의 줄 경계(…lift your | lift your open hand)를 넘지 못하고 둘 다 윗줄로 갔다. 기록 sttPut: 「37마디 36/48: your   lift」). 박 안에서 시각을 고르게 나눔 */
-    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(voxSplitItems(W), UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
+    const UL = voxUserGet(); if (UL) { try { parts = voxUserParts(voxSplitAtLines(voxSplitItems(W), UL), UL); } catch (e) { parts = null; } }   // 보컬이 완성한 자막이 가장 먼저
     /* 받아 적은·고친 줄도 길면(VOX_SPLIT 넘게) 쉼표·쉬는 틈·가운데 쪽에서 저절로 둘로 (12-12 23:52 수호: 「이렇게 길면 ,단위나 음절단위로 적절히 끊어줘야해 그게 자동화야」) — 전에는 그 줄 그대로라 가로 화면에서 3~4줄로 접혔다 */
     /* Claude 줄 나누기를 가사 글자로도 찾기 (21:17 수호: 「가사 싱크만 다시 맞췄는데 줄까지 다 흐트러졌어」) — 지문(sig)은 음표에 붙은 자리로 만들어서 싱크를 다시 맞추면 바뀐다.
        글자가 같으면 예전 답(줄 글)을 보컬 완성본처럼 글자로 맞대어 쓴다 */
@@ -17654,6 +17679,7 @@ const GPV_BOOST = (() => {
           if (row) out.push(row); out.push(''); });
         ta.value = out.length ? out.join('\n').trim() : r.lrc; }
       try { await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', say, { noRef: true }); } catch (e) { console.warn('받아 적기 Claude 검토', e); }   // 받아적기는 음원만 — 악보 가사·그전 가사는 참고하지 않음 (12-13 23:18 수호)   // 잘못 들은 글자 고치기 (TODO 노래방 자막 5번)
+      try { if (ta.value.trim()) voxUserSave(ta.value); } catch (e) { console.warn('보컬 자막 저장', e); }   // 받아 적은 가사 칸의 줄 = 자막 줄 (다른 기기도 받게 기록에) (12-15 01:03)
       lySyncDocPut(ta.value, 'stt');   // 받아 적은 결과를 곡마다 기록에 → 어느 기기든 가사 칸 보기에 (TODO 1번)
       try { localStorage.setItem(lyDraftKey() + '.stt', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ }   // 받아 적은 그대로 — 「오류 수정 완료」가 고친 것과 견줌
       lyDraftSave();
@@ -18187,7 +18213,7 @@ const GPV_BOOST = (() => {
   function lyHistGet() { try { return JSON.parse(localStorage.getItem(lyDraftKey() + '.hist') || '[]') || []; } catch (e) { return []; } }
   function lyHistPush(text, why) { try { if (!String(text || '').trim()) return; const h = lyHistGet().filter(x => x.text !== text); h.unshift({ t: Date.now(), why: why || '', text: String(text).slice(0, 60000) }); localStorage.setItem(lyDraftKey() + '.hist', JSON.stringify(h.slice(0, 12))); } catch (e) { /* 무시 */ } }
   function lyDraftKey() { return 'gpv.lyDraft.' + recHash(songKey(S.fileName)); }
-  function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v.slice(0, 60000)); else localStorage.removeItem(lyDraftKey()); } catch (e) { /* 무시 */ } }
+  function lyDraftSave() { try { const ta = document.getElementById('lySyncText'); if (!ta) return; const v = ta.value; if (v.trim()) localStorage.setItem(lyDraftKey(), v.slice(0, 60000)); else localStorage.removeItem(lyDraftKey()); try { VOX.upKey = ''; VOX.upRes = null; VOX.t = 0; VOX.dirty = 1; } catch (e2) { /* 무시 */ } } catch (e) { /* 무시 */ } }
   /* 🔍 가사 찾기 (12-13 21:49 수호: 「여기에 돋보기 검색 버튼 만들어」) — 단추 바로 위에 떠 있는 작은 찾기 칸(다른 단추 자리를 밀지 않음).
      치는 대로 그 글이 든 낱말 칸에 주황 테두리, 첫 칸으로 굴림. Enter = 다음 칸, Shift+Enter = 앞 칸, Esc·✕ = 닫기(테두리 지움) */
   function lyFindOpen(p, box, btn) {

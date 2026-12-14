@@ -97,5 +97,142 @@
     for (let q = 1; q <= n; q++) if (!(pts[q] > pts[q - 1] + 0.02)) pts[q] = pts[q - 1] + 0.05;
     return { pts: pts.map(v => Math.round(v * 1000) / 1000), simNew: Math.round(simNew * 1000) / 1000, simCur: Math.round(simCur * 1000) / 1000, segs, per, NA, map: Array.from(map), AB, sims: Array.from(map).map((jj, q) => { const v = jj >= 0 ? sim(q, jj) : null; return v == null ? 0 : v; }) };
   }
-  root.SyncEngines = { barMatch, audioFeat, H };
+  /* ---------- 싱크 10개 (2026-12-14 21:15 수호: 「그걸 실제화해서 10가지 씽크를 프로그램에 올려줘」, 계획 = docs/sync-plan.md) ----------
+     알고리즘 10가지를 모두 「악보 마디 q ↔ 음원 마디 j(첫 박자 AI 의 마디)」 짝으로 답하게 하고, 싱크마다 순서만 다르게 엮는다.
+     맨 앞 알고리즘 = 뼈대. 뒤 알고리즘은 믿음 점수(1번의 닮음, 모두 같은 자)가 낮은 구간(0.5 미만·짝 없음이 3마디 넘게)만 다시 계산해 0.04 넘게 좋아질 때만 바꾼다.
+     알고리즘: 1 마디 무늬(16칸×12음) · 2 음 높이 전체 맞춤(지금 싱크의 마디 시각을 받아 씀) · 3 박자 격자(전체 소리의 음 시작, 구간마다 밀림 하나) · 4 간이 받아쓰기(칸마다 가장 센 두 음 ↔ 악보 음, 받아쓰기 모델은 아님)
+       · 5 화음(마디의 12음 세기, 넓은 띠) · 6 가사 닻(받아 적은 낱말 시각, 없으면 건너뜀) · 7 리듬 무늬(악보 음역 띠의 음 시작 16칸, 음 높이 안 씀) · 8 구조(8마디 덩어리를 화음+무늬로)
+       · 9 줄 단위(악보 한 줄씩 자리 찾아 잇기) · 10 악보 소리(악보를 소리로 만들어 같은 분석으로 견줌) */
+  const SYNC_PLANS = { 1: [1, 2, 5, 9, 8, 3, 7, 10, 4, 6], 2: [8, 9, 1, 5, 2, 3, 7, 10, 4, 6], 3: [5, 1, 8, 9, 2, 7, 3, 10, 4, 6], 4: [6, 8, 1, 5, 2, 9, 3, 7, 10, 4], 5: [7, 4, 1, 2, 5, 9, 8, 3, 10, 6],
+    6: [3, 1, 7, 2, 5, 9, 8, 10, 4, 6], 7: [9, 8, 5, 1, 2, 10, 3, 7, 4, 6], 8: [10, 2, 1, 5, 9, 8, 3, 7, 4, 6], 9: [4, 7, 2, 1, 5, 9, 8, 3, 10, 6], 10: null };
+  async function sync10(mono, sr, downs, notes, bs, opt) {
+    opt = opt || {}; const plan = +opt.plan || 1, n = bs.length - 1; if (!downs || downs.length < 8 || n < 4 || !notes.length) return null;
+    const dd = []; for (let i = 1; i < downs.length; i++) dd.push(downs[i] - downs[i - 1]); dd.sort((x, y) => x - y); const per = dd[dd.length >> 1]; if (!(per > 0.4)) return null;
+    const dur = mono.length / sr, AB = downs.slice(); while (AB[0] - per >= -0.05) AB.unshift(Math.max(0, AB[0] - per)); while (AB[AB.length - 1] + per <= dur + 0.05) AB.push(AB[AB.length - 1] + per);
+    const NA = AB.length - 1; if (NA < 8) return null;
+    let pLo = 127, pHi = 0; for (const nt of notes) { if (nt.p < pLo) pLo = nt.p; if (nt.p > pHi) pHi = nt.p; }
+    const fLo = 440 * Math.pow(2, (pLo - 1.5 - 69) / 12), fHi = 440 * Math.pow(2, (pHi + 1.5 - 69) / 12);
+    const SR2 = 11025, W = 4096, HOP = Math.round(SR2 * 0.03125), win = new Float32Array(W); for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
+    const pcs = new Int8Array(W / 2).fill(-1), pcw = new Int8Array(W / 2).fill(-1);
+    for (let b = 1; b < W / 2; b++) { const f = b * SR2 / W, pc = ((Math.round(69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12; if (f >= fLo && f <= fHi) pcs[b] = pc; if (f >= 60 && f <= 1500) pcw[b] = pc; }
+    const fOf = (t, nf) => Math.max(0, Math.min(nf, Math.round((t - W / 2 / SR2) * SR2 / HOP)));
+    /* 소리 → 프레임마다: 악보 음역 띠 12음(C) · 넓은 띠 12음(Cw) · 음역 띠의 음 시작(On) · 전체의 음 시작(Of) */
+    async function analyze(x0, sr0) {
+      const dec = Math.max(1, Math.round(sr0 / SR2)), n2 = Math.floor(x0.length / dec), x = new Float32Array(n2);
+      for (let i = 0; i < n2; i++) { let a = 0; const o = i * dec; for (let k = 0; k < dec; k++) a += x0[o + k]; x[i] = a / dec; }
+      const nf = Math.max(1, Math.floor((n2 - W) / HOP) + 1), re = new Float32Array(W), im = new Float32Array(W), C = new Float32Array(nf * 12), Cw = new Float32Array(nf * 12), On = new Float32Array(nf), Of = new Float32Array(nf);
+      let pm = new Float32Array(W / 2), cm = new Float32Array(W / 2);
+      for (let f = 0; f < nf; f++) { const o = f * HOP; for (let i = 0; i < W; i++) { re[i] = (x[o + i] || 0) * win[i]; im[i] = 0; } fft(re, im); let a = 0, b2 = 0;
+        for (let b = 1; b < W / 2; b++) { const m = Math.sqrt(re[b] * re[b] + im[b] * im[b]); cm[b] = m; if (pcs[b] >= 0) C[f * 12 + pcs[b]] += m; if (pcw[b] >= 0) Cw[f * 12 + pcw[b]] += m; const d = Math.log1p(m * 50) - Math.log1p(pm[b] * 50); if (d > 0) { b2 += d; if (pcs[b] >= 0) a += d; } }
+        On[f] = a; Of[f] = b2; const t = pm; pm = cm; cm = t; if (f % 300 === 299) await yl(); }
+      return { nf, C, Cw, On, Of };
+    }
+    /* 마디 경계 B(길이 nb+1) 로 마디마다: 16칸×12음(정규화) P · 12음 화음 H · 16칸 음 시작 R(띠)·Rf(전체) */
+    function perBar(F, B) { const nb = B.length - 1, P = new Float32Array(nb * 192), Hh = new Float32Array(nb * 12), R = new Float32Array(nb * 16), Rf = new Float32Array(nb * 16);
+      for (let j = 0; j < nb; j++) { for (let q = 0; q < 16; q++) { const t0 = B[j] + (B[j + 1] - B[j]) * q / 16, t1 = B[j] + (B[j + 1] - B[j]) * (q + 1) / 16, f0 = fOf(t0, F.nf), f1 = Math.max(f0 + 1, fOf(t1, F.nf)), o = (j * 16 + q) * 12; let l2 = 0, r = 0, rf = 0;
+          for (let f = f0; f < f1 && f < F.nf; f++) { for (let k = 0; k < 12; k++) { P[o + k] += F.C[f * 12 + k]; Hh[j * 12 + k] += F.Cw[f * 12 + k]; } }
+          { const g0 = Math.max(0, f0 - 1), g1 = Math.min(F.nf, f0 + 2); for (let f = g0; f < g1; f++) { if (F.On[f] > r) r = F.On[f]; if (F.Of[f] > rf) rf = F.Of[f]; } }   /* 칸이 시작하는 둘레의 음 시작 세기 */
+          R[j * 16 + q] = r; Rf[j * 16 + q] = rf; for (let k = 0; k < 12; k++) l2 += P[o + k] * P[o + k]; l2 = Math.sqrt(l2) || 1; for (let k = 0; k < 12; k++) P[o + k] /= l2; }
+        const nz = (arr, o, m) => { let l = 0; for (let k = 0; k < m; k++) l += arr[o + k] * arr[o + k]; l = Math.sqrt(l) || 1; for (let k = 0; k < m; k++) arr[o + k] /= l; }; nz(Hh, j * 12, 12); nz(R, j * 16, 16); nz(Rf, j * 16, 16); }
+      return { P, H: Hh, R, Rf }; }
+    const FA = await analyze(mono, sr), A = perBar(FA, AB);
+    /* 악보 마디: 음 무늬 S(0/1) · 화음 SH · 음 시작 칸 SR */
+    const S = new Uint8Array(n * 192), has = new Uint8Array(n), SH = new Float32Array(n * 12), SR = new Float32Array(n * 16);
+    for (const nt of notes) { let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bs[m] <= nt.t + 1e-6) lo = m; else hi = m - 1; } const i = lo, L = bs[i + 1] - bs[i]; if (!(L > 0)) continue;
+      const q0 = Math.max(0, Math.min(15, Math.floor((nt.t - bs[i]) / L * 16 + 1e-6))), q1 = Math.max(q0 + 1, Math.min(16, Math.ceil((nt.t + nt.d - bs[i]) / L * 16 - 1e-6))), pc = ((nt.p % 12) + 12) % 12;
+      for (let q = q0; q < q1; q++) { S[(i * 16 + q) * 12 + pc] = 1; SH[i * 12 + pc] += 1; } SR[i * 16 + q0] = 1; has[i] = 1; }
+    for (let i = 0; i < n; i++) { let l = 0; for (let k = 0; k < 12; k++) l += SH[i * 12 + k] * SH[i * 12 + k]; l = Math.sqrt(l) || 1; for (let k = 0; k < 12; k++) SH[i * 12 + k] /= l; l = 0; for (let k = 0; k < 16; k++) l += SR[i * 16 + k]; l = Math.sqrt(l) || 1; for (let k = 0; k < 16; k++) SR[i * 16 + k] /= l; }
+    /* 믿음 점수 = 1번의 닮음 */
+    const sim1 = (i, j) => { if (!has[i] || j < 0 || j >= NA) return null; let v = 0, c = 0; for (let q = 0; q < 16; q++) { let m = 0, d = 0; const so = (i * 16 + q) * 12, ao = (j * 16 + q) * 12; for (let k = 0; k < 12; k++) if (S[so + k]) { m++; d += A.P[ao + k]; } if (m) { v += d / Math.sqrt(m); c++; } } return c ? v / c : null; };
+    /* 다른 자로 잰 닮음은 악보 마디마다 평균 0.3·퍼짐 0.15 로 맞춰(같은 건너뛰기 값을 쓰려고) 표로 만들어 둔다 */
+    function table(raw) { const M = new Float32Array(n * NA); for (let i = 0; i < n; i++) { if (!has[i]) { M.fill(NaN, i * NA, (i + 1) * NA); continue; } let m = 0, v = 0; for (let j = 0; j < NA; j++) { const x = raw(i, j); M[i * NA + j] = x; m += x; } m /= NA; for (let j = 0; j < NA; j++) { const d = M[i * NA + j] - m; v += d * d; } v = Math.sqrt(v / NA) || 1; for (let j = 0; j < NA; j++) M[i * NA + j] = Math.max(0, Math.min(1, 0.3 + 0.15 * (M[i * NA + j] - m) / v)); }
+      return (i, j) => { const x = M[i * NA + j]; return x === x ? x : null; }; }
+    const dot = (X, xo, Y, yo, m) => { let d = 0; for (let k = 0; k < m; k++) d += X[xo + k] * Y[yo + k]; return d; };
+    const T = {}; const tab = async (k) => { if (T[k]) return T[k]; await yl();
+      if (k === 5) T[5] = table((i, j) => dot(SH, i * 12, A.H, j * 12, 12));
+      else if (k === 7) T[7] = table((i, j) => dot(SR, i * 16, A.R, j * 16, 16));
+      else if (k === 3) T[3] = table((i, j) => dot(SR, i * 16, A.Rf, j * 16, 16));
+      else if (k === 4) { /* 간이 받아쓰기: 음원 마디의 칸마다 가장 센 두 음 */ const Tr = new Uint8Array(NA * 192); for (let j = 0; j < NA; j++) for (let q = 0; q < 16; q++) { const o = (j * 16 + q) * 12; let a = -1, b = -1; for (let k = 0; k < 12; k++) { if (a < 0 || A.P[o + k] > A.P[o + a]) { b = a; a = k; } else if (b < 0 || A.P[o + k] > A.P[o + b]) b = k; } if (a >= 0 && A.P[o + a] > 0) Tr[o + a] = 1; if (b >= 0 && A.P[o + b] > 0.35) Tr[o + b] = 1; }
+        T[4] = table((i, j) => { let hit = 0, ns = 0, nt = 0; for (let x = 0; x < 192; x++) { const s1 = S[i * 192 + x], t1 = Tr[j * 192 + x]; ns += s1; nt += t1; if (s1 && t1) hit++; } return ns && nt ? 2 * hit / (ns + nt) : 0; }); }
+      else if (k === 10) { /* 악보를 소리로: 음마다 배음 4개 + 잦아드는 세기, 11025Hz */ const len = Math.ceil(bs[n] * SR2) + W, y = new Float32Array(len);
+        for (const nt of notes) { const f0 = 440 * Math.pow(2, (nt.p - 69) / 12), a0 = Math.floor(nt.t * SR2), m = Math.min(len - a0, Math.floor(Math.max(0.08, nt.d) * SR2)); for (let h = 1; h <= 4; h++) { const w = 2 * Math.PI * f0 * h / SR2, g = 0.5 / h; if (f0 * h > SR2 / 2.2) break; for (let u = 0; u < m; u++) y[a0 + u] += g * Math.sin(w * u) * Math.exp(-3 * u / SR2) * Math.min(1, u / 60); } }
+        const FS = await analyze(y, SR2), Sy = perBar(FS, bs).P; T[10] = table((i, j) => { let v = 0; for (let q = 0; q < 16; q++) v += dot(Sy, (i * 16 + q) * 12, A.P, (j * 16 + q) * 12, 12); return v / 16; }); }
+      else if (k === 8) { const t5 = await tab(5); T[8] = (i, j) => { const a = sim1(i, j), b = t5(i, j); return a == null ? null : (b == null ? a : 0.5 * a + 0.5 * b); }; }
+      else T[k] = sim1;
+      return T[k]; };
+    /* 구간 [q0,q1)×[j0,j1) 안에서 짝짓기 DP (barMatch 와 같은 값) */
+    const OPEN = 0.5, EXT = 0.03, gapS = 0.4, REST = 0.30, NEG = -1e9;
+    function dp(sf, q0, q1, j0, j1) { const m = q1 - q0, w = j1 - j0; if (m < 1 || w < 1) return null; const Wd = w + 1, Mx = new Float32Array((m + 1) * Wd).fill(NEG), Gx = new Float32Array((m + 1) * Wd).fill(NEG), bM = new Uint8Array((m + 1) * Wd), bG = new Uint8Array((m + 1) * Wd);
+      for (let j = 0; j <= w; j++) { Mx[j] = 0; Gx[j] = 0; }
+      for (let i = 1; i <= m; i++) for (let j = 1; j <= w; j++) { let sm = sf(q0 + i - 1, j0 + j - 1); if (sm == null) sm = REST; const o = i * Wd + j, p = (i - 1) * Wd + j - 1;
+        const c0 = Mx[p] + sm, c1 = Gx[p] + sm, c2 = Mx[(i - 1) * Wd + j] - gapS; if (c0 >= c1 && c0 >= c2) { Mx[o] = c0; bM[o] = 0; } else if (c1 >= c2) { Mx[o] = c1; bM[o] = 1; } else { Mx[o] = c2; bM[o] = 2; }
+        const g0 = Mx[i * Wd + j - 1] - OPEN, g1 = Gx[i * Wd + j - 1] - EXT; if (g0 >= g1) { Gx[o] = g0; bG[o] = 0; } else { Gx[o] = g1; bG[o] = 1; } }
+      let j = 0, best = NEG; for (let q = 1; q <= w; q++) if (Mx[m * Wd + q] > best) { best = Mx[m * Wd + q]; j = q; }
+      const mp = new Int32Array(m).fill(-1); let i = m, st = 0; while (i > 0 && j > 0) { const o = i * Wd + j; if (st === 0) { const k = bM[o]; if (k === 2) { i--; continue; } mp[i - 1] = j0 + j - 1; i--; j--; st = k === 1 ? 1 : 0; } else { const k = bG[o]; j--; st = k === 1 ? 1 : 0; } }
+      return mp; }
+    /* 덩어리(줄·8마디)를 통째로 놓는 DP: 덩어리 안은 한 마디씩 이어지고, 덩어리 사이에서만 음원 마디를 건너뛴다 */
+    function blocks(sf, q0, q1, j0, j1, cuts) { const bl = []; let a = q0; for (const c of cuts) { if (c > a && c < q1) { bl.push([a, c]); a = c; } } bl.push([a, q1]); const w = j1 - j0, nb = bl.length; if (w < 1) return null;
+      const sc = bl.map(([x, y]) => { const r = new Float32Array(w).fill(NEG); for (let j = 0; j + (y - x) <= w; j++) { let v = 0; for (let q = x; q < y; q++) { const sm = sf(q, j0 + j + q - x); v += sm == null ? REST : sm; } r[j] = v; } return r; });
+      const best = [], back = []; for (let b = 0; b < nb; b++) { const r = new Float32Array(w).fill(NEG), bk = new Int32Array(w).fill(-1), len0 = b ? bl[b - 1][1] - bl[b - 1][0] : 0; let run = NEG, ri = -1;
+        for (let j = 0; j < w; j++) { if (!b) { if (sc[b][j] > NEG / 2) r[j] = sc[b][j]; continue; }
+          /* 앞 덩어리가 끝난 자리 jp+len0 ≤ j. 바로 이어지면 값 없음, 떨어지면 OPEN + EXT×거리 */
+          const jc = j - len0; let v = NEG, k = -1; if (jc >= 0 && best[b - 1][jc] > NEG / 2) { v = best[b - 1][jc]; k = jc; }
+          if (jc - 1 >= 0) { const cand = best[b - 1][jc - 1] > NEG / 2 ? best[b - 1][jc - 1] - OPEN - EXT : NEG; run = run > NEG / 2 ? run - EXT : NEG; if (cand > run) { run = cand; ri = jc - 1; } if (run > v) { v = run; k = ri; } }
+          if (k >= 0 && sc[b][j] > NEG / 2) { r[j] = v + sc[b][j]; bk[j] = k; } }
+        best.push(r); back.push(bk); }
+      let j = -1, bv = NEG; for (let q = 0; q < w; q++) if (best[nb - 1][q] > bv) { bv = best[nb - 1][q]; j = q; } if (j < 0) return null;
+      const mp = new Int32Array(q1 - q0).fill(-1); for (let b = nb - 1; b >= 0 && j >= 0; b--) { for (let q = bl[b][0]; q < bl[b][1]; q++) mp[q - q0] = j0 + j + q - bl[b][0]; j = back[b][j]; }
+      return mp; }
+    const nearBar = t => { let lo = 0, hi = NA - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (AB[m] <= t + (AB[m + 1] - AB[m]) * 0.5) lo = m; else hi = m - 1; } return lo; };
+    const lineCuts = (() => { const c = []; let a = 0; (opt.lines || []).forEach(k => { a += k; c.push(a); }); return c.length > 1 ? c : Array.from({ length: Math.ceil(n / 4) }, (_, i) => (i + 1) * 4); })();
+    const cuts8 = Array.from({ length: Math.ceil(n / 8) }, (_, i) => (i + 1) * 8);
+    const mono1 = mp => { if (!mp) return null; let pv = -1; for (let q = 0; q < mp.length; q++) { if (mp[q] < 0) continue; if (mp[q] <= pv) mp[q] = -1; else pv = mp[q]; } return mp; };   /* 뒤로 가는 짝은 버림 */
+    /* 알고리즘 k 가 구간 [q0,q1)×[j0,j1) 에서 낸 짝 */
+    async function run(k, q0, q1, j0, j1) {
+      if (k === 2) { if (!opt.curPts) return null; const mp = new Int32Array(q1 - q0).fill(-1); for (let q = q0; q < q1; q++) { const j = nearBar(opt.curPts[q]); if (j >= j0 && j < j1 && Math.abs(AB[j] - opt.curPts[q]) < per * 0.5) mp[q - q0] = j; } return mono1(mp); }
+      if (k === 6) { const an = (opt.anchors || []).filter(o => o.s >= bs[q0] && o.s < bs[q1]); if (an.length < 4) return null; const mp = new Int32Array(q1 - q0).fill(-1), vote = new Map();
+        an.forEach(o => { let lo = q0, hi = q1 - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (bs[m] <= o.s + 1e-6) lo = m; else hi = m - 1; } const fr = (o.s - bs[lo]) / (bs[lo + 1] - bs[lo]), j = nearBar(o.a - fr * per); if (j < j0 || j >= j1) return; const key = lo + ':' + j; vote.set(key, (vote.get(key) || 0) + 1); });
+        const bestOf = new Map(); vote.forEach((c, key) => { const [q, j] = key.split(':').map(Number), b = bestOf.get(q); if (!b || c > b.c) bestOf.set(q, { j, c }); }); bestOf.forEach((b, q) => { mp[q - q0] = b.j; }); mono1(mp);
+        /* 닻 사이는 한 마디씩 이어서(자리가 남을 때만) */ for (let q = 1; q < mp.length; q++) if (mp[q] < 0 && mp[q - 1] >= 0) { let z = q; while (z < mp.length && mp[z] < 0) z++; const nx = z < mp.length ? mp[z] : j1; if (mp[q - 1] + 1 < nx) mp[q] = mp[q - 1] + 1; }
+        for (let q = mp.length - 2; q >= 0; q--) if (mp[q] < 0 && mp[q + 1] > j0 && (q === 0 || mp[q - 1] < mp[q + 1] - 1)) mp[q] = mp[q + 1] - 1; return mono1(mp); }
+      if (k === 3) { const sf = await tab(3), m = q1 - q0; let bk = null, bv = NEG; for (let j = j0; j + m <= j1; j++) { let v = 0; for (let q = 0; q < m; q++) { const sm = sf(q0 + q, j + q); v += sm == null ? REST : sm; } if (v > bv) { bv = v; bk = j; } } if (bk == null) return null; const mp = new Int32Array(m); for (let q = 0; q < m; q++) mp[q] = bk + q; return mp; }
+      if (k === 9) return blocks(sim1, q0, q1, j0, j1, lineCuts);
+      if (k === 8) return blocks(await tab(8), q0, q1, j0, j1, cuts8);
+      return dp(await tab(k), q0, q1, j0, j1); }
+    const meanSim = (mp, q0, q1, off) => { let v = 0, c = 0; for (let q = q0; q < q1; q++) { if (!has[q]) continue; const j = mp[q - off]; c++; if (j >= 0) { const sm = sim1(q, j); if (sm != null) v += sm; } } return c ? v / c : 0; };
+    const steps = []; let map = null, used = [];
+    if (plan === 10) { /* 다수결 */ const all = []; for (let k = 1; k <= 10; k++) { let mp = null; try { mp = await run(k, 0, n, 0, NA); } catch (e) { mp = null; } if (mp) { all.push({ k, mp }); used.push(k); } }
+      if (all.length < 3) return { fail: '알고리즘이 셋 미만이라 다수결을 못 해요' }; map = new Int32Array(n).fill(-1); let split = 0, cnt = 0;
+      for (let q = 0; q < n; q++) { const vt = new Map(); all.forEach(o => { const j = o.mp[q]; if (j >= 0) vt.set(j, (vt.get(j) || 0) + 1); }); let bj = -1, bc = 0, bs1 = -1; vt.forEach((c, j) => { const sm = sim1(q, j) || 0; if (c > bc || (c === bc && sm > bs1)) { bc = c; bj = j; bs1 = sm; } }); if (!has[q]) { map[q] = bj; continue; } cnt++; if (bc < 3) split++; map[q] = bj; }
+      steps.push({ k: 'vote', algos: all.length, split, of: cnt }); mono1(map);
+      if (cnt && split > cnt * 0.3) return { fail: '알고리즘들의 의견이 ' + split + '/' + cnt + '마디에서 갈려 다수결을 쓰지 않았어요', steps }; }
+    else { const order = opt.order || SYNC_PLANS[plan] || SYNC_PLANS[1]; let k0 = 0;   /* opt.order = 시험용 */
+      for (; k0 < order.length && !map; k0++) { try { map = await run(order[k0], 0, n, 0, NA); } catch (e) { map = null; } if (map) { used.push(order[k0]); steps.push({ k: order[k0], base: 1, sim: Math.round(meanSim(map, 0, n, 0) * 1000) / 1000 }); } }
+      if (!map) return null;
+      for (; k0 < order.length; k0++) { const k = order[k0]; let did = 0, runsN = 0;
+        /* 뼈대 전체를 믿기 어려우면(평균 0.5 미만) 이 알고리즘으로 곡 전체를 다시 — 0.04 넘게 좋아질 때만 바꿈 */
+        { const all0 = meanSim(map, 0, n, 0); if (all0 < 0.5) { let alt = null; try { alt = await run(k, 0, n, 0, NA); } catch (e) { alt = null; } if (alt) { const nw = meanSim(alt, 0, n, 0); if (!used.includes(k)) used.push(k); if (nw >= all0 + 0.04) { map = alt; steps.push({ k, from: 1, to: n, old: Math.round(all0 * 1000) / 1000, new: Math.round(nw * 1000) / 1000, whole: 1 }); continue; } } } }
+        for (let q = 0; q < n; q++) { const low = x => has[x] && (map[x] < 0 || (sim1(x, map[x]) || 0) < 0.5); if (!low(q)) continue; let z = q; while (z < n && (low(z) || !has[z])) z++; const a = q, b = z; q = z; if (b - a < 3) continue; runsN++;
+          const q0 = Math.max(0, a - 1), q1 = Math.min(n, b + 1); let jLo = 0, jHi = NA; for (let x = q0 - 1; x >= 0; x--) if (map[x] >= 0) { jLo = map[x] + 1; break; } for (let x = q1; x < n; x++) if (map[x] >= 0) { jHi = map[x]; break; }
+          let alt = null; try { alt = await run(k, q0, q1, jLo, jHi); } catch (e) { alt = null; } if (!alt) continue;
+          const old = meanSim(map, q0, q1, 0), nw = meanSim(alt, q0, q1, q0); if (nw >= old + 0.04) { for (let x = q0; x < q1; x++) map[x] = alt[x - q0]; did++; steps.push({ k, from: q0 + 1, to: q1, old: Math.round(old * 1000) / 1000, new: Math.round(nw * 1000) / 1000 }); } }
+        if (runsN && !used.includes(k)) used.push(k); if (!did && runsN) steps.push({ k, tried: runsN, changed: 0 }); } }
+    /* 약한 조각 붙이기 · 마디 시각 (barMatch 와 같음) */
+    { const runs = []; for (let q = 0; q < n; q++) { if (map[q] < 0) continue; const off = map[q] - q, r = runs[runs.length - 1]; if (r && r.off === off) r.b = q; else runs.push({ a: q, b: q, off }); }
+      runs.forEach(r => { let v = 0, c = 0; for (let q = r.a; q <= r.b; q++) { const sm = sim1(q, q + r.off); if (sm != null) { v += sm; c++; } } r.sim = c ? v / c : 0; r.weak = (r.b - r.a + 1) < 6 || (c > 0 && r.sim < 0.5); });
+      for (let k = 1; k < runs.length; k++) { const r = runs[k]; if (!r.weak) continue; let pv = k - 1; while (pv >= 0 && runs[pv].weak && runs[pv].moved == null) pv--; if (pv < 0) continue; const off = runs[pv].moved != null ? runs[pv].moved : runs[pv].off;
+        let nx = k + 1; while (nx < runs.length && runs[nx].weak) nx++; const lim = nx < runs.length ? runs[nx].a + runs[nx].off : NA; if (r.b + off < lim && r.b + off < NA && r.a + off >= 0) { r.moved = off; for (let q = r.a; q <= r.b; q++) map[q] = q + off; } }
+      for (let q = 1; q < n; q++) if (map[q] < 0 && map[q - 1] >= 0) { let z = q; while (z < n && map[z] < 0) z++; const nxt = z < n ? map[z] : NA; if (map[q - 1] + 1 < nxt) map[q] = map[q - 1] + 1; }
+      mono1(map); }
+    const segs = []; let prev = null; for (let q = 0; q < n; q++) if (map[q] >= 0) { const off = map[q] - q; if (off !== prev) { segs.push([q + 1, off]); prev = off; } }
+    const pts = new Array(n + 1).fill(null); for (let q = 0; q < n; q++) if (map[q] >= 0) pts[q] = AB[map[q]];
+    let last = -1; for (let q = n - 1; q >= 0; q--) if (map[q] >= 0) { last = q; break; } if (last < 0) return null; pts[last + 1] = AB[map[last] + 1];
+    for (let q = last + 2; q <= n; q++) pts[q] = pts[q - 1] + per;
+    let first = 0; while (pts[first] == null) first++; for (let q = first - 1; q >= 0; q--) pts[q] = pts[q + 1] - per;
+    for (let q = first + 1; q <= last; q++) if (pts[q] == null) { let z = q; while (pts[z] == null) z++; const a0 = pts[q - 1], g = (pts[z] - a0) / (z - q + 1); for (let u = q; u < z; u++) pts[u] = a0 + g * (u - q + 1); q = z; }
+    for (let q = 1; q <= n; q++) if (!(pts[q] > pts[q - 1] + 0.02)) pts[q] = pts[q - 1] + 0.05;
+    const simNew = meanSim(map, 0, n, 0); let simCur = 0; if (opt.curPts) { const cm = new Int32Array(n); for (let q = 0; q < n; q++) cm[q] = nearBar(opt.curPts[q]); simCur = meanSim(cm, 0, n, 0); }
+    return { plan, used, steps, pts: pts.map(v => Math.round(v * 1000) / 1000), simNew: Math.round(simNew * 1000) / 1000, simCur: Math.round(simCur * 1000) / 1000, segs, per, NA, map: Array.from(map), AB, sims: Array.from(map).map((jj, q) => { const v = jj >= 0 ? sim1(q, jj) : null; return v == null ? 0 : v; }) };
+  }
+  root.SyncEngines = { barMatch, sync10, SYNC_PLANS, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);

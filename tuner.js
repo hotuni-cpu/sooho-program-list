@@ -128,7 +128,7 @@ window.soohoAppMicTry = function () {
 };
 window.soohoPhoneMic = function (audio, gum, noApp) {
   if (window.SoohoNative && window.SoohoNative.micStart) return window.soohoNativeMic();
-  if (!noApp && /Android/i.test(navigator.userAgent || '')) { var af = false; try { af = sessionStorage.getItem('sooho.appMic') === '1'; } catch (e) { af = false; }
+  if (!noApp) { var af = false;   /* 기기 이름표(UA)는 보지 않는다 — T70 크롬은 「데스크톱 사이트」라 Android 가 안 적혀 있어 문을 두드리지도 않았다(12-15 03:40 기록) */ try { af = sessionStorage.getItem('sooho.appMic') === '1'; } catch (e) { af = false; }
     if (af) return window.soohoAppMicTry().then(function (r) { if (!r) return window.soohoPhoneMic(audio, gum, true);
       return window.soohoNativeMic({ micStart: function () { return r.hello; }, micStop: function () { try { r.ws.close(); } catch (e) { /* 무시 */ } } }); }); }   // 앱: 앱이 직접 연 핸드폰 마이크(통화 모드 없음)
   var BT = /bluetooth|블루투스|\bbt\b|sco|hands-?free|airpods|buds/i;

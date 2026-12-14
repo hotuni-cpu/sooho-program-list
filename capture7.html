@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-15 06:23">
+<meta name="sooho-upgrade" content="2026-12-15 07:02">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -353,6 +353,22 @@ function seekTo(t){
 }
 var grabC = {};
 var GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' };
+/* 그림 그리기 자체 점검 (2026-12-15 수호: 「하얗게 나오는 때가 있고 잘될 때도 있어, 원인을 찾아봐」)
+   캡처를 시작할 때 이 창에서 ① 2D 그림판에 칠하고 읽기 ② 작은 JPEG 를 풀어 그리고 읽기(다시 열 때 줄 그림이 쓰는 길) ③ WebGL(그래픽 카드) 이름·잃음 여부를 재서 진단 기록(diag7 info.grab.env)에 남긴다. */
+async function grabEnvTest(){
+  var o = {};
+  try{ var c = mk(4, 4), x = c.getContext('2d'); x.fillStyle = '#ff0000'; x.fillRect(0, 0, 4, 4); var d = x.getImageData(1, 1, 1, 1).data; o.c2d = d[0] === 255 && d[3] === 255 ? 'ok' : 'bad:' + Array.prototype.join.call(d, ','); }catch(e){ o.c2d = 'err:' + String(e && e.message || e).slice(0, 80); }
+  try{
+    var c1 = mk(8, 8), x1 = c1.getContext('2d'); x1.fillStyle = '#0000ff'; x1.fillRect(0, 0, 8, 8);
+    var bl = await new Promise(function(r){ c1.toBlob(r, 'image/jpeg', 0.9); });
+    var bm = await createImageBitmap(bl), c2 = mk(8, 8), x2 = c2.getContext('2d'); x2.drawImage(bm, 0, 0); var d2 = x2.getImageData(4, 4, 1, 1).data;
+    o.jpg = d2[2] > 200 && d2[3] === 255 ? 'ok' : 'bad:' + Array.prototype.join.call(d2, ',');
+  }catch(e){ o.jpg = 'err:' + String(e && e.message || e).slice(0, 80); }
+  try{ var g = mk(2, 2).getContext('webgl'); if(!g) o.gl = 'none'; else { var ext = g.getExtension('WEBGL_debug_renderer_info'); o.gl = String(ext ? g.getParameter(ext.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)).slice(0, 120); o.glLost = g.isContextLost(); } }catch(e){ o.gl = 'err:' + String(e && e.message || e).slice(0, 80); }
+  o.vis = document.visibilityState; o.dpr = window.devicePixelRatio; o.ua = navigator.userAgent.slice(0, 160);
+  try{ o.vq = vid.getVideoPlaybackQuality ? vid.getVideoPlaybackQuality().totalVideoFrames : null; }catch(e){}
+  return o;
+}
 function grabDrawn(x, w, h){
   /* 영상 장면은 불투명하다 — 그려졌으면 알파 값이 255, 안 그려졌으면(지운 그대로) 0 */
   var pts = [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.5, 0.2], [0.5, 0.8]];
@@ -383,7 +399,7 @@ function makeSource(){
       await new Promise(function(r){ setTimeout(r, 150 * tries); });
       if(tries === 2){ var tt = vid.currentTime; await seekTo(Math.max(0, tt - 0.05)); await seekTo(tt); }
     }
-    if(!got) GRAB.none++;
+    if(!got){ GRAB.none++; if(!GRAB.first) GRAB.first = { t: Math.round(t * 100) / 100, n: GRAB.n, rs: vid.readyState, seeking: vid.seeking, ct: Math.round(vid.currentTime * 100) / 100, vw: vid.videoWidth, net: vid.networkState, src: String(vid.currentSrc || '').slice(0, 12) }; }
     GRAB.n++;
     var im = x.getImageData(0, 0, ow, oh);
     try{ diagAdd(t, arguments[1], c, ow, oh); }catch(e){}
@@ -471,10 +487,10 @@ function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000
 $('go').addEventListener('click', async function(){
   if(!S.vw || S.busy) return;
   S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
-  T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; if($('diagOn').checked) diagStart(); else DIAG = null;
+  T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked) diagStart(); else DIAG = null;
   try{
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
-    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState } };
+    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
     S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null; S.lines = null;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow, t: f.t }; });   /* t: 이 줄이 영상에 처음 나타난 시각(초) — 1번 뷰어의 싱크 맞추기에 씀 (2026-12-07 수호: 싱크 아이디어 8번) */
     S.vdur = vid.duration || 0;

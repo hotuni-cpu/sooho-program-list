@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 16:43">
+  <meta name="sooho-upgrade" content="2026-12-15 16:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14317,7 +14317,7 @@ const GPV_BOOST = (() => {
     if (!pend || !d || !d.key) return;
     try { const had = await LAST.getKey(d.key); if (!(had && had.blob)) return;
       if (pend.audio) await LAST.delKey(d.key);
-      else if (pend.sync && d.sync && d.sync.ok && d.sync.okSig) { had.sync = Object.assign({}, d.sync, { keep: true, shareAt: d.at || Date.now() }); await LAST.putKey(d.key, had); }
+      else if (pend.sync && d.sync && (Array.isArray(d.sync.pts) || isFinite(+d.sync.off))) { had.sync = Object.assign({}, d.sync, { keep: true, shareAt: d.at || Date.now() }); await LAST.putKey(d.key, had); }   // 완료 표시가 없어도 올린 사람의 싱크를 받아 쓴다 (12-15 16:50 수호: 「다운받는 사람들은 그씽크내용을 받아 적용한다」)
     } catch (e) { console.warn('공유 새 판 음원 기록', e); }
   }
   // 보관함 것이 서버보다 옛 판이면 뒤에서 받아 바꿔 둠 (지금 연 화면은 그대로)
@@ -14394,7 +14394,7 @@ const GPV_BOOST = (() => {
           }
           /* 음원을 받을 때는 나눠 둔 악기별 음원도 무조건 같이 받는다 (2026-12-10 08:31 수호: 「다운받을 때 음원 분리를 무조건 원곡이랑 같이 받아와야지」) — 음원 지문으로 올라온 것 */
           else if (STEM()) { let m1 = null; try { m1 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m1 = null; } if (!m1) await stemFromServer(audio, d.name); }
-          await LAST.putKey(d.key, { name: d.name, type: d.type, fromVideo: !!d.fromVideo, blob: new Blob([audio], { type: d.type || 'audio/mpeg' }), sync: Object.assign({}, d.sync || {}, { keep: true }), stemKey: '', at: Date.now() });
+          await LAST.putKey(d.key, { name: d.name, type: d.type, fromVideo: !!d.fromVideo, blob: new Blob([audio], { type: d.type || 'audio/mpeg' }), sync: Object.assign({}, d.sync || {}, { keep: true, shareAt: d.at || Date.now() }), stemKey: '', at: Date.now() });
         }
       } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; }   // 음원을 못 받아도 악보는 연다
       // 원본(PDF·사진)이 같이 올라와 있으면 이 기기에 기억 → 1번 「📄 원본 열기」「새로 변환」
@@ -14496,6 +14496,8 @@ const GPV_BOOST = (() => {
       opts: { view: window.gpvOpts ? window.gpvOpts.capture() : {}, sound: shSoundSnap() } };
     /* 자동 수정: 이 기기에 음원이 안 붙어 있으면 공유에 올라가 있던 음원·싱크 정보를 그대로 둔다(악보만 바꿈) */
     if (opt.keepAudio && !(AUX.name && AUX.bytes)) ['hasAudio', 'audioId', 'audioHash', 'name', 'type', 'fromVideo', 'sync', 'stems'].forEach(k => { if (k in opt.keepAudio) meta[k] = opt.keepAudio[k]; });
+    /* 악보 교체 바로 뒤(새 싱크를 아직 못 맞춤): 그전 악보의 싱크를 새 악보에 붙여 올리지 않는다 — 싱크는 다 맞춘 뒤 다시 올림 (12-15 16:50) */
+    if (opt.noSync) meta.sync = AUX.name && AUX.sync && !AUX.busy ? AUX.sync : null;
     say('정보를 올리는 중…'); await soundPut(id + '.json', JSON.stringify(meta), 'application/json'); shtMark('정보 올리기');
     // 올린 사람 기기도 이 곡의 옵션을 곡마다 기억 (이후 바꾸면 저장)
     try { localStorage.setItem(shoptKey(gpName), JSON.stringify({ v: 1, view: meta.opts.view, sound: meta.opts.sound })); } catch (e) { /* 무시 */ }
@@ -14552,7 +14554,9 @@ const GPV_BOOST = (() => {
     shDirtyMark(S.fileName, true); SHA.dirty = S.fileName;
     clearTimeout(SHA.soon); SHA.soon = setTimeout(() => afterPlay(() => { try { if (!NE.on) shAutoUpdate(false); } catch (e) { /* 무시 */ } }, 1500), 5000);   // 수정 모드 중이면 「수정 완료」 때 올라감
   }
-  async function shAutoUpdate(force) {
+  async function shAutoUpdate(force, opt) {
+    opt = opt || {};
+    if (!opt.swap && SHA.swapping && SHA.swapping === S.fileName) return;   // 악보를 막 바꾼 참: 기다리던 저절로 올리기가 그전 싱크·그전 원본을 새 악보에 붙여 올리지 않게 (시험에서 봄) — 교체가 제 올리기를 한다
     const dirtyNow = !!S.fileName && (SHA.dirty === S.fileName || !!shDirtyAll()[songKey(S.fileName)]);
     if (SHA.busy || !S.score || S.mode === 'doc' || S.isSample || !SOUND_HOST || !(force || dirtyNow)) return;
     const gpName = shGpName(), key = songKey(gpName);
@@ -14578,7 +14582,8 @@ const GPV_BOOST = (() => {
       const hash = AUX.name && AUX.bytes ? await shHash(AUX.bytes) : '';
       const reuse = meta.audioId && meta.audioHash && meta.audioHash === hash ? { hash, audioId: meta.audioId, stems: meta.stems || [], from: meta.title || '' } : null;
       const file = S.fileName;
-      const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title, { name: String(meta.gpName || gpName).replace(/\.gp$/i, ''), hash, reuse, keepSrc: meta.src || null, keepAudio: meta });
+      const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title, { name: String(meta.gpName || gpName).replace(/\.gp$/i, ''), hash, reuse, keepSrc: opt.swap ? null : (meta.src || null), keepAudio: meta, noSync: !!opt.noSync });
+      if (opt.swap) { try { await BOX.del(rec.id); } catch (e) { /* 무시 */ } }   // 이 기기 보관함의 그전 악보도 지움 — 다음에 열 때 새 악보를 받는다 (12-15 16:50 수호: 「그전악보는 완전삭제한다」)
       if (SHA.dirty === file) SHA.dirty = ''; shDirtyMark(file, false);
       /* 성공 안내는 띄우지 않는다 (2026-12-07 수호: 「그런 안내는 안 오도록 해」) — 실패했을 때만 알림 */ void r;
     } catch (e) { console.warn('공유 악보 자동 수정', e); toast('공유 악보는 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); }
@@ -14864,9 +14869,13 @@ const GPV_BOOST = (() => {
       const keepPart = AUX.partKeep === aKey; if (keepPart) AUX.partKeep = '';
       /* 빠른 시작 (2026-12-15 15:51~15:52 수호: 「열 때 싱크 정보가 바꼈는지 확인하고 시작하면 될까」「무조건 ㄱ이지」):
          「✅ 싱크 완료」를 누른 싱크(완료 뒤에 안 바뀐 것)는 다시 맞추지 않고 그대로 써서 바로 시작한다. 완료 안 한 싱크는 12-14 대로 처음부터 다시 맞춘다 */
-      if (!keepPart && !syncIsOk(rec.sync) && !AUX.name && !AUX.busy) { AUX.freshSync = true; try { await auxAttach(new File([rec.blob], rec.name, { type: rec.type || rec.blob.type || 'audio/mpeg' })); } catch (e) { console.warn('다시 열 때 새로 맞추기', e); } finally { AUX.freshSync = false; } return; }
+      /* 2026-12-15 16:50 수호: 「새로 프로그램을 시작할때나 공유 악보를 내려받을때 씽크관련 작업은 절대 하지않는다(시간이 중요)」「씽크 작업은 올리는 사람의 기기에서 끝나고 다운받는 사람들은 그씽크내용을 받아 적용한다」
+         → 곡을 다시 열 때는 「싱크 완료」를 눌렀든 아니든 저장해 둔(또는 공유에서 받은) 싱크를 그대로 쓴다. 여기서 음원을 다시 맞추지 않는다 (12-14 03:58 의 「열 때마다 처음부터」와 15:52 의 「완료 안 한 싱크는 다시」를 바꿈).
+         싱크가 아직 안 온 곡(올린 사람이 맞추는 중)은 음원을 붙이지 않고 악보만 연다 — 올린 사람의 싱크가 올라오면 다음에 열 때 받아 쓴다 */
+      void keepPart;
+      if (!(Array.isArray(rec.sync.pts) || isFinite(+rec.sync.off))) { auxLog({ ev: 'restore-nosync', audio: rec.name || '' }); return; }
       AUX.bytes = new Uint8Array(await rec.blob.arrayBuffer()); AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
-      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 곡을 불러올 때 「✅ 싱크 완료」한 싱크가 있고 지금 것과 다르면 그것으로 (12-14 23:43). 공유 서버에서 새로 바뀌어 받은 완료 싱크(shareAt)는 그것이 먼저 (12-15 15:52 수호 ㄱ) */ auxOkLoad().then(ok => { if (!ok || (AUX.sync && AUX.sync.shareAt && syncIsOk(AUX.sync)) || AUX.restoreSeq !== seq || S.fileName !== fileName || !AUX.sync || !S.score) return; if (JSON.stringify(AUX.sync.pts || null) === JSON.stringify(ok.pts || null) && AUX.sync.off === ok.off && (AUX.sync.nudge || 0) === (ok.nudge || 0)) return; AUX.sync = ok; auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }).catch(() => { /* 무시 */ }); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxScoreTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
+      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 400); return; } } if (!S.layoutReady) { setTimeout(wait, 400); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 곡을 불러올 때 「✅ 싱크 완료」한 싱크가 있고 지금 것과 다르면 그것으로 (12-14 23:43). 공유 서버에서 새로 바뀌어 받은 완료 싱크(shareAt)는 그것이 먼저 (12-15 15:52 수호 ㄱ) */ auxOkLoad().then(ok => { if (!ok || (AUX.sync && AUX.sync.shareAt) /* 공유에서 받은 싱크가 먼저 — 완료 표시가 없어도 (12-15 16:50) */ || AUX.restoreSeq !== seq || S.fileName !== fileName || !AUX.sync || !S.score) return; if (JSON.stringify(AUX.sync.pts || null) === JSON.stringify(ok.pts || null) && AUX.sync.off === ok.off && (AUX.sync.nudge || 0) === (ok.nudge || 0)) return; AUX.sync = ok; auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }).catch(() => { /* 무시 */ }); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxScoreTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => stemLook(true), 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
       setTimeout(wait, 600);
     });
   }
@@ -18191,13 +18200,17 @@ const GPV_BOOST = (() => {
     return keep;
   }
   function audioFreshAfter(name, old, keep, share) {
-    let n = 0; const back = () => { if (S.fileName !== name) return; if (S.score === old || !S.score) { if (++n < 120) setTimeout(back, 500); return; }
+    /* 악보 교체 → 공유 악보 (12-15 16:50 수호: 「새악보로 교체하면 일단 새악보를 자동으로 공유폴더에 올린다」「gp파일로 변환되면 바로 자동으로 올린다 그전악보는 완전삭제한다」「씽크도 새악보 올릴때는 자동으로 올려서」)
+       ① 새 악보가 열리자마자 공유의 그 곡을 새 악보로 바꿔 올림(그전 악보·그전 원본은 새것으로 바뀜, 싱크는 비움) ② 이 기기에서 싱크를 다 맞추면 싱크까지 다시 올림. 내가 올린 곡(공유와 이어진 곡)만 */
+    const up = async (o) => { try { if (S.fileName !== name || !shMineAll()[songKey(shGpName())]) return; for (let k = 0; k < 360 && SHA.busy; k++) await new Promise(r => setTimeout(r, 500)); if (S.fileName !== name) return; await shAutoUpdate(true, o); } catch (e) { console.warn('악보 교체: 공유에 올리기', e); } };
+    let n = 0; const back = () => { if (S.fileName !== name) { if (SHA.swapping === name) SHA.swapping = ''; return; } if (S.score === old || !S.score) { if (++n < 120) setTimeout(back, 500); else if (SHA.swapping === name) SHA.swapping = ''; return; }
+      const first = (share ? new Promise(r => setTimeout(r, 800)).then(() => up({ swap: true, noSync: true })) : Promise.resolve()).then(() => { if (SHA.swapping === name) SHA.swapping = ''; });
       setTimeout(async () => { try { if (S.fileName !== name) return;
-          if (keep) { AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; for (let k = 0; k < 60 && AUX.busy; k++) await new Promise(r => setTimeout(r, 500)); if (AUX.name === keep.name && AUX.sync) { if (share) shAutoSoon(); return; }   // 되살리기(audfresh)가 이미 새로 맞췄으면 다시 안 함
+          if (keep) { AUX.restoreSeq = (AUX.restoreSeq || 0) + 1; for (let k = 0; k < 60 && AUX.busy; k++) await new Promise(r => setTimeout(r, 500)); if (AUX.name === keep.name && AUX.sync) { if (share) { await first; await up({}); } return; }   // 되살리기(audfresh)가 이미 새로 맞췄으면 다시 안 함
             AUX.freshSync = true;
             try { await auxAttach(new File([keep.bytes], keep.name, { type: keep.type })); } finally { AUX.freshSync = false; } }
           else if (!AUX.name) { /* 이 화면에 음원을 못 들고 있으면 auxRestore 가 audfresh 기록으로 맞춤 */ }
-          if (share) shAutoSoon(); } catch (e) { console.warn('다시 만들기: 음원 새로 맞추기', e); } }, 1200); };
+          if (share) { await first; for (let k = 0; k < 240 && AUX.busy; k++) await new Promise(r => setTimeout(r, 500)); if (AUX.name && AUX.sync) await up({}); } } catch (e) { console.warn('다시 만들기: 음원 새로 맞추기', e); } }, 1200); };
     setTimeout(back, 500);
   }
   function songForget(name, trackCounts) {
@@ -23624,17 +23637,18 @@ const GPV_BOOST = (() => {
         /* PDF·사진도 (12-14 00:14 수호: 「pdf 파일로 열 거야//」) — 「사진·PDF 인식」과 같은 엔진으로 기타프로 악보로 바꾼 뒤 같은 방법으로 바꿔 끼움 */
         si.addEventListener('change', async () => { const fl = Array.from(si.files || []); si.value = ''; if (!fl.length) return;
           const img = fl.filter(x => fileKind(x) === 'pdf' || fileKind(x) === 'image');
-          if (img.length) { if (S.convertToGp) S.convertToGp(img, false, { fresh: true, swap: (bytes) => scoreSwapBytes(bytes, img[0].name) }); return; }
+          if (img.length) { if (S.convertToGp) S.convertToGp(img, false, { fresh: true, swap: (bytes) => scoreSwapBytes(bytes, img[0].name, true) }); return; }
           try { await scoreSwapBytes(new Uint8Array(await fl[0].arrayBuffer()), fl[0].name); } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }); } }
-    async function scoreSwapBytes(bytes, srcName) {
-          try { if (S.playing) togglePlay(); const name = S.fileName;
+    async function scoreSwapBytes(bytes, srcName, conv) {
+          try { if (S.playing) togglePlay(); const name = S.fileName; SHA.swapping = name; try { clearTimeout(SHA.soon); } catch (e) { /* 무시 */ }
+            if (!conv) { try { await LAST.delKey('src:' + name); } catch (e) { /* 무시 */ } }   // 기타프로 파일로 바로 바꿀 때: 그전 악보의 원본(PDF·사진) 기록도 지움 (12-15 16:50 수호: 「그전악보는 완전삭제한다」) — PDF·사진으로 바꿀 때는 새 원본으로 이미 바뀌어 있음
             const ns = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings);
             try { AIHelp && AIHelp.record && AIHelp.record('score-swap', { title: recTitle(), from: name, file: srcName, bars: [S.score.masterBars.length, ns.masterBars.length] }); } catch (e) { /* 무시 */ }
             songForget(name, [S.score.tracks.length, ns.tracks.length]);   // 그전 악보에 고친 것·가사는 새 악보에 입히지 않음 (12-14 00:53)
             const fr = await audioFreshPrep(name, [S.score, ns]);   // 음원은 그대로, 싱크·싱크 완료·나눈 소리는 버리고 새로 맞춤 (12-14 01:36)
             const old = S.score; openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
             audioFreshAfter(name, old, fr, true);
-          } catch (e) { console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }
+          } catch (e) { SHA.swapping = ''; console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }
 
     /* 악보 올리기 (12-15 06:40~06:45 수호: 「내악기에서 파트를 고른후 악보 올리기 버튼을 누르면 파일,카메라,사진,기타프로 중에 고르게」「pdf파일을 올리면 기타프로로 변환하고 열려있는 악보의 같은 음원에 맞춘다」
        「씽크 프로그램으로 자동 연결시켜 씽크를 체크」「열려 있는 악보 안에 새트랙으로」「같은 악기면 대체할까 물어본다 — 아니오 하면 뭐뭐2로 할까요, 또 3,4,5」「안맞아도 작업한다」「올리기는 바로 올린다」)

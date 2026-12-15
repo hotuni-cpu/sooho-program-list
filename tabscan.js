@@ -1061,18 +1061,37 @@
         L.systems.forEach(sy => { if (sy.tabs[k]) { for (let i = 0; i < sy.count; i++) out.push(tab.bars[ptr++] || { beats: settle([], unit) }); } else for (let i = 0; i < sy.count; i++) out.push({ beats: [{ units: ALLOWED.includes(unit) ? unit : 16, notes: [], rest: true }], at: { page: sy.mi, edge: sy.edges[i + 1], raw: unit, timed: 1, n: 1 } }); });
         tab.bars = out; tab.systems = info.counts.slice(); tab.report.measures = out.length; tab.report.systems = info.counts.slice(); return tab; };
       for (let k = 0; k < L.tabParts; k++) parts.push({ kind: 'tab', index: k + 1, tab: run(k), lines: L.systems.filter(sy => sy.tabs[k]).length });
-      /* 멜로디 파트 (1단계): 마디마다 쉼표 — 그 마디의 가사는 쉼표 아래, 코드는 쉼표 위. 코드가 마디 뒤쪽에도 있으면 2분쉼표 둘로 나눈다 */
-      const t0 = parts[0].tab, unit = 16 * t0.timeSig[0] / t0.timeSig[1], whole = ALLOWED.includes(unit) ? unit : 16, half = ALLOWED.includes(unit / 2) ? unit / 2 : 0, mel = []; let words = 0, chordsN = 0;
+      /* 멜로디 파트 (2단계, 12-15 21:02 수호: 「보컬 멜로디 악보를 만들지 못했어」 — 19:51 판은 마디마다 쉼표 + 가사 + 코드뿐이었다):
+         오선 읽기(notebeat.js)가 찾은 음표·쉼표를 그대로 옮긴다 — 음높이 = 자리(step, 맨 아랫줄 = 0 = 높은음자리표의 미) + 조표, 길이 = 읽은 길이.
+         확실하지 않은 마디(doubt)는 읽은 대로 그리고 초록 테두리로 알린다(19:28 수호: 「초록 테두리로 해」): 길이의 합이 한 마디와 다름 · 못 쓰는 길이(32분 등) · 임시표(♯인지 ♮인지 모름 → 조표에 걸린 음이면 제자리, 아니면 반음 올림으로 봄) · x 표 음(높이 없음) · 가사는 있는데 음을 하나도 못 읽음.
+         가사는 글자마다 가장 가까운 음에, 코드는 그 자리(또는 바로 뒤)의 박에 붙인다. 붙임줄은 아직 못 읽는다(이은 음도 다시 부르는 음으로 그려짐) */
+      const t0 = parts[0].tab, unit = 16 * t0.timeSig[0] / t0.timeSig[1], whole = ALLOWED.includes(unit) ? unit : 16, mel = [], doubt = new Set(); let words = 0, chordsN = 0, melNotes = 0, melFix = 0;
+      const NATP = [0, 2, 4, 5, 7, 9, 11], kAcc = (t0.key && +t0.key.accidentals) || 0, keyAlt = [0, 0, 0, 0, 0, 0, 0];
+      [3, 0, 4, 1, 5, 2, 6].slice(0, Math.max(0, kAcc)).forEach(L2 => { keyAlt[L2] = 1; }); [6, 2, 5, 1, 4, 0, 3].slice(0, Math.max(0, -kAcc)).forEach(L2 => { keyAlt[L2] = -1; });
+      const tun = (t0.tuning || STD[6]).slice(), place = p => { let sI = 0; for (let k = 0; k < tun.length; k++) if (tun[k] <= p && p - tun[k] <= 24) sI = k; return { string: sI, fret: Math.max(0, p - tun[sI]), pitch: p }; };
+      let lastP = 71;
       L.systems.forEach(sy => { const q = sy.nb, g = q ? q.g || 17 : 17;
-        const lys = (sy.lyT || []).filter(t => t.value && !t.deleted), chs = (sy.chT || []).filter(t => t.value);
-        for (let i = 0; i < sy.count; i++) { const a = sy.edges[i], b = sy.edges[i + 1], mid = (a + b) / 2, cx = t => (t.box[0] + t.box[2]) / 2;
-          const C = chs.filter(t => t.box[0] >= a - g * .8 && t.box[0] < b - g * .8).sort((p, q2) => p.box[0] - q2.box[0]).map(t => ({ x: t.box[0], v: String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#') }));
-          const W = lys.filter(t => cx(t) > a && cx(t) <= b).sort((p, q2) => p.box[0] - q2.box[0]);
-          const two = half && C.some(c => c.x > mid - g), beats = two ? [{ units: half, notes: [], rest: true }, { units: half, notes: [], rest: true }] : [{ units: whole, notes: [], rest: true }];
-          C.forEach(c => { const bt = two && c.x > mid - g ? beats[1] : beats[0]; bt.chord = bt.chord ? bt.chord + ' ' + c.v : c.v; chordsN++; });
-          W.forEach(t => { const bt = two && cx(t) > mid ? beats[1] : beats[0], v = String(t.value).trim(); if (!v) return; bt.lyric = bt.lyric ? bt.lyric + ' ' + v : v; words++; });
-          mel.push({ beats, at: { page: sy.mi, edge: b, raw: unit, timed: 1, n: beats.length } }); } });
-      const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: t0.key, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: 0, lyrics: words, chords: chordsN, systems: info.counts.slice() }, noteCount: 0 });
+        const lys = (sy.lyT || []).filter(t => t.value && !t.deleted), chs = (sy.chT || []).filter(t => t.value), allEv = []; if (q) (q.bars || []).forEach(nbB => (nbB.events || []).forEach(e => allEv.push(e)));
+        for (let i = 0; i < sy.count; i++) { const a = sy.edges[i], b = sy.edges[i + 1], cx = t => (t.box[0] + t.box[2]) / 2, bi = mel.length, barAlt = {}; let bad = false;
+          const src = allEv.filter(e => e.x > a + 1 && e.x <= b - 1).sort((p2, q2) => p2.x - q2.x);
+          const evs = src.map(e => { let u = e.units; if (!ALLOWED.includes(u)) { bad = true; u = fitUnits(Math.max(1, u)); }
+            if (e.rest) return { x: e.x, units: u, notes: [], timed: true };
+            let p; if (e.step == null) { p = lastP; bad = true; } else { const k = 2 + e.step, L2 = ((k % 7) + 7) % 7; let alt = barAlt[e.step] != null ? barAlt[e.step] : keyAlt[L2]; if (e.acc) { alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1); barAlt[e.step] = alt; bad = true; } p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt; }
+            lastP = p; melNotes++; return { x: e.x, units: u, notes: [place(p)], timed: true }; });
+          const C = chs.filter(t => t.box[0] >= a - g * .8 && t.box[0] < b - g * .8).sort((p2, q2) => p2.box[0] - q2.box[0]).map(t => ({ x: t.box[0], v: String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#') }));
+          const W = lys.filter(t => cx(t) > a && cx(t) <= b).sort((p2, q2) => p2.box[0] - q2.box[0]);
+          if (!evs.length) { evs.push({ x: (a + b) / 2, units: whole, notes: [], timed: true, wholeRest: true }); if (W.length) bad = true; }
+          else { const sum0 = evs.reduce((n, e) => n + e.units, 0);
+            /* 이 그림체는 오선 읽기가 묶인 8분음표를 16분음표로 읽을 때가 있다(그 PDF 4·6마디: 쉼표는 맞고 음표만 절반 길이). 음표 길이를 모두 두 배로 하면 한 마디가 딱 맞을 때만 그렇게 고친다 — 맞지 않으면 읽은 대로 두고 초록 */
+            if (sum0 !== unit) { const nt = evs.filter(e => e.notes.length), dbl = sum0 + nt.reduce((n, e) => n + e.units, 0); if (nt.length && dbl === unit && nt.every(e => ALLOWED.includes(e.units * 2))) { nt.forEach(e => { e.units *= 2; }); melFix++; } else bad = true; } }
+          C.forEach(c => { const cand = evs.filter(e => e.x >= c.x - g * .6), e = cand.find(e2 => !e2.chord) || evs[evs.length - 1]; e.chord = e.chord ? e.chord + ' ' + c.v : c.v; chordsN++; });
+          const ne = evs.filter(e => e.notes.length); let lastE = null;
+          W.forEach(t => { const syl = syllables(t.value), wd = t.box[2] - t.box[0]; if (!syl.length) return; words++;
+            syl.forEach((ch, k) => { const sx = t.box[0] + (k + .5) * wd / syl.length; let e = ne.filter(e2 => !e2.lyric && Math.abs(e2.x - sx) < Math.max(g * 2.2, wd / syl.length)).sort((p2, q2) => Math.abs(p2.x - sx) - Math.abs(q2.x - sx))[0];
+              if (e) { e.lyric = ch; lastE = e; } else { const e3 = lastE || ne[0] || evs[0]; e3.lyric = (e3.lyric || '') + ch; lastE = e3; } }); });
+          if (bad) doubt.add(bi);
+          mel.push({ beats: settle(evs, unit), at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); } });
+      const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: t0.key, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt) });
       parts.unshift({ kind: 'melody', index: 0, tab: melTab });
       info.measures = mel.length; info.lines = L.systems.map(sy => ({ page: sy.mi + 1, no: sy.no, bars: sy.count, tabs: sy.tabs.length, melody: !!sy.nb }));
       /* 되돌이표·1번 2번 끝 (12-15 07:19 수호: 「되돌이표가 있는 악보는 기타파일로 풀때 되돌이표 없는 악보로 변환한다」): 오선 마디선 옆의 점으로 되돌이 시작·끝을 찾고, 마디선 바로 오른쪽 위의 작은 숫자 1·2 를 읽는다 → 연주 순서대로 마디를 늘어놓는다 */
@@ -1089,7 +1108,7 @@
         V.filter(v => v.n === 1).forEach(v => { const e = ends.find(x => x >= v.bar); if (e == null) return; const v2 = V.find(u => u.n === 2 && u.bar > e && u.bar <= e + 2); if (!v2) return; for (let i = v.bar; i <= e; i++) alt[i] = 1; alt[v2.bar] = 2; });
         const order = ends.length ? partOrder(N0, st, en, alt) : null;
         info.repeat = { starts: Array.from(st).map((v, i) => v ? i + 1 : 0).filter(Boolean), ends: ends.map(i => i + 1), voltas: V.map(v => v.n + '번=' + (v.bar + 1) + '마디'), from: N0, to: order ? order.length : N0 };
-        if (order && order.length > N0 && order.length <= 2000) { parts.forEach(x => { const src = x.tab.bars; x.tab.bars = order.map(j => JSON.parse(JSON.stringify(src[j]))); const n = x.tab.bars.length, sys = []; for (let k = 0; k < n; k += 4) sys.push(Math.min(4, n - k)); x.tab.systems = sys; x.tab.report.measures = n; x.tab.report.systems = sys.slice(); x.tab.report.notes = x.tab.bars.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0); });
+        if (order && order.length > N0 && order.length <= 2000) { parts.forEach(x => { const src = x.tab.bars; if (x.tab.doubt) { const dS = new Set(x.tab.doubt); x.tab.doubt = order.map((j, p2) => dS.has(j) ? p2 : -1).filter(v => v >= 0); } x.tab.bars = order.map(j => JSON.parse(JSON.stringify(src[j]))); const n = x.tab.bars.length, sys = []; for (let k = 0; k < n; k += 4) sys.push(Math.min(4, n - k)); x.tab.systems = sys; x.tab.report.measures = n; x.tab.report.systems = sys.slice(); x.tab.report.notes = x.tab.bars.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0); });
           info.measures = order.length; info.order = order.map(j => j + 1); }
         return { layout: info, parts };
       });

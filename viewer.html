@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 16:30">
+  <meta name="sooho-upgrade" content="2026-12-15 16:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4855,7 +4855,7 @@ const GPV_BOOST = (() => {
     if (!allPartsOn() || !score || score.tracks.length < 2) return [S.trackIndex];
     return score.tracks.map((t, i) => [partRank(t), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[1]);
   }
-  function allPartsRedraw() { if (!S.score || S.mode === 'doc') return; S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); const ix = viewIdx(); S.api.renderTracks(ix.map(i => S.score.tracks[i])); }
+  function allPartsRedraw() { if (!S.score || S.mode === 'doc') return; try { applySolfa(S.score); } catch (e) { /* 무시 */ } S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); const ix = viewIdx(); S.api.renderTracks(ix.map(i => S.score.tracks[i])); }
   /* 「내 악기」 창에서 악기를 누를 때 (12-15 07:28 수호: 「악기를 누르면 그에맞는 악기의 악보를 보여준다 없으면 아무것도 보여주지 않는다」)
      모든 파트 = 보컬 악보가 없으면 빈 오선 + 가사인 보컬 악보를 만들고(S.partVocal) 모든 파트를 그린다. 악기 = 그 악기의 트랙으로 바꿔 그리고, 그 악기의 트랙이 없으면 악보 칸을 비운다(다른 악기·모든 파트를 누르거나 다른 곡을 열면 다시 보임) */
   function partTrackOf(score, part) {
@@ -4865,10 +4865,14 @@ const GPV_BOOST = (() => {
   }
   function partBlank(on) { try { if (!document.getElementById('noPartCss')) { const st = document.createElement('style'); st.id = 'noPartCss'; st.textContent = '#paper.no-part #clip,#paper.no-part #folio{visibility:hidden}'; document.head.appendChild(st); } el.paper.classList.toggle('no-part', !!on); } catch (e) { /* 무시 */ } }
   window.__gpvAllParts = function (was, now) { try { if (!S.score || S.mode === 'doc') return;
-      if (now === ALLP) { partBlank(false); if (!S.score.tracks.some(t => Math.floor(partRank(t)) === 0) && S.partVocal) { S.partVocal(); return; } allPartsRedraw(); return; }
+      if (now === ALLP) { partBlank(false); if (!S.score.tracks.some(t => Math.floor(partRank(t)) === 0) && S.partVocal) { S.partVocal(); return; }
+        /* 저절로 만든 보컬(음이 하나도 없는 「보컬」)이 예전 모양(한 마디에 쉼표 여러 개)이면 온쉼표 하나짜리로 다시 만든다 (12-15 16:41) */
+        const av = S.score.tracks.findIndex(t => String(t.name || '').trim() === '보컬' && !t.staves[0].bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length))));
+        if (av >= 0 && S.partVocal && S.score.tracks[av].staves[0].bars.some(b => b.voices[0] && b.voices[0].beats.length > 1)) { S.partVocal(av); return; }
+        allPartsRedraw(); return; }
       const k = partTrackOf(S.score, now); if (k < 0) { partBlank(true); return; }
       const wasBlank = el.paper.classList.contains('no-part'); partBlank(false);
-      if (k !== S.trackIndex) { el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } };
+      if (k !== S.trackIndex) { if (was === ALLP) { try { applySolfa(S.score); } catch (e) { /* 무시 */ } } el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } };
   function guessTrack(score) {
     const tracks = score.tracks;
     const bassProgram = t => !t.isPercussion && t.playbackInfo.program >= 32 && t.playbackInfo.program <= 39;
@@ -5815,8 +5819,11 @@ const GPV_BOOST = (() => {
     let n = 0;
     const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?[\^_]{0,2}$/.test(String(s).trim());
     try {
-      const on = true, showLy = keepLyric || lyricOn();   // 계이름은 늘 넣어 자리를 잡고, 안 보이기는 그릴 때 숨김(solfaOn) — 2026-12-05
+      const on = true, showLy0 = keepLyric || lyricOn();   // 계이름은 늘 넣어 자리를 잡고, 안 보이기는 그릴 때 숨김(solfaOn) — 2026-12-05
+      /* 모든 파트(공용) 보기에서는 가사를 보컬(멜로디) 악보에만 (12-15 16:41 수호: 「공용모드악보에서 가사는 멜로디악보에만 적어주면돼」) — 다른 파트의 가사는 그리지만 않는다(파일에는 그대로, 한 파트 보기에서는 전처럼 보임) */
+      let lyOnly = false; try { lyOnly = !keepLyric && allPartsOn() && score.tracks.length > 1 && score.tracks.some(t => Math.floor(partRank(t)) === 0); } catch (e) { /* 무시 */ }
       score.tracks.forEach(t => {
+        const showLy = showLy0 && !(lyOnly && Math.floor(partRank(t)) !== 0);
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
         let solN = 0, lyN = 0;
@@ -23672,16 +23679,19 @@ const GPV_BOOST = (() => {
       return { bytes: out, from: n, to: order.length };
     }
     /* 보컬 악보가 없을 때: 빈 오선 + 가사 (12-15 07:19 수호: 「보컬은 멜로디 악보이며 멜로디 악보가 없을경우 빈 오선지 아래에 가사를 보여준다」) — 가사가 가장 많은 트랙의 박 길이를 쉼표로 옮기고 가사만 남긴 트랙 */
-    function partVocalStrip(sc) {
-      const real = bt => (bt.lyrics || []).some(x => { x = String(x || ''); return x.trim() && x.charAt(0) !== SOLFA_MARK; }); let best = 0, bc = -1;
-      sc.tracks.forEach((t, k) => { let c = 0; t.staves[0].bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => { if (real(bt)) c++; }))); if (c > bc) { bc = c; best = k; } });
+    function partVocalStrip(sc, skip) {
+      /* 12-15 16:41 수호: 「멜로디 악보가 없을때 쉼표를 8분음표8개 적지말고 온음표 하나를 한 마디에 넣어줘」 — 박 길이를 따라 쉼표를 늘어놓지 않고 마디마다 온쉼표 하나, 그 마디의 가사는 그 쉼표 아래에 차례로 이어 적는다 */
+      const txt = x => { x = String(x || ''); if (!x.trim() || x.charAt(0) === SOLFA_MARK) return ''; return (x.charAt(0) === LY_MARK ? lyParse(x).txt : x).trim(); };
+      const real = bt => (bt.lyrics || []).some(x => txt(x)); let best = -1, bc = -1;
+      sc.tracks.forEach((t, k) => { if (k === skip) return; let c = 0; t.staves[0].bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => { if (real(bt)) c++; }))); if (c > bc) { bc = c; best = k; } });
+      if (best < 0) best = 0;
       const t = sc.tracks[best], st = t.staves[0]; t.staves.length = 1; st.index = 0;
       st.showTablature = false; st.showStandardNotation = true; st.isPercussion = false; st.capo = 0; st.transpositionPitch = 0; st.displayTranspositionPitch = 0; try { st.stringTuning.tunings = []; st.stringTuning.name = ''; } catch (e) { /* 무시 */ }
-      st.bars.forEach(b => { b.clef = AT.model.Clef.G2; try { b.clefOttava = AT.model.Ottavia.Regular; } catch (e) { /* 무시 */ } const v = b.voices[0]; b.voices.length = 1;
-        let bs = v.beats.filter(bt => bt.graceType === AT.model.GraceType.None); if (!bs.length) { const r = new AT.model.Beat(); r.duration = AT.model.Duration.Whole; r.isEmpty = false; r.voice = v; bs = [r]; }
-        bs.forEach((bt, k) => { bt.index = k; bt.notes = []; bt.isEmpty = false; bt.chordId = null; bt.text = null; bt.vibrato = 0; bt.whammyBarPoints = null; bt.fade = 0; bt.pickStroke = 0; bt.brushType = 0; bt.slap = false; bt.pop = false; bt.tap = false; bt.dynamics = AT.model.DynamicValue.F;
-          if (bt.lyrics) { const L = bt.lyrics.map(x => String(x || '').charAt(0) === SOLFA_MARK ? '' : x); bt.lyrics = L.some(x => String(x || '').trim()) ? L : null; } });
-        v.beats = bs; });
+      st.bars.forEach(b => { b.clef = AT.model.Clef.G2; try { b.clefOttava = AT.model.Ottavia.Regular; } catch (e) { /* 무시 */ }
+        const lines = []; b.voices.forEach(v => v.beats.forEach(bt => { let li = 0; (bt.lyrics || []).forEach(x => { if (String(x || '').charAt(0) === SOLFA_MARK) return; const w = txt(x); if (w) (lines[li] = lines[li] || []).push(w); li++; }); }));
+        const v = b.voices[0]; b.voices.length = 1; const r = new AT.model.Beat(); r.duration = AT.model.Duration.Whole; r.isEmpty = false; r.voice = v; r.index = 0;
+        const L = []; for (let i = 0; i < lines.length; i++) L.push((lines[i] || []).join(' ')); r.lyrics = L.some(x => x) ? L : null;
+        v.beats = [r]; });
       try { t.playbackInfo.program = 53; } catch (e) { /* 무시 */ }
       return { track: t, words: Math.max(0, bc) };
     }
@@ -23695,10 +23705,10 @@ const GPV_BOOST = (() => {
         const vocal = !!(opt && opt.vocal); if (vocal) bytes = gpExportBytes(true).bytes; else { const u = partUnroll(bytes); bytes = u.bytes; if (u.to !== u.from) log.unroll = [u.from, u.to]; }
         const ns = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings), m = ns.masterBars.length;
         const rxp = PART_RX[partBase(part)]; let nt = ns.tracks.find(t => String(t.name || '').trim() === part) || (rxp && ns.tracks.length > 1 && ns.tracks.find(t => rxp.test(t.name || ''))) || ns.tracks[0];
-        if (vocal) { const vs = partVocalStrip(ns); nt = vs.track; log.words = vs.words; }
+        if (vocal) { const vs = partVocalStrip(ns, opt.redo); nt = vs.track; log.words = vs.words; }
         if (!nt) throw new Error('올린 악보에 트랙이 없어요');
         /* 같은 악기면 대체할지 → 아니오면 2·3·4·5 */
-        const names = S.score.tracks.map(t => String(t.name || '').trim()), same = vocal ? -1 : partSame(part); let rep = -1, tname = part;
+        const names = S.score.tracks.map(t => String(t.name || '').trim()), same = vocal ? -1 : partSame(part); let rep = vocal && opt.redo >= 0 ? opt.redo : -1, tname = part;
         if (same >= 0) {
           const a = await viewAsk('이미 「' + (names[same] || part) + '」 악보가 있어요.\n새로 올린 악보로 대체할까요?', [{ label: '예 — 대체하기', value: 'yes', main: true }, { label: '아니오', value: 'no' }]);
           if (a === 'yes') rep = same; else if (a !== 'no') return;
@@ -23782,7 +23792,7 @@ const GPV_BOOST = (() => {
       } catch (e) { console.warn('악보 올리기', e); log.err = String((e && e.message) || e).slice(0, 160); try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e2) { /* 무시 */ } busy(null); toast('악보를 올리지 못했어요: ' + ((e && e.message) || e), 6000); }
       PART.busy = false;
     }
-    S.partVocal = () => partAdd(null, '', '보컬', '', { vocal: true });
+    S.partVocal = (redo) => partAdd(null, '', '보컬', '', { vocal: true, redo: redo >= 0 ? redo : -1 });
     { const ub = $('btnSheetUp'); if (ub) {
         const mine = () => { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
         const mk = (accept, cap, multi) => { const i = document.createElement('input'); i.type = 'file'; i.hidden = true; i.accept = accept; if (cap) i.setAttribute('capture', cap); if (multi) i.multiple = true; document.body.appendChild(i); return i; };

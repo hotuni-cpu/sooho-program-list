@@ -31,13 +31,13 @@ window.draw=(tex,scale)=>new Promise((res,rej)=>{const el=document.getElementByI
  api.error.on(e=>rej(new Error(String(e&&e.message||e))));api.renderFinished.on(()=>setTimeout(res,80));api.tex(tex);setTimeout(()=>rej(new Error('timeout')),15000);});</script>`;
 (async()=>{const AT=alphaTabDir();const b=await chromium.launch();const ctx=await b.newContext({viewport:{width:1300,height:900}});
  await ctx.route('http://gp.test/**',r=>{const u=new URL(r.request().url());if(u.pathname==='/')return r.fulfill({contentType:'text/html',body:PAGE});const f=path.join(AT,decodeURIComponent(u.pathname.replace(/^\/AT\//,'')));return fs.existsSync(f)?r.fulfill({path:f}):r.fulfill({status:404,body:''});});
- const draw=await ctx.newPage();await draw.goto('http://gp.test/');const eng=await ctx.newPage();await eng.goto('file://'+root+'/tests/engine-host.html');await eng.waitForTimeout(800);
+ const draw=await ctx.newPage();await draw.goto('http://gp.test/');const eng=await ctx.newPage();await eng.goto('file://'+root+'/tests/engine-host.html'+(process.env.GPB_NOFIX?'#nofix':''));await eng.waitForTimeout(800);
  if(SAVE)fs.mkdirSync(SAVE,{recursive:true});let all={ok:0,tot:0};
  for(let k=0;k<KINDS.length;k++){const K=KINDS[k];let ok=0,tot=0,bars=0,barsOk=0,extra=0,rok=0,rtot=0,fail=0;
   for(let i=0;i<N;i++){const sc=K.make(rng((k+1)*1000+i*7919+1));let png;try{await draw.evaluate(([t,s])=>window.draw(t,s),[sc.tex,K.scale]);png=await (await draw.$('#at')).screenshot();}catch(e){fail++;continue;}
    if(SAVE)fs.writeFileSync(path.join(SAVE,'k'+k+'-'+i+'.png'),png);
    const got=await eng.evaluate(async(u)=>{const img=new Image();img.src=u;await img.decode();const c=document.createElement('canvas');c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);try{localStorage.removeItem('sooho.styleBook.v1');}catch(e){}
-     const m=ScoreV4.analyze(c,{first:true});if(ScoreV4.repeatFix)ScoreV4.repeatFix([m]);const tab=TabScan.toTab([m],{});return {strings:tab.strings||(m.staves[0]&&m.staves[0].lines.length),bars:tab.bars.map(b=>b.beats.map(t=>({n:t.notes.map(n=>n.string+':'+(n.dead?'X':n.fret)).sort().join('+'),u:t.units})))};},'data:image/png;base64,'+png.toString('base64'));
+     const m=ScoreV4.analyze(c,{first:true});if(ScoreV4.repeatFix)ScoreV4.repeatFix([m]);const tab=TabScan.toTab([m],{});if(TabScan.rhythmFix&&!/nofix/.test(location.hash))TabScan.rhythmFix([m],[c],tab);return {strings:tab.strings||(m.staves[0]&&m.staves[0].lines.length),bars:tab.bars.map(b=>b.beats.map(t=>({n:t.notes.map(n=>n.string+':'+(n.dead?'X':n.fret)).sort().join('+'),u:t.units})))};},'data:image/png;base64,'+png.toString('base64'));
    // 정답: tabscan 의 줄 번호는 맨 아랫줄이 0, 위로 갈수록 커진다 (alphaTex 는 맨 윗줄이 1)
    const want=sc.bars.map(bar=>bar.map(t=>({n:t.rest?'':t.notes.map(n=>(sc.strings-n.s)+':'+(n.dead?'X':n.f)).sort().join('+'),u:16/t.d})));
    bars++;if(got.bars.length===want.length)barsOk++;

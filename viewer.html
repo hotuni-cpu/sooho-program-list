@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 21:47">
+  <meta name="sooho-upgrade" content="2026-12-15 22:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2317,7 +2317,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=19"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=88"></script>
+<script src="tabscan.js?v=89"></script>
 <script src="stems.js?v=5"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -20172,7 +20172,7 @@ const GPV_BOOST = (() => {
         /* 여러 단 악보 (12-15 19:24 수호: 「젤 윗줄 기준으로 멜로디 악보가 있고 2단은 기타1 악보고 3단은 기타2 악보야 … 3가지 파트가 맞는지 질문을 먼저하고 맞다고 하면 3가지 파일이 나와야해」, 19:27 「각 3개 악기 파트 파일이 생기고 공용파일이 하나더 생기는거야」).
            한 줄에 오선 + 타브 둘 이상이면 파트가 맞는지 묻고, 맞다고 하면 파트별 파일 + 공용 파일을 만든다(S.partFiles). 「아니오」면 전처럼 한 악보로 */
         if (!(opt && opt.swap) && window.TabScan.partTabs && S.partFiles) { let P = null;
-          try { P = await window.TabScan.partTabs(r.models, r.canvases, { title, solfa: solfaOn(), onStatus: t => busy(t) }); } catch (e) { console.warn('여러 단 악보', e); P = null; }
+          try { P = await window.TabScan.partTabs(r.models, r.canvases, { title, solfa: solfaOn(), onStatus: t => busy(t), lineRead: (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: !!(opt && opt.fresh), onStatus: t => busy(t) }) : null; } });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
           if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await S.partFiles(P, title, files, opt); if (done) return; busy('악보를 읽는 중…'); } }
         let aiNote = '';
         try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: !!(opt && opt.fresh), onStatus: t => busy(t) });
@@ -23903,11 +23903,14 @@ const GPV_BOOST = (() => {
         const file = (nm, b) => new File([b], title + '(' + nm + ').gp', { type: 'application/octet-stream' });
         /* 멜로디에서 확실하지 않은 마디는 초록 테두리 (12-15 19:28 수호: 「초록 테두리로 해」) — 보컬 파일과 공용 파일에 */
         const melDoubt = (parts.find(x => x.kind === 'melody') || { tab: {} }).tab.doubt || [], greenSet = nm => { try { if (melDoubt.length) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(nm)), JSON.stringify({ ver: 2, todo: 1, green: melDoubt.slice(), from: 'pdf-parts', at: Date.now() })); } catch (e) { /* 무시 */ } };
-        greenSet(title + '(보컬).gp'); greenSet(title + '(공용).gp');
+        greenSet(title + '(보컬).gp');
+        /* 기타 파트의 확인할 마디(박자가 한 마디와 안 맞음 · 코드 이름과 음이 많이 다름 — tabscan 「코드 이름 검산」)도 초록: 그 파트 파일과 공용 파일에만 (12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」) */
+        { const allG = new Set(melDoubt); parts.forEach((x, i) => { if (x.kind === 'melody' || !out[i]) return; const d = x.tab.doubt || []; d.forEach(v => allG.add(v)); try { if (d.length) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(title + '(' + out[i].name + ').gp')), JSON.stringify({ ver: 2, todo: 1, green: d.slice(), from: 'pdf-parts', at: Date.now() })); } catch (e) { /* 무시 */ } });
+          try { if (allG.size) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(title + '(공용).gp')), JSON.stringify({ ver: 2, todo: 1, green: Array.from(allG).sort((a, b) => a - b), from: 'pdf-parts', at: Date.now() })); } catch (e) { /* 무시 */ } }
         const partFilesL = out.map(o => file(o.name, o.bytes)), allFile = file('공용', all);
         try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
         busy(null);
-        const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '음 ' + (parts[i].tab.report.notes || 0) + '개 · 가사 ' + (parts[i].tab.report.lyrics || 0) + '낱말' + (melDoubt.length ? ' · 초록 마디 ' + melDoubt.length + '개' : '') : '음 ' + (parts[i].tab.report.notes || 0) + '개')).join(' · ');
+        const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '음 ' + (parts[i].tab.report.notes || 0) + '개 · 가사 ' + (parts[i].tab.report.lyrics || 0) + '낱말' + (melDoubt.length ? ' · 초록 마디 ' + melDoubt.length + '개' : '') : '음 ' + (parts[i].tab.report.notes || 0) + '개' + ((parts[i].tab.doubt || []).length ? ' · 초록 마디 ' + parts[i].tab.doubt.length + '개' : ''))).join(' · ');
         if (opt && opt.part) {   /* 악보 올리기: 파일들은 내 악보함에, 내 악기의 파트는 지금 악보의 새 파트로 */
           try { if (window.__gpvLibAdd) partFilesL.concat([allFile]).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
           /* 파트마다 그 파트의 이름으로 차례로 넣는다 (12-15 20:38~20:41 수호: 「원래 있던 악보는 바꾸지 않고 앞뒤만 늘려서 마디씽크를 맞춘다」「베이스 악보에 손을댔다」「일렉기타2를 인식하지 모하고 멜로디악보(보컬)도 완성하지 못했다」).

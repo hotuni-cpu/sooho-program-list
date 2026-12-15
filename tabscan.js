@@ -118,15 +118,108 @@
   const isPdf = f => f && !f.getContext && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
   function pdfPages(f, onStatus) {
     return Promise.all([pdfjs(), f.arrayBuffer()]).then(r => r[0].getDocument({ data: new Uint8Array(r[1]) }).promise).then(pdf => {
-      const out = []; let p = Promise.resolve();
+      const out = [], book = { cls: [] }; let p = Promise.resolve();
       for (let n = 1; n <= Math.min(pdf.numPages, 40); n++) p = p.then(() => { if (onStatus) onStatus('PDF ' + n + ' / ' + pdf.numPages + '쪽 그리는 중…'); return pdf.getPage(n); }).then(pg => {
         const v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2400 / v1.width }), c = document.createElement('canvas');
         c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-        return pg.render({ canvasContext: x, viewport: vp }).promise.then(() => out.push(c));
+        return pg.render({ canvasContext: x, viewport: vp }).promise.then(() => vecRead(pg, vp, book).then(v => { c._vec = v; }).catch(() => {})).then(() => out.push(c));
       });
       return p.then(() => { try { pdf.destroy(); } catch (e) { /* 무시 */ } return out; });
     });
+  }
+  /* ---------- PDF 의 글자·기호 도형을 직접 읽기 (2026-12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」 — 아이디어 「PDF 선을 직접 읽기」) ----------
+     글자가 살아 있지 않은 PDF 도(그 PDF: Microsoft Print To PDF — 글꼴 0개, 글자가 모두 「칠한 도형」) 같은 글자는 같은 도형으로 들어 있다.
+     vecRead: 쪽의 그리기 명령에서 작은 칠한 도형(글자·기호)마다 「도형 모양(명령 차례 + 점 자리)」과 화면 자리를 모은다. 모양이 같은(점 자리 차이 0.45 안 — 인쇄기가 글자를 조금씩 다르게 다듬음) 도형은 한 「모양 묶음」.
+       흰 바탕 딱지: 타브 숫자는 줄을 가리려고 숫자 밑에 흰 도형을 먼저 칠한다(그 PDF: 숫자마다 15×15 흰 딱지) → 딱지 위의 도형만 타브 숫자다. 쉼표·박자 기호·꼬리에는 딱지가 없다.
+     vecAll: 그림으로 읽은 숫자·쉼표가 자기 자리의 모양 묶음에 표를 던진다(이 모양 = 3, 이 모양 = 8분쉼표 …). 묶음마다 다수결로 이름이 정해지면
+       ① 다른 값으로 읽힌 숫자를 그 이름으로 고치고 ② 딱지 없는 자리의 「숫자」(쉼표·박자 기호·꼬리·기둥 토막을 숫자로 읽은 것)는 버리며(쉼표 모양과 겹치면 쉼표로) ③ 그림에서 놓친 숫자(줄 위 딱지에 숫자 모양이 있는데 읽은 것이 없음)를 채운다.
+     딱지를 안 쓰는 PDF 는: 숫자 모양은 한 글꼴에서 키가 같다 → 키가 숫자들의 가운데값과 15% 넘게 다른 묶음은 숫자가 아니고, 같은 숫자 이름의 두 묶음 중 읽기 점수가 뚜렷이 낮은 쪽도 숫자가 아니다.
+     사진·그림만 든 PDF 는 도형이 없어 아무 일도 안 한다 */
+  function vecRead(pg, vp, book) {
+    return pg.getOperatorList().then(ol => { const O = root.pdfjsLib.OPS, T = vp.transform, mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+      let ctm = [1, 0, 0, 1, 0, 0], last = null, white = false; const st = [], glyphs = [], lines = [], masks = [], wst = [], beams = [];
+      const boxOf = mm => { const M = mul(T, ctm), xs = [], ys = []; [[mm[0], mm[2]], [mm[1], mm[2]], [mm[0], mm[3]], [mm[1], mm[3]]].forEach(q => { xs.push(M[0] * q[0] + M[2] * q[1] + M[4]); ys.push(M[1] * q[0] + M[3] * q[1] + M[5]); }); return [Math.min.apply(null, xs), Math.min.apply(null, ys), Math.max.apply(null, xs), Math.max.apply(null, ys)]; };
+      /* 도형의 범위는 점들에서 직접 잰다(pdf.js 가 주는 범위는 굽은 선이 많은 도형에서 틀릴 때가 있다 — 그 PDF 의 숫자 0) */
+      const mmOf = (ops, co) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, k = 0; const pt = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }; for (const op of ops) { if (op === O.moveTo || op === O.lineTo) { pt(co[k], co[k + 1]); k += 2; } else if (op === O.curveTo) { pt(co[k], co[k + 1]); pt(co[k + 2], co[k + 3]); pt(co[k + 4], co[k + 5]); k += 6; } else if (op === O.curveTo2 || op === O.curveTo3) { pt(co[k], co[k + 1]); pt(co[k + 2], co[k + 3]); k += 4; } else if (op === O.rectangle) { pt(co[k], co[k + 1]); pt(co[k] + co[k + 2], co[k + 1] + co[k + 3]); k += 4; } } return x1 < x0 ? null : [x0, x1, y0, y1]; };
+      const clsOf = (ops, co) => { const key = ops.join(','), n = co.length, x0 = co[0] || 0, y0 = co[1] || 0; for (const c of book.cls) { if (c.key !== key || c.co.length !== n) continue; let ok = true; for (let i = 0; i < n && ok; i++) if (Math.abs((co[i] - (i & 1 ? y0 : x0)) - c.co[i]) > .45) ok = false; if (ok) { c.n++; return c; } } const c = { id: book.cls.length, key, co: Array.from(co, (v, i) => v - (i & 1 ? y0 : x0)), n: 1, votes: {}, sc: {} }; book.cls.push(c); return c; };
+      for (let i = 0; i < ol.fnArray.length; i++) { const f = ol.fnArray[i], a = ol.argsArray[i];
+        if (f === O.save) { st.push(ctm.slice()); wst.push(white); } else if (f === O.restore) { if (st.length) { ctm = st.pop(); white = wst.pop(); } last = null; } else if (f === O.setFillRGBColor) white = a && a[0] >= 250 && a[1] >= 250 && a[2] >= 250; else if (f === O.transform) ctm = mul(ctm, a);
+        else if (f === O.constructPath) last = a;
+        else if ((f === O.fill || f === O.eoFill) && last && last[0] && last[1] && mmOf(last[0], last[1])) { const b = boxOf(mmOf(last[0], last[1])), w = b[2] - b[0], h = b[3] - b[1]; if (white) { if (w >= 5 && h >= 5 && w <= 80 && h <= 60 && masks.length < 20000) masks.push(b); } else if (last[0].length <= 6 && h >= 2 && h <= 22 && w >= 8 && w >= h * 1.5) { if (beams.length < 20000) beams.push(b); } else if (w >= 2 && h >= 4 && w <= 90 && h <= 90 && last[0].length >= 4 && last[1].length <= 1200 && glyphs.length < 20000) glyphs.push({ cls: clsOf(last[0], last[1]), box: b, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }); last = null; }
+        else if (f === O.stroke && last && last[0] && last[1] && mmOf(last[0], last[1])) { if (lines.length < 20000) lines.push(boxOf(mmOf(last[0], last[1]))); last = null; }
+        else if (f === O.endPath) last = null; }
+      glyphs.forEach(g => { g.mk = masks.findIndex(b => g.cx >= b[0] - 1 && g.cx <= b[2] + 1 && g.cy >= b[1] - 1 && g.cy <= b[3] + 1); g.mask = g.mk >= 0; }); book.masks = (book.masks || 0) + glyphs.filter(g => g.mask).length;
+      return { glyphs, lines, beams, book, masks: masks.length }; });
+  }
+  function vecAll(models, canvases, rep) {
+    const E3 = root.ScoreV3, c0 = canvases.find(c => c && c._vec), book = c0 && c0._vec.book; if (!book) return 0;
+    const st = rep.vec = { glyphs: 0, masks: book.masks || 0, classes: 0, named: 0, fixed: 0, dropped: 0, toRest: 0, added: 0, revived: 0, unknown: 0 }, MK = (book.masks || 0) >= 10, dg = gs => MK ? gs.filter(g => g.mask) : gs;
+    const each = fn => models.forEach((m, mi) => { const v = canvases[mi] && canvases[mi]._vec; if (!m || !m.staves || !v || !v.glyphs.length) return; m.staves.forEach(s => { const G = s.gap, gl = v.glyphs.filter(g => g.cy >= s.top - G * .6 && g.cy <= s.bot + G * .6 && g.cx >= s.x0 - G && g.cx <= s.x1 + G && g.box[3] - g.box[1] <= G * 3.6); fn(m, s, G, gl, b => gl.filter(g => g.cx >= b[0] - 1.5 && g.cx <= b[2] + 1.5 && g.cy >= b[1] - G * .25 && g.cy <= b[3] + G * .25).sort((p, q) => p.cx - q.cx), (v.masks || 0) >= 5, v, mi); }); });
+    const inS = (d, s, G) => d.box && d.y >= s.top - G * .3 && d.y <= s.bot + G * .3 && d.x >= s.x0 - G && d.x <= s.x1 + G;
+    /* ① 표 모으기 */
+    each((m, s, G, gl, under) => { st.glyphs += gl.length;
+      m.digits.forEach(d => { if (d.reject || d.ignored || !inS(d, s, G)) return; const ch = String(d.label), gs = dg(under(d.box)); if (!gs.length || gs.length !== ch.length) return; const w = (!E3 || !E3.eligible || E3.eligible(d)) ? 1 : .4; gs.forEach((g, i) => { const c = g.cls; c.votes[ch[i]] = (c.votes[ch[i]] || 0) + w; c.sc[ch[i]] = (c.sc[ch[i]] || 0) + w * (d.score || .8); c.hs = c.hs || []; c.hs.push((g.box[3] - g.box[1]) / G); }); });
+      (m.rests || []).forEach(r => { if (!r.box || !REST_UNITS[r.label]) return; const y = (r.box[1] + r.box[3]) / 2; if (y < s.top - G || y > s.bot + G) return; const gs = gl.filter(g => g.cx >= r.box[0] - 1.5 && g.cx <= r.box[2] + 1.5 && g.cy >= r.box[1] - 1.5 && g.cy <= r.box[3] + 1.5); if (gs.length !== 1) return; const c = gs[0].cls; c.votes[r.label] = (c.votes[r.label] || 0) + 1; c.hs = c.hs || []; c.hs.push((gs[0].box[3] - gs[0].box[1]) / G); }); });
+    /* ② 묶음 이름 정하기 */
+    const voted = book.cls.filter(c => c.hs && c.hs.length), isD = L => /^\d$/.test(L) || L === 'x' || L === 'X';
+    voted.forEach(c => { const e = Object.keys(c.votes).map(k => [k, c.votes[k]]).sort((a, b) => b[1] - a[1]), tot = e.reduce((n, q) => n + q[1], 0); c.h = c.hs.slice().sort((a, b) => a - b)[c.hs.length >> 1]; c.top = e[0][0]; c.share = e[0][1] / tot; c.tot = tot; c.rest = (e.find(q => REST_UNITS[q[0]]) || [])[0] || null; c.name = c.share >= .7 && tot >= (MK ? .9 : 1.5) ? c.top : null; });
+    /* 이름을 못 얻은 숫자 모양: 인쇄기가 같은 글자를 조금 다르게 다듬은 것 → 명령 차례가 같고 점 자리가 가장 가까운(둘째보다 두 배 넘게 가까운) 이름 있는 묶음의 이름을 물려받는다 */
+    if (MK) { const named = voted.filter(c => c.name && /^\d$/.test(c.name) && c.tot >= 3); book.cls.forEach(c => { if (c.name || c.heir) return; const cand = named.filter(q => q.key === c.key && q.co.length === c.co.length).map(q => { let mx = 0; for (let i = 0; i < c.co.length; i++) mx = Math.max(mx, Math.abs(c.co[i] - q.co[i])); return [mx, q]; }).sort((a, b) => a[0] - b[0]); if (cand.length && cand[0][0] <= 1.2 && (!cand[1] || cand[1][0] >= cand[0][0] * 2)) { c.name = cand[0][1].name; c.heir = 1; } }); }
+    /* X 모양: 딱지 위의 이름 없는 도형 중 곧은 선만으로 된 꼭짓점 12개짜리(덧셈표를 45도 돌린 꼴), 가로세로가 비슷한 것 = X(소리 없는 음). 그림 읽기가 X 로 읽은 표가 있으면 그것이 먼저 */
+    if (MK) { const O = root.pdfjsLib && root.pdfjsLib.OPS; if (O) book.cls.forEach(c => { if (c.name) return; const ops = c.key.split(',').map(Number), nL = ops.filter(o => o === O.lineTo).length, curve = ops.some(o => o === O.curveTo || o === O.curveTo2 || o === O.curveTo3); if (curve || nL !== 12 || ops.filter(o => o === O.moveTo).length !== 1) return; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < c.co.length; i += 2) { x0 = Math.min(x0, c.co[i]); x1 = Math.max(x1, c.co[i]); y0 = Math.min(y0, c.co[i + 1]); y1 = Math.max(y1, c.co[i + 1]); } const r = (x1 - x0) / Math.max(1e-6, y1 - y0); if (r >= .7 && r <= 1.45) c.name = 'X'; }); }
+    const dh = []; voted.forEach(c => { if (c.name && /^\d$/.test(c.name) && c.tot >= 3) dh.push(c.h); }); dh.sort((a, b) => a - b); const Hd = dh.length >= 3 ? dh[dh.length >> 1] : 0;
+    voted.forEach(c => { if (MK || !c.name || !isD(c.name) || !Hd) return; if (Math.abs(c.h - Hd) > Hd * .15) { c.was = c.name; c.name = c.rest || '-'; } });
+    if (!MK) { const by = {}; voted.forEach(c => { if (c.name && /^\d$/.test(c.name)) (by[c.name] = by[c.name] || []).push(c); }); Object.keys(by).forEach(k => { const a = by[k]; if (a.length < 2) return; a.forEach(c => { c.avg = (c.sc[k] || 0) / (c.votes[k] || 1); }); a.sort((p, q) => q.avg - p.avg); a.slice(1).forEach(c => { if (a[0].avg - c.avg >= .06 && a[0].tot >= 2) { c.was = c.name; c.name = c.rest || '-'; } }); }); }
+    /* 이름 없는 쉼표 모양(딱지를 쓰는 PDF 만): 타브 단 한가운데에, 딱지 없이, 여러 번 나오고 키가 줄 간격의 2.2~3.5배·폭 0.5~1.5배인 모양 = 4분쉼표로 본다(그 PDF: 그림 읽기가 4분쉼표를 한 번도 쉼표로 못 읽고 숫자 「4」로 읽었다).
+       길이는 어림(guess)이라, 파트 악보에서는 partRhythm 이 한 마디 합으로 다시 맞춘다 */
+    if (MK) { const cnt = new Map(); each((m, s, G, gl, under, pgMask, v) => { const mid = (s.top + s.bot) / 2, H = s.bot - s.top;
+        /* 기둥: 가는 세로 선(마디선처럼 단 높이를 다 채우는 선은 빼고)이 도형에 닿아 있고 도형 밖으로 반 칸 넘게 나감 */
+        const stems = v.lines.filter(L => L[2] - L[0] < 3 && L[3] - L[1] > G * .8 && L[3] > s.top - G * 4 && L[1] < s.bot + G * 4 && !(L[3] - L[1] >= H * .95 && L[1] >= s.top - G * .2 && L[3] <= s.bot + G * .2));
+        gl.forEach(g => { if (g.mask || g.cx < s.x0 + G * 3) return; const h = (g.box[3] - g.box[1]) / G, w = (g.box[2] - g.box[0]) / G; if (h < 1.2 || h > 3.6 || w < .5 || w > 1.6 || Math.abs(g.cy - mid) > G * 1.3) return;
+          const tch = stems.filter(L => L[0] >= g.box[0] - 2.5 && L[0] <= g.box[2] + 2.5 && L[1] <= g.box[3] + 2.5 && L[3] >= g.box[1] - 2.5), sm = tch.find(L => L[3] > g.box[3] + G * .5 || L[1] < g.box[1] - G * .5); g.stemX = sm ? (sm[0] + sm[2]) / 2 : null;
+          const q = cnt.get(g.cls) || { n: 0, st: 0, fl: 0, h: 0 }; q.n++; if (sm) q.st++; else if (tch.length) q.fl++; q.h += h; cnt.set(g.cls, q); });
+        /* 점음표의 점: 딱지 없는 작은 점이 타브 숫자 바로 오른쪽(칸 0.9 안)에 있다 → 그 숫자 자리를 적어 둔다(partRhythm 이 길이를 1.5배로) */
+        s.vecDots = []; gl.forEach(g => { if (g.mask || g.box[2] - g.box[0] > G * .5 || g.box[3] - g.box[1] > G * .5) return; const d = gl.find(q => q.mask && g.box[0] - q.box[2] > -1 && g.box[0] - q.box[2] < G * .9 && Math.abs(g.cy - q.cy) < G * .65); if (d) s.vecDots.push(d.cx); }); });
+      cnt.forEach((q, c) => { if (q.n < 3) return; if (q.st >= q.n * .7) { if (!c.name || c.guess) { c.name = 'slash'; c.guess = 0; } } else if (!c.name && q.fl >= q.n * .7) c.name = 'flag'; else if (!c.name && q.st + q.fl <= q.n * .15 && q.h / q.n >= 2.2) { c.name = 'qrest'; c.guess = 1; } }); }
+    /* 박 길이 재료(빔·기둥·꼬리)를 단마다 붙여 둔다 → partRhythm 이 그림 대신 이것으로 센다 */
+    each((m, s, G, gl, under, pgMask, v) => { const H = s.bot - s.top; s.vec = { stems: v.lines.filter(L => L[2] - L[0] < 3 && L[3] - L[1] > G * .8 && L[3] > s.top - G * 5 && L[1] < s.bot + G * 5 && !(L[3] - L[1] >= H * .95 && L[1] >= s.top - G * .2 && L[3] <= s.bot + G * .2)), beams: (v.beams || []).filter(b => b[3] > s.top - G * 5 && b[1] < s.bot + G * 5), flags: gl.filter(g => g.cls.name === 'flag').map(g => g.box) }; });
+    st.classes = voted.length; st.named = book.cls.filter(c => c.name && c.name !== '-').length; st.notDigit = voted.filter(c => c.was).map(c => c.was + '→' + c.name + '(' + c.n + ')');
+    /* ③ 고치기 */
+    each((m, s, G, gl, under, pgMask) => { const used = new Set();
+      m.digits.forEach(d => { if (!inS(d, s, G) || d.ignored || !/^\d+$/.test(String(d.label))) return; /* X(소리 없는 음)는 선으로 그린 도형이라 딱지가 없다 — 건드리지 않음 */ const gs = under(d.box); gs.forEach(g => used.add(g)); const gm = dg(gs); if (d.ai || (d.verified && !(MK && pgMask && !gm.length))) return;
+        if (MK ? !gm.length : !gs.length) { /* 딱지를 쓰는 쪽인데 이 「숫자」 자리에는 딱지 위 도형이 없다 → 숫자가 아님. 쉼표 모양과 겹치면 쉼표로 */ if (MK && pgMask && !d.reject) { d.reject = true; st.dropped++; const rg = gl.find(g => REST_UNITS[g.cls.name] && g.box[0] <= d.box[2] && g.box[2] >= d.box[0] && g.box[1] <= d.box[3] && g.box[3] >= d.box[1]); d.vecDrop = rg ? rg.cls.name : '-'; } return; }
+        if (d.reject) { /* 숫자가 아니라고 버렸는데 그 자리 도형은 숫자 모양 하나 → 되살림(묶인 두 자리의 뒷자리·괄호·붙임줄 뒤 음은 그대로) */ if (d.merged || d.pairTail || d.paren || d.tied) return; if (gm.length === 1 && gm[0].cls.name && /^\d$/.test(gm[0].cls.name) && Math.abs(gm[0].cy - d.y) < G * .2 && !m.digits.some(e => e !== d && !e.reject && e.box && Math.abs(e.y - d.y) < G * .2 && e.box[0] <= gm[0].cx && e.box[2] >= gm[0].cx)) { d.reject = false; d.was = d.label; d.label = gm[0].cls.name; d.score = .97; d.margin = .2; d.vec = 2; st.revived++; } return; }
+        const names = gm.map(g => g.cls.name);
+        if (!MK && names.every(nm => nm && !isD(nm))) { d.reject = true; d.vecDrop = names[0]; st.dropped++; const rl = names.find(nm => REST_UNITS[nm]); if (rl) { (m.rests = m.rests || []).push({ label: rl, score: .95, margin: .2, box: gm[0].box.map(Math.round), kind: 'rest', vec: 1 }); st.toRest++; } return; }
+        if (names.every(nm => nm && /^\d$/.test(nm))) { const nl = names.join(''); if (nl !== String(d.label) && +nl <= 24 && (nl.length === 1 || nl[0] !== '0')) { d.was = d.label; d.label = nl; d.vec = 1; st.fixed++; } if (String(d.label) === nl) { d.score = Math.max(d.score || 0, .97); d.margin = Math.max(d.margin || 0, .2); } } });
+      /* 두 자리 숫자: 흰 딱지 하나 위에 숫자 모양 둘 → 한 숫자(그 PDF 기타 2: 「10」을 「1」·「0」 두 음으로 읽었다) */
+      if (pgMask) { const byM = new Map(); gl.forEach(g => { if (g.mk >= 0 && g.cls.name && /^\d$/.test(g.cls.name)) { if (!byM.has(g.mk)) byM.set(g.mk, []); byM.get(g.mk).push(g); } });
+        byM.forEach(a => { if (a.length !== 2) return; a.sort((p2, q2) => p2.cx - q2.cx); const lab = a[0].cls.name + a[1].cls.name; if (+lab > 24 || a[0].cls.name === '0') return; const own = g => m.digits.find(d => !d.reject && !d.ignored && d.box && d.box[0] - 1.5 <= g.cx && d.box[2] + 1.5 >= g.cx && Math.abs(d.y - g.cy) < G * .45);
+          const d1 = own(a[0]), d2 = own(a[1]); if (!d1 || !d2 || d1 === d2) return; d1.was = d1.label; d1.label = lab; d1.box = [Math.min(d1.box[0], d2.box[0]), Math.min(d1.box[1], d2.box[1]), Math.max(d1.box[2], d2.box[2]), Math.max(d1.box[3], d2.box[3])]; d1.x = (d1.box[0] + d1.box[2]) / 2; d1.score = .97; d1.margin = .2; d1.vec = 3; d1.twoDigit = true; d2.reject = true; d2.merged = true; st.pair = (st.pair || 0) + 1; }); }
+      /* X(소리 없는 음): 선 두 개가 같은 가운데에서 엇갈린 도형(대각선 둘). 줄 위에 있고 그 자리에 읽은 것이 없으면 X 로 넣는다 */
+      if (pgMask) { const vv = canvases[models.indexOf(m)]._vec, xs = vv.lines.filter(L => { const w = L[2] - L[0], h = L[3] - L[1]; return w >= G * .35 && w <= G * 1.2 && h >= G * .35 && h <= G * 1.2 && L[1] < s.bot + G * .5 && L[3] > s.top - G * .5; });
+        for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) { const A = xs[i], B = xs[j], ax = (A[0] + A[2]) / 2, ay = (A[1] + A[3]) / 2, bx2 = (B[0] + B[2]) / 2, by = (B[1] + B[3]) / 2; if (Math.abs(ax - bx2) > 2.5 || Math.abs(ay - by) > 2.5) continue;
+          const l = s.lines.reduce((a, b) => Math.abs(a.y - ay) < Math.abs(b.y - ay) ? a : b); if (Math.abs(l.y - ay) > G * .3 || ax < s.x0 + G * 3) continue;
+          if (m.digits.some(d => d.box && !d.reject && Math.abs(d.y - l.y) < G * .3 && Math.abs(d.x - ax) < G * .5)) continue;
+          m.digits.push({ label: 'X', x: ax, y: l.y, box: [Math.round(Math.min(A[0], B[0])), Math.round(Math.min(A[1], B[1])), Math.round(Math.max(A[2], B[2])), Math.round(Math.max(A[3], B[3]))], score: .97, margin: .2, vecNew: true, vecX: true }); st.xAdd = (st.xAdd || 0) + 1; } }
+      /* 놓친 숫자: 줄 위에 숫자 모양이 있는데 읽은 숫자가 없다 */
+      const head = s.x0 + G * 3; gl.forEach(g => { if (MK && !g.mask) return; if (used.has(g) || g.cx < head) return; const l = s.lines.reduce((a, b) => Math.abs(a.y - g.cy) < Math.abs(b.y - g.cy) ? a : b); if (Math.abs(l.y - g.cy) > G * .22) return;
+        if ([s.header && s.header.tab, s.header && s.header.time].some(t => t && t.box && g.cx >= t.box[0] - 2 && g.cx <= t.box[2] + 2)) return;
+        if (m.digits.some(d => d.box && Math.abs(d.y - l.y) < G * .3 && g.cx >= d.box[0] - G * .15 && g.cx <= d.box[2] + G * .15)) return;
+        if (!g.cls.name || !/^(\d|X)$/.test(g.cls.name)) { st.unknown++; return; } if (g.cls.name === 'X') st.xAdd = (st.xAdd || 0) + 1;
+        m.digits.push({ label: g.cls.name, x: g.cx, y: l.y, box: g.box.map(Math.round), score: .97, margin: .2, vecNew: true }); st.added++; }); });
+    /* ④ 쉼표 모양인데 그림 읽기가 쉼표로 못 읽은 자리 → 쉼표로 넣는다(딱지를 쓰는 PDF 만) */
+    if (MK) each((m, s, G, gl, under, pgMask) => { if (!pgMask) return; gl.forEach(g => { if (g.mask || !REST_UNITS[g.cls.name] || g.cx < s.x0 + G * 3 || g.cy < s.top - G * .3 || g.cy > s.bot + G * .3) return; if ((m.rests || []).some(r => r.box && r.box[0] - 2 <= g.cx && r.box[2] + 2 >= g.cx && r.box[1] - G <= g.cy && r.box[3] + G >= g.cy)) return; (m.rests = m.rests || []).push({ label: g.cls.name, score: .95, margin: .2, box: g.box.map(Math.round), kind: 'rest', vec: 1, guess: !!g.cls.guess }); st.toRest++; }); });
+    /* ⑤ 박자 빗금(/ 모양 머리에 기둥이 달린 음 — 「앞의 코드를 이 박자로 친다」): 그 파트의 바로 앞 코드(숫자 묶음)를 빗금 자리에 그대로 한 번 더 넣는다. 빗금이 코드보다 먼저 나오면 넣지 않는다.
+       파트 = 한 줄(시스템) 안에서 몇 번째 타브 단인지(partLayout). 줄·쪽이 바뀌어도 같은 파트의 앞 코드를 이어 쓴다 */
+    if (MK && book.cls.some(c => c.name === 'slash')) { st.slash = 0; const L = partLayout(models), lastOf = {};
+      models.forEach((m, mi) => { const v = canvases[mi] && canvases[mi]._vec; if (!m || !m.staves || !v) return; m.staves.slice().sort((a, b) => a.top - b.top).forEach(s => { const G = s.gap; let part = 0; if (L.multi) { const sy = L.systems.find(q => q.mi === mi && q.tabs.indexOf(s) >= 0); part = sy ? sy.tabs.indexOf(s) : 0; }
+          const sl = v.glyphs.filter(g => !g.mask && g.cls.name === 'slash' && g.stemX != null && g.cy >= s.top - G * .6 && g.cy <= s.bot + G * .6 && g.cx >= s.x0 + G * 3 && g.cx <= s.x1 + G).map(g => ({ x: g.stemX, g }));
+          /* 빗금 오른쪽 옆(빗금 높이 안)의 작은 점 = 점음표(위쪽 밖의 점은 스타카토) */ s.vecDots = s.vecDots || []; sl.forEach(o => { const g = o.g; if (v.glyphs.some(q => !q.mask && q !== g && q.box[2] - q.box[0] <= G * .5 && q.box[3] - q.box[1] <= G * .5 && q.box[0] >= g.box[2] - 1 && q.box[0] <= g.box[2] + G * .9 && q.cy >= g.box[1] + 1 && q.cy <= g.box[3])) s.vecDots.push(o.x); });
+          const ds = m.digits.filter(d => !d.reject && !d.ignored && d.box && inS(d, s, G) && d.x > (s.partHead || 0)).sort((a, b) => a.x - b.x), items = []; ds.forEach(d => { const c = items[items.length - 1]; if (c && !c.g && d.x - c.x < G * .6) c.ds.push(d); else items.push({ x: d.x, ds: [d] }); }); sl.forEach(o => items.push(o)); items.sort((a, b) => a.x - b.x);
+          items.forEach(it => { if (!it.g) { lastOf[part] = it.ds.map(d => ({ label: d.label, li: s.lines.reduce((bi, l, i) => Math.abs(l.y - d.y) < Math.abs(s.lines[bi].y - d.y) ? i : bi, 0) })); return; } const last = lastOf[part]; if (!last || !last.length) return; last.forEach(o => { const l = s.lines[o.li]; if (!l) return; m.digits.push({ label: o.label, x: it.x, y: l.y, box: [Math.round(it.x - G * .3), Math.round(l.y - G * .4), Math.round(it.x + G * .3), Math.round(l.y + G * .4)], score: .97, margin: .2, vecNew: true, slash: true }); }); st.slash++; }); }); }); }
+    return st.fixed + st.dropped + st.added + st.revived + st.toRest + (st.slash || 0);
   }
   /** 파일(사진·PDF)·캔버스 목록 -> 쪽 그림 목록 */
   function pages(list, onStatus) {
@@ -614,7 +707,7 @@
     notationBeats(bars, models, barUnits, report);
     halfByGap(bars, barUnits, report);
     /* at: 이 마디가 어느 그림(page)의 어디(edge = 오른쪽 마디선)에 있었고, 맞추기 전 읽은 길이(raw, 16분음표 단위)가 얼마였나 — 7번 「이어 붙인 곳 박자 검사」가 씀 */
-    const tabBars = bars.map(b => { const raw = b.evs.reduce((a, e) => a + (e.units || 0), 0), timed = b.evs.filter(e => e.timed).length; return { beats: settle(b.evs, barUnits), at: { page: b.mi, edge: b.edge, raw, timed, n: b.evs.length } }; });
+    const tabBars = bars.map(b => { const raw = b.evs.reduce((a, e) => a + (e.units || 0), 0), timed = b.evs.filter(e => e.timed).length; return { beats: settle(b.evs, barUnits), at: { page: b.mi, edge: b.edge, top: b.sTop, raw, timed, n: b.evs.length } }; });
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
     tabBars.forEach(b => b.beats.forEach(bt => { report.notes += bt.notes.length; }));
     // 조성 찾기 -> opt.solfa 를 켰을 때만, 가사가 없어도 음이 있는 모든 박에 멜로디(가장 높은 음)의 계이름
@@ -946,6 +1039,7 @@
           return q;
         });
       });
+      if (opt.vector !== false) p = p.then(() => { try { opt.vecInfo = {}; vecAll(models, canvases, opt.vecInfo); } catch (e) { opt.vecInfo = { error: String(e && e.message || e) }; } });
       // AI 도우미(aihelp.js): 주인의 Claude·ChatGPT 가 있으면 확실하지 않은 숫자·가사를 묻고 배움, 없으면 기록만
       if (root.AIHelp && opt.ai !== false) p = p.then(() => root.AIHelp.improve(models, canvases, { title: opt.title, onStatus: opt.onStatus, compare: opt.compare, fresh: !!opt.fresh }).then(r => { opt.aiResult = r; }).catch(() => {}));
       return p.then(() => {
@@ -954,6 +1048,10 @@
         // 그림체 사전: 확신한 기호 모양을 저장하고, 확신 못 한 숫자를 저장된 모양과 견주어 읽음
         try { if (root.ScoreLearn && root.ScoreLearn.styleHarvest) { const hv = root.ScoreLearn.styleHarvest(models, opt.title || '', canvases); opt.styleInfo = { added: hv.added, fixed: root.ScoreLearn.styleApply(models, opt.title || '', root.ScoreV3 && root.ScoreV3.eligible) }; } } catch (e) { /* 무시 */ }
         const tab = toTab(models, opt);
+        /* 한 단짜리 악보에도 파트 악보의 박자 읽기(줄 안 기둥·빔·꼬리, PDF 도형)를 쓴다 (12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」 — 「엔진 본체·한 단 악보에 같은 박자 읽기」).
+           한 마디 합이 박자표와 안 맞는 마디에만 — 이미 맞은 마디는 건드리지 않는다 */
+        if (opt.rhythmFix !== false) rhythmFix(models, canvases, tab);
+        if (opt.vecInfo) tab.report.vec = opt.vecInfo.vec || opt.vecInfo;
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
         // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)
         if (root.AIHelp && root.AIHelp.archive && opt.archive !== false) { try { root.AIHelp.archive(canvases, tab, { title: opt.title, ai: opt.aiResult && opt.aiResult.compare ? { engine: root.ScoreV4.version, at: Date.now(), fixed: opt.aiResult.compare.fixed } : null }); } catch (e) { /* 무시 */ } }
@@ -1024,6 +1122,13 @@
     bars.forEach(bar => { const bts = bar.beats || []; if (!bts.length || bts.some(b => !b.src && b.notes.length)) return; st.bars++;
       const info = bts.map(bt => { if (!bt.notes.length) return { rest: true, u: bt.units };
         const top = Math.min.apply(null, bt.notes.map(n => ys[nL - 1 - n.string] != null ? ys[nL - 1 - n.string] : s.top)), bot = Math.max.apply(null, bt.notes.map(n => ys[nL - 1 - n.string] != null ? ys[nL - 1 - n.string] : s.bot)), bx = Math.round(bt.src.x);
+        /* PDF 도형으로 세기: 숫자에 닿은 기둥(선) → 그 기둥을 가로지르는 빔 줄 수(같은 높이는 한 줄) · 꼬리 도형 → 길이 */
+        if (s.vec && s.vec.stems.length) { const V = s.vec, L0 = V.stems.filter(L => Math.abs((L[0] + L[2]) / 2 - bx) < G * .45 && L[3] > top - G * 1.3 && L[1] < bot + G * 1.3).sort((p2, q2) => (q2[3] - q2[1]) - (p2[3] - p2[1]))[0];
+          if (L0) { const lx = (L0[0] + L0[2]) / 2, ys2 = V.beams.filter(b => b[0] - 2 <= lx && b[2] + 2 >= lx && b[1] <= L0[3] + 3 && b[3] >= L0[1] - 3).map(b => (b[1] + b[3]) / 2).sort((p2, q2) => p2 - q2); let nb = 0, ly = -1e9; ys2.forEach(y => { if (y - ly > G * .3) nb++; ly = y; });
+            const fl = !nb && V.flags.some(f => f[0] >= lx - 3 && f[0] <= lx + G && f[1] <= L0[3] + 3 && f[3] >= L0[1] - 3);
+            let u = nb >= 2 ? 1 : nb === 1 ? 2 : fl ? 2 : 4; st.vecRh = (st.vecRh || 0) + 1;
+            if (s.vecDots && s.vecDots.some(x => Math.abs(x - bx) < G * .5) && ALLOWED.includes(u * 1.5)) { u = u * 1.5; st.vdot = (st.vdot || 0) + 1; }
+            bt._u = u; return { rest: false, u, stem: 1 }; } }
         let up = stemAt(bx, top - G * .55, -1), dn = stemAt(bx, bot + G * .55, 1);
         /* 기둥이 안 보이는데 맨 위 숫자가 3·7 이고 그 아래에 다른 음이 있으면: 위 숫자는 옆 음의 꼬리·쉼표를 숫자로 읽은 것일 수 있다 → 그 숫자를 빼고 다시 찾아 기둥이 나오면 그 숫자를 지운다 (그 PDF 1마디: 4 위의 「3」) */
         if (!up && !dn && bt.notes.length >= 2) { const hi = bt.notes.slice().sort((a, b) => b.string - a.string)[0]; if (hi.fret === 3 || hi.fret === 7) { const rest2 = bt.notes.filter(n => n !== hi), top2 = Math.min.apply(null, rest2.map(n => ys[nL - 1 - n.string] != null ? ys[nL - 1 - n.string] : s.top)), up2 = stemAt(bx, top2 - G * .55, -1); if (up2) { bt.notes = rest2; up = up2; st.rest3++; } } }
@@ -1033,14 +1138,15 @@
         const bands = sd => { const xp = sm.x + sd * Math.round(G * .9), minT = Math.max(4, Math.round(G * .22)); let n = 0, run = 0; for (let k = -3; k <= G * 1.7; k++) { const y = ye - dir * k; if (dk(xp, y) && dk(xp + sd * 3, y)) run++; else { if (run >= minT) n++; run = 0; } } if (run >= minT) n++; return n; };
         const nb = Math.max(r1 >= G * 1.2 ? bands(1) : 0, l1 >= G * 1.2 ? bands(-1) : 0);
         let u = 4; if (nb >= 2) u = 1; else if (nb === 1) u = 2;
-        else { let ink = 0, tot = 0; for (let yy = 0; yy < G * 1.3; yy++) for (let xx = 3; xx < G * .9; xx++) { tot++; if (dk(sm.x + xx, ye - dir * yy)) ink++; } if (tot && ink / tot >= .16) u = 2; }
+        else { let ink = 0, tot = 0; for (let yy = 0; yy < G * 1.3; yy++) { const yq = ye - dir * yy; if (ys.some(ly => Math.abs(ly - yq) <= 3)) continue;   /* 타브 줄 자체는 꼬리 잉크로 세지 않는다(기둥 끝이 줄 가까이에서 끝나는 4분음표를 8분으로 읽었다 — 그 PDF 21마디 코드) */ for (let xx = 3; xx < G * .9; xx++) { tot++; if (dk(sm.x + xx, yq)) ink++; } } if (tot && ink / tot >= .16) u = 2; }
         if (st.dbg && st.dbg.length < 40) st.dbg.push({ x: bx, top: Math.round(top), sx: sm.x, len: sm.len, end: Math.round(sm.end), dir, r1, l1, nb, u, fr: bt.notes.map(n => n.fret).join('+') });
+        if (s.vecDots && s.vecDots.some(x => Math.abs(x - bx) < G * .5) && ALLOWED.includes(u * 1.5)) { u = u * 1.5; st.vdot = (st.vdot || 0) + 1; }
         bt._u = u; return { rest: false, u, stem: 1 }; });
-      const tryFit = (inf, exact) => { let notes = 0, k = 0, rs = 0, ok = true; inf.forEach(o => { if (o.rest) { k++; rs += o.u; } else if (!o.u) ok = false; else notes += o.u; }); if (!ok) return null; if (notes + rs === unit) return inf.map(o => o.u); if (!exact && k && notes < unit) { const each = (unit - notes) / k; if (ALLOWED.includes(each)) return inf.map(o => o.rest ? each : o.u); } return null; };
+      const tryFit = (inf, exact) => { let notes = 0, k = 0, rs = 0, ok = true; inf.forEach(o => { if (o.rest) { k++; rs += o.u; } else if (!o.u) ok = false; else notes += o.u; }); if (!ok) return null; if (notes + rs === unit) return inf.map(o => o.u); if (!exact && k && notes < unit) { const each = (unit - notes) / k; if ([1, 2, 4, 8, 16].includes(each)) /* 쉼표들이 3·6·12(점 길이)씩 나눠 갖는 일은 거의 없다 — 그 PDF 12마디가 「점16분 쉼표 넷」이 됐다 */ return inf.map(o => o.rest ? each : o.u); } return null; };
       let fit = tryFit(info, true), asRest = [];
       if (!fit && tryFit(info) && false) fit = null;
       const lateShare = () => { if (!fit) { /* 기둥 없는 한 음짜리 3·7 → 쉼표로 보면 맞는지 */ const cand = info.map((o, i) => (!o.rest && !o.stem && bts[i].notes.length === 1 && (bts[i].notes[0].fret === 3 || bts[i].notes[0].fret === 7)) ? i : -1).filter(i => i >= 0);
-        if (cand.length && cand.length <= 3) { const inf2 = info.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 2 } : o); fit = tryFit(inf2); if (!fit) { const inf3 = inf2.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 0 } : o), notes = inf3.reduce((n, o) => n + (o.rest ? 0 : o.u), 0), kk = inf3.filter(o => o.rest).length; if (inf3.every(o => o.rest || o.u) && kk && ALLOWED.includes((unit - notes) / kk)) fit = inf3.map(o => o.rest ? (unit - notes) / kk : o.u); } if (fit) asRest = cand; } } };
+        if (cand.length && cand.length <= 3) { const inf2 = info.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 2 } : o); fit = tryFit(inf2); if (!fit) { const inf3 = inf2.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 0 } : o), notes = inf3.reduce((n, o) => n + (o.rest ? 0 : o.u), 0), kk = inf3.filter(o => o.rest).length; if (inf3.every(o => o.rest || o.u) && kk && [1, 2, 4, 8, 16].includes((unit - notes) / kk)) fit = inf3.map(o => o.rest ? (unit - notes) / kk : o.u); } if (fit) asRest = cand; } } };
       /* 쉼표를 엔진이 놓친 마디: 박 사이 가로 간격이 길이에 견줘 남는 자리에 쉼표를 넣어 한 마디가 딱 맞으면 그렇게 (그 PDF 1마디: 5 5 [쉼표] 5 4 4 — 첫 쉼표를 엔진이 못 찾음) */
       let ins = null;
       if (!fit && info.every(o => o.rest || o.u) && bts.length >= 3) { const us = info.map(o => o.u), tot = us.reduce((a2, b2) => a2 + b2, 0);
@@ -1057,6 +1163,10 @@
       if (ins) { ins.sort((a2, b2) => b2.after - a2.after).forEach(o => { bts.splice(o.after + 1, 0, { units: o.u, notes: [], rest: true, src: { mi: (bts[o.after].src || {}).mi, x: o.x, g: G } }); fit.splice(o.after + 1, 0, o.u); st.restAdd = (st.restAdd || 0) + 1; }); }
       let chg = !!ins; bts.forEach((bt, i) => { if (asRest.indexOf(i) >= 0) { bt.notes = []; bt.rest = true; st.rest3++; chg = true; } if (bt.units !== fit[i]) { bt.units = fit[i]; chg = true; } }); st.fit++; if (chg) st.changed++; });
   }
+  function rhythmFix(models, canvases, tab) { try { const unit = 16 * tab.timeSig[0] / tab.timeSig[1], rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }, grp = new Map();
+      tab.bars.forEach(b => { if (!b.at || b.at.top == null) return; if (b.beats.reduce((n, bt) => n + bt.units, 0) === unit) return; const k = b.at.page + ':' + b.at.top; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(b); });
+      grp.forEach((bs, k) => { const mi = +k.split(':')[0], top = +k.split(':')[1], m = models[mi], s = m && m.staves && m.staves.find(q => Math.abs(q.top - top) < .5); if (s && canvases[mi]) partRhythm(canvases[mi], s, bs, unit, rst); });
+      tab.report.rhythmFix = rst; return rst; } catch (e) { return null; /* 그림을 못 읽으면 엔진이 읽은 대로 */ } }
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     /* 오선 둘레의 글자는 엔진이 「머리글」로 보고 읽지 않는다(코드·가사는 타브 둘레 것만 읽음) → 오선 위(코드)·오선 바로 아래(가사) 글자를 여기서 따로 읽는다. 원래 글자 목록은 건드리지 않고 복사본을 읽힌다 */
@@ -1145,7 +1255,7 @@
          박자가 한 마디 딱 맞게 읽힌 단(타브: partRhythm 이 맞춘 마디, 멜로디: 길이 합이 맞은 마디)의 「가로 자리 → 마디 안 시각」을 모아, 안 맞은 단의 박을 그 시각에 놓는다.
          박 사이의 칸이 그 박의 길이가 되고(기둥으로 읽은 길이가 더 짧으면 그 길이 + 쉼표), 합은 늘 한 마디가 된다 */
       const cross = { tab: 0, mel: 0, skip: 0 };
-      if (opt.cross !== false) { const pieces = u => { const o = []; let left = u, gd = 0; while (left > 0 && gd++ < 8) { const a2 = ALLOWED.find(v => v <= left); if (!a2) break; o.push(a2); left -= a2; } return left > 0 ? null : o; };
+      if (opt.cross !== false) { const pieces = u => { const o = []; let left = u, gd = 0; while (left > 0 && gd++ < 8) { const a2 = [16, 8, 4, 2, 1].find(v => v <= left); if (!a2) break; o.push(a2); left -= a2; } return left > 0 ? null : o; };
         for (let bi = 0; bi < melRaw.length; bi++) { const A = [], addA = (x, t) => { if (x == null) return; const q2 = A.find(o => Math.abs(o.x - x) <= 4); if (q2) { if (Math.abs(q2.t - t) > .01) q2.bad = 1; } else A.push({ x, t }); };
           const mr = melRaw[bi]; if (!mr.badR && mr.evs.length > 1) { let t = 0; mr.evs.forEach(e => { addA(e.x, t); t += e.units; }); }
           parts.forEach(pt => { const b = pt.tab.bars[bi]; if (!b || !b._fit || !b._x) return; let t = 0; b.beats.forEach(bt => { if (bt.src && bt.src.x != null && bt.notes.length) addA(bt.src.x, t); t += bt.units; }); });
@@ -1154,12 +1264,45 @@
           const tOf = x => { const n = An.length; if (x <= An[0].x) { const per = (An[1].x - An[0].x) / (An[1].t - An[0].t); return Math.max(0, An[0].t - (An[0].x - x) / per); } if (x >= An[n - 1].x) { const per = (An[n - 1].x - An[n - 2].x) / (An[n - 1].t - An[n - 2].t); return Math.min(unit - 1, An[n - 1].t + (x - An[n - 1].x) / per); } for (let i = 1; i < n; i++) if (x <= An[i].x) return An[i - 1].t + (x - An[i - 1].x) / (An[i].x - An[i - 1].x) * (An[i].t - An[i - 1].t); return 0; };
           const lay = (items) => { /* items: [{x, u(읽은 길이, 0 = 모름), make(units) → 박}] → 새 박 목록 또는 null */ const ts = items.map(o => Math.round(tOf(o.x))); for (let i = 1; i < ts.length; i++) if (ts[i] <= ts[i - 1]) ts[i] = ts[i - 1] + 1; if (!ts.length || ts[ts.length - 1] >= unit || ts[0] < 0) return null;
             const out = []; if (ts[0] > 0) { const pc = pieces(ts[0]); if (!pc) return null; pc.forEach(u => out.push({ units: u, notes: [], rest: true })); }
-            for (let i = 0; i < items.length; i++) { const slot = (i + 1 < ts.length ? ts[i + 1] : unit) - ts[i]; let u = items[i].u && items[i].u <= slot ? items[i].u : slot; if (!ALLOWED.includes(u)) u = ALLOWED.find(v => v <= slot); out.push(items[i].make(u)); const rem = slot - u; if (rem > 0) { const pc = pieces(rem); if (!pc) return null; pc.forEach(u2 => out.push({ units: u2, notes: [], rest: true })); } }
+            for (let i = 0; i < items.length; i++) { const slot = (i + 1 < ts.length ? ts[i + 1] : unit) - ts[i]; let u = items[i].u && items[i].u <= slot ? items[i].u : slot; if (!(items[i].u && items[i].u <= slot) && ![16, 8, 4, 2, 1].includes(u)) u = [16, 8, 4, 2, 1].find(v => v <= slot);   /* 읽은 길이가 없으면 점 길이는 만들지 않는다 */ out.push(items[i].make(u)); const rem = slot - u; if (rem > 0) { const pc = pieces(rem); if (!pc) return null; pc.forEach(u2 => out.push({ units: u2, notes: [], rest: true })); } }
             return out; };
           parts.forEach(pt => { const b = pt.tab.bars[bi]; if (!b || b._fit || !b._x) return; const nts = b.beats.filter(bt => bt.notes.length); if (!nts.length || nts.some(bt => !bt.src || bt.src.x == null)) return;
             const nb2 = lay(nts.map(bt => ({ x: bt.src.x, u: bt._u || 0, make: u => { bt.units = u; return bt; } }))); if (nb2) { b.beats = nb2; b._fit = 2; cross.tab++; pt.tab.report.rhythm.cross = (pt.tab.report.rhythm.cross || 0) + 1; } else cross.skip++; });
           if (mr.badR && mr.evs.length && !mr.evs[0].wholeRest) { const ne2 = mr.evs.filter(e => e.notes.length); if (ne2.length) { const nb2 = lay(ne2.map(e => ({ x: e.x, u: 0, make: u => { e.units = u; return e; } }))); if (nb2) { mr.evs = nb2.map(o => o.timed ? o : Object.assign({ timed: true, x: 0 }, o)); mr.badR = false; mr.bad = mr.badP; cross.mel++; } } } } }
       info.cross = cross;
+      /* Claude 줄 읽기를 파트마다 (아이디어 7, 12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」): 파트의 단만 줄마다 잘라 opt.lineRead(줄 그림들, 그 파트의 엔진 결과)에 넘긴다(뷰어: aihelp.js readTab).
+         Claude 가 읽은 줄의 마디 수가 엔진과 같을 때만, 엔진이 박자를 못 맞춘 마디(한 마디 합이 틀리거나 그림·도형으로 맞추지 못한 마디)를 Claude 것으로 바꾼다. 이미 맞은 마디는 그대로 */
+      const aiStep = () => { if (typeof opt.lineRead !== 'function') return Promise.resolve(); let chain = Promise.resolve(); info.ai = { lines: 0, used: 0 };
+        parts.forEach((pt, k) => { const sysI = [], starts = []; let at = 0; L.systems.forEach((sy, si) => { if (sy.tabs[k]) { sysI.push(si); starts.push(at); } at += sy.count; }); if (!sysI.length) return;
+          const imgs = sysI.map(si => { const sy = L.systems[si], t = sy.tabs[k], g = t.gap, c = canvases[sy.mi], above = k > 0 ? sy.tabs[k - 1].bot : (sy.nb ? sy.nb.bot : t.top - g * 6), below = sy.tabs[k + 1] ? sy.tabs[k + 1].top : t.bot + g * 6;
+            const y0 = Math.max(0, Math.round(Math.max(above + g, t.top - g * 4))), y1 = Math.min(c.height, Math.round(Math.min(below - g, t.bot + g * 4))), o = document.createElement('canvas'); o.width = c.width; o.height = Math.max(8, y1 - y0); const x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.drawImage(c, 0, y0, c.width, y1 - y0, 0, 0, c.width, y1 - y0); return o; });
+          const counts = sysI.map(si => L.systems[si].count), sub = []; sysI.forEach((si, j) => { for (let i = 0; i < counts[j]; i++) sub.push(pt.tab.bars[starts[j] + i]); });
+          chain = chain.then(() => Promise.resolve(opt.lineRead(imgs, Object.assign({}, pt.tab, { bars: sub, systems: counts.slice() }), k)).catch(() => null)).then(t2 => { if (!t2 || !Array.isArray(t2.bars) || !Array.isArray(t2.systems)) return; let p2 = 0;
+            t2.systems.forEach((n, j) => { const line = t2.bars.slice(p2, p2 + n); p2 += n; if (j >= counts.length || n !== counts[j]) return; info.ai.lines++;
+              line.forEach((cb, i) => { const eb = pt.tab.bars[starts[j] + i]; if (!eb || !cb || !Array.isArray(cb.beats)) return; const ok = eb._fit && eb.beats.reduce((a, bt) => a + bt.units, 0) === unit; if (ok || cb.beats.reduce((a, bt) => a + (bt.units || 0), 0) !== unit) return; eb.beats = cb.beats; eb._fit = 4; info.ai.used++; }); }); }); });
+        return chain; };
+      return aiStep().then(() => {
+      /* 되풀이 마디 박자 견주기 (아이디어 6, 12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」): 같은 파트에서 음 차례(줄·프렛, 멜로디는 음높이)가 똑같은 마디는 박자도 같다고 본다.
+         박자가 확실한 마디(타브: 그림·도형으로 한 마디가 딱 맞은 마디, 멜로디: 길이 합이 맞은 마디)의 박자를, 같은 음 차례인데 박자가 안 맞거나 맞춰 넣은 마디에 그대로 옮긴다 */
+      const rep6 = { tab: 0, mel: 0 }, sigT = b => b.beats.filter(bt => bt.notes.length).map(bt => bt.notes.map(n => n.string + ':' + (n.dead ? 'x' : n.fret)).sort().join('+')).join('|'), sumU = b => b.beats.reduce((n, bt) => n + bt.units, 0);
+      parts.forEach(pt => { const good = new Map(); pt.tab.bars.forEach(b => { if (b._fit !== 1 || sumU(b) !== unit) return; const g = sigT(b); if (g.split('|').length >= 2 && !good.has(g)) good.set(g, b); });
+        pt.tab.bars.forEach(b => { if (b._fit === 1 && sumU(b) === unit) return; const g = good.get(sigT(b)); if (!g || g === b) return; const x = b._x; b.beats = JSON.parse(JSON.stringify(g.beats)); b._x = x; b._fit = 3; rep6.tab++; }); });
+      { const sigM = mr => mr.evs.filter(e => e.notes.length).map(e => e.notes[0].pitch).join('|'), good = new Map(); melRaw.forEach(mr => { if (mr.badR || mr.badP) return; const g = sigM(mr); if (g.split('|').length >= 2 && !good.has(g)) good.set(g, mr); });
+        melRaw.forEach(mr => { if (!mr.badR || mr.badP) return; const g = good.get(sigM(mr)); if (!g) return; const nb = g.evs.map(e => Object.assign({}, e, { notes: e.notes.map(n => Object.assign({}, n)), lyric: undefined, chord: undefined })), bn = mr.evs.filter(e => e.notes.length), gn = nb.filter(e => e.notes.length);
+          bn.forEach((e, i) => { if (gn[i]) { if (e.lyric) gn[i].lyric = e.lyric; if (e.chord) gn[i].chord = e.chord; } }); mr.evs.filter(e => !e.notes.length && e.chord).forEach(e => { (nb.find(q => !q.chord) || nb[0]).chord = e.chord; });
+          mr.evs = nb; mr.badR = false; mr.bad = mr.badP; rep6.mel++; }); }
+      info.repeatRhythm = rep6;
+      /* 코드 이름 검산 (아이디어 5): 그 마디의 코드(멜로디 위 코드 이름) 구성음과 타브 음을 견준다. 소리 나는 음(3개 이상)의 절반 넘게가 코드 밖이면 그 마디는 「확인할 마디」.
+         지나가는 음이 많은 리프도 있어 고치지는 않고 표시만 한다(초록 테두리 — 그 파트 파일과 공용 파일에만) */
+      const chordTones = c => { const r = chordRoot(c); if (!r) return null; const q = String(c).replace(/♭/g, 'b').replace(/♯/g, '#').replace(/^[A-G][b#]?/, ''), t = new Set([r.pc]); let third = r.minor ? 3 : 4, fifth = 7;
+          if (/dim|°/.test(q)) { third = 3; fifth = 6; } if (/aug|\+/.test(q)) fifth = 8; if (/sus4/.test(q)) third = 5; else if (/sus2/.test(q)) third = 2; t.add((r.pc + third) % 12); t.add((r.pc + fifth) % 12);
+          if (/maj7|M7|Δ/.test(q)) t.add((r.pc + 11) % 12); else if (/7|9|11|13/.test(q)) t.add((r.pc + (/dim7/.test(q) ? 9 : 10)) % 12); if (/6/.test(q)) t.add((r.pc + 9) % 12); if (/9|add2/.test(q)) t.add((r.pc + 2) % 12); if (/11|add4/.test(q)) t.add((r.pc + 5) % 12);
+          const sl = /\/([A-G][b#]?)/.exec(q); if (sl) { const b2 = chordRoot(sl[1]); if (b2) t.add(b2.pc); } return t; };
+      const chk = { bars: 0, off: 0 };
+      parts.forEach(pt => { const dd = new Set(); pt.tab.bars.forEach((b, bi) => { if (sumU(b) !== unit) dd.add(bi); const mr = melRaw[bi]; if (!mr) return; const cs = []; mr.evs.forEach(e => { if (e.chord) String(e.chord).split(' ').forEach(c => cs.push(c)); }); if (!cs.length) return; const T = new Set(); let okc = false; cs.forEach(c => { const t = chordTones(c); if (t) { okc = true; t.forEach(v => T.add(v)); } }); if (!okc) return;
+          const ps = []; b.beats.forEach(bt => bt.notes.forEach(n => { if (!n.dead && !n.tieDest && n.pitch != null) ps.push({ v: ((n.pitch % 12) + 12) % 12, u: bt.units }); })); if (ps.length < 3) return; chk.bars++; const near = v => T.has((v + 1) % 12) || T.has((v + 11) % 12), out = ps.filter(o => !T.has(o.v) && !(o.u <= 2 && near(o.v))).length;   /* 8분음표 이하의 반음 이웃음은 지나가는 음으로 봄 */ if (out / ps.length > .5) { chk.off++; dd.add(bi); b._chordOff = 1; } });
+        pt.tab.doubt = Array.from(dd).sort((a, b) => a - b); pt.tab.report.doubt = pt.tab.doubt.length; });
+      info.chordCheck = chk;
       melRaw.forEach((mr, bi) => { if (mr.bad) doubt.add(bi); mel[bi] = { beats: settle(mr.evs, unit), at: mr.at }; });
       const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: t0.key, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt) });
       parts.unshift({ kind: 'melody', index: 0, tab: melTab });
@@ -1181,6 +1324,7 @@
         if (order && order.length > N0 && order.length <= 2000) { parts.forEach(x => { const src = x.tab.bars; if (x.tab.doubt) { const dS = new Set(x.tab.doubt); x.tab.doubt = order.map((j, p2) => dS.has(j) ? p2 : -1).filter(v => v >= 0); } x.tab.bars = order.map(j => JSON.parse(JSON.stringify(src[j]))); const n = x.tab.bars.length, sys = []; for (let k = 0; k < n; k += 4) sys.push(Math.min(4, n - k)); x.tab.systems = sys; x.tab.report.measures = n; x.tab.report.systems = sys.slice(); x.tab.report.notes = x.tab.bars.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0); });
           info.measures = order.length; info.order = order.map(j => j + 1); }
         return { layout: info, parts };
+      });
       });
     });
   }
@@ -1235,5 +1379,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.85', partLayout, partTabs, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.86', partLayout, partTabs, rhythmFix, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

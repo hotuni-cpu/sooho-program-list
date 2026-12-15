@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 17:59">
+  <meta name="sooho-upgrade" content="2026-12-15 18:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4934,6 +4934,10 @@ const GPV_BOOST = (() => {
     }));
     S.tfxOpen = null; { const prevSc = S.score; S.score = score; try { try { instRestore(score); } catch (e) { console.warn('악기 기억', e); } tfxLoad(); } finally { S.score = prevSc; } } setTimeout(bmEnsureSoon, 0);   // 기억 열쇠(곡 이름·트랙 이름)와 악기는 새 악보로 찾는다
     S.trackIndex = guessTrack(score);
+    /* 곡을 열 때 내 악기의 파트가 그 곡에 있으면 그 파트부터 보여 준다 (12-15 18:24 수호: 「일렉을 올렸는데 베이스 악보가 나오는 문제」 — 내 악기가 일렉기타 1 인데 다시 열면 베이스였다).
+       그 악기의 트랙이 없거나 음이 하나도 없는 트랙(저절로 만든 빈 보컬)이면 전처럼 */
+    try { const mp = myPart(); if (mp && score.tracks.length > 1) { const k = partTrackOf(score, mp);
+        if (k >= 0 && k !== S.trackIndex && score.tracks[k].staves[0].bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length)))) S.trackIndex = k; } } catch (e) { /* 무시 */ }
     try { el.paper.classList.remove('no-part'); } catch (e) { /* 무시 */ }   // 다른 곡을 열면 비운 악보 칸은 다시 보임 (12-15 07:28)
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
@@ -16878,14 +16882,16 @@ const GPV_BOOST = (() => {
   /* 음원제거 단추 대상 = 「내 악기」 (2026-12-12 20:59 수호: 「베이스로 내 악기를 바꿨는데 아직 마이크가 있네, 베이스 아이콘으로 바뀌어야지」)
      음원 메뉴에서 다른 악기를 고르면 그 악기로 — 단, 내 악기를 바꾸면 다시 내 악기로(고른 것은 그때의 내 악기와 함께 기억) */
   const RM_OF = { '보컬': 'vocals', '보컬 2': 'vocals', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar', '드럼': 'drums' };
-  function rmTarget() { let t = '', fr = '', mi = ''; try { t = localStorage.getItem('gpv.rmStem') || ''; fr = localStorage.getItem('gpv.rmStemFor') || ''; mi = localStorage.getItem('gpv.myInst') || ''; } catch (e) { /* 무시 */ }
+  /* 내 악기(파트): 「모든 파트」로 보는 중이면 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */
+  function myPart() { try { const mi = localStorage.getItem('gpv.myInst') || ''; return mi === '모든 파트' ? (localStorage.getItem('gpv.myInstPrev') || '') : mi; } catch (e) { return ''; } }
+  function rmTarget() { let t = '', fr = '', mi = ''; try { t = localStorage.getItem('gpv.rmStem') || ''; fr = localStorage.getItem('gpv.rmStemFor') || ''; mi = myPart(); } catch (e) { /* 무시 */ }
     if (RM_NAME[t] && fr === mi) return t; return RM_OF[mi] || 'bass'; }
   function rmPlace() { const b = document.getElementById('btnBassMute'), v = document.getElementById('btnView'), sm = document.getElementById('btnStemMenu'); if (!b || !v || !sm) return;
     if (b.nextElementSibling !== v) v.parentNode.insertBefore(b, v); }   // 어느 악기든 음원제거 단추는 다섯 개 중 맨 앞 (21:02 수호: 「베이스가 젤 앞으로 오기로 했잖아」)
-  function rmSet(t) { if (!RM_NAME[t]) return; try { localStorage.setItem('gpv.rmStem', t); localStorage.setItem('gpv.rmStemFor', localStorage.getItem('gpv.myInst') || ''); } catch (e) { /* 무시 */ } bassMuteSync(); }
+  function rmSet(t) { if (!RM_NAME[t]) return; try { localStorage.setItem('gpv.rmStem', t); localStorage.setItem('gpv.rmStemFor', myPart()); } catch (e) { /* 무시 */ } bassMuteSync(); }
   // 밖의 음원제거 단추: 고른 악기(처음엔 베이스)를 악기별로 나눈 오디오에서 끄기·켜기
   function bassMuteSync() { const b = document.getElementById('btnBassMute'); if (!b) return; const E = STEM(), t = rmTarget(); let off = false;
-    let ik = t; try { if (t === 'guitar' && localStorage.getItem('gpv.myInst') === '통기타') ik = 'acoustic'; } catch (e) { /* 무시 */ }   // 통기타는 통기타 그림(끄는 소리는 같은 「기타」)
+    let ik = t; try { if (t === 'guitar' && myPart() === '통기타') ik = 'acoustic'; } catch (e) { /* 무시 */ }   // 통기타는 통기타 그림(끄는 소리는 같은 「기타」)
     if (b.dataset.t !== t || b.dataset.k !== ik) { b.dataset.t = t; b.dataset.k = ik; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[ik] + RM_X + '</svg><span class="btn-text">' + RM_NAME[t] + '</span>'; b.title = '음원제거: ' + RM_NAME[t] + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)'; }
     try { if (E && AUX.stem && AUX.mix) off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { /* 무시 */ }
     b.setAttribute('aria-pressed', String(off)); b.setAttribute('aria-label', '음원제거: ' + RM_NAME[t] + (off ? ' 켜기' : ' 끄기')); try { rmPlace(); } catch (e) { /* 무시 */ } }
@@ -23847,7 +23853,9 @@ const GPV_BOOST = (() => {
         const msg = '「' + tname + '」 파트를 ' + (rep >= 0 ? '대체했어요' : '넣었어요') + ': 올린 악보 ' + m + '마디 중 ' + (used + H + Tl) + '마디' + (how === 'audio' ? '를 음원 시각으로 맞춰 넣음' : '를 첫 마디부터 차례로 넣음 (음원 싱크로는 못 맞춤)')
           + (head ? ' · 앞 ' + head + '마디는 지금 악보에 자리가 없어 빠짐' : '') + (tail ? ' · 뒤 ' + tail + '마디 빠짐' : '') + (lost - head - tail > 0 ? ' · 가운데 ' + (lost - head - tail) + '마디는 자리가 겹쳐 빠짐' : '') + (H || Tl ? ' · 악보 마디를 ' + (H ? '앞에 ' + H + '마디' : '') + (H && Tl ? ', ' : '') + (Tl ? '뒤에 ' + Tl + '마디' : '') + ' 늘림 (' + n + ' → ' + N + '마디)' : '') + (holes ? ' · 쉼표로 둔 마디 ' + holes + '개' : '') + (log.unroll ? ' · 되돌이표를 풀어 ' + log.unroll[0] + ' → ' + log.unroll[1] + '마디로 폄' : '') + (sum ? ' · 인식: ' + sum : '');
         let tries = 0; const tm = setInterval(() => { tries++;
-          try { if (S.score && S.score !== score0 && S.fileName === name && S.systems && S.score.tracks.length === tracks1 && S.score.masterBars.length === N) { clearInterval(tm); PART.busy = false; if (SHA.swapping === swapName) SHA.swapping = ''; if (!vocal) toast(msg, 12000); setTimeout(async () => { try { await shAutoUpdate(true); } catch (e) { /* 무시 */ } if (partOnly) { try { for (let k = 0; k < 60 && (AUX.busy || (hadAud && !(AUX.name && AUX.sync))); k++) await new Promise(r => setTimeout(r, 500)); await partShareUp(partOnly, tname, rep >= 0); } catch (e) { console.warn('악보 올리기: 파트 파일 공유', e); toast('「' + tname + '」 파트 파일을 공유 악보에 올리지 못했어요: ' + ((e && e.message) || e), 6000); } } }, 800); return; } } catch (e) { /* 무시 */ }
+          try { if (S.score && S.score !== score0 && S.fileName === name && S.systems && S.score.tracks.length === tracks1 && S.score.masterBars.length === N) { clearInterval(tm); PART.busy = false; if (SHA.swapping === swapName) SHA.swapping = ''; if (!vocal) toast(msg, 12000);
+              /* 올린 파트의 악보를 보여 준다 (12-15 18:24 수호: 「일렉을 올렸는데 베이스 악보가 나오는 문제」 — 넣은 뒤에도 보던 트랙(베이스)이 그대로 보였다). 모든 파트로 보는 중이면 그대로 */
+              if (!vocal && !allPartsOn()) { try { const k = S.score.tracks.findIndex(t => String(t.name || '').trim() === tname); if (k >= 0 && k !== S.trackIndex) { el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } } catch (e) { console.warn('악보 올리기: 올린 파트 보이기', e); } } setTimeout(async () => { try { await shAutoUpdate(true); } catch (e) { /* 무시 */ } if (partOnly) { try { for (let k = 0; k < 60 && (AUX.busy || (hadAud && !(AUX.name && AUX.sync))); k++) await new Promise(r => setTimeout(r, 500)); await partShareUp(partOnly, tname, rep >= 0); } catch (e) { console.warn('악보 올리기: 파트 파일 공유', e); toast('「' + tname + '」 파트 파일을 공유 악보에 올리지 못했어요: ' + ((e && e.message) || e), 6000); } } }, 800); return; } } catch (e) { /* 무시 */ }
           if (tries > 80) { clearInterval(tm); PART.busy = false; if (SHA.swapping === swapName) SHA.swapping = ''; } }, 250);
         handed = true; return;
       } catch (e) { console.warn('악보 올리기', e); log.err = String((e && e.message) || e).slice(0, 160); try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e2) { /* 무시 */ } busy(null); toast('악보를 올리지 못했어요: ' + ((e && e.message) || e), 6000); }
@@ -23855,7 +23863,7 @@ const GPV_BOOST = (() => {
     }
     S.partVocal = (redo) => partAdd(null, '', '보컬', '', { vocal: true, redo: redo >= 0 ? redo : -1 });
     { const ub = $('btnSheetUp'); if (ub) {
-        const mine = () => { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
+        const mine = () => myPart();   // 「모든 파트」로 보는 중이면 그전에 고른 악기 (12-15 18:24)
         const mk = (accept, cap, multi) => { const i = document.createElement('input'); i.type = 'file'; i.hidden = true; i.accept = accept; if (cap) i.setAttribute('capture', cap); if (multi) i.multiple = true; document.body.appendChild(i); return i; };
         const IN = { file: mk('.pdf,application/pdf', '', false), cam: mk('image/*', 'environment', false), photo: mk('image/*', '', true), gp: mk('.gp,.gp3,.gp4,.gp5,.gpx', '', false) };
         Object.keys(IN).forEach(k => IN[k].addEventListener('change', async () => { const inp = IN[k], fl = Array.from(inp.files || []); inp.value = ''; if (!fl.length) return; const part = mine(); if (!part || !S.score) return;
@@ -24384,7 +24392,7 @@ window.gpvOpts = {
   lab();
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
   b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
-  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }, was = cur(); try { localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } try { if (window.__gpvAllParts) window.__gpvAllParts(was, t.dataset.i); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }, was = cur(); try { if (t.dataset.i === '모든 파트' && was && was !== '모든 파트') localStorage.setItem('gpv.myInstPrev', was);   /* 모든 파트로 볼 때의 「내 악기」 = 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */ localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } try { if (window.__gpvAllParts) window.__gpvAllParts(was, t.dataset.i); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
 })();
 </script>
 </body></html>

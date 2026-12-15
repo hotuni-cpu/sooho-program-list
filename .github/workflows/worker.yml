@@ -1,0 +1,23 @@
+# 소리 공유 서버(Cloudflare Worker) 저절로 올리기 (2026-12-16 수호 음성: 「깃허브 자동」「그걸로 하자」)
+# worker/ 가 바뀌어 main 에 올라오면 깃허브가 서버를 새로 올린다.
+# 필요한 비밀(깃허브 → Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN  — Cloudflare 에서 만든 열쇠 (「Edit Cloudflare Workers」 틀)
+#   CLOUDFLARE_ACCOUNT_ID — Cloudflare 계정 번호
+# GH_TOKEN·VIEW_KEY·ADMIN_KEY 같은 서버 비밀은 Cloudflare 에 그대로 남는다(--keep-vars 로 대시보드 값도 지우지 않음).
+name: 공유 서버 올리기
+on:
+  push:
+    branches: [main]
+    paths: ['worker/**', '.github/workflows/worker.yml']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: worker
+          command: deploy --keep-vars

@@ -152,6 +152,7 @@
 ## 2026-12-16 00:41 — 음악 학습 데이터 한 곳 「learn-music」 (수호 음성 「런 뮤직으로 할까?」「어」)
 - [x] 공유 서버(worker/sound-worker.js)에 /learn 길 추가: R2 sooho-models 의 learn-music/ 폴더. GET 목록(?p=), GET/PUT 한 개(JSON, 2MB까지), DELETE 는 등록 기기·관리자만. 커넥터(/mcp)로도 됨. 가짜 R2 로 시험 통과.
 - [x] 뷰어: 싱크 완료(syncOk/)·가사 받아쓰기(sttLog/)·가사 놓은 자리(sttPut/)를 db 에 쓸 때 같은 것을 learn-music 에도 보냄(sync-/lyrics-/lyricsPut-). 못 보낸 것은 기기에 50개까지 두었다 다시. 화면 알림 없음.
-- [ ] 수호가 PC 에서 서버 다시 올리기(npx wrangler deploy) — 그 전에는 /learn 이 404 (2026-12-16 00:41 확인)
+- [ ] 서버 저절로 올리기: .github/workflows/worker.yml 만듦 (수호 음성 「깃허브 자동」「그걸로 하자」). 수호가 깃허브 비밀 CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID 넣으면 첫 올리기 — 그 전에는 /learn 이 404
+- [ ] 수호 음성: 클로드 버전에서 학습 데이터를 모으고 하루 한 번 R2 에 올리면 됨 (다른 사람은 거의 안 씀)
 - [ ] 올린 뒤: 지금까지 db 에 모인 syncOk/·sttLog/·sttPut/ 를 Claude 가 learn-music 으로 옮기기 (db 전체 4357개 9MB 중 해당 모음만)
 - [ ] homr 답 ↔ 프로그램 답 기록(score-…json)도 learn-music 에 — homr-web 넣을 때 같이

@@ -4870,6 +4870,9 @@ const GPV_BOOST = (() => {
     return ts.findIndex(t => partRank(t) === want);
   }
   function partBlank(on) { try { if (!document.getElementById('noPartCss')) { const st = document.createElement('style'); st.id = 'noPartCss'; st.textContent = '#paper.no-part #clip,#paper.no-part #folio{visibility:hidden}'; document.head.appendChild(st); } el.paper.classList.toggle('no-part', !!on); } catch (e) { /* 무시 */ } }
+  /* 내 악기 창: 지금 악보에 그 악기의 악보(음이나 가사가 있는 트랙)가 있는지 (12-15 20:31 수호: 「악보가 있는 악기는 연하게 색깔이 들어온다.」) */
+  window.__gpvPartHas = function (part) { try { if (!S.score || S.mode === 'doc') return false; const k = partTrackOf(S.score, part); if (k < 0) return false;
+      return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } };
   window.__gpvAllParts = function (was, now) { try { if (!S.score || S.mode === 'doc') return;
       if (now === ALLP) { partBlank(false); if (!S.score.tracks.some(t => Math.floor(partRank(t)) === 0) && S.partVocal) { S.partVocal(); return; }
         /* 저절로 만든 보컬(음이 하나도 없는 「보컬」)이 예전 모양(한 마디에 쉼표 여러 개)이면 온쉼표 하나짜리로 다시 만든다 (12-15 16:41) */
@@ -24529,7 +24532,9 @@ window.gpvOpts = {
   document.body.appendChild(pop);
   var body = pop.querySelector('.drawer-body');
   var cur = function () { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
-  function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; x.style.borderLeft = '6px solid ' + (COL[n] || '#1f9d55'); if (n === c) { x.style.background = COL[n] || '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = COL[n] || '#1f9d55'; x.setAttribute('aria-pressed', 'true'); } body.appendChild(x); }); }
+  function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; x.style.borderLeft = '6px solid ' + (COL[n] || '#1f9d55'); if (n === c) { x.style.background = COL[n] || '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = COL[n] || '#1f9d55'; x.setAttribute('aria-pressed', 'true'); }
+      else if (COL[n] && window.__gpvPartHas && window.__gpvPartHas(n)) { x.style.background = COL[n] + '2e'; x.dataset.has = '1'; }   /* 지금 악보에 그 악기의 악보가 있으면 그 악기 색을 연하게 (12-15 20:31 수호: 「악보가 있는 악기는 연하게 색깔이 들어온다.」) */
+      body.appendChild(x); }); }
   /* 고르면 단추 글씨 = 고른 악기 이름 + 초록 불 (12-13 01:14 수호: 「고르면 내 악기 글씨가 악기 이름으로 변하고 불이 들어오게 하자」) */
   if (!document.getElementById('miCss')) { var st = document.createElement('style'); st.id = 'miCss'; st.textContent = '#btnMyInst.mi-on{background:var(--mi,#1f9d55)!important;border-color:var(--mi,#1f9d55)!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--mi,#1f9d55),0 0 10px var(--mi,#1f9d55)}'; document.head.appendChild(st); }
   /* 악기마다 색 (12-13 01:21 수호: 「악기마다 색깔 다르게 해 줘」) */

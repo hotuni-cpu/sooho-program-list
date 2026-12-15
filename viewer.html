@@ -12961,6 +12961,34 @@ const GPV_BOOST = (() => {
    * 같은 악보(같은 파일 이름)를 여는 어느 기기에서든 내려받아 자동으로 붙인다. 올리기 암호는 이 기기에만 저장(gpv.soundKey).
    * SOUND_HOST 가 비어 있으면 꺼져 있다(이 기기에만 저장). 「🌐 서버에 공유」를 끄면 올리지 않는다. */
   const SOUND_HOST = 'https://sooho-sound.hotuni.workers.dev';   // Cloudflare Worker 주소 (비우면 기능 꺼짐)
+  /* 음악 학습 데이터를 R2 「learn-music」 한 곳에 함께 모은다 (2026-12-16 수호 음성: 「런 뮤직으로 할까?」「어」)
+     — 싱크 완료(syncOk/) → sync-<열쇠>.json, 가사 받아쓰기(sttLog/) → lyrics-<열쇠>.json, 가사 놓은 자리(sttPut/) → lyricsPut-<열쇠>.json.
+     프로그램 기록(db)에 쓰는 것은 그대로 두고, 같은 것을 공유 서버 /learn 에도 보낸다(화면에는 아무것도 띄우지 않음). 못 보낸 것은 기기에 50개까지 두었다가 다음에 다시. */
+  const LEARN_MAP = { 'syncOk/': 'sync-', 'sttLog/': 'lyrics-', 'sttPut/': 'lyricsPut-' };
+  function learnName(path) { for (const k in LEARN_MAP) if (String(path).indexOf(k) === 0) { const id = String(path).slice(k.length).replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 120); return id ? LEARN_MAP[k] + id + '.json' : ''; } return ''; }
+  function learnQ() { try { return JSON.parse(localStorage.getItem('sooho.learn.q') || '{}') || {}; } catch (e) { return {}; } }
+  function learnQSet(q) { try { const ks = Object.keys(q); while (ks.length > 50) delete q[ks.shift()]; localStorage.setItem('sooho.learn.q', JSON.stringify(q)); } catch (e) { /* 꽉 차면 버림 */ } }
+  async function learnPut(name, data) {
+    if (!SOUND_HOST || !name) return false;
+    let body = ''; try { body = JSON.stringify(data); } catch (e) { return false; }
+    if (!body || body.length > 1900000) return false;
+    let ok = false;
+    try { const r = await fetch(SOUND_HOST + '/learn/' + encodeURIComponent(name), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }); ok = r.ok; } catch (e) { ok = false; }
+    const q = learnQ(); if (ok) delete q[name]; else q[name] = data; learnQSet(q);
+    return ok;
+  }
+  (function learnHook() {
+    let tries = 0;
+    const go = () => {
+      const H = window.AIHelp;
+      if (!H || !H.docSet) { if (++tries < 60) setTimeout(go, 1000); return; }
+      if (H.__learnHooked) return; H.__learnHooked = true;
+      const orig = H.docSet.bind(H);
+      H.docSet = function (path, data) { const r = orig(path, data); const nm = learnName(path); if (nm) setTimeout(() => { learnPut(nm, data); }, 0); return r; };
+      setTimeout(() => { const q = learnQ(); Object.keys(q).slice(0, 10).forEach(n => learnPut(n, q[n])); }, 20000);   // 지난번에 못 보낸 것 (앱이 자리 잡은 뒤 천천히)
+    };
+    go();
+  })();
   const SOUND_MAX = 95 * 1024 * 1024;
   const soundOn = () => !!SOUND_HOST && localStorage.getItem('gpv.soundShare') !== '0';
   /* ---------- Claude 안에서 공유 서버 쓰기 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더를 쓸 수 있게 하자」) ----------

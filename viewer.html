@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 17:40">
+  <meta name="sooho-upgrade" content="2026-12-15 17:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16863,9 +16863,12 @@ const GPV_BOOST = (() => {
   /* 오디오 트랙 끄기·켜기: 오디오 트랙 크기를 0 으로(켜면 직전 크기로) — 소리·악기 메뉴의 오디오 트랙 막대와 같은 값 */
   /* 음원제거 단추 (2026-12-04 수호: 「음원 옵션에서 기타 제거를 누르면 밖의 베이스 버튼이 기타 버튼으로 — 그 버튼을 음원제거 버튼이라고 부른다」)
      음원 메뉴에서 기타·베이스·건반·보컬의 「끄기」를 누르면, 밖의 단추가 그 악기 그림으로 바뀌고 그 악기를 끄고 켠다. 고른 악기는 이 기기에 기억 */
-  const RM_NAME = { bass: '베이스', guitar: '기타', piano: '건반', vocals: '보컬' };
+  const RM_NAME = { bass: '베이스', guitar: '기타', piano: '건반', vocals: '보컬', drums: '드럼' };
   const RM_X = '<path class="im-x" d="M4 4L20 20M4 20L20 4"/>';
   const RM_ICON = {
+    /* 드럼·통기타 그림 (2026-12-15 17:57 수호: 「악기별로 아이콘이 안바뀌는 문제」 — 시험: 내 악기를 드럼으로 바꾸면 베이스 그림 그대로, 통기타는 일렉기타와 같은 그림이었다). 드럼 = 작은북 + 스틱, 통기타 = 울림구멍 있는 둥근 몸통 */
+    drums: '<ellipse cx="12" cy="10" rx="7" ry="2.6"/><path d="M5 10v6c0 1.5 3.1 2.6 7 2.6s7-1.1 7-2.6v-6"/><path d="M3.6 3.6l6.2 4.6M20.4 3.6l-6.2 4.6"/>',
+    acoustic: '<path d="M14.4 9.6L20.6 3.4"/><path d="M18.9 2.5l2.6 2.6"/><path d="M13.7 8.3c-1.2-.5-2.6-.2-3.5.7-.5.5-.8 1.1-.8 1.7-1.6 0-3.200.6-4.400 1.8-2.200 2.200-2.200 5.600-.200 7.600s5.400 2 7.600-.2c1.200-1.200 1.800-2.800 1.800-4.400.6 0 1.200-.3 1.700-.8.9-.9 1.200-2.300.7-3.500"/><circle cx="9.200" cy="15.200" r="2"/>',
     bass: '<path d="M9 19.2h6l.9-11.6-2-3.4h-3.8l-2 3.4z"/><circle cx="6.4" cy="9" r="1.15" fill="currentColor"/><circle cx="6.4" cy="14.2" r="1.15" fill="currentColor"/><circle cx="17.6" cy="9" r="1.15" fill="currentColor"/><circle cx="17.6" cy="14.2" r="1.15" fill="currentColor"/><path d="M7.5 9h1.6M7.5 14.2h1.6M14.9 9h1.6M14.9 14.2h1.6"/>',
     guitar: '<path d="M13.2 10.8L20.5 3.5"/><path d="M18.6 2.4l3 3"/><path d="M11.6 9.6c-1.7-.9-3.8-.6-5 .6-.8.8-1.1 1.8-1 2.8-1.3.2-2.4.9-2.9 2.1-.8 2 .5 4.5 2.8 5.2 1.6.5 3.2.1 4.2-1 .6-.6.8-1.4.8-2.2 1 0 2-.3 2.7-1 1.3-1.2 1.6-3.2.8-4.9"/><circle cx="8.6" cy="15.4" r="1.2"/>',
     piano: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7.5 19v-6M12 19v-6M16.5 19v-6"/><rect x="6.3" y="5" width="2.4" height="8" rx=".4" fill="currentColor" stroke="none"/><rect x="10.8" y="5" width="2.4" height="8" rx=".4" fill="currentColor" stroke="none"/><rect x="15.3" y="5" width="2.4" height="8" rx=".4" fill="currentColor" stroke="none"/>',
@@ -16874,7 +16877,7 @@ const GPV_BOOST = (() => {
   /* 내 악기가 보컬인 기기는 음원제거 단추가 보컬(마이크 그림)이고, 단추 다섯 개 중 맨 앞에 (2026-12-12 17:17 수호: 「보컬인데 아직 베이스 아이콘이 나오네, 보컬 버튼은 마이크 아이콘으로, 5개 중에 맨 처음 위치로」) */
   /* 음원제거 단추 대상 = 「내 악기」 (2026-12-12 20:59 수호: 「베이스로 내 악기를 바꿨는데 아직 마이크가 있네, 베이스 아이콘으로 바뀌어야지」)
      음원 메뉴에서 다른 악기를 고르면 그 악기로 — 단, 내 악기를 바꾸면 다시 내 악기로(고른 것은 그때의 내 악기와 함께 기억) */
-  const RM_OF = { '보컬': 'vocals', '보컬 2': 'vocals', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar' };
+  const RM_OF = { '보컬': 'vocals', '보컬 2': 'vocals', '베이스': 'bass', '건반': 'piano', '통기타': 'guitar', '일렉기타 1': 'guitar', '일렉기타 2': 'guitar', '드럼': 'drums' };
   function rmTarget() { let t = '', fr = '', mi = ''; try { t = localStorage.getItem('gpv.rmStem') || ''; fr = localStorage.getItem('gpv.rmStemFor') || ''; mi = localStorage.getItem('gpv.myInst') || ''; } catch (e) { /* 무시 */ }
     if (RM_NAME[t] && fr === mi) return t; return RM_OF[mi] || 'bass'; }
   function rmPlace() { const b = document.getElementById('btnBassMute'), v = document.getElementById('btnView'), sm = document.getElementById('btnStemMenu'); if (!b || !v || !sm) return;
@@ -16882,7 +16885,8 @@ const GPV_BOOST = (() => {
   function rmSet(t) { if (!RM_NAME[t]) return; try { localStorage.setItem('gpv.rmStem', t); localStorage.setItem('gpv.rmStemFor', localStorage.getItem('gpv.myInst') || ''); } catch (e) { /* 무시 */ } bassMuteSync(); }
   // 밖의 음원제거 단추: 고른 악기(처음엔 베이스)를 악기별로 나눈 오디오에서 끄기·켜기
   function bassMuteSync() { const b = document.getElementById('btnBassMute'); if (!b) return; const E = STEM(), t = rmTarget(); let off = false;
-    if (b.dataset.t !== t) { b.dataset.t = t; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[t] + RM_X + '</svg><span class="btn-text">' + RM_NAME[t] + '</span>'; b.title = '음원제거: ' + RM_NAME[t] + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)'; }
+    let ik = t; try { if (t === 'guitar' && localStorage.getItem('gpv.myInst') === '통기타') ik = 'acoustic'; } catch (e) { /* 무시 */ }   // 통기타는 통기타 그림(끄는 소리는 같은 「기타」)
+    if (b.dataset.t !== t || b.dataset.k !== ik) { b.dataset.t = t; b.dataset.k = ik; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[ik] + RM_X + '</svg><span class="btn-text">' + RM_NAME[t] + '</span>'; b.title = '음원제거: ' + RM_NAME[t] + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)'; }
     try { if (E && AUX.stem && AUX.mix) off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { /* 무시 */ }
     b.setAttribute('aria-pressed', String(off)); b.setAttribute('aria-label', '음원제거: ' + RM_NAME[t] + (off ? ' 켜기' : ' 끄기')); try { rmPlace(); } catch (e) { /* 무시 */ } }
   /* 고른 악기(t)를 끄거나 켠다. forceOff 면 무조건 끈다. 알림은 띄우지 않는다 — 단추의 빨간 X 가 끈 상태를 보여 준다 (2026-12-07 수호: 「소리를 껐어요/켰어요 같은 알림은 띄우지 마」) */

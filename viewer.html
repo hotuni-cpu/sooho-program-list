@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 20:45">
+  <meta name="sooho-upgrade" content="2026-12-15 20:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1316,6 +1316,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <button class="btn score-only primary" id="btnEditOk" type="button" style="visibility:hidden" title="수정 완료: 수정이 잘됐어요 — 수정 모드를 끝내고, 내가 올린 곡이면 공유 악보에도 올려요">✅ 수정 완료</button>
       <!-- 수정 복구 (2026-12-02 수호): 수정 모드일 때만 수정 단추 옆에 -->
       <button class="btn score-only ne-only" id="btnNeHist" type="button" title="수정 복구 — 고친 마디 목록에서 골라 되돌리기">🕘 수정 복구</button>
+      <!-- 이전 악보로 (12-15 20:51 수호: 「악보를 이전으로 돌리는 기능을 수정 메뉴안에 넣어줘」): 수정 모드일 때만 — 내 악보함에 남아 있는 이 곡의 그전 판에서 골라 되돌린다 -->
+      <button class="btn score-only ne-only" id="btnNeBack" type="button" title="이전 악보로 — 내 악보함에 남아 있는 이 곡의 그전 판에서 골라 되돌리기">⏪ 이전 악보로</button>
       <button class="btn score-only ne-only" id="btnNeStep" type="button" title="순서대로 복구 — 마지막 고친 마디부터 한 마디씩 통째로 되돌리기">↶ 순서대로 복구</button>
       <button class="btn score-only" id="btnReconv" type="button" hidden title="이 악보를 만든 원본(PDF·사진)을 다시 읽어 악보를 새로 만들어요">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
@@ -22442,7 +22444,10 @@ const GPV_BOOST = (() => {
     function autoAdd(files, sh) {
       L.queue = L.queue.then(() => addFiles(files, sh)).catch(e => console.warn(e));
     }
-    window.__gpvLibAdd = files => autoAdd(files);   // 여러 단 PDF 에서 만든 파트 파일들을 내 악보함에 (12-15)
+    window.__gpvLibAdd = files => autoAdd(files);
+    /* 이전 악보로 (12-15 20:51): 내 악보함에 남아 있는 같은 이름의 판들(새것부터)과 그 파일 받기 */
+    S.libVersions = async name => { if (!(await L.ready)) return []; watch(); await Promise.race([L.loaded, new Promise(r => setTimeout(r, 8000))]); return L.items.filter(x => x.name === name && x.kind === 'score').sort((a, b) => (b.at || 0) - (a.at || 0)).map(it => ({ at: it.at || 0, size: it.size || 0, it })); };
+    S.libFetch = it => fetchItem(it);   // 여러 단 PDF 에서 만든 파트 파일들을 내 악보함에 (12-15)
     async function addFiles(files, sh) {
       files = Array.from(files || []).filter(Boolean);
       if (!files.length || !(await L.ready)) return;
@@ -23913,6 +23918,39 @@ const GPV_BOOST = (() => {
         return true;
       } catch (e) { busy(null); console.error(e); toast('파트별 악보를 만들지 못했어요: ' + ((e && e.message) || e) + ' — 전처럼 한 악보로 읽을게요.', 7000); return false; }
     };
+    /* ---------- 이전 악보로 (12-15 20:51 수호: 「이전으로 돌려놔 그리고 악보를 이전으로 돌리는 기능을 수정 메뉴안에 넣어줘''」 — 20:3x 에 악보 올리기가 베이스 악보를 기타 1 로 바꿔 놓은 뒤) ----------
+       악보는 열 때마다(내용이 달라졌으면) 내 악보함에 새 칸으로 들어가 있다 → 같은 이름의 판들을 새것부터 보여 주고(시각 · 마디 수 · 트랙마다 음 수), 고른 판으로 되돌린다.
+       되돌릴 때: 고친 마디 기록(이 기기)은 비우고(그 판의 파일 안에 든 것이 맞는 것), 연결된 음원은 그 판의 마디 수·트랙 수 열쇠로 넘기고, 내가 올린 곡이면 공유 악보도 그 판으로 올린다. 지금 악보도 내 악보함에 그대로 남는다 */
+    async function scoreBack() {
+      if (!S.score || !S.fileName || S.mode === 'doc' || PART.busy) return;
+      if (!S.libVersions || !S.libFetch) { toast('내 악보함을 쓸 수 없어 이전 악보를 찾지 못했어요.', 5000); return; }
+      const name = S.fileName; let list = [];
+      try { busy('내 악보함에서 이전 악보를 찾는 중…'); const vs = (await S.libVersions(name)).slice(0, 12), seen = new Set();
+        for (const v of vs) { try { const fs2 = await S.libFetch(v.it); if (!fs2 || fs2.length !== 1) continue; const bytes = new Uint8Array(await fs2[0].arrayBuffer()), sc = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings);
+            const tr = sc.tracks.map(t => String(t.name || '').trim() + ' ' + t.staves[0].bars.reduce((n, b) => n + b.voices.reduce((m, vv) => m + vv.beats.reduce((q, bt) => q + (bt.notes ? bt.notes.length : 0), 0), 0), 0) + '음'), sig = sc.masterBars.length + '|' + tr.join(',');
+            if (seen.has(sig)) continue; seen.add(sig); list.push({ sig, at: v.at, bytes, sc, text: sc.masterBars.length + '마디 · ' + tr.join(', ') }); } catch (e) { console.warn('이전 악보 읽기', e); } }
+      } catch (e) { console.warn('이전 악보 찾기', e); } finally { busy(null); }
+      const curSig = S.score.masterBars.length + '|' + S.score.tracks.map(t => String(t.name || '').trim() + ' ' + t.staves[0].bars.reduce((n, b) => n + b.voices.reduce((m, vv) => m + vv.beats.reduce((q, bt) => q + (bt.notes ? bt.notes.length : 0), 0), 0), 0) + '음').join(',');
+      list = list.filter(v => v.sig !== curSig);   // 지금 악보와 같은 판은 뺌
+      if (!list.length) { toast('내 악보함에 이 곡의 다른 판이 없어요.', 5000); return; }
+      const d2 = n => (n < 10 ? '0' : '') + n, when = t => { const d = new Date(t), now = new Date(), same = d.toDateString() === now.toDateString(); return (same ? '오늘 ' : (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ') + d2(d.getHours()) + ':' + d2(d.getMinutes()); };
+      const a = await viewAsk('이전 악보로 — 내 악보함에 남아 있는 「' + name.replace(/\.[^.]+$/, '') + '」의 그전 판이에요.\n고른 판으로 되돌려요 (내가 올린 곡이면 공유 악보도). 지금 악보도 내 악보함에 남아요.', list.map((v, i) => ({ label: when(v.at) + ' — ' + v.text, value: 'v' + i })));
+      const pick = a && /^v\d+$/.test(a) ? list[+a.slice(1)] : null; if (!pick) return;
+      PART.busy = true; SHA.swapping = name; try { clearTimeout(SHA.soon); } catch (e) { /* 무시 */ }
+      try {
+        if (S.playing) togglePlay(); if (NE.on) neMode(false);
+        const n0 = S.score.masterBars.length, t0 = S.score.tracks.length, n1 = pick.sc.masterBars.length, t1 = pick.sc.tracks.length;
+        try { neBarKeysClear(name, t0); if (t1 !== t0) neBarKeysClear(name, t1); } catch (e) { /* 무시 */ }
+        if (AUX.bytes && AUX.name && AUX.sync) { try { const kNew = auxKey(name, pick.sc), kOld = auxKey(name, S.score); if (kNew !== kOld) { const sync = JSON.parse(JSON.stringify(AUX.sync));
+              if (Array.isArray(sync.pts) && sync.pts.length !== n1 + 1) { sync.off = sync.pts[0]; delete sync.pts; delete sync.beats; delete sync.barBpm; delete sync.bars; }   // 마디마다 잰 표는 마디 수가 다르면 못 쓴다 → 첫 마디 시각 + 빠르기로
+              await LAST.putKey(kNew, { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync, stemKey: AUX.stemKey || '', at: Date.now() }); } } catch (e) { console.warn('이전 악보로: 소리 넘기기', e); } }
+        try { AIHelp && AIHelp.record && AIHelp.record('score-back', { title: recTitle(), file: name, from: [n0, t0], to: [n1, t1], at: pick.at }); } catch (e) { /* 무시 */ }
+        const score0 = S.score; openFiles([new File([pick.bytes], name, { type: 'application/octet-stream' })]);
+        let tries = 0; const tm = setInterval(() => { tries++; try { if (S.score && S.score !== score0 && S.fileName === name && S.systems) { clearInterval(tm); PART.busy = false; if (SHA.swapping === name) SHA.swapping = ''; setTimeout(() => { try { shAutoUpdate(true); } catch (e) { /* 무시 */ } }, 800); return; } } catch (e) { /* 무시 */ }
+          if (tries > 80) { clearInterval(tm); PART.busy = false; if (SHA.swapping === name) SHA.swapping = ''; } }, 250);
+      } catch (e) { PART.busy = false; if (SHA.swapping === name) SHA.swapping = ''; console.error(e); toast('이전 악보로 되돌리지 못했어요: ' + ((e && e.message) || e), 6000); }
+    }
+    { const bb = $('btnNeBack'); if (bb) bb.addEventListener('click', () => { scoreBack(); }); }
     async function partAdd(bytes, srcName, part, sum, opt) {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
       const log = { title: recTitle(), file: srcName, part }; let handed = false;

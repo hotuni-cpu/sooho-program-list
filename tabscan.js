@@ -1008,6 +1008,54 @@
       const skip = alt[i] && !((alt[i] >> (it - 1)) & 1); if (!skip) order.push(i);
       if (en[i]) { if (!skip && it < 2) { it++; i = rs; continue; } if (alt[i] || skip) fin = true; else { it = 1; rs = i + 1; } } i++; }
     return order; }
+  /* 타브 파트의 박자 다시 읽기 (12-15 21:24 수호: 「악보를 읽는 엔진부터 고쳐야해」, 21:26 「엔진+아이디어'」).
+     그 PDF 의 기타 1: 엔진이 기둥 0 · 빔 0 을 찾았다 — 이 그림체는 기둥·빔·꼬리를 타브 줄 「안」(숫자 바로 위)에 그리는데 엔진은 줄 밖만 본다.
+     여기서는 숫자(박)마다 그 가로 자리에서 숫자 위·아래로 이어진 세로 획(기둥)을 그림에서 직접 찾고, 기둥 끝에서 옆으로 뻗은 굵은 가로 획(빔 — 한 줄 8분, 두 줄 16분)이나 꼬리(8분)를 본다. 기둥만 있으면 4분.
+     한 마디의 합이 박자표와 딱 맞을 때만 그 길이로 바꾼다(아이디어 5 「한 마디 길이로 검산」). 쉼표 길이를 몰라 안 맞으면 남는 길이를 쉼표들이 똑같이 나눠 가져 맞는지 본다.
+     기둥이 없는 한 음짜리 「3」·「7」은 쉼표를 숫자로 읽은 것일 수 있어(그 PDF: 8분쉼표 → 3), 쉼표로 바꾸면 합이 맞을 때 쉼표로 바꾼다 */
+  function partRhythm(canvas, s, bars, unit, st) {
+    if (!canvas || !s || !bars.length) return;
+    const G = s.gap, ys = s.lines.map(l => l.y), nL = ys.length, y0 = Math.max(0, Math.floor(s.top - G * 5)), y1 = Math.min(canvas.height, Math.ceil(s.bot + G * 5)), W = canvas.width, H = y1 - y0; if (H < 10) return;
+    const d = canvas.getContext('2d').getImageData(0, y0, W, H).data, dk = (x, y) => { x = Math.round(x); y = Math.round(y) - y0; return x >= 0 && y >= 0 && x < W && y < H && (d[(y * W + x) * 4] * .299 + d[(y * W + x) * 4 + 1] * .587 + d[(y * W + x) * 4 + 2] * .114) < 140; };
+    const col = (x, y) => dk(x - 1, y) || dk(x, y) || dk(x + 1, y);
+    const stemAt = (bx, yFrom, dir) => { let best = null; for (let x = bx - 5; x <= bx + 5; x++) { let y = yFrom, gap = 0, len = 0, end = yFrom, started = false; for (let k = 0; k < G * 5; k++, y += dir) { if (col(x, y)) { len++; gap = 0; end = y; started = true; } else if (started && ++gap > 2) break; else if (!started && k > G * .9) break; } if (len >= G * 1.1 && (!best || len > best.len)) best = { x, len, end }; } return best; };
+    const hrun = (x, y, dir) => { let n = 0, gap = 0; for (let k = 0; k < G * 6; k++) { const xx = x + dir * (3 + k); if (dk(xx, y) || dk(xx, y + 1) || dk(xx, y - 1)) { n = k + 1; gap = 0; } else if (++gap > 1) break; } return n; };
+    const thick = (x, y) => { let n = 0; for (let k = -Math.ceil(G * .4); k <= Math.ceil(G * .4); k++) if (dk(x, y + k)) n++; return n; };
+    bars.forEach(bar => { const bts = bar.beats || []; if (!bts.length || bts.some(b => !b.src && b.notes.length)) return; st.bars++;
+      const info = bts.map(bt => { if (!bt.notes.length) return { rest: true, u: bt.units };
+        const top = Math.min.apply(null, bt.notes.map(n => ys[nL - 1 - n.string] != null ? ys[nL - 1 - n.string] : s.top)), bot = Math.max.apply(null, bt.notes.map(n => ys[nL - 1 - n.string] != null ? ys[nL - 1 - n.string] : s.bot)), bx = Math.round(bt.src.x);
+        let up = stemAt(bx, top - G * .55, -1), dn = stemAt(bx, bot + G * .55, 1);
+        /* 기둥이 안 보이는데 맨 위 숫자가 3·7 이고 그 아래에 다른 음이 있으면: 위 숫자는 옆 음의 꼬리·쉼표를 숫자로 읽은 것일 수 있다 → 그 숫자를 빼고 다시 찾아 기둥이 나오면 그 숫자를 지운다 (그 PDF 1마디: 4 위의 「3」) */
+        if (!up && !dn && bt.notes.length >= 2) { const hi = bt.notes.slice().sort((a, b) => b.string - a.string)[0]; if (hi.fret === 3 || hi.fret === 7) { const rest2 = bt.notes.filter(n => n !== hi), top2 = Math.min.apply(null, rest2.map(n => ys[nL - 1 - n.string] != null ? ys[nL - 1 - n.string] : s.top)), up2 = stemAt(bx, top2 - G * .55, -1); if (up2) { bt.notes = rest2; up = up2; st.rest3++; } } }
+        const sm = up && dn ? (up.len >= dn.len ? up : dn) : (up || dn), dir = sm === up ? -1 : 1; if (!sm) { if (st.dbg && st.dbg.length < 40) st.dbg.push({ x: bx, top: Math.round(top), none: 1, fr: bt.notes.map(n => n.fret).join('+') }); return { rest: false, u: 0 }; }
+        /* 기둥 끝: 빔(옆으로 길게 뻗은 굵은 띠) 몇 줄인지 · 꼬리. 띠는 기둥 옆 칸 0.9 자리의 세로줄을 기둥 끝에서 숫자 쪽으로 훑어 굵기 4화소 넘는 검은 토막을 센다(타브 줄은 가늘어서 안 세어짐) */
+        const ye = sm.end, r1 = Math.max(hrun(sm.x, ye, 1), hrun(sm.x, ye - dir, 1), hrun(sm.x, ye - 2 * dir, 1)), l1 = Math.max(hrun(sm.x, ye, -1), hrun(sm.x, ye - dir, -1), hrun(sm.x, ye - 2 * dir, -1));
+        const bands = sd => { const xp = sm.x + sd * Math.round(G * .9), minT = Math.max(4, Math.round(G * .22)); let n = 0, run = 0; for (let k = -3; k <= G * 1.7; k++) { const y = ye - dir * k; if (dk(xp, y) && dk(xp + sd * 3, y)) run++; else { if (run >= minT) n++; run = 0; } } if (run >= minT) n++; return n; };
+        const nb = Math.max(r1 >= G * 1.2 ? bands(1) : 0, l1 >= G * 1.2 ? bands(-1) : 0);
+        let u = 4; if (nb >= 2) u = 1; else if (nb === 1) u = 2;
+        else { let ink = 0, tot = 0; for (let yy = 0; yy < G * 1.3; yy++) for (let xx = 3; xx < G * .9; xx++) { tot++; if (dk(sm.x + xx, ye - dir * yy)) ink++; } if (tot && ink / tot >= .16) u = 2; }
+        if (st.dbg && st.dbg.length < 40) st.dbg.push({ x: bx, top: Math.round(top), sx: sm.x, len: sm.len, end: Math.round(sm.end), dir, r1, l1, nb, u, fr: bt.notes.map(n => n.fret).join('+') });
+        return { rest: false, u, stem: 1 }; });
+      const tryFit = (inf, exact) => { let notes = 0, k = 0, rs = 0, ok = true; inf.forEach(o => { if (o.rest) { k++; rs += o.u; } else if (!o.u) ok = false; else notes += o.u; }); if (!ok) return null; if (notes + rs === unit) return inf.map(o => o.u); if (!exact && k && notes < unit) { const each = (unit - notes) / k; if (ALLOWED.includes(each)) return inf.map(o => o.rest ? each : o.u); } return null; };
+      let fit = tryFit(info, true), asRest = [];
+      if (!fit && tryFit(info) && false) fit = null;
+      const lateShare = () => { if (!fit) { /* 기둥 없는 한 음짜리 3·7 → 쉼표로 보면 맞는지 */ const cand = info.map((o, i) => (!o.rest && !o.stem && bts[i].notes.length === 1 && (bts[i].notes[0].fret === 3 || bts[i].notes[0].fret === 7)) ? i : -1).filter(i => i >= 0);
+        if (cand.length && cand.length <= 3) { const inf2 = info.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 2 } : o); fit = tryFit(inf2); if (!fit) { const inf3 = inf2.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 0 } : o), notes = inf3.reduce((n, o) => n + (o.rest ? 0 : o.u), 0), kk = inf3.filter(o => o.rest).length; if (inf3.every(o => o.rest || o.u) && kk && ALLOWED.includes((unit - notes) / kk)) fit = inf3.map(o => o.rest ? (unit - notes) / kk : o.u); } if (fit) asRest = cand; } } };
+      /* 쉼표를 엔진이 놓친 마디: 박 사이 가로 간격이 길이에 견줘 남는 자리에 쉼표를 넣어 한 마디가 딱 맞으면 그렇게 (그 PDF 1마디: 5 5 [쉼표] 5 4 4 — 첫 쉼표를 엔진이 못 찾음) */
+      let ins = null;
+      if (!fit && info.every(o => o.rest || o.u) && bts.length >= 3) { const us = info.map(o => o.u), tot = us.reduce((a2, b2) => a2 + b2, 0);
+        if (tot < unit) { const xs = bts.map(b => (b.src && b.src.x != null ? b.src.x : null)); for (let i = 0; i < xs.length; i++) if (xs[i] == null) { let p0 = i - 1, n0 = i + 1; while (n0 < xs.length && xs[n0] == null) n0++; const xa = p0 >= 0 ? xs[p0] : (bar.at && bar.at.edge ? null : null), xb = n0 < xs.length ? xs[n0] : (bar.at && bar.at.edge ? bar.at.edge - G : null); xs[i] = xa != null && xb != null ? xa + (xb - xa) / (n0 - p0) : xa != null ? xa + G * 2.3 : xb != null ? xb - G * 2.3 : 0; }
+          const rate = []; for (let i = 0; i + 1 < xs.length; i++) if (us[i] > 0 && xs[i + 1] > xs[i]) rate.push((xs[i + 1] - xs[i]) / us[i]); rate.sort((a2, b2) => a2 - b2);
+          const per = rate.length ? rate[0] : 0; let miss = unit - tot; const add = [];
+          if (per > 2) { const gaps = []; for (let i = 0; i < xs.length; i++) { const nx = i + 1 < xs.length ? xs[i + 1] : (bar.at && bar.at.edge ? bar.at.edge - G * .8 : xs[i] + per * us[i]); gaps.push({ i, sur: (nx - xs[i]) / per - us[i], x: xs[i] + per * us[i] }); }
+            gaps.sort((a2, b2) => b2.sur - a2.sur); for (const g2 of gaps) { if (miss <= 0) break; const want = Math.round(g2.sur); if (want < 1) continue; const u2 = ALLOWED.find(v => v <= Math.min(miss, want)); if (!u2) continue; add.push({ after: g2.i, u: u2, x: g2.x }); miss -= u2; } }
+          if (miss === 0 && add.length) { ins = add; fit = us.slice(); } } }
+      if (!fit) fit = tryFit(info);   /* 간격으로도 안 맞으면: 남는 길이를 쉼표들이 똑같이 나눠 가져 맞는지 */
+      if (!fit) lateShare();
+      if (!fit) { st.miss++; return; }
+      if (ins) { ins.sort((a2, b2) => b2.after - a2.after).forEach(o => { bts.splice(o.after + 1, 0, { units: o.u, notes: [], rest: true, src: { mi: (bts[o.after].src || {}).mi, x: o.x, g: G } }); fit.splice(o.after + 1, 0, o.u); st.restAdd = (st.restAdd || 0) + 1; }); }
+      let chg = !!ins; bts.forEach((bt, i) => { if (asRest.indexOf(i) >= 0) { bt.notes = []; bt.rest = true; st.rest3++; chg = true; } if (bt.units !== fit[i]) { bt.units = fit[i]; chg = true; } }); st.fit++; if (chg) st.changed++; });
+  }
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     /* 오선 둘레의 글자는 엔진이 「머리글」로 보고 읽지 않는다(코드·가사는 타브 둘레 것만 읽음) → 오선 위(코드)·오선 바로 아래(가사) 글자를 여기서 따로 읽는다. 원래 글자 목록은 건드리지 않고 복사본을 읽힌다 */
@@ -1058,7 +1106,9 @@
       const parts = [];
       const run = (k) => { const ms = models.map((m, mi) => !m || !m.staves ? m : Object.assign({}, m, { noteBeat: null, staves: L.systems.filter(sy => sy.mi === mi && sy.tabs[k]).map(sy => Object.assign({}, sy.tabs[k], { partEdges: sy.edges, partHead: sy.head })) }));
         const tab = toTab(ms, Object.assign({}, opt, { lyrics: false, timeSig: ts, bpm: L.bpm || opt.bpm || 0 })), unit = 16 * tab.timeSig[0] / tab.timeSig[1], out = []; let ptr = 0;
-        L.systems.forEach(sy => { if (sy.tabs[k]) { for (let i = 0; i < sy.count; i++) out.push(tab.bars[ptr++] || { beats: settle([], unit) }); } else for (let i = 0; i < sy.count; i++) out.push({ beats: [{ units: ALLOWED.includes(unit) ? unit : 16, notes: [], rest: true }], at: { page: sy.mi, edge: sy.edges[i + 1], raw: unit, timed: 1, n: 1 } }); });
+        const rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }; if (opt.rhythmDebug) rst.dbg = [];
+        L.systems.forEach(sy => { if (sy.tabs[k]) { const mine = []; for (let i = 0; i < sy.count; i++) { const b = tab.bars[ptr++] || { beats: settle([], unit) }; out.push(b); mine.push(b); } if (opt.rhythm !== false) { try { partRhythm(canvases[sy.mi], sy.tabs[k], mine, unit, rst); } catch (e) { /* 그림을 못 읽으면 엔진이 읽은 대로 */ } } } else for (let i = 0; i < sy.count; i++) out.push({ beats: [{ units: ALLOWED.includes(unit) ? unit : 16, notes: [], rest: true }], at: { page: sy.mi, edge: sy.edges[i + 1], raw: unit, timed: 1, n: 1 } }); });
+        tab.report.rhythm = rst; tab.report.notes = out.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0);
         tab.bars = out; tab.systems = info.counts.slice(); tab.report.measures = out.length; tab.report.systems = info.counts.slice(); return tab; };
       for (let k = 0; k < L.tabParts; k++) parts.push({ kind: 'tab', index: k + 1, tab: run(k), lines: L.systems.filter(sy => sy.tabs[k]).length });
       /* 멜로디 파트 (2단계, 12-15 21:02 수호: 「보컬 멜로디 악보를 만들지 못했어」 — 19:51 판은 마디마다 쉼표 + 가사 + 코드뿐이었다):

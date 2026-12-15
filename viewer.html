@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 19:51">
+  <meta name="sooho-upgrade" content="2026-12-15 20:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -23898,8 +23898,15 @@ const GPV_BOOST = (() => {
         const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '가사 ' + (parts[i].tab.report.lyrics || 0) + '개' : '음 ' + (parts[i].tab.report.notes || 0) + '개')).join(' · ');
         if (opt && opt.part) {   /* 악보 올리기: 파일들은 내 악보함에, 내 악기의 파트는 지금 악보의 새 파트로 */
           try { if (window.__gpvLibAdd) partFilesL.concat([allFile]).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
-          const mine = myPart(), pick = out.find(o => o.name === mine) || out.find(o => partBase(o.name) === partBase(mine)) || out.find(o => o.name !== '보컬') || out[0];
-          await opt.part(pick.bytes, '「' + pick.name + '」 파트 (' + sum + ')'); return true; }
+          /* 파트마다 그 파트의 이름으로 차례로 넣는다 (12-15 20:38~20:41 수호: 「원래 있던 악보는 바꾸지 않고 앞뒤만 늘려서 마디씽크를 맞춘다」「베이스 악보에 손을댔다」「일렉기타2를 인식하지 모하고 멜로디악보(보컬)도 완성하지 못했다」).
+             19:51 판은 내 악기에 맞는 파트 하나만, 그것도 「내 악기」 이름으로 넣었다 → 내 악기가 베이스인 채 올리면 기타 1 이 「베이스」 자리로 가서 「대체할까요」에 「예」를 누르면 베이스 악보가 바뀌었다.
+             이제는 일렉기타 1 은 「일렉기타 1」, 일렉기타 2 는 「일렉기타 2」, 멜로디는 「보컬」로만 들어간다 — 같은 이름의 악보가 이미 있을 때만 대체할지 묻고, 다른 악기의 악보는 건드리지 않는다(마디만 앞뒤로 늘림) */
+          const idle = async () => { for (let k = 0; k < 720 && PART.busy; k++) await new Promise(r => setTimeout(r, 250)); await new Promise(r => setTimeout(r, 400)); };
+          const seq = out.filter(o => o.name !== '보컬').concat(out.filter(o => o.name === '보컬'));
+          PART.lastSrc = null; let ref = null;
+          for (const o of seq) { await idle(); if (PART.busy || !S.score) break; const po = ref && ref.m === N && ref.arr.length === S.score.masterBars.length ? { srcOf: ref.arr } : undefined;
+            try { await opt.part(o.bytes, '「' + o.name + '」 파트', o.name, po); } catch (e) { console.warn('악보 올리기: 파트 넣기', o.name, e); } await idle(); if (!ref && PART.lastSrc) ref = PART.lastSrc; }
+          await idle(); return true; }
         try { if (window.__gpvLibAdd) partFilesL.forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
         openFiles([allFile]);
         toast('파트 파일 ' + out.length + '개와 공용 파일을 만들었어요 (마디 ' + N + '개): ' + sum, 9000);
@@ -23931,7 +23938,9 @@ const GPV_BOOST = (() => {
         }
         /* 같은 음원에 맞추기: 올린 악보를 싱크 엔진으로 음원에 따로 맞춰 마디 시각을 재고, 지금 악보의 마디 시각과 견준다 */
         let M = null, how = 'count', P1 = null, P2 = null;
-        if (!vocal && AUX.bytes && AUX.sync) { try {
+        /* 같은 PDF 에서 나온 다음 파트: 첫 파트가 놓인 마디 자리(opt.srcOf)를 그대로 쓴다 — 파트끼리는 이미 마디가 맞아 있으므로 따로 맞추면 어긋난다(가사만 있는 보컬은 음원에 맞출 음도 없다) */
+        if (opt && Array.isArray(opt.srcOf) && opt.srcOf.length === n) { const best = opt.srcOf.slice(), map = new Array(m).fill(-1); best.forEach((j, i) => { if (j >= 0 && j < m) map[j] = i; }); M = { map, best, bd: [] }; how = 'same'; }
+        if (!M && !vocal && AUX.bytes && AUX.sync) { try {
             busy('올린 악보를 음원에 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
             const T1 = auxScoreTimes(S.score), p1 = []; for (let i = 0; i <= n; i++) p1.push(auxBarAt(AUX.sync, T1, i));
             const one = Object.create(ns); one.tracks = [nt]; const keepTi = S.trackIndex; let T2; S.trackIndex = 0; try { T2 = auxScoreTimes(one); } finally { S.trackIndex = keepTi; }
@@ -23969,6 +23978,7 @@ const GPV_BOOST = (() => {
         /* 올린 악보의 트랙: 마디를 (늘린) 지금 악보의 마디 자리로 다시 늘어놓는다 */
         nt.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
         nt.name = tname; nt.shortName = tname;
+        PART.lastSrc = { m, arr: Array.from({ length: N }, (_, i) => srcOf(i)) };   // 이 파트가 놓인 마디 자리 — 같은 PDF 의 다음 파트가 그대로 씀
         try { const usedCh = new Set(); base.tracks.forEach((t, k) => { if (k !== rep) { usedCh.add(t.playbackInfo.primaryChannel); usedCh.add(t.playbackInfo.secondaryChannel); } });
           const perc = nt.staves.some(st => st.isPercussion); if (!perc) { let c = 0; const next = () => { while (usedCh.has(c) || c === 9) c++; usedCh.add(c); return c; }; nt.playbackInfo.primaryChannel = next(); nt.playbackInfo.secondaryChannel = next(); } } catch (e) { /* 무시 */ }
         nt.score = base; if (rep >= 0) { nt.index = rep; base.tracks[rep] = nt; } else { nt.index = base.tracks.length; base.tracks.push(nt); }
@@ -24004,7 +24014,7 @@ const GPV_BOOST = (() => {
         let tries = 0; const tm = setInterval(() => { tries++;
           try { if (S.score && S.score !== score0 && S.fileName === name && S.systems && S.score.tracks.length === tracks1 && S.score.masterBars.length === N) { clearInterval(tm); PART.busy = false; if (SHA.swapping === swapName) SHA.swapping = ''; if (!vocal) toast(msg, 12000);
               /* 올린 파트의 악보를 보여 준다 (12-15 18:24 수호: 「일렉을 올렸는데 베이스 악보가 나오는 문제」 — 넣은 뒤에도 보던 트랙(베이스)이 그대로 보였다). 모든 파트로 보는 중이면 그대로 */
-              if (!vocal && !allPartsOn()) { try { const k = S.score.tracks.findIndex(t => String(t.name || '').trim() === tname); if (k >= 0 && k !== S.trackIndex) { el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } } catch (e) { console.warn('악보 올리기: 올린 파트 보이기', e); } } setTimeout(async () => { try { await shAutoUpdate(true); } catch (e) { /* 무시 */ } if (partOnly) { try { for (let k = 0; k < 60 && (AUX.busy || (hadAud && !(AUX.name && AUX.sync))); k++) await new Promise(r => setTimeout(r, 500)); await partShareUp(partOnly, tname, rep >= 0); } catch (e) { console.warn('악보 올리기: 파트 파일 공유', e); toast('「' + tname + '」 파트 파일을 공유 악보에 올리지 못했어요: ' + ((e && e.message) || e), 6000); } } }, 800); return; } } catch (e) { /* 무시 */ }
+              if (!vocal && !allPartsOn() && (tname === myPart() || partBase(tname) === partBase(myPart() || ''))) {   /* 내 악기의 파트를 올렸을 때만 — 다른 악기 파트(여러 단 PDF)를 넣었다고 보던 악보를 바꾸지 않는다 (12-15 20:39) */ try { const k = S.score.tracks.findIndex(t => String(t.name || '').trim() === tname); if (k >= 0 && k !== S.trackIndex) { el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } } catch (e) { console.warn('악보 올리기: 올린 파트 보이기', e); } } setTimeout(async () => { try { await shAutoUpdate(true); } catch (e) { /* 무시 */ } if (partOnly) { try { for (let k = 0; k < 60 && (AUX.busy || (hadAud && !(AUX.name && AUX.sync))); k++) await new Promise(r => setTimeout(r, 500)); await partShareUp(partOnly, tname, rep >= 0); } catch (e) { console.warn('악보 올리기: 파트 파일 공유', e); toast('「' + tname + '」 파트 파일을 공유 악보에 올리지 못했어요: ' + ((e && e.message) || e), 6000); } } }, 800); return; } } catch (e) { /* 무시 */ }
           if (tries > 80) { clearInterval(tm); PART.busy = false; if (SHA.swapping === swapName) SHA.swapping = ''; } }, 250);
         handed = true; return;
       } catch (e) { console.warn('악보 올리기', e); log.err = String((e && e.message) || e).slice(0, 160); try { AIHelp && AIHelp.record && AIHelp.record('part-add', log); } catch (e2) { /* 무시 */ } busy(null); toast('악보를 올리지 못했어요: ' + ((e && e.message) || e), 6000); }
@@ -24018,7 +24028,7 @@ const GPV_BOOST = (() => {
         Object.keys(IN).forEach(k => IN[k].addEventListener('change', async () => { const inp = IN[k], fl = Array.from(inp.files || []); inp.value = ''; if (!fl.length) return; const part = mine(); if (!part || !S.score) return;
           if (k === 'gp') { try { await partAdd(new Uint8Array(await fl[0].arrayBuffer()), fl[0].name, part, ''); } catch (e) { console.warn('악보 올리기', e); toast('악보를 올리지 못했어요: ' + ((e && e.message) || e), 6000); } return; }
           const ok = fl.filter(x => fileKind(x) === (k === 'file' ? 'pdf' : 'image')); if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
-          if (S.convertToGp) S.convertToGp(ok, false, { fresh: true, part: (b, sum) => partAdd(b, ok[0].name, part, sum) }); }));
+          if (S.convertToGp) S.convertToGp(ok, false, { fresh: true, part: (b, sum, pname, popt) => partAdd(b, ok[0].name, pname || part, sum, popt) }); }));   /* pname: 여러 단 PDF 의 파트는 그 파트의 이름으로 넣는다 — 내 악기 이름으로 넣으면 다른 악기의 악보를 바꾸게 된다 (12-15 20:39 수호: 「베이스 악보에 손을댔다」) */
         ub.addEventListener('click', async () => {
           if (!S.score || S.mode === 'doc' || !S.fileName) { toast('먼저 파트를 넣을 악보를 열어 주세요.', 3000); return; }
           if (!mine() || mine() === ALLP) { const b = $('btnMyInst'); if (b) b.click(); return; }   // 내 악기를 아직 안 골랐으면(「모든 파트」도 파트가 아님) 그 창을 연다

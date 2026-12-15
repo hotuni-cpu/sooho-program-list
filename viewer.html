@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-15 19:12">
+  <meta name="sooho-upgrade" content="2026-12-15 19:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2315,7 +2315,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=19"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=84"></script>
+<script src="tabscan.js?v=85"></script>
 <script src="stems.js?v=5"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -20164,6 +20164,11 @@ const GPV_BOOST = (() => {
         const r = await window.TabScan.recognize(files, { title, fresh: !!(opt && opt.fresh), solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
         /* Claude 가 줄 그림을 직접 읽기 (2026-12-06 수호: 「7번에서 학습한 내용은 1번과 공유하도록 해」) — 7번 「새로 그리기」와 같은 공용 코드(aihelp.js readTab)·같은 기록(db aiRead).
            쪽 그림을 TAB 줄마다 잘라 Claude 에게 읽혀 박자·쉼표·이음표·괄호 숫자를 채운다. Claude 를 못 쓰면(주인 아님·GitHub 판) 엔진이 읽은 그대로 */
+        /* 여러 단 악보 (12-15 19:24 수호: 「젤 윗줄 기준으로 멜로디 악보가 있고 2단은 기타1 악보고 3단은 기타2 악보야 … 3가지 파트가 맞는지 질문을 먼저하고 맞다고 하면 3가지 파일이 나와야해」, 19:27 「각 3개 악기 파트 파일이 생기고 공용파일이 하나더 생기는거야」).
+           한 줄에 오선 + 타브 둘 이상이면 파트가 맞는지 묻고, 맞다고 하면 파트별 파일 + 공용 파일을 만든다(S.partFiles). 「아니오」면 전처럼 한 악보로 */
+        if (!(opt && opt.swap) && window.TabScan.partTabs && S.partFiles) { let P = null;
+          try { P = await window.TabScan.partTabs(r.models, r.canvases, { title, solfa: solfaOn(), onStatus: t => busy(t) }); } catch (e) { console.warn('여러 단 악보', e); P = null; }
+          if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await S.partFiles(P, title, files, opt); if (done) return; busy('악보를 읽는 중…'); } }
         let aiNote = '';
         try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: !!(opt && opt.fresh), onStatus: t => busy(t) });
           if (t2) { r.tab = t2; const q = t2.ai7 || {}; aiNote = ' · Claude 가 ' + (q.aiLines || 0) + '줄을 읽음' + (q.offBars ? ' (박자가 안 맞는 마디 ' + q.offBars + '개)' : ''); } } } catch (e) { console.warn('Claude 줄 읽기', e); }
@@ -22434,6 +22439,7 @@ const GPV_BOOST = (() => {
     function autoAdd(files, sh) {
       L.queue = L.queue.then(() => addFiles(files, sh)).catch(e => console.warn(e));
     }
+    window.__gpvLibAdd = files => autoAdd(files);   // 여러 단 PDF 에서 만든 파트 파일들을 내 악보함에 (12-15)
     async function addFiles(files, sh) {
       files = Array.from(files || []).filter(Boolean);
       if (!files.length || !(await L.ready)) return;
@@ -23848,6 +23854,55 @@ const GPV_BOOST = (() => {
       if (AUX.name && AUX.bytes && sync) { try { await LAST.putKey(key, { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: Object.assign({}, sync, { keep: true }), stemKey: AUX.stemKey || '', at: now }); } catch (e) { /* 무시 */ } }
       try { AIHelp && AIHelp.record && AIHelp.record('part-share', { title, id, folder: meta.folder || '', replaced: !!hit, bars: sc.masterBars.length, sync: !!sync, audio: !!meta.hasAudio }); } catch (e) { /* 무시 */ }
     }
+    /* ---------- 여러 단 PDF → 파트별 파일 + 공용 파일 (12-15 19:24·19:27·19:28 수호) ----------
+       TabScan.partTabs 가 나눈 파트(멜로디 1 + 타브 n)를 받아: ① 「n가지 파트가 맞나요」를 묻고 ② 맞으면 파트마다 「곡(파트).gp」, 모두 든 「곡(공용).gp」를 만들어
+       ③ 내 악보함에 넣는다(공용 파일을 연다). 「악보 올리기」로 올린 것이면 파일들은 악보함에 넣고, 내 악기에 맞는 파트를 전처럼 지금 악보의 새 파트로 넣는다.
+       멜로디 파일은 1단계: 마디마다 쉼표 + 가사 + 코드(음 읽기는 2단계 — 확실하지 않은 마디는 초록 테두리로, 19:28 「초록 테두리로 해」). 돌려줌: true = 여기서 끝냄, false = 「아니오」(전처럼 한 악보로) */
+    S.partFiles = async (P, title, srcFiles, opt) => {
+      const TG = window.TabGP, parts = P.parts, tabs = parts.filter(x => x.kind === 'tab'), bass = x => x.tab.instrument === 'bass4';
+      let gi = 0, bi = 0; parts.forEach(x => { x.name = x.kind === 'melody' ? '보컬' : bass(x) ? (bi++ ? '베이스 ' + bi : '베이스') : '일렉기타 ' + (++gi); });
+      const names = parts.map(x => x.name), L = P.layout;
+      const a = await viewAsk('이 악보는 한 줄에 ' + (1 + L.tabParts) + '단이에요 (오선 1 + 타브 ' + L.tabParts + ').\n' + names.map(n => n === '보컬' ? '보컬(멜로디)' : n).join(' · ') + ',\n' + parts.length + '가지 파트가 맞나요?\n\n마디 ' + ((L.repeat && L.repeat.from) || L.measures) + '개 · 줄 앞 마디 번호 ' + L.numbers + '개 읽음' + (L.bad.length ? ' · 번호와 마디 수가 안 맞는 줄 ' + L.bad.length + '개' : '') + (L.repeat && L.repeat.to > L.repeat.from ? '\n되돌이표: ' + (L.repeat.starts[0] || 1) + '~' + L.repeat.ends.join('·') + '마디 되풀이' + (L.repeat.voltas.length ? ' (' + L.repeat.voltas.join(', ') + ')' : '') + ' → 풀어서 ' + L.repeat.to + '마디 (악보에는 ' + L.repeat.from + '마디)' : ''),
+        [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
+      if (a === 'no') return false; if (a !== 'yes') return true;
+      busy('파트별 악보를 만드는 중…'); await new Promise(r => setTimeout(r, 30));
+      try {
+        const load = b => AT.importer.ScoreLoader.loadScoreFromBytes(b, S.api.settings), exp = sc => new AT.exporter.Gp7Exporter().export(sc, S.api.settings);
+        const renum = sc => { const mx = { b: 0, v: 0, t: 0, n: 0 }; sc.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); };
+        const N = parts[0].tab.bars.length, out = [];
+        for (const x of parts) {
+          const info = bass(x) ? TG.INSTRUMENTS.bass4 : TG.INSTRUMENTS.electric;
+          let bytes = TG.writeGp(Object.assign({}, x.tab, { title }), { instrumentInfo: Object.assign({}, info, { name: x.name }), tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });
+          if (x.kind === 'melody') { const sc = load(bytes), t = sc.tracks[0], st = t.staves[0]; t.name = x.name; t.shortName = x.name; t.staves.length = 1;
+            st.showTablature = false; st.showStandardNotation = true; st.isPercussion = false; st.capo = 0; st.transpositionPitch = 0; st.displayTranspositionPitch = 0; try { st.stringTuning.tunings = []; st.stringTuning.name = ''; } catch (e) { /* 무시 */ }
+            st.bars.forEach(b => { b.clef = AT.model.Clef.G2; try { b.clefOttava = AT.model.Ottavia.Regular; } catch (e) { /* 무시 */ } });
+            try { t.playbackInfo.program = 52; } catch (e) { /* 무시 */ } renum(sc); bytes = exp(sc); }
+          const chk = load(bytes); if (chk.masterBars.length !== N || chk.tracks.length !== 1) throw new Error('「' + x.name + '」 파일의 마디 수가 달라요 (' + chk.masterBars.length + ' / ' + N + ')');
+          out.push({ name: x.name, bytes });
+        }
+        /* 공용 파일: 첫 파트(멜로디)의 악보에 나머지 파트의 트랙을 차례로 붙인다 */
+        const base = load(out[0].bytes), used = new Set(); base.tracks.forEach(t => { used.add(t.playbackInfo.primaryChannel); used.add(t.playbackInfo.secondaryChannel); });
+        for (let k = 1; k < out.length; k++) { const sc = load(out[k].bytes), nt = sc.tracks[0];
+          nt.staves.forEach(st => { const a2 = st.bars.slice(); st.bars = []; a2.forEach(b => { b.previousBar = null; b.nextBar = null; st.addBar(b); }); });
+          let c = 0; const next = () => { while (used.has(c) || c === 9) c++; used.add(c); return c; }; nt.playbackInfo.primaryChannel = next(); nt.playbackInfo.secondaryChannel = next();
+          nt.score = base; nt.index = base.tracks.length; base.tracks.push(nt); }
+        renum(base); const all = exp(base);
+        { const chk = load(all); if (chk.masterBars.length !== N || chk.tracks.length !== out.length || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('공용 파일을 만들지 못했어요'); }
+        const file = (nm, b) => new File([b], title + '(' + nm + ').gp', { type: 'application/octet-stream' });
+        const partFilesL = out.map(o => file(o.name, o.bytes)), allFile = file('공용', all);
+        try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
+        busy(null);
+        const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '가사 ' + (parts[i].tab.report.lyrics || 0) + '개' : '음 ' + (parts[i].tab.report.notes || 0) + '개')).join(' · ');
+        if (opt && opt.part) {   /* 악보 올리기: 파일들은 내 악보함에, 내 악기의 파트는 지금 악보의 새 파트로 */
+          try { if (window.__gpvLibAdd) partFilesL.concat([allFile]).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
+          const mine = myPart(), pick = out.find(o => o.name === mine) || out.find(o => partBase(o.name) === partBase(mine)) || out.find(o => o.name !== '보컬') || out[0];
+          await opt.part(pick.bytes, '「' + pick.name + '」 파트 (' + sum + ')'); return true; }
+        try { if (window.__gpvLibAdd) partFilesL.forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
+        openFiles([allFile]);
+        toast('파트 파일 ' + out.length + '개와 공용 파일을 만들었어요 (마디 ' + N + '개): ' + sum, 9000);
+        return true;
+      } catch (e) { busy(null); console.error(e); toast('파트별 악보를 만들지 못했어요: ' + ((e && e.message) || e) + ' — 전처럼 한 악보로 읽을게요.', 7000); return false; }
+    };
     async function partAdd(bytes, srcName, part, sum, opt) {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
       const log = { title: recTitle(), file: srcName, part }; let handed = false;

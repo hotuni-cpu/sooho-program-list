@@ -79,6 +79,53 @@
     return angle * Math.PI / 180;
   }
 
+  // 사진의 축소본에서 종이 밝기를 추정한다. 어두운 구역이 충분할 때만 원본을 띠 단위로 보정한다.
+  function balancePhoto(canvas) {
+    const w=canvas.width, h=canvas.height;
+    if (Math.min(w,h)<220) return;
+    const cols=Math.min(32,Math.floor(w/32)), rows=Math.min(48,Math.floor(h/32));
+    const preview=document.createElement('canvas');
+    preview.width=cols*12; preview.height=rows*12;
+    const p=preview.getContext('2d');
+    p.drawImage(canvas,0,0,preview.width,preview.height);
+    const data=p.getImageData(0,0,preview.width,preview.height).data;
+    preview.width=preview.height=1;
+    const paper=new Uint8Array(cols*rows), hist=new Uint16Array(256);
+    let shaded=0;
+    for (let j=0;j<rows;j++) for (let i=0;i<cols;i++) {
+      hist.fill(0);
+      for (let y=j*12;y<(j+1)*12;y++) for (let x=i*12;x<(i+1)*12;x++) {
+        hist[data[4*(y*cols*12+x)+1]]++;
+      }
+      // 밝은 쪽 20%를 기준으로 삼아 가는 오선과 글자를 제외한다.
+      let level=255, need=29;
+      while (level>0 && (need-=hist[level])>0) level--;
+      paper[j*cols+i]=Math.max(85,level);
+      if (level>=85 && level<225) shaded++;
+    }
+    if (shaded<cols*rows*.05) return;
+    const ctx=canvas.getContext('2d'), gain=new Float32Array(cols), ix=new Uint8Array(w), frac=new Float32Array(w);
+    for (let x=0;x<w;x++) {
+      const u=Math.min(cols-1,Math.max(0,(x+.5)*cols/w-.5));
+      ix[x]=Math.min(cols-2,Math.floor(u)); frac[x]=u-ix[x];
+    }
+    for (let top=0;top<h;top+=96) {
+      const strip=ctx.getImageData(0,top,w,Math.min(96,h-top)), rgba=strip.data;
+      for (let y=0;y<strip.height;y++) {
+        const v=Math.max(0,(top+y+.5)*rows/h-.5), j=Math.floor(v), j2=Math.min(rows-1,j+1);
+        for (let i=0;i<cols;i++) {
+          const a=paper[j*cols+i], b=paper[j2*cols+i];
+          gain[i]=255/(a+(b-a)*(v-j));
+        }
+        for (let x=0,k=y*w*4;x<w;x++,k+=4) {
+          const i=ix[x], f=gain[i]+(gain[i+1]-gain[i])*frac[x];
+          rgba[k]*=f; rgba[k+1]*=f; rgba[k+2]*=f;
+        }
+      }
+      ctx.putImageData(strip,0,top);
+    }
+  }
+
   async function photoCanvas(file) {
     let image, url;
     try {
@@ -107,6 +154,7 @@
         ctx.save(); ctx.translate(c.width/2,c.height/2); ctx.rotate(-a); ctx.scale(k,k);
         ctx.drawImage(image,-image.width/2,-image.height/2); ctx.restore();
       }
+      balancePhoto(c);
       return c;
     } finally {
       if (image && image.close) image.close();

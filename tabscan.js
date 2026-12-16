@@ -1274,10 +1274,16 @@
         const G = sy.tabs.length ? sy.tabs[0].gap : (sy.nb.g || 17), D = G * 2.5, nx = L.systems[k + 1];
         const exp = sy.no != null && nx && nx.no != null ? nx.no - sy.no : 0;
         const left0 = sy.tabs.length ? Math.min.apply(null, sy.tabs.map(t => t.x0)) : 0, hEnd = sy.nb ? (sy.nb.headEnd || 0) : left0 + G * 6;
+        // 사진 왼쪽 그림자가 마디선으로 잡혀도, 내용이 없는 잘린 여백은 첫 마디에 넣지 않는다.
+        const margin = sy.nb?.bars?.[0];
+        const emptyLeft = !hEnd && margin?.cutL && !margin.units && !margin.events?.length &&
+          margin.x1 < canvases?.[sy.mi]?.width*.18 && sy.tabs.some(t =>
+            (t.bars || []).some(x => Math.abs(x-margin.x1)<G));
+        const startEdge = emptyLeft ? margin.x1 : hEnd;
         const lists = []; if (sy.nb) { const nbB = (sy.nb.bars || []).slice(); while (nbB.length > 1 && !nbB[nbB.length - 1].units && !(nbB[nbB.length - 1].events || []).length) nbB.pop();   /* 끝 마디선 뒤의 빈 여백은 마디가 아님 */ lists.push(partEdgeList(nbB.map(b => b.x1).filter(x => x > 0), D)); }
         sy.tabs.forEach(t => { const xs = (t.bars || []).slice(); if (!xs.some(x => Math.abs(x - t.x1) <= D)) xs.push(t.x1); lists.push(partEdgeList(xs, D)); });
         /* 줄 맨 앞의 마디선(되돌이 시작 등)은 마디 끝이 아니라 첫 마디의 시작 */
-        let left = left0; const body = lists.map(a => a.filter(x => { if (x <= hEnd + D) { if (x > left) left = x; return false; } return true; }));
+        let left = left0; const body = lists.map(a => a.filter(x => { if (x <= startEdge + D) { if (x > left) left = x; return false; } return true; }));
         const pool = []; body.forEach((a, si) => a.forEach(x => pool.push({ x, si }))); pool.sort((a, b) => a.x - b.x);
         const cl = []; pool.forEach(o => { const c = cl[cl.length - 1]; if (c && o.x - c.x0 <= G * 1.3) { c.xs.push(o.x); c.st.add(o.si); } else cl.push({ x0: o.x, xs: [o.x], st: new Set([o.si]) }); });
         cl.forEach(c => { c.xs.sort((a, b) => a - b); c.x = c.xs[c.xs.length >> 1]; });
@@ -1318,6 +1324,29 @@
       let ts = null; { const cnt = {}; L.systems.forEach(sy => { if (sy.nb) (sy.nb.bars || []).forEach(b => { if (b.full && b.units > 0) cnt[b.units] = (cnt[b.units] || 0) + 1; }); }); const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], u = +top || 0;
         if (u && cnt[top] >= 3) ts = u === 16 ? [4, 4] : u === 12 ? [3, 4] : u === 8 ? [2, 4] : u === 24 ? [6, 4] : u === 20 ? [5, 4] : null;
         if (!ts) { let h = null; L.systems.some(sy => sy.tabs.some(t => { const tm = t.header && t.header.time; if (tm && +tm.n >= 2 && [2, 4, 8].indexOf(+tm.d) >= 0) { h = [+tm.n, +tm.d]; return true; } return false; })); ts = h || [4, 4]; } }
+      // 단독 오선에서 기둥이 오선 높이와 일치하면 마디선으로 오인할 수 있다.
+      // 번호로 확인된 줄은 유지하고, 검은 머리와 4분음표 한 개 분량의 빈 박을 함께 확인한다.
+      L.systems.forEach((sy,k)=>{
+        const q=sy.nb, canvas=canvases?.[sy.mi];
+        if (!q || sy.tabs.length || !canvas || sy.no!=null || !q.bars || !(q.g>=10)) return;
+        const g=q.g, unit=16*ts[0]/ts[1];
+        for (let i=1;i<sy.edges.length-1;i++) {
+          const x=sy.edges[i], j=q.bars.findIndex(b=>b.x1===x);
+          const a=q.bars[j], b=q.bars[j+1];
+          if (!a || !b || a.x0!==sy.edges[i-1] || b.x1!==sy.edges[i+1] ||
+              !a.units || !b.units || a.units+b.units+4!==unit ||
+              !b.events[0]?.rest || b.events[0].x-x<2*g ||
+              !a.events.some(e=>!e.rest) || a.events.some(e=>x-e.x<1.5*g)) continue;
+          const left=Math.floor(x-1.5*g), y=Math.floor(q.bot-g), size=Math.ceil(2*g);
+          if (left<0 || y<0 || x+g>canvas.width) continue;
+          const px=canvas.getContext('2d').getImageData(left,y,size,size).data;
+          const ink=(dx,dy)=>px[4*((Math.round(q.bot+dy*g)-y)*size+Math.round(x+dx*g)-left)+1]<155;
+          if (![-.66,-.5,-.34].every(d=>[-.8,-.55,-.3,0].every(u=>ink(u,d)) &&
+              !ink(-1.35,d) && !ink(.4,d))) continue;
+          sy.extraNotes=(sy.extraNotes||[]).concat({x,step:1,units:4,head:'fill',rest:false});
+          sy.edges.splice(i,1); sy.count--; info.counts[k]--; info.fixed++;
+        }
+      });
       info.timeSig = ts; info.bpm = L.bpm || 0;
       /* 타브 파트 */
       const parts = [];
@@ -1338,7 +1367,7 @@
       const tun = (t0.tuning || STD[6]).slice(), place = p => { let sI = 0; for (let k = 0; k < tun.length; k++) if (tun[k] <= p && p - tun[k] <= 24) sI = k; return { string: sI, fret: Math.max(0, p - tun[sI]), pitch: p }; };
       let lastP = 71;
       L.systems.forEach(sy => { const q = sy.nb, g = q ? q.g || 17 : 17;
-        const lys = (sy.lyT || []).filter(t => t.value && !t.deleted), chs = (sy.chT || []).filter(t => t.value), allEv = []; if (q) (q.bars || []).forEach(nbB => (nbB.events || []).forEach(e => allEv.push(e)));
+        const lys = (sy.lyT || []).filter(t => t.value && !t.deleted), chs = (sy.chT || []).filter(t => t.value), allEv = (sy.extraNotes || []).slice(); if (q) (q.bars || []).forEach(nbB => (nbB.events || []).forEach(e => allEv.push(e)));
         let readMelody;
         try { if (q && opt.melodyReader) readMelody = opt.melodyReader(canvases[sy.mi], q, g); }
         catch (err) { console.warn('멜로디 재검사 생략',err); }
@@ -1549,5 +1578,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.95', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.96', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

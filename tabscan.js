@@ -1328,8 +1328,19 @@
       let lastP = 71;
       L.systems.forEach(sy => { const q = sy.nb, g = q ? q.g || 17 : 17;
         const lys = (sy.lyT || []).filter(t => t.value && !t.deleted), chs = (sy.chT || []).filter(t => t.value), allEv = []; if (q) (q.bars || []).forEach(nbB => (nbB.events || []).forEach(e => allEv.push(e)));
+        let readMelody;
+        try { if (q && opt.melodyReader) readMelody = opt.melodyReader(canvases[sy.mi], q, g); }
+        catch (err) { console.warn('멜로디 재검사 생략',err); }
         for (let i = 0; i < sy.count; i++) { const a = sy.edges[i], b = sy.edges[i + 1], cx = t => (t.box[0] + t.box[2]) / 2, bi = mel.length, barAlt = {}; let bad = false, badR = false, badP = false;
-          const src = allEv.filter(e => e.x > a + 1 && e.x <= b - 1).sort((p2, q2) => p2.x - q2.x);
+          const original = allEv.filter(e => e.x > a + 1 && e.x <= b - 1).sort((p2, q2) => p2.x - q2.x);
+          const src = readMelody ? readMelody(original, unit) : original;
+          // 기존 TAB 정렬에는 재검사 전에도 박자가 맞았던 기준점만 사용한다.
+          let tabTiming = null;
+          if (src !== original) {
+            const doubled = original.map(e => ({ x:e.x, units:e.rest ? e.units : 2*e.units }));
+            tabTiming = doubled.every(e=>ALLOWED.includes(e.units)) &&
+              doubled.reduce((n,e)=>n+e.units,0)===unit ? doubled : [];
+          }
           const evs = src.map(e => { let u = e.units; if (!ALLOWED.includes(u)) { bad = true; badR = true; u = fitUnits(Math.max(1, u)); }
             if (e.rest) return { x: e.x, units: u, notes: [], timed: true };
             let p; if (e.step == null) { p = lastP; bad = true; badP = true; } else { const k = 2 + e.step, L2 = ((k % 7) + 7) % 7; let alt = barAlt[e.step] != null ? barAlt[e.step] : keyAlt[L2]; if (e.acc) { alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1); barAlt[e.step] = alt; bad = true; badP = true; } p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt; }
@@ -1345,7 +1356,7 @@
           W.forEach(t => { const syl = syllables(t.value), wd = t.box[2] - t.box[0]; if (!syl.length) return; words++;
             syl.forEach((ch, k) => { const sx = t.box[0] + (k + .5) * wd / syl.length; let e = ne.filter(e2 => !e2.lyric && Math.abs(e2.x - sx) < Math.max(g * 2.2, wd / syl.length)).sort((p2, q2) => Math.abs(p2.x - sx) - Math.abs(q2.x - sx))[0];
               if (e) { e.lyric = ch; lastE = e; } else { const e3 = lastE || ne[0] || evs[0]; e3.lyric = (e3.lyric || '') + ch; lastE = e3; } }); });
-          melRaw.push({ evs, bad, badR, badP, at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); mel.push(null); } });
+          melRaw.push({ evs, tabTiming, bad, badR, badP, at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); mel.push(null); } });
       /* 같은 줄의 단끼리 박 자리 맞추기 (아이디어 2, 12-15 21:44 수호: 「나머지도 한번에 시작해'」): 한 줄의 단들은 같은 박이 같은 가로 자리에 그려진다.
          박자가 한 마디 딱 맞게 읽힌 단(타브: partRhythm 이 맞춘 마디, 멜로디: 길이 합이 맞은 마디)의 「가로 자리 → 마디 안 시각」을 모아, 안 맞은 단의 박을 그 시각에 놓는다.
          박 사이의 칸이 그 박의 길이가 되고(기둥으로 읽은 길이가 더 짧으면 그 길이 + 쉼표), 합은 늘 한 마디가 된다 */
@@ -1374,7 +1385,7 @@
       const cross = { tab: 0, mel: 0, skip: 0 };
       if (opt.cross !== false) { const pieces = u => { const o = []; let left = u, gd = 0; while (left > 0 && gd++ < 8) { const a2 = [16, 8, 4, 2, 1].find(v => v <= left); if (!a2) break; o.push(a2); left -= a2; } return left > 0 ? null : o; };
         for (let bi = 0; bi < melRaw.length; bi++) { const A = [], src0 = { k: '' }, addA = (x, t) => { if (x == null) return; const q2 = A.find(o => Math.abs(o.x - x) <= 4); if (q2) { if (Math.abs(q2.t - t) > .01) q2.bad = 1; } else A.push({ x, t, k: src0.k }); };
-          const mr = melRaw[bi]; src0.k = 'm'; if (!mr.badR && mr.evs.length > 1) { let t = 0; mr.evs.forEach(e => { if (!e.xg) addA(e.x, t); t += e.units; }); }   /* homr 로 바꾼 마디의 어림한 자리(xg)는 기준으로 쓰지 않음 */
+          const mr = melRaw[bi]; src0.k = 'm'; const anchors = mr.tabTiming || mr.evs; if (!mr.badR && anchors.length > 1) { let t = 0; anchors.forEach(e => { if (!e.xg) addA(e.x, t); t += e.units; }); }   /* homr 로 바꾼 마디의 어림한 자리(xg)는 기준으로 쓰지 않음 */
           src0.k = 't'; parts.forEach(pt => { const b = pt.tab.bars[bi]; if (!b || !b._fit || !b._x) return; let t = 0; b.beats.forEach(bt => { if (bt.src && bt.src.x != null && bt.notes.length) addA(bt.src.x, t); t += bt.units; }); });
           const mono = a2 => { for (let i = 1; i < a2.length; i++) if (a2[i].t <= a2[i - 1].t) return false; return true; }; let An = A.filter(o => !o.bad).sort((p2, q2) => p2.x - q2.x); if (!mono(An)) { const tt = An.filter(o => o.k === 't'), mm = An.filter(o => o.k === 'm'); An = tt.length >= 2 && mono(tt) ? tt : mm.length >= 2 && mono(mm) ? mm : []; }   /* 멜로디·타브 기준점이 어긋나면 한쪽만으로 */
           if (An.length < 2) continue;
@@ -1527,5 +1538,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.91', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.92', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

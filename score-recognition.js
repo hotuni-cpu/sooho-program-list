@@ -200,6 +200,69 @@
     return 0;
   }
 
+  // 여러 단 악보의 멜로디만 재검사한다. 오선 간격을 기준으로 기둥 끝과 연결선을 찾는다.
+  function melodyReader(canvas, staff, g) {
+    if (!canvas || !(g >= 10)) return null;
+    const top = Math.max(0, Math.floor(staff.top - 6*g)), w = canvas.width;
+    const h = Math.min(canvas.height - top, Math.ceil(staff.bot + 6*g - top));
+    const data = canvas.getContext('2d').getImageData(0,top,w,h).data;
+    const ink = (x,y) => x>=0 && x<w && data[4*((y-top)*w+x)+1] < 155;
+    function stem(e) {
+      const mid = Math.round(staff.bot - (e.step ?? 0)*g/2);
+      let best = null;
+      for (let x=Math.floor(e.x); x<=Math.ceil(e.x); x++) {
+        let start = null;
+        for (let y=mid-Math.ceil(6*g); y<=mid+6*g; y++) {
+          if (ink(x,y)) { if (start===null) start=y; continue; }
+          if (start===null) continue;
+          const len = y-start;
+          if (len>2.7*g && len<5.8*g && (!best || len>best.len) &&
+              (e.step==null || Math.min(Math.abs(mid-start),Math.abs(mid-y))<g)) {
+            const up = mid-start > y-mid;
+            best = {len, tip:up ? start : y-1, dir:up ? 1 : -1};
+          }
+          start=null;
+        }
+      }
+      return best;
+    }
+    function duration(e,s) {
+      if (!s || e.head==='open' || e.dots || e.units>4) return e.units;
+      let beams=0;
+      for (const side of [-1,1]) {
+        const votes = [.32,.45,.57].map(d=>{
+          const x=Math.round(e.x+side*d*g);
+          let n=0, run=0;
+          for (let k=-Math.round(.36*g); k<=1.8*g; k++) {
+            if (ink(x,s.tip+k*s.dir)) run++;
+            else {
+              if (run>=.23*g && (n || k-run<.96*g)) n++;
+              run=0;
+            }
+          }
+          return n;
+        });
+        beams=Math.max(beams,votes.sort((a,b)=>a-b)[1]);
+      }
+      return beams>2 ? e.units : 4/(2**beams);
+    }
+    return (events,unit) => {
+      if (!events.length || events.reduce((sum,e)=>sum+e.units,0)===unit) return events;
+      if (events.every(e=>e.rest || e.units===1) && events.reduce((sum,e)=>sum+e.units*(e.rest ? 1 : 2),0)===unit) return events;
+      const stems=events.map(e=>e.rest ? null : stem(e));
+      const out=[];
+      events.forEach((e,i)=>{
+        const next=events[i+1];
+        // 제자리표의 짧은 세로획이 빈 음표로 중복 검출된 경우
+        if (e.head==='open' && e.units<=2 && !stems[i] && next?.acc && stems[i+1] &&
+            next.x-e.x<1.35*g && Math.abs(next.step-e.step)===1) return;
+        out.push(e.rest ? e : {...e,units:duration(e,stems[i])});
+      });
+      if (out.reduce((sum,e)=>sum+e.units,0)!==unit) return events;
+      return out;
+    };
+  }
+
   // 같은 높이의 두 음 사이에서 볼록한 잉크와 양쪽의 빈 공간을 함께 검사한다.
   // 가로 오선·빔과 세로 기둥만으로는 통과할 수 없다.
   function arcReader(canvas, staff, g) {
@@ -402,7 +465,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

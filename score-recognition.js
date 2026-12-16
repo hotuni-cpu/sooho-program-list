@@ -511,6 +511,63 @@
     };
   }
 
+  // 4/4 TAB의 쉼표–화음–쉼표–반복 빗금. 이미 읽은 리듬 검사 영역을 재사용한다.
+  function repeatChord(bar,s,dk,canvas,tuning) {
+    const g=s.gap, left=bar._x[0], right=bar._x[1];
+    if (s.lines.length!==6 || g<12 || !tuning || tuning.length!==6 || right-left<10*g) return;
+    const notes=bar.beats.filter(b=>b.notes.length);
+    if (!notes.length || notes.length>4 || bar.beats.some(b=>b.lyric || b.chord || b.grace)) return;
+    const chord=notes.find(b=>b.src && b.notes.some(n=>n.string===5) &&
+      b.notes.every(n=>n.string>=4 && !n.dead && !n.tieDest && !n.tieOrigin));
+    if (!chord || chord.notes.length>2) return;
+    const x=chord.src.x;
+    const ink=(cx,u,v)=>dk(cx+u*g,s.top+v*g);
+    const near=(cx,u,v)=>[-.09,0,.09].some(d=>ink(cx,u+d,v));
+    const rest=cx=>near(cx,.16,1.36) && near(cx,-.16,1.78) && near(cx,.1,2.27) &&
+      near(cx,-.24,2.7) && near(cx,.29,2.7) && !ink(cx,-.43,1.38) && !ink(cx,.4,1.75) && !ink(cx,0,3.65);
+    // 빗금 왼쪽 끝에서 보표 아래로 뻗는 기둥과 우상향하는 짧은 획을 모두 확인한다.
+    for (let stem=Math.round(right-8*g);stem<right-1.5*g;stem++) {
+      if (!ink(stem,0,5.7) || !ink(stem,0,6.15) || !ink(stem,0,4.5) ||
+          !ink(stem,0,3.5) || ink(stem,0,1.6)) continue;
+      if (![.04,.22,.42,.62,.8,1].every(u=>near(stem,u,2.58-u)) ||
+          ink(stem,.78,2.54) || ink(stem,.07,1.63) || ink(stem,-.4,2.44)) continue;
+      const slash=stem+.59*g, gap=(slash-x)/2;
+      if (gap<2.5*g || gap>9*g || x-gap<left || right-slash>1.6*gap) continue;
+      const findRest=c=>[0,-.1,.1,-.2,.2].map(d=>c+d*g).find(rest);
+      const a=findRest(x-gap), b=findRest(x+gap);
+      if (a==null || b==null) continue;
+      if (notes.some(bt=>bt!==chord && (bt.notes.length!==1 || !bt.src ||
+          bt.notes.some(n=>n.tieOrigin || n.tieDest || n.dead) ||
+          ![a,b,slash].some(v=>Math.abs(v-bt.src.x)<g)))) continue;
+      const ns=chord.notes.map(n=>({...n}));
+      if (ns.length===1) {
+        // 겹친 두 번째 줄의 숫자는 실제 픽셀에서 독립적으로 다시 읽는다.
+        const E=root.ScoreV3, r=Math.floor(g*.5), w=2*r+1;
+        const p=canvas.getContext('2d').getImageData(Math.round(x)-r,Math.round(s.lines[1].y)-r,w,w).data;
+        const gray=new Uint8Array(w*w);
+        for (let i=0;i<gray.length;i++) gray[i]=p[4*i+1];
+        const glyphs=E.components(gray,w,w,0,0,w-1,w-1).filter(c=>c.h>.61*g && c.w>.38*g && c.w<.87*g);
+        if (glyphs.length!==1) return;
+        const hit=E.classify(E.crop(gray,w,w,glyphs[0].box),E.templates().filter(t=>/^\d$/.test(t.label)));
+        if (hit.score<.77 || (hit.margin<.02 && Number(hit.label)!==ns[0].fret)) return;
+        ns.push({string:4,fret:+hit.label,pitch:tuning[4]+Number(hit.label)});
+      }
+      // 기둥 위의 독립된 점은 음을 짧게 친다는 표시다. 두 박을 각각 확인한다.
+      const dot=(cx,level)=>{
+        for (let dx=-.16;dx<=.17;dx+=.08) for (let dy=-.16;dy<=.17;dy+=.08) {
+          const u=cx+dx*g, v=level+dy;
+          if ([0,.09,-.09].every(d=>ink(u,d,v) && ink(u,0,v+d)) &&
+              [.36,-.36].every(d=>!ink(u,d,v) && !ink(u,0,v+d))) return true;
+        }
+        return false;
+      };
+      const beat=(x,play,short)=>({units:4,rest:!play,
+        notes:play?ns.map(n=>({string:n.string,fret:n.fret,pitch:n.pitch,...(short?{staccato:true}:{})})):[],
+        src:{...chord.src,x}});
+      return [beat(a,false),beat(x,true,dot(x,-1.3)),beat(b,false),beat(slash,true,dot(slash,.5))];
+    }
+  }
+
   // 사진에서 기둥과 꼬리가 1·2로 읽힐 수 있다. 숫자 자리에서 줄이 끊기지 않고
   // 세로획이 두 줄을 지나 실제 프렛 바로 위까지 이어질 때만 중복 후보를 뺀다.
   function filterPhotoStems(model,ctx) {
@@ -780,7 +837,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { repeatChord, printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

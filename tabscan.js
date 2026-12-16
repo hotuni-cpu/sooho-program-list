@@ -1114,7 +1114,7 @@
      여기서는 숫자(박)마다 그 가로 자리에서 숫자 위·아래로 이어진 세로 획(기둥)을 그림에서 직접 찾고, 기둥 끝에서 옆으로 뻗은 굵은 가로 획(빔 — 한 줄 8분, 두 줄 16분)이나 꼬리(8분)를 본다. 기둥만 있으면 4분.
      한 마디의 합이 박자표와 딱 맞을 때만 그 길이로 바꾼다(아이디어 5 「한 마디 길이로 검산」). 쉼표 길이를 몰라 안 맞으면 남는 길이를 쉼표들이 똑같이 나눠 가져 맞는지 본다.
      기둥이 없는 한 음짜리 「3」·「7」은 쉼표를 숫자로 읽은 것일 수 있어(그 PDF: 8분쉼표 → 3), 쉼표로 바꾸면 합이 맞을 때 쉼표로 바꾼다 */
-  function partRhythm(canvas, s, bars, unit, st) {
+  function partRhythm(canvas, s, bars, unit, st, repeatChord, tuning, repeats) {
     if (!canvas || !s || !bars.length) return;
     const G = s.gap, ys = s.lines.map(l => l.y), nL = ys.length, y0 = Math.max(0, Math.floor(s.top - G * 5)), y1 = Math.min(canvas.height, Math.ceil(s.bot + G * 5)), W = canvas.width, H = y1 - y0; if (H < 10) return;
     const d = canvas.getContext('2d').getImageData(0, y0, W, H).data, dk = (x, y) => { x = Math.round(x); y = Math.round(y) - y0; return x >= 0 && y >= 0 && x < W && y < H && (d[(y * W + x) * 4] * .299 + d[(y * W + x) * 4 + 1] * .587 + d[(y * W + x) * 4 + 2] * .114) < 140; };
@@ -1182,6 +1182,9 @@
       bar._fit = 1;
       if (ins) { ins.sort((a2, b2) => b2.after - a2.after).forEach(o => { bts.splice(o.after + 1, 0, { units: o.u, notes: [], rest: true, src: { mi: (bts[o.after].src || {}).mi, x: o.x, g: G } }); fit.splice(o.after + 1, 0, o.u); st.restAdd = (st.restAdd || 0) + 1; }); }
       let chg = !!ins; bts.forEach((bt, i) => { if (asRest.indexOf(i) >= 0) { bt.notes = []; bt.rest = true; st.rest3++; chg = true; } if (bt.units !== fit[i]) { bt.units = fit[i]; chg = true; } }); st.fit++; if (chg) st.changed++; });
+    if (repeatChord) for (const bar of bars) {
+      if (bar._x) { const beats=repeatChord(bar,s,dk,canvas,tuning); if (beats) repeats.set(bar,beats); }
+    }
   }
   function rhythmFix(models, canvases, tab) { try { const unit = 16 * tab.timeSig[0] / tab.timeSig[1], rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }, grp = new Map();
       tab.bars.forEach(b => { if (!b.at || b.at.top == null) return; if (b.beats.reduce((n, bt) => n + bt.units, 0) === unit) return; const k = b.at.page + ':' + b.at.top; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(b); });
@@ -1379,11 +1382,11 @@
       });
       info.timeSig = ts; info.bpm = L.bpm || 0;
       /* 타브 파트 */
-      const parts = [];
+      const parts = [], repeats = new Map();
       const run = (k) => { const ms = models.map((m, mi) => !m || !m.staves ? m : Object.assign({}, m, { noteBeat: null, staves: L.systems.filter(sy => sy.mi === mi && sy.tabs[k]).map(sy => Object.assign({}, sy.tabs[k], { partEdges: sy.edges, partHead: sy.head })) }));
         const tab = toTab(ms, Object.assign({}, opt, { lyrics: false, timeSig: ts, bpm: L.bpm || opt.bpm || 0 })), unit = 16 * tab.timeSig[0] / tab.timeSig[1], out = []; let ptr = 0;
         const rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }; if (opt.rhythmDebug) rst.dbg = [];
-        L.systems.forEach(sy => { if (sy.tabs[k]) { const mine = []; for (let i = 0; i < sy.count; i++) { const b = tab.bars[ptr++] || { beats: settle([], unit) }; b._x = [i === 0 ? Math.max(sy.edges[0], sy.head || 0) : sy.edges[i], sy.edges[i + 1]]; out.push(b); mine.push(b); } if (opt.rhythm !== false) { try { partRhythm(canvases[sy.mi], sy.tabs[k], mine, unit, rst); } catch (e) { /* 그림을 못 읽으면 엔진이 읽은 대로 */ } } } else for (let i = 0; i < sy.count; i++) out.push({ beats: [{ units: ALLOWED.includes(unit) ? unit : 16, notes: [], rest: true }], at: { page: sy.mi, edge: sy.edges[i + 1], raw: unit, timed: 1, n: 1 } }); });
+        L.systems.forEach(sy => { if (sy.tabs[k]) { const mine = []; for (let i = 0; i < sy.count; i++) { const b = tab.bars[ptr++] || { beats: settle([], unit) }; b._x = [i === 0 ? Math.max(sy.edges[0], sy.head || 0) : sy.edges[i], sy.edges[i + 1]]; out.push(b); mine.push(b); } if (opt.rhythm !== false) { try { partRhythm(canvases[sy.mi], sy.tabs[k], mine, unit, rst, ts[0]===4 && ts[1]===4 && opt.repeatChord, tab.tuning, repeats); } catch (e) { /* 그림을 못 읽으면 엔진이 읽은 대로 */ } } } else for (let i = 0; i < sy.count; i++) out.push({ beats: [{ units: ALLOWED.includes(unit) ? unit : 16, notes: [], rest: true }], at: { page: sy.mi, edge: sy.edges[i + 1], raw: unit, timed: 1, n: 1 } }); });
         tab.report.rhythm = rst; tab.report.notes = out.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0);
         tab.bars = out; tab.systems = info.counts.slice(); tab.report.measures = out.length; tab.report.systems = info.counts.slice(); return tab; };
       for (let k = 0; k < L.tabParts; k++) parts.push({ kind: 'tab', index: k + 1, tab: run(k), lines: L.systems.filter(sy => sy.tabs[k]).length });
@@ -1507,6 +1510,15 @@
           bn.forEach((e, i) => { if (gn[i]) { gn[i].x=e.x; gn[i].xg=e.xg; gn[i].notes=e.notes; if (e.lyric) gn[i].lyric = e.lyric; if (e.chord) gn[i].chord = e.chord; } }); mr.evs.filter(e => !e.notes.length && e.chord).forEach(e => { (nb.find(q => !q.chord) || nb[0]).chord = e.chord; });
           mr.evs = nb; mr.badR = false; mr.bad = mr.badP; rep6.mel++; }); }
       info.repeatRhythm = rep6;
+      // 다른 파트의 박자 추정에 영향을 주지 않도록 공통 정렬을 마친 뒤 적용한다.
+      if (repeats.size) for (const pt of parts) for (const bar of pt.tab.bars) {
+        const beats=repeats.get(bar);
+        if (!beats || bar._fit===4) continue;
+        const count=list=>list.reduce((n,b)=>n+b.notes.length,0);
+        pt.tab.report.notes+=count(beats)-count(bar.beats);
+        bar.beats=beats;
+        bar._fit=1;
+      }
       /* 코드 이름 검산 (아이디어 5): 그 마디의 코드(멜로디 위 코드 이름) 구성음과 타브 음을 견준다. 소리 나는 음(3개 이상)의 절반 넘게가 코드 밖이면 그 마디는 「확인할 마디」.
          지나가는 음이 많은 리프도 있어 고치지는 않고 표시만 한다(초록 테두리 — 그 파트 파일과 공용 파일에만) */
       const chordTones = c => { const r = chordRoot(c); if (!r) return null; const q = String(c).replace(/♭/g, 'b').replace(/♯/g, '#').replace(/^[A-G][b#]?/, ''), t = new Set([r.pc]); let third = r.minor ? 3 : 4, fifth = 7;
@@ -1624,5 +1636,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.99', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.100', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

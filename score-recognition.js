@@ -219,6 +219,73 @@
     }
   }
 
+  // 밝은 반사가 한쪽에만 생긴 경우: 여러 구역의 어두운 인쇄 밝기를 비교한다.
+  // 밝은 잉크 구역과 정상 잉크 구역이 함께 확인될 때만 국소 보정을 적용한다.
+  function recoverLocalGlare(canvas) {
+    const w=canvas.width,h=canvas.height;
+    if (w<650 || h<320) return;
+    const cols=5,rows=7,n=cols*rows,pw=cols*76,ph=rows*82;
+    const preview=document.createElement('canvas');preview.width=pw;preview.height=ph;
+    const ctx=preview.getContext('2d');ctx.drawImage(canvas,0,0,pw,ph);
+    const d=ctx.getImageData(0,0,pw,ph).data;
+    preview.width=preview.height=1;
+    const hist=new Uint16Array(256),black=new Float32Array(n),valid=new Uint8Array(n),bright=new Uint8Array(n),support=new Uint8Array(n);
+    let normal=0,peak=-1;
+    for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
+      hist.fill(0);
+      for(let y=j*82;y<(j+1)*82;y++) for(let x=i*76;x<(i+1)*76;x++) hist[d[4*(y*pw+x)+1]]++;
+      const q=f=>{let need=Math.ceil(76*82*f);for(let k=0;k<256;k++)if((need-=hist[k])<=0)return k;return 255;};
+      const lo=q(.001),ink=q(.005),paper=q(.85),k=j*cols+i;
+      if(lo>185 || paper<220 || paper-lo<65 || q(.5)<200) continue;
+      if(ink-lo<=85)support[k]=1;
+      if(ink-lo>42)continue;
+      valid[k]=1;black[k]=lo;
+      if(peak<0||lo>black[peak])peak=k;
+      if(lo<35) normal++;
+      if(lo>=68) bright[k]=1;
+    }
+    // 하나의 글자나 빈 여백 때문에 대비를 바꾸지 않는다. 인접한 여러 영역이 함께 밝아야 한다.
+    let cluster=0;
+    for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
+      const k=j*cols+i;
+      if(bright[k] && ((i>0&&bright[k-1])||(i+1<cols&&bright[k+1])||
+          (j>0&&bright[k-cols])||(j+1<rows&&bright[k+cols]))) cluster++;
+    }
+    if(cluster<4 || normal<3) return;
+    // 반사 중심의 인접 영역에 인쇄 흔적이 부족하면 과도한 보정을 피한다.
+    const py=Math.floor(peak/cols),px=peak%cols;
+    const bounded=py>0&&py+1<rows&&px>0&&px+1<cols&&
+      support[peak-cols]&&support[peak+cols]&&support[peak-1]&&support[peak+1];
+    // 중심 양쪽에서 인쇄 밝기를 충분히 확인한 심한 반사만 강하게 보정한다.
+    const severe=bounded&&black[peak]>=102&&px>=2&&px+2<cols&&support[peak-2]&&support[peak+2];
+    for(let k=0;k<n;k++) if(valid[k]) black[k]=severe?
+      Math.min(180,Math.max(0,(black[k]-3)*1.13)):Math.max(0,(black[k]-8)*(bounded?.78:.45));
+    for(let j=0;j<rows;j++) for(let i=0;i<cols;i++) {
+      const k=j*cols+i;if(valid[k])continue;
+      let sum=0,count=0;
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++) {
+        const x=i+dx,y=j+dy;if(x<0||x>=cols||y<0||y>=rows||!valid[y*cols+x])continue;
+        sum+=black[y*cols+x];count++;
+      }
+      if(count) black[k]=sum/count;
+    }
+    // 인접한 보정값을 보간해 영역 사이에 인위적인 선이 생기지 않게 한다.
+    const target=canvas.getContext('2d'),xs=new Uint8Array(w),xf=new Float32Array(w),rv=new Float32Array(cols);
+    for(let x=0;x<w;x++) {const u=Math.min(cols-1,Math.max(0,(x+.5)*cols/w-.5));xs[x]=Math.min(cols-2,Math.floor(u));xf[x]=u-xs[x];}
+    for(let top=0;top<h;top+=96) {
+      const strip=target.getImageData(0,top,w,Math.min(96,h-top)),pix=strip.data;
+      for(let y=0;y<strip.height;y++) {
+        const v=Math.min(rows-1,Math.max(0,(top+y+.5)*rows/h-.5)),j=Math.floor(v),j2=Math.min(rows-1,j+1);
+        for(let i=0;i<cols;i++)rv[i]=black[j*cols+i]+(black[j2*cols+i]-black[j*cols+i])*(v-j);
+        for(let x=0,k=y*w*4;x<w;x++,k+=4) {
+          const i=xs[x],b=rv[i]+(rv[i+1]-rv[i])*xf[x],g=255/(255-b);
+          pix[k]=(pix[k]-b)*g;pix[k+1]=(pix[k+1]-b)*g;pix[k+2]=(pix[k+2]-b)*g;
+        }
+      }
+      target.putImageData(strip,0,top);
+    }
+  }
+
   const photos = new WeakSet();
   async function photoCanvas(file) {
     let image, url;
@@ -250,6 +317,7 @@
       }
       recoverFaintInk(c);
       balancePhoto(c,a,image.width*k,image.height*k);
+      recoverLocalGlare(c);
       photos.add(c);
       return c;
     } finally {

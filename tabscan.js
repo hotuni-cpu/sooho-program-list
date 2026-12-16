@@ -29,8 +29,8 @@
     if (root.ScoreV3 && root.ScoreV4 && root.TabGP && root.NoteBeat) return Promise.resolve();
     if (readyP) return readyP;
     const b = base(), v = '?v=4.4.75';
-    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.19'))
-      .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js' + v))
+    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.20'))
+      .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js?v=4.4.76'))
       .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
       .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
       .then(() => root.NoteBeat ? null : load(b + 'notebeat.js?v=1.3.4').catch(() => null))   // 오선보 박자 읽기(없어도 나머지는 동작)
@@ -457,7 +457,7 @@
               }
               continue;
             }
-            if (c.x < stemXs[0] - G && c.x < s.x0 + G * 6) {
+            if (c.x < stemXs[0] - G && c.x < s.x0 + G * 6 && !c.ds.some(d=>d.pixelStem)) {
               if (c.ds.length === 2 && !timeSig) { const o = c.ds.slice().sort((a, b) => a.y - b.y); if (/^[248]$/.test(o[1].label) && /^\d{1,2}$/.test(o[0].label)) timeSig = [+o[0].label, +o[1].label]; }
               report.headerJunk = (report.headerJunk || 0) + c.ds.length; cols.splice(i, 1); continue;
             }
@@ -1028,7 +1028,7 @@
         p = p.then(() => opt.photoCanvas && f && !f.getContext ? opt.photoCanvas(f) : toCanvas(f)).then(c => new Promise(r => setTimeout(() => r(c), 0))).then(c => {
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
-          const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });
+          const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0, photo: !!(opt.photoCanvas && f && !f.getContext) });
           /* 오선보의 박자(notebeat.js): 타브에 박자 기둥이 없는 악보용 */
           try { markParens(c, m); } catch (e) { /* 무시 */ }
           if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
@@ -1350,7 +1350,17 @@
         }
         /* 박자 기호(C) 조각이 숫자로 읽힌 것 (그 PDF 첫 줄: 두 타브 단의 같은 자리 x=364 에 8·0): TAB 글자가 있는 줄에서, 머리글 바로 뒤(칸 4개 안)에 모든 타브 단이 같은 가로 자리에 「숫자」를 가지면 음이 아니라 박자 기호 → 머리글 끝을 그 뒤로 민다 */
         let head = hEnd; if (sy.tabs.length >= 2 && sy === L.systems.find(q => q.tabs.length) /* 박자 기호는 타브가 처음 나오는 줄에만 */ && sy.tabs.every(t => t.header && t.header.tab)) { const m = models[sy.mi], zone = t => (m.digits || []).filter(d => !d.ignored && !d.reject && d.y >= t.top - G * .3 && d.y <= t.bot + G * .3 && d.x > hEnd && d.x <= hEnd + G * 4);
-          zone(sy.tabs[0]).forEach(d => { if (sy.tabs.slice(1).every(t => zone(t).some(e => Math.abs(e.x - d.x) <= 3)) && d.x + G * .6 > head) head = d.x + G * .6; }); }
+          // 한 쪽만 찍은 사진의 첫 합주음도 같은 가로 위치에 온다. 서로 다른 줄에서
+          // 실제 기둥이 확인된 음을 공통 박자표로 지우지 않는다.
+          const zones=sy.tabs.map(zone);
+          for (const d of zones[0]) {
+            const aligned=zones.map(z=>z.filter(e=>Math.abs(e.x-d.x)<=3));
+            if (aligned.some(z=>!z.length) || d.x+G*.6<=head) continue;
+            const stems=aligned.flatMap((z,i)=>z.filter(e=>e.pixelStem).map(e=>(e.y-sy.tabs[i].top)/sy.tabs[i].gap));
+            if (stems.length>=2 && Math.max(...stems)-Math.min(...stems)>1.5) continue;
+            head=d.x+G*.6;
+          }
+        }
         sy.edges = [left].concat(use.map(c => c.x)); sy.count = use.length; sy.head = head; info.counts.push(sy.count);
         body.forEach((a, si) => { if (a.length !== use.length) info.fixed++; });
       });
@@ -1655,5 +1665,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.102', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.103', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

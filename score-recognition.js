@@ -662,6 +662,10 @@
     if (mixed && (notes[0].notes.length!==1 || chords.length<3 ||
         chords.some(b=>b.notes.length!==2 || b._u!==2 ||
           !b.notes.every(n=>chords[0].notes.some(m=>n.string===m.string && n.fret===m.fret))))) return;
+    if (!mixed) {
+      const ending=shortBeforeRest(bar,s,dk,notes);
+      if (ending) return ending;
+    }
     const line=b=>s.lines[5-b.notes[0].string].y;
     const dot=b=>{
       const y=line(b)-.5*g, x=b.src.x+.81*g;
@@ -684,8 +688,9 @@
       };
       // 작은 숫자 위의 짧은 꼬리를 가로지르는 빗금까지 확인한다.
       const slash=u=>s.top-(.05+.38*u)*g;
-      return height(b)<.9*height(next) && [.68,.85,1,1.14].every(u=>
-        [-.09,0,.09].some(v=>dk(x+u*g,slash(u)+v*g))) && !dk(x+g,slash(1)-.24*g);
+      return height(b)<.9*height(next) && [-.06,0,.06].some(shift=>
+        [.68,.85,1,1.14].every(u=>[-1,0,1].some(d=>dk(x+u*g,slash(u)+shift*g+d)))) &&
+        !dk(x+g,slash(1)-.24*g);
     };
     const timed=[];
     let changed=false, grace;
@@ -697,16 +702,55 @@
         continue;
       }
       let u=b._u;
+      // 가는 기둥이 숫자에서 떨어져 보여도 양쪽 세로획과 사이의 8분 빔이 모두 남은 경우.
+      const prev=timed.at(-1);
+      if (!u && grace && prev?.units===2 && prev.notes[0].string===b.notes[0].string &&
+          b.src.x-prev.src.x<4*g) {
+        const height=line(b);
+        const down=x=>[-2,-1,0,1,2].some(dx=>[1.3,1.75,2.4,2.7,3.16].every(v=>dk(x+dx,height+v*g)));
+        const joined=v=>{
+          for (let x=prev.src.x+3;x<b.src.x-3;x++)
+            if (!dk(x,height+v*g) || !dk(x,height+(v+.2)*g)) return false;
+          return true;
+        };
+        if (down(prev.src.x) && down(b.src.x) && [3.06,3.14,3.22].some(joined)) u=2;
+      }
       if (u===4 && dot(b)) { u=6; changed=true; }
       const beat={...b,notes:b.notes.map(n=>({...n})),units:u};
       if (grace) { beat.grace=grace; grace=null; }
       timed.push(beat);
     }
     if (!changed) return;
+    // 기울어진 8분 빔이 쉼표처럼 분리됐는지 양쪽 기둥과 연결된 굵은 획으로 확인한다.
+    const beamAt=(x,y)=>timed.some((a,i)=>{
+      const b=timed[i+1];
+      if (a.units!==2 || b?.units!==2 || a.notes.length!==1 || b.notes.length!==1 ||
+          x<a.src.x || x>b.src.x || b.src.x-a.src.x>4*g) return false;
+      for (const t of [a,b]) {
+        const h=y-line(t);
+        if (h<2*g || h>4.5*g || ![-2,-1,0,1,2].some(dx=>
+            [.35,.5,.65,.8].every(v=>dk(t.src.x+dx,line(t)+h*v)))) return false;
+      }
+      const thick=Math.ceil(.25*g);
+      for (let u=a.src.x+3;u<b.src.x-3;u++) {
+        let run=0;
+        for (let v=-Math.ceil(.52*g);v<=.52*g;v++) {
+          run=dk(u,y+v) ? run+1 : 0;
+          if (run>=thick) break;
+        }
+        if (run<thick) return false;
+      }
+      return true;
+    });
     const rests=[];
     for (const r of model.rests || []) {
       const [x0,y0,x1,y1]=r.box, x=(x0+x1)/2, y=(y0+y1)/2;
       if (x<=left || x>=right || y<s.top || y>s.bot) continue;
+      if ((r.label==='hrest' || r.label==='wrest') && beamAt(x,y)) continue;
+      // 2분·온쉼표보다 좁고 음의 기둥과 겹치는 짧은 빔 조각은 쉼표로 세지 않는다.
+      if (r.label==='wrest' && x1-x0<.85*g && timed.some(b=>b.units===2 &&
+          Math.abs(b.src.x-x)<.45*g && y-line(b)>2*g && y-line(b)<4*g &&
+          [.3,.6,.9].every(v=>[-1,0,1].some(dx=>dk(b.src.x+dx,y-v*g))))) continue;
       if (r.label!=='hrest' && r.label!=='erest') return;
       rests.push({units:r.label==='hrest'?8:2,notes:[],rest:true,src:{mi:notes[0].src.mi,x,g}});
     }
@@ -796,7 +840,10 @@
     const g=s.gap, left=bar._x[0], right=bar._x[1];
     if (s.lines.length!==6 || g<12 || !tuning || tuning.length!==6 || right-left<10*g) return;
     const notes=bar.beats.filter(b=>b.notes.length);
-    if ((!notes.length && !previous) || notes.length>4 || bar.beats.some(b=>b.lyric || b.chord || b.grace)) return;
+    if ((!notes.length && !previous) || bar.beats.some(b=>b.lyric || b.chord || b.grace)) return;
+    const dotted=dottedRepeats(bar,s,dk,previous,notes);
+    if (dotted) return dotted;
+    if (notes.length>4) return;
     // 낮은 두 줄의 화음 한 번, 반복 한 번 뒤에 2분쉼표가 인쇄된 경우.
     const first=notes[0];
     if (notes.length===1 && first.src && first._u===4 && first.notes.length===2 &&
@@ -918,6 +965,96 @@
     }
   }
 
+  // 두 줄 화음에 찍힌 점 두 개와 반복 빗금 사이의 짧은 붙임줄을 함께 읽는다.
+  // 줄을 넘겨 화음을 추정하지 않고, 이어지는 마디는 직전의 확정된 화음만 참조한다.
+  function dottedRepeats(bar,s,dk,previous,notes) {
+    const [left,right]=bar._x, g=s.gap, first=notes[0];
+    const inferred=notes[1]?.notes.length===2 && notes[1].notes.every(n=>n.fromStem);
+    const explicit=first?.notes.length===2 && first.src && first.notes.every(n=>
+      n.string<=2 && !n.dead && (!n.tieOrigin || inferred) && !n.tieDest && !n.slide && !n.fromStem);
+    const carry=!explicit && previous?.[0]?.units===6 && previous[0].notes.length===2 &&
+      previous[1]?.notes.every(n=>n.tieOrigin) && previous[2]?.notes.every(n=>n.tieDest);
+    if (!explicit && !carry) return;
+    const source=explicit ? first : previous[0];
+    const ink=(x,v)=>dk(x,s.top+g*v);
+    const near=(x,v)=>[-1,0,1].some(dx=>ink(x+dx,v));
+    const dot=(x,v)=>[-.08,0,.08].some(offset=>{
+      const h=v+offset;
+      return [0,-.07,.07].every(d=>near(x,h+d) && ink(x+d*g,h)) &&
+        [-.32,.32].every(d=>!ink(x+d*g,h) && !ink(x,h+d));
+    });
+    const slash=(where,radius)=>{
+      for(let x=Math.round(where-radius*g);x<=where+radius*g;x++)
+        if (tabSlash(dk,s,x,0) || tabSlash(dk,s,x,.12)) return x;
+    };
+    let origin, start;
+    if (explicit) {
+      origin=first.src.x;
+      if (origin-left<g || origin-left>3.6*g ||
+          !first.notes.every(n=>[.76,.84,.92].some(d=>dot(origin+g*d,4.5-n.string)))) return;
+    } else {
+      start=slash(left+2*g,1.1);
+      if (start==null || ![1.8,1.9,2].some(d=>dot(start+g*d,1.5))) return;
+      origin=start+.58*g;
+    }
+    const step=(right-origin)/16;
+    if (step<.8*g || step>2.7*g) return;
+    const at=u=>slash(origin+step*u-.58*g,.5);
+    const a=at(6), b=at(8), extra=at(10), last=at(12);
+    if (a==null || b==null || last==null || Math.abs(b-a-2*step)>.28*g) return;
+    const hits=[start,a,b,extra,last].filter(x=>x!=null);
+    const extras=explicit ? notes.slice(1) : notes;
+    if (extras.some(bt=>!bt.src || !hits.some(x=>{
+        if (bt.notes.length===2) return Math.abs(bt.src.x-x)<.32*g && bt.notes.every(n=>
+          n.fromStem && source.notes.some(o=>o.string===n.string && o.fret===n.fret));
+        return bt.notes.length===1 && (Math.abs(bt.src.x-x)<.32*g ||
+          (bt.notes[0].string===4 && bt.notes[0].fret===1 && bt.notes[0].slide===4 &&
+           Math.abs(bt.src.x-x-1.24*g)<.19*g));
+    }))) return;
+    // 짧은 곡선의 안쪽이 비고 윗부분만 볼록해야 한다.
+    const curve=mid=>!ink(mid,.8) && !ink(mid,.18) && [0,-.08,.08].some(shift=>
+      [0,-.18,.18,-.3,.3].every(t=>[-1,0,1].some(d=>ink(mid+(b-a)*t,.46+shift+1.9*t*t+d/g))));
+    if (![.61,.68,.75].some(dx=>curve((a+b)/2+dx*g))) return;
+    if (extra!=null) {
+      // 8분 빔이 실제로 두 기둥을 연결할 때만 중간 빗금을 인정한다.
+      for (let x=b+3;x<extra-2;x++) if (![6.14,6.28,6.42].some(h=>ink(x,h)&&ink(x,h+.14))) return;
+    }
+    const beat=(units,x,tie)=>({units,rest:false,src:{...source.src,x},notes:source.notes.map(n=>({
+      string:n.string,fret:n.fret,pitch:n.pitch,...(tie===1 ? {tieOrigin:true} : tie===2 ? {tieDest:true,tied:true} : {})
+    }))});
+    const beats=[beat(6,origin),beat(2,a+.58*g,1),beat(extra==null?4:2,b+.58*g,2)];
+    if (extra!=null) beats.push(beat(2,extra+.58*g));
+    beats.push(beat(4,last+.58*g));
+    return beats;
+  }
+
+  // 마지막 박에서 4분쉼표의 꺾임·갈고리와 바로 앞 스타카토 점을 확인한다.
+  function shortBeforeRest(bar,s,dk,notes) {
+    const [left,right]=bar._x, g=s.gap, tail=notes.at(-1);
+    if (notes.length<4 || tail._u!==4 || tail.notes[0].string!==1 ||
+        notes.reduce((n,b)=>n+b._u,0)!==12) return;
+    const start=notes[0].src.x, step=(tail.src.x-start)/8;
+    if (step<.8*g || start-left>3.5*g || Math.abs((right-tail.src.x)/step-8)>.45) return;
+    let pos=0;
+    for (const b of notes) {
+      if (Math.abs((b.src.x-start)/step-pos)>.3) return;
+      pos+=b._u;
+    }
+    const x=tail.src.x, y=s.bot+.6*g;
+    if (![0,.09,-.09].every(d=>dk(x+d*g,y) && dk(x,y+d*g)) ||
+        ![-.36,.36].every(d=>!dk(x+d*g,y) && !dk(x,y+d*g))) return;
+    const center=x+step*4;
+    for (let cx=Math.round(center-.45*g);cx<=center+.45*g;cx++) {
+      const ink=(u,v)=>dk(cx+u*g,s.top+v*g);
+      const near=(u,v)=>[-.1,0,.1].some(d=>ink(u+d,v));
+      if (!near(-.16,.64) || !near(.04,.84) || !near(-.16,1.78) ||
+          !near(.08,2.26) || !near(-.26,2.7) || !near(.32,2.7) ||
+          !near(-.16,3.17) || ink(-.4,1.34) || ink(.41,1.8) || ink(-.29,2.26) || ink(.32,3.25)) continue;
+      return [...notes.map(b=>({...b,units:b._u,notes:b===tail ? [{...b.notes[0],staccato:true}] : b.notes})),
+        {units:4,notes:[],rest:true,src:{mi:tail.src.mi,x:cx,g}}];
+    }
+  }
+
   function tabSlash(dk,s,stem,shift) {
     const ink=(u,v)=>dk(stem+u*s.gap,s.top+v*s.gap);
     if (!ink(0,5.7) || !ink(0,6.15) || !ink(0,4.5) || !ink(0,3.5) || ink(0,1.6)) return false;
@@ -969,6 +1106,73 @@
           for(let k=-Math.floor(.35*g);k<1.95*g;k++) if(!ink(fret.x+dx,d.y+k)) return false;
           return true;
         })) d.ignored=true;
+      }
+      // 사진의 세로획은 같은 가로 위치에서 이어지는지 확인한다. 줄이 숫자 뒤에서
+      // 끊기지 않으면 기둥이나 꼬리일 수 있으므로 실제 프렛과 연결된 경우만 제외한다.
+      const stem=(x,y,lo,hi)=>{
+        for (let dx=-2;dx<=2;dx++) {
+          let count=0, total=0;
+          for (let i=Math.ceil(lo*g);i<=hi*g;i++) { total++; if (ink(x+dx,y+i)) count++; }
+          if (count>=total*.95) return true;
+        }
+        return false;
+      };
+      const usable=d=>!d.ignored && !d.verified && !d.vec && !d.paren && !d.twoDigit && !d.pairLead;
+      // 한 단의 두 자리 프렛은 합친 뒤의 중심을 쓴다.
+      for (const d of ds) {
+        if (!usable(d) || !(d.narrow1 || (d.label==='5' && d.score<.74)) || !line(d)) continue;
+        const upper=ds.find(a=>!a.ignored && !a.narrow1 && a.score>.73 &&
+          Math.abs(a.x-d.x)<(d.narrow1 ? .24 : .4)*g && Math.abs(d.y-a.y-3*g)<.22*g && (!line(a) || a.pixelStem || a.twoDigit));
+        if (upper && stem(upper.x,upper.y,1,3.18)) d.ignored=true;
+      }
+      // 꾸밈음 옆에서 기둥만 남았거나 다른 숫자로 읽힌 자리를 같은 줄의 확실한 표본과 대조한다.
+      const flags=s.rhythm?.flags || [];
+      const samples=ds.filter(d=>!d.ignored && !d.narrow1 && !d.twoDigit && d.score>.78 &&
+        /^\d$/.test(d.label) && (!line(d) || (d.agree && d.pixelStem)) && stem(d.x,d.y,1,2.5));
+      const match=(x,y,ref,tolerance=.085)=>{
+        const w=Math.floor(.34*g), h=Math.floor(.4*g);
+        for (const dy of [0,-1,1]) for (const dx of [0,-1,1]) {
+          let bad=0;
+          for (let j=-h;j<=h;j++) for (let i=-w;i<=w;i++)
+            if (ink(x+i+dx,y+j+dy)!==ink(ref.x+i,ref.y+j)) bad++;
+          if (bad<=(2*w+1)*(2*h+1)*tolerance) return true;
+        }
+        return false;
+      };
+      for (const d of ds) {
+        if (!usable(d) || d.narrow1 || d.agree || d.margin>.025 || !/^[02]$/.test(d.label) ||
+            !stem(d.x,d.y,1,2.5)) continue;
+        const row=samples.filter(r=>r!==d && Math.abs(r.y-d.y)<.2*g);
+        const refs=row.filter(r=>r.label==='9');
+        if (refs.some(r=>match(d.x,d.y,r)) ||
+            (d.margin<.01 && refs.filter(r=>r.agree && match(d.x,d.y,r,.13)).length>=2 &&
+             !row.some(r=>r.label!=='9' && match(d.x,d.y,r,.13)))) {
+          d.was=d.label; d.label='9'; d.pixelStem=true;
+        }
+      }
+      for (const f of flags) {
+        if (f.n!==1 || f.dir!==-1) continue;
+        const small=ds.find(d=>usable(d) && !d.narrow1 && Math.abs(d.x-f.x)<.2*g &&
+          d.box[3]-d.box[1]<.71*g && d.score>.74);
+        if (!small) continue;
+        const center=small.x+1.28*g;
+        const one=ones.find(o=>!o.ignored && line(o) && Math.abs(o.x-center)<.22*g &&
+          Math.min(Math.abs(o.y-small.y-g),Math.abs(o.y-small.y-2*g))<.23*g);
+        const x=one?.x ?? Math.round(center), y=small.y;
+        if (!stem(x,y,1,3) || model.digits.some(d=>!d.ignored && !d.reject &&
+            Math.abs(d.x-x)<g*.6 && Math.abs(d.y-y)<.35*g)) continue;
+        // 숫자 후보가 통째로 빠졌다면 일치하는 표본이 두 개 이상이어야 한다.
+        const refs=samples.filter(r=>Math.abs(r.y-y)<.2*g && Math.abs(small.x-r.x)<48*g && match(x,y,r));
+        if (refs.length<(one?1:2) || !refs.every(r=>r.label===refs[0].label)) continue;
+        const ref=refs[0];
+        const box=ref.box.map((v,i)=>Math.round(v+(i%2?y-ref.y:x-ref.x)));
+        model.digits.push({x,y,box,kind:'digit',label:ref.label,score:ref.score,
+          margin:ref.margin,pixelStem:true});
+        if (one) one.ignored=true;
+      }
+      for (const d of ds) {
+        if (!d.ignored && d.x<s.x0+15*g && !d.narrow1 && d.score>.74 && (!line(d) || (d.agree && d.score>.8)) &&
+            (stem(d.x,d.y,-3,-1) || stem(d.x,d.y,1,3))) d.pixelStem=true;
       }
       // 4분쉼표의 위쪽 꺾임과 아래 갈고리를 줄 사이에서 확인한다.
       // 서로 다른 위치에서 같은 모양이 반복된 경우에만 누락된 쉼표를 추가한다.
@@ -1034,7 +1238,6 @@
   // TAB의 두 자리 프렛. 이 페이지에서 확인한 글꼴만 비교하고 검증된 숫자는 유지한다.
   function fretPairs(model, canvas) {
     const ctx = canvas.getContext('2d');
-    if (photos.has(canvas)) filterPhotoStems(model,ctx);
     const rows = [], samples = [], pending = [];
     for (const s of model.staves || []) {
       const g = s.gap;
@@ -1051,7 +1254,7 @@
           (k && a.x-digits[k-1].x < g*.94)) continue;
       const h=a.box[3]-a.box[1]+1;
       if (h<g*.62 || h>g*1.1 || a.box[2]-a.box[0]+1>g*.84) continue;
-      const near = b && b.x-a.x <= g*.94;
+      const near = b && b.x-a.x <= g*(photos.has(canvas) ? .96 : .94);
       if (near && (!/^\d$/.test(b.label) || b.verified || b.paren || b.vec ||
           b.x-a.x < g*.58 || Math.abs(b.y-a.y)>g*.13 ||
           Math.abs(b.box[3]-b.box[1]+1-h)>g*.2 ||
@@ -1101,13 +1304,25 @@
       a.twoDigit=true; a.pairLead=true;
       if(b){b.merged=true;b.ignored=true;b.reject=true;}
     }
-    // 점이 닿아 뒷자리가 누락된 경우 두 사례의 일치 또는 모양 검증과 기준 표본의 일치를 요구한다.
+    // 축소한 사진에서 중심이 한 칸 밀린 2는 테두리를 제외한 11×13 영역도 대조한다.
+    const shiftedTwo=(shape,ref)=>{
+      for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) {
+        let bad=0;
+        for (let j=1;j<14 && bad<=21;j++) for (let i=1;i<12;i++)
+          if (shape[13*j+i]!==ref[13*(j+dy)+i+dx]) bad++;
+        if (bad<=21) return true;
+      }
+      return false;
+    };
     for (const sample of samples) {
       sample.tail=String(sample.b.label);
-      if (sample.two && sample.tail==='7' && sample.b.score<.8 &&
+      const weakOne=photos.has(canvas) && sample.tail==='1' && !sample.b.agree && sample.b.score<.76;
+      if (sample.two && (weakOne || sample.tail==='7') && sample.b.score<.8 &&
           samples.some(ref=>ref.two && ref.b.label==='2' &&
-            ref.shape.filter((v,i)=>v!==sample.shape[i]).length<=31)) sample.tail='2';
+            (ref.shape.filter((v,i)=>v!==sample.shape[i]).length<=(weakOne?34:31) ||
+              (weakOne && shiftedTwo(sample.shape,ref.shape))))) sample.tail='2';
     }
+    // 점이 닿아 뒷자리가 누락된 경우 두 사례의 일치 또는 모양 검증과 기준 표본의 일치를 요구한다.
     for (const item of pending) {
       const votes = new Set();
       let count=0;
@@ -1115,7 +1330,9 @@
         if (Math.abs(sample.g-item.g)>item.g*.1) continue;
         let diff=0;
         for (let j=0;j<item.shape.length;j++) if(item.shape[j]!==sample.shape[j])diff++;
-        if (diff<=31) { votes.add(sample.tail); count++; }
+        if (diff<=31 || (photos.has(canvas) && diff<=34 && item.two && sample.two && sample.tail==='2')) {
+          votes.add(sample.tail); count++;
+        }
       }
       if(votes.size===1 && (count>=2 || (item.two && votes.has('2'))))merge(item,[...votes][0]);
     }
@@ -1165,6 +1382,7 @@
         }
       }
     }
+    if (photos.has(canvas)) filterPhotoStems(model,ctx);
   }
 
   function create(reader) {

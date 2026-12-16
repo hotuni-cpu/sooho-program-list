@@ -156,3 +156,10 @@
 - [ ] 수호 음성: 클로드 버전에서 학습 데이터를 모으고 하루 한 번 R2 에 올리면 됨 (다른 사람은 거의 안 씀)
 - [ ] 올린 뒤: 지금까지 db 에 모인 syncOk/·sttLog/·sttPut/ 를 Claude 가 learn-music 으로 옮기기 (db 전체 4357개 9MB 중 해당 모음만)
 - [ ] homr 답 ↔ 프로그램 답 기록(score-…json)도 learn-music 에 — homr-web 넣을 때 같이
+
+## 2026-12-16 09:01 — R2 폴더 「music-000 시리즈」 (수호: 「어제 r2에 올릴 music-000 시리즈도 열쇠같이 만들자」)
+- [x] 공유 서버: /r2/<폴더>/<이름> — music-learn(학습, 누구나 읽기·올리기, JSON 2MB) · music-score(내 악보함, 등록 기기·관리자만, 95MB) · music-notice(알림 기록) · music-work(작업 이어 하기·화면 설정·도움말 기록). /learn 은 music-learn 과 같음. 가짜 R2 시험 통과.
+- [ ] Cloudflare 열쇠(CLOUDFLARE_API_TOKEN·CLOUDFLARE_ACCOUNT_ID) 넣고 서버 첫 올리기
+- [ ] 올린 뒤 옮기기: 싱크·가사·싱크 방법 목록·좋아요 수·Claude 줄 읽기 기록 → music-learn / 내 악보함 → music-score / 알림 기록 → music-notice (수호 것은 R2, 다른 회원은 기기에) / 작업 이어 하기·화면 설정·도움말 기록 → music-work. 어디 넣을지 애매한 것은 「질문/」으로 묻기
+- [ ] homr-web(웹 버전) 모델 약 190MB 를 R2 에 올리고 프로그램에 넣기 (어제 정한 받기 조건)
+- 09:00 수호 PC 데스크톱 앱에서 「homr 설치하기」 누름 — 설치 결과 아직 확인 안 함

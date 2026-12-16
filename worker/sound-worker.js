@@ -19,12 +19,14 @@
  *   GET    /m/<이름>              → AI 모델 조각 내려받기(Cloudflare R2 창고 「sooho-models」, 2026-12-08 수호: 「r2를 당장 시작하자」). 누구나. Range 지원.
  *                                    지금은 보컬 받아적기 모델(whisper/ 아래 wt-enc·wt-dec 조각, tokenizer.json, generation_config.json)만.
  *                                    깃허브 판 뷰어는 이 주소로 바로 받고, Claude 안의 뷰어는 커넥터로 조각조각(offset·length) 받는다.
- *   GET    /learn                 → 음악 학습 데이터 목록 (R2 「sooho-models」의 learn-music/ 폴더, 2026-12-16 수호 음성: 「런 뮤직으로 할까?」「어」).
- *                                    ?p=앞글자 로 거르고 ?c=이어 받기. 누구나.
- *   GET    /learn/<이름>.json      → 학습 데이터 한 개. 누구나.
- *   PUT    /learn/<이름>.json      → 올리기(같은 이름은 덮어씀). JSON 만, 2MB 까지. 암호 없음 (오류 수정 기록과 같음).
- *                                    이름은 「종류-열쇠.json」: score-…(악보 읽기: homr 와 이 프로그램이 다르게 읽은 마디), sync-…(싱크 완료), lyrics-…(가사 받아쓰기) 등.
- *   DELETE /learn/<이름>.json      → 지우기. 등록된 기기이거나 관리자 암호여야 함 (Claude 가 보고 고친 것을 치울 때).
+ *   수호의 R2 폴더 4개 (R2 「sooho-models」 버킷 안, 2026-12-16 수호: 「music-000 시리즈」)
+ *     music-learn  — 음악 학습 데이터 (싱크 완료·가사 받아쓰기·homr 답 비교 등). 읽기·올리기 누구나(JSON, 2MB), 지우기는 등록 기기·관리자.
+ *     music-score  — 수호의 내 악보함. 읽기·올리기·지우기 모두 등록 기기·관리자만 (파일 종류 상관없이 95MB 까지).
+ *     music-notice — 수호의 알림 기록. 등록 기기·관리자만 (JSON, 2MB).
+ *     music-work   — 작업 이어 하기·화면 설정·도움말 기록. 등록 기기·관리자만 (JSON, 2MB).
+ *   GET    /r2/<폴더>?p=앞글자&c=이어받기 → 목록
+ *   GET|PUT|DELETE /r2/<폴더>/<이름>    → 한 개
+ *   /learn , /learn/<이름>.json         → /r2/music-learn 과 같음 (12-16 00:41 판에서 쓰던 길)
  *   POST   /mcp                   → Claude 커넥터(MCP) 입구 (2026-12-04 수호: 「클로드 버전에서도 공유 폴더를 쓸 수 있게」).
  *                                    Claude 안의 아티팩트는 보안 규칙 때문에 이 서버에 직접 접속하지 못하므로,
  *                                    claude.ai 「설정 → 커넥터 → 맞춤 커넥터 추가」에 https://<이 서버>/mcp 를 넣으면
@@ -363,34 +365,48 @@ async function getModel(request, env, name) {
   return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers });
 }
 
-// ---------- 음악 학습 데이터 (R2 learn-music/) ----------
-const LEARN = /^[A-Za-z0-9가-힣_.()-]{1,160}\.json$/, LEARN_MAX = 2 * 1024 * 1024, LP = 'learn-music/';
-async function learn(request, env, name, url) {
+// ---------- 수호의 R2 폴더 (music-learn · music-score · music-notice · music-work) ----------
+const R2DIR = {
+  'music-learn':  { open: true,  json: true,  max: 2 * 1024 * 1024 },
+  'music-score':  { open: false, json: false, max: MAX },
+  'music-notice': { open: false, json: true,  max: 2 * 1024 * 1024 },
+  'music-work':   { open: false, json: true,  max: 2 * 1024 * 1024 },
+};
+const R2NAME = /^[A-Za-z0-9가-힣_.()-]{1,160}$/;
+async function r2dir(request, env, dir, name, url) {
+  const D = R2DIR[dir];
+  if (!D) return text(404, '없어요');
   if (!env.MODELS) return text(503, '저장소(R2)가 연결되지 않았어요');
-  const method = request.method;
+  const method = request.method, key = bearer(request);
+  const mine = roleOf(env, key) === 'admin' || (await isDevice(env, key));
+  const P = dir + '/';
   if (!name) {
     if (method !== 'GET') return text(405, '허용되지 않은 요청이에요');
+    if (!D.open && !mine) return text(403, '등록된 기기나 관리자 암호가 필요해요');
     const p = String(url.searchParams.get('p') || '').slice(0, 120), c = url.searchParams.get('c') || undefined;
-    const r = await env.MODELS.list({ prefix: LP + p, cursor: c, limit: 1000 });
-    return json({ items: r.objects.map(o => ({ name: o.key.slice(LP.length), size: o.size, at: o.uploaded })), cursor: r.truncated ? r.cursor : null });
+    const r = await env.MODELS.list({ prefix: P + p, cursor: c, limit: 1000 });
+    return json({ items: r.objects.map(o => ({ name: o.key.slice(P.length), size: o.size, at: o.uploaded })), cursor: r.truncated ? r.cursor : null });
   }
-  if (!LEARN.test(name)) return text(400, '이름이 맞지 않아요');
+  if (!R2NAME.test(name) || (D.json && !/\.json$/.test(name))) return text(400, '이름이 맞지 않아요');
   if (method === 'GET') {
-    const o = await env.MODELS.get(LP + name);
+    if (!D.open && !mine) return text(403, '등록된 기기나 관리자 암호가 필요해요');
+    const o = await env.MODELS.get(P + name);
     if (!o) return text(404, '없어요');
-    return new Response(o.body, { status: 200, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+    const type = D.json ? 'application/json; charset=utf-8' : ((o.httpMetadata && o.httpMetadata.contentType) || 'application/octet-stream');
+    return new Response(o.body, { status: 200, headers: { ...CORS, 'Content-Type': type, 'Cache-Control': 'no-store' } });
   }
   if (method === 'PUT') {
+    if (!D.open && !mine) return text(403, '등록된 기기나 관리자 암호가 필요해요');
     const body = await request.arrayBuffer();
-    if (!body.byteLength || body.byteLength > LEARN_MAX) return text(400, '학습 데이터 크기가 맞지 않아요 (2MB 까지)');
-    try { JSON.parse(new TextDecoder().decode(body)); } catch (e) { return text(400, 'JSON 이 아니에요'); }
-    await env.MODELS.put(LP + name, body, { httpMetadata: { contentType: 'application/json; charset=utf-8' } });
+    if (!body.byteLength || body.byteLength > D.max) return text(400, '크기가 맞지 않아요');
+    if (D.json) { try { JSON.parse(new TextDecoder().decode(body)); } catch (e) { return text(400, 'JSON 이 아니에요'); } }
+    const ct = D.json ? 'application/json; charset=utf-8' : (request.headers.get('Content-Type') || 'application/octet-stream');
+    await env.MODELS.put(P + name, body, { httpMetadata: { contentType: ct } });
     return json({ ok: true, name, size: body.byteLength });
   }
   if (method === 'DELETE') {
-    const key = bearer(request);
-    if (roleOf(env, key) !== 'admin' && !(await isDevice(env, key))) return text(403, '지울 수 없어요. 등록된 기기나 관리자 암호가 필요해요.');
-    await env.MODELS.delete(LP + name);
+    if (!mine) return text(403, '지울 수 없어요. 등록된 기기나 관리자 암호가 필요해요.');
+    await env.MODELS.delete(P + name);
     return json({ ok: true, name });
   }
   return text(405, '허용되지 않은 요청이에요');
@@ -399,8 +415,9 @@ async function learn(request, env, name, url) {
 // ---------- 경로 나누기 (HTTP 와 커넥터가 함께 씀) ----------
 async function route(request, env) {
   const url = new URL(request.url), path = url.pathname;
-  const ml = /^\/learn(?:\/([^/]+))?$/.exec(path);
-  if (ml) { let nm = ''; try { nm = ml[1] ? decodeURIComponent(ml[1]) : ''; } catch (e) { return text(400, '이름이 맞지 않아요'); } return await learn(request, env, nm, url); }
+  const ml = /^\/learn(?:\/([^/]+))?$/.exec(path) || /^\/r2\/(music-[a-z]+)(?:\/([^/]+))?$/.exec(path);
+  if (ml) { const dir = ml.length > 2 && ml[0].indexOf('/r2/') === 0 ? ml[1] : 'music-learn', raw = ml[0].indexOf('/r2/') === 0 ? ml[2] : ml[1];
+    let nm = ''; try { nm = raw ? decodeURIComponent(raw) : ''; } catch (e) { return text(400, '이름이 맞지 않아요'); } return await r2dir(request, env, dir, nm, url); }
   const mo = /^\/m\/([^/]+)$/.exec(path);
   if (mo && (request.method === 'GET' || request.method === 'HEAD')) return await getModel(request, env, mo[1]);
   if (path.startsWith('/band/')) return await band(request, path, env);
@@ -456,7 +473,7 @@ function fromB64(b) {
 const MCP_TOOL = {
   name: 'request',
   title: '수호 공유악보 서버',
-  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>, GET /m/<model piece>, GET /learn?p=, GET|PUT|DELETE /learn/<name>.json (music learning data in R2 learn-music/), and the band-mode signal paths POST /band/send, GET /band/wait?since=, GET /band/time). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
+  description: 'Calls the shared-score server of the sooho viewer (same paths as its HTTP API: GET /list, POST /check, GET|PUT /s/<name>, DELETE /s/<id>, GET /m/<model piece>, GET /r2/<music-learn|music-score|music-notice|music-work>?p=, GET|PUT|DELETE /r2/<folder>/<name> (the owner R2 folders; /learn = /r2/music-learn), and the band-mode signal paths POST /band/send, GET /band/wait?since=, GET /band/time). Bodies are base64. Large files are read in pieces with offset/length and written in pieces with part/parts.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -550,7 +567,7 @@ async function mcpRequest(env, a) {
     return { status: 200, size: all.length, body: enc(JSON.stringify({ ok: true, name, size: all.length })) };
   }
   // 그 밖(목록·암호 확인·작은 파일 올리기·삭제): HTTP 경로를 그대로 부른다
-  if (!/^\/(list|check|s\/[^/]+|band\/(send|wait|time)(\?[A-Za-z0-9=&_.-]*)?|learn(\/[^/?]+)?(\?[A-Za-z0-9=&_.%-]*)?)$/.test(path)) return { status: 404, body: enc('없어요') };
+  if (!/^\/(list|check|s\/[^/]+|band\/(send|wait|time)(\?[A-Za-z0-9=&_.-]*)?|(learn|r2\/music-[a-z]+)(\/[^/?]+)?(\?[A-Za-z0-9=&_.%-]*)?)$/.test(path)) return { status: 404, body: enc('없어요') };
   const headers = {};
   if (a.auth) headers.Authorization = 'Bearer ' + String(a.auth);
   if (a.contentType) headers['Content-Type'] = String(a.contentType);

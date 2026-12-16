@@ -19,7 +19,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.4';
+  var VERSION = '1.3.5';
   function toFrame(src) {
     if (src && src.data && src.w) return src;
     if (src && src.getContext) { var im = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, src.width, src.height); return { w: src.width, h: src.height, data: im.data }; }
@@ -74,7 +74,33 @@
       var ok = x < W;
       if (ok) ok = vdark(x, t0, t1) >= 0.95;
       if (ok && tab) ok = vdark(x, Math.round(tab.top), Math.round(tab.bot)) >= 0.9;
-      if (ok && !tab) { var up = Math.round(top - G * 0.9), dn = Math.round(bot + G * 0.9); ok = !(up >= 0 && g[up * W + x] < 140) && !(dn < H && g[dn * W + x] < 140); }
+      if (ok && !tab) {
+        var up = Math.round(top - G * 0.9), dn = Math.round(bot + G * 0.9);
+        ok = !(up >= 0 && g[up * W + x] < 140) && !(dn < H && g[dn * W + x] < 140);
+        // 빔 아래로 길게 내려오는 기둥은 맨 아랫줄 가까이에서 끝나기도 한다.
+        // 보표 밖으로 이어진 기둥과 반대쪽 끝의 빈틈이 함께 보이면 마디선이 아니다.
+        if (ok) {
+          var over = function (edge, dir) {
+            var n = Math.max(3, Math.round(G * .3));
+            for (var q = 1; q <= n; q++) {
+              var yy = edge + dir*q;
+              if (yy < 0 || yy >= H || g[yy*W+x] >= 170) return false;
+            }
+            return true;
+          };
+          var endpointGap = function (edge, dir) {
+            var run = 0;
+            for (var q = 2; q <= Math.max(4, Math.round(G*.45)); q++) {
+              var yy = edge + dir*q, v = g[yy*W+x];
+              var ink = v < 140 || (x >= 3 && x < W-3 && v < Math.min(g[yy*W+x-3],g[yy*W+x+3])-18);
+              run = ink ? 0 : run+1;
+              if (run >= Math.max(2,Math.round(G*.12))) return true;
+            }
+            return false;
+          };
+          if ((over(t0,-1) && endpointGap(t1,-1)) || (over(t1,1) && endpointGap(t0,1))) ok = false;
+        }
+      }
       if (ok) { if (run < 0) run = x; } else if (run >= 0) { if (x - run <= Math.max(5, G * 0.8)) barX.push((run + x - 1) / 2); run = -1; }
     }
     var rawBars = barX.slice();   // 겹세로줄의 두 줄 모두(둘째 줄을 음표 기둥으로 보지 않게)

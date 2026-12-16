@@ -377,7 +377,9 @@
       let x = Math.min(w-1, g(5.6));
       if (!ink(x,y)) continue;
       while (x > 0 && ink(x-1,y)) x--;
-      if (Math.abs(x+x0-edge) > gap || x+g(4.8) >= w) continue;
+      // 되돌이 겹세로줄은 왼쪽 획을 마디 경계로 쓰므로 2번 괄호가 오른쪽으로 더 밀릴 수 있다.
+      const shift = x+x0-edge;
+      if (shift < -gap || shift > gap*1.4 || x+g(4.8) >= w) continue;
       let span = 0;
       while (span < g(4.8) && ink(x+span,y)) span++;
       if (span < g(4.8)) continue;

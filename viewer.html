@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 12:24">
+  <meta name="sooho-upgrade" content="2026-12-16 12:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -727,6 +727,7 @@ html, body { touch-action: manipulation; }
 .app.ne-on #btnRepeat, .app.ne-on #loopChip, .app.ne-on .rep-row, .app.ne-on .repeat-btn { display: none !important; }
 #btnInstMute, #btnBassMute { border-radius: 6px; }
 #btnEns[aria-pressed="true"] { background: #e65100; color: #fff; border-color: #bf360c; }
+#btnEns.ens-bad { box-shadow: 0 0 0 3px #d50000; }   /* 합주 신호를 못 보냄·합주 방에 안 이어짐 (12-16) — 테두리만, 단추 자리는 그대로 */
 #btnBassMute .im-x { display: none; stroke: #d32f2f; stroke-width: 2.6; }
 #btnBassMute[aria-pressed="true"] .im-x { display: inline; }
 #btnInstMute .im-x { display: none; stroke: #d32f2f; stroke-width: 2.4; }
@@ -3485,7 +3486,7 @@ const GPV_BOOST = (() => {
     b.setAttribute('aria-pressed', String(!!ENS.on));
     if (!ENS.on) { t.textContent = '합주'; b.title = b.title.split('\n')[0]; return; }
     const r = BAND.room; let n = 0, st = '';
-    if (!r) st = !inClaudeBand() ? (NT.es && NT.es.readyState === 1 ? '알림 서버로 연결됨' + (NT.lags.length ? ' · 전달 약 ' + Math.round(lagOf(NT.lags, 0) * 1000) + 'ms' : '') : '알림 서버에 연결하는 중…') : BAND.dead ? '공유 서버로만 연결' : '연결하는 중…';
+    if (!r) st = !inClaudeBand() ? (NT.es && NT.es.readyState === 1 ? (NT.bad ? '⚠ 합주 신호를 못 보내고 있어요' : '합주 방에 연결됨') + (NT.lags.length ? ' · 전달 약 ' + Math.round(lagOf(NT.lags, 0) * 1000) + 'ms' : '') : (NT.bad ? '⚠ 합주 방에 연결이 안 돼요 — 다시 잇는 중' : '합주 방에 연결하는 중…')) : BAND.dead ? '공유 서버로만 연결' : '연결하는 중…';
     else if (!r.connected()) st = '연결이 끊겼어요 — 다시 잇는 중';
     else { try { r.peers().forEach(pe => { if (pe.presence && pe.presence.band === 1) n++; }); } catch (e) { /* 무시 */ } st = '합주 모드 태블릿 ' + Math.max(1, n) + '대' + (BAND.lags.length ? ' · 전달 약 ' + Math.round(bandLag() * 1000) + 'ms' : ''); }
     if (tsUnc() < 1e6) st += ' · 시계 맞춤 ±' + Math.round(tsUnc()) + 'ms';
@@ -3580,7 +3581,7 @@ const GPV_BOOST = (() => {
   function ensSet(on, quiet) {
     ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   // 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
-    else { ensStop(); toast('합주 모드를 껐어요', 1800); }
+    else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); }
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
     bandSet(on); if (on) { ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
   }
@@ -3926,7 +3927,7 @@ const GPV_BOOST = (() => {
   }
   /* 연결 지키기 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」): 알림 서버 연결이 끊겼으면 10초 안에 다시 잇고,
      화면이 다시 보이면(잠깐 다른 앱을 봤다 돌아오면) 다시 잇고 시계도 다시 재고, 합주 모드에서는 화면이 꺼지지 않게(꺼지면 신호를 못 받음) */
-  function ensKeep() { if (NT.es && NT.es.readyState === 2) { try { NT.es.close(); } catch (e) { /* 무시 */ } NT.es = null; ntStart(); } }
+  function ensKeep() { if (ENS.on && !inClaudeBand() && (!NT.es || NT.es.readyState >= 2)) { NT.es = null; ntStart(); } }
   async function ensWake() { if (!ENS.on || !navigator.wakeLock || document.visibilityState !== 'visible' || (window.__gpvIdle && window.__gpvIdle.off)) return; try { if (!ENS.wake || ENS.wake.released) ENS.wake = await navigator.wakeLock.request('screen'); } catch (e) { /* 막힌 화면(Claude 앱 안 등) */ } }
   // 합주 모드에서 시작: 전체 화면, 스틱 4번(가장 크게), 다른 태블릿에 알림, 첫 박에 커서만 출발
   /* 합주로 새 마디부터 시작할 때 화면도 그 자리로 바로 (2026-12-05 수호: 「재생하다 새로 합주를 시작할 경우 80번 하다가 4번을 했을 경우 1번 페이지로 와야 하는데
@@ -3980,19 +3981,32 @@ const GPV_BOOST = (() => {
   const r3 = v => Math.round(v * 1000) / 1000;
   function lagOf(a, def) { const b = a.slice().sort((x, y) => x - y); return b.length ? Math.min(b[b.length >> 1] / 2000, 1.5) : def; }
   function bandSeen(id) { if (BAND_SEEN.has(id)) return true; BAND_SEEN.add(id); if (BAND_SEEN.size > 300) BAND_SEEN.delete(BAND_SEEN.values().next().value); return false; }
+  /* 합주 신호 길: 우리 공유 서버의 합주 방(웹소켓 /band/ws) (12-16 12:26 수호 「1」) — 전에는 공개 알림 서버 ntfy.sh 를 썼는데,
+     12-16 12:25 수호 PC 콘솔에 ntfy.sh 보내기가 429(너무 많이 보냄)로 계속 막혀 핸드폰이 같이 시작하지 못했다.
+     웹소켓이 안 열려 있으면 /band/send 로 보낸다. 못 보내거나 5초 넘게 안 이어지면 합주 단추에 빨간 테두리(NT.bad) — 알림 글은 띄우지 않음.
+     시험에서는 window.__gpvBandWs 를 막힌 주소로(진짜 합주 방에 닿으면 수호 기기로 신호가 간다 — 12-16 사고) */
+  function ntUrl() { return window.__gpvBandWs || (SOUND_HOST ? SOUND_HOST.replace(/^http/, 'ws') + '/band/ws' : ''); }
+  function ntBad(v) { if (NT.bad === v) return; NT.bad = v; try { const b = document.getElementById('btnEns'); if (b) b.classList.toggle('ens-bad', !!v && ENS.on); } catch (e) { /* 무시 */ } bandInfo(); }
   function ntStart() {
-    if (NT.es || inClaudeBand() || typeof EventSource !== 'function') return;
+    if (!ENS.on || inClaudeBand() || typeof WebSocket !== 'function') return;
+    if (NT.es && (NT.es.readyState === 0 || NT.es.readyState === 1)) return;
+    const url = ntUrl(); if (!url) return;
     try {
-      const es = new EventSource(NT.base + BAND_TOPIC + '/sse');
-      es.onmessage = ev => { const rt = performance.now(); let o, d; try { o = JSON.parse(ev.data); } catch (e) { return; } if (!o || o.event !== 'message') return;
-        // 다시 이어질 때 알림 서버가 「못 받은 옛 글」을 한꺼번에 다시 보내 줌(잠자던 핸드폰이 깨어나면) → 10초 넘은 글은 버림
-        if (typeof o.time === 'number' && tsUnc() < 1e6 && trueNow() / 1000 - o.time > 10) return;
-        try { d = JSON.parse(o.message); } catch (e) { return; } bandRecv(d, 'nt', rt); };
-      es.onopen = () => { [300, 1000, 1800].forEach(t => setTimeout(ntPing, t)); bandInfo(); };
-      NT.es = es;
-    } catch (e) { /* 무시 */ }
+      const ws = new WebSocket(url); NT.es = ws; const t0 = Date.now();
+      clearTimeout(NT.badT); NT.badT = setTimeout(() => { if (ENS.on && (!NT.es || NT.es.readyState !== 1)) ntBad(true); }, 5000);
+      ws.onmessage = ev => { const rt = performance.now(); let d; try { d = JSON.parse(ev.data); } catch (e) { return; } bandRecv(d, 'nt', rt); };
+      ws.onopen = () => { NT.tries = 0; ntBad(false); [300, 1000, 1800].forEach(t => setTimeout(ntPing, t)); bandInfo(); };
+      ws.onclose = () => { if (NT.es === ws) NT.es = null; if (!ENS.on) return; NT.tries = (NT.tries || 0) + 1; if (Date.now() - t0 > 4000 || NT.tries > 2) ntBad(true); setTimeout(ntStart, Math.min(8000, 800 * NT.tries)); bandInfo(); };
+      ws.onerror = () => { /* onclose 에서 다시 */ };
+    } catch (e) { ntBad(true); }
   }
-  function ntPost(d) { try { fetch(NT.base + BAND_TOPIC, { method: 'POST', body: JSON.stringify(d) }).catch(() => { /* 무시 */ }); } catch (e) { /* 무시 */ } }
+  function ntStop() { const ws = NT.es; NT.es = null; clearTimeout(NT.badT); ntBad(false); if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* 무시 */ } } }
+  function ntPost(d) {
+    const t = JSON.stringify(d);
+    try { if (NT.es && NT.es.readyState === 1) { NT.es.send(t); return; } } catch (e) { /* 아래로 */ }
+    if (!SOUND_HOST || window.__gpvBandWs) return;
+    try { fetch(SOUND_HOST + '/band/send', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: t }).then(r => ntBad(!r.ok)).catch(() => ntBad(true)); } catch (e) { ntBad(true); }
+  }
   function ntPing() { const id = 'p' + Math.random().toString(36).slice(2, 10); NT.pend[id] = performance.now(); ntPost({ t: 'ping', id }); setTimeout(() => { delete NT.pend[id]; }, 8000); }
   async function mcLoop() {
     if (MC.run || !inClaudeBand() || !SOUND_HOST) return; MC.run = true;
@@ -20934,7 +20948,7 @@ const GPV_BOOST = (() => {
     $('selCountWhen').addEventListener('change', () => { S.countWhen = $('selCountWhen').value; if (!S.countIn) { S.countIn = true; el.chkCount.checked = true; } ciSave(); });
     { try { const c = +localStorage.getItem('gpv.ensCh'); if (c >= 1 && c <= 20) ENS.ch = c; } catch (e) { /* 무시 */ } const b = $('btnEns'); if (b) { b.style.touchAction = 'manipulation'; let tapT = 0;   // 한 번 누르면 켜기·끄기, 빨리 두 번 누르면 채널 고르기 (2026-12-05 수호: 「1번 누르면 켜지고 1번 누르면 꺼져, 두 번 누르면 채널 선택 화면이고 선택하면 바로 메뉴가 닫혀」)
       b.addEventListener('click', () => { if (tapT) { clearTimeout(tapT); tapT = 0; ensPick(); return; }
-        tapT = setTimeout(() => { tapT = 0; if (document.getElementById('ensPick')) { ensPick(); return; } ensSet(!ENS.on); }, 320); }); }   // 창이 열려 있으면 한 번 누름 = 닫기 setTimeout(() => { bandRoom().catch(() => { /* 무시 */ }); ntStart(); if (!inClaudeBand()) tsSync(5); }, 1500);
+        tapT = setTimeout(() => { tapT = 0; if (document.getElementById('ensPick')) { ensPick(); return; } ensSet(!ENS.on); }, 320); }); }   // 창이 열려 있으면 한 번 누름 = 닫기 setTimeout(() => { bandRoom().catch(() => { /* 무시 */ }); ntStart(); if (!inClaudeBand()) tsSync(5); }, 1500);   // ntStart 는 합주가 켜져 있을 때만 잇는다(12-16)
       setInterval(ensKeep, 10000);
       /* 합주 모드 기억 (12-16 12:21 수호: 「1」 = 새로 고침 뒤에도 켜진 채로) — 악보가 열리면 조용히 다시 켠다 */
       try { if (localStorage.getItem('sooho.ensOn') === '1') { const t0 = Date.now(); const w = () => { if (ENS.on) return; if (S.score && S.mode !== 'doc' && S.layoutReady) { ensSet(true, true); return; } if (Date.now() - t0 < 60000) setTimeout(w, 500); }; setTimeout(w, 1500); } } catch (e) { /* 무시 */ }

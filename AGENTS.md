@@ -35,6 +35,7 @@
 
 ### 시험할 때 꼭 (2026-12-16 사고)
 - 합주 신호는 진짜 공개 통로(ntfy.sh 의 합주 주제)로 오간다. 헤드리스 시험에서 합주(btnEns)를 켜면 **수호의 실제 기기로 시작 신호가 간다** — 12-16 Claude 시험이 「Bass·♩102」 시작 신호를 4번 보내 수호 PC 빠르기가 100 으로 바뀌고 혼자 카운트했다. 시험에서는 반드시 `page.route('https://ntfy.sh/**', r => r.abort())` + `window.__gpvNtfyBase` 를 막힌 주소로, 공유 서버(sooho-sound)도 가짜로.
+- 12-16 12:3x 부터 합주 신호는 우리 공유 서버의 합주 방(Durable Object BandRoom, 웹소켓 `/band/ws`·`/band/send`·`/band/wait`)으로 오간다(ntfy.sh 가 수호 집 주소를 429 로 막아서). 시험에서는 `window.__gpvBandWs` 를 내 시험용 중계기(예: ws://127.0.0.1:47999/band/ws, ws 패키지로 받은 글을 모두에게 다시 보내기)로 — 진짜 sooho-sound 의 /band/ws 에 닿으면 수호 기기로 간다.
 
 ### 저장 장소 (2026-12-16)
 - 코드·할 일(TODO.md)·작업 일지(ai-journal/) = 이 저장소.

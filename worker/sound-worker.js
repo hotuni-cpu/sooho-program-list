@@ -303,6 +303,28 @@ const BAND_WAIT = 15000;
 async function band(request, path, env) {
   const waitMs = Math.max(500, Math.min(BAND_WAIT, Number(env && env.BAND_WAIT_MS) || BAND_WAIT));   // BAND_WAIT_MS: 시험에서 짧게
   if (path === '/band/time') return json({ now: Date.now() });
+  /* 합주 신호를 우리 서버(Durable Object 「BandRoom」)로 (12-16 12:26 수호 「1」) — ntfy.sh 가 수호 집 인터넷 주소를 429 로 막아(12-16 12:25 수호 PC 콘솔)
+     핸드폰이 같이 시작하지 못했다. 이제 /band/ws(웹소켓, 깃허브 버전)·/band/send·/band/wait(클로드 버전) 모두 BandRoom 하나로 주고받는다. BAND 가 없을 때만 예전 ntfy */
+  if (env && env.BAND) {
+    const room = env.BAND.get(env.BAND.idFromName('band'));
+    if (path === '/band/ws') {
+      if ((request.headers.get('Upgrade') || '').toLowerCase() !== 'websocket') return text(426, '웹소켓으로');
+      return room.fetch(new Request('https://band/ws', request));
+    }
+    if (path === '/band/send' && request.method === 'POST') {
+      const t = await request.text();
+      if (!t || t.length > 4000) return text(413, '너무 커요');
+      try { JSON.parse(t); } catch (e) { return text(400, 'JSON 이 아니에요'); }
+      const r = await room.fetch(new Request('https://band/send', { method: 'POST', body: t }));
+      return json(await r.json());
+    }
+    if (path === '/band/wait' && request.method === 'GET') {
+      const since = new URL(request.url).searchParams.get('since') || '';
+      const r = await room.fetch(new Request('https://band/wait?since=' + encodeURIComponent(since) + '&ms=' + waitMs));
+      return json(await r.json());
+    }
+    return text(404, '없어요');
+  }
   if (path === '/band/send' && request.method === 'POST') {
     const t = await request.text();
     if (!t || t.length > 4000) return text(413, '너무 커요');
@@ -646,6 +668,47 @@ async function mcp(request, env) {
   for (const m of (batch ? body : [body])) { const r = await mcpOne(m, env); if (r) outs.push(r); }
   if (!outs.length) return new Response(null, { status: 202, headers: CORS });
   return json(batch ? outs : outs[0]);
+}
+
+// ---------- 합주 방 (Durable Object) ----------
+// 한 곳에서 신호를 받아 이어진 모든 기기(보낸 기기 포함 — 보낸 기기는 자기 신호로 전달 시간을 잰다)에 바로 보낸다.
+// 최근 60초·200개는 기억해 두어 /band/wait(클로드 버전)도 받는다. 번호는 시각 기반이라 방이 잠들었다 깨도 거꾸로 가지 않는다.
+export class BandRoom {
+  constructor(state) { this.state = state; this.buf = []; this.n = 0; this.waiters = new Set(); }
+  nextId() { this.n = (this.n + 1) % 1000; return String(Date.now() * 1000 + this.n); }
+  pub(t) {
+    const m = { id: this.nextId(), at: Date.now(), t };
+    this.buf.push(m); const cut = Date.now() - 60000; while (this.buf.length > 200 || (this.buf.length && this.buf[0].at < cut)) this.buf.shift();
+    let sent = 0;
+    for (const ws of this.state.getWebSockets()) { try { ws.send(t); sent++; } catch (e) { /* 끊긴 기기 */ } }
+    for (const w of this.waiters) { try { w(); } catch (e) { /* 무시 */ } } this.waiters.clear();
+    return { id: m.id, sent };
+  }
+  since(id) { const k = Number(id) || 0; return this.buf.filter(m => Number(m.id) > k); }
+  async fetch(request) {
+    const u = new URL(request.url);
+    if (u.pathname === '/ws') {
+      const pair = new WebSocketPair(); this.state.acceptWebSocket(pair[1]);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    if (u.pathname === '/send') return json(Object.assign({ ok: true }, this.pub(await request.text())));
+    if (u.pathname === '/wait') {
+      let since = u.searchParams.get('since') || ''; const ms = Math.max(200, Math.min(15000, Number(u.searchParams.get('ms')) || 15000));
+      if (!/^\d{10,}$/.test(since)) since = String((Date.now() - 2000) * 1000);
+      let got = this.since(since);
+      if (!got.length) { await new Promise(res => { const t = setTimeout(() => { this.waiters.delete(f); res(); }, ms); const f = () => { clearTimeout(t); res(); }; this.waiters.add(f); }); got = this.since(since); }
+      const msgs = []; got.forEach(m => { try { const d = JSON.parse(m.t); if (d && typeof d === 'object') msgs.push(d); } catch (e) { /* 무시 */ } });
+      return json({ msgs, last: got.length ? got[got.length - 1].id : since, now: Date.now() });
+    }
+    return text(404, '없어요');
+  }
+  webSocketMessage(ws, msg) {
+    if (typeof msg !== 'string' || !msg || msg.length > 4000) return;
+    try { JSON.parse(msg); } catch (e) { return; }
+    this.pub(msg);
+  }
+  webSocketClose(ws, code) { try { ws.close(code, 'bye'); } catch (e) { /* 무시 */ } }
+  webSocketError() { /* 무시 */ }
 }
 
 export default {

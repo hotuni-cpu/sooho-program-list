@@ -8,6 +8,10 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
@@ -100,6 +104,56 @@ public class MicService extends Service {
         synchronized (os) { os.write(h); os.write(data, 0, len); os.flush(); }
     }
 
+    /* ===== 합주 플래시 밝기 (2026-12-16 수호: 「약한 플래시 가능한가?」 → 첫 박 가장 밝게, 2·3·4박 중간) =====
+       브라우저(크롬)는 플래시를 켜고 끄기만 해서, 같은 문(127.0.0.1:47615)의 /torch 로 붙으면 앱이 플래시를 직접 켠다(카메라는 열지 않음 — setTorchMode 는 권한이 필요 없다).
+       받는 글: "i" → "ok <가장 밝은 단계>" 또는 "none" (1 이면 밝기 조절이 안 되는 플래시) / "t <밝기 0~1> <켜 둘 ms>" → 켰다 끔 */
+    final Handler torchMain = new Handler(Looper.getMainLooper());
+    String torchId = null; int torchMax = 1; boolean torchLooked = false; volatile int torchGen = 0;
+    synchronized String torchInfo() {
+        if (!torchLooked) { torchLooked = true;
+            try { CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+                for (String id : cm.getCameraIdList()) { CameraCharacteristics c = cm.getCameraCharacteristics(id);
+                    Boolean f = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE); Integer face = c.get(CameraCharacteristics.LENS_FACING);
+                    if (Boolean.TRUE.equals(f) && face != null && face == CameraCharacteristics.LENS_FACING_BACK) { torchId = id;
+                        if (Build.VERSION.SDK_INT >= 33) { Integer m = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL); torchMax = m == null ? 1 : Math.max(1, m); }
+                        break; } }
+            } catch (Exception e) { torchId = null; } }
+        return torchId == null ? "none" : "ok " + torchMax;
+    }
+    void torchPulse(double level, int ms) {
+        if (torchInfo().equals("none")) return;
+        try { final CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE); final String id = torchId;
+            int lv = (int) Math.round(Math.max(0, Math.min(1, level)) * torchMax);
+            if (Build.VERSION.SDK_INT >= 33 && torchMax > 1 && lv < torchMax) cm.turnOnTorchWithStrengthLevel(id, Math.max(1, lv));
+            else cm.setTorchMode(id, true);
+            final int g = ++torchGen;
+            torchMain.postDelayed(() -> { if (g != torchGen) return; try { cm.setTorchMode(id, false); } catch (Exception e) { /* 무시 */ } }, Math.max(1, Math.min(500, ms)));
+        } catch (Exception e) { /* 카메라를 다른 곳이 쓰는 중 등 — 건너뜀 */ }
+    }
+    // 화면이 보낸 글 한 조각 읽기(웹소켓, 화면 → 앱은 가림 막이 씌워져 옴). 끝이면 null
+    static String readText(InputStream in) throws Exception {
+        int b0 = in.read(), b1 = in.read(); if (b0 < 0 || b1 < 0) return null;
+        int op = b0 & 0x0f; long len = b1 & 0x7f;
+        if (len == 126) len = ((in.read() & 0xff) << 8) | (in.read() & 0xff);
+        else if (len == 127) { len = 0; for (int i = 0; i < 8; i++) len = (len << 8) | (in.read() & 0xff); }
+        if (len > 4096) return null;
+        byte[] mask = new byte[4]; if ((b1 & 0x80) != 0) { for (int i = 0; i < 4; i++) { int v = in.read(); if (v < 0) return null; mask[i] = (byte) v; } }
+        byte[] d = new byte[(int) len]; int got = 0; while (got < len) { int k = in.read(d, got, (int) len - got); if (k < 0) return null; got += k; }
+        for (int i = 0; i < d.length; i++) d[i] ^= mask[i & 3];
+        if (op == 8) return null; if (op != 1) return "";
+        return new String(d, "UTF-8");
+    }
+    void torchConn(Socket s, InputStream in, OutputStream os) {
+        try {
+            while (!s.isClosed()) {
+                String m = readText(in); if (m == null) break; lastUse = System.currentTimeMillis();
+                if (m.equals("i")) { byte[] r = torchInfo().getBytes("UTF-8"); frame(os, 1, r, r.length); }
+                else if (m.startsWith("t ")) { String[] p = m.split(" "); try { torchPulse(Double.parseDouble(p[1]), p.length > 2 ? Integer.parseInt(p[2]) : 20); } catch (Exception e) { /* 무시 */ } }
+            }
+        } catch (Exception e) { /* 끊김 */ }
+        try { s.close(); } catch (Exception e) { /* 무시 */ }
+    }
+
     void handle(Socket s) {
         AudioRecord r = null;
         try {
@@ -111,6 +165,7 @@ public class MicService extends Service {
             if (key.isEmpty() || !ORIGIN.equals(origin)) { os.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("US-ASCII")); os.flush(); s.close(); return; }
             String acc = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes("US-ASCII")), Base64.NO_WRAP);
             os.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + "\r\n\r\n").getBytes("US-ASCII")); os.flush();
+            if (req.startsWith("GET /torch")) { torchConn(s, in, os); return; }   // 합주 플래시 (마이크는 열지 않음)
             // 한 번에 한 화면만: 먼저 붙어 있던 것은 끊는다
             Socket old = client; client = s; lastUse = System.currentTimeMillis();
             if (old != null && old != s) { try { old.close(); } catch (Exception e) { /* 무시 */ } }

@@ -38,10 +38,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.content.res.Configuration;
-import android.hardware.camera2.CameraCharacteristics;
-import android.hardware.camera2.CameraManager;
-import android.os.Handler;
-import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
@@ -428,10 +424,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String npSpeed(double sp) { return np.setSpeed(sp); }   // 1배가 아닌 빠르기 (2026-12-12)
         /* 재생 중이면 앱을 살려 둠(PlayService) — 다른 앱·화면 끄기에도 계속 (2026-12-10 수호) */
         @JavascriptInterface public void playState(boolean on) { MainActivity.this.playState(on); }
-        /* 합주 플래시 밝기 (2026-12-16 수호: 「약한 플래시 가능한가?」 → 첫 박 가장 밝게, 2·3·4박 중간 밝기) — 웹(크롬)은 켜기·끄기만 돼서 앱이 직접.
-           torchInfo() = "none" | "ok <가장 밝은 단계>" (1 이면 밝기 조절이 안 되는 플래시), torchPulse(밝기 0~1, 켜 둘 ms) */
-        @JavascriptInterface public String torchInfo() { return MainActivity.this.torchInfo(); }
-        @JavascriptInterface public void torchPulse(final double level, final int ms) { torchMain.post(() -> MainActivity.this.torchPulse(level, ms)); }
         @JavascriptInterface public String saveFile(String name, String mime, String b64) {
             final String where = save(name, mime, b64);
             runOnUiThread(() -> Toast.makeText(MainActivity.this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show());
@@ -500,31 +492,6 @@ public class MainActivity extends Activity {
     }
     String pendingApk = null;
     boolean playOn = false;
-    // ---------- 합주 플래시 (뒤 카메라 손전등, 카메라를 열지 않음 — setTorchMode 는 권한이 필요 없다) ----------
-    final Handler torchMain = new Handler(Looper.getMainLooper());
-    String torchId = null; int torchMax = 1; boolean torchLooked = false; int torchGen = 0;
-    String torchInfo() {
-        if (!torchLooked) { torchLooked = true;
-            try { CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
-                for (String id : cm.getCameraIdList()) { CameraCharacteristics c = cm.getCameraCharacteristics(id);
-                    Boolean f = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE); Integer face = c.get(CameraCharacteristics.LENS_FACING);
-                    if (Boolean.TRUE.equals(f) && face != null && face == CameraCharacteristics.LENS_FACING_BACK) { torchId = id;
-                        if (Build.VERSION.SDK_INT >= 33) { Integer m = c.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL); torchMax = m == null ? 1 : Math.max(1, m); }
-                        break; } }
-            } catch (Exception e) { torchId = null; } }
-        return torchId == null ? "none" : "ok " + torchMax;
-    }
-    void torchPulse(double level, int ms) {
-        if (torchInfo().equals("none")) return;
-        try { CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
-            int lv = (int) Math.round(Math.max(0, Math.min(1, level)) * torchMax);
-            if (Build.VERSION.SDK_INT >= 33 && torchMax > 1 && lv < torchMax) cm.turnOnTorchWithStrengthLevel(torchId, Math.max(1, lv));
-            else cm.setTorchMode(torchId, true);
-            final int g = ++torchGen;
-            torchMain.postDelayed(() -> { if (g != torchGen) return; try { cm.setTorchMode(torchId, false); } catch (Exception e) { /* 무시 */ } }, Math.max(1, Math.min(500, ms)));
-        } catch (Exception e) { /* 카메라를 다른 곳이 쓰는 중 등 — 건너뜀 */ }
-    }
-
     void playState(boolean on) {
         if (on == playOn) return; playOn = on;
         try {

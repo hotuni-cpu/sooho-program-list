@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 12:38">
+  <meta name="sooho-upgrade" content="2026-12-16 12:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3579,7 +3579,8 @@ const GPV_BOOST = (() => {
       if (!ENS.on) ensSet(true); else { if (was !== c) { ensStop(); toast('🥁 합주 채널 ' + c + '번으로 바꿨어요', 2500); } bandInfo(); } });
   }
   function ensSet(on, quiet) {
-    ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   // 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
+    ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   /* 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. */
+    setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); }
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
@@ -3678,12 +3679,24 @@ const GPV_BOOST = (() => {
        「중간 밝기」는 더 짧게 켜서 덜 밝아 보이게 한다: 첫 박 0.08초, 나머지 0.03초. 켜지는 데 걸리는 시간(약 0.06초)만큼 미리 켠다.
        플래시가 없는 기기(태블릿·PC·아이폰)·카메라가 막힌 곳(Claude 앱 안)은 조용히 건너뜀.
      - 마디 깜빡임: 마디 칠은 평소 흰색, 첫 박에 빨강, 2·3·4박에 초록 — 박의 시계 시각부터 0.1초 */
-  const TORCH = { track: null, ok: false, busy: false, lead: 60, gen: 0 };
-  /* 노란 앱이면 앱이 직접 플래시를 켠다 — 밝기를 고를 수 있다 (12-16 12:37 수호 「'」: 첫 박 가장 밝게, 2·3·4박 중간 밝기). 카메라는 열지 않는다 */
-  function torchNative() { try { const N = window.SoohoNative; if (!N || typeof N.torchInfo !== 'function') return 0; const m = /^ok (\d+)/.exec(String(N.torchInfo())); return m ? Math.max(1, +m[1]) : 0; } catch (e) { return 0; } }
+  const TORCH = { track: null, ok: false, busy: false, lead: 60, gen: 0 };  window.__gpvTorch = TORCH;   // 시험용으로 들여다보기
+  /* 노란 앱이 켜 둔 「마이크 대기」가 있으면 앱이 직접 플래시를 켠다 — 밝기를 고를 수 있다 (12-16 12:37 수호 「'」: 첫 박 가장 밝게, 2·3·4박 중간 밝기).
+     노란 앱은 화면을 핸드폰 브라우저로 열어서(12-12부터) 화면 안에서는 앱을 부를 수 없다 → 앱의 이 기기 안 연결(ws://127.0.0.1:47615/torch, 마이크와 같은 문)로.
+     카메라는 열지 않는다. 연결이 안 되면(앱 없음·브라우저에서 바로 연 경우) 전처럼 웹 카메라 손전등 */
+  function torchNative() {
+    return new Promise(res => {
+      if (!/Android/i.test(navigator.userAgent || '') || typeof WebSocket !== 'function') { res(0); return; }
+      let done = false, ws; const fin = v => { if (done) return; done = true; if (!v) { try { ws && ws.close(); } catch (e) { /* 무시 */ } } res(v); };
+      try { ws = new WebSocket(window.__gpvTorchWs || 'ws://127.0.0.1:47615/torch'); } catch (e) { fin(0); return; }
+      const t = setTimeout(() => fin(0), 1500);
+      ws.onopen = () => { try { ws.send('i'); } catch (e) { fin(0); } };
+      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)/.exec(String(ev.data)); if (m) { TORCH.ws = ws; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false; } }; fin(Math.max(1, +m[1])); } else fin(0); };
+      ws.onerror = () => { clearTimeout(t); fin(0); };
+    });
+  }
   async function torchInit() {
-    if (!TORCH.native) { const mx = torchNative(); if (mx) { TORCH.native = true; TORCH.max = mx; } }
-    if (TORCH.native) { TORCH.ok = true; return; }
+    if (!TORCH.native && !TORCH.tried) { TORCH.tried = true; const mx = await torchNative(); TORCH.tried = false; if (mx) { TORCH.native = true; TORCH.max = mx; } }
+    if (TORCH.native) { TORCH.ok = ENS.on; return; }
     if (TORCH.track || TORCH.busy) return; TORCH.busy = true; const g = ++TORCH.gen;
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
@@ -3698,7 +3711,7 @@ const GPV_BOOST = (() => {
   function torchStop() { if (TORCH.native) { TORCH.ok = false; return; } TORCH.gen++; const t = TORCH.track; TORCH.track = null; TORCH.ok = false; if (t) { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } try { t.stop(); } catch (e) { /* 무시 */ } } }
   function torchPulse(first) {
     if (TORCH.native) { if (!TORCH.ok) return; if (!first && TORCH.max <= 1) return;   // 밝기 조절이 안 되는 플래시: 첫 박만
-      try { window.SoohoNative.torchPulse(first ? 1 : 0.5, 20); } catch (e) { /* 무시 */ } return; }
+      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('t ' + (first ? 1 : 0.5) + ' 20'); } catch (e) { /* 무시 */ } return; }
     if (!first) return;   // 브라우저: 마디 첫 박만 (밝기를 못 정해서 — 12-16)
     const t = TORCH.track; if (!t || !TORCH.ok || t.readyState !== 'live') return;
     const dur = 20;   // 첫 박 0.02초 (12-16 12:33 수호: 「핸드폰 플래쉬가 첫박에 안터져」 — 0초(켜자마자 끄기)는 핸드폰에서 아예 안 켜졌다: 12:08 판에서 0초였던 2·3·4박이 안 보였고 0.02초였던 첫 박은 보였음)   // 확 짧게 (12-16 12:08 수호: 「핸드폰 플래시 깜빡이는 시간이 너무 길어 획기적으로 줄여줘」 — 전 첫 박 0.08초·나머지 0.02초). 0 = 켜지자마자 끔(끄는 데 걸리는 시간만큼만 켜져 있음)

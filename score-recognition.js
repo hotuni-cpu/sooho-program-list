@@ -246,6 +246,40 @@
       }
       return beams>2 ? e.units : 4/(2**beams);
     }
+    // 같은 높이의 두 음 사이에서 임시표로 분류된 기둥을 확인한다.
+    // 오른쪽 음과 이어지는 빔과 독립된 검은 머리가 모두 있어야 한다.
+    function missingNote(prev,e,left,right) {
+      if (!e.acc || prev?.step==null || prev.step!==e.step || prev.acc ||
+          left?.dir!==1 || right?.dir!==1 || e.x-prev.x<3*g || e.x-prev.x>6*g) return null;
+      const y=Math.round(staff.bot-e.step*g/2);
+      let first, last;
+      for (let x=Math.ceil(prev.x+1.3*g); x<e.x-1.6*g; x++) {
+        const s=stem({x,step:e.step});
+        if (!s || s.dir!==1 || Math.abs(s.tip-right.tip)>.5*g) continue;
+        if (last!=null && x>last+1) return null;
+        if (first==null) first=x;
+        last=x;
+      }
+      if (first==null || last-first>.25*g) return null;
+      const x=(first+last)/2;
+      const note={x,step:e.step,head:'fill',dots:0,acc:false,rest:false,units:2,kind:'8'};
+      const s=stem(note);
+      if (duration(note,s)!==2 || duration(e,right)!==2) return null;
+      for (const dx of [-.85,-.6,-.35]) {
+        for (const dy of [-.18,0,.18]) {
+          if (!ink(Math.round(x+dx*g),Math.round(y+dy*g))) return null;
+        }
+      }
+      // 실제 임시표가 들어갈 만한 세로획이 남아 있으면 보류한다.
+      for (let k=last+1; k<e.x-1.35*g; k++) {
+        if (ink(k,Math.round(y-.65*g)) && ink(k,y) && ink(k,Math.round(y+.65*g))) return null;
+      }
+      for (let k=last+1; k<e.x; k++) {
+        const tip=s.tip+(right.tip-s.tip)*(k-x)/(e.x-x);
+        if (![.12,.32].every(d=>ink(k,Math.round(tip+d*g)))) return null;
+      }
+      return note;
+    }
     return (events,unit) => {
       if (!events.length || events.reduce((sum,e)=>sum+e.units,0)===unit) return events;
       if (events.every(e=>e.rest || e.units===1) && events.reduce((sum,e)=>sum+e.units*(e.rest ? 1 : 2),0)===unit) return events;
@@ -256,7 +290,17 @@
         // 제자리표의 짧은 세로획이 빈 음표로 중복 검출된 경우
         if (e.head==='open' && e.units<=2 && !stems[i] && next?.acc && stems[i+1] &&
             next.x-e.x<1.35*g && Math.abs(next.step-e.step)===1) return;
-        out.push(e.rest ? e : {...e,units:duration(e,stems[i])});
+        const recovered=missingNote(events[i-1],e,stems[i-1],stems[i]);
+        if (recovered) {
+          out.push(recovered,{...e,acc:false,units:2,kind:'8'});
+          return;
+        }
+        let units=duration(e,stems[i]);
+        // 점16분으로 읽힌 음이 단일 빔이고 다음 음이 16분일 때 점8분을 재검토한다.
+        if (e.dots===1 && e.units===1.5 && e.head==='fill' && stems[i] &&
+            next?.units===1 && stems[i+1] && duration(next,stems[i+1])===1 &&
+            duration({...e,dots:0},stems[i])===2) units=3;
+        out.push(e.rest ? e : {...e,units});
       });
       if (out.reduce((sum,e)=>sum+e.units,0)!==unit) return events;
       return out;

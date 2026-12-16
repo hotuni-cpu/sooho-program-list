@@ -224,6 +224,8 @@
      true = 클라우드에 저장됨, false = 못 함(부르는 쪽이 기기에 남김). notesOf(날짜 'YYYY-MM-DD') = 그날 알림들, 클라우드가 없으면 null */
   function noteAdd(o) { return init().then(() => (S.db && S.owner) ? S.db.doc('notes/' + key()).set(o).then(() => true).catch(() => false) : false).catch(() => false); }
   function notesOf(day) { return init().then(() => (S.db && S.owner) ? S.db.collection('notes').where('d', '==', day).get().then(sn => sn.docs.map(d => d.data && d.data()).filter(Boolean)).catch(() => null) : null).catch(() => null); }
+  /* 모음 하나의 기록을 모두 (주인만) — 학습 기록을 R2 music-learn 으로 옮길 때 (2026-12-16) */
+  function colAll(name) { return init().then(() => S.db && S.owner ? S.db.collection(name).get().then(sn => sn.docs.map(d => ({ id: d.id, data: d.data && d.data() })).filter(x => x.data)).catch(() => []) : []); }
   function docSet(path, data) { return init().then(() => S.db && S.owner ? S.db.doc(path).set(data).then(() => true).catch(() => false) : false); }
   /* ───── Claude 가 줄 그림을 직접 읽기 — 1·2·3·7번이 함께 쓴다 (2026-12-06 수호: 「7번에서 학습한 내용은 1번과 공유하도록 해」) ─────
      오선보+타브 2단 악보는 음 길이·쉼표·붙임줄이 위쪽 오선보에만 있어 타브만 읽는 엔진은 박자를 알 수 없다. 줄 그림을 한 줄씩 Claude 에게 보여 주고
@@ -800,7 +802,7 @@
     return box;
   }
 
-  root.AIHelp = { noteAdd, notesOf, askJson, askImages, docGet, docSet, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { noteAdd, notesOf, askJson, askImages, docGet, docSet, colAll, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

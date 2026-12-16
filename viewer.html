@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:07">
+  <meta name="sooho-upgrade" content="2026-12-16 10:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2327,7 +2327,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="chatnote.js?v=5"></script>
 <script src="resume.js?v=6"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
-<script src="aihelp.js?v=19"></script>
+<script src="aihelp.js?v=20"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=90"></script>
 <script src="stems.js?v=5"></script>
@@ -13041,6 +13041,11 @@ const GPV_BOOST = (() => {
       const orig = H.docSet.bind(H);
       H.docSet = function (path, data) { const r = orig(path, data); const nm = learnName(path); if (nm) setTimeout(() => { learnPut(nm, data); }, 0); return r; };
       setTimeout(() => { const q = learnQ(); Object.keys(q).slice(0, 10).forEach(n => learnPut(n, q[n])); }, 20000);   // 지난번에 못 보낸 것 (앱이 자리 잡은 뒤 천천히)
+      /* 그동안 프로그램 기록(db)에 모인 싱크·가사 학습 기록을 music-learn 으로 한 번 옮긴다 (12-16 수호: 「지금까지 싱크와 가사 … 런 뮤직으로」「어」).
+         주인 기기에서만, 앱이 자리 잡은 1분 뒤 하나씩 천천히(저사양). 다 옮기면 이 기기에 표시(sooho.learnMig1). 같은 이름은 덮어써서 두 번 해도 괜찮음 */
+      setTimeout(async () => { try { if (localStorage.getItem('sooho.learnMig1') === 'done' || !H.colAll) return; let all = 0, ok = 0;
+        for (const col of Object.keys(LEARN_MAP)) { const docs = await H.colAll(col.replace(/\/$/, '')); for (const d of docs) { all++; if (await learnPut(learnName(col + d.id), d.data)) ok++; await new Promise(r => setTimeout(r, 300)); } }
+        if (all && ok === all) localStorage.setItem('sooho.learnMig1', 'done'); try { console.info('학습 기록 옮기기', ok + '/' + all); } catch (e) { /* 무시 */ } } catch (e) { /* 다음에 다시 */ } }, 60000);
     };
     go();
   })();

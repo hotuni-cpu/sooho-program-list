@@ -438,7 +438,85 @@
       }
       return note;
     }
-    return (events,unit) => {
+    // 기둥 방향이 바뀌면서 좁게 붙은 16분·8분음표. 두 개의 독립된 머리와
+    // 앞뒤의 빔, 머리 사이에 있는 짧은 붙임줄을 모두 확인한다.
+    function oppositePair(a,b,left,right) {
+      if (a.dots!==1 || a.units!==3 || b.units!==2 || a.rest || b.rest ||
+          left?.dir!==-1 || right?.dir!==1 || b.x-a.x<7*g || b.x-a.x>12*g) return;
+      const stems=[];
+      for (let x=Math.ceil(a.x+1.5*g); x<b.x-1.5*g; x++) {
+        if (!stem({x})) continue;
+        const last=stems.at(-1);
+        if (last && x===last.end+1) last.end=x;
+        else stems.push({x,end:x});
+      }
+      if (stems.length!==2 || stems.some(t=>t.end-t.x>.25*g)) return;
+      const [x1,x2]=stems.map(t=>(t.x+t.end)/2);
+      if (x2-x1<2.4*g || x2-x1>3.2*g) return;
+      const pixel=(x,y)=>ink(Math.round(x),Math.round(y));
+      const beam=(x1,x2,s1,s2)=>{
+        for (let x=Math.ceil(x1);x<x2;x++) {
+          const y=s1.tip+(s2.tip-s1.tip)*(x-x1)/(x2-x1);
+          if (!pixel(x,y+s1.dir*.2*g)) return false;
+        }
+        return true;
+      };
+      for (let step=-2;step<=10;step++) {
+        const y=staff.bot-step*g/2;
+        const head=(x,dir)=>[.35,.6,.85].every(u=>[-.2,0,.2].every(v=>pixel(x+dir*u*g,y+v*g)));
+        if (!head(x1,1) || !head(x2,-1) || pixel((x1+x2)/2,y)) continue;
+        const middle=(x1+x2)/2;
+        if (![-.29,0,.29].every(u=>[-.07,0,.07].some(d=>
+            pixel(middle+u*g,y+(-1.15+u*u*2+d)*g))) || pixel(middle,y-.75*g)) continue;
+        const note=(x,units)=>({x,step,units,head:'fill',acc:false,dots:0,kind:units===1?'16':'8'});
+        const n1=note(x1,1), n2=note(x2,2), s1=stem(n1), s2=stem(n2);
+        if (s1?.dir!==-1 || s2?.dir!==1 || duration(n1,s1)!==1 || duration(n2,s2)!==2 ||
+            !beam(a.x,x1,left,s1) || !beam(x2,b.x,s2,right)) continue;
+        return [{...n1,tieStart:true},{...n2,tieEnd:true}];
+      }
+    }
+    // 빔의 마지막 음이 올림표와 맞붙어 빠진 경우. 두 세로선과 두 가로획,
+    // 검은 음표 머리, 앞 음부터 이어지는 빔이 모두 있고 후보가 하나일 때만 보충한다.
+    function sharpNote(a,b,left,right) {
+      if (a.rest || b.rest || b.acc || a.units!==2 || b.units!==2 || b.step==null ||
+          left?.dir!==1 || right?.dir!==1 || b.x-a.x<4.5*g || b.x-a.x>6.5*g) return;
+      const y=staff.bot-b.step*g/2;
+      const mark=(x,v)=>ink(Math.round(x),Math.round(y+v*g));
+      let begin,end;
+      for (let x=Math.ceil(a.x+1.8*g);x<b.x-1.8*g;x++) {
+        if (![-2.3,-1.5,-.9,0].every(v=>mark(x,v))) continue;
+        if (end!=null && x>end+1) return;
+        begin??=x; end=x;
+      }
+      if (begin==null || end-begin>.25*g) return;
+      const x=(begin+end)/2;
+      const n={x,step:b.step,head:'fill',dots:0,acc:true,rest:false,units:2,kind:'8'};
+      const t=stem(n);
+      if (t?.dir!==1 || Math.abs(t.tip-left.tip)>.45*g || duration(n,t)!==2 ||
+          ![.32,.6,.87].every(d=>[-.18,0,.18].every(v=>mark(x-d*g,v)))) return;
+      for (let j=Math.ceil(a.x);j<x;j++) if (!ink(j,Math.round(left.tip+.26*g))) return;
+      const lines=[];
+      for (let j=Math.ceil(x-2.6*g);j<x-1.35*g;j++) {
+        if (![-1.1,-.8,-.25,0,.24,.8,1.06].every(v=>mark(j,v))) continue;
+        if (!lines.length || j-lines.at(-1)>.2*g) lines.push(j);
+      }
+      if (lines.length!==2 || Math.abs(lines[1]-lines[0]-.5*g)>.13*g) return;
+      const mid=(lines[0]+lines[1])/2;
+      if (mark(mid,0) || ![-.5,.5].every(v=>[-.34,0,.34].every(u=>mark(mid+u*g,v-u*.3)))) return;
+      return n;
+    }
+    function quarterRest(center) {
+      // 4분쉼표의 꺾인 획과 아래 갈고리. 단순히 빈칸이 있다고 넣지 않는다.
+      for (let x=Math.round(center-g);x<=center+g;x++) {
+        const mark=(u,v)=>ink(Math.round(x+u*g),Math.round(staff.top+v*g));
+        const near=(u,v)=>[-.08,0,.08].some(d=>mark(u+d,v));
+        if (near(-.16,.7) && near(.13,1.32) && near(-.17,1.77) && near(.1,2.26) &&
+            near(-.31,2.7) && near(.36,2.7) && near(-.22,3.17) &&
+            !mark(-.47,1.4) && !mark(.45,1.7) && !mark(-.37,2.26) && !mark(.32,3.2) && !mark(0,3.7))
+          return {x,units:4,rest:true,kind:'R4'};
+      }
+    }
+    return (events,unit,left,right,keyAlt) => {
       if (!events.length || events.reduce((sum,e)=>sum+e.units,0)===unit) return events;
       if (events.every(e=>e.rest || e.units===1) && events.reduce((sum,e)=>sum+e.units*(e.rest ? 1 : 2),0)===unit) return events;
       const stems=events.map(e=>e.rest ? null : stem(e));
@@ -454,12 +532,47 @@
           return;
         }
         let units=duration(e,stems[i]);
+        // 기둥은 있지만 빔과 꼬리가 없는 빈 머리는 2분음표 또는 점2분음표다.
+        if (e.head==='open' && !e.acc && stems[i] && e.units<8 &&
+            duration({...e,head:'fill',dots:0},stems[i])===4) units=e.dots===1 ? 12 : 8;
         // 점16분으로 읽힌 음이 단일 빔이고 다음 음이 16분일 때 점8분을 재검토한다.
         if (e.dots===1 && e.units===1.5 && e.head==='fill' && stems[i] &&
             next?.units===1 && stems[i+1] && duration(next,stems[i+1])===1 &&
             duration({...e,dots:0},stems[i])===2) units=3;
         out.push(e.rest ? e : {...e,units});
       });
+      const missing=unit-out.reduce((sum,e)=>sum+e.units,0);
+      if (missing===3 && events.length===out.length) {
+        for (let i=1;i<out.length;i++) {
+          const pair=oppositePair(out[i-1],out[i],stems[i-1],stems[i]);
+          if (pair) { out.splice(i,0,...pair); break; }
+        }
+      } else if (missing===2 && events.length===out.length) {
+        const candidates=[];
+        for (let i=1;i<out.length;i++) {
+          const note=sharpNote(out[i-1],out[i],stems[i-1],stems[i]);
+          if (note && keyAlt?.[((note.step+2)%7+7)%7]===0) candidates.push({i,note});
+        }
+        if (candidates.length===1) out.splice(candidates[0].i,0,candidates[0].note);
+      } else if (missing===4 && out.length) {
+        const last=out.at(-1);
+        const rests=[];
+        if (out[0].units===4 && out[0].x-left>6*g && out[0].x-left<10*g) {
+          const rest=quarterRest(left+(out[0].x-left)/3);
+          if (rest) rests.push({i:0,rest});
+        }
+        if (last.head==='open' && last.units===8 && right-last.x>7*g) {
+          const rest=quarterRest(right-(right-last.x)/3);
+          if (rest) rests.push({i:out.length,rest});
+        }
+        for (let i=1;i<out.length;i++) {
+          const a=out[i-1], b=out[i];
+          if (a.units!==4 || !b.rest || b.x-a.x<7*g) continue;
+          const rest=quarterRest((a.x+b.x)/2);
+          if (rest) rests.push({i,rest});
+        }
+        if (rests.length===1) out.splice(rests[0].i,0,rests[0].rest);
+      }
       if (out.reduce((sum,e)=>sum+e.units,0)!==unit) return events;
       return out;
     };
@@ -475,6 +588,32 @@
     const dark = (x,y) => data[4*((Math.round(y)-y0)*w+Math.round(x))+1] < 150;
     return (a,b,y,tab) => {
       const dist = b-a;
+      // 단 끝과 다음 단 첫머리에 짧은 곡선이 각각 인쇄된 경우.
+      if (tab==='edge') {
+        if (dist<1.7*g || dist>2.2*g) return false;
+        const ink=(t,v)=>dark(a+t*dist,y+v*g);
+        if (ink(.05,1.16) || ink(.95,1.16) || ink(.5,.91) || ink(.5,1.34)) return false;
+        for (let j=1;j<10;j++) {
+          const t=j/10, v=1.16-.39*(2*t-1)**2;
+          if (![0,-.075,.075].some(d=>ink(t,v+d))) return false;
+        }
+        return true;
+      }
+      // 오선과 겹친 곳은 곡선과 여백을 따로 세고, 양끝과 중심의 높이 차를 검사한다.
+      if (!tab && dist>=4*g && dist<=20*g) {
+        const [peak,rise]=dist>9*g ? [1.86,1.05] : [1.32,.57];
+        for (const side of [-1,1]) {
+          const ink=(t,h)=>dark(a-side*.55*g+dist*t,y+side*h*g);
+          if ([.05,.95].some(t=>ink(t,peak))) continue;
+          let hits=0, clear=0;
+          for (let i=1;i<20;i++) {
+            const t=i/20, h=peak-rise*(2*t-1)**2;
+            if ([0,-.09,.09].some(d=>ink(t,h+d))) hits++;
+            if (!ink(t,h+.27) && !ink(t,h-.27)) clear++;
+          }
+          if (hits>=(dist>9*g ? 17 : 18) && clear>=10) return true;
+        }
+      }
       const short = !tab && dist < 2.1*g;
       if (!(dist >= g*(tab ? .98 : 1.45) && dist <= g*(tab ? 3.6 : 9))) return false;
       for (const side of [1,-1]) {
@@ -511,12 +650,170 @@
     };
   }
 
+  // 4/4 TAB 단음과 단음 뒤의 같은 화음 반복. 점과 꾸밈음이 보이는 마디만 다시 읽는다.
+  // 글자 간격은 길이의 검산에만 쓴다. 원본의 쉼표 위치와 기둥 판독이 다르면 보류한다.
+  function leadRhythm(bar,s,dk,model,previous,first,last) {
+    const g=s.gap, [left,right]=bar._x, notes=bar.beats.filter(b=>b.notes.length);
+    if (g<12 || s.lines.length!==6 || right-left<10*g || notes.length<3 ||
+        bar.beats.some(b=>b.lyric || b.chord || b.grace || b.src?.photoQuarter) ||
+        notes.some(b=>!Number.isFinite(b.src?.x) || b.notes.some(n=>n.dead))) return;
+    const chords=notes.slice(1);
+    const mixed=notes.some(b=>b.notes.length!==1);
+    if (mixed && (notes[0].notes.length!==1 || chords.length<3 ||
+        chords.some(b=>b.notes.length!==2 || b._u!==2 ||
+          !b.notes.every(n=>chords[0].notes.some(m=>n.string===m.string && n.fret===m.fret))))) return;
+    const line=b=>s.lines[5-b.notes[0].string].y;
+    const dot=b=>{
+      const y=line(b)-.5*g, x=b.src.x+.81*g;
+      for (const shift of [0,-.09,.09]) {
+        const cx=x+shift*g;
+        if ([0,-.1,.1].every(d=>dk(cx+g*d,y) && dk(cx,y+g*d)) &&
+            [-.31,.31].every(d=>!dk(cx+g*d,y) && !dk(cx,y+g*d))) return true;
+      }
+      return false;
+    };
+    const graceSlide=(b,next)=>{
+      const x=b.src.x, n=b.notes[0], to=next.notes[0], span=(next.src.x-x)/g;
+      if (span<1 || span>1.6 || n.string!==to.string || n.fret===to.fret || n.fret>=10 ||
+          n.tieOrigin || n.tieDest || n.slide || to.tieDest ||
+          !s.rhythm?.flags?.some(f=>f.dir===-1 && f.n===1 && Math.abs(f.x-x)<.22*g) ||
+          !s.rhythm.stems?.some(t=>!t.half && Math.abs(t.x-x)<.22*g && Math.abs(t.b-t.a)<1.25*g)) return false;
+      const height=bt=>{
+        const d=model.digits?.find(d=>d.box && Math.abs(d.x-bt.src.x)<.2*g && Math.abs(d.y-line(bt))<.35*g);
+        return d && d.box[3]-d.box[1];
+      };
+      // 작은 숫자 위의 짧은 꼬리를 가로지르는 빗금까지 확인한다.
+      const slash=u=>s.top-(.05+.38*u)*g;
+      return height(b)<.9*height(next) && [.68,.85,1,1.14].every(u=>
+        [-.09,0,.09].some(v=>dk(x+u*g,slash(u)+v*g))) && !dk(x+g,slash(1)-.24*g);
+    };
+    const timed=[];
+    let changed=false, grace;
+    for (let i=0;i<notes.length;i++) {
+      const b=notes[i], next=notes[i+1];
+      if (!mixed && next && !grace && graceSlide(b,next)) {
+        grace=[{...b.notes[0],slide:1}];
+        changed=true;
+        continue;
+      }
+      let u=b._u;
+      if (u===4 && dot(b)) { u=6; changed=true; }
+      const beat={...b,notes:b.notes.map(n=>({...n})),units:u};
+      if (grace) { beat.grace=grace; grace=null; }
+      timed.push(beat);
+    }
+    if (!changed) return;
+    const rests=[];
+    for (const r of model.rests || []) {
+      const [x0,y0,x1,y1]=r.box, x=(x0+x1)/2, y=(y0+y1)/2;
+      if (x<=left || x>=right || y<s.top || y>s.bot) continue;
+      if (r.label!=='hrest' && r.label!=='erest') return;
+      rests.push({units:r.label==='hrest'?8:2,notes:[],rest:true,src:{mi:notes[0].src.mi,x,g}});
+    }
+    // 꾸밈음에 바로 붙은 8분쉼표가 빠졌다면 둥근 머리와 사선 꼬리를 함께 찾는다.
+    for (const b of timed) if (b.grace && !rests.some(r=>Math.abs(b.src.x-r.src.x)<3*g)) {
+      const ink=(x,u,v)=>dk(x+g*u,s.top+g*v);
+      for (let x=b.src.x-2.9*g;x<b.src.x-2.35*g;x++) {
+        if (![-.12,0,.12].every(d=>ink(x,-.19+d,1.5) && ink(x,-.19,1.5+d)) ||
+            ink(x,-.2,1.12) || ink(x,-.2,1.85) || ink(x,.55,2.4) ||
+            ![1.53,1.76,2.25,2.58,2.82].every(v=>[-.08,0,.08].some(d=>ink(x,.43-(v-1.53)*.32+d,v)))) continue;
+        rests.push({units:2,notes:[],rest:true,src:{mi:b.src.mi,x,g}});
+        break;
+      }
+    }
+    const beats=timed.concat(rests).sort((a,b)=>a.src.x-b.src.x);
+    const start=beats[0].src.x, step=(right-start)/16;
+    if (step<.7*g || start-left<.6*g || start-left>3.5*g) return;
+    let pos=0;
+    for (let i=0;i<beats.length;i++) {
+      const b=beats[i], x=b.src.x, end=beats[i+1]?.src.x ?? right;
+      if (Math.abs((x-start)/step-pos)>.36) return;
+      const length=(end-x)/step;
+      if (b.units===4 && !b.rest && Math.abs(length-8)<.36) {
+        // 2분음표를 4분음표와 쉼표로 분할한 경우. 뒤쪽 빈 칸에 다른 기호가 없어야 한다.
+        for (let xx=x+step*4;xx<end-g;xx+=2) for (let k=0;k<5;k++)
+          if (dk(xx,s.lines[k].y+g*.5)) return;
+        b.units=8;
+      }
+      if (![1,2,3,4,6,8].includes(b.units) || Math.abs(length-b.units)>.39) return;
+      if (!b.rest) b._u=b.units;
+      pos+=b.units;
+    }
+    if (pos!==16) return;
+    // 같은 줄과 프렛의 이웃한 두 음. 마디선은 지나갈 수 있지만 쉼표와 꾸밈음은 건너뛰지 않는다.
+    const arc=(x1,x2,y,side=-1)=>{
+      const width=x2-x1;
+      if (width<1.8*g || width>10*g) return false;
+      for (const [top,rise] of (side>0 ? [[1.48,.68]] : [[1.4,.72],[1.34,.65],[1.95,1.32]])) {
+        const ink=(t,h)=>dk(x1+width*t,y+side*h*g);
+        const hit=(t,h)=>[0,-.07,.07].some(d=>ink(t,h+d));
+        if (![.42,.5,.58].every(t=>hit(t,top) && !ink(t,top+.23) && !ink(t,top-.19))) continue;
+        if ([.05,.95].some(t=>hit(t,top))) continue;
+        let count=0;
+        for (let j=4;j<=16;j++) {
+          const t=j/20;
+          if (hit(t,top-rise*(2*t-1)**2)) count++;
+        }
+        if (count>=11) return true;
+      }
+      return false;
+    };
+    // 단음 뒤의 겹음은 두 줄에 실제 곡선이 있고 뒤 기둥마다 빗금이 보일 때만 다시 친다.
+    if (mixed) {
+      if (rests.length || beats[0].units!==6) return;
+      const [,a,b,...slashes]=beats;
+      if (a.notes.concat(b.notes).some(n=>n.fromStem) ||
+          slashes.some(bt=>!bt.notes.every(n=>n.fromStem) ||
+            ![0,1,2,3].some(dx=>tabSlash(dk,s,bt.src.x+dx,.12)))) return;
+      const x=a.src.x, span=b.src.x-x;
+      const ns=a.notes.slice().sort((l,r)=>r.string-l.string);
+      if (Math.abs(span-3*g)>.5*g || !arc(x-.1*g,b.src.x-.8*g,s.lines[5-ns[1].string].y,1) ||
+          !arc(x+.9*g,b.src.x,s.lines[5-ns[0].string].y)) return;
+      for (const n of a.notes) n.tieOrigin=true;
+      for (const n of b.notes) { delete n.tieOrigin; n.tied=n.tieDest=true; }
+      for (const bt of slashes) for (const n of bt.notes) {
+        delete n.tieOrigin; delete n.tied; delete n.tieDest;
+      }
+    }
+    for (let i=0;i<beats.length;i++) {
+      const a=i ? beats[i-1] : previous?.at(-1), b=beats[i];
+      if (b.notes.length!==1 || b.grace) continue;
+      const n=b.notes[0], p=a?.notes[0];
+      if (p && a.notes.length===1 && a.src && p.string===n.string && p.fret===n.fret &&
+          !p.slide && !n.slide && (arc(a.src.x,b.src.x,line(b)) || arc(a.src.x,b.src.x,line(b),1))) {
+        p._start=true;
+        n._stop=true;
+      }
+      // 줄바꿈 양쪽의 반쪽 붙임줄은 각각 확인한 후 되돌이를 펼친 순서에서 연결한다.
+      if (first && !i && arc(left,b.src.x,line(b))) n._stop=true;
+      if (last && i===beats.length-1 && arc(b.src.x,right,line(b))) n._start=true;
+    }
+    return beats;
+  }
+
   // 4/4 TAB의 쉼표–화음–쉼표–반복 빗금. 이미 읽은 리듬 검사 영역을 재사용한다.
-  function repeatChord(bar,s,dk,canvas,tuning,previous) {
+  function repeatChord(bar,s,dk,canvas,tuning,previous,model) {
     const g=s.gap, left=bar._x[0], right=bar._x[1];
     if (s.lines.length!==6 || g<12 || !tuning || tuning.length!==6 || right-left<10*g) return;
     const notes=bar.beats.filter(b=>b.notes.length);
     if ((!notes.length && !previous) || notes.length>4 || bar.beats.some(b=>b.lyric || b.chord || b.grace)) return;
+    // 낮은 두 줄의 화음 한 번, 반복 한 번 뒤에 2분쉼표가 인쇄된 경우.
+    const first=notes[0];
+    if (notes.length===1 && first.src && first._u===4 && first.notes.length===2 &&
+        first.notes.every(n=>n.string<2 && !n.dead && !n.tieOrigin && !n.tieDest) &&
+        bar.beats.length===2 && bar.beats[1].rest && bar.beats[1].units===8) {
+      const x=first.src.x;
+      const rests=(model?.rests || []).filter(r=>r.box[0]>left && r.box[2]<right &&
+        r.box[1]>=s.top && r.box[3]<=s.bot);
+      if (rests.length!==1 || rests[0].label!=='hrest') return;
+      const box=rests[0].box, end=(box[0]+box[2])/2, middle=(x+end)/2;
+      if (x-left>3.5*g || Math.abs((right-end)-(end-x))>.8*g) return;
+      for (let stem=Math.round(middle-.8*g);stem<middle-.38*g;stem++) {
+        if (!tabSlash(dk,s,stem,0)) continue;
+        return [first,{...first,src:{...first.src,x:stem+.59*g},notes:first.notes.map(n=>({...n}))},bar.beats[1]];
+      }
+      return;
+    }
     const chord=notes.find(b=>b.src && b.notes.some(n=>n.string===5) &&
       b.notes.every(n=>n.string>=4 && !n.dead && !n.tieDest && !n.tieOrigin));
     if (chord && chord.notes.length>2) return;
@@ -524,13 +821,7 @@
     const near=(cx,u,v)=>[-.09,0,.09].some(d=>ink(cx,u+d,v));
     const rest=cx=>near(cx,.16,1.36) && near(cx,-.16,1.78) && near(cx,.1,2.27) &&
       near(cx,-.24,2.7) && near(cx,.29,2.7) && !ink(cx,-.43,1.38) && !ink(cx,.4,1.75) && !ink(cx,0,3.65);
-    const slashAt=stem=>{
-      if (!ink(stem,0,5.7) || !ink(stem,0,6.15) || !ink(stem,0,4.5) ||
-          !ink(stem,0,3.5) || ink(stem,0,1.6)) return false;
-      if (![.04,.22,.42,.62,.8,1].every(u=>near(stem,u,2.58-u)) ||
-          ink(stem,.78,2.54) || ink(stem,.07,1.63) || ink(stem,-.4,2.44)) return false;
-      return true;
-    };
+    const slashAt=stem=>tabSlash(dk,s,stem,0);
     const findRest=c=>[0,-.1,.1,-.2,.2].map(d=>c+d*g).find(rest);
     const makeBeats=(chord,ns,a,x,b,slash,repeat,extra)=>{
       // 기둥 위의 독립된 점은 음을 짧게 친다는 표시다. 두 박을 각각 확인한다.
@@ -625,6 +916,13 @@
       }
       return makeBeats(chord,ns,a,x,b,slash,false);
     }
+  }
+
+  function tabSlash(dk,s,stem,shift) {
+    const ink=(u,v)=>dk(stem+u*s.gap,s.top+v*s.gap);
+    if (!ink(0,5.7) || !ink(0,6.15) || !ink(0,4.5) || !ink(0,3.5) || ink(0,1.6)) return false;
+    return [.04,.22,.42,.62,.8,1].every(u=>[-.09,0,.09].some(d=>ink(u+d,2.58+shift-u))) &&
+      !ink(.78,2.54) && !ink(.07,1.63) && !ink(-.4,2.44);
   }
 
   // 사진에서 기둥과 꼬리가 1·2로 읽힐 수 있다. 숫자 자리에서 줄이 끊기지 않고
@@ -896,7 +1194,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { repeatChord, printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { repeatChord, leadRhythm, printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

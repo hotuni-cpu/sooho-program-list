@@ -561,7 +561,7 @@ public class MainActivity extends Activity {
             final int fc = code;
             runOnUiThread(() -> {
                 if (gateDone) return;
-                if (fc <= BuildConfig.VERSION_CODE || isFinishing()) { go.run(); return; }
+                if (fc <= BuildConfig.VERSION_CODE || isFinishing() || MicService.bandNow()) { go.run(); return; }   // 합주 중에는 설치 없음 (12-16 13:00 수호)
                 gateDone = true; gateHold = true;
                 downloadInstall(Updater.apk());   // 묻지 않고 바로 (12-16 12:50 수호 「묻지 않고 바로 설치 가능하게」)
             });

@@ -146,19 +146,26 @@ public class MicService extends Service {
         return new String(d, "UTF-8");
     }
     void torchConn(Socket s, InputStream in, OutputStream os) {
+        torchConns++; torchLast = System.currentTimeMillis();
         try {
             while (!s.isClosed()) {
-                String m = readText(in); if (m == null) break; lastUse = System.currentTimeMillis();
+                String m = readText(in); if (m == null) break; lastUse = torchLast = System.currentTimeMillis();
                 if (m.equals("i")) { byte[] r = torchInfo().getBytes("UTF-8"); frame(os, 1, r, r.length); }
                 else if (m.startsWith("t ")) { String[] p = m.split(" "); try { torchPulse(Double.parseDouble(p[1]), p.length > 2 ? Integer.parseInt(p[2]) : 20); } catch (Exception e) { /* 무시 */ } }
             }
         } catch (Exception e) { /* 끊김 */ }
+        torchConns = Math.max(0, torchConns - 1); torchLast = System.currentTimeMillis();
         try { s.close(); } catch (Exception e) { /* 무시 */ }
     }
 
     /* ===== 앱 새 판을 묻지 않고 바로 (2026-12-16 12:50 수호, Updater 머리말) — 10분마다와 크롬 화면이 열릴 때(/upd) ===== */
     volatile boolean updLoop = false;
+    /* 합주 중에는 받기·설치 절대 없음 (2026-12-16 13:00 수호 「합주 중에는 다운받는 것 로딩 업데이트 절대 없어」).
+       화면은 합주 모드를 켜면 플래시 연결(/torch)을 열어 두고 끄면 닫는다 → 그 연결이 있거나, 끊긴 지 20분이 안 됐거나, 마이크를 쓰는 중이면 합주(연습) 중으로 본다 */
+    static volatile int torchConns = 0; static volatile long torchLast = 0; static volatile boolean micOn = false;
+    static boolean bandNow() { return torchConns > 0 || micOn || System.currentTimeMillis() - torchLast < 20 * 60 * 1000L; }
     void checkNow() {
+        if (bandNow()) return;
         if (Updater.busy) return; Updater.busy = true;
         try {
             int code = Updater.remoteCode(8000);
@@ -218,7 +225,7 @@ public class MicService extends Service {
             String dev = "핸드폰 마이크";
             try { AudioDeviceInfo rd = r.getRoutedDevice(); if (rd != null) dev = String.valueOf(rd.getProductName()) + (rd.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC ? " (핸드폰 마이크)" : ""); } catch (Exception e) { /* 무시 */ }
             byte[] hello = ("ok|" + rate + "|" + dev + (raw ? " · 가공 안 함" : rawOk ? " · 일반(가공 안 함 못 엶)" : " · 일반(가공 안 함 지원 없음)") + " · 앱 마이크").getBytes("UTF-8");
-            frame(os, 1, hello, hello.length);
+            frame(os, 1, hello, hello.length); micOn = true;
             // 화면이 끊으면(닫기·끝) 읽기가 끝난다 → 소켓을 닫아 아래 보내기도 멈춤
             final Socket fs = s;
             Thread rd = new Thread(() -> { try { InputStream i2 = fs.getInputStream(); byte[] b = new byte[512]; while (true) { int k = i2.read(b); if (k < 0) break; if (k > 0 && (b[0] & 0x0f) == 8) break; } } catch (Exception e) { /* 끊김 */ } try { fs.close(); } catch (Exception e) { /* 무시 */ } }, "sooho-mic-read");
@@ -243,7 +250,7 @@ public class MicService extends Service {
         finally {
             if (r != null) { try { r.stop(); } catch (Exception e) { /* 무시 */ } try { r.release(); } catch (Exception e) { /* 무시 */ } }
             try { s.close(); } catch (Exception e) { /* 무시 */ }
-            if (client == s) client = null;
+            if (client == s) { client = null; micOn = false; }
             lastUse = System.currentTimeMillis();
         }
     }

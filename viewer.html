@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 12:53">
+  <meta name="sooho-upgrade" content="2026-12-16 13:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3582,7 +3582,7 @@ const GPV_BOOST = (() => {
     ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   /* 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. */
     setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
-    else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); }
+    else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); setTimeout(() => { try { if (!ENS.on && WORK.pend) workSnap(WORK.pend); else if (!ENS.on && WORK.poll) WORK.poll(); } catch (e) { /* 무시 */ } }, 1500); }   // 합주 중 미뤄 둔 작업 이어 하기
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
     bandSet(on); if (on) { ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
   }
@@ -3709,7 +3709,7 @@ const GPV_BOOST = (() => {
       TORCH.track = tr; TORCH.ok = true;
     } catch (e) { /* 카메라 허락 안 함·막힘 → 플래시 없이 */ } finally { TORCH.busy = false; }
   }
-  function torchStop() { if (TORCH.native) { TORCH.ok = false; return; } TORCH.gen++; const t = TORCH.track; TORCH.track = null; TORCH.ok = false; if (t) { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } try { t.stop(); } catch (e) { /* 무시 */ } } }
+  function torchStop() { if (TORCH.native) { TORCH.ok = false; TORCH.native = false; const w = TORCH.ws; TORCH.ws = null; try { w && w.close(); } catch (e) { /* 무시 */ } return; }   /* 합주를 끄면 앱 연결도 닫음 — 앱은 이 연결로 합주 중인지 안다(그동안 업데이트 안 함) */ TORCH.gen++; const t = TORCH.track; TORCH.track = null; TORCH.ok = false; if (t) { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } try { t.stop(); } catch (e) { /* 무시 */ } } }
   function torchPulse(first) {
     if (TORCH.native) { if (!TORCH.ok) return; if (!first && TORCH.max <= 1) return;   // 밝기 조절이 안 되는 플래시: 첫 박만
       try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('t ' + (first ? 1 : 0.5) + ' 20'); } catch (e) { /* 무시 */ } return; }
@@ -10699,7 +10699,7 @@ const GPV_BOOST = (() => {
   /* 핸드폰 싱크 기록 (2026-12-12 수호: 「그래도 핸드폰 싱크가 안 맞아」) — 핸드폰·태블릿에서 재생을 시작하고 6초 뒤 한 번, 소리가 어느 길로 나가는지·늦춤 값·재생기 자리를 공유 서버에 남긴다(개발 AI 가 봄) */
   setInterval(async () => {
     try {
-      if (!S.playing) { JANK.syncLogAt = 0; return; } if (!SOUND_HOST || !/Android|iPhone|iPad/i.test(navigator.userAgent || '')) return;
+      if (!S.playing || ENS.on) { JANK.syncLogAt = 0; return; } if (!SOUND_HOST || !/Android|iPhone|iPad/i.test(navigator.userAgent || '')) return;
       if (!JANK.syncLogAt) { JANK.syncLogAt = performance.now(); return; } if (JANK.syncLogDone === JANK.syncLogAt || performance.now() - JANK.syncLogAt < 6000) return; JANK.syncLogDone = JANK.syncLogAt;
       let ae = null; try { ae = S.api.player.output.audioElement; } catch (e) { ae = null; }
       const ctx = []; try { GPV_BOOST.contexts().forEach(c => { if (c) ctx.push({ st: c.state, out: c.outputLatency, base: c.baseLatency, sr: c.sampleRate }); }); } catch (e) { /* 무시 */ }
@@ -10775,7 +10775,7 @@ const GPV_BOOST = (() => {
     try { JANK.mark('준비를 기다림: ' + Array.from(P.jobs.keys()).join(',')); } catch (e) { /* 무시 */ }
     prepShow(); return true;
   }
-  try { window.__soohoBusy = () => !!(S.playing || MET.counting || prepWaiting()); } catch (e) { /* 무시 */ }   // ⑤ 공용 엔진(aihelp.js 등)이 무거운 일을 재생 중에는 미루도록
+  try { window.__soohoBusy = () => !!(S.playing || MET.counting || prepWaiting() || ENS.on); } catch (e) { /* 무시 */ }   // ⑤ 공용 엔진(aihelp.js 등)이 무거운 일을 재생 중에는 미루도록
   try { window.__gpvPrep = { start: prepStart, end: prepEnd, busy: prepBusy, waiting: prepWaiting, jobs: () => Array.from(prepS().jobs.keys()) }; } catch (e) { /* 무시 */ }   // 시험용
   function togglePlay() {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
@@ -14420,7 +14420,7 @@ const GPV_BOOST = (() => {
   }
   // 재생·카운트 중에는 미루고 멈추면 한다 (⑤ 재생하는 동안 다른 일 쉬기)
   function afterPlay(fn, ms) {
-    const busyNow = () => !!(S.playing || MET.counting || prepWaiting());
+    const busyNow = () => !!(S.playing || MET.counting || prepWaiting() || ENS.on);   // 합주 중에는 올리기·받기 같은 일을 미룸 (12-16 13:00)
     const tick = () => { if (busyNow()) { setTimeout(tick, 3000); return; } try { const r = fn(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 무시 */ } };
     setTimeout(tick, ms || 0);
   }
@@ -15174,6 +15174,8 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('싱크 바로 받기', e); return false; }
   }
   function workSnap(snap) {
+    if (ENS.on) { WORK.pend = snap; return; }   // 합주 중에는 받기·불러오기 없음 (12-16 13:00 수호 「합주 중에는 다운받는 것 로딩 업데이트 절대 없어」) — 합주를 끄면 그때
+    WORK.pend = null;
     const doc = snap && snap.docs && snap.docs[0], first = WORK.first; let d = doc && doc.data ? doc.data() : null;
     if (WORK.r2 && d && !(d.file && /^work__/.test(String(d.file.id)))) d = null;   // 클로드에서 옮겨 온 기록(파일이 클로드 저장소에 있음)은 R2 에서 못 받으니 없는 것으로
     WORK.cloud = d && d.v === 1 ? d : null; WORK.ready = true;
@@ -15188,7 +15190,7 @@ const GPV_BOOST = (() => {
       WORK.A = A; WORK.r2 = !!CLOUD.r2; WORK.col = CLOUD.db.collection('data/users/' + CLOUD.uid); WORK.ref = WORK.col.doc('work_viewer');
       if (WORK.r2) {   // R2: 문서 하나만 15초마다 (화면으로 돌아오면 바로)
         let last = null;
-        const tick = async () => { if (document.hidden) return; try { const sn = await WORK.ref.get(), d = sn.exists ? sn.data() : null, k = JSON.stringify(d); if (k !== last) { last = k; workSnap({ docs: d ? [sn] : [] }); } else if (!WORK.ready) workSnap({ docs: [] }); } catch (e) { console.warn('작업 이어 하기(R2): 읽지 못했어요', e); } };
+        const tick = async () => { if (document.hidden || ENS.on) return; try { const sn = await WORK.ref.get(), d = sn.exists ? sn.data() : null, k = JSON.stringify(d); if (k !== last) { last = k; workSnap({ docs: d ? [sn] : [] }); } else if (!WORK.ready) workSnap({ docs: [] }); } catch (e) { console.warn('작업 이어 하기(R2): 읽지 못했어요', e); } };
         WORK.poll = tick; tick(); setInterval(tick, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
         try { JANK.mark('작업 이어 하기: R2'); } catch (e) { /* 무시 */ }
         return;
@@ -16531,7 +16533,7 @@ const GPV_BOOST = (() => {
   }
   async function teachTick() {
     try {
-      if (TEACH.busy || LEARN.busy || !S.score || S.mode === 'doc' || S.playing || NE.on || !AUX.sync || Date.now() - LEARN.last < (window.__gpvTeachIdle || LEARN.IDLE)) return;   // 30분 동안 손대지 않으면 공부 (2026-12-07 수호: 「무동작 1분이 아니라 무동작 30분으로 하자」). 처음엔 1분이었다: 프로그램이 켜져 있고 손대지 않으면 공부 (2026-12-07 수호: 「프로그램이 켜져 있는 동안에는 계속 인식 알고리즘 단련을 해야 해」)
+      if (TEACH.busy || LEARN.busy || ENS.on || !S.score || S.mode === 'doc' || S.playing || NE.on || !AUX.sync || Date.now() - LEARN.last < (window.__gpvTeachIdle || LEARN.IDLE)) return;   // 30분 동안 손대지 않으면 공부 (2026-12-07 수호: 「무동작 1분이 아니라 무동작 30분으로 하자」). 처음엔 1분이었다: 프로그램이 켜져 있고 손대지 않으면 공부 (2026-12-07 수호: 「프로그램이 켜져 있는 동안에는 계속 인식 알고리즘 단련을 해야 해」)
       if (!(window.__gpvBassTest || (STEM() && AUX.stem && AUX.stem.key))) return;
       let mine = false; try { mine = !!shMineAll()[songKey(S.fileName)]; } catch (e) { mine = false; }
       const book = mine ? 'shared' : (AUX.sync.ok ? 'syncok' : ''); if (!book) return;
@@ -16548,7 +16550,7 @@ const GPV_BOOST = (() => {
      한 번에 한 곡, 한 곡은 한 번(공유 폴더에서 새로 올리면 다시). 쓰기 시작하면 멈춘다. 목록은 30분마다 다시 본다 */
   async function teachShared() {
     try {
-      if (TEACH.busy || LEARN.busy || S.mode === 'doc' || S.playing || NE.on || !S.api || Date.now() - LEARN.last < (window.__gpvTeachIdle || LEARN.IDLE)) return;
+      if (TEACH.busy || LEARN.busy || ENS.on || S.mode === 'doc' || S.playing || NE.on || !S.api || Date.now() - LEARN.last < (window.__gpvTeachIdle || LEARN.IDLE)) return;
       TEACH.busy = true; const now = Date.now();
       if (!TEACH.list || now - (TEACH.listAt || 0) > 30 * 60000) { const d = await (await fetch(SOUND_HOST + '/list', { cache: 'no-cache' })).json(); TEACH.list = ((d && d.items) || []).filter(it => it && it.id && it.kind === 'score' && it.files && it.files.gp && (it.files.stems || []).indexOf('bass') >= 0); TEACH.listAt = now; }
       let done = {}; try { done = JSON.parse(localStorage.getItem('gpv.teachDone') || '{}') || {}; } catch (e) { done = {}; }
@@ -17147,7 +17149,7 @@ const GPV_BOOST = (() => {
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(t => window.addEventListener(t, () => { LEARN.last = Date.now(); }, { capture: true, passive: true }));
   function learnOk() { try { const g = fitGreenGet(); return (shInClaude() || window.__gpvLearnTest) && !!S.score && S.mode !== 'doc' && !S.playing && !NE.on && !!(AUX.sync && AUX.sync.ok) && !(g && g.green && g.green.length) && !!(window.__gpvBassTest || (STEM() && AUX.stem && AUX.stem.key)); } catch (e) { return false; } }
   async function learnTick() {
-    if (LEARN.busy || Date.now() - LEARN.last < (window.__gpvLearnIdle || LEARN.IDLE) || !learnOk()) return;
+    if (LEARN.busy || ENS.on || Date.now() - LEARN.last < (window.__gpvLearnIdle || LEARN.IDLE) || !learnOk()) return;
     const stem = stemForTrack() || 'bass'; if (stem === 'drums') return;
     const key = 'gpv.learn2.' + recHash(songKey(S.fileName) + '|' + (AUX.name || '') + '|' + stem + '|' + AUX.sync.ok); let st = null;
     try { st = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { st = null; }
@@ -24926,7 +24928,7 @@ window.gpvOpts = {
   closeBtn.addEventListener('click', function () { show(false); });
 })();
 </script>
-<script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden)return;var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
+<script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden||localStorage.getItem('sooho.ensOn')==='1')return;/* 합주 중에는 업데이트 없음 (12-16 13:00 수호) */var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
 <script src="tuner.js?v=19"></script>

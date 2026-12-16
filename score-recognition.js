@@ -80,7 +80,7 @@
   }
 
   // 사진의 축소본에서 종이 밝기를 추정한다. 어두운 구역이 충분할 때만 원본을 띠 단위로 보정한다.
-  function balancePhoto(canvas) {
+  function balancePhoto(canvas, angle, sourceW, sourceH) {
     const w=canvas.width, h=canvas.height;
     if (Math.min(w,h)<220) return;
     const cols=Math.min(32,Math.floor(w/32)), rows=Math.min(48,Math.floor(h/32));
@@ -91,19 +91,36 @@
     const data=p.getImageData(0,0,preview.width,preview.height).data;
     preview.width=preview.height=1;
     const paper=new Uint8Array(cols*rows), hist=new Uint16Array(256);
+    const cs=Math.cos(angle), sn=Math.sin(angle);
     let shaded=0;
     for (let j=0;j<rows;j++) for (let i=0;i<cols;i++) {
-      hist.fill(0);
+      hist.fill(0); let samples=0;
       for (let y=j*12;y<(j+1)*12;y++) for (let x=i*12;x<(i+1)*12;x++) {
+        // 회전으로 생긴 흰 여백을 종이로 세면 사진의 어두운 가장자리가 세로획으로 남는다.
+        if (angle) {
+          const dx=((x+.5)/(cols*12)-.5)*w, dy=((y+.5)/(rows*12)-.5)*h;
+          if (Math.abs(dx*cs-dy*sn)>=sourceW/2-w/(cols*12) ||
+              Math.abs(dx*sn+dy*cs)>=sourceH/2-h/(rows*12)) continue;
+        }
+        samples++;
         hist[data[4*(y*cols*12+x)+1]]++;
       }
       // 밝은 쪽 20%를 기준으로 삼아 가는 오선과 글자를 제외한다.
-      let level=255, need=29;
+      if (!samples) continue;
+      let level=255, need=Math.ceil(samples*.2);
       while (level>0 && (need-=hist[level])>0) level--;
       paper[j*cols+i]=Math.max(85,level);
       if (level>=85 && level<225) shaded++;
     }
     if (shaded<cols*rows*.05) return;
+    // 좌우 끝의 빈 격자는 인접한 실제 종이의 밝기로 채운다.
+    if (angle) for (let j=0;j<rows;j++) {
+      const line=paper.subarray(j*cols,(j+1)*cols);
+      const first=line.findIndex(v=>v>0);
+      if (first<0) { line.fill(255); continue; }
+      line.fill(line[first],0,first);
+      for (let i=first+1;i<cols;i++) if (!line[i]) line[i]=line[i-1];
+    }
     const ctx=canvas.getContext('2d'), gain=new Float32Array(cols), ix=new Uint8Array(w), frac=new Float32Array(w);
     for (let x=0;x<w;x++) {
       const u=Math.min(cols-1,Math.max(0,(x+.5)*cols/w-.5));
@@ -126,6 +143,7 @@
     }
   }
 
+  const photos = new WeakSet();
   async function photoCanvas(file) {
     let image, url;
     try {
@@ -154,7 +172,8 @@
         ctx.save(); ctx.translate(c.width/2,c.height/2); ctx.rotate(-a); ctx.scale(k,k);
         ctx.drawImage(image,-image.width/2,-image.height/2); ctx.restore();
       }
-      balancePhoto(c);
+      balancePhoto(c,a,image.width*k,image.height*k);
+      photos.add(c);
       return c;
     } finally {
       if (image && image.close) image.close();
@@ -246,6 +265,46 @@
           Math.max(row(.94).n,row(1).n) >= width*.65) return 2;
     }
     return 0;
+  }
+
+  // 기타별 조성 추정이 다를 때 높은음자리표 뒤의 샵 배열을 독립적으로 확인한다.
+  function printedSharps(canvas,q) {
+    const g=q.g, right=Math.ceil(q.headEnd);
+    if (!(g>=10 && right>3*g && right<=canvas.width)) return 0;
+    const left=Math.max(0,Math.floor(right-12*g)), top=Math.floor(q.top-2.5*g);
+    const w=right-left,h=Math.ceil(8*g);
+    if (top<0 || top+h>canvas.height) return 0;
+    const px=canvas.getContext('2d').getImageData(left,top,w,h).data;
+    const dark=(x,y)=>px[4*(y*w+x)+1]<165;
+    const strokes=[];
+    for (let x=0;x<w;x++) {
+      let run=0;
+      for (let y=0;y<=h;y++) {
+        if (y<h && dark(x,y)) { run++; continue; }
+        if (run>2.1*g && run<3.15*g) {
+          const mid=(top+y-run/2-q.top)/g;
+          const last=strokes[strokes.length-1];
+          if (last && x===last.end+1 && Math.abs(mid-last.mid)<.32) last.end=x;
+          else strokes.push({x,end:x,mid});
+        }
+        run=0;
+      }
+    }
+    const steps=[0,1.5,-.5,1,2.5,.5,2];
+    let best=0;
+    for (let i=0;i<strokes.length;i++) {
+      let count=0, prev=-1;
+      for (let j=i;j+1<strokes.length && count<7;j+=2) {
+        const a=strokes[j], b=strokes[j+1], dx=(b.x-a.x)/g, mid=(a.mid+b.mid)/2;
+        if (dx<.32 || dx>.72 || Math.abs(a.mid-b.mid)>.42 ||
+            Math.abs(mid-steps[count])>.28 || (prev>=0 && (a.x-prev<.8*g || a.x-prev>1.6*g))) break;
+        const x=Math.round((a.end+b.x)/2), y=Math.round(q.top-top+steps[count]*g);
+        if (![-.5,.5].every(d=>[-.1,0,.1].some(k=>dark(x,y+Math.round((d+k)*g))))) break;
+        prev=a.x; count++;
+      }
+      if (count>=2 && w-prev<3*g) best=Math.max(best,count);
+    }
+    return best;
   }
 
   // 여러 단 악보의 빠르기는 첫 TAB보다 위에 있는 멜로디 오선을 기준으로 읽는다.
@@ -452,9 +511,45 @@
     };
   }
 
+  // 사진에서 기둥과 꼬리가 1·2로 읽힐 수 있다. 숫자 자리에서 줄이 끊기지 않고
+  // 세로획이 두 줄을 지나 실제 프렛 바로 위까지 이어질 때만 중복 후보를 뺀다.
+  function filterPhotoStems(model,ctx) {
+    for (const s of model.staves || []) {
+      const g=s.gap;
+      if (!(g>=10 && s.lines.length===6)) continue;
+      const ds=model.digits.filter(d=>!d.reject && !d.ignored && !d.merged && d.box &&
+        d.y>=s.top-.25*g && d.y<=s.bot+.25*g);
+      const ones=ds.filter(d=>d.narrow1 && d.label==='1' && !d.verified && !d.twoDigit);
+      if (!ones.length) continue;
+      const y0=Math.max(0,Math.floor(s.top-g)), w=ctx.canvas.width;
+      const px=ctx.getImageData(0,y0,w,Math.ceil(s.bot+g-y0)).data;
+      const ink=(x,y)=>px[4*((Math.round(y)-y0)*w+Math.round(x))+1]<155;
+      const line=d=>{
+        for (let dx=-Math.ceil(.6*g);dx<=.6*g;dx++)
+          if (![0,-1,1].some(dy=>ink(d.x+dx,d.y+dy))) return false;
+        return true;
+      };
+      for (const d of ones) {
+        const fret=ds.find(f=>Math.abs(f.x-d.x)<.26*g && Math.abs(f.y-d.y-2*g)<.25*g &&
+          !f.narrow1 && f.score>.7 && !line(f));
+        if (!fret || !line(d)) continue;
+        const stem=[-1,0,1].some(dx=>{
+          for (let y=-Math.floor(1.25*g);y<.98*g;y++) if (!ink(d.x+dx,d.y+y)) return false;
+          return true;
+        });
+        if (!stem) continue;
+        d.ignored=true;
+        const flag=ds.find(f=>f.label==='2' && f.score<.77 && !f.verified && !f.twoDigit &&
+          Math.abs(f.y-d.y+g)<.2*g && f.x>d.x && f.x-d.x<.4*g && line(f));
+        if (flag) flag.ignored=true;
+      }
+    }
+  }
+
   // TAB의 두 자리 프렛. 이 페이지에서 확인한 글꼴만 비교하고 검증된 숫자는 유지한다.
   function fretPairs(model, canvas) {
     const ctx = canvas.getContext('2d');
+    if (photos.has(canvas)) filterPhotoStems(model,ctx);
     const rows = [], samples = [], pending = [];
     for (const s of model.staves || []) {
       const g = s.gap;
@@ -613,7 +708,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

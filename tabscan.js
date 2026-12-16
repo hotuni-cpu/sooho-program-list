@@ -1323,7 +1323,20 @@
       /* 박자표: 이 그림체는 타브의 박자 기호(C)를 숫자로 못 읽는다(그 PDF: 1/8 로 읽음) → 오선에서 박자가 다 읽힌 마디들의 길이(16분음표 수)가 가장 흔한 값으로 정한다. 그것도 없으면 타브가 읽은 값(분자가 2 이상일 때만), 아니면 4/4 */
       let ts = null; { const cnt = {}; L.systems.forEach(sy => { if (sy.nb) (sy.nb.bars || []).forEach(b => { if (b.full && b.units > 0) cnt[b.units] = (cnt[b.units] || 0) + 1; }); }); const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], u = +top || 0;
         if (u && cnt[top] >= 3) ts = u === 16 ? [4, 4] : u === 12 ? [3, 4] : u === 8 ? [2, 4] : u === 24 ? [6, 4] : u === 20 ? [5, 4] : null;
-        if (!ts) { let h = null; L.systems.some(sy => sy.tabs.some(t => { const tm = t.header && t.header.time; if (tm && +tm.n >= 2 && [2, 4, 8].indexOf(+tm.d) >= 0) { h = [+tm.n, +tm.d]; return true; } return false; })); ts = h || [4, 4]; } }
+        // 뒤쪽 줄의 숫자 하나로 첫 박자표를 바꾸지 않는다. 뒤쪽 후보는 여러 단의 합의가 필요하다.
+        const meters = new Map();
+        for (const sy of L.systems) for (const t of sy.tabs) {
+          const tm=t.header?.time, n=+tm?.n, d=+tm?.d;
+          if (!(n>=2 && [2,4,8].includes(d))) continue;
+          const key=n+'/'+d, vote=meters.get(key) || {sig:[n,d],first:false,count:0};
+          if (sy===first) vote.first=true;
+          vote.count++; meters.set(key,vote);
+        }
+        const m=[...meters.values()].filter(v=>v.first || v.count>=2)
+          .sort((a,b)=>Number(b.first)-Number(a.first) || b.count-a.count)[0];
+        if (m && (!ts || (m.first && m.sig[0]===2 && m.sig[1]===2 && u===16 && m.count>=2))) ts=m.sig;
+        if (!ts) ts=[4,4];
+      }
       // 단독 오선에서 기둥이 오선 높이와 일치하면 마디선으로 오인할 수 있다.
       // 번호로 확인된 줄은 유지하고, 검은 머리와 4분음표 한 개 분량의 빈 박을 함께 확인한다.
       L.systems.forEach((sy,k)=>{
@@ -1362,7 +1375,23 @@
          확실하지 않은 마디(doubt)는 읽은 대로 그리고 초록 테두리로 알린다(19:28 수호: 「초록 테두리로 해」): 길이의 합이 한 마디와 다름 · 못 쓰는 길이(32분 등) · 임시표(♯인지 ♮인지 모름 → 조표에 걸린 음이면 제자리, 아니면 반음 올림으로 봄) · x 표 음(높이 없음) · 가사는 있는데 음을 하나도 못 읽음.
          가사는 글자마다 가장 가까운 음에, 코드는 그 자리(또는 바로 뒤)의 박에 붙인다. 붙임줄은 반복 전개 뒤 확인한다. */
       const t0 = parts[0].tab, unit = 16 * t0.timeSig[0] / t0.timeSig[1], whole = ALLOWED.includes(unit) ? unit : 16, mel = [], melRaw = [], doubt = new Set(); let words = 0, chordsN = 0, melNotes = 0, melFix = 0;
-      const NATP = [0, 2, 4, 5, 7, 9, 11], kAcc = (t0.key && +t0.key.accidentals) || 0, keyAlt = [0, 0, 0, 0, 0, 0, 0];
+      let melodyKey=t0.key;
+      const keys=parts.map(p=>p.tab.key).filter(Boolean);
+      if (opt.printedSharps && keys.some(k=>k.accidentals!==melodyKey?.accidentals)) {
+        const votes=[];
+        for (const sy of L.systems) {
+          if (!sy.nb || !sy.nb.headEnd) continue;
+          try {
+            const n=opt.printedSharps(canvases[sy.mi],sy.nb);
+            if (n) votes.push(n);
+          } catch (_) { break; }
+          if (votes.length>=4) break;
+        }
+        if (votes.length>=2 && votes.every(n=>n===votes[0])) {
+          melodyKey=keys.find(k=>k.accidentals===votes[0]) || melodyKey;
+        }
+      }
+      const NATP = [0, 2, 4, 5, 7, 9, 11], kAcc = (melodyKey && +melodyKey.accidentals) || 0, keyAlt = [0, 0, 0, 0, 0, 0, 0];
       [3, 0, 4, 1, 5, 2, 6].slice(0, Math.max(0, kAcc)).forEach(L2 => { keyAlt[L2] = 1; }); [6, 2, 5, 1, 4, 0, 3].slice(0, Math.max(0, -kAcc)).forEach(L2 => { keyAlt[L2] = -1; });
       const tun = (t0.tuning || STD[6]).slice(), place = p => { let sI = 0; for (let k = 0; k < tun.length; k++) if (tun[k] <= p && p - tun[k] <= 24) sI = k; return { string: sI, fret: Math.max(0, p - tun[sI]), pitch: p }; };
       let lastP = 71;
@@ -1474,7 +1503,7 @@
       info.chordCheck = chk;
       try { linkParts(L.systems,canvases,melRaw,parts,opt.arcReader); } catch (err) { console.warn('곡선 보정 생략',err); }
       melRaw.forEach((mr, bi) => { if (mr.bad) doubt.add(bi); mel[bi] = { beats: settle(mr.evs, unit), at: mr.at }; });
-      const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: t0.key, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt) });
+      const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: melodyKey, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt) });
       parts.unshift({ kind: 'melody', index: 0, tab: melTab });
       info.measures = mel.length; info.lines = L.systems.map(sy => ({ page: sy.mi + 1, no: sy.no, bars: sy.count, tabs: sy.tabs.length, melody: !!sy.nb }));
       /* 되돌이표·1번 2번 끝 (12-15 07:19 수호: 「되돌이표가 있는 악보는 기타파일로 풀때 되돌이표 없는 악보로 변환한다」): 오선 마디선 옆의 점으로 되돌이 시작·끝을 찾고, 마디선 바로 오른쪽 위의 작은 숫자 1·2 를 읽는다 → 연주 순서대로 마디를 늘어놓는다 */
@@ -1578,5 +1607,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.96', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.97', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

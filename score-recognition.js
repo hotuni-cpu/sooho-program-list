@@ -688,7 +688,8 @@
       };
       // 작은 숫자 위의 짧은 꼬리를 가로지르는 빗금까지 확인한다.
       const slash=u=>s.top-(.05+.38*u)*g;
-      return height(b)<.9*height(next) && [-.06,0,.06].some(shift=>
+      const small=height(b), large=height(next);
+      return (small<.9*large || (small<large && small<.69*g)) && [-.06,0,.06].some(shift=>
         [.68,.85,1,1.14].every(u=>[-1,0,1].some(d=>dk(x+u*g,slash(u)+shift*g+d)))) &&
         !dk(x+g,slash(1)-.24*g);
     };
@@ -699,7 +700,7 @@
     const flag=b=>{
       const ink=(u,v)=>dk(b.src.x+u*g,line(b)+v*g);
       const stroke=(u,v)=>[-.12,-.06,0,.06,.12].some(d=>ink(u+d,v));
-      return stroke(1.05,1.3) && stroke(.98,1.7) && stroke(.73,2.25) &&
+      return (stroke(1.05,1.3) || stroke(1.01,1.48)) && stroke(.98,1.7) && stroke(.73,2.25) &&
         stroke(.49,2.52) && stroke(.25,2.8) && !ink(.48,1.5) && !ink(1.06,2.65);
     };
     const timed=[];
@@ -887,7 +888,7 @@
   function detachedPairs(bar,s,dk,model,tuning,notes,previous) {
     const g=s.gap,[left,right]=bar._x;
     if (!model?.digits || !notes.length || notes.some(b=>!b.src || b.notes.some(n=>
-        n.dead || n.fret>=10 || n.hopoDest || n.hopoOrigin || (n.slide && !(b.notes.length===3 && n.string===1 && n.slide===8))))) return;
+        n.dead || n.hopoDest || n.hopoOrigin || (n.slide && !(b.notes.length===3 && n.string===1 && n.slide===8))))) return;
     const row=str=>model.digits.filter(d=>Math.abs(d.y-s.lines[5-str].y)<.18*g && /^\d$/.test(d.label));
     const beat=(x,units,ns=[])=>({units,notes:ns,rest:!ns.length,src:{...notes[0].src,x}});
     const ink=(x,v)=>dk(x,s.top+g*v);
@@ -895,6 +896,27 @@
       for (let y=a;y<=b;y+=.16) if (!ink(x+dx,y)) return false;
       return true;
     });
+    const near=(a,b)=>Math.abs(a-b)<.32*g;
+    const upper=row(5);
+    // 축소 사진에서 한 글자가 두 자리 프렛으로 읽힌 경우. 넓은 상자, 옆 글자나
+    // 두 번째 획이 있는 자리, 교정된 숫자는 건드리지 않고 판독 후보만 다시 만든다.
+    for (const b of notes) for (const n of b.notes) if (n.fret>=10) {
+      const split=model.digits.find(d=>+d.label===n.fret && near(d.x,b.src.x) &&
+        Math.abs(d.y-s.lines[5-n.string]?.y)<.18*g);
+      if (n.string<4 || !split?.box || split.verified || split.vec || split.paren ||
+          !(split.leadOne || split.twoDigit) || split.box[2]-split.box[0]+1>.85*g ||
+          split.box[3]-split.box[1]+1<.74*g) return;
+      const x=split.x, y=split.y;
+      if (!vertical(x,2.25,4.3)) return;
+      for (let i=Math.ceil(.46*g);i<=.87*g;i++) for (let j=Math.ceil(.17*g);j<=.38*g;j++)
+        if (dk(x-i,y-j) || dk(x+i,y-j) || dk(x-i,y+j) || dk(x+i,y+j)) return;
+      const hi=tabDigit(dk,s,x,5), lo=tabDigit(dk,s,x,4);
+      if (!hi || !lo || hi.score<.76 || lo.score<.76 || hi.margin<.04 || lo.margin<.035) return;
+      const at=upper.findIndex(d=>near(d.x,x));
+      const candidate={x,y:s.top,label:hi.label};
+      if (at<0) upper.push(candidate);
+      else upper[at]=candidate;
+    }
     const pair=(d,str,short)=>{
       const x=d.x;
       if (short && (!printedDot(dk,x,s.top+(str===5?-1.25:-.4)*g,g) || !vertical(x,7.2-str,9.3-str))) return;
@@ -913,7 +935,6 @@
       return [hi,lo].map((h,i)=>({string:str-i,fret:+h.label,pitch:tuning[str-i]+(+h.label),
         ...(short?{staccato:true}:{})}));
     };
-    const near=(a,b)=>Math.abs(a-b)<.32*g;
     const aligned=xs=>notes.every(n=>xs.some(x=>near(x,n.src.x)));
     const eighthRest=x=>[-.08,0,.08].some(dx=>[-1,0,1].some(dy=>{
       const has=(u,v)=>ink(x+(u+dx)*g,v+dy/g);
@@ -921,7 +942,6 @@
         !has(-.22,1.1) && !has(-.3,2.4) && [1.65,2.25,2.58,2.78].every(v=>
           [-2,-1,0,1,2].some(i=>has(.46-(v-1.65)*.32+i/g,v)));
     }));
-    const upper=row(5);
     if (upper.length===2) for (const d of row(4)) {
       if (upper.some(a=>near(a.x,d.x)) || d.score<.7 || !vertical(d.x,2.25,4.3)) continue;
       const hit=tabDigit(dk,s,d.x,5);
@@ -991,9 +1011,11 @@
         }
         // 네 개의 8분음표가 하나의 빔으로 이어진 경우만 뒷부분의 박자를 복구한다.
         const run=notes.filter(n=>n.src.x>x+.5*q).map(b=>{
-          if (b.notes.length!==2 || !vertical(b.src.x,-1.55,1.37)) return b;
-          const clean=b.notes.filter(n=>!(n.string===5 && n.fret===1 && ds.every(d=>!near(d.x,b.src.x))));
-          return clean.length===1 ? {...b,notes:clean} : b;
+          if (b.notes.length!==2) return b;
+          const [high,low]=b.notes[0].string>b.notes[1].string ? b.notes : [b.notes[1],b.notes[0]];
+          if (high.fret!==1 || !vertical(b.src.x,-1.55,4.05-low.string) ||
+              !row(high.string).some(d=>near(d.x,b.src.x) && d.narrow1)) return b;
+          return {...b,notes:[low]};
         });
         if (run.length!==4 || !aligned([a,x,...run.map(n=>n.src.x)]) ||
             run.some((n,i)=>n.notes.length!==1 || !near(n.src.x,x+q*(1+i/2)))) continue;
@@ -1013,11 +1035,22 @@
 
   // 아래줄의 한 음과 4분쉼표 앞에 같은 줄의 8분음표 네 개가 한 빔으로 묶인 경우.
   function beamedEnding(bar,s,dk,model,tuning,notes) {
-    const g=s.gap,[left,right]=bar._x,tail=notes.at(-1);
+    const g=s.gap,[left,right]=bar._x;
+    // 쉼표의 윗획과 갈고리가 두 줄의 프렛으로 보일 때가 있다. 낮은 점수의
+    // 조각만 보류하고 아래에서 실제 쉼표와 스타카토, 빔을 모두 확인한다.
+    let fragment;
+    if (notes.length===6 && notes.at(-1).src && notes.at(-1).notes.every(n=>
+        (n.string===3 || n.string===4) && model?.digits?.some(d=>
+          Math.abs(d.x-notes.at(-1).src.x)<.18*g && Math.abs(d.y-s.lines[5-n.string].y)<.2*g &&
+          !d.agree && !d.verified && d.score<.73))) {
+      fragment=notes.at(-1);
+      notes=notes.slice(0,-1);
+    }
+    const tail=notes.at(-1);
     if (!model?.digits || !tail?.src || tail._u!==4 || tail.notes.length!==1 ||
         tail.notes[0].string!==1 || notes.length<4 || notes.length>5 ||
         notes.some(b=>!b.src || b.notes.some(n=>n.dead || n.tieDest || n.tieOrigin || n.slide))) return;
-    if (notes.length===5 && notes.every(n=>n.notes.length===1)) return;
+    if (!fragment && notes.length===5 && notes.every(n=>n.notes.length===1)) return;
     const x=tail.src.x;
     if (!printedDot(dk,x,s.bot+.6*g,g)) return;
     const row=model.digits.filter(d=>d.x>left && d.x<x-.6*g && !d.ignored && !d.reject &&
@@ -1027,7 +1060,7 @@
     if (step<1.7*g || step>5*g || row[0].x-left>3.5*g || Math.abs(right-x-4*step)>.85*g ||
         row.some((d,i)=>Math.abs(d.x-x+(4-i)*step)>.23*g)) return;
     const rest=tabQuarterRest(dk,s,x+2*step);
-    if (rest==null) return;
+    if (rest==null || (fragment && Math.abs(fragment.src.x-rest)>.28*g)) return;
     // 숫자 자리를 실제로 가로지르는 기둥만 오인으로 제거한다.
     const stem=d=>[-2,-1,0,1,2].some(dx=>{
       for (let i=.75;i<=3.02;i+=.1) if (!dk(d.x+dx,s.top+i*g)) return false;
@@ -1408,10 +1441,25 @@
       const usable=d=>!d.ignored && !d.verified && !d.vec && !d.paren && !d.twoDigit && !d.pairLead;
       // 한 단의 두 자리 프렛은 합친 뒤의 중심을 쓴다.
       for (const d of ds) {
-        if (!usable(d) || !(d.narrow1 || (d.label==='5' && d.score<.74)) || !line(d)) continue;
+        if (!usable(d)) continue;
+        // 기둥 위의 작은 조각은 가로줄이 통과하고, 위 프렛부터 조각 너머까지
+        // 세로획이 이어져야 한다. 실제 프렛은 그대로 둔다.
+        const width=(d.box[2]-d.box[0]+1)/g;
+        const faintFive=d.label==='5' && d.score<.74;
+        const narrowFour=d.label==='4' && !d.agree && d.score<.75 && width<.48;
+        const weakStroke=!d.agree && (faintFive || (d.label==='7' && width<.42 && d.score<.8) ||
+          (d.label==='4' && width<.65 && d.score<.72));
+        if (!(weakStroke || d.narrow1 || faintFive || narrowFour) || !line(d)) continue;
+        if (weakStroke) {
+          const anchor=ds.find(a=>!a.ignored && !a.narrow1 && a.score>.78 &&
+            Math.abs(a.x-d.x)<.24*g && d.y-a.y>.78*g && d.y-a.y<3.2*g &&
+            (!line(a) || (a.agree && a.score>.8)) && stem(a.x,a.y,.9,3.18));
+          if (anchor) { d.ignored=true; continue; }
+        }
+        if (!(d.narrow1 || faintFive || narrowFour)) continue;
         const upper=ds.find(a=>!a.ignored && !a.narrow1 && a.score>.73 &&
           Math.abs(a.x-d.x)<(d.narrow1 ? .24 : .4)*g && Math.abs(d.y-a.y-3*g)<.22*g && (!line(a) || a.pixelStem || a.twoDigit));
-        if (upper && stem(upper.x,upper.y,1,3.18)) d.ignored=true;
+        if (upper && (!narrowFour || upper.twoDigit) && stem(upper.x,upper.y,1,3.18)) d.ignored=true;
       }
       // 꾸밈음 옆에서 기둥만 남았거나 다른 숫자로 읽힌 자리를 같은 줄의 확실한 표본과 대조한다.
       const flags=s.rhythm?.flags || [];

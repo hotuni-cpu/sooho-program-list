@@ -1182,8 +1182,11 @@
       bar._fit = 1;
       if (ins) { ins.sort((a2, b2) => b2.after - a2.after).forEach(o => { bts.splice(o.after + 1, 0, { units: o.u, notes: [], rest: true, src: { mi: (bts[o.after].src || {}).mi, x: o.x, g: G } }); fit.splice(o.after + 1, 0, o.u); st.restAdd = (st.restAdd || 0) + 1; }); }
       let chg = !!ins; bts.forEach((bt, i) => { if (asRest.indexOf(i) >= 0) { bt.notes = []; bt.rest = true; st.rest3++; chg = true; } if (bt.units !== fit[i]) { bt.units = fit[i]; chg = true; } }); st.fit++; if (chg) st.changed++; });
-    if (repeatChord) for (const bar of bars) {
-      if (bar._x) { const beats=repeatChord(bar,s,dk,canvas,tuning); if (beats) repeats.set(bar,beats); }
+    if (repeatChord) for (let i=0;i<bars.length;i++) {
+      const bar=bars[i];
+      if (!bar._x) continue;
+      const beats=repeatChord(bar,s,dk,canvas,tuning,repeats.get(bars[i-1]));
+      if (beats) repeats.set(bar,beats);
     }
   }
   function rhythmFix(models, canvases, tab) { try { const unit = 16 * tab.timeSig[0] / tab.timeSig[1], rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }, grp = new Map();
@@ -1636,5 +1639,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.100', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.101', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

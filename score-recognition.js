@@ -512,28 +512,81 @@
   }
 
   // 4/4 TAB의 쉼표–화음–쉼표–반복 빗금. 이미 읽은 리듬 검사 영역을 재사용한다.
-  function repeatChord(bar,s,dk,canvas,tuning) {
+  function repeatChord(bar,s,dk,canvas,tuning,previous) {
     const g=s.gap, left=bar._x[0], right=bar._x[1];
     if (s.lines.length!==6 || g<12 || !tuning || tuning.length!==6 || right-left<10*g) return;
     const notes=bar.beats.filter(b=>b.notes.length);
-    if (!notes.length || notes.length>4 || bar.beats.some(b=>b.lyric || b.chord || b.grace)) return;
+    if ((!notes.length && !previous) || notes.length>4 || bar.beats.some(b=>b.lyric || b.chord || b.grace)) return;
     const chord=notes.find(b=>b.src && b.notes.some(n=>n.string===5) &&
       b.notes.every(n=>n.string>=4 && !n.dead && !n.tieDest && !n.tieOrigin));
-    if (!chord || chord.notes.length>2) return;
-    const x=chord.src.x;
+    if (chord && chord.notes.length>2) return;
     const ink=(cx,u,v)=>dk(cx+u*g,s.top+v*g);
     const near=(cx,u,v)=>[-.09,0,.09].some(d=>ink(cx,u+d,v));
     const rest=cx=>near(cx,.16,1.36) && near(cx,-.16,1.78) && near(cx,.1,2.27) &&
       near(cx,-.24,2.7) && near(cx,.29,2.7) && !ink(cx,-.43,1.38) && !ink(cx,.4,1.75) && !ink(cx,0,3.65);
-    // 빗금 왼쪽 끝에서 보표 아래로 뻗는 기둥과 우상향하는 짧은 획을 모두 확인한다.
-    for (let stem=Math.round(right-8*g);stem<right-1.5*g;stem++) {
+    const slashAt=stem=>{
       if (!ink(stem,0,5.7) || !ink(stem,0,6.15) || !ink(stem,0,4.5) ||
-          !ink(stem,0,3.5) || ink(stem,0,1.6)) continue;
+          !ink(stem,0,3.5) || ink(stem,0,1.6)) return false;
       if (![.04,.22,.42,.62,.8,1].every(u=>near(stem,u,2.58-u)) ||
-          ink(stem,.78,2.54) || ink(stem,.07,1.63) || ink(stem,-.4,2.44)) continue;
+          ink(stem,.78,2.54) || ink(stem,.07,1.63) || ink(stem,-.4,2.44)) return false;
+      return true;
+    };
+    const findRest=c=>[0,-.1,.1,-.2,.2].map(d=>c+d*g).find(rest);
+    const makeBeats=(chord,ns,a,x,b,slash,repeat,extra)=>{
+      // 기둥 위의 독립된 점은 음을 짧게 친다는 표시다. 두 박을 각각 확인한다.
+      const dot=(cx,level)=>{
+        for (let dx=-.16;dx<=.17;dx+=.08) for (let dy=-.16;dy<=.17;dy+=.08) {
+          const u=cx+dx*g, v=level+dy;
+          if ([0,.07,-.07].every(d=>ink(u,d,v) && ink(u,0,v+d)) &&
+              [.36,-.36].every(d=>!ink(u,d,v) && !ink(u,0,v+d))) return true;
+        }
+        return false;
+      };
+      const beat=(x,play,short,units=4)=>({units,rest:!play,
+        notes:play?ns.map(n=>({string:n.string,fret:n.fret,pitch:n.pitch,...(short?{staccato:true}:{})})):[],
+        src:{...chord.src,x}});
+      const out=[beat(a,false),beat(x,true,dot(x,repeat ? .5 : -1.3))];
+      if (extra) out.push(beat(b,false,false,2),beat(extra,true,dot(extra,.5),2));
+      else out.push(beat(b,false));
+      out.push(beat(slash,true,dot(slash,.5)));
+      return out;
+    };
+    // 같은 줄의 직전 마디에서 검증한 화음만 이어받는다. 빈 마디나 다른 파트는 건너뛰지 않는다.
+    if (!chord) {
+      if (!previous || notes.some(bt=>!bt.src || bt.notes.length!==1 || bt.notes.some(n=>n.dead || n.tieDest || n.tieOrigin))) return;
+      const hits=[];
+      for (let stem=Math.ceil(left+g);stem<right-g;stem++) {
+        if (!slashAt(stem)) continue;
+        hits.push(stem+.59*g);
+        stem+=Math.floor(.8*g);
+      }
+      if (hits.length!==2 && hits.length!==3) return;
+      const x=hits[0], slash=hits[hits.length-1], gap=(slash-x)/2;
+      if (gap<2.5*g || gap>9*g || x-gap<left || right-slash>1.6*gap) return;
+      const a=findRest(x-gap);
+      if (a==null) return;
+      // 쉼표나 빗금 자리를 벗어난 숫자가 있으면 다른 화음이므로 보류한다.
+      if (notes.some(bt=>![a,x,x+gap,...hits].some(v=>Math.abs(bt.src.x-v)<.75*g))) return;
+      const last=previous[previous.length-1];
+      if (!last?.notes || last.notes.length!==2) return;
+      if (hits.length===2) {
+        const b=findRest(x+gap);
+        if (b!=null) return makeBeats(last,last.notes,a,x,b,slash,true);
+        return;
+      }
+      // 셋째 박이 8분쉼표와 꼬리 달린 빗금으로 나뉘는 경우.
+      const extra=hits[1], b=x+gap;
+      if (Math.abs(extra-(x+1.5*gap))>.28*g) return;
+      const hook=[0,-.08,.08].some(d=>[-.05,0].some(u=>near(extra,.52+u,4.3+d) && near(extra,.16+u,5.3+d) && near(extra,-.24+u,5.8+d)));
+      const eighth=near(b,-.24,1.5) && near(b,.31,1.6) && near(b,.1,2.6);
+      if (hook && eighth) return makeBeats(last,last.notes,a,x,b,slash,true,extra);
+      return;
+    }
+    const x=chord.src.x;
+    for (let stem=Math.round(right-8*g);stem<right-1.5*g;stem++) {
+      if (!slashAt(stem)) continue;
       const slash=stem+.59*g, gap=(slash-x)/2;
       if (gap<2.5*g || gap>9*g || x-gap<left || right-slash>1.6*gap) continue;
-      const findRest=c=>[0,-.1,.1,-.2,.2].map(d=>c+d*g).find(rest);
       const a=findRest(x-gap), b=findRest(x+gap);
       if (a==null || b==null) continue;
       if (notes.some(bt=>bt!==chord && (bt.notes.length!==1 || !bt.src ||
@@ -552,19 +605,25 @@
         if (hit.score<.77 || (hit.margin<.02 && Number(hit.label)!==ns[0].fret)) return;
         ns.push({string:4,fret:+hit.label,pitch:tuning[4]+Number(hit.label)});
       }
-      // 기둥 위의 독립된 점은 음을 짧게 친다는 표시다. 두 박을 각각 확인한다.
-      const dot=(cx,level)=>{
-        for (let dx=-.16;dx<=.17;dx+=.08) for (let dy=-.16;dy<=.17;dy+=.08) {
-          const u=cx+dx*g, v=level+dy;
-          if ([0,.09,-.09].every(d=>ink(u,d,v) && ink(u,0,v+d)) &&
-              [.36,-.36].every(d=>!ink(u,d,v) && !ink(u,0,v+d))) return true;
+
+      // 위아래 숫자가 5와 6·8로 갈리면 두 글자의 열린 획과 전체 모양을 함께 확인한다.
+      if (ns.some(n=>n.fret===5) && ns.some(n=>n.fret===6 || n.fret===8)) {
+        const open=v=>!ink(x,-.2,v+.21) && [-.24,-.18,-.12].some(d=>!ink(x,.2,v+d)) &&
+          ink(x,.2,v+.21) && ink(x,-.2,v-.17);
+        if (open(0) && open(1)) {
+          let diff=99;
+          for (const shift of [-1,0,1]) {
+            let mismatch=0;
+            for (let i=-4;i<=4;i++) for (let j=-5;j<=5;j++)
+              if (ink(x,i*.075,j*.07)!==ink(x,i*.075,1+j*.07+shift/g)) mismatch++;
+            diff=Math.min(diff,mismatch);
+          }
+          if (diff<=17) for (const n of ns) {
+            n.fret=5; n.pitch=tuning[n.string]+5;
+          }
         }
-        return false;
-      };
-      const beat=(x,play,short)=>({units:4,rest:!play,
-        notes:play?ns.map(n=>({string:n.string,fret:n.fret,pitch:n.pitch,...(short?{staccato:true}:{})})):[],
-        src:{...chord.src,x}});
-      return [beat(a,false),beat(x,true,dot(x,-1.3)),beat(b,false),beat(slash,true,dot(slash,.5))];
+      }
+      return makeBeats(chord,ns,a,x,b,slash,false);
     }
   }
 

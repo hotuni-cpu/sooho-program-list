@@ -186,6 +186,39 @@
     }
   }
 
+  // 흰빛이 반사돼 검은 인쇄까지 회색으로 뜬 사진에서만 명암 범위를 복원한다.
+  // 검은 잉크가 이미 있거나 밝은 종이가 충분하지 않으면 원래 화소를 유지한다.
+  function recoverFaintInk(canvas) {
+    const w=canvas.width,h=canvas.height;
+    if (w<220 || h<90) return;
+    const ctx=canvas.getContext('2d'), hist=new Uint32Array(256);
+    let n=0, darkPixels=0;
+    const enoughDark=Math.ceil(Math.ceil(w/3)*Math.ceil(h/3)*.001);
+    for (let top=0;top<h;top+=96) {
+      const strip=ctx.getImageData(0,top,w,Math.min(96,h-top)), d=strip.data;
+      for(let y=0;y<strip.height;y+=3) for(let x=(Math.floor((top+y)/3)%3);x<w;x+=3) {
+        const v=d[4*(y*w+x)+1];
+        hist[v]++; n++; if (v<68) darkPixels++;
+      }
+      // 정상 대비 사진은 전체를 한 번 더 읽지 않고 바로 끝낸다.
+      if (darkPixels>=enoughDark) return;
+    }
+    const quantile=q=>{
+      let need=Math.max(1,Math.ceil(q*n));
+      for(let i=0;i<256;i++) if((need-=hist[i])<=0) return i;
+      return 255;
+    };
+    const dark=quantile(.001), solid=quantile(.005), paper=quantile(.85);
+    if (dark<68 || dark>185 || solid-dark>38 || paper<220 || paper-dark<65 || quantile(.5)<200) return;
+    const black=Math.max(0,dark-4), gain=255/(255-black), lut=new Uint8Array(256);
+    for(let i=0;i<256;i++) lut[i]=Math.round(Math.max(0,(i-black)*gain));
+    for (let top=0;top<h;top+=96) {
+      const strip=ctx.getImageData(0,top,w,Math.min(96,h-top)), d=strip.data;
+      for(let i=0;i<d.length;i+=4) { d[i]=lut[d[i]]; d[i+1]=lut[d[i+1]]; d[i+2]=lut[d[i+2]]; }
+      ctx.putImageData(strip,0,top);
+    }
+  }
+
   const photos = new WeakSet();
   async function photoCanvas(file) {
     let image, url;
@@ -215,6 +248,7 @@
         ctx.save(); ctx.translate(c.width/2,c.height/2); ctx.rotate(-a); ctx.scale(k,k);
         ctx.drawImage(image,-image.width/2,-image.height/2); ctx.restore();
       }
+      recoverFaintInk(c);
       balancePhoto(c,a,image.width*k,image.height*k);
       photos.add(c);
       return c;

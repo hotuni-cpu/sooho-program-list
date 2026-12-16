@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:43">
+  <meta name="sooho-upgrade" content="2026-12-16 10:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2325,10 +2325,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=3"></script>
+<script src="r2db.js?v=4"></script>
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
-<script src="aihelp.js?v=21"></script>
+<script src="aihelp.js?v=22"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=90"></script>
 <script src="stems.js?v=5"></script>
@@ -6998,6 +6998,7 @@ const GPV_BOOST = (() => {
    * 1) 이 기기 브라우저(localStorage) — 바로 저장
    * 2) Claude 앱 안에서는 내 계정 저장소(나만 볼 수 있음) — 다른 기기에서 같은 파일을 열어도 불러온다 */
   const CLOUD = { db: null, uid: null, ready: null, timer: 0, writing: false, pending: null };
+  window.__gpvCloudReset = () => { CLOUD.ready = null; CLOUD.db = null; CLOUD.uid = null; };   // 깃허브 버전: 수호 암호를 넣으면 R2 로 다시 (2026-12-16)
   function cloudInit() {
     if (CLOUD.ready) return CLOUD.ready;
     CLOUD.ready = (async () => {
@@ -9877,10 +9878,10 @@ const GPV_BOOST = (() => {
     const N = S.score.masterBars.length, ends = new Set(), lay = layoutOf(S.score);
     if (lay) { let c = 0; lay.forEach(k => { c += k; if (c < N) ends.add(c - 1); }); }
     else { const k = Math.max(1, S.barsPerRow || 4); for (let i = k - 1; i < N - 1; i += k) ends.add(i); }
-    if (!document.getElementById('hzDblCss')) { const st = document.createElement('style'); st.id = 'hzDblCss'; st.textContent = '#ovl .hzdbl{position:absolute;width:0;border-left:1.6px solid #111;pointer-events:none}';   /* 원래 마디선 바로 왼쪽에 가는 선 하나 더 = 겹세로줄 */ document.head.appendChild(st); }
+    if (!document.getElementById('hzDblCss')) { const st = document.createElement('style'); st.id = 'hzDblCss'; st.textContent = '#ovl .hzdbl{position:absolute;width:0;border-left:1px solid #111;pointer-events:none}';   /* 원래 마디선 바로 왼쪽에 같은 굵기 선 하나 더 = 겹세로줄 (10:49 「좌우 굵기가 다르다」 → 1px, 원래 마디선과 같게) */ document.head.appendChild(st); }
     const sy = S.systems[0], f = document.createDocumentFragment();
     ends.forEach(bi => { const bb = sy.barBounds.find(b => b.index === bi); if (!bb) return; const x = bb.x + bb.w;
-      (sy.staffs && sy.staffs.length ? sy.staffs : [{ y: 0, h: sy.h }]).forEach(t => { const d = document.createElement('i'); d.className = 'hzdbl'; d.style.left = (x - 7) + 'px';   /* 틈을 넓게 (10:43 수호: 「겹세로줄이 너무 좁다 잘안보여」) */ d.style.top = Math.round(sy.y + t.y) + 'px'; d.style.height = Math.round(t.h) + 'px'; f.appendChild(d); }); });
+      (sy.staffs && sy.staffs.length ? sy.staffs : [{ y: 0, h: sy.h }]).forEach(t => { const d = document.createElement('i'); d.className = 'hzdbl'; d.style.left = (x - 5) + 'px';   /* 틈: 10:43 「너무 좁다」 → 7, 10:49 「너무 넓다 30% 좁게」 → 5 */ d.style.top = Math.round(sy.y + t.y) + 'px'; d.style.height = Math.round(t.h) + 'px'; f.appendChild(d); }); });
     ovl.appendChild(f);
   }
   function hzFollow(x, w) { if (!S.hz || S.playing) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
@@ -24611,7 +24612,9 @@ window.gpvOpts = {
     fetch(HOST() + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key }) })
       .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
       .then(function (d) {
-        if (d && (d.role === 'admin' || d.role === 'member')) { try { localStorage.setItem(LK, key); } catch (e4) { /* 무시 */ } unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
+        if (d && (d.role === 'admin' || d.role === 'member')) { var hadKey = ''; try { hadKey = localStorage.getItem(LK) || ''; localStorage.setItem(LK, key); } catch (e4) { /* 무시 */ }
+          /* 깃허브 버전에서 수호 암호(관리자)를 처음 넣으면 그 자리에서 R2 저장소를 켬 — 다시 열 필요 없이 (12-16 10:49 수호: 「공유악보 비밀번호 입력하기 - 제일 먼저」) */
+          if (d.role === 'admin' && hadKey !== key && !(window.claude && window.claude.use)) { try { window.SoohoR2 && SoohoR2.reset(); window.AIHelp && AIHelp.reset && AIHelp.reset(); window.__gpvCloudReset && window.__gpvCloudReset(); } catch (e6) { /* 무시 */ } } unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
         else { if (autoKeyOn === 'local') { try { localStorage.removeItem(LK); } catch (e5) { /* 무시 */ } autoKeyOn = false; $('shPwMsg').textContent = '암호가 바뀌었어요. 새 암호를 넣어 주세요.'; } else $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
       .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : '공유 서버에 접속하지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.'; });

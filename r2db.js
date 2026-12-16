@@ -85,9 +85,9 @@
     };
   }
   var DB = { collection: function (p) { return colRef(p); }, doc: function (p) { return docRef(p); } };
-  var roleP = null, uidP = null;
+  var roleP = null, roleK = '', uidP = null;
   function role() {
-    if (roleP) return roleP; var k = key(); if (!k) return Promise.resolve('');
+    var k = key(); if (roleP && roleK === k) return roleP; if (!k) return Promise.resolve(''); roleK = k;   // 암호가 바뀌면(처음 넣었을 때 등) 다시 확인
     roleP = fetch(HOST + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k }) }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return j.role || ''; }).catch(function () { roleP = null; return ''; });
     return roleP;
   }
@@ -100,6 +100,7 @@
     // 클로드 밖이고 이 기기에 관리자 암호가 있으면 저장소를 돌려준다(아니면 null)
     db: function () { return (root.claude && root.claude.use) ? Promise.resolve(null) : role().then(function (r) { return r === 'admin' ? DB : null; }); },
     user: function () { return (root.claude && root.claude.use) ? Promise.resolve(null) : role().then(function (r) { return r === 'admin' ? USER : null; }); },
-    raw: DB, put: function (path, data) { return docRef(path).set(data); }
+    raw: DB, put: function (path, data) { return docRef(path).set(data); },
+    reset: function () { roleP = null; roleK = ''; uidP = null; }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 09:42">
+  <meta name="sooho-upgrade" content="2026-12-16 09:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -9850,7 +9850,7 @@ const GPV_BOOST = (() => {
      재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 손으로 밀었으면 2.5초 동안은 따라가지 않음.
      멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
   function hzFlow(x) { if (!S.hz || !S.playing || performance.now() - (S.hzUserT || 0) < 2500) return; const P = el.paper, vw = P.clientWidth; if (!vw) return;
-    const L = Math.max(0, Math.min(P.scrollWidth - vw, Math.round(el.clip.offsetLeft + x - vw * 0.3))); if (Math.abs(P.scrollLeft - L) >= 1) { S.hzSelf = L; P.scrollLeft = L; } }
+    const L = Math.max(0, Math.min(P.scrollWidth - vw, el.clip.offsetLeft + x - vw * 0.3)); if (Math.abs(P.scrollLeft - L) >= 0.5) { S.hzSelf = L; P.scrollLeft = L; } }
   function hzFollow(x, w) { if (!S.hz || S.playing) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) P.scrollLeft = Math.max(0, ax - vw * 0.1); }
   /* 손으로 좌우 넘기기: 터치 = 그냥 밀기(브라우저 스크롤), 마우스 = 휠(위아래 휠도 좌우로) · 가운데·오른쪽 아닌 왼쪽 단추로 좌우로 끌기 */
@@ -9994,7 +9994,7 @@ const GPV_BOOST = (() => {
   /* 합주 중 빨간 커서는 미끄러지지 않고 박마다 그 박 자리로 「딱」 (2026-12-05 19:15 수호: 「빨간색 커서를 미끄러지듯 가지 말고 4번 쪼개서 1박 2박 3박 4박 위치를 정확하게 찍어 줘」)
      박의 시작 시각(마디 시작 + 박 번호 × 박 길이)으로 바꿔서 그린다 — 그 박에 음표가 있으면 음표 자리, 없으면(긴 음표 사이) 시간 비율 자리 */
   /* 2026-12-06 수호: 「빨간 커서가 한 마디를 4번 쪼개서 가기로 했는데 합주에서만 그러지 말고 모두 다」 → 재생 중이면 언제나 박마다. 멈춰 있을 때는 누른 자리 그대로 */
-  function curSnap(tick) { if (!ENS.on && !S.playing) return tick; try { const x = beatOf(tick); return x ? x.bs : tick; } catch (e) { return tick; } }
+  function curSnap(tick) { if (!ENS.on && !S.playing) return tick; if (S.hz && !ENS.on) return tick;   /* 악보한줄로: 박마다 끊지 않고 부드럽게 (12-16 09:44 수호: 「끈기면서 가면 안돼 스크롤 하듯이 부드럽게」) */ try { const x = beatOf(tick); return x ? x.bs : tick; } catch (e) { return tick; } }
   function cursorFast(tick) {
     if (voxCover()) return;
     tick = curSnap(tick);

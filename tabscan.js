@@ -1180,12 +1180,17 @@
         const steps = new Map(q.bars.flatMap(b => b.events.filter(e => e.step != null).map(e => [e.x,e.step])));
         let prev = null;
         for (const bar of raw.slice(offset,offset+sy.count)) for (const e of bar.evs) {
-          const n = e.notes[0], step = steps.get(e.x);
+          const n = e.notes[0];
+          // 복원한 음표는 최초 검출 목록에 없으므로 재검사한 위치를 우선한다.
+          const detected = e.staffStep ?? steps.get(e.x);
+          let step = detected;
+          if (step == null && e.unknownHead && prev && e.x-prev.x < 2.1*g) step = prev.step;
           if (!n || step == null || e.xg) { prev = null; continue; }
           if (prev && prev.step === step && prev.n.pitch === n.pitch && arc(prev.x,e.x,q.bot-step*g/2,false)) {
             prev.n._start = true; n._stop = true;
           }
-          prev = {n,step,x:e.x};
+          // 추정한 음높이를 다음 음으로 전파하지 않는다.
+          prev = detected == null ? null : {n,step,x:e.x};
         }
       }
       if (c && readArc) sy.tabs.forEach((staff,k) => {
@@ -1344,7 +1349,7 @@
           const evs = src.map(e => { let u = e.units; if (!ALLOWED.includes(u)) { bad = true; badR = true; u = fitUnits(Math.max(1, u)); }
             if (e.rest) return { x: e.x, units: u, notes: [], timed: true };
             let p; if (e.step == null) { p = lastP; bad = true; badP = true; } else { const k = 2 + e.step, L2 = ((k % 7) + 7) % 7; let alt = barAlt[e.step] != null ? barAlt[e.step] : keyAlt[L2]; if (e.acc) { alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1); barAlt[e.step] = alt; bad = true; badP = true; } p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt; }
-            lastP = p; melNotes++; return { x: e.x, units: u, notes: [place(p)], timed: true }; });
+            lastP = p; melNotes++; return { x: e.x, units: u, notes: [place(p)], timed: true, staffStep:e.step, unknownHead:e.head==='x' }; });
           const C = chs.filter(t => t.box[0] >= a - g * .8 && t.box[0] < b - g * .8).sort((p2, q2) => p2.box[0] - q2.box[0]).map(t => ({ x: t.box[0], v: String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#') }));
           const W = lys.filter(t => cx(t) > a && cx(t) <= b).sort((p2, q2) => p2.box[0] - q2.box[0]);
           if (!evs.length) { evs.push({ x: (a + b) / 2, units: whole, notes: [], timed: true, wholeRest: true }); if (W.length) { bad = true; badP = true; } }
@@ -1538,5 +1543,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.93', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.94', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

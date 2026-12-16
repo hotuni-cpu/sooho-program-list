@@ -317,11 +317,16 @@
     const dark = (x,y) => data[4*((Math.round(y)-y0)*w+Math.round(x))+1] < 150;
     return (a,b,y,tab) => {
       const dist = b-a;
-      if (!(dist >= g*(tab ? .98 : 1.8) && dist <= g*(tab ? 3.6 : 9))) return false;
+      const short = !tab && dist < 2.1*g;
+      if (!(dist >= g*(tab ? .98 : 1.45) && dist <= g*(tab ? 3.6 : 9))) return false;
       for (const side of [1,-1]) {
         // 음표 기둥은 머리 중심에서 좌우로 반 칸 정도 벗어나 있다.
         const dx = tab ? 0 : -side*g*.55;
-        const left = a+dx+(tab ? 0 : .35*g), width = dist-(tab ? 0 : .7*g);
+        // 좁은 붙임줄은 양쪽의 같은 높이에 채워진 음표 머리가 있는지 먼저 검사한다.
+        if (short && ![a,b].every(x => [-.18,0,.18].every(d =>
+          dark(x+dx-.18*g,y+d*g) && dark(x+dx+.18*g,y+d*g)))) continue;
+        const inset = tab ? 0 : short ? .42*g : .35*g;
+        const left = a+dx+inset, width = dist-2*inset;
         for (const rise of [.44,.6,.8]) for (let base=.5; base<=1.32; base+=.1) {
           let hits=0, clear=0, middle=0;
           for (let i=1; i<=15; i++) {

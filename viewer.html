@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 11:57">
+  <meta name="sooho-upgrade" content="2026-12-16 12:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4982,7 +4982,7 @@ const GPV_BOOST = (() => {
       origProgram: t.playbackInfo.program, origBank: t.playbackInfo.bank,
       eq: [0, 0, 0, 0, 0, 0, 0, 0, 0], fx: { delay: 0, reverb: 0, drive: 0, dist: 0, comp: 0 }, capo: 0
     }));
-    S.tfxOpen = null; { const prevSc = S.score; S.score = score; try { try { instRestore(score); } catch (e) { console.warn('악기 기억', e); } tfxLoad(); } finally { S.score = prevSc; } } setTimeout(bmEnsureSoon, 0);   // 기억 열쇠(곡 이름·트랙 이름)와 악기는 새 악보로 찾는다
+    S.tfxOpen = null; if (S.score !== score) ENS.posTick = null; { const prevSc = S.score; S.score = score; try { try { instRestore(score); } catch (e) { console.warn('악기 기억', e); } tfxLoad(); } finally { S.score = prevSc; } } setTimeout(bmEnsureSoon, 0);   // 기억 열쇠(곡 이름·트랙 이름)와 악기는 새 악보로 찾는다
     S.trackIndex = guessTrack(score);
     /* 곡을 열 때 내 악기의 파트가 그 곡에 있으면 그 파트부터 보여 준다 (12-15 18:24 수호: 「일렉을 올렸는데 베이스 악보가 나오는 문제」 — 내 악기가 일렉기타 1 인데 다시 열면 베이스였다).
        그 악기의 트랙이 없거나 음이 하나도 없는 트랙(저절로 만든 빈 보컬)이면 전처럼 */
@@ -10527,7 +10527,8 @@ const GPV_BOOST = (() => {
       /* 카운트는 언제나 첫 마디에서 (2026-12-08 23:12 수호: 「카운트는 항상 첫 마디에서 시작해 줘」) */
       S.pauseAt = 0; cancelReturnToStart();
       const es = entries();
-      if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
+      if (es.length && barIndex == null && ENS.on && !NE.on && ENS.posTick != null) seekTick(ENS.posTick, false);   // 합주: 악보를 눌러 정한 자리에서 (12-16 수호)
+      else if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
       else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(es[j].start, false); }   // 마디 누름: 그 마디
       S.playStart = S.lastTick || 0;
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
@@ -10803,7 +10804,9 @@ const GPV_BOOST = (() => {
   }
   function tapBar(bar, clientX, tapT) {
     try { if (S.recBarJump && S.recBarJump(bar)) return; } catch (e) { /* 무시 */ }   // 녹음을 듣는 중이면 녹음도 그 마디로 (2026-12-09 수호)
-    if (ENS.on) { const es = entries(), j = Core.pickOccurrence(es, bar, S.lastTick); if (j >= 0) ensLead(es[j].start); return; }   // 합주 모드: 누른 마디부터 같이
+    /* 합주 모드: 누르면 자리만 정하고 카운트는 「카운트」 단추로 (12-16 11:57 수호: 「합주중에는 악보를 눌러도 카운트를 시작하면 안돼, 악보를 눌러 위치를 정한후 카운트 버튼을 눌러야 카운트를 시작해야돼」
+       「검은 화면에서는 한번클릭해도 카운트 시작이 안되야해」) — 전에는 누른 마디부터 바로 같이 세고 시작(ensLead). 연주·세는 중에 누르면 아무 일도 없음 */
+    if (ENS.on) { if (S.playing || MET.counting) return; const es = entries(), j = Core.pickOccurrence(es, bar, S.lastTick); if (j >= 0) { ENS.posTick = es[j].start; seekTick(es[j].start, false); } return; }
     if (S.ciMode && S.mode !== 'doc' && !NE.on) { S.sync = null; if (S.loop && (bar < S.loop.a || bar > S.loop.b)) clearLoop(); countGo(bar); return; }   // ⏱ 카운트 재생 중: 누른 마디에서 세고 시작
     // 빠르기 추측은 쓰지 않는다 (빠르기는 손으로만). 누른 마디부터 재생.
     if (true) { S.sync = null; playFromBar(bar); return; }
@@ -21303,20 +21306,23 @@ const GPV_BOOST = (() => {
    * 두 번 톡톡: 재생·정지 / 세 번 톡톡톡: 전체화면 ↔ 메인 화면 (어느 화면에서나 같음).
    * 한 번 누른 동작(마디에서 재생, 페이지 넘김)은 두 번째 누름이 없는지 0.35초 기다렸다가 한다. */
   const pendingTaps = new Set();
+  /* 손가락은 누름 사이를 0.5초까지 (12-16 11:53 수호: 「핸드폰 검은 화면을 3번 터치하면 전체화면이 적용되야 하는데 카운트를 하고 있어」 —
+     시험: 손가락 누름 사이가 0.35초를 넘으면 세 번이 아니라 한 번씩으로 쳐서 합주 모드의 「한 번 = 그 마디부터 시작」이 됐다). 마우스는 그대로 0.35초 */
+  let tapType = 'mouse'; const TAP_MS = () => tapType === 'mouse' ? 350 : 500;
   function pendingTap(fn) {
-    const id = setTimeout(() => { pendingTaps.delete(id); fn(); }, 350);
+    const id = setTimeout(() => { pendingTaps.delete(id); fn(); }, TAP_MS());
     pendingTaps.add(id);
     return id;
   }
   function setupDoubleTap() {
     let down = null, last = null, multiTimer = 0;
     const skip = t => !t || !t.closest || t.closest('button, a, input, select, textarea, label, summary, [role="dialog"], .popover, aside, .bar-editor, .numpad-back, .pageflip, .gd-panel, .toast, #voxPane, #voxFull');
-    document.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; }, true);
+    document.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; tapType = e.pointerType || 'mouse'; }, true);
     document.addEventListener('pointerup', e => {
       if (!S.mode || FL.edit || NE.on || (e.button !== undefined && e.button > 0) || skip(e.target) || !down) { last = null; return; }
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) { last = null; return; }
       const now = performance.now();
-      const near = last && now - last.t < 350 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40;
+      const near = last && now - last.t < TAP_MS() && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40;
       const count = near ? last.count + 1 : 1;
       if (count >= 2) {
         e.__dblTap = true;
@@ -21330,7 +21336,7 @@ const GPV_BOOST = (() => {
           if (S.recPause && S.recPause()) return;   // 녹음 중: 두 번 누름 = 녹음 잠깐 멈춤 / 다시 (2026-12-09 수호)
           /* 기타프로 악보: 두 번 누름 = 그 마디로 가서 재생(전의 한 번 누름) — 2026-12-09 수호: 「한 번 클릭과 두 번 클릭을 서로 바꿔 줘」. 마디 밖이면 재생·정지 */
           if (false && touchy && S.mode !== 'doc' && !ENS.on) { let bar = null; try { bar = hitTestBar(tx, ty); } catch (x) { bar = null; } if (bar != null) { tapBar(bar, tx, tapT); return; } }
-          el.btnPlay.click(); }, 350);
+          el.btnPlay.click(); }, TAP_MS());
       } else if (count >= 3) {
         // 세 번: 전체화면 ↔ 메인 화면
         clearTimeout(multiTimer); multiTimer = 0;

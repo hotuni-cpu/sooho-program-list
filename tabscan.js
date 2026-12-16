@@ -1251,11 +1251,30 @@
     const strong=bars.filter(b=>repairs.has(b)).length>=needed;
     const inferred=b=>b.beats.some(bt=>bt.notes.some(n=>n.fromStem));
     const incomplete=b=>!b._fit && b.at?.raw>0 && b.at.raw!==16;
+    // 프렛의 일부가 잘리면 붙임줄 양쪽의 같은 화음이 서로 다른 프렛으로
+    // 읽혀 해머링으로 판정된다. 이때 두 마디를 한 쌍으로만 재검사한다.
+    const linked=new Map();
+    if (strong) for(let i=1;i<bars.length;i++) {
+      const first=bars[i-1],second=bars[i];
+      if (repairs.has(first) || repairs.has(second) || linked.has(i-1) ||
+          inferred(first) || inferred(second)) continue;
+      const a=first.beats.at(-1),b=second.beats[0];
+      if (a?.notes.length!==2 || b?.notes.length!==2 || !a.src || !b.src ||
+          !a.notes.every(n=>n.hopoOrigin && !n.hopoDest &&
+            b.notes.some(v=>v.string===n.string && v.hopoDest && !v.hopoOrigin)) ||
+          first.beats.slice(0,-1).concat(second.beats.slice(1)).some(bt=>
+            bt.notes.some(n=>n.hopoOrigin || n.hopoDest))) continue;
+      const glyph=(bt,n)=>model.digits.find(d=>!d.ignored && !d.reject &&
+        Math.abs(d.x-bt.src.x)<.22*g && Math.abs(d.y-staff.lines[5-n.string]?.y)<.22*g);
+      if (!a.notes.every(n=>glyph(a,n)?.narrow1) ||
+          !b.notes.every(n=>glyph(b,n)?.agree)) continue;
+      linked.set(i-1,i); linked.set(i,i-1);
+    }
     const pending=bars.map((b,i)=>i).filter(i=>{
       const b=bars[i];
       return !repairs.has(b) && b._x && b.beats.length>=2 &&
         ((strong && !inferred(b)) || incomplete(b)) &&
-        !b.beats.some(bt=>bt.lyric || bt.chord || bt.grace || bt.notes.some(n=>n.dead || n.hopoOrigin || n.hopoDest)) &&
+        !b.beats.some(bt=>bt.lyric || bt.chord || bt.grace || bt.notes.some(n=>n.dead || (!linked.has(i) && (n.hopoOrigin || n.hopoDest)))) &&
         !model.digits.some(d=>d.x>b._x[0] && d.x<b._x[1] && d.y>=staff.top-g*.3 && d.y<=staff.bot+g*.3 &&
           (d.verified || d.learned || d.taught || d.ai || d.vec || d.voted));
     });
@@ -1286,7 +1305,22 @@
         const trial=new Map();
         partRhythm(strip,s,tab.bars,16,{bars:0,fit:0,changed:0,miss:0,rest3:0},
           {leadRhythm:readers.leadRhythm,repeatChord:readers.repeatChord},tuning,trial,m);
+        // 원래의 연주 표시는 양쪽 길이가 맞고, 다시 읽은 두 줄의 붙임줄이
+        // 모두 같은 프렛을 이으며 뒷마디 첫 화음과도 일치할 때만 교체한다.
+        const confirmed=new Set();
+        for(const [i,j] of linked) {
+          if (j<i || !pending.includes(i) || !pending.includes(j)) continue;
+          const a=trial.get(tab.bars[i]), b=trial.get(tab.bars[j]);
+          if (![a,b].every(seq=>seq && seq.reduce((n,bt)=>n+bt.units,0)===16)) continue;
+          const end=a.at(-1).notes,start=b[0].notes;
+          if (end.length===2 && start.length===2 && end.every(n=>n._start &&
+              start.some(v=>v._stop && v.string===n.string && v.fret===n.fret) &&
+              bars[j].beats[0].notes.some(v=>v.string===n.string && v.fret===n.fret))) {
+            confirmed.add(i); confirmed.add(j);
+          }
+        }
         for (const i of pending) {
+          if (linked.has(i) && !confirmed.has(i)) continue;
           const b=bars[i],beats=trial.get(tab.bars[i]);
           if (!beats || repairs.has(b) || beats.reduce((n,a)=>n+a.units,0)!==16) continue;
           // 기둥에서 추측한 반복 화음은 첫 화음, 끝이 잘린 마디는 마지막 실음을 대조한다.
@@ -2005,5 +2039,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.106', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.107', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

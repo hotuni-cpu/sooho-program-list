@@ -75,6 +75,49 @@
     for (let i = -32; i <= 32; i++) check(i / 4);
     const coarse = angle;
     for (let i = -6; i <= 6; i++) check(coarse + i * .04);
+    // 미세한 기울기는 정수 화소에 반올림한 투영만으로 놓치기 쉽다.
+    // 양쪽의 오선 높이를 세 쌍으로 대조한다. 서로 다른 구간이 같은 방향과 크기를
+    // 가리킬 때만 원래 각도 대신 두 영역 사이의 이동량을 쓴다.
+    if ((Math.abs(angle)<.16 || (Math.abs(angle)<.25 && best<base*1.45)) && w>=520 && image.width>=1000 && best>2*w*w) {
+      const offsets=[];
+      const step=Math.round(w/10);
+      const profile=x0=>{
+        const row=new Float32Array(h);
+        for(let y=3;y<h-3;y++) for(let x=x0;x<x0+step;x+=2) {
+          const i=4*(w*y+x)+1;
+          const ink=Math.min(data[i-8*w],data[i+8*w])-data[i];
+          if (ink>24) row[y]+=ink;
+        }
+        const smooth=new Float32Array(h);
+        for (let y=1;y<h-1;y++) smooth[y]=row[y-1]+2*row[y]+row[y+1];
+        return smooth;
+      };
+      for (const x of [step,2*step,3*step]) {
+        const right=w-step-x, leftInk=profile(x), rightInk=profile(right);
+        const shift=Math.ceil((right-x)*.005)+1;
+        const scores=[];
+        for(let d=-shift;d<=shift;d++) {
+          let sum=0,l=0,r=0;
+          for(let y=shift;y<h-shift;y++){
+            const a=leftInk[y],b=rightInk[y+d];
+            sum+=a*b;l+=a*a;r+=b*b;
+          }
+          scores.push(sum/Math.sqrt(l*r || 1));
+        }
+        const peak=Math.max(...scores), i=scores.indexOf(peak);
+        if (peak<.77 || !i || i===2*shift) continue;
+        const curvature=2*peak-scores[i-1]-scores[i+1];
+        if (curvature<.15) continue;
+        const fine=(scores[i+1]-scores[i-1])/(2*curvature);
+        offsets.push((i-shift+fine)*w/(right-x));
+      }
+      if (offsets.length===3) {
+        offsets.sort((a,b)=>a-b);
+        const slope=offsets[1]/w;
+        if (offsets[2]-offsets[0]<.55 && Math.abs(slope)*image.width>=1.35 &&
+            Math.abs(slope)<.0045 && (!angle || angle*slope>0)) return Math.atan(slope);
+      }
+    }
     if (Math.abs(angle) < .16 || Math.abs(angle) > 8 || best < base * 1.45 || best < w*w*.12) return 0;
     return angle * Math.PI / 180;
   }
@@ -771,7 +814,7 @@
         const ink=(x,u,v)=>dk(x+g*u,s.top+g*v);
         if (![-.12,0,.12].every(d=>ink(x,-.19+d,1.5) && ink(x,-.19,1.5+d)) ||
             ink(x,-.2,1.12) || (ink(x,-.2,1.85) && ink(x,-.36,1.85)) || ink(x,.55,2.4) ||
-            ![1.53,1.76,2.25,2.58,2.82].every(v=>[-.08,0,.08].some(d=>ink(x,.43-(v-1.53)*.32+d,v)))) continue;
+            ![1.53,1.76,2.25,2.58,2.82].every(v=>[-.12,-.08,0,.08,.12].some(d=>ink(x,.43-(v-1.53)*.32+d,v)))) continue;
         rests.push({units:2,notes:[],rest:true,src:{mi:b.src.mi,x,g}});
         break;
       }
@@ -943,7 +986,12 @@
       let lo=tabDigit(dk,s,x,str-1);
       if (!hi || !lo || hi.score<.695 || lo.score<.71) return;
       // 좁게 잘린 두 글자는 각각 같은 숫자로 재검출되고 아랫획이 넓을 때만 바꾼다.
-      if (hi.label!==d.label && !(d.label==='1' && hi.label==='2' && lo.label===hi.label && (hi.margin>.025 || hi.margin>.018 && lo.margin>.025) &&
+      // 세로획만 남아 1로 좁게 잘린 4는 별도 판독, 긴 가로획, 아래로 나온 기둥이 모두 있어야 한다.
+      const cross=d.label==='1' && hi.label==='4' && hi.score>.71 && hi.margin>.025 &&
+        str===5 && !short && !d.verified && !d.taught && !d.learned && !d.ai && !d.voted && vertical(x,2.22,4.35) &&
+        [.17,.21,.25].some(v=>[-.32,-.2,-.1,0,.1,.17].every(u=>ink(x+u*g,v))) &&
+        [.31,.38].every(v=>ink(x,v) && !ink(x-.28*g,v) && !ink(x+.22*g,v));
+      if (hi.label!==d.label && !cross && !(d.label==='1' && hi.label==='2' && lo.label===hi.label && (hi.margin>.025 || hi.margin>.018 && lo.margin>.025) &&
           [0,1].every(y=>[.3,.36,.42].some(v=>[-.19,0,.19].every(u=>ink(x+u*g,y+v)))))) return;
       if (lo.margin<.035) {
         const match=row(str-1).find(r=>near(r.x,x) && r.photoMatch);
@@ -1153,7 +1201,7 @@
       if ((!hit || hit.score<.68) && !d.photoMatch &&
           !(d.agree && d.score>.8 && d.margin>.08 && hit?.score>.65 && hit.label===d.label)) return;
       let fret=+d.label;
-      if (!d.photoMatch && hit.label!==d.label && !d.agree && hit.score>=.79 && hit.label!=='0') fret=+hit.label;
+      if (!d.photoMatch && hit.label!==d.label && !d.agree && hit.score>=.79 && hit.label!=='0' && !(d.label==='8' && hit.label==='6' && hit.margin<.025)) fret=+hit.label;
       if (row.length===2 && d===b && hit?.label===a.label && hit.score>.73 && hit.margin>.025 &&
           d.score<.79 && !d.verified) fret=+hit.label;
       // 9는 왼쪽 아래가 열려 있다. 두 구멍이 모두 닫힌 글자만 8로 다시 읽는다.
@@ -1344,13 +1392,24 @@
   function dottedRepeats(bar,s,dk,previous,notes,tuning) {
     const [left,right]=bar._x, g=s.gap;
     let first=notes[0];
-    const inferred=notes[1]?.notes.length===2 && notes[1].notes.every(n=>n.fromStem);
+    let inferred=notes[1]?.notes.length===2 && notes[1].notes.every(n=>n.fromStem);
     // 화음의 아래 숫자가 누락됐어도 두 줄 모두 점이 있고 빗금과 붙임줄을 확인해야 적용한다.
     if (first?.notes.length===1 && first.src && first.notes[0].string===1 &&
         first.src.x-left<3.6*g && [3.5,4.5].every(h=>printedDot(dk,first.src.x+.81*g,s.top+h*g,g))) {
       const hit=tabDigit(dk,s,first.src.x,0);
-      if (hit?.score>.76 && hit.margin>.025)
+      // 여백 한 픽셀에 따라 약하게 읽힌 숫자는 양쪽으로 옮긴 네 판독까지 모두 같아야 한다.
+      const stable=hit?.score>.78 && hit.margin>.015 && hit.margin<=.025 &&
+        [-2,-1,1,2].every(dx=>{
+          const v=tabDigit(dk,s,first.src.x+dx,0);
+          return v?.label===hit.label && v.score>.72;
+        });
+      if ((hit?.score>.76 && hit.margin>.025) || stable) {
+        // 아래 음이 빠진 채 기둥만 보고 이어 붙인 단음도 같은 프렛일 때만 다시 대조한다.
+        const dest=notes[1]?.notes;
+        if (dest?.length===1 && dest[0].fromStem && dest[0].tieDest &&
+            dest[0].string===1 && dest[0].fret===first.notes[0].fret) inferred=true;
         first={...first,notes:[first.notes[0],{string:0,fret:+hit.label,pitch:tuning[0]+(+hit.label)}]};
+      }
     }
     const explicit=first?.notes.length===2 && first.src && first.notes.every(n=>
       n.string<=2 && !n.dead && (!n.tieOrigin || inferred) && !n.tieDest && !n.slide && !n.fromStem);
@@ -1398,7 +1457,7 @@
     // 짧은 곡선의 안쪽이 비고 윗부분만 볼록해야 한다.
     const curve=mid=>!ink(mid,.8) && !ink(mid,.18) && [0,-.08,.08].some(shift=>
       [0,-.18,.18,-.3,.3].every(t=>[-1,0,1].some(d=>ink(mid+(b-a)*t,.46+shift+1.9*t*t+d/g))));
-    if (![.61,.68,.75].some(dx=>curve((a+b)/2+dx*g))) return;
+    if (![.61,.63,.65,.68,.70,.72,.75].some(dx=>curve((a+b)/2+dx*g))) return;
     if (extra!=null) {
       // 8분 빔이 실제로 두 기둥을 연결할 때만 중간 빗금을 인정한다.
       for (let x=b+3;x<extra-2;x++) if (![6.14,6.28,6.42].some(h=>ink(x,h)&&ink(x,h+.14))) return;
@@ -1708,7 +1767,7 @@
   // 열리고 8은 양쪽이 닫힌다. 중앙의 줄과 겹치는 부분만으로는 판단하지 않는다.
   function checkFretShape(d,g) {
     if (d.ignored || d.reject || d.verified || d.vec || d.paren || d.merged ||
-        d.twoDigit || d.pairLead || !/^[578]$/.test(d.label) || d.z?.length!==384) return;
+        d.twoDigit || d.pairLead || !/^[5678]$/.test(d.label) || d.z?.length!==384) return;
     const [x,y,r,b]=d.box, w=r-x+1, h=b-y+1;
     if (w<8 || h<11 || h<g*.6 || h>g*1.15 || w/h<.55 || w/h>1.1) return;
     const ink=(l,t,r,b)=>{
@@ -1724,6 +1783,11 @@
       value='5';
     if (String(d.label)==='5' && ul>.58 && ur>.58 && ll>.58 && lr>.58 &&
         ink(6,6,9,8)<.31 && ink(6,16,9,18)<.31 && ink(5,10,10,12)>.7)
+      value='8';
+    // 흐린 6과 8은 위 고리의 오른쪽 벽, 두 고리 내부의 빈칸과 왼쪽 허리로 구별한다.
+    if (String(d.label)==='6' && d.margin<.035 && !d.taught && !d.learned && !d.voted && !d.ai &&
+        ul>.65 && ur>.65 && ll>.65 && lr>.65 && ink(11,7,14,9)>.65 &&
+        ink(8,6,9,7)<.27 && ink(7,15,9,17)<.27 && ink(5,10,10,12)>.73 && ink(2,10,3,11)<.68)
       value='8';
     // 2의 대각선은 위쪽 오른편에서 아래쪽 왼편으로 내려가며 밑줄과 만난다.
     if ((String(d.label)==='5' || (String(d.label)==='7' && d.margin<.07 && ink(10,21,12,22)>.5)) && ul<.28 && ur>.58 && lr<.25 &&

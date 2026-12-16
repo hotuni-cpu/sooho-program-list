@@ -18,7 +18,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
   var SOURCES = ['drums', 'bass', 'other', 'vocals', 'guitar', 'piano'];
   var LABELS = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외', guitar: '기타', piano: '건반' };
   var SHORT = { vocals: '보컬', bass: '베이스', drums: '드럼', other: '그 외', guitar: '기타', piano: '건반' };
@@ -217,6 +217,7 @@
   function peaksOf(L, R, n) { var len = L.length, out = new Int8Array(n), step = len / n; for (var i = 0; i < n; i++) { var a = Math.floor(i * step), b = Math.max(a + 1, Math.floor((i + 1) * step)), m = 0, hop = Math.max(1, Math.floor((b - a) / 64)); for (var k = a; k < b; k += hop) { var v = Math.abs(L[k]); if (v > m) m = v; if (R) { v = Math.abs(R[k]); if (v > m) m = v; } } out[i] = Math.round(clamp(m, 0, 1) * 127); } return out; }
   /* 저장. info: { name, size, dur, ms, backend, overlap }, stems: { vocals:[L,R], … } → 곡 정보 */
   async function save(info, stems) {
+    try { if (navigator.storage && navigator.storage.persist) { var per = await navigator.storage.persisted(); if (!per) await navigator.storage.persist(); } } catch (e0) { /* 무시 */ }   /* 나눈 소리를 크롬이 공간이 모자란다며 지우지 않게 영구 저장을 요청 (12-16 14:51 수호 「3」) */
     var key = info.key || keyOf(info), peaks = {}, bytes = 0;
     for (var i = 0; i < SOURCES.length; i++) {
       var nm = SOURCES[i], st = stems[nm]; if (typeof st === 'function') { try { st = await st(); } catch (e) { st = null; } } if (!st) continue;   // 함수면 그때 받아서(하나씩 — 메모리 절약)

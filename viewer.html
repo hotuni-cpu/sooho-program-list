@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 13:09">
+  <meta name="sooho-upgrade" content="2026-12-16 14:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2359,7 +2359,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="aihelp.js?v=22"></script>
 <script src="tabgp.js?v=17"></script>
 <script src="tabscan.js?v=90"></script>
-<script src="stems.js?v=5"></script>
+<script src="stems.js?v=6"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -16343,7 +16343,8 @@ const GPV_BOOST = (() => {
   async function stemLook(applySaved) {
     if (!STEM() || !AUX.name || !AUX.bytes) return;
     const name = AUX.name; let meta = null;
-    try { meta = await STEM().find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; }
+    let fe = ''; try { meta = await STEM().find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; fe = String(e && e.message || e).slice(0, 120); }
+    stemLogAdd({ ev: meta ? '저장에서 찾음' : '저장에 없음', name, size: AUX.bytes.length, want: AUX.stemKey || '', got: meta ? meta.key : '', err: fe });
     if (AUX.name !== name) return;
     AUX.stem = meta || null;
     if (meta) { AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key);
@@ -16354,7 +16355,7 @@ const GPV_BOOST = (() => {
     // 아직 나눈 적 없는 소리면, 분리 모델이 이 기기에 있을 때 자동으로 나눈다 (2026-12-03 수호: 「파일을 올리면 분리도 자동으로 되게 해줘」) — 끝나면 그 소리로 싱크도 자동으로
     // 예전 방식으로 맞춰 저장된 곡(손으로 고친 적 없는 것)은 새 방식으로 한 번 다시 맞춘다
     /* (뺌 12-08) 예전 방식 싱크를 저절로 다시 맞추던 것 */
-    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus(); if (st.cached && !STEM().busy() && AUX.name === name) { toastOff('악기별로 나누는 중이에요.', 4000); stemRun(); } } catch (e) { /* 무시 */ } }
+    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus(); if (st.cached && !STEM().busy() && AUX.name === name) { stemRun({ auto: true }); } } catch (e) { /* 무시 */ } }
     if (AUX.pad && !AUX.pad.hidden) auxPanel(true);
   }
   /* 음원의 악기 끄기·켜기가 기기에서 어떻게 지나갔는지 프로그램 기록(stemLog/)에 남긴다 — 「꺼도 안 꺼지고 다시 켜지지도 않고」(2026-12-07 수호)를 실제 값으로 보려고. 곡마다 한 문서, 최근 30줄 */
@@ -16388,6 +16389,22 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('악기별 음원 올리기', e); }
   }
   /* 서버에 나눠 둔 것이 있으면 받아서 이 기기에 저장(나누기 없이). 없으면 null */
+  /* 나눈 소리 찾기 기록 (12-16 14:51 수호 「3」: 「악기 소리는 핸드폰에 들어가 있는데 꼭 재시작할 때마다 나눠야 하나?」) — 곡을 열 때 저장에서 찾았나·서버에서 받았나·새로 나눴나와
+     그때 이 기기 저장 공간(쓴 양·한도)·영구 저장 허락·저장된 곡 수를 이 기기 sooho.stemlog(최근 60줄)에 쌓고, 재생·합주가 끝난 뒤 공유 서버
+     fix-<sha256('stemlog') 앞 24자>.json(app 'sooho-stemlog', 마지막 기기 것)에 올린다. 개발 AI 는 sooho-sound 로 읽는다 */
+  async function stemLogAdd(x) {
+    try {
+      let est = null, per = null, n = null;
+      try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); est = [Math.round((e.usage || 0) / 1048576), Math.round((e.quota || 0) / 1048576)]; } } catch (e) { est = null; }
+      try { if (navigator.storage && navigator.storage.persisted) per = await navigator.storage.persisted(); } catch (e) { per = null; }
+      try { n = (await STEM().list()).length; } catch (e) { n = null; }
+      const row = Object.assign({ t: new Date().toISOString(), mb: est, persisted: per, songs: n }, x);
+      let a = []; try { a = JSON.parse(localStorage.getItem('sooho.stemlog') || '[]'); } catch (e) { a = []; } a.push(row); if (a.length > 60) a = a.slice(-60);
+      try { localStorage.setItem('sooho.stemlog', JSON.stringify(a)); } catch (e) { /* 무시 */ }
+      afterPlay(async () => { try { if (!SOUND_HOST) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('stemlog'))).slice(0, 24) + '.json'; let log = []; try { log = JSON.parse(localStorage.getItem('sooho.stemlog') || '[]'); } catch (e) { log = []; }
+        await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-stemlog', v: 1, saved: new Date().toISOString(), ua: navigator.userAgent, page: location.href.slice(0, 120), log }) }); } catch (e) { /* 무시 */ } }, 5000);
+    } catch (e) { /* 무시 */ }
+  }
   async function stemFromServer(bytes0, name0) {
     try {
       const bytes = bytes0 || AUX.bytes, name = name0 || AUX.name;
@@ -16395,6 +16412,7 @@ const GPV_BOOST = (() => {
       const nm = await stemSrvName(bytes); if (!nm) return null;
       let man = null; try { man = await shGet(nm + '.json', true); } catch (e) { man = null; }
       if (!man || !Array.isArray(man.stems) || !man.stems.length) return null;
+      try { if (stemFromServer.onHit) stemFromServer.onHit(); } catch (e) { /* 무시 */ }
       const ref = (await STEM().decode(bytes)).left, N = ref.length; let sh = null;
       const getters = {};
       man.stems.forEach(n => { if (!SH_STEM[n]) return; getters[n] = async () => {
@@ -16415,7 +16433,12 @@ const GPV_BOOST = (() => {
     if (STEM().busy()) { toast('지금 다른 곡을 나누고 있어요. 끝난 뒤에 다시 눌러 주세요.'); return; }
     AUX.sep = true; const name = AUX.name; stemNote('준비하는 중…'); if (!quiet) auxPanel(true);
     try {
-      const meta = (await stemFromServer()) || await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
+      /* 받기만 할 때와 진짜 나눌 때 알림 글을 따로 (12-16 14:51 수호 「3」) — 전에는 서버에서 받기만 해도 「나누는 중」이 떴다 */
+      let how = 'split'; stemFromServer.onHit = () => { how = 'server'; if (opt && opt.auto) toastOff('나눠 둔 악기 소리를 공유 서버에서 받는 중이에요.', 4000); };
+      let meta = null; try { meta = await stemFromServer(); } finally { stemFromServer.onHit = null; }
+      if (!meta && opt && opt.auto) toastOff('악기별로 나누는 중이에요.', 4000);
+      if (!meta) meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
+      stemLogAdd({ ev: how === 'server' ? '서버에서 받음' : '새로 나눔', name, size: AUX.bytes ? AUX.bytes.length : 0, key: meta && meta.key });
       if (AUX.name !== name) return;
       AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(); stemNote(''); soundStemsUpload(meta.key);
       if (!quiet) toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);

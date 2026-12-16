@@ -140,21 +140,24 @@ public class MicService extends Service {
         final Runnable[] me = new Runnable[1];
         me[0] = () -> { synchronized (torchPend) { torchPend.remove(me[0]); }
             torchCallAt = System.currentTimeMillis(); torchOnAt = 0; final long call = torchCallAt; final int lead = torchLead;
-            torchPulse(level, ms);
-            torchMain.postDelayed(() -> { try { byte[] r = ("r " + at + " " + (level >= 1 ? 1 : 0) + " " + call + " " + torchOnAt + " " + lead).getBytes("UTF-8"); frame(os, 1, r, r.length); } catch (Exception e) { /* 끊김 */ } }, Math.max(60, ms + 40)); };
+            final String how = torchPulse(level, ms);
+            torchMain.postDelayed(() -> { try { byte[] r = ("r " + at + " " + (level >= 1 ? 1 : 0) + " " + call + " " + torchOnAt + " " + lead + " " + how).getBytes("UTF-8"); frame(os, 1, r, r.length); } catch (Exception e) { /* 끊김 */ } }, Math.max(60, ms + 40)); };
         synchronized (torchPend) { torchPend.add(me[0]); }
         torchMain.postDelayed(me[0], Math.max(0, wait));
     }
     void torchCancel() { synchronized (torchPend) { for (Runnable r : torchPend) torchMain.removeCallbacks(r); torchPend.clear(); } }
-    void torchPulse(double level, int ms) {
-        if (torchInfo().equals("none")) return;
+    /** 켜고 어떻게 켰는지 돌려줌 (12-16 14:57 수호 「핸드폰 약한 빛이 안 돼 원인 파악」): lv<n> = 밝기 단계 n 으로, full = 밝기 조절 없이, none = 플래시 없음, err:… = 실패 */
+    String torchPulse(double level, int ms) {
+        if (torchInfo().equals("none")) return "none";
+        String how;
         try { final CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE); final String id = torchId;
             int lv = (int) Math.round(Math.max(0, Math.min(1, level)) * torchMax);
-            if (Build.VERSION.SDK_INT >= 33 && torchMax > 1 && lv < torchMax) cm.turnOnTorchWithStrengthLevel(id, Math.max(1, lv));
-            else cm.setTorchMode(id, true);
+            if (Build.VERSION.SDK_INT >= 33 && torchMax > 1 && lv < torchMax) { cm.turnOnTorchWithStrengthLevel(id, Math.max(1, lv)); how = "lv" + Math.max(1, lv); }
+            else { cm.setTorchMode(id, true); how = "full"; }
             final int g = ++torchGen;
             torchMain.postDelayed(() -> { if (g != torchGen) return; try { cm.setTorchMode(id, false); } catch (Exception e) { /* 무시 */ } }, Math.max(1, Math.min(500, ms)));
-        } catch (Exception e) { /* 카메라를 다른 곳이 쓰는 중 등 — 건너뜀 */ }
+        } catch (Exception e) { how = "err:" + String.valueOf(e.getClass().getSimpleName() + " " + e.getMessage()).replace(' ', '_'); }   // 카메라를 다른 곳이 쓰는 중 등
+        return how;
     }
     // 화면이 보낸 글 한 조각 읽기(웹소켓, 화면 → 앱은 가림 막이 씌워져 옴). 끝이면 null
     static String readText(InputStream in) throws Exception {
@@ -174,7 +177,7 @@ public class MicService extends Service {
         try {
             while (!s.isClosed()) {
                 String m = readText(in); if (m == null) break; lastUse = torchLast = System.currentTimeMillis();
-                if (m.equals("i")) { byte[] r = torchInfo().getBytes("UTF-8"); frame(os, 1, r, r.length); }
+                if (m.equals("i")) { String inf = torchInfo(); byte[] r = (inf.equals("none") ? inf : inf + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT).getBytes("UTF-8"); frame(os, 1, r, r.length); }   // ok 단계수 앱판 안드로이드판
                 else if (m.startsWith("s ")) { String[] p = m.split(" "); try { torchSched(os, Long.parseLong(p[1]), Double.parseDouble(p[2]), p.length > 3 ? Integer.parseInt(p[3]) : 20); } catch (Exception e) { /* 무시 */ } }
                 else if (m.equals("c")) torchCancel();
                 else if (m.startsWith("t ")) { String[] p = m.split(" "); try { torchPulse(Double.parseDouble(p[1]), p.length > 2 ? Integer.parseInt(p[2]) : 20); } catch (Exception e) { /* 무시 */ } }

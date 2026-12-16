@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 14:52">
+  <meta name="sooho-upgrade" content="2026-12-16 14:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3694,7 +3694,7 @@ const GPV_BOOST = (() => {
       try { ws = new WebSocket(window.__gpvTorchWs || 'ws://127.0.0.1:47615/torch'); } catch (e) { fin(0); return; }
       const t = setTimeout(() => fin(0), 1500);
       ws.onopen = () => { try { ws.send('i'); } catch (e) { fin(0); } };
-      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)/.exec(String(ev.data)); if (m) { TORCH.ws = ws; ws.onmessage = e2 => { const r = /^r (\d+) (\d+) (\d+) (\d+) (-?\d+)/.exec(String(e2.data)); if (r) TLOG.add([+r[1], +r[2], +r[3], +r[4], +r[5]]); }; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false; } }; fin(Math.max(1, +m[1])); } else fin(0); };
+      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)(?: (\d+) (\d+))?/.exec(String(ev.data)); if (m) { TORCH.ws = ws; TORCH.appVer = m[2] ? +m[2] : 0; TORCH.sdk = m[3] ? +m[3] : 0; ws.onmessage = e2 => { const r = /^r (\d+) (\d+) (\d+) (\d+) (-?\d+)(?: (\S+))?/.exec(String(e2.data)); if (r) TLOG.add([+r[1], +r[2], +r[3], +r[4], +r[5], r[6] || '']); }; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false; } }; fin(Math.max(1, +m[1])); } else fin(0); };
       ws.onerror = () => { clearTimeout(t); fin(0); };
     });
   }
@@ -3718,14 +3718,15 @@ const GPV_BOOST = (() => {
        앱은 켜는 명령부터 실제로 켜졌다는 알림까지 걸린 시간을 재서 다음 박부터 그만큼 미리 켠다(자동 앞당김), 박마다 결과(r …)를 돌려준다.
      - 손으로 맞추기: 합주 채널 창의 「플래시 맞추기」(sooho.torchAdj, + 면 늦게, 기기마다).
      - 기록: 박마다 [박 시각, 밝기, 앱이 켜라고 한 때, 켜졌다는 알림 때, 앱 앞당김] → 합주를 끄면 공유 서버 fix-<sha256('torchlog') 앞 24자>.json(app 'sooho-torchlog', 마지막 기기 것)에. 개발 AI 는 sooho-sound 로 읽는다 */
-  const TLOG = { a: [], add(x) { this.a.push(x); if (this.a.length > 400) this.a.splice(0, this.a.length - 400); },
-    async up() { try { if (!SOUND_HOST || !this.a.length) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('torchlog'))).slice(0, 24) + '.json', log = this.a; this.a = [];
-      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-torchlog', v: 1, saved: new Date().toISOString(), ua: navigator.userAgent, max: TORCH.max || 0, native: !!TORCH.native, adj: torchAdj(), cols: ['박 시각(기기 ms)', '밝기', '앱이 켜라고 한 때', '켜졌다는 알림 때', '앱 앞당김 ms'], log }) }); } catch (e) { /* 무시 */ } } };
+  const TLOG = { a: [], sent: { strong: 0, weak: 0, skipWeak: 0 }, add(x) { this.a.push(x); if (this.a.length > 400) this.a.splice(0, this.a.length - 400); },
+    async up() { try { if (!SOUND_HOST || !(this.a.length || Object.values(this.sent).some(v => v))) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('torchlog'))).slice(0, 24) + '.json', log = this.a, sent = this.sent; this.a = []; this.sent = { strong: 0, weak: 0, skipWeak: 0 };
+      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-torchlog', v: 1, saved: new Date().toISOString(), ua: navigator.userAgent, max: TORCH.max || 0, native: !!(TORCH.native || sent.strong || sent.weak || sent.skipWeak), appVer: TORCH.appVer || 0, sdk: TORCH.sdk || 0, web: !!TORCH.track, sent, adj: torchAdj(), cols: ['박 시각(기기 ms)', '밝기', '앱이 켜라고 한 때', '켜졌다는 알림 때', '앱 앞당김 ms', '어떻게 켰나'], log }) }); } catch (e) { /* 무시 */ } } };
   function torchAdj() { let v = 0; try { v = +localStorage.getItem('sooho.torchAdj') || 0; } catch (e) { v = 0; } return Math.max(-300, Math.min(300, v)); }
   function torchAt(first, atPerf, live) {
-    if (TORCH.native) { if (!TORCH.ok || (!first && TORCH.max <= 1)) return;
+    if (TORCH.native) { if (!TORCH.ok) return; if (!first && TORCH.max <= 1) { TLOG.sent.skipWeak++; return; } TLOG.sent[first ? 'strong' : 'weak']++;
       const ep = Math.round(Date.now() + (atPerf - performance.now()) + torchAdj());   // 같은 기기라 화면 시계(Date.now)와 앱 시계(currentTimeMillis)가 같다
       try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('s ' + ep + ' ' + (first ? 1 : 0) + ' 20'); } catch (e) { /* 무시 */ } return; }
+    TLOG.sent[first ? 'webStrong' : 'webWeakSkip'] = (TLOG.sent[first ? 'webStrong' : 'webWeakSkip'] || 0) + 1;   // 브라우저 길은 첫 박만 켠다(밝기를 못 정함)
     const wait = atPerf - performance.now() - TORCH.lead + torchAdj();
     setTimeout(() => { if (live && !(ENS.on && (S.playing || MET.counting))) return; torchPulse(first); }, Math.max(0, wait));
   }

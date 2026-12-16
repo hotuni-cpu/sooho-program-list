@@ -12,6 +12,9 @@ homr(악보 멜로디 읽기)·ffmpeg(녹음)·녹음 파일 저장을 할 수 �
   · 파이썬 기본 부품만 쓴다(따로 설치할 것 없음).
 
 켜기: 이 파일을 두 번 누르거나  py -3.12 sooho-helper.py
+저절로 켜기(12-16 11:20 수호: 「수호 프로그램이 켜지면 자동으로 켜지게」 → 2번 「주소 연결」):
+  한 번 켜면 윈도에 sooho-helper: 주소를 등록한다(이 PC 사용자만, 관리자 권한 필요 없음). 깃허브 버전을 열 때 도우미가 꺼져 있으면
+  화면이 그 주소를 불러 이 파일을 창 없이(pythonw) 켠다. 파일을 옮기면 옮긴 곳에서 한 번 두 번 눌러 주면 다시 등록된다.
 """
 import base64, json, os, secrets, shutil, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +44,13 @@ def token():
 
 
 TOKEN = token()
+
+
+def say(*a):   # 창 없이(pythonw) 켜면 글을 쓸 곳이 없다
+    try:
+        print(*a)
+    except Exception:
+        pass
 
 
 def fix(p):
@@ -261,15 +271,40 @@ class H(BaseHTTPRequestHandler):
         return self.send(404, {'error': '없는 길'})
 
 
+def register():
+    """sooho-helper: 주소 → 이 파일을 창 없이 켬 (HKCU, 윈도만)"""
+    if os.name != 'nt':
+        return
+    try:
+        import winreg
+        here = os.path.abspath(__file__)
+        exe = sys.executable
+        w = os.path.join(os.path.dirname(exe), 'pythonw.exe')
+        if os.path.exists(w):
+            exe = w
+        cmd = '"%s" "%s" --quiet "%%1"' % (exe, here)
+        base = r'Software\Classes\sooho-helper'
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k:
+            winreg.SetValueEx(k, '', 0, winreg.REG_SZ, 'URL:Sooho Helper')
+            winreg.SetValueEx(k, 'URL Protocol', 0, winreg.REG_SZ, '')
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r'\shell\open\command') as k:
+            winreg.SetValueEx(k, '', 0, winreg.REG_SZ, cmd)
+    except Exception as e:   # noqa — 등록이 안 돼도 도우미는 돈다
+        say('주소 등록 실패:', e)
+
+
 def main():
+    quiet = '--quiet' in sys.argv or any(str(a).startswith('sooho-helper:') for a in sys.argv[1:])   # 주소로 불렸으면 화면이 이미 열려 있음
+    register()
     try:
         srv = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     except OSError:
-        print('도우미가 이미 켜져 있어요.')
-        webbrowser.open(VIEWER + '#pchelper=' + TOKEN)
+        if not quiet:
+            say('도우미가 이미 켜져 있어요.')
+            webbrowser.open(VIEWER + '#pchelper=' + TOKEN)
         return
-    print('수호 PC 도우미 ' + VERSION + ' 켜짐 (127.0.0.1:' + str(PORT) + ') — 이 창을 닫으면 꺼져요.')
-    if '--quiet' not in sys.argv:
+    say('수호 PC 도우미 ' + VERSION + ' 켜짐 (127.0.0.1:' + str(PORT) + ') — 이 창을 닫으면 꺼져요.')
+    if not quiet:
         webbrowser.open(VIEWER + '#pchelper=' + TOKEN)   # 뷰어에 열쇠를 넘겨줌(한 번)
     srv.serve_forever()
 

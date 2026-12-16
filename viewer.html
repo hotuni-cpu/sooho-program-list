@@ -12124,6 +12124,8 @@ const GPV_BOOST = (() => {
      · 자막이 보이는 동안 화면이 꺼지지 않게(wake lock). 아무것도 누르지 않아도 재생 자리를 따라 저절로 넘어감 */
   const VOX = { on: false, full: false, pane: null, fs: null, sents: [], key: '', t: 0, cur: -2, mode: '', wake: null, raf: 0, last: '' };
   const voxIs = () => { try { return /^보컬/.test(localStorage.getItem('gpv.myInst') || ''); } catch (e) { return false; } };
+  /* 보컬 자막 / 보컬 악보 (12-16 09:18 수호: 「보컬을 좌우 반반 나눠서 보컬자막/보컬악보 로 나눠서 선택하게 해줘」) — 「보컬 악보」면 내 악기는 보컬 그대로, 자막만 띄우지 않고 악보를 보여 줌 (gpv.vocalView = 'score') */
+  const voxSub = () => { try { return voxIs() && !(localStorage.getItem('gpv.myInst') === '보컬' && localStorage.getItem('gpv.vocalView') === 'score'); } catch (e) { return false; } };
   const voxLand = () => { try { return matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };   // PC 도 가로 화면이면 핸드폰과 같은 전체 화면 자막(같은 엔진) (12-13 23:06 수호: 「pc도 가로화면 하면 핸드폰처럼 자막모드로, 핸드폰이랑 같은 엔진」)
   function voxWords() {
     const es = entries(); if (!es.length || !S.score) return [];
@@ -12654,7 +12656,7 @@ const GPV_BOOST = (() => {
   function voxTick() {
     VOX.raf = 0;
     { let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo !== VOX.wasVo) { VOX.wasVo = vo; try { bassMuteSync(); } catch (e) { /* 무시 */ } try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ } } }   // 내 악기를 보컬로 바꾸면 음원제거 단추도 보컬(마이크)로
-    const want = voxIs() && !!S.score && S.mode !== 'doc';
+    const want = voxSub() && !!S.score && S.mode !== 'doc';
     if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); try { drawCursor(S.lastTick || 0); } catch (e) { /* 무시 */ } voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
     voxEls();
     const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex;
@@ -24651,18 +24653,27 @@ window.gpvOpts = {
   document.body.appendChild(pop);
   var body = pop.querySelector('.drawer-body');
   var cur = function () { try { return localStorage.getItem('gpv.myInst') || ''; } catch (e) { return ''; } };
-  function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) { var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; x.style.borderLeft = '6px solid ' + (COL[n] || '#1f9d55'); if (n === c) { x.style.background = COL[n] || '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = COL[n] || '#1f9d55'; x.setAttribute('aria-pressed', 'true'); }
+  var vv = function () { try { return localStorage.getItem('gpv.vocalView') === 'score' ? 'score' : 'sub'; } catch (e) { return 'sub'; } };
+  function draw() { body.replaceChildren(); var c = cur(); LIST.forEach(function (n) {
+      if (n === '보컬') {   /* 보컬 줄은 좌우 반반: 보컬 자막 | 보컬 악보 (12-16 09:18 수호) */
+        var row = document.createElement('div'); row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px';
+        [['sub', '보컬 자막'], ['score', '보컬 악보']].forEach(function (q) { var y = document.createElement('button'); y.type = 'button'; y.className = 'btn'; y.textContent = q[1]; y.dataset.i = '보컬'; y.dataset.v = q[0]; y.style.minHeight = '48px'; y.style.borderLeft = '6px solid ' + COL['보컬'];
+          if (c === '보컬' && vv() === q[0]) { y.style.background = COL['보컬']; y.style.color = '#fff'; y.style.borderColor = COL['보컬']; y.setAttribute('aria-pressed', 'true'); }
+          else if (window.__gpvPartHas && window.__gpvPartHas('보컬')) { y.style.background = COL['보컬'] + '2e'; y.dataset.has = '1'; }
+          row.appendChild(y); });
+        body.appendChild(row); return; }
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'btn'; x.textContent = n; x.dataset.i = n; x.style.minHeight = '48px'; x.style.borderLeft = '6px solid ' + (COL[n] || '#1f9d55'); if (n === c) { x.style.background = COL[n] || '#1f9d55'; x.style.color = '#fff'; x.style.borderColor = COL[n] || '#1f9d55'; x.setAttribute('aria-pressed', 'true'); }
       else if (COL[n] && window.__gpvPartHas && window.__gpvPartHas(n)) { x.style.background = COL[n] + '2e'; x.dataset.has = '1'; }   /* 지금 악보에 그 악기의 악보가 있으면 그 악기 색을 연하게 (12-15 20:31 수호: 「악보가 있는 악기는 연하게 색깔이 들어온다.」) */
       body.appendChild(x); }); }
   /* 고르면 단추 글씨 = 고른 악기 이름 + 초록 불 (12-13 01:14 수호: 「고르면 내 악기 글씨가 악기 이름으로 변하고 불이 들어오게 하자」) */
   if (!document.getElementById('miCss')) { var st = document.createElement('style'); st.id = 'miCss'; st.textContent = '#btnMyInst.mi-on{background:var(--mi,#1f9d55)!important;border-color:var(--mi,#1f9d55)!important;color:#fff!important;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--mi,#1f9d55),0 0 10px var(--mi,#1f9d55)}'; document.head.appendChild(st); }
   /* 악기마다 색 (12-13 01:21 수호: 「악기마다 색깔 다르게 해 줘」) */
   var COL = { '보컬': '#d6336c', '보컬 2': '#ae3ec9', '드럼': '#e8590c', '베이스': '#1971c2', '건반': '#2f9e44', '통기타': '#a0522d', '일렉기타 1': '#0c8599', '일렉기타 2': '#5f3dc4' };
-  function lab() { var c = cur(), t = b.querySelector('.btn-text'); if (t) t.textContent = c || '내 악기'; b.classList.toggle('mi-on', !!c); b.style.setProperty('--mi', COL[c] || '#1f9d55'); b.title = c ? '내 악기: ' + c + ' (누르면 바꿀 수 있어요)' : '내 악기: 이 기기에서 연주하는 악기를 골라 두어요'; }
+  function lab() { var c = cur(), t = b.querySelector('.btn-text'); if (t) t.textContent = c === '보컬' ? (vv() === 'score' ? '보컬 악보' : '보컬 자막') : (c || '내 악기'); b.classList.toggle('mi-on', !!c); b.style.setProperty('--mi', COL[c] || '#1f9d55'); b.title = c ? '내 악기: ' + c + ' (누르면 바꿀 수 있어요)' : '내 악기: 이 기기에서 연주하는 악기를 골라 두어요'; }
   lab();
   function close() { pop.hidden = true; b.setAttribute('aria-expanded', 'false'); }
   b.addEventListener('click', function () { if (pop.hidden) { draw(); pop.hidden = false; b.setAttribute('aria-expanded', 'true'); } else close(); });
-  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }, was = cur(); try { if (t.dataset.i === '모든 파트' && was && was !== '모든 파트') localStorage.setItem('gpv.myInstPrev', was);   /* 모든 파트로 볼 때의 「내 악기」 = 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */ localStorage.setItem('gpv.myInst', t.dataset.i); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } try { if (window.__gpvAllParts) window.__gpvAllParts(was, t.dataset.i); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
+  pop.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('button'); if (!t) return; if (t.dataset.a === 'x') { close(); return; } if (t.dataset.i) { var before = { rm: window.__gpvRmTarget ? window.__gpvRmTarget() : '' }, was = cur(); try { if (t.dataset.i === '모든 파트' && was && was !== '모든 파트') localStorage.setItem('gpv.myInstPrev', was);   /* 모든 파트로 볼 때의 「내 악기」 = 그전에 고른 악기 (12-15 18:24 수호: 「이전악기가 내 악기지」) */ localStorage.setItem('gpv.myInst', t.dataset.i); if (t.dataset.v) localStorage.setItem('gpv.vocalView', t.dataset.v); } catch (x) { /* 무시 */ } draw(); lab(); close(); try { if (window.__gpvMyInstChange) window.__gpvMyInstChange(before); } catch (x) { /* 무시 */ } try { if (window.__gpvAllParts) window.__gpvAllParts(was, t.dataset.i); } catch (x) { /* 무시 */ } /* 내 악기를 바꾸면 단추 그림·음원·악기 소리도 바로 */ } });
 })();
 </script>
 </body></html>

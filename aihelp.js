@@ -29,7 +29,9 @@
   // 실시간으로 묻고 배우는가: 주인(수호)의 Claude
   function state() { return { archCount: S.archCount || 0, archMsg: S.archMsg || '', ai: claudeLive(), claude: claudeLive(), anyAi: !!S.sample, owner: S.owner, cloud: !!S.db, id: S.id, asked: S.asked, taught: S.taught, recorded: S.recorded }; }
 
-  function use(name) { return root.claude && typeof root.claude.use === 'function' ? root.claude.use(name).catch(() => null) : Promise.resolve(null); }
+  /* 깃허브 버전(클로드 밖)에서 수호 기기(관리자 암호)는 R2 저장소(r2db.js)를 클로드 db 대신 (2026-12-16) */
+  function use(name) { if (root.claude && typeof root.claude.use === 'function') return root.claude.use(name).catch(() => null);
+    const R = root.SoohoR2; if (R && (name === 'db' || name === 'user')) return R[name]().catch(() => null); return Promise.resolve(null); }
   function init() {
     if (S.ready) return S.ready;
     S.ready = Promise.all([use('sample'), use('db'), use('user')]).then(([sample, db, user]) => {

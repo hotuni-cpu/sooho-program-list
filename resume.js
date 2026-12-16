@@ -60,8 +60,10 @@
   function cloud() {
     if (cloudP) return cloudP;
     cloudP = (async function () {
-      if (!(window.claude && window.claude.use)) return null;
-      var got = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      var got;
+      if (window.claude && window.claude.use) got = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      else if (window.SoohoR2) got = await Promise.all([window.SoohoR2.db(), window.SoohoR2.user()]);   // 깃허브 버전 수호 기기: R2 (2026-12-16)
+      else return null;
       if (!got[0] || !got[1]) return null;
       var id = await got[1].id();
       if (!id) return null;

@@ -2,7 +2,11 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
+<<<<<<< HEAD
   <meta name="sooho-upgrade" content="2026-12-16 11:52">
+=======
+  <meta name="sooho-upgrade" content="2026-12-16 11:56">
+>>>>>>> d22aaf0 (한 악기만 볼 때 다른 파트 때문에 늘어난 빈 앞뒤 마디 감추기)
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2272,7 +2276,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   function pageJumpEntry(entries, pages, barToPage, currentTick, dir) {
     const cur = findEntry(entries, currentTick);
     if (cur < 0) return -1;
-    const curPage = barToPage.get(entries[cur].index) ?? 0;
+    const curPage = barToPage.get(entries[cur].index) ?? (pages.length && entries[cur].index > pages[pages.length - 1].lastBar ? pages.length - 1 : 0);   // 감춘 뒤 마디(edgeRange)를 연주 중이면 마지막 장
     const target = Math.min(pages.length - 1, Math.max(0, curPage + dir));
     const bar = pages[target].firstBar;
     if (dir > 0) {
@@ -2994,6 +2998,8 @@ const GPV_BOOST = (() => {
     S.api = api;
     /* 가로 한 줄 모드: 그리기 바로 전에 모양을 맞춘다 (모든 파트 = 가로, 그 밖 = 지금처럼 페이지) */
     ['render', 'renderTracks', 'renderScore'].forEach(fn => { const f0 = api[fn]; if (typeof f0 !== 'function') return; api[fn] = function () { try { hzApply(); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
+    /* 한 악기만 볼 때: 다른 파트 때문에 늘어난 빈 앞·뒤 마디는 그리지 않는다 (edgeRange) — 그리는 동안만 줄 나눔(원본대로)도 감춘 앞 마디만큼 밀어 준다 */
+    api.render = (r0 => function () { let un = null; try { un = edgeApply(api.score, api.tracks); } catch (e) { console.warn('빈 앞뒤 마디 감추기', e); } try { return r0.apply(this, arguments); } finally { if (un) un(); } })(api.render);
     /* 줄·프렛이 잘못된 음 바로잡기 (2026-12-05 수호 화면: 「문제가 생겼어요: Cannot read properties of undefined (reading 'find')」, 공유악보 올리기도 같은 글로 실패):
        줄 번호가 악보 줄 수 밖(0, 4줄 베이스에 5번 줄 등)이거나 프렛이 숫자가 아닌 음이 하나라도 있으면 alphaTab 이 음 이름을 셀 때 멈춰
        악보 그리기와 기타프로 저장(공유 올리기·오류 수정 기록)이 모두 실패했다 → 그리기·저장 바로 전에 그런 음을 가장 가까운 줄·숫자로 맞추고 몇 마디인지 알린다 */
@@ -4880,6 +4886,30 @@ const GPV_BOOST = (() => {
     if (ch) { try { S.api.updateSettings(); } catch (e) { /* 무시 */ } }
     if (!allPartsOn() || !score || score.tracks.length < 2) return [S.trackIndex];
     return score.tracks.map((t, i) => [partRank(t), i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[1]);
+  }
+  /* 빈 앞·뒤 마디 감추기 (12-15 20:38 수호: 「원래 있던 악보는 바꾸지 않고 앞뒤만 늘려서 마디씽크를 맞춘다 그때에도 단독 악보는 마디 앞뒤를 보여주지 않는다」)
+     「악보 올리기」·여러 단 PDF 로 파트가 합쳐진 악보에서 한 악기만 볼 때, 그 악기가 비어 있고(음·가사·코드 없음) 다른 파트에는 음이 있는 맨 앞·맨 뒤 마디를 그리지 않는다.
+     악보 자료·소리·싱크·마디 번호는 그대로 — 「모든 파트」로 보면 다 보인다. 합친 악보인지는 파트 이름(내 악기 창의 이름)으로 안다: 보통 기타프로 파일의 앞 쉼표 마디는 감추지 않는다.
+     같은 악보를 고치는 동안에는 감추는 마디가 늘지 않는다(맨 앞 마디의 음을 지웠다고 그 마디가 갑자기 사라지지 않게) */
+  const partNamed = t => PART_ORDER.indexOf(String(t.name || '').trim().replace(/ [2-5]$/, '')) >= 0 || /^일렉기타( [1-5])?$/.test(String(t.name || '').trim());
+  const barHasNote = (t, i) => t.staves.some(st => st.bars[i] && st.bars[i].voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length)));
+  const barHasAny = (t, i) => t.staves.some(st => st.bars[i] && st.bars[i].voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || bt.chordId || (bt.text && String(bt.text).trim()) || (bt.lyrics || []).some(x => x && String(x).trim()))));
+  function edgeRange(score, t) {   // [처음 보일 마디, 끝 보일 마디]
+    const N = score.masterBars.length, all = [0, N - 1]; if (score.tracks.length < 2) return all;
+    let a = 0, b = N - 1; while (a < N && !barHasAny(t, a)) a++; if (a >= N) return all; while (b > a && !barHasAny(t, b)) b--;
+    const by = score.tracks.filter(o => o !== t && (partNamed(t) || partNamed(o))), cause = (x, y) => { for (let i = x; i <= y; i++) if (by.some(o => barHasNote(o, i))) return true; return false; };
+    if (a > 0 && !cause(0, a - 1)) a = 0; if (b < N - 1 && !cause(b + 1, N - 1)) b = N - 1; return [a, b];
+  }
+  function edgeApply(score, tracks) {
+    const d = S.api.settings.display; let r = null;
+    if (score && tracks && tracks.length === 1 && !allPartsOn()) { r = edgeRange(score, tracks[0]); const E = S.edge, N = score.masterBars.length;
+      if (E && E.score === score && E.track === tracks[0] && E.n === N) r = [Math.min(E.r[0], r[0]), Math.max(E.r[1], r[1])];
+      S.edge = { score, track: tracks[0], n: N, r }; if (r[0] === 0 && r[1] === N - 1) r = null; } else S.edge = null;
+    const sb = r ? r[0] + 1 : 1, bc = r ? r[1] - r[0] + 1 : -1;
+    if (d.startBar !== sb || d.barCount !== bc) { d.startBar = sb; d.barCount = bc; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } }
+    if (!r || !r[0] || d.systemsLayoutMode !== 1) return null;
+    const t = tracks[0], L0 = t.systemsLayout; if (!L0 || !L0.length) return null;
+    const L = []; let c = 0; L0.forEach(k => { const e = c + k; if (e > r[0]) L.push(e - Math.max(c, r[0])); c = e; }); t.systemsLayout = L; return () => { t.systemsLayout = L0; };
   }
   function allPartsRedraw() { if (!S.score || S.mode === 'doc') return; try { applySolfa(S.score); } catch (e) { /* 무시 */ } S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); const ix = viewIdx(); S.api.renderTracks(ix.map(i => S.score.tracks[i])); }
   /* 「내 악기」 창에서 악기를 누를 때 (12-15 07:28 수호: 「악기를 누르면 그에맞는 악기의 악보를 보여준다 없으면 아무것도 보여주지 않는다」)

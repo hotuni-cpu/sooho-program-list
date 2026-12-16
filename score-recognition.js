@@ -114,6 +114,41 @@
     }
   }
 
+  // 수호 마디선 검출기. 음표·프렛 판독 결과 없이 보표 범위와 원본 픽셀만 사용한다.
+  // 세로로 이어진 잉크를 보표별로 찾고 오선과 두 TAB 모두에서 같은 위치인 선만 남긴다.
+  function alignedBarLines(canvas, bands, gap) {
+    if (!canvas || bands.length < 3 || !(gap >= 3)) return [];
+    const width = canvas.width;
+    const ctx = canvas.getContext('2d');
+    const lines = [];
+    for (const band of bands) {
+      const margin = Math.max(1, Math.round(gap * .18));
+      const y = Math.round(band.top) + margin, h = Math.round(band.bot) - margin - y;
+      if (!(y >= 0 && h >= gap * 2 && y + h <= canvas.height)) return [];
+      const pixels = ctx.getImageData(0, y, width, h).data;
+      const centers = [];
+      let start = -1;
+      for (let x = 0; x <= width; x++) {
+        let missing = 0;
+        const maxMiss = Math.floor(h * .08);
+        if (x < width) {
+          for (let i = x * 4 + 1; i < pixels.length; i += width * 4) {
+            if (pixels[i] > 156 && ++missing > maxMiss) break;
+          }
+        }
+        if (x < width && missing <= maxMiss) {
+          if (start < 0) start = x;
+        } else if (start >= 0) {
+          if (x - start <= gap * .6) centers.push((start + x - 1) / 2);
+          start = -1;
+        }
+      }
+      lines.push(centers);
+    }
+    const tolerance = Math.max(2, gap * .24);
+    return lines[0].filter(x => lines.slice(1).every(xs => xs.some(v => Math.abs(v - x) <= tolerance)));
+  }
+
   function create(reader) {
     async function tiedAnalyzer() {
       await reader.ready();
@@ -141,7 +176,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

@@ -1202,6 +1202,25 @@
         cl.forEach(c => { c.xs.sort((a, b) => a - b); c.x = c.xs[c.xs.length >> 1]; });
         const strong = lists.length >= 2 ? cl.filter(c => c.st.size >= 2) : cl;
         let use = strong.slice();
+        // 기존 합의에서 빠진 후보만 확인한다. 번호로 이미 맞은 줄은 변경하지 않는다.
+        if (opt.alignedBarLines && sy.nb && sy.tabs.length >= 2 && (!exp || use.length < exp) &&
+            cl.length > strong.length && use.length) {
+          try {
+            const pixels = opt.alignedBarLines(canvases[sy.mi], [sy.nb, ...sy.tabs], G);
+            const ends = [Math.max(left, hEnd), ...strong.map(c => c.x)];
+            const accepted = cl.filter(c => c.st.size === 1 &&
+              c.x < ends[ends.length - 1] && ends.every(x => Math.abs(x - c.x) > G * 4) &&
+              pixels.some(x => Math.abs(x - c.x) <= Math.max(2, G * .3)));
+            const separated = accepted.every((c, i) => !i || c.x - accepted[i-1].x > G * 4);
+            if (accepted.length && separated && (!exp || use.length + accepted.length <= exp)) {
+              use = use.concat(accepted).sort((a,b) => a.x - b.x);
+              (info.barRepairs || (info.barRepairs = [])).push({
+                page: sy.mi + 1, line: k + 1, before: strong.length, after: use.length,
+                x: accepted.map(c => c.x)
+              });
+            }
+          } catch (err) { console.warn('마디선 교차 검증 생략', err); }
+        }
         if (exp && use.length !== exp) {   /* 마디 번호로 안 마디 수와 다르면: 모자라면 한 단만 찾은 선 중 마디를 가장 고르게 나누는 선을 더하고, 남으면 가장 덜 믿을 선(찾은 단이 적고 좁은 마디를 만드는 선)을 뺀다 */
           const weak = cl.filter(c => use.indexOf(c) < 0), xsOf = a => [left].concat(a.map(c => c.x));
           while (use.length < exp && weak.length) { let bi = -1, bw = -1; weak.forEach((c, i) => { const xs = xsOf(use.concat([c]).sort((p, q) => p.x - q.x)), j = xs.indexOf(c.x), w = Math.min(c.x - xs[j - 1], (xs[j + 1] != null ? xs[j + 1] : c.x + 1e9) - c.x); if (w > bw) { bw = w; bi = i; } }); if (bi < 0 || bw < G * 3) break; use.push(weak.splice(bi, 1)[0]); use.sort((p, q) => p.x - q.x); }
@@ -1408,5 +1427,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.87', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.88', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

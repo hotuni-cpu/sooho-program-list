@@ -41,8 +41,10 @@ final class Updater {
         if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = pi.createSession(sp);
         PackageInstaller.Session ss = pi.openSession(id);
-        try (InputStream in = c.getInputStream(); OutputStream out = ss.openWrite("app", 0, -1)) {
-            byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); ss.fsync(out);
+        try {
+            try (InputStream in = c.getInputStream(); OutputStream out = ss.openWrite("app", 0, -1)) {
+                byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); ss.fsync(out);
+            }   // 쓰기 통로를 닫은 뒤에 넘긴다 — 열린 채 넘기면 「Files still open」 으로 실패 (12-16 14:44 수호 화면)
             ss.commit(sender);
         } catch (Exception e) { try { ss.abandon(); } catch (Exception x) { /* 무시 */ } throw e; }
         finally { ss.close(); }

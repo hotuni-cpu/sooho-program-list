@@ -163,3 +163,6 @@
 - [ ] 올린 뒤 옮기기: 싱크·가사·싱크 방법 목록·좋아요 수·Claude 줄 읽기 기록 → music-learn / 내 악보함 → music-score / 알림 기록 → music-notice (수호 것은 R2, 다른 회원은 기기에) / 작업 이어 하기·화면 설정·도움말 기록 → music-work. 어디 넣을지 애매한 것은 「질문/」으로 묻기
 - [ ] homr-web(웹 버전) 모델 약 190MB 를 R2 에 올리고 프로그램에 넣기 (어제 정한 받기 조건)
 - 09:00 수호 PC 데스크톱 앱에서 「homr 설치하기」 누름 — 설치 결과 아직 확인 안 함
+- 09:12 수호 PC 에서 확인: 「py」 기본이 파이썬 3.15 → homr 부품 pyclipper 3.15용 설치 파일이 없어 설치 실패. 수호가 명령 창에서 `py -3.12 -m pip install --user "homr[cpu]"` 로 설치 성공(homr 1.0.0·onnxruntime).
+- [x] 뷰어 고침: 파이썬 3.12·3.13·3.14 먼저 고르기, `homr[cpu]` 로 설치(전에는 읽는 부품 onnxruntime 이 빠짐), 확인도 `import homr, onnxruntime`. 가짜 데스크톱 시험: py -3.12 로 homr 실행, 보컬 마디 맞음.
+- [ ] 수호 PC 에서 PDF 다시 열어 homr 로 멜로디 읽기 확인 (첫 실행은 모델 받기)

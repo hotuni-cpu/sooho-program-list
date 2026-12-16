@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 00:41">
+  <meta name="sooho-upgrade" content="2026-12-16 09:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -20197,16 +20197,17 @@ const GPV_BOOST = (() => {
       let dP = null, pyP = null;
       const desk = () => dP || (dP = (async () => { try { const d = window.claude && window.claude.use ? await window.claude.use('desktop') : null; return d && d.fs && d.childProcess ? d : null; } catch (e) { return null; } })());
       const run = async (dk, cmd, t) => { try { return await dk.childProcess.exec(cmd, { timeout: t || 60000 }); } catch (e) { return { code: -1, stdout: '', stderr: String(e && e.message || e) }; } };
-      const findPy = async dk => { for (const c of ['py -3', 'python']) { const r = await run(dk, c + ' -c "import sys;print(sys.version_info[1])"', 20000); if (r.code === 0 && +String(r.stdout).trim() >= 10) return c; }
-        try { const h = await dk.os.homedir(); for (const v of ['313', '312', '311', '310']) { const p = h + '\\AppData\\Local\\Programs\\Python\\Python' + v + '\\python.exe'; if (await dk.fs.exists(p)) return '"' + p + '"'; } } catch (e) { /* 무시 */ } return null; };
+      /* 12-16 09:12 수호 PC 에서 확인: 「py」 는 3.15 를 먼저 쓰는데 homr 부품(pyclipper)은 3.15 용 설치 파일이 없어 설치가 실패했다 → 3.12·3.13·3.14 를 먼저 고른다 */
+      const findPy = async dk => { for (const c of ['py -3.12', 'py -3.13', 'py -3.14', 'py -3.11', 'python']) { const r = await run(dk, c + ' -c "import sys;print(sys.version_info[1])"', 20000); const v = +String(r.stdout).trim(); if (r.code === 0 && v >= 11 && v <= 14) return c; }
+        try { const h = await dk.os.homedir(); for (const v of ['312', '313', '314', '311']) { const p = h + '\\AppData\\Local\\Programs\\Python\\Python' + v + '\\python.exe'; if (await dk.fs.exists(p)) return '"' + p + '"'; } } catch (e) { /* 무시 */ } return null; };
       const python = (dk, say) => pyP || (pyP = (async () => {
         let py = await findPy(dk);
-        if (py) { const r = await run(dk, py + ' -c "import homr"', 60000); if (r.code === 0) return py; }
+        if (py) { const r = await run(dk, py + ' -c "import homr, onnxruntime"', 60000); if (r.code === 0) return py; }
         let ok = ''; try { ok = localStorage.getItem('sooho.homr.ok') || ''; } catch (e) { /* 무시 */ }
-        if (ok !== 'y') { const go = await viewAsk('멜로디를 더 정확히 읽는 엔진 homr 를 이 PC에 설치할까요? (처음 한 번, 몇 분)\n' + (py ? '' : '실행할 명령: winget install Python.Python.3.12\n') + '실행할 명령: python -m pip install homr\n설치하지 않으면 멜로디는 지금처럼 프로그램이 읽어요.', [{ label: '⬇ homr 설치하기', value: 'y', main: true }]); if (go !== 'y') return null; try { localStorage.setItem('sooho.homr.ok', 'y'); } catch (e) { /* 무시 */ } }
+        if (ok !== 'y') { const go = await viewAsk('멜로디를 더 정확히 읽는 엔진 homr 를 이 PC에 설치할까요? (처음 한 번, 몇 분)\n' + (py ? '' : '실행할 명령: winget install Python.Python.3.12\n') + '실행할 명령: python -m pip install "homr[cpu]"\n설치하지 않으면 멜로디는 지금처럼 프로그램이 읽어요.', [{ label: '⬇ homr 설치하기', value: 'y', main: true }]); if (go !== 'y') return null; try { localStorage.setItem('sooho.homr.ok', 'y'); } catch (e) { /* 무시 */ } }
         if (!py) { say('PC에 파이썬 설치하는 중… (몇 분)'); await run(dk, 'winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity', 900000); py = await findPy(dk); if (!py) return null; }
-        say('PC에 homr 설치하는 중… (몇 분)'); await run(dk, py + ' -m pip install --user --disable-pip-version-check homr', 1800000);
-        const r2 = await run(dk, py + ' -c "import homr"', 60000); return r2.code === 0 ? py : null; })().then(v => { if (!v) pyP = null; return v; }));
+        say('PC에 homr 설치하는 중… (몇 분)'); await run(dk, py + ' -m pip install --user --disable-pip-version-check "homr[cpu]"', 1800000);   // [cpu] 가 있어야 읽는 부품(onnxruntime)도 깔린다 (homr 1.0.0)
+        const r2 = await run(dk, py + ' -c "import homr, onnxruntime"', 60000); return r2.code === 0 ? py : null; })().then(v => { if (!v) pyP = null; return v; }));
       async function read(strips, say) { const dk = await desk(); if (!dk || !strips || !strips.length) return null;
         const py = await python(dk, say); if (!py) return null;
         let dir; try { const h = await dk.os.homedir(); dir = h + '\\.sooho\\homr\\job' + Date.now(); await dk.fs.mkdir(dir, { recursive: true }); } catch (e) { return null; }

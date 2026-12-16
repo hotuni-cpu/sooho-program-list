@@ -3772,17 +3772,17 @@ const GPV_BOOST = (() => {
   function torchAt(first, atPerf, live) {
     if (TORCH.native) { if (!TORCH.ok) return; TLOG.sent[first ? 'strong' : 'weak']++;
       const ep = Math.round(Date.now() + (atPerf - performance.now()) + torchAdj());   // 같은 기기라 화면 시계(Date.now)와 앱 시계(currentTimeMillis)가 같다
-      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('s ' + ep + ' ' + (first ? '1 20' : '0 10')); } catch (e) { /* 무시 */ } return; }
+      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('s ' + ep + ' ' + (first ? '1 65' : '0 10')); } catch (e) { /* 무시 */ } return; }
     TLOG.sent[first ? 'webStrong' : 'webWeak'] = (TLOG.sent[first ? 'webStrong' : 'webWeak'] || 0) + 1;   // 브라우저는 길이만 조절
     const wait = atPerf - performance.now() - TORCH.lead + torchAdj();
     setTimeout(() => { if (live && !(ENS.on && (S.playing || MET.counting))) return; torchPulse(first); }, Math.max(0, wait));
   }
   function torchPulse(first) {
     if (TORCH.native) { if (!TORCH.ok) return; 
-      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('t ' + (first ? '1 20' : '0 10'));   /* 2·3·4박 = 가장 어둡게(앱은 0 을 가장 낮은 단계 1 로) — 12-16 13:07 수호 */ } catch (e) { /* 무시 */ } return; }
+      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('t ' + (first ? '1 65' : '0 10'));   /* 2·3·4박 = 가장 어둡게(앱은 0 을 가장 낮은 단계 1 로) — 12-16 13:07 수호 */ } catch (e) { /* 무시 */ } return; }
 
     const t = TORCH.track; if (!t || !TORCH.ok || t.readyState !== 'live') return;
-    const dur = first ? 20 : 10;   // 첫 박 0.02초 (12-16 12:33 수호: 「핸드폰 플래쉬가 첫박에 안터져」 — 0초(켜자마자 끄기)는 핸드폰에서 아예 안 켜졌다: 12:08 판에서 0초였던 2·3·4박이 안 보였고 0.02초였던 첫 박은 보였음)   // 확 짧게 (12-16 12:08 수호: 「핸드폰 플래시 깜빡이는 시간이 너무 길어 획기적으로 줄여줘」 — 전 첫 박 0.08초·나머지 0.02초). 0 = 켜지자마자 끔(끄는 데 걸리는 시간만큼만 켜져 있음)
+    const dur = first ? 65 : 10; // 밝기 조절이 없는 기기에서도 첫 박을 길게 표시
     try { t.applyConstraints({ advanced: [{ torch: true }] }).then(() => setTimeout(() => { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } }, dur)).catch(() => {}); } catch (e) { /* 무시 */ }
   }
   function beatOf(tick) {

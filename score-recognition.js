@@ -1,0 +1,74 @@
+/* 뷰어 독립 인식 모듈. UI, GP 저장, 파트 적용은 호출자가 담당한다. */
+(function (root) {
+  'use strict';
+  /* 멜로디를 homr 로 읽기 — 수호 PC 의 데스크톱 앱에서만 (12-15 23:35 수호: 「pc에 하면 되지않나?」「그래」).
+     homr(오선 악보 읽기 엔진, 파이썬, AGPL-3.0, 모델 약 175MB)는 그 PDF 멜로디에서 이 프로그램보다 훨씬 정확했다(다르게 읽은 39마디 중 homr 34 · 프로그램 5).
+     데스크톱 앱(전체 권한)이면: 처음 한 번 묻고 파이썬(winget)·homr(pip)를 설치 → 멜로디 줄 그림을 ~/.sooho/homr 에 저장 → 「python -m homr.main --no-title 폴더」 → 줄마다 MusicXML.
+     데스크톱 앱이 아니거나(핸드폰·태블릿·브라우저) 설치를 거절하면 null — 프로그램이 읽은 대로 */
+  const HOMR = (() => {
+    let dP = null, pyP = null;
+    const desk = () => dP || (dP = (async () => { try { const d = window.claude && window.claude.use ? await window.claude.use('desktop') : (window.SoohoPC ? await SoohoPC.desktop() : null); if (!d) dP = null; return d && d.fs && d.childProcess ? d : null; } catch (e) { dP = null; return null; } })());   // 깃허브 버전: 수호 PC 도우미 (12-16)
+    const run = async (dk, cmd, t) => { try { return await dk.childProcess.exec(cmd, { timeout: t || 60000 }); } catch (e) { return { code: -1, stdout: '', stderr: String(e && e.message || e) }; } };
+    /* 12-16 09:12 수호 PC 에서 확인: 「py」 는 3.15 를 먼저 쓰는데 homr 부품(pyclipper)은 3.15 용 설치 파일이 없어 설치가 실패했다 → 3.12·3.13·3.14 를 먼저 고른다 */
+    const findPy = async dk => { for (const c of ['py -3.12', 'py -3.13', 'py -3.14', 'py -3.11', 'python']) { const r = await run(dk, c + ' -c "import sys;print(sys.version_info[1])"', 20000); const v = +String(r.stdout).trim(); if (r.code === 0 && v >= 11 && v <= 14) return c; }
+      try { const h = await dk.os.homedir(); for (const v of ['312', '313', '314', '311']) { const p = h + '\\AppData\\Local\\Programs\\Python\\Python' + v + '\\python.exe'; if (await dk.fs.exists(p)) return '"' + p + '"'; } } catch (e) { /* 무시 */ } return null; };
+    const python = (dk, say, viewAsk) => pyP || (pyP = (async () => {
+      let py = await findPy(dk);
+      if (py) { const r = await run(dk, py + ' -c "import homr, onnxruntime"', 60000); if (r.code === 0) return py; }
+      let ok = ''; try { ok = localStorage.getItem('sooho.homr.ok') || ''; } catch (e) { /* 무시 */ }
+      if (ok !== 'y') { const go = await viewAsk('멜로디를 더 정확히 읽는 엔진 homr 를 이 PC에 설치할까요? (처음 한 번, 몇 분)\n' + (py ? '' : '실행할 명령: winget install Python.Python.3.12\n') + '실행할 명령: python -m pip install "homr[cpu]"\n설치하지 않으면 멜로디는 지금처럼 프로그램이 읽어요.', [{ label: '⬇ homr 설치하기', value: 'y', main: true }]); if (go !== 'y') return null; try { localStorage.setItem('sooho.homr.ok', 'y'); } catch (e) { /* 무시 */ } }
+      if (!py) { say('PC에 파이썬 설치하는 중… (몇 분)'); await run(dk, 'winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity', 900000); py = await findPy(dk); if (!py) return null; }
+      say('PC에 homr 설치하는 중… (몇 분)'); await run(dk, py + ' -m pip install --user --disable-pip-version-check "homr[cpu]"', 1800000);   // [cpu] 가 있어야 읽는 부품(onnxruntime)도 깔린다 (homr 1.0.0)
+      const r2 = await run(dk, py + ' -c "import homr, onnxruntime"', 60000); return r2.code === 0 ? py : null; })().then(v => { if (!v) pyP = null; return v; }));
+    async function read(strips, say, viewAsk, fileName) { const dk = await desk(); if (!dk || !strips || !strips.length) return null;
+      const py = await python(dk, say, viewAsk); if (!py) return null;
+      let dir; try { const h = await dk.os.homedir(); dir = h + '\\.sooho\\homr\\job' + Date.now(); await dk.fs.mkdir(dir, { recursive: true }); } catch (e) { return null; }
+      const nm = i => dir + '\\s' + String(i).padStart(3, '0');
+      for (let i = 0; i < strips.length; i++) { try { await dk.fs.writeFile(nm(i) + '.png', strips[i].toDataURL('image/png').split(',')[1], 'base64'); } catch (e) { return null; } }
+      say('homr 로 멜로디 읽는 중… (처음 한 번은 모델 받기)'); await run(dk, py + ' -m homr.main --no-title "' + dir + '"', 3600000);
+      const out = []; for (let i = 0; i < strips.length; i++) { try { out.push(await dk.fs.exists(nm(i) + '.musicxml') ? await dk.fs.readFile(nm(i) + '.musicxml', 'utf8') : null); } catch (e) { out.push(null); } }
+      try { await dk.fs.rm(dir, { recursive: true, force: true }); } catch (e) { /* 무시 — 프로그램이 만든 임시 폴더 */ }
+      /* homr 가 돌려준 답을 기록에 남긴다 (12-16 09:29 수호 PC 에서 보컬 4마디가 아주 낮은 음으로 나옴 — homr 답을 직접 봐야 원인을 확인할 수 있어서).
+         어제 정한 학습 기록(homr 답 ↔ 프로그램 답)의 첫 부분. 줄마다 MusicXML 글(줄당 40KB 까지) */
+      try { const H = window.AIHelp; if (H && H.docSet) { const id = Date.now().toString(36), base = { t: Date.now(), file: fileName || '', strips: strips.length, py };   // 줄마다 따로 (한 기록이 너무 커지지 않게)
+        out.forEach((x, i) => { H.docSet('homrLog/' + id + '_' + String(i).padStart(3, '0'), Object.assign({ i, w: strips[i].width, h: strips[i].height, xml: x ? String(x).slice(0, 60000) : null }, base)); }); } } catch (e) { /* 기록 못 해도 읽기는 계속 */ }
+      return out.some(Boolean) ? out : null; }
+    return { read, available: async () => !!(await desk()) };
+  })();
+
+  function create(reader) {
+    async function tiedAnalyzer() {
+      await reader.ready();
+      const V4 = root.ScoreV4;
+      if (!V4 || !V4.analyze || !V4.markTied) return null;
+      return function tiedBoxes(r, n) {
+        let m = null;
+        try { m = V4.analyze(r.canvas, { first: false }); V4.markTied(m); } catch (e) { console.warn('붙임줄 읽기 실패', n, e); return []; }
+        const W = r.canvas.width, H = r.canvas.height, out = [];
+        for (const d of m.digits) {
+          if (!d.tied || d.reject || !d.box) continue;
+          const st = m.staves.find(q => d.y >= q.top - 1 && d.y <= q.bot + 1); if (!st) continue;
+          const ln = st.lines.reduce((a, b) => Math.abs(b.y - d.y) < Math.abs(a.y - d.y) ? b : a, st.lines[0]);
+          // 줄 색: 그 줄의 숫자 옆 자리 밝기
+          let ink = 34; try { const xx = Math.max(0, Math.round(d.box[0] - st.gap * .6)), yy = Math.round(ln.y); ink = Math.max(70, Math.min(150, (r.gray[yy * r.W + xx] || 34) + 30)); } catch (e) { /* 기본 */ }
+          const ex = Math.max(3, (d.box[2] - d.box[0] + 1) * .3), ey = Math.max(3, (d.box[3] - d.box[1] + 1) * .22);
+          out.push({ x0: (d.box[0] - ex) / W, x1: (d.box[2] + ex) / W, y0: (d.box[1] - ey) / H, y1: (d.box[3] + ey) / H, ly: ln.y / H, th: Math.max(1, (ln.b - ln.a + 1 || 1) * 0.4), ink: 'rgb(' + ink + ',' + ink + ',' + ink + ')' });
+        }
+        return out;
+      };
+    }
+
+    async function recognize(files, { title, solfa, fresh = false, busy = () => {}, ask = async () => null, fileName, onParts }) {
+      const r = await reader.recognize(files, { title, fresh: fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+      if (onParts && reader.partTabs) { let P = null;
+        try { P = await reader.partTabs(r.models, r.canvases, { title, solfa, onStatus: t => busy(t), lineRead: (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
+      let aiNote = '';
+      try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });
+        if (t2) { r.tab = t2; const q = t2.ai7 || {}; aiNote = ' · Claude 가 ' + (q.aiLines || 0) + '줄을 읽음' + (q.offBars ? ' (박자가 안 맞는 마디 ' + q.offBars + '개)' : ''); } } } catch (e) { console.warn('Claude 줄 읽기', e); }
+      return { tab: r.tab, summary: reader.summary(r.report) + aiNote };
+    }
+    return { recognize, tiedAnalyzer };
+  }
+  root.SoohoRecognition = { create };
+})(window);

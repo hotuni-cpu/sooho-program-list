@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 17:53">
+  <meta name="sooho-upgrade" content="2026-12-16 18:40">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2372,7 +2372,38 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
 <script src="tabgp.js?v=17"></script>
-<script src="tabscan.js?v=90"></script>
+<script>
+/* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
+const viewerRecognition = (() => {
+  const lazy = (url, get) => {
+    let pending;
+    return () => {
+      if (pending) return pending;
+      if (get()) return Promise.resolve(get());
+      pending = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = url;
+        script.onload = () => get() ? resolve(get()) : script.onerror();
+        script.onerror = () => {
+          script.remove();
+          reject(new Error('악보 인식 파일을 불러오지 못했어요. 다시 시도해 주세요. ' + url));
+        };
+        document.head.appendChild(script);
+      }).catch(error => { pending = null; throw error; });
+      return pending;
+    };
+  };
+  const scan = lazy('tabscan.js?v=90', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=1', () => window.SoohoRecognition);
+  return {
+    version: () => window.TabScan?.engine || '4.4.87',
+    async load() {
+      const [reader, api] = await Promise.all([scan(), engine()]);
+      return api.create(reader);
+    }
+  };
+})();
+</script>
 <script src="stems.js?v=6"></script>
 <script>
 /* ------------------------------------------------------------------
@@ -5121,13 +5152,13 @@ const GPV_BOOST = (() => {
     LAST.getKey('src:' + fileName).then(rec => {
       if (!rec || !rec.files || !rec.files.length || S.fileName !== fileName) return;
       S.reconvSrc = { name: fileName, rec }; b.hidden = false; if (ob) ob.hidden = false;
-      const look = () => { const cur = (window.TabScan && window.TabScan.engine) || '', newer = !!(cur && rec.ver !== cur);
+      const look = () => { const cur = viewerRecognition.version(), newer = !!(cur && rec.ver !== cur);
         b.classList.toggle('has-new', newer);
         b.title = '이 악보를 만든 원본(' + rec.files.map(f => f.name).join(', ') + ')을 다시 읽어 악보를 새로 만들어요' + (newer ? ' — 악보 읽는 방법이 새로워졌어요(' + (rec.ver || '예전') + ' → ' + cur + ')' : '') + '. 고쳐서 저장한 숫자·가사는 맞는 자리에 다시 들어가요';
         if (!newer) return; const id = fileName + '@' + cur; let seen = ''; try { seen = localStorage.getItem('gpv.reconvHint') || ''; } catch (e) { /* 무시 */ }
         if (seen === id) return; try { localStorage.setItem('gpv.reconvHint', id); } catch (e) { /* 무시 */ }
         /* 알림은 띄우지 않는다 — 「악보 새로 변환」 단추의 노란 테두리로만 (2026-12-09 수호: 메뉴·알림 정리, 사소한 알림 금지) */ };
-      if (window.TabScan && window.TabScan.engine) look(); else setTimeout(look, 2500);
+      look();
     });
   }
   function loadScore(score, fileName, isSample) {
@@ -7413,27 +7444,16 @@ const GPV_BOOST = (() => {
   }
   async function flScanTiedAll(tok) {
     try {
-      if (S.mode !== 'doc' || !window.TabScan || !window.TabScan.ready) return;
+      if (S.mode !== 'doc') return;
       FL.tied = { tok, pages: {} };
-      await window.TabScan.ready();
-      const V4 = window.ScoreV4; if (!V4 || !V4.analyze || !V4.markTied) return;
+      const analyzer = await (await viewerRecognition.load()).tiedAnalyzer();
+      if (!analyzer || tok !== FL.token) return;
       for (let n = 0; n < D.count; n++) {
         if (tok !== FL.token) return;
         await new Promise(r => setTimeout(r, 60));
         const r = await rasterPage(n);
         if (tok !== FL.token) return;
-        let m = null;
-        try { m = V4.analyze(r.canvas, { first: false }); V4.markTied(m); } catch (e) { console.warn('붙임줄 읽기 실패', n, e); continue; }
-        const W = r.canvas.width, H = r.canvas.height, out = [];
-        for (const d of m.digits) {
-          if (!d.tied || d.reject || !d.box) continue;
-          const st = m.staves.find(q => d.y >= q.top - 1 && d.y <= q.bot + 1); if (!st) continue;
-          const ln = st.lines.reduce((a, b) => Math.abs(b.y - d.y) < Math.abs(a.y - d.y) ? b : a, st.lines[0]);
-          // 줄 색: 그 줄의 숫자 옆 자리 밝기
-          let ink = 34; try { const xx = Math.max(0, Math.round(d.box[0] - st.gap * .6)), yy = Math.round(ln.y); ink = Math.max(70, Math.min(150, (r.gray[yy * r.W + xx] || 34) + 30)); } catch (e) { /* 기본 */ }
-          const ex = Math.max(3, (d.box[2] - d.box[0] + 1) * .3), ey = Math.max(3, (d.box[3] - d.box[1] + 1) * .22);
-          out.push({ x0: (d.box[0] - ex) / W, x1: (d.box[2] + ex) / W, y0: (d.box[1] - ey) / H, y1: (d.box[3] + ey) / H, ly: ln.y / H, th: Math.max(1, (ln.b - ln.a + 1 || 1) * 0.4), ink: 'rgb(' + ink + ',' + ink + ',' + ink + ')' });
-        }
+        const out = analyzer(r, n);
         FL.tied.pages[n] = out;
         if (out.length) flRenderOverlay(n);
       }
@@ -12187,7 +12207,7 @@ const GPV_BOOST = (() => {
     if (!a.length && !checks.length) return;
     const items = a.map(o => { const q = Object.assign({}, o); delete q.sent; if ('lyricWas' in q || 'lyricNow' in q) { q.lyric = true; q.lyricLen = [String(q.lyricWas || '').length, String(q.lyricNow || '').length]; delete q.lyricWas; delete q.lyricNow; } return q; });
     let files = {}; try { files = JSON.parse(localStorage.getItem('sooho.fixfiles') || '{}'); } catch (e) { files = {}; }   // 곡 파일 이름 → {src: 원본 기록 파일, gp: 고친 뒤 악보}
-    const body = JSON.stringify({ app: 'sooho-fixlog', v: 2, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: (window.TabScan && window.TabScan.engine) || '', items, files, checks });
+    const body = JSON.stringify({ app: 'sooho-fixlog', v: 2, dev, saved: new Date().toISOString(), type: (window.GPV_PHONE && window.GPV_PHONE.type) || '', engine: viewerRecognition.version(), items, files, checks });
     try { const r = await fetch(SOUND_HOST + '/s/fix-' + dev + '.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }); if (r.ok) { try { localStorage.setItem('sooho.fixlog.up', String(a.length) + '@' + Date.now()); } catch (e) { /* 무시 */ } } else try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (e) { /* 무시 */ } }
     catch (e) { try { localStorage.setItem('sooho.fixlog.dirty', '1'); } catch (x) { /* 무시 */ } }
   }
@@ -12224,7 +12244,7 @@ const GPV_BOOST = (() => {
     if (ng.length) advice.push({ kind: 'badnote', n: ng.length, bars: ng.slice(0, 60), advice: '줄 번호가 줄 수 밖이거나 프렛이 숫자가 아닌 음 — 맞춤(noteGuard). 변환·고친 마디 기록을 다시 넣는 곳 확인' });
     const same = new Map(); bad.forEach(b => same.set(b.beats, (same.get(b.beats) || 0) + 1));
     const rep = Array.from(same.entries()).filter(e => e[1] >= 3).sort((a, b) => b[1] - a[1]).slice(0, 5).map(e => ({ n: e[1], beats: e[0] }));
-    const engine = (window.TabScan && window.TabScan.engine) || '', key = songKey(S.fileName) + '|' + engine;
+    const engine = viewerRecognition.version(), key = songKey(S.fileName) + '|' + engine;
     const rec = { file: S.fileName, title: (sc.title || '').slice(0, 80), engine, t: Date.now(), bars: st.bars.length, ts: sc.masterBars[0] ? sc.masterBars[0].timeSignatureNumerator + '/' + sc.masterBars[0].timeSignatureDenominator : '', strings: (st.tuning || []).length,
       badN: bad.length, bad: bad.slice(0, 120), advice, repeat: rep, badNotes: ng.slice(0, 60) };
     const fp = neHash(JSON.stringify([rec.bars, rec.bad.map(b => b.bar + ':' + b.beats), ng]));
@@ -12342,7 +12362,7 @@ const GPV_BOOST = (() => {
        🛠 오류 수정은 그 목록까지 기록한다. 💾 저장(편곡)을 누르면 그때 비운다 */
     const pend = NE.fixPend || (NE.fixPend = new Set()); NE.dirtyBars.forEach(bi => pend.add(bi));
     (fix ? pend : NE.dirtyBars).forEach(bi => { NE.mode.set(bi, fix ? 'fix' : (NE.mode.get(bi) === 'fix' ? 'fix' : 'arr'));
-      if (fix && NE.bars2.has(bi)) { try { const rec = neBarRec(bi); logs.push({ bar: bi + 1, was: NE.sig0.get(bi) || '', now: neSig(rec), ts: rec.ts.join('/'), chords: rec.b.map(o => o.ch || o.p.text || '').filter(Boolean).join(' '), file: S.fileName || '', title: (S.score && S.score.title) || '', engine: (window.TabScan && TabScan.engine) || '' }); } catch (e) { /* 무시 */ } } });
+      if (fix && NE.bars2.has(bi)) { try { const rec = neBarRec(bi); logs.push({ bar: bi + 1, was: NE.sig0.get(bi) || '', now: neSig(rec), ts: rec.ts.join('/'), chords: rec.b.map(o => o.ch || o.p.text || '').filter(Boolean).join(' '), file: S.fileName || '', title: (S.score && S.score.title) || '', engine: viewerRecognition.version() }); } catch (e) { /* 무시 */ } } });
     if (fix) NE.lyr.forEach((r, bi) => { const o = NE.lyr0.get(bi); if (o != null && String(o).trim() !== String(r.t || '').trim()) logs.push({ bar: bi + 1, lyricWas: String(o), lyricNow: String(r.t || ''), file: S.fileName || '', title: (S.score && S.score.title) || '' }); });
     NE.dirtyBars = new Set(); if (!quiet) pend.clear();
     if (logs.length) neFixLog(logs);
@@ -21003,66 +21023,26 @@ const GPV_BOOST = (() => {
       openFiles(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })));
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
-    /* 멜로디를 homr 로 읽기 — 수호 PC 의 데스크톱 앱에서만 (12-15 23:35 수호: 「pc에 하면 되지않나?」「그래」).
-       homr(오선 악보 읽기 엔진, 파이썬, AGPL-3.0, 모델 약 175MB)는 그 PDF 멜로디에서 이 프로그램보다 훨씬 정확했다(다르게 읽은 39마디 중 homr 34 · 프로그램 5).
-       데스크톱 앱(전체 권한)이면: 처음 한 번 묻고 파이썬(winget)·homr(pip)를 설치 → 멜로디 줄 그림을 ~/.sooho/homr 에 저장 → 「python -m homr.main --no-title 폴더」 → 줄마다 MusicXML.
-       데스크톱 앱이 아니거나(핸드폰·태블릿·브라우저) 설치를 거절하면 null — 프로그램이 읽은 대로 */
-    const HOMR = (() => {
-      let dP = null, pyP = null;
-      const desk = () => dP || (dP = (async () => { try { const d = window.claude && window.claude.use ? await window.claude.use('desktop') : (window.SoohoPC ? await SoohoPC.desktop() : null); if (!d) dP = null; return d && d.fs && d.childProcess ? d : null; } catch (e) { dP = null; return null; } })());   // 깃허브 버전: 수호 PC 도우미 (12-16)
-      const run = async (dk, cmd, t) => { try { return await dk.childProcess.exec(cmd, { timeout: t || 60000 }); } catch (e) { return { code: -1, stdout: '', stderr: String(e && e.message || e) }; } };
-      /* 12-16 09:12 수호 PC 에서 확인: 「py」 는 3.15 를 먼저 쓰는데 homr 부품(pyclipper)은 3.15 용 설치 파일이 없어 설치가 실패했다 → 3.12·3.13·3.14 를 먼저 고른다 */
-      const findPy = async dk => { for (const c of ['py -3.12', 'py -3.13', 'py -3.14', 'py -3.11', 'python']) { const r = await run(dk, c + ' -c "import sys;print(sys.version_info[1])"', 20000); const v = +String(r.stdout).trim(); if (r.code === 0 && v >= 11 && v <= 14) return c; }
-        try { const h = await dk.os.homedir(); for (const v of ['312', '313', '314', '311']) { const p = h + '\\AppData\\Local\\Programs\\Python\\Python' + v + '\\python.exe'; if (await dk.fs.exists(p)) return '"' + p + '"'; } } catch (e) { /* 무시 */ } return null; };
-      const python = (dk, say) => pyP || (pyP = (async () => {
-        let py = await findPy(dk);
-        if (py) { const r = await run(dk, py + ' -c "import homr, onnxruntime"', 60000); if (r.code === 0) return py; }
-        let ok = ''; try { ok = localStorage.getItem('sooho.homr.ok') || ''; } catch (e) { /* 무시 */ }
-        if (ok !== 'y') { const go = await viewAsk('멜로디를 더 정확히 읽는 엔진 homr 를 이 PC에 설치할까요? (처음 한 번, 몇 분)\n' + (py ? '' : '실행할 명령: winget install Python.Python.3.12\n') + '실행할 명령: python -m pip install "homr[cpu]"\n설치하지 않으면 멜로디는 지금처럼 프로그램이 읽어요.', [{ label: '⬇ homr 설치하기', value: 'y', main: true }]); if (go !== 'y') return null; try { localStorage.setItem('sooho.homr.ok', 'y'); } catch (e) { /* 무시 */ } }
-        if (!py) { say('PC에 파이썬 설치하는 중… (몇 분)'); await run(dk, 'winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity', 900000); py = await findPy(dk); if (!py) return null; }
-        say('PC에 homr 설치하는 중… (몇 분)'); await run(dk, py + ' -m pip install --user --disable-pip-version-check "homr[cpu]"', 1800000);   // [cpu] 가 있어야 읽는 부품(onnxruntime)도 깔린다 (homr 1.0.0)
-        const r2 = await run(dk, py + ' -c "import homr, onnxruntime"', 60000); return r2.code === 0 ? py : null; })().then(v => { if (!v) pyP = null; return v; }));
-      async function read(strips, say) { const dk = await desk(); if (!dk || !strips || !strips.length) return null;
-        const py = await python(dk, say); if (!py) return null;
-        let dir; try { const h = await dk.os.homedir(); dir = h + '\\.sooho\\homr\\job' + Date.now(); await dk.fs.mkdir(dir, { recursive: true }); } catch (e) { return null; }
-        const nm = i => dir + '\\s' + String(i).padStart(3, '0');
-        for (let i = 0; i < strips.length; i++) { try { await dk.fs.writeFile(nm(i) + '.png', strips[i].toDataURL('image/png').split(',')[1], 'base64'); } catch (e) { return null; } }
-        say('homr 로 멜로디 읽는 중… (처음 한 번은 모델 받기)'); await run(dk, py + ' -m homr.main --no-title "' + dir + '"', 3600000);
-        const out = []; for (let i = 0; i < strips.length; i++) { try { out.push(await dk.fs.exists(nm(i) + '.musicxml') ? await dk.fs.readFile(nm(i) + '.musicxml', 'utf8') : null); } catch (e) { out.push(null); } }
-        try { await dk.fs.rm(dir, { recursive: true, force: true }); } catch (e) { /* 무시 — 프로그램이 만든 임시 폴더 */ }
-        /* homr 가 돌려준 답을 기록에 남긴다 (12-16 09:29 수호 PC 에서 보컬 4마디가 아주 낮은 음으로 나옴 — homr 답을 직접 봐야 원인을 확인할 수 있어서).
-           어제 정한 학습 기록(homr 답 ↔ 프로그램 답)의 첫 부분. 줄마다 MusicXML 글(줄당 40KB 까지) */
-        try { const H = window.AIHelp; if (H && H.docSet) { const id = Date.now().toString(36), base = { t: Date.now(), file: (S && S.fileName) || '', strips: strips.length, py };   // 줄마다 따로 (한 기록이 너무 커지지 않게)
-          out.forEach((x, i) => { H.docSet('homrLog/' + id + '_' + String(i).padStart(3, '0'), Object.assign({ i, w: strips[i].width, h: strips[i].height, xml: x ? String(x).slice(0, 60000) : null }, base)); }); } } catch (e) { /* 기록 못 해도 읽기는 계속 */ }
-        return out.some(Boolean) ? out : null; }
-      return { read, available: async () => !!(await desk()) };
-    })();
     async function convertToGp(files, save, opt) {
-      if (!window.TabScan) { toast('악보 인식 엔진을 불러오지 못했어요. 새로 고침해 주세요.'); return; }
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
       busy('악보를 읽는 중…');
       try {
-        const r = await window.TabScan.recognize(files, { title, fresh: !!(opt && opt.fresh), solfa: solfaOn(), onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
-        /* Claude 가 줄 그림을 직접 읽기 (2026-12-06 수호: 「7번에서 학습한 내용은 1번과 공유하도록 해」) — 7번 「새로 그리기」와 같은 공용 코드(aihelp.js readTab)·같은 기록(db aiRead).
-           쪽 그림을 TAB 줄마다 잘라 Claude 에게 읽혀 박자·쉼표·이음표·괄호 숫자를 채운다. Claude 를 못 쓰면(주인 아님·GitHub 판) 엔진이 읽은 그대로 */
-        /* 여러 단 악보 (12-15 19:24 수호: 「젤 윗줄 기준으로 멜로디 악보가 있고 2단은 기타1 악보고 3단은 기타2 악보야 … 3가지 파트가 맞는지 질문을 먼저하고 맞다고 하면 3가지 파일이 나와야해」, 19:27 「각 3개 악기 파트 파일이 생기고 공용파일이 하나더 생기는거야」).
-           한 줄에 오선 + 타브 둘 이상이면 파트가 맞는지 묻고, 맞다고 하면 파트별 파일 + 공용 파일을 만든다(S.partFiles). 「아니오」면 전처럼 한 악보로 */
-        if (!(opt && opt.swap) && window.TabScan.partTabs && S.partFiles) { let P = null;
-          try { P = await window.TabScan.partTabs(r.models, r.canvases, { title, solfa: solfaOn(), onStatus: t => busy(t), lineRead: (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: !!(opt && opt.fresh), onStatus: t => busy(t) }) : null; }, melodyRead: strips => HOMR.read(strips, t => busy(t)) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
-          if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await S.partFiles(P, title, files, opt); if (done) return; busy('악보를 읽는 중…'); } }
-        let aiNote = '';
-        try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: !!(opt && opt.fresh), onStatus: t => busy(t) });
-          if (t2) { r.tab = t2; const q = t2.ai7 || {}; aiNote = ' · Claude 가 ' + (q.aiLines || 0) + '줄을 읽음' + (q.offBars ? ' (박자가 안 맞는 마디 ' + q.offBars + '개)' : ''); } } } catch (e) { console.warn('Claude 줄 읽기', e); }
-        const bytes = window.TabGP.writeGp(r.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
+        const engine = await viewerRecognition.load();
+        const result = await engine.recognize(files, {
+          title, solfa: solfaOn(), fresh: !!opt?.fresh, busy, ask: viewAsk, fileName: S.fileName,
+          onParts: !opt?.swap && S.partFiles ? parts => S.partFiles(parts, title, files, opt) : null
+        });
+        if (!result) return;
+        const bytes = window.TabGP.writeGp(result.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
         busy(null);
         /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
-        try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + title + '.gp', { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); } catch (e) { console.warn('원본 기억', e); }
-        if (opt && opt.part) { await opt.part(bytes, window.TabScan.summary(r.report) + aiNote); return; }   // 악보 올리기: 지금 악보에 새 파트로 (12-15 06:45)
-        if (opt && opt.swap) { try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + S.fileName, { ver: (window.TabScan && window.TabScan.engine) || '', at: Date.now(), files: copy }); } catch (e) { /* 무시 */ }   // 「새로 변환」이 이 곡 이름으로 원본을 찾게
-          await opt.swap(bytes); toast('PDF 악보로 바꿔 끼웠어요: ' + window.TabScan.summary(r.report) + aiNote, 7000); return; }
+        try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + title + '.gp', { ver: viewerRecognition.version(), at: Date.now(), files: copy }); } catch (e) { console.warn('원본 기억', e); }
+        if (opt && opt.part) { await opt.part(bytes, result.summary); return; }   // 악보 올리기: 지금 악보에 새 파트로 (12-15 06:45)
+        if (opt && opt.swap) { try { const copy = []; for (const f of files) copy.push({ name: f.name, type: f.type, blob: new Blob([await f.arrayBuffer()], { type: f.type || '' }) }); await LAST.putKey('src:' + S.fileName, { ver: viewerRecognition.version(), at: Date.now(), files: copy }); } catch (e) { /* 무시 */ }   // 「새로 변환」이 이 곡 이름으로 원본을 찾게
+          await opt.swap(bytes); toast('PDF 악보로 바꿔 끼웠어요: ' + result.summary, 7000); return; }
         openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
-        const sum = window.TabScan.summary(r.report) + aiNote;
+        const sum = result.summary;
         if (save) {
           try { const sv = await window.TabGP.save(bytes, title + '.gp'); toast('기타프로로 바꿨어요: ' + sum + ' · ' + window.TabGP.savedText(sv), 9000); }
           catch (e) { toast(e && e.code === 'declined' ? '기타프로로 바꿨어요 (저장은 취소): ' + sum : '바꿨지만 저장하지 못했어요: ' + ((e && e.message) || e), 6000); }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:02">
+  <meta name="sooho-upgrade" content="2026-12-16 10:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -699,7 +699,8 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .clip { overflow: visible; clip-path: inset(0 -80px); }
 .clip.flow { touch-action: manipulation; clip-path: none; }
 /* 모든 파트 = 가로로 한 줄 (12-16 09:33 수호: 「모든악기 모드는 기타프로처럼 가로로쭉 한줄로 가는 모드」) — 종이가 옆으로 길게, 손가락·스크롤로 좌우로 넘김 */
-.paper.hz { overflow-x: auto; overflow-y: hidden; }
+.paper.hz { overflow-x: auto; overflow-y: hidden; justify-content: center; }   /* 위아래 가운데 (12-16 10:02 수호: 「한줄로 모드에서는 위아래 중앙에」) */
+.app.hz-mode .stage { background: #e4e6e2; }   /* 바탕 회색을 반쯤 옅게 (10:02 수호: 「회색 바탕이 너무 진해 지금의 반정도」) — 한줄로 모드에서 */
 .paper.hz .clip { clip-path: none; touch-action: pan-x pan-y; width: max-content; min-width: 100%; }
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
@@ -4900,7 +4901,7 @@ const GPV_BOOST = (() => {
       if (was === ALLP && S.hz) { hzApply(); S.fitPasses = 0; S.layoutReady = false; }   // 가로 한 줄에서 나올 때: 페이지 모양으로 다시
       const k = partTrackOf(S.score, now); if (k < 0) { partBlank(true); if (was === ALLP) { try { S.api.render(); } catch (e) { /* 무시 */ } } return; }
       const wasBlank = el.paper.classList.contains('no-part'); partBlank(false);
-      if (k !== S.trackIndex) { if (was === ALLP) { try { applySolfa(S.score); } catch (e) { /* 무시 */ } } el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } };
+      if (k !== S.trackIndex) { if (was === ALLP) { try { applySolfa(S.score); } catch (e) { /* 무시 */ } } el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } finally { setTimeout(viewSoundSync, 0); } };
   function guessTrack(score) {
     const tracks = score.tracks;
     const bassProgram = t => !t.isPercussion && t.playbackInfo.program >= 32 && t.playbackInfo.program <= 39;
@@ -9732,6 +9733,8 @@ const GPV_BOOST = (() => {
       barBounds: s.bars.map(b => ({ index: b.index, x: b.realBounds.x, w: b.realBounds.w })),
       staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => ({ y: b.visualBounds.y - s.realBounds.y, h: b.visualBounds.h }))   // 줄(오선·타브) 자리 — 그 사이는 가사·계이름 줄
     })).sort((a, b) => a.y - b.y);
+    /* 악보한줄로: 엔진이 같은 줄을 여러 번 알려 줌(확인: 퇴사할게여 4파트 = 같은 줄 11개) → 하나만 */
+    if (S.hz && S.systems.length > 1) { const seen = new Set(); S.systems = S.systems.filter(x => { const k = Math.round(x.y) + ':' + x.bars.length + ':' + x.bars[0]; if (seen.has(k)) return false; seen.add(k); return true; }); }
     try { neCollect(bl); } catch (e) { console.warn('숫자 자리', e); }
     try { slDraw(); } catch (e) { console.warn('슬라이드 아웃 그리기', e); }
     S.beats = new Map();
@@ -9754,12 +9757,14 @@ const GPV_BOOST = (() => {
       const res = Core.computePages(S.systems, total, S.linesPerPage, Math.round(8 * S.scale));
       S.pages = res.pages; S.barToPage = res.barToPage;
       S.a4 = null;
+      if (S.hz && S.pages.length) { const hb = Math.ceil(Math.max.apply(null, S.systems.map(x => x.y + x.h)) + 16), hh = Math.min(total || hb, hb); const pg = Object.assign({}, S.pages[0], { top: 0, height: hh, bottom: hh, systems: S.systems.slice() }); S.pages = [pg]; S.barToPage = new Map(); S.systems.forEach(x => x.bars.forEach(bi => S.barToPage.set(bi, 0))); }   // 악보한줄로: 한 페이지
     }
 
     if (S.fit && !S.hz && S.fitPasses < 3 && fitToPage()) return; // re-rendering at a new scale (가로 한 줄은 크기 맞추기 안 함)
 
     S.fitPasses = 0;
     S.layoutReady = true;
+    try { viewSoundSync(); } catch (e) { /* 무시 */ }
     if (S.mode !== 'doc' && !S.isSample && S.score && S.score !== S.ocDone) { S.ocDone = S.score; afterPlay(() => { try { openCheck(); } catch (e) { console.warn('열기 점검', e); } }, 1500); }   /* ⑤ 재생 중이면 멈춘 뒤에 */   // 열기만 해도 점검·기록 (2026-12-05)
     S.fitW = window.innerWidth;
     if (S.restoreTick != null && S.mode !== 'doc' && !S.isSample) {
@@ -9846,7 +9851,7 @@ const GPV_BOOST = (() => {
   function hzWant() { return S.mode !== 'doc' && hzOnFor(); }
   function hzBtn() { const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
-    S.hz = on; el.paper.classList.toggle('hz', on); if (!on) el.paper.scrollLeft = 0;
+    S.hz = on; el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
   { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
       hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } } }); } }
@@ -10151,7 +10156,7 @@ const GPV_BOOST = (() => {
   }
 
   /* 위아래로 흐르기(악보 따라가기와 같은 설정): 페이지를 넘기지 않고 아래로 이어 붙여 스크롤한다 */
-  function isFlow() { return S.mode !== 'doc' && (FL.view === 'scroll' || !!(S.a4 && S.a4.cont)); }   // 휴대폰 가로(이어 보기)는 늘 흐르기
+  function isFlow() { return S.mode !== 'doc' && !S.hz && (FL.view === 'scroll' || !!(S.a4 && S.a4.cont)); }   // 휴대폰 가로(이어 보기)는 늘 흐르기
   function pageLabels(p) {
     el.folio.textContent = (p + 1) + ' / ' + S.pages.length;
     el.pageNum.textContent = (p + 1) + ' / ' + S.pages.length;
@@ -19195,9 +19200,13 @@ const GPV_BOOST = (() => {
 
   /* ---------- sound: tracks, instruments, mixer ---------- */
   function anySolo() { return S.tracks.some(t => t.solo); }
+  /* 고른 악기의 악보만 소리 (12-16 10:02 수호: 「베이스 악기를 고르면 베이스 악기만 연주되야해 악보가 나오는 악기만 연주될것」)
+     「모든 파트」가 아니고 트랙이 둘 이상이면, 지금 보는 트랙만 소리 — 고른 악기의 악보가 없으면(빈 칸) 악보 악기 소리 없음. 음원(MP3)은 그대로 */
+  function viewHidden(i) { try { if (!S.score || S.score.tracks.length < 2 || S.mode === 'doc' || allPartsOn()) return false; if (el.paper.classList.contains('no-part')) return true; return i !== S.trackIndex; } catch (e) { return false; } }
+  function viewSoundSync() { const k = S.score ? S.score.tracks.map((t, i) => viewHidden(i) ? 0 : 1).join('') : ''; if (k === S.viewSndKey) return; S.viewSndKey = k; try { onTrackSoundChanged(false); renderMixerSoon(); } catch (e) { /* 무시 */ } }
   function effectiveVolume(i) {
     const st = S.tracks[i];
-    if (!st || st.mute) return 0;
+    if (!st || st.mute || viewHidden(i)) return 0;
     if (anySolo() && !st.solo) return 0;
     return st.volume * instGainOf(i);
   }
@@ -19208,7 +19217,7 @@ const GPV_BOOST = (() => {
     sc.tracks.forEach((t, i) => {
       const st = S.tracks[i];
       if (!st) return;
-      api.changeTrackMute([t], st.mute);
+      api.changeTrackMute([t], st.mute || viewHidden(i));
       api.changeTrackSolo([t], st.solo);
       api.changeTrackVolume([t], st.volume * instGainOf(i));
       if (!t.isPercussion) try { api.changeTrackTranspositionPitch([t], soundTp(i)); } catch (e) { /* 무시 */ }

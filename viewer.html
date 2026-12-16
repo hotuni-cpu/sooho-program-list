@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 09:35">
+  <meta name="sooho-upgrade" content="2026-12-16 09:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -703,6 +703,7 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .paper.hz .clip { clip-path: none; touch-action: pan-x pan-y; width: max-content; min-width: 100%; }
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
+#btnHz.hz-on { background: #1f9d55 !important; border-color: #1f9d55 !important; color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1f9d55, 0 0 10px #1f9d55; }
 /* 확대한 화면에서도 두 번 누르기(재생·정지) 등 터치가 먹히게: 브라우저의 「두 번 눌러 확대」만 끈다. 손가락 두 개로 확대·이동은 그대로 (2026-12-01 수호 보고) */
 html, body { touch-action: manipulation; }
 #sheets { position: absolute; left: 0; top: 0; width: 100%; height: 0; z-index: 0; pointer-events: none; }
@@ -1371,6 +1372,10 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 악보 올리기 (12-15 06:28 수호: 「오른쪽에 "악보 올리기" 버튼을 만든다」 → 「버튼만 만든다」「도움말 오른쪽」) — 하는 일은 아래 partAdd (12-15 06:45) -->
       <button class="btn score-only" id="btnSheetUp" type="button" title="악보 올리기: 「내 악기」에서 고른 파트의 악보(PDF·카메라·사진·기타프로)를 지금 악보에 새 파트로 넣어요">
         <span class="btn-text">악보 올리기</span>
+      </button>
+      <!-- 악보한줄로 (12-16 09:41 수호: 「악보올리기 버튼 오른쪽에 만들어서 버튼에 불이 켜지면 어떤 악기든 이모드로」「이름은 악보한줄로」) — 모든 파트는 켜진 것이 기본 -->
+      <button class="btn score-only" id="btnHz" type="button" aria-pressed="false" title="악보한줄로: 켜면 악보를 가로로 한 줄로 길게 이어서 봐요 (모든 파트는 처음에 켜져 있어요)">
+        <span class="btn-text">악보한줄로</span>
       </button>
     </div>
     <!-- 게이지 줄 (12-13 02:21 수호: 「게이지를 메인 아이콘들 맨 아래 한 줄을 만들어 그쪽으로 옮긴다」) — 늘 자리를 잡아 두어 게이지가 나타나도 단추가 밀리지 않음 -->
@@ -9830,13 +9835,28 @@ const GPV_BOOST = (() => {
    * alphaTab은 줄(시스템)마다 따로 그림 조각을 만든다. 조각을 위에서부터 A4 높이에 차곡차곡 담고,
    * 넘치면 다음 종이로 옮긴다(조각을 아래로 밀어 종이 사이 틈을 만든다). 크기는 늘리거나 줄이지 않는다. */
   /* ---------- 모든 파트 = 가로로 한 줄 (12-16 09:33 수호) ---------- */
-  function hzWant() { try { return S.mode !== 'doc' && localStorage.getItem('gpv.myInst') === '모든 파트'; } catch (e) { return false; } }
-  function hzApply() { const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
+  /* 켜고 끄기는 「악보한줄로」 단추 (09:41) — 모든 파트(gpv.hzAll, 처음 켜짐)와 한 악기(gpv.hzOne, 처음 꺼짐)를 따로 기억 */
+  const hzAllParts = () => { try { return localStorage.getItem('gpv.myInst') === '모든 파트'; } catch (e) { return false; } };
+  const hzKey = () => hzAllParts() ? 'gpv.hzAll' : 'gpv.hzOne';
+  function hzOnFor() { try { const v = localStorage.getItem(hzKey()); return v == null ? hzAllParts() : v === '1'; } catch (e) { return false; } }
+  function hzWant() { return S.mode !== 'doc' && hzOnFor(); }
+  function hzBtn() { const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
     S.hz = on; el.paper.classList.toggle('hz', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
-  /* 재생 자리가 보이는 칸의 오른쪽 80% 를 넘거나 왼쪽 밖이면, 그 마디가 왼쪽 10% 에 오게 한 번에 옮긴다 (저사양: 마디가 바뀔 때만, 미끄러지기 없음) */
-  function hzFollow(x, w) { if (!S.hz) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft;
-    if (x < L + 4 || x + Math.min(w, vw * 0.3) > L + vw * 0.8) P.scrollLeft = Math.max(0, x - vw * 0.1); }
+  { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
+      hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } } }); } }
+  /* 따라가기 (09:41 수호: 「커서가 30%지점까지 가면 커서는 이제 가만히 있고 악보가 우에서 좌로 흐르듯이 … 마지막 마디가 오면 악보는 그만오고 커서가 끝까지」)
+     재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 손으로 밀었으면 2.5초 동안은 따라가지 않음.
+     멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
+  function hzFlow(x) { if (!S.hz || !S.playing || performance.now() - (S.hzUserT || 0) < 2500) return; const P = el.paper, vw = P.clientWidth; if (!vw) return;
+    const L = Math.max(0, Math.min(P.scrollWidth - vw, Math.round(el.clip.offsetLeft + x - vw * 0.3))); if (Math.abs(P.scrollLeft - L) >= 1) { S.hzSelf = L; P.scrollLeft = L; } }
+  function hzFollow(x, w) { if (!S.hz || S.playing) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
+    if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) P.scrollLeft = Math.max(0, ax - vw * 0.1); }
+  /* 손으로 좌우 넘기기: 터치 = 그냥 밀기(브라우저 스크롤), 마우스 = 휠(위아래 휠도 좌우로) · 가운데·오른쪽 아닌 왼쪽 단추로 좌우로 끌기 */
+  { const P = el.paper;
+    P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; S.hzSelf = null; if (S.hz) S.hzUserT = performance.now(); }, { passive: true });
+    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); S.hzUserT = performance.now(); S.hzSelf = null; P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
   function a4Layout(surface) {
     if (!surface) return false;
     if (S.hz) return false;   // 가로 한 줄: A4 종이로 나누지 않음
@@ -9961,7 +9981,7 @@ const GPV_BOOST = (() => {
     beat.dataset.x = x.toFixed(1); beat.dataset.y = sy.y;
     if (run) { if (beat.style.transition !== 'none') beat.style.transition = 'none'; }   // 시계로 매 화면마다 옮길 때는 움직임 효과를 끔 — 효과가 매번 다시 시작돼 떨렸다
     else if (jump) beat.style.transition = 'none';
-    beat.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + sy.y + 'px,0)';
+    beat.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + sy.y + 'px,0)'; if (S.hz) hzFlow(x);
     if (!run && jump) { void beat.offsetWidth; beat.style.transition = ''; }
     else if (!run && beat.style.transition === 'none') beat.style.transition = '';
     { const h = sy.h + 'px'; if (beat.style.height !== h) beat.style.height = h; } if (beat.style.top !== '0px') beat.style.top = '0px';
@@ -9986,6 +10006,7 @@ const GPV_BOOST = (() => {
     const xs = x.toFixed(1); if (c.beat.dataset.x === xs) return;
     c.beat.dataset.x = xs; if (c.beat.style.transition !== 'none') c.beat.style.transition = 'none';
     c.beat.style.transform = 'translate3d(' + xs + 'px,' + c.sy.y + 'px,0)';
+    if (S.hz) hzFlow(x);
   }
 
   /* 반복 구간 (파란 형광펜) */
@@ -19012,6 +19033,10 @@ const GPV_BOOST = (() => {
       }
       if (SEL.active) { SEL.x = e.clientX; SEL.y = e.clientY; selUpdate(); return; }
       const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (S.hz && start.mouse && (e.buttons & 1) && !NE.on) {   // 악보한줄로: 마우스로 끌면 좌우로 넘김 (09:41 수호)
+        if (!start.moved && Math.hypot(dx, dy) > 8) { start.moved = true; start.drag = el.paper.scrollLeft + dx; }
+        if (start.drag != null) { S.hzUserT = performance.now(); S.hzSelf = null; el.paper.scrollLeft = start.drag - dx; }
+        return; }
       if (Math.hypot(dx, dy) > 8 && !start.moved) {
         start.moved = true;
         clearTimeout(SEL.timer);
@@ -19045,6 +19070,7 @@ const GPV_BOOST = (() => {
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 800) {
         /* 휴대폰 가로(이어 보기): 왼쪽으로 밀면 메뉴 — 화면 위쪽 절반 = 악보 조절, 아래쪽 절반 = 소리·악기 (2026-12-02 수호: 「가로 전체모드에서도 윗부분을 슬라이드 왼쪽으로 하면 악보 조절, 아랫부분은 음향 메뉴」) */
         if (contMode() && !NE.on) { if (dx < 0) { const r = el.stage.getBoundingClientRect(); closePanels(); $(y0 < r.top + r.height / 2 ? 'btnView' : 'btnMixer').click(); } return; }
+        if (S.hz) return;   // 악보한줄로: 밀기는 좌우 넘기기(페이지 넘김 아님)
         swipePage(dx < 0 ? 1 : -1);
         return;
       }

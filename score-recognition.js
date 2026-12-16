@@ -36,6 +36,84 @@
     return { read, available: async () => !!(await desk()) };
   })();
 
+  // 작은 미리보기에서 긴 오선의 기울기를 찾는다. 보정 효과가 불확실하면 원래 각도를 유지한다.
+  function staffAngle(image) {
+    const k = Math.min(1, 860 / image.width, 1150 / image.height);
+    const w = Math.round(image.width * k), h = Math.round(image.height * k);
+    if (w < 220 || h < 90) return 0;
+    const preview = document.createElement('canvas');
+    preview.width = w; preview.height = h;
+    const ctx = preview.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = 'white'; ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(image, 0, 0, w, h);
+    const data = ctx.getImageData(0, 0, w, h).data;
+    preview.width = preview.height = 1;
+    const px = new Int16Array(70000), py = new Int16Array(px.length);
+    let count = 0;
+    // 위아래보다 어두운 가는 선만 사용해 그림자와 여백을 제외한다.
+    for (let y = 3; y < h - 3; y++) {
+      for (let x = 4; x < w - 4; x += 2) {
+        const i = (y * w + x) * 4 + 1, v = data[i];
+        if (v > 214 || data[i - 8*w] - v < 24 || data[i + 8*w] - v < 24) continue;
+        if (count === px.length) return 0;
+        px[count] = x; py[count++] = y;
+      }
+    }
+    if (count < w) return 0;
+    const rows = new Uint16Array(h + 320);
+    function score(deg) {
+      const slope = Math.tan(deg * Math.PI / 180);
+      rows.fill(0);
+      for (let j = 0; j < count; j++) rows[Math.round(py[j] + 160 - px[j] * slope)]++;
+      let sum = 0;
+      for (const n of rows) if (n > w * .055) sum += n * n;
+      return sum;
+    }
+    const base = score(0);
+    let best = base, angle = 0;
+    const check = d => { const s = score(d); if (s > best) { best = s; angle = d; } };
+    for (let i = -32; i <= 32; i++) check(i / 4);
+    const coarse = angle;
+    for (let i = -6; i <= 6; i++) check(coarse + i * .04);
+    if (Math.abs(angle) < .16 || Math.abs(angle) > 8 || best < base * 1.45 || best < w*w*.12) return 0;
+    return angle * Math.PI / 180;
+  }
+
+  async function photoCanvas(file) {
+    let image, url;
+    try {
+      if (typeof createImageBitmap === 'function') {
+        try { image = await createImageBitmap(file); } catch (_) { /* 이미지 태그로 재시도 */ }
+      }
+      if (!image) {
+        url = URL.createObjectURL(file);
+        image = new Image();
+        await new Promise((resolve, reject) => {
+          image.onload = resolve;
+          image.onerror = () => reject(new Error('사진을 열 수 없어요. JPG 또는 PNG 파일을 확인해 주세요.'));
+          image.src = url;
+        });
+      }
+      let a = 0;
+      try { a = staffAngle(image); } catch (_) { /* 원본 방향 유지 */ }
+      const c = document.createElement('canvas'), cs = Math.cos(a), sn = Math.abs(Math.sin(a));
+      const w = image.width * cs + image.height * sn, h = image.height * cs + image.width * sn;
+      const k = Math.min(1, 3840 / Math.max(w,h), Math.sqrt(8000000 / (w*h)));
+      c.width = Math.max(1, Math.round(w*k)); c.height = Math.max(1, Math.round(h*k));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+      if (!a) ctx.drawImage(image,0,0,c.width,c.height);
+      else {
+        ctx.save(); ctx.translate(c.width/2,c.height/2); ctx.rotate(-a); ctx.scale(k,k);
+        ctx.drawImage(image,-image.width/2,-image.height/2); ctx.restore();
+      }
+      return c;
+    } finally {
+      if (image && image.close) image.close();
+      if (url) URL.revokeObjectURL(url);
+    }
+  }
+
   function create(reader) {
     async function tiedAnalyzer() {
       await reader.ready();
@@ -59,12 +137,14 @@
     }
 
     async function recognize(files, { title, solfa, fresh = false, busy = () => {}, ask = async () => null, fileName, onParts }) {
-      const r = await reader.recognize(files, { title, fresh: fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+      const r = await reader.recognize(files, { photoCanvas, title, fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+      const helper = root.AIHelp;
+      const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { title, solfa, onStatus: t => busy(t), lineRead: (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
-      try { const H = window.AIHelp; if (H && H.readTab && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });
+      try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });
         if (t2) { r.tab = t2; const q = t2.ai7 || {}; aiNote = ' · Claude 가 ' + (q.aiLines || 0) + '줄을 읽음' + (q.offBars ? ' (박자가 안 맞는 마디 ' + q.offBars + '개)' : ''); } } } catch (e) { console.warn('Claude 줄 읽기', e); }
       return { tab: r.tab, summary: reader.summary(r.report) + aiNote };
     }

@@ -1025,7 +1025,7 @@
       const models = [];
       let p = Promise.resolve();
       files.forEach((f, i) => {
-        p = p.then(() => toCanvas(f)).then(c => new Promise(r => setTimeout(() => r(c), 0))).then(c => {
+        p = p.then(() => opt.photoCanvas && f && !f.getContext ? opt.photoCanvas(f) : toCanvas(f)).then(c => new Promise(r => setTimeout(() => r(c), 0))).then(c => {
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0 });

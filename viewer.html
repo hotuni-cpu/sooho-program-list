@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 11:49">
+  <meta name="sooho-upgrade" content="2026-12-16 11:52">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3663,9 +3663,8 @@ const GPV_BOOST = (() => {
   }
   function torchStop() { TORCH.gen++; const t = TORCH.track; TORCH.track = null; TORCH.ok = false; if (t) { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } try { t.stop(); } catch (e) { /* 무시 */ } } }
   function torchPulse(first) {
-    if (!first) return;   // 마디 첫 박만 (12-16 11:49 수호: 「핸드폰 후레쉬는 마디 첫받만 깜빡이게 만들자」) — 2·3·4박은 켜지 않음
     const t = TORCH.track; if (!t || !TORCH.ok || t.readyState !== 'live') return;
-    const dur = first ? 80 : 30;
+    const dur = first ? 80 : 20;   // 2·3·4박은 아주 짧게 (12-16 11:52 수호: 「마디첫박은 지금처럼 하고 2,3,4박은 아주빫은시간 깜빡이게」 — 전에는 0.03초)
     try { t.applyConstraints({ advanced: [{ torch: true }] }).then(() => setTimeout(() => { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } }, dur)).catch(() => {}); } catch (e) { /* 무시 */ }
   }
   function beatOf(tick) {

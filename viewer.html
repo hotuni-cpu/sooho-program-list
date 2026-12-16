@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 12:02">
+  <meta name="sooho-upgrade" content="2026-12-16 12:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3685,7 +3685,12 @@ const GPV_BOOST = (() => {
       const on = el >= 0 && (el < 100 || (ENS.shownKey !== x.key && el < 170));   // 0.1초 (18:47 수호: 「깜빡이는 시간은 0.1초로 하자」)
       if (on) ENS.shownKey = x.key;
       ensBarColor(on ? (x.b === 0 ? 'R' : 'G') : 'W'); }
-    if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead - CLK.wall0) * spd())); if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key; if (fresh) torchPulse(y.b === 0); } }
+    /* 플래시는 박의 시계 시각에 맞춰 미리 예약 (12-16 12:05 수호: 「플래시가 박자가 흔들려」) — 전에는 화면 그림 한 장마다 「박이 지났나」를 보고 바로 켰다(그림 간격만큼 늦음이 들쭉날쭉).
+       이제 0.15초 앞의 박을 미리 찾아 그 박의 시각 − 켜지는 시간(lead)에 맞춰 켠다 */
+    if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead + 150 - CLK.wall0) * spd()));
+      if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key;
+        if (fresh) { const at = CLK.wall0 + (clockTickToMs(map, y.bs) - CLK.ms0) / Math.max(0.05, spd()), wait = at - TORCH.lead - now, first = y.b === 0;
+          if (wait > -40) setTimeout(() => { if (ENS.on && (S.playing || MET.counting)) torchPulse(first); }, Math.max(0, wait)); } } }
   }
   function ensBarColor(c) {   // 첫 박 = 빨강, 나머지 박 = 초록, 평소 흰색
     const a = el.app; if (!a.classList.contains('hl-green')) c = 'W';   // 합주가 아니어도 초록 커서면 깜빡임 (2026-12-06)
@@ -10550,7 +10555,7 @@ const GPV_BOOST = (() => {
     const es = entries(); if (!es.length || !S.score) return;
     if (tick == null) { const k = Core.findEntry(es, S.lastTick || 0); tick = es[Math.max(0, k - (back || 0))].start; }
     const e = es[Core.findEntry(es, tick)];
-    if (ENS.on && !NE.on) { ensLead(tick); return; }
+    if (ENS.on && !NE.on) { if (S.playing || MET.counting) return; ENS.posTick = tick; seekTick(tick, false); return; }   // 합주: 자리만 정함, 시작은 「카운트」로 (12-16 수호)
     if (S.ciMode && e) { if (MET.counting) { metCancelCount(); } countGo(e.index); return; }
     if (MET.counting) metCancelCount();
     S.pauseAt = 0; cancelReturnToStart(); seekTick(tick, true); S.playStart = tick;
@@ -10719,7 +10724,7 @@ const GPV_BOOST = (() => {
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
     if (ENS.on && !NE.on) {   // 합주 모드: 재생 = 지금 자리부터 스틱 4번 치고 같이 시작, 세는 중·재생 중이면 멈춤
       if (MET.counting) { metCancelCount(); clearTimeout(BAND.timer); return; }
-      if (!S.playing) { ensLead(S.lastTick); return; }
+      if (!S.playing) return;   // 합주: 재생 단추·스페이스·두 번 누름으로는 시작하지 않음 — 마디를 눌러 자리를 정하고 「카운트」로 (12-16 12:05 수호: 「합주모드에서는 한번클릭으로 재생시작이 돼면 안돼 … 카운터를 눌러야 시작하게해」). 멈추기는 그대로
     }
     const keepEdit = !!NE.keepOn; NE.keepOn = false;   // 수정 모드에서 스페이스로 재생: 수정 모드를 끄지 않는다(neSpacePlay)
     if (!S.playing && NE.on && !keepEdit && S.mode !== 'doc') { neSpacePlay(); return; }   // 수정 모드에서는 어떤 재생 단추로든 수정 모드를 유지한 채 커서 자리부터 재생(입력창은 숨김) — 2026-12-02 수호: 「이 상황에서도 수정 모드 유지하면서 재생」

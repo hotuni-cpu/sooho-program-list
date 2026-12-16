@@ -546,6 +546,34 @@
     }
   }
 
+  // 기존 분류기가 만든 16×24 명암 특징을 재사용한다. 5는 오른쪽 위와 왼쪽 아래가
+  // 열리고 8은 양쪽이 닫힌다. 중앙의 줄과 겹치는 부분만으로는 판단하지 않는다.
+  function checkFretShape(d,g) {
+    if (d.ignored || d.reject || d.verified || d.vec || d.paren || d.merged ||
+        d.twoDigit || d.pairLead || !/^[58]$/.test(d.label) || d.z?.length!==384) return;
+    const [x,y,r,b]=d.box, w=r-x+1, h=b-y+1;
+    if (w<8 || h<11 || h<g*.6 || h>g*1.15 || w/h<.55 || w/h>1.1) return;
+    const ink=(l,t,r,b)=>{
+      let sum=0;
+      for(let j=t;j<=b;j++) for(let i=l;i<=r;i++) sum+=d.z[j*16+i];
+      return sum/((r-l+1)*(b-t+1));
+    };
+    const ul=ink(2,6,4,8), ur=ink(11,6,14,8);
+    const ll=ink(1,16,4,18), lr=ink(11,16,14,18);
+    let value;
+    if (String(d.label)==='8' && ul>.58 && ur<.32 && ll<.32 && lr>.56 &&
+        ink(3,2,12,3)>.68 && ink(5,10,10,12)>.6 && ink(7,7,10,8)<.42)
+      value='5';
+    if (String(d.label)==='5' && ul>.58 && ur>.58 && ll>.58 && lr>.58 &&
+        ink(6,6,9,8)<.31 && ink(6,16,9,18)<.31 && ink(5,10,10,12)>.7)
+      value='8';
+    // 2의 대각선은 위쪽 오른편에서 아래쪽 왼편으로 내려가며 밑줄과 만난다.
+    if (String(d.label)==='5' && ul<.28 && ur>.58 && lr<.25 &&
+        ink(8,10,11,12)>.55 && ink(4,16,7,18)>.55 && ink(2,21,13,22)>.72)
+      value='2';
+    if (value) { d.was=d.label; d.label=value; }
+  }
+
   // TAB의 두 자리 프렛. 이 페이지에서 확인한 글꼴만 비교하고 검증된 숫자는 유지한다.
   function fretPairs(model, canvas) {
     const ctx = canvas.getContext('2d');
@@ -635,6 +663,7 @@
       if(votes.size===1 && (count>=2 || (item.two && votes.has('2'))))merge(item,[...votes][0]);
     }
     for (const item of samples) merge(item,item.tail);
+    for (const {g,digits} of rows) for (const d of digits) checkFretShape(d,g);
     // 0과 9를 혼동한 경우 위쪽 구멍, 가운데 가로획, 왼쪽 아래 열린 획을 함께 확인한다.
     for (const {g,digits} of rows) for (const d of digits) {
       if (String(d.label)!=='0' || d.ignored || d.verified || d.vec || d.paren || d.score>.86) continue;

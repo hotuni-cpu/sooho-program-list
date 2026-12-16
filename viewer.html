@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 09:49">
+  <meta name="sooho-upgrade" content="2026-12-16 10:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -703,6 +703,7 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .paper.hz .clip { clip-path: none; touch-action: pan-x pan-y; width: max-content; min-width: 100%; }
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
+#btnHz:not(.hz-on) { background: #d5d5d5; border-color: #bdbdbd; color: #333; }   /* 꺼져 있을 때 회색 (12-16 09:52 수호: 「악보한줄로 버튼은 회색으로」) */
 #btnHz.hz-on { background: #1f9d55 !important; border-color: #1f9d55 !important; color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1f9d55, 0 0 10px #1f9d55; }
 /* 확대한 화면에서도 두 번 누르기(재생·정지) 등 터치가 먹히게: 브라우저의 「두 번 눌러 확대」만 끈다. 손가락 두 개로 확대·이동은 그대로 (2026-12-01 수호 보고) */
 html, body { touch-action: manipulation; }
@@ -4864,7 +4865,10 @@ const GPV_BOOST = (() => {
   }
   function profApply(score) {   // 표기(1단·2단…)를 엔진에: 모든 파트일 때는 트랙마다 따로
     const map = { default: AT.StaveProfile.Default, scoretab: AT.StaveProfile.ScoreTab, tab: AT.StaveProfile.Tab, score: AT.StaveProfile.Score }, v = el.selProfile.value, d = S.api.settings.display;
-    const all = allPartsOn() && score && score.tracks.length > 1, want = all ? AT.StaveProfile.Default : map[v];
+    const all = allPartsOn() && score && score.tracks.length > 1; let want = all ? AT.StaveProfile.Default : map[v];
+    /* 줄 없는 악기(보컬 등) 한 트랙만 볼 때 「타브만」이면 그릴 줄이 하나도 없어 그리기가 멈췄다 (12-16 09:52 수호 「아직 보컬 악보는 안나와」 — 확인: alphaTab addBars 에서 오류, 그림이 반쯤 흐린 채 멈춤)
+       → 그 트랙은 오선으로 그린다 */
+    if (!all && score && want === AT.StaveProfile.Tab) { const t = score.tracks[S.trackIndex]; if (t && t.staves.every(st => !st.isPercussion && !(st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length))) { want = AT.StaveProfile.Default; t.staves.forEach(st => { st.showTablature = false; st.showStandardNotation = true; }); } }
     if (all) score.tracks.forEach(t => t.staves.forEach(st => { const str = !st.isPercussion && st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length > 0;
       if (str) { st.showTablature = v !== 'score'; st.showStandardNotation = v !== 'tab'; } else { st.showTablature = false; st.showStandardNotation = true; } }));
     if (d.staveProfile !== want) { d.staveProfile = want; return true; } return false;
@@ -5108,7 +5112,7 @@ const GPV_BOOST = (() => {
   const chordColor = () => { try { const v = localStorage.getItem('gpv.chordColor') || ''; if (/^#[0-9a-f]{6}$/i.test(v)) return /^#0{6}$/.test(v) ? '' : v; return OLD_COLS[v] || ''; } catch (e) { return ''; } };
   const numPref = (k, lo, hi, d) => { try { const v = localStorage.getItem(k); return v != null && +v >= lo && +v <= hi ? +v : d; } catch (e) { return d; } };
   const chordSize = () => numPref('gpv.chordSize', 0.5, 2, 1);
-  const tabGap = () => numPref('gpv.tabGap', 0.6, 1.6, 1);          // 타브 줄 폭(줄 사이 간격) 60~160% (2026-12-02)
+  const tabGap = () => numPref('gpv.tabGap', 0.6, 1.6, 1) * 0.8;    // 타브 줄 폭(줄 사이 간격) 60~160% (2026-12-02) — 모두 20% 좁게 (12-16 09:52 수호: 「기타 6선지가 너무 폭이커 20프로 줄여」). 막대 값은 그대로, 실제 폭 = 막대 값 × 0.8
   const tabSize = () => numPref('gpv.tabSize', 0.5, 2, 1);        // 타브 숫자 크기 50~200% (음표 크기와 따로)     // 코드 크기 50~200%
   /* 코드 보기: 악보대로 | 계이름대로 (2026-12-07 수호). 계이름대로 = 계이름(조표의 「도」를 기준)과 같은 만큼 옮겨 C 장조·Am 단조의 코드로 보여 준다.
      악보(파일·수정 칸)는 그대로 두고 그릴 때 글자만 바꾼다. 그릴 때는 어느 마디인지 알 수 없어, 코드 이름마다 그 코드가 가장 많이 나온 마디의 조표를 쓴다(곡 중간에 조가 바뀌어도 대부분 맞음) */
@@ -24241,7 +24245,7 @@ const GPV_BOOST = (() => {
         R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.padX', R.value); } catch (e) { /* 무시 */ } apply(); clearTimeout(tm); tm = setTimeout(() => { try { S.layoutReady = false; S.fitPasses = 0; if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 250); }); } }
     /* 코드 크기·가로 길이·색, 타브 숫자 굵기 (2026-12-01 수호) */
     const reChord = () => { try { chordFontApply(S.api.settings); S.api.updateSettings(); if (S.score) S.api.render(); } catch (e) { /* 무시 */ } };
-    [['rngChSize', 'outChSize', 'gpv.chordSize', chordSize, true], ['rngChWidth', 'outChWidth', 'gpv.chordWidth', chordWidth, true], ['rngTabW', 'outTabW', 'gpv.tabW', tabW, false], ['rngTabSize', 'outTabSize', 'gpv.tabSize', tabSize, true], ['rngTabGap', 'outTabGap', 'gpv.tabGap', tabGap, true]].forEach(([r, o, k, get, pct]) => {
+    [['rngChSize', 'outChSize', 'gpv.chordSize', chordSize, true], ['rngChWidth', 'outChWidth', 'gpv.chordWidth', chordWidth, true], ['rngTabW', 'outTabW', 'gpv.tabW', tabW, false], ['rngTabSize', 'outTabSize', 'gpv.tabSize', tabSize, true], ['rngTabGap', 'outTabGap', 'gpv.tabGap', () => numPref('gpv.tabGap', 0.6, 1.6, 1), true]].forEach(([r, o, k, get, pct]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); let tm = 0;
       VIEW_SYNC.push(() => { R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); });
       R.addEventListener('input', () => { O.textContent = R.value + (pct ? '%' : ''); try { localStorage.setItem(k, String(pct ? +R.value / 100 : +R.value)); } catch (e) { /* 무시 */ } clearTimeout(tm); tm = setTimeout(() => { if (k === 'gpv.tabSize' || k === 'gpv.tabW' || k === 'gpv.tabGap') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.lyricW') { applyLyricSize(lyricSize(), true); return; } if (k === 'gpv.tabW') { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } } else reChord(); }, 200); });

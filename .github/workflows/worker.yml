@@ -2,7 +2,7 @@
 # worker/ 가 바뀌어 main 에 올라오면 깃허브가 서버를 새로 올린다.
 # 필요한 비밀(깃허브 → Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN  — Cloudflare 에서 만든 열쇠 (「Edit Cloudflare Workers」 틀)
-#   CLOUDFLARE_ACCOUNT_ID — Cloudflare 계정 번호
+#   (계정 번호는 넣지 않음 — 열쇠에 「멤버십 읽기」가 있어 계정이 하나면 wrangler 가 알아서 찾는다. 2026-12-16 수호가 계정 ID 를 못 찾아서)
 # GH_TOKEN·VIEW_KEY·ADMIN_KEY 같은 서버 비밀은 Cloudflare 에 그대로 남는다(--keep-vars 로 대시보드 값도 지우지 않음).
 name: 공유 서버 올리기
 on:
@@ -18,6 +18,5 @@ jobs:
       - uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: worker
           command: deploy --keep-vars

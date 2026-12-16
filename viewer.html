@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 17:38">
+  <meta name="sooho-upgrade" content="2026-12-16 17:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5482,7 +5482,7 @@ const GPV_BOOST = (() => {
     if (L < 5) { t.style.stroke = paperColor(); t.style.strokeWidth = ((5 - L) * fz * 0.0065).toFixed(2) + 'px'; t.style.paintOrder = 'fill'; t.style.strokeLinejoin = 'round'; return; }
     if (!wExtra(L)) return;
     const d = wExtra(L) * fz / 2, dd = d * 0.7, pts = L < 6 ? [[d, 0], [-d, 0]] : [[d, 0], [-d, 0], [0, d], [0, -d]]; if (d > 0.45) pts.push([dd, dd], [-dd, dd], [dd, -dd], [-dd, -dd]);
-    t.__boldC = pts.map(p => { const c = t.cloneNode(true); c.removeAttribute('id'); c.dataset.boldClone = '1'; c.dataset.bo = p[0].toFixed(2) + ',' + p[1].toFixed(2); c.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + p[0].toFixed(2) + ',' + p[1].toFixed(2) + ')').trim()); c.style.stroke = ''; t.parentNode.insertBefore(c, t); return c; });
+    t.__boldC = pts.map(p => { const c = t.cloneNode(true); c.removeAttribute('id'); c.removeAttribute('data-ly'); c.removeAttribute('data-ly-slot'); c.dataset.boldClone = '1'; c.dataset.bo = p[0].toFixed(2) + ',' + p[1].toFixed(2); c.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + p[0].toFixed(2) + ',' + p[1].toFixed(2) + ')').trim()); c.style.stroke = ''; t.parentNode.insertBefore(c, t); return c; });
   }
   const beatKeep = () => { try { const v = localStorage.getItem('gpv.beatKeep'); return v != null && v !== '' && +v >= 0 && +v <= 100 ? +v : 90; } catch (e) { return 90; } };
   const stemGap = () => { try { const v = localStorage.getItem('gpv.stemGap'); return v != null && +v >= 0 && +v <= 10 ? +v : 2; } catch (e) { return 2; } };
@@ -6055,8 +6055,9 @@ const GPV_BOOST = (() => {
       const on = true, showLy0 = keepLyric || lyricOn();   // 계이름은 늘 넣어 자리를 잡고, 안 보이기는 그릴 때 숨김(solfaOn) — 2026-12-05
       /* 모든 파트(공용) 보기에서는 가사를 보컬(멜로디) 악보에만 (12-15 16:41 수호: 「공용모드악보에서 가사는 멜로디악보에만 적어주면돼」) — 다른 파트의 가사는 그리지만 않는다(파일에는 그대로, 한 파트 보기에서는 전처럼 보임) */
       let lyOnly = false; try { lyOnly = !keepLyric && allPartsOn() && score.tracks.length > 1 && score.tracks.some(t => Math.floor(partRank(t)) === 0); } catch (e) { /* 무시 */ }
+      const lyricStaff = lyOnly ? melodyStaff(score) : null;
       score.tracks.forEach(t => {
-        const showLy = showLy0 && !(lyOnly && Math.floor(partRank(t)) !== 0);
+        const showLy = showLy0 && (!lyOnly || t === lyricStaff);
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
         let solN = 0, lyN = 0;
@@ -6096,6 +6097,8 @@ const GPV_BOOST = (() => {
           bt.lyrics = ly;
         });
       });
+      score.__lySource = captionSource(score);
+      if (showLy0 && !keepLyric) displayNotationLyrics(score,lyOnly,lyricStaff);
     } catch (e) { console.warn('계이름', e); }
     return n;
   }
@@ -6285,7 +6288,8 @@ const GPV_BOOST = (() => {
   function lyDeclump() {
     const host = document.getElementById('at'); if (!host) return;
     host.querySelectorAll('[data-ly-wrap]').forEach(n => n.remove());
-    const rows = new Map(), all = [...host.querySelectorAll('text[data-ly]')]; let fitMin = 1, fitN = 0, pairMin = 1, pairN = 0, pairTot = 0; const pairR = [];
+    const seenLyric = new Map();
+    const rows = new Map(), all = [...host.querySelectorAll('text[data-ly]:not([data-bold-clone])')]; let fitMin = 1, fitN = 0, pairMin = 1, pairN = 0, pairTot = 0; const pairR = [];
     all.forEach(t => { if (t.style.clipPath) t.style.clipPath = ''; if (t.__boldC) t.__boldC.forEach(c => { c.style.clipPath = ''; }); });
     /* 먼저 지난번 밀기를 모두 되돌리고(쓰기), 그다음 한꺼번에 잰다(읽기) — 번갈아 하면 글자마다 화면 계산을 새로 해서 느렸다 (2026-12-02) */
     const boldSync = t => { if (t.__boldC) t.__boldC.forEach(c => { if (!c.dataset.bo) return; c.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + c.dataset.bo + ')').trim()); c.style.fontSize = t.style.fontSize; }); };   // 굵게 사본도 원래 글자를 따라감
@@ -6298,6 +6302,18 @@ const GPV_BOOST = (() => {
     all.forEach(t => {
       const svg = t.ownerSVGElement; if (!svg) return;
       const r = t.getBoundingClientRect(); if (!r.width) return;
+      // Suppress only a second drawing of the same text at the same position.
+      let seen = seenLyric.get(svg);
+      if (!seen) { seen = new Set(); seenLyric.set(svg,seen); }
+      const id = [r.left.toFixed(1),r.top.toFixed(1),t.dataset.lySlot,t.textContent].join('|');
+      const duplicate = seen.has(id);
+      if (duplicate || t.dataset.lyDuplicate) {
+        t.style.visibility = duplicate ? 'hidden' : '';
+        if(t.__boldC) t.__boldC.forEach(c=>{c.style.visibility=t.style.visibility});
+        if(duplicate){ t.dataset.lyDuplicate='1'; return; }
+        delete t.dataset.lyDuplicate;
+      }
+      seen.add(id);
       /* 휴대폰은 화면 전체를 줄여(zoom) 보여 주고 getBoundingClientRect 는 줄이기 전 크기로 고쳐 알려 주는데(GPV_ZOOMFIX), getScreenCTM 은 줄인 화면 기준이라 비율을 맞춘다 —
          전에는 휴대폰에서 가사를 밀 때 필요한 만큼의 약 1.5배를 밀었다 (2026-12-02) */
       const ctm = t.getScreenCTM(), k = ctm && ctm.a ? ctm.a / (window.GPV_ZOOMFIX || 1) : 1;
@@ -6399,7 +6415,7 @@ const GPV_BOOST = (() => {
     const Z = window.GPV_ZOOMFIX || 1, p0 = new DOMPoint(x0, y0).matrixTransform(m);
     // 높이: 윗줄에 있는 가사 줄의 기준선에 맞춘다(줄마다 높이가 달라 줄 간격만으로는 위로 떴다). 윗줄에 가사가 없으면 줄 아래끝에 맞춤
     let ty = null; { const pt = sc.r.top + prev.y * sc.k, pb = sc.r.top + (prev.y + prev.h + 40) * sc.k, ys = [];
-      document.querySelectorAll('#at text[data-ly]').forEach(q => { if (q === t) return; const qr = q.getBoundingClientRect(); const qc = (qr.top + qr.bottom) / 2; if (!qr.width || qc < pt || qc > pb) return; const qm = q.getScreenCTM(); if (qm) ys.push(new DOMPoint(+q.getAttribute('x') || 0, +q.getAttribute('y') || 0).matrixTransform(qm).y); });
+      document.querySelectorAll('#at text[data-ly]:not([data-bold-clone])').forEach(q => { if (q === t) return; const qr = q.getBoundingClientRect(); const qc = (qr.top + qr.bottom) / 2; if (!qr.width || qc < pt || qc > pb) return; const qm = q.getScreenCTM(); if (qm) ys.push(new DOMPoint(+q.getAttribute('x') || 0, +q.getAttribute('y') || 0).matrixTransform(qm).y); });
       if (ys.length) { ys.sort((a, b) => a - b); ty = ys[ys.length >> 1]; } }
     const dyC = ty != null ? ty - p0.y : ((prev.y + prev.h) - (cur.y + cur.h)) * sc.k * Z;
     const p1 = new DOMPoint(p0.x + dxScr * Z, p0.y + dyC).matrixTransform(pm.inverse());
@@ -6460,6 +6476,7 @@ const GPV_BOOST = (() => {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const score = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, S.api.settings);
+      readWordClock(bytes, score);
       loadScore(score, file.name, false);
     } catch (e) {
       console.error(e);
@@ -12424,14 +12441,280 @@ const GPV_BOOST = (() => {
   /* 보컬 자막 / 보컬 악보 (12-16 09:18 수호: 「보컬을 좌우 반반 나눠서 보컬자막/보컬악보 로 나눠서 선택하게 해줘」) — 「보컬 악보」면 내 악기는 보컬 그대로, 자막만 띄우지 않고 악보를 보여 줌 (gpv.vocalView = 'score') */
   const voxSub = () => { try { return voxIs() && !(localStorage.getItem('gpv.myInst') === '보컬' && localStorage.getItem('gpv.vocalView') === 'score'); } catch (e) { return false; } };
   const voxLand = () => { try { return matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };   // PC 도 가로 화면이면 핸드폰과 같은 전체 화면 자막(같은 엔진) (12-13 23:06 수호: 「pc도 가로화면 하면 핸드폰처럼 자막모드로, 핸드폰이랑 같은 엔진」)
-  function voxWords() {
+  // Caption timing is stored relative to the played bar, never to an accompaniment note.
+  const lyricFile = 'Content/sooho-sync/word-clock.json';
+  function readWordClock(bytes, score) {
+    if (bytes[0] !== 80 || bytes[1] !== 75) return;
+    try {
+      const path = new TextEncoder().encode(lyricFile);
+      let i = bytes.length - path.length;
+      while ((i = bytes.lastIndexOf(path[0], i)) >= 0) {
+        if (path.every((x,k) => bytes[i+k] === x)) break;
+        if (!i) return;
+        i--;
+      }
+      if (i < 0) return;
+      const e = (zipList(bytes) || []).find(e => e.name === lyricFile);
+      if (!e || e.method !== 0 || e.data.length > 4000000 || zcrc(e.data) !== e.crc) return;
+      const c = JSON.parse(new TextDecoder().decode(e.data));
+      if (c.v !== 1 || c.n !== score.masterBars.length || !Array.isArray(c.rows) || !c.rows.length ||
+          !c.rows.every(r => Number.isInteger(r.bi) && r.bi >= 0 && r.bi < c.n &&
+          Number.isInteger(r.pass) && r.pass >= 0 && typeof r.w === 'string' &&
+          [r.at,r.end,r.sg].every(Number.isFinite) && r.end >= r.at)) return;
+      score.__wordClock = c;
+    } catch (e) { console.warn('보컬 단어 시각 읽기', e); }
+  }
+  function writeWordClock(bytes, clock) {
+    if (!clock?.rows?.length) return bytes;
+    const ents = zipList(bytes);
+    if (!ents) throw new Error('가사 시각을 저장할 수 없는 악보입니다.');
+    const d = new TextEncoder().encode(JSON.stringify(clock));
+    const keep = ents.filter(e => e.name !== lyricFile);
+    keep.push({ nameB:new TextEncoder().encode(lyricFile), flags:0, method:0, time:0, date:33,
+      crc:zcrc(d), cs:d.length, us:d.length, data:d });
+    return zipMake(keep);
+  }
+  function clockWords(clock, es) {
+    const bars = new Map(), visits = new Map(), out = [];
+    for (const r of clock.rows) {
+      if (!bars.has(r.bi)) bars.set(r.bi, new Map());
+      const m = bars.get(r.bi);
+      if (!m.has(r.pass)) m.set(r.pass, []);
+      if (r.w) m.get(r.pass).push(r);
+    }
+    es.forEach((e,ei) => {
+      const pass = visits.get(e.index) || 0, m = bars.get(e.index);
+      visits.set(e.index, pass + 1);
+      if (!m) return;
+      for (const r of m.get(pass) || m.get(0) || [])
+        out.push({ei, tick:e.start+r.at, end:e.start+r.end, sg:e.start+r.sg, w:r.w, start:r.start});
+    });
+    return out;
+  }
+  function captionSource(score) {
+    let source = -1, timed = -1, count = -1;
+    score.tracks.forEach((t,ti) => {
+      let words = 0, anchors = 0;
+      for (const bar of t.staves[0]?.bars || []) for (const b of bar.voices[0]?.beats || []) {
+        if (!String(b.__ly?.[0] || '').trim()) continue;
+        words++; if (b.__lyA === 'T') anchors++;
+      }
+      if (words && (anchors > timed || (anchors === timed && words > count))) {
+        source = ti; timed = anchors; count = words;
+      }
+    });
+    return source;
+  }
+  function correctedCaptionText(words, lines) {
+    if (!words.length || !lines?.length) return;
+    const target = lines.join(' ').trim();
+    const before = voxBare(words.map(w=>w.w).join(''));
+    const after = voxBare(target);
+    if (!before || !after || before === after) return;
+    const revised = target.split(/\s+/);
+    if (revised.length === words.length) {
+      words.forEach((r,k)=>{r.w=revised[k]});
+      return;
+    }
+    // One-for-one spelling corrections keep every original word boundary.
+    const chars = Array.from(after);
+    if (Array.from(before).length === chars.length) {
+      let pos=0;
+      words.forEach(r=>{r.w=r.w.replace(/[^\s-]/gu,()=>chars[pos++]);});
+      return;
+    }
+    if (before.length * after.length > 4000000) return;
+    const aligned=words.map(w=>({...w}));
+    const parts=voxUserParts(aligned,lines);
+    if (parts && aligned.every(w=>w.d?.trim()) && voxBare(aligned.map(w=>w.d).join(''))===after)
+      aligned.forEach((w,k)=>{words[k].w=w.d.trim()});
+  }
+  function captureWordClock(head, n, source) {
+    const es = entries(), score = S.score;
+    const shift = rows => ({v:1, n, rows:rows.map(r => ({...r, bi:r.bi+head}))});
+    if (source == null && score.__wordClock?.n === score.masterBars.length) return shift(score.__wordClock.rows);
+    const ti = source ?? captionSource(score);
+    if (ti < 0) return null;
+    const W = voxWords(ti), seen = new Map();
+    if (!W.length) throw new Error('기존 가사 시간을 아직 읽지 못했어요. 악보가 열린 뒤 다시 시도해 주세요.');
+    const pass = es.map(e => { const p = seen.get(e.index) || 0; seen.set(e.index,p+1); return p; });
+    // Retain timing even when the approved subtitle changed the spelling.
+    let lines = null;
+    if (source == null) try { lines = JSON.parse(localStorage.getItem('gpv.voxUser.' + voxUserKey()) || 'null'); } catch (e) { /* no approved text */ }
+    if (Array.isArray(lines) && lines.length) correctedCaptionText(W,lines);
+    return shift(W.map(w => {
+      const e = es[w.ei];
+      return {bi:e.index, pass:pass[w.ei], at:w.tick-e.start, end:w.end-e.start,
+        sg:(w.sg || w.end)-e.start, w:w.w, start:!!w.start};
+    }));
+  }
+
+  // Match ordered syllables to distinct attacks. Extra notes are melismas.
+  function lyricUnits(text) {
+    const units = String(text).normalize('NFC').match(/[가-힣]|[a-zA-Z0-9]+(?:['’][a-zA-Z]+)*|[^\s]/gu) || [];
+    const out = [];
+    for (const u of units) {
+      if (out.length && /^[.,!?…~:;，。！？-]$/u.test(u)) out[out.length-1] += u;
+      else out.push(u);
+    }
+    return out;
+  }
+  function scoreLyric(b) {
+    if ('__ly' in b) return String(b.__ly?.[0] || '').trim();
+    for (let t of b.lyrics || []) {
+      t = String(t || '').trim();
+      if (!t || t[0] === SOLFA_MARK) continue;
+      return t[0] === LY_MARK ? lyParse(t).txt : t;
+    }
+    return '';
+  }
+  function alignLyricBar(rows, beats, duration) {
+    const notes = beats.filter(b => !b.isEmpty && !b.graceType && !b.isRest &&
+      b.notes?.some(n => !n.isTieDestination && !n.isDead));
+    const result = new Map(), units = [];
+    if (!notes.length || !rows.length) return result;
+    rows.forEach((r,i) => {
+      const chars = lyricUnits(r.w);
+      const end = Math.max(r.at+1, Math.min(duration,rows[i+1]?.at ?? duration,Math.max(r.end,r.at+duration/8)));
+      chars.forEach((ch,k) => units.push({ch,at:r.at+(end-r.at)*k/chars.length,space:i>0 && !k}));
+    });
+    const m = units.length, n = notes.length;
+    if (!m) return result;
+    function put(i,j) {
+      const b = notes[j], prev = result.get(b) || '';
+      result.set(b,prev+(prev && units[i].space ? ' ' : '')+units[i].ch);
+    }
+    if (m > n || m*n > 65536) {
+      units.forEach((u,i)=>put(i,Math.min(n-1,Math.floor(i*n/m))));
+      return result;
+    }
+    const hint = notes.map(b=>lyricUnits(scoreLyric(b))[0]);
+    const trace = new Uint8Array((m+1)*(n+1));
+    let prev = new Float64Array(n+1), cur = new Float64Array(n+1);
+    for(let i=1;i<=m;i++){
+      cur.fill(Infinity);
+      const u = units[i-1];
+      for(let j=i;j<=n;j++){
+        const dist = Math.abs((notes[j-1].playbackStart || 0)-u.at)/duration;
+        const use = prev[j-1]+dist-(hint[j-1]===u.ch ? 0.55 : 0);
+        if (use < cur[j-1]) { cur[j]=use; trace[i*(n+1)+j]=1; }
+        else cur[j]=cur[j-1];
+      }
+      [prev,cur]=[cur,prev];
+    }
+    const slots=[];
+    for(let i=m,j=n;i && j;j--) if(trace[i*(n+1)+j]) slots[--i]=j-1;
+    slots.forEach((j,i)=>put(i,j));
+    return result;
+  }
+  function clockBars(clock) {
+    const bars = new Map();
+    for (const r of clock.rows) if (!r.pass && r.w) {
+      if (!bars.has(r.bi)) bars.set(r.bi,[]);
+      bars.get(r.bi).push(r);
+    }
+    return bars;
+  }
+  function notationLyrics(score, track, bars, vocal) {
+    const out = new Map();
+    track.staves[0].bars.forEach((bar,bi)=>{
+      const rows = bars.get(bi), beats = bar.voices[0]?.beats || [];
+      if (!rows?.length || !beats.length) return;
+      const dur = Math.max(1,score.masterBars[bi].calculateDuration());
+      if (vocal) {
+        const positions = alignLyricBar(rows, beats, dur);
+        if (positions.size) {
+          positions.forEach((w,b)=>out.set(b,LY_MARK+'N0'+LY_END+w));
+          return;
+        }
+      }
+      // Accompaniment may have no attack at the vocal onset. Use the existing timed slot.
+      const hosts = beats.filter(b=>!b.graceType && !b.isEmpty);
+      if (!hosts.length) hosts.push(beats[0]);
+      rows.forEach((r,i)=>{
+        const b = hosts[Math.min(hosts.length-1,Math.floor(i*hosts.length/rows.length))];
+        const slot = Math.min(47,Math.max(0,Math.round(r.at*48/dur)))+(r.start?100:0);
+        out.set(b,out.has(b)?out.get(b)+' '+r.w:LY_MARK+'T'+slot+LY_END+r.w);
+      });
+    });
+    return out;
+  }
+  function melodyStaff(score) {
+    const vocals = score.tracks.filter(t=>Math.floor(partRank(t)) === 0);
+    return vocals.find(t=>t.staves[0]?.bars.some(b=>b.voices[0]?.beats.some(bt=>bt.notes?.length))) || vocals[0];
+  }
+  function melodyPositions(score, bars) {
+    const t = melodyStaff(score);
+    if (!t) return bars;
+    const result = new Map(bars);
+    for (const [bi,rows] of bars) {
+      const beats = t.staves[0]?.bars[bi]?.voices[0]?.beats || [];
+      const m = alignLyricBar(rows,beats,Math.max(1,score.masterBars[bi].calculateDuration()));
+      if (m.size) result.set(bi,Array.from(m,([b,w])=>({w,at:b.playbackStart || 0})));
+    }
+    return result;
+  }
+  function displayNotationLyrics(score, all, staff) {
+    if (score.tracks.length < 2 && !score.__wordClock &&
+        !(score.tracks[0] && Math.floor(partRank(score.tracks[0]))===0)) return;
+    const source = score.tracks[score.__lySource];
+    let bars;
+    if (score.__wordClock?.n === score.masterBars.length) bars = clockBars(score.__wordClock);
+    else if (source) {
+      bars = new Map();
+      source.staves[0].bars.forEach((bar,bi)=>{
+        const dur = Math.max(1,score.masterBars[bi].calculateDuration()), rows=[];
+        for(const b of bar.voices[0]?.beats || []) {
+          const w=scoreLyric(b); if (!w) continue;
+          const at=b.__lyA==='T' ? Math.round((b.__lyX||0)%100*dur/48) : b.playbackStart||0;
+          rows.push({w,at,end:at+(b.playbackDuration||480)});
+        }
+        if(rows.length) bars.set(bi,rows);
+      });
+    }
+    if (!bars?.size) return;
+    const target = all ? staff : score.tracks[S.trackIndex];
+    if (!target) return;
+    const vocal = Math.floor(partRank(target))===0;
+    if (!vocal && !score.__wordClock) return;
+    if (!score.__wordClock && source === target &&
+        !target.staves[0].bars.some(b=>b.voices[0]?.beats.some(x=>x.__lyA==='T'))) return;
+    const map = notationLyrics(score,target,vocal ? bars : melodyPositions(score,bars),vocal);
+    for(const st of target.staves) for(const bar of st.bars) for(const v of bar.voices) for(const b of v.beats) {
+      const sol=(b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
+      const verses = (b.lyrics || []).filter(x=>String(x)[0]!==SOLFA_MARK).slice(1);
+      if(map.has(b)) { if(!sol.length) sol.push(SOLFA_GAP); sol.push(map.get(b)); }
+      if (verses.length) {
+        if(!sol.length) sol.push(SOLFA_GAP);
+        if(!map.has(b)) sol.push('');
+        sol.push(...verses);
+      }
+      b.lyrics=sol.length?sol:null;
+    }
+  }
+  function useExistingLyrics(score, track, clock) {
+    if (!clock) return;
+    const vocal = Math.floor(partRank(track))===0, bars = clockBars(clock);
+    const map = notationLyrics(score,track,vocal ? bars : melodyPositions(score,bars),vocal);
+    for (const st of track.staves) for (const bar of st.bars) for (const v of bar.voices) for (const b of v.beats) {
+      const sol = (b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
+      if (map.has(b)) sol.push(map.get(b));
+      b.lyrics = sol.length ? sol : null;
+    }
+  }
+
+  function voxWords(source) {
     const es = entries(); if (!es.length || !S.score) return [];
+    if (source == null && S.score.__wordClock?.n === S.score.masterBars.length) {
+      const shared = clockWords(S.score.__wordClock, es);
+      if (shared.length) return shared;
+    }
     /* 낱말이 끝나는 때 = 그 음이 모두 끝날 때 (2026-12-12 20:00 수호: 「자막이 노래가 다 끝나지도 않았는데 사라지는 결함, 그 음이 모두 끝나면 끝나도록」)
        전에는 가사가 붙은 음표 하나의 길이만 써서, 붙임줄로 이어진 음·가사 없이 끌어 부르는 음(멜리스마)을 부르는 중에 자막이 사라졌다.
        → 가사 없는 다음 음표가 붙임줄로 이어지면 끝까지, 다른 음이면 2박까지 이어 붙임. 쉼표나 다음 가사가 나오면 멈춤 */
     const words = (ti) => { const out = []; let lw = null, ext = 0;
       es.forEach((e, ei) => { let bs = []; try { bs = S.score.tracks[ti].staves[0].bars[e.index].voices[0].beats; } catch (er) { bs = []; }
-        bs.forEach(b => { const raw = (b.__ly ? [b.__ly[0]] : []).concat(b.lyrics || []).find(c => c && String(c).trim() && String(c).charAt(0) !== SOLFA_MARK); let w = String(raw || '');   /* 계이름(SOLFA_MARK)은 가사가 아님 */ if (w.charAt(0) === LY_MARK) w = lyParse(w).txt; w = w.replace(/\s+/g, ' ').trim();
+        bs.forEach(b => { const raw = (("__ly" in b) ? [b.__ly?.[0]] : (b.lyrics || [])).find(c => c && String(c).trim() && String(c).charAt(0) !== SOLFA_MARK); let w = String(raw || '');   /* 계이름(SOLFA_MARK)은 가사가 아님 */ if (w.charAt(0) === LY_MARK) w = lyParse(w).txt; w = w.replace(/\s+/g, ' ').trim();
           if (!w) { if (!lw) return; const b0 = e.start + (b.playbackStart || 0), b1 = b0 + (b.playbackDuration || 480);
             if (b.isRest || !b.notes || !b.notes.length || b0 > lw.sg + 2) { lw = null; return; }
             lw.sg = b1;   // 쉼 없이 이어지는 음 끝(빈 줄 셈에 씀 — 가사 없이 길게 끌어 부르는 곳은 쉬는 게 아님)
@@ -12443,6 +12726,9 @@ const GPV_BOOST = (() => {
           ext = 0; lw = { tick: tk, end: tEnd, sg: tEnd, ei, w, start: b.__lyA === 'T' && (+b.__lyX || 0) >= 100 };
           out.push(lw); }); });
       return out; };
+    if (source != null) return words(source);
+    const ti = S.score.__lySource;
+    if (ti >= 0) { const canonical = words(ti); if (canonical.length) return canonical; }
     let best = words(S.trackIndex);
     if (best.length < 4) S.score.tracks.forEach((t, ti) => { if (ti === S.trackIndex) return; const w = words(ti); if (w.length > best.length) best = w; });   // 이 트랙에 가사가 없으면 가사가 가장 많은 트랙
     return best;
@@ -12569,6 +12855,7 @@ const GPV_BOOST = (() => {
     const L = voxUserLines(text); if (!L.length) return;
     const at = Date.now(); try { localStorage.setItem('gpv.voxUser.' + voxUserKey(), JSON.stringify(L)); localStorage.setItem('gpv.voxUserAt.' + voxUserKey(), String(at)); } catch (e) { /* 무시 */ }
     try { if (window.AIHelp && AIHelp.docSet) { const doc = { lines: L, title: (S.score && S.score.title) || S.fileName || '', at }; AIHelp.docSet('vox/user_' + voxUserKey(), doc); const tk = voxTitleKey(); if (tk) AIHelp.docSet('vox/usert_' + tk, doc); } } catch (e) { /* 무시 */ }
+    if (S.score?.__wordClock) correctedCaptionText(S.score.__wordClock.rows,L);
     voxLearnPut(L); VOX.t = 0; VOX.dirty = 1;
   }
   /* 다른 기기에서 고친 자막 가져오기 (2026-12-12 19:42 수호: 「거도로 바꿨는데 왜 딴 데서 열면 수정이 안 되어 있지?」) — 전에는 이 기기에 저장된 것만 봐서,
@@ -12956,11 +13243,11 @@ const GPV_BOOST = (() => {
     const want = voxSub() && !!S.score && S.mode !== 'doc';
     if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); try { drawCursor(S.lastTick || 0); } catch (e) { /* 무시 */ } voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
     voxEls();
-    const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex;
+    const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex + '|' + myPart();
     let force = false;
     if (!VOX.on || mode !== VOX.mode) { VOX.on = true; VOX.mode = mode; force = true; VOX.pane.hidden = mode !== 'pane'; VOX.fs.hidden = mode !== 'full'; document.documentElement.classList.add('vox-on'); document.documentElement.classList.toggle('vox-full', mode === 'full'); voxWake(true); }
     const tc = S.api && S.api.tickCache;
-    if (key !== VOX.key || tc !== VOX.tc || VOX.dirty || (!S.playing && performance.now() - VOX.t > 2500)) { VOX.dirty = 0; VOX.bt0 = performance.now(); const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text).join('|');
+    if (key !== VOX.key || tc !== VOX.tc || VOX.dirty || (!S.playing && performance.now() - VOX.t > 2500)) { VOX.dirty = 0; VOX.bt0 = performance.now(); const L = voxBuild(), sg = L.map(s => s.t0 + ':' + s.text + ':' + s.ws.map(w => w.tick + '/' + w.end).join(',')).join('|');
       if (S.playing) { try { JANK.mark('보컬 자막 다시 만듦', { ms: Math.round(performance.now() - VOX.bt0) }); } catch (e) { /* 무시 */ } }
       if (key !== VOX.key || sg !== VOX.sg) force = true; VOX.sents = L; VOX.sg = sg; VOX.key = key; VOX.tc = tc; VOX.t = performance.now(); }
     voxDraw(force); try { voxCaret(); } catch (e) { /* 무시 */ } if (force) try { voxHanBtns(); } catch (e) { /* 무시 */ }
@@ -13022,6 +13309,27 @@ const GPV_BOOST = (() => {
     else { const at = a === 'L' ? 0 : a === 'R' ? bs.length - 1 : Math.floor((bs.length - 1) / 2); bs.forEach((b, i) => put(b, i === at ? text : '')); }
     if (!NE.lyr.has(bi)) NE.lyr.set(bi, { o: NE.lyr0.get(bi) || null });
     const rec = NE.lyr.get(bi); rec.a = a; rec.t = text; rec.x = dx;
+    if (S.score.__wordClock) {
+      const rows=S.score.__wordClock.rows.filter(r=>r.bi===bi);
+      const parts=text.trim().split(/\s+/).filter(Boolean);
+      if (rows.length && parts.length) {
+        const passes=new Set(rows.map(r=>r.pass));
+        for(const p of passes) {
+          const line=rows.filter(r=>r.pass===p);
+          if(parts.length===line.length) line.forEach((r,i)=>{r.w=parts[i]});
+          else {
+            const chars=lyricUnits(text); let pos=0;
+            line.forEach((r,i)=>{ const end=i===line.length-1?chars.length:pos+lyricUnits(r.w).length;
+              r.w=chars.slice(pos,end).join(''); pos=end; });
+          }
+        }
+      } else if (!parts.length) S.score.__wordClock.rows=S.score.__wordClock.rows.filter(r=>r.bi!==bi);
+      else for(const b of bs) if(scoreLyric(b)) {
+        const at=b.playbackStart||0,end=at+(b.playbackDuration||480);
+        S.score.__wordClock.rows.push({bi,pass:0,at,end,sg:end,w:scoreLyric(b)});
+      }
+      VOX.dirty=1;
+    }
     NE.dirty = true; NE.pending = true;
     clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 700);
     return true;
@@ -17947,6 +18255,7 @@ const GPV_BOOST = (() => {
   function lyDoneLabel() { const b = document.querySelector('#lySyncDlg .lydone'); if (!b) return; const on = lyDone(); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function lyDoneStop(quiet) { if (!lyDone()) return false; if (!quiet) toast('✅ 가사 싱크 완료한 곡이라 가사를 바꾸지 않았어요.', 5000); return true; }
   function lyRedoIfStale(force) {
+    if (!force && S.score?.__wordClock) return;
     if (lyDoneStop(true)) return;
     if (lyRedoIfStale.on) return; lyRedoIfStale.on = 1;
     afterPlay(async () => {
@@ -17963,7 +18272,7 @@ const GPV_BOOST = (() => {
         const stale = force || verOld || (old && Math.abs(old.a - now.a) > bl * 0.5) || (!old && AUX.sync.method === 'dtw-mix' && !AUX.sync.ok);
         if (!stale) { if (!old) lySigSave(); return; }
         for (let k = 0; k < 50 && (S.pendingSeek || !S.layoutReady); k++) await new Promise(r => setTimeout(r, 200));
-        if (S.playing) return;
+        if (S.playing || (!force && S.score?.__wordClock)) return;
         await lySyncApply('');
         try { localStorage.setItem(verK, '3'); } catch (e) { /* 무시 */ }
         try { JANK.mark('싱크가 바뀌어 가사를 다시 붙임'); } catch (e) { /* 무시 */ }
@@ -18124,6 +18433,14 @@ const GPV_BOOST = (() => {
       if (ok) { nb++; NE.lyr.delete(bi); }
     });
     try { if (window.__lyFontRefill) setTimeout(window.__lyFontRefill, 800); } catch (e) { /* 무시 */ }
+    if (nb) {
+      S.score.__lySource = S.trackIndex;
+      const oldClock = S.score.__wordClock;
+      delete S.score.__wordClock;
+      try { S.score.__wordClock = captureWordClock(0,S.score.masterBars.length,S.trackIndex) || oldClock; }
+      catch (e) { S.score.__wordClock = oldClock; }
+      VOX.dirty = 1;
+    }
     LYFIT.at = Date.now(); LYFIT.font = 0;   // 다시 그린 뒤 겹치면 좁은 글꼴 → 가사 크기를 저절로 맞춤
     try { neMode(true); neHistOpen(); } catch (e) { /* 무시 */ }   // 바뀐 마디를 파랗게 — 그 마디로 들어가 거꾸로 되돌릴 수 있다
     lySigSave();
@@ -20868,6 +21185,7 @@ const GPV_BOOST = (() => {
 
     el.selTrack.addEventListener('change', () => {
       S.trackIndex = Number(el.selTrack.value);
+      if (S.score && (S.score.__wordClock || S.score.tracks.length > 1)) applySolfa(S.score);
       S.fitPasses = 0; S.layoutReady = false;
       el.paper.classList.add('is-rendering');
       S.api.renderTracks(viewIdx().map(i => S.score.tracks[i]));
@@ -22499,7 +22817,7 @@ const GPV_BOOST = (() => {
     if (!S.score || !Exp) throw new Error('GP 저장을 쓸 수 없어요');
     noteGuard(S.score);   // 줄·프렛이 잘못된 음이 있으면 저장이 「reading 'find'」로 멈췄다 (2026-12-05)
     let bytes;
-    const hid = !lyricOn();
+    const hid = !lyricOn() || S.score.tracks.length > 1 || !!S.score.__wordClock;
     if (hid) applySolfa(S.score, true);
     // 연결한 소리가 크면(25MB 넘음 — 동영상에서 꺼낸 소리 등) 기타프로 파일에는 넣지 않는다
     const bigAux = !!(S.score.backingTrack && (dropAudio || (AUX.name && AUX.bytes && AUX.bytes.length > 25 * 1048576))), keepBt = bigAux ? S.score.backingTrack : null;
@@ -22512,6 +22830,7 @@ const GPV_BOOST = (() => {
     finally { try { xsl.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e2) { /* 무시 */ } if (bigAux) S.score.backingTrack = keepBt; if (hid) applySolfa(S.score); }
     /* 보컬이 완성한 노래방 자막도 파일 안에 (2026-12-12 17:11 수호: 「이 악보부터 바꾸고 서버에도 바꿔 줘」) — 공유 악보로 올리면 다른 기기·보컬도 같은 자막 */
     try { const L = voxUserGet(); if (L) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(JSON.stringify({ v: 1, lines: L })); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/vox.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/vox.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('보컬 자막 넣기', e); }
+    if (S.score.__wordClock?.n === S.score.masterBars.length) bytes = writeWordClock(bytes,S.score.__wordClock);
     return { bytes, bigAux };
   }
   async function saveAsGp() {
@@ -24700,6 +25019,8 @@ const GPV_BOOST = (() => {
         /* 올린 악보의 트랙: 마디를 (늘린) 지금 악보의 마디 자리로 다시 늘어놓는다 */
         nt.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
         nt.name = tname; nt.shortName = tname;
+        const wordClock = captureWordClock(H,N);
+        useExistingLyrics(base, nt, wordClock);
         PART.lastSrc = { m, arr: Array.from({ length: N }, (_, i) => srcOf(i)) };   // 이 파트가 놓인 마디 자리 — 같은 PDF 의 다음 파트가 그대로 씀
         try { const usedCh = new Set(); base.tracks.forEach((t, k) => { if (k !== rep) { usedCh.add(t.playbackInfo.primaryChannel); usedCh.add(t.playbackInfo.secondaryChannel); } });
           const perc = nt.staves.some(st => st.isPercussion); if (!perc) { let c = 0; const next = () => { while (usedCh.has(c) || c === 9) c++; usedCh.add(c); return c; }; nt.playbackInfo.primaryChannel = next(); nt.playbackInfo.secondaryChannel = next(); } } catch (e) { /* 무시 */ }
@@ -24713,6 +25034,14 @@ const GPV_BOOST = (() => {
             partOnly = new AT.exporter.Gp7Exporter().export(one, S.api.settings); if (AT.importer.ScoreLoader.loadScoreFromBytes(partOnly, S.api.settings).masterBars.length !== N) partOnly = null; } catch (e) { console.warn('악보 올리기: 파트만 든 파일', e); partOnly = null; } }
         /* 파일 안의 다른 것(보컬 자막 등 악보 밖 기록)은 그대로 옮긴다 */
         try { const e0 = zipList(before), e1 = zipList(out); if (e0 && e1) { const have = new Set(e1.map(e => e.name)), add = e0.filter(e => !have.has(e.name)); if (add.length) out = zipMake(e1.concat(add)); } } catch (e) { console.warn('악보 올리기: 파일 안 기록 옮기기', e); }
+        if (wordClock) {
+          out = writeWordClock(out, wordClock);
+          const clockCheck = {masterBars:base.masterBars};
+          readWordClock(out,clockCheck);
+          if (clockCheck.__wordClock?.rows.length !== wordClock.rows.length)
+            throw new Error('기존 보컬 자막을 보존하지 못해 파트 추가를 중단했어요.');
+          if (partOnly) partOnly = writeWordClock(partOnly, wordClock);
+        }
         const tracks1 = rep >= 0 ? tracks0 : tracks0 + 1;
         /* 고친 마디 기록은 파일 안에 들어갔으므로 비우고(되돌리기 목록·초록 표시는 밀린 마디 번호로 새 열쇠에), 소리·싱크는 새 마디 수·트랙 수의 열쇠로 넘긴다 */
         try { const h0 = neBarKeysClear(name, tracks0), h1 = tracks1 !== tracks0 ? neBarKeysClear(name, tracks1) : h0; let hv = localStorage.getItem('gpvne2.hist.' + h0);

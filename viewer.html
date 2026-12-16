@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 11:02">
+  <meta name="sooho-upgrade" content="2026-12-16 11:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -14884,7 +14884,17 @@ const GPV_BOOST = (() => {
      다른 기기에서 같은 곡을 열면 계정 문서에서 소리 주소를 받아 붙인다. 음원 분리 파일은 계정에 올라가 있고, 받아서 엔진에 넣는 것은 다음 단계다. */
   const SONG_ASSET_MAX = 20 * 1024 * 1024;
   let songUpTimer = 0, songUpName = '';
-  async function songAssets() { try { return window.claude && window.claude.use ? await window.claude.use('assets') : null; } catch (e) { return null; } }
+  async function songAssets() { try { return window.claude && window.claude.use ? await window.claude.use('assets') : (CLOUD.r2 && window.SoohoR2 ? SONG_R2 : null); } catch (e) { return null; } }
+  /* 깃허브 버전 + 수호 암호: 음원 자동 붙이기도 R2 에서 (12-16 수호: 「음원 자동 붙이기 r2에서 하기」) — 곡 기록은 R2 저장소(클로드와 같은 경로 data/users/<번호>/song_…),
+     소리 파일은 music-score/snd__… (여기서 올린 것만 지움). 클로드에서 옮겨 온 곡은 r2files/<곡 문서> 에 적힌 sound__… 파일을 받는다. 소리는 90MB 까지(클로드 20MB) */
+  const SONG_R2 = {
+    key: () => { try { return localStorage.getItem('sooho.shKey') || ''; } catch (e) { return ''; } },
+    async upload(blob, opt) { const ty = (opt && opt.type) || blob.type || 'application/octet-stream', nm = 'snd__' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const r = await fetch(SoohoR2.host + '/r2/music-score/' + nm, { method: 'PUT', headers: { Authorization: 'Bearer ' + SONG_R2.key(), 'Content-Type': ty }, body: blob });
+      if (!r.ok) { const e = new Error('R2 에 넣지 못했어요 (' + r.status + ')'); e.code = String(r.status); throw e; } return { id: nm, url: '', r2: nm }; },
+    async delete(id) { if (!/^snd__/.test(String(id))) return; await fetch(SoohoR2.host + '/r2/music-score/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + SONG_R2.key() } }); },
+    get: nm => fetch(SoohoR2.host + '/r2/music-score/' + encodeURIComponent(nm), { headers: { Authorization: 'Bearer ' + SONG_R2.key() }, cache: 'no-store' })
+  };
   function songDocRef(name) { return CLOUD.db.collection('data/users/' + CLOUD.uid).doc('song_' + keyHash('song:' + songKey(name))); }
   function songCloudSave() { songUpName = S.fileName; clearTimeout(songUpTimer); songUpTimer = setTimeout(songCloudFlush, 3000); }
   // 2026-12-03 수호: 「다른 음원을 틀면 이전 곡 소리·음원분리 파일은 바로 지워도 돼」 — 새 곡을 계정에 올릴 때 이전 곡의 저장소 파일과 계정 문서를 지운다.
@@ -14908,13 +14918,13 @@ const GPV_BOOST = (() => {
       const same = !!(old && old.sig === sig);
       const out = { v: 1, sig, at: Date.now(), song: songKey(name), name: AUX.name, type: AUX.type || 'audio/mpeg', fromVideo: !!AUX.fromVideo, sync: AUX.sync || null, sound: same ? old.sound || null : null, stems: same ? old.stems || {} : {} };
       if (!out.sound) {
-        if (AUX.bytes.length > SONG_ASSET_MAX) console.warn('소리 파일이 20MB를 넘어 계정에는 올리지 않았어요');
-        else { const r = await A.upload(new Blob([AUX.bytes], { type: out.type })); out.sound = { id: r.id, url: r.url, size: AUX.bytes.length }; }
+        if (AUX.bytes.length > (A === SONG_R2 ? 90 * 1048576 : SONG_ASSET_MAX)) console.warn('소리 파일이 커서 계정에는 올리지 않았어요');
+        else { const r = await A.upload(new Blob([AUX.bytes], { type: out.type }), { type: out.type }); out.sound = { id: r.id, url: r.url, size: AUX.bytes.length }; if (r.r2) out.sound.r2 = r.r2; }
       }
       if (AUX.stemKey && STEM()) {
         for (const src of ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano']) {
           if (out.stems[src]) continue;
-          try { const b = await stemMp3Blob(AUX.stemKey, src); if (b && b.size <= SONG_ASSET_MAX) { const r = await A.upload(b); out.stems[src] = { id: r.id, url: r.url }; } } catch (e) { console.warn('음원 분리 파일 올리기 실패', src, e); }
+          try { const b = await stemMp3Blob(AUX.stemKey, src); if (b && b.size <= SONG_ASSET_MAX) { const r = await A.upload(b, { type: b.type }); out.stems[src] = { id: r.id, url: r.url }; if (r.r2) out.stems[src].r2 = r.r2; } } catch (e) { console.warn('음원 분리 파일 올리기 실패', src, e); }
         }
       }
       await ref.set(out);
@@ -15097,8 +15107,14 @@ const GPV_BOOST = (() => {
   async function songCloudGet(fileName) {
     if (!(await cloudInit())) return null;
     const snap = await songDocRef(fileName).get(); if (!snap.exists) return null;
-    const d = snap.data(); if (!d || !d.sound || !d.sound.url || !d.sync) return null;
-    const r = await fetch(d.sound.url); if (!r.ok) return null;
+    const d = snap.data(); if (!d || !d.sound || !d.sync) return null;
+    let r = null;
+    if (CLOUD.r2) {   // 깃허브 버전(R2): 여기서 올린 것은 sound.r2, 클로드에서 옮겨 온 것은 r2files/<곡 문서> 의 이름
+      let nm = d.sound.r2 || '';
+      if (!nm && window.SoohoR2) { try { const m = await SoohoR2.raw.doc('r2files/' + snap.id).get(); nm = (m.exists && m.data().sound) || ''; } catch (e) { nm = ''; } }
+      if (!nm) return null; r = await SONG_R2.get(nm);
+    } else { if (!d.sound.url) return null; r = await fetch(d.sound.url); }
+    if (!r || !r.ok) return null;
     return { name: d.name, type: d.type || 'audio/mpeg', fromVideo: !!d.fromVideo, sync: d.sync, blob: await r.blob() };
   }
   function auxRestore(score, fileName) {

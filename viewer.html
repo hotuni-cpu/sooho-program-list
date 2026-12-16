@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 12:15">
+  <meta name="sooho-upgrade" content="2026-12-16 12:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1217,7 +1217,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <!-- 글자 선명하게 (2026-12-01 수호: 「한 가지 색으로 해, 가장 진한 부분만 써」 → 「해상도가 너무 낮아」: 진한/안 진한 두 단계는 계단처럼 보여서, 필터를 걸어 윈도 색 테두리 없이 한 색으로 그리고 가장자리만 짧고 부드럽게(투명도 ×1.7 −0.12)): 글자를 따로 그려 반투명한 가장자리(윈도의 주황·파랑 테두리 포함)는 버리고 진한 부분만 한 색으로 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="gpvCrisp" x="-5%" y="-10%" width="110%" height="120%" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="1.7" intercept="-0.12"/></feComponentTransfer></filter></defs></svg>
 <div class="app" id="app">
-  <header class="topbar">
+  <header class="topbar gpv-boot">
     <a class="btn" id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기" aria-label="홈으로 가기" style="text-decoration:none">🏠 홈</a>
     <button class="btn" id="btnBack" type="button" hidden title="바로 전에 열었던 악보로 돌아가요">◀ 뒤로</button>
     <label class="btn" id="btnOpen" for="fileInput" role="button" tabindex="0" title="Guitar Pro · PDF · 이미지 파일 열기 (이미지는 여러 장을 한 번에 골라도 되고, 화면에 끌어다 놓아도 됩니다)">
@@ -1383,6 +1383,33 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <!-- 게이지 줄 (12-13 02:21 수호: 「게이지를 메인 아이콘들 맨 아래 한 줄을 만들어 그쪽으로 옮긴다」) — 늘 자리를 잡아 두어 게이지가 나타나도 단추가 밀리지 않음 -->
     <div class="gauge-row" id="gpvGaugeRow" aria-hidden="true"><div class="g-bar"><div class="g-in"></div></div><span class="g-pc"></span><span class="g-what" data-np-skip="1"></span></div>
   </header>
+<style>.topbar.gpv-boot > *{opacity:0;pointer-events:none}.topbar > .gpv-in{transition:opacity .12s}</style>
+<script>
+/* 켤 때 단추가 자리를 옮기지 않게 (12-16 12:17 수호: 「프로그램 시작할때 로딩때문인지 버튼 위치가 계속 바껴, 버튼을 위에부터 차례차례 켜지도록 바꿔」)
+   단추들은 악보를 여는 동안 저절로 나타나고 숨기도 해서(악보 전용·문서 전용·악보함 등) 옆 단추가 밀렸다.
+   이제 처음에는 단추 줄을 안 보이게 두었다가, 단추가 0.7초 동안 바뀌지 않고 악보(또는 문서)가 다 열리면 — 늦어도 8초 — 위(왼쪽)부터 하나씩 보인다 */
+(function () {
+  var hd = document.querySelector('header.topbar'); if (!hd) return;
+  var t0 = Date.now(), last = Date.now(), done = false;
+  var mo = new MutationObserver(function () { last = Date.now(); });
+  mo.observe(hd, { subtree: true, attributes: true, attributeFilter: ['hidden', 'class', 'style'], childList: true });
+  try { mo.observe(document.getElementById('app'), { attributes: true, attributeFilter: ['class'] }); } catch (e) { /* 무시 */ }
+  function show() {
+    if (done) return; done = true; mo.disconnect();
+    var kids = Array.prototype.slice.call(hd.children).filter(function (k) { return k.offsetParent !== null || getComputedStyle(k).display !== 'none'; });
+    kids.forEach(function (k) { k.style.opacity = '0'; k.classList.add('gpv-in'); });
+    hd.classList.remove('gpv-boot');
+    kids.forEach(function (k, i) { setTimeout(function () { k.style.opacity = ''; }, 30 + i * 25); });
+    setTimeout(function () { kids.forEach(function (k) { k.classList.remove('gpv-in'); }); }, 80 + kids.length * 25 + 200);
+  }
+  (function tick() {
+    if (done) return; var S = window.__gpv, now = Date.now();
+    var opened = !!(S && ((S.score && S.layoutReady) || S.mode === 'doc'));
+    if (now - t0 > 8000 || (now - last > 700 && (opened || now - t0 > 3000))) { show(); return; }
+    setTimeout(tick, 100);
+  })();
+})();
+</script>
 
   <main class="stage" id="stage">
     <div class="paper" id="paper">

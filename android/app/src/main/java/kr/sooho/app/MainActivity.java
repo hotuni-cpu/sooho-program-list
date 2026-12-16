@@ -93,6 +93,11 @@ public class MainActivity extends Activity {
            마이크 허락을 먼저 받고(허락이 있어야 마이크 종류의 앞쪽 일을 띄울 수 있다) → 마이크 대기 일을 띄우고 → 브라우저를 연다. 허락을 안 하면 예전처럼 브라우저만 */
         /* 앱 새 판 확인을 다시 (2026-12-15 04:55 수호: 「업그레이드 되게 버전 만들 수 없나?」): 12-12 에 브라우저만 여는 앱으로 바꾸면서 새 판 확인(checkUpdate)이 돌지 않게 됐었다.
            브라우저를 열기 전에 릴리스의 version.json 을 잠깐(길어도 2초) 보고, 새 판이 있으면 묻고 → 받아 설치. 없거나 「나중에」면 바로 연다 */
+        /* 새 판 설치 결과로 다시 켜진 경우: 처음 한 번 「업데이트」를 물으면 그 창을 띄우고 기다림, 끝났으면(성공·실패) 평소처럼 */
+        Intent gi = getIntent();
+        if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            gateDone = true; gateHold = true; handleInstalled(gi); return;
+        }
         if (true) { updateGate(); return; }   // 아래 예전 앱 화면은 쓰지 않음 (2026-12-12 15:53 수호: 「깃허브 버전도」)
         // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
@@ -470,21 +475,11 @@ public class MainActivity extends Activity {
             try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { /* 무시 */ }
             return;
         }
-        Toast.makeText(this, "새 판을 받는 중이에요…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + apk + "?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(10000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
-                android.content.pm.PackageInstaller pi = getPackageManager().getPackageInstaller();
-                android.content.pm.PackageInstaller.SessionParams sp = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                int id = pi.createSession(sp);
-                android.content.pm.PackageInstaller.Session ss = pi.openSession(id);
-                try (java.io.InputStream in = c.getInputStream(); OutputStream out = ss.openWrite("app", 0, -1)) {
-                    byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); ss.fsync(out);
-                }
                 Intent it = new Intent(this, MainActivity.class).setAction(ACT_INSTALLED);
                 android.app.PendingIntent p = android.app.PendingIntent.getActivity(this, 7, it, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE);
-                ss.commit(p.getIntentSender()); ss.close();
+                Updater.install(this, p.getIntentSender());
             } catch (Exception e) {
                 runOnUiThread(() -> { Toast.makeText(this, "새 판을 받지 못했어요: " + e.getMessage(), Toast.LENGTH_LONG).show(); gateFail(); });
             }
@@ -517,7 +512,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent it) {
         super.onNewIntent(it);
-        if (it == null || !ACT_INSTALLED.equals(it.getAction())) return;
+        handleInstalled(it);
+    }
+    /** 설치 결과 (처음 한 번은 안드로이드가 「업데이트」를 물음, 실패하면 지금 판으로 그냥 연다) */
+    boolean handleInstalled(Intent it) {
+        if (it == null || !ACT_INSTALLED.equals(it.getAction())) return false;
         int st = it.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
         if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = it.getParcelableExtra(Intent.EXTRA_INTENT);
@@ -525,7 +524,9 @@ public class MainActivity extends Activity {
         } else if (st != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
             String m = it.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
             Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 앱을 지우고 새로 설치해 주세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show(); gateFail();
+            gateFail();
         }
+        return true;
     }
     /* ===== 클로드 앱을 처음부터 웹 버전 기반으로 다시 (2026-12-12 15:23 수호: 「apk 버전은 쓰레기야, 처음부터 웹버전 기반으로 다시 만들어」) =====
        핸드폰 삼성 인터넷으로 claude.ai 를 여는 것과 똑같이 동작하게: 화면(프로그램)에 아무것도 덧붙이지 않는다.
@@ -561,16 +562,8 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (gateDone) return;
                 if (fc <= BuildConfig.VERSION_CODE || isFinishing()) { go.run(); return; }
-                gateDone = true;
-                final String apk = BuildConfig.CLAUDE ? "sooho-claude.apk" : "sooho-github.apk";
-                try {
-                    new android.app.AlertDialog.Builder(this)
-                        .setTitle("앱 새 판이 있어요")
-                        .setMessage("새 판(" + fc + ")을 받아 설치할까요? 악보·설정은 그대로 남아요.")
-                        .setCancelable(false)
-                        .setPositiveButton("설치", (d, w) -> { gateHold = true; downloadInstall(apk); })
-                        .setNegativeButton("나중에", (d, w) -> proceedOpen()).show();
-                } catch (Exception e) { proceedOpen(); }
+                gateDone = true; gateHold = true;
+                downloadInstall(Updater.apk());   // 묻지 않고 바로 (12-16 12:50 수호 「묻지 않고 바로 설치 가능하게」)
             });
         }, "sooho-update").start();
     }

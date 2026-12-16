@@ -49,6 +49,7 @@ public class MicService extends Service {
     @Override
     public int onStartCommand(Intent it, int flags, int startId) {
         if (it != null && "stop".equals(it.getAction())) { stopNow(); return START_NOT_STICKY; }
+        if (it != null && "installed".equals(it.getAction())) { installed(it); return START_NOT_STICKY; }   // 새 판 설치 결과 (이미 떠 있을 때만 옴)
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CH) == null) {
             NotificationChannel c = new NotificationChannel(CH, "마이크 대기", NotificationManager.IMPORTANCE_MIN); c.setShowBadge(false); nm.createNotificationChannel(c);
@@ -61,6 +62,7 @@ public class MicService extends Service {
         } catch (Exception e) { stopSelf(); return START_NOT_STICKY; }
         lastUse = System.currentTimeMillis();
         if (server == null) { Thread t = new Thread(this::serve, "sooho-mic-server"); t.setDaemon(true); t.start(); }
+        if (!updLoop) { updLoop = true; Thread u = new Thread(() -> { while (server != null || updLoop) { try { Thread.sleep(10 * 60 * 1000L); } catch (Exception e) { break; } if (server == null) break; checkNow(); } }, "sooho-upd"); u.setDaemon(true); u.start(); }
         return START_NOT_STICKY;
     }
 
@@ -154,6 +156,26 @@ public class MicService extends Service {
         try { s.close(); } catch (Exception e) { /* 무시 */ }
     }
 
+    /* ===== 앱 새 판을 묻지 않고 바로 (2026-12-16 12:50 수호, Updater 머리말) — 10분마다와 크롬 화면이 열릴 때(/upd) ===== */
+    volatile boolean updLoop = false;
+    void checkNow() {
+        if (Updater.busy) return; Updater.busy = true;
+        try {
+            int code = Updater.remoteCode(8000);
+            if (code <= BuildConfig.VERSION_CODE || !Updater.canInstall(this)) return;
+            Intent r = new Intent(this, MicService.class).setAction("installed");
+            android.app.PendingIntent p = android.app.PendingIntent.getService(this, 8, r, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE);
+            Updater.install(this, p.getIntentSender());
+        } catch (Exception e) { /* 다음에 */ }
+        finally { Updater.busy = false; }
+    }
+    void installed(Intent it) {
+        int st = it.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+        if (st != android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) return;
+        Intent confirm = it.getParcelableExtra(Intent.EXTRA_INTENT);   // 처음 한 번은 안드로이드가 「업데이트」를 묻는다
+        if (confirm != null) try { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(confirm); } catch (Exception e) { /* 뒤에서 못 띄우면 다음에 앱을 켤 때 */ }
+    }
+
     void handle(Socket s) {
         AudioRecord r = null;
         try {
@@ -165,7 +187,8 @@ public class MicService extends Service {
             if (key.isEmpty() || !ORIGIN.equals(origin)) { os.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("US-ASCII")); os.flush(); s.close(); return; }
             String acc = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes("US-ASCII")), Base64.NO_WRAP);
             os.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + "\r\n\r\n").getBytes("US-ASCII")); os.flush();
-            if (req.startsWith("GET /torch")) { torchConn(s, in, os); return; }   // 합주 플래시 (마이크는 열지 않음)
+            if (req.startsWith("GET /torch")) { torchConn(s, in, os); return; }
+            if (req.startsWith("GET /upd")) { byte[] m = "ok".getBytes("UTF-8"); frame(os, 1, m, m.length); s.close(); checkNow(); return; }   // 크롬 화면이 열릴 때 새 판 보기   // 합주 플래시 (마이크는 열지 않음)
             // 한 번에 한 화면만: 먼저 붙어 있던 것은 끊는다
             Socket old = client; client = s; lastUse = System.currentTimeMillis();
             if (old != null && old != s) { try { old.close(); } catch (Exception e) { /* 무시 */ } }

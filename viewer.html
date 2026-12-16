@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 12:52">
+  <meta name="sooho-upgrade" content="2026-12-16 12:53">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3685,7 +3685,8 @@ const GPV_BOOST = (() => {
      카메라는 열지 않는다. 연결이 안 되면(앱 없음·브라우저에서 바로 연 경우) 전처럼 웹 카메라 손전등 */
   function torchNative() {
     return new Promise(res => {
-      if (!/Android/i.test(navigator.userAgent || '') || typeof WebSocket !== 'function') { res(0); return; }
+      let app = false; try { app = sessionStorage.getItem('sooho.appMic') === '1'; } catch (e) { app = false; }   // T70 크롬은 데스크톱 사이트라 UA 에 Android 가 없다
+      if ((!app && !/Android/i.test(navigator.userAgent || '')) || typeof WebSocket !== 'function') { res(0); return; }
       let done = false, ws; const fin = v => { if (done) return; done = true; if (!v) { try { ws && ws.close(); } catch (e) { /* 무시 */ } } res(v); };
       try { ws = new WebSocket(window.__gpvTorchWs || 'ws://127.0.0.1:47615/torch'); } catch (e) { fin(0); return; }
       const t = setTimeout(() => fin(0), 1500);
@@ -24925,6 +24926,7 @@ window.gpvOpts = {
   closeBtn.addEventListener('click', function () { show(false); });
 })();
 </script>
+<script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden)return;var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
 <script src="tuner.js?v=19"></script>

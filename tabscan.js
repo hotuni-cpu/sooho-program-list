@@ -1085,7 +1085,7 @@
       const c = (m.texts || []).filter(t => t.box && t.box[2] < left + g * 6 && t.box[3] <= q.top - 2 && t.box[3] >= q.top - g * 5.5 && t.box[3] - t.box[1] <= g * 2.4 && t.box[2] - t.box[0] <= g * 4).sort((a, b) => b.box[3] - a.box[3])[0];
       if (c) jobs.push({ k, box: [c.box[0] - 4, c.box[1] - 4, c.box[2] + 4, c.box[3] + 4], mi: sy.mi });
       /* 빠르기(♩= 120): 첫 줄의 코드 줄 위, 왼쪽에 있는 숫자 */
-      if (!L.tempoAsked) { L.tempoAsked = 1; (m.texts || []).filter(t => t.box && t.box[3] <= q.top - g * 4.2 && t.box[3] >= q.top - g * 9 && t.box[0] < left + g * 16 && t.box[0] > left + g * 6 && t.box[2] - t.box[0] <= g * 6 && t.box[3] - t.box[1] <= g * 2.4).forEach(t => jobs.push({ tempo: 1, box: [t.box[0] - 4, t.box[1] - 4, t.box[2] + 4, t.box[3] + 4], mi: sy.mi })); } });
+      if (!L.bpm && !L.tempoAsked) { L.tempoAsked = 1; (m.texts || []).filter(t => t.box && t.box[3] <= q.top - g * 4.2 && t.box[3] >= q.top - g * 9 && t.box[0] < left + g * 16 && t.box[0] > left + g * 6 && t.box[2] - t.box[0] <= g * 6 && t.box[3] - t.box[1] <= g * 2.4).forEach(t => jobs.push({ tempo: 1, box: [t.box[0] - 4, t.box[1] - 4, t.box[2] + 4, t.box[3] + 4], mi: sy.mi })); } });
     if (!jobs.length) return Promise.resolve(0);
     const wait = new Promise(r => setTimeout(() => r(null), 25000));
     return Promise.race([engWorker(), wait]).then(w => { if (!w) return 0; let p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }), n = 0;
@@ -1250,6 +1250,12 @@
           evs.push({ units: u, rest: false, start: ties.includes('start') || ties.includes('continue'), stop: ties.includes('stop') || ties.includes('continue'), pitch: 12 * (oc + 1) + STEP[st] + al }); }); out.push(evs); }); return out; } catch (e) { return null; } }
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
+    const first = L.systems.find(s=>s.nb && s.tabs.length);
+    if (+opt.bpm > 0) L.bpm = +opt.bpm;
+    else if (first && opt.melodyTempo) {
+      try { L.bpm = opt.melodyTempo(canvases[first.mi], first.nb, Math.min(...first.tabs.map(t=>t.x0))); }
+      catch (err) { console.warn('빠르기 문자 인식으로 전환',err); }
+    }
     /* 오선 둘레의 글자는 엔진이 「머리글」로 보고 읽지 않는다(코드·가사는 타브 둘레 것만 읽음) → 오선 위(코드)·오선 바로 아래(가사) 글자를 여기서 따로 읽는다. 원래 글자 목록은 건드리지 않고 복사본을 읽힌다 */
     const readMel = () => { let p = Promise.resolve(); const pages = {};
       L.systems.forEach(sy => { sy.chT = []; sy.lyT = []; if (!sy.nb) return; const m = models[sy.mi], q = sy.nb, g = q.g || 17, left = sy.tabs.length ? Math.min.apply(null, sy.tabs.map(t => t.x0)) : 140;
@@ -1543,5 +1549,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.94', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.95', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

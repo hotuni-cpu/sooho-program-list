@@ -200,6 +200,57 @@
     return 0;
   }
 
+  // 여러 단 악보의 빠르기는 첫 TAB보다 위에 있는 멜로디 오선을 기준으로 읽는다.
+  // 4분음표와 등호가 확인될 때만 기존 숫자 분류기를 쓴다.
+  function melodyTempo(canvas, staff, left) {
+    const E = root.ScoreV3, g = staff.g;
+    if (!canvas || !E || !(g >= 8)) return 0;
+    const x = Math.max(0, Math.floor(left - 2*g)), y = Math.max(0, Math.floor(staff.top - 12*g));
+    const w = Math.min(canvas.width-x, Math.ceil(32*g)), h = Math.floor(staff.top-2*g)-y;
+    if (w < 5*g || h < 3*g) return 0;
+    const data = canvas.getContext('2d').getImageData(x,y,w,h).data;
+    const gray = new Uint8Array(w*h);
+    for (let i=0; i<gray.length; i++) gray[i] = data[i*4+1];
+    const cs = E.components(gray,w,h,0,0,w-1,h-1).sort((a,b)=>a.box[0]-b.box[0]);
+    const lines = cs.filter(c=>c.w>=.55*g && c.w<=1.7*g && c.h<=.22*g && c.w>=4*c.h);
+    for (const a of lines) for (const b of lines) {
+      const dy = b.box[1]-a.box[1];
+      if (dy<.18*g || dy>.55*g || Math.abs(a.box[0]-b.box[0])>.14*g ||
+          Math.abs(a.box[2]-b.box[2])>.14*g) continue;
+      const mid = (a.box[1]+b.box[3])/2, right = Math.max(a.box[2],b.box[2]);
+      const mark = cs.find(c=>c.box[2]<a.box[0] && a.box[0]-c.box[2]<1.7*g &&
+        c.h>2*g && c.h<4.8*g && c.w>.65*g && c.w<1.6*g &&
+        c.box[3]>mid && c.box[3]-mid<g);
+      if (!mark) continue;
+      // 2분음표의 빈 머리, 점음표, 꼬리가 있는 기호는 다른 박 단위이므로 제외한다.
+      const [l,t,r,d] = mark.box;
+      const filled = (u,v) => gray[Math.round(t+(d-t)*v)*w+Math.round(l+(r-l)*u)]<160;
+      if (mark.n > .42*mark.w*mark.h || ![.35,.5,.65].every(u=>filled(u,.88)) || filled(.5,.3) ||
+          cs.some(c=>c.box[0]>r && c.box[2]<a.box[0] && c.box[3]>=mid && c.n>=.025*g*g)) continue;
+      const ds = cs.filter(c=>c.box[0]>right && c.box[0]<right+5.5*g &&
+        c.h>=.7*g && c.h<=2.1*g && Math.abs((c.box[1]+c.box[3])/2-mid)<.45*g);
+      if (ds.length<2 || ds.length>3 || ds[0].box[0]-right>1.35*g ||
+          ds.some((c,i)=>Math.abs(c.h-ds[0].h)>.24*g || (i && c.box[0]-ds[i-1].box[2]>.65*g))) continue;
+      const digits = E.templates().filter(t=>/^\d$/.test(t.label));
+      const hits = ds.map(c=>{
+        const hit = E.classify(E.crop(gray,w,h,c.box),digits);
+        // 축소하면 1의 위아래 획이 희미해진다. 좁은 글자 안의 긴 세로획을 확인한다.
+        if (c.w/c.h<.33 && c.h>=13 && hit.score<.74) {
+          for (let col=c.box[0]; col<=c.box[2]; col++) {
+            let ink=0;
+            for (let row=c.box[1]; row<=c.box[3]; row++) if (gray[row*w+col]<160) ink++;
+            if (ink>=.88*c.h) return {label:'1', thinOne:true};
+          }
+        }
+        return hit;
+      });
+      if (!hits.every(v=>v.thinOne || (v.score>=.74 && v.margin>=.045))) continue;
+      const bpm = Number(hits.map(v=>v.label).join(''));
+      if (bpm>=40 && bpm<=260 && hits[0].label!=='0') return bpm;
+    }
+    return 0;
+  }
+
   // 여러 단 악보의 멜로디만 재검사한다. 오선 간격을 기준으로 기둥 끝과 연결선을 찾는다.
   function melodyReader(canvas, staff, g) {
     if (!canvas || !(g >= 10)) return null;
@@ -514,7 +565,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

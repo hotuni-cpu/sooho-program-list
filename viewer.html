@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 11:11">
+  <meta name="sooho-upgrade" content="2026-12-16 11:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2325,7 +2325,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=5"></script>
+<script src="r2db.js?v=5"></script><script src="pchelper.js?v=1"></script>
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
@@ -20359,7 +20359,7 @@ const GPV_BOOST = (() => {
        데스크톱 앱이 아니거나(핸드폰·태블릿·브라우저) 설치를 거절하면 null — 프로그램이 읽은 대로 */
     const HOMR = (() => {
       let dP = null, pyP = null;
-      const desk = () => dP || (dP = (async () => { try { const d = window.claude && window.claude.use ? await window.claude.use('desktop') : null; return d && d.fs && d.childProcess ? d : null; } catch (e) { return null; } })());
+      const desk = () => dP || (dP = (async () => { try { const d = window.claude && window.claude.use ? await window.claude.use('desktop') : (window.SoohoPC ? await SoohoPC.desktop() : null); if (!d) dP = null; return d && d.fs && d.childProcess ? d : null; } catch (e) { dP = null; return null; } })());   // 깃허브 버전: 수호 PC 도우미 (12-16)
       const run = async (dk, cmd, t) => { try { return await dk.childProcess.exec(cmd, { timeout: t || 60000 }); } catch (e) { return { code: -1, stdout: '', stderr: String(e && e.message || e) }; } };
       /* 12-16 09:12 수호 PC 에서 확인: 「py」 는 3.15 를 먼저 쓰는데 homr 부품(pyclipper)은 3.15 용 설치 파일이 없어 설치가 실패했다 → 3.12·3.13·3.14 를 먼저 고른다 */
       const findPy = async dk => { for (const c of ['py -3.12', 'py -3.13', 'py -3.14', 'py -3.11', 'python']) { const r = await run(dk, c + ' -c "import sys;print(sys.version_info[1])"', 20000); const v = +String(r.stdout).trim(); if (r.code === 0 && v >= 11 && v <= 14) return c; }
@@ -23037,7 +23037,7 @@ const GPV_BOOST = (() => {
       /* 🖥 Claude 데스크톱 앱(이 프로그램을 앱으로 설치한 창)에서는 마이크(L/R)를 쓸 수 있다 (2026-12-09 수호: 「나는 데스크톱 앱이니까 도전해 보자」).
          폴더 저장은 앱의 파일 기능(desktop.fs, 「전체 권한」)으로 — 폴더 경로 gpv.recPath(기본 ~/Music/수호 녹음) */
       let deskP = null;
-      const desk = () => deskP || (deskP = (async () => { try { return window.claude && window.claude.use ? await window.claude.use('desktop') : null; } catch (e) { return null; } })());
+      const desk = () => deskP || (deskP = (async () => { try { const d = window.claude && window.claude.use ? await window.claude.use('desktop') : (window.SoohoPC ? await SoohoPC.desktop() : null); if (!d) deskP = null; return d; } catch (e) { deskP = null; return null; } })());   // 깃허브 버전: 수호 PC 도우미 (12-16)
       const recPath = () => { try { return localStorage.getItem('gpv.recPath') || '~/Music/수호 녹음'; } catch (e) { return '~/Music/수호 녹음'; } };
       async function deskFs(ask) { const d = await desk(); if (!d || !d.fs) return null;
         try { let st = await d.permissions.state('full-access'); if (st === 'prompt' && ask) st = (await d.permissions.request(['full-access']))['full-access']; return st === 'granted' ? d : null; } catch (e) { return null; } }

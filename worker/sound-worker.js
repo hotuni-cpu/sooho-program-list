@@ -371,6 +371,7 @@ const R2DIR = {
   'music-score':  { open: false, json: false, max: MAX },
   'music-notice': { open: false, json: true,  max: 2 * 1024 * 1024 },
   'music-work':   { open: false, json: true,  max: 2 * 1024 * 1024 },
+  'secret':       { open: false, json: true,  max: 64 * 1024 },          // 비밀번호 같은 것 (12-16 수호: 「시크릿 폴더를 하나 만들자, 뮤직 시크릿이 아닌 그냥 시크릿」)
 };
 const R2NAME = /^[A-Za-z0-9가-힣_.()-]{1,160}$/;
 async function r2dir(request, env, dir, name, url) {
@@ -415,7 +416,7 @@ async function r2dir(request, env, dir, name, url) {
 // ---------- 경로 나누기 (HTTP 와 커넥터가 함께 씀) ----------
 async function route(request, env) {
   const url = new URL(request.url), path = url.pathname;
-  const ml = /^\/learn(?:\/([^/]+))?$/.exec(path) || /^\/r2\/(music-[a-z]+)(?:\/([^/]+))?$/.exec(path);
+  const ml = /^\/learn(?:\/([^/]+))?$/.exec(path) || /^\/r2\/(music-[a-z]+|secret)(?:\/([^/]+))?$/.exec(path);
   if (ml) { const dir = ml.length > 2 && ml[0].indexOf('/r2/') === 0 ? ml[1] : 'music-learn', raw = ml[0].indexOf('/r2/') === 0 ? ml[2] : ml[1];
     let nm = ''; try { nm = raw ? decodeURIComponent(raw) : ''; } catch (e) { return text(400, '이름이 맞지 않아요'); } return await r2dir(request, env, dir, nm, url); }
   const mo = /^\/m\/([^/]+)$/.exec(path);
@@ -566,8 +567,36 @@ async function mcpRequest(env, a) {
     await replaceAsset(env, name, all, a.contentType || 'application/octet-stream', rel);
     return { status: 200, size: all.length, body: enc(JSON.stringify({ ok: true, name, size: all.length })) };
   }
+  /* R2 폴더에 큰 파일을 조각으로 (12-16 수호: 음원·악보함 파일을 R2 로 「옮겨」) — 커넥터는 한 번에 1MB 쯤만 받으므로
+     조각마다 임시 파일(.tmp/<폴더>/<이름>/<번호>)로 두고, 마지막 조각에서 R2 여러 조각 올리기(multipart, 한 조각 5MB 넘게 묶음)로 하나로 합친 뒤 임시 파일을 지운다 */
+  const mr = /^\/r2\/(music-[a-z]+|secret)\/([^/?]+)$/.exec(path);
+  if (method === 'PUT' && mr && parts > 1) {
+    const dir = mr[1]; let name = ''; try { name = decodeURIComponent(mr[2]); } catch (e) { return { status: 400, body: enc('이름이 맞지 않아요') }; }
+    const D = R2DIR[dir]; if (!D || D.json) return { status: 400, body: enc('이 폴더는 조각 올리기를 받지 않아요') };
+    if (!R2NAME.test(name)) return { status: 400, body: enc('이름이 맞지 않아요') };
+    const key = String(a.auth || ''); if (roleOf(env, key) !== 'admin' && !(await isDevice(env, key))) return { status: 403, body: enc('등록된 기기나 관리자 암호가 필요해요') };
+    if (!env.MODELS) return { status: 503, body: enc('저장소(R2)가 연결되지 않았어요') };
+    const part = Math.floor(Number(a.part) || 0); if (parts > 400 || part < 0 || part >= parts) return { status: 400, body: enc('조각 번호가 잘못됐어요') };
+    const chunk = fromB64(a.body); if (!chunk.length) return { status: 400, body: enc('빈 조각이에요') };
+    const T = '.tmp/' + dir + '/' + name + '/';
+    await env.MODELS.put(T + String(part).padStart(4, '0'), chunk);
+    if (part < parts - 1) return { status: 200, part, body: '' };
+    const up = await env.MODELS.createMultipartUpload(dir + '/' + name, { httpMetadata: { contentType: a.contentType || 'application/octet-stream' } });
+    // R2 는 마지막을 뺀 모든 조각의 크기가 같아야 함 → 딱 6MB 씩 잘라 올림
+    const PS = 6 * 1024 * 1024, done = []; let buf = [], blen = 0, total = 0, pn = 1;
+    const take = n => { const out = new Uint8Array(n); let o = 0; while (o < n) { const b = buf[0], m = Math.min(b.length, n - o); out.set(b.subarray(0, m), o); o += m; if (m === b.length) buf.shift(); else buf[0] = b.subarray(m); } blen -= n; return out; };
+    const flush = async (last) => { while (blen >= PS && !(last && blen === 0)) done.push(await up.uploadPart(pn++, take(PS))); if (last && blen) done.push(await up.uploadPart(pn++, take(blen))); };
+    try {
+      for (let k = 0; k < parts; k++) { const o = await env.MODELS.get(T + String(k).padStart(4, '0')); if (!o) { await up.abort(); return { status: 409, body: enc((k + 1) + '번째 조각이 없어요. 처음부터 다시 올려 주세요') }; }
+        const u8 = new Uint8Array(await o.arrayBuffer()); total += u8.length; if (total > MAX) { await up.abort(); return { status: 413, body: enc('95MB 를 넘어서 올릴 수 없어요') }; }
+        buf.push(u8); blen += u8.length; if (blen >= PS) await flush(false); }
+      await flush(true); await up.complete(done);
+    } catch (e) { try { await up.abort(); } catch (x) { /* 무시 */ } return { status: 500, body: enc('합치지 못했어요: ' + String(e && e.message || e).slice(0, 100)) }; }
+    for (let k = 0; k < parts; k++) { try { await env.MODELS.delete(T + String(k).padStart(4, '0')); } catch (e) { /* 무시 */ } }
+    return { status: 200, size: total, body: enc(JSON.stringify({ ok: true, name, size: total })) };
+  }
   // 그 밖(목록·암호 확인·작은 파일 올리기·삭제): HTTP 경로를 그대로 부른다
-  if (!/^\/(list|check|s\/[^/]+|band\/(send|wait|time)(\?[A-Za-z0-9=&_.-]*)?|(learn|r2\/music-[a-z]+)(\/[^/?]+)?(\?[A-Za-z0-9=&_.%-]*)?)$/.test(path)) return { status: 404, body: enc('없어요') };
+  if (!/^\/(list|check|s\/[^/]+|band\/(send|wait|time)(\?[A-Za-z0-9=&_.-]*)?|(learn|r2\/(music-[a-z]+|secret))(\/[^/?]+)?(\?[A-Za-z0-9=&_.%-]*)?)$/.test(path)) return { status: 404, body: enc('없어요') };
   const headers = {};
   if (a.auth) headers.Authorization = 'Bearer ' + String(a.auth);
   if (a.contentType) headers['Content-Type'] = String(a.contentType);

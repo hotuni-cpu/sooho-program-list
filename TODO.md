@@ -179,3 +179,5 @@
 - [x] (10:29 수호 「지금시작해」) GPT 가 이어 할 수 있게: ① AGENTS.md 맨 위에 수호 규칙·신호·저장 장소 최신 정리 ② r2db.js = 클로드 db 와 같은 모양의 R2 저장소(깃허브 버전 + 관리자 암호 기기만, 폴더: music-learn·music-notice·music-work) — aihelp.js·resume.js·뷰어 설정(CLOUD)이 클로드가 없으면 이것을 씀 ③ 클로드 버전 주인 기기가 1분 30초 뒤 db 기록을 모두 R2 로 옮김(sooho.r2Mig1, 결과 db state/r2Mig). node 시험(가짜 R2): 쓰기·합치기·찾기·목록·암호 없는 기기 null
 - [ ] 질문/ 답 기다림: 공유악보 비밀번호(secret) · 음원·나눈 음원 파일 · 내 악보함 파일 · 진단 기록(log/jank/dbg) 옮길지
 - [ ] 깃허브 버전에서 아직 안 되는 것: 작업 이어 하기(파일이 클로드 assets 에 있음), 내 악보함(R2 music-score 로 옮기면 됨), Claude 도움
+- [x] (10:34 수호 「1.시크릿폴더를 하나 만들자 뮤직 시크릿이 아닌 그냥 시크릿 2.옮겨 3.옮겨」) R2 폴더 secret(잠금, JSON 64KB) — 공유악보 비밀번호 secret/ 를 여기로. 곡 음원·나눈 음원·내 악보함 파일 → music-score(sound__…, lib__…), 어디로 갔는지 music-work r2files/<문서>. 서버: R2 폴더 큰 파일 조각 올리기(700KB 조각 → 6MB 같은 크기로 합침). 시험: 15MB 조각 올리기 바이트까지 같음, 임시 조각 지워짐
+- [ ] 4번 진단 기록(log/jank/dbg) — 수호와 이야기 중

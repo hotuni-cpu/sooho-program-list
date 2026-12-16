@@ -14,7 +14,7 @@
   var LEARN = ['syncOk', 'sttLog', 'sttPut', 'sttFix', 'vox', 'aiRead', 'engineRules', 'engineLearn', 'teach', 'teachAI', 'teachRaw', 'fitCal', 'fitLog', 'fitFix', 'fitApply', 'fitRedo',
     'dbeat', 'stemLog', 'auxLog', 'lyReview', 'sugLog', 'homrLog', 'recLog', 'fixes', 'shapes', 'styles', 'state'];
   var NOTICE = ['notes'];
-  function dirOf(path) { var c = String(path || '').split('/')[0]; return LEARN.indexOf(c) >= 0 ? 'music-learn' : NOTICE.indexOf(c) >= 0 ? 'music-notice' : 'music-work'; }
+  function dirOf(path) { var c = String(path || '').split('/')[0]; return c === 'secret' ? 'secret' : LEARN.indexOf(c) >= 0 ? 'music-learn' : NOTICE.indexOf(c) >= 0 ? 'music-notice' : 'music-work'; }   // secret = 비밀번호 폴더 (12-16 수호)
   // 이름에 쓸 수 없는 글자는 (16진수) 로 — 서버 이름 규칙 [A-Za-z0-9가-힣_.()-]
   function esc(seg) { return String(seg).replace(/[^A-Za-z0-9가-힣_.-]/g, function (ch) { return '(' + ch.charCodeAt(0).toString(16) + ')'; }); }
   function unesc(s) { return String(s).replace(/\(([0-9a-f]{1,5})\)/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }); }

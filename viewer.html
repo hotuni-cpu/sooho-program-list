@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:32">
+  <meta name="sooho-upgrade" content="2026-12-16 10:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2325,7 +2325,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=1"></script>
+<script src="r2db.js?v=2"></script>
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=21"></script>
@@ -13055,7 +13055,7 @@ const GPV_BOOST = (() => {
         if (localStorage.getItem('sooho.r2Mig1') === 'done' || !H.colAll || !window.SoohoR2 || !(localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey'))) return;
         const st = H.state ? H.state() : {}; if (!st.owner || !st.id) return;
         const COLS = ['aiRead', 'auxLog', 'cap7', 'dbeat', 'diag7', 'engineLearn', 'engineRules', 'fitApply', 'fitCal', 'fitFix', 'fitLog', 'fitRedo', 'fixes', 'homrLog', 'journal', 'judgeQ', 'logs', 'lyReview', 'notes',
-          'recLog', 'shapes', 'state', 'stemLog', 'sttFix', 'sttLog', 'sttPut', 'styles', 'sugLog', 'syncOk', 'teach', 'teachAI', 'teachRaw', 'usage', 'vox', 'data/users/' + st.id];
+          'recLog', 'secret', 'shapes', 'state', 'stemLog', 'sttFix', 'sttLog', 'sttPut', 'styles', 'sugLog', 'syncOk', 'teach', 'teachAI', 'teachRaw', 'usage', 'vox', 'data/users/' + st.id, 'data/users/' + st.id + '/library/items'];   // secret = 공유악보 비밀번호 → R2 secret 폴더 (10:34 수호 「옮겨」)
         let all = 0, ok = 0, big = 0;
         await SoohoR2.put('owner', { uid: st.id, at: Date.now() }).catch(() => null);
         for (const c of COLS) { const docs = await H.colAll(c); for (const d of docs) { all++; const path = c + '/' + d.id; let body = ''; try { body = JSON.stringify(d.data); } catch (e) { body = ''; }
@@ -13063,6 +13063,30 @@ const GPV_BOOST = (() => {
           try { await SoohoR2.put(path, d.data); ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 200)); } }
         if (all && ok + big === all) localStorage.setItem('sooho.r2Mig1', 'done');
         try { H.docSet && H.docSet('state/r2Mig', { at: Date.now(), all, ok, big }); } catch (e) { /* 무시 */ } } catch (e) { /* 다음에 다시 */ } }, 90000);
+      /* 파일도 옮김 (10:34 수호: 음원·나눈 음원 「옮겨」, 내 악보함 파일 「옮겨」) → R2 music-score (잠금 폴더, 95MB 까지)
+         곡 소리: sound__<곡 문서>.<확장자>, 나눈 소리: sound__<곡 문서>__<악기>.<확장자>, 악보함: lib__<문서>__<번호>__<파일 이름>. 어디로 옮겼는지는 r2files/<문서> 에 적음.
+         클로드 안에서는 커넥터가 한 번에 1MB 쯤만 받아 700KB 조각으로 올리고 서버가 합친다. 하나씩 천천히, 다 되면 sooho.r2Mig2 = done */
+      setTimeout(async () => { try {
+        if (localStorage.getItem('sooho.r2Mig2') === 'done' || !H.colAll || !window.SoohoR2) return;
+        const key = localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey') || ''; if (!key) return;
+        const st = H.state ? H.state() : {}; if (!st.owner || !st.id) return;
+        const safe = t => String(t || '').replace(/[^A-Za-z0-9가-힣_.()-]/g, '_').slice(0, 150);
+        const ext = (t, nm) => { const m = /\.([A-Za-z0-9]{1,5})$/.exec(String(nm || '')); if (m) return m[1].toLowerCase(); return /wav/.test(t) ? 'wav' : /ogg|opus/.test(t) ? 'ogg' : /mp4|m4a|aac/.test(t) ? 'm4a' : /pdf/.test(t) ? 'pdf' : /png/.test(t) ? 'png' : /jpe?g/.test(t) ? 'jpg' : 'mp3'; };
+        const grab = async x => { const r = await fetch(x.url && /^\/|^https?:/.test(x.url) && !/^https?:\/\/sooho-sound/.test(x.url) ? x.url : '/_blob/' + x.id); if (!r.ok) throw new Error('받기 ' + r.status);
+          if (x.enc === 'b64') { const t = (await r.text()).replace(/\s+/g, ''); const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; } return new Uint8Array(await r.arrayBuffer()); };
+        const put = async (name, u8, type) => { const CH = 700 * 1024, n = Math.max(1, Math.ceil(u8.length / CH)), path = '/r2/music-score/' + encodeURIComponent(name);
+          if (n === 1 || !shInClaude()) { const r = await fetch(SOUND_HOST + path, { method: 'PUT', headers: { Authorization: 'Bearer ' + key, 'Content-Type': type || 'application/octet-stream' }, body: u8 }); if (!r.ok) throw new Error('올리기 ' + r.status); return; }
+          for (let k = 0; k < n; k++) { const p = await shMcpCall({ method: 'PUT', path, auth: key, contentType: type || 'application/octet-stream', body: shB64(u8.subarray(k * CH, (k + 1) * CH)), part: k, parts: n }); if (p.status !== 200) throw new Error('올리기 ' + p.status); } };
+        let all = 0, ok = 0;
+        for (const d of await H.colAll('data/users/' + st.id)) { if (!/^song_/.test(d.id)) continue; const v = d.data || {}, rec = { at: Date.now(), song: v.song || '', stems: {} };
+          const list = []; if (v.sound && v.sound.id) list.push(['', v.sound, v.type]); for (const k of Object.keys(v.stems || {})) { const x = v.stems[k]; if (x && x.id) list.push([k, x, x.type || 'audio/wav']); }
+          for (const [k, x, type] of list) { all++; const nm = safe('sound__' + d.id + (k ? '__' + k : '') + '.' + ext(type || '', v.name)); try { await put(nm, await grab(x), type); if (k) rec.stems[k] = nm; else rec.sound = nm; ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 300)); }
+          if (list.length) { try { await SoohoR2.put('r2files/' + d.id, rec); } catch (e) { /* 무시 */ } } }
+        for (const d of await H.colAll('data/users/' + st.id + '/library/items')) { const v = d.data || {}, rec = { at: Date.now(), name: v.name || '', files: [] }; let i = 0;
+          for (const pt of v.parts || []) { all++; const nm = safe('lib__' + d.id + '__' + (i++) + '__' + (pt.name || v.name || 'file')); try { await put(nm, await grab(pt), pt.type); rec.files.push({ name: nm, type: pt.type || '', orig: pt.name || '' }); ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 300)); }
+          try { await SoohoR2.put('r2files/' + d.id, rec); } catch (e) { /* 무시 */ } }
+        if (ok === all) localStorage.setItem('sooho.r2Mig2', 'done');
+        try { H.docSet && H.docSet('state/r2Mig2', { at: Date.now(), all, ok }); } catch (e) { /* 무시 */ } } catch (e) { /* 다음에 다시 */ } }, 150000);
     };
     go();
   })();

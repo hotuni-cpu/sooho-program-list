@@ -122,6 +122,30 @@ public class MicService extends Service {
             } catch (Exception e) { torchId = null; } }
         return torchId == null ? "none" : "ok " + torchMax;
     }
+    /* 박 시각에 맞춰 켜기 (12-16 13:07 수호 「위의 것 모두」): 화면이 「s 시각 밝기 길이」로 미리 보내면 그 시각 − 앞당김에 직접 켠다.
+       앞당김 = 켜라고 한 때부터 「켜졌다」 알림(TorchCallback)까지 걸린 시간의 최근 가운데값(0~150ms). 켤 때마다 「r 박시각 밝기 켜라고한때 켜졌다는때 앞당김」을 돌려준다 */
+    volatile long torchCallAt = 0, torchOnAt = 0; final long[] torchLags = new long[9]; int torchLagN = 0; volatile int torchLead = 30; boolean torchCbOn = false;
+    final java.util.ArrayList<Runnable> torchPend = new java.util.ArrayList<>();
+    synchronized void torchCb() {
+        if (torchCbOn || torchId == null) return; torchCbOn = true;
+        try { ((CameraManager) getSystemService(CAMERA_SERVICE)).registerTorchCallback(new CameraManager.TorchCallback() {
+            @Override public void onTorchModeChanged(String id, boolean on) { if (!on || !id.equals(torchId) || torchCallAt == 0) return; torchOnAt = System.currentTimeMillis(); long lag = torchOnAt - torchCallAt;
+                if (lag >= 0 && lag < 400) { synchronized (torchLags) { torchLags[torchLagN++ % torchLags.length] = lag; int n = Math.min(torchLagN, torchLags.length); long[] c = java.util.Arrays.copyOf(torchLags, n); java.util.Arrays.sort(c); torchLead = (int) Math.max(0, Math.min(150, c[n / 2])); } } }
+        }, torchMain); } catch (Exception e) { /* 무시 */ }
+    }
+    void torchSched(final OutputStream os, final long at, final double level, final int ms) {
+        torchCb();
+        long wait = at - System.currentTimeMillis() - torchLead;
+        if (wait > 3000 || wait < -60) return;
+        final Runnable[] me = new Runnable[1];
+        me[0] = () -> { synchronized (torchPend) { torchPend.remove(me[0]); }
+            torchCallAt = System.currentTimeMillis(); torchOnAt = 0; final long call = torchCallAt; final int lead = torchLead;
+            torchPulse(level, ms);
+            torchMain.postDelayed(() -> { try { byte[] r = ("r " + at + " " + (level >= 1 ? 1 : 0) + " " + call + " " + torchOnAt + " " + lead).getBytes("UTF-8"); frame(os, 1, r, r.length); } catch (Exception e) { /* 끊김 */ } }, Math.max(60, ms + 40)); };
+        synchronized (torchPend) { torchPend.add(me[0]); }
+        torchMain.postDelayed(me[0], Math.max(0, wait));
+    }
+    void torchCancel() { synchronized (torchPend) { for (Runnable r : torchPend) torchMain.removeCallbacks(r); torchPend.clear(); } }
     void torchPulse(double level, int ms) {
         if (torchInfo().equals("none")) return;
         try { final CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE); final String id = torchId;
@@ -151,10 +175,12 @@ public class MicService extends Service {
             while (!s.isClosed()) {
                 String m = readText(in); if (m == null) break; lastUse = torchLast = System.currentTimeMillis();
                 if (m.equals("i")) { byte[] r = torchInfo().getBytes("UTF-8"); frame(os, 1, r, r.length); }
+                else if (m.startsWith("s ")) { String[] p = m.split(" "); try { torchSched(os, Long.parseLong(p[1]), Double.parseDouble(p[2]), p.length > 3 ? Integer.parseInt(p[3]) : 20); } catch (Exception e) { /* 무시 */ } }
+                else if (m.equals("c")) torchCancel();
                 else if (m.startsWith("t ")) { String[] p = m.split(" "); try { torchPulse(Double.parseDouble(p[1]), p.length > 2 ? Integer.parseInt(p[2]) : 20); } catch (Exception e) { /* 무시 */ } }
             }
         } catch (Exception e) { /* 끊김 */ }
-        torchConns = Math.max(0, torchConns - 1); torchLast = System.currentTimeMillis();
+        torchConns = Math.max(0, torchConns - 1); torchLast = System.currentTimeMillis(); torchCancel();
         try { s.close(); } catch (Exception e) { /* 무시 */ }
     }
 

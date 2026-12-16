@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 13:02">
+  <meta name="sooho-upgrade" content="2026-12-16 13:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3536,6 +3536,7 @@ const GPV_BOOST = (() => {
   }
   const ENS = { on: false, vol: 3, jumpG: 0, ch: 1 };   // vol: 스틱 소리 크기(가장 크게 — 압축기가 찢어지지 않게 눌러 줌)
   function ensStop() {
+    try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('c'); } catch (e) { /* 무시 */ }   // 앱에 맡겨 둔 플래시 취소
     if (MET.counting) metCancelCount();
     clearTimeout(BAND.timer); BAND.timer = 0;
     if (CLK.silent) silentStop(); else if (S.playing) { try { S.api.pause(); } catch (e) { /* 무시 */ } }
@@ -3564,7 +3565,8 @@ const GPV_BOOST = (() => {
     let h = '<div style="font-weight:700;margin-bottom:4px">🥁 합주 채널</div><div style="font-size:13px;opacity:.75;margin-bottom:10px">지금 ' + ENS.ch + '번 · 같은 채널끼리만 같이 시작해요. 엉뚱하게 시작하면 다른 채널로 바꿔 보세요.</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">';
     for (let c = 1; c <= 20; c++) { const cur = ENS.on && c === ENS.ch, last = !ENS.on && c === ENS.ch;
       h += '<button type="button" data-ch="' + c + '" style="height:44px;border-radius:10px;font:700 17px var(--font-num);cursor:pointer;border:' + (cur ? '2px solid #e65100;background:#e65100;color:#fff' : last ? '2px solid #e65100;background:transparent;color:inherit' : '1px solid var(--line);background:transparent;color:inherit') + '">' + c + '</button>'; }
-    h += '</div><div style="display:flex;gap:8px;margin-top:12px">' + (ENS.on ? '<button type="button" data-a="off" style="flex:1;height:42px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--danger);font:600 15px var(--font-ui);cursor:pointer">합주 끄기</button>' : '') +
+    h += '</div><div style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px"><span style="flex:1">💡 플래시 맞추기</span><button type="button" data-a="t-" style="width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:700 18px var(--font-ui);cursor:pointer">−</button><span id="ensTAdj" style="min-width:72px;text-align:center;font:700 15px var(--font-num)">' + (torchAdj() > 0 ? '+' : '') + torchAdj() + 'ms</span><button type="button" data-a="t+" style="width:44px;height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:700 18px var(--font-ui);cursor:pointer">+</button></div><div style="font-size:12px;opacity:.7;margin-top:2px">− 빠르게 · + 늦게 (이 기기만, 10ms씩)</div>';
+    h += '<div style="display:flex;gap:8px;margin-top:12px">' + (ENS.on ? '<button type="button" data-a="off" style="flex:1;height:42px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--danger);font:600 15px var(--font-ui);cursor:pointer">합주 끄기</button>' : '') +
       '<button type="button" data-a="close" style="flex:1;height:42px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:600 15px var(--font-ui);cursor:pointer">닫기</button></div>';
     o.innerHTML = h; document.body.appendChild(o);
     try { const r = document.getElementById('btnEns').getBoundingClientRect(), w = o.offsetWidth; if (r.bottom > 0) { o.style.top = Math.round(r.bottom + 6) + 'px'; o.style.transform = 'none'; o.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))) + 'px'; } } catch (e) { /* 무시 */ }   // 합주 버튼 바로 아래
@@ -3574,6 +3576,7 @@ const GPV_BOOST = (() => {
     o.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
       if (t.dataset.a === 'close') { close(); return; }
       if (t.dataset.a === 'off') { close(); ensSet(false); return; }
+      if (t.dataset.a === 't-' || t.dataset.a === 't+') { const v = Math.max(-300, Math.min(300, torchAdj() + (t.dataset.a === 't+' ? 10 : -10))); try { localStorage.setItem('sooho.torchAdj', String(v)); } catch (x) { /* 무시 */ } const sp = document.getElementById('ensTAdj'); if (sp) sp.textContent = (v > 0 ? '+' : '') + v + 'ms'; return; }
       const c = +t.dataset.ch; if (!(c >= 1 && c <= 20)) return; close();
       const was = ENS.ch; ENS.ch = c; try { localStorage.setItem('gpv.ensCh', String(c)); } catch (x) { /* 무시 */ }
       if (!ENS.on) ensSet(true); else { if (was !== c) { ensStop(); toast('🥁 합주 채널 ' + c + '번으로 바꿨어요', 2500); } bandInfo(); } });
@@ -3582,7 +3585,7 @@ const GPV_BOOST = (() => {
     ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   /* 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. */
     setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
-    else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); setTimeout(() => { try { if (!ENS.on && WORK.pend) workSnap(WORK.pend); else if (!ENS.on && WORK.poll) WORK.poll(); } catch (e) { /* 무시 */ } }, 1500); }   // 합주 중 미뤄 둔 작업 이어 하기
+    else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); setTimeout(() => { try { if (!ENS.on && WORK.pend) workSnap(WORK.pend); else if (!ENS.on && WORK.poll) WORK.poll(); } catch (e) { /* 무시 */ } try { if (!ENS.on) TLOG.up(); } catch (e) { /* 무시 */ } }, 1500); }   // 합주 중 미뤄 둔 작업 이어 하기
     if (on) { ensWake(); if (!quiet) earStart(); } else { earStop(); if (ENS.wake) { try { ENS.wake.release(); } catch (e) { /* 무시 */ } ENS.wake = null; } }
     bandSet(on); if (on) { ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
   }
@@ -3668,10 +3671,10 @@ const GPV_BOOST = (() => {
       if (at < now - 40) return;
       const lbl = String(Math.floor(h) + 1);
       setTimeout(() => { ensFlash(lbl, h === 0); try { if (navigator.vibrate) navigator.vibrate(h === 0 ? 90 : 45); } catch (e) { /* 무시 */ } }, Math.max(0, at - now));
-      setTimeout(() => torchPulse(h === 0), Math.max(0, at - now - TORCH.lead));   // 플래시: 켜지는 데 걸리는 시간만큼 미리
+      torchAt(h === 0, at);   // 플래시: 그 박의 시각에 (앱이면 앱이 그 시각에 맞춰 켬)
     });
     setTimeout(() => ensFlash(''), Math.max(0, target - now) + 150);
-    ENS.beatKey = ENS.torchKey = null; setTimeout(() => torchPulse(true), Math.max(0, target - now - TORCH.lead));   // 음악 첫 마디 첫 박 플래시(그다음 박부터는 재생 중에)
+    ENS.beatKey = ENS.torchKey = null; torchAt(true, target);   // 음악 첫 마디 첫 박 플래시(그다음 박부터는 재생 중에)
   }
   /* 합주 박자 표시 (2026-12-05 수호: 「합주할 때 핸드폰 플래시를 박자에 맞게 반짝거리게 — 무조건 켜져 있으면 돼, 아주 짧은 시간,
      첫 박은 최대 밝기, 2·3·4박은 중간 밝기로 고정」 / 「첫 박은 마디가 빨간색·초록색 3번 깜빡, 0.1초」)
@@ -3691,7 +3694,7 @@ const GPV_BOOST = (() => {
       try { ws = new WebSocket(window.__gpvTorchWs || 'ws://127.0.0.1:47615/torch'); } catch (e) { fin(0); return; }
       const t = setTimeout(() => fin(0), 1500);
       ws.onopen = () => { try { ws.send('i'); } catch (e) { fin(0); } };
-      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)/.exec(String(ev.data)); if (m) { TORCH.ws = ws; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false; } }; fin(Math.max(1, +m[1])); } else fin(0); };
+      ws.onmessage = ev => { clearTimeout(t); const m = /^ok (\d+)/.exec(String(ev.data)); if (m) { TORCH.ws = ws; ws.onmessage = e2 => { const r = /^r (\d+) (\d+) (\d+) (\d+) (-?\d+)/.exec(String(e2.data)); if (r) TLOG.add([+r[1], +r[2], +r[3], +r[4], +r[5]]); }; ws.onclose = () => { if (TORCH.ws === ws) { TORCH.ws = null; TORCH.native = false; TORCH.ok = false; } }; fin(Math.max(1, +m[1])); } else fin(0); };
       ws.onerror = () => { clearTimeout(t); fin(0); };
     });
   }
@@ -3710,9 +3713,25 @@ const GPV_BOOST = (() => {
     } catch (e) { /* 카메라 허락 안 함·막힘 → 플래시 없이 */ } finally { TORCH.busy = false; }
   }
   function torchStop() { if (TORCH.native) { TORCH.ok = false; TORCH.native = false; const w = TORCH.ws; TORCH.ws = null; try { w && w.close(); } catch (e) { /* 무시 */ } return; }   /* 합주를 끄면 앱 연결도 닫음 — 앱은 이 연결로 합주 중인지 안다(그동안 업데이트 안 함) */ TORCH.gen++; const t = TORCH.track; TORCH.track = null; TORCH.ok = false; if (t) { try { t.applyConstraints({ advanced: [{ torch: false }] }).catch(() => {}); } catch (e) { /* 무시 */ } try { t.stop(); } catch (e) { /* 무시 */ } } }
+  /* 플래시를 박 시각에 맞추기 (12-16 13:07 수호 「위의 것 모두 해줘」: ① 재기 ② 앱이 시각을 받아 스스로 켜기 ③ 자동 앞당김 ④ 손으로 맞추기)
+     - 앱 연결이 있으면: 「이 시각(기기 시계 ms)에 켜라」를 미리 보내고(s 시각 밝기 길이), 앱이 그 시각에 맞춰 직접 켠다 — 크롬 타이머 흔들림·전달 시간이 빠짐.
+       앱은 켜는 명령부터 실제로 켜졌다는 알림까지 걸린 시간을 재서 다음 박부터 그만큼 미리 켠다(자동 앞당김), 박마다 결과(r …)를 돌려준다.
+     - 손으로 맞추기: 합주 채널 창의 「플래시 맞추기」(sooho.torchAdj, + 면 늦게, 기기마다).
+     - 기록: 박마다 [박 시각, 밝기, 앱이 켜라고 한 때, 켜졌다는 알림 때, 앱 앞당김] → 합주를 끄면 공유 서버 fix-<sha256('torchlog') 앞 24자>.json(app 'sooho-torchlog', 마지막 기기 것)에. 개발 AI 는 sooho-sound 로 읽는다 */
+  const TLOG = { a: [], add(x) { this.a.push(x); if (this.a.length > 400) this.a.splice(0, this.a.length - 400); },
+    async up() { try { if (!SOUND_HOST || !this.a.length) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('torchlog'))).slice(0, 24) + '.json', log = this.a; this.a = [];
+      await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-torchlog', v: 1, saved: new Date().toISOString(), ua: navigator.userAgent, max: TORCH.max || 0, native: !!TORCH.native, adj: torchAdj(), cols: ['박 시각(기기 ms)', '밝기', '앱이 켜라고 한 때', '켜졌다는 알림 때', '앱 앞당김 ms'], log }) }); } catch (e) { /* 무시 */ } } };
+  function torchAdj() { let v = 0; try { v = +localStorage.getItem('sooho.torchAdj') || 0; } catch (e) { v = 0; } return Math.max(-300, Math.min(300, v)); }
+  function torchAt(first, atPerf, live) {
+    if (TORCH.native) { if (!TORCH.ok || (!first && TORCH.max <= 1)) return;
+      const ep = Math.round(Date.now() + (atPerf - performance.now()) + torchAdj());   // 같은 기기라 화면 시계(Date.now)와 앱 시계(currentTimeMillis)가 같다
+      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('s ' + ep + ' ' + (first ? 1 : 0) + ' 20'); } catch (e) { /* 무시 */ } return; }
+    const wait = atPerf - performance.now() - TORCH.lead + torchAdj();
+    setTimeout(() => { if (live && !(ENS.on && (S.playing || MET.counting))) return; torchPulse(first); }, Math.max(0, wait));
+  }
   function torchPulse(first) {
     if (TORCH.native) { if (!TORCH.ok) return; if (!first && TORCH.max <= 1) return;   // 밝기 조절이 안 되는 플래시: 첫 박만
-      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('t ' + (first ? 1 : 0.5) + ' 20'); } catch (e) { /* 무시 */ } return; }
+      try { if (TORCH.ws && TORCH.ws.readyState === 1) TORCH.ws.send('t ' + (first ? 1 : 0) + ' 20');   /* 2·3·4박 = 가장 어둡게(앱은 0 을 가장 낮은 단계 1 로) — 12-16 13:07 수호 */ } catch (e) { /* 무시 */ } return; }
     if (!first) return;   // 브라우저: 마디 첫 박만 (밝기를 못 정해서 — 12-16)
     const t = TORCH.track; if (!t || !TORCH.ok || t.readyState !== 'live') return;
     const dur = 20;   // 첫 박 0.02초 (12-16 12:33 수호: 「핸드폰 플래쉬가 첫박에 안터져」 — 0초(켜자마자 끄기)는 핸드폰에서 아예 안 켜졌다: 12:08 판에서 0초였던 2·3·4박이 안 보였고 0.02초였던 첫 박은 보였음)   // 확 짧게 (12-16 12:08 수호: 「핸드폰 플래시 깜빡이는 시간이 너무 길어 획기적으로 줄여줘」 — 전 첫 박 0.08초·나머지 0.02초). 0 = 켜지자마자 끔(끄는 데 걸리는 시간만큼만 켜져 있음)
@@ -3739,7 +3758,7 @@ const GPV_BOOST = (() => {
     if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead + 150 - CLK.wall0) * spd()));
       if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key;
         if (fresh) { const at = CLK.wall0 + (clockTickToMs(map, y.bs) - CLK.ms0) / Math.max(0.05, spd()), wait = at - TORCH.lead - now, first = y.b === 0;
-          if (wait > -40) setTimeout(() => { if (ENS.on && (S.playing || MET.counting)) torchPulse(first); }, Math.max(0, wait)); } } }
+          if (wait > -40) torchAt(first, at, true); } } }
   }
   function ensBarColor(c) {   // 첫 박 = 빨강, 나머지 박 = 초록, 평소 흰색
     const a = el.app; if (!a.classList.contains('hl-green')) c = 'W';   // 합주가 아니어도 초록 커서면 깜빡임 (2026-12-06)

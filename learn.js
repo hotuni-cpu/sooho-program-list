@@ -483,6 +483,10 @@
         if (o && o.s >= 0.92 && o.m >= 0.04) pick = o;                                   // 같은 악보의 모양과 닮음
         else if (g && g.s >= 0.945 && g.m >= 0.05 && Object.keys(cnt[g.l] || {}).length >= 1 && (!o || o.l === g.l || o.s < 0.85)) pick = g; // 전에 본 다른 악보의 모양
         if (!pick) return;
+        // 같은 이름으로 여러 사진을 읽어도 예전 자동 표본이 새 숫자를 덮지 않게 한다.
+        // 판독된 숫자를 다른 값으로 바꿀 때는 다른 악보와 같은 신뢰 기준을 적용한다.
+        if (!d.reject && /^\d+$/.test(d.label) && String(d.label) !== pick.l &&
+            (pick.s < 0.945 || pick.m < 0.05 || (g && g.l !== pick.l))) return;
         if (String(d.label) !== pick.l) d.was = d.label;
         d.label = pick.l; d.reject = false; d.verified = true; d.styleFix = true; d.styleScore = pick.s; fixed++;
       });
@@ -542,6 +546,195 @@
     }).catch(function (e) { console.warn('cloud connect', e); C.db = null; C.status = 'local'; notify(); return false; });
   }
 
+  // 🛠 오류 수정으로 확정한 TAB 프렛만 학습한다. 기기 안에만 두며, 일반 저장과 다른 악보로의 자동 동기화에서 제외한다.
+  // 이름·가사·원본 그림 대신 곡/파트/마디 지문, 바뀐 자리와 작은 숫자 특징만 저장한다.
+  const tabFeedback = (() => {
+    const key = 'sooho.tabFeedback.v1', limit = 320;
+    const duration = { 1:'16', 2:'8', 3:'8.', 4:'4', 6:'4.', 8:'2', 12:'2.', 16:'1' };
+    const hash = text => {
+      let a = 2166136261, b = 5381;
+      for (let i = 0; i < text.length; ++i) {
+        a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+        b = Math.imul(b, 33) ^ text.charCodeAt(i);
+      }
+      return (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
+    };
+    const id = (file, track, bars, bar, ts) => hash(JSON.stringify([file, track, bars, bar, ts]));
+    const valid = f => Number.isInteger(f) && f >= 0 && f <= 24;
+    let rows = [], saved = true;
+    // 최근 변환의 숫자 특징만 잠시 유지한다. 원본 페이지·캔버스·파일을 붙잡지 않는다.
+    const pending = new Map();
+    function sample(ctx, beat, line) {
+      const g = ctx.glyphs.get(beat + ':' + line);
+      if (!g) return null;
+      return { source: hash(ctx.print + '|' + beat + '|' + line), r: g.r, z: pack(g.p.z) };
+    }
+    function loadRows() {
+      if (!saved) return;
+      try {
+        const data = JSON.parse(localStorage.getItem(key) || '[]');
+        rows = Array.isArray(data) ? data.filter(q => q && typeof q.id === 'string' && typeof q.before === 'string' &&
+          Number.isInteger(q.beat) && q.beat >= 0 && Number.isInteger(q.line) && q.line > 0 && q.line <= 6 &&
+          valid(q.from) && valid(q.to)).slice(-limit) : [];
+      } catch (e) { /* 기기 저장을 막아 두었으면 지금 화면의 기록을 쓴다 */ }
+    }
+    function persist() {
+      rows = rows.slice(-limit);
+      try { localStorage.setItem(key, JSON.stringify(rows)); saved = true; } catch (e) { saved = false; }
+    }
+    // 뷰어 neSig 표기를 표준화한다. 한 박의 음 순서가 달라도 현과 프렛으로 비교한다.
+    function parseBar(sig) {
+      if (!sig || typeof sig !== 'string' || sig.length > 1600) return null;
+      const out = [];
+      for (const token of sig.split(' ')) {
+        const m = /^(1|2|2\.|4|4\.|8|8\.|16):(.+)$/.exec(token);
+        if (!m) return null;
+        const notes = {};
+        if (m[2] !== 'r') for (const note of m[2].split('+')) {
+          const n = /^([1-6])-(\d{1,2}|x)(t?)$/.exec(note);
+          if (!n || notes[n[1]] || (n[2] !== 'x' && !valid(+n[2]))) return null;
+          notes[n[1]] = n[2] + n[3];
+        }
+        out.push([m[1], notes]);
+      }
+      return out;
+    }
+    // 길이·현·음 개수가 함께 바뀌면 숫자 실수인지 알 수 없으므로 새 표본을 만들지 않는다.
+    function changes(a, b) {
+      if (!a || !b || a.length !== b.length) return [];
+      const out = [];
+      for (let j = 0; j < a.length; j++) {
+        const x = a[j][1], y = b[j][1];
+        if (a[j][0] !== b[j][0] || Object.keys(x).join() !== Object.keys(y).join()) return [];
+        for (const s of Object.keys(x)) if (x[s] !== y[s]) {
+          if (!valid(+x[s]) || !valid(+y[s])) return [];
+          out.push({ beat: j, line: +s, from: +x[s], to: +y[s] });
+        }
+      }
+      return out;
+    }
+    function record(list, track, bars) {
+      loadRows();
+      let count = 0, touched = false;
+      for (const o of list) {
+        if (!o.file || !o.was || !o.now || !o.ts || o.bar < 1 || o.bar > bars) continue;
+        const k = id(o.file, track, bars, o.bar, o.ts), a = parseBar(o.was), b = parseBar(o.now);
+        const edits = changes(a, b);
+        // 같은 자리를 다시 고치거나 원래대로 돌렸다면 이전 정답은 취소한다. 재저장으로 표 수가 늘지 않는다.
+        const ctx = pending.get(k), ids = ctx ? ctx.ids : [k];
+        const old = rows.filter(q => ids.includes(q.id));
+        rows = rows.filter(q => !ids.includes(q.id));
+        for (const e of edits) {
+          let before = hash(JSON.stringify(a));
+          // 이미 자동으로 고친 프렛을 다시 고쳤다면 기계의 첫 판독에 연결한다.
+          // 자동 교정을 거부한 경우에는 원래 답도 표로 남겨 같은 오답이 되살아나지 않게 한다.
+          if (ctx && ctx.output === before) {
+            const g = ctx.glyphs.get(e.beat + ':' + e.line);
+            if (g && valid(g.original)) e.from = g.original;
+            before = ctx.before;
+          }
+          const same = old.find(q => q.before === before && q.beat === e.beat && q.line === e.line && q.to === e.to);
+          const captured = ctx && ctx.before === before ? sample(ctx, e.beat, e.line) : null;
+          rows.push(same || Object.assign({ id: k, before }, e, captured));
+          count++;
+        }
+        touched = touched || !!(old.length || edits.length);
+      }
+      if (touched) persist();
+      return count;
+    }
+    function shape(model, staff, beat, note) {
+      if (!staff || !beat.src || !Number.isFinite(beat.src.x)) return null;
+      const y = staff.lines[staff.lines.length - 1 - note.string]?.y, gap = staff.gap;
+      const candidates = model.digits.filter(d => !d.reject && !d.ignored && !d.merged && d.box &&
+        Math.abs(d.x - beat.src.x) < .31 * gap && Math.abs(d.y - y) < .22 * gap);
+      if (candidates.length !== 1) return null;
+      const d = candidates[0];
+      if (d.taught || d.ai || d.verified || d.voted || d.vec || d.learned || d.styleFix || d.tied ||
+          d.paren || !/^\d{1,2}$/.test(d.label) || +d.label !== note.fret || d.z?.length !== DIM) return null;
+      const r = ratioOf(d), p = prep(d.z);
+      if (!(r > .08 && r < 2.4 && p.n > 1.1)) return null;
+      return { p, r, weak: d.score < .86 && d.margin < .075 && !d.agree };
+    }
+    function signature(bar) {
+      return hash(JSON.stringify(bar.beats.map(bt => [duration[bt.units],
+        Object.fromEntries(bt.notes.map(n => [n.string + 1, (n.dead ? 'x' : String(n.fret)) + (n.tieDest || bt.tieDest ? 't' : '')]))])));
+    }
+    function review(tab, models, aliases, fresh, order) {
+      if (!tab || tab.piano || tab.capo || !models || !aliases.length) return 0;
+      loadRows();
+      // 먼저 확정된 표본만 사용한다. 한 번의 재인식 안에서 추측을 새 정답으로 삼지 않는다.
+      const bank = new Map(), direct = new Map();
+      for (const q of rows) {
+        if (!direct.has(q.id)) direct.set(q.id, []);
+        direct.get(q.id).push(q);
+        if (!q.source || !q.z || q.z.length !== 512 || !(q.r > 0)) continue;
+        try {
+          if (!bank.has(q.from)) bank.set(q.from, []);
+          bank.get(q.from).push({ p: prep(unpack(q.z)), q });
+        } catch (e) { /* 손상된 표본 */ }
+      }
+      let applied = 0, dirty = false;
+      tab.bars.forEach((bar, i) => {
+        if (!bar.at || bar.beats.some(bt => bt.grace?.length || !duration[bt.units])) return;
+        const model = models[bar.at.page], staff = model?.staves?.find(s => s.top === bar.at.top);
+        if (!staff || staff.lines.length !== tab.tuning.length) return;
+        const ids = aliases.map(([file, tr]) => id(file, tr, tab.bars.length, i + 1, tab.timeSig.join('/')));
+        const hits = ids.flatMap(k => direct.get(k) || []);
+        const sig = signature(bar), start = applied;
+        const ctx = { ids, before: sig, glyphs: new Map(), print: JSON.stringify([aliases[0], order?.[i] || i + 1]) };
+        for (const k of ids) { pending.delete(k); pending.set(k, ctx); }
+        while (pending.size > 1200) pending.delete(pending.keys().next().value);
+        bar.beats.forEach((beat, j) => {
+          for (const n of beat.notes) {
+            if (n.dead || n.tieDest || n.tieOrigin || n.tied || beat.tieDest || beat.tieOrigin ||
+                n.hopoOrigin || n.hopoDest || n.fromNotation || n.fromStem || n.ghost ||
+                n.pitch !== tab.tuning[n.string] + n.fret) continue;
+            const slots = hits.filter(q => q.beat === j && q.line === n.string + 1);
+            const votes = bank.get(n.fret);
+            const glyph = shape(model, staff, beat, n);
+            if (!glyph) continue;
+            ctx.glyphs.set(j + ':' + (n.string + 1), glyph);
+            if (fresh || (!slots.length && !votes?.length)) continue;
+            let to = null;
+            if (slots.length) {
+              if (slots.some(q => q.before !== sig || q.from !== n.fret || q.to !== slots[0].to)) continue;
+              const q = slots[0];
+              if (!q.z) {
+                // 되돌이로 같은 인쇄 위치가 두 번 나와도 한 번만 센다.
+                Object.assign(q, sample(ctx, j, q.line));
+                dirty = true;
+              } else {
+                try { if (!(sim(glyph.p, glyph.r, prep(unpack(q.z)), q.r) >= .955)) continue; } catch (e) { continue; }
+              }
+              to = q.to;
+            } else if (glyph.weak && votes.length >= 2) {
+              // 다른 마디라면 독립된 두 자리에서 같은 오독을 직접 고쳤고, 모양과 답이 모두 일치해야 한다.
+              const strong = new Set(), answers = new Set();
+              for (const v of votes) {
+                const score = sim(glyph.p, glyph.r, v.p, v.q.r);
+                if (score >= .945) answers.add(v.q.to);
+                if (score >= .975) strong.add(v.q.source);
+              }
+              if (strong.size >= 2 && answers.size === 1) to = answers.values().next().value;
+            }
+            if (!valid(to) || to === n.fret) continue;
+            glyph.original = n.fret;
+            n.fret = to; n.pitch = tab.tuning[n.string] + to; applied++;
+            if (beat.solfa && root.TabScan?.solfa) beat.solfa = root.TabScan.solfa(Math.max(...beat.notes.filter(x => !x.tieDest).map(x => x.pitch)), tab.key);
+          }
+        });
+        if (applied > start) ctx.output = signature(bar);
+      });
+      if (dirty) persist();
+      if (applied && tab.report) tab.report.userFretFixes = applied;
+      return applied;
+    }
+    function clear() { rows = []; pending.clear(); persist(); }
+    function stats() { loadRows(); return { edits: rows.length, samples: new Set(rows.map(q => q.source).filter(Boolean)).size, saved }; }
+    return { record, review, stats, clear };
+  })();
+
   function lyricStat() { return { lines: ly.lines, rules: Object.keys(ly.sub).length, mem: Object.keys(ly.mem || {}).length }; }
   function lyricClear() { ly = { sub: {}, ok: {}, lines: 0, mem: {} }; lySave(); }
 
@@ -581,7 +774,7 @@
     trim(); save();
     return samples.length - before;
   }
-  function clear() { samples = []; save(); lyricClear(); }
+  function clear() { samples = []; tabFeedback.clear(); save(); lyricClear(); }
   function stats() { var c = {}; samples.forEach(function (s) { c[s.l] = (c[s.l] || 0) + 1; }); return { total: samples.length, by: c }; }
 
   load();
@@ -591,7 +784,7 @@
   }).catch(function () { return 0; }) : Promise.resolve(0));
 
   var cloudReady = ready.then(connect);
-  root.ScoreLearn = { version: 3, styleHarvest: styleHarvest, styleApply: styleApply, styleStats: styleStats, styleBook: function () { return styles; }, DEL: DEL, lyricRemember: lyricRemember, lyricRecall: lyricRecall, songSet: songSet, songGet: songGet, setSongInfo: setSongInfo, addSymbol: addSymbol, matchSymbols: matchSymbols, symbolList: symbolList, songAnswers: songAnswers, textSim: textSim, learnDrawing: learnDrawing, toDrawing: toDrawing, logAnswer: logAnswer, logCount: logCount,
+  root.ScoreLearn = { version: 3, tabFeedback, styleHarvest: styleHarvest, styleApply: styleApply, styleStats: styleStats, styleBook: function () { return styles; }, DEL: DEL, lyricRemember: lyricRemember, lyricRecall: lyricRecall, songSet: songSet, songGet: songGet, setSongInfo: setSongInfo, addSymbol: addSymbol, matchSymbols: matchSymbols, symbolList: symbolList, songAnswers: songAnswers, textSim: textSim, learnDrawing: learnDrawing, toDrawing: toDrawing, logAnswer: logAnswer, logCount: logCount,
     cloud: function () { return C.status; }, db: function () { return C.db; }, cloudReady: cloudReady, syncNow: cloudSync, RESTS: RESTS, toRest: toRest, okLabel: okLabel, lyricLearn: lyricLearn, lyricFix: lyricFix, lyricStat: lyricStat, add: add, undo: undo, save: save, match: match, apply: apply, same: same, ratioOf: ratioOf,
     measureOf: measureOf, neighborsOf: neighborsOf, fillFromNeighbors: fillFromNeighbors, suggest: suggest, noteNeighbor: noteNeighbor, neighborStat: function () { return nbStat; },
     exportText: exportText, importText: importText, clear: clear, stats: stats, ready: ready,

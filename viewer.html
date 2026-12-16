@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 23:24">
+  <meta name="sooho-upgrade" content="2026-12-16 23:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2393,10 +2393,10 @@ const viewerRecognition = (() => {
       return pending;
     };
   };
-  const scan = lazy('tabscan.js?v=109', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=20', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=110', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=21', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.105',
+    version: () => window.TabScan?.engine || '4.4.106',
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
       return api.create(reader);
@@ -7542,23 +7542,29 @@ const GPV_BOOST = (() => {
     if (!b) return;
     const ov = flOverlay(b.page);
     if (FL.hl.parentNode !== ov) { ov.appendChild(FL.hl); ov.appendChild(FL.beat); }
-    const ix = insetX(b);
-    Object.assign(FL.hl.style, { left: pct(ix.l), width: pct(ix.w), top: pct(b.y0), height: pct(b.y1 - b.y0) });
+    // flRebuild가 편집 후 새 마디 객체를 만든다. 같은 마디 안에서는 박자 선만 움직인다.
+    if (FL.hl.__bar !== b) {
+      FL.hl.__bar = b;
+      const ix = insetX(b), top = pct(b.y0), height = pct(b.y1 - b.y0);
+      Object.assign(FL.hl.style, { left: pct(ix.l), width: pct(ix.w), top, height });
+      Object.assign(FL.beat.style, { top, height });
+    }
     FL.hl.classList.toggle('idle', !FL.playing);
     // 여러 마디 칸(예: 1~11)은 남은 마디 수를 파란 글씨로 x11 → x10 … → x1 (x1이 마지막)
     if (!FL.hlCnt) { FL.hlCnt = document.createElement('span'); FL.hlCnt.className = 'hlcnt'; }
     const mp0 = FL.meas && FL.meas[FL.orderMeas[FL.pos]];
     if (b.span > 1 && mp0) {
-      FL.hlCnt.textContent = 'x' + (b.span - mp0.sub);
+      const count = 'x' + (b.span - mp0.sub);
+      if (FL.hlCnt.textContent !== count) FL.hlCnt.textContent = count;
       if (FL.hlCnt.parentNode !== FL.hl) FL.hl.appendChild(FL.hlCnt);
     } else if (FL.hlCnt.parentNode) FL.hlCnt.remove();
     const showBeat = !(FL.playing && FL.counting) || el.app.classList.contains('no-hl');   // 형광 모드도 멈춰 있을 때 선을 보인다 (2026-12-02 수호)
-    FL.beat.hidden = !showBeat;
+    if (FL.beat.hidden !== !showBeat) FL.beat.hidden = !showBeat;
     if (showBeat) {
       const pad = Math.min(0.012, (b.x1 - b.x0) * 0.06);
       const fr = clamp(FL.frac, 0, 1);   // 여러 마디 칸도 원래 속도로 한 마디씩, 칸을 처음부터 다시 지나간다
       const x = b.x0 + pad + (b.x1 - b.x0 - 2 * pad) * fr;
-      Object.assign(FL.beat.style, { left: pct(x), top: pct(b.y0), height: pct(b.y1 - b.y0) });
+      FL.beat.style.left = pct(x);
     }
   }
 
@@ -7569,16 +7575,17 @@ const GPV_BOOST = (() => {
     let t = '마디 ' + (mp ? mp.num : bi + 1) + ' / ' + (lastM ? lastM.num : FL.bars.length);
     if (FL.order.length !== FL.meas.length) t += ' · ' + (FL.pos + 1) + '/' + FL.order.length + '번째';
     if (FL.counting) t = '카운트인 ' + FL.countBeat + ' / ' + FL.num;
+    let time;
     if (AU.el && (AU.rec || auActive())) {
       if (AU.rec) t = AU.marks.length ? '싱크 기록 · ' + t : '싱크 기록 · 1마디 시작을 기다리는 중';
       else if (AU.intro && FL.playing) t = '전주 · ' + t;
-      el.posBar.textContent = t;
-      el.posTime.textContent = Core.formatTime((AU.el.currentTime || 0) * 1000) + ' / ' + Core.formatTime((AU.el.duration || 0) * 1000);
-      return;
+      time = Core.formatTime((AU.el.currentTime || 0) * 1000) + ' / ' + Core.formatTime((AU.el.duration || 0) * 1000);
+    } else {
+      const bd = barDur();
+      time = Core.formatTime((FL.pos + FL.frac) * bd * 1000) + ' / ' + Core.formatTime(FL.order.length * bd * 1000);
     }
-    el.posBar.textContent = t;
-    const bd = barDur();
-    el.posTime.textContent = Core.formatTime((FL.pos + FL.frac) * bd * 1000) + ' / ' + Core.formatTime(FL.order.length * bd * 1000);
+    if (el.posBar.textContent !== t) el.posBar.textContent = t;
+    if (el.posTime.textContent !== time) el.posTime.textContent = time;
   }
 
   /* --- 소리: 메트로놈 --- */
@@ -7701,66 +7708,74 @@ const GPV_BOOST = (() => {
     else flPlaceHighlight();
     flUpdateText();
   }
-  // 스크롤 보기: 연주 중인 줄이 화면 위에서 40% 높이에 오도록
+  // 도면 좌표와 연주 순서만 기억한다. 확대·회전·페이지 로드에 따라 바뀌는 실제 높이는 매번 읽는다.
+  function flScrollRow(b) {
+    if (FL.pitchRef !== FL.bars) {
+      const pages = new Map(), ds = [];
+      for (const x of FL.bars) {
+        if (!pages.has(x.page)) pages.set(x.page, { bars: [], bottom: -Infinity });
+        const p = pages.get(x.page);
+        p.bars.push(x); p.bottom = Math.max(p.bottom, x.y1);
+      }
+      pages.forEach(p => {
+        const ys = p.bars.map(x => (x.y0 + x.y1) / 2).sort((a, b) => a - b);
+        for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] > 0.02) ds.push(ys[i] - ys[i - 1]);
+        p.bars.sort((a, b) => a.x0 - b.x0);
+      });
+      ds.sort((a, b) => a - b);
+      FL.pitchN = ds.length ? ds[ds.length >> 1] : 0;
+      FL.scrollPages = pages;
+      FL.pitchRef = FL.bars;
+      FL.scrollRow = null;
+    }
+    const r = FL.scrollRow;
+    if (r && r.pos === FL.pos && r.order === FL.order) return r;
+    // 반복과 여러 마디 쉼표가 있어 같은 칸도 연주 순서에 따라 다음 줄이 달라진다.
+    const same = x => x.page === b.page && Math.abs(x.y0 - b.y0) < (b.y1 - b.y0) * 0.5;
+    const row = FL.scrollPages.get(b.page).bars.filter(same);
+    let j = FL.pos + 1;
+    while (j < FL.order.length && same(FL.bars[FL.order[j]])) j++;
+    const next = FL.bars[FL.order[j]], last = FL.bars[FL.order[FL.order.length - 1]];
+    FL.scrollRow = { pos: FL.pos, order: FL.order, k: Math.max(0, row.indexOf(b)), n: Math.max(1, row.length),
+      next, last, bottom: FL.scrollPages.get(last.page).bottom };
+    return FL.scrollRow;
+  }
+  function flScrollPage(n) {
+    const page = el.docview.children[n];
+    return page && page.dataset.page === String(n) && page.classList.contains('docpage') ? page :
+      el.docview.querySelector('.docpage[data-page="' + n + '"]');
+  }
   function flBarScrollTarget() {
     const b = FL.bars[FL.order[FL.pos]];
-    const pageEl = b && el.docview.querySelector('.docpage[data-page="' + b.page + '"]');
+    const pageEl = b && flScrollPage(b.page);
     if (!pageEl) return null;
+    const row = flScrollRow(b);
     const yAbs = (bb, el2) => el2.offsetTop + ((bb.y0 + bb.y1) / 2) * el2.offsetHeight;
     let y = yAbs(b, pageEl);
-    // 같은 줄의 마디들과 그 줄에서 얼마나 왔는지
-    const sameRow = x => x.page === b.page && Math.abs(x.y0 - b.y0) < (b.y1 - b.y0) * 0.5;
-    const row = FL.bars.filter(sameRow).sort((p, q) => p.x0 - q.x0);
-    const k = Math.max(0, row.indexOf(b));
-    const f = FL.playing && !FL.counting ? (k + clamp(FL.frac, 0, 1)) / Math.max(1, row.length) : 0;
-    // 연주 순서에서 다음 줄
-    let j = FL.pos + 1;
-    while (j < FL.order.length && sameRow(FL.bars[FL.order[j]])) j++;
-    const nb = j < FL.order.length ? FL.bars[FL.order[j]] : null;
-    const nEl = nb && el.docview.querySelector('.docpage[data-page="' + nb.page + '"]');
-    const ny = nEl ? yAbs(nb, nEl) : null;
-    const rowH = (b.y1 - b.y0) * pageEl.offsetHeight;
-    // 연주 줄이 머무는 높이는 악보 전체의 '보통 줄 간격'으로 고정
-    if (FL.pitchRef !== FL.bars) {
-      const cs = {};
-      FL.bars.forEach(x => { (cs[x.page] = cs[x.page] || []).push((x.y0 + x.y1) / 2); });
-      const ds = [];
-      Object.values(cs).forEach(list => {
-        list.sort((p, q) => p - q);
-        for (let i = 1; i < list.length; i++) if (list[i] - list[i - 1] > 0.02) ds.push(list[i] - list[i - 1]);
-      });
-      ds.sort((p, q) => p - q);
-      FL.pitchN = ds.length ? ds[ds.length >> 1] : 0;
-      FL.pitchRef = FL.bars;
-    }
-    const pitch = FL.pitchN ? FL.pitchN * pageEl.offsetHeight : rowH * 1.25;
-    if (ny != null && ny > y && ny - y < el.stage.clientHeight * 0.8) y += f * (ny - y);   // 줄 사이를 서서히
-    // 마지막 페이지는 화면 아래에 붙은 채로 두고, 형광펜만 아래로 내려가게 한다
-    let max = Math.max(0, el.stage.scrollHeight - el.stage.clientHeight);
-    // 악보의 마지막 줄이 화면 아래에 보이면 더 올리지 않는다 (그 아래 빈 종이는 굳이 보여 주지 않음)
-    const lastBar = FL.bars[FL.order[FL.order.length - 1]];
-    const lastEl = lastBar && el.docview.querySelector('.docpage[data-page="' + lastBar.page + '"]');
-    if (lastEl) {
-      const endY = lastEl.offsetTop + Math.max(...FL.bars.filter(x => x.page === lastBar.page).map(x => x.y1)) * lastEl.offsetHeight;
-      max = Math.min(max, Math.max(0, endY + Math.max(40, el.stage.clientHeight * 0.1) - el.stage.clientHeight));
-    }
-    // 연주 중인 줄의 위치: 예전(메인 20%, 전체화면 40%)보다 한 줄 아래 → 지나간 줄이 더 보인다
+    const f = FL.playing && !FL.counting ? (row.k + clamp(FL.frac, 0, 1)) / row.n : 0;
+    const nEl = row.next && flScrollPage(row.next.page);
+    const ny = nEl ? yAbs(row.next, nEl) : null;
     const H = el.stage.clientHeight;
-    const at = H * 0.5;   // 연주 중인 줄은 화면 한가운데
-    return clamp(y - at, 0, max);
+    if (ny != null && ny > y && ny - y < H * 0.8) y += f * (ny - y);
+    let max = Math.max(0, el.stage.scrollHeight - H);
+    const lastEl = flScrollPage(row.last.page);
+    if (lastEl) {
+      const endY = lastEl.offsetTop + row.bottom * lastEl.offsetHeight;
+      max = Math.min(max, Math.max(0, endY + Math.max(40, H * 0.1) - H));
+    }
+    return clamp(y - H * 0.5, 0, max);
   }
   function flFollowScroll(jump) {
-    if (!D.scroll) return;
+    if (!D.scroll || (!jump && performance.now() < FL.userScrollUntil)) return;
     const target = flBarScrollTarget();
     if (target == null) return;
     if (jump) { el.stage.scrollTo({ top: target, behavior: 'smooth' }); return; }
-    if (performance.now() < FL.userScrollUntil) return;
     const st = el.stage, now = performance.now();
     if (FL.sy == null || Math.abs(FL.sy - st.scrollTop) > 3) FL.sy = st.scrollTop;
     const dt = Math.min(64, now - (FL.syT || now)) || 16;
     FL.syT = now;
     let d = target - FL.sy;
-    const P = FL.pitchN ? FL.pitchN * (el.docview.querySelector('.docpage') || { offsetHeight: 1000 }).offsetHeight : 120;
+    const P = FL.pitchN ? FL.pitchN * (flScrollPage(0) || { offsetHeight: 1000 }).offsetHeight : 120;
     if (d < 0 && d > -P * 0.8) d = 0;                 // 올라갔다 내려오지 않게
     if (Math.abs(d) <= 24) FL.sy += d;
     else FL.sy += d * (1 - Math.exp(-dt / 180));
@@ -9009,6 +9024,8 @@ const GPV_BOOST = (() => {
     FL.key = ''; FL.pages = []; FL.bars = []; FL.order = []; FL.orderText = ''; FL.orderErr = '';
     FL.pos = 0; FL.frac = 0; FL.analyzing = false; FL.firstRaster = null; FL.tempoNote = ''; FL.userBpm = false; FL.staffInfo = [];
     FL.rc = null;
+    FL.pitchRef = FL.scrollPages = FL.scrollRow = null;
+    if (FL.hl) FL.hl.__bar = null;
     if (FL.edit) flSetEdit(false);
     ED.undo = []; ED.redo = [];
     FL.confirmed = false; FL.perSystem = 0;
@@ -10480,7 +10497,6 @@ const GPV_BOOST = (() => {
     const c0 = sys.y + sys.h / 2;
     const pitch = next && next.y > sys.y ? (next.y + next.h / 2) - c0 : sys.h * 1.25;
     const c = c0 + (next && next.y > sys.y ? clamp(f || 0, 0, 1) * pitch : 0);
-    const P = linePitch();
     // 연주 중인 줄은 화면 한가운데 → 위쪽 절반에 지나간 악보가 보인다
     /* 핸드폰: 위쪽 메뉴가 커서(1.5배) 악보 칸의 위를 가리므로 보이는 곳의 가운데는 더 아래 — 0.65 (2026-12-09 17:00 수호: 「핸드폰 모드에서 좀 더 중앙에서, 악보가 너무 위로 올라가네」 → 17:09 「아직도 너무 위, 더 내려야겠어」) */
     const at = H * ((typeof GPV_PHONE !== 'undefined' && GPV_PHONE.on) ? 0.65 : 0.5);
@@ -10608,7 +10624,8 @@ const GPV_BOOST = (() => {
     if (isFlow()) {
       const p = pageForTick(tick);
       if (p != null && p !== S.page) { S.page = p; pageLabels(p); }
-      const sys = systemForTick(tick);
+      // 이미 예약한 flowStep이 이번 프레임의 최신 위치로 목표를 계산한다.
+      const sys = S.playing && flowRaf && S.flowGoal != null ? null : systemForTick(tick);
       if (sys) {
         const t = flowTarget(sys, S.playing ? sysProgress(sys, tick) : 0);
         if (S.playing) flowScroll(t);
@@ -11172,8 +11189,10 @@ const GPV_BOOST = (() => {
   function neSync() { const bt = neCurBeat(); if (!bt) { NE.at = null; NE.sel = null; return null; } NE.sel = (bt.notes || []).find(n => n.string === NE.at.str) || null; return bt; }
   function neCollect(bl) {
     NE.boxes = []; NE.bb = []; NE.barsB = [];
+    const firstSystem = new Map();
+    for (const sy of S.systems) if (!firstSystem.has(sy.bars[0])) firstSystem.set(sy.bars[0], sy);
     bl.staffSystems.forEach(s => {
-      const first = s.bars[0] && s.bars[0].index, sys = S.systems.find(o => o.bars[0] === first);
+      const first = s.bars[0] && s.bars[0].index, sys = firstSystem.get(first);
       s.bars.forEach(mb => {
         const list = (mb.bars || []).filter(bb => bb && bb.visualBounds).slice().sort((a, b) => a.visualBounds.y - b.visualBounds.y);
         list.forEach((bb, k) => {
@@ -12269,12 +12288,15 @@ const GPV_BOOST = (() => {
     window.__gpvOpenCheck = rec;
   }
   function neFixLog(list) {
+    const track = S.trackIndex || 0, bars = S.score?.masterBars?.length || 0;
     const A = window.AIHelp, cloud = () => { try { const st = A && A.state && A.state(); return !!(st && st.cloud && st.owner); } catch (e) { return false; } };
     const save = sent => { try { const k = 'sooho.fixlog.v1', a = JSON.parse(localStorage.getItem(k) || '[]'); list.forEach(o => a.push(Object.assign({}, o, sent ? { sent: 1 } : {}))); while (a.length > 800) a.shift(); localStorage.setItem(k, JSON.stringify(a)); } catch (e) { /* 무시 */ } };
     // 학습 기록(Claude 안 db)에 올리는 고리를 learn.js 를 불러온 뒤에 건다 — 전에는 고리가 안 걸려 오류 수정이 기록에 안 올라갔다 (2026-12-05)
-    const run = () => { const L = window.ScoreLearn; const go = () => { const up = cloud(); save(up); fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
+    const run = () => { const L = window.ScoreLearn;
+      try { L?.tabFeedback?.record(list, track, bars); } catch (e) { console.warn('기기 프렛 학습 기록 생략', e); }
+      const go = () => { const up = cloud(); save(up); fixUpSoon(); if (!L || !L.logAnswer) return; list.forEach(o => { try { L.logAnswer(Object.assign({ kind: 'user-fix', src: 'viewer' }, o)); } catch (e) { /* 무시 */ } }); };
       if (A && A.init && A.hook) A.init().then(() => { try { A.hook(); } catch (e) { /* 무시 */ } go(); }, go); else go(); };
-    if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=10'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    if (window.ScoreLearn) run(); else { const sc = document.createElement('script'); sc.src = 'learn.js?v=11'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* ---------- 수정 기록·복구 (2026-12-02 수호: 「수정한 걸 기록하는 게 젤 중요」「수정 복구 = 고친 마디 목록 → 그 마디로 가서 되돌리기」「순서대로 복구 = 마지막 고친 것부터 한 마디씩 통째로」)
    * 마디를 고칠 때마다 「고치기 전 모습」을 곡별로 기기에 남긴다(같은 마디를 1분 30초 안에 이어 고치면 하나로). 날짜가 지나도 남아 있다. */
@@ -12392,6 +12414,7 @@ const GPV_BOOST = (() => {
   }
   // 악보를 열 때: 전에 저장한 「고친 마디」를 다시 넣는다. 다시 변환해서 마디 수가 달라졌으면 고치기 전 모습(지문)으로 자리를 맞춘다
   function neLoad(score, fileName) {
+    NE.fixPend = new Set();   // 곡을 바꿀 때 이전 곡의 자동 저장 대기 마디를 가져오지 않는다
     clearTimeout(NE.timer); NE.timer = null; NE.pending = false;
     NE.sel = null; NE.at = null; NE.undo = []; NE.redo = []; NE.quiet = false; NE.dirty = false; NE.edits = new Map(); NE.boxes = []; NE.bb = []; NE.barsB = []; NE.keep = null; NE.bars2 = new Set(); NE.sig0 = new Map(); NE.bad = []; NE.dirtyBars = new Set(); NE.mode = new Map();
     if (NE.on) { NE.on = false; const eb = document.getElementById('btnEdit'), et = document.getElementById('btnEditText'); if (eb) { eb.setAttribute('aria-pressed', 'false'); } try { document.querySelector('.app').classList.remove('ne-on'); } catch (e) { /* 무시 */ } if (et) et.textContent = '수정'; }
@@ -13385,7 +13408,7 @@ const GPV_BOOST = (() => {
         if (keys.length) { NE.lySongSaved = song; if (L.logAnswer) L.logAnswer({ kind: 'user-song-lyric', title: keys[0], v: song.slice(0, 4000), src: 'viewer' }); }
       } catch (e) { /* 무시 */ } } todo.forEach(q => { try { if (L.lyricLearn) L.lyricLearn(q.a, q.b); if (L.lyricRemember) L.lyricRemember(q.a, q.b); if (L.logAnswer) L.logAnswer({ kind: 'user-lyric', k: q.a, v: q.b, title: (S.score && S.score.title) || '', src: 'viewer' }); q.r.learned = q.b; n++; } catch (e) { /* 무시 */ } }); NE.lyLearned = (NE.lyLearned || 0) + n; if (n) setTimeout(() => toastOff('고친 가사 ' + n + '마디를 인식 학습에 넣었어요.', 3000), 1200); };
     if (window.ScoreLearn) run();
-    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=10'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
+    else { const sc = document.createElement('script'); sc.src = 'learn.js?v=11'; sc.onload = () => { try { const rd = window.ScoreLearn && window.ScoreLearn.ready; if (rd && rd.then) rd.then(run, run); else run(); } catch (e) { run(); } }; document.head.appendChild(sc); }
   }
   /* 가사가 뭉치지 않게(2026-12-01 수호: 「가사는 왜 뭉치지? 중앙으로 해보니까 잘 분리되던데」): 악보를 열 때, 사용자가 자리를 정하지 않은 마디 가운데
      낱말이 길거나 많아 음마다 놓으면 서로 겹칠 마디는 그 마디 가사를 한 줄로 이어 가운데 음에 가운데 맞춤으로 놓는다. 저장된 자리(수정 목록)는 건드리지 않는다. */
@@ -13546,17 +13569,41 @@ const GPV_BOOST = (() => {
     if (!host) { host = document.createElement('div'); host.id = 'slOv'; host.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;z-index:3;pointer-events:none'; }
     if (host.parentNode !== el.at) el.at.appendChild(host);
     const T = AT.model.SlideOutType, NS = 'http://www.w3.org/2000/svg'; let html = '';
+    // 줄마다 숫자의 왼쪽·오른쪽 끝을 정렬해서 가까운 쪽부터 찾는다. 가로 한 줄 악보도 전곡을 반복 순회하지 않는다.
+    const bySystem = new Map();
+    for (const o of NE.boxes) {
+      if (!bySystem.has(o.sys)) bySystem.set(o.sys, { boxes: [] });
+      bySystem.get(o.sys).boxes.push(o);
+    }
+    const hideTies = !['same', 'pline', 'pblank'].includes(tieLookNow());
+    const nearest = (b, dir, bandT, bandB) => {
+      const row = bySystem.get(b.sys), out = dir > 0, key = out ? 'left' : 'right';
+      const edge = out ? b.x + b.w : b.x;
+      const side = out ? o => o.x : o => o.x + o.w;
+      if (!row[key]) row[key] = row.boxes.filter(o => Number.isFinite(side(o))).sort((a, c) => dir * (side(a) - side(c)));
+      const list = row[key];
+      let lo = 0, hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (dir * (side(list[mid]) - edge) > 0) hi = mid; else lo = mid + 1;
+      }
+      for (; lo < list.length; lo++) {
+        const o = list[lo];
+        if (o === b || Math.abs(o.y - b.y) > b.h * 2.5) continue;
+        if (!out && (o.y > bandB || o.y + o.h < bandT || (hideTies && o.note && o.note.isTieDestination))) continue;
+        return side(o);
+      }
+      return out ? Infinity : -Infinity;
+    };
     /* dir: +1 = 아웃(음 오른쪽에서 오른쪽으로), −1 = 인(음 왼쪽에서 왼쪽으로 — 아웃을 좌우로 뒤집은 것). down: 멀어질수록 아래로 */
     const zig = (b, dir, down) => {
       /* 슬라이드 인은 숫자에 바짝 붙여 시작 (2026-12-02 수호: 「5 와 12 가 가까우니까 슬라이드 인을 좁게 그리고 12 에 딱 붙여서 가로 폭을 좁게」) */
       const dy = (b.sys && b.sys.dy) || 0, yc = b.y + dy + b.h / 2, x0 = dir > 0 ? b.x + b.w + Math.max(2, b.w * 0.25) : b.x - Math.max(1, b.w * 0.06);
       // 같은 줄(같은 높이 근처)에서 바로 옆 음까지의 틈 (아웃은 오른쪽 음, 인은 왼쪽 음)
-      let near = dir > 0 ? Infinity : -Infinity;
       /* 인: 지그재그가 지나가는 높이(이 음에서 아래·위로 숫자 높이의 0.7)에 걸치는 앞 음만 본다 — 다른 줄에 있어 비켜 가는 음 때문에 쓸데없이 작아지지 않게 (2026-12-02) */
       const bandT = b.y + b.h / 2 + (down ? 0 : -b.h * 0.7) - b.h * 0.5, bandB = b.y + b.h / 2 + (down ? b.h * 0.7 : 0) + b.h * 0.5;
       /* 인: 화면에 안 보이는 이은음 뒤쪽 숫자(이음줄 보기 「지움」·「흰색」)는 비켜 갈 필요가 없다 — 그 자리 때문에 80마디 슬라이드 인만 짧아졌다 */
-      const unseen = o => dir < 0 && o.note && o.note.isTieDestination && ['same', 'pline', 'pblank'].indexOf(tieLookNow()) < 0;
-      for (const o of NE.boxes) { if (o === b || o.sys !== b.sys || Math.abs(o.y - b.y) > b.h * 2.5 || unseen(o)) continue; if (dir > 0) { if (o.x > b.x + b.w && o.x < near) near = o.x; } else { if (o.y > bandB || o.y + o.h < bandT) continue; const r = o.x + o.w; if (r < b.x && r > near) near = r; } }
+      const near = nearest(b, dir, bandT, bandB);
       /* 슬라이드 인은 앞 음과 거리를 둔다(숫자 높이의 반) — 2026-12-02 수호: 「모든 슬라이드 인 95마디처럼 앞 음과 거리를 좀 두면 좋겠다, 96마디도」 */
       const room = isFinite(near) ? (dir > 0 ? near - x0 : x0 - near) - (dir > 0 ? Math.max(3, b.w * 0.3) : Math.max(4, b.h * 0.5)) : b.w * 4;
       // 길이는 짧게(음표 너비의 1.5배쯤) — 2026-12-01 수호: 「너무 커, 앞에 짧은 게 딱 좋네」
@@ -21119,7 +21166,7 @@ const GPV_BOOST = (() => {
         const engine = await viewerRecognition.load();
         const result = await engine.recognize(files, {
           title, solfa: solfaOn(), fresh: !!opt?.fresh, busy, ask: viewAsk, fileName: S.fileName,
-          onParts: !opt?.swap && S.partFiles ? parts => S.partFiles(parts, title, files, opt) : null
+          onParts: !opt?.swap && S.partFiles ? (parts, models) => S.partFiles(parts, title, files, opt, models) : null
         });
         if (!result) return;
         const bytes = window.TabGP.writeGp(result.tab, { tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
@@ -24925,11 +24972,16 @@ const GPV_BOOST = (() => {
        TabScan.partTabs 가 나눈 파트(멜로디 1 + 타브 n)를 받아: ① 「n가지 파트가 맞나요」를 묻고 ② 맞으면 파트마다 「곡(파트).gp」, 모두 든 「곡(공용).gp」를 만들어
        ③ 내 악보함에 넣는다(공용 파일을 연다). 「악보 올리기」로 올린 것이면 파일들은 악보함에 넣고, 내 악기에 맞는 파트를 전처럼 지금 악보의 새 파트로 넣는다.
        멜로디 파일은 1단계: 마디마다 쉼표 + 가사 + 코드(음 읽기는 2단계 — 확실하지 않은 마디는 초록 테두리로, 19:28 「초록 테두리로 해」). 돌려줌: true = 여기서 끝냄, false = 「아니오」(전처럼 한 악보로) */
-    S.partFiles = async (P, title, srcFiles, opt) => {
+    S.partFiles = async (P, title, srcFiles, opt, models) => {
       const TG = window.TabGP, parts = P.parts, tabs = parts.filter(x => x.kind === 'tab'), bass = x => x.tab.instrument === 'bass4';
       let gi = 0, bi = 0; parts.forEach(x => { x.name = x.kind === 'melody' ? '보컬' : bass(x) ? (bi++ ? '베이스 ' + bi : '베이스') : '일렉기타 ' + (++gi); });
       const names = parts.map(x => x.name), L = P.layout;
-      const a = await viewAsk('이 악보는 한 줄에 ' + (1 + L.tabParts) + '단이에요 (오선 1 + 타브 ' + L.tabParts + ').\n' + names.map(n => n === '보컬' ? '보컬(멜로디)' : n).join(' · ') + ',\n' + parts.length + '가지 파트가 맞나요?\n\n마디 ' + ((L.repeat && L.repeat.from) || L.measures) + '개 · 줄 앞 마디 번호 ' + L.numbers + '개 읽음' + (L.bad.length ? ' · 번호와 마디 수가 안 맞는 줄 ' + L.bad.length + '개' : '') + (L.repeat && L.repeat.to > L.repeat.from ? '\n되돌이표: ' + (L.repeat.starts[0] || 1) + '~' + L.repeat.ends.join('·') + '마디 되풀이' + (L.repeat.voltas.length ? ' (' + L.repeat.voltas.join(', ') + ')' : '') + ' → 풀어서 ' + L.repeat.to + '마디 (악보에는 ' + L.repeat.from + '마디)' : ''),
+      const audit = L.homr;
+      const comparison = !audit || audit.status === 'unavailable' ? '' : audit.status === 'failed'
+        ? '\nHOMR 결과를 읽지 못해 웹 인식 결과를 사용했어요.'
+        : '\nHOMR 비교 ' + audit.compared + '마디 · 일치 ' + audit.same + ' · 반영 ' + audit.bars +
+          (audit.review ? ' · 확인 ' + audit.review : '') + (audit.missing ? ' · 비교 불가 ' + audit.missing : '');
+      const a = await viewAsk('이 악보는 한 줄에 ' + (1 + L.tabParts) + '단이에요 (오선 1 + 타브 ' + L.tabParts + ').\n' + names.map(n => n === '보컬' ? '보컬(멜로디)' : n).join(' · ') + ',\n' + parts.length + '가지 파트가 맞나요?\n\n마디 ' + ((L.repeat && L.repeat.from) || L.measures) + '개 · 줄 앞 마디 번호 ' + L.numbers + '개 읽음' + (L.bad.length ? ' · 번호와 마디 수가 안 맞는 줄 ' + L.bad.length + '개' : '') + (L.repeat && L.repeat.to > L.repeat.from ? '\n되돌이표: ' + (L.repeat.starts[0] || 1) + '~' + L.repeat.ends.join('·') + '마디 되풀이' + (L.repeat.voltas.length ? ' (' + L.repeat.voltas.join(', ') + ')' : '') + ' → 풀어서 ' + L.repeat.to + '마디 (악보에는 ' + L.repeat.from + '마디)' : '') + comparison,
         [{ label: '예 — 파트 파일 ' + parts.length + '개 + 공용 파일 만들기', value: 'yes', main: true }, { label: '아니오 — 전처럼 한 악보로', value: 'no' }]);
       if (a === 'no') return false; if (a !== 'yes') return true;
       busy('파트별 악보를 만드는 중…'); await new Promise(r => setTimeout(r, 30));
@@ -24938,6 +24990,9 @@ const GPV_BOOST = (() => {
         const renum = sc => { const mx = { b: 0, v: 0, t: 0, n: 0 }; sc.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); };
         const N = parts[0].tab.bars.length, out = [];
         for (const x of parts) {
+          if (x.kind === 'tab') try {
+            window.ScoreLearn?.tabFeedback?.review(x.tab, models, [[title + '(' + x.name + ').gp', 0], [title + '(공용).gp', out.length]], !!opt?.fresh, L.order);
+          } catch (e) { console.warn('기기 프렛 학습 생략', e); }
           const info = bass(x) ? TG.INSTRUMENTS.bass4 : TG.INSTRUMENTS.electric;
           let bytes = TG.writeGp(Object.assign({}, x.tab, { title }), { instrumentInfo: Object.assign({}, info, { name: x.name }), tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });
           if (x.kind === 'melody') { const sc = load(bytes), t = sc.tracks[0], st = t.staves[0]; t.name = x.name; t.shortName = x.name; t.staves.length = 1;
@@ -24969,7 +25024,7 @@ const GPV_BOOST = (() => {
         const partFilesL = out.map(o => file(o.name, o.bytes)), allFile = file('공용', all);
         try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
         busy(null);
-        const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '음 ' + (parts[i].tab.report.notes || 0) + '개 · 가사 ' + (parts[i].tab.report.lyrics || 0) + '낱말' + (melDoubt.length ? ' · 초록 마디 ' + melDoubt.length + '개' : '') : '음 ' + (parts[i].tab.report.notes || 0) + '개' + ((parts[i].tab.doubt || []).length ? ' · 초록 마디 ' + parts[i].tab.doubt.length + '개' : ''))).join(' · ');
+        const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '음 ' + (parts[i].tab.report.notes || 0) + '개 · 가사 ' + (parts[i].tab.report.lyrics || 0) + '낱말' + (melDoubt.length ? ' · 초록 마디 ' + melDoubt.length + '개' : '') : '음 ' + (parts[i].tab.report.notes || 0) + '개' + ((parts[i].tab.doubt || []).length ? ' · 초록 마디 ' + parts[i].tab.doubt.length + '개' : '') + (parts[i].tab.report.userFretFixes ? ' · 직접 고친 프렛 ' + parts[i].tab.report.userFretFixes + '개 반영' : ''))).join(' · ');
         if (opt && opt.part) {   /* 악보 올리기: 파일들은 내 악보함에, 내 악기의 파트는 지금 악보의 새 파트로 */
           try { if (window.__gpvLibAdd) partFilesL.concat([allFile]).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
           /* 파트마다 그 파트의 이름으로 차례로 넣는다 (12-15 20:38~20:41 수호: 「원래 있던 악보는 바꾸지 않고 앞뒤만 늘려서 마디씽크를 맞춘다」「베이스 악보에 손을댔다」「일렉기타2를 인식하지 모하고 멜로디악보(보컬)도 완성하지 못했다」).

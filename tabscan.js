@@ -24,17 +24,22 @@
       document.head.appendChild(s);
     });
   }
+  // 독립된 파일은 함께 받는다. V4는 V3가 준비된 뒤에만 실행한다.
+  // 한번 실패한 선택 기능은 다음 변환에서 다시 시도한다.
   let readyP = null;
   function ready() {
-    if (root.ScoreV3 && root.ScoreV4 && root.TabGP && root.NoteBeat) return Promise.resolve();
     if (readyP) return readyP;
-    const b = base(), v = '?v=4.4.75';
-    readyP = (root.ScoreV3 ? Promise.resolve() : load(b + 'score-v3.js?v=3.0.20'))
-      .then(() => root.ScoreV4 ? null : load(b + 'score-v4.js?v=4.4.76'))
-      .then(() => root.ScoreLearn ? null : load(b + 'learn.js?v=10').catch(() => null))
-      .then(() => root.TabGP ? null : load(b + 'tabgp.js' + v))
-      .then(() => root.NoteBeat ? null : load(b + 'notebeat.js?v=1.3.4').catch(() => null))   // 오선보 박자 읽기(없어도 나머지는 동작)
-      .catch(e => { readyP = null; throw e; });
+    if (root.ScoreV3 && root.ScoreV4 && root.ScoreLearn && root.TabGP && root.NoteBeat) return Promise.resolve();
+    const b = base();
+    const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
+    const score = need('ScoreV3', 'score-v3.js?v=3.0.20').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
+    const jobs = [score, need('TabGP','tabgp.js?v=4.4.75'),
+      need('ScoreLearn','learn.js?v=11').catch(() => null),
+      need('NoteBeat','notebeat.js?v=1.3.4').catch(() => null)];
+    readyP = Promise.allSettled(jobs).then(results => {
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+    }).finally(() => { readyP = null; });
     return readyP;
   }
 
@@ -742,11 +747,44 @@
   }
 
   // ---------- 가사 글자 읽기 (3번과 같은 ocr/ 폴더의 Tesseract 한국어) ----------
+  // 같은 사진 안에서 코드·가사·마디 번호가 같은 OCR 파일을 요청한다.
+  // 첫 요청이 실패했을 때 줄마다 긴 네트워크 대기를 반복하지 않는다.
+  // 연결이 돌아오거나 15초가 지나면 새로 시도한다.
+  let ocrEngine = null, ocrRetryAt = 0, ocrFailure = null;
+  function loadOcrEngine(url) {
+    if (root.Tesseract) return Promise.resolve(root.Tesseract);
+    if (ocrEngine) return ocrEngine;
+    if (Date.now() < ocrRetryAt && ocrFailure) return Promise.reject(ocrFailure);
+    ocrEngine = load(url).then(() => {
+      if (!root.Tesseract) throw new Error('글자 인식 엔진이 열리지 않았어요.');
+      ocrFailure = null;
+      return root.Tesseract;
+    }).catch(e => {
+      ocrFailure = e;
+      ocrRetryAt = Date.now() + 15000;
+      throw e;
+    }).finally(() => { ocrEngine = null; });
+    return ocrEngine;
+  }
+  if (root.addEventListener) root.addEventListener('online', () => { ocrRetryAt = 0; });
+  // 성공과 실패 양쪽에서 타이머를 해제한다. 같은 작업자가 이미 시간 초과된 경우
+  // 나머지 줄을 또 25초씩 기다리지 않는다. 나중에 준비되면 다음 줄에서 다시 쓸 수 있다.
+  const workerWaits = new WeakMap();
+  function waitForOcr(worker) {
+    if (workerWaits.has(worker)) return workerWaits.get(worker);
+    let timer;
+    const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), 25000); });
+    const result = Promise.race([worker,timeout]).finally(() => clearTimeout(timer));
+    workerWaits.set(worker,result);
+    const clear = () => workerWaits.delete(worker);
+    worker.then(clear,clear);
+    return result;
+  }
   let ocrP = null;
   function ocrWorker() {
     if (ocrP) return ocrP;
     const b = base() + 'ocr/';
-    ocrP = (root.Tesseract ? Promise.resolve() : load(b + 'tesseract.min.js'))
+    ocrP = loadOcrEngine(b + 'tesseract.min.js')
       .then(() => root.Tesseract.createWorker('kor', 1, { workerPath: b + 'worker-wrap.js', corePath: b, langPath: b, gzip: false, workerBlobURL: false }))
       .catch(e => { ocrP = null; throw e; });
     return ocrP;
@@ -810,8 +848,7 @@
   function readLyrics(canvas, m, onStatus) {
     const lys = (m.texts || []).filter(t => t.kind === 'lyric' && !t.section && !t.value);
     if (!lys.length) return Promise.resolve(0);
-    const wait = new Promise(r => setTimeout(() => r(null), 25000));
-    return Promise.race([ocrWorker(), wait]).then(w => {
+    return waitForOcr(ocrWorker()).then(w => {
       if (!w) return 0;
       let n = 0, p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '' });
       lys.forEach((t, i) => {
@@ -860,7 +897,7 @@
   function engWorker() {
     if (engP) return engP;
     const b = base() + 'ocr/';
-    engP = (root.Tesseract ? Promise.resolve() : load(b + 'tesseract.min.js'))
+    engP = loadOcrEngine(b + 'tesseract.min.js')
       .then(() => root.Tesseract.createWorker('eng', 1, { workerPath: b + 'worker-wrap.js', corePath: b, langPath: b, gzip: false, workerBlobURL: false }))
       .catch(e => { engP = null; throw e; });
     return engP;
@@ -957,8 +994,7 @@
   function readChords(canvas, m, onStatus) {
     const cs = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && t.box && !t.confirmed);
     if (!cs.length) return Promise.resolve(0);
-    const wait = new Promise(r => setTimeout(() => r(null), 25000));
-    return Promise.race([engWorker(), wait]).then(w => {
+    return waitForOcr(engWorker()).then(w => {
       if (!w) return 0;
       let n = 0, mode = '', p = Promise.resolve();
       const psm = v => (mode === v ? Promise.resolve() : w.setParameters({ tessedit_pageseg_mode: v, tessedit_char_whitelist: CH_WHITE }).then(() => { mode = v; }));
@@ -1087,8 +1123,7 @@
       /* 빠르기(♩= 120): 첫 줄의 코드 줄 위, 왼쪽에 있는 숫자 */
       if (!L.bpm && !L.tempoAsked) { L.tempoAsked = 1; (m.texts || []).filter(t => t.box && t.box[3] <= q.top - g * 4.2 && t.box[3] >= q.top - g * 9 && t.box[0] < left + g * 16 && t.box[0] > left + g * 6 && t.box[2] - t.box[0] <= g * 6 && t.box[3] - t.box[1] <= g * 2.4).forEach(t => jobs.push({ tempo: 1, box: [t.box[0] - 4, t.box[1] - 4, t.box[2] + 4, t.box[3] + 4], mi: sy.mi })); } });
     if (!jobs.length) return Promise.resolve(0);
-    const wait = new Promise(r => setTimeout(() => r(null), 25000));
-    return Promise.race([engWorker(), wait]).then(w => { if (!w) return 0; let p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }), n = 0;
+    return waitForOcr(engWorker()).then(w => { if (!w) return 0; let p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }), n = 0;
       jobs.forEach((j, i) => { p = p.then(() => { if (onStatus) onStatus('마디 번호 읽는 중… ' + (i + 1) + ' / ' + jobs.length); return w.recognize(crop(canvases[j.mi], j.box)); }).then(r => { const v = /\d{1,3}/.exec(String(r.data.text || '').replace(/\s/g, '')); if (!v) return; if (j.tempo) { if (+v[0] >= 40 && +v[0] <= 260 && !L.bpm) L.bpm = +v[0]; return; } L.systems[j.k].no = +v[0]; n++; }).catch(() => {}); });
       return p.then(() => n); }).catch(() => 0).then(n => {
       /* 앞뒤가 안 맞는 번호는 버린다: 앞 번호보다 커야 하고 한 줄에 12마디를 넘지 않는다. 첫 줄은 번호가 없으면 1 */
@@ -1100,7 +1135,17 @@
     const g = q.g || (q.bot - q.top) / 4, x0 = Math.max(0, Math.floor(xa - g)), x1 = Math.min(canvas.width, Math.ceil(xb + g)), y0 = Math.max(0, Math.floor(q.top)), W = x1 - x0, H = Math.min(canvas.height - y0, Math.ceil(q.bot - q.top) + 1); if (W < 4 || H < 8) return false;
     const d = canvas.getContext('2d').getImageData(x0, y0, W, H).data, dk = (x, y) => { x = Math.round(x) - x0; y = Math.round(y) - y0; return x >= 0 && y >= 0 && x < W && y < H && (d[(y * W + x) * 4] * .299 + d[(y * W + x) * 4 + 1] * .587 + d[(y * W + x) * 4 + 2] * .114) < 128; };
     const r = g * .17, blob = (xc, yc) => { let a = 0, an = 0, b = 0, bn = 0; for (let y = yc - r * 2.2; y <= yc + r * 2.2; y++) for (let x = xc - r * 2.2; x <= xc + r * 2.2; x++) { const inn = Math.abs(x - xc) <= r && Math.abs(y - yc) <= r, mid = Math.abs(x - xc) <= r * 1.5 && Math.abs(y - yc) <= r * 1.5; if (inn) { an++; if (dk(x, y)) a++; } else if (!mid) { bn++; if (dk(x, y)) b++; } } return an && a / an >= .5 && b / bn <= .12; };
-    for (let xc = xa; xc <= xb; xc++) if (blob(xc, q.top + g * 1.5) && blob(xc, q.top + g * 2.5)) return true;
+    // 두 점 사이에는 가운데 오선 외에 흰 여백이 있다. 이어진 음표 기둥을
+    // 되돌이표로 오인하면 앞의 마디가 모두 두 번 재생된다.
+    function stem(xc) {
+      for (let dx=-Math.ceil(.2*g); dx<=Math.ceil(.2*g); dx++) {
+        let hits=0;
+        for (let i=0;i<=10;i++) if (dk(xc+dx,q.top+g*(1.5+i*.1))) hits++;
+        if (hits>=10) return true;
+      }
+      return false;
+    }
+    for (let xc = xa; xc <= xb; xc++) if (blob(xc, q.top + g * 1.5) && blob(xc, q.top + g * 2.5) && !stem(xc)) return true;
     return false;
   }
   /* 연주 순서(되돌이표·1번 2번 끝을 푼 마디 순서). st[i] = 되돌이 시작, en[i] = 되돌이 끝, alt[i] = 몇 번째에 치는 마디인지(비트: 1 = 첫 번째만, 2 = 두 번째만, 0 = 늘) */
@@ -1193,6 +1238,85 @@
       const beats=readers.leadRhythm(bar,s,dk,model,repairs.get(bars[i-1]),i===0,i===bars.length-1);
       if (beats) repairs.set(bar,beats);
     }
+    if (readers?.photoCanvases) try { retryStaff(canvas,s,bars,readers,tuning,repairs,model); }
+    catch(e) { console.warn('TAB 재검사 생략',e); }
+  }
+  // 사진 전체 대신 흔들린 TAB 한 단만 다른 배율에서 다시 판독한다.
+  // 이미 읽은 마디선·박자표는 고정한다. 검산을 통과한 기호만 원래 좌표로 돌려준다.
+  function retryStaff(canvas,staff,bars,readers,tuning,repairs,model) {
+    const g=staff.gap;
+    if (!readers.photoCanvases.has(canvas) || staff.lines.length!==6 || g<10 || g>24 || !bars.length) return;
+    const needed=Math.max(2,Math.ceil(bars.length/2));
+    if (bars.filter(b=>repairs.has(b) || b._fit===1).length<needed) return;
+    const strong=bars.filter(b=>repairs.has(b)).length>=needed;
+    const inferred=b=>b.beats.some(bt=>bt.notes.some(n=>n.fromStem));
+    const incomplete=b=>!b._fit && b.at?.raw>0 && b.at.raw!==16;
+    const pending=bars.map((b,i)=>i).filter(i=>{
+      const b=bars[i];
+      return !repairs.has(b) && b._x && b.beats.length>=2 &&
+        ((strong && !inferred(b)) || incomplete(b)) &&
+        !b.beats.some(bt=>bt.lyric || bt.chord || bt.grace || bt.notes.some(n=>n.dead || n.hopoOrigin || n.hopoDest)) &&
+        !model.digits.some(d=>d.x>b._x[0] && d.x<b._x[1] && d.y>=staff.top-g*.3 && d.y<=staff.bot+g*.3 &&
+          (d.verified || d.learned || d.taught || d.ai || d.vec || d.voted));
+    });
+    // 한 단에서 여러 마디의 기둥과 길이를 원래 해상도에서 확인한 경우에만 재검사한다.
+    if (!pending.length) return;
+    const repeats=pending.some(i=>inferred(bars[i]));
+    const top=Math.max(0,Math.floor(staff.top-5*g)), ht=Math.min(canvas.height,Math.ceil(staff.bot+5*g))-top;
+    const strip=document.createElement('canvas');
+    try {
+      for (const gap of [g===18?16:18, repeats && g!==18 && g!==16 ? 16 : g===19?17:19]) {
+        const scale=gap/g;
+        if (canvas.width*scale>4400 || canvas.width*ht*scale*scale>1750000) continue;
+        strip.width=Math.round(canvas.width*scale);strip.height=Math.round(ht*scale);
+        const ctx=strip.getContext('2d',{willReadFrequently:true});
+        ctx.drawImage(canvas,0,top,canvas.width,ht,0,0,strip.width,strip.height);
+        const m=root.ScoreV4.analyze(strip,{photo:true,first:false});
+        const sx=strip.width/canvas.width,sy=strip.height/ht;
+        const s=m.staves.find(o=>o.lines.length===6 && Math.abs(o.top-(staff.top-top)*sy)<gap*.27 &&
+          Math.abs(o.bot-(staff.bot-top)*sy)<gap*.27);
+        if (!s) continue;
+        m.staves=[s];s.partHead=bars[0]._x[0]*sx;
+        s.partEdges=[s.partHead,...bars.map(b=>b._x[1]*sx)];
+        readers.photoCanvases.add(strip);
+        readers.fretPairs(m,strip);
+        const tab=toTab([m],{timeSig:[4,4],lyrics:false});
+        if (tab.bars.length!==bars.length) continue;
+        tab.bars.forEach((b,i)=>b._x=bars[i]._x.map(x=>x*sx));
+        const trial=new Map();
+        partRhythm(strip,s,tab.bars,16,{bars:0,fit:0,changed:0,miss:0,rest3:0},
+          {leadRhythm:readers.leadRhythm,repeatChord:readers.repeatChord},tuning,trial,m);
+        for (const i of pending) {
+          const b=bars[i],beats=trial.get(tab.bars[i]);
+          if (!beats || repairs.has(b) || beats.reduce((n,a)=>n+a.units,0)!==16) continue;
+          // 기둥에서 추측한 반복 화음은 첫 화음, 끝이 잘린 마디는 마지막 실음을 대조한다.
+          if (inferred(b) || !strong) {
+            const anchor=seq=>seq.filter(bt=>bt.notes.length).at(inferred(b)?0:-1);
+            const old=anchor(b.beats), next=anchor(beats);
+            if (!old || !next || old.notes.length!==next.notes.length ||
+                old.notes.some(n=>n.fromStem || !next.notes.some(v=>v.string===n.string && v.fret===n.fret))) continue;
+            if (inferred(b) && (old.notes.length<2 || !beats.some(bt=>bt.notes.some(n=>n.tieOrigin)))) continue;
+          }
+          for(const a of beats) if(a.src) a.src={...a.src,x:a.src.x/sx,g,low:staff.bot,mi:b.at.page};
+          repairs.set(b,beats);
+          b.rechecked=gap;
+        }
+        // 한쪽 마디만 새로 읽어도 양쪽 끝음이 일치해야 경계의 붙임줄을 잇는다.
+        const at=(map,seq,i,last)=>map.get(seq[i])?.at(last?-1:0);
+        const same=(a,b)=>a && b && a.string===b.string && a.fret===b.fret && !a.dead && !b.dead;
+        for (let i=1;i<bars.length;i++) {
+          if (!bars[i-1].rechecked && !bars[i].rechecked) continue;
+          const a=at(trial,tab.bars,i-1,true),b=at(trial,tab.bars,i,false);
+          const l=at(repairs,bars,i-1,true),r=at(repairs,bars,i,false);
+          if (!l || !r || !a || !b || r.grace || b.grace) continue;
+          for(const u of a.notes) if (u._start && b.notes.some(v=>v._stop && same(u,v))) {
+            const left=l.notes.find(v=>same(v,u)),right=r.notes.find(v=>same(v,u));
+            if(left && right) {left._start=true;right._stop=true;}
+          }
+        }
+        if(pending.every(i=>repairs.has(bars[i])))break;
+      }
+    } finally {strip.width=strip.height=1;}
   }
   function rhythmFix(models, canvases, tab) { try { const unit = 16 * tab.timeSig[0] / tab.timeSig[1], rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }, grp = new Map();
       tab.bars.forEach(b => { if (!b.at || b.at.top == null) return; if (b.beats.reduce((n, bt) => n + bt.units, 0) === unit) return; const k = b.at.page + ':' + b.at.top; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(b); });
@@ -1279,14 +1403,186 @@
     return count;
   }
 
-  /* MusicXML 글 → 마디마다 [{units(16분 칸), rest, pitch(미디 번호)}]. 겹친 음(chord)·꾸밈음(grace)은 빼고, 둘째 성부(backup 뒤)는 읽지 않는다 */
-  function musicXmlBars(xml) { try { const d = new DOMParser().parseFromString(String(xml), 'application/xml'); if (d.getElementsByTagName('parsererror').length) return null; let div = 1; const out = [], STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-      Array.from(d.getElementsByTagName('measure')).forEach(m => { const evs = []; let stop = false; Array.from(m.children).forEach(el => { if (stop) return; const tg = el.tagName; if (tg === 'attributes') { const dv = el.getElementsByTagName('divisions')[0]; if (dv) div = +dv.textContent || div; return; } if (tg === 'backup') { stop = true; return; } if (tg !== 'note') return;
-          if (el.getElementsByTagName('chord').length || el.getElementsByTagName('grace').length) return; const du = el.getElementsByTagName('duration')[0]; if (!du) return; const u = Math.round(+du.textContent * 4 / div * 100) / 100;
-          if (el.getElementsByTagName('rest').length) { evs.push({ units: u, rest: true }); return; } const ps = el.getElementsByTagName('pitch')[0]; if (!ps) return; const st = (ps.getElementsByTagName('step')[0] || {}).textContent, al = +((ps.getElementsByTagName('alter')[0] || {}).textContent || 0), oc = +((ps.getElementsByTagName('octave')[0] || {}).textContent || 4);
-          if (STEP[st] == null) return;
+  // HOMR가 돌려준 한 줄에서 첫 성부만 읽는다. 잘못된 음을 그냥 빼면
+  // 나머지 음의 합이 한 마디로 맞아 보일 수 있어 그 마디 전체를 기각한다.
+  function musicXmlBars(xml) {
+    try {
+      const d = new DOMParser().parseFromString(String(xml), 'application/xml');
+      if (d.getElementsByTagName('parsererror').length || d.getElementsByTagName('part').length > 1) return null;
+      const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+      const value = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent.trim();
+      let div = 1;
+      return Array.from(d.getElementsByTagName('measure'), m => {
+        const evs = [];
+        for (const el of m.children) {
+          if (el.tagName === 'attributes') {
+            const dv = value(el,'divisions');
+            if (dv !== undefined) div = Number(dv);
+            continue;
+          }
+          if (el.tagName === 'backup') break;
+          if (el.tagName === 'forward') return [];
+          if (el.tagName !== 'note' || el.getElementsByTagName('chord').length || el.getElementsByTagName('grace').length) continue;
+          const units = Number(value(el,'duration')) * 4 / div;
+          if (!(div > 0 && units > 0 && Number.isFinite(units))) return [];
+          const ps = el.getElementsByTagName('pitch')[0];
+          if (el.getElementsByTagName('rest').length) {
+            if (ps) return [];
+            evs.push({ units, rest:true }); continue;
+          }
+          if (!ps) return [];
+          const st = value(ps,'step'), oct = value(ps,'octave'), alt = value(ps,'alter') ?? '0';
+          if (!/^[A-G]$/.test(st) || !/^[0-9]$/.test(oct) || !alt || !Number.isInteger(+alt) || Math.abs(+alt) > 2) return [];
           const ties = [...el.getElementsByTagName('tie'), ...el.getElementsByTagName('tied')].map(x => x.getAttribute('type'));
-          evs.push({ units: u, rest: false, start: ties.includes('start') || ties.includes('continue'), stop: ties.includes('stop') || ties.includes('continue'), pitch: 12 * (oc + 1) + STEP[st] + al }); }); out.push(evs); }); return out; } catch (e) { return null; } }
+          evs.push({ units, rest:false, pitch:12 * (+oct+1) + STEP[st] + (+alt),
+            start:ties.includes('start') || ties.includes('continue'), stop:ties.includes('stop') || ties.includes('continue') });
+        }
+        return evs;
+      });
+    } catch (_) { return null; }
+  }
+
+  // 기호가 일치하면 웹 엔진의 실제 위치를 보존한다. 박자 합만 맞는 다른 음열은
+  // 채택하지 않는다. 판단이 갈리는 곳은 기존의 초록색 확인 마디로 넘긴다.
+  function compareMelody(mr, hb, unit, tuning) {
+    const local = mr.evs, notes = local.filter(e => e.notes.length), ext = hb.filter(e => !e.rest);
+    const differences = [];
+    const keep = (reason, review = false) => ({choice:'web', reason, review, differences});
+    const use = (reason, review = false) => ({choice:'homr', reason, review, differences});
+    if (!hb.length) return keep('외부 마디를 읽을 수 없음');
+    if (hb.some(e => !ALLOWED.includes(e.units)) || hb.reduce((n,e) => n+e.units,0) !== unit) {
+      differences.push('박자');
+      return keep('외부 박자 합 또는 음 길이가 맞지 않음');
+    }
+    if (ext.some(e => !Number.isInteger(e.pitch) || !tuning.some(p => e.pitch >= p && e.pitch <= p+24))) {
+      differences.push('음높이');
+      return keep('외부 음높이가 연주 범위를 벗어남', true);
+    }
+    // 마디 경계의 붙임줄은 반복을 펼친 뒤 확인한다. 같은 마디 안에선
+    // 시작과 끝 양쪽이 같은 음높이를 가리킬 때에만 받아들인다.
+    for (let k=1;k<hb.length;k++) {
+      const a=hb[k-1], b=hb[k];
+      if ((a.start || b.stop) && !(a.start && b.stop && a.pitch===b.pitch)) {
+        differences.push('붙임줄');
+        return keep('외부 붙임줄의 양 끝이 맞지 않음',true);
+      }
+    }
+    const rhythm = local.length === hb.length && local.every((e,i) => e.units === hb[i].units && (e.notes.length === 0) === hb[i].rest);
+    if (!rhythm) differences.push('박자·쉼표');
+    const even = notes.length === ext.length;
+    if (!even) differences.push('음 개수');
+    const ds = even ? notes.map((e,i) => ext[i].pitch - e.notes[0].pitch) : [];
+    if (ds.some(d => d !== 0)) differences.push('음높이');
+    const ties = even && notes.every((e,i) => !!e.notes[0]._start === ext[i].start && !!e.notes[0]._stop === ext[i].stop);
+    if (even && !ties) differences.push('붙임줄');
+    if (!differences.length) return {...keep('두 엔진 일치'), same:true};
+    if (!ext.length) return keep('외부에서 쉼표만 감지', !!notes.length && !mr.bad);
+    if (!notes.length) {
+      if (local.some(e => e.wholeRest) && (mr.badP || ext.length > 1)) return use('웹에서 놓친 음 후보', true);
+      return keep('웹 쉼표와 외부 음이 다름', true);
+    }
+    const known = notes.filter(e => e.staffStep != null && !e.unknownHead).map(e => e.notes[0].pitch);
+    // 음 개수가 다르면 차례대로 짝짓지 않는다. 두 음역이 통째로 분리된 경우만 거른다.
+    if (ds.some(d => Math.abs(d) >= 12) ||
+        (known.length && (Math.max(...known) <= Math.min(...ext.map(e=>e.pitch))-12 ||
+                          Math.min(...known) >= Math.max(...ext.map(e=>e.pitch))+12))) {
+      return keep('한 옥타브 이상 차이', true);
+    }
+    if (!even && Math.min(notes.length,ext.length)*2 < Math.max(notes.length,ext.length)) {
+      return keep('두 엔진이 읽은 음 개수 차이가 큼', true);
+    }
+    if (even && ds.every(d=>!d) && rhythm) {
+      const lostTie = notes.some((e,i) => (e.notes[0]._start && !ext[i].start) || (e.notes[0]._stop && !ext[i].stop));
+      return lostTie ? keep('웹에서 읽은 붙임줄 보존',true) : use('외부 붙임줄 보완');
+    }
+    // 음높이가 의심스러워도 정확히 읽힌 다른 음과 정상 박자는 그대로 지킨다.
+    if (even && mr.badP && (rhythm || mr.badR) &&
+        ds.every((d,i) => Math.abs(d) <= 1 || notes[i].staffStep == null || notes[i].unknownHead)) {
+      return use('불확실한 음높이 보완');
+    }
+    if (mr.badR) {
+      // 음이 빠진 경우도 고려해 두 음열의 공통 부분을 순서대로 확인한다.
+      const hits = melodyMatches(notes,ext).length;
+      if (hits*2 >= Math.max(notes.length, ext.length)) return use('음 진행과 대조해 박자 보완', hits < Math.max(notes.length, ext.length));
+    }
+    return keep('두 엔진의 판독이 달라 웹 결과 유지', true);
+  }
+
+  // 가장 긴 공통 음열로 누락 전후의 실제 좌표를 찾는다. 음이 하나 빠져도
+  // 뒤의 모든 가사와 박자 기준점이 한 칸씩 밀리지 않도록 한다.
+  function melodyMatches(notes,ext) {
+    const P=notes.map(e=>e.notes[0].pitch), Q=ext.map(e=>e.pitch);
+    const M=Array.from({length:P.length+1},()=>new Uint16Array(Q.length+1));
+    for (let x=P.length-1; x>=0; x--) for (let y=Q.length-1; y>=0; y--) {
+      M[x][y]=P[x]===Q[y] ? 1+M[x+1][y+1] : Math.max(M[x+1][y],M[x][y+1]);
+    }
+    const matches=[];
+    for (let x=0,y=0; x<P.length && y<Q.length;) {
+      if (P[x]===Q[y]) matches.push([x++,y++]);
+      else if (M[x+1][y]>=M[x][y+1]) x++;
+      else y++;
+    }
+    return matches;
+  }
+
+  function applyMelody(mr,hb,place,sy,i,unit) {
+    const a=sy.edges[i], b=sy.edges[i+1], old=mr.evs;
+    let t=0;
+    const nv=hb.map(e=>{
+      const notes=e.rest ? [] : [{...place(e.pitch), _start:e.start, _stop:e.stop}];
+      const out={units:e.units,notes,timed:true,t};
+      t+=e.units;
+      return out;
+    });
+    const oldN=old.filter(e=>e.notes.length), newN=nv.filter(e=>e.notes.length);
+    const sameSlots=nv.length===old.length && nv.every((e,k)=>
+      e.notes.length===old[k].notes.length && e.units===old[k].units);
+    const matches=sameSlots ?
+      oldN.flatMap((e,k)=>e.notes[0].pitch===newN[k].notes[0].pitch ? [[k,k]] : []) :
+      melodyMatches(oldN,hb.filter(e=>!e.rest));
+    for (const [x,y] of matches) {
+      newN[y].x=oldN[x].x;
+      newN[y].staffStep=oldN[x].staffStep;
+      if (oldN[x].notes[0]._start) newN[y].notes[0]._start=true;
+      if (oldN[x].notes[0]._stop) newN[y].notes[0]._stop=true;
+    }
+    // 박자와 쉼표 순서가 같을 때 음높이만 고친 음도 인쇄된 위치를 그대로 쓴다.
+    if (sameSlots) {
+      nv.forEach((e,k)=>{ e.x=old[k].x; });
+    } else {
+      // 연결된 두 음 사이에서만 쉼표를 옮긴다.
+      const oldR=old.filter(e=>!e.notes.length), newR=nv.filter(e=>!e.notes.length);
+      if (oldR.length===newR.length) newR.forEach((e,k)=>{
+        const x=oldR[k].x;
+        if (nv.every(q=>q.x==null || (q.t<e.t ? q.x<x : q.x>x))) e.x=x;
+      });
+    }
+    const known=[{t:-.5,x:a},...nv.filter(e=>e.x!=null),{t:unit,x:b}];
+    for (const e of nv) {
+      if (e.x==null) {
+        const k=known.findIndex(p=>p.t>e.t), lo=known[k-1], hi=known[k];
+        e.xg=1;
+        e.x=lo.x+(hi.x-lo.x)*(e.t-lo.t)/(hi.t-lo.t);
+      }
+    }
+    let lyricIndex=0;
+    for (const e of old) {
+      // 웹에서 한 음도 못 읽었을 때 임시 쉼표에 달린 가사까지 순서대로 옮긴다.
+      if (e.lyric) {
+        while (lyricIndex+1<newN.length && Math.abs(newN[lyricIndex+1].x-e.x)<Math.abs(newN[lyricIndex].x-e.x)) lyricIndex++;
+        const dest=newN[lyricIndex];
+        dest.lyric=(dest.lyric || '')+e.lyric;
+      }
+      if (e.chord) {
+        const dest=nv.find(q=>q.x>=e.x-(sy.nb.g || 17)*.6 && !q.chord) || nv.at(-1);
+        dest.chord=dest.chord ? dest.chord+' '+e.chord : e.chord;
+      }
+    }
+    nv.forEach(e=>{ delete e.t; });
+    mr.evs=nv; mr.badR=mr.badP=mr.bad=false; mr.homr=1;
+    return newN.length-oldN.length;
+  }
+
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     const first = L.systems.find(s=>s.nb && s.tabs.length);
@@ -1482,27 +1778,66 @@
       /* 같은 줄의 단끼리 박 자리 맞추기 (아이디어 2, 12-15 21:44 수호: 「나머지도 한번에 시작해'」): 한 줄의 단들은 같은 박이 같은 가로 자리에 그려진다.
          박자가 한 마디 딱 맞게 읽힌 단(타브: partRhythm 이 맞춘 마디, 멜로디: 길이 합이 맞은 마디)의 「가로 자리 → 마디 안 시각」을 모아, 안 맞은 단의 박을 그 시각에 놓는다.
          박 사이의 칸이 그 박의 길이가 되고(기둥으로 읽은 길이가 더 짧으면 그 길이 + 쉼표), 합은 늘 한 마디가 된다 */
-      /* 멜로디를 homr 로 (12-15 23:35 수호: 「pc에 하면 되지않나?」「그래」 — 수호 PC 의 데스크톱 앱에서 homr(오선 읽기 엔진, AGPL-3.0)를 돌린다).
-         그 PDF 에서 homr 와 이 엔진이 다르게 읽은 39마디를 원본과 대 보니 homr 34 · 이 엔진 5 (ai-journal 12-15 22:45).
-         opt.melodyRead(줄 그림들) → 줄마다 MusicXML 글(못 읽으면 null). 줄의 마디 수가 같고, 그 마디의 길이 합이 한 마디와 맞을 때만 바꾼다
-         (homr 는 쉬는 마디의 온쉼표를 짧게 읽는다 — 그런 마디는 길이 합이 안 맞아 이 엔진 것이 남는다). 가사·코드는 이 엔진이 붙인 것을 차례·자리로 옮긴다 */
-      const melStep = () => { if (typeof opt.melodyRead !== 'function') return Promise.resolve(); const sysI = [], starts = []; let at = 0; L.systems.forEach((sy, si) => { if (sy.nb) { sysI.push(si); starts.push(at); } at += sy.count; }); if (!sysI.length) return Promise.resolve();
-        const strips = sysI.map((si, j) => { const sy = L.systems[si], q = sy.nb, g = q.g || 17, c = canvases[sy.mi], prev = j > 0 && L.systems[sysI[j - 1]].mi === sy.mi ? L.systems[sysI[j - 1]] : null, prevBot = prev ? (prev.tabs.length ? prev.tabs[prev.tabs.length - 1].bot : prev.nb.bot) + g : 0;
-          const y0 = Math.max(0, Math.round(Math.max(prevBot, q.top - g * 5.2))), y1 = Math.min(c.height, Math.round(Math.min(sy.tabs.length ? sy.tabs[0].top - g : q.bot + g * 8, q.bot + g * 8))), o = document.createElement('canvas'); o.width = c.width; o.height = Math.max(8, y1 - y0); const x = o.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.drawImage(c, 0, y0, c.width, y1 - y0, 0, 0, c.width, y1 - y0); return o; });
-        info.homr = { lines: sysI.length, read: 0, bars: 0, kept: 0, lineMiss: 0 };
-        return Promise.resolve(opt.melodyRead(strips)).catch(() => null).then(xs => { if (!Array.isArray(xs)) { info.homr.error = 1; return; }
-          xs.forEach((xml, j) => { const H = xml ? musicXmlBars(xml) : null, sy = L.systems[sysI[j]]; if (!H) return; info.homr.read++; if (H.length !== sy.count) { info.homr.lineMiss++; return; }
-            H.forEach((hb, i) => { const mr = melRaw[starts[j] + i]; if (!mr) return; const sum = hb.reduce((n, e) => n + e.units, 0); if (sum !== unit || !hb.length || hb.some(e => !ALLOWED.includes(e.units)) || hb.every(e => e.rest)) { info.homr.kept++; return; }
-              const a = sy.edges[i], b = sy.edges[i + 1], old = mr.evs, oldN = old.filter(e => e.notes.length); let t = 0;
-              const nv = hb.map(e => { const o = e.rest ? { units: e.units, notes: [], timed: true, t } : { units: e.units, notes: [Object.assign(place(e.pitch), { _start:e.start, _stop:e.stop })], timed: true, t }; t += e.units; return o; }), newN = nv.filter(e => e.notes.length);
-              /* 자리(x)·가사는 원래 읽은 음과 짝지어 옮긴다: 음높이 차례의 가장 긴 공통 부분(LCS)으로 짝을 짓고, 짝이 없는 음은 앞뒤 짝 사이를 시간 비율로 채운다 — 같은 줄 박 자리 맞추기가 이 자리를 기준으로 쓴다 */
-              const P = oldN.map(e => e.notes[0].pitch), Q = newN.map(e => e.notes[0].pitch), M = []; for (let x2 = 0; x2 <= P.length; x2++) { M.push(new Array(Q.length + 1).fill(0)); } for (let x2 = P.length - 1; x2 >= 0; x2--) for (let y2 = Q.length - 1; y2 >= 0; y2--) M[x2][y2] = P[x2] === Q[y2] ? M[x2 + 1][y2 + 1] + 1 : Math.max(M[x2 + 1][y2], M[x2][y2 + 1]);
-              for (let x2 = 0, y2 = 0; x2 < P.length && y2 < Q.length;) { if (P[x2] === Q[y2]) { newN[y2].x = oldN[x2].x; if (oldN[x2].lyric) newN[y2].lyric = oldN[x2].lyric; oldN[x2]._used = 1; x2++; y2++; } else if (M[x2 + 1][y2] >= M[x2][y2 + 1]) x2++; else y2++; }
-              { const oR = old.filter(e => !e.notes.length && e.x != null), nR = nv.filter(e => !e.notes.length); if (oR.length && oR.length === nR.length) nR.forEach((e, k) => { e.x = oR[k].x; }); }   /* 쉼표는 개수가 같으면 차례대로 원래 자리 */
-              { const known = [{ t: -.5, x: a }].concat(nv.filter(e => e.x != null).map(e => ({ t: e.t, x: e.x }))).concat([{ t: unit, x: b }]); nv.forEach(e => { if (e.x != null) return; e.xg = 1; let lo = known[0], hi = known[known.length - 1]; known.forEach(k2 => { if (k2.t <= e.t && k2.t >= lo.t) lo = k2; if (k2.t > e.t && k2.t <= hi.t) hi = k2; }); e.x = lo.x + (hi.x - lo.x) * (e.t - lo.t) / Math.max(.5, hi.t - lo.t); }); }
-              oldN.forEach(e => { if (!e.lyric || e._used) return; const d = newN.filter(q2 => !q2.lyric).sort((p2, q2) => Math.abs(p2.x - e.x) - Math.abs(q2.x - e.x))[0] || newN.slice().sort((p2, q2) => Math.abs(p2.x - e.x) - Math.abs(q2.x - e.x))[0]; if (d) d.lyric = (d.lyric || '') + e.lyric; });
-              old.forEach(e => { if (!e.chord) return; const d = nv.find(q2 => q2.x >= e.x - (sy.nb.g || 17) * .6 && !q2.chord) || nv[nv.length - 1]; d.chord = d.chord ? d.chord + ' ' + e.chord : e.chord; });
-              nv.forEach(e => { delete e.t; }); oldN.forEach(e => { delete e._used; }); mr.evs = nv; mr.badR = false; mr.badP = false; mr.bad = false; mr.homr = 1; info.homr.bars++; }); }); }); };
+      // 인쇄된 마디 번호로 두 결과를 대조한다. 반복을 펼친 뒤에는 기존 초록 마디
+      // 매핑으로 모든 연주 위치에서 같은 확인 표시를 볼 수 있다.
+      const melStep = async () => {
+        const rows = [];
+        let at = 0;
+        L.systems.forEach((sy,i) => {
+          if (sy.nb) rows.push({sy, start:at, line:i+1});
+          at += sy.count;
+        });
+        const audit = info.homr = { missing:0, status:'unavailable', lines:rows.length, read:0, bars:0, kept:0,
+          lineMiss:0, compared:0, same:0, review:0, decisions:[] };
+        if (typeof opt.melodyRead !== 'function' || !rows.length) return;
+        let xs;
+        const strips = [];
+        try {
+          for (const [j,{sy}] of rows.entries()) {
+            const q = sy.nb, g = q.g || 17, c = canvases[sy.mi], prev = rows[j-1]?.sy;
+            const prevBot = prev?.mi === sy.mi ? (prev.tabs.at(-1)?.bot ?? prev.nb.bot) + g : 0;
+            const y0 = Math.max(0,Math.round(Math.max(prevBot,q.top-g*5.2)));
+            const y1 = Math.min(c.height,Math.round(Math.min(sy.tabs.length ? sy.tabs[0].top-g : Infinity,q.bot+g*8)));
+            if (y1 <= y0) throw new Error('멜로디 줄 범위가 잘못되었습니다.');
+            const o = document.createElement('canvas');
+            o.width = c.width; o.height = Math.max(8,y1-y0);
+            const x = o.getContext('2d');
+            x.fillStyle = '#fff'; x.fillRect(0,0,o.width,o.height);
+            x.drawImage(c,0,y0,c.width,y1-y0,0,0,c.width,y1-y0);
+            strips.push(o);
+          }
+          xs = await opt.melodyRead(strips);
+        } catch (_) { xs = null; }
+        finally { for (const o of strips) o.width = o.height = 1; }
+        // 중간 줄이 누락되어 인덱스가 이동한 배열은 한 줄도 덮어쓰지 않는다.
+        const aligned = Array.isArray(xs) && xs.length === rows.length;
+        for (const [j,{sy,start,line}] of rows.entries()) {
+          const H = aligned && xs[j] ? musicXmlBars(xs[j]) : null;
+          if (H?.length) audit.read++;
+          const match = !!H?.length && H.length === sy.count;
+          if (!match) audit.lineMiss++;
+          for (let i = 0; i < sy.count; i++) {
+            const bi = start+i, mr = melRaw[bi];
+            if (!mr) continue;
+            if (match && H[i].length) audit.compared++;
+            else audit.missing++;
+            const result = match ? compareMelody(mr,H[i],unit,tun) :
+              {choice:'web',reason:H?.length ? '한 줄의 마디 수 불일치' : '외부 결과 없음',review:false,differences:[]};
+            audit.decisions.push({bar:bi+1,line,...result});
+            if (result.same) {
+              audit.same++;
+              // 인쇄된 음의 추정 높이를 두 엔진이 독립적으로 확인했다.
+              if (!mr.badR && mr.evs.some(e=>e.notes.length) && !mr.evs.some(e=>e.unknownHead)) mr.badP=mr.bad=false;
+            }
+            if (result.review) { audit.review++; doubt.add(bi); }
+            if (result.choice === 'web') { audit.kept++; continue; }
+            melNotes += applyMelody(mr,H[i],place,sy,i,unit);
+            audit.bars++;
+          }
+        }
+        audit.status = audit.missing || audit.lineMiss ? (audit.compared ? 'partial' : 'failed') : 'ok';
+        if (audit.status === 'failed') audit.error = 1;
+      };
       return melStep().then(() => {
       const cross = { tab: 0, mel: 0, skip: 0 };
       if (opt.cross !== false) { const pieces = u => { const o = []; let left = u, gd = 0; while (left > 0 && gd++ < 8) { const a2 = [16, 8, 4, 2, 1].find(v => v <= left); if (!a2) break; o.push(a2); left -= a2; } return left > 0 ? null : o; };
@@ -1565,7 +1900,7 @@
       info.chordCheck = chk;
       try { linkParts(L.systems,canvases,melRaw,parts,opt.arcReader); } catch (err) { console.warn('곡선 보정 생략',err); }
       melRaw.forEach((mr, bi) => { if (mr.bad) doubt.add(bi); mel[bi] = { beats: settle(mr.evs, unit), at: mr.at }; });
-      const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: melodyKey, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt) });
+      const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: melodyKey, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt).sort((a,b)=>a-b) });
       parts.unshift({ kind: 'melody', index: 0, tab: melTab });
       info.measures = mel.length; info.lines = L.systems.map(sy => ({ page: sy.mi + 1, no: sy.no, bars: sy.count, tabs: sy.tabs.length, melody: !!sy.nb }));
       /* 되돌이표·1번 2번 끝 (12-15 07:19 수호: 「되돌이표가 있는 악보는 기타파일로 풀때 되돌이표 없는 악보로 변환한다」): 오선 마디선 옆의 점으로 되돌이 시작·끝을 찾고, 마디선 바로 오른쪽 위의 작은 숫자 1·2 를 읽는다 → 연주 순서대로 마디를 늘어놓는다 */
@@ -1574,7 +1909,7 @@
           try { for (let e = 0; e <= sy.count; e++) { const x = sy.edges[e]; if (e < sy.count && partDots(c, q, x + g * .3, x + g * 1.5)) st[base + e] = 1; if (e >= 1 && partDots(c, q, x - g * 2.6, x - g * .4)) en[base + e - 1] = 1; } } catch (e2) { /* 그림을 못 읽으면 되돌이 없음으로 */ }
           (sy.chT || []).forEach(t => { if (t.value) return; const w = t.box[2] - t.box[0], h = t.box[3] - t.box[1]; if (w > g * 1.6 || h > g * 2.2 || h < g * .7) return; for (let e = 0; e < sy.count; e++) { const dx = t.box[0] - sy.edges[e]; if (dx >= -g * .3 && dx <= g * 2.2) { vj.push({ bar: base + e, mi: sy.mi, box: [t.box[0] - 4, t.box[1] - 4, t.box[2] + 4, t.box[3] + 4] }); break; } } }); }
         base += sy.count; });
-      const readV = !vj.length ? Promise.resolve([]) : Promise.race([engWorker(), new Promise(r => setTimeout(() => r(null), 25000))]).then(w => { if (!w) return []; const out = []; let p = w.setParameters({ tessedit_pageseg_mode: '10', tessedit_char_whitelist: '123' });
+      const readV = !vj.length ? Promise.resolve([]) : waitForOcr(engWorker()).then(w => { if (!w) return []; const out = []; let p = w.setParameters({ tessedit_pageseg_mode: '10', tessedit_char_whitelist: '123' });
           vj.forEach(j => { p = p.then(() => w.recognize(crop(canvases[j.mi], j.box))).then(r => { const v = /^[123]$/.exec(String(r.data.text || '').replace(/[\s.]/g, '')); if (v) out.push({ bar: j.bar, n: +v[0] }); }).catch(() => {}); }); return p.then(() => out); }).catch(() => []);
       return readV.then(V => {
         const ends = []; for (let i = 0; i < N0; i++) if (en[i]) ends.push(i);
@@ -1670,5 +2005,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.105', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.106', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

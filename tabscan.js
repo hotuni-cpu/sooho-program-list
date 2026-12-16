@@ -1364,6 +1364,33 @@
           vj.forEach(j => { p = p.then(() => w.recognize(crop(canvases[j.mi], j.box))).then(r => { const v = /^[123]$/.exec(String(r.data.text || '').replace(/[\s.]/g, '')); if (v) out.push({ bar: j.bar, n: +v[0] }); }).catch(() => {}); }); return p.then(() => out); }).catch(() => []);
       return readV.then(V => {
         const ends = []; for (let i = 0; i < N0; i++) if (en[i]) ends.push(i);
+        // OCR이 완전한 한 쌍을 못 찾을 때만 그림에서 확인한 1·2번을 사용한다.
+        if (opt.endingNumber && ends.length) {
+          const marks = new Map();
+          let offset = 0;
+          for (const sy of L.systems) {
+            const q = sy.nb, c = canvases[sy.mi];
+            if (q && c) for (let j = 0; j < sy.count; j++) {
+              try {
+                const n = opt.endingNumber(c, sy.edges[j], q.top, q.g || (q.bot-q.top)/4);
+                if (n) marks.set(offset+j,n);
+              } catch (_) { /* 원본 픽셀을 읽을 수 없으면 OCR만 사용 */ }
+            }
+            offset += sy.count;
+          }
+          let start = 0;
+          for (const end of ends) {
+            for (let i=start; i<=end; i++) if (st[i]) start=i;
+            const first = [...marks.keys()].filter(i => i>start && i<=end && marks.get(i)===1);
+            if (first.length === 1 && marks.get(end+1)===2) {
+              const pair = [{bar:first[0],n:1},{bar:end+1,n:2}];
+              const conflict = V.some(v => v.bar >= start && v.bar <= end+1 &&
+                !pair.some(u => u.bar===v.bar && u.n===v.n));
+              if (!conflict) for (const v of pair) if (!V.some(u => u.bar===v.bar)) V.push(v);
+            }
+            start = end+1;
+          }
+        }
         /* 1번 끝: 숫자 1 이 있는 마디부터 그 뒤 첫 되돌이 끝까지. 2번 끝: 그 되돌이 끝 다음에 있는 숫자 2 의 마디 */
         V.filter(v => v.n === 1).forEach(v => { const e = ends.find(x => x >= v.bar); if (e == null) return; const v2 = V.find(u => u.n === 2 && u.bar > e && u.bar <= e + 2); if (!v2) return; for (let i = v.bar; i <= e; i++) alt[i] = 1; alt[v2.bar] = 2; });
         const order = ends.length ? partOrder(N0, st, en, alt) : null;
@@ -1427,5 +1454,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.88', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.89', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

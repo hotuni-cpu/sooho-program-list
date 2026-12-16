@@ -149,6 +149,57 @@
     return lines[0].filter(x => lines.slice(1).every(xs => xs.some(v => Math.abs(v - x) <= tolerance)));
   }
 
+  // 오선 위의 꺾인 괄호와 그 안의 숫자를 함께 검사한다. 단위는 오선 한 칸.
+  function endingNumber(canvas, edge, top, gap) {
+    if (!(gap >= 6 && gap <= 100 && edge >= 0 && top > gap * 2)) return 0;
+    const x0 = Math.max(0, Math.floor(edge - gap * 1.6));
+    const y0 = Math.max(0, Math.floor(top - gap * 6.5));
+    const w = Math.min(canvas.width - x0, Math.ceil(gap * 9));
+    const h = Math.floor(top - y0);
+    if (w < gap * 6 || h < gap * 2 || y0 + h > canvas.height) return 0;
+    const p = canvas.getContext('2d').getImageData(x0, y0, w, h).data;
+    const ink = (x,y) => p[(y*w+x)*4+1] < 165;
+    const g = n => Math.round(n * gap);
+    for (let y = 0; y < h - g(2); y++) {
+      // 가로선의 시작점에 아래로 내려가는 획이 있어야 한다.
+      let x = Math.min(w-1, g(5.6));
+      if (!ink(x,y)) continue;
+      while (x > 0 && ink(x-1,y)) x--;
+      if (Math.abs(x+x0-edge) > gap || x+g(4.8) >= w) continue;
+      let span = 0;
+      while (span < g(4.8) && ink(x+span,y)) span++;
+      if (span < g(4.8)) continue;
+      let hook = 0;
+      for (let j = 1; j <= g(1.9); j++) {
+        for (let i = x; i <= x+g(.2); i++) if (ink(i,y+j)) { hook++; break; }
+      }
+      if (hook < g(1.7)) continue;
+      // 1은 곧은 세로획, 2는 오른쪽 위에서 왼쪽 아래로 내려간 뒤 가로로 끝난다.
+      let l = w, r = -1, t = h, b = -1;
+      const last = Math.min(h-1,y+g(2.5));
+      for (let i = x+g(.42); i <= x+g(2); i++) {
+        let hit = false;
+        for (let j = y+g(.34); j <= last; j++) if (ink(i,j)) {
+          hit = true; l = Math.min(l,i); r = i; t = Math.min(t,j); b = Math.max(b,j);
+        }
+        if (!hit && r >= 0) break;
+      }
+      const height = b-t+1, width = r-l+1;
+      if (height < gap*.78 || height > gap*1.65 || width < 2 || l-x > gap*1.45) continue;
+      const row = f => {
+        const j = t+Math.round(f*(height-1));
+        let sum = 0, n = 0;
+        for (let i=l; i<=r; i++) if (ink(i,j)) { sum += i-l; n++; }
+        return { pos: n ? sum/n/width : NaN, n };
+      };
+      const upper = row(.3), lower = row(.77);
+      if (width/height < .51 && Math.abs(upper.pos-lower.pos) <= .2) return 1;
+      if (width/height >= .45 && width/height < .9 && upper.pos-lower.pos > .28 &&
+          Math.max(row(.94).n,row(1).n) >= width*.65) return 2;
+    }
+    return 0;
+  }
+
   function create(reader) {
     async function tiedAnalyzer() {
       await reader.ready();
@@ -176,7 +227,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

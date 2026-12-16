@@ -70,7 +70,8 @@
      이 브라우저가 도우미와 한 번 이어진 적이 있고(열쇠가 있음) 윈도 PC 면, 페이지를 열 때 도우미가 꺼져 있으면 sooho-helper: 주소로 부른다.
      브라우저가 「Python 을 열까요?」 하고 물을 수 있다. 바로 못 부르면(누름이 필요한 브라우저) 화면을 처음 누를 때 한 번 더. 다른 사람(열쇠 없음)에게는 아무 일도 없다 */
   function alive() { return fetch(HOST + '/hello', { cache: 'no-store' }).then(function (r) { return r.ok; }, function () { return false; }); }
-  function launch() { try { var a = document.createElement('a'); a.href = 'sooho-helper://start'; a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); } catch (e) { /* 무시 */ } helloAt = 0; }
+  // 12-16 11:34 수호 PC 에서 확인: 숨긴 링크 누르기(a.click)로는 크롬이 아무것도 안 띄웠고, location.href 로 부르니 「Python 을 열까요」가 떴다
+  function launch() { try { root.location.href = 'sooho-helper://start'; } catch (e) { /* 무시 */ } helloAt = 0; }
   function autoStart() {
     if (root.claude && root.claude.use) return; if (!tok()) return;
     if (!/Windows/i.test(navigator.userAgent || '') || /SoohoApp\//.test(navigator.userAgent || '')) return;

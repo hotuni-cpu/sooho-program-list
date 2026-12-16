@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 22:59">
+  <meta name="sooho-upgrade" content="2026-12-16 23:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -20503,6 +20503,7 @@ const GPV_BOOST = (() => {
         S.synthKey = key; S.synthVer = (S.synthVer || 0) + 1;
       }
       if (!alive()) return;
+      if (!noSynth && SYN.key === cur() && SYN.nx && SYN.nx.key !== cur()) SYN.cancelNext();
       if (S.synMemUrl) { const mu = S.synMemUrl; S.synMemUrl = null; if (!noSynth && SYN.key !== cur() && !(SYN.nx && SYN.nx.key === cur())) SYN.loadUrl(mu, cur()); }
       if (!noSynth && S.synthL && SYN.key !== cur() && !(SYN.nx && SYN.nx.key === cur())) { SYN.load(Core.synthToWav(S.synthL, S.synthR, 6, SR), cur()); }   // 악기 소리 6배(전과 같은 크기)
       if (S.synthL && (SYN.key === cur() || (SYN.nx && SYN.nx.key === cur()))) { S.synthL = null; S.synthR = null; }   // ④ 만든 자료는 버림(저사양 메모리)
@@ -20526,33 +20527,77 @@ const GPV_BOOST = (() => {
   /* 악보대로·음원대로 악기 소리를 둘 다 들고 있기 (12-13 23:56 수호: 「음원대로 눌렀다 악보대로 눌렀으면 두 개 다 계산해 놔야지, 다시 음원대로 누르면 왜 또 로딩이 돼, 저장 안 해?」)
      만든 악기 소리(wav)를 내용 열쇠(미디·악기·볼륨…, synFull)마다 이 화면에 2개까지 둔다 → 같은 내용이면 기기 저장에서 읽어 다시 바꾸지 않고 바로 넣음. 저사양 메모리 때문에 2개만 */
   const SYNMEM = new Map();
-  function synMemPut(full, url) { if (!full || !url) return; SYNMEM.delete(full); SYNMEM.set(full, url);
-    while (SYNMEM.size > 2) { const [k0, u0] = SYNMEM.entries().next().value; SYNMEM.delete(k0); if (u0 !== SYN.url && !(SYN.nx && SYN.nx.url === u0)) { try { URL.revokeObjectURL(u0); } catch (e) { /* 무시 */ } } } }
-  function synRevoke(u) { for (const v of SYNMEM.values()) if (v === u) return; try { URL.revokeObjectURL(u); } catch (e) { /* 무시 */ } }
+  function synMemPut(full, url) {
+    if (!full || !url) return;
+    const previous = SYNMEM.get(full);
+    SYNMEM.delete(full); SYNMEM.set(full, url);
+    if (previous && previous !== url) synRevoke(previous);
+    while (SYNMEM.size > 2) {
+      const [k0, u0] = SYNMEM.entries().next().value; SYNMEM.delete(k0); synRevoke(u0);
+    }
+  }
+  function synRevoke(u) {
+    if (!u || u === SYN.url || (SYN.nx && SYN.nx.url === u)) return;
+    for (const v of SYNMEM.values()) if (v === u) return;
+    try { URL.revokeObjectURL(u); } catch (e) { /* 무시 */ }
+  }
   const SYN = { el: null, url: '', key: '', off: true, ae: null, nx: null, fadeT: 0,
     mk() { const el = new Audio(); el.preload = 'auto'; try { el.preservesPitch = true; el.mozPreservesPitch = true; el.webkitPreservesPitch = true; } catch (e) { /* 무시 */ } return el; },
     load(bytes, key) { try { const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })); if (S.synFullLast) synMemPut(S.synFullLast, url); this.loadUrl(url, key); } catch (e) { console.warn('악기 소리 재생기', e); } },
+    cancelNext() {
+      const n = this.nx; if (!n) return;
+      this.nx = null;
+      clearTimeout(n.readyTimer); clearTimeout(n.alignTimer); clearInterval(this.fadeT); this.fadeT = 0;
+      n.el.removeEventListener('canplaythrough', n.go);
+      try { n.el.pause(); n.el.removeAttribute('src'); n.el.load(); } catch (e) { /* 무시 */ }
+      synRevoke(n.url);
+      // 취소한 전환이 음량을 낮췄어도 현재 재생 중인 소리는 그대로 이어 간다.
+      if (this.el) { const v = this.vol(); this.el.volume = v; this.el.muted = v <= 0; }
+    },
     loadUrl(url, key) { try {
         if (!this.el) { this.el = this.mk(); this.el.src = url; this.url = url; this.key = key; this.el.load(); this.bind(true); return; }
-        if (this.nx) { try { this.nx.el.pause(); this.nx.el.removeAttribute('src'); this.nx.el.load(); synRevoke(this.nx.url); } catch (e) { /* 무시 */ } this.nx = null; }
-        const n = { el: this.mk(), url, key }; this.nx = n; n.el.src = url; n.el.volume = 0; n.el.muted = true; n.el.load();
-        const go = () => { if (this.nx !== n) return; this.swap(n); };
-        n.el.addEventListener('canplaythrough', go, { once: true }); setTimeout(go, 8000);   // 준비 알림이 안 와도 8초 뒤에는 바꿈
+        if (this.nx && this.nx.url === url) { this.nx.key = key; return; }
+        this.cancelNext();
+        if (this.url === url) { this.key = key; return; }
+        const n = { el: this.mk(), url, key, readyTimer: 0, alignTimer: 0, swapping: false }; this.nx = n;
+        n.el.src = url; n.el.volume = 0; n.el.muted = true;
+        n.go = () => { if (this.nx !== n || n.swapping) return; this.swap(n); };
+        n.el.addEventListener('canplaythrough', n.go, { once: true }); n.readyTimer = setTimeout(n.go, 8000);
+        n.el.load();
       } catch (e) { console.warn('악기 소리 재생기', e); } },
-    swap(n) { const old = this.el, oldUrl = this.url, ae = this.ae, play = ae && !ae.paused && !ae.ended;
+    swap(n) {
+      if (this.nx !== n || n.swapping) return;
+      n.swapping = true; clearTimeout(n.readyTimer); n.el.removeEventListener('canplaythrough', n.go);
+      const old = this.el, oldUrl = this.url, ae = this.ae, play = ae && !ae.paused && !ae.ended;
+      const current = () => this.nx === n && this.el === old;
       try { if (ae) n.el.currentTime = Math.max(0, ae.currentTime); n.el.playbackRate = (ae && ae.playbackRate) || 1; } catch (e) { /* 무시 */ }
       const v = this.vol(); n.el.muted = v <= 0; n.el.volume = 0;
-      const fin = () => { this.el = n.el; this.url = n.url; this.key = n.key; this.nx = null; this.apply(); try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) { /* 무시 */ } setTimeout(() => synRevoke(oldUrl), 1000); };
+      const fin = () => {
+        if (!current()) return;
+        clearTimeout(n.alignTimer); clearInterval(this.fadeT); this.fadeT = 0;
+        this.el = n.el; this.url = n.url; this.key = n.key; this.nx = null; this.apply();
+        try { old.pause(); old.removeAttribute('src'); old.load(); } catch (e) { /* 무시 */ }
+        setTimeout(() => synRevoke(oldUrl), 1000);
+      };
       if (!play || !old) { fin(); return; }
-      /* 소리 0 으로 먼저 틀어 둔 뒤 음원 자리에 다시 맞추고(옮기는 동안은 안 들림), 어긋남이 0.04초 안이 되면 0.2초 동안 넘긴다 — 넘긴 뒤 자리를 또 옮기지 않게 */
-      const fade = () => { const t0 = performance.now(); clearInterval(this.fadeT);
-        this.fadeT = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 200), vv = this.vol(); try { n.el.volume = vv * k; old.volume = vv * (1 - k); } catch (e) { /* 무시 */ } if (k >= 1) { clearInterval(this.fadeT); this.fadeT = 0; fin(); } }, 20); };
+      /* 마지막 전환만 진행한다. 정렬이 완료되기 전의 취소나 늦은 준비 알림은 이전 소리를 바꾸지 않는다. */
+      const fade = () => {
+        if (!current()) return;
+        const t0 = performance.now();
+        this.fadeT = setInterval(() => {
+          if (!current()) return;
+          const k = Math.min(1, (performance.now() - t0) / 200), vv = this.vol();
+          try { n.el.volume = vv * k; n.el.muted = vv <= 0; old.volume = vv * (1 - k); old.muted = vv <= 0; } catch (e) { /* 무시 */ }
+          if (k >= 1) fin();
+        }, 20);
+      };
       let tries = 0;
-      const align = () => { if (this.nx !== n && this.el !== old) return; const a2 = this.ae; if (!a2 || a2.paused) { fin(); return; }
+      const align = () => { if (!current()) return; const a2 = this.ae; if (!a2 || a2.paused) { fin(); return; }
         const d = n.el.currentTime - a2.currentTime; if (Math.abs(d) <= 0.04 || tries >= 4) { n.el.playbackRate = a2.playbackRate || 1; fade(); return; }
-        tries++; try { n.el.currentTime = Math.max(0, a2.currentTime + 0.03); } catch (e) { /* 무시 */ } setTimeout(align, 250); };
-      n.el.play().then(() => setTimeout(align, 150)).catch(() => fin());
-      try { JANK.mark('악기 소리 겹쳐 바꿈'); } catch (e) { /* 무시 */ } },
+        tries++; try { n.el.currentTime = Math.max(0, a2.currentTime + 0.03); } catch (e) { /* 무시 */ } n.alignTimer = setTimeout(align, 250); };
+      n.el.play().then(() => { if (current()) n.alignTimer = setTimeout(align, 150); }).catch(() => fin());
+      try { JANK.mark('악기 소리 겹쳐 바꿈'); } catch (e) { /* 무시 */ }
+    },
     vol() { if (S.sound !== 'mix' || this.off || GPV_BOOST.level === 'mute' || S.liveMute) return 0; return Math.min(1, Math.max(0, S.vol.synth * GPV_BOOST.outGain())); },
     apply() { const el = this.el; if (!el) return; const v = this.vol(); if (!this.fadeT || !this.nx) { el.volume = v; el.muted = v <= 0; } this.sync(true); },
     bind(force) { const ae = stpAe(); if (!ae || (ae === this.ae && !force)) return; const me = this; this.ae = ae; this.playT = performance.now();   // 음원 재생기가 바뀐 직후도 「막 시작」으로 보고 바로 맞춤

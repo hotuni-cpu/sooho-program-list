@@ -853,7 +853,12 @@
     for (let i=0;i<notes.length;i++) {
       const b=notes[i], next=notes[i+1];
       if (!mixed && next && !grace && graceSlide(b,next)) {
-        grace=[{...b.notes[0],slide:1}];
+        const n={...b.notes[0],slide:1};
+        // 일반 음표의 박자 초과 보정에서 붙은 스타카토는 꾸밈음에 넘기지 않는다.
+        // 실제 기둥 밖 점이 판독된 경우만 보존한다.
+        if (n.staccato && !(s.rhythm?.staccato||[]).some(x=>Math.abs(x-b.src.x)<.45*g))
+          delete n.staccato;
+        grace=[n];
         changed=true;
         continue;
       }
@@ -1980,10 +1985,14 @@
     for (const sample of samples) {
       sample.tail=String(sample.b.label);
       const weakOne=photos.has(canvas) && sample.tail==='1' && !sample.b.agree && sample.b.score<.76;
+      const weakSeven=photos.has(canvas) && sample.tail==='7' && !sample.b.agree && sample.b.margin<.035;
       if (sample.two && (weakOne || sample.tail==='7') && sample.b.score<.8 &&
           samples.some(ref=>ref.two && ref.b.label==='2' &&
             (ref.shape.filter((v,i)=>v!==sample.shape[i]).length<=(weakOne?34:31) ||
-              (weakOne && shiftedTwo(sample.shape,ref.shape))))) sample.tail='2';
+              (weakOne && shiftedTwo(sample.shape,ref.shape)) ||
+              // 7로 읽힌 낮은 확신의 2도 한 칸 밀린 모양을 별도로 확인한다.
+              (weakSeven && ref.shape.filter((v,i)=>v!==sample.shape[i]).length<=34 &&
+                shiftedTwo(sample.shape,ref.shape))))) sample.tail='2';
     }
     // 점이 닿아 뒷자리가 누락된 경우 두 사례의 일치 또는 모양 검증과 기준 표본의 일치를 요구한다.
     for (const item of pending) {

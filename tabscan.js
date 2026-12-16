@@ -468,7 +468,7 @@
               if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d) && !d.verified && !d.pairLead) { slideXs.push(c.x); cols.splice(i, 1); report.junkUnderBeam = (report.junkUnderBeam || 0) + 1; }
               continue;
             }
-            if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
+            if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !d.pairLead && !d.pixelStem && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
               report.stemlessDropped = (report.stemlessDropped || 0) + 1; cols.splice(i, 1);
             }
           }
@@ -1047,6 +1047,9 @@
         try { if (root.ScoreV4.repeatFix) opt.repeatFixed = root.ScoreV4.repeatFix(models); } catch (e) { /* 무시 */ }
         // 그림체 사전: 확신한 기호 모양을 저장하고, 확신 못 한 숫자를 저장된 모양과 견주어 읽음
         try { if (root.ScoreLearn && root.ScoreLearn.styleHarvest) { const hv = root.ScoreLearn.styleHarvest(models, opt.title || '', canvases); opt.styleInfo = { added: hv.added, fixed: root.ScoreLearn.styleApply(models, opt.title || '', root.ScoreV3 && root.ScoreV3.eligible) }; } } catch (e) { /* 무시 */ }
+        if (opt.fretPairs) models.forEach((m,i) => {
+          try { opt.fretPairs(m,canvases[i]); } catch (err) { console.warn('두 자리 프렛 검증 생략',err); }
+        });
         const tab = toTab(models, opt);
         /* 한 단짜리 악보에도 파트 악보의 박자 읽기(줄 안 기둥·빔·꼬리, PDF 도형)를 쓴다 (12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」 — 「엔진 본체·한 단 악보에 같은 박자 읽기」).
            한 마디 합이 박자표와 안 맞는 마디에만 — 이미 맞은 마디는 건드리지 않는다 */
@@ -1524,5 +1527,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.90', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.91', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

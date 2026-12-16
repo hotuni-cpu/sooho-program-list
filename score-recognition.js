@@ -241,6 +241,140 @@
     };
   }
 
+  // TAB의 두 자리 프렛. 이 페이지에서 확인한 글꼴만 비교하고 검증된 숫자는 유지한다.
+  function fretPairs(model, canvas) {
+    const ctx = canvas.getContext('2d');
+    const rows = [], samples = [], pending = [];
+    for (const s of model.staves || []) {
+      const g = s.gap;
+      if (g < 8 || g > 100 || ![4,6].includes(s.lines.length)) continue;
+      for (const line of s.lines) {
+        const digits = model.digits.filter(d => d.box && !d.reject && !d.ignored && !d.merged &&
+          Math.abs(d.y-line.y) < g*.2 && d.x>=s.x0 && d.x<=s.x1).sort((a,b)=>a.x-b.x);
+        if (digits.length) rows.push({s,g,digits});
+      }
+    }
+    for (const {s,g,digits} of rows) for (let k=0; k<digits.length; k++) {
+      const a=digits[k], b=digits[k+1];
+      if (!/^[12]$/.test(a.label) || a.verified || a.paren || a.twoDigit || a.pairLead || a.vec ||
+          (k && a.x-digits[k-1].x < g*.94)) continue;
+      const h=a.box[3]-a.box[1]+1;
+      if (h<g*.62 || h>g*1.1 || a.box[2]-a.box[0]+1>g*.84) continue;
+      const near = b && b.x-a.x <= g*.94;
+      if (near && (!/^\d$/.test(b.label) || b.verified || b.paren || b.vec ||
+          b.x-a.x < g*.58 || Math.abs(b.y-a.y)>g*.13 ||
+          Math.abs(b.box[3]-b.box[1]+1-h)>g*.2 ||
+          b.box[0]-a.box[2]-1 > g*.29 || b.box[0]<=a.box[2] ||
+          (digits[k+2] && digits[k+2].x-b.x<g*.94))) continue;
+      if (!near && (String(a.label)!=='1' || (b && b.x-a.x < g*1.7))) continue;
+      const x=a.x,y=a.y,x2=near?b.x:x+.81*g;
+      if (x2+g*.45>s.x1 || s.bars.some(v=>v>=x && v<=x2)) continue;
+      const left=Math.floor(x-g*.5), top=Math.floor(y-g*1.55), w=Math.ceil(g*2.1), H=Math.ceil(g*3.4);
+      const p=ctx.getImageData(left,top,w,H).data;
+      const ink=(u,v)=>p[4*((Math.round(v)-top)*w+Math.round(u)-left)+1]<145;
+      // 각 숫자에 별도의 기둥이 있거나 그 사이에 줄이 이어지면 두 음을 유지한다.
+      const stem=u=>[-1,1].some(sign=>{
+        for(let i=-Math.ceil(g*.1);i<=Math.ceil(g*.1);i++){
+          let n=0;
+          for(let j=8;j<=14;j++) if(ink(u+i,y+sign*j*g/10)) n++;
+          if(n>=6)return true;
+          if(ink(u+i,y+sign*g*1.55) && n>=5)return true;
+        }
+        return false;
+      });
+      if (stem(x)&&stem(x2)) continue;
+      const mid=(x+x2)/2;
+      let blank=false;
+      for(let i=a.box[2]+1; i<(near?b.box[0]:x+g*.55); i++)
+        if(!ink(i,y)&&!ink(i,y-1)&&!ink(i,y+1)){blank=true;break;}
+      if (!blank) continue;
+      const shared=stem(mid);
+      if (!shared) continue;
+      const shape=[];
+      for (let j=-7;j<=7;j++) for (let i=-6;i<=6;i++)
+        shape.push(+ink(x2+i*g/18,y+(j+1)*g/18));
+      // 2는 아래 가로획이 넓고 가운데 왼쪽은 비어 있다. 7과 혼동할 때 확인한다.
+      const rowInk=(j,from,to)=>shape.slice(j*13+from,j*13+to).reduce((sum,v)=>sum+v,0);
+      const two = Math.max(rowInk(13,0,13),rowInk(14,0,13))>=10 &&
+        rowInk(6,0,4)+rowInk(7,0,4)<=1 && rowInk(5,7,13)>=2 && rowInk(11,1,7)>=2;
+      const item={a,b:near?b:null,shape,g,x2,two};
+      if (near && +(''+a.label+b.label)<=24) samples.push(item);
+      else if (!near && shared && a.score>=.75) pending.push(item);
+    }
+    function merge({a,b,g,x2},tail) {
+      const box=b?b.box:[0,a.box[1],Math.round(x2+.33*g),a.box[3]];
+      a.was=a.label;
+      a.label=String(a.label)+tail;
+      a.box=[a.box[0],Math.min(a.box[1],box[1]),box[2],Math.max(a.box[3],box[3])];
+      a.x=(a.box[0]+a.box[2])/2;
+      a.twoDigit=true; a.pairLead=true;
+      if(b){b.merged=true;b.ignored=true;b.reject=true;}
+    }
+    // 점이 닿아 뒷자리가 누락된 경우 두 사례의 일치 또는 모양 검증과 기준 표본의 일치를 요구한다.
+    for (const sample of samples) {
+      sample.tail=String(sample.b.label);
+      if (sample.two && sample.tail==='7' && sample.b.score<.8 &&
+          samples.some(ref=>ref.two && ref.b.label==='2' &&
+            ref.shape.filter((v,i)=>v!==sample.shape[i]).length<=31)) sample.tail='2';
+    }
+    for (const item of pending) {
+      const votes = new Set();
+      let count=0;
+      for (const sample of samples) {
+        if (Math.abs(sample.g-item.g)>item.g*.1) continue;
+        let diff=0;
+        for (let j=0;j<item.shape.length;j++) if(item.shape[j]!==sample.shape[j])diff++;
+        if (diff<=31) { votes.add(sample.tail); count++; }
+      }
+      if(votes.size===1 && (count>=2 || (item.two && votes.has('2'))))merge(item,[...votes][0]);
+    }
+    for (const item of samples) merge(item,item.tail);
+    // 0과 9를 혼동한 경우 위쪽 구멍, 가운데 가로획, 왼쪽 아래 열린 획을 함께 확인한다.
+    for (const {g,digits} of rows) for (const d of digits) {
+      if (String(d.label)!=='0' || d.ignored || d.verified || d.vec || d.paren || d.score>.86) continue;
+      const [x,y,right,bottom]=d.box, w=right-x+1, h=bottom-y+1;
+      if(w<8 || h<11 || h<g*.63 || h>g*1.15 || w/h<.55 || w/h>1.1) continue;
+      const p=ctx.getImageData(x,y,w,h+2).data;
+      for (let dy=0;dy<=2;dy++){
+        const dark=(u,v)=>p[4*((Math.round(v*(h-1))+dy)*w+Math.round(u*(w-1)))+1]<145;
+        const row=(v,l,r)=>{
+          let count=0;
+          for(let i=l;i<=r;i++)if(dark(i/10,v))count++;
+          return count;
+        };
+        const hole=[.32,.39].every(v=>row(v,4,6)<=1 && dark(.15,v) && dark(.85,v));
+        const belt=[.56,.61,.66].some(v=>row(v,2,8)>=6);
+        const tail=[.76,.81,.86].filter(v=>row(v,1,4)<=1 && row(v,6,9)>=2).length;
+        if(hole && belt && tail>=2 && row(.96,1,6)>=3) {
+          d.was=d.label; d.label='9'; break;
+        }
+      }
+    }
+    for (const {g,digits,s} of rows) for(const d of digits) {
+      if (d.ignored || d.verified || d.vec || d.paren || !/^[59]$/.test(d.label)) continue;
+      const [x,y,r,b]=d.box, w=r-x+1, h=b-y+1;
+      if(w<5 || h<7 || w>g || h>g*1.25) continue;
+      if(String(d.label)==='5' && d.score<.74 &&
+         s.rhythm?.stems?.some(t=>Math.abs(t.x-d.x)<g*.4)) {
+        // 숫자 밑에는 줄이 끊긴다. 줄이 기둥과 꼬리를 그대로 가로지르면 가짜 5다.
+        const p=ctx.getImageData(x-2,y,w+4,h).data;
+        for(let j=Math.floor(h*.3);j<h*.7;j++){
+          let i=0;
+          while(i<w+4 && p[(j*(w+4)+i)*4+1]<150)i++;
+          if(i===w+4){ d.ignored=true; break; }
+        }
+      }
+      if(String(d.label)==='9' && d.score>=.75 && (s.rhythm?.stems?.length||0)>=4) {
+        const len=Math.round(1.45*g), p=ctx.getImageData(Math.round(d.x)-2,b+Math.round(g*.65),5,len).data;
+        for(let i=0;i<5;i++){
+          let j=0;
+          while(j<len && p[(j*5+i)*4+1]<150)j++;
+          if(j===len){d.pixelStem=true;break;}
+        }
+      }
+    }
+  }
+
   function create(reader) {
     async function tiedAnalyzer() {
       await reader.ready();
@@ -264,7 +398,7 @@
     }
 
     async function recognize(files, { title, solfa, fresh = false, busy = () => {}, ask = async () => null, fileName, onParts }) {
-      const r = await reader.recognize(files, { photoCanvas, title, fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+      const r = await reader.recognize(files, { fretPairs, photoCanvas, title, fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;

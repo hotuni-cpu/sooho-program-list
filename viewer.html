@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 20:19">
+  <meta name="sooho-upgrade" content="2026-12-16 20:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13879,6 +13879,19 @@ const GPV_BOOST = (() => {
     const last = score.masterBars[score.masterBars.length - 1], endTick = last.start + last.calculateDuration();
     return { bars, barSec, end: TM.beat(endTick), endSec: TM.sec(endTick), bpm: TM.bpm };
   }
+  // 붙임줄은 시작음 하나로 세고, 화음 안에서도 각 음의 끝을 따로 구한다.
+  function auxTieEnd(note, start, end) {
+    let next = note.tieDestination;
+    while (next && next.isTieDestination && next.beat && !next.isDead && next.realValue === note.realValue) {
+      const at = next.beat.absolutePlaybackStart, dur = next.beat.playbackDuration;
+      // 순환 참조, 쉼표를 건너뛴 연결, 손상된 박 길이는 무시한다.
+      if (!(at > start && at <= end + 1 && Number.isFinite(dur) && dur > 0)) break;
+      start = at;
+      end = Math.max(end, at + dur);
+      next = next.tieDestination;
+    }
+    return end;
+  }
   function auxScoreTimes(score) {
     const TM = auxTempoMap(score), ons = new Set(), notes = [];
     const tr = score.tracks[S.trackIndex] || score.tracks[0];
@@ -13887,8 +13900,13 @@ const GPV_BOOST = (() => {
       try { const la = ('__ly' in bt) ? bt.__ly : bt.lyrics; let x = la && la.map(String).find(q => q.trim() && q.charAt(0) !== SOLFA_MARK); if (x) { if (x.charAt(0) === LY_MARK) x = lyParse(x).txt; x = String(x).trim(); if (x) lys.push({ t: TM.sec(bt.absolutePlaybackStart), x }); } } catch (e) { /* 무시 */ }
       if (!bt.notes || !bt.notes.length || bt.notes.every(n => n.isTieDestination)) return;
       ons.add(Math.round(TM.beat(bt.absolutePlaybackStart) * 1000) / 1000);
-      const t = TM.sec(bt.absolutePlaybackStart), d = TM.sec(bt.absolutePlaybackStart + bt.playbackDuration) - t;
-      bt.notes.forEach(n => { if (!n.isTieDestination && !n.isDead && n.realValue > 0) notes.push({ t, d, p: n.realValue }); });
+      const start = bt.absolutePlaybackStart, end = start + bt.playbackDuration;
+      const t = TM.sec(start), d = TM.sec(end) - t;
+      bt.notes.forEach(n => {
+        if (n.isTieDestination || n.isDead || !(n.realValue > 0)) return;
+        const last = n.tieDestination ? auxTieEnd(n, start, end) : end;
+        notes.push({ t, d: last === end ? d : TM.sec(last) - t, p: n.realValue });
+      });
     }))));
     return Object.assign(auxBarTimes(score, TM), { notes, ly: lys, onsets: Array.from(ons).sort((a, b) => a - b) });
   }
@@ -14306,13 +14324,7 @@ const GPV_BOOST = (() => {
 
   // 지금 트랙의 마디 길이(4분음표 수)와 음(마디, 마디 안 자리(4분음표), 음높이)
   function auxBarNotes(score) {
-    const mbs = score.masterBars, bars = mbs.map(mb => ({ q: mb.calculateDuration() / 960 })), notes = [];
-    const tr = score.tracks[S.trackIndex] || score.tracks[0];
-    tr.staves.forEach(st => st.bars.forEach((b, bi) => b.voices.forEach(v => v.beats.forEach(bt => {
-      if (!bt.notes || !bt.notes.length || !mbs[bi]) return;
-      bt.notes.forEach(n => { if (!n.isTieDestination && !n.isDead && n.realValue > 0) notes.push([bi, (bt.absolutePlaybackStart - mbs[bi].start) / 960, n.realValue]); });
-    }))));
-    return { bars, notes };
+    return barNotesOf(score, S.trackIndex);
   }
   async function auxBeatGrid(mono, sr, prior) {
     const { bars, notes } = auxBarNotes(S.score), nb = bars.length;
@@ -15984,7 +15996,15 @@ const GPV_BOOST = (() => {
     const tr = score.tracks[S.trackIndex] || score.tracks[0], n = T.barSec.length, out = [];
     for (let i = 0; i < n; i++) out.push(new Float32Array(12));
     const bs = T.barSec.concat([T.endSec]); let j = 0;
-    T.notes.forEach(nt => { while (j + 1 < n && bs[j + 1] <= nt.t + 1e-6) j++; let k = j; while (k > 0 && bs[k] > nt.t + 1e-6) k--; out[k][((nt.p % 12) + 12) % 12] += Math.max(0.05, Math.min(nt.d, bs[k + 1] - nt.t)); });
+    T.notes.forEach(nt => {
+      while (j + 1 < n && bs[j + 1] <= nt.t + 1e-6) j++;
+      let k = j;
+      while (k > 0 && bs[k] > nt.t + 1e-6) k--;
+      const pc = ((nt.p % 12) + 12) % 12, end = nt.t + nt.d;
+      out[k][pc] += Math.max(0.05, Math.min(nt.d, bs[k + 1] - nt.t));
+      // 마디선을 넘는 지속음은 다음 마디에 실제로 울리는 시간만 더한다.
+      for (k++; k < n && bs[k] < end - 1e-6; k++) out[k][pc] += Math.min(end, bs[k + 1]) - bs[k];
+    });
     try { score.tracks.forEach(tk => tk.staves.forEach(st => st.bars.forEach((bar, bi) => { if (bi >= n) return; bar.voices.forEach(v => v.beats.forEach(bt => { let nm = bt.text || ''; if (bt.chordId) { try { const c = st.getChord(bt.chordId); if (c && c.name) nm = c.name; } catch (e) { /* 무시 */ } }
         const m = CH_RE.exec(String(nm).trim()); if (!m) return; const root = (CH_PC[m[1]] + (m[2] === '#' || m[2] === '\u266f' ? 1 : m[2] ? -1 : 0) + 12) % 12, q = m[3] || '', minor = /^(m(?!aj)|min|dim)/.test(q), w = (bs[bi + 1] - bs[bi]) * 0.5;
         out[bi][root] += w; out[bi][(root + (minor ? 3 : 4)) % 12] += w * 0.5; out[bi][(root + (/dim/.test(q) ? 6 : /aug|\+/.test(q) ? 8 : 7)) % 12] += w * 0.5; })); }))); } catch (e) { /* 무시 */ }

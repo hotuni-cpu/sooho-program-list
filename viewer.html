@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:56">
+  <meta name="sooho-upgrade" content="2026-12-16 11:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6998,7 +6998,7 @@ const GPV_BOOST = (() => {
    * 1) 이 기기 브라우저(localStorage) — 바로 저장
    * 2) Claude 앱 안에서는 내 계정 저장소(나만 볼 수 있음) — 다른 기기에서 같은 파일을 열어도 불러온다 */
   const CLOUD = { db: null, uid: null, ready: null, timer: 0, writing: false, pending: null };
-  window.__gpvCloudReset = () => { CLOUD.ready = null; CLOUD.db = null; CLOUD.uid = null; };   // 깃허브 버전: 수호 암호를 넣으면 R2 로 다시 (2026-12-16)
+  window.__gpvCloudReset = () => { CLOUD.ready = null; CLOUD.db = null; CLOUD.uid = null; CLOUD.r2 = false; setTimeout(() => { try { window.__gpvWorkInit && window.__gpvWorkInit(); } catch (e) { /* 무시 */ } }, 800); };   // 깃허브 버전: 수호 암호를 넣으면 R2 로 다시 (2026-12-16)
   function cloudInit() {
     if (CLOUD.ready) return CLOUD.ready;
     CLOUD.ready = (async () => {
@@ -7009,7 +7009,7 @@ const GPV_BOOST = (() => {
         if (!db || !u) return false;
         const id = await u.id();
         if (!id) return false;
-        CLOUD.db = db; CLOUD.uid = id;
+        CLOUD.db = db; CLOUD.uid = id; CLOUD.r2 = !(window.claude && window.claude.use);
         return true;
       } catch (e) { return false; }
     })();
@@ -14935,6 +14935,17 @@ const GPV_BOOST = (() => {
        · 받는 쪽: 처음 켰을 때는 곡이 달라도 계정의 작업으로 맞추고(「시작하면 그 작업을 계속」), 쓰는 도중에는 같은 곡일 때만 맞춘다.
        · 내용이 같으면 올리지 않는다(workSig) — 두 기기가 서로 되받아 끝없이 주고받는 것을 막는다. 기록 안의 저장 시각(t)은 견줄 때 뺀다.
        · 다른 파일로 바꿔 열기 전에, 이 기기의 지금 파일을 LAST 의 'workbak' 에 한 벌 남긴다(잘못 덮였을 때 되찾기용). */
+  /* 깃허브 버전 + 수호 암호: 작업 이어 하기를 R2 에서 (12-16 수호: 「작업이어하기 수호 로그인 r2에서도 가능하게 하기」)
+     기록 문서는 R2 저장소(music-work, 클로드와 같은 경로 data/users/<번호>/work_viewer), 악보·음원 파일은 music-score/work__… .
+     R2 는 소리 파일도 그대로 받으므로 음원은 글자로 바꾸지 않고 그대로(90MB 까지). 다른 기기 것은 15초마다 이 문서 하나만 다시 읽는다(저사양). */
+  const WORK_R2 = {
+    key: () => { try { return localStorage.getItem('sooho.shKey') || ''; } catch (e) { return ''; } },
+    async upload(blob, opt) { const ty = (opt && opt.type) || blob.type || 'application/octet-stream', nm = 'work__' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const r = await fetch(SoohoR2.host + '/r2/music-score/' + nm, { method: 'PUT', headers: { Authorization: 'Bearer ' + WORK_R2.key(), 'Content-Type': ty }, body: blob });
+      if (!r.ok) { const e = new Error('R2 에 넣지 못했어요 (' + r.status + ')'); e.code = r.status === 413 ? 'too_large' : String(r.status); throw e; } return { id: nm, url: '' }; },
+    async delete(id) { if (!/^work__/.test(String(id))) return; await fetch(SoohoR2.host + '/r2/music-score/' + id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + WORK_R2.key() } }); }
+  };
+  const workFetch = id => /^work__/.test(String(id)) ? fetch(SoohoR2.host + '/r2/music-score/' + id, { headers: { Authorization: 'Bearer ' + WORK_R2.key() }, cache: 'no-store' }) : fetch('/_blob/' + id);
   const WORK = { ref: null, col: null, A: null, ready: false, cloud: null, timer: 0, busy: false, again: false, applying: false, first: true, force: false, mute: false, warned: '', queued: false };
   const workSleep = ms => new Promise(r => setTimeout(r, ms));
   const workDev = () => { try { let d = localStorage.getItem('sooho.workDev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('sooho.workDev', d); } return d; } catch (e) { return 'x'; } };
@@ -14979,7 +14990,8 @@ const GPV_BOOST = (() => {
         else if (L.auxBlob) {
           const sz = L.auxBlob.size, vid = /^video\/(mp4|webm)$/.test(st.aux.type);
           try {
-            if (vid && sz <= 20 * 1048576) { const r = await WORK.A.upload(L.auxBlob, { type: st.aux.type }); st.aux.id = r.id; st.aux.enc = 'raw'; }
+            if (WORK.r2 && sz <= 90 * 1048576) { const r = await WORK.A.upload(L.auxBlob, { type: st.aux.type || 'audio/mpeg' }); st.aux.id = r.id; st.aux.enc = 'raw'; }   // R2: 그대로
+            else if (vid && sz <= 20 * 1048576) { const r = await WORK.A.upload(L.auxBlob, { type: st.aux.type }); st.aux.id = r.id; st.aux.enc = 'raw'; }
             else if (sz <= 15 * 1048576 - 4096) { const r = await WORK.A.upload(new Blob([await workB64(L.auxBlob)], { type: 'text/plain' }), { type: 'text/plain' }); st.aux.id = r.id; st.aux.enc = 'b64'; }
             else { st.aux.id = ''; st.aux.big = true; if (WORK.warned !== st.aux.sig) { WORK.warned = st.aux.sig; toast('연결한 음원이 커서(' + Math.round(sz / 1048576) + 'MB) 다른 기기로는 음원이 넘어가지 않아요. 악보·가사·싱크는 넘어가요.', 6000); } }
           } catch (e) { st.aux.id = ''; console.warn('작업 이어 하기: 음원을 올리지 못했어요', e); if (WORK.warned !== st.aux.sig) { WORK.warned = st.aux.sig; toast('음원을 계정에 올리지 못했어요(' + ((e && (e.code || e.message)) || '알 수 없음') + '). 악보·가사는 넘어가요.', 6000); } }
@@ -15011,7 +15023,7 @@ const GPV_BOOST = (() => {
         if (have && have.blob && have.name === d.aux.name && have.blob.size === d.aux.size) { /* 다른 기기의 싱크는 받아 오지 않는다 — 싱크는 이 기기에서 새 엔진으로 새로 (12-14 04:38 수호: 「씽크는 새로운 엔진으로 새롭게 만들어야 해, 지금이 시작이야」) */ }
         else if (d.aux.id) {
           toast('다른 기기에서 연결한 음원을 받는 중이에요…', 4000);
-          const r = await fetch('/_blob/' + d.aux.id);
+          const r = await workFetch(d.aux.id);
           if (r.ok) { const blob = d.aux.enc === 'b64' ? new Blob([workUnB64(await r.text())], { type: d.aux.type || 'audio/mpeg' }) : await r.blob();
             if (blob.size === d.aux.size) { await LAST.putKey(aKey, { name: d.aux.name, type: d.aux.type || 'audio/mpeg', fromVideo: !!d.aux.fromVideo, blob, sync, stemKey: '', at: Date.now() }); auxChanged = true; } }
         }
@@ -15022,7 +15034,7 @@ const GPV_BOOST = (() => {
       }
       let files = sameFile ? S.curFiles : null;
       if (!files) {
-        const r = await fetch('/_blob/' + d.file.id); if (!r.ok) throw new Error('file ' + r.status);
+        const r = await workFetch(d.file.id); if (!r.ok) throw new Error('file ' + r.status);
         files = [new File([workUnB64(await r.text())], d.name, { type: d.type || 'application/octet-stream' })];
         try { const lastV = await LAST.get(); if (lastV && lastV.files && lastV.files.length) await LAST.putKey('workbak', { at: Date.now(), files: lastV.files }); } catch (e) { /* 무시 */ }
       }
@@ -15055,20 +15067,30 @@ const GPV_BOOST = (() => {
       return true;
     } catch (e) { console.warn('싱크 바로 받기', e); return false; }
   }
+  function workSnap(snap) {
+    const doc = snap && snap.docs && snap.docs[0], first = WORK.first; let d = doc && doc.data ? doc.data() : null;
+    if (WORK.r2 && d && !(d.file && /^work__/.test(String(d.file.id)))) d = null;   // 클로드에서 옮겨 온 기록(파일이 클로드 저장소에 있음)은 R2 에서 못 받으니 없는 것으로
+    WORK.cloud = d && d.v === 1 ? d : null; WORK.ready = true;
+    const c = WORK.cloud;
+    if (c && c.dev !== workDev() && c.at > workBase()) { const same = !!(S.fileName && songKey(c.name) === songKey(S.fileName)); if (same && (S.playing || MET.counting) && workSyncNow(c)) { /* 재생 중이라도 싱크만은 바로 */ } if (first || same) workApply(c).then(() => { WORK.first = false; }); else WORK.first = false; }
+    else { WORK.first = false; if (WORK.queued) { WORK.queued = false; workTouch(); } }
+  }
   async function workInit() {
     try {
       if (WORK.ref || !(await cloudInit())) return;
-      const A = await songAssets(); if (!A) return;
-      WORK.A = A; WORK.col = CLOUD.db.collection('data/users/' + CLOUD.uid); WORK.ref = WORK.col.doc('work_viewer');
-      WORK.col.where('k', '==', 'work').onSnapshot(snap => {
-        const doc = snap && snap.docs && snap.docs[0], d = doc && doc.data ? doc.data() : null, first = WORK.first;
-        WORK.cloud = d && d.v === 1 ? d : null; WORK.ready = true;
-        const c = WORK.cloud;
-        if (c && c.dev !== workDev() && c.at > workBase()) { const same = !!(S.fileName && songKey(c.name) === songKey(S.fileName)); if (same && (S.playing || MET.counting) && workSyncNow(c)) { /* 재생 중이라도 싱크만은 바로 */ } if (first || same) workApply(c).then(() => { WORK.first = false; }); else WORK.first = false; }
-        else { WORK.first = false; if (WORK.queued) { WORK.queued = false; workTouch(); } }
-      }, e => { console.warn('작업 이어 하기: 계정 알림을 받지 못했어요', e); });
+      const A = CLOUD.r2 ? (window.SoohoR2 ? WORK_R2 : null) : await songAssets(); if (!A) return;
+      WORK.A = A; WORK.r2 = !!CLOUD.r2; WORK.col = CLOUD.db.collection('data/users/' + CLOUD.uid); WORK.ref = WORK.col.doc('work_viewer');
+      if (WORK.r2) {   // R2: 문서 하나만 15초마다 (화면으로 돌아오면 바로)
+        let last = null;
+        const tick = async () => { if (document.hidden) return; try { const sn = await WORK.ref.get(), d = sn.exists ? sn.data() : null, k = JSON.stringify(d); if (k !== last) { last = k; workSnap({ docs: d ? [sn] : [] }); } else if (!WORK.ready) workSnap({ docs: [] }); } catch (e) { console.warn('작업 이어 하기(R2): 읽지 못했어요', e); } };
+        WORK.poll = tick; tick(); setInterval(tick, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+        try { JANK.mark('작업 이어 하기: R2'); } catch (e) { /* 무시 */ }
+        return;
+      }
+      WORK.col.where('k', '==', 'work').onSnapshot(workSnap, e => { console.warn('작업 이어 하기: 계정 알림을 받지 못했어요', e); });
     } catch (e) { console.warn('작업 이어 하기', e); }
   }
+  window.__gpvWorkInit = workInit;
   setTimeout(workInit, 3500);
   window.__gpvWork = WORK;   // 시험용
   // 계정에 올라간 소리 받기 (다른 기기에서 같은 곡을 열 때)

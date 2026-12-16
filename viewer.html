@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 09:30">
+  <meta name="sooho-upgrade" content="2026-12-16 09:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -698,6 +698,11 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .app:not(.doc-mode) .folio { display: none; }
 .clip { overflow: visible; clip-path: inset(0 -80px); }
 .clip.flow { touch-action: manipulation; clip-path: none; }
+/* 모든 파트 = 가로로 한 줄 (12-16 09:33 수호: 「모든악기 모드는 기타프로처럼 가로로쭉 한줄로 가는 모드」) — 종이가 옆으로 길게, 손가락·스크롤로 좌우로 넘김 */
+.paper.hz { overflow-x: auto; overflow-y: hidden; }
+.paper.hz .clip { clip-path: none; touch-action: pan-x pan-y; width: max-content; min-width: 100%; }
+.paper.hz #at { width: auto; }
+.paper.hz #sheets { display: none; }
 /* 확대한 화면에서도 두 번 누르기(재생·정지) 등 터치가 먹히게: 브라우저의 「두 번 눌러 확대」만 끈다. 손가락 두 개로 확대·이동은 그대로 (2026-12-01 수호 보고) */
 html, body { touch-action: manipulation; }
 #sheets { position: absolute; left: 0; top: 0; width: 100%; height: 0; z-index: 0; pointer-events: none; }
@@ -2979,6 +2984,8 @@ const GPV_BOOST = (() => {
 
     const api = new AT.AlphaTabApi(el.at, settings);
     S.api = api;
+    /* 가로 한 줄 모드: 그리기 바로 전에 모양을 맞춘다 (모든 파트 = 가로, 그 밖 = 지금처럼 페이지) */
+    ['render', 'renderTracks', 'renderScore'].forEach(fn => { const f0 = api[fn]; if (typeof f0 !== 'function') return; api[fn] = function () { try { hzApply(); } catch (e) { /* 무시 */ } return f0.apply(this, arguments); }; });
     /* 줄·프렛이 잘못된 음 바로잡기 (2026-12-05 수호 화면: 「문제가 생겼어요: Cannot read properties of undefined (reading 'find')」, 공유악보 올리기도 같은 글로 실패):
        줄 번호가 악보 줄 수 밖(0, 4줄 베이스에 5번 줄 등)이거나 프렛이 숫자가 아닌 음이 하나라도 있으면 alphaTab 이 음 이름을 셀 때 멈춰
        악보 그리기와 기타프로 저장(공유 올리기·오류 수정 기록)이 모두 실패했다 → 그리기·저장 바로 전에 그런 음을 가장 가까운 줄·숫자로 맞추고 몇 마디인지 알린다 */
@@ -4881,7 +4888,8 @@ const GPV_BOOST = (() => {
         const av = S.score.tracks.findIndex(t => String(t.name || '').trim() === '보컬' && !t.staves[0].bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length))));
         if (av >= 0 && S.partVocal && S.score.tracks[av].staves[0].bars.some(b => b.voices[0] && b.voices[0].beats.length > 1)) { S.partVocal(av); return; }
         allPartsRedraw(); return; }
-      const k = partTrackOf(S.score, now); if (k < 0) { partBlank(true); return; }
+      if (was === ALLP && S.hz) { hzApply(); S.fitPasses = 0; S.layoutReady = false; }   // 가로 한 줄에서 나올 때: 페이지 모양으로 다시
+      const k = partTrackOf(S.score, now); if (k < 0) { partBlank(true); if (was === ALLP) { try { S.api.render(); } catch (e) { /* 무시 */ } } return; }
       const wasBlank = el.paper.classList.contains('no-part'); partBlank(false);
       if (k !== S.trackIndex) { if (was === ALLP) { try { applySolfa(S.score); } catch (e) { /* 무시 */ } } el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } };
   function guessTrack(score) {
@@ -9739,7 +9747,7 @@ const GPV_BOOST = (() => {
       S.a4 = null;
     }
 
-    if (S.fit && S.fitPasses < 3 && fitToPage()) return; // re-rendering at a new scale
+    if (S.fit && !S.hz && S.fitPasses < 3 && fitToPage()) return; // re-rendering at a new scale (가로 한 줄은 크기 맞추기 안 함)
 
     S.fitPasses = 0;
     S.layoutReady = true;
@@ -9821,8 +9829,17 @@ const GPV_BOOST = (() => {
   /* A4 종이 나누기.
    * alphaTab은 줄(시스템)마다 따로 그림 조각을 만든다. 조각을 위에서부터 A4 높이에 차곡차곡 담고,
    * 넘치면 다음 종이로 옮긴다(조각을 아래로 밀어 종이 사이 틈을 만든다). 크기는 늘리거나 줄이지 않는다. */
+  /* ---------- 모든 파트 = 가로로 한 줄 (12-16 09:33 수호) ---------- */
+  function hzWant() { try { return S.mode !== 'doc' && localStorage.getItem('gpv.myInst') === '모든 파트'; } catch (e) { return false; } }
+  function hzApply() { const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
+    S.hz = on; el.paper.classList.toggle('hz', on); if (!on) el.paper.scrollLeft = 0;
+    if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
+  /* 재생 자리가 보이는 칸의 오른쪽 80% 를 넘거나 왼쪽 밖이면, 그 마디가 왼쪽 10% 에 오게 한 번에 옮긴다 (저사양: 마디가 바뀔 때만, 미끄러지기 없음) */
+  function hzFollow(x, w) { if (!S.hz) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft;
+    if (x < L + 4 || x + Math.min(w, vw * 0.3) > L + vw * 0.8) P.scrollLeft = Math.max(0, x - vw * 0.1); }
   function a4Layout(surface) {
     if (!surface) return false;
+    if (S.hz) return false;   // 가로 한 줄: A4 종이로 나누지 않음
     const kids = Array.from(surface.children).filter(k => k.getBoundingClientRect);
     kids.forEach(k => { k.style.transform = ''; });
     const sr = surface.getBoundingClientRect();
@@ -9920,7 +9937,7 @@ const GPV_BOOST = (() => {
     if (bar.hidden) bar.hidden = false; if (beat.hidden) beat.hidden = false;
     const idle = !S.playing;
     if (bar.classList.contains('idle') !== idle) { bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle); }
-    { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k) { bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' });
+    { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k) { bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' }); hzFollow(bb.x, bb.w);
       // 합주 깜빡임은 오선·타브 줄 안쪽만 (2026-12-05 18:52 수호: 「깜빡이는 영역을 탭이나 오선지 안쪽만」) — 줄마다 칸을 하나씩
       const st = (sy.staffs || []).map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = st || '<i class="cbs" style="top:0;height:100%"></i>';
       beat.innerHTML = (sy.staffs || []).map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)

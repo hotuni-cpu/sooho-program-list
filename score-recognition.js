@@ -1346,7 +1346,7 @@
         if (result) return result;
       }
     }
-    const dotted=dottedRepeats(bar,s,dk,previous,notes,tuning);
+    const dotted=dottedRepeats(bar,s,dk,previous,notes,tuning,model);
     if (dotted) return dotted;
     if (notes.length>4) return;
     // 낮은 두 줄의 화음 한 번, 반복 한 번 뒤에 2분쉼표가 인쇄된 경우.
@@ -1498,7 +1498,7 @@
 
   // 두 줄 화음에 찍힌 점 두 개와 반복 빗금 사이의 짧은 붙임줄을 함께 읽는다.
   // 줄을 넘겨 화음을 추정하지 않고, 이어지는 마디는 직전의 확정된 화음만 참조한다.
-  function dottedRepeats(bar,s,dk,previous,notes,tuning) {
+  function dottedRepeats(bar,s,dk,previous,notes,tuning,model) {
     const [left,right]=bar._x, g=s.gap;
     let first=notes[0];
     let inferred=notes[1]?.notes.length===2 && notes[1].notes.every(n=>n.fromStem);
@@ -1551,7 +1551,88 @@
     if (step<.8*g || step>2.7*g) return;
     const at=u=>slash(origin+step*u-.58*g,.5);
     const a=at(6), b=at(8), extra=at(10), last=at(12);
-    if (a==null || b==null || last==null || Math.abs(b-a-2*step)>.28*g) return;
+    if (a==null || b==null || Math.abs(b-a-2*step)>.28*g) return;
+    // 짧은 곡선의 안쪽이 비고 윗부분만 볼록해야 한다.
+    const curve=mid=>!ink(mid,.8) && !ink(mid,.18) && [0,-.08,.08].some(shift=>
+      [0,-.18,.18,-.3,.3].every(t=>[-1,0,1].some(d=>ink(mid+(b-a)*t,.46+shift+1.9*t*t+d/g))));
+    const tiedCurve=()=>[.61,.63,.65,.68,.70,.72,.75].some(dx=>curve((a+b)/2+dx*g));
+    const beat=(units,x,tie)=>({units,rest:false,src:{...source.src,x},notes:source.notes.map(n=>({
+      string:n.string,fret:n.fret,pitch:n.pitch,...(tie===1 ? {tieOrigin:true} : tie===2 ? {tieDest:true,tied:true} : {})
+    }))});
+    // 반복 빗금 세 개 뒤에 실제 프렛 두 개가 이어지는 경우. 빗금의 기둥이나
+    // 꼬리를 프렛으로 읽어도 숫자 자리의 줄이 끊기지 않으면 그 후보를 제외한다.
+    // 직전의 확인된 화음, 점·붙임줄·꼬리, 뒤의 두 실제 숫자까지 독립적으로 확인한다.
+    if (!explicit && last==null && extra==null && model?.digits) {
+      // 사진의 좁은 곡선 끝이 흐릴 때도 가운데와 양 어깨의 높이 차가 함께 남는다.
+      const arch=()=>[.6,.65,.7].some(dx=>{
+        const mid=(a+b)/2+dx*g;
+        if (ink(mid,.18) || ink(mid,.8)) return false;
+        const roof=t=>{
+          for (let j=Math.ceil(.23*g);j<=.79*g;j++) if (dk(mid+(b-a)*t,s.top+j)) return j/g;
+          return NaN;
+        };
+        const m=roof(0);
+        return m<=.55 && [-1,1].every(d=>{
+          const i=roof(d*.12),o=roof(d*.24);
+          return i>=m-.08 && o>=m+.11 && o>=i+.04;
+        });
+      });
+      if (!tiedCurve() && !arch()) return;
+      const sameChord=bt=>bt?.notes.length===source.notes.length && source.notes.every(n=>
+        bt.notes.some(v=>v.string===n.string && v.fret===n.fret));
+      if (![previous[1],previous[2],previous.at(-1)].every(sameChord)) return;
+      const digits=model.digits.filter(d=>!d.ignored && !d.reject && !d.merged &&
+        d.x>left && d.x<right && d.y>=s.top-.22*g && d.y<=s.bot+.22*g);
+      if (digits.some(d=>d.verified || d.vec || d.taught || d.learned || d.ai || d.voted || d.paren)) return;
+      const density=(x,y,u0,u1,v0,v1,skipLines=false)=>{
+        let n=0,total=0;
+        for (let u=u0;u<=u1;u+=.08) for (let v=v0;v<=v1;v+=.08) {
+          const yy=y+v*g;
+          if (skipLines && s.lines.some(l=>Math.abs(l.y-yy)<.16*g)) continue;
+          total++; if (dk(x+u*g,yy)) n++;
+        }
+        return total ? n/total : 0;
+      };
+      const downFlag=x=>density(x,s.top,.25,.85,5.55,6.33);
+      if (downFlag(start)>.06 || downFlag(a)<.12 || downFlag(b)<.12) return;
+      const actual=[];
+      for (const pos of [10,12]) {
+        const expected=origin+step*pos;
+        const candidates=digits.filter(d=>Math.abs(d.x-expected)<.33*g);
+        if (candidates.length!==1) return;
+        const d=candidates[0];
+        if (!/^\d$/.test(d.label) || d.narrow1 || d.twoDigit || d.score<.74) return;
+        const row=s.lines.reduce((best,l,i)=>Math.abs(l.y-d.y)<Math.abs(s.lines[best].y-d.y)?i:best,0);
+        const y=s.lines[row].y,string=5-row,hit=tabDigit(dk,s,d.x,string);
+        if (!hit || hit.label!==d.label || hit.score<.74 || hit.margin<.025) return;
+        const prior=notes.filter(bt=>bt.src && Math.abs(bt.src.x-d.x)<.32*g);
+        const n=prior[0]?.notes[0];
+        // 실제 숫자에 이미 연결된 연주 기호는 덮어쓰지 않는다.
+        if (prior.length!==1 || prior[0].notes.length!==1 || n.string!==string || n.fret!==+d.label ||
+            n.dead || n.slide || n.hopoOrigin || n.hopoDest || n.tieOrigin || n.tieDest || n.tied) return;
+        // 음표 기둥은 끝까지 이어져야 하며 8분음의 독립된 꼬리와 4분음의 빈 오른쪽을 구별한다.
+        const stem=[-2,-1,0,1,2].some(dx=>{
+          let n=0,total=0;
+          for (let v=-2.8;v<=-.7;v+=.1) { total++; if (dk(d.x+dx,y+v*g)) n++; }
+          return n>=total*.88;
+        });
+        const flag=density(d.x,y,.22,.95,-2.9,-1.25,true);
+        if (!stem || (pos===10 ? flag<.12 : flag>.06)) return;
+        const short=printedDot(dk,d.x,y+1.5*g,g);
+        if (pos===10 ? short : !short) return;
+        actual.push({d,beat:{units:pos===10?2:4,rest:false,src:{...source.src,x:d.x},
+          notes:[{string,fret:+d.label,pitch:tuning[string]+(+d.label),...(short?{staccato:true}:{})}]}});
+      }
+      for (const d of digits) {
+        if (actual.some(v=>v.d===d)) continue;
+        if (![start,a,b].some(x=>d.x>=x-.35*g && d.x<=x+2.1*g)) return;
+        const y=s.lines.reduce((best,l)=>Math.abs(l.y-d.y)<Math.abs(best-d.y)?l.y:best,s.top);
+        for (let x=d.x-.65*g;x<=d.x+.65*g;x++)
+          if (![0,-1,1].some(dy=>dk(x,y+dy))) return;
+      }
+      return [beat(6,origin),beat(2,a+.58*g,1),beat(2,b+.58*g,2),...actual.map(v=>v.beat)];
+    }
+    if (last==null) return;
     const hits=[start,a,b,extra,last].filter(x=>x!=null);
     const extras=explicit ? notes.slice(1) : notes;
     if (extras.some(bt=>!bt.src || !hits.some(x=>{
@@ -1563,17 +1644,11 @@
           (bt.notes[0].string===4 && bt.notes[0].fret===1 && bt.notes[0].slide===4 &&
            Math.abs(bt.src.x-x-1.24*g)<.19*g));
     }))) return;
-    // 짧은 곡선의 안쪽이 비고 윗부분만 볼록해야 한다.
-    const curve=mid=>!ink(mid,.8) && !ink(mid,.18) && [0,-.08,.08].some(shift=>
-      [0,-.18,.18,-.3,.3].every(t=>[-1,0,1].some(d=>ink(mid+(b-a)*t,.46+shift+1.9*t*t+d/g))));
-    if (![.61,.63,.65,.68,.70,.72,.75].some(dx=>curve((a+b)/2+dx*g))) return;
+    if (!tiedCurve()) return;
     if (extra!=null) {
       // 8분 빔이 실제로 두 기둥을 연결할 때만 중간 빗금을 인정한다.
       for (let x=b+3;x<extra-2;x++) if (![6.14,6.28,6.42].some(h=>ink(x,h)&&ink(x,h+.14))) return;
     }
-    const beat=(units,x,tie)=>({units,rest:false,src:{...source.src,x},notes:source.notes.map(n=>({
-      string:n.string,fret:n.fret,pitch:n.pitch,...(tie===1 ? {tieOrigin:true} : tie===2 ? {tieDest:true,tied:true} : {})
-    }))});
     const beats=[beat(6,origin),beat(2,a+.58*g,1),beat(extra==null?4:2,b+.58*g,2)];
     if (extra!=null) beats.push(beat(2,extra+.58*g));
     beats.push(beat(4,last+.58*g));

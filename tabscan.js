@@ -581,7 +581,7 @@
             keep.push(r);
           });
           rests.length = 0; keep.forEach(r => rests.push(r)); }
-        rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true }); });
+        rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true, src:r.photoQuarter ? {x:(r.box[0]+r.box[2])/2,mi,g:G,photoQuarter:true} : undefined }); });
         events.sort((a, b) => a.x - b.x);
         // 꾸밈음: 바로 뒤(4칸 안, 마디선 넘지 않음)의 음에 붙임
         /* 숫자가 지워진 붙임줄 뒤 음 (2026-12-01 수호: 「여기서 생략된 2 를 찾아내야 함」 — 퇴사할게여 23마디 4번째 박): 3번이 만든 악보는 붙임줄로 이어지는 음의 숫자를 지운다.
@@ -1147,6 +1147,23 @@
         bt._u = u; return { rest: false, u, stem: 1 }; });
       const tryFit = (inf, exact) => { let notes = 0, k = 0, rs = 0, ok = true; inf.forEach(o => { if (o.rest) { k++; rs += o.u; } else if (!o.u) ok = false; else notes += o.u; }); if (!ok) return null; if (notes + rs === unit) return inf.map(o => o.u); if (!exact && k && notes < unit) { const each = (unit - notes) / k; if ([1, 2, 4, 8, 16].includes(each)) /* 쉼표들이 3·6·12(점 길이)씩 나눠 갖는 일은 거의 없다 — 그 PDF 12마디가 「점16분 쉼표 넷」이 됐다 */ return inf.map(o => o.rest ? each : o.u); } return null; };
       let fit = tryFit(info, true), asRest = [];
+      // 사진에서 복원한 4분쉼표의 폭을 기준으로 박 간격을 재검사한다.
+      // 간격과 기둥이 한 음에서만 다르고 합이 정확할 때만 박 길이를 바꾼다.
+      if (!fit && bts.length>=4 && bts.every(bt=>bt.src?.x!=null)) {
+        const ri=bts.findIndex((bt,i)=>bt.src.photoQuarter && i+1<bts.length);
+        if (ri>=0) {
+          const step=(bts[ri+1].src.x-bts[ri].src.x)/4;
+          if (step>G*.55) {
+            const lengths=bts.map((bt,i)=>i===bts.length-1 ? info[i].u :
+              (bts[i+1].src.x-bt.src.x)/step);
+            const rounded=lengths.map(Math.round);
+            if (lengths.every((v,i)=>[1,2,4,8].includes(rounded[i]) && Math.abs(v-rounded[i])<.24 &&
+                (!info[i].rest || (bts[i].src.photoQuarter && rounded[i]===4))) &&
+                rounded.reduce((a,b)=>a+b,0)===unit &&
+                info.filter((o,i)=>!o.rest && o.u!==rounded[i]).length<=1) fit=rounded;
+          }
+        }
+      }
       if (!fit && tryFit(info) && false) fit = null;
       const lateShare = () => { if (!fit) { /* 기둥 없는 한 음짜리 3·7 → 쉼표로 보면 맞는지 */ const cand = info.map((o, i) => (!o.rest && !o.stem && bts[i].notes.length === 1 && (bts[i].notes[0].fret === 3 || bts[i].notes[0].fret === 7)) ? i : -1).filter(i => i >= 0);
         if (cand.length && cand.length <= 3) { const inf2 = info.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 2 } : o); fit = tryFit(inf2); if (!fit) { const inf3 = inf2.map((o, i) => cand.indexOf(i) >= 0 ? { rest: true, u: 0 } : o), notes = inf3.reduce((n, o) => n + (o.rest ? 0 : o.u), 0), kk = inf3.filter(o => o.rest).length; if (inf3.every(o => o.rest || o.u) && kk && [1, 2, 4, 8, 16].includes((unit - notes) / kk)) fit = inf3.map(o => o.rest ? (unit - notes) / kk : o.u); } if (fit) asRest = cand; } } };
@@ -1607,5 +1624,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.98', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.99', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

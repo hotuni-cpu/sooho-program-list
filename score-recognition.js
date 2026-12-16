@@ -520,7 +520,7 @@
       const ds=model.digits.filter(d=>!d.reject && !d.ignored && !d.merged && d.box &&
         d.y>=s.top-.25*g && d.y<=s.bot+.25*g);
       const ones=ds.filter(d=>d.narrow1 && d.label==='1' && !d.verified && !d.twoDigit);
-      if (!ones.length) continue;
+      if (!ds.length) continue;
       const y0=Math.max(0,Math.floor(s.top-g)), w=ctx.canvas.width;
       const px=ctx.getImageData(0,y0,w,Math.ceil(s.bot+g-y0)).data;
       const ink=(x,y)=>px[4*((Math.round(y)-y0)*w+Math.round(x))+1]<155;
@@ -543,6 +543,49 @@
           Math.abs(f.y-d.y+g)<.2*g && f.x>d.x && f.x-d.x<.4*g && line(f));
         if (flag) flag.ignored=true;
       }
+      // 기둥 중간이 1로 검출되지 않은 경우에도, 윗줄을 통과하는 긴 세로획과
+      // 바로 아래 프렛이 동시에 보이면 꼬리를 별도의 2로 세지 않는다.
+      for (const d of ds) {
+        if (d.ignored || d.label!=='2' || d.score>=.77 || d.verified || d.twoDigit ||
+            d.paren || d.vec || !line(d)) continue;
+        const fret=ds.find(f=>!f.ignored && !f.narrow1 && f.score>.7 &&
+          Math.abs(f.y-d.y-3*g)<.25*g && d.x-f.x>.08*g && d.x-f.x<.4*g && !line(f));
+        if (!fret) continue;
+        if ([-1,0,1].some(dx=>{
+          for(let k=-Math.floor(.35*g);k<1.95*g;k++) if(!ink(fret.x+dx,d.y+k)) return false;
+          return true;
+        })) d.ignored=true;
+      }
+      // 4분쉼표의 위쪽 꺾임과 아래 갈고리를 줄 사이에서 확인한다.
+      // 서로 다른 위치에서 같은 모양이 반복된 경우에만 누락된 쉼표를 추가한다.
+      const centers=[];
+      const scanY=s.top+1.38*g;
+      for (let x=Math.ceil(s.x0+3*g);x<s.x1-g;x++) {
+        if (!ink(x,scanY)) continue;
+        const begin=x;
+        while(x<s.x1 && ink(x,scanY)) x++;
+        if (x-begin<.36*g || x-begin>.78*g) continue;
+        const cx=(begin+x-1)/2-.2*g;
+        const mark=(u,v)=>ink(cx+g*u,s.top+g*v);
+        const near=(u,v)=>[-.08,0,.08].some(dx=>mark(u+dx,v));
+        if (!near(-.16,.64) || !near(.04,.84) || !near(-.16,1.78) ||
+            !near(.08,2.26) || !near(-.26,2.7) || !near(.32,2.7) ||
+            !near(-.16,3.17) || mark(-.4,1.34) || mark(.41,1.8) ||
+            mark(-.29,2.26) || mark(.32,3.25) || mark(0,3.64)) continue;
+        if (ds.some(d=>!d.ignored && Math.abs(d.x-cx)<.8*g)) continue;
+        centers.push(cx);
+      }
+      if (centers.length>=2 && model.rests) for (const x of centers) {
+        // 일부 음이 누락된 마디에서 쉼표만 넣어 전체 박자가 흐트러지지 않게 한다.
+        const edges=s.bars || [];
+        const left=edges.filter(v=>v<x).pop() ?? s.x0, right=edges.find(v=>v>x) ?? s.x1;
+        const positions=centers.concat(ds.filter(d=>!d.ignored).map(d=>d.x))
+          .filter(v=>v>left+.6*g && v<right-.6*g).sort((a,b)=>a-b);
+        if (positions.filter((v,i)=>!i || v-positions[i-1]>g).length<4) continue;
+        if (model.rests.some(r=>Math.abs((r.box[0]+r.box[2])/2-x)<g &&
+            r.box[3]>=s.top && r.box[1]<=s.bot)) continue;
+        model.rests.push({photoQuarter:true,kind:'rest',label:'qrest',box:[x-.5*g,s.top+.5*g,x+.5*g,s.top+3.5*g]});
+      }
     }
   }
 
@@ -550,7 +593,7 @@
   // 열리고 8은 양쪽이 닫힌다. 중앙의 줄과 겹치는 부분만으로는 판단하지 않는다.
   function checkFretShape(d,g) {
     if (d.ignored || d.reject || d.verified || d.vec || d.paren || d.merged ||
-        d.twoDigit || d.pairLead || !/^[58]$/.test(d.label) || d.z?.length!==384) return;
+        d.twoDigit || d.pairLead || !/^[578]$/.test(d.label) || d.z?.length!==384) return;
     const [x,y,r,b]=d.box, w=r-x+1, h=b-y+1;
     if (w<8 || h<11 || h<g*.6 || h>g*1.15 || w/h<.55 || w/h>1.1) return;
     const ink=(l,t,r,b)=>{
@@ -568,7 +611,7 @@
         ink(6,6,9,8)<.31 && ink(6,16,9,18)<.31 && ink(5,10,10,12)>.7)
       value='8';
     // 2의 대각선은 위쪽 오른편에서 아래쪽 왼편으로 내려가며 밑줄과 만난다.
-    if (String(d.label)==='5' && ul<.28 && ur>.58 && lr<.25 &&
+    if ((String(d.label)==='5' || (String(d.label)==='7' && d.margin<.07 && ink(10,21,12,22)>.5)) && ul<.28 && ur>.58 && lr<.25 &&
         ink(8,10,11,12)>.55 && ink(4,16,7,18)>.55 && ink(2,21,13,22)>.72)
       value='2';
     if (value) { d.was=d.label; d.label=value; }

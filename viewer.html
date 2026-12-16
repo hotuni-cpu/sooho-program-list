@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:50">
+  <meta name="sooho-upgrade" content="2026-12-16 10:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2325,7 +2325,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=4"></script>
+<script src="r2db.js?v=5"></script>
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
@@ -22550,7 +22550,22 @@ const GPV_BOOST = (() => {
       return '악보함에서 문제가 생겼어요: ' + ((e && e.message) || c || e);
     };
 
+    /* 깃허브 버전 + 수호 암호: 악보함을 R2 에서 (12-16 수호: 「내악보함 r2에서 찾게 만들기」) — 목록은 R2 저장소(r2db.js), 파일은 music-score.
+       클로드에서 옮겨 온 악보의 파일 이름은 music-work 의 r2files/<문서>, 여기서 새로 넣은 파일은 그 이름을 그대로 id 로 */
+    const R2A = {
+      key: () => { try { return localStorage.getItem('sooho.shKey') || ''; } catch (e) { return ''; } },
+      async upload(blob, opt) { const nm = ('lib__r2' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '__' + String((opt && opt.name) || 'file')).replace(/[^A-Za-z0-9가-힣_.()-]/g, '_').slice(0, 150);
+        const r = await fetch(SoohoR2.host + '/r2/music-score/' + encodeURIComponent(nm), { method: 'PUT', headers: { Authorization: 'Bearer ' + R2A.key(), 'Content-Type': (opt && opt.type) || blob.type || 'application/octet-stream' }, body: blob });
+        if (!r.ok) { const e = new Error('R2 에 넣지 못했어요 (' + r.status + ')'); e.code = r.status === 413 ? 'too_large' : ''; throw e; } return { id: nm, url: '' }; },
+      async delete(id) { if (!/^lib__/.test(String(id))) return; await fetch(SoohoR2.host + '/r2/music-score/' + encodeURIComponent(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + R2A.key() } }); },
+      async blob(it, pt, i) { let nm = /^lib__/.test(String(pt.id)) ? pt.id : '';
+        if (!nm) { const m = await SoohoR2.raw.doc('r2files/' + it.docId).get().then(x => x.data()).catch(() => null); const f = m && m.files && m.files[i]; nm = f ? f.name : ''; }
+        if (!nm) throw new Error('이 악보 파일은 아직 R2 로 옮겨지지 않았어요.');
+        const r = await fetch(SoohoR2.host + '/r2/music-score/' + encodeURIComponent(nm), { headers: { Authorization: 'Bearer ' + R2A.key() }, cache: 'no-store' });
+        if (!r.ok) throw new Error(r.status === 404 ? '파일이 지워졌어요.' : '받지 못했어요 (' + r.status + ')'); return r.blob(); }
+    };
     async function init() {
+      if (!(window.claude && window.claude.use) && window.SoohoR2) { try { const [db, u] = await Promise.all([SoohoR2.db(), SoohoR2.user()]); if (db && u) { L.db = db; L.uid = await u.id(); L.r2 = true; L.assets = R2A; btn.title = '내 악보함: 수호 R2 저장소 (모든 기기에서 같이)'; return true; } } catch (e) { /* 기기 저장으로 */ } }
       if (!(window.claude && window.claude.use)) { if (!window.indexedDB) return false; L.local = true; L.assets = LOC.assets; btn.title = '내 악보함: 이 기기에 넣어 두고 바로 열어요 (깃허브 버전은 기기마다 따로)'; try { L.nat = LOC.nativeState(); } catch (e) { L.nat = 'web'; } return true; }
       const [db, u] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
       if (!db || !u) return false;
@@ -22663,9 +22678,9 @@ const GPV_BOOST = (() => {
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
           if (!panel.hidden) say('"' + f.name + '" 넣는 중…' + (files.length > 1 ? ' (' + (i + 1) + '/' + files.length + ')' : ''));
-          const raw = L.local || RAW.indexOf(f.type) >= 0;   // 기기 저장은 글자로 바꾸지 않고 그대로
+          const raw = L.local || L.r2 || RAW.indexOf(f.type) >= 0;   // 기기·R2 저장은 글자로 바꾸지 않고 그대로
           const blob = raw ? f : new Blob([await readB64(f)], { type: 'text/plain' });
-          const r = await A.upload(blob, L.local ? { type: f.type || '', name: f.name } : { type: raw ? f.type : 'text/plain' });
+          const r = await A.upload(blob, (L.local || L.r2) ? { type: f.type || '', name: f.name } : { type: raw ? f.type : 'text/plain' });
           parts.push({ id: r.id, enc: raw ? 'raw' : 'b64', type: f.type || '', name: f.name });
         }
         if (old) {
@@ -22714,6 +22729,7 @@ const GPV_BOOST = (() => {
         const files = [];
         for (const pt of it.parts) {
           if (L.local) { const b = await LOC.blob(pt.id); if (!b) throw new Error('파일이 지워졌어요.'); files.push(new File([b], pt.name || it.name, { type: pt.type || '' })); continue; }
+          if (L.r2) { const b = await R2A.blob(it, pt, it.parts.indexOf(pt)); files.push(new File([b], pt.name || it.name, { type: pt.type || b.type || '' })); continue; }
           const res = await fetch('/_blob/' + pt.id);
           if (!res.ok) throw new Error(res.status === 404 ? '파일이 지워졌어요.' : '받지 못했어요 (' + res.status + ')');
           let blob;

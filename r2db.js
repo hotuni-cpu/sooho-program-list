@@ -25,6 +25,9 @@
     var h = {}; var k = key(); if (k) h.Authorization = 'Bearer ' + k; if (body != null) h['Content-Type'] = 'application/json';
     return fetch(HOST + '/r2/' + dir + (name ? '/' + encodeURIComponent(name) : '') + (q || ''), { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body), cache: 'no-store' });
   }
+  // 이 화면에서 쓰거나 지우면 보고 있는 목록(onSnapshot)을 바로 다시 읽음 — 30초를 기다리지 않게
+  var watchers = [], bumpT = 0;
+  function bump() { clearTimeout(bumpT); bumpT = setTimeout(function () { watchers.slice().forEach(function (f) { try { f(); } catch (e) { /* 무시 */ } }); }, 300); }
   function getDoc(path) {
     return req('GET', dirOf(path), nameOf(path)).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error('R2 읽기 ' + r.status); return r.json(); });
   }
@@ -37,12 +40,12 @@
       id: String(path).split('/').filter(Boolean).pop(), path: path,
       get: function () { return getDoc(path).then(function (d) { return snapDoc(path, d); }); },
       set: function (data, opt) {
-        var go = function (d) { return req('PUT', dirOf(path), nameOf(path), d).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); }); };
+        var go = function (d) { return req('PUT', dirOf(path), nameOf(path), d).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); bump(); }); };
         if (opt && opt.merge) return getDoc(path).catch(function () { return null; }).then(function (old) { return go(Object.assign({}, old || {}, data)); });
         return go(data);
       },
       update: function (data) { return getDoc(path).then(function (old) { if (old == null) throw new Error('없는 기록'); return req('PUT', dirOf(path), nameOf(path), Object.assign({}, old, data)); }).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); }); },
-      delete: function () { return req('DELETE', dirOf(path), nameOf(path)).then(function () {}); },
+      delete: function () { return req('DELETE', dirOf(path), nameOf(path)).then(function () { bump(); }); },
       collection: function (sub) { return colRef(path + '/' + sub); }
     };
   }
@@ -80,8 +83,8 @@
       limit: function (k) { return more(function (n) { n.limit = k; }); },
       get: getAll,
       // 바뀐 것 알림: 30초마다 다시 읽음(저사양 — 클로드 db 처럼 바로 오지는 않음)
-      onSnapshot: function (cb, err) { var on = true, last = ''; var tick = function () { if (!on) return; getAll().then(function (s) { var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; })); if (k !== last) { last = k; cb(s); } }).catch(function (e) { if (err) err(e); }).then(function () { if (on) setTimeout(tick, 30000); }); };
-        tick(); return function () { on = false; }; }
+      onSnapshot: function (cb, err) { var on = true, last = '', t = 0, first = true; var tick = function () { if (!on) return; clearTimeout(t); getAll().then(function (s) { var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; })); if (k !== last || first) { first = false; last = k; cb(s); } }).catch(function (e) { if (err) err(e); }).then(function () { if (on) t = setTimeout(tick, 30000); }); };
+        watchers.push(tick); tick(); return function () { on = false; clearTimeout(t); var i = watchers.indexOf(tick); if (i >= 0) watchers.splice(i, 1); }; }
     };
   }
   var DB = { collection: function (p) { return colRef(p); }, doc: function (p) { return docRef(p); } };

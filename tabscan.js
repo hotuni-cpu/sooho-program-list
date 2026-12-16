@@ -1260,15 +1260,20 @@
     bars.forEach((bar,i) => {
       if (!bar.beats.length || (i && order && order[i] !== order[i-1]+1)) prev = null;
       for (const beat of bar.beats) {
-        const n = beat.notes[0];
-        if (!n) { prev=null; continue; }
-        if (prev && prev.start && n._stop && prev.n.pitch === n.pitch &&
-            (!tab || (prev.n.string===n.string && prev.n.fret===n.fret && !beat.grace))) {
-          if (tab) n.tied=true;
-          prev.n.tieOrigin = true; n.tieDest = true; count++;
+        if (!beat.notes.length) { prev=null; continue; }
+        // 화음도 줄별로 검사한다. 같은 높이라도 다른 줄이나 쉼표를 건너서는 잇지 않는다.
+        let starts=null;
+        for (const n of beat.notes) {
+          const origin=n._stop && prev?.find(o=>o.pitch===n.pitch &&
+            (!tab || (o.string===n.string && o.fret===n.fret && !beat.grace)));
+          if (origin) {
+            if (tab) n.tied=true;
+            origin.tieOrigin=true; n.tieDest=true; count++;
+          }
+          if (n._start) (starts ||= []).push(n);
+          delete n._start; delete n._stop;
         }
-        prev = {n,start:n._start};
-        delete n._start; delete n._stop;
+        prev=starts;
       }
     });
     return count;
@@ -1665,5 +1670,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.103', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.104', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

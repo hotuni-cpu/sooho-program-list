@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-16 10:36">
+  <meta name="sooho-upgrade" content="2026-12-16 10:41">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2325,7 +2325,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=2"></script>
+<script src="r2db.js?v=3"></script>
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=21"></script>
@@ -9767,6 +9767,7 @@ const GPV_BOOST = (() => {
     S.fitPasses = 0;
     S.layoutReady = true;
     try { viewSoundSync(); } catch (e) { /* 무시 */ }
+    try { hzMarks(); } catch (e) { console.warn('한줄로 겹세로줄', e); }
     if (S.mode !== 'doc' && !S.isSample && S.score && S.score !== S.ocDone) { S.ocDone = S.score; afterPlay(() => { try { openCheck(); } catch (e) { console.warn('열기 점검', e); } }, 1500); }   /* ⑤ 재생 중이면 멈춘 뒤에 */   // 열기만 해도 점검·기록 (2026-12-05)
     S.fitW = window.innerWidth;
     if (S.restoreTick != null && S.mode !== 'doc' && !S.isSample) {
@@ -9868,6 +9869,20 @@ const GPV_BOOST = (() => {
     if (pos == null || Math.abs(L - pos) > vw * 0.5 || Math.abs(P.scrollLeft - pos) > 3) { pos = L; vel = 0; }
     else { const w = 2 * Math.PI / 600, k = w * w, c = 2 * w, a = k * (L - pos) - c * vel; vel += a * dt; if (vel < 0 && L >= pos) vel = 0; pos += vel * dt; if (pos > L + vw * 0.05) pos = L + vw * 0.05; }
     S.hzPos = pos; S.hzVel = vel; if (Math.abs(P.scrollLeft - pos) >= 0.3) { S.hzSelf = pos; P.scrollLeft = pos; } }
+  /* 악보한줄로: 원래 악보에서 한 줄이 끝나던 자리에 겹세로줄 (12-16 10:40 수호: 「원래악보에서 한줄 끝나는 부분에 겹세로줄을 만들자」)
+     원래 줄 = 파일에 적힌 줄 나눔(layoutOf), 없으면 페이지 보기의 한 줄 마디 수. 그림 위에 얇은 선 둘(누르기는 그대로 아래로 지나감) */
+  function hzMarks() {
+    const ovl = $('ovl'); if (!ovl) return; ovl.querySelectorAll('.hzdbl').forEach(n => n.remove());
+    if (!S.hz || !S.score || !S.systems.length) return;
+    const N = S.score.masterBars.length, ends = new Set(), lay = layoutOf(S.score);
+    if (lay) { let c = 0; lay.forEach(k => { c += k; if (c < N) ends.add(c - 1); }); }
+    else { const k = Math.max(1, S.barsPerRow || 4); for (let i = k - 1; i < N - 1; i += k) ends.add(i); }
+    if (!document.getElementById('hzDblCss')) { const st = document.createElement('style'); st.id = 'hzDblCss'; st.textContent = '#ovl .hzdbl{position:absolute;width:0;border-left:1.2px solid #111;pointer-events:none}';   /* 원래 마디선 바로 왼쪽에 가는 선 하나 더 = 겹세로줄 */ document.head.appendChild(st); }
+    const sy = S.systems[0], f = document.createDocumentFragment();
+    ends.forEach(bi => { const bb = sy.barBounds.find(b => b.index === bi); if (!bb) return; const x = bb.x + bb.w;
+      (sy.staffs && sy.staffs.length ? sy.staffs : [{ y: 0, h: sy.h }]).forEach(t => { const d = document.createElement('i'); d.className = 'hzdbl'; d.style.left = (x - 3.5) + 'px'; d.style.top = Math.round(sy.y + t.y) + 'px'; d.style.height = Math.round(t.h) + 'px'; f.appendChild(d); }); });
+    ovl.appendChild(f);
+  }
   function hzFollow(x, w) { if (!S.hz || S.playing) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) P.scrollLeft = Math.max(0, ax - vw * 0.1); }
   /* 손으로 좌우 넘기기: 터치 = 그냥 밀기(브라우저 스크롤), 마우스 = 휠(위아래 휠도 좌우로) · 가운데·오른쪽 아닌 왼쪽 단추로 좌우로 끌기 */
@@ -13054,7 +13069,7 @@ const GPV_BOOST = (() => {
       setTimeout(async () => { try {
         if (localStorage.getItem('sooho.r2Mig1') === 'done' || !H.colAll || !window.SoohoR2 || !(localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey'))) return;
         const st = H.state ? H.state() : {}; if (!st.owner || !st.id) return;
-        const COLS = ['aiRead', 'auxLog', 'cap7', 'dbeat', 'diag7', 'engineLearn', 'engineRules', 'fitApply', 'fitCal', 'fitFix', 'fitLog', 'fitRedo', 'fixes', 'homrLog', 'journal', 'judgeQ', 'logs', 'lyReview', 'notes',
+        const COLS = ['aiRead', 'auxLog', 'cap7', 'dbeat', 'dbg', 'diag7', 'engineLearn', 'engineRules', 'fitApply', 'fitCal', 'fitFix', 'fitLog', 'fitRedo', 'fixes', 'homrLog', 'jank', 'journal', 'judgeQ', 'log', 'logs', 'lyReview', 'notes',
           'recLog', 'secret', 'shapes', 'state', 'stemLog', 'sttFix', 'sttLog', 'sttPut', 'styles', 'sugLog', 'syncOk', 'teach', 'teachAI', 'teachRaw', 'usage', 'vox', 'data/users/' + st.id, 'data/users/' + st.id + '/library/items'];   // secret = 공유악보 비밀번호 → R2 secret 폴더 (10:34 수호 「옮겨」)
         let all = 0, ok = 0, big = 0;
         await SoohoR2.put('owner', { uid: st.id, at: Date.now() }).catch(() => null);

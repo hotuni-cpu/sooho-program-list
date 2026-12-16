@@ -12,7 +12,8 @@
   'use strict';
   var HOST = 'https://sooho-sound.hotuni.workers.dev';
   var LEARN = ['syncOk', 'sttLog', 'sttPut', 'sttFix', 'vox', 'aiRead', 'engineRules', 'engineLearn', 'teach', 'teachAI', 'teachRaw', 'fitCal', 'fitLog', 'fitFix', 'fitApply', 'fitRedo',
-    'dbeat', 'stemLog', 'auxLog', 'lyReview', 'sugLog', 'homrLog', 'recLog', 'fixes', 'shapes', 'styles', 'state'];
+    'dbeat', 'stemLog', 'auxLog', 'lyReview', 'sugLog', 'homrLog', 'recLog', 'fixes', 'shapes', 'styles', 'state',
+    'log', 'jank', 'dbg'];   // 진단 기록도 music-learn (12-16 10:40 수호: 「뮤직-런 에 옮기자」)
   var NOTICE = ['notes'];
   function dirOf(path) { var c = String(path || '').split('/')[0]; return c === 'secret' ? 'secret' : LEARN.indexOf(c) >= 0 ? 'music-learn' : NOTICE.indexOf(c) >= 0 ? 'music-notice' : 'music-work'; }   // secret = 비밀번호 폴더 (12-16 수호)
   // 이름에 쓸 수 없는 글자는 (16진수) 로 — 서버 이름 규칙 [A-Za-z0-9가-힣_.()-]

@@ -200,6 +200,47 @@
     return 0;
   }
 
+  // 같은 높이의 두 음 사이에서 볼록한 잉크와 양쪽의 빈 공간을 함께 검사한다.
+  // 가로 오선·빔과 세로 기둥만으로는 통과할 수 없다.
+  function arcReader(canvas, staff, g) {
+    const y0 = Math.max(0, Math.floor(staff.top - 5*g));
+    const h = Math.min(canvas.height - y0, Math.ceil(staff.bot + 5*g - y0));
+    const w = canvas.width;
+    const data = canvas.getContext('2d').getImageData(0,y0,w,h).data;
+    const dark = (x,y) => data[4*((Math.round(y)-y0)*w+Math.round(x))+1] < 150;
+    return (a,b,y,tab) => {
+      const dist = b-a;
+      if (!(dist >= g*(tab ? .98 : 1.8) && dist <= g*(tab ? 3.6 : 9))) return false;
+      for (const side of [1,-1]) {
+        // 음표 기둥은 머리 중심에서 좌우로 반 칸 정도 벗어나 있다.
+        const dx = tab ? 0 : -side*g*.55;
+        const left = a+dx+(tab ? 0 : .35*g), width = dist-(tab ? 0 : .7*g);
+        for (const rise of [.44,.6,.8]) for (let base=.5; base<=1.32; base+=.1) {
+          let hits=0, clear=0, middle=0;
+          for (let i=1; i<=15; i++) {
+            const t=i/16, x=left+width*t, yy=y+side*g*(base+rise*4*t*(1-t));
+            if (dark(x,yy) || dark(x,yy-1) || dark(x,yy+1)) {
+              hits++;
+              if (i>=6 && i<=10) middle++;
+            }
+            if (!dark(x,yy-side*g*.24) && !dark(x,yy+side*g*.24)) clear++;
+          }
+          if (hits>=14 && middle===5 && clear>=(tab ? 7 : 10)) {
+            // 중앙 높이의 검은 선이 양끝까지 그대로 이어지면 직선이다.
+            const peak = y + side*g*(base+rise);
+            let contrast = 0;
+            for (const j of [-1,0,1]) {
+              if (!dark(left+width/2,peak+j)) continue;
+              for (const t of [.02,.08,.92,.98]) if (!dark(left+width*t,peak+j)) contrast++;
+            }
+            if (contrast >= 4) return true;
+          }
+        }
+      }
+      return false;
+    };
+  }
+
   function create(reader) {
     async function tiedAnalyzer() {
       await reader.ready();
@@ -227,7 +268,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: t => busy(t), lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });

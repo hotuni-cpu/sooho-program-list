@@ -33,7 +33,7 @@
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=3.0.20').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
-    const jobs = [score, need('TabGP','tabgp.js?v=4.4.75'),
+    const jobs = [score, need('TabGP','tabgp.js?v=4.4.115'),
       need('ScoreLearn','learn.js?v=11').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {
@@ -1195,19 +1195,70 @@
         if (st.dbg && st.dbg.length < 40) st.dbg.push({ x: bx, top: Math.round(top), sx: sm.x, len: sm.len, end: Math.round(sm.end), dir, r1, l1, nb, u, fr: bt.notes.map(n => n.fret).join('+') });
         if (s.vecDots && s.vecDots.some(x => Math.abs(x - bx) < G * .5) && ALLOWED.includes(u * 1.5)) { u = u * 1.5; st.vdot = (st.vdot || 0) + 1; }
         bt._u = u; return { rest: false, u, stem: 1 }; });
+      // 작은 숫자와 본음에 각각 짧은 기둥과 긴 기둥이 있고 꾸밈음의 빗금,
+      // 해머링 곡선, 다음 같은 음까지의 붙임줄이 모두 인쇄된 경우만 복원한다.
+      if (readers?.photoCanvases?.has(canvas) && G>=12 && !s.vec && model?.digits &&
+          info.every(o=>o.u>0) && bts.every(b=>!b.grace)) {
+        const excess=info.reduce((n,o)=>n+o.u,0)-unit;
+        if (excess===0 || excess===2) for (let i=1;i<bts.length-1;i++) {
+          const a=bts[i], b=bts[i+1], prev=bts[i-1], n=a.notes[0], to=b.notes[0];
+          if (a.notes.length!==1 || b.notes.length!==1 || n.string!==to.string || n.fret!==to.fret ||
+              n.dead || to.dead || n.tieDest || n.slide || to.slide || info[i].u!==2 || info[i+1].u!==2) continue;
+          const x=a.src.x, end=b.src.x, y=ys[nL-1-n.string], span=end-x;
+          if (span<1.9*G || span>3*G) continue;
+          const ds=model.digits.filter(d=>!d.ignored && !d.reject && d.box && d.score>=.74 &&
+            Math.abs(d.y-y)<.2*G && d.x>=x-1.3*G && d.x<=x+.15*G);
+          if (ds.length!==2) continue;
+          const [small,big]=ds.sort((p,q)=>p.x-q.x), u=small.x, fret=+small.label;
+          if (x-u<.85*G || Math.abs(x-big.x)>.15*G || +big.label!==n.fret || !/^\d$/.test(small.label) ||
+              fret===n.fret || small.box[3]-small.box[1]>.92*(big.box[3]-big.box[1])) continue;
+          const seen=prev.notes.length===1 && Math.abs(prev.src.x-u)<.15*G &&
+            prev.notes[0].string===n.string && prev.notes[0].fret===fret && info[i-1].u===2;
+          if (seen ? excess!==2 || prev.lyric || prev.chord || prev.notes[0].slide || prev.notes[0].dead :
+              excess!==0 || prev.notes.length && prev.src.x>u-G) continue;
+          const hit=(xx,v)=>[-.07,0,.07].some(off=>col(xx,y+(v+off)*G));
+          if (![1.3,1.65,2.2,2.65].every(v=>hit(u,-v)&&hit(x,-v)) ||
+              hit(u,-3.32) || !hit(x,-3.32) || !hit(u+.67*G,-2.3) || !hit(u+.76*G,-1.5) ||
+              !hit(u+.2*G,1.59) || !hit((u+x)/2,1.7) || !hit(x-.2*G,1.59) ||
+              !hit(x+.3*span,1.39) || !hit(x+.5*span,1.45) || !hit(x+.7*span,1.39) ||
+              hit((u+x)/2,1.38) || hit(x+.5*span,1.2)) continue;
+          a.grace=[{string:n.string,fret,pitch:n.pitch+fret-n.fret,hopoOrigin:true}];
+          // 짧은 곡선의 바닥을 붙임줄 시작음의 스타카토로 읽기도 한다.
+          if (!s.rhythm?.staccato?.some(p=>Math.abs(p-x)<.14*G)) delete n.staccato;
+          n.hopoDest=n.tieOrigin=to.tieDest=to.tied=true;
+          if (seen) { bts.splice(i-1,1); info.splice(i-1,1); }
+          break;
+        }
+      }
+      // 숫자와 아래 기둥 사이의 여백 때문에 기둥을 놓친 8분음표.
+      // 연속된 세로획과 구부러진 꼬리, 마디에서 부족한 길이가 모두 일치해야 한다.
+      if (readers?.photoCanvases?.has(canvas) && G>=12 && !s.vec &&
+          info.filter(o=>!o.rest && !o.stem).length===1 && info.reduce((n,o)=>n+o.u,0)===unit-2) {
+        const j=info.findIndex(o=>!o.rest && !o.stem), b=bts[j];
+        if (b.notes.length===1 && !b.notes[0].dead && !b.grace) {
+          const x=b.src.x,y=ys[nL-1-b.notes[0].string];
+          const hit=(u,v)=>col(x+G*u,y+G*v);
+          if ([-1,0,1].some(dx=>{
+            for (let d=G*1.14;d<G*3.3;d++) if (!dk(x+dx,y+d)) return false;
+            return true;
+          }) && hit(.93,.76) && hit(1,1.36) && hit(.75,2.12) && hit(.4,2.58) &&
+              !hit(.45,1.38) && !hit(1.12,2.47)) {
+            info[j].u=b._u=2; info[j].stem=1;
+          }
+        }
+      }
       // 좁은 두 기둥에서는 한쪽 빔을 기둥 바깥에서 찾다가 16분을 4분으로 읽을 수 있다.
-      // 인접한 두 기둥 사이에 굵은 띠 둘이 이어지고 한 음만 줄여 마디 합이 맞아야 한다.
+      // 인접한 두 기둥 사이에 굵은 띠 둘이 이어지고 두 음의 실제 길이로 마디 합이 맞아야 한다.
       if (readers?.photoCanvases?.has(canvas) && G>=12 && !s.vec && info.every(o=>o.rest || o.stem)) {
         const excess=info.reduce((n,o)=>n+o.u,0)-unit;
-        if (excess===1 || excess===3) {
+        if ([1,2,3,4,6].includes(excess)) {
           const candidates=new Set();
           for (let i=1;i<bts.length;i++) {
             const a=bts[i-1], b=bts[i];
             if (a.notes.length!==1 || b.notes.length!==1 || a.grace || b.grace ||
                 a.notes[0].dead || b.notes[0].dead || a.notes[0].string!==b.notes[0].string) continue;
             const shorter=Math.min(info[i-1].u,info[i].u), longer=Math.max(info[i-1].u,info[i].u);
-            if (shorter!==1 || longer!==excess+1) continue;
-            const j=info[i].u===longer ? i : i-1;
+            if (![1,2,4].includes(shorter) || ![2,4].includes(longer) || shorter+longer-2!==excess) continue;
             const x=a.src.x, end=b.src.x, span=end-x, y=ys[nL-1-a.notes[0].string];
             if (span<G || span>1.8*G) continue;
             for (const dir of [-1,1]) {
@@ -1221,12 +1272,12 @@
                   run=0;
                 }
               }
-              if (count===2) candidates.add(j);
+              if (count===2) candidates.add(i);
             }
           }
           if (candidates.size===1) {
             const j=[...candidates][0];
-            info[j].u=bts[j]._u=1;
+            info[j-1].u=bts[j-1]._u=info[j].u=bts[j]._u=1;
           }
         }
       }
@@ -1280,6 +1331,24 @@
     }
     if (readers?.photoCanvases) try { retryStaff(canvas,s,bars,readers,tuning,repairs,model); }
     catch(e) { console.warn('TAB 재검사 생략',e); }
+    // 앞마디 끝과 다음 마디의 첫 겹음이 같고, 마디선을 넘는 두 곡선이
+    // 각각 확인되어야 한다. 실제 연결은 반복 순서를 펼친 뒤 resolveTies에서 한다.
+    if (readers?.photoCanvases?.has(canvas) && !s.vec && G>=12 && nL===6 && repairs) {
+      for (let i=1;i<bars.length;i++) {
+        const a=(repairs.get(bars[i-1]) || bars[i-1].beats).at(-1), b=repairs.get(bars[i])?.[0];
+        if (!a?.src || !b?.src || a.grace || b.grace || a.notes.length!==2 || b.notes.length!==2 ||
+            (a._u??a.units)!==2 || b.units!==2 || ![3,4].every(k=>a.notes.some(n=>n.string===k && !n.dead &&
+              !n.slide && !n.staccato && b.notes.some(v=>v.string===k && v.fret===n.fret && !v.dead)))) continue;
+        const x=a.src.x, span=b.src.x-x;
+        if (span<3.5*G || span>5.5*G) continue;
+        const ink=(t,y)=>[-.08,0,.08].some(v=>dk(x+span*t,y+v*G));
+        if (![.23,.35,.5,.65,.77].every(t=>ink(t,s.top-G*(.38-2.6*(t-.5)**2))) ||
+            ![.15,.29,.41,.56,.68].every(t=>ink(t,ys[3]+G*(.49-3*(t-.42)**2))) ||
+            [.11,.89].some(t=>ink(t,s.top-.38*G) || ink(t,ys[3]+.49*G))) continue;
+        for (const n of a.notes) n._start=true;
+        for (const n of b.notes) n._stop=true;
+      }
+    }
   }
   // 사진 전체 대신 흔들린 TAB 한 단만 다른 배율에서 다시 판독한다.
   // 이미 읽은 마디선·박자표는 고정한다. 검산을 통과한 기호만 원래 좌표로 돌려준다.
@@ -2079,5 +2148,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.114', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.115', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

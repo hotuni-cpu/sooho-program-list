@@ -132,5 +132,30 @@ function sample(bg, ink, kind, angle) {
   assert.equal(inspect(false,true,16),undefined);
   assert.equal(inspect(true,false,16),undefined);
   assert.equal(inspect(true,true,12),undefined);
-  console.log(count,'photo tone checks and dotted rhythm checks passed');
+  // 마디선, 오선, 붙임줄이 겹친 경우. 실제 임시표가 있거나 붙임줄이 없으면 유지한다.
+  const line={top:65,bot:121,bars:[{events:[{step:2,x:222}]}]};
+  const first=[{x:292,step:2,acc:true,head:'fill',units:4}];
+  const checkHead=async(tied,accidental)=>{
+    const photo=await convert(sheet);
+    const arc=readers.arcReader(photo,line,14);
+    assert.equal(arc(222,292,107,false),tied);
+    const read=readers.melodyReader(photo,line,14);
+    assert.equal(read(first,4,249,380)[0].acc,accidental);
+    assert(first[0].acc,'원래의 후보는 바꾸지 않는다');
+  };
+  for(let y=65;y<=121;y+=14) rect(180,y-1,190,3);
+  rect(248,65,3,57);
+  for(const x of [222,292]) { rect(x,58,2,51); rect(x-14,103,14,9); }
+  await checkHead(false,true);
+  for(let i=6;i<=64;i++) {
+    const y=107+14*(1.32-.57*(i/35-1)**2);
+    rect(214+i,Math.round(y)-1,1,3);
+  }
+  await checkHead(true,false);
+  rect(263,91,2,24);
+  rect(267,99,2,23);
+  rect(263,101,6,2);
+  rect(263,112,6,2);
+  await checkHead(true,true);
+  console.log(count,'photo tone checks, dotted rhythms, ties and accidentals passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

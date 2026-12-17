@@ -151,6 +151,7 @@
             notesX.push(`<Note id="${noteId}"><InstrumentArticulation>0</InstrumentArticulation><Properties>` +
               pitchXml('ConcertPitch', n.pitch) + pitchXml('TransposedPitch', n.pitch + 12) +
               `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${n.fret}</Fret></Property>` +
+              (n.hopoOrigin ? '<Property name="HopoOrigin"><Enable/></Property>' : '') +
               (n.slide ? `<Property name="Slide"><Flags>${n.slide}</Flags></Property>` : '') +
               `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
             noteId++;

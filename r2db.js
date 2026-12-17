@@ -21,13 +21,24 @@
   function unesc(s) { return String(s).replace(/\(([0-9a-f]{1,5})\)/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }); }
   function nameOf(path) { return String(path).split('/').filter(Boolean).map(esc).join('__') + '.json'; }
   function key() { try { return String(localStorage.getItem('sooho.shKey') || localStorage.getItem('gpv.soundKey') || '').trim(); } catch (e) { return ''; } }
+  // 서버 제한 응답 뒤 자동 동기화 요청을 잠시 쉬게 한다. 사용자가 직접 공유 로그인하는 경로는 별도.
+  var backoffUntil = 0;
   function req(method, dir, name, body, q) {
+    if (Date.now() < backoffUntil) return Promise.reject(new Error('R2 서버 요청 제한 — 잠시 뒤 다시 시도'));
     var h = {}; var k = key(); if (k) h.Authorization = 'Bearer ' + k; if (body != null) h['Content-Type'] = 'application/json';
-    return fetch(HOST + '/r2/' + dir + (name ? '/' + encodeURIComponent(name) : '') + (q || ''), { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body), cache: 'no-store' });
+    return fetch(HOST + '/r2/' + dir + (name ? '/' + encodeURIComponent(name) : '') + (q || ''), { method: method, headers: h, body: body == null ? undefined : JSON.stringify(body), cache: 'no-store' })
+      .then(function (r) { if (r.status === 429) backoffUntil = Date.now() + 60000; return r; });
   }
-  // 이 화면에서 쓰거나 지우면 보고 있는 목록(onSnapshot)을 바로 다시 읽음 — 30초를 기다리지 않게
-  var watchers = [], bumpT = 0;
-  function bump() { clearTimeout(bumpT); bumpT = setTimeout(function () { watchers.slice().forEach(function (f) { try { f(); } catch (e) { /* 무시 */ } }); }, 300); }
+  // 기록 한 개를 저장할 때 관련 컬렉션만 갱신. 서로 무관한 기록으로 악보함 전체를 다시 받지 않는다.
+  var watchers = [], bumpT = 0, pending = new Set();
+  function bump(path) {
+    var parent = String(path).split('/').filter(Boolean).slice(0, -1).join('/');
+    watchers.forEach(function (w) { if (w.path === parent) { w.invalidate(path); pending.add(w); } });
+    if (!pending.size) return;
+    clearTimeout(bumpT); bumpT = setTimeout(function () {
+      var batch = Array.from(pending); pending.clear(); batch.forEach(function (w) { try { w.tick(); } catch (e) { /* 무시 */ } });
+    }, 1200);
+  }
   function getDoc(path) {
     return req('GET', dirOf(path), nameOf(path)).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error('R2 읽기 ' + r.status); return r.json(); });
   }
@@ -40,12 +51,12 @@
       id: String(path).split('/').filter(Boolean).pop(), path: path,
       get: function () { return getDoc(path).then(function (d) { return snapDoc(path, d); }); },
       set: function (data, opt) {
-        var go = function (d) { return req('PUT', dirOf(path), nameOf(path), d).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); bump(); }); };
+        var go = function (d) { return req('PUT', dirOf(path), nameOf(path), d).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); bump(path); }); };
         if (opt && opt.merge) return getDoc(path).catch(function () { return null; }).then(function (old) { return go(Object.assign({}, old || {}, data)); });
         return go(data);
       },
-      update: function (data) { return getDoc(path).then(function (old) { if (old == null) throw new Error('없는 기록'); return req('PUT', dirOf(path), nameOf(path), Object.assign({}, old, data)); }).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); }); },
-      delete: function () { return req('DELETE', dirOf(path), nameOf(path)).then(function () { bump(); }); },
+      update: function (data) { return getDoc(path).then(function (old) { if (old == null) throw new Error('없는 기록'); return req('PUT', dirOf(path), nameOf(path), Object.assign({}, old, data)); }).then(function (r) { if (!r.ok) throw new Error('R2 쓰기 ' + r.status); bump(path); }); },
+      delete: function () { return req('DELETE', dirOf(path), nameOf(path)).then(function (r) { if (!r.ok && r.status !== 404) throw new Error('R2 지우기 ' + r.status); bump(path); }); },
       collection: function (sub) { return colRef(path + '/' + sub); }
     };
   }
@@ -58,13 +69,26 @@
   function colRef(path, q) {
     q = q || { where: [], order: null, limit: 0 };
     var more = function (k) { var n = { where: q.where.slice(), order: q.order, limit: q.limit }; k(n); return colRef(path, n); };
-    var getAll = function () {
+    var getAll = function (cache) {
       var dir = dirOf(path), pre = String(path).split('/').filter(Boolean).map(esc).join('__') + '__';
       return listAll(dir, pre).then(function (items) {
         var mine = items.filter(function (it) { var rest = it.name.slice(pre.length).replace(/\.json$/, ''); return rest && rest.indexOf('__') < 0; });
         var docs = [], i = 0;
-        var next = function () { if (i >= mine.length) return Promise.resolve(); var it = mine[i++], id = unesc(it.name.slice(pre.length).replace(/\.json$/, ''));
-          return req('GET', dir, it.name).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { if (d != null) docs.push(snapDoc(path + '/' + id, d)); return next(); }); };
+        // 목록의 업로드 시각·크기가 그대로면 구독 중 읽었던 JSON을 재사용한다. 변경/삭제 항목만 실제 요청.
+        if (cache) { var names = new Set(mine.map(function (it) { return it.name; })); cache.forEach(function (_, name) { if (!names.has(name)) cache.delete(name); }); }
+        var next = async function () {
+          while (i < mine.length) {
+            var it = mine[i++], id = unesc(it.name.slice(pre.length).replace(/\.json$/, ''));
+            var sig = it.at != null && it.size != null ? String(it.at) + '|' + String(it.size) : '';
+            var hit = cache && cache.get(it.name);
+            if (sig && hit && hit.sig === sig) { docs.push(snapDoc(path + '/' + id, hit.data)); continue; }
+            var r = await req('GET', dir, it.name);
+            if (r.status === 404) { if (cache) cache.delete(it.name); continue; }
+            if (!r.ok) throw new Error('R2 문서 읽기 ' + r.status);
+            var d = await r.json();
+            if (d != null) { if (cache && sig) cache.set(it.name, { sig: sig, data: d }); docs.push(snapDoc(path + '/' + id, d)); }
+          }
+        };
         return Promise.all([next(), next(), next(), next()]).then(function () {   // 한 번에 4개씩 (저사양)
           var ok = function (d) { var v = d.data(); return q.where.every(function (w) { var x = v ? v[w[0]] : undefined; return w[1] === '==' ? x === w[2] : w[1] === '!=' ? x !== w[2] : w[1] === '>' ? x > w[2] : w[1] === '>=' ? x >= w[2] : w[1] === '<' ? x < w[2] : w[1] === '<=' ? x <= w[2] : w[1] === 'in' ? (w[2] || []).indexOf(x) >= 0 : true; }); };
           var list = docs.filter(ok);
@@ -81,34 +105,47 @@
       where: function (f, op, v) { return more(function (n) { n.where.push([f, op, v]); }); },
       orderBy: function (f, dir) { return more(function (n) { n.order = [f, dir || 'asc']; }); },
       limit: function (k) { return more(function (n) { n.limit = k; }); },
-      get: getAll,
-      // 바뀐 것 알림: 30초마다 다시 읽음(저사양 — 클로드 db 처럼 바로 오지는 않음)
+      get: function () { return getAll(); },
+      // 백그라운드에서는 조회를 쉬고, 돌아오면 한 번 확인한다. 요청이 끝나기 전에 또 시작하지 않는다.
       onSnapshot: function (cb, err) {
-        var on = true, last = '', t = 0, issued = 0, applied = 0;
-        // 연달아 저장하면 먼저 요청한 목록이 새 목록 뒤에 올 수 있다. 구독별로 응답 순서를 확인한다.
+        var on = true, last = '', t = 0, running = false, dirty = false, failures = 0, cache = new Map();
+        var doc = root.document;
+        function schedule(ms) { clearTimeout(t); if (on) t = setTimeout(tick, ms); }
         var tick = function () {
           if (!on) return;
-          clearTimeout(t);
-          var request = ++issued;
-          getAll().then(function (s) {
-            if (!on || request < applied) return;
-            applied = request;
-            var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; }));
+          if (doc && doc.hidden) { schedule(60000); return; }
+          if (running) { dirty = true; return; }
+          clearTimeout(t); running = true;
+          // 첫 정상 스냅샷은 반드시 전달하고, 이후 순서가 달라진 것만으로 호출하지 않는다.
+          getAll(cache).then(function (s) {
+            if (!on) return;
+            failures = 0;
+            var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; }).sort(function (a,b) { return a[0].localeCompare(b[0]); }));
             if (k !== last) { last = k; cb(s); }
           }).catch(function (e) {
-            if (on && request === issued && err) err(e);
-          }).then(function () {
-            if (on && request === issued) t = setTimeout(tick, 30000);
+            failures = Math.min(failures + 1, 6);
+            if (on && failures === 1 && err) err(e);
+          }).finally(function () {
+            running = false;
+            var again = dirty; dirty = false;
+            if (on) schedule(failures ? Math.min(300000, 30000 * Math.pow(2, failures)) : again ? 1200 : 60000);
           });
         };
-        watchers.push(tick); tick(); return function () { on = false; clearTimeout(t); var i = watchers.indexOf(tick); if (i >= 0) watchers.splice(i, 1); }; }
+        var w = { path: String(path).split('/').filter(Boolean).join('/'), tick: tick, invalidate: function (p) { cache.delete(nameOf(p)); } };
+        var wake = function () { if (!doc || !doc.hidden) tick(); };
+        watchers.push(w); if (doc) doc.addEventListener('visibilitychange', wake); tick();
+        return function () { on = false; clearTimeout(t); pending.delete(w); cache.clear(); if (doc) doc.removeEventListener('visibilitychange', wake); var i = watchers.indexOf(w); if (i >= 0) watchers.splice(i, 1); }; }
     };
   }
   var DB = { collection: function (p) { return colRef(p); }, doc: function (p) { return docRef(p); } };
   var roleP = null, roleK = '', uidP = null;
   function role() {
     var k = key(); if (roleP && roleK === k) return roleP; if (!k) return Promise.resolve(''); roleK = k;   // 암호가 바뀌면(처음 넣었을 때 등) 다시 확인
-    roleP = fetch(HOST + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k }) }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (j) { return j.role || ''; }).catch(function () { roleP = null; return ''; });
+    if (Date.now() < backoffUntil) return Promise.resolve('');
+    roleP = fetch(HOST + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k }) }).then(function (r) {
+      if (r.status === 429) backoffUntil = Date.now() + 60000;
+      if (!r.ok) throw new Error('R2 로그인 ' + r.status); return r.json();
+    }).then(function (j) { return j.role || ''; }).catch(function () { roleP = null; return ''; });
     return roleP;
   }
   var USER = {

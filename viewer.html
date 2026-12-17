@@ -2370,7 +2370,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=8"></script><script src="pchelper.js?v=4"></script>
+<script src="supabase-backup-config.js?v=1"></script><script src="server-failover.js?v=1"></script><script src="r2db.js?v=8"></script><script src="pchelper.js?v=4"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
@@ -3655,7 +3655,8 @@ const GPV_BOOST = (() => {
     b.setAttribute('aria-pressed', String(!!ENS.on));
     if (!ENS.on) { t.textContent = '합주'; b.title = b.title.split('\n')[0]; return; }
     const r = BAND.room; let n = 0, st = '';
-    if (!r) st = !inClaudeBand() ? (NT.es && NT.es.readyState === 1 ? (NT.bad ? '⚠ 합주 신호를 못 보내고 있어요' : '합주 방에 연결됨') + (NT.lags.length ? ' · 전달 약 ' + Math.round(lagOf(NT.lags, 0) * 1000) + 'ms' : '') : (NT.bad ? '⚠ 합주 방에 연결이 안 돼요 — 다시 잇는 중' : '합주 방에 연결하는 중…')) : BAND.dead ? '공유 서버로만 연결' : '연결하는 중…';
+    if (NT.poll && !inClaudeBand()) st = (window.SoohoFailover?.bandActive() ? 'Supabase 예비 합주 서버' : 'HTTP 합주 연결') + (NT.bad ? ' · 다시 연결하는 중' : NT.poll.ok ? ' · 연결됨' : ' · 연결하는 중…');
+    else if (!r) st = !inClaudeBand() ? (NT.es && NT.es.readyState === 1 ? (NT.bad ? '⚠ 합주 신호를 못 보내고 있어요' : '합주 방에 연결됨') + (NT.lags.length ? ' · 전달 약 ' + Math.round(lagOf(NT.lags, 0) * 1000) + 'ms' : '') : (NT.bad ? '⚠ 합주 방에 연결이 안 돼요 — 다시 잇는 중' : '합주 방에 연결하는 중…')) : BAND.dead ? '공유 서버로만 연결' : '연결하는 중…';
     else if (!r.connected()) st = '연결이 끊겼어요 — 다시 잇는 중';
     else { try { r.peers().forEach(pe => { if (pe.presence && pe.presence.band === 1) n++; }); } catch (e) { /* 무시 */ } st = '합주 모드 태블릿 ' + Math.max(1, n) + '대' + (BAND.lags.length ? ' · 전달 약 ' + Math.round(bandLag() * 1000) + 'ms' : ''); }
     if (tsUnc() < 1e6) st += ' · 시계 맞춤 ±' + Math.round(tsUnc()) + 'ms';
@@ -3754,6 +3755,8 @@ const GPV_BOOST = (() => {
   }
   function ensSet(on, quiet) {
     if (!on) { ENS.countLeader = false; ensMetroClear(); }
+    if (on && !ENS.on) window.SoohoFailover?.beginBand();
+    if (!on) window.SoohoFailover?.endBand();
     ENS.on = !!on; try { localStorage.setItem('sooho.ensOn', ENS.on ? '1' : '0'); } catch (e) { /* 무시 */ }   /* 새로 고침 뒤에도 켜진 채로 (12-16 12:21 수호 「1」) — 'gpv.' 로 시작하면 다른 기기로 옮겨지므로 sooho. */
     setTimeout(() => { try { S.tmForceSync && S.tmForceSync(); } catch (e) { /* 무시 */ } try { helpBtnSync(); } catch (e) { /* 무시 */ } try { if (ENS.on) helpPreload(); } catch (e) { /* 무시 */ } }, 0); ensRepeat(ENS.on); if (S.hlEns) S.hlEns(ENS.on); if (ENS.on) torchInit(); else torchStop();
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
@@ -4227,20 +4230,55 @@ const GPV_BOOST = (() => {
      시험에서는 window.__gpvBandWs 를 막힌 주소로(진짜 합주 방에 닿으면 수호 기기로 신호가 간다 — 12-16 사고) */
   function ntUrl() { return window.__gpvBandWs || (SOUND_HOST ? SOUND_HOST.replace(/^http/, 'ws') + '/band/ws' : ''); }
   function ntBad(v) { if (NT.bad === v) return; NT.bad = v; try { const b = document.getElementById('btnEns'); if (b) b.classList.toggle('ens-bad', !!v && ENS.on); } catch (e) { /* 무시 */ } bandInfo(); }
+  // WebSocket 장애 때 HTTP 합주 대기 통로를 사용한다. 원래 서버도 장애면 공유 요청이 Supabase로 전환된다.
+  function ntPollStart() {
+    if (!ENS.on || inClaudeBand() || NT.poll || !window.SoohoFailover?.configured() || window.__gpvBandWs) return;
+    const old = NT.es; NT.es = null; if (old) try { old.close(); } catch (e) { /* 무시 */ }
+    clearTimeout(NT.badT);
+    const run = NT.poll = { ac: new AbortController(), since: '', fails: 0 };
+    ntBad(false); bandInfo();
+    (async () => {
+      while (ENS.on && NT.poll === run) {
+        try {
+          const r = await fetch(SOUND_HOST + '/band/wait?since=' + encodeURIComponent(run.since), { signal: run.ac.signal, cache: 'no-store' });
+          if (!r.ok) throw new Error(String(r.status));
+          const j = await r.json(); if (NT.poll !== run || !ENS.on) break;
+          if (typeof j.last === 'string') run.since = j.last;
+          run.fails = 0; run.ok = true; ntBad(false); bandInfo();
+          (Array.isArray(j.msgs) ? j.msgs : []).forEach(d => bandRecv(d, 'nt', performance.now()));
+          // 빠른 오류/빈 응답이 연달아 오더라도 사용량이 폭증하지 않게 함.
+          if (!j.msgs?.length) await new Promise(r => setTimeout(r, 250));
+        } catch (e) {
+          if (run.ac.signal.aborted || NT.poll !== run) break;
+          ntBad(true); await new Promise(r => setTimeout(r, Math.min(15000, 1000 * ++run.fails)));
+        }
+      }
+      if (NT.poll === run) { NT.poll = null; bandInfo(); }
+    })();
+    [300, 1000, 1800].forEach(t => setTimeout(() => { if (ENS.on && NT.poll === run) ntPing(); }, t));
+  }
+  window.addEventListener('sooho:server', () => {
+    if (ENS.on && !inClaudeBand() && window.SoohoFailover?.bandActive() && !window.__gpvBandWs) {
+      TS.unc = 1e9; if (!NT.poll) ntPollStart(); setTimeout(() => { if (ENS.on) tsSync(4); }, 800);
+      bandInfo();
+    }
+  });
   function ntStart() {
-    if (!ENS.on || inClaudeBand() || typeof WebSocket !== 'function') return;
+    if (!ENS.on || inClaudeBand() || NT.poll) return;
+    if (!window.__gpvBandWs && window.SoohoFailover?.configured() && (window.SoohoFailover.bandActive() || typeof WebSocket !== 'function')) { ntPollStart(); return; }
+    if (typeof WebSocket !== 'function') return;
     if (NT.es && (NT.es.readyState === 0 || NT.es.readyState === 1)) return;
     const url = ntUrl(); if (!url) return;
     try {
       const ws = new WebSocket(url); NT.es = ws; const t0 = Date.now();
-      clearTimeout(NT.badT); NT.badT = setTimeout(() => { if (ENS.on && (!NT.es || NT.es.readyState !== 1)) ntBad(true); }, 5000);
+      clearTimeout(NT.badT); NT.badT = setTimeout(() => { if (ENS.on && NT.es === ws && ws.readyState !== 1) { ntBad(true); if (window.SoohoFailover?.configured() && !window.__gpvBandWs) ntPollStart(); } }, 5000);
       ws.onmessage = ev => { const rt = performance.now(); let d; try { d = JSON.parse(ev.data); } catch (e) { return; } bandRecv(d, 'nt', rt); };
       ws.onopen = () => { NT.tries = 0; ntBad(false); [300, 1000, 1800].forEach(t => setTimeout(ntPing, t)); bandInfo(); };
-      ws.onclose = () => { if (NT.es === ws) NT.es = null; if (!ENS.on) return; NT.tries = (NT.tries || 0) + 1; if (Date.now() - t0 > 4000 || NT.tries > 2) ntBad(true); setTimeout(ntStart, Math.min(8000, 800 * NT.tries)); bandInfo(); };
+      ws.onclose = () => { if (NT.es !== ws) return; NT.es = null; if (!ENS.on) return; NT.tries = (NT.tries || 0) + 1; if (window.SoohoFailover?.configured() && !window.__gpvBandWs) { ntPollStart(); return; } if (Date.now() - t0 > 4000 || NT.tries > 2) ntBad(true); setTimeout(ntStart, Math.min(8000, 800 * NT.tries)); bandInfo(); };
       ws.onerror = () => { /* onclose 에서 다시 */ };
     } catch (e) { ntBad(true); }
   }
-  function ntStop() { const ws = NT.es; NT.es = null; clearTimeout(NT.badT); ntBad(false); if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* 무시 */ } } }
+  function ntStop() { const poll = NT.poll; NT.poll = null; if (poll) poll.ac.abort(); const ws = NT.es; NT.es = null; clearTimeout(NT.badT); ntBad(false); if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* 무시 */ } } }
   function ntPost(d) {
     const t = JSON.stringify(d);
     try { if (NT.es && NT.es.readyState === 1) { NT.es.send(t); return; } } catch (e) { /* 아래로 */ }
@@ -27138,7 +27176,7 @@ window.gpvOpts = {
   // 음원 미리 듣기. Claude 안(커넥터로 주고받을 때)은 주소로 바로 못 들으므로 「▶ 음원 듣기」를 누르면 받아서 튼다
   function audioEl(it) {
     var net = window.__gpvShNet, audioId = it.audioId || it.id;
-    if (!(net && net.viaMcp())) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST() + '/s/' + audioId + '.audio'; au.style.width = '100%'; return au; }
+    if (!(net && net.viaMcp()) && !window.SoohoFailover?.configured()) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST() + '/s/' + audioId + '.audio'; au.style.width = '100%'; return au; }
     var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = '▶ 음원 듣기';
     b.addEventListener('click', function () {
       if (b.disabled) return; b.disabled = true;   // 「음원을 받는 중…」 글은 안 띄움 (2026-12-10 수호)
@@ -27209,7 +27247,7 @@ window.gpvOpts = {
           if (d.role === 'admin' && hadKey !== key && !(window.claude && window.claude.use)) { try { window.SoohoR2 && SoohoR2.reset(); window.AIHelp && AIHelp.reset && AIHelp.reset(); window.__gpvCloudReset && window.__gpvCloudReset(); } catch (e6) { /* 무시 */ } } unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
         else { if (autoKeyOn === 'local') { try { localStorage.removeItem(LK); } catch (e5) { /* 무시 */ } autoKeyOn = false; $('shPwMsg').textContent = '암호가 바뀌었어요. 새 암호를 넣어 주세요.'; } else $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
-      .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : er?.status === 429 ? '공유 서버 사용량 한도에 도달했어요. 잠시 뒤 다시 시도하거나 내 보관함을 이용해 주세요.' : '공유 서버에 접속하지 못했어요. 인터넷 연결과 서버 상태를 확인해 주세요.'; });
+      .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : er?.status === 429 ? (window.SoohoFailover?.configured() ? '서버 사용량 또는 암호 시도 한도에 도달했어요. 잠시 뒤 다시 시도해 주세요.' : '공유 서버 사용량 한도에 도달했어요. 예비 서버 설정 전까지 내 보관함을 이용해 주세요.') : '공유 서버에 접속하지 못했어요. 인터넷 연결과 서버 상태를 확인해 주세요.'; });
   });
   // 🗑 삭제: 한 번 누르면 「정말 삭제?」, 3초 안에 한 번 더 누르면 지운다. 폴더는 안에 든 폴더·곡까지 모두
   function delBtn(x) {

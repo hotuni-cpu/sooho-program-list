@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 13:09">
+  <meta name="sooho-upgrade" content="2026-12-17 13:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2371,6 +2371,9 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 })();</script>
 <script src="chatnote.js?v=5"></script>
 <script src="r2db.js?v=7"></script><script src="pchelper.js?v=4"></script>
+<script type="module" src="homr-web/v063/client.mjs?v=1"></script>
+<link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
+<link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
@@ -2400,10 +2403,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=124', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=35', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=125', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=36', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.120',
+    version: () => window.TabScan?.engine || '4.4.121',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -20607,6 +20610,7 @@ const GPV_BOOST = (() => {
     });
     el.stage.addEventListener('wheel', cancelPress, { passive: true, capture: true });
     window.addEventListener('blur', cancelPress);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) cancelPress(); });
     paper.addEventListener('pointerup', e => {
       if (!start || e.pointerId !== start.id) return;
       clearTimeout(SEL.timer);
@@ -20931,7 +20935,7 @@ const GPV_BOOST = (() => {
     if (!p) { p = document.createElement('aside'); p.className = 'drawer'; p.id = 'guidePop'; p.hidden = true; p.setAttribute('aria-label', '도움말');
       p.innerHTML = '<div class="drawer-head"><h2>도움말</h2><button type="button" class="btn" data-a="x">닫기</button></div>' +
         '<div style="display:flex;gap:8px;padding:8px 14px 0"><button type="button" class="btn" data-a="made" aria-pressed="true" style="flex:1">만든 순서 기록</button><button type="button" class="btn" data-a="notes" aria-pressed="false" style="flex:1">알림 기록</button></div>' +
-        '<div class="drawer-body" data-np-skip style="display:block;font:500 14px/1.5 system-ui,sans-serif;color:var(--ink)"><div data-v="made"></div><div data-v="notes" hidden></div></div>';
+        '<div class="drawer-body" data-np-skip style="display:block;font:500 14px/1.5 system-ui,sans-serif;color:var(--ink)"><div data-v="made"></div><div data-v="notes" hidden></div><p><a target="_blank" rel="noopener" href="https://github.com/hotuni-cpu/sooho-program-list/blob/main/pc-helper/HOMR.md">HOMR 인식 엔진 소스와 이용 조건</a></p></div>';
       document.body.appendChild(p);
       const show = k => { p.querySelectorAll('[data-v]').forEach(v => { v.hidden = v.dataset.v !== k; }); p.querySelectorAll('button[data-a="made"],button[data-a="notes"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === k ? 'true' : 'false')); if (k === 'notes') guideNotes(p, 0); };
       p.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button[data-a]'); if (!t) return; const a = t.dataset.a; if (a === 'x') p.hidden = true; else if (a === 'made' || a === 'notes') show(a); else if (a === 'more') guideNotes(p, 1); });
@@ -22826,7 +22830,7 @@ const GPV_BOOST = (() => {
       if (e.isPrimary === false || e.button > 0) { rejectTap(); return; }
       const score = el.stage.contains(e.target);
       if (score) clearTimers();   // 앞서 기다리던 재생이 새 드래그 도중 실행되지 않게 한다.
-      down = { x: e.clientX, y: e.clientY, id: e.pointerId, score };
+      down = { x: e.clientX, y: e.clientY, id: e.pointerId, score, source:S.score, mode:S.mode };
       blockScoreClick = false;
       tapType = e.pointerType || 'mouse';
     }, true);
@@ -22840,13 +22844,22 @@ const GPV_BOOST = (() => {
       if (down?.id === e.pointerId && down.score && !el.clip.hasPointerCapture(e.pointerId)) rejectTap();
     }, true);
     window.addEventListener('blur', rejectTap);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) rejectTap(); });
+    // 드래그 도중 포인터 좌표가 그대로여도 악보가 움직였다면 탭은 취소한다.
+    el.stage.addEventListener('scroll', () => {
+      if (down?.score && !S.playing && !FL.playing && !S.sel?.active) rejectTap();
+    }, {passive:true});
+    el.paper.addEventListener('scroll', () => {
+      if (down?.score && S.hz && S.hzSelf == null) rejectTap();
+    }, {passive:true});
     el.stage.addEventListener('wheel', rejectTap, { passive: true, capture: true });
     // 브라우저가 드래그 뒤에도 만드는 click으로 빈 곳 정지나 미리듣기가 실행되지 않게 한다.
     el.stage.addEventListener('click', e => {
       if (blockScoreClick && e.detail) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener('pointerup', e => {
-      if (!down || e.pointerId !== down.id || leftSpot(down,e)) {
+      if (!down || e.pointerId !== down.id || leftSpot(down,e) ||
+          (down.score && (down.source!==S.score || down.mode!==S.mode))) {
         e.__noTap = true; rejectTap(); return;
       }
       down = null;

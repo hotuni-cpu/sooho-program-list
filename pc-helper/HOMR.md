@@ -1,19 +1,37 @@
-# 멜로디 인식 배치
+# 멜로디 인식과 모델 설치
 
-기본 웹 뷰어는 연결된 PC 도우미에서 설치된 HOMR를 먼저 찾는다. 파이썬 3.12부터 확인하고, 다른 지원 버전에 이미 설치된 경우 그 버전을 사용한다. 설치가 안 된 PC에서는 기존의 첫 설치 동의 절차를 따른다. 작업 중 빠진 줄은 빈칸으로 두어 다음 줄이 앞으로 밀리지 않게 한다. PC 결과를 얻지 못하면 준비된 브라우저 엔진을 사용하고, 둘 다 사용할 수 없으면 기본 판독 결과를 유지한다.
+뷰어에서 사진이나 PDF를 변환하면 연결된 PC 도우미의 HOMR 결과를 먼저 사용한다. PC에서 읽지 못한 오선만 브라우저에서 처리한다. 두 엔진 모두 읽지 못하면 내장 인식 결과를 유지한다. 이미 만든 GP를 열 때는 다시 인식하지 않는다. 원본이 있는 악보는 ‘악보 새로 변환’에서 ‘원본을 다시 읽어 새로 만들기’를 선택하면 된다. 새로 변환하기 전에 직접 편집한 내용이 있으면 따로 저장해 둔다.
 
-## 자체 호스팅을 선택한 배포자용
+## 기기에서 받는 파일
 
-이 저장소에 HOMR 모델, 외부 라이브러리 또는 사용자 악보를 넣지 않는다. 웹용 모델과 런타임이 제공되기 전에는 기본 배포에 추가 요청이 발생하지 않는다. 배포에는 해당 파일의 배포 권한과 라이선스 고지, 소스 제공 요건을 검토해야 한다. [homr-web 0.6.3 프로젝트](https://github.com/jymen/homr-web)의 README, LICENSE, NOTICE와 제3자 의존성의 조건을 함께 참고한다.
+- 웹 엔진은 브라우저가 Wi-Fi 연결을 명시적으로 알려 주고 데이터 절약 모드가 꺼져 있을 때만 새 파일을 받는다. 화면이 보이는 상태에서 입력이 5분 없으면 시작한다. 앱을 조작하면 미리 받기를 멈춘다. 그 전에 변환을 시작하면 기존 진행 막대를 사용해 바로 받는다.
+- 브라우저가 Wi-Fi 여부를 알려 주지 않으면 아직 받지 않은 큰 파일은 자동으로 받지 않는다. 이때 PC 도우미나 내장 인식을 사용할 수 있다. 이전에 저장한 모델은 연결 방식에 관계없이 쓸 수 있다.
+- [설치 목록](../homr-web/v063/models.json)에 실행 파일과 ONNX 모델 7개의 크기, SHA-256이 들어 있다. 모델만 압축 해제 후 약 190 MB다. 브라우저의 Cache API 또는 OPFS에 보관한다. 설치 중 끊기면 다음에 완료된 파일을 재사용한다. 캐시 사용이 불가능하면 내장 인식으로 돌아간다.
+- 브라우저용 모델 서버에는 악보를 보내지 않는다. 기존 관리자 학습 기록 설정과 PC 도우미 설치 동의는 그대로 적용된다.
 
-1. 별도 작업 폴더에서 Node 22 이상과 npm을 사용한다. 해당 폴더에 `npm install --save-exact homr-web@0.6.3 esbuild`로 의존성을 설치한다. 생성된 잠금 파일을 운영자가 보관한다.
-2. homr-web 0.6.3의 모델 목록에 있는 WebAssembly용 기본 정밀도 세 파일과 OCR 세 파일, 타브 숫자 모델 한 파일을 배포 가능한 원본에서 준비한다. 원래 파일명 그대로 한 폴더에 모은다. 설치형 HOMR의 다른 버전 가중치는 호환을 전제하지 않는다.
-3. 같은 작업 폴더에서 `node "$SOOHO_REPO/tools/build-homr-web.mjs" "$MODEL_DIR" "$OUT_DIR"`를 실행한다. SOOHO_REPO는 이 저장소의 루트, MODEL_DIR는 2단계의 폴더, OUT_DIR는 아직 생성되지 않은 출력 경로다. 변환기는 모델 크기와 SHA-256이 매니페스트에 일치할 때만 복사한다. 실패한 출력은 배포하지 않는다.
-4. 준비된 정적 파일을 뷰어와 같은 출처의 별도 경로에 제공한다. 디렉터리 구조를 그대로 유지하고 mjs와 js에는 자바스크립트 MIME 유형, wasm에는 application/wasm을 지정한다. LICENSE와 NOTICE 및 필요한 대응 소스도 제공한다. 명령은 서버에 업로드하지 않는다.
-5. 해당 서버에서만 뷰어의 pchelper.js 태그 다음에 `<script type="module" src="실제배치경로/client.mjs"></script>`를 추가한다. 실제 파일이 있는 같은 출처의 경로를 사용한다. 비활성화하려면 이 태그를 제거한다.
+## 서버와 원본
 
-## 단말 동작
+[공유 서버의 모델 경로](../worker/homr-models.js)는 공개 배포본 5개만 제공한다. 각각 처음 요청되면 공식 배포처에서 받아 SHA-256을 지정해 R2의 전용 폴더 `sooho-models/homr/0.6.3/`에 저장한다. 내려받은 원본은 압축 그대로이며, 기기에서 정해진 ONNX 파일만 풀고 각 파일의 크기와 해시를 다시 대조한다. 업로드용 암호나 악보 파일은 받지 않는다.
 
-- 사용자 입력이 5분간 없고 페이지가 보이며 브라우저가 Wi-Fi를 명시적으로 보고할 때만 모델을 미리 받는다. 앱을 사용하면 백그라운드 전송을 멈춘다.
-- 인식이 먼저 시작되면 캐시를 점검하고 Wi-Fi에서 빠진 파일을 즉시 받는다. 진행 상황은 뷰어의 기존 게이지로 전달한다. Wi-Fi를 구별할 수 없거나 데이터 절약 모드가 켜져 있으면 새 모델을 받지 않는다. 기존에 저장되어 해시가 맞는 모델은 사용할 수 있다.
-- 영구 캐시를 쓸 수 없거나 모델이 일치하지 않으면 기본 인식으로 돌아간다. 개별 악보 이미지는 로컬 브라우저의 워커에서 처리한다.
+- [HOMR 0.7.0](https://github.com/liebharc/homr/tree/8b5dcf7d7bdd1a47911dc0c661c573b957271eab)에서 제공한 [인코더, 디코더, 오선 분할 모델](https://github.com/liebharc/homr/releases/tag/onnx_checkpoints)
+- [RapidOCR 3.9.2](https://pypi.org/project/rapidocr/3.9.2/)의 PaddleOCR 감지, 분류, 문자 인식 모델 3개
+- [homr-web 타브 숫자 모델](https://github.com/jymen/homr-web/releases/tag/models-homr0.7.0)은 원본 그대로이며 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)을 따른다. 학습 자료의 저자와 출처는 [NOTICE](../homr-web/v063/NOTICE)에 있다.
+
+## 소스와 배포본 만들기
+
+[homr-web 0.6.3 원본 소스](https://github.com/jymen/homr-web/tree/e0793c0a261dadb40333c7461fb88c8bfd3b18ab)는 [AGPL 3.0](../homr-web/v063/LICENSE)을 따른다. [웹 연동 코드](../tools/homr-web-client.mjs), [설치 작업자](../tools/homr-install.mjs), [실행기 빌드](../tools/build-homr-web.mjs)에서 WASM 실행기, 로컬 모델 캐시와 진행률 표시를 연결했다. 배포에 쓴 의존성은 [잠금 파일](../tools/homr-build/package-lock.json)에 있다. [기여자와 모델](../homr-web/v063/NOTICE), [제3자 이용 조건](../homr-web/v063/THIRD-PARTY.txt)도 함께 제공한다.
+
+Node 22.12 이상과 npm을 사용한다. 명령은 저장소 루트에서 시작한다. 출력 폴더는 미리 만들지 않는다.
+
+```sh
+cd tools/homr-build
+npm ci --ignore-scripts
+node ../build-homr-web.mjs --r2 ./out
+```
+
+출력 파일은 뷰어의 `homr-web/v063/` 경로에 배치한다. 별도 서버에서 R2 없이 운영할 때는 unzip을 준비한 뒤 아래 명령으로 원본을 함께 넣어 배치할 수 있다.
+
+```sh
+node ../fetch-homr-models.mjs ./models
+node ../build-homr-web.mjs ./models ./local-out
+```

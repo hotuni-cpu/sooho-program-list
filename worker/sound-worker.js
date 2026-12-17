@@ -16,6 +16,7 @@
  *   POST   /pair                  → 등록된 기기가 호출하면 1회용 QR 코드(토큰)를 돌려줌. 10분 안에만 씀.
  *   POST   /join                  → QR 로 새 기기 등록 {token, key}. 토큰은 한 번만 쓸 수 있음.
  *   POST   /claim                 → 등록된 기기가 하나도 없을 때만, 처음 기기를 등록 {key}.
+ *   GET    /homr/0.6.3/<이름>    → 웹 악보 인식용 공개 배포 파일 5종. 첫 요청 때 R2에 저장.
  *   GET    /m/<이름>              → AI 모델 조각 내려받기(Cloudflare R2 창고 「sooho-models」, 2026-12-08 수호: 「r2를 당장 시작하자」). 누구나. Range 지원.
  *                                    지금은 보컬 받아적기 모델(whisper/ 아래 wt-enc·wt-dec 조각, tokenizer.json, generation_config.json)만.
  *                                    깃허브 판 뷰어는 이 주소로 바로 받고, Claude 안의 뷰어는 커넥터로 조각조각(offset·length) 받는다.
@@ -44,6 +45,8 @@
  *
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
+import { homrArchive } from './homr-models.js';
+
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
 const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-vocal\.mp3|s-bass\.mp3|s-drums\.mp3|s-other\.mp3|s-guitar\.mp3|s-piano\.mp3)$/;
@@ -716,7 +719,10 @@ export default {
     ENV0 = env;
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
-      if (new URL(request.url).pathname === '/mcp') return await mcp(request, env);
+      const path = new URL(request.url).pathname;
+      if (path === '/mcp') return await mcp(request, env);
+      if (request.method === 'GET' && path.startsWith('/homr/0.6.3/'))
+        return await homrArchive(env.MODELS, path.slice('/homr/0.6.3/'.length));
       return await route(request, env);
     } catch (e) {
       return text(500, String((e && e.message) || e));

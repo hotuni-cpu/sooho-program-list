@@ -1,8 +1,7 @@
 /* 뷰어 독립 인식 모듈. UI, GP 저장, 파트 적용은 호출자가 담당한다. */
 (function (root) {
   'use strict';
-  // 멜로디 단위로 PC의 HOMR를 먼저 사용한다. 배포자가 웹 엔진을 준비한
-  // 경우에만 두 번째 경로를 연다. 어느 쪽이 실패해도 내장 판독은 남는다.
+  // PC에서 읽은 줄은 유지하고 빠진 줄만 웹 엔진에 보낸다. 두 경로가 실패해도 내장 판독은 남는다.
   const HOMR = (() => {
     let pyP = null, pyDesk = null;
     async function desk() {
@@ -121,13 +120,23 @@
     async function read(strips,say,viewAsk,fileName) {
       if (!strips?.length) return null;
       const d=await desk();
+      let pc=null;
       if (d) try {
-        const xs=await fromPC(d,strips,say,viewAsk,fileName);
-        if (xs) return xs;
+        pc=await fromPC(d,strips,say,viewAsk,fileName);
+        if (pc?.every(Boolean)) return pc;
       } catch (_) { pyP=null; }
-      return root.SoohoHomrWeb?.read(strips,say) || null;
+      const web=root.SoohoHomrWeb;
+      if (!web?.read || (web.available && !web.available())) return pc;
+      const missing=strips.map((_,i)=>i).filter(i=>!pc?.[i]);
+      try {
+        const xs=await web.read(missing.map(i=>strips[i]),say);
+        if (!xs || xs.length!==missing.length) return pc;
+        const out=pc || Array(strips.length).fill(null);
+        missing.forEach((i,j)=>{out[i]=xs[j] || null;});
+        return out;
+      } catch (_) { return pc; }
     }
-    return {read,available:async()=>!!root.SoohoHomrWeb?.read || !!(await desk())};
+    return {read,available:async()=>!!root.SoohoHomrWeb?.available?.() || !!(await desk())};
   })();
 
   // 작은 미리보기에서 긴 오선의 기울기를 찾는다. 보정 효과가 불확실하면 원래 각도를 유지한다.
@@ -926,6 +935,99 @@
         return events.map((e,k)=>k===i ? event : e);
       }
     }
+    // 마디 한쪽의 2분쉼표만 남거나 그 옆의 음이 빠진 경우. 먼저 가운데 줄
+    // 위의 독립된 사각형을 찾는다. 온쉼표나 단순히 비어 있는 공간은 제외한다.
+    function notesBesideRest(events,unit,left,right) {
+      if (![12,16,20,24].includes(unit) || events.some(e=>e.dots || (e.rest && !['R1','R2'].includes(e.kind)))) return;
+      const rest=events.filter(e=>e.rest);
+      if (rest.length>1 || (rest.length && rest[0]!==events[0] && rest[0]!==events.at(-1))) return;
+      const total=events.reduce((t,e)=>t+e.units,0);
+      if (total===unit && !(events.length===1 && rest.length)) return;
+      if (!rest.length && total>unit-8) return;
+      left=Math.max(left,staff.headEnd || 0);
+      const hit=(x,y)=>ink(Math.round(x),Math.round(y));
+      const box=(x,v)=>hit(x,staff.top+(2-v)*g);
+      const centers=[];
+      let start=null;
+      for (let x=Math.ceil(left+.4*g);x<right-.4*g;x++) {
+        if (box(x,.21) && box(x,.32)) { start??=x; continue; }
+        if (start==null) continue;
+        const width=x-start, cx=(start+x-1)/2;
+        start=null;
+        if (width<.95*g || width>1.75*g || (rest.length && Math.abs(cx-rest[0].x)>.38*g)) continue;
+        if ([-.38,0,.38].every(u=> !box(cx+u*g,.78) && !box(cx+u*g,-.35)) &&
+            [-1,1].every(s=>!box(cx+s*g,.24) && [-.06,0,.06].some(d=>box(cx+s*g,d)))) centers.push(cx);
+      }
+      if (centers.length!==1) return;
+      const rx=centers[0], columns=[];
+      // 오선의 꼭대기부터 시작하는 기둥도 양끝에 머리가 있는지 살핀다.
+      // 마디선·빔은 한쪽에만 붙은 타원형 머리와 바깥 여백 조건을 통과하지 못한다.
+      for (let x=Math.ceil(left+.55*g);x<right-.55*g;x++) {
+        let y0=null;
+        for (let y=Math.floor(staff.top-4*g);y<=staff.bot+4*g;y++) {
+          if (ink(x,y)) { y0??=y; continue; }
+          if (y0==null) continue;
+          if (y-y0>=2.7*g && y-y0<=5.8*g) {
+            const prev=columns.at(-1);
+            if (prev && prev.end===x-1 && Math.abs(prev.y0-y0)<.5*g && Math.abs(prev.y1-y+1)<.5*g) {
+              prev.end=x; prev.y0=Math.min(prev.y0,y0); prev.y1=Math.max(prev.y1,y-1);
+            } else columns.push({x,end:x,y0,y1:y-1});
+          }
+          y0=null;
+        }
+      }
+      const notes=[];
+      for (const c of columns) {
+        if (c.end-c.x>.3*g) continue;
+        const x=(c.end+c.x)/2, candidates=[];
+        for (const dir of [1,-1]) {
+          const end=dir===1 ? c.y1 : c.y0, tip=dir===1 ? c.y0 : c.y1;
+          const near=Math.round(2*(staff.bot-end)/g);
+          for (let step=near-1;step<=near+1;step++) {
+            const y=staff.bot-step*g/2;
+            const head=(u,v)=>hit(x-dir*u*g,y+v*g);
+            if (Math.abs(y-end)>.55*g ||
+                ![.36,.59,.82].every(u=>[-.19,0,.19].every(v=>head(u,v))) ||
+                head(.59,.76) || head(.59,-.76) ||
+                [-.19,.19].some(v=>head(1.48,v) || head(-.36,v))) continue;
+            const note={x,step,head:'fill',rest:false,acc:false,dots:0,units:4};
+            note.units=duration(note,{tip,dir});
+            note.kind=String(16/note.units);
+            candidates.push({note,tip,dir});
+          }
+        }
+        if (candidates.length>1) return;
+        if (candidates.length) notes.push(candidates[0]);
+      }
+      if (notes.length<2 || notes.reduce((t,o)=>t+o.note.units,8)!==unit ||
+          !notes.every(o=>o.note.x<rx-g) && !notes.every(o=>o.note.x>rx+g)) return;
+      // 짧은 음은 실제 빔으로 연결되어야 한다. 끊긴 기둥이나 단일 꼬리를
+      // 임의의 음표로 채우지 않고, 기존에 확정한 음높이와 임시표를 보존한다.
+      const joined=new Set();
+      for (let i=1;i<notes.length;i++) {
+        const a=notes[i-1], b=notes[i], d=b.note.x-a.note.x;
+        if (d<1.35*g) return;
+        if (a.dir!==b.dir || a.note.units===4 || b.note.units===4 || d>6*g) continue;
+        let count=0;
+        for (let k=1;k<=11;k++) {
+          const t=k/12, y=a.tip+(b.tip-a.tip)*t;
+          if ([.16,.31].every(v=>hit(a.note.x+d*t,y+a.dir*g*v))) count++;
+        }
+        if (count>=10) { joined.add(a); joined.add(b); }
+      }
+      if (!joined.size || notes.some(o=>o.note.units<4 && !joined.has(o))) return;
+      const seen=new Set();
+      for (const e of events) {
+        if (e.rest) continue;
+        const match=notes.find(o=>Math.abs(o.note.x-e.x)<.3*g);
+        if (!match || seen.has(match) || (e.step!=null && e.step!==match.note.step) || e.head==='open') return;
+        seen.add(match);
+        match.note={...e,...match.note,acc:e.acc};
+      }
+      const out=notes.map(o=>o.note);
+      out.push({x:rx,units:8,rest:true,kind:'R2',dots:0});
+      return out.sort((a,b)=>a.x-b.x);
+    }
     function refine(events,unit,left,right,keyAlt) {
       // 마디선을 지난 첫 음 바로 앞에 임시표가 있다고 판정했지만
       // 그 자리의 줄 사이가 모두 비어 있으면 마디선이나 붙임줄의 조각이다.
@@ -1096,6 +1198,8 @@
       return out;
     }
     return (events,unit,left,right,keyAlt) => {
+      const byRest=notesBesideRest(events,unit,left,right);
+      if (byRest) return byRest;
       if (events.some(e=>!e.rest)) return refine(events,unit,left,right,keyAlt);
       const rests=refine(events,unit,left,right,keyAlt);
       // 단 전체를 읽을 때 음표 묶음이 빠지면 온쉼표로 굳어지기 전에
@@ -1136,8 +1240,39 @@
     const w = canvas.width;
     const data = canvas.getContext('2d').getImageData(0,y0,w,h).data;
     const dark = (x,y) => data[4*((Math.round(y)-y0)*w+Math.round(x))+1] < 150;
-    return (a,b,y,tab) => {
+    return (a,b,y,tab,secondY) => {
       const dist = b-a;
+      // 서로 다른 높이의 두 음을 한 음절로 부르는 짧은 이음줄.
+      // 두 음표 머리를 지나는 경사선을 기준으로 곡선을 찾는다.
+      // 같은 음의 붙임줄과 달리 어느 쪽의 소리도 없애지 않는다.
+      if (tab==='slur') {
+        const dy=secondY-y;
+        if (!Number.isFinite(dy) || Math.abs(dy)<.4*g || Math.abs(dy)>2.1*g ||
+            dist<1.75*g || dist>6*g) return false;
+        for (const side of [1,-1]) {
+          const start=a-side*.56*g;
+          if (![0,1].every(t=>[-.18,.18].every(v=>dark(start+dist*t,y+dy*t+v*g)))) continue;
+          for (const base of [1,.85,1.15]) for (const rise of [.62,.45,.8]) {
+            for (const skew of [.5,0]) {
+              let hits=0, clear=0, middle=0;
+              for (let i=1;i<=15;i++) {
+                const t=i/16, x=start+t*dist;
+                const u=t+skew*Math.sign(dy*side)*t*(1-t);
+                const cy=y+dy*u+side*g*(base+rise*4*u*(1-u));
+                if ([0,-.08,.08].some(v=>dark(x,cy+v*g))) {
+                  hits++;
+                  if (i>=6 && i<=10) middle++;
+                }
+                if (!dark(x,cy-.27*g) && !dark(x,cy+.27*g)) clear++;
+                if (i-hits>2) break;
+              }
+              if (hits>=13 && middle===5 && clear>=8 &&
+                  [0,1].every(t=>!dark(start+t*dist,y+dy*t+side*(base+rise)*g))) return true;
+            }
+          }
+        }
+        return false;
+      }
       // 아래로 3도 내려가는 두 8분음표의 짧은 이음줄. y는 뒤 음표의 중심이다.
       // 기둥에서 머리 중심으로 옮긴 뒤 경사가 가파른 왼쪽, 볼록한 배와
       // 오른쪽의 올라가는 끝을 확인한다. 오선 하나나 가사 획은 제외한다.

@@ -1,57 +1,42 @@
-// build-homr-web.mjs가 모델 목록과 라이브러리의 캐시 모듈을 넣어 빌드한다.
-// 배포자가 준비한 client.mjs를 명시적으로 붙인 화면에서만 초기화한다.
+// 웹용 HOMR. 모델은 기기에 보관하고, 인식은 악보가 열린 기기에서만 한다.
 import { browserCache } from 'homr-model-cache';
-const files = HOMR_ASSETS;
-const dir = new URL('./',import.meta.url);
-const models = new URL('models/',dir);
-const conn = navigator.connection;
-const wifi = () => conn?.type==='wifi' && !conn.saveData && navigator.onLine!==false;
-const total = files.reduce((n,f)=>n+f.bytes,0);
-const idleTime = 300000;
-let timer, warming, running=false, ready=false;
-const hex = buffer=>Array.from(new Uint8Array(buffer),b=>b.toString(16).padStart(2,'0')).join('');
-async function valid(bytes,f) {
-  return bytes?.byteLength===f.bytes && hex(await crypto.subtle.digest('SHA-256',bytes))===f.sha256;
+import { createRecognizer } from 'homr-engine';
+const bundles=HOMR_BUNDLES;
+const dir=new URL('./',import.meta.url);
+const conn=navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+const wifi=()=>conn?.type==='wifi' && !conn.saveData && navigator.onLine!==false;
+const idleTime=300000;
+let timer,warming,running=false,ready=false;
+const installedKey='sooho.homr-web.0.6.3';
+function available() {
+  if (ready || wifi()) return true;
+  try { return localStorage.getItem(installedKey)==='1'; } catch (_) { return false; }
 }
-async function download(f,signal,progress) {
-  if (!wifi() || signal.aborted) throw Error('Wi-Fi 대기');
-  const response=await fetch(new URL(f.urlPath,models),{signal,credentials:'omit',redirect:'error'});
-  if (!response.ok || !response.body) throw Error('모델 응답 오류');
-  const reader=response.body.getReader(), bytes=new Uint8Array(f.bytes);
-  let n=0;
-  try {
-    for (;;) {
-      const {done,value}=await reader.read();
-      if (done) break;
-      if (n+value.length>f.bytes || !wifi() || signal.aborted) throw Error('모델 받기 중단');
-      bytes.set(value,n);
-      n+=value.length;
-      progress(n);
+function prepare(signal,say) {
+  if (signal.aborted) return Promise.resolve(false);
+  return new Promise(resolve=>{
+    const job=new Worker(new URL('install.js',dir),{type:'module'});
+    const stop=()=>finish(false);
+    const timeout=setTimeout(stop,1200000);
+    function finish(ok) {
+      clearTimeout(timeout);
+      signal.removeEventListener('abort',stop);
+      job.terminate();
+      resolve(ok);
     }
-  } finally { await reader.cancel().catch(()=>{}); }
-  if (!await valid(bytes,f)) throw Error('모델 검증 실패');
-  return bytes;
-}
-async function prepare(signal,say) {
-  const cache=await browserCache();
-  if (cache.kind==='memory') return false;
-  let n=0,last=-1;
-  function progress(bytes) {
-    const percent=Math.floor((n+bytes)*100/total);
-    if (say && percent!==last) { last=percent; say('HOMR 모델 준비 '+percent+'%'); }
-  }
-  progress(0);
-  for (const f of files) {
-    if (signal.aborted) return false;
-    if (!await valid(await cache.read(f.sha256),f)) {
-      const bytes=await download(f,signal,progress);
-      if (signal.aborted) return false;
-      await cache.write(f.sha256,bytes);
-    }
-    n+=f.bytes;
-    progress(0);
-  }
-  return true;
+    signal.addEventListener('abort',stop,{once:true});
+    job.onerror=stop;
+    job.onmessage=({data})=>{
+      if ('progress' in data) { if (say) say('HOMR 모델 준비 '+data.progress+'%'); return; }
+      try {
+        if (data.done) localStorage.setItem(installedKey,'1');
+        else if (data.error==='wifi') localStorage.removeItem(installedKey);
+      } catch (_) {}
+      if (data.done && say) say('HOMR 모델 준비 100%');
+      finish(data.done===true);
+    };
+    job.postMessage(wifi());
+  });
 }
 function postpone() {
   clearTimeout(timer);
@@ -64,6 +49,33 @@ function warm() {
   const task=prepare(controller.signal).then(done=>{ready=done;}).catch(()=>{}).finally(()=>{warming=null;});
   warming={controller,task};
 }
+// 실행 파일은 캐시에서 가져온 직후에도 독립적으로 다시 검증한다.
+async function unpack(cache,parts,signal) {
+  const chunks=[];
+  for (const f of parts) {
+    if (signal.aborted) throw Error('cancelled');
+    const bytes=await cache.read(f.sha256);
+    if (bytes?.length!==f.bytes) throw Error('missing');
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    if (Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')!==f.sha256) throw Error('digest');
+    chunks.push(bytes);
+  }
+  return new Response(new Blob(chunks).stream().pipeThrough(new DecompressionStream('gzip')));
+}
+async function start(signal) {
+  const cache=await browserCache();
+  const code=await (await unpack(cache,bundles.worker,signal)).blob();
+  const wasm=await (await unpack(cache,bundles.wasm,signal)).arrayBuffer();
+  if (signal.aborted) throw Error('cancelled');
+  const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+  try {
+    return await createRecognizer({baseUrl:new URL('models/',dir),prefer:'wasm',createWorker:()=>{
+      const w=new Worker(url,{type:'module'});
+      w.postMessage(wasm,[wasm]);
+      return w;
+    }});
+  } finally { URL.revokeObjectURL(url); }
+}
 async function read(strips,say) {
   if (running || !strips?.length) return null;
   running=true;
@@ -71,20 +83,17 @@ async function read(strips,say) {
   let engine;
   const abort=new AbortController();
   const stop=()=>abort.abort();
-  const changed=()=>{ if (!wifi()) stop(); };
+  const changed=()=>{ if (!wifi() && !ready) stop(); };
   const limit=setTimeout(stop,3600000);
   window.addEventListener('pagehide',stop);
   conn?.addEventListener('change',changed);
   try {
-    if (warming) {
-      warming.controller.abort();
-      await warming.task;
-    }
+    if (warming) { warming.controller.abort(); await warming.task; }
+    ready=false;
     ready=await prepare(abort.signal,say);
     if (!ready || abort.signal.aborted) return null;
     say('HOMR 브라우저 엔진 준비 중…');
-    const {createRecognizer}=await import(new URL('engine.mjs',dir).href);
-    engine=await createRecognizer({baseUrl:models,wasmPaths:new URL('runtime/',dir),prefer:'wasm-threads'});
+    engine=await start(abort.signal);
     const out=Array(strips.length).fill(null);
     for (const [i,c] of strips.entries()) {
       if (abort.signal.aborted) break;
@@ -106,12 +115,13 @@ async function read(strips,say) {
     postpone();
   }
 }
-if (window.isSecureContext && window.Worker && dir.origin===location.origin) {
-  window.SoohoHomrWeb={read};
-  for (const e of ['pointerdown','keydown','wheel','touchstart','input','visibilitychange'])
+if (window.isSecureContext && window.Worker && window.DecompressionStream && dir.origin===location.origin) {
+  window.SoohoHomrWeb={read,available};
+  for (const e of ['pointerdown','pointermove','keydown','wheel','touchstart','input','visibilitychange'])
     document.addEventListener(e,postpone,{capture:true,passive:true});
   conn?.addEventListener('change',postpone);
   window.addEventListener('online',postpone);
   window.addEventListener('offline',postpone);
+  window.addEventListener('pagehide',()=>{ clearTimeout(timer); warming?.controller.abort(); });
   postpone();
 }

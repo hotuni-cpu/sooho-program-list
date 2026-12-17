@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 19:45">
+  <meta name="sooho-upgrade" content="2026-12-17 19:51">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2370,11 +2370,11 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=7"></script><script src="pchelper.js?v=4"></script>
+<script src="r2db.js?v=8"></script><script src="pchelper.js?v=4"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
-<script src="resume.js?v=7"></script>
+<script src="resume.js?v=8"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
 <script src="tabgp.js?v=22"></script>
@@ -16816,10 +16816,10 @@ const GPV_BOOST = (() => {
       if (WORK.ref || !(await cloudInit())) return;
       const A = CLOUD.r2 ? (window.SoohoR2 ? WORK_R2 : null) : await songAssets(); if (!A) return;
       WORK.A = A; WORK.r2 = !!CLOUD.r2; WORK.col = CLOUD.db.collection('data/users/' + CLOUD.uid); WORK.ref = WORK.col.doc('work_viewer');
-      if (WORK.r2) {   // R2: 문서 하나만 15초마다 (화면으로 돌아오면 바로)
-        let last = null;
-        const tick = async () => { if (document.hidden || ENS.on) return; try { const sn = await WORK.ref.get(), d = sn.exists ? sn.data() : null, k = JSON.stringify(d); if (k !== last) { last = k; workSnap({ docs: d ? [sn] : [] }); } else if (!WORK.ready) workSnap({ docs: [] }); } catch (e) { console.warn('작업 이어 하기(R2): 읽지 못했어요', e); } };
-        WORK.poll = tick; tick(); setInterval(tick, 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+      if (WORK.r2) {   // R2: 보이는 화면에서만 30초마다, 겹친 요청은 건너뜀
+        let last = null, reading = false;
+        const tick = async () => { if (document.hidden || ENS.on || reading) return; reading = true; try { const sn = await WORK.ref.get(), d = sn.exists ? sn.data() : null, k = JSON.stringify(d); if (k !== last) { last = k; workSnap({ docs: d ? [sn] : [] }); } else if (!WORK.ready) workSnap({ docs: [] }); } catch (e) { console.warn('작업 이어 하기(R2): 읽지 못했어요', e); } finally { reading = false; } };
+        WORK.poll = tick; tick(); setInterval(tick, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
         try { JANK.mark('작업 이어 하기: R2'); } catch (e) { /* 무시 */ }
         return;
       }
@@ -24981,7 +24981,7 @@ const GPV_BOOST = (() => {
         }
         L.gotFirst();
         render();
-      }, e => { console.warn(e); L.unsub = null; L.gotFirst(); say('악보함 목록을 불러오지 못했어요.', true); });
+      }, e => { console.warn(e); L.gotFirst(); say('악보함 목록을 불러오지 못했어요. 잠시 뒤 자동으로 다시 확인해요.', true); });
     }
     function readB64(file) {
       return new Promise((res, rej) => {
@@ -27202,14 +27202,14 @@ window.gpvOpts = {
     var key = String($('shPw').value || '').trim(); if (!key) return;
     $('shPwMsg').textContent = '확인하는 중…';
     fetch(HOST() + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: key }) })
-      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+      .then(function (r) { if (!r.ok) { var er = new Error(String(r.status)); er.status = r.status; throw er; } return r.json(); })
       .then(function (d) {
         if (d && (d.role === 'admin' || d.role === 'member')) { var hadKey = ''; try { hadKey = localStorage.getItem(LK) || ''; localStorage.setItem(LK, key); } catch (e4) { /* 무시 */ }
           /* 깃허브 버전에서 수호 암호(관리자)를 처음 넣으면 그 자리에서 R2 저장소를 켬 — 다시 열 필요 없이 (12-16 10:49 수호: 「공유악보 비밀번호 입력하기 - 제일 먼저」) */
           if (d.role === 'admin' && hadKey !== key && !(window.claude && window.claude.use)) { try { window.SoohoR2 && SoohoR2.reset(); window.AIHelp && AIHelp.reset && AIHelp.reset(); window.__gpvCloudReset && window.__gpvCloudReset(); } catch (e6) { /* 무시 */ } } unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
         else { if (autoKeyOn === 'local') { try { localStorage.removeItem(LK); } catch (e5) { /* 무시 */ } autoKeyOn = false; $('shPwMsg').textContent = '암호가 바뀌었어요. 새 암호를 넣어 주세요.'; } else $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
-      .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : '공유 서버에 접속하지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.'; });
+      .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : er?.status === 429 ? '공유 서버 사용량 한도에 도달했어요. 잠시 뒤 다시 시도하거나 내 보관함을 이용해 주세요.' : '공유 서버에 접속하지 못했어요. 인터넷 연결과 서버 상태를 확인해 주세요.'; });
   });
   // 🗑 삭제: 한 번 누르면 「정말 삭제?」, 3초 안에 한 번 더 누르면 지운다. 폴더는 안에 든 폴더·곡까지 모두
   function delBtn(x) {

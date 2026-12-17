@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 19:36">
+  <meta name="sooho-upgrade" content="2026-12-17 19:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3710,6 +3710,7 @@ const GPV_BOOST = (() => {
     if (MET.counting) metCancelCount();
     clearTimeout(BAND.timer); BAND.timer = 0;
     if (CLK.silent) silentStop(); else if (S.playing) { try { S.api.pause(); } catch (e) { /* 무시 */ } }
+    ENS.clock = null;
   }
   /* 합주 중에는 반복(곡 전체 반복·마디 구간 반복)을 하지 않는다 (2026-12-05 수호: 「합주 버튼을 누른 상태에는 반복 모드가 실행되지 않아야 한다」).
      켤 때 반복 설정을 잠시 치워 두고(이 기기에 저장된 설정은 그대로), 끌 때 되돌린다 */
@@ -3836,7 +3837,7 @@ const GPV_BOOST = (() => {
     const ctx = MET.ctx;
     if (!ENS.countLeader || !S.metronome || !ctx || ctx.state !== 'running') return;
     const latency = Math.min(.2, ctx.outputLatency || ctx.baseLatency || 0) * 1000;
-    const speed = Math.max(.05, spd());
+    const speed = ensSpeed();
     const schedule = b => {
       if (!b) return;
       const at = CLK.wall0 + (clockTickToMs(map, b.bs) - CLK.ms0) / speed;
@@ -3947,16 +3948,16 @@ const GPV_BOOST = (() => {
        「지금 시계 시각 − 그 박의 시계 시각」으로 정함 — 합주 기기들은 같은 서버 시각에 맞춘 시계라 모든 기기가 같은 때 같은 길이로 깜빡인다 */
     const x = beatOf(tick);
     ensMetroBeat(now, map, x);
-    if (x) { const msNow = CLK.ms0 + (now - CLK.wall0) * spd(), el = (msNow - clockTickToMs(map, x.bs)) / Math.max(0.05, spd());
+    if (x) { const msNow = CLK.ms0 + (now - CLK.wall0) * ensSpeed(), el = (msNow - clockTickToMs(map, x.bs)) / ensSpeed();
       // 0.03초 (18:30 수호: 「깜빡이는 시간을 0.03초로」). 화면 그림 한 장이 0.03초보다 긴 느린 기기에서 통째로 건너뛰지 않게, 그 박을 아직 못 보였으면 0.1초 안에서 한 장은 보여 줌
       const on = el >= 0 && (el < 100 || (ENS.shownKey !== x.key && el < 170));   // 0.1초 (18:47 수호: 「깜빡이는 시간은 0.1초로 하자」)
       if (on) ENS.shownKey = x.key;
       ensBarColor(on ? (x.b === 0 ? 'R' : 'G') : 'W'); }
     /* 플래시는 박의 시계 시각에 맞춰 미리 예약 (12-16 12:05 수호: 「플래시가 박자가 흔들려」) — 전에는 화면 그림 한 장마다 「박이 지났나」를 보고 바로 켰다(그림 간격만큼 늦음이 들쭉날쭉).
        이제 0.15초 앞의 박을 미리 찾아 그 박의 시각 − 켜지는 시간(lead)에 맞춰 켠다 */
-    if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead + 150 - CLK.wall0) * spd()));
+    if (TORCH.ok) { const y = beatOf(clockMsToTick(map, CLK.ms0 + (now + TORCH.lead + 150 - CLK.wall0) * ensSpeed()));
       if (y && y.key !== ENS.torchKey) { const fresh = ENS.torchKey != null; ENS.torchKey = y.key;
-        if (fresh) { const at = CLK.wall0 + (clockTickToMs(map, y.bs) - CLK.ms0) / Math.max(0.05, spd()), wait = at - TORCH.lead - now, first = y.b === 0;
+        if (fresh) { const at = CLK.wall0 + (clockTickToMs(map, y.bs) - CLK.ms0) / ensSpeed(), wait = at - TORCH.lead - now, first = y.b === 0;
           if (wait > -40) torchAt(first, at, true); } } }
   }
   function ensBarColor(c) {   // 첫 박 = 빨강, 나머지 박 = 초록, 평소 흰색
@@ -4188,12 +4189,13 @@ const GPV_BOOST = (() => {
     const es = entries(); if (!es.length) return;
     if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨 (PC 모드는 빼고)
     ensStop();
+    ENS.clock = ensBuildClock();   // 카운트부터 연주 끝까지 같은 시간표를 고정
     try { if (WORK.timer) { clearTimeout(WORK.timer); WORK.timer = 0; workPush(); } } catch (x) { /* 무시 */ }   // 고친 싱크가 아직 안 올라갔으면 시작 전에 바로 올린다 (2026-12-12)
     const e = es[Core.findEntry(es, tick)]; tick = Math.max(tick, e.start);
     seekTick(tick, false); ensJump(tick); S.playStart = tick;
     const mb = S.score.masterBars[e.index] || {}, num = mb.timeSignatureNumerator || 4, den = mb.timeSignatureDenominator || 4;
     const step = Core.TICKS_PER_QUARTER * 4 / den, at = Math.min(Math.max(tick, e.start), e.end - step);
-    let beat = 0.5; try { beat = (clkMs(at + step) - clkMs(at)) / spd() / 1000; } catch (x) { /* 무시 */ }   // 합주는 커서 시계(악보 빠르기) 기준 — 음원 싱크 시간(metMs)을 쓰면 실제 커서 속도와 달라 기기끼리 벌어졌다
+    let beat = 0.5; try { beat = (clkMs(at + step) - clkMs(at)) / ensSpeed() / 1000; } catch (x) { /* 무시 */ }   // 카운트와 합주 커서는 같은 음원 시간표
     if (!(beat > 0.08 && beat < 3)) beat = 0.5;
     const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
     MET.counting = true; MET.ciNodes = [];
@@ -4310,6 +4312,8 @@ const GPV_BOOST = (() => {
     }
     const a = syncBarTime(sync, n, i, start), b = syncBarTime(sync, n, i + 1, end);
     const f = e.end > e.start ? Math.max(0, Math.min(1, (tick - e.start) / (e.end - e.start))) : 0;
+    const bt = sync.pts?.length === n + 1 ? ensBarTiming(sync, i) : null;
+    if (bt) { let j = 0; while (j + 2 < bt.f.length && f >= bt.f[j + 1]) j++; return bt.t[j] + (bt.t[j+1]-bt.t[j]) * (f-bt.f[j]) / (bt.f[j+1]-bt.f[j]); }
     return a + (b - a) * f;
   }
   /* ---------- 악기 소리 한 엔진 STP (2026-12-10 06:49 수호: 「같은 엔진을 써서 같은 원리로 하자, 동시에 틀어서 바로 꺼지고 바로 켜지도록」 「최대한 가볍게」) ----------
@@ -4432,7 +4436,7 @@ const GPV_BOOST = (() => {
     }
     stpUnmute(ae);
     if (STP.mode === 'help') {
-      const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), sec = helpTickSec(clockNowTick()), r = spd();
+      const ctx = STP.ctx, lat = Math.min(0.2, ctx.outputLatency || ctx.baseLatency || 0), sec = helpTickSec(clockNowTick()), r = ensSpeed();
       const started = performance.now() >= CLK.wall0 - lat * 1000;
       stpPost({ at: ctx.currentTime, src: sec == null ? 0 : sec + lat * r, ratio: r, play: !!(sec != null && started && helpWant), vol: 1, g: helpLevels(hc || undefined) });
       return;
@@ -4501,14 +4505,59 @@ const GPV_BOOST = (() => {
     p.addEventListener('change', e => { const t = e.target; if (t.matches('input[data-k]')) setVal(t.dataset.k, +t.value); });
     draw();
   }
-  function clockNowTick() { const map = clockMap(); return map && CLK.silent ? clockMsToTick(map, CLK.ms0 + (performance.now() - CLK.wall0) * spd()) : S.lastTick; }
+  // 합주는 실제 경과 시간으로 진행한다. 1.02 배속 보정은 일반 재생기에만 필요하며 합주 시계에는 적용하지 않는다.
+  function ensSpeed() { return Math.max(0.05, S.speed || 1); }
+  function silentSpeed() { return ENS.on ? ensSpeed() : spd(); }
+  // 공유 악보에 이미 있는 마디 및 박별 음원 시각만 사용한다. 음원 자체를 받거나 싱크를 다시 계산하지 않는다.
+  function ensTimingOf() {
+    const sc = S.score, n = sc?.masterBars?.length;
+    if (!n) return null;
+    const valid = sy => Array.isArray(sy?.pts) && sy.pts.length === n + 1 && sy.pts.every(Number.isFinite);
+    const rec = S.ensTiming, shared = rec?.key === auxKey(S.fileName, sc) && valid(rec.sync) ? rec.sync : null;
+    if (valid(AUX.sync) && (!shared || !AUX.sync.shareAt || AUX.sync.shareAt >= rec.at)) return AUX.sync;
+    return shared;
+  }
+  function ensBarTiming(sy, i) {
+    const offset = j => (Number(sy.bars?.[j]) || 0) + (Number(sy.nudge) || 0);
+    const a = sy.pts[i] + offset(i), b = sy.pts[i + 1] + offset(i + 1);
+    if (!(Number.isFinite(a) && Number.isFinite(b) && b - a > 0.01 && b - a < 120)) return null;
+    let f = [0, 1], t = [a, b];
+    const beats = sy.beats?.[i];
+    if (Array.isArray(beats) && beats.length > 1) {
+      let values = [a]; for (let u = 1; u < beats.length; u++) values.push(Number.isFinite(beats[u]) ? beats[u] + offset(i) : NaN); values.push(b);
+      if (values.every((v, j) => Number.isFinite(v) && (!j || v - values[j - 1] > 0.005))) {
+        t = values; f = values.map((_, j) => j / (values.length - 1));
+      }
+    }
+    return { f, t };
+  }
+  function ensBuildClock() {
+    const base = clockMap(), es = entries(), sy = ensTimingOf();
+    if (!base || !es.length || !sy) return base;
+    let ms = 0, out = [];
+    for (const e of es) {
+      if (!(e.end > e.start)) continue;
+      const bar = ensBarTiming(sy, e.index);
+      // 손상된 마디만 원래 악보의 시간으로 진행. 나머지는 실제 음원 박 길이를 보존한다.
+      const f = bar ? bar.f : [0, 1], ts = bar ? bar.t : [0, (clockTickToMs(base, e.end) - clockTickToMs(base, e.start)) / 1000];
+      for (let j = 0; j + 1 < f.length; j++) {
+        const tick = e.start + (e.end - e.start) * f[j], next = e.start + (e.end - e.start) * f[j + 1], dt = (ts[j + 1] - ts[j]) * 1000;
+        if (!(dt > 0 && next > tick)) continue;
+        out.push({ tick, ms, bpm: 60000 * (next - tick) / Core.TICKS_PER_QUARTER / dt }); ms += dt;
+      }
+    }
+    return out.length ? out : base;
+  }
+  function ensClockMap() { return ENS.clock || clockMap(); }
+  function silentClockMap() { return ENS.on ? ensClockMap() : clockMap(); }
+  function clockNowTick() { if (!CLK.silent) return S.lastTick; const map = silentClockMap(); return map ? clockMsToTick(map, CLK.ms0 + (performance.now() - CLK.wall0) * silentSpeed()) : S.lastTick; }
   // 시작한 기기: 재생 중 5초마다 「서버 시각 at 에 여기」
   /* 합주 시계 (2026-12-05 수호: 「PC·태블릿·핸드폰을 같이 합주 시작했는데 왜 40초쯤 되니 2마디 이상 차이가 나나?」)
      원인: 시작한 기기가 보내는 박 길이와 받는 기기가 맞추는 빠르기를 「음원 싱크 시간」(소리 파일을 연결한 기기는 녹음의 실제 박)으로 쟀는데,
      합주 커서는 「악보 빠르기」 시계로 움직였다. 녹음 빠르기가 악보 빠르기와 조금만 달라도(예: 9%) 40초면 2마디가 벌어졌다.
      → 박 길이·빠르기 맞추기를 모두 커서 시계(clkMs)로. 그리고 5초마다 보내는 맞춤 신호에 지금 4분음표 길이(qms)를 넣어, 받는 기기가 빠르기도 계속 맞춘다 */
-  function clkMs(tick) { const map = clockMap(); return map ? Core.tickToSynthMs(map, tick) : 0; }
-  function clkQ(tick) { return (clkMs(tick + Core.TICKS_PER_QUARTER) - clkMs(tick)) / spd(); }   // 지금 빠르기로 4분음표 하나 = 몇 ms(실제 시간)
+  function clkMs(tick) { const map = ensClockMap(); return map ? clockTickToMs(map, tick) : 0; }
+  function clkQ(tick) { return (clkMs(tick + Core.TICKS_PER_QUARTER) - clkMs(tick)) / ensSpeed(); }   // 지금 빠르기로 4분음표 하나 = 몇 ms(실제 시간)
   function bandBeat() {
     clearInterval(BAND.beatT); BAND.beatT = 0;
     BAND.beatT = setInterval(() => {
@@ -4523,17 +4572,17 @@ const GPV_BOOST = (() => {
   function bandSync(d) {
     const num = v => typeof v === 'number' && isFinite(v);
     if (!ENS.on || !CLK.silent || !BAND.follow || d.gid !== BAND.follow) return;
-    // 빠르기 맞추기: 시작한 기기의 지금 4분음표 길이에 내 빠르기를 맞춤(자리는 그대로 이어서)
-    if (num(d.qms) && d.qms > 50 && d.qms < 3000) { try { const mine = clkQ(clockNowTick()), r = mine / d.qms;
-      if (r > 0.5 && r < 2 && Math.abs(r - 1) > 0.002) { const now = performance.now(), cur = CLK.ms0 + (now - CLK.wall0) * spd(); S.speed = (S.speed || 1) * r; CLK.ms0 = cur; CLK.wall0 = now; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); BAND.rateFix = (BAND.rateFix || 0) + 1; } } catch (e) { /* 무시 */ } }
+    const es = entries(), map = ensClockMap(); if (!es.length || !map) return;
+    let tick = clockNowTick();
+    if (d.k === bandKey() && num(d.tick)) tick = d.tick;
+    else if (num(d.bar) && num(d.frac)) { const bi = Math.round(d.bar) - 1; const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, tick) : -1; if (j < 0) return; tick = es[j].start + Math.max(0, Math.min(1, d.frac)) * (es[j].end - es[j].start); }
+    // 실제 수신 시각이 아닌 리더가 보낸 동일한 박 위치의 길이를 비교한다. 변속 마디에서 임의로 빨라지거나 느려지지 않게.
+    if (num(d.qms) && d.qms > 50 && d.qms < 3000) { try { const mine = clkQ(tick), r = mine / d.qms;
+      if (r > 0.5 && r < 2 && Math.abs(r - 1) > 0.002) { const now = performance.now(), cur = CLK.ms0 + (now - CLK.wall0) * ensSpeed(); S.speed = (S.speed || 1) * r; CLK.ms0 = cur; CLK.wall0 = now; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); BAND.rateFix = (BAND.rateFix || 0) + 1; } } catch (e) { /* 무시 */ } }
     if (!num(d.at) || !num(d.q) || !num(d.bar) || !num(d.frac)) return;
     if (d.q + tsUnc() > 200) return;
-    const es = entries(), map = clockMap(); if (!es.length || !map) return;
-    let tick;
-    if (d.k === bandKey() && num(d.tick)) tick = d.tick;
-    else { const bi = Math.round(d.bar) - 1; const j = bi >= 0 && bi < S.score.masterBars.length ? Core.pickOccurrence(es, bi, clockNowTick()) : -1; if (j < 0) return; tick = es[j].start + Math.max(0, Math.min(1, d.frac)) * (es[j].end - es[j].start); }
     const tp = d.at - TS.off - performance.timeOrigin;   // 그 서버 시각이 내 performance 시각으로 언제
-    const mine = CLK.ms0 + (tp - CLK.wall0) * spd(), want = Core.tickToSynthMs(map, tick), errMs = (want - mine) / spd();
+    const mine = CLK.ms0 + (tp - CLK.wall0) * ensSpeed(), want = clockTickToMs(map, tick), errMs = (want - mine) / ensSpeed();
     BAND.lastErr = Math.round(errMs);
     if (Math.abs(errMs) > 30 && Math.abs(errMs) < 8000) { CLK.ms0 = want; CLK.wall0 = tp; }
   }
@@ -4865,11 +4914,12 @@ const GPV_BOOST = (() => {
     if (!ENS.on) return;   // 합주를 켠 기기만
     toastOff('🥁 ' + lf.who + '에서 ' + Math.round(d.bar) + '마디부터 같이 시작' + (lf.how ? ' · ' + lf.how : ''), 3500);   // 누가·무슨 길로 시작했는지 (헛시작을 찾으려고)
     ensStop();
+    ENS.clock = ensBuildClock();
     if (S.fsImmersive && !pcMode()) { try { S.fsImmersive(); } catch (e) { /* 무시 */ } }   // 다 같이 전체 화면 (PC 모드는 빼고) (누름이 아니라 브라우저 전체화면이 막히면 메뉴만 숨김)
     // 빠르기: 시작한 사람의 4분음표 길이에 맞춤 (2026-12-05 수호: 「리더가 빠르게 하고 카운트를 시작하면 다 그 속도를 따라오는 거지」)
     const dL = num(d.den) && d.den > 0 ? d.den : 4, qL = d.beat * dL / 4;   // 시작한 사람의 4분음표 길이(초)
     try { const e = es[Core.findEntry(es, tick)], mb = S.score.masterBars[e.index] || {}, dF = mb.timeSignatureDenominator || 4, step = Core.TICKS_PER_QUARTER * 4 / dF, at = Math.min(Math.max(tick, e.start), e.end - step);
-      const natQ = (clkMs(at + step) - clkMs(at)) / 1000 * dF / 4, want = natQ / qL / SPEED_CAL;
+      const natQ = (clkMs(at + step) - clkMs(at)) / 1000 * dF / 4, want = natQ / qL;
       if (want > 0.2 && want < 5 && Math.abs(want - (S.speed || 1)) > 0.002) { S.speed = want; try { S.api.playbackSpeed = spd(); } catch (x) { /* 무시 */ } syncTempoUI(); }
     } catch (e) { /* 무시 */ }
     // 첫 박이 언제인지(내 performance 시각): 양쪽 시계를 믿을 수 있으면 절대 시간, 아니면 전달 시간 빼기
@@ -4957,7 +5007,8 @@ const GPV_BOOST = (() => {
     el.btnPlay.setAttribute('aria-label', on ? '일시정지 (스페이스)' : '재생 (스페이스)');
   }
   function silentStart(tick) {
-    const map = clockMap();
+    if (ENS.on && !ENS.clock) ENS.clock = ensBuildClock();
+    const map = silentClockMap();
     if (!map) { toast('악보를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     const es = entries();
     if (es.length && tick >= es[es.length - 1].end - 10) tick = es[0].start;   // 끝에서 누르면 처음부터
@@ -4989,7 +5040,7 @@ const GPV_BOOST = (() => {
     if (CLK.active && !CLK.raf) CLK.raf = requestAnimationFrame(clockTick);
   }
   function clockAnchor(tick) {
-    const map = clockMap();
+    const map = CLK.silent ? silentClockMap() : clockMap();
     if (CLK.silent && map) { CLK.ms0 = Core.tickToSynthMs(map, tick); CLK.wall0 = performance.now(); S.lastTick = tick; return; }
     if (!map || !clockUsable()) { CLK.active = false; CLK.pending = false; return; }
     CLK.ms0 = Core.tickToSynthMs(map, tick);
@@ -5020,11 +5071,11 @@ const GPV_BOOST = (() => {
   function clockTick() {
     CLK.raf = 0;
     if (!CLK.active || !S.playing) return;
-    const now = performance.now(), map = clockMap(), api = S.api, es = entries();
+    const now = performance.now(), map = CLK.silent ? silentClockMap() : clockMap(), api = S.api, es = entries();
     if (!map || !es.length) return;
     if (CLK.silent) {
       // 소리 없이: 시계로만 흐른다. 반복 구간이면 되돌아가고, 끝나면 멈춘다.
-      let tick = clockMsToTick(map, CLK.ms0 + (now - CLK.wall0) * spd());
+      let tick = clockMsToTick(map, CLK.ms0 + (now - CLK.wall0) * silentSpeed());
       const R = S.loop && S.loop.active ? api && api.playbackRange : null;
       if (R && tick >= R.endTick) { clockAnchor(R.startTick); tick = R.startTick; }
       const end = es[es.length - 1].end;
@@ -5318,6 +5369,12 @@ const GPV_BOOST = (() => {
     S.decoded = null; S.synthL = null; S.synthR = null; S.synthKey = ''; S.mixReady = false;
     S.origAutomations = new Map();
     S.fileName = fileName; S.isSample = !!isSample;
+    // 합주 음원 생략 기기에서도 공유 싱크만 복원한다(다운로드/분석 없음).
+    const timingKey = auxKey(fileName, score), timingRev = S.mediaRev;
+    if (S.ensTiming?.key !== timingKey) S.ensTiming = null;
+    if (!S.ensTiming) LAST.getKey('ens-sync:' + timingKey).then(x => {
+      if (x?.key === timingKey && S.mediaRev === timingRev && S.fileName === fileName) S.ensTiming = x;
+    }).catch(() => {});
     try { if (window.__gpvSongArrive) window.__gpvSongArrive(score); } catch (e) { /* 무시 */ }   // 새 곡이 그려지면 가사 창·자막을 새 곡으로
     /* 한 줄에 마디: 기억한 선택(원본대로 / 2~10) 을 악보마다 적용 */
     try { const bm = localStorage.getItem('gpv.barsMode'); if (bm && S.api) { const lay = bm === 'orig' ? layoutOf(score) : null;
@@ -16213,6 +16270,11 @@ const GPV_BOOST = (() => {
       S.shNext = { id: it.id, at: d.at || 0, name };   // 내 악보함에 「공유에서 받은 것」으로 (노란 테두리·새 판 저절로)
       try { if (d.dbeat && d.key) { const r0 = await LAST.getKey(d.key); if (r0 && r0.blob) dbSeed(r0.name || d.name, r0.blob.size, d.dbeat); } } catch (e) { /* 무시 */ }   // 올린 사람이 찾아 둔 첫 박자 — 이 기기는 계산하지 않음
       if (S.readingScore !== rev) return true;
+      // 합주 기기는 MP3를 받지 않아도 마디별 박자와 싱크는 가지고 시작해야 한다.
+      if (d.key) {
+        S.ensTiming = { key: d.key, sync: d.sync || null, at: d.at || 0 };
+        LAST.putKey('ens-sync:' + d.key, S.ensTiming).catch(() => {});
+      } else S.ensTiming = null;
       if (libGp) { S.shNext = null; openFiles([new File([gp], name, { type: 'application/octet-stream' })], false, true); }   // 내 악보함 것 그대로 — 악보함에 다시 넣지 않음
       else openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
       if (!fromBox || (rec && rec.at !== d.at)) try { await BOX.put({ id: it.id, title: d.title || it.title || '', folder: d.folder || '', folderTitle: it.folderTitle || (rec && rec.folderTitle) || '', at: d.at, gpName: name, gp: new Blob([gp]), meta: d, pend: audioFail || audioSkip ? pend : null, audio: await BOX.hasAudio(d.key) }); } catch (e) { console.warn('내 보관함에 넣기', e); }

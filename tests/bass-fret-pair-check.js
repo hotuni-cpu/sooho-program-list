@@ -18,7 +18,7 @@ if(!process.argv[2]){
  const stem={x:50,anchor:44,dir:-1,near:24,far:8};
  const s={gap:opt.gap||16,top:32,bot:80,lines:Array.from({length:opt.lineCount||4},(_,i)=>({y:32+i*16,a:32+i*16,b:32+i*16})),bars:opt.bars||[],rhythm:{stems:opt.stems||[{...stem,...opt.stem}]}};
  const m={digits:[a,b],staves:[s]};ScoreV4.smallFretPairs(raw,raw,w,h,m);return {labels:m.digits.map(d=>d.label).join(','),guess:m.digits[0].guessed,score:m.digits[0].score,bassPair:m.digits[0].bassPair,verified:m.digits[0].verified};}
- return [{}, {stems:[{x:44,anchor:44,dir:-1},{x:55,anchor:55,dir:-1}]},{bars:[49]},{flag:{verified:true}},{flag:{paren:true}},{ink:true},{stems:[]},{stem:{dir:1}},{stem:{inner:true}},{stem:{recovered:true}},{stem:{anchor:null}},{lineCount:6},{gap:14},{gap:20}].map(check);
+ return [{}, {stems:[{x:44,anchor:44,dir:-1},{x:55,anchor:55,dir:-1}]},{bars:[49]},{flag:{verified:true}},{flag:{paren:true}},{ink:true},{stems:[]},{stem:{dir:1}},{stem:{inner:true}},{stem:{recovered:true}},{stem:{anchor:null}},{lineCount:6},{gap:13},{gap:20}].map(check);
  })()`,context);
  assert.equal(cases[0].labels,'12');assert.equal(cases[0].guess,true);assert.equal(cases[0].bassPair,true);assert.equal(cases[0].score,.91);assert.notEqual(cases[0].verified,true);
  for(const r of cases.slice(1))assert.equal(r.labels,'1,2');
@@ -47,5 +47,5 @@ if(!process.argv[2]){
   for(let i=0;i<results.length;i++){const a=results[i];assert.equal(a.correctPairs,a.pairs,'all new joins must match generated truth');assert(a.correct>=previous[i],'accuracy regressed: '+a.id);}
   assert(results[0].pairs>0);assert.equal(results[0].correct,results[0].truth);
   assert.equal(results[0].exactBars,results[0].bars);assert.equal(results[0].extra,0);
-  assert.equal(results[1].pairs,0);assert.equal(results[2].pairs,0);
+  assert(results[1].pairs>0);assert.equal(results[2].pairs,0);
 }

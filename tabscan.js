@@ -33,7 +33,7 @@
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=3.0.20').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
-    const jobs = [score, need('TabGP','tabgp.js?v=4.4.117'),
+    const jobs = [score, need('TabGP','tabgp.js?v=4.4.120'),
       need('ScoreLearn','learn.js?v=12').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {
@@ -402,7 +402,8 @@
       cand.units = 2; sum -= 2;
     }
     while (sum > barUnits && guard++ < 3) { evs.forEach(e => { e.units = Math.max(1, fitUnits(e.units / 2)); }); sum = evs.reduce((a, e) => a + e.units, 0); }
-    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src, grace: e.grace }));   // 붙임줄은 음마다(n.tieOrigin / n.tieDest) 들어 있음
+    const out = evs.map(e => ({ units: e.units, notes: e.notes, chord: e.chord, rest: !e.notes.length, lyric: e.lyric, src: e.src, grace: e.grace,
+      legatoOrigin: e.legatoOrigin, legatoDest: e.legatoDest }));   // 붙임줄은 음마다(n.tieOrigin / n.tieDest) 들어 있음
     return out;
   }
 
@@ -1488,12 +1489,16 @@
             Math.abs(prev.n.pitch-n.pitch)===1;
           if (prev && prev.step === step && (prev.n.pitch===n.pitch || carry) && arc(prev.x,e.x,q.bot-step*g/2,false)) {
             prev.n._start = true; n._stop = true;
+          } else if (prev && prev.bar===bar && detected!=null && prev.step-step===2 &&
+              prev.n.pitch>n.pitch && prev.e.units===2 && e.units===2 && arc(prev.x,e.x,q.bot-step*g/2,'slurDown')) {
+            // 음높이가 다른 이음줄은 두 음을 모두 연주한다.
+            prev.e.legatoOrigin=true; e.legatoDest=true;
           }
           // 양쪽 곡선을 각각 표시하고, 반복을 펼친 뒤 같은 높이의 이웃음끼리만 잇는다.
           if (detected!=null && e===last && arc(e.x-.15*g,sy.edges[sy.count]-.14*g,q.bot-step*g/2,'edge')) n._start=true;
           if (detected!=null && e===first && arc(e.x-3*g,e.x-g,q.bot-step*g/2,'edge')) n._stop=true;
           // 추정한 음높이를 다음 음으로 전파하지 않는다.
-          prev = detected == null ? null : {n,step,x:e.x,bar};
+          prev = detected == null ? null : {n,step,x:e.x,e,bar};
         }
       }
       if (c && readArc) sy.tabs.forEach((staff,k) => {
@@ -2446,5 +2451,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.119', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.120', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

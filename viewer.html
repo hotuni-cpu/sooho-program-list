@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 13:01">
+  <meta name="sooho-upgrade" content="2026-12-17 13:09">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -701,7 +701,8 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 /* 모든 파트 = 가로로 한 줄 (12-16 09:33 수호: 「모든악기 모드는 기타프로처럼 가로로쭉 한줄로 가는 모드」) — 종이가 옆으로 길게, 손가락·스크롤로 좌우로 넘김 */
 .paper.hz { overflow-x: auto; overflow-y: hidden; justify-content: center; overflow-anchor: none; scroll-behavior: auto; }   /* 위아래 가운데 (12-16 10:02 수호: 「한줄로 모드에서는 위아래 중앙에」) */
 .app.hz-mode .stage { background: #e4e6e2; }   /* 바탕 회색을 반쯤 옅게 (10:02 수호: 「회색 바탕이 너무 진해 지금의 반정도」) — 한줄로 모드에서 */
-.paper.hz .clip { clip-path: none; touch-action: pan-x pan-y; width: max-content; min-width: 100%; }
+.paper.hz, .paper.hz .clip { touch-action: pan-y; overscroll-behavior-x: contain; }
+.paper.hz .clip { clip-path: none; width: max-content; min-width: 100%; }
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
 .paper.hz .clip.turn { animation: none; }
@@ -1676,7 +1677,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <button type="button" data-view="page" aria-pressed="false">페이지 넘기기</button>
       </div>
     </div>
-    <p class="hint">페이지는 A4 종이에 맞게 줄 수가 자동으로 정해져요. 악보 위를 대각선으로 끌거나, 길게 누른 뒤 끌면(마우스는 그냥 끌면) 파란색으로 반복 구간을 정할 수 있어요. 재생 중에도 돼요.</p>
+    <p class="hint">가로 한 줄에서는 오른쪽으로 밀면 다음 마디가 보여요. 오선이나 타브를 제자리에서 눌렀다 떼면 그 마디부터 재생해요. 페이지 보기에서 여러 마디를 끌면 반복 구간이 파란색으로 표시돼요. 손가락으로는 길게 누른 뒤 끌어 주세요. 구간을 정한 뒤 재생을 누르세요.</p>
     </details>
     <details class="vgrp top" id="grpMic"><summary>🎤 소리를 듣고 커서 움직이기</summary>
     <div id="micBox" style="margin:10px 0 0;padding:8px 10px;border:1px solid #c9d8ee;border-radius:10px;background:#f6f9ff">
@@ -2373,7 +2374,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
-<script src="tabgp.js?v=20"></script>
+<script src="tabgp.js?v=21"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
 const viewerRecognition = (() => {
@@ -2399,10 +2400,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=123', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=34', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=124', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=35', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.119',
+    version: () => window.TabScan?.engine || '4.4.120',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -3080,9 +3081,10 @@ const GPV_BOOST = (() => {
         { let pb = pr; while (pb && !Object.prototype.hasOwnProperty.call(pb, 'beginRender')) pb = Object.getPrototypeOf(pb); if (pb && !pb.__gpvOcc) { const b0 = pb.beginRender; pb.__gpvOcc = 1; pb.beginRender = function () { this.__occ = []; this.__tabX = null; this.__chq = []; return b0.apply(this, arguments); }; } }   /* 그림 조각마다 음표 높이 기록을 새로 */
         /* 겹치는 코드 이름은 겹치지 않을 만큼 글자를 작게 (2026-12-10 18:07 수호: 「코드가 이렇게 겹치면 코드 글자 크기를 자동으로 안 겹칠 만큼 줄여 줘」, 18:08 「070」):
            코드 글자는 바로 그리지 않고 그림 조각(줄)이 끝날 때 모아서, 같은 높이에서 옆 코드와 겹치는 두 코드만 겹치지 않을 만큼 줄여 그린다(가장 작게는 원래의 50%). 안 겹치는 코드는 원래 크기 */
-        { let pe = pr; while (pe && !Object.prototype.hasOwnProperty.call(pe, 'endRender')) pe = Object.getPrototypeOf(pe); if (pe && !pe.__gpvChFit) { const e0 = pe.endRender; pe.__gpvChFit = 1; pe.endRender = function () { try { chFitFlush(this, t0); } catch (e) { console.warn('코드 글자 줄이기', e); } return e0.apply(this, arguments); }; } }
+        { let pe = pr; while (pe && !Object.prototype.hasOwnProperty.call(pe, 'endRender')) pe = Object.getPrototypeOf(pe); if (pe && !pe.__gpvChFit) { const e0 = pe.endRender; pe.__gpvChFit = 1; pe.endRender = function () { if (this.__lyPending) lyCanvasNext(this, t0); try { chFitFlush(this, t0); } catch (e) { console.warn('코드 글자 줄이기', e); } return e0.apply(this, arguments); }; } }
         pr.fillText = function (t, x, y) { if (this.__lyDy && typeof t === 'string' && (t.charAt(0) === '\u2060' || t.charAt(0) === '\u2061')) y += this.__lyDy;
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
+          if (en === 'html5' && typeof t === 'string' && t.charAt(0) === LY_MARK && lyCanvasNext(this, t0, t, x, y)) return;
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && chordMode() === 'solfa') { t = chordView(t); arguments[0] = t; }   /* 코드: 계이름대로 (12-07) */
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && CH_RE.test(t.trim())) { const sh = chordMode() === 'solfa' ? (TRN.susp ? 0 : TRN.semi) : trnChordShift(); if (sh) { t = trnSpell(chordShift(t, sh)); arguments[0] = t; } }   /* 🎼 조옮김·카포: 코드 이름도 (2카포면 D → C, 2026-12-10 10:12) */
@@ -5293,6 +5295,28 @@ const GPV_BOOST = (() => {
   const LY_DOWN = 0.2;   // 가사를 글자 크기의 20% 만큼 아래로 (계이름과 조금 더 띄움)
   /* 가사 표시(U+2061 + 정렬 글자 N/L/C/R): 가사 글자 앞에 붙여 두고, 그릴 때 떼어 내면서 색·크기·정렬을 입힌다 (2026-12-01 수호 요청: 가사 고치기) */
   const LY_MARK = '\u2061', LY_END = '\u2062';
+  const lySyllable = txt => /^[가-힣]$/.test(txt);
+  /* 캔버스는 다음 음표 위치가 정해질 때까지 한 음절만 보류한다. 마지막 음절은 그림 조각이 끝날 때 그린다. */
+  let lyCanvasRoom = Infinity;
+  function lyCanvasNext(cv, draw, t, x, y) {
+    const p = t && lyParse(t), prev = cv.__lyPending;
+    const { font, textAlign, textBaseline, color } = cv;
+    const centered = p && (p.code === 'C' || (p.code === 'N' && (textAlign === 1 || textAlign === 'center')));
+    const next = centered && !p.dx && lySyllable(p.txt) ? { t, x, y, font, textAlign, textBaseline, color, room: Infinity } : null;
+    cv.__lyPending = next;
+    if (prev) {
+      if (next && x - prev.x > 4 && Math.abs(y - prev.y) < font.size * 0.6) next.room = x - prev.x - 2;
+      try {
+        cv.font = prev.font; cv.textAlign = prev.textAlign; cv.textBaseline = prev.textBaseline; cv.color = prev.color;
+        lyCanvasRoom = Math.min(prev.room, next ? next.room : Infinity);
+        draw.call(cv, prev.t, prev.x, prev.y);
+      } finally {
+        lyCanvasRoom = Infinity;
+        cv.font = font; cv.textAlign = textAlign; cv.textBaseline = textBaseline; cv.color = color;
+      }
+    }
+    return !!next;
+  }
   /* 가사 표시 풀기: 표시 + 정렬 글자 + (좌우 옮김 숫자) + 끝 표시 + 글.  예전 표시(숫자·끝 표시 없음)도 읽는다 */
   function lyParse(t) {
     const code = t.charAt(1), e = t.indexOf(LY_END);
@@ -6272,8 +6296,15 @@ const GPV_BOOST = (() => {
         if (code === 'L') this.textAlign = 'left'; else if (code === 'R') this.textAlign = 'right'; else if (code === 'C') this.textAlign = 'center';
         /* 가사끼리 겹치지 않게: 같은 줄(같은 높이)에서 앞 가사의 오른쪽 끝보다 왼쪽에서 시작하면 그만큼 오른쪽으로 밀어 그린다 (2026-12-01 수호 보고: 원래 가사가 겹쳐 있음) */
         try {
-          let txt2 = t.slice(2), tw = this.measureText(txt2).width; const al = this.textAlign, left = al === 'left' || al === 'start' ? x : al === 'right' || al === 'end' ? x - tw : x - tw / 2;
-          const row = this.__lyRow, gap = Math.max(2, tw / Math.max(1, txt2.length) * 0.35);
+          let txt2 = t.slice(2), tw = this.measureText(txt2).width;
+          if (tw > lyCanvasRoom) {
+            this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (_, n) => (n * lyCanvasRoom / tw).toFixed(2) + 'px');
+            tw = this.measureText(txt2).width;
+          }
+          const al = this.textAlign, left = al === 'left' || al === 'start' ? x : al === 'right' || al === 'end' ? x - tw : x - tw / 2;
+          const row = this.__lyRow, syllable = al === 'center' && code !== 'T' && !pz.dx && lySyllable(txt2);
+          // 폭을 맞춘 음절 사이에는 이미 2px을 비웠다. 글꼴의 정수 반올림으로 다시 밀리지 않게 1px 여유를 둔다.
+          const gap = syllable && row && row.syllable ? 1 : Math.max(2, tw / Math.max(1, txt2.length) * 0.35);
           const ox = x, fz = parseFloat(this.font) || 12;
           if (row && Math.abs(row.y - y) < fz * 0.6 && ox >= row.ox - 1 && left < row.right + gap) x += row.right + gap - left;
           { /* 종이(그림 조각) 밖으로 나가지 않게 — 커진 가사가 줄 첫머리·끝에서 잘리던 것 (2026-12-02) */
@@ -6282,7 +6313,7 @@ const GPV_BOOST = (() => {
             else if (l2 < 6) x += 6 - l2; else if (cw && l2 + tw > cw - 6) { const minL = row && Math.abs(row.y - y) < fz * 0.6 ? row.right + gap : 6, sh = Math.max(0, Math.min(l2 + tw - (cw - 6), l2 - minL)); x -= sh;   /* 오른쪽 밖이면 왼쪽으로(앞 가사에 닿지 않을 만큼까지만) */
               const nl0 = l2 - sh, room = (cw - 6) - nl0; if (room < tw) { const f = Math.max(0.5, room / tw); this.font = this.font.replace(/(\d+(?:\.\d+)?)px/, (m0, n) => (n * f).toFixed(2) + 'px'); const tw2 = tw * f; x = al === 'left' || al === 'start' ? nl0 : al === 'right' || al === 'end' ? nl0 + tw2 : nl0 + tw2 / 2; tw = tw2; } } }   /* 그래도 넘치면 글자를 줄여 남은 자리에 */
           const nl = al === 'left' || al === 'start' ? x : al === 'right' || al === 'end' ? x - tw : x - tw / 2;
-          this.__lyRow = { y, ox, right: nl + tw };
+          this.__lyRow = { y, ox, right: nl + tw, syllable };
         } catch (e2) { /* 무시 */ }
         const wrap = this.__lyWrap; this.__lyWrap = null;
         try { const LW = lyW(), useW = (WF.noto || lyThinW()) && lyricFont() === 'gothic' && LW !== 5; if (useW) this.font = wfFont(this.font, lyWeightNum(LW), '"Noto Sans KR"'); const hair = useW && lyThinW();
@@ -6412,6 +6443,23 @@ const GPV_BOOST = (() => {
         L.items.sort((a, b) => (a.r.left + a.r.right) - (b.r.left + b.r.right)); let right = -1e9;   // 순서는 글자 가운데(= 음표 자리)로
         /* 한 줄 가사가 종이 폭보다 길면(가사 2배 뒤 긴 가사 줄) 그 줄만 글자를 줄여 맞춤 — 밀다 보면 오른쪽 밖으로 나가거나 앞 가사와 겹쳤다. 글자 자리(가운데·왼쪽·오른쪽 기준)는 그대로 (2026-12-02) */
         L.items.forEach(o => { o.gap = o.sent ? Math.max(14, o.r.height * 1.4) : Math.max(5, o.r.height * 0.5); });   // 새 문장의 첫 낱말 앞은 글자 하나 반만큼 더 띄운다(「step You」가 한 문장처럼 보이던 것)   // 다른 음표의 가사끼리는 반 글자만큼 띄운다 (전에는 「stepYou」처럼 붙어 보였음)
+        /* 한 음표에 한글 한 음절인 경우 반 글자씩 띄우면 뒤로 갈수록 음표에서 멀어진다.
+           간격을 먼저 좁히고, 그래도 겹치는 음절만 양옆 음표 사이에 맞춰 가운데를 유지한다. */
+        L.items.forEach((o, i) => {
+          const t = o.t, prev = L.items[i - 1];
+          o.syllable = t.dataset.lySlot == null && !+t.dataset.lyDx && t.getAttribute('text-anchor') === 'middle' && lySyllable(t.textContent);
+          if (!o.syllable || !prev || !prev.syllable) return;
+          const room = (o.r.left + o.r.right - prev.r.left - prev.r.right) / 2;
+          if (room <= 4) return;
+          o.gap = 2;
+          const factor = (room - o.gap) * 2 / (prev.r.width + o.r.width);
+          if (factor < 1) for (const item of [prev, o]) item.fit = Math.min(item.fit || 1, factor);
+        });
+        L.items.forEach(o => {
+          if (!o.fit) return;
+          const r = o.r, width = r.width * o.fit, left = (r.left + r.right - width) / 2;
+          o.r = { left, right: left + width, width, height: r.height * o.fit, top: r.top, bottom: r.bottom };
+        });
         /* 제 음표 자리에 그대로 두면 뒤 가사와 겹치는 정도: (두 가사 가운데 사이 거리) ÷ (두 가사 폭의 절반씩 + 틈). 1 보다 작으면 겹침 → 그만큼 글자를 줄여야 제자리에 다 들어간다 */
         /* 마디를 아는 가사(자동 맞추기)는 마디 단위로 잰다: 그 마디 가사의 폭 합(틈 포함)이 마디 폭보다 넓을 때만 「한 마디 안에서 타협이 안 되는」 것 → 마디 폭 ÷ 가사 폭 합 */
         /* 2026-12-06 수호(다시): 「타협을 잘해서 2마디까지 서로 밀고 당기게」 → 넘치는 마디는 옆 마디의 빈자리까지 쓸 수 있다고 보고 잰다(그래도 모자랄 때만 글자를 줄임) */
@@ -6423,7 +6471,7 @@ const GPV_BOOST = (() => {
         const tot = L.items.reduce((a, o, i) => a + o.r.width + (i ? o.gap : 0), 0), fit = tot > hi - lo ? Math.max(0.5, (hi - lo) / tot * 0.98) : 1;
         if (fit < 1) { fitMin = Math.min(fitMin, (hi - lo) / tot * 0.98); fitN++; }
         if (fit < 1) L.items.forEach(o => { const an = o.t.getAttribute('text-anchor') || 'start', w2 = o.r.width * fit, c = (o.r.left + o.r.right) / 2;
-          const l2 = an === 'middle' ? c - w2 / 2 : an === 'end' ? o.r.right - w2 : o.r.left; o.r = { left: l2, right: l2 + w2, width: w2, height: o.r.height * fit, top: o.r.top }; o.gap *= fit; o.fit = fit; });
+          const l2 = an === 'middle' ? c - w2 / 2 : an === 'end' ? o.r.right - w2 : o.r.left; o.r = { left: l2, right: l2 + w2, width: w2, height: o.r.height * fit, top: o.r.top }; o.gap *= fit; o.fit = (o.fit || 1) * fit; });
         /* 서로 물러나기 (2026-12-06 수호: 「가사가 겹치면 서로 좀 물러나는 알고리즘 … 유도리 있게 타협하는, 자리가 많을 때는 그 음표에 딱 맞게」).
            전에는 겹치면 뒤 가사만 오른쪽으로 밀어서, 뒤로 갈수록 가사가 제 음표에서 멀어졌다. 이제 겹치는 가사끼리 한 뭉치로 묶어
            「각자 제 음표 자리에서 벗어난 거리」가 가장 작은 자리에 나란히 놓는다(앞 가사는 조금 왼쪽, 뒤 가사는 조금 오른쪽). 안 겹치는 가사는 음표 자리 그대로.
@@ -9920,7 +9968,7 @@ const GPV_BOOST = (() => {
       start = null;
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3 && dt < 1000) { swipePage(dx < 0 ? 1 : -1); return; }
       if (e.pointerType === 'mouse' && Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.5 && dt < FLICK_MS) { docFlick(dy < 0 ? 1 : -1); return; }
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      if (!e.__noTap && Math.hypot(dx, dy) <= TAP_SLOP) {
         const pageEl = (e.target.closest && e.target.closest('.docpage')) || (!D.scroll && el.docview.querySelector('.docpage'));
         const pn = pageEl ? Number(pageEl.dataset.page) : D.page;
         const btn = e.target.closest && e.target.closest('.sys-del, .sys-merge, .sys-split');
@@ -10288,7 +10336,7 @@ const GPV_BOOST = (() => {
   }
   function hzFollow(x, w) { if (!S.hz || S.playing) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) { P.scrollLeft = Math.max(0, ax - vw * 0.1); S.hzSelf = P.scrollLeft; } }
-  /* 손으로 좌우 넘기기: 터치 = 그냥 밀기(브라우저 스크롤), 마우스 = 휠(위아래 휠도 좌우로) · 가운데·오른쪽 아닌 왼쪽 단추로 좌우로 끌기 */
+  /* 가로 한 줄의 휠 이동. 마우스와 손가락으로 끄는 동작은 setupPaperInput에서 함께 처리한다. */
   { const P = el.paper;
     P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; S.hzSelf = null; if (S.hz) S.hzUserT = performance.now(); }, { passive: true });
     P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); S.hzUserT = performance.now(); S.hzSelf = null; P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
@@ -10536,12 +10584,9 @@ const GPV_BOOST = (() => {
     if (NE.on) return;
     if (ENS.on) { toast('합주 중에는 반복 구간을 쓰지 않아요. 합주 모드를 끄면 다시 쓸 수 있어요.', 3000); return; }   // 수정 모드에서는 반복 구간을 만들지도, 재생하지도 않음 (2026-12-03 수호)
     if (a === b) return;   // 한 마디 반복은 만들지 않는다 (잘못 터치 방지, 2026-12-03 수호)
-    // 구간을 정하면 묻지 않고 바로 구간 처음부터 반복 재생 (2026-12-02 수호: 「재생 중에 정해도 바로」「반복 구간 정해 주면 묻지도 따지지도 않고 바로 반복 시작해」)
+    // 드래그로는 구간만 정한다. 재생 버튼이나 구간 안의 마디를 누를 때부터 반복한다.
     S.loop = { a: Math.min(a, b), b: Math.max(a, b), active: false };
-    if (S.playing || CLK.silent) {
-      S.loop.active = true; const R = applyLoop();
-      if (R) { try { seekTick(R.startTick, true); } catch (e) { /* 무시 */ } }
-    } else { applyLoop(); try { togglePlay(); } catch (e) { /* 무시 */ } }   // 멈춰 있었으면 재생(반복 구간 처음부터 — startLoopIfArmed)
+    applyLoop();
     drawLoop();
     loopChipText();
   }
@@ -20481,37 +20526,65 @@ const GPV_BOOST = (() => {
       SEL.raf = requestAnimationFrame(selTick);
       return true;
     };
-    const endSel = () => {
+    const endSel = commit => {
       SEL.active = false;
       cancelAnimationFrame(SEL.raf);
-      if (SEL.a === SEL.b) { try { drawLoop(); } catch (e) { /* 무시 */ } S.sync = null; playFromBar(SEL.a); return; }   // 한 마디만 잡히면 반복 구간을 만들지 않고, 그 마디부터 재생만 (2026-12-03 수호: 「한마디는 고르지 못하게, 재생이겠지」)
-      setLoop(SEL.a, SEL.b);
+      if (commit && SEL.a !== SEL.b) setLoop(SEL.a, SEL.b);
+      else drawLoop();
     };
-    el.clip.addEventListener('pointerdown', e => {
-      if (e.button !== undefined && e.button > 0) return;
-      if (S.mode === 'doc') return;
-      if (PIN.on || PIN.hold) return;   // 수동으로 현재위치 찍는 중: 누른 마디는 「지금 들리는 곳」 표시일 뿐, 그 마디부터 재생하지 않는다 (2026-12-08 수호: 「클릭을 하면 그곳의 이전 씽크대로 노래가 실행돼 버려, 음악은 계속 흐르고 커서만 바뀌어야지 (*중요)」)
-      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse: e.pointerType === 'mouse', moved: false };
+    const paper = el.paper;
+    const cancelPress = () => {
       clearTimeout(SEL.timer);
-      if (!start.mouse) {
+      if (start?.mq) neMqCancel();
+      if (SEL.active) endSel(false);
+      start = null;
+    };
+    // 손/마우스 모두 오른쪽으로 밀면 다음 마디가 왼쪽으로 온다. 처음 움직인 거리도 포함한다.
+    const pan = (e, dx, dy) => {
+      if (!start.moved && (e.__noTap || Math.hypot(dx, dy) > TAP_SLOP)) {
+        start.moved = true;
+        start.horizontal = Math.abs(dx) >= Math.abs(dy);
+      }
+      if (!start.horizontal) return;
+      S.hzUserT = performance.now();
+      S.hzSelf = S.hzMotion = null;
+      paper.scrollLeft = start.left + dx;
+    };
+    document.addEventListener('pointerdown', e => {
+      if (start && start.id !== e.pointerId) cancelPress();
+    }, true);
+    paper.addEventListener('pointerdown', e => {
+      if (e.button > 0 || e.isPrimary === false || S.mode === 'doc') return;
+      if (PIN.on || PIN.hold) return;   // 수동 싱크 찍기에는 재생 동작을 붙이지 않는다.
+      const mouse = e.pointerType === 'mouse';
+      const hz = S.hz && !(NE.on && mouse);
+      if (!el.clip.contains(e.target) && !(hz && e.target === paper)) return;
+      cancelPress();
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false,
+        hz, left: paper.scrollLeft, blank: e.target === paper };
+      if (hz) {
+        // 원래 누른 요소를 유지해 가사를 눌렀을 때와 빈 곳을 눌렀을 때를 구별한다.
+        try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
+      } else if (!mouse) {
         const st0 = start;
-        SEL.timer = setTimeout(() => { if (start === st0 && !st0.moved) { if (beginSel(st0.x, st0.y, st0.id)) st0.sel = true; } }, 550);
+        SEL.timer = setTimeout(() => {
+          if (start === st0 && !st0.moved) beginSel(st0.x, st0.y, st0.id);
+        }, 550);
       }
     });
-    el.clip.addEventListener('pointermove', e => {
+    paper.addEventListener('pointermove', e => {
       if (!start || e.pointerId !== start.id) return;
-      /* 수정 모드 + 마우스: 끌면 네모 범위 고르기 (반복 구간·페이지 넘김 대신) — 2026-12-02 수호 */
+      if (start.mouse && !(e.buttons & 1)) { cancelPress(); return; }
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (start.hz) { pan(e, dx, dy); return; }
+      if (Math.hypot(dx, dy) > TAP_SLOP) clearTimeout(SEL.timer);
+      /* 수정 모드 + 마우스: 끌면 네모 범위 고르기 (반복 구간·페이지 넘김 대신) */
       if (NE.on && start.mouse && !SEL.active && S.mode !== 'doc') {
         if (start.mq) { neMqMove(e.clientX, e.clientY); return; }
-        if ((e.buttons & 1) && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) { start.moved = true; start.mq = true; try { el.clip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } neMqBegin(start.x, start.y); neMqMove(e.clientX, e.clientY); }
+        if (Math.hypot(dx, dy) > 8) { start.moved = true; start.mq = true; try { el.clip.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } neMqBegin(start.x, start.y); neMqMove(e.clientX, e.clientY); }
         return;
       }
       if (SEL.active) { SEL.x = e.clientX; SEL.y = e.clientY; selUpdate(); return; }
-      const dx = e.clientX - start.x, dy = e.clientY - start.y;
-      if (S.hz && start.mouse && (e.buttons & 1) && !NE.on) {   // 악보한줄로: 마우스로 끌면 좌우로 넘김 (09:41 수호)
-        if (!start.moved && Math.hypot(dx, dy) > 8) { start.moved = true; start.drag = el.paper.scrollLeft + dx; }
-        if (start.drag != null) { S.hzUserT = performance.now(); S.hzSelf = null; el.paper.scrollLeft = start.drag - dx; }
-        return; }
       if (Math.hypot(dx, dy) > 8 && !start.moved) {
         start.moved = true;
         clearTimeout(SEL.timer);
@@ -20521,27 +20594,34 @@ const GPV_BOOST = (() => {
         // 천천히(8px 가는 데 0.1초 넘게) 대각선으로 끌 때만 반복 구간. 빠르게 밀면 평소처럼 스크롤.
         const diagonal = speed < 0.08 && ax > 4 && ay > 4 && ax / ay > 0.4 && ax / ay < 2.5;
         if ((start.mouse && (e.buttons & 1)) || (!start.mouse && diagonal)) {
-          if (beginSel(start.x, start.y, e.pointerId)) { start.sel = true; SEL.x = e.clientX; SEL.y = e.clientY; selUpdate(); }
+          if (beginSel(start.x, start.y, e.pointerId)) { SEL.x = e.clientX; SEL.y = e.clientY; selUpdate(); }
         }
       }
     });
     // 길게 눌러 고르는 중에는 화면이 스크롤되지 않게 (끝으로 가면 위에서 직접 움직인다)
     el.clip.addEventListener('touchmove', e => { if (SEL.active) e.preventDefault(); }, { passive: false });
     el.clip.addEventListener('contextmenu', e => { if (S.mode !== 'doc') e.preventDefault(); });
-    el.clip.addEventListener('pointercancel', e => {
-      clearTimeout(SEL.timer);
-      if (start && start.mq) neMqCancel();
-      if (SEL.active && start && e.pointerId === start.id) endSel();
-      start = null;
+    paper.addEventListener('pointercancel', e => { if (start?.id === e.pointerId) cancelPress(); });
+    paper.addEventListener('lostpointercapture', e => {
+      if (start?.id === e.pointerId && !el.clip.hasPointerCapture(e.pointerId)) cancelPress();
     });
-    el.clip.addEventListener('pointerup', e => {
-      clearTimeout(SEL.timer);
+    el.stage.addEventListener('wheel', cancelPress, { passive: true, capture: true });
+    window.addEventListener('blur', cancelPress);
+    paper.addEventListener('pointerup', e => {
       if (!start || e.pointerId !== start.id) return;
+      clearTimeout(SEL.timer);
       if (start.mq) { start = null; neMqEnd(e.clientX, e.clientY); return; }
-      if (SEL.active || start.sel) { if (SEL.active) endSel(); start = null; return; }
       const dx = e.clientX - start.x, dy = e.clientY - start.y, y0 = start.y;
       const dt = performance.now() - start.t;
+      if (start.hz) pan(e, dx, dy);   // 한 번에 멀리 움직여 move 없이 up만 들어오는 경우
+      const moved = start.moved || e.__noTap || Math.hypot(dx, dy) > TAP_SLOP;
+      const panOnly = start.hz && (moved || start.blank);
       start = null;
+      if (SEL.active) {
+        endSel(moved);
+        if (moved) return;
+      }
+      if (panOnly || e.button > 0) return;
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && dt < 800) {
         /* 휴대폰 가로(이어 보기): 왼쪽으로 밀면 메뉴 — 화면 위쪽 절반 = 악보 조절, 아래쪽 절반 = 소리·악기 (2026-12-02 수호: 「가로 전체모드에서도 윗부분을 슬라이드 왼쪽으로 하면 악보 조절, 아랫부분은 음향 메뉴」) */
         if (contMode() && !NE.on) { if (dx < 0) { const r = el.stage.getBoundingClientRect(); closePanels(); $(y0 < r.top + r.height / 2 ? 'btnView' : 'btnMixer').click(); } return; }
@@ -20549,7 +20629,7 @@ const GPV_BOOST = (() => {
         swipePage(dx < 0 ? 1 : -1);
         return;
       }
-      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      if (!moved) {
         // 수정 모드: 숫자·음표를 누르면 고르고, 다른 곳을 눌러도 연주 자리를 옮기거나 재생하지 않는다
         if (NE.on) {
           if (S.playing) { togglePlay(); if (hitTestBar(e.clientX, e.clientY) == null && !neHit(e.clientX, e.clientY, true)) { NE.autoOn = false; lyClose(); if (NE.at) neSelect(null); try { closeBarNumPad(); } catch (x) { /* 무시 */ } const tr = document.getElementById('neTsRow'); if (tr) tr.hidden = true; return; } }   // 재생 중에 누르면 멈춤. 마디·음 밖을 누르면 멈추고 입력창도 닫고, 다시 재생하지 않음 (2026-12-03 수호)
@@ -22719,6 +22799,7 @@ const GPV_BOOST = (() => {
    * 두 번 톡톡: 재생·정지 / 세 번 톡톡톡: 전체화면 ↔ 메인 화면 (어느 화면에서나 같음).
    * 한 번 누른 동작(마디에서 재생, 페이지 넘김)은 두 번째 누름이 없는지 0.35초 기다렸다가 한다. */
   const pendingTaps = new Set();
+  const TAP_SLOP = 4;   // CSS px. 떼는 위치뿐 아니라 누르는 동안의 이동 전체에 적용한다.
   /* 손가락은 누름 사이를 0.5초까지 (12-16 11:53 수호: 「핸드폰 검은 화면을 3번 터치하면 전체화면이 적용되야 하는데 카운트를 하고 있어」 —
      시험: 손가락 누름 사이가 0.35초를 넘으면 세 번이 아니라 한 번씩으로 쳐서 합주 모드의 「한 번 = 그 마디부터 시작」이 됐다). 마우스는 그대로 0.35초 */
   let tapType = 'mouse'; const TAP_MS = () => tapType === 'mouse' ? 350 : 500;
@@ -22730,10 +22811,46 @@ const GPV_BOOST = (() => {
   function setupDoubleTap() {
     let down = null, last = null, multiTimer = 0;
     const skip = t => !t || !t.closest || t.closest('button, a, input, select, textarea, label, summary, [role="dialog"], .popover, aside, .bar-editor, .numpad-back, .pageflip, .gd-panel, .toast, #voxPane, #voxFull');
-    document.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; tapType = e.pointerType || 'mouse'; }, true);
+    let blockScoreClick = false;
+    const clearTimers = () => {
+      pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear();
+      clearTimeout(multiTimer); multiTimer = 0;
+    };
+    const rejectTap = () => {
+      if (down?.score) blockScoreClick = true;
+      down = last = null;
+      clearTimers();
+    };
+    const leftSpot = (pt, e) => Math.hypot(e.clientX - pt.x, e.clientY - pt.y) > (pt.score ? TAP_SLOP : 12);
+    document.addEventListener('pointerdown', e => {
+      if (e.isPrimary === false || e.button > 0) { rejectTap(); return; }
+      const score = el.stage.contains(e.target);
+      if (score) clearTimers();   // 앞서 기다리던 재생이 새 드래그 도중 실행되지 않게 한다.
+      down = { x: e.clientX, y: e.clientY, id: e.pointerId, score };
+      blockScoreClick = false;
+      tapType = e.pointerType || 'mouse';
+    }, true);
+    document.addEventListener('pointermove', e => {
+      if (!down || down.id !== e.pointerId) return;
+      if (leftSpot(down,e) || e.getCoalescedEvents?.().some(p=>leftSpot(down,p))) rejectTap();
+    }, true);
+    document.addEventListener('pointercancel', rejectTap, true);
+    document.addEventListener('lostpointercapture', e => {
+      // 반복 구간 선택을 위해 clip으로 캡처를 옮기는 경우에는 계속 진행한다.
+      if (down?.id === e.pointerId && down.score && !el.clip.hasPointerCapture(e.pointerId)) rejectTap();
+    }, true);
+    window.addEventListener('blur', rejectTap);
+    el.stage.addEventListener('wheel', rejectTap, { passive: true, capture: true });
+    // 브라우저가 드래그 뒤에도 만드는 click으로 빈 곳 정지나 미리듣기가 실행되지 않게 한다.
+    el.stage.addEventListener('click', e => {
+      if (blockScoreClick && e.detail) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
     document.addEventListener('pointerup', e => {
-      if (!S.mode || FL.edit || NE.on || (e.button !== undefined && e.button > 0) || skip(e.target) || !down) { last = null; return; }
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) { last = null; return; }
+      if (!down || e.pointerId !== down.id || leftSpot(down,e)) {
+        e.__noTap = true; rejectTap(); return;
+      }
+      down = null;
+      if (!S.mode || FL.edit || NE.on || e.button > 0 || skip(e.target)) { last = null; return; }
       const now = performance.now();
       const near = last && now - last.t < TAP_MS() && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40;
       const count = near ? last.count + 1 : 1;

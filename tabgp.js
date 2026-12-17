@@ -54,6 +54,11 @@
       '<XProperties><XProperty id="687935489"><Int>60</Int></XProperty></XProperties>';
   }
 
+  function legatoXml(beat) {
+    return beat.legatoOrigin || beat.legatoDest
+      ? `<Legato origin="${!!beat.legatoOrigin}" destination="${!!beat.legatoDest}"/>` : '';
+  }
+
   function buildGpif(tab, opt) {
     opt = opt || {};
     const o = [];
@@ -176,7 +181,7 @@
                 `<Property name="Midi"><Number>${n.pitch}</Number></Property></Properties></Note>`);
               noteId++;
             }
-            beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><Rhythm ref="${rhythm.get(key)[0]}"/>` +
+            beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic>${refs.length ? legatoXml(beat) : ''}<Rhythm ref="${rhythm.get(key)[0]}"/>` +
               (st === 0 && beat.chord ? `<FreeText>${cdata(beat.chord)}</FreeText>` : '') +
               '<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>' +
               (refs.length ? `<Notes>${refs.join(' ')}</Notes>` : '') + '</Beat>');
@@ -230,7 +235,7 @@
             `<Property name="Midi"><Number>${pitch}</Number></Property></Properties></Note>`);
           noteId++;
         }
-        beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><Rhythm ref="${rhythm.get(key)[0]}"/>` +
+        beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic>${legatoXml(beat)}<Rhythm ref="${rhythm.get(key)[0]}"/>` +
           (chordIds.has(beat) ? `<Chord>${chordIds.get(beat)}</Chord>` : '') +
           (beat.chord && beat.chord !== beat.diagram?.name ? `<FreeText>${cdata(beat.chord)}</FreeText>` : '') +
           '<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>' +

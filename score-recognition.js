@@ -926,7 +926,7 @@
         return events.map((e,k)=>k===i ? event : e);
       }
     }
-    return (events,unit,left,right,keyAlt) => {
+    function refine(events,unit,left,right,keyAlt) {
       // 마디선을 지난 첫 음 바로 앞에 임시표가 있다고 판정했지만
       // 그 자리의 줄 사이가 모두 비어 있으면 마디선이나 붙임줄의 조각이다.
       const head=events[0];
@@ -1094,6 +1094,37 @@
       }
       if (out.reduce((sum,e)=>sum+e.units,0)!==unit) return events;
       return out;
+    }
+    return (events,unit,left,right,keyAlt) => {
+      if (events.some(e=>!e.rest)) return refine(events,unit,left,right,keyAlt);
+      const rests=refine(events,unit,left,right,keyAlt);
+      // 단 전체를 읽을 때 음표 묶음이 빠지면 온쉼표로 굳어지기 전에
+      // 양쪽 마디선 안의 오선만 다시 읽는다. 빈 마디에 음을 추정해서 넣지 않는다.
+      const x0=Math.max(0,Math.ceil(left+.22*g)), x1=Math.min(w,Math.floor(right-.22*g));
+      if (rests.length>1 || !root.NoteBeat?.read || !(x1-x0>=6*g)) return rests;
+      // 온쉼표만 있는 마디는 별도 그림을 만들지 않는다.
+      let first, pair=false;
+      for (let x=x0;x<x1;x++) {
+        if (!stem({x})) continue;
+        if (first==null) first=x;
+        if (x-first>1.25*g) { pair=true; break; }
+      }
+      if (!pair) return rests;
+      const width=x1-x0;
+      const crop=new Uint8ClampedArray(width*h*4);
+      for (let j=0;j<h;j++) crop.set(data.subarray(4*(j*w+x0),4*(j*w+x1)),4*j*width);
+      let scan;
+      try { scan=root.NoteBeat.read({w:width,h,data:crop}); }
+      catch (err) { console.warn('멜로디 마디 재검사 생략',err); return rests; }
+      if (!scan?.ok || !scan.staff || Math.abs(top+scan.staff.top-staff.top)>.2*g ||
+          Math.abs(top+scan.staff.bot-staff.bot)>.2*g) return rests;
+      const local=scan.bars.flatMap(b=>b.events.map(e=>({...e,x:e.x+x0})));
+      const notes=local.filter(e=>!e.rest);
+      if (notes.length<2 || notes.some(e=>e.head!=='fill' || e.step==null || !stem(e))) return rests;
+      const checked=refine(local,unit,left,right,keyAlt);
+      if (checked.reduce((sum,e)=>sum+e.units,0)!==unit ||
+          checked.some(e=>!e.rest && duration(e,stem(e))!==e.units)) return rests;
+      return checked;
     };
   }
 
@@ -1107,6 +1138,21 @@
     const dark = (x,y) => data[4*((Math.round(y)-y0)*w+Math.round(x))+1] < 150;
     return (a,b,y,tab) => {
       const dist = b-a;
+      // 아래로 3도 내려가는 두 8분음표의 짧은 이음줄. y는 뒤 음표의 중심이다.
+      // 기둥에서 머리 중심으로 옮긴 뒤 경사가 가파른 왼쪽, 볼록한 배와
+      // 오른쪽의 올라가는 끝을 확인한다. 오선 하나나 가사 획은 제외한다.
+      if (tab==='slurDown') {
+        if (dist<2*g || dist>3.6*g) return false;
+        const left=a-.55*g;
+        let hits=0, clear=0;
+        for (let i=1;i<16;i++) {
+          const t=i/16, x=left+t*dist, h=1-(1-t)**3+t*(1-t);
+          const ink=d=>dark(x,y+(h+d)*g);
+          if (ink(0) || ink(-.1) || ink(.1)) hits++;
+          if (!ink(-.28) && !ink(.28)) clear++;
+        }
+        return hits>=14 && clear>=10;
+      }
       // 얇은 곡선이 한 화소 위아래로 번지는 사진에서는 중심 높이를 바꿔
       // 양끝과 중앙의 여백, 두 경사면과 꼭짓점이 모두 남는지 대조한다.
       const shallow=(x0,x1)=>{

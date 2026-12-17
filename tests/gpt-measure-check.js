@@ -33,6 +33,8 @@ assert.equal(tt.bars[0].at.raw,8);assert.equal(tt.bars[0].at.review.after.join('
  assert(h.requests[0].includes('inferred-tie'));assert(h.requests[0].includes('같은 곡의 수호 수정 참고'));assert(h.requests[0].includes('"before":{"units":2}'));
  assert(h.records.some(x=>x.o.kind==='gpt-proposal'&&x.o.confirmed===false&&x.o.answers.length===2));assert(!h.records.some(x=>x.p.startsWith('fixes/')));
  assert.equal(h.api.undoGpt(),1);assert.equal(a.beats[1].units,2);
+ const fresh=bar(0,[4,2,4,4],['untimed'],[1]);await h.api.reviewMeasures({title:'테스트곡',timeSig:[4,4],bars:[fresh]},models.slice(),[h.canvas()],{title:'테스트곡',fresh:true});
+ assert(!h.requests.at(-1).includes('같은 곡의 수호 수정 참고'),'fresh conversion omits previous song verdicts');
  const unsafe=harness(true,[{n:1,sure:true,noStructuralChange:true,units:[2,4,4,6]}]);await unsafe.api.init();await unsafe.api.connectGpt('mock-only-abcdefghijklmnop');
  const d=bar(0,[4,2,4,4],['untimed'],[1]);const u=await unsafe.api.reviewMeasures({timeSig:[4,4],bars:[d]},models,[unsafe.canvas()]);
  assert.equal(u.applied,0);assert.deepEqual(d.beats.map(b=>b.units),[4,2,4,4]);

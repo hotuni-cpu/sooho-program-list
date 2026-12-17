@@ -64,24 +64,76 @@
     const o={};for(const k of EDIT_FIELDS){const q=editValue(v[k],depth+1);if(q!==undefined)o[k]=q;}
     return Object.keys(o).length?o:undefined;
   }
+  const validFp=v=>typeof v==='string'&&/^f[0-9]{1,7}-[0-9a-f]{256}$/.test(v);
+  const validProof=v=>typeof v==='string'&&/^sha256:[0-9a-f]{64}$/.test(v);
+  const validPosition=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1;
+  function verdictRef(o){
+    if(!o?.title||!validFp(o.fp)||!validPosition(o.x)||!validPosition(o.y)||typeof o.type!=='string')return null;
+    const ref={title:songKey(o.title),type:o.type.slice(0,40),fp:o.fp,x:+o.x.toFixed(4),y:+o.y.toFixed(4),proof:validProof(o.sourceHash)?o.sourceHash:null};
+    return ref;
+  }
+  const verdictTarget=ref=>ref&&JSON.stringify([ref.title,ref.type,ref.fp,ref.x,ref.y,ref.proof||'legacy']);
+  const sourceImage=v=>typeof v==='string'&&v.length<=1300000&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v)?v:null;
+  const sameVerdict=(a,b)=>a?.classification===b?.classification&&a?.example?.value===b?.example?.value&&a?.at===b?.at;
+  const validFret=v=>typeof v==='string'&&/^(?:[0-9]|1[0-9]|2[0-4])$/.test(v)?v:null;
   function ownerEditEntry(o) {
     if(!S.owner||!o||o.ai||o.by==='GPT'||o.by==='Claude')return null;
     const x=editValue(o);
     if(!x||(!x.title&&!x.song)||!Object.keys(x).some(k=>!['title','song','src'].includes(k)))return null;
-    const classification=o.kind==='owner-verdict'?(o.confirmed===true&&o.category==='preference'?'preference':o.confirmed===true&&o.category==='objective'?'objective':'uncertain'):'unclassified-owner-edit';
+    const classification=o.kind==='owner-verdict'?(o.confirmed===true&&o.category==='preference'?'preference':o.confirmed===true&&o.category==='objective'&&sourceImage(o.source)?'objective':'uncertain'):'unclassified-owner-edit';
     const at=Number(o.t||o.at)||now();
-    return {at,classification,example:x};
+    const ref=o.kind==='owner-verdict'?verdictRef(o):null;
+    return {at,classification,example:x,...(ref?{ref,target:verdictTarget(ref)}:{})};
   }
   function storeOwnerEdits(es) {
     try {
       const list=JSON.parse(localStorage.getItem(OWNER_EDITS)||'[]'), by=new Map();
       for(const z of (Array.isArray(list)?list:[]).concat(es)){
         if(!z?.example)continue;
-        const id=z.classification+'|'+JSON.stringify(z.example);
-        if(!by.has(id)||by.get(id).at<=z.at)by.set(id,z);
+        const id=z.target?'target:'+z.target:z.classification+'|'+JSON.stringify(z.example),prev=by.get(id);
+        if(!prev||prev.at<z.at)by.set(id,z);
+        else if(z.target&&prev.at===z.at&&!sameVerdict(prev,z))by.set(id,{...prev,classification:'uncertain',conflict:true,example:{...prev.example,confirmed:false,category:'uncertain'}});
+        else if(!z.target&&prev.at===z.at)by.set(id,z);
       }
       localStorage.setItem(OWNER_EDITS,JSON.stringify([...by.values()].sort((a,b)=>a.at-b.at).slice(-300)));
     }catch(e){}
+  }
+  function currentOwnerEdits(){
+    if(!S.owner)return [];
+    try{const a=JSON.parse(localStorage.getItem(OWNER_EDITS)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}
+  }
+  // 반복된 확정 전사 오류와 개인 취향을 별개 후보로 집계. 후보만 만들며 공용 모양 학습에 쓰지 않는다.
+  function ownerLearningSummary(){
+    if(!S.owner)return null;
+    const rows=currentOwnerEdits(),objective=new Map(),preference=new Map();
+    const add=(map,key,fields,r)=>{
+      const v=map.get(key)||{...fields,targets:new Set(),pages:new Set(),songs:new Set()};
+      v.targets.add(r.target);v.pages.add(r.ref.fp);v.songs.add(r.ref.title);map.set(key,v);
+    };
+    const counts={objective:0,preference:0,unclassified:0,uncertain:0,conflicts:0};
+    for(const r of rows){
+      if(!r?.example)continue;
+      if(r.conflict)counts.conflicts++;
+      if(r.classification==='objective')counts.objective++;
+      else if(r.classification==='preference')counts.preference++;
+      else if(r.classification==='uncertain')counts.uncertain++;
+      else counts.unclassified++;
+      if(!r.target||!r.ref||r.conflict)continue;
+      const e=r.example,type=r.ref.type,value=e.value;
+      if(r.classification==='objective'&&validProof(r.ref.proof)){
+        // 임의 자연어/마디 구조를 정답 숫자로 오해하지 않도록 타입별 단일 기호만 집계.
+        const from=type==='digit'?validFret(e.engineGuess):type==='chord'?literalChord(e.engineGuess):null;
+        const to=type==='digit'?validFret(value):type==='chord'?literalChord(value):null;
+        if(from&&to&&from!==to)add(objective,JSON.stringify([type,from,to]),{type,from,to},r);
+      }else if(r.classification==='preference'&&typeof value==='string'&&value){
+        const context=[String(e.partKind||''),String(e.partIndex??''),String(e.instrument||'')].join('|');
+        add(preference,JSON.stringify([type,context,value]),{type,context,value},r);
+      }
+    }
+    const summarize=(m,independent)=>[...m.values()].filter(v=>v.targets.size>=2&&(!independent||v.pages.size>=2)).map(v=>{
+      const {targets,pages,songs,...fields}=v;return {...fields,examples:targets.size,distinctPages:pages.size,distinctSongs:songs.size,candidateOnly:true};
+    }).sort((a,b)=>b.examples-a.examples).slice(0,50);
+    return {counts,objectiveCandidates:summarize(objective,true),preferenceCandidates:summarize(preference,false),confirmedAccuracy:null,preferenceMatch:null};
   }
   function rememberOwnerEdit(o) { const e=ownerEditEntry(o);if(e)storeOwnerEdits([e]); }
   function recoverOwnerEdits() {
@@ -94,7 +146,7 @@
   function ownerContext(title,type) {
     if(!gptLive()||!title)return '';
     try{
-      const k=songKey(title),a=JSON.parse(localStorage.getItem(OWNER_EDITS)||'[]');
+      const k=songKey(title),a=currentOwnerEdits();
       const fields=type==='measure'||type==='notation'?/chord|tempo|bpm|코드|빠르기|measure|bar|rhythm|rest|tie|duration|beat|마디|박자|쉼표|붙임줄|이음표|음표|길이/i:type==='digit'?/fret|string|tab|digit|프렛|숫자|운지/i:type==='lyric'?/lyric|가사|글자/i:null;
       const relevance=z=>fields&&fields.test(JSON.stringify(z.example))?1:0;
       const rank=(x,y)=>relevance(y)-relevance(x)||y.at-x.at;
@@ -102,7 +154,7 @@
       const same=valid.filter(z=>songKey(z.example.title||z.example.song)===k).sort(rank).slice(0,12);
       const personal=valid.filter(z=>z.classification==='preference'&&songKey(z.example.title||z.example.song)!==k&&(!fields||relevance(z))).sort(rank).slice(0,5);
       if(!same.length&&!personal.length)return '';
-      return '\n같은 곡의 수호 수정 참고(분류 포함, 원본 판독을 덮지 말 것): '+JSON.stringify(same).slice(0,2500)+'\n관련 개인 취향(편집/연주 선택일 뿐이며 원본 전사 정답으로 사용하지 않음): '+JSON.stringify(personal).slice(0,1500)+'\n';
+      return '\n같은 곡의 수호 수정 참고(분류 포함, 원본 판독을 덮지 말 것): '+JSON.stringify(same.map(({at,classification,example})=>({at,classification,example}))).slice(0,2500)+'\n관련 개인 취향(편집/연주 선택일 뿐이며 원본 전사 정답으로 사용하지 않음): '+JSON.stringify(personal.map(({at,classification,example})=>({at,classification,example}))).slice(0,1500)+'\n';
     }catch(e){return '';}
   }
   function digitPriority(it) {
@@ -146,7 +198,7 @@
   /** kind: 'ai-digits' | 'ai-lyrics' | 'pending' | 'owner-fix' | 'user-fix' | 'note' | 'review' | 'request' */
   function record(kind, data) {
     if (kind === 'owner-fix' && S.owner && data && data.answer) rememberOwnerEdit(data.answer);
-    const o = Object.assign({ kind, t: now(), who: S.owner ? '수호' : (S.id ? '다른 사용자' : '이 기기'), page: (location.pathname.split('/').pop() || '') }, data || {});
+    const o = Object.assign({ kind, t: now(), who: S.owner ? '수호' : (S.id ? '다른 사용자' : '이 기기'), page: (location.pathname.split('/').pop() || '') }, data || {}, {kind,who:S.owner?'수호':(S.id?'다른 사용자':'이 기기')});
     S.recorded++; notify();
     return init().then(() => {
       if (!S.db) { localPush(o); return false; }
@@ -198,6 +250,40 @@
       for (let i = 0; i < g.length; i += 4) hex += ((g[i] < avg ? 8 : 0) | (g[i + 1] < avg ? 4 : 0) | (g[i + 2] < avg ? 2 : 0) | (g[i + 3] < avg ? 1 : 0)).toString(16);
       return 'f' + Math.round(c.width / c.height * 100) + '-' + hex;
     } catch (e) { return null; }
+  }
+  async function cropProof(c,box,pad=0){
+    if(!root.crypto?.subtle||!c||!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite))return null;
+    try{
+      const x=Math.max(0,Math.floor(box[0]-pad)),y=Math.max(0,Math.floor(box[1]-pad)),X=Math.min(c.width,Math.ceil(box[2]+pad)),Y=Math.min(c.height,Math.ceil(box[3]+pad));
+      const w=X-x,h=Y-y;if(w<=0||h<=0||w*h>650000)return null;
+      const raw=c.getContext('2d').getImageData(x,y,w,h).data;if(raw.length!==w*h*4)return null;
+      const bytes=new Uint8Array(24+raw.length),dv=new DataView(bytes.buffer);
+      [c.width,c.height,x,y,w,h].forEach((v,i)=>dv.setUint32(i*4,v));
+      bytes.set(raw,24);
+      const hash=new Uint8Array(await root.crypto.subtle.digest('SHA-256',bytes));
+      return 'sha256:'+Array.from(hash,x=>x.toString(16).padStart(2,'0')).join('');
+    }catch(e){return null;}
+  }
+  async function applyOwnerConfirmed(models,canvases,fps,opt){
+    if(!S.owner||opt.fresh||!opt.title)return [];
+    const title=songKey(opt.title),rows=currentOwnerEdits().filter(z=>z.classification==='objective'&&!z.conflict&&z.ref?.title===title&&z.ref.type==='digit'&&validProof(z.ref.proof)&&validFret(z.example?.value)!==null);
+    const changes=[];
+    for(let i=0;i<models.length;i++){
+      const m=models[i],c=canvases[i],fp=fps[i];if(!m||!c||!fp)continue;
+      const rs=rows.filter(z=>z.ref.fp===fp);
+      for(const z of rs){
+        const {ref}=z,v=z.example.value;
+        const ds=(m.digits||[]).filter(d=>!d.ignored&&!d.merged&&!d.taught&&!d.confirmed&&!d.ownerConfirmed&&Array.isArray(d.box)&&+(d.x/c.width).toFixed(4)===ref.x&&+(d.y/c.height).toFixed(4)===ref.y);
+        if(ds.length!==1)continue;
+        const d=ds[0],st=(m.staves||[]).find(s=>d.y>=s.top-1&&d.y<=s.bot+1),g=st?.gap||12;
+        if(await cropProof(c,d.box,g*1.2)!==ref.proof)continue;
+        // 개인 확인은 같은 원본 자리에서만 사용하고 다른 음/그림체 학습에 퍼뜨리지 않는다.
+        const before=d.reject?null:d.label;
+        d.label=v;d.reject=false;d.verified=true;d.ai=true;d.ownerConfirmed=true;
+        changes.push({fp,x:ref.x,y:ref.y,sourceHash:ref.proof,before,after:v});
+      }
+    }
+    return changes;
   }
   const FIXES = {};             // 지문 -> {digits:[{x,y,label}]} (x,y 는 그림 폭·높이에 대한 비율)
   /* db 문서 이름은 200바이트까지인데 지문은 260자라 저장이 통째로 실패했음(2026-11-30 journal ai-error 78건).
@@ -299,8 +385,8 @@
     '프로그램이 붙임줄·괄호 숫자·슬라이드 빗금(＼ ／)을 놓쳤거나 숫자로 잘못 읽은 것이 보이면, 답할 칸이 있으면(notes) 어느 줄 몇째인지 꼭 적어 주세요.'
   ];
   function context(opt,type) {
-    const n = notesFor(opt && opt.title);
-    return ownerContext(opt && opt.title,type) + (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + '늘 지킬 것(수호가 가르친 것):\n- ' + LESSONS.join('\n- ') + '\n' + (n.length ? '수호(악보 주인)가 이 곡에 대해 남긴 메모:\n- ' + n.join('\n- ') + '\n' : '');
+    const n = opt?.fresh?[]:notesFor(opt && opt.title);
+    return (opt?.fresh?'':ownerContext(opt && opt.title,type)) + (opt && opt.title ? `곡 제목: ${opt.title}\n` : '') + '늘 지킬 것(수호가 가르친 것):\n- ' + LESSONS.join('\n- ') + '\n' + (n.length ? '수호(악보 주인)가 이 곡에 대해 남긴 메모:\n- ' + n.join('\n- ') + '\n' : '');
   }
   const toDataUrl = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
   /* 연결된 AI 모두에게 묻는다. 결과: [{ai:'Claude'|'ChatGPT', answers}] (실패한 AI 는 빠짐, 실패는 기록) */
@@ -683,10 +769,10 @@
     for(const it of selected) {
       try {
         if(!fps.has(it.page))fps.set(it.page,fingerprint(it.src));
-        const img=measureImage(it),source=img.toDataURL('image/jpeg',.8);
+        const img=measureImage(it),source=img.toDataURL('image/jpeg',.8),sourceHash=await cropProof(it.src,it.box);
         if(source.length>250000||imageBytes+source.length>650000)continue;
         imageBytes+=source.length;
-        entries.push({it,img,data:{type:it.type,measure:Number.isInteger(it.i)?it.i+1:null,score:it.score??null,originalMeasure:it.originalMeasure,partKind:it.partKind,partIndex:it.partIndex,fp:fps.get(it.page),x:((it.box[0]+it.box[2])/2)/it.src.width,y:((it.box[1]+it.box[3])/2)/it.src.height,box:it.box,reasons:it.reasons,priority:it.priority,expected:it.expected,total:it.total,guess:it.signature,source,confirmed:false}});
+        entries.push({it,img,data:{type:it.type,measure:Number.isInteger(it.i)?it.i+1:null,score:it.score??null,originalMeasure:it.originalMeasure,partKind:it.partKind,partIndex:it.partIndex,fp:fps.get(it.page),x:((it.box[0]+it.box[2])/2)/it.src.width,y:((it.box[1]+it.box[3])/2)/it.src.height,box:it.box,reasons:it.reasons,priority:it.priority,expected:it.expected,total:it.total,guess:it.signature,source,sourceHash,confirmed:false}});
       }catch(e){}
     }
     if(!entries.length)return res;
@@ -702,7 +788,7 @@
         const sheet=document.createElement('canvas');sheet.width=Math.max(...q.map(e=>e.img.width));sheet.height=q.reduce((sum,e)=>sum+e.img.height+24,0);
         const ctx=sheet.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,sheet.width,sheet.height);
         let y=0;q.forEach((e,i)=>{ctx.fillStyle='#1565c0';ctx.font='bold 16px sans-serif';ctx.fillText('#'+(i+1),4,y+18);ctx.drawImage(e.img,0,y+24);y+=e.img.height+24;});
-        const prompt='기타 TAB 또는 멜로디 오선 악보 마디 조각입니다. 각 번호의 type과 파트 종류를 확인하고 원본을 독립 판독하세요. type=chord는 코드 글자, 플랫 ♭/샵 ♯/접미사/슬래시를 원문에서 읽고 value를 코드 하나로 답하세요(예 Bbmaj7/F). type=tempo는 실제 음표=숫자 표기임을 확인한 경우에만 value를 정수, unit을 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half 중 하나로 답하세요. 코드나 빠르기는 printed=true와 시각적 근거 reason이 있을 때만 sure=true. 기호가 아니면 printed=false,sure=false. 오직 실제 인쇄 글자만 답하고 임의로 조성을 맞추거나 BPM을 추정하지 마세요. 다른 파트의 음을 빌리지 마세요. 멜로디 음높이·임시표·이음 기호는 reason에 근거와 함께 적으세요. 엔진 추측이 틀릴 수 있습니다. 16분음표=1, 8분=2, 4분=4, 2분=8, 온음표=16, 점음표=1.5배. 실제 기호를 먼저 보고, 총합만 맞추기 위해 쉼표/붙임줄/음을 만들어 내지 마세요. 음의 순서·개수·종류가 원본과 모두 같을 때만 noStructuralChange=true. 다르거나 누락이 있으면 false로 두고 reason에 어떤 기호인지 적으세요. 확신 없으면 sure=false. JSON 배열만: [{"n":1,"sure":true,"noStructuralChange":true,"units":[4,4,4,4],"reason":"원본 기호 근거"},{"n":2,"sure":true,"printed":true,"value":"Bb","reason":"플랫 모양"}].\n'+ownerContext(opt.title,'notation')+'\n'+JSON.stringify(q.map((e,i)=>({n:i+1,type:e.it.type,partKind:e.it.partKind,partIndex:e.it.partIndex,originalMeasure:e.it.originalMeasure,expected:e.it.expected,reasons:e.it.reasons,engine:e.it.signature})));
+        const prompt='기타 TAB 또는 멜로디 오선 악보 마디 조각입니다. 각 번호의 type과 파트 종류를 확인하고 원본을 독립 판독하세요. type=chord는 코드 글자, 플랫 ♭/샵 ♯/접미사/슬래시를 원문에서 읽고 value를 코드 하나로 답하세요(예 Bbmaj7/F). type=tempo는 실제 음표=숫자 표기임을 확인한 경우에만 value를 정수, unit을 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half 중 하나로 답하세요. 코드나 빠르기는 printed=true와 시각적 근거 reason이 있을 때만 sure=true. 기호가 아니면 printed=false,sure=false. 오직 실제 인쇄 글자만 답하고 임의로 조성을 맞추거나 BPM을 추정하지 마세요. 다른 파트의 음을 빌리지 마세요. 멜로디 음높이·임시표·이음 기호는 reason에 근거와 함께 적으세요. 엔진 추측이 틀릴 수 있습니다. 16분음표=1, 8분=2, 4분=4, 2분=8, 온음표=16, 점음표=1.5배. 실제 기호를 먼저 보고, 총합만 맞추기 위해 쉼표/붙임줄/음을 만들어 내지 마세요. 음의 순서·개수·종류가 원본과 모두 같을 때만 noStructuralChange=true. 다르거나 누락이 있으면 false로 두고 reason에 어떤 기호인지 적으세요. 확신 없으면 sure=false. JSON 배열만: [{"n":1,"sure":true,"noStructuralChange":true,"units":[4,4,4,4],"reason":"원본 기호 근거"},{"n":2,"sure":true,"printed":true,"value":"Bb","reason":"플랫 모양"}].\n'+(opt.fresh?'':ownerContext(opt.title,'notation'))+'\n'+JSON.stringify(q.map((e,i)=>({n:i+1,type:e.it.type,partKind:e.it.partKind,partIndex:e.it.partIndex,originalMeasure:e.it.originalMeasure,expected:e.it.expected,reasons:e.it.reasons,engine:e.it.signature})));
         const blob=await new Promise(r=>sheet.toBlob(r,'image/jpeg',.82));
         if(!blob)throw Error('image');
         const result=await gptAsk(prompt,blob);res.asked=q.length;S.asked+=q.length;
@@ -737,10 +823,12 @@
     const E3 = root.ScoreV3, L = root.ScoreLearn;
     const fps = canvases.map(c => c ? fingerprint(c) : null);
     let fixedByMemory = 0;
-    return init().then(() => loadFixes()).then(() => {
+    return init().then(() => loadFixes()).then(async () => {
       if(gptLive())gptLast=[];
       if (!opt.fresh) models.forEach((m, mi) => { if (m && canvases[mi]) fixedByMemory += applyFixes(m, canvases[mi], fps[mi]); });   // fresh: 그 그림에 전에 고친 숫자를 쓰지 않음 (12-14 01:33 수호: 「새로 변환」은 그전 정보 쓰지 마)
       if (fixedByMemory) record('fix-applied', { title: opt.title || '', n: fixedByMemory, fps: fps.filter(Boolean) });
+      const ownerChanges=await applyOwnerConfirmed(models,canvases,fps,opt);
+      if(ownerChanges.length){fixedByMemory+=ownerChanges.length;await record('owner-confirmed-reuse',{title:opt.title||'',answers:ownerChanges,n:ownerChanges.length});}
       const digits = [], lyrics = [];
       models.forEach((m, mi) => {
         if (!m || m.aiDone) return;
@@ -751,26 +839,27 @@
           const st = (m.staves || []).find(s => d.y >= s.top - 1 && d.y <= s.bot + 1);
           digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label, fp: fps[mi], x: d.x / src.width, y: d.y / src.height });
         });
-        (m.texts || []).forEach(t => { if (t.kind === 'lyric' && !t.section && !t.value && !t.deleted && t.box) { const st = (m.staves || [])[0]; lyrics.push({ t, src, box: t.box, g: st ? st.gap : 12 }); } });
+        (m.texts || []).forEach(t => { if (t.kind === 'lyric' && !t.section && !t.value && !t.deleted && t.box) { const st = (m.staves || [])[0]; lyrics.push({ t, src, box: t.box, g: st ? st.gap : 12,fp:fps[mi],x:(t.box[0]+t.box[2])/2/src.width,y:(t.box[1]+t.box[3])/2/src.height }); } });
       });
       const max = Math.max(1, Math.min(36, Math.floor(Number(opt.maxDigits) || 36)));
       digits.sort((a,b)=>digitPriority(b)-digitPriority(a));
       const dq = digits.slice(0, max), lq = lyrics.slice(0, 20), res = { digits: dq.length, lyrics: lq.length, fixed: 0, taught: 0, lyricRead: 0, memory: fixedByMemory, mode: '' };
+      if(S.owner)await Promise.all(dq.concat(lq).map(async it=>{it.sourceHash=await cropProof(it.src,it.box,it.g*1.2);}));
       if (!dq.length && !lq.length) { models.forEach(m => { if (m) m.aiDone = true; }); res.mode = 'none'; return res; }
       // 다른 사람·Claude 없음: 묻지 않고 기록 (주인이 나중에 검사·학습)
       if (!state().ai) {
         res.mode = 'recorded';
         return record('pending', {
           reviewed: false, title: opt.title || '', engine: root.ScoreV4 && root.ScoreV4.version,
-          digits: dq.map(it => ({ fp: it.fp, x: +it.x.toFixed(4), y: +it.y.toFixed(4), guess: it.guess, score: +(it.d.score || 0).toFixed(3), png: smallPng(it.src, it.box, it.g), z: packZ(it.d.z), ratio: (it.box[2] - it.box[0] + 1) / (it.box[3] - it.box[1] + 1) })),
-          lyrics: lq.map(it => ({ png: smallPng(it.src, it.box, it.g) }))
+          digits: dq.map(it => ({ fp: it.fp, x: +it.x.toFixed(4), y: +it.y.toFixed(4), sourceHash:it.sourceHash||null, guess: it.guess, score: +(it.d.score || 0).toFixed(3), png: smallPng(it.src, it.box, it.g), z: packZ(it.d.z), ratio: (it.box[2] - it.box[0] + 1) / (it.box[3] - it.box[1] + 1) })),
+          lyrics: lq.map(it => ({ fp:it.fp,x:it.x,y:it.y,sourceHash:it.sourceHash||null,png: smallPng(it.src, it.box, it.g) }))
         }).then(() => { models.forEach(m => { if (m) m.aiDone = true; }); return res; });
       }
       // GPT는 원본에서 읽은 숫자/가사를 임시 반영하되 확정 학습에는 넣지 않는다.
       if (gptLive()) {
         res.mode='gpt'; gptLast=[];
         const unresolved=[], log=[];
-        const pending=(it,type)=>({type,fp:it.fp||null,x:it.x??null,y:it.y??null,box:it.box,guess:it.guess??null,score:it.d?.score??null,source:smallPng(it.src,it.box,it.g),confirmed:false});
+        const pending=(it,type)=>({type,fp:it.fp||null,x:it.x??null,y:it.y??null,box:it.box,sourceHash:it.sourceHash||null,guess:it.guess??null,score:it.d?.score??null,source:smallPng(it.src,it.box,it.g),confirmed:false});
         const save=(it,a,v,type)=>{
           const target=type==='digit'?it.d:it.t;
           const before=type==='digit'?{label:target.label,reject:target.reject,ai:target.ai,gptAccepted:target.gptAccepted}:{value:target.value,ai:target.ai};
@@ -1090,26 +1179,41 @@
   // ---------- 기록 내보내기·가져오기 (GitHub 웹사이트·ChatGPT 기록을 claude.ai 쪽으로) ----------
   function exportLocal() {
     let a = []; try { a = JSON.parse(localStorage.getItem(LOCAL) || '[]'); if(S.owner) a=a.concat(JSON.parse(localStorage.getItem(GPT_LOCAL)||'[]')); } catch (e) { /* 무시 */ }
-    const blob = new Blob([JSON.stringify({ schema: 'sooho-ai-journal-1', exported: now(), records: a }, null, 1)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ schema: 'sooho-ai-journal-1', exported: now(), records: a, ...(S.owner?{learningSummary:ownerLearningSummary()}: {}) }, null, 1)], { type: 'application/json' });
     if (root.TabGP && root.TabGP.save && root.claude) return root.claude.use('downloads').then(d => d ? d.save({ filename: 'ai-기록.json', data: blob }) : null).then(() => a.length);
     const u = URL.createObjectURL(blob), el = document.createElement('a'); el.href = u; el.download = 'ai-기록.json'; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
     return Promise.resolve(a.length);
   }
-  function importFile(file) {
-    return file.text().then(t => { const o = JSON.parse(t); const rs = (o && o.records) || []; let p = Promise.resolve(), n = 0;
-      rs.forEach(r => { p = p.then(() => {
-        const o = Object.assign({}, r, { importedFrom: r.who || '이 기기', importedAt: now() });
-        // 연구실에서 직접 분류해 내보낸 기록은 주인만 가져올 수 있고 기존 정답 사전에 자동으로 넣지 않는다.
-        if(r.kind==='owner-verdict' && S.owner && ['objective','preference','uncertain'].includes(r.category)) {
-          const v=Object.assign({},o,{kind:'owner-verdict',who:'수호',confirmed:r.category!=='uncertain'&&r.confirmed===true});
-          rememberOwnerEdit(v);
-          return record('owner-verdict',v);
-        }
-        // 주인이 가져온 '검사 대기' 기록은 다른 사람 기록과 같은 자리(usage/가져온기록)에 두어 [검사·학습]에 들어가게
-        if (r.kind === 'pending' && S.db && S.owner) return S.db.doc('usage/imported').set({ last: now(), who: '가져온 기록' }, { merge: true }).then(() => S.db.doc('usage/imported/items/' + key()).set(Object.assign(o, { reviewed: false })));
-        return record(r.kind === 'pending' ? 'pending' : 'imported', Object.assign(o, r.kind === 'pending' ? { reviewed: false } : {}));
-      }).then(() => { n++; }); });
-      return p.then(() => n); });
+  async function importFile(file) {
+    await init();
+    if(!file||typeof file.text!=='function'||file.size>25000000)throw Error('기록 파일은 25MB 이하로');
+    const t=await file.text();if(t.length>25000000)throw Error('기록 파일이 너무 큽니다');
+    const parsed=JSON.parse(t),rs=parsed?.records;
+    if(!Array.isArray(rs)||rs.length>1500)throw Error('기록 배열이 필요합니다');
+    let n=0;
+    for(const r of rs){
+      if(!r||typeof r!=='object'||Array.isArray(r))continue;
+      if(r.kind==='owner-verdict'){
+        if(!S.owner||!['objective','preference','uncertain'].includes(r.category))continue;
+        const source=sourceImage(r.source),value=typeof r.value==='string'?r.value.trim().slice(0,1000):Number.isFinite(r.value)?String(r.value):'';
+        const category=r.category==='objective'&&!source?'uncertain':r.category;
+        const v={kind:'owner-verdict',t:Number.isFinite(r.t)&&r.t>0&&r.t<=now()+86400000?r.t:now(),title:String(r.title||'').trim().slice(0,160),type:String(r.type||'').slice(0,40),category,confirmed:category!=='uncertain'&&r.confirmed===true&&!!value,value,
+          fp:validFp(r.fp)?r.fp:null,x:validPosition(r.x)?r.x:null,y:validPosition(r.y)?r.y:null,sourceHash:validProof(r.sourceHash)?r.sourceHash:null,source,
+          measure:Number.isInteger(r.measure)?r.measure:null,originalMeasure:Number.isInteger(r.originalMeasure)?r.originalMeasure:null,partKind:['melody','tab'].includes(r.partKind)?r.partKind:null,partIndex:Number.isInteger(r.partIndex)?r.partIndex:null,
+          engineGuess:editValue(r.engineGuess),gptProposal:editValue(r.gptProposal),reason:String(r.reason||'').slice(0,400),reasons:Array.isArray(r.reasons)?r.reasons.filter(x=>typeof x==='string').slice(0,12).map(x=>x.slice(0,80)):[],importedAt:now()};
+        if(!v.title||!v.type)continue;
+        const e=ownerEditEntry(v),prev=e?.target&&currentOwnerEdits().find(z=>z.target===e.target);
+        if(prev&&(prev.at>e.at||sameVerdict(prev,e)))continue;
+        rememberOwnerEdit(v);await record('owner-verdict',v);n++;continue;
+      }
+      const o=Object.assign({},r,{importedFrom:String(r.who||'이 기기').slice(0,80),importedAt:now()});
+      if(r.kind==='pending'&&S.db&&S.owner){
+        await S.db.doc('usage/imported').set({last:now(),who:'가져온 기록'},{merge:true});
+        await S.db.doc('usage/imported/items/'+key()).set(Object.assign(o,{kind:'pending',who:'가져온 기록',reviewed:false}));
+      }else await record(r.kind==='pending'?'pending':'imported',Object.assign(o,r.kind==='pending'?{reviewed:false}:{}));
+      n++;
+    }
+    return n;
   }
 
   // ---------- 작은 화면 ----------
@@ -1153,7 +1257,7 @@
   }
 
   function reset() { disconnectGpt(); S.ready = null; S.db = null; S.user = null; S.owner = false; S.id = null; S.flushed=false; }   // 깃허브 버전에서 수호 암호를 처음 넣었을 때 R2 저장소로 다시 시작 (2026-12-16)
-  root.AIHelp = { connectGpt, disconnectGpt, undoGpt, noteAdd, notesOf, askJson, askImages, docGet, docSet, colAll, reset, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, reviewMeasures, reviewParts, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, onChange: f => S.listeners.push(f) };
+  root.AIHelp = { connectGpt, disconnectGpt, undoGpt, noteAdd, notesOf, askJson, askImages, docGet, docSet, colAll, reset, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, reviewMeasures, reviewParts, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, ownerLearningSummary, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

@@ -1165,7 +1165,7 @@
         // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
         // 원본 조각과 후보를 보관하되, 실제 원본에서 읽지 못한 기호를 자동 삽입하지 않는다.
         return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures && !partLayout(models).multi ?
-          root.AIHelp.reviewMeasures(tab, models, canvases, {title:opt.title, onStatus:opt.onStatus,chords:opt.chords!==false,tempoOverride:+opt.bpm>0}).catch(()=>null) : null).then(review=>{
+          root.AIHelp.reviewMeasures(tab, models, canvases, {title:opt.title, onStatus:opt.onStatus,fresh:!!opt.fresh,chords:opt.chords!==false,tempoOverride:+opt.bpm>0}).catch(()=>null) : null).then(review=>{
         if(review)tab.report.measureReview=review;
         // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)
         if (root.AIHelp && root.AIHelp.archive && opt.archive !== false) { try { root.AIHelp.archive(canvases, tab, { title: opt.title, ai: opt.aiResult && opt.aiResult.compare ? { engine: root.ScoreV4.version, at: Date.now(), fixed: opt.aiResult.compare.fixed } : null }); } catch (e) { /* 무시 */ } }
@@ -2641,7 +2641,7 @@
         // 여러 파트는 되돌이 전개의 원본 번호 기준으로 의심 마디만 한 번 묻는다.
         // 한 파트의 길이를 바꾸면 합주 시점도 바뀔 수 있으므로 제안/기록 전용.
         return Promise.resolve(root.AIHelp?.reviewParts&&opt.ai!==false&&opt.measureReview!==false?
-          root.AIHelp.reviewParts(parts,models,canvases,{title:opt.title,order:info.order,chords:opt.chords!==false,tempoOverride:+opt.bpm>0,symbols:[...(L.reviewChords||[]),...(L.reviewTempo||[])]}).catch(()=>null):null).then(review=>{
+          root.AIHelp.reviewParts(parts,models,canvases,{title:opt.title,order:info.order,fresh:!!opt.fresh,chords:opt.chords!==false,tempoOverride:+opt.bpm>0,symbols:[...(L.reviewChords||[]),...(L.reviewTempo||[])]}).catch(()=>null):null).then(review=>{
           if(review)info.measureReview=review;
           return { layout: info, parts };
         });

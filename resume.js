@@ -290,8 +290,16 @@
         try { var od = await c.doc('set-' + app).get(); if (od.exists) { var o = JSON.parse((od.data() || {}).kv || '{}'); Object.keys(o).forEach(function (k) { if (mine(k)) cloudMap[k] = [o[k], 1]; }); } } catch (e) { /* 무시 */ }
       }
       var got = take(cloudMap);
+      var pushBusy = false;
+      function serverIdle() {
+        if (document.visibilityState === 'hidden') return false;
+        try { return !(window.__soohoBusy && window.__soohoBusy()); } catch (e) { return true; }
+      }
       var push = async function () {
-        if (applying) return; scan();
+        if (applying || pushBusy || !serverIdle()) return;
+        pushBusy = true;
+        try {
+        scan();
         var fresh = await read(); if (fresh === undefined) return; fresh = fresh || {};
         var got2 = take(fresh); if (got2) pendingReload = true;
         var out = {}, size = 0, chg = false;
@@ -305,16 +313,16 @@
         if (s.length > DOC_MAX) {   // 너무 크면 큰 값(곡마다 쌓이는 기록)부터 뺀다 — 옵션은 작아서 남는다
           Object.keys(out).sort(function (a, b) { return String((out[b] || [])[0] || '').length - String((out[a] || [])[0] || '').length; }).some(function (k) { if (s.length <= DOC_MAX) return true; delete out[k]; s = JSON.stringify(out); return false; });
         }
-        if (s === lastSent) return; lastSent = s;
-        try { await doc.set({ kv: s, at: Date.now() }); } catch (e) { console.warn('설정 이어 하기: 올리지 못했어요', e); }
+        if (s === lastSent) return;
+        try { await doc.set({ kv: s, at: Date.now() }); lastSent = s; } catch (e) { console.warn('설정 이어 하기: 올리지 못했어요', e); }
+        } finally { pushBusy = false; }
       };
       syncNow = function () { push(); };
-      setInterval(push, 15000);
+      setInterval(push, 60000);
       setTimeout(push, 1500);
-      /* 쓰는 도중 다른 기기가 바꾼 것: 값만 받아 두고, 다른 앱에 갔다가 돌아왔을 때 새로 연다(재생 중이면 안 함) */
-      setInterval(function () { if (document.visibilityState === 'visible') return; read().then(function (m) { if (m && take(m)) pendingReload = true; }); }, 20000);
+      /* 숨은 탭·합주·재생 중 자동으로 계속 요청하지 않는다. 다시 열 때 한 번 확인. */
       document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState !== 'visible') return;
+        if (document.visibilityState !== 'visible' || !serverIdle() || pushBusy) return;
         read().then(function (m) {
           if (m && take(m)) pendingReload = true;
           var busy = false; try { busy = !!(window.__soohoBusy && window.__soohoBusy()); } catch (e) { busy = false; }

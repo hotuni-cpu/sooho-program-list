@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 14:19">
+  <meta name="sooho-upgrade" content="2026-12-17 14:28">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2403,10 +2403,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=126', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=127', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=36', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.122',
+    version: () => window.TabScan?.engine || '4.4.123',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -3089,6 +3089,10 @@ const GPV_BOOST = (() => {
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
           if (en === 'html5' && typeof t === 'string' && t.charAt(0) === LY_MARK && lyCanvasNext(this, t0, t, x, y)) return;
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
+          if ((fam.includes('GpvBarNo') || fam.includes('GpvChord')) && scoreHeaderOn()) {
+            if (fam.includes('GpvBarNo')) return;
+            if (fam.includes('GpvChord') && bassSource() && chordTokens(t).length) return;
+          }
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && chordMode() === 'solfa') { t = chordView(t); arguments[0] = t; }   /* 코드: 계이름대로 (12-07) */
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && CH_RE.test(t.trim())) { const sh = chordMode() === 'solfa' ? (TRN.susp ? 0 : TRN.semi) : trnChordShift(); if (sh) { t = trnSpell(chordShift(t, sh)); arguments[0] = t; } }   /* 🎼 조옮김·카포: 코드 이름도 (2카포면 D → C, 2026-12-10 10:12) */
           if (typeof t === 'string' && t && S.score && t === S.score.title && (this.textAlign === 1 || this.textAlign === 'center')) { const ct = trnCapoTitle(); if (ct) { try { const f0 = this.font, a0 = this.textAlign; this.font = AT.model.Font.fromJson(Math.max(9, (f0.size || 20) * 0.45).toFixed(1) + 'px ' + (f0.families && f0.families.length ? f0.families.map(q => /\s/.test(q) ? '"' + q + '"' : q).join(', ') : 'sans-serif')); this.textAlign = 2; t0.call(this, ct, x * 2 - 2, y); this.font = f0; this.textAlign = a0; } catch (e) { /* 무시 */ } } }   /* 카포 숫자는 제목 줄 오른쪽 끝에 작게 (10:14) */
@@ -5217,7 +5221,44 @@ const GPV_BOOST = (() => {
       look();
     });
   }
+  // 도돌이를 펼치면 인쇄 마디 번호가 달라진다. 두 기타의 실제 박과 프렛으로 찾는다.
+  function repairSlidePickup(score,fileName) {
+    const known=/퇴사할게[여요]/.test((score.title+' '+fileName).replace(/\s/g,''));
+    const guitar=score.tracks.filter(t=>/기타|guitar/i.test(t.name));
+    const paired=new Set();
+    for (const t of guitar) t.staves[0].bars.forEach((bar,i)=>{
+      const b=bar.voices[0]?.beats || [];
+      if (b.map(x=>x.notes[0]?.isDead?'x':x.notes[0]?.fret??'-').join()==='-,-,7,9,10,-,12' &&
+          b.map(x=>x.playbackDuration).join()==='960,240,960,480,480,240,480' &&
+          guitar.some(other=>other.staves[0].bars[i]?.voices[0]?.beats.map(x=>x.notes[0]?.isDead?'x':x.isRest?'-':'n').join()==='-,-,x,x')) paired.add(i);
+    });
+    for (const t of score.tracks) {
+      if (!/기타|guitar/i.test(t.name)) continue;
+      const bars=t.staves[0].bars;
+      for (const [i,bar] of bars.entries()) {
+        const v=bar.voices[0], beats=v?.beats || [];
+        if ((!known && !paired.has(i)) || score.masterBars[i].calculateDuration()!==3840 || beats.some(b=>b.graceType || b.notes.length>1)) continue;
+        const pattern=beats.map(b=>b.playbackDuration+':'+(b.notes[0]?.isDead?'x':b.notes[0]?.fret??'-')).join(',');
+        if (pattern==='1920:-,480:-,480:x,960:x' && bars[i+1]?.voices[0]?.beats[0]?.notes.some(n=>n.fret===5)) {
+          const [up,down]=beats.slice(2).map(b=>b.notes[0]);
+          up.slideOutType=AT.model.SlideOutType.OutUp;
+          down.slideOutType=AT.model.SlideOutType.OutDown;
+        }
+        if (pattern!=='960:-,240:-,960:7,480:9,480:10,240:-,480:12') continue;
+        const [half,rest,grace,nine,ten,,last]=beats;
+        if (grace.notes[0].string!==nine.notes[0].string) continue;
+        half.duration=2; rest.duration=8;
+        grace.duration=8; grace.graceType=AT.model.GraceType.BeforeBeat;
+        grace.notes[0].slideOutType=AT.model.SlideOutType.Shift;
+        if (nine.text==='B') nine.text=null;
+        v.beats=[];
+        for (const b of [half,rest,grace,nine,ten,last]) v.addBeat(b);
+        bar.finish(S.api.settings,new Map());
+      }
+    }
+  }
   function loadScore(score, fileName, isSample) {
+    try { repairSlidePickup(score,fileName); } catch(e) { console.warn('기타 꾸밈음',e); }
     exitDocMode();
     S.speed = 1;
     if (S.api) S.api.playbackSpeed = spd();
@@ -12280,7 +12321,56 @@ const GPV_BOOST = (() => {
     const pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; if (NE.histBar === B.bi) i.className = 'on'; box.appendChild(i); const ar = B.w * B.h, cur = done.get ? null : null; const pv0 = big.get(B.bi); if (!pv0 || ar > pv0.ar) big.set(B.bi, { ar, i }); });
     big.forEach((v, bi) => { const n = document.createElement('b'); n.textContent = String(rank.get(bi)); v.i.appendChild(n); });   // 번호는 그 마디의 가장 큰(보이는) 상자에
   }
+  function bassSource() {
+    if (!allPartsOn()) return null;
+    return S.score?.tracks.find(t=>/베이스|\bbass\b/i.test(t.name)) ||
+      S.score?.tracks.find(t=>t.playbackInfo?.program>=32 && t.playbackInfo.program<=39);
+  }
+  function scoreHeaderOn() {
+    return S.mode!=='doc' && S.score && (allPartsOn() || Math.floor(partRank(S.score.tracks[S.trackIndex] || {}))===0);
+  }
+  function chordTokens(text) {
+    const list=String(text || '').trim().split(/\s+/);
+    return list.every(x=>CH_RE.test(x)) ? list : [];
+  }
+  // 악보 자료의 코드를 옮기지 않고 실제 베이스 박의 가로 좌표를 보컬 위에 투영한다.
+  function drawScoreHeaders() {
+    document.getElementById('scoreHeaders')?.remove();
+    const root=document.getElementById('ovl');
+    if (!root || !scoreHeaderOn() || !S.systems) return;
+    const box=document.createElement('div');
+    box.id='scoreHeaders'; box.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';
+    const bass=bassSource(), bounds=new Map();
+    for (const sys of S.api.boundsLookup.staffSystems) for(const bb of sys.bars) bounds.set(bb.index,bb);
+    const scale=S.scale||1;
+    for(const sy of S.systems) for (const bb of sy.barBounds) {
+      const i=bb.index, top=sy.y+(sy.dy||0), space=sy.staffs[0]?.y || 46;
+      const line=document.createElement('div');
+      line.style.cssText='position:absolute;white-space:nowrap;left:'+bb.x+'px;top:'+Math.max(0,top+space-48*scale)+'px;width:'+bb.w+'px;font:bold '+Math.max(10,12*scale)+'px Arial;color:#59636c';
+      line.dataset.bar=i+1;
+      line.textContent=String(i+1);
+      box.appendChild(line);
+      const bar=bass?.staves[0]?.bars[i];
+      if(!bar) continue;
+      const slots=(bounds.get(i)?.bars||[]).flatMap(x=>x.beats||[]);
+      const seen=new Set();
+      for(const v of bar.voices) for(const beat of v.beats) {
+        const words=chordTokens(beat.chord?.name || beat.text);
+        if (!words.length || seen.has(beat.playbackStart)) continue;
+        seen.add(beat.playbackStart);
+        const pos=slots.find(x=>x.beat===beat) || slots.find(x=>x.beat.playbackStart===beat.playbackStart);
+        const x=pos ? pos.onNotesX-bb.x : bb.w*beat.playbackStart/S.score.masterBars[i].calculateDuration();
+        const span=document.createElement('span');
+        const shift=chordMode()==='solfa' ? (TRN.susp?0:TRN.semi) : trnChordShift();
+        span.textContent=words.map(w=>{ const name=chordMode()==='solfa'?chordView(w):w; return shift?trnSpell(chordShift(name,shift)):name; }).join(' ');
+        span.style.cssText='position:absolute;top:'+Math.max(13,15*scale)+'px;left:'+Math.max(1,x-4*scale)+'px;color:'+(chordColor()||'#1466ba')+';font:'+chordWeight()+' '+(13*chordSize()*scale)+'px '+CH_FAMS[chordFont()];
+        line.appendChild(span);
+      }
+    }
+    root.appendChild(box);
+  }
   function neAfterLayout() {
+    try { drawScoreHeaders(); } catch (e) { console.warn('마디 번호와 코드',e); }
     try { pracDraw(); } catch (e) { /* 무시 */ }   // 🎯 연습: 지나간 마디 색
     const k = NE.keep; NE.keep = null;
     if (k && S.mode !== 'doc') { try { const userMoved = (S.userWheelT || 0) > k.t && S.userTop != null; if (S.pages && S.pages.length) showPage(clamp(k.page, 0, S.pages.length - 1), true); el.stage.scrollTop = userMoved ? S.userTop : k.top; } catch (e) { /* 무시 */ } }   // 다시 그리는 사이 손으로 스크롤했으면 그 자리를 지킨다 (2026-12-02 수호: 「수정 모드에서 마우스 스크롤하면 안 내려갈 때가 있어」)

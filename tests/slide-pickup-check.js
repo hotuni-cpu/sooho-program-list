@@ -1,0 +1,16 @@
+const fs=require('node:fs'), assert=require('node:assert/strict');
+const src=fs.readFileSync(require.resolve('../tabscan.js'),'utf8');
+const fix=Function(src.slice(src.indexOf('function alignSlidePickups('),src.indexOf('function partTabs('))+'return alignSlidePickups')();
+const beat=(units,fret)=>({units,notes:fret==null?[]:[{string:3,fret,dead:fret==='x'}]});
+const a=[beat(8),beat(2),beat(2,'x'),beat(4,'x')];
+const b=[beat(4),beat(1),beat(4,7),beat(2,9),beat(2,10),beat(1),beat(2,12)];
+const parts=[a,b].map(beats=>({kind:'tab',tab:{bars:[{beats}]}}));
+assert.equal(fix(parts.slice(1)),0);
+assert.equal(fix(parts),1);
+assert.equal(fix(parts),0);
+const result=parts[1].tab.bars[0].beats;
+assert.deepEqual(result.map(x=>x.units),[8,2,2,2,2]);
+assert.equal(result[2].grace[0].fret,7);
+assert.equal(result[2].grace[0].slide,1);
+assert.equal(a[3].notes[0].slide,4);
+console.log('두 기타의 2400틱 진입과 2880틱 하강 슬라이드, 꾸밈음 중복 방지 통과');

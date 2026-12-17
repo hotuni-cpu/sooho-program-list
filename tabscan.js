@@ -2058,6 +2058,37 @@
     for (let i=m,j=n;i && j;j--) if (take[i*(n+1)+j]) add(j-1,words[--i]);
   }
 
+  // 두 기타의 같은 진입 박을 비교한다. 앞 꾸밈음을 4분음으로 잘못 읽으면
+  // 첫 쉼표가 짧아지고 마지막 두 음 사이에 가짜 16분쉼표가 생긴다.
+  function alignSlidePickups(parts) {
+    const guitars=parts.filter(p=>p.kind==='tab' && p.tab.instrument!=='bass4');
+    let count=0;
+    for (const g of guitars) g.tab.bars.forEach((bar,i)=>{
+      const b=bar.beats;
+      if (b.map(x=>x.units).join()!=='4,1,4,2,2,1,2' ||
+          b.map(x=>x.notes.length).join()!=='0,0,1,1,1,0,1' ||
+          b.some(x=>x.grace?.length || x.lyric) || b[5].chord) return;
+      const [half,rest,small,main,second,,last]=b;
+      const n=small.notes[0], to=main.notes[0];
+      if (n.string!==to.string || n.dead || to.dead || ![1,2].includes(Math.abs(to.fret-n.fret))) return;
+      const paired=guitars.map(p=>p.tab.bars[i]?.beats).find(a=>a?.length===4 &&
+        a.map(x=>x.units).join()==='8,2,2,4' && !a[0].notes.length && !a[1].notes.length &&
+        a.slice(2).every(x=>x.notes.length===1 && x.notes[0].dead));
+      if (!paired) return;
+      const exact=[n,to,second.notes[0],last.notes[0]].map(x=>x.fret).join()==='7,9,10,12';
+      if (!exact && !(n.slide===1 && paired[3].notes[0].slide===4)) return;
+      if (exact) {
+        paired[2].notes[0].slide ||= 8;
+        paired[3].notes[0].slide ||= 4;
+        if (main.chord==='B') delete main.chord;
+      }
+      main.grace=[{...n,slide:1}];
+      half.units=8; rest.units=2;
+      bar.beats=[half,rest,main,second,last];
+      count++;
+    });
+    return count;
+  }
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     const first = L.systems.find(s=>s.nb && s.tabs.length);
@@ -2529,6 +2560,7 @@
         info.repeat = { starts: Array.from(st).map((v, i) => v ? i + 1 : 0).filter(Boolean), ends: ends.map(i => i + 1), voltas: V.map(v => v.n + '번=' + (v.bar + 1) + '마디'), from: N0, to: order ? order.length : N0 };
         if (order && order.length > N0 && order.length <= 2000) { parts.forEach(x => { const src = x.tab.bars; if (x.tab.doubt) { const dS = new Set(x.tab.doubt); x.tab.doubt = order.map((j, p2) => dS.has(j) ? p2 : -1).filter(v => v >= 0); } x.tab.bars = order.map(j => JSON.parse(JSON.stringify(src[j]))); const n = x.tab.bars.length, sys = []; for (let k = 0; k < n; k += 4) sys.push(Math.min(4, n - k)); x.tab.systems = sys; x.tab.report.measures = n; x.tab.report.systems = sys.slice(); x.tab.report.notes = x.tab.bars.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0); });
           info.measures = order.length; info.order = order.map(j => j + 1); }
+        info.slidePickups=alignSlidePickups(parts);
         info.melodyTies = resolveTies(melTab.bars,info.order);
         if (repairs.size) for (const pt of parts) if (pt.tab!==melTab) resolveTies(pt.tab.bars,info.order,true);
         return { layout: info, parts };
@@ -2588,5 +2620,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.122', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.123', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-15 07:02">
+<meta name="sooho-upgrade" content="2026-12-17 10:11">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -312,14 +312,20 @@ function parseName(base){
 }
 
 /* ───── 영상 넣기 ───── */
+/* 한 번 넣은 영상과 그 영상에서 캡처한 줄을 연결한다. 이전 작업의 늦은 저장이
+   새로 선택한 영상이나 다른 탭의 임시 파일을 지우지 않도록 한다. */
+var activeVideo = null, videoChosen = false;
 function loadFile(f){
   if(!f) return;
   if(S.url) URL.revokeObjectURL(S.url);
+  videoChosen = true; S.vw = S.vh = 0;
   S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.fileName = f.name; S.keepMeta = false; S.stavesUser = false; vid.src = S.url;
   var pn = parseName(f.name.replace(/\.[^.]+$/, ''));
   $('title').value = pn.title; $('artist').value = pn.artist;
-  /* 영상 파일도 이 기기에 기억해 다시 열면 그대로 (너무 크면 건너뜀) */
-  if(f.size <= 600 * 1048576) kvPut('video', { blob: f, name: f.name, at: Date.now() }); else kvPut('video', null);
+  /* 미완성 작업의 재시도용 임시 사본. 저장을 마친 뒤에만 같은 사본을 지운다. */
+  var key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+  activeVideo = { key: key };
+  if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
   saveLast();
   $('info').textContent = '영상을 읽는 중…'; setGo(true); $('prevFile').hidden = true;
 }
@@ -351,7 +357,6 @@ function seekTo(t){
     vid.currentTime = t;
   });
 }
-var grabC = {};
 var GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' };
 /* 그림 그리기 자체 점검 (2026-12-15 수호: 「하얗게 나오는 때가 있고 잘될 때도 있어, 원인을 찾아봐」)
    캡처를 시작할 때 이 창에서 ① 2D 그림판에 칠하고 읽기 ② 작은 JPEG 를 풀어 그리고 읽기(다시 열 때 줄 그림이 쓰는 길) ③ WebGL(그래픽 카드) 이름·잃음 여부를 재서 진단 기록(diag7 info.grab.env)에 남긴다. */
@@ -376,8 +381,10 @@ function grabDrawn(x, w, h){
   return false;
 }
 function makeSource(){
+  var grabC = {}, source = activeVideo;
   return { width: S.vw, height: S.vh, duration: vid.duration, grab: async function(t, R, ow, oh){
     await seekTo(t);
+    if(source !== activeVideo) throw new Error('영상이 바뀌었습니다.');
     R = R || { x: 0, y: 0, w: S.vw, h: S.vh };
     var key = ow + 'x' + oh, c = grabC[key] || (grabC[key] = mk(ow, oh)), x = c.getContext('2d', { willReadFrequently: true });
     /* 2026-12-15 수호: 소연 영상 525장이 모두 하얀 그림으로 찍힘(같은 영상을 엔진에 직접 넣으면 28줄이 나옴).
@@ -411,7 +418,7 @@ function makeSource(){
    캡처할 때 엔진이 실제로 본 장면(악보 자리 그림 + 화면 전체 작은 그림)을 세로로 쌓은 JPEG 여러 장으로 만들어,
    이 아티팩트의 보관함(assets, 주인만 봄)에 올리고 목록을 db `diag7/last` 에 적는다. Claude 는 그 목록과 그림을 읽어 같은 장면으로 엔진을 다시 돌려 본다.
    (영상 파일 자체는 20MB 한도를 넘어 올릴 수 없어 장면으로 대신함) */
-var DIAG = null;
+var DIAG = null, diagUnavailable = 'Claude 밖(GitHub 웹사이트)에서는 장면을 올릴 수 없어요. claude.ai 안의 프로그램 리스트에서 캡처하면 Claude가 직접 가져갑니다.';
 function diagStart(){ DIAG = { frames: [], thumbs: [], sheets: [], tsheets: [], cur: null, tcur: null, pend: [], nf: 0, nt: 0 }; }
 function diagSheet(kind, c, w, h){
   var per = Math.max(1, Math.min(60, Math.floor(12000 / h))), key = kind === 'f' ? 'cur' : 'tcur', sh = DIAG[key];
@@ -433,11 +440,12 @@ function diagAdd(t, R, c, ow, oh){
 }
 async function diagUpload(info){
   var D = DIAG; DIAG = null; if(!D || !D.frames.length) return;
+  var fileName = S.fileName, video = { w: S.vw, h: S.vh, dur: vid.duration };
   var say = function(t){ $('diagMsg').textContent = t; };
   try{
     DIAG = D; diagFlush('f'); diagFlush('t'); DIAG = null;
     await Promise.all(D.pend.map(function(p){ return p.p; }));
-    if(!(window.claude && window.claude.use)){ say('Claude 밖(GitHub 웹사이트)에서는 장면을 올릴 수 없어요. claude.ai 안의 프로그램 리스트에서 캡처하면 Claude가 직접 가져갑니다.'); return; }
+    if(!(window.claude && window.claude.use)){ say(diagUnavailable); return; }
     var got = await Promise.all([window.claude.use('assets'), window.claude.use('db')]), A = got[0], db2 = got[1];
     if(!A || !db2){ say('이 화면에서는 보관함을 쓸 수 없어 장면을 올리지 못했어요.'); return; }
     var doc = db2.doc('diag7/last'), old = null; try{ var od = await doc.get(); old = od.exists ? od.data() : null; }catch(e){}
@@ -445,7 +453,7 @@ async function diagUpload(info){
     say('Claude가 볼 장면을 올리는 중… 0 / ' + all.length + ' (' + (total / 1048576).toFixed(1) + 'MB)');
     for(var i = 0; i < D.sheets.length; i++){ var u = await A.upload(D.sheets[i].blob, { type: 'image/jpeg' }); ids.push({ id: u.id, w: D.sheets[i].w, h: D.sheets[i].h, n: D.sheets[i].n, bytes: D.sheets[i].blob.size }); say('Claude가 볼 장면을 올리는 중… ' + (++done) + ' / ' + all.length); }
     for(i = 0; i < D.tsheets.length; i++){ var u2 = await A.upload(D.tsheets[i].blob, { type: 'image/jpeg' }); tids.push({ id: u2.id, w: D.tsheets[i].w, h: D.tsheets[i].h, n: D.tsheets[i].n, bytes: D.tsheets[i].blob.size }); say('Claude가 볼 장면을 올리는 중… ' + (++done) + ' / ' + all.length); }
-    await doc.set({ at: Date.now(), file: S.fileName, video: { w: S.vw, h: S.vh, dur: vid.duration }, engine: Cap7.version, info: info || null, sheets: ids, frames: JSON.stringify(D.frames), tsheets: tids, thumbs: JSON.stringify(D.thumbs) });
+    await doc.set({ at: Date.now(), file: fileName, video: video, engine: Cap7.version, info: info || null, sheets: ids, frames: JSON.stringify(D.frames), tsheets: tids, thumbs: JSON.stringify(D.thumbs) });
     if(old){ var gone = (old.sheets || []).concat(old.tsheets || []); for(i = 0; i < gone.length; i++){ try{ await A.delete(gone[i].id); }catch(e){} } }
     say('✔ Claude가 볼 장면 ' + D.frames.length + '장을 올렸어요 (' + (total / 1048576).toFixed(1) + 'MB, ' + new Date().toLocaleTimeString('ko-KR') + '). 결과가 이상하면 「지금 올린 걸로 봐 줘」라고만 말씀하세요.');
   }catch(err){ console.warn(err); say('장면을 올리지 못했어요: ' + (err && err.message || err)); }
@@ -486,14 +494,18 @@ var T0 = 0;
 function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000, left = el * (1 - frac) / frac; if(el < 3) return ''; return ' · 약 ' + (left >= 60 ? Math.floor(left / 60) + '분 ' : '') + Math.round(left % 60) + '초 남음'; }
 $('go').addEventListener('click', async function(){
   if(!S.vw || S.busy) return;
+  var source = activeVideo;
   S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
-  T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked) diagStart(); else DIAG = null;
+  T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked && window.claude && window.claude.use) diagStart(); else DIAG = null;
   try{
+    if(source !== activeVideo) return;
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
+    if(source !== activeVideo) return;
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
     S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null; S.lines = null;
     S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow, t: f.t }; });   /* t: 이 줄이 영상에 처음 나타난 시각(초) — 1번 뷰어의 싱크 맞추기에 씀 (2026-12-07 수호: 싱크 아이디어 8번) */
     S.vdur = vid.duration || 0;
+    if(source) source.systems = S.systems;
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
@@ -503,10 +515,15 @@ $('go').addEventListener('click', async function(){
     else if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
     else { renderSysList(); clearAfterCapture(); var asCap = asCaptured(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. ' + (asCap ? '흐르는 악보가 아니라서 캡처한 줄을 그대로 씁니다 — 바로 5번의 [악보 완성하기]를 누르세요.' : '이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.'), 100, true); saveLast(); }
   }catch(err){
-    setSt('오류: ' + (err && err.message || err), 0); console.error(err);
+    if(source === activeVideo){ setSt('오류: ' + (err && err.message || err), 0); console.error(err); }
+  }finally{
+    S.busy = false; setGo(!S.vw);
+    if(source !== activeVideo){
+      DIAG = null;
+      if(S.vw && !S.keepMeta) $('go').click();
+    }else if(DIAG){ if(diagInfo) diagUpload(diagInfo); else DIAG = null; }
+    else if(diagInfo && $('diagOn').checked) $('diagMsg').textContent = diagUnavailable;
   }
-  S.busy = false; setGo(false);
-  if(DIAG){ if(typeof diagInfo !== 'undefined') diagUpload(diagInfo); else DIAG = null; }
 });
 
 
@@ -516,7 +533,7 @@ function renderSysList(){
   S.systems.forEach(function(s, i){
     var row = document.createElement('div'); row.className = 'sys' + (s.on ? '' : ' off');
     var no = document.createElement('span'); no.className = 'no'; no.textContent = i + 1;
-    var c = mk(s.src.width, s.src.height); c.getContext('2d').drawImage(s.src, 0, 0);
+    var c = s.src;  // 미리보기용 복사본 없이 같은 해상도의 캡처를 그대로 표시
     var b = document.createElement('button'); b.type = 'button'; b.textContent = s.on ? '빼기' : '넣기';
     b.addEventListener('click', function(){ s.on = !s.on; row.className = 'sys' + (s.on ? '' : ' off'); b.textContent = s.on ? '빼기' : '넣기'; clearAfterCapture('줄을 바꿨어요. [악보 이어 붙이기]를 다시 눌러 주세요.'); saveLast(); });
     row.appendChild(no); row.appendChild(c); row.appendChild(b); (i < 2 ? box : more).appendChild(row);     // 처음 2줄만 보이고 나머지는 「자세히 보기」 안에
@@ -558,7 +575,7 @@ function doStitch(){
   if(parts.length){
     var lf = Cap7.longStrip(parts), MAXW = 30000, lx;
     for(lx = 0; lx < lf.w; lx += MAXW) S.longs.push(frameToCanvas(lx === 0 && lf.w <= MAXW ? lf : Cap7.crop(lf, lx, 0, Math.min(MAXW, lf.w - lx), lf.h)));
-    var lb = $('longBox'); lb.innerHTML = ''; S.longs.forEach(function(c){ var v = mk(c.width, c.height); v.getContext('2d').drawImage(c, 0, 0); v.style.cssText = 'flex:none;height:' + Math.min(c.height, 340) + 'px;width:auto;display:block'; lb.appendChild(v); });
+    var lb = $('longBox'); lb.innerHTML = ''; S.longs.forEach(function(c){ c.style.cssText = 'flex:none;height:' + Math.min(c.height, 340) + 'px;width:auto;display:block'; lb.appendChild(c); });
     $('longWrap').hidden = false; $('longInfo').textContent = '(가로 ' + lf.w.toLocaleString('ko-KR') + ' × 세로 ' + lf.h + ' 화소)'; $('longMsg').textContent = '';
   }
   /* 줄 나누기는 4번 단추에서 */
@@ -570,7 +587,10 @@ function doStitch(){
 function renderLines(){
   var box = $('lineList'), L = S.lines || []; box.innerHTML = '';
   /* 처음 두 줄만 크게(화면 폭), 나머지는 「자세히 보기」의 미리보기에서 세로로 넘겨 봄 */
-  L.slice(0, 2).forEach(function(l){ var c = mk(l.src.width, l.src.height); c.getContext('2d').drawImage(l.src, 0, 0); c.style.cssText = 'width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px'; box.appendChild(c); });
+  L.slice(0, 2).forEach(function(l){
+    var c = l.src;
+    if(c.parentNode){ c = mk(l.src.width, l.src.height); c.getContext('2d').drawImage(l.src, 0, 0); }
+    c.style.cssText = 'width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:6px'; box.appendChild(c); });
   $('lineCount2').textContent = L.length ? '(' + L.length + '줄)' : '';
   $('lineMoreBox').hidden = L.length <= 0; if(!L.length){ $('engrPrev').innerHTML = ''; }
 }
@@ -909,6 +929,7 @@ async function rebuild(allowRead, forceCap){
       var bx = $('pages'); bx.innerHTML = ''; S.pages.forEach(function(c){ bx.appendChild(c); });
       $('readBox').hidden = true; $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = false; S.finished = true;
       setSt('다 됐어요 (새로 그림): ' + S.pages.length + '쪽 · ' + (ai7 ? 'Claude 가 ' + ai7.aiLines + '줄을 읽음' + (ai7.engineLines ? ', ' + ai7.engineLines + '줄은 엔진이 읽은 대로' : '') + (ai7.offBars ? ' · 박자가 안 맞는 마디 ' + ai7.offBars + '개(확인해 주세요)' : '') : 'Claude 를 쓰지 못해 엔진이 읽은 대로 · ' + (TabScan.summary ? TabScan.summary(rec.report) : '')), 100, true);
+      return S.pages.length > 0;
     }catch(err){ console.error(err); clearFinished(); setSt('새로 그리기 실패: ' + (err && err.message || err), 0); }
     return;
   }
@@ -933,6 +954,7 @@ async function rebuild(allowRead, forceCap){
   if(S.rec && o.lyric === 'ai'){ var read = 0, all = 0; S.rec.models.forEach(function(m){ lyricBoxes(m).forEach(function(t){ all++; if(tokens(t.value).length) read++; }); }); extra += ' · 가사 ' + read + '/' + all + '곳을 새로 적음'; }
   if(S.rec && o.solfa === 'ai'){ extra += ' · 계이름 ' + S.rec.marks.reduce(function(a, l){ return a + l.length; }, 0) + '개'; }
   setSt('다 됐어요: 악보 ' + n + '줄 · ' + S.pages.length + '쪽' + extra + note + (needRead ? ' · 가사·계이름은 아직 읽지 않음(캡처 그대로)' : ''), 100, true);
+  return my === rebuildN && !forceCap && S.pages.length > 0;
 }
 ['showTitle','showArtist','clean','gapSel','lyFont','lySize'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(); }); });
 Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ S.stavesUser = true; $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
@@ -1106,6 +1128,7 @@ $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
 /* 5번 [악보 완성하기]: 캡처만 한 상태에서도 누를 수 있다 — 아직 안 한 3번(이어 붙이기)·4번(줄 나누기)을 지금 설정대로 차례로 한 뒤 완성한다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게」).
    3번·4번을 이미 했으면 그 결과를 그대로 쓴다(손으로 고른 것을 다시 하지 않는다). 3번은 단추를 눌렀을 때와 똑같이 한다(겹침 확인 포함) */
 $('finishBtn').addEventListener('click', async function(){
+  var captured = S.systems;
   if(S.busy || !S.systems.length) return; this.disabled = true;
   try{
     if(!S.stitched || !S.rawLines) await runStitch(false);
@@ -1117,12 +1140,14 @@ $('finishBtn').addEventListener('click', async function(){
       nt.textContent = '⏳ 아직 새로 그린 악보가 아니에요 — 지금 보이는 것은 캡처한 그림이에요. Claude 가 줄을 읽는 중이고, 다 읽으면 이 자리가 새 악보로 바뀝니다. (위쪽 게이지에서 진행을 볼 수 있어요)';
       $('pages').insertBefore(nt, $('pages').firstChild); $('pdf').disabled = true; $('gp').disabled = true;
     }catch(e){ console.warn(e); } }
-    if(S.lines){ await rebuild(radio('draw') === 'new'); saveLast(); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if(S.lines){ var done = await rebuild(radio('draw') === 'new'); saveLast(); if(done) releaseVideo(captured); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   } finally { this.disabled = !S.systems.length; }
 });
 $('longPdf').addEventListener('click', async function(){
+  var captured = S.systems;
   if(!S.longs || !S.longs.length) return; this.disabled = true; $('longMsg').textContent = '긴 PDF를 만드는 중…';
   try{ var cs = $('clean').checked ? S.longs.map(cleanCanvas) : S.longs, bytes = await makePdf(cs, function(c){ var k = Math.min(0.5, 14400 / c.width); return [c.width * k, c.height * k]; }), nm = outName() + ' (긴 악보).pdf', how = await saveFile(nm, bytes, 'application/pdf');
+    if(how !== 'declined') releaseVideo(captured);
     $('longMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」를 저장했어요 — 가로로 긴 한 줄 악보' + (cs.length > 1 ? ' (너무 길어 ' + cs.length + '쪽으로 나뉨)' : '') + '.'; }
   catch(err){ $('longMsg').textContent = '긴 PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
@@ -1179,21 +1204,26 @@ async function makePdf(pages, sizeOf){
 }
 function outName(){ var t = $('title').value.trim(), a = $('artist').value.trim(); return safeName(t && a ? t + ' - ' + a : (t || a || S.fileName.replace(/\.[^.]+$/, '') || '악보')); }
 $('capPdf').addEventListener('click', async function(){
+  var captured = S.systems;
   var on = S.systems.filter(function(x){ return x.on; }); if(!on.length || S.busy) return; this.disabled = true; $('capPdfMsg').textContent = 'PDF를 만드는 중…'; await new Promise(function(r){ setTimeout(r, 30); });
   try{ var list = on.map(function(x){ try{ return { src: enhanceLine(x.src), g: (x.g || 0) * 2 }; }catch(e){ return { src: x.src, g: x.g || 0 }; } });   // 옅은 줄 살리고 또렷하게(4번과 같은 다듬기)
     var pg = layout({ list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = outName() + ' (캡처).pdf', how = await saveFile(nm, bytes, 'application/pdf');
+    if(how !== 'declined') releaseVideo(captured);
     $('capPdfMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」 (' + pg.length + '쪽)를 저장했어요.' + (how === 'link' ? ' 내려받기 폴더를 확인하세요.' : ''); }
   catch(err){ console.error(err); $('capPdfMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
 $('pdf').addEventListener('click', async function(){
+  var captured = S.systems;
   if(!S.pages.length) return; this.disabled = true; $('saveMsg').textContent = 'PDF를 만드는 중…';
   try{ var bytes = await makePdf(S.pages), how = await saveFile(outName() + '.pdf', bytes, 'application/pdf');
+    if(how !== 'declined') releaseVideo(captured);
     $('saveMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + outName() + '.pdf」 (' + S.pages.length + '쪽)를 저장했어요.' + (how === 'link' ? ' 내려받기 폴더를 확인하세요.' : ''); }
   catch(err){ $('saveMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
 $('gp').addEventListener('click', async function(){
+  var captured = S.systems;
   if(!S.systems.length) return; this.disabled = true; $('saveMsg').textContent = '악보를 읽어 기타프로 파일을 만드는 중…';
   try{
     if(!S.lines){ $('saveMsg').textContent = '먼저 [악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
@@ -1209,18 +1239,52 @@ $('gp').addEventListener('click', async function(){
     try{ var vt = S.systems.filter(function(x){ return x.on && !x.flow && x.t >= 0; }).map(function(x){ return Math.round(x.t * 1000) / 1000; });
       if(vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
     var bytes = TabGP.writeGp(gpTab, { tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra }), r = await TabGP.save(bytes, outName() + '.gp');
+    releaseVideo(captured);
     $('saveMsg').textContent = (TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.') + (withPdf ? ' 완성된 악보 PDF 도 파일 안에 함께 넣었어요.' : ' (악보를 완성한 뒤 받으면 PDF 도 함께 들어가요.)');
     setSt('기타프로 파일: ' + (TabScan.summary ? TabScan.summary(rec.report) : ''), 100, true);
   }catch(err){ $('saveMsg').textContent = err && err.code === 'declined' ? '저장을 취소했어요.' : '기타프로 파일 만들기 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
 
-/* ───── 작업 기억: 제목·가수·모든 옵션·악보 자리·찾은 줄(뺀 줄 포함)·결과, 그리고 넣었던 영상 파일까지 ─────
+/* ───── 작업 기억: 제목·가수·모든 옵션·악보 자리·찾은 줄(뺀 줄 포함)·결과, 그리고 완성 전의 임시 영상 ─────
    바뀔 때마다 저장하고, 다시 열면 그 순간 그대로 되살린다.
    공용 resume.js(이 기기 + claude.ai 안에서는 주인 클라우드)에 악보 줄과 설정을, 영상 파일은 크기가 커서 이 기기에만 둔다. */
 function db(){ return new Promise(function(res, rej){ var rq = indexedDB.open('capture7', 1); rq.onupgradeneeded = function(){ rq.result.createObjectStore('kv'); }; rq.onsuccess = function(){ res(rq.result); }; rq.onerror = function(){ rej(rq.error); }; }); }
 function kvPut(k, v){ return db().then(function(d){ return new Promise(function(res){ var tx = d.transaction('kv', 'readwrite'); if(v == null) tx.objectStore('kv').delete(k); else tx.objectStore('kv').put(v, k); tx.oncomplete = function(){ d.close(); res(true); }; tx.onerror = tx.onabort = function(){ d.close(); res(false); }; }); }).catch(function(){ return false; }); }
 function kvGet(k){ return db().then(function(d){ return new Promise(function(res){ var rq = d.transaction('kv').objectStore('kv').get(k); rq.onsuccess = function(){ d.close(); res(rq.result || null); }; rq.onerror = function(){ d.close(); res(null); }; }); }).catch(function(){ return null; }); }
+/* 먼저 키를 비교하고 같은 쓰기 트랜잭션 안에서만 지운다. 예전 판의 사본은
+   직접 다시 캡처한 경우에만 저장 시각·이름·크기를 함께 대조한다. */
+async function removeVideoCopy(source){
+  if(source.key && !source.saving && source.at == null) return;
+  if(source.saving && !(await source.saving)) return;
+  var d = await db();
+  try{
+    await new Promise(function(resolve, reject){
+      var tx = d.transaction('kv', 'readwrite'), store = tx.objectStore('kv'), rq = store.get('video');
+      rq.onsuccess = function(){
+        var v = rq.result;
+        if(!v) return;
+        var same = source.key ? v.key === source.key :
+          !v.key && source.at && v.at === source.at && v.name === source.name && v.blob && v.blob.size === source.size;
+        if(same) store.delete('video');
+      };
+      tx.oncomplete = resolve; tx.onabort = function(){ reject(tx.error); };
+    });
+  }finally{ d.close(); }
+}
+function releaseVideo(captured){
+  var source = activeVideo;
+  if(!source || S.busy || !captured.length || captured !== S.systems || captured !== source.systems) return;
+  activeVideo = null; source.systems = null;
+  vid.pause(); vid.removeAttribute('src'); vid.load();
+  URL.revokeObjectURL(S.url); S.url = null; S.vw = S.vh = 0; S.keepMeta = false;
+  $('vf').value = ''; drag = null; pv.width = 0; pv.height = 0;
+  $('regInfo').textContent = ''; $('prevFile').hidden = true; setGo(true);
+  $('info').textContent = '악보를 추출했습니다. 다시 캡처하려면 영상을 다시 골라 주세요.';
+  removeVideoCopy(source).catch(function(){
+    if(!activeVideo) $('info').textContent = '악보를 추출했지만 이 기기의 임시 영상을 지우지 못했습니다.';
+  });
+}
 function optsNow(){ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
 function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }
 var saveT = null, saveBusy = false, saveAgain = false, restoring = true;
@@ -1245,6 +1309,7 @@ async function doSave(){
         for(i = 0; i < cvs.length; i++){ var bl = await new Promise(function(r){ cvs[i].toBlob(r, 'image/jpeg', qs[qi]); }); blobs.push(bl); total += bl.size; }
         qi++;
       } while(total > LIMIT && qi < qs.length);
+      cvs.forEach(function(c){ c.width = 0; c.height = 0; });
       var pos = []; sheets.forEach(function(sh, si){ sh.items.forEach(function(it){ pos.push({ sp: si, y: it.y, w: it.s.src.width, h: it.s.src.height }); }); });
       S.pack = { sig: sig, blobs: blobs, pos: pos };
     }
@@ -1254,8 +1319,11 @@ async function doSave(){
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
     var meta = { v: 1, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
+    var link = { at: meta.at, key: activeVideo && activeVideo.key, captured: !!activeVideo && activeVideo.systems === S.systems };
     if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
+    await kvPut('videoLink', link);
     if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
   }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); }
   saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); }
@@ -1263,19 +1331,23 @@ async function doSave(){
 async function restoreLast(){
   try{
     var v = window.SoohoResume ? await SoohoResume.load('capture7') : await kvGet('last');
-    if(v && v.meta && !S.vw && !S.systems.length){
+    if(v && v.meta && !videoChosen && !S.systems.length){
       var m = v.meta; applyOpts(m.opts);
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
       var fl = v.files || [], bms = [];
       if((m.sys || []).length && m.sys[0].sp != null){
         for(var q = 0; q < fl.length; q++) bms.push(await createImageBitmap(fl[q].blob || fl[q]));
+        if(videoChosen){ bms.forEach(function(b){ b.close(); }); return; }
         m.sys.forEach(function(it){
           var bm = bms[it.sp]; if(!bm) return;
           var c = mk(it.w, it.h); c.getContext('2d').drawImage(bm, 0, it.y, it.w, it.h, 0, 0, it.w, it.h);
           S.systems.push({ src: c, g: it.g, on: it.on !== false, flow: it.flow, t: it.t });
         });
+        bms.forEach(function(b){ b.close(); });
       } else for(var i = 0; i < (m.sys || []).length && i < fl.length; i++){      // 예전 방식(줄마다 한 장)으로 저장된 것
-        var f = fl[i].blob || fl[i], bm0 = await createImageBitmap(f), c0 = mk(bm0.width, bm0.height); c0.getContext('2d').drawImage(bm0, 0, 0);
+        var f = fl[i].blob || fl[i], bm0 = await createImageBitmap(f);
+        if(videoChosen){ bm0.close(); return; }
+        var c0 = mk(bm0.width, bm0.height); c0.getContext('2d').drawImage(bm0, 0, 0); bm0.close();
         S.systems.push({ src: c0, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
       }
       if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
@@ -1293,14 +1365,17 @@ async function restoreLast(){
       }
     }
     /* 넣었던 영상 파일 (이 기기에만 기억) */
-    var vf = await kvGet('video');
-    if(vf && vf.blob && !S.vw){
+    var link = !videoChosen && await kvGet('videoLink');
+    var vf = !videoChosen && await kvGet('video');
+    if(vf && vf.blob && !videoChosen && (!m || (vf.key ? link && m.at === link.at && link.key === vf.key : m.file === vf.name))){
+      activeVideo = { key: vf.key, at: vf.at, name: vf.name, size: vf.blob.size };
+      if(vf.key && m && link.captured) activeVideo.systems = S.systems;
       S.keepMeta = true; S.url = URL.createObjectURL(vf.blob); S.fileName = vf.name || S.fileName; vid.src = S.url;
       $('info').textContent = '지난번 영상 「' + (vf.name || '') + '」을 다시 여는 중…';
       $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + (vf.name || '') + '」 — 영상 파일도 기억되어 있어 다시 고르지 않아도 됩니다.';
     }
   }catch(e){ console.warn('작업 되살리기 실패', e); }
-  restoring = false;
+  finally{ restoring = false; if(videoChosen) saveLast(); }
 }
 restoreLast();
 if(window.SoohoResume && SoohoResume.settings) try{ SoohoResume.settings('capture7', ['cap7.']); }catch(e){}

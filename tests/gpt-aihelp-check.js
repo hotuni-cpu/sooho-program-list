@@ -23,5 +23,11 @@ function harness(owner){
  assert.equal(h.calls,1);assert.equal(r.mode,'gpt');assert.equal(missing.label,'7');assert.equal(missing.gptAccepted,true);assert.notEqual(missing.verified,true);assert.equal(high.label,'4');assert.equal(low.label,'6');assert.equal(medium.label,'8');assert.equal(h.taught,0);assert.equal(r.taught,0);
  assert(h.requests[0].includes('#1:?'));assert(h.records.some(x=>x.o.kind==='gpt-proposal'&&x.o.confirmed===false&&x.o.answers.length===2));
  assert(!h.records.some(x=>x.p.startsWith('fixes/')));assert.equal(h.api.undoGpt(),1);assert.equal(missing.label,'3');assert.equal(missing.reject,true);h.api.disconnectGpt();assert.equal(h.api.state().gpt,false);
+ const pending=harness(true);await pending.api.init();
+ const candidate={...digit('17',.91),margin:.1,smallPair:true,guessed:true};
+ const pr=await pending.api.improve([{digits:[candidate,digit('4',.98)],staves:[],texts:[]}],[pending.canvas()],{title:'synthetic',fresh:true});
+ assert.equal(pr.digits,1);assert.equal(pending.calls,0);assert.equal(pending.taught,0);
+ assert.notEqual(candidate.verified,true);
  console.log('AIHelp mock: owner-only, reject priority, validation, no auto learning, undo OK');
 })().catch(e=>{console.error(e);process.exit(1);});
+

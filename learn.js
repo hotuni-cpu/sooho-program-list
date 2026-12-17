@@ -472,7 +472,7 @@
     (models || []).forEach(function (m, mi) {
       if (!m || !m.digits) return;
       m.digits.forEach(function (d) {
-        if (!d.z || d.reject || d.ignored || d.learned || d.voted || d.ai || d.styleFix || d.taught) return;
+        if (!d.z || d.reject || d.ignored || d.learned || d.voted || d.ai || d.styleFix || d.taught || (d.smallPair && !d.verified)) return;
         var l = String(d.label); if (!/^(\d{1,2}|X)$/.test(l) || !(d.score >= 0.90) || !(d.margin >= 0.08)) return;
         added += stPut(book, l, d.z, ratioOf(d), d.score);
       });

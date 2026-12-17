@@ -835,7 +835,7 @@
         const src = canvases[mi]; if (!src) return;
         (m.digits || []).forEach(d => {
           if (d.ignored || d.merged || d.verified || !d.box) return;
-          if (E3 && E3.eligible && E3.eligible(d) && !(gptLive() && (d.guessed||d.inferred||d.synthetic||d.filled))) return;
+          if (E3 && E3.eligible && E3.eligible(d) && !((!claudeLive() && d.smallPair) || (gptLive() && (d.guessed||d.inferred||d.synthetic||d.filled)))) return;
           const st = (m.staves || []).find(s => d.y >= s.top - 1 && d.y <= s.bot + 1);
           digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label, fp: fps[mi], x: d.x / src.width, y: d.y / src.height });
         });

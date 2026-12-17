@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 10:20">
+  <meta name="sooho-upgrade" content="2026-12-17 10:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5737,7 +5737,11 @@ const GPV_BOOST = (() => {
       /* 마디에 박자의 위치를 지킨다 (2026-12-06 수호): alphaTab 은 긴 음에 자리를 조금만 더 줘서(3박 음과 1박 음이 거의 반반) 커서가 긴 음에서는 느리게, 짧은 음에서는 빠르게 간다.
          → 박 자리를 정한 뒤(scaleToWidth) 각 박을 「마디 안에서 제 시각에 맞는 자리」(첫 박 자리 ~ 마디 끝을 시간 비율로 나눈 곳) 쪽으로 옵션 비율(기본 90%)만큼 옮긴다.
          음표가 빽빽해 글자가 겹치게 되면 겹치지 않을 만큼만 물러선다(타협) — 그래도 안 되면 그 마디는 원래 자리. 꾸밈음은 제 본음과 함께. 오선·타브 같은 식이라 2단도 줄이 맞는다 */
+      // 가로 합주에서 파트별로 간격을 다시 나누면 같은 시각의 음도 서로 다른 x에 놓인다.
+      // 여러 트랙을 함께 그릴 때에는 엔진이 모든 보표에 적용한 공통 박 위치를 유지한다.
+      const sharedBeatGrid = () => S.hz && S.api?.tracks?.length > 1;
       const beatKeepSpace = (vc, W) => {
+        if (sharedBeatGrid()) return;
         const P = beatKeep() / 100; if (!(P > 0) || !vc.beatGlyphs || !(W > 0)) return;
         const on = g => g.x + (g.onTimeX || 0);
         vc.beatGlyphs.forEach(arr => {
@@ -5762,6 +5766,7 @@ const GPV_BOOST = (() => {
         });
       };
       const siSpace = vc => {
+        if (sharedBeatGrid()) return;
         const TI = AT.model.SlideInType; if (!TI || !vc.beatGlyphs) return;
         let f = 12; try { f = S.api.settings.display.resources.tablatureFont.size || 12; } catch (e) { /* 무시 */ }
         const need0 = f * 2.4, isSi = g => (g.beat.notes || []).some(n => n.slideInType === TI.IntoFromBelow || n.slideInType === TI.IntoFromAbove), on = g => g.x + (g.onTimeX || 0);
@@ -10041,7 +10046,30 @@ const GPV_BOOST = (() => {
     try { slDraw(); } catch (e) { console.warn('슬라이드 아웃 그리기', e); }
     CUR.c = null;
     S.beats = new Map();
+    S.hzPaths = null;
     rows.forEach(sy => sy.bars.forEach(mb => {
+      if (S.hz) {
+        // 빈 보컬의 온쉼표가 다른 파트의 박을 덮지 않게 한다. 같은 시각이면 소리 나는 음, 위쪽 보표 순이다.
+        const byTick = new Map(), { x: left, w } = mb.realBounds;
+        (mb.bars || []).forEach((staff, rank) => {
+          for (const be of staff.beats || []) {
+            const b = be.beat, x = be.onNotesX, start = b?.playbackStart;
+            if (!b || b.isEmpty || b.graceType || !Number.isFinite(start) || start < 0 ||
+                !Number.isFinite(x) || x < left || x >= left + w) continue;
+            const priority = (b.notes?.length ? 0 : mb.bars.length) + rank;
+            if (!byTick.has(start) || priority < byTick.get(start).priority) byTick.set(start, { x, start, priority });
+          }
+        });
+        // 꾸밈음·여러 성부의 어긋난 자리 때문에 선이 거꾸로 움직이지 않게 한다.
+        const list = [];
+        for (const p of [...byTick.values()].sort((a, b) => a.start - b.start)) {
+          while (list.length && p.x <= list[list.length - 1].x && p.priority < list[list.length - 1].priority) list.pop();
+          if (!list.length || p.x > list[list.length - 1].x) list.push(p);
+        }
+        if (!list.length || list[0].start > 0) list.unshift({ x: left, start: 0 });
+        S.beats.set(mb.index, list);
+        return;
+      }
       const bb = (mb.bars || []).find(b => b.beats && b.beats.length);
       if (!bb) return;
       const list = [];
@@ -10173,26 +10201,49 @@ const GPV_BOOST = (() => {
     if (!vw || !limit) return x;
     const anchor = vw * 0.3 - offset;
     const goal = clamp(x - anchor, 0, limit);
+    // 늦게 도착한 재생 알림만 무시한다. 실제 반복·탐색은 새 위치로 즉시 이동한다.
     const prev = S.hzMotion;
-    let pos = goal;
-    // 마디를 되풀이하거나 직접 이동할 때만 뒤로 간다. 그 밖에는 시간 간격이 길어져도 목표를 넘거나 반대로 가지 않는다.
-    const smallBack = prev && tick < prev.tick && prev.tick - tick < 240;
-    if (prev && (smallBack || (barIndex >= prev.bar && tick >= prev.tick)) && Math.abs(goal - prev.pos) < vw * 0.5) {
-      const dt = Math.max(0, now - prev.time);
-      const k = -Math.expm1(-dt / 55);
-      pos = prev.pos + Math.max(0, goal - prev.pos) * k;
-      if (goal === limit && limit - pos < 0.5) pos = limit;
-    }
-    S.hzMotion = { pos, time: now, tick: smallBack ? prev.tick : tick, bar: smallBack ? prev.bar : barIndex };
-    if (Math.abs(P.scrollLeft - pos) > 0.25) P.scrollLeft = pos;
+    if (prev && tick < prev.tick && prev.tick - tick < 240 && barIndex <= prev.bar && Math.abs(x - prev.x) < vw * 0.5) return prev.cursor;
+    if (Math.abs(P.scrollLeft - goal) > 0.25) P.scrollLeft = goal;
     S.hzSelf = P.scrollLeft;
     // 실제로 스크롤된 양만큼 커서도 옮겨서 화소 단위 반올림 때문에 좌우로 떨리지 않게 한다.
-    return anchor + S.hzSelf + (x - anchor - goal);
+    const cursor = x + (S.hzSelf - goal);
+    S.hzMotion = { x, tick, bar: barIndex, cursor };
+    return cursor;
   }
-  // 가장 위의 보컬이 온쉼표이거나 마디마다 첫 음표의 여백이 달라도 모든 파트가 같은 마디 경계를 이어서 지난다.
+  // 연주 순서대로 실제 음표를 잇는다. 보통 마디선에서는 다음 마디 첫 음까지, 반복·건너뛰기에서는 줄 끝까지만.
+  function hzPath(start) {
+    const es = entries();
+    if (S.hzPaths?.entries !== es) {
+      const paths = new Map();
+      let path = [];
+      const add = (t, x) => {
+        const prev = path[path.length - 1];
+        // 앞뒤 속도의 조화평균을 접선으로 쓰면 매 음을 제때 지나면서도 역행이나 급격한 속도 변화가 없다.
+        const v = prev ? (x - prev.x) / (t - prev.start) : 0;
+        if (prev) prev.v = path.length === 1 ? v : v > 0 && prev.v > 0 ? 2 * prev.v * v / (prev.v + v) : 0;
+        path.push({ start: t, x, v });
+      };
+      es.forEach((e, i) => {
+        const points = S.beats.get(e.index);
+        if (!points || e.end <= e.start) { path = []; return; }
+        paths.set(e.start, path);
+        for (const p of points) if (p.start < e.end - e.start) add(e.start + p.start, p.x);
+        const next = es[i + 1];
+        if (!next || next.index !== e.index + 1 || next.start !== e.end || !S.beats.has(next.index)) {
+          const bb = barLayout(e.index).bb;
+          add(e.end, Math.max(path[path.length - 1].x, bb.x + bb.w - 4));
+          path = [];
+        }
+      });
+      S.hzPaths = { entries: es, paths };
+    }
+    return S.hzPaths.paths.get(start);
+  }
   function cursorPosition(list, bb, tick, start, end, rawTick) {
     if (!S.hz || !S.playing) return cursorX(list, bb, tick - start, end - start);
-    const x = bb.x + bb.w * clamp((rawTick - start) / Math.max(1, end - start), 0, 1);
+    const path = hzPath(start);
+    const x = path ? cursorX(path, bb, rawTick, end) : cursorX(list, bb, rawTick - start, end - start);
     const follow = hzFlow(x, rawTick, bb.index);
     return ENS.on ? cursorX(list, bb, tick - start, end - start) : follow;
   }
@@ -10343,7 +10394,12 @@ const GPV_BOOST = (() => {
     const a = list[lo], nx = list[lo + 1];
     const endX = nx ? nx.x : bb.x + bb.w - 4;
     const endT = nx ? nx.start : Math.max(a.start + 1, duration);
-    return a.x + (endX - a.x) * clamp((rel - a.start) / Math.max(1, endT - a.start), 0, 1);
+    const dt = Math.max(1, endT - a.start), u = clamp((rel - a.start) / dt, 0, 1);
+    if (a.v != null && nx) {
+      // 가로 한 줄만 단조 3차 보간. 스크롤에 시간 지연을 추가하면 음이 날 때 커서가 음표보다 뒤처진다.
+      return a.x + (endX - a.x) * u * u * (3 - 2 * u) + dt * u * (1 - u) * ((1 - u) * a.v - u * nx.v);
+    }
+    return a.x + (endX - a.x) * u;
   }
 
   function drawCursor(tick) {
@@ -12631,7 +12687,11 @@ const GPV_BOOST = (() => {
         if (!String(b.__ly?.[0] || '').trim()) continue;
         words++; if (b.__lyA === 'T') anchors++;
       }
-      if (words && (anchors > timed || (anchors === timed && words > count))) {
+      // 반주에 우연히 더 많은 글자가 있어도 멜로디 음표에 붙은 가사를 먼저 쓴다. 직접 맞춘 시간은 유지한다.
+      const vocal = Math.floor(partRank(t)) === 0;
+      const currentVocal = source >= 0 && Math.floor(partRank(score.tracks[source])) === 0;
+      if (words && (anchors > timed || (anchors === timed &&
+          (vocal !== currentVocal ? vocal : words > count)))) {
         source = ti; timed = anchors; count = words;
       }
     });
@@ -12747,7 +12807,59 @@ const GPV_BOOST = (() => {
     }
     return bars;
   }
+  // 자막에는 한 단어를 시작 마디에 통째로 저장한다. 악보에서는 쉼표 사이의 실제 발음 자리에 나눠 적는다.
+  // 파일에 저장된 자막 시각과 반주 음표는 그대로 둔다.
+  function melodyLyricBars(score, track, bars) {
+    const out = new Map(bars);
+    let group = [];
+    const finish = () => {
+      const line = group; group = [];
+      if (line.length < 2 || line.length > 8) return;
+      const chars = line.flatMap(a => a.chars);
+      if (chars.length < 3 || !chars.every(c => /^[가-힣][.,!?…~]*$/u.test(c.text))) return;
+      // 이미 한 마디 안에 들어가는 가사는 다른 마디로 옮기지 않는다.
+      if (!line.some(a => a.chars.length > a.notes.length)) return;
+      const slots = line.flatMap(a => a.notes.map(b => ({ b, bi:a.bi })));
+      // 예전 파일에 붙임줄이 없어도 마디 경계의 같은 음을 다시 발음할 자리가 없는 경우만 건너뛴다.
+      if (slots.length > chars.length) {
+        const repeated = slots.filter(({b,bi},k) => k && bi !== slots[k-1].bi && b.playbackStart === 0 &&
+          b.notes.length === 1 && slots[k-1].b.notes.length === 1 && b.notes[0].realValue === slots[k-1].b.notes[0].realValue &&
+          !bars.get(bi)?.some(r=>r.at===0));
+        if (repeated.length && slots.length - repeated.length === chars.length) {
+          for (const slot of repeated) slots.splice(slots.indexOf(slot),1);
+        }
+      }
+      // 박을 늘여 부르는 짧은 두 마디에서는 한 음이 더 있을 수 있다. 어느 쪽에 여유가 있는지 확실할 때만 둔다.
+      if (line.length === 2 && slots.length === chars.length + 1) {
+        const later = line[1], overflow = line[0].chars.length > line[0].notes.length;
+        if (overflow && later.chars.length === 0 && later.notes.length >= 3 &&
+            bars.get(line[0].bi)?.some(r=>r.end > line[0].dur)) slots.splice(slots.length-2,1);
+        else if (!overflow && later.chars.length > later.notes.length && later.notes.length >= 3 && later.notes.at(-1).notes[0].realValue === later.notes.at(-2).notes[0].realValue) slots.splice(slots.length-2,1);
+      }
+      if (slots.length !== chars.length || slots.some((s,i)=>Math.abs(chars[i].bi - s.bi)>1)) return;
+      const mapped = new Map(line.map(a=>[a.bi,[]]));
+      slots.forEach(({b,bi},i)=>mapped.get(bi).push({w:chars[i].text,at:b.playbackStart,end:b.playbackStart+b.playbackDuration}));
+      mapped.forEach((v,k)=>out.set(k,v));
+    };
+    const list = track.staves[0]?.bars || [];
+    for (let bi = 0; bi < list.length; bi++) {
+      const beats=(list[bi].voices[0]?.beats || []).filter(b=>!b.graceType && !b.isEmpty);
+      const notes=beats.filter(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead));
+      const rows=bars.get(bi) || [], mb=score.masterBars[bi];
+      if (!beats.length || beats[0].isRest || mb?.isRepeatStart || rows[0]?.start) finish();
+      if (!beats.length) continue;
+      const chars=rows.flatMap(r=>lyricUnits(r.w).map(text=>({bi,text})));
+      // 마디 안의 쉼표를 가로질러 글자를 옮기지 않는다.
+      const a=beats.findIndex(b=>!b.isRest), z=beats.findLastIndex(b=>!b.isRest);
+      if (a<0 || beats.slice(a,z).some(b=>b.isRest)) { finish(); continue; }
+      group.push({bi,notes,chars,dur:mb.calculateDuration()});
+      if (beats.at(-1).isRest || mb.isRepeatEnd) finish();
+    }
+    finish();
+    return out;
+  }
   function notationLyrics(score, track, bars, vocal) {
+    if (vocal) bars = melodyLyricBars(score,track,bars);
     const out = new Map();
     track.staves[0].bars.forEach((bar,bi)=>{
       const rows = bars.get(bi), beats = bar.voices[0]?.beats || [];
@@ -12778,6 +12890,7 @@ const GPV_BOOST = (() => {
   function melodyPositions(score, bars) {
     const t = melodyStaff(score);
     if (!t) return bars;
+    bars = melodyLyricBars(score,t,bars);
     const result = new Map(bars);
     for (const [bi,rows] of bars) {
       const beats = t.staves[0]?.bars[bi]?.voices[0]?.beats || [];
@@ -12813,6 +12926,7 @@ const GPV_BOOST = (() => {
         !target.staves[0].bars.some(b=>b.voices[0]?.beats.some(x=>x.__lyA==='T'))) return;
     const map = notationLyrics(score,target,vocal ? bars : melodyPositions(score,bars),vocal);
     for(const st of target.staves) for(const bar of st.bars) for(const v of bar.voices) for(const b of v.beats) {
+      if (vocal && !bars.has(bar.index) && !v.beats.some(bt=>map.has(bt))) continue;
       const sol=(b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
       const verses = (b.lyrics || []).filter(x=>String(x)[0]!==SOLFA_MARK).slice(1);
       if(map.has(b)) { if(!sol.length) sol.push(SOLFA_GAP); sol.push(map.get(b)); }
@@ -12829,6 +12943,7 @@ const GPV_BOOST = (() => {
     const vocal = Math.floor(partRank(track))===0, bars = clockBars(clock);
     const map = notationLyrics(score,track,vocal ? bars : melodyPositions(score,bars),vocal);
     for (const st of track.staves) for (const bar of st.bars) for (const v of bar.voices) for (const b of v.beats) {
+      if (!bars.has(bar.index) && !v.beats.some(bt=>map.has(bt))) continue;
       const sol = (b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
       if (map.has(b)) sol.push(map.get(b));
       b.lyrics = sol.length ? sol : null;
@@ -25026,11 +25141,43 @@ const GPV_BOOST = (() => {
        올린 악보(PDF·사진은 인식 엔진으로 기타프로로 바꿈)를 연결해 둔 음원에 싱크 엔진(auxSyncFromMono)으로 따로 맞춰 마디마다의 시각을 재고, 지금 악보의 마디 시각과 가장 가까운 마디에 넣는다.
        그전 마디의 싱크는 그대로. 올린 악보가 지금 악보보다 앞에서 시작하거나 뒤까지 가면 악보 마디를 앞·뒤로 늘린다(12-15 07:05), 올린 악보에 없는 마디는 쉼표. 음원이 없거나 못 맞추면 첫 마디부터 차례로. 끝나면 공유 악보에도(shAutoUpdate) */
     const PART = { busy: false, reading: false };
-    function partMap(p1, p2) {   // p1 = 지금 악보 마디 시각(n+1개), p2 = 올린 악보 마디 시각(m+1개) → map[j] = 들어갈 마디(없으면 -1)
+    function partMap(p1, p2, base, incoming) {   // p1 = 지금 악보 마디 시각(n+1개), p2 = 올린 악보 마디 시각(m+1개) → map[j] = 들어갈 마디(없으면 -1)
       const n = p1.length - 1, m = p2.length - 1, best = new Array(n).fill(-1), bd = new Array(n).fill(1e9), map = new Array(m).fill(-1); let i = 0;
       for (let j = 0; j < m; j++) { while (i + 1 < n && Math.abs(p1[i + 1] - p2[j]) <= Math.abs(p1[i] - p2[j])) i++;
         const len = p1[i + 1] - p1[i], d = Math.abs(p1[i] - p2[j]); if (!(len > 0) || d > len * 0.5 || d >= bd[i]) continue;
         if (best[i] >= 0) map[best[i]] = -1; best[i] = j; bd[i] = d; map[j] = i; }
+      // 음원이 잠시 잘못 맞으면 원본 한 마디를 건너뛰고 뒤쪽에는 빈 마디를 만든다.
+      // 양 끝에서 각각 두 마디의 대응이 확실하고 사이의 마디 수와 박자표도 같을 때만 순서를 복원한다.
+      const lockedPair = j => {
+        const k = map[j];
+        return k >= 0 && map[j + 1] === k + 1 &&
+          bd[k] / (p1[k + 1] - p1[k]) + bd[k + 1] / (p1[k + 2] - p1[k + 1]) < 0.65;
+      };
+      for (let left = 1; left + 3 < m; left++) {
+        if (!lockedPair(left - 1)) continue;
+        const offset = map[left] - left;
+        if (map[left + 1] === left + 1 + offset) continue;
+        let right = left + 2;
+        for (; right + 1 < m && right - left <= 17; right++) {
+          if (map[right] === right + offset && lockedPair(right)) break;
+        }
+        if (right + 1 >= m || right - left > 17) continue;
+        let ok = true, missing = 0;
+        for (let j = left + 1; j < right; j++) {
+          const k = j + offset, a = base?.masterBars[k], b = incoming?.masterBars[j];
+          if (map[j] < 0) missing++;
+          if ((map[j] >= 0 && Math.abs(map[j] - k) > 1) ||
+              Math.abs(p2[j] - p1[k]) > (p1[k + 1] - p1[k]) * 1.5 ||
+              (a && b && (a.timeSignatureNumerator !== b.timeSignatureNumerator ||
+                a.timeSignatureDenominator !== b.timeSignatureDenominator || a.isFreeTime || b.isFreeTime))) ok = false;
+        }
+        if (!ok || missing !== 1) continue;
+        for (let j = left + 1; j < right; j++) {
+          const k = j + offset;
+          map[j] = k; best[k] = j; bd[k] = Math.abs(p2[j] - p1[k]);
+        }
+        left = right;
+      }
       return { map, best, bd };
     }
     const PART_RX = { '보컬': /보컬|vocal|voice|vox|melod|멜로디|노래/i, '드럼': /드럼|drum|perc/i, '베이스': /베이스|bass/i, '건반': /건반|piano|key|피아노|synth|organ/i, '통기타': /통기타|acoustic|어쿠|nylon|steel/i, '일렉기타': /일렉|elec|dist|over|clean|guitar|기타/i };
@@ -25278,7 +25425,7 @@ const GPV_BOOST = (() => {
             try { const st = STEM && STEM(), w = ({ '베이스': 'bass', '보컬': 'vocals', '건반': 'piano', '통기타': 'guitar', '일렉기타': 'guitar' })[partBase(part)] || '';
               if (w && st && AUX.stem && AUX.stem.key) { const mono = await st.stemMono(AUX.stem.key, w); if (mono) { s2 = await auxSyncFromMono(mono, st.SR, T2, w); if (s2) by = w; } } } catch (e) { console.warn('악보 올리기: 나눈 소리로 맞추기', e); }
             if (!s2) { const buf = await auxDecode(AUX.bytes); s2 = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T2, ''); }
-            if (s2 && Array.isArray(s2.pts) && s2.pts.length === m + 1) { M = partMap(p1, s2.pts); how = 'audio'; P1 = p1; P2 = s2.pts; log.t1 = [Math.round(p1[0] * 100) / 100, Math.round(p1[n] * 100) / 100]; log.t2 = [Math.round(s2.pts[0] * 100) / 100, Math.round(s2.pts[m] * 100) / 100]; log.by = by; log.conf = s2.conf; log.off = s2.off; log.bpm = s2.bpm; }
+            if (s2 && Array.isArray(s2.pts) && s2.pts.length === m + 1) { M = partMap(p1, s2.pts, S.score, ns); how = 'audio'; P1 = p1; P2 = s2.pts; log.t1 = [Math.round(p1[0] * 100) / 100, Math.round(p1[n] * 100) / 100]; log.t2 = [Math.round(s2.pts[0] * 100) / 100, Math.round(s2.pts[m] * 100) / 100]; log.by = by; log.conf = s2.conf; log.off = s2.off; log.bpm = s2.bpm; }
           } catch (e) { console.warn('악보 올리기: 음원에 맞추기', e); log.syncErr = String((e && e.message) || e).slice(0, 120); } finally { busy(null); } }
         if (!M) { const map = [], best = new Array(n).fill(-1); for (let j = 0; j < m; j++) { map.push(j < n ? j : -1); if (j < n) best[j] = j; } M = { map, best, bd: [] }; }
         const used = M.best.filter(j => j >= 0).length, first = M.map.findIndex(i => i >= 0), lastJ = M.map.length - 1 - M.map.slice().reverse().findIndex(i => i >= 0);
@@ -25309,7 +25456,13 @@ const GPV_BOOST = (() => {
         /* 올린 악보의 트랙: 마디를 (늘린) 지금 악보의 마디 자리로 다시 늘어놓는다 */
         nt.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
         nt.name = tname; nt.shortName = tname;
-        const wordClock = captureWordClock(H,N);
+        // 반주에만 있던 일반 가사를 보컬의 확정된 자막 시각으로 바꾸지 않는다.
+        const oldSource = S.score.tracks[captionSource(S.score)];
+        const hasLyrics = tr => tr.staves.some(st=>st.bars.some(bar=>bar.voices[0]?.beats.some(b=>scoreLyric(b))));
+        const incomingWords = !vocal && Math.floor(partRank(nt))===0 && hasLyrics(nt);
+        const untimedBacking = oldSource && Math.floor(partRank(oldSource))!==0 &&
+          !oldSource.staves.some(st=>st.bars.some(bar=>bar.voices[0]?.beats.some(b=>b.__lyA==='T')));
+        const wordClock = incomingWords && untimedBacking && !S.score.__wordClock ? null : captureWordClock(H,N);
         useExistingLyrics(base, nt, wordClock);
         const placed = { m, arr: Array.from({ length: N }, (_, i) => srcOf(i)) };   // 이 파트가 놓인 마디 자리 — 같은 PDF 의 다음 파트가 그대로 씀
         try { const usedCh = new Set(); base.tracks.forEach((t, k) => { if (k !== rep) { usedCh.add(t.playbackInfo.primaryChannel); usedCh.add(t.playbackInfo.secondaryChannel); } });

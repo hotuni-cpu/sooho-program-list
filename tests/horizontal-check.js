@@ -8,8 +8,9 @@ async function check(browser, canvas) {
     const bars = fn => Array.from({ length: 44 }, (_, i) => fn(i)).join(' | ');
     const notes = bars(i => i % 7 === 2 ? '0.3.1' : i % 4 ? '0.3.4 2.2.4 2.1.4 2.2.4'
       : '0.3.8 0.3.8 2.1.8 0.3.8 2.2.8 0.3.8 2.1.8 2.2.8');
+    const melody = bars(i => ['e4.2 a4.8 g4.8 f4.8 e4.8', 'e4.4 a4.8 f4.8 a4.2', 'r.4 a4.4 e4.4 a4.4', 'r.1'][i % 4]);
     const tex = ['\\title "Horizontal"', '\\tempo 120', '.',
-      '\\track "Vocal"', '\\staff {score} \\tuning piano \\instrument 0', bars(() => 'r.1'),
+      '\\track "Vocal"', '\\staff {score} \\tuning piano \\instrument 0', melody,
       '\\track "Bass"', '\\staff {score tabs} \\tuning G2 D2 A1 E1 \\clef F4 \\instrument 33', notes,
       '\\track "Piano"', '\\staff {score} \\tuning piano \\instrument 0', bars(() => 'a3.2 d4.2'),
       '\\track "Guitar"', '\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 25', notes].join('\n');
@@ -17,12 +18,14 @@ async function check(browser, canvas) {
     sc.masterBars[5].isDoubleBar = true;
     sc.masterBars[8].isRepeatStart = true;
     sc.masterBars[11].repeatCount = 2;
+    sc.rebuildRepeatGroups();
     sc.tracks[1].staves[0].bars[14].barLineRight = AT.model.BarLineStyle.LightLight;
     viewerTest.signature = () => JSON.stringify(sc.tracks.map(t => t.staves[0].bars.map(b => [b.barLineLeft, b.barLineRight])));
     viewerTest.before = viewerTest.signature();
     loadScore(sc, '', true);
   });
   await page.waitForFunction(() => viewerTest.S.layoutReady && viewerTest.S.score.title === 'Horizontal' && viewerTest.entries().length >= 44);
+  let maxError = 0;
   for (const scale of [0.65, 0.85, 1, 1.25, 1.65]) {
     await page.evaluate(z => {
       const { S } = viewerTest;
@@ -32,6 +35,41 @@ async function check(browser, canvas) {
       S.api.render();
     }, scale);
     await page.waitForFunction(() => viewerTest.S.layoutReady);
+    maxError = Math.max(maxError, await page.evaluate(() => {
+      const { S, el, entries, drawCursor, cursorFast } = viewerTest;
+      const bars = S.api.boundsLookup.staffSystems[0].bars;
+      const lineX = () => document.querySelector('.curbeat').getBoundingClientRect().left + 1 - el.at.getBoundingClientRect().left;
+      let n = 0, err = 0, repeated = false, last;
+      S.hzMotion = S.hzUserT = null;
+      S.playing = true;
+      try {
+        for (const e of entries()) {
+          const b = bars[e.index];
+          // 커서 계산용 배열과 독립적으로, 실제 멜로디 음표 머리의 가운데와 일치하는지 본다.
+          // 보컬이 온쉼표인 마디에서는 반주 음표를 확인한다.
+          const staff = b.bars.find(s => s.beats.some(v => v.notes?.length));
+          for (const be of staff.beats) {
+            const head = be.notes?.[0]?.noteHeadBounds;
+            if (!head) continue;
+            (n++ % 2 ? cursorFast : drawCursor)(e.start + be.beat.playbackStart);
+            const x = lineX(), gap = Math.abs(x - head.x - head.w / 2);
+            if (!(gap <= 0.6)) throw Error((e.index + 1) + '마디 ' + be.beat.playbackStart + '틱 음표 오차 ' + gap);
+            err = Math.max(err, gap);
+            if (last && e.index < last.index && x < last.x) repeated = true;
+            last = { index: e.index, x };
+          }
+          // 마디 경계의 바로 양쪽에서 서로 떨어진 음표로 순간이동하면 안 된다.
+          if (e.index === 16 || e.index === 19) {
+            cursorFast(e.end - 0.01);
+            const left = lineX();
+            cursorFast(e.end);
+            if (Math.abs(lineX() - left) > 1) throw Error('마디 경계에서 커서 급이동');
+          }
+        }
+        if (n < 140 || !repeated) throw Error('음표 또는 도돌이표 검사 누락');
+        return err;
+      } finally { S.playing = false; }
+    }));
     await page.evaluate(({ canvas, scale }) => {
       const { S, el, signature, before } = viewerTest, row = S.systems[0], surface = el.at.querySelector('.at-surface');
       const verify = (ok, what) => { if (!ok) throw Error(scale + '× ' + what); };
@@ -70,6 +108,18 @@ async function check(browser, canvas) {
     performance.now = () => now;
     S.playing = true;
     try {
+      // 세로선 양쪽 여백까지 지나가는 마지막 음 구간은 마디 전체 평균보다 빠르다.
+      // 이 악보에서 그려진 음 간격과 재생 시각으로 실제 필요한 최대 이동 속도를 잰다.
+      const bars = S.api.boundsLookup.staffSystems[0].bars;
+      const anchors = new Map();
+      for (const e of entries().filter(e => e.index >= 16 && e.index <= 26)) {
+        for (const staff of bars[e.index].bars) for (const be of staff.beats) {
+          const t = e.start + be.beat.playbackStart;
+          if (be.notes?.length && !anchors.has(t)) anchors.set(t, be.onNotesX);
+        }
+      }
+      const points = [...anchors].sort((a, b) => a[0] - b[0]);
+      const speed = Math.max(...points.slice(1).map(([t, x], i) => (x - points[i][1]) * 1.92 / (t - points[i][0])));
       const jumps = [16.67, 33, 50, 80, 100].map(dt => {
         S.hzMotion = S.hzUserT = null;
         let first, prev, max = 0;
@@ -82,8 +132,7 @@ async function check(browser, canvas) {
           if (!cursor.width || Math.abs(cursor.left + 1 - anchor) > 1) throw Error(dt + 'ms 커서 고정 실패');
           max = Math.max(max, x - prev); prev = x;
         }
-        const widest = Math.max(...S.systems[0].barBounds.map(b => b.w));
-        if (prev - first < 1000 || max > widest * dt / 2000 + 2) throw Error(dt + 'ms 정지 또는 급이동 ' + max);
+        if (prev - first < 1000 || max > speed * dt * 1.2 + 1) throw Error(dt + 'ms 정지 또는 급이동 ' + max + ' / ' + speed * dt);
         return dt + 'ms ' + max + 'px';
       });
       paper.dispatchEvent(new WheelEvent('wheel', { deltaX: -100, cancelable: true }));
@@ -104,7 +153,7 @@ async function check(browser, canvas) {
   await page.click('#btnHz');
   await page.waitForFunction(() => !viewerTest.S.hz && viewerTest.S.layoutReady && viewerTest.S.systems.length > 1);
   if (!await page.evaluate(() => viewerTest.signature() === viewerTest.before)) throw Error('페이지 전환 후 악보 변경');
-  console.log(canvas ? 'Canvas' : 'SVG', '확대율 5종과 페이지 전환 통과, 프레임당 최대 이동', results.join(', '));
+  console.log(canvas ? 'Canvas' : 'SVG', '확대율 5종과 페이지 전환 통과, 음표 오차 최대', maxError.toFixed(2), 'px, 프레임당 최대 이동', results.join(', '));
   await page.close();
 }
 

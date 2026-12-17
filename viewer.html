@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 17:25">
+  <meta name="sooho-upgrade" content="2026-12-17 19:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -16053,12 +16053,22 @@ const GPV_BOOST = (() => {
   async function waitDeviceIdle() {
     while (deviceBusy()) await new Promise(resolve => setTimeout(resolve, 2000));
   }
-  async function deviceAudio(id, d) {
-    const src = d.audioId || id;
-    const bytes = await shGet(src + '.audio');
-    if (!bytes.length || (/^[a-f0-9]{64}$/i.test(d.audioHash || '') && crypto.subtle &&
-        await shHash(bytes) !== d.audioHash.toLowerCase())) throw new Error('공유 음원 확인 실패');
-    return bytes;
+  async function deviceAudio(id, d, progress = false) {
+    const src = d.audioId || id, hash = String(d.audioHash || '').toLowerCase();
+    const read = async (key, gauge) => {
+      const bytes = gauge ? await dlbGet(key + '.audio', 6) : await shGet(key + '.audio');
+      if (!bytes.length || (/^[a-f0-9]{64}$/.test(hash) && crypto.subtle &&
+          await shHash(bytes) !== hash)) throw new Error('공유 음원 확인 실패');
+      return bytes;
+    };
+    try { return await read(src, progress); }
+    catch (e) {
+      // 옛 방식(곡 ID)의 파일이 남아 있으면 같은 음원 지문일 때에만 복구한다.
+      if (src !== id && /^[a-f0-9]{64}$/.test(hash) && crypto.subtle && /\(404\)|공유 음원 확인 실패/.test(String(e?.message || e))) {
+        try { return await read(id, false); } catch (e2) { /* 원래 실패 이유를 유지 */ }
+      }
+      throw e;
+    }
   }
   function deviceRecord(d, audio) {
     return { name: d.name, type: d.type, fromVideo: !!d.fromVideo,
@@ -16144,7 +16154,7 @@ const GPV_BOOST = (() => {
       Object.assign(DLB, { on: true, done: 0, cur: 0, tot: (gp ? 0 : 0.5) + (d.hasAudio && d.key ? 6 + nSt * 4 : 0) + (d.src && d.src.ext ? 1 : 0) || 1 }); dlbShow(0);
       if (!gp) { busy('공유 악보를 받는 중…'); gp = await dlbGet(it.id + '.gp', 0.5); }
       const name = d.gpName || ((d.title || '악보') + '.gp');
-      let audioFail = false, audioSkip = false;
+      let audioFail = false, audioSkip = false, audioError = '';
       /* 합주 모드에서는 공유 서버에서 음원을 받지 않는다 (2026-12-08 수호: 「합주 모드에서는 공유 폴더에서 음원은 받지 않도록, 내 보관함은 받아도 좋아」) — 이 기기에 있는 음원은 그대로 씀 */
       /* Claude 버전(수호 — 합주의 리더)은 합주 모드에서도 음원까지 모두 받는다 (2026-12-10 07:23 수호: 「클로드 버전은 음원까지 모두 받아야 해, 리더거든」) */
       if (d.hasAudio && d.key && ENS.on && !inClaudeBand() && (pend?.audio || !(await BOX.hasAudio(d.key)))) audioSkip = true;
@@ -16155,7 +16165,14 @@ const GPV_BOOST = (() => {
         const seeded = !replaced && had?.stemsPending && had.blob?.size && had.sync;
         if (replaced || seeded || !(had && had.blob?.size && had.sync)) {   // 이 기기에 이미 연결해 둔 소리가 있으면 그것이 우선
           busy('음원을 받는 중…');
-          const audio = seeded ? new Uint8Array(await had.blob.arrayBuffer()) : await deviceAudio(it.id, d);
+          const audio = seeded ? new Uint8Array(await had.blob.arrayBuffer()) : await deviceAudio(it.id, d, true);
+          // 원곡과 보내 준 싱크를 악기별 음원보다 먼저 저장한다. 분리 음원 오류나 저장 공간 부족으로 원곡 연결까지 없어지지 않게.
+          const record = seeded ? had : deviceRecord(d, audio);
+          if (!seeded) {
+            record.stemsPending = !!STEM();
+            if (!(await LAST.putKey(d.key, record))) throw new Error('음원 저장 공간을 확인해 주세요');
+          }
+          try {
           if (Array.isArray(d.stems) && d.stems.length && STEM()) {
             let m0 = null; try { m0 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m0 = null; }
             if (!m0) {
@@ -16174,14 +16191,15 @@ const GPV_BOOST = (() => {
           }
           /* 음원을 받을 때는 나눠 둔 악기별 음원도 무조건 같이 받는다 (2026-12-10 08:31 수호: 「다운받을 때 음원 분리를 무조건 원곡이랑 같이 받아와야지」) — 음원 지문으로 올라온 것 */
           else if (STEM()) { let m1 = null; try { m1 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m1 = null; } if (!m1) await stemFromServer(audio, d.name); }
-          if (seeded) {
+          if (record.stemsPending) {
             const current = await LAST.getKey(d.key);
-            if (current?.stemsPending && current.at === had.at) {
+            if (current?.stemsPending && current.at === record.at) {
               delete current.stemsPending; await LAST.putKey(d.key, current);
             }
-          } else if (!(await LAST.putKey(d.key, deviceRecord(d, audio)))) throw new Error('음원 저장 공간을 확인해 주세요');
+          }
+          } catch (e) { console.warn('악기별 음원 받기 실패 — 원곡은 저장됨', e); }
         }
-      } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; }   // 음원을 못 받아도 악보는 연다
+      } catch (e) { console.warn('공유 음원 받기', e); audioFail = true; audioError = String(e?.message || e); }   // 음원을 못 받아도 악보는 연다
       // 원본(PDF·사진)이 같이 올라와 있으면 이 기기에 기억 → 1번 「📄 원본 열기」「새로 변환」
       let srcHad = null; if (d.src && d.src.ext && (fromBox || ENS.on)) { try { srcHad = await LAST.getKey('src:' + name); } catch (e) { srcHad = null; } }
       if (d.src && d.src.ext && !srcHad && !ENS.on) { try { busy('원본을 받는 중…'); const sb = await dlbGet(it.id + '.' + d.src.ext, 1); const ty = d.src.type || (d.src.ext === 'pdf' ? 'application/pdf' : 'image/' + (d.src.ext === 'png' ? 'png' : 'jpeg'));
@@ -16199,7 +16217,7 @@ const GPV_BOOST = (() => {
       else openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
       if (!fromBox || (rec && rec.at !== d.at)) try { await BOX.put({ id: it.id, title: d.title || it.title || '', folder: d.folder || '', folderTitle: it.folderTitle || (rec && rec.folderTitle) || '', at: d.at, gpName: name, gp: new Blob([gp]), meta: d, pend: audioFail || audioSkip ? pend : null, audio: await BOX.hasAudio(d.key) }); } catch (e) { console.warn('내 보관함에 넣기', e); }
       else if (rec && (rec.pend || (d.key && !rec.audio && await BOX.hasAudio(d.key)))) try { if (!audioFail && !audioSkip) rec.pend = null; rec.audio = await BOX.hasAudio(d.key); await BOX.put(rec); } catch (e) { /* 무시 */ }
-      if (audioFail || audioSkip) if (!audioSkip) toast(audioSkip ? '🥁 합주 모드라 「' + (d.title || name) + '」의 음원은 받지 않았어요' : '「' + (d.title || name) + '」의 음원은 받지 못했어요', 3500);
+      if (audioFail && !audioSkip) toast('「' + (d.title || name) + '」의 음원을 받지 못했어요' + (audioError ? ': ' + audioError : ''), 5500);
       return true;
     } catch (e) { busy(null); dlbEnd(); console.error(e); if (!lib) toast('공유 악보를 열지 못했어요: ' + ((e && e.message) || e), 6000); return false; }
     finally { if (S.readingScore === rev) S.readingScore = 0; }
@@ -27048,7 +27066,7 @@ window.gpvOpts = {
         if (it.kind && (it.kind === 'folder' || it.sound)) { var y = { kind: it.kind, folder: it.folder || '', gp: !!(it.files && it.files.gp), stems: (it.files && it.files.stems) || [], hasAudio: !!it.sound, src: !!(it.files && (it.files.pdf || it.files.image)) }; metaCache[it.id + '|' + it.at] = y; return Promise.resolve(Object.assign({}, it, y)); }
         return fetch(HOST() + '/s/' + it.id + '.json').then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (m) {
           /* 정보 파일을 못 받아도 목록에 적힌 폴더에 둔다 — 전에는 폴더가 빈 값이 되어 곡이 맨 위 폴더로 가 버려 「올렸는데 파일이 없어」(12-13 02:01 수호). 못 받은 것은 기억하지 않고 다음에 다시 */
-          var x = { kind: (m && m.kind) || it.kind || 'score', folder: (m && m.folder) || it.folder || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || (it.files && it.files.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound, src: !!(m && m.src) || !!(it.files && (it.files.pdf || it.files.image)) };
+          var x = { kind: (m && m.kind) || it.kind || 'score', folder: (m && m.folder) || it.folder || '', gp: !!(m && m.gp) || !!(it.files && it.files.gp), stems: (m && m.stems) || (it.files && it.files.stems) || [], hasAudio: !!(m && m.hasAudio) || !!it.sound, audioId: (m && m.audioId) || it.audioId || '', src: !!(m && m.src) || !!(it.files && (it.files.pdf || it.files.image)) };
           if (m) metaCache[it.id + '|' + it.at] = x; return Object.assign({}, it, x);
         });
       }));
@@ -27057,12 +27075,12 @@ window.gpvOpts = {
   }
   // 음원 미리 듣기. Claude 안(커넥터로 주고받을 때)은 주소로 바로 못 들으므로 「▶ 음원 듣기」를 누르면 받아서 튼다
   function audioEl(it) {
-    var net = window.__gpvShNet;
-    if (!(net && net.viaMcp())) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST() + '/s/' + it.id + '.audio'; au.style.width = '100%'; return au; }
+    var net = window.__gpvShNet, audioId = it.audioId || it.id;
+    if (!(net && net.viaMcp())) { var au = document.createElement('audio'); au.controls = true; au.preload = 'none'; au.src = HOST() + '/s/' + audioId + '.audio'; au.style.width = '100%'; return au; }
     var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = '▶ 음원 듣기';
     b.addEventListener('click', function () {
       if (b.disabled) return; b.disabled = true;   // 「음원을 받는 중…」 글은 안 띄움 (2026-12-10 수호)
-      fetch(HOST() + '/s/' + it.id + '.audio').then(function (r) { if (!r.ok) throw new Error('받지 못했어요 (' + r.status + ')'); return r.blob(); }).then(function (bl) {
+      fetch(HOST() + '/s/' + audioId + '.audio').then(function (r) { if (!r.ok) throw new Error('받지 못했어요 (' + r.status + ')'); return r.blob(); }).then(function (bl) {
         var au = document.createElement('audio'); au.controls = true; au.src = URL.createObjectURL(bl); au.style.width = '100%';
         b.replaceWith(au); au.play().catch(function () { /* 무시 */ });
       }).catch(function (er) { b.disabled = false; b.textContent = '▶ 음원 듣기'; say((er && er.message) || String(er), true); });

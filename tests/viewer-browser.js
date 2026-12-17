@@ -7,7 +7,7 @@ const engine = process.env.ALPHATAB_PATH || path.join(root, 'alphatab-sooho.js')
 const viewer = fs.readFileSync(path.join(root, 'viewer.html'), 'utf8').replace('  function loadSample() {',
   '  window.viewerTest = { S, el, AT, loadScore, entries, drawCursor, cursorFast, openFiles, viewerRecognition };\n  function loadSample() {').replace('    S.partVocal = (redo)', '    window.viewerTest.part = PART;\n    S.partVocal = (redo)');
 
-async function viewerPage(browser, canvas = false) {
+async function viewerPage(browser, canvas = false, beforeLoad) {
   const page = await browser.newPage({ viewport: { width: 1250, height: 820 }, serviceWorkers: 'block' });
   const origin = 'http://127.0.0.1:47777';
   await page.context().routeWebSocket('**/*', socket => socket.close());
@@ -28,6 +28,7 @@ async function viewerPage(browser, canvas = false) {
     const prefs = { myInst: '모든 파트', lite: '0', canvas: canvas ? '1' : '0', staves: 'scoretab', barsMode: '4', hl: 'red' };
     for (const [k, v] of Object.entries(prefs)) localStorage.setItem('gpv.' + k, v);
   }, canvas);
+  if (beforeLoad) await beforeLoad(page);
   await page.goto(origin + '/viewer.html');
   await page.waitForFunction(() => window.viewerTest?.S.layoutReady);
   return page;

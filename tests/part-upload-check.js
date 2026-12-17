@@ -2,8 +2,8 @@
 const assert = require('node:assert/strict');
 const { chromium, viewerPage } = require('./viewer-browser');
 
-async function check(browser) {
-  const page = await viewerPage(browser), writes = [], dialogs = [];
+async function check(browser, remote = false) {
+  const page = await viewerPage(browser, false, remote ? mockLibrary : null), writes = [], dialogs = [];
   page.on('dialog', d => { dialogs.push(d.message()); d.dismiss(); });
   page.on('pageerror', e => console.error(e.message));
   page.on('console', m => { if (m.type() === 'warning' && /악보 올리기|파트 파일 공유|공유 악보 자동 수정/.test(m.text())) console.warn(m.text().slice(0,220)); });
@@ -49,22 +49,34 @@ async function check(browser) {
   }
   const orig = [['Acoustic Guitar',2],['Electric Guitar 1',3],['Bass',4]];
   assert.deepEqual(await upload(7,'일렉기타 2'),[...orig,['일렉기타 2',7]]);
+  if (remote) {
+    assert.equal(await page.evaluate(async () => (await viewerTest.S.libVersions(viewerTest.S.fileName)).length), 2);
+    await page.waitForFunction(() => fakeR2.held);
+  }
   assert.deepEqual(await upload(8,'일렉기타 2'),[...orig,['일렉기타 2',8]]);
   assert.deepEqual(writes,[]);
-  // 같은 이름으로 저장된 이전 판도 열 수 있어야 한다.
-  await page.waitForFunction(async () => {
-    const {S} = viewerTest;
-    return (await S.libVersions(S.fileName)).length >= 3;
-  }, null, {timeout: 5000});
-  await page.evaluate(async () => {
+  // 저장을 마쳤다는 응답 직후의 목록을 한 번만 읽는다. 새로고침을 기다리면 누락을 놓친다.
+  const checkVersions = () => page.evaluate(async () => {
     const {S, AT} = viewerTest, frets = [];
-    for (const v of await S.libVersions(S.fileName)) {
+    const versions = await S.libVersions(S.fileName);
+    if (versions.length !== 3) throw Error('저장 직후 악보함에 원본과 두 판이 모두 있어야 함. 실제 ' + versions.length);
+    for (const v of versions) {
       const [f] = await S.libFetch(v.it);
       const sc = AT.importer.ScoreLoader.loadScoreFromBytes(new Uint8Array(await f.arrayBuffer()),S.api.settings);
       if (sc.tracks.length === 4) frets.push(sc.tracks[3].staves[0].bars[0].voices[0].beats[0].notes[0].fret);
     }
     if (!frets.includes(7) || !frets.includes(8)) throw Error('기존 악보 판 누락 ' + JSON.stringify(frets));
   });
+  await checkVersions();
+  if (remote) {
+    // 최신 3개 목록이 모두 도착한 다음, 과거의 2개 목록을 뒤늦게 돌려준다.
+    await page.waitForFunction(() => fakeR2.newest);
+    await page.evaluate(() => fakeR2.release());
+    await page.waitForFunction(() => fakeR2.oldFinished);
+    await checkVersions();
+    console.log('온라인 악보함 저장 직후 조회와 목록 응답 순서 역전 통과');
+    return;
+  }
   await page.evaluate(meta=>{viewerTest.S.shItem={...meta,fileName:meta.gpName};},meta);
   assert.deepEqual(await upload(9,'일렉기타 2'),[...orig,['일렉기타 2',9]]);
   assert.deepEqual(writes,['/s/main.gp','/s/main.json','/s/part.gp','/s/part.json']);
@@ -84,9 +96,46 @@ async function check(browser) {
   assert.equal(merged.length,5);
   assert.equal(writes.filter(x=>x==='/s/main.gp').length,4);
   assert(!writes.some(x=>x.includes('wrong')));
+  await page.close();
   console.log('선택 후 질문 없이 파트 추가·교체, 연결된 공유 폴더 갱신, 다중 파트 순차 적용 통과');
 }
+// viewerPage의 외부 차단을 유지하고 R2 악보함만 메모리에서 흉내 낸다.
+async function mockLibrary(page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('sooho.shKey','offline-fixture');
+    const docs = new Map(), blobs = new Map(), prefix = 'data__users__guest__library__items__';
+    const state = window.fakeR2 = {}, hold = new Promise(resolve => { state.release = resolve; });
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, opt = {}) => {
+      const u = new URL(input instanceof Request ? input.url : input, location.href);
+      if (u.origin !== 'https://sooho-sound.hotuni.workers.dev') return original(input,opt);
+      const p = decodeURIComponent(u.pathname);
+      if (p === '/check') return Response.json({role:'admin'});
+      if (p === '/r2/music-work/owner.json') return Response.json({uid:'guest'});
+      if (p === '/r2/music-work' && u.searchParams.get('p') === prefix) {
+        const items = [...docs.keys()].map(name => ({name}));
+        if (items.length === 2) { state.held = true; await hold; state.released = true; }
+        return Response.json({items});
+      }
+      if (p.startsWith('/r2/music-work/' + prefix)) {
+        const name = p.split('/').pop();
+        if (opt.method === 'PUT') { docs.set(name,JSON.parse(opt.body)); return Response.json({}); }
+        // 응답 본문을 소비한 다음 이벤트 루프에서 검사를 재개한다.
+        const key = state.released ? 'oldFinished' : docs.size === 3 ? 'newest' : '';
+        if (key) setTimeout(() => { state[key] = true; }, 0);
+        return Response.json(docs.get(name));
+      }
+      if (p.startsWith('/r2/music-score/')) {
+        if (opt.method === 'PUT') { blobs.set(p,opt.body); return Response.json({}); }
+        if (blobs.has(p)) return new Response(blobs.get(p));
+      }
+      if (p.startsWith('/r2/')) return Response.json({items:[]});
+      return Response.json({}, {status:404});
+    };
+  });
+}
+
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
-  try { await check(browser); } finally { await browser.close(); }
+  try { await check(browser); await check(browser, true); } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

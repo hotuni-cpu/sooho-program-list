@@ -83,7 +83,24 @@
       limit: function (k) { return more(function (n) { n.limit = k; }); },
       get: getAll,
       // 바뀐 것 알림: 30초마다 다시 읽음(저사양 — 클로드 db 처럼 바로 오지는 않음)
-      onSnapshot: function (cb, err) { var on = true, last = '', t = 0, first = true; var tick = function () { if (!on) return; clearTimeout(t); getAll().then(function (s) { var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; })); if (k !== last || first) { first = false; last = k; cb(s); } }).catch(function (e) { if (err) err(e); }).then(function () { if (on) t = setTimeout(tick, 30000); }); };
+      onSnapshot: function (cb, err) {
+        var on = true, last = '', t = 0, issued = 0, applied = 0;
+        // 연달아 저장하면 먼저 요청한 목록이 새 목록 뒤에 올 수 있다. 구독별로 응답 순서를 확인한다.
+        var tick = function () {
+          if (!on) return;
+          clearTimeout(t);
+          var request = ++issued;
+          getAll().then(function (s) {
+            if (!on || request < applied) return;
+            applied = request;
+            var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; }));
+            if (k !== last) { last = k; cb(s); }
+          }).catch(function (e) {
+            if (on && request === issued && err) err(e);
+          }).then(function () {
+            if (on && request === issued) t = setTimeout(tick, 30000);
+          });
+        };
         watchers.push(tick); tick(); return function () { on = false; clearTimeout(t); var i = watchers.indexOf(tick); if (i >= 0) watchers.splice(i, 1); }; }
     };
   }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 10:03">
+  <meta name="sooho-upgrade" content="2026-12-17 10:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2369,7 +2369,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="r2db.js?v=5"></script><script src="pchelper.js?v=3"></script>
+<script src="r2db.js?v=6"></script><script src="pchelper.js?v=3"></script>
 <script src="resume.js?v=7"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="aihelp.js?v=22"></script>
@@ -23448,7 +23448,13 @@ const GPV_BOOST = (() => {
       const all = () => tx('readonly', (st, put) => { const a = []; const r = st.openCursor(); r.onsuccess = () => { const c = r.result; if (!c) { put(a); return; } if (String(c.key).startsWith('item:')) a.push(Object.assign({}, c.value, { docId: String(c.key).slice(5) })); c.continue(); }; });
       const emit = async () => { try { const a = (await all()).sort((x, y) => (y.at || 0) - (x.at || 0)); const snap = { docs: a.map(it => ({ id: it.docId, data: () => it })) }; subs.forEach(f => { try { f(snap); } catch (e) { /* 무시 */ } }); } catch (e) { console.warn('악보함(기기)', e); } };
       const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      const docRef = id => ({ id, set: async v => { const o = Object.assign({}, v); delete o.docId; await set('item:' + id, o); emit(); }, update: async v => { const o = Object.assign({}, (await get('item:' + id)) || {}, v); delete o.docId; await set('item:' + id, o); emit(); }, delete: async () => { await del('item:' + id); emit(); } });
+      // 쓰기와 목록 반영을 한 작업으로 처리해 바로 이어지는 파트가 직전 판까지 읽게 한다.
+      const docRef = id => ({
+        id,
+        async set(v) { const o = { ...v }; delete o.docId; await set('item:' + id, o); await emit(); },
+        async update(v) { const o = { ...(await get('item:' + id)), ...v }; delete o.docId; await set('item:' + id, o); await emit(); },
+        async delete() { await del('item:' + id); await emit(); }
+      });
       /* 노란 앱(SoohoNative): 앱 밖 폴더 「문서/수호 악보함」 — 앱을 지우거나 새 판을 깔아도 남는다. 목록은 그 폴더의 _악보함.json, 악보는 원래 이름 그대로 */
       const N = () => window.SoohoNative && window.SoohoNative.libState ? window.SoohoNative : null;
       const IDX = '_악보함.json';
@@ -23575,10 +23581,28 @@ const GPV_BOOST = (() => {
       });
       meter.textContent = '악보 ' + L.items.length + '개 · ' + fmt(total);
     }
+    // R2는 쓰기에 성공한 뒤 별도로 목록을 읽는다. 먼저 요청한 옛 목록이 늦게 와도 새 판을 유지한다.
+    const confirmedScores = new Map();
+    function showSavedScore(ref, data) {
+      if (!L.r2 || data.kind !== 'score' || !ref.id) return;
+      const it = { ...data, docId: ref.id };
+      confirmedScores.set(ref.id, it);
+      L.items = [it, ...L.items.filter(x => x.docId !== ref.id)];
+      try { render(); } catch (e) { console.warn('악보함 표시', e); }
+    }
     function watch() {
       if (L.unsub) return;
       L.unsub = col().orderBy('at', 'desc').onSnapshot(snap => {
         L.items = snap.docs.map(d => Object.assign({ docId: d.id }, d.data())).filter(it => it && Array.isArray(it.parts));
+        if (confirmedScores.size) {
+          const byId = new Map(L.items.map(x => [x.docId, x]));
+          for (const [id, saved] of confirmedScores) {
+            const remote = byId.get(id);
+            if (remote?.at >= saved.at || Date.now() - saved.at > 30000) confirmedScores.delete(id);
+            else byId.set(id, saved);
+          }
+          L.items = [...byId.values()].sort((a, b) => (b.at || 0) - (a.at || 0));
+        }
         L.gotFirst();
         render();
       }, e => { console.warn(e); L.unsub = null; L.gotFirst(); say('악보함 목록을 불러오지 못했어요.', true); });
@@ -23616,7 +23640,12 @@ const GPV_BOOST = (() => {
           if (a.length !== b.length || !a.every((v, i) => v === b[i])) same = null;
         } catch (e) { same = null; }
       }
-      if (same) { try { await col().doc(same.docId).update(sh ? { at: Date.now(), shared: sh } : { at: Date.now() }); } catch (e) { /* ignore */ } return; }
+      if (same) {
+        const ref = col().doc(same.docId), patch = { at: Date.now() };
+        if (sh) patch.shared = sh;
+        try { await ref.update(patch); showSavedScore(ref, { ...same, ...patch }); } catch (e) { console.warn('악보함 갱신', e); }
+        return;
+      }
       /* 공유 악보에서 받은 새 판: 같은 공유 곡(또는 같은 이름) 칸을 새 파일로 바꿔 넣는다 — 같은 이름이 두 개 생기지 않게 */
       const old = sh ? (L.items.find(it => it.shared && it.shared.id === sh.id && it.kind === fileKind(first)) || L.items.find(it => it.name === first.name)) : null;
       const A = await assets();
@@ -23640,10 +23669,14 @@ const GPV_BOOST = (() => {
           const r = await A.upload(blob, (L.local || L.r2) ? { type: f.type || '', name: f.name } : { type: raw ? f.type : 'text/plain' });
           parts.push({ id: r.id, enc: raw ? 'raw' : 'b64', type: f.type || '', name: f.name });
         }
+        const ref = old ? col().doc(old.docId) : col().doc();
+        const entry = { name: first.name, kind, size: total, at: Date.now(), parts };
+        if (sh) entry.shared = sh;
+        await ref.set(entry);
+        showSavedScore(ref, entry);
         if (old) {
-          await col().doc(old.docId).set({ name: first.name, kind, size: total, at: Date.now(), parts, shared: sh });
           for (const pt of old.parts || []) { try { await A.delete(pt.id); } catch (x) { /* ignore */ } }
-        } else await col().doc().set(sh ? { name: first.name, kind, size: total, at: Date.now(), parts, shared: sh } : { name: first.name, kind, size: total, at: Date.now(), parts });
+        }
         say('');
       } catch (e) {
         console.error(e);
@@ -23733,6 +23766,7 @@ const GPV_BOOST = (() => {
       try {
         for (const pt of it.parts) { try { await A.delete(pt.id); } catch (e) { if (!(e && e.code === 'invalid_request')) throw e; } }
         await col().doc(it.docId).delete();
+        confirmedScores.delete(it.docId);
         if (!L.local && it.kind === 'score') await LAST.delKey(deviceScoreKey(it));
         if (it.shared?.id) await LAST.delKey('lib-meta:' + it.shared.id);
         toastOff('"' + it.name + '"을(를) 지웠어요.');

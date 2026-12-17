@@ -33,7 +33,7 @@
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=3.0.20').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
-    const jobs = [score, need('TabGP','tabgp.js?v=4.4.115'),
+    const jobs = [score, need('TabGP','tabgp.js?v=4.4.117'),
       need('ScoreLearn','learn.js?v=11').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {
@@ -2253,5 +2253,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.116', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.117', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

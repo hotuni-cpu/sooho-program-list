@@ -2771,7 +2771,7 @@
     }
   }
 
-  function create(reader) {
+  function create(reader, loadStrum) {
     async function tiedAnalyzer() {
       await reader.ready();
       const V4 = root.ScoreV4;
@@ -2794,7 +2794,30 @@
     }
 
     async function recognize(files, { title, solfa, fresh = false, busy = () => {}, ask = async () => null, fileName, onParts }) {
-      const r = await reader.recognize(files, { fretPairs, photoCanvas, title, fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
+      // 첫 쪽에 운지표와 빗금 단이 함께 있을 때만 전용 판독기를 쓴다.
+      // 일반 악보에서는 이미 펼친 PDF와 사진을 그대로 넘겨 두 번 그리지 않는다.
+      const cache = new Map();
+      if (loadStrum && reader.pages && files.length) {
+        const sheet = await loadStrum().catch(e=>{ console.warn('스트로크 모듈',e); return null; });
+        if (sheet) {
+          files = await reader.pages(files,busy);
+          const parts = [];
+          for (const f of files) {
+            const c = f.getContext ? f : await photoCanvas(f);
+            if (c!==f) cache.set(f,c);
+            let page;
+            try { page = sheet.readPage(c); }
+            catch (e) { console.warn('스트로크 판독 생략',e); break; }
+            if (!page) break;
+            parts.push(page);
+          }
+          if (parts.length && parts.length===files.length) {
+            const found = sheet.build(parts,title);
+            if (found) { busy(null); return found; }
+          }
+        }
+      }
+      const r = await reader.recognize(files, { fretPairs, photoCanvas: f=>cache.get(f) || photoCanvas(f), title, fresh, solfa, onProgress: (i, n) => busy('악보를 읽는 중… ' + i + ' / ' + n), onStatus: t => busy(t) });
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;

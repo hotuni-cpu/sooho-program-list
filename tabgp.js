@@ -2,6 +2,8 @@
  * 타브 자료 형식 (2번 MP3 타브 변환기와 같은 형식):
  *   { title, artist, bpm, timeSig:[4,4], tuning:[40,45,50,55,59,64](낮은 줄→높은 줄 MIDI 음높이), capo, instrument:'acoustic',
  *     bars:[{ beats:[{ units(16분음표=1, 4분=4, 온음표=16; 1·2·3·4·6·8·12·16만), notes:[{string(0=가장 낮은 줄), fret, pitch}], chord? }] }] }
+ *   마디의 repeatStart:true, repeatEnd:2는 되돌이 시작과 총 연주 횟수.
+ *   박의 diagram:{name:'C',frets:[-1,3,2,0,1,0]}은 낮은 줄부터 -1 뮤트, 0 개방현. stroke:'down' 또는 'up'은 실제 치는 박에만 준다.
  * TabGP.writeGp(tab, {instrumentInfo, tabber}) -> Uint8Array (.gp 파일 내용)
  * TabGP.save(bytes, 파일이름) -> 내려받기
  * 2026-11-29: 2번 프로그램 안에 있던 쓰기 코드를 옮겨 와 공용으로 만듦 (Claude). */
@@ -24,17 +26,62 @@
   const pitchXml = (name, m) =>
     `<Property name="${name}"><Pitch><Step>${STEPS[m % 12]}</Step><Accidental>${ACCS[m % 12]}</Accidental><Octave>${Math.floor(m / 12)}</Octave></Pitch></Property>`;
 
+  // GPIF의 줄 번호는 입력과 같이 가장 굵은 줄이 0이다. 뮤트한 줄은 Fret을 쓰지 않는다.
+  function diagramXml(id, name, frets) {
+    const label = name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const high = Math.max(...frets), base = high > 5 && !frets.includes(0) ? Math.min(...frets.filter(f => f > 0)) - 1 : 0;
+    const positions = frets.map((f, s) => f < 0 ? '' : `<Fret string="${s}" fret="${f - base}"/>`).join('');
+    const flags = ['ShowName', 'ShowDiagram', 'ShowFingering'].map(p => `<Property name="${p}" type="bool" value="${p !== 'ShowFingering'}"/>`).join('');
+    // 코드의 구성음이 분명한 경우에만 이름 외에 화음 정보도 넣는다.
+    const m = /^([A-G])([#b]?)(m|maj)?(7)?(?:\/([A-G])([#b]?))?$/.exec(name);
+    let harmony = '';
+    if (m) {
+      const key = (tag, step, acc) => `<${tag} step="${step}" accidental="${acc === '#' ? 'Sharp' : acc === 'b' ? 'Flat' : 'Natural'}"/>`;
+      const degree = (interval, alteration) => `<Degree interval="${interval}" alteration="${alteration}" omitted="false"/>`;
+      harmony = '<Chord>' + key('KeyNote', m[1], m[2]) + key('BassNote', m[5] || m[1], m[6] ?? m[2]) +
+        degree('Third', m[3] === 'm' ? 'Minor' : 'Major') + degree('Fifth', 'Perfect') +
+        (m[4] ? degree('Seventh', m[3] === 'maj' ? 'Major' : 'Minor') : '') + '</Chord>';
+    }
+    return `<Item id="${id}" name="${label}"><Diagram stringCount="${frets.length}" fretCount="${Math.max(5, high - base)}" baseFret="${base}" barStates="${frets.map(() => 1).join(' ')}">` +
+      positions + '<Fingering/>' + flags + harmony + '</Diagram></Item>';
+  }
+
+  function brushXml(beat) {
+    const direction = beat.stroke === 'down' ? 'Down' : beat.stroke === 'up' ? 'Up' : '';
+    if (!direction || !beat.notes.some(n => !beat.tieDest && !n.tieDest)) return '';
+    // GP8은 방향과 줄을 훑는 전체 시간(4분음표 960틱)을 따로 저장한다.
+    return `<Properties><Property name="Brush"><Direction>${direction}</Direction></Property></Properties>` +
+      '<XProperties><XProperty id="687935489"><Int>60</Int></XProperty></XProperties>';
+  }
+
   function buildGpif(tab, opt) {
     opt = opt || {};
     const o = [];
     const w = s => o.push(s);
     const tuning = tab.tuning;
     const ins = opt.instrumentInfo || INSTRUMENTS[tab.instrument] || INSTRUMENTS.acoustic;
+    const diagrams = new Map(), chordIds = new Map();
+    let gp8 = false;
+    for (const bar of tab.bars) {
+      if (bar.repeatStart || bar.repeatEnd) gp8 = true;
+      if (ins.family === 'piano') continue;
+      for (const beat of bar.beats) {
+        if (beat.stroke === 'down' || beat.stroke === 'up') gp8 = true;
+        if (!beat.diagram) continue;
+        const { name, frets } = beat.diagram;
+        if (typeof name !== 'string' || !name.trim() || !Array.isArray(frets) || frets.length !== tuning.length ||
+            !frets.every(f => Number.isInteger(f) && f >= -1)) throw new Error('코드 이름과 각 줄의 프렛을 확인해 주세요.');
+        const key = JSON.stringify([name, frets]);
+        if (!diagrams.has(key)) diagrams.set(key, {id: diagrams.size, name, frets});
+        chordIds.set(beat, diagrams.get(key).id);
+        gp8 = true;
+      }
+    }
     w('<?xml version="1.0" encoding="utf-8"?>');
     w('<GPIF>');
-    w('<GPVersion>7</GPVersion>');
-    w('<GPRevision required="12021" recommended="12023">12025</GPRevision>');
-    w('<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>');
+    w(gp8 ? '<GPVersion>8.1.3</GPVersion>' : '<GPVersion>7</GPVersion>');
+    w(gp8 ? '<GPRevision required="12024" recommended="13000">13007</GPRevision>' : '<GPRevision required="12021" recommended="12023">12025</GPRevision>');
+    w(`<Encoding><EncodingDescription>GP${gp8 ? 8 : 7}</EncodingDescription></Encoding>`);
     w('<Score>');
     w(`<Title>${cdata(tab.title)}</Title>`);
     for (const t of ['SubTitle', 'Artist', 'Album', 'Words', 'Music', 'WordsAndMusic', 'Copyright']) w(`<${t}>${cdata(t === 'Artist' ? (tab.artist || '') : '')}</${t}>`);
@@ -87,7 +134,8 @@
     w('<Property name="PartialCapoFret"><Fret>0</Fret></Property>');
     w(`<Property name="PartialCapoStringFlags"><Bitset>${'0'.repeat(tuning.length)}</Bitset></Property>`);
     w('<Property name="TuningFlat"><Enable/></Property>');
-    w('<Property name="DiagramCollection"><Items/></Property><Property name="DiagramWorkingSet"><Items/></Property>');
+    const items = diagrams.size ? '<Items>' + Array.from(diagrams.values(), d => diagramXml(d.id, d.name, d.frets)).join('') + '</Items>' : '<Items/>';
+    w(`<Property name="DiagramCollection">${items}</Property><Property name="DiagramWorkingSet">${items}</Property>`);
     w('</Properties></Staff></Staves>');
     }
     if (snd && snd.sounds && snd.automation) { w(snd.sounds); w('<Automations>' + snd.automation + '</Automations>'); } else {
@@ -97,10 +145,12 @@
     w('</Track></Tracks>');
     const [num, den] = tab.timeSig;
     w('<MasterBars>');
-    tab.bars.forEach((_, i) => {
+    tab.bars.forEach((bar, i) => {
       const k = tab.key;
+      const count = bar.repeatEnd === true ? 2 : bar.repeatEnd, end = Number.isInteger(count) && count >= 2;
+      const repeat = bar.repeatStart || end ? `<Repeat start="${!!bar.repeatStart}" end="${end}"${end ? ` count="${count}"` : ''}/>` : '';
       w(`<MasterBar><Key><AccidentalCount>${k ? k.accidentals : 0}</AccidentalCount><Mode>${k && k.mode === 'minor' ? 'Minor' : 'Major'}</Mode><Sharps>Sharps</Sharps></Key><Time>${num}/${den}</Time><Bars>${pno ? `${2 * i} ${2 * i + 1}` : i}</Bars>` +
-        (i === tab.bars.length - 1 ? '<DoubleBar/>' : '') + '</MasterBar>');
+        (i === tab.bars.length - 1 && !end ? '<DoubleBar/>' : '') + repeat + '</MasterBar>');
     });
     w('</MasterBars>');
     const barsX = [], voicesX = [], beatsX = [], notesX = [];
@@ -181,9 +231,11 @@
           noteId++;
         }
         beatsX.push(`<Beat id="${beatId}"><Dynamic>MF</Dynamic><Rhythm ref="${rhythm.get(key)[0]}"/>` +
-          (beat.chord ? `<FreeText>${cdata(beat.chord)}</FreeText>` : '') +
+          (chordIds.has(beat) ? `<Chord>${chordIds.get(beat)}</Chord>` : '') +
+          (beat.chord && beat.chord !== beat.diagram?.name ? `<FreeText>${cdata(beat.chord)}</FreeText>` : '') +
           '<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>' +
           (refs.length ? `<Notes>${refs.join(' ')}</Notes>` : '') +
+          brushXml(beat) +
           // 가사: 1줄 = 가사, 2줄 = 계이름 (기타프로 가사는 글자 색을 정할 수 없음)
           (beat.lyric || beat.solfa ? `<Lyrics><Line>${cdata(beat.solfa ? '\u2060' + beat.solfa : '')}</Line><Line>${cdata(beat.lyric || '')}</Line></Lyrics>` : '') + '</Beat>');
         ids.push(beatId++);
@@ -204,8 +256,11 @@
   function bytes(arr) { return new Uint8Array(arr); }
   function i32(v) { return [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]; }
   const utf8 = s => new TextEncoder().encode(s);
-  function binaryStylesheet() {
+  function binaryStylesheet(tab) {
     const e = [['StandardNotation/hideDynamics', 0, [1]], ['Global/DisplayTuning', 0, [1]], ['System/barIndexDrawType', 1, i32(1)]];
+    if (tab.bars.some(bar=>bar.beats.some(b=>b.diagram))) {
+      e.push(['System/drawChordInScore',0,[1]], ['Global/DrawChords',0,[0]]);
+    }
     const out = [...i32(e.length)];
     for (const [k, t, v] of e) { const b = utf8(k); out.push(b.length, ...b, t, ...v); }
     return bytes(out);
@@ -245,7 +300,7 @@
     const files = [
       ['VERSION', utf8('7.0')],
       ['Content/', new Uint8Array(0)],
-      ['Content/BinaryStylesheet', binaryStylesheet()],
+      ['Content/BinaryStylesheet', binaryStylesheet(tab)],
       ['Content/PartConfiguration', partConfiguration()],
       ['Content/LayoutConfiguration', layoutConfiguration()],
       ['Content/score.gpif', utf8(buildGpif(tab, opt))],

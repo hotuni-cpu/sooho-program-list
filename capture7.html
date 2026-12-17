@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-17 13:57">
+<meta name="sooho-upgrade" content="2026-12-17 14:33">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -225,7 +225,7 @@
         <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
         <label><input type="radio" name="draw" value="new"> 새로 그리기</label>
       </div><span class="muted">새로 그리기 = 읽은 타브 숫자·박자로 오선보와 타브를 처음부터 다시 그립니다(잘못 읽은 곳은 틀리게 나올 수 있어요).</span></div>
-    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처만 했어도 누를 수 있어요 — 3번·4번을 아직 안 했으면 지금 설정대로 저절로 한 뒤 완성합니다.</span></div>
+    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처한 그림과 줄을 그대로 쓰면 바로 완성합니다. AI 화질 향상은 4번에서 실행하세요.</span></div>
   </div>
 
   <div class="card">
@@ -1049,6 +1049,7 @@ async function runEngrave(quiet){
   $('engrBtn').disabled = true; setSt('악보를 줄로 나누는 중…', 60); await new Promise(function(r){ setTimeout(r, 40); });
   try{
     asCaptured(); var mode = radio('bars'), info = '';
+    if(!S.strips && mode !== 'raw') doStitch();
     clearFinished(); if(!quiet){ S.rec = null; S.recKey = ''; }
     if(mode === 'raw' || !S.strips || !S.strips.length){
       /* 캡처한 그대로여도 보표 줄은 진하게, 마디선은 진한 한 줄로 다듬는다 */
@@ -1355,7 +1356,7 @@ async function rebuild(allowRead, forceCap){
   if(!S.lines || !S.lines.length) return;
   if(S.pendingRi){ S.pendingRi.forEach(function(v, k){ if(S.lines[k]) S.lines[k].ri = v; }); S.pendingRi = null; }
   var my = ++rebuildN, o = { showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: radio('lyric'), solfa: radio('solfa'), clean: $('clean').checked, gap: +$('gapSel').value || 1 };
-  try{ await lyFontReady(); }catch(e){}
+  if(o.lyric==='ai' || o.solfa==='ai' || radio('draw')==='new') try{ await lyFontReady(); }catch(e){}
   if(radio('draw') === 'new' && !forceCap){
     /* 새로 그리기 (2026-12-06 수호: 「처음부터 다시 그려야지」 → 악보 전체를 읽은 내용으로 새로 그림) */
     if(!(S.rec && S.rec.tab) && !allowRead){ clearFinished(); setSt('「새로 그리기」는 5번의 [악보 완성하기]를 누르면 시작합니다.', 0); return; }
@@ -1575,14 +1576,37 @@ $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
   $('longHome').addEventListener('click', function(){ lb.scrollLeft = 0; });
   $('longEnd').addEventListener('click', function(){ lb.scrollLeft = lb.scrollWidth; });
 })();
-/* 5번 [악보 완성하기]: 캡처만 한 상태에서도 누를 수 있다 — 아직 안 한 3번(이어 붙이기)·4번(줄 나누기)을 지금 설정대로 차례로 한 뒤 완성한다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게」).
+// 캡처 그림 그대로 완성할 때는 원본 캔버스를 그대로 A4 배치에 전달한다.
+// 수동으로 이어 붙이거나 화질을 높인 결과는 유지한다.
+function directMode(){
+  return radio('bars')==='raw' && radio('draw')==='cap' && radio('lyric')==='cap' && radio('solfa')==='off';
+}
+function directLines(){
+  if(!S.rawLines){
+    S.rawLines=S.systems.filter(function(x){ return x.on; }).map(function(x){
+      return { src:x.src, clean:x.clean, g:x.g, flow:x.flow, from:x };
+    });
+    S.stitchInfo=null;
+  }
+  S.lines=S.rawLines.slice();
+  S.lines.direct=true;
+  S.stitched=S.engraved=true;
+  $('engrBtn').disabled=false;
+  $('engrInfo').textContent='캡처한 그림 '+S.lines.length+'줄을 바로 배치했습니다. AI로 화질을 높이려면 악보 줄 나누기를 눌러 주세요.';
+}
+ /* 5번 [악보 완성하기]: 캡처만 한 상태에서도 누를 수 있다 — 아직 안 한 3번(이어 붙이기)·4번(줄 나누기)을 지금 설정대로 차례로 한 뒤 완성한다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게」).
    3번·4번을 이미 했으면 그 결과를 그대로 쓴다(손으로 고른 것을 다시 하지 않는다). 3번은 단추를 눌렀을 때와 똑같이 한다(겹침 확인 포함) */
 $('finishBtn').addEventListener('click', async function(){
   var captured = S.systems;
   if(S.busy || !S.systems.length) return; this.disabled = true;
   try{
-    if(!S.stitched || !S.rawLines) await runStitch(false);
-    if(S.stitched && S.rawLines && (!S.engraved || !S.lines)) await runEngrave(false);
+    asCaptured();
+    var direct = directMode();
+    if(!S.systems.some(function(x){ return x.on; })){ setSt('사용할 캡처를 한 장 이상 선택해 주세요.',0); return; }
+    if((!S.stitched || !S.rawLines) && !(direct && radio('stitch')==='off')) await runStitch(false);
+    if(captured !== S.systems) return;
+    if(direct && (!S.engraved || !S.lines) && (S.rawLines || radio('stitch')==='off')) directLines();
+    else if(!direct && S.stitched && S.rawLines && (!S.engraved || !S.lines || S.lines.direct)) await runEngrave(false);
     /* 새로 그리기는 읽고 그리는 데 시간이 걸린다 → 먼저 캡처한 그림으로 만든 쪽을 미리 보여 주고, 다 그려지면 바꾼다 (2026-12-07 수호: 「완성하기 전에 캡처한 그림으로 미리보기 보여줘」) */
     if(S.lines && radio('draw') === 'new'){ try{ await rebuild(false, true); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setSt('캡처한 그림으로 먼저 보여 드려요. 이어서 새로 그리는 중…', 60);
       /* 이 그림은 아직 「새로 그린 악보」가 아니다 — 수호가 이것을 결과로 보고 「품질이 나쁘잖아」 함(2026-12-08). 그림 위에 큰 띠로 알리고, 저장 단추는 새로 그리기가 끝날 때까지 잠근다. 새 악보가 그려지면 띠는 함께 지워진다 */
@@ -1771,7 +1795,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -1883,7 +1907,10 @@ async function restoreLast(){
         /* 지난번에 끝내 둔 단계까지만 그대로 펼쳐 보인다 (새 작업은 시작하지 않음) */
         var stg = review && !review.active.length ? {} : (m.stage || {});
         S.choose = stg.choose || {}; S.checkMsg = stg.check || '';
-        if(stg.stitched){
+        if(stg.direct && directMode()){
+          if(radio('stitch')!=='off') await runStitch(true);
+          if(S.rawLines || radio('stitch')==='off') directLines();
+        } else if(stg.stitched){
           await runStitch(true);
           if(stg.engr === undefined){ S.lines = S.rawLines; S.engraved = true; $('finishBtn').disabled = false; renderLines(); }
           else if(stg.engr) await runEngrave(true);

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-17 10:23">
+<meta name="sooho-upgrade" content="2026-12-17 11:21">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -75,9 +75,9 @@
 
   <div class="card">
     <h2><span class="stepno">1</span> 영상 넣기</h2>
-    <label for="videoUrl"><strong>동영상 주소</strong></label>
-    <input id="videoUrl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…/영상.mp4" aria-describedby="urlHelp">
-    <div id="urlHelp" class="muted" role="status">MP4·WebM 직접 주소를 붙여넣거나 입력 후 Enter를 누르세요. 유튜브 시청 링크는 지원하지 않습니다.</div>
+    <label for="videoUrl"><strong>동영상 주소 · 유튜브는 최근 작업만</strong></label>
+    <input id="videoUrl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://youtu.be/… 또는 https://…/영상.mp4" aria-describedby="urlHelp">
+    <div id="urlHelp" class="muted" role="status">MP4·WebM 직접 주소는 붙여넣으면 바로 추출합니다. 유튜브 주소는 원본 링크가 기록된 이 기기의 최근 MP4 작업만 이어갈 수 있습니다. 새 유튜브 영상은 내려받을 수 없습니다.</div>
     <div id="drop">
       <input type="file" id="vf" accept="video/*,.mp4,.webm,.mkv,.mov,.m4v">
       <div class="muted" id="info" style="margin-top:8px">또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.</div>
@@ -349,6 +349,98 @@ function videoReady(player, signal){
     signal.addEventListener('abort', finish);
   });
 }
+/* 재생목록, 공유 추적값, 시각은 제외하고 영상 번호만 비교한다. */
+function watchId(url){
+  if(!url || url.protocol !== 'https:' || url.port || url.username || url.password) return '';
+  var h = url.hostname.toLowerCase().replace(/\.$/, ''), p = url.pathname.replace(/\/$/, '');
+  var v = url.searchParams.getAll('v'), id = '';
+  if(/^(?:www\.)?youtu\.be$/.test(h)) id = p.slice(1);
+  else if(/^(?:(?:www|m|music)\.)?youtube\.com$/.test(h)){
+    if(p === '/watch') id = v[0] || '';
+    else id = (/^\/(?:shorts|live|embed)\/([\w-]{11})$/.exec(p) || [])[1] || '';
+  }else if(/^(?:www\.)?youtube-nocookie\.com$/.test(h)){
+    id = (/^\/embed\/([\w-]{11})$/.exec(p) || [])[1] || '';
+  }
+  return /^[\w-]{11}$/.test(id) && v.length <= 1 && (!v.length || v[0] === id) ? id : '';
+}
+async function watchKey(id){
+  if(!id || !window.crypto || !window.crypto.subtle) return '';
+  var data = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('capture7:' + id));
+  return Array.from(new Uint8Array(data), function(n){ return n.toString(16).padStart(2, '0'); }).join('');
+}
+/* MP4의 출처 주소 칸만 본다. 본문·그림·설명란의 임의 링크를 사용하지 않는다.
+   영상 크기와 무관하게 필요한 상자 머리와 짧은 주소만 읽는다. */
+async function mp4WatchKey(blob){
+  try{
+    if(!blob || blob.size < 24) return '';
+    var budget = 192, found = '', conflict = false;
+    async function scan(start, end, level){
+      for(var pos = start; pos + 8 <= end; pos += size){
+        if(--budget < 0) throw new Error('box limit');
+        var d = new DataView(await blob.slice(pos, Math.min(pos+16, end)).arrayBuffer());
+        var size = d.getUint32(0), tag = String.fromCharCode(d.getUint8(4),d.getUint8(5),d.getUint8(6),d.getUint8(7)), head = 8;
+        if(!level && !pos && tag !== 'ftyp') return;
+        if(size === 1){ size = d.getUint32(8) * 4294967296 + d.getUint32(12); head = 16; }
+        if(!size && head === 8) size = end - pos;
+        if(!Number.isSafeInteger(size) || size < head || size > end-pos) throw new Error('bad box');
+        var body = pos + head, stop = pos + size;
+        if((level === 0 && tag === 'moov') || (level === 1 && tag === 'udta') ||
+           (level === 3 && tag === 'ilst') || (level === 4 && (tag === '©cmt' || tag === 'purl'))){
+          await scan(body, stop, level+1);
+        }else if((level === 1 || level === 2) && tag === 'meta'){
+          await scan(body+4, stop, 3);
+        }else if(level === 5 && tag === 'data' && stop-body > 8 && stop-body <= 2056){
+          var str = (await blob.slice(body+8, stop).text()).trim(), id = '';
+          try{ id = watchId(new URL(str)); }catch(e){}
+          if(id && found && found !== id) conflict = true;
+          if(id) found = id;
+        }
+      }
+    }
+    await scan(0, blob.size, 0);
+    return conflict ? '' : await watchKey(found);
+  }catch(e){ return ''; }
+}
+
+/* 번호의 해시는 이 기기의 작업에만 연결하고 파일·주소는 따로 저장하지 않는다. */
+var scoreWatch = '';
+async function openWatch(url, job){
+  var id = watchId(url);
+  if(!id){ urlNote('유튜브 영상 한 개의 시청 주소를 확인해 주세요.', true); return; }
+  await initialRestore;
+  var source = activeVideo, systems = S.systems;
+  var key = await watchKey(id), linked = await (source ? source.watch : scoreWatch);
+  if(job.signal.aborted || job !== urlJob || source !== activeVideo || systems !== S.systems) return;
+  if(!key || key !== linked){
+    urlNote('이 기기의 최근 작업에서 같은 유튜브 영상을 찾지 못했습니다. 유튜브에서 새 영상을 직접 받을 수는 없습니다.', true);
+    return;
+  }
+  if(S.busy){ urlNote('캡처를 마친 뒤 악보 캡처하기를 눌러 주세요.'); return; }
+  if(systems.length && source && source.systems !== systems){
+    urlNote('현재 악보는 다른 영상의 작업이라 그대로 두었습니다.', true); return;
+  }
+  if(!systems.length){
+    if(!source || !S.vw){ urlNote('이 영상은 아직 읽는 중입니다. 잠시 뒤 악보 캡처하기를 눌러 주세요.'); return; }
+    var result = await Cap7.run(makeSource(vid, job.signal), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, n){
+      if(!job.signal.aborted) urlNote(S.vw + '×' + S.vh + ' · 이 기기의 영상에서 악보 추출 ' + Math.round(n * 100) + '%');
+    });
+    if(job.signal.aborted || job !== urlJob || source !== activeVideo || systems !== S.systems || S.busy) return;
+    if(!result.systems.length){ urlNote('이 기기의 영상에서 악보를 찾지 못했습니다.', true); return; }
+    acceptSystems(result, vid.duration, true);
+    scoreWatch = key; source.systems = systems = S.systems;
+    $('result').textContent = '원본 ' + S.vw + '×' + S.vh + ' · 악보 ' + systems.length + '줄';
+    renderSysList(); clearAfterCapture(); asCaptured(); saveLast();
+  }
+  urlInput.value = '';
+  if(S.finished && S.pages.length){
+    urlNote('같은 유튜브 영상의 완성 악보를 열었습니다. 편집한 내용은 그대로입니다.');
+    $('pagesCard').scrollIntoView({ behavior:'smooth', block:'start' });
+  }else{
+    S.fromUrl = true;
+    urlNote('같은 유튜브 영상에서 찾은 악보 ' + systems.length + '줄을 사용합니다.');
+    $('finishBtn').click();
+  }
+}
 async function openVideoUrl(){
   var raw = urlInput.value.trim(), url;
   if(!raw || urlJob) return;
@@ -358,7 +450,12 @@ async function openVideoUrl(){
     urlNote('https://로 시작하는 동영상 파일 주소를 확인해 주세요.', true); return;
   }
   if(/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)\.?$/i.test(url.hostname)){
-    urlNote('유튜브 시청 링크로는 영상 장면을 읽을 수 없습니다. 현재는 MP4·WebM 등 영상 파일의 직접 주소만 지원합니다.', true); return;
+    var check = urlJob = new AbortController();
+    setGo(true); urlNote('유튜브 주소를 최근 작업과 대조합니다.');
+    try{ await openWatch(url, check); }
+    catch(e){ if(urlJob === check) urlNote('이 기기에서 유튜브 원본 주소를 확인하지 못했습니다.', true); }
+    finally{ if(urlJob === check){ urlJob = null; setGo(!S.vw || S.busy); } }
+    return;
   }
   var job = urlJob = new AbortController(), signal = job.signal, objectUrl = '', player = document.createElement('video');
   var reason = '영상을 열 수 없습니다. 주소가 만료됐거나 원본 사이트에서 외부 읽기를 허용하지 않을 수 있습니다.';
@@ -372,7 +469,9 @@ async function openVideoUrl(){
       if(response.ok && response.status !== 206) reason = '영상 파일이 아닌 웹페이지나 다른 형식의 주소입니다.';
       throw new Error('media');
     }
-    objectUrl = URL.createObjectURL(await response.blob());
+    var media = await response.blob();
+    var watch = mp4WatchKey(media);
+    objectUrl = URL.createObjectURL(media); media = null;
     signal.throwIfAborted();
     reason = '재생할 수 있는 영상이 없습니다. 파일 형식과 영상 트랙을 확인해 주세요.';
     player.muted = true; player.playsInline = true; player.preload = 'auto';
@@ -390,7 +489,7 @@ async function openVideoUrl(){
     });
     signal.throwIfAborted();
     if(!result.systems.length || S.busy || urlJob !== job) throw new Error('score');
-    acceptSystems(result, player.duration, true);
+    acceptSystems(result, player.duration, true); scoreWatch = watch;
     videoChosen = true; activeVideo = null;
     if(S.url){ vid.pause(); vid.removeAttribute('src'); vid.load(); URL.revokeObjectURL(S.url); }
     S.url = null; S.vw = S.vh = 0; S.keepMeta = false; S.region = null; S.stavesUser = false;
@@ -432,7 +531,7 @@ function loadFile(f){
   $('title').value = pn.title; $('artist').value = pn.artist;
   /* 미완성 작업의 재시도용 임시 사본. 저장을 마친 뒤에만 같은 사본을 지운다. */
   var key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
-  activeVideo = { key: key };
+  activeVideo = { key: key, watch: mp4WatchKey(f) };
   if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
   saveLast();
   $('info').textContent = '영상을 읽는 중…'; setGo(true); $('prevFile').hidden = true;
@@ -622,7 +721,7 @@ $('go').addEventListener('click', async function(){
     if(source !== activeVideo) return;
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
     acceptSystems(r, vid.duration, false);
-    if(source) source.systems = S.systems;
+    if(source){ source.systems = S.systems; scoreWatch = source.watch; }
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
@@ -1441,9 +1540,11 @@ async function doSave(){
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
     var meta = { v: 1, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
-    var link = S.fromUrl ? null : { at: meta.at, key: activeVideo && activeVideo.key, captured: !!activeVideo && activeVideo.systems === S.systems };
+    var hash = savingSystems.length && (!activeVideo || activeVideo.systems === savingSystems) ? await scoreWatch : '';
+    if(savingSystems !== S.systems){ saveAgain = true; return; }
+    var link = S.fromUrl ? null : { at: meta.at, watch: hash, key: activeVideo && activeVideo.key, captured: !!activeVideo && activeVideo.systems === S.systems };
     if(S.fromUrl){
-      if(!await kvPut('urlScore', { meta: meta, files: files })) throw new Error('이 기기의 저장 공간을 확인해 주세요.');
+      if(!await kvPut('urlScore', { meta: meta, files: files, watch: hash })) throw new Error('이 기기의 저장 공간을 확인해 주세요.');
     }
     else if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
@@ -1492,10 +1593,13 @@ async function restoreLast(){
     }
     /* 넣었던 영상 파일 (이 기기에만 기억) */
     var link = !videoChosen && await kvGet('videoLink');
+    if(!videoChosen && m && S.systems.length){
+      scoreWatch = (S.fromUrl ? local.watch : link && link.at === m.at && link.watch) || '';
+    }
     var vf = !videoChosen && !S.fromUrl && await kvGet('video');
     if(vf && vf.blob && !videoChosen && (!m || (vf.key ? link && m.at === link.at && link.key === vf.key : m.file === vf.name))){
-      activeVideo = { key: vf.key, at: vf.at, name: vf.name, size: vf.blob.size };
-      if(vf.key && m && link.captured) activeVideo.systems = S.systems;
+      activeVideo = { key: vf.key, at: vf.at, name: vf.name, size: vf.blob.size, watch: mp4WatchKey(vf.blob) };
+      if(vf.key && m && link.captured){ activeVideo.systems = S.systems; scoreWatch = activeVideo.watch; }
       S.keepMeta = true; S.url = URL.createObjectURL(vf.blob); S.fileName = vf.name || S.fileName; vid.src = S.url;
       $('info').textContent = '지난번 영상 「' + (vf.name || '') + '」을 다시 여는 중…';
       $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + (vf.name || '') + '」 — 영상 파일도 기억되어 있어 다시 고르지 않아도 됩니다.';

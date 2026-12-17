@@ -6,6 +6,8 @@ compatibility_date = "2026-01-01"
 [vars]
 REPO = "hotuni-cpu/sooho-program-list"
 TAG = "sounds"
+# GPT는 비밀 키와 모델·일일 한도를 설정한 뒤에만 활성화한다.
+GPT_REVIEW_ENABLED = "0"
 
 # AI 모델 창고 (Cloudflare R2) — 받아적기 모델 조각. 대시보드에서 버킷 sooho-models 를 만들고 이 이름으로 묶는다
 [[r2_buckets]]
@@ -20,3 +22,12 @@ class_name = "BandRoom"
 [[migrations]]
 tag = "band-v1"
 new_sqlite_classes = ["BandRoom"]
+
+# GPT 호출량은 한국 날짜 기준 원자적으로 제한
+[[durable_objects.bindings]]
+name = "GPT_QUOTA"
+class_name = "GptQuota"
+
+[[migrations]]
+tag = "gpt-quota-v1"
+new_sqlite_classes = ["GptQuota"]

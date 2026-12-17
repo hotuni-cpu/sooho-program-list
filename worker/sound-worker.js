@@ -46,6 +46,8 @@
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
 import { homrArchive } from './homr-models.js';
+import { gptRoute, GptQuota } from './gpt-review.js';
+export { GptQuota };
 
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
@@ -720,6 +722,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       const path = new URL(request.url).pathname;
+      if (path.startsWith('/gpt/')) return await gptRoute(request, env);
       if (path === '/mcp') return await mcp(request, env);
       if (request.method === 'GET' && path.startsWith('/homr/0.6.3/'))
         return await homrArchive(env.MODELS, path.slice('/homr/0.6.3/'.length));

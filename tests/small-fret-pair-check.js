@@ -20,11 +20,69 @@ if(!process.argv[2]){
  })()`,context);
  assert.equal(cases[0].labels,'17');assert.equal(cases[0].guess,true);assert.equal(cases[0].score,.91);assert.notEqual(cases[0].verified,true);
  for(const c of cases.slice(1))assert.equal(c.labels,'1,7');
+ const guitarCases=vm.runInContext(`(()=>{
+  const w=140,h=160;
+  return [{},{bars:[35]},{ink:true},{two:true},{stem:{inner:true}},{stem:{dir:-1}},{stem:{anchor:null}},{stem:{recovered:true}},{stem:{near:88}},{stem:{far:101}},{flag:{verified:true}},{flag:{ghost:true}},{flag:{paren:true}},{flag:{score:.5}},{flag:{margin:.01}},{gap:13},{gap:15}].map(opt=>{
+   const g=new Uint8Array(w*h).fill(255);
+   if(opt.ink)for(let x=33;x<37;x++)g[52*w+x]=0;
+   const a={label:'1',x:30.5,y:52,box:[29,47,32,56],score:.87,margin:.1},b={label:'7',x:40,y:52,box:[37,47,43,56],score:.90,margin:.12,...opt.flag};
+   const stem={x:36,dir:1,near:102,far:132,anchor:30.5,...opt.stem};
+   const s={gap:opt.gap||14,top:24,bot:94,bars:opt.bars||[],lines:Array.from({length:6},(_,i)=>({y:24+i*14,a:24+i*14,b:24+i*14})),rhythm:{stems:opt.two?[{...stem,x:31},{...stem,x:40}]:[stem]}};
+   const m={digits:[a,b],staves:[s]};ScoreV4.smallFretPairs(g,g,w,h,m);
+   return {labels:m.digits.map(d=>d.label).join(','),review:a.guitarPair&&a.smallPair&&a.guessed&&!a.verified,score:a.score};
+  });
+ })()`,context);
+ assert.equal(guitarCases[0].labels,'17');assert.equal(guitarCases[0].review,true);assert.equal(guitarCases[0].score,.87);
+ for(const c of guitarCases.slice(1))assert.equal(c.labels,'1,7');
  const added=vm.runInContext(`ScoreLearn.styleHarvest([{digits:[{label:'17',z:Array(320).fill(1),box:[29,37,39,43],score:.91,margin:.1,smallPair:true,guessed:true}]}],'synthetic only').added`,context);
  assert.equal(added,0,'unconfirmed pair must not become a learned style');
  console.log('pair safety: one central stem only; separate stems, bar, verified, parentheses, ink, no stem preserved; no automatic style harvest');
 }
 
-let result=vm.runInContext(`(()=>{const ret=[];ScoreV3.templates();for(const opt of [{gap:10,twoDigit:.5},{gap:10,twoDigit:.15},{gap:14,twoDigit:.5}]){let a={opt,truth:0,ok:0,wrong:0,miss:0,extra:0,pairs:0,correctPair:0,ms:0,downOK:0,downTotal:0};for(const sd of [30011,67813,11137]){let {canvas,truth}=SynthTab.makeTab(sd,opt),t=performance.now(),m=ScoreV4.analyze(canvas,{first:true});a.ms+=performance.now()-t;let r=SynthTab.score(m,truth);for(const k of ['truth','ok','wrong','miss','extra'])a[k]+=r[k];for(const d of m.digits.filter(d=>d.smallPair)){a.pairs++;if(truth.digits.some(q=>q.v===d.label&&Math.abs(q.x-d.x)<truth.gap*.8&&Math.abs(q.y-d.y)<truth.gap*.45))a.correctPair++;}
-const tab=TabScan.toTab([m],{}),cols={};truth.digits.forEach(d=>{const k=Math.round(d.x);(cols[k]=cols[k]||[]).push(d);});const ms=[];Object.keys(cols).map(Number).sort((x,y)=>x-y).forEach(x=>{const i=truth.bars.findIndex(bx=>bx>x)-1;(ms[i]=ms[i]||[]).push(cols[x].map(d=>(5-d.string)+':'+d.v).sort().join('+'));});const got=tab.bars.map(b=>b.beats.filter(bt=>bt.notes.length).map(bt=>bt.notes.map(n=>n.string+':'+n.fret).sort().join('+')));ms.forEach((bar,i)=>bar.forEach((v,j)=>{a.downTotal++;if(got[i]?.[j]===v)a.downOK++;}));}a.ms=Math.round(a.ms);ret.push(a);}return ret;})()`,context);console.log(JSON.stringify(result,null,2));
-if(!process.argv[2]){assert(result[0].pairs>0);assert(result[0].ok>94);assert(result[0].downOK>36);assert(result[0].correctPair===result[0].pairs);assert(result[1].correctPair===result[1].pairs);assert.equal(result[2].pairs,0);}
+const result=vm.runInContext(`(()=>{
+ const ret=[], original=[30011,67813,11137];
+ ScoreV3.templates();
+ const cases=[
+  [{gap:10,twoDigit:.5}, original],
+  [{gap:10,twoDigit:.15}, original],
+  [{gap:14,twoDigit:.5}, original],
+  [{gap:14,twoDigit:.15,width:1430}, [79217,91807,43333]],
+  [{gap:14,twoDigit:.55,width:1160,maxChord:2}, [21727,35023,73939]],
+  [{gap:14,twoDigit:.001,maxFret:17}, [66601,80929,81839]]
+ ];
+ for(const [opt,seeds] of cases){
+  const a={opt,truth:0,ok:0,wrong:0,miss:0,extra:0,pairs:0,correctPair:0,ms:0,downOK:0,downTotal:0};
+  for(const sd of seeds){
+   const {canvas,truth}=SynthTab.makeTab(sd,opt),t=performance.now(),m=ScoreV4.analyze(canvas,{first:true});
+   a.ms+=performance.now()-t;
+   const r=SynthTab.score(m,truth);
+   for(const k of ['truth','ok','wrong','miss','extra'])a[k]+=r[k];
+   for(const d of m.digits.filter(d=>d.smallPair)){
+    a.pairs++;
+    if(truth.digits.some(q=>q.v===d.label&&Math.abs(q.x-d.x)<truth.gap*.8&&Math.abs(q.y-d.y)<truth.gap*.45))a.correctPair++;
+   }
+   const tab=TabScan.toTab([m],{}),cols={},ms=[];
+   truth.digits.forEach(d=>{const k=Math.round(d.x);(cols[k]=cols[k]||[]).push(d);});
+   Object.keys(cols).map(Number).sort((x,y)=>x-y).forEach(x=>{
+    const i=truth.bars.findIndex(bx=>bx>x)-1;
+    (ms[i]=ms[i]||[]).push(cols[x].map(d=>(5-d.string)+':'+d.v).sort().join('+'));
+   });
+   const got=tab.bars.map(b=>b.beats.filter(bt=>bt.notes.length).map(bt=>bt.notes.map(n=>n.string+':'+n.fret).sort().join('+')));
+   ms.forEach((bar,i)=>bar.forEach((v,j)=>{a.downTotal++;if(got[i]?.[j]===v)a.downOK++;}));
+  }
+  a.ms=Math.round(a.ms);ret.push(a);
+ }
+ return ret;
+})()`,context);
+console.log(JSON.stringify(result,null,2));
+if(!process.argv[2]){
+ // Fixed canvas and font fixtures. Require both fret and chord-at-beat accuracy.
+ const floors=[[108,55,5],[124,71,2],[117,35,31],[147,64,15],[89,31,43],[161,75,3]];
+ result.forEach((r,i)=>{
+  const [notes,beats,extras]=floors[i];
+  assert.equal(r.correctPair,r.pairs,'incorrect join in group '+i);
+  assert(r.ok>=notes&&r.downOK>=beats&&r.extra<=extras,'regression in group '+i);
+ });
+ assert(result[0].pairs>0&&result[2].pairs>0);
+ assert.equal(result[5].pairs,0,'unexpected join in single-digit control');
+}

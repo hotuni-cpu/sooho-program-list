@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.77', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.78', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -168,8 +168,8 @@ if(one(z)&&bend(z)<-.07&&Number(run.slice(0,-1).map(d=>d.label).join(''))<=24&&r
 function pairLead(m){const E3=E();for(const s of m.staves){const G=s.gap;for(const l of s.lines){const ds=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);for(let i=0;i+1<ds.length;i++){const d=ds[i],e=ds[i+1];if(d.verified||e.verified||!E3.eligible(e)||!/^\d$/.test(String(e.label))||!/^\d$/.test(String(d.label)))continue;const gap=e.box[0]-d.box[2]-1,dx=e.x-d.x;if(dx>=G*.72||gap<-G*.12||gap>Math.max(1.5,G*.2))continue;/* 딱 붙은 두 글자는 한 숫자다. 앞자리가 확신한 1·2 면 그대로 묶고, 3~9 로 읽혔으면(그런 두 자리 프렛은 없음) 1 을 잘못 읽은 것 */const lead=E3.eligible(d)&&/^[12]$/.test(String(d.label))?String(d.label):'1';if(bw(d.box)>Math.max(bw(e.box)*1.05,G*.5))continue;/* 앞자리 1 은 뒷자리보다 넓지 않다(뒷자리도 1 이면 반 칸까지는 봐줌) */if(s.bars.some(b=>b>d.x&&b<e.x))continue;const prev=ds[i-1];if(prev&&String(prev.label).length===1&&d.x-prev.x<G*.72&&d.box[0]-prev.box[2]-1<=Math.max(1.5,G*.14))continue;/* 한 자리 글자 셋이 붙어 있으면 건드리지 않음 */if(Number(lead+e.label)>24)continue;/* 둘을 한 숫자로 묶는다(뒤 글자는 merged 로 표시해 따로 세지 않음) */d.was=d.label;d.label=lead+e.label;d.box=[Math.min(d.box[0],e.box[0]),Math.min(d.box[1],e.box[1]),Math.max(d.box[2],e.box[2]),Math.max(d.box[3],e.box[3])];d.x=(d.box[0]+d.box[2])/2;d.score=Math.max(d.score||0,.84);d.margin=Math.max(d.margin||0,.05);d.pairLead=true;e.reject=true;e.merged=true;e.pairTail=true;i++;}}}}
 /* 분리된 1+n: 원본 줄의 공백과 하나의 중앙 기둥을 동시에 확인한다.
    작은 TAB 외에도 위쪽 기둥을 쓰는 4줄 베이스 TAB은 같은 문제로 마디 길이가 줄어들었다.
-   보통 크기 베이스는 실제 줄 밖의 중앙 기둥만 허용. 붙은 별개 음·마디선·괄호·확정 수정 제외. AI 검토 대상으로 유지. */
-function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=14&&G<=18&&s.lines.length===4;if((G>12&&!bass)||G<8||!s.rhythm?.stems?.length)continue;
+   보통 크기 베이스는 줄 위쪽, 14px 기타는 줄 아래쪽으로 뻗은 실제 중앙 기둥만 허용. 붙은 별개 음·마디선·괄호·확정 수정 제외. AI 검토 대상으로 유지. */
+function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=14&&G<=18&&s.lines.length===4,guitar=G===14&&s.lines.length===6;if((G>12&&!bass&&!guitar)||G<8||!s.rhythm?.stems?.length)continue;
   for(const l of s.lines){const row=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);
     for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||String(a.label)!=='1'||!/^\d$/.test(String(b.label)))continue;
       const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
@@ -180,10 +180,14 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
       const stems=s.rhythm.stems.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
       if(stems.length!==1||Math.abs(stems[0].x-midX)>G*.2||Math.abs(stems[0].x-a.x)<G*.16||Math.abs(stems[0].x-b.x)<G*.16)continue;
       if(bass&&(stems[0].dir!==-1||stems[0].inner||stems[0].recovered||stems[0].anchor==null||!(stems[0].near<=s.top&&stems[0].far<s.top-G*.7)))continue;
+      if(guitar){
+        const stem=stems[0];
+        if(stem.dir!==1||stem.inner||stem.recovered||stem.anchor==null||!(stem.near>=s.bot&&stem.far>s.bot+G*.7))continue;
+      }
       let total=0,bright=0;for(let y=Math.ceil(l.a);y<=Math.floor(l.b);y++)for(let x=Math.ceil(a.box[2]+1);x<=Math.floor(b.box[0]-1);x++){total++;if(pixels(gr,w,h,x,y)>=195)bright++;}
       if(!total||bright/total<.8)continue;
       a.was=a.label;a.label='1'+String(b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
-      a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;
+      a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;if(guitar)a.guitarPair=true;
       try{const p=E().crop(g,w,h,a.box);a.z=E().feature(p.a,p.w,p.h);}catch(e){}
       b.reject=true;b.merged=true;b.ignored=true;b.smallPairTail=true;i++;
     }

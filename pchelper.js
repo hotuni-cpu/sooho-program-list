@@ -13,6 +13,15 @@
     if (m) { localStorage.setItem('sooho.pcToken', m[1]); var h = root.location.hash.replace(/(^#|&)pchelper=[^&]*/, '$1').replace(/^#&?$/, ''); history.replaceState(null, '', root.location.pathname + root.location.search + h); }
   } catch (e) { /* 무시 */ }
   function tok() { try { return localStorage.getItem('sooho.pcToken') || ''; } catch (e) { return ''; } }
+  // 도우미가 시작 중이거나 닫혀 있어도 악보 열기가 대기 상태로 남지 않게 한다.
+  // 설치나 실제 판독은 별도의 긴 제한 시간이 있으므로 연결 확인에만 적용한다.
+  function hello(options) {
+    var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 2500);
+    return fetch(HOST + '/hello', Object.assign({}, options, { signal: ctrl.signal, redirect: 'error' }))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && j.app === 'sooho-helper' ? j : null; })
+      .catch(function () { return null; }).finally(function () { clearTimeout(timer); });
+  }
   function call(path, body, raw) {
     var o = { method: body === undefined ? 'GET' : 'POST', headers: { 'X-Sooho-Token': tok() }, cache: 'no-store' };
     if (body !== undefined) { if (raw) { o.body = body; o.headers['Content-Type'] = 'application/octet-stream'; } else { o.body = JSON.stringify(body); o.headers['Content-Type'] = 'application/json'; } }
@@ -45,7 +54,7 @@
   var homeP = null;
   var DESK = {
     viaHelper: true,
-    os: { homedir: function () { return homeP || (homeP = call('/home').then(function (j) { return j.home; })); } },
+    os: { homedir: function () { return homeP || (homeP = call('/home').then(function (j) { return j.home; }).catch(function (e) { homeP = null; throw e; })); } },
     fs: {
       exists: function (p) { return fsOp('exists', p); },
       mkdir: function (p, o) { return fsOp('mkdir', p, { recursive: !o || o.recursive !== false }); },
@@ -65,11 +74,11 @@
     shell: { trashItem: function (p) { return fsOp('trash', p); } },
     permissions: { state: function () { return Promise.resolve('granted'); }, request: function (l) { var o = {}; (l || []).forEach(function (k) { o[k] = 'granted'; }); return Promise.resolve(o); } }
   };
-  var helloP = null, helloAt = 0;
+  var helloP = null, helloAt = 0, helloToken = '';
   /* 저절로 켜기 (12-16 11:20 수호: 「수호 프로그램이 켜지면 자동으로 켜지게」 → 2번 「주소 연결」):
      이 브라우저가 도우미와 한 번 이어진 적이 있고(열쇠가 있음) 윈도 PC 면, 페이지를 열 때 도우미가 꺼져 있으면 sooho-helper: 주소로 부른다.
      브라우저가 「Python 을 열까요?」 하고 물을 수 있다. 바로 못 부르면(누름이 필요한 브라우저) 화면을 처음 누를 때 한 번 더. 다른 사람(열쇠 없음)에게는 아무 일도 없다 */
-  function alive() { return fetch(HOST + '/hello', { cache: 'no-store' }).then(function (r) { return r.ok; }, function () { return false; }); }
+  function alive() { return hello({ cache: 'no-store' }).then(Boolean); }
   // 12-16 11:34 수호 PC 에서 확인: 숨긴 링크 누르기(a.click)로는 크롬이 아무것도 안 띄웠고, location.href 로 부르니 「Python 을 열까요」가 떴다
   function launch() { try { root.location.href = 'sooho-helper://start'; } catch (e) { /* 무시 */ } helloAt = 0; }
   function autoStart() {
@@ -88,11 +97,17 @@
     // 도우미가 켜져 있고 열쇠가 맞으면 desktop 모양을 돌려줌(아니면 null). 클로드 안에서는 쓰지 않는다(클로드 데스크톱 앱이 있음)
     desktop: function () {
       if (root.claude && root.claude.use) return Promise.resolve(null);
-      if (!tok()) return Promise.resolve(null);
-      if (helloP && Date.now() - helloAt < 15000) return helloP;
-      helloAt = Date.now();
-      helloP = call('/hello').then(function (j) { return j && j.app === 'sooho-helper' && j.paired ? DESK : null; }, function () { return null; });
-      return helloP;
+      var token = tok();
+      if (!token) return Promise.resolve(null);
+      if (helloP && token === helloToken && Date.now() - helloAt < 3000) return helloP;
+      if (token !== helloToken) homeP = null;
+      helloToken = token; helloAt = Date.now();
+      var request = hello({ cache: 'no-store', headers: { 'X-Sooho-Token': token } }).then(function (j) {
+        if (j && j.paired && token === tok()) return DESK;
+        if (helloP === request) { helloP = null; homeP = null; }
+        return null;
+      });
+      return (helloP = request);
     },
     _b64: b64
   };

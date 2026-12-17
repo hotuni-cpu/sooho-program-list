@@ -263,11 +263,34 @@
     }
     return out;
   }
-  function lyricLearn(recognized, answer) {
+  function memoryId(text) {
+    let a = 2166136261, b = 5381;
+    for (let i = 0; i < text.length; ++i) {
+      a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+      b = Math.imul(b, 33) ^ text.charCodeAt(i);
+    }
+    return (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
+  }
+  // 같은 악보의 같은 마디를 다시 열고 저장한 것은 새 학습 표본이 아니다.
+  // 다른 마디에서 같은 오독을 고친 경우에는 기존처럼 독립된 한 표를 더한다.
+  function mergeLyricVotes(ids) {
+    if (!Array.isArray(ids)) return;
+    const previous = Array.isArray(ly.votes) ? ly.votes : [];
+    ly.votes = [...new Set(ids.concat(previous).filter(k => typeof k === 'string' &&
+      /^[a-z0-9]{1,7}-[a-z0-9]{1,7}$/.test(k)))].slice(-2500);
+  }
+  function lyricLearn(recognized, answer, source) {
     var a = chars(recognized), b = chars(answer); if (!a.length || !b.length) return;
     // 너무 다르면(다른 줄을 쓴 경우) 배우지 않음
     var pairs = align(a, b), same = pairs.filter(function (p) { return p[0] === p[1]; }).length;
     if (!pairs.length || same < Math.min(a.length, b.length) * 0.4) return;
+    if (Array.isArray(source) && source[0] && Number.isInteger(source[1])) {
+      const vote = memoryId(JSON.stringify([source[0],source[1],a,b]));
+      if (!Array.isArray(ly.votes)) ly.votes = [];
+      if (ly.votes.includes(vote)) return;
+      ly.votes.push(vote);
+      if (ly.votes.length > 2500) ly.votes.shift();
+    }
     pairs.forEach(function (p) {
       if (p[0] === p[1]) ly.ok[p[0]] = (ly.ok[p[0]] || 0) + 1;
       else { var t = ly.sub[p[0]] || (ly.sub[p[0]] = {}); t[p[1]] = (t[p[1]] || 0) + 1;
@@ -512,6 +535,7 @@
   }
   function mergeLyric(b) {
     if (!b || !b.sub) return;
+    mergeLyricVotes(b.votes);
     Object.keys(b.sub).forEach(function (c) { var t = ly.sub[c] || (ly.sub[c] = {}); Object.keys(b.sub[c]).forEach(function (k) { t[k] = Math.max(t[k] || 0, +b.sub[c][k] || 0); }); });
     Object.keys(b.ok || {}).forEach(function (c) { ly.ok[c] = Math.max(ly.ok[c] || 0, +b.ok[c] || 0); });
     ly.lines = Math.max(ly.lines || 0, +b.lines || 0); ly.mem = ly.mem || {}; Object.keys(b.mem || {}).forEach(function (k) { if (!ly.mem[k]) ly.mem[k] = b.mem[k]; });
@@ -551,14 +575,7 @@
   const tabFeedback = (() => {
     const key = 'sooho.tabFeedback.v1', limit = 320;
     const duration = { 1:'16', 2:'8', 3:'8.', 4:'4', 6:'4.', 8:'2', 12:'2.', 16:'1' };
-    const hash = text => {
-      let a = 2166136261, b = 5381;
-      for (let i = 0; i < text.length; ++i) {
-        a = Math.imul(a ^ text.charCodeAt(i), 16777619);
-        b = Math.imul(b, 33) ^ text.charCodeAt(i);
-      }
-      return (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36);
-    };
+    const hash = memoryId;
     const id = (file, track, bars, bar, ts) => hash(JSON.stringify([file, track, bars, bar, ts]));
     const valid = f => Number.isInteger(f) && f >= 0 && f <= 24;
     let rows = [], saved = true;
@@ -613,13 +630,34 @@
       }
       return out;
     }
+    // 편곡·자동 저장은 제외하고 '오류 수정'으로 남긴 마디만 집계한다.
+    // 숫자 모양과 프렛별 정답은 기기에 둔다. 서버에는 변화 개수만 보낸다.
+    function report(k, a, b, edits) {
+      if (!a || !b || !root.SoohoR2?.music?.capture) return;
+      const from = hash(JSON.stringify(a)), to = hash(JSON.stringify(b));
+      if (from === to) return;
+      let durationChanges = 0, restChanges = 0, tieChanges = 0;
+      for (let i = 0; i < Math.min(a.length, b.length); ++i) {
+        if (a[i][0] !== b[i][0]) durationChanges++;
+        const before = Object.values(a[i][1]), after = Object.values(b[i][1]);
+        if (!!before.length !== !!after.length) restChanges++;
+        if (before.some(v => v.endsWith('t')) !== after.some(v => v.endsWith('t'))) tieChanges++;
+      }
+      root.SoohoR2.music.capture('tabFix/' + k, {from, to, beatsBefore:a.length, beatsAfter:b.length,
+        fretChanges:edits.length, durationChanges, restChanges, tieChanges});
+    }
     function record(list, track, bars) {
       loadRows();
       let count = 0, touched = false;
       for (const o of list) {
+        if (o.file && o.bar > 0 && o.bar <= bars && o.lyricNow && o.lyricNow !== o.lyricWas) {
+          root.SoohoR2?.music?.capture?.('sttFix/bar-' + id(o.file, track, bars, o.bar, 'lyrics'),
+            {raw:o.lyricWas, fixed:o.lyricNow});
+        }
         if (!o.file || !o.was || !o.now || !o.ts || o.bar < 1 || o.bar > bars) continue;
         const k = id(o.file, track, bars, o.bar, o.ts), a = parseBar(o.was), b = parseBar(o.now);
         const edits = changes(a, b);
+        report(k, a, b, edits);
         // 같은 자리를 다시 고치거나 원래대로 돌렸다면 이전 정답은 취소한다. 재저장으로 표 수가 늘지 않는다.
         const ctx = pending.get(k), ids = ctx ? ctx.ids : [k];
         const old = rows.filter(q => ids.includes(q.id));
@@ -741,6 +779,7 @@
   function importText(text) {
     var o = JSON.parse(text), add2 = parse(o), before = samples.length;
     if (o && o.lyric && o.lyric.sub) {
+      mergeLyricVotes(o.lyric.votes);
       ['sub'].forEach(function () {
         Object.keys(o.lyric.sub).forEach(function (c) { var t = ly.sub[c] || (ly.sub[c] = {}); Object.keys(o.lyric.sub[c]).forEach(function (k) { t[k] = Math.max(t[k] || 0, +o.lyric.sub[c][k] || 0); }); });
         Object.keys(o.lyric.ok || {}).forEach(function (c) { ly.ok[c] = Math.max(ly.ok[c] || 0, +o.lyric.ok[c] || 0); });

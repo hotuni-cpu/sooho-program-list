@@ -32,6 +32,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
@@ -83,9 +86,47 @@ public class MainActivity extends Activity {
     volatile Thread micThread;
     volatile AudioRecord rec;
 
+    // 두 앱의 맞춤 탭은 브라우저가 소유하므로 뷰어가 시간을 잰다.
+    // 앱이 자체 WebView를 표시하는 경우에만 여기서 같은 제한을 적용한다.
+    private static final long SCREEN_IDLE_MS = 20L * 60 * 1000;
+    private static final String SCREEN_DEADLINE = "sooho.screenDeadline";
+    private final Handler screenHandler = new Handler(Looper.getMainLooper());
+    private final Runnable screenTimeout = this::updateScreen;
+    private long keepUntil;
+    private boolean screenHeld;
+
+    private void releaseScreen() {
+        screenHandler.removeCallbacks(screenTimeout);
+        if (!screenHeld) return;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        screenHeld = false;
+    }
+
+    private void updateScreen() {
+        long left = keepUntil - SystemClock.elapsedRealtime();
+        if (web == null || left <= 0) { releaseScreen(); return; }
+        if (!screenHeld) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            screenHeld = true;
+        }
+        screenHandler.removeCallbacks(screenTimeout);
+        screenHandler.postDelayed(screenTimeout, left);
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        if (web == null) return;
+        keepUntil = SystemClock.elapsedRealtime() + SCREEN_IDLE_MS;
+        // 연속 입력 동안 타이머를 새로 만들지 않고 만료 시 남은 시간만 다시 잰다.
+        if (!screenHeld) updateScreen();
+    }
+
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        long initial = SystemClock.elapsedRealtime() + SCREEN_IDLE_MS;
+        keepUntil = saved == null ? initial : Math.min(initial, saved.getLong(SCREEN_DEADLINE, initial));
         /* 클로드 앱 = 핸드폰 브라우저로 여는 단추 (2026-12-12 15:46 수호: 「apk 버전 싹 다 지우고 새로 웹 버전을 기반으로 다시 만들어」 → 15:48 「브라우저로 열면 맞아, 핸드폰도」).
            앱 안 웹 화면(WebView)은 소리 내는 길이 브라우저와 달라 싱크가 어긋났다 → 앱은 화면을 직접 그리지 않고, 기본 브라우저(크롬·삼성 인터넷)의 맞춤 탭으로 Claude 버전을 연다.
            엔진·소리·로그인이 브라우저와 똑같다(브라우저에 로그인돼 있으면 다시 로그인 안 함). 예전 앱 화면(setupClaude)은 쓰지 않는다 */
@@ -100,7 +141,6 @@ public class MainActivity extends Activity {
         }
         if (true) { updateGate(); return; }   // 아래 예전 앱 화면은 쓰지 않음 (2026-12-12 15:53 수호: 「깃허브 버전도」)
         // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);   // 악보를 보며 연습하는 동안 화면이 꺼지지 않게
         web = new WebView(this);
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -182,7 +222,11 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); if (web != null) web.saveState(out); }
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putLong(SCREEN_DEADLINE, keepUntil);
+        if (web != null) web.saveState(out);
+    }
 
     @Override
     public void onBackPressed() {
@@ -206,7 +250,7 @@ public class MainActivity extends Activity {
 
     final NativePlayer np = new NativePlayer();   // 음원 저지연 재생 (2026-12-10 2단계)
     @Override
-    protected void onDestroy() { stopMic(); np.stop(); try { playState(false); } catch (Exception e) { /* 무시 */ } super.onDestroy(); }
+    protected void onDestroy() { releaseScreen(); stopMic(); np.stop(); try { playState(false); } catch (Exception e) { /* 무시 */ } super.onDestroy(); }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
@@ -501,11 +545,12 @@ public class MainActivity extends Activity {
 
     /* 로그인(Claude·구글)을 한 번 하면 다음에 앱을 켜도 그대로 — 쿠키를 바로 기기에 적어 둔다 */
     @Override
-    protected void onPause() { super.onPause(); try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ } }
+    protected void onPause() { releaseScreen(); super.onPause(); try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ } }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (web != null) updateScreen();
         if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) { String a = pendingApk; pendingApk = null; downloadInstall(a); }
     }
 
@@ -586,7 +631,6 @@ public class MainActivity extends Activity {
     static final int REQ_WEBMIC = 14;
     PermissionRequest webPerm;
     void setupClaude(Bundle saved) {
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));

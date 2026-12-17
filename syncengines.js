@@ -249,6 +249,222 @@
     const simNew = meanSim(map, 0, n, 0); let simCur = 0; if (opt.curPts) { const cm = new Int32Array(n); for (let q = 0; q < n; q++) cm[q] = nearBar(opt.curPts[q]); simCur = meanSim(cm, 0, n, 0); }
     return { plan, used, steps, pts: pts.map(v => Math.round(v * 1000) / 1000), simNew: Math.round(simNew * 1000) / 1000, simCur: Math.round(simCur * 1000) / 1000, segs, per, NA, map: Array.from(map), AB, sims: Array.from(map).map((jj, q) => { const v = jj >= 0 ? sim1(q, jj) : null; return v == null ? 0 : v; }) };
   }
-  root.SyncEngines = { revision:7, barMatch, sync10, SYNC_PLANS, audioFeat, H };
+  // 새 싱크에만 적용한다. 음원·악보를 바꾸지 않고, 두 마디가 공유하는 경계만 옮긴다.
+  function barNotes(notes, edges) {
+    const rows=edges.slice(1).map(()=>[]);
+    for (const note of notes) {
+      if (!(note.p>0) || !Number.isFinite(note.t) || note.t<edges[0] || note.t>=edges.at(-1)) continue;
+      let lo=0,hi=rows.length;
+      while (hi-lo>1) { const k=(lo+hi)>>1; if (edges[k]<=note.t) lo=k; else hi=k; }
+      const span=edges[lo+1]-edges[lo];
+      rows[lo].push({f:(note.t-edges[lo])/span,p:Math.round(note.p),len:Math.min(2,(note.d||.09)/span)});
+    }
+    return rows.map(a=>a.sort((x,y)=>x.f-y.f || x.p-y.p));
+  }
+  function nearPulse(on,t) {
+    const k=Math.round(t*100)-1;
+    let best=0;
+    for(let j=-3;j<=3;j++) best=Math.max(best,Math.min(1,on[k+j]||0)*(1-.13*Math.abs(j)));
+    return best;
+  }
+  function closest(a,t) {
+    let l=0,r=a.length;
+    while(l<r){ const k=(l+r)>>1; if (a[k]<t) l=k+1; else r=k; }
+    return Math.min(Math.abs((a[l]??Infinity)-t),Math.abs((a[l-1]??Infinity)-t));
+  }
+  // 짧은 창의 주파수별 에너지를 저장해 후보마다 긴 음원을 다시 분석하지 않는다.
+  // 위상이 다른 연주도 비교할 수 있도록 파형의 부호 대신 스펙트럼을 대조한다.
+  function spectrumAt(mono,sr,bass) {
+    const n=256, hz=bass?1600:3200, frames=new Map(), re=new Float32Array(n), im=new Float32Array(n);
+    const hann=Float32Array.from({length:n},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/(n-1)));
+    return t=>{
+      const k=Math.round(t*50);
+      if (frames.has(k)) return frames.get(k);
+      const bins=new Float32Array(n/2);
+      for(let j=0;j<n;j++) {
+        const at=k/50+(j-n/2)/hz;
+        const start=Math.max(0,Math.round(at*sr)), end=Math.min(mono.length,Math.round((at+1/hz)*sr));
+        let y=0; for(let m=start;m<end;m++) y+=mono[m];
+        re[j]=end>start ? hann[j]*y/(end-start) : 0;
+      }
+      im.fill(0); fft(re,im);
+      let norm=0;
+      for(let j=3;j<bins.length;j++) {
+        const power=re[j]*re[j]+im[j]*im[j];
+        bins[j]=Math.sqrt(power); norm+=power;
+      }
+      if (norm>1e-7) {norm=Math.sqrt(norm);for(let j=3;j<bins.length;j++) bins[j]/=norm;}
+      else bins.fill(0);
+      if (frames.size>1500) frames.clear();
+      frames.set(k,bins);
+      return bins;
+    };
+  }
+  // 실제 재생에 섞지 않는 저음 기준 파형. 붙임줄은 악보에서 이미 합친 길이를 쓴다.
+  function bassReference(row,duration) {
+    const sr=1600, wave=new Float32Array(Math.ceil(sr*duration));
+    for(const nt of row) {
+      if(nt.p<20 || nt.p>74) continue;
+      const w=2*Math.PI*440*Math.pow(2,(nt.p-69)/12)/sr, a=Math.round(nt.f*wave.length);
+      const count=Math.min(wave.length-a,Math.round(nt.len*wave.length));
+      for(let j=0;j<count;j++) {
+        const gain=Math.min(1,j/8,(count-j)/18)*Math.exp(-j/sr*2.6);
+        wave[a+j]+=gain*(Math.sin(w*j)+.43*Math.sin(2*w*j)+.19*Math.sin(3*w*j));
+      }
+    }
+    const at=spectrumAt(wave,sr,true);
+    return row.slice(0,12).filter(n=>n.len*duration>.055 && n.f<.98).map(n=>{
+      const f=Math.min(.99,n.f+Math.min(.08/duration,n.len*.45));
+      return { f, spectrum:at(f*duration) };
+    }).filter(x=>x.spectrum.some(v=>v>0));
+  }
+  function dotSpectrum(a,b) { let v=0; for(let j=3;j<a.length;j++) v+=a[j]*b[j]; return v; }
+
+  async function reviewBars({points,edges,notes,beats,written=[],head=0,mono,sr,on,drums,bass,bassNotes,downs,guide,tol=.4,active}) {
+    const n=edges.length-1;
+    if (n<2 || !on?.length || !mono?.length || points.length!==n+1 ||
+        !edges.every((v,i)=>Number.isFinite(v) && (!i || v>edges[i-1])) ||
+        !points.every((v,i)=>Number.isFinite(v) && (!i || v>points[i-1]))) return null;
+    const F=points.slice(), rows=barNotes(notes,edges), repeats=new Map(), refs=new Map();
+    const sound=spectrumAt(mono,sr,false), low=bass && spectrumAt(bass.samples,bass.sr,true);
+    const bassRows=low ? barNotes(bassNotes,edges) : null;
+    const q=edges.slice(1).map((t,i)=>t-edges[i]);
+    const valid=(i,d)=>d>=q[i]/(1+tol)-1e-5 && d<=q[i]/(1-tol)+1e-5;
+    const bar=rows.map((row,i)=>{
+      // 화음을 한 번의 발음으로 센다. 같은 음이라도 길이·박자표가 다르면 반복으로 쓰지 않는다.
+      const hits=row.filter((u,j)=>!j || u.f-row[j-1].f>.006).slice(0,24);
+      const sig=beats[i]+'|'+row.map(u=>[u.p,Math.round(u.f*96),Math.round(u.len*96)].join('/')).join(',');
+      const d=F[i+1]-F[i];
+      const fit=hits.reduce((s,u)=>s+nearPulse(on,F[i]+u.f*d),0)/Math.max(1,hits.length);
+      const group={hits,sig,fit,d};
+      if (hits.length>=3 && fit>=.45 && valid(i,d)) {
+        const best=repeats.get(sig);
+        if(!best || fit>best.fit) repeats.set(sig,{i,fit,d});
+      }
+      return group;
+    });
+    const scores=bar.filter(b=>b.hits.length>=2).map(b=>b.fit).sort((a,b)=>a-b);
+    const weak=Math.max(.20,Math.min(.46,(scores[scores.length>>1]||.45)*.7));
+    const median=a=>{ a.sort((x,y)=>x-y);return a[a.length>>1]; };
+    const check=bar.map((b,i)=>{
+      const neighbors=[];
+      for(let j=Math.max(0,i-3);j<=Math.min(n-1,i+3);j++)
+        if(j!==i && valid(j,bar[j].d)) neighbors.push(bar[j].d/q[j]);
+      const ratio=b.d/q[i], ref=median(neighbors)||ratio;
+      const repeat=repeats.get(b.sig);
+      const suspect=(written.includes(i) || !valid(i,b.d) || (neighbors.length>=2 && Math.abs(Math.log(ratio/ref))>.19));
+      const lowFit=b.hits.length>=2 && (b.fit<weak || repeat && repeat.fit>b.fit+.25);
+      const offset=Number.isFinite(guide?.[i]) && Math.abs(guide[i]-F[i])>.06 && Math.abs(guide[i]-F[i])<.48;
+      const mismatched=drums && beats[i] && nearPulse(drums,F[i])<.16 && b.fit<.46;
+      return {i,suspect,lowFit,offset,mismatched,ref};
+    });
+    // 같은 길이로 환산한 반복 마디의 실제 강세 위치를 가져온다. 나란한 두 음의 음높이만으로 복사하지 않는다.
+    const pulses=(i,t,d)=>{
+      const bins=new Float32Array(32);
+      let norm=0;
+      for(let j=0;j<bins.length;j++) { const v=nearPulse(on,t+d*j/bins.length); bins[j]=v;norm+=v*v; }
+      if(norm<.15)return null;
+      norm=Math.sqrt(norm);
+      for(let j=0;j<bins.length;j++)bins[j]/=norm;
+      return bins;
+    };
+    const byBar=(i,t,d)=>{
+      const x=bar[i], a=x.hits, result={};
+      if (a.length) {
+        result.onset=a.reduce((v,u)=>v+nearPulse(on,t+u.f*d),0)/a.length;
+        let pitches=0,count=0;
+        for(const nt of rows[i].slice(0,16)){
+          const k=Math.round(440*Math.pow(2,(nt.p-69)/12)*256/3200);
+          if(k<4 || k>125)continue;
+          const at=t+nt.f*d, spec=sound(at+Math.min(.06,nt.len*d*.45)), prev=sound(at-.05);
+          const energy=s=>Math.min(1,Math.hypot(s[k],s[k-1],s[k+1])*1.5);
+          pitches+=Math.max(0,energy(spec)-.65*energy(prev)); count++;
+        }
+        if(count)result.pitch=pitches/count;
+      }
+      const b=beats[i];
+      if(drums && b>0 && b<=12) {
+        let pulse=nearPulse(drums,t);
+        for(let j=0;j<b;j++)pulse+=nearPulse(drums,t+d*j/b);
+        result.drums=pulse/(b+1);
+      }
+      const twin=repeats.get(x.sig);
+      if(twin && twin.i!==i && twin.fit>x.fit+.12) {
+        if(!twin.shape)twin.shape=pulses(twin.i,points[twin.i],twin.d);
+        const cur=pulses(i,t,d);
+        if(cur && twin.shape) result.repeat=cur.reduce((v,u,j)=>v+u*twin.shape[j],0);
+      }
+      if (low && bassRows[i].length && q[i]<16) {
+        if (!refs.has(i))refs.set(i,bassReference(bassRows[i],q[i]));
+        const template=refs.get(i);
+        if(template.length) result.bass=template.reduce((v,p)=>v+dotSpectrum(p.spectrum,low(t+p.f*d)),0)/template.length;
+      }
+      return result;
+    };
+    const weights={onset:1,pitch:.8,drums:1,repeat:.85,bass:1.15,down:.7,part:1.25};
+    const review=[], moved=[];
+    // 양끝은 보존하고, 움직인 경계와 이웃한 경계는 같은 회차에서 다시 움직이지 않는다.
+    const pending=new Set();
+    for(const c of check) if(c.suspect || c.lowFit || c.offset || c.mismatched){
+      pending.add(c.i); pending.add(c.i+1);
+      review.push(c.i);
+    }
+    const candidates=[];
+    let lastYield=Date.now();
+    for(const i of pending) {
+      if(i<=head || i>=n) continue;
+      if(Date.now()-lastYield>15){ await yl(); if(active && !active())return null;lastYield=Date.now(); }
+      const left=F[i-1],right=F[i+1],old=F[i],span=Math.min(q[i-1],q[i]);
+      if (old<0 || old>mono.length/sr || q[i-1]>16 || q[i]>16) continue;
+      const bad=!valid(i-1,old-left) || !valid(i,right-old);
+      const radius=Math.min(bad ? .72 : .38,span*(bad ? .44 : .24));
+      const row=t=>{
+        const L=byBar(i-1,left,t-left),R=byBar(i,t,right-t), value={};
+        for (const k of Object.keys(weights)){
+          if(L[k]!=null && R[k]!=null) value[k]=(L[k]+R[k])*.5;
+          else if(L[k]!=null || R[k]!=null) value[k]=L[k]??R[k];
+        }
+        if(downs?.length)value.down=Math.max(0,1-closest(downs,t)/.09);
+        if(guide && Number.isFinite(guide[i]) && Math.abs(guide[i]-old)<=radius+.025)
+          value.part=Math.max(0,1-Math.abs(guide[i]-t)/.105);
+        return {t,value};
+      };
+      const base=row(old), options=[];
+      for(let j=-Math.floor(radius*100);j<=Math.floor(radius*100);j+=2){
+        const t=Math.round((old+j*.01)*1000)/1000;
+        if(Math.abs(j)<2 || t<0 || t>mono.length/sr || !valid(i-1,t-left) || !valid(i,right-t))continue;
+        options.push(row(t));
+      }
+      if(!options.length)continue;
+      const peaks={};
+      for(const k of Object.keys(base.value))peaks[k]=Math.max(base.value[k],...options.map(o=>o.value[k]||0));
+      let best=null;
+      for(const o of options) {
+        const votes=[]; let gain=0;
+        for(const k of Object.keys(peaks)) {
+          const v=o.value[k]||0, delta=v-base.value[k];
+          gain+=weights[k]*delta;
+          if(delta>=(k==='bass' || k==='pitch' || k==='repeat' ? .075 : .11) && v>=peaks[k]-.075) votes.push(k);
+        }
+        // 첫 박 추정과 드럼은 같은 리듬의 증거다. 같은 소리에서 만든 반복·강세도 한 표로 센다.
+        const distinct=new Set(votes.map(k=>k==='down'?'drums':k==='repeat'?'onset':k));
+        if(distinct.size<2 || !(votes.some(k=>['onset','pitch','bass','drums','repeat'].includes(k))))continue;
+        const a=(o.t-left)/q[i-1],b=(right-o.t)/q[i];
+        const cost=.14*Math.abs(o.t-old)/radius+.14*(Math.abs(Math.log(a/check[i-1].ref))+Math.abs(Math.log(b/check[i].ref)));
+        const score=gain-cost;
+        if(score>.14 && (!best || score>best.score))best={i,t:o.t,score,votes,was:old};
+      }
+      if(best)candidates.push(best);
+    }
+    const used=new Set();
+    for(const m of candidates.sort((a,b)=>b.score-a.score)){
+      if(used.has(m.i-1)||used.has(m.i+1))continue;
+      F[m.i]=m.t; used.add(m.i);
+      moved.push({bar:m.i+1,ms:Math.round((m.t-m.was)*1000),votes:m.votes});
+    }
+    return {points:F,moved,review,unresolved:check.filter(c=>c.suspect &&
+      (!valid(c.i,F[c.i+1]-F[c.i]) || (!used.has(c.i) && !used.has(c.i+1)))).map(c=>c.i+1)};
+  }
+  root.SyncEngines = { revision:8, reviewBars, barMatch, sync10, SYNC_PLANS, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);
 

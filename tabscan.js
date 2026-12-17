@@ -34,7 +34,7 @@
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=3.0.20').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
     const jobs = [score, need('TabGP','tabgp.js?v=4.4.117'),
-      need('ScoreLearn','learn.js?v=11').catch(() => null),
+      need('ScoreLearn','learn.js?v=12').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {
       const failed = results.find(result => result.status === 'rejected');
@@ -1482,14 +1482,18 @@
           let step = detected;
           if (step == null && e.unknownHead && prev && e.x-prev.x < 2.1*g) step = prev.step;
           if (!n || n.dead || step == null || e.xg) { prev = null; continue; }
-          if (prev && prev.step === step && prev.n.pitch === n.pitch && arc(prev.x,e.x,q.bot-step*g/2,false)) {
+          // 마디선 뒤의 같은 음에 임시표가 생략된 경우도 곡선은 기록해 둔다.
+          // 실제 음높이는 반복을 펼치고 양쪽 끝이 이웃한 뒤에만 물려준다.
+          const carry=prev && prev.bar!==bar && prev.n._altered && n._plain &&
+            Math.abs(prev.n.pitch-n.pitch)===1;
+          if (prev && prev.step === step && (prev.n.pitch===n.pitch || carry) && arc(prev.x,e.x,q.bot-step*g/2,false)) {
             prev.n._start = true; n._stop = true;
           }
           // 양쪽 곡선을 각각 표시하고, 반복을 펼친 뒤 같은 높이의 이웃음끼리만 잇는다.
           if (detected!=null && e===last && arc(e.x-.15*g,sy.edges[sy.count]-.14*g,q.bot-step*g/2,'edge')) n._start=true;
           if (detected!=null && e===first && arc(e.x-3*g,e.x-g,q.bot-step*g/2,'edge')) n._stop=true;
           // 추정한 음높이를 다음 음으로 전파하지 않는다.
-          prev = detected == null ? null : {n,step,x:e.x};
+          prev = detected == null ? null : {n,step,x:e.x,bar};
         }
       }
       if (c && readArc) sy.tabs.forEach((staff,k) => {
@@ -1531,9 +1535,15 @@
         // 화음도 줄별로 검사한다. 같은 높이라도 다른 줄이나 쉼표를 건너서는 잇지 않는다.
         let starts=null;
         for (const n of beat.notes) {
-          const origin=n._stop && prev?.find(o=>o.pitch===n.pitch &&
-            (!tab || (o.string===n.string && o.fret===n.fret && !beat.grace)));
+          const origin=n._stop && !n.dead && prev?.find(o=>!o.dead && (
+            (o.pitch===n.pitch && (!tab || (o.string===n.string && o.fret===n.fret && !beat.grace))) ||
+            (!tab && (beat===bar.beats[0] || o._carried) && o._altered && n._plain &&
+              o._step!=null && o._step===n._step && Math.abs(o.pitch-n.pitch)===1)));
           if (origin) {
+            if (origin.pitch!==n.pitch) {
+              n.pitch=origin.pitch; n.fret=origin.fret; n.string=origin.string;
+              n._altered=n._carried=true;
+            }
             if (tab) n.tied=true;
             origin.tieOrigin=true; n.tieDest=true; count++;
           }
@@ -1543,6 +1553,9 @@
         prev=starts;
       }
     });
+    if (!tab) for (const bar of bars) for (const beat of bar.beats) for (const n of beat.notes) {
+      delete n._step; delete n._altered; delete n._plain; delete n._carried;
+    }
     return count;
   }
 
@@ -1579,6 +1592,7 @@
           const ties = [...el.getElementsByTagName('tie'), ...el.getElementsByTagName('tied')].map(x => x.getAttribute('type'));
           evs.push({ units, rest:false, pitch:12 * (+oct+1) + STEP[st] + (+alt),
             start:ties.includes('start') || ties.includes('continue'), stop:ties.includes('stop') || ties.includes('continue') });
+          if (/^(?:x|cross|circle-x)$/i.test(value(el,'notehead') || '')) evs.at(-1).dead=true;
         }
         return evs;
       });
@@ -1614,6 +1628,15 @@
     if (!rhythm) differences.push('박자·쉼표');
     const even = notes.length === ext.length;
     if (!even) differences.push('음 개수');
+    // 웹의 발화음 X를 외부에서 보통 음표로 쓰거나, 반대로 맑은 음을 X로 읽은 경우.
+    // 박 위치가 바뀌면 어느 음이 X였는지 특정할 수 없으므로 마디째로 갈아 끼우지 않는다.
+    if (notes.some(e=>e.notes[0].dead) || ext.some(e=>e.dead)) {
+      if (!rhythm || !even || notes.some((e,i)=>!!e.notes[0].dead!==!!ext[i].dead ||
+          (ext[i].dead && (ext[i].start || ext[i].stop)))) {
+        differences.push('X 음표');
+        return keep('발화음과 가사 위치 보존',true);
+      }
+    }
     const ds = even ? notes.map((e,i) => ext[i].pitch - e.notes[0].pitch) : [];
     if (ds.some(d => d !== 0)) differences.push('음높이');
     const ties = even && notes.every((e,i) => !!e.notes[0]._start === ext[i].start && !!e.notes[0]._stop === ext[i].stop);
@@ -1639,13 +1662,18 @@
       return lostTie ? keep('웹에서 읽은 붙임줄 보존',true) : use('외부 붙임줄 보완');
     }
     // 음높이가 의심스러워도 정확히 읽힌 다른 음과 정상 박자는 그대로 지킨다.
+    const unsure=e=>!e.notes[0].dead && (e.pitchUncertain || e.staffStep==null || e.unknownHead);
     if (even && mr.badP && (rhythm || mr.badR) &&
-        ds.every((d,i) => Math.abs(d) <= 1 || notes[i].staffStep == null || notes[i].unknownHead)) {
+        ds.every((d,i) => d===0 || (unsure(notes[i]) &&
+          (Math.abs(d) <= 1 || notes[i].staffStep == null || notes[i].unknownHead)))) {
       return use('불확실한 음높이 보완');
     }
     if (mr.badR) {
       // 음이 빠진 경우도 고려해 두 음열의 공통 부분을 순서대로 확인한다.
-      const hits = melodyMatches(notes,ext).length;
+      const match=melodyMatches(notes,ext), hits=match.length;
+      const kept=new Set(match.map(([k])=>k));
+      if (notes.some((e,k)=>!kept.has(k) && (!unsure(e) || e.notes[0]._start || e.notes[0]._stop)))
+        return keep('외부 박자 적용 시 확인된 음이나 붙임줄이 사라짐',true);
       if (hits*2 >= Math.max(notes.length, ext.length)) return use('음 진행과 대조해 박자 보완', hits < Math.max(notes.length, ext.length));
     }
     return keep('두 엔진의 판독이 달라 웹 결과 유지', true);
@@ -1686,8 +1714,8 @@
     for (const [x,y] of matches) {
       newN[y].x=oldN[x].x;
       newN[y].staffStep=oldN[x].staffStep;
-      if (oldN[x].notes[0]._start) newN[y].notes[0]._start=true;
-      if (oldN[x].notes[0]._stop) newN[y].notes[0]._stop=true;
+      const before=oldN[x].notes[0], after=newN[y].notes[0];
+      newN[y].notes[0]={...before,_start:before._start || after._start,_stop:before._stop || after._stop};
     }
     // 박자와 쉼표 순서가 같을 때 음높이만 고친 음도 인쇄된 위치를 그대로 쓴다.
     if (sameSlots) {
@@ -1708,12 +1736,15 @@
         e.x=lo.x+(hi.x-lo.x)*(e.t-lo.t)/(hi.t-lo.t);
       }
     }
+    const attacks=newN.filter(e=>!e.notes[0]._stop);
+    const lyricSlots=attacks.length ? attacks : newN;
     let lyricIndex=0;
     for (const e of old) {
       // 웹에서 한 음도 못 읽었을 때 임시 쉼표에 달린 가사까지 순서대로 옮긴다.
       if (e.lyric) {
-        while (lyricIndex+1<newN.length && Math.abs(newN[lyricIndex+1].x-e.x)<Math.abs(newN[lyricIndex].x-e.x)) lyricIndex++;
-        const dest=newN[lyricIndex];
+        while (lyricIndex+1<lyricSlots.length &&
+            Math.abs(lyricSlots[lyricIndex+1].x-e.x)<Math.abs(lyricSlots[lyricIndex].x-e.x)) lyricIndex++;
+        const dest=lyricSlots[lyricIndex];
         dest.lyric=(dest.lyric || '')+e.lyric;
       }
       if (e.chord) {
@@ -2055,6 +2086,7 @@
         try { if (q && opt.melodyReader) readMelody = opt.melodyReader(canvases[sy.mi], q, g); }
         catch (err) { console.warn('멜로디 재검사 생략',err); }
         for (let i = 0; i < sy.count; i++) { const a = sy.edges[i], b = sy.edges[i + 1], cx = t => (t.box[0] + t.box[2]) / 2, bi = mel.length, barAlt = {}; let bad = false, badR = false, badP = false;
+          const uncertainAlt=new Set();
           const original = allEv.filter(e => e.x > a + 1 && e.x <= b - 1).sort((p2, q2) => p2.x - q2.x);
           const raw = readMelody ? readMelody(original, unit, a, b, kAcc>=0 ? keyAlt : null) : original;
           const timed = melodyRestGrid(raw,unit,g,a,b,bi===0 ? sy.head : 0);
@@ -2069,7 +2101,7 @@
           }
           const evs = src.map(e => { let u = e.units; if (!ALLOWED.includes(u)) { bad = true; badR = true; u = fitUnits(Math.max(1, u)); }
             if (e.rest) return { x: e.x, units: u, notes: [], timed: true };
-            let p;
+            let p, altered=false;
             if (e.step == null) { p = lastP; bad = true; badP = true; }
             else {
               const k = 2 + e.step, L2 = ((k % 7) + 7) % 7;
@@ -2078,18 +2110,29 @@
                 const printed = melodyAccidental(canvases[sy.mi],q,g,e,a);
                 if (printed == null) {
                   alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1);
+                  uncertainAlt.add(e.step);
                   bad = true; badP = true;
-                } else alt = printed;
+                } else {
+                  alt = printed;
+                  uncertainAlt.delete(e.step);
+                }
                 barAlt[e.step] = alt;
               }
+              altered=alt!==keyAlt[L2];
               p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt;
             }
             lastP = p; melNotes++;
             const note=place(p);
             if (e.printedX) note.dead=true;
+            const pitchUncertain=e.step==null || uncertainAlt.has(e.step);
+            if (!pitchUncertain && e.head!=='x') {
+              note._step=e.step;
+              if (altered) note._altered=true;
+              else if (!e.acc) note._plain=true;
+            }
             if (e.tieStart) note._start=true;
             if (e.tieEnd) note._stop=true;
-            return { x: e.x, units: u, notes: [note], timed: true, staffStep:e.step, unknownHead:e.head==='x' }; });
+            return { x: e.x, units: u, notes: [note], timed: true, staffStep:e.step, pitchUncertain, unknownHead:e.head==='x' }; });
           const C = chs.filter(t => t.box[0] >= a - g * .8 && t.box[0] < b - g * .8).sort((p2, q2) => p2.box[0] - q2.box[0]).map(t => ({ x: t.box[0], v: String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#') }));
           const W = lys.filter(t => cx(t) > a && cx(t) <= b).sort((p2, q2) => p2.box[0] - q2.box[0]);
           if (!evs.length) { evs.push({ x: (a + b) / 2, units: whole, notes: [], timed: true, wholeRest: true }); if (W.length) { bad = true; badP = true; } }
@@ -2097,10 +2140,28 @@
             /* 이 그림체는 오선 읽기가 묶인 8분음표를 16분음표로 읽을 때가 있다(그 PDF 4·6마디: 쉼표는 맞고 음표만 절반 길이). 음표 길이를 모두 두 배로 하면 한 마디가 딱 맞을 때만 그렇게 고친다 — 맞지 않으면 읽은 대로 두고 초록 */
             if (sum0 !== unit) { const nt = evs.filter(e => e.notes.length), dbl = sum0 + nt.reduce((n, e) => n + e.units, 0); if (nt.length && dbl === unit && nt.every(e => ALLOWED.includes(e.units * 2))) { nt.forEach(e => { e.units *= 2; }); melFix++; } else { bad = true; badR = true; } } }
           C.forEach(c => { const cand = evs.filter(e => e.x >= c.x - g * .6), e = cand.find(e2 => !e2.chord) || evs[evs.length - 1]; e.chord = e.chord ? e.chord + ' ' + c.v : c.v; chordsN++; });
-          const ne = evs.filter(e => e.notes.length); let lastE = null;
-          W.forEach(t => { const syl = syllables(t.value), wd = t.box[2] - t.box[0]; if (!syl.length) return; words++;
-            syl.forEach((ch, k) => { const sx = t.box[0] + (k + .5) * wd / syl.length; let e = ne.filter(e2 => !e2.lyric && Math.abs(e2.x - sx) < Math.max(g * 2.2, wd / syl.length)).sort((p2, q2) => Math.abs(p2.x - sx) - Math.abs(q2.x - sx))[0];
-              if (e) { e.lyric = ch; lastE = e; } else { const e3 = lastE || ne[0] || evs[0]; e3.lyric = (e3.lyric || '') + ch; lastE = e3; } }); });
+          // 글자를 가까운 빈 음에만 넣으면 앞 글자가 둘째 음에 놓인 뒤
+          // 다음 글자가 첫째 음으로 되돌아갈 수 있다. 음절 순서는 항상 유지한다.
+          const notes=evs.filter(e=>e.notes.length), attacks=notes.filter(e=>!e.notes[0]._stop);
+          const slots=attacks.length ? attacks : notes;
+          let nextSlot=0, lastE=null;
+          for (const t of W) {
+            const syl=syllables(t.value);
+            if (!syl.length) continue;
+            words++;
+            const advance=(t.box[2]-t.box[0])/syl.length;
+            syl.forEach((ch,k)=>{
+              const sx=t.box[0]+(k+.5)*advance;
+              let closest=-1, distance=Math.max(g*2.2,advance);
+              for (let j=nextSlot;j<slots.length;j++) {
+                const dx=Math.abs(slots[j].x-sx);
+                if (dx<distance) { closest=j; distance=dx; }
+              }
+              if (closest>=0) { lastE=slots[closest]; nextSlot=closest+1; }
+              else if (!lastE) { lastE=slots[0] || evs[0]; nextSlot=1; }
+              lastE.lyric=(lastE.lyric || '')+ch;
+            });
+          }
           melRaw.push({ evs, tabTiming, bad, badR, badP, at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); mel.push(null); } });
       /* 같은 줄의 단끼리 박 자리 맞추기 (아이디어 2, 12-15 21:44 수호: 「나머지도 한번에 시작해'」): 한 줄의 단들은 같은 박이 같은 가로 자리에 그려진다.
          박자가 한 마디 딱 맞게 읽힌 단(타브: partRhythm 이 맞춘 마디, 멜로디: 길이 합이 맞은 마디)의 「가로 자리 → 마디 안 시각」을 모아, 안 맞은 단의 박을 그 시각에 놓는다.
@@ -2179,8 +2240,10 @@
             for (let i = 0; i < items.length; i++) { const slot = (i + 1 < ts.length ? ts[i + 1] : unit) - ts[i]; let u = items[i].u && items[i].u <= slot ? items[i].u : slot; if (!(items[i].u && items[i].u <= slot) && ![16, 8, 4, 2, 1].includes(u)) u = [16, 8, 4, 2, 1].find(v => v <= slot);   /* 읽은 길이가 없으면 점 길이는 만들지 않는다 */ out.push(items[i].make(u)); const rem = slot - u; if (rem > 0) { const pc = pieces(rem); if (!pc) return null; pc.forEach(u2 => out.push({ units: u2, notes: [], rest: true })); } }
             return out; };
           parts.forEach(pt => { const b = pt.tab.bars[bi]; if (!b || b._fit || !b._x || (b.beats.reduce((n2, bt) => n2 + bt.units, 0) === unit && An.filter(o => o.k === 't').length < 2)) return; /* 길이 합이 이미 한 마디인 마디는 다른 타브 단의 확실한 박 자리가 2개 넘게 있을 때만 다시 놓는다(멜로디 기준만으로는 안 함 — homr 멜로디와 함께 67마디가 틀려졌다) */ const nts = b.beats.filter(bt => bt.notes.length); if (!nts.length || nts.some(bt => !bt.src || bt.src.x == null)) return;
-            const nb2 = lay(nts.map(bt => ({ x: bt.src.x, u: bt._u || 0, make: u => { bt.units = u; return bt; } }))); if (nb2) { b.beats = nb2; b._fit = 2; cross.tab++; pt.tab.report.rhythm.cross = (pt.tab.report.rhythm.cross || 0) + 1; } else cross.skip++; });
-          if (mr.badR && mr.evs.length && !mr.evs[0].wholeRest) { const ne2 = mr.evs.filter(e => e.notes.length); if (ne2.length) { const nb2 = lay(ne2.map(e => ({ x: e.x, u: 0, make: u => { e.units = u; return e; } }))); if (nb2) { mr.evs = nb2.map(o => o.timed ? o : Object.assign({ timed: true, x: 0 }, o)); mr.badR = false; mr.bad = mr.badP; cross.mel++; } } } } }
+            const nb2 = lay(nts.map(bt => ({ x: bt.src.x, u: bt._u || 0, make: u => ({...bt,units:u}) }))); if (nb2) { b.beats = nb2; b._fit = 2; cross.tab++; pt.tab.report.rhythm.cross = (pt.tab.report.rhythm.cross || 0) + 1; } else cross.skip++; });
+          // 쉼표에 붙은 코드나 가사가 재배치 중 사라지면 안 된다.
+          if (mr.badR && mr.evs.length && !mr.evs[0].wholeRest &&
+              !mr.evs.some(e=>!e.notes.length && (e.chord || e.lyric))) { const ne2 = mr.evs.filter(e => e.notes.length); if (ne2.length) { const nb2 = lay(ne2.map(e => ({ x: e.x, u: 0, make: u => ({...e,units:u}) }))); if (nb2) { mr.evs = nb2.map(o => o.timed ? o : Object.assign({ timed: true, x: 0 }, o)); mr.badR = false; mr.bad = mr.badP; cross.mel++; } } } } }
       info.cross = cross;
       /* Claude 줄 읽기를 파트마다 (아이디어 7, 12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」): 파트의 단만 줄마다 잘라 opt.lineRead(줄 그림들, 그 파트의 엔진 결과)에 넘긴다(뷰어: aihelp.js readTab).
          Claude 가 읽은 줄의 마디 수가 엔진과 같을 때만, 엔진이 박자를 못 맞춘 마디(한 마디 합이 틀리거나 그림·도형으로 맞추지 못한 마디)를 Claude 것으로 바꾼다. 이미 맞은 마디는 그대로 */
@@ -2194,16 +2257,67 @@
               line.forEach((cb, i) => { const eb = pt.tab.bars[starts[j] + i]; if (!eb || !cb || !Array.isArray(cb.beats)) return; const ok = eb._fit && eb.beats.reduce((a, bt) => a + bt.units, 0) === unit; if (ok || cb.beats.reduce((a, bt) => a + (bt.units || 0), 0) !== unit) return; eb.beats = cb.beats; eb._fit = 4; info.ai.used++; }); }); }); });
         return chain; };
       return aiStep().then(() => {
-      /* 되풀이 마디 박자 견주기 (아이디어 6, 12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」): 같은 파트에서 음 차례(줄·프렛, 멜로디는 음높이)가 똑같은 마디는 박자도 같다고 본다.
-         박자가 확실한 마디(타브: 그림·도형으로 한 마디가 딱 맞은 마디, 멜로디: 길이 합이 맞은 마디)의 박자를, 같은 음 차례인데 박자가 안 맞거나 맞춰 넣은 마디에 그대로 옮긴다 */
-      const rep6 = { tab: 0, mel: 0 }, sigT = b => b.beats.filter(bt => bt.notes.length).map(bt => bt.notes.map(n => n.string + ':' + (n.dead ? 'x' : n.fret)).sort().join('+')).join('|'), sumU = b => b.beats.reduce((n, bt) => n + bt.units, 0);
-      parts.forEach(pt => { const good = new Map(); pt.tab.bars.forEach(b => { if (b._fit !== 1 || sumU(b) !== unit) return; const g = sigT(b); if (g.split('|').length >= 2 && !good.has(g)) good.set(g, b); });
-        pt.tab.bars.forEach(b => { if (b._fit === 1 && sumU(b) === unit) return; const g = good.get(sigT(b)); if (!g || g === b) return; const own = b.beats.filter(bt => bt.notes.length); let j = 0;
-          b.beats = g.beats.map(bt => bt.notes.length ? Object.assign({},own[j++],{ units:bt.units }) : {units:bt.units,rest:true,notes:[]}); b._fit = 3; rep6.tab++; }); });
-      { const sigM = mr => mr.evs.filter(e => e.notes.length).map(e => e.notes[0].pitch).join('|'), good = new Map(); melRaw.forEach(mr => { if (mr.badR || mr.badP) return; const g = sigM(mr); if (g.split('|').length >= 2 && !good.has(g)) good.set(g, mr); });
-        melRaw.forEach(mr => { if (!mr.badR || mr.badP) return; const g = good.get(sigM(mr)); if (!g) return; const nb = g.evs.map(e => Object.assign({}, e, { notes: e.notes.map(n => Object.assign({}, n)), lyric: undefined, chord: undefined })), bn = mr.evs.filter(e => e.notes.length), gn = nb.filter(e => e.notes.length);
-          bn.forEach((e, i) => { if (gn[i]) { gn[i].x=e.x; gn[i].xg=e.xg; gn[i].notes=e.notes; if (e.lyric) gn[i].lyric = e.lyric; if (e.chord) gn[i].chord = e.chord; } }); mr.evs.filter(e => !e.notes.length && e.chord).forEach(e => { (nb.find(q => !q.chord) || nb[0]).chord = e.chord; });
-          mr.evs = nb; mr.badR = false; mr.bad = mr.badP; rep6.mel++; }); }
+      // 같은 음열에도 여러 리듬이 있을 수 있다. 인쇄된 박자가 서로 다른
+      // 경우 먼저 찾은 한 마디를 모든 반복에 복사하지 않는다.
+      const rep6={tab:0,mel:0,conflicts:0};
+      const sumU=b=>b.beats.reduce((n,bt)=>n+bt.units,0);
+      function rhythmBank(melody) {
+        const patterns=new Map();
+        const signature=beats=>beats.filter(b=>b.notes.length).map(b=>{
+          const key=n=>melody ? (n.dead ? 'x' : n.pitch) : n.string+':'+(n.dead ? 'x' : n.fret);
+          const grace=b.grace?.length ? '('+b.grace.map(key).join(',')+')' : '';
+          return grace+b.notes.map(key).sort().join('+');
+        }).join('|');
+        function add(beats) {
+          if (beats.reduce((s,b)=>s+b.units,0)!==unit || beats.some(b=>!ALLOWED.includes(b.units))) return;
+          const key=signature(beats);
+          if (!key.includes('|')) return;
+          const rhythm=beats.map(b=>(b.notes.length ? 'n':'r')+b.units).join('|');
+          if (!patterns.has(key)) patterns.set(key,{rhythm,beats});
+          else if (patterns.get(key) && patterns.get(key).rhythm!==rhythm) {
+            patterns.set(key,null);
+            rep6.conflicts++;
+          }
+        }
+        function copy(own) {
+          const pattern=patterns.get(signature(own));
+          if (!pattern) return;
+          const notes=own.filter(e=>e.notes.length);
+          // 원래 가사·코드·주법·기둥 좌표는 대상 마디에 속한다.
+          // 쉼표에 붙은 글자가 다른 박으로 이동하거나 사라지면 보류한다.
+          const same=own.length===pattern.beats.length &&
+            own.every((e,i)=>!!e.notes.length===!!pattern.beats[i].notes.length);
+          if (!same && own.some(e=>!e.notes.length && (e.chord || e.lyric))) return;
+          let j=0;
+          return pattern.beats.map((e,k)=>{
+            if (e.notes.length) return {...notes[j++],units:e.units};
+            if (same) return {...own[k],units:e.units};
+            return melody ? {units:e.units,notes:[],timed:true,xg:1} : {units:e.units,notes:[],rest:true};
+          });
+        }
+        return {add,copy};
+      }
+      for (const pt of parts) {
+        const bank=rhythmBank(false);
+        for (const b of pt.tab.bars) {
+          if (repairs.has(b) && b._fit!==4) bank.add(repairs.get(b));
+          else if (b._fit===1) bank.add(b.beats);
+        }
+        for (const b of pt.tab.bars) {
+          if (b._fit===4 || repairs.has(b) || (b._fit===1 && sumU(b)===unit)) continue;
+          const beats=bank.copy(b.beats);
+          if (beats) { b.beats=beats; b._fit=3; rep6.tab++; }
+        }
+      }
+      const melodyBank=rhythmBank(true);
+      melRaw.forEach((mr,i)=>{
+        if (!mr.badR && !mr.badP && !doubt.has(i)) melodyBank.add(mr.evs);
+      });
+      for (const mr of melRaw) {
+        if (!mr.badR || mr.badP) continue;
+        const events=melodyBank.copy(mr.evs);
+        if (events) { mr.evs=events; mr.badR=mr.bad=false; rep6.mel++; }
+      }
       info.repeatRhythm = rep6;
       // 다른 파트의 박자 추정에 영향을 주지 않도록 공통 정렬을 마친 뒤 적용한다.
       if (repairs.size) for (const pt of parts) for (const bar of pt.tab.bars) {
@@ -2332,5 +2446,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.118', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.119', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -11,7 +11,7 @@
 (function (root) {
   'use strict';
   var HOST = 'https://sooho-sound.hotuni.workers.dev';
-  var LEARN = ['syncOk', 'sttLog', 'sttPut', 'sttFix', 'vox', 'aiRead', 'engineRules', 'engineLearn', 'teach', 'teachAI', 'teachRaw', 'fitCal', 'fitLog', 'fitFix', 'fitApply', 'fitRedo',
+  var LEARN = ['confirmed', 'comparison', 'syncOk', 'sttLog', 'sttPut', 'sttFix', 'vox', 'aiRead', 'engineRules', 'engineLearn', 'teach', 'teachAI', 'teachRaw', 'fitCal', 'fitLog', 'fitFix', 'fitApply', 'fitRedo',
     'dbeat', 'stemLog', 'auxLog', 'lyReview', 'sugLog', 'homrLog', 'recLog', 'fixes', 'shapes', 'styles', 'state',
     'log', 'jank', 'dbg'];   // 진단 기록도 music-learn (12-16 10:40 수호: 「뮤직-런 에 옮기자」)
   var NOTICE = ['notes'];
@@ -115,7 +115,147 @@
     isOwner: function () { return role().then(function (r) { return r === 'admin'; }); },
     id: function () { return uidP || (uidP = getDoc('owner').then(function (d) { return (d && d.uid) || 'sooho'; }).catch(function () { uidP = null; return 'sooho'; })); }
   };
+  // 최종 저장 문서(syncOk 등)를 덮어써도 서로 다른 확정 결과의 통계는 남긴다.
+  // music-learn은 공개 폴더다. 여기서 새로 모으는 것은 숫자 요약뿐이다.
+  // 파일명·가사·악보·음원·화면과 기기 지문은 넣지 않고, 공개 자료를 정답으로 읽지 않는다.
+  const music = (() => {
+    const prefix = 'sooho.confirm.v1.';
+    const fields = {
+      sync: ['bars','scoreBpm','bpm','points','nudgeMs','offsetMs','tries','barMatch','stem','fit','manual','video','dtw'],
+      lyrics: ['before','after','lines','changedLines'],
+      tab: ['beatsBefore','beatsAfter','fretChanges','durationChanges','restChanges','tieChanges'],
+      compare: ['compared','same','review','bars','kept','missing','lineMiss']
+    };
+    const hash = async input => {
+      const bytes = new TextEncoder().encode(JSON.stringify(input));
+      const id = await root.crypto.subtle.digest('SHA-256', bytes);
+      return Array.from(new Uint8Array(id), b => b.toString(16).padStart(2, '0')).join('');
+    };
+    async function enabled() {
+      const k = key();
+      if (!k) return false;
+      try {
+        const H = root.AIHelp;
+        if (!H || !H.state) return false;
+        if (!H.state().cloud && H.init) await H.init();
+        return await role() === 'admin' && k === key() && !!H.state().owner && !!H.state().cloud;
+      } catch (_) { return false; }
+    }
+    // 보류 중인 수치는 같은 관리자 계정에서만 전송한다. 암호·계정 번호는 남기지 않는다.
+    async function scope() {
+      if (!await enabled()) return '';
+      const uid = root.AIHelp.state().id;
+      return uid ? prefix + (await hash(['owner', uid])).slice(0, 24) + '.' : '';
+    }
+    function numbers(kind, value) {
+      if (!Object.prototype.hasOwnProperty.call(fields, kind)) return null;
+      const stats = {};
+      for (const field of fields[kind]) {
+        const n = value[field];
+        if (Number.isFinite(n) && Math.abs(n) < 1e9) stats[field] = Math.round(n * 1000) / 1000;
+      }
+      return Object.keys(stats).length ? stats : null;
+    }
+    function summarize(path, data) {
+      if (!data || typeof path !== 'string') return;
+      if (path.startsWith('syncOk/')) {
+        const y = data.sync;
+        if (!y?.ok || !data.bars) return; // 초기화와 자동 추정은 성공 표본이 아니다.
+        return ['sync', y.okSig || [y.pts, y.bpm, y.off, y.nudge, y.skipHead], {
+          bars: data.bars, scoreBpm: data.scoreBpm, bpm: y.bpm, points: y.pts?.length || 0,
+          nudgeMs: (y.nudge || 0) * 1000, offsetMs: (y.off || 0) * 1000, tries: data.tried,
+          barMatch: +!!y.barMatch, stem: +!!y.by, fit: y.dbFit,
+          manual: +(y.method === 'pin'), video: +/video|vline/.test(y.method), dtw: +/dtw/.test(y.method)
+        }];
+      }
+      if (path.startsWith('sttFix/') && typeof data.fixed === 'string' && data.fixed.trim()) {
+        const lines = x => String(x || '').trim().split(/\r?\n/).map(t => t.trim()).filter(Boolean);
+        const a = lines(data.raw), b = lines(data.fixed);
+        let changed = 0;
+        for (let i = 0; i < Math.max(a.length, b.length); ++i) if (a[i] !== b[i]) changed++;
+        return ['lyrics', [a,b], {before:a.join('').length, after:b.join('').length, lines:b.length, changedLines:changed}];
+      }
+      if (path.startsWith('tabFix/') && data.from && data.to && data.from !== data.to) {
+        return ['tab', [data.from, data.to], data];
+      }
+      // 두 엔진의 일치는 사람이 확인한 정답과 분리한다.
+      if (path.startsWith('compare/') && data.compared > 0) return ['compare', numbers('compare',data), data];
+    }
+    let busy = false, timer = 0, rerun = false;
+    function schedule(ms) {
+      if (busy) { rerun = true; return; }
+      clearTimeout(timer);
+      timer = setTimeout(flush, ms);
+    }
+    // 한 저장에 여러 마디가 들어와도 순서대로 전송한다. 실패한 항목만 재시도한다.
+    async function flush() {
+      if (busy || !key() || root.navigator?.onLine === false) return;
+      busy = true;
+      try {
+        const k = key(), pre = await scope();
+        if (!pre || k !== key()) return;
+        const pending = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const name = localStorage.key(i);
+          if (name?.startsWith(pre) && /^[a-f0-9]{64}$/.test(name.slice(pre.length))) pending.push(name);
+        }
+        for (const name of pending) {
+          if (k !== key() || await scope() !== pre || k !== key()) break;
+          const raw = localStorage.getItem(name);
+          if (!raw) continue;
+          let item;
+          try { item = JSON.parse(raw); } catch (_) { continue; }
+          if (!item || typeof item.kind !== 'string') continue;
+          const stats = numbers(item.kind, item);
+          if (!stats) continue;
+          const dest = item.kind === 'compare' ? 'comparison/' : 'confirmed/';
+          const id = name.slice(pre.length);
+          const r = await req('PUT', dirOf(dest), nameOf(dest + item.kind + '-' + id), {v:1,kind:item.kind,...stats});
+          if (!r.ok) break;
+          // 다음에 같은 결과를 다시 저장해도 전송하지 않는다. 다른 기기에서도 목적지 이름이 같다.
+          let sent = localStorage.getItem(pre + 'sent') || '';
+          if (!sent.includes(id)) localStorage.setItem(pre + 'sent', (sent + id + ',').slice(-65 * 500));
+          if (raw === localStorage.getItem(name)) localStorage.removeItem(name);
+          if (pending.length > 1) await new Promise(resolve => setTimeout(resolve, 350));
+        }
+      } catch (_) { /* 오프라인이면 다음 저장·연결·앱 열기 때 다시 */ }
+      finally { busy = false; if (rerun) { rerun = false; schedule(2500); } }
+    }
+    async function capture(path, data) {
+      try {
+        const k = key();
+        if (!k || !root.crypto?.subtle) return;
+        const summary = summarize(path, data);
+        if (!summary) return;
+        const [kind, answer, values] = summary, stats = numbers(kind, values);
+        if (!stats) return;
+        // 시각과 재시도 횟수는 지문에서 제외해 같은 저장을 한 표로 센다.
+        const [pre,id] = await Promise.all([scope(), hash([kind, path, answer])]);
+        if (!pre || k !== key() || (localStorage.getItem(pre + 'sent') || '').includes(id)) return;
+        if (!localStorage.getItem(pre + id)) localStorage.setItem(pre + id, JSON.stringify({kind,...stats}));
+        schedule(1800);
+      } catch (_) { /* 학습 기록 실패가 편집·저장을 막지 않는다. */ }
+    }
+    // 시작할 때는 기존 대기열이 있는 경우만 연결한다.
+    function resume() {
+      try {
+        if (!key()) return;
+        for (let i = 0; i < localStorage.length; ++i) {
+          const name = localStorage.key(i);
+          if (name?.startsWith(prefix) && !name.endsWith('.sent')) { schedule(4000); break; }
+        }
+      } catch (_) {}
+    }
+    if (root.addEventListener) {
+      root.addEventListener('online', resume);
+      if (key()) setTimeout(resume, 30000);
+      // 장시간 열어 둔 앱에서도 남은 항목이 있을 때만 하루에 한 번 다시 보낸다.
+      root.setInterval?.(resume, 86400000);
+    }
+    return { capture, enabled, resume };
+  })();
   root.SoohoR2 = {
+    music: music,
     dirOf: dirOf, nameOf: nameOf, unesc: unesc, host: HOST,
     // 클로드 밖이고 이 기기에 관리자 암호가 있으면 저장소를 돌려준다(아니면 null)
     db: function () { return (root.claude && root.claude.use) ? Promise.resolve(null) : role().then(function (r) { return r === 'admin' ? DB : null; }); },

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 13:18">
+  <meta name="sooho-upgrade" content="2026-12-17 13:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4370,7 +4370,7 @@ const GPV_BOOST = (() => {
     if (link) {
       if ((S.sound === 'audio' || S.sound === 'mix') && !ae.__stpMuted) { try { npOff(ae); } catch (e) { /* 무시 */ } ae.muted = true; ae.__stpMuted = true; }
       const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1;
-      stpPost({ at: ctx.currentTime, src: m[0], ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: ae.volume, g: E.effGains(AUX.mix) });
+      stpPost({ at: ctx.currentTime, src: m[0], ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.vol.audio === 0 ? 0 : ae.volume, g: E.effGains(AUX.mix) });
       return;
     }
     stpUnmute(ae);
@@ -17100,7 +17100,7 @@ const GPV_BOOST = (() => {
   const LIVE = { on: false, au: null, prevVol: 1, timer: 0, lag: 0.12, okN: 0, fixN: 0, t0: 0 };
   function liveEnd() { if (!LIVE.on && !LIVE.au) return; LIVE.on = false; clearInterval(LIVE.timer); try { if (LIVE.au) LIVE.au.pause(); } catch (e) { /* 무시 */ } LIVE.au = null;
     S.liveMute = false; try { S.api.masterVolume = LIVE.prevVol; applyTrackStates(); applyPlayerExtras(); } catch (e) { /* 무시 */ } }
-  function liveStart(au, tickAt, audAt) { LIVE.on = true; LIVE.au = au; LIVE.okN = 0; LIVE.fixN = 0; LIVE.t0 = performance.now(); clearInterval(LIVE.timer);
+  function liveStart(au, tickAt, audAt) { LIVE.on = true; LIVE.au = au; au.setVolume?.(S.vol.audio); LIVE.okN = 0; LIVE.fixN = 0; LIVE.t0 = performance.now(); clearInterval(LIVE.timer);
     LIVE.timer = setInterval(() => { try { if (!LIVE.on || LIVE.au !== au) { clearInterval(LIVE.timer); return; }
         const el2 = performance.now() - LIVE.t0; if (au.paused || (!S.playing && el2 > 2500)) { liveEnd(); return; }
         if (+S.api.masterVolume !== 0) S.api.masterVolume = 0;
@@ -17132,8 +17132,9 @@ const GPV_BOOST = (() => {
     if (!(DBT.data && DBT.key === dbKey())) { AUX.busy = true; try { await dbGet(dbMono); } catch (e) { /* 무시 */ } finally { AUX.busy = false; busy(null); } }
     busy('음원을 처음부터 틀 준비를 하는 중…');
     try { const buf = await ctx.decodeAudioData(AUX.bytes.buffer.slice(AUX.bytes.byteOffset, AUX.bytes.byteOffset + AUX.bytes.byteLength)); try { await ctx.resume(); } catch (e) { /* 무시 */ }
-      const g = ctx.createGain(); g.gain.value = Math.max(0.05, Math.min(1.5, S.vol && S.vol.audio > 0 ? S.vol.audio : 0.8)); g.connect(ctx.destination);
+      const g = ctx.createGain(); g.gain.value = clamp(S.vol.audio, 0, 1.5); g.connect(ctx.destination);
       const au = { paused: true, src: null, t0: 0,
+        setVolume(v) { g.gain.value = clamp(v, 0, 1.5); },
         start() { try { if (this.src) this.src.stop(); } catch (e) { /* 무시 */ } const sn = ctx.createBufferSource(); sn.buffer = buf; sn.connect(g); sn.start(0, 0); this.src = sn; this.t0 = ctx.currentTime; this.paused = false; },
         play() { this.start(); return Promise.resolve(); }, pause() { this.paused = true; try { if (this.src) this.src.stop(); } catch (e) { /* 무시 */ } this.src = null; try { ctx.close(); } catch (e) { /* 무시 */ } } };
       Object.defineProperty(au, 'currentTime', { get() { return au.paused ? 0 : Math.max(0, ctx.currentTime - au.t0 - (ctx.outputLatency || ctx.baseLatency || 0)); }, set(v) { if (v === 0) au.start(); } });
@@ -18241,7 +18242,7 @@ const GPV_BOOST = (() => {
       /* 악기 소리가 꺼져 있으면(음표 단추 X) 견줘 들을 것이 없다 → 들어 보는 동안만 켠다(멈추면 다시 끔). 「오디오 트랙만」이면 「오디오 + 악기」로 바꾼다
          (2026-12-07 수호: 「파란 부분을 클릭하면 파란 악보로 플레이해야 하고 주황을 클릭하면 주황 악보로 플레이하는 거야, 어렵나?」 — 눌러도 차이가 안 들렸다는 뜻) */
       const stT = S.tracks[S.trackIndex]; let unm = false, mode0 = S.sound;
-      if (stT && stT.mute) { stT.mute = false; SUG.remute = S.trackIndex; unm = true; try { applyTrackStates(); document.getElementById('btnInstMute').setAttribute('aria-pressed', 'false'); } catch (e) { /* 무시 */ } }
+      if (stT && stT.mute) { stT.mute = false; SUG.remute = S.trackIndex; unm = true; try { applyTrackStates(); window.__gpvInstMuteSync?.(); } catch (e) { /* 무시 */ } }
       if (S.sound === 'audio' && S.hasAudio) { setSound('mix'); SUG.sndStale = true; }
       sugModelSet(wantSug); sugMark();
       const logIt = how => { try { (SUG.log = SUG.log || []).push({ t: Date.now(), bar: bi + 1, want: to, from, how, sound0: mode0, sound: S.sound, unmuted: unm, ms: Math.round(performance.now() - t0), playing: !!S.playing, recs: SUG.recs.size, vol: stT ? stT.volume : -1 }); while (SUG.log.length > 30) SUG.log.shift();
@@ -18263,7 +18264,7 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('추천 들어 보기', e); busy(''); } finally { SUG.busy = false; }
   }
   // 멈추면 원래 악보(와 그 소리)로 되돌린다
-  setInterval(() => { try { if (SUG.remute != null && !SUG.busy && !S.playing && !S.pendingSeek && performance.now() - (SUG.pvT || 0) > 2500) { const st = S.tracks[SUG.remute]; SUG.remute = null; if (st) { st.mute = true; try { applyTrackStates(); document.getElementById('btnInstMute').setAttribute('aria-pressed', 'true'); if (S.sound === 'mix') scheduleMix(250); } catch (e) { /* 무시 */ } } }
+  setInterval(() => { try { if (SUG.remute != null && !SUG.busy && !S.playing && !S.pendingSeek && performance.now() - (SUG.pvT || 0) > 2500) { const st = S.tracks[SUG.remute]; SUG.remute = null; if (st) { st.mute = true; try { applyTrackStates(); window.__gpvInstMuteSync?.(); if (S.sound === 'mix') scheduleMix(250); } catch (e) { /* 무시 */ } } }
     if (SUG.pvOn && !SUG.busy && !S.playing && !S.pendingSeek && performance.now() - (SUG.pvT || 0) > 2500) { sugModelSet(false); sugMark();
       if (S.sound === 'mix') { SUG.syn = SUG.syn || {}; const k = synthKeyNow(); if (S.synthL && S.synthKey === k) SUG.syn.sug = { L: S.synthL, R: S.synthR, k }; const c = SUG.syn.orig; if (c && c.k === k) { S.synthL = c.L; S.synthR = c.R; S.synthKey = k; } else S.synthKey = ''; SUG.sndMode = 'orig'; scheduleMix(0); }
       else if (S.sound === 'midi') { SUG.sndMode = 'orig'; try { reloadMidiKeepPosition(); } catch (e) { /* 무시 */ } } } } catch (e) { /* 무시 */ } }, 700);
@@ -18539,6 +18540,7 @@ const GPV_BOOST = (() => {
   const RM_NAME = { bass: '베이스', guitar: '기타', piano: '건반', vocals: '보컬', drums: '드럼' };
   const RM_X = '<path class="im-x" d="M4 4L20 20M4 20L20 4"/>';
   const RM_ICON = {
+    cassette: '<rect x="1.8" y="4.3" width="20.4" height="15.4" rx="2"/><rect x="4.6" y="7.4" width="14.8" height="5.4" rx="2.7" stroke-width="1.45"/><circle cx="7.6" cy="10.1" r="1.15" fill="currentColor" stroke="none"/><circle cx="16.4" cy="10.1" r="1.15" fill="currentColor" stroke="none"/><path d="M5.7 19.4l1.5-3.7h9.6l1.5 3.7" stroke-width="1.5"/>',
     /* 드럼·통기타 그림 (2026-12-15 17:57 수호: 「악기별로 아이콘이 안바뀌는 문제」 — 시험: 내 악기를 드럼으로 바꾸면 베이스 그림 그대로, 통기타는 일렉기타와 같은 그림이었다). 드럼 = 작은북 + 스틱, 통기타 = 울림구멍 있는 둥근 몸통 */
     drums: '<ellipse cx="12" cy="10" rx="7" ry="2.6"/><path d="M5 10v6c0 1.5 3.1 2.6 7 2.6s7-1.1 7-2.6v-6"/><path d="M3.6 3.6l6.2 4.6M20.4 3.6l-6.2 4.6"/>',
     acoustic: '<path d="M14.4 9.6L20.6 3.4"/><path d="M18.9 2.5l2.6 2.6"/><path d="M13.7 8.3c-1.2-.5-2.6-.2-3.5.7-.5.5-.8 1.1-.8 1.7-1.6 0-3.200.6-4.400 1.8-2.200 2.200-2.200 5.600-.200 7.600s5.400 2 7.600-.2c1.200-1.200 1.800-2.800 1.800-4.400.6 0 1.200-.3 1.700-.8.9-.9 1.200-2.300.7-3.500"/><circle cx="9.200" cy="15.200" r="2"/>',
@@ -18558,12 +18560,25 @@ const GPV_BOOST = (() => {
   function rmPlace() { const b = document.getElementById('btnBassMute'), v = document.getElementById('btnView'), sm = document.getElementById('btnStemMenu'); if (!b || !v || !sm) return;
     if (b.nextElementSibling !== v) v.parentNode.insertBefore(b, v); }   // 어느 악기든 음원제거 단추는 다섯 개 중 맨 앞 (21:02 수호: 「베이스가 젤 앞으로 오기로 했잖아」)
   function rmSet(t) { if (!RM_NAME[t]) return; try { localStorage.setItem('gpv.rmStem', t); localStorage.setItem('gpv.rmStemFor', myPart()); } catch (e) { /* 무시 */ } bassMuteSync(); }
-  // 밖의 음원제거 단추: 고른 악기(처음엔 베이스)를 악기별로 나눈 오디오에서 끄기·켜기
-  function bassMuteSync() { const b = document.getElementById('btnBassMute'); if (!b) return; const E = STEM(), t = rmTarget(); let off = false;
-    let ik = t; try { if (t === 'guitar' && myPart() === '통기타') ik = 'acoustic'; } catch (e) { /* 무시 */ }   // 통기타는 통기타 그림(끄는 소리는 같은 「기타」)
-    if (b.dataset.t !== t || b.dataset.k !== ik) { b.dataset.t = t; b.dataset.k = ik; b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[ik] + RM_X + '</svg><span class="btn-text">' + RM_NAME[t] + '</span>'; b.title = '음원제거: ' + RM_NAME[t] + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)'; }
-    try { if (E && AUX.stem && AUX.mix) off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { /* 무시 */ }
-    b.setAttribute('aria-pressed', String(off)); b.setAttribute('aria-label', '음원제거: ' + RM_NAME[t] + (off ? ' 켜기' : ' 끄기')); try { rmPlace(); } catch (e) { /* 무시 */ } }
+  // 모든 파트에서는 분리한 개별 악기와 무관하게 음원 전체의 크기를 제어한다.
+  function bassMuteSync() {
+    const b = document.getElementById('btnBassMute'); if (!b) return;
+    const all = allPartsOn(), t = all ? 'audio' : rmTarget();
+    const ik = all ? 'cassette' : t === 'guitar' && myPart() === '통기타' ? 'acoustic' : t;
+    const name = all ? '음원 전체' : RM_NAME[t];
+    if (b.dataset.t !== t || b.dataset.k !== ik) {
+      b.dataset.t = t; b.dataset.k = ik;
+      b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + RM_ICON[ik] + RM_X + '</svg><span class="btn-text">' + name + '</span>';
+      b.title = all ? '음원 전체 끄기·켜기' : '음원제거: ' + name + ' 소리 끄기·켜기 (음원 메뉴에서 다른 악기의 「끄기」를 누르면 그 악기로 바뀌어요)';
+    }
+    let off = all && S.vol.audio === 0;
+    if (!all) {
+      try { const E = STEM(); if (E && AUX.stem && AUX.mix) off = E.effGains(AUX.mix)[t] < 0.005; } catch (e) { /* 무시 */ }
+    }
+    b.setAttribute('aria-pressed', String(off));
+    b.setAttribute('aria-label', (all ? '' : '음원제거: ') + name + (off ? ' 켜기' : ' 끄기'));
+    rmPlace();
+  }
   /* 고른 악기(t)를 끄거나 켠다. forceOff 면 무조건 끈다. 알림은 띄우지 않는다 — 단추의 빨간 X 가 끈 상태를 보여 준다 (2026-12-07 수호: 「소리를 껐어요/켰어요 같은 알림은 띄우지 마」) */
   function rmApply(t, forceOff) {
     const E = STEM(); if (!E || !AUX.stem || !AUX.mix) return false;
@@ -18578,6 +18593,7 @@ const GPV_BOOST = (() => {
      전에는 악기별로 나눈 소리를 아직 불러오지 못했을 때(곡을 막 열었을 때 등) 음원 메뉴를 열고 「먼저 음원분리」만 알렸다.
      이제는 메뉴를 열지 않는다: ① 나눈 소리가 이미 있으면 바로 찾아 불러와 끈다 ② 없으면 뒤에서 나누고, 끝나면 저절로 끈다. */
   async function bassMuteClick() {
+    if (allPartsOn()) { toggleMaster('audio'); return; }
     const t = rmTarget(), nm = RM_NAME[t];
     stemLog({ step: 'click', target: t, stem: !!AUX.stem, mix: !!AUX.mix, sep: !!AUX.sep, was: !!(AUX.mix && AUX.mix.m && AUX.mix.m[t]), eng: !!STEM() });
     if (AUX.stem && AUX.mix) { rmApply(t); return; }
@@ -20293,14 +20309,54 @@ const GPV_BOOST = (() => {
     mini.hidden = false;
     if (!act) { const f = box.querySelector('input[data-k]'); if (f) { const k = f.dataset.k.split('.').map(Number); act = { bi: k[0], ri: k[1], wi: k[2] }; f.classList.add('act'); } }
   }
-  function auxMuteAudio() { const r = el.rngAudio; if (!r) return; if (+r.value > 0) { S.audioPrev = r.value; r.value = '0'; } else r.value = S.audioPrev && +S.audioPrev > 0 ? S.audioPrev : '100'; r.dispatchEvent(new Event('input')); r.dispatchEvent(new Event('change')); auxMuteSync(); toast(+r.value > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200); }
-  function auxMuteSync() { try { const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI'); if (!a || !i) return; const am = el.rngAudio && +el.rngAudio.value === 0, ix0 = S.imIdx ? S.imIdx() : S.trackIndex, st = S.tracks && S.tracks[ix0], im = ix0 < 0 || !!(st && st.mute);
-    a.textContent = (am ? '🔇 ' : '🔊 ') + '오디오 트랙' + (am ? ' 꺼짐' : ''); a.classList.toggle('mt', am); i.textContent = (im ? '🔇 ' : '🎵 ') + '악기' + (im ? ' 꺼짐' : ''); i.classList.toggle('mt', im); } catch (e) { /* 무시 */ } }
+  // 마스터 두 개만 조절한다. 악기별 음소거, 솔로와 음원 분리 설정은 그대로 둔다.
+  const masterControls = {
+    audio: { range: el.rngAudio, last: 50, fromAll: false },
+    synth: { range: el.rngSynth, last: 100, fromAll: false }
+  };
+  function toggleMaster(kind) {
+    const ctrl = masterControls[kind], r = ctrl.range;
+    const mute = +r.value > 0;
+    ctrl.fromAll = mute && allPartsOn();
+    if (mute) ctrl.last = +r.value;
+    r.value = mute ? '0' : String(ctrl.last);
+    r.dispatchEvent(new Event('input'));
+    r.dispatchEvent(new Event('change'));
+  }
+  function readMaster(kind) {
+    const ctrl = masterControls[kind], value = +ctrl.range.value;
+    if (value > 0) { ctrl.last = value; ctrl.fromAll = false; }
+    S.vol[kind] = value / 100;
+    if (kind === 'audio') { bassMuteSync(); auxMuteSync(); }
+    else if (window.__gpvInstMuteSync) window.__gpvInstMuteSync();
+  }
+  function auxMuteAudio() {
+    toggleMaster('audio');
+    if (!allPartsOn()) toast(S.vol.audio > 0 ? '오디오 트랙을 켰어요' : '오디오 트랙을 껐어요 (다시 누르면 켜져요)', 2200);
+  }
+  function instMuted() {
+    if (allPartsOn()) return S.vol.synth === 0;
+    const ix = S.imIdx ? S.imIdx() : S.trackIndex;
+    return ix < 0 || !!S.tracks?.[ix]?.mute;
+  }
+  function auxMuteSync() {
+    const a = document.getElementById('auxMuteA'), i = document.getElementById('auxMuteI');
+    if (!a || !i) return;
+    const all = allPartsOn(), am = S.vol.audio === 0, im = instMuted();
+    a.textContent = (am ? '🔇 ' : '🔊 ') + (all ? '음원 전체' : '오디오 트랙') + (am ? ' 꺼짐' : '');
+    i.textContent = (im ? '🔇 ' : '🎵 ') + (all ? '악기 전체' : '악기') + (im ? ' 꺼짐' : '');
+    a.classList.toggle('mt', am); i.classList.toggle('mt', im);
+    a.setAttribute('aria-pressed', String(am)); i.setAttribute('aria-pressed', String(im));
+  }
   { const bb = document.getElementById('btnBassMute'); if (bb) bb.addEventListener('click', bassMuteClick); bassMuteSync(); window.__gpvRmSync = bassMuteSync; }
   /* 내 악기를 바꿀 때 (2026-12-12 21:14 수호: 「보컬 모드로 바꿨는데 베이스 음원이 꺼져 있고 베이스 악기가 연주되고 있어」)
      ① 전 악기 때 음원제거 단추로 꺼 둔 음원(베이스 등)은 다시 켠다 — 새 내 악기의 음원만 단추로 끄고 켬
      ② 보컬인데 멜로디(보컬) 트랙이 없으면 악보 악기 소리(지금 트랙 = 베이스)는 끈다 — 보컬 기기에서 악보 악기가 울리면 안 됨. 다른 악기로 바꾸면 그 트랙을 다시 켠다 */
   window.__gpvMyInstChange = function (before) {
+    // 개별 파트에서는 다시 해당 악기만 끌 수 있도록 전체 단추로 잠시 끈 것만 복원한다.
+    if (!allPartsOn()) for (const [kind, ctrl] of Object.entries(masterControls)) {
+      if (ctrl.fromAll && +ctrl.range.value === 0) toggleMaster(kind);
+    }
     try { const E = STEM(), t0 = before && before.rm, t1 = rmTarget();
       if (t0 && t0 !== t1 && E && AUX.stem && AUX.mix && AUX.mix.m && AUX.mix.m[t0]) { AUX.mix.m[t0] = false; AUX.mix.s = {}; E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix(); } } catch (e) { console.warn('내 악기 바꿈: 음원', e); }
     try { const ix = S.imIdx ? S.imIdx() : S.trackIndex, vo = voxIs();
@@ -20991,6 +21047,11 @@ const GPV_BOOST = (() => {
   /* 소리 다듬기 길(GPV_BOOST)에 악기 소리가 물리지 않은 기기에서는 단계 막대가 전혀 듣지 않아 1단계도 6배로 났다(2026-12-01 수호: 「소리 1인데 왜 이렇게 커」).
      그럴 때는 악기 소리 크기 자체에 단계를 곱한다. */
   const synthMaster = () => S.vol.synth * (GPV_BOOST.attached() ? 3 : 6 * GPV_BOOST.outGain());
+  // 분리 음원과 일반 음원의 0%는 모두 완전한 음소거다. 재생 위치나 빠르기는 바꾸지 않는다.
+  function backingMaster(scale = 1) {
+    if (S.vol.audio === 0 || GPV_BOOST.level === 'mute' || S.liveMute) return 0;
+    return clamp(S.vol.audio * GPV_BOOST.outGain() * scale, 0, 1);
+  }
   function applyPlayerExtras() {
     const api = S.api;
     if (!api) return;
@@ -21003,7 +21064,7 @@ const GPV_BOOST = (() => {
     } else {
       try { api.metronomeVolume = 0; api.countInVolume = 0; } catch (e) { /* ignore */ }
       // 소리 파일(오디오 트랙·섞기)도 단계만큼 줄인다 — 2026-12-01 수호: 「소리가 단계별로 다르지 않아」. 전에는 악기 소리에만 단계가 걸려 있었다
-      api.masterVolume = Math.min(1, Math.max(0.0001, (S.sound === 'audio' || S.sound === 'mix' ? S.vol.audio : 1) * GPV_BOOST.outGain()));   // 오디오 요소 볼륨은 1 이 끝(넘으면 오류). 음원+악기도 이 재생기는 음원만(12-13 22:07)
+      api.masterVolume = backingMaster();   // 오디오 요소 볼륨은 1 이 끝(넘으면 오류). 음원+악기도 이 재생기는 음원만(12-13 22:07)
     }
     try { SYN.apply(); } catch (e) { /* 무시 */ }
   }
@@ -21239,7 +21300,7 @@ const GPV_BOOST = (() => {
       if (S.synthL && (SYN.key === cur() || (SYN.nx && SYN.nx.key === cur()))) { S.synthL = null; S.synthR = null; }   // ④ 만든 자료는 버림(저사양 메모리)
       SYN.off = noSynth; SYN.apply();
       S.mixReady = true; S.mixAudioOff = stpMixAudioOff(); S.mixAudioAsk = null;
-      try { if (S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) { const v = Math.min(1, Math.max(0.0001, S.vol.audio * GPV_BOOST.outGain())); if (Math.abs((+S.api.masterVolume || 0) - v) > 1e-4) S.api.masterVolume = v; } } catch (e) { /* 무시 */ }   // 음원 크기만 — playbackSpeed 를 다시 넣으면 alphaTab 이 음원 자리를 다시 잡아 0.4초 되돌아가 끊겼다(시험: 끄는 순간 음원 -388ms)
+      try { if (S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) { const v = backingMaster(); if (+S.api.masterVolume !== v) S.api.masterVolume = v; } } catch (e) { /* 무시 */ }   // 음원 크기만 — playbackSpeed 를 다시 넣으면 alphaTab 이 음원 자리를 다시 잡아 0.4초 되돌아가 끊겼다(시험: 끄는 순간 음원 -388ms)
       setMixStatus('', null);
     } catch (e) {
       console.error(e);
@@ -21464,13 +21525,13 @@ const GPV_BOOST = (() => {
        음원이 0 으로 남던 문제 (2026-12-02 수호: 베이스 끄기 + 악기 끄기를 연달아 → 「음악도 꺼지고 음원도 꺼졌어」) */
     if (!S.swapBusy) S.swapV0 = A.volume;
     S.swapBusy = tok;
-    const V0 = S.swapV0 > 0 ? S.swapV0 : Math.max(A.volume, 0.0001);
+    const swapVolume = () => S.vol.audio === 0 || S.liveMute || GPV_BOOST.level === 'mute' ? 0 : S.swapV0;
     S.score.backingTrack.rawAudioFile = bytes;
     const B = document.createElement('audio'); B.style.display = 'none'; B.preload = 'auto'; document.body.appendChild(B);
     const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
     B.src = url; B.volume = 0; B.playbackRate = A.playbackRate; try { B.preservesPitch = A.preservesPitch; } catch (e) { /* 무시 */ }
     try { if (A.sinkId && B.setSinkId) B.setSinkId(A.sinkId).catch(() => {}); } catch (e) { /* 무시 */ }
-    const drop = () => { try { B.pause(); B.remove(); URL.revokeObjectURL(url); } catch (e) { /* 무시 */ } try { if (out.audioElement === A) A.volume = V0; } catch (e) { /* 무시 */ } if (S.swapBusy === tok) S.swapBusy = 0; };
+    const drop = () => { try { B.pause(); B.remove(); URL.revokeObjectURL(url); } catch (e) { /* 무시 */ } try { if (out.audioElement === A) A.volume = swapVolume(); } catch (e) { /* 무시 */ } if (S.swapBusy === tok) S.swapBusy = 0; };
     const stale = () => tok !== S.swapTok || out.audioElement !== A;
     const fallback = () => { drop(); if (tok === S.swapTok) { S.swapTok++; swapBackingAudio(bytes, true); } };
     const once = (el, ev, ms) => new Promise(res => { let t = 0; const f = () => { clearTimeout(t); el.removeEventListener(ev, f); res(true); }; el.addEventListener(ev, f); t = setTimeout(() => { el.removeEventListener(ev, f); res(false); }, ms); });
@@ -21492,11 +21553,11 @@ const GPV_BOOST = (() => {
         if (Math.abs(d) < 0.015) break;
         lead = Math.max(0, Math.min(0.5, lead + d / Math.max(0.1, A.playbackRate)));
       }
-      const v0 = V0, T = 200, t0 = performance.now();
-      await new Promise(res => { const step = () => { if (stale()) { res(); return; } const k = Math.min(1, (performance.now() - t0) / T); try { A.volume = v0 * (1 - k); B.volume = v0 * k; } catch (e) { /* 무시 */ } if (k < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
+      const T = 200, t0 = performance.now();
+      await new Promise(res => { const step = () => { if (stale()) { res(); return; } const k = Math.min(1, (performance.now() - t0) / T); try { const v0 = swapVolume(); A.volume = v0 * (1 - k); B.volume = v0 * k; } catch (e) { /* 무시 */ } if (k < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
       if (stale()) { drop(); return; }
       // 새 요소로 바꿔 끼우기: alphaTab 이 자리·멈춤·볼륨·빠르기를 이 요소로 다룬다
-      B.volume = v0; B.addEventListener('seeked', () => { try { out._updatePosition(); } catch (e) { /* 무시 */ } }); B.addEventListener('timeupdate', () => { try { out._updatePosition(); } catch (e) { /* 무시 */ } });
+      B.volume = swapVolume(); B.addEventListener('seeked', () => { try { out._updatePosition(); } catch (e) { /* 무시 */ } }); B.addEventListener('timeupdate', () => { try { out._updatePosition(); } catch (e) { /* 무시 */ } });
       out.audioElement = B; if (S.swapBusy === tok) S.swapBusy = 0;
       try { applyPlayerExtras(); } catch (e) { /* 무시 */ }   // 볼륨·빠르기를 지금 설정값으로 다시 (안전망)
       try { A.pause(); const old = A.src; A.removeAttribute('src'); A.load(); A.remove(); if (old && old.indexOf('blob:') === 0) URL.revokeObjectURL(old); } catch (e) { /* 무시 */ }
@@ -22296,15 +22357,22 @@ const GPV_BOOST = (() => {
     });
     $('rngVol').addEventListener('input', () => setBoost(Number($('rngVol').value)));
     el.rngAudio.addEventListener('input', () => {
-      S.vol.audio = Number(el.rngAudio.value) / 100;
+      readMaster('audio');
       el.outAudio.textContent = el.rngAudio.value + '%';
       try { const a = document.querySelector('#auxPad input[data-all]'); if (a && a.value !== el.rngAudio.value) { a.value = el.rngAudio.value; const v = a.closest('.r').querySelector('.v'); if (v) v.textContent = a.value + '%'; } } catch (e) { /* 무시 */ }
-      if ((S.sound === 'audio' || S.sound === 'mix') && S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) S.api.masterVolume = Math.min(1, Math.max(0.0001, S.vol.audio * GPV_BOOST.outGain()));   // 음원+악기도 음원만 따로 트므로 그 자리에서 크기만 (12-13 22:07)
+      PIN.au?.setVolume?.(S.vol.audio);
+      LIVE.au?.setVolume?.(S.vol.audio);
+      if ((S.sound === 'audio' || S.sound === 'mix') && S.api) {
+        const v = backingMaster();
+        if (S.swapBusy) S.swapV0 = v;
+        S.api.masterVolume = v;
+        if (STP.mode === 'link') stpPost({ vol: v });
+      }
     });
     el.rngSynth.addEventListener('input', () => {
-      S.vol.synth = Number(el.rngSynth.value) / 100;
+      readMaster('synth');
       el.outSynth.textContent = el.rngSynth.value + '%';
-      if (S.sound === 'midi' && S.api && GPV_BOOST.level !== 'mute') S.api.masterVolume = synthMaster();
+      if (S.sound === 'midi' && S.api && GPV_BOOST.level !== 'mute' && !S.liveMute) S.api.masterVolume = synthMaster();
       if (S.sound === 'mix') SYN.apply();   // 따로 트는 악기 소리 크기만 바로 (다시 만들지 않음)
     });
     el.chkMetro.addEventListener('change', () => {
@@ -25056,12 +25124,12 @@ const GPV_BOOST = (() => {
           recAmp.src = recAmp.ctx.createMediaElementSource(a); recAmp.src.connect(recAmp.g); recAmp.el = a; try { recAmp.ctx.resume(); } catch (e) { /* 무시 */ }
         } catch (e) { console.warn('녹음 키우기', e); recAmp.el = null; } recVolSet(); };   // 음원은 한 번 더 절반 (2026-12-09 07:54 수호: 「여기 볼륨을 줄여 줘, 내렸는데도 크네, 2배로 작게」 — 기록: 음원 30% 에서도 크다고 함)
       /* 핸드폰·태블릿: 음원 볼륨 50% = 보통 재생 때와 같은 크기, 100% = 그 2배(오디오는 끝이 1) (2026-12-09 21:56 수호: 「음원 5로 해도 재생 때처럼 크게 들려야 해」) */
-      const songVolMobile = () => { const k = songVol() / 0.5; return S.sound === 'midi' ? synthMaster() * k : Math.min(1, Math.max(0.0001, (S.sound === 'audio' ? S.vol.audio : 1) * GPV_BOOST.outGain() * k)); };
+      const songVolMobile = () => { const k = songVol() / 0.5; return S.sound === 'midi' ? synthMaster() * k : backingMaster(k); };
       /* 음원 볼륨 셈은 「화면 버전」을 따른다 (12-15 04:01 수호 T70: 「100프로일 때 별로 안 커」 → 04:06 「ㄴ」): 태블릿·핸드폰이면 핸드폰·태블릿 셈(50% = 평소 재생 크기), PC 면 PC 셈(평소의 1/4).
          전에는 기기 이름표(UA)만 봐서, 데스크톱 사이트로 여는 T70 크롬이 PC 로 셈됐다. 음원 볼륨만 — 녹음 크기·연주 볼륨은 그대로 */
       const songMobile = () => { const t = window.GPV_PHONE && window.GPV_PHONE.type; return t === 'tablet' || t === 'phone' ? true : t === 'pc' ? false : recMobile(); };
       /* 12-15 04:33 수호 「그냥 다 기본으로, 증폭은 싫어」: 음원 볼륨 100% = 평소 재생과 같은 크기, 내리기만(기기 구분·2배 키우기·1/4 줄이기 모두 없앰) */
-      const songVolApply = () => { if (!REC.withScore || !S.api) return; try { void songMobile; void songVolMobile; const k = songVol(), v = S.sound === 'midi' ? synthMaster() * k : Math.min(1, Math.max(0.0001, (S.sound === 'audio' ? S.vol.audio : 1) * GPV_BOOST.outGain() * k)); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
+      const songVolApply = () => { if (!REC.withScore || !S.api) return; try { void songMobile; void songVolMobile; const k = songVol(), v = S.sound === 'midi' ? synthMaster() * k : backingMaster(k); if (Math.abs((S.api.masterVolume || 0) - v) > 0.001) S.api.masterVolume = v; } catch (e) { /* 무시 */ } };
       /* 싱크 맞추기 (2026-12-09 수호: 「씽크만 맞추면 되겠다」): 녹음을 음원보다 당기거나 늦춘다. 녹음마다 기억(recTl:<이름>.adj)하고, 마지막에 맞춘 값을 새 녹음의 처음 값(gpv.recAdj)으로 */
       /* 이어폰 늦음 재기: 딱딱 소리에 맞춰 화면을 두드리면, 소리를 낸 때와 두드린 때의 차이(가운데값)가 「들리는 늦음」.
          블루투스 이어폰은 0.15~0.3초 늦게 들려, 그 소리에 맞춰 친 연주가 그만큼 늦게 녹음된다 → 녹음 시각표(lat)에 넣는다. 이 기기에만(sooho.recLat) */
@@ -25653,15 +25721,24 @@ const GPV_BOOST = (() => {
       if (/^보컬/.test(mi)) return -1;   // 보컬인데 멜로디(보컬) 트랙이 없으면 끌 악기가 없다 — 늘 꺼진 모양, 눌러도 다른 트랙(베이스)은 안 건드림 (20:58 수호: 「보컬인데 베이스가 꺼지고 켜져, 멜로디 악보가 없으니 항상 꺼져 있어야지」. 전에는 가사가 가장 많은 트랙 = 베이스를 골랐다)
       return cur; };
     S.imIdx = imIdx;
-    { const im = $('btnInstMute'), sync = () => { const ix = imIdx(), st = S.tracks && S.tracks[ix]; const m = ix < 0 || !!(st && st.mute); im.setAttribute('aria-pressed', String(m)); im.setAttribute('aria-label', m ? '악기 소리 켜기' : '악기 소리 끄기'); };
+    { const im = $('btnInstMute'), oneTitle = im.title;
       let imT = 0, imWas = false;
-      im.addEventListener('click', () => { const ix = imIdx(); if (ix < 0) { const n = performance.now(); if (n - imT < 450) { imT = 0; instPopOpen(); } else imT = n; sync(); return; } const st = S.tracks && S.tracks[ix]; if (!st) return;
+      const sync = () => {
+        const all = allPartsOn(), muted = instMuted();
+        if (all) imT = 0;
+        im.title = all ? '악기 전체 끄기·켜기' : oneTitle;
+        im.setAttribute('aria-pressed', String(muted));
+        im.setAttribute('aria-label', (all ? '악기 전체' : '악기 소리') + (muted ? ' 켜기' : ' 끄기'));
+      };
+      im.addEventListener('click', () => {
+        if (allPartsOn()) { toggleMaster('synth'); return; }
+        const ix = imIdx(); if (ix < 0) { const n = performance.now(); if (n - imT < 450) { imT = 0; instPopOpen(); } else imT = n; sync(); return; } const st = S.tracks && S.tracks[ix]; if (!st) return;
         /* 빠르게 두 번(0.45초 안): 악기 고르는 창. 첫 번째 누름으로 바뀐 켜짐·꺼짐은 되돌린다 */
         const now = performance.now();
         if (now - imT < 450) { imT = 0; if (st.mute !== imWas) { st.mute = imWas; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); sync(); auxMuteSync(); try { renderMixerSoon(); } catch (e) { /* 무시 */ } } instPopOpen(); return; }
         imT = now; imWas = st.mute;
         st.mute = !st.mute; if (S.sound === 'mix') scheduleMix(250); else onTrackSoundChanged(false); sync(); auxMuteSync(); try { renderMixerSoon(); } catch (e) { /* 무시 */ } toast(st.mute ? '악기 소리를 껐어요 (다시 누르면 켜져요)' : '악기 소리를 켰어요', 2200); });
-      window.__gpvInstMuteSync = () => { sync(); auxMuteSync(); }; }
+      window.__gpvInstMuteSync = () => { sync(); auxMuteSync(); }; sync(); }
     $('btnStemMenu').addEventListener('click', () => {
       if (!AUX.name || !AUX.bytes) { toast('먼저 소리 파일(MP3·동영상)을 연결해 주세요. 연결한 뒤 여기서 나눌 수 있어요.', 4500); $('auxInput').click(); return; }
       try { closePanels(); } catch (e) { /* 무시 */ }

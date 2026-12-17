@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 10:58">
+  <meta name="sooho-upgrade" content="2026-12-17 11:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2399,10 +2399,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=121', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=32', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=122', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=33', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.117',
+    version: () => window.TabScan?.engine || '4.4.118',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -12805,9 +12805,15 @@ const GPV_BOOST = (() => {
     }
     return '';
   }
+  // 보컬의 단독 X는 음높이 없이 발음하는 자리다. 기타의 뮤트나
+  // 붙임줄 뒤쪽의 음에는 새 음절을 배정하지 않는다.
+  function vocalAttack(b) {
+    if (b.isRest || b.isEmpty || b.graceType) return false;
+    return b.notes?.some(n=>!n.isTieDestination && (!n.isDead ||
+      (b.notes.length===1 && !n.slideType && !n.slideOutType && !n.slideInType)));
+  }
   function alignLyricBar(rows, beats, duration) {
-    const notes = beats.filter(b => !b.isEmpty && !b.graceType && !b.isRest &&
-      b.notes?.some(n => !n.isTieDestination && !n.isDead));
+    const notes = beats.filter(vocalAttack);
     const result = new Map(), units = [];
     if (!notes.length || !rows.length) return result;
     // 여러 마디를 함께 검산한 결과는 원래 파일의 잘못된 글자 위치로 되돌리지 않는다.
@@ -12914,14 +12920,14 @@ const GPV_BOOST = (() => {
         const last=rows.at(-1), next=tail.bi+1, mb=score.masterBars[next];
         const chars=lyricUnits(last.w), end=last.end-tail.dur;
         // 쉼표 뒤의 마지막 낱말도 마디선을 넘을 때, 끝 시각 안의 음 수가 정확히 맞는지 본다.
-        const here=beats.filter(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead));
+        const here=beats.filter(vocalAttack);
         const future=(list[next]?.voices[0]?.beats || []).filter(b=>!b.graceType && !b.isEmpty && b.playbackStart<end);
         const carry=mb && end>0 && end<=mb.calculateDuration() && !mb.isFreeTime && !mb.isRepeatStart &&
           !mb.alternateEndings && !score.masterBars[tail.bi].isRepeatEnd && !bars.get(next)?.length &&
           chars.length>=2 && chars.every(c=>/^[가-힣][.,!?…~]*$/u.test(c)) &&
           here.length===rows.length && here.every((b,i)=>b.playbackStart===rows[i].at) &&
           future.length===chars.length-1 && future[0].playbackStart===0 &&
-          future.every(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead)) &&
+          future.every(vocalAttack) &&
           future.at(-1).playbackStart+future.at(-1).playbackDuration===end;
         const later=alignLyricBar(carry ? [...rows.slice(0,-1),{...last,w:chars[0]}] : rows,beats,tail.dur);
         if (!later.size) return;
@@ -12935,7 +12941,7 @@ const GPV_BOOST = (() => {
     const list = track.staves[0]?.bars || [];
     for (let bi = 0; bi < list.length; bi++) {
       const beats=(list[bi].voices[0]?.beats || []).filter(b=>!b.graceType && !b.isEmpty);
-      const notes=beats.filter(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead));
+      const notes=beats.filter(vocalAttack);
       const rows=bars.get(bi) || [], mb=score.masterBars[bi];
       if (!rows.length && out.get(bi)?.length) { finish(); continue; }
       // 앞 낱말의 끝 시각이 다음 마디까지 이어지고 첫 음 뒤에 쉼표가 있어야 한다.
@@ -25377,6 +25383,19 @@ const GPV_BOOST = (() => {
        일반 변환에서는 파트 수를 확인하고, 악보 올리기에서는 확인 없이 파트마다 「곡(파트).gp」, 모두 든 「곡(공용).gp」를 만들어
        ③ 내 악보함에 넣는다(공용 파일을 연다). 「악보 올리기」로 올린 것이면 파일들은 악보함에 넣고, 인식한 각 파트를 같은 악기와 번호에 맞춰 지금 악보에 넣는다.
        멜로디 파일은 1단계: 마디마다 쉼표 + 가사 + 코드(음 읽기는 2단계 — 확실하지 않은 마디는 초록 테두리로, 19:28 「초록 테두리로 해」). 돌려줌: true = 여기서 끝냄, false = 「아니오」(전처럼 한 악보로) */
+    // 같은 제목의 파일을 다시 만들 때 이전 PDF 판독의 미확인 표시가 남지 않게 한다.
+    function writePdfChecks(name, green) {
+      try {
+        const key = 'gpv.fitGreen.' + recHash(songKey(name));
+        if (!green.length) {
+          const old = JSON.parse(localStorage.getItem(key) || 'null');
+          if (old?.from !== 'pdf-parts' || !old.green?.length || old.redo || old.chg?.length) return;
+          localStorage.setItem(key, JSON.stringify({...old, green: [], todo: 0, at: Date.now()}));
+          return;
+        }
+        localStorage.setItem(key, JSON.stringify({ver: 2, todo: 1, green, from: 'pdf-parts', at: Date.now()}));
+      } catch (e) { /* 저장 공간을 사용할 수 없어도 파일 생성은 계속한다. */ }
+    }
     S.partFiles = async (P, title, srcFiles, opt, models) => {
       const TG = window.TabGP, parts = P.parts, tabs = parts.filter(x => x.kind === 'tab'), bass = x => x.tab.instrument === 'bass4';
       let gi = 0, bi = 0; parts.forEach(x => { x.name = x.kind === 'melody' ? '보컬' : bass(x) ? (bi++ ? '베이스 ' + bi : '베이스') : '일렉기타 ' + (++gi); });
@@ -25421,11 +25440,14 @@ const GPV_BOOST = (() => {
         { const chk = load(all); if (chk.masterBars.length !== N || chk.tracks.length !== out.length || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('공용 파일을 만들지 못했어요'); }
         const file = (nm, b) => new File([b], title + '(' + nm + ').gp', { type: 'application/octet-stream' });
         /* 멜로디에서 확실하지 않은 마디는 초록 테두리 (12-15 19:28 수호: 「초록 테두리로 해」) — 보컬 파일과 공용 파일에 */
-        const melDoubt = (parts.find(x => x.kind === 'melody') || { tab: {} }).tab.doubt || [], greenSet = nm => { try { if (melDoubt.length) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(nm)), JSON.stringify({ ver: 2, todo: 1, green: melDoubt.slice(), from: 'pdf-parts', at: Date.now() })); } catch (e) { /* 무시 */ } };
-        greenSet(title + '(보컬).gp');
-        /* 기타 파트의 확인할 마디(박자가 한 마디와 안 맞음 · 코드 이름과 음이 많이 다름 — tabscan 「코드 이름 검산」)도 초록: 그 파트 파일과 공용 파일에만 (12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」) */
-        { const allG = new Set(melDoubt); parts.forEach((x, i) => { if (x.kind === 'melody' || !out[i]) return; const d = x.tab.doubt || []; d.forEach(v => allG.add(v)); try { if (d.length) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(title + '(' + out[i].name + ').gp')), JSON.stringify({ ver: 2, todo: 1, green: d.slice(), from: 'pdf-parts', at: Date.now() })); } catch (e) { /* 무시 */ } });
-          try { if (allG.size) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(title + '(공용).gp')), JSON.stringify({ ver: 2, todo: 1, green: Array.from(allG).sort((a, b) => a - b), from: 'pdf-parts', at: Date.now() })); } catch (e) { /* 무시 */ } }
+        const melDoubt = parts.find(x => x.kind === 'melody')?.tab.doubt || [];
+        const allG = new Set(melDoubt);
+        parts.forEach((x, i) => {
+          const checks = x.tab.doubt || [];
+          checks.forEach(v => allG.add(v));
+          writePdfChecks(title + '(' + out[i].name + ').gp', checks);
+        });
+        writePdfChecks(title + '(공용).gp', Array.from(allG).sort((a,b) => a-b));
         const partFilesL = out.map(o => file(o.name, o.bytes)), allFile = file('공용', all);
         try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
         busy(null);

@@ -181,5 +181,30 @@ function sample(bg, ink, kind, angle) {
   assert.equal(await inspectMelody(ending,16),ending);
   for(let y=71;y<=103;y++) rect(204+Math.round(12*(1-Math.cos((y-70)*.103))/2),y,2,1);
   assert.deepEqual(Array.from(await inspectMelody(ending,16),b=>b.units),[6,2,2,4,2]);
+  // 가깝게 붙은 16분·8분음표를 X로 읽은 경우. 두 기둥, 머리와 이중 빔을 함께 대조한다.
+  sheet.data.fill(255);
+  const hit=(x,units)=>({x,units,head:'fill',step:-2});
+  const packed=[{x:38,rest:true,units:8},hit(116,2),hit(154,.5),
+    {x:177,units:2,head:'x',step:null},hit(238,2)];
+  for (const x of [116,154,177,200,238]) {
+    const y=x<200 ? 86 : 74;
+    rect(x,y,2,135-y);
+    if (x!==177) rect(x-15,130,15,10);
+  }
+  rect(116,86,63,7); rect(200,74,40,7);
+  rect(154,97,10,6); rect(168,97,11,6);
+  assert.equal(await inspectMelody(packed,16),packed);
+  rect(164,97,4,6);
+  assert.equal(await inspectMelody(packed,16),packed);
+  for(let k=0;k<13;k++) {
+    rect(163+k,128+k,2,2);
+    rect(163+k,140-k,2,2);
+  }
+  assert.equal(await inspectMelody(packed,16),packed); // 실제 X의 두 사선만으로 보정하지 않는다.
+  rect(162,130,15,10);
+  const recovered=await inspectMelody(packed,16);
+  assert.deepEqual(Array.from(recovered,b=>b.units),[8,2,1,1,2,2]);
+  assert(recovered.slice(1).every(b=>b.head==='fill' && b.step===-2));
+  assert.equal(packed[3].head,'x');
   console.log(count,'photo tone checks, dotted rhythms, ties and accidentals passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

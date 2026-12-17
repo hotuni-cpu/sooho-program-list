@@ -808,7 +808,7 @@
       // 마디선을 지난 첫 음 바로 앞에 임시표가 있다고 판정했지만
       // 그 자리의 줄 사이가 모두 비어 있으면 마디선이나 붙임줄의 조각이다.
       const head=events[0];
-      if (head?.acc && photos.has(canvas) && head.head==='fill' && head.step!=null && head.x-left>2.6*g &&
+      if (head?.acc && (photos.has(canvas) || canvas._vec) && head.head==='fill' && head.step!=null && head.x-left>2.6*g &&
           head.x-left<4.5*g && stem(head)?.dir===1) {
         const y=staff.bot-head.step*g/2;
         let empty=true;
@@ -912,6 +912,22 @@
         }
       } else if (missing===2 && events.length===out.length) {
         const candidates=[];
+        // 덧줄에 겹친 두 머리를 X 하나로 잘못 읽은 경우. 앞의 16분음표부터
+        // 이어지는 이중 빔과 다음 8분음표의 독립된 기둥·머리가 모두 있어야 한다.
+        for (let i=1;i+1<out.length;i++) {
+          const e=out[i], a=out[i-1], b=out[i+1];
+          if (e.head!=='x' || e.step!=null || e.units!==1 || e.dots || e.acc || stems[i]?.dir!==1 ||
+              a.head!=='fill' || b.head!=='fill' || a.dots || b.dots) continue;
+          const pair=repeatedPair(a,b,stems[i-1],stems[i+1]);
+          if (!pair || Math.abs(pair[0].x-e.x)>.17*g) continue;
+          const tip=stems[i-1].tip, end=stems[i].tip;
+          let beam=true;
+          for (let x=Math.ceil(a.x);x<pair[0].x;x++) {
+            const y=tip+(end-tip)*(x-a.x)/(pair[0].x-a.x);
+            if (![.88,1.08].every(d=>ink(x,Math.round(y+d*g)))) { beam=false; break; }
+          }
+          if (beam) candidates.push({i,pair});
+        }
         for (let i=1;i<out.length;i++) {
           const note=sharpNote(out[i-1],out[i],stems[i-1],stems[i]);
           if (note && keyAlt?.[((note.step+2)%7+7)%7]===0) candidates.push({i,note});
@@ -926,9 +942,12 @@
           }
         }
         if (candidates.length===1) {
-          const {i,note}=candidates[0];
-          if (note.tieEnd) out[i-1]={...out[i-1],tieStart:true};
-          out.splice(i,0,note);
+          const {i,note,pair}=candidates[0];
+          if (pair) out.splice(i,1,...pair);
+          else {
+            if (note.tieEnd) out[i-1]={...out[i-1],tieStart:true};
+            out.splice(i,0,note);
+          }
         }
       } else if (missing===4 && out.length) {
         const last=out.at(-1);
@@ -1856,6 +1875,68 @@
     }
   }
 
+  // 아래쪽 8분 꼬리에서 위쪽 빔으로 넘어가는 붙임줄. 꼬리와 기둥이
+  // TAB 맨 아랫줄과 만나면 프렛 숫자와 슬라이드로 잘못 묶일 수 있다.
+  function tiedEighthRun(bar,s,dk,digits,notes,unit) {
+    const g=s.gap, [left,right]=bar._x;
+    if (unit!==16 || s.lines.length!==6 || g<12 || notes.length<3 || notes.length!==bar.beats.length ||
+        notes.some(b=>!Number.isFinite(b.src?.x) || !b.notes.length || b.notes.length>2 || b.notes.some(n=>
+          !Number.isInteger(n.string) || n.string<0 || n.string>5 ||
+          n.dead || n.hopoOrigin || n.hopoDest || n.tieOrigin || n.tieDest || n.fromStem)) ||
+        digits.some(d=>d.learned || d.taught)) return;
+    for (let i=0;i+2<notes.length;i++) {
+      const ns=notes[i].notes, to=notes[i+1].notes[0];
+      const from=ns.find(n=>n.string===to.string && n.fret===to.fret), extra=ns.find(n=>n!==from);
+      if (!from || from.slide || notes.some((b,k)=>k!==i && (b.notes.length!==1 || b.notes[0].slide)) ||
+          digits.length!==notes.length+Number(!!extra)) continue;
+      const find=(n,x)=>digits.find(d=>d.label===String(n.fret) && Math.abs(x-d.x)<.27*g &&
+        Math.abs(d.y-s.lines[5-n.string].y)<.18*g);
+      const heads=notes.map((b,k)=>find(k===i ? from : b.notes[0],b.src.x));
+      if (!heads.every(d=>d?.agree && d.score>.74)) continue;
+      const [a,b,c]=heads.slice(i), span=b.x-a.x, width=c.x-b.x;
+      if ([span,width].some(w=>w<1.9*g || w>3.4*g) || Math.abs(c.y-b.y)>1.2*g) continue;
+      const ink=(u,v)=>dk(a.x+u*g,a.y+v*g);
+      if (extra) {
+        const d=find(extra,notes[i].src.x);
+        if (extra.string!==0 || extra.slide!==8 || !d || d.verified || d.vec || d.agree || d.score>=.73 ||
+            Math.abs((d.y-a.y)/g-3)>.14 ||
+            [-.3,-.21].some(u=>[2.72,2.84,3.18,3.3].some(v=>ink(u,v)))) continue;
+      }
+      // 곡선의 양쪽 어깨와 중앙이 모두 있고 위아래와 양끝이 비어야 한다.
+      const arc=(t,h)=>dk(a.x+span*t,a.y-h*g);
+      if ([.12,.88].some(t=>arc(t,1.3)) || ![.27,.34,.42,.5,.58,.66,.73].every(t=>{
+        const h=1.36-2.7*(t-.5)**2;
+        return [0,-.07,.07].some(v=>arc(t,h+v)) && !arc(t,h+.22) && (h<1.3 || !arc(t,h-.19));
+      })) continue;
+      // 곡선 아래의 독립된 꼬리와 뒤의 두 기둥에 걸린 한 줄짜리 빔을 따로 검사한다.
+      if (![[1.03,1.28],[.96,1.72],[.73,2.22],[.5,2.5],[.27,2.79]].every(([u,v])=>
+          [-.12,-.06,0,.06,.12].some(dx=>ink(u+dx,v))) || ink(.48,1.5) || ink(1,2.65)) continue;
+      const stem=(d,dir)=>[-2,-1,0,1,2].some(dx=>
+        [1.22,1.62,2.32,2.68,3.19].every(h=>dk(d.x+dx,d.y+dir*h*g)));
+      if (!stem(a,1) || !stem(b,-1) || !stem(c,-1)) continue;
+      const beam=s.rhythm?.stems?.filter(t=>t.dir===-1 && t.beam && t.x>b.x-.25*g && t.x<c.x+.25*g);
+      if (beam?.length!==2 || ![b,c].every((d,k)=>Math.abs(beam[k].x-d.x)<.2*g)) continue;
+      const linked=t=>{
+        const x=b.x+t*width, y=beam[0].far+(beam[1].far-beam[0].far)*t;
+        return [.12,.32].every(v=>dk(x,y+g*v)) && !dk(x,y-.22*g) && !dk(x,y+.74*g);
+      };
+      if (![.12,.25,.4,.55,.7,.85].every(linked)) continue;
+      // 나머지 음은 판독한 길이를 보존한다. 기둥만 남은 4분은 간격과 꼬리 여백까지 대조한다.
+      const step=(right-heads[0].x)/16;
+      if (step<.7*g || heads[0].x-left>3.5*g) continue;
+      const beats=notes.map((bt,k)=>{
+        const d=heads[k], n={...(k===i ? from : bt.notes[0])};
+        let units=k>=i && k<=i+2 ? 2 : bt._u;
+        if (!units && stem(d,1) && [.3,.6,.9].every(u=>[1.5,2.4,2.75].every(v=>!dk(d.x+u*g,d.y+v*g)))) units=4;
+        if (![2,4].includes(units) || Math.abs(((heads[k+1]?.x ?? right)-d.x)/step-units)>.35) return;
+        if (k===i) n._start=true;
+        if (k===i+1) n._stop=true;
+        return {...bt,src:{...bt.src,x:d.x},notes:[n],units,_u:units};
+      });
+      if (beats.every(Boolean) && beats.reduce((u,t)=>u+t.units,0)===16) return beats;
+    }
+  }
+
   function repeatChord(bar,s,dk,canvas,tuning,previous,model,unit) {
     const g=s.gap, left=bar._x[0], right=bar._x[1];
     if (s.lines.length!==6 || g<12 || !tuning || tuning.length!==6 || right-left<10*g) return;
@@ -1873,7 +1954,8 @@
         d.y>=s.top-.2*g && d.y<=s.bot+.2*g);
       if (digits.length && !digits.some(d=>d.verified || d.vec)) {
         const local={digits};
-        const result=(unit===16 && photos.has(canvas) && (beamedSlashes(bar,s,dk,local,notes) ||
+        const result=tiedEighthRun(bar,s,dk,digits,notes,unit) ||
+          (unit===16 && photos.has(canvas) && (beamedSlashes(bar,s,dk,local,notes) ||
           slideRun(bar,s,dk,local,notes))) ||
           endingRun(bar,s,dk,local,tuning,notes) ||
           beamedEnding(bar,s,dk,local,tuning,notes) ||

@@ -6,10 +6,10 @@ function section(a,b) {
   assert(i >= 0 && j > i, a);
   return src.slice(i,j);
 }
-const {partMap,clockBars,notationLyrics} = Function(
+const {partMap,clockBars,notationLyrics,vocalAttack} = Function(
   "const LY_MARK='\\u2061', LY_END='\\u2062', SOLFA_MARK='\\u2060';\n" +
   section('function partMap(', 'const PART_RX =') + section('function lyricUnits(', 'function melodyStaff(') +
-  'return {partMap,clockBars,notationLyrics}'
+  'return {partMap,clockBars,notationLyrics,vocalAttack}'
 )();
 const score = n => ({masterBars:Array.from({length:n},() => ({
   timeSignatureNumerator:4, timeSignatureDenominator:4, calculateDuration:()=>3840
@@ -42,6 +42,15 @@ function words() {
   return [a,b].map(list=>list.map(n=>pos.get(n)?.split('\u2062').at(-1) || '-').join(''));
 }
 assert.deepEqual(words(),['-가나다라마바사','아-자-']);
+b[2].notes[0].isDead=true;
+assert.deepEqual(words(),['-가나다라마바사','아-자-'], '보컬 X에 배정된 음절 유지');
+assert(vocalAttack(b[2]));
+for (const flag of ['slideType','slideInType','slideOutType','isTieDestination']) {
+  assert(!vocalAttack({notes:[{isDead:true,[flag]:1}]}));
+}
+assert(!vocalAttack({notes:[{isDead:true},{isDead:true}]}));
+assert(!vocalAttack({notes:[{isDead:true}],graceType:1}));
+delete b[2].notes[0].isDead;
 b[0] = beat(0,66,true);
 assert.deepEqual(words(),['-가나다라마바사','-아자-']);
 assert.equal(JSON.stringify(clock),copy);
@@ -111,3 +120,22 @@ rows[3].end+=1;
 rows[1].end=3840;
 assert.equal(splitWords()[2].startsWith('아'),false);
 console.log('구절 끝, 쉼표, 뒤 구절의 마디선과 반복 경계 통과');
+
+// 보컬과 공용 악보를 다시 만들면 예전 PDF 검토 표시만 갱신한다.
+const store = new Map();
+const writeChecks = Function('localStorage','recHash','songKey',
+  section('function writePdfChecks(', 'S.partFiles = async')+'return writePdfChecks'
+)({getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)},k=>k,k=>k);
+const key='gpv.fitGreen.test';
+writeChecks('test',[2,4]);
+assert.deepEqual(JSON.parse(store.get(key)).green,[2,4]);
+writeChecks('test',[]);
+assert.deepEqual(JSON.parse(store.get(key)).green,[]);
+assert.equal(JSON.parse(store.get(key)).todo,0);
+for (const changes of [{from:'audio'},{redo:1},{chg:[1]}]) {
+  const old=JSON.stringify({green:[2],todo:1,from:'pdf-parts',...changes});
+  store.set(key,old);
+  writeChecks('test',[]);
+  assert.equal(store.get(key),old);
+}
+console.log('PDF 재인식 때 남은 검토 표시 정리 및 음원 보정 이력 보존 통과');

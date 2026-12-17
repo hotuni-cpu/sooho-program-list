@@ -1481,7 +1481,7 @@
           const detected = e.staffStep ?? steps.get(e.x);
           let step = detected;
           if (step == null && e.unknownHead && prev && e.x-prev.x < 2.1*g) step = prev.step;
-          if (!n || step == null || e.xg) { prev = null; continue; }
+          if (!n || n.dead || step == null || e.xg) { prev = null; continue; }
           if (prev && prev.step === step && prev.n.pitch === n.pitch && arc(prev.x,e.x,q.bot-step*g/2,false)) {
             prev.n._start = true; n._stop = true;
           }
@@ -1770,8 +1770,37 @@
   }
 
   // 도돌이표 옆의 가짜 X와 실제 발화음 X를 마디선·기둥·음표 머리로 구분한다.
+  // 보컬의 X 머리는 가사를 발음하는 박이다. 일반 음표나 겹친 빔을 X로
+  // 바꾸지 않도록 보표 사이의 빈 삼각형과 양쪽 대각선, 우측 기둥을 검산한다.
+  function printedVocalX(canvas,staff,g,e) {
+    if (e.head!=='x' || e.step!=null || e.rest || e.acc || e.units!==4 || e.dots) return;
+    const x0=Math.floor(e.x-1.4*g), w=Math.ceil(2*g);
+    const y0=Math.floor(staff.top-4*g), h=Math.ceil(staff.bot+g-y0);
+    if (x0<0 || x0+w>canvas.width || y0<0 || y0+h>canvas.height) return;
+    const data=canvas.getContext('2d').getImageData(x0,y0,w,h).data;
+    const dark=(x,y)=>data[((Math.round(y)-y0)*w+Math.round(x)-x0)*4+1]<155;
+    const candidates=[];
+    for (let step=1;step<8;step+=2) {
+      const y=staff.bot-step*g/2;
+      for (let x=Math.round(e.x)-1;x<=Math.round(e.x)+1;x++) {
+        const ink=(u,v)=>dark(x+u*g,y+v*g);
+        if (![-.74,-1.02,-1.28,-1.86,-2.16,-2.73,-3.08].every(v=>ink(0,v))) continue;
+        const hit=(u,v)=>[-.065,0,.065].some(d=>ink(u+d-.46,v));
+        if (!hit(0,0) || ![.18,.27,.35].every(d=>[1,-1].every(k=>hit(d,k*d)&&hit(-d,k*d)))) continue;
+        if ([-.27,.27].some(v=>ink(-.46,v)) || ink(-.83,0) || ink(-.11,0)) continue;
+        candidates.push(step);
+        break;
+      }
+    }
+    if (candidates.length===1) return {...e,step:candidates[0],printedX:true};
+  }
+
   function melodyXGrid(src,unit,g,left,right,canvas,staff) {
     if (unit!==16 || !(g>=10) || !canvas || !staff) return src;
+    if (src.some(e=>e.head==='x' && e.step==null) && src.reduce((n,e)=>n+e.units,0)===unit) {
+      const verified=src.map(e=>printedVocalX(canvas,staff,g,e) || e);
+      if (verified.some((e,i)=>e!==src[i])) return verified;
+    }
     const [a,b,c,d]=src;
     if (src.length===4 && a.head==='x' && a.step==null && a.x-left<1.6*g &&
         b.head==='fill' && b.step!=null && b.units<=4 && c.kind==='R4' && d.kind==='R2' &&
@@ -1825,6 +1854,42 @@
         return [a,b,{...c,units:12,head:'open',kind:'2'}];
     }
     return src;
+  }
+
+  // 음표 머리 왼쪽의 임시표를 읽는다. 오선이 가로획을 대신하지 못하도록
+  // 줄 위아래로 비스듬한 두 획, 가운데 여백과 두 세로획의 길이를 따로 본다.
+  function melodyAccidental(canvas,staff,g,e,left) {
+    if (!canvas || !staff || !(g>=10) || e.head!=='fill' || e.step==null) return;
+    const x0=Math.floor(e.x-2.8*g), y=staff.bot-e.step*g/2, y0=Math.floor(y-1.6*g);
+    const w=Math.ceil(4*g), h=Math.ceil(3.2*g);
+    if (x0<0 || y0<0 || x0+w>canvas.width || y0+h>canvas.height) return;
+    const data=canvas.getContext('2d').getImageData(x0,y0,w,h).data;
+    const ink=(x,v)=>data[4*((Math.round(y+v*g)-y0)*w+Math.round(x)-x0)+1]<155;
+    const column=(x,lo,hi)=>{
+      for(let k=Math.ceil(y+lo*g);k<=Math.floor(y+hi*g);k++)
+        if (data[4*((k-y0)*w+x-x0)+1]>=155) return false;
+      return true;
+    };
+    const found=new Set();
+    // 기둥이 위·아래를 향하는 경우의 음표 머리 중심.
+    for (const center of [e.x-.58*g,e.x+.58*g]) {
+      if (![-.22,.22].every(u=>[-.14,.14].every(v=>ink(center+u*g,v)))) continue;
+      for (let a=Math.ceil(Math.max(left+.2*g,center-1.82*g));a<=center-1.4*g;a++) {
+        if (!column(a,-1.1,.57)) continue;
+        for (let b=Math.ceil(a+.43*g);b<=a+.61*g;b++) {
+          if (!column(b,-.57,1.1)) continue;
+          const mid=(a+b)/2;
+          if ([-.19,.19].some(v=>ink(mid,v))) continue;
+          const cross=v=>ink(a+.16*g,v+.12) && ink(b-.16*g,v-.12);
+          if (!cross(-.5) || !cross(.5)) continue;
+          const tails=[-.09,0,.09].every(d=>!ink(b,-1+d) && !ink(a,1+d));
+          if (tails && [-.5,.5].every(v=>!ink(a-.16*g,v+.17) && !ink(b+.16*g,v-.17))) found.add(0);
+          if (column(a,.57,1.1) && column(b,-1.1,-.57) &&
+              [-.5,.5].every(v=>ink(a-.12*g,v+.17) && ink(b+.12*g,v-.17))) found.add(1);
+        }
+      }
+    }
+    if (found.size===1) return found.values().next().value;
   }
 
   function partTabs(models, canvases, opt) {
@@ -2004,7 +2069,21 @@
           }
           const evs = src.map(e => { let u = e.units; if (!ALLOWED.includes(u)) { bad = true; badR = true; u = fitUnits(Math.max(1, u)); }
             if (e.rest) return { x: e.x, units: u, notes: [], timed: true };
-            let p; if (e.step == null) { p = lastP; bad = true; badP = true; } else { const k = 2 + e.step, L2 = ((k % 7) + 7) % 7; let alt = barAlt[e.step] != null ? barAlt[e.step] : keyAlt[L2]; if (e.acc) { alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1); barAlt[e.step] = alt; bad = true; badP = true; } p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt; }
+            let p;
+            if (e.step == null) { p = lastP; bad = true; badP = true; }
+            else {
+              const k = 2 + e.step, L2 = ((k % 7) + 7) % 7;
+              let alt = barAlt[e.step] ?? keyAlt[L2];
+              if (e.acc) {
+                const printed = melodyAccidental(canvases[sy.mi],q,g,e,a);
+                if (printed == null) {
+                  alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1);
+                  bad = true; badP = true;
+                } else alt = printed;
+                barAlt[e.step] = alt;
+              }
+              p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt;
+            }
             lastP = p; melNotes++;
             const note=place(p);
             if (e.printedX) note.dead=true;
@@ -2253,5 +2332,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.117', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.118', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,48 @@
+// Offline only: mock original crops, owner authorization and GPT response.
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../aihelp.js'),'utf8');
+function harness(owner,reply=[],failWrites=false){
+ let calls=0,records=[],requests=[],store=new Map();
+ const canvas=()=>({width:600,height:300,getContext(){return {drawImage(){},fillRect(){},strokeRect(){},fillText(){},getImageData(){return {data:new Uint8ClampedArray(32*32*4)};}}},toDataURL(){return 'data:image/jpeg;base64,AAAA';},toBlob(cb){cb(new Blob(['mock'],{type:'image/jpeg'}));}});
+ const db={collection(){return {get:async()=>({docs:[]})}},doc(p){return{set:async o=>{if(failWrites)throw Error("simulated offline");records.push({p,o})},get:async()=>({exists:false})}}};
+ const ctx={console,Blob,AbortSignal,location:{pathname:'/viewer.html'},document:{createElement:canvas,querySelector:()=>null},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},setTimeout:()=>0,FileReader:class{readAsDataURL(){this.result='data:image/jpeg;base64,AAAA';this.onload();}},SoohoR2:{db:async()=>db,user:async()=>({isOwner:async()=>owner,id:async()=>'test-owner'})},ScoreV4:{version:'mock'},ScoreLearn:{logAnswer(){},add(){throw Error('unexpected training');}},fetch:async(u,o)=>{if(u.endsWith('/status'))return{ok:true,json:async()=>({ok:true,model:'mock',used:0,limit:4})};if(u.endsWith('/review')){calls++;requests.push(JSON.parse(o.body).prompt);return{ok:true,json:async()=>({ok:true,result:reply})};}throw Error('unexpected fetch');}};
+ ctx.window=ctx;vm.runInNewContext(source,ctx);return {api:ctx.AIHelp,canvas,records,requests,store,get calls(){return calls}};
+}
+function bar(i,units,reasons,flexible){
+ return {beats:units.map((u,k)=>({units:u,notes:[{string:1,fret:k+1}],rest:false})),at:{page:0,left:20+i*100,edge:120+i*100,top:100,review:{reasons,flexible,after:units.slice(),before:units.slice()}}};
+}
+const models=[{staves:[{top:100,bot:160,gap:12}]}];
+// Actual toTab output records which durations were estimated and mathematically adjusted.
+const tc={console,ScoreV3:{eligible:()=>true},ScoreV4:{}};tc.window=tc;tc.globalThis=tc;
+vm.createContext(tc);vm.runInContext(fs.readFileSync(path.join(__dirname,'../tabscan.js'),'utf8'),tc);
+const ts={gap:10,top:100,bot:150,x0:10,x1:180,lines:[0,1,2,3,4,5].map(i=>({y:100+i*10})),bars:[],rhythm:{stems:[],beams:[],flags:[]}};
+const tm={staves:[ts],digits:[{x:40,y:100,label:'3',box:[35,95,45,105]},{x:80,y:100,label:'4',box:[75,95,85,105]}],rests:[],texts:[]};
+const tt=tc.TabScan.toTab([tm],{title:'test',timeSig:[4,4]});
+assert.equal(tt.bars[0].at.raw,8);assert.equal(tt.bars[0].at.review.after.join(','),'8,8');assert(tt.bars[0].at.review.reasons.includes('untimed'));assert(tt.bars[0].at.review.reasons.includes('settled-duration'));
+(async()=>{
+ const member=harness(false), m=bar(0,[4,2,4,4],['untimed'],[1]);
+ assert.equal(await member.api.reviewMeasures({timeSig:[4,4],bars:[m]},models,[member.canvas()]),null);assert.equal(member.calls,0);assert.equal(member.records.length,0);
+ const h=harness(true,[{n:1,sure:true,noStructuralChange:false,units:[4,4,4,4],reason:'붙임줄 원본 확인 필요'},{n:2,sure:true,noStructuralChange:true,units:[4,4,4,4],reason:'두번째 4분음표'}]);
+ // Existing manual correction must remain structured and deduplicated; original is untouched.
+ h.store.set('sooho.fixlog.v1',JSON.stringify([{t:123,title:'테스트곡',kind:'rhythm',before:{units:2},after:{units:4},sent:1}]));
+ await h.api.init();await h.api.connectGpt('mock-only-abcdefghijklmnop');
+ const a=bar(0,[4,2,4,4],['untimed','meter-mismatch'],[1]),b=bar(1,[4,2,4,4],['inferred-tie'],[1]),c=bar(2,[4,4,4,4],[],[]);
+ b.beats[1].notes[0].fromStem=true;
+ const r=await h.api.reviewMeasures({title:'테스트곡',timeSig:[4,4],bars:[a,b,c]},models,[h.canvas()],{title:'테스트곡'});
+ assert.equal(r.candidates,2);assert.equal(r.asked,2);assert.equal(r.applied,1);assert.equal(h.calls,1);assert.equal(a.beats[1].units,4);assert.equal(b.beats[1].units,2);assert.equal(c.beats[1].units,4);
+ assert(h.requests[0].includes('inferred-tie'));assert(h.requests[0].includes('같은 곡의 수호 수정 참고'));assert(h.requests[0].includes('"before":{"units":2}'));
+ assert(h.records.some(x=>x.o.kind==='gpt-proposal'&&x.o.confirmed===false&&x.o.answers.length===2));assert(!h.records.some(x=>x.p.startsWith('fixes/')));
+ assert.equal(h.api.undoGpt(),1);assert.equal(a.beats[1].units,2);
+ const unsafe=harness(true,[{n:1,sure:true,noStructuralChange:true,units:[2,4,4,6]}]);await unsafe.api.init();await unsafe.api.connectGpt('mock-only-abcdefghijklmnop');
+ const d=bar(0,[4,2,4,4],['untimed'],[1]);const u=await unsafe.api.reviewMeasures({timeSig:[4,4],bars:[d]},models,[unsafe.canvas()]);
+ assert.equal(u.applied,0);assert.deepEqual(d.beats.map(b=>b.units),[4,2,4,4]);
+ const off=harness(true);await off.api.init();const o=await off.api.reviewMeasures({timeSig:[4,4],bars:[d]},models,[off.canvas()]);
+ assert.equal(off.calls,0);assert.equal(o.recorded,1);assert(off.records.some(x=>x.o.kind==='measure-pending'));
+ const f=harness(true,[],true);f.store.set('sooho.fixlog.v1',JSON.stringify([{title:'실패기록',kind:'rhythm',before:2,after:4}]));
+ await f.api.init();f.api.hook();await new Promise(r=>setImmediate(r));
+ assert(!JSON.parse(f.store.get('sooho.fixlog.v1'))[0].sent,'failed upload must not mark sent');
+ const ok=harness(true);ok.store.set('sooho.fixlog.v1',JSON.stringify([{title:'성공기록',kind:'rhythm',before:2,after:4}]));
+ await ok.api.init();ok.api.hook();await new Promise(r=>setImmediate(r));
+ assert.equal(JSON.parse(ok.store.get('sooho.fixlog.v1'))[0].sent,1);
+ console.log('Measure review: owner only, inferred measures first, single bounded call, validated duration, structural guard, undo, offline queue and structured owner history OK');
+})().catch(e=>{console.error(e);process.exit(1);});

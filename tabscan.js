@@ -587,7 +587,7 @@
             keep.push(r);
           });
           rests.length = 0; keep.forEach(r => rests.push(r)); }
-        rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true, src:r.photoQuarter ? {x:(r.box[0]+r.box[2])/2,mi,g:G,photoQuarter:true} : undefined }); });
+        rests.forEach(r => { const u = REST_UNITS[r.label]; if (!u) return; report.rests++; events.push({ x: (r.box[0] + r.box[2]) / 2, notes: [], units: u, timed: true, reviewRest:!!(r.guess || r.photoQuarter || r.inferred || (Number.isFinite(r.score) && r.score < .83)), src:r.photoQuarter ? {x:(r.box[0]+r.box[2])/2,mi,g:G,photoQuarter:true} : undefined }); });
         events.sort((a, b) => a.x - b.x);
         // 꾸밈음: 바로 뒤(4칸 안, 마디선 넘지 않음)의 음에 붙임
         /* 숫자가 지워진 붙임줄 뒤 음 (2026-12-01 수호: 「여기서 생략된 2 를 찾아내야 함」 — 퇴사할게여 23마디 4번째 박): 3번이 만든 악보는 붙임줄로 이어지는 음의 숫자를 지운다.
@@ -732,7 +732,7 @@
         let inSys = 0;
         for (let i = 1; i < edges.length; i++) {
           const evs = events.filter(e => e.x > edges[i - 1] && e.x <= edges[i]);
-          if (!evs.length && s.partEdges) { bars.push({ evs: [{ x: (edges[i - 1] + edges[i]) / 2, notes: [], units: 16, timed: true, wholeRest: true }], edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++; report.restBars = (report.restBars || 0) + 1; continue; }
+          if (!evs.length && s.partEdges) { bars.push({ evs: [{ x: (edges[i - 1] + edges[i]) / 2, notes: [], units: 16, timed: true, wholeRest: true, inferredRest: true }], edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++; report.restBars = (report.restBars || 0) + 1; continue; }
           if (!evs.length) {
             /* 타브는 비었지만 오선보에 온쉼표가 그려진 마디(전주의 쉬는 마디)는 버리지 않는다 — 버리면 마디 번호가 밀린다 */
             const nbA = m.noteBeat, sy = nbA && nbA.systems && nbA.systems.filter(q => q.bot < s.top).sort((p, q) => q.bot - p.bot)[0];
@@ -755,7 +755,23 @@
     notationBeats(bars, models, barUnits, report);
     halfByGap(bars, barUnits, report);
     /* at: 이 마디가 어느 그림(page)의 어디(edge = 오른쪽 마디선)에 있었고, 맞추기 전 읽은 길이(raw, 16분음표 단위)가 얼마였나 — 7번 「이어 붙인 곳 박자 검사」가 씀 */
-    const tabBars = bars.map(b => { const raw = b.evs.reduce((a, e) => a + (e.units || 0), 0), timed = b.evs.filter(e => e.timed).length; return { beats: settle(b.evs, barUnits), at: { page: b.mi, edge: b.edge, top: b.sTop, raw, timed, n: b.evs.length } }; });
+    const tabBars = bars.map(b => {
+      const raw = b.evs.reduce((a, e) => a + (e.units || 0), 0), timed = b.evs.filter(e => e.timed).length;
+      const before = b.evs.map(e => ({units:e.units, guess:!e.timed, rest:!!(e.reviewRest||e.inferredRest), tie:e.notes.some(n=>n.ghost||n.fromStem||(n.tied&&!n.tieDest))}));
+      const beats = settle(b.evs, barUnits);
+      const reasons=[], flexible=[];
+      if (raw !== barUnits) reasons.push('meter-mismatch');
+      before.forEach((v,i)=>{
+        if(v.guess&&!reasons.includes('untimed'))reasons.push('untimed');
+        if(v.rest&&!reasons.includes('inferred-rest'))reasons.push('inferred-rest');
+        if(v.tie&&!reasons.includes('inferred-tie'))reasons.push('inferred-tie');
+        if(beats[i]&&v.units!==beats[i].units&&!reasons.includes('settled-duration'))reasons.push('settled-duration');
+        if(v.guess||v.rest||(beats[i]&&v.units!==beats[i].units))flexible.push(i);
+      });
+      const at={page:b.mi,edge:b.edge,left:b.x0,top:b.sTop,gap:b.sG,raw,timed,n:b.evs.length};
+      if(reasons.length)at.review={reasons,flexible,before:before.map(x=>x.units),after:beats.map(x=>x.units)};
+      return {beats,at};
+    });
     if (!tabBars.length) tabBars.push({ beats: settle([], barUnits) });
     tabBars.forEach(b => b.beats.forEach(bt => { report.notes += bt.notes.length; }));
     // 조성 찾기 -> opt.solfa 를 켰을 때만, 가사가 없어도 음이 있는 모든 박에 멜로디(가장 높은 음)의 계이름
@@ -1136,9 +1152,15 @@
         if (opt.rhythmFix !== false) rhythmFix(models, canvases, tab);
         if (opt.vecInfo) tab.report.vec = opt.vecInfo.vec || opt.vecInfo;
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
+        // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
+        // 원본 조각과 후보를 보관하되, 실제 원본에서 읽지 못한 기호를 자동 삽입하지 않는다.
+        return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures ?
+          root.AIHelp.reviewMeasures(tab, models, canvases, {title:opt.title, onStatus:opt.onStatus}).catch(()=>null) : null).then(review=>{
+        if(review)tab.report.measureReview=review;
         // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)
         if (root.AIHelp && root.AIHelp.archive && opt.archive !== false) { try { root.AIHelp.archive(canvases, tab, { title: opt.title, ai: opt.aiResult && opt.aiResult.compare ? { engine: root.ScoreV4.version, at: Date.now(), fixed: opt.aiResult.compare.fixed } : null }); } catch (e) { /* 무시 */ } }
         return { models, tab, report: tab.report, canvases };
+        });
       });
     });
   }

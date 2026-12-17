@@ -1051,9 +1051,17 @@
     return c;
   }
   const CH_WHITE = 'ABCDEFGabcdefgmajinsuSUSdimDIMOaugADD#b0123456789+()/♭♯';
+  // 변화 전 모양 판독과 OCR 원문/신뢰도를 분리: 원본을 읽지 못한 코드부터 GPT가 확인한다.
+  const chordText=v=>String(v||'').replace(/\s/g,'').replace(/♭/g,'b').replace(/♯/g,'#');
+  function chordReadInfo(t,raw,v,confidence,method,extra={}) {
+    const previous=t.chordReview||{};
+    t.chordReview={shape:previous.shape??chordText(t.guess||t.value),raw:String(raw||'').slice(0,100),ocr:v||null,confidence:Number.isFinite(confidence)?Math.max(0,Math.min(1,confidence/100)):null,method,
+      transformed:!!v&&chordText(raw)!==v,...extra};
+  }
   function readChords(canvas, m, onStatus) {
     const cs = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && t.box && !t.confirmed);
     if (!cs.length) return Promise.resolve(0);
+    cs.forEach(t=>{if(!t.chordReview)chordReadInfo(t,'',null,null,'shape-only');});
     return waitForOcr(engWorker()).then(w => {
       if (!w) return 0;
       let n = 0, mode = '', p = Promise.resolve();
@@ -1065,7 +1073,7 @@
             const vals = []; let q = Promise.resolve();
             P.groups.forEach((g, gi) => { q = q.then(() => {
               const gx0 = P.x0 + Math.min.apply(null, g.map(c => c.x0)), gx1 = P.x0 + Math.max.apply(null, g.map(c => c.x1)), sub = [gx0 - 1, t.box[1], gx1 + 1, t.box[3]];
-              if (!g.some(c => c.kind === 'sharp')) return psm('8').then(() => w.recognize(crop(canvas, sub))).then(r => { vals[gi] = { v: chordFix(r.data.text), box: sub }; });
+              if (!g.some(c => c.kind === 'sharp')) return psm('8').then(() => w.recognize(crop(canvas, sub))).then(r => { vals[gi] = { v: chordFix(r.data.text), raw:r.data.text, confidence:+r.data.confidence||0, box: sub }; });
               // 위로 올려 쓴 작은 글자(F♯m⁷ 의 7)는 글자 인식기가 놓치므로 따로 읽는다
               const baseY = Math.max.apply(null, g.filter(c => c.kind === 'glyph').map(c => c.y1).concat([0]));
               g.forEach(c => { c.sup = c.kind === 'glyph' && baseY - c.y1 >= P.cap * .22 && c.y1 - c.y0 + 1 <= P.cap * .8; });
@@ -1073,28 +1081,30 @@
               g.forEach(c => { if (c.kind === 'sharp' || c.kind === 'slash') { toks.push(run); toks.push(c.kind === 'sharp' ? '#' : '/'); run = []; lastSup = null; return; }
                 if (c.kind === 'glyph') { if (lastSup != null && lastSup !== c.sup && run.some(q => q.kind === 'glyph')) { toks.push(run); toks.push(''); run = []; } lastSup = c.sup; }
                 run.push(c); }); toks.push(run);
-              let q2 = Promise.resolve(); const out = [];
+              let q2 = Promise.resolve(); const out = [],confidences=[];
               toks.forEach((tk, k) => { q2 = q2.then(() => { if (typeof tk === 'string') { out[k] = tk; return null; } const real = tk.filter(c => c.kind === 'glyph'); if (!real.length) { out[k] = ''; return null; }
-                return psm(real.length === 1 ? '10' : '8').then(() => w.recognize(partsCanvas(P, tk))).then(r => { out[k] = String(r.data.text || '').replace(/\s/g, ''); }); }); });
+                return psm(real.length === 1 ? '10' : '8').then(() => w.recognize(partsCanvas(P, tk))).then(r => { out[k] = String(r.data.text || '').replace(/\s/g, ''); confidences.push(+r.data.confidence||0); }); }); });
               return q2.then(() => {
                 const j = out.join('').replace(/^([A-G][#b]?)(?:in|rn|nn|rm)(?=\d|\/|$)/, '$1m');
                 if (root.__chordDbg) root.__chordDbg.push(j + ' @' + Math.round(gx0) + ',' + Math.round(t.box[1]));
                 // 사선을 못 찾았는데 뒤에 또 근음이 붙어 있으면(「C#7G#」) 사선 코드로 본다
-                vals[gi] = { v: chordFix(j) || chordFix(j.replace(/([A-G][#b]?)$/, '/$1')), box: sub, sharp: true };
+                vals[gi] = { v: chordFix(j) || chordFix(j.replace(/([A-G][#b]?)$/, '/$1')), box: sub, sharp: true, raw:out.join(''),confidence:confidences.length?Math.min(...confidences):0 };
               });
             }); });
             return q.then(() => {
               const good = vals.filter(o => o && o.v);
-              if (!good.length) return psm('8').then(() => w.recognize(crop(canvas, t.box))).then(r => { const v2 = chordFix(r.data.text), conf = +r.data.confidence || 0; if (v2 && (conf >= 55 || !t.value)) { t.value = v2; t.ocr = true; n++; } });
+              if (!good.length) return psm('8').then(() => w.recognize(crop(canvas, t.box))).then(r => { const v2 = chordFix(r.data.text), conf = +r.data.confidence || 0; chordReadInfo(t,r.data.text,v2,conf,'fallback',{partial:true,sourceBox:t.box.slice()}); if (v2 && (conf >= 55 || !t.value)) { t.value = v2; t.ocr = true; n++; } });
+              const originalBox=t.box.slice();
               good.forEach((o, k) => {
-                if (k === 0) { t.value = o.v; t.ocr = true; if (o.sharp) t.sharp = 1; if (P.groups.length > 1) t.box = o.box; n++; }
-                else { m.texts.push({ kind: 'chord', box: o.box, value: o.v, guess: '', ocr: true, split: true }); n++; }
+                if (k === 0) { chordReadInfo(t,o.raw,o.v,o.confidence,'segmented',{partial:good.length<P.groups.length,sourceBox:good.length<P.groups.length?originalBox:o.box.slice()}); t.value = o.v; t.ocr = true; if (o.sharp) t.sharp = 1; if (P.groups.length > 1) t.box = o.box; n++; }
+                else { const item={ kind: 'chord', box: o.box, value: o.v, guess: '', ocr: true, split: true }; chordReadInfo(item,o.raw,o.v,o.confidence,'segmented',{shape:'',partial:false});m.texts.push(item); n++; }
               });
               return null;
             });
           }
           return psm('8').then(() => w.recognize(crop(canvas, t.box))).then(r => {
             const v = chordFix(r.data.text), conf = +r.data.confidence || 0;
+            chordReadInfo(t,r.data.text,v,conf,'ocr');
             // 글자 인식이 믿을 만하면 그것을, 아니면 모양 비교 추측을 그대로 둠
             if (v && (conf >= 55 || !t.value)) { t.value = v; t.ocr = true; n++; }
           });
@@ -1155,7 +1165,7 @@
         // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
         // 원본 조각과 후보를 보관하되, 실제 원본에서 읽지 못한 기호를 자동 삽입하지 않는다.
         return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures && !partLayout(models).multi ?
-          root.AIHelp.reviewMeasures(tab, models, canvases, {title:opt.title, onStatus:opt.onStatus}).catch(()=>null) : null).then(review=>{
+          root.AIHelp.reviewMeasures(tab, models, canvases, {title:opt.title, onStatus:opt.onStatus,chords:opt.chords!==false,tempoOverride:+opt.bpm>0}).catch(()=>null) : null).then(review=>{
         if(review)tab.report.measureReview=review;
         // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)
         if (root.AIHelp && root.AIHelp.archive && opt.archive !== false) { try { root.AIHelp.archive(canvases, tab, { title: opt.title, ai: opt.aiResult && opt.aiResult.compare ? { engine: root.ScoreV4.version, at: Date.now(), fixed: opt.aiResult.compare.fixed } : null }); } catch (e) { /* 무시 */ } }
@@ -1187,10 +1197,11 @@
       const c = (m.texts || []).filter(t => t.box && t.box[2] < left + g * 6 && t.box[3] <= q.top - 2 && t.box[3] >= q.top - g * 5.5 && t.box[3] - t.box[1] <= g * 2.4 && t.box[2] - t.box[0] <= g * 4).sort((a, b) => b.box[3] - a.box[3])[0];
       if (c) jobs.push({ k, box: [c.box[0] - 4, c.box[1] - 4, c.box[2] + 4, c.box[3] + 4], mi: sy.mi });
       /* 빠르기(♩= 120): 첫 줄의 코드 줄 위, 왼쪽에 있는 숫자 */
-      if (!L.bpm && !L.tempoAsked) { L.tempoAsked = 1; (m.texts || []).filter(t => t.box && t.box[3] <= q.top - g * 4.2 && t.box[3] >= q.top - g * 9 && t.box[0] < left + g * 16 && t.box[0] > left + g * 6 && t.box[2] - t.box[0] <= g * 6 && t.box[3] - t.box[1] <= g * 2.4).forEach(t => jobs.push({ tempo: 1, box: [t.box[0] - 4, t.box[1] - 4, t.box[2] + 4, t.box[3] + 4], mi: sy.mi })); } });
+      if (!L.bpm && !L.tempoAsked) { L.tempoAsked = 1; (m.texts || []).filter(t => t.box && t.box[3] <= q.top - g * 4.2 && t.box[3] >= q.top - g * 9 && t.box[0] < left + g * 16 && t.box[0] > left + g * 6 && t.box[2] - t.box[0] <= g * 6 && t.box[3] - t.box[1] <= g * 2.4).forEach(t => jobs.push({ tempo: 1, box: [t.box[0] - 4, t.box[1] - 4, t.box[2] + 4, t.box[3] + 4], mi: sy.mi, review:{box:[Math.max(0,t.box[0]-g*4),Math.max(0,t.box[1]-g),t.box[2]+g,t.box[3]+g],geometry:'header-number',value:null} })); } });
+    L.reviewTempo=jobs.filter(j=>j.tempo).map(j=>({page:j.mi,type:'tempo',item:j.review}));
     if (!jobs.length) return Promise.resolve(0);
     return waitForOcr(engWorker()).then(w => { if (!w) return 0; let p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }), n = 0;
-      jobs.forEach((j, i) => { p = p.then(() => { if (onStatus) onStatus('마디 번호 읽는 중… ' + (i + 1) + ' / ' + jobs.length); return w.recognize(crop(canvases[j.mi], j.box)); }).then(r => { const v = /\d{1,3}/.exec(String(r.data.text || '').replace(/\s/g, '')); if (!v) return; if (j.tempo) { if (+v[0] >= 40 && +v[0] <= 260 && !L.bpm) L.bpm = +v[0]; return; } L.systems[j.k].no = +v[0]; n++; }).catch(() => {}); });
+      jobs.forEach((j, i) => { p = p.then(() => { if (onStatus) onStatus('마디 번호 읽는 중… ' + (i + 1) + ' / ' + jobs.length); return w.recognize(crop(canvases[j.mi], j.box)); }).then(r => { const v = /\d{1,3}/.exec(String(r.data.text || '').replace(/\s/g, '')); if (j.tempo) {j.review.raw=String(r.data.text||'').slice(0,60);j.review.confidence=(+r.data.confidence||0)/100;j.review.value=v?+v[0]:null;} if (!v) return; if (j.tempo) { if (+v[0] >= 40 && +v[0] <= 260 && !L.bpm) L.bpm = +v[0]; return; } L.systems[j.k].no = +v[0]; n++; }).catch(() => {}); });
       return p.then(() => n); }).catch(() => 0).then(n => {
       /* 앞뒤가 안 맞는 번호는 버린다: 앞 번호보다 커야 하고 한 줄에 12마디를 넘지 않는다. 첫 줄은 번호가 없으면 1 */
       let prev = null; L.systems.forEach((sy, k) => { if (k === 0 && sy.no == null) sy.no = 1; if (sy.no != null) { if (prev != null && !(sy.no > prev.no && sy.no - prev.no <= 12 * (k - prev.k))) sy.no = null; else prev = { no: sy.no, k }; } });
@@ -2157,7 +2168,7 @@
       catch (err) { console.warn('빠르기 문자 인식으로 전환',err); }
     }
     /* 오선 둘레의 글자는 엔진이 「머리글」로 보고 읽지 않는다(코드·가사는 타브 둘레 것만 읽음) → 오선 위(코드)·오선 바로 아래(가사) 글자를 여기서 따로 읽는다. 원래 글자 목록은 건드리지 않고 복사본을 읽힌다 */
-    const readMel = () => { let p = Promise.resolve(); const pages = {};
+    const readMel = () => { let p = Promise.resolve(); const pages = {}; L.reviewChords=[];
       L.systems.forEach(sy => { sy.chT = []; sy.lyT = []; if (!sy.nb) return; const m = models[sy.mi], q = sy.nb, g = q.g || 17, left = sy.tabs.length ? Math.min.apply(null, sy.tabs.map(t => t.x0)) : 140;
         const yHi = Math.min(q.bot + g * 5.5, sy.tabs.length ? sy.tabs[0].top - g * 2 : 1e9);
         (m.texts || []).forEach(t => { if (!t.box || t.web || t.junk) return; const cy = (t.box[1] + t.box[3]) / 2, wd = t.box[2] - t.box[0];
@@ -2165,7 +2176,7 @@
           else if (cy > q.bot + g * 1.2 && cy < yHi && t.box[3] - t.box[1] >= g * .9) sy.lyT.push({ kind: 'lyric', box: t.box.slice() }); });
         const pg = pages[sy.mi] = pages[sy.mi] || { ch: [], ly: [] }; sy.chT.forEach(t => pg.ch.push(t)); sy.lyT.forEach(t => pg.ly.push(t)); });
       Object.keys(pages).forEach(mi => { const pg = pages[mi], c = canvases[+mi]; if (!c) return;
-        p = p.then(() => readChords(c, { texts: pg.ch }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 코드 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0)
+        p = p.then(() => readChords(c, { texts: pg.ch }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 코드 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0).then(()=>{pg.ch.forEach(item=>L.reviewChords.push({page:+mi,type:'chord',item,partKind:'melody',partIndex:0}));})
              .then(() => readLyrics(c, { texts: pg.ly, melody:true }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 가사 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0); });
       return p; };
     return partNumbers(canvases, models, L, opt.onStatus).then(nRead => opt.melodyText === false ? nRead : readMel().then(() => nRead)).then(nRead => {
@@ -2630,7 +2641,7 @@
         // 여러 파트는 되돌이 전개의 원본 번호 기준으로 의심 마디만 한 번 묻는다.
         // 한 파트의 길이를 바꾸면 합주 시점도 바뀔 수 있으므로 제안/기록 전용.
         return Promise.resolve(root.AIHelp?.reviewParts&&opt.ai!==false&&opt.measureReview!==false?
-          root.AIHelp.reviewParts(parts,models,canvases,{title:opt.title,order:info.order}).catch(()=>null):null).then(review=>{
+          root.AIHelp.reviewParts(parts,models,canvases,{title:opt.title,order:info.order,chords:opt.chords!==false,tempoOverride:+opt.bpm>0,symbols:[...(L.reviewChords||[]),...(L.reviewTempo||[])]}).catch(()=>null):null).then(review=>{
           if(review)info.measureReview=review;
           return { layout: info, parts };
         });

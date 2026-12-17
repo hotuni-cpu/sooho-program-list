@@ -53,7 +53,7 @@
     return v.result;
   }
   // 기존 수동 수정은 개인 판단 참고. 미분류 기록은 원본 판독의 정답으로 사용하지 않는다.
-  const EDIT_FIELDS=['title','song','kind','type','src','bar','measure','beat','beatIndex','track','part','partKind','partIndex','originalMeasure','instrument','string','fret','before','after','was','now','from','to','old','new','label','answer','why','note','reason','category','value','engineGuess','gptProposal','action','units','pitch','tie','rest','duration','notes','text','confirmed'];
+  const EDIT_FIELDS=['title','song','kind','type','src','bar','measure','beat','beatIndex','track','part','partKind','partIndex','originalMeasure','instrument','string','fret','chord','bpm','tempo','unit','before','after','was','now','from','to','old','new','label','answer','why','note','reason','category','value','engineGuess','gptProposal','action','units','pitch','tie','rest','duration','notes','text','confirmed'];
   // 허용된 음악 필드만, 작은 깊이/길이로 보존한다. 원본 파일·키 등 임의 필드는 전달하지 않는다.
   function editValue(v,depth=0) {
     if(typeof v==='string')return v.slice(0,240);
@@ -95,7 +95,7 @@
     if(!gptLive()||!title)return '';
     try{
       const k=songKey(title),a=JSON.parse(localStorage.getItem(OWNER_EDITS)||'[]');
-      const fields=type==='measure'?/measure|bar|rhythm|rest|tie|duration|beat|마디|박자|쉼표|붙임줄|이음표|음표|길이/i:type==='digit'?/fret|string|tab|digit|프렛|숫자|운지/i:type==='lyric'?/lyric|가사|글자/i:null;
+      const fields=type==='measure'||type==='notation'?/chord|tempo|bpm|코드|빠르기|measure|bar|rhythm|rest|tie|duration|beat|마디|박자|쉼표|붙임줄|이음표|음표|길이/i:type==='digit'?/fret|string|tab|digit|프렛|숫자|운지/i:type==='lyric'?/lyric|가사|글자/i:null;
       const relevance=z=>fields&&fields.test(JSON.stringify(z.example))?1:0;
       const rank=(x,y)=>relevance(y)-relevance(x)||y.at-x.at;
       const valid=a.filter(z=>z?.example&&z.classification!=='uncertain');
@@ -584,12 +584,59 @@
       const signature=beats.map(bt=>({units:bt.units,rest:!bt.notes?.length,notes:musicNotes(bt)}));
       const originalMeasure=Number.isInteger(opt.order?.[i])?opt.order[i]:i+1;
       const identity=[partKind,partIndex,a.page,a.top,a.left,a.edge].join('|');
-      out.push({bar,i,src,box,reasons:[...new Set(reasons)],priority,expected,total,signature,flexible,untouched,page:a.page,partKind,partIndex,originalMeasure,identity});
+      out.push({type:'measure',bar,i,src,box,reasons:[...new Set(reasons)],priority,expected,total,signature,flexible,untouched,page:a.page,partKind,partIndex,originalMeasure,identity});
     });
     return out.sort((a,b)=>b.priority-a.priority||a.i-b.i);
   }
+  // 인쇄된 코드/빠르기 후보만 수집. 템포 기본값이나 사용자의 직접 지정값은 검토하지 않는다.
+  const CHORD_LITERAL=/^[A-G](?:b|#)?(?:m|maj|min|dim|aug|sus|add|M|o|[+])?(?:[0-9]{1,2})?(?:(?:sus|add|maj|b|#)[0-9]{1,2})?(?:\/[A-G](?:b|#)?)?$/;
+  function literalChord(v) {
+    if(typeof v!=='string'||v.length>40)return null;
+    const t=v.trim().replace(/♭/g,'b').replace(/♯/g,'#');
+    return CHORD_LITERAL.test(t)?t:null;
+  }
+  function symbolCandidates(models,canvases,opt) {
+    const out=[],items=[];
+    models.forEach((m,page)=>{
+      if(!m)return;
+      if(opt.chords!==false)(m.texts||[]).filter(t=>t.kind==='chord').forEach(item=>items.push({page,type:'chord',item}));
+      if(!opt.tempoOverride&&m.tempo)items.push({page,type:'tempo',item:m.tempo});
+    });
+    items.push(...(opt.symbols||[]));
+    for(const {page,type,item:t,partKind,partIndex} of items){
+      if(!t||!['chord','tempo'].includes(type)||t.web||t.junk||t.section||t.confirmed||t.deleted||t.override||
+         type==='chord'&&opt.chords===false||type==='tempo'&&opt.tempoOverride)continue;
+      const src=canvases[page];if(!src)continue;
+      const r=t.chordReview||{},b=r.sourceBox||t.box;
+      if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite)||b[2]<=b[0]||b[3]<=b[1])continue;
+      const reasons=[];let priority=0,signature;
+      const add=(why,p)=>{reasons.push(why);priority+=p;};
+      const conf=type==='chord'?r.confidence:t.confidence;
+      if(type==='chord'){
+        const shape=literalChord(r.shape||t.guess),value=literalChord(t.value||t.guess),ocr=literalChord(r.ocr);
+        if(!value)add('chord-missing',540);
+        if(!t.ocr||!ocr)add('chord-guess',380);
+        if(Number.isFinite(conf)&&conf<.75)add('chord-low-confidence',180);
+        if(shape&&ocr&&shape!==ocr)add('chord-disagreement',260);
+        if(r.transformed||r.partial)add('chord-repaired',300);
+        signature={value,shape,ocr,raw:typeof r.raw==='string'?r.raw.slice(0,100):null,method:r.method||null,confidence:Number.isFinite(conf)?conf:null};
+      }else{
+        const value=Number.isInteger(t.value)&&t.value>=20&&t.value<=300?t.value:null;
+        if(!value)add('tempo-missing',650);
+        if(Number.isFinite(conf)&&conf<.85)add('tempo-low-confidence',380);
+        if(t.geometry==='header-number')add('tempo-unverified-mark',400);
+        signature={value,guess:Number.isFinite(t.guess)?t.guess:null,raw:typeof t.raw==='string'?t.raw.slice(0,60):null,confidence:Number.isFinite(conf)?conf:null,geometry:t.geometry||'note-equals'};
+      }
+      if(!reasons.length)continue;
+      const pad=Math.max(2,Math.min(8,(b[3]-b[1])*.12)),box=[Math.max(0,b[0]-pad),Math.max(0,b[1]-pad),Math.min(src.width,b[2]+pad),Math.min(src.height,b[3]+pad)];
+      if(box[2]<=box[0]||box[3]<=box[1])continue;
+      const identity=[type,page,...b.map(Math.round)].join('|');
+      out.push({type,src,box,signature,reasons,priority,page,identity,partKind,partIndex,score:Number.isFinite(conf)&&conf>=0&&conf<=1?conf:null});
+    }
+    return out;
+  }
   function measureImage(it) {
-    const b=it.box,w=b[2]-b[0],h=b[3]-b[1],k=Math.min(2,1050/w,360/h);
+    const b=it.box,w=b[2]-b[0],h=b[3]-b[1],k=Math.min(it.type==='measure'?2:5,1050/w,360/h);
     const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));
     const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(it.src,b[0],b[1],w,h,0,0,c.width,c.height);
     return c;
@@ -609,19 +656,27 @@
   async function reviewMeasures(tab,models,canvases,opt={}) {
     await init();
     if(!S.owner)return null; // 회원의 원본 조각이나 유료 호출은 자동으로 추가하지 않음
-    return reviewQueue(measureCandidates(tab,models,canvases),models,{...opt,title:opt.title||tab.title});
+    return reviewQueue([...measureCandidates(tab,models,canvases),...symbolCandidates(models,canvases,opt)],models,{...opt,title:opt.title||tab.title});
   }
   async function reviewParts(parts,models,canvases,opt={}) {
     await init();
     if(!S.owner)return null;
     const all=(parts||[]).flatMap(p=>measureCandidates(p.tab,models,canvases,{partKind:p.kind,partIndex:p.index,order:opt.order}));
-    return reviewQueue(all,models,{...opt,title:opt.title||parts?.[0]?.tab?.title,recordOnly:true});
+    return reviewQueue([...all,...symbolCandidates(models,canvases,opt)],models,{...opt,title:opt.title||parts?.[0]?.tab?.title,recordOnly:true});
   }
   async function reviewQueue(candidates,models,opt) {
     const session=reviewSession(models),unique=new Map();
     // 반복 전개로 복제된 원본은 가장 위험한 한 조각으로만 집계한다.
     candidates.sort((a,b)=>b.priority-a.priority||a.i-b.i).forEach(it=>{if(!unique.has(it.identity))unique.set(it.identity,it);});
-    const all=[...unique.values()],selected=all.filter(it=>!session.seen.has(it.identity)).slice(0,8),entries=[],fps=new Map();
+    const all=[...unique.values()],fresh=all.filter(it=>!session.seen.has(it.identity)),selected=fresh.slice(0,8),entries=[],fps=new Map();
+    // 위험한 마디가 많아도 미판독 코드/빠르기가 계속 밀리지 않도록 유형별 한 자리 확보.
+    for(const type of ['measure','chord','tempo']){
+      if(selected.some(it=>it.type===type))continue;
+      const it=fresh.find(it=>it.type===type);if(!it)continue;
+      if(selected.length<8)selected.push(it);
+      else {let i=selected.length-1;while(i>=0&&selected.filter(y=>y.type===selected[i].type).length<=1)i--;if(i>=0)selected[i]=it;}
+    }
+    selected.sort((a,b)=>b.priority-a.priority);
     const res={candidates:all.length,recorded:0,asked:0,proposals:0,applied:0};
     if(!selected.length)return res;
     let imageBytes=0;
@@ -631,7 +686,7 @@
         const img=measureImage(it),source=img.toDataURL('image/jpeg',.8);
         if(source.length>250000||imageBytes+source.length>650000)continue;
         imageBytes+=source.length;
-        entries.push({it,img,data:{type:'measure',measure:it.i+1,originalMeasure:it.originalMeasure,partKind:it.partKind,partIndex:it.partIndex,fp:fps.get(it.page),x:((it.box[0]+it.box[2])/2)/it.src.width,y:((it.box[1]+it.box[3])/2)/it.src.height,box:it.box,reasons:it.reasons,priority:it.priority,expected:it.expected,total:it.total,guess:it.signature,source,confirmed:false}});
+        entries.push({it,img,data:{type:it.type,measure:Number.isInteger(it.i)?it.i+1:null,score:it.score??null,originalMeasure:it.originalMeasure,partKind:it.partKind,partIndex:it.partIndex,fp:fps.get(it.page),x:((it.box[0]+it.box[2])/2)/it.src.width,y:((it.box[1]+it.box[3])/2)/it.src.height,box:it.box,reasons:it.reasons,priority:it.priority,expected:it.expected,total:it.total,guess:it.signature,source,confirmed:false}});
       }catch(e){}
     }
     if(!entries.length)return res;
@@ -641,11 +696,13 @@
     if(gptLive()&&!session.asked) {
       session.asked=true;
       const q=entries.slice(0,2);
+      // 같은 유형만 선택되는 경우에도 서로 다른 고위험 유형의 원본 하나를 함께 판독.
+      if(q.length===2&&q[0].it.type===q[1].it.type){const other=entries.find(e=>e.it.type!==q[0].it.type);if(other)q[1]=other;}
       try{
         const sheet=document.createElement('canvas');sheet.width=Math.max(...q.map(e=>e.img.width));sheet.height=q.reduce((sum,e)=>sum+e.img.height+24,0);
         const ctx=sheet.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,sheet.width,sheet.height);
         let y=0;q.forEach((e,i)=>{ctx.fillStyle='#1565c0';ctx.font='bold 16px sans-serif';ctx.fillText('#'+(i+1),4,y+18);ctx.drawImage(e.img,0,y+24);y+=e.img.height+24;});
-        const prompt='기타 TAB 또는 멜로디 오선 악보 마디 조각입니다. 각 번호의 파트 종류를 확인하고 원본을 독립 판독하세요. 다른 파트의 음을 빌리지 마세요. 멜로디 음높이·임시표·이음 기호는 reason에 근거와 함께 적으세요. 엔진 추측이 틀릴 수 있습니다. 16분음표=1, 8분=2, 4분=4, 2분=8, 온음표=16, 점음표=1.5배. 실제 기호를 먼저 보고, 총합만 맞추기 위해 쉼표/붙임줄/음을 만들어 내지 마세요. 음의 순서·개수·종류가 원본과 모두 같을 때만 noStructuralChange=true. 다르거나 누락이 있으면 false로 두고 reason에 어떤 기호인지 적으세요. 확신 없으면 sure=false. JSON 배열만: [{"n":1,"sure":true,"noStructuralChange":true,"units":[4,4,4,4],"reason":"원본 기호 근거"}].\n'+ownerContext(opt.title,'measure')+'\n'+JSON.stringify(q.map((e,i)=>({n:i+1,partKind:e.it.partKind,partIndex:e.it.partIndex,originalMeasure:e.it.originalMeasure,expected:e.it.expected,reasons:e.it.reasons,engine:e.it.signature})));
+        const prompt='기타 TAB 또는 멜로디 오선 악보 마디 조각입니다. 각 번호의 type과 파트 종류를 확인하고 원본을 독립 판독하세요. type=chord는 코드 글자, 플랫 ♭/샵 ♯/접미사/슬래시를 원문에서 읽고 value를 코드 하나로 답하세요(예 Bbmaj7/F). type=tempo는 실제 음표=숫자 표기임을 확인한 경우에만 value를 정수, unit을 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half 중 하나로 답하세요. 코드나 빠르기는 printed=true와 시각적 근거 reason이 있을 때만 sure=true. 기호가 아니면 printed=false,sure=false. 오직 실제 인쇄 글자만 답하고 임의로 조성을 맞추거나 BPM을 추정하지 마세요. 다른 파트의 음을 빌리지 마세요. 멜로디 음높이·임시표·이음 기호는 reason에 근거와 함께 적으세요. 엔진 추측이 틀릴 수 있습니다. 16분음표=1, 8분=2, 4분=4, 2분=8, 온음표=16, 점음표=1.5배. 실제 기호를 먼저 보고, 총합만 맞추기 위해 쉼표/붙임줄/음을 만들어 내지 마세요. 음의 순서·개수·종류가 원본과 모두 같을 때만 noStructuralChange=true. 다르거나 누락이 있으면 false로 두고 reason에 어떤 기호인지 적으세요. 확신 없으면 sure=false. JSON 배열만: [{"n":1,"sure":true,"noStructuralChange":true,"units":[4,4,4,4],"reason":"원본 기호 근거"},{"n":2,"sure":true,"printed":true,"value":"Bb","reason":"플랫 모양"}].\n'+ownerContext(opt.title,'notation')+'\n'+JSON.stringify(q.map((e,i)=>({n:i+1,type:e.it.type,partKind:e.it.partKind,partIndex:e.it.partIndex,originalMeasure:e.it.originalMeasure,expected:e.it.expected,reasons:e.it.reasons,engine:e.it.signature})));
         const blob=await new Promise(r=>sheet.toBlob(r,'image/jpeg',.82));
         if(!blob)throw Error('image');
         const result=await gptAsk(prompt,blob);res.asked=q.length;S.asked+=q.length;
@@ -653,8 +710,15 @@
         const seen=new Set();for(const z of a){
           if(!z||!Number.isInteger(z.n)||z.n<1||z.n>q.length||seen.has(z.n)||z.sure!==true)continue;
           const en=q[z.n-1];seen.add(z.n);
+          const reason=typeof z.reason==='string'?z.reason.trim().slice(0,400):'';
+          if(en.it.type!=='measure'){
+            if(z.printed!==true||!reason)continue;
+            const value=en.it.type==='chord'?literalChord(z.value):Number.isInteger(z.value)&&z.value>=20&&z.value<=300&&['quarter','eighth','half','dotted-quarter','dotted-eighth','dotted-half'].includes(z.unit)?z.value:null;
+            if(value===null)continue;
+            en.data.proposal={value,reason,...(en.it.type==='tempo'?{unit:z.unit}:{})};
+            en.data.sure=true;res.proposals++;continue; // 코드/빠르기 변경은 조성·싱크 영향으로 후보만.
+          }
           const units=Array.isArray(z.units)&&z.units.length<=32&&z.units.every(u=>REVIEW_UNITS.has(u))?z.units.slice():null;
-          const reason=typeof z.reason==='string'?z.reason.slice(0,400):'';
           if(!units&&!reason)continue;
           en.data.proposal={units,reason,noStructuralChange:z.noStructuralChange===true};
           en.data.sure=true;res.proposals++;

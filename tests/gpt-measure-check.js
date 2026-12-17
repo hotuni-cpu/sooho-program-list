@@ -63,11 +63,40 @@ assert.equal(tt.bars[0].at.raw,8);assert.equal(tt.bars[0].at.review.after.join('
  const offPart=harness(true);
  const offR=await offPart.api.reviewParts(parts,mm,[offPart.canvas()],{order:[1,1]});assert.equal(offR.recorded,3);assert.equal(offPart.calls,0);
  const memberPart=harness(false);assert.equal(await memberPart.api.reviewParts(parts,mm,[memberPart.canvas()],{order:[1,1]}),null);assert.equal(memberPart.records.length,0);
+ // Exercise real chord OCR path with a mocked OCR worker (no network).
+ const whiteCanvas=()=>({width:600,height:300,getContext:()=>({fillRect(){},drawImage(){},getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4).fill(255)}}})});
+ tc.document={querySelector:()=>null,createElement:whiteCanvas};tc.setTimeout=setTimeout;tc.clearTimeout=clearTimeout;
+ tc.Tesseract={createWorker:async()=>({setParameters:async()=>{},recognize:async()=>({data:{text:'B>',confidence:61}})})};
+ const ch={kind:'chord',box:[20,20,46,38],guess:'B'};
+ assert.equal(await tc.TabScan.readChords(whiteCanvas(),{texts:[ch]}),1);
+ assert.equal(ch.value,'Bb');assert.equal(ch.chordReview.raw,'B>');assert.equal(ch.chordReview.shape,'B');assert.equal(ch.chordReview.transformed,true);
+ const good={kind:'chord',box:[300,20,340,40],guess:'C',value:'C',ocr:true,chordReview:{shape:'C',ocr:'C',confidence:.95}};
+ const ignored={kind:'chord',box:[350,20,380,40],guess:'D',confirmed:true};
+ const tempo={value:null,guess:122,confidence:.66,box:[150,5,270,30]};
+ const sm=[{staves:[],texts:[ch,good,ignored],tempo}],sc=whiteCanvas();
+ const symBar={timeSig:[4,4],bars:[]};
+ // Highest priority is the missing tempo; match responses to the actual requested type.
+ const hs=harness(true,[{n:1,sure:true,printed:true,value:122,unit:'quarter',reason:'4분음표 등호 숫자 확인'},{n:2,sure:true,printed:true,value:'B♭',reason:'플랫 기호 확인'}]);
+ await hs.api.init();await hs.api.connectGpt('mock-only-abcdefghijklmnop');
+ const ns=await hs.api.reviewMeasures(symBar,sm,[sc],{title:'코드와 빠르기'});
+ assert.equal(ns.candidates,2);assert.equal(ns.proposals,2);assert.equal(ns.applied,0);assert.equal(hs.calls,1);
+ const nr=hs.records.find(x=>x.o.kind==='gpt-proposal').o.answers;
+ assert.equal(nr.find(x=>x.type==='chord').proposal.value,'Bb');assert.equal(nr.find(x=>x.type==='tempo').proposal.unit,'quarter');
+ assert.equal(tempo.value,null);assert.equal(ch.value,'Bb');assert.equal(hs.api.undoGpt(),0);
+ const invalid=harness(true,[{n:1,sure:true,printed:true,value:500,unit:'quarter',reason:'오답'},{n:2,sure:true,printed:true,value:'http://example.com',reason:'오답'}]);
+ await invalid.api.init();await invalid.api.connectGpt('mock-only-abcdefghijklmnop');
+ const badSym=await invalid.api.reviewMeasures(symBar,sm.slice(),[invalid.canvas()]);assert.equal(badSym.proposals,0);assert.equal(badSym.recorded,2);
+ const override=harness(true);const overrideR=await override.api.reviewMeasures(symBar,sm.slice(),[override.canvas()],{chords:false,tempoOverride:true});assert.equal(overrideR.candidates,0);
+ const nonOwner=harness(false);assert.equal(await nonOwner.api.reviewMeasures(symBar,sm,[nonOwner.canvas()]),null);assert.equal(nonOwner.records.length,0);
+ // Header-number speculation stays a candidate, including when no verified mark appears.
+ const multiExtra=harness(true);
+ const extra=await multiExtra.api.reviewParts([], [{staves:[]}], [multiExtra.canvas()],{symbols:[{page:0,type:'tempo',item:{geometry:'header-number',box:[8,5,80,20],value:100,confidence:.95}}]});
+ assert.equal(extra.recorded,1);assert(multiExtra.records.some(x=>x.o.unresolved?.some(y=>y.reasons.includes('tempo-unverified-mark'))));
  const f=harness(true,[],true);f.store.set('sooho.fixlog.v1',JSON.stringify([{title:'실패기록',kind:'rhythm',before:2,after:4}]));
  await f.api.init();f.api.hook();await new Promise(r=>setImmediate(r));
  assert(!JSON.parse(f.store.get('sooho.fixlog.v1'))[0].sent,'failed upload must not mark sent');
  const ok=harness(true);ok.store.set('sooho.fixlog.v1',JSON.stringify([{title:'성공기록',kind:'rhythm',before:2,after:4}]));
  await ok.api.init();ok.api.hook();await new Promise(r=>setImmediate(r));
  assert.equal(JSON.parse(ok.store.get('sooho.fixlog.v1'))[0].sent,1);
- console.log('Measure review: owner only, inferred measures first, single bounded call, validated duration, structural guard, undo, offline queue, structured owner history, multipart/melody/duplicate repeats OK');
+ console.log('Measure review: owner only, inferred measures first, single bounded call, validated duration, structural guard, undo, offline queue, structured owner history, multipart/melody/repeats and chord/tempo provenance/validation OK');
 })().catch(e=>{console.error(e);process.exit(1);});

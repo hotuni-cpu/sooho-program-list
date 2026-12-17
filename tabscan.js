@@ -865,6 +865,7 @@
           if (v && (+r.data.confidence || 0) >= 30) {
             /* 배운 가사 반영(2026-12-01): 사용자가 고쳐 준 적 있는 글이면 그 정답으로(lyricRecall), 아니면 배운 글자 바꿈표로 바로잡음(lyricFix) */
             let fixed = v; try { const L = root.ScoreLearn; t.raw = v; const mo = lyricMO(canvas, t.box, v); if (mo !== v) m.lyricMO = (m.lyricMO || 0) + 1; fixed = mo; if (L) { const mem = L.lyricRecall && L.lyricRecall(v); fixed = mem || (L.lyricFix ? L.lyricFix(mo) : mo) || mo; if (fixed !== mo) m.lyricLearned = (m.lyricLearned || 0) + 1; } } catch (e) { fixed = v; }
+            if (m.melody) t.narration = root.TabGP?.narrationText?.(r.data.text) || '';
             t.value = fixed; n++;
           }
         }).catch(() => {});
@@ -2075,7 +2076,7 @@
         const pg = pages[sy.mi] = pages[sy.mi] || { ch: [], ly: [] }; sy.chT.forEach(t => pg.ch.push(t)); sy.lyT.forEach(t => pg.ly.push(t)); });
       Object.keys(pages).forEach(mi => { const pg = pages[mi], c = canvases[+mi]; if (!c) return;
         p = p.then(() => readChords(c, { texts: pg.ch }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 코드 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0)
-             .then(() => readLyrics(c, { texts: pg.ly }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 가사 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0); });
+             .then(() => readLyrics(c, { texts: pg.ly, melody:true }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 가사 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0); });
       return p; };
     return partNumbers(canvases, models, L, opt.onStatus).then(nRead => opt.melodyText === false ? nRead : readMel().then(() => nRead)).then(nRead => {
       const info = { systems: L.systems.length, tabParts: L.tabParts, numbers: nRead, bad: [], fixed: 0, counts: [] };
@@ -2229,7 +2230,9 @@
       let lastP = 71;
       L.systems.forEach(sy => { const q = sy.nb, g = q ? q.g || 17 : 17;
         const lys = (sy.lyT || []).filter(t => t.value && !t.deleted), chs = (sy.chT || []).filter(t => t.value), allEv = (sy.extraNotes || []).slice(); if (q) (q.bars || []).forEach(nbB => (nbB.events || []).forEach(e => allEv.push(e)));
-        const printed=melodyWords(lys,canvases[sy.mi]);
+        // 괄호 대사는 해당 마디의 별도 문구다. 음절 수나 음표 자리 계산에는 넣지 않는다.
+        const spoken=lys.filter(t=>t.narration);
+        const printed=melodyWords(lys.filter(t=>!t.narration),canvases[sy.mi]);
         let readMelody;
         try { if (q && opt.melodyReader) readMelody = opt.melodyReader(canvases[sy.mi], q, g); }
         catch (err) { console.warn('멜로디 재검사 생략',err); }
@@ -2292,7 +2295,9 @@
           C.forEach(c => { const cand = evs.filter(e => e.x >= c.x - g * .6), e = cand.find(e2 => !e2.chord) || evs[evs.length - 1]; e.chord = e.chord ? e.chord + ' ' + c.v : c.v; chordsN++; });
           words+=new Set(W.map(w=>w.box)).size;
           putMelodyWords(evs,W,g);
-          melRaw.push({ evs, printed:W, symbols:C, gap:g, tabTiming, bad, badR, badP, at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); mel.push(null); } });
+          const narration=spoken.filter(t=>{ const x=(t.box[0]+t.box[2])/2; return x>a && x<=b; })
+            .map(t=>t.narration).join(' ');
+          melRaw.push({ evs, narration, printed:W, symbols:C, gap:g, tabTiming, bad, badR, badP, at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); mel.push(null); } });
       /* 같은 줄의 단끼리 박 자리 맞추기 (아이디어 2, 12-15 21:44 수호: 「나머지도 한번에 시작해'」): 한 줄의 단들은 같은 박이 같은 가로 자리에 그려진다.
          박자가 한 마디 딱 맞게 읽힌 단(타브: partRhythm 이 맞춘 마디, 멜로디: 길이 합이 맞은 마디)의 「가로 자리 → 마디 안 시각」을 모아, 안 맞은 단의 박을 그 시각에 놓는다.
          박 사이의 칸이 그 박의 길이가 되고(기둥으로 읽은 길이가 더 짧으면 그 길이 + 쉼표), 합은 늘 한 마디가 된다 */
@@ -2476,6 +2481,7 @@
           putMelodyWords(mr.evs,mr.printed,mr.gap);
         if (mr.bad) doubt.add(bi);
         mel[bi]={beats:settle(mr.evs,unit),at:mr.at};
+        if (mr.narration) mel[bi].narration=mr.narration;
       });
       const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: melodyKey, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt).sort((a,b)=>a-b) });
       parts.unshift({ kind: 'melody', index: 0, tab: melTab });
@@ -2582,5 +2588,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.121', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.122', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

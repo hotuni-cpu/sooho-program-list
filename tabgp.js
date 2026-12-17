@@ -431,5 +431,23 @@
       .then(d => { const v = d && d.exists && d.data(); if (v && v.sounds) Object.keys(v.sounds).forEach(k => { if (!mine[k] || (v.sounds[k].t || 0) > (mine[k].t || 0)) SOUNDS[k] = v.sounds[k]; }); });
   })();
 
-  root.TabGP = { writeGp, buildGpif, makeZip, save, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+  // 명시된 나레이션과 괄호로 따로 쓴 대사만 분리한다. 노래 중의 괄호, 코드와 지시어는 그대로 둔다.
+  function narrationText(raw) {
+    let s = String(raw || '').normalize('NFC').replace(/[（]/g,'(').replace(/[）]/g,')')
+      .replace(/\s+/g,' ').trim();
+    const label = /^(?:\[(?:나레이션|내레이션|narr(?:ation)?\.?)\]|\((?:나레이션|내레이션|narr(?:ation)?\.?)\)|(?:나레이션|내레이션|narr(?:ation)?\.?)(?=[\s:：]))[\s:：]*/i;
+    let explicit = label.test(s);
+    if (explicit) s = s.replace(label,'');
+    const paren = /^\(([^()]+)\)$/.exec(s);
+    if (paren) {
+      s = paren[1].trim();
+      if (label.test(s)) { explicit = true; s = s.replace(label,''); }
+    }
+    if (!explicit && (!paren || (s.match(/[가-힣]/g) || []).length < 4 ||
+        /^(?:전주|간주|후주|반복|코러스|후렴|무한반복|기타\s*솔로|[12]절|다시\s*처음)/.test(s))) return '';
+    if (!s || !/[가-힣a-z]/i.test(s) || /[<>\u2060-\u2063]/.test(s)) return '';
+    return '(' + s + ')';
+  }
+
+  root.TabGP = { narrationText, writeGp, buildGpif, makeZip, save, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -6,10 +6,10 @@ function section(a,b) {
   assert(i >= 0 && j > i, a);
   return src.slice(i,j);
 }
-const {partMap,clockBars,notationLyrics,vocalAttack} = Function(
-  "const LY_MARK='\\u2061', LY_END='\\u2062', SOLFA_MARK='\\u2060';\n" +
+const {partMap,clockBars,notationLyrics,vocalAttack,applyPhraseBreaks,displayNarrations} = Function(
+  "const LY_MARK='\\u2061', LY_END='\\u2062', SOLFA_GAP='\\u2060\\u2063가', SOLFA_MARK='\\u2060';\n" +
   section('function partMap(', 'const PART_RX =') + section('function lyricUnits(', 'function melodyStaff(') +
-  'return {partMap,clockBars,notationLyrics,vocalAttack}'
+  'return {partMap,clockBars,notationLyrics,vocalAttack,applyPhraseBreaks,displayNarrations}'
 )();
 const score = n => ({masterBars:Array.from({length:n},() => ({
   timeSignatureNumerator:4, timeSignatureDenominator:4, calculateDuration:()=>3840
@@ -139,3 +139,98 @@ for (const changes of [{from:'audio'},{redo:1},{chg:[1]}]) {
   assert.equal(store.get(key),old);
 }
 console.log('PDF 재인식 때 남은 검토 표시 정리 및 음원 보정 이력 보존 통과');
+
+// 쉼표로 구분된 두 마디에 걸친 다섯 음절. 원래 시각과 두 번째 절은 유지한다.
+{
+  const left = make([[0,8],[8,2],[10,2,72],[12,2,72],[14,2,72]]);
+  const right = make([[0,2,69],[2,6,69],[8,8]]);
+  const before = make([[0,4,71],[4,4],[8,8]]);
+  const after = make([[0,2],[2,2,72],[4,2,71],[6,2,69],[8,8]]);
+  const voice = {staves:[{bars:[before,left,right,after]}]};
+  const s=score(4), first=left.voices[0].beats, last=right.voices[0].beats;
+  const oldNotes = JSON.stringify([first,last].map(arr=>arr.map(b=>[b.playbackStart,b.playbackDuration,b.notes])));
+  first[2].__ly=['여행','둘째 절'];
+  first[3].__ly=['갈까요'];
+  const clock=s.__wordClock={n:4,rows:[
+    {bi:0,at:0,end:960,w:'앞'},
+    {bi:1,at:2400,end:3360,w:'여행'},
+    {bi:1,at:3360,end:5040,w:'갈까요'},
+    {bi:3,at:480,end:960,w:'뒤'}
+  ]};
+  const kept=JSON.stringify(clock);
+  s.masterBars[2].isRepeatStart=true;
+  assert(!applyPhraseBreaks(s,voice,''));
+  s.masterBars[2].isRepeatStart=false;
+  last[1].notes[0].isTieDestination=true;
+  assert(!applyPhraseBreaks(s,voice,''));
+  delete last[1].notes[0].isTieDestination;
+  const partial = JSON.parse(JSON.stringify(voice));
+  const old = partial.staves[0].bars[1].voices[0].beats;
+  old[2].__ly = ['행'];
+  assert(!applyPhraseBreaks(score(4),partial,'다른 곡.gp'));
+  assert(applyPhraseBreaks(score(4),partial,'퇴사할게여.gp'));
+  assert.deepEqual(old.slice(2).map(b=>b.__ly[0]),['여','행','갈']);
+  assert(applyPhraseBreaks(s,voice,''));
+  const labels=notationLyrics(s,voice,clockBars(clock),true);
+  const read=b=>labels.get(b)?.split('\u2062').at(-1)||'-';
+  assert.deepEqual(first.map(read),['-','-','여','행','갈']);
+  assert.deepEqual(last.map(read),['까','요','-']);
+  assert.equal(read(before.voices[0].beats[0]),'앞');
+  assert.equal(read(after.voices[0].beats[1]),'뒤');
+  assert.deepEqual(first[2].__ly,['여','둘째 절']);
+  assert.equal(JSON.stringify(clock),kept);
+  assert.equal(JSON.stringify([first,last].map(arr=>arr.map(b=>[b.playbackStart,b.playbackDuration,b.notes]))),oldNotes);
+  assert.deepEqual([...first,...last].map(b=>b.__ly?.[0]||'-'),['-','-','여','행','갈','까','요','-']);
+}
+console.log('마디선을 넘는 다섯 음절, 이웃 구절, 2절과 자막 시각 보존 통과');
+
+// 실제 예전 변환 모양. 대사가 다음 마디 첫 음까지 밀려도 대사는 한 번만 표시한다.
+{
+  const sc=score(3), track={staves:[{bars:[
+    make([[0,4,71],[4,4],[8,8]]),
+    make([[0,8],[8,2],[10,2,72],[12,2,72],[14,2,72]]),
+    make([[0,2,69],[2,6,69],[8,8]])
+  ]}]};
+  const bs=track.staves[0].bars.map(bar=>bar.voices[0].beats);
+  const rows=['나나이거또거짓말','하네 여','행','갈까요'].map((w,k)=>({bi:[0,1,1,2][k],at:[480,0,2880,0][k],end:3600,w}));
+  sc.__wordClock={n:3,rows};
+  const clock=JSON.stringify(sc.__wordClock);
+  const sung=bs.flat().filter(vocalAttack);
+  sung.forEach((b,i)=>b.__ly=[['나나이거또거짓말','하네','여','행','갈까','요'][i]]);
+  assert(applyPhraseBreaks(sc,track,'퇴사할게여.gp'));
+  const map=notationLyrics(sc,track,clockBars(sc.__wordClock),true);
+  assert.deepEqual(sung.map(b=>map.get(b)?.split('\u2062').at(-1)||'-'),['-','여','행','갈','까','요']);
+  const notes=bs.flat().map(b=>b.__ly);
+  assert(!notes.some(row=>row?.length>1));
+  displayNarrations(sc,track);
+  displayNarrations(sc,track);
+  const printed=bs.flat().flatMap(b=>b.lyrics||[]).filter(t=>t.includes('거짓말'));
+  assert.equal(printed.length,1);
+  assert.equal(printed[0].split('\u2062').at(-1),'(너 너 이거 또 거짓말하네 음)');
+  assert.deepEqual(bs.flat().map(b=>b.__ly),notes);
+  assert(!sc.masterBars.some(m=>m.repeatCount || m.isRepeatStart || m.isRepeatEnd || m.alternateEndings));
+  assert.equal(JSON.stringify(sc.__wordClock),clock);
+}
+{
+  const gp=fs.readFileSync(path.join(__dirname,'..','tabgp.js'),'utf8');
+  const start=gp.indexOf('function narrationText(');
+  assert(start>=0);
+  const parse=Function(gp.slice(start,gp.indexOf('  root.TabGP =',start))+'return narrationText;')();
+  const {splitNarrations,narrationBars,lyTokens}=Function(
+    section('function splitNarrations(','  /* 보컬 줄기(악기별로 나누기)에서 10ms')+
+    'return {splitNarrations,narrationBars,lyTokens};'
+  )();
+  const es=[0,1,2].map(index=>({index,start:index*1000,end:(index+1)*1000}));
+  assert.equal(parse('나레이션: (안녕하세요)'),'(안녕하세요)');
+  assert.equal(parse('（안녕하세요）'),'(안녕하세요)');
+  assert.equal(parse('너를 (다시) 봐'),'');
+  for(const line of ['(C#7)','(x2)','(1절)','(기타 솔로)','(후렴 반복)']) assert.equal(parse(line),'');
+  const got=splitNarrations('가나\n2마디 내레이션: 잘 지냈어\n여/행/갈/까/요',parse);
+  assert.deepEqual(lyTokens(got.lyrics),['가','나','여','행','갈','까','요']);
+  assert.deepEqual([...narrationBars(got.spoken,es,t=>t,[],0)],[[1,'(잘 지냈어)']]);
+  const timed=splitNarrations('[00:02.00] (너도 잘 지내)',parse);
+  assert.deepEqual([...narrationBars(timed.spoken,es,t=>t,[],0)],[[2,'(너도 잘 지내)']]);
+  const plain=splitNarrations('하나\n[Narr.] 반가워',parse);
+  assert.deepEqual([...narrationBars(plain.spoken,es,t=>t,[{bi:0},{bi:1}],0)],[[1,'(반가워)']]);
+}
+console.log('나레이션 분리, 가사 위치, 중복·새 절·반복 방지와 마디·시각 입력 통과');

@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const { chromium, viewerPage } = require('./viewer-browser');
 const html = fs.readFileSync(path.join(__dirname,'..','viewer.html'),'utf8')
   .replace('  function loadSample() {', `
-  window.viewerTest = { S,el,AUX,SYN,STP,stpTick, calls:[] };
+  window.viewerTest = { S,el,AUX,SYN,STP,stpTick,PM,renderMixer, calls:[] };
   function loadSample() {`)
   .replace('  async function stemRun(opt) {', '  async function stemRun(opt) { viewerTest.calls.push("stemRun"); return;');
 
@@ -93,6 +93,50 @@ async function check(browser) {
     const v=await page.evaluate(()=>{viewerTest.stpTick();return viewerTest.message.vol;});
     assert.equal(v,level ? start.backing : 0);
   }
+
+  // 소리 일꾼이 멈추거나 모든 줄기가 무음이면 원래 음원으로 돌아온다.
+  assert.deepEqual(await page.evaluate(()=>{
+    const {S,STP,AUX,stpTick}=viewerTest;
+    const player=S.api.player.output.audioElement, prev=AUX.mix;
+    const status=()=>{stpTick();return [STP.mode,player.muted];};
+    STP.ctx.state='suspended'; const stalled=status();
+    STP.ctx.state='running'; const linked=status();
+    AUX.mix={m:Object.fromEntries(StemEngine.SOURCES.map(k=>[k,true]))};
+    const empty=status();
+    AUX.mix=prev; stpTick();
+    return [stalled,linked,empty];
+  }),[['',false],['link',true],['',false]]);
+  // 실제 스피커를 쓰지 않고 전역 음소거와 악기만·음원만 모드에서 두 단추를 누른다.
+  const routing=await page.evaluate(()=>{
+    const {S,STP,PM,renderMixer}=viewerTest, original=S.api;
+    const tap=id=>document.getElementById(id).click();
+    const snapshot=()=>[S.sound,S.vol.audio,S.vol.synth,
+      document.getElementById('btnBassMute').ariaPressed,document.getElementById('btnInstMute').ariaPressed];
+    const api=S.api={ actualPlayerMode:PM.EnabledBackingTrack, masterVolume:0,
+      settings:{player:{playerMode:PM.EnabledBackingTrack}},
+      updateSettings(){this.actualPlayerMode=this.settings.player.playerMode;},
+      player:original.player };
+    const result=[];
+    try {
+      tap('btnBoost'); result.push(snapshot());
+      tap('btnBassMute'); result.push(snapshot(),api.masterVolume>0);
+      tap('btnInstMute'); result.push(snapshot());
+      api.actualPlayerMode=api.settings.player.playerMode=PM.EnabledSynthesizer;
+      S.sound='midi'; renderMixer(); result.push(snapshot());
+      tap('btnBassMute'); result.push(snapshot(),api.actualPlayerMode===PM.EnabledBackingTrack);
+      S.sound='audio'; renderMixer(); result.push(snapshot());
+      tap('btnInstMute'); result.push(snapshot());
+    } finally {
+      clearTimeout(S.mixTimer); S.pendingSeek=null; S.api=original;
+    }
+    return result;
+  });
+  assert.deepEqual(routing,[
+    ['mix',.65,1.25,'true','true'],['mix',.65,0,'false','true'],true,
+    ['mix',.65,1.25,'false','false'],
+    ['midi',.65,1.25,'true','false'],['mix',.65,1.25,'false','false'],true,
+    ['audio',.65,1.25,'false','true'],['mix',.65,1.25,'false','false']
+  ]);
   await volume(0,0); await verify(0,0);
   await volume(80,75); await verify(80,75);
   await page.evaluate(()=>{

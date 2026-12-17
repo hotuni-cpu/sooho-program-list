@@ -166,9 +166,10 @@ if(run.length>=3&&run.length<=4&&one(a)&&one(z)&&Number(num)<=24&&!(num.length==
 if(one(a)&&bend(a)>.07&&Number(run.slice(1).map(d=>d.label).join(''))<=24&&run.length<=3){drop(a,'(');run.slice(1).forEach(d=>d.ghost=true);continue;}
 if(one(z)&&bend(z)<-.07&&Number(run.slice(0,-1).map(d=>d.label).join(''))<=24&&run.length<=3){drop(z,')');run.slice(0,-1).forEach(d=>d.ghost=true);}}}}}
 function pairLead(m){const E3=E();for(const s of m.staves){const G=s.gap;for(const l of s.lines){const ds=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);for(let i=0;i+1<ds.length;i++){const d=ds[i],e=ds[i+1];if(d.verified||e.verified||!E3.eligible(e)||!/^\d$/.test(String(e.label))||!/^\d$/.test(String(d.label)))continue;const gap=e.box[0]-d.box[2]-1,dx=e.x-d.x;if(dx>=G*.72||gap<-G*.12||gap>Math.max(1.5,G*.2))continue;/* 딱 붙은 두 글자는 한 숫자다. 앞자리가 확신한 1·2 면 그대로 묶고, 3~9 로 읽혔으면(그런 두 자리 프렛은 없음) 1 을 잘못 읽은 것 */const lead=E3.eligible(d)&&/^[12]$/.test(String(d.label))?String(d.label):'1';if(bw(d.box)>Math.max(bw(e.box)*1.05,G*.5))continue;/* 앞자리 1 은 뒷자리보다 넓지 않다(뒷자리도 1 이면 반 칸까지는 봐줌) */if(s.bars.some(b=>b>d.x&&b<e.x))continue;const prev=ds[i-1];if(prev&&String(prev.label).length===1&&d.x-prev.x<G*.72&&d.box[0]-prev.box[2]-1<=Math.max(1.5,G*.14))continue;/* 한 자리 글자 셋이 붙어 있으면 건드리지 않음 */if(Number(lead+e.label)>24)continue;/* 둘을 한 숫자로 묶는다(뒤 글자는 merged 로 표시해 따로 세지 않음) */d.was=d.label;d.label=lead+e.label;d.box=[Math.min(d.box[0],e.box[0]),Math.min(d.box[1],e.box[1]),Math.max(d.box[2],e.box[2]),Math.max(d.box[3],e.box[3])];d.x=(d.box[0]+d.box[2])/2;d.score=Math.max(d.score||0,.84);d.margin=Math.max(d.margin||0,.05);d.pairLead=true;e.reject=true;e.merged=true;e.pairTail=true;i++;}}}}
-/* 작은 TAB의 분리된 1+n: 원본 줄의 공백과 하나의 중앙 기둥을 동시에 확인한다.
-   붙은 별개 음, 마디선, 괄호, 확정 수정은 건드리지 않는다. AI 검토 대상으로 유지. */
-function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap;if(G>12||G<8||!s.rhythm?.stems?.length)continue;
+/* 분리된 1+n: 원본 줄의 공백과 하나의 중앙 기둥을 동시에 확인한다.
+   작은 TAB 외에도 위쪽 기둥을 쓰는 4줄 베이스 TAB은 같은 문제로 마디 길이가 줄어들었다.
+   보통 크기 베이스는 실제 줄 밖의 중앙 기둥만 허용. 붙은 별개 음·마디선·괄호·확정 수정 제외. AI 검토 대상으로 유지. */
+function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=15&&G<=18&&s.lines.length===4;if((G>12&&!bass)||G<8||!s.rhythm?.stems?.length)continue;
   for(const l of s.lines){const row=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);
     for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||String(a.label)!=='1'||!/^\d$/.test(String(b.label)))continue;
       const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
@@ -178,10 +179,11 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap;if(G>
       if((row[i-1]&&a.x-row[i-1].x<G*.95)||(row[i+2]&&row[i+2].x-b.x<G*.95))continue;
       const stems=s.rhythm.stems.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
       if(stems.length!==1||Math.abs(stems[0].x-midX)>G*.2||Math.abs(stems[0].x-a.x)<G*.16||Math.abs(stems[0].x-b.x)<G*.16)continue;
+      if(bass&&(stems[0].dir!==-1||stems[0].inner||stems[0].recovered||stems[0].anchor==null||!(stems[0].near<=s.top&&stems[0].far<s.top-G*.7)))continue;
       let total=0,bright=0;for(let y=Math.ceil(l.a);y<=Math.floor(l.b);y++)for(let x=Math.ceil(a.box[2]+1);x<=Math.floor(b.box[0]-1);x++){total++;if(pixels(gr,w,h,x,y)>=195)bright++;}
       if(!total||bright/total<.8)continue;
       a.was=a.label;a.label='1'+String(b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
-      a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;
+      a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;
       try{const p=E().crop(g,w,h,a.box);a.z=E().feature(p.a,p.w,p.h);}catch(e){}
       b.reject=true;b.merged=true;b.ignored=true;b.smallPairTail=true;i++;
     }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 15:02">
+  <meta name="sooho-upgrade" content="2026-12-17 17:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12421,34 +12421,39 @@ const GPV_BOOST = (() => {
     const box=document.createElement('div');
     box.id='scoreHeaders'; box.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';
     const bass=bassSource(), bounds=new Map();
-    for (const sys of S.api.boundsLookup.staffSystems) for(const bb of sys.bars) bounds.set(bb.index,bb);
-    const scale=S.scale||1;
+    if (bass) for (const sys of S.api?.boundsLookup?.staffSystems || []) for(const bb of sys.bars) bounds.set(bb.index,bb);
+    const scale=S.scale||1, numberPx=Math.max(8,10*scale), gap=Math.max(1,2*scale);
+    const solfa=chordMode()==='solfa', shift=solfa ? (TRN.susp?0:TRN.semi) : trnChordShift();
+    const chordPx=13*chordSize()*scale, chordStyle=';color:'+(chordColor()||'#1466ba')+';font:'+chordWeight()+' '+chordPx+'px/1.15 '+CH_FAMS[chordFont()];
+    const chordH=Math.ceil(chordPx*1.15);
     for(const sy of S.systems) for (const bb of sy.barBounds) {
-      const i=bb.index, top=sy.y+(sy.dy||0), space=sy.staffs[0]?.y || 46;
+      const i=bb.index, top=sy.y+(sy.dy||0), space=sy.staffs[0]?.y ?? 46;
+      const numberBottom=Math.max(numberPx,top+space-gap);
+      const chordTop=Math.max(0,Math.min(Math.max(0,top+space-48*scale)+Math.max(13,15*scale),numberBottom-numberPx-chordH-2));
       const line=document.createElement('div');
-      line.style.cssText='position:absolute;white-space:nowrap;left:'+bb.x+'px;top:'+Math.max(0,top+space-48*scale)+'px;width:'+bb.w+'px;font:bold '+Math.max(10,12*scale)+'px Arial;color:#59636c';
+      line.style.cssText='position:absolute;white-space:nowrap;left:'+bb.x+'px;top:'+chordTop+'px;width:'+bb.w+'px;font:bold '+Math.max(10,12*scale)+'px Arial;color:#59636c';
       line.dataset.bar=i+1;
       // 마디선에 번호 중심을 맞추고 코드의 박 위치는 유지한다.
       const number=document.createElement('span');
       number.textContent=String(i+1);
       number.style.cssText='position:absolute;left:0;transform:translate(-50%,-100%);top:'+
-        (top+space-Math.max(1,2*scale)-Math.max(0,top+space-48*scale))+'px;font:bold '+Math.max(8,10*scale)+'px/1 Arial';
+        (numberBottom-chordTop)+'px;font:bold '+numberPx+'px/1 Arial';
       line.appendChild(number);
       box.appendChild(line);
       const bar=bass?.staves[0]?.bars[i];
       if(!bar) continue;
-      const slots=(bounds.get(i)?.bars||[]).flatMap(x=>x.beats||[]);
+      let slots;
       const seen=new Set();
       for(const v of bar.voices) for(const beat of v.beats) {
         const words=chordTokens(beat.chord?.name || beat.text);
         if (!words.length || seen.has(beat.playbackStart)) continue;
         seen.add(beat.playbackStart);
+        slots ??= (bounds.get(i)?.bars||[]).flatMap(x=>x.beats||[]);
         const pos=slots.find(x=>x.beat===beat) || slots.find(x=>x.beat.playbackStart===beat.playbackStart);
         const x=pos ? pos.onNotesX-bb.x : bb.w*beat.playbackStart/S.score.masterBars[i].calculateDuration();
         const span=document.createElement('span');
-        const shift=chordMode()==='solfa' ? (TRN.susp?0:TRN.semi) : trnChordShift();
-        span.textContent=words.map(w=>{ const name=chordMode()==='solfa'?chordView(w):w; return shift?trnSpell(chordShift(name,shift)):name; }).join(' ');
-        span.style.cssText='position:absolute;top:'+Math.max(13,15*scale)+'px;left:'+Math.max(1,x-4*scale)+'px;color:'+(chordColor()||'#1466ba')+';font:'+chordWeight()+' '+(13*chordSize()*scale)+'px '+CH_FAMS[chordFont()];
+        span.textContent=words.map(w=>{ const name=solfa?chordView(w):w; return shift?trnSpell(chordShift(name,shift)):name; }).join(' ');
+        span.style.cssText='position:absolute;top:0;left:'+Math.max(1,x-4*scale)+'px'+chordStyle;
         line.appendChild(span);
       }
     }

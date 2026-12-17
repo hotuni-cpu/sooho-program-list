@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-17 14:33">
+<meta name="sooho-upgrade" content="2026-12-17 17:25">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -1072,7 +1072,7 @@ async function runEngrave(quiet){
     S.engraved = true; $('finishBtn').disabled = false; renderLines(); $('engrInfo').textContent = info;
     /* 미리보기 (2026-12-06 수호: 「미리보기는 확대한 상태로 세로로 스크롤해서 볼 수 있게, 2줄 이상은 자세히 보기로」): A4 쪽을 화면 폭으로 크게, 상자 안에서 위아래로 넘겨 봄 */
     try{
-      var pv = layout({ showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: 'cap', solfa: 'off', clean: $('clean').checked, gap: +$('gapSel').value || 1 }), pb = $('engrPrev'); pb.innerHTML = '';
+      var pv = layout({ preview: 'only', showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: 'cap', solfa: 'off', clean: $('clean').checked, gap: +$('gapSel').value || 1 }), pb = $('engrPrev'); pb.innerHTML = '';
       pv.forEach(function(c){ c.style.cssText = 'width:100%;height:auto;display:block;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18)'; pb.appendChild(c); });
       $('engrPrevInfo').textContent = '전체 ' + S.lines.length + '줄 · A4 ' + pv.length + '쪽 (캡처한 그림 기준) — 상자 안에서 위아래로 넘겨 보세요.';
       $('lineMoreSum').textContent = '자세히 보기 (전체 ' + S.lines.length + '줄 · A4 ' + pv.length + '쪽 미리보기)';
@@ -1262,16 +1262,11 @@ function layout(o){
   var gs = act.map(function(s){ return s.g; }).filter(Boolean).sort(function(a, b){ return a - b; }), g = (gs[gs.length >> 1] || 12) * k;
   var gap = Math.round(g * 2.2 * o.gap), pages = [], cur = null, y = 0;
   var title = o.showTitle ? $('title').value.trim() : '', artist = o.showArtist ? $('artist').value.trim() : '';
+  // 배치와 그리기를 분리한다. 저장할 때도 제목과 간격은 완성 시점 그대로 쓴다.
   function newPage(){
-    var c = mk(PW * PAGE_SC, PH * PAGE_SC), x = c.getContext('2d'); x.scale(PAGE_SC, PAGE_SC); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-    cur = { c: c, x: x, items: [], top: MY }; y = MY;
-    if(!pages.length){
-      x.fillStyle = '#111'; x.textBaseline = 'top';
-      if(title){ x.font = '700 62px ' + FONT; x.textAlign = 'center'; x.fillText(title, PW / 2, y, usable); y += 86; }
-      if(artist){ x.font = '500 34px ' + FONT; x.textAlign = 'right'; x.fillText(artist, PW - MX, y, usable); y += 52; }
-      if(title || artist) y += 24;
-      cur.top = y;
-    }
+    y = MY;
+    if(!pages.length && (title || artist)) y += (title ? 86 : 0) + (artist ? 52 : 0) + 24;
+    cur = { items: [], top: y };
     pages.push(cur);
   }
   imgs.forEach(function(im){
@@ -1283,15 +1278,36 @@ function layout(o){
     cur.items.push({ im: im, y: y, w: dw, h: dh }); y += dh + gap; cur.bottom = y - gap;
   });
   if(!pages.length) newPage();
-  pages.forEach(function(p, pi){
-    /* 꽉 찬 쪽은 아래 여백이 남지 않게 줄 사이를 고르게 벌림 */
-    var spare = PH - MY - (p.bottom || p.top), n = p.items.length, add = pi < pages.length - 1 && n > 1 ? Math.min(spare / (n - 1), gap * 1.5) : 0;
-    p.items.forEach(function(it, j){ p.x.drawImage(it.im, MX, Math.round(it.y + add * j), Math.round(it.w), Math.round(it.h)); });
-    p.x.fillStyle = '#8a8f98'; p.x.font = '24px ' + FONT; p.x.textAlign = 'center'; p.x.textBaseline = 'alphabetic';
-    p.x.fillText((pi + 1) + ' / ' + pages.length, PW / 2, PH - 44);
+  var count = pages.length;
+  function drawPage(p, pi, scale){
+    var c = mk(PW * scale, PH * scale), x = c.getContext('2d');
+    x.scale(scale, scale); x.fillStyle = '#fff'; x.fillRect(0, 0, PW, PH);
+    x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+    if(!pi){
+      x.fillStyle = '#111'; x.textBaseline = 'top';
+      if(title){ x.font = '700 62px ' + FONT; x.textAlign = 'center'; x.fillText(title, PW / 2, MY, usable); }
+      if(artist){ x.font = '500 34px ' + FONT; x.textAlign = 'right'; x.fillText(artist, PW - MX, MY + (title ? 86 : 0), usable); }
+    }
+    var spare = PH - MY - (p.bottom || p.top), n = p.items.length;
+    var add = pi < count - 1 && n > 1 ? Math.min(spare / (n - 1), gap * 1.5) : 0;
+    p.items.forEach(function(it,j){ x.drawImage(it.im, MX, Math.round(it.y + add*j), Math.round(it.w), Math.round(it.h)); });
+    x.fillStyle = '#8a8f98'; x.font = '24px ' + FONT; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+    x.fillText((pi + 1) + ' / ' + count, PW / 2, PH - 44);
+    return c;
+  }
+  return pages.map(function(p, pi){
+    if(o.preview==='pdf'){
+      var page = {};
+      fullPage.set(page, function(){ return drawPage(p, pi, PAGE_SC); });
+      return page;
+    }
+    if(!o.preview) return drawPage(p, pi, PAGE_SC);
+    var c = drawPage(p, pi, 1);
+    if(o.preview==='export') fullPage.set(c, function(){ return drawPage(p, pi, PAGE_SC); });
+    return c;
   });
-  return pages.map(function(p){ return p.c; });
 }
+var fullPage = new WeakMap();
 var rebuildN = 0;
 /* allowRead: 공용 인식 엔진(가사·계이름 읽기)을 돌려도 되는가 — 사용자가 직접 시킨 때만(악보 만들기·가사/계이름 옵션 바꿈·[읽기] 단추).
    다시 열었을 때나 다른 칸을 바꿨을 때는 저절로 읽지 않는다: 읽어 둔 것이 있으면 그것을 쓰고, 없으면 캡처 그대로 보여 주고 단추로 묻는다. */
@@ -1398,6 +1414,7 @@ async function rebuild(allowRead, forceCap){
   }
   $('readBox').hidden = !needRead;
   setSt('쪽을 그리는 중…', 96);
+  if(o.lyric==='cap' && o.solfa==='off') o.preview='export';
   S.pages = layout(o);
   var box = $('pages'); box.innerHTML = ''; S.pages.forEach(function(c){ box.appendChild(c); });
   $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = !window.TabScan; S.finished = true;
@@ -1663,12 +1680,20 @@ async function makePdf(pages, sizeOf){
   obj(1, function(){ put('<< /Type /Catalog /Pages 2 0 R >>'); });
   obj(2, function(){ put('<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>'); });
   for(i = 0; i < n; i++){
-    var c = pages[i], blob = await new Promise(function(r){ c.toBlob(r, 'image/jpeg', 0.93); }), jpg = new Uint8Array(await blob.arrayBuffer());
+    var paint = fullPage.get(pages[i]), c = paint ? paint() : pages[i], blob;
+    var w = c.width, h = c.height;
+    try {
+      blob = await new Promise(function(r){ c.toBlob(r, 'image/jpeg', 0.93); });
+      if(!blob) throw Error((i+1)+'쪽을 PDF로 바꾸지 못했어요.');
+    } finally {
+      if(paint) c.width = c.height = 1;
+    }
+    var jpg = new Uint8Array(await blob.arrayBuffer());
     var sz = sizeOf ? sizeOf(c) : [595.28, 841.89], pw = sz[0].toFixed(2), ph = sz[1].toFixed(2);
     var pid = 3 + i * 3, cs = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
     obj(pid, function(){ put('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 ' + (pid + 2) + ' 0 R >> >> /Contents ' + (pid + 1) + ' 0 R >>'); });
     obj(pid + 1, function(){ put('<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream'); });
-    obj(pid + 2, function(){ put('<< /Type /XObject /Subtype /Image /Width ' + c.width + ' /Height ' + c.height + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'); put(jpg); put('\nendstream'); });
+    obj(pid + 2, function(){ put('<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'); put(jpg); put('\nendstream'); });
   }
   var total = 3 + n * 3, xref = len;
   put('xref\n0 ' + total + '\n0000000000 65535 f \n');
@@ -1682,7 +1707,7 @@ $('capPdf').addEventListener('click', async function(){
   var captured = S.systems;
   var on = S.systems.filter(function(x){ return x.on; }); if(!on.length || S.busy) return; this.disabled = true; $('capPdfMsg').textContent = 'PDF를 만드는 중…'; await new Promise(function(r){ setTimeout(r, 30); });
   try{ var list = on.map(function(x){ try{ return { src: enhanceLine(x.src), g: (x.g || 0) * 2 }; }catch(e){ return { src: x.src, g: x.g || 0 }; } });   // 옅은 줄 살리고 또렷하게(4번과 같은 다듬기)
-    var pg = layout({ list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = outName() + ' (캡처).pdf', how = await saveFile(nm, bytes, 'application/pdf');
+    var pg = layout({ preview: 'pdf', list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = outName() + ' (캡처).pdf', how = await saveFile(nm, bytes, 'application/pdf');
     if(how !== 'declined') releaseVideo(captured);
     $('capPdfMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」 (' + pg.length + '쪽)를 저장했어요.' + (how === 'link' ? ' 내려받기 폴더를 확인하세요.' : ''); }
   catch(err){ console.error(err); $('capPdfMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }

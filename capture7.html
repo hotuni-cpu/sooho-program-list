@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-17 10:11">
+<meta name="sooho-upgrade" content="2026-12-17 10:23">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -41,6 +41,12 @@
   .seg input{position:absolute;opacity:0;width:1px;height:1px}
   .seg label:has(input:checked){background:var(--accent);color:#fff;font-weight:700}
   .seg label:has(input:focus-visible){outline:3px solid #8ecae6;outline-offset:-3px}
+  #videoUrl{display:block;width:100%;min-width:0;padding:11px 12px;border:1px solid #b9c4d6;border-radius:8px;font:inherit;font-size:16px;margin:6px 0;background:#fff;color:var(--ink)}
+  #videoUrl:focus{outline:2px solid var(--accent);outline-offset:1px}
+  #videoUrl[aria-invalid=true]{border-color:#b42318}
+  #videoUrl[aria-invalid=true]+#urlHelp{color:#a02219}
+  #urlHelp{margin-bottom:12px;overflow-wrap:anywhere}
+  #vf{max-width:100%}
   #drop{border:2px dashed #a9b7cc;border-radius:12px;padding:18px;text-align:center;background:#f8fafd}
   #drop.over{border-color:var(--accent);background:#eaf1fc}
   #pv{max-width:100%;border:1px solid var(--line);border-radius:8px;cursor:crosshair;touch-action:none;display:block;background:#000}
@@ -61,17 +67,20 @@
 <body>
 <div id="topBar">
   <a id="btnHome" href="index.html" title="수호의 프로그램 리스트(홈)로 돌아가기">🏠 홈</a>
-  <div id="topProg"><div id="st" role="status">영상 파일을 넣어 주세요.</div><div id="bar"><div id="barIn"></div></div></div>
+  <div id="topProg"><div id="st" role="status">영상 주소를 넣거나 파일을 골라 주세요.</div><div id="bar"><div id="barIn"></div></div></div>
 </div>
 <div class="wrap">
   <h1>🎼 유튜브 악보 캡처 7</h1>
-  <p class="sub">위에서부터 번호 순서대로 하나씩 누르면 됩니다. 저절로 넘어가는 단계는 없습니다. <span id="ver"></span></p>
+  <p class="sub">영상에 표시된 악보를 읽어 PDF와 기타프로 파일로 만듭니다. <span id="ver"></span></p>
 
   <div class="card">
     <h2><span class="stepno">1</span> 영상 넣기</h2>
+    <label for="videoUrl"><strong>동영상 주소</strong></label>
+    <input id="videoUrl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://…/영상.mp4" aria-describedby="urlHelp">
+    <div id="urlHelp" class="muted" role="status">MP4·WebM 직접 주소를 붙여넣거나 입력 후 Enter를 누르세요. 유튜브 시청 링크는 지원하지 않습니다.</div>
     <div id="drop">
       <input type="file" id="vf" accept="video/*,.mp4,.webm,.mkv,.mov,.m4v">
-      <div class="muted" id="info" style="margin-top:8px">유튜브에서 받아 둔 영상 파일을 고르거나 여기로 끌어 놓으세요.</div>
+      <div class="muted" id="info" style="margin-top:8px">또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.</div>
     </div>
     <div id="prevFile" class="note" hidden></div>
     <video id="vid" muted playsinline preload="auto"></video>
@@ -240,7 +249,14 @@ function setSt(t, pct, done){
   $('barIn').classList.toggle('done', !!done); $('btnHome').classList.toggle('done', !!done);
   $('btnHome').textContent = done ? '🏠 홈 ✓' : '🏠 홈';
 }
-function setGo(dis){ $('go').disabled = dis; $('goTopHint').textContent = S.busy ? '캡처하는 중입니다…' : (dis ? '1번에 영상을 넣으면 누를 수 있습니다.' : (S.systems.length ? '이미 캡처한 악보가 있습니다. 영상이나 악보 자리를 바꿨을 때만 다시 누르세요.' : '눌러야 캡처를 시작합니다.')); }
+var urlInput = $('videoUrl'), urlHelp = $('urlHelp'), urlHint = urlHelp.textContent, urlJob = null;
+function setGo(dis){
+  if(urlInput.value.trim() && !S.busy){
+    $('go').disabled = !!urlJob;
+    $('goTopHint').textContent = urlJob ? '' : '입력한 주소에서 악보를 추출합니다.';
+    return;
+  }
+  $('go').disabled = dis; $('goTopHint').textContent = S.busy ? '캡처하는 중입니다…' : (dis ? '1번에 영상을 넣으면 누를 수 있습니다.' : (S.systems.length ? '이미 캡처한 악보가 있습니다. 영상이나 악보 자리를 바꿨을 때만 다시 누르세요.' : '눌러야 캡처를 시작합니다.')); }
 function radio(name){ var e = document.querySelector('input[name="' + name + '"]:checked'); return e ? e.value : ''; }
 function setRadio(name, v){ var e = document.querySelector('input[name="' + name + '"][value="' + v + '"]'); if(e) e.checked = true; }
 function safeName(s){ return (s || '악보').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 80) || '악보'; }
@@ -312,11 +328,103 @@ function parseName(base){
 }
 
 /* ───── 영상 넣기 ───── */
+/* 주소는 저장하거나 중계하지 않는다. 파일 선택과 분리해 새 악보를 찾은 뒤에만 교체한다. */
+function urlNote(message, invalid){
+  urlInput.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+  urlHelp.textContent = message;
+}
+function cancelUrl(){
+  if(urlJob){ urlJob.abort(); urlJob = null; }
+}
+function videoReady(player, signal){
+  return new Promise(function(resolve, reject){
+    function finish(){
+      player.onloadeddata = player.onerror = null;
+      signal.removeEventListener('abort', finish);
+      if(!signal.aborted && !player.error && player.videoWidth && player.videoHeight &&
+         Number.isFinite(player.duration) && player.duration > 0) resolve();
+      else reject(new Error('video'));
+    }
+    player.onloadeddata = player.onerror = finish;
+    signal.addEventListener('abort', finish);
+  });
+}
+async function openVideoUrl(){
+  var raw = urlInput.value.trim(), url;
+  if(!raw || urlJob) return;
+  if(S.busy){ urlNote('현재 캡처를 마친 뒤 악보 캡처하기를 눌러 주세요.'); return; }
+  try{ url = new URL(raw); }catch(e){}
+  if(!url || url.protocol !== 'https:' || url.username || url.password || !/^https:\/\//i.test(raw)){
+    urlNote('https://로 시작하는 동영상 파일 주소를 확인해 주세요.', true); return;
+  }
+  if(/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)\.?$/i.test(url.hostname)){
+    urlNote('유튜브 시청 링크로는 영상 장면을 읽을 수 없습니다. 현재는 MP4·WebM 등 영상 파일의 직접 주소만 지원합니다.', true); return;
+  }
+  var job = urlJob = new AbortController(), signal = job.signal, objectUrl = '', player = document.createElement('video');
+  var reason = '영상을 열 수 없습니다. 주소가 만료됐거나 원본 사이트에서 외부 읽기를 허용하지 않을 수 있습니다.';
+  var timer = setTimeout(function(){ reason = '영상 응답 시간이 초과됐습니다. 다시 시도해 주세요.'; job.abort(); }, 180000);
+  setGo(true); urlNote('영상에 연결합니다.');
+  try{
+    var response = await fetch(url.href, { signal: signal, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', redirect: 'error' });
+    var type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+    if(!response.ok || response.status === 206 || (type && !type.startsWith('video/') && type !== 'application/octet-stream')){
+      if(response.body) response.body.cancel().catch(function(){});
+      if(response.ok && response.status !== 206) reason = '영상 파일이 아닌 웹페이지나 다른 형식의 주소입니다.';
+      throw new Error('media');
+    }
+    objectUrl = URL.createObjectURL(await response.blob());
+    signal.throwIfAborted();
+    reason = '재생할 수 있는 영상이 없습니다. 파일 형식과 영상 트랙을 확인해 주세요.';
+    player.muted = true; player.playsInline = true; player.preload = 'auto';
+    var ready = videoReady(player, signal);
+    player.src = objectUrl;
+    await ready;
+    clearTimeout(timer);
+    var size = player.videoWidth + '×' + player.videoHeight;
+    reason = '이 영상에서 악보를 추출하지 못했습니다. 기존 작업은 유지됩니다.';
+    await initialRestore;
+    signal.throwIfAborted();
+    if(S.busy) throw new Error('busy');
+    var result = await Cap7.run(makeSource(player, signal), { mode: radio('mode'), perLine: +$('perLine').value || 0 }, function(t, progress){
+      if(!signal.aborted) urlNote(size + ' · 악보 추출 ' + Math.round(progress * 100) + '%');
+    });
+    signal.throwIfAborted();
+    if(!result.systems.length || S.busy || urlJob !== job) throw new Error('score');
+    acceptSystems(result, player.duration, true);
+    videoChosen = true; activeVideo = null;
+    if(S.url){ vid.pause(); vid.removeAttribute('src'); vid.load(); URL.revokeObjectURL(S.url); }
+    S.url = null; S.vw = S.vh = 0; S.keepMeta = false; S.region = null; S.stavesUser = false;
+    S.fileName = '동영상 악보'; $('vf').value = ''; $('prevFile').hidden = true;
+    pv.width = pv.height = 0; drag = null; $('regInfo').textContent = '';
+    $('title').value = ''; $('artist').value = ''; $('saveMsg').textContent = '';
+    $('info').textContent = '또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
+    $('result').textContent = '원본 ' + size + ' · 악보 ' + S.systems.length + '줄';
+    renderSysList(); clearAfterCapture(); asCaptured(); saveLast();
+    urlInput.value = ''; urlNote(size + ' 영상에서 악보 ' + S.systems.length + '줄을 추출했습니다. 영상은 저장하지 않습니다.');
+    $('finishBtn').click();
+  }catch(e){
+    if(urlJob === job) urlNote(reason, true);
+  }finally{
+    clearTimeout(timer);
+    player.pause(); player.removeAttribute('src'); player.load();
+    if(objectUrl) URL.revokeObjectURL(objectUrl);
+    if(urlJob === job){ urlJob = null; setGo(!S.vw || S.busy); }
+  }
+}
+urlInput.addEventListener('input', function(e){
+  cancelUrl(); urlNote(urlHint); setGo(!S.vw || S.busy);
+  if(e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') openVideoUrl();
+});
+urlInput.addEventListener('keydown', function(e){
+  if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); openVideoUrl(); }
+});
+
 /* 한 번 넣은 영상과 그 영상에서 캡처한 줄을 연결한다. 이전 작업의 늦은 저장이
    새로 선택한 영상이나 다른 탭의 임시 파일을 지우지 않도록 한다. */
 var activeVideo = null, videoChosen = false;
 function loadFile(f){
   if(!f) return;
+  cancelUrl(); urlInput.value = ''; urlNote(urlHint);
   if(S.url) URL.revokeObjectURL(S.url);
   videoChosen = true; S.vw = S.vh = 0;
   S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.fileName = f.name; S.keepMeta = false; S.stavesUser = false; vid.src = S.url;
@@ -343,18 +451,19 @@ vid.addEventListener('loadedmetadata', function(){
   drawPreview();
   /* 2026-12-15 수호: 「악보 캡쳐까지는 자동으로 해줘」 — 1번에 새 영상을 넣으면 [악보 캡처하기]를 저절로 누른다.
      다시 열 때 기억해 둔 영상(keepMeta)은 누르지 않는다(지난번 캡처를 그대로 두기). */
-  if(!S.keepMeta && !S.busy) setTimeout(function(){ if(!S.busy && S.vw && !$('go').disabled) $('go').click(); }, 0);
+  if(!S.keepMeta && !S.busy) setTimeout(function(){ if(!S.busy && S.vw && !urlInput.value.trim() && !$('go').disabled) $('go').click(); }, 0);
 });
 vid.addEventListener('error', function(){ $('info').textContent = '이 영상은 브라우저가 열지 못해요. mp4(H.264)나 webm 으로 받은 파일인지 확인해 주세요.'; setSt('영상을 열지 못했어요.', 0); });
 
-function seekTo(t){
+function seekTo(t, media){
+  var player = media || vid;
   return new Promise(function(res){
-    t = Math.max(0, Math.min(t, (vid.duration || 0) - 0.05));
-    if(Math.abs(vid.currentTime - t) < 0.01 && vid.readyState >= 2 && !vid.seeking){ res(); return; }
+    t = Math.max(0, Math.min(t, (player.duration || 0) - 0.05));
+    if(Math.abs(player.currentTime - t) < 0.01 && player.readyState >= 2 && !player.seeking){ res(); return; }
     var done = false, timer = null;
-    function fin(){ if(done) return; done = true; clearTimeout(timer); vid.removeEventListener('seeked', fin); res(); }
-    vid.addEventListener('seeked', fin); timer = setTimeout(fin, 5000);
-    vid.currentTime = t;
+    function fin(){ if(done) return; done = true; clearTimeout(timer); player.removeEventListener('seeked', fin); res(); }
+    player.addEventListener('seeked', fin); timer = setTimeout(fin, 5000);
+    player.currentTime = t;
   });
 }
 var GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' };
@@ -380,12 +489,15 @@ function grabDrawn(x, w, h){
   for(var i = 0; i < pts.length; i++){ var px = Math.min(w - 1, Math.floor(pts[i][0] * w)), py = Math.min(h - 1, Math.floor(pts[i][1] * h)); if(x.getImageData(px, py, 1, 1).data[3] > 0) return true; }
   return false;
 }
-function makeSource(){
+function makeSource(player, signal){
+  player = player || vid;
   var grabC = {}, source = activeVideo;
-  return { width: S.vw, height: S.vh, duration: vid.duration, grab: async function(t, R, ow, oh){
-    await seekTo(t);
-    if(source !== activeVideo) throw new Error('영상이 바뀌었습니다.');
-    R = R || { x: 0, y: 0, w: S.vw, h: S.vh };
+  return { width: player.videoWidth, height: player.videoHeight, duration: player.duration, grab: async function(t, R, ow, oh){
+    if(signal) signal.throwIfAborted();
+    await seekTo(t, player);
+    if(signal) signal.throwIfAborted();
+    if(!signal && source !== activeVideo) throw new Error('영상이 바뀌었습니다.');
+    R = R || { x: 0, y: 0, w: player.videoWidth, h: player.videoHeight };
     var key = ow + 'x' + oh, c = grabC[key] || (grabC[key] = mk(ow, oh)), x = c.getContext('2d', { willReadFrequently: true });
     /* 2026-12-15 수호: 소연 영상 525장이 모두 하얀 그림으로 찍힘(같은 영상을 엔진에 직접 넣으면 28줄이 나옴).
        그림을 지운 뒤 그려서, 영상 장면이 실제로 그려졌는지(불투명한 점이 있는지) 확인한다.
@@ -395,8 +507,8 @@ function makeSource(){
     while(true){
       x.clearRect(0, 0, ow, oh);
       try{
-        if(tries < 3) x.drawImage(vid, R.x, R.y, R.w, R.h, 0, 0, ow, oh);
-        else { var bm = await createImageBitmap(vid, R.x, R.y, R.w, R.h); x.drawImage(bm, 0, 0, ow, oh); try{ bm.close(); }catch(e){} }
+        if(tries < 3) x.drawImage(player, R.x, R.y, R.w, R.h, 0, 0, ow, oh);
+        else { var bm = await createImageBitmap(player, R.x, R.y, R.w, R.h); x.drawImage(bm, 0, 0, ow, oh); try{ bm.close(); }catch(e){} }
       }catch(e){ GRAB.err = String(e && e.message || e).slice(0, 120); }
       got = grabDrawn(x, ow, oh);
       if(got){ if(tries) GRAB.fixed++; if(tries >= 3) GRAB.bitmap++; break; }
@@ -404,12 +516,12 @@ function makeSource(){
       tries++;
       if(document.hidden){ GRAB.hidden++; await new Promise(function(r){ var f = function(){ if(!document.hidden){ document.removeEventListener('visibilitychange', f); r(); } }; document.addEventListener('visibilitychange', f); }); }
       await new Promise(function(r){ setTimeout(r, 150 * tries); });
-      if(tries === 2){ var tt = vid.currentTime; await seekTo(Math.max(0, tt - 0.05)); await seekTo(tt); }
+      if(tries === 2){ var tt = player.currentTime; await seekTo(Math.max(0, tt - 0.05), player); await seekTo(tt, player); }
     }
-    if(!got){ GRAB.none++; if(!GRAB.first) GRAB.first = { t: Math.round(t * 100) / 100, n: GRAB.n, rs: vid.readyState, seeking: vid.seeking, ct: Math.round(vid.currentTime * 100) / 100, vw: vid.videoWidth, net: vid.networkState, src: String(vid.currentSrc || '').slice(0, 12) }; }
+    if(!got){ GRAB.none++; if(!GRAB.first) GRAB.first = { t: Math.round(t * 100) / 100, n: GRAB.n, rs: player.readyState, seeking: player.seeking, ct: Math.round(player.currentTime * 100) / 100, vw: player.videoWidth, net: player.networkState, src: String(player.currentSrc || '').slice(0, 12) }; }
     GRAB.n++;
     var im = x.getImageData(0, 0, ow, oh);
-    try{ diagAdd(t, arguments[1], c, ow, oh); }catch(e){}
+    if(!signal) try{ diagAdd(t, arguments[1], c, ow, oh); }catch(e){}
     return { w: ow, h: oh, data: im.data };
   } };
 }
@@ -489,10 +601,17 @@ $('regAuto').addEventListener('click', function(){ S.region = null; paintPreview
 $('pvT').addEventListener('input', function(){ drawPreview(); });
 $('regionBox').addEventListener('toggle', function(){ if(this.open) drawPreview(); });
 
+function acceptSystems(r, duration, fromUrl){
+  var systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow, t: f.t }; });   /* t: 이 줄이 영상에 처음 나타난 시각(초) — 1번 뷰어의 싱크 맞추기에 씀 (2026-12-07 수호: 싱크 아이디어 8번) */
+  S.fromUrl = fromUrl; S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.aiTab = null;
+  S.capId = Date.now(); S.pack = null; S.lines = null; S.systems = systems; S.vdur = duration || 0;
+}
+
 /* ───── 악보 만들기 ───── */
 var T0 = 0;
 function eta(frac){ if(frac < 0.04) return ''; var el = (Date.now() - T0) / 1000, left = el * (1 - frac) / frac; if(el < 3) return ''; return ' · 약 ' + (left >= 60 ? Math.floor(left / 60) + '분 ' : '') + Math.round(left % 60) + '초 남음'; }
 $('go').addEventListener('click', async function(){
+  if(urlInput.value.trim()){ openVideoUrl(); return; }
   if(!S.vw || S.busy) return;
   var source = activeVideo;
   S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
@@ -502,9 +621,7 @@ $('go').addEventListener('click', async function(){
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
     if(source !== activeVideo) return;
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
-    S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.capId = Date.now(); S.pack = null; S.lines = null;
-    S.systems = r.systems.map(function(f){ return { src: frameToCanvas(f), g: f.g || 0, on: true, flow: !!f.flow, t: f.t }; });   /* t: 이 줄이 영상에 처음 나타난 시각(초) — 1번 뷰어의 싱크 맞추기에 씀 (2026-12-07 수호: 싱크 아이디어 8번) */
-    S.vdur = vid.duration || 0;
+    acceptSystems(r, vid.duration, false);
     if(source) source.systems = S.systems;
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
@@ -520,7 +637,7 @@ $('go').addEventListener('click', async function(){
     S.busy = false; setGo(!S.vw);
     if(source !== activeVideo){
       DIAG = null;
-      if(S.vw && !S.keepMeta) $('go').click();
+      if(S.vw && !S.keepMeta && !urlInput.value.trim()) $('go').click();
     }else if(DIAG){ if(diagInfo) diagUpload(diagInfo); else DIAG = null; }
     else if(diagInfo && $('diagOn').checked) $('diagMsg').textContent = diagUnavailable;
   }
@@ -720,7 +837,7 @@ async function readScore(act, key){
   if(!window.TabScan) throw new Error('인식 엔진(tabscan.js)을 불러오지 못했어요');
   /* 읽을 때는 캡처한 그림 그대로(깨끗하게 만든 그림은 옅은 보표 줄이 더 옅어져 줄을 못 찾을 수 있음) */
   var list = act.map(function(s){ var b = s.rsrc || s.src, c = mk(b.width, b.height); c.getContext('2d').drawImage(b, 0, 0); return c; });
-  var r = await TabScan.recognize(list, { title: $('title').value.trim(), artist: $('artist').value.trim(), solfa: true, chords: true, lyrics: true, archive: false,
+  var r = await TabScan.recognize(list, { title: $('title').value.trim(), artist: $('artist').value.trim(), solfa: true, chords: true, lyrics: true, archive: false, ai: !S.fromUrl,
     onProgress: function(i, n){ setSt('악보를 읽는 중 (공용 인식 엔진) ' + i + ' / ' + n, 82 + 12 * i / n); }, onStatus: function(t){ setSt(t, 90); } });
   var marks = []; try{ marks = TabScan.solfaMarks(r.tab, r.models.length); }catch(e){ marks = []; }
   act.forEach(function(s, k){ s.ri = k; });
@@ -896,6 +1013,7 @@ async function drawNew(bytes, per){
 }
 /* ───── Claude 가 줄 그림을 직접 읽기 (2026-12-06) — 읽는 일은 공용 AI 도우미(aihelp.js AIHelp.readTab)가 한다. 1번 뷰어와 같은 코드·같은 기록(db aiRead)을 쓴다 ───── */
 async function ai7ReadTab(rec, alive){
+  if(S.fromUrl) return null;
   var H = window.AIHelp; if(!H || !H.readTab) return null;
   return H.readTab((S.lines || []).map(function(s){ return s.rsrc || s.src; }), rec.tab, { title: $('title').value.trim(), from: 'capture7', alive: alive,
     onStatus: function(t, f){ setSt(t, 72 + 16 * (f || 0)); } });
@@ -1062,7 +1180,7 @@ async function checkJoins(){
   seams.forEach(function(d){ d.suspect = d.cands > 1 || !!d.beatBad; });
   var asked = 0, fixed = 0, notes = [], sample = null, looked = 0;
   /* 2) 의심스러운 곳은 Claude 에게 */
-  try{ if(window.claude && window.claude.use) sample = await window.claude.use('sample'); }catch(e){ sample = null; }
+  try{ if(!S.fromUrl && window.claude && window.claude.use) sample = await window.claude.use('sample'); }catch(e){ sample = null; }
   if(sample && sample.json){
     var rest = seams.filter(function(d){ return !d.suspect; }).slice(0, 80), gi;
     for(gi = 0; gi < rest.length; gi += 4){
@@ -1137,7 +1255,7 @@ $('finishBtn').addEventListener('click', async function(){
     if(S.lines && radio('draw') === 'new'){ try{ await rebuild(false, true); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setSt('캡처한 그림으로 먼저 보여 드려요. 이어서 새로 그리는 중…', 60);
       /* 이 그림은 아직 「새로 그린 악보」가 아니다 — 수호가 이것을 결과로 보고 「품질이 나쁘잖아」 함(2026-12-08). 그림 위에 큰 띠로 알리고, 저장 단추는 새로 그리기가 끝날 때까지 잠근다. 새 악보가 그려지면 띠는 함께 지워진다 */
       var nt = document.createElement('div'); nt.id = 'interimNote'; nt.setAttribute('role', 'status'); nt.style.cssText = 'position:sticky;top:48px;z-index:5;background:#fff3cd;border:2px solid #e0a800;border-radius:10px;padding:10px 14px;margin:0 0 10px;font-weight:700;color:#5c4400';
-      nt.textContent = '⏳ 아직 새로 그린 악보가 아니에요 — 지금 보이는 것은 캡처한 그림이에요. Claude 가 줄을 읽는 중이고, 다 읽으면 이 자리가 새 악보로 바뀝니다. (위쪽 게이지에서 진행을 볼 수 있어요)';
+      nt.textContent = S.fromUrl ? '캡처한 악보입니다. 인식한 음표를 그리면 자동으로 바뀝니다.' : '⏳ 아직 새로 그린 악보가 아니에요 — 지금 보이는 것은 캡처한 그림이에요. Claude 가 줄을 읽는 중이고, 다 읽으면 이 자리가 새 악보로 바뀝니다. (위쪽 게이지에서 진행을 볼 수 있어요)';
       $('pages').insertBefore(nt, $('pages').firstChild); $('pdf').disabled = true; $('gp').disabled = true;
     }catch(e){ console.warn(e); } }
     if(S.lines){ var done = await rebuild(radio('draw') === 'new'); saveLast(); if(done) releaseVideo(captured); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -1160,6 +1278,7 @@ taLoad(); window.__cap7ta = { parse: parseName, TA: TA };   // 시험용
 $('taFix').addEventListener('click', function(){
   var base = String(S.fileName || '').replace(/\.[^.]+$/, ''), t = $('title').value.trim(), a = $('artist').value.trim(), msg = $('taFixMsg');
   if(!base){ msg.textContent = '먼저 1번에 영상을 넣어 주세요.'; return; } if(!t){ msg.textContent = '제목을 적어 주세요.'; return; }
+  if(S.fromUrl){ msg.textContent = '이 악보의 제목과 가수는 이 기기에만 저장합니다.'; saveLast(); return; }
   var r = taLearn(base, t, a);
   try{ var H = window.AIHelp; if(H && H.record) H.record('ta-fix', { file: base, title: t, artist: a, rule: r.rule }); }catch(e){}
   msg.textContent = r.rule ? '배웠어요. 「' + (r.rule.slice(-1) === 't' ? '제목' : '가수') + r.rule.slice(0, r.rule.lastIndexOf('|')) + (r.rule.slice(-1) === 't' ? '가수' : '제목') + '」 모양의 파일 이름은 다음부터 이렇게 나눠요.' : '이 파일의 제목·가수를 기억했어요. (파일 이름 안에서 제목·가수를 찾지 못해 모양은 못 배웠어요)';
@@ -1292,6 +1411,7 @@ function saveLast(){ if(restoring) return; clearTimeout(saveT); saveT = setTimeo
 async function doSave(){
   if(saveBusy){ saveAgain = true; return; }
   saveBusy = true;
+  var savingSystems = S.systems;
   try{
     /* 캡처한 줄 그림을 큰 그림 몇 장(세로로 이어 붙인 JPEG)으로 묶어 저장한다 — 파일 수가 적어 빨리·한꺼번에 올라가고,
        클라우드 한도(약 9MB) 안에 들도록 화질을 낮춰 가며 맞춘다. 줄이 바뀌지 않았으면 다시 만들지 않는다. */
@@ -1311,6 +1431,7 @@ async function doSave(){
       } while(total > LIMIT && qi < qs.length);
       cvs.forEach(function(c){ c.width = 0; c.height = 0; });
       var pos = []; sheets.forEach(function(sh, si){ sh.items.forEach(function(it){ pos.push({ sp: si, y: it.y, w: it.s.src.width, h: it.s.src.height }); }); });
+      if(savingSystems !== S.systems){ saveAgain = true; return; }
       S.pack = { sig: sig, blobs: blobs, pos: pos };
     }
     S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + '.jpg', type: 'image/jpeg', blob: bl }); });
@@ -1320,17 +1441,22 @@ async function doSave(){
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
     var meta = { v: 1, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
-    var link = { at: meta.at, key: activeVideo && activeVideo.key, captured: !!activeVideo && activeVideo.systems === S.systems };
-    if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
+    var link = S.fromUrl ? null : { at: meta.at, key: activeVideo && activeVideo.key, captured: !!activeVideo && activeVideo.systems === S.systems };
+    if(S.fromUrl){
+      if(!await kvPut('urlScore', { meta: meta, files: files })) throw new Error('이 기기의 저장 공간을 확인해 주세요.');
+    }
+    else if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
     else await kvPut('last', { meta: meta, files: files });
-    await kvPut('videoLink', link);
-    if(S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
+    if(link) await kvPut('videoLink', link);
+    if(S.systems === savingSystems && S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
   }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); }
-  saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); }
+  finally{ saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); } }
 }
 async function restoreLast(){
   try{
     var v = window.SoohoResume ? await SoohoResume.load('capture7') : await kvGet('last');
+    var local = await kvGet('urlScore');
+    if(!videoChosen && local && local.meta && (!v || !v.meta || local.meta.at > v.meta.at)){ v = local; S.fromUrl = true; }
     if(v && v.meta && !videoChosen && !S.systems.length){
       var m = v.meta; applyOpts(m.opts);
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
@@ -1352,7 +1478,7 @@ async function restoreLast(){
       }
       if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
       S.vdur = m.vdur || 0;
-      if(m.file){ $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + m.file + '」' + (m.at ? ' · ' + new Date(m.at).toLocaleString('ko-KR') : '') + (((m.sys || []).length) ? ' · 캡처한 악보 ' + m.sys.length + '줄이 아래에 그대로 있습니다. 다시 캡처하려면 이 영상 파일을 다시 골라 주세요.' : ''); }
+      if(m.file && !S.fromUrl){ $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + m.file + '」' + (m.at ? ' · ' + new Date(m.at).toLocaleString('ko-KR') : '') + (((m.sys || []).length) ? ' · 캡처한 악보 ' + m.sys.length + '줄이 아래에 그대로 있습니다. 다시 캡처하려면 이 영상 파일을 다시 골라 주세요.' : ''); }
       if(S.systems.length && m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
       if(S.systems.length){
         $('result').textContent = '지난번에 캡처한 악보 ' + S.systems.length + '줄을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + '). 다시 캡처하지 않아도 됩니다 — 다시 캡처하려면 1번에 영상을 넣으세요.';
@@ -1366,7 +1492,7 @@ async function restoreLast(){
     }
     /* 넣었던 영상 파일 (이 기기에만 기억) */
     var link = !videoChosen && await kvGet('videoLink');
-    var vf = !videoChosen && await kvGet('video');
+    var vf = !videoChosen && !S.fromUrl && await kvGet('video');
     if(vf && vf.blob && !videoChosen && (!m || (vf.key ? link && m.at === link.at && link.key === vf.key : m.file === vf.name))){
       activeVideo = { key: vf.key, at: vf.at, name: vf.name, size: vf.blob.size };
       if(vf.key && m && link.captured) activeVideo.systems = S.systems;
@@ -1377,9 +1503,9 @@ async function restoreLast(){
   }catch(e){ console.warn('작업 되살리기 실패', e); }
   finally{ restoring = false; if(videoChosen) saveLast(); }
 }
-restoreLast();
+var initialRestore = restoreLast();
 if(window.SoohoResume && SoohoResume.settings) try{ SoohoResume.settings('capture7', ['cap7.']); }catch(e){}
-window.addEventListener('pagehide', function(){ if(!restoring){ clearTimeout(saveT); doSave(); } });
+window.addEventListener('pagehide', function(){ cancelUrl(); if(!restoring){ clearTimeout(saveT); doSave(); } });
 window.__cap7 = S;
 })();
 </script>

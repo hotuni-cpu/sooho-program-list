@@ -38,11 +38,36 @@ assert.equal(tt.bars[0].at.raw,8);assert.equal(tt.bars[0].at.review.after.join('
  assert.equal(u.applied,0);assert.deepEqual(d.beats.map(b=>b.units),[4,2,4,4]);
  const off=harness(true);await off.api.init();const o=await off.api.reviewMeasures({timeSig:[4,4],bars:[d]},models,[off.canvas()]);
  assert.equal(off.calls,0);assert.equal(o.recorded,1);assert(off.records.some(x=>x.o.kind==='measure-pending'));
+ // Multiple parts share one source page, but separate original staff coordinates.
+ const mh=harness(true,[{n:1,sure:true,noStructuralChange:true,units:[4,4,4,4],reason:'음높이 확인'},{n:2,sure:true,noStructuralChange:true,units:[4,4,4,4],reason:'쉼표 확인'}]);
+ await mh.api.init();await mh.api.connectGpt('mock-only-abcdefghijklmnop');
+ const c0=mh.canvas(), mm=[{staves:[{top:100,bot:160,gap:12},{top:190,bot:250,gap:12}],noteBeat:{systems:[{top:20,bot:60,g:10}]}}];
+ const at=(top,rs)=>{const b=bar(0,[4,2,4,4],rs,[1]);b.at.top=top;return b;};
+ const ma=at(20,['melody-pitch','melody-rhythm']);ma.beats[0].notes[0].pitch=67;
+ const ta=at(100,['inferred-rest']),tb=at(190,['untimed']);
+ const dup=x=>JSON.parse(JSON.stringify(x));
+ const parts=[{kind:'melody',index:0,tab:{timeSig:[4,4],bars:[ma,dup(ma)],doubt:[0,1]}},
+   {kind:'tab',index:1,tab:{timeSig:[4,4],bars:[ta,dup(ta)]}},{kind:'tab',index:2,tab:{timeSig:[4,4],bars:[tb,dup(tb)]}}];
+ const pr=await mh.api.reviewParts(parts,mm,[c0],{order:[1,1],title:'합주'});
+ assert.equal(pr.candidates,3);assert.equal(pr.recorded,3);assert.equal(pr.asked,2);assert.equal(pr.applied,0);assert.equal(mh.calls,1);
+ assert.equal(ma.beats[1].units,2);assert.equal(ta.beats[1].units,2);
+ assert(mh.requests[0].includes('"partKind":"melody"')&&mh.requests[0].includes('"pitch":67'));
+ const joined=mh.records.find(x=>x.o.kind==='gpt-proposal').o;
+ const recs=[...joined.answers,...joined.unresolved];
+ assert.equal(new Set(recs.map(x=>x.partKind+'|'+x.partIndex)).size,3);
+ assert(recs.every(x=>x.originalMeasure===1));
+ const mr=recs.find(x=>x.partKind==='melody'), tr=recs.find(x=>x.partIndex===1);
+ assert(mr.box[3]<=tr.box[1],'avoid other staff in crop');
+ const pr2=await mh.api.reviewParts(parts,mm,[c0],{order:[1,1]});
+ assert.equal(pr2.recorded,0);assert.equal(mh.calls,1);
+ const offPart=harness(true);
+ const offR=await offPart.api.reviewParts(parts,mm,[offPart.canvas()],{order:[1,1]});assert.equal(offR.recorded,3);assert.equal(offPart.calls,0);
+ const memberPart=harness(false);assert.equal(await memberPart.api.reviewParts(parts,mm,[memberPart.canvas()],{order:[1,1]}),null);assert.equal(memberPart.records.length,0);
  const f=harness(true,[],true);f.store.set('sooho.fixlog.v1',JSON.stringify([{title:'실패기록',kind:'rhythm',before:2,after:4}]));
  await f.api.init();f.api.hook();await new Promise(r=>setImmediate(r));
  assert(!JSON.parse(f.store.get('sooho.fixlog.v1'))[0].sent,'failed upload must not mark sent');
  const ok=harness(true);ok.store.set('sooho.fixlog.v1',JSON.stringify([{title:'성공기록',kind:'rhythm',before:2,after:4}]));
  await ok.api.init();ok.api.hook();await new Promise(r=>setImmediate(r));
  assert.equal(JSON.parse(ok.store.get('sooho.fixlog.v1'))[0].sent,1);
- console.log('Measure review: owner only, inferred measures first, single bounded call, validated duration, structural guard, undo, offline queue and structured owner history OK');
+ console.log('Measure review: owner only, inferred measures first, single bounded call, validated duration, structural guard, undo, offline queue, structured owner history, multipart/melody/duplicate repeats OK');
 })().catch(e=>{console.error(e);process.exit(1);});

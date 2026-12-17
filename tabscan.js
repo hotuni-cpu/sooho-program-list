@@ -1154,7 +1154,7 @@
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
         // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
         // 원본 조각과 후보를 보관하되, 실제 원본에서 읽지 못한 기호를 자동 삽입하지 않는다.
-        return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures ?
+        return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures && !partLayout(models).multi ?
           root.AIHelp.reviewMeasures(tab, models, canvases, {title:opt.title, onStatus:opt.onStatus}).catch(()=>null) : null).then(review=>{
         if(review)tab.report.measureReview=review;
         // 악보 보관함: 원본 쪽 그림과 변환 결과를 같이 저장 (시작할 때마다 다시 읽어 비교)
@@ -2378,6 +2378,7 @@
             return { x: e.x, units: u, notes: [note], timed: true, staffStep:e.step, pitchUncertain, unknownHead:e.head==='x' }; });
           const C = chs.filter(t => t.box[0] >= a - g * .8 && t.box[0] < b - g * .8).sort((p2, q2) => p2.box[0] - q2.box[0]).map(t => ({ x: t.box[0], v: String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#') }));
           const W = printed.filter(w=>w.x>a && w.x<=b);
+          const noPrintedEvent=!evs.length,preAdjust=evs.map(e=>e.units);
           if (!evs.length) { evs.push({ x: (a + b) / 2, units: whole, notes: [], timed: true, wholeRest: true }); if (W.length) { bad = true; badP = true; } }
           else { const sum0 = evs.reduce((n, e) => n + e.units, 0);
             /* 이 그림체는 오선 읽기가 묶인 8분음표를 16분음표로 읽을 때가 있다(그 PDF 4·6마디: 쉼표는 맞고 음표만 절반 길이). 음표 길이를 모두 두 배로 하면 한 마디가 딱 맞을 때만 그렇게 고친다 — 맞지 않으면 읽은 대로 두고 초록 */
@@ -2387,7 +2388,8 @@
           putMelodyWords(evs,W,g);
           const narration=spoken.filter(t=>{ const x=(t.box[0]+t.box[2])/2; return x>a && x<=b; })
             .map(t=>t.narration).join(' ');
-          melRaw.push({ evs, narration, printed:W, symbols:C, gap:g, tabTiming, bad, badR, badP, at: { page: sy.mi, edge: b, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length } }); mel.push(null); } });
+          melRaw.push({ evs, narration, printed:W, symbols:C, gap:g, tabTiming, bad, badR, badP, at: { page: sy.mi, left:a, edge: b, top:q?.top, raw: evs.reduce((n, e) => n + e.units, 0), timed: evs.length, n: evs.length,
+            review:{reasons:[...(badR?['melody-rhythm']:[]),...(badP?['melody-pitch']:[]),...(noPrintedEvent&&q?['inferred-rest']:[]),...(preAdjust.length&&preAdjust.some((u,k)=>u!==evs[k]?.units)?['settled-duration']:[]),...(src!==original?['melody-rechecked']:[])]} } }); mel.push(null); } });
       /* 같은 줄의 단끼리 박 자리 맞추기 (아이디어 2, 12-15 21:44 수호: 「나머지도 한번에 시작해'」): 한 줄의 단들은 같은 박이 같은 가로 자리에 그려진다.
          박자가 한 마디 딱 맞게 읽힌 단(타브: partRhythm 이 맞춘 마디, 멜로디: 길이 합이 맞은 마디)의 「가로 자리 → 마디 안 시각」을 모아, 안 맞은 단의 박을 그 시각에 놓는다.
          박 사이의 칸이 그 박의 길이가 되고(기둥으로 읽은 길이가 더 짧으면 그 길이 + 쉼표), 합은 늘 한 마디가 된다 */
@@ -2571,6 +2573,9 @@
           putMelodyWords(mr.evs,mr.printed,mr.gap);
         if (mr.bad) doubt.add(bi);
         mel[bi]={beats:settle(mr.evs,unit),at:mr.at};
+        const reasons=mr.at.review?.reasons;
+        if(reasons){if(mr.badR&&!reasons.includes('melody-rhythm'))reasons.push('melody-rhythm');if(mr.badP&&!reasons.includes('melody-pitch'))reasons.push('melody-pitch');
+          if(mel[bi].beats.length!==mr.evs.length||mel[bi].beats.some((bt,k)=>bt.units!==mr.evs[k]?.units)){if(!reasons.includes('settled-duration'))reasons.push('settled-duration');}}
         if (mr.narration) mel[bi].narration=mr.narration;
       });
       const melTab = Object.assign({}, t0, { bars: mel, systems: info.counts.slice(), key: melodyKey, report: { staves: L.systems.filter(sy => sy.nb).length, measures: mel.length, notes: melNotes, lyrics: words, chords: chordsN, doubt: doubt.size, doubled: melFix, systems: info.counts.slice() }, noteCount: melNotes, doubt: Array.from(doubt).sort((a,b)=>a-b) });
@@ -2622,7 +2627,13 @@
         info.slidePickups=alignSlidePickups(parts);
         info.melodyTies = resolveTies(melTab.bars,info.order);
         if (repairs.size) for (const pt of parts) if (pt.tab!==melTab) resolveTies(pt.tab.bars,info.order,true);
-        return { layout: info, parts };
+        // 여러 파트는 되돌이 전개의 원본 번호 기준으로 의심 마디만 한 번 묻는다.
+        // 한 파트의 길이를 바꾸면 합주 시점도 바뀔 수 있으므로 제안/기록 전용.
+        return Promise.resolve(root.AIHelp?.reviewParts&&opt.ai!==false&&opt.measureReview!==false?
+          root.AIHelp.reviewParts(parts,models,canvases,{title:opt.title,order:info.order}).catch(()=>null):null).then(review=>{
+          if(review)info.measureReview=review;
+          return { layout: info, parts };
+        });
       });
       });
       });

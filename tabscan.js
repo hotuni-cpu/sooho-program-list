@@ -470,7 +470,7 @@
             if (rh.beams.some(b => c.x >= b.l - G * .35 && c.x <= b.r + G * .35)) {
               /* 빔 아래에 있으면 기둥을 못 찾았어도 음이다(실제 악보: 빔 아래 1 이 쉼표로 바뀜). 다만 엔진이 확신하지 못한 글자 하나뿐이면 음이 아니라 슬라이드·꾸밈 표시다
                  (2026-12-01 「퇴사할게여」 64마디: 10 뒤의 슬라이드 표시를 4? 로 읽어 음이 하나 늘고 마디가 넘쳐 16분음표 줄이 됨) */
-              if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d) && !d.verified && !d.pairLead) { slideXs.push(c.x); cols.splice(i, 1); report.junkUnderBeam = (report.junkUnderBeam || 0) + 1; }
+              if (c.ds.length === 1 && E3 && E3.eligible && !E3.eligible(d) && !d.verified && !d.pairLead && !(d.pixelStem && (d.photoMatch || d.pairedArc))) { slideXs.push(c.x); cols.splice(i, 1); report.junkUnderBeam = (report.junkUnderBeam || 0) + 1; }
               continue;
             }
             if (c.ds.length === 1 && (String(d.label) === '1' || (E3 && E3.eligible && !E3.eligible(d))) && !d.verified && !d.pairLead && !d.pixelStem && !rests.some(r => Math.abs((r.box[0] + r.box[2]) / 2 - c.x) < G)) {
@@ -529,7 +529,7 @@
             }
             notes.push(dead ? { string, fret, pitch: (STD[lines.length] || STD[6])[string], dead: true } : { string, fret, pitch: (STD[lines.length] || STD[6])[string] + fret });
             if (d.slideInto && !dead) { notes[notes.length - 1].slide = (notes[notes.length - 1].slide || 0) | (d.slideInto === 'above' ? 32 : 16); report.slideIn = (report.slideIn || 0) + 1; }   /* 슬라이드 인 (V4.4.49) */
-            if ((d.tied || d.paren) && !dead) { notes[notes.length - 1].tied = true; if (d.paren) notes[notes.length - 1].paren = true; }   // 붙임줄 뒤 숫자, 괄호 친 숫자 (8) = 앞 음에서 이어지는 음
+            if ((d.tied || d.paren || d.pairedArc==='end') && !dead) { notes[notes.length - 1].tied = true; if (d.paren) notes[notes.length - 1].paren = true; }   // 붙임줄 뒤 숫자, 괄호 친 숫자 (8) = 앞 음에서 이어지는 음
             if (d.hopo && !dead && !d.tied) notes[notes.length - 1].hopo = true;   // 해머온·풀오프 호 뒤 숫자 (자습 2026-12-03)
             if (dead) report.dead = (report.dead || 0) + 1;
           });
@@ -632,6 +632,11 @@
         chords.slice().sort((p, q) => p.box[0] - q.box[0]).forEach(t => {
           const v = String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#');
           const cand = events.filter(e => e.x >= t.box[0] - G * .6);
+          // 마지막 박 뒤의 가사 조각을 코드로 오인해 앞 음까지 거슬러 붙이지 않는다.
+          // 직접 읽은 값은 보존하고, 긴 글과 같은 줄에 붙은 낮은 확률의 추정만 제외한다.
+          if (!cand.length && !t.value && !t.verified && t.score<.7 && (m.texts || []).some(h=>
+              h.kind==='header' && h.box[2]-h.box[0]>5*G && Math.abs(h.box[1]-t.box[1])<.25*G &&
+              Math.abs(h.box[3]-t.box[3])<.25*G && Math.abs(h.box[2]-t.box[0])<1.5*G)) return;
           const e = cand.find(e => !e.chord) || (cand.length ? null : events[events.length - 1]);
           if (e && !e.chord) { e.chord = v; report.chords = (report.chords || 0) + 1; }
         });
@@ -1190,6 +1195,41 @@
         if (st.dbg && st.dbg.length < 40) st.dbg.push({ x: bx, top: Math.round(top), sx: sm.x, len: sm.len, end: Math.round(sm.end), dir, r1, l1, nb, u, fr: bt.notes.map(n => n.fret).join('+') });
         if (s.vecDots && s.vecDots.some(x => Math.abs(x - bx) < G * .5) && ALLOWED.includes(u * 1.5)) { u = u * 1.5; st.vdot = (st.vdot || 0) + 1; }
         bt._u = u; return { rest: false, u, stem: 1 }; });
+      // 좁은 두 기둥에서는 한쪽 빔을 기둥 바깥에서 찾다가 16분을 4분으로 읽을 수 있다.
+      // 인접한 두 기둥 사이에 굵은 띠 둘이 이어지고 한 음만 줄여 마디 합이 맞아야 한다.
+      if (readers?.photoCanvases?.has(canvas) && G>=12 && !s.vec && info.every(o=>o.rest || o.stem)) {
+        const excess=info.reduce((n,o)=>n+o.u,0)-unit;
+        if (excess===1 || excess===3) {
+          const candidates=new Set();
+          for (let i=1;i<bts.length;i++) {
+            const a=bts[i-1], b=bts[i];
+            if (a.notes.length!==1 || b.notes.length!==1 || a.grace || b.grace ||
+                a.notes[0].dead || b.notes[0].dead || a.notes[0].string!==b.notes[0].string) continue;
+            const shorter=Math.min(info[i-1].u,info[i].u), longer=Math.max(info[i-1].u,info[i].u);
+            if (shorter!==1 || longer!==excess+1) continue;
+            const j=info[i].u===longer ? i : i-1;
+            const x=a.src.x, end=b.src.x, span=end-x, y=ys[nL-1-a.notes[0].string];
+            if (span<G || span>1.8*G) continue;
+            for (const dir of [-1,1]) {
+              if (![x,end].every(cx=>[1,1.4,1.8,2.2].every(d=>col(cx,y+dir*d*G)))) continue;
+              let count=0, run=0;
+              for (let h=Math.round(2*G);h<=4.25*G;h++) {
+                const row=y+dir*h;
+                if ([.22,.4,.6,.78].every(t=>dk(x+span*t,row))) run++;
+                else {
+                  if (run>=.26*G && run<.76*G) count++;
+                  run=0;
+                }
+              }
+              if (count===2) candidates.add(j);
+            }
+          }
+          if (candidates.size===1) {
+            const j=[...candidates][0];
+            info[j].u=bts[j]._u=1;
+          }
+        }
+      }
       const tryFit = (inf, exact) => { let notes = 0, k = 0, rs = 0, ok = true; inf.forEach(o => { if (o.rest) { k++; rs += o.u; } else if (!o.u) ok = false; else notes += o.u; }); if (!ok) return null; if (notes + rs === unit) return inf.map(o => o.u); if (!exact && k && notes < unit) { const each = (unit - notes) / k; if ([1, 2, 4, 8, 16].includes(each)) /* 쉼표들이 3·6·12(점 길이)씩 나눠 갖는 일은 거의 없다 — 그 PDF 12마디가 「점16분 쉼표 넷」이 됐다 */ return inf.map(o => o.rest ? each : o.u); } return null; };
       let fit = tryFit(info, true), asRest = [];
       // 사진에서 복원한 4분쉼표의 폭을 기준으로 박 간격을 재검사한다.
@@ -1230,7 +1270,7 @@
     if (readers?.repeatChord) for (let i=0;i<bars.length;i++) {
       const bar=bars[i];
       if (!bar._x) continue;
-      const beats=readers.repeatChord(bar,s,dk,canvas,tuning,repairs.get(bars[i-1]),model);
+      const beats=readers.repeatChord(bar,s,dk,canvas,tuning,repairs.get(bars[i-1]),model,unit);
       if (beats) repairs.set(bar,beats);
     }
     if (readers?.leadRhythm) for (const [i,bar] of bars.entries()) {
@@ -2039,5 +2079,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.113', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.114', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

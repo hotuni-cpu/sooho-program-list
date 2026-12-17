@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 08:38">
+  <meta name="sooho-upgrade" content="2026-12-17 09:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2393,10 +2393,10 @@ const viewerRecognition = (() => {
       return pending;
     };
   };
-  const scan = lazy('tabscan.js?v=116', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=27', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=117', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=28', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.112',
+    version: () => window.TabScan?.engine || '4.4.113',
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
       return api.create(reader);
@@ -13959,9 +13959,9 @@ const GPV_BOOST = (() => {
   }
   // 소리 → 0.01초마다의 「새로 나는 소리」 세기
   function auxEnvelope(buf) {
-    const sr = buf.sampleRate, n = buf.length, ch = buf.numberOfChannels, hop = Math.round(sr * 0.01), frames = Math.floor(n / hop), e = new Float32Array(frames);
+    const sr = buf.sampleRate, n = buf.length, ch = buf.numberOfChannels, hop = sr / 100, frames = Math.floor(n / hop), e = new Float32Array(frames);
     const c0 = buf.getChannelData(0), c1 = ch > 1 ? buf.getChannelData(1) : null;
-    for (let f = 0; f < frames; f++) { let a = 0; const o = f * hop; for (let i = 0; i < hop; i += 2) { const v = c1 ? (c0[o + i] + c1[o + i]) * 0.5 : c0[o + i]; a += v < 0 ? -v : v; } e[f] = Math.log(1 + a * 40 / hop); }
+    for (let f = 0; f < frames; f++) { let a = 0; const o = Math.round(f * hop), size = Math.round((f + 1) * hop) - o; for (let i = 0; i < size; i += 2) { const v = c1 ? (c0[o + i] + c1[o + i]) * 0.5 : c0[o + i]; a += v < 0 ? -v : v; } e[f] = Math.log(1 + a * 40 / size); }
     const on = new Float32Array(frames); let mx = 0;
     for (let f = 2; f < frames; f++) { const d = e[f] - (e[f - 1] + e[f - 2]) / 2; on[f] = d > 0 ? d : 0; if (on[f] > mx) mx = on[f]; }
     if (mx > 0) for (let f = 0; f < frames; f++) on[f] /= mx;
@@ -14029,14 +14029,14 @@ const GPV_BOOST = (() => {
     // 1) 소리를 11025Hz 로 줄이고 0.05초마다 음 높이 12칸(도~시) + 크기
     const dec = Math.max(1, Math.round(sr / 11025)), sr2 = sr / dec, n2 = Math.floor(mono.length / dec), x = new Float32Array(n2);
     for (let i = 0; i < n2; i++) { let a = 0; const o = i * dec; for (let k = 0; k < dec; k++) a += mono[o + k]; x[i] = a / dec; }
-    const W = 2048, hop = Math.round(H * sr2), nf = Math.max(1, Math.floor((n2 - W) / hop) + 1);
+    const W = 2048, hop = H * sr2, nf = Math.max(1, Math.floor((n2 - W) / hop) + 1);
     const win = new Float32Array(W); for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
     const binPc = new Int8Array(W / 2), fmin = 35, fmax = 700;
     for (let b = 0; b < W / 2; b++) { const f = b * sr2 / W; if (f < fmin || f > fmax) { binPc[b] = -1; continue; } const m = 69 + 12 * Math.log2(f / 440); binPc[b] = ((Math.round(m) % 12) + 12) % 12; }
     const re = new Float32Array(W), im = new Float32Array(W);
     const A = new Float32Array(nf * 13), rms = new Float32Array(nf); let rmx = 0;
     for (let f = 0; f < nf; f++) {
-      const o = f * hop; let e = 0;
+      const o = Math.round(f * hop); let e = 0;
       for (let i = 0; i < W; i++) { const v = x[o + i] || 0; re[i] = v * win[i]; im[i] = 0; e += v * v; }
       rms[f] = Math.sqrt(e / W); if (rms[f] > rmx) rmx = rms[f];
       auxFft(re, im);
@@ -14101,8 +14101,8 @@ const GPV_BOOST = (() => {
       const n = sm.length - 1, L1 = sm[n - 1] - sm[n - 2], e1 = sm[n - 1] + L1 * (bars[n] - bars[n - 1]) / Math.max(1e-6, bars[n - 1] - bars[n - 2]); if (Math.abs(sm[n] - e1) > 0.25 * L1) sm[n] = e1;
     }
     // 5) 다듬기: 마디 첫 박에 음이 있으면, 그 근처(±0.15초)에서 줄기 소리가 실제로 새로 울린 자리로 옮긴다
-    const h2 = Math.round(sr * 0.01), nf2 = Math.floor(mono.length / h2), le = new Float32Array(nf2);
-    for (let f = 0; f < nf2; f++) { let a = 0; const o = f * h2; for (let i2 = 0; i2 < h2; i2++) { const v = mono[o + i2]; a += v * v; } le[f] = Math.log(1e-6 + Math.sqrt(a / h2)); }
+    const h2 = sr * 0.01, nf2 = Math.floor(mono.length / h2), le = new Float32Array(nf2);
+    for (let f = 0; f < nf2; f++) { let a = 0; const o = Math.round(f * h2), stop = Math.round((f + 1) * h2); for (let j = o; j < stop; j++) { const v = mono[j]; a += v * v; } le[f] = Math.log(1e-6 + Math.sqrt(a / (stop - o))); }
     const fl = new Float32Array(nf2); let fmx = 0; for (let f = 3; f < nf2; f++) { const d = le[f] - Math.max(le[f - 2], le[f - 3]); fl[f] = d > 0 ? d : 0; if (fl[f] > fmx) fmx = fl[f]; }
     const onBar = bars.map(b => notes.some(nt => Math.abs(nt.t - b) < 0.03));
     const fix = sm.slice();
@@ -14210,8 +14210,8 @@ const GPV_BOOST = (() => {
     return F.map(v => Math.round(v * 1000) / 1000);
   }
   function auxOnsetOf(mono, sr) {
-    const hop = Math.round(sr * 0.01), n = Math.floor(mono.length / hop), le = new Float32Array(n), on = new Float32Array(n);
-    for (let i = 0; i < n; i++) { let e = 1e-6; const a = i * hop, b = Math.min(mono.length, a + hop * 2); for (let k = a; k < b; k++) e += mono[k] * mono[k]; le[i] = Math.log(e); }
+    const hop = sr * 0.01, n = Math.floor(mono.length / hop), le = new Float32Array(n), on = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let e = 1e-6; const a = Math.round(i * hop), b = Math.min(mono.length, Math.round((i + 2) * hop)); for (let k = a; k < b; k++) e += mono[k] * mono[k]; le[i] = Math.log(e); }
     for (let i = 1; i < n; i++) on[i] = Math.max(0, le[i] - le[i - 1]);
     const pos = Array.from(on).filter(v => v > 0).sort((a, b) => a - b), top = pos.length ? pos[Math.floor(pos.length * 0.99)] || 1 : 1;
     for (let i = 0; i < n; i++) on[i] /= top;
@@ -14295,11 +14295,11 @@ const GPV_BOOST = (() => {
   }
   // 0.01초마다: 소리가 새로 나는 세기(스펙트럼 변화) + 0.05초마다 12음 크로마
   function bsFeatures(mono, sr) {
-    const hop = Math.round(sr / 100), N = 1024, n = Math.floor((mono.length - N) / hop), win = new Float32Array(N);
+    const hop = sr / 100, N = 1024, n = Math.max(0, Math.floor((mono.length - N) / hop)), win = new Float32Array(N);
     for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
     const re = new Float64Array(N), im = new Float64Array(N), prev = new Float32Array(N / 2), on = new Float32Array(Math.max(0, n));
     for (let f = 0; f < n; f++) {
-      const o = f * hop; for (let i = 0; i < N; i++) { re[i] = mono[o + i] * win[i]; im[i] = 0; } bsFFT(re, im);
+      const o = Math.round(f * hop); for (let i = 0; i < N; i++) { re[i] = mono[o + i] * win[i]; im[i] = 0; } bsFFT(re, im);
       let s = 0; for (let k = 1; k < N / 2; k++) { const m = Math.log1p(Math.hypot(re[k], im[k]) * 10); const d = m - prev[k]; if (d > 0) s += d; prev[k] = m; } on[f] = s;
     }
     // 느린 변화(소리 크기)를 빼고 0~1 로
@@ -14308,12 +14308,12 @@ const GPV_BOOST = (() => {
     const srt = Array.from(out).filter(v => v > 0).sort((a, b) => a - b), top = srt.length ? srt[Math.floor(srt.length * 0.99)] || 1 : 1;
     for (let f = 0; f < n; f++) out[f] = Math.min(1.5, out[f] / top);
     // 크로마 (0.05초마다, 4096 창, 55~2000Hz)
-    const CN = 4096, chop = Math.round(sr / 20), cn = Math.floor((mono.length - CN) / chop), cw = new Float32Array(CN);
+    const CN = 4096, chop = sr / 20, cn = Math.max(0, Math.floor((mono.length - CN) / chop)), cw = new Float32Array(CN);
     for (let i = 0; i < CN; i++) cw[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / CN);
     const bin = new Int8Array(CN / 2).fill(-1); for (let k = 1; k < CN / 2; k++) { const fq = k * sr / CN; if (fq >= 55 && fq <= 2000) bin[k] = ((Math.round(12 * Math.log2(fq / 440)) + 69) % 12 + 12) % 12; }
     const cre = new Float64Array(CN), cim = new Float64Array(CN), chroma = new Float32Array(Math.max(0, cn) * 12);
     for (let f = 0; f < cn; f++) {
-      const o = f * chop; for (let i = 0; i < CN; i++) { cre[i] = mono[o + i] * cw[i]; cim[i] = 0; } bsFFT(cre, cim);
+      const o = Math.round(f * chop); for (let i = 0; i < CN; i++) { cre[i] = mono[o + i] * cw[i]; cim[i] = 0; } bsFFT(cre, cim);
       const c = new Float64Array(12); for (let k = 1; k < CN / 2; k++) if (bin[k] >= 0) c[bin[k]] += Math.sqrt(Math.hypot(cre[k], cim[k]));
       let mx = 1e-9; for (let p = 0; p < 12; p++) mx = Math.max(mx, c[p]); for (let p = 0; p < 12; p++) chroma[f * 12 + p] = c[p] / mx;
     }
@@ -14394,9 +14394,24 @@ const GPV_BOOST = (() => {
   // 소리(전체 또는 악기 하나)로 자동 싱크를 만든다. 맞추지 못하면 null
   /* 마디 단위 짝짓기 (12-14 05:34 수호: 「노래 처음 씽크가 처음부터 안 맞아, 첫박은 맞아가고 있어」 — 「흔들리는 시간 속에」: 첫 마디가 네 마디(8초) 늦게 잡혔고, 음원에 악보보다 28마디가 더 있음)
      첫 박자 AI 의 마디와 악보 마디를 통째로 짝지어(SyncEngines.barMatch) 지금 싱크보다 뚜렷이 더 닮으면(평균 닮음 +0.04) 그것으로 바꾼다. 음원에만 있는 마디는 건너뛴다 */
+  // 악보와 영상이 같은 계산 모듈을 요청한다. 동시에 시작해도 한 번만
+  // 불러오고 연결이 끊어졌을 때는 다음 요청에서 다시 시도한다.
+  let syncEngineTask;
+  function loadSyncEngines() {
+    if (window.SyncEngines?.revision===7) return Promise.resolve(window.SyncEngines);
+    if (!syncEngineTask) {
+      syncEngineTask=loadJs('syncengines.js?v=7').then(()=>{
+        const e=window.SyncEngines;
+        if (e?.revision!==7 || !e.sync10 || !e.audioFeat || !e.barMatch)
+          throw new Error('싱크 엔진을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+        return e;
+      }).finally(()=>{syncEngineTask=null;});
+    }
+    return syncEngineTask;
+  }
   async function barMatchApply(sync, T, mono, sr) {
     try { const D = DBT.data && DBT.key === dbKey() ? DBT.data : null; if (!D || !sync || sync.ok || !mono) return false;
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=6'); const SE = window.SyncEngines; if (!SE || !SE.barMatch) return false;
+      const SE = await loadSyncEngines(); if (!SE || !SE.barMatch) return false;
       const n = T.barSec.length, bs = T.barSec.concat([T.endSec]), cur = []; for (let i = 0; i <= n; i++) cur.push(auxBarAt(sync, T, i));
       const planK = AUX.bmMode && AUX.bmMode.plan ? AUX.bmMode.plan : 0; let R = null;
       if (planK && SE.sync10) { let anchors = null; try { const An = lyAnchors(T); if (An) anchors = An.pairs.map(o => ({ s: o.s, a: o.a })); } catch (e) { anchors = null; }
@@ -16244,8 +16259,7 @@ const GPV_BOOST = (() => {
     try {
       if (S.playing) togglePlay();
       gaugeKeyJobStart('vsync', 'vsync'); gaugeSet('vsync', 0.02);
-      if (!window.SyncEngines) await loadJs('syncengines.js?v=6');
-      const SE = window.SyncEngines;
+      const SE = await loadSyncEngines();
       const V = window.__gpvFlipsTest ? { flips: window.__gpvFlipsTest, ms: 0 } /* 시험용 */ : await vidFlipScan2(file, f => gaugeSet('vsync', 0.02 + f * 0.33)); gaugeSet('vsync', 0.35); rec.flips = V && V.flips; rec.scanMs = V && V.ms;
       if (!V || !V.flips || V.flips.length < 4) { rec.fail = 'flips'; toast('🎬 영상에서 악보 줄이 넘어가는 순간을 찾지 못했어요.', 7000); return; }
       const vbuf = await auxDecodeAB(await file.arrayBuffer()); gaugeSet('vsync', 0.5);

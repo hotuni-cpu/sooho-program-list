@@ -22,12 +22,12 @@
   async function audioFeat(mono, sr) {
     const dec = Math.max(1, Math.round(sr / 11025)), sr2 = sr / dec, n2 = Math.floor(mono.length / dec), x = new Float32Array(n2);
     for (let i = 0; i < n2; i++) { let a = 0; const o = i * dec; for (let k = 0; k < dec; k++) a += mono[o + k]; x[i] = a / dec; }
-    const W = 4096, hop = Math.round(H * sr2), nf = Math.max(1, Math.floor((n2 - W) / hop) + 1);
+    const W = 4096, hop = H * sr2, nf = Math.max(1, Math.floor((n2 - W) / hop) + 1);
     const win = new Float32Array(W); for (let i = 0; i < W; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (W - 1));
     const pc = new Int8Array(W / 2); for (let b = 0; b < W / 2; b++) { const f = b * sr2 / W; if (f < 30 || f > 2000) { pc[b] = -1; continue; } pc[b] = ((Math.round(69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12; }
     const re = new Float32Array(W), im = new Float32Array(W), C = new Float32Array(nf * 12), on = new Float32Array(nf), rms = new Float32Array(nf), prev = new Float32Array(W / 2);
     for (let f = 0; f < nf; f++) {
-      const o = f * hop; let e = 0; for (let i = 0; i < W; i++) { const v = x[o + i] || 0; re[i] = v * win[i]; im[i] = 0; e += v * v; } rms[f] = Math.sqrt(e / W);
+      const o = Math.round(f * hop); let e = 0; for (let i = 0; i < W; i++) { const v = x[o + i] || 0; re[i] = v * win[i]; im[i] = 0; e += v * v; } rms[f] = Math.sqrt(e / W);
       fft(re, im); const c = C.subarray(f * 12, f * 12 + 12); let s = 0;
       for (let b = 1; b < W / 2; b++) { const m2 = re[b] * re[b] + im[b] * im[b]; if (pc[b] >= 0) c[pc[b]] += m2; const lm = Math.log1p(Math.sqrt(m2) * 10), d = lm - prev[b]; if (d > 0) s += d; prev[b] = lm; }
       on[f] = s; cens(c); if (f % 200 === 199) await yl();
@@ -249,6 +249,6 @@
     const simNew = meanSim(map, 0, n, 0); let simCur = 0; if (opt.curPts) { const cm = new Int32Array(n); for (let q = 0; q < n; q++) cm[q] = nearBar(opt.curPts[q]); simCur = meanSim(cm, 0, n, 0); }
     return { plan, used, steps, pts: pts.map(v => Math.round(v * 1000) / 1000), simNew: Math.round(simNew * 1000) / 1000, simCur: Math.round(simCur * 1000) / 1000, segs, per, NA, map: Array.from(map), AB, sims: Array.from(map).map((jj, q) => { const v = jj >= 0 ? sim1(q, jj) : null; return v == null ? 0 : v; }) };
   }
-  root.SyncEngines = { barMatch, sync10, SYNC_PLANS, audioFeat, H };
+  root.SyncEngines = { revision:7, barMatch, sync10, SYNC_PLANS, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);
 

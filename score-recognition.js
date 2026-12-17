@@ -37,7 +37,7 @@
   })();
 
   // 작은 미리보기에서 긴 오선의 기울기를 찾는다. 보정 효과가 불확실하면 원래 각도를 유지한다.
-  function staffAngle(image) {
+  function staffAngle(image, tone) {
     const k = Math.min(1, 860 / image.width, 1150 / image.height);
     const w = Math.round(image.width * k), h = Math.round(image.height * k);
     if (w < 220 || h < 90) return 0;
@@ -48,6 +48,27 @@
     ctx.drawImage(image, 0, 0, w, h);
     const data = ctx.getImageData(0, 0, w, h).data;
     preview.width = preview.height = 1;
+    // 어두운 배경의 흰 악보 후보만 뒤집어서 검사한다. 사진의 테두리와
+    // 검은 책상이 판정을 바꾸지 않도록 중앙 영역의 색과 명암을 먼저 본다.
+    let dark=0, light=0, total=0, colored=0;
+    for (let y=Math.floor(h*.1);y<h*.9;y+=4) for(let x=Math.floor(w*.1);x<w*.9;x+=4) {
+      const i=4*(y*w+x), r=data[i], g=data[i+1], b=data[i+2];
+      total++;
+      if (Math.max(r,g,b)<92) dark++;
+      if (Math.min(r,g,b)>155) light++;
+      if (Math.max(r,g,b)-Math.min(r,g,b)>38) colored++;
+    }
+    const reverse=tone && dark>total*.7 && light>total*.002 && light<total*.20 && colored<total*.12;
+    if (reverse) {
+      const hist=new Uint32Array(256);
+      for(let i=1;i<data.length;i+=4) { hist[data[i]]++; data[i]=255-data[i]; }
+      // 배경과 가장 밝은 획을 따로 재면 짙은 회색 종이도 흰 종이처럼 읽을 수 있다.
+      let bg=0, ink=255, lo=w*h*.005, hi=w*h*.002;
+      while (bg<255 && (lo-=hist[bg])>0) bg++;
+      while (ink>0 && (hi-=hist[ink])>0) ink--;
+      if (ink-bg<100) return 0;
+      tone.bg=bg<5?0:bg; tone.ink=ink>250?255:ink;
+    }
     const px = new Int16Array(70000), py = new Int16Array(px.length);
     let count = 0;
     // 위아래보다 어두운 가는 선만 사용해 그림자와 여백을 제외한다.
@@ -75,6 +96,37 @@
     for (let i = -32; i <= 32; i++) check(i / 4);
     const coarse = angle;
     for (let i = -6; i <= 6; i++) check(coarse + i * .04);
+    if (reverse) {
+      // 기울기를 따라 폭의 절반 이상에 걸친 선이 같은 간격으로 넷 이상
+      // 반복될 때만 악보로 본다. 밝은 글자나 사진 조명만으로는 바꾸지 않는다.
+      score(angle);
+      const lines=[];
+      for (let y=1;y<rows.length-1;y++) {
+        if (rows[y]<w*.12 || rows[y]<rows[y-1] || rows[y]<=rows[y+1] ||
+            rows[y-1]+rows[y]+rows[y+1]<w*.25) continue;
+        lines.push(y);
+      }
+      for (let i=0;i+3<lines.length;i++) {
+        const gap=(lines[i+3]-lines[i])/3;
+        if (gap>=3 && gap<=h*.09 && [1,2].every(k=>
+            Math.abs(lines[i+k]-lines[i]-k*gap)<=Math.max(.8,.12*gap))) {
+          // 각 선의 잉크가 좌우 여러 구역에 분포해야 한다. 한쪽의
+          // 흰 글자와 밝은 테두리는 긴 보표선으로 세지 않는다.
+          const coverage=[0,0,0,0],slope=Math.tan(angle*Math.PI/180);
+          for(let j=0;j<count;j++) {
+            const y=Math.round(py[j]+160-px[j]*slope);
+            const line=Math.round((y-lines[i])/gap);
+            if (line>=0 && line<4 && Math.abs(y-lines[i+line])<=1)
+              coverage[line]|=1<<Math.floor(8*px[j]/w);
+          }
+          if (coverage.every(bits=>(bits&3) && (bits&12) && (bits&48) && (bits&192))) {
+            tone.reverse=true;
+            break;
+          }
+        }
+      }
+      if (!tone.reverse) return 0;
+    }
     // 미세한 기울기는 정수 화소에 반올림한 투영만으로 놓치기 쉽다.
     // 양쪽의 오선 높이를 세 쌍으로 대조한다. 서로 다른 구간이 같은 방향과 크기를
     // 가리킬 때만 원래 각도 대신 두 영역 사이의 이동량을 쓴다.
@@ -303,17 +355,31 @@
         });
       }
       let a = 0;
-      try { a = staffAngle(image); } catch (_) { /* 원본 방향 유지 */ }
+      const tone={reverse:false};
+      try { a = staffAngle(image,tone); } catch (_) { /* 원본 방향 유지 */ }
       const c = document.createElement('canvas'), cs = Math.cos(a), sn = Math.abs(Math.sin(a));
       const w = image.width * cs + image.height * sn, h = image.height * cs + image.width * sn;
       const k = Math.min(1, 3840 / Math.max(w,h), Math.sqrt(8000000 / (w*h)));
       c.width = Math.max(1, Math.round(w*k)); c.height = Math.max(1, Math.round(h*k));
       const ctx = c.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0,0,c.width,c.height);
+      ctx.fillStyle = tone.reverse ? '#000' : '#fff'; ctx.fillRect(0,0,c.width,c.height);
       if (!a) ctx.drawImage(image,0,0,c.width,c.height);
       else {
         ctx.save(); ctx.translate(c.width/2,c.height/2); ctx.rotate(-a); ctx.scale(k,k);
         ctx.drawImage(image,-image.width/2,-image.height/2); ctx.restore();
+      }
+      // 변환에 쓰는 캔버스만 띠 단위로 처리한다. 빨간 계이름은 기존 지우기 단계로 보낸다.
+      if (tone.reverse) {
+        const table=new Uint8ClampedArray(256);
+        for(let i=0;i<table.length;i++) table[i]=255*(tone.ink-i)/(tone.ink-tone.bg);
+        for (let y=0;y<c.height;y+=96) {
+          const strip=ctx.getImageData(0,y,c.width,Math.min(96,c.height-y)),p=strip.data;
+          for (let i=0;i<p.length;i+=4) {
+            if (p[i]>120 && p[i]-Math.max(p[i+1],p[i+2])>45) continue;
+            p[i]=table[p[i]];p[i+1]=table[p[i+1]];p[i+2]=table[p[i+2]];
+          }
+          ctx.putImageData(strip,0,y);
+        }
       }
       recoverFaintInk(c);
       balancePhoto(c,a,image.width*k,image.height*k);

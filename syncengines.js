@@ -118,8 +118,23 @@
     const fOf = (t, nf) => Math.max(0, Math.min(nf, Math.round((t - W / 2 / SR2) * SR2 / HOP)));
     /* 소리 → 프레임마다: 악보 음역 띠 12음(C) · 넓은 띠 12음(Cw) · 음역 띠의 음 시작(On) · 전체의 음 시작(Of) */
     async function analyze(x0, sr0) {
-      const dec = Math.max(1, Math.round(sr0 / SR2)), n2 = Math.floor(x0.length / dec), x = new Float32Array(n2);
-      for (let i = 0; i < n2; i++) { let a = 0; const o = i * dec; for (let k = 0; k < dec; k++) a += x0[o + k]; x[i] = a / dec; }
+      // 48kHz / 4 = 12kHz이지 11025Hz가 아니다. 고정된 FFT 주파수표·마디 시간과
+      // 실제 표본 간격이 어긋나지 않도록 11025Hz로 정확하게 변환한다.
+      const ratio = sr0 / SR2, n2 = Math.floor(x0.length / ratio), x = new Float32Array(n2);
+      if (Number.isInteger(ratio) && ratio >= 1) {
+        // 44100/22050/11025 등은 전과 바이트까지 같은 빠른 경로.
+        for (let i = 0; i < n2; i++) { let a = 0; const o = i * ratio; for (let k = 0; k < ratio; k++) a += x0[o + k]; x[i] = a / ratio; }
+      } else if (ratio < 1) {
+        for (let i = 0; i < n2; i++) { const a = i * ratio, j = Math.floor(a), f = a - j; x[i] = x0[j] * (1 - f) + (x0[Math.min(j + 1, x0.length - 1)] || 0) * f; }
+      } else {
+        // 각 11025Hz 칸에 겹치는 원본 표본의 길이로 가중 평균(경계의 분수 포함).
+        for (let i = 0; i < n2; i++) {
+          const a = i * ratio, b = Math.min(x0.length, (i + 1) * ratio);
+          let k = Math.floor(a), pos = a, acc = 0;
+          while (pos < b && k < x0.length) { const end = Math.min(b, k + 1); acc += (x0[k] || 0) * (end - pos); pos = end; k++; }
+          x[i] = acc / (b - a);
+        }
+      }
       const nf = Math.max(1, Math.floor((n2 - W) / HOP) + 1), re = new Float32Array(W), im = new Float32Array(W), C = new Float32Array(nf * 12), Cw = new Float32Array(nf * 12), On = new Float32Array(nf), Of = new Float32Array(nf);
       let pm = new Float32Array(W / 2), cm = new Float32Array(W / 2);
       for (let f = 0; f < nf; f++) { const o = f * HOP; for (let i = 0; i < W; i++) { re[i] = (x[o + i] || 0) * win[i]; im[i] = 0; } fft(re, im); let a = 0, b2 = 0;
@@ -236,3 +251,4 @@
   }
   root.SyncEngines = { barMatch, sync10, SYNC_PLANS, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);
+

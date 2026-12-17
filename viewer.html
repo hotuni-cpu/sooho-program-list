@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 19:51">
+  <meta name="sooho-upgrade" content="2026-12-18 00:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2370,7 +2370,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   }).catch(function () {}); } catch (e) { /* 무시 */ }
 })();</script>
 <script src="chatnote.js?v=5"></script>
-<script src="supabase-backup-config.js?v=1"></script><script src="server-failover.js?v=1"></script><script src="r2db.js?v=8"></script><script src="pchelper.js?v=4"></script>
+<script src="supabase-backup-config.js?v=2"></script><script src="server-failover.js?v=2"></script><script src="r2db.js?v=8"></script><script src="pchelper.js?v=4"></script>
 <script type="module" src="homr-web/v063/client.mjs?v=1"></script>
 <link rel="license" href="homr-web/v063/LICENSE" title="HOMR Web 0.6.3">
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
@@ -3762,7 +3762,7 @@ const GPV_BOOST = (() => {
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); setTimeout(() => { try { if (!ENS.on && WORK.pend) workSnap(WORK.pend); else if (!ENS.on && WORK.poll) WORK.poll(); } catch (e) { /* 무시 */ } try { if (!ENS.on) TLOG.up(); } catch (e) { /* 무시 */ } }, 1500); }   // 합주 중 미뤄 둔 작업 이어 하기
     if (on) { ensWake(); if (!quiet) earStart(); } else earStop();
-    bandSet(on); if (on) { ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
+    bandSet(on); if (on) { if (!inClaudeBand() && !window.__gpvBandWs) window.SoohoFailover?.startBridge?.(d => bandRecv(d, 'nt', performance.now())); ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
   }
   /* 합주 시작음을 더 크게 (2026-12-05 수호: 「소리가 작아서 그런지, 소리를 더 크게 하고 인식률을 높일 수 있는 아이디어」)
      예전 스틱 소리는 0.03초짜리 높은 잡음이라 핸드폰 스피커로는 작게 들렸다 → 핸드폰 스피커가 잘 내는 2~4kHz 에 힘을 모은 소리
@@ -4280,6 +4280,7 @@ const GPV_BOOST = (() => {
   }
   function ntStop() { const poll = NT.poll; NT.poll = null; if (poll) poll.ac.abort(); const ws = NT.es; NT.es = null; clearTimeout(NT.badT); ntBad(false); if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* 무시 */ } } }
   function ntPost(d) {
+    if (!window.__gpvBandWs) window.SoohoFailover?.sendBridge?.(d);
     const t = JSON.stringify(d);
     try { if (NT.es && NT.es.readyState === 1) { NT.es.send(t); return; } } catch (e) { /* 아래로 */ }
     if (!SOUND_HOST || window.__gpvBandWs) return;

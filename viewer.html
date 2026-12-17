@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-17 10:35">
+  <meta name="sooho-upgrade" content="2026-12-17 10:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2395,10 +2395,10 @@ const viewerRecognition = (() => {
       return pending;
     };
   };
-  const scan = lazy('tabscan.js?v=119', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=30', () => window.SoohoRecognition);
+  const scan = lazy('tabscan.js?v=120', () => window.TabScan);
+  const engine = lazy('score-recognition.js?v=31', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.115',
+    version: () => window.TabScan?.engine || '4.4.116',
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
       return api.create(reader);
@@ -10048,7 +10048,8 @@ const GPV_BOOST = (() => {
     S.beats = new Map();
     S.hzPaths = null;
     rows.forEach(sy => sy.bars.forEach(mb => {
-      if (S.hz) {
+      if (S.hz || mb.bars?.length > 1) {
+        // 페이지 보기에서도 보컬의 긴 음과 쉼표 사이에 연주되는 다른 악기의 박을 쓴다.
         // 빈 보컬의 온쉼표가 다른 파트의 박을 덮지 않게 한다. 같은 시각이면 소리 나는 음, 위쪽 보표 순이다.
         const byTick = new Map(), { x: left, w } = mb.realBounds;
         (mb.bars || []).forEach((staff, rank) => {
@@ -12765,6 +12766,12 @@ const GPV_BOOST = (() => {
       b.notes?.some(n => !n.isTieDestination && !n.isDead));
     const result = new Map(), units = [];
     if (!notes.length || !rows.length) return result;
+    // 여러 마디를 함께 검산한 결과는 원래 파일의 잘못된 글자 위치로 되돌리지 않는다.
+    if (rows.every(r=>r.onNote)) {
+      const at=new Map(notes.map(b=>[b.playbackStart,b]));
+      if (rows.every(r=>at.has(r.at)) && new Set(rows.map(r=>r.at)).size===rows.length)
+        return new Map(rows.map(r=>[at.get(r.at),r.w]));
+    }
     rows.forEach((r,i) => {
       const chars = lyricUnits(r.w);
       const end = Math.max(r.at+1, Math.min(duration,rows[i+1]?.at ?? duration,Math.max(r.end,r.at+duration/8)));
@@ -12829,6 +12836,21 @@ const GPV_BOOST = (() => {
           for (const slot of repeated) slots.splice(slots.indexOf(slot),1);
         }
       }
+      // 예전 보컬 파일에서 약박에서 다음 정박까지의 붙임줄이 빠진 경우.
+      // 같은 높이의 연속음만 살피고 새 가사가 시작되는 박은 항상 남긴다.
+      if (line.length>2 && slots.length>chars.length) {
+        const join = new Set(slots.filter(({b,bi},i)=>{
+          const prev=slots[i-1], t=b.playbackStart;
+          if (!prev || prev.bi!==bi || !t || t%960 || prev.b.playbackDuration!==480 ||
+              prev.b.playbackStart+prev.b.playbackDuration!==t || b.playbackDuration!==480 ||
+              prev.b.notes.length!==1 || b.notes.length!==1) return false;
+          const pitch=b.notes[0].realValue;
+          return Number.isFinite(pitch) && pitch===prev.b.notes[0].realValue &&
+            !bars.get(bi)?.some(r=>Math.abs(r.at-t)<120);
+        }));
+        if (slots.length-join.size===chars.length)
+          for(let i=slots.length-1;i>=0;i--) if (join.has(slots[i])) slots.splice(i,1);
+      }
       // 박을 늘여 부르는 짧은 두 마디에서는 한 음이 더 있을 수 있다. 어느 쪽에 여유가 있는지 확실할 때만 둔다.
       if (line.length === 2 && slots.length === chars.length + 1) {
         const later = line[1], overflow = line[0].chars.length > line[0].notes.length;
@@ -12839,6 +12861,31 @@ const GPV_BOOST = (() => {
       if (slots.length !== chars.length || slots.some((s,i)=>Math.abs(chars[i].bi - s.bi)>1)) return;
       const mapped = new Map(line.map(a=>[a.bi,[]]));
       slots.forEach(({b,bi},i)=>mapped.get(bi).push({w:chars[i].text,at:b.playbackStart,end:b.playbackStart+b.playbackDuration}));
+      // 쉼표를 사이에 두고 앞 구절의 끝음과 새 구절이 한 마디를 나눠 쓰기도 한다.
+      const tail=line.at(-1);
+      if (tail.afterRest) {
+        const earlier=mapped.get(tail.bi);
+        if (!earlier.length) return;
+        const {rows,beats}=tail.afterRest;
+        const last=rows.at(-1), next=tail.bi+1, mb=score.masterBars[next];
+        const chars=lyricUnits(last.w), end=last.end-tail.dur;
+        // 쉼표 뒤의 마지막 낱말도 마디선을 넘을 때, 끝 시각 안의 음 수가 정확히 맞는지 본다.
+        const here=beats.filter(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead));
+        const future=(list[next]?.voices[0]?.beats || []).filter(b=>!b.graceType && !b.isEmpty && b.playbackStart<end);
+        const carry=mb && end>0 && end<=mb.calculateDuration() && !mb.isFreeTime && !mb.isRepeatStart &&
+          !mb.alternateEndings && !score.masterBars[tail.bi].isRepeatEnd && !bars.get(next)?.length &&
+          chars.length>=2 && chars.every(c=>/^[가-힣][.,!?…~]*$/u.test(c)) &&
+          here.length===rows.length && here.every((b,i)=>b.playbackStart===rows[i].at) &&
+          future.length===chars.length-1 && future[0].playbackStart===0 &&
+          future.every(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead)) &&
+          future.at(-1).playbackStart+future.at(-1).playbackDuration===end;
+        const later=alignLyricBar(carry ? [...rows.slice(0,-1),{...last,w:chars[0]}] : rows,beats,tail.dur);
+        if (!later.size) return;
+        later.forEach((w,b)=>earlier.push({w,at:b.playbackStart,end:b.playbackStart+b.playbackDuration}));
+        if (carry) mapped.set(next,future.map((b,i)=>({w:chars[i+1],at:b.playbackStart,end:b.playbackStart+b.playbackDuration})));
+      }
+      for (const groupRows of mapped.values())
+        for (const r of groupRows) r.onNote=true;
       mapped.forEach((v,k)=>out.set(k,v));
     };
     const list = track.staves[0]?.bars || [];
@@ -12846,13 +12893,24 @@ const GPV_BOOST = (() => {
       const beats=(list[bi].voices[0]?.beats || []).filter(b=>!b.graceType && !b.isEmpty);
       const notes=beats.filter(b=>!b.isRest && b.notes?.some(n=>!n.isTieDestination && !n.isDead));
       const rows=bars.get(bi) || [], mb=score.masterBars[bi];
+      if (!rows.length && out.get(bi)?.length) { finish(); continue; }
+      // 앞 낱말의 끝 시각이 다음 마디까지 이어지고 첫 음 뒤에 쉼표가 있어야 한다.
+      // 뒤 구절은 쉼표 뒤의 음표에만 붙인다. 반복 경계와 자유 박자는 건너뛴다.
+      if (group.length && rows[0]?.start && !mb?.isRepeatStart && !mb?.isFreeTime &&
+          !mb?.alternateEndings && notes[0]===beats[0] && beats[0]?.playbackStart===0 &&
+          beats[1]?.isRest && group.at(-1).rows.at(-1)?.end>group.at(-1).dur) {
+        const restEnd=beats[1].playbackStart+beats[1].playbackDuration;
+        if (rows.every(r=>r.at>=restEnd) && notes.length>1)
+          group.push({bi,notes:[notes[0]],chars:[],dur:mb.calculateDuration(),
+            afterRest:{rows,beats:beats.slice(2),at:restEnd}});
+      }
       if (!beats.length || beats[0].isRest || mb?.isRepeatStart || rows[0]?.start) finish();
       if (!beats.length) continue;
       const chars=rows.flatMap(r=>lyricUnits(r.w).map(text=>({bi,text})));
       // 마디 안의 쉼표를 가로질러 글자를 옮기지 않는다.
       const a=beats.findIndex(b=>!b.isRest), z=beats.findLastIndex(b=>!b.isRest);
       if (a<0 || beats.slice(a,z).some(b=>b.isRest)) { finish(); continue; }
-      group.push({bi,notes,chars,dur:mb.calculateDuration()});
+      group.push({bi,notes,chars,rows,dur:mb.calculateDuration()});
       if (beats.at(-1).isRest || mb.isRepeatEnd) finish();
     }
     finish();

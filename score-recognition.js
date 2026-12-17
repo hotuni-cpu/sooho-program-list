@@ -863,6 +863,36 @@
         out.push(e.rest ? e : {...e,units});
       });
       const missing=unit-out.reduce((sum,e)=>sum+e.units,0);
+      // 오선에 사선이 겹치면 8분쉼표를 16분쉼표로 읽는다. 점 하나와 사선이
+      // 실제로 보이고 두 번째 점이 없으며, 뒤 음의 기둥과 박자 합도 맞아야 한다.
+      if (missing===1 && events.length===out.length) {
+        const hits=out.filter((e,i)=>{
+          if (!e.rest || e.kind!=='R16' || e.units!==1 || e.dots ||
+              !stems[i+1] || out[i+1].units!==2 || out[i+1].x-e.x<2*g) return false;
+          const rest=eighthRest(e.x);
+          return rest && Math.abs(rest.x-e.x)<.26*g && [-.48,-.33,-.18].every(u=>
+            !ink(Math.round(rest.x+u*g),Math.round(staff.top+2.5*g)));
+        });
+        if (hits.length===1) out[out.indexOf(hits[0])]={...hits[0],units:2,kind:'R8'};
+      }
+      // 같은 8분음표로 입력됐지만 두 기둥이 모두 4분으로 보이는 경우.
+      // 앞의 긴 간격은 꼬리 없는 4분음표, 뒤는 우측으로 굽은 단일 꼬리인지 확인한다.
+      if (missing===-2 && events.length===out.length) {
+        const hits=[];
+        for (let i=2;i<out.length;i++) {
+          const p=out[i-2], a=out[i-1], b=out[i], gap=b.x-a.x;
+          if (p.units!==2 || gap<3.5*g || gap>7*g || Math.abs(a.x-p.x-gap/2)>.35*g ||
+              ![i-1,i].every(j=>events[j].units===2 && events[j].head==='fill' &&
+                !events[j].dots && stems[j]?.dir===1 && out[j].units===4)) continue;
+          const hit=(j,u,v)=>ink(Math.round(out[j].x+u*g),Math.round(stems[j].tip+v*g));
+          const near=(u,v)=>[-.08,0,.08].some(d=>hit(i,u+d,v));
+          if ([.7,.85,1.2].some(v=>hit(i-1,.32,v)) || hit(i,.75,.7) || hit(i,.35,1.52) ||
+              hit(i,.32,1.75) || hit(i,.5,2.3) || !near(.2,.56) || !near(.37,.85) ||
+              !near(.5,1.2) || !near(.7,1.52) || !near(.8,1.75) || !near(.88,2.3)) continue;
+          hits.push(i);
+        }
+        if (hits.length===1) out[hits[0]]={...out[hits[0]],units:2};
+      }
       // 짧은 빔과 붙임줄이 맞붙으면 점8분도 점16분으로 보인다.
       // 같은 방향의 온전한 빔과 반대 방향의 두 음이 실제로 있을 때만 복원한다.
       if (missing===4.5 && events.length===out.length) {

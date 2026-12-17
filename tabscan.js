@@ -1726,6 +1726,107 @@
     return newN.length-oldN.length;
   }
 
+  // 마디 합이 틀린 멜로디는 타브에 맞춰 다시 놓기 전에 인쇄된 쉼표도 박 기준으로 쓴다.
+  // 원래 길이와 일치하는 마디는 건드리지 않고, 모든 박의 가로 위치를 함께 검산한다.
+  function melodyRestGrid(src,unit,g,left,right,head) {
+    if (unit!==16 || !(g>=10) || src.length<2) return src;
+    const sum=src.reduce((t,e)=>t+e.units,0);
+    if (sum===unit || src.some(e=>!Number.isFinite(e.x))) return src;
+    const [a,b]=src;
+    // 첫 단의 박자 기호 C가 작은 쉼표로 읽혀도 가운데 온쉼표 하나는 그대로 남긴다.
+    if (head>left+4*g && src.length===2 && a.rest && a.units<=2 &&
+        b.rest && b.units===unit && Math.abs(a.x-head)<2.6*g &&
+        Math.abs(b.x-(right+head)/2)<2.25*g && b.x-a.x>8*g) return [b];
+    // 빈 음표 머리와 겹치는 헛쉼표. 이를 제외한 박이 정확히 맞을 때만 제외한다.
+    if (sum>unit && sum<=unit+2) {
+      const i=src.findIndex((e,j)=>e.rest && e.units===sum-unit &&
+        src[j+1]?.head==='open' && src[j+1].units>=8 && src[j+1].x-e.x<g);
+      if (i>=0) {
+        const clean=src.filter((e,j)=>j!==i);
+        let t=0;
+        if (clean.every(e=>{
+          const miss=Math.abs((e.x-clean[0].x)*unit/(right-clean[0].x)-t);
+          t+=e.units;
+          return miss<.45;
+        })) return clean;
+      }
+    }
+    // 8분쉼표가 16분쉼표로 읽히고 그 뒤 묶인 음표가 반으로 짧아진 경우.
+    // 기둥이 위로 난 음은 왼쪽, 아래로 난 음은 오른쪽의 머리 중심을 쓴다.
+    if (sum>=unit || src.length<5 || !src.some(e=>e.kind==='R16') ||
+        !src.every(e=>e.rest || (e.head==='fill' && e.step!=null && !e.dots))) return src;
+    const x=src.map(e=>e.x+(e.rest?0:(e.step>=4 ? .59 : -.59)*g)), step=(right-x[0])/unit;
+    if (step<.85*g || step>1.9*g) return src;
+    const pos=x.map(p=>(p-x[0])/step), t=pos.map(v=>2*Math.round(v/2));
+    t.push(unit);
+    const lengths=src.map((_,i)=>t[i+1]-t[i]);
+    if (src.some((e,i)=>{
+      const u=lengths[i];
+      if (Math.abs(pos[i]-t[i])>.35 || !ALLOWED.includes(u)) return true;
+      if (e.rest) return e.kind==='R16' ? u!==2 : u!==e.units;
+      return !(u===e.units || u===2*e.units || (u===4 && e.units===1));
+    })) return src;
+    return src.map((e,i)=>({...e,units:lengths[i]}));
+  }
+
+  // 도돌이표 옆의 가짜 X와 실제 발화음 X를 마디선·기둥·음표 머리로 구분한다.
+  function melodyXGrid(src,unit,g,left,right,canvas,staff) {
+    if (unit!==16 || !(g>=10) || !canvas || !staff) return src;
+    const [a,b,c,d]=src;
+    if (src.length===4 && a.head==='x' && a.step==null && a.x-left<1.6*g &&
+        b.head==='fill' && b.step!=null && b.units<=4 && c.kind==='R4' && d.kind==='R2' &&
+        partDots(canvas,staff,left-2.6*g,left-.4*g)) {
+      const quarter=(right-d.x)/2;
+      if (quarter>3*g && quarter<7*g && Math.abs(c.x-d.x+quarter)<.35*g &&
+          Math.abs(b.x-.58*g-c.x+quarter)<.4*g)
+        return [{...b,units:4,kind:'4'},c,d];
+    }
+    if (src.length!==2 || a.kind!=='R4' || b.kind!=='R2') return src;
+    const quarter=(right-b.x)/2, center=a.x-quarter;
+    if (quarter<3*g || quarter>7*g || Math.abs(a.x-b.x+quarter)>.4*g ||
+        center-left<1.6*g || center-left>4*g) return src;
+    // 첫 박의 X에는 양 대각선과 그 사이의 여백, 오른쪽 위 기둥이 모두 필요하다.
+    const x0=Math.floor(center-1.6*g), y0=Math.floor(staff.bot-4*g), w=Math.ceil(3.2*g);
+    if (x0<0 || y0<0 || x0+w>canvas.width || y0+5*g>canvas.height) return src;
+    const pixels=canvas.getContext('2d').getImageData(x0,y0,w,Math.ceil(5*g)).data;
+    const dark=(x,y)=>pixels[4*((Math.round(y)-y0)*w+Math.round(x)-x0)+1]<155;
+    for(let x=Math.round(center+.12*g);x<center+.95*g;x++) {
+      const hit=(u,v)=>dark(x+u*g,staff.bot+g*v);
+      if (![.56,.82,1.32,1.68,2.3,2.68,3.32].every(h=>hit(0,-h))) continue;
+      const diag=(u,v)=>[-.07,0,.07].some(d=>hit(u+d,v));
+      if (![.2,.31,.39].every(d=>[1,-1].every(t=>diag(-.46+t*d,d) && diag(-.46+t*d,-d))) ||
+          [.29,-.29].some(d=>hit(-.46,d)) || hit(-.84,-.74)) continue;
+      return [{x,step:0,units:4,kind:'4',head:'x',printedX:true},a,b];
+    }
+    return src;
+  }
+
+  // 작은 가로획이 제자리표와 겹치거나 점2분음표의 빈 곳이 닫힌 경우.
+  function melodyShapeGrid(src,unit,g,left,right,canvas,staff) {
+    if (unit!==16 || !canvas || !staff || !(g>=10)) return src;
+    const [a,b,c]=src;
+    const natural=src.length===9 && a.kind==='R16' && b.head==='open' && b.units===2 &&
+      c.acc && c.step===b.step+1 && c.x-b.x<1.35*g && src.slice(2).every(e=>e.head==='fill' && e.units===2);
+    const dotted=src.length===3 && a.units===2 && b.units===2 && c.units===6 && c.dots===1 &&
+      c.head==='fill' && c.step===b.step && c.step!=null && Math.abs((right-c.x)/6-(c.x-b.x))<.35*g;
+    if (!natural && !dotted) return src;
+    const x=natural?b.x:c.x,y=staff.bot-c.step*g/2;
+    const x0=Math.floor(x-2*g), y0=Math.floor(y-2*g), w=Math.ceil(4*g);
+    if (x0<0 || y0<0 || x0+w>canvas.width || y0+w>canvas.height) return src;
+    const pixels=canvas.getContext('2d').getImageData(x0,y0,w,w).data;
+    const ink=(u,v)=>pixels[4*((Math.round(y+v*g)-y0)*w+Math.round(x+u*g)-x0)+1]<155;
+    if (natural) {
+      const stem=(u,start)=>[-.06,0,.06].some(d=>[0,.4,.8,1.2].every(h=>ink(u+d,start+h)));
+      if (stem(0,-.84) && stem(.54,-.36) && ink(.22,.52) && !ink(.25,0))
+        return [{...a,units:2,kind:'R8'},...src.slice(2)];
+    } else {
+      const empty=[-.13,0,.13].every(v=>!ink(-.58-v,v));
+      if (empty && [-.08,.08].every(v=>ink(-1,v) && ink(-.07,v) && ink(.76,v)))
+        return [a,b,{...c,units:12,head:'open',kind:'2'}];
+    }
+    return src;
+  }
+
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     const first = L.systems.find(s=>s.nb && s.tabs.length);
@@ -1890,7 +1991,10 @@
         catch (err) { console.warn('멜로디 재검사 생략',err); }
         for (let i = 0; i < sy.count; i++) { const a = sy.edges[i], b = sy.edges[i + 1], cx = t => (t.box[0] + t.box[2]) / 2, bi = mel.length, barAlt = {}; let bad = false, badR = false, badP = false;
           const original = allEv.filter(e => e.x > a + 1 && e.x <= b - 1).sort((p2, q2) => p2.x - q2.x);
-          const src = readMelody ? readMelody(original, unit, a, b, kAcc>=0 ? keyAlt : null) : original;
+          const raw = readMelody ? readMelody(original, unit, a, b, kAcc>=0 ? keyAlt : null) : original;
+          const timed = melodyRestGrid(raw,unit,g,a,b,bi===0 ? sy.head : 0);
+          const checked = melodyXGrid(timed,unit,g,a,b,canvases[sy.mi],q);
+          const src = melodyShapeGrid(checked,unit,g,a,b,canvases[sy.mi],q);
           // 기존 TAB 정렬에는 재검사 전에도 박자가 맞았던 기준점만 사용한다.
           let tabTiming = null;
           if (src !== original) {
@@ -1903,6 +2007,7 @@
             let p; if (e.step == null) { p = lastP; bad = true; badP = true; } else { const k = 2 + e.step, L2 = ((k % 7) + 7) % 7; let alt = barAlt[e.step] != null ? barAlt[e.step] : keyAlt[L2]; if (e.acc) { alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1); barAlt[e.step] = alt; bad = true; badP = true; } p = 60 + 12 * Math.floor(k / 7) + NATP[L2] + alt; }
             lastP = p; melNotes++;
             const note=place(p);
+            if (e.printedX) note.dead=true;
             if (e.tieStart) note._start=true;
             if (e.tieEnd) note._stop=true;
             return { x: e.x, units: u, notes: [note], timed: true, staffStep:e.step, unknownHead:e.head==='x' }; });
@@ -2148,5 +2253,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.115', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.116', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -157,5 +157,29 @@ function sample(bg, ink, kind, angle) {
   rect(263,101,6,2);
   rect(263,112,6,2);
   await checkHead(true,true);
+  // 16분쉼표의 오독. 두 번째 점이 확인되면 부족한 한 칸을 임의로 채우지 않는다.
+  sheet.data.fill(255);
+  const onset=x=>({x,units:2,kind:'8',head:'fill',step:0});
+  const rhythm=[{x:62,rest:true,units:8,kind:'R2'}, {x:140,rest:true,units:1,kind:'R16'}, ...[188,224,260].map(onset)];
+  const inspectMelody=async(events,unit)=>{
+    const read=readers.melodyReader(await convert(sheet),melody,14);
+    return read(events,unit,20,310);
+  };
+  rect(188,70,74,6);
+  for(const x of [188,224,260]) rect(x,70,2,53);
+  rect(134,82,7,7);
+  assert.equal(await inspectMelody(rhythm,16),rhythm);
+  for(let y=84;y<=106;y++) rect(146-Math.round((y-85)*.28),y,2,1);
+  assert.deepEqual(Array.from(await inspectMelody(rhythm,16),b=>b.units),[8,2,2,2,2]);
+  rect(132,97,7,7);
+  assert.equal(await inspectMelody(rhythm,16),rhythm);
+  // 끝음에 굽은 꼬리가 확인될 때만 그 앞의 4분음표를 되찾는다.
+  sheet.data.fill(255);
+  const ending=[{x:30,rest:true,units:6,dots:1}, ...[60,96,132,204].map(onset)];
+  rect(60,70,38,6);
+  for(const x of [60,96,132,204]) rect(x,70,2,53);
+  assert.equal(await inspectMelody(ending,16),ending);
+  for(let y=71;y<=103;y++) rect(204+Math.round(12*(1-Math.cos((y-70)*.103))/2),y,2,1);
+  assert.deepEqual(Array.from(await inspectMelody(ending,16),b=>b.units),[6,2,2,4,2]);
   console.log(count,'photo tone checks, dotted rhythms, ties and accidentals passed');
 })().catch(e => { console.error(e); process.exitCode = 1; });

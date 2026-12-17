@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-17 13:01">
+<meta name="sooho-upgrade" content="2026-12-17 13:17">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -240,7 +240,7 @@
 </div>
 
 <script src="resume.js?v=4"></script>
-<script src="capture7-core.js?v=8.9.0"></script>
+<script src="capture7-core.js?v=8.9.1"></script>
 <script src="capture7-tab.js?v=1"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -728,17 +728,27 @@ urlInput.addEventListener('keydown', function(e){
 /* 한 번 넣은 영상과 그 영상에서 캡처한 줄을 연결한다. 이전 작업의 늦은 저장이
    새로 선택한 영상이나 다른 탭의 임시 파일을 지우지 않도록 한다. */
 var activeVideo = null, videoChosen = false;
+/* 다른 영상을 여는 동안에는 현재 악보의 이름과 편집 정보를 그대로 둔다. */
+function setCaptureName(name, before){
+  var pn = parseName(name.replace(/\.[^.]+$/, ''));
+  S.fileName = name; S.stavesUser = false;
+  if(!before || $('title').value === before.title) $('title').value = pn.title;
+  if(!before || $('artist').value === before.artist) $('artist').value = pn.artist;
+}
+function pendingCapture(name){
+  return { name: name, title: $('title').value, artist: $('artist').value };
+}
 function loadFile(f){
   if(!f) return;
   cancelUrl(); urlInput.value = ''; urlNote(urlHint);
   if(S.url) URL.revokeObjectURL(S.url);
   videoChosen = true; S.vw = S.vh = 0;
-  S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.fileName = f.name; S.keepMeta = false; S.stavesUser = false; vid.src = S.url;
-  var pn = parseName(f.name.replace(/\.[^.]+$/, ''));
-  $('title').value = pn.title; $('artist').value = pn.artist;
+  S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.keepMeta = false; vid.src = S.url;
+  if(!S.systems.length) setCaptureName(f.name);
   /* 미완성 작업의 재시도용 임시 사본. 저장을 마친 뒤에만 같은 사본을 지운다. */
   var key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
   activeVideo = { key: key, watch: mp4WatchKey(f) };
+  if(S.systems.length) activeVideo.pending = pendingCapture(f.name);
   if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
   saveLast();
   $('info').textContent = '영상을 읽는 중…'; setGo(true); $('prevFile').hidden = true;
@@ -924,26 +934,37 @@ $('go').addEventListener('click', async function(){
   if(urlInput.value.trim()){ openVideoUrl(); return; }
   if(!S.vw || S.busy) return;
   var source = activeVideo;
-  S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true; $('result').textContent = ''; $('saveMsg').textContent = '';
+  var prior = S.systems, pdfOff = $('pdf').disabled, gpOff = $('gp').disabled;
+  S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true;
+  if(!prior.length) $('result').textContent = '';
+  $('saveMsg').textContent = '';
   T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked && window.claude && window.claude.use) diagStart(); else DIAG = null;
   try{
     if(source !== activeVideo) return;
     var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
     if(source !== activeVideo) return;
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
+    if(!r.systems.length){
+      if(GRAB.n && GRAB.none * 2 > GRAB.n) setSt('영상 장면을 받지 못했어요 (' + GRAB.n + '장 중 ' + GRAB.none + '장이 빈 그림).', 0);
+      else {
+        setSt('악보 줄을 찾지 못했어요. ' + (prior.length ? '기존 악보는 유지했습니다. ' : '') + '2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0);
+        $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview();
+      }
+      return;
+    }
     acceptSystems(r, vid.duration, false);
+    if(source && source.pending){ setCaptureName(source.pending.name, source.pending); source.pending = null; }
     if(source){ source.systems = S.systems; scoreWatch = source.watch; }
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
     if(r.info && r.info.covered) kind += ' · 제목 그림에 가려진 첫 장면 ' + r.info.covered + '개는 뺌';
     var sec = Math.round((Date.now() - T0) / 1000);
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번의 「캡처 설정 → 악보 자리」에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ S.lastRegion = r.region; }
-    if(!S.systems.length && GRAB.n && GRAB.none * 2 > GRAB.n){ setSt('영상 장면을 받지 못했어요 (' + GRAB.n + '장 중 ' + GRAB.none + '장이 빈 그림).', 0); }
-    else if(!S.systems.length){ setSt('악보 줄을 찾지 못했어요. 2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0); $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview(); }
-    else { renderSysList(); clearAfterCapture(); var asCap = asCaptured(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. ' + (asCap ? '흐르는 악보가 아니라서 캡처한 줄을 그대로 씁니다 — 바로 5번의 [악보 완성하기]를 누르세요.' : '이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.'), 100, true); saveLast(); }
+    renderSysList(); clearAfterCapture(); var asCap = asCaptured(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. ' + (asCap ? '흐르는 악보가 아니라서 캡처한 줄을 그대로 씁니다 — 바로 5번의 [악보 완성하기]를 누르세요.' : '이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.'), 100, true); saveLast();
   }catch(err){
     if(source === activeVideo){ setSt('오류: ' + (err && err.message || err), 0); console.error(err); }
   }finally{
+    if(prior === S.systems){ $('pdf').disabled = pdfOff; $('gp').disabled = gpOff; }
     S.busy = false; setGo(!S.vw);
     if(source !== activeVideo){
       DIAG = null;
@@ -1751,7 +1772,7 @@ async function doSave(){
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
     var meta = { v: 1, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
-    var hash = savingSystems.length && (!activeVideo || activeVideo.systems === savingSystems) ? await scoreWatch : '';
+    var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
     var link = S.fromUrl ? null : { at: meta.at, watch: hash, key: activeVideo && activeVideo.key, captured: !!activeVideo && activeVideo.systems === S.systems };
     if(S.fromUrl){
@@ -1811,7 +1832,9 @@ async function restoreLast(){
     if(vf && vf.blob && !videoChosen && (!m || (vf.key ? link && m.at === link.at && link.key === vf.key : m.file === vf.name))){
       activeVideo = { key: vf.key, at: vf.at, name: vf.name, size: vf.blob.size, watch: mp4WatchKey(vf.blob) };
       if(vf.key && m && link.captured){ activeVideo.systems = S.systems; scoreWatch = activeVideo.watch; }
-      S.keepMeta = true; S.url = URL.createObjectURL(vf.blob); S.fileName = vf.name || S.fileName; vid.src = S.url;
+      if(vf.key && m && !link.captured && S.systems.length) activeVideo.pending = pendingCapture(vf.name);
+      else S.fileName = vf.name || S.fileName;
+      S.keepMeta = true; S.url = URL.createObjectURL(vf.blob); vid.src = S.url;
       $('info').textContent = '지난번 영상 「' + (vf.name || '') + '」을 다시 여는 중…';
       $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + (vf.name || '') + '」 — 영상 파일도 기억되어 있어 다시 고르지 않아도 됩니다.';
     }

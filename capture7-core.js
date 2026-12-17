@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.9.1';
+  var VERSION = '7.9.2';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -238,12 +238,118 @@
     staves.push(cur);
     return { g: g0, staves: staves.filter(function (s) { return s.length >= 3; }).map(function (s) { return { top: s[0], bot: s[s.length - 1], n: s.length, lines: s }; }) };
   }
+  /* 첫 줄과 끝 줄에 붙은 연주 화면은 넓은 면이 여러 행에 걸쳐 어둡다.
+     종이 여백으로 완전히 떨어진 덩어리만 제외해 가사·코드표·기둥을 보존한다.
+     긴 흐름형 띠도 원본 픽셀을 복사하지 않고 같은 범위로 본다. */
+  function capturePaper(f, viewW) {
+    var W = f.w, H = f.h, A = analyzeRows(f), rows = A.rowInk;
+    var gap = Math.max(3, Math.round(viewW / 240)), blank = Math.max(1, W * 0.002);
+    var top = 0, end = H, kept = false, first = -1, last = -1, dense = 0, run = 0, i;
+    /* 가장자리에 한두 행만 걸친 경우, 굵기가 고른 보표선과 달리
+       진한 부분과 중간 밝기의 부분이 함께 넓게 남는지 확인한다. */
+    function mixedEdge(y) {
+      var dark = 0, mid = 0;
+      for (var x = 0; x < W; x++) {
+        var v = A.g[y * W + x];
+        if (v < 60) dark++;
+        else if (v < INK) mid++;
+      }
+      return dark > W * 0.12 && mid > W * 0.12;
+    }
+    for (i = 0; i <= H; i++) {
+      if (i < H && rows[i] > blank) {
+        if (first < 0) first = i;
+        last = i;
+        run = rows[i] >= W * 0.38 ? run + 1 : 0;
+        if (run > dense) dense = run;
+      } else {
+        run = 0;
+        if (first < 0 || (i < H && i - last < gap)) continue;
+        var edge = first === 0 ? first : last === H - 1 ? last : -1;
+        if (dense >= Math.max(gap, (last - first + 1) * 0.45) ||
+            (edge >= 0 && dense && last - first < gap && mixedEdge(edge))) {
+          if (!kept) top = last + 1 + Math.floor(gap / 2);
+          else if (end === H) end = first - Math.floor(gap / 2);
+        } else { kept = true; end = H; }
+        first = -1; dense = 0;
+      }
+    }
+    if (!kept || end <= top) return null;
+    if (top || end < H) {
+      /* 영상과 떨어져 있던 빈 여백을 줄이고 기호 바깥에는 기존 여백을 남긴다. */
+      var a = top, b = end;
+      while (a < b && !rows[a]) a++;
+      while (b > a && !rows[b - 1]) b--;
+      top = Math.max(top, a - 6); end = Math.min(end, b + 6);
+      f = { w: W, h: end - top, data: f.data.subarray(top * W * 4, end * W * 4), frames: f.frames };
+      A.g = A.g.subarray(top * W, end * W); A.rowInk = rows.subarray(top, end);
+    }
+    A.frame = f;
+    return A;
+  }
+
+  /* 오선이나 TAB이 없는 경우도 있다. 한 줄 리듬은 가는 가로선이 있고,
+     선이 생략된 리듬은 같은 높이에 기둥·빗금이 가로로 여러 번 나타난다.
+     짧은 마지막 마디는 잉크가 실제 있는 폭에서 보표를 한 번 더 확인한다. */
+  function rhythmOrShortStaff(A, lines) {
+    var W = A.frame.w, H = A.frame.h, g = A.g, left = W, right = -1, hits = 0;
+    /* 글자 위아래에 따로 그은 구분선은 보표가 아니다. 선 가까이에도 기호가 있어야 한다. */
+    function markedLine(guides, x0, x1) {
+      var width = x1 - x0 + 1, reach = Math.max(3, Math.min(8, Math.round(width / 400)));
+      for (var i = 0; i < guides.length; i++) {
+        var row = Math.round(guides[i]), marked = false;
+        for (var j = Math.max(0, row - reach); j <= Math.min(H - 1, row + reach); j++) {
+          if (j !== row && A.rowInk[j] > 1 && A.rowInk[j] < width * 0.4) marked = true;
+        }
+        if (!marked) continue;
+        /* 글자의 윗획이 한 높이에 늘어선 경우를 제외한다. */
+        var span = 0;
+        for (var x = x0; x <= x1; x++) {
+          var k = row * W + x;
+          if (g[k] < 225 || g[k - W] < 225 || g[k + W] < 225) span++;
+          else span = 0;
+          if (span >= width * 0.18) return true;
+        }
+      }
+      return false;
+    }
+    if (markedLine(lines, 0, W - 1)) return true;
+    /* 선 없는 스트로크 악보는 일정한 간격의 기둥이나 빗금이 반복된다.
+       서로 다른 세 높이에서 반복이 보여야 한다. */
+    for (var y = 0; y < H; y++) {
+      if (!A.rowInk[y]) continue;
+      var prev = -1, step = 0, chain = 0, start = -1, repeated = false;
+      for (var x = 0; x < W; x++) {
+        if (g[y * W + x] >= INK) continue;
+        var x0 = x;
+        while (x + 1 < W && g[y * W + x + 1] < INK) x++;
+        if (x0 < left) left = x0;
+        if (x > right) right = x;
+        var mid = (x0 + x) / 2, dx = mid - prev;
+        if (prev >= 0 && dx > (x - x0 + 1) * 2) {
+          if (chain && Math.abs(dx - step) <= Math.max(1.5, step * 0.09)) chain++;
+          else { chain = 1; start = prev; }
+          if (chain >= 3 && mid - start > W * 0.34) repeated = true;
+        } else chain = 0;
+        step = dx; prev = mid;
+      }
+      if (repeated && ++hits >= 3) return true;
+    }
+    if (right - left < W * 0.12 || right - left >= W * 0.9) return false;
+    var inner = staffRows(g, W, H, left, right, 0.5);
+    return markedLine(inner, left, right);
+  }
+
   function splitSystems(comp) {
-    var W = comp.w, H = comp.h, A = analyzeRows(comp), g = A.g, rowInk = A.rowInk, x, y, i;
-    var ST = groupStaves(staffRows(g, W, H, 0, W - 1, 0.42)), g0 = ST.g, staves = ST.staves;
+    var A = capturePaper(comp, comp.w);
+    if (!A) return { systems: [], g: 0 };
+    comp = A.frame;
+    var W = comp.w, H = comp.h, g = A.g, rowInk = A.rowInk, x, y, i;
+    var lines = staffRows(g, W, H, 0, W - 1, 0.42);
+    var ST = groupStaves(lines), g0 = ST.g, staves = ST.staves;
     var total = 0; for (y = 0; y < H; y++) total += rowInk[y];
     if (!staves.length) {
-      if (total < W * H * 0.002) return { systems: [], g: 0 };
+      if (total < W * H * 0.002 || !rhythmOrShortStaff(A, lines)) return { systems: [], g: 0 };
       return { systems: [trimBox(comp, g, 0, H - 1, 6)], g: 0, noStaff: true };
     }
     /* 글자·음표가 있는 가로 띠(잉크가 있는 줄 묶음) */
@@ -546,7 +652,16 @@
     var mainFrames = strips.reduce(function (m, s) { return Math.max(m, s.frames); }, 0);
     var kept = strips.filter(function (s) { return s.frames >= 3 || s.frames === mainFrames; });
     var systems = [], bars = 0;
-    kept.forEach(function (s) { var c = cutStrip(s, W, opt.perLine || 0); bars += c.bars; c.lines.forEach(function (l) { systems.push(l); }); });
+    var scores = [];
+    kept.forEach(function (s) {
+      var A = capturePaper(s, W);
+      if (!A) return;
+      var c = cutStrip(A.frame, W, opt.perLine || 0, A);
+      if (!c.lines.length) return;
+      scores.push(A.frame); bars += c.bars;
+      c.lines.forEach(function (l) { systems.push(l); });
+    });
+    kept = scores;
     /* 조각 줄(다른 줄 폭의 1/5 도 안 됨)은 뺌 */
     var ws = systems.map(function (s) { return s.w; }), mw = median(ws);
     systems = systems.filter(function (s) { return s.w >= mw * 0.2; });
@@ -554,14 +669,16 @@
   }
 
   /* 긴 띠를 마디선에서 잘라 줄로 만든다 */
-  function cutStrip(strip, viewW, perLine) {
-    var W = strip.w, H = strip.h, A = analyzeRows(strip), g = A.g, x, y, i;
+  function cutStrip(strip, viewW, perLine, paper) {
+    var W = strip.w, H = strip.h, A = paper || analyzeRows(strip), g = A.g, x, y, i;
     /* 띠 앞뒤의 빈 곳(악보가 아직 안 들어온 흰 바탕)을 빼고 줄을 찾는다 */
     var colInk = new Int32Array(W); for (x = 0; x < W; x++) { var c = 0; for (y = 0; y < H; y++) if (g[y * W + x] < INK) c++; colInk[x] = c; }
     var xa = 0, xb = W - 1; while (xa < W && colInk[xa] === 0) xa++; while (xb > xa && colInk[xb] === 0) xb--;
     if (xb - xa < 20) return { lines: [], bars: 0 };
     var rowIn = new Int32Array(H); for (y = 0; y < H; y++) { c = 0; for (x = xa; x <= xb; x++) if (g[y * W + x] < INK) c++; rowIn[y] = c; }
-    var ST = groupStaves(staffRows(g, W, H, xa, xb, 0.5)), g0 = ST.g, staves = ST.staves;
+    var guides = staffRows(g, W, H, xa, xb, 0.5);
+    var ST = groupStaves(guides), g0 = ST.g, staves = ST.staves;
+    if (paper && !staves.length && !rhythmOrShortStaff(paper, guides)) return { lines: [], bars: 0 };
     /* 세로 범위: 줄 + 그 위아래에 붙은 것(코드·가사·박자 기둥). 악보와 동떨어진 띠는 뺌 */
     var y0 = 0, y1 = H - 1;
     var rows = []; var s = -1, last = -1, tiny = Math.max(2, Math.round((g0 || 8) * 0.3));

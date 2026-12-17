@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.9.2';
+  var VERSION = '7.9.3';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -281,11 +281,42 @@
       while (a < b && !rows[a]) a++;
       while (b > a && !rows[b - 1]) b--;
       top = Math.max(top, a - 6); end = Math.min(end, b + 6);
+      A.top = top;
       f = { w: W, h: end - top, data: f.data.subarray(top * W * 4, end * W * 4), frames: f.frames };
       A.g = A.g.subarray(top * W, end * W); A.rowInk = rows.subarray(top, end);
     }
     A.frame = f;
     return A;
+  }
+
+  /* 오선 없이 두세 번만 치는 끝마디에는 등간격 판정을 쓸 수 없다.
+     같은 높이에서 가는 기둥 두 개가 각각 왼쪽 아래 빗금으로 이어지는지 확인한다. */
+  function shortStrums(A) {
+    var W = A.frame.w, H = A.frame.h, g = A.g;
+    var stems = new Int32Array(W), min = Math.max(8, Math.round(H * 0.08));
+    for (var y = 0; y < H - 4; y++) {
+      var first = -1;
+      for (var x = 0; x < W; x++) {
+        var k = y * W + x;
+        if (g[k] >= INK) { stems[x] = 0; continue; }
+        var n = ++stems[x];
+        if (n < min || g[k + W] < INK || x < 4 || x + 1 >= W) continue;
+        var side = Math.max(2, Math.round(n / 7)), mid = k - Math.floor(n / 2) * W;
+        if (x < side || x + side >= W || g[mid - side] < INK || g[mid + side] < INK) continue;
+        var d = Math.max(4, Math.round(n / 4));
+        if (y + d >= H || x <= d || g[k + d * W] < INK) continue;
+        var j = 1;
+        while (j <= d) {
+          var p = k + j * (W - 1);
+          if (g[p - 1] >= INK && g[p] >= INK && g[p + 1] >= INK) break;
+          j++;
+        }
+        if (j <= d) continue;
+        if (first < 0) first = x;
+        else if (x - first > W * 0.18) return true;
+      }
+    }
+    return false;
   }
 
   /* 오선이나 TAB이 없는 경우도 있다. 한 줄 리듬은 가는 가로선이 있고,
@@ -335,9 +366,23 @@
       }
       if (repeated && ++hits >= 3) return true;
     }
-    if (right - left < W * 0.12 || right - left >= W * 0.9) return false;
+    if (right - left < W * 0.12) return false;
+    if (shortStrums(A)) return true;
+    if (right - left >= W * 0.9) return false;
     var inner = staffRows(g, W, H, left, right, 0.5);
     return markedLine(inner, left, right);
+  }
+
+  /* 예전 저장본의 한 줄을 다시 검사한다. 이미 나눠진 줄의 폭과 마디 위치는
+     그대로 두고, 떨어진 영상 띠를 뺀 경우에만 가사 좌표용 세로 이동량을 준다. */
+  function reviewSaved(f) {
+    if (f.flow || f.g > 0) return f;
+    var A = capturePaper(f, f.w);
+    if (!A) return null;
+    var lines = staffRows(A.g, f.w, A.frame.h, 0, f.w - 1, 0.42);
+    if (!groupStaves(lines).staves.length && !rhythmOrShortStaff(A, lines)) return null;
+    if (A.frame !== f) A.frame.trimTop = A.top;
+    return A.frame;
   }
 
   function splitSystems(comp) {
@@ -1040,5 +1085,5 @@
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { reviewSaved: reviewSaved, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

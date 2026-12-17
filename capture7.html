@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-17 13:17">
+<meta name="sooho-upgrade" content="2026-12-17 13:57">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -240,7 +240,7 @@
 </div>
 
 <script src="resume.js?v=4"></script>
-<script src="capture7-core.js?v=8.9.1"></script>
+<script src="capture7-core.js?v=7.9.3"></script>
 <script src="capture7-tab.js?v=1"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -750,7 +750,7 @@ function loadFile(f){
   activeVideo = { key: key, watch: mp4WatchKey(f) };
   if(S.systems.length) activeVideo.pending = pendingCapture(f.name);
   if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
-  saveLast();
+  if(!S.reviewOnly) saveLast();
   $('info').textContent = '영상을 읽는 중…'; setGo(true); $('prevFile').hidden = true;
 }
 $('vf').addEventListener('change', function(){ loadFile(this.files[0]); });
@@ -924,6 +924,7 @@ function acceptSystems(r, duration, fromUrl){
     return { src: src, g: f.g || 0, on: true, flow: !!f.flow, t: f.t };
   });   /* t: 이 줄이 영상에 처음 나타난 시각(초). 탭 공유 시각은 실제 재생 위치와 다르므로 넣지 않는다. */
   S.fromUrl = fromUrl; S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.aiTab = null;
+  S.reviewOnly = false; S.pendingRi = null;
   S.capId = Date.now(); S.pack = null; S.lines = null; S.systems = systems; S.vdur = duration || 0;
 }
 
@@ -1738,7 +1739,7 @@ function releaseVideo(captured){
 function optsNow(){ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
 function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }
 var saveT = null, saveBusy = false, saveAgain = false, restoring = true;
-function saveLast(){ if(restoring) return; clearTimeout(saveT); saveT = setTimeout(doSave, 400); }
+function saveLast(){ if(restoring || (S.reviewOnly && !S.systems.length)) return; S.reviewOnly = false; clearTimeout(saveT); saveT = setTimeout(doSave, 400); }
 async function doSave(){
   if(saveBusy){ saveAgain = true; return; }
   saveBusy = true;
@@ -1770,7 +1771,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -1785,6 +1786,63 @@ async function doSave(){
   }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); }
   finally{ saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); } }
 }
+/* 예전 저장본은 캡처 당시 엔진을 거치지 않고 바로 목록과 PDF에 쓰였다.
+   사용자가 끈 줄과 이어 붙인 흐름형은 건드리지 않는다. */
+function reviewRestoredRows(m){
+  if(!window.Cap7 || !Cap7.reviewSaved || m.captureEngine === Cap7.version ||
+     !S.systems.length || S.systems.some(function(s){ return s.flow; })) return null;
+  var kept = [], active = [], oldIndex = 0, removed = 0, trimmed = 0;
+  S.systems.forEach(function(s){
+    if(!s.on){ kept.push(s); return; }
+    var index = oldIndex++, top = 0;
+    if(!s.g){
+      var frame = canvasToFrame(s.src), clean = Cap7.reviewSaved(frame);
+      if(!clean){ removed++; return; }
+      if(clean !== frame){
+        top = clean.trimTop || 0;
+        s.src = frameToCanvas(clean);
+        trimmed++;
+      }
+    }
+    active.push({ index: index, top: top });
+    kept.push(s);
+  });
+  if(!removed && !trimmed) return null;
+  S.systems = kept;
+  // 보기만 한 경우 pagehide에서 예전 저장본을 덮어쓰지 않는다.
+  S.reviewOnly = true;
+  return { removed: removed, trimmed: trimmed, active: active, count: oldIndex };
+}
+
+/* 가사와 계이름의 인덱스는 ‘빼기’로 끈 줄을 제외한 순서다.
+   잘라낸 위쪽 여백만큼 표시 위치도 함께 옮긴다. */
+function restoreReading(rec, review){
+  if(!rec || !rec.models) return;
+  var ri = rec.ri || [], models = rec.models, marks = rec.marks || [], key = rec.key || '';
+  if(review){
+    if(!S.lines || S.lines.length !== review.active.length || ri.length !== review.count) return;
+    var oldRi = ri;
+    ri = []; models = []; marks = [];
+    review.active.forEach(function(it){
+      var i = oldRi[it.index], model = rec.models[i];
+      if(i == null || i < 0 || !model){ ri.push(-1); return; }
+      ri.push(models.length);
+      models.push({ texts: (model.texts || []).map(function(t){
+        if(!it.top || !t.box) return t;
+        var box = t.box.slice(); box[1] -= it.top; box[3] -= it.top;
+        return Object.assign({}, t, { box: box });
+      }) });
+      marks.push(((rec.marks || [])[i] || []).map(function(k){
+        return it.top ? Object.assign({}, k, { y: k.y - it.top }) : k;
+      }));
+    });
+    key = S.lines.map(function(l){ return l.src.width + 'x' + l.src.height; }).join(',') + '|' + $('title').value.trim();
+  }
+  S.rec = { models: models, marks: marks, tab: null, report: null };
+  S.recKey = key;
+  S.pendingRi = ri;
+}
+
 async function restoreLast(){
   try{
     var v = window.SoohoResume ? await SoohoResume.load('capture7') : await kvGet('last');
@@ -1807,20 +1865,32 @@ async function restoreLast(){
         var f = fl[i].blob || fl[i], bm0 = await createImageBitmap(f);
         if(videoChosen){ bm0.close(); return; }
         var c0 = mk(bm0.width, bm0.height); c0.getContext('2d').drawImage(bm0, 0, 0); bm0.close();
-        S.systems.push({ src: c0, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow });
+        S.systems.push({ src: c0, g: m.sys[i].g, on: m.sys[i].on !== false, flow: m.sys[i].flow, t: m.sys[i].t });
       }
       if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
+      var review = reviewRestoredRows(m);
+      if(review && !S.systems.length){
+        $('memo').textContent = '지난번 캡처에서 악보를 찾지 못했습니다. 저장된 원본은 그대로입니다.';
+      }
       S.vdur = m.vdur || 0;
-      if(m.file && !S.fromUrl){ $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + m.file + '」' + (m.at ? ' · ' + new Date(m.at).toLocaleString('ko-KR') : '') + (((m.sys || []).length) ? ' · 캡처한 악보 ' + m.sys.length + '줄이 아래에 그대로 있습니다. 다시 캡처하려면 이 영상 파일을 다시 골라 주세요.' : ''); }
-      if(S.systems.length && m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
+      if(m.file && !S.fromUrl){ $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + m.file + '」' + (m.at ? ' · ' + new Date(m.at).toLocaleString('ko-KR') : '') + (S.systems.length ? ' · 캡처한 악보 ' + S.systems.length + '줄이 아래에 그대로 있습니다. 다시 캡처하려면 이 영상 파일을 다시 골라 주세요.' : ''); }
       if(S.systems.length){
         $('result').textContent = '지난번에 캡처한 악보 ' + S.systems.length + '줄을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + '). 다시 캡처하지 않아도 됩니다 — 다시 캡처하려면 1번에 영상을 넣으세요.';
-        renderSysList(); clearAfterCapture(); setGo($('go').disabled); if(m.rec && m.rec.models){ S.rec = { models: m.rec.models, marks: m.rec.marks || [], tab: null, report: null }; S.recKey = m.rec.key; S.pendingRi = m.rec.ri || []; }
+        if(review) $('result').textContent = '저장된 악보 ' + S.systems.length + '줄을 열었습니다.' +
+          (review.removed ? ' 연주 화면 등 ' + review.removed + '장을 제외했습니다.' : '') +
+          (review.trimmed ? ' 악보 ' + review.trimmed + '줄의 영상 테두리를 잘랐습니다.' : '');
+        renderSysList(); clearAfterCapture(); setGo($('go').disabled);
         /* 지난번에 끝내 둔 단계까지만 그대로 펼쳐 보인다 (새 작업은 시작하지 않음) */
-        var stg = m.stage || {};
+        var stg = review && !review.active.length ? {} : (m.stage || {});
         S.choose = stg.choose || {}; S.checkMsg = stg.check || '';
-        if(stg.stitched){ var keepRec = S.rec, keepKey = S.recKey; await runStitch(true); if(stg.engr || stg.engr === undefined){ if(stg.engr === undefined){ S.lines = S.rawLines; S.engraved = true; $('finishBtn').disabled = false; renderLines(); } else await runEngrave(true); } S.rec = keepRec; S.recKey = keepKey; if(stg.finished && S.engraved) await rebuild(false); }
-        setSt('지난번 작업을 그대로 열었어요: 캡처 ' + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.stitched && S.engraved ? ' · 줄 나누기 끝' : '') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
+        if(stg.stitched){
+          await runStitch(true);
+          if(stg.engr === undefined){ S.lines = S.rawLines; S.engraved = true; $('finishBtn').disabled = false; renderLines(); }
+          else if(stg.engr) await runEngrave(true);
+        }
+        restoreReading(m.rec, review);
+        if(stg.stitched && stg.finished && S.engraved) await rebuild(false);
+        setSt((review ? '저장된 악보를 다시 검사했습니다. 캡처 ' : '지난번 작업을 그대로 열었어요: 캡처 ') + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.stitched && S.engraved ? ' · 줄 나누기 끝' : '') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
       }
     }
     /* 넣었던 영상 파일 (이 기기에만 기억) */
@@ -1839,11 +1909,11 @@ async function restoreLast(){
       $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + (vf.name || '') + '」 — 영상 파일도 기억되어 있어 다시 고르지 않아도 됩니다.';
     }
   }catch(e){ console.warn('작업 되살리기 실패', e); }
-  finally{ restoring = false; if(videoChosen) saveLast(); }
+  finally{ restoring = false; if(videoChosen && !S.reviewOnly) saveLast(); }
 }
 var initialRestore = restoreLast();
 if(window.SoohoResume && SoohoResume.settings) try{ SoohoResume.settings('capture7', ['cap7.']); }catch(e){}
-window.addEventListener('pagehide', function(){ cancelUrl(); if(!restoring){ clearTimeout(saveT); doSave(); } });
+window.addEventListener('pagehide', function(){ cancelUrl(); if(!restoring && !S.reviewOnly){ clearTimeout(saveT); doSave(); } });
 window.__cap7 = S;
 })();
 </script>

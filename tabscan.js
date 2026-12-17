@@ -32,7 +32,7 @@
     if (root.ScoreV3 && root.ScoreV4 && root.ScoreLearn && root.TabGP && root.NoteBeat) return Promise.resolve();
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
-    const score = need('ScoreV3', 'score-v3.js?v=3.0.20').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
+    const score = need('ScoreV3', 'score-v3.js?v=3.0.21').then(() => need('ScoreV4','score-v4.js?v=4.4.76'));
     const jobs = [score, need('TabGP','tabgp.js?v=4.4.120'),
       need('ScoreLearn','learn.js?v=12').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
@@ -642,6 +642,7 @@
           if (e && !e.chord) { e.chord = v; report.chords = (report.chords || 0) + 1; }
         });
         // 가사: 이 줄 바로 아래(다음 줄 위)에 있는 가사 글자를, 글자 위치에서 가장 가까운 음에 하나씩 붙임
+        const edges = s.partEdges ? s.partEdges.slice() : [s.x0].concat((s.bars || []).filter(x => x > s.x0 + G * .3 && x < s.x1 - G * .3).sort((a, b) => a - b), [s.x1]);
         let lyRow = 0;
         if (opt.lyrics !== false) {
           const next = staves.find(t => t.top > s.bot);
@@ -656,7 +657,44 @@
             e.lyric = text; e.src.lyric = { x: sx, y: t.box[3], h: t.box[3] - t.box[1], g: G }; report.lyrics = (report.lyrics || 0) + syllables(text).length;
             if (t.box[3] > lyRow) lyRow = t.box[3];
           };
+          // 반주가 쉬는 동안에도 노래는 시작할 수 있다. 이때 줄 끝의 첫 음을
+          // 찾지 말고, 원본 글자 위치가 속하는 마디의 쉼표에도 가사를 둔다.
+          const restPhrase = t => {
+            const text = String(t.value).trim(), left = t.box[0], width = t.box[2] - left;
+            if (!text || !events.length || !(width > 0)) return false;
+            const byX = x => {
+              const k = edges.findIndex((edge, i) => i && x <= edge);
+              if (k < 1) return [];
+              return events.filter(e => e.x > edges[k-1] && e.x <= edges[k]);
+            };
+            const first = byX(left + width * .5 / text.length);
+            if (!first.length || first.some(e => e.notes.length && !e.notes.every(n => n.dead))) return false;
+            if (!first.some(e => !e.notes.length)) return false;
+            // 띄어쓰기가 있으면 단어를 보존한다. 붙여 쓴 한글은 마디선에서만 나눈다.
+            const joined = /^[가-힣]+$/.test(text);
+            const pieces = [...text.matchAll(joined ? /[가-힣]/g : /\S+/g)];
+            const groups = new Map();
+            for (const p of pieces) {
+              const x = left + (p.index + p[0].length / 2) * width / text.length;
+              const slots = byX(x);
+              if (!slots.length) return false;
+              const target = slots.reduce((a,b) => Math.abs(a.x-x) <= Math.abs(b.x-x) ? a : b);
+              if (!groups.has(target)) groups.set(target, { x, parts: [] });
+              groups.get(target).parts.push(p[0]);
+            }
+            for (const [e, group] of groups) {
+              const val = group.parts.join(joined ? '' : ' ');
+              if (!e.src) e.src = { mi, x:e.x, g:G, low };
+              if (!e.lyric) put(e, val, group.x, t);
+              else {
+                e.lyric += ' ' + val;
+                report.lyrics = (report.lyrics || 0) + syllables(val).length;
+              }
+            }
+            return true;
+          };
           lys.forEach(t => {
+            if (restPhrase(t)) return;
             const syl = syllables(t.value); if (!syl.length) return;
             const w = t.box[2] - t.box[0];
             if (syl.length >= 2 && w / syl.length < noteGap * .7) {
@@ -691,7 +729,6 @@
         if (lyRow) events.forEach(e => { if (e.src) e.src.row = lyRow; });
         // 마디 나누기: 마디선 사이. 첫 마디선 앞(머리글 칸)에 아무것도 없으면 건너뜀
         /* 여러 단 악보(partTabs): 한 줄의 모든 단이 같이 쓰는 마디선(partEdges = [시작, 마디 끝…])을 받는다 — 빈 마디도 버리지 않고 온쉼표 마디로 둔다(파트끼리 마디가 밀리면 안 됨) */
-        const edges = s.partEdges ? s.partEdges.slice() : [s.x0].concat((s.bars || []).filter(x => x > s.x0 + G * .3 && x < s.x1 - G * .3).sort((a, b) => a - b), [s.x1]);
         let inSys = 0;
         for (let i = 1; i < edges.length; i++) {
           const evs = events.filter(e => e.x > edges[i - 1] && e.x <= edges[i]);
@@ -2620,5 +2657,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.123', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.124', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

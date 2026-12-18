@@ -40,6 +40,11 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     const state=await page.evaluate(()=>({n:testPart.S.score.tracks.length, label:document.querySelector('#btnMyInst .btn-text').textContent,
       notes:testPart.S.api.boundsLookup.staffSystems[0].bars[0].bars.map(b=>b.beats[0].beat.voice.bar.staff.track.name)}));
     assert.deepEqual(state,{n:2,label:name,notes:want});
+    const colors=await page.evaluate(()=>({
+      hands:document.querySelectorAll('#at svg [stroke="#C92832" i]').length,
+      feet:document.querySelectorAll('#at svg [fill="#1653B6" i]').length
+    }));
+    assert(colors.hands>0 && colors.feet>0,name+' drum colors '+JSON.stringify(colors));
   }
   console.log('PASS drum to all twice, only one automatic vocal and drum last');
   await page.evaluate(()=>{

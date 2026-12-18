@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.1';
+  var VERSION = '7.12.2';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -86,6 +86,8 @@
       var dw=Math.min(1440,src.width), dh=Math.round(dw*src.height/src.width);
       for (var pos of [.31,.62,.83]) {
         var probe=await src.grab(dur*pos,null,dw,dh);
+        // 보컬 음표와 가사가 심벌처럼 보여도 같은 화면에 6선 타브가 있으면 전체 악보 영역에서 고른다.
+        if(opt.guitar && pickGuitar(probe,1)?.frame)break;
         region=root.SoohoDrums.scaled(probe,src.width,src.height);
         if(region){
           // 첫째 줄·마지막 줄은 여백이 달라 음자리표나 끝마디가 잘릴 수 있다.

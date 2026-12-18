@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-18 22:33">
+<meta name="sooho-upgrade" content="2026-12-18 22:56">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -200,6 +200,7 @@
 
   <div class="card">
     <h2><span class="stepno">5</span> 악보 완성</h2>
+    <div id="drumTiming" hidden><label>드럼 빠르기 <input type="number" id="drumTempo" min="30" max="300" step="1" style="width:82px" placeholder="자동"> BPM</label> <span id="drumSource" class="muted">비워 두면 악보에서 읽습니다.</span></div>
     <div class="row"><b>도돌이표 자동 펼치기</b><span id="repeatInfo" role="status" class="muted">연주 순서대로 마디 번호를 매깁니다.</span></div>
     <details><summary>반복 구간 확인·수정</summary>
       <div id="repeatRoute" class="muted" style="max-height:7em;overflow:auto;overflow-wrap:anywhere"></div>
@@ -241,8 +242,8 @@
       <div class="seg" role="radiogroup" aria-label="악보 그리는 방법">
         <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
         <label><input type="radio" name="draw" value="new"> 새로 그리기</label>
-      </div><span class="muted">새로 그리기 = 읽은 타브 숫자·박자로 오선보와 타브를 처음부터 다시 그립니다(잘못 읽은 곳은 틀리게 나올 수 있어요).</span></div>
-    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처한 그림과 줄을 그대로 쓰면 바로 완성합니다. AI 화질 향상은 4번에서 실행하세요.</span></div>
+      </div><span class="muted">새로 그리기는 공용 인식 엔진을 사용합니다. 드럼은 기타프로 드럼 오선으로, 기타와 베이스는 선택한 타브 형식으로 그립니다.</span></div>
+    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처 방식에서도 기존 마디 번호를 지우고 연주 순서에 맞게 다시 매깁니다. AI 화질 향상은 4번에서 실행하세요.</span></div>
   </div>
 
   <div class="card">
@@ -258,8 +259,8 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=4"></script>
-<script src="capture7-core.js?v=7.12.0"></script>
+<script src="drum-score.js?v=5"></script>
+<script src="capture7-core.js?v=7.12.1"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -772,6 +773,8 @@ var activeVideo = null, videoChosen = false;
 /* 다른 영상을 여는 동안에는 현재 악보의 이름과 편집 정보를 그대로 둔다. */
 function setCaptureName(name, before){
   var pn = parseName(name.replace(/\.[^.]+$/, ''));
+  const song=/^(.+?)-([가-힣]{2,4})$/.exec(pn.title);
+  if(!pn.artist && song && /드럼/.test(name)){pn.title=song[1].trim();pn.artist=song[2];}
   S.fileName = name;
   if(!before || $('title').value === before.title) $('title').value = pn.title;
   if(!before || $('artist').value === before.artist) $('artist').value = pn.artist;
@@ -975,7 +978,9 @@ function acceptSystems(r, duration, fromUrl){
   });   /* t: 이 줄이 영상에 처음 나타난 시각(초). 탭 공유 시각은 실제 재생 위치와 다르므로 넣지 않는다. */
   S.fromUrl = fromUrl; S.lastRegion = r.region; S.rec = null; S.recKey = ''; S.recP = null; S.aiTab = null;
   S.reviewOnly = false; S.pendingRi = null;
+  $('drumTempo').value='';$('drumSource').textContent='비워 두면 악보에서 읽습니다.';
   S.capId = Date.now(); S.pack = null; S.lines = null; S.systems = systems; S.vdur = duration || 0;
+  $('drumTiming').hidden=!isDrumSheet();
 }
 
 /* ───── 악보 만들기 ───── */
@@ -1051,7 +1056,7 @@ function clearAfterCapture(msg){
   $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
   guitarHint();
 }
-function clearFinished(){ S.playPlan=null; $('repeatRoute').textContent=''; $('repeatInfo').textContent='연주 순서대로 마디 번호를 매깁니다.';S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
+function clearFinished(){ S.drumGP=null; S.playPlan=null; $('repeatRoute').textContent=''; $('repeatInfo').textContent='연주 순서대로 마디 번호를 매깁니다.';S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
 /* ───── 4.5 악보 이어 붙이기: 캡처한 그림(켜 둔 것)들을 겹친 만큼 포개어 잇고 마디선에서 다시 줄로 ───── */
 function canvasToFrame(c){ var im = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, data: im.data }; }
 /* 흐르는 악보가 아니면(커서가 움직이는 영상) 캡처한 줄을 그대로 쓴다 (2026-12-08 수호: 「흐르는 악보가 아닐 때에는 이어 붙이기 옵션이 필요 없는 거야, 캡처한 악보를 바로 쓰는 거야, 4마디로 굳이 만들 필요도 없고」)
@@ -1333,7 +1338,14 @@ function playPlan(lines,tab){
     const src=mismatch?{}:source[i];
     return {start:src.start||b.repeatStart,end:b.repeatEnd||src.end,ending:src.ending||b.alternateEndings};
   }):source;
-  const plan=Cap7.repeatPlan([{bars:straight?bars.map(()=>({})):bars}],straight?'':manual);
+  const replayed=!manual && !straight && complete && rows.some((r,i)=>{
+    if(!r.sig.length || !i || !rows[i-1].bars.at(-1).end)return false;
+    return rows.slice(0,i).some(q=>q.sig.length===r.sig.length && q.bars.length===r.bars.length &&
+      q.sig.reduce((s,v,k)=>s+(v!==r.sig[k]),0)<=r.sig.length*.018 &&
+      q.bars.every((b,k)=>Math.abs(b.right/q.w-r.bars[k].right/r.w)<.01));
+  });
+  const plan=Cap7.repeatPlan([{bars:straight||replayed?bars.map(()=>({})):bars}],straight?'':manual);
+  plan.replayed=replayed;
   if(plan.unclosed.length && !straight)throw Error((plan.unclosed[0]+1)+'마디의 반복 끝을 확인해 주세요. 5번의 반복 구간에 직접 적을 수 있어요.');
   plan.rows=rows;
   return plan;
@@ -1343,7 +1355,7 @@ function describePlan(plan){
   $('repeatRoute').textContent=plan.order.length?'원본 연주 순서 · '+plan.order.map(i=>i+1).join(' → '):'';
   if(plan.unknown){box.textContent='마디선을 모두 확인하지 못해 원본 순서를 유지했습니다.';return;}
   const parts=plan.ranges.map(r=>(r.a+1)+'–'+(r.b+1)+'마디 × '+r.count+(r.first==null?'':' · 1번 끝 '+(r.first+1)+'마디부터'));
-  box.textContent=(parts.length?parts.join(', ')+' · ':'')+plan.original+'마디 → 연주 순서 '+plan.order.length+'마디';
+  box.textContent=(plan.replayed?'영상에 반복 포함 · ':'')+(parts.length?parts.join(', ')+' · ':'')+plan.original+'마디 → 연주 순서 '+plan.order.length+'마디';
 }
 function playTab(tab,plan){
   if(!plan.order.length)return tab;
@@ -1374,12 +1386,21 @@ function playImages(images,plan){
     const im=images[j], row=plan.rows[j], scale=im.width/row.w, g=row.gap;
     const first=bars[0],last=bars.at(-1);
     const left=first===row.bars[0]?0:Math.floor(first.left*scale), right=last===row.bars.at(-1)?im.width-1:Math.ceil(last.right*scale);
-    const font=Math.max(9,Math.min(g*scale*1.2,im.width/48)),pad=Math.ceil(font*1.55);
-    const out=mk(right-left+1,im.height+pad),x=out.getContext('2d');
+    const font=Math.max(10,Math.min(Math.max(g*scale*1.3,im.width/74),im.width/48)),pad=Math.ceil(font*1.24);
+    const top=Math.floor(row.upper*scale),bottom=im.height===Math.round(row.h*scale)?Math.ceil((row.lower+1)*scale):im.height;
+    const out=mk(right-left+1,bottom-top+pad),x=out.getContext('2d');
     x.fillStyle='#fff';x.fillRect(0,0,out.width,out.height);
-    x.translate(-left,pad);x.drawImage(im,0,0);x.save();x.scale(scale,scale);
+    x.translate(-left,pad-top);x.drawImage(im,0,top,im.width,bottom-top,0,top,im.width,bottom-top);x.save();x.scale(scale,scale);
     // 점과 괄호만 지우고 겹세로줄은 일반 마디선으로 바꾼다.
+    if(row.staffLeft>g && row.lines[0].x>g)x.fillRect(0,0,Math.min(3,g*.3),row.h);
+    if(row.w-row.lines.at(-1).x>g)x.fillRect(row.w-Math.min(3,g*.3),0,Math.min(3,g*.3),row.h);
     for(const box of row.erase)x.fillRect(...box);
+    if(j===0 && first===row.bars[0] && plan.tempo){
+      const t=plan.tempo;
+      x.fillRect(t.x-2,t.y-2,t.w+4,t.h+4);
+      x.fillStyle='#111';x.font=(t.h*1.5)+'px "Times New Roman"';x.textBaseline='middle';
+      x.fillText(String(t.value),t.x,t.y+t.h*.5,t.w+1);x.fillStyle='#fff';
+    }
     for(const bar of row.bars)for(const box of bar.marks)x.fillRect(...box);
     for(const e of row.lines)if(e.start||e.end){
       const w=e.x1-e.x0+1;
@@ -1391,7 +1412,7 @@ function playImages(images,plan){
       }
     }
     x.restore();x.fillStyle='#354556';x.font='600 '+font+'px Arial';x.textBaseline='top';x.textAlign='left';
-    for(const bar of bars)x.fillText(String(number++),bar.left*scale+2,-pad+1);
+    for(const bar of bars)x.fillText(String(number++),bar.left*scale+2,top-pad+1);
     return out;
   });
 }
@@ -1410,7 +1431,7 @@ function layout(o){
   var ws = imgs.map(function(c){ return c.width; }).sort(function(a, b){ return a - b; }), refW = ws[ws.length >> 1] || 1, k = usable / refW;
   var gs = act.map(function(s){ return s.g; }).filter(Boolean).sort(function(a, b){ return a - b; }), g = (gs[gs.length >> 1] || 12) * k;
   if(o.playPlan)imgs=playImages(imgs,o.playPlan);
-  var gap = Math.round(g * 2.2 * o.gap), pages = [], cur = null, y = 0;
+  var gap = Math.round(g * (o.playPlan?1.05:2.2) * o.gap), pages = [], cur = null, y = 0;
   var title = o.showTitle ? $('title').value.trim() : '', artist = o.showArtist ? $('artist').value.trim() : '';
   // 배치와 그리기를 분리한다. 저장할 때도 제목과 간격은 완성 시점 그대로 쓴다.
   function newPage(){
@@ -1465,35 +1486,80 @@ var rebuildN = 0;
 var AT_CDN = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/';
 /* 2026-12-06 수호 「이음표랑 타브 괄호가 잘 인식이 안되네」: alphaTab 은 오선+타브 2단이면 타브 단의 붙임줄을 감추고, 붙임줄 뒤 음의 숫자는 마디 첫 박에만 (숫자) 로 쓴다.
    → 같은 판(1.8.4)을 두 군데 고친 alphatab-sooho.js 를 프로그램과 함께 두고 먼저 쓴다(타브에도 붙임줄, 이어진 음은 어디서든 (숫자)). 못 불러오면 예전처럼 CDN 판으로 그린다. */
-var AT_LOCAL = 'alphatab-sooho.js?v=1', AT_FONT = AT_CDN + 'font/';
+var AT_LOCAL = 'alphatab-sooho.js?v=1', AT_FONT = 'atfont/';
 function clearDrum(){
   $('drumOpen').hidden=true; $('drumOpen').onclick=null; $('drumStatus').textContent='';
 }
 $('drumGp').onclick=()=>makeDrumGP(false);
+// 드럼은 기타 TAB 인식기를 거치지 않는다. 같은 GP 바이트를 오선 렌더링과 저장에 쓴다.
+function drumDraft(lines,plan,stage5){
+  const m=SoohoDrums.draft($('title').value.trim()||outName()||'드럼',S.vdur);
+  for(const x of lines)SoohoDrums.append(m,canvasToFrame(x.rsrc||x.src),x.flow||!S.vdur?null:(x.from||x).t??null);
+  if(!plan.unknown && m.bars.length!==plan.original)throw Error('드럼과 원본의 마디 수가 달라요. 마디선을 확인해 주세요.');
+  const suggested=SoohoDrums.suggestTempo(m);
+  m.bpm=suggested.bpm;
+  if(plan.ranges.length){
+    m.bars=plan.order.map(i=>m.bars[i].map(slot=>slot.slice()));
+    m.preview=plan.order.map(i=>m.preview[i]);
+    m.starts=[];
+  }
+  if(stage5){
+    const field=$('drumTempo');
+    $('drumTiming').hidden=false;
+    field.placeholder=String(suggested.bpm);
+    $('drumSource').textContent=suggested.source+' · '+suggested.bpm+' BPM';
+    if(!field.checkValidity())throw Error('빠르기는 30~300 사이의 정수로 입력해 주세요.');
+    if(field.value)m.bpm=m.manualBpm=+field.value;
+  }
+  return m;
+}
+async function redrawDrums(my,o){
+  try{
+    setSt('공용 드럼 인식 엔진으로 타격과 마디를 읽고 있어요…',72);
+    const plan=playPlan(S.lines);
+    if(plan.unknown)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
+    const m=drumDraft(S.lines,plan,true);
+    await loadAT();
+    if(my!==rebuildN)return;
+    const bytes=SoohoDrums.toGP(m,window.alphaTab);
+    setSt('기타프로 드럼 오선을 새로 그리고 있어요…',92);
+    const pages=await drawNew(bytes,+radio('bars')||4,{drums:true,title:o.showTitle?m.title:'',artist:o.showArtist?$('artist').value.trim():''});
+    if(my!==rebuildN)return;
+    S.pages=pages;S.playPlan=plan;describePlan(plan);
+    S.drumGP={bytes,count:m.bars.length};
+    $('pages').replaceChildren(...pages);
+    $('readBox').hidden=true;$('pagesCard').hidden=false;$('pdf').disabled=$('gp').disabled=false;S.finished=true;
+    setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽. 심벌과 겹친 음은 원본과 비교해 주세요.',100,true);
+    return true;
+  }catch(e){
+    if(my!==rebuildN)return;
+    clearFinished();$('repeatInfo').textContent=e.message;setSt('드럼 새로 그리기 · '+e.message,0);return false;
+  }
+}
+$('drumTempo').addEventListener('input',()=>{++rebuildN;clearFinished();saveLast();});
 async function makeDrumGP(stage5){
   if(S.busy)return;
   clearDrum();
   var host=$(stage5?'saveMsg':'drumStatus'),id=S.capId,trigger=$(stage5?'gp':'drumGp');
   trigger.disabled=true;
   try{
-    var m=SoohoDrums.draft(outName()||'드럼',S.vdur);
-    const lines=stage5?S.lines:S.systems.filter(x=>x.on),plan=playPlan(lines);
-    for(const x of lines)SoohoDrums.append(m,canvasToFrame(x.rsrc||x.src),x.flow||!S.vdur?null:(x.from||x).t??null);
-    if(!plan.unknown && m.bars.length!==plan.original)throw Error('원본과 드럼의 마디 수가 달라 마디선을 확인해 주세요.');
-    if(plan.ranges.length){
-      m.bars=plan.order.map(i=>m.bars[i].map(slot=>slot.slice()));
-      m.preview=plan.order.map(i=>m.preview[i]);
-      m.bpm=SoohoDrums.suggestTempo(m).bpm;m.starts=[];
-    }
+    const lines=stage5?S.lines:S.systems.filter(x=>x.on),cached=stage5&&S.finished&&S.drumGP;
+    const plan=cached?S.playPlan:playPlan(lines);
     describePlan(plan);
-    if(!await SoohoDrums.review(m))return;
-    await loadAT();
-    if(id!==S.capId)return;
-    var bytes=SoohoDrums.toGP(m,window.alphaTab),name=pdfName().slice(0,-4).replace(/-한방향$/,'')+(plan.unknown?'':'-한방향')+'.gp';
+    let bytes,count;
+    if(cached){bytes=cached.bytes;count=cached.count;}
+    else{
+      const m=drumDraft(lines,plan,stage5);
+      if(!await SoohoDrums.review(m))return;
+      await loadAT();
+      if(id!==S.capId)return;
+      bytes=SoohoDrums.toGP(m,window.alphaTab);count=m.bars.length;
+    }
+    const name=pdfName().slice(0,-4).replace(/-한방향$/,'')+(plan.unknown?'':'-한방향')+'.gp';
     $('drumOpen').hidden=false;
     $('drumOpen').onclick=()=>TabGP.openInViewer(bytes,name,host);
     var result=await TabGP.save(bytes,name);
-    if(id===S.capId)host.textContent=m.bars.length+'마디 · '+TabGP.savedText(result)+' 1번에서 같은 동영상이나 음원을 연결하세요.';
+    if(id===S.capId)host.textContent=count+'마디 · '+TabGP.savedText(result)+' 1번에서 같은 동영상이나 음원을 연결하세요.';
   }catch(e){host.textContent=e.code==='declined'?'파일 저장을 취소했어요.':e.message;}
   finally{trigger.disabled=false;}
 };
@@ -1503,7 +1569,7 @@ function loadAT(){
   return add(AT_LOCAL).then(function(){ AT_FONT = 'atfont/'; }, function(){ return add(AT_CDN + 'alphaTab.min.js'); })
     .catch(function(){ throw new Error('악보 그리기 엔진을 불러오지 못했어요 — 인터넷 연결을 확인해 주세요'); });
 }
-async function drawNew(bytes, per){
+async function drawNew(bytes, per, opts={}){
   await loadAT();
   var AT = window.alphaTab, SC = PAGE_SC, PW = 1654 * SC, PH = 2339 * SC, MX = 44 * SC /* 2026-12-06 수호 「최대한 넓게 그려줘」: 좌우 여백 96 → 44 */, MY = 100 * SC, usable = PW - 2 * MX;
   var host = document.createElement('div'); host.style.cssText = 'position:absolute;left:-99999px;top:0;width:' + usable + 'px;background:#fff'; document.body.appendChild(host);
@@ -1516,6 +1582,12 @@ async function drawNew(bytes, per){
     try{ if(radio('staves') === '1' && AT.TabRhythmMode) st.notation.rhythmMode = AT.TabRhythmMode.ShowWithBars; }catch(e){}   // 1단(타브만)일 때는 타브에 박자 기둥을 그린다
     try{ st.display.resources.elementFonts.set(AT.NotationElement.EffectLyrics, AT.model.Font.fromJson((12 * lyScale()).toFixed(1) + 'px ' + lyFam())); }catch(e){}   // 가사 글꼴·크기
     try{ st.display.padding = [0, 0, 0, 0]; }catch(e){}
+    st.notation.elements.set(AT.NotationElement.BarNumber,true);
+    st.display.resources.barNumberColor=new AT.model.Color(45,60,73,255);
+    if(opts.drums){
+      st.display.staveProfile=AT.StaveProfile.Score;
+      st.display.resources.secondaryGlyphColor=st.display.resources.mainGlyphColor;
+    }
     var api = new AT.AlphaTabApi(host, st);
     await new Promise(function(res, rej){
       var to = setTimeout(function(){ rej(new Error('악보 그리기가 너무 오래 걸려 멈췄어요')); }, 90000);
@@ -1523,6 +1595,11 @@ async function drawNew(bytes, per){
       api.error.on(function(e){ clearTimeout(to); rej(new Error('악보를 그리지 못했어요: ' + (e && e.message || e))); });
       /* 그리기 전에 손보기: 플랫 조표인데 음마다 ♯ 이 붙던 것(파일에 음이름이 샵으로 적혀 있음) → 조표대로, X(뮤트)에는 임시표 없음 */
       var score = AT.importer.ScoreLoader.loadScoreFromBytes(bytes, st), NA = AT.model.NoteAccidentalMode;
+      if(opts.drums){
+        if(!score.tracks[0]?.isPercussion)throw Error('드럼 트랙을 확인해 주세요.');
+        score.title=opts.title;score.artist=opts.artist;score.instructions='';
+      }
+      score.stylesheet.barNumberDisplay=0; // AllBars
       score.tracks.forEach(function(t){ t.staves.forEach(function(sv){ sv.bars.forEach(function(b){ b.voices.forEach(function(v){ v.beats.forEach(function(bt){ bt.notes.forEach(function(n){ n.accidentalMode = n.isDead ? NA.ForceNone : NA.Default; }); }); }); }); }); });
       if(rowList){ try{ score.defaultSystemsLayout = 4; score.systemsLayout = rowList.slice(); score.tracks.forEach(function(t){ t.defaultSystemsLayout = 4; t.systemsLayout = rowList.slice(); }); }catch(e){} }
       api.renderScore(score, [0]);
@@ -1535,11 +1612,34 @@ async function drawNew(bytes, per){
     var rows = []; parts.forEach(function(p){ var last = rows[rows.length - 1]; if(last && Math.abs(last.y - p.y) < 2) { last.items.push(p); last.h = Math.max(last.h, p.h); } else rows.push({ y: p.y, h: p.h, items: [p] }); });
     var pages = [], cur = null, y = 0, x2;
     var newPage = function(){ var c = mk(PW, PH); x2 = c.getContext('2d'); x2.fillStyle = '#fff'; x2.fillRect(0, 0, PW, PH); x2.imageSmoothingQuality = 'high'; cur = c; pages.push(c); y = MY; };
-    rows.forEach(function(r){ if(!cur || y + r.h > PH - MY) newPage(); r.items.forEach(function(p){ x2.drawImage(p.c, MX + p.x, y, p.w, p.h); }); y += r.h; });
+    // 같은 쪽 수 안에서 줄을 고르게 나눠 마지막 한 줄만 별도 쪽으로 밀리지 않게 한다.
+    const split=limit=>{
+      const sheets=[];
+      let used=0;
+      for(const row of rows){
+        if(!sheets.length || used+row.h>limit){sheets.push([]);used=0;}
+        sheets.at(-1).push(row);used+=row.h;
+      }
+      return sheets;
+    };
+    let hi=PH-2*MY,lo=Math.ceil(Math.max(...rows.map(r=>r.h)));
+    const count=split(hi).length;
+    if(opts.drums && count>1)while(lo<hi){
+      const limit=Math.floor((lo+hi)/2);
+      if(split(limit).length>count)lo=limit+1;else hi=limit;
+    }
+    for(const sheet of split(hi)){
+      newPage();
+      const spare=PH-2*MY-sheet.reduce((sum,r)=>sum+r.h,0);
+      const gap=opts.drums && sheet.length>1?Math.max(0,Math.min(52*SC,spare/(sheet.length-1))):0;
+      for(const r of sheet){
+        for(const p of r.items)x2.drawImage(p.c,MX+p.x,y,p.w,p.h);
+        y+=r.h+gap;
+      }
+    }
     pages.forEach(function(c, i){ var g = c.getContext('2d'); g.fillStyle = '#888'; g.font = (24 * SC) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillText((i + 1) + ' / ' + pages.length, PW / 2, PH - 44 * SC); });
-    try{ api.destroy(); }catch(e){}
     return pages;
-  } finally { host.remove(); }
+  } finally { try{api?.destroy();}catch(e){} host.remove(); }
 }
 /* ───── Claude 가 줄 그림을 직접 읽기 (2026-12-06) — 읽는 일은 공용 AI 도우미(aihelp.js AIHelp.readTab)가 한다. 1번 뷰어와 같은 코드·같은 기록(db aiRead)을 쓴다 ───── */
 async function ai7ReadTab(rec, alive){
@@ -1551,11 +1651,16 @@ async function ai7ReadTab(rec, alive){
 async function rebuild(allowRead, forceCap){
   if(!S.systems.length) return;
   if(!S.lines || !S.lines.length) return;
+  $('gp').disabled=$('pdf').disabled=true;S.finished=false;
   if(S.pendingRi){ S.pendingRi.forEach(function(v, k){ if(S.lines[k]) S.lines[k].ri = v; }); S.pendingRi = null; }
   var my = ++rebuildN, o = { showTitle: $('showTitle').checked, showArtist: $('showArtist').checked, lyric: radio('lyric'), solfa: radio('solfa'), clean: $('clean').checked, gap: +$('gapSel').value || 1 };
   if(o.lyric==='ai' || o.solfa==='ai' || radio('draw')==='new') try{ await lyFontReady(); }catch(e){}
-  const drumSheet=pdfName().endsWith('(드럼).pdf');
-  if(radio('draw') === 'new' && !forceCap && !drumSheet){
+  if(my!==rebuildN)return;
+  const drumSheet=isDrumSheet();
+  S.drumGP=null;
+  $('drumTiming').hidden=!drumSheet;
+  if(radio('draw') === 'new' && !forceCap && drumSheet)return redrawDrums(my,o);
+  if(radio('draw') === 'new' && !forceCap){
     /* 새로 그리기 (2026-12-06 수호: 「처음부터 다시 그려야지」 → 악보 전체를 읽은 내용으로 새로 그림) */
     if(!(S.rec && S.rec.tab) && !allowRead){ clearFinished(); setSt('「새로 그리기」는 5번의 [악보 완성하기]를 누르면 시작합니다.', 0); return; }
     try{
@@ -1567,6 +1672,7 @@ async function rebuild(allowRead, forceCap){
       rec.tab.title = base.title = o.showTitle ? ($('title').value.trim() || '') : ''; rec.tab.artist = base.artist = o.showArtist ? $('artist').value.trim() : '';
       /* 계이름은 「인공지능」을 골랐을 때만. 가사는 「없음」만 빼고 넣는다 — 새로 그린 악보에는 캡처 그림이 없어서 「캡처 그대로」(기본)면 가사가 통째로 빠졌다 (2026-12-12 수호: 「7번 프로그램 가사가 악보에 실리지 않는 문제 해결」) */
       var tab2 = Object.assign({}, base, { bars: base.bars.map(function(b){ return Object.assign({}, b, { beats: b.beats.map(function(bt){ var q = Object.assign({}, bt); if(o.solfa !== 'ai') delete q.solfa; if(o.lyric === 'off') delete q.lyric; return q; }) }); }) });
+      if(!tab2.bars?.some(b=>b.beats?.some(t=>t.notes?.length)))throw Error('읽은 음표가 없어요. 악기와 캡처 영역을 확인해 주세요.');
       const plan=playPlan(S.lines,tab2);
       tab2=playTab(tab2,plan);S.playPlan=plan;describePlan(plan);
       var bytes = TabGP.writeGp(tab2, { tabber: '유튜브 악보 캡처 7', keepX: true });
@@ -1584,7 +1690,7 @@ async function rebuild(allowRead, forceCap){
     }catch(err){ console.error(err); clearFinished(); setSt('새로 그리기 실패: ' + (err && err.message || err), 0); }
     return;
   }
-  var note = drumSheet && radio('draw')==='new'?' · 드럼은 원본 기호로 표시합니다.':'';
+  var note = '';
   var wantAI = !drumSheet && (o.lyric !== 'cap' || o.solfa === 'ai'), needRead = false;
   if(wantAI){
     var key = (S.lines || []).map(function(x){ return x.src.width + 'x' + x.src.height; }).join(',') + '|' + $('title').value.trim();
@@ -1601,10 +1707,22 @@ async function rebuild(allowRead, forceCap){
   if(o.lyric==='cap' && o.solfa==='off') o.preview='export';
   try{
     o.playPlan=playPlan(S.lines);
+    if(o.playPlan.unknown)throw Error('마디선을 모두 읽지 못했어요. 빠진 줄이 없도록 악보 영역을 다시 확인해 주세요.');
+    if(drumSheet){
+      const field=$('drumTempo'),bounds={};
+      const st=SoohoDrums.find(canvasToFrame(S.lines[0].rsrc||S.lines[0].src))[0];
+      const value=SoohoDrums.printedTempo(st,bounds);
+      if(!field.checkValidity())throw Error('빠르기는 30~300 사이의 정수로 입력해 주세요.');
+      if(value){
+        field.placeholder=String(value);
+        $('drumSource').textContent='악보에서 읽음 · '+value+' BPM';
+        if(field.value && +field.value!==value)o.playPlan.tempo={...bounds,value:+field.value};
+      }else if(field.value)$('drumSource').textContent='원본에서 빠르기 위치를 찾지 못해 입력값은 GP와 새로 그리기에 적용합니다.';
+    }
     S.pages=layout(o);S.playPlan=o.playPlan;describePlan(S.playPlan);
   }catch(e){clearFinished();$('repeatInfo').textContent=e.message;setSt(e.message,0);return false;}
   var box = $('pages'); box.innerHTML = ''; S.pages.forEach(function(c){ box.appendChild(c); });
-  $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = !window.TabScan; S.finished = true;
+  $('pagesCard').hidden = false; $('pdf').disabled = false; $('gp').disabled = drumSheet?!window.SoohoDrums:!window.TabScan; S.finished = true;
   var n = S.lines.length, extra = S.stitchInfo && S.stitchInfo.joins ? ' · ' + S.stitchInfo.joins + '곳 이어 붙임' : '';
   if(S.rec && o.lyric === 'ai'){ var read = 0, all = 0; S.rec.models.forEach(function(m){ lyricBoxes(m).forEach(function(t){ all++; if(tokens(t.value).length) read++; }); }); extra += ' · 가사 ' + read + '/' + all + '곳을 새로 적음'; }
   if(S.rec && o.solfa === 'ai'){ extra += ' · 계이름 ' + S.rec.marks.reduce(function(a, l){ return a + l.length; }, 0) + '개'; }
@@ -1783,7 +1901,7 @@ $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
 // 캡처 그림 그대로 완성할 때는 원본 캔버스를 그대로 A4 배치에 전달한다.
 // 수동으로 이어 붙이거나 화질을 높인 결과는 유지한다.
 function directMode(){
-  return radio('bars')==='raw' && radio('draw')==='cap' && radio('lyric')==='cap' && radio('solfa')==='off';
+  return radio('bars')==='raw' && ((radio('draw')==='cap' && radio('lyric')==='cap' && radio('solfa')==='off') || (radio('draw')==='new' && isDrumSheet()));
 }
 function directLines(){
   if(!S.rawLines){
@@ -1812,7 +1930,7 @@ $('finishBtn').addEventListener('click', async function(){
     if(direct && (!S.engraved || !S.lines) && (S.rawLines || radio('stitch')==='off')) directLines();
     else if(!direct && S.stitched && S.rawLines && (!S.engraved || !S.lines || S.lines.direct)) await runEngrave(false);
     /* 새로 그리기는 읽고 그리는 데 시간이 걸린다 → 먼저 캡처한 그림으로 만든 쪽을 미리 보여 주고, 다 그려지면 바꾼다 (2026-12-07 수호: 「완성하기 전에 캡처한 그림으로 미리보기 보여줘」) */
-    if(S.lines && radio('draw') === 'new' && !pdfName().endsWith('(드럼).pdf')){ try{ await rebuild(false, true); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setSt('캡처한 그림으로 먼저 보여 드려요. 이어서 새로 그리는 중…', 60);
+    if(S.lines && radio('draw') === 'new' && !isDrumSheet()){ try{ await rebuild(false, true); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); setSt('캡처한 그림으로 먼저 보여 드려요. 이어서 새로 그리는 중…', 60);
       /* 이 그림은 아직 「새로 그린 악보」가 아니다 — 수호가 이것을 결과로 보고 「품질이 나쁘잖아」 함(2026-12-08). 그림 위에 큰 띠로 알리고, 저장 단추는 새로 그리기가 끝날 때까지 잠근다. 새 악보가 그려지면 띠는 함께 지워진다 */
       var nt = document.createElement('div'); nt.id = 'interimNote'; nt.setAttribute('role', 'status'); nt.style.cssText = 'position:sticky;top:48px;z-index:5;background:#fff3cd;border:2px solid #e0a800;border-radius:10px;padding:10px 14px;margin:0 0 10px;font-weight:700;color:#5c4400';
       nt.textContent = S.fromUrl ? '캡처한 악보입니다. 인식한 음표를 그리면 자동으로 바뀝니다.' : '⏳ 아직 새로 그린 악보가 아니에요 — 지금 보이는 것은 캡처한 그림이에요. Claude 가 줄을 읽는 중이고, 다 읽으면 이 자리가 새 악보로 바뀝니다. (위쪽 게이지에서 진행을 볼 수 있어요)';
@@ -1890,11 +2008,15 @@ async function makePdf(pages, sizeOf){
   return out;
 }
 // 저장 제안에만 적용한다. 악보 제목·가수 칸과 GP의 곡 정보는 유지한다.
+function isDrumSheet(){
+  if(S.lastRegion?.drum || /드럼|\bdrums?\b/i.test(S.fileName+' '+$('title').value))return true;
+  return pdfName().endsWith('(드럼).pdf');
+}
 function pdfName(){
   var base=taNorm(S.fileName.replace(/\.[^.]+$/,'').replace(/-한방향$/,'')),title=$('title').value.trim().replace(/-한방향$/,'')||base;
   var artist=$('artist').value.trim(),hint=base+' '+title, auto=title===base;
   var part=S.guitar?'기타'+S.guitar:'';
-  if(!part && (S.lastRegion?.drum || /드럼|\bdrums?\b/i.test(hint)))part='드럼';
+  if(S.lastRegion?.drum || /드럼|\bdrums?\b/i.test(hint))part='드럼';
   if(!part && window.SoohoDrums){
     // 수동으로 자른 영상은 파일 이름에 악기가 없을 수 있다. 실제 선택한 앞쪽 세 줄만 본다.
     var samples=S.systems.filter(function(s){return s.on;}).slice(0,3);
@@ -1913,7 +2035,7 @@ function pdfName(){
     var prefix=title.slice(0,-artist.length);
     if(/[-_]\s*$/.test(prefix))title=prefix.replace(/\s*[-_]\s*$/,'').trim();
   }
-  if(!artist && auto)title=title.replace(/[-–][가-힣]{2,4}$/,'');
+  if(!artist && (auto||title===parseName(base).title))title=title.replace(/[-–][가-힣]{2,4}$/,'');
   title=title.replace(/(?:\s*\((?:드럼|drums?|베이스|bass|(?:일렉)?기타\s*[12]?|긴 악보|캡처)\))+$/i,'').trim();
   return safeName(title||'악보')+(part?'('+part+')':'')+'.pdf';
 }
@@ -1942,7 +2064,7 @@ $('gp').addEventListener('click', async function(){
   if(!S.systems.length) return; this.disabled = true; $('saveMsg').textContent = '악보를 읽어 기타프로 파일을 만드는 중…';
   try{
     if(!S.lines){ $('saveMsg').textContent = '먼저 [악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
-    if(pdfName().endsWith('(드럼).pdf'))return await makeDrumGP(true);
+    if(isDrumSheet())return await makeDrumGP(true);
     if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }                 // 다시 연 뒤에는 기타프로용 자료를 새로 읽어야 함
     var rec = await ensureRec(); rec.tab.title = $('title').value.trim() || rec.tab.title; rec.tab.artist = $('artist').value.trim();
     var gpTab = rec.tab; if(S.aiTab && S.aiTab.key === S.recKey && radio('draw') === 'new'){ gpTab = S.aiTab.tab; gpTab.title = rec.tab.title; gpTab.artist = rec.tab.artist; }   // 새로 그린 악보와 같은 내용(Claude 가 읽은 것)을 저장
@@ -2050,7 +2172,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -2157,6 +2279,7 @@ async function restoreLast(){
         $('memo').textContent = '지난번 캡처에서 악보를 찾지 못했습니다. 저장된 원본은 그대로입니다.';
       }
       S.vdur = m.vdur || 0;
+      $('drumTempo').value=m.drumTempo||'';$('drumTiming').hidden=!isDrumSheet();
       if(m.file && !S.fromUrl){ $('prevFile').hidden = false; $('prevFile').textContent = '지난번 영상: 「' + m.file + '」' + (m.at ? ' · ' + new Date(m.at).toLocaleString('ko-KR') : '') + (S.systems.length ? ' · 캡처한 악보 ' + S.systems.length + '줄이 아래에 그대로 있습니다. 다시 캡처하려면 이 영상 파일을 다시 골라 주세요.' : ''); }
       if(S.systems.length){
         $('result').textContent = '지난번에 캡처한 악보 ' + S.systems.length + '줄을 그대로 다시 열었어요 (' + new Date(m.at).toLocaleString('ko-KR') + (m.file ? ' · ' + m.file : '') + '). 다시 캡처하지 않아도 됩니다 — 다시 캡처하려면 1번에 영상을 넣으세요.';

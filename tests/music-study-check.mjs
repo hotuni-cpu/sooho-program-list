@@ -68,12 +68,16 @@ current=env.VIEW_KEY;assert.equal(await c.enqueue('owner',data),false);
 current=env.ADMIN_KEY;
 const old=globalThis.fetch;
 try{
- let calls=0;globalThis.fetch=async url=>{assert.match(url,/^https:\/\/api.github.com\/repos\/hotuni-cpu\/sooho-program-list\/contents\/study-reports.json\?ref=sooho-work$/);calls++;return new Response(code('study-reports.json'));};
+ const reports=JSON.parse(code('study-reports.json'));
+ assert(reports.length>=3&&reports.length<=2000);
+ assert.equal(new Set(reports.map(x=>x.id)).size,reports.length);
+ assert(Buffer.byteLength(code('study-reports.json'))<=2097152);
+ let calls=0;globalThis.fetch=async url=>{assert.match(url,/^https:\/\/api.github.com\/repos\/hotuni-cpu\/sooho-program-list\/contents\/study-reports.json\?ref=sooho-work$/);calls++;return Response.json(reports.slice(0,3));};
  await worker.scheduled({},env);await worker.scheduled({},env);
  await worker.scheduled({},{...env,SOOHO_MAINTENANCE:'1'});
  assert.equal(calls,2);assert.equal((await c.list('study')).length,3);
  const receipt=JSON.parse(files.get('music-learn/private-v1/receipt.json'));assert.equal(receipt.checked,3);
- const samples=JSON.parse(code('study-reports.json')),feed=Array.from({length:14},(_,i)=>({...samples[0],id:'test-'+i}));
+ const samples=reports,feed=Array.from({length:14},(_,i)=>({...samples[0],id:'test-'+i}));
  globalThis.fetch=async()=>Response.json(feed);
  await worker.scheduled({},env);
  feed.push({...samples[1],id:'test-new'});await worker.scheduled({},env);

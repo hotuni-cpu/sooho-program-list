@@ -123,6 +123,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     const {AT,S}=testPart;
     const make=(name,n)=>{
       const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "'+name+'" \\staff {score} \\tuning piano \\instrument 53 '+Array(n).fill(':4 C4 D4 E4 F4').join(' | '),S.api.settings);
+      sc.tracks[0].staves[0].bars[0].voices[0].beats[0].text=name==='보컬'?'Em':name==='베이스'?'G7':'D7';
       return Array.from(new AT.exporter.Gp7Exporter().export(sc,S.api.settings));
     };
     // 구형 드럼 GP에는 같은 이름의 임시 보컬이 여럿 있고 일부는 타악기 설정을 물려받았다.
@@ -179,10 +180,26 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   retry=false; await selectPart('모든 파트');
   const combined=['건반','보컬','일렉기타 1','드럼','베이스'];
   await visible(combined);
+  const sharedLabels=async()=>page.evaluate(()=>{
+    const sc=testPart.S.partSheet.score,bass=sc.tracks.find(t=>t.name==='베이스');
+    const marks=[...document.querySelectorAll('#at svg text,#scoreHeaders span')].filter(x=>x.getBoundingClientRect().height && getComputedStyle(x).visibility!=='hidden');
+    return {bass:bass.staves[0].bars[0].voices[0].beats.map(b=>b.lyrics?.[0]?.slice(1)),
+      codes:marks.filter(t=>/^(Em|G7|D7)$/.test(t.textContent)).map(t=>t.textContent),
+      sol:marks.filter(t=>/^\u2060[도레미파]/.test(t.textContent)).length};
+  });
+  const checkLabels=async()=>{
+    const data=await sharedLabels();
+    assert.deepEqual(data.bass,['도','레','미','파']);
+    assert.deepEqual(data.codes.sort(),['Em','G7']);
+    assert(data.sol>=12);
+  };
+  await checkLabels();
   assert.deepEqual(reads.slice(5),[[4,'gp']]);
   assert.match(await page.locator('#btnMyInst').getAttribute('title'),/추가 악보 4개 .*공유폴더에서 받음 1개, 기기에서 열기 3개/);
   await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
   await visible(combined);
+  await checkLabels();
+  console.log('PASS 드럼에서 연 공유 악보 일반·한 줄 화면의 보컬·베이스 코드와 베이스 계이름');
   await page.locator('#btnMyInst').click();
   await arrow('드럼',1).click();
   await visible(['건반','보컬','일렉기타 1','베이스','드럼']);

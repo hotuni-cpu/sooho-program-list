@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 15:24">
+  <meta name="sooho-upgrade" content="2026-12-18 15:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3149,10 +3149,7 @@ const GPV_BOOST = (() => {
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
           if (en === 'html5' && typeof t === 'string' && t.charAt(0) === LY_MARK && lyCanvasNext(this, t0, t, x, y)) return;
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
-          if ((fam.includes('GpvBarNo') || fam.includes('GpvChord')) && scoreHeaderOn()) {
-            if (fam.includes('GpvBarNo')) return;
-            if (fam.includes('GpvChord') && bassSource() && chordTokens(t).length) return;
-          }
+          if (fam.includes('GpvBarNo') && scoreHeaderOn()) return;
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && chordMode() === 'solfa') { t = chordView(t); arguments[0] = t; }   /* 코드: 계이름대로 (12-07) */
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && CH_RE.test(t.trim())) { const sh = chordMode() === 'solfa' ? (TRN.susp ? 0 : TRN.semi) : trnChordShift(); if (sh) { t = trnSpell(chordShift(t, sh)); arguments[0] = t; } }   /* 🎼 조옮김·카포: 코드 이름도 (2카포면 D → C, 2026-12-10 10:12) */
           if (typeof t === 'string' && t && S.score && t === S.score.title && (this.textAlign === 1 || this.textAlign === 'center')) { const ct = trnCapoTitle(); if (ct) { try { const f0 = this.font, a0 = this.textAlign; this.font = AT.model.Font.fromJson(Math.max(9, (f0.size || 20) * 0.45).toFixed(1) + 'px ' + (f0.families && f0.families.length ? f0.families.map(q => /\s/.test(q) ? '"' + q + '"' : q).join(', ') : 'sans-serif')); this.textAlign = 2; t0.call(this, ct, x * 2 - 2, y); this.font = f0; this.textAlign = a0; } catch (e) { /* 무시 */ } } }   /* 카포 숫자는 제목 줄 오른쪽 끝에 작게 (10:14) */
@@ -6629,7 +6626,8 @@ const GPV_BOOST = (() => {
     const rooms = new WeakMap();
     effect.createNewGlyph = function (r, beat) {
       const g = create.call(this, r, beat), staff = r.staff;
-      if (staff?.staffId !== 'score' || !g) return g;
+      const bassTab=staff?.staffId==='tab' && partRank(beat.voice.bar.staff.track)===5;
+      if ((!bassTab && staff?.staffId !== 'score') || !g) return g;
       let room = rooms.get(staff);
       if (room == null) {
         room = 0;
@@ -6637,7 +6635,7 @@ const GPV_BOOST = (() => {
           // 축소할 때 글자를 위로 붙이는 양과 글자 위의 ♯·♭까지 한 줄에 같은 여백으로 계산한다.
           const f = g.font?.size || 14, k = solfaK();
           const rise = Math.abs(k - 1) * .55 * f + f * k * solfaUp() + solfaUpSmall(f);
-          room = Math.ceil(Math.max(3, (r.lineSpacing || 10) * .35 + rise + f * k * .50));
+          room = bassTab ? Math.ceil(Math.max(4,f*k*.55)) : Math.ceil(Math.max(3, (r.lineSpacing || 10) * .35 + rise + f * k * .50));
         }
         rooms.set(staff, room);
       }
@@ -6650,12 +6648,60 @@ const GPV_BOOST = (() => {
     };
     effect.__gpvRoom = true;
   }
+  // 드럼 아래 성부는 손의 음표·빔 위로 보내지 않는다. 점쉼표의 점과 여백도 함께 이동한다.
+  function partNotationRules() {
+    const E=AT.NotationElement;
+    for(const factory of AT.Environment.defaultRenderers) {
+      if(factory.staffId==='score' && !factory.__footRests) {
+        const create=factory.create;
+        factory.create=function(renderer,bar) {
+          const r=create.call(this,renderer,bar);
+          if(!bar.staff.isPercussion || !bar.isMultiVoice) return r;
+          const c=r.collisionHelper, base=c?.applyRestCollisionOffset;
+          if(!base) return r;
+          c.applyRestCollisionOffset=function(beat,y,step) {
+            if(beat.voice.index!==1 || !beat.isRest || !(step>0))
+              return base.apply(this,arguments);
+            const slots=this.reservedLayoutAreasByDisplayTime.get(beat.displayStart);
+            const d=beat.duration;
+            const up=d===1?0:d===2?1:d===4?3:d>=128?6:d>=32?4:2;
+            const down=d===1?1:d===2?0:d===4?3:d===8?2:d>=256?8:d>=64?6:4;
+            const line=2*step;
+            const low=r.getScoreY(2*(bar.staff.standardNotationLineCount-1))-(d===1?line:0);
+            const minY=slots ? Math.max(low,slots.bottomY+(up+.5)*step) : low;
+            const dy=Math.max(0,Math.ceil((minY-y)/line-.001))*line;
+            this.reserveBeatSlot(beat,y+dy-up*step,y+dy+down*step);
+            return dy;
+          };
+          return r;
+        };
+        factory.__footRests=true;
+      }
+      // 코드 객체와 코드처럼 적은 텍스트를 모두 처리하되 연주 지시 기호와 GP 원문은 유지한다.
+      for(const {effect:e} of factory.effectBands || []) {
+        if(!e || e.__vocalBassChords || ![E.EffectChordNames,E.EffectText].includes(e.notationElement)) continue;
+        const should=e.shouldCreateGlyph;
+        e.shouldCreateGlyph=function(settings,beat) {
+          if(!should.apply(this,arguments))return false;
+          if(this.notationElement===E.EffectText && !chordTokens(beat.text).length)return true;
+          const t=beat.voice.bar.staff.track;
+          const rank=partRank(t);
+          return rank===5 || (Math.floor(rank)===0 && (!allPartsOn() || t===melodyStaff(t.score)));
+        };
+        e.__vocalBassChords=true;
+      }
+    }
+  }
   function lyPlace(score, trackIdx) {
     try {
+      partNotationRules();
       if (LY_BAND === undefined) { LY_BAND = null; for (const f of AT.Environment.defaultRenderers) for (const b of (f.effectBands || [])) if (!LY_BAND && b.effect && b.effect.notationElement === AT.NotationElement.EffectLyrics) LY_BAND = b; }
       if (!LY_BAND || !S.api) return;
       const p = S.api.settings.display.staveProfile; let below = p === AT.StaveProfile.Tab || p === AT.StaveProfile.TabMixed;
       if (!below && p === AT.StaveProfile.Default) { const sc = score || S.score, st = sc && sc.tracks[trackIdx == null ? S.trackIndex : trackIdx] && sc.tracks[trackIdx == null ? S.trackIndex : trackIdx].staves[0]; below = !!(st && st.showTablature && !st.showStandardNotation); }
+      // 합친 공유 악보에서는 처음 연 악기가 드럼이어도 베이스 계이름은 TAB 아래쪽에 둔다.
+      const current=score || S.score, sheet=partSheet(current) || current;
+      if(allPartsOn() && sheet?.tracks.some(t=>partRank(t)===5 && t.staves.some(st=>st.showTablature && !st.showStandardNotation))) below=true;
       LY_BAND.mode = below ? 3 : 2;
       lyScoreRoom(LY_BAND.effect);
     } catch (e) { /* 무시 */ }
@@ -6713,6 +6759,7 @@ const GPV_BOOST = (() => {
       const lyricStaff = lyOnly ? melodyStaff(score) : null;
       score.tracks.forEach(t => {
         const showLy = showLy0 && (!lyOnly || t === lyricStaff);
+        const isBass = partRank(t)===5;
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
         let solN = 0, lyN = 0;
@@ -6737,7 +6784,8 @@ const GPV_BOOST = (() => {
           let ly = showLy && bt.__ly ? bt.__ly.map(x => String(x).trim() ? LY_MARK + (bt.__lyA || 'N') + (Math.round(bt.__lyX) || 0) + LY_END + x : x) : null;   // 가사 체크를 끄면 원래 가사는 그리지 않음(파일에는 그대로)
           const notes = on && !t.isPercussion && bt.notes ? bt.notes.filter(x => !x.isTieDestination && !x.isDead) : [];   // X 는 음이 없으니 계이름도 없음
           if (notes.length) {
-            const top = Math.max(...notes.map(x => x.realValue));
+            // 베이스 화음은 최저 실음으로 읽고 보컬 가사 표시 여부와 무관하게 계이름을 만든다.
+            const top = (isBass ? Math.min : Math.max)(...notes.map(x => x.realValue));
             if (isFinite(top)) {
               const mb = score.masterBars[bi], ks = mb ? +mb.keySignature || 0 : 0, doPc = ((ks * 7) % 12 + 12) % 12;
               let s = SOLFA_MARK + (ks < 0 ? SOLFA_F : SOLFA_S)[((top - doPc) % 12 + 12) % 12];
@@ -13125,11 +13173,6 @@ const GPV_BOOST = (() => {
     const pv = B.kind === 'tab' ? (B.gap || 8) * 0.6 : 6; i.style.left = B.x + 'px'; i.style.top = (B.y + neDy(B) - pv) + 'px'; i.style.width = B.w + 'px'; i.style.height = (B.h + pv * 2) + 'px'; if (NE.histBar === B.bi) i.className = 'on'; box.appendChild(i); const ar = B.w * B.h, cur = done.get ? null : null; const pv0 = big.get(B.bi); if (!pv0 || ar > pv0.ar) big.set(B.bi, { ar, i }); });
     big.forEach((v, bi) => { const n = document.createElement('b'); n.textContent = String(rank.get(bi)); v.i.appendChild(n); });   // 번호는 그 마디의 가장 큰(보이는) 상자에
   }
-  function bassSource() {
-    if (!allPartsOn()) return null;
-    return S.score?.tracks.find(t=>/베이스|\bbass\b/i.test(t.name)) ||
-      S.score?.tracks.find(t=>t.playbackInfo?.program>=32 && t.playbackInfo.program<=39);
-  }
   function scoreHeaderOn() {
     return S.mode!=='doc' && S.score && (allPartsOn() || Math.floor(partRank(S.score.tracks[S.trackIndex] || {}))===0);
   }
@@ -13144,7 +13187,8 @@ const GPV_BOOST = (() => {
     if (!root || !scoreHeaderOn() || !S.systems) return;
     const box=document.createElement('div');
     box.id='scoreHeaders'; box.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';
-    const bass=bassSource(), bounds=new Map();
+    const sheet=partSheet(S.score)||S.score, vocal=melodyStaff(sheet);
+    const bass=allPartsOn() && vocal && sheet.tracks.find(t=>partRank(t)===5), bounds=new Map();
     if (bass) for (const sys of S.api?.boundsLookup?.staffSystems || []) for(const bb of sys.bars) bounds.set(bb.index,bb);
     const scale=S.scale||1, numberPx=Math.max(8,10*scale), gap=Math.max(1,2*scale);
     const solfa=chordMode()==='solfa', shift=solfa ? (TRN.susp?0:TRN.semi) : trnChordShift();
@@ -13164,8 +13208,13 @@ const GPV_BOOST = (() => {
         (numberBottom-chordTop)+'px;font:bold '+numberPx+'px/1 Arial';
       line.appendChild(number);
       box.appendChild(line);
-      const bar=bass?.staves[0]?.bars[i];
-      if(!bar) continue;
+      // 해당 마디에 보컬 코드가 없을 때만 베이스 코드를 보컬 위치에 한 번 보충한다.
+      const bar=bass && bass.staves[0]?.bars[i];
+      if(!bar || vocal.staves.some(st=>st.bars[i]?.voices.some(v=>v.beats.some(b=>b.hasChord || chordTokens(b.text).length)))) continue;
+      const vb=bounds.get(i)?.bars.find(b=>b.beats.some(x=>x.beat.voice.bar.staff.track===vocal));
+      if(!vb)continue;
+      const vocalTop=vb.visualBounds.y+(sy.dy||0);
+      const chordY=Math.max(0,vocalTop-chordH-(Math.abs(vocalTop-top-space)<2 ? numberPx+gap+2 : gap));
       let slots;
       const seen=new Set();
       for(const v of bar.voices) for(const beat of v.beats) {
@@ -13177,7 +13226,7 @@ const GPV_BOOST = (() => {
         const x=pos ? pos.onNotesX-bb.x : bb.w*beat.playbackStart/S.score.masterBars[i].calculateDuration();
         const span=document.createElement('span');
         span.textContent=words.map(w=>{ const name=solfa?chordView(w):w; return shift?trnSpell(chordShift(name,shift)):name; }).join(' ');
-        span.style.cssText='position:absolute;top:0;left:'+Math.max(1,x-4*scale)+'px'+chordStyle;
+        span.style.cssText='position:absolute;top:'+(chordY-chordTop)+'px;left:'+Math.max(1,x-4*scale)+'px'+chordStyle;
         line.appendChild(span);
       }
     }

@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import worker from '../worker/sound-worker.js';
-const files=new Map(), writes=new Map();
+const files=new Map(), writes=new Map(),meta=new Map();
 const bucket={
- async put(k,v,opt){if(opt?.onlyIf&&files.has(k))return null;files.set(k,v);writes.set(k,1+(writes.get(k)||0));return {key:k};},
+ async put(k,v,opt){if(opt?.onlyIf&&files.has(k))return null;files.set(k,v);meta.set(k,opt?.customMetadata);writes.set(k,1+(writes.get(k)||0));return {key:k};},
  async head(k){return files.has(k)?{key:k}:null;},
  async get(k){if(!files.has(k))return null;const v=files.get(k);return {text:async()=>v,json:async()=>JSON.parse(v),body:v};},
- async list({prefix}){return {objects:[...files].filter(([k])=>k.startsWith(prefix)).map(([key,s])=>({key,size:s.length,uploaded:new Date()})),truncated:false};}
+ async list({prefix}){return {objects:[...files].filter(([k])=>k.startsWith(prefix)).map(([key,s])=>({key,customMetadata:meta.get(key),size:s.length,uploaded:new Date()})),truncated:false};}
 };
 const env={MODELS:bucket,ADMIN_KEY:'fixture-owner',VIEW_KEY:'fixture-member',REPO:'fixture'};
 const req=(path,auth='',method='GET',body)=>worker.fetch(new Request('https://local.invalid/'+path,{method,body,headers:{Authorization:'Bearer '+auth,Origin:'https://hotuni-cpu.github.io'}}),env);
@@ -103,7 +103,7 @@ try{
    assert.equal(record.data.evidence,reports.find(x=>x.id===record.data.id).evidence);
  }
  console.log('Study scheduler + admin import: readback, manual redirect and receipt preservation OK');
- const samples=reports,feed=Array.from({length:14},(_,i)=>({...samples[0],id:'test-'+i}));
+ const samples=reports,feed=reports.slice(0,3).concat(Array.from({length:11},(_,i)=>({...samples[0],id:'test-'+i})));
  globalThis.fetch=async()=>Response.json(feed);
  await worker.scheduled({},env);
  feed.push({...samples[1],id:'test-new'});await worker.scheduled({},env);
@@ -145,3 +145,88 @@ try{
  assert.equal((await resp.json()).result?.decision,'uncertain');
 }finally{globalThis.fetch=old;}
 console.log('Research site origin, offline parent before opinion, text-only GPT mock OK');
+
+const types=['lyrics','timing','sync','bar','barLyrics'];
+const reviewer=ctx.SoohoStudy.client({key:()=>current,owner:()=>true,review:async input=>({
+  scope:'change-only',method:'mock',reason:input.type,decision:input.type==='bar'?'disagree':'agree',confirmed:true
+})});
+await reviewer.start();
+let held=0;
+const ids=[];
+for(const type of types){
+  const input={...data,type,bar:19,engine:'mock',source:'complete'};
+  const pid=await reviewer.enqueue('owner',input);ids.push(pid);await c.flush();
+  await reviewer.tryReview(pid,input);await reviewer.flush();
+}
+for(const {id:rid} of await c.list('review')){
+  const {data:r}=await c.read('review',rid);
+  if(ids.includes(r.parent)&&r.decision==='uncertain'&&r.confirmed===false&&r.evidenceStatus==='missing-original'&&
+     r.groundTruth===false&&r.opinion===(r.reason==='bar'?'disagree':'agree'))held++;
+}
+const putRecord=async(kind,d)=>{
+ const body=JSON.stringify({v:1,kind,t:28,data:d}),rid=await ctx.SoohoStudy.hash(body);
+ return (await req('study/'+kind+'/'+rid,env.ADMIN_KEY,'PUT',body)).status;
+};
+const dangling=await putRecord('verdict',{...verdict,parentKind:'owner',parent:'b'.repeat(64)});
+console.log('Change-only opinions held with evidence and parent',held,'/ 5; dangling verdict status',dangling);
+assert.equal(held,5);assert.equal(dangling,409);
+const linked={...verdict,parentKind:'owner',parent:ids[0],origin:'private-lab'};
+assert.equal(await putRecord('verdict',{...linked,parentKind:'study'}),400);
+assert.equal(await putRecord('verdict',{...linked,category:'objective'}),400);
+assert.equal(await putRecord('verdict',{...linked,parentKind:'candidate'}),409);
+assert.equal(await putRecord('verdict',linked),200);
+assert.equal(await putRecord('verdict',linked),200);
+const queue=await c.ownerQueue();
+assert(queue.length>8);
+const firstOpinion=queue.findIndex(r=>r.reviewId);
+assert(firstOpinion>0&&queue.slice(firstOpinion).every(r=>r.reviewId));
+const row=queue.find(r=>r.id===ids[0]);
+assert(row.verdictId&&row.reviewId);
+assert.equal((await c.read('owner',row.id)).data.origin,'owner-confirmed');
+assert.equal((await c.read('candidate',candidate)).data.origin,'engine-candidate');
+const els=new Map(),elem=()=>({value:'',style:{},append(){},replaceChildren(){},setAttribute(){}});
+const byId=id=>{if(!els.has(id))els.set(id,elem());return els.get(id);};
+const page=vm.createContext({document:{createElement:elem,getElementById:byId},c,row});
+const js=s=>vm.runInContext(s,page);
+js(code('admin/gpt-review.html').split('<script>')[1].split('</script>')[0]);
+await js(`(async()=>{
+  const item=showRemote(await c.read('owner',row.id),row.id);
+  await describeOwner(c,row,item);
+  items=normalize([item]);choose(items[0]);
+})()`);
+assert.match(byId('reviewMeta').textContent,/원본 대조 보류.*수정 전후만 검토.*개인 취향/);
+byId('classify').value='preference';byId('correct').value='mock';byId('save').onclick();
+assert.equal(js('decisions.get(selected.id).parentKind'),'owner');
+assert.equal(js('decisions.get(selected.id).parent'),row.id);
+js('decisions.clear()');
+for(const kind of ['review','study']){
+ const [entry]=await c.list(kind);
+ page.doc=await c.read(kind,entry.id);page.rid=entry.id;
+ js('items=normalize([showRemote(doc,rid)]);choose(items[0])');
+ assert.equal(byId('save').disabled,true);byId('save').onclick();assert.equal(js('decisions.size'),0);
+ assert.equal(byId('pending').textContent,0);
+}
+await ctx.AIHelp.importFile({text:async()=>JSON.stringify({records:[{...linked,verdictId:row.verdictId}]})},true);
+const kept=JSON.parse(localStorage.getItem('sooho.gpt.private-export.v1')).at(-1);
+assert.equal(kept.parent,row.id);assert.equal(kept.verdictId,row.verdictId);
+const {syncStudies}=await import('../worker/music-study.js');
+const input=JSON.parse(code('study-reports.json')),mockFiles=new Map();
+const mockEnv={MODELS:{...bucket,put:async(k,v)=>mockFiles.set(k,v),get:async k=>mockFiles.has(k)?{text:async()=>mockFiles.get(k),json:async()=>JSON.parse(mockFiles.get(k))}:null}};
+const sync=rows=>syncStudies(mockEnv,async()=>Response.json(rows));
+assert.equal((await sync([input[0],input[0]])).checked,1);
+const changed={...input[0],issue:'other'};
+await assert.rejects(sync([input[0],changed]),/conflicting/);
+await assert.rejects(sync([changed]),/history changed/);
+assert.equal(mockFiles.size,2);
+assert.equal((await sync(input.slice(0,4))).checked,Math.min(4,input.length));
+assert([...writes].every(([path,n])=>n===1||path.endsWith('/receipt.json')));
+let release;
+const before=c.state().pending;
+const guarded=ctx.SoohoStudy.client({key:()=>current,owner:()=>true,review:()=>new Promise(r=>{release=r;})});
+await guarded.start();
+const oldResponse=guarded.tryReview('c'.repeat(64),data);
+current='fixture-other';await guarded.start();
+release({decision:'agree'});await oldResponse;
+assert.equal(guarded.state().pending,0);
+current=env.ADMIN_KEY;assert.equal(c.state().pending,before);
+console.log('Owner-first queue, linked private verdict, read-only research, deduplicated append and account switch OK');

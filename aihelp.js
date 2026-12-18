@@ -83,6 +83,12 @@
     if(!x||(!x.title&&!x.song)||!Object.keys(x).some(k=>!['title','song','src'].includes(k)))return null;
     const classification=o.kind==='owner-verdict'?(o.confirmed===true&&o.category==='preference'?'preference':o.confirmed===true&&o.category==='objective'&&sourceImage(o.source)?'objective':'uncertain'):'unclassified-owner-edit';
     const at=Number(o.t||o.at)||now();
+    if(o.kind==='owner-verdict'&&o.origin==='private-lab'&&o.parentKind==='owner'&&/^[0-9a-f]{64}$/.test(o.parent)){
+      // A completion has no pixel proof. Use its identity only for personal
+      // choices and revocations, never as a reusable symbol or training page.
+      return {at,classification:classification==='preference'?'preference':'uncertain',example:x,
+        ref:{title:songKey(o.title),type:o.type,completion:true},target:'owner:'+o.parent};
+    }
     const ref=o.kind==='owner-verdict'?verdictRef(o):null;
     return {at,classification,example:x,...(ref?{ref,target:verdictTarget(ref)}:{})};
   }
@@ -109,7 +115,7 @@
     const rows=currentOwnerEdits(),objective=new Map(),preference=new Map();
     const add=(map,key,fields,r)=>{
       const v=map.get(key)||{...fields,targets:new Set(),pages:new Set(),songs:new Set()};
-      v.targets.add(r.target);v.pages.add(r.ref.fp);v.songs.add(r.ref.title);map.set(key,v);
+      v.targets.add(r.target);if(r.ref.fp)v.pages.add(r.ref.fp);v.songs.add(r.ref.title);map.set(key,v);
     };
     const counts={objective:0,preference:0,unclassified:0,uncertain:0,conflicts:0};
     for(const r of rows){
@@ -127,11 +133,13 @@
         const to=type==='digit'?validFret(value):type==='chord'?literalChord(value):null;
         if(from&&to&&from!==to)add(objective,JSON.stringify([type,from,to]),{type,from,to},r);
       }else if(r.classification==='preference'&&typeof value==='string'&&value){
+        if(r.ref.completion&&(!r.ref.title||value.length>=240))continue;
         const context=[String(e.partKind||''),String(e.partIndex??''),String(e.instrument||'')].join('|');
-        add(preference,JSON.stringify([type,context,value]),{type,context,value},r);
+        if(r.ref.completion)add(preference,JSON.stringify(['completion',type,context,value]),{type,context,value,completion:true},r);
+        else add(preference,JSON.stringify([type,context,value]),{type,context,value},r);
       }
     }
-    const summarize=(m,independent)=>[...m.values()].filter(v=>v.targets.size>=2&&(!independent||v.pages.size>=2)).map(v=>{
+    const summarize=(m,independent)=>[...m.values()].filter(v=>v.targets.size>=2&&(!independent||v.pages.size>=2)&&(!v.completion||v.songs.size>=2)).map(v=>{
       const {targets,pages,songs,...fields}=v;return {...fields,examples:targets.size,distinctPages:pages.size,distinctSongs:songs.size,candidateOnly:true};
     }).sort((a,b)=>b.examples-a.examples).slice(0,50);
     return {counts,objectiveCandidates:summarize(objective,true),preferenceCandidates:summarize(preference,false),confirmedAccuracy:null,preferenceMatch:null};
@@ -218,7 +226,7 @@
       if(seen.has(row.id))continue;
       const o=await c.read('verdict',row.id);
       if(c!==study||!S.owner||studyKey()!==boundKey)return;
-      if(o.data?.kind==='owner-verdict')fresh.push({id:row.id,value:o.data});
+      if(o.data?.kind==='owner-verdict')fresh.push({id:row.id,value:{...o.data,verdictId:row.id}});
     }
     if(fresh.length){
       const records=fresh.map(x=>x.value).sort((a,b)=>a.t-b.t);
@@ -926,7 +934,10 @@
         const src = canvases[mi]; if (!src) return;
         (m.digits || []).forEach(d => {
           if (d.ignored || d.merged || d.verified || !d.box) return;
-          if (E3 && E3.eligible && E3.eligible(d) && !((!claudeLive() && d.smallPair) || (S.owner && !claudeLive() && (d.guessed||d.inferred||d.synthetic||d.filled)))) return;
+          // Consensus permits rendering, but cannot erase a weak or inferred reading.
+          const weak=d.agree&&((Number.isFinite(d.score)&&d.score<.83)||(Number.isFinite(d.margin)&&d.margin<.045));
+          const needsReview=S.owner&&!d.gptAccepted&&(d.guessed||d.guess||d.inferred||d.synthetic||d.filled||weak);
+          if(E3?.eligible?.(d)&&(claudeLive()||(!d.smallPair&&!needsReview)))return;
           const st = (m.staves || []).find(s => d.y >= s.top - 1 && d.y <= s.bot + 1);
           digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label, fp: fps[mi], x: d.x / src.width, y: d.y / src.height });
         });
@@ -1295,6 +1306,12 @@
           fp:validFp(r.fp)?r.fp:null,x:validPosition(r.x)?r.x:null,y:validPosition(r.y)?r.y:null,sourceHash:validProof(r.sourceHash)?r.sourceHash:null,source,
           measure:Number.isInteger(r.measure)?r.measure:null,originalMeasure:Number.isInteger(r.originalMeasure)?r.originalMeasure:null,partKind:['melody','tab'].includes(r.partKind)?r.partKind:null,partIndex:Number.isInteger(r.partIndex)?r.partIndex:null,
           engineGuess:editValue(r.engineGuess),gptProposal:editValue(r.gptProposal),reason:String(r.reason||'').slice(0,400),reasons:Array.isArray(r.reasons)?r.reasons.filter(x=>typeof x==='string').slice(0,12).map(x=>x.slice(0,80)):[],importedAt:now()};
+        if(fromStudy&&/^[a-f0-9]{64}$/.test(r.verdictId)){
+          v.verdictId=r.verdictId;v.origin='private-lab';
+          if(['owner','candidate'].includes(r.parentKind)&&/^[a-f0-9]{64}$/.test(r.parent)){
+            v.parent=r.parent;v.parentKind=r.parentKind;
+          }
+        }
         if(!v.title||!v.type)continue;
         const e=ownerEditEntry(v),prev=e?.target&&currentOwnerEdits().find(z=>z.target===e.target);
         if(prev&&(prev.at>e.at||sameVerdict(prev,e)))continue;

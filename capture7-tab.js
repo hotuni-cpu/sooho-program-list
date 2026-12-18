@@ -63,16 +63,21 @@
     let region=opt.region, pending=[], total=0, seen=0, pixels=0, end=false;
     let timer, reader, resolve, reject, active, sample, error, limit=false, next=0;
     const lines=[], overlap=7;
+    let guitar=0, missing=0;
     const result=new Promise((ok,no)=>{ resolve=ok; reject=no; });
 
     async function process(frames){
       if(!frames.length) return;
       const width=shot.width, height=shot.height, src=batchSource(frames,width,height,signal);
       try{
-        const part=await Cap7.run(src,{mode:opt.mode,perLine:opt.perLine,region:{x:0,y:0,w:width,h:height}});
+        const part=await Cap7.run(src,{guitar:opt.guitar,mode:opt.mode,perLine:opt.perLine,region:{x:0,y:0,w:width,h:height}});
         signal.throwIfAborted();
         // 잘린 구간 양쪽에서 같은 줄을 읽었을 때만 겹친 부분을 걷어 낸다.
         // 떨어져서 다시 나오는 후렴은 원래 순서대로 남긴다.
+        if(part.info.guitar){
+          guitar=part.info.guitar;
+          missing+=part.info.missing;
+        }
         const found=part.systems.filter(s=>s.lines>=4);
         let skip=0;
         for(let n=Math.min(6,lines.length,found.length); n>0; n--){
@@ -167,8 +172,10 @@
         if(error) throw error;
         if(pending.length && (total===pending.length || pending.length>overlap)) await process(pending);
         signal.throwIfAborted();
+        if(guitar && !lines.length) throw new Error('선택한 기타의 6줄 타브를 찾지 못했습니다. 두 타브가 모두 보이는지 확인해 주세요.');
         if(!lines.length) throw new Error('악보 줄이 보이지 않습니다. 유튜브 영상에서 악보를 크게 띄운 뒤 미리보기에서 악보 부분을 직접 선택해 주세요.');
-        resolve({systems:lines,region:null,limited:limit});
+        const systems=guitar ? lines.filter(s=>s.guitar===guitar) : lines;
+        resolve({systems,region:null,limited:limit,info:{guitar,missing}});
       }).catch(reject).finally(()=>{
         pending=[]; shot.width=shot.height=0;
         signal.removeEventListener('abort',finish);

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-18 17:42">
+<meta name="sooho-upgrade" content="2026-12-18 18:08">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -81,6 +81,14 @@
 
   <div class="card">
     <h2><span class="stepno">1</span> 영상 넣기</h2>
+    <div class="row"><span class="l">추출할 파트</span>
+      <div class="seg" role="radiogroup" aria-label="추출할 파트">
+        <label><input type="radio" name="guitar" value="1" checked> 기타 1</label>
+        <label><input type="radio" name="guitar" value="2"> 기타 2</label>
+        <label><input type="radio" name="guitar" value="0"> 원본 전체</label>
+      </div>
+    </div>
+    <div id="guitarHint" role="status" class="muted" style="margin-bottom:10px">위에서 첫 번째 6줄 타브만 추출합니다. 드럼이나 다른 악기는 원본 전체를 선택하세요.</div>
     <label for="videoUrl"><strong>동영상 주소 · 유튜브 또는 영상 파일</strong></label>
     <input id="videoUrl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://youtu.be/… 또는 https://…/영상.mp4" aria-describedby="urlHelp">
     <div id="urlHelp" class="muted" role="status">유튜브 주소를 넣으면 최근 작업을 찾거나 재생 화면에서 악보를 모을 수 있습니다. MP4·WebM 직접 주소는 바로 추출합니다.</div>
@@ -217,12 +225,11 @@
       <div class="muted">「인공지능」은 1번 프로그램과 같은 공용 악보 인식 엔진을 씁니다. 읽기는 아래 단추를 눌렀을 때만 합니다.</div>
     </details>
     <div id="readBox" class="note" hidden>가사·계이름 「인공지능」은 아직 이 악보를 읽지 않았습니다(지금은 캡처 그대로). <button id="readBtn" type="button">🔎 인공지능으로 읽기 시작</button></div>
-    <!-- 1단·2단 악보 (2026-12-07 수호: 「여기 옵션에 1단악보, 2단악보 옵션 주고 자동으로 파란불 들어오게 해줘」): 캡처한 악보를 보고 저절로 고른다. 「새로 그리기」에 쓰인다 -->
     <div class="row"><span class="l">악보 모양</span>
       <div class="seg" role="radiogroup" aria-label="악보 모양">
-        <label><input type="radio" name="staves" value="1"> 1단 악보 (타브만)</label>
-        <label><input type="radio" name="staves" value="2" checked> 2단 악보 (오선 + 타브)</label>
-      </div><span class="muted" id="stavesMsg">「새로 그리기」에 쓰여요. 캡처한 악보를 보고 저절로 골라요.</span></div>
+        <label><input type="radio" name="staves" value="1" checked> 1단 타브 악보</label>
+        <label><input type="radio" name="staves" value="2"> 2단 악보 (오선 + 타브)</label>
+      </div><span class="muted" id="stavesMsg">「새로 그리기」의 기본은 1단 타브 악보입니다.</span></div>
     <div class="row"><span class="l">그리는 방법</span>
       <div class="seg" role="radiogroup" aria-label="악보 그리는 방법">
         <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
@@ -244,13 +251,13 @@
 
 <script src="resume.js?v=9"></script>
 <script src="drum-score.js?v=2"></script>
-<script src="capture7-core.js?v=7.10.0"></script>
-<script src="capture7-tab.js?v=2"></script>
+<script src="capture7-core.js?v=7.11.0"></script>
+<script src="capture7-tab.js?v=3"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
 <script src="tabscan.js?v=129"></script>
 <script src="tabdraw.js?v=1"></script>
-<script src="aihelp.js?v=23"></script>
+<script src="aihelp.js?v=24"></script>
 <script>
 (function(){
 'use strict';
@@ -264,12 +271,7 @@ function lyScale(){ var v = $('lySize') ? +$('lySize').value : 1; return v >= 0.
 function lyFontReady(){ var v = $('lyFont') ? $('lyFont').value : 'gothic'; if(!v || v === 'gothic') return Promise.resolve();
   try{ var id = 'lyf-' + v.replace(/\W/g, '_'); if(!document.getElementById(id)){ var l = document.createElement('link'); l.id = id; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=' + v.replace(/ /g, '+') + ':wght@400;600;700&display=swap'; document.head.appendChild(l); }
     return Promise.race([new Promise(function(r){ setTimeout(r, 400); }).then(function(){ return document.fonts.load('600 20px "' + v + '"', '가나Ab'); }), new Promise(function(r){ setTimeout(r, 5000); })]).catch(function(){}); }catch(e){ return Promise.resolve(); } }
-/* 캡처한 악보가 1단(타브만)인지 2단(오선 + 타브)인지: 첫 줄 그림에서 가로로 길게 이어진 줄을 센다 — 타브 4·6줄, 오선 5줄, 둘 다면 9·11줄 */
-function countStaffLines(c){ try{ var w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, n = 0, run = false;
-    for(var y = 0; y < h; y++){ var dark = 0, tot = 0; for(var x = Math.floor(w * 0.15); x < w * 0.85; x += 3){ var i = (y * w + x) * 4; if(d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 150) dark++; tot++; } var on = dark / tot > 0.6; if(on && !run) n++; run = on; }
-    return n; }catch(e){ return 0; } }
-function autoStaves(){ try{ if(S.stavesUser || !S.systems || !S.systems.length) return; var s0 = S.systems.filter(function(x){ return x.on; })[0] || S.systems[0], n = countStaffLines(s0.src); if(!n) return;
-    var v = n >= 9 || n === 5 ? '2' : '1'; setRadio('staves', v); $('stavesMsg').textContent = '캡처한 악보가 ' + (v === '1' ? '1단(타브만)' : '2단(오선 + 타브)') + '이라 저절로 골랐어요. 「새로 그리기」에 쓰여요.'; }catch(e){} }
+
 $('ver').textContent = '엔진 ' + (window.Cap7 ? Cap7.version : '?') + ' · 최종 업그레이드 ' + document.querySelector('meta[name="sooho-upgrade"]').content;
 
 function setSt(t, pct, done){
@@ -279,7 +281,30 @@ function setSt(t, pct, done){
   $('btnHome').textContent = done ? '🏠 홈 ✓' : '🏠 홈';
 }
 var urlInput = $('videoUrl'), urlHelp = $('urlHelp'), urlHint = urlHelp.textContent, urlJob = null;
+function guitarHint(){
+  var part = +radio('guitar');
+  var msg = part ? '위에서 ' + (part === 1 ? '첫' : '두') + ' 번째 6줄 타브만 추출합니다.' : '드럼, 베이스, 오선 등 원본의 모든 단을 유지합니다.';
+  if(S.systems.length && S.requestedPart !== part){
+    msg += S.vw ? ' [악보 캡처하기]를 다시 눌러 주세요.' : ' 파트를 바꾸려면 영상을 다시 넣어 주세요.';
+  }else if(part === 2) msg += ' 두 타브가 모두 보이는 영상을 사용하세요.';
+  else if(part) msg += ' 드럼이나 다른 악기는 원본 전체를 선택하세요.';
+  $('guitarHint').textContent = msg;
+}
+var partChanged = false;
+document.querySelectorAll('input[name=guitar]').forEach(function(e){
+  e.addEventListener('change',function(){ partChanged=true; guitarHint(); });
+});
+// 다시 캡처하기 전까지 이전 악보를 새 파트로 저장하지 않는다.
+['finishBtn','gp','pdf'].forEach(function(id){
+  $(id).addEventListener('click',function(e){
+    if(S.systems.length && S.requestedPart !== +radio('guitar')){
+      e.preventDefault(); e.stopImmediatePropagation(); guitarHint();
+      setSt($('guitarHint').textContent,0); $('guitarHint').scrollIntoView({block:'center'});
+    }
+  },true);
+});
 function setGo(dis){
+  document.querySelectorAll('input[name=guitar]').forEach(function(e){ e.disabled = !!(S.busy || urlJob || watchSession); });
   if(watchSession){ $('go').disabled = true; $('goTopHint').textContent = '1번에서 탭 공유를 마치세요.'; return; }
   if(watchReady && urlInput.value.trim() && !S.busy){
     $('go').disabled = !!urlJob || $('watchShare').disabled;
@@ -570,7 +595,7 @@ $('watchStart').onclick=async function(){
     guideWatch('유튜브 탭에서 영상을 재생하세요. 악보가 끝나면 [수집 끝내고 악보 만들기] 또는 브라우저의 [공유 중지]를 누르세요.');
     setSt('영상에 악보가 나타나면 자동으로 수집합니다.',0);
     session.collector=Cap7Tab.collect(preview,signal,{
-      region:session.region,mode:radio('mode'),perLine:+$('perLine').value||0,
+      region:session.region,guitar:+radio('guitar'),mode:radio('mode'),perLine:+$('perLine').value||0,
       progress:function(total,lines,region){
         if(watchSession!==session || !session.stream) return;
         drawWatchBox(region);
@@ -590,7 +615,7 @@ $('watchStart').onclick=async function(){
     scoreWatch=session.source.key;
     videoChosen=true; activeVideo=null;
     if(S.url){ vid.pause();vid.removeAttribute('src');vid.load();URL.revokeObjectURL(S.url); }
-    S.url=null; S.vw=S.vh=0; S.keepMeta=false; S.region=null; S.stavesUser=false;
+    S.url=null; S.vw=S.vh=0; S.keepMeta=false; S.region=null;
     S.fileName='유튜브 악보'; $('vf').value=''; $('prevFile').hidden=true;
     pv.width=pv.height=0; drag=null; $('regInfo').textContent='';
     $('title').value=''; $('artist').value=''; $('saveMsg').textContent='';
@@ -628,13 +653,16 @@ async function openWatch(url, job){
   if(systems.length && source && source.systems !== systems){
     prepareWatch(id,key); return;
   }
-  if(!systems.length){
+  if(systems.length && S.requestedPart !== +radio('guitar') && (!source || !S.vw)){
+    prepareWatch(id,key); return;
+  }
+  if(!systems.length || S.requestedPart !== +radio('guitar')){
     if(!source || !S.vw){ urlNote('이 영상은 아직 읽는 중입니다. 잠시 뒤 악보 캡처하기를 눌러 주세요.'); return; }
-    var result = await Cap7.run(makeSource(vid, job.signal), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, n){
+    var result = await Cap7.run(makeSource(vid, job.signal), { guitar: +radio('guitar'), mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, n){
       if(!job.signal.aborted) urlNote(S.vw + '×' + S.vh + ' · 이 기기의 영상에서 악보 추출 ' + Math.round(n * 100) + '%');
     });
     if(job.signal.aborted || job !== urlJob || source !== activeVideo || systems !== S.systems || S.busy) return;
-    if(!result.systems.length){ urlNote('이 기기의 영상에서 악보를 찾지 못했습니다.', true); return; }
+    if(!result.systems.length){ urlNote(+radio('guitar') === 2 ? '기타 2의 6줄 타브를 찾지 못했습니다.' : '이 기기의 영상에서 악보를 찾지 못했습니다.', true); return; }
     acceptSystems(result, vid.duration, true);
     scoreWatch = key; source.systems = systems = S.systems;
     $('result').textContent = '원본 ' + S.vw + '×' + S.vh + ' · 악보 ' + systems.length + '줄';
@@ -695,15 +723,16 @@ async function openVideoUrl(){
     await initialRestore;
     signal.throwIfAborted();
     if(S.busy) throw new Error('busy');
-    var result = await Cap7.run(makeSource(player, signal), { mode: radio('mode'), perLine: +$('perLine').value || 0 }, function(t, progress){
+    var result = await Cap7.run(makeSource(player, signal), { guitar: +radio('guitar'), mode: radio('mode'), perLine: +$('perLine').value || 0 }, function(t, progress){
       if(!signal.aborted) urlNote(size + ' · 악보 추출 ' + Math.round(progress * 100) + '%');
     });
     signal.throwIfAborted();
+    if(!result.systems.length && +radio('guitar') === 2) reason = '기타 2의 6줄 타브를 찾지 못했습니다. 기존 악보는 유지됩니다.';
     if(!result.systems.length || S.busy || urlJob !== job) throw new Error('score');
     acceptSystems(result, player.duration, true); scoreWatch = watch;
     videoChosen = true; activeVideo = null;
     if(S.url){ vid.pause(); vid.removeAttribute('src'); vid.load(); URL.revokeObjectURL(S.url); }
-    S.url = null; S.vw = S.vh = 0; S.keepMeta = false; S.region = null; S.stavesUser = false;
+    S.url = null; S.vw = S.vh = 0; S.keepMeta = false; S.region = null;
     S.fileName = '동영상 악보'; $('vf').value = ''; $('prevFile').hidden = true;
     pv.width = pv.height = 0; drag = null; $('regInfo').textContent = '';
     $('title').value = ''; $('artist').value = ''; $('saveMsg').textContent = '';
@@ -735,7 +764,7 @@ var activeVideo = null, videoChosen = false;
 /* 다른 영상을 여는 동안에는 현재 악보의 이름과 편집 정보를 그대로 둔다. */
 function setCaptureName(name, before){
   var pn = parseName(name.replace(/\.[^.]+$/, ''));
-  S.fileName = name; S.stavesUser = false;
+  S.fileName = name;
   if(!before || $('title').value === before.title) $('title').value = pn.title;
   if(!before || $('artist').value === before.artist) $('artist').value = pn.artist;
 }
@@ -926,6 +955,9 @@ $('pvT').addEventListener('input', function(){ drawPreview(); });
 $('regionBox').addEventListener('toggle', function(){ if(this.open) drawPreview(); });
 
 function acceptSystems(r, duration, fromUrl){
+  S.requestedPart = +radio('guitar');
+  S.guitar = r.info && r.info.guitar || 0;
+  S.missing = r.info && r.info.missing || 0;
   clearDrum();
   var systems = r.systems.map(function(f){
     var src = frameToCanvas(f);
@@ -951,11 +983,12 @@ $('go').addEventListener('click', async function(){
   T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked && window.claude && window.claude.use) diagStart(); else DIAG = null;
   try{
     if(source !== activeVideo) return;
-    var r = await Cap7.run(makeSource(), { mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
+    var r = await Cap7.run(makeSource(), { guitar: +radio('guitar'), mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
     if(source !== activeVideo) return;
-    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
+    var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { guitar: +radio('guitar'), mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
     if(!r.systems.length){
       if(GRAB.n && GRAB.none * 2 > GRAB.n) setSt('영상 장면을 받지 못했어요 (' + GRAB.n + '장 중 ' + GRAB.none + '장이 빈 그림).', 0);
+      else if(+radio('guitar') === 2) setSt('기타 2의 6줄이 모두 보이는 장면이 없습니다. 두 타브를 함께 포함해 주세요. 기존 악보는 유지됩니다.',0);
       else {
         setSt('악보 줄을 찾지 못했어요. ' + (prior.length ? '기존 악보는 유지했습니다. ' : '') + '2번의 「캡처 설정」에서 악보 자리를 직접 정하거나 영상 종류를 바꿔 보세요.', 0);
         $('regionBox').open = true; $('regionBox').parentNode.open = true; paintPreview();
@@ -996,7 +1029,8 @@ function renderSysList(){
     b.addEventListener('click', function(){ s.on = !s.on; row.className = 'sys' + (s.on ? '' : ' off'); b.textContent = s.on ? '빼기' : '넣기'; clearAfterCapture('줄을 바꿨어요. [악보 이어 붙이기]를 다시 눌러 주세요.'); saveLast(); });
     row.appendChild(no); row.appendChild(c); row.appendChild(b); (i < 2 ? box : more).appendChild(row);     // 처음 2줄만 보이고 나머지는 「자세히 보기」 안에
   });
-  $('sysCard').hidden = !S.systems.length; $('sysCount').textContent = '(' + S.systems.length + '줄)';
+  $('sysCard').hidden = !S.systems.length; $('sysCount').textContent = (S.guitar ? '기타 ' + S.guitar + ' · ' : '') + S.systems.length + '줄' +
+    (S.missing ? ' · 선택한 타브를 확인할 수 없어 ' + S.missing + '개 장면 제외' : '');
   $('sysMoreBox').hidden = S.systems.length <= 2; $('sysMoreSum').textContent = '자세히 보기 (나머지 ' + Math.max(0, S.systems.length - 2) + '줄)';
 }
 
@@ -1006,7 +1040,7 @@ function clearAfterCapture(msg){
   $('lineList').innerHTML = ''; $('lineMore').innerHTML = ''; $('lineMoreBox').hidden = true; $('longWrap').hidden = true; $('longBox').innerHTML = ''; $('lineCount').textContent = '';
   $('stitchCard').hidden = !S.systems.length; $('stitchBtn').disabled = !S.systems.length; $('finishBtn').disabled = !S.systems.length;   /* 캡처만 했어도 5번을 누를 수 있다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게 5번 악보 완성을 활성화해줘」) */
   $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
-  autoStaves();
+  guitarHint();
 }
 function clearFinished(){ S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
 /* ───── 4.5 악보 이어 붙이기: 캡처한 그림(켜 둔 것)들을 겹친 만큼 포개어 잇고 마디선에서 다시 줄로 ───── */
@@ -1395,7 +1429,7 @@ async function drawNew(bytes, per){
 async function ai7ReadTab(rec, alive){
   if(S.fromUrl) return null;
   var H = window.AIHelp; if(!H || !H.readTab) return null;
-  return H.readTab((S.lines || []).map(function(s){ return s.rsrc || s.src; }), rec.tab, { title: $('title').value.trim(), from: 'capture7', alive: alive,
+  return H.readTab((S.lines || []).map(function(s){ return s.rsrc || s.src; }), rec.tab, { title: $('title').value.trim(), from: 'capture7', guitar:S.guitar, alive: alive,
     onStatus: function(t, f){ setSt(t, 72 + 16 * (f || 0)); } });
 }
 async function rebuild(allowRead, forceCap){
@@ -1456,7 +1490,7 @@ async function rebuild(allowRead, forceCap){
   return my === rebuildN && !forceCap && S.pages.length > 0;
 }
 ['showTitle','showArtist','clean','gapSel','lyFont','lySize'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(); }); });
-Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ S.stavesUser = true; $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
+Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ saveLast(); $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
 Array.prototype.forEach.call(document.querySelectorAll('input[name="draw"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished){ clearFinished(); setSt('그리는 방법을 바꿨어요. 5번의 [악보 완성하기]를 다시 눌러 주세요.', 0); } }); });
 ['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(false); }); }); });
 $('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); });
@@ -1767,11 +1801,23 @@ $('gp').addEventListener('click', async function(){
     if(S.finished && S.pages && S.pages.length){ try{ var pdfB = await makePdf(S.pages); if(pdfB.length <= 30 * 1048576){ extra.push(['Content/sooho-src/' + outName() + '.pdf', pdfB]); withPdf = true; } }catch(errP){ console.warn('PDF 넣기', errP); } }
     /* 영상에서 악보 줄이 나타난 시각을 파일 안에 같이 (싱크 아이디어 8번) — 1번 뷰어가 이 영상의 소리를 연결할 때 「화면이 넘어가는 시각」으로 첫 마디 자리와 빠르기를 가린다.
        옆으로 흐르는 영상(flow)은 화면이 넘어가는 때가 없어 넣지 않는다 */
+    if(captured !== S.systems) throw new Error('파트가 바뀌었습니다. 다시 저장해 주세요.');
+    var partial = S.guitar && S.missing > 0, lost = 0;
     try{ var vt = S.systems.filter(function(x){ return x.on && !x.flow && x.t >= 0; }).map(function(x){ return Math.round(x.t * 1000) / 1000; });
-      if(vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
-    var bytes = TabGP.writeGp(gpTab, { tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra }), r = await TabGP.save(bytes, outName() + '.gp');
+      if(S.guitar && vt.length && Array.isArray(gpTab.systems) && gpTab.systems.length !== vt.length){
+        partial = true;
+        lost = Math.max(0,vt.length - gpTab.systems.length);
+      }
+      if(!partial && vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
+    var ins = TabGP.INSTRUMENTS[gpTab.instrument] || TabGP.INSTRUMENTS.acoustic;
+    if(S.guitar && ins.family === 'guitar' && /일렉|electric/i.test(S.fileName)) ins = TabGP.INSTRUMENTS.electric;
+    if(S.guitar && (!gpTab.tuning || gpTab.tuning.length !== 6)) throw new Error('기타의 여섯 줄을 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
+    var track = S.guitar && ins.family === 'guitar' ? Object.assign({}, ins, {name:ins.name+' '+S.guitar}) : ins;
+    var bytes = TabGP.writeGp(gpTab, { instrumentInfo:track, tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra }), r = await TabGP.save(bytes, outName() + '.gp');
     releaseVideo(captured);
     $('saveMsg').textContent = (TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.') + (withPdf ? ' 완성된 악보 PDF 도 파일 안에 함께 넣었어요.' : ' (악보를 완성한 뒤 받으면 PDF 도 함께 들어가요.)');
+    if(partial) $('saveMsg').textContent += ' 기타 '+S.guitar+' 일부만 저장됐습니다.' +
+      (S.missing ? ' 캡처 제외 '+S.missing+'장면.' : '') + (lost ? ' 변환 제외 '+lost+'줄.' : '') + ' 영상 싱크는 넣지 않았어요.';
     setSt('기타프로 파일: ' + (TabScan.summary ? TabScan.summary(rec.report) : ''), 100, true);
   }catch(err){ $('saveMsg').textContent = err && err.code === 'declined' ? '저장을 취소했어요.' : '기타프로 파일 만들기 실패: ' + (err && err.message || err); }
   this.disabled = false;
@@ -1851,7 +1897,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -1930,6 +1976,10 @@ async function restoreLast(){
     if(!videoChosen && local && local.meta && (!v || !v.meta || local.meta.at > v.meta.at)){ v = local; S.fromUrl = true; }
     if(v && v.meta && !videoChosen && !S.systems.length){
       var m = v.meta; applyOpts(m.opts);
+      S.guitar = m.guitar || 0; S.missing = m.missing || 0;
+      S.requestedPart = m.requestedPart == null ? 0 : m.requestedPart;
+      if(m.requestedPart != null && !partChanged) setRadio('guitar', m.requestedPart);
+      if(m.staves === '2'){ setRadio('staves','2'); $('stavesMsg').textContent = '최근 작업에서 고른 악보 모양입니다.'; }
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
       var fl = v.files || [], bms = [];
       if((m.sys || []).length && m.sys[0].sp != null){

@@ -539,9 +539,10 @@
   }
   function ai7Cache(){ try{ return JSON.parse(localStorage.getItem(AI7_KEY) || '{}') || {}; }catch(e){ return {}; } }
   function ai7Remember(h, ans){ try{ var all = ai7Cache(); all[h] = { t: Date.now(), a: ans }; var ks = Object.keys(all); if(ks.length > 120){ ks.sort(function(p, q){ return all[p].t - all[q].t; }).slice(0, ks.length - 120).forEach(function(k){ delete all[k]; }); } localStorage.setItem(AI7_KEY, JSON.stringify(all)); }catch(e){} }
-  function ai7Prompt(nStr, first, bad){
-    return '악보 한 줄의 그림이에요. 위 단은 오선보(음 길이·쉼표·붙임줄이 여기 있어요), 아래 단은 TAB(가로줄 ' + nStr + '개, 숫자 = 프렛)예요. 위 단이 없으면 TAB 의 기둥·빔으로 길이를 읽으세요.\n' +
-      '이 줄의 모든 마디를 왼쪽부터 차례로, 음 하나도 빠뜨리지 말고 아래 형식으로 옮겨 주세요. 추측으로 채우지 말고 그림에 있는 그대로 읽으세요.\n\n' +
+  function ai7Prompt(nStr, first, bad, guitar){
+    var intro = guitar ? '기타 ' + guitar + '만 분리한 6줄 타브 한 단입니다. 오선이나 다른 기타를 섞지 마세요. 세로로 맞는 숫자는 한 화음으로 묶고, 박자 기둥과 빔, 쉼표, 괄호와 붙임줄을 확인하세요. 빈 마디에 음을 만들지 마세요. 마디마다 박자 합과 줄 번호를 다시 확인하세요.\n' :
+      '악보 한 줄의 그림이에요. 위 단은 오선보(음 길이·쉼표·붙임줄이 여기 있어요), 아래 단은 TAB(가로줄 ' + nStr + '개, 숫자 = 프렛)예요. 위 단이 없으면 TAB 의 기둥·빔으로 길이를 읽으세요.\n';
+    return intro + '이 줄의 모든 마디를 왼쪽부터 차례로, 음 하나도 빠뜨리지 말고 아래 형식으로 옮겨 주세요. 추측으로 채우지 말고 그림에 있는 그대로 읽으세요.\n\n' +
       '형식 — 마디 하나 = 박들을 빈칸으로 띄운 글 한 줄. 박 하나 = 「음.길이」.\n' +
       '· 음: 프렛.줄  (줄 번호는 TAB 맨 윗줄이 1, 아래로 2, 3, …)  예) 6.3 = 셋째 줄 6프렛\n' +
       '· 화음(같은 박에 여러 음): (6.3 8.2)\n' +
@@ -608,7 +609,8 @@
     opt = opt || {}; var alive = opt.alive || function(){ return true; }, say = function(t, f){ if(opt.onStatus){ try{ opt.onStatus(t, f); }catch(e){} } }, rec = { tab: engTab }, buHint = 0;
     try{ await init(); }catch(e){} if(!claudeLive()) return null;
     var act = imgs || [], N = (rec.tab.tuning || []).length || 4, tuning = rec.tab.tuning, cache = ai7Cache();
-    var hs = imgs.map(ai7Hash), ans = new Array(act.length), done = 0, asked = 0;
+    var guitar = opt.from === 'capture7' && (opt.guitar === 1 || opt.guitar === 2) && N === 6 ? opt.guitar : 0;
+    var hs = imgs.map(function(c){ return (guitar ? 'g'+guitar+'-' : '') + ai7Hash(c); }), ans = new Array(act.length), done = 0, asked = 0;
     /* 엔진이 읽은 마디를 줄마다 나눠 둠(Claude 답을 못 쓴 줄에 씀) */
     var sys = rec.tab.systems || [], engOk = sys.length === act.length && sys.reduce(function(a, b){ return a + b; }, 0) === rec.tab.bars.length, engAt = 0, engLines = [];
     if(engOk) sys.forEach(function(n){ engLines.push(rec.tab.bars.slice(engAt, engAt + n)); engAt += n; });
@@ -624,7 +626,7 @@
       var a = null, bad = '';
       for(var tryN = 0; tryN < 2; tryN++){
         if(!alive()) return;
-        try{ a = await askImages(ai7Prompt(N, k === 0, bad), [ai7Shrink(imgs[k])], { modelTier: 'complex' }); asked++; }catch(e){ a = null; break; }
+        try{ a = await askImages(ai7Prompt(N, k === 0, bad, guitar), [ai7Shrink(imgs[k])], { modelTier: 'complex' }); asked++; }catch(e){ a = null; break; }
         if(!a || !Array.isArray(a.bars)) { a = null; break; }
         var bu = 16, tm = /^(\d{1,2})\/(2|4|8|16)$/.exec(String(a.time || '')); if(tm) bu = 16 * +tm[1] / +tm[2]; else if(buHint) bu = buHint;
         var wrong = []; a.bars.forEach(function(b, i){ var p = ai7ParseBar(b); if(!p || ai7Units(p) !== bu) wrong.push(i + 1); });

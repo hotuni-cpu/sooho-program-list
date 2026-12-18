@@ -5,7 +5,7 @@
  *
  *   Cap7.run(src, opt, onProgress) → { mode, region, systems:[{w,h,data}], info }
  *     src = { width, height, duration, grab(t, rect|null, outW, outH) → Promise<{w,h,data(RGBA)}> }
- *     opt = { mode:'auto'|'page'|'flow', region:{x,y,w,h}|null, perLine:0(자동)|마디 수 }
+ *     opt = { guitar:0(원본)|1|2, mode:'auto'|'page'|'flow', region:{x,y,w,h}|null, perLine:0(자동)|마디 수 }
  *
  * 방식
  *   page(커서가 움직이고 악보는 멈춰 있음): 같은 화면(장면)의 여러 장을 화소마다 견주어, 잠깐 지나가는 커서·강조색을 빼고 합친 뒤
@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.10.0';
+  var VERSION = '7.11.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -394,6 +394,70 @@
     return A.frame;
   }
 
+  // 보컬 오선과 여러 타브가 한 마디선으로 이어져도, 같은 시각의 기타는 한 단만 쓴다.
+  // 화면마다 단의 높이가 달라질 수 있으므로 합성한 장면마다 다시 찾는다.
+  function pickGuitar(f, part) {
+    var w = f.w, h = f.h, g = gray(f), rows = staffRows(g, w, h, 0, w - 1, .35);
+    var tabs = [], i, k;
+    for (i = 0; i + 5 < rows.length; i++) {
+      var gap = (rows[i+5] - rows[i]) / 5;
+      if (gap < 4 || gap > w / 12) continue;
+      for (k = 1; k < 5; k++) {
+        if (Math.abs(rows[i+k] - rows[i] - gap*k) > Math.max(1.4,gap*.12)) break;
+      }
+      if (k !== 5) continue;
+      tabs.push({i:i, top:rows[i], bot:rows[i+5], gap:gap});
+      i += 5;
+    }
+    if (!tabs.length) return null;
+    // 각자 다음 마디로 이어지는 독립된 줄과 위아래로 연결된 합주 파트를 구분한다.
+    function parallel(a,b) {
+      var start = Math.round(a.bot), end = Math.round(b.top), hits = 0, last = -10;
+      for (var x = 0; x < w; x++) {
+        if (g[(start+1)*w+x] >= INK && g[(start-1)*w+x] >= INK) continue;
+        var count = 0, y;
+        for (y = start+1; y < end; y++) if (g[y*w+x] < INK) count++;
+        if (count >= (end-start-1)*.92) return true;
+        if (x < w*.08 || x > w*.92 || x-last < a.gap) continue;
+        count = 0;
+        for (y = Math.round(a.top); y < start; y++) if (g[y*w+x] < INK) count++;
+        if (count < a.gap*4.6) continue;
+        count = 0;
+        for (y = end; y < b.bot; y++) if (g[y*w+x] < INK) count++;
+        if (count >= b.gap*4.6) { last=x; if (++hits >= 2) return true; }
+      }
+      return false;
+    }
+    if (tabs.length > 1 && !parallel(tabs[0],tabs[1])) return null;
+    var tab = tabs[part-1];
+    // 두 번째가 잘렸을 때 맨 위 단이나 세 번째 단을 대신 넣지 않는다.
+    if (!tab || (part === 2 && (tab.i > tabs[0].i+7 || Math.abs(tabs[0].gap-tab.gap) > tab.gap*.2))) return {missing:true};
+    var prev = rows[tab.i-1], next = rows[tab.i+6], d = tab.gap;
+    // 긴 박자 빔 한 줄이 타브 사이에 끼어도 다음 타브의 첫 줄을 경계로 삼는다.
+    if (part === 2) prev = tabs[0].bot;
+    if (tabs[part] && tabs[part].i <= tab.i+7) next = tabs[part].top;
+    else if (next != null && rows[tab.i+7]-next > d*1.4 &&
+             Math.abs(rows[tab.i+8]-rows[tab.i+7]-d) < d*.2) next = rows[tab.i+7];
+    // 가사와 다음 단 숫자를 피하고, 연결 세로선 외에 잉크가 적은 곳에서 자른다.
+    function boundary(lo, hi, ideal) {
+      lo = Math.max(0,Math.ceil(lo)); hi = Math.min(h-1,Math.floor(hi));
+      var best = Infinity, at = lo;
+      for (var y = lo; y <= hi; y++) {
+        var cost = Math.abs(y-ideal)/d;
+        for (var x = 0; x < w; x++) if (g[y*w+x] < INK) cost++;
+        if (cost < best) { best = cost; at = y; }
+      }
+      return at;
+    }
+    var top = prev == null ? 0 : boundary(Math.max(prev+d*.8,tab.top-d*3.4),tab.top-d*.65,
+      tab.top-Math.min((tab.top-prev)*(part === 2 ? .32 : .62),d*3.1));
+    var end = next == null ? Math.min(h-1, Math.round(tab.bot+d*4.1)) : boundary(tab.bot+d*.65,Math.min(next-d*.75,tab.bot+d*3.65),
+      tab.bot+Math.min((next-tab.bot)*.72,d*3));
+    var frame = crop(f,0,top,w,end-top+1);
+    frame.g=d; frame.lines=6; frame.guitar=part;
+    return {frame:frame};
+  }
+
   function splitSystems(comp) {
     var A = capturePaper(comp, comp.w);
     if (!A) return { systems: [], g: 0 };
@@ -552,8 +616,11 @@
       if (moved) aligned++;
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       try { if (eraseVLine(comp)) cursors++; } catch (eC) { /* 무시 */ }   // 한 화면 내내 서 있던 커서
-      var sp = splitSystems(comp); scenes++;
-      if(root.SoohoDrums && (R.drum || H<W*.32 || !sp.systems.length)){
+      scenes++;
+      var picked = opt.guitar && pickGuitar(comp,opt.guitar);
+      if (picked ? picked.missing : opt.guitar === 2) { scene=null; return; }
+      var sp = picked ? {systems:[picked.frame]} : splitSystems(comp);
+      if(!picked && root.SoohoDrums && (R.drum || H<W*.32 || !sp.systems.length)){
         var lines=root.SoohoDrums.find(comp);
         if(lines.length===1 && (R.drum || root.SoohoDrums.readRow(lines[0]).cross>=2)){
           sp={systems:[Object.assign(comp,{lines:5,g:lines[0].gap,occ:0})]};
@@ -711,13 +778,17 @@
     /* 한두 장짜리 자투리 띠(넘어가는 순간·인트로 조각)는 다른 띠가 있으면 버림 */
     var mainFrames = strips.reduce(function (m, s) { return Math.max(m, s.frames); }, 0);
     var kept = strips.filter(function (s) { return s.frames >= 3 || s.frames === mainFrames; });
-    var systems = [], bars = 0;
+    var stripCount = kept.length, systems = [], bars = 0;
     var scores = [];
     kept.forEach(function (s) {
       var A = capturePaper(s, W);
       if (!A) return;
+      var picked = opt.guitar && pickGuitar(A.frame,opt.guitar);
+      if (picked ? picked.missing : opt.guitar === 2) return;
+      if (picked) A = Object.assign(analyzeRows(picked.frame), {frame:picked.frame});
       var c = cutStrip(A.frame, W, opt.perLine || 0, A);
       if (!c.lines.length) return;
+      if (picked) c.lines.forEach(function(line){ line.guitar=opt.guitar; });
       scores.push(A.frame); bars += c.bars;
       c.lines.forEach(function (l) { systems.push(l); });
     });
@@ -725,7 +796,7 @@
     /* 조각 줄(다른 줄 폭의 1/5 도 안 됨)은 뺌 */
     var ws = systems.map(function (s) { return s.w; }), mw = median(ws);
     systems = systems.filter(function (s) { return s.w >= mw * 0.2; });
-    return { systems: systems, strips: kept, info: { strips: kept.length, cuts: cuts, skipped: skipped, step: dt, extra: extra, bars: bars, length: kept.reduce(function (a, s) { return a + s.w; }, 0) } };
+    return { systems: systems, strips: kept, info: { strips: kept.length, stripCount:stripCount, cuts: cuts, skipped: skipped, step: dt, extra: extra, bars: bars, length: kept.reduce(function (a, s) { return a + s.w; }, 0) } };
   }
 
   /* 긴 띠를 마디선에서 잘라 줄로 만든다 */
@@ -1096,6 +1167,14 @@
     var sv = await survey(src, opt, P(0, 0.12)), res;
     if (sv.mode === 'flow') res = await runFlow(src, sv.region, opt, P(0.12, 1), sv.speed);
     else res = await runPage(src, sv.region, Object.assign({}, opt, { mode: 'page' }), P(0.12, 1));
+    var selected = res.systems.filter(function(s){ return s.guitar; });
+    if (selected.length || opt.guitar === 2) {
+      res.info.guitar = opt.guitar;
+      res.info.missing = (sv.mode === 'page' ? res.info.scenes : res.info.stripCount) -
+        (res.strips ? res.strips.filter(function(s){ return s.guitar; }).length : selected.length);
+      res.systems = selected;
+      if (res.strips) res.strips = res.strips.filter(function(s){ return s.guitar; });
+    }
     res.systems.forEach(function (s) { delete s._sig; if (opt.detint !== false) detint(s); });
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }

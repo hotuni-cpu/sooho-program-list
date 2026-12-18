@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 02:17">
+  <meta name="sooho-upgrade" content="2026-12-19 02:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2485,10 +2485,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=138', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=139', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=37', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.132',
+    version: () => window.TabScan?.engine || '4.4.133',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -6084,6 +6084,7 @@ const GPV_BOOST = (() => {
     S.loop = null; { const lc = document.getElementById('loopChip'); if (lc) lc.hidden = true; }
     try { if (S.api) { S.api.isLooping = !!S.repeatAll; S.api.playbackRange = null; } } catch (e) { /* ignore */ }
     clearPartMenu();
+    loadOmittedParts(score,fileName,isSample);
     S.tracks = score.tracks.map(t => ({
       mute: false, solo: false, volume: 1, override: null,
       origProgram: t.playbackInfo.program, origBank: t.playbackInfo.bank,
@@ -11378,18 +11379,47 @@ const GPV_BOOST = (() => {
     const i=S.partSheet.sourceTracks[track.index];
     return i==null ? null : S.score.tracks[i];
   }
-  // 원본·공유 악보는 보존하고, 현재 곡의 모든 파트 화면과 재생에서만 뺀다.
+  // 기기에서 곡마다 기억한다. 원본·공유 파일과 합주 상대의 악보는 바꾸지 않는다.
   const omittedParts=new Set();
-  const mixKey=t=>mixSource(t) || t;
+  let omitStore='';
+  function mixKey(track) {
+    const t=mixSource(track) || track;
+    if (!t) return '';
+    // 같은 악보를 다시 읽거나 공유 파트를 다시 합치면 트랙 객체와 순서가 달라진다.
+    const label=o=>String(o.name || o.shortName || '').normalize('NFC').toLowerCase().replace(/\s+/g,'') || 'part'+partRank(o);
+    const name=label(t);
+    let nth=0;
+    for (const other of t.score?.tracks || []) {
+      if (other===t) break;
+      if (label(other)===name) nth++;
+    }
+    return name+'#'+nth;
+  }
+  function loadOmittedParts(score,fileName,isSample) {
+    if (!fileName || isSample) return;
+    try {
+      const song=shSongs.parse(fileName);
+      const id=[song.base.toLowerCase(),song.version || 0,(score.artist || '').trim().toLowerCase()];
+      omitStore='gpv.omitParts.v1.'+recHash(JSON.stringify(id));
+      const saved=JSON.parse(localStorage.getItem(omitStore) || '[]');
+      if (Array.isArray(saved)) for (const key of saved) if (typeof key==='string') omittedParts.add(key);
+      $('restoreParts').hidden=!omittedParts.size;
+    } catch (_) { /* 저장이 막혀도 악보는 연다. */ }
+  }
   function updateOmittedParts(track) {
     if(track)omittedParts.add(mixKey(track));
     else omittedParts.clear();
+    if (omitStore) try {
+      if (omittedParts.size) localStorage.setItem(omitStore,JSON.stringify([...omittedParts]));
+      else localStorage.removeItem(omitStore);
+    } catch (_) { toast('이 기기에 악기 선택을 저장하지 못했어요.'); }
     $('restoreParts').hidden=!omittedParts.size;
     viewSoundSync();
     allPartsRedraw();
   }
   function clearPartMenu(){
     $('partMix')?.close();
+    omitStore='';
     omittedParts.clear();
     $('restoreParts').hidden=true;
     $('partHits')?.remove();
@@ -11537,7 +11567,7 @@ const GPV_BOOST = (() => {
       btn('stem').disabled=!(AUX.name && AUX.bytes);
       btn('stem').textContent=AUX.sep && AUX.rmPending===stem?'음원 제거 예약 취소':
         '음원에서 '+(RM_NAME[stem]||name)+(off?' 복원':' 제거');
-      detail.textContent=(canDrop()?'현재 모든 파트에서만 빠집니다. 소리·악기 메뉴에서 복원할 수 있어요.':
+      detail.textContent=(canDrop()?'이 기기에서 이 곡을 다시 열어도 모든 파트와 재생에서 빠집니다. 소리·악기 메뉴에서 복원할 수 있어요.':
         NE.on?'수정 모드를 끝낸 뒤 악보에서 뺄 수 있어요.':'모든 파트에서 한 파트 이상 남겨 주세요.')+
         (stem==='guitar' && AUX.bytes?' 음원에서는 기타 소리가 함께 바뀝니다.':'');
     };
@@ -24087,7 +24117,10 @@ const GPV_BOOST = (() => {
   function anySolo() { return S.tracks.some((t,i) => t.solo && !viewHidden(i)); }
   /* 고른 악기의 악보만 소리 (12-16 10:02 수호: 「베이스 악기를 고르면 베이스 악기만 연주되야해 악보가 나오는 악기만 연주될것」)
      「모든 파트」가 아니고 트랙이 둘 이상이면, 지금 보는 트랙만 소리 — 고른 악기의 악보가 없으면(빈 칸) 악보 악기 소리 없음. 음원(MP3)은 그대로 */
-  function viewHidden(i) { try { if (allPartsOn() && omittedParts.has(S.score?.tracks[i]))return true;
+  function viewHidden(i) { try { if (allPartsOn() && omittedParts.size && omittedParts.has(mixKey(S.score?.tracks[i]))) {
+      const visible=partSheet(S.score) || S.score;
+      if (visible.tracks.some(t=>!omittedParts.has(mixKey(t)))) return true;
+    }
     if (!S.score || S.score.tracks.length < 2 || S.mode === 'doc' || allPartsOn()) return false; if (el.paper.classList.contains('no-part')) return true; return i !== S.trackIndex; } catch (e) { return false; } }
   function viewSoundSync() { const k = S.score ? S.score.tracks.map((t, i) => viewHidden(i) ? 0 : 1).join('') : ''; if (k === S.viewSndKey) return; S.viewSndKey = k; try { onTrackSoundChanged(false); renderMixerSoon(); } catch (e) { /* 무시 */ } }
   function effectiveVolume(i) {

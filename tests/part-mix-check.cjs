@@ -23,14 +23,15 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.addInitScript(()=>Object.assign(localStorage,{'gpv.myInst':sessionStorage.mobileRestart?'드럼':'모든 파트','gpv.hzAll':'0','gpv.hzOne':'0','gpv.phoneHere':'1','gpv.phone':sessionStorage.mobileRestart?'phone':'pc'}));
   await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.testPart?.S.api);
-  await page.evaluate(()=>{
+  const reopen=file=>page.evaluate(file=>{
     const {S,AT,loadScore}=testPart;
     const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 136 . '+
       '\\track "일렉기타 2" \\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 27 '+Array(8).fill(':4 7.3 6.2 5.1 4.2').join(' | ')+
       ' \\track "보컬" \\staff {score} \\tuning piano \\instrument 53 '+Array(8).fill(':4 C4 D4 E4 F4').join(' | ')+
       ' \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 '+Array(8).fill(':4 5.3 6.2 5.1 4.2').join(' | '),S.api.settings);
-    loadScore(sc,'combined.gp',false);
-  });
+    loadScore(sc,file,false);
+  },file);
+  await reopen('combined.gp');
   await page.waitForFunction(()=>testPart.S.layoutReady && testPart.S.systems?.[0]?.staffs?.length>=3);
   page.setDefaultTimeout(4000);
   const hit=page.locator('#partHits .part-hit'),menu=page.locator('#partMix[open]');
@@ -95,9 +96,21 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.equal(await hit.count(),4);
   assert.equal(await page.evaluate(()=>testPart.effectiveVolume(0)),0);
   assert.ok(await page.evaluate(()=>testPart.effectiveVolume(1)>0));
+  // 새 트랙 객체, 다른 곡, 새로고침을 거쳐도 뺀 악기와 재생 상태가 함께 유지된다.
+  const checkOmission=async removed=>{
+    await page.waitForFunction(removed=>testPart.S.layoutReady &&
+      !!document.querySelector('[aria-label="일렉기타 2 소리와 악기 설정"]')!==removed,removed);
+    assert.equal(await page.evaluate(()=>testPart.effectiveVolume(0)===0),removed);
+    assert.equal(await page.evaluate(()=>!document.querySelector('#restoreParts').hidden),removed);
+  };
+  await reopen('other.gp');await checkOmission(false);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.testPart?.S.api);
+  await reopen('combined.gp');await checkOmission(true);
   await page.evaluate(()=>document.querySelector('#restoreParts').click());
   await page.waitForFunction(()=>testPart.S.layoutReady && document.querySelector('[aria-label="일렉기타 2 소리와 악기 설정"]'),null,{timeout:4000});
-  console.log('PASS restored');
+  await reopen('combined.gp');await checkOmission(false);
+  console.log('PASS part omission, reload, other song and restore');
   await page.evaluate(()=>{testPart.S.hasAudio=true;testPart.S.sound="mix";});
   await hit.nth(2).tap({position:{x:38,y:25}});
   await name('베이스');

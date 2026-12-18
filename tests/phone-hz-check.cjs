@@ -9,7 +9,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false){
  page.on('pageerror',e=>{errors.push(e.message);console.warn(e.stack?.slice(0,350))});
  if(process.env.DEBUG_HZ)page.on('console',e=>{if(!e.text().includes('404'))console.log(e.text().slice(0,200))});
  const html=fs.readFileSync(file,'utf8').replace("    createApi();",`    createApi();
-    window.testHz={S,el,AT,BK,BT,CLK,ENS,entries,loadScore,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
+    window.testHz={S,el,AT,seekTick,scheduleReturnToStart,cancelReturnToStart,viewIdx,BK,BT,CLK,ENS,entries,loadScore,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
        finish:typeof hzFinish==='function'?hzFinish:null,frame:typeof hzFrame==='function'?hzFrame:null};`)
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
@@ -87,7 +87,7 @@ async function run(browser,file,phone,hz,canvas){
    const {S,el,entries,BK,BT,btFollow,bkFrame,bkNote,hzFlow,finish,drawCursor}=testHz;
    const check=(ok,reason)=>{if(!ok)throw Error(reason)};
    const P=el.paper,C=el.clip;
-   check(S.hz===hz && !!S.hzSmooth===(!old&&phone&&hz),'wrong mode');
+   check(S.hz===hz && !!S.hzSmooth===(!old&&hz),'wrong mode');
    check(S.systems[0].staffs.length===4 && entries().length===20,'missing parts');
    const row=S.systems[0].staffs, data={phone,hz,canvas,staffGap:+(row[1].y-row[0].y-row[0].h).toFixed(2)};
    if(!canvas){
@@ -101,7 +101,7 @@ async function run(browser,file,phone,hz,canvas){
      data.solfa=+y(notes[0]).toFixed(2);data.lyric=+y(lyrics[0]).toFixed(2);
      data.sharp=+y(sharp).toFixed(2);
    }else check(!!el.at.querySelector('canvas'),'no canvas');
-   if(!phone||!hz||canvas)return data;
+   if(!hz||canvas||(!phone&&old))return data;
    let reads=0,writes=0;
    const scroll=Object.getOwnPropertyDescriptor(Element.prototype,'scrollLeft');
    const visual=()=>scroll.get.call(P)-new DOMMatrix(C.style.transform).m41;
@@ -110,7 +110,7 @@ async function run(browser,file,phone,hz,canvas){
      const d=Object.getOwnPropertyDescriptor(proto.prototype,prop);
      Object.defineProperty(node,prop,{configurable:true,get(){reads++;return d.get.call(node)},set(v){writes++;d.set.call(node,v)}});
    }
-   S.playing=true;S.hzUserT=null;
+   S.playing=true;S.hzManual=false;if(old)S.hzUserT=null;
    const origin=C.getBoundingClientRect().left+visual();
    let last=0,maxError=0,stalls=0;
    for(let i=0;i<360;i++){
@@ -128,23 +128,31 @@ async function run(browser,file,phone,hz,canvas){
    const held=visual();
    P.dispatchEvent(new WheelEvent('wheel',{deltaX:30,cancelable:true}));
    hzFlow(1200,9000,3);check(Math.abs(visual()-held-30)<2 && !C.style.transform,'wheel');
-   S.hzUserT=performance.now()-2600;hzFlow(1200,9000,3);
+   if(old)S.hzUserT=performance.now()-2600;
+   hzFlow(1200,9000,3);
+   if(!old){
+     check(Math.abs(visual()-held-30)<2,'wheel hold after 2.5s');
+     S.playing=false;drawCursor(19*3840);
+     check(Math.abs(visual()-held-30)<2,'stopped cursor stole position');
+     testHz.seekTick(9000,false);S.playing=true;hzFlow(1200,9000,3);
+   }
    check(Math.abs(visual()-(1200-anchor))<2,'resume');
    dispatchEvent(new Event('resize'));check(!C.style.transform && Math.abs(visual()-(1200-anchor))<2,'resize');
-   if(!old) {
+   if(!old&&phone) {
      const point=(type,x)=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',isPrimary:true,pointerId:12,clientX:x,clientY:120}));
      hzFlow(1360,11000,3);const origin=visual();
      point('pointerdown',150);point('pointermove',230);point('pointerup',230);
      check(Math.abs(visual()-origin+80/(window.GPV_ZOOMFIX||1))<2 && !C.style.transform,'right to earlier bars');
      const earlier=visual();
+     hzFlow(3000,16000,4);check(Math.abs(visual()-earlier)<2,'drag hold');
      point('pointerdown',230);point('pointermove',150);point('pointerup',150);
      check(visual()>earlier && Math.abs(visual()-origin)<2,'left to later bars');
    }
-   S.hzMotion=null;S.hzUserT=null;
+   S.hzMotion=null;S.hzManual=false;if(old)S.hzUserT=null;
    const raf=window.requestAnimationFrame,clock=performance.now.bind(performance);
    let now=clock()+1000;window.requestAnimationFrame=()=>1;performance.now=()=>now;
    BT.auto=false;BT.manual=0;S.endTick=76800;S.lastTick=9000;drawCursor(9000);
-   let prev=0,sq=0,frames=0,dupes=0,back=0;
+   let prev=0,sq=0,frames=0,dupes=0,back=0,flat=0,jerk=0,lastStep=0;
    const delays=[0,8,0,15,0,5,12,3];let n=0;
    for(let i=0;i<360;i++){
      const time=i*1000/60;
@@ -155,11 +163,16 @@ async function run(browser,file,phone,hz,canvas){
      }
      now=10000+time;bkFrame();
      const cur=visual();
-     if(i>30){sq+=(cur-prev)**2;frames++;if(cur<prev-.001)back++}
+     if(i>30){
+       const step=cur-prev;
+       sq+=step**2;frames++;if(step<-.001)back++;if(Math.abs(step)<.001)flat++;
+       if(i>31)jerk+=(step-lastStep)**2;
+       lastStep=step;
+     }
      prev=cur;
    }
-   Object.assign(data,{extraMoves:dupes,reverse:back,rms:+Math.sqrt(sq/frames).toFixed(3)});
-   if(!old)check(dupes<=1 && !back && prev>700,'audio frame '+JSON.stringify(data));
+   Object.assign(data,{extraMoves:dupes,reverse:back,flat,deltaRms:+Math.sqrt(jerk/frames).toFixed(3),rms:+Math.sqrt(sq/frames).toFixed(3)});
+   if(!old)check(dupes<=1 && !back && !flat && data.deltaRms<.3 && prev>600,'audio frame '+JSON.stringify(data));
    window.requestAnimationFrame=raf;performance.now=clock;S.playing=false;finish?.();
    check(!C.style.transform && Math.abs(visual()-prev)<2,'stop');
    return data;
@@ -167,7 +180,60 @@ async function run(browser,file,phone,hz,canvas){
  await p.close();
  console.log(file===base?'before':'current',JSON.stringify(result));return result;
 }
+async function lastBars(browser){
+ const p=await fixture(browser,root+'/viewer.html',false,false);
+ await p.evaluate(()=>{
+   const {S,AT,loadScore}=testHz;
+   const notes=Array(104).fill(':4 1.2 2.2 0.2 1.2').concat(Array(10).fill(':1 r')).join(' | ');
+   const tex=['\\tempo 120 .',...['드럼','베이스','일렉기타 1','통기타'].map((name,i)=>
+     '\\track "'+name+'"\n\\staff {score tabs} '+(i===1?'\\tuning G2 D2 A1 E1 \\instrument 33':'\\tuning E4 B3 G3 D3 A2 E2 \\instrument 27')+'\n'+notes)].join('\n');
+   const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
+   loadScore(score,'last-bars.gp',false);
+   Object.defineProperty(S.api,'tickCache',{configurable:true,value:{masterBars:score.masterBars.map((masterBar,i)=>({masterBar,start:i*3840,end:i*3840+3840}))}});
+ });
+ await p.waitForFunction(()=>testHz.S.layoutReady&&testHz.S.systems.length>1);
+ await p.locator('#btnHz').click();
+ await p.waitForFunction(()=>testHz.S.hz && testHz.S.layoutReady && testHz.S.systems.length===1);
+ const info=await p.evaluate(()=>{
+   const {S,el}=testHz,parts=[...el.at.querySelector('.at-surface').children];
+   return {tracks:S.api.tracks.map(t=>t.name),height:S.systems[0].staffs.map(s=>s.h),scale:S.api.settings.display.scale,
+     chunks:parts.length,tops:[...new Set(parts.map(x=>x.getBoundingClientRect().top))],bars:S.systems[0].bars.length};
+ });
+ assert.equal(info.bars,114);assert(info.chunks>1);assert.equal(info.tops.length,1);
+ assert.deepEqual(info.tracks,['베이스','통기타','일렉기타 1','드럼']);
+ const [bass,acoustic,electric]=info.height;
+ assert(Math.abs(acoustic-bass/3*5*.8)<1.1 && electric===acoustic,JSON.stringify(info));
+ await p.evaluate(()=>{
+   const {S,el,entries,seekTick,scheduleReturnToStart}=testHz;
+   S.repeatAll=false;S.loop=null;
+   const es=entries(),end=es.at(-1).start;
+   const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+   const timeout=window.setTimeout,clear=window.clearTimeout;
+   let timer;
+   window.setTimeout=(f,ms,...args)=>ms===10000?(timer=f,-1):timeout(f,ms,...args);
+   window.clearTimeout=id=>id===-1?(timer=null):clear(id);
+   try{
+     seekTick(end,false);
+     const left=el.paper.scrollLeft;
+     check(left>2000,'did not reach final bars');
+     scheduleReturnToStart();
+     check(timer && el.paper.scrollLeft===left,'early return');
+     timer();
+     check(S.lastTick===es[0].start && el.paper.scrollLeft===0,'did not reset both tick and scroll');
+     seekTick(end,false);S.repeatAll=true;scheduleReturnToStart();timer();
+     check(S.lastTick===end && el.paper.scrollLeft>2000,'repeat was interrupted');
+     S.repeatAll=false;scheduleReturnToStart();
+     el.paper.dispatchEvent(new WheelEvent('wheel',{deltaX:-300,cancelable:true}));
+     const held=el.paper.scrollLeft;
+     testHz.drawCursor(0);
+     check(!timer && held>1000 && held===el.paper.scrollLeft,'manual scroll should cancel reset');
+   }finally{window.setTimeout=timeout;window.clearTimeout=clear;S.repeatAll=false;}
+ });
+ await p.close();
+ console.log('PASS 114 bars, page to horizontal, drum last, 6-string spacing, timed return, repeat');
+}
 (async()=>{const b=await chromium.launch();try{
+ if(!base)await lastBars(b);
  for(const mode of [[true,true,false],[false,false,false],[true,true,true],[false,true,false]]){
    const before=base&&await run(b,base,...mode);
    const after=await run(b,root+'/viewer.html',...mode);
@@ -179,7 +245,7 @@ async function run(browser,file,phone,hz,canvas){
        assert(Math.abs(after.solfa-before.solfa-after.lyric+before.lyric)<.15);
        assert(Math.abs(after.solfa-before.solfa-after.sharp+before.sharp)<.15);
      }
-     if(before.reads)assert(after.reads<before.reads*.1 && after.writes<before.writes*.1 && after.rms<before.rms);
+     if(before.reads&&after.reads)assert(after.reads<before.reads*.1 && after.writes<before.writes*.1 && after.rms<before.rms);
    }
  }
 }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -62,10 +62,9 @@ function find(frame,layout,minShare=.19){
   }
   return staves;
 }
-function readRow(st){
-  const {left,right,top,gap:g,grey,w,h}=st;
+// 오선 밖으로 이어지는 음표 기둥과 오선 안에서 끝나는 마디선을 구별한다.
+function barStrokes({left,right,top,gap:g,grey,w,h}){
   const pix=(x,y)=>x<0||x>=w||y<0||y>=h?255:grey[Math.round(y)*w+Math.round(x)]??255;
-  const dark=(x,y)=>pix(x,y)<137 || (pix(x,y)<168 && pix(x-2,y)>190 && pix(x+2,y)>190);
   // 마디선은 오선의 네 칸을 모두 가로지르는 세로선이다.
   // 스캔/축소로 회색이 된 선은 옆의 흰 공간과의 대비로 읽는다.
   const v=new Uint16Array(w),ny=Math.floor(3.8*g);
@@ -76,7 +75,29 @@ function readRow(st){
     const c=pix(x,y),bg=Math.min(pix(x-off,y),pix(x+off,y));
     if(c<220 && bg-c>22)v[x]++;
   }
-  const rules=runs(v,ny*.46,1).filter(([a,b])=>b-a<g*.6).map(([a,b])=>(a+b)/2);
+  const stem=(a,b)=>{
+    for(let x=a;x<=b;x++)for(const dir of [-1,1]){
+      const edge=top+(dir===1?4*g:0);
+      let dark=0,seen=0;
+      for(let j=Math.ceil(.22*g);j<=.93*g;j++){
+        const y=edge+dir*j;
+        if(y<0||y>=h)break;
+        seen++;
+        const c=pix(x,y);
+        if(c<200 && (c<128 || Math.max(pix(x-off,y),pix(x+off,y))-c>22))dark++;
+      }
+      if(seen>=.57*g && dark>=seen*.82)return true;
+    }
+    return false;
+  };
+  const rules=runs(v,ny*.46,1).filter(([a,b])=>b-a<g*.6 && !stem(a,b)).map(([a,b])=>(a+b)/2);
+  return {rules,stem};
+}
+function readRow(st){
+  const {left,right,top,gap:g,grey,w,h}=st;
+  const pix=(x,y)=>x<0||x>=w||y<0||y>=h?255:grey[Math.round(y)*w+Math.round(x)]??255;
+  const dark=(x,y)=>pix(x,y)<137 || (pix(x,y)<168 && pix(x-2,y)>190 && pix(x+2,y)>190);
+  const {rules}=barStrokes(st);
   const bars=[left];
   for(const x of rules)if(x-bars.at(-1)>g*6 && right-x>g*4)bars.push(x);
   bars.push(right);
@@ -152,7 +173,7 @@ function readRow(st){
   }
   // 타악기 음자리표의 두 굵은 수직선은 스네어와 탐의 동시 타격이 아니다.
   if(groups[0] && groups[0].x-left<3*g){
-    const strokes=runs(v.map((_,i)=>{
+    const strokes=runs(Array.from({length:w},(_,i)=>{
       let count=0;
       if(i>=left && i<left+3.6*g)for(let j=0;j<g*2;j++)if(dark(i,top+g+j))count++;
       return count;
@@ -263,7 +284,7 @@ function suggestTempo(m){
 function draft(title,duration=0){
   return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
 }
-function append(m,frame,time,measureLines){
+function append(m,frame,time,measureLines,planRow){
   let staves=find(frame);
   // 마디 경계가 확인된 영상에서 짧은 빔이 오선 후보에 끼면 긴 선만 골라 다시 확인한다.
   if(!staves.length && measureLines?.length>=2){
@@ -273,11 +294,14 @@ function append(m,frame,time,measureLines){
   }
   const rows=staves.map(readRow);
   // 영상에서 회색 마디선 일부가 흐리면 반복 기호 검사에서 이미 확인한 같은 오선의 경계를 사용한다.
-  if(rows.length===1 && measureLines?.length>rows[0].bars.length){
+  if(rows.length===1 && measureLines?.length>=2){
+    const confirmed=planRow?.w===frame.w && planRow.h===frame.h &&
+      Math.abs(planRow.top-staves[0].top)<rows[0].g*.5 &&
+      Math.abs(planRow.bot-staves[0].top-4*rows[0].g)<rows[0].g*.5;
     const {bars,g}=rows[0], edges=measureLines.map(l=>l.x);
     if(Math.abs(edges[0]-bars[0])<=5*g && Math.abs(edges.at(-1)-bars.at(-1))<=2*g &&
-       edges.every((x,i)=>x>=0&&x<frame.w&&(!i||x-edges[i-1]>g*4)) &&
-       bars.slice(1,-1).every(x=>edges.some(y=>Math.abs(x-y)<g))){
+       edges.every((x,i)=>x>=0&&x<frame.w&&(!i||x-edges[i-1]>=g*3.5)) &&
+       (confirmed || edges.length>bars.length && bars.slice(1,-1).every(x=>edges.some(y=>Math.abs(x-y)<g)))){
       rows[0].bars=edges;
     }
   }
@@ -895,5 +919,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

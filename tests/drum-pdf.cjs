@@ -122,6 +122,38 @@ const base=path.resolve(__dirname,'..');
     console.log('PASS printed number cleanup without modifying source, drum engraving, same GP and manual tempo');
 
   }
+  if(process.env.AT_DIST){
+    const recovered=await page.evaluate(async()=>{
+      const S=__cap7,T=testPDF,before=S.lines;
+      const c=document.createElement('canvas'); c.width=940;c.height=340;
+      const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);
+      for(const top of [86,256]){
+        x.fillStyle='black';
+        for(let j=0;j<5;j++)x.fillRect(20,top+10*j,900,1);
+        for(let j=0;j<5;j++){
+          x.fillStyle=j===2?'#d1d1d1':'black';
+          x.fillRect(20+225*j,top,1,41);
+        }
+        // 킥의 긴 기둥과 빔에 닿는 짧은 기둥은 마디선이 아니다.
+        for(const [px,up] of [[112,26],[329,10],[616,18]]){
+          x.fillRect(px,top-up,2,up+36);
+          x.fillRect(px-9,top+32,10,7);
+          x.fillRect(px,top-up,22,4);
+        }
+        x.fillStyle='white';x.fillRect(695,top+13,1,5);
+      }
+      T.setCaptureName('연주자 - 테스트!ㅣ드럼커버ㅣDRUM SHEET.mp4');
+      S.lines=[{src:c,g:10,on:true}];T.setRadio('draw','new');
+      try{
+        const ok=await T.rebuild(true);
+        if(!ok)return document.getElementById('repeatInfo').textContent;
+        const score=alphaTab.importer.ScoreLoader.loadScoreFromBytes(S.drumGP.bytes,new alphaTab.Settings());
+        return [T.pdfName(),S.playPlan.rows.map(r=>r.bars.length),S.playPlan.original,score.masterBars.length];
+      }finally{S.lines=before;}
+    });
+    assert.deepEqual(recovered,['테스트!(드럼).pdf',[4,4],8,8]);
+    console.log('PASS drum stems, faint and broken boundaries, two staves and GP bar count');
+  }
   const endings=await page.evaluate(()=>{
     const c=__cap7.systems[0].src,x=c.getContext('2d');x.font='16px Arial';
     for(const [pos,n] of [[470,1],[695,2]]){

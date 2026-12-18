@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.3';
+  var VERSION = '7.12.4';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1357,7 +1357,7 @@
   }
 
   // 5단계. 악보를 자르기 전에 전체 줄의 실제 마디선과 반복 위치를 한 번만 조사한다.
-  function repeatRow(f) {
+  function repeatRow(f,drums=false) {
     let grid=barGroups(f,.4);
     if(!grid.staves.length)grid=barGroups(f,.23);
     const {gray:g,staves,groups}=grid,w=f.w,h=f.h;
@@ -1378,7 +1378,18 @@
     }
     if(right-left<6*gap)return null;
     const staffLeft=left;
-    const edges=groups.filter(e=>e.x0>=left-gap && e.x1<=right+gap);
+    let edges=groups.filter(e=>e.x0>=left-gap && e.x1<=right+gap);
+    // 드럼 타격과 연주 순서에 같은 경계를 쓴다. 겹세로줄은 점 검사에 필요한 원래 폭을 유지한다.
+    if(drums && n===5 && root.SoohoDrums?.barStrokes){
+      const {rules,stem}=root.SoohoDrums.barStrokes({left,right,top,gap,grey:g,w,h});
+      edges=edges.filter(e=>e.n>1 || e.x0-left<3*gap || right-e.x1<3*gap || !stem(e.x0,e.x1));
+      for(const x of rules){
+        if(x-left<=6*gap || right-x<=4*gap || edges.some(e=>x>=e.x0-gap && x<=e.x1+gap))continue;
+        const col=Math.round(x);
+        edges.push({x0:col,x1:col,n:1});
+      }
+      edges.sort((a,b)=>a.x0-b.x0);
+    }
     if(!edges.length || edges[0].x0>left+3*gap)edges.unshift({x0:left,x1:left,n:1});
     if(right-edges.at(-1).x1>3*gap)edges.push({x0:right,x1:right,n:1});
     // 음자리표와 드럼의 두 굵은 막대, 박자표는 독립된 마디로 세지 않는다.

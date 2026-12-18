@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-19 01:00">
+<meta name="sooho-upgrade" content="2026-12-19 01:35">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -266,8 +266,8 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=14"></script>
-<script src="capture7-core.js?v=7.12.3"></script>
+<script src="drum-score.js?v=15"></script>
+<script src="capture7-core.js?v=7.12.4"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -782,7 +782,8 @@ urlInput.addEventListener('keydown', function(e){
 var activeVideo = null, videoChosen = false;
 /* 다른 영상을 여는 동안에는 현재 악보의 이름과 편집 정보를 그대로 둔다. */
 function setCaptureName(name, before){
-  var pn = parseName(name.replace(/\.[^.]+$/, ''));
+  const base=name.replace(/\.[^.]+$/, '');
+  var pn = parseName(base.replace(/\s*ㅣ\s*(?:드럼\s*(?:커버|악보)|drum\s*(?:cover|sheet))[\s\S]*$/i,''));
   const song=/^(.+?)-([가-힣]{2,4})$/.exec(pn.title);
   if(!pn.artist && song && /드럼/.test(name)){pn.title=song[1].trim();pn.artist=song[2];}
   S.fileName = name;
@@ -1325,9 +1326,15 @@ function enhanceLine(src, up){
   x.putImageData(im, 0, 0); return c;
 }
 // 5단계 미리보기·PDF·GP는 같은 순서표를 사용한다. 원본 캡처와 인식한 탭은 바꾸지 않는다.
-function playPlan(lines,tab){
+function playPlan(lines,tab,drums=false){
   // 4번의 선 정리 과정이 겹세로줄을 한 줄로 바꾼다. 정리 전 좌표로 읽고 그릴 때만 확대한다.
-  const rows=lines.map(l=>l.rsrc && Cap7.repeatRow(canvasToFrame(l.rsrc)) || Cap7.repeatRow(canvasToFrame(l.src)));
+  const rows=lines.map(l=>{
+    const original=l.rsrc && Cap7.repeatRow(canvasToFrame(l.rsrc),drums);
+    if(original)return original;
+    const row=Cap7.repeatRow(canvasToFrame(l.src),drums);
+    if(drums && row)row.useSrc=true;
+    return row;
+  });
   const manual=$('repeatRanges').value.trim(), straight=$('playedOrder').checked;
   const complete=rows.length && rows.every(Boolean);
   const source=complete?rows.flatMap(r=>r.bars):[];
@@ -1504,10 +1511,31 @@ function clearDrum(){
 }
 $('drumGp').onclick=()=>makeDrumGP(false);
 // 드럼은 기타 TAB 인식기를 거치지 않는다. 같은 GP 바이트를 오선 렌더링과 저장에 쓴다.
+// 한 장에 오선이 여럿 있으면 각각 읽는다. 같은 장면의 시각을 중복 기록하지 않는다.
+function drumLines(lines){
+  return lines.flatMap(line=>{
+    const src=line.rsrc || line.src;
+    const staves=SoohoDrums.find(canvasToFrame(src));
+    if(staves.length<2)return [line];
+    let y=0;
+    return staves.map((st,k)=>{
+      const next=staves[k+1],end=next?Math.round((st.top+4*st.gap+next.top)/2):src.height;
+      const c=mk(src.width,end-y);
+      c.getContext('2d').drawImage(src,0,y,c.width,c.height,0,0,c.width,c.height);
+      y=end;
+      return {src:c,g:st.gap,flow:line.flow,t:k?null:(line.from||line).t};
+    });
+  });
+}
 function drumDraft(lines,plan,stage5){
   const m=SoohoDrums.draft($('title').value.trim()||outName()||'드럼',S.vdur);
-  for(const [i,x] of lines.entries())SoohoDrums.append(m,canvasToFrame(x.rsrc||x.src),x.flow||!S.vdur?null:(x.from||x).t??null,plan.rows?.[i]?.lines);
-  if(!plan.unknown && m.bars.length!==plan.original)throw Error('드럼과 원본의 마디 수가 달라요. 마디선을 확인해 주세요.');
+  for(const [i,x] of lines.entries()){
+    const row=plan.rows?.[i],before=m.bars.length;
+    const src=row?.useSrc?x.src:x.rsrc||x.src;
+    SoohoDrums.append(m,canvasToFrame(src),x.flow||!S.vdur?null:(x.from||x).t??null,row?.lines,row);
+    if(row && m.bars.length-before!==row.bars.length)
+      throw Error((i+1)+'번째 줄의 오선과 마디선이 일치하지 않아요. 이 줄의 캡처 영역을 확인해 주세요.');
+  }
   const suggested=SoohoDrums.suggestTempo(m);
   m.bpm=suggested.bpm;
   if(plan.ranges.length){
@@ -1528,9 +1556,9 @@ function drumDraft(lines,plan,stage5){
 async function redrawDrums(my,o){
   try{
     setSt('공용 드럼 인식 엔진으로 타격과 마디를 읽고 있어요…',72);
-    const plan=playPlan(S.lines);
+    const lines=drumLines(S.lines),plan=playPlan(lines,null,true);
     if(plan.unknown)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
-    const m=drumDraft(S.lines,plan,true);
+    const m=drumDraft(lines,plan,true);
     await loadAT();
     if(my!==rebuildN)return;
     const bytes=SoohoDrums.toGP(m,window.alphaTab);
@@ -1555,8 +1583,9 @@ async function makeDrumGP(stage5,returnOnly=false){
   var host=$(stage5?'saveMsg':'drumStatus'),id=S.capId,trigger=$(stage5?'gp':'drumGp');
   trigger.disabled=true;
   try{
-    const lines=stage5?S.lines:S.systems.filter(x=>x.on),cached=stage5&&S.finished&&S.drumGP;
-    const plan=cached?S.playPlan:playPlan(lines);
+    const cached=stage5&&S.finished&&S.drumGP;
+    const lines=cached?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
+    const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
     let bytes,count;
     if(cached){bytes=cached.bytes;count=cached.count;}
@@ -1723,7 +1752,8 @@ async function rebuild(allowRead, forceCap){
   setSt('쪽을 그리는 중…', 96);
   if(o.lyric==='cap' && o.solfa==='off') o.preview='export';
   try{
-    o.playPlan=playPlan(S.lines);
+    if(drumSheet)o.list=drumLines(S.lines);
+    o.playPlan=playPlan(o.list||S.lines,null,drumSheet);
     if(o.playPlan.unknown)throw Error('마디선을 모두 읽지 못했어요. 빠진 줄이 없도록 악보 영역을 다시 확인해 주세요.');
     if(drumSheet){
       const field=$('drumTempo'),bounds={};
@@ -2048,7 +2078,7 @@ function pdfName(){
   if(!part && /베이스|\bbass\b/i.test(hint))part='베이스';
   // 「곡명 드럼커버 - 가수」는 일반적인 「가수 - 곡명」과 순서가 반대다.
   if(part==='드럼' && /드럼\s*(커버|악보)|drum\s*cover/i.test(artist) && title===parseName(base).title)title=artist;
-  title=title.replace(/\s*\.pdf$/i,'').replace(/\s*(?:[-_|]\s*)?(?:드럼\s*(?:커버|악보)|drum\s*(?:cover|score)|(?:일렉)?기타\s*[12]?(?:\s*,\s*2)?\s*커버).*$/i,'').trim();
+  title=title.replace(/\s*\.pdf$/i,'').replace(/\s*(?:[-_|ㅣ]\s*)?(?:드럼\s*(?:커버|악보)|drum\s*(?:cover|score)|(?:일렉)?기타\s*[12]?(?:\s*,\s*2)?\s*커버).*$/i,'').trim();
   if(artist && title.endsWith(artist)){
     var prefix=title.slice(0,-artist.length);
     if(/[-_]\s*$/.test(prefix))title=prefix.replace(/\s*[-_]\s*$/,'').trim();

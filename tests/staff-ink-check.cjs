@@ -29,7 +29,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
    const {S,AT,loadScore,el}=testHz;
    const bars=Array(20).fill(drums?':8 d5 f#4 b4 g4 :4 r :4 e4':':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
    const tab=Array(20).fill(':8 1.3 2.3 1.3 0.3 2.2 1.2 2.3 2.2').join(' | ');
-   const tex=['\\tempo 100 .','\\track "Vocal"','\\staff {score} \\tuning piano \\instrument 53',bars,...['Bass','Electric 1','Electric 2'].map(n=>'\\track "'+n+'"\n\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2\n'+tab)].join('\n')+(drums?' \\track "드럼" \\staff {score} \\instrument percussion '+Array(20).fill(':4 36 38 36 38').join(' | '):'');
+   const tex=['\\tempo 100 .','\\track "Vocal"','\\staff {score} \\tuning piano \\instrument 53',bars,...['Bass','Electric 1','Electric 2'].map(n=>'\\track "'+n+'"\n\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2\n'+tab)].join('\n')+(drums?' \\track "드럼" \\staff {score} \\instrument percussion '+Array(20).fill(':8 50 50 48 45 36 38 36 38').join(' | '):'');
    const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
    for(const b of score.tracks[0].staves[0].bars) b.voices[0].beats.forEach((beat,i)=>{beat.preferredBeamDirection=1;beat.lyrics=['가나다라마바사아'[i]]});
    el.selProfile.value='tab';loadScore(score,'fixture.gp',false);
@@ -45,6 +45,15 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
  const p=await fixture(b,path.join(root,'viewer.html'),false,true,false,true);
  const info=()=>p.evaluate(()=>{const {el}=testHz;const lines=[...el.at.querySelectorAll('svg rect')].filter(r=>r.getAttribute('fill')?.toLowerCase()==='#252a2e'&&+r.getAttribute('width')>50&&+r.getAttribute('height')>=1.15);return {ly:[...el.at.querySelectorAll('text[data-ly]')].slice(0,8).map(t=>t.getAttribute('fill')||t.style.fill),solfa:[...el.at.querySelectorAll('text[data-sy]')].slice(0,4).map(t=>t.getAttribute('fill')||t.style.fill),rows:[...new Set(lines.map(r=>Math.round(r.getBoundingClientRect().y)))].sort((a,b)=>a-b),thickness:[...new Set(lines.map(r=>+r.getAttribute('height')))],sw:document.querySelectorAll('#lyBasic button').length,color:localStorage.getItem('gpv.lyColor'),ch:localStorage.getItem('gpv.chordColor')}});
  const a=await info();console.log(a);
+ const ink=await p.evaluate(()=>{
+   const {at}=testHz.el;
+   const tones=['#E76B00','#008443','#D60978'].map(c=>at.querySelectorAll('svg [fill="'+c+'" i]').length);
+   const lines=[...at.querySelectorAll('svg rect[fill="#252a2e" i]')].filter(e=>+e.getAttribute('width')>50);
+   return {tones,faint:lines.filter(e=>Math.ceil(+e.getAttribute('y')-1e-5)+1>+e.getAttribute('y') + +e.getAttribute('height')+1e-5).length};
+ });
+ console.log(ink);
+ assert(ink.tones.every(n=>n>0),'all three tom colors are rendered');
+ assert.equal(ink.faint,0,'every line includes at least one fully inked pixel');
  assert(a.ly.length && a.ly.every(v=>v==='#1f7a3f'||v==='rgb(31, 122, 63)'));assert(a.sw===14);
  assert.equal(a.rows.length,22,'expected vocal, guitar and drum ink lines');assert(a.thickness.every(v=>v>=1.15));
  await p.evaluate(()=>document.querySelector('#lyBasic button:nth-child(2)').click());await p.waitForTimeout(600);const c=await info();console.log(c);

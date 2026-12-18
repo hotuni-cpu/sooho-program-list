@@ -34,6 +34,11 @@ function faintBars(){
 }
 async function test(){
   faintBars();
+  // A short horizontal beam inside the top space must not replace a true line.
+  const noisy=picture(), draft=D.draft('ink');
+  for(let x=300;x<505;x++)noisy.data.set([20,20,20,255],(414*noisy.w+x)*4);
+  D.append(draft,noisy,0,[20,245,470,695,920].map(x=>({x})));
+  assert.equal(draft.bars.length,4);
   const f=picture(),r=D.region(f);
   assert(r && r.y>=340 && r.y<=400 && r.y+r.h>445);
   assert.equal(D.region({w:f.w,h:f.h,data:new Uint8ClampedArray(f.data.length)}),null);
@@ -50,7 +55,7 @@ async function test(){
   assert.equal(m.bars.length,4);
   assert.deepEqual(m.bars[0][0].sort(),[36,42]);
   assert.deepEqual(m.bars[0][4].sort(),[38,42]);
-  m.bars[1][3]=[50,46];m.bars[2][8]=[];m.bars[3][12]=[49,36];
+  m.bars[1][3]=[50,46];m.bars[1][5]=[48];m.bars[1][7]=[45,36];m.bars[2][8]=[];m.bars[3][12]=[49,36];
   const bytes=D.toGP(m,a),s=a.importer.ScoreLoader.loadScoreFromBytes(bytes,new a.Settings());
   assert.equal(s.tracks[0].playbackInfo.primaryChannel,9);
   assert(s.tracks[0].isPercussion);
@@ -62,6 +67,15 @@ async function test(){
   D.notation(s,a);
   const ink=v=>bars[0].voices[v].beats[0].notes[0].style.colors.get(a.model.NoteSubElement.StandardNotationNoteHead);
   assert(ink(0).r>ink(0).b && ink(1).b>ink(1).r && ink(1).a===255);
+  // GP stores articulation indices. Toms must also keep their own color in mixed hits.
+  const colors=new Map([[50,'#E76B00'],[48,'#008443'],[45,'#D60978'],[46,'#C92832'],[36,'#1653B6']]);
+  for(const v of bars[1].voices)for(const beat of v.beats)for(const n of beat.notes){
+    const id=s.tracks[0].percussionArticulations[n.percussionArticulation].outputMidiNumber;
+    if(!colors.has(id))continue;
+    assert.equal(n.style.colors.get(a.model.NoteSubElement.StandardNotationNoteHead).rgba.toUpperCase(),colors.get(id));
+    colors.delete(id);
+  }
+  assert.equal(colors.size,0);
   const notes=[],back=m.bars.map(b=>b.map(()=>[]));
   for(const [i,b] of s.tracks[0].staves[0].bars.entries())for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
     assert.equal(b.clef,a.model.Clef.Neutral);

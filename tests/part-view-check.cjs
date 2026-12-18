@@ -303,6 +303,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   });
   await restart('일렉기타 2',duet);
   assert.deepEqual(errors,[]);
+  await page.setViewportSize({width:960,height:1200});
   // 원본의 2단 설정이 남은 기타와 가사만 있는 보컬.
   await page.evaluate(()=>{
     const {AT,S,loadScore}=testPart;
@@ -313,6 +314,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       '\\track "보컬" \\staff {score} \\tuning piano \\instrument 53 r.1 | r.1 '+
       '\\track "일렉기타 1" \\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 27 7.3.1 | 6.2.1',S.api.settings);
     sc.tracks[0].staves[0].bars[1].voices[0].beats[0].lyrics=['노래'];
+    sc.tracks[0].staves[0].bars[0].voices[0].beats[0].text='Dm';
     loadScore(sc,'combined.gp',false);
   });
   await visible(["일렉기타 1"]);
@@ -325,6 +327,20 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       st.bars[0].voices[0].beats[0].notes[0].realValue];
   }),[true,false,2,true,true,62]);
   assert.deepEqual(errors,[]);
+  // 보컬은 가사만 남고 번호와 빠르기는 그 아래 타브 위에 있어야 한다.
+  const header=await page.evaluate(()=>{
+    const {S}=testPart, sy=S.systems[0], root=document.querySelector('#ovl').getBoundingClientRect().top;
+    const marks=[...document.querySelectorAll('#at svg text,#scoreHeaders span')].filter(x=>x.getBoundingClientRect().height && getComputedStyle(x).visibility!=='hidden');
+    const bottom=x=>x?.getBoundingClientRect().bottom-root;
+    return {tab:sy.y+sy.staffs[1].y, lyric:bottom(marks.find(x=>x.textContent==='노래')),
+      tempo:bottom(marks.find(x=>/=\s*136/.test(x.textContent))),
+      numbers:[...document.querySelectorAll('#scoreHeaders [data-bar] > span:first-child')].map(bottom),
+      extra:marks.some(x=>/보컬|Dm/.test(x.textContent))};
+  });
+  assert(!header.extra);
+  assert(header.lyric<header.tempo && header.tempo<header.tab);
+  assert.equal(header.numbers.length,2);
+  assert(header.numbers.every(y=>Math.abs(y-header.tab+2)<1));
   console.log('PASS lyrics without empty staff and one six-line guitar TAB with unchanged pitch');
   console.log('PASS real reload with stale all-parts setting, legacy drum, bass and named guitar duet');
  }finally{await browser.close()}

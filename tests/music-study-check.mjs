@@ -72,11 +72,37 @@ try{
  assert(reports.length>=3&&reports.length<=2000);
  assert.equal(new Set(reports.map(x=>x.id)).size,reports.length);
  assert(Buffer.byteLength(code('study-reports.json'))<=2097152);
- let calls=0;globalThis.fetch=async url=>{assert.match(url,/^https:\/\/api.github.com\/repos\/hotuni-cpu\/sooho-program-list\/contents\/study-reports.json\?ref=sooho-work$/);calls++;return Response.json(reports.slice(0,3));};
+ let calls=0;
+ // Match the Worker's compatibility_date. Node accepts redirect:'error' even when workerd does not.
+ globalThis.fetch=async (url,init)=>{
+   if(init.redirect==='error')throw new TypeError('Unsupported redirect mode on compatibility_date 2026-01-01');
+   assert.equal(init.redirect,'manual');
+   assert.match(url,/^https:\/\/api.github.com\/repos\/hotuni-cpu\/sooho-program-list\/contents\/study-reports.json\?ref=sooho-work$/);calls++;return Response.json(reports.slice(0,3));};
  await worker.scheduled({},env);await worker.scheduled({},env);
  await worker.scheduled({},{...env,SOOHO_MAINTENANCE:'1'});
  assert.equal(calls,2);assert.equal((await c.list('study')).length,3);
  const receipt=JSON.parse(files.get('music-learn/private-v1/receipt.json'));assert.equal(receipt.checked,3);
+ for(const status of [301,302,303,307,308,401,429,503]){
+   let requests=0;
+   globalThis.fetch=async (url,init)=>{
+     requests++;
+     assert.equal(new URL(url).hostname,'api.github.com');
+     assert.equal(init.redirect,'manual');
+     return new Response(null,{status,headers:{Location:'https://invalid.example/'}});
+   };
+   await assert.rejects(worker.scheduled({},env),new RegExp('study feed '+status));
+   const failed=await req('study/import',env.ADMIN_KEY,'POST');
+   assert.equal(failed.status,503);assert.equal(requests,2);
+   assert.deepEqual(JSON.parse(files.get('music-learn/private-v1/receipt.json')),receipt);
+ }
+ globalThis.fetch=async()=>Response.json(reports.slice(0,3));
+ const imported=await req('study/import',env.ADMIN_KEY,'POST');
+ assert.equal(imported.status,200);assert.deepEqual(await imported.json(),receipt);
+ for(const row of await c.list('study')){
+   const record=await c.read('study',row.id);
+   assert.equal(record.data.evidence,reports.find(x=>x.id===record.data.id).evidence);
+ }
+ console.log('Study scheduler + admin import: readback, manual redirect and receipt preservation OK');
  const samples=reports,feed=Array.from({length:14},(_,i)=>({...samples[0],id:'test-'+i}));
  globalThis.fetch=async()=>Response.json(feed);
  await worker.scheduled({},env);

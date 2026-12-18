@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 20:42">
+  <meta name="sooho-upgrade" content="2026-12-18 22:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6825,20 +6825,68 @@ const GPV_BOOST = (() => {
     };
     effect.__gpvRoom = true;
   }
+  // 가사 줄도 박 위치 계산에 참여한다. 그릴 때만 파트 이름과 악기 사이 연결선에서 뺀다.
+  function lyricSystem(system) {
+    if(system.__lyricsSeparated)return;
+    const paint=system.paintPartial;
+    system.paintPartial=function(cx,cy,canvas,start,count){
+      const group=Object.create(this);
+      group.staves=this.staves.filter(g=>!lyricRows.has(g.track));
+      group.allStaves=this.allStaves.filter(st=>!lyricRows.has(st.modelStaff.track));
+      for(const st of this.allStaves){
+        if(st.isVisible && lyricRows.has(st.modelStaff.track))st.paint(cx,cy,canvas,start,count);
+      }
+      if(group.allStaves.length)return paint.call(group,cx,cy,canvas,start,count);
+    };
+    system.__lyricsSeparated=true;
+  }
+  const tempoBands=new WeakMap();
+  function lyricStaffLayout(r) {
+    const layout=r.doLayout;
+    r.doLayout=function(){
+      const st=this.staff, system=st.system, E=AT.NotationElement;
+      if(lyricRows.has(st.modelStaff.track)){
+        lyricSystem(system);
+        // 코드·빠르기·다른 기호는 빼고 원래 가사 위치와 마디 폭을 유지한다.
+        for(const effects of [this.topEffects,this.bottomEffects]){
+          effects.infos=effects.infos.filter(b=>b.effect.notationElement===E.EffectLyrics);
+        }
+      } else if(st.trackIndex>0 && system.allStaves.find(s=>!lyricRows.has(s.modelStaff.track))===st){
+        // 첫 악기의 빠르기 기호를 엔진이 직접 배치해야 빔과 겹치지 않고 중간 빠르기 변경도 남는다.
+        this.topEffects.infos=this.topEffects.infos.map(b=>{
+          if(b.effect.notationElement!==E.EffectTempo)return b;
+          if(!tempoBands.has(b)){
+            const effect=Object.create(b.effect,{hideOnMultiTrack:{value:false}});
+            tempoBands.set(b,{...b,effect});
+          }
+          return tempoBands.get(b);
+        });
+      }
+      return layout.apply(this,arguments);
+    };
+  }
   // 드럼 아래 성부는 손의 음표·빔 위로 보내지 않는다. 점쉼표의 점과 여백도 함께 이동한다.
   function partNotationRules() {
     const E=AT.NotationElement;
     for(const factory of AT.Environment.defaultRenderers) {
-      if(factory.staffId==='score' && !factory.__footRests) {
+      if(!factory.__gpvParts) {
         const create=factory.create;
         factory.create=function(renderer,bar) {
           const r=create.call(this,renderer,bar);
+          if(lyricRows.has(bar.staff.track) || lyricRows.has(renderer.tracks?.[0]))lyricStaffLayout(r);
+          if(factory.staffId!=='score')return r;
           if(lyricRows.has(bar.staff.track)){
-            // alphaTab이 가사·코드와 박 위치를 계속 배치하도록 효과 띠는 남긴다.
+            // alphaTab이 가사와 박 위치를 계속 배치하도록 가사 효과만 남긴다.
             // SVG와 캔버스 공통으로 오선, 음자리표, 조표, 쉼표만 그리지 않는다.
             r.paintContent=()=>{};
             r.initLineBasedSizes=function(){this.height=2;};
             r.calculateOverflows=()=>{};
+            // 휴대폰에서 가사만 고정하고 다음 악기의 빠르기와 빔을 같이 복제하지 않는다.
+            const bounds=r.buildBoundingsLookup;
+            r.buildBoundingsLookup=function(master,cx,cy){
+              bounds.apply(this,arguments);
+              master.bars.at(-1).lyricBottom=this.staff.bottomOverflow;
+            };
             return r;
           }
           if(!bar.staff.isPercussion || !bar.isMultiVoice) return r;
@@ -6860,7 +6908,7 @@ const GPV_BOOST = (() => {
           };
           return r;
         };
-        factory.__footRests=true;
+        factory.__gpvParts=true;
       }
       // 코드 객체와 코드처럼 적은 텍스트를 모두 처리하되 연주 지시 기호와 GP 원문은 유지한다.
       for(const {effect:e} of factory.effectBands || []) {
@@ -10917,7 +10965,9 @@ const GPV_BOOST = (() => {
     const space = here.h<=3*(S.scale||1) ? 9*(S.scale||1) : here.h/4;
     // 코드부터 가사까지 포함하되 아래 TAB의 기둥·빔은 따라오지 않게 한다.
     const top = idx ? Math.max(0, Math.floor(here.y - 4.8 * space)) : 0;
-    const bottom = Math.min(el.clip.offsetHeight, Math.round(next ? next.y - 2.6 * space : here.y + here.h + 12 * space));
+    const extent=bars[idx].lyricBottom;
+    const bottom = Math.min(el.clip.offsetHeight, Math.round(extent!=null ?
+      here.y + here.h + (extent+3)*(S.scale||1) : next ? next.y - 2.6 * space : here.y + here.h + 12 * space));
     const height = bottom - top;
     if (height <= 0) return;
     const band = document.createElement('div');
@@ -11001,7 +11051,10 @@ const GPV_BOOST = (() => {
       y: s.realBounds.y, h: s.realBounds.h,
       bars: s.bars.map(b => b.index),
       barBounds: s.bars.map(b => ({ index: b.index, x: b.realBounds.x, w: b.realBounds.w })),
-      staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => ({ y: b.visualBounds.y - s.realBounds.y, h: b.visualBounds.h }))   // 줄(오선·타브) 자리 — 그 사이는 가사·계이름 줄
+      staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => ({
+        y:b.visualBounds.y-s.realBounds.y, h:b.visualBounds.h,
+        lyricsOnly:lyricRows.has(b.bar?.staff.track || b.beats[0]?.beat.voice.bar.staff.track)
+      }))   // 줄(오선·타브) 자리 — 그 사이는 가사·계이름 줄
     })).sort((a, b) => a.y - b.y);
     try { neCollect({ staffSystems: rows }); } catch (e) { console.warn('숫자 자리', e); }
     try { slDraw(); } catch (e) { console.warn('슬라이드 아웃 그리기', e); }
@@ -11599,8 +11652,9 @@ const GPV_BOOST = (() => {
       // 합주 깜빡임은 오선·타브 줄 안쪽만 (2026-12-05 18:52 수호: 「깜빡이는 영역을 탭이나 오선지 안쪽만」) — 줄마다 칸을 하나씩
       if (!S.hzSmooth || bar._staffRow !== sy || beat._staffRow !== sy) {
         bar._staffRow = beat._staffRow = sy;
-        const st = (sy.staffs || []).map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = st || '<i class="cbs" style="top:0;height:100%"></i>';
-        beat.innerHTML = (sy.staffs || []).map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join('');
+        const rows=(sy.staffs||[]).filter(t=>!t.lyricsOnly);
+        const st = rows.map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = sy.staffs?.length ? st : '<i class="cbs" style="top:0;height:100%"></i>';
+        beat.innerHTML = rows.map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join('');
       }
     } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
     // 박자 선: 지금 박의 음표 자리에서 다음 박으로 흘러간다
@@ -13580,7 +13634,7 @@ const GPV_BOOST = (() => {
     const box=document.createElement('div');
     box.id='scoreHeaders'; box.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';
     const sheet=partSheet(S.score)||S.score, vocal=melodyStaff(sheet);
-    const bass=allPartsOn() && vocal && sheet.tracks.find(t=>partRank(t)===5), bounds=new Map();
+    const bass=allPartsOn() && vocal && !lyricRows.has(vocal) && sheet.tracks.find(t=>partRank(t)===5), bounds=new Map();
     if (bass) for (const sys of S.api?.boundsLookup?.staffSystems || []) for(const bb of sys.bars) bounds.set(bb.index,bb);
     const scale=S.scale||1, numberPx=Math.max(8,10*scale), gap=Math.max(1,2*scale);
     const solfa=chordMode()==='solfa', shift=solfa ? (TRN.susp?0:TRN.semi) : trnChordShift();
@@ -13588,7 +13642,9 @@ const GPV_BOOST = (() => {
     const chordH=Math.ceil(chordPx*1.15);
     for(const sy of S.systems) for (const bb of sy.barBounds) {
       // sy.y는 줄 간격과 페이지 이동이 이미 적용된 위치다.
-      const i=bb.index, top=allPartsOn()?sy.y:sy.y+(sy.dy||0), space=sy.staffs[0]?.y ?? 46;
+      const staff=sy.staffs.find(st=>!st.lyricsOnly);
+      if(!staff && sy.staffs.length)continue;
+      const i=bb.index, top=allPartsOn()?sy.y:sy.y+(sy.dy||0), space=staff?.y ?? 46;
       const numberBottom=Math.max(numberPx,top+space-gap);
       const chordTop=Math.max(0,Math.min(Math.max(0,top+space-48*scale)+Math.max(13,15*scale),numberBottom-numberPx-chordH-2));
       const line=document.createElement('div');
@@ -20655,7 +20711,9 @@ const GPV_BOOST = (() => {
     if (box.parentNode !== ovl) ovl.appendChild(box); box.textContent = '';
     S.systems.forEach(sy => sy.barBounds.forEach(bb => { const mb = S.score.masterBars[bb.index]; if (!mb) return;
       if (bb.index > 0 && !(mb.tempoAutomations || []).some(a => !a.__gpvSec && a.value > 0)) return;
-      const st = sy.staffs && sy.staffs[0], sTop = sy.y + (st ? st.y : 60), top = Math.max(sy.y, sTop - 70), h = Math.max(24, sTop - 28 - top), i = document.createElement('b');   // 빠르기 표시는 오선(타브) 위 리듬 줄보다 더 위
+      const st=sy.staffs?.find(st=>!st.lyricsOnly);
+      if(!st && sy.staffs?.length)return;
+      const sTop = sy.y + (st ? st.y : 60), top = Math.max(sy.y, sTop - 70), h = Math.max(24, sTop - 28 - top), i = document.createElement('b');   // 빠르기 표시는 오선(타브) 위 리듬 줄보다 더 위
       i.className = 'tempo-hit'; i.title = '누르면 빠르기를 고쳐요'; i.style.cssText = 'position:absolute;pointer-events:auto;cursor:pointer;left:' + (bb.x + 30) + 'px;top:' + top + 'px;width:90px;height:' + h + 'px';
       i.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); swallowTap(e); tempoEditOpen(bb.index, i); }, true);
       box.appendChild(i); }));
@@ -21027,7 +21085,7 @@ const GPV_BOOST = (() => {
     if (box.parentNode !== ovl) ovl.appendChild(box);
     box.textContent = ''; if (!m) return;
     S.systems.forEach(sy => sy.barBounds.forEach(bb => { const sc = m[bb.index]; if (sc == null) return; const col = 'hsl(' + pracHue(sc).toFixed(0) + ' 85% 50% / 30%)';
-      (sy.staffs && sy.staffs.length ? sy.staffs : [{ y: 0, h: sy.h }]).forEach(sf => { const i = document.createElement('i'); i.style.cssText = 'position:absolute;mix-blend-mode:multiply;background:' + col + ';left:' + bb.x + 'px;top:' + (sy.y + sf.y) + 'px;width:' + bb.w + 'px;height:' + sf.h + 'px'; box.appendChild(i); }); }));
+      (sy.staffs && sy.staffs.length ? sy.staffs : [{ y: 0, h: sy.h }]).forEach(sf => { if(sf.lyricsOnly)return; const i = document.createElement('i'); i.style.cssText = 'position:absolute;mix-blend-mode:multiply;background:' + col + ';left:' + bb.x + 'px;top:' + (sy.y + sf.y) + 'px;width:' + bb.w + 'px;height:' + sf.h + 'px'; box.appendChild(i); }); }));
   }
   function pracTick() {
     if (!PRAC.on) return;

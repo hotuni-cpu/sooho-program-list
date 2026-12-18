@@ -13,7 +13,7 @@
    function keys(){
      const names=[];if(!ready())return names;
      for(let i=0;i<storage.length;++i){const n=storage.key(i);if(n?.startsWith(scope+'q.'))names.push(n);}
-     const late=new Set(names.filter(n=>storage.getItem(n)?.startsWith('{"v":1,"kind":"review"')));
+     const late=new Set(names.filter(n=>/^\{"v":1,"kind":"(?:review|verdict)"/.test(storage.getItem(n))));
      return names.sort((a,b)=>Number(late.has(a))-Number(late.has(b))||a.localeCompare(b));
    }
    function state(){return {pending:keys().length,checked,error:lastError,connected:!!ready()};}
@@ -29,6 +29,7 @@
      const k=key();if(!k||!owner())return false;
      const pre='sooho.study.v1.'+(await hash('scope-v1:'+k)).slice(0,24)+'.';
      if(k!==key()||!owner())return false;
+     if(scope!==pre){todoReview.clear();checked=0;lastError='';}
      scope=pre;auth=k;wake();return true;
    }
    function wake(ms=1300){
@@ -36,16 +37,33 @@
      root.clearTimeout(timer);timer=root.setTimeout(()=>flush().catch(()=>{}),ms);
    }
    async function list(kind){
-     const out=[];let cursor='';
+     const out=[],pre=scope;let cursor='';
      do{const r=await api(kind+(cursor?'?cursor='+encodeURIComponent(cursor):''));
+       if(pre!==scope||!ready())throw Error('계정 변경');
        out.push(...r.items);cursor=r.cursor;
      }while(cursor&&out.length<20000);
      return out.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
    }
+   // Partition the entire index before slicing the first page. An opinion is
+   // never evidence that the original score or audio was actually checked.
+   async function ownerQueue(){
+     const pre=scope;
+     const [rows,reviews,verdicts]=await Promise.all(['owner','review','verdict'].map(list));
+     if(!ready()||scope!==pre)throw Error('계정 변경');
+     const byParent=items=>{
+       const index=new Map();
+       for(const r of items)if(r.parent&&(!r.parentKind||r.parentKind==='owner')&&!index.has(r.parent))index.set(r.parent,r.id);
+       return index;
+     };
+     const opinions=byParent(reviews),judgments=byParent(verdicts);
+     return rows.map(r=>({...r,reviewId:opinions.get(r.id),verdictId:judgments.get(r.id)}))
+       .sort((a,b)=>Number(!!a.reviewId)-Number(!!b.reviewId)||Number(!!a.verdictId)-Number(!!b.verdictId));
+   }
    async function read(kind,id){
      if(!/^[0-9a-f]{64}$/.test(id))throw Error('잘못된 기록 번호');
-     const o=await api(kind+'/'+id);
+     const pre=scope,o=await api(kind+'/'+id);
      if(o.kind!==kind||await hash(stringify(o))!==id)throw Error('기록 대조 실패');
+     if(pre!==scope||!ready())throw Error('계정 변경');
      return o;
    }
    // A repeated click on the same change is a no-op. A→B→A uses a new predecessor.
@@ -53,6 +71,16 @@
    function enqueue(kind,data,at=Date.now()){
      if(!owner()||!key())return Promise.resolve(false);
      const snapshot=copy(data),k=key();
+     if(kind==='owner')Object.assign(snapshot,{origin:'owner-confirmed',evidenceStatus:'missing-original',groundTruth:false});
+     if(kind==='candidate')Object.assign(snapshot,{origin:snapshot.kind==='gpt-proposal'?'ai-proposal':'engine-candidate',groundTruth:false});
+     if(kind==='review'){
+       Object.assign(snapshot,{origin:'ai-review',confirmed:false,groundTruth:false});
+       if(snapshot.scope==='change-only'||snapshot.parentKind==='owner'){
+         snapshot.opinion=snapshot.decision;
+         snapshot.decision='uncertain';
+         snapshot.evidenceStatus='missing-original';
+       }
+     }
      const job=chain.then(async()=>{
        if(k!==key()||(!ready()&&!await start()))return false;
        const pre=scope;
@@ -88,8 +116,10 @@
          if(await hash(body)!==id){set('손상된 대기 기록 보존');continue;}
          try{o=JSON.parse(body);}catch(_){continue;}
          if(!/^(owner|review|candidate|verdict)$/.test(o.kind))continue;
+         if(!ready()||pre!==scope||busy())break;
          const ack=await api(o.kind+'/'+id,'PUT',body);
          if(ack.id!==id||ack.verified!==true)throw Error('저장 확인 대기');
+         if(pre!==scope||!ready())throw Error('계정 변경');
          const back=await read(o.kind,id);
          if(stringify(back)!==body||pre!==scope||!ready())throw Error('저장 대조 실패');
          if(storage.getItem(name)===body)storage.removeItem(name);
@@ -104,20 +134,22 @@
      if(id&&ready()&&!storage.getItem(scope+'checked.'+id))todoReview.set(id,data);
      if(!review||reviewing||!ready()||!todoReview.size)return;
      if(busy()){root.setTimeout(()=>tryReview(),15000);return;}
-     reviewing=true;
+     const pre=scope;reviewing=true;
      try{
        for(const [parent,input] of todoReview){
-         if(!ready())break;if(busy()){root.setTimeout(()=>tryReview(),15000);break;}
-         const result=await review(input);if(!result){todoReview.clear();break;}
-         const stored=await enqueue('review',{...result,parent,parentKind:'owner',confirmed:false});
-         if(!stored)break;
+         if(!ready()||scope!==pre)break;if(busy()){root.setTimeout(()=>tryReview(),15000);break;}
+         const result=await review(input);
+         if(!ready()||scope!==pre)break;
+         if(!result){todoReview.clear();break;}
+         const stored=await enqueue('review',{...result,type:input.type,engine:input.engine,parent,parentKind:'owner',confirmed:false});
+         if(!stored||scope!==pre)break;
          todoReview.delete(parent);
        }
      }catch(_){/* the original remains in R2, still pending */}finally{reviewing=false;}
    }
    root.addEventListener?.('online',()=>wake());
    root.addEventListener?.('pageshow',()=>wake());
-   return {start,state,enqueue,flush,list,read,tryReview,api,reviewQueued:id=>ready()&&!!storage.getItem(scope+'checked.'+id)};
+   return {start,state,enqueue,flush,list,ownerQueue,read,tryReview,api,reviewQueued:id=>ready()&&!!storage.getItem(scope+'checked.'+id)};
  }
  root.SoohoStudy={client,hash};
 })(typeof window!=='undefined'?window:globalThis);

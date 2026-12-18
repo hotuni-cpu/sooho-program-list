@@ -22,6 +22,36 @@ const file=records=>({size:1024,text:async()=>JSON.stringify({schema:'sooho-ai-j
    h.ctx.document={body:{appendChild(){}},createElement:()=>({click(){},remove(){}})};
    try{await h.api.exportLocal();return JSON.parse(await file.text());}finally{h.ctx.document=old;}
  }
+ // Even consensus marks can carry a guess or a weak top-two margin.
+ const probe=harness(true);await probe.api.init();
+ probe.ctx.ScoreV3.eligible=d=>d.agree||d.verified||(d.score>=.83&&d.margin>=.045);
+ const pending=model();
+ pending.digits=['guess','lowScore','lowMargin','clear','verified'].map((k,i)=>({
+   ...model().digits[0],x:12+i*20,box:[8+i*20,28,16+i*20,40],label:String(i),
+   agree:true,guess:k==='guess',score:k==='lowScore'?.62:.94,margin:k==='lowMargin'?.01:.1,verified:k==='verified'
+ }));
+ await probe.api.improve([pending],[probe.canvas()],{title:'fixture'});
+ const reviewDigits=probe.records.find(x=>x.o.kind==='pending')?.o.digits||[];
+ console.log('Owner uncertain marks in queue',reviewDigits.length,'/ 3');
+ assert.deepEqual(Array.from(reviewDigits,d=>d.guess),['0','1','2']);
+ assert.equal(probe.calls+probe.taught,0);
+ // Private completion links are personal context only. Retries and repeated
+ // choices on one song do not constitute independent examples.
+ const choices=harness(true);await choices.api.init();
+ const pref=(n,title,t)=>({kind:'owner-verdict',title,type:'sync',category:'preference',confirmed:true,
+   parentKind:'owner',parent:String(n).repeat(64),verdictId:String(n+4).repeat(64),t,value:'fixture'});
+ const when=Date.now()-5000,a=pref(1,'A',when),b=pref(2,'A',when+1),c2=pref(3,'B',when+2);
+ await choices.api.importFile(file([a,b]),true);
+ assert.equal(await choices.api.importFile(file([b]),true),0);
+ assert.equal(choices.api.ownerLearningSummary().preferenceCandidates.length,0);
+ await choices.api.importFile(file([c2]),true);
+ const stats=choices.api.ownerLearningSummary();
+ assert.equal(stats.preferenceCandidates.length,1);assert.equal(stats.preferenceCandidates[0].distinctSongs,2);
+ assert.equal(stats.preferenceCandidates[0].distinctPages,0);
+ assert.equal(stats.objectiveCandidates.length,0);assert.equal(stats.preferenceMatch,null);
+ await choices.api.importFile(file([{...c2,t:when+3,category:'uncertain',confirmed:false,verdictId:'8'.repeat(64)}]),true);
+ assert.equal(choices.api.ownerLearningSummary().preferenceCandidates.length,0);
+ assert.equal(choices.calls+choices.taught,0);
  const labSource=fs.readFileSync(path.join(__dirname,'../admin/gpt-review.html'),'utf8').split('<script>')[1].split('</script>')[0];
  function reviewPage(){
    const fields=new Map(),elem=()=>({value:'',style:{},append(){},replaceChildren(){},setAttribute(){},click(){}});

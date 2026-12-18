@@ -83,6 +83,7 @@
     x.font = '6.3px ' + FONT; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillText(String(row[0] + 1), X0 + 1, t - 3.2);
     var bx = xs, ev = [];   // ev: 이 시스템의 박(차례대로) {x, bt, bar, pos}
     bars.forEach(function (br, bi) {
+      if(bi){x.save();x.font='6.3px '+FONT;x.textAlign='left';x.textBaseline='alphabetic';x.fillText(String(row[0]+bi+1),bx+1,t-3.2);x.restore();}
       var w = (X1 - xs) * wb[bi] / tot, beats = br.beats || [], sw = beats.reduce(function (a, bt) { return a + WU(bt.units || 4); }, 0) || 1, acc = 0, pos = 0;
       var whole = beats.length === 1 && isRest(beats[0]);
       beats.forEach(function (bt) { var u = bt.units || 4, bxx = whole ? bx + w / 2 : bx + 8.5 + (w - 11) * acc / sw; ev.push({ x: bxx, bt: bt, bar: bi, pos: pos, u: u }); acc += WU(u); pos += u; });

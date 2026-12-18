@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.11.3';
+  var VERSION = '7.12.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1293,5 +1293,145 @@
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
   }
 
-  root.Cap7 = { reviewSaved: reviewSaved, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  // 5단계. 악보를 자르기 전에 전체 줄의 실제 마디선과 반복 위치를 한 번만 조사한다.
+  function repeatRow(f) {
+    const {gray:g,staves,groups}=barGroups(f), w=f.w,h=f.h;
+    const staff=staves.find(s=>s.n>=4 && s.n<=6);
+    if(!staff)return null;
+    const {top,bot,n}=staff, gap=(bot-top)/(n-1);
+    if(!(gap>=3))return null;
+    const dark=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&g[Math.round(y)*w+Math.round(x)]<164;
+    let left=w,right=0;
+    for(let x=0;x<w;x++){
+      if(staff.lines.filter(y=>dark(x,y)||dark(x,y+.5)).length<n-1)continue;
+      left=Math.min(left,x);right=x;
+    }
+    if(right-left<6*gap)return null;
+    const edges=groups.filter(e=>e.x0>=left-gap && e.x1<=right+gap);
+    if(!edges.length || edges[0].x0>left+3*gap)edges.unshift({x0:left,x1:left,n:1});
+    if(right-edges.at(-1).x1>3*gap)edges.push({x0:right,x1:right,n:1});
+    // 음자리표와 드럼의 두 굵은 막대, 박자표는 독립된 마디로 세지 않는다.
+    const lines=[];
+    for(const e of edges){
+      if(lines.length && e.x0-lines.at(-1).x1<3.5*gap){
+        if(e.x1>=right-gap || e.n>1)lines[lines.length-1]=e;
+        continue;
+      }
+      lines.push(e);
+    }
+    if(lines.length<2)return null;
+    const erase=[];
+    // 점은 같은 x의 두 칸에 있고 사방으로 떨어져 있어야 한다. 겹세로줄만으로 되돌리지 않는다.
+    function dots(e,dir){
+      if(e.n<2 && e.x1-e.x0+1<Math.max(2,gap*.26))return false;
+      const x0=dir>0?e.x1:e.x0;
+      const mid=(top+bot)*.5;
+      const offsets=n%2?[.5]:[1,.5];
+      for(const d of offsets){
+        const spans=[];
+        for(const y of [mid-d*gap,mid+d*gap]){
+          let a=0,b=0,count=0;
+          for(let i=Math.max(1,Math.round(.24*gap));i<=gap*1.65;i++){
+            let hits=0;
+            for(let j=-Math.floor(gap*.26);j<=Math.floor(gap*.26);j++)if(dark(x0+dir*i,y+j))hits++;
+            if(hits>=Math.max(1,Math.floor(gap*.2))){if(!a)a=i;b=i;count+=hits;}
+            else if(a)break;
+          }
+          if(!a||b-a+1<gap*.16||b-a+1>gap*.72||count<Math.max(2,.047*gap*gap))break;
+          const cx=x0+dir*(a+b)/2;
+          if(dark(cx,y-gap*.34)&&dark(cx,y+gap*.34))break;
+          spans.push({a,b,y});
+        }
+        if(spans.length!==2||Math.abs(spans[0].a-spans[1].a)>.23*gap)continue;
+        for(const p of spans)erase.push([x0+dir*(dir>0?p.a:p.b)-1,p.y-.34*gap,p.b-p.a+3,.68*gap]);
+        return true;
+      }
+      return false;
+    }
+    // 1·2번 괄호는 긴 수평선과 왼쪽 세로획 아래의 숫자로만 판정한다.
+    function ending(e,r){
+      const E=root.ScoreV3;
+      if(!E||typeof document==='undefined')return 0;
+      const from=Math.max(0,Math.round(e.x0-gap)),to=Math.min(w-1,Math.round(e.x1+gap*2));
+      for(let y=Math.max(0,Math.floor(top-9*gap));y<top-1.9*gap;y++){
+        for(let x=from;x<=to;x++){
+          if(!dark(x,y)||dark(x-1,y))continue;
+          let end=x;
+          while(end+1<w && dark(end+1,y))end++;
+          if(end-x<Math.max(4*gap,.5*(r.x0-e.x1)))continue;
+          let corner=0;
+          while(corner<gap*3&&(dark(x,y+corner)||dark(x+1,y+corner)))corner++;
+          if(corner<gap*.65)continue;
+          const cs=E.components(g,w,h,x+Math.max(2,Math.round(.3*gap)),y+1,x+3*gap,Math.min(top-1,y+2.8*gap));
+          for(const c of cs){
+            if(c.h<.6*gap||c.h>2.1*gap||c.w>1.45*gap||c.box[1]<=y+1)continue;
+            const hit=E.classify(E.crop(g,w,h,c.box),E.templates().filter(t=>/^\d$/.test(t.label)));
+            if(!/^[12]$/.test(hit.label)||hit.score<.68||hit.margin<.018)continue;
+            return {n:+hit.label,marks:[[x-1,y-1,end-x+3,Math.max(3,.22*gap+1)],[x-1,y,Math.max(3,gap*.26+1),corner+1],[x+2,y+1,c.box[2]-x+gap*.7,c.box[3]-y+2]]};
+          }
+        }
+      }
+      return null;
+    }
+    for(const e of lines){
+      e.start=dots(e,1);e.end=dots(e,-1);
+      e.x=Math.round((e.x0+e.x1)/2);
+    }
+    const bars=lines.slice(1).map((r,i)=>{
+      const e=lines[i],v=ending(e,r);
+      return {start:e.start,end:r.end,ending:v?.n||0,marks:v?.marks||[],left:e.x,right:r.x};
+    });
+    return {bars,lines,erase,staves,gap,top,bot,w,h};
+  }
+  // 마디 번호는 입력만 1부터. 내부에서는 원본 인덱스를 순서대로 내보낸다.
+  function repeatPlan(rows,manual=''){
+    const bars=rows.flatMap(r=>r.bars),ranges=[],stack=[];
+    let implicit=0;
+    if(manual.trim()){
+      for(const item of manual.split(/[,，]/)){
+        const m=/^\s*(\d+)\s*[-~]\s*(\d+)(?:\s*[xX×*]\s*(\d+))?(?:\s*\/\s*(\d+))?\s*$/.exec(item);
+        if(!m)throw Error('반복 구간을 5-12 또는 5-12×3처럼 적어 주세요.');
+        ranges.push({a:+m[1]-1,b:+m[2]-1,count:m[3]?+m[3]:2,first:m[4]?+m[4]-1:null});
+      }
+    }else{
+      for(let i=0;i<bars.length;i++){
+        if(bars[i].start)stack.push(i);
+        if(!bars[i].end)continue;
+        const a=stack.length?stack.pop():implicit;
+        let first=null;
+        for(let j=a;j<=i;j++){
+          if(bars[j].ending===1)first=j;
+          else if(bars[j].ending===2)first=null; // 안쪽의 1번 끝은 바깥 반복에서 다시 쓰지 않는다.
+        }
+        if((first!=null)!==(bars[i+1]?.ending===2))
+          throw Error((i+1)+'마디의 1·2번 엔딩을 함께 확인하지 못했어요. 반복 구간에 첫 엔딩 시작 마디도 적어 주세요.');
+        ranges.push({a,b:i,count:Number.isInteger(bars[i].end) && bars[i].end>=2?bars[i].end:2,first});
+        if(!stack.length)implicit=i+1;
+      }
+    }
+    const starts=new Map(),nest=[];
+    ranges.sort((x,y)=>x.a-y.a||y.b-x.b);
+    for(const r of ranges){
+      while(nest.length && nest.at(-1).b<r.a)nest.pop();
+      if(r.a<0||r.b>=bars.length||r.b<r.a||r.count<2||r.count>16||
+         (r.first!=null&&(r.first<=r.a||r.first>r.b||r.b+1>=bars.length)) ||
+         starts.has(r.a)||nest.length>=8||nest.length && r.b>=(nest.at(-1).first??nest.at(-1).b))
+        throw Error('반복 구간의 마디 번호와 겹치는 범위를 확인해 주세요.');
+      nest.push(r);starts.set(r.a,r);
+    }
+    const order=[];
+    function walk(a,b,parent){
+      for(let i=a;i<=b;i++){
+        const r=starts.get(i);
+        if(r && r!==parent){
+          for(let k=1;k<=r.count;k++)walk(i,k===r.count && r.first!=null?r.first-1:r.b,r);
+          i=r.b;
+        }else order.push(i);
+        if(order.length>Math.max(4096,bars.length*8))throw Error('반복이 너무 많습니다. 구간을 확인해 주세요.');
+      }
+    }
+    walk(0,bars.length-1,null);
+    return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
+  }
+  root.Cap7 = { repeatRow, repeatPlan, reviewSaved: reviewSaved, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

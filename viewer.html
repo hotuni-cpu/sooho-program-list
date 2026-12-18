@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 22:12">
+  <meta name="sooho-upgrade" content="2026-12-18 22:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2408,7 +2408,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="resume.js?v=9"></script>
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
-<script src="drum-score.js?v=3"></script>
+<script src="score-v3.js?v=3.0.22"></script>
+<script src="drum-score.js?v=4"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -11107,6 +11108,7 @@ const GPV_BOOST = (() => {
     el.paper.classList.add('hz-stack');
     el.clip.prepend(host);
   }
+  const renderedTrack=new WeakMap();
   function onLayoutReady() {
     const bl = S.api.boundsLookup;
     if (!bl || !bl.staffSystems || !bl.staffSystems.length) return;
@@ -11126,10 +11128,12 @@ const GPV_BOOST = (() => {
       y: s.realBounds.y, h: s.realBounds.h,
       bars: s.bars.map(b => b.index),
       barBounds: s.bars.map(b => ({ index: b.index, x: b.realBounds.x, w: b.realBounds.w, inlineTempo:b.inlineTempo })),
-      staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => ({
-        y:b.visualBounds.y-s.realBounds.y, h:b.visualBounds.h,
-        lyricsOnly:lyricRows.has(b.bar?.staff.track || b.beats[0]?.beat.voice.bar.staff.track)
-      }))   // 줄(오선·타브) 자리 — 그 사이는 가사·계이름 줄
+      staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => {
+        const track=b.bar?.staff.track || b.beats[0]?.beat.voice.bar.staff.track;
+        const staff={y:b.visualBounds.y-s.realBounds.y,h:b.visualBounds.h,lyricsOnly:lyricRows.has(track)};
+        renderedTrack.set(staff,track);
+        return staff;
+      })   // 줄(오선·타브) 자리 — 그 사이는 가사·계이름 줄
     })).sort((a, b) => a.y - b.y);
     try { neCollect({ staffSystems: rows }); } catch (e) { console.warn('숫자 자리', e); }
     try { slDraw(); } catch (e) { console.warn('슬라이드 아웃 그리기', e); }
@@ -13701,10 +13705,48 @@ const GPV_BOOST = (() => {
     const list=String(text || '').trim().split(/\s+/);
     return list.every(x=>CH_RE.test(x)) ? list : [];
   }
+  // 맨 아래 실제 파트의 끝 번호. 중간의 쉼표는 원래 자리에 세고 끝의 빈 마디만 제외한다.
+  function drawLastBar(root){
+    document.getElementById('partEndBars')?.remove();
+    if(!root||S.mode==='doc'||!S.score||!S.systems?.length)return;
+    const box=document.createElement('div'),ends=new Map();
+    box.id='partEndBars';
+    box.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';
+    const scale=S.scale||1,size=Math.max(9,10*scale);
+    for(const sy of S.systems){
+      const bottom=sy.staffs.findLast(st=>!st.lyricsOnly),first=sy.barBounds[0];
+      const track=renderedTrack.get(bottom);
+      if(!first||!track)continue;
+      if(!ends.has(track)){
+        let last=0;
+        for(const st of track.staves)for(let i=st.bars.length-1;i>=last;i--){
+          if(st.bars[i].voices.some(v=>v.beats.some(b=>b.notes?.length))){last=i+1;break;}
+        }
+        ends.set(track,last);
+      }
+      const end=ends.get(track),y=sy.y+(allPartsOn()?0:sy.dy||0)+bottom.y;
+      const label=document.createElement('span');
+      label.dataset.lastNote=end;
+      label.textContent=end?'끝 '+end:'쉼표';
+      label.title=track.name+' · '+(end?'마지막 음표 '+end+'마디':'음표 없음');
+      label.style.cssText='position:absolute;white-space:nowrap;color:#30485d;font:bold '+size+'px/1.1 system-ui;left:'+Math.max(0,first.x-3.6*size)+'px;top:'+(y+bottom.h+4*scale)+'px';
+      box.appendChild(label);
+      if(!allPartsOn()||sy.staffs.find(st=>!st.lyricsOnly)===bottom)continue;
+      for(const bb of sy.barBounds){
+        if(bb.index>=end)continue;
+        const n=document.createElement('span');
+        n.textContent=bb.index+1;
+        n.style.cssText='position:absolute;transform:translate(-50%,-100%);color:#303942;text-shadow:0 0 2px white,1px 0 white,-1px 0 white;background:rgba(255,255,255,.88);font:bold '+size+'px/1 Arial;top:'+(y-2*scale)+'px;left:'+bb.x+'px';
+        box.appendChild(n);
+      }
+    }
+    root.appendChild(box);
+  }
   // 악보 자료의 코드를 옮기지 않고 실제 베이스 박의 가로 좌표를 보컬 위에 투영한다.
   function drawScoreHeaders() {
     document.getElementById('scoreHeaders')?.remove();
     const root=document.getElementById('ovl');
+    drawLastBar(root);
     if (!root || !scoreHeaderOn() || !S.systems) return;
     const box=document.createElement('div');
     box.id='scoreHeaders'; box.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:3';

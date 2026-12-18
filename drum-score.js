@@ -137,11 +137,90 @@ function region(frame){
   const x=Math.min(...rows.map(r=>r.box.x)),y=Math.min(...rows.map(r=>r.box.y));
   return {x,y,w:Math.max(...rows.map(r=>r.box.x+r.box.w))-x,h:Math.max(...rows.map(r=>r.box.y+r.box.h))-y,drum:true};
 }
+// 첫 오선 왼쪽 위에서만 '=' 두 획과 바로 옆 숫자 묶음을 찾는다.
+// 캡처 경계에서 음표 기호가 잘린 경우도 허용한다. 마디 번호와 4/4는 후보가 아니다.
+function printedTempo(st){
+  const E=root.ScoreV3;
+  if(!E || !st || typeof document==='undefined')return 0;
+  const {grey,w,top,left,right,gap:g}=st;
+  const x0=Math.max(0,Math.floor(left-4*g)),y0=Math.max(0,Math.floor(top-11*g));
+  const W=Math.min(w,right+1,Math.ceil(left+26*g))-x0,H=Math.floor(top-.6*g)-y0;
+  if(W<16||H<7)return 0;
+  const raw=new Uint8Array(W*H),hist=new Uint32Array(256);
+  for(let y=0;y<H;y++){
+    const k=(y+y0)*w+x0;
+    raw.set(grey.subarray(k,k+W),y*W);
+  }
+  for(const v of raw)hist[v]++;
+  let bg=255,sum=0;
+  while(bg>0 && (sum+=hist[bg])<raw.length*.3)bg--;
+  if(bg<128)return 0;
+  const choices=new Set();
+  for(const contrast of [85,52,32,24]){
+    const ink=raw.map(v=>clamp(255-(bg-v)*95/contrast,0,255));
+    const cs=E.components(ink,W,H,0,0,W-1,H-1);
+    const strokes=cs.filter(c=>c.w>=Math.max(3,.32*g)&&c.w<=1.9*g&&c.w>=2.3*c.h&&c.n>=.68*c.w*c.h);
+    for(const a of strokes)for(const b of strokes){
+      const [l,t,r,d]=a.box, [L,T,R,B]=b.box;
+      if(T<=d+1||T-d>Math.max(3,.9*a.w)||Math.max(Math.abs(l-L),Math.abs(r-R))>Math.max(1,.21*a.w))continue;
+      const mid=(t+B)/2,end=Math.max(r,R),u=Math.max(a.w,b.w);
+      if(B-t+1>u*1.25||B-t+1<u*.3)continue;
+      // 연한 숫자의 가는 사선이 끊겨도 세로 투영으로 한 글자씩 묶는다.
+      const start=end+1,stop=Math.min(W,start+Math.ceil(6*u));
+      const low=Math.max(0,Math.floor(mid-1.24*u)),high=Math.min(H-1,Math.ceil(mid+1.24*u));
+      const cols=new Uint16Array(stop-start);
+      for(let y=low;y<=high;y++)for(let x=start;x<stop;x++)if(ink[y*W+x]<160)cols[x-start]++;
+      const digits=[];
+      for(const [x1,x2] of runs(cols,1)){
+        const x=start+x1,z=start+x2;
+        if(x-(digits.length?digits.at(-1)[2]:end)>(digits.length ? .85 : 1.55)*u+1)break;
+        let y1=high,y2=low;
+        for(let y=low;y<=high;y++)for(let k=x;k<=z;k++)if(ink[y*W+k]<160){y1=Math.min(y1,y);y2=Math.max(y2,y);}
+        const h=y2-y1+1;
+        if(h<Math.max(6,.73*u,.45*g)||h>Math.min(2.4*g,2.35*u)||Math.abs((y1+y2)/2-mid)>.43*u||z-x+1>1.1*h)break;
+        digits.push([x,y1,z,y2]);
+      }
+      if(digits.length<2||digits.length>3)continue;
+      const heights=digits.map(d=>d[3]-d[1]+1);
+      if(Math.min(...heights)<Math.max(...heights)*.74)continue;
+      const ts=E.templates().filter(t=>/^\d$/.test(t.label));
+      const hits=digits.map(d=>{
+        const p=E.crop(ink,W,H,d);
+        // PDF를 확대하면 가는 1의 테두리가 번진다. 실제로 긴 세로획이 있는지 확인한다.
+        if(p.w/p.h<=.35 && p.h>=7){
+          for(let x=d[0];x<=d[2];x++){
+            let vertical=0;
+            for(let y=d[1];y<=d[3];y++)if(ink[y*W+x]<160)vertical++;
+            if(vertical>=p.h*.86)return {label:'1',score:.85,margin:.1};
+          }
+        }
+        return E.classify(p,ts);
+      });
+      const value=Number(hits.map(t=>t.label).join(''));
+      if(value<30||value>300||hits[0].label==='0'||hits.some(h=>h.score<.69||h.margin<.012))continue;
+      const q=hits.reduce((sum,h)=>sum+h.score+Math.min(.10,h.margin),0)/hits.length;
+      if(q>=.81)choices.add(value);
+    }
+  }
+  return choices.size===1 ? choices.values().next().value : 0;
+}
+function textTempo(text){
+  const m=String(text).match(/(?:[=＝]|\bBPM\s*[:：]?)\s*([1-9]\d{1,2})(?![\d.,]\d|\d)/i);
+  return m&&+m[1]>=30&&+m[1]<=300 ? +m[1] : 0;
+}
+function suggestTempo(m){
+  if(m.printedBpm)return {bpm:m.printedBpm,source:'악보에서 읽음'};
+  const tempos=m.starts.slice(1).map(([i,t],j)=>240*(i-m.starts[j][0])/(t-m.starts[j][1])).filter(v=>v>=40&&v<=250);
+  if(tempos.length>=2)return {bpm:Math.round(median(tempos)),source:'영상에서 추정'};
+  return {bpm:m.bpm,source:'임시값'};
+}
 function draft(title,duration=0){
   return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
 }
 function append(m,frame,time){
-  const rows=find(frame).map(readRow);
+  const staves=find(frame),rows=staves.map(readRow);
+  if(!m.bars.length&&!m.printedBpm)m.printedBpm=printedTempo(staves[0]);
+  if(m.printedBpm)m.bpm=m.printedBpm;
   if(!rows.length)throw Error((m.bars.length+1)+'마디부터 오선이 보이지 않아요. 오선 전체가 선명한 사진이나 캡처를 골라 주세요.');
   if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
     m.starts.push([m.bars.length,time]);
@@ -239,11 +318,11 @@ function toGP(m,a){
 }
 function review(m){
   if(!m.bars.length||!m.bars.some(b=>b.some(s=>s.length)))throw Error('드럼 타격을 못 찾았어요. 오선과 심벌이 잘 보이게 다시 캡처해 주세요.');
-  const tempos=m.starts.slice(1).map(([i,t],j)=>240*(i-m.starts[j][0])/(t-m.starts[j][1])).filter(v=>v>=40&&v<=250);
-  if(tempos.length>=2)m.bpm=Math.round(median(tempos));
+  const suggestion=suggestTempo(m);
+  m.bpm=suggestion.bpm;
   const d=document.createElement('dialog');
   d.style.cssText='width:min(760px,94vw);box-sizing:border-box;max-height:92dvh;border:1px solid #bed2e4;border-radius:14px;padding:14px;background:white;color:#143753;font:14px/1.5 system-ui';
-  d.innerHTML='<b style="font-size:18px">드럼 악보 확인 · 4/4박자</b><p>인식한 초안입니다. 쉼표, 심벌과 겹친 음을 확인하세요. 칸을 누르면 타격을 넣거나 뺄 수 있어요. 탐 위치와 열린 하이햇은 악보마다 다를 수 있어요.</p><label>빠르기 <input type="number" min="30" max="300" style="width:66px;padding:6px"> BPM</label> · '+(tempos.length>=2?'영상에서 추정':'임시값')+'<p><button>◀ 이전</button> <strong></strong> <button>다음 ▶</button> <label><input type="checkbox"> 16분음표</label></p><div style="overflow:auto;max-height:48dvh"></div><p style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:0"><button>취소</button><button style="color:white;background:#1864bf">GP 만들기</button></p>';
+  d.innerHTML='<b style="font-size:18px">드럼 악보 확인 · 4/4박자</b><p>인식한 초안입니다. 쉼표, 심벌과 겹친 음을 확인하세요. 칸을 누르면 타격을 넣거나 뺄 수 있어요. 탐 위치와 열린 하이햇은 악보마다 다를 수 있어요.</p><label>빠르기 <input type="number" min="30" max="300" style="width:66px;padding:6px"> BPM</label> · '+suggestion.source+'<p><button>◀ 이전</button> <strong></strong> <button>다음 ▶</button> <label><input type="checkbox"> 16분음표</label></p><div style="overflow:auto;max-height:48dvh"></div><p style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:0"><button>취소</button><button style="color:white;background:#1864bf">GP 만들기</button></p>';
   const img=document.createElement('img');
   img.alt='현재 마디 원본';img.style.cssText='display:block;max-width:100%;height:clamp(65px,14dvh,126px);object-fit:contain;margin:6px auto';
   d.querySelector('div').before(img);
@@ -315,6 +394,12 @@ async function files(input,loadPDF,inspect=false){
         if(inspect){
           try{label=(await page.getTextContent()).items.slice(0,14).map(x=>x.str).join(' ');}catch(e){}
           return read();
+        }
+        if(!m.bars.length){
+          try{
+            const text=(await page.getTextContent()).items.slice(0,40).map(o=>o.str).join(' ');
+            m.printedBpm=textTempo(text);
+          }catch(e){/* 그림 PDF는 아래에서 첫 오선을 읽는다. */}
         }
         read();page.cleanup();
       }}finally{await pdf.destroy();}
@@ -432,5 +517,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

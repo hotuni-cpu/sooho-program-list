@@ -1,0 +1,118 @@
+// 오프라인 브라우저 검사. 실제 앱, 회원 자료, 저장 서버는 사용하지 않는다.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const base=path.resolve(__dirname,'..');
+(async()=>{
+ const b=await chromium.launch();
+ try{
+  const page=await b.newPage({serviceWorkers:'block'});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.routeWebSocket('**/*',w=>w.close());
+  await page.route('**/*',route=>{
+    const u=new URL(route.request().url()),file=u.pathname.slice(1);
+    if(u.hostname!=='test.invalid')return route.abort();
+    if(file==='capture7.html')return route.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(path.join(base,file),'utf8')
+      .replace('window.__cap7 = S;', 'window.__cap7 = S;window.testPDF={pdfName,setCaptureName,makePdf,playPlan,playTab,rebuild,makeDrumGP};')});
+    if(/^[\w.-]+\.js$/.test(file)&&fs.existsSync(path.join(base,file)))return route.fulfill({path:path.join(base,file)});
+    return route.fulfill({status:404,body:''});
+  });
+  await page.goto('https://test.invalid/capture7.html');
+  const results=await page.evaluate(async()=>{
+    const D=SoohoDrums,S=window.__cap7,{pdfName,setCaptureName}=testPDF;
+    const c=document.createElement('canvas');c.width=940;c.height=170;
+    const ctx=c.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='black';
+    for(let j=0;j<5;j++)ctx.fillRect(20,86+10*j,900,1);
+    for(let j=0;j<=4;j++)ctx.fillRect(20+j*225,86,1,41);
+    for(let j=0;j<4;j++)for(let k=0;k<8;k++){
+      const x=56+j*225+24*k;
+      for(let t=-4;t<=4;t++){ctx.fillRect(x+t,80+t,1,3);ctx.fillRect(x+t,80-t,1,3);}
+      if(k%2===0)ctx.fillRect(x-5,k%4?97:117,11,8);
+    }
+    S.requestedPart=+document.querySelector('input[name=guitar]:checked').value;S.systems=[{src:c,on:true,g:10}];S.guitar=0;S.pages=[c];S.longs=[c];
+    const names=[];
+    for(const name of ['연습곡-홍길동.mp4','연습곡 드럼커버 - 홍길동.mp4','연습곡(드럼).mp4','홍길동 - 연습곡.mp4']){
+      setCaptureName(name);names.push(pdfName());
+    }
+    S.guitar=2;names.push(pdfName());S.guitar=0;
+    const rows=[];
+    for(const bpm of [null,92,126,136]){
+      ctx.fillStyle='white';ctx.fillRect(0,0,940,65);
+      ctx.fillStyle='#444';ctx.font='18px "Times New Roman"';ctx.fillText(bpm?'= '+bpm:'75',23,47);
+      const m=D.draft('연습곡');
+      D.append(m,{w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data});
+      const result=D.suggestTempo(m);
+      if(bpm===126){
+        m.starts=[[0,0],[4,8],[8,16]];
+        const finished=D.review(m),dialog=document.querySelector('dialog');
+        rows.push([+dialog.querySelector('input').value,dialog.textContent.includes('악보에서 읽음')]);
+        dialog.close();await finished;
+      }
+      rows.push(result.bpm);
+    }
+    document.querySelector('#pdf').disabled=false;
+    return {names,rows,video:D.suggestTempo({starts:[[0,0],[4,10],[8,20]]}).bpm,text:D.textTempo('♩ = 126')};
+  });
+  assert.deepEqual(results.names,[...Array(4).fill('연습곡(드럼).pdf'),'연습곡(기타2).pdf']);
+  assert.deepEqual(results.rows,[120,92,[126,true],126,136]);
+  assert.equal(results.video,96);assert.equal(results.text,126);
+  const result=await page.evaluate(async()=>{
+    const {playPlan,playTab,rebuild}=testPDF,c=__cap7.systems[0].src,x=c.getContext('2d');
+    x.fillStyle='black';
+    x.fillRect(238,86,4,41);x.fillRect(699,86,4,41);
+    for(const y of [101,111])for(const px of [253,687])x.fillRect(px-2,y-2,4,4);
+    const clean=document.createElement('canvas');clean.width=1880;clean.height=340;
+    clean.getContext('2d').drawImage(c,0,0,1880,340);
+    __cap7.lines=[{src:clean,rsrc:c,g:20}];__cap7.lines.direct=true;
+    const tab={bars:[1,2,3,4].map(i=>({beats:[{notes:[{fret:i}]}]}))};
+    const plan=playPlan(__cap7.lines,tab),expanded=playTab(tab,plan);
+    const numbers=[],fill=CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args){if(/^\d+$/.test(text))numbers.push(+text);return fill.call(this,text,...args);};
+    const done=await rebuild(false);
+    CanvasRenderingContext2D.prototype.fillText=fill;
+    return [done,plan.order,expanded.bars.map(b=>b.beats[0].notes[0].fret),numbers,tab.bars.length];
+  });
+  assert.deepEqual(result,[true,[0,1,2,1,2,3],[1,2,3,2,3,4],[1,2,3,4,5,6],4]);
+  for(const id of ['pdf','capPdf','longPdf']){
+    const downloading=page.waitForEvent('download',{timeout:6000});
+    await page.evaluate(id=>{const btn=document.getElementById(id);btn.disabled=false;btn.click();},id);
+    assert.equal((await downloading).suggestedFilename(),id==='pdf'?'연습곡(드럼)-한방향.pdf':'연습곡(드럼).pdf');
+  }
+  if(process.env.AT_DIST){
+    await page.addScriptTag({path:path.join(process.env.AT_DIST,'alphaTab.min.js')});
+    const gp=await page.evaluate(async()=>{
+      let info;
+      const review=SoohoDrums.review,save=TabGP.save;
+      try{
+        SoohoDrums.review=async m=>{info=[m.bars.length,m.preview.length];return true;};
+        TabGP.save=async (bytes,name)=>{
+          const s=alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes,new alphaTab.Settings());
+          info.push(name,s.masterBars.length,s.tracks[0].isPercussion);
+          return {};
+        };
+        await testPDF.makeDrumGP(true);
+        return info||document.querySelector('#saveMsg').textContent;
+      }finally{SoohoDrums.review=review;TabGP.save=save;}
+    });
+    assert.deepEqual(gp,[6,6,'연습곡(드럼)-한방향.gp',6,true]);
+  }
+  const endings=await page.evaluate(()=>{
+    const c=__cap7.systems[0].src,x=c.getContext('2d');x.font='16px Arial';
+    for(const [pos,n] of [[470,1],[695,2]]){
+      x.fillRect(pos,32,215,1);x.fillRect(pos,32,1,14);x.fillText(n+'.',pos+7,50);
+    }
+    const plan=testPDF.playPlan(__cap7.lines);
+    return [plan.rows[0].bars.map(b=>b.ending),plan.order];
+  });
+  assert.deepEqual(endings,[[0,0,1,2],[0,1,2,1,3]]);
+  const straight=await page.evaluate(()=>{
+    document.getElementById('playedOrder').checked=true;
+    return testPDF.playPlan(__cap7.lines).order;
+  });
+  assert.deepEqual(straight,[0,1,2,3]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS step 5 PDF numbering, repeat playback, first/second endings and already played order');
+  console.log('PASS PDF suggestion, drum review, printed tempo before video, video fallback and no marking');
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

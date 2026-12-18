@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 00:55">
+  <meta name="sooho-upgrade" content="2026-12-19 01:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2416,7 +2416,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=13"></script>
+<script src="drum-score.js?v=14"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -6506,6 +6506,24 @@ const GPV_BOOST = (() => {
             const xc = this.beatGlyphsStart + bg.x + on.x + nn.x + nn.width / 2;
             nn.__pline.forEach(str => { const a = spaces[nStr - str]; if (!a) return; for (let k = 0; k < a.length; k++) { const sp = a[k]; if (xc < sp[0] || xc > sp[0] + sp[1]) continue;
               a.splice(k, 1); break; } }); })); } } catch (e) { /* 무시 */ }   /* 2026-12-07 수호: 「(줄)은 줄이 원래 이어져 있는 곳에 괄호만 추가, 연결이 잘되게」 → 줄을 전혀 끊지 않고 그 위에 괄호만 */
+        // 점이 가는 타브 선에 묻히지 않게 점 양옆에 작은 틈을 둔다.
+        if(dotAt()==='number')for(const voice of this.voiceContainer.beatGlyphs.values())for(const bg of voice){
+          const on=bg.onNotes,bt=bg.beat;
+          if(!bt?.dots||!bt.maxNote||!on?.noteNumbers)continue;
+          const row=spaces[spaces.length-bt.maxNote.string];
+          if(!row)continue;
+          for(const g of on.glyphs)if(g.symbol===AT.model.MusicFontSymbol.AugmentationDot){
+            const pad=this.smuflMetrics.staffLineThickness;
+            const x=this.beatGlyphsStart+bg.x+on.x+g.x+g.offsetX;
+            let left=x-pad, right=x+g.width/1.5*g.glyphScale+pad;
+            for(let i=row.length-1;i>=0;i--){
+              const [start,len]=row[i];
+              if(start>right||start+len<left)continue;
+              left=Math.min(left,start);right=Math.max(right,start+len);row.splice(i,1);
+            }
+            row.push([left,right-left]);
+          }
+        }
         return r; };
       const D0 = TAB_PROTO.getBeamDirection; if (D0) TAB_PROTO.getBeamDirection = function () { return tabStemDir() === 'up' ? 0 : D0.apply(this, arguments); };
       /* 꼬리를 위로 하면 타브 아래가 비어 계이름의 ♯·♭ 이 맨 아랫줄 숫자에 닿는다 → 아래쪽 여백을 조금 더 */
@@ -6660,8 +6678,15 @@ const GPV_BOOST = (() => {
         try {
           const bt = this.container && this.container.beat;
           if (bt && bt.dots > 0 && bt.maxNote && Array.isArray(this.glyphs)) {
-            const y = dotAt() === 'number' ? this.getNoteY(bt.maxNote, 2) - ((this.renderer && this.renderer.lineSpacing) || 10) * 0.32 /* 줄과 안 겹치게 조금 위로 (2026-12-01 수호) */ : null;
-            if (y != null) this.glyphs.forEach(g => { if (g && g.symbol === 57831) g.y = y; });
+            if (dotAt() === 'number') {
+              const y = this.getNoteY(bt.maxNote, 2);
+              for (const g of this.glyphs) if (g.symbol === AT.model.MusicFontSymbol.AugmentationDot) {
+                // 박 너비와 점의 가로 중심은 유지한다. 숫자와 이음 괄호의 줄 중앙에 맞춘다.
+                g.y = y;
+                g.glyphScale = .85;
+                g.offsetX += g.width / 3 * (1 - g.glyphScale);
+              }
+            }
             else if (tabStemDir() === 'up') {
               /* 꼬리 위로: 점을 빔 높이가 아니라 둘째 빔(16분의 짧은 선)보다 아래, 기둥 옆에 (2026-12-01 수호: 「점의 위치는 더 아래에, 옆의 짧은 선보다 아래에」) */
               /* 점은 기둥 그리기(paintBeamingStem)에서 직접 찍고 alphaTab 의 점은 숨김 */

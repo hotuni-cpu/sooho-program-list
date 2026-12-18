@@ -23,7 +23,10 @@ async function check(browser, canvas) {
     S.playing = true;
     try {
       for (const e of entries()) {
-        const [vocal, bass] = rows.find(m => m.index === e.index).bars;
+        // 보컬 뒤에 건반이 오는 화면에서도 실제 베이스와 비교한다.
+        const bars = rows.find(m => m.index === e.index).bars;
+        const vocal = bars.find(b => b.bar.staff.track.name === 'Vocal');
+        const bass = bars.find(b => b.bar.staff.track.name === 'Bass');
         for (let k = 0; k < 4; k++) {
           const start = k * 960;
           const note = vocal.beats.find(b => b.beat.playbackStart === start && !b.beat.isRest) ||

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 22:00">
+  <meta name="sooho-upgrade" content="2026-12-18 22:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6793,15 +6793,35 @@ const GPV_BOOST = (() => {
       else if (n.__tieLook && n.style) { n.style.colors.delete(K); n.__tieLook = 0; }
     }))))));
   }
-  // 오선 아래의 계이름·가사 칸 안에 윗여백을 둔다. 엔진이 계산한 빔·기둥과 셈여림 뒤에서
-  // 시작하고, 늘어난 칸만큼 다음 파트도 내려간다. 타브 위의 가사는 기존 lyMidDy가 담당한다.
+  function lyricMid(f) {
+    return Math.max(14, f*lyDrawK()*.55+3);
+  }
+  // 가사만 있는 줄은 계이름 자리 채움을 제외하고 첫 가사와 빠르기의 중심을 맞춘다.
+  function inlineLyricGlyph(g, r) {
+    const layout=g.doLayout, paint=g.paint, f=g.font.size, mid=lyricMid(f);
+    g.doLayout=function(){
+      layout.call(this);
+      this.height+=Math.max(0,2*mid-f);
+    };
+    // 오선 아래 가사용 보정과 SVG·캔버스의 서로 다른 한글 기준선을 여기서 상쇄한다.
+    const shift=mid+lyE1(f)+solfaUpSmall(f)-(LY_DOWN+(GPV_CANVAS ? .36 : .12))*f;
+    g.paint=function(x,y,canvas){
+      paint.call(this,x,y+shift-(r.staff.bottomOverflow-r.bottomEffects.height),canvas);
+    };
+    return g;
+  }
+  // 실제 오선에선 빔과 기둥, 셈여림 아래에 계이름과 가사 여백을 둔다.
   function lyScoreRoom(effect) {
     if (!effect || effect.__gpvRoom || typeof effect.createNewGlyph !== 'function') return;
     const create = effect.createNewGlyph;
     const rooms = new WeakMap();
     effect.createNewGlyph = function (r, beat) {
+      if(r.inlineLyrics && beat.lyrics?.[0]===SOLFA_GAP){
+        beat=Object.create(beat,{lyrics:{value:beat.lyrics.slice(1)}});
+      }
       const g = create.call(this, r, beat), staff = r.staff;
       const tab=beat.voice.bar.staff;
+      if(r.inlineLyrics && g)return inlineLyricGlyph(g,r);
       const spacedTab=staff?.staffId==='tab' && (partRank(tab.track)===5 ||
         (allPartsOn() && tab.stringTuning?.tunings?.length===6 && [2,3,4].includes(partRank(tab.track))));
       if ((!spacedTab && staff?.staffId !== 'score') || !g) return g;
@@ -6840,6 +6860,53 @@ const GPV_BOOST = (() => {
     };
     system.__lyricsSeparated=true;
   }
+  // 첫 박의 빠르기를 가사와 한 칸에 조판한다. 실제 악보의 음과 가사는 같은 박을 공유한다.
+  function lyricTempo(r, info) {
+    const E=AT.NotationElement, beat=r.bar.voices[0]?.beats[0];
+    if(!beat || !info || !r.settings.notation.isNotationElementVisible(E.EffectTempo) || !info.shouldCreateGlyph(r.settings,beat))return;
+    const marks=r.bar.masterBar.tempoAutomations.filter(a=>a.isVisible);
+    // 마디 중간에 바뀌는 빠르기는 원래 위치에 둔다.
+    if(marks.length!==1 || marks[0].ratioPosition>0)return;
+    const glyph=info.createNewGlyph(r,beat);
+    glyph.renderer=r;
+    glyph.doLayout();
+    const cv=r.scoreRenderer.canvas, fonts=r.resources.elementFonts, saved=cv.font;
+    const font=fonts.get(E.EffectLyrics), f=font.size, mark=marks[0];
+    cv.font=fonts.get(E.EffectMarker);
+    const width=Math.ceil(cv.measureText((mark.text?mark.text+' ':'')+' = '+mark.value).width+glyph.height*.65+8);
+    cv.font=font;
+    let lead=0;
+    for(const line of beat.lyrics||[]){
+      if(!line || line===SOLFA_GAP)continue;
+      const p=line[0]===LY_MARK?lyParse(line):{txt:line};
+      // SVG 대체 글꼴로 잰 한글 폭은 실제 글꼴보다 좁을 수 있다.
+      const hangul=(p.txt.match(/[가-힣]/g)||[]).length;
+      const w=Math.max(cv.measureText(p.txt).width,hangul*f)*lyDrawK();
+      lead=Math.max(lead,w*(p.code==='L'?0:p.code==='R'?1:.5)-(p.code==='T'?0:p.dx||0));
+    }
+    cv.font=saved;
+    // 휴대폰 가로 전체 화면의 왼쪽 상단 단추도 피한다.
+    const inset=r.bar.index===0 && bigK()>1 ? Math.ceil(48/(S.scale||1)) : 0;
+    const reserve=inset+width+Math.ceil(lead)+8;
+    r.layoutingInfo.preBeatSize=Math.max(r.layoutingInfo.preBeatSize,reserve);
+    const relayout=r.reLayout;
+    r.reLayout=function(){
+      const result=relayout.call(this);
+      this.layoutingInfo.preBeatSize=Math.max(this.layoutingInfo.preBeatSize,reserve);
+      return result;
+    };
+    const mid=lyricMid(f)-(bigK()-1)*glyph.height*.14;
+    r.inlineTempo={width,mid,inset};
+    r.paintContent=function(cx,cy,canvas){
+      const x=cx+this.x+inset+8-this.getRatioPositionX(0);
+      const y=cy+this.y+this.height+mid-glyph.height/2;
+      const color=canvas.color;
+      canvas.color=this.resources.mainGlyphColor;
+      glyph.paint(x,y,canvas);
+      canvas.color=color;
+    };
+    r.staff.registerOverflowBottom(Math.ceil(mid+glyph.height/2+3));
+  }
   const tempoBands=new WeakMap();
   function lyricStaffLayout(r) {
     const layout=r.doLayout;
@@ -6847,11 +6914,18 @@ const GPV_BOOST = (() => {
       const st=this.staff, system=st.system, E=AT.NotationElement;
       if(lyricRows.has(st.modelStaff.track)){
         lyricSystem(system);
-        // 코드·빠르기·다른 기호는 빼고 원래 가사 위치와 마디 폭을 유지한다.
-        for(const effects of [this.topEffects,this.bottomEffects]){
-          effects.infos=effects.infos.filter(b=>b.effect.notationElement===E.EffectLyrics);
+        if(st===system.allStaves[0] && system.allStaves.some(s=>!lyricRows.has(s.modelStaff.track))){
+          this.inlineLyrics=true;
+          lyricTempo(this,this.topEffects.infos.find(b=>b.effect.notationElement===E.EffectTempo)?.effect);
+          this.bottomEffects.infos=[...this.topEffects.infos,...this.bottomEffects.infos].filter(b=>b.effect.notationElement===E.EffectLyrics);
+          this.topEffects.infos=[];
+        } else {
+          for(const effects of [this.topEffects,this.bottomEffects]){
+            effects.infos=effects.infos.filter(b=>b.effect.notationElement===E.EffectLyrics);
+          }
         }
       } else if(st.trackIndex>0 && system.allStaves.find(s=>!lyricRows.has(s.modelStaff.track))===st){
+        if(system.allStaves[0].barRenderers[this.index]?.inlineTempo)return layout.apply(this,arguments);
         // 첫 악기의 빠르기 기호를 엔진이 직접 배치해야 빔과 겹치지 않고 중간 빠르기 변경도 남는다.
         this.topEffects.infos=this.topEffects.infos.map(b=>{
           if(b.effect.notationElement!==E.EffectTempo)return b;
@@ -6886,6 +6960,7 @@ const GPV_BOOST = (() => {
             r.buildBoundingsLookup=function(master,cx,cy){
               bounds.apply(this,arguments);
               master.bars.at(-1).lyricBottom=this.staff.bottomOverflow;
+              if(this.inlineTempo)master.inlineTempo=this.inlineTempo;
             };
             return r;
           }
@@ -11050,7 +11125,7 @@ const GPV_BOOST = (() => {
     S.systems = rows.map(s => ({
       y: s.realBounds.y, h: s.realBounds.h,
       bars: s.bars.map(b => b.index),
-      barBounds: s.bars.map(b => ({ index: b.index, x: b.realBounds.x, w: b.realBounds.w })),
+      barBounds: s.bars.map(b => ({ index: b.index, x: b.realBounds.x, w: b.realBounds.w, inlineTempo:b.inlineTempo })),
       staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => ({
         y:b.visualBounds.y-s.realBounds.y, h:b.visualBounds.h,
         lyricsOnly:lyricRows.has(b.bar?.staff.track || b.beats[0]?.beat.voice.bar.staff.track)
@@ -20715,6 +20790,11 @@ const GPV_BOOST = (() => {
       if(!st && sy.staffs?.length)return;
       const sTop = sy.y + (st ? st.y : 60), top = Math.max(sy.y, sTop - 70), h = Math.max(24, sTop - 28 - top), i = document.createElement('b');   // 빠르기 표시는 오선(타브) 위 리듬 줄보다 더 위
       i.className = 'tempo-hit'; i.title = '누르면 빠르기를 고쳐요'; i.style.cssText = 'position:absolute;pointer-events:auto;cursor:pointer;left:' + (bb.x + 30) + 'px;top:' + top + 'px;width:90px;height:' + h + 'px';
+      if(bb.inlineTempo){
+        const scale=S.scale||1, row=sy.staffs[0], {width,mid,inset}=bb.inlineTempo;
+        const center=sy.y+row.y+row.h+mid*scale, height=Math.max(22,mid*2*scale);
+        Object.assign(i.style,{left:(bb.x+inset*scale)+'px',top:(center-height/2)+'px',width:width*scale+'px',height:height+'px'});
+      }
       i.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); swallowTap(e); tempoEditOpen(bb.index, i); }, true);
       box.appendChild(i); }));
   }

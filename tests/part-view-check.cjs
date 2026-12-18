@@ -313,7 +313,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 136 . '+
       '\\track "보컬" \\staff {score} \\tuning piano \\instrument 53 r.1 | r.1 '+
       '\\track "일렉기타 1" \\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 27 7.3.1 | 6.2.1',S.api.settings);
-    sc.tracks[0].staves[0].bars[1].voices[0].beats[0].lyrics=['노래'];
+    sc.tracks[0].staves[0].bars[0].voices[0].beats[0].lyrics=['노래'];
     sc.tracks[0].staves[0].bars[0].voices[0].beats[0].text='Dm';
     loadScore(sc,'combined.gp',false);
   });
@@ -327,20 +327,34 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       st.bars[0].voices[0].beats[0].notes[0].realValue];
   }),[true,false,2,true,true,62]);
   assert.deepEqual(errors,[]);
-  // 보컬은 가사만 남고 번호와 빠르기는 그 아래 타브 위에 있어야 한다.
-  const header=await page.evaluate(()=>{
-    const {S}=testPart, sy=S.systems[0], root=document.querySelector('#ovl').getBoundingClientRect().top;
-    const marks=[...document.querySelectorAll('#at svg text,#scoreHeaders span')].filter(x=>x.getBoundingClientRect().height && getComputedStyle(x).visibility!=='hidden');
-    const bottom=x=>x?.getBoundingClientRect().bottom-root;
-    return {tab:sy.y+sy.staffs[1].y, lyric:bottom(marks.find(x=>x.textContent==='노래')),
-      tempo:bottom(marks.find(x=>/=\s*136/.test(x.textContent))),
-      numbers:[...document.querySelectorAll('#scoreHeaders [data-bar] > span:first-child')].map(bottom),
-      extra:marks.some(x=>/보컬|Dm/.test(x.textContent))};
-  });
-  assert(!header.extra);
-  assert(header.lyric<header.tempo && header.tempo<header.tab);
-  assert.equal(header.numbers.length,2);
-  assert(header.numbers.every(y=>Math.abs(y-header.tab+2)<1));
+  // 첫 박에 가사가 있어도 빠르기와 같은 높이를 쓰고 편집 단추와 겹치지 않는다.
+  const checkHeader=async()=>{
+    const header=await page.evaluate(()=>{
+      const {S}=testPart, sy=S.systems[0], root=document.querySelector('#ovl').getBoundingClientRect().top;
+      const marks=[...document.querySelectorAll('#at svg text,#scoreHeaders span')].filter(x=>x.getBoundingClientRect().height && getComputedStyle(x).visibility!=='hidden');
+      const box=x=>x.getBoundingClientRect().toJSON();
+      return {tab:sy.y+sy.staffs[1].y, lyric:box(marks.find(x=>x.textContent==='노래')),
+        tempos:marks.filter(x=>/=\s*136/.test(x.textContent)).map(box),
+        hit:box(document.querySelector('#tempoHitOv .tempo-hit')),
+        numbers:[...document.querySelectorAll('#scoreHeaders [data-bar] > span:first-child')].map(x=>box(x).bottom-root),
+        extra:marks.some(x=>/보컬|Dm/.test(x.textContent))};
+    });
+    assert(!header.extra);
+    assert.equal(header.tempos.length,1);
+    const {lyric,tempos:[tempo],hit}=header;
+    const center=r=>r.y+r.height/2;
+    assert(Math.abs(center(lyric)-center(tempo))<5,JSON.stringify(header));
+    assert(tempo.right<lyric.left && hit.right<lyric.left,JSON.stringify(header));
+    assert(hit.left<tempo.left && hit.right>=tempo.right && hit.top<center(tempo) && hit.bottom>center(tempo),JSON.stringify(header));
+    assert.equal(header.numbers.length,2);
+    assert(header.numbers.every(y=>Math.abs(y-header.tab+2)<1));
+  };
+  await checkHeader();
+  await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
+  await visible(['보컬','일렉기타 1']);
+  await checkHeader();
+  assert.deepEqual(errors,[]);
+  console.log('PASS tempo and first lyric share a line above TAB without overlapping, page and single-line');
   console.log('PASS lyrics without empty staff and one six-line guitar TAB with unchanged pitch');
   console.log('PASS real reload with stale all-parts setting, legacy drum, bass and named guitar duet');
  }finally{await browser.close()}

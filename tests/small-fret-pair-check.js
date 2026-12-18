@@ -34,6 +34,29 @@ if(!process.argv[2]){
  })()`,context);
  assert.equal(guitarCases[0].labels,'17');assert.equal(guitarCases[0].review,true);assert.equal(guitarCases[0].score,.87);
  for(const c of guitarCases.slice(1))assert.equal(c.labels,'1,7');
+ // A discarded column may be used only with independent evidence on another string.
+ const savedCases=vm.runInContext(`(()=>{
+   const w=140,h=160;
+   return [{},{missing:true},{ref:{x:33}},{ref:{score:.7}},{ref:{margin:.03}},
+     {ref:{guessed:true}},{ref:{ai:true}},{ref:{gptAccepted:true}},{ref:{ignored:true}},
+     {ref:{ghost:true}},{ref:{paren:true}},{ref:{label:'X'}},{ref:{y:52}},{ref:{y:71}},
+     {two:true},{ink:true},{bars:[34]},{verified:true},{up:true},{recovered:true}].map(opt=>{
+       const g=new Uint8Array(w*h).fill(255);
+       if(opt.ink)g[52*w+34]=0;
+       const a={label:'1',x:30.5,y:52,box:[29,47,32,56],score:.87,margin:.1};
+       const b={label:'3',x:40,y:52,box:[37,47,43,56],score:.84,margin:.038,verified:opt.verified};
+       const ref={label:'6',x:35.5,y:66,box:[32,61,39,70],score:.90,margin:.1,...opt.ref};
+       const stroke={x:36,dir:opt.up?-1:1,near:102,far:132,len:31,beam:true,recovered:opt.recovered};
+       const s={gap:14,top:24,bot:94,bars:opt.bars||[],lines:Array.from({length:6},(_,i)=>({y:24+i*14,a:24+i*14,b:24+i*14})),
+         rhythm:{stems:[],pairStems:opt.two?[stroke,{...stroke,x:40}]:[stroke]}};
+       const m={digits:opt.missing?[a,b]:[a,b,ref],staves:[s]};
+       ScoreV4.smallFretPairs(g,g,w,h,m);
+       ScoreV4.smallFretPairs(g,g,w,h,m);
+       return [a.label,s.rhythm.stems.length,!!(a.guessed&&a.chordPair&&a.smallPair&&!a.verified),'pairStems' in s];
+     });
+ })()`,context);
+ assert.deepEqual(Array.from(savedCases[0]),['13',1,true,false]);
+ for(const c of savedCases.slice(1))assert.deepEqual(Array.from(c),['1',0,false,false]);
  const added=vm.runInContext(`ScoreLearn.styleHarvest([{digits:[{label:'17',z:Array(320).fill(1),box:[29,37,39,43],score:.91,margin:.1,smallPair:true,guessed:true}]}],'synthetic only').added`,context);
  assert.equal(added,0,'unconfirmed pair must not become a learned style');
  console.log('pair safety: one central stem only; separate stems, bar, verified, parentheses, ink, no stem preserved; no automatic style harvest');

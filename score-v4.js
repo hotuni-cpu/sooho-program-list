@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.78', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.79', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -36,7 +36,13 @@ stems.sort((a,b)=>a.x-b.x);/* 꼬리가 줄 쪽으로 길게 휘어 올라오는
 // Adjacent beams retain their separate levels; no inferred second beam.
 beams=beams.filter(b=>{if(b.n>=Math.max(2,G*.10))return true;if(b.n!==1||G>13)return false;const support=stems.filter(t=>t.anchor!=null&&t.x>=b.l-G*.25&&t.x<=b.r+G*.25&&Math.abs(t.far-b.y)<=G*.55);return support.length>=2&&support[support.length-1].x-support[0].x>=G*.75&&ink(g,w,h,[b.l,b.y,b.r,b.y],115)>=(b.r-b.l+1)*.8;});
 // Restore stem locations attached to a detected beam, including notes whose digit is damaged.
-for(let b of beams){let cols=new Uint8Array(w);for(let x=Math.max(0,b.l-1);x<=Math.min(w-1,b.r+1);x++){let n=0,last=b.y;for(let d=Math.ceil(G*.35);d<=Math.round(Math.abs(edge-b.y)-G*.14);d++){let y=Math.round(b.y-dir*d);if(pixels(g,w,h,x,y)<185){n++;last=y;}}/* 맨 바깥 줄 자체는 세지 않는다: 빔 아래의 점(점음표)과 줄이 합쳐져 기둥으로 잘못 살아나던 것을 막음 (V4.4.35) */if(n>=G*.37)cols[x]=1;}for(let [l,r] of runs(cols,0)){if(r-l>G*.32)continue;let x=(l+r)/2;if(stems.some(t=>Math.abs(t.x-x)<G*.42))continue;let anchor=notes.find(n=>Math.abs(n-x)<G*.42),near=edge+dir*G*.22;stems.push({x,a:Math.min(b.y,near),b:Math.max(b.y,near),len:Math.abs(b.y-near),anchor,dir,edge,far:b.y,near,beam:true});}}stems.sort((a,b)=>a.x-b.x);/* 숫자 없는 맨 기둥(자습 2026-12-03, gpbench 「붙임줄·해머링」): 붙임줄 뒤 4분음표는 숫자를 쓰지 않고 기둥만 있다(alphaTab·3번 악보). 전에는 숫자·빔·꼬리가 없는 기둥을 코드 글자의 획으로 보고 버려 그 박이 통째로 빠졌다. 숫자가 붙은 기둥이 3개 넘게 있고, 이 기둥의 줄 쪽 끝과 먼 끝이 그 기둥들의 가운데값과 0.2칸 안으로 같으면 음표 기둥으로 받는다(숫자 다시 읽기는 하지 않음) */const anc0=stems.filter(q=>q.anchor!=null&&!q.recovered),bareStem=t=>{const A=anc0.filter(q=>q.dir===t.dir);if(A.length<3)return false;const md=v=>v.slice().sort((a,b)=>a-b)[v.length>>1];return Math.abs(t.far-md(A.map(q=>q.far)))<G*.2&&Math.abs(t.near-md(A.map(q=>q.near)))<G*.2;};for(let t of stems){let attached=beams.filter(b=>t.x>=b.l-G*.22&&t.x<=b.r+G*.22&&Math.abs(b.y-t.far)<G*1.05);if(attached.length){t.far=dir<0?Math.min(t.far,...attached.map(b=>b.y)):Math.max(t.far,...attached.map(b=>b.y));t.beam=true;}if(t.anchor==null){let near=notes.find(x=>Math.abs(x-t.x)<G*.70);if(near!=null&&!t.flagged)continue;let left=stems.find(x=>x!==t&&x.anchor!=null&&t.x>x.x&&t.x-x.x<G*.85&&Math.abs(t.far-x.far)<G*.8);if(left&&!t.beam)continue;if(!t.beam&&!t.flagged&&!(t.bare=bareStem(t)))continue;if(!t.bare)/* 맨 기둥은 숫자를 다시 찾지 않음. 꼬리 달린 기둥은 확실한 음: 숫자를 못 찾았으면 다시 읽기 (V4.4.44) */ // unanchored single strokes could be chord symbols
+for(let b of beams){let cols=new Uint8Array(w);for(let x=Math.max(0,b.l-1);x<=Math.min(w-1,b.r+1);x++){let n=0,last=b.y;for(let d=Math.ceil(G*.35);d<=Math.round(Math.abs(edge-b.y)-G*.14);d++){let y=Math.round(b.y-dir*d);if(pixels(g,w,h,x,y)<185){n++;last=y;}}/* 맨 바깥 줄 자체는 세지 않는다: 빔 아래의 점(점음표)과 줄이 합쳐져 기둥으로 잘못 살아나던 것을 막음 (V4.4.35) */if(n>=G*.37)cols[x]=1;}for(let [l,r] of runs(cols,0)){if(r-l>G*.32)continue;let x=(l+r)/2;if(stems.some(t=>Math.abs(t.x-x)<G*.42))continue;let anchor=notes.find(n=>Math.abs(n-x)<G*.42),near=edge+dir*G*.22;stems.push({x,a:Math.min(b.y,near),b:Math.max(b.y,near),len:Math.abs(b.y-near),anchor,dir,edge,far:b.y,near,beam:true});}}stems.sort((a,b)=>a.x-b.x);/* 숫자 없는 맨 기둥(자습 2026-12-03, gpbench 「붙임줄·해머링」): 붙임줄 뒤 4분음표는 숫자를 쓰지 않고 기둥만 있다(alphaTab·3번 악보). 전에는 숫자·빔·꼬리가 없는 기둥을 코드 글자의 획으로 보고 버려 그 박이 통째로 빠졌다. 숫자가 붙은 기둥이 3개 넘게 있고, 이 기둥의 줄 쪽 끝과 먼 끝이 그 기둥들의 가운데값과 0.2칸 안으로 같으면 음표 기둥으로 받는다(숫자 다시 읽기는 하지 않음) */const anc0=stems.filter(q=>q.anchor!=null&&!q.recovered),bareStem=t=>{const A=anc0.filter(q=>q.dir===t.dir);if(A.length<3)return false;const md=v=>v.slice().sort((a,b)=>a-b)[v.length>>1];return Math.abs(t.far-md(A.map(q=>q.far)))<G*.2&&Math.abs(t.near-md(A.map(q=>q.near)))<G*.2;};for(let t of stems){let attached=beams.filter(b=>t.x>=b.l-G*.22&&t.x<=b.r+G*.22&&Math.abs(b.y-t.far)<G*1.05);if(attached.length){t.far=dir<0?Math.min(t.far,...attached.map(b=>b.y)):Math.max(t.far,...attached.map(b=>b.y));t.beam=true;}if(t.anchor==null){let near=notes.find(x=>Math.abs(x-t.x)<G*.70);if(near!=null&&!t.flagged){
+  // The note-column filter can keep the left digit but drop a chord's middle
+  // anchor. Save only directly measured, beam-attached strokes for the pair test.
+  if(G===14&&s.lines.length===6&&dir===1&&t.beam&&!t.recovered&&!t.inner&&
+     t.near>=s.bot+G*.35&&t.len>=G*1.5)(result.pairStems??=[]).push(t);
+  continue;
+}let left=stems.find(x=>x!==t&&x.anchor!=null&&t.x>x.x&&t.x-x.x<G*.85&&Math.abs(t.far-x.far)<G*.8);if(left&&!t.beam)continue;if(!t.beam&&!t.flagged&&!(t.bare=bareStem(t)))continue;if(!t.bare)/* 맨 기둥은 숫자를 다시 찾지 않음. 꼬리 달린 기둥은 확실한 음: 숫자를 못 찾았으면 다시 읽기 (V4.4.44) */ // unanchored single strokes could be chord symbols
 result.missing.push({x:t.x,y:null,box:[t.x-G*.3,s.top,t.x+G*.3,s.bot],kind:'missing'});}
 result.stems.push(t);if(t.beam)continue;
 // A flag is attached to the free end and curves to the right. Count separate lobes only when supported by multiple columns.
@@ -169,7 +175,10 @@ function pairLead(m){const E3=E();for(const s of m.staves){const G=s.gap;for(con
 /* 분리된 1+n: 원본 줄의 공백과 하나의 중앙 기둥을 동시에 확인한다.
    작은 TAB 외에도 위쪽 기둥을 쓰는 4줄 베이스 TAB은 같은 문제로 마디 길이가 줄어들었다.
    보통 크기 베이스는 줄 위쪽, 14px 기타는 줄 아래쪽으로 뻗은 실제 중앙 기둥만 허용. 붙은 별개 음·마디선·괄호·확정 수정 제외. AI 검토 대상으로 유지. */
-function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=14&&G<=18&&s.lines.length===4,guitar=G===14&&s.lines.length===6;if((G>12&&!bass&&!guitar)||G<8||!s.rhythm?.stems?.length)continue;
+function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=G>=14&&G<=18&&s.lines.length===4,guitar=G===14&&s.lines.length===6;
+  const saved=s.rhythm?.pairStems||[];
+  if(saved.length)delete s.rhythm.pairStems;
+  if((G>12&&!bass&&!guitar)||G<8||(!s.rhythm?.stems?.length&&!saved.length))continue;
   for(const l of s.lines){const row=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);
     for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||String(a.label)!=='1'||!/^\d$/.test(String(b.label)))continue;
       const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
@@ -178,6 +187,19 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
       if(s.bars.some(x=>x>=a.box[0]-1&&x<=b.box[2]+1))continue;
       if((row[i-1]&&a.x-row[i-1].x<G*.95)||(row[i+2]&&row[i+2].x-b.x<G*.95))continue;
       const stems=s.rhythm.stems.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
+      let chordStem=null;
+      if(guitar&&!stems.length&&saved.length){
+        const near=saved.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
+        if(near.length!==1)continue;
+        const t=near[0];
+        // A separate, aligned fret on another string supplies the lost anchor.
+        // Neither a beam alone nor a second guess establishes a chord.
+        const anchor=m.digits.find(d=>d!==a&&d!==b&&!d.reject&&!d.ignored&&!d.guessed&&!d.guess&&!d.ai&&!d.gptAccepted&&!d.smallPair&&
+          !d.ghost&&!d.paren&&/^\d{1,2}$/.test(String(d.label))&&d.score>=.83&&d.margin>=.045&&Math.abs(d.x-t.x)<=1&&
+          s.lines.some(line=>line!==l&&Math.abs(d.y-line.y)<G*.12));
+        if(!anchor||![a.score,b.score,a.margin,b.margin].every(Number.isFinite))continue;
+        chordStem={...t,anchor:anchor.x};stems.push(chordStem);
+      }
       if(stems.length!==1||Math.abs(stems[0].x-midX)>G*.2||Math.abs(stems[0].x-a.x)<G*.16||Math.abs(stems[0].x-b.x)<G*.16)continue;
       if(bass&&(stems[0].dir!==-1||stems[0].inner||stems[0].recovered||stems[0].anchor==null||!(stems[0].near<=s.top&&stems[0].far<s.top-G*.7)))continue;
       if(guitar){
@@ -186,6 +208,10 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
       }
       let total=0,bright=0;for(let y=Math.ceil(l.a);y<=Math.floor(l.b);y++)for(let x=Math.ceil(a.box[2]+1);x<=Math.floor(b.box[0]-1);x++){total++;if(pixels(gr,w,h,x,y)>=195)bright++;}
       if(!total||bright/total<.8)continue;
+      if(chordStem){
+        s.rhythm.stems.push(chordStem);s.rhythm.stems.sort((u,v)=>u.x-v.x);
+        a.chordPair=true;
+      }
       a.was=a.label;a.label='1'+String(b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
       a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;if(guitar)a.guitarPair=true;
       try{const p=E().crop(g,w,h,a.box);a.z=E().feature(p.a,p.w,p.h);}catch(e){}

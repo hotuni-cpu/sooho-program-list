@@ -200,8 +200,8 @@ async function lastBars(browser){
      chunks:parts.length,tops:[...new Set(parts.map(x=>x.getBoundingClientRect().top))],bars:S.systems[0].bars.length};
  });
  assert.equal(info.bars,114);assert(info.chunks>1);assert.equal(info.tops.length,1);
- assert.deepEqual(info.tracks,['베이스','통기타','일렉기타 1','드럼']);
- const [bass,acoustic,electric]=info.height;
+ assert.deepEqual(info.tracks,['통기타','일렉기타 1','베이스','드럼']);
+ const [acoustic,electric,bass]=info.height;
  assert(Math.abs(acoustic-bass/3*5*.8)<1.1 && electric===acoustic,JSON.stringify(info));
  await p.evaluate(()=>{
    const {S,el,entries,seekTick,scheduleReturnToStart}=testHz;

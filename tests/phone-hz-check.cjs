@@ -70,7 +70,7 @@ async function gesture(p,phone,canvas){
      const fire=(type,dx)=>el.clip.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',isPrimary:true,pointerId:45,clientX:x+dx,clientY:y}));
      fire('pointerdown',0);fire('pointermove',5);fire('pointerup',5);
    },point);
-   await p.waitForFunction(()=>testHz.S.pendingSeek?.play,null,{timeout:2000});
+   await p.waitForFunction(()=>testHz.S.playWait?.point?.barIndex===7 && testHz.S.playWait.point.offset===4*480,null,{timeout:2000});
    assert.equal((await state()).plays.length,1);
    await p.evaluate(()=>Object.defineProperty(testHz.S.api,'isReadyForPlayback',{value:true,configurable:true}) && true);
    await p.waitForFunction(()=>window.plays.length>1,null,{timeout:2000});

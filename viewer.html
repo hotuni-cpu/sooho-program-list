@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 00:39">
+  <meta name="sooho-upgrade" content="2026-12-19 00:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2416,7 +2416,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=12"></script>
+<script src="drum-score.js?v=13"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -6425,19 +6425,20 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('이은 음 찾기', e); }
     if (TAB_PROTO && !TAB_PROTO.__gpvStem) {
       /* 음표 기둥이 타브 줄 안으로 들어오는 정도 (침범 / 반만 / 침범 안 함). 아래로 내리는 기둥만: 위쪽 끝을 타브 맨 아랫줄 쪽으로 내린다 */
-      // 모든 파트의 기타 6선만 그리는 동안 한 단계(설정의 5%p) 작은 숫자와 진한 선을 쓴다.
+      // 기타 숫자는 6선 간격과 같은 비율로 줄인다. 베이스와 다른 보표의 글꼴은 유지한다.
+      const guitarRatio=.8;
       const guitarTab=r=>{
-        const st=r.bar?.staff;
-        return allPartsOn() && st?.stringTuning?.tunings?.length===6 && !st.isPercussion &&
-          [2,3,4].includes(partRank(st.track));
+        const st=r.bar?.staff,track=st?.track,program=track?.playbackInfo?.program;
+        return st?.tuning?.length===6 && !st.isPercussion &&
+          !(program>=32&&program<=39) && !/베이스|bass/i.test(track?.name||'');
       };
-      window.SoohoDrums?.inkStaffLines?.(TAB_PROTO,AT,guitarTab);
+      window.SoohoDrums?.inkStaffLines?.(TAB_PROTO,AT,r=>allPartsOn()&&guitarTab(r));
       const paintTabs=TAB_PROTO.paint;
       if(paintTabs)TAB_PROTO.paint=function(cx,cy,canvas){
         if(!guitarTab(this))return paintTabs.apply(this,arguments);
-        const res=this.resources,font=res.tablatureFont,k=tabSize();
+        const res=this.resources,font=res.tablatureFont;
         try{
-          res.tablatureFont=font.withSize(font.size*(k-.05)/k);
+          res.tablatureFont=font.withSize(font.size*guitarRatio);
           return paintTabs.apply(this,arguments);
         }finally{res.tablatureFont=font;}
       };
@@ -6446,11 +6447,8 @@ const GPV_BOOST = (() => {
       const spacing = Object.getOwnPropertyDescriptor(TAB_PROTO, 'lineSpacing');
       if (spacing?.configurable && spacing.get) Object.defineProperty(TAB_PROTO, 'lineSpacing', {
         ...spacing, get() {
-          const gap = spacing.get.call(this), staff = this.bar?.staff;
-          if (staff?.tuning?.length !== 6 || staff.isPercussion) return gap;
-          const track = staff.track, program = track?.playbackInfo?.program;
-          if ((program >= 32 && program <= 39) || /베이스|bass/i.test(track?.name || '')) return gap;
-          return gap * 4 / 5;
+          const gap=spacing.get.call(this);
+          return guitarTab(this)?gap*guitarRatio:gap;
         }
       });
       /* 휴대폰: TAB 글자와 박자표(4/4)를 뺀다 (2026-12-02 수호: 「휴대폰 버전에서는 tab 와 4/4 박자 표시를 뺀다」) — 좁은 화면에 음표 자리를 더.
@@ -6466,7 +6464,42 @@ const GPV_BOOST = (() => {
         } }
       /* 타브에서 꼬리를 위로 / 아래로 (2026-12-01 수호: 「타브 악보에서 꼬리가 위에 놓을 건지 아래에 놓을 건지 옵션으로」) */
       /* 숫자 둘레의 줄 끊김을 줄인다 (2026-12-01 수호: 「11 과 11 사이 선이 너무 짧아서 점처럼 보여, 숫자 쪽으로 더 가도 돼」) */
-      const C0 = TAB_PROTO.collectSpaces; if (C0) TAB_PROTO.collectSpaces = function (spaces) { const before = spaces.map(a => a.length); const r = C0.apply(this, arguments); try { spaces.forEach((a, i) => { for (let k = before[i] || 0; k < a.length; k++) { const sp = a[k], cut = sp[1] * 0.14; sp[0] += cut; sp[1] -= cut * 2; } }); } catch (e) { /* 무시 */ }
+      // 숫자 중심은 실제 기둥에 맞춰진다. 줄 끊김도 같은 화소 중심을 사용한다.
+      const paintLines=TAB_PROTO.paintStaffLines;
+      TAB_PROTO.paintStaffLines=function(cx,cy,canvas){
+        this.__tabLineOrigin=cx+this.x;
+        try{return paintLines.apply(this,arguments);}
+        finally{delete this.__tabLineOrigin;}
+      };
+      const C0 = TAB_PROTO.collectSpaces; if (C0) TAB_PROTO.collectSpaces = function (spaces) {
+        const before=spaces.map(a=>a.length),r=C0.apply(this,arguments);
+        spaces.forEach((a,i)=>{
+          for(let k=before[i]||0;k<a.length;k++){
+            const sp=a[k],cut=sp[1]*.14;sp[0]+=cut;sp[1]-=cut*2;
+          }
+        });
+        if(guitarTab(this)&&Number.isFinite(this.__tabLineOrigin)){
+          const origin=this.__tabLineOrigin,cv=this.scoreRenderer.canvas,th=this.smuflMetrics.stemThickness;
+          const next=before.slice(),pad=Math.max(.6,this.smuflMetrics.staffLineThickness*.55);
+          for(const arr of this.voiceContainer.beatGlyphs.values())for(const bg of arr){
+            const on=bg.onNotes,nn=on?.noteNumbers;
+            if(!nn)continue;
+            const cx=origin+this.beatGlyphsStart+bg.x+on.x+nn.x+(nn.noteStringWidth+th)/2;
+            const mid=(window.SoohoDrums?.tabStemCenter?.(AT,cv,cx,th)??cx)-origin;
+            for(const [str,g] of nn.notesPerString){
+              if(g.isEmpty)continue;
+              const row=spaces.length-str,sp=spaces[row]?.[next[row]++];
+              if(!sp||bg.beat?.graceType||g.__paren||!(g.noteStringWidth>0))continue;
+              const n=bg.beat.getNoteOnString(str);
+              if(!n||n.isTieDestination||n.isGhost||n.isTrill||n.isDead||n.isHarmonic)continue;
+              const digits=String(n.fret);
+              const tight=TAB_TIGHT.test(digits)?tabTightK(digits)*g.height:0;
+              const ratio=tight ? .96 : phoneOn() ? 1.2 : 1;
+              const w=(g.noteStringWidth-tight)*guitarRatio*ratio+2*pad;
+              sp[0]=mid-w/2;sp[1]=w;
+            }
+          }
+        }
         /* (줄): 이은 음 자리의 줄 끊김을 괄호 두 개 자리로만 나눠, 괄호 사이로는 타브 줄이 그대로 지나가게 한다 — 줄을 따로 그리지 않으므로 높이·굵기가 딱 맞는다 (2026-12-06 수호: 「안의 줄도 높이가 안 맞는 것 같고」) */
         try { if (tieLookNow() === 'pline' && this.voiceContainer && this.voiceContainer.beatGlyphs) { const nStr = this.bar.staff.tuning.length;
           this.voiceContainer.beatGlyphs.forEach(arr => arr.forEach(bg => { const on = bg && bg.onNotes, nn = on && on.noteNumbers; if (!nn || !nn.__pline || !nn.__pline.size) return;
@@ -7279,7 +7312,7 @@ const GPV_BOOST = (() => {
     if (again.length) { window.__lyWrapQ = again.concat(window.__lyWrapQ || []); clearTimeout(window.__lyWrapT); window.__lyWrapT = setTimeout(lyWrapFlush, 120); }
   }
   const TAB2_Y = 1.14;   // 두 자리 타브 숫자 세로 늘림
-  const TIED_PAREN = /^\(\d{1,2}\)$/, PAREN_ONLY_Y = 0.7;
+  const TIED_PAREN = /^\(\d{1,2}\)$/, PAREN_ONLY_Y = 0.50;
   /* 두 자리 타브 숫자(12 등)는 글자 사이를 좁혀 한 숫자로 보이게 (2026-12-01 수호: 「12 는 1과 2가 더 붙어야 해」) — 숫자 칸 폭이 같은 글꼴이라 1 옆이 비어 보였음 */
   const TAB_TIGHT = /^\(?\d{2}\)?$/, tabTightK = t => /^\(?1/.test(t) ? 0.2 : 0.1;   /* 앞자리 1 은 글자 칸 안이 많이 비어 더 붙임 (2026-12-01 수호: 「10의 자리와 1의 자리가 딱 붙어도 됨, 11 11 이렇게 나와야 함」) */
   /* 이 악보에서 괄호로 그려야 하는 진짜 숫자(고스트 노트·트릴 음) 모으기 */
@@ -7511,11 +7544,12 @@ const GPV_BOOST = (() => {
         /* 두 자리 숫자는 조금 작게(88%) — 한 자리보다 커 보였다 (2026-12-02 수호: 「원본에서도 10,11,12,13 이 조금더 큰것 같아」) */
         if (!t.dataset.fz2) { t.dataset.fz2 = String(parseFloat(getComputedStyle(t).fontSize) || 14); } t.style.fontSize = (+t.dataset.fz2 * 0.96).toFixed(2) + 'px';   /* 0.88 → 0.96 (2026-12-08 수호: 「10 이상 숫자 크기가 조금만 더 컸으면」) */
         t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scaleY(' + TAB2_Y + ')'; }   /* 폭은 그대로, 키만 조금 크게 (2026-12-02 수호: 「십의 자리 숫자 키만 조금더 크게 해줘」) */
+      // 굵게 그리는 사본도 낮춘 괄호 모양을 물려받아야 한다.
+      if (t.textContent === '(\u00a0)') { t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scaleY(' + PAREN_ONLY_Y + ')'; }   /* (줄)·(공백)의 괄호는 키를 낮게 (2026-12-07 수호: 「괄호 높낮이도 좀 긴 것 같아, 짧게」) */
       if (t.dataset.gt) { const L = tabW(); if (!WF.rob) strokeSvg(t, L); else strokeSvg(t, 5); }
       if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { const cc = chordColor(); t.style.fill = cc || ''; if (cc) t.setAttribute('fill', cc); if (t.dataset.cy == null) { t.dataset.cy = t.getAttribute('y') || '0'; const lf = chordLift(parseFloat(csOf(t).fs) || 13); if (lf) t.setAttribute('y', String(+t.dataset.cy - lf)); }
         { const sxw = chordWidth(); if (sxw !== 1 && !t.dataset.cw) { t.dataset.cw = '1'; const x = +t.getAttribute('x') || 0; t.setAttribute('transform', ((t.getAttribute('transform') || '') + ' translate(' + x + ',0) scale(' + sxw + ',1) translate(' + (-x) + ',0)').trim()); } }
         if (!t.dataset.chs) { const pp = chordSplit(t.textContent); t.dataset.chs = '1'; if (pp) { const NS = 'http://www.w3.org/2000/svg'; t.textContent = ''; pp.forEach((x, i) => { if (!x) return; const sp = document.createElementNS(NS, 'tspan'); sp.textContent = x; if (i === 1) sp.style.fontWeight = '400'; t.appendChild(sp); }); } } }   /* 타브 숫자를 줄 정중앙에 (2026-12-01 수호: 「숫자가 정중앙에 있어야 해」) — SVG 의 middle 은 소문자 높이의 가운데라 숫자가 위로 떠 보였다. central = 글자 칸의 가운데 */
-      if (t.textContent === '(\u00a0)') { t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center'; t.style.transform = 'scaleY(' + PAREN_ONLY_Y + ')'; }   /* (줄)·(공백)의 괄호는 키를 낮게 (2026-12-07 수호: 「괄호 높낮이도 좀 긴 것 같아, 짧게」) */
       if (TIED_PAREN.test(t.textContent) && !(S.parenKeep && S.parenKeep.has(t.textContent))) { t.style.display = 'none'; return; } if (t.textContent === SOLFA_GAP || (t.textContent.charAt(0) === SOLFA_MARK && !solfaOn())) { t.style.visibility = 'hidden'; return; } if (t.textContent.charAt(0) === SOLFA_MARK) { if ((t.getAttribute('fill') || '').toLowerCase() === GRACE_GRAY) t.dataset.sg = '1'; const sc0 = t.dataset.sg ? GRACE_GRAY : '#d32f2f'; t.setAttribute('fill', sc0); t.style.fill = sc0;   /* 꾸밈음 박의 계이름은 회색 (2026-12-02) */ t.style.fontWeight = String(SOLFA_WT[solfaWeight()] || 700); t.style.fontFamily = (WF.noto ? '"Noto Sans KR", ' : '') + SOLFA_FAM;   /* 계이름 굵기 옵션 (2026-12-02) */ const sk = solfaK() * (t.dataset.sg ? GRACE_SOL : 1);   /* 꾸밈음 계이름은 작게(62% → 80%, 「솔 글자가 너무 작고 약간 오른쪽으로 가자」) — 바로 옆 본음 계이름과 겹쳤다 (2026-12-02) */ if (!t.dataset.fz) t.dataset.fz = String(parseFloat(csOf(t).fs) || 12); t.style.fontSize = (+t.dataset.fz * sk).toFixed(2) + 'px'; if (t.dataset.sy == null) t.dataset.sy = t.getAttribute('y') || '0'; t.setAttribute('y', String(+t.dataset.sy - (sk > 1 ? (sk - 1) * +t.dataset.fz * 0.55 : 0) - +t.dataset.fz * sk * solfaUp() - (sk < 1 ? (1 - sk) * +t.dataset.fz * 0.5 : 0) - solfaUpSmall(+t.dataset.fz)));   /* 작게 하면 원래 글자 칸의 가운데쯤으로 (빔에 붙지 않게) */
         const om = /^\u2060(.*?)([\^_]{1,2})$/.exec(t.textContent); if (om && !t.dataset.oct) { t.dataset.oct = (om[2].charAt(0) === '^' ? '' : '-') + om[2].length; t.textContent = '\u2060' + om[1]; }   // 옥타브 점
         const am = /^\u2060(.*?)(#|b)$/.exec(t.textContent); if (am && !t.dataset.acc) { t.dataset.acc = am[2]; t.textContent = '\u2060' + am[1]; }   // 샵·플랫은 글자 위에 작게

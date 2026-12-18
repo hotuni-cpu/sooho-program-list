@@ -1,0 +1,141 @@
+// Offline Playwright + @coderline/alphatab 1.8.4. Optional first argument is a baseline viewer.
+const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const dist=process.env.AT_DIST || path.dirname(require.resolve('@coderline/alphatab'));
+const base=process.argv[2], root=path.resolve(__dirname,'..');
+async function fixture(browser,file,phone=true,hz=true,canvas=false){
+ const page=await browser.newPage({viewport:{width:phone?390:1220,height:844},isMobile:phone,hasTouch:phone,deviceScaleFactor:phone?2:1,serviceWorkers:'block'});
+ const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.warn(e.stack?.slice(0,350))});
+ if(process.env.DEBUG_HZ)page.on('console',e=>{if(!e.text().includes('404'))console.log(e.text().slice(0,200))});
+ const html=fs.readFileSync(file,'utf8').replace("    createApi();",`    createApi();
+    window.testHz={S,el,AT,BK,BT,CLK,ENS,entries,loadScore,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
+       finish:typeof hzFinish==='function'?hzFinish:null,frame:typeof hzFrame==='function'?hzFrame:null};`)
+   .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','')
+   .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
+ await page.route('**/*',r=>{
+   const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
+   if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
+   if(p==='/viewer.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
+   if(u.hostname==='test.invalid' && /^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))return r.fulfill({path:root+p});
+   if(p==='/check')return r.fulfill({json:{role:'admin'},headers});
+   return r.fulfill({status:404,headers});
+ });
+ await page.addInitScript(({phone,hz,canvas})=>{Object.assign(localStorage,{'gpv.myInst':'모든 파트','gpv.hzAll':hz?'1':'0','gpv.lite':'0','gpv.canvas':canvas?'1':'0','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':phone?'phone':'pc','sooho.shKey':'fixture','sooho.solfa':'1','gpv.lyricOn':'1'})},{phone,hz,canvas});
+ await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
+ await page.evaluate(()=>{
+   const {S,AT,loadScore,el}=testHz;
+   const bars=Array(20).fill(':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
+   const tab=Array(20).fill(':8 1.3 2.3 1.3 0.3 2.2 1.2 2.3 2.2').join(' | ');
+   const tex=['\\tempo 100 .','\\track "Vocal"','\\staff {score} \\tuning piano \\instrument 53',bars,...['Bass','Electric 1','Electric 2'].map(n=>'\\track "'+n+'"\n\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2\n'+tab)].join('\n');
+   const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
+   for(const b of score.tracks[0].staves[0].bars) b.voices[0].beats.forEach((beat,i)=>{beat.preferredBeamDirection=1;beat.lyrics=['가나다라마바사아'[i]]});
+   el.selProfile.value='tab';loadScore(score,'fixture.gp',false);
+   Object.defineProperty(S.api,'tickCache',{configurable:true,value:{masterBars:score.masterBars.map((masterBar,i)=>({masterBar,start:i*3840,end:i*3840+3840}))}});
+ });
+ await page.waitForFunction(()=>testHz.S.layoutReady,null,{timeout:8000});
+ await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
+ assert.deepEqual(errors,[]);
+ return page;
+}
+async function run(browser,file,phone,hz,canvas){
+ const p=await fixture(browser,file,phone,hz,canvas);
+ if(process.env.HZ_IMAGE&&phone&&hz&&!canvas)await p.screenshot({path:process.env.HZ_IMAGE+(file===base?'B':'A')+'.png',clip:{x:0,y:429,width:385,height:180}});
+ const result=await p.evaluate(({phone,hz,canvas,old})=>{
+   const {S,el,entries,BK,BT,btFollow,bkFrame,bkNote,hzFlow,finish,drawCursor}=testHz;
+   const check=(ok,reason)=>{if(!ok)throw Error(reason)};
+   const P=el.paper,C=el.clip;
+   check(S.hz===hz && !!S.hzSmooth===(!old&&phone&&hz),'wrong mode');
+   check(S.systems[0].staffs.length===4 && entries().length===20,'missing parts');
+   const row=S.systems[0].staffs, data={phone,hz,canvas,staffGap:+(row[1].y-row[0].y-row[0].h).toFixed(2)};
+   if(!canvas){
+     const texts=[...el.at.querySelectorAll('text')];
+     const y=t=>t.getBoundingClientRect().top;
+     const notes=texts.filter(t=>t.dataset.sy).slice(0,8), lyrics=texts.filter(t=>t.dataset.ly).slice(0,8);
+     const sharp=texts.find(t=>t.dataset.gpvAcc);
+     check(notes.length===8 && lyrics.length===8 && sharp,'missing text');
+     check(Math.max(...notes.map(y))-Math.min(...notes.map(y))<1,'uneven solfa');
+     check(Math.max(...notes.map(t=>t.getBoundingClientRect().bottom))<Math.min(...lyrics.map(y)),'overlapping lyrics');
+     data.solfa=+y(notes[0]).toFixed(2);data.lyric=+y(lyrics[0]).toFixed(2);
+     data.sharp=+y(sharp).toFixed(2);
+   }else check(!!el.at.querySelector('canvas'),'no canvas');
+   if(!phone||!hz||canvas)return data;
+   let reads=0,writes=0;
+   const scroll=Object.getOwnPropertyDescriptor(Element.prototype,'scrollLeft');
+   const visual=()=>scroll.get.call(P)-new DOMMatrix(C.style.transform).m41;
+   const anchor=P.clientWidth*.3-C.offsetLeft, limit=P.scrollWidth-P.clientWidth;
+   for(const [node,prop,proto] of [[P,'clientWidth',Element],[P,'scrollWidth',Element],[P,'scrollLeft',Element],[C,'offsetLeft',HTMLElement]]){
+     const d=Object.getOwnPropertyDescriptor(proto.prototype,prop);
+     Object.defineProperty(node,prop,{configurable:true,get(){reads++;return d.get.call(node)},set(v){writes++;d.set.call(node,v)}});
+   }
+   S.playing=true;S.hzUserT=null;
+   const origin=C.getBoundingClientRect().left+visual();
+   let last=0,maxError=0,stalls=0;
+   for(let i=0;i<360;i++){
+     const x=anchor+110+i*.91;
+     hzFlow(x,6000+i*16,2);const v=visual();
+     maxError=Math.max(maxError,Math.abs(v-(x-anchor)));
+     if(v<=last)stalls++; last=v;
+   }
+   Object.assign(data,{reads,writes,stalls,maxError:+maxError.toFixed(4)});
+   if(!old)check(writes<5 && reads<12 && maxError<.01 && !stalls,'motion '+JSON.stringify(data));
+   check(Math.abs(origin-C.getBoundingClientRect().left-last)<1.6,'painted position');
+   hzFlow(limit+anchor+123,70000,19);
+   check(Math.abs(visual()-limit)<2,'end');
+   hzFlow(400,500,0);check(Math.abs(visual()-(400-anchor))<2,'repeat');
+   const held=visual();
+   P.dispatchEvent(new WheelEvent('wheel',{deltaX:30,cancelable:true}));
+   hzFlow(1200,9000,3);check(Math.abs(visual()-held-30)<2 && !C.style.transform,'wheel');
+   S.hzUserT=performance.now()-2600;hzFlow(1200,9000,3);
+   check(Math.abs(visual()-(1200-anchor))<2,'resume');
+   dispatchEvent(new Event('resize'));check(!C.style.transform && Math.abs(visual()-(1200-anchor))<2,'resize');
+   if(!old) {
+     const point=(type,x)=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',isPrimary:true,pointerId:12,clientX:x,clientY:120}));
+     hzFlow(1360,11000,3);const origin=visual();
+     point('pointerdown',230);point('pointermove',150);point('pointercancel',150);
+     check(Math.abs(visual()-origin+80/(window.GPV_ZOOMFIX||1))<2 && !C.style.transform,'touch pan '+(visual()-origin));
+   }
+   S.hzMotion=null;S.hzUserT=null;
+   const raf=window.requestAnimationFrame,clock=performance.now.bind(performance);
+   let now=clock()+1000;window.requestAnimationFrame=()=>1;performance.now=()=>now;
+   BT.auto=false;BT.manual=0;S.endTick=76800;S.lastTick=9000;drawCursor(9000);
+   let prev=0,sq=0,frames=0,dupes=0,back=0;
+   const delays=[0,8,0,15,0,5,12,3];let n=0;
+   for(let i=0;i<360;i++){
+     const time=i*1000/60;
+     if(time>=n*50+delays[n%delays.length]){
+       now=10000+n*50+delays[n%delays.length];
+       const tick=9000+n*80;S.lastTick=tick;
+       bkNote(tick);const pos=visual();btFollow(tick);if(Math.abs(visual()-pos)>.001)dupes++;n++;
+     }
+     now=10000+time;bkFrame();
+     const cur=visual();
+     if(i>30){sq+=(cur-prev)**2;frames++;if(cur<prev-.001)back++}
+     prev=cur;
+   }
+   Object.assign(data,{extraMoves:dupes,reverse:back,rms:+Math.sqrt(sq/frames).toFixed(3)});
+   if(!old)check(dupes<=1 && !back && prev>700,'audio frame '+JSON.stringify(data));
+   window.requestAnimationFrame=raf;performance.now=clock;S.playing=false;finish?.();
+   check(!C.style.transform && Math.abs(visual()-prev)<2,'stop');
+   return data;
+ },{phone,hz,canvas,old:file===base});
+ await p.close();
+ console.log(file===base?'before':'current',JSON.stringify(result));return result;
+}
+(async()=>{const b=await chromium.launch();try{
+ for(const mode of [[true,true,false],[false,false,false],[true,true,true],[false,true,false]]){
+   const before=base&&await run(b,base,...mode);
+   const after=await run(b,root+'/viewer.html',...mode);
+   if(before){
+     const diff=after.staffGap-before.staffGap;
+     assert(diff>2);
+     if(!after.canvas){
+       assert(after.solfa>before.solfa);
+       assert(Math.abs(after.solfa-before.solfa-after.lyric+before.lyric)<.15);
+       assert(Math.abs(after.solfa-before.solfa-after.sharp+before.sharp)<.15);
+     }
+     if(before.reads)assert(after.reads<before.reads*.1 && after.writes<before.writes*.1 && after.rms<before.rms);
+   }
+ }
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1});

@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.routeWebSocket('**/*',ws=>ws.close());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
-   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,AUX,effectiveVolume,loadScore};')
+   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,AUX,effectiveVolume,loadScore,instSongKey,soundFontBytes};')
    .replace('restoreLast().then(ok =>','if(sessionStorage.testRestore) restoreLast().then(ok =>')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
   await page.route('**/*',r=>{
@@ -44,6 +44,36 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   }));
   await hit.nth(1).click({position:{x:5,y:30}});
   await name('일렉기타 2');
+  // 악보 순서와 트랙 순서가 다르다. 메뉴를 연 파트의 음색만 바뀌어야 한다.
+  const programs=()=>page.evaluate(()=>testPart.S.score.tracks.map(t=>t.playbackInfo.program));
+  const sample=()=>page.evaluate(()=>{
+    const {S,AT,soundFontBytes}=testPart, M=AT.midi, midi=new M.MidiFile();
+    const gen=new M.MidiFileGenerator(S.score,S.api.settings,new M.AlphaSynthMidiFileHandler(midi));
+    gen.generate();
+    const opts=new AT.synth.AudioExportOptions();
+    opts.soundFonts=[soundFontBytes()];opts.metronomeVolume=0;
+    S.score.tracks.forEach((t,i)=>{
+      for(const ch of [t.playbackInfo.primaryChannel,t.playbackInfo.secondaryChannel])opts.trackVolume.set(ch,i===0?1:0);
+    });
+    const audio=AT.synth.AlphaSynth.prototype.exportAudio.call({},opts,midi,[],new Map());
+    const samples=audio.render(450).samples;
+    return Array.from({length:10},(_,j)=>{
+      const n=Math.floor(samples.length/10);
+      return samples.subarray(n*j,n*(j+1)).reduce((a,v)=>a+v*v,0)/n;
+    });
+  });
+  const before=await programs(), tone=menu.locator('[data-do=tone] b');
+  const pick=c=>menu.locator('.inst-pop-list button[data-c="'+c+'"]').click();
+  const current=()=>menu.locator('.inst-pop-list [aria-pressed=true]').getAttribute('data-c');
+  await action('tone');
+  assert.equal(await current(),'5264');
+  await pick(25);
+  assert.match(await tone.textContent(),/스틸/);
+  const steel=await sample();
+  assert.deepEqual(await programs(),[25,...before.slice(1)]);
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(testPart.instSongKey()))[0]),25);
+  await action('tone');assert.equal(await current(),'25');
+  await action('return');assert.deepEqual(await programs(),[25,...before.slice(1)]);
   await action('mute');
   assert.deepEqual((await state()).map(t=>t[0]),[true,false,false]);
   await action('solo');
@@ -55,6 +85,11 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await name('보컬');await close();
   await hit.nth(1).click({position:{x:39,y:30}});
   await name('일렉기타 2');
+  assert.match(await tone.textContent(),/스틸/);
+  await action('tone');await action('original');
+  assert.deepEqual(await programs(),[27,...before.slice(1)]);
+  assert.match(await tone.textContent(),/원래 악기/);
+  assert.deepEqual((await state())[0],[false,true,.75]);
   await action('remove');await action('back');await action('remove');await action('drop');
   await page.waitForFunction(()=>testPart.S.layoutReady && !document.querySelector('[aria-label="일렉기타 2 소리와 악기 설정"]'),null,{timeout:4000});
   assert.equal(await hit.count(),4);
@@ -66,6 +101,10 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.evaluate(()=>{testPart.S.hasAudio=true;testPart.S.sound="mix";});
   await hit.nth(2).tap({position:{x:38,y:25}});
   await name('베이스');
+  await action('tone');
+  assert.equal(await menu.locator('[data-c="25"]').count(),0);
+  assert.equal(await menu.locator('[data-c="33"]').count(),1);
+  await action('return');
   await menu.locator('[aria-label="음원 볼륨"]').fill('65');
   assert.equal(await page.evaluate(()=>testPart.S.vol.audio),.65);
   assert.equal(await menu.locator('output').first().textContent(),'65%');
@@ -75,6 +114,13 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.waitForFunction(()=>testPart.S.hz && testPart.S.layoutReady);
   await page.waitForTimeout(300);
   await hit.nth(1).tap({position:{x:32,y:22}});await name('일렉기타 2');
+  await menu.locator('[data-do=tone]').tap();await pick(24);
+  assert.deepEqual(await programs(),[24,...before.slice(1)]);
+  assert.match(await tone.textContent(),/나일론/);
+  const nylon=await sample();
+  assert.ok(Math.max(...steel)>0 && Math.max(...nylon)>0);
+  assert.notDeepEqual(steel,nylon);
+  console.log('PASS selected track sound, original, bass options, single-line touch');
   await close();
   const pos=await hit.nth(1).boundingBox();
   await page.mouse.move(pos.x+30,pos.y+23);await page.mouse.down();await page.mouse.move(pos.x+5,pos.y+23,{steps:5});await page.mouse.up();

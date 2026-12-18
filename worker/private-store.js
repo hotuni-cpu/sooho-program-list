@@ -5,7 +5,7 @@ export function privateStore(env,transport=fetch){
   const base=env.SUPABASE_URL?.replace(/\/$/,''),key=env.SUPABASE_SERVICE_ROLE_KEY;
   if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base||'')||!key)throw Error('Private storage configuration');
   async function call(path,method='GET',body,type='application/json'){
-    const r=await transport(base+path,{headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':type},
+    const r=await transport(base+path,{headers:{apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key}),'Content-Type':type},
       method,body,redirect:'error',cache:'no-store'});
     if(!r.ok)throw Error('Storage '+r.status);
     return r;

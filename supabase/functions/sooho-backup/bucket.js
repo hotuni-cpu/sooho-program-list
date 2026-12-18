@@ -9,6 +9,12 @@ export function s3Bucket(sdk, env) {
   const call=(Command,opt)=>client.send(new Command({Bucket,...opt}));
   return {
     portable:true,
+    async head(Key){
+      try{
+        const row=await call(sdk.HeadObjectCommand,{Key});
+        return {key:Key,size:row.ContentLength,customMetadata:row.Metadata||{}};
+      }catch(e){if(e.name==='NotFound'||e.$metadata?.httpStatusCode===404)return null;throw e;}
+    },
     async get(Key,opt={}){
       const r=opt.range;
       let data;
@@ -20,21 +26,27 @@ export function s3Bucket(sdk, env) {
       return {body,etag,httpEtag:data.ETag,size:data.ContentRange?Number(data.ContentRange.split('/')[1]):data.ContentLength,
         range:r?{offset:r.offset,length:data.ContentLength}:undefined,httpMetadata:{contentType:data.ContentType},
         checksums:hash?{toJSON:()=>({sha256:hash})}:undefined,
-        json:()=>new Response(body).json(),arrayBuffer:()=>new Response(body).arrayBuffer()};
+        text:()=>new Response(body).text(),json:()=>new Response(body).json(),arrayBuffer:()=>new Response(body).arrayBuffer()};
     },
     async put(Key,Body,opt={}){
       const cond=opt.onlyIf||{};
       try{
-        const out=await call(sdk.PutObjectCommand,{Key,Body,ContentType:opt.httpMetadata?.contentType||'application/octet-stream',
-          ...(opt.sha256?{Metadata:{sha256:opt.sha256}}:{}),
+        const out=await call(sdk.PutObjectCommand,{Key,Body:Body instanceof ArrayBuffer?new Uint8Array(Body):Body,ContentType:opt.httpMetadata?.contentType||'application/octet-stream',
+          ...(opt.sha256||opt.customMetadata?{Metadata:{...opt.customMetadata,...(opt.sha256?{sha256:opt.sha256}:{})}}:{}),
           ...(cond.etagMatches?{IfMatch:'"'+cond.etagMatches+'"'}:{}),...(cond.etagDoesNotMatch?{IfNoneMatch:cond.etagDoesNotMatch}:{})});
         return {etag:out.ETag};
       }catch(e){if(opt.onlyIf&&[409,412].includes(e.$metadata?.httpStatusCode))return null;throw e;}
     },
     async delete(Key){await call(sdk.DeleteObjectCommand,{Key});},
-    async list({prefix,cursor,limit}){
+    async list({prefix,cursor,limit,include}){
+      const withMeta=include?.includes('customMetadata');
+      if(withMeta)limit=Math.min(20,limit||20);
       const data=await call(sdk.ListObjectsV2Command,{Prefix:prefix,ContinuationToken:cursor,MaxKeys:limit});
-      return {objects:(data.Contents||[]).map(o=>({key:o.Key,size:o.Size,uploaded:o.LastModified,etag:o.ETag?.replaceAll('"','')})),
+      const objects=(data.Contents||[]).map(o=>({key:o.Key,size:o.Size,uploaded:o.LastModified,etag:o.ETag?.replaceAll('"','')}));
+      if(withMeta)for(let i=0;i<objects.length;i+=4)await Promise.all(objects.slice(i,i+4).map(async o=>{
+        o.customMetadata=(await this.head(o.key))?.customMetadata;
+      }));
+      return {objects,
         truncated:!!data.IsTruncated,cursor:data.NextContinuationToken};
     }
   };

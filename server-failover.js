@@ -9,7 +9,11 @@
   const full=!!backup && /^[a-zA-Z0-9_-]{12,80}$/.test(generation);
   let until = 0, band = false, bandBackup = false;
   let bridge = null, blockedKey = '', blockedUntil = 0;
+  const study = (p,m) => (m==='POST'&&p==='/study/import') ||
+    (m==='GET'&&/^\/study\/(?:owner|candidate|review|verdict|study)(?:\/[a-f0-9]{64})?$/.test(p)) ||
+    (m==='PUT'&&/^\/study\/(?:owner|candidate|review|verdict)\/[a-f0-9]{64}$/.test(p));
   const extended = (p,m) => full && (
+    (root.SOOHO_SUPABASE_BACKUP?.storage==='r2'&&study(p,m)) ||
     (['GET','PUT','DELETE'].includes(m) && /^\/(?:learn|r2\/(?:music-(?:score|work|notice|learn)|secret))(?:\/[^/]+)?$/.test(p)) ||
     (['PUT','DELETE','HEAD'].includes(m) && /^\/s\/[a-z0-9.-]+$/.test(p)) ||
     (['HEAD','GET'].includes(m) && /^\/m\/[a-z0-9.-]+$/.test(p)) ||
@@ -39,7 +43,7 @@
   async function fetchOne(req, url, method, path, useBackup) {
     const headers = new Headers(req.headers);
     if (full && !isBand(path)) headers.set('X-Sooho-Store',generation);
-    if ((useBackup||full) && path !== '/check' && path !== '/band/time' &&
+    if ((useBackup||full) && !path.startsWith('/study/') && path !== '/check' && path !== '/band/time' &&
         !path.startsWith('/gpt/') && !path.startsWith('/homr/') && !path.startsWith('/m/')) {
       const k=key(); if(k) headers.set('X-Sooho-Key',k);
     }

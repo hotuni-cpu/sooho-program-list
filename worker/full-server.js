@@ -85,7 +85,8 @@ async function devices(req,env,path,who){
 export const FILE=/^([a-f0-9]{24})\.(json|audio|gp|pdf|png|jpg|s-(?:bass|drums|other|vocal|guitar|piano)\.mp3)$/;
 export const FIX=/^fix-[a-f0-9]{24}\.(json|pdf|png|jpg|gp)$/;
 export function meta(d){
-  return {title:String(d.title||'').slice(0,512),at:Number(d.at)||0,fromVideo:!!d.fromVideo,hasOptions:!!d.opts,
+  return {audioId:typeof d.audioId==='string'&&/^[0-9a-f]{24}$/.test(d.audioId)?d.audioId:'',
+    title:String(d.title||'').slice(0,512),at:Number(d.at)||0,fromVideo:!!d.fromVideo,hasOptions:!!d.opts,
     kind:d.kind==='folder'?'folder':'score',folder:typeof d.folder==='string'?d.folder:'',gpName:typeof d.gpName==='string'?d.gpName:''};
 }
 function listing(index){
@@ -93,8 +94,9 @@ function listing(index){
   for(const [name,entry] of Object.entries(index)){
     if(!entry.meta||!FILE.test(name))continue;
     const id=name.slice(0,24),has=k=>!!index[id+'.'+k];
-    items.push({...entry.meta,id,sound:has('audio'),files:{gp:has('gp'),pdf:has('pdf'),image:has('jpg')||has('png'),
-      stems:['vocal','bass','drums','other','guitar','piano'].filter(k=>has('s-'+k+'.mp3'))}});
+    const audio=k=>!!index[(entry.meta.audioId||id)+'.'+k];
+    items.push({...entry.meta,id,sound:audio('audio'),files:{gp:has('gp'),pdf:has('pdf'),image:has('jpg')||has('png'),
+      stems:['vocal','bass','drums','other','guitar','piano'].filter(k=>audio('s-'+k+'.mp3'))}});
   }
   return reply({items:items.sort((a,b)=>b.at-a.at)});
 }
@@ -107,7 +109,12 @@ async function shared(req,bucket,path,who){
     if(!/^[a-f0-9]{24}$/.test(name))return error(400,'잘못된 이름');
     const result=await update(bucket,INDEX,undefined,index=>{
       let removed=0;
-      for(const file of Object.keys(index))if(file.startsWith(name+'.')){delete index[file];removed++;}
+      const inUse=Object.entries(index).some(([key,item])=>key!==name+'.json'&&item.meta?.audioId===name);
+      for(const file of Object.keys(index)){
+        if(!file.startsWith(name+'.'))continue;
+        if(inUse&&(file===name+'.audio'||file.startsWith(name+'.s-')))continue;
+        delete index[file];removed++;
+      }
       return {ok:true,removed};
     });
     return result instanceof Response?result:reply(result);
@@ -231,6 +238,11 @@ export async function fullServer(req,env,api){
   if(p==='/capabilities'&&m==='GET'){
     const locked=env.SOOHO_MAINTENANCE==='1';
     return reply({full:true,maintenance:locked,generation:marker.generation,storage:marker.storage,storeId:marker.storeId},locked?423:200);
+  }
+  // Owner and study records stay on R2. Never switch to a second learning store.
+  if(p.startsWith('/study/')){
+    if(env.SOOHO_STORAGE!=='r2')return error(409,'학습 저장소는 R2로 유지합니다');
+    return api.study(req,env);
   }
   if(p==='/mcp'&&Number(req.headers.get('Content-Length'))>7*MB)return error(413,'MCP 요청이 너무 큽니다');
   if(['/check','/claim','/pair','/join'].includes(p)&&Number(req.headers.get('Content-Length'))>8192)return error(413,'요청이 너무 큽니다');

@@ -8,7 +8,7 @@ if(args.length>1||args.some(a=>!['--supabase','--r2'].includes(a)))throw Error('
 const root=new URL('../',import.meta.url),dir=await mkdtemp(join(tmpdir(),'sooho-edge-'));
 const functions=join(dir,'supabase','functions'),shared=join(functions,'_shared'),edge=join(functions,'sooho-backup');
 await mkdir(shared,{recursive:true});await mkdir(edge);
-for(const name of ['sound-worker.js','full-server.js','private-store.js','homr-models.js','gpt-review.js']){
+for(const name of ['sound-worker.js','music-study.js','full-server.js','private-store.js','homr-models.js','gpt-review.js']){
   await copyFile(new URL('worker/'+name,root),join(shared,name));
 }
 const source=await readFile(new URL('supabase/functions/sooho-backup/index.ts',root),'utf8');

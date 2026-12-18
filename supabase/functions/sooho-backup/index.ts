@@ -30,11 +30,20 @@ function roleOf(key: string) {
 async function hash(s: string) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+// Some projects expose only the named server keys. Never forward one as a user JWT.
+function serviceKey(){
+  const legacy=env('SUPABASE_SERVICE_ROLE_KEY');
+  if(legacy)return legacy;
+  const key=JSON.parse(env('SUPABASE_SECRET_KEYS')||'{}')?.default;
+  if(typeof key!=='string'||!key.startsWith('sb_secret_'))throw Error('server key missing');
+  return key;
+}
 async function db(path: string, options: RequestInit = {}) {
-  const base = env('SUPABASE_URL'), token = env('SUPABASE_SERVICE_ROLE_KEY');
+  const base = env('SUPABASE_URL'), token = serviceKey();
   if (!base || !token) throw new Error('예비 서버 DB 설정 필요');
   const headers = new Headers(options.headers);
-  headers.set('apikey', token); headers.set('Authorization', 'Bearer ' + token);
+  headers.set('apikey', token);
+  if(!token.startsWith('sb_secret_'))headers.set('Authorization', 'Bearer ' + token);
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const r = await fetch(base + '/rest/v1/' + path, { ...options, headers });
   if (!r.ok) throw new Error('예비 서버 DB 응답 오류 ' + r.status);
@@ -156,9 +165,9 @@ async function receive(req: Request, url: URL) {
 let bucket: ReturnType<typeof s3Bucket> | ReturnType<typeof privateStore> | undefined;
 async function full(req: Request, path: string, url: URL) {
   if (!bucket) bucket = env('SOOHO_STORAGE')==='supabase' ?
-    privateStore({SUPABASE_URL:env('SUPABASE_URL'),SUPABASE_SERVICE_ROLE_KEY:env('SUPABASE_SERVICE_ROLE_KEY')}) : s3Bucket(await import('npm:@aws-sdk/client-s3@^3.922.0'), env);
+    privateStore({SUPABASE_URL:env('SUPABASE_URL'),SUPABASE_SERVICE_ROLE_KEY:serviceKey()}) : s3Bucket(await import('npm:@aws-sdk/client-s3@^3.922.0'), env);
   const store: Record<string, unknown> = { MODELS:bucket };
-  for (const key of ['SOOHO_MAINTENANCE','ADMIN_KEY','VIEW_KEY','SOOHO_STORAGE','STORE_GENERATION','GPT_REVIEW_ENABLED','GPT_MAX_DAILY_CALLS','GPT_REVIEW_KEY','GPT_MODEL','OPENAI_API_KEY']) store[key]=env(key);
+  for (const key of ['SOOHO_MAINTENANCE','SOOHO_FROZEN','GH_TOKEN','ADMIN_KEY','VIEW_KEY','SOOHO_STORAGE','STORE_GENERATION','GPT_REVIEW_ENABLED','GPT_MAX_DAILY_CALLS','GPT_REVIEW_KEY','GPT_MODEL','OPENAI_API_KEY']) store[key]=env(key);
   const dest=new URL(url); dest.pathname=path;
   const h=new Headers(req.headers);
   // The Supabase gateway can supply its own Authorization header. Only trust our application header.
@@ -176,14 +185,18 @@ async function full(req: Request, path: string, url: URL) {
   };
   const result=await fullServer(request,store,{...fullApi,band});
   if(result.status===401||result.status===403||(path==='/check' && result.ok && !(await result.clone().json()).role))await gate(req,'');
+  if(path.startsWith('/study/')&&result.headers.has('vary'))return result;
   const headers=new Headers(result.headers);
   for(const [k,v] of Object.entries(CORS))headers.set(k,v);
   return new Response(result.body,{status:result.status,headers});
 }
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const url = new URL(req.url), path = url.pathname.replace(/^\/functions\/v1\/sooho-backup(?=\/|$)|^\/sooho-backup(?=\/|$)/, '') || '/';
   try {
+    if(req.method==='OPTIONS'){
+      if(path.startsWith('/study/'))return fullApi.study(new Request(new URL(path,url.origin),{method:'OPTIONS',headers:req.headers}),{});
+      return new Response(null,{status:204,headers:CORS});
+    }
     if (env('SOOHO_MAINTENANCE')==='1') {
       const locked=maintenance(req,path,{SOOHO_MAINTENANCE:'1',SOOHO_FULL:env('SOOHO_FULL'),
         STORE_GENERATION:env('STORE_GENERATION'),SOOHO_STORAGE:env('SOOHO_STORAGE')},CORS);

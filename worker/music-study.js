@@ -69,7 +69,7 @@ export async function syncStudies(env,gh){
 export async function studyRoute(req,env,isAdmin,gh){
   const url=new URL(req.url),origin=req.headers.get('origin');
   const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin',
-    'Access-Control-Allow-Methods':'GET,PUT,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization'};
+    'Access-Control-Allow-Methods':'GET,PUT,POST,OPTIONS','Access-Control-Allow-Headers':'Content-Type,Authorization,X-Sooho-Store,X-Sooho-Auth'};
   const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
   if(origin&&origin!=='null'&&!allowed.includes(origin))return reply({error:'origin'},403);
   if(origin)headers['Access-Control-Allow-Origin']=origin;

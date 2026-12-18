@@ -45,6 +45,43 @@ async function scan(bucket){
   }while(cursor);
   return found;
 }
+// Pre-copy only immutable shared bytes; no device records, index or activation.
+// A later --apply still requires both locks and verifies the source and every object.
+export async function stageShared({dest,assets,load}){
+  const active=async()=>{if(await dest.head(ROOT+'ready.json'))throw Error('store already active');};
+  await active();
+  const inventory=async()=>{
+    const items=(await assets()).filter(a=>FILE.test(a.name)||FIX.test(a.name));
+    const seen=new Set();
+    if(!items.length)throw Error('empty release');
+    for(const a of items){
+      if(!Number.isSafeInteger(a.size)||a.size<=0||a.size>95*1024*1024||!/^sha256:[0-9a-f]{64}$/.test(a.digest)||
+         seen.has(a.name)||a.state!=='uploaded')throw Error('invalid staged inventory');
+      seen.add(a.name);
+    }
+    return items.sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
+  };
+  const snapshot=rows=>JSON.stringify(rows.map(a=>[a.name,a.id,a.digest,a.size,a.updated_at]));
+  const rows=await inventory(),verified=new Set();
+  let bytes=0;
+  for(const a of rows){
+    const hash=a.digest.slice(7),key=ROOT+'objects/'+hash;
+    bytes+=a.size;
+    if(verified.has(hash))continue;
+    const existing=await dest.get(key);
+    if(existing){
+      if(existing.size!==a.size||await digest(await existing.arrayBuffer())!==hash)throw Error('staged data mismatch');
+    }else{
+      const body=await load(a);
+      if(body.byteLength!==a.size||await digest(body)!==hash)throw Error('source data mismatch');
+      await checked(dest,key,body,a.name.endsWith('.json')?'application/json; charset=utf-8':'application/octet-stream');
+    }
+    verified.add(hash);
+  }
+  if(snapshot(rows)!==snapshot(await inventory()))throw Error('release changed while staging');
+  await active();
+  return {files:rows.length,bytes,verifiedObjects:verified.size,applied:false};
+}
 export async function prepare({src,dest,assets,load,generation,apply=false,emptyRegistry=false,project,transport}){
   if(!/^[a-zA-Z0-9_-]{12,80}$/.test(generation))throw Error('generation');
   const frozen=()=>checkHosts({project,generation,storage:src===dest?'r2':'supabase',phase:'frozen',transport});
@@ -97,7 +134,7 @@ export async function prepare({src,dest,assets,load,generation,apply=false,empty
 }
 async function main(){
   const env=process.env,args=process.argv.slice(2),apply=args.includes('--apply');
-  if(args.length>1||args.some(a=>!['--apply','--verify-staged','--verify-active'].includes(a)))throw Error('invalid options');
+  if(args.length>1||args.some(a=>!['--apply','--stage-shared','--verify-staged','--verify-active'].includes(a)))throw Error('invalid options');
   const project=env.SUPABASE_URL?.replace(/\/$/,'');
   if(args[0]?.startsWith('--verify-')){
     console.log(await checkHosts({project,generation:env.STORE_GENERATION,storage:env.SOOHO_STORAGE,phase:args[0].slice(9)}));
@@ -125,7 +162,12 @@ async function main(){
       all.push(...rows);if(rows.length<100)return all;
     }
   };
-  console.log(await prepare({src,dest,assets,load:async a=>(await get('assets/'+a.id,'application/octet-stream')).arrayBuffer(),
+  const load=async a=>(await get('assets/'+a.id,'application/octet-stream')).arrayBuffer();
+  if(args[0]==='--stage-shared'){
+    if(env.SOOHO_STORAGE!=='r2')throw Error('R2 staging only');
+    console.log(await stageShared({dest:src,assets,load}));return;
+  }
+  console.log(await prepare({src,dest,assets,load,
     generation:env.STORE_GENERATION,project,apply,emptyRegistry:env.SOOHO_EMPTY_REGISTRY==='YES'}));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error('Migration stopped. Check the isolated target, source access and counts before any cutover.');process.exitCode=1;});

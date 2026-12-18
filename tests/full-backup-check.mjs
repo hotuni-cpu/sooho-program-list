@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {stripTypeScriptTypes} from 'node:module';
-import {prepare,checkHosts} from '../tools/prepare-private-store.mjs';
+import {prepare,checkHosts,stageShared} from '../tools/prepare-private-store.mjs';
 import worker from '../worker/sound-worker.js';
 import {privateStore} from '../worker/private-store.js';
 import {s3Bucket} from '../supabase/functions/sooho-backup/bucket.js';
@@ -70,8 +70,8 @@ const mock=async(url,init={})=>{
   if(lost&&init.method==='PUT')throw Error('reply lost');
   return result;
 };
-function client(k){
-  const window={fetch:mock,location:{href:'https://example.invalid/'},SOOHO_SUPABASE_BACKUP:{projectUrl:B,generation:env.STORE_GENERATION},
+function client(k,storage){
+  const window={fetch:mock,location:{href:'https://example.invalid/'},SOOHO_SUPABASE_BACKUP:{projectUrl:B,storage,generation:env.STORE_GENERATION},
     localStorage:{getItem:()=>k},dispatchEvent(){}};
   vm.runInNewContext(read('server-failover.js'),{window,Request,Response,Headers,URL,URLSearchParams,AbortController,
     CustomEvent:class{},setTimeout,clearTimeout,console,Date});
@@ -157,6 +157,18 @@ class Cmd{constructor(o){this.o=o;}}
 const adapter=s3Bucket({S3Client:class{async send(cmd){assert.equal(cmd.o.IfMatch,'"etag"');throw {$metadata:{httpStatusCode:412}};}},PutObjectCommand:Cmd},k=>store[k]);
 assert.equal(await adapter.put('test','x',{onlyIf:{etagMatches:'etag'}}),null);
 console.log('OK: full Worker + Edge mock, authorization, 429/offline, QR race, read/write/delete, failed replacement, ranges, private stores, connector chunks, disabled GPT, band, S3 conflict.');
+const baseId='b'.repeat(24),secondId='c'.repeat(24);
+for(const [name,data] of [[baseId+'.json','{"title":"original"}'],[baseId+'.audio','track'],[baseId+'.s-bass.mp3','bass'],
+    [secondId+'.json',JSON.stringify({title:'part',audioId:baseId})]]){
+  assert.equal((await primary('/s/'+name,put(data))).status,200);
+}
+assert.equal((await edgeReq('/s/'+baseId,{method:'DELETE',headers:owner})).status,200);
+const remaining=(await (await primary('/list',{headers:owner})).json()).items.find(x=>x.id===secondId);
+assert.equal(remaining.sound,true);
+assert.deepEqual(remaining.files.stems,['bass']);
+assert.equal(await (await edgeReq('/s/'+baseId+'.audio',{headers:member})).text(),'track');
+assert.equal((await primary('/s/'+baseId+'.json',{headers:member})).status,404);
+console.log('OK: deleting one part retains the audio and stems referenced by a second score');
 const srcEntries=new Map([['music-work/x.json','{"old":1}']]);
 const src={list:async()=>({objects:[...srcEntries].map(([key,v])=>({key,size:v.length}))}),
   get:async key=>({size:srcEntries.get(key).length,arrayBuffer:()=>new Response(srcEntries.get(key)).arrayBuffer()})};
@@ -251,3 +263,77 @@ assert.equal((await (await edgeReq('/gpt/status',{headers:{'X-Sooho-Auth':env.GP
 globalThis.fetch=oldFetch;
 assert.equal(paid,0);
 console.log('OK: one shared mock quota across two hosts, no external API');
+
+// R2 fallback must keep study data private, with shared immutable parent links.
+// Use an in-memory S3 command adapter; no network or cloud credentials.
+const vault=new Map();
+class Get extends Cmd{} class Put extends Cmd{} class List extends Cmd{} class Head extends Cmd{}
+const sdk={GetObjectCommand:Get,PutObjectCommand:Put,ListObjectsV2Command:List,HeadObjectCommand:Head,
+ S3Client:class{async send(cmd){
+   const {Key,Body,Metadata,Prefix,MaxKeys,IfNoneMatch}=cmd.o;
+   if(cmd instanceof List){
+     assert.equal(MaxKeys,20);
+     return {Contents:[...vault.keys()].filter(k=>k.startsWith(Prefix)).map(Key=>({Key,Size:vault.get(Key).bytes.length}))};
+   }
+   if(cmd instanceof Put){
+     if(IfNoneMatch==='*'&&vault.has(Key))throw {$metadata:{httpStatusCode:412}};
+     vault.set(Key,{bytes:typeof Body==='string'?new TextEncoder().encode(Body):Body.slice(),Metadata});return {ETag:'"test"'};
+   }
+   const obj=vault.get(Key);if(!obj)throw {$metadata:{httpStatusCode:404}};
+   return {ContentLength:obj.bytes.length,Metadata:obj.Metadata,Body:new Response(obj.bytes).body,ETag:'"test"'};
+ }}};
+const memoryR2=s3Bucket(sdk,k=>store[k]);
+const textHash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('test'));
+const asset={id:1,name:'a'.repeat(24)+'.audio',size:4,state:'uploaded',digest:'sha256:'+Buffer.from(textHash).toString('hex')};
+const staging={dest:memoryR2,assets:async()=>[asset,{...asset,name:'devices.json'},{...asset,name:asset.name+'.p1'}],
+  load:async()=>new Response('test').arrayBuffer()};
+await assert.rejects(stageShared({...staging,load:async()=>new Response('fail').arrayBuffer()}),/source data/);
+assert.equal(vault.size,0);
+const report=await stageShared(staging);
+assert.deepEqual(report,{files:1,bytes:4,verifiedObjects:1,applied:false});
+assert.deepEqual([...vault.keys()],['sooho-v2/objects/'+asset.digest.slice(7)]);
+await stageShared({...staging,load:async()=>assert.fail('must reuse checked bytes')});
+let change=0;
+await assert.rejects(stageShared({...staging,assets:async()=>[{...asset,id:++change}]}),/release changed/);
+assert.equal(vault.size,1);vault.clear();
+console.log('OK: R2 shared pre-copy only, no registry/index/activation, resume and source changes');
+await memoryR2.put('sooho-v2/ready.json',JSON.stringify({storage:'r2',generation:env.STORE_GENERATION}));
+await assert.rejects(stageShared(staging),/already active/);
+Object.assign(env,store,{SOOHO_STORAGE:'r2',MODELS:memoryR2});
+const simulated=js.replace(/await import\('npm:@aws-sdk\/client-s3[^']+'\)/,'globalThis.fixtureSDK');
+assert.notEqual(simulated,js);
+globalThis.fixtureSDK=sdk;
+await import('data:text/javascript;base64,'+Buffer.from(simulated).toString('base64'));
+const appOrigin='https://hotuni-cpu.github.io', ownerAuth={Authorization:'Bearer '+env.ADMIN_KEY,Origin:appOrigin};
+const record=JSON.stringify({v:1,kind:'owner',t:1,data:{type:'lyrics',song:'test',after:'abc',confirmed:true}});
+const sum=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)).then(bytes=>Buffer.from(bytes).toString('hex'));
+const parent=await sum(record),row='/study/owner/'+parent;
+assert.equal((await edgeReq(row,{method:'OPTIONS',headers:{Origin:appOrigin}})).status,204);
+assert.equal((await edgeReq(row,put(record,{'X-Sooho-Auth':env.VIEW_KEY}))).status,403);
+assert.equal((await edgeReq(row,put(record,ownerAuth))).status,403);
+assert.equal((await edgeReq(row,put(record,{'X-Sooho-Auth':env.ADMIN_KEY,Origin:'https://other.invalid'}))).status,403);
+assert.equal((await edgeReq(row,put(record,{'X-Sooho-Auth':env.ADMIN_KEY,'X-Sooho-Store':'old'}))).status,409);
+outage=true;
+const failClient=client(env.ADMIN_KEY,'r2');
+assert.equal((await failClient(row,put(record,ownerAuth))).status,200);
+assert.equal(await (await failClient(row,{headers:ownerAuth})).text(),record);
+outage=false;
+assert.equal(await (await primary(row,{headers:ownerAuth})).text(),record);
+assert.equal((await (await primary(row,put(record,ownerAuth))).json()).created,false);
+const opinion=JSON.stringify({v:1,kind:'review',t:2,data:{parent,parentKind:'owner',decision:'uncertain'}});
+assert.equal((await failClient('/study/review/'+await sum(opinion),put(opinion,ownerAuth))).status,200);
+assert.equal((await (await failClient('/study/review',{headers:ownerAuth})).json()).items[0].parent,parent);
+assert.equal(vault.size,3);
+env.SOOHO_FROZEN='1';
+assert.equal((await failClient(row,put(record,ownerAuth))).status,423);
+delete env.SOOHO_FROZEN;
+delete globalThis.fixtureSDK;
+delete env.SUPABASE_SERVICE_ROLE_KEY;
+env.SUPABASE_SECRET_KEYS=JSON.stringify({default:'sb_secret_mock'});
+globalThis.fetch=async(url,init)=>{
+  assert.equal(new URL(url).origin,B);assert.equal(new Headers(init.headers).get('apikey'),'sb_secret_mock');
+  assert(!new Headers(init.headers).has('Authorization'));return json(true);
+};
+assert.equal((await edgeReq(row,{headers:{'X-Sooho-Auth':env.ADMIN_KEY}})).status,200);
+globalThis.fetch=oldFetch;
+console.log('OK: R2 study owner/review failover, parent metadata, wrong role/origin/generation, no duplicate and named server key.');

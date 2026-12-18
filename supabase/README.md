@@ -26,3 +26,10 @@ Workers와 Supabase Edge Function이 같은 worker/full-server.js와 **하나의
 ## 격리 시험
 
 Node 24에서 node tests/full-backup-check.mjs, node tests/server-failover-bridge-check.js, node tests/sound-worker.js, node tests/gpt-review-check.mjs를 실행한다. DB·스토리지·합주·GPT 모두 가짜 응답을 사용한다. 실제 Postgres 마이그레이션, Deno 배포, S3 서명과 대용량 파일, 실기기 음원·합주 지연은 별도 검증 대상이다.
+
+## R2를 그대로 쓰는 경우의 점검 항목
+
+- 새 학습 기록은 R2의 music-learn/private-v1 아래에 둔다. 관리자 인증과 허용 출처를 검사한다. 이름만 같은 다른 저장소로 쓰지 않는다. 전체 경로의 준비 상태를 확인한 뒤 웹 설정의 storage 값도 r2로 지정해야 /study/ 요청을 예비 서버로 보낸다. 두 서버가 같은 버킷을 사용하므로 Workers 장애에는 대응하지만 R2 자체 장애는 별도 백업이 필요하다.
+- Supabase에는 해당 버킷에 한정한 S3 객체 읽기·쓰기 권한이 필요하다. 이 권한에 삭제가 포함된다는 점을 확인한다. 서버 접근 키를 채팅이나 GitHub에 넣지 않는다. 기존 Supabase 서버 키와 이름 있는 기본 서버 키를 모두 지원한다. 거절되면 관리자용 연결을 점검한다.
+- 파일 복사 전 대상 용량과 사용 중단을 확인한다. R2 모드에서 node tools/prepare-private-store.mjs --stage-shared는 승인된 공유 자료와 교정 첨부의 SHA-256을 대조하고 없는 본문만 비공개 경로에 복사한다. 이미 있는 본문도 다시 읽어 검증한다. 명부·목록·전환 표시는 작성하지 않는다. 원본이 달라졌다면 다시 점검하고 전환을 멈춘다. 완료된 서비스에는 사용할 수 없다.
+- 이 사전 복사만으로 전환하지 않는다. 4~6단계의 쓰기 정지 및 원본 백업, 양쪽 잠금 확인, --apply와 전환 전후 검사 절차를 거친다. 원본 명부가 보이지 않을 때 자동으로 빈 명부를 만들지 않는다. 파일 수와 검증된 고유 본문 수가 다른 경우 동일 해시의 파일이 있는지 확인한다.

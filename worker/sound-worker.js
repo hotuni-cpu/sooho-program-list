@@ -726,6 +726,10 @@ export class BandRoom {
 }
 
 export const fullApi = { mcp, check, getModel, r2dir,
+  study(req,env) {
+    if(env.SOOHO_MAINTENANCE==='1'||env.SOOHO_FROZEN==='1')return text(423,'점검 중');
+    return studyRoute(req,env,roleOf(env,bearer(req))==='admin',gh);
+  },
   band(req,path,env) {
     if (!env.BAND && path !== '/band/time') return text(503,'합주방 설정 필요');
     return band(req,path,env);
@@ -739,9 +743,10 @@ export default {
   async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
-    if(new URL(request.url).pathname.startsWith('/study/')){
-      if(env.SOOHO_MAINTENANCE==='1'||env.SOOHO_FROZEN==='1')return text(423,'점검 중');
-      return studyRoute(request,env,roleOf(env,bearer(request))==='admin',gh);
+    if(new URL(request.url).pathname.startsWith('/study/')&&
+       (env.SOOHO_FULL!=='1'||request.method==='OPTIONS'||env.SOOHO_STORAGE!=='r2')){
+      if(request.headers.has('x-sooho-store'))return json({error:'학습 저장소 전환 전입니다'},409);
+      return fullApi.study(request,env);
     }
     if (env.SOOHO_FULL === '1') {
       try {

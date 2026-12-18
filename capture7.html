@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-19 01:35">
+<meta name="sooho-upgrade" content="2026-12-19 03:10">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -266,12 +266,12 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=15"></script>
-<script src="capture7-core.js?v=7.12.4"></script>
+<script src="drum-score.js?v=16"></script>
+<script src="capture7-core.js?v=7.12.5"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
-<script src="tabscan.js?v=133"></script>
+<script src="tabscan.js?v=141"></script>
 <script src="tabdraw.js?v=2"></script>
 <script src="aihelp.js?v=24"></script>
 <script>
@@ -1566,7 +1566,7 @@ async function redrawDrums(my,o){
     const pages=await drawNew(bytes,+radio('bars')||4,{drums:true,title:o.showTitle?m.title:'',artist:o.showArtist?$('artist').value.trim():''});
     if(my!==rebuildN)return;
     S.pages=pages;S.playPlan=plan;describePlan(plan);
-    S.drumGP={bytes,count:m.bars.length};
+    S.drumGP={bytes,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm};
     $('pages').replaceChildren(...pages);
     $('readBox').hidden=true;$('pagesCard').hidden=false;$('pdf').disabled=$('gp').disabled=false;S.finished=true;
     setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽. 심벌과 겹친 음은 원본과 비교해 주세요.',100,true);
@@ -1587,17 +1587,17 @@ async function makeDrumGP(stage5,returnOnly=false){
     const lines=cached?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
     const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
-    let bytes,count;
+    let bytes,count,printedBpm=cached?.printedBpm;
     if(cached){bytes=cached.bytes;count=cached.count;}
     else{
       const m=drumDraft(lines,plan,stage5);
       if(!await SoohoDrums.review(m))return;
       await loadAT();
       if(id!==S.capId)return;
-      bytes=SoohoDrums.toGP(m,window.alphaTab);count=m.bars.length;
+      bytes=SoohoDrums.toGP(m,window.alphaTab);count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
     }
     const name=pdfName().slice(0,-4).replace(/-한방향$/,'')+(plan.unknown?'':'-한방향')+'.gp';
-    if(returnOnly)return {bytes,name};
+    if(returnOnly)return {bytes,name,printedBpm};
     if(!cover)$('drumOpen').hidden=false;
     $('drumOpen').onclick=()=>TabGP.openInViewer(bytes,name,host);
     var result=await TabGP.save(bytes,name);
@@ -2133,7 +2133,7 @@ async function buildTabGP(captured){
     if(S.guitar && (!gpTab.tuning || gpTab.tuning.length !== 6)) throw new Error('기타의 여섯 줄을 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
     var track = S.guitar && ins.family === 'guitar' ? Object.assign({}, ins, {name:ins.name+' '+S.guitar}) : ins;
     var bytes = TabGP.writeGp(gpTab, { instrumentInfo:track, tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra });
-    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec};
+    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,printedBpm:rec.tab.report?.printedBpm};
 }
 $('gp').addEventListener('click', async function(){
   var captured = S.systems;
@@ -2437,7 +2437,7 @@ if(cover){
       const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
       if(captured!==S.systems||pages!==S.pages||!S.finished||S.busy||S.requestedPart!==+radio('guitar'))throw Error('악보가 바뀌었습니다. 다시 완성해 주세요.');
       if(!await cover.flush(true))throw Error('작업을 기억하지 못했습니다. 다시 적용해 주세요.');
-      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio});
+      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,printedBpm:result.printedBpm});
     }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}
   };

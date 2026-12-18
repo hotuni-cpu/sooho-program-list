@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.4';
+  var VERSION = '7.12.5';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -584,20 +584,59 @@
     end = Math.max(end,tupletBottom(tab,next));
     if (index === 2) top = Math.max(top,tupletBottom(tabs[0],tab.top)+1);
     var frame = crop(f,0,top,w,end-top+1);
-    // 합주 영상의 맨 위 오선에 공통 코드가 인쇄된다. 코드 띠만 원래 가로 위치에
-    // 덧붙여, 단을 분리해도 보컬 가사·음표·마디 번호가 기타에 섞이지 않게 한다.
+    // 인식값이 불확실해도 원래 기호를 남긴다. 등호의 두 획과 오른쪽 숫자,
+    // 왼쪽 음표가 있는 좁은 구역만 복사해서 제목과 가사가 섞이지 않게 한다.
+    function tempoBox(y0,step){
+      var left=0;
+      while(left<w && g[Math.round(y0)*w+left]>180)left++;
+      var limit=Math.min(w,Math.ceil(left+26*step)),lo=Math.max(0,Math.floor(y0-step*12));
+      var hi=Math.floor(y0-1.5*step);
+      for(var y=lo;y<hi;y++)for(var x=Math.max(0,Math.floor(left-4*step));x<limit;){
+        if(g[y*w+x]>=183){x++;continue;}
+        var a=x++;
+        while(x<limit && g[y*w+x]<183)x++;
+        var u=x-a;
+        if(u<Math.max(3,.32*step)||u>1.9*step)continue;
+        var blank=false;
+        for(var j=y+1;j<Math.min(hi,y+u*1.15);j++){
+          var count=0;
+          for(var i=a;i<x;i++)if(g[j*w+i]<183)count++;
+          if(!count){blank=true;continue;}
+          if(!blank || count<u*.7 || j-y<u*.21)continue;
+          var up=Math.max(0,Math.floor(y-1.25*u)),down=Math.min(hi,Math.ceil(j+1.25*u));
+          var end=x,top=down,bottom=up;
+          for(i=x+1;i<Math.min(w,x+u*6);i++){
+            if(i-end>u*1.55+1)break;
+            for(var r=up;r<=down;r++)if(g[r*w+i]<190){
+              end=i;top=Math.min(top,r);bottom=Math.max(bottom,r);
+            }
+          }
+          if(end-x<u*1.25 || bottom-top<u*.7 || bottom-top>2.4*step)continue;
+          var begin=a;
+          for(i=a-1;i>=Math.max(0,a-3*step);i--){
+            if(begin-i>1.6*step)break;
+            for(r=Math.max(0,Math.floor(y-2.8*step));r<=Math.min(hi,j+step);r++)if(g[r*w+i]<210){
+              begin=i;top=Math.min(top,r);bottom=Math.max(bottom,r);
+            }
+          }
+          if(a-begin>=.55*step && bottom-top<=step*4)
+            return {a:begin,b:end,up:top,down:bottom,tempo:true};
+        }
+      }
+    }
     function sharedChords(frame) {
       var k=tabs[0].i-5;
-      if(k<0) return frame;
-      var y0=rows[k], step=(rows[k+4]-y0)/4;
+      if(k<0 && index===1)return frame;
+      var y0=k<0?tabs[0].top:rows[k], step=k<0?tabs[0].gap:(rows[k+4]-y0)/4;
       if(step<4 || step>d*1.4 || step<d*.42) return frame;
-      for(var j=1;j<4;j++) if(Math.abs(rows[k+j]-y0-step*j)>Math.max(1.5,.16*step))return frame;
-      var lo=Math.max(0,Math.floor(y0-step*5.25)),hi=Math.floor(y0-step*2.15);
-      if(hi-lo<step)return frame;
+      if(k>=0)for(var j=1;j<4;j++) if(Math.abs(rows[k+j]-y0-step*j)>Math.max(1.5,.16*step))return frame;
+      var tempo=tempoBox(y0,step);
+      var lo=Math.max(0,Math.floor(y0-step*6)),hi=Math.floor(y0-step*2.05);
       var boxes=[],a=-1,b=-1,up=h,down=-1;
       for(var x=0;x<=w;x++){
         var first=h,last=-1;
-        if(x<w)for(var y=lo;y<=hi;y++)if(g[y*w+x]<150){first=Math.min(first,y);last=y;}
+        if(x<w)for(var y=lo;y<=hi;y++)if(g[y*w+x]<150 &&
+          !(tempo && x>=tempo.a && x<=tempo.b && y>=tempo.up && y<=tempo.down)){first=Math.min(first,y);last=y;}
         if(last>=0){
           if(a<0)a=x;
           b=x;up=Math.min(up,first);down=Math.max(down,last);
@@ -608,10 +647,10 @@
           a=-1;up=h;down=-1;
         }
       }
-      if(!boxes.length)return frame;
       var baseline=median(boxes.map(function(t){return t.down;}));
       boxes=boxes.filter(function(t){return Math.abs(t.down-baseline)<step*.55;});
-      if(!boxes.length || (boxes.length===1 && boxes[0].b-boxes[0].a<step))return frame;
+      if(tempo)boxes.push(tempo);
+      if(!boxes.length)return frame;
       var start=Math.min.apply(null,boxes.map(function(t){return t.up;}));
       var stop=Math.max.apply(null,boxes.map(function(t){return t.down;}));
       var pad=Math.max(2,Math.round(d*.32)),extra=stop-start+1+2*pad;
@@ -622,6 +661,7 @@
         for(var j=t.up;j<=t.down;j++)for(var x=t.a;x<=t.b;x++){
           var v=g[j*w+x];if(v>210)continue;
           var p=((j-start+pad)*w+x)*4;
+          if(t.tempo){out.data[p]=out.data[p+1]=out.data[p+2]=v;continue;}
           out.data[p]=v;out.data[p+1]=Math.round(58+v*.77);out.data[p+2]=Math.round(137+v*.46);
         }
       });
@@ -682,17 +722,21 @@
       sys.push({ top: st.top, bot: st.bot, staves: [st], y0: st.top, y1: st.bot });
     });
     /* 가려진 줄 찾기: 보표의 가로줄이 길게 끊겼거나(흰 글씨·그림이 덮음) 줄 위아래가 함께 길게 어두우면(어두운 그림이 덮음) 그 줄은 무언가에 가려진 것 */
+    // 축소된 가는 선이 두 행에 걸치면 반올림한 쪽만 옅어질 수 있다.
+    function lineInk(x,y){
+      return g[y*W+x]<INK || g[(y-1)*W+x]<INK || g[(y+1)*W+x]<INK;
+    }
     sys.forEach(function (S) {
       var worst = 0, h2 = Math.max(2, Math.round(g0 / 2)), ref = 0;
       /* 같은 줄의 다른 가로줄은 끝까지 보이는데 이 가로줄만 짧으면(제목 그림이 한쪽을 덮음) 그만큼 가려진 것 */
-      S.staves.forEach(function (st) { st.lines.forEach(function (ly) { var yy = Math.round(ly), a = -1, b = -1; for (x = 0; x < W; x++) if (g[yy * W + x] < INK) { if (a < 0) a = x; b = x; } if (b - a > ref) ref = b - a; }); });
+      S.staves.forEach(function (st) { st.lines.forEach(function (ly) { var yy = Math.round(ly), a = -1, b = -1; for (x = 0; x < W; x++) if (lineInk(x,yy)) { if (a < 0) a = x; b = x; } if (b - a > ref) ref = b - a; }); });
       S.staves.forEach(function (st) { st.lines.forEach(function (ly) {
         var yy = Math.round(ly), xa = -1, xb = -1, bad = 0, run = 0, blob = 0;
-        for (x = 0; x < W; x++) if (g[yy * W + x] < INK) { if (xa < 0) xa = x; xb = x; }
+        for (x = 0; x < W; x++) if (lineInk(x,yy)) { if (xa < 0) xa = x; xb = x; }
         if (ref > W * 0.3 && xb - xa < ref * 0.85) { var sh = 1 - Math.max(0, xb - xa) / ref; if (sh > worst) worst = sh; }
         if (xb - xa < W * 0.3) return;
         for (x = xa; x <= xb; x++) {
-          var on = g[yy * W + x] < INK || g[(yy - 1) * W + x] < INK || g[(yy + 1) * W + x] < INK;
+          var on = lineInk(x,yy);
           if (!on) run++; else { if (run > g0 * 4) bad += run; run = 0; }
           var bl = on && yy - h2 >= 0 && yy + h2 < H && g[(yy - h2) * W + x] < INK && g[(yy + h2) * W + x] < INK;
           if (bl) blob++; else { if (blob > g0 * 3) bad += blob; blob = 0; }
@@ -714,7 +758,17 @@
         /* 맨 위에 멀리 떨어진 글: 가로로 긴 것(곡 제목 줄)은 새로 적으므로 뺀다. 짧은 것(VERSE·CHORUS 같은 구간 이름, 빠르기)은 악보의 일부라 남긴다 */
         var bx0 = W, bx1 = -1, yy3, xx3;
         for (yy3 = b.top; yy3 <= b.bot; yy3++) for (xx3 = 0; xx3 < W; xx3++) if (g[yy3 * W + xx3] < INK) { if (xx3 < bx0) bx0 = xx3; if (xx3 > bx1) bx1 = xx3; }
-        if (bx1 - bx0 > W * 0.2) { best.header = true; return; }
+        if (bx1 - bx0 > W * 0.2) {
+          // 간격이 넓은 짧은 코드 여러 개와 빠르기를 곡 제목 한 줄로 오인하지 않는다.
+          var groups=0,first=-1,lastX=-1,longest=0;
+          for(xx3=bx0;xx3<=bx1;xx3++){
+            for(yy3=b.top;yy3<=b.bot;yy3++)if(g[yy3*W+xx3]<INK)break;
+            if(yy3>b.bot)continue;
+            if(first<0 || xx3-lastX>g0*1.35){groups++;first=xx3;}
+            lastX=xx3;longest=Math.max(longest,lastX-first+1);
+          }
+          if(groups<2 || longest>g0*10 || b.bot-b.top>g0*4){best.header=true;return;}
+        }
       }
       if (b.top < best.y0) best.y0 = b.top; if (b.bot > best.y1) best.y1 = b.bot;
     });

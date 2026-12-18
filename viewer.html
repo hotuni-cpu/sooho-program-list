@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 16:10">
+  <meta name="sooho-upgrade" content="2026-12-18 16:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -713,6 +713,17 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .paper.hz .clip { clip-path: none; width: max-content; min-width: 100%; }
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
+/* alphaTab은 첫 글꼴 크기를 CSS에 한 번만 쓴다. 회전·크기 변경 때 오선과 같은 기준을 적용한다. */
+.clip .at-surface g.at, .hz-vocal g.at { font-size:var(--score-music-size,36px); }
+.paper.hz.hz-stack { padding-bottom:0; height:100%; overflow-y:auto; justify-content:safe center; overscroll-behavior-y:contain; }
+.paper.hz-stack .clip { flex:none; contain:layout style; will-change:transform; }
+.phone-mode .paper.hz-smooth #at .at-surface > div, .hz-vocal > div {
+  contain:layout style paint; overflow-clip-margin:3px; will-change:transform;
+}
+.phone-mode .paper.hz-smooth #at .at-surface > div.hz-distant { opacity:0; will-change:auto; }
+.hz-vocal-wrap { position:absolute; inset:0; pointer-events:none; z-index:2; }
+.hz-vocal { position:sticky; top:0; bottom:0; z-index:2; pointer-events:none; overflow:hidden; background:#f2f3f1; }
+.app.ne-on .hz-vocal { visibility:hidden; }
 .paper.hz .clip.turn { animation: none; }
 .gpv-playing .paper.hz-smooth .clip, .gpv-playing .paper.hz-smooth #ovl .curbar { will-change: transform; }
 .paper.hz-smooth #ovl .curbar, .paper.hz-smooth #ovl .loopbox { mix-blend-mode: normal; }
@@ -3456,6 +3467,8 @@ const GPV_BOOST = (() => {
   function bkFrame(frameTime) {
     BK.raf = 0;
     if (!S.playing || CLK.active || CLK.silent) return;
+    // 긴 예약이 음원 정지·버퍼링 중에 혼자 앞으로 흐르지 않게 한다.
+    if (S.hzView?.glide && performance.now() - BK.wall > 300) hzFinish();
     if (bkOn()) { try {
       if (S.hzSmooth) {
         const wall = performance.now();
@@ -5695,7 +5708,7 @@ const GPV_BOOST = (() => {
     clearTimeout(seekCheckTimer);
     hzFinish(false);
     S.hzManual = false;
-    if (S.hz) S.hzSelf = el.paper.scrollLeft = 0;
+    if (S.hz) { S.hzSelf = el.paper.scrollLeft = 0; el.paper.scrollTop = 0; }
     ciCancel();
     mediaHold(); discardInstrument();
     S.readingScore = 0; S.connecting = 0; S.renderingSong = true;
@@ -10708,6 +10721,103 @@ const GPV_BOOST = (() => {
     return Math.max(200, h - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - el.folio.offsetHeight);
   }
 
+  // 세로 스크롤은 브라우저가 처리한다. 보컬 띠도 악보와 같은 가로 이동 안에 둔다.
+  let hzGlyphId = 0;
+  function hzUnpin() {
+    if (S.hzTiles) {
+      S.hzTiles.observer.disconnect();
+      S.hzTiles.tiles.forEach(t=>t.classList.remove('hz-distant'));
+      S.hzTiles = null;
+    }
+    const pin = S.hzPin;
+    if (!pin) return;
+    pin.observer?.disconnect();
+    pin.host.remove();
+    el.paper.classList.remove('hz-stack');
+    S.hzPin = null;
+  }
+  // 휴대폰에서 한 곡 전체의 SVG가 한 번에 칠해지지 않도록 화면 앞뒤 조각만 그린다.
+  // 크기와 원래 글자 위치는 유지하므로 마디 선택·저장·계이름 배치는 그대로 쓸 수 있다.
+  function hzTiles(surface) {
+    if (!S.hzSmooth || !phoneOn() || !surface || !window.IntersectionObserver) return;
+    const tiles = Array.from(surface.children);
+    if (tiles.length < 3) return;
+    const observer = new IntersectionObserver(list => {
+      if (S.hzTiles?.observer !== observer) return;
+      for (const e of list) e.target.classList.toggle('hz-distant',!e.isIntersecting);
+    }, {root:el.paper,rootMargin:'0px 180%'});
+    S.hzTiles = {tiles,observer};
+    tiles.forEach(t=>observer.observe(t));
+  }
+  function hzPinVocal(surface, row) {
+    hzTiles(surface);
+    if (!S.hzSmooth || !surface || !row?.bars.length) return;
+    const bars = row.bars[0].bars;
+    const idx = bars.findIndex((b,i) => {
+      const track = b.beats[0]?.beat.voice.bar.staff.track || S.api.tracks[i];
+      return track && partRank(track) === PART_KIND['보컬'];
+    });
+    if (idx < 0 || bars.length < 2) return;
+    const here = bars[idx].visualBounds, next = bars[idx+1]?.visualBounds;
+    const space = here.h / 4;
+    // 코드부터 가사까지 포함하되 아래 TAB의 기둥·빔은 따라오지 않게 한다.
+    const top = idx ? Math.max(0, Math.floor(here.y - 4.8 * space)) : 0;
+    const bottom = Math.min(el.clip.offsetHeight, Math.round(next ? next.y - 2.6 * space : here.y + here.h + 12 * space));
+    const height = bottom - top;
+    if (height <= 0) return;
+    const band = document.createElement('div');
+    band.className = 'hz-vocal';
+    band.setAttribute('aria-hidden','true');
+    // 음표를 다시 조판하지 않는다. 현재 보이는 원본 벡터 조각을 그대로 참조한다.
+    const host = document.createElement('div'), spacer = document.createElement('div');
+    host.className = 'hz-vocal-wrap';
+    spacer.style.height = top+'px';
+    band.style.height = height+'px';
+    host.append(spacer,band);
+    const parts = new Map();
+    const show = (box, visible) => {
+      const src = parts.get(box);
+      if (!visible) { box.replaceChildren(); return; }
+      if (!src || box.firstChild) return;
+      if (src instanceof HTMLCanvasElement) {
+        const canvas = document.createElement('canvas');
+        if (!src.offsetHeight) return;
+        const k = src.height / src.offsetHeight;
+        canvas.width = src.width;
+        canvas.height = Math.ceil(k * height);
+        canvas.style.cssText = 'width:100%;height:100%';
+        canvas.getContext('2d').drawImage(src,0,-Math.round(top*k));
+        box.append(canvas);
+      } else {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns,'svg'), use = document.createElementNS(ns,'use');
+        use.setAttribute('href','#'+src.id);
+        use.setAttribute('y',String(-top));
+        svg.setAttribute('width','100%');
+        svg.setAttribute('height',String(height));
+        svg.style.overflow = 'visible';
+        svg.append(use); box.append(svg);
+      }
+    };
+    const observer = window.IntersectionObserver ? new IntersectionObserver(list=>{
+      if (S.hzPin?.band !== band) return;
+      for (const e of list) show(e.target,e.isIntersecting);
+    }, {root:el.paper,rootMargin:'0px 125%'}) : null;
+    const origin = el.at.getBoundingClientRect().left;
+    for (const src of surface.querySelectorAll(':scope > div > svg, :scope > div > canvas')) {
+      const r = src.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (!src.id && src instanceof SVGElement) src.id = 'hz-glyphs-' + (++hzGlyphId);
+      const box = document.createElement('div');
+      box.style.cssText = 'position:absolute;top:0;height:100%;left:'+(r.left-origin)+'px;width:'+r.width+'px';
+      parts.set(box,src); band.append(box);
+      if (observer) observer.observe(box); else show(box,true);
+    }
+    if (!parts.size) { observer?.disconnect(); return; }
+    S.hzPin = {host,band,observer};
+    el.paper.classList.add('hz-stack');
+    el.clip.prepend(host);
+  }
   function onLayoutReady() {
     const bl = S.api.boundsLookup;
     if (!bl || !bl.staffSystems || !bl.staffSystems.length) return;
@@ -10722,6 +10832,7 @@ const GPV_BOOST = (() => {
       });
     }
     hzFinish();
+    hzUnpin();
     S.systems = rows.map(s => ({
       y: s.realBounds.y, h: s.realBounds.h,
       bars: s.bars.map(b => b.index),
@@ -10803,6 +10914,7 @@ const GPV_BOOST = (() => {
     const pageNow = pageForTick(S.lastTick), kf = S.keepFrac; S.keepFrac = null; S.lastDrawnScore = S.score;
     if (kf != null && isFlow()) { showPage(Math.min(S.page, S.pages.length - 1), true); el.stage.scrollTop = kf * el.stage.scrollHeight; S.flowGoal = null; }
     else showPage(pageNow == null ? Math.min(S.page, S.pages.length - 1) : pageNow, true);
+    hzPinVocal(surface,rows[0]);
     if (S.hzSmooth && entries().length) {
       const first = entries()[0].start, path = hzPath(first);
       if (path?.length) hzScrollX(path, first);
@@ -10879,7 +10991,9 @@ const GPV_BOOST = (() => {
   function hzBtn() { const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
     hzFinish();
+    hzUnpin();
     S.hzSmooth = !!(on && hzAllParts());
+    S.api.settings.player.enableElementHighlighting = !GPV_CANVAS && !(phoneOn() && S.hzSmooth);
     el.paper.classList.toggle('hz-smooth', S.hzSmooth);
     if (S.hz !== on) { S.hzManual = false; S.hzSelf = 0; }
     S.hz = on; el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
@@ -10944,7 +11058,9 @@ const GPV_BOOST = (() => {
     if (clock && !map) return false;
     const ms = clock && clockTickToMs(map, tick), speed = clock && (CLK.silent ? silentSpeed() : spd());
     const last = path[path.length-1], until = Math.min(last.start, end > 0 ? end - 1 : Infinity);
-    const step = 40, duration = clock ? 1600 : 480, frames = [];
+    // 0.29초마다 이동을 취소하고 재시작하면 일부 휴대폰에서 매번 한 프레임을 잃는다.
+    // 여러 마디를 한 번에 예약한다. 실제 빠르기 변화와 반복 지점은 바로 다시 맞춘다.
+    const step = 40, duration = 8000, frames = [];
     // 새 구간은 지금 보이는 정확한 위치에서 잇는다. 반복·탐색은 즉시 이동한다.
     const join = same && Math.abs(drift) < 200 && Math.abs(hzSample(old, 'scroll', time) - goal) < v.vw * .12;
     const correction = join ? hzSample(old, 'scroll', time) - goal : 0;
@@ -10959,7 +11075,8 @@ const GPV_BOOST = (() => {
     }
     hzStopGlide(v);
     v.goal = frames[0].scroll;
-    if (v.goal < v.base - 1 || v.goal - v.base > v.vw * 2) {
+    // 이어진 구간에서는 스크롤 좌표와 합성 좌표를 동시에 바꾸지 않는다.
+    if (!join && (v.goal < v.base - 1 || v.goal - v.base > v.vw * 2)) {
       el.paper.scrollLeft = Math.floor(v.goal);
       S.hzSelf = v.base = el.paper.scrollLeft;
     }
@@ -10973,7 +11090,7 @@ const GPV_BOOST = (() => {
         line = c.beat.animate(frames.map(f=>({transform:'translate3d('+f.x+'px,'+c.sy.y+'px,0)'})),opts);
         line.startTime = time;
       }
-      v.glide = {sheet,line,frames,step,path,end,clock,start:time,renew:duration*.6,beat:c.beat,y:c.sy.y,ensemble:ENS.on};
+      v.glide = {sheet,line,frames,step,path,end,clock,start:time,renew:duration*.9,beat:c.beat,y:c.sy.y,ensemble:ENS.on};
       return true;
     } catch (e) {
       sheet?.cancel(); line?.cancel(); v.animate = false; v.goal = NaN;
@@ -11003,7 +11120,7 @@ const GPV_BOOST = (() => {
     if (span >= 180 && BK.wall !== a.wall) {
       const rate = (BK.tick - a.first) / span;
       if (rate > 0) a.rate += (rate - a.rate) * .32;
-      if (span >= 420) { a.start = BK.wall; a.first = BK.tick; }
+      if (span >= (phoneOn() ? 1200 : 420)) { a.start = BK.wall; a.first = BK.tick; }
     }
     const age = now - BK.wall;
     const target = Math.max(0, BK.tick + a.rate * (Math.min(260, age) + BK_LEAD - btDelayMs()));
@@ -11096,10 +11213,12 @@ const GPV_BOOST = (() => {
       const sample = new Float64Array(count), flow = new Float64Array(count);
       const box = {x:last.x,w:4};
       for (let i=0; i<count; i++) sample[i] = cursorX(path, box, first+i*step, last.start);
+      // 휴대폰은 앞뒤 두 박의 속도를 함께 본다. 음표별 정확한 위치는 커서만 따라간다.
+      const radius = phoneOn() ? 16 : 8;
       for (let i=0; i<count; i++) {
         let sum = 0;
-        for (let k=-8; k<=8; k++) sum += (9-Math.abs(k))*sample[clamp(i+k,0,count-1)];
-        flow[i] = sum / 81;
+        for (let k=-radius; k<=radius; k++) sum += (radius+1-Math.abs(k))*sample[clamp(i+k,0,count-1)];
+        flow[i] = sum / ((radius+1)**2);
       }
       path.flow = flow;
     }
@@ -11161,8 +11280,13 @@ const GPV_BOOST = (() => {
       const ro = new ResizeObserver(reset);
       ro.observe(P); ro.observe(el.clip);
     }
-    P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; if (S.hz && S.layoutReady && !P.classList.contains('is-rendering')) hzHoldPosition(); }, { passive: true });
-    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if (S.hzView) hzFinish(); hzHoldPosition(); P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
+    let lastLeft = 0;
+    P.addEventListener('scroll', () => {
+      if (lastLeft === P.scrollLeft) return;
+      lastLeft = P.scrollLeft;
+      if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; if (S.hz && S.layoutReady && !P.classList.contains('is-rendering')) hzHoldPosition(); }, { passive: true });
+    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return;
+      if (S.hzPin && P.scrollHeight > P.clientHeight && Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if (S.hzView) hzFinish(); hzHoldPosition(); P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
   function a4Layout(surface) {
     if (!surface) return false;
     // alphaTab은 페이지의 그림 조각을 한 줄 모드에서 다시 쓴다. 종이별 세로 이동을 먼저 지운다.
@@ -11458,6 +11582,7 @@ const GPV_BOOST = (() => {
     try {
       const res = api.settings.display.resources, phone = window.GPV_PHONE && window.GPV_PHONE.on;
       res.engravingSettings.fillFromSmufl(AT.EngravingSettings.bravuraMetadata, 36 * f);
+      el.clip.style.setProperty('--score-music-size',res.engravingSettings.musicFontSize+'px');
       try { res.engravingSettings.brokenBeamWidth *= 0.6; } catch (e) { /* 무시 */ }
       try { res.engravingSettings.tieHeight *= 0.5; } catch (e) { /* 무시 */ }
       try { const tg = tabGap(); if (tg !== 1) res.engravingSettings.tabLineSpacing = Math.max(4, Math.round(res.engravingSettings.tabLineSpacing * tg)); } catch (e) { /* 무시 */ }   // 타브 줄 폭 (2026-12-02 수호)   /* 이음표(붙임줄) 높이 반 (2026-12-02 수호: 「이음표 기호 크기를 50퍼센트 줄인다」) — 그리는 굵기·이음줄 상한은 tieFindProto 의 paintTie */   /* 16분 짧은 선(끊긴 빔)을 짧게 (2026-12-01 수호: 「짧은 선은 더 짧아져야」) */

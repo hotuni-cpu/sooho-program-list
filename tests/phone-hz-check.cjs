@@ -15,6 +15,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false){
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
  await page.route('**/*',r=>{
    const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
+   if(p.match(/Bravura\.(woff2?|otf|eot)$/))return r.fulfill({path:path.join(dist,'font',path.basename(p)),headers});
    if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
    if(p==='/viewer.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
    if(u.hostname==='test.invalid' && /^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))return r.fulfill({path:root+p});
@@ -48,7 +49,8 @@ async function gesture(p,phone,canvas){
    const z=window.GPV_ZOOMFIX||1,sy=S.systems[0],bb=sy.barBounds[7],staff=sy.staffs[1],beat=S.beats.get(7)[4];
    el.paper.scrollLeft=bb.x-100;
    const r=el.at.getBoundingClientRect(),sr=el.stage.getBoundingClientRect();
-   el.stage.scrollTop+=r.top+sy.y+staff.y+staff.h/2-(sr.top+sr.height/2);
+   const scroller=S.hzPin ? el.paper : el.stage;
+   scroller.scrollTop+=r.top+sy.y+staff.y+staff.h/2-(sr.top+sr.height/2);
    const ar=el.at.getBoundingClientRect();
    const x=(ar.left+beat.x)*z,y=(ar.top+sy.y+staff.y+staff.h*.5)*z;
    return {x,y,z,scroll:el.paper.scrollLeft,expected:7*3840+beat.start,target:document.elementFromPoint(x/z,y/z)?.tagName,background:getComputedStyle(el.stage).backgroundColor};
@@ -76,7 +78,7 @@ async function gesture(p,phone,canvas){
  }
  await p.evaluate(()=>{
    const {S,el}=testHz;
-   S.lastTick=0;el.paper.scrollLeft=0;el.stage.scrollTop=0;
+   S.lastTick=0;el.paper.scrollLeft=0;el.stage.scrollTop=0;el.paper.scrollTop=0;
  });
  console.log('PASS',phone?'touch':'mouse',canvas?'canvas':'SVG','bar 8 beat 3',point.expected,'light background');
 }
@@ -236,6 +238,19 @@ async function lastBars(browser){
 async function phoneGlide(browser,canvas) {
  const p=await fixture(browser,root+'/viewer.html',true,true,canvas);
  try {
+  const size=()=>p.evaluate(()=>{
+    const {S,el}=testHz, note=[...el.at.querySelectorAll('g.at text')].find(t=>/[\uE0A0-\uE0AF]/.test(t.textContent));
+    return note ? parseFloat(getComputedStyle(note).fontSize)/S.systems[0].staffs[0].h : null;
+  });
+  const portrait=await size();
+  await p.setViewportSize({width:844,height:390});
+  await p.evaluate(()=>testHz.el.app.classList.add('immersive','is-playing'));
+  await p.waitForFunction(()=>testHz.S.layoutReady && testHz.S.hzPin && testHz.S.systems[0].staffs[0].h>50 && testHz.S.hzPin.band.querySelector('use,canvas'));
+  await p.waitForTimeout(650);
+  if(!canvas){
+   const landscape=await size();
+   assert(portrait>0 && Math.abs(portrait-landscape)<.01,JSON.stringify({portrait,landscape}));
+  }
   const result=await p.evaluate(async()=>{
    const {S,el,CLK,BK,frame,finish}=testHz;
    const check=(ok,msg)=>{if(!ok)throw Error(msg)};
@@ -257,16 +272,23 @@ async function phoneGlide(browser,canvas) {
    await new Promise(resolve=>setTimeout(resolve,155));
    let now=await next(),prev=left(),moved=a-prev;
    check(moved>4 && Math.abs(cursor()-t)<16,'stalled sheet or cursor '+JSON.stringify({a,prev,t,x:cursor(),h:S.hzManual,scroll:el.paper.scrollLeft,goal:S.hzView?.goal,style:getComputedStyle(el.clip).transform}));
+   const band=S.hzPin.band, rect=n=>n.getBoundingClientRect();
+   const y=rect(band).top, scoreTop=rect(el.at).top;
+   el.paper.scrollTop=el.paper.scrollHeight;
+   await next();now=await next();
+   check(el.paper.scrollTop>100 && rect(el.at).top<scoreTop-100 && Math.abs(rect(band).top-y)<2,'pin vocal');
+   check(!S.hzManual && rect(band).bottom<rect(el.paper).bottom-60,'vertical scroll blocked playback or lower tracks');
    let back=0,plans=new Set(),worst=0;
    while(now-start<1650){
      pump(now);
      const x=left(),g=S.hzView.glide;
      plans.add(g.sheet);
+     check(Math.abs(rect(band).left-x)<1 && Math.abs(rect(band).top-y)<2,'vocal drift');
      if(x>prev+.15)back++;
      worst=Math.max(worst,Math.abs(x-el.paper.getBoundingClientRect().left-el.clip.offsetLeft+S.hzView.goal));
      prev=x; now=await next();
    }
-   check(!back && plans.size>=3 && worst<3,'animation handoff '+JSON.stringify({back,n:plans.size,worst}));
+   check(!back && plans.size===1 && worst<3,'animation handoff '+JSON.stringify({back,n:plans.size,worst}));
    CLK.active=CLK.silent=true;
    S.hzAudio=null;
    frame(32000,now);

@@ -58,5 +58,63 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   const expected=['보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼'];
   assert.equal(result.all,9);assert.equal(result.mode,'모든 파트');assert.deepEqual(result.api,expected);assert.deepEqual(result.visual,expected);
   assert.deepEqual(errors,[]);console.log('PASS all parts actual visual order, duplicate blank vocal hidden; original 9 tracks kept');
+
+  // Exercise the buttons, then inspect the actual drawn staves rather than just the saved preference.
+  const rowNames=()=>page.locator('#myInstPop .mi-row').evaluateAll(rows=>rows.map(r=>r.dataset.part));
+  const arrow=(name,d)=>page.locator('#myInstPop [data-part="'+name+'"] [data-move="'+d+'"]');
+  const waitOrder=async order=>page.waitForFunction(want=>{
+    const {S}=testPart;
+    const bars=S.api.boundsLookup?.staffSystems?.[0]?.bars?.[0]?.bars;
+    return S.layoutReady && bars && bars.map(b=>b.beats[0]?.beat.voice.bar.staff.track.name).join()===want.join()
+      && S.api.tracks.map(t=>t.name).join()===want.join();
+  },order,{timeout:6500});
+  const original=()=>page.evaluate(()=>testPart.S.score.tracks.map(t=>[t.name,t.index,t.playbackInfo.primaryChannel]));
+  const raw=await original();
+  await page.locator('#btnMyInst').click();
+  assert.deepEqual(await rowNames(),expected);
+  assert.equal(await page.locator('#myInstPop [data-move]').count(),16);
+  assert.equal(await page.locator('#myInstPop .mi-vocal [data-i]').count(),2);
+  assert(await arrow('보컬',-1).isDisabled());assert(await arrow('드럼',1).isDisabled());
+  assert.equal(await page.locator('#myInstPop .mi-all [data-move]').count(),0);
+  await arrow('드럼',-1).click();
+  const changed=expected.slice(0,-2).concat('드럼','베이스');
+  assert.deepEqual(await rowNames(),changed);await waitOrder(changed);
+  await arrow('보컬',1).click();
+  changed.splice(0,2,'보컬 2','보컬');
+  assert.deepEqual(await rowNames(),changed);await waitOrder(changed);
+  assert.deepEqual(await original(),raw);
+  assert.equal(await page.locator('#btnMyInst .btn-text').textContent(),'모든 파트');
+  await page.locator('#myInstPop [data-a="x"]').click();
+  await page.locator('#btnHz').click();
+  await page.waitForFunction(()=>testPart.S.hz && testPart.S.layoutReady);
+  await page.locator('#btnMyInst').click();
+  await arrow('베이스',-1).click();
+  changed.splice(-2,2,'베이스','드럼');
+  await waitOrder(changed);
+  await page.locator('#myInstPop [data-i="드럼"]').click();
+  await waitOrder(['드럼']);
+  await page.locator('#btnMyInst').click();
+  await arrow('드럼',-1).click();
+  changed.splice(-2,2,'드럼','베이스');
+  assert.equal(await page.locator('#btnMyInst .btn-text').textContent(),'드럼');
+  assert.deepEqual(await rowNames(),changed);await waitOrder(['드럼']);
+  await page.locator('#myInstPop [data-i="모든 파트"]').click();
+  await waitOrder(changed);assert.deepEqual(await original(),raw);
+  assert.deepEqual(errors,[]);console.log('PASS up/down, voice pair, page and single-line staff order, single-part selection, original tracks and channels');
+  await page.setViewportSize({width:360,height:780});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.testPart?.S.api);
+  await page.evaluate(()=>{
+    const {S,AT,loadScore}=testPart;
+    const tex=['드럼','건반','베이스','보컬'].map(n=>'\\\\track "'+n+'" \\\\staff {score} \\\\tuning piano \\\\instrument 53 :4 C4 D4 E4 F4').join(' ');
+    loadScore(AT.importer.ScoreLoader.loadAlphaTex('\\\\tempo 120 . '+tex,S.api.settings),'second.gp',false);
+  });
+  await waitOrder(['보컬','건반','드럼','베이스']);
+  await page.locator('#btnMyInst').click({timeout:4000});
+  assert.deepEqual(await rowNames(),changed);
+  assert(await page.locator('#myInstPop .drawer-body').evaluate(b=>b.scrollWidth<=b.clientWidth+1));
+  await arrow('건반',-1).click();
+  await waitOrder(['건반','보컬','드럼','베이스']);
+  assert.deepEqual(errors,[]);console.log('PASS reopen, second song with missing parts, narrow screen and live order');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

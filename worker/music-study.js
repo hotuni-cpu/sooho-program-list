@@ -40,7 +40,7 @@ async function read(req){
 export async function syncStudies(env,gh){
   if(!env.MODELS||env.SOOHO_FROZEN==='1'||env.SOOHO_MAINTENANCE==='1')throw Error('unavailable');
   const resp=await gh(env,'/repos/hotuni-cpu/sooho-program-list/contents/study-reports.json?ref=sooho-work',
-      {headers:{Accept:'application/vnd.github.raw+json'},redirect:'error'});
+      {headers:{Accept:'application/vnd.github.raw+json'},redirect:'manual'});
   if(!resp.ok)throw Error('study feed '+resp.status);
   const feed=await read(resp);
   if(!Array.isArray(feed)||feed.length>2000)throw Error('study feed invalid');

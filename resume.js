@@ -18,6 +18,39 @@
   var MAX_LOCAL = 60 * 1048576, MAX_CLOUD = 12 * 1048576, META_INLINE = 150000;
   var RAW = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
+  // 기기 식별자는 계정에 동기화하는 설정과 분리한다.
+  R.device = function () {
+    try {
+      var id = localStorage.getItem('sooho.workDev');
+      if (!id) { id = Math.random().toString(36).slice(2, 12); localStorage.setItem('sooho.workDev', id); }
+      return id;
+    } catch (_) { return ''; }
+  };
+  R.ask = function (record) {
+    var t = new Date(record.at);
+    var stamp = t.toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+    var question = '다른 기기에서 ' + stamp + '에 하던 작업을 이어서 할까요?';
+    return new Promise(function (resolve) {
+      var box = document.createElement('dialog');
+      box.id = 'resumeChoice';
+      box.setAttribute('aria-labelledby','resumeQuestion');
+      box.style.cssText='margin:auto;box-sizing:border-box;width:min(370px,92vw);border:1px solid #bccfde;border-radius:16px;padding:22px;color:#13283d;background:white;box-shadow:0 10px 50px #152c4944;font:16px/1.55 system-ui;word-break:keep-all';
+      box.innerHTML='<strong id="resumeQuestion"></strong><div style="margin:10px 0 20px;color:#345375;overflow-wrap:anywhere"></div><footer style="display:flex;gap:10px"><button type="button" autofocus>이 기기 그대로</button><button type="button" style="background:#1565c0;color:white">이어서 하기</button></footer>';
+      box.querySelector('strong').textContent=question;
+      box.querySelector('div').textContent=record.name || '';
+      var buttons=box.querySelectorAll('button');
+      function finish(value) { box.remove(); resolve(value); }
+      buttons.forEach(function (b,i) {
+        b.style.cssText+=';border:1px solid #b0c7de;border-radius:9px;min-height:46px;font-size:15px;flex:1;cursor:pointer';
+        b.onclick=function(){finish(i===1);};
+      });
+      box.oncancel=function(e){e.preventDefault();finish(false);};
+      box.onkeydown=function(e){e.stopPropagation();};
+      document.body.appendChild(box);
+      try { box.showModal(); } catch (_) { finish(window.confirm(question+'\n'+(record.name||''))); }
+    });
+  };
+
   function timeout(p, ms, fallback) {
     return Promise.race([p, new Promise(function (res) { setTimeout(function () { res(fallback); }, ms); })]);
   }
@@ -112,7 +145,7 @@
       var c = await cloud(); if (!c) return;
       var doc = c.doc(app), old = null;
       try { var d = await doc.get(); old = d.exists ? d.data() : null; } catch (e) { /* 처음 */ }
-      var body = { at: st.at, meta: '', parts: [] }, fresh = [];
+      var body = { at: st.at, dev: st.dev, name: st.name, meta: '', parts: [] }, fresh = [];
       var total = st.files.reduce(function (n, f) { return n + f.blob.size; }, 0);
       var A = (st.files.length || st.metaText.length > META_INLINE) ? await assets() : null;
       try {
@@ -163,7 +196,7 @@
       }
       if (total > MAX_LOCAL) files = [];
     } catch (e) { console.warn(e); files = []; }
-    var st = { at: Date.now(), metaText: JSON.stringify(state.meta == null ? null : state.meta), files: files };
+    var st = { at: Date.now(), dev:R.device(), name:state.meta?.title || state.meta?.name || state.meta?.file || files[0]?.name || '', metaText: JSON.stringify(state.meta == null ? null : state.meta), files: files };
     await idbPut(app, st);
     pending[app] = st;
     clearTimeout(timers[app]);
@@ -184,29 +217,38 @@
     var st = await idbGet(app);
     var local = st && st.metaText ? st : null;
     if (!R.inClaude()) return local ? unpack(local) : null;
-    /* 2026-12-06 수호: 「여기서 완성했는데 다른 곳에서 열어 보니 작업이 안 돼 있어」 — 전에는 이 기기에 예전 작업이 남아 있으면 클라우드를 보지도 않고 그것을 열었다.
-       이제 클라우드의 저장 시각(at)이 이 기기 것보다 새로우면 클라우드 것을 받아 온다(다른 기기에서 한 작업이 이어짐). 클라우드가 느리거나 안 되면 이 기기 것. */
-    var fromCloud = await timeout((async function () {
-      var c = await cloud(); if (!c) return null;
-      var d = await c.doc(app).get();
-      if (!d.exists) return null;
-      var o = d.data() || {};
-      if (local && !((o.at || 0) > (local.at || 0) + 1500)) return null;   // 이 기기 것이 같거나 더 새것
-      if (o.skipped && !(o.parts || []).length && local) return null;       // 클라우드에는 설정만 있고 그림이 없으면(너무 커서 못 올림) 이 기기 것을 씀
-      var metaText = o.meta || '';
-      if (o.metaPart) metaText = await (await download({ id: o.metaPart, enc: 'b64' })).text();
-      if (!metaText) return null;
-      var files = [];
-      for (var i = 0; i < (o.parts || []).length; i++) {
-        var pt = o.parts[i];
-        files.push({ name: pt.name, type: pt.type || '', blob: await download(pt) });
+    var fallback = local ? unpack(local) : null;
+    var wait = (opt && opt.wait) || (local ? 8000 : 15000);
+    try {
+      var o = await timeout((async function () {
+        var c = await cloud(); if (!c) return null;
+        var d = await c.doc(app).get();
+        return d.exists ? d.data() : null;
+      })(),wait,null);
+      if (!o || !(o.at > (local?.at || 0)) || o.skipped) return fallback;
+      var key = 'sooho.declined.' + app;
+      if (o.dev && o.dev === R.device()) { /* 같은 기기의 기록 */ }
+      else {
+        if (Number(localStorage.getItem(key)) >= o.at) return fallback;
+        // 사용자가 답하는 시간은 통신 제한 시간에서 제외한다.
+        if (!await R.ask(o)) { localStorage.setItem(key,String(o.at)); return fallback; }
       }
-      var got = { at: o.at || 0, metaText: metaText, files: files, fromCloud: true };
-      idbPut(app, got);
+      var got = await timeout((async function () {
+        var metaText = o.meta || '';
+        if (o.metaPart) metaText = await (await download({id:o.metaPart,enc:'b64'})).text();
+        if (!metaText) return null;
+        JSON.parse(metaText);
+        var files = [];
+        for (var pt of o.parts || []) files.push({name:pt.name,type:pt.type || '',blob:await download(pt)});
+        return {at:o.at,dev:o.dev || '',metaText:metaText,files:files,fromCloud:true};
+      })(),wait,null);
+      var current = await idbGet(app);
+      if (current && current.at !== local?.at) return unpack(current);
+      if (!got) return fallback;
+      await idbPut(app,got);
       var out = unpack(got); out.fromCloud = true;
       return out;
-    })().catch(function (e) { console.warn('이어서 시작: 클라우드에서 가져오지 못했어요', e); return null; }), (opt && opt.wait) || (local ? 8000 : 15000), null);
-    return fromCloud || (local ? unpack(local) : null);
+    } catch(e) { console.warn('다른 기기 작업을 열지 못했어요',e); return fallback; }
   };
   R.clear = async function (app) {
     pending[app] = null; clearTimeout(timers[app]);
@@ -243,6 +285,8 @@
     var TK = 'sooho.sync2t.' + app;
     var mine = function (k) {
       if (typeof k !== 'string' || !prefixes.some(function (p) { return k.indexOf(p) === 0; })) return false;
+      // 악보와 함께 가져오는 값은 설정 동기화가 먼저 덮어쓰지 않는다.
+      if (app === 'viewer' && /^gpv\.(?:shopt\.|follow:|vsync\.|lyDraft\.|lyWords\.|voxUser|ne\.|partOrder\.)/.test(k)) return false;
       if (skip.indexOf(k) >= 0 || DEV.indexOf(k) >= 0 || DEV_PRE.some(function (p) { return k.indexOf(p) === 0; })) return false;
       return true;
     };
@@ -303,7 +347,7 @@
         var fresh = await read(); if (fresh === undefined) return; fresh = fresh || {};
         var got2 = take(fresh); if (got2) pendingReload = true;
         var out = {}, size = 0, chg = false;
-        Object.keys(fresh).forEach(function (k) { if (mine(k)) out[k] = fresh[k]; });
+        Object.keys(fresh).forEach(function (k) { out[k] = fresh[k]; });
         Object.keys(T).forEach(function (k) {
           if (!mine(k)) return; var e = out[k];
           if (!e || (T[k] || 0) > e[1]) { var v = rawGet(k); if (v != null && v.length > VAL_MAX) return; out[k] = [v, T[k] || 0]; chg = true; }

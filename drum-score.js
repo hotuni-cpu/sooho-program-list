@@ -529,6 +529,14 @@ function installTabTuplets(a){
         // BeatXPosition: OnNotes=1, MiddleNotes=2, Stem=3, PostNotes=4.
         // 실제 기둥이 없는 쉼표는 박의 중심을 사용한다.
         let compact=false;
+        // 3:2 괄호 획만 65%로 그린다. 같은 마디의 다른 잇단음표에는 원래 굵기를 쓴다.
+        const stroke=canvas.stroke,ownStroke=Object.hasOwn(canvas,'stroke');
+        canvas.stroke=function(){
+          if(!compact)return stroke.apply(this,arguments);
+          const w=this.lineWidth;
+          try{this.lineWidth=w*.65;return stroke.apply(this,arguments);}
+          finally{this.lineWidth=w;}
+        };
         this.getBeatX=function(beat,pos){
           const original=getX.apply(this,arguments);
           if(pos!==1&&pos!==4)return original;
@@ -547,6 +555,7 @@ function installTabTuplets(a){
         };
         try{return paint.apply(this,arguments);}
         finally{
+          if(ownStroke)canvas.stroke=stroke;else delete canvas.stroke;
           if(ownX)this.getBeatX=getX;else delete this.getBeatX;
           if(ownFill)canvas.fillMusicFontSymbols=fill;else delete canvas.fillMusicFontSymbols;
           if(ownWidth)widths.get=getWidth;else delete widths.get;

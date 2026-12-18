@@ -38,11 +38,11 @@ const dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphata
       try{return stem.apply(this,arguments);}finally{if(own)c.fillRect=rect;else delete c.fillRect;}
      };
      r.paintTuplets=function(cx,cy,c){
-      const starts=[],glyphs=[], paths=[],saved={};
-      for(const name of ['moveTo','lineTo','fillMusicFontSymbols']){
+      const starts=[],glyphs=[], paths=[],widths=[],saved={};
+      for(const name of ['moveTo','lineTo','fillMusicFontSymbols','stroke']){
        const fn=c[name];saved[name]={fn,own:Object.hasOwn(c,name)};
        c[name]=function(...args){
-        if(name==='fillMusicFontSymbols'){
+        if(name==='stroke')widths.push(this.lineWidth);else if(name==='fillMusicFontSymbols'){
          if(args[3]?.length===1&&args[3][0]===T)glyphs.push({x:args[0],y:args[1],scale:args[2]});
         }else paths.push([name,...args]);
         return fn.apply(this,args);
@@ -53,7 +53,7 @@ const dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphata
        return p.apply(this,arguments);
       }finally{
        for(const [k,v]of Object.entries(saved)){if(v.own)c[k]=v.fn;else delete c[k];}
-       if(glyphs.length)traces.push({starts,glyphs,paths});
+       if(glyphs.length)traces.push({starts,glyphs,paths,widths});
       }
      };return r;
     };
@@ -72,6 +72,9 @@ const dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphata
    const old=a.trace,now=b.trace;
    assert.equal(old.glyphs[0].scale,1);
    assert.equal(now.glyphs[0].scale,.7);
+   assert(old.widths.length&&old.widths.length===now.widths.length);
+   assert(now.widths.every((w,i)=>Math.abs(w/old.widths[i]-.65)<.001),JSON.stringify([old.widths,now.widths]));
+   console.log(a.engine,'bracket widths',old.widths,now.widths);
    assert.deepEqual(b.dur,a.dur);
    assert.deepEqual(now.starts,old.starts);
    const oldRange=[Math.min(...old.paths.map(p=>p[1])),Math.max(...old.paths.map(p=>p[1]))];

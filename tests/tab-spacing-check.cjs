@@ -13,7 +13,11 @@ async function fixture(browser,file,phone,hz,canvas,down){
  const html=fs.readFileSync(file,'utf8').replace("    createApi();",`    window.marks=[];
     for(const type of ['svg','html5']){
       const proto=Object.getPrototypeOf(AT.Environment.getRenderEngineFactory(type).createCanvas());
-      const text=proto.fillText,rect=proto.fillRect;
+      const text=proto.fillText,rect=proto.fillRect,symbol=proto.fillMusicFontSymbol;
+      proto.fillMusicFontSymbol=function(x,y,scale,sym){
+        if(sym===AT.model.MusicFontSymbol.AugmentationDot)marks.push({dot:true,x,y,scale,type});
+        return symbol.apply(this,arguments);
+      };
       proto.fillText=function(t,x,y){
         if(/^(11|15|14|1|7|5)$/.test(t)&&String(this.font?.families).includes('GpvTab')){
           const adjust=t.length===2 ? this.font.size*.96*.1 : 0;
@@ -54,14 +58,14 @@ async function fixture(browser,file,phone,hz,canvas,down){
    if(p==='/check')return r.fulfill({json:{role:'admin'},headers});
    return r.fulfill({status:404,headers});
  });
- await page.addInitScript(({phone,hz,canvas,down})=>{Object.assign(localStorage,{'gpv.tabStemDir':down?'down':'up','gpv.stemIn':'none','gpv.myInst':'모든 파트','gpv.hzAll':hz?'1':'0','gpv.lite':'0','gpv.canvas':canvas?'1':'0','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':phone?'phone':'pc','sooho.shKey':'fixture','sooho.solfa':'1','gpv.lyricOn':'1'})},{phone,hz,canvas,down});
+ await page.addInitScript(({phone,hz,canvas,down})=>{Object.assign(localStorage,{'gpv.tabStemDir':down?'down':'up','gpv.dotAt':'number','gpv.stemIn':'none','gpv.myInst':'모든 파트','gpv.hzAll':hz?'1':'0','gpv.lite':'0','gpv.canvas':canvas?'1':'0','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':phone?'phone':'pc','sooho.shKey':'fixture','sooho.solfa':'1','gpv.lyricOn':'1'})},{phone,hz,canvas,down});
  await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
  await page.evaluate(down=>{
    const {S,AT,loadScore,el}=testHz;marks.length=0;
    const bars=Array(8).fill(':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
-   const tab=Array(4).fill(':8 (7.4 5.5) (7.4 5.5) 7.4 -.4 :16 {tu 3} 7.4 11.4 8.4 :8 7.4 8.4 7.4').join(' | ');
-   const tex=['\\tempo 100 .','\\track "Bass"','\\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 34',Array(4).fill(':8 7.2 7.2 7.2 7.2 7.2 7.2 7.2 7.2').join(' | '),'\\track "Electric 1"','\\staff {tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 27',tab].join('\n');
+   const tab=Array(4).fill(':8 (7.4 5.5) (7.4 5.5) 7.4 -.4{d} :16 {tu 3} 7.4 11.4 8.4 :8 7.4 8.4 :16 7.4').join(' | ');
+   const tex=['\\tempo 100 .','\\track "Bass"','\\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 34',Array(4).fill(':8 7.2 7.2{d} 7.2 7.2 7.2 7.2 7.2 :16 7.2').join(' | '),'\\track "Electric 1"','\\staff {tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 27',tab].join('\n');
    const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
 
    el.selProfile.value='tab';loadScore(score,'fixture.gp',false);
@@ -82,6 +86,15 @@ async function fixture(browser,file,phone,hz,canvas,down){
    const a=await p.evaluate(()=>({type:testHz.S.api.settings.core.engine,marks,positions,
       parens:[...document.querySelectorAll('#at text')].filter(t=>t.textContent.includes('(')).slice(0,2).map(n=>[n.textContent,n.style.transform])}));
    const points=a.marks.filter(q=>q.type===a.type),sizes=[...new Set(points.filter(q=>q.t==='7').map(q=>q.size))].sort((a,b)=>a-b);
+   const dots=points.filter(q=>q.dot);
+   console.log('Dots',a.type,dots.length,'scale',dots[0]?.scale);
+   assert(dots.length>=8,'기타 이음 괄호와 베이스 숫자 옆 점');
+   for(const d of dots){
+     const lines=points.filter(q=>q.line&&Math.abs(q.y-d.y)<.25);
+     assert.equal(d.scale,.85);
+     assert(!lines.some(q=>q.x<=d.x&&q.x+q.w>=d.x),'점과 타브 선의 겹침');
+     assert(lines.some(q=>q.x>d.x&&q.x-d.x<8),'점이 줄 중심에 놓이고 선과 떨어져 있어야 함 '+JSON.stringify(d));
+   }
    assert.equal(sizes.length,2);
    assert(Math.abs(sizes[0]/sizes[1]-.8)<.001,'기타와 베이스 숫자 비율');
    assert(a.positions.length>0&&a.positions.every(([x,m,y])=>Math.abs(m-(x+y)/2)<.01),'셋잇단음표 중심');

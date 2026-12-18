@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 01:35">
+  <meta name="sooho-upgrade" content="2026-12-19 01:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2423,7 +2423,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="resume.js?v=9"></script>
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
-<script src="score-v3.js?v=3.0.22"></script>
+<script src="score-v3.js?v=3.0.24"></script>
 <script src="drum-score.js?v=15"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
@@ -2451,10 +2451,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=136', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=137', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=36', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.130',
+    version: () => window.TabScan?.engine || '4.4.131',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -29100,7 +29100,13 @@ const GPV_BOOST = (() => {
     }
     S.partFiles = async (P, title, srcFiles, opt, models) => {
       const TG = window.TabGP, parts = P.parts, tabs = parts.filter(x => x.kind === 'tab'), bass = x => x.tab.instrument === 'bass4';
-      let gi = 0, bi = 0; parts.forEach(x => { x.name = x.kind === 'melody' ? '보컬' : bass(x) ? (bi++ ? '베이스 ' + bi : '베이스') : '일렉기타 ' + (++gi); });
+      let gi=0, bi=0, ai=0;
+      parts.forEach(x=>{
+        if(x.kind==='melody') x.name='보컬';
+        else if(bass(x)) x.name=bi++ ? '베이스 '+bi : '베이스';
+        else if(x.guitarType==='acoustic') x.name=ai++ ? '통기타 '+ai : '통기타';
+        else x.name='일렉기타 '+(++gi);
+      });
       const names = parts.map(x => x.name), L = P.layout;
       // 단일 파트를 명시한 경우 다른 파트의 저장·교체를 하지 않는다.
       if(opt?.part && opt.uploadPart){
@@ -29148,10 +29154,13 @@ const GPV_BOOST = (() => {
           if (x.kind === 'tab') try {
             window.ScoreLearn?.tabFeedback?.review(x.tab, models, [[title + '(' + x.name + ').gp', 0], [title + '(공용).gp', out.length]], !!opt?.fresh, L.order);
           } catch (e) { console.warn('기기 프렛 학습 생략', e); }
-          const info = bass(x) ? TG.INSTRUMENTS.bass4 : TG.INSTRUMENTS.electric;
+          // 첫 박의 GP 음색 자동화에도 보컬을 기록해야 다시 열 때 기타로 돌아가지 않는다.
+          const info = x.kind==='melody' ? {...TG.INSTRUMENTS.electric, program:52} :
+            bass(x) ? TG.INSTRUMENTS.bass4 :
+            x.guitarType==='acoustic' ? TG.INSTRUMENTS.acoustic : TG.INSTRUMENTS.electric;
           let bytes = TG.writeGp(Object.assign({}, x.tab, { title }), { instrumentInfo: Object.assign({}, info, { name: x.name }), tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });
           if (x.kind === 'melody') { const sc = load(bytes);
-            setPitchStaff(sc.tracks[0],x.name,52);renum(sc);
+            setPitchStaff(sc.tracks[0],x.name,info.program);renum(sc);
             bytes = writeNarrations(exp(sc),x.tab.bars.map(b=>({__narration:b.narration}))); }
           const chk = load(bytes); if (chk.masterBars.length !== N || chk.tracks.length !== 1) throw new Error('「' + x.name + '」 파일의 마디 수가 달라요 (' + chk.masterBars.length + ' / ' + N + ')');
           out.push({ name: x.name, bytes });

@@ -1,6 +1,6 @@
 /* Score V3: independent raster recognition and local vector reconstruction. */
 (function(root){'use strict';
-const V='3.0.23', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+const V='3.0.24', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function gray(c){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=Math.round(.299*d[j]+.587*d[j+1]+.114*d[j+2]);return g;}
 function runs(a,join=0){let r=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){r.push([s,last]);s=i;}last=i;}if(s>=0)r.push([s,last]);return r;}
@@ -17,7 +17,17 @@ if(blob(top-G*.45,top-2)>=need&&line(bot+2,bot+G*.8)>=.8)return true;
 if(line(top-G*.8,top-2)<.3&&line(bot+2,bot+G*.8)>=.8&&line(bot+G*3.5,bot+G*4.5)<.3)return true;return false;}
 function staves(g,w,h){let count=new Float32Array(h);for(let y=0;y<h;y++){let n=0;for(let x=0;x<w;x++)if(g[y*w+x]<205)n++;count[y]=n/w;}/* 줄에 붙은 빔(2026-12-04 자습): 오선보 윗줄 바로 밑에 빔이 붙으면 줄과 빔이 한 덩어리로 잡혀 줄 자리가 빔 쪽으로 밀렸다(5줄 오선보 → 4줄 타브로 착각해 진짜 타브를 버림).
    덩어리 안에서 가장 진한 행의 60% 이상인 행(줄 몸통)만으로 자리를 잡는다. */
-let peaks=runs(Array.from(count,v=>v>.27),0).map(([a,b])=>{let p=Math.max(...count.slice(a,b+1)),c0=a,c1=b;while(c0<b&&count[c0]<p*.6)c0++;while(c1>a&&count[c1]<p*.6)c1--;if(c1-c0<b-a){let ok=true;for(let y=c0;y<=c1;y++)if(count[y]<p*.6)ok=false;if(ok){a=c0;b=c1;}}return {y:(a+b)/2,a,b,p};});
+let peaks=runs(Array.from(count,v=>v>.27),0).map(([a,b])=>{let p=Math.max(...count.slice(a,b+1)),c0=a,c1=b;while(c0<b&&count[c0]<p*.6)c0++;while(c1>a&&count[c1]<p*.6)c1--;if(c1-c0<b-a){let ok=true;for(let y=c0;y<=c1;y++)if(count[y]<p*.6)ok=false;if(ok){a=c0;b=c1;}}
+/* 6선 맨 아래 붙은 긴 빔이 중간에서 끊겨도, 한쪽 끝에만 온전한 선이 있으면
+   그 선 중앙을 쓴다. 양끝이 모두 진한 두 줄이나 흐린 사진은 건드리지 않는다. */
+if(p>=.75 && b-a>=6){
+  const core=runs(Array.from(count.slice(a,b+1),v=>v>=p*.85),0);
+  if(core.length===1){
+    const [u,v]=core[0];
+    if((u===0 || v===b-a) && 2*(v-u+1)<=b-a+1){b=a+v;a+=u;}
+  }
+}
+return {y:(a+b)/2,a,b,p};});
 /* 빔은 줄이 아니다(자습 2026-12-03, 저장된 2단 베이스 악보): 타브 맨 아랫줄 0.85칸 아래 굵은 빔(굵기 6px·폭 33%)이 다섯째 줄로 붙어 「5줄 = 타브 아님」으로 줄 전체를 버렸다. 앞 줄들보다 1.8배 이상 굵고 덜 이어진(70% 미만) 가로 막대는 줄로 잇지 않는다 */
 const beamLike=(q,seq)=>{let th=Math.max(...seq.map(z=>z.b-z.a+1)),pm=Math.min(...seq.map(z=>z.p));return q.b-q.a+1>=Math.max(3,th*1.8)&&q.p<pm*.7;};
 function seqs(peaks,ok){let cand=[];for(let i=0;i<peaks.length;i++)for(let j=i+1;j<peaks.length;j++){let d=peaks[j].y-peaks[i].y;if(d<5||d>Math.min(100,h/2)||!ok(d))continue;let seq=[peaks[i],peaks[j]];for(let n=2;n<6;n++){let last=seq[seq.length-1].y,target=last+(last-seq[0].y)/(seq.length-1), p=peaks.find(q=>Math.abs(q.y-target)<=Math.max(1.6,d*.16)&&q.y>seq[seq.length-1].y&&!beamLike(q,seq));if(!p)break;seq.push(p);}if(seq.length>=4)cand.push({lines:seq,gap:med(seq.slice(1).map((q,k)=>q.y-seq[k].y)),score:seq.length+seq.reduce((s,q)=>s+q.p,0)/3});}return cand.sort((a,b)=>b.score-a.score);}

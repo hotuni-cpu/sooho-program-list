@@ -32,7 +32,7 @@
     if (root.ScoreV3 && root.ScoreV4 && root.ScoreLearn && root.TabGP && root.NoteBeat) return Promise.resolve();
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
-    const score = need('ScoreV3', 'score-v3.js?v=3.0.22').then(() => need('ScoreV4','score-v4.js?v=4.4.78'));
+    const score = need('ScoreV3', 'score-v3.js?v=3.0.24').then(() => need('ScoreV4','score-v4.js?v=4.4.78'));
     const jobs = [score, need('TabGP','tabgp.js?v=4.4.120'),
       need('ScoreLearn','learn.js?v=13').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
@@ -275,6 +275,10 @@
         return pg.render({ canvasContext: x, viewport: vp }).promise.then(() => vecRead(pg, vp, book).then(v => { c._vec = v; }).catch(() => {})).then(async () => {
           try {
             const items=(await pg.getTextContent()).items;
+            c._partText=items.filter(t=>t.transform && /[a-z가-힣]/i.test(t.str)).map(t=>{
+              const [x,y]=vp.convertToViewportPoint(t.transform[4],t.transform[5]);
+              return {x,y,str:t.str};
+            });
             c._printedBars=items.filter(t=>/^\d{1,4}$/.test(t.str?.trim())).map(t=>{
               const [x,y]=vp.convertToViewportPoint(t.transform[4],t.transform[5]);
               return {x,y,n:+t.str};
@@ -1487,6 +1491,39 @@
       const head = tabs.filter(t => !nbs.length || t.top < nbs[0].top); if (head.length) systems.push({ mi, nb: null, tabs: head });
       nbs.forEach((q, k) => { const nx = nbs[k + 1], ts = tabs.filter(t => t.top > q.bot && (!nx || t.top < nx.top)); systems.push({ mi, nb: q, tabs: ts }); withNb++; if (ts.length > maxTabs) maxTabs = ts.length; }); });
     return { systems, tabParts: maxTabs, melody: withNb > 0, multi: withNb > 0 && maxTabs >= 2 && withNb >= systems.length * 0.6 };
+  }
+  // Guitar 2는 인쇄 순서다. 실제 악기는 각 TAB 위의 음색 표기로 구분한다.
+  function guitarTone(label) {
+    const s=String(label||'').toLowerCase().replace(/\s+/g,' ');
+    const acoustic=/통\s*기타|어쿠스틱|\bacoustic\b|\b(?:a\.|ac\.?)\s*(?:gt|gtr|guitar)\b/.test(s);
+    const electric=/일렉|\b(?:electric|over\s*drive|distortion)\b|\be\.\s*(?:gt|gtr|guitar)\b/.test(s);
+    return acoustic===electric ? '' : acoustic ? 'acoustic' : 'electric';
+  }
+  async function partTones(canvases,L) {
+    const sy=L.systems.find(s=>s.nb && s.tabs.length===L.tabParts);
+    const c=sy && canvases[sy.mi], types=[];
+    if(!c) return types;
+    let worker;
+    for(const [k,t] of sy.tabs.entries()){
+      const g=t.gap;
+      if(t.lines?.length!==6 || !(g>0))continue;
+      const box=[t.x0,Math.floor(t.top-2.65*g),Math.floor(t.x0+18*g),Math.round(t.top-.38*g)];
+      const text=(c._partText||[]).filter(p=>p.x>=box[0] && p.x<=box[2] && p.y>=box[1] && p.y<=box[3])
+        .sort((a,b)=>a.x-b.x).map(p=>p.str).join(' ');
+      types[k]=guitarTone(text);
+      if(types[k] || !root.document)continue;
+      try{
+        if(worker===undefined){
+          worker=await waitForOcr(engWorker());
+          if(worker)await worker.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:''});
+        }
+        if(worker){
+          const r=await worker.recognize(crop(c,box));
+          types[k]=guitarTone(r.data.text);
+        }
+      }catch(_){ /* 표기를 읽지 못하면 기존 번호를 유지 */ }
+    }
+    return types;
   }
   function partEdgeList(xs, D) { const a = xs.slice().sort((p, q) => p - q), out = []; a.forEach(x => { if (out.length && x - out[out.length - 1] <= D) out[out.length - 1] = x; else out.push(x); }); return out; }
   function partNumbers(canvases, models, L, onStatus) {
@@ -3135,7 +3172,10 @@
         p = p.then(() => readChords(c, { texts: pg.ch }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 코드 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0).then(()=>{pg.ch.forEach(item=>L.reviewChords.push({page:+mi,type:'chord',item,partKind:'melody',partIndex:0}));})
              .then(() => readLyrics(c, { texts: pg.ly, melody:true }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 가사 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0); });
       return p; };
-    return partNumbers(canvases, models, L, opt.onStatus).then(nRead => opt.melodyText === false ? nRead : readMel().then(() => nRead)).then(nRead => {
+    return partTones(canvases,L).then(types=>{
+      L.guitarTypes=types;
+      return partNumbers(canvases, models, L, opt.onStatus);
+    }).then(nRead => opt.melodyText === false ? nRead : readMel().then(() => nRead)).then(nRead => {
       const info = { systems: L.systems.length, tabParts: L.tabParts, numbers: nRead, bad: [], fixed: 0, counts: [] };
       L.systems.forEach((sy, k) => {
         const G = sy.tabs.length ? sy.tabs[0].gap : (sy.nb.g || 17), D = G * 2.5, nx = L.systems[k + 1];
@@ -3259,7 +3299,7 @@
         L.systems.forEach(sy => { if (sy.tabs[k]) { const mine = []; for (let i = 0; i < sy.count; i++) { const b = tab.bars[ptr++] || { beats: settle([], unit) }; b._x = [i === 0 ? Math.max(sy.edges[0], sy.head || 0) : sy.edges[i], sy.edges[i + 1]]; out.push(b); mine.push(b); } if (opt.rhythm !== false) { try { partRhythm(canvases[sy.mi], sy.tabs[k], mine, unit, rst, ts[0]===4 && ts[1]===4 && opt, tab.tuning, repairs, ms[sy.mi]); } catch (e) { /* 그림을 못 읽으면 엔진이 읽은 대로 */ } } } else for (let i = 0; i < sy.count; i++) out.push({ beats: [{ units: ALLOWED.includes(unit) ? unit : 16, notes: [], rest: true }], at: { page: sy.mi, edge: sy.edges[i + 1], raw: unit, timed: 1, n: 1 } }); });
         tab.report.rhythm = rst; tab.report.notes = out.reduce((a, b) => a + b.beats.reduce((c, bt) => c + bt.notes.length, 0), 0);
         tab.bars = out; tab.systems = info.counts.slice(); tab.report.measures = out.length; tab.report.systems = info.counts.slice(); return tab; };
-      for (let k = 0; k < L.tabParts; k++) parts.push({ kind: 'tab', index: k + 1, tab: run(k), lines: L.systems.filter(sy => sy.tabs[k]).length });
+      for (let k = 0; k < L.tabParts; k++) parts.push({ kind: 'tab', index: k + 1, guitarType: L.guitarTypes[k] || '', tab: run(k), lines: L.systems.filter(sy => sy.tabs[k]).length });
       /* 멜로디 파트 (2단계, 12-15 21:02 수호: 「보컬 멜로디 악보를 만들지 못했어」 — 19:51 판은 마디마다 쉼표 + 가사 + 코드뿐이었다):
          오선 읽기(notebeat.js)가 찾은 음표·쉼표를 그대로 옮긴다 — 음높이 = 자리(step, 맨 아랫줄 = 0 = 높은음자리표의 미) + 조표, 길이 = 읽은 길이.
          확실하지 않은 마디(doubt)는 읽은 대로 그리고 초록 테두리로 알린다(19:28 수호: 「초록 테두리로 해」): 길이의 합이 한 마디와 다름 · 못 쓰는 길이(32분 등) · 임시표(♯인지 ♮인지 모름 → 조표에 걸린 음이면 제자리, 아니면 반음 올림으로 봄) · x 표 음(높이 없음) · 가사는 있는데 음을 하나도 못 읽음.
@@ -3658,5 +3698,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.130', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.131', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

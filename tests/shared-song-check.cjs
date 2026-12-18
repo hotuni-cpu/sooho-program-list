@@ -8,7 +8,8 @@ function section(a,b) {
 }
 const common=section('  function partOf(title)','  function partNorm(')+section('  function songKey(name)','  function auxKeyOld(');
 const songs=section('  const shSongs =','  async function shCatalog');
-const logic=common+section('  function auxKey(fileName','\n  ').trim()+'\n'+
+const gp=section('  const ZCRC =','  window.__gpvGpSrc =');
+const logic=common+gp+section('  function auxKey(fileName','\n  ').trim()+'\n'+
   section('  const shSongs =','  /* 공유 올리기 단계마다')+section('  async function sharedUpload0(','  async function sharedUploadDoc(')+
   section('  function shTrackPart(','  async function shRenName(');
 const records=new Map(), files=new Map(), writes=[];
@@ -85,6 +86,17 @@ async function test(){
   await api.sharedUpload0('secret','',null,'',{name:title,part:'보컬'});
   assert.equal(records.size,before+1);
   console.log('PASS uploads, two recordings, distinct parts, overwrite, legacy grouping, failure safety, folders');
+  const {zipMake,zcrc,gpExtractSrc}=Function(gp+';return {zipMake,zcrc,gpExtractSrc}')();
+  const d=Buffer.from('<GPIF/>'),raw=zipMake([{nameB:Buffer.from('Content/score.gpif'),method:0,cs:d.length,us:d.length,data:d,crc:zcrc(d)}]);
+  env.S.gpOriginal={name:env.S.fileName,rec:{files:[{name:'테스트.pdf',type:'application/pdf',blob:new Blob(['%PDF-test'])}]}};
+  const sharePart=()=>api.sharedUpload0('test-pdf','',null,'',{name:'원본 테스트',part:'보컬',split:{bytes:raw,index:0,score:env.S.score}});
+  const pdf=await sharePart();
+  assert.equal(records.get(pdf.id).src.embedded,true);
+  env.S.gpOriginal=null;
+  const updated=await sharePart();assert.equal(pdf.id,updated.id);
+  const originals=await gpExtractSrc(files.get(pdf.id+'.gp'));
+  assert.equal(await originals[0].blob.text(),'%PDF-test');
+  console.log('PASS split GP carries original PDF across shared update');
   if (!process.argv.includes('--ui')) return;
   const {chromium}=require('playwright'), browser=await chromium.launch();
   try {

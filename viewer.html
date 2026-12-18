@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 05:40">
+  <meta name="sooho-upgrade" content="2026-12-19 06:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4118,7 +4118,7 @@ const GPV_BOOST = (() => {
     if (on) { ensStop(); metCtx(); if (!quiet) toastOff('🥁 합주 채널 ' + ENS.ch + '번: 마디를 누르면 스틱 4번 치고, 같은 채널 기기 모두 그 마디부터 같이 시작해요. 채널을 바꾸려면 합주 버튼을 빨리 두 번 누르세요. 기기 소리도 최대로 올려 주세요.', 6000); }
     else { ensStop(); ntStop(); toast('합주 모드를 껐어요', 1800); setTimeout(() => { try { if (!ENS.on && WORK.pend) workSnap(WORK.pend); else if (!ENS.on && WORK.poll) WORK.poll(); } catch (e) { /* 무시 */ } try { if (!ENS.on) TLOG.up(); } catch (e) { /* 무시 */ } }, 1500); }   // 합주 중 미뤄 둔 작업 이어 하기
     if (on) { ensWake(); if (!quiet) earStart(); } else earStop();
-    bandSet(on); if (on) { if (!inClaudeBand() && !window.__gpvBandWs) window.SoohoFailover?.startBridge?.(d => bandRecv(d, 'nt', performance.now())); ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (ENS.on) tsSync(4); else clearInterval(TS.timer); }, 60000); } bandInfo();
+    bandSet(on); if (on) { if (!inClaudeBand() && !window.__gpvBandWs) window.SoohoFailover?.startBridge?.(d => bandRecv(d, 'nt', performance.now())); ntStart(); mcLoop(); tsSync(6); clearInterval(TS.timer); TS.timer = setInterval(() => { if (!ENS.on) { clearInterval(TS.timer); return; } if (document.hidden) return; tsSync(tsUnc() < 60 ? 1 : 4); }, 60000); }   /* 서버 요청 줄이기(12-19): 안 보이는 화면은 쉬고(다시 보면 visibilitychange 가 맞춤), 이미 ±60ms 안이면 한 번만 잰다 */ bandInfo();
   }
   /* 합주 시작음을 더 크게 (2026-12-05 수호: 「소리가 작아서 그런지, 소리를 더 크게 하고 인식률을 높일 수 있는 아이디어」)
      예전 스틱 소리는 0.03초짜리 높은 잡음이라 핸드폰 스피커로는 작게 들렸다 → 핸드폰 스피커가 잘 내는 2~4kHz 에 힘을 모은 소리
@@ -4673,6 +4673,7 @@ const GPV_BOOST = (() => {
     }
   });
   function ntStart() {
+    clearTimeout(NT.retryT);   /* 다시 붙기 예약은 늘 하나만 (12-19: 여러 줄이 겹쳐 시도가 점점 늘던 것) */
     if (!ENS.on || inClaudeBand() || NT.poll) return;
     if (!window.__gpvBandWs && window.SoohoFailover?.configured() && (window.SoohoFailover.bandActive() || typeof WebSocket !== 'function')) { ntPollStart(); return; }
     if (typeof WebSocket !== 'function') return;
@@ -4683,11 +4684,11 @@ const GPV_BOOST = (() => {
       clearTimeout(NT.badT); NT.badT = setTimeout(() => { if (ENS.on && NT.es === ws && ws.readyState !== 1) { ntBad(true); if (window.SoohoFailover?.configured() && !window.__gpvBandWs) ntPollStart(); } }, 5000);
       ws.onmessage = ev => { const rt = performance.now(); let d; try { d = JSON.parse(ev.data); } catch (e) { return; } bandRecv(d, 'nt', rt); };
       ws.onopen = () => { NT.tries = 0; ntBad(false); [300, 1000, 1800].forEach(t => setTimeout(ntPing, t)); bandInfo(); };
-      ws.onclose = () => { if (NT.es !== ws) return; NT.es = null; if (!ENS.on) return; NT.tries = (NT.tries || 0) + 1; if (window.SoohoFailover?.configured() && !window.__gpvBandWs) { ntPollStart(); return; } if (Date.now() - t0 > 4000 || NT.tries > 2) ntBad(true); setTimeout(ntStart, Math.min(8000, 800 * NT.tries)); bandInfo(); };
+      ws.onclose = () => { if (NT.es !== ws) return; NT.es = null; if (!ENS.on) return; NT.tries = (NT.tries || 0) + 1; if (window.SoohoFailover?.configured() && !window.__gpvBandWs) { ntPollStart(); return; } if (Date.now() - t0 > 4000 || NT.tries > 2) ntBad(true); clearTimeout(NT.retryT); NT.retryT = setTimeout(ntStart, NT.tries > 10 ? 30000 : Math.min(8000, 800 * NT.tries)); bandInfo(); };
       ws.onerror = () => { /* onclose 에서 다시 */ };
     } catch (e) { ntBad(true); }
   }
-  function ntStop() { const poll = NT.poll; NT.poll = null; if (poll) poll.ac.abort(); const ws = NT.es; NT.es = null; clearTimeout(NT.badT); ntBad(false); if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* 무시 */ } } }
+  function ntStop() { clearTimeout(NT.retryT); const poll = NT.poll; NT.poll = null; if (poll) poll.ac.abort(); const ws = NT.es; NT.es = null; clearTimeout(NT.badT); ntBad(false); if (ws) { try { ws.close(1000, 'bye'); } catch (e) { /* 무시 */ } } }
   function ntPost(d) {
     if (!window.__gpvBandWs) window.SoohoFailover?.sendBridge?.(d);
     const t = JSON.stringify(d);

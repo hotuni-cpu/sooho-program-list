@@ -298,6 +298,42 @@
        ① 다른 값으로 읽힌 숫자를 그 이름으로 고치고 ② 딱지 없는 자리의 「숫자」(쉼표·박자 기호·꼬리·기둥 토막을 숫자로 읽은 것)는 버리며(쉼표 모양과 겹치면 쉼표로) ③ 그림에서 놓친 숫자(줄 위 딱지에 숫자 모양이 있는데 읽은 것이 없음)를 채운다.
      딱지를 안 쓰는 PDF 는: 숫자 모양은 한 글꼴에서 키가 같다 → 키가 숫자들의 가운데값과 15% 넘게 다른 묶음은 숫자가 아니고, 같은 숫자 이름의 두 묶음 중 읽기 점수가 뚜렷이 낮은 쪽도 숫자가 아니다.
      사진·그림만 든 PDF 는 도형이 없어 아무 일도 안 한다 */
+  // 같은 붙임줄도 PDF 저장 방식에 따라 한 쌍의 곡선 또는 수십 개의
+  // 선분이 된다. 실제 경로를 따라 양끝과 가운데의 높이, 휘는 방향을 잰다.
+  function tieCurve(ops,co,O,m) {
+    if (ops.length<5 || ops.length>96 || ops[0]!==O.moveTo || ops.at(-1)!==O.closePath) return 0;
+    let x=co[0], y=co[1], k=2;
+    const pts=[];
+    const add=(a,b)=>pts.push([a*m[0]+b*m[2],a*m[1]+b*m[3]]);
+    add(x,y);
+    for (let i=1;i<ops.length-1;i++) {
+      if (ops[i]===O.lineTo) { x=co[k++]; y=co[k++]; add(x,y); }
+      else if (ops[i]===O.curveTo) {
+        const a=co[k++],b=co[k++],c=co[k++],d=co[k++],r=co[k++],s=co[k++];
+        for (let j=1;j<=8;j++) {
+          const t=j/8,u=1-t;
+          add(u**3*x+3*u*u*t*a+3*u*t*t*c+t**3*r,u**3*y+3*u*u*t*b+3*u*t*t*d+t**3*s);
+        }
+        x=r; y=s;
+      } else return 0;
+    }
+    if (pts.length<8 || k!==co.length) return 0;
+    const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]);
+    const l=Math.min(...xs), w=Math.max(...xs)-l, top=Math.min(...ys), h=Math.max(...ys)-top;
+    if (!(w>0 && h>0 && w/h>.62 && w/h<6)) return 0;
+    // 끝이 뾰족하고 양쪽 높이가 같아야 한다. 점·타원·빔·깃발은 제외한다.
+    const edges=[[],[],[]];
+    for (const [px,py] of pts) {
+      const t=(px-l)/w, u=(py-top)/h;
+      if (t<.09) edges[0].push(u);
+      if (t>.91) edges[2].push(u);
+      if (Math.abs(t-.5)<.17) edges[1].push(u);
+    }
+    if (edges.some(a=>!a.length)) return 0;
+    const [a,b,c]=edges.map(v=>v.reduce((s,x)=>s+x,0)/v.length);
+    if (Math.abs(a-c)>.25 || Math.min(Math.abs(b-a),Math.abs(b-c))<.36) return 0;
+    return b>a ? 1 : -1;
+  }
   function vecRead(pg, vp, book) {
     return pg.getOperatorList().then(ol => { const O = root.pdfjsLib.OPS, T = vp.transform, mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
       let ctm = [1, 0, 0, 1, 0, 0], last = null, white = false; const st = [], glyphs = [], lines = [], masks = [], wst = [], beams = [];
@@ -328,7 +364,12 @@
       for (let i = 0; i < ol.fnArray.length; i++) { const f = ol.fnArray[i], a = ol.argsArray[i];
         if (f === O.save) { st.push(ctm.slice()); wst.push(white); } else if (f === O.restore) { if (st.length) { ctm = st.pop(); white = wst.pop(); } last = null; } else if (f === O.setFillRGBColor) white = a && a[0] >= 250 && a[1] >= 250 && a[2] >= 250; else if (f === O.transform) ctm = mul(ctm, a);
         else if (f === O.constructPath) last = a;
-        else if ((f === O.fill || f === O.eoFill) && last && last[0] && last[1] && mmOf(last[0], last[1])) { const b = boxOf(mmOf(last[0], last[1])), w = b[2] - b[0], h = b[3] - b[1]; if (!white) readBeams(last[0],last[1]); if (white) { if (w >= 5 && h >= 5 && w <= 80 && h <= 60 && masks.length < 20000) masks.push(b); } else if (last[0].length <= 6 && h >= 2 && h <= 22 && w >= 8 && w >= h * 1.5) { if (beams.length < 20000) beams.push(b); } else if (w >= 2 && h >= 4 && w <= 90 && h <= 90 && last[0].length >= 4 && last[1].length <= 1200 && glyphs.length < 20000) glyphs.push({ cls: clsOf(last[0], last[1]), box: b, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }); last = null; }
+        else if ((f === O.fill || f === O.eoFill) && last && last[0] && last[1] && mmOf(last[0], last[1])) { const b = boxOf(mmOf(last[0], last[1])), w = b[2] - b[0], h = b[3] - b[1]; if (!white) readBeams(last[0],last[1]); if (white) { if (w >= 5 && h >= 5 && w <= 80 && h <= 60 && masks.length < 20000) masks.push(b); } else if (last[0].length <= 6 && h >= 2 && h <= 22 && w >= 8 && w >= h * 1.5) { if (beams.length < 20000) beams.push(b); } else if (w >= 2 && h >= 4 && w <= 90 && h <= 90 && last[0].length >= 4 && last[1].length <= 1200 && glyphs.length < 20000) {
+          const cls=clsOf(last[0],last[1]), glyph={cls,box:b,cx:(b[0]+b[2])/2,cy:(b[1]+b[3])/2};
+          if (w>.55*h && w<6.1*h && cls.key.includes(',14,') && !cls.key.includes(',13,'))
+            glyph.curve=tieCurve(last[0],last[1],O,mul(T,ctm));
+          glyphs.push(glyph);
+        } last = null; }
         else if (f === O.stroke && last && last[0] && last[1] && mmOf(last[0], last[1])) { if (lines.length < 20000) lines.push(boxOf(mmOf(last[0], last[1]))); last = null; }
         else if (f === O.endPath) last = null; }
       glyphs.forEach(g => { g.mk = masks.findIndex(b => g.cx >= b[0] - 1 && g.cx <= b[2] + 1 && g.cy >= b[1] - 1 && g.cy <= b[3] + 1); g.mask = g.mk >= 0; }); book.masks = (book.masks || 0) + glyphs.filter(g => g.mask).length;
@@ -2574,7 +2615,7 @@
           // 실제 음높이는 반복을 펼치고 양쪽 끝이 이웃한 뒤에만 물려준다.
           const carry=prev && prev.bar!==bar && prev.n._altered && n._plain &&
             Math.abs(prev.n.pitch-n.pitch)===1;
-          if (prev && prev.step === step && (prev.n.pitch===n.pitch || carry) && arc(prev.x,e.x,q.bot-step*g/2,false)) {
+          if (prev && !e.grace && prev.step === step && (prev.n.pitch===n.pitch || carry) && arc(prev.x,e.x,q.bot-step*g/2,false)) {
             prev.n._start = true; n._stop = true;
           }
           // 서로 다른 높이의 이음줄은 두 음을 모두 소리 내고 음절만 이어 부른다.
@@ -3061,6 +3102,8 @@
     const vertical=v.lines.filter(([x,y,r,b])=>r-x<.18*g && b-y>1.9*g && b-y<7*g &&
       b>=q.top-g && y<=q.bot+g);
     const beams=v.staffBeams.filter(t=>t.h>.35*g && t.h<.65*g && t.y>=q.top-4*g && t.y<=q.bot+4*g);
+    const ornaments=marks.filter(h=>width(h)>.55 && width(h)<.73 && height(h)>.44 && height(h)<.60 &&
+      /^13,(15,){12,20}18$/.test(h.cls.key));
     const candidates=[];
     for (const h of form) {
       if (width(h)<1.19 || height(h)<.96 || (!counts.has(h.cls) && !shapes.open.has(h.cls))) continue;
@@ -3128,8 +3171,17 @@
         const symbol=marks.find(o=>height(o)>1.7 && height(o)<3.6 && width(o)>.43 && width(o)<1.38 &&
           o.box[2]<=h.box[0]+.04*g && o.box[2]>=h.box[0]-.86*g && close(o.cy,h.cy,.55) &&
           !out.some(e=>close(e.x,o.cx,.4)));
-        out.push({x,step,head:open?'open':'fill',rest:false,acc:!!symbol,printedNatural:!!symbol && natural(symbol),
-          dots:dots.length,units,kind:String(16/duration)});
+        const note={x,step,head:open?'open':'fill',rest:false,acc:!!symbol,printedNatural:!!symbol && natural(symbol),
+          dots:dots.length,units,kind:String(16/duration)};
+        // 작은 검은 머리와 그 오른쪽 위의 짧은 꼬리가 모두 있는 앞꾸밈음.
+        // 같은 박의 화음과 구분하고, 본음의 박과 가사는 나누지 않는다.
+        const small=ornaments.filter(o=>o.cls.key===h.cls.key && o.cx>left &&
+          h.cx-o.cx>1.2*g && h.cx-o.cx<2.3*g && (!i || o.cx>heads[i-1].h.cx+.76*g) &&
+          close(o.cy,h.cy,1.5) && close(Math.round((q.bot-o.cy)*2/g)*g/2,q.bot-o.cy,.12) &&
+          marks.some(f=>close(f.box[0],o.box[2],.13) && close(f.cy,o.cy-1.08*g,.22) &&
+            height(f)>1.5 && height(f)<2 && width(f)>.4 && width(f)<.75 && f.cls.key.includes('15,15,15')));
+        if (small.length===1 && !symbol) note.graceStep=Math.round((q.bot-small[0].cy)*2/g);
+        out.push(note);
       }
       if ((!linked && !heads.some(n=>n.open)) || linked===1 || out.reduce((n,e)=>n+e.units,0)!==unit) return;
       out.sort((a,b)=>a.x-b.x);
@@ -3138,16 +3190,18 @@
       const at=new Map(heads.map(n=>[n.stem.x,n.h]));
       for (let i=1;i<out.length;i++) {
         const a=out[i-1], b=out[i];
-        if (a.rest || b.rest || a.step!==b.step || b.acc) continue;
+        if (a.rest || b.rest || a.step!==b.step || b.acc || b.graceStep!=null) continue;
         const ha=at.get(a.x), hb=at.get(b.x);
-        if (hb.cx-ha.cx>2.9*g) continue;
-        if (marks.some(o=>/^13,(14,){1,2}15,14,14,14,15,14,14,18$/.test(o.cls.key) &&
-            close(o.cx,(ha.cx+hb.cx)/2,.19) && width(o)>.42 && width(o)<1.66 &&
-            height(o)>.32 && height(o)<1.1 && Math.abs(o.cy-ha.cy)>.7*g &&
-            Math.abs(o.cy-ha.cy)<2.6*g)) { a.tieStart=true; b.tieEnd=true; }
+        const span=hb.cx-ha.cx;
+        if (span<1.15*g || span>3.8*g) continue;
+        if (marks.some(o=>o.curve && close(o.cx,(ha.cx+hb.cx)/2,.18) &&
+            width(o)>.38 && close(span-width(o)*g,.84*g,.34) && height(o)>.32 && height(o)<1.1 &&
+            (o.cy-ha.cy)*o.curve>.7*g && (o.cy-ha.cy)*o.curve<2.6*g)) {
+          a.tieStart=true; b.tieEnd=true;
+        }
       }
       if (out.length===events.length && out.every((e,i)=>e.units===events[i].units &&
-          (e.rest || (!e.tieEnd && e.step===events[i].step && !!e.acc===!!events[i].acc)))) return;
+          (e.rest ? events[i].rest : (!e.tieEnd && e.graceStep==null && e.step===events[i].step && !!e.acc===!!events[i].acc)))) return;
       return out;
     };
   }
@@ -3654,7 +3708,12 @@
             }
             if (e.tieStart) note._start=true;
             if (e.tieEnd) note._stop=true;
-            return { x: e.x, units: u, notes: [note], timed: true, staffStep:e.step, pitchUncertain, unknownHead:e.head==='x' }; });
+            const evt={ x: e.x, units: u, notes: [note], timed: true, staffStep:e.step, pitchUncertain, unknownHead:e.head==='x' };
+            if (e.graceStep!=null && !uncertainAlt.has(e.graceStep)) {
+              const k=e.graceStep+2, degree=(k%7+7)%7;
+              evt.grace=[place(60+12*Math.floor(k/7)+NATP[degree]+(barAlt[e.graceStep]??keyAlt[degree]))];
+            }
+            return evt; });
           const C = chs.filter(t => t.box[0] >= a - g * .8 && t.box[0] < b - g * .8).sort((p2, q2) => p2.box[0] - q2.box[0]).map(t => ({ x: t.box[0], v: String(t.value || t.guess).replace(/♭/g, 'b').replace(/♯/g, '#') }));
           const W = printed.filter(w=>w.x>a && w.x<=b);
           const noPrintedEvent=!evs.length,preAdjust=evs.map(e=>e.units);

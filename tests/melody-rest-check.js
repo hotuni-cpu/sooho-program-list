@@ -42,7 +42,8 @@ for(const slur of [true,false]) {
   const c=sheet(true,slur);
   for (const initial of [[],whole]) {
     const ev=read(c,initial);
-    assert.deepEqual(ev.map(e=>[e.step,e.units]),[[3,2],[1,2],[1,4],[null,8]]);
+    assert.equal(ev[3].rest,true);
+    assert.deepEqual(ev.map(e=>[e.step??null,e.units]),[[3,2],[1,2],[1,4],[null,8]]);
     const evs=ev.map(e=>({...e,staffStep:e.step,notes:e.rest?[]:[{pitch:e.step===3?69:66}]}));
     root.TabScan.linkParts([{mi:0,nb:q,tabs:[],count:1,edges:[16,416]}],[c],[{evs}],[],arcReader);
     assert.equal(!!evs[0].legatoOrigin,slur);

@@ -3,7 +3,7 @@ const fs=require('node:fs'), path=require('node:path'), assert=require('node:ass
 const {chromium}=require('playwright');
 const dist=process.env.AT_DIST || path.dirname(require.resolve('@coderline/alphatab'));
 const base=process.argv[2], root=path.resolve(__dirname,'..');
-async function fixture(browser,file,phone=true,hz=true,canvas=false){
+async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false){
  const page=await browser.newPage({viewport:{width:phone?390:1220,height:844},isMobile:phone,hasTouch:phone,deviceScaleFactor:phone?2:1,serviceWorkers:'block'});
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.warn(e.stack?.slice(0,350))});
@@ -25,16 +25,16 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false){
  await page.addInitScript(({phone,hz,canvas})=>{Object.assign(localStorage,{'gpv.myInst':'모든 파트','gpv.hzAll':hz?'1':'0','gpv.lite':'0','gpv.canvas':canvas?'1':'0','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':phone?'phone':'pc','sooho.shKey':'fixture','sooho.solfa':'1','gpv.lyricOn':'1'})},{phone,hz,canvas});
  await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
- await page.evaluate(()=>{
+ await page.evaluate(drums=>{
    const {S,AT,loadScore,el}=testHz;
-   const bars=Array(20).fill(':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
+   const bars=Array(20).fill(drums?':8 d5 f#4 b4 g4 :4 r :4 e4':':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
    const tab=Array(20).fill(':8 1.3 2.3 1.3 0.3 2.2 1.2 2.3 2.2').join(' | ');
-   const tex=['\\tempo 100 .','\\track "Vocal"','\\staff {score} \\tuning piano \\instrument 53',bars,...['Bass','Electric 1','Electric 2'].map(n=>'\\track "'+n+'"\n\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2\n'+tab)].join('\n');
+   const tex=['\\tempo 100 .','\\track "Vocal"','\\staff {score} \\tuning piano \\instrument 53',bars,...['Bass','Electric 1','Electric 2'].map(n=>'\\track "'+n+'"\n\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2\n'+tab)].join('\n')+(drums?' \\track "드럼" \\staff {score} \\instrument percussion '+Array(20).fill(':4 36 38 36 38').join(' | '):'');
    const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
    for(const b of score.tracks[0].staves[0].bars) b.voices[0].beats.forEach((beat,i)=>{beat.preferredBeamDirection=1;beat.lyrics=['가나다라마바사아'[i]]});
    el.selProfile.value='tab';loadScore(score,'fixture.gp',false);
    Object.defineProperty(S.api,'tickCache',{configurable:true,value:{masterBars:score.masterBars.map((masterBar,i)=>({masterBar,start:i*3840,end:i*3840+3840}))}});
- });
+ },drums);
  await page.waitForFunction(()=>testHz.S.layoutReady,null,{timeout:8000});
  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(900);
  await page.waitForFunction(()=>testHz.S.layoutReady);
@@ -236,7 +236,7 @@ async function lastBars(browser){
  console.log('PASS 114 bars, page to horizontal, drum last, 6-string spacing, timed return, repeat');
 }
 async function phoneGlide(browser,canvas) {
- const p=await fixture(browser,root+'/viewer.html',true,true,canvas);
+ const p=await fixture(browser,root+'/viewer.html',true,true,canvas,!canvas);
  try {
   const size=()=>p.evaluate(()=>{
     const {S,el}=testHz, note=[...el.at.querySelectorAll('g.at text')].find(t=>/[\uE0A0-\uE0AF]/.test(t.textContent));
@@ -248,6 +248,30 @@ async function phoneGlide(browser,canvas) {
   await p.waitForFunction(()=>testHz.S.layoutReady && testHz.S.hzPin && testHz.S.systems[0].staffs[0].h>50 && testHz.S.hzPin.band.querySelector('use,canvas'));
   await p.waitForTimeout(650);
   if(!canvas){
+   // Some mobile browsers resolve the pinned SVG without its original .at-surface ancestors.
+   const glyphs=await p.evaluate(()=>{
+     const {S,el}=testHz;
+     const use=S.hzPin.band.querySelector('use');
+     const src=document.getElementById(use.getAttribute('href').slice(1));
+     const notes=[...src.querySelectorAll('g.at text')];
+     const top=S.systems[0].y+S.systems[0].staffs.at(-1).y;
+     const below=t=>t.getBoundingClientRect().top-el.at.getBoundingClientRect().top>top-65;
+     const head=notes.find(t=>t.textContent==='\uE0A4' && !below(t));
+     const drum=notes.find(t=>t.textContent==='\uE0A4' && below(t));
+     const rest=notes.find(t=>/[\uE4E3-\uE4EF]/.test(t.textContent) && !below(t));
+     const host=document.createElementNS('http://www.w3.org/2000/svg','svg');
+     host.style.cssText='position:absolute;visibility:hidden;font:13px sans-serif';
+     document.body.append(host);
+     try{
+       const style=t=>{const s=getComputedStyle(t);return [s.fontFamily,s.fontSize,t.style.transform]};
+       const copy=t=>{const g=t.parentElement.cloneNode(true);host.append(g);return style(g.querySelector('text'))};
+       return {vocal:copy(head),drum:style(drum),rest:copy(rest),original:style(rest)};
+     }finally{host.remove()}
+   });
+   assert.match(glyphs.drum[0],/alphaTab/i);
+   assert.deepEqual(glyphs.vocal,glyphs.drum);
+   assert.deepEqual(glyphs.rest,glyphs.original);
+   console.log('PASS isolated full-screen vocal head matches drum, rests retain music font',glyphs.vocal);
    const landscape=await size();
    assert(portrait>0 && Math.abs(portrait-landscape)<.01,JSON.stringify({portrait,landscape}));
   }

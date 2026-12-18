@@ -9,7 +9,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
  page.on('pageerror',e=>{errors.push(e.message);console.warn(e.stack?.slice(0,350))});
  if(process.env.DEBUG_HZ)page.on('console',e=>{if(!e.text().includes('404'))console.log(e.text().slice(0,200))});
  const html=fs.readFileSync(file,'utf8').replace("    createApi();",`    createApi();
-    window.testHz={S,el,AT,seekTick,scheduleReturnToStart,cancelReturnToStart,viewIdx,BK,BT,CLK,ENS,entries,loadScore,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
+    window.testHz={S,el,AT,seekTick,scheduleReturnToStart,cancelReturnToStart,viewIdx,BK,BT,CLK,ENS,entries,loadScore,clockTick,btFollow,bkNote,bkFrame,hzFlow,hzApply,drawCursor,cursorFast,
        finish:typeof hzFinish==='function'?hzFinish:null,frame:typeof hzFrame==='function'?hzFrame:null};`)
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
@@ -176,6 +176,48 @@ async function run(browser,file,phone,hz,canvas){
    }
    Object.assign(data,{extraMoves:dupes,reverse:back,flat,deltaRms:+Math.sqrt(jerk/frames).toFixed(3),rms:+Math.sqrt(sq/frames).toFixed(3)});
    if(!old)check(dupes<=1 && !back && !flat && data.deltaRms<.3 && prev>600,'audio frame '+JSON.stringify(data));
+   if(!old){
+     // A native thumb moves to the right. Paper dragging must not subtract the pointer delta on release.
+     const r=P.getBoundingClientRect();
+     Object.defineProperty(P,'clientHeight',{configurable:true,value:P.offsetHeight-14});
+     const thumb=(type,x)=>P.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'mouse',isPrimary:true,pointerId:17,clientX:x,clientY:r.bottom-5}));
+     thumb('pointerdown',r.left+15);
+     P.scrollLeft=1000;P.dispatchEvent(new Event('scroll'));
+     thumb('pointermove',r.left+125);thumb('pointerup',r.left+125);
+     delete P.clientHeight;
+     hzFlow(80,0,0);
+     check(S.hzManual&&Math.abs(visual()-1000)<1,'native thumb snapped to '+visual());
+     testHz.seekTick(16*3840,false);
+     finish(); S.playing=true;
+     Object.assign(BK,{wall:0,rate:0,shown:0});
+     let last=0,lateBack=0,burst=0,maxStep=0;
+     // Measures 17–20. Several updates arrive together after a delayed audio callback.
+     for(let i=0;i<480;i++){
+       now=30000+i*1000/60;
+       if(i%3===0 && (i%60<24 || i%60>=36)){
+         while(burst<=i){const t=16*3840+burst*1000/60*1.6;S.lastTick=t;bkNote(t);btFollow(t);burst+=3;}
+       }
+       bkFrame();
+       const x=visual();
+       if(i>10){if(x<last-.01)lateBack++;maxStep=Math.max(maxStep,x-last);}
+       last=x;
+     }
+     Object.assign(data,{lateBack,maxStep});
+     check(!lateBack&&maxStep<9&&BK.rate>1.4&&BK.rate<1.8,'delayed audio '+JSON.stringify({lateBack,maxStep,rate:BK.rate}));
+     // A sustained 300 ms synth lag must be corrected visually, without recurring audio seeks.
+     finish();
+     let hardSeeks=0,played=60000;
+     Object.defineProperty(S.api,'tickPosition',{configurable:true,get:()=>played,set:()=>hardSeeks++});
+     const {CLK,clockTick}=testHz;
+     Object.assign(CLK,{active:true,silent:false,wall0:now,frameAt:now,ms0:38400,lastFix:now,measured:played});
+     for(let i=1;i<=95;i++){
+       now+=1000/60; played=61440+i*1000/60*1.6-480;
+       clockTick();
+     }
+     data.hardSeeks=hardSeeks;
+     check(hardSeeks===0 && CLK.ms0<38400 && CLK.ms0>38250,'synth catch-up '+JSON.stringify({hardSeeks,ms:CLK.ms0}));
+     CLK.active=false;prev=visual();
+   }
    window.requestAnimationFrame=raf;performance.now=clock;S.playing=false;finish?.();
    check(!C.style.transform && Math.abs(visual()-prev)<2,'stop');
    return data;

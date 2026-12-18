@@ -42,6 +42,13 @@ async function test(){
   assert.equal(s.tracks[0].playbackInfo.primaryChannel,9);
   assert(s.tracks[0].isPercussion);
   assert(s.instructions.includes('SOOHO_DRUM_V1'));
+  const bars=s.tracks[0].staves[0].bars;
+  const beams=i=>bars[i].voices[0].beats.map(b=>b.beamingMode);
+  assert.deepEqual(beams(0),[2,2,2,1,2,2,2,1]);
+  assert.notEqual(beams(1)[0],2); // a real sixteenth interrupts this group
+  D.notation(s,a);
+  const ink=v=>bars[0].voices[v].beats[0].notes[0].style.colors.get(a.model.NoteSubElement.StandardNotationNoteHead);
+  assert(ink(0).b>ink(0).r && ink(1).r>ink(1).b && ink(1).a===255);
   const notes=[],back=m.bars.map(b=>b.map(()=>[]));
   for(const [i,b] of s.tracks[0].staves[0].bars.entries())for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
     assert.equal(b.clef,a.model.Clef.Neutral);

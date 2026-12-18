@@ -35,6 +35,22 @@ function faintBars(){
 async function test(){
   faintBars();
   // A short horizontal beam inside the top space must not replace a true line.
+  // Six hats on one line. Two small open circles above the beam, plus a solid dot.
+  const grey=new Uint8Array(240*140).fill(255);
+  const inkAt=(x,y)=>grey[y*240+x]=30;
+  for(let y=70;y<=118;y+=12)for(let x=0;x<240;x++)inkAt(x,y);
+  for(const x of [28,58,108,138,166,216]){
+    for(let k=-5;k<=5;k++)for(let j=-1;j<=1;j++){
+      inkAt(x+k,64+k+j);inkAt(x+k,64-k+j);
+    }
+    for(let y=36;y<=64;y++)inkAt(x+6,y);
+    for(let j=-5;j<=5;j++)for(let k=-5;k<=5;k++){
+      const r=Math.hypot(j,k);
+      if((x===28||x===166)&&r>=2.8&&r<=4.4 || x===108 && r<=4.4)inkAt(x+2+k,21+j);
+    }
+  }
+  const line=D.readRow({grey,w:240,h:140,top:70,gap:12,left:0,right:239});
+  assert.deepEqual(line.groups.map(q=>q.ids),[[46],[42],[42],[42],[46],[42]]);
   const noisy=picture(), draft=D.draft('ink');
   for(let x=300;x<505;x++)noisy.data.set([20,20,20,255],(414*noisy.w+x)*4);
   D.append(draft,noisy,0,[20,245,470,695,920].map(x=>({x})));
@@ -66,9 +82,9 @@ async function test(){
   assert.notEqual(beams(1)[0],2); // a real sixteenth interrupts this group
   D.notation(s,a);
   const ink=v=>bars[0].voices[v].beats[0].notes[0].style.colors.get(a.model.NoteSubElement.StandardNotationNoteHead);
-  assert(ink(0).r>ink(0).b && ink(1).b>ink(1).r && ink(1).a===255);
+  assert(ink(0).rgba.toUpperCase()==='#008443' && ink(1).b>ink(1).r && ink(1).a===255);
   // GP stores articulation indices. Toms must also keep their own color in mixed hits.
-  const colors=new Map([[50,'#E76B00'],[48,'#008443'],[45,'#D60978'],[46,'#C92832'],[36,'#1653B6']]);
+  const colors=new Map([[50,'#F2A900'],[48,'#008443'],[45,'#F58EBF'],[46,'#008443'],[36,'#1653B6']]);
   for(const v of bars[1].voices)for(const beat of v.beats)for(const n of beat.notes){
     const id=s.tracks[0].percussionArticulations[n.percussionArticulation].outputMidiNumber;
     if(!colors.has(id))continue;

@@ -47,7 +47,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
  const a=await info();console.log(a);
  const ink=await p.evaluate(()=>{
    const {at}=testHz.el;
-   const tones=['#E76B00','#008443','#D60978'].map(c=>at.querySelectorAll('svg [fill="'+c+'" i]').length);
+   const tones=['#F2A900','#008443','#F58EBF'].map(c=>at.querySelectorAll('svg [fill="'+c+'" i]').length);
    const lines=[...at.querySelectorAll('svg rect[fill="#252a2e" i]')].filter(e=>+e.getAttribute('width')>50);
    return {tones,faint:lines.filter(e=>Math.ceil(+e.getAttribute('y')-1e-5)+1>+e.getAttribute('y') + +e.getAttribute('height')+1e-5).length};
  });

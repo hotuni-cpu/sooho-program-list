@@ -584,7 +584,7 @@
         const hdSys = m.noteBeat && m.noteBeat.systems && m.noteBeat.systems.filter(q => q.bot < s.top && s.top - q.bot < q.g * 16).sort((p, q) => q.bot - p.bot)[0], hdEnd = s.partHead != null ? s.partHead : (hdSys && hdSys.headEnd || 0);   // partHead: 여러 단 악보(partTabs)가 정해 준 머리글 끝
         const digits = (m.digits || []).filter(d => !d.ignored && !d.reject && !d.merged && inStaff(d) && /^(\d{1,2}|X)$/.test(String(d.label)) && !(hdEnd && d.box && (d.box[0] + d.box[2]) / 2 <= hdEnd));
         const rests = (m.rests || []).filter(r => { const y = (r.box[1] + r.box[3]) / 2; return y >= s.top - G && y <= s.bot + G; });
-        const chords = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && (t.value || t.guess) &&
+        const chords = (m.texts || []).filter(t => !t.sharedTab && t.kind === 'chord' && !t.section && (t.value || t.guess) &&
           /* 줄 맨 앞(4선 시작 바로 옆)의 글자는 마디 번호다 — 「39」를 「B9」로 읽어 코드로 넣던 실수 (2026-12-01, 퇴사할게여 39·87·95·101마디) */
           !(t.box[0] < s.x0 + G * .8 && t.box[2] < s.x0 + G * 2.2) && !/^\d+$/.test(String(t.value || t.guess)) &&   /* 네모 안 글자(리허설 마크 A·B·E…)는 코드로 읽지 않음 (2026-12-01 수호: 「네모 안의 영어를 모두 인식하지 말자」) */
           t.box[3] <= s.top + G * .2 && t.box[3] >= s.top - G * 4.5);
@@ -897,6 +897,22 @@
           /* 끝 마디선(굵은 선)을 숫자 1 → 쉼표로 읽어 생긴 헛마디 (gpbench: 마디 수가 맞는 악보 11/22 의 주원인): 줄 끝의 좁은 칸(2.5칸 미만)에 쉼표만 있으면 마디가 아님 */
           if (!s.partEdges && i === edges.length - 1 && edges[i] - edges[i - 1] < G * 2.5 && evs.every(e => !e.notes.length)) continue;
           bars.push({ evs, edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++;
+        }
+        // 공통 코드 띠는 마디를 나눈 다음 적용한다. 비어 있는 마디의 코드를
+        // 다음 마디로 옮기지 않고, 연주가 쉬는 마디의 코드 변경도 모두 보존한다.
+        if(inSys)for(const q of (m.texts||[]).filter(q=>q.sharedTab && !q.deleted && (q.value||q.guess) &&
+            q.box[3]<s.top && q.box[3]>s.top-5.6*G).sort((a,b)=>a.box[0]-b.box[0])){
+          const x=(q.box[0]+q.box[2])/2;
+          const bar=bars.slice(-inSys).find(b=>x>=b.x0 && x<b.edge);
+          if(!bar || !bar.evs.length)continue;
+          const v=chordText(q.value||q.guess);
+          if(!CHORD_OK.test(v))continue;
+          const list=bar.evs;
+          const e=list.reduce((a,b)=>Math.abs(b.x-x)<Math.abs(a.x-x)?b:a);
+          if(e.chord && !e.sharedTab)continue;
+          e.chord=e.chord ? e.chord+' '+v : v;
+          e.sharedTab=true;
+          report.chords=(report.chords||0)+1;
         }
         if (inSys) systems.push(inSys);   // 원본 악보 한 줄의 마디 수 (2026-12-01 수호: 「원본 악보와 비교하려고 한 줄에 몇 마디인지 원본대로」)
       });
@@ -1211,8 +1227,94 @@
     t.chordReview={shape:previous.shape??chordText(t.guess||t.value),raw:String(raw||'').slice(0,100),ocr:v||null,confidence:Number.isFinite(confidence)?Math.max(0,Math.min(1,confidence/100)):null,method,
       transformed:!!v&&chordText(raw)!==v,...extra};
   }
+  // 7번이 오선에서 옮긴 파란 코드명. 타브 위 주법(P.M., H P)과 구분하고
+  // 글씨 형태가 분명하지 않은 경우 일반 코드 OCR에 맡긴다.
+  let sharedShapes;
+  function sharedChordShapes(){
+    if(sharedShapes)return sharedShapes;
+    const c=document.createElement('canvas');c.width=156;c.height=56;
+    const ctx=c.getContext('2d'),E=root.ScoreV3,out=[];
+    for(const font of ['"Times New Roman",serif','Arial,sans-serif']){
+      for(const note of 'ABCDEFG')for(const tail of ['','m','♭','b','#','7','m7','maj7','6','9','sus4','dim','aug','add9','bm','#m']){
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+        ctx.fillStyle='#000';ctx.font='bold 36px '+font;
+        if(tail==='♭'){
+          ctx.fillText(note,3,40);
+          const u=ctx.measureText(note).width+4;
+          ctx.beginPath();
+          ctx.moveTo(u,18);ctx.lineTo(u+3,18);ctx.lineTo(u+3,29);
+          ctx.bezierCurveTo(u+10,25,u+15,32,u,40);
+          ctx.closePath();ctx.moveTo(u+3,31);ctx.lineTo(u+3,36);
+          ctx.bezierCurveTo(u+8,31,u+6,29,u+3,31);ctx.fill('evenodd');
+        }else ctx.fillText(note+tail,3,40);
+        const g=E.gray(c);let l=c.width,r=-1,t=c.height,b=-1;
+        for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(g[y*c.width+x]<150){
+          l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+        }
+        if(r<=l||b<=t)continue;
+        const p=E.crop(g,c.width,c.height,[l,t,r,b]);
+        out.push({label:note+tail.replace('♭','b'),ratio:p.w/p.h,z:E.feature(p.a,p.w,p.h)});
+      }
+    }
+    return sharedShapes=out;
+  }
+  function sharedChords(canvas,m){
+    const E=root.ScoreV3;
+    if(!E?.classify || !m.staves || !m.texts)return;
+    for(const s of m.staves){
+      if(s.lines.length!==6)continue;
+      const g=s.gap,y0=Math.max(0,Math.floor(s.top-g*5.5)),w=canvas.width,h=Math.floor(s.top-.6*g)-y0;
+      if(h<g || g<4)continue;
+      const d=canvas.getContext('2d').getImageData(0,y0,w,h).data;
+      const ink=new Uint8Array(w*h).fill(255),cols=new Uint8Array(w),rows=new Uint32Array(h);
+      for(let i=0;i<w*h;i++){
+        const r=d[4*i],green=d[4*i+1],b=d[4*i+2];
+        if(b-r>45 && b-green>24 && green<165 && r<138){ink[i]=r;rows[Math.floor(i/w)]++;}
+      }
+      // JPEG 색 번짐으로 검은 주법 표시 옆에 생긴 점은 코드 줄에서 제외한다.
+      for(let y=0;y<h;y++)if(rows[y]>=Math.max(3,g*.32)){
+        for(let x=0;x<w;x++)if(ink[y*w+x]<180)cols[x]=1;
+      }
+      const found=[];
+      for(let x=0;x<w;x++){
+        if(!cols[x])continue;
+        let l=x,r=x,t=h,b=-1;
+        for(;x<w && x-r<=Math.max(2,g*.42);x++)if(cols[x]){
+          r=x;
+          for(let y=0;y<h;y++)if(rows[y]>=Math.max(3,g*.32) && ink[y*w+x]<180){t=Math.min(t,y);b=Math.max(b,y);}
+        }
+        x--;
+        if(r-l<g*.26 || r-l>g*7 || b-t<g*.46 || b-t>g*1.7 || r<s.x0 || l>s.x1)continue;
+        const p=E.crop(ink,w,h,[l,t,r,b]);
+        const hit=E.classify(p,sharedChordShapes());
+        // B와 D가 비슷할 때에는 근음의 중앙 가로획을 확인한다.
+        if(/^[BD]b$/.test(hit.label) && hit.margin<.10 && hit.score>.74){
+          const z=E.feature(p.a,p.w,p.h);
+          let mid=0;
+          for(let j=9;j<=14;j++)mid=Math.max(mid,(z[j*16+4]+z[j*16+5]+z[j*16+6])/3);
+          if(mid>.54)hit.label='Bb';
+          else if(mid<.16)hit.label='Db';
+        }
+        const reliable=hit.score>=.64 && (hit.margin>.025 || (hit.score>.77 && /^[BD]b$/.test(hit.label)));
+        found.push({kind:'chord',box:[l,y0+t,r,y0+b],sharedTab:true,sharedShape:reliable,guess:reliable?hit.label:'',score:hit.score,margin:hit.margin});
+      }
+      if(!found.some(q=>q.sharedShape))continue;
+      // 코드 띠가 있으면 그 아래 검은 P.M. 등의 주법은 일반 코드 OCR에서 제외한다.
+      const baseline=found[0].box[3];
+      m.texts=m.texts.filter(t=>t.kind!=='chord' || t.confirmed || t.verified || t.value || !t.box ||
+        t.box[3]<=baseline+g*.4 || t.box[3]>s.top);
+      for(const q of found) {
+        const close=t=>t.box && t.box[2]>=q.box[0]-g*.2 && t.box[0]<=q.box[2]+g*.2 &&
+          t.box[3]>=q.box[1]-g*.2 && t.box[1]<=q.box[3]+g*.2;
+        if(m.texts.some(t=>close(t) && (t.confirmed||t.verified)))continue;
+        m.texts=m.texts.filter(t=>!close(t));
+        m.texts.push(q);
+      }
+    }
+  }
   function readChords(canvas, m, onStatus) {
-    const cs = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && t.box && !t.confirmed);
+    sharedChords(canvas,m);
+    const cs = (m.texts || []).filter(t => t.kind === 'chord' && !t.section && t.box && !t.confirmed && !t.sharedShape);
     if (!cs.length) return Promise.resolve(0);
     cs.forEach(t=>{if(!t.chordReview)chordReadInfo(t,'',null,null,'shape-only');});
     return waitForOcr(engWorker()).then(w => {
@@ -2902,5 +3004,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.126', shortTies, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.127', shortTies, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

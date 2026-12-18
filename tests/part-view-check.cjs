@@ -116,5 +116,100 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await arrow('건반',-1).click();
   await waitOrder(['건반','보컬','드럼','베이스']);
   assert.deepEqual(errors,[]);console.log('PASS reopen, second song with missing parts, narrow screen and live order');
+
+  await page.locator('#myInstPop [data-a=x]').click();
+  await page.setViewportSize({width:900,height:1180});
+  const files=await page.evaluate(()=>{
+    const {AT,S}=testPart, D=globalThis.SoohoDrums, d=D.draft('별빛',4);
+    d.bars=Array.from({length:4},()=>Array.from({length:16},(_,i)=>i%4===0?[36]:[]));
+    const make=(name,n)=>{
+      const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "'+name+'" \\staff {score} \\tuning piano \\instrument 53 '+Array(n).fill(':4 C4 D4 E4 F4').join(' | '),S.api.settings);
+      return Array.from(new AT.exporter.Gp7Exporter().export(sc,S.api.settings));
+    };
+    return [Array.from(D.toGP(d,AT)),make('보컬',4),make('베이스',3),make('건반',5),make('일렉기타 1',4)];
+  });
+  const id=i=>i.toString(16).padStart(24,'0'), folder=id(100), sound=id(200);
+  const row=(i,part,extra={})=>({id:id(i),at:100+i,kind:'score',folder,title:'별빛',part,gpName:'별빛('+part+').gp',gp:true,files:{gp:true},hasAudio:true,audioId:sound,...extra});
+  const rows=[{id:folder,kind:'folder',title:'연습',folder:''},row(0,'드럼'),row(1,'보컬'),row(2,'베이스'),row(3,'건반'),row(4,'일렉기타 1'),
+    row(5,'베이스',{at:50}),row(6,'일렉기타 2',{audioId:id(201),title:'별빛 - 음원 2'}),
+    row(7,'통기타',{folder:id(101)}),row(8,'보컬 2',{title:'다른 곡',audioId:id(202)}),
+    row(9,'보컬 2',{gp:false,files:{gp:false,pdf:true}})];
+  const reads=[],writes=[];
+  let retry=true,hold=false,release;
+  await page.route('**/*',async r=>{
+    const p=new URL(r.request().url()).pathname,headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
+    const send=o=>r.fulfill({json:o,headers});
+    if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
+    if(p.endsWith('/check'))return send({role:'member'});
+    if(p.endsWith('/list'))return send({items:rows});
+    const match=p.match(/\/s\/([0-9a-f]{24})\.(.+)$/);
+    if(!match)return r.fallback();
+    const i=parseInt(match[1],16);
+    if(r.request().method()!=='GET'){writes.push(p);return r.fulfill({status:403,headers});}
+    if(match[2]==='json')return send(rows.find(x=>x.id===match[1]));
+    reads.push([i,match[2]]);
+    if(i===4&&hold)await new Promise(res=>release=res);
+    if((i===4&&retry)||!files[i])return r.fulfill({status:503,headers});
+    return r.fulfill({body:Buffer.from(files[i]),headers});
+  });
+  page.setDefaultTimeout(6500);
+  await page.locator('#btnShared').click();
+  await page.locator('#shPw').fill('fixture');
+  await page.locator('#shPw').press('Enter');
+  await page.locator('#sharedList .sh-open').filter({hasText:'연습'}).click();
+  await page.getByRole('button',{name:'드럼 열기',exact:true}).first().click();
+  await page.waitForFunction(()=>testPart.S.shItem && testPart.S.layoutReady && testPart.S.fileName==='별빛(드럼).gp');
+  assert.deepEqual(reads,[[0,'gp']]);
+  const visible=async names=>page.waitForFunction(names=>{
+    const {S}=testPart, bars=S.api.boundsLookup?.staffSystems?.[0]?.bars?.[0]?.bars;
+    return S.layoutReady && bars?.map(b=>b.beats[0]?.beat.voice.bar.staff.track.name).join()===names.join();
+  },names,{timeout:7500});
+  await selectPart('모든 파트');
+  await visible(['건반','보컬','드럼','베이스']);
+  assert.deepEqual(reads.slice(1).map(x=>x[0]).sort(),[1,2,3,4]);
+  assert.equal(await page.evaluate(()=>testPart.S.partSheet.score.masterBars.length),5);
+  assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.map(t=>t.name)),['드럼']);
+  console.log('PASS shared folder, same recording, newest parts, short/long scores, failed part isolated');
+  retry=false; await selectPart('모든 파트');
+  const combined=['건반','보컬','일렉기타 1','드럼','베이스'];
+  await visible(combined);
+  assert.deepEqual(reads.slice(5),[[4,'gp']]);
+  await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
+  await visible(combined);
+  await page.locator('#btnMyInst').click();
+  await arrow('드럼',1).click();
+  await visible(['건반','보컬','일렉기타 1','베이스','드럼']);
+  await page.locator('#myInstPop [data-i="드럼"]').click();
+  await visible(['드럼']);
+  console.log('PASS retry only missing GP, single-line, order arrows, original drum preserved');
+  rows.find(x=>x.id===id(4)).at++; hold=true;
+  await selectPart('모든 파트');
+  for(let i=0;i<60&&!release;i++)await page.waitForTimeout(50);
+  assert(release);await selectPart('드럼');release();await page.waitForTimeout(300);
+  await visible(['드럼']);
+  assert.deepEqual(writes,[]);
+  assert(reads.every(x=>x[1]==='gp'));
+  assert.deepEqual(errors,[]);
+  console.log('PASS slow response after switch ignored, no uploads or extra audio');
+
+  hold=false;
+  // A different song with only guitar + bass still gets a temporary vocal line.
+  rows.splice(1,rows.length-1,
+    row(2,'베이스',{title:'연습곡',gpName:'연습곡(베이스).gp',at:205,hasAudio:false,audioId:''}),
+    row(4,'일렉기타 1',{title:'연습곡',gpName:'연습곡(일렉기타 1).gp',at:206,hasAudio:false,audioId:''}),
+    {id:id(103),title:'🔒 숨김',kind:'folder',folder:''},
+    row(8,'보컬 2',{title:'연습곡',folder:id(103),hasAudio:false,audioId:''}));
+  await page.evaluate(async id=>window.__gpvShared.open({id,title:'연습곡'}),id(2));
+  await page.waitForFunction(()=>testPart.S.fileName==='연습곡(베이스).gp' && testPart.S.layoutReady);
+  await page.setViewportSize({width:360,height:820});
+  await selectPart('모든 파트');
+  await visible(['보컬','일렉기타 1','베이스']);
+  assert(!reads.some(([i])=>i===8));
+  assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.map(t=>t.name)),['베이스']);
+  await selectPart('일렉기타 1');
+  await visible(['일렉기타 1']);
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS 360px, no-audio song, temporary vocal, private folder excluded and individual GP opens');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

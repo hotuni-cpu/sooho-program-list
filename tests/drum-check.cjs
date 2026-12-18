@@ -20,7 +20,20 @@ function picture(){
   }
   return {w,h,data};
 }
+// Independent geometry fixture: 4 full-width measures, 2 on a faint short final staff.
+function faintBars(){
+  const w=1000,h=450,data=new Uint8ClampedArray(w*h*4).fill(255);
+  const set=(x,y,c)=>data.set([c,c,c,255],(y*w+x)*4);
+  for(const [top,edges] of [[100,[40,260,480,700,920]],[320,[40,160,280]]]){
+    for(let j=0;j<5;j++)for(let x=edges[0];x<=edges.at(-1);x++)set(x,top+j*10,80);
+    for(const x of edges)for(let y=top;y<=top+40;y++)if(y%10!==0)set(x,y,184);
+  }
+  const rows=D.find({w,h,data});
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows.map(r=>D.readRow(r).bars.length-1),[4,2]);
+}
 async function test(){
+  faintBars();
   const f=picture(),r=D.region(f);
   assert(r && r.y>=340 && r.y<=400 && r.y+r.h>445);
   assert.equal(D.region({w:f.w,h:f.h,data:new Uint8ClampedArray(f.data.length)}),null);

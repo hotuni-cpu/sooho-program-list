@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 11:12">
+  <meta name="sooho-upgrade" content="2026-12-18 12:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17763,26 +17763,218 @@ const GPV_BOOST = (() => {
     { k: 'p3', p: 3, n: '싱크10 — 화음 먼저', d: '마디의 화음으로 뼈대. 음은 달라도 화음이 같은 연주 · 시험: 한 곡에서 뒤쪽이 틀렸음' }
   ];
   /* 좋아요·싫어요 (12-14 21:30 수호: 「잘 안 맞는 것은 점수를 줄 수 있게 좋아요와 싫어요까지 붙여 카운트를 세 줘」) — 누를 때마다 1씩. 이 기기에 저장하고, 클로드 창에서 주인이면 클로드에도(여러 기기가 같은 수를 봄) */
-  /* 싱크 목록 고치기 (12-14 23:36 수호: 「이 싱크 알고리즘 저장하기 누르면 그 뒷번호에 저장」「다른 건 삭제할 수 있게, 중간에 번호가 비더라도 채우지 말고 뒷번호부터 늘려서 저장」)
-     지운 것(del)·저장한 것(user)·다음 번호(next, 줄지 않음)를 이 기기에 두고, 클로드 창에서는 클로드에도(여러 기기가 같은 목록). 저장한 것 = 방법(recipe): p = 싱크 계획 번호(0 은 기본 방법), stem = 나눈 악기 소리로 맞춤 */
-  const ALGO_LIST = 'sooho.syncAlgoList.v1', LIST_DOC = 'prefs/syncAlgoList';
-  function algoStore() { try { const o = JSON.parse(localStorage.getItem(ALGO_LIST) || '{}') || {}; return { del: Array.isArray(o.del) ? o.del : [], user: Array.isArray(o.user) ? o.user : [], next: Math.max(SYNC_ALGOS.length + 1, +o.next || 0) }; } catch (e) { return { del: [], user: [], next: SYNC_ALGOS.length + 1 }; } }
-  function algoStoreSet(o) { o.t = Date.now(); try { localStorage.setItem(ALGO_LIST, JSON.stringify(o)); } catch (e) { /* 무시 */ } try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet(LIST_DOC, o); } catch (e) { /* 무시 */ } }
-  async function algoStorePull() { try { if (!(window.AIHelp && AIHelp.docGet)) return; const d = await AIHelp.docGet(LIST_DOC); if (!d || !(+d.t > 0)) return; let cur = {}; try { cur = JSON.parse(localStorage.getItem(ALGO_LIST) || '{}') || {}; } catch (e) { cur = {}; }
-      if (+d.t > (+cur.t || 0)) { localStorage.setItem(ALGO_LIST, JSON.stringify(d)); AUX.algoOrder = null; syncAlgoDraw(true); try { if (S.score) renderHeader(); } catch (e) { /* 무시 */ } } } catch (e) { /* 무시 */ } }
+  // 기본 10개는 코드에, 추가 레시피와 삭제한 번호는 기기와 관리자 전용 music-learn에 보관한다.
+  const ALGO_LIST='sooho.syncAlgoList.v1', LIST_DOC='prefs/syncAlgoList';
+  function algoStore() {
+    try {
+      const x=JSON.parse(localStorage.getItem(ALGO_LIST) || '{}') || {};
+      return {del:Array.isArray(x.del)?x.del:[],user:Array.isArray(x.user)?x.user:[],next:Math.max(11,+x.next||0)};
+    } catch (_) { return {del:[],user:[],next:11}; }
+  }
+  const algoSync=(()=>{
+    // sync- 접두사는 Worker의 /learn 및 /r2 양쪽에서 관리자만 읽고 쓸 수 있다.
+    const prefix='sync-algorithms-v1-', base=SOUND_HOST+'/r2/music-learn';
+    const validKey=k=>typeof k==='string' && /^(?:p(?:[1-9]|10)|u(?:1[1-9]|[2-9]\d|\d{3,8}))$/.test(k);
+    const hash=s=>shHash(new TextEncoder().encode(s));
+    const key=()=>String(localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim();
+    const sort=(a,b)=>Number(a.slice(1))-Number(b.slice(1)) || a.localeCompare(b);
+    const has=x=>!!(x?.user?.length || x?.del?.length || x?.next>11);
+    const body=x=>JSON.stringify({v:1,kind:'sync-algorithms',del:x.del,user:x.user,next:x.next});
+    // 전체 목록을 마지막 작성 시각 하나로 교체하지 않는다. 삭제와 번호 상한은 단조 증가한다.
+    function merge(lists) {
+      const del=new Set(), entries=new Map(), byKey=new Map();
+      let next=11;
+      for (const x of lists) {
+        if (!x) continue;
+        if (!Array.isArray(x.del) || !Array.isArray(x.user)) throw Error('목록 형식');
+        if (Number.isSafeInteger(x.next) && x.next<=99999999) next=Math.max(next,x.next);
+        for (const k of x.del) {
+          if (!validKey(k)) throw Error('삭제 번호');
+          del.add(k);
+          if (k[0]==='u') next=Math.max(next,Number(k.slice(1))+1);
+        }
+        for (const u of x.user) {
+          if (!validKey(u?.k) || u.k[0]!=='u' || !Number.isInteger(u.p) || u.p<0 || u.p>10 ||
+              typeof u.stem!=='boolean' || typeof u.n!=='string' || typeof u.d!=='string') throw Error('방법 형식');
+          const {k,p,stem,n,d}=u;
+          next=Math.max(next,Number(k.slice(1))+1);
+          const item={k,p,stem,n,d};
+          const identity=k+'|'+p+'|'+Number(stem), old=entries.get(identity);
+          if (!old || JSON.stringify(item)<JSON.stringify(old)) entries.set(identity,item);
+        }
+      }
+      const conflicts=[];
+      for (const [id,u] of [...entries].sort(([a],[b])=>a.localeCompare(b))) {
+        if (del.has(u.k)) continue;
+        if (byKey.has(u.k)) conflicts.push(u);
+        else byKey.set(u.k,u);
+      }
+      for (const u of conflicts) {
+        // 두 기기가 오프라인에서 같은 번호를 서로 다른 방법에 쓴 경우 둘 다 남긴다.
+        if ([...byKey.values()].some(v=>v.p===u.p&&v.stem===u.stem)) continue;
+        // 이미 새 번호로 분리한 뒤 지운 방법을 예전 목록에서 다시 만들지 않는다.
+        if ([...entries.values()].some(v=>del.has(v.k)&&sort(v.k,u.k)>0&&v.p===u.p&&v.stem===u.stem)) continue;
+        const i=next++, k='u'+i;
+        byKey.set(k,{...u,k,n:u.n.replace(/^싱크\s*v?\d+/,'싱크'+i)});
+      }
+      return {del:[...del].sort(sort),user:[...byKey.values()].sort((a,b)=>sort(a.k,b.k)),next};
+    }
+    let timer, task, again=false, delay=4000, status='', dirty=false;
+    const verified=new Map();
+    function show(s) {
+      status=s;
+      const el=document.getElementById('syncAlgoR2');
+      if (el) el.textContent=s;
+    }
+    function store(x) {
+      const raw=JSON.stringify({...x,t:Date.now()});
+      localStorage.setItem(ALGO_LIST,raw);
+      if (localStorage.getItem(ALGO_LIST)!==raw) throw Error('기기 기록 실패');
+    }
+    function refresh(x) {
+      if (body(algoStore())===body(x)) return;
+      const before=algoStore();
+      const remap=k=>{
+        const old=before.user.find(u=>u.k===k);
+        if (!old || x.del.includes(k)) return k;
+        return x.user.find(u=>u.p===old.p&&u.stem===old.stem)?.k || k;
+      };
+      store(x);
+      AUX.algo=remap(AUX.algo);
+      if (AUX.sync?.algo && remap(AUX.sync.algo)!==AUX.sync.algo) {
+        AUX.sync.algo=remap(AUX.sync.algo);
+        try {auxSave();} catch (_) {}
+      }
+      AUX.algoOrder=null; syncAlgoDraw(true);
+      if (S.score) renderHeader();
+    }
+    function wake(ms=250) {
+      clearTimeout(timer);
+      timer=setTimeout(pull,ms);
+    }
+    // 로컬 원본이 전송 대기열이다. 다시 시작해도 서버 대조가 끝나지 않은 목록은 유지된다.
+    function save(x) {
+      try { store(merge([x])); } catch (_) { show('기기 저장 실패 · 저장 공간 확인');return false; }
+      dirty=true; show('기기에 저장 · 뮤직런 확인 대기'); wake();return true;
+    }
+    const readLocal=()=>{
+      const raw=localStorage.getItem(ALGO_LIST);
+      return raw ? JSON.parse(raw) : algoStore();
+    };
+    async function sync() {
+      const H=window.AIHelp, initial=key();
+      if (window.__soohoBusy?.() || navigator.onLine===false) {
+        if (dirty || has(algoStore())) show('기기 보관 · 연결 후 다시 확인');
+        wake(15000);return;
+      }
+      const claude=shInClaude(), login=()=>show(has(algoStore())?'기기 보관 · 공유 관리자 로그인 필요':'');
+      if ((!initial && !claude) || (claude && !H)) return login();
+      if (H) await H.init();
+      if (initial!==key()) {again=true;return;}
+      const owner=!!H?.state().owner;
+      if (claude && !owner) return login();
+      const guard=()=>{
+        if (initial!==key() || owner!==!!H?.state().owner || window.__soohoBusy?.()) throw Error('연결 변경');
+      };
+      // Claude DB와 예전 웹판 music-work는 읽기만 한다. 새 판이 원래 저장본을 지우지 않는다.
+      const old=owner ? await H.docGet(LIST_DOC) : null;
+      guard();
+      const local=merge([readLocal(),old]);
+      refresh(local);
+      const auth=initial || (claude ? String((await H.docGet('secret/shareKey'))?.key || '').trim() : '');
+      if (!auth) return login();
+      // Claude 계정 소유와 서버 관리 권한은 별개다. 웹 시작 시 연결이 끊겨도 권한을 다시 확인한다.
+      if (claude || !owner) {
+        guard();
+        const check=await fetch(SOUND_HOST+'/check',{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),
+          headers:{'Content-Type':'application/json'},body:JSON.stringify({key:auth})});
+        if (!check.ok) throw Error('R2 '+check.status);
+        if ((await check.json()).role!=='admin') return login();
+      }
+      async function request(url,raw) {
+        guard();
+        const r=await fetch(url,{method:raw?'PUT':'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(25000),
+          headers:{Authorization:'Bearer '+auth,...(raw?{'Content-Type':'application/json'}:{})},body:raw});
+        guard();
+        if (!r.ok) throw Error('R2 '+r.status);
+        return r;
+      }
+      async function read(name) {
+        const raw=await (await request(base+'/'+name)).text();
+        if (prefix+await hash(raw)+'.json'!==name) throw Error('내용 대조 실패');
+        const x=JSON.parse(raw);
+        if (x.kind!=='sync-algorithms' || x.v!==1 || body(merge([x]))!==raw) throw Error('기록 확인 실패');
+        guard();verified.set(name,x);return x;
+      }
+      const remote=[], names=new Set(), cursors=new Set();
+      let cursor='';
+      do {
+        const page=await (await request(base+'?p='+prefix+(cursor?'&c='+encodeURIComponent(cursor):''))).json();
+        if (!Array.isArray(page.items)) throw Error('목록 확인 실패');
+        for (const {name} of page.items) {
+          if (!/^sync-algorithms-v1-[0-9a-f]{64}\.json$/.test(name) || names.has(name)) continue;
+          names.add(name);remote.push(verified.get(name) || await read(name));
+        }
+        cursor=page.cursor;
+        if (cursor && cursors.has(cursor)) throw Error('목록 확인 실패');
+        cursors.add(cursor);
+      } while (cursor);
+      guard();
+      const merged=merge([...remote,local,readLocal()]);
+      refresh(merged);
+      if (!has(merged)) {show('');return;}
+      const raw=body(merged), name=prefix+await hash(raw)+'.json';
+      // 합쳐진 목록이 새로울 때만 기록한다. 응답이 끊기면 다음 조회 때 먼저 같은 지문을 찾는다.
+      if (!names.has(name)) {
+        // 예전 공개 /learn 서버에 곡명이 포함된 방법을 올리지 않는다.
+        guard();
+        const probe=await fetch(base+'/'+prefix+'private-check.json',{method:'GET',credentials:'omit',
+          cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+        if (![401,403].includes(probe.status)) {
+          if (probe.status===404 || probe.ok) {show('기기 보관 · 서버 비공개 설정 확인 필요');wake(300000);return;}
+          throw Error('권한 확인 실패');
+        }
+        const ack=await (await request(base+'/'+name,raw)).json();
+        if (!ack.ok || ack.name!==name) throw Error('저장 응답 확인 실패');
+        await read(name);
+      }
+      guard();
+      if (body(readLocal())!==raw) {again=true;return;}
+      dirty=false; delay=4000; show('뮤직런 저장 확인');
+    }
+    function pull() {
+      if (task) {again=true;return task;}
+      clearTimeout(timer);
+      task=sync().catch(e=>{
+        if (/R2 (401|403)$/.test(e.message)) {show('기기 보관 · 공유 관리자 로그인 필요');return;}
+        show('뮤직런 미확인 · 자동 재시도');
+        wake(delay); delay=Math.min(300000,delay*2);
+      }).finally(()=>{task=null;if (again) {again=false;wake();}});
+      return task;
+    }
+    window.addEventListener('online',()=>wake());
+    window.addEventListener('storage',e=>{
+      if (['sooho.shKey','gpv.soundKey',ALGO_LIST].includes(e.key)) wake();
+    });
+    window.__gpvAlgoLogin=()=>wake();
+    wake(10000);
+    return {save,pull,status:()=>status};
+  })();
+  const algoStoreSet=algoSync.save, algoStorePull=algoSync.pull;
+  const algoEscape=value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   /* 이름은 「싱크 v11」 꼴로 (12-14 23:43 수호: 「싱크11 하지 말고 싱크 v11 로 해 줘」) — 1~10 도 같은 꼴 */
-  function algoAll() { const st = algoStore(), vn = a => Object.assign({}, a, { n: String(a.n || '').replace(/^싱크\s*(\d+)/, '싱크 v$1') }); return SYNC_ALGOS.filter(a => !st.del.includes(a.k)).map(vn).concat(st.user.filter(u => u && u.k && !st.del.includes(u.k)).map(u => vn({ k: u.k, p: +u.p || 0, stem: !!u.stem, n: u.n, d: u.d, user: 1 }))); }
-  function algoDel(k) { const st = algoStore(); if (!algoAll().some(a => a.k === k)) return; st.del.push(k); st.user = st.user.filter(u => u.k !== k); algoStoreSet(st); if (AUX.algo === k) AUX.algo = '';
+  function algoAll() { const st = algoStore(), vn = a => Object.assign({}, a, { n: String(a.n || '').replace(/^싱크\s*(\d+)/, '싱크 v$1') }); return SYNC_ALGOS.filter(a => !st.del.includes(a.k)).map(vn).concat(st.user.filter(u => /^u[0-9]+$/.test(u?.k) && !st.del.includes(u.k)).map(u => vn({ k: u.k, p: +u.p || 0, stem: !!u.stem, n: u.n, d: u.d, user: 1 }))); }
+  function algoDel(k) { const st = algoStore(); if (!algoAll().some(a => a.k === k)) return; st.del.push(k); st.user = st.user.filter(u => u.k !== k); if (!algoStoreSet(st)) return; if (AUX.algo === k) AUX.algo = '';
     try { AIHelp && AIHelp.record && AIHelp.record('sync-algo-del', { algo: k }); } catch (e) { /* 무시 */ } AUX.algoDelAsk = ''; AUX.algoOrder = AUX.algoOrder ? AUX.algoOrder.filter(x => x !== k) : null; syncAlgoDraw(false); try { if (S.score) renderHeader(); } catch (e) { /* 무시 */ } }
   /* 지금 싱크를 맞춘 방법을 맨 뒷번호로 저장. 같은 방법이 목록에 이미 있으면 새로 만들지 않음 */
   function algoSaveCur() {
     if (!AUX.sync || !S.score) { toast('먼저 싱크를 맞춰 주세요.'); return; }
     const all = algoAll(), cur = AUX.sync.algo && all.find(a => a.k === AUX.sync.algo), p = cur ? cur.p : 0, stem = cur ? !!cur.stem : !!AUX.sync.by;
     const same = all.find(a => a.p === p && (p ? true : !!a.stem === stem) && (p || a.user));
-    if (same) { if (AUX.sync.algo !== same.k) { AUX.sync.algo = same.k; try { auxSave(); } catch (e) { /* 무시 */ } auxLabel(); } toast('이 방법은 이미 「' + same.n + '」으로 목록에 있어요.', 4000); return; }
+    if (same) { algoStorePull(); if (AUX.sync.algo !== same.k) { AUX.sync.algo = same.k; try { auxSave(); } catch (e) { /* 무시 */ } auxLabel(); } toast('이 방법은 이미 「' + same.n + '」으로 목록에 있어요.', 4000); return; }
     const st = algoStore(), num = st.next, base = SYNC_ALGOS.find(a => a.p === p), k = 'u' + num;
     st.user.push({ k, p, stem, n: '싱크' + num + ' — ' + (p ? (base ? base.n.replace(/^싱크\d+ — /, '') : '계획 ' + p) : '기본 방법' + (stem ? '(내 악기 소리)' : '')), d: '「' + recTitle() + '」에서 맞아서 저장 · ' + new Date().toISOString().slice(0, 10) });
-    st.next = num + 1; algoStoreSet(st); AUX.sync.algo = k; AUX.algo = k; try { auxSave(); } catch (e) { /* 무시 */ }
+    st.next = num + 1; if (!algoStoreSet(st)) return; AUX.sync.algo = k; AUX.algo = k; try { auxSave(); } catch (e) { /* 무시 */ }
     try { AIHelp && AIHelp.record && AIHelp.record('sync-algo-save', Object.assign(syncLearnRow(), { algo: k, p, stemUsed: stem })); } catch (e) { /* 무시 */ }
     AUX.algoOrder = null; syncAlgoDraw(true); auxLabel();
   }
@@ -17803,11 +17995,11 @@ const GPV_BOOST = (() => {
     if (reorder || !AUX.algoOrder) AUX.algoOrder = ALL.filter(a => fav.includes(a.k)).concat(ALL.filter(a => !fav.includes(a.k))).map(a => a.k);
     box.innerHTML = AUX.algoOrder.filter(k => ALL.some(x => x.k === k)).map(k => { const a = ALL.find(x => x.k === k), f = fav.includes(k), on = AUX.algo === k, ask = AUX.algoDelAsk === k;
       return '<div class="r act" style="align-items:stretch"><button type="button" data-a="algofav" data-k="' + k + '" aria-pressed="' + (f ? 'true' : 'false') + '" aria-label="즐겨찾기" title="즐겨찾기" style="flex:none;width:48px;min-height:52px;font-size:20px">' + (f ? '★' : '☆') + '</button>' +
-        '<button type="button" data-a="algorun" data-k="' + k + '" style="flex:1;min-width:0;min-height:52px;text-align:left;white-space:normal;height:auto;padding:6px 10px;line-height:1.35;' + (on ? 'border-color:#1565c0;border-width:2px;' : '') + '"><b>' + a.n + (AUX.sync && AUX.sync.algo === k ? ' <span style="color:#1f9d55">(이 곡)</span>' : '') + '</b><br><span style="font-weight:500;font-size:12px">' + a.d + '</span></button>' +
+        '<button type="button" data-a="algorun" data-k="' + k + '" style="flex:1;min-width:0;min-height:52px;text-align:left;white-space:normal;height:auto;padding:6px 10px;line-height:1.35;' + (on ? 'border-color:#1565c0;border-width:2px;' : '') + '"><b>' + algoEscape(a.n) + (AUX.sync && AUX.sync.algo === k ? ' <span style="color:#1f9d55">(이 곡)</span>' : '') + '</b><br><span style="font-weight:500;font-size:12px">' + algoEscape(a.d) + '</span></button>' +
         '<button type="button" data-a="algoup" data-k="' + k + '" aria-label="좋아요" title="좋아요 — 잘 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👍<br><span style="font-size:12px">' + ((VT[k] && VT[k].up) || 0) + '</span></button>' +
         '<button type="button" data-a="algodn" data-k="' + k + '" aria-label="싫어요" title="싫어요 — 잘 안 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👎<br><span style="font-size:12px">' + ((VT[k] && VT[k].dn) || 0) + '</span></button>' +
         '<button type="button" data-a="algodel" data-k="' + k + '" aria-label="목록에서 지우기" title="목록에서 지워요 — 한 번 더 누르면 지워져요. 번호는 다시 쓰지 않아요" style="flex:none;width:46px;min-height:52px;padding:0;' + (ask ? 'background:#d32f2f;color:#fff;border-color:#b71c1c;font-size:12px' : '') + '">' + (ask ? '지움?' : '🗑') + '</button></div>'; }).join('') +
-      '<div class="r act"><button type="button" data-a="algosave" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크를 맞춘 방법을 목록 맨 뒷번호로 저장해요. 다음에 목록에서 골라 다시 쓸 수 있어요">💾 이 싱크 알고리즘 저장하기</button></div>';
+      '<div class="r act"><button type="button" data-a="algosave" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크를 맞춘 방법을 목록 맨 뒷번호로 저장해요. 다음에 목록에서 골라 다시 쓸 수 있어요">💾 이 싱크 알고리즘 저장하기</button></div><div id="syncAlgoR2" role="status" style="height:22px;line-height:22px;font-size:12px;text-align:center;overflow:hidden">'+algoEscape(algoSync.status())+'</div>';
   }
   function syncAlgoToggle() { const box = document.getElementById('auxAlgoList'), b = document.getElementById('auxAlgoBtn'); if (!box) return; const open = box.hidden; if (open) { AUX.algoDelAsk = ''; syncAlgoDraw(true); syncVotesPull(); algoStorePull(); } box.hidden = !open; if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 무시 */ } } }
   function syncAlgoFav(k) { if (!algoAll().some(a => a.k === k)) return; let f = syncAlgoFavs(); f = f.includes(k) ? f.filter(x => x !== k) : f.concat([k]); try { localStorage.setItem(ALGO_FAV, JSON.stringify(f)); } catch (e) { /* 무시 */ } syncAlgoDraw(false); }
@@ -27508,7 +27700,7 @@ window.gpvOpts = {
       .then(function (d) {
         if (d && (d.role === 'admin' || d.role === 'member')) { var hadKey = ''; try { hadKey = localStorage.getItem(LK) || ''; localStorage.setItem(LK, key); } catch (e4) { /* 무시 */ }
           /* 깃허브 버전에서 수호 암호(관리자)를 처음 넣으면 그 자리에서 R2 저장소를 켬 — 다시 열 필요 없이 (12-16 10:49 수호: 「공유악보 비밀번호 입력하기 - 제일 먼저」) */
-          if (d.role === 'admin' && hadKey !== key && !(window.claude && window.claude.use)) { try { window.SoohoR2 && SoohoR2.reset(); window.AIHelp && AIHelp.reset && AIHelp.reset(); window.__gpvCloudReset && window.__gpvCloudReset(); } catch (e6) { /* 무시 */ } } unlocked = true; admin = d.role === 'admin' ? key : ''; lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
+          if (d.role === 'admin' && hadKey !== key && !(window.claude && window.claude.use)) { try { window.SoohoR2 && SoohoR2.reset(); window.AIHelp && AIHelp.reset && AIHelp.reset(); window.__gpvCloudReset && window.__gpvCloudReset(); } catch (e6) { /* 무시 */ } } unlocked = true; admin = d.role === 'admin' ? key : ''; window.__gpvAlgoLogin?.(); lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
         else { if (autoKeyOn === 'local') { try { localStorage.removeItem(LK); } catch (e5) { /* 무시 */ } autoKeyOn = false; $('shPwMsg').textContent = '암호가 바뀌었어요. 새 암호를 넣어 주세요.'; } else $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }
       })
       .catch(function (er) { $('shPwMsg').textContent = er && er.shConn ? er.message : er?.status === 429 ? (window.SoohoFailover?.configured() ? '서버 사용량 또는 암호 시도 한도에 도달했어요. 잠시 뒤 다시 시도해 주세요.' : '공유 서버 사용량 한도에 도달했어요. 예비 서버 설정 전까지 내 보관함을 이용해 주세요.') : '공유 서버에 접속하지 못했어요. 인터넷 연결과 서버 상태를 확인해 주세요.'; });

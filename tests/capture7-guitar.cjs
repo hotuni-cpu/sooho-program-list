@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 require('../drum-score.js');
 require('../capture7-core.js');
-function sheet({count=3, connected=true, cut=0, vocal=true}={}) {
+function sheet({count=3, connected=true, cut=0, vocal=true, triplet=0}={}) {
   const f=Cap7.newFrame(720,90+count*100-cut);
   function line(x,y,w,h){
     for(let i=y;i<y+h && i<f.h;i++) for(let j=x;j<x+w;j++){
@@ -18,6 +18,17 @@ function sheet({count=3, connected=true, cut=0, vocal=true}={}) {
     line(80+t*100,y+13,7,14);
     line(86+t*100,y+26,2,44);
     line(86+t*100,y+69,30,3);
+  }
+  if(triplet) {
+    const b=140+100*(triplet-1);
+    // 두 줄 빔, 그 아래 떨어진 괄호와 3, 다음 단의 주법 표시.
+    for(const x of [430,439,448]) line(x,b-4,1,29);
+    for(const y of [b+19,b+23]) line(430,y,19,3);
+    for(const x of [430,447]) line(x,b+32,2,5);
+    for(const x of [430,445]) line(x,b+35,4,2);
+    for(const y of [b+31,b+35,b+39]) line(437,y,5,2);
+    line(441,b+31,1,10);
+    line(550,b+43,7,5);
   }
   return f;
 }
@@ -48,6 +59,18 @@ function check(row,part){
     assert.ok(flow.systems.every(s=>s.lines===6 && s.guitar===part));
     assert.ok(flow.strips.every(s=>s.guitar===part));
   }
+  const dark=(f,x)=>Array.from({length:f.h},(_,y)=>f.data[(y*f.w+x)*4]<100).filter(Boolean).length;
+  for(const part of [1,2]){
+    const f=sheet({triplet:part});
+    for(const mode of ['page','flow']){
+      const result=await run(f,part,mode);
+      const row=mode==='flow'?result.strips[0]:result.systems[0];
+      assert.equal(dark(row,437),6+6+6,'잇단음표 숫자 끝까지');
+      assert.equal(dark(row,447),6+6+5,'오른쪽 괄호 보존');
+      assert.equal(dark(row,550),6,'다음 단 주법 제외');
+    }
+    if(part===1) assert.equal(dark((await run(f,2)).systems[0],437),6,'윗단의 3 중복 금지');
+  }
   const clipped=sheet({count:2,cut:75});
   check((await run(clipped,1)).systems[0],1);
   assert.equal((await run(clipped,2)).systems.length,0);
@@ -55,5 +78,5 @@ function check(row,part){
   assert.equal((await run(sheet(),0)).systems[0].lines,23);
   const plain=sheet({count:1,vocal:false});
   check((await run(plain,1)).systems[0],1);
-  console.log('PASS · 보컬+기타 3개, 세로선 연결/분리, 시간, 흐름형, 잘린 기타 2 제외, 원본, 단일 타브');
+  console.log('PASS · 보컬+기타 3개, 세로선 연결/분리, 시간, 흐름형, 잘린 기타 2 제외, 원본, 단일 타브, 빔 아래 셋잇단음표');
 })().catch(e=>{ console.error(e);process.exitCode=1; });

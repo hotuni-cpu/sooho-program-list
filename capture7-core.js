@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.11.1';
+  var VERSION = '7.11.2';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -476,6 +476,51 @@
       tab.top-Math.min((tab.top-prev)*(index === 2 ? .32 : .62),d*3.1));
     var end = next == null ? Math.min(h-1, Math.round(tab.bot+d*4.1)) : boundary(tab.bot+d*.65,Math.min(next-d*.75,tab.bot+d*3.65),
       tab.bot+Math.min((next-tab.bot)*.72,d*3));
+    // 빔과 잇단음표 괄호 사이의 작은 공백에서 자르지 않는다.
+    // 같은 폭의 빔 바로 밑에 좌우 괄호와 가운데 숫자가 떨어져 있는 경우만 연장한다.
+    function tupletBottom(st, below) {
+      var gap = st.gap, bottom = st.bot, last = -1;
+      var limit = Math.min(h-1, Math.floor(bottom+gap*4.65),
+        below == null ? h-1 : Math.floor(below-gap*.75));
+      function mark(x0,x1,y) {
+        var len = x1-x0, first = -1, low = -1, bracket = false, center = false;
+        for (var j = y+1; j <= limit; j++) {
+          // 압축 때문에 빔 끝의 가는 세로선이 한 화소 더 남기도 한다.
+          if (j-y <= Math.max(1,Math.floor(gap*.08))) continue;
+          var bits = 0;
+          for (var xx = x0; xx < x1; xx++) {
+            if (g[j*w+xx] < INK) {
+              var u = (xx-x0+.5)/len;
+              bits |= u < .25 ? 1 : u > .75 ? 4 : 2;
+            }
+          }
+          if (!bits) {
+            if (first >= 0 || j-y > gap*.95) break;
+            continue;
+          }
+          if (first < 0) {
+            if (j-y < Math.max(2,gap*.16)) return;
+            first = j;
+          }
+          if (bits === 7) bracket = true;
+          if (bracket && bits === 2) center = true;
+          low = j;
+        }
+        if (center && low-first+1 >= gap*.5 && low-first+1 <= gap*1.35)
+          last = Math.max(last,low);
+      }
+      for (var y = Math.floor(bottom+gap*1.7); y <= Math.min(limit,bottom+gap*3.1); y++) {
+        for (var x = 0; x < w;) {
+          if (g[y*w+x] >= INK) { x++; continue; }
+          var start = x++;
+          while (x < w && g[y*w+x] < INK) x++;
+          if (x-start >= gap*1.1 && x-start <= gap*5) mark(start,x,y);
+        }
+      }
+      return last < 0 ? -1 : Math.min(limit,last+Math.max(1,Math.round(gap*.16)));
+    }
+    end = Math.max(end,tupletBottom(tab,next));
+    if (index === 2) top = Math.max(top,tupletBottom(tabs[0],tab.top)+1);
     var frame = crop(f,0,top,w,end-top+1);
     frame.g=d; frame.lines=6; frame.guitar=part;
     return {frame:frame};

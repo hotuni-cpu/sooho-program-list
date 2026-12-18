@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 12:58">
+  <meta name="sooho-upgrade" content="2026-12-18 13:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1244,6 +1244,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 16V9l6-1.5V15"/><circle cx="6.5" cy="16" r="1.5"/><circle cx="12.5" cy="14" r="1.5"/></svg>
       <span class="btn-text">공유악보</span>
     </button>
+    <button class="btn" id="btnDrumGp" type="button" title="열어 둔 드럼 악보 또는 새 사진·PDF를 4/4박자 GP로 변환">🥁 드럼 → GP</button>
+    <input hidden type="file" multiple accept="image/*,application/pdf,.pdf" id="drumInput">
     <label class="btn" id="btnScan" role="button" tabindex="0" title="타브 또는 코드 운지표와 스트로크 리듬이 있는 사진·PDF를 읽어, 재생할 수 있는 기타프로 악보로 바꿔 열어요 (여러 장 가능)">📷 사진·PDF 인식<input type="file" id="scanInput" accept="image/*,.pdf,application/pdf" multiple hidden></label>
     <button class="btn primary doc-only" id="btnToGp" type="button" title="지금 연 PDF·사진 악보를 인식해서 기타프로 악보로 바꿔 열고, .gp 파일로 저장해요">🎸 기타프로로 변환·저장</button>
     <button class="btn doc-only" id="btnEditDoc" type="button" title="PDF·사진 악보는 그림이라 바로 고칠 수 없어요. 누르면 기타프로 악보로 바꾼 뒤 숫자를 고치는 수정 모드로 들어가요">✏️ 수정</button>
@@ -2388,6 +2390,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
+<script src="drum-score.js?v=1"></script>
 <script src="tabgp.js?v=22"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -5383,7 +5386,7 @@ const GPV_BOOST = (() => {
     const all = allPartsOn() && score && score.tracks.length > 1; let want = all ? AT.StaveProfile.Default : map[v];
     /* 줄 없는 악기(보컬 등) 한 트랙만 볼 때 「타브만」이면 그릴 줄이 하나도 없어 그리기가 멈췄다 (12-16 09:52 수호 「아직 보컬 악보는 안나와」 — 확인: alphaTab addBars 에서 오류, 그림이 반쯤 흐린 채 멈춤)
        → 그 트랙은 오선으로 그린다 */
-    if (!all && score && want === AT.StaveProfile.Tab) { const t = score.tracks[S.trackIndex]; if (t && t.staves.every(st => !st.isPercussion && !(st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length))) { want = AT.StaveProfile.Default; t.staves.forEach(st => { st.showTablature = false; st.showStandardNotation = true; }); } }
+    if (!all && score && want === AT.StaveProfile.Tab) { const t = score.tracks[S.trackIndex]; if (t && t.staves.every(st => st.isPercussion || !(st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length))) { want = AT.StaveProfile.Default; t.staves.forEach(st => { st.showTablature = false; st.showStandardNotation = true; }); } }
     if (all) score.tracks.forEach(t => t.staves.forEach(st => { const str = !st.isPercussion && st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length > 0;
       if (str) { st.showTablature = v !== 'score'; st.showStandardNotation = v !== 'tab'; } else { st.showTablature = false; st.showStandardNotation = true; } }));
     if (d.staveProfile !== want) { d.staveProfile = want; return true; } return false;
@@ -6533,7 +6536,7 @@ const GPV_BOOST = (() => {
         const hasLy = showLy && beats.some(([bt]) => bt.__ly && String(bt.__ly[0] || '').trim());
         beats.forEach(([bt, bi]) => {
           let ly = showLy && bt.__ly ? bt.__ly.map(x => String(x).trim() ? LY_MARK + (bt.__lyA || 'N') + (Math.round(bt.__lyX) || 0) + LY_END + x : x) : null;   // 가사 체크를 끄면 원래 가사는 그리지 않음(파일에는 그대로)
-          const notes = on && bt.notes ? bt.notes.filter(x => !x.isTieDestination && !x.isDead) : [];   // X 는 음이 없으니 계이름도 없음
+          const notes = on && !t.isPercussion && bt.notes ? bt.notes.filter(x => !x.isTieDestination && !x.isDead) : [];   // X 는 음이 없으니 계이름도 없음
           if (notes.length) {
             const top = Math.max(...notes.map(x => x.realValue));
             if (isFinite(top)) {
@@ -15106,12 +15109,13 @@ const GPV_BOOST = (() => {
       const start = bt.absolutePlaybackStart, end = start + bt.playbackDuration;
       const t = TM.sec(start), d = TM.sec(end) - t;
       bt.notes.forEach(n => {
-        if (n.isTieDestination || n.isDead || !(n.realValue > 0)) return;
+        const pitch = st.isPercussion ? (tr.percussionArticulations?.[n.percussionArticulation]?.outputMidiNumber ?? n.realValue) : n.realValue;
+        if (n.isTieDestination || n.isDead || !(pitch > 0)) return;
         const last = n.tieDestination ? auxTieEnd(n, start, end) : end;
-        notes.push({ t, d: last === end ? d : TM.sec(last) - t, p: n.realValue });
+        notes.push({ t, d: last === end ? d : TM.sec(last) - t, p: pitch });
       });
     }))));
-    return Object.assign(auxBarTimes(score, TM), { notes, ly: lys, onsets: Array.from(ons).sort((a, b) => a - b) });
+    return Object.assign(auxBarTimes(score, TM), { drum:!!tr.staves[0]?.isPercussion, instructions:score.instructions, notes, ly: lys, onsets: Array.from(ons).sort((a, b) => a - b) });
   }
   // 소리 → 0.01초마다의 「새로 나는 소리」 세기
   function auxEnvelope(buf) {
@@ -15711,6 +15715,7 @@ const GPV_BOOST = (() => {
   }
 
   async function auxSyncFromMono(mono, sr, T, which) {
+    if(T.drum && window.SoohoDrums)return SoohoDrums.sync(mono,sr,T,which);
     if (!mono || T.notes.length < 8) return null;
     /* 12-14 06:14 수호: 「세 엔진을 빼고」 — 03:37 의 세 엔진은 뺐다. 새 후보 셋(Parangonar · JLTR 방식 · 줄 단위 HDTW 방식)은 두 곡에서 재 보니 지금 것보다 못해서 넣지 않았다(ai-journal) */
     let res = null;
@@ -15944,6 +15949,8 @@ const GPV_BOOST = (() => {
   }
   // 연결·다시 맞추기 뒤 알림에 붙이는 말: 20마디 빠르기, 구간, 박 위 싱크, 음원에만 있는 박
   function auxSyncNote(sync) {
+    if(sync?.method==='drum')return ' · 드럼 타격으로 맞췄어요. 첫 박과 끝 마디를 확인하세요.';
+    if(sync?.drumWeak)return ' · 드럼 타격이 불분명해 일반 박자로 추정했어요. 첫 박을 확인하세요.';
     if (!sync) return '';
     const n = Array.isArray(sync.secs) ? sync.secs.length : 0, gp = Array.isArray(sync.gaps) ? sync.gaps.filter(g => g[1] > 0) : [];
     /* 빠르기(재생 속도) 안내는 하지 않는다 (2026-12-07 수호: 「재생속도 관련 안내는 하지마 씽크를 맞추는게 최우선이야」) */
@@ -16340,7 +16347,7 @@ const GPV_BOOST = (() => {
       const mono0 = auxMonoOf(buf);
       let sync = await auxSyncFromMono(mono0, buf.sampleRate, T, '');
       if (stale()) return;
-      if (!sync) sync = Object.assign({ nudge: 0, scoreBpm: T.bpm }, auxAnalyze(E.env, E.dur, T));
+      if (!sync) sync = Object.assign({ drumWeak:!!T.drum, nudge: 0, scoreBpm: T.bpm }, auxAnalyze(E.env, E.dur, T));
       stemClear(); AUX.name = file.name; AUX.type = isVid ? 'audio/wav' : (file.type || 'audio/mpeg'); AUX.fromVideo = isVid; AUX.bytes = bytes; AUX.env = E.env; AUX.dur = E.dur; AUX.sync = sync;
       /* 싱크 연구 1 (2026-12-07 수호: 「싱크가 완벽하게 맞아지지 않아서 고민이야, 여러 번 해도 자동으로 못 맞추네, 인식률 올릴 수 있는 방법을 연구해보자」).
          진짜 Kiss Me 음원으로 돌려 보니: 처음 자동 맞춤(DTW)은 음원 ♩=69.45·첫 마디 −10.25초(확신 1.4)로 크게 틀렸고, 「다른 싱크 추천」의 1번 후보(악보 빠르기 그대로)가 수호가 「싱크 완료」한 정답(♩=100·10.93초, 확신 2.9)이었다.
@@ -16356,18 +16363,18 @@ const GPV_BOOST = (() => {
       const vS = vsyncGet();   // 영상에서 만든 악보에 그 영상의 소리: 화면 넘김과 맞는 후보를 먼저 (아이디어 8번)
       const lyA = lyAnchors(T);   // 가사 낱말 시각이 있으면 늘 후보를 견줘 본다 (아이디어 1번)
       const vL0 = vlineFit(T);   // 줄 시각으로 맞출 수 있으면 늘 그것부터 (2026-12-08)
-      try { if ((!sync.grid || vL0 || vidCursorTimes.has(bytes)) && (vS || vL0 || vidCursorTimes.has(bytes) || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
+      try { if (!T.drum && (!sync.grid || vL0 || vidCursorTimes.has(bytes)) && (vS || vL0 || vidCursorTimes.has(bytes) || lyA || (sync.conf || 0) < 1.6 || Math.abs(sync.bpm / T.bpm - 1) > 0.2 || (gT && gT.conf >= 6 && Math.abs(sync.bpm / gT.bpm - 1) > 0.02))) { busy('더 확실한 싱크가 있는지 찾는 중…'); await new Promise(r => setTimeout(r, 30)); const L = await recBuild(), c = L && L[0];
       if (stale()) return;
           if (c && (c.kind === 'vline' || (c.vfit && c.vfit.first && c.conf >= 1) || (c.lyr >= 0.6 && c.conf >= 1) || (c.conf >= 2 && c.conf >= (sync.conf || 0) + 0.6))) { try { if (window.AIHelp) window.AIHelp.record('sync-auto-rec', { title: recTitle(), audio: AUX.name || '', was: { off: sync.off, bpm: sync.bpm, conf: sync.conf || 0, method: sync.method || '' }, now: { off: c.off, bpm: c.bpm, conf: c.conf, label: c.label }, scoreBpm: T.bpm }); } catch (e2) { /* 무시 */ }
             sync = recToSync(c, T); AUX.sync = sync; recAuto = c.label; } } } catch (e) { console.warn('추천 싱크로 시작하기', e); }
       /* 전에 「✅ 싱크 완료」한 싱크로 바꿔 쓰던 것(auxOkLoad, 12-06)은 뺌 — 그전 싱크는 쓰지 않는다 (12-14 03:15·03:57 수호: 「이전 씽크 쓰지 말라고」「너 또 이전 거 참고했지?」) */
-      try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); await barMatchApply(sync, T, mono0, buf.sampleRate); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
+      if(!T.drum)try { const D = await dbGet(() => Promise.resolve({ mono: mono0, sr: buf.sampleRate })); if (D) dbApply(sync, T, D); await barMatchApply(sync, T, mono0, buf.sampleRate); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       if (stale()) return;
-      auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
+      if(!T.drum)auxBarMeasure(sync, T, mono0, buf.sampleRate);   // 마디마다 재기 (12-07) — 첫 박 위에 올린 싱크는 그대로 둠
       const savedTimeline = await auxOkLoad().catch(()=>null);
       if (stale() || S.score!==scanScore || bytes!==AUX.bytes) { busy(null); return; }
       if (savedTimeline) { sync = savedTimeline; AUX.sync = savedTimeline; }
-      else await reviewNewSync(sync,T,mono0,buf.sampleRate,{fresh:!!AUX.freshSync});
+      else if(!T.drum)await reviewNewSync(sync,T,mono0,buf.sampleRate,{fresh:!!AUX.freshSync});
       if (stale() || S.score!==scanScore || bytes!==AUX.bytes) { busy(null); return; }   // 「✅ 싱크 완료」한 같은 곡·같은 음원이면 그 싱크를 (12-14 23:43)
       busy(null); await auxTempoAsk(sync);   // 처음 20마디 빠르기 + 빠르기가 바뀌는 구간 묻기 (2026-12-05 수호)
       if (stale()) return;
@@ -17442,6 +17449,19 @@ const GPV_BOOST = (() => {
       // 예전 방식(파일 이름 그대로)으로 저장해 둔 소리도 찾는다
       let got = got0;
       if (!(got && got.blob && got.sync)) { try { got = await LAST.getKey(auxKeyOld(fileName, score)); } catch (e) { got = null; } }
+      // 동명의 다른 편곡에서 음원을 가져오기 전에 드럼 GP에 들어 있는 마디 시각을 확인한다.
+      if(current() && !got0?.sync && score.tracks.length===1 && score.tracks[0].isPercussion && score.backingTrack?.rawAudioFile?.length){
+        const flat=score.exportFlatSyncPoints?.()||[],count=score.masterBars.length;
+        const pts=flat.map(p=>p.millisecondOffset/1000);
+        if(count>0 && flat.length===count+1 && flat.every((p,i)=>!p.barOccurence &&
+          p.barIndex===Math.min(i,count-1) && p.barPosition===(i===count?1:0) && isFinite(pts[i]) && (!i || pts[i]>pts[i-1]))){
+          const T=auxScoreTimes(score,0);
+          AUX.bytes=score.backingTrack.rawAudioFile;AUX.type=AUX.bytes[0]===82?'audio/wav':'audio/mpeg';
+          AUX.name='GP 내장 음원';AUX.fromVideo=false;AUX.stemKey='';AUX.dur=pts[count];
+          AUX.sync={method:'drum-gp',bpm:T.bpm*T.endSec/(pts[count]-pts[0]),scoreBpm:T.bpm,off:pts[0],pts,nudge:0,shifts:[]};
+          auxLabel();return;
+        }
+      }
       // 이 기기에 없으면 서버에 올라간 소리를 받아 이 기기에도 저장해 둔다 (PC 에서 연결한 소리를 폰에서 바로 듣기)
       let rec = got && got.blob && got.sync ? got : null;
       /* 다시 만들기(새로 변환·악보 교체) 뒤: 음원만 기억해 둔 것이 있으면 그 음원으로 처음부터 새로 맞춘다 — 서버·다른 기기의 그전 싱크를 가져오지 않음.
@@ -17840,7 +17860,7 @@ const GPV_BOOST = (() => {
     const T = auxScoreTimes(S.score);
     if (!AUX.env) { const buf = await auxDecode(AUX.bytes), E = auxEnvelope(buf); AUX.env = E.env; AUX.dur = E.dur; }
     const envs = [{ env: AUX.env, by: '', name: '전체 소리' }];
-    try { if (AUX.stem && STEM()) { const w = stemForTrack(); if (w && w !== 'drums') { const mono = await STEM().stemMono(AUX.stem.key, w);
+    try { if (AUX.stem && STEM()) { const w = stemForTrack(); if (w && (T.drum || w !== 'drums')) { const mono = await STEM().stemMono(AUX.stem.key, w);
       if (mono) { const E2 = auxEnvelope({ sampleRate: STEM().SR, length: mono.length, numberOfChannels: 1, getChannelData: () => mono }); envs.unshift({ env: E2.env, by: w, name: STEM().SHORT[w] + ' 소리' }); } } } } catch (e) { console.warn('나눈 소리로 추천', e); }
     const info = await recSongInfo(T), list = [];
     let DB = null; try { DB = await dbGet(dbMono); if (DB) busy('다른 싱크를 찾는 중…'); } catch (e) { DB = null; }   // 첫 박자 AI (12-08)
@@ -18877,8 +18897,8 @@ const GPV_BOOST = (() => {
       AUX.busy = true;
       if (!buf) buf = await auxDecode(AUX.bytes);
       let sync = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T, '');
-      if (!sync) sync = Object.assign({ nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
-      try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); } catch (e) { /* 무시 */ }
+      if (!sync) sync = Object.assign({ drumWeak:!!T.drum, nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
+      if(!T.drum)try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); } catch (e) { /* 무시 */ }
       if (auxSyncOver(sync, T, AUX.dur)) { auxApply(S.score, AUX.sync); try { JANK.mark('음원보다 긴 싱크 — 새로 맞춰도 길어서 그대로 둠'); } catch (e) { /* 무시 */ } return; }
       const old = AUX.sync; ['tempoFit', 'keepScore', 'tempoBy'].forEach(k => { if (old[k] !== undefined) sync[k] = old[k]; });
       try { auxBarBpm(sync, T, true); } catch (e) { /* 무시 */ }
@@ -18900,7 +18920,7 @@ const GPV_BOOST = (() => {
         which = syncTrackStem(S.score.tracks[S.trackIndex])==='vocals' ? 'vocals' : stemForTrack();
         try {
           const st=STEM();
-          const mono=which && which!=='drums' ? await st.stemMono(AUX.stem.key, which) : null;
+          const mono=which && (T.drum || which!=='drums') ? await st.stemMono(AUX.stem.key, which) : null;
           if (mono?.length) {
             reviewSource={mono,sr:st.SR};
             sync = await auxSyncFromMono(mono,st.SR,T,which);
@@ -18915,10 +18935,10 @@ const GPV_BOOST = (() => {
         reviewSource={mono:auxMonoOf(buf),sr:buf.sampleRate};
         sync=await auxSyncFromMono(reviewSource.mono,buf.sampleRate,T,'');
       }
-      if (!sync) sync = Object.assign({ nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
-      try { const D = await dbGet(dbMono); if (D) { dbApply(sync, T, D); const mm = await dbMono(); await barMatchApply(sync, T, mm.mono, mm.sr); } busy(fresh ? '소리를 처음부터 다시 연결하는 중…' : '악보와 소리를 다시 맞추는 중…'); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
+      if (!sync) sync = Object.assign({ drumWeak:!!T.drum, nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
+      if(!T.drum)try { const D = await dbGet(dbMono); if (D) { dbApply(sync, T, D); const mm = await dbMono(); await barMatchApply(sync, T, mm.mono, mm.sr); } busy(fresh ? '소리를 처음부터 다시 연결하는 중…' : '악보와 소리를 다시 맞추는 중…'); } catch (e) { console.warn('첫 박자 AI', e); }   // 마디 줄을 첫 박 위로 (12-08)
       if (originalScore!==S.score || originalAudio!==AUX.bytes) { busy(null); return; }
-      if (reviewSource) await reviewNewSync(sync,T,reviewSource.mono,reviewSource.sr,{fresh:!!fresh});
+      if (!T.drum && reviewSource) await reviewNewSync(sync,T,reviewSource.mono,reviewSource.sr,{fresh:!!fresh});
       if (originalScore!==S.score || originalAudio!==AUX.bytes) { busy(null); return; }
       sync.tempoFit = keepTf; AUX.sync = sync;
       /* 전에 「틀려요」라고 한 싱크와 같은 자리가 또 나오면 그대로 넣지 않고 다른 방법의 추천으로 넘어간다 (2026-12-06 수호: 「한 번 틀렸던 씽크는 다시 시도하지 않는 방향으로」) */
@@ -23310,6 +23330,29 @@ const GPV_BOOST = (() => {
     };
     $('chkSolfa').addEventListener('change', lyricChanged);
     $('chkLyric').addEventListener('change', lyricChanged);
+    async function drumConvert(input,save=true){
+      const files=Array.from(input);
+      if(!files.length)return;
+      try{
+        busy('드럼 오선과 타격을 읽는 중…');
+        const m=await SoohoDrums.files(files,loadPdfJs);
+        busy(null);
+        if(!await SoohoDrums.review(m))return;
+        busy('드럼 GP에 원본을 넣는 중…');
+        const bytes=await gpAddSrc(SoohoDrums.toGP(m,AT),gpOriginal(files).files);
+        const name=m.title+'.gp';
+        busy(null);openFiles([new File([bytes],name,{type:'application/octet-stream'})]);
+        let msg='';
+        if(save)try{msg=TabGP.savedText(await TabGP.save(bytes,name));}
+        catch(e){msg=e.code==='declined'?'파일 저장을 취소했어요.':'저장 메뉴에서 GP를 받아 주세요.';}
+        toast('드럼 '+m.bars.length+'마디 · '+msg+' [소리·동영상 연결]에서 원곡을 고르면 드럼 타격으로 싱크를 맞춰요.',9500);
+      }catch(e){busy(null);toast('드럼 변환 중단 · '+e.message,8500);}
+    }
+    $('btnDrumGp').onclick=()=>{
+      if(S.mode==='doc' && S.curFiles?.length)drumConvert(S.curFiles);
+      else $('drumInput').click();
+    };
+    $('drumInput').onchange=e=>{drumConvert(e.target.files);e.target.value='';};
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.convertToGp = (files, save, opt) => convertToGp(files, save, opt);
@@ -23367,6 +23410,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function convertToGp(files, save, opt) {
+      if(!opt?.part && !opt?.swap && (opt?.fresh ? S.score?.tracks?.length && S.score.tracks.every(t=>t.isPercussion) : /드럼악보|드럼\s*커버|drum[s -]*score/i.test(files[0]?.name||'')))return drumConvert(files,save);
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
       busy('악보를 읽는 중…');
       try {

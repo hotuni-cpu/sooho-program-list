@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.9.3';
+  var VERSION = '7.10.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -81,6 +81,15 @@
     var cnt = new Uint16Array(aw * ah), used = 0, times = [];
     for (i = 0; i < n; i++) times.push(dur * (i + 0.5) / n);
     var region = opt.region || null;
+    if (!region && root.SoohoDrums && src.width>=560) {
+      // 연주 영상과 자막이 밝아도 오선·마디선과 심벌 모양으로 악보를 먼저 찾는다.
+      var dw=Math.min(1440,src.width), dh=Math.round(dw*src.height/src.width);
+      for (var pos of [.31,.62,.83]) {
+        var probe=await src.grab(dur*pos,null,dw,dh);
+        region=root.SoohoDrums.scaled(probe,src.width,src.height);
+        if(region)break;
+      }
+    }
     if (!region) {
       /* 악보 종이는 「거의 순백」이다. 먼저 순백 기준으로 찾고(밝은 회색 연주 영상·흰 옷이 악보 자리에 섞이지 않게), 못 찾으면 느슨한 기준(누런 종이)으로 다시 찾는다. */
       var cntW = new Uint16Array(aw * ah), cntG = new Uint16Array(aw * ah);
@@ -544,6 +553,12 @@
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       try { if (eraseVLine(comp)) cursors++; } catch (eC) { /* 무시 */ }   // 한 화면 내내 서 있던 커서
       var sp = splitSystems(comp); scenes++;
+      if(root.SoohoDrums && (R.drum || H<W*.32 || !sp.systems.length)){
+        var lines=root.SoohoDrums.find(comp);
+        if(lines.length===1 && (R.drum || root.SoohoDrums.readRow(lines[0]).cross>=2)){
+          sp={systems:[Object.assign(comp,{lines:5,g:lines[0].gap,occ:0})]};
+        }
+      }
       /* 같은 줄 거르기는 한 화면에 줄이 둘 이상일 때만(아랫줄이 먼저 바뀌는 영상), 바로 앞 화면에서 나온 줄과만 견준다.
          한 화면에 한 줄인 영상에서 똑같은 줄이 또 나오면 그것은 진짜 되풀이(마디 번호만 다른 줄)이므로 그대로 둔다. */
       var multi = sp.systems.length >= 2;

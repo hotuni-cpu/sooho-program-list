@@ -1,0 +1,373 @@
+// 오선 드럼 초안. 캡처와 뷰어에서 같은 좌표, 타격, 박자 기준을 쓴다.
+(function(root){
+'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const median=a=>a.sort((x,y)=>x-y)[a.length>>1];
+function runs(a,min,gap=0) {
+  const out=[];
+  let i=0;
+  while(i<a.length){
+    if(a[i]<min){i++;continue;}
+    let lo=i,hi=i;
+    while(++i<a.length && i-hi<=gap+1)if(a[i]>=min)hi=i;
+    out.push([lo,hi]);
+  }
+  return out;
+}
+// 줄 전체의 명암이 바로 위아래보다 어두운지 본다. 연주 영상, 자막, 색 있는 바탕은 잉크로 세지 않는다.
+function find(frame){
+  const {w,h,data}=frame;
+  if(!(w>=90&&h>=28&&data.length>=4*w*h))return [];
+  const grey=new Uint8Array(w*h);
+  for(let i=0,j=0;i<grey.length;i++,j+=4)grey[i]=(data[j]+2*data[j+1]+data[j+2])>>2;
+  const d=Math.max(2,Math.round(w/600)), peaks=[];
+  const ink=(x,y)=>{const k=y*w+x;return Math.min(grey[k-d*w],grey[k+d*w])-grey[k]>24 && grey[k]<218;};
+  const rows=new Int32Array(h);
+  for(let y=d;y<h-d;y++)for(let x=0;x<w;x+=2)if(ink(x,y))rows[y]+=2;
+  for(const [l,r] of runs(rows,w*.27)){
+    let sum=0,m=0;for(let i=l;i<=r;i++){sum+=rows[i]*i;m+=rows[i];}
+    peaks.push(sum/m);
+  }
+  const staves=[];
+  for(let i=0;i<peaks.length-4;i++){
+    const top=peaks[i],gap=(peaks[i+4]-top)/4;
+    if(gap<3||gap>w/17||[1,2,3].some(j=>Math.abs(peaks[i+j]-top-j*gap)>Math.max(1.1,gap*.15)))continue;
+    if(Math.abs(peaks[i+5]-top-5*gap)<gap*.19 || Math.abs(peaks[i-1]-top+gap)<gap*.19)continue;
+    const lines=peaks.slice(i,i+5),cols=new Uint8Array(w);
+    for(let x=0;x<w;x++)for(const y of lines)if(ink(x,Math.round(y)))cols[x]++;
+    const span=runs(cols,2,Math.ceil(gap*3)).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
+    if(!span || span[1]-span[0]<Math.max(.36*w,12*gap))continue;
+    const [left,right]=span;
+    const y0=Math.max(0,Math.floor(top-7.6*gap)),y1=Math.min(h,Math.ceil(top+11*gap));
+    const x0=Math.max(0,Math.round(left-1.6*gap)),x1=Math.min(w,Math.ceil(right+1.7*gap));
+    staves.push({left,right,top,gap,lines,box:{x:x0,y:y0,w:x1-x0,h:y1-y0},grey,w,h});i+=4;
+  }
+  return staves;
+}
+function readRow(st){
+  const {left,right,top,gap:g,grey,w,h}=st;
+  const pix=(x,y)=>x<0||x>=w||y<0||y>=h?255:grey[Math.round(y)*w+Math.round(x)]??255;
+  const dark=(x,y)=>pix(x,y)<137 || (pix(x,y)<168 && pix(x-2,y)>190 && pix(x+2,y)>190);
+  const v=new Uint16Array(w),ny=Math.floor(3.8*g);
+  for(let x=left;x<=right;x++)for(let i=0;i<ny;i++)if(dark(x,top+g*.1+i))v[x]++;
+  const rules=runs(v,ny*.8,1).filter(([a,b])=>b-a<g*.6).map(([a,b])=>(a+b)/2);
+  const bars=[left];
+  for(const x of rules)if(x-bars.at(-1)>g*6 && right-x>g*4)bars.push(x);
+  bars.push(right);
+  const notes=[];
+  function best(y0,id,cross){
+    const score=new Float32Array(w);
+    for(let x=left+1;x<right;x++){
+      const at=(u,b)=>pix(x+u*g,y0+b*g)<150 ? 1:0;
+      let s=0;
+      if(cross){
+        for(const k of [-1,1])for(const a of [-1,1]){
+          s+=at(.36*k,.36*a)+at(.23*k,.23*a);
+          s-=.55*at(.34*k,.1*a)+.45*at(.06*k,.39*a);
+        }
+        if(!at(0,-.1)&&!at(0,.1))s=0;
+      }else{
+        for(const u of [-.38,-.18,0,.18,.38])for(const b of [-.22,0,.22])s+=at(u,b);
+        s-=at(0,-.68)+at(0,.68);
+      }
+      score[x]=s;
+    }
+    for(const [a,b] of runs(score,cross?5.3:12,Math.floor(.22*g))){
+      let peak=a;for(let x=a+1;x<=b;x++)if(score[x]>score[peak])peak=x;
+      const x=(a+b+2*peak)/4;
+      if((!cross && x-left<6*g && rules.some(q=>Math.abs(x-q)<.65*g)) || x-left<g*1.4 || right-x<g*.6)continue;
+      // 빈 동그라미가 있는 열린 하이햇과 속이 찬 탐을 구별한다.
+      let hit=id;
+      if(id===42){
+        for(let cy=top-5.6*g;cy<top-2*g;cy+=.12*g){
+          for(let cx=x-.18*g;cx<x+.82*g;cx+=.13*g){
+            if(pix(cx,cy)<180)continue;
+            let filled=0;
+            for(let j=0;j<12;j++){
+              const t=Math.PI*j/6;
+              if([.34,.41,.48].some(r=>pix(cx+Math.cos(t)*g*r,cy+Math.sin(t)*g*r)<160))filled++;
+            }
+            if(filled>=10 && pix(cx-.8*g,cy-.4*g)>150 && pix(cx+.8*g,cy+.4*g)>150 && pix(cx,cy-.72*g)>155 && pix(cx,cy+.73*g)>155 && pix(cx-.72*g,cy)>155 && pix(cx+.72*g,cy)>155){hit=46;break;}
+          }
+          if(hit===46)break;
+        }
+      }
+      notes.push({x,id:hit,score:score[peak]});
+    }
+  }
+  best(top-g,49,true);best(top-.5*g,42,true);best(top,51,true);best(top+.5*g,50,false);best(top+g,48,false);best(top+1.5*g,38,false);best(top+2.5*g,45,false);best(top+3.5*g,36,false);
+  notes.sort((a,b)=>a.x-b.x);
+  const groups=[];
+  for(const n of notes){
+    let p=groups.at(-1);
+    if(!p || n.x-p.x>.72*g){p={x:n.x,ids:[]};groups.push(p);}
+    if(!p.ids.includes(n.id))p.ids.push(n.id);
+  }
+  // 같은 높이의 작은 꾸밈음과 본음이 붙어 있으면 큰 쪽을 박 기준으로 쓴다.
+  for(let i=groups.length-2;i>=0;i--){
+    const p=groups[i],q=groups[i+1];
+    if(p.ids.length===1 && p.ids[0]===38 && q.ids.includes(38) && q.x-p.x<2.45*g){
+      const mass=x=>{let n=0;for(let j=-.42;j<.43;j+=.1)for(let k=-.49;k<.5;k+=.1)if(dark(x+k*g,top+(1.5+j)*g))n++;return n;};
+      if(mass(p.x)<mass(q.x)*.87)groups.splice(i,1);
+    }
+  }
+  return {bars,groups,cross:notes.filter(n=>n.id===49||n.id===46||n.id===42||n.id===51).length,box:st.box,g};
+}
+function region(frame){
+  const rows=find(frame).map(readRow).filter(r=>r.cross>=2 && r.groups.length>=4 && r.bars.length>=3);
+  if(!rows.length)return null;
+  const x=Math.min(...rows.map(r=>r.box.x)),y=Math.min(...rows.map(r=>r.box.y));
+  return {x,y,w:Math.max(...rows.map(r=>r.box.x+r.box.w))-x,h:Math.max(...rows.map(r=>r.box.y+r.box.h))-y,drum:true};
+}
+function draft(title,duration=0){
+  return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
+}
+function append(m,frame,time){
+  const rows=find(frame).map(readRow);
+  if(!rows.length)throw Error((m.bars.length+1)+'마디부터 오선이 보이지 않아요. 오선 전체가 선명한 사진이나 캡처를 골라 주세요.');
+  if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
+    m.starts.push([m.bars.length,time]);
+  for(const {bars,groups,g,box} of rows){
+    const sets=bars.slice(1).map((r,i)=>groups.filter(p=>p.x>=bars[i]&&p.x<r));
+    const step=median(sets.filter(a=>a.length===8).flatMap(a=>a.slice(1).map((p,i)=>p.x-a[i].x)));
+    sets.forEach((a,i)=>{
+      const slots=Array.from({length:16},()=>[]);
+      const dx=step||(bars[i+1]-bars[i])/8;
+      const start=bars[i]+(i===0?5.5:1.9)*g;
+      const lead=i>0 && a.length && a[0].x-start>.78*dx?2:0;
+      // 8분·16분 혼합 마디는 각 간격의 상대적인 길이와 4박 합을 함께 지킨다.
+      const short=new Set();
+      if(2*a.length+lead>16){
+        const intervals=a.map((p,j)=>({j,d:j+1<a.length?a[j+1].x-p.x:bars[i+1]-p.x+.53*g}));
+        intervals.sort((x,y)=>x.d-y.d).slice(0,2*a.length+lead-16).forEach(x=>short.add(x.j));
+      }
+      let pos=lead;
+      a.forEach((p,j)=>{
+        if(a.length<8 && j>0 && p.x-a[j-1].x>1.62*dx)pos+=2*(Math.round((p.x-a[j-1].x)/dx)-1);
+        pos=clamp(pos,0,Math.max(0,16-(a.length-j)*(short.size?1:2)));
+        const slot=slots[pos];
+        for(const id of p.ids)if(!slot.includes(id))slot.push(id);
+        pos+=short.has(j)?1:2;
+      });
+      if(typeof document!=='undefined'){
+        const c=document.createElement('canvas'),x=Math.floor(bars[i]);
+        c.width=Math.ceil(bars[i+1])-x+1;c.height=box.h;
+        const ctx=c.getContext('2d'),im=ctx.createImageData(c.width,c.height);
+        for(let j=0;j<c.height;j++){
+          const start=((box.y+j)*frame.w+x)*4;
+          im.data.set(frame.data.subarray(start,start+c.width*4),j*c.width*4);
+        }
+        ctx.putImageData(im,0,0);m.preview.push(c.toDataURL('image/jpeg',.93));c.width=c.height=1;
+      }
+      m.bars.push(slots);
+    });
+  }
+}
+const prefix='SOOHO_DRUM_V1 ';
+function toGP(m,a){
+  if(!m.bars.some(b=>b.some(s=>s.length)))throw Error('입력한 드럼 타격이 없어요.');
+  const settings=new a.Settings(), refs=[];
+  const tex=m.bars.map(slots=>{
+    const beat=[],words=[];refs.push(beat);
+    for(let i=0;i<16;){
+      let len=1;
+      for(const k of [16,8,4,2])if((!slots[i].length||k<=4)&&i%k===0&&!slots.slice(i+1,i+k).some(s=>s.length)){len=k;break;}
+      words.push('r.'+16/len);beat.push(slots[i]);i+=len;
+    }
+    return words.join(' ');
+  }).join(' | ');
+  const score=a.importer.ScoreLoader.loadAlphaTex('\\tempo '+clamp(Math.round(m.bpm)||120,30,300)+' .\n\\track "드럼"\n\\staff {score} \\instrument percussion\n'+tex,settings);
+  // GPIF의 InstrumentArticulation은 MIDI 번호가 아니라 해당 트랙 악기 목록의 순번이다.
+  const empty=a.importer.ScoreLoader.loadAlphaTex('\\tempo 120 .\n\\track "Drum"\n\\staff {score} \\instrument percussion\nr.1',settings);
+  const sample=new a.exporter.Gp7Exporter().export(empty,settings);
+  const kit=a.importer.ScoreLoader.loadScoreFromBytes(sample,settings).tracks[0].percussionArticulations;
+  const index=new Map(kit.map((v,i)=>[v.id,i]));
+  for(const bar of score.tracks[0].staves[0].bars)bar.clef=a.model.Clef.Neutral;
+  score.title=m.title;
+  if(m.starts.length)score.instructions=prefix+JSON.stringify({starts:m.starts,duration:m.duration});
+  score.tracks[0].staves[0].bars.forEach((bar,i)=>bar.voices[0].beats.forEach((bt,j)=>{
+    for(const id of refs[i][j]){const n=new a.model.Note();if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');n.percussionArticulation=index.get(id);bt.addNote(n);}
+  }));
+  score.finish(settings);
+  return new a.exporter.Gp7Exporter().export(score,settings);
+}
+function review(m){
+  if(!m.bars.length||!m.bars.some(b=>b.some(s=>s.length)))throw Error('드럼 타격을 못 찾았어요. 오선과 심벌이 잘 보이게 다시 캡처해 주세요.');
+  const tempos=m.starts.slice(1).map(([i,t],j)=>240*(i-m.starts[j][0])/(t-m.starts[j][1])).filter(v=>v>=40&&v<=250);
+  if(tempos.length>=2)m.bpm=Math.round(median(tempos));
+  const d=document.createElement('dialog');
+  d.style.cssText='width:min(760px,94vw);box-sizing:border-box;max-height:92dvh;border:1px solid #bed2e4;border-radius:14px;padding:14px;background:white;color:#143753;font:14px/1.5 system-ui';
+  d.innerHTML='<b style="font-size:18px">드럼 악보 확인 · 4/4박자</b><p>인식한 초안입니다. 쉼표, 심벌과 겹친 음을 확인하세요. 칸을 누르면 타격을 넣거나 뺄 수 있어요. 탐 위치와 열린 하이햇은 악보마다 다를 수 있어요.</p><label>빠르기 <input type="number" min="30" max="300" style="width:66px;padding:6px"> BPM</label> · '+(tempos.length>=2?'영상에서 추정':'임시값')+'<p><button>◀ 이전</button> <strong></strong> <button>다음 ▶</button> <label><input type="checkbox"> 16분음표</label></p><div style="overflow:auto;max-height:48dvh"></div><p style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:0"><button>취소</button><button style="color:white;background:#1864bf">GP 만들기</button></p>';
+  const img=document.createElement('img');
+  img.alt='현재 마디 원본';img.style.cssText='display:block;max-width:100%;height:clamp(65px,14dvh,126px);object-fit:contain;margin:6px auto';
+  d.querySelector('div').before(img);
+  const [bpm,fine]=d.querySelectorAll('input'),[prev,next,no,yes]=d.querySelectorAll('button'),grid=d.querySelector('div');
+  bpm.value=m.bpm;
+  for(const b of [prev,next,no,yes])b.style.cssText+=';padding:8px;border:1px solid #93acc8;border-radius:8px;cursor:pointer';
+  let i=0;
+  function draw(){
+    if(m.preview[i])img.src=m.preview[i];else img.style.display="none";
+    prev.disabled=!i;next.disabled=i===m.bars.length-1;
+    const slots=m.bars[i],detail=slots.some((s,k)=>k%2&&s.length);
+    fine.disabled=detail;if(detail)fine.checked=true;
+    d.querySelector('strong').textContent=(i+1)+' / '+m.bars.length+'마디';
+    const step=fine.checked?1:2;
+    grid.replaceChildren();grid.style.display='grid';grid.style.gridTemplateColumns='68px repeat('+(16/step)+',minmax(32px,1fr))';
+    grid.style.gap='2px';
+    for(const [id,label] of [[0,'박'],[36,'킥'],[38,'스네어'],[42,'하이햇'],[46,'열린 햇'],[49,'크래시'],[51,'라이드'],[50,'높은 탐'],[48,'중간 탐'],[45,'낮은 탐']]){
+      const l=document.createElement('span');l.textContent=label;l.style.cssText='position:sticky;left:0;background:white;align-content:center';grid.append(l);
+      for(let k=0;k<16;k+=step){
+        const beat=k%4?['','e','&','a'][k%4]:String(1+k/4);
+        const cell=document.createElement(id?'button':'span');grid.append(cell);
+        cell.style.cssText='padding:0;min-width:0;height:34px;text-align:center;border:0;border-radius:5px;font:bold 15px/34px system-ui';
+        if(!id){cell.textContent=beat;continue;}
+        const s=slots[k];
+        cell.setAttribute('aria-label',label+' '+(k+1)+'번째 16분음표');
+        function paint(){
+          const on=s.includes(id);cell.textContent=on?(id>=42&&![45,48,50].includes(id)?'×':'●'):'·';
+          cell.style.background=on?'#1761b9':k%4?'#eff5fa':'#dbe8f5';
+          cell.style.color=on?'white':'#49637c';cell.setAttribute('aria-pressed',on);
+        }
+        paint();cell.onclick=()=>{if(s.includes(id))s.splice(s.indexOf(id),1);else s.push(id);paint();fine.disabled=slots.some((a,j)=>j%2&&a.length);};
+      }
+    }
+  }
+  prev.onclick=()=>{i--;draw();};next.onclick=()=>{i++;draw();};fine.onchange=draw;
+  no.onclick=()=>d.close();yes.onclick=()=>{if(!bpm.reportValidity()||!bpm.value)return;m.bpm=+bpm.value;d.close('ok');};
+  draw();document.body.append(d);d.showModal();
+  return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue==='ok');};});
+}
+// 사진과 PDF를 한 장씩 처리한다. 원본은 뷰어의 GP 원본 저장 경로에만 넘긴다.
+async function files(input,loadPDF){
+  const m=draft(input[0].name.replace(/\.[^.]+$/,'').replace(/\s*드럼\s*(?:커버|악보).*$/i,'').trim()||'드럼');
+  const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
+  function size(w,h){
+    const k=Math.min(1,2400/w,3500/h);
+    c.width=Math.round(w*k);c.height=Math.round(h*k);ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
+    return k;
+  }
+  function read(){append(m,{w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data});}
+  for(const f of input){
+    if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
+      const lib=await loadPDF(),pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+      try{for(let p=1;p<=pdf.numPages;p++){
+        const page=await pdf.getPage(p),v=page.getViewport({scale:3});
+        const k=size(v.width,v.height);
+        await page.render({canvasContext:ctx,viewport:page.getViewport({scale:3*k})}).promise;read();page.cleanup();
+      }}finally{await pdf.destroy();}
+    }else{
+      const img=await createImageBitmap(f);
+      try{size(img.width,img.height);ctx.drawImage(img,0,0,c.width,c.height);read();}finally{img.close();}
+    }
+  }
+  c.width=c.height=1;return m;
+}
+// 10ms 단위 저역·고역의 새 타격. 같은 시각의 겹음은 한 번만 센다.
+function envelope(mono,sr){
+  const n=Math.floor(mono.length*100/sr),lo=new Float32Array(n),hi=new Float32Array(n);
+  const k=1-Math.exp(-2*Math.PI*155/sr);
+  let lp=0,prev=0,lastL=0,lastH=0,i=0;
+  for(let f=0;f<n;f++){
+    let l=0,h=0;
+    for(const end=Math.round((f+1)*sr/100);i<end;i++){
+      const x=mono[i];lp+=k*(x-lp);l+=lp*lp;h+=(x-prev)**2;prev=x;
+    }
+    l=Math.sqrt(l);h=Math.sqrt(h);
+    lo[f]=Math.max(0,l-lastL);hi[f]=Math.max(0,h-lastH);lastL=l;lastH=h;
+  }
+  function normalize(a){
+    const scale=a.slice().sort()[Math.floor(n*.99)]||a.reduce((p,v)=>Math.max(p,v),0)||1;
+    const out=new Float32Array(n);
+    for(let j=0;j<n;j++)if(a[j]>0){
+      const v=Math.min(1,a[j]/scale);
+      for(let d=-5;d<=5;d++)if(j+d>=0&&j+d<n)out[j+d]=Math.max(out[j+d],v*(1-Math.abs(d)/6));
+    }
+    return out;
+  }
+  return [normalize(lo),normalize(hi)];
+}
+async function sync(mono,sr,T,which){
+  if(!mono?.length||!sr||!T.barSec?.length)return null;
+  const map=new Map();
+  for(const n of T.notes){
+    const t=Math.round(n.t*1000)/10;
+    if(!map.has(t))map.set(t,{t,l:0,h:0});
+    const e=map.get(t);
+    if(n.p===36||n.p===35)e.l=1;else e.h=Math.max(e.h,n.p===38||n.p===40?1:.47);
+  }
+  const hits=[...map.values()].sort((a,b)=>a.t-b.t);
+  if(hits.length<4)return null;
+  const [lo,hi]=envelope(mono,sr),len=lo.length;
+  const power=j=>Math.max(lo[j]||0,hi[j]||0);
+  let anchors=[];
+  try{
+    if(T.instructions?.startsWith(prefix)){
+      const info=JSON.parse(T.instructions.slice(prefix.length));
+      if(info.duration>0&&Math.abs(info.duration*100-len)<150)
+        anchors=info.starts.filter(([b,t])=>Number.isInteger(b)&&T.barSec[b]!=null&&t>=0&&t<=info.duration).map(([b,t])=>[T.barSec[b]*100,t*100]);
+    }
+  }catch(e){/* 외부 GP의 지시문은 사용하지 않는다. */}
+  const peak=[];
+  for(let j=0;j<len;j++)if(power(j)>.15&&power(j)>power(j-1)&&power(j)>=power(j+1))peak.push(j);
+  if(peak.length<4)return null;
+  // 첫 타격 앞의 인트로도 검색한다. 반복 리듬은 화면 전환 시각과 입력 빠르기를 참고한다.
+  const start=anchors[0]?.[1]||0;
+  const seeds=peak.filter(j=>j>=start-300&&j<start+6000+hits[0].t*1.6)
+    .sort((a,b)=>power(b)-power(a)).slice(0,180);
+  if(!seeds.length)return null;
+  const firstAttack=peak.find(j=>power(j)>.4);
+  if(firstAttack!=null && !seeds.includes(firstAttack))seeds.push(firstAttack);
+  const sample=hits.slice(0,96);
+  function fit(set,off,rate){
+    let sum=0,w=0;
+    for(const e of set){
+      const j=Math.round(off+e.t*rate);
+      w+=Math.max(e.l,e.h);
+      if(j>=0&&j<len)sum+=Math.max(e.l*(.75*lo[j]+.25*hi[j]),e.h*(.8*hi[j]+.2*lo[j]));
+    }
+    return sum/w;
+  }
+  let best=-Infinity,offset=0,rate=1;
+  function test(set,o,r){
+    if(o< -5||o+hits.at(-1).t*r>len+100)return;
+    let v=fit(set,o,r)-.05*Math.abs(1-r)-.000006*Math.max(0,o);
+    // 같은 리듬을 한 마디 늦게 잡는 경우, 도입부의 첫 강한 타격도 비교한다.
+    if(firstAttack!=null && Math.abs(o+hits[0].t*r-firstAttack)<10)v+=.085;
+    if(anchors.length)v+=.12*anchors.reduce((s,[x,y])=>s+Math.max(0,1-Math.abs(o+r*x-y)/150),0)/anchors.length;
+    if(v>best){best=v;offset=o;rate=r;}
+  }
+  for(let q=130;q<=320;q++){
+    if(q%50===0)await new Promise(r=>setTimeout(r,0));
+    for(const j of seeds)test(sample,j-hits[0].t*q/200,q/200);
+  }
+  if(!Number.isFinite(best))return null;
+  const base=rate,o0=offset,whole=hits.filter((_,i)=>!(i%Math.ceil(hits.length/350)));
+  best=-Infinity;
+  for(let i=-60;i<=60;i++)for(let d=-6;d<=6;d++)test(whole,o0+d,base+i*.0001);
+  if(fit(whole,offset,rate)<.24)return null;
+  const pts=[],bounds=T.barSec.concat(T.endSec);
+  let first=0,shift=0;
+  for(let b=0;b<T.barSec.length;b++){
+    let end=first;
+    while(end<hits.length&&hits[end].t<bounds[b+1]*100-.05)end++;
+    const set=hits.slice(first,end);first=end;
+    let delta=0,top=-1;
+    if(set.length)for(let d=-9;d<=9;d++){
+      const v=fit(set,offset+shift+d,rate)-Math.abs(d)*.012-Math.abs(shift+d)*.003;
+      if(v>top){delta=d;top=v;}
+    }
+    if(top>.22)shift=clamp(shift+delta,-18,18);
+    pts.push((offset+shift)/100+rate*bounds[b]);
+  }
+  pts.push((offset+shift)/100+rate*T.endSec);
+  if(!pts.every((v,i)=>Number.isFinite(v)&&(!i||v>pts[i-1])))return null;
+  return {method:'drum',by:which||'',scoreBpm:T.bpm,bpm:Math.round(T.bpm/rate*100)/100,off:pts[0],pts,conf:Math.round(best*40)/10,nudge:0,shifts:[]};
+}
+function scaled(f,w,h){
+  const r=region(f);
+  if(!r)return null;
+  const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
+  return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
+}
+root.SoohoDrums={find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+})(typeof window==='undefined'?globalThis:window);

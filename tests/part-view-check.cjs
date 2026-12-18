@@ -19,7 +19,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    if(u.hostname==='test.invalid'&&/^\/[\w.-]+\.js$/.test(p)&&fs.existsSync(root+p))return r.fulfill({path:root+p});
    return r.fulfill({status:404,headers});
   });
-  await page.addInitScript(()=>Object.assign(localStorage,{'gpv.myInst':'모든 파트','gpv.hzAll':'0','gpv.hzOne':'0','gpv.phoneHere':'1','gpv.phone':'pc'}));
+  await page.addInitScript(()=>Object.assign(localStorage,{'gpv.myInst':sessionStorage.mobileRestart?'드럼':'모든 파트','gpv.hzAll':'0','gpv.hzOne':'0','gpv.phoneHere':'1','gpv.phone':sessionStorage.mobileRestart?'phone':'pc'}));
   await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.testPart?.S.api);
   await page.evaluate(()=>{
@@ -217,6 +217,46 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   console.log('PASS slow response after switch ignored, no uploads or extra audio');
 
   hold=false;
+  await selectPart('모든 파트');
+  const full=['건반','보컬','일렉기타 1','베이스','드럼'];
+  await visible(full);
+  await page.evaluate(()=>{
+    sessionStorage.testRestore='1';
+    sessionStorage.mobileRestart='1';
+    localStorage.setItem('sooho.shKey','fixture');
+    localStorage.removeItem('gpv.myInstPrev');
+    localStorage.setItem('gpv.myInst','드럼');
+  });
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.testPart?.S.layoutReady);
+  await visible(full);
+  assert.deepEqual(await page.evaluate(()=>[document.querySelector('#btnMyInst .btn-text').textContent,
+    localStorage.getItem('gpv.myInstPrev'),testPart.S.hzSmooth]),['모든 파트','드럼',true]);
+  await page.setViewportSize({width:850,height:330});
+  await page.waitForFunction(()=>testPart.S.immersive);
+  await page.waitForFunction(()=>testPart.S.hzFocus && document.querySelector('#paper').scrollTop>0);
+  await page.waitForTimeout(650);
+  const focus=await page.evaluate(()=>{
+    const {S}=testPart, P=document.querySelector('#paper'), row=S.systems[0], drum=row.staffs.at(-1);
+    const top=document.querySelector('#at').getBoundingClientRect().top+row.y+drum.y;
+    const vocal=S.hzPin.band.getBoundingClientRect();
+    return {vocal:vocal.bottom,top,bottom:top+drum.h,limit:P.getBoundingClientRect().bottom,scroll:P.scrollTop};
+  });
+  assert(focus.top>=focus.vocal-1 && focus.bottom<=focus.limit+1,JSON.stringify(focus));
+  const manual=await page.evaluate(()=>{
+    const P=document.querySelector('#paper');
+    P.scrollTop=Math.floor(P.scrollTop/2);
+    window.dispatchEvent(new Event('resize'));
+    return P.scrollTop;
+  });
+  await page.waitForTimeout(400);
+  assert(manual<focus.scroll);
+  assert.equal(await page.locator('#paper').evaluate(p=>p.scrollTop),manual);
+  assert.deepEqual(writes,[]);
+  console.log('PASS shared GP restart, all five staffs, pinned vocal, previous drum and manual scrolling');
+  await page.setViewportSize({width:960,height:1200});
+  await page.waitForFunction(()=>!testPart.S.immersive);
+  await page.evaluate(()=>{delete sessionStorage.mobileRestart;});
   // A different song with only guitar + bass still gets a temporary vocal line.
   rows.splice(1,rows.length-1,
     row(2,'베이스',{title:'연습곡',gpName:'연습곡(베이스).gp',at:205,hasAudio:false,audioId:''}),

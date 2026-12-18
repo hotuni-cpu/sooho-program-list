@@ -166,30 +166,58 @@ function append(m,frame,time){
 const prefix='SOOHO_DRUM_V1 ';
 function toGP(m,a){
   if(!m.bars.some(b=>b.some(s=>s.length)))throw Error('입력한 드럼 타격이 없어요.');
-  const settings=new a.Settings(), refs=[];
-  const tex=m.bars.map(slots=>{
-    const beat=[],words=[];refs.push(beat);
+  // 손은 위 성부, 킥과 페달은 아래 성부. 두 성부의 리듬을 따로 묶어 킥이 심벌 기둥에 붙지 않게 한다.
+  const settings=new a.Settings(),foot=id=>id===36||id===35||id===44;
+  const hands=m.bars.some(b=>b.some(s=>s.some(id=>!foot(id))));
+  const feet=m.bars.some(b=>b.some(s=>s.some(foot)));
+  const voices=hands&&feet?[false,true]:[feet];
+  const refs=voices.map(()=>[]);
+  const tex=voices.map((lower,vi)=>m.bars.map(bar=>{
+    const slots=bar.map(ids=>ids.filter(id=>foot(id)===lower));
+    const beat=[],words=[];refs[vi].push(beat);
     for(let i=0;i<16;){
       let len=1;
       for(const k of [16,8,4,2])if((!slots[i].length||k<=4)&&i%k===0&&!slots.slice(i+1,i+k).some(s=>s.length)){len=k;break;}
       words.push('r.'+16/len);beat.push(slots[i]);i+=len;
     }
     return words.join(' ');
-  }).join(' | ');
+  }).join(' | ')).join('\n\\voice\n');
   const score=a.importer.ScoreLoader.loadAlphaTex('\\tempo '+clamp(Math.round(m.bpm)||120,30,300)+' .\n\\track "드럼"\n\\staff {score} \\instrument percussion\n'+tex,settings);
   // GPIF의 InstrumentArticulation은 MIDI 번호가 아니라 해당 트랙 악기 목록의 순번이다.
   const empty=a.importer.ScoreLoader.loadAlphaTex('\\tempo 120 .\n\\track "Drum"\n\\staff {score} \\instrument percussion\nr.1',settings);
   const sample=new a.exporter.Gp7Exporter().export(empty,settings);
   const kit=a.importer.ScoreLoader.loadScoreFromBytes(sample,settings).tracks[0].percussionArticulations;
   const index=new Map(kit.map((v,i)=>[v.id,i]));
-  for(const bar of score.tracks[0].staves[0].bars)bar.clef=a.model.Clef.Neutral;
+  const track=score.tracks[0];
+  track.playbackInfo.primaryChannel=track.playbackInfo.secondaryChannel=9;
+  track.playbackInfo.program=0;
+  track.staves[0].showTablature=false;
+  track.staves[0].showStandardNotation=true;
+  for(const bar of track.staves[0].bars)bar.clef=a.model.Clef.Neutral;
   score.title=m.title;
   if(m.starts.length)score.instructions=prefix+JSON.stringify({starts:m.starts,duration:m.duration});
-  score.tracks[0].staves[0].bars.forEach((bar,i)=>bar.voices[0].beats.forEach((bt,j)=>{
-    for(const id of refs[i][j]){const n=new a.model.Note();if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');n.percussionArticulation=index.get(id);bt.addNote(n);}
-  }));
+  track.staves[0].bars.forEach((bar,i)=>bar.voices.forEach((v,vi)=>v.beats.forEach((bt,j)=>{
+    for(const id of refs[vi][i][j]){
+      if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');
+      const n=new a.model.Note();n.percussionArticulation=index.get(id);bt.addNote(n);
+    }
+  })));
   score.finish(settings);
-  return new a.exporter.Gp7Exporter().export(score,settings);
+  const bytes=new a.exporter.Gp7Exporter().export(score,settings);
+  // 실제로 다시 읽은 악기의 출력 음과 박 위치가 다르면 잘못된 GP를 넘기지 않는다.
+  const check=a.importer.ScoreLoader.loadScoreFromBytes(bytes,settings).tracks[0];
+  if(!check.isPercussion||check.playbackInfo.primaryChannel!==9||check.staves[0].bars.length!==m.bars.length)
+    throw Error('GP 드럼 트랙을 확인하지 못했어요.');
+  for(const [i,b] of check.staves[0].bars.entries()){
+    const actual=Array.from({length:16},()=>[]);
+    for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
+      const art=check.percussionArticulations[n.percussionArticulation];
+      actual[bt.displayStart/240].push(art?.outputMidiNumber);
+    }
+    if(b.clef!==a.model.Clef.Neutral || actual.some((ids,k)=>ids.sort().join()!==[...m.bars[i][k]].sort().join()))
+      throw Error((i+1)+'마디의 드럼 기호나 소리가 바뀌어 저장하지 않았어요.');
+  }
+  return bytes;
 }
 function review(m){
   if(!m.bars.length||!m.bars.some(b=>b.some(s=>s.length)))throw Error('드럼 타격을 못 찾았어요. 오선과 심벌이 잘 보이게 다시 캡처해 주세요.');
@@ -238,7 +266,12 @@ function review(m){
   return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue==='ok');};});
 }
 // 사진과 PDF를 한 장씩 처리한다. 원본은 뷰어의 GP 원본 저장 경로에만 넘긴다.
-async function files(input,loadPDF){
+// 공통 업로드에서 첫 장의 오선과 심벌, PDF의 인쇄된 악기명을 먼저 확인한다.
+async function probe(file,loadPDF){
+  return files([file],loadPDF,true);
+}
+async function files(input,loadPDF,inspect=false){
+  let label='';
   const m=draft(input[0].name.replace(/\.[^.]+$/,'').replace(/\s*드럼\s*(?:커버|악보).*$/i,'').trim()||'드럼');
   const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
   function size(w,h){
@@ -246,18 +279,30 @@ async function files(input,loadPDF){
     c.width=Math.round(w*k);c.height=Math.round(h*k);ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
     return k;
   }
-  function read(){append(m,{w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data});}
+  function read(){
+    const frame={w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};
+    if(!inspect){append(m,frame);return;}
+    const rows=find(frame).map(readRow);
+    const kits=rows.filter(r=>r.cross>=4 && r.groups.length>=4 && r.cross>=r.groups.length*.35 &&
+      r.groups.filter(q=>q.ids.some(id=>id===36||id===38)).length>=2);
+    return {label,drum:kits.length>0&&kits.length*2>=rows.length};
+  }
   for(const f of input){
     if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){
       const lib=await loadPDF(),pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
       try{for(let p=1;p<=pdf.numPages;p++){
         const page=await pdf.getPage(p),v=page.getViewport({scale:3});
         const k=size(v.width,v.height);
-        await page.render({canvasContext:ctx,viewport:page.getViewport({scale:3*k})}).promise;read();page.cleanup();
+        await page.render({canvasContext:ctx,viewport:page.getViewport({scale:3*k})}).promise;
+        if(inspect){
+          try{label=(await page.getTextContent()).items.slice(0,14).map(x=>x.str).join(' ');}catch(e){}
+          return read();
+        }
+        read();page.cleanup();
       }}finally{await pdf.destroy();}
     }else{
       const img=await createImageBitmap(f);
-      try{size(img.width,img.height);ctx.drawImage(img,0,0,c.width,c.height);read();}finally{img.close();}
+      try{size(img.width,img.height);ctx.drawImage(img,0,0,c.width,c.height);if(inspect)return read();read();}finally{img.close();}
     }
   }
   c.width=c.height=1;return m;
@@ -369,5 +414,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

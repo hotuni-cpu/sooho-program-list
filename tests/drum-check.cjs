@@ -43,13 +43,20 @@ async function test(){
   assert(s.tracks[0].isPercussion);
   assert(s.instructions.includes('SOOHO_DRUM_V1'));
   const notes=[],back=m.bars.map(b=>b.map(()=>[]));
-  for(const [i,b] of s.tracks[0].staves[0].bars.entries())for(const bt of b.voices[0].beats)for(const n of bt.notes){
+  for(const [i,b] of s.tracks[0].staves[0].bars.entries())for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
     assert.equal(b.clef,a.model.Clef.Neutral);
     const midi=s.tracks[0].percussionArticulations[n.percussionArticulation].outputMidiNumber;
     notes.push({p:midi,t:bt.absolutePlaybackStart/1920});
     back[i][bt.playbackStart/240].push(midi);
   }
-  assert.deepEqual(back,m.bars);
+  assert.equal(s.tracks[0].staves[0].bars[0].voices.length,2);
+  const sorted=bars=>bars.map(b=>b.map(group=>[...group].sort()));
+  assert.deepEqual(sorted(back),sorted(m.bars));
+  const midiFile=new a.midi.MidiFile();
+  new a.midi.MidiFileGenerator(s,new a.Settings(),new a.midi.AlphaSynthMidiFileHandler(midiFile)).generate();
+  const sounds=midiFile.events.filter(e=>e instanceof a.midi.NoteOnEvent);
+  assert(sounds.every(e=>e.channel===9));
+  assert.deepEqual(sounds.map(e=>e.tick+'-'+e.noteKey).sort(),notes.map(n=>n.t*1920+'-'+n.p).sort());
   const T={bpm:120,barSec:[0,2,4,6],endSec:8,notes,instructions:s.instructions},sr=12000;
   assert.equal(await D.sync(new Float32Array(sr*10),sr,T),null);
   for(const [off,rate] of [[1.2,1],[.43,1.12],[2.15,.89]]){
@@ -64,4 +71,45 @@ async function test(){
   }
   console.log('OK · drum capture, GP round trip, 16th hits, rests, video anchors, silence, three tempos/offsets');
 }
-test().catch(e=>{console.error(e);process.exitCode=1;});
+const viewer=require('node:fs').readFileSync(path.join(__dirname,'..','viewer.html'),'utf8');
+function testSounds(){
+  const settings=new a.Settings(),M=a.midi;
+  const ids=[36,38,42,46,49,51,50,48,45],kit=Buffer.from(viewer.match(/soundfont:"([^"]+)"/)[1],'base64'),O=new a.synth.AudioExportOptions();
+  O.soundFonts=[new Uint8Array(kit)];O.sampleRate=44100;O.metronomeVolume=0;O.useSyncPoints=false;
+  const seen=new Set();
+  for(const id of ids){
+   const m=SoohoDrums.draft('preview');m.bars.push(Array.from({length:16},(_,j)=>j?[]:[id]));
+   const s=a.importer.ScoreLoader.loadScoreFromBytes(SoohoDrums.toGP(m,a),settings);
+   const midi=new M.MidiFile(),g=new M.MidiFileGenerator(s,settings,new M.AlphaSynthMidiFileHandler(midi));g.generate();
+   const e=a.synth.AlphaSynth.prototype.exportAudio.call({},O,midi,[],new Map());
+   const chunk=e.render(400);
+   const peak=chunk.samples.reduce((a,b)=>Math.max(a,Math.abs(b)),0);
+   if(!(peak>0.0001))throw Error(id);
+   seen.add(require('crypto').createHash('sha256').update(chunk.samples).digest('hex'));
+  }
+  assert.equal(seen.size,ids.length);
+}
+async function testUpload(){
+  const src=viewer.slice(viewer.indexOf('  function instrumentLabel('),viewer.indexOf('  function partTrackOf('));
+  const track=(name,program,isPercussion=false)=>({name,playbackInfo:{program},isPercussion,staves:[{isPercussion,bars:[{voices:[{beats:[{notes:[{}]}]}]}]}]});
+  const active=track('베이스',33),drums=track('Track 1',0,true),unknown=track('Track 3',103);
+  const replies=[],state={S:{score:{tracks:[active]}},busy(){},viewAsk(){assert(replies.length);return replies.shift();}};
+  require('node:vm').runInNewContext(src,state);
+  const choose=(...tracks)=>state.gpUploadChoice({tracks},'score.gp');
+  assert.equal((await choose(drums)).part,'드럼');
+  assert.equal((await choose(track('Electric Guitar 2',27))).part,'일렉기타 2');
+  assert.equal((await choose(track('Track 4',25))).part,'통기타');
+  assert.equal((await choose(track('Vocal',52))).part,'보컬');
+  assert.equal(state.instrumentLabel('곡_멜로디싱크(베이스).pdf'),'베이스');
+  replies.push(null,'건반','t1','일렉기타 2','드럼');
+  assert.equal(await choose(unknown),null);
+  assert.equal((await choose(unknown)).part,'건반');
+  assert.equal((await choose(active,drums)).sourceIndex,1);
+  state.S.score.tracks.push(track('일렉기타 1',27));
+  assert.equal((await choose(track('Track 5',27))).part,'일렉기타 2');
+  await assert.rejects(choose(track('드럼',27)),/타악기/);
+  assert.equal(replies.length,0);
+  testSounds();
+  console.log('OK · upload detection, track picker, cancellation, false drum TAB, nine distinct drum sounds');
+}
+test().then(testUpload).catch(e=>{console.error(e);process.exitCode=1;});

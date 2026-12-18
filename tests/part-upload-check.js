@@ -14,6 +14,7 @@ async function check(browser, remote = false) {
     if (path.startsWith('/s/fix-')) return ok({}); // 별도 학습 기록
     if (r.request().method() === 'PUT') { writes.push(path); return ok({}); }
     if (path === '/list') return ok({items: [meta, {...part,id:'wrong',folder:'two'}, part]});
+    if (path === '/s/wrong.json') return ok({...part,id:'wrong',folder:'two'});
     if (path === '/s/main.json' || path === '/s/part.json') return ok(path === '/s/main.json' ? meta : part);
     return r.abort();
   });

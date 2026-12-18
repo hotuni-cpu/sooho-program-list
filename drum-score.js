@@ -15,7 +15,7 @@ function runs(a,min,gap=0) {
   return out;
 }
 // 줄 전체의 명암이 바로 위아래보다 어두운지 본다. 연주 영상, 자막, 색 있는 바탕은 잉크로 세지 않는다.
-function find(frame){
+function find(frame,layout){
   const {w,h,data}=frame;
   if(!(w>=90&&h>=28&&data.length>=4*w*h))return [];
   const grey=new Uint8Array(w*h);
@@ -27,6 +27,24 @@ function find(frame){
   for(const [l,r] of runs(rows,w*.27)){
     let sum=0,m=0;for(let i=l;i<=r;i++){sum+=rows[i]*i;m+=rows[i];}
     peaks.push(sum/m);
+  }
+  // 오선이 없는 타브와 오선+타브를 모두 검사한다. 5선 가운데 네 줄은 베이스로 세지 않는다.
+  if(layout){
+    for(const n of [6,4]){
+      for(let i=0;i+n<=peaks.length;i++){
+        const y=peaks[i],g=(peaks[i+n-1]-y)/(n-1),tol=Math.max(1.15,g*.17);
+        if(g<3 || g>w/17 || Math.abs(peaks[i-1]-y+g)<tol || Math.abs(peaks[i+n]-y-g*n)<tol)continue;
+        if(!peaks.slice(i,i+n).every((v,j)=>Math.abs(v-y-g*j)<tol))continue;
+        let span=0;
+        for(let x=0;x<w;x+=4){
+          let hit=0;
+          for(let j=0;j<n;j++)if(ink(x,Math.round(peaks[i+j])))hit++;
+          if(hit>=n-1)span+=4;
+        }
+        if(span>=w*.30){layout.strings=n;break;}
+      }
+      if(layout.strings)break;
+    }
   }
   const staves=[];
   for(let i=0;i<peaks.length-4;i++){
@@ -282,10 +300,10 @@ async function files(input,loadPDF,inspect=false){
   function read(){
     const frame={w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};
     if(!inspect){append(m,frame);return;}
-    const rows=find(frame).map(readRow);
+    const layout={}, rows=find(frame,layout).map(readRow);
     const kits=rows.filter(r=>r.cross>=4 && r.groups.length>=4 && r.cross>=r.groups.length*.35 &&
       r.groups.filter(q=>q.ids.some(id=>id===36||id===38)).length>=2);
-    return {label,drum:kits.length>0&&kits.length*2>=rows.length};
+    return {label,strings:layout.strings||0,staffCount:rows.length,drum:!layout.strings&&kits.length>0&&kits.length*2>=rows.length};
   }
   for(const f of input){
     if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){

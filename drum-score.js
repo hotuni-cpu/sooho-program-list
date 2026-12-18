@@ -149,13 +149,33 @@ function readRow(st){
       if(hits===4 && [-1,1].some(dir=>[1,1.45,1.9].every(k=>[-.16,-.10,-.04,0,.06,.12,.18].some(off=>pix(x+(dir*.54+off)*g,y-dir*k*g)<202)))){notes.push({x,id,score:6});x+=.55*g;}
     }
   }
-  // 일반 X와 가는 X를 모두 찾은 뒤, 같은 열의 속 빈 원만 열린 하이햇으로 읽는다.
+  // X 바깥의 고리와 기둥 위의 표시는 다른 기호다. 하이햇 위치에서만 반열림을 판정한다.
+  const hy=top-.5*g;
+  if(g>=9)for(let x=Math.ceil(left+1.5*g);x<right-g;x++){
+    if(pix(x,hy)>155)continue;
+    const at=(u,v)=>pix(x+g*u,hy+g*v)<180;
+    if(![-1,1].every(d=>[-1,1].every(e=>[.16,.23,.30].some(t=>at(t*d,t*e*.85)))))continue;
+    if(![-1,1].every(d=>[.45,.53,.61,.69].some(t=>at(d*t,0))))continue;
+    // 아래쪽 오선 자체를 원으로 세지 않도록 위쪽 호와 빈 내부를 확인한다.
+    if(![.36,.43,.5,.57].some(t=>at(0,-t))||at(0,-.23)||at(-.29,0)||at(.29,0))continue;
+    const other=notes.find(n=>[42,49,51].includes(n.id)&&Math.abs(n.x-x)<.52*g);
+    if(other){other.id=92;other.x=x;}
+    else notes.push({x,id:92,score:7});
+    x+=Math.floor(.7*g);
+  }
+  // 142는 초안에서만 쓰는 명시적 닫기 표시로 GP에는 42와 표시 위치를 따로 저장한다.
   for(const n of notes)if(n.id===42){
     const x=n.x;
     let hit=42;
     for(let cy=top-5.6*g;cy<top-2*g;cy+=Math.min(1,.12*g)){
       for(let cx=x-.48*g;cx<x+.82*g;cx+=Math.min(1,.13*g)){
-        if(pix(cx,cy)<180)continue;
+        if(pix(cx,cy)<180){
+          const arm=(dx,dy)=>[.12,.19,.26].every(k=>pix(cx+dx*k*g,cy+dy*k*g)<180);
+          if(g>=9 && arm(-1,0)&&arm(1,0)&&arm(0,-1)&&arm(0,1) &&
+             [-1,1].every(d=>[-1,1].every(e=>pix(cx+d*.27*g,cy+e*.27*g)>180)) &&
+             [-1,1].every(d=>pix(cx+d*.62*g,cy)>175&&pix(cx,cy+d*.60*g)>175)){hit=142;break;}
+          continue;
+        }
         let filled=0;
         for(let j=0;j<12;j++){
           const t=Math.PI*j/6;
@@ -164,7 +184,7 @@ function readRow(st){
         if(filled>=10 && pix(cx-.8*g,cy-.4*g)>150 && pix(cx+.8*g,cy+.4*g)>150 &&
             pix(cx,cy-.72*g)>155 && pix(cx,cy+.73*g)>155 && pix(cx-.72*g,cy)>155 && pix(cx+.72*g,cy)>155){hit=46;break;}
       }
-      if(hit===46)break;
+      if(hit!==42)break;
     }
     n.id=hit;
   }
@@ -193,7 +213,7 @@ function readRow(st){
       if(mass(p.x)<mass(q.x)*.87)groups.splice(i,1);
     }
   }
-  return {bars,groups,cross:notes.filter(n=>n.id===49||n.id===46||n.id===42||n.id===51).length,box:st.box,g};
+  return {bars,groups,cross:notes.filter(n=>[49,46,42,51,92,142].includes(n.id)).length,box:st.box,g};
 }
 function region(frame){
   const rows=find(frame).map(readRow).filter(r=>r.cross>=2 && r.groups.length>=4 && r.bars.length>=3);
@@ -633,8 +653,8 @@ function installRests(a){
 function drumCross(heads,a,beat){
   if(heads.__soohoCross)return;
   const F=a.model.MusicFontSymbol,paint=heads.paint,r=heads.renderer;
-  const open=beat.notes.some(n=>drumArt(n)===46);
-  const green=a.model.Color.fromJson(cymbalGreen);
+  const ids=beat.notes.map(drumArt),open=ids.includes(46),half=ids.includes(92);
+  const close=closeMarks.has(beat),markColor=a.model.Color.fromJson('#00756D');
   heads.__soohoCross=true;
   // 열린 햇은 GP의 원 안 X를 분리해 빔 위에 원을 남긴다. 악기 번호와 소리는 유지한다.
   const gap=r.getLineHeight(1);
@@ -645,29 +665,44 @@ function drumCross(heads,a,beat){
       return r.calculateBeamY(h,r.getBeatX(beat,3))-gap*.95;
     return Math.min(heads.getHighestNoteY(0),r.getScoreY(-7))-gap;
   };
-  if(open && heads.minStepsNote)
+  if((open||close) && heads.minStepsNote)
     r.registerBeatEffectOverflows(Math.min(heads.getHighestNoteY(0),r.getScoreY(-9))-gap*1.7,heads.minStepsNote.glyph.y);
   heads.paint=function(cx,cy,canvas){
     const symbol=canvas.fillMusicFontSymbol,own=Object.hasOwn(canvas,'fillMusicFontSymbol');
     const top=cy+this.y+r.getScoreY(0);
     canvas.fillMusicFontSymbol=function(x,y,scale,sym,center){
-      const circle=open && (sym===F.NoteheadCircleX||sym===F.NoteheadCircleXHalf||sym===F.NoteheadCircleXWhole);
-      if(!circle && sym!==F.NoteheadXBlack && sym!==F.NoteheadHeavyX)
+      const circle=open && [F.NoteheadCircleX,F.NoteheadCircleXHalf,F.NoteheadCircleXWhole].includes(sym);
+      const enclosed=half && sym===F.NoteheadCircleSlash;
+      if(!circle && !enclosed && sym!==F.NoteheadXBlack && sym!==F.NoteheadHeavyX)
         return symbol.apply(this,arguments);
-      const pos=circle&&!center?x+(r.smuflMetrics.glyphWidths.get(sym)||0)*scale/2:x;
-      const {u,mid,w,h}=crossGeometry(r.smuflMetrics,pos,scale,center||circle);
+      const special=circle||enclosed;
+      const pos=special&&!center?x+(r.smuflMetrics.glyphWidths.get(sym)||0)*scale/2:x;
+      const {u,mid,w,h}=crossGeometry(r.smuflMetrics,pos,scale,center||special);
       const old=this.lineWidth,color=this.color;
       try{
         const steps=Math.round((y-top)*2/gap);
-        if(steps===-1 || steps===-2)this.color=green;
+        const shut=close && sym===F.NoteheadXBlack && steps===-1;
+        if(special||shut||steps===-1&&ids.includes(42)&&sym===F.NoteheadXBlack)
+          this.color=a.model.Color.fromJson('#000000');
         this.lineWidth=1.85*u;
         this.beginPath();
         this.moveTo(mid-w,y-h);this.lineTo(mid+w,y+h);
         this.moveTo(mid-w,y+h);this.lineTo(mid+w,y-h);
         this.stroke();
-        if(circle){
-          this.lineWidth=1.55*u;
-          this.strokeCircle(mid,cy+ringY(),.37*gap);
+        if(enclosed){
+          this.lineWidth=1.45*u;
+          this.strokeCircle(mid,y,Math.hypot(w,h)*.93);
+        }else if(circle||shut){
+          this.color=markColor;
+          this.lineWidth=1.65*u;
+          const ry=cy+ringY(),radius=.37*gap;
+          if(circle)this.strokeCircle(mid,ry,radius);
+          else {
+            this.beginPath();
+            this.moveTo(mid-radius,ry);this.lineTo(mid+radius,ry);
+            this.moveTo(mid,ry-radius);this.lineTo(mid,ry+radius);
+            this.stroke();
+          }
         }
       }finally{this.lineWidth=old;this.color=color;}
     };
@@ -678,16 +713,32 @@ function drumCross(heads,a,beat){
 function drumArt(n){
   return n.beat.voice.bar.staff.track.percussionArticulations?.[n.percussionArticulation]?.id??n.percussionArticulation;
 }
-const cymbalGreen='#008443';
-// 오선의 높은·중간·낮은 탐을 구별한다. GP 트랙은 MIDI 번호 대신 타격 목록 인덱스를 저장할 수 있다.
-const tomInk={50:'#F2A900',48:'#008443',47:'#008443',45:'#F58EBF',43:'#F58EBF',41:'#F58EBF'};
+const closeMarks=new WeakSet();
+const hatIds=[42,46,92,142];
+const cymbalInk='#A45607';
+// 반열림은 GP 기법 92, 소리는 GP 악기표에 정해진 대로 46이다.
+const drumInk={35:'#255BBD',36:'#255BBD',38:'#C33E31',40:'#C33E31',
+  50:'#07552E',48:'#9ACA24',47:'#9ACA24',45:'#14BE64',43:'#14BE64',41:'#14BE64',
+  42:'#000000',44:'#000000',46:'#000000',92:'#000000',142:'#000000',
+  49:cymbalInk,51:cymbalInk,52:cymbalInk,53:cymbalInk,55:cymbalInk,57:cymbalInk,59:cymbalInk};
+function explicitClosings(score){
+  try{
+    if(score.instructions?.startsWith(prefix)){
+      const data=JSON.parse(score.instructions.slice(prefix.length));
+      if(Array.isArray(data.closeHats))return new Set(data.closeHats);
+    }
+  }catch(e){/* 외부 파일의 지시문은 보존한다. */}
+  return new Set();
+}
 function notation(score,a,render=true){
   if(!score?.tracks.some(t=>t.staves.some(s=>s.isPercussion)))return;
-  const M=a.model,B=M.BeatBeamingMode,blue=new M.Color(22,83,182),red=new M.Color(201,40,50);
-  const heads=render?new Map(Object.entries(tomInk).map(([id,color])=>[+id,M.Color.fromJson(color)])):null;
-  const black=render?new M.Color(0,0,0):null,green=render?M.Color.fromJson(cymbalGreen):null;
+  const M=a.model,B=M.BeatBeamingMode,blue=M.Color.fromJson(drumInk[36]),red=M.Color.fromJson(drumInk[38]);
+  const closings=explicitClosings(score);
+  const heads=render?new Map(Object.entries(drumInk).map(([id,color])=>[+id,M.Color.fromJson(color)])):null;
+  const black=render?heads.get(42):null,brown=render?heads.get(49):null;
   for(const track of score.tracks)for(const staff of track.staves){
     if(!staff.isPercussion)continue;
+    let wasOpen=false;
     const midi=n=>track.percussionArticulations?.[n.percussionArticulation]?.outputMidiNumber??n.percussionArticulation;
     const foot=n=>[35,36,44].includes(midi(n));
     for(const bar of staff.bars)for(const v of bar.voices){
@@ -710,14 +761,16 @@ function notation(score,a,render=true){
       (v.style??=new M.VoiceStyle()).colors.set(M.VoiceSubElement.Glyphs,ink);
       for(const b of beats){
         const style=b.style??=new M.BeatStyle();
-        for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],ink);
+        const top=b.notes.find(n=>hatIds.includes(drumArt(n)))||b.notes.find(n=>drumInk[midi(n)]===cymbalInk)||b.notes[0];
+        const stem=top?(hatIds.includes(drumArt(top))?brown:heads.get(midi(top))??ink):ink;
+        for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],k==='Rests'?ink:stem);
         if(b.isRest && b.duration===1)style.colors.set(M.BeatSubElement.StandardNotationRests,black);
+        closeMarks.delete(b);
         for(const n of b.notes){
-          const art=track.percussionArticulations?.[n.percussionArticulation];
-          const high=art ? (art.staffLine===-1 || art.staffLine===-2) &&
-            [M.MusicFontSymbol.NoteheadHeavyX,M.MusicFontSymbol.NoteheadXBlack,M.MusicFontSymbol.NoteheadCircleX].includes(art.noteHeadDefault)
-            : [42,46,49,55,57].includes(n.percussionArticulation);
-          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,high?green:heads.get(midi(n))??(solo&&foot(n)?blue:ink));
+          const id=drumArt(n),out=midi(n);
+          if(id===42 && (wasOpen||closings.has(bar.index*16+b.displayStart/240)))closeMarks.add(b);
+          if(hatIds.includes(id)||id===44)wasOpen=id===46||id===92;
+          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,heads.get(out)??(foot(n)?blue:ink));
         }
       }
     }
@@ -741,7 +794,7 @@ function toGP(m,a){
     }
     return words.join(' ');
   }).join(' | ')).join('\n\\voice\n');
-  const score=a.importer.ScoreLoader.loadAlphaTex('\\tempo '+clamp(Math.round(m.bpm)||120,30,300)+' .\n\\track "드럼"\n\\staff {score} \\instrument percussion\n'+tex,settings);
+  const score=a.importer.ScoreLoader.loadAlphaTex('\\tempo '+clamp(Math.round(m.bpm)||120,30,300)+' .\n\\track "드럼"\n\\staff {score} \\instrument percussion\n'+(voices.length>1?'\\voice\n':'')+tex,settings);
   // GPIF의 InstrumentArticulation은 MIDI 번호가 아니라 해당 트랙 악기 목록의 순번이다.
   const empty=a.importer.ScoreLoader.loadAlphaTex('\\tempo 120 .\n\\track "Drum"\n\\staff {score} \\instrument percussion\nr.1',settings);
   const sample=new a.exporter.Gp7Exporter().export(empty,settings);
@@ -754,9 +807,12 @@ function toGP(m,a){
   track.staves[0].showStandardNotation=true;
   for(const bar of track.staves[0].bars)bar.clef=a.model.Clef.Neutral;
   score.title=m.title;
-  if(m.starts.length)score.instructions=prefix+JSON.stringify({starts:m.starts,duration:m.duration});
+  const closeHats=[];
+  m.bars.forEach((bar,i)=>bar.forEach((slot,j)=>{if(slot.includes(142))closeHats.push(16*i+j);}));
+  if(m.starts.length||closeHats.length)score.instructions=prefix+JSON.stringify({starts:m.starts,duration:m.duration,closeHats});
   track.staves[0].bars.forEach((bar,i)=>bar.voices.forEach((v,vi)=>v.beats.forEach((bt,j)=>{
-    for(const id of refs[vi][i][j]){
+    for(const mark of refs[vi][i][j]){
+      const id=mark===142?42:mark;
       if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');
       const n=new a.model.Note();n.percussionArticulation=index.get(id);bt.addNote(n);
     }
@@ -772,9 +828,10 @@ function toGP(m,a){
     const actual=Array.from({length:16},()=>[]);
     for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
       const art=check.percussionArticulations[n.percussionArticulation];
-      actual[bt.displayStart/240].push(art?.outputMidiNumber);
+      if(art?.id===92 && art.outputMidiNumber!==46)throw Error('반열림 하이햇 소리를 확인하지 못했어요.');
+      actual[bt.displayStart/240].push(art?.id===92?92:art?.outputMidiNumber);
     }
-    if(b.clef!==a.model.Clef.Neutral || actual.some((ids,k)=>ids.sort().join()!==[...m.bars[i][k]].sort().join()))
+    if(b.clef!==a.model.Clef.Neutral || actual.some((ids,k)=>ids.sort().join()!==m.bars[i][k].map(id=>id===142?42:id).sort().join()))
       throw Error((i+1)+'마디의 드럼 기호나 소리가 바뀌어 저장하지 않았어요.');
   }
   return bytes;
@@ -785,7 +842,7 @@ function review(m){
   m.bpm=suggestion.bpm;
   const d=document.createElement('dialog');
   d.style.cssText='width:min(760px,94vw);box-sizing:border-box;max-height:92dvh;border:1px solid #bed2e4;border-radius:14px;padding:14px;background:white;color:#143753;font:14px/1.5 system-ui';
-  d.innerHTML='<b style="font-size:18px">드럼 악보 확인 · 4/4박자</b><p>인식한 초안입니다. 쉼표, 심벌과 겹친 음을 확인하세요. 칸을 누르면 타격을 넣거나 뺄 수 있어요. 탐 위치와 열린 하이햇은 악보마다 다를 수 있어요.</p><label>빠르기 <input type="number" min="30" max="300" style="width:66px;padding:6px"> BPM</label> · '+suggestion.source+'<p><button>◀ 이전</button> <strong></strong> <button>다음 ▶</button> <label><input type="checkbox"> 16분음표</label></p><div style="overflow:auto;max-height:48dvh"></div><p style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:0"><button>취소</button><button style="color:white;background:#1864bf">GP 만들기</button></p>';
+  d.innerHTML='<b style="font-size:18px">드럼 악보 확인 · 4/4박자</b><p>인식한 초안입니다. 쉼표, 심벌과 겹친 음을 확인하세요. 칸을 누르면 타격을 넣거나 뺄 수 있어요. 하이햇 자리의 ⊗는 반열림, X 위의 ○는 열기, +는 닫기입니다. 원본 기호표와 대조해 주세요.</p><label>빠르기 <input type="number" min="30" max="300" style="width:66px;padding:6px"> BPM</label> · '+suggestion.source+'<p><button>◀ 이전</button> <strong></strong> <button>다음 ▶</button> <label><input type="checkbox"> 16분음표</label></p><div style="overflow:auto;max-height:48dvh"></div><p style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:0"><button>취소</button><button style="color:white;background:#1864bf">GP 만들기</button></p>';
   const img=document.createElement('img');
   img.alt='현재 마디 원본';img.style.cssText='display:block;max-width:100%;height:clamp(65px,14dvh,126px);object-fit:contain;margin:6px auto';
   d.querySelector('div').before(img);
@@ -802,7 +859,7 @@ function review(m){
     const step=fine.checked?1:2;
     grid.replaceChildren();grid.style.display='grid';grid.style.gridTemplateColumns='68px repeat('+(16/step)+',minmax(32px,1fr))';
     grid.style.gap='2px';
-    for(const [id,label] of [[0,'박'],[36,'킥'],[38,'스네어'],[42,'하이햇'],[46,'열린 햇'],[49,'크래시'],[51,'라이드'],[50,'높은 탐'],[48,'중간 탐'],[45,'낮은 탐']]){
+    for(const [id,label] of [[0,'박'],[36,'킥'],[38,'스네어'],[42,'하이햇'],[92,'반열림'],[46,'열린 햇'],[142,'닫기 +'],[49,'크래시'],[51,'라이드'],[50,'높은 탐'],[48,'중간 탐'],[45,'낮은 탐']]){
       const l=document.createElement('span');l.textContent=label;l.style.cssText='position:sticky;left:0;background:white;align-content:center';grid.append(l);
       for(let k=0;k<16;k+=step){
         const beat=k%4?['','e','&','a'][k%4]:String(1+k/4);
@@ -812,11 +869,27 @@ function review(m){
         const s=slots[k];
         cell.setAttribute('aria-label',label+' '+(k+1)+'번째 16분음표');
         function paint(){
-          const on=s.includes(id);cell.textContent=on?(id===46?'°×':id>=42&&![45,48,50].includes(id)?'×':'●'):'·';
-          cell.style.background=on?(tomInk[id]||([42,46,49].includes(id)?cymbalGreen:'#1761b9')):k%4?'#eff5fa':'#dbe8f5';
-          cell.style.color=on?(id===50||id===45?'#322235':'white'):'#49637c';cell.setAttribute('aria-pressed',on);
+          const on=s.includes(id);
+          cell.textContent=on?({92:'⊗',46:'○',142:'+',42:'×',49:'×',51:'×'}[id]||'●'):'·';
+          if(on&&(id===46||id===142)){
+            cell.style.lineHeight='15px';
+            const mark=document.createElement('span');mark.textContent=cell.textContent;
+            mark.style.cssText='display:block;color:#00756D;font-size:14px';
+            cell.replaceChildren(mark,'×');
+          }
+          cell.style.background=on?(hatIds.includes(id)?'#FFE6B3':drumInk[id]):k%4?'#eff5fa':'#dbe8f5';
+          cell.style.color=on?(hatIds.includes(id)?'#000000':id===48||id===45?'#142E23':'white'):'#49637c';
+          cell.setAttribute('aria-pressed',on);
         }
-        paint();cell.onclick=()=>{if(s.includes(id))s.splice(s.indexOf(id),1);else s.push(id);paint();fine.disabled=slots.some((a,j)=>j%2&&a.length);};
+        paint();cell.onclick=()=>{
+          if(s.includes(id))s.splice(s.indexOf(id),1);
+          else{
+            if(hatIds.includes(id))for(const old of hatIds)if(s.includes(old))s.splice(s.indexOf(old),1);
+            s.push(id);
+          }
+          if(hatIds.includes(id))draw();else paint();
+          fine.disabled=slots.some((a,j)=>j%2&&a.length);
+        };
       }
     }
   }

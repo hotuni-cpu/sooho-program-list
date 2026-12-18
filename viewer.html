@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 23:48">
+  <meta name="sooho-upgrade" content="2026-12-19 00:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2416,7 +2416,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=8"></script>
+<script src="drum-score.js?v=9"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -29271,10 +29271,13 @@ const GPV_BOOST = (() => {
           status.style.cssText='position:absolute;inset:0;display:grid;place-content:center;gap:18px;padding:20px;color:#273b57;background:white';
           status.textContent='동영상 악보 도구를 여는 중…';
           back.type='button';back.textContent='악보로 돌아가기';back.className='btn';status.append(back);
-          let closed=false,applying=false;
+          let closed=false,applying=false,closing=false;
           const current=()=>!closed && win.isConnected && score===S.score && original===S.curFiles?.[0];
-          const close=()=>{
-            if(closed||applying)return;
+          const close=async(saved=false)=>{
+            if(closed||applying||closing)return;
+            closing=true;
+            try{if(saved!==true&&frame.soohoCover?.flush&&!(await frame.soohoCover.flush()))return;
+            }catch(e){toast('작업 저장 실패: '+(e?.message||e),5000);return;}finally{closing=false;}
             closed=true;frame.soohoCover=null;win.close();win.remove();
             PART.cover=false;recoverView(score);ub.focus({preventScroll:true});
           };
@@ -29283,7 +29286,7 @@ const GPV_BOOST = (() => {
           const freeSound=()=>!AUX.bytes&&!AUX.busy&&!S.score?.backingTrack?.rawAudioFile?.length;
           async function apply({bytes,name,pdf,audio}){
             if(!current())throw Error('다른 곡이 열렸어요. 창을 닫고 곡을 확인해 주세요.');
-            if(applying||PART.reading||PART.busy)return;
+            if(applying||PART.reading||PART.busy)throw Error('다른 악보를 처리 중입니다. 끝난 뒤 다시 누르세요.');
             if(audio)audio=new File([audio],audio.name,{type:audio.type});
             applying=PART.reading=true;
             // 트랙 선택과 1번의 기존 확인 창은 바깥 문서에서 열린다. 실패하면 편집하던 영상을 그대로 돌려준다.
@@ -29310,7 +29313,7 @@ const GPV_BOOST = (() => {
                 let data=new Uint8Array(bytes);
                 const ns=AT.importer.ScoreLoader.loadScoreFromBytes(data,S.api.settings);
                 const choice=await gpUploadChoice(ns,name,part);
-                if(!choice)return;
+                if(!choice)throw Error('파트 선택을 취소했습니다. 기존 악보는 유지됩니다.');
                 if(pdf)data=await gpAddSrc(data,[pdf]);
                 await add(data,'커버 동영상 '+ns.masterBars.length+'마디',choice.part,{sourceIndex:choice.sourceIndex});
               }else if(pdf){
@@ -29319,12 +29322,12 @@ const GPV_BOOST = (() => {
               if(!added)throw Error('적용을 완료하지 못했어요. 악기와 캡처 영역을 확인해 주세요.');
             }finally{
               applying=PART.reading=false;
-              if(added||!current())close();
+              if(added||!current())close(true);
               else win.showModal();
             }
             if(audio && freeSound())await auxAttach(audio);
           }
-          frame.soohoCover={part,newSong,canAudio:freeSound(),apply,close,ready(){status.remove()}};
+          frame.soohoCover={part,newSong,draftKey:JSON.stringify([newSong?'new':String(score?.title||S.fileName),newSong?'':String(score?.artist||''),part]),canAudio:freeSound(),apply,close,ready(){status.remove()}};
           frame.addEventListener('load',()=>{
             if(status.isConnected)status.firstChild.nodeValue='동영상 악보 도구를 열지 못했어요. 연결을 확인해 주세요.';
           });

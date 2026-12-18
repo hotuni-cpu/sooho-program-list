@@ -45,6 +45,8 @@
  *
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
+import { privateStore } from './private-store.js';
+import { fullServer } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
 export { GptQuota };
@@ -59,7 +61,7 @@ const PAIR_MS = 10 * 60 * 1000;               // QR 토큰 유효 시간 10분
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Mcp-Protocol-Version, X-Sooho-Key, X-Sooho-Auth, X-Sooho-Store, Range',
   'Access-Control-Max-Age': '600',
 };
 const API = 'https://api.github.com';
@@ -401,12 +403,12 @@ const R2DIR = {
   'secret':       { open: false, json: true,  max: 64 * 1024 },          // 비밀번호 같은 것 (12-16 수호: 「시크릿 폴더를 하나 만들자, 뮤직 시크릿이 아닌 그냥 시크릿」)
 };
 const R2NAME = /^[A-Za-z0-9가-힣_.()-]{1,160}$/;
-async function r2dir(request, env, dir, name, url) {
+async function r2dir(request, env, dir, name, url, authorized) {
   const D = R2DIR[dir];
   if (!D) return text(404, '없어요');
   if (!env.MODELS) return text(503, '저장소(R2)가 연결되지 않았어요');
   const method = request.method, key = bearer(request);
-  const mine = roleOf(env, key) === 'admin' || (await isDevice(env, key));
+  const mine = authorized ?? (roleOf(env, key) === 'admin' || (await isDevice(env, key)));
   const P = dir + '/';
   if (!name) {
     if (method !== 'GET') return text(405, '허용되지 않은 요청이에요');
@@ -424,6 +426,7 @@ async function r2dir(request, env, dir, name, url) {
     return new Response(o.body, { status: 200, headers: { ...CORS, 'Content-Type': type, 'Cache-Control': 'no-store' } });
   }
   if (method === 'PUT') {
+    if (Number(request.headers.get('Content-Length')) > D.max) return text(413,'용량 초과');
     if (!D.open && !mine) return text(403, '등록된 기기나 관리자 암호가 필요해요');
     const body = await request.arrayBuffer();
     if (!body.byteLength || body.byteLength > D.max) return text(400, '크기가 맞지 않아요');
@@ -652,10 +655,10 @@ async function mcpOne(msg, env) {
     case 'tools/call': {
       if (p.name !== 'request') return { jsonrpc: '2.0', id: msg.id, error: { code: -32602, message: 'Unknown tool: ' + p.name } };
       try {
-        const out = await mcpRequest(env, p.arguments || {});
+        const out = env.connector ? await env.connector(p.arguments || {}) : await mcpRequest(env, p.arguments || {});
         return ok({ content: [{ type: 'text', text: JSON.stringify(out) }] });
       } catch (e) {
-        return ok({ content: [{ type: 'text', text: String((e && e.message) || e) }], isError: true });
+        return ok({ content: [{ type: 'text', text: env.connector ? '요청 처리 실패' : String((e && e.message) || e) }], isError: true });
       }
     }
     default:
@@ -716,8 +719,23 @@ export class BandRoom {
   webSocketError() { /* 무시 */ }
 }
 
+export const fullApi = { mcp, check, getModel, r2dir,
+  band(req,path,env) {
+    if (!env.BAND && path !== '/band/time') return text(503,'합주방 설정 필요');
+    return band(req,path,env);
+  }
+};
 export default {
   async fetch(request, env) {
+    if (env.SOOHO_FULL === '1') {
+      try {
+        const runtime = env.SOOHO_STORAGE === 'supabase' ? { ...env, MODELS: privateStore(env) } : env;
+        return await fullServer(request, runtime, fullApi);
+      }
+      catch { return json({error:'저장소 연결 실패'},503); }
+    }
+    if (new URL(request.url).pathname === '/capabilities') return json({full:false});
+    if (request.headers.has('x-sooho-store')) return json({error:'저장소 전환 전입니다'},409);
     ENV0 = env;
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {

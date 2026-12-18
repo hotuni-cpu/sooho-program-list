@@ -555,8 +555,17 @@ var hex = (b) => Array.from(new Uint8Array(b), (v) => v.toString(16).padStart(2,
 async function valid(bytes, f) {
   return !!bytes && (f.bytes ? bytes.length === f.bytes : bytes.length > 0 && bytes.length <= f.maxBytes) && hex(await crypto.subtle.digest("SHA-256", bytes)) === f.sha256;
 }
+let transportReady;
+async function loadTransport() {
+  // Only the model archive runs on the remote API. Preserve the original local assets.
+  try {
+    await import(new URL('../../supabase-backup-config.js',import.meta.url).href);
+    await import(new URL('../../server-failover.js',import.meta.url).href);
+  } catch { /* Local standalone install still works without the optional adapter. */ }
+}
 async function download(url, f, weight, enabled) {
   if (!enabled) throw Error("wifi");
+  if (String(url).startsWith(host)) await (transportReady ||= loadTransport());
   const response = await fetch(url, { credentials: "omit", redirect: "error", signal: AbortSignal.timeout(24e4) });
   if (response.status !== 200 || !response.body) throw Error("response");
   const size = f.bytes || Number(response.headers.get("content-length")) || f.maxBytes;

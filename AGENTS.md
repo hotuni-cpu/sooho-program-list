@@ -39,6 +39,7 @@
 - 아티팩트 제목 모양(2026-12-16 15:05 수호 「v버전을 붙여줘 … 여기에」): `수호의 프로그램 리스트 v2026-12-16 15:04` — 판 앞에 v.
 - 올리면 열린 앱이 새로고침된다 — 수호가 앱에서 무언가 설치·시험 중이면 끝난 뒤 올린다.
 - 앱(APK)을 올릴 때는 클로드 버전(주황 앱)도 함께, 받는 주소도 적는다.
+- 전체 서버 전환(12-18 10:20)은 별도 운영 전환 작업이다. worker/full-server.js 및 worker/private-store.js는 Supabase와 공유한다. SOOHO_FULL 및 generation을 켜기 전에 쓰기 정지·백업과 이전 확인, 같은 저장소/세대 대조가 필요하다. 실패 응답이나 시간 초과를 이유로 이미 전송한 쓰기나 GPT 검토를 두 번 실행하지 않는다. 실제 서버와 합주를 호출하지 않는 시험은 tests/full-backup-check.mjs와 tests/server-failover-bridge-check.js를 사용한다.
 - 공유 서버(worker/)는 main 에 올리면 GitHub Actions 「공유 서버 올리기」가 Cloudflare 에 저절로 올린다(비밀 CLOUDFLARE_API_TOKEN).
 
 ### 프로그램 만들기

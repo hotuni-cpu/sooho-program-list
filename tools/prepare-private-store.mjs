@@ -1,0 +1,98 @@
+// Offline-development artifact. Run only during an explicitly approved, write-frozen migration.
+// Requires Node 22+ and @aws-sdk/client-s3 in the operator environment. Never logs file names or keys.
+import {pathToFileURL} from 'node:url';
+import {privateStore} from '../worker/private-store.js';
+import {s3Bucket} from '../supabase/functions/sooho-backup/bucket.js';
+import {digest,FILE,FIX,meta} from '../worker/full-server.js';
+const ROOT='sooho-v2/',onlyIf={etagDoesNotMatch:'*'};
+async function checked(dest,k,bytes,type,sha){
+  const expected=await digest(bytes);
+  if(sha&&expected!==sha)throw Error('source digest');
+  let obj=await dest.get(k);
+  if(!obj){
+    if(!await dest.put(k,bytes,{onlyIf,httpMetadata:{contentType:type},...(sha?{sha256:sha}:{})}))throw Error('write conflict');
+    obj=await dest.get(k);
+  }
+  if(!obj||await digest(await obj.arrayBuffer())!==expected)throw Error('destination differs');
+  return expected;
+}
+async function scan(bucket){
+  const found=[];let cursor;
+  do{
+    const page=await bucket.list({prefix:'',limit:1000,cursor});
+    for(const o of page.objects){
+      if(/^(?:music-(?:score|notice|learn|work)|secret|whisper|homr)\//.test(o.key)||/^(wt-(enc|dec)|mms-fa)\.(json|\d\d\.bin)$|^(tokenizer|generation_config)\.json$/.test(o.key))found.push(o);
+    }
+    cursor=page.truncated?page.cursor:null;if(page.truncated&&!cursor)throw Error('missing cursor');
+  }while(cursor);
+  return found;
+}
+export async function prepare({src,dest,assets,load,generation,apply=false,emptyRegistry=false}){
+  if(!/^[a-zA-Z0-9_-]{12,80}$/.test(generation))throw Error('generation');
+  if(await dest.get(ROOT+'ready.json'))throw Error('store already active');
+  const all=await assets(),shared=all.filter(a=>FILE.test(a.name)||FIX.test(a.name));
+  if(!shared.length)throw Error('empty release');
+  const reg=all.find(a=>a.name==='devices.json');
+  if(!reg&&!emptyRegistry)throw Error('missing registry');
+  const privateKeys=await scan(src);
+  if(!privateKeys.length)throw Error('empty R2 source');
+  const report={shared:shared.length,private:privateKeys.length,registry:!!reg,applied:false};
+  if(!apply)return report;
+  const data=reg?JSON.parse(new TextDecoder().decode(await load(reg))):{devices:[]};
+  if(!Array.isArray(data.devices)||!data.devices.every(x=>/^[0-9a-f]{64}$/.test(x)))throw Error('invalid registry');
+  const index={};
+  for(const a of shared){
+    const bytes=await load(a),size=bytes.byteLength;
+    if(size!==a.size||!size)throw Error('source size changed');
+    const hash=await digest(bytes),isJSON=a.name.endsWith('.json');
+    const type=isJSON?'application/json; charset=utf-8':'application/octet-stream';
+    if(a.digest&&a.digest!=='sha256:'+hash)throw Error('GitHub digest failure');
+    await checked(dest,ROOT+'objects/'+hash,bytes,type);
+    index[a.name]={size,hash,type};
+    if(isJSON&&FILE.test(a.name))index[a.name].meta=meta(JSON.parse(new TextDecoder().decode(bytes)));
+  }
+  if(src!==dest){
+    for(const o of privateKeys){
+      const srcObj=await src.get(o.key);
+      if(!srcObj||srcObj.size!==o.size)throw Error('source changed');
+      const bytes=await srcObj.arrayBuffer();if(bytes.byteLength!==o.size)throw Error('truncated R2 response');
+      await checked(dest,o.key,bytes,srcObj.httpMetadata?.contentType||'application/octet-stream',srcObj.checksums?.toJSON().sha256);
+    }
+  }
+  const snapshot=rows=>JSON.stringify(rows.map(o=>[o.name||o.key,o.id,o.size,o.updated_at||o.uploaded]).sort());
+  if(snapshot(all)!==snapshot(await assets())||snapshot(privateKeys)!==snapshot(await scan(src)))throw Error('source changed during migration');
+  const putJSON=(key,value)=>checked(dest,ROOT+key,new TextEncoder().encode(JSON.stringify(value)),'application/json');
+  await putJSON('devices.json',{devices:data.devices,tokens:[]});
+  await putJSON('shared.json',index);
+  const ready=await dest.put(ROOT+'ready.json',JSON.stringify({generation,storage:src===dest?'r2':'supabase',shared:shared.length,private:privateKeys.length}),{onlyIf});
+  if(!ready)throw Error('concurrent activation');
+  return {...report,applied:true};
+}
+async function main(){
+  const env=process.env,apply=process.argv.includes('--apply');
+  if(!env.GH_TOKEN||!['supabase','r2'].includes(env.SOOHO_STORAGE))throw Error('missing settings');
+  if(apply&&env.SOOHO_FROZEN!=='YES')throw Error('writes must be frozen');
+  const sdk=await import('@aws-sdk/client-s3');
+  const src=s3Bucket(sdk,k=>env[k]),dest=env.SOOHO_STORAGE==='supabase'?privateStore(env):src;
+  const api='https://api.github.com/repos/hotuni-cpu/sooho-program-list/releases/';
+  async function get(suffix,accept='application/vnd.github+json'){
+    const r=await fetch(api+suffix,{redirect:'manual',headers:{Accept:accept,Authorization:'Bearer '+env.GH_TOKEN,'User-Agent':'sooho-private-migration'}});
+    if(r.ok)return r;
+    if(r.status===302&&accept==='application/octet-stream'){
+      const url=new URL(r.headers.get('location'));
+      if(!['https://release-assets.githubusercontent.com','https://objects.githubusercontent.com','https://github-releases.githubusercontent.com'].includes(url.origin))throw Error('disallowed asset origin');
+      const response=await fetch(url,{redirect:'error',credentials:'omit'});if(response.ok)return response;
+    }
+    throw Error('unavailable release asset');
+  }
+  const assets=async()=>{
+    const {id}=await (await get('tags/sounds')).json(),all=[];
+    for(let page=1;;page++){
+      const rows=await (await get(id+'/assets?per_page=100&page='+page)).json();
+      all.push(...rows);if(rows.length<100)return all;
+    }
+  };
+  console.log(await prepare({src,dest,assets,load:async a=>(await get('assets/'+a.id,'application/octet-stream')).arrayBuffer(),
+    generation:env.STORE_GENERATION,apply,emptyRegistry:env.SOOHO_EMPTY_REGISTRY==='YES'}));
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main().catch(()=>{console.error('Migration stopped. Check the isolated target, source access and counts before any cutover.');process.exitCode=1;});

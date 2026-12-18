@@ -19,6 +19,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    if(u.hostname==='test.invalid'&&/^\/[\w.-]+\.js$/.test(p)&&fs.existsSync(root+p))return r.fulfill({path:root+p});
    return r.fulfill({status:404,headers});
   });
+  await page.route('https://ntfy.sh/**',r=>r.abort());
   await page.addInitScript(()=>Object.assign(localStorage,{'gpv.myInst':sessionStorage.mobileRestart?'드럼':'모든 파트','gpv.hzAll':'0','gpv.hzOne':'0','gpv.phoneHere':'1','gpv.phone':sessionStorage.mobileRestart?'phone':'pc'}));
   await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.testPart?.S.api);
@@ -302,6 +303,29 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   });
   await restart('일렉기타 2',duet);
   assert.deepEqual(errors,[]);
+  // 원본의 2단 설정이 남은 기타와 가사만 있는 보컬.
+  await page.evaluate(()=>{
+    const {AT,S,loadScore}=testPart;
+    localStorage.setItem('gpv.myInst','모든 파트');
+    localStorage.setItem('gpv.hzAll','0');
+    document.querySelector('#selProfile').value='scoretab';
+    const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 136 . '+
+      '\\track "보컬" \\staff {score} \\tuning piano \\instrument 53 r.1 | r.1 '+
+      '\\track "일렉기타 1" \\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 27 7.3.1 | 6.2.1',S.api.settings);
+    sc.tracks[0].staves[0].bars[1].voices[0].beats[0].lyrics=['노래'];
+    loadScore(sc,'combined.gp',false);
+  });
+  await visible(["일렉기타 1"]);
+  assert.equal(await page.evaluate(()=>testPart.S.systems[0].staffs.length),1);
+  await selectPart("모든 파트");
+  await visible(['보컬','일렉기타 1']);
+  assert.deepEqual(await page.evaluate(()=>{
+    const {S}=testPart, st=S.score.tracks[1].staves[0], rows=S.systems[0].staffs;
+    return [st.showTablature,st.showStandardNotation,rows.length,rows[0].h<=3,rows[1].h>20,
+      st.bars[0].voices[0].beats[0].notes[0].realValue];
+  }),[true,false,2,true,true,62]);
+  assert.deepEqual(errors,[]);
+  console.log('PASS lyrics without empty staff and one six-line guitar TAB with unchanged pitch');
   console.log('PASS real reload with stale all-parts setting, legacy drum, bass and named guitar duet');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

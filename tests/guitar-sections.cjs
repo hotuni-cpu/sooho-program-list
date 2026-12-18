@@ -105,6 +105,10 @@ async function batch(label,guitar,state){
   assert.equal(numberedFixture(undefined,false).bars[0].beats.length,9);
   assert.equal(numberedFixture(3,false).report.numberedBars,undefined);
   require('../tabgp.js');
+  const bendXml=TabGP.buildGpif({title:'bend',artist:'',tuning:[40,45,50,55,59,64],instrument:'electric',timeSig:[4,4],bpm:136,
+    bars:[{beats:[1,2].map(bendSemitones=>({units:8,notes:[{string:3,fret:7,pitch:62,bendSemitones}]}))}]});
+  assert.deepEqual([...bendXml.matchAll(/name="BendDestinationValue"><Float>([0-9]+)/g)].map(m=>+m[1]),[50,100]);
+  assert(!bendXml.includes('name="Slide"'));
   const xml=TabGP.buildGpif({title:'test',artist:'',tuning:[40,45,50,55,59,64],instrument:'acoustic',timeSig:[4,4],bpm:136,
     bars:[{beats:Array.from({length:4},(_,i)=>({units:1,triplet:i<3,notes:[{string:2,fret:5,pitch:55}]}))}]});
   assert.equal((xml.match(/<PrimaryTuplet num="3" den="2"/g)||[]).length,1);

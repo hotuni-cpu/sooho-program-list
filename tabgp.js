@@ -230,6 +230,12 @@
             pitchXml('ConcertPitch', pitch) + pitchXml('TransposedPitch', pitch + 12) +
             `<Property name="String"><String>${n.string}</String></Property><Property name="Fret"><Fret>${fret}</Fret></Property>` +
             (n.dead && !xs ? '<Property name="Muted"><Enable/></Property>' : '') +
+            // GPIF 벤드 값은 반음에 50. TAB 줄과 프렛은 원래 누른 위치다.
+            ([1,2].includes(n.bendSemitones) ?
+              '<Property name="Bended"><Enable/></Property>' +
+              '<Property name="BendOriginOffset"><Float>0</Float></Property><Property name="BendOriginValue"><Float>0</Float></Property>' +
+              '<Property name="BendDestinationOffset"><Float>100</Float></Property>' +
+              '<Property name="BendDestinationValue"><Float>'+50*n.bendSemitones+'</Float></Property>' : '') +
             (n.slide ? `<Property name="Slide"><Flags>${n.slide}</Flags></Property>` : '') +
             (n.hopoOrigin ? '<Property name="HopoOrigin"><Enable/></Property>' : '') + (n.hopoDest ? '<Property name="HopoDestination"><Enable/></Property>' : '') +
             `<Property name="Midi"><Number>${pitch}</Number></Property></Properties></Note>`);

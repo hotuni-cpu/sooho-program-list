@@ -98,7 +98,7 @@ async function fixture(browser,file,phone,hz,canvas,down){
    assert.equal(sizes.length,2);
    assert(Math.abs(sizes[0]/sizes[1]-.8)<.001,'기타와 베이스 숫자 비율');
    assert(a.positions.length>0&&a.positions.every(([x,m,y])=>Math.abs(m-(x+y)/2)<.01),'셋잇단음표 중심');
-   if(!canvas)assert(a.parens.length&&a.parens.every(v=>v[1]==='scaleY(0.5)'),'굵은 글꼴 괄호');
+   if(!canvas)assert(a.parens.length&&a.parens.every(v=>v[0]==='(\u00a0\u00a0)'&&v[1]==='scale(0.77, 0.5)'),'굵은 글꼴 괄호');
    const frets=points.filter(q=>q.t==='7'&&q.size===sizes[0]);
    const gap=f=>{const lines=points.filter(q=>q.line&&Math.abs(q.y-f.y)<1);
      return [f.x-Math.max(...lines.filter(q=>q.x<f.x).map(q=>q.x+q.w)),Math.min(...lines.filter(q=>q.x>f.x).map(q=>q.x))-f.x]};

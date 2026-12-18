@@ -121,6 +121,115 @@
     return pdfP;
   }
   const isPdf = f => f && !f.getContext && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+  // 한 곡의 각 기타를 차례로 인쇄한 영상/사진 PDF. 줄 왼쪽의 세로 악기명과
+  // 분리된 번호를 검사한다. 마디 수, 페이지 중간, 곡명으로 자르지 않는다.
+  function guitarLabel(ink,x0,y0,g){
+    if(g<9 || x0<1.6*g)return 0;
+    const col=(u,v)=>ink(Math.round(x0+u*g),Math.round(y0+v*g));
+    const rows=[];
+    for(let j=0;j<5*g;j++){
+      let n=0;
+      for(let x=Math.round(-1.6*g);x<-.34*g;x++)if(col(x/g,j/g))n++;
+      if(n)rows.push(j);
+    }
+    if(!rows.length || rows[0]<.25*g || rows[0]>1.3*g || rows.at(-1)<4*g || rows.at(-1)>4.9*g)return 0;
+    const cut=rows.findIndex((v,i)=>i && v-rows[i-1]>.25*g);
+    if(cut<2 || rows[cut]<1.25*g || rows[cut]>2*g || rows[cut-1]-rows[0]>.68*g)return 0;
+    // 회전된 숫자 중심부의 폭. 1의 세로획과 2의 대각선/아랫획을 구분.
+    let lo=Infinity,hi=-Infinity;
+    for(let x=Math.ceil(-1.17*g);x<=-.6*g;x++)for(let j=0;j<cut;j++)
+      if(col(x/g,rows[j]/g)){lo=Math.min(lo,rows[j]);hi=Math.max(hi,rows[j]);}
+    if(hi<lo)return 0;
+    return hi-lo<g*.38 ? 1 : 2;
+  }
+
+  function captureRows(c){
+    if(!c.getContext || c._printedBars?.length || c._vec?.glyphs?.length)return [];
+    const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;
+    const gray=(x,y)=>d[(y*w+x)*4+1], peaks=[], rows=[];
+    for(let y=0;y<h;y++){
+      let n=0;
+      for(let x=0;x<w;x+=3)if(gray(x,y)<241)n++;
+      if(n<w*.30/3)continue;
+      const a=peaks.at(-1);
+      if(a && y-a.end<=2){a.end=y;if(n>a.n){a.n=n;a.y=y;}}
+      else peaks.push({y,end:y,n});
+    }
+    for(let i=0;i+5<peaks.length;i++){
+      const lines=peaks.slice(i,i+6).map(a=>a.y),top=lines[0],bot=lines[5],g=(bot-top)/5;
+      if(Math.min(...peaks.slice(i,i+6).map(a=>a.n))<Math.max(...peaks.slice(i,i+6).map(a=>a.n))*.5 || g<9 || g>w/32 || lines.some((v,k)=>Math.abs(v-top-k*g)>g*.16))continue;
+      const ends=[];
+      for(let x=0;x<w;x++){
+        let count=0;
+        for(const y of lines)if(gray(x,y)<241)count++;
+        if(count>=5)ends.push(x);
+      }
+      if(ends.length<w*.30)continue;
+      const x0=ends[0], x1=ends.at(-1), bars=[];
+      for(let x=Math.ceil(x0+3*g);x<x1-g;x++){
+        let n=0;
+        for(let y=top;y<=bot;y++)if(gray(x,y)<215)n++;
+        if(n<g*4.5)continue;
+        // 박자 기둥은 타브 아래까지 내려가므로 마디선에서 제외한다.
+        let below=0;
+        for(let y=bot+2;y<bot+g;y++)if(gray(x,y)<215)below++;
+        if(below>g*.45)continue;
+        if(!bars.length || x-bars.at(-1)>g*.55)bars.push(x);
+      }
+      rows.push({top,bot,g,x0,x1,lines,bars,label:guitarLabel((x,y)=>gray(x,y)<166,x0,top,g)});
+      i+=5;
+    }
+    return rows;
+  }
+
+  async function guitarPages(pages,part,choose){
+    const groups=pages.map(captureRows),all=groups.flat();
+    if(!all.length || !all[0].label)return pages;
+    const labels=[...new Set(all.map(r=>r.label).filter(Boolean))];
+    if(labels.length>1 && !part)part=await choose(labels);
+    else if(!part)part=labels[0];
+    if(!part)return null;
+    if(!labels.includes(part))throw Error('이 PDF에서 기타 '+part+' 시작 표시를 찾지 못했어요.');
+    const out=[];
+    let active=0,first=1;
+    for(const [i,rows] of groups.entries()){
+      const c=pages[i],ctx=c.getContext('2d'),selected=[];
+      for(const r of rows){
+        active=r.label||active;
+        if(active===part){r.first=first;first+=r.bars.length+1;selected.push(r);}
+      }
+      if(!selected.length)continue;
+      ctx.save();ctx.fillStyle='#fff';
+      for(const [j,r] of rows.entries()){
+        if(selected.includes(r))continue;
+        const y=j?(rows[j-1].bot+r.top)/2:0;
+        const end=rows[j+1]?(r.bot+rows[j+1].top)/2:c.height;
+        ctx.fillRect(0,y,c.width,end-y);
+      }
+      ctx.restore();
+      // 옅은 가로선만 판독용으로 진하게 한다. 숫자 주변의 빈칸은 유지한다.
+      for(const r of selected)for(const y of r.lines){
+        const strip=ctx.getImageData(r.x0,y,r.x1-r.x0+1,1),d=strip.data;
+        for(let k=0;k<d.length;k+=4)if(d[k+1]<241 && d[k+1]>155)d[k]=d[k+1]=d[k+2]=150;
+        ctx.putImageData(strip,r.x0,y);
+      }
+      c._guitarRows=selected;
+      out.push(c);
+    }
+    return out;
+  }
+  function captureEdges(c,m){
+    if(!c._guitarRows)return;
+    const rows=c._guitarRows;
+    m.staves=rows.map(r=>{
+      const s=m.staves.find(s=>s.lines.length===6 && Math.abs(s.top-r.top)<r.g*.4);
+      if(!s)throw Error('기타 여섯 줄을 모두 확인할 수 없어 변환을 멈췄어요. 원본 크기를 확인해 주세요.');
+      s.printedFirst=r.first;
+      s.bars=r.bars;s.partEdges=[r.x0,...r.bars,r.x1];s.partHead=r.x0+r.g*(r.label?5.6:2.1);
+      return s;
+    });
+  }
+
   // 인쇄된 마디 번호가 연속이고 실제 여섯 줄을 가로지르는 세로선과 일치할 때만 사용한다.
   // 벤딩이 마디선을 지나거나 프렛을 하나도 읽지 못해도 다음 마디가 당겨지지 않게 한다.
   function numberedTabEdges(c,m){
@@ -1180,6 +1289,7 @@
           try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0, photo: !!(opt.photoCanvas && f && !f.getContext) });
           /* 오선보의 박자(notebeat.js): 타브에 박자 기둥이 없는 악보용 */
+          captureEdges(c,m);
           numberedTabEdges(c,m);
           try { markParens(c, m); } catch (e) { /* 무시 */ }
           if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
@@ -2746,5 +2856,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.124', partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.125', guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

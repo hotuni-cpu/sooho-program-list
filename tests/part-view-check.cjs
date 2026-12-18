@@ -120,13 +120,19 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.locator('#myInstPop [data-a=x]').click();
   await page.setViewportSize({width:900,height:1180});
   const files=await page.evaluate(()=>{
-    const {AT,S}=testPart, D=globalThis.SoohoDrums, d=D.draft('별빛',4);
-    d.bars=Array.from({length:4},()=>Array.from({length:16},(_,i)=>i%4===0?[36]:[]));
+    const {AT,S}=testPart;
     const make=(name,n)=>{
       const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "'+name+'" \\staff {score} \\tuning piano \\instrument 53 '+Array(n).fill(':4 C4 D4 E4 F4').join(' | '),S.api.settings);
       return Array.from(new AT.exporter.Gp7Exporter().export(sc,S.api.settings));
     };
-    return [Array.from(D.toGP(d,AT)),make('보컬',4),make('베이스',3),make('건반',5),make('일렉기타 1',4)];
+    // 구형 드럼 GP에는 같은 이름의 임시 보컬이 여럿 있고 일부는 타악기 설정을 물려받았다.
+    const drums=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . '+
+      '\\track "드럼" \\staff {score} \\instrument percussion '+Array(4).fill(':4 36 38 36 38').join(' | ')+
+      ' \\track "보컬" \\staff {score} \\instrument percussion r.1 | r.1 | r.1 | r.1'+
+      ' \\track "보컬" \\staff {score} \\instrument percussion r.1 | r.1 | r.1 | r.1'+
+      ' \\track "보컬" \\staff {score} \\tuning piano \\instrument 53 r.1 | r.1 | r.1 | r.1',S.api.settings);
+    const drumBytes=new AT.exporter.Gp7Exporter().export(drums,S.api.settings);
+    return [Array.from(drumBytes),make('보컬',4),make('베이스',3),make('건반',5),make('일렉기타 1',4)];
   });
   const id=i=>i.toString(16).padStart(24,'0'), folder=id(100), sound=id(200);
   const row=(i,part,extra={})=>({id:id(i),at:100+i,kind:'score',folder,title:'별빛',part,gpName:'별빛('+part+').gp',gp:true,files:{gp:true},hasAudio:true,audioId:sound,...extra});
@@ -168,12 +174,13 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await visible(['건반','보컬','드럼','베이스']);
   assert.deepEqual(reads.slice(1).map(x=>x[0]).sort(),[1,2,3,4]);
   assert.equal(await page.evaluate(()=>testPart.S.partSheet.score.masterBars.length),5);
-  assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.map(t=>t.name)),['드럼']);
+  assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.map(t=>t.name)),['드럼','보컬','보컬','보컬']);
   console.log('PASS shared folder, same recording, newest parts, short/long scores, failed part isolated');
   retry=false; await selectPart('모든 파트');
   const combined=['건반','보컬','일렉기타 1','드럼','베이스'];
   await visible(combined);
   assert.deepEqual(reads.slice(5),[[4,'gp']]);
+  assert.match(await page.locator('#btnMyInst').getAttribute('title'),/추가 악보 4개 .*공유폴더에서 받음 1개, 기기에서 열기 3개/);
   await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
   await visible(combined);
   await page.locator('#btnMyInst').click();

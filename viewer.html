@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 15:14">
+  <meta name="sooho-upgrade" content="2026-12-18 15:24">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5442,6 +5442,8 @@ const GPV_BOOST = (() => {
   });
   function allPartsOn() { try { return localStorage.getItem('gpv.myInst') === ALLP; } catch (e) { return false; } }
   function partRank(t) {
+    // 이전 드럼 GP가 보컬용 쉼표 트랙에 남긴 타악기 설정은 표시 순서에 쓰지 않는다.
+    if (/^보컬$/.test(String(t.name || '').trim()) && t.staves?.length && !hasPartNotes(t)) return PART_KIND['보컬'];
     if (t.isPercussion || t.staves?.some(st => st.isPercussion) || /드럼|drum|perc/i.test(t.name || '')) return 10.2;
     const nm = String(t.name || '').trim();
     if (/보컬|vocal|voice|vox|melod|멜로디|노래/i.test(nm)) return /\s*2$/.test(nm) ? 0.5 : 0;
@@ -5455,7 +5457,8 @@ const GPV_BOOST = (() => {
   const hasPartNotes = t => t.staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes?.length))));
   function primaryVocal(score) {
     const vocals = score.tracks.filter(t => partRank(t) === 0);
-    return vocals.find(hasPartNotes) || vocals.find(t => t.staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.__ly || bt.lyrics || []).some(x => String(x || '').trim())))))) || vocals[0];
+    const preferred = vocals.slice().sort((a,b)=>Number(a.isPercussion)-Number(b.isPercussion));
+    return preferred.find(hasPartNotes) || preferred.find(t => t.staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.__ly || bt.lyrics || []).some(x => String(x || '').trim())))))) || preferred[0];
   }
   // 이미 만들어진 중복 빈 보컬은 보기에만 한 줄로 정리한다. 실제 보컬, 보컬 2와 GP 원본은 보존한다.
   function orderedPartIndices(score) {
@@ -28171,7 +28174,7 @@ const GPV_BOOST = (() => {
     }
     // 한 곡의 같은 판만 메모리에 둔다. 음원·원본 PDF·공유 수정은 요청하지 않는다.
     let partJob=null, partFiles=new Map();
-    S.cancelPartRead=()=>{partJob=null;partFiles.clear();S.partSheet=null;gaugeEnd('partRead');};
+    S.cancelPartRead=()=>{partJob=null;partFiles.clear();S.partSheet=null;gaugeEnd('partRead');window.__gpvMyInstLabel?.();};
     S.readParts=async function(){
       const owner=S.score, files=S.curFiles, file=S.fileName;
       if(partJob?.owner===owner)return;
@@ -28186,7 +28189,7 @@ const GPV_BOOST = (() => {
         const rows=selection?.others || [], results=new Array(rows.length);
         const versions=new Set(rows.map(row=>row.id+'|'+row.at));
         for(const key of partFiles.keys())if(!versions.has(key))partFiles.delete(key);
-        let next=0, done=0;
+        let next=0, done=0, fetched=0;
         failed=selection?.missing || 0;
         const read=async()=>{
           while(current() && next<rows.length){
@@ -28195,7 +28198,8 @@ const GPV_BOOST = (() => {
               let bytes=row.at && partFiles.get(key);
               if(!bytes){
                 const rec=await BOX.get(row.id).catch(()=>null);
-                bytes=row.at && rec?.at===row.at && rec.gp?.size ? new Uint8Array(await rec.gp.arrayBuffer()) : await shGet(row.id+'.gp');
+                if(row.at && rec?.at===row.at && rec.gp?.size) bytes=new Uint8Array(await rec.gp.arrayBuffer());
+                else { bytes=await shGet(row.id+'.gp'); fetched++; }
               }
               if(!current())return;
               const score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
@@ -28210,6 +28214,11 @@ const GPV_BOOST = (() => {
         if(!current())return;
         const parts=results.filter(Boolean);
         S.partSheet=sharedSheet(owner,selection,parts);
+        window.__gpvMyInstLabel?.();
+        if(rows.length && !failed){
+          const b=$('btnMyInst');
+          if(b)b.title+=' · 추가 악보 '+parts.length+'개 (공유폴더에서 받음 '+fetched+'개, 기기에서 열기 '+(parts.length-fetched)+'개)';
+        }
         allPartsRedraw();window.__gpvRefreshPartMenu?.();
         if(failed)toast('공유 악보 '+failed+'개를 못 받았어요. 받은 파트부터 펼쳤어요. 모든 파트를 다시 누르면 재시도해요.',5000);
       }catch(e){

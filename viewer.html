@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 15:56">
+  <meta name="sooho-upgrade" content="2026-12-18 16:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5469,6 +5469,16 @@ const GPV_BOOST = (() => {
   function initialPart(score, fileName, isSample) {
     if (isSample) return null;
     const active = score.tracks.filter(hasPartNotes);
+    // 여러 악기가 실제로 연주하는 GP는 파일 끝에 명시된 파트가 악보에도 있을 때만 선택한다.
+    if (active.length > 1) {
+      const tag = String(fileName || '').normalize('NFKC').trim().match(/(?:\(([^()]+)\)|\[([^\[\]]+)\])\s*\.gp[34578x]?$/i);
+      if (!tag) return null;
+      let kind = instrumentLabel(tag[1] || tag[2]);
+      if (kind === '일렉기타') kind = '일렉기타 1';
+      if (!PART_ORDER.includes(kind)) return null;
+      const t = active.find(t => partRank(t) === PART_KIND[kind]);
+      return t ? {kind, index:score.tracks.indexOf(t)} : null;
+    }
     // 가사만 있는 자동 보컬은 별도 연주 악기로 세지 않는다.
     const t = active.length === 1 ? active[0] : score.tracks.length === 1 ? score.tracks[0] : null;
     if (!t) return null;
@@ -5581,7 +5591,7 @@ const GPV_BOOST = (() => {
     const ts = score.tracks;
     if (part === '보컬') { const t = primaryVocal(score); return t ? ts.indexOf(t) : -1; }
     if (part === '드럼') {
-      const drum=ts.findIndex(t=>t.staves.some(st=>st.isPercussion));
+      const drum=ts.findIndex(t=>t.staves.some(st=>st.isPercussion) && hasPartNotes(t));
       if(drum>=0)return drum;
     }
     const exact = ts.findIndex(t => String(t.name || '').trim() === part);
@@ -5735,7 +5745,7 @@ const GPV_BOOST = (() => {
     S.trackIndex = chosenPart ? chosenPart.index : guessTrack(score);
     /* 곡을 열 때 내 악기의 파트가 그 곡에 있으면 그 파트부터 보여 준다 (12-15 18:24 수호: 「일렉을 올렸는데 베이스 악보가 나오는 문제」 — 내 악기가 일렉기타 1 인데 다시 열면 베이스였다).
        그 악기의 트랙이 없거나 음이 하나도 없는 트랙(저절로 만든 빈 보컬)이면 전처럼 */
-    try { const mp = myPart(); if (mp && score.tracks.length > 1) { const k = partTrackOf(score, mp);
+    try { const mp = myPart(); if (!chosenPart && mp && score.tracks.length > 1) { const k = partTrackOf(score, mp);
         if (k >= 0 && k !== S.trackIndex && score.tracks[k].staves[0].bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length)))) S.trackIndex = k; } } catch (e) { /* 무시 */ }
     try { el.paper.classList.remove('no-part'); } catch (e) { /* 무시 */ }   // 다른 곡을 열면 비운 악보 칸은 다시 보임 (12-15 07:28)
     if (CLK.silent) silentStop();
@@ -10133,7 +10143,7 @@ const GPV_BOOST = (() => {
     try { const nm = fs => (fs || []).map(f => f.name).join('|');
       if (!restoring && !S.backing && S.curFiles && S.curFiles.length && nm(S.curFiles) !== nm(files)) { S.backStack = (S.backStack || []).filter(x => nm(x) !== nm(S.curFiles)); S.backStack.push(S.curFiles); if (S.backStack.length > 5) S.backStack.shift(); if (S.backSave) S.backSave(); }
       if (S.backSync) S.backSync(); } catch (e) { /* 무시 */ }
-    if (restoring) S.keepPartViewFile = files[0];
+    // 지난 악보도 처음 열 때처럼 파트를 판별한다. 내부에서 트랙을 추가할 때만 선택을 유지한다.
     S.curFiles = files;
     // 공유 악보로 받은 곡이면 이 기기에 저장된 그 곡의 보기 옵션을 먼저 맞춘다
     try { const so = shoptGet(files[0].name); if (so && so.view && window.gpvOpts && window.gpvOpts.apply(so.view)) viewReapply(); } catch (e) { /* 무시 */ }

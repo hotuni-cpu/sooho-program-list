@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 00:27">
+  <meta name="sooho-upgrade" content="2026-12-19 00:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3118,7 +3118,7 @@ const GPV_BOOST = (() => {
     try { chordFontApply(settings); } catch (e) { console.warn('코드 글꼴', e); }
     /* 줄 간격을 촘촘하게 (2026-12-01 수호: 「계이름은 4선지랑 더 붙이고 가사도 더 붙여, 다음 줄 코드도 윗줄 가사와 더 붙여, 1줄이 원래 더 들어가야 해」):
        줄(시스템) 위·아래 여백 10→2, 가사 줄 사이 5→1, 효과 줄 아래 2→1 */
-    try { const d = settings.display; d.systemPaddingTop = 2; d.systemPaddingBottom = sysPadBottom(); d.lyricLinesPaddingBetween = 1; d.effectBandPaddingBottom = 1; } catch (e) { /* 무시 */ }
+    try { const d = settings.display; d.systemPaddingTop = 2; d.systemPaddingBottom = sysPadBottom(); d.trackStaffPaddingBetween = 1; d.lyricLinesPaddingBetween = 1; d.effectBandPaddingBottom = 1; } catch (e) { /* 무시 */ }
     /* 슬라이드 아웃 소리 (2026-12-01 수호: 「슬라이드 아웃이 소리가 제대로 안 나, 음이 점점 올라가고 점점 내려오는 거잖아」).
        지그재그 선을 직접 그리려고 악보 자료에서 슬라이드 아웃 표시를 빼 두었더니 소리에서도 빠졌다 → 소리(미디)를 만들 때만 잠깐 되돌려 넣는다.
        그리고 기본값(마지막 1/4 동안 1.5반음)은 너무 짧아 거의 안 들리므로, 음 길이의 뒤 70% 동안 4반음까지 점점 미끄러지게. */
@@ -6848,7 +6848,7 @@ const GPV_BOOST = (() => {
           // 축소할 때 글자를 위로 붙이는 양과 글자 위의 ♯·♭까지 한 줄에 같은 여백으로 계산한다.
           const f = g.font?.size || 14, k = solfaK();
           const rise = Math.abs(k - 1) * .55 * f + f * k * solfaUp() + solfaUpSmall(f);
-          room = spacedTab ? Math.ceil(Math.max(4,f*k*.55)) + (partRank(tab.track)===5 ? 0 : Math.round(f*k*.30)) : Math.ceil(Math.max(3, (r.lineSpacing || 10) * .35 + rise + f * k * .50));
+          room = spacedTab ? Math.ceil(Math.max(4,f*k*.55)) : Math.ceil(Math.max(3, (r.lineSpacing || 10) * .35 + rise + f * k * .50));
         }
         rooms.set(staff, room);
       }
@@ -15746,7 +15746,7 @@ const GPV_BOOST = (() => {
           for (const [k, x, type] of list) { all++; const nm = safe('sound__' + d.id + (k ? '__' + k : '') + '.' + ext(type || '', v.name)); try { await put(nm, await grab(x), type); if (k) rec.stems[k] = nm; else rec.sound = nm; ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 300)); }
           if (list.length) { try { await SoohoR2.put('r2files/' + d.id, rec); } catch (e) { /* 무시 */ } } }
         for (const d of await H.colAll('data/users/' + st.id + '/library/items')) { const v = d.data || {}, rec = { at: Date.now(), name: v.name || '', files: [] }; let i = 0;
-          for (const pt of v.parts || []) { all++; const nm = safe('lib__' + d.id + '__' + (i++) + '__' + (pt.name || v.name || 'file')); try { await put(nm, await grab(pt), pt.type); rec.files.push({ name: nm, type: pt.type || '', orig: pt.name || '' }); ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 300)); }
+          for (const pt of v.parts || []) { all++; const nm = safe('lib__' + d.id + '__' + (i++) + '__' + (pt.name || v.name || 'file')); try { await put(nm, pt.chunks ? new Uint8Array(await (await libraryBlob(pt, claudeAssetBlob)).arrayBuffer()) : await grab(pt), pt.type); rec.files.push({ name: nm, type: pt.type || '', orig: pt.name || '' }); ok++; } catch (e) { /* 다음에 다시 */ } await new Promise(r => setTimeout(r, 300)); }
           try { await SoohoR2.put('r2files/' + d.id, rec); } catch (e) { /* 무시 */ } }
         if (ok === all) localStorage.setItem('sooho.r2Mig2', 'done');
         try { H.docSet && H.docSet('state/r2Mig2', { at: Date.now(), all, ok }); } catch (e) { /* 무시 */ } } catch (e) { /* 다음에 다시 */ } }, 150000);
@@ -26945,11 +26945,32 @@ const GPV_BOOST = (() => {
 
   /* ---------- 내 악보함 ----------
    * 파일은 이 뷰어의 저장소(assets)에, 목록은 내 계정 저장소(db, 나만 보임)에 둔다.
-   * 저장소는 PDF·이미지만 그대로 받아서, 기타프로 같은 다른 파일은 글자(base64)로 바꿔 넣는다
-   * → 글자로 바꾸면 1.33배가 되므로 기타프로 파일은 15MB까지, PDF·이미지는 20MB까지. */
+   * 악보 하나는 목록에 한 칸. 큰 GP는 서버에서만 나눠 담고 기기에는 원본 그대로 저장한다. */
+  async function libraryBlob(pt, read) {
+    if (!pt.chunks) return read(pt);
+    if (!pt.chunks.length || pt.chunks[0].id !== pt.id) throw Error('악보 조각 목록을 확인해 주세요.');
+    const blobs = [];
+    for (const chunk of pt.chunks) {
+      const b = await read({ ...chunk, enc:pt.enc, type:pt.type });
+      if (b.size !== chunk.size) throw Error('악보 조각이 불완전해요. 다시 열어 주세요.');
+      blobs.push(b);
+    }
+    const blob = new Blob(blobs, {type:pt.type || ''});
+    if (blob.size !== pt.size) throw Error('악보 일부가 빠졌어요. 다시 열어 주세요.');
+    return blob;
+  }
+  async function claudeAssetBlob(pt) {
+    const res = await fetch('/_blob/' + pt.id);
+    if (!res.ok) throw Error(res.status === 404 ? '파일이 지워졌어요.' : '받지 못했어요 (' + res.status + ')');
+    if (pt.enc !== 'b64') return res.blob();
+    const bin = atob((await res.text()).replace(/\s+/g, ''));
+    const u8 = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+    return new Blob([u8]);
+  }
   function setupLibrary() {
     const btn = $('btnLib'), panel = $('libPanel'), list = $('libList'), msg = $('libMsg'), meter = $('libMeter');
-    const MAX = 20 * 1048576;
+    const MAX = 20 * 1048576, CHUNK = 12 * 1048576;
     const L = { db: null, uid: null, assets: undefined, items: [], unsub: null, busy: false, loaded: null, gotFirst: null, queue: Promise.resolve() };
     L.loaded = new Promise(res => { L.gotFirst = res; });
     const say = (t, err) => { msg.textContent = t || ''; msg.classList.toggle('err', !!err); };
@@ -27142,6 +27163,7 @@ const GPV_BOOST = (() => {
     /* 이전 악보로 (12-15 20:51): 내 악보함에 남아 있는 같은 이름의 판들(새것부터)과 그 파일 받기 */
     S.libVersions = async name => { if (!(await L.ready)) return []; watch(); await Promise.race([L.loaded, new Promise(r => setTimeout(r, 8000))]); return L.items.filter(x => x.name === name && x.kind === 'score').sort((a, b) => (b.at || 0) - (a.at || 0)).map(it => ({ at: it.at || 0, size: it.size || 0, it })); };
     S.libFetch = it => fetchItem(it);   // 여러 단 PDF 에서 만든 파트 파일들을 내 악보함에 (12-15)
+    const idsOf = parts => parts.flatMap(pt => pt.chunks ? pt.chunks.map(c => c.id) : [pt.id]);
     async function addFiles(files, sh) {
       files = Array.from(files || []).filter(Boolean);
       if (!files.length || !(await L.ready)) return;
@@ -27170,23 +27192,31 @@ const GPV_BOOST = (() => {
       const A = await assets();
       if (!A) return;
       const kind = fileKind(first);
+      const isRaw = f => L.local || L.r2 || RAW.includes(f.type);
+      const overLimit = f => (isRaw(f) ? f.size : Math.ceil(f.size / 3) * 4) > MAX;
       for (const f of files) {
-        const raw = L.local || RAW.indexOf(f.type) >= 0;
-        if ((raw ? f.size : Math.ceil(f.size / 3) * 4) > MAX) {
-          toast('"' + f.name + '"은(는) 커서 악보함에는 넣지 못했어요 (' + (raw ? 'PDF·이미지 20MB' : '기타프로 15MB') + '까지).', 3500);
+        if (fileKind(f) !== 'score' && overLimit(f)) {
+          toast('"' + f.name + '" 파일이 커서 악보함에 넣지 못했어요. 한 파일에 ' + (isRaw(f) ? 20 : 15) + 'MB까지 가능해요.', 3500);
           return;
         }
       }
       L.busy = true;
-      const parts = [];
+      const parts = [], uploaded = [];
       try {
         for (let i = 0; i < files.length; i++) {
-          const f = files[i];
+          const f = files[i], raw = isRaw(f), split = !L.local && overLimit(f);
           if (!panel.hidden) say('"' + f.name + '" 넣는 중…' + (files.length > 1 ? ' (' + (i + 1) + '/' + files.length + ')' : ''));
-          const raw = L.local || L.r2 || RAW.indexOf(f.type) >= 0;   // 기기·R2 저장은 글자로 바꾸지 않고 그대로
-          const blob = raw ? f : new Blob([await readB64(f)], { type: 'text/plain' });
-          const r = await A.upload(blob, (L.local || L.r2) ? { type: f.type || '', name: f.name } : { type: raw ? f.type : 'text/plain' });
-          parts.push({ id: r.id, enc: raw ? 'raw' : 'b64', type: f.type || '', name: f.name });
+          const chunks = [], count = split ? Math.ceil(f.size / CHUNK) : 1;
+          for (let j = 0; j < count; j++) {
+            const piece = split ? f.slice(j * CHUNK, (j + 1) * CHUNK, f.type) : f;
+            const blob = raw ? piece : new Blob([await readB64(piece)], { type: 'text/plain' });
+            const r = await A.upload(blob, (L.local || L.r2) ? { type: f.type || '', name: f.name } : { type: raw ? f.type : 'text/plain' });
+            uploaded.push(r.id);
+            chunks.push({id:r.id, size:piece.size});
+          }
+          const pt = { id: chunks[0].id, enc: raw ? 'raw' : 'b64', type: f.type || '', name: f.name };
+          if (split) Object.assign(pt, {chunks, size:f.size});
+          parts.push(pt);
         }
         const ref = old ? col().doc(old.docId) : col().doc();
         const entry = { name: first.name, kind, size: total, at: Date.now(), parts };
@@ -27194,14 +27224,15 @@ const GPV_BOOST = (() => {
         await ref.set(entry);
         showSavedScore(ref, entry);
         if (old) {
-          for (const pt of old.parts || []) { try { await A.delete(pt.id); } catch (x) { /* ignore */ } }
+          for (const id of idsOf(old.parts || [])) { try { await A.delete(id); } catch (x) { /* ignore */ } }
         }
         say('');
       } catch (e) {
         console.error(e);
         if (!panel.hidden) say(errText(e), true);
-        // 넣다가 실패하면 이미 올라간 조각은 지운다 (목록에 없는 파일이 남지 않게)
-        for (const pt of parts) { try { await A.delete(pt.id); } catch (x) { /* ignore */ } }
+        else if (!sh) toast('악보함 저장 실패 · ' + errText(e), 5000);
+        // 마지막 파일이 완성되기 전 실패해도 이번 작업에서 올린 조각만 정리한다.
+        for (const id of uploaded) { try { await A.delete(id); } catch (x) { /* ignore */ } }
       } finally { L.busy = false; }
     }
     async function openItem(it) {
@@ -27246,7 +27277,7 @@ const GPV_BOOST = (() => {
       }
       if (L.local || !it.parts[0].id || !it.docId) return fetchItemRaw(it);
       const key = deviceScoreKey(it);
-      const version = JSON.stringify([it.parts[0].id, it.size, shared?.id, shared?.at]);
+      const version = JSON.stringify([it.parts[0].chunks || it.parts[0].id, it.size, shared?.id, shared?.at]);
       return readOnce(key + version, async () => {
         const saved = await LAST.getKey(key);
         if (saved?.version === version && saved.blob?.size)
@@ -27258,32 +27289,26 @@ const GPV_BOOST = (() => {
       });
     }
     async function fetchItemRaw(it) {
-      {
-        const files = [];
-        for (const pt of it.parts) {
-          if (L.local) { const b = await LOC.blob(pt.id); if (!b) throw new Error('파일이 지워졌어요.'); files.push(new File([b], pt.name || it.name, { type: pt.type || '' })); continue; }
-          if (L.r2) { const b = await R2A.blob(it, pt, it.parts.indexOf(pt)); files.push(new File([b], pt.name || it.name, { type: pt.type || b.type || '' })); continue; }
-          const res = await fetch('/_blob/' + pt.id);
-          if (!res.ok) throw new Error(res.status === 404 ? '파일이 지워졌어요.' : '받지 못했어요 (' + res.status + ')');
-          let blob;
-          if (pt.enc === 'b64') {
-            const txt = await res.text();
-            const bin = atob(txt.replace(/\s+/g, ''));
-            const u8 = new Uint8Array(bin.length);
-            for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
-            blob = new Blob([u8]);
-          } else blob = await res.blob();
-          files.push(new File([blob], pt.name || it.name, { type: pt.type || '' }));
-        }
-        return files;
+      const files = [];
+      for (const [i,pt] of it.parts.entries()) {
+        let b;
+        if (L.local) b = await LOC.blob(pt.id);
+        else if (L.r2 && !/^lib__/.test(pt.id)) {
+          // Claude → R2로 옮긴 파일은 이미 한 파일로 합쳐져 있다.
+          b = await R2A.blob(it,pt,i);
+          if (pt.chunks && b.size !== pt.size) throw Error('악보를 전부 받지 못했어요.');
+        } else b = await libraryBlob(pt, L.r2 ? part => R2A.blob(it,part,i) : claudeAssetBlob);
+        if (!b) throw Error('파일이 지워졌어요.');
+        files.push(new File([b], pt.name || it.name, { type:pt.type || (L.r2 && b.type) || '' }));
       }
+      return files;
     }
     async function removeItem(it) {
       if (!confirm('"' + it.name + '"을(를) 악보함에서 지울까요?' + (L.local ? '' : ' 다른 기기에서도 사라져요.'))) return;
       const A = await assets();
       if (!A) { say('이 화면에서는 악보함을 고칠 수 없어요.', true); return; }
       try {
-        for (const pt of it.parts) { try { await A.delete(pt.id); } catch (e) { if (!(e && e.code === 'invalid_request')) throw e; } }
+        for (const id of idsOf(it.parts)) { try { await A.delete(id); } catch (e) { if (!(e && e.code === 'invalid_request')) throw e; } }
         await col().doc(it.docId).delete();
         confirmedScores.delete(it.docId);
         if (!L.local && it.kind === 'score') await LAST.delKey(deviceScoreKey(it));

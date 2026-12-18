@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 23:39">
+  <meta name="sooho-upgrade" content="2026-12-18 23:48">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -65,7 +65,7 @@ window.GPV_PHONE = (() => {
   /* 처음 여는 사람의 기본 옵션 (2026-12-09 수호: 핸드폰 화면의 설정을 「깃허브 기본 옵션」으로). 아직 한 번도 고르지 않은 옵션만 채우고, 직접 고른 값은 그대로 둔다.
      화면 종류(PC·태블릿·핸드폰)마다 따로 기억하는 옵션은 위 열쇠 바꾸기를 거쳐 종류마다 채워진다. 가사 옛 값 옮기기(lyMig)는 새로 여는 기기에서 이 값을 덮지 않게 끝난 것으로 표시 */
   try {
-    const LS = window.localStorage, D = { 'gpv.chordFont': 'kalam', 'gpv.chordWeight': 'bold', 'gpv.chordSize': '1.25', 'gpv.chordWidth': '1.25', 'gpv.chordColor': '#0061e3',
+    const LS = window.localStorage, D = { 'gpv.chordFont': 'kalam', 'gpv.chordWeight': 'bold', 'gpv.chordSize': '1.25', 'gpv.chordWidth': '1.25', 'gpv.chordColor': '#0061e3', 'gpv.lyColor': '#1f7a3f',
       'gpv.staves': 'tab', 'gpv.tabGap': '1.2', 'gpv.noteSize': '1', 'gpv.headScale': '0.8', 'gpv.lyricSize': '1.1', 'gpv.lyricFont': 'f:Gaegu', 'gpv.lyricWeight': 'bold',
       'gpv.solfaSize': '0.7', 'gpv.solfaWeight': 'thin', 'gpv.tabSize': '1.15', 'gpv.tabW': '10', 'gpv.padX': '0.5', 'gpv.beatKeep': '90', 'gpv.stemLen': '1.1', 'gpv.flagSize': '1',
       'gpv.tieLook': 'pblank', 'gpv.stemIn': 'none', 'gpv.stemGap': '2', 'gpv.stemNone': '3', 'gpv.tabStemDir': 'up', 'gpv.dotAt': 'number', 'gpv.tab2Rhythm': 'on' };
@@ -1597,6 +1597,13 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <!-- 2026-12-02 수호: 「가사와 계이름 가늘게 중간 굵게 옵션이 필요해」 -->
       <p class="section-label" style="margin-top:6px">가사 굵기</p>
       <div class="seg-ctl" data-pref="gpv.lyricWeight"><button type="button" data-v="thin">가늘게</button><button type="button" data-v="mid">중간</button><button type="button" data-v="bold">굵게</button><button type="button" data-v="xbold">더 굵게</button></div>
+      <div class="row"><label for="pickLyColor">가사 색</label><span style="display:flex;gap:6px;align-items:center"><button type="button" id="swLyColor" title="색 판 열기" style="width:44px;height:34px;border:1px solid var(--line);border-radius:8px;background:#1f7a3f"></button><input type="color" id="pickLyColor" value="#1f7a3f" hidden><button type="button" class="btn" id="btnLyDefault">기본 초록</button></span><span></span></div>
+
+      <div id="lyPal" style="border:1px solid var(--line);border-radius:10px;padding:8px;background:#fff">
+
+        <div style="position:relative"><canvas id="lySpec" width="360" height="150" style="width:100%;height:150px;border-radius:6px;touch-action:none;cursor:crosshair;display:block"></canvas><i id="lyDot" style="position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #000,0 1px 3px rgba(0,0,0,.5);pointer-events:none;display:none"></i></div>
+        <div id="lyBasic" style="display:grid;grid-template-columns:repeat(14,1fr);gap:3px;margin-top:6px"></div>
+      </div>
       <!-- 2026-12-05 수호: 「가사 굵기를 더 굵게를 만들어 주고, 그 아래 계이름 크기와 − 사이에 네모 칸 만들어서 v 표를 해야 나타나게 해 줘.
            계이름을 쓰지 않더라도 그 공간은 비워 둬, 가사가 그 위로 침범하면 안 돼」 -->
       <div class="row" id="solfaRow">
@@ -2409,7 +2416,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=7"></script>
+<script src="drum-score.js?v=8"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -6000,7 +6007,8 @@ const GPV_BOOST = (() => {
   /* 음표 머리 크기(2026-12-01 수호: 「음표 크기는 있는데 음표 머리 크기도 따로 있어야 해」): 오선의 음표 머리 글자만 따로 키우거나 줄인다(기둥·빔·타브 숫자는 그대로) */
   function headScale() { try { const v = +localStorage.getItem('gpv.headScale'); return v >= 0.6 && v <= 2 ? v : 1; } catch (e) { return 1; } }
   const isHeadGlyph = t => { if (typeof t !== 'string' || t.length !== 1) return false; const c = t.charCodeAt(0); return (c >= 0xE0A0 && c <= 0xE0AF) || (c >= 0xE0D9 && c <= 0xE0DD) || (c >= 0xE0F5 && c <= 0xE0F6); };
-  function lyColor() { try { const v = localStorage.getItem('gpv.lyColor'); return /^#[0-9a-f]{6}$/i.test(v || '') ? v : ''; } catch (e) { return ''; } }
+  const LY_DEFAULT_COLOR = '#1f7a3f';
+  function lyColor() { try { const v = localStorage.getItem('gpv.lyColor'); return /^#[0-9a-f]{6}$/i.test(v || '') ? v : LY_DEFAULT_COLOR; } catch (e) { return LY_DEFAULT_COLOR; } }
   /* 계이름 크기 (2026-12-01 수호 요청): 가사 크기와 따로, 빨간 계이름 글자만 키우거나 줄인다. 가사 크기 기준 50~200% */
   /* 계이름을 4선 쪽으로 올리는 것은 타브 아래에 기둥·빔이 없을 때만(꼬리 위로, 또는 2단에서 타브 꼬리를 안 그릴 때) — 아래로 꼬리면 빔과 겹친다 */
   /* 타브 꼬리가 위로면 빔이 코드 이름에 붙으므로 코드를 글자 키의 70% 만큼 위로 (2026-12-01 수호: 「붙으면 코드가 좀 더 올라가야 해」) */
@@ -6413,23 +6421,7 @@ const GPV_BOOST = (() => {
         return allPartsOn() && st?.stringTuning?.tunings?.length===6 && !st.isPercussion &&
           [2,3,4].includes(partRank(st.track));
       };
-      const paintLines=TAB_PROTO.paintStaffLines;
-      if(paintLines)TAB_PROTO.paintStaffLines=function(cx,cy,canvas){
-        if(!guitarTab(this))return paintLines.apply(this,arguments);
-        const res=canvas.settings.display.resources, color=res.staffLineColor, rect=canvas.fillRect;
-        const own=Object.hasOwn(canvas,'fillRect');
-        try{
-          res.staffLineColor=new AT.model.Color(37,42,46,255);
-          canvas.fillRect=function(x,y,w,h){
-            const thick=Math.max(1.15,h*1.18);
-            return rect.call(this,x,y-(thick-h)/2,w,thick);
-          };
-          return paintLines.apply(this,arguments);
-        }finally{
-          res.staffLineColor=color;
-          if(own)canvas.fillRect=rect;else delete canvas.fillRect;
-        }
-      };
+      window.SoohoDrums?.inkStaffLines?.(TAB_PROTO,AT,guitarTab);
       const paintTabs=TAB_PROTO.paint;
       if(paintTabs)TAB_PROTO.paint=function(cx,cy,canvas){
         if(!guitarTab(this))return paintTabs.apply(this,arguments);
@@ -6988,6 +6980,7 @@ const GPV_BOOST = (() => {
             };
             return r;
           }
+          if(bar.staff.isPercussion || Math.floor(partRank(bar.staff.track))===0)window.SoohoDrums?.inkStaffLines?.(r,AT);
           return window.SoohoDrums?.lowerRests?.(r,bar) || r;
         };
         factory.__gpvParts=true;
@@ -11300,7 +11293,7 @@ const GPV_BOOST = (() => {
   function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
     hzFinish();
     hzUnpin();
-    S.hzSmooth = !!(on && hzAllParts());
+    S.hzSmooth = !!on;
     S.api.settings.player.enableElementHighlighting = !GPV_CANVAS && !S.hzSmooth;
     el.paper.classList.toggle('hz-smooth', S.hzSmooth);
     if (S.hz !== on) { S.hzManual = false; S.hzSelf = 0; }
@@ -11346,6 +11339,7 @@ const GPV_BOOST = (() => {
       g.beat.dataset.x = x;
       g.line.cancel();
     }
+    el.clip.style.transform='translate3d('+(v.base-v.goal)+'px,0,0)';
     g.sheet.cancel();
     v.glide = null;
   }
@@ -11358,9 +11352,17 @@ const GPV_BOOST = (() => {
     const same = old && old.clock === clock && old.path === path && old.beat === c.beat && old.ensemble === ENS.on && old.end === end;
     const elapsed = same ? time - old.start : Infinity;
     const drift = same ? tick - hzSample(old, 'tick', time) : Infinity;
-    if (same && elapsed < old.renew && Math.abs(drift) < 60 && old.sheet.playState === 'running') {
-      v.goal = hzSample(old, 'scroll', time);
-      return true;
+    if (same && elapsed < old.renew && old.sheet.playState === 'running') {
+      // 알림의 순간 오차마다 8초 애니메이션을 취소하지 않는다.
+      // 실제로 120ms 이상 어긋난 상태가 300ms 지속된 경우에만 다시 예약한다.
+      const tickRate=Math.max(.5,clock ? Math.abs(hzSample(old,'tick',time+40)-hzSample(old,'tick',time))/40 : rate);
+      const off=Math.abs(drift)>tickRate*120;
+      if(!off)old.driftAt=null;
+      else if(old.driftAt==null)old.driftAt=time;
+      if(!off || time-old.driftAt<300){
+        v.goal=hzSample(old,'scroll',time);
+        return true;
+      }
     }
     const map = clock && (CLK.silent ? silentClockMap() : clockMap());
     if (clock && !map) return false;
@@ -11370,17 +11372,21 @@ const GPV_BOOST = (() => {
     // 여러 마디를 한 번에 예약한다. 실제 빠르기 변화와 반복 지점은 바로 다시 맞춘다.
     const step = 40, duration = 8000, frames = [];
     // 새 구간은 지금 보이는 정확한 위치에서 잇는다. 반복·탐색은 즉시 이동한다.
-    const join = same && Math.abs(drift) < 720 && Math.abs(hzSample(old, 'scroll', time) - goal) < v.vw * .35;
-    const correction = join ? hzSample(old, 'scroll', time) - goal : 0;
-    const lineCorrection = join ? hzSample(old, 'x', time) - cursorX(path,c.bb,tick,last.start) : 0;
-    const settle = clamp(Math.abs(drift)*3,320,1400);
+    const join = same && Math.abs(drift) < 960 && old.sheet.playState !== 'idle';
     const box = {x:last.x,w:4};
+    const firstTick=Math.min(until,tick), firstX=cursorX(path,box,firstTick,last.start);
+    const rawGoal=clamp(clamp(hzScrollX(path,firstTick),firstX-v.vw*.14,firstX+v.vw*.14)-anchor,0,v.limit);
+    const prevScroll=join?hzSample(old,'scroll',time):rawGoal;
+    const prevX=join?hzSample(old,'x',time):firstX;
+    const correction=prevScroll-rawGoal,lineCorrection=prevX-firstX;
+    const settle=clamp(600+Math.abs(drift)*2,600,1800);
     for (let dt=0; dt<=duration; dt+=step) {
       const t = Math.min(until, clock ? clockMsToTick(map, ms + dt * speed) : tick + dt * rate);
       const x = cursorX(path, box, t, last.start);
       const target = clamp(clamp(hzScrollX(path,t), x - v.vw*.14, x + v.vw*.14) - anchor, 0, v.limit);
-      const scroll = Math.max(frames[frames.length-1]?.scroll || 0, clamp(target + correction * Math.max(0,1-dt/settle),0,v.limit));
-      frames.push({tick:t,scroll,x:Math.max(frames[frames.length-1]?.x ?? -Infinity,x + lineCorrection * Math.max(0,1-dt/settle))});
+      const u=clamp(dt/settle,0,1), decay=1-u*u*(3-2*u);
+      const scroll = Math.max(frames[frames.length-1]?.scroll ?? prevScroll, clamp(target + correction * decay,0,v.limit));
+      frames.push({tick:t,scroll,x:Math.max(frames[frames.length-1]?.x ?? prevX,x + lineCorrection * decay)});
     }
     hzStopGlide(v);
     v.goal = frames[0].scroll;
@@ -11389,6 +11395,7 @@ const GPV_BOOST = (() => {
       el.paper.scrollLeft = Math.floor(v.goal);
       S.hzSelf = v.base = el.paper.scrollLeft;
     }
+    el.clip.style.transform='translate3d('+(v.base-v.goal)+'px,0,0)';
     let sheet, line;
     try {
       const opts = {duration, fill:'both', easing:'linear'};
@@ -11590,8 +11597,13 @@ const GPV_BOOST = (() => {
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) { P.scrollLeft = Math.max(0, ax - vw * 0.1); S.hzSelf = P.scrollLeft; } }
   /* 가로 한 줄의 휠 이동. 마우스와 손가락으로 끄는 동작은 setupPaperInput에서 함께 처리한다. */
   { const P = el.paper;
-    const reset = () => { if (S.hzView) hzFinish(); hzFocusPart(); };
-    window.addEventListener('resize', reset);
+    let measured='';
+    const reset = () => {
+      const next=[P.clientWidth,P.clientHeight,P.scrollWidth,el.clip.offsetWidth,el.clip.offsetHeight].join('/');
+      if(next===measured)return;
+      measured=next;if(S.hzView)hzFinish();hzFocusPart();
+    };
+    window.addEventListener('resize',()=>{measured='';reset();});
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(reset);
       ro.observe(P); ro.observe(el.clip);
@@ -15511,6 +15523,7 @@ const GPV_BOOST = (() => {
   function lyStyle(key, val) {
     try { localStorage.setItem(key, val); } catch (e) { /* 무시 */ }
     lyRefresh(true);
+    VIEW_SYNC.forEach(f=>{try{f();}catch(_){} });
     NE.keep = { page: S.page, top: el.stage.scrollTop, t: performance.now() };
     try { S.api.render(); } catch (e) { /* 무시 */ }
   }
@@ -15522,7 +15535,7 @@ const GPV_BOOST = (() => {
     p.querySelectorAll('button[data-al]').forEach(b => b.classList.toggle('on', b.dataset.al === 'N' ? g.a === 'N' : g.a !== 'N'));
     p.querySelector('#lyX').value = String(g.x || 0); p.querySelector('#lyXv').textContent = (g.x > 0 ? '+' : '') + (g.x || 0);
     p.querySelector('#lySize').textContent = Math.round(lyScale() * 100) + '%';
-    const c = (lyColor() || '#111111').toLowerCase(); p.querySelectorAll('.ly-sw').forEach(b => b.classList.toggle('on', b.dataset.c === c)); p.querySelector('#lyColorIn').value = c;
+    const c = lyColor().toLowerCase(); p.querySelectorAll('.ly-sw').forEach(b => b.classList.toggle('on', b.dataset.c === c)); p.querySelector('#lyColorIn').value = c;
 
   }
   function lyOpen(bi) {
@@ -29415,40 +29428,44 @@ const GPV_BOOST = (() => {
       VIEW_SYNC.push(() => { R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); });
       R.addEventListener('input', () => { O.textContent = R.value + (pct ? '%' : ''); try { localStorage.setItem(k, String(pct ? +R.value / 100 : +R.value)); } catch (e) { /* 무시 */ } clearTimeout(tm); tm = setTimeout(() => { if (k === 'gpv.tabSize' || k === 'gpv.tabW' || k === 'gpv.tabGap') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.lyricW') { applyLyricSize(lyricSize(), true); return; } if (k === 'gpv.tabW') { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } } else reChord(); }, 200); });
     });
-    { const P = $('pickChColor'), setC = v => { try { localStorage.setItem('gpv.chordColor', v); } catch (e) { /* 무시 */ } P.value = v || '#000000'; reChord(); };
-      if (P) { P.value = chordColor() || '#000000'; P.addEventListener('input', () => { setC(P.value); try { const sw = $('swChColor'); if (sw) sw.style.background = P.value; } catch (e) { /* 무시 */ } }); }
-
-      const K = $('btnChBlack'); if (K) K.addEventListener('click', () => setC('#000000'));
-      /* 그림판 색 판 */
-      const SW = $('swChColor'), PAL = $('chPal'), CV = $('chSpec');
-      const showSw = () => { const c = chordColor() || '#000000'; if (SW) SW.style.background = c; };
-      const setC2 = v => { setC(v); showSw(); };
-      showSw();
-      if (SW && PAL && CV) {
-        const BASIC = ['#000000', '#7f7f7f', '#880015', '#b97a57', '#ff7f27', '#ffc90e', '#22b14c', '#2e7d32', '#00a2e8', '#1f4e9e', '#3f48cc', '#a349a4', '#6a1b9a', '#4e342e'];   // 14색 — 색 판 아래에 (2026-12-01 수호)
-        const B = $('chBasic'); BASIC.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.title = c; b.style.cssText = 'height:22px;border:1px solid #bbb;border-radius:4px;padding:0;background:' + c; b.addEventListener('click', () => setC2(c)); B.appendChild(b); });
-        let drawn = false;
-        const draw = () => { if (drawn) return; drawn = true; const x = CV.getContext('2d', { willReadFrequently: true }), W = CV.width, H = CV.height;
-          for (let i = 0; i < W; i++) { const g = x.createLinearGradient(0, 0, 0, H - 18); g.addColorStop(0, 'hsl(' + (i / W * 360) + ',100%,96%)'); g.addColorStop(0.5, 'hsl(' + (i / W * 360) + ',100%,50%)'); g.addColorStop(1, 'hsl(' + (i / W * 360) + ',100%,6%)'); x.fillStyle = g; x.fillRect(i, 0, 1, H - 18); }
-          const gg = x.createLinearGradient(0, 0, W, 0); gg.addColorStop(0, '#000'); gg.addColorStop(1, '#fff'); x.fillStyle = gg; x.fillRect(0, H - 16, W, 16); };
-        /* 작은 동그라미로 고르면 코드 색이 끄는 동안에도 바로바로 바뀐다 (2026-12-01 수호: 「스포이드 단추 따로 두지 말고, 작은 동그라미 하나면 되고, 코드 색에 실시간으로」) */
-        const DOT = $('chDot');
-        const pick = e => { const r = CV.getBoundingClientRect(), fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), fy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), px = Math.min(CV.width - 1, Math.round(fx * CV.width)), py = Math.min(CV.height - 1, Math.round(fy * CV.height));
-          if (DOT) { DOT.style.display = 'block'; DOT.style.left = (fx * 100) + '%'; DOT.style.top = (fy * r.height) + 'px'; }
-          const d = CV.getContext('2d', { willReadFrequently: true }).getImageData(px, py, 1, 1).data; const hex = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (NOW) NOW.style.background = hex; if (SW) SW.style.background = hex; return hex; };
-        let dragging = false, last = '', liveT = 0;
-        /* 끄는 동안: 그려진 코드 글자(SVG)의 색만 바로 바꾸고(다시 그리지 않아 빠름), 가벼운 그림(캔버스)은 0.3초마다 다시 그림. 손을 떼면 저장 + 다시 그림 */
-        let lastR = 0;
-        const live = hex => { try { localStorage.setItem('gpv.chordColor', hex); } catch (e) { /* 무시 */ }
-          document.querySelectorAll('#at text').forEach(t => { if ((t.getAttribute('style') || '').indexOf('GpvChord') >= 0) { t.style.fill = hex; t.setAttribute('fill', hex); } });
-          if (GPV_CANVAS && Date.now() - lastR > 300) { lastR = Date.now(); clearTimeout(liveT); liveT = setTimeout(() => { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 30); } };
-        CV.addEventListener('pointerdown', e => { dragging = true; try { CV.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ } last = pick(e); live(last); e.preventDefault(); });
-        CV.addEventListener('pointermove', e => { if (dragging) { last = pick(e); live(last); } });
-        const up = () => { if (!dragging) return; dragging = false; if (last) { clearTimeout(liveT); setC2(last); } };
-        CV.addEventListener('pointerup', up); CV.addEventListener('pointercancel', up);
-        draw();
-        SW.addEventListener('click', () => { try { PAL.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* 무시 */ } });
-      } }
+    // 코드와 가사는 같은 색상판을 쓰되 별도 기기 설정으로 저장한다.
+    function bindInkPalette(ids, key, get, fallback, redraw, select) {
+      const P=$(ids.input), SW=$(ids.sw), PAL=$(ids.pal), CV=$(ids.cv), basic=$(ids.basic), dot=$(ids.dot), reset=$(ids.reset);
+      if(!P || !SW || !PAL || !CV || !basic)return;
+      const show=()=>{const c=get()||fallback;P.value=c;SW.style.background=c;dot.style.background=c;};
+      const svgInk=hex=>{
+        document.querySelectorAll('#at text').forEach(t=>{
+          if(!select(t))return;
+          for(const n of [t,...(t.__boldC||[])]){n.style.fill=hex;n.setAttribute('fill',hex);if(n.style.paintOrder==='stroke')n.style.stroke=hex;}
+        });
+      };
+      const store=hex=>{if(!/^#[0-9a-f]{6}$/i.test(hex))return;try{localStorage.setItem(key,hex);}catch(e){}show();svgInk(hex);};
+      const commit=hex=>{store(hex);if(GPV_CANVAS)redraw();};
+      P.addEventListener('input',()=>store(P.value));
+      P.addEventListener('change',()=>commit(P.value));
+      reset?.addEventListener('click',()=>commit(fallback));
+      const colors=['#000000','#7f7f7f','#880015','#b97a57','#ff7f27','#ffc90e','#22b14c','#1f7a3f','#00a2e8','#1f4e9e','#3f48cc','#a349a4','#6a1b9a','#4e342e'];
+      colors.forEach(c=>{const b=document.createElement('button');b.type='button';b.title=c;b.setAttribute('aria-label',c);b.style.cssText='height:22px;border:1px solid #bbb;border-radius:4px;padding:0;background:'+c;b.onclick=()=>commit(c);basic.appendChild(b);});
+      const ctx=CV.getContext('2d',{willReadFrequently:true}),W=CV.width,H=CV.height;
+      for(let i=0;i<W;i++){const g=ctx.createLinearGradient(0,0,0,H-18);g.addColorStop(0,'hsl('+(i/W*360)+',100%,96%)');g.addColorStop(.5,'hsl('+(i/W*360)+',100%,50%)');g.addColorStop(1,'hsl('+(i/W*360)+',100%,6%)');ctx.fillStyle=g;ctx.fillRect(i,0,1,H-18);}
+      const gg=ctx.createLinearGradient(0,0,W,0);gg.addColorStop(0,'#000');gg.addColorStop(1,'#fff');ctx.fillStyle=gg;ctx.fillRect(0,H-16,W,16);
+      let dragging=false,last='';
+      function pick(e){
+        const r=CV.getBoundingClientRect();if(!r.width||!r.height)return;
+        const fx=clamp((e.clientX-r.left)/r.width,0,1),fy=clamp((e.clientY-r.top)/r.height,0,1);
+        dot.style.display='block';dot.style.left=(fx*100)+'%';dot.style.top=(fy*r.height)+'px';
+        const rgba=ctx.getImageData(Math.min(W-1,Math.floor(fx*W)),Math.min(H-1,Math.floor(fy*H)),1,1).data;
+        if(!rgba[3])return;
+        last='#'+[...rgba.slice(0,3)].map(v=>v.toString(16).padStart(2,'0')).join('');store(last);
+      }
+      CV.onpointerdown=e=>{dragging=true;last='';try{CV.setPointerCapture(e.pointerId);}catch(_){}pick(e);e.preventDefault();};
+      CV.onpointermove=e=>{if(dragging)pick(e);};
+      CV.onpointerup=CV.onpointercancel=()=>{if(!dragging)return;dragging=false;if(last)commit(last);};
+      SW.onclick=()=>PAL.scrollIntoView({block:'nearest',behavior:'smooth'});
+      show();VIEW_SYNC.push(show);
+    }
+    bindInkPalette({input:'pickChColor',sw:'swChColor',pal:'chPal',cv:'chSpec',basic:'chBasic',dot:'chDot',reset:'btnChBlack'},'gpv.chordColor',chordColor,'#000000',reChord,t=>(t.getAttribute('style')||'').includes('GpvChord'));
+    bindInkPalette({input:'pickLyColor',sw:'swLyColor',pal:'lyPal',cv:'lySpec',basic:'lyBasic',dot:'lyDot',reset:'btnLyDefault'},'gpv.lyColor',lyColor,LY_DEFAULT_COLOR,()=>{if(S.score)S.api.render();},t=>!!(t.dataset.ly||t.dataset.lyWrap));
     if (CH_WEB[chordFont()]) FONT_WAIT.push(new Promise(ok => webFontLoad(CH_WEB[chordFont()], () => { try { chordFontApply(S.api.settings); } catch (e) { /* 무시 */ } fontRerender(); ok(); })));   // 기억한 코드 글꼴 (처음 그리기 전에 오면 함께, 늦으면 한 번 다시)
     const siMark = () => { const v = stemInNow(); document.querySelectorAll('#stemInSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.si === v))); const nr = $('rngNone'); if (nr && nr.closest('.row')) nr.closest('.row').style.display = v === 'none' ? '' : 'none'; };   /* 「침범 안 함 거리」는 침범 안 함일 때만 보임 */
     document.querySelectorAll('#stemInSeg button').forEach(b => b.addEventListener('click', () => { try { localStorage.setItem('gpv.stemIn', b.dataset.si); } catch (e) { /* 무시 */ } siMark(); try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));

@@ -24,7 +24,7 @@ function find(frame,layout){
   const ink=(x,y)=>{const k=y*w+x;return Math.min(grey[k-d*w],grey[k+d*w])-grey[k]>24 && grey[k]<218;};
   const rows=new Int32Array(h);
   for(let y=d;y<h-d;y++)for(let x=0;x<w;x+=2)if(ink(x,y))rows[y]+=2;
-  for(const [l,r] of runs(rows,w*.27)){
+  for(const [l,r] of runs(rows,w*.19)){
     let sum=0,m=0;for(let i=l;i<=r;i++){sum+=rows[i]*i;m+=rows[i];}
     peaks.push(sum/m);
   }
@@ -54,7 +54,7 @@ function find(frame,layout){
     const lines=peaks.slice(i,i+5),cols=new Uint8Array(w);
     for(let x=0;x<w;x++)for(const y of lines)if(ink(x,Math.round(y)))cols[x]++;
     const span=runs(cols,2,Math.ceil(gap*3)).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
-    if(!span || span[1]-span[0]<Math.max(.26*w,12*gap))continue;
+    if(!span || span[1]-span[0]<Math.max(.19*w,12*gap))continue;
     const [left,right]=span;
     const y0=Math.max(0,Math.floor(top-7.6*gap)),y1=Math.min(h,Math.ceil(top+11*gap));
     const x0=Math.max(0,Math.round(left-1.6*gap)),x1=Math.min(w,Math.ceil(right+1.7*gap));
@@ -66,9 +66,17 @@ function readRow(st){
   const {left,right,top,gap:g,grey,w,h}=st;
   const pix=(x,y)=>x<0||x>=w||y<0||y>=h?255:grey[Math.round(y)*w+Math.round(x)]??255;
   const dark=(x,y)=>pix(x,y)<137 || (pix(x,y)<168 && pix(x-2,y)>190 && pix(x+2,y)>190);
+  // 마디선은 오선의 네 칸을 모두 가로지르는 세로선이다.
+  // 스캔/축소로 회색이 된 선은 옆의 흰 공간과의 대비로 읽는다.
   const v=new Uint16Array(w),ny=Math.floor(3.8*g);
-  for(let x=left;x<=right;x++)for(let i=0;i<ny;i++)if(dark(x,top+g*.1+i))v[x]++;
-  const rules=runs(v,ny*.8,1).filter(([a,b])=>b-a<g*.6).map(([a,b])=>(a+b)/2);
+  const off=Math.max(2,Math.round(g*.25));
+  for(let x=left;x<=right;x++)for(let i=0;i<ny;i++){
+    const y=top+g*.1+i,phase=(y-top)/g;
+    if(Math.abs(phase-Math.round(phase))<.12)continue;
+    const c=pix(x,y),bg=Math.min(pix(x-off,y),pix(x+off,y));
+    if(c<220 && bg-c>22)v[x]++;
+  }
+  const rules=runs(v,ny*.46,1).filter(([a,b])=>b-a<g*.6).map(([a,b])=>(a+b)/2);
   const bars=[left];
   for(const x of rules)if(x-bars.at(-1)>g*6 && right-x>g*4)bars.push(x);
   bars.push(right);
@@ -360,12 +368,34 @@ function lowerRests(r,bar){
   };
   return r;
 }
+// 두 프로그램의 오선과 TAB이 같은 잉크와 선 두께를 쓰도록 렌더러에만 적용한다.
+function inkStaffLines(target,a,enabled=()=>true){
+  const paint=target?.paintStaffLines;
+  if(!paint||Object.hasOwn(target,'__soohoStaffInk'))return;
+  target.__soohoStaffInk=true;
+  target.paintStaffLines=function(cx,cy,canvas){
+    if(!enabled(this))return paint.apply(this,arguments);
+    const res=canvas.settings.display.resources,color=res.staffLineColor,rect=canvas.fillRect;
+    const own=Object.hasOwn(canvas,'fillRect');
+    try{
+      res.staffLineColor=new a.model.Color(37,42,46,255);
+      canvas.fillRect=function(x,y,w,h){
+        const thick=Math.max(1.15,h*1.18);
+        return rect.call(this,x,y-(thick-h)/2,w,thick);
+      };
+      return paint.apply(this,arguments);
+    }finally{
+      res.staffLineColor=color;
+      if(own)canvas.fillRect=rect;else delete canvas.fillRect;
+    }
+  };
+}
 // 7번 오선도 1번과 같은 위치에 아래 성부의 쉼표를 배치한다.
 function installRests(a){
   for(const f of a.Environment.defaultRenderers){
     if(f.staffId!=='score'||f.__soohoRests)continue;
     const create=f.create;
-    f.create=function(renderer,bar){return lowerRests(create.apply(this,arguments),bar);};
+    f.create=function(renderer,bar){const r=lowerRests(create.apply(this,arguments),bar);if(bar.staff.isPercussion)inkStaffLines(r,a);return r;};
     f.__soohoRests=true;
   }
 }
@@ -686,5 +716,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={notation,inkStaffLines,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

@@ -268,7 +268,7 @@
   function pdfPages(f, onStatus) {
     return Promise.all([pdfjs(), f.arrayBuffer()]).then(r => r[0].getDocument({ data: new Uint8Array(r[1]) }).promise).then(pdf => {
       const out = [], book = { cls: [] }; let p = Promise.resolve();
-      for (let n = 1; n <= Math.min(pdf.numPages, 40); n++) p = p.then(() => { if (onStatus) onStatus('PDF ' + n + ' / ' + pdf.numPages + '쪽 그리는 중…'); return pdf.getPage(n); }).then(pg => {
+      for (let n = 1; n <= Math.min(pdf.numPages, 40); n++) p = p.then(() => { if (onStatus) onStatus('PDF ' + n + ' / ' + pdf.numPages + '쪽 그리는 중…',{phase:'pdf',pages:Math.min(pdf.numPages,40),item:n,count:Math.min(pdf.numPages,40)}); return pdf.getPage(n); }).then(pg => {
         const v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2400 / v1.width }), c = document.createElement('canvas');
         c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
@@ -305,14 +305,34 @@
       /* 도형의 범위는 점들에서 직접 잰다(pdf.js 가 주는 범위는 굽은 선이 많은 도형에서 틀릴 때가 있다 — 그 PDF 의 숫자 0) */
       const mmOf = (ops, co) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, k = 0; const pt = (x, y) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }; for (const op of ops) { if (op === O.moveTo || op === O.lineTo) { pt(co[k], co[k + 1]); k += 2; } else if (op === O.curveTo) { pt(co[k], co[k + 1]); pt(co[k + 2], co[k + 3]); pt(co[k + 4], co[k + 5]); k += 6; } else if (op === O.curveTo2 || op === O.curveTo3) { pt(co[k], co[k + 1]); pt(co[k + 2], co[k + 3]); k += 4; } else if (op === O.rectangle) { pt(co[k], co[k + 1]); pt(co[k] + co[k + 2], co[k + 1] + co[k + 3]); k += 4; } } return x1 < x0 ? null : [x0, x1, y0, y1]; };
       const clsOf = (ops, co) => { const key = ops.join(','), n = co.length, x0 = co[0] || 0, y0 = co[1] || 0; for (const c of book.cls) { if (c.key !== key || c.co.length !== n) continue; let ok = true; for (let i = 0; i < n && ok; i++) if (Math.abs((co[i] - (i & 1 ? y0 : x0)) - c.co[i]) > .45) ok = false; if (ok) { c.n++; return c; } } const c = { id: book.cls.length, key, co: Array.from(co, (v, i) => v - (i & 1 ? y0 : x0)), n: 1, votes: {}, sc: {} }; book.cls.push(c); return c; };
+    // 묶음 빔이 한 경로의 여러 사각형으로 저장될 수 있다. 기존 TAB용
+    // 윤곽 상자와 분리하고 양 끝 높이를 남겨 기울어진 빔도 따로 센다.
+    const staffBeams=[];
+    function readBeams(ops,co) {
+      if (!ops.length || ops.length%5 || ops.length>20 || co.length!==ops.length/5*8) return;
+      for (let i=0;i<ops.length;i+=5) {
+        if (ops[i]!==O.moveTo || ops[i+1]!==O.lineTo || ops[i+2]!==O.lineTo ||
+            ops[i+3]!==O.lineTo || ops[i+4]!==O.closePath) return;
+      }
+      for (let j=0;j<co.length && staffBeams.length<20000;j+=8) {
+        const quad=boxOf(mmOf(ops.slice(0,5),co.slice(j,j+8)));
+        if (quad[2]-quad[0]<6 || quad[3]-quad[1]<2 || quad[3]-quad[1]>85) continue;
+        const m=mul(T,ctm), pts=[];
+        for (let i=j;i<j+8;i+=2) pts.push([m[0]*co[i]+m[2]*co[i+1]+m[4],m[1]*co[i]+m[3]*co[i+1]+m[5]]);
+        const [a,b,c,d]=pts.sort((p,q)=>p[0]-q[0]);
+        const h=Math.abs(a[1]-b[1]);
+        if (b[0]-a[0]<1 && d[0]-c[0]<1 && h>2 && Math.abs(h-Math.abs(c[1]-d[1]))<1)
+          staffBeams.push({x:a[0],r:d[0],y:(a[1]+b[1])/2,z:(c[1]+d[1])/2,h});
+      }
+    }
       for (let i = 0; i < ol.fnArray.length; i++) { const f = ol.fnArray[i], a = ol.argsArray[i];
         if (f === O.save) { st.push(ctm.slice()); wst.push(white); } else if (f === O.restore) { if (st.length) { ctm = st.pop(); white = wst.pop(); } last = null; } else if (f === O.setFillRGBColor) white = a && a[0] >= 250 && a[1] >= 250 && a[2] >= 250; else if (f === O.transform) ctm = mul(ctm, a);
         else if (f === O.constructPath) last = a;
-        else if ((f === O.fill || f === O.eoFill) && last && last[0] && last[1] && mmOf(last[0], last[1])) { const b = boxOf(mmOf(last[0], last[1])), w = b[2] - b[0], h = b[3] - b[1]; if (white) { if (w >= 5 && h >= 5 && w <= 80 && h <= 60 && masks.length < 20000) masks.push(b); } else if (last[0].length <= 6 && h >= 2 && h <= 22 && w >= 8 && w >= h * 1.5) { if (beams.length < 20000) beams.push(b); } else if (w >= 2 && h >= 4 && w <= 90 && h <= 90 && last[0].length >= 4 && last[1].length <= 1200 && glyphs.length < 20000) glyphs.push({ cls: clsOf(last[0], last[1]), box: b, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }); last = null; }
+        else if ((f === O.fill || f === O.eoFill) && last && last[0] && last[1] && mmOf(last[0], last[1])) { const b = boxOf(mmOf(last[0], last[1])), w = b[2] - b[0], h = b[3] - b[1]; if (!white) readBeams(last[0],last[1]); if (white) { if (w >= 5 && h >= 5 && w <= 80 && h <= 60 && masks.length < 20000) masks.push(b); } else if (last[0].length <= 6 && h >= 2 && h <= 22 && w >= 8 && w >= h * 1.5) { if (beams.length < 20000) beams.push(b); } else if (w >= 2 && h >= 4 && w <= 90 && h <= 90 && last[0].length >= 4 && last[1].length <= 1200 && glyphs.length < 20000) glyphs.push({ cls: clsOf(last[0], last[1]), box: b, cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 }); last = null; }
         else if (f === O.stroke && last && last[0] && last[1] && mmOf(last[0], last[1])) { if (lines.length < 20000) lines.push(boxOf(mmOf(last[0], last[1]))); last = null; }
         else if (f === O.endPath) last = null; }
       glyphs.forEach(g => { g.mk = masks.findIndex(b => g.cx >= b[0] - 1 && g.cx <= b[2] + 1 && g.cy >= b[1] - 1 && g.cy <= b[3] + 1); g.mask = g.mk >= 0; }); book.masks = (book.masks || 0) + glyphs.filter(g => g.mask).length;
-      return { glyphs, lines, beams, book, masks: masks.length }; });
+      return { glyphs, lines, beams, staffBeams, book, masks: masks.length }; });
   }
   function vecAll(models, canvases, rep) {
     const E3 = root.ScoreV3, c0 = canvases.find(c => c && c._vec), book = c0 && c0._vec.book; if (!book) return 0;
@@ -1436,9 +1456,10 @@
           try { markParens(c, m); } catch (e) { /* 무시 */ }
           if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
           models.push(m); canvases.push(c);
+          const multi=partLayout([m]).multi;
           let q = Promise.resolve();
-          if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); }));
-          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n); })).then(() => { try { const k = opt.fresh ? 0 : songLyrics(m, opt.title); if (k) opt.songLyricFixed = (opt.songLyricFixed || 0) + k; } catch (e) { /* 무시 */ } });
+          if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n, {phase:'chord',page:i + 1,item:k,count:n,multi}); }));
+          if (opt.lyrics !== false) q = q.then(() => readLyrics(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('가사 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n, {phase:'lyric',page:i + 1,item:k,count:n,multi}); })).then(() => { try { const k = opt.fresh ? 0 : songLyrics(m, opt.title); if (k) opt.songLyricFixed = (opt.songLyricFixed || 0) + k; } catch (e) { /* 무시 */ } });
           return q;
         });
       });
@@ -1535,7 +1556,7 @@
     L.reviewTempo=jobs.filter(j=>j.tempo).map(j=>({page:j.mi,type:'tempo',item:j.review}));
     if (!jobs.length) return Promise.resolve(0);
     return waitForOcr(engWorker()).then(w => { if (!w) return 0; let p = w.setParameters({ tessedit_pageseg_mode: '7', tessedit_char_whitelist: '0123456789' }), n = 0;
-      jobs.forEach((j, i) => { p = p.then(() => { if (onStatus) onStatus('마디 번호 읽는 중… ' + (i + 1) + ' / ' + jobs.length); return w.recognize(crop(canvases[j.mi], j.box)); }).then(r => { const v = /\d{1,3}/.exec(String(r.data.text || '').replace(/\s/g, '')); if (j.tempo) {j.review.raw=String(r.data.text||'').slice(0,60);j.review.confidence=(+r.data.confidence||0)/100;j.review.value=v?+v[0]:null;} if (!v) return; if (j.tempo) { if (+v[0] >= 40 && +v[0] <= 260 && !L.bpm) L.bpm = +v[0]; return; } L.systems[j.k].no = +v[0]; n++; }).catch(() => {}); });
+      jobs.forEach((j, i) => { p = p.then(() => { if (onStatus) onStatus('마디 번호 읽는 중… ' + (i + 1) + ' / ' + jobs.length,{phase:'number',multi:true,item:i+1,count:jobs.length}); return w.recognize(crop(canvases[j.mi], j.box)); }).then(r => { const v = /\d{1,3}/.exec(String(r.data.text || '').replace(/\s/g, '')); if (j.tempo) {j.review.raw=String(r.data.text||'').slice(0,60);j.review.confidence=(+r.data.confidence||0)/100;j.review.value=v?+v[0]:null;} if (!v) return; if (j.tempo) { if (+v[0] >= 40 && +v[0] <= 260 && !L.bpm) L.bpm = +v[0]; return; } L.systems[j.k].no = +v[0]; n++; }).catch(() => {}); });
       return p.then(() => n); }).catch(() => 0).then(n => {
       /* 앞뒤가 안 맞는 번호는 버린다: 앞 번호보다 커야 하고 한 줄에 12마디를 넘지 않는다. 첫 줄은 번호가 없으면 1 */
       let prev = null; L.systems.forEach((sy, k) => { if (k === 0 && sy.no == null) sy.no = 1; if (sy.no != null) { if (prev != null && !(sy.no > prev.no && sy.no - prev.no <= 12 * (k - prev.k))) sy.no = null; else prev = { no: sy.no, k }; } });
@@ -3005,9 +3026,133 @@
     if (found.size===1) return found.values().next().value;
   }
 
+  // 같은 문서의 오선에서 이미 읽은 16분쉼표와 빈 머리만 대조한다.
+  function vocalShapes(systems,canvases) {
+    const rests=new Map(), open=new Set();
+    for (const {mi,nb:q} of systems) {
+      const v=canvases?.[mi]?._vec, g=q?.g;
+      if (!v?.staffBeams?.length || !(g>=8)) continue;
+      const marks=v.glyphs.filter(o=>!o.mask && o.cy>q.top-3*g && o.cy<q.bot+2*g);
+      for (const b of q.bars || []) for (const e of b.events || []) {
+        if (e.rest && e.kind==='R16') {
+          const o=marks.find(h=>Math.abs(h.cx-e.x)<.18*g && Math.abs(h.cy-q.top-2.6*g)<.3*g &&
+            Math.abs(h.box[3]-h.box[1]-2.9*g)<.2*g && Math.abs(h.box[2]-h.box[0]-1.3*g)<.15*g);
+          if (o) rests.set(o.cls,(rests.get(o.cls)||0)+1);
+        } else if (e.head==='open' && e.step!=null) {
+          const o=marks.find(h=>Math.abs(Math.abs(h.cx-e.x)-.55*g)<.15*g &&
+            Math.abs(h.cy-q.bot+e.step*g/2)<.15*g && Math.abs(h.box[3]-h.box[1]-g)<.14*g &&
+            Math.abs(h.box[2]-h.box[0]-1.3*g)<.15*g);
+          if (o) open.add(o.cls);
+        }
+      }
+    }
+    return {rests,open};
+  }
+
+  // 겹보표의 보컬에서 짧은 음이 붙거나 아래 화음만 잡힌 경우를 복원한다.
+  // PDF의 반복된 검은 머리, 실제 기둥, 끝에 닿은 빔을 각각 확인한다.
+  function vocalGroups(v,q,g,form,counts,shapes) {
+    if (!v.staffBeams?.length) return;
+    const close=(a,b,d)=>Math.abs(a-b)<=d*g;
+    const marks=v.glyphs.filter(h=>!h.mask && h.cy>q.top-3*g && h.cy<q.bot+3*g);
+    const width=h=>(h.box[2]-h.box[0])/g, height=h=>(h.box[3]-h.box[1])/g;
+    const vertical=v.lines.filter(([x,y,r,b])=>r-x<.18*g && b-y>1.9*g && b-y<7*g &&
+      b>=q.top-g && y<=q.bot+g);
+    const beams=v.staffBeams.filter(t=>t.h>.35*g && t.h<.65*g && t.y>=q.top-4*g && t.y<=q.bot+4*g);
+    const candidates=[];
+    for (const h of form) {
+      if (width(h)<1.19 || height(h)<.96 || (!counts.has(h.cls) && !shapes.open.has(h.cls))) continue;
+      const step=Math.round((q.bot-h.cy)*2/g);
+      if (!close(q.bot-step*g/2,h.cy,.15)) continue;
+      const match=[];
+      for (const [x,y,,b] of vertical) {
+        if (close(x,h.box[0],.16) && (close(y,h.cy,.31) ||
+            (close(h.cy-y,.8*g,.15) && form.some(o=>o!==h && width(o)<width(h)-.05 &&
+             close(o.box[0],x,.16) && close(o.cy,y,.31))))) match.push({x,tip:b,up:false});
+        if (close(x,h.box[2],.16) && (close(b,h.cy,.31) ||
+            (close(b-h.cy,.8*g,.15) && form.some(o=>o!==h && width(o)<width(h)-.05 &&
+             close(o.box[2],x,.16) && close(o.cy,b,.31))))) match.push({x,tip:y,up:true});
+      }
+      // 일부 인쇄 PDF는 기둥 끝만 점으로 남긴다. 기존 기둥 검출과
+      // 독립적으로 빔 끝 높이까지 일치할 때만 아래에서 사용한다.
+      if (!match.length) for (const [x,y,r,b] of v.lines) {
+        if (x===r && y===b && close(x,h.box[0],.16) && y-h.cy>2*g && y-h.cy<6*g)
+          match.push({x,tip:y,up:false,point:true});
+      }
+      candidates.push({h,step,open:shapes.open.has(h.cls) && h.cls.key.split(',').filter(n=>n==='13').length>1,stem:match.length===1?match[0]:null});
+    }
+    if (candidates.length<3) return;
+    return (events,left,right,unit)=>{
+      const heads=candidates.filter(n=>n.h.cx>left && n.h.cx<right).sort((a,b)=>a.h.cx-b.h.cx);
+      if (heads.length<3 || heads.length>32 || heads.some(n=>!n.stem) ||
+          events.some(e=>e.printedX || e.tieStart || e.tieEnd)) return;
+      const natural=o=>width(o)>.53 && width(o)<.78 && height(o)>2.6 && height(o)<3.3 &&
+        /^13,14,14,14,14,18,13,(14,){8}18$/.test(o.cls.key);
+      const notes=events.filter(e=>!e.rest && !(e.head==='open' && e.acc && e.units<1 &&
+        marks.some(o=>natural(o) && e.x>=o.box[0] && e.x<=o.box[2])));
+      if (!notes.length || notes.some(e=>!heads.some(n=>close(n.stem.x,e.x,.35)))) return;
+      const out=events.filter(e=>e.rest);
+      if (out.some(e=>heads.some(n=>close(n.stem.x,e.x,.55)))) return;
+      for (const o of marks) if (o.cx>left && o.cx<right && shapes.rests.get(o.cls)>=2 &&
+          close(o.cy,q.top+2.6*g,.3) && !events.some(e=>close(e.x,o.cx,.65))) {
+        out.push({x:o.cx,rest:true,kind:'R16',units:1});
+      }
+      let linked=0;
+      for (const [i,{h,step,stem,open}] of heads.entries()) {
+        const {x,up,tip}=stem;
+        if (x<=left || x>=right || (i && x-heads[i-1].stem.x<.5*g)) return;
+        const levels=[];
+        for (const t of beams) {
+          if (x<t.x-.12*g || x>t.r+.12*g || t.r-t.x<.5*g) continue;
+          const y=t.y+(t.z-t.y)*(x-t.x)/(t.r-t.x);
+          const d=(y-tip)*(up?1:-1)/g;
+          if (d>-.19 && d<1.72) levels.push(d);
+        }
+        levels.sort((a,b)=>a-b);
+        if (levels.length>2 || levels[0]>.2 || (levels.length===2 && Math.abs(levels[1]-.75)>.2)) return;
+        const flags=marks.filter(o=>close(o.box[0],x,.14) && close(up?o.box[1]:o.box[3],tip,.39) &&
+          height(o)>2.7 && height(o)<3.6 && width(o)>.86 && width(o)<1.36);
+        if (flags.length>1 || (flags.length && levels.length) || (!levels.length && !flags.length &&
+            !notes.some(e=>close(e.x,x,.25)) && !close(Math.abs(h.cy-tip),3.5*g,.45))) return;
+        if (stem.point && (!levels.length || !notes.some(e=>close(e.x,x,.15) && e.step===step))) return;
+        if (open && (levels.length || flags.length || !notes.some(e=>close(e.x,x,.15) && e.step===step))) return;
+        if (levels.length) linked++;
+        const dots=marks.filter(o=>width(o)>.3 && width(o)<.51 && height(o)>.3 && height(o)<.51 &&
+          o.cx>h.box[2]+.15*g && o.cx<h.box[2]+1.1*g && close(o.cy,h.cy,.63));
+        if (dots.length>1) return;
+        const duration=open ? 8 : 4/2**(levels.length+flags.length);
+        const units=duration*(dots.length?1.5:1);
+        if (!ALLOWED.includes(units)) return;
+        const symbol=marks.find(o=>height(o)>1.7 && height(o)<3.6 && width(o)>.43 && width(o)<1.38 &&
+          o.box[2]<=h.box[0]+.04*g && o.box[2]>=h.box[0]-.86*g && close(o.cy,h.cy,.55) &&
+          !out.some(e=>close(e.x,o.cx,.4)));
+        out.push({x,step,head:open?'open':'fill',rest:false,acc:!!symbol,printedNatural:!!symbol && natural(symbol),
+          dots:dots.length,units,kind:String(16/duration)});
+      }
+      if ((!linked && !heads.some(n=>n.open)) || linked===1 || out.reduce((n,e)=>n+e.units,0)!==unit) return;
+      out.sort((a,b)=>a.x-b.x);
+      // 같은 음의 두 머리 사이에 따로 그려진 짧은 호. 작은 화음용
+      // 붙임줄을 포함하되 다른 높이의 이음줄은 재발음을 막지 않는다.
+      const at=new Map(heads.map(n=>[n.stem.x,n.h]));
+      for (let i=1;i<out.length;i++) {
+        const a=out[i-1], b=out[i];
+        if (a.rest || b.rest || a.step!==b.step || b.acc) continue;
+        const ha=at.get(a.x), hb=at.get(b.x);
+        if (hb.cx-ha.cx>2.9*g) continue;
+        if (marks.some(o=>/^13,(14,){1,2}15,14,14,14,15,14,14,18$/.test(o.cls.key) &&
+            close(o.cx,(ha.cx+hb.cx)/2,.19) && width(o)>.42 && width(o)<1.66 &&
+            height(o)>.32 && height(o)<1.1 && Math.abs(o.cy-ha.cy)>.7*g &&
+            Math.abs(o.cy-ha.cy)<2.6*g)) { a.tieStart=true; b.tieEnd=true; }
+      }
+      if (out.length===events.length && out.every((e,i)=>e.units===events[i].units &&
+          (e.rest || (!e.tieEnd && e.step===events[i].step && !!e.acc===!!events[i].acc)))) return;
+      return out;
+    };
+  }
+
   // 단독 오선은 타브의 마디선을 빌릴 수 없다. PDF에서 오선 양 끝까지
   // 이어진 선을 먼저 찾는다. 중간에서 음표 머리에 닿는 기둥은 제외한다.
-  function melodyVectorStaff(canvas,q) {
+  function melodyVectorStaff(canvas,q,shapes) {
     const v=canvas?._vec, g=q?.g;
     if (!(g>=8) || !v?.lines?.length || !v.glyphs?.length) return;
     const near=(a,b,d)=>Math.abs(a-b)<=d*g;
@@ -3022,6 +3167,7 @@
       const head=form.find(h=>near(Math.abs(h.cx-e.x),g*.55,.21) && near(h.cy,q.bot-e.step*g/2,.18));
       if (head) counts.set(head.cls,(counts.get(head.cls)||0)+1);
     }
+    const grouped=vocalGroups(v,q,g,form,counts,shapes);
     const heads=form.filter(h=>counts.get(h.cls)>=2);
     const bars=[], stems=[];
     for (const [x,y,r,b] of lines) {
@@ -3065,7 +3211,7 @@
           !heads.includes(h) && h.box[3]-h.box[1]>.2*g)) return events;
       return [...out,{x:rx,rest:true,units:8,kind:'R2'}];
     }
-    return {bars,restore};
+    return {bars,restore:(...args)=>grouped?.(...args) || restore(...args)};
   }
 
   // 인식된 한 줄의 글상자가 마디선을 넘을 수 있다. 한글은 인쇄된 글자 중심을
@@ -3154,6 +3300,7 @@
   }
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
+    const shapes=vocalShapes(L.systems,canvases);
     const first = L.systems.find(s=>s.nb && s.tabs.length);
     if (+opt.bpm > 0) L.bpm = +opt.bpm;
     else if (first && opt.melodyTempo) {
@@ -3169,13 +3316,14 @@
           else if (cy > q.bot + g * 1.2 && cy < yHi && t.box[3] - t.box[1] >= g * .9) sy.lyT.push({ kind: 'lyric', box: t.box.slice() }); });
         const pg = pages[sy.mi] = pages[sy.mi] || { ch: [], ly: [] }; sy.chT.forEach(t => pg.ch.push(t)); sy.lyT.forEach(t => pg.ly.push(t)); });
       Object.keys(pages).forEach(mi => { const pg = pages[mi], c = canvases[+mi]; if (!c) return;
-        p = p.then(() => readChords(c, { texts: pg.ch }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 코드 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0).then(()=>{pg.ch.forEach(item=>L.reviewChords.push({page:+mi,type:'chord',item,partKind:'melody',partIndex:0}));})
-             .then(() => readLyrics(c, { texts: pg.ly, melody:true }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 가사 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n); })).catch(() => 0); });
+        p = p.then(() => readChords(c, { texts: pg.ch }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 코드 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n, {phase:'mc',page:+mi + 1,item:k,count:n}); })).catch(() => 0).then(()=>{pg.ch.forEach(item=>L.reviewChords.push({page:+mi,type:'chord',item,partKind:'melody',partIndex:0}));})
+             .then(() => readLyrics(c, { texts: pg.ly, melody:true }, (k, n) => { if (opt.onStatus) opt.onStatus('멜로디 가사 읽는 중… ' + (+mi + 1) + '쪽 ' + k + ' / ' + n, {phase:'ml',page:+mi + 1,item:k,count:n}); })).catch(() => 0); });
       return p; };
     return partTones(canvases,L).then(types=>{
       L.guitarTypes=types;
       return partNumbers(canvases, models, L, opt.onStatus);
     }).then(nRead => opt.melodyText === false ? nRead : readMel().then(() => nRead)).then(nRead => {
+      opt.onStatus?.('파트별 음표와 박자 맞추는 중…',{phase:'pack'});
       const info = { systems: L.systems.length, tabParts: L.tabParts, numbers: nRead, bad: [], fixed: 0, counts: [] };
       L.systems.forEach((sy, k) => {
         const G = sy.tabs.length ? sy.tabs[0].gap : (sy.nb.g || 17), D = G * 2.5, nx = L.systems[k + 1];
@@ -3196,7 +3344,7 @@
         cl.forEach(c => { c.xs.sort((a, b) => a - b); c.x = c.xs[c.xs.length >> 1]; });
         const strong = lists.length >= 2 ? cl.filter(c => c.st.size >= 2) : cl;
         let use = strong.slice();
-        const vec=sy.nb && melodyVectorStaff(canvases?.[sy.mi],sy.nb);
+        const vec=sy.nb && melodyVectorStaff(canvases?.[sy.mi],sy.nb,shapes);
         if (vec) {
           sy.vectorNotes=vec.restore;
           if (!sy.tabs.length && exp>0) {
@@ -3349,6 +3497,12 @@
             tabTiming = doubled.every(e=>ALLOWED.includes(e.units)) &&
               doubled.reduce((n,e)=>n+e.units,0)===unit ? doubled : [];
           }
+          // 보컬만 다시 읽을 때 두 기타의 기존 정렬 기준을 바꾸지 않는다.
+          if (src!==shaped && shaped===original) {
+            if (original.every(e=>ALLOWED.includes(e.units)) && original.reduce((n,e)=>n+e.units,0)===unit)
+              tabTiming=original;
+            else if (original.some(e=>!ALLOWED.includes(e.units))) tabTiming=[];
+          }
           const evs = src.map(e => { let u = e.units; if (!ALLOWED.includes(u)) { bad = true; badR = true; u = fitUnits(Math.max(1, u)); }
             if (e.rest) return { x: e.x, units: u, notes: [], timed: true };
             let p, altered=false;
@@ -3357,7 +3511,7 @@
               const k = 2 + e.step, L2 = ((k % 7) + 7) % 7;
               let alt = barAlt[e.step] ?? keyAlt[L2];
               if (e.acc) {
-                const printed = melodyAccidental(canvases[sy.mi],q,g,e,a);
+                const printed = e.printedNatural ? 0 : melodyAccidental(canvases[sy.mi],q,g,e,a);
                 if (printed == null) {
                   alt = keyAlt[L2] ? 0 : (kAcc < 0 ? -1 : 1);
                   uncertainAlt.add(e.step);
@@ -3698,5 +3852,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.131', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.132', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

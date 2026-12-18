@@ -52,5 +52,36 @@ async function batch(label,guitar,state){
   const base=make(96),other=make(96);
   assert.ok(same(base,other));assert.ok(!same(base,make(95)));
   other.masterBars[3].timeSignatureNumerator=3;assert.ok(!same(base,other));
+  const near=Function('return '+html.slice(html.indexOf('function nearPartGrid('),html.indexOf('    function extendPartGrid(')))();
+  const extend=Function('return '+html.slice(html.indexOf('function extendPartGrid('),html.indexOf('    function partMap(')))();
+  const shorter=make(95);
+  assert.ok(near(base,shorter) && near(shorter,base));
+  assert.ok(!near(other,shorter) && !near(base,make(94)) && !near(make(4),make(5)));
+  shorter.masterBars[0].isAnacrusis=true;assert.ok(!near(base,shorter));
+  const pts=Array.from({length:96},(_,i)=>1.5*i+.5), sync={pts,beats:Array(95).fill(null),nudge:.1};
+  const longer=extend(sync,95);
+  assert.deepEqual(longer.pts,[...pts,144.5]);assert.equal(longer.beats.length,96);
+  assert.equal(longer.nudge,.1);assert.equal(sync.pts.length,96);
+  // 프렛 뒤에 얕은 붙임줄과 짧은 독립 기둥이 모두 찍힌 6선 TAB만 이음.
+  function fixture(remaining,stem=true,arc=true) {
+    const pixels=new Uint8Array(60*180*4).fill(255);
+    const dot=(x,y)=>pixels.fill(0,(y*60+x)*4,(y*60+x)*4+3);
+    if(stem)for(let y=135;y<=170;y++)dot(40,y);
+    if(arc)for(let x=13;x<=34;x++)dot(x,Math.round(9+.06*(x-23)**2));
+    const canvas={getContext:()=>({getImageData:()=>({data:pixels})})};
+    const beats=[0,40,80,120+remaining*20].map((x,i)=>({units:i===3?4:2,
+      notes:[{string:5,fret:i===2?8:6,pitch:i===2?72:70}],src:{x,low:170}}));
+    beats.unshift({units:2,notes:[]});
+    const tab={timeSig:[(12+remaining)/4,4],tuning:Array(6),bars:[{at:{top:20,page:0,gap:20},beats}],report:{}};
+    TabScan.shortTies(tab,[canvas]);TabScan.shortTies(tab,[canvas]);
+    return beats;
+  }
+  for(const len of [4,8]){
+    const beats=fixture(len);
+    assert.equal(beats.length,6);assert.equal(beats[4].src.writtenUnits,8);assert.equal(beats[4].units,len);
+    assert.ok(beats[3].notes[0].tieOrigin && beats[4].notes[0].tieDest);
+    assert.deepEqual(beats.slice(3).map(b=>b.notes[0].fret),[8,8,6]);
+  }
+  assert.equal(fixture(4,false).length,5);assert.equal(fixture(4,true,false).length,5);
   console.log('PASS 기타 구간, 마디선 보존, 파트 선택 취소, 영상 구간 연결과 박자표 비교');
 })().catch(e=>{console.error(e);process.exitCode=1;});

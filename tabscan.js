@@ -1314,7 +1314,10 @@
         const tab = toTab(models, opt);
         /* 한 단짜리 악보에도 파트 악보의 박자 읽기(줄 안 기둥·빔·꼬리, PDF 도형)를 쓴다 (12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」 — 「엔진 본체·한 단 악보에 같은 박자 읽기」).
            한 마디 합이 박자표와 안 맞는 마디에만 — 이미 맞은 마디는 건드리지 않는다 */
-        if (opt.rhythmFix !== false) rhythmFix(models, canvases, tab);
+        if (opt.rhythmFix !== false) {
+          rhythmFix(models, canvases, tab);
+          shortTies(tab, canvases);
+        }
         if (opt.vecInfo) tab.report.vec = opt.vecInfo.vec || opt.vecInfo;
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
         // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
@@ -1687,6 +1690,49 @@
         if(pending.every(i=>repairs.has(bars[i])))break;
       }
     } finally {strip.width=strip.height=1;}
+  }
+  // 6선 TAB에서 프렛 숫자 없이 나온 짧은 기둥. 위쪽 붙임줄과 아래쪽 독립된
+  // 세로선을 모두 확인한다. 기보는 2분음표로 기록하고 다음 음의 시작을 넘기지 않는다.
+  function shortTies(tab, canvases) {
+    if(tab.tuning?.length!==6 || !tab.timeSig)return;
+    const size=16*tab.timeSig[0]/tab.timeSig[1];
+    tab.bars.forEach(({beats,at},i)=>{
+      if(!at || beats.length<4 || !canvases[at.page])return;
+      const missing=size-beats.reduce((n,b)=>n+b.units,0);
+      if(missing!==4 && missing!==8)return;
+      const [a,b,c,d]=beats.slice(-4), note=c.notes[0], g=at.gap;
+      if(!(g>=10) || ![a,b,c].every(t=>t.units===2 && t.src && t.notes.length===1) ||
+         !d.src || d.notes.length!==1 || d.units!==4 || note.string!==5 || d.notes[0].string!==5 ||
+         note.dead || note.tieOrigin || note.slide || note.fret==null || d.notes[0].tieDest)return;
+      const x=c.src.x, step=(x-a.src.x)/2, low=c.src.low;
+      if(!Number.isFinite(low) || !(step>1.65*g && step<3*g) || Math.abs(x-b.src.x-step)>.15*step ||
+        Math.abs(d.src.x-x-(1+missing/2)*step)>.28*step)return;
+      const left=Math.floor(x), top=Math.floor(at.top-g), w=Math.ceil(step+g), h=Math.ceil(low-top+g*.25);
+      if(!(h>7*g && h<11*g))return;
+      let px;
+      try{px=canvases[at.page].getContext('2d').getImageData(left,top,w,h).data;}catch(_){return;}
+      const ink=(u,v)=>{const k=4*((Math.round(v)-top)*w+Math.round(u)-left);
+        return px[k+3]>110 && px[k]<165 && px[k+1]<165 && px[k+2]<165;};
+      let stem=0;
+      for(let u=Math.round(x+step-.22*g);u<=x+step+.22*g;u++){
+        let count=0;
+        for(let v=Math.round(low-1.6*g);v<low-.18*g;v++)if(ink(u,v))count++;
+        if(count>1.2*g && !ink(u,low-2.15*g) && !ink(u-.32*g,low-g) && !ink(u+.32*g,low-g)){stem=u;break;}
+      }
+      if(!stem)return;
+      const arc=[];
+      for(let u=Math.ceil(x+.58*g);u<stem-.18*g;u++){
+        for(let v=Math.ceil(at.top-.87*g);v<at.top-.09*g;v++)if(ink(u,v)){arc.push([u,v]);break;}
+      }
+      if(arc.length<.72*g)return;
+      const mid=arc[Math.floor(arc.length/2)][1];
+      if(mid>Math.min(arc[0][1],arc.at(-1)[1])-.09*g || mid<at.top-.78*g)return;
+      note.tieOrigin=true;
+      const held={units:missing,rest:false,src:{...c.src,x:stem,writtenUnits:8},
+        notes:[{string:note.string,fret:note.fret,pitch:note.pitch,tieDest:true,tied:true,fromStem:true}]};
+      beats.splice(beats.length-1,0,held);
+      (tab.report.shortTies ||= []).push({bar:i+1,x:stem,writtenUnits:8,units:missing});
+    });
   }
   function rhythmFix(models, canvases, tab) { try { const unit = 16 * tab.timeSig[0] / tab.timeSig[1], rst = { bars: 0, fit: 0, changed: 0, miss: 0, rest3: 0 }, grp = new Map();
       tab.bars.forEach(b => { if (!b.at || b.at.top == null) return; if (b.beats.reduce((n, bt) => n + bt.units, 0) === unit) return; const k = b.at.page + ':' + b.at.top; if (!grp.has(k)) grp.set(k, []); grp.get(k).push(b); });
@@ -2856,5 +2902,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.125', guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.126', shortTies, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

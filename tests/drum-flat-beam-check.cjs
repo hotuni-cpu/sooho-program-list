@@ -27,10 +27,11 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
  await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
  await page.evaluate(drums=>{
    const {S,AT,loadScore,el}=testHz;
-   window.ledgers=[];
+   window.ledgers=[];window.verticals=[];
    const proto=Object.getPrototypeOf(AT.Environment.getRenderEngineFactory(S.api.settings.core.engine).createCanvas());
    const fill=proto.fillRect;
    proto.fillRect=function(x,y,w,h){
+     if(Math.abs(w-1.44)<.001 && h>=35)verticals.push([x,y,h]);
      if(w>12 && w<28 && h>1.39 && h<3)ledgers.push([this.color.rgba,w,h]);
      return fill.apply(this,arguments);
    };
@@ -80,6 +81,16 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
 (async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox']});try{
  for(const canvas of [false,true]){
    const p=await fixture(b,path.join(root,'viewer.html'),false,true,canvas,true);
+   const gaps=await p.evaluate(()=>{
+     const gaps=[];
+     for(let i=1;i<verticals.length;i++){
+       const [x,y,h]=verticals[i], [x0,y0,h0]=verticals[i-1];
+       if(y===y0 && h===h0 && x>x0 && x-x0<8)gaps.push(+(x-x0-1.44).toFixed(2));
+     }
+     return [...new Set(gaps)];
+   });
+   console.log({canvas,gaps});
+   assert.deepEqual(gaps,[2.88],'double bar inner spacing, unchanged line thickness');
    const marks=await p.evaluate(()=>drumMarks);
    const circles=marks.filter(m=>m[0]==='open'),rests=marks.filter(m=>m[0]==='whole');
    console.log({canvas,circles:circles.length,rests:rests.slice(0,2)});

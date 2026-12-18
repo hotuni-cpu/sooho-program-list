@@ -230,3 +230,29 @@ release({decision:'agree'});await oldResponse;
 assert.equal(guarded.state().pending,0);
 current=env.ADMIN_KEY;assert.equal(c.state().pending,before);
 console.log('Owner-first queue, linked private verdict, read-only research, deduplicated append and account switch OK');
+
+/* The score can fill an empty editor after lySyncOpen. A tempo tweak mutates
+   the already-confirmed object in place. Check both actual button paths. */
+{
+ const ta={value:''},panel={dataset:{},querySelector:()=>ta},calls=[],button={style:{},setAttribute(k,v){this[k]=v;}};
+ const f={document:{getElementById:id=>id==='lySyncDlg'?panel:button,querySelectorAll:()=>[]},
+   lySyncOpen:async()=>{panel.__studyBase=null;},lyScoreChipsText:()=>'1마디 [0:00.00] 가나더',lyDraftSave(){},lyChips(){},
+   S:{score:{}},AUX:{sync:{bpm:120.15,pts:[0,2,4]},bytes:{}},REC:{},AIHelp:null,
+   setTimeout(){},clearTimeout(){},auxRerender(){},auxPanel(){},auxApply(){},
+   studyConfirm:(...args)=>calls.push(args)};
+ vm.createContext(f);
+ const inject=(a,b)=>{const start=viewer.indexOf(a),end=viewer.indexOf(b,start+1);assert(start>=0&&end>start);vm.runInContext(viewer.slice(start,end),f);};
+ inject('  async function lyKaraokeOpen()', '  function lyScoreChipsText()');
+ await f.lyKaraokeOpen();assert.equal(panel.__studyBase,ta.value);assert.match(ta.value,/가나더/);
+ inject('  const studySyncBase =','  function neMode(on)');
+ inject('  function auxTweak(kind, d)', '  function auxCurBar()');
+ inject('  function syncOkLabel()', '  async function syncGo()');
+ inject('  const syncIsOk =','  const syncUndoKey');
+ vm.runInContext('function auxSave(){syncOkCheck();syncOkRefresh()} async function auxRecOk(){const y=AUX.sync;y.ok=1;y.okSig=syncSigOf(y);auxSave();studySync({sync:JSON.parse(JSON.stringify(y))});}',f);
+ f.syncOk();f.syncOk();assert.equal(calls.length,1);
+ f.auxTweak('bpm',0.1);assert.equal(button['aria-pressed'],'false');
+ f.syncOk();f.syncOk();assert.equal(calls.length,2);
+ assert.equal(calls[1][1].bpm,120.15);assert.equal(calls[1][2].bpm,120.25);
+ assert.equal(button['aria-pressed'],'true');
+ console.log('Score lyric baseline and adjusted tempo reconfirmation OK');
+}

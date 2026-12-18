@@ -378,6 +378,17 @@
       glyphs.forEach(g => { g.mk = masks.findIndex(b => g.cx >= b[0] - 1 && g.cx <= b[2] + 1 && g.cy >= b[1] - 1 && g.cy <= b[3] + 1); g.mask = g.mk >= 0; }); book.masks = (book.masks || 0) + glyphs.filter(g => g.mask).length;
       return { glyphs, lines, beams, staffBeams, book, masks: masks.length }; });
   }
+  // 숫자 4로도 분류되는 X 윤곽. 여러 줄에 수직으로 정렬된 경우에만 뮤트로 확정한다.
+  function printedCross(h,g) {
+    return h.mask && /^13,(14,){12}18$/.test(h.cls?.key) &&
+      Math.abs(h.box[2]-h.box[0]-.91*g)<.15*g && Math.abs(h.box[3]-h.box[1]-1.06*g)<.16*g;
+  }
+  function strumDigits(ds,marks,s,g) {
+    if(s.lines.length!==6 || ds.length<3 || ds.some(d=>d.verified || d.taught || d.ai || d.slideOut))return;
+    const crosses=marks.filter(h=>Math.abs(h.cx-ds[0].x)<.2*g);
+    if(crosses.length!==ds.length || !ds.every(d=>crosses.some(h=>Math.abs(h.cy-d.y)<.23*g)))return;
+    for(const d of ds){d.label='X';d.vecX=true;}
+  }
   function vecAll(models, canvases, rep) {
     const E3 = root.ScoreV3, c0 = canvases.find(c => c && c._vec), book = c0 && c0._vec.book; if (!book) return 0;
     const st = rep.vec = { glyphs: 0, masks: book.masks || 0, classes: 0, named: 0, fixed: 0, dropped: 0, toRest: 0, added: 0, revived: 0, unknown: 0 }, MK = (book.masks || 0) >= 10, dg = gs => MK ? gs.filter(g => g.mask) : gs;
@@ -444,7 +455,30 @@
           const sl = v.glyphs.filter(g => !g.mask && g.cls.name === 'slash' && g.stemX != null && g.cy >= s.top - G * .6 && g.cy <= s.bot + G * .6 && g.cx >= s.x0 + G * 3 && g.cx <= s.x1 + G).map(g => ({ x: g.stemX, g }));
           /* 빗금 오른쪽 옆(빗금 높이 안)의 작은 점 = 점음표(위쪽 밖의 점은 스타카토) */ s.vecDots = s.vecDots || []; sl.forEach(o => { const g = o.g; if (v.glyphs.some(q => !q.mask && q !== g && q.box[2] - q.box[0] <= G * .5 && q.box[3] - q.box[1] <= G * .5 && q.box[0] >= g.box[2] - 1 && q.box[0] <= g.box[2] + G * .9 && q.cy >= g.box[1] + 1 && q.cy <= g.box[3])) s.vecDots.push(o.x); });
           const ds = m.digits.filter(d => !d.reject && !d.ignored && d.box && inS(d, s, G) && d.x > (s.partHead || 0)).sort((a, b) => a.x - b.x), items = []; ds.forEach(d => { const c = items[items.length - 1]; if (c && !c.g && d.x - c.x < G * .6) c.ds.push(d); else items.push({ x: d.x, ds: [d] }); }); sl.forEach(o => items.push(o)); items.sort((a, b) => a.x - b.x);
-          items.forEach(it => { if (!it.g) { lastOf[part] = it.ds.map(d => ({ label: d.label, li: s.lines.reduce((bi, l, i) => Math.abs(l.y - d.y) < Math.abs(s.lines[bi].y - d.y) ? i : bi, 0) })); return; } const last = lastOf[part]; if (!last || !last.length) return; last.forEach(o => { const l = s.lines[o.li]; if (!l) return; m.digits.push({ label: o.label, x: it.x, y: l.y, box: [Math.round(it.x - G * .3), Math.round(l.y - G * .4), Math.round(it.x + G * .3), Math.round(l.y + G * .4)], score: .97, margin: .2, vecNew: true, slash: true }); }); st.slash++; }); }); }); }
+          const crosses=sl.length ? v.glyphs.filter(h=>h.cy>=s.top-.4*G && h.cy<=s.bot+.4*G && printedCross(h,G)) : [];
+          for(const it of items){
+            if(!it.g){
+              // 뮤트는 해당 위치에서 한 번만 친다. 다음 빗금은 직전의 실제 운지를 다시 연주한다.
+              strumDigits(it.ds,crosses,s,G);
+              if(it.ds.every(d=>d.label==='X'))continue;
+              lastOf[part]=it.ds.map(d=>({label:d.label,li:s.lines.reduce((bi,l,i)=>
+                Math.abs(l.y-d.y)<Math.abs(s.lines[bi].y-d.y)?i:bi,0)}));
+              continue;
+            }
+            const last=lastOf[part];
+            if(!last?.length)continue;
+            for(const o of last){
+              const l=s.lines[o.li];
+              if(!l)continue;
+              m.digits.push({label:o.label,x:it.x,y:l.y,
+                box:[Math.round(it.x-G*.3),Math.round(l.y-G*.4),Math.round(it.x+G*.3),Math.round(l.y+G*.4)],
+                score:.97,margin:.2,vecNew:true,slash:true});
+            }
+            st.slash++;
+          }
+        });
+      });
+    }
     return st.fixed + st.dropped + st.added + st.revived + st.toRest + (st.slash || 0);
   }
   /** 파일(사진·PDF)·캔버스 목록 -> 쪽 그림 목록 */
@@ -1533,8 +1567,11 @@
         }
         if (opt.vecInfo) tab.report.vec = opt.vecInfo.vec || opt.vecInfo;
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
-        if (opt.repeats!==false && !partLayout(models).multi && tab.timeSig)
-          expandSimiles(tab,canvases,16*tab.timeSig[0]/tab.timeSig[1]);
+        if (!partLayout(models).multi && tab.timeSig){
+          const unit=16*tab.timeSig[0]/tab.timeSig[1];
+          strumRhythm(tab,canvases,unit);
+          if(opt.repeats!==false)expandSimiles(tab,canvases,unit);
+        }
         // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
         // 원본 조각과 후보를 보관하되, 실제 원본에서 읽지 못한 기호를 자동 삽입하지 않는다.
         return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures && !partLayout(models).multi ?
@@ -3406,7 +3443,7 @@
       Math.abs(h.box[2]-h.box[0]-1.13*g)<.16*g && Math.abs(h.box[3]-h.box[1]-1.49*g)<.18*g);
     if (slashes.length<2) return;
     const stems=v.lines.filter(([x,a,z,b])=>x>at.left && x<at.edge && z-x<.2*g &&
-      a>y-2*g && b<y+9*g && b-a>g);
+      a>y-2*g && b<y+9*g && (b-a>g || (a>y+4.5*g && b-a>.65*g)));
     const out=[];
     for (const e of beats) {
       const x=e.src.x, lines=stems.filter(l=>within(l[0],x));
@@ -3415,18 +3452,34 @@
       const level=v.staffBeams.filter(t=>x>=t.x-.1*g && x<=t.r+.1*g &&
         t.h>.31*g && t.h<.59*g && Math.abs(t.y+(t.z-t.y)*(x-t.x)/(t.r-t.x)-tip)<.82*g);
       if (level.length>2 || (!level.length && slashes.some(h=>within(h.box[0],x)))) return;
-      const cross=marks.filter(h=>h.mask && within(h.cx,x) && /^13,(14,){12}18$/.test(h.cls.key) &&
-        Math.abs(h.box[2]-h.box[0]-.91*g)<.15*g && Math.abs(h.box[3]-h.box[1]-1.06*g)<.16*g);
+      const cross=marks.filter(h=>within(h.cx,x) && printedCross(h,g));
       const mute=cross.length>=3 && cross.length===e.notes.length &&
         cross.every(h=>e.notes.some(n=>within(h.cy,y+(5-n.string)*g)));
       const units=4/2**level.length;
       const b={...e,units,_u:units};
-      if (mute) { b.notes=e.notes.map(n=>({...n,dead:true,fret:0})); delete b.solfa; }
+      if (mute) {
+        b.notes=e.notes.map(n=>({...n,dead:true,fret:0,pitch:n.pitch-n.fret}));
+        delete b.solfa;
+      }
       out.push(b);
     }
     if (out.reduce((n,b)=>n+b.units,0)===unit) return out;
   }
 
+  // 반복 기호가 없는 마디에서도 빗금 사이의 X와 보표 아래 빔을 직접 확인한다.
+  function strumRhythm(tab,canvases,unit){
+    if(tab.tuning?.length!==6)return;
+    for(const bar of tab.bars){
+      const at=bar.at,v=at && canvases?.[at.page]?._vec;
+      if(!v?.glyphs || !bar.beats.some(e=>e.notes.length>=3 && e.notes.every(n=>n.dead && !n.xSlide)))continue;
+      const beats=strumSource(bar,v,unit);
+      if(!beats)continue;
+      bar.beats=beats;
+      bar._fit=1;
+      Object.assign(at,{n:beats.length,raw:unit,timed:beats.length});
+      delete at.review;
+    }
+  }
   function expandSimiles(tab,canvases,unit) {
     const bars=tab.bars, byPage=new Map(), changed=new Set();
     const usable=b=>b?.beats?.length && b.beats.some(e=>e.notes.length) &&
@@ -3903,6 +3956,7 @@
         bar.beats=beats;
         bar._fit=1;
       }
+      for(const pt of parts)strumRhythm(pt.tab,canvases,unit);
       /* 코드 이름 검산 (아이디어 5): 그 마디의 코드(멜로디 위 코드 이름) 구성음과 타브 음을 견준다. 소리 나는 음(3개 이상)의 절반 넘게가 코드 밖이면 그 마디는 「확인할 마디」.
          지나가는 음이 많은 리프도 있어 고치지는 않고 표시만 한다(초록 테두리 — 그 파트 파일과 공용 파일에만) */
       const chordTones = c => { const r = chordRoot(c); if (!r) return null; const q = String(c).replace(/♭/g, 'b').replace(/♯/g, '#').replace(/^[A-G][b#]?/, ''), t = new Set([r.pc]); let third = r.minor ? 3 : 4, fifth = 7;

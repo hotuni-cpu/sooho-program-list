@@ -14,6 +14,7 @@ async function check(browser) {
     if (path.startsWith('/s/fix-')) return ok({}); // 별도 학습 기록
     if (r.request().method() === 'PUT') { writes.push([path,r.request().postDataBuffer()]); return ok({}); }
     if (path === '/list') return ok({items: [meta, {...part,id:'wrong',folder:'two'}, part]});
+    if (path === '/s/wrong.json') return ok({...part,id:'wrong',folder:'two'});
     if (path === '/s/main.json' || path === '/s/part.json') return ok(path === '/s/main.json' ? meta : part);
     return r.abort();
   });
@@ -22,7 +23,7 @@ async function check(browser) {
     const tracks = [['일렉기타', 2], ['일렉기타', 3], ['Bass', 4]];
     const lines = tracks.flatMap(([nm, fret]) => ['\\track "' + nm + '"', '\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 25',
       Array(8).fill(fret + '.3.1').join(' | ')]);
-    const score = AT.importer.ScoreLoader.loadAlphaTex(['\\title "Test"', '\\tempo 96', '.', ...lines].join('\n'), S.api.settings);
+    const score = AT.importer.ScoreLoader.loadAlphaTex(['\\title "테스트"', '\\tempo 96', '.', ...lines].join('\n'), S.api.settings);
     openFiles([new File([new AT.exporter.Gp7Exporter().export(score, S.api.settings)], name)]);
     viewerTest.tab = fret => ({ title:'test', bpm:96, timeSig:[4,4], instrument:'electric', tuning:[40,45,50,55,59,64], report:{notes:8},
       bars:Array.from({length:8},()=>({beats:[{units:16,notes:[{string:1, fret, pitch:45+fret}]}]})) });

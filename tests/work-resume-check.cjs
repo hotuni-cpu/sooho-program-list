@@ -63,6 +63,8 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
    assert(doc?.file?.id && doc?.aux?.id);
    assert.deepEqual([doc.view.part.mode,doc.view.part.prev,doc.view.part.hz,doc.view.pos.tick],['모든 파트','베이스',true,3840]);
    const local=()=>b.evaluate(async()=>[T.S.fileName,(await T.LAST.get()).files[0].name,localStorage.getItem('gpv.lyricSize'),localStorage.getItem('gpv.myInst'),T.S.lastTick]);
+   // 첫 렌더의 재생 위치 복원이 끝난 다음 비교 기준을 읽는다.
+   await b.waitForTimeout(900);
    const start=await local(), dialog=b.locator('#resumeChoice');
    doc.at=Date.now()+1500;
    await send(b,doc);await dialog.waitFor();

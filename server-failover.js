@@ -7,7 +7,6 @@
   const backup = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(raw) ? raw + '/functions/v1/sooho-backup' : '';
   const nativeFetch = root.fetch.bind(root);
   let until = 0, band = false, bandBackup = false;
-  let bridge = null, blockedKey = '', blockedUntil = 0;
   const eligible = (path, method) => (method === 'GET' && (/^\/s\/[a-z0-9.-]+$/.test(path) || path === '/list' || path === '/band/time' || path === '/band/wait')) ||
     (method === 'POST' && (path === '/check' || path === '/band/send'));
   const unhealthy = r => r.status === 408 || r.status === 429 || r.status >= 500;
@@ -16,7 +15,7 @@
   function fail(path) {
     const changed = !usingBackup(path) || (band && !bandBackup);
     until = Date.now() + 60000;
-    if (band) { bandBackup = true; stopBridge(); }
+    if (band) bandBackup = true;
     if (changed) root.dispatchEvent(new CustomEvent('sooho:server', { detail: { server: 'supabase' } }));
   }
   function key() { try { return root.localStorage.getItem('sooho.shKey') || ''; } catch (_) { return ''; } }
@@ -48,74 +47,20 @@
       // signal remains linked while response body is streaming; the once listener is released on abort.
     }
   }
-  // 합주 모드에서만 예비 통로도 듣는다. 서로 다른 서버에 닿는 기기끼리 같은 신호 ID로 통신.
-  // 평소 공유악보 읽기 및 쓰기 경로는 그대로. 테스트용 WebSocket 지정 시 뷰어가 호출하지 않는다.
-  const bridgeKinds = new Set(['go', 'sync', 'open', 'pos', 'have', 'bye']);
-  function stopBridge() {
-    const run = bridge; bridge = null;
-    if (run) run.ac.abort();
-  }
-  function blocked(k) { return !!k && k === blockedKey && Date.now() < blockedUntil; }
-  function bridgeBad(k, status) {
-    if (status === 401 || status === 403 || status === 429) {
-      blockedKey = k;
-      blockedUntil = Date.now() + 60000;
-    }
-  }
-  function bridgeFetch(path, method, body, signal, k) {
-    // 이 경로는 명시적으로 예비 서버 주소로 요청하며 원래 fetch 가로채기를 타지 않는다.
-    const headers = { 'X-Sooho-Key': k };
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const req = new Request(PRIMARY + path, { method, headers, body, signal });
-    return fetchOne(req, new URL(req.url), method, new URL(req.url).pathname, true);
-  }
-  function delay(ms, signal) {
-    return new Promise(resolve => {
-      if (signal.aborted) return resolve();
-      const done = () => { clearTimeout(t); signal.removeEventListener('abort', done); resolve(); };
-      const t = setTimeout(done, ms); signal.addEventListener('abort', done, { once: true });
-    });
-  }
-  function startBridge(onMessage) {
-    if (!backup || !band || usingBackup('/band/time') || bridge || typeof onMessage !== 'function') return;
-    const run = bridge = { ac: new AbortController(), since: '', fails: 0 };
-    const signal = run.ac.signal;
-    (async () => {
-      while (bridge === run && band && !usingBackup('/band/time')) {
-        const k = key();
-        if (!k || blocked(k)) { await delay(5000, signal); continue; }
-        try {
-          const r = await bridgeFetch('/band/wait?since=' + encodeURIComponent(run.since), 'GET', undefined, signal, k);
-          if (!r.ok) { bridgeBad(k, r.status); throw new Error('backup relay ' + r.status); }
-          const j = await r.json();
-          if (bridge !== run || signal.aborted || usingBackup('/band/time')) break;
-          if (typeof j.last === 'string') run.since = j.last;
-          run.fails = 0;
-          for (const msg of Array.isArray(j.msgs) ? j.msgs : []) {
-            if (msg && bridgeKinds.has(msg.t) && typeof msg.id === 'string') onMessage(msg);
-          }
-          if (!j.msgs?.length) await delay(250, signal);
-        } catch (_) {
-          if (signal.aborted) break;
-          await delay(Math.min(15000, 1000 * ++run.fails), signal);
-        }
-      }
-      if (bridge === run) bridge = null;
-    })();
-  }
-  function sendBridge(msg) {
-    const run = bridge, k = key();
-    if (!run || !band || usingBackup('/band/time') || !k || blocked(k) || !msg || !bridgeKinds.has(msg.t) || typeof msg.id !== 'string') return;
-    // 기존 시작 신호의 재전송은 기본 통로에도 계속 보낸다. 예비 통로도 실패시 재시도할 수 있도록 ID 중복 전송은 수신측에서 걸러 낸다.
-    bridgeFetch('/band/send', 'POST', JSON.stringify(msg), run.ac.signal, k).then(r => { if (!r.ok) bridgeBad(k, r.status); }).catch(() => {});
+  // 예비 서버는 평소에 한 번도 부르지 않는다 (2026-12-19 수호: 「평소엔 아껴 둬, 주 서버가 다 됐을 때 급하게 합주」).
+  // 전에는 합주 중 두 통로를 같이 들었다(예비 쪽도 기기당 하루 수천 번). 지금은 주 서버가 막혀 넘어가는 순간에만
+  // 주 서버 쪽 기기들에게 「예비로 옮겼어」를 한 번 알리고(notifyPrimary), 받은 기기는 스스로 예비로 넘어온다(noteFailure).
+  function notifyPrimary(msg) {
+    if (!backup || !msg || typeof msg.id !== 'string') return;
+    try { nativeFetch(PRIMARY + '/band/send', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(msg), cache: 'no-store', credentials: 'omit' }).catch(() => {}); } catch (_) { /* 무시 */ }
   }
   root.SoohoFailover = {
     configured: () => !!backup,
     active: () => usingBackup('/list') || bandBackup,
     bandActive: () => usingBackup('/band/time'),
-    beginBand() { stopBridge(); band = true; bandBackup = usingBackup('/list'); },
-    endBand() { stopBridge(); band = false; bandBackup = false; },
-    startBridge, sendBridge,
+    beginBand() { band = true; bandBackup = usingBackup('/list'); },
+    endBand() { band = false; bandBackup = false; },
+    notifyPrimary,
     // Only after the primary server's own health check has failed.
     noteFailure() { if (backup) fail('/band/time'); }
   };

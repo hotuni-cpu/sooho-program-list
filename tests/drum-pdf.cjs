@@ -12,8 +12,9 @@ const base=path.resolve(__dirname,'..');
   await page.route('**/*',route=>{
     const u=new URL(route.request().url()),file=u.pathname.slice(1);
     if(u.hostname!=='test.invalid')return route.abort();
+    if(file.startsWith('atfont/') && process.env.AT_DIST)return route.fulfill({path:path.join(process.env.AT_DIST,'font',path.basename(file))});
     if(file==='capture7.html')return route.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(path.join(base,file),'utf8')
-      .replace('window.__cap7 = S;', 'window.__cap7 = S;window.testPDF={pdfName,setCaptureName,makePdf,playPlan,playTab,rebuild,makeDrumGP};')});
+      .replace('window.__cap7 = S;', 'window.__cap7 = S;window.testPDF={pdfName,setCaptureName,makePdf,playPlan,playTab,rebuild,makeDrumGP,playImages,setRadio};')});
     if(/^[\w.-]+\.js$/.test(file)&&fs.existsSync(path.join(base,file)))return route.fulfill({path:path.join(base,file)});
     return route.fulfill({status:404,body:''});
   });
@@ -96,6 +97,30 @@ const base=path.resolve(__dirname,'..');
       }finally{SoohoDrums.review=review;TabGP.save=save;}
     });
     assert.deepEqual(gp,[6,6,'연습곡(드럼)-한방향.gp',6,true]);
+    const check=await page.evaluate(async()=>{
+      const S=__cap7,T=testPDF,c=S.systems[0].src;
+      const canvas=document.createElement('canvas');
+      canvas.width=c.width;canvas.height=c.height;
+      const x=canvas.getContext('2d');x.drawImage(c,0,0);
+      x.fillStyle='black';x.font='11px Arial';x.fillText('5',24,69);
+      const one={src:canvas,g:10,on:true};
+      const plan=T.playPlan([one]),out=T.playImages([canvas],plan)[0],pad=out.height-plan.rows[0].lower-1;
+      const dark=(im,y)=>im.getContext('2d').getImageData(23,y,9,13).data.some((v,i)=>i%4===0 && v<170);
+      const cleaned=[dark(canvas,58),dark(out,58+pad),plan.rows[0].oldNumbers.length];
+      const before=S.lines;S.lines=[one];T.setRadio('draw','new');
+      document.getElementById('drumTempo').value=135;
+      const done=await T.rebuild(true);
+      if(!done)return document.getElementById('repeatInfo').textContent;
+      const gp=S.drumGP.bytes,sc=alphaTab.importer.ScoreLoader.loadScoreFromBytes(gp,new alphaTab.Settings());
+      let same=false;
+      const save=TabGP.save;
+      try{TabGP.save=async b=>{same=b===gp;return {};};await T.makeDrumGP(true);}
+      finally{TabGP.save=save;S.lines=before;}
+      return [cleaned,sc.masterBars.length,sc.tempo,sc.tracks[0].isPercussion,S.pages.length,same];
+    });
+    assert.deepEqual(check,[[true,false,1],6,135,true,1,true]);
+    console.log('PASS printed number cleanup without modifying source, drum engraving, same GP and manual tempo');
+
   }
   const endings=await page.evaluate(()=>{
     const c=__cap7.systems[0].src,x=c.getContext('2d');x.font='16px Arial';

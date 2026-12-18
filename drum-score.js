@@ -54,7 +54,7 @@ function find(frame,layout){
     const lines=peaks.slice(i,i+5),cols=new Uint8Array(w);
     for(let x=0;x<w;x++)for(const y of lines)if(ink(x,Math.round(y)))cols[x]++;
     const span=runs(cols,2,Math.ceil(gap*3)).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
-    if(!span || span[1]-span[0]<Math.max(.36*w,12*gap))continue;
+    if(!span || span[1]-span[0]<Math.max(.26*w,12*gap))continue;
     const [left,right]=span;
     const y0=Math.max(0,Math.floor(top-7.6*gap)),y1=Math.min(h,Math.ceil(top+11*gap));
     const x0=Math.max(0,Math.round(left-1.6*gap)),x1=Math.min(w,Math.ceil(right+1.7*gap));
@@ -95,6 +95,7 @@ function readRow(st){
       const x=(a+b+2*peak)/4;
       if((!cross && x-left<6*g && rules.some(q=>Math.abs(x-q)<.65*g)) || x-left<g*1.4 || right-x<g*.6)continue;
       // 빈 동그라미가 있는 열린 하이햇과 속이 찬 탐을 구별한다.
+      if(cross && g>=8 && [-.35,.35].every(v=>pix(x+v*g,y0)<160) && [-.19,.19].every(v=>pix(x,y0+v*g)<160))continue;
       let hit=id;
       if(id===42){
         for(let cy=top-5.6*g;cy<top-2*g;cy+=.12*g){
@@ -114,12 +115,42 @@ function readRow(st){
     }
   }
   best(top-g,49,true);best(top-.5*g,42,true);best(top,51,true);best(top+.5*g,50,false);best(top+g,48,false);best(top+1.5*g,38,false);best(top+2.5*g,45,false);best(top+3.5*g,36,false);
+  // 영상의 가는 심벌은 한 화소 두께라 정해진 점만 찍으면 획이 빠진다.
+  // 두 대각선 네 팔과 가운데의 빈 공간을 함께 확인한다.
+  if(g>=8)for(const [level,id] of [[-1.5,49],[-1,49],[-.5,42],[0,51]]){
+    const y=top+level*g;
+    for(let x=left+1.5*g;x<right-.6*g;x++){
+      if(Math.min(pix(x,y),pix(x,y-1),pix(x,y+1),pix(x,y+2),pix(x,y-2))>204)continue;
+      if(notes.some(n=>[42,46,49,51].includes(n.id)&&Math.abs(n.x-x)<.6*g))continue;
+      if([-.32,.32].some(v=>pix(x,y+v*g)<164) || [-.36,.36].some(v=>pix(x+v*g,y)<151))continue;
+      let hits=0;
+      for(const i of [-1,1])for(const j of [-1,1]){
+        let arm=0;
+        for(const k of [.19,.29,.4]){
+          const u=x+i*k*g,v=y+j*k*g*.89;
+          if(Math.min(pix(u,v),pix(u,v-1),pix(u,v+1),pix(u,v+2),pix(u,v-2))<194)arm++;
+        }
+        if(arm>=2)hits++;
+      }
+      if(hits===4 && [-1,1].some(dir=>[1,1.45,1.9].every(k=>[-.16,-.10,-.04,0,.06,.12,.18].some(off=>pix(x+(dir*.54+off)*g,y-dir*k*g)<202)))){notes.push({x,id,score:6});x+=.55*g;}
+    }
+  }
   notes.sort((a,b)=>a.x-b.x);
   const groups=[];
   for(const n of notes){
     let p=groups.at(-1);
     if(!p || n.x-p.x>.72*g){p={x:n.x,ids:[]};groups.push(p);}
     if(!p.ids.includes(n.id))p.ids.push(n.id);
+  }
+  // 타악기 음자리표의 두 굵은 수직선은 스네어와 탐의 동시 타격이 아니다.
+  if(groups[0] && groups[0].x-left<3*g){
+    const strokes=runs(v.map((_,i)=>{
+      let count=0;
+      if(i>=left && i<left+3.6*g)for(let j=0;j<g*2;j++)if(dark(i,top+g+j))count++;
+      return count;
+    }),g*1.75).filter(([a,b])=>b-a>=g*.2&&b-a<=g*.65);
+    if(strokes.length>=2 && strokes[1][0]-strokes[0][1]<g*.8)
+      while(groups.length && groups[0].x<=strokes[1][1]+g*.35)groups.shift();
   }
   // 같은 높이의 작은 꾸밈음과 본음이 붙어 있으면 큰 쪽을 박 기준으로 쓴다.
   for(let i=groups.length-2;i>=0;i--){
@@ -139,7 +170,7 @@ function region(frame){
 }
 // 첫 오선 왼쪽 위에서만 '=' 두 획과 바로 옆 숫자 묶음을 찾는다.
 // 캡처 경계에서 음표 기호가 잘린 경우도 허용한다. 마디 번호와 4/4는 후보가 아니다.
-function printedTempo(st){
+function printedTempo(st,bounds){
   const E=root.ScoreV3;
   if(!E || !st || typeof document==='undefined')return 0;
   const {grey,w,top,left,right,gap:g}=st;
@@ -199,7 +230,13 @@ function printedTempo(st){
       const value=Number(hits.map(t=>t.label).join(''));
       if(value<30||value>300||hits[0].label==='0'||hits.some(h=>h.score<.69||h.margin<.012))continue;
       const q=hits.reduce((sum,h)=>sum+h.score+Math.min(.10,h.margin),0)/hits.length;
-      if(q>=.81)choices.add(value);
+      if(q>=.81){
+        choices.add(value);
+        if(bounds){
+          const left=digits[0][0],right=digits.at(-1)[2],top=Math.min(...digits.map(d=>d[1])),bottom=Math.max(...digits.map(d=>d[3]));
+          Object.assign(bounds,{x:x0+left,y:y0+top,w:right-left+1,h:bottom-top+1});
+        }
+      }
     }
   }
   return choices.size===1 ? choices.values().next().value : 0;
@@ -209,6 +246,7 @@ function textTempo(text){
   return m&&+m[1]>=30&&+m[1]<=300 ? +m[1] : 0;
 }
 function suggestTempo(m){
+  if(m.manualBpm)return {bpm:m.manualBpm,source:'직접 입력'};
   if(m.printedBpm)return {bpm:m.printedBpm,source:'악보에서 읽음'};
   const tempos=m.starts.slice(1).map(([i,t],j)=>240*(i-m.starts[j][0])/(t-m.starts[j][1])).filter(v=>v>=40&&v<=250);
   if(tempos.length>=2)return {bpm:Math.round(median(tempos)),source:'영상에서 추정'};
@@ -224,7 +262,7 @@ function append(m,frame,time){
   if(!rows.length)throw Error((m.bars.length+1)+'마디부터 오선이 보이지 않아요. 오선 전체가 선명한 사진이나 캡처를 골라 주세요.');
   if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
     m.starts.push([m.bars.length,time]);
-  for(const {bars,groups,g,box} of rows){
+  for(const [ri,{bars,groups,g,box}] of rows.entries()){
     const sets=bars.slice(1).map((r,i)=>groups.filter(p=>p.x>=bars[i]&&p.x<r));
     const step=median(sets.filter(a=>a.length===8).flatMap(a=>a.slice(1).map((p,i)=>p.x-a[i].x)));
     sets.forEach((a,i)=>{
@@ -238,10 +276,41 @@ function append(m,frame,time){
         const intervals=a.map((p,j)=>({j,d:j+1<a.length?a[j+1].x-p.x:bars[i+1]-p.x+.53*g}));
         intervals.sort((x,y)=>x.d-y.d).slice(0,2*a.length+lead-16).forEach(x=>short.add(x.j));
       }
+      // 쉼표가 이어진 뒤의 마지막 타격을 앞당기지 않는다. 앞머리·마디선 여백은 박에 넣지 않는다.
+      const span=a.length?bars[i+1]-a[0].x+g*.55:0;
+      const sparse=!lead && a.length>=2 && a.length<8 && span>5*g;
+      const grid=sparse?a.map(p=>2*Math.round(8*(p.x-a[0].x)/span)):[];
+      if(sparse && a.length===3 && grid[1]>=6 && a[2].x-a[1].x<.13*span){
+        // 마지막 두 음에 16분음표 빔이 있는 경우만 16분 간격을 허용한다.
+        const {top,grey,w}=staves[ri];
+        const col=Math.round((a[1].x+a[2].x)*.5+g*.5);
+        const scan=Array.from({length:Math.round(g*5)},(_,k)=>+(grey[(Math.round(top)-k)*w+col]<128));
+        const beams=runs(scan,1).filter(([l,r])=>r-l+1>=.3*g);
+        if(beams.length>=2){grid[1]=14;grid[2]=15;}
+      }
+      // 연속된 16분음표는 이웃 기둥 사이에 실제로 두 빔이 있는지 본다.
+      if(a.length>8 && a.length<16 && g>=8){
+        const {top,grey,w}=staves[ri];
+        const linked=a.slice(1).map((p,j)=>{
+          const x=Math.round((a[j].x+p.x)/2+g*.52);
+          const scan=Array.from({length:Math.round(g*6)},(_,k)=>+(grey[(Math.round(top)-k)*w+x]<128));
+          return runs(scan,1).filter(([l,r])=>r-l+1>=.3*g).length>=2;
+        });
+        const groups=runs(linked.map(Number),1);
+        if(groups.length && groups.every(([l,r])=>r-l===2) && groups[0][0]===0){
+          let k=0;
+          for(let j=0;j<a.length;j++){
+            grid.push(k);
+            k+=linked[j] || (linked[j-1] && k%4===3)?1:2;
+          }
+        }
+      }
+      const aligned=grid.length>0 && grid.every((v,j)=>v<16 && (!j||v>grid[j-1]));
       let pos=lead;
       a.forEach((p,j)=>{
         if(a.length<8 && j>0 && p.x-a[j-1].x>1.62*dx)pos+=2*(Math.round((p.x-a[j-1].x)/dx)-1);
         pos=clamp(pos,0,Math.max(0,16-(a.length-j)*(short.size?1:2)));
+        if(aligned)pos=grid[j];
         const slot=slots[pos];
         for(const id of p.ids)if(!slot.includes(id))slot.push(id);
         pos+=short.has(j)?1:2;

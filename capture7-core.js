@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.0';
+  var VERSION = '7.12.1';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -87,7 +87,11 @@
       for (var pos of [.31,.62,.83]) {
         var probe=await src.grab(dur*pos,null,dw,dh);
         region=root.SoohoDrums.scaled(probe,src.width,src.height);
-        if(region)break;
+        if(region){
+          // 첫째 줄·마지막 줄은 여백이 달라 음자리표나 끝마디가 잘릴 수 있다.
+          if(region.drum && region.w>src.width*.75){region.x=0;region.w=src.width;}
+          break;
+        }
       }
     }
     if (!region) {
@@ -1128,12 +1132,12 @@
        · 둘째 줄부터는 맨 앞에 음자리표·조표·TAB 글자(띠 맨 앞의 머리)를 다시 붙인다(박자표는 첫 줄에만). 줄 첫 마디의 마디 번호는 살린다.
        · 줄 길이 맞추기: 글자·음표는 건드리지 않고 「보표 줄만 지나가는 빈 세로줄」을 늘리거나 줄여서 모든 줄을 같은 길이로(마지막 짧은 줄은 그대로).
      opt: { perLine, breakAtDouble, header, justify, keyEnd(머리 끝 x, 없으면 머리 안 붙임), target(맞출 길이, 없으면 꽉 찬 줄들의 가운데값) } */
-  function barGroups(f) {
-    var W = f.w, H = f.h, g = gray(f), ST = groupStaves(staffRows(g, W, H, 0, W - 1, 0.4)), staves = ST.staves, g0 = ST.g || 8, cols = [], x, y, i, run = -1;
+  function barGroups(f,coverage) {
+    var W = f.w, H = f.h, g = gray(f), ST = groupStaves(staffRows(g, W, H, 0, W - 1, coverage||0.4)), staves = ST.staves, g0 = ST.g || 8, cols = [], x, y, i, run = -1;
     if (!staves.length) return { g: g0, staves: staves, groups: [], gray: g };
     for (x = 0; x <= W; x++) {
       var ok = x < W;
-      for (i = 0; i < staves.length && ok; i++) { var ya = Math.round(staves[i].top), yb = Math.round(staves[i].bot), n = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) n++; if (n < (yb - ya + 1) * 0.95) ok = false; }
+      for (i = 0; i < staves.length && ok; i++) { var ya = Math.round(staves[i].top), yb = Math.round(staves[i].bot), n = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < (coverage ? 196 : INK)) n++; if (n < (yb - ya + 1) * 0.95) ok = false; }
       if (ok) { if (run < 0) run = x; } else if (run >= 0) { if (x - run <= Math.max(6, g0 * 0.9)) cols.push([run, x - 1]); run = -1; }
     }
     var groups = []; cols.forEach(function (c) { var p = groups[groups.length - 1]; if (p && c[0] - p.x1 <= g0 * 1.2) { p.x1 = c[1]; p.n++; } else groups.push({ x0: c[0], x1: c[1], n: 1 }); });
@@ -1295,7 +1299,9 @@
 
   // 5단계. 악보를 자르기 전에 전체 줄의 실제 마디선과 반복 위치를 한 번만 조사한다.
   function repeatRow(f) {
-    const {gray:g,staves,groups}=barGroups(f), w=f.w,h=f.h;
+    let grid=barGroups(f,.4);
+    if(!grid.staves.length)grid=barGroups(f,.23);
+    const {gray:g,staves,groups}=grid,w=f.w,h=f.h;
     const staff=staves.find(s=>s.n>=4 && s.n<=6);
     if(!staff)return null;
     const {top,bot,n}=staff, gap=(bot-top)/(n-1);
@@ -1303,10 +1309,16 @@
     const dark=(x,y)=>x>=0&&x<w&&y>=0&&y<h&&g[Math.round(y)*w+Math.round(x)]<164;
     let left=w,right=0;
     for(let x=0;x<w;x++){
-      if(staff.lines.filter(y=>dark(x,y)||dark(x,y+.5)).length<n-1)continue;
+      // 화면 틀과 자막의 세로획은 보표의 좌우 끝이 아니다.
+      const d=Math.max(2,Math.round(gap*.22));
+      if(staff.lines.filter(y=>{
+        const k=Math.round(y)*w+x;
+        return Math.min(g[k],g[k-w],g[k+w])+18<Math.min(g[k-d*w],g[k+d*w]);
+      }).length<n-1)continue;
       left=Math.min(left,x);right=x;
     }
     if(right-left<6*gap)return null;
+    const staffLeft=left;
     const edges=groups.filter(e=>e.x0>=left-gap && e.x1<=right+gap);
     if(!edges.length || edges[0].x0>left+3*gap)edges.unshift({x0:left,x1:left,n:1});
     if(right-edges.at(-1).x1>3*gap)edges.push({x0:right,x1:right,n:1});
@@ -1348,6 +1360,7 @@
       }
       return false;
     }
+    const ink=(root.ScoreV3 && typeof document!=='undefined')?g.map(v=>v<224?0:255):null;
     // 1·2번 괄호는 긴 수평선과 왼쪽 세로획 아래의 숫자로만 판정한다.
     function ending(e,r){
       const E=root.ScoreV3;
@@ -1357,17 +1370,17 @@
         for(let x=from;x<=to;x++){
           if(!dark(x,y)||dark(x-1,y))continue;
           let end=x;
-          while(end+1<w && dark(end+1,y))end++;
+          while(end+1<w && g[y*w+end+1]<196)end++;
           if(end-x<Math.max(4*gap,.5*(r.x0-e.x1)))continue;
           let corner=0;
           while(corner<gap*3&&(dark(x,y+corner)||dark(x+1,y+corner)))corner++;
           if(corner<gap*.65)continue;
-          const cs=E.components(g,w,h,x+Math.max(2,Math.round(.3*gap)),y+1,x+3*gap,Math.min(top-1,y+2.8*gap));
+          const cs=E.components(ink,w,h,x+Math.max(2,Math.round(.3*gap)),y+1,x+3.3*gap,Math.min(top-1,y+2.8*gap));
           for(const c of cs){
             if(c.h<.6*gap||c.h>2.1*gap||c.w>1.45*gap||c.box[1]<=y+1)continue;
-            const hit=E.classify(E.crop(g,w,h,c.box),E.templates().filter(t=>/^\d$/.test(t.label)));
-            if(!/^[12]$/.test(hit.label)||hit.score<.68||hit.margin<.018)continue;
-            return {n:+hit.label,marks:[[x-1,y-1,end-x+3,Math.max(3,.22*gap+1)],[x-1,y,Math.max(3,gap*.26+1),corner+1],[x+2,y+1,c.box[2]-x+gap*.7,c.box[3]-y+2]]};
+            const hit=E.classify(E.crop(ink,w,h,c.box),E.templates().filter(t=>/^\d$/.test(t.label)));
+            if(!/^[12]$/.test(hit.label)||hit.score<.62||hit.margin<.018)continue;
+            return {n:+hit.label,marks:[[x-1,y-1,end-x+3,Math.max(3,.22*gap+1)],[x-1,y,Math.max(3,gap*.26+1),corner+1],[c.box[0]-2,c.box[1]-2,c.w+4,c.h+4],[c.box[2]+1,c.box[3]-.32*gap,.34*gap,.46*gap]]};
           }
         }
       }
@@ -1381,7 +1394,72 @@
       const e=lines[i],v=ending(e,r);
       return {start:e.start,end:r.end,ending:v?.n||0,marks:v?.marks||[],left:e.x,right:r.x};
     });
-    return {bars,lines,erase,staves,gap,top,bot,w,h};
+    // 번호는 세로줄 바로 위의 작은 독립 숫자만 제거한다. 음표·코드·템포와 붙은 덩어리는 보존.
+    // 영상이 오선 위아래에 조금 들어온 경우 종이와 만나는 경계까지만 자른다.
+    function margin(from,dir){
+      let stop=from;
+      for(let y=from;y>=0 && y<h && Math.abs(y-from)<h*.34;y+=dir){
+        let paper=0;
+        for(let x=0;x<w;x+=8)if(g[y*w+x]>=210)paper++;
+        if(paper>=w/8*.82)break;
+        stop=y+dir;
+      }
+      return stop;
+    }
+    let upper=margin(0,1),lower=margin(h-1,-1);
+    if(upper>=top || lower<=bot){upper=0;lower=h-1;}
+    // 영상 틀을 제외한 실제 악보 여백까지만 다듬는다.
+    const white=y=>{
+      for(let x=4;x<w-4;x++)if(g[y*w+x]<184)return false;
+      return true;
+    };
+    const pageStart=upper,pageEnd=lower;
+    while(upper+gap<top && white(upper))upper++;
+    while(lower-gap>bot && white(lower))lower--;
+    upper=Math.max(pageStart,upper-3);lower=Math.min(pageEnd,lower+3);
+    const oldNumbers=[];
+    const E=root.ScoreV3;
+    if(E && typeof document!=='undefined'){
+      const digits=E.templates().filter(t=>/^\d$/.test(t.label));
+
+      for(const [i,b] of bars.entries()){
+        const x=i?b.left:staffLeft;
+        const L=Math.max(0,Math.floor(x-1.65*gap)),R=Math.min(w-1,Math.ceil(x+3.05*gap));
+        const T=Math.max(0,Math.floor(top-3.6*gap)),B=Math.floor(top-.12*gap);
+        const chunks=E.components(ink,w,h,L,T,R,B);
+        const candidates=chunks.filter(c=>{
+          const [l,t,r,u]=c.box;
+          if(l===L || r===R || t===T || u===B || c.h<.43*gap || c.h>1.32*gap || c.w>gap || c.w<.12*gap || c.w>c.h*1.12)return false;
+          if(b.ending && t<top-gap*1.5)return false;
+          const hit=E.classify(E.crop(ink,w,h,c.box),digits);
+          return hit.score>=.55;
+        }).sort((a,b)=>a.box[0]-b.box[0]);
+        if(!candidates.length)continue;
+        const first=candidates.find(c=>Math.abs(c.box[0]-x)<gap*.93);
+        if(!first)continue;
+        const [l,t]=first.box;
+        let right=first.box[2],bottom=first.box[3],count=1;
+        for(const c of candidates){
+          const [a,v,r,u]=c.box;
+          if(a>right && a-right<gap*.5 && Math.abs(t-v)<gap*.28 && count<3){right=r;bottom=Math.max(bottom,u);count++;}
+        }
+        if(chunks.some(c=>c.box[0]>right && c.box[0]-right<.43*gap && c.box[1]<=bottom && c.box[3]>=t))continue;
+        if(chunks.some(c=>c.box[2]<l && l-c.box[2]<.55*gap && c.box[1]<=bottom && c.box[3]>=t))continue;
+        // 넓은 여백의 기울임 숫자 끝 획까지 정리하되, 새 번호는 원본 바깥 여백에 그린다.
+        const pad=Math.max(2,Math.round(.19*gap));
+        const box=[l-pad,t-pad,right-l+1+pad*2,Math.min(top-1,bottom+pad)-t+pad+1];
+        if(chunks.some(c=>c.box[0]<=right+pad && c.box[2]>=l-pad && c.box[1]<=bottom+pad && c.box[3]>=t-pad && (c.box[0]<l || c.box[2]>right) && c.h>gap*.5))continue;
+        oldNumbers.push(box);erase.push(box);
+      }
+    }
+    // 반복 시작이 똑같이 재등장했는지 보표 안쪽만 대조한다. 2절 가사는 다를 수 있다.
+    const sig=[];
+    if(bars[0].start){
+      for(let i=0;i<128;i++)for(let j=0;j<8;j++)
+        sig.push(+dark(left+(right-left)*(i+.5)/128,top+gap*(j+.5)/2));
+    }
+    return {bars,lines,erase,staves,gap,top,bot,w,h,staffLeft,oldNumbers,sig,upper,lower};
+
   }
   // 마디 번호는 입력만 1부터. 내부에서는 원본 인덱스를 순서대로 내보낸다.
   function repeatPlan(rows,manual=''){

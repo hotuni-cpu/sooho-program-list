@@ -9,8 +9,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.routeWebSocket('**/*',ws=>ws.close());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
-   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore,viewIdx,openFiles};')
-   .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','')
+   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore,viewIdx,openFiles,LAST};')
+   .replace('restoreLast().then(ok =>','if(sessionStorage.testRestore) restoreLast().then(ok =>')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
   await page.route('**/*',r=>{
    const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
@@ -235,5 +235,33 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.deepEqual(writes,[]);
   assert.deepEqual(errors,[]);
   console.log('PASS 360px, no-audio song, temporary vocal, private folder excluded and individual GP opens');
+  // Restart with an actual IndexedDB record and a stale all-parts setting.
+  const restart=async (part,bytes)=>{
+    const name='별빛('+part+').gp';
+    await page.evaluate(async ({name,bytes})=>{
+      sessionStorage.testRestore='1';
+      localStorage.setItem('gpv.lastName',name);
+      await testPart.LAST.put({at:Date.now(),files:[{name,blob:new Blob([new Uint8Array(bytes)])}]});
+    },{name,bytes});
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForFunction(name=>window.testPart?.S.fileName===name && testPart.S.layoutReady,name,{timeout:10000});
+    assert.deepEqual(await page.evaluate(()=>{
+      const {S}=testPart;
+      return [localStorage.getItem('gpv.myInst'),document.querySelector('#btnMyInst .btn-text').textContent,
+        S.score.tracks[S.trackIndex].name,S.api.tracks.map(t=>t.name)];
+    }),[part,part,part,[part]]);
+    await visible([part]);
+  };
+  await restart('드럼',files[0]);
+  await restart('베이스',files[2]);
+  const duet=await page.evaluate(()=>{
+    const {S,AT}=testPart;
+    const score=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . '+['보컬','일렉기타 2'].map(n=>
+      '\\track "'+n+'" \\staff {score} \\tuning piano \\instrument 53 :4 C4 D4 E4 F4').join(' '),S.api.settings);
+    return Array.from(new AT.exporter.Gp7Exporter().export(score,S.api.settings));
+  });
+  await restart('일렉기타 2',duet);
+  assert.deepEqual(errors,[]);
+  console.log('PASS real reload with stale all-parts setting, legacy drum, bass and named guitar duet');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

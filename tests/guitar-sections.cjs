@@ -83,5 +83,31 @@ async function batch(label,guitar,state){
     assert.deepEqual(beats.slice(3).map(b=>b.notes[0].fret),[8,8,6]);
   }
   assert.equal(fixture(4,false).length,5);assert.equal(fixture(4,true,false).length,5);
+  // 마디 번호와 실제 기둥을 함께 검사. 비어 있는 두 기둥만 빼면 4박이 되는 경우.
+  function numberedFixture(printed, realStem) {
+    const before=[2,2,2,2,2,2,4,2,2];
+    const beats=before.map((u,i)=>({units:u/2,src:{x:45+40*i,low:190},notes:[{fret:5,string:2,fromStem:i===1||i===3}]}));
+    const tab={report:{},timeSig:[4,4],tuning:[40,45,50,55,59,64],bars:[{beats,at:{
+      printed,top:40,gap:20,raw:20,left:10,edge:450,page:0,review:{before}
+    }}]};
+    const canvas={getContext:()=>({getImageData(x,y,w,h){
+      const data=new Uint8Array(4*w*h).fill(255);
+      if(realStem)for(let j=150;j<=190;j++)data[((j-y)*w+85-x)*4+1]=0;
+      return {data};
+    }})};
+    TabScan.printedRhythm(tab,[canvas]);
+    return tab;
+  }
+  const recovered=numberedFixture(1,false);
+  assert.deepEqual(recovered.bars[0].beats.map(t=>t.units),[2,2,2,2,4,2,2]);
+  assert.equal(recovered.report.numberedBars,1);
+  assert.equal(numberedFixture(1,true).bars[0].beats.length,9);
+  assert.equal(numberedFixture(undefined,false).bars[0].beats.length,9);
+  assert.equal(numberedFixture(3,false).report.numberedBars,undefined);
+  require('../tabgp.js');
+  const xml=TabGP.buildGpif({title:'test',artist:'',tuning:[40,45,50,55,59,64],instrument:'acoustic',timeSig:[4,4],bpm:136,
+    bars:[{beats:Array.from({length:4},(_,i)=>({units:1,triplet:i<3,notes:[{string:2,fret:5,pitch:55}]}))}]});
+  assert.equal((xml.match(/<PrimaryTuplet num="3" den="2"/g)||[]).length,1);
+  assert.equal((xml.match(/<NoteValue>16th<\/NoteValue>/g)||[]).length,2);
   console.log('PASS 기타 구간, 마디선 보존, 파트 선택 취소, 영상 구간 연결과 박자표 비교');
 })().catch(e=>{console.error(e);process.exitCode=1;});

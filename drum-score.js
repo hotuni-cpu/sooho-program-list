@@ -389,6 +389,11 @@ function lowerRests(r,bar){
   };
   return r;
 }
+// 빨강·파랑 X는 글꼴 대신 두 선으로 그린다. 덧줄도 동일한 중심과 폭을 사용한다.
+function crossGeometry(metrics,x,scale,center){
+  const u=metrics.musicFontSize*scale/36;
+  return {u,mid:center?x:x+5.4*u,w:4.9*u,h:4*u};
+}
 // 위 첫 덧줄을 가로지르는 심벌 X만 진하게. 오선과 기호 자체는 원래 설정을 유지한다.
 function cymbalLedger(renderer,a){
   const create=renderer.createBeatGlyphs,F=a.model.MusicFontSymbol,black=new a.model.Color(0,0,0,255);
@@ -402,16 +407,24 @@ function cymbalLedger(renderer,a){
       const paint=heads.paint;
       heads.__soohoLedger=true;
       heads.paint=function(cx,cy,canvas){
-        const res=canvas.settings.display.resources,metrics=this.renderer.smuflMetrics;
-        const color=res.staffLineColor,width=metrics.legerLineThickness;
-        try{
-          res.staffLineColor=black;
-          metrics.legerLineThickness=width*1.35;
-          return paint.apply(this,arguments);
-        }finally{
-          res.staffLineColor=color;
-          metrics.legerLineThickness=width;
-        }
+        // 덧줄은 박 전체 폭이 아니라 실제 X의 좌우에 오선 간격의 18%씩만 남긴다.
+        const g=top.glyph, r=this.renderer, rect=canvas.fillRect, own=Object.hasOwn(canvas,'fillRect');
+        const x=cx+this.x+(this.noteGroup?.multiVoiceShiftX||0)+g.x;
+        const y=cy+this.y+r.getLineY(-1),pad=r.getLineHeight(1)*.18*this.scale;
+        const cross=crossGeometry(r.smuflMetrics,x,g.glyphScale,false);
+        const mid=crossEngines.has(a)?cross.mid:x+g.width/2;
+        const half=(crossEngines.has(a)?cross.w:g.width/2)+pad;
+        if(!(g.width>0&&pad>0&&Number.isFinite(x)))return paint.apply(this,arguments);
+        canvas.fillRect=function(left,topY,w,h){
+          if(Math.abs(topY+h/2-y)>.01||w<=h)return rect.apply(this,arguments);
+          const color=this.color, height=h*1.35;
+          try{
+            this.color=black;
+            return rect.call(this,mid-half,y-height/2,half*2,height);
+          }finally{this.color=color;}
+        };
+        try{return paint.apply(this,arguments);}
+        finally{if(own)canvas.fillRect=rect;else delete canvas.fillRect;}
       };
     }
     return result;
@@ -467,6 +480,31 @@ function installTabTuplets(a){
     const create=f.create;
     f.create=function(){
       const r=create.apply(this,arguments),paint=r.paintTuplets,stem=r.paintBeamingStem;
+      // 마지막 폭 조정 뒤 같은 길이의 3연음만 정렬한다. 숫자와 기둥을 함께 옮긴다.
+      const layout=r.scaleToWidth,beam=r.paintBar;
+      if(layout)r.scaleToWidth=function(){
+        const result=layout.apply(this,arguments);
+        for(const v of this.bar.voices)for(const first of v.beats){
+          const beats=first.tupletGroup?.beats;
+          if(first.tupletNumerator!==3||first.tupletDenominator!==2||beats?.length!==3||beats[0]!==first)continue;
+          if(!beats.every(b=>b.voice===v&&!b.isRest&&!b.graceType&&b.duration===first.duration&&b.dots===first.dots))continue;
+          const [left,mid,right]=beats.map(b=>this.getBeatX(b,3));
+          const g=this.getBeatContainer(beats[1]),dx=(left+right)/2-mid;
+          if(g&&left<mid&&mid<right&&Math.abs(dx)>.001)g.x+=dx;
+        }
+        return result;
+      };
+      // 16분음표 두 줄 빔은 바깥 폭을 유지하고 안쪽 여백을 늘린다.
+      if(beam)r.paintBar=function(cx,cy,canvas,h){
+        if(h.graceType||h.shortestDuration!==16)return beam.apply(this,arguments);
+        const th=this.beamThickness, gap=this.beamSpacing;
+        Object.defineProperties(this,{
+          beamThickness:{value:th*.8,configurable:true},
+          beamSpacing:{value:gap+th*.4,configurable:true}
+        });
+        try{return beam.apply(this,arguments);}
+        finally{delete this.beamThickness;delete this.beamSpacing;}
+      };
       // 같은 너비라도 세로선이 화면의 두 열에 반씩 걸리면 다르게 보인다.
       // 각 일반 기둥을 같은 물리 픽셀 너비로 맞추고 중심은 반 픽셀 이내에서 보존한다.
       if(stem)r.paintBeamingStem=function(beat,cy,x,top,bottom,canvas){
@@ -543,8 +581,7 @@ function drumCross(a,blue,red){
       if((sym!==F.NoteheadXBlack&&sym!==F.NoteheadHeavyX)||
           (this.color?.raw!==blue.raw&&this.color?.raw!==red.raw))
         return paint.apply(this,arguments);
-      const u=this.settings.display.resources.engravingSettings.musicFontSize*scale/36;
-      const mid=center?x:x+5.4*u, w=4.9*u,h=4*u,old=this.lineWidth;
+      const {u,mid,w,h}=crossGeometry(this.settings.display.resources.engravingSettings,x,scale,center),old=this.lineWidth;
       this.lineWidth=1.45*u;
       this.beginPath();
       this.moveTo(mid-w,y-h);this.lineTo(mid+w,y+h);

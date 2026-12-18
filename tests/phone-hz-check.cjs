@@ -39,8 +39,49 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false){
  assert.deepEqual(errors,[]);
  return page;
 }
+async function gesture(p,phone,canvas){
+ const point=await p.evaluate(()=>{
+   const {S,el}=testHz;
+   const calls=window.plays=[];let t=0;
+   Object.defineProperties(S.api,{isReadyForPlayback:{configurable:true,value:true},tickPosition:{configurable:true,get(){return t},set(v){t=v}},play:{configurable:true,value(){calls.push(t);return true}}});
+   const z=window.GPV_ZOOMFIX||1,sy=S.systems[0],bb=sy.barBounds[7],staff=sy.staffs[1],beat=S.beats.get(7)[4];
+   el.paper.scrollLeft=bb.x-100;
+   const r=el.at.getBoundingClientRect(),sr=el.stage.getBoundingClientRect();
+   el.stage.scrollTop+=r.top+sy.y+staff.y+staff.h/2-(sr.top+sr.height/2);
+   const ar=el.at.getBoundingClientRect();
+   const x=(ar.left+beat.x)*z,y=(ar.top+sy.y+staff.y+staff.h*.5)*z;
+   return {x,y,z,scroll:el.paper.scrollLeft,expected:7*3840+beat.start,target:document.elementFromPoint(x/z,y/z)?.tagName,background:getComputedStyle(el.stage).backgroundColor};
+ });
+ await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+ const tap=()=>phone?p.touchscreen.tap(point.x,point.y):p.mouse.click(point.x,point.y);
+ await tap();
+ await p.waitForTimeout(phone?580:440);
+ const state=()=>p.evaluate(()=>({plays:window.plays,last:testHz.S.lastTick,edit:document.querySelector('.app').classList.contains('ne-on')}));
+ assert.equal(point.background,'rgb(242, 243, 241)');
+ assert.deepEqual(await state(),{plays:[point.expected],last:point.expected,edit:false});
+ if(phone && !canvas){
+   // 5화소 흔들림은 한 번 누름이다. 소리가 나중에 준비돼도 두 번 누르지 않는다.
+   await p.evaluate(({x,y})=>{
+     const {S,el}=testHz;
+     Object.defineProperty(S.api,'isReadyForPlayback',{value:false,configurable:true});
+     const fire=(type,dx)=>el.clip.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',isPrimary:true,pointerId:45,clientX:x+dx,clientY:y}));
+     fire('pointerdown',0);fire('pointermove',5);fire('pointerup',5);
+   },point);
+   await p.waitForFunction(()=>testHz.S.pendingSeek?.play,null,{timeout:2000});
+   assert.equal((await state()).plays.length,1);
+   await p.evaluate(()=>Object.defineProperty(testHz.S.api,'isReadyForPlayback',{value:true,configurable:true}) && true);
+   await p.waitForFunction(()=>window.plays.length>1,null,{timeout:2000});
+   assert.deepEqual((await state()).plays,[point.expected,point.expected]);
+ }
+ await p.evaluate(()=>{
+   const {S,el}=testHz;
+   S.lastTick=0;el.paper.scrollLeft=0;el.stage.scrollTop=0;
+ });
+ console.log('PASS',phone?'touch':'mouse',canvas?'canvas':'SVG','bar 8 beat 3',point.expected,'light background');
+}
 async function run(browser,file,phone,hz,canvas){
  const p=await fixture(browser,file,phone,hz,canvas);
+ if(hz && file!==base)await gesture(p,phone,canvas);
  if(process.env.HZ_IMAGE&&phone&&hz&&!canvas)await p.screenshot({path:process.env.HZ_IMAGE+(file===base?'B':'A')+'.png',clip:{x:0,y:429,width:385,height:180}});
  const result=await p.evaluate(({phone,hz,canvas,old})=>{
    const {S,el,entries,BK,BT,btFollow,bkFrame,bkNote,hzFlow,finish,drawCursor}=testHz;
@@ -93,8 +134,11 @@ async function run(browser,file,phone,hz,canvas){
    if(!old) {
      const point=(type,x)=>C.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',isPrimary:true,pointerId:12,clientX:x,clientY:120}));
      hzFlow(1360,11000,3);const origin=visual();
-     point('pointerdown',230);point('pointermove',150);point('pointercancel',150);
-     check(Math.abs(visual()-origin+80/(window.GPV_ZOOMFIX||1))<2 && !C.style.transform,'touch pan '+(visual()-origin));
+     point('pointerdown',150);point('pointermove',230);point('pointerup',230);
+     check(Math.abs(visual()-origin+80/(window.GPV_ZOOMFIX||1))<2 && !C.style.transform,'right to earlier bars');
+     const earlier=visual();
+     point('pointerdown',230);point('pointermove',150);point('pointerup',150);
+     check(visual()>earlier && Math.abs(visual()-origin)<2,'left to later bars');
    }
    S.hzMotion=null;S.hzUserT=null;
    const raf=window.requestAnimationFrame,clock=performance.now.bind(performance);

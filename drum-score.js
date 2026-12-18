@@ -389,11 +389,40 @@ function lowerRests(r,bar){
   };
   return r;
 }
+// 위 첫 덧줄을 가로지르는 심벌 X만 진하게. 오선과 기호 자체는 원래 설정을 유지한다.
+function cymbalLedger(renderer,a){
+  const create=renderer.createBeatGlyphs,F=a.model.MusicFontSymbol,black=new a.model.Color(0,0,0,255);
+  if(!create||!renderer.getBeatContainer)return;
+  renderer.createBeatGlyphs=function(){
+    const result=create.apply(this,arguments);
+    for(const v of this.bar.voices)for(const beat of v.beats){
+      const heads=this.getBeatContainer(beat)?.onNotes?.noteHeads,top=heads?.minStepsNote;
+      if(top?.steps!==-2 || heads.__soohoLedger)continue;
+      if(top.glyph.symbol!==F.NoteheadHeavyX && top.glyph.symbol!==F.NoteheadXBlack)continue;
+      const paint=heads.paint;
+      heads.__soohoLedger=true;
+      heads.paint=function(cx,cy,canvas){
+        const res=canvas.settings.display.resources,metrics=this.renderer.smuflMetrics;
+        const color=res.staffLineColor,width=metrics.legerLineThickness;
+        try{
+          res.staffLineColor=black;
+          metrics.legerLineThickness=width*1.35;
+          return paint.apply(this,arguments);
+        }finally{
+          res.staffLineColor=color;
+          metrics.legerLineThickness=width;
+        }
+      };
+    }
+    return result;
+  };
+}
 // 두 프로그램의 오선과 TAB이 같은 잉크와 선 두께를 쓰도록 렌더러에만 적용한다.
 function inkStaffLines(target,a,enabled=()=>true){
   const paint=target?.paintStaffLines;
   if(!paint||Object.hasOwn(target,'__soohoStaffInk'))return;
   target.__soohoStaffInk=true;
+  if(target.bar?.staff?.isPercussion)cymbalLedger(target,a);
   target.paintStaffLines=function(cx,cy,canvas){
     if(!enabled(this))return paint.apply(this,arguments);
     const res=canvas.settings.display.resources,color=res.staffLineColor,rect=canvas.fillRect;

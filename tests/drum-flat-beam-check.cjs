@@ -27,6 +27,13 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
  await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
  await page.evaluate(drums=>{
    const {S,AT,loadScore,el}=testHz;
+   window.ledgers=[];
+   const proto=Object.getPrototypeOf(AT.Environment.getRenderEngineFactory(S.api.settings.core.engine).createCanvas());
+   const fill=proto.fillRect;
+   proto.fillRect=function(x,y,w,h){
+     if(w>12 && w<28 && h>1.39 && h<3)ledgers.push([this.color.rgba,w,h]);
+     return fill.apply(this,arguments);
+   };
    window.beamChecks=[];const lower=SoohoDrums.lowerRests;
    SoohoDrums.lowerRests=(r,bar)=>{
      const old=r.initializeBeamDrawingInfo;
@@ -35,7 +42,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
      const z=lower(r,bar),fn=z.initializeBeamDrawingInfo;
      z.initializeBeamDrawingInfo=function(h,d){const i=fn.apply(this,arguments);if(h.beats.length>1)beamChecks.push({drum:bar.staff.isPercussion,raw,now:[i.startY,i.endY],dir:d});return i};return z;
    };
-   const bars=Array(20).fill(drums?':8 d5 f#4 b4 g4 :4 r :4 e4':':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
+   const bars=Array(20).fill(drums?':8 a5 f#4 b4 g4 :4 r :4 e4':':8 d5 f#4 b4 g4 d5 f4 d5 e4').join(' | ');
    const tab=Array(20).fill(':8 1.3 2.3 1.3 0.3 2.2 1.2 2.3 2.2').join(' | ');
    const tex=['\\tempo 100 .','\\track "Vocal"','\\staff {score} \\tuning piano \\instrument 53',bars,...['Bass','Electric 1','Electric 2'].map(n=>'\\track "'+n+'"\n\\staff {score tabs} \\tuning E4 B3 G3 D3 A2 E2\n'+tab)].join('\n')+(drums?' \\track "드럼" \\staff {score} \\instrument percussion '+Array(20).fill(':8 49 42 38 46 36 42 38 51').join(' | '):'');
    const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
@@ -52,6 +59,10 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
 (async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox']});try{
  for(const canvas of [false,true]){
    const p=await fixture(b,path.join(root,'viewer.html'),false,true,canvas,true);
+   const lines=await p.evaluate(()=>ledgers);
+   console.log({canvas,lines:lines.length,styles:[...new Set(lines.map(JSON.stringify))].slice(0,5)});
+   assert(lines.some(([color,,h])=>color==='#000000' && Math.abs(h-1.44*1.35)<.001),'crash ledger');
+   assert(lines.some(([color,,h])=>color==='#5C5C5C' && Math.abs(h-1.44)<.001),'vocal ledger unchanged');
    const checks=await p.evaluate(()=>beamChecks);
    const drum=checks.filter(q=>q.drum);
    console.log({canvas,groups:drum.length,sloped:drum.filter(q=>Math.abs(q.raw[0]-q.raw[1])>0.01).length,flat:drum.filter(q=>q.now[0]===q.now[1]).length});

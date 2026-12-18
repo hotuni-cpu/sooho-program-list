@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 00:32">
+  <meta name="sooho-upgrade" content="2026-12-19 00:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3167,6 +3167,15 @@ const GPV_BOOST = (() => {
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
           if (en === 'html5' && typeof t === 'string' && t.charAt(0) === LY_MARK && lyCanvasNext(this, t0, t, x, y)) return;
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
+          if (this.__fretCenter != null && fam.includes('GpvTab') && /^\(?\d+\)?$/.test(t)) {
+            // 가운데 정렬에서 마지막 글자 뒤에도 음수 자간이 붙으므로 그 절반을 보정한다.
+            const adjust = TAB_TIGHT.test(t) ? fn.size * .96 * tabTightK(t) / 2 : 0;
+            const align = this.textAlign;
+            try {
+              this.textAlign = 1;
+              return t0.call(this, t, this.__fretCenter - adjust, y);
+            } finally { this.textAlign = align; }
+          }
           if (fam.includes('GpvBarNo') && scoreHeaderOn()) return;
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && chordMode() === 'solfa') { t = chordView(t); arguments[0] = t; }   /* 코드: 계이름대로 (12-07) */
           if (fam.indexOf('GpvChord') >= 0 && typeof t === 'string' && CH_RE.test(t.trim())) { const sh = chordMode() === 'solfa' ? (TRN.susp ? 0 : TRN.semi) : trnChordShift(); if (sh) { t = trnSpell(chordShift(t, sh)); arguments[0] = t; } }   /* 🎼 조옮김·카포: 코드 이름도 (2카포면 D → C, 2026-12-10 10:12) */
@@ -6579,9 +6588,13 @@ const GPV_BOOST = (() => {
           let half = 6; try { half = this.resources.tablatureFont.size * 0.42; } catch (e) { /* 무시 */ }
           const hidden = tieLookNow() === 'clear' && beat && beat.notes && beat.notes.length && beat.notes.every(q => q.isTieDestination);
           if (m === 'none') {
-            /* 바깥 줄(맨 윗줄·맨 아랫줄)에 숫자가 있으면 기둥을 그 숫자까지 늘임 — 숫자와 기둥 사이는 「타브 숫자 음표 간 거리」 (2026-12-01 수호: 「앞에 7 은 좀 더 음표 기둥이랑 붙어야 함 — 음표 기둥 길이로 변경」) */
-            if (up) { const edge = cy + this.getLineY(0) - stemNone(); b = Math.min(b, edge); if (beat && beat.maxStringNote && !hidden && beat.maxStringNote.string === n) b = Math.max(b, cy + this.getNoteY(beat.maxStringNote, 2) - half * 0.95); }   /* 바깥 줄 숫자는 기둥에 딱 붙게 (2026-12-01 수호: 「기둥과 6 이 더 가까워야 함, 딱 붙게」) */
-            else { const edge = cy + this.getLineY(n - 1) + stemNone(); t = Math.max(t, edge); if (beat && beat.minStringNote && !hidden && beat.minStringNote.string === 1) t = Math.min(t, cy + this.getNoteY(beat.minStringNote, 2) + half * 0.95); }
+            // 바깥 줄 숫자는 기둥과 살짝 떨어지게 한다. 위·아래 모두 숫자 크기를 반영한다.
+            const note = up ? beat?.maxStringNote : beat?.minStringNote;
+            const edge = cy + this.getLineY(up ? 0 : n - 1);
+            const outer = !hidden && note?.string === (up ? n : 1);
+            const gap = outer ? Math.max(stemNone(), half + Math.max(1.8,half*.32)) : stemNone();
+            if (up) b = outer ? edge - gap : Math.min(b, edge - gap);
+            else t = outer ? edge + gap : Math.max(t, edge + gap);
           } else if (beat && beat.minStringNote && beat.maxStringNote) {
             if (up) { const ny = cy + this.getNoteY(beat.maxStringNote, 2); b = hidden ? ny : ny - half - stemGap(); }
             else { const ny = cy + this.getNoteY(beat.minStringNote, 2); t = hidden ? ny : ny + half + stemGap(); }
@@ -6775,10 +6788,16 @@ const GPV_BOOST = (() => {
       const G0 = C && C.getBeamDirectionForNote; if (G0) C.getBeamDirectionForNote = function () { const d = G0.apply(this, arguments); try { if (tabStemDir() === 'up') return 1; } catch (e) { /* 무시 */ } return d; };
     }
     if (!TIE_PROTO || TIE_PROTO.__gpvTie) return !!TIE_PROTO;
-    /* 아주 굵게: Arial Black 이 없는 기기(태블릿 등)에서도 더 굵어 보이게, 굵은 숫자를 옆으로 조금 비켜 한 번 더 찍는다 */
+    // 프렛의 원래 글자 폭으로 박을 배치하되, 그릴 때는 같은 박의 모든 줄을 기둥 한가운데에 맞춘다.
     const PT0 = TIE_PROTO.paint;
-    if (PT0) TIE_PROTO.paint = function (cx, cy, canvas) { PT0.call(this, cx, cy, canvas);
-      if (false && !this.isEmpty) { try { const d = Math.max(0.5, ((this.renderer && this.renderer.resources && this.renderer.resources.tablatureFont.size) || 12) * 0.05); PT0.call(this, cx + d, cy, canvas); } catch (e) { /* 무시 */ } } };
+    if (PT0) TIE_PROTO.paint = function (cx, cy, canvas) {
+      const old = canvas.__fretCenter;
+      if (this.notesPerString && !this.beat?.graceType && this.noteStringWidth > 0) {
+        canvas.__fretCenter = cx + this.x + (this.noteStringWidth + this.renderer.smuflMetrics.stemThickness) / 2;
+      }
+      try { return PT0.apply(this, arguments); }
+      finally { canvas.__fretCenter = old; }
+    };
     const L0 = TIE_PROTO.doLayout; TIE_PROTO.__gpvTie = 1;
     TIE_PROTO.doLayout = function () {
       if (!TIE_NK) for (const k in this) { try { if (this[k] instanceof AT.model.Note) { TIE_NK = k; break; } } catch (e) { /* 무시 */ } }

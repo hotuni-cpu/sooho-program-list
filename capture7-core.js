@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.11.2';
+  var VERSION = '7.11.3';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -522,6 +522,50 @@
     end = Math.max(end,tupletBottom(tab,next));
     if (index === 2) top = Math.max(top,tupletBottom(tabs[0],tab.top)+1);
     var frame = crop(f,0,top,w,end-top+1);
+    // 합주 영상의 맨 위 오선에 공통 코드가 인쇄된다. 코드 띠만 원래 가로 위치에
+    // 덧붙여, 단을 분리해도 보컬 가사·음표·마디 번호가 기타에 섞이지 않게 한다.
+    function sharedChords(frame) {
+      var k=tabs[0].i-5;
+      if(k<0) return frame;
+      var y0=rows[k], step=(rows[k+4]-y0)/4;
+      if(step<4 || step>d*1.4 || step<d*.42) return frame;
+      for(var j=1;j<4;j++) if(Math.abs(rows[k+j]-y0-step*j)>Math.max(1.5,.16*step))return frame;
+      var lo=Math.max(0,Math.floor(y0-step*5.25)),hi=Math.floor(y0-step*2.15);
+      if(hi-lo<step)return frame;
+      var boxes=[],a=-1,b=-1,up=h,down=-1;
+      for(var x=0;x<=w;x++){
+        var first=h,last=-1;
+        if(x<w)for(var y=lo;y<=hi;y++)if(g[y*w+x]<150){first=Math.min(first,y);last=y;}
+        if(last>=0){
+          if(a<0)a=x;
+          b=x;up=Math.min(up,first);down=Math.max(down,last);
+        }
+        if(a>=0 && (x===w || x-b>step*.55)){
+          if(b-a>=step*.35 && b-a<step*10 && down-up>=step*.85 && down-up<=step*2.7 &&
+             up>lo && down<hi && down<=y0-step*1.65)boxes.push({a:a,b:b,up:up,down:down});
+          a=-1;up=h;down=-1;
+        }
+      }
+      if(!boxes.length)return frame;
+      var baseline=median(boxes.map(function(t){return t.down;}));
+      boxes=boxes.filter(function(t){return Math.abs(t.down-baseline)<step*.55;});
+      if(!boxes.length || (boxes.length===1 && boxes[0].b-boxes[0].a<step))return frame;
+      var start=Math.min.apply(null,boxes.map(function(t){return t.up;}));
+      var stop=Math.max.apply(null,boxes.map(function(t){return t.down;}));
+      var pad=Math.max(2,Math.round(d*.32)),extra=stop-start+1+2*pad;
+      var out=newFrame(w,frame.h+extra);
+      out.data.set(frame.data,w*extra*4);
+      // 코드 이름은 짙은 파랑으로 구분한다. 영상의 누런 강조색·커서는 옮기지 않는다.
+      boxes.forEach(function(t){
+        for(var j=t.up;j<=t.down;j++)for(var x=t.a;x<=t.b;x++){
+          var v=g[j*w+x];if(v>210)continue;
+          var p=((j-start+pad)*w+x)*4;
+          out.data[p]=v;out.data[p+1]=Math.round(58+v*.77);out.data[p+2]=Math.round(137+v*.46);
+        }
+      });
+      return out;
+    }
+    frame=sharedChords(frame);
     frame.g=d; frame.lines=6; frame.guitar=part;
     return {frame:frame};
   }

@@ -71,6 +71,21 @@ function check(row,part){
     }
     if(part===1) assert.equal(dark((await run(f,2)).systems[0],437),6,'윗단의 3 중복 금지');
   }
+  // 위 오선에 있는 공통 코드만 기타 두 단에 옮긴다. 가사·마디 번호는 제외.
+  const score=sheet({vocal:false});
+  const rect=(x,y,w,h)=>{
+    for(let j=y;j<y+h;j++) score.data.fill(0,(j*score.w+x)*4,(j*score.w+x+w)*4);
+  };
+  for(let i=0;i<5;i++)rect(20,40+i*7,680,1);
+  rect(80,8,13,11);rect(261,8,12,11);
+  rect(410,30,6,6);rect(525,72,7,7);
+  for(const part of [1,2]){
+    const row=(await run(score,part)).systems[0];
+    const blue=x=>Array.from({length:row.h},(_,j)=>(j*row.w+x)*4).filter(k=>row.data[k+2]-row.data[k]>70).length;
+    assert.equal(blue(82),11);assert.equal(blue(263),11);
+    assert.equal(blue(412),0);assert.equal(blue(527),0);
+    assert.equal(row.lines,6);
+  }
   const clipped=sheet({count:2,cut:75});
   check((await run(clipped,1)).systems[0],1);
   assert.equal((await run(clipped,2)).systems.length,0);
@@ -78,5 +93,5 @@ function check(row,part){
   assert.equal((await run(sheet(),0)).systems[0].lines,23);
   const plain=sheet({count:1,vocal:false});
   check((await run(plain,1)).systems[0],1);
-  console.log('PASS · 보컬+기타 3개, 세로선 연결/분리, 시간, 흐름형, 잘린 기타 2 제외, 원본, 단일 타브, 빔 아래 셋잇단음표');
+  console.log('PASS · 보컬+기타 3개, 세로선 연결/분리, 시간, 흐름형, 잘린 기타 2 제외, 원본, 단일 타브, 빔 아래 셋잇단음표, 공통 코드');
 })().catch(e=>{ console.error(e);process.exitCode=1; });

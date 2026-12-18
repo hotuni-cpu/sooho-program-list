@@ -48,6 +48,7 @@
 import { privateStore } from './private-store.js';
 import { fullServer, maintenance } from './full-server.js';
 import { homrArchive } from './homr-models.js';
+import {studyRoute,syncStudies} from './music-study.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
 export { GptQuota };
 
@@ -409,13 +410,18 @@ async function r2dir(request, env, dir, name, url, authorized) {
   if (!env.MODELS) return text(503, '저장소(R2)가 연결되지 않았어요');
   const method = request.method, key = bearer(request);
   const mine = authorized ?? (roleOf(env, key) === 'admin' || (await isDevice(env, key)));
+  // The former R2 alias /learn and the normal endpoint must enforce the same privacy rules.
+  const privileged = roleOf(env,key)==='admin' && env.ADMIN_KEY!==env.VIEW_KEY;
+  const hidden = n => (dir==='music-work' && !privileged && /^journal__/i.test(n)) || dir==='music-learn' && (n.includes('/') ||
+    (!privileged && /^(?:syncOk__|stt(?:Fix|Put|Log)__|vox__|sync-|lyrics(?:Put)?-)/i.test(n)));
+  if(name && hidden(name))return text(403,'관리자 전용 기록');
   const P = dir + '/';
   if (!name) {
     if (method !== 'GET') return text(405, '허용되지 않은 요청이에요');
     if (!D.open && !mine) return text(403, '등록된 기기나 관리자 암호가 필요해요');
     const p = String(url.searchParams.get('p') || '').slice(0, 120), c = url.searchParams.get('c') || undefined;
     const r = await env.MODELS.list({ prefix: P + p, cursor: c, limit: 1000 });
-    return json({ items: r.objects.map(o => ({ name: o.key.slice(P.length), size: o.size, at: o.uploaded })), cursor: r.truncated ? r.cursor : null });
+    return json({ items: r.objects.filter(o=>!hidden(o.key.slice(P.length))).map(o => ({ name: o.key.slice(P.length), size: o.size, at: o.uploaded })), cursor: r.truncated ? r.cursor : null });
   }
   if (!R2NAME.test(name) || (D.json && !/\.json$/.test(name))) return text(400, '이름이 맞지 않아요');
   if (method === 'GET') {
@@ -726,9 +732,17 @@ export const fullApi = { mcp, check, getModel, r2dir,
   }
 };
 export default {
+  async scheduled(_event, env) {
+    if(env.SOOHO_MAINTENANCE==='1'||env.SOOHO_FROZEN==='1')return;
+    await syncStudies(env,gh);
+  },
   async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
+    if(new URL(request.url).pathname.startsWith('/study/')){
+      if(env.SOOHO_MAINTENANCE==='1'||env.SOOHO_FROZEN==='1')return text(423,'점검 중');
+      return studyRoute(request,env,roleOf(env,bearer(request))==='admin',gh);
+    }
     if (env.SOOHO_FULL === '1') {
       try {
         const runtime = env.SOOHO_STORAGE === 'supabase' ? { ...env, MODELS: privateStore(env) } : env;

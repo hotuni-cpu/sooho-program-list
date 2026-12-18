@@ -121,6 +121,41 @@
     return pdfP;
   }
   const isPdf = f => f && !f.getContext && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+  // 인쇄된 마디 번호가 연속이고 실제 여섯 줄을 가로지르는 세로선과 일치할 때만 사용한다.
+  // 벤딩이 마디선을 지나거나 프렛을 하나도 읽지 못해도 다음 마디가 당겨지지 않게 한다.
+  function numberedTabEdges(c,m){
+    const labels=c._printedBars;
+    if(!labels?.length || !m?.staves)return;
+    for(const s of m.staves){
+      if(s.lines.length!==6 || s.partEdges)continue;
+      const g=s.gap;
+      const marks=labels.filter(t=>t.y<s.top-.5*g&&t.y>s.top-5.5*g&&t.x>=s.x0-g&&t.x<s.x1-g).sort((a,b)=>a.x-b.x);
+      if(marks.length<2 || marks[0].x>s.x0+9*g ||
+        marks.some((t,j)=>j&&(t.n!==marks[j-1].n+1 || t.x-marks[j-1].x<4*g || Math.abs(t.y-marks[0].y)>g*.3)))continue;
+      const inside=(s.bars||[]).filter(x=>x>s.x0+2*g&&x<s.x1-2*g);
+      if(!inside.length || inside.some(x=>!marks.slice(1).some(t=>Math.abs(t.x-x)<g)))continue;
+      const edges=[s.x0];
+      for(const t of marks.slice(1)){
+        let bx=inside.find(x=>Math.abs(x-t.x)<g);
+        if(!bx){
+          const x0=Math.floor(t.x-g),w=Math.ceil(2*g),h=Math.floor(s.bot-s.top);
+          const pix=c.getContext('2d').getImageData(x0,Math.ceil(s.top),w,h).data;
+          let best=h*.86;
+          for(let x=0;x<w;x++){
+            let n=0;
+            for(let y=0;y<h;y++)if(pix[(y*w+x)*4+1]<185)n++;
+            if(n>best){best=n;bx=x0+x;}
+          }
+        }
+        if(!bx)break;
+        edges.push(bx);
+      }
+      if(edges.length===marks.length && s.x1-edges.at(-1)>g*3){
+        s.partEdges=edges.concat(s.x1);
+        s.printedFirst=marks[0].n;
+      }
+    }
+  }
   function pdfPages(f, onStatus) {
     return Promise.all([pdfjs(), f.arrayBuffer()]).then(r => r[0].getDocument({ data: new Uint8Array(r[1]) }).promise).then(pdf => {
       const out = [], book = { cls: [] }; let p = Promise.resolve();
@@ -128,7 +163,16 @@
         const v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 2400 / v1.width }), c = document.createElement('canvas');
         c.width = Math.round(vp.width); c.height = Math.round(vp.height);
         const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-        return pg.render({ canvasContext: x, viewport: vp }).promise.then(() => vecRead(pg, vp, book).then(v => { c._vec = v; }).catch(() => {})).then(() => out.push(c));
+        return pg.render({ canvasContext: x, viewport: vp }).promise.then(() => vecRead(pg, vp, book).then(v => { c._vec = v; }).catch(() => {})).then(async () => {
+          try {
+            const items=(await pg.getTextContent()).items;
+            c._printedBars=items.filter(t=>/^\d{1,4}$/.test(t.str?.trim())).map(t=>{
+              const [x,y]=vp.convertToViewportPoint(t.transform[4],t.transform[5]);
+              return {x,y,n:+t.str};
+            });
+          } catch (_) { /* 사진과 글자 정보가 없는 PDF는 기존 방식 */ }
+          out.push(c);
+        });
       });
       return p.then(() => { try { pdf.destroy(); } catch (e) { /* 무시 */ } return out; });
     });
@@ -732,7 +776,7 @@
         let inSys = 0;
         for (let i = 1; i < edges.length; i++) {
           const evs = events.filter(e => e.x > edges[i - 1] && e.x <= edges[i]);
-          if (!evs.length && s.partEdges) { bars.push({ evs: [{ x: (edges[i - 1] + edges[i]) / 2, notes: [], units: 16, timed: true, wholeRest: true, inferredRest: true }], edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++; report.restBars = (report.restBars || 0) + 1; continue; }
+          if (!evs.length && s.partEdges) { if(s.printedFirst!=null)(report.unreadBars ||= []).push(s.printedFirst+i-1); bars.push({ evs: [{ x: (edges[i - 1] + edges[i]) / 2, notes: [], units: 16, timed: true, wholeRest: true, inferredRest: true }], edge: edges[i], x0: edges[i - 1], sTop: s.top, sG: G, sid: report.staves, mi }); inSys++; report.restBars = (report.restBars || 0) + 1; continue; }
           if (!evs.length) {
             /* 타브는 비었지만 오선보에 온쉼표가 그려진 마디(전주의 쉬는 마디)는 버리지 않는다 — 버리면 마디 번호가 밀린다 */
             const nbA = m.noteBeat, sy = nbA && nbA.systems && nbA.systems.filter(q => q.bot < s.top).sort((p, q) => q.bot - p.bot)[0];
@@ -1136,6 +1180,7 @@
           try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
           const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0, photo: !!(opt.photoCanvas && f && !f.getContext) });
           /* 오선보의 박자(notebeat.js): 타브에 박자 기둥이 없는 악보용 */
+          numberedTabEdges(c,m);
           try { markParens(c, m); } catch (e) { /* 무시 */ }
           if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
           models.push(m); canvases.push(c);
@@ -2652,7 +2697,7 @@
   }
 
   function summary(r) {
-    return (r.key ? r.key + ' · ' : '') + `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.lyrics ? ` · 가사 ${r.lyrics}개` : '') + (r.solfa ? ` · 계이름 ${r.solfa}개` : '') + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
+    return (r.unreadBars?.length ? '원본 확인 필요 · '+r.unreadBars.join(', ')+'마디는 음을 읽지 못해 자리를 비워 뒀어요. ' : '') + (r.key ? r.key + ' · ' : '') + `${r.staves}줄 · ${r.measures}마디 · 음 ${r.notes}개` + (r.lyrics ? ` · 가사 ${r.lyrics}개` : '') + (r.solfa ? ` · 계이름 ${r.solfa}개` : '') + (r.rests ? ` · 쉼표 ${r.rests}` : '') +
       (r.guessedBeats ? ` · 박자를 못 읽은 박 ${r.guessedBeats}개(4분음표로 둠)` : '') + (r.uncertain ? ` · 확실하지 않은 숫자 ${r.uncertain}개` : '') +
       (r.ai && r.ai.memory ? ` · 전에 고친 답 적용 ${r.ai.memory}개` : '') +
       (r.ai && r.ai.mode === 'ai' ? ` · AI가 고친 숫자 ${r.ai.fixed} · 배운 모양 ${r.ai.taught}` + (r.ai.lyricRead ? ` · AI가 읽은 가사 ${r.ai.lyricRead}줄` : '') : r.ai && r.ai.mode === 'recorded' ? ' · 확실하지 않은 부분은 기록해 뒀어요(나중에 AI가 검사)' : '');

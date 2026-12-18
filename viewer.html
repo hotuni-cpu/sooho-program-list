@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 18:27">
+  <meta name="sooho-upgrade" content="2026-12-18 18:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2408,7 +2408,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="resume.js?v=9"></script>
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
-<script src="drum-score.js?v=2"></script>
+<script src="drum-score.js?v=3"></script>
 <script src="tabgp.js?v=22"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -2435,7 +2435,7 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=129', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=130', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=36', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.124',
@@ -5590,6 +5590,24 @@ const GPV_BOOST = (() => {
     const e=s.match(/(?:일렉(?:트릭)?(?:\s*기타)?|전기\s*기타|electric(?!\s*bass)(?:\s*guitar)?|(?:lead|rhythm|distorted)\s*guitar|(?:guitar|기타)(?=\s*[12]))\s*[-_#]?\s*([12])?/i);
     if(e && !hits.includes('통기타') && !hits.includes('베이스'))hits.push(e[1]?'일렉기타 '+e[1]:'일렉기타');
     return hits.length===1?hits[0]:'';
+  }
+  // 파일과 첫 장의 인쇄 정보를 먼저 본다. 기존 악기와 드럼 메뉴는 새 악보의 악기를 결정하지 않는다.
+  function sheetInstrument(file,hint={},preferDrum=false){
+    const named=instrumentLabel(file), printed=instrumentLabel(hint.label);
+    const label=printed||named, strings=hint.strings;
+    if(strings){
+      const allowed=['일렉기타 1','일렉기타 2','통기타'];
+      const fits=s=>strings===6 ? /^일렉기타|^통기타$/.test(s) : s==='베이스';
+      const part=[printed,named].find(fits)||'';
+      if(part)return {part};
+      if(strings===4)return {part:'베이스'};
+      return {part:'',choices:allowed};
+    }
+    if(hint.drum && label && label!=='드럼')return {part:'',conflict:true};
+    if(hint.drum || label==='드럼' && hint.staffCount!==0)return {part:'드럼'};
+    if(label && label!=='드럼')return {part:label};
+    if(preferDrum && hint.staffCount>0)return {part:'드럼'};
+    return {part:'',conflict:preferDrum || label==='드럼'};
   }
   function gpInstrument(t,file=''){
     if(t.isPercussion || t.staves.some(st=>st.isPercussion))return '드럼';
@@ -24105,6 +24123,17 @@ const GPV_BOOST = (() => {
     $('btnView').setAttribute('aria-expanded', 'false');
   }
 
+  function setPitchStaff(t,name,program){
+    const st=t.staves[0];t.name=t.shortName=name;t.staves.length=1;
+    /* 오선만 보이게: 줄 조율을 없앤 트랙(= 타브를 그릴 수 없는 트랙)으로 만든다 — 조율을 두면 「타브로 보기」 설정에서 보컬도 타브로 그려졌다(시험에서 봄).
+       음은 줄·프렛 대신 음높이(옥타브·음이름)로 바꿔 적는다(조율을 지우기 전에 높이를 읽어 둠). 옥타브 옮김도 없앰 — 적힌 높이 = 부르는 높이 (2단계, 12-15 21:03) */
+    st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const pv = n.realValue; n.__p = pv; }))));
+    st.showTablature = false; st.showStandardNotation = true; st.isPercussion = false; st.capo = 0; st.transpositionPitch = 0; st.displayTranspositionPitch = 0; try { st.stringTuning.tunings = []; st.stringTuning.name = ''; } catch (e) { /* 무시 */ }
+    st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const pv = n.__p; delete n.__p; n.string = -1; n.fret = -1; n.octave = Math.floor(pv / 12); n.tone = ((pv % 12) + 12) % 12; }))));
+    st.bars.forEach(b => { b.clef = AT.model.Clef.G2; try { b.clefOttava = AT.model.Ottavia.Regular; } catch (e) { /* 무시 */ } });
+    t.playbackInfo.program=program;
+  }
+
   /* ---------- controls wiring ---------- */
   function setupControls() {
     /* '파일 열기'는 input에 연결된 label이라 누르면 브라우저가 직접 파일 선택창을 연다. 키보드만 따로 처리한다. */
@@ -24173,10 +24202,10 @@ const GPV_BOOST = (() => {
       }catch(e){busy(null);toast('드럼 변환 중단 · '+e.message,8500);}
     }
     $('btnDrumGp').onclick=()=>{
-      if(S.mode==='doc' && S.curFiles?.length)drumConvert(S.curFiles);
+      if(S.mode==='doc' && S.curFiles?.length)convertToGp(S.curFiles,true,{preferDrum:true});
       else $('drumInput').click();
     };
-    $('drumInput').onchange=e=>{drumConvert(e.target.files);e.target.value='';};
+    $('drumInput').onchange=e=>{convertToGp(Array.from(e.target.files),true,{preferDrum:true});e.target.value='';};
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.convertToGp = (files, save, opt) => convertToGp(files, save, opt);
@@ -24233,32 +24262,27 @@ const GPV_BOOST = (() => {
       openFiles(src.rec.files.map(f => new File([f.blob], f.name, { type: f.type || f.blob.type || '' })));
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
-    function setPitchStaff(t,name,program){
-      const st=t.staves[0];t.name=t.shortName=name;t.staves.length=1;
-      /* 오선만 보이게: 줄 조율을 없앤 트랙(= 타브를 그릴 수 없는 트랙)으로 만든다 — 조율을 두면 「타브로 보기」 설정에서 보컬도 타브로 그려졌다(시험에서 봄).
-         음은 줄·프렛 대신 음높이(옥타브·음이름)로 바꿔 적는다(조율을 지우기 전에 높이를 읽어 둠). 옥타브 옮김도 없앰 — 적힌 높이 = 부르는 높이 (2단계, 12-15 21:03) */
-      st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const pv = n.realValue; n.__p = pv; }))));
-      st.showTablature = false; st.showStandardNotation = true; st.isPercussion = false; st.capo = 0; st.transpositionPitch = 0; st.displayTranspositionPitch = 0; try { st.stringTuning.tunings = []; st.stringTuning.name = ''; } catch (e) { /* 무시 */ }
-      st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const pv = n.__p; delete n.__p; n.string = -1; n.fret = -1; n.octave = Math.floor(pv / 12); n.tone = ((pv % 12) + 12) % 12; }))));
-      st.bars.forEach(b => { b.clef = AT.model.Clef.G2; try { b.clefOttava = AT.model.Ottavia.Regular; } catch (e) { /* 무시 */ } });
-      t.playbackInfo.program=program;
-    }
     async function convertToGp(files, save, opt) {
+      files=Array.from(files||[]);
+      if(!files.length)return;
+      const target=S.score;
       const selected=opt?.uploadPart||'';
-      let detected=selected||instrumentLabel(files[0]?.name);
-      // 명시한 파트는 파일명이나 자동 드럼 감지로 바꾸지 않는다.
-      if(!selected && opt?.part && !opt.forceDrum && detected!=='드럼'){
+      let detected=selected,hint={};
+      // 파트를 직접 고른 경우에는 다른 악기로 재판정하지 않는다.
+      if(!selected){
         busy('악보에서 악기를 확인하는 중…');
-        try{
-          const hint=await SoohoDrums.probe(files[0],loadPdfJs);
-          if(hint.drum)detected='드럼';
-          else if(!detected)detected=instrumentLabel(hint.label);
-        }catch(e){console.warn('악기 단서 확인',e);}
+        try{hint=await SoohoDrums.probe(files[0],loadPdfJs)||{};}
+        catch(e){console.warn('악기 단서 확인',e);}
         finally{busy(null);}
+        if(S.score!==target && (opt?.part||opt?.swap||opt?.fresh))return;
+        const route=sheetInstrument(files[0].name,hint,opt?.preferDrum);
+        detected=route.part;
+        if(route.conflict || (route.choices && (opt?.part || opt?.preferDrum))){
+          detected=await resolvePart('',files[0].name,route.choices);
+          if(!detected || S.score!==target)return;
+        }
       }
-      const drumOnly=S.score?.tracks?.length===1 && (S.score.tracks[0].isPercussion || /^드럼$/.test(S.score.tracks[0].name));
-      if(selected ? selected==='드럼' : (opt?.forceDrum || detected==='드럼' || (!detected && opt?.fresh && !opt.part && drumOnly)))
-        return drumConvert(files,save,opt);
+      if(detected==='드럼')return drumConvert(files,save,opt);
       const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
       busy('악보를 읽는 중…');
       try {
@@ -24271,7 +24295,7 @@ const GPV_BOOST = (() => {
         let uploadName='',instrumentInfo;
         if(opt?.part){
           const isBass=result.tab.instrument==='bass4' && result.tab.tuning?.length===4;
-          const guess=isBass ? (!detected||detected==='베이스'?'베이스':'') : detected;
+          const guess=hint.strings===6 ? detected : isBass ? (!detected||detected==='베이스'?'베이스':'') : detected;
           uploadName=selected||await resolvePart(guess,files[0].name);
           if(!uploadName)return;
           if(uploadName==='드럼')return drumConvert(files,save,opt);
@@ -24281,6 +24305,8 @@ const GPV_BOOST = (() => {
           instrumentInfo={...info,name:uploadName};
           if(uploadName==='건반'||uploadName.startsWith('보컬'))instrumentInfo.program=uploadName==='건반'?0:52;
         }
+        if(!opt?.part && /^일렉기타/.test(detected) && result.tab.tuning?.length===6)
+          instrumentInfo={...window.TabGP.INSTRUMENTS.electric,name:detected};
         let bytes = window.TabGP.writeGp(result.tab, { instrumentInfo, tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
         if(uploadName==='건반'||uploadName.startsWith('보컬')){
           const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);

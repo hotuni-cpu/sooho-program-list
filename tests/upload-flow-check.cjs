@@ -47,12 +47,13 @@ async function upload(part,source,kind){
   Object.assign(c,{instrumentLabel:()=> '드럼',SoohoDrums:{probe:async()=>{dispatch.push('probe');return {drum:true};}},
     drumConvert:async()=>dispatch.push('drums'),busy(){},loadPdfJs(){},solfaOn:()=>false,resolvePart:async()=> '드럼',
     viewerRecognition:{load:async()=>({recognize:async()=>{dispatch.push('notation');return null;}})}});
+  vm.runInContext(section('  function sheetInstrument(', '  function gpInstrument('),c);
   vm.runInContext(section('    async function convertToGp(files, save, opt) {',"    $('scanInput').addEventListener"),c);
   const files=[{name:'drum-misleading.pdf'}],part=()=>{};
   await c.convertToGp(files,false,{part,uploadPart:'일렉기타 1'});assert.deepEqual(dispatch.splice(0),['notation']);
   await c.convertToGp(files,false,{part,uploadPart:'베이스',forceDrum:true});assert.deepEqual(dispatch.splice(0),['notation']);
   await c.convertToGp(files,false,{part,uploadPart:'드럼'});assert.deepEqual(dispatch.splice(0),['drums']);
-  await c.convertToGp(files,false,{part});assert.deepEqual(dispatch.splice(0),['drums']);
+  await c.convertToGp(files,false,{part});assert.deepEqual(dispatch.splice(0),['probe','drums']);
   // A selected non-drum track can never import percussion, regardless of the GP filename.
   const track=(kind,perc)=>({kind,name:kind,isPercussion:perc,staves:[{isPercussion:perc,bars:[{voices:[{beats:[{notes:[{}]}]}]}]}]});
   vm.runInContext(section('  async function gpUploadChoice(ns,file,selected){','  function partTrackOf'),c);

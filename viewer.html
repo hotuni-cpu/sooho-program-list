@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 18:48">
+  <meta name="sooho-upgrade" content="2026-12-18 19:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2435,10 +2435,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=131', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=132', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=36', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.125',
+    version: () => window.TabScan?.engine || '4.4.126',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -24314,6 +24314,16 @@ const GPV_BOOST = (() => {
           onParts: !opt?.swap && S.partFiles ? (parts, models) => S.partFiles(parts, title, files, opt, models) : null
         });
         if (!result) return;
+        if(result.tab.tuning?.length===6 && !opt?.part){
+          const tempo=hint.label?.match(/♩\s*=\s*(\d{2,3})(?!\d)/);
+          if(tempo && +tempo[1]>=40 && +tempo[1]<=260)result.tab.bpm=+tempo[1];
+        }
+        const ties=result.tab.report?.shortTies;
+        if(ties?.length){
+          const limited=ties.filter(t=>t.units<8).map(t=>t.bar);
+          result.summary+=' · 짧은 2분음표 붙임줄 '+ties.length+'개'+
+            (limited.length?' · '+limited.join(', ')+'마디는 다음 음까지 한 박만 이음':'');
+        }
         if(input[0]?._guitarRows && (result.tab.tuning?.length!==6 ||
             result.tab.bars.length!==input.reduce((n,c)=>n+c._guitarRows.reduce((k,r)=>k+r.bars.length+1,0),0)))
           throw Error('선택한 기타의 줄 수나 마디 수가 달라 변환을 멈췄어요. 원본을 확인해 주세요.');
@@ -28248,6 +28258,24 @@ const GPV_BOOST = (() => {
           x.timeSignatureNumerator===y.timeSignatureNumerator && x.timeSignatureDenominator===y.timeSignatureDenominator;
       });
     }
+    // 한 마디 차이인 긴 기타 PDF에서 독립 추정 시각이 중간 마디를 버리지 않게 한다.
+    // 못갖춘마디, 자유 박자, 반복, 서로 다른 박자표는 기존 음원 정렬을 유지한다.
+    function nearPartGrid(base, incoming) {
+      const a=base.masterBars,b=incoming.masterBars;
+      if(Math.abs(a.length-b.length)!==1 || Math.min(a.length,b.length)<16)return false;
+      const plain=x=>!x.isAnacrusis && !x.isFreeTime && !x.isRepeatStart && !x.isRepeatEnd &&
+        !x.alternateEndings && x.timeSignatureNumerator===a[0].timeSignatureNumerator &&
+        x.timeSignatureDenominator===a[0].timeSignatureDenominator;
+      return a.every(plain) && b.every(plain);
+    }
+    function extendPartGrid(sync,n) {
+      const p=sync?.pts;
+      if(!Array.isArray(p) || p.length!==n+1 || !(p[n]-p[n-1]>.05))return sync;
+      const result={...sync,pts:p.concat(p[n]+(p[n]-p[n-1]))};
+      if(sync.beats?.length===n)result.beats=sync.beats.concat([null]);
+      if(Array.isArray(sync.secs))result.secs=sync.secs.map(o=>o.b===n-1?{...o,b:n}:o);
+      return result;
+    }
     function partMap(p1, p2, base, incoming) {   // p1 = 지금 악보 마디 시각(n+1개), p2 = 올린 악보 마디 시각(m+1개) → map[j] = 들어갈 마디(없으면 -1)
       const n = p1.length - 1, m = p2.length - 1, best = new Array(n).fill(-1), bd = new Array(n).fill(1e9), map = new Array(m).fill(-1); let i = 0;
       for (let j = 0; j < m; j++) { while (i + 1 < n && Math.abs(p1[i + 1] - p2[j]) <= Math.abs(p1[i] - p2[j])) i++;
@@ -28581,7 +28609,8 @@ const GPV_BOOST = (() => {
         if (opt && Array.isArray(opt.srcOf) && opt.srcOf.length === n) { const best = opt.srcOf.slice(), map = new Array(m).fill(-1); best.forEach((j, i) => { if (j >= 0 && j < m) map[j] = i; }); M = { map, best, bd: [] }; how = 'same'; }
         // 같은 길이와 박자표의 파트는 기존 악보의 마디별 음원 시각을 그대로 물려받는다.
         // 새 파트의 독립적인 음원 추정이 인트로를 건너뛰거나 같은 자리에 두 마디를 놓지 않도록 한다.
-        if (!M && !vocal && samePartGrid(S.score,ns)) how='grid';
+        if (!M && !vocal && (samePartGrid(S.score,ns) ||
+          (/\.pdf$/i.test(srcName) && /기타/.test(part) && nearPartGrid(S.score,ns)))) how='grid';
         if (!M && how!=='grid' && !vocal && AUX.bytes && AUX.sync) { try {
             busy('올린 악보를 음원에 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
             const T1 = auxScoreTimes(S.score), p1 = []; for (let i = 0; i <= n; i++) p1.push(auxBarAt(AUX.sync, T1, i));
@@ -28637,7 +28666,7 @@ const GPV_BOOST = (() => {
         /* 마디·목소리·박·음의 번호(id)를 처음부터 다시 매긴다 — 악보를 읽을 때마다 번호가 0부터라, 그대로 넣으면 파일 안에서 두 트랙의 마디가 같은 번호로 섞였다 (시험에서 찾음) */
         { const mx = { b: 0, v: 0, t: 0, n: 0 }; base.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => { b.id = mx.b++; b.voices.forEach(v => { v.id = mx.v++; v.beats.forEach(bt => { bt.id = mx.t++; (bt.notes || []).forEach(x => { x.id = mx.n++; }); }); }); }))); }
         // 원래 GP에 들어 있던 소리는 공용 악보에 보존한다. 공유용 파트별 파일에는 중복해서 넣지 않는다.
-        if(embedded && !H && !Tl){
+        if(embedded && !H && (!Tl || how==='grid')){
           base.backingTrack=S.score.backingTrack;
           const points=S.score.exportFlatSyncPoints();
           if(points.length)base.applyFlatSyncPoints(points);
@@ -28674,6 +28703,7 @@ const GPV_BOOST = (() => {
           if (H || Tl) { const gk = 'gpv.fitGreen.' + recHash(songKey(name)), g0 = localStorage.getItem(gk); if (g0) { const G = JSON.parse(g0); if (G && Array.isArray(G.green)) { G.green = G.green.map(k => k + H); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) G[f] = new Array(H).fill(0).concat(G[f], new Array(Tl).fill(0)); }); localStorage.setItem(gk, JSON.stringify(G)); } } } } catch (e) { /* 무시 */ }
         if (AUX.bytes && AUX.name && AUX.sync) { try {
             let sync = AUX.sync; const kNew = auxKey(name, { masterBars: { length: N }, tracks: { length: tracks1 } }), kOld = auxKey(name, { masterBars: { length: n }, tracks: { length: tracks0 } });
+            if (how==='grid' && N===n+1) sync=extendPartGrid(sync,n);
             if (N !== n && sync && P1 && P2) { let pts = P2.slice(0, H).concat(P1); for (let j = lastJ + 2; j <= m && Tl; j++) pts.push(P2[j]);
               if (pts.length !== N + 1 || !pts.every((v, i) => i === 0 || v > pts[i - 1] + 0.05)) { const len0 = P1[1] - P1[0], len1 = P1[n] - P1[n - 1]; pts = []; for (let k = H; k > 0; k--) pts.push(P1[0] - k * len0); P1.forEach(v => pts.push(v)); for (let k = 1; k <= Tl; k++) pts.push(P1[n] + k * len1); log.even = 1; }   // 늘린 마디 시각이 뒤죽박죽이면 옆 마디 길이로 고르게
               sync = Object.assign({}, sync, { pts: pts.map(x => Math.round(x * 1000) / 1000), off: Math.round(pts[0] * 1000) / 1000, nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'okSig', 'rec', 'conf', 'keepHead', 'headCut', 'skipHead'].forEach(k => { delete sync[k]; });

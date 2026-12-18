@@ -448,6 +448,77 @@ function inkStaffLines(target,a,enabled=()=>true){
     }
   };
 }
+// 기타 TAB 셋잇단음표는 실제 기둥 사이에만 그린다. 원래 alphaTab은
+// 첫 음의 왼쪽에서 마지막 음 뒤 여백까지 괄호를 그린다.
+// SVG·Canvas 공통 그리기에서만 동작하며 음 길이와 다른 박자표는 변경하지 않는다.
+function tabStemGeometry(a,canvas,x,w){
+  const scale=(canvas.settings.display.scale||1)*(a.Environment?.highDpiFactor||1);
+  const px=Math.max(1,Math.round(w*scale));
+  return {x:Math.round((x+w/2)*scale-px/2)/scale,w:px/scale};
+}
+function tabStemCenter(a,canvas,center,w){
+  const r=tabStemGeometry(a,canvas,center-w/2,w);
+  return r.x+r.w/2;
+}
+function installTabTuplets(a){
+  const three=a.model.MusicFontSymbol.Tuplet3, ratio=.70;
+  for(const f of a.Environment.defaultRenderers){
+    if(f.staffId!=='tab'||f.__soohoTabTriplets)continue;
+    const create=f.create;
+    f.create=function(){
+      const r=create.apply(this,arguments),paint=r.paintTuplets,stem=r.paintBeamingStem;
+      // 같은 너비라도 세로선이 화면의 두 열에 반씩 걸리면 다르게 보인다.
+      // 각 일반 기둥을 같은 물리 픽셀 너비로 맞추고 중심은 반 픽셀 이내에서 보존한다.
+      if(stem)r.paintBeamingStem=function(beat,cy,x,top,bottom,canvas){
+        if(beat?.graceType)return stem.apply(this,arguments);
+        const rect=canvas.fillRect,own=Object.hasOwn(canvas,'fillRect'),th=this.smuflMetrics.stemThickness;
+        canvas.fillRect=function(rx,ry,w,h){
+          if(h>0&&Math.abs(w-th)<.001){
+            const aligned=tabStemGeometry(a,canvas,rx,w);
+            rx=aligned.x;w=aligned.w;
+          }
+          return rect.call(this,rx,ry,w,h);
+        };
+        try{return stem.apply(this,arguments);}
+        finally{if(own)canvas.fillRect=rect;else delete canvas.fillRect;}
+      };
+      if(!paint)return r;
+      r.paintTuplets=function(cx,cy,canvas){
+        if(!this.bar.voices.some(v=>v.beats.some(b=>b.tupletNumerator===3&&b.tupletDenominator===2)))return paint.apply(this,arguments);
+        const getX=this.getBeatX,fill=canvas.fillMusicFontSymbols;
+        const widths=this.resources.engravingSettings.glyphWidths,getWidth=widths.get;
+        const ownX=Object.hasOwn(this,'getBeatX'),ownFill=Object.hasOwn(canvas,'fillMusicFontSymbols'),ownWidth=Object.hasOwn(widths,'get');
+        // BeatXPosition: OnNotes=1, MiddleNotes=2, Stem=3, PostNotes=4.
+        // 실제 기둥이 없는 쉼표는 박의 중심을 사용한다.
+        let compact=false;
+        this.getBeatX=function(beat,pos){
+          const original=getX.apply(this,arguments);
+          if(pos!==1&&pos!==4)return original;
+          compact=beat?.tupletNumerator===3&&beat.tupletDenominator===2;
+          if(!compact)return original;
+          const anchor=getX.call(this,beat,beat.isRest?2:3);
+          return Number.isFinite(anchor)?anchor:original;
+        };
+        // 기호 크기뿐 아니라 숫자 양쪽의 빈 공간도 비례해 줄인다.
+        widths.get=function(sym){const w=getWidth.call(this,sym);return compact&&sym===three?w*ratio:w;};
+        const shift=this.tupletSize*.5*(1-ratio);
+        canvas.fillMusicFontSymbols=function(x,y,scale,symbols,center){
+          return symbols?.length===1&&symbols[0]===three
+            ?fill.call(this,x,y-shift,scale*ratio,symbols,center)
+            :fill.apply(this,arguments);
+        };
+        try{return paint.apply(this,arguments);}
+        finally{
+          if(ownX)this.getBeatX=getX;else delete this.getBeatX;
+          if(ownFill)canvas.fillMusicFontSymbols=fill;else delete canvas.fillMusicFontSymbols;
+          if(ownWidth)widths.get=getWidth;else delete widths.get;
+        }
+      };
+      return r;
+    };
+    f.__soohoTabTriplets=true;
+  }
+}
 // 7번 오선도 1번과 같은 위치에 아래 성부의 쉼표를 배치한다.
 function installRests(a){
   for(const f of a.Environment.defaultRenderers){
@@ -778,5 +849,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,inkStaffLines,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

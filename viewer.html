@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 13:43">
+  <meta name="sooho-upgrade" content="2026-12-18 14:01">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -714,8 +714,8 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
 .paper.hz .clip.turn { animation: none; }
-.gpv-playing .paper.hz-mobile .clip { will-change: transform; }
-.paper.hz-mobile #ovl .curbar, .paper.hz-mobile #ovl .loopbox { mix-blend-mode: normal; }
+.gpv-playing .paper.hz-smooth .clip { will-change: transform; }
+.paper.hz-smooth #ovl .curbar, .paper.hz-smooth #ovl .loopbox { mix-blend-mode: normal; }
 .paper.hz .at-surface-svg { overflow: visible; } /* 그림 조각 폭이 정수로 잘려 맨 끝 세로줄이 사라지지 않게 */
 #btnHz:not(.hz-on) { background: transparent !important; box-shadow: none !important; }
 #btnHz.hz-on { background: #d5d5d5 !important; border-color: #999 !important; color: #222 !important; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #999, 0 0 10px #aaa !important; }
@@ -3258,6 +3258,7 @@ const GPV_BOOST = (() => {
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       try { if (S.playing !== wasPlay) { JANK.mark(S.playing ? '재생 시작' : '재생 멈춤', { tick: Math.round(S.lastTick || 0), stopped: !!(e && e.stopped) }); if (S.playing) JANK.start(); else JANK.stop(); } } catch (x) { /* 무시 */ }   // ③ 끊김 기록기
       if (S.playing !== wasPlay) hzFinish();
+      if (S.playing && !wasPlay) S.hzManual = false;
       if (wasPlay && !S.playing) {S.pauseAt = performance.now();ensPortraitStop();}   // 멈춘 때 (다시 재생은 그 마디 처음부터)
       if (S.playing) { cancelReturnToStart(); S.posAt = performance.now(); }
       btPlaying(S.playing);
@@ -3269,7 +3270,7 @@ const GPV_BOOST = (() => {
     });
     api.playerPositionChanged.on(e => {
       if (e.currentTime !== S.posLastT) { S.posLastT = e.currentTime; S.posAt = performance.now(); }   // 연주기가 실제로 앞으로 가는지(멈춤 감시 stallWatch)
-      if (S.pendingSeek || CLK.silent) return; // player is reloading; keep showing where we were
+      if (S.pendingSeek || CLK.silent || (S.hz && endTimer && !S.playing)) return; // player is reloading; keep showing where we were
       /* 곡이 끝나면 플레이어가 자리를 곡 처음으로 되돌리는데, 그걸 따라가면 페이지 보기에서 바로 첫 장으로 넘어갔다(스크롤 보기는 괜찮았음).
          끝난 직후의 「처음으로」는 따라가지 않고 마지막 장에 그대로 둔다 — 10초 뒤 scheduleReturnToStart 가 첫 장으로 보낸다 (2026-12-07 수호: 「곡을 마치면 마지막 장에 10초 있다 처음으로 올라갈 것」) */
       if (!S.repeatAll && !(S.loop && S.loop.active) && S.mode !== 'doc' && e.endTick > 0 && S.lastTick > e.endTick - 7680 && e.currentTick < 960 && S.lastTick - e.currentTick > 1920) return;
@@ -3435,11 +3436,15 @@ const GPV_BOOST = (() => {
   const bkNow = () => { const t = bkRaw(); if (BK.shown && t < BK.shown && BK.shown - t < BK.rate * 400) return BK.shown; BK.shown = t; return t; };
   const bkRaw = () => { let t = Math.max(0, BK.tick + BK.rate * (Math.min(260, performance.now() - BK.wall) + BK_LEAD - btDelayMs()));
     try { const R = S.loop && S.loop.active && S.api ? S.api.playbackRange : null; if (R && t >= R.endTick) t = R.endTick - 1; if (S.endTick > 0 && t >= S.endTick) t = S.endTick - 1; } catch (e) { /* 무시 */ } return t; };   // 반복 구간·곡 끝을 넘겨 그리지 않는다
-  function bkFrame() {
+  function bkFrame(frameTime) {
     BK.raf = 0;
     if (!S.playing || CLK.active || CLK.silent) return;
     if (bkOn()) { try {
-      if (S.hzSmooth) { const now = performance.now(); hzFrame(hzAudioTick(now), now); }
+      if (S.hzSmooth) {
+        const wall = performance.now();
+        const now = frameTime > wall - 40 && frameTime <= wall ? frameTime : wall;
+        hzFrame(hzAudioTick(now), now);
+      }
       else cursorFast(bkNow()); } catch (e) { /* 무시 */ } }
     BK.raf = requestAnimationFrame(bkFrame);
   }
@@ -5151,6 +5156,7 @@ const GPV_BOOST = (() => {
   function isMuted() { return GPV_BOOST.level === 'mute' && S.mode !== 'doc'; }
   function setPlayUI(on) {
     if (S.playing !== on) hzFinish();
+    if (on && !S.playing) S.hzManual = false;
     if (S.playing && !on) S.pauseAt = performance.now();
     S.playing = on;
     try { document.body.classList.toggle('gpv-playing', !!on); } catch (e) { /* 무시 */ }   // 수정 모드에서 재생하는 동안 입력창 숨김(CSS)
@@ -5282,8 +5288,10 @@ const GPV_BOOST = (() => {
   function cancelReturnToStart() { clearTimeout(endTimer); endTimer = 0; }
   function scheduleReturnToStart() {
     cancelReturnToStart();
+    const score = S.score, mode = S.mode;
     endTimer = setTimeout(() => {
       endTimer = 0;
+      if (score !== S.score || mode !== S.mode) return;
       if (S.mode === 'doc') {
         if (FL.playing || !flReady()) return;
         FL.pos = 0; FL.frac = 0;
@@ -5292,11 +5300,16 @@ const GPV_BOOST = (() => {
         flPlaceHighlight(); flUpdateText();
         return;
       }
-      if (S.playing) return;
+      if (S.playing || S.repeatAll || S.loop?.active) return;
       const es = entries();
       if (!es.length) return;
+      S.pauseAt = 0;
       seekTick(es[0].start, false);
-      showPage(0, true);
+      if (S.hz) {
+        // 한 줄은 첫 장과 끝 장이 같다. 커서 캐시나 화면 폭에 관계없이 가로 위치도 초기화한다.
+        hzFinish(false);
+        S.hzSelf = el.paper.scrollLeft = 0;
+      } else showPage(0, true);
       if (isFlow()) el.stage.scrollTo({ top: 0, behavior: 'smooth' });
     }, 10000);
   }
@@ -5370,14 +5383,14 @@ const GPV_BOOST = (() => {
 
   /* ---------- loading ---------- */
   /* 모든 파트 보기 (12-15 07:19 수호: 「파트에 맨 앞에 모든파트 버튼」「누르면 가로로 긴 악보로 모든 파트를 보여주는 악보」「순서는 여기 나와있는 순서로」)
-     「내 악기」에서 「모든 파트」를 고르면(gpv.myInst) 악보의 모든 트랙을 한 줄(시스템)에 위아래로 같이 그린다. 순서 = 내 악기 창의 순서(보컬·드럼·베이스·건반·통기타·일렉기타 1·일렉기타 2·보컬 2), 이름으로 못 가리는 트랙은 맨 뒤.
+     「내 악기」에서 「모든 파트」를 고르면(gpv.myInst) 악보의 모든 트랙을 한 줄(시스템)에 위아래로 같이 그린다. 트랙 번호와 채널을 유지하고 화면에서는 드럼을 맨 아래에 둔다.
      표기는 트랙마다: 줄 악기는 1단·2단 고른 대로, 줄이 없는 악기(보컬·드럼)는 오선보 */
   const ALLP = '모든 파트', PART_ORDER = ['보컬', '드럼', '베이스', '건반', '통기타', '일렉기타 1', '일렉기타 2', '보컬 2'];
   function allPartsOn() { try { return localStorage.getItem('gpv.myInst') === ALLP; } catch (e) { return false; } }
   function partRank(t) {
+    if (t.isPercussion || t.staves?.some(st => st.isPercussion) || /드럼|drum|perc/i.test(t.name || '')) return 10.2;
     const nm = String(t.name || '').trim(); let k = PART_ORDER.indexOf(nm); if (k >= 0) return k;
     const b = nm.replace(/\s*\d+$/, ''); k = b === '일렉기타' ? 6 : PART_ORDER.indexOf(b); if (k >= 0 && b !== nm) return k + 0.5;
-    try { if (t.staves.some(st => st.isPercussion) || /드럼|drum|perc/i.test(nm)) return 1.2; } catch (e) { /* 무시 */ }
     if (/보컬|vocal|voice|vox|melod|멜로디|노래/i.test(nm)) return 0.2; if (/베이스|bass/i.test(nm)) return 2.2; if (/건반|piano|key|피아노|synth|organ/i.test(nm)) return 3.2;
     if (/통기타|acoustic|어쿠|nylon|steel/i.test(nm)) return 4.2; if (/일렉|elec|dist|over|clean|guitar|기타/i.test(nm)) return 5.2; return 9;
   }
@@ -5485,7 +5498,7 @@ const GPV_BOOST = (() => {
       if(drum>=0)return drum;
     }
     const ts = score.tracks, nm = t => String(t.name || '').trim(); let k = ts.findIndex(t => nm(t) === part); if (k >= 0) return k;
-    const want = ({ '보컬': 0.2, '드럼': 1.2, '베이스': 2.2, '건반': 3.2, '통기타': 4.2, '일렉기타 1': 5.2 })[part]; if (want == null) return -1;
+    const want = ({ '보컬': 0.2, '드럼': 10.2, '베이스': 2.2, '건반': 3.2, '통기타': 4.2, '일렉기타 1': 5.2 })[part]; if (want == null) return -1;
     return ts.findIndex(t => partRank(t) === want);
   }
   function partBlank(on) { try { if (!document.getElementById('noPartCss')) { const st = document.createElement('style'); st.id = 'noPartCss'; st.textContent = '#paper.no-part #clip,#paper.no-part #folio{visibility:hidden}'; document.head.appendChild(st); } el.paper.classList.toggle('no-part', !!on); } catch (e) { /* 무시 */ } }
@@ -5571,6 +5584,11 @@ const GPV_BOOST = (() => {
     }
   }
   function loadScore(score, fileName, isSample) {
+    cancelReturnToStart();
+    clearTimeout(seekCheckTimer);
+    hzFinish(false);
+    S.hzManual = false;
+    if (S.hz) S.hzSelf = el.paper.scrollLeft = 0;
     ciCancel();
     mediaHold(); discardInstrument();
     S.readingScore = 0; S.connecting = 0; S.renderingSong = true;
@@ -6119,6 +6137,17 @@ const GPV_BOOST = (() => {
     if (TAB_PROTO && !TAB_PROTO.__gpvStem) {
       /* 음표 기둥이 타브 줄 안으로 들어오는 정도 (침범 / 반만 / 침범 안 함). 아래로 내리는 기둥만: 위쪽 끝을 타브 맨 아랫줄 쪽으로 내린다 */
       TAB_PROTO.__gpvStem = 1; const P0 = TAB_PROTO.paintBeamingStem;
+      // 전체 줄 간격 설정 위에서 6현 기타의 선 사이만 줄인다. 혼합 악보에서도 폰트와 다른 보표는 유지한다.
+      const spacing = Object.getOwnPropertyDescriptor(TAB_PROTO, 'lineSpacing');
+      if (spacing?.configurable && spacing.get) Object.defineProperty(TAB_PROTO, 'lineSpacing', {
+        ...spacing, get() {
+          const gap = spacing.get.call(this), staff = this.bar?.staff;
+          if (staff?.tuning?.length !== 6 || staff.isPercussion) return gap;
+          const track = staff.track, program = track?.playbackInfo?.program;
+          if ((program >= 32 && program <= 39) || /베이스|bass/i.test(track?.name || '')) return gap;
+          return gap * 4 / 5;
+        }
+      });
       /* 휴대폰: TAB 글자와 박자표(4/4)를 뺀다 (2026-12-02 수호: 「휴대폰 버전에서는 tab 와 4/4 박자 표시를 뺀다」) — 좁은 화면에 음표 자리를 더.
          타브 줄은 줄 첫머리 TAB 글자·박자표를 만드는 곳을 건너뛰고(시작 여백만), 오선보(2단·오선보)는 박자표 그림만 넣지 않는다(numberScale = 박자표 그림에만 있음). */
       if (TABR_PROTO && TABR_PROTO.createLinePreBeatGlyphs && !TABR_PROTO.__gpvPhoneClef) { TABR_PROTO.__gpvPhoneClef = 1; const CP0 = TABR_PROTO.createLinePreBeatGlyphs; TABR_PROTO.createLinePreBeatGlyphs = function () { if (!phoneOn()) return CP0.apply(this, arguments); if (this.isFirstOfStaff && this.createStartSpacing) this.createStartSpacing(); }; }
@@ -10606,7 +10635,10 @@ const GPV_BOOST = (() => {
     const pageNow = pageForTick(S.lastTick), kf = S.keepFrac; S.keepFrac = null; S.lastDrawnScore = S.score;
     if (kf != null && isFlow()) { showPage(Math.min(S.page, S.pages.length - 1), true); el.stage.scrollTop = kf * el.stage.scrollHeight; S.flowGoal = null; }
     else showPage(pageNow == null ? Math.min(S.page, S.pages.length - 1) : pageNow, true);
-    if (S.hzSmooth && entries().length) hzPath(entries()[0].start);
+    if (S.hzSmooth && entries().length) {
+      const first = entries()[0].start, path = hzPath(first);
+      if (path?.length) hzScrollX(path, first);
+    }
     drawCursor(S.lastTick);
     drawLoop();
     try { neAfterLayout(); } catch (e) { console.warn('숫자 커서', e); }
@@ -10679,16 +10711,17 @@ const GPV_BOOST = (() => {
   function hzBtn() { const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
     hzFinish();
-    S.hzSmooth = !!(on && window.GPV_PHONE?.on && hzAllParts());
-    el.paper.classList.toggle('hz-mobile', S.hzSmooth);
+    S.hzSmooth = !!(on && hzAllParts());
+    el.paper.classList.toggle('hz-smooth', S.hzSmooth);
+    if (S.hz !== on) { S.hzManual = false; S.hzSelf = 0; }
     S.hz = on; el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
   { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
       hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } } }); } }
   /* 따라가기 (09:41 수호: 「커서가 30%지점까지 가면 커서는 이제 가만히 있고 악보가 우에서 좌로 흐르듯이 … 마지막 마디가 오면 악보는 그만오고 커서가 끝까지」)
-     재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 손으로 밀었으면 2.5초 동안은 따라가지 않음.
+     재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 직접 이동한 뒤에는 재생을 다시 시작하거나 위치를 지정할 때까지 화면을 유지한다.
      멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
-  // 휴대폰 모든 파트 한 줄. 실제 스크롤은 가끔만 맞추고 그 사이에는 악보와 커서를 한 묶음으로 옮긴다.
+  // 모든 파트 한 줄. 실제 스크롤은 가끔만 맞추고 그 사이에는 악보와 커서를 한 묶음으로 옮긴다.
   function hzFinish(commit = true) {
     const v = S.hzView;
     S.hzView = S.hzAudio = S.hzMotion = S.hzLabelAt = null;
@@ -10713,19 +10746,33 @@ const GPV_BOOST = (() => {
     v.goal = goal;
     el.clip.style.transform = 'translate3d(' + (v.base - goal).toFixed(3) + 'px,0,0)';
   }
-  // 소리 알림의 도착 간격만 불규칙할 때, 화면 시계를 조금씩 맞춘다. 재생 시각과 블루투스 보정은 그대로.
+  // 알림 두 개의 도착 시각 차이 대신 최근 구간의 평균 속도로 보간한다.
+  // 반복과 탐색은 바로 반영하고, 짧은 통신·렌더 지연만 화면 속도에 조금씩 반영한다.
   function hzAudioTick(now) {
-    const target = bkRaw(), a = S.hzAudio, dt = a && now - a.now;
-    let tick = target, rate = BK.rate;
-    if (a && dt > 0 && dt < 100 && BK.tick >= a.source && now - BK.wall < 260 &&
-        Math.abs(target - a.tick - dt * rate) < rate * 100) {
-      rate = a.rate + (rate - a.rate) * (1 - Math.exp(-dt / 90));
-      const next = a.tick + dt * rate;
-      tick = Math.max(a.tick, next + (target - next) * (1 - Math.exp(-dt / 65)));
-      const end = S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
-      if (end > 0) tick = Math.min(tick, end - 1);
+    let a = S.hzAudio;
+    const dt = a && now - a.now;
+    if (!a || dt < 0 || dt > 160 || BK.tick < a.source ||
+        Math.abs(BK.tick - a.source - a.rate * (BK.wall - a.wall)) > 220 * a.rate) {
+      a = S.hzAudio = { rate: BK.rate, start: BK.wall, first: BK.tick, now, wall: BK.wall, source: BK.tick };
     }
-    S.hzAudio = { now, tick, rate, source: BK.tick };
+    const span = BK.wall - a.start;
+    if (span >= 180 && BK.wall !== a.wall) {
+      const rate = (BK.tick - a.first) / span;
+      if (rate > 0) a.rate += (rate - a.rate) * .32;
+      if (span >= 420) { a.start = BK.wall; a.first = BK.tick; }
+    }
+    const age = now - BK.wall;
+    const target = Math.max(0, BK.tick + a.rate * (Math.min(260, age) + BK_LEAD - btDelayMs()));
+    let tick = target;
+    if (a.tick != null && age < 260) {
+      const step = a.rate * dt, next = a.tick + step, error = target - next;
+      if (Math.abs(error) < a.rate * 165) {
+        tick = next + clamp(error * (1 - Math.exp(-dt / 150)), -step * .18, step * .18);
+      }
+    } else if (a.tick != null) tick = Math.max(a.tick, target);
+    const end = S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
+    if (end > 0) tick = Math.min(tick, end - 1);
+    a.now = now; a.tick = tick; a.wall = BK.wall; a.source = BK.tick;
     return tick;
   }
   function hzFrame(tick, now) {
@@ -10736,16 +10783,17 @@ const GPV_BOOST = (() => {
       followPlayback(tick, true);
     } else cursorFast(tick);
   }
-  function hzFlow(x, tick, barIndex) {
-    const now = performance.now(), P = el.paper;
-    if (S.hzUserT != null && now - S.hzUserT < 2500) { S.hzMotion = null; return x; }
+  function hzFlow(x, tick, barIndex, scrollX = x) {
+    const P = el.paper;
+    if (S.hzManual) return x;
     const v = S.hzSmooth && (S.hzView || (S.hzView = hzMeasure()));
     const vw = v ? v.vw : P.clientWidth;
     const offset = v ? v.offset : el.clip.offsetLeft;
     const limit = v ? v.limit : Math.max(0, P.scrollWidth - vw);
     if (!vw || !limit) return x;
     const anchor = vw * 0.3 - offset;
-    const goal = clamp(x - anchor, 0, limit);
+    // 악보는 주변 박에 걸친 속도로 흐르고 커서만 음표의 정확한 좌표를 찍는다.
+    const goal = clamp(clamp(scrollX, x - vw * .14, x + vw * .14) - anchor, 0, limit);
     // 늦게 도착한 재생 알림만 무시한다. 실제 반복·탐색은 새 위치로 즉시 이동한다.
     const prev = S.hzMotion;
     if (prev && tick < prev.tick && prev.tick - tick < 240 && barIndex <= prev.bar && Math.abs(x - prev.x) < vw * 0.5) return prev.cursor;
@@ -10790,11 +10838,33 @@ const GPV_BOOST = (() => {
     }
     return S.hzPaths.paths.get(start);
   }
+  // 음표 사이의 좁고 넓은 간격을 그대로 스크롤하면 매 음마다 가속과 감속이 반복된다.
+  // 연속된 구간 안에서만 앞뒤 한 박을 대칭으로 평균낸다. 반복·건너뛰기 너머의 음은 섞지 않는다.
+  function hzScrollX(path, tick) {
+    const step = Core.TICKS_PER_QUARTER / 8;
+    const first = path[0].start, last = path[path.length - 1];
+    if (!path.flow) {
+      const count = Math.ceil((last.start - first) / step) + 1;
+      if (!Number.isFinite(count) || count < 2 || count > 250000) return cursorX(path, {x:last.x,w:4}, tick, last.start);
+      const sample = new Float64Array(count), flow = new Float64Array(count);
+      const box = {x:last.x,w:4};
+      for (let i=0; i<count; i++) sample[i] = cursorX(path, box, first+i*step, last.start);
+      for (let i=0; i<count; i++) {
+        let sum = 0;
+        for (let k=-8; k<=8; k++) sum += (9-Math.abs(k))*sample[clamp(i+k,0,count-1)];
+        flow[i] = sum / 81;
+      }
+      path.flow = flow;
+    }
+    const flow = path.flow, u = clamp((tick-first)/step, 0, flow.length-1), i = Math.floor(u);
+    return flow[i] + (u-i)*((flow[i+1] ?? flow[i])-flow[i]);
+  }
   function cursorPosition(list, bb, tick, start, end, rawTick) {
     if (!S.hz || !S.playing) return cursorX(list, bb, tick - start, end - start);
     const path = hzPath(start);
     const x = path ? cursorX(path, bb, rawTick, end) : cursorX(list, bb, rawTick - start, end - start);
-    const follow = hzFlow(x, rawTick, bb.index);
+    const scrollX = S.hzSmooth && path?.length && !S.hzManual ? hzScrollX(path, rawTick) : x;
+    const follow = hzFlow(x, rawTick, bb.index, scrollX);
     return ENS.on ? cursorX(list, bb, tick - start, end - start) : follow;
   }
   // 오선과 타브 모두 같은 마디 뒤에 엔진의 겹세로줄을 쓴다. 기존 도돌이표와 특수 세로줄은 보존한다.
@@ -10827,7 +10897,14 @@ const GPV_BOOST = (() => {
       }
     }
   }
-  function hzFollow(x, w) { if (!S.hz || S.playing) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
+  function hzHoldPosition() {
+    if (S.hzView) hzFinish(false);
+    S.hzSelf = S.hzMotion = null;
+    S.hzManual = true;
+    // 끝나고 10초를 기다리는 동안 직접 움직인 자리도 보존한다.
+    cancelReturnToStart();
+  }
+  function hzFollow(x, w) { if (!S.hz || S.playing || S.hzManual) return; const P = el.paper, vw = P.clientWidth; if (!vw) return; const L = P.scrollLeft, ax = el.clip.offsetLeft + x;
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) { P.scrollLeft = Math.max(0, ax - vw * 0.1); S.hzSelf = P.scrollLeft; } }
   /* 가로 한 줄의 휠 이동. 마우스와 손가락으로 끄는 동작은 setupPaperInput에서 함께 처리한다. */
   { const P = el.paper;
@@ -10837,13 +10914,14 @@ const GPV_BOOST = (() => {
       const ro = new ResizeObserver(reset);
       ro.observe(P); ro.observe(el.clip);
     }
-    P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; if (S.hzView) hzFinish(false); S.hzSelf = null; if (S.hz) S.hzUserT = performance.now(); }, { passive: true });
-    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if (S.hzView) hzFinish(); S.hzUserT = performance.now(); S.hzSelf = null; P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
+    P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; if (S.hz && S.layoutReady && !P.classList.contains('is-rendering')) hzHoldPosition(); }, { passive: true });
+    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if (S.hzView) hzFinish(); hzHoldPosition(); P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
   function a4Layout(surface) {
     if (!surface) return false;
-    if (S.hz) return false;   // 가로 한 줄: A4 종이로 나누지 않음
+    // alphaTab은 페이지의 그림 조각을 한 줄 모드에서 다시 쓴다. 종이별 세로 이동을 먼저 지운다.
     const kids = Array.from(surface.children).filter(k => k.getBoundingClientRect);
     kids.forEach(k => { k.style.transform = ''; });
+    if (S.hz) return false;
     const sr = surface.getBoundingClientRect();
     let blocks = kids.map(k => { const r = k.getBoundingClientRect(); return { els: [k], top: r.top - sr.top, h: r.height }; })
       .filter(b => b.h > 0).sort((a, b) => a.top - b.top);
@@ -11396,6 +11474,10 @@ const GPV_BOOST = (() => {
   }
 
   function seekTick(tick, play) {
+    if (S.mode !== 'doc' && !S.syncing) {
+      cancelReturnToStart();
+      S.hzManual = false;
+    }
     hzFinish();
     S.seekT = performance.now();
     if (play) S.playStart = tick;   // 백스페이스: 방금 시작한 곳   // 직접 자리를 옮김 → 멈춰 있어도 그 자리로 화면을 데려감
@@ -11742,7 +11824,7 @@ const GPV_BOOST = (() => {
     if (S.mode === 'doc') { if (FL.edit) return; if (flReady()) flToggle(); else userDocPage(D.page + 1); return; }
     if (!S.playing && mediaBlocked()) { toast('소리를 준비하고 있어요. 잠시 후 다시 눌러 주세요.'); return; }
     if (!S.playing && !MET.counting && prepGate(() => togglePlay())) return;   // ▶ 재생 준비가 남았으면 다 끝난 뒤에 (재생 중 바꿔 끼우기로 멈추지 않게)
-    if (!S.playing) { resumeBarStart(); if (!MET.counting) S.playStart = S.lastTick || 0; }
+    if (!S.playing) { if (!endTimer) resumeBarStart(); if (!MET.counting) S.playStart = S.lastTick || 0; }
     if (S.ciMode && !S.ciKeep && !S.playing && !MET.counting && !NE.on && !ENS.on && S.score) { const es = entries(); if (es.length) { countGo(es[Core.findEntry(es, S.lastTick || 0)].index); return; } }   // 카운트 모드: 재생 단추도 세고 시작
     /* 재생을 시작하면 수정 모드를 끄고 입력창도 닫는다 (2026-12-02 수호: 「수정 모드 끝나면 입력창 없애기」) */
     /* 고친 악보로 소리를 다시 만드는 중이면, 다시 누르라고 하지 않고 다 되면 바로 재생(반복 구간·카운트인·커서 그대로) — 2026-12-02 수호: 「반복 실행은 시켜 줘, 커서도 움직여야 해」 */
@@ -11905,7 +11987,7 @@ const GPV_BOOST = (() => {
     const tick = clamp(entry.start + offset, entry.start, entry.end - 1);
     cancelReturnToStart();
     clearTimeout(seekCheckTimer);
-    S.hzUserT = null;
+    S.hzManual = false;
     BK.wall = BK.shown = BK.rate = 0;
     // 소리 준비가 끝나도 이전에 기억한 위치로 되돌아가지 않게 한다.
     if (!isMuted() && !CLK.silent && !mediaBlocked() && !ready()) {
@@ -22093,9 +22175,7 @@ const GPV_BOOST = (() => {
         start.horizontal = Math.abs(dx) >= Math.abs(dy);
       }
       if (!start.horizontal) return;
-      S.hzUserT = performance.now();
-      if (S.hzView) hzFinish(false);
-      S.hzSelf = S.hzMotion = null;
+      hzHoldPosition();
       paper.scrollLeft = start.left - dx;
     };
     document.addEventListener('pointerdown', e => {
@@ -28449,7 +28529,7 @@ window.gpvOpts = {
 <script src="tuner.js?v=19"></script>
 <script>/* 내 악기 고르기 창 (2026-12-10 09:05 수호) — 고른 악기는 이 기기에 기억(gpv.myInst). 아직 고르기만(악보에 쓰는 것은 수호가 만들라고 할 때) */
 (function () {
-  var LIST = ['모든 파트', '보컬', '드럼', '베이스', '건반', '통기타', '일렉기타 1', '일렉기타 2', '보컬 2'];   // 맨 앞 「모든 파트」 = 모든 파트를 같이 보는 악보 (12-15 07:19 수호)
+  var LIST = ['모든 파트', '보컬', '베이스', '건반', '통기타', '일렉기타 1', '일렉기타 2', '보컬 2', '드럼'];   // 맨 앞 「모든 파트」 = 모든 파트를 같이 보는 악보 (12-15 07:19 수호)
   var b = document.getElementById('btnMyInst'); if (!b) return;
   var pop = document.createElement('aside'); pop.className = 'drawer'; pop.id = 'myInstPop'; pop.hidden = true; pop.setAttribute('aria-label', '내 악기');
   pop.innerHTML = '<div class="drawer-head"><h2>내 악기</h2><button type="button" class="btn" data-a="x">닫기</button></div><div class="drawer-body" style="display:grid;grid-template-columns:1fr;gap:8px;align-content:start"></div>';   /* 세로 한 줄 (12-15 07:31 수호: 「내악기는 세로로 1줄로 바꾼다」) — 전에는 두 줄 */

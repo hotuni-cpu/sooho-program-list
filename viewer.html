@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 01:44">
+  <meta name="sooho-upgrade" content="2026-12-19 02:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -768,6 +768,31 @@ html, body { touch-action: manipulation; }
 /* 줄 조각을 A4 종이로 아래로 옮기면 원래 그림판(.at-surface) 높이를 넘는다. 잘리지 않게 한다. */
 #at, #at .at-surface { overflow: visible !important; }
 #ovl { position: absolute; left: 0; top: 0; width: 100%; height: 0; z-index: 2; pointer-events: none; }
+/* 악기 이름과 보표 앞 기호를 한 번에 누를 수 있게 한다. */
+.part-hit { position:absolute; z-index:6; pointer-events:auto; cursor:pointer; padding:0; margin:0; border:0; border-radius:5px; background:transparent; min-width:0; min-height:0; }
+.part-hit:focus-visible { outline:2px solid #147e85; outline-offset:-2px; }
+@media (hover:hover) { .part-hit:hover { background:#09848016; } }
+#partMix { box-sizing:border-box; width:min(344px,94vw); max-height:92dvh; overflow:auto; padding:16px; margin:auto; color:#182833; background:white; border:1px solid #d5dfe4; border-radius:16px; box-shadow:0 10px 44px #13212b42; font:500 14px/1.4 system-ui,sans-serif; }
+#partMix::backdrop { background:#14243352; }
+#partMix header,#partMix label,#partMix .pm-actions { display:flex; align-items:center; gap:8px; }
+#partMix header { margin-bottom:12px; }
+#partMix strong { flex:1; font-size:17px; overflow-wrap:anywhere; }
+#partMix label { min-height:44px; white-space:nowrap; }
+#partMix input { flex:1; min-width:50px; width:0; accent-color:#087a74; height:30px; }
+#partMix output { min-width:44px; text-align:right; font-variant-numeric:tabular-nums; }
+#partMix button,#restoreParts { background:#f5f8fa; color:#213747; font:inherit; font-weight:600; border:1px solid #cad6dc; border-radius:9px; min-height:42px; padding:6px 10px; cursor:pointer; }
+#partMix button:disabled { opacity:.48; cursor:default; }
+#partMix .pm-actions { margin-top:10px; }
+#partMix .pm-actions button { flex:1; padding:6px 4px; }
+#partMix [aria-pressed=true] { background:#076b63; color:white; border-color:#076b63; }
+#partMix [data-do=mute][aria-pressed=true] { background:#b63f35; color:white; border-color:#b63f35; }
+#partMix [data-do=remove],#partMix [data-do=drop] { color:#af332f; }
+#partMix .pm-more button,#restoreParts { width:100%; margin-top:8px; }
+#partMix small { display:block; font-size:12px; color:#536471; }
+#partMix small:not(:empty) { margin-top:8px; }
+@media print { .part-hit,#partMix { display:none!important; } }
+html.phone-mode #partMix { zoom:1.5; }
+#partMix [data-do=restore] { width:100%; margin-top:8px; }
 #ovl .curbar { position: absolute; background: rgb(255 214 0 / 30%); mix-blend-mode: multiply; border-radius: 3px; }
 #ovl .curbeat { position: absolute; width: 3px; margin-left: -1px; background: var(--hl-beat); border-radius: 2px; opacity: 0.9; transition: transform 90ms linear; will-change: transform; }
 /* 가볍게 모드: 색 섞기·그림자·움직임 효과를 끈다 (그리기 부담이 큰 효과들) */
@@ -1823,6 +1848,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 
       <section>
         <p class="section-label">트랙과 악기</p>
+        <button type="button" id="restoreParts" hidden>뺀 악기 모두 복원</button>
         <div class="tracks" id="trackList"></div>
         <p class="hint">트랙을 누르지 않아도 모든 트랙이 함께 연주됩니다. 악보에는 위쪽 ‘트랙’에서 고른 한 트랙만 표시돼요.</p>
       </section>
@@ -5565,10 +5591,13 @@ const GPV_BOOST = (() => {
     const primary = primaryVocal(score);
     const lyricTop=allPartsOn() && primary && !hasPartNotes(primary) && !score.tracks.some(t=>Math.floor(partRank(t))===0 && hasPartNotes(t));
     const positions = new Map(partOrder.map((name, i) => [PART_KIND[name], i]));
-    return score.tracks.map((t,i) => ({t,i,rank:partRank(t)}))
+    const order=score.tracks.map((t,i) => ({t,i,rank:partRank(t)}))
       .filter(({t,rank}) => rank !== 0 || t === primary || hasPartNotes(t))
       .map(x => ({ ...x, position: lyricTop && x.t===primary ? -1 : positions.get(x.rank) ?? partOrder.length }))
       .sort((a,b) => a.position-b.position || a.i-b.i).map(x => x.i);
+    if(!omittedParts.size || !allPartsOn())return order;
+    const shown=order.filter(i=>!omittedParts.has(mixKey(score.tracks[i])));
+    return shown.length ? shown : order;
   }
   function initialPart(score, fileName, isSample) {
     if (isSample) return null;
@@ -5925,6 +5954,7 @@ const GPV_BOOST = (() => {
     S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
     S.loop = null; { const lc = document.getElementById('loopChip'); if (lc) lc.hidden = true; }
     try { if (S.api) { S.api.isLooping = !!S.repeatAll; S.api.playbackRange = null; } } catch (e) { /* ignore */ }
+    clearPartMenu();
     S.tracks = score.tracks.map(t => ({
       mute: false, solo: false, volume: 1, override: null,
       origProgram: t.playbackInfo.program, origBank: t.playbackInfo.bank,
@@ -10603,6 +10633,7 @@ const GPV_BOOST = (() => {
     if (CLK.silent) silentStop();
     if (S.api && S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
     closePanels();
+    clearPartMenu();
     S.mode = 'doc';
     D.kind = kind; D.name = name; D.count = count; D.page = 0;
     el.app.classList.add('doc-mode');
@@ -11207,9 +11238,180 @@ const GPV_BOOST = (() => {
       const font = size + 'px/1 ' + family;
       for (const group of surface.querySelectorAll('svg g.at')) group.style.font = font;
     }
-    S.hzPin = {host,band,observer};
+    S.hzPin = {host,band,observer,top};
     el.paper.classList.add('hz-stack');
     el.clip.prepend(host);
+  }
+  // 공유 악보의 화면용 복사본은 트랙 순서가 달라질 수 있다.
+  function mixSource(track) {
+    const view=partSheet(S.score);
+    if(!view || track.score!==view)return track;
+    const i=S.partSheet.sourceTracks[track.index];
+    return i==null ? null : S.score.tracks[i];
+  }
+  // 원본·공유 악보는 보존하고, 현재 곡의 모든 파트 화면과 재생에서만 뺀다.
+  const omittedParts=new Set();
+  const mixKey=t=>mixSource(t) || t;
+  function updateOmittedParts(track) {
+    if(track)omittedParts.add(mixKey(track));
+    else omittedParts.clear();
+    $('restoreParts').hidden=!omittedParts.size;
+    viewSoundSync();
+    allPartsRedraw();
+  }
+  function clearPartMenu(){
+    $('partMix')?.close();
+    omittedParts.clear();
+    $('restoreParts').hidden=true;
+    $('partHits')?.remove();
+  }
+  $('restoreParts').addEventListener('click',()=>updateOmittedParts());
+  function drawPartHits(){
+    $('partHits')?.remove();
+    if(!S.score || S.mode==='doc')return;
+    const layer=document.createElement('div'), scale=S.scale||1;
+    layer.id='partHits';
+    const pin=S.hzPin;
+    pin?.band.querySelectorAll('.part-hit').forEach(b=>b.remove());
+    for(const sy of S.systems){
+      const x=sy.barBounds[0]?.x;
+      if(!Number.isFinite(x))continue;
+      const labels=new Map();
+      for(const st of sy.staffs){
+        const track=renderedTrack.get(st);
+        if(!track || st.lyricsOnly)continue;
+        // 첫 박의 실제 왼쪽을 넘으면 프렛·음표 편집을 가로채므로 거기서 멈춘다.
+        const right=Math.min(x+Math.max(35*scale,st.h*1.1),st.firstInk-2*scale);
+        if(!Number.isFinite(right) || right<=0)continue;
+        const name=track.name || track.shortName || '트랙 '+(track.index+1);
+        const tab=track.staves.some(s=>s.tuning?.length && s.showTablature);
+        const h=Math.max(42,st.h+Math.max(20*scale,st.h*(tab ? .45 : .8))), y=sy.y+st.y+(st.h-h)/2;
+        const add=(host,top,width=right,height=h)=>{
+          const b=document.createElement('button');
+          b.type='button'; b.className='part-hit';
+          b.setAttribute('aria-label',name+' 소리와 악기 설정');
+          b.setAttribute('aria-haspopup','dialog');
+          b.style.cssText='left:0;top:'+top+'px;width:'+width+'px;height:'+height+'px';
+          b.onclick=e=>{
+            e.stopPropagation();
+            if(S.layoutReady && !PIN.on && !PIN.hold)openPartMix(track,name);
+          };
+          host.append(b);
+        };
+        add(layer,y);
+        // 2단 악보는 악기 이름이 오선과 TAB 사이에 놓인다.
+        const last=labels.get(track);
+        if(last!=null && last<y && x>0)add(layer,last,x,y-last);
+        labels.set(track,y+h);
+        if(pin && y+h/2>=pin.top && y+h/2<pin.top+pin.band.offsetHeight)add(pin.band,y-pin.top);
+      }
+    }
+    $('ovl').append(layer);
+  }
+  function openPartMix(track,name){
+    const score=S.score, source=mixSource(track), i=score.tracks.indexOf(source), st=S.tracks[i];
+    const stem=RM_OF[PART_ORDER.find(p=>PART_KIND[p]===partRank(track))];
+    const d=document.createElement('dialog');
+    d.id='partMix'; d.setAttribute('aria-labelledby','pmName');
+    d.innerHTML=`<header><strong id="pmName"></strong><button type="button" data-do="close">닫기 ×</button></header>
+      <div class="pm-main">
+        <label>음원 볼륨<input data-pm="1" type="range" min="0" max="200" step="5" aria-label="음원 볼륨"><output></output></label>
+        <label>악기 볼륨<input data-pm="1" type="range" min="0" max="200" step="5" aria-label="악기 볼륨"><output></output></label>
+        <div class="pm-actions"><button data-do="mute">음소거</button><button data-do="solo">솔로</button><button data-do="remove">악기 제거</button></div>
+        <button data-do="restore" hidden>뺀 악기 모두 복원</button><small></small>
+      </div>
+      <div class="pm-more" hidden><small></small><button data-do="drop">악보와 재생에서 빼기</button>
+        <button data-do="stem"></button><button data-do="back">취소</button></div>`;
+    const btn=k=>d.querySelector('[data-do="'+k+'"]');
+    const [audio,inst]=d.querySelectorAll('input'), [main,more]=d.querySelectorAll('div.pm-main,div.pm-more');
+    const [hint,detail]=d.querySelectorAll('small');
+    d.querySelector('strong').textContent=name;
+    const valid=()=>S.score===score && S.mode!=='doc' && (st ? S.tracks[i]===st : partSheet(score)===track.score);
+    const refresh=()=>{
+      btn('mute').setAttribute('aria-pressed',String(!!st?.mute));
+      btn('solo').setAttribute('aria-pressed',String(!!st?.solo));
+      hint.textContent=!st?'보기 전용 파트예요. 악기 소리는 해당 파트 악보에서 조절할 수 있어요.':
+        !S.hasAudio?'음원을 연결하면 음원 볼륨을 조절할 수 있어요.':
+        S.sound==='audio'?'현재 음원만 재생 중입니다.':S.sound==='midi'?'현재 악기만 재생 중입니다.':'';
+    };
+    const changed=()=>{
+      if(S.sound==='audio' && st && st.volume>0 && !st.mute)setSound('mix');
+      else onTrackSoundChanged(false);
+      window.__gpvInstMuteSync?.();
+      renderMixerSoon();refresh();
+    };
+    function slider(r,value,apply){
+      r.value=String(value);
+      const show=()=>{r.nextElementSibling.textContent=r.value+'%';};
+      show();r.oninput=()=>{if(valid()){apply(+r.value);show();}};
+    }
+    audio.disabled=!S.hasAudio;
+    slider(audio,el.rngAudio.value,v=>{
+      el.rngAudio.value=String(v);
+      el.rngAudio.dispatchEvent(new Event('input'));
+    });
+    audio.onchange=()=>{
+      if(!valid())return;
+      el.rngAudio.dispatchEvent(new Event('change'));
+      if(S.sound==='midi' && S.hasAudio && +audio.value>0){setSound('mix');refresh();}
+    };
+    inst.disabled=btn('mute').disabled=btn('solo').disabled=!st;
+    slider(inst,st?st.volume*100:0,v=>{
+      st.volume=v/100;
+      if(S.sound==='midi')S.api.changeTrackVolume([source],st.volume*instGainOf(i));
+      const r=$('vol-'+i);if(r)r.value=String(v);
+    });
+    inst.onchange=()=>{if(valid() && S.sound!=='midi')changed();};
+    for(const key of ['mute','solo'])btn(key).onclick=()=>{
+      if(!valid() || !st)return;
+      st[key]=!st[key];
+      if(st[key])st[key==='mute'?'solo':'mute']=false;
+      changed();
+    };
+    const canDrop=()=>valid() && allPartsOn() && !NE.on &&
+      new Set(S.systems.flatMap(s=>s.staffs.filter(b=>!b.lyricsOnly).map(b=>renderedTrack.get(b))).filter(Boolean)).size>1;
+    btn('remove').onclick=()=>{
+      main.hidden=true;more.hidden=false;
+      btn('drop').disabled=!canDrop();
+      const off=stem && AUX.stem && AUX.mix && STEM()?.effGains(AUX.mix)[stem]<.005;
+      btn('stem').hidden=!stem;
+      btn('stem').disabled=!(AUX.name && AUX.bytes);
+      btn('stem').textContent=AUX.sep && AUX.rmPending===stem?'음원 제거 예약 취소':
+        '음원에서 '+(RM_NAME[stem]||name)+(off?' 복원':' 제거');
+      detail.textContent=(canDrop()?'현재 모든 파트에서만 빠집니다. 소리·악기 메뉴에서 복원할 수 있어요.':
+        NE.on?'수정 모드를 끝낸 뒤 악보에서 뺄 수 있어요.':'모든 파트에서 한 파트 이상 남겨 주세요.')+
+        (stem==='guitar' && AUX.bytes?' 음원에서는 기타 소리가 함께 바뀝니다.':'');
+    };
+    btn('back').onclick=()=>{more.hidden=true;main.hidden=false;};
+    btn('drop').onclick=()=>{
+      if(!canDrop())return;
+      d.close();updateOmittedParts(track);
+    };
+    btn('stem').onclick=()=>{if(valid() && stem){d.close();toggleStemRemoval(stem);}};
+    btn('restore').hidden=!omittedParts.size;
+    btn('restore').onclick=()=>{if(valid()){d.close();updateOmittedParts();}};
+    btn('close').onclick=()=>d.close();
+    d.onkeydown=e=>e.stopPropagation();
+    d.onclick=e=>{if(e.target===d){
+      const r=d.getBoundingClientRect();
+      if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
+    }};
+    // 가로 첫 터치가 전체 화면 요청도 시작하면 브라우저가 악보를 대화창 위로 올린다.
+    const raise=()=>{
+      if(!d.open || !fsElement())return;
+      const active=document.activeElement;
+      d.close();d.showModal();
+      if(d.contains(active))active.focus({preventScroll:true});
+    };
+    document.addEventListener('fullscreenchange',raise);
+    document.addEventListener('webkitfullscreenchange',raise);
+    d.onclose=()=>{
+      if(d.open)return;
+      document.removeEventListener('fullscreenchange',raise);
+      document.removeEventListener('webkitfullscreenchange',raise);
+      d.remove();
+    };
+    refresh();el.app.append(d);d.showModal();
   }
   const renderedTrack=new WeakMap();
   function onLayoutReady() {
@@ -11234,6 +11436,7 @@ const GPV_BOOST = (() => {
       staffs: ((s.bars[0] && s.bars[0].bars) || []).map(b => {
         const track=b.bar?.staff.track || b.beats[0]?.beat.voice.bar.staff.track;
         const staff={y:b.visualBounds.y-s.realBounds.y,h:b.visualBounds.h,lyricsOnly:lyricRows.has(track)};
+        staff.firstInk=b.beats?.[0]?.visualBounds?.x ?? b.visualBounds.x;
         renderedTrack.set(staff,track);
         return staff;
       })   // 줄(오선·타브) 자리 — 그 사이는 가사·계이름 줄
@@ -11322,6 +11525,7 @@ const GPV_BOOST = (() => {
     }
     drawCursor(S.lastTick);
     drawLoop();
+    try { drawPartHits(); } catch(e) { console.warn('악기 메뉴',e); }
     try { neAfterLayout(); } catch (e) { console.warn('숫자 커서', e); }
     if (S.resumeParts && S.resumeParts === S.score) {
       S.resumeParts = null;
@@ -21428,7 +21632,10 @@ const GPV_BOOST = (() => {
      이제는 메뉴를 열지 않는다: ① 나눈 소리가 이미 있으면 바로 찾아 불러와 끈다 ② 없으면 뒤에서 나누고, 끝나면 저절로 끈다. */
   async function bassMuteClick() {
     if (allPartsOn()) { toggleMaster('audio'); return; }
-    const t = rmTarget(), nm = RM_NAME[t];
+    return toggleStemRemoval(rmTarget());
+  }
+  async function toggleStemRemoval(t) {
+    const nm = RM_NAME[t];
     stemLog({ step: 'click', target: t, stem: !!AUX.stem, mix: !!AUX.mix, sep: !!AUX.sep, was: !!(AUX.mix && AUX.mix.m && AUX.mix.m[t]), eng: !!STEM() });
     if (AUX.stem && AUX.mix) { rmApply(t); return; }
     if (AUX.sep) { if (AUX.rmPending === t) { AUX.rmPending = ''; bassMuteSync(); toast('악기별로 나누기가 끝나도 ' + nm + ' 소리를 끄지 않아요', 2600); } else { AUX.rmPending = t; toast('악기별로 나누는 중이에요. 끝나면 ' + nm + ' 소리를 저절로 꺼요', 3000); } return; }
@@ -23527,12 +23734,12 @@ const GPV_BOOST = (() => {
       }
       cancelPress();
       start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false,
-        hz, left: S.hzView?.glide ? hzSample(S.hzView.glide,'scroll',document.timeline.currentTime) : S.hzView?.goal ?? paper.scrollLeft, blank: e.target === paper,
+        mixHit:e.target.closest?.(".part-hit"), hz, left: S.hzView?.glide ? hzSample(S.hzView.glide,'scroll',document.timeline.currentTime) : S.hzView?.goal ?? paper.scrollLeft, blank: e.target === paper,
         slop: scoreTapSlop(e), point: hz && !ENS.on && !NE.on ? hzTapPoint(e.clientX, e.clientY) : null };
       if (hz) {
         // 원래 누른 요소를 유지해 가사를 눌렀을 때와 빈 곳을 눌렀을 때를 구별한다.
         try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
-      } else if (!mouse) {
+      } else if (!mouse && !start.mixHit) {
         const st0 = start;
         SEL.timer = setTimeout(() => {
           if (start === st0 && !st0.moved) beginSel(st0.x, st0.y, st0.id);
@@ -23584,7 +23791,7 @@ const GPV_BOOST = (() => {
       if (start.hz) pan(e, dx, dy);   // 한 번에 멀리 움직여 move 없이 up만 들어오는 경우
       const point = start.point;
       const moved = start.moved || e.__noTap || Math.hypot(dx, dy) > start.slop;
-      const panOnly = start.hz && (moved || start.blank);
+      const panOnly = start.mixHit || (start.hz && (moved || start.blank));
       start = null;
       if (SEL.active) {
         endSel(moved);
@@ -23715,10 +23922,11 @@ const GPV_BOOST = (() => {
   }
 
   /* ---------- sound: tracks, instruments, mixer ---------- */
-  function anySolo() { return S.tracks.some(t => t.solo); }
+  function anySolo() { return S.tracks.some((t,i) => t.solo && !viewHidden(i)); }
   /* 고른 악기의 악보만 소리 (12-16 10:02 수호: 「베이스 악기를 고르면 베이스 악기만 연주되야해 악보가 나오는 악기만 연주될것」)
      「모든 파트」가 아니고 트랙이 둘 이상이면, 지금 보는 트랙만 소리 — 고른 악기의 악보가 없으면(빈 칸) 악보 악기 소리 없음. 음원(MP3)은 그대로 */
-  function viewHidden(i) { try { if (!S.score || S.score.tracks.length < 2 || S.mode === 'doc' || allPartsOn()) return false; if (el.paper.classList.contains('no-part')) return true; return i !== S.trackIndex; } catch (e) { return false; } }
+  function viewHidden(i) { try { if (allPartsOn() && omittedParts.has(S.score?.tracks[i]))return true;
+    if (!S.score || S.score.tracks.length < 2 || S.mode === 'doc' || allPartsOn()) return false; if (el.paper.classList.contains('no-part')) return true; return i !== S.trackIndex; } catch (e) { return false; } }
   function viewSoundSync() { const k = S.score ? S.score.tracks.map((t, i) => viewHidden(i) ? 0 : 1).join('') : ''; if (k === S.viewSndKey) return; S.viewSndKey = k; try { onTrackSoundChanged(false); renderMixerSoon(); } catch (e) { /* 무시 */ } }
   function effectiveVolume(i) {
     const st = S.tracks[i];
@@ -23734,7 +23942,7 @@ const GPV_BOOST = (() => {
       const st = S.tracks[i];
       if (!st) return;
       api.changeTrackMute([t], st.mute || viewHidden(i));
-      api.changeTrackSolo([t], st.solo);
+      api.changeTrackSolo([t], st.solo && !viewHidden(i));
       api.changeTrackVolume([t], st.volume * instGainOf(i));
       if (!t.isPercussion) try { api.changeTrackTranspositionPitch([t], soundTp(i)); } catch (e) { /* 무시 */ }
     });

@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.2';
+  var VERSION = '7.12.3';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -253,11 +253,66 @@
     staves.push(cur);
     return { g: g0, staves: staves.filter(function (s) { return s.length >= 3; }).map(function (s) { return { top: s[0], bot: s[s.length - 1], n: s.length, lines: s }; }) };
   }
+  /* 악보의 세로 테두리나 템포 기호가 영상 띠에 닿아도 행 잉크가 끊기지 않는다.
+     실제 영상 가장자리에서 넓게 어두운 영역 → 밝은 종이로 바뀌는 경계를
+     검사한다. 짧은 보표선·빔은 제외하고, 남은 종이 안의 등간격 보표를
+     확인한 경우에만 잘라낸다. 종이 첫 행 이후의 원본 픽셀은 그대로 둔다. */
+  function trimVideoEdge(f) {
+    var W = f.w, H = f.h, d = f.data;
+    if (!d || W < 100 || H < 40) return f;
+    var step = Math.max(1, Math.floor(W / 400));
+    var minBand = Math.max(5, Math.round(W / 240));
+    var minPaper = Math.max(3, Math.round(W / 600));
+    var limit = Math.min(Math.floor(H * .35), Math.max(24, Math.round(W * .12)));
+    function stats(y) {
+      var light = 0, dark = 0, n = 0;
+      for (var x = Math.floor(W * .015); x < W * .985; x += step) {
+        var v = lum(d, (y * W + x) * 4); n++;
+        if (v >= 222) light++;
+        if (v < 170) dark++;
+      }
+      return { paper: light / n, dark: dark / n };
+    }
+    function edge(reverse) {
+      var first = stats(reverse ? H - 1 : 0);
+      if (first.paper > .45 || first.dark < .35) return 0;
+      var dense = 0, white = 0;
+      for (var k = 0; k < limit; k++) {
+        var a = stats(reverse ? H - 1 - k : k);
+        if (a.paper <= .45 && a.dark >= .35) dense++;
+        if (a.paper >= .87) {
+          if (++white >= minPaper) {
+            var n = k - white + 1;
+            return n >= minBand && dense >= Math.max(minBand, n * .65) ? n : 0;
+          }
+        } else white = 0;
+      }
+      return 0;
+    }
+    var top = edge(false), bottom = edge(true);
+    if (!top && !bottom || H - top - bottom < 32) return f;
+    var h = H - top - bottom;
+    var clean = Object.assign({}, f, { h: h, data: d.subarray(top * W * 4, (H - bottom) * W * 4) });
+    var lines = staffRows(gray(clean), W, h, 0, W - 1, .42);
+    // A single thick line or a photo alone cannot positively identify a score.
+    var hasStaff = lines.some(function (y, i) {
+      if (i + 3 >= lines.length) return false;
+      var gap = (lines[i + 3] - y) / 3;
+      return gap >= 3 && gap <= h / 3 &&
+        [1, 2, 3].every(function (k) { return Math.abs(lines[i + k] - lines[i + k - 1] - gap) <= Math.max(1.5, gap * .25); });
+    });
+    if (!hasStaff) return f;
+    clean.trimTop = (f.trimTop || 0) + top;
+    return clean;
+  }
+
   /* 첫 줄과 끝 줄에 붙은 연주 화면은 넓은 면이 여러 행에 걸쳐 어둡다.
      종이 여백으로 완전히 떨어진 덩어리만 제외해 가사·코드표·기둥을 보존한다.
      긴 흐름형 띠도 원본 픽셀을 복사하지 않고 같은 범위로 본다. */
   function capturePaper(f, viewW) {
+    f = trimVideoEdge(f);
     var W = f.w, H = f.h, A = analyzeRows(f), rows = A.rowInk;
+    A.top = f.trimTop || 0;
     var gap = Math.max(3, Math.round(viewW / 240)), blank = Math.max(1, W * 0.002);
     var top = 0, end = H, kept = false, first = -1, last = -1, dense = 0, run = 0, i;
     /* 가장자리에 한두 행만 걸친 경우, 굵기가 고른 보표선과 달리
@@ -296,8 +351,8 @@
       while (a < b && !rows[a]) a++;
       while (b > a && !rows[b - 1]) b--;
       top = Math.max(top, a - 6); end = Math.min(end, b + 6);
-      A.top = top;
-      f = { w: W, h: end - top, data: f.data.subarray(top * W * 4, end * W * 4), frames: f.frames };
+      A.top += top;
+      f = Object.assign({}, f, { h: end - top, data: f.data.subarray(top * W * 4, end * W * 4), trimTop: A.top });
       A.g = A.g.subarray(top * W, end * W); A.rowInk = rows.subarray(top, end);
     }
     A.frame = f;
@@ -391,7 +446,8 @@
   /* 예전 저장본의 한 줄을 다시 검사한다. 이미 나눠진 줄의 폭과 마디 위치는
      그대로 두고, 떨어진 영상 띠를 뺀 경우에만 가사 좌표용 세로 이동량을 준다. */
   function reviewSaved(f) {
-    if (f.flow || f.g > 0) return f;
+    if (f.flow) return f;
+    if (f.g > 0) return trimVideoEdge(f);
     var A = capturePaper(f, f.w);
     if (!A) return null;
     var lines = staffRows(A.g, f.w, A.frame.h, 0, f.w - 1, 0.42);
@@ -736,6 +792,7 @@
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       try { if (eraseVLine(comp)) cursors++; } catch (eC) { /* 무시 */ }   // 한 화면 내내 서 있던 커서
       scenes++;
+      comp = trimVideoEdge(comp);
       var picked = opt.guitar && pickGuitar(comp,opt.guitar,sections);
       if (picked ? picked.missing : opt.guitar === 2) { scene=null; return; }
       var sp = picked ? {systems:[picked.frame]} : splitSystems(comp);
@@ -1513,5 +1570,5 @@
     walk(0,bars.length-1,null);
     return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
   }
-  root.Cap7 = { repeatRow, repeatPlan, reviewSaved: reviewSaved, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

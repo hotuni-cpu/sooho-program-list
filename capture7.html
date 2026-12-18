@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-19 00:22">
+<meta name="sooho-upgrade" content="2026-12-19 00:27">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -267,7 +267,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.22"></script>
 <script src="drum-score.js?v=11"></script>
-<script src="capture7-core.js?v=7.12.2"></script>
+<script src="capture7-core.js?v=7.12.3"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -983,7 +983,8 @@ function acceptSystems(r, duration, fromUrl){
   S.missing = r.info && r.info.missing || 0;
   clearDrum();
   var systems = r.systems.map(function(f){
-    var src = frameToCanvas(f);
+    var clean = !f.flow && Cap7.trimVideoEdge ? Cap7.trimVideoEdge(f) : f;
+    var src = frameToCanvas(clean);
     if(r.tabCapture) f.data = null;
     return { src: src, g: f.g || 0, on: true, flow: !!f.flow, t: f.t };
   });   /* t: 이 줄이 영상에 처음 나타난 시각(초). 탭 공유 시각은 실제 재생 위치와 다르므로 넣지 않는다. */
@@ -2220,8 +2221,9 @@ function reviewRestoredRows(m){
   S.systems.forEach(function(s){
     if(!s.on){ kept.push(s); return; }
     var index = oldIndex++, top = 0;
-    if(!s.g){
-      var frame = canvasToFrame(s.src), clean = Cap7.reviewSaved(frame);
+    {
+      var frame = canvasToFrame(s.src); frame.g = s.g;
+      var clean = Cap7.reviewSaved(frame);
       if(!clean){ removed++; return; }
       if(clean !== frame){
         top = clean.trimTop || 0;

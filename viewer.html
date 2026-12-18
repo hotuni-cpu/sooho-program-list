@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 02:14">
+  <meta name="sooho-upgrade" content="2026-12-19 02:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -783,6 +783,13 @@ html, body { touch-action: manipulation; }
 #partMix output { min-width:44px; text-align:right; font-variant-numeric:tabular-nums; }
 #partMix button,#restoreParts { background:#f5f8fa; color:#213747; font:inherit; font-weight:600; border:1px solid #cad6dc; border-radius:9px; min-height:42px; padding:6px 10px; cursor:pointer; }
 #partMix button:disabled { opacity:.48; cursor:default; }
+#partMix .pm-tone { display:flex; align-items:center; width:100%; text-align:left; gap:10px; margin-bottom:6px; }
+#partMix .pm-tone span { flex:none; }
+#partMix .pm-tone b { flex:1; min-width:0; font-size:13px; color:#086c65; font-weight:600; overflow-wrap:anywhere; text-align:right; }
+#partMix .pm-tone:not(:disabled)::after { content:""; border:solid #087a74; border-width:0 2px 2px 0; transform:rotate(-45deg); width:6px; height:6px; }
+#partMix .pm-tones .pm-actions { margin:0 0 8px; }
+#partMix .inst-pop-list { max-height:clamp(100px,90dvh - 142px,480px); }
+#partMix .inst-pop-list button { text-align:left; font-weight:500; }
 #partMix .pm-actions { margin-top:10px; }
 #partMix .pm-actions button { flex:1; padding:6px 4px; }
 #partMix [aria-pressed=true] { background:#076b63; color:white; border-color:#076b63; }
@@ -11437,10 +11444,15 @@ const GPV_BOOST = (() => {
     d.id='partMix'; d.setAttribute('aria-labelledby','pmName');
     d.innerHTML=`<header><strong id="pmName"></strong><button type="button" data-do="close">닫기 ×</button></header>
       <div class="pm-main">
+        <button type="button" class="pm-tone" data-do="tone"><span>악기 소리</span><b></b></button>
         <label>음원 볼륨<input data-pm="1" type="range" min="0" max="200" step="5" aria-label="음원 볼륨"><output></output></label>
         <label>악기 볼륨<input data-pm="1" type="range" min="0" max="200" step="5" aria-label="악기 볼륨"><output></output></label>
         <div class="pm-actions"><button data-do="mute">음소거</button><button data-do="solo">솔로</button><button data-do="remove">악기 제거</button></div>
         <button data-do="restore" hidden>뺀 악기 모두 복원</button><small></small>
+      </div>
+      <div class="pm-tones" hidden>
+        <div class="pm-actions"><button data-do="return">‹ 뒤로</button><button data-do="original">원래 소리</button></div>
+        <div class="inst-pop-list" role="group" aria-label="악기 소리 선택"></div>
       </div>
       <div class="pm-more" hidden><small></small><button data-do="drop">악보와 재생에서 빼기</button>
         <button data-do="stem"></button><button data-do="back">취소</button></div>`;
@@ -11449,7 +11461,11 @@ const GPV_BOOST = (() => {
     const [hint,detail]=d.querySelectorAll('small');
     d.querySelector('strong').textContent=name;
     const valid=()=>S.score===score && S.mode!=='doc' && (st ? S.tracks[i]===st : partSheet(score)===track.score);
+    const tone=btn('tone'), tones=d.querySelector('.pm-tones');
+    const drums=source?.isPercussion || source?.staves[0]?.isPercussion;
+    tone.disabled=!st || !!drums;
     const refresh=()=>{
+      tone.querySelector('b').textContent=!st ? '보기 전용' : drums ? '드럼 고정' : instrumentLabelText(st);
       btn('mute').setAttribute('aria-pressed',String(!!st?.mute));
       btn('solo').setAttribute('aria-pressed',String(!!st?.solo));
       hint.textContent=!st?'보기 전용 파트예요. 악기 소리는 해당 파트 악보에서 조절할 수 있어요.':
@@ -11477,6 +11493,27 @@ const GPV_BOOST = (() => {
       el.rngAudio.dispatchEvent(new Event('change'));
       if(S.sound==='midi' && S.hasAudio && +audio.value>0){setSound('mix');refresh();}
     };
+    // 전체 화면의 모달 안에서 목록을 열어 악보 위의 다른 창에 가려지지 않게 한다.
+    const toneBack=()=>{
+      tones.hidden=true;main.hidden=false;
+      refresh();tone.focus({preventScroll:true});
+    };
+    const chooseTone=c=>{
+      if(!valid() || tone.disabled)return;
+      if(st.override!==c)setInstrument(i,c);
+      if(S.sound==='audio' && !st.mute && st.volume>0)setSound('mix');
+      toneBack();
+    };
+    tone.onclick=()=>{
+      if(!valid() || tone.disabled)return;
+      main.hidden=true;tones.hidden=false;
+      const list=tones.querySelector('.inst-pop-list');
+      fillInstrumentList(list,i,chooseTone);
+      const selected=list.querySelector('[aria-pressed=true]');
+      (selected || btn('return')).focus({preventScroll:true});
+    };
+    btn('return').onclick=toneBack;
+    btn('original').onclick=()=>chooseTone(null);
     inst.disabled=btn('mute').disabled=btn('solo').disabled=!st;
     slider(inst,st?st.volume*100:0,v=>{
       st.volume=v/100;
@@ -11513,7 +11550,10 @@ const GPV_BOOST = (() => {
     btn('restore').hidden=!omittedParts.size;
     btn('restore').onclick=()=>{if(valid()){d.close();updateOmittedParts();}};
     btn('close').onclick=()=>d.close();
-    d.onkeydown=e=>e.stopPropagation();
+    d.onkeydown=e=>{
+      e.stopPropagation();
+      if(e.key==='Escape' && !tones.hidden){e.preventDefault();toneBack();}
+    };
     d.onclick=e=>{if(e.target===d){
       const r=d.getBoundingClientRect();
       if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close();
@@ -24465,9 +24505,23 @@ const GPV_BOOST = (() => {
       vol.addEventListener('change', () => { if (S.sound === 'mix') onTrackSoundChanged(false); });
       vr.appendChild(lb); vr.appendChild(vol); vr.appendChild(out); pop.appendChild(vr); }
     const list = document.createElement('div'); list.className = 'inst-pop-list'; pop.appendChild(list);
+    pop.hidden=false;
+    fillInstrumentList(list,i,c=>{
+      if(S.tracks[i]!==st)return;
+      setInstrument(i,c);
+      const sel=document.getElementById('inst-'+i);
+      if(sel)sel.textContent=instrumentLabelText(st);
+    });
+  }
+  function instrumentLabelText(st){
+    return st.override==null ? '원래 악기 · '+programName(st.origProgram) : programName(st.override);
+  }
+  function fillInstrumentList(list,i,choose){
+    const st=S.tracks[i], bass=instIsBassTrack(i);
+    list.replaceChildren();
     const mark = () => { const cur = st.override == null ? '' : String(st.override); list.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c === cur))); };
     const row = (c, name) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.c = c == null ? '' : String(c); b.textContent = name;
-      b.addEventListener('click', () => { setInstrument(i, c); mark(); const sel = document.getElementById('inst-' + i); if (sel) sel.textContent = c == null ? '원래 악기 · ' + programName(st.origProgram) : programName(c); }); list.appendChild(b); };
+      b.addEventListener('click', () => { choose(c); mark(); }); list.appendChild(b); };
     row(null, '원래 악기 · ' + programName(st.origProgram));
     /* 악기별로 묶음 (12-15 17:33 수호: 「악기별로 나눠줘, 베이스들은 베이스에 싹다 묶어 달라」) — 큰 제목 = 악기(기타·베이스…)와 그 악기의 소리 수, 그 아래 작은 제목 = 갈래 */
     { const famOf = g => { const k = g.indexOf(' · '); return k < 0 ? [g, ''] : [g.slice(0, k), g.slice(k + 3)]; }, tot = new Map();
@@ -24476,7 +24530,7 @@ const GPV_BOOST = (() => {
         if (fam !== last) { last = fam; const h = document.createElement('h4'); h.textContent = fam + ' (' + tot.get(fam) + ')'; list.appendChild(h); }
         if (sub) { const h5 = document.createElement('h5'); h5.textContent = sub + ' (' + items.length + ')'; h5.style.cssText = 'margin:6px 0 0 4px;font-size:12px;font-weight:600;color:#5b6470'; list.appendChild(h5); }
         items.forEach(([c, n]) => row(c, n)); }); }
-    mark(); pop.hidden = false;
+    mark();
     /* 지금 고른 악기는 목록의 위에서 30% 자리에 보이게 (2026-12-07 수호: 「이게 젤 밑에 있어서 불편해, 위에서부터 30% 지점에 있게」) */
     const cur = list.querySelector('button[aria-pressed="true"]'); if (cur) try { list.scrollTop = Math.max(0, cur.offsetTop - list.clientHeight * 0.3); } catch (e) { /* 무시 */ }
   }
@@ -24874,7 +24928,7 @@ const GPV_BOOST = (() => {
     const s = document.createElement('button');
     s.type = 'button'; s.id = 'inst-' + i; s.className = 'inst-pick';
     s.setAttribute('aria-label', '트랙 ' + (i + 1) + ' 악기 고르기');
-    s.textContent = st.override == null ? '원래 악기 · ' + programName(st.origProgram) : programName(st.override);
+    s.textContent = instrumentLabelText(st);
     s.addEventListener('click', () => instPopOpen(i, true));
     return s;
   }

@@ -45,6 +45,7 @@ async function upload(part,source,kind){
   // Real conversion dispatch and concrete non-drum/automatic routes.
   const dispatch=[];
   Object.assign(c,{instrumentLabel:()=> '드럼',SoohoDrums:{probe:async()=>{dispatch.push('probe');return {drum:true};}},
+    scoreProgress:()=>({show(){},end(){}}),
     drumConvert:async()=>dispatch.push('drums'),busy(){},loadPdfJs(){},solfaOn:()=>false,resolvePart:async()=> '드럼',
     viewerRecognition:{load:async()=>({recognize:async()=>{dispatch.push('notation');return null;}})}});
   vm.runInContext(section('  function sheetInstrument(', '  function gpInstrument('),c);

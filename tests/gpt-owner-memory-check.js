@@ -1,19 +1,58 @@
 // Isolated synthetic pixel/answer fixtures, no live network or real sheet data.
 const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),{webcrypto}=require('node:crypto'),{performance}=require('node:perf_hooks');
 const source=fs.readFileSync(path.join(__dirname,'../aihelp.js'),'utf8');
-function harness(owner){
+function harness(owner,offline=false){
  const store=new Map(),records=[];let calls=0,taught=0;
  function canvas(pixel=180){return {width:120,height:100,getContext(){return {drawImage(){},fillRect(){},strokeRect(){},fillText(){},getImageData(x,y,w,h){const data=new Uint8ClampedArray(w*h*4);for(let j=0;j<data.length;j+=4){data[j]=data[j+1]=data[j+2]=pixel;data[j+3]=255;}return {data};}}},toDataURL(){return 'data:image/png;base64,AAAA';},toBlob(cb){cb(new Blob(['mock']));}};}
- const db={collection(){return {get:async()=>({docs:[]})}},doc(p){return {set:async o=>records.push({p,o}),get:async()=>({exists:false})}}};
+ const db={collection(){return {get:async()=>({docs:[]})}},doc(p){return {set:async o=>{if(offline)throw Error("offline fixture");return records.push({p,o});},get:async()=>({exists:false})}}};
  const ctx={console,Blob,AbortSignal,crypto:webcrypto,location:{pathname:'/viewer.html'},document:{createElement:()=>canvas(),querySelector:()=>null},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},setTimeout:()=>0,
  SoohoR2:{db:async()=>db,user:async()=>({isOwner:async()=>owner,id:async()=>'test-owner'})},ScoreV3:{eligible:()=>false},
  ScoreV4:{version:'fixture'},ScoreLearn:{add(){taught++},logAnswer(){}},fetch:async u=>{if(u==='learned-fixes.json')return{ok:false};calls++;throw Error('network forbidden');}};
  ctx.window=ctx;vm.runInNewContext(source,ctx);
- return {api:ctx.AIHelp,store,records,canvas,get calls(){return calls},get taught(){return taught}};
+ return {ctx,api:ctx.AIHelp,store,records,canvas,get calls(){return calls},get taught(){return taught}};
 }
 const model=(label='3')=>({digits:[{label,x:30,y:35,box:[24,29,36,41],score:.55,margin:.04}],texts:[],staves:[{top:20,bot:80,gap:10}]});
 const file=records=>({size:1024,text:async()=>JSON.stringify({schema:'sooho-ai-journal-1',records})});
 (async()=>{
+ // Exercise the actual export, review, classification and import paths without network or real input.
+ async function readExport(h){
+   let file;
+   h.ctx.URL={createObjectURL:b=>{file=b;return 'blob:fixture';},revokeObjectURL(){}};
+   const old=h.ctx.document;
+   h.ctx.document={body:{appendChild(){}},createElement:()=>({click(){},remove(){}})};
+   try{await h.api.exportLocal();return JSON.parse(await file.text());}finally{h.ctx.document=old;}
+ }
+ const labSource=fs.readFileSync(path.join(__dirname,'../admin/gpt-review.html'),'utf8').split('<script>')[1].split('</script>')[0];
+ function reviewPage(){
+   const fields=new Map(),elem=()=>({value:'',style:{},append(){},replaceChildren(){},setAttribute(){},click(){}});
+   const byId=id=>{if(!fields.has(id))fields.set(id,elem());return fields.get(id);};
+   let out;
+   const sandbox={Blob,document:{createElement:elem,getElementById:byId},URL:{createObjectURL:f=>{out=f;return 'blob:fixture'}},setTimeout(){}};
+   vm.runInNewContext(labSource,sandbox);
+   return {byId,load:r=>byId('file').onchange({target:{files:[{size:512,text:async()=>JSON.stringify(r)}]}}),save:()=>{byId('export').onclick();return out;}};
+ }
+ for(const offline of [true,false]){
+   const own=harness(true,offline);await own.api.init();
+   own.ctx.ScoreV3.eligible=()=>true;
+   const mark=model();mark.digits[0].guessed=true;
+   await own.api.improve([mark],[own.canvas()],{title:'교정 왕복'});
+   const exported=await readExport(own);
+   assert.equal(exported.records.length,1);assert.equal(exported.records[0].kind,'pending');
+   assert(exported.records[0].digits[0].priority>=500);
+   const lab=reviewPage(),f=lab.byId;
+   await lab.load(exported);
+   assert.equal(f('guess').textContent,'3');assert.equal(f('classify').value,'uncertain');
+   f('correct').value='37';f('classify').value='objective';f('save').onclick();
+   assert.equal(f('confirmed').textContent,0);
+   f('correct').value='7';f('save').onclick();assert.equal(f('confirmed').textContent,1);
+   assert.equal(await own.api.importFile(lab.save()),1);
+   const again=model();await own.api.improve([again],[own.canvas()],{title:'교정 왕복'});
+   assert.equal(again.digits[0].label,'7');assert.equal(own.calls,0);
+   const guest=harness(false);await guest.api.init();own.store.forEach((v,k)=>guest.store.set(k,v));
+   assert.equal((await readExport(guest)).records.length,0);
+   await lab.load({records:[]});assert.equal(f('guess').textContent,'—');assert.equal(f('save').disabled,true);
+ }
+ console.log('Owner lab round trip, offline and connected storage, priority, invalid fret and guest exclusion OK');
  const h=harness(true);await h.api.init();const c=h.canvas();
  await h.api.improve([model()],[c],{title:'독립 시험곡'});
  const initial=h.records.find(x=>x.o.kind==='pending').o.digits[0];

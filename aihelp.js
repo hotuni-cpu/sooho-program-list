@@ -35,6 +35,7 @@
     await init();
     if (!S.owner || claudeLive()) throw Error('깃허브 관리자 기기에서만 연결할 수 있어요');
     const token = String(k || '').trim();
+    if (token.startsWith('sk-')) throw Error('OpenAI API 키 대신 검토 전용 키를 사용하세요');
     if (token.length < 24 || token.length > 512) throw Error('검토 전용 키가 필요해요');
     const r = await fetch(GPT_HOST + '/status', {headers:{Authorization:'Bearer ' + token}, cache:'no-store', signal:AbortSignal.timeout(12000)});
     const v = await r.json(); if (!r.ok || !v.ok) throw Error(v.error || 'GPT 연결 실패');
@@ -192,8 +193,14 @@
   function localGptPush(o) {
     try { const a=JSON.parse(localStorage.getItem(GPT_LOCAL)||'[]');a.push(o);let raw=JSON.stringify(a);
       while(a.length>1&&(a.length>100||raw.length>1000000)){a.shift();raw=JSON.stringify(a);}
-      if(raw.length<=1200000)localStorage.setItem(GPT_LOCAL,raw);
-    }catch(e){}
+      if(raw.length<=1200000){
+        while(true){
+          try{localStorage.setItem(GPT_LOCAL,raw);return;}
+          catch(err){if(err.name!=='QuotaExceededError'||a.length<2)break;a.shift();raw=JSON.stringify(a);}
+        }
+      }
+      S.privateWriteFailed=true;
+    }catch(e){S.privateWriteFailed=true;}
   }
   /** kind: 'ai-digits' | 'ai-lyrics' | 'pending' | 'owner-fix' | 'user-fix' | 'note' | 'review' | 'request' */
   function record(kind, data) {
@@ -201,10 +208,13 @@
     const o = Object.assign({ kind, t: now(), who: S.owner ? '수호' : (S.id ? '다른 사용자' : '이 기기'), page: (location.pathname.split('/').pop() || '') }, data || {}, {kind,who:S.owner?'수호':(S.id?'다른 사용자':'이 기기')});
     S.recorded++; notify();
     return init().then(() => {
-      if (!S.db) { localPush(o); return false; }
+      // 관리자 기록은 서버 연결 여부와 무관하게 개인 내보내기 목록에만 보관한다.
+      const privateReview=S.owner && ['pending','gpt-proposal','measure-pending','owner-fix','owner-verdict'].includes(kind);
+      if(privateReview)localGptPush(o);
+      if (!S.db) { if(!privateReview)localPush(o); return false; }
       const write = S.owner ? S.db.doc('journal/' + key()).set(o)
         : S.id ? S.db.doc('usage/' + S.id).set({ last: now(), who: '다른 사용자' }, { merge: true }).catch(() => {}).then(() => S.db.doc('usage/' + S.id + '/items/' + key()).set(o)) : Promise.reject(new Error('id'));
-      return write.then(() => { if (S.owner && (kind === 'gpt-proposal' || kind === 'measure-pending' || kind === 'owner-fix' || kind === 'owner-verdict')) localGptPush(o); return true; }).catch(() => {localPush(o);return false;});
+      return write.then(() => true).catch(() => {if(!privateReview)localPush(o);return false;});
     });
   }
   // 주인이 프로그램에서 고친 것(ScoreLearn.logAnswer)도 기록
@@ -835,7 +845,7 @@
         const src = canvases[mi]; if (!src) return;
         (m.digits || []).forEach(d => {
           if (d.ignored || d.merged || d.verified || !d.box) return;
-          if (E3 && E3.eligible && E3.eligible(d) && !((!claudeLive() && d.smallPair) || (gptLive() && (d.guessed||d.inferred||d.synthetic||d.filled)))) return;
+          if (E3 && E3.eligible && E3.eligible(d) && !((!claudeLive() && d.smallPair) || (S.owner && !claudeLive() && (d.guessed||d.inferred||d.synthetic||d.filled)))) return;
           const st = (m.staves || []).find(s => d.y >= s.top - 1 && d.y <= s.bot + 1);
           digits.push({ d, m, src, box: d.box, g: st ? st.gap : 12, guess: d.reject ? null : d.label, fp: fps[mi], x: d.x / src.width, y: d.y / src.height });
         });
@@ -851,15 +861,15 @@
         res.mode = 'recorded';
         return record('pending', {
           reviewed: false, title: opt.title || '', engine: root.ScoreV4 && root.ScoreV4.version,
-          digits: dq.map(it => ({ fp: it.fp, x: +it.x.toFixed(4), y: +it.y.toFixed(4), sourceHash:it.sourceHash||null, guess: it.guess, score: +(it.d.score || 0).toFixed(3), png: smallPng(it.src, it.box, it.g), z: packZ(it.d.z), ratio: (it.box[2] - it.box[0] + 1) / (it.box[3] - it.box[1] + 1) })),
-          lyrics: lq.map(it => ({ fp:it.fp,x:it.x,y:it.y,sourceHash:it.sourceHash||null,png: smallPng(it.src, it.box, it.g) }))
+          digits: dq.map(it => ({ fp: it.fp, x: +it.x.toFixed(4), y: +it.y.toFixed(4), sourceHash:it.sourceHash||null, guess: it.guess, priority:digitPriority(it), score: +(it.d.score || 0).toFixed(3), png: smallPng(it.src, it.box, it.g), z: packZ(it.d.z), ratio: (it.box[2] - it.box[0] + 1) / (it.box[3] - it.box[1] + 1) })),
+          lyrics: lq.map(it => ({ fp:it.fp,x:it.x,y:it.y,sourceHash:it.sourceHash||null,priority:1000,png: smallPng(it.src, it.box, it.g) }))
         }).then(() => { models.forEach(m => { if (m) m.aiDone = true; }); return res; });
       }
       // GPT는 원본에서 읽은 숫자/가사를 임시 반영하되 확정 학습에는 넣지 않는다.
       if (gptLive()) {
         res.mode='gpt'; gptLast=[];
         const unresolved=[], log=[];
-        const pending=(it,type)=>({type,fp:it.fp||null,x:it.x??null,y:it.y??null,box:it.box,sourceHash:it.sourceHash||null,guess:it.guess??null,score:it.d?.score??null,source:smallPng(it.src,it.box,it.g),confirmed:false});
+        const pending=(it,type)=>({type,fp:it.fp||null,x:it.x??null,y:it.y??null,box:it.box,sourceHash:it.sourceHash||null,priority:it.d?digitPriority(it):1000,guess:it.guess??null,score:it.d?.score??null,source:smallPng(it.src,it.box,it.g),confirmed:false});
         const save=(it,a,v,type)=>{
           const target=type==='digit'?it.d:it.t;
           const before=type==='digit'?{label:target.label,reject:target.reject,ai:target.ai,gptAccepted:target.gptAccepted}:{value:target.value,ai:target.ai};
@@ -1178,7 +1188,10 @@
 
   // ---------- 기록 내보내기·가져오기 (GitHub 웹사이트·ChatGPT 기록을 claude.ai 쪽으로) ----------
   function exportLocal() {
-    let a = []; try { a = JSON.parse(localStorage.getItem(LOCAL) || '[]'); if(S.owner) a=a.concat(JSON.parse(localStorage.getItem(GPT_LOCAL)||'[]')); } catch (e) { /* 무시 */ }
+    const readRecords=k=>{try{const rows=JSON.parse(localStorage.getItem(k)||'[]');return Array.isArray(rows)?rows:[];}catch(e){return [];}};
+    let a=readRecords(LOCAL);
+    if(S.owner)a=a.concat(readRecords(GPT_LOCAL));
+    else a=a.filter(o=>o && o.who!=='수호' && !['owner-verdict','owner-fix','owner-confirmed-reuse','gpt-proposal','measure-pending'].includes(o.kind));
     const blob = new Blob([JSON.stringify({ schema: 'sooho-ai-journal-1', exported: now(), records: a, ...(S.owner?{learningSummary:ownerLearningSummary()}: {}) }, null, 1)], { type: 'application/json' });
     if (root.TabGP && root.TabGP.save && root.claude) return root.claude.use('downloads').then(d => d ? d.save({ filename: 'ai-기록.json', data: blob }) : null).then(() => a.length);
     const u = URL.createObjectURL(blob), el = document.createElement('a'); el.href = u; el.download = 'ai-기록.json'; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
@@ -1229,17 +1242,17 @@
       '<details style="margin-top:6px"><summary style="cursor:pointer;color:#5b4a8a">기록 내보내기/가져오기</summary>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" data-ex style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;background:#fff;color:#6a4fc8;cursor:pointer">이 기기 기록 내보내기</button>' +
       '<label style="padding:6px 10px;border-radius:8px;border:1px solid #6a4fc8;color:#6a4fc8;cursor:pointer">기록 가져오기<input data-im type="file" accept=".json,application/json" hidden></label></div>' +
-      '<p style="font-size:12px;color:#777;margin:4px 0 0">GitHub 웹사이트 등 Claude 밖에서 쌓인 기록은 내보낸 뒤 Claude 안에서 가져오면 함께 검사·학습해요.</p></details>' +
+      '<p style="font-size:12px;color:#777;margin:4px 0 0">기록에는 악보 조각이 포함될 수 있습니다. 파일을 공개하지 마세요.</p></details>' +
       '<div data-ar style="font-size:13px;color:#2e6b3a;margin-top:4px"></div>' +
       '<div data-m role="status" style="font-size:13px;color:#5b4a8a;min-height:18px;margin-top:4px"></div>';
     const gptBox=document.createElement('div');gptBox.hidden=true;gptBox.style.cssText='margin-top:6px;';
-    gptBox.innerHTML='<label>GPT 검토 전용 키 <input type="password" data-gptkey autocomplete="off" placeholder="관리자 검토 키" style="max-width:180px"></label> <button type="button" data-gptconnect>연결</button> <button type="button" data-gptdisconnect hidden>연결 끊기</button><div data-gptmsg role="status" style="min-height:20px;font-size:12px"></div>';
+    gptBox.innerHTML='<div style="margin-bottom:6px"><a href="https://sooho-score-lab.lacymelon512.chatgpt.site" target="_blank" rel="noopener noreferrer">수호 악보 인식 연구실 열기</a> · 이 기기 기록을 내보내 연구실에서 검토한 뒤 확정 기록을 가져오세요.</div><label>GPT 검토 전용 키 <input type="password" data-gptkey autocomplete="off" placeholder="관리자 검토 키" style="max-width:180px"></label> <button type="button" data-gptconnect>연결</button> <button type="button" data-gptdisconnect hidden>연결 끊기</button><div data-gptmsg role="status" style="min-height:20px;font-size:12px"></div>';
     box.appendChild(gptBox);host.appendChild(box);
     const $ = q => box.querySelector(q);
     const paint = st => {
       gptBox.hidden = !st.owner || st.claude;
       $('[data-gptconnect]').hidden=st.gpt; $('[data-gptkey]').hidden=st.gpt; $('[data-gptdisconnect]').hidden=!st.gpt;
-      $('[data-st]').textContent = st.gpt ? `GPT 연결됨 · 불확실한 숫자/가사 검토 · 미확정 후보 별도 기록` : st.claude ? `내 Claude 연결됨 · 실시간으로 묻고 배워요 (물음 ${st.asked} · 배움 ${st.taught} · 기록 ${st.recorded})`
+      $('[data-st]').textContent = st.gpt ? `GPT 연결됨 · 숫자·가사·마디·코드·빠르기 검토 · 미확정 후보 별도 기록` : st.claude ? `내 Claude 연결됨 · 실시간으로 묻고 배워요 (물음 ${st.asked} · 배움 ${st.taught} · 기록 ${st.recorded})`
         : st.anyAi && !st.owner ? '기록만 남겨요 (주인이 나중에 Claude로 검사·학습)'
         : st.cloud ? '기록만 남겨요' : 'Claude 밖에서 열었어요 · 이 기기에만 기록';
       $('[data-rv]').hidden = !st.claude;
@@ -1248,7 +1261,7 @@
     $('[data-gptconnect]').onclick = async () => { const inp=$('[data-gptkey]'), token=inp.value; inp.value='';const b=$('[data-gptconnect]');b.disabled=true;try{const s=await connectGpt(token);$('[data-gptmsg]').textContent='연결됨 · '+s.model+' · 오늘 '+s.used+'/'+s.limit+'회';}catch(e){$('[data-gptmsg]').textContent=String(e.message||e);}finally{b.disabled=false;} };
     $('[data-gptdisconnect]').onclick = () => { disconnectGpt();$('[data-gptmsg]').textContent='연결 해제됨'; };
     S.listeners.push(paint); paint(state());
-    $('[data-ex]').onclick = () => exportLocal().then(n => { $('[data-m]').textContent = `이 기기 기록 ${n}건을 파일로 내보냈어요.`; }).catch(e => { $('[data-m]').textContent = '내보내지 못했어요: ' + (e && e.message || e); });
+    $('[data-ex]').onclick = () => exportLocal().then(n => { $('[data-m]').textContent = `이 기기 기록 ${n}건을 파일로 내보냈어요.` + (S.owner && S.privateWriteFailed ? ' 기기 저장 공간 부족 등으로 일부 기록이 빠졌을 수 있어요.' : ''); }).catch(e => { $('[data-m]').textContent = '내보내지 못했어요: ' + (e && e.message || e); });
     $('[data-im]').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; importFile(f).then(n => { $('[data-m]').textContent = `기록 ${n}건을 가져와 합쳤어요.` + (state().claude ? ' [다른 사람 기록 검사·학습]으로 검사할 수 있어요.' : ''); }).catch(() => { $('[data-m]').textContent = '읽을 수 없는 기록 파일이에요.'; }); };
     init().then(st => { paint(st); if (st.claude) pendingCount().then(n => { if (n) $('[data-rv]').textContent = `다른 사람 기록 검사·학습 (${n}건)`; }); });
     $('[data-ns]').onclick = () => { const v = $('[data-n]').value.trim(); if (!v) return; note(v, { title: opt.title ? opt.title() : '' }).then(() => { $('[data-n]').value = ''; $('[data-m]').textContent = '기록했어요. 이 곡을 Claude에게 물을 때 함께 전달해요.'; }); };

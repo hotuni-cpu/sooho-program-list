@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 16:47">
+  <meta name="sooho-upgrade" content="2026-12-18 17:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -5451,6 +5451,33 @@ const GPV_BOOST = (() => {
     drawPartOrder();
   });
   function allPartsOn() { try { return localStorage.getItem('gpv.myInst') === ALLP; } catch (e) { return false; } }
+  // 기기에서 마지막으로 연 파일 하나의 보기만 기억한다. 공유 악보의 설정에는 넣지 않는다.
+  const PART_RESUME = 'sooho.viewer.lastPart.v1';
+  function savePartView() {
+    const file = S.curFiles?.[0];
+    if (!file || file.name !== S.fileName || S.mode === 'doc' || S.isSample) return;
+    try {
+      const mode = localStorage.getItem('gpv.myInst'), prev = myPart();
+      if (mode !== ALLP && !PART_ORDER.includes(mode)) return;
+      const src = S.shItem?.fileName === file.name ? S.shItem : S.partResumeLink;
+      const link = src?.id ? {id:src.id, audioHash:src.audioHash || ''} : null;
+      const shared = mode === ALLP && !!(link || window.__gpvShared?.canReadParts?.());
+      localStorage.setItem(PART_RESUME, JSON.stringify({name:file.name, size:file.size,
+        mode, prev, hz:hzOnFor(), shared, link}));
+    } catch (_) { /* 저장 공간이 막혀도 보기는 전환한다. */ }
+  }
+  function resumePartView(score, fileName, inferred) {
+    try {
+      const raw = localStorage.getItem(PART_RESUME);
+      // 이전 버전은 파일별 기록이 없다. 파일의 악기와 직전 선택이 일치할 때만 이어 본다.
+      if (!raw && allPartsOn() && inferred && inferred.kind === myPart())
+        return {mode:ALLP, prev:inferred.kind, shared:true};
+      const view = JSON.parse(raw);
+      if (!view || view.name !== fileName || view.size !== S.curFiles?.[0]?.size) return null;
+      if (view.mode !== ALLP && (!PART_ORDER.includes(view.mode) || partTrackOf(score,view.mode)<0)) return null;
+      return view;
+    } catch (_) { return null; }
+  }
   function partRank(t) {
     // 이전 드럼 GP가 보컬용 쉼표 트랙에 남긴 타악기 설정은 표시 순서에 쓰지 않는다.
     if (/^보컬$/.test(String(t.name || '').trim()) && t.staves?.length && !hasPartNotes(t)) return PART_KIND['보컬'];
@@ -5617,6 +5644,8 @@ const GPV_BOOST = (() => {
   window.__gpvPartHas = function (part) { try { if (!S.score || S.mode === 'doc') return false; if(S.partSheet?.owner===S.score && S.partSheet.extra.has(part))return true; const k = partTrackOf(S.score, part); if (k < 0) return false;
       return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } };
   window.__gpvAllParts = function (was, now) { try { if (!S.score || S.mode === 'doc') return;
+      S.resumeParts = S.hzFocus = null;
+      savePartView();
       if(now!==ALLP) S.stopPartRead?.();
       if(now===ALLP && !S.isSample && !NE.on && window.__gpvShared?.canReadParts?.()){
         partBlank(false); allPartsRedraw(); S.readParts(); return;
@@ -5703,7 +5732,7 @@ const GPV_BOOST = (() => {
       }
     }
   }
-  function loadScore(score, fileName, isSample) {
+  function loadScore(score, fileName, isSample, restoring = false) {
     cancelReturnToStart();
     clearTimeout(seekCheckTimer);
     hzFinish(false);
@@ -5731,10 +5760,26 @@ const GPV_BOOST = (() => {
     S.fileName = fileName; S.isSample = !!isSample;
     const carriedPart = S.keepPartViewFile && S.keepPartViewFile === S.curFiles?.[0];
     S.keepPartViewFile = null;
-    const chosenPart = carriedPart ? null : initialPart(score, fileName, isSample);
+    const inferred = carriedPart ? null : initialPart(score, fileName, isSample);
+    const saved = restoring && !isSample ? resumePartView(score,fileName,inferred) : null;
+    S.hzFocus = null;
+    if (!carriedPart) S.partResumeLink = saved?.link || null;
+    S.resumeParts = saved?.mode === ALLP && saved.shared ? score : null;
+    let chosenPart = inferred;
+    if (saved) {
+      const prev = saved.mode === ALLP ? saved.prev : saved.mode;
+      const k = PART_ORDER.includes(prev) ? partTrackOf(score,prev) : -1;
+      chosenPart = {kind:saved.mode, index:k >= 0 ? k : guessTrack(score)};
+      try {
+        if (PART_ORDER.includes(prev)) localStorage.setItem('gpv.myInstPrev',prev);
+        else localStorage.removeItem('gpv.myInstPrev');
+        if (typeof saved.hz === 'boolean') localStorage.setItem(saved.mode === ALLP ? 'gpv.hzAll' : 'gpv.hzOne',saved.hz ? '1' : '0');
+      } catch (_) {}
+    }
     if (chosenPart) {
       try { localStorage.setItem('gpv.myInst',chosenPart.kind); window.__gpvMyInstLabel?.(); } catch(e) { /* 무시 */ }
     }
+    if (!saved || saved.hz == null) savePartView();
     // 합주 음원 생략 기기에서도 공유 싱크만 복원한다(다운로드/분석 없음).
     const timingKey = auxKey(fileName, score), timingRev = S.mediaRev;
     if (S.ensTiming?.key !== timingKey) S.ensTiming = null;
@@ -7223,7 +7268,7 @@ const GPV_BOOST = (() => {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   })();
 
-  async function openFile(file) {
+  async function openFile(file, restoring = false) {
     if (!file) return;
     const rev = S.readingScore = mediaHold();
     busy('파일을 여는 중…');
@@ -7244,7 +7289,7 @@ const GPV_BOOST = (() => {
       }
       if(S.readingScore!==rev)return;
       S.gpOriginal=src?{name:file.name,rec:src}:null;
-      loadScore(score, file.name, false);
+      loadScore(score, file.name, false, restoring);
     } catch (e) {
       if (S.mediaRev !== rev && S.readingScore) return;
       console.error(e);
@@ -10156,7 +10201,7 @@ const GPV_BOOST = (() => {
     try { const nm = fs => (fs || []).map(f => f.name).join('|');
       if (!restoring && !S.backing && S.curFiles && S.curFiles.length && nm(S.curFiles) !== nm(files)) { S.backStack = (S.backStack || []).filter(x => nm(x) !== nm(S.curFiles)); S.backStack.push(S.curFiles); if (S.backStack.length > 5) S.backStack.shift(); if (S.backSave) S.backSave(); }
       if (S.backSync) S.backSync(); } catch (e) { /* 무시 */ }
-    // 지난 악보도 처음 열 때처럼 파트를 판별한다. 내부에서 트랙을 추가할 때만 선택을 유지한다.
+    // 새로 연 악보는 파트를 판별하고, 이어 보기와 내부 트랙 추가는 현재 선택을 유지한다.
     S.curFiles = files;
     // 공유 악보로 받은 곡이면 이 기기에 저장된 그 곡의 보기 옵션을 먼저 맞춘다
     try { const so = shoptGet(files[0].name); if (so && so.view && window.gpvOpts && window.gpvOpts.apply(so.view)) viewReapply(); } catch (e) { /* 무시 */ }
@@ -10192,7 +10237,7 @@ const GPV_BOOST = (() => {
       openImages(imgs);
     } else {
 
-      openFile(scores[0]);
+      openFile(scores[0], restoring);
     }
   }
 
@@ -10749,14 +10794,36 @@ const GPV_BOOST = (() => {
     S.hzTiles = {tiles,observer};
     tiles.forEach(t=>observer.observe(t));
   }
+  // 가로 전체화면에 들어갈 때만 직전 악기를 보컬이 가리지 않는 공간에 맞춘다.
+  function hzFocusPart() {
+    if (!S.hzSmooth || !S.immersive || !matchMedia('(orientation: landscape)').matches) {
+      S.hzFocus = null;
+      return;
+    }
+    if (!S.layoutReady || !S.hzRanks || !allPartsOn()) return;
+    const ranks = S.hzRanks, prev = myPart(), idx = ranks.indexOf(PART_KIND[prev]);
+    const row = S.systems[0], staff = row?.staffs[idx];
+    if (!staff) return;
+    const P = S.hzPin ? el.paper : el.stage, height = P.clientHeight;
+    const vocal = ranks.indexOf(0), pinned = S.hzPin?.band.offsetHeight || 0;
+    if (!height || P.scrollHeight <= height) return;
+    const key = [prev, ranks.join(), height, pinned, row.y, staff.y, staff.h].join('|');
+    if (S.hzFocus === key) return;
+    const upper = vocal < idx ? pinned : 0, lower = vocal > idx ? pinned : 0;
+    const origin = el.at.getBoundingClientRect().top - P.getBoundingClientRect().top + P.scrollTop;
+    const center = origin + row.y + staff.y + staff.h / 2;
+    P.scrollTop = Math.max(0,center - (height + upper - lower) / 2);
+    S.hzFocus = key;
+  }
   function hzPinVocal(surface, row) {
     hzTiles(surface);
     if (!S.hzSmooth || !surface || !row?.bars.length) return;
     const bars = row.bars[0].bars;
-    const idx = bars.findIndex((b,i) => {
+    S.hzRanks = bars.map((b,i) => {
       const track = b.beats[0]?.beat.voice.bar.staff.track || S.api.tracks[i];
-      return track && partRank(track) === PART_KIND['보컬'];
+      return track ? partRank(track) : null;
     });
+    const idx = S.hzRanks.indexOf(PART_KIND['보컬']);
     if (idx < 0 || bars.length < 2) return;
     const here = bars[idx].visualBounds, next = bars[idx+1]?.visualBounds;
     const space = here.h / 4;
@@ -10924,6 +10991,7 @@ const GPV_BOOST = (() => {
     if (kf != null && isFlow()) { showPage(Math.min(S.page, S.pages.length - 1), true); el.stage.scrollTop = kf * el.stage.scrollHeight; S.flowGoal = null; }
     else showPage(pageNow == null ? Math.min(S.page, S.pages.length - 1) : pageNow, true);
     hzPinVocal(surface,rows[0]);
+    hzFocusPart();
     if (S.hzSmooth && entries().length) {
       const first = entries()[0].start, path = hzPath(first);
       if (path?.length) hzScrollX(path, first);
@@ -10931,6 +10999,10 @@ const GPV_BOOST = (() => {
     drawCursor(S.lastTick);
     drawLoop();
     try { neAfterLayout(); } catch (e) { console.warn('숫자 커서', e); }
+    if (S.resumeParts && S.resumeParts === S.score) {
+      S.resumeParts = null;
+      if (!NE.on && allPartsOn() && window.__gpvShared?.canReadParts?.()) S.readParts();
+    }
   }
 
   /* 종이 세로 비율: A4(1 : 1.414). 휴대폰은 조금 더 길게 1 : 1.6 (2026-12-02 수호: 「핸드폰 모드일 때는 종이 세로 비율을 조금 더 길게」) */
@@ -11008,7 +11080,7 @@ const GPV_BOOST = (() => {
     S.hz = on; el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
   { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
-      hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } } }); } }
+      savePartView(); hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } } }); } }
   /* 따라가기 (09:41 수호: 「커서가 30%지점까지 가면 커서는 이제 가만히 있고 악보가 우에서 좌로 흐르듯이 … 마지막 마디가 오면 악보는 그만오고 커서가 끝까지」)
      재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 직접 이동한 뒤에는 재생을 다시 시작하거나 위치를 지정할 때까지 화면을 유지한다.
      멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
@@ -11283,7 +11355,7 @@ const GPV_BOOST = (() => {
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) { P.scrollLeft = Math.max(0, ax - vw * 0.1); S.hzSelf = P.scrollLeft; } }
   /* 가로 한 줄의 휠 이동. 마우스와 손가락으로 끄는 동작은 setupPaperInput에서 함께 처리한다. */
   { const P = el.paper;
-    const reset = () => { if (S.hzView) hzFinish(); };
+    const reset = () => { if (S.hzView) hzFinish(); hzFocusPart(); };
     window.addEventListener('resize', reset);
     if (window.ResizeObserver) {
       const ro = new ResizeObserver(reset);
@@ -24697,6 +24769,7 @@ const GPV_BOOST = (() => {
     const setImmersive = on => {
       S.immersive = on; if (on) { try { window.SoohoChat && window.SoohoChat.close(); } catch (e) { /* 무시 */ } }   // 전체화면이 되면 떠 있던 알림 창도 닫음 (2026-12-10 수호)
       el.app.classList.toggle('immersive', on);
+      if (!on) S.hzFocus = null;
       if (on) closePanels();
       relayout();
     };
@@ -28453,7 +28526,7 @@ const GPV_BOOST = (() => {
       if(partJob?.owner===owner)return;
       const job=partJob={owner};
       const current=()=>job===partJob&&S.score===owner&&S.curFiles===files&&S.mode!=='doc'&&allPartsOn()&&!NE.on;
-      const link=(S.shItem?.fileName===file && S.shItem) || shMineAll()[songKey(shGpName())];
+      const link=(S.shItem?.fileName===file && S.shItem) || S.partResumeLink || shMineAll()[songKey(shGpName())];
       let selection, failed=0;
       try {
         gaugeSet('partRead',0.03);

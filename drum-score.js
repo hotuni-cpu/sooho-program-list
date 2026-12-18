@@ -125,22 +125,7 @@ function readRow(st){
       if((!cross && x-left<6*g && rules.some(q=>Math.abs(x-q)<.65*g)) || x-left<g*1.4 || right-x<g*.6)continue;
       // 빈 동그라미가 있는 열린 하이햇과 속이 찬 탐을 구별한다.
       if(cross && g>=8 && [-.35,.35].every(v=>pix(x+v*g,y0)<160) && [-.19,.19].every(v=>pix(x,y0+v*g)<160))continue;
-      let hit=id;
-      if(id===42){
-        for(let cy=top-5.6*g;cy<top-2*g;cy+=.12*g){
-          for(let cx=x-.18*g;cx<x+.82*g;cx+=.13*g){
-            if(pix(cx,cy)<180)continue;
-            let filled=0;
-            for(let j=0;j<12;j++){
-              const t=Math.PI*j/6;
-              if([.34,.41,.48].some(r=>pix(cx+Math.cos(t)*g*r,cy+Math.sin(t)*g*r)<160))filled++;
-            }
-            if(filled>=10 && pix(cx-.8*g,cy-.4*g)>150 && pix(cx+.8*g,cy+.4*g)>150 && pix(cx,cy-.72*g)>155 && pix(cx,cy+.73*g)>155 && pix(cx-.72*g,cy)>155 && pix(cx+.72*g,cy)>155){hit=46;break;}
-          }
-          if(hit===46)break;
-        }
-      }
-      notes.push({x,id:hit,score:score[peak]});
+      notes.push({x,id,score:score[peak]});
     }
   }
   best(top-g,49,true);best(top-.5*g,42,true);best(top,51,true);best(top+.5*g,50,false);best(top+g,48,false);best(top+1.5*g,38,false);best(top+2.5*g,45,false);best(top+3.5*g,36,false);
@@ -163,6 +148,25 @@ function readRow(st){
       }
       if(hits===4 && [-1,1].some(dir=>[1,1.45,1.9].every(k=>[-.16,-.10,-.04,0,.06,.12,.18].some(off=>pix(x+(dir*.54+off)*g,y-dir*k*g)<202)))){notes.push({x,id,score:6});x+=.55*g;}
     }
+  }
+  // 일반 X와 가는 X를 모두 찾은 뒤, 같은 열의 속 빈 원만 열린 하이햇으로 읽는다.
+  for(const n of notes)if(n.id===42){
+    const x=n.x;
+    let hit=42;
+    for(let cy=top-5.6*g;cy<top-2*g;cy+=Math.min(1,.12*g)){
+      for(let cx=x-.48*g;cx<x+.82*g;cx+=Math.min(1,.13*g)){
+        if(pix(cx,cy)<180)continue;
+        let filled=0;
+        for(let j=0;j<12;j++){
+          const t=Math.PI*j/6;
+          if([.30,.36,.42,.48].some(r=>pix(cx+Math.cos(t)*g*r,cy+Math.sin(t)*g*r)<160))filled++;
+        }
+        if(filled>=10 && pix(cx-.8*g,cy-.4*g)>150 && pix(cx+.8*g,cy+.4*g)>150 &&
+            pix(cx,cy-.72*g)>155 && pix(cx,cy+.73*g)>155 && pix(cx-.72*g,cy)>155 && pix(cx+.72*g,cy)>155){hit=46;break;}
+      }
+      if(hit===46)break;
+    }
+    n.id=hit;
   }
   notes.sort((a,b)=>a.x-b.x);
   const groups=[];
@@ -422,7 +426,7 @@ function lowerRests(r,bar){
   };
   return r;
 }
-// 빨강·파랑 X는 글꼴 대신 두 선으로 그린다. 덧줄도 동일한 중심과 폭을 사용한다.
+// 드럼 X와 덧줄은 동일한 중심과 폭을 사용한다.
 function crossGeometry(metrics,x,scale,center){
   const u=metrics.musicFontSize*scale/36;
   return {u,mid:center?x:x+5.4*u,w:4.9*u,h:4*u};
@@ -431,10 +435,27 @@ function crossGeometry(metrics,x,scale,center){
 function cymbalLedger(renderer,a){
   const create=renderer.createBeatGlyphs,F=a.model.MusicFontSymbol,black=new a.model.Color(0,0,0,255);
   if(!create||!renderer.getBeatContainer)return;
+  // 실제 그리기 시점의 마디 폭을 쓴다. 파트마다 다른 박 정렬과 재생 위치는 유지한다.
+  const content=renderer.paintContent;
+  let origin;
+  renderer.paintContent=function(cx,cy,canvas){
+    origin=cx+this.x;
+    try{return content.apply(this,arguments);}finally{origin=undefined;}
+  };
   renderer.createBeatGlyphs=function(){
     const result=create.apply(this,arguments);
     for(const v of this.bar.voices)for(const beat of v.beats){
-      const heads=this.getBeatContainer(beat)?.onNotes?.noteHeads,top=heads?.minStepsNote;
+      const on=this.getBeatContainer(beat)?.onNotes,rest=on?.restGlyph,heads=on?.noteHeads,top=heads?.minStepsNote;
+      if(rest && beat.isRest && beat.duration===1 && !rest.__soohoWhole){
+        const original=rest.paint;
+        rest.__soohoWhole=true;
+        rest.paint=function(cx,cy,canvas){
+          if(!Number.isFinite(origin)||!(renderer.width>0))return original.apply(this,arguments);
+          const mid=renderer.isFirstOfStaff ? (renderer.beatGlyphsStart+renderer.width)/2 : renderer.width/2;
+          return original.call(this,origin+mid-this.x-this.width/2,cy,canvas);
+        };
+      }
+      if(heads)drumCross(heads,a,beat);
       if(top?.steps!==-2 || heads.__soohoLedger)continue;
       if(top.glyph.symbol!==F.NoteheadHeavyX && top.glyph.symbol!==F.NoteheadXBlack)continue;
       const paint=heads.paint;
@@ -445,8 +466,8 @@ function cymbalLedger(renderer,a){
         const x=cx+this.x+(this.noteGroup?.multiVoiceShiftX||0)+g.x;
         const y=cy+this.y+r.getLineY(-1),pad=r.getLineHeight(1)*.18*this.scale;
         const cross=crossGeometry(r.smuflMetrics,x,g.glyphScale,false);
-        const mid=crossEngines.has(a)?cross.mid:x+g.width/2;
-        const half=(crossEngines.has(a)?cross.w:g.width/2)+pad;
+        const mid=cross.mid;
+        const half=cross.w+pad;
         if(!(g.width>0&&pad>0&&Number.isFinite(x)))return paint.apply(this,arguments);
         canvas.fillRect=function(left,topY,w,h){
           if(Math.abs(topY+h/2-y)>.01||w<=h)return rect.apply(this,arguments);
@@ -608,37 +629,63 @@ function installRests(a){
     f.__soohoRests=true;
   }
 }
-const crossEngines=new WeakSet();
-function drumCross(a,blue,red){
-  if(typeof document==="undefined"||crossEngines.has(a))return;
-  crossEngines.add(a);
-  for(const engine of ['svg','html5']){
-    const canvas=a.Environment?.getRenderEngineFactory?.(engine)?.createCanvas?.();
-    if(!canvas)continue;
-    const proto=Object.getPrototypeOf(canvas),paint=proto.fillMusicFontSymbol;
-    if(!paint||proto.soohoCross)continue;
-    proto.soohoCross=true;
-    const F=a.model.MusicFontSymbol;
-    proto.fillMusicFontSymbol=function(x,y,scale,sym,center){
-      if((sym!==F.NoteheadXBlack&&sym!==F.NoteheadHeavyX)||
-          (this.color?.raw!==blue.raw&&this.color?.raw!==red.raw))
-        return paint.apply(this,arguments);
-      const {u,mid,w,h}=crossGeometry(this.settings.display.resources.engravingSettings,x,scale,center),old=this.lineWidth;
-      this.lineWidth=1.45*u;
-      this.beginPath();
-      this.moveTo(mid-w,y-h);this.lineTo(mid+w,y+h);
-      this.moveTo(mid-w,y+h);this.lineTo(mid+w,y-h);
-      this.stroke();this.lineWidth=old;
+// 드럼 머리를 그리는 구간만 바꾼다. 기타의 뮤트 X와 보컬은 영향받지 않는다.
+function drumCross(heads,a,beat){
+  if(heads.__soohoCross)return;
+  const F=a.model.MusicFontSymbol,paint=heads.paint,r=heads.renderer;
+  const open=beat.notes.some(n=>drumArt(n)===46);
+  const green=a.model.Color.fromJson(cymbalGreen);
+  heads.__soohoCross=true;
+  // 열린 햇은 GP의 원 안 X를 분리해 빔 위에 원을 남긴다. 악기 번호와 소리는 유지한다.
+  const gap=r.getLineHeight(1);
+  const ringY=()=>{
+    const h=r.helpers.getBeamingHelperForBeat(beat);
+    // BeamDirection.Up = 0, BeatXPosition.Stem = 3. 같은 묶음의 더 높은 X도 고려한다.
+    if(h?.beats.length>1 && r.getBeamDirection(h)===0)
+      return r.calculateBeamY(h,r.getBeatX(beat,3))-gap*.95;
+    return Math.min(heads.getHighestNoteY(0),r.getScoreY(-7))-gap;
+  };
+  if(open && heads.minStepsNote)
+    r.registerBeatEffectOverflows(Math.min(heads.getHighestNoteY(0),r.getScoreY(-9))-gap*1.7,heads.minStepsNote.glyph.y);
+  heads.paint=function(cx,cy,canvas){
+    const symbol=canvas.fillMusicFontSymbol,own=Object.hasOwn(canvas,'fillMusicFontSymbol');
+    const top=cy+this.y+r.getScoreY(0);
+    canvas.fillMusicFontSymbol=function(x,y,scale,sym,center){
+      const circle=open && (sym===F.NoteheadCircleX||sym===F.NoteheadCircleXHalf||sym===F.NoteheadCircleXWhole);
+      if(!circle && sym!==F.NoteheadXBlack && sym!==F.NoteheadHeavyX)
+        return symbol.apply(this,arguments);
+      const pos=circle&&!center?x+(r.smuflMetrics.glyphWidths.get(sym)||0)*scale/2:x;
+      const {u,mid,w,h}=crossGeometry(r.smuflMetrics,pos,scale,center||circle);
+      const old=this.lineWidth,color=this.color;
+      try{
+        const steps=Math.round((y-top)*2/gap);
+        if(steps===-1 || steps===-2)this.color=green;
+        this.lineWidth=1.85*u;
+        this.beginPath();
+        this.moveTo(mid-w,y-h);this.lineTo(mid+w,y+h);
+        this.moveTo(mid-w,y+h);this.lineTo(mid+w,y-h);
+        this.stroke();
+        if(circle){
+          this.lineWidth=1.55*u;
+          this.strokeCircle(mid,cy+ringY(),.37*gap);
+        }
+      }finally{this.lineWidth=old;this.color=color;}
     };
-  }
+    try{return paint.apply(this,arguments);}
+    finally{if(own)canvas.fillMusicFontSymbol=symbol;else delete canvas.fillMusicFontSymbol;}
+  };
 }
+function drumArt(n){
+  return n.beat.voice.bar.staff.track.percussionArticulations?.[n.percussionArticulation]?.id??n.percussionArticulation;
+}
+const cymbalGreen='#008443';
 // 오선의 높은·중간·낮은 탐을 구별한다. GP 트랙은 MIDI 번호 대신 타격 목록 인덱스를 저장할 수 있다.
-const tomInk={50:'#E76B00',48:'#008443',47:'#008443',45:'#D60978',43:'#D60978',41:'#D60978'};
+const tomInk={50:'#F2A900',48:'#008443',47:'#008443',45:'#F58EBF',43:'#F58EBF',41:'#F58EBF'};
 function notation(score,a,render=true){
   if(!score?.tracks.some(t=>t.staves.some(s=>s.isPercussion)))return;
   const M=a.model,B=M.BeatBeamingMode,blue=new M.Color(22,83,182),red=new M.Color(201,40,50);
   const heads=render?new Map(Object.entries(tomInk).map(([id,color])=>[+id,M.Color.fromJson(color)])):null;
-  if(render)drumCross(a,blue,red);
+  const black=render?new M.Color(0,0,0):null,green=render?M.Color.fromJson(cymbalGreen):null;
   for(const track of score.tracks)for(const staff of track.staves){
     if(!staff.isPercussion)continue;
     const midi=n=>track.percussionArticulations?.[n.percussionArticulation]?.outputMidiNumber??n.percussionArticulation;
@@ -664,8 +711,13 @@ function notation(score,a,render=true){
       for(const b of beats){
         const style=b.style??=new M.BeatStyle();
         for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],ink);
+        if(b.isRest && b.duration===1)style.colors.set(M.BeatSubElement.StandardNotationRests,black);
         for(const n of b.notes){
-          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,heads.get(midi(n))??(solo&&foot(n)?blue:ink));
+          const art=track.percussionArticulations?.[n.percussionArticulation];
+          const high=art ? (art.staffLine===-1 || art.staffLine===-2) &&
+            [M.MusicFontSymbol.NoteheadHeavyX,M.MusicFontSymbol.NoteheadXBlack,M.MusicFontSymbol.NoteheadCircleX].includes(art.noteHeadDefault)
+            : [42,46,49,55,57].includes(n.percussionArticulation);
+          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,high?green:heads.get(midi(n))??(solo&&foot(n)?blue:ink));
         }
       }
     }
@@ -760,9 +812,9 @@ function review(m){
         const s=slots[k];
         cell.setAttribute('aria-label',label+' '+(k+1)+'번째 16분음표');
         function paint(){
-          const on=s.includes(id);cell.textContent=on?(id>=42&&![45,48,50].includes(id)?'×':'●'):'·';
-          cell.style.background=on?(tomInk[id]||'#1761b9'):k%4?'#eff5fa':'#dbe8f5';
-          cell.style.color=on?'white':'#49637c';cell.setAttribute('aria-pressed',on);
+          const on=s.includes(id);cell.textContent=on?(id===46?'°×':id>=42&&![45,48,50].includes(id)?'×':'●'):'·';
+          cell.style.background=on?(tomInk[id]||([42,46,49].includes(id)?cymbalGreen:'#1761b9')):k%4?'#eff5fa':'#dbe8f5';
+          cell.style.color=on?(id===50||id===45?'#322235':'white'):'#49637c';cell.setAttribute('aria-pressed',on);
         }
         paint();cell.onclick=()=>{if(s.includes(id))s.splice(s.indexOf(id),1);else s.push(id);paint();fine.disabled=slots.some((a,j)=>j%2&&a.length);};
       }

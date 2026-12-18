@@ -3189,9 +3189,11 @@
         if (sheet) {
           files = await reader.pages(files,busy);
           const parts = [];
+          let firstPage;
           for (const f of files) {
             const c = f.getContext ? f : await photoCanvas(f);
             if (c!==f) cache.set(f,c);
+            firstPage ||= c;
             let page;
             try { page = sheet.readPage(c); }
             catch (e) { console.warn('스트로크 판독 생략',e); break; }
@@ -3199,7 +3201,9 @@
             parts.push(page);
           }
           if (parts.length && parts.length===files.length) {
-            const found = sheet.build(parts,title);
+            const bpm=root.SoohoDrums?.sheetTempo?.(firstPage);
+            const found = sheet.build(parts,title,bpm||undefined);
+            if(found && bpm)found.tab.report={...found.tab.report,printedBpm:bpm};
             if (found) { busy(null); return found; }
           }
         }
@@ -3208,7 +3212,7 @@
       const helper = root.AIHelp;
       const canReadLines = helper && helper.readTab && (!helper.state || helper.state().claude);
       if (onParts && reader.partTabs) { let P = null;
-        try { P = await reader.partTabs(r.models, r.canvases, { photoCanvases:photos, fretPairs, repeatChord, leadRhythm, printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: busy, lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
+        try { P = await reader.partTabs(r.models, r.canvases, { printedBpm:r.report?.printedBpm||0, photoCanvases:photos, fretPairs, repeatChord, leadRhythm, printedSharps, melodyTempo, melodyReader, arcReader, endingNumber, alignedBarLines, title, solfa, onStatus: busy, lineRead: !canReadLines ? null : (imgs, et) => { const H = window.AIHelp; return H && H.readTab ? H.readTab(imgs, et, { title, from: 'viewer-part', fresh: fresh, onStatus: t => busy(t) }) : null; }, melodyRead: !await HOMR.available() ? null : strips => HOMR.read(strips, busy, ask, fileName) });   /* Claude 줄 읽기를 파트마다 — 프로그램이 박자를 못 맞춘 마디에만 쓴다 (12-15 21:48 「아직 못한거 한번에 다 하자''」) */ } catch (e) { console.warn('여러 단 악보', e); P = null; }
         if (P && P.parts && P.parts.length >= 3) { busy(null); const done = await onParts(P, r.models); if (done) return null; busy('악보를 읽는 중…'); } }
       let aiNote = '';
       try { const H = window.AIHelp; if (canReadLines && H.lineImages) { const t2 = await H.readTab(H.lineImages(r.canvases, r.models), r.tab, { title, from: 'viewer', fresh: fresh, onStatus: t => busy(t) });
@@ -3217,6 +3221,10 @@
         const count = root.ScoreLearn?.tabFeedback?.review(r.tab, r.models, [[title + '.gp', 0]], fresh);
         if (count) aiNote += ' · 직접 고친 프렛 ' + count + '개 반영';
       } catch (e) { console.warn('기기 프렛 학습 생략', e); }
+      if(r.report?.printedBpm && !r.tab.report?.printedBpm){
+        r.tab.report={...r.tab.report,printedBpm:r.report.printedBpm};
+        r.tab.bpm=r.report.printedBpm;
+      }
       return { tab: r.tab, summary: reader.summary(r.report) + aiNote };
     }
     return { recognize, tiedAnalyzer };

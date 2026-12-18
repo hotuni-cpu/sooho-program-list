@@ -270,6 +270,15 @@ function printedTempo(st,bounds){
   }
   return choices.size===1 ? choices.values().next().value : 0;
 }
+// 스캔한 첫 장의 맨 위 보표를 기준으로 찾는다. 기본값이나 영상 속도는 반환하지 않는다.
+function sheetTempo(canvas){
+  const E=root.ScoreV3;
+  if(!canvas?.getContext || !E?.staves)return 0;
+  try{
+    const w=canvas.width,grey=E.gray(canvas),s=E.staves(grey,w,canvas.height)[0];
+    return s ? printedTempo({grey,w,top:s.top,left:s.x0,right:s.x1,gap:s.gap}) : 0;
+  }catch(e){return 0;}
+}
 function textTempo(text){
   const m=String(text).match(/(?:[=＝]|\bBPM\s*[:：]?)\s*([1-9]\d{1,2})(?![\d.,]\d|\d)/i);
   return m&&+m[1]>=30&&+m[1]<=300 ? +m[1] : 0;
@@ -760,7 +769,7 @@ function review(m){
     }
   }
   prev.onclick=()=>{i--;draw();};next.onclick=()=>{i++;draw();};fine.onchange=draw;
-  no.onclick=()=>d.close();yes.onclick=()=>{if(!bpm.reportValidity()||!bpm.value)return;m.bpm=+bpm.value;d.close('ok');};
+  no.onclick=()=>d.close();yes.onclick=()=>{if(!bpm.reportValidity()||!bpm.value)return;if(m.bpm!==+bpm.value)m.manualBpm=+bpm.value;m.bpm=+bpm.value;d.close('ok');};
   draw();document.body.append(d);d.showModal();
   return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue==='ok');};});
 }
@@ -919,5 +928,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

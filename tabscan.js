@@ -191,6 +191,8 @@
     if(!part)return null;
     if(!labels.includes(part))throw Error('이 PDF에서 기타 '+part+' 시작 표시를 찾지 못했어요.');
     const out=[];
+    // 기타 2만 남기기 전에 첫 장의 공통 빠르기를 읽는다.
+    const printedBpm=root.SoohoDrums?.sheetTempo?.(pages[0]);
     let active=0,first=1;
     for(const [i,rows] of groups.entries()){
       const c=pages[i],ctx=c.getContext('2d'),selected=[];
@@ -214,6 +216,7 @@
         ctx.putImageData(strip,r.x0,y);
       }
       c._guitarRows=selected;
+      if(!out.length && printedBpm)c._printedBpm=printedBpm;
       out.push(c);
     }
     return out;
@@ -1515,7 +1518,12 @@
         if (opt.fretPairs) models.forEach((m,i) => {
           try { opt.fretPairs(m,canvases[i]); } catch (err) { console.warn('두 자리 프렛 검증 생략',err); }
         });
-        const tab = toTab(models, opt);
+        const printedBpm = !+opt.bpm && (canvases[0]?._printedBpm || root.SoohoDrums?.sheetTempo?.(canvases[0]) || +models[0]?.tempo?.value);
+        const tab = toTab(models, printedBpm ? {...opt,bpm:printedBpm} : opt);
+        if(printedBpm){
+          tab.report.printedBpm=printedBpm;
+          if(models[0]?.tempo)models[0].tempo.value=printedBpm;
+        }
         /* 한 단짜리 악보에도 파트 악보의 박자 읽기(줄 안 기둥·빔·꼬리, PDF 도형)를 쓴다 (12-15 21:48 수호: 「아직 못한거 한번에 다 하자''」 — 「엔진 본체·한 단 악보에 같은 박자 읽기」).
            한 마디 합이 박자표와 안 맞는 마디에만 — 이미 맞은 마디는 건드리지 않는다 */
         if (opt.rhythmFix !== false) {
@@ -3474,9 +3482,11 @@
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     const shapes=vocalShapes(L.systems,canvases);
     const first = L.systems.find(s=>s.nb && s.tabs.length);
+    const printed=opt.printedBpm ?? root.SoohoDrums?.sheetTempo?.(canvases[0]);
     if (+opt.bpm > 0) L.bpm = +opt.bpm;
+    else if (printed) L.printedBpm=L.bpm=printed;
     else if (first && opt.melodyTempo) {
-      try { L.bpm = opt.melodyTempo(canvases[first.mi], first.nb, Math.min(...first.tabs.map(t=>t.x0))); }
+      try { L.printedBpm = L.bpm = opt.melodyTempo(canvases[first.mi], first.nb, Math.min(...first.tabs.map(t=>t.x0))); }
       catch (err) { console.warn('빠르기 문자 인식으로 전환',err); }
     }
     /* 오선 둘레의 글자는 엔진이 「머리글」로 보고 읽지 않는다(코드·가사는 타브 둘레 것만 읽음) → 오선 위(코드)·오선 바로 아래(가사) 글자를 여기서 따로 읽는다. 원래 글자 목록은 건드리지 않고 복사본을 읽힌다 */
@@ -3610,7 +3620,7 @@
           sy.edges.splice(i,1); sy.count--; info.counts[k]--; info.fixed++;
         }
       });
-      info.timeSig = ts; info.bpm = L.bpm || 0;
+      info.timeSig = ts; info.bpm = L.bpm || 0; info.printedBpm=L.printedBpm || 0;
       /* 타브 파트 */
       const parts = [], repairs = new Map();
       const run = (k) => { const ms = models.map((m, mi) => !m || !m.staves ? m : Object.assign({}, m, { noteBeat: null, staves: L.systems.filter(sy => sy.mi === mi && sy.tabs[k]).map(sy => Object.assign({}, sy.tabs[k], { partEdges: sy.edges, partHead: sy.head })) }));

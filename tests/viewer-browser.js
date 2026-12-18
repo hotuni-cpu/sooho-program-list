@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const engine = process.env.ALPHATAB_PATH || path.join(root, 'alphatab-sooho.js');
 const viewer = fs.readFileSync(path.join(root, 'viewer.html'), 'utf8').replace('  function loadSample() {',
-  '  window.viewerTest = { S, el, AT, loadScore, entries, drawCursor, cursorFast, openFiles, viewerRecognition, neSelectAt, neMode, neUndo, neRedo };\n  function loadSample() {').replace('    S.partVocal = (redo)', '    window.viewerTest.part = PART;\n    S.partVocal = (redo)');
+  '  window.viewerTest = { S, el, AT, loadScore, entries, drawCursor, cursorFast, openFiles, viewerRecognition, neSelectAt, neMode, neUndo, neRedo };\n  function loadSample() {').replace('    S.partVocal = (redo)', '    window.viewerTest.part = PART; window.viewerTest.partAdd = partAdd;\n    S.partVocal = (redo)');
 
 async function viewerPage(browser, canvas = false, beforeLoad) {
   const page = await browser.newPage({ viewport: { width: 1250, height: 820 }, serviceWorkers: 'block' });

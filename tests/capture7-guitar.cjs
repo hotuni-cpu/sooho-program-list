@@ -86,6 +86,19 @@ function check(row,part){
     assert.equal(blue(412),0);assert.equal(blue(527),0);
     assert.equal(row.lines,6);
   }
+  // 맨 위 오선 위의 ♩= 표시와 떨어진 코드가 기타 1, 2에 모두 남아야 한다.
+  rect(43,4,5,3);rect(47,0,1,6);
+  rect(51,2,5,1);rect(51,4,5,1);rect(59,0,4,7);rect(65,0,4,7);
+  for(const part of [1,2])for(const mode of ['page','flow']){
+    const result=await run(score,part,mode);
+    const row=mode==='page'?result.systems[0]:result.strips[0];
+    assert.equal(dark(row,53),8,'등호 두 획');
+    assert.equal(dark(row,60),13,'빠르기 숫자');
+    assert.equal(dark(row,67),13,'두 번째 숫자');
+    const blue=x=>Array.from({length:row.h},(_,j)=>(j*row.w+x)*4).filter(k=>row.data[k+2]-row.data[k]>70).length;
+    assert.equal(blue(82),11,'코드 유지');
+    assert.equal(blue(263),11,'두 번째 코드');
+  }
   const clipped=sheet({count:2,cut:75});
   check((await run(clipped,1)).systems[0],1);
   assert.equal((await run(clipped,2)).systems.length,0);

@@ -15,7 +15,7 @@ function runs(a,min,gap=0) {
   return out;
 }
 // 줄 전체의 명암이 바로 위아래보다 어두운지 본다. 연주 영상, 자막, 색 있는 바탕은 잉크로 세지 않는다.
-function find(frame,layout){
+function find(frame,layout,minShare=.19){
   const {w,h,data}=frame;
   if(!(w>=90&&h>=28&&data.length>=4*w*h))return [];
   const grey=new Uint8Array(w*h);
@@ -24,7 +24,7 @@ function find(frame,layout){
   const ink=(x,y)=>{const k=y*w+x;return Math.min(grey[k-d*w],grey[k+d*w])-grey[k]>24 && grey[k]<218;};
   const rows=new Int32Array(h);
   for(let y=d;y<h-d;y++)for(let x=0;x<w;x+=2)if(ink(x,y))rows[y]+=2;
-  for(const [l,r] of runs(rows,w*.19)){
+  for(const [l,r] of runs(rows,w*minShare)){
     let sum=0,m=0;for(let i=l;i<=r;i++){sum+=rows[i]*i;m+=rows[i];}
     peaks.push(sum/m);
   }
@@ -264,7 +264,14 @@ function draft(title,duration=0){
   return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
 }
 function append(m,frame,time,measureLines){
-  const staves=find(frame),rows=staves.map(readRow);
+  let staves=find(frame);
+  // 마디 경계가 확인된 영상에서 짧은 빔이 오선 후보에 끼면 긴 선만 골라 다시 확인한다.
+  if(!staves.length && measureLines?.length>=2){
+    const retry=find(frame,null,.27);
+    if(retry.length===1 && Math.abs(retry[0].left-measureLines[0].x)<=5*retry[0].gap &&
+       Math.abs(retry[0].right-measureLines.at(-1).x)<=2*retry[0].gap)staves=retry;
+  }
+  const rows=staves.map(readRow);
   // 영상에서 회색 마디선 일부가 흐리면 반복 기호 검사에서 이미 확인한 같은 오선의 경계를 사용한다.
   if(rows.length===1 && measureLines?.length>rows[0].bars.length){
     const {bars,g}=rows[0], edges=measureLines.map(l=>l.x);
@@ -393,9 +400,17 @@ function inkStaffLines(target,a,enabled=()=>true){
     const own=Object.hasOwn(canvas,'fillRect');
     try{
       res.staffLineColor=new a.model.Color(37,42,46,255);
+      // 얇은 선이 두 픽셀에 반씩 걸리면 같은 잉크도 회색처럼 보인다.
+      // 악보 배치는 유지하고 오선·TAB의 선 안에 온전한 픽셀 한 줄을 확보한다.
+      const scale=(canvas.settings.display.scale||1)*(a.Environment?.highDpiFactor||1);
       canvas.fillRect=function(x,y,w,h){
-        const thick=Math.max(1.15,h*1.18);
-        return rect.call(this,x,y-(thick-h)/2,w,thick);
+        const thick=Math.max(1.15,h*1.18,1/scale);
+        let top=y-(thick-h)/2;
+        if(thick*scale<2){
+          const row=Math.floor((y+h/2)*scale);
+          top=clamp(top,(row+1)/scale-thick,row/scale);
+        }
+        return rect.call(this,x,top,w,thick);
       };
       return paint.apply(this,arguments);
     }finally{
@@ -438,13 +453,17 @@ function drumCross(a,blue,red){
     };
   }
 }
+// 오선의 높은·중간·낮은 탐을 구별한다. GP 트랙은 MIDI 번호 대신 타격 목록 인덱스를 저장할 수 있다.
+const tomInk={50:'#E76B00',48:'#008443',47:'#008443',45:'#D60978',43:'#D60978',41:'#D60978'};
 function notation(score,a,render=true){
   if(!score?.tracks.some(t=>t.staves.some(s=>s.isPercussion)))return;
   const M=a.model,B=M.BeatBeamingMode,blue=new M.Color(22,83,182),red=new M.Color(201,40,50);
+  const heads=render?new Map(Object.entries(tomInk).map(([id,color])=>[+id,M.Color.fromJson(color)])):null;
   if(render)drumCross(a,blue,red);
   for(const track of score.tracks)for(const staff of track.staves){
     if(!staff.isPercussion)continue;
-    const foot=n=>[35,36,44].includes(track.percussionArticulations[n.percussionArticulation]?.outputMidiNumber??n.percussionArticulation);
+    const midi=n=>track.percussionArticulations?.[n.percussionArticulation]?.outputMidiNumber??n.percussionArticulation;
+    const foot=n=>[35,36,44].includes(midi(n));
     for(const bar of staff.bars)for(const v of bar.voices){
       const beats=v.beats,mb=bar.masterBar;
       // 4/4와 2/2의 반 마디 단위. 중간 쉼표나 셋잇단음표, 16분음표는 건드리지 않는다.
@@ -467,7 +486,7 @@ function notation(score,a,render=true){
         const style=b.style??=new M.BeatStyle();
         for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],ink);
         for(const n of b.notes){
-          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,solo&&foot(n)?blue:ink);
+          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,heads.get(midi(n))??(solo&&foot(n)?blue:ink));
         }
       }
     }
@@ -563,7 +582,7 @@ function review(m){
         cell.setAttribute('aria-label',label+' '+(k+1)+'번째 16분음표');
         function paint(){
           const on=s.includes(id);cell.textContent=on?(id>=42&&![45,48,50].includes(id)?'×':'●'):'·';
-          cell.style.background=on?'#1761b9':k%4?'#eff5fa':'#dbe8f5';
+          cell.style.background=on?(tomInk[id]||'#1761b9'):k%4?'#eff5fa':'#dbe8f5';
           cell.style.color=on?'white':'#49637c';cell.setAttribute('aria-pressed',on);
         }
         paint();cell.onclick=()=>{if(s.includes(id))s.splice(s.indexOf(id),1);else s.push(id);paint();fine.disabled=slots.some((a,j)=>j%2&&a.length);};

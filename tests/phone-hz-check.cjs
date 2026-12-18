@@ -35,7 +35,8 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false){
    Object.defineProperty(S.api,'tickCache',{configurable:true,value:{masterBars:score.masterBars.map((masterBar,i)=>({masterBar,start:i*3840,end:i*3840+3840}))}});
  });
  await page.waitForFunction(()=>testHz.S.layoutReady,null,{timeout:8000});
- await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(300);
+ await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(900);
+ await page.waitForFunction(()=>testHz.S.layoutReady);
  assert.deepEqual(errors,[]);
  return page;
 }
@@ -55,7 +56,7 @@ async function gesture(p,phone,canvas){
  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
  const tap=()=>phone?p.touchscreen.tap(point.x,point.y):p.mouse.click(point.x,point.y);
  await tap();
- await p.waitForTimeout(phone?580:440);
+ await p.waitForFunction(()=>window.plays.length>0,null,{timeout:2400});
  const state=()=>p.evaluate(()=>({plays:window.plays,last:testHz.S.lastTick,edit:document.querySelector('.app').classList.contains('ne-on')}));
  assert.equal(point.background,'rgb(242, 243, 241)');
  assert.deepEqual(await state(),{plays:[point.expected],last:point.expected,edit:false});
@@ -232,7 +233,59 @@ async function lastBars(browser){
  await p.close();
  console.log('PASS 114 bars, page to horizontal, drum last, 6-string spacing, timed return, repeat');
 }
+async function phoneGlide(browser,canvas) {
+ const p=await fixture(browser,root+'/viewer.html',true,true,canvas);
+ try {
+  const result=await p.evaluate(async()=>{
+   const {S,el,CLK,BK,frame,finish}=testHz;
+   const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+   const next=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+   const left=()=>el.clip.getBoundingClientRect().left;
+   const cursor=()=>el.clip.querySelector('.curbeat').getBoundingClientRect().left;
+   const pump=now=>{BK.wall=now;frame(12000+(now-start)*1.6,now)};
+   S.hzManual=false;S.playing=true;S.endTick=76800;document.body.classList.add('gpv-playing');
+   for(let i=0;i<5;i++)await next();
+   const start=await next();
+   S.hzAudio={rate:1.6};
+   pump(start);
+   check(S.hzView.glide?.line && S.hzView.glide.sheet,'missing both transform animations');
+   const line=el.clip.querySelector('.curbeat');
+   line.style.setProperty('display','block','important');
+   const a=left(),t=cursor();
+   check(t>0 && t<el.paper.clientWidth,'cursor hidden '+t);
+   // No JS playback updates for 155ms. The sheet and cursor should still move together.
+   await new Promise(resolve=>setTimeout(resolve,155));
+   let now=await next(),prev=left(),moved=a-prev;
+   check(moved>4 && Math.abs(cursor()-t)<16,'stalled sheet or cursor '+JSON.stringify({a,prev,t,x:cursor(),h:S.hzManual,scroll:el.paper.scrollLeft,goal:S.hzView?.goal,style:getComputedStyle(el.clip).transform}));
+   let back=0,plans=new Set(),worst=0;
+   while(now-start<1650){
+     pump(now);
+     const x=left(),g=S.hzView.glide;
+     plans.add(g.sheet);
+     if(x>prev+.15)back++;
+     worst=Math.max(worst,Math.abs(x-el.paper.getBoundingClientRect().left-el.clip.offsetLeft+S.hzView.goal));
+     prev=x; now=await next();
+   }
+   check(!back && plans.size>=3 && worst<3,'animation handoff '+JSON.stringify({back,n:plans.size,worst}));
+   CLK.active=CLK.silent=true;
+   S.hzAudio=null;
+   frame(32000,now);
+   check(S.hzView.glide?.line && left()<prev-200,'silent clock seek');
+   const hold=left();
+   el.paper.dispatchEvent(new WheelEvent('wheel',{deltaX:45,cancelable:true}));
+   await next();frame(34000,performance.now());
+   check(!el.clip.getAnimations().length && !el.clip.querySelector('.curbeat').getAnimations().length && Math.abs(left()-hold+45)<3,'manual hold');
+   S.hzManual=false;
+   frame(32000,await next());
+   const before=left();S.playing=false;finish();
+   check(!el.clip.getAnimations().length && Math.abs(left()-before)<2,'stop at visible position');
+   return {moved,back,plans:plans.size,worst};
+  });
+  console.log('PASS phone',canvas?'canvas':'SVG','independent motion, handoff, seek, manual hold, stop',JSON.stringify(result));
+ }finally{await p.close()}
+}
 (async()=>{const b=await chromium.launch();try{
+ if(!base){await phoneGlide(b,false);await phoneGlide(b,true);}
  if(!base)await lastBars(b);
  for(const mode of [[true,true,false],[false,false,false],[true,true,true],[false,true,false]]){
    const before=base&&await run(b,base,...mode);

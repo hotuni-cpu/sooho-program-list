@@ -330,6 +330,96 @@ function append(m,frame,time){
   }
 }
 const prefix='SOOHO_DRUM_V1 ';
+// 드럼 기호의 좌표·소리·기법은 원래 악기 그대로 유지하고 일반 X와 굵은 X만 같은 선으로 그린다.
+function lowerRests(r,bar){
+  if(!bar.staff.isPercussion || !bar.isMultiVoice) return r;
+  const c=r.collisionHelper, base=c?.applyRestCollisionOffset;
+  if(!base) return r;
+  c.applyRestCollisionOffset=function(beat,y,step) {
+    if(beat.voice.index!==1 || !beat.isRest || !(step>0))
+      return base.apply(this,arguments);
+    const slots=this.reservedLayoutAreasByDisplayTime.get(beat.displayStart);
+    const d=beat.duration;
+    const up=d===1?0:d===2?1:d===4?3:d>=128?6:d>=32?4:2;
+    const down=d===1?1:d===2?0:d===4?3:d===8?2:d>=256?8:d>=64?6:4;
+    const line=2*step;
+    const low=r.getScoreY(2*(bar.staff.standardNotationLineCount-1))-(d===1?line:0);
+    const minY=slots ? Math.max(low,slots.bottomY+(up+.5)*step) : low;
+    const dy=Math.max(0,Math.ceil((minY-y)/line-.001))*line;
+    this.reserveBeatSlot(beat,y+dy-up*step,y+dy+down*step);
+    return dy;
+  };
+  return r;
+}
+// 7번 오선도 1번과 같은 위치에 아래 성부의 쉼표를 배치한다.
+function installRests(a){
+  for(const f of a.Environment.defaultRenderers){
+    if(f.staffId!=='score'||f.__soohoRests)continue;
+    const create=f.create;
+    f.create=function(renderer,bar){return lowerRests(create.apply(this,arguments),bar);};
+    f.__soohoRests=true;
+  }
+}
+const crossEngines=new WeakSet();
+function drumCross(a,blue,red){
+  if(typeof document==="undefined"||crossEngines.has(a))return;
+  crossEngines.add(a);
+  for(const engine of ['svg','html5']){
+    const canvas=a.Environment?.getRenderEngineFactory?.(engine)?.createCanvas?.();
+    if(!canvas)continue;
+    const proto=Object.getPrototypeOf(canvas),paint=proto.fillMusicFontSymbol;
+    if(!paint||proto.soohoCross)continue;
+    proto.soohoCross=true;
+    const F=a.model.MusicFontSymbol;
+    proto.fillMusicFontSymbol=function(x,y,scale,sym,center){
+      if((sym!==F.NoteheadXBlack&&sym!==F.NoteheadHeavyX)||
+          (this.color?.raw!==blue.raw&&this.color?.raw!==red.raw))
+        return paint.apply(this,arguments);
+      const u=this.settings.display.resources.engravingSettings.musicFontSize*scale/36;
+      const mid=center?x:x+5.4*u, w=4.9*u,h=4*u,old=this.lineWidth;
+      this.lineWidth=1.45*u;
+      this.beginPath();
+      this.moveTo(mid-w,y-h);this.lineTo(mid+w,y+h);
+      this.moveTo(mid-w,y+h);this.lineTo(mid+w,y-h);
+      this.stroke();this.lineWidth=old;
+    };
+  }
+}
+function notation(score,a,render=true){
+  if(!score?.tracks.some(t=>t.staves.some(s=>s.isPercussion)))return;
+  const M=a.model,B=M.BeatBeamingMode,blue=new M.Color(22,83,182),red=new M.Color(201,40,50);
+  if(render)drumCross(a,blue,red);
+  for(const track of score.tracks)for(const staff of track.staves){
+    if(!staff.isPercussion)continue;
+    const foot=n=>[35,36,44].includes(track.percussionArticulations[n.percussionArticulation]?.outputMidiNumber??n.percussionArticulation);
+    for(const bar of staff.bars)for(const v of bar.voices){
+      const beats=v.beats,mb=bar.masterBar;
+      // 4/4와 2/2의 반 마디 단위. 중간 쉼표나 셋잇단음표, 16분음표는 건드리지 않는다.
+      if((mb.timeSignatureDenominator===4&&mb.timeSignatureNumerator%2===0)||
+         (mb.timeSignatureDenominator===2&&mb.timeSignatureNumerator===2)){
+        for(let i=0;i+3<beats.length;i++){
+          const start=beats[i].displayStart;
+          if(start%1920!==0)continue;
+          const group=beats.slice(i,i+4);
+          if(!group.every((b,j)=>b.duration===8&&!b.isRest&&!b.dots&&!b.hasTuplet&&!b.graceType&&b.displayStart===start+j*480))continue;
+          group.forEach((b,j)=>b.beamingMode=j<3?B.ForceMergeWithNext:B.ForceSplitToNext);
+          i+=3;
+        }
+      }
+      if(!render)continue;
+      const solo=bar.voices.length===1;
+      const ink=v.index%2===1||solo&&beats.some(b=>b.notes.length)&&beats.every(b=>b.notes.every(foot))?red:blue;
+      (v.style??=new M.VoiceStyle()).colors.set(M.VoiceSubElement.Glyphs,ink);
+      for(const b of beats){
+        const style=b.style??=new M.BeatStyle();
+        for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],ink);
+        for(const n of b.notes){
+          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,solo&&foot(n)?red:ink);
+        }
+      }
+    }
+  }
+}
 function toGP(m,a){
   if(!m.bars.some(b=>b.some(s=>s.length)))throw Error('입력한 드럼 타격이 없어요.');
   // 손은 위 성부, 킥과 페달은 아래 성부. 두 성부의 리듬을 따로 묶어 킥이 심벌 기둥에 붙지 않게 한다.
@@ -369,6 +459,7 @@ function toGP(m,a){
     }
   })));
   score.finish(settings);
+  notation(score,a,false);
   const bytes=new a.exporter.Gp7Exporter().export(score,settings);
   // 실제로 다시 읽은 악기의 출력 음과 박 위치가 다르면 잘못된 GP를 넘기지 않는다.
   const check=a.importer.ScoreLoader.loadScoreFromBytes(bytes,settings).tracks[0];
@@ -586,5 +677,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={notation,lowerRests,installRests,printedTempo,suggestTempo,textTempo,probe,find,readRow,region,scaled,draft,append,toGP,review,files,sync};
 })(typeof window==='undefined'?globalThis:window);

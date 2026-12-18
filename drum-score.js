@@ -255,8 +255,17 @@ function suggestTempo(m){
 function draft(title,duration=0){
   return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
 }
-function append(m,frame,time){
+function append(m,frame,time,measureLines){
   const staves=find(frame),rows=staves.map(readRow);
+  // 영상에서 회색 마디선 일부가 흐리면 반복 기호 검사에서 이미 확인한 같은 오선의 경계를 사용한다.
+  if(rows.length===1 && measureLines?.length>rows[0].bars.length){
+    const {bars,g}=rows[0], edges=measureLines.map(l=>l.x);
+    if(Math.abs(edges[0]-bars[0])<=5*g && Math.abs(edges.at(-1)-bars.at(-1))<=2*g &&
+       edges.every((x,i)=>x>=0&&x<frame.w&&(!i||x-edges[i-1]>g*4)) &&
+       bars.slice(1,-1).every(x=>edges.some(y=>Math.abs(x-y)<g))){
+      rows[0].bars=edges;
+    }
+  }
   if(!m.bars.length&&!m.printedBpm)m.printedBpm=printedTempo(staves[0]);
   if(m.printedBpm)m.bpm=m.printedBpm;
   if(!rows.length)throw Error((m.bars.length+1)+'마디부터 오선이 보이지 않아요. 오선 전체가 선명한 사진이나 캡처를 골라 주세요.');
@@ -408,13 +417,13 @@ function notation(score,a,render=true){
       }
       if(!render)continue;
       const solo=bar.voices.length===1;
-      const ink=v.index%2===1||solo&&beats.some(b=>b.notes.length)&&beats.every(b=>b.notes.every(foot))?red:blue;
+      const ink=v.index%2===1||solo&&beats.some(b=>b.notes.length)&&beats.every(b=>b.notes.every(foot))?blue:red;
       (v.style??=new M.VoiceStyle()).colors.set(M.VoiceSubElement.Glyphs,ink);
       for(const b of beats){
         const style=b.style??=new M.BeatStyle();
         for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],ink);
         for(const n of b.notes){
-          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,solo&&foot(n)?red:ink);
+          (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,solo&&foot(n)?blue:ink);
         }
       }
     }

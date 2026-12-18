@@ -19,12 +19,12 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     const u=new URL(r.request().url()),f=u.pathname.slice(1);
     if(f==='viewer.html')return r.fulfill({body:html,contentType:'text/html; charset=utf-8'});
     if(f==='capture7.html'){
-      const body=fs.readFileSync(root+'/'+f,'utf8').replace('window.__cap7 = S;',`window.__cap7 = S;window.fakeCapture=()=>{
+      const body=fs.readFileSync(root+'/'+f,'utf8').replace('captureEngine: window.Cap7 && Cap7.version', 'captureEngine: window.fakeOld ? \'7.12.2\' : window.Cap7 && Cap7.version').replace('window.__cap7 = S;',`window.__cap7 = S;window.fakeCapture=()=>{
        const c=mk(940,190),x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='#111';
        for(let j=0;j<5;j++)x.fillRect(20,100+8*j,901,1);
        for(let j=0;j<=4;j++)x.fillRect(20+j*225,100,1,33);
        for(let j=0;j<4;j++)for(let k=0;k<8;k++){const xx=50+j*225+25*k;for(let t=-3;t<=3;t++)for(let l=-1;l<=1;l++){x.fillRect(xx+t,96+t+l,1,1);x.fillRect(xx+t,96-t+l,1,1);}if(k%2===0)x.fillRect(xx-4,(k%4?112:128)-3,9,7);}
-       S.systems=[{src:c,g:8,on:true,t:0}];S.requestedPart=0;S.guitar=0;S.fileName='fixture-drum.mp4';S.capId=123;S.vdur=8;
+       x.fillStyle='#333';x.fillRect(0,0,c.width,20);x.fillStyle='#111';x.fillRect(2,20,2,170);window.fakeOld=true;S.systems=[{src:c,g:8,on:true,t:0}];S.requestedPart=0;S.guitar=0;S.fileName='fixture-drum.mp4';S.capId=123;S.vdur=8;
        renderSysList();clearAfterCapture();setRadio('stitch','off');setRadio('bars','raw');setRadio('draw','new');$('playedOrder').checked=true;saveLast();
       };`);
       return r.fulfill({body,contentType:'text/html; charset=utf-8'});
@@ -61,7 +61,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await f.evaluate(()=>{fakeCapture();document.getElementById('title').value='fixture draft';document.getElementById('drumTempo').value='135';});
   await f.locator('#btnHome').click();await p.waitForSelector('#coverVideo',{state:'detached'});
   f=await open('베이스');assert.equal(await f.evaluate(()=>__cap7.systems.length),0);await f.locator('#btnHome').click();await p.waitForSelector('#coverVideo',{state:'detached'});
-  f=await open('드럼');assert.equal(await f.evaluate(()=>__cap7.systems.length),1);assert.equal(await f.locator('#title').inputValue(),'fixture draft');assert.equal(await f.locator('#drumTempo').inputValue(),'135');
+  f=await open('드럼');assert.equal(await f.evaluate(()=>__cap7.systems.length),1);assert.equal(await f.evaluate(()=>__cap7.systems[0].src.height),170);assert.equal(await f.locator('#title').inputValue(),'fixture draft');assert.equal(await f.locator('#drumTempo').inputValue(),'135');
   assert.equal(await f.locator('[name=draw]:checked').inputValue(),'new');
   await f.locator('#finishBtn').click();
   await f.waitForFunction(()=>__cap7.finished&&__cap7.drumGP?.bytes?.length&&!document.querySelector('#coverApply').disabled,null,{timeout:24000});

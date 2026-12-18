@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 12:28">
+  <meta name="sooho-upgrade" content="2026-12-18 12:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -714,6 +714,8 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .paper.hz #at { width: auto; }
 .paper.hz #sheets { display: none; }
 .paper.hz .clip.turn { animation: none; }
+.gpv-playing .paper.hz-mobile .clip { will-change: transform; }
+.paper.hz-mobile #ovl .curbar, .paper.hz-mobile #ovl .loopbox { mix-blend-mode: normal; }
 .paper.hz .at-surface-svg { overflow: visible; } /* 그림 조각 폭이 정수로 잘려 맨 끝 세로줄이 사라지지 않게 */
 #btnHz:not(.hz-on) { background: #d5d5d5; border-color: #bdbdbd; color: #333; }   /* 꺼져 있을 때 회색 (12-16 09:52 수호: 「악보한줄로 버튼은 회색으로」) */
 #btnHz.hz-on { background: #1f9d55 !important; border-color: #1f9d55 !important; color: #fff !important; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1f9d55, 0 0 10px #1f9d55; }
@@ -3252,7 +3254,7 @@ const GPV_BOOST = (() => {
       if (CLK.silent) return;           // 음소거 재생 중: 플레이어는 쉬고 있다
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       try { if (S.playing !== wasPlay) { JANK.mark(S.playing ? '재생 시작' : '재생 멈춤', { tick: Math.round(S.lastTick || 0), stopped: !!(e && e.stopped) }); if (S.playing) JANK.start(); else JANK.stop(); } } catch (x) { /* 무시 */ }   // ③ 끊김 기록기
-      if (S.playing !== wasPlay) S.hzMotion = null;
+      if (S.playing !== wasPlay) hzFinish();
       if (wasPlay && !S.playing) {S.pauseAt = performance.now();ensPortraitStop();}   // 멈춘 때 (다시 재생은 그 마디 처음부터)
       if (S.playing) { cancelReturnToStart(); S.posAt = performance.now(); }
       btPlaying(S.playing);
@@ -3433,13 +3435,16 @@ const GPV_BOOST = (() => {
   function bkFrame() {
     BK.raf = 0;
     if (!S.playing || CLK.active || CLK.silent) return;
-    if (bkOn()) { try { cursorFast(bkNow()); } catch (e) { /* 무시 */ } }
+    if (bkOn()) { try {
+      if (S.hzSmooth) { const now = performance.now(); hzFrame(hzAudioTick(now), now); }
+      else cursorFast(bkNow()); } catch (e) { /* 무시 */ } }
     BK.raf = requestAnimationFrame(bkFrame);
   }
   function btFollow(tick) {
+    if (S.hzSmooth && bkOn()) return; // bkFrame에서 이미 지연을 반영했다.
     const d = btDelayMs();
     if (!d) { followPlayback(tick); return; }
-    const id = setTimeout(() => { BT.timers.delete(id); if (S.playing) followPlayback(tick); }, d);
+    const id = setTimeout(() => { BT.timers.delete(id); if (S.playing && !(S.hzSmooth && bkOn())) followPlayback(tick); }, d);
     BT.timers.add(id);
   }
   // 시계로 커서를 옮기는 경우: 지연만큼 이전 시각의 자리를 그린다 (재생을 시작한 자리보다 앞으로는 안 간다)
@@ -5142,7 +5147,7 @@ const GPV_BOOST = (() => {
   /* 음소거 재생: 악기·오디오 트랙을 아예 돌리지 않고 시계로 커서만 움직인다 (느린 태블릿에서 가볍게) */
   function isMuted() { return GPV_BOOST.level === 'mute' && S.mode !== 'doc'; }
   function setPlayUI(on) {
-    if (S.playing !== on) S.hzMotion = null;
+    if (S.playing !== on) hzFinish();
     if (S.playing && !on) S.pauseAt = performance.now();
     S.playing = on;
     try { document.body.classList.toggle('gpv-playing', !!on); } catch (e) { /* 무시 */ }   // 수정 모드에서 재생하는 동안 입력창 숨김(CSS)
@@ -5229,7 +5234,8 @@ const GPV_BOOST = (() => {
       if (tick >= end) { S.lastTick = end - 1; silentStop(); scheduleReturnToStart(); return; }
       S.lastTick = tick;
       if (ENS.on) ensBeat(tick, now, map);
-      if (now - CLK.lastDraw > (GPV_CANVAS ? 50 : 33)) { CLK.lastDraw = now; followPlayback(tick); } else cursorFast(tick);
+      if (S.hzSmooth) hzFrame(tick, now);
+      else if (now - CLK.lastDraw > (GPV_CANVAS ? 50 : 33)) { CLK.lastDraw = now; followPlayback(tick); } else cursorFast(tick);
       queueClockFrame();
       return;
     }
@@ -5248,7 +5254,8 @@ const GPV_BOOST = (() => {
     if (tick >= end) tick = end - 1;
     S.lastTick = tick;
     // 화면은 초당 30번까지만 고친다 (느린 태블릿 배려). 블루투스 지연만큼 늦은 자리를 그린다.
-    if (now - CLK.lastDraw > (GPV_CANVAS ? 50 : 33)) { CLK.lastDraw = now; followPlayback(btClockTick(map, ms, tick)); } else cursorFast(btClockTick(map, ms, tick));
+    if (S.hzSmooth) hzFrame(btClockTick(map, ms, tick), now);
+    else if (now - CLK.lastDraw > (GPV_CANVAS ? 50 : 33)) { CLK.lastDraw = now; followPlayback(btClockTick(map, ms, tick)); } else cursorFast(btClockTick(map, ms, tick));
     // 소리가 늦으면 지금 시각의 자리로 건너뛴다
     const bar = es[Core.findEntry(es, tick)].index;
     const barChanged = bar !== CLK.lastBar;
@@ -6412,6 +6419,35 @@ const GPV_BOOST = (() => {
       else if (n.__tieLook && n.style) { n.style.colors.delete(K); n.__tieLook = 0; }
     }))))));
   }
+  // 오선 아래의 계이름·가사 칸 안에 윗여백을 둔다. 엔진이 계산한 빔·기둥과 셈여림 뒤에서
+  // 시작하고, 늘어난 칸만큼 다음 파트도 내려간다. 타브 위의 가사는 기존 lyMidDy가 담당한다.
+  function lyScoreRoom(effect) {
+    if (!effect || effect.__gpvRoom || typeof effect.createNewGlyph !== 'function') return;
+    const create = effect.createNewGlyph;
+    const rooms = new WeakMap();
+    effect.createNewGlyph = function (r, beat) {
+      const g = create.call(this, r, beat), staff = r.staff;
+      if (staff?.staffId !== 'score' || !g) return g;
+      let room = rooms.get(staff);
+      if (room == null) {
+        room = 0;
+        if (staff.bottomEffectInfos?.some(b => b.effect === this) && solfaOn()) {
+          // 축소할 때 글자를 위로 붙이는 양과 글자 위의 ♯·♭까지 한 줄에 같은 여백으로 계산한다.
+          const f = g.font?.size || 14, k = solfaK();
+          const rise = Math.abs(k - 1) * .55 * f + f * k * solfaUp() + solfaUpSmall(f);
+          room = Math.ceil(Math.max(3, (r.lineSpacing || 10) * .35 + rise + f * k * .50));
+        }
+        rooms.set(staff, room);
+      }
+      if (room) {
+        const layout = g.doLayout, paint = g.paint;
+        g.doLayout = function () { layout.call(this); this.height += room; };
+        g.paint = function (x, y, canvas) { paint.call(this, x, y + room, canvas); };
+      }
+      return g;
+    };
+    effect.__gpvRoom = true;
+  }
   function lyPlace(score, trackIdx) {
     try {
       if (LY_BAND === undefined) { LY_BAND = null; for (const f of AT.Environment.defaultRenderers) for (const b of (f.effectBands || [])) if (!LY_BAND && b.effect && b.effect.notationElement === AT.NotationElement.EffectLyrics) LY_BAND = b; }
@@ -6419,6 +6455,7 @@ const GPV_BOOST = (() => {
       const p = S.api.settings.display.staveProfile; let below = p === AT.StaveProfile.Tab || p === AT.StaveProfile.TabMixed;
       if (!below && p === AT.StaveProfile.Default) { const sc = score || S.score, st = sc && sc.tracks[trackIdx == null ? S.trackIndex : trackIdx] && sc.tracks[trackIdx == null ? S.trackIndex : trackIdx].staves[0]; below = !!(st && st.showTablature && !st.showStandardNotation); }
       LY_BAND.mode = below ? 3 : 2;
+      lyScoreRoom(LY_BAND.effect);
     } catch (e) { /* 무시 */ }
   }
   /* 꾸밈음은 회색 (2026-12-02 수호: 「꾸밈음은 회색으로 표시해줘, 계이름도 회색」): 숫자·기둥·날개·빔·오선 머리와 그 박의 계이름(효과 줄)까지.
@@ -10421,7 +10458,7 @@ const GPV_BOOST = (() => {
         seen.add(key); return true;
       });
     }
-    S.hzMotion = null;
+    hzFinish();
     S.systems = rows.map(s => ({
       y: s.realBounds.y, h: s.realBounds.h,
       bars: s.bars.map(b => b.index),
@@ -10503,6 +10540,7 @@ const GPV_BOOST = (() => {
     const pageNow = pageForTick(S.lastTick), kf = S.keepFrac; S.keepFrac = null; S.lastDrawnScore = S.score;
     if (kf != null && isFlow()) { showPage(Math.min(S.page, S.pages.length - 1), true); el.stage.scrollTop = kf * el.stage.scrollHeight; S.flowGoal = null; }
     else showPage(pageNow == null ? Math.min(S.page, S.pages.length - 1) : pageNow, true);
+    if (S.hzSmooth && entries().length) hzPath(entries()[0].start);
     drawCursor(S.lastTick);
     drawLoop();
     try { neAfterLayout(); } catch (e) { console.warn('숫자 커서', e); }
@@ -10574,6 +10612,9 @@ const GPV_BOOST = (() => {
   function hzWant() { return S.mode !== 'doc' && hzOnFor(); }
   function hzBtn() { const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
+    hzFinish();
+    S.hzSmooth = !!(on && window.GPV_PHONE?.on && hzAllParts());
+    el.paper.classList.toggle('hz-mobile', S.hzSmooth);
     S.hz = on; el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
   { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
@@ -10581,16 +10622,72 @@ const GPV_BOOST = (() => {
   /* 따라가기 (09:41 수호: 「커서가 30%지점까지 가면 커서는 이제 가만히 있고 악보가 우에서 좌로 흐르듯이 … 마지막 마디가 오면 악보는 그만오고 커서가 끝까지」)
      재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 손으로 밀었으면 2.5초 동안은 따라가지 않음.
      멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
+  // 휴대폰 모든 파트 한 줄. 실제 스크롤은 가끔만 맞추고 그 사이에는 악보와 커서를 한 묶음으로 옮긴다.
+  function hzFinish(commit = true) {
+    const v = S.hzView;
+    S.hzView = S.hzAudio = S.hzMotion = S.hzLabelAt = null;
+    if (!v) return;
+    el.clip.style.transform = '';
+    if (commit) {
+      el.paper.scrollLeft = v.goal;
+      S.hzSelf = el.paper.scrollLeft;
+    }
+  }
+  function hzMeasure() {
+    const p = el.paper, vw = p.clientWidth, base = p.scrollLeft;
+    return { vw, offset: el.clip.offsetLeft, limit: Math.max(0, p.scrollWidth - vw), base, goal: base };
+  }
+  function hzMove(v, goal) {
+    if (goal === v.goal) return;
+    // 아주 긴 악보도 화면 한 폭 이내에서만 평행 이동. 반복·탐색은 즉시 새 위치에 맞춘다.
+    if (goal < v.base - 1 || goal - v.base > v.vw * .75 || goal === v.limit) {
+      el.paper.scrollLeft = Math.floor(goal);
+      S.hzSelf = v.base = el.paper.scrollLeft;
+    }
+    v.goal = goal;
+    el.clip.style.transform = 'translate3d(' + (v.base - goal).toFixed(3) + 'px,0,0)';
+  }
+  // 소리 알림의 도착 간격만 불규칙할 때, 화면 시계를 조금씩 맞춘다. 재생 시각과 블루투스 보정은 그대로.
+  function hzAudioTick(now) {
+    const target = bkRaw(), a = S.hzAudio, dt = a && now - a.now;
+    let tick = target, rate = BK.rate;
+    if (a && dt > 0 && dt < 100 && BK.tick >= a.source && now - BK.wall < 260 &&
+        Math.abs(target - a.tick - dt * rate) < rate * 100) {
+      rate = a.rate + (rate - a.rate) * (1 - Math.exp(-dt / 90));
+      const next = a.tick + dt * rate;
+      tick = Math.max(a.tick, next + (target - next) * (1 - Math.exp(-dt / 65)));
+      const end = S.loop?.active && S.api?.playbackRange?.endTick || S.endTick;
+      if (end > 0) tick = Math.min(tick, end - 1);
+    }
+    S.hzAudio = { now, tick, rate, source: BK.tick };
+    return tick;
+  }
+  function hzFrame(tick, now) {
+    if (!S.layoutReady) return;
+    if (S.hzLabelAt == null) CUR.c = null; // 첫 화면은 정지 표시도 해제한다.
+    if (S.hzLabelAt == null || now - S.hzLabelAt >= (el.app.classList.contains('hl-green') ? 32 : 80)) {
+      S.hzLabelAt = now;
+      followPlayback(tick, true);
+    } else cursorFast(tick);
+  }
   function hzFlow(x, tick, barIndex) {
     const now = performance.now(), P = el.paper;
     if (S.hzUserT != null && now - S.hzUserT < 2500) { S.hzMotion = null; return x; }
-    const vw = P.clientWidth, offset = el.clip.offsetLeft, limit = Math.max(0, P.scrollWidth - vw);
+    const v = S.hzSmooth && (S.hzView || (S.hzView = hzMeasure()));
+    const vw = v ? v.vw : P.clientWidth;
+    const offset = v ? v.offset : el.clip.offsetLeft;
+    const limit = v ? v.limit : Math.max(0, P.scrollWidth - vw);
     if (!vw || !limit) return x;
     const anchor = vw * 0.3 - offset;
     const goal = clamp(x - anchor, 0, limit);
     // 늦게 도착한 재생 알림만 무시한다. 실제 반복·탐색은 새 위치로 즉시 이동한다.
     const prev = S.hzMotion;
     if (prev && tick < prev.tick && prev.tick - tick < 240 && barIndex <= prev.bar && Math.abs(x - prev.x) < vw * 0.5) return prev.cursor;
+    if (v) {
+      hzMove(v, goal);
+      S.hzMotion = { x, tick, bar: barIndex, cursor: x };
+      return x;
+    }
     if (Math.abs(P.scrollLeft - goal) > 0.25) P.scrollLeft = goal;
     S.hzSelf = P.scrollLeft;
     // 실제로 스크롤된 양만큼 커서도 옮겨서 화소 단위 반올림 때문에 좌우로 떨리지 않게 한다.
@@ -10668,8 +10765,14 @@ const GPV_BOOST = (() => {
     if (ax < L + 4 || ax + Math.min(w, vw * 0.3) > L + vw * 0.9) { P.scrollLeft = Math.max(0, ax - vw * 0.1); S.hzSelf = P.scrollLeft; } }
   /* 가로 한 줄의 휠 이동. 마우스와 손가락으로 끄는 동작은 setupPaperInput에서 함께 처리한다. */
   { const P = el.paper;
-    P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; S.hzSelf = null; if (S.hz) S.hzUserT = performance.now(); }, { passive: true });
-    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); S.hzUserT = performance.now(); S.hzSelf = null; P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
+    const reset = () => { if (S.hzView) hzFinish(); };
+    window.addEventListener('resize', reset);
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(reset);
+      ro.observe(P); ro.observe(el.clip);
+    }
+    P.addEventListener('scroll', () => { if (S.hzSelf != null && Math.abs(P.scrollLeft - S.hzSelf) < 2) return; if (S.hzView) hzFinish(false); S.hzSelf = null; if (S.hz) S.hzUserT = performance.now(); }, { passive: true });
+    P.addEventListener('wheel', e => { if (!S.hz || e.ctrlKey) return; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; e.preventDefault(); if (S.hzView) hzFinish(); S.hzUserT = performance.now(); S.hzSelf = null; P.scrollLeft += (e.deltaMode === 1 ? d * 16 : d); }, { passive: false }); }
   function a4Layout(surface) {
     if (!surface) return false;
     if (S.hz) return false;   // 가로 한 줄: A4 종이로 나누지 않음
@@ -10809,8 +10912,12 @@ const GPV_BOOST = (() => {
     if (bar.classList.contains('idle') !== idle) { bar.classList.toggle('idle', idle); beat.classList.toggle('idle', idle); }
     { const k = bb.x + ',' + sy.y + ',' + bb.w + ',' + sy.h; if (bar.dataset.k !== k) { bar.dataset.k = k; Object.assign(bar.style, { left: bb.x + 'px', top: sy.y + 'px', width: bb.w + 'px', height: sy.h + 'px' }); hzFollow(bb.x, bb.w);
       // 합주 깜빡임은 오선·타브 줄 안쪽만 (2026-12-05 18:52 수호: 「깜빡이는 영역을 탭이나 오선지 안쪽만」) — 줄마다 칸을 하나씩
-      const st = (sy.staffs || []).map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = st || '<i class="cbs" style="top:0;height:100%"></i>';
-      beat.innerHTML = (sy.staffs || []).map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
+      if (!S.hzSmooth || bar._staffRow !== sy || beat._staffRow !== sy) {
+        bar._staffRow = beat._staffRow = sy;
+        const st = (sy.staffs || []).map(t => '<i class="cbs" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join(''); bar.innerHTML = st || '<i class="cbs" style="top:0;height:100%"></i>';
+        beat.innerHTML = (sy.staffs || []).map(t => '<i class="cbl" style="top:' + Math.round(t.y) + 'px;height:' + Math.round(t.h) + 'px"></i>').join('');
+      }
+    } }   // 짧은 빨간 선 모드용   // 마디가 바뀔 때만 (느린 태블릿: 매번 고치면 화면 계산이 늘었다)
     // 박자 선: 지금 박의 음표 자리에서 다음 박으로 흘러간다
     const list = S.beats && S.beats.get(e.index) || [];
     const c = CUR.c;
@@ -11131,13 +11238,13 @@ const GPV_BOOST = (() => {
     return p == null ? null : p;
   }
 
-  function followPlayback(tick) {
+  function followPlayback(tick, fast = false) {
     if (!S.layoutReady || voxCover()) return;
     if (S.playing) { S.posTick = tick; S.posAt = performance.now(); } else S.posAt = null;
     /* 혼자 볼 때(합주 아님)의 초록 커서: 박이 시작된 뒤 0.1초 동안 마디를 첫 박 빨강·나머지 박 초록으로 (2026-12-06 수호: 「초록, 합주 하지 않아도 선택할 수 있게」).
        합주 때는 기기끼리 맞춘 시계로 따로 한다(ensBeat). 여기는 커서 자리(틱)만으로 — 그 박을 아직 못 보였으면 0.17초 안에서 한 번은 보여 준다 */
     if (!ENS.on && el.app.classList.contains('hl-green')) { try { let c = 'W'; if (S.playing) { const x = beatOf(tick); if (x) { const ms = (metMs(tick) - metMs(x.bs)) / Math.max(0.05, spd()); if (ms >= 0 && (ms < 100 || (ENS.shownKey !== x.key && ms < 170))) { ENS.shownKey = x.key; c = x.b === 0 ? 'R' : 'G'; } } } ensBarColor(c); } catch (e) { /* 무시 */ } }
-    drawCursor(bkOn() ? bkNow() : tick);
+    if (fast) cursorFast(tick); else drawCursor(bkOn() ? bkNow() : tick);
     if (isFlow()) {
       const p = pageForTick(tick);
       if (p != null && p !== S.page) { S.page = p; pageLabels(p); }
@@ -11223,7 +11330,7 @@ const GPV_BOOST = (() => {
   }
 
   function seekTick(tick, play) {
-    S.hzMotion = null;
+    hzFinish();
     S.seekT = performance.now();
     if (play) S.playStart = tick;   // 백스페이스: 방금 시작한 곳   // 직접 자리를 옮김 → 멈춰 있어도 그 자리로 화면을 데려감
     if (S.mode === 'doc') { if (flReady()) flSeek(0); else showDoc(0); return; }
@@ -21876,6 +21983,7 @@ const GPV_BOOST = (() => {
       }
       if (!start.horizontal) return;
       S.hzUserT = performance.now();
+      if (S.hzView) hzFinish(false);
       S.hzSelf = S.hzMotion = null;
       paper.scrollLeft = start.left + dx;
     };
@@ -21890,7 +21998,7 @@ const GPV_BOOST = (() => {
       if (!el.clip.contains(e.target) && !(hz && e.target === paper)) return;
       cancelPress();
       start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false,
-        hz, left: paper.scrollLeft, blank: e.target === paper };
+        hz, left: S.hzView?.goal ?? paper.scrollLeft, blank: e.target === paper };
       if (hz) {
         // 원래 누른 요소를 유지해 가사를 눌렀을 때와 빈 곳을 눌렀을 때를 구별한다.
         try { e.target.setPointerCapture(e.pointerId); } catch (_) {}

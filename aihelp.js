@@ -39,7 +39,7 @@
     if (token.length < 24 || token.length > 512) throw Error('검토 전용 키가 필요해요');
     const r = await fetch(GPT_HOST + '/status', {headers:{Authorization:'Bearer ' + token}, cache:'no-store', signal:AbortSignal.timeout(12000)});
     const v = await r.json(); if (!r.ok || !v.ok) throw Error(v.error || 'GPT 연결 실패');
-    gptKey = token; gptInfo = v; notify(); return v;
+    gptKey = token; gptInfo = v; notify(); setTimeout(()=>resumeReviews().catch(()=>{}),2000); return v;
   }
   function disconnectGpt() { gptKey = ''; gptInfo = null; gptLast = []; notify(); }
   async function gptAsk(prompt, img) {
@@ -174,6 +174,77 @@
   /* 깃허브 버전(클로드 밖)에서 수호 기기(관리자 암호)는 R2 저장소(r2db.js)를 클로드 db 대신 (2026-12-16) */
   function use(name) { if (root.claude && typeof root.claude.use === 'function') return root.claude.use(name).catch(() => null);
     const R = root.SoohoR2; if (R && (name === 'db' || name === 'user')) return R[name]().catch(() => null); return Promise.resolve(null); }
+  let study=null,studyStatus='',boundKey='';
+  const studyKey=()=>String(localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim();
+  const idleBlock=()=>!!root.__soohoBusy?.();
+  async function reviewCorrection(d){
+    if(!gptLive()||idleBlock()||gptInfo.used>=gptInfo.limit)return null;
+    const token=gptKey;
+    const evidence=JSON.stringify({type:d.type,bar:d.bar,before:d.before,after:d.after});
+    if(evidence.length>15000)return null;
+    const res=await fetch(GPT_HOST+'/review',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+      body:JSON.stringify({mode:'correction',prompt:evidence,images:[]}),signal:AbortSignal.timeout(55000)});
+    if(!res.ok||!gptLive()||token!==gptKey)return null;
+    const z=(await res.json()).result;
+    if(!['agree','disagree','uncertain'].includes(z?.decision)||typeof z.reason!=='string'||!z.reason.trim())return null;
+    if(gptInfo)gptInfo.used++;
+    return {decision:z.decision,reason:z.reason.slice(0,500),method:'GPT',model:gptInfo?.model||'',scope:'change-only'};
+  }
+  async function openStudy(){
+    if(!root.SoohoStudy||!S.owner||!S.db||claudeLive()||!studyKey())return null;
+    if(study&&boundKey===studyKey())return study;
+    const auth=studyKey();
+    const client=root.SoohoStudy.client({key:studyKey,owner:()=>S.owner&&!!S.db&&studyKey()===auth&&!claudeLive(),
+      busy:idleBlock,review:reviewCorrection,status:q=>{
+        studyStatus='뮤직런 · 이번 접속 저장 확인 '+q.checked+'건 · 대기 '+q.pending+'건'+(q.error?' · '+q.error:'');
+        notify();
+      }});
+    if(!await client.start()||auth!==studyKey())return null;
+    study=client;boundKey=auth;
+    studyStatus='뮤직런 · 전송 대기 '+client.state().pending+'건';notify();
+    return client;
+  }
+  async function confirmStudy(data,at){
+    await init();const c=await openStudy();if(!c)return false;
+    return c.enqueue('owner',data,at);
+  }
+  async function pullStudy(){
+    const c=await openStudy();if(!c||idleBlock())return;
+    const index=await c.list('verdict'),fresh=[];
+    const cacheKey='sooho.study.received.'+await root.SoohoStudy.hash('verdict:'+boundKey);
+    const seen=new Set(JSON.parse(localStorage.getItem(cacheKey)||'[]'));
+    for(const row of index.slice(0,300)){
+      if(idleBlock()||c!==study||fresh.length>=16)break;
+      if(seen.has(row.id))continue;
+      const o=await c.read('verdict',row.id);
+      if(c!==study||!S.owner||studyKey()!==boundKey)return;
+      if(o.data?.kind==='owner-verdict')fresh.push({id:row.id,value:o.data});
+    }
+    if(fresh.length){
+      const records=fresh.map(x=>x.value).sort((a,b)=>a.t-b.t);
+      await importFile({text:async()=>JSON.stringify({records})},true);
+      fresh.forEach(x=>seen.add(x.id));
+      localStorage.setItem(cacheKey,JSON.stringify([...seen].slice(-500)));
+      if(fresh.length===16)setTimeout(()=>pullStudy().catch(()=>{}),15000);
+    }
+  }
+  async function resumeReviews(){
+    const c=await openStudy();if(!c||!gptLive()||idleBlock())return;
+    const [all,done]=await Promise.all([c.list('owner'),c.list('review')]);
+    const reviewed=new Set(done.map(r=>r.parent).filter(Boolean));
+    for(const r of done.filter(r=>!r.parent).slice(0,100)){
+      if(idleBlock()||!gptLive()||c!==study)return;
+      reviewed.add((await c.read('review',r.id)).data.parent);
+    }
+    for(const r of all){
+      if(idleBlock()||!gptLive()||c!==study)return;
+      if(reviewed.has(r.id)||c.reviewQueued(r.id))continue;
+      const o=await c.read('owner',r.id);
+      await c.tryReview(r.id,o.data);
+      if(gptLive()&&gptInfo.used<gptInfo.limit&&c===study&&c.reviewQueued(r.id))setTimeout(()=>resumeReviews().catch(()=>{}),30000);
+      break;
+    }
+  }
   function init() {
     if (S.ready) return S.ready;
     S.ready = Promise.all([use('sample'), use('db'), use('user')]).then(([sample, db, user]) => {
@@ -182,7 +253,9 @@
     }).then(([owner, id]) => {
       S.owner = !!owner; S.id = id; if(S.owner)recoverOwnerEdits();
       if (S.sample && S.sample.limits) return S.sample.limits().then(l => { S.limits = l; }).catch(() => {});
-    }).then(() => { hookLearn(); notify(); return state(); }).catch(() => state());
+    }).then(() => { hookLearn(); notify();
+      if(S.owner&&root.SoohoStudy&&!claudeLive())setTimeout(()=>pullStudy().catch(()=>{}),3500);
+      return state(); }).catch(() => state());
     return S.ready;
   }
 
@@ -208,9 +281,17 @@
     const o = Object.assign({ kind, t: now(), who: S.owner ? '수호' : (S.id ? '다른 사용자' : '이 기기'), page: (location.pathname.split('/').pop() || '') }, data || {}, {kind,who:S.owner?'수호':(S.id?'다른 사용자':'이 기기')});
     S.recorded++; notify();
     return init().then(() => {
-      // 관리자 기록은 서버 연결 여부와 무관하게 개인 내보내기 목록에만 보관한다.
+      // 관리자 후보와 판정은 개인 내보내기와 뮤직런의 비공개 경로만 쓴다.
       const privateReview=S.owner && ['pending','gpt-proposal','measure-pending','owner-fix','owner-verdict'].includes(kind);
-      if(privateReview)localGptPush(o);
+      if(privateReview){
+        localGptPush(o);
+        if(!claudeLive()&&kind!=='owner-fix'&&(root.SoohoStudy||studyKey())){
+          if(!root.SoohoStudy)return false;
+          const dest=kind==='owner-verdict'?'verdict':'candidate';
+          return openStudy().then(c=>c?.enqueue(dest,o,o.t)).then(Boolean).catch(()=>false);
+
+        }
+      }
       if (!S.db) { if(!privateReview)localPush(o); return false; }
       const write = S.owner ? S.db.doc('journal/' + key()).set(o)
         : S.id ? S.db.doc('usage/' + S.id).set({ last: now(), who: '다른 사용자' }, { merge: true }).catch(() => {}).then(() => S.db.doc('usage/' + S.id + '/items/' + key()).set(o)) : Promise.reject(new Error('id'));
@@ -1197,7 +1278,7 @@
     const u = URL.createObjectURL(blob), el = document.createElement('a'); el.href = u; el.download = 'ai-기록.json'; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 3000);
     return Promise.resolve(a.length);
   }
-  async function importFile(file) {
+  async function importFile(file,fromStudy=false) {
     await init();
     if(!file||typeof file.text!=='function'||file.size>25000000)throw Error('기록 파일은 25MB 이하로');
     const t=await file.text();if(t.length>25000000)throw Error('기록 파일이 너무 큽니다');
@@ -1217,7 +1298,7 @@
         if(!v.title||!v.type)continue;
         const e=ownerEditEntry(v),prev=e?.target&&currentOwnerEdits().find(z=>z.target===e.target);
         if(prev&&(prev.at>e.at||sameVerdict(prev,e)))continue;
-        rememberOwnerEdit(v);await record('owner-verdict',v);n++;continue;
+        rememberOwnerEdit(v);if(fromStudy)localGptPush(v);else await record('owner-verdict',v);n++;continue;
       }
       const o=Object.assign({},r,{importedFrom:String(r.who||'이 기기').slice(0,80),importedAt:now()});
       if(r.kind==='pending'&&S.db&&S.owner){
@@ -1246,11 +1327,12 @@
       '<div data-ar style="font-size:13px;color:#2e6b3a;margin-top:4px"></div>' +
       '<div data-m role="status" style="font-size:13px;color:#5b4a8a;min-height:18px;margin-top:4px"></div>';
     const gptBox=document.createElement('div');gptBox.hidden=true;gptBox.style.cssText='margin-top:6px;';
-    gptBox.innerHTML='<div style="margin-bottom:6px"><a href="https://sooho-score-lab.lacymelon512.chatgpt.site" target="_blank" rel="noopener noreferrer">수호 악보 인식 연구실 열기</a> · 이 기기 기록을 내보내 연구실에서 검토한 뒤 확정 기록을 가져오세요.</div><label>GPT 검토 전용 키 <input type="password" data-gptkey autocomplete="off" placeholder="관리자 검토 키" style="max-width:180px"></label> <button type="button" data-gptconnect>연결</button> <button type="button" data-gptdisconnect hidden>연결 끊기</button><div data-gptmsg role="status" style="min-height:20px;font-size:12px"></div>';
+    gptBox.innerHTML='<div style="margin-bottom:6px"><a href="https://sooho-score-lab.lacymelon512.chatgpt.site" target="_blank" rel="noopener noreferrer">수호 악보 인식 연구실 열기</a> · 관리자 기록을 자동으로 모읍니다. GPT 연결 시 수정 전후도 검토하며 일일 한도를 사용합니다. <span data-study></span></div><label>GPT 검토 전용 키 <input type="password" data-gptkey autocomplete="off" placeholder="관리자 검토 키" style="max-width:180px"></label> <button type="button" data-gptconnect>연결</button> <button type="button" data-gptdisconnect hidden>연결 끊기</button><div data-gptmsg role="status" style="min-height:20px;font-size:12px"></div>';
     box.appendChild(gptBox);host.appendChild(box);
     const $ = q => box.querySelector(q);
     const paint = st => {
       gptBox.hidden = !st.owner || st.claude;
+      $('[data-study]').textContent=st.owner&&studyStatus?studyStatus+(st.gpt?' · AI 검수 연결됨':' · AI 검수 대기'):'';
       $('[data-gptconnect]').hidden=st.gpt; $('[data-gptkey]').hidden=st.gpt; $('[data-gptdisconnect]').hidden=!st.gpt;
       $('[data-st]').textContent = st.gpt ? `GPT 연결됨 · 숫자·가사·마디·코드·빠르기 검토 · 미확정 후보 별도 기록` : st.claude ? `내 Claude 연결됨 · 실시간으로 묻고 배워요 (물음 ${st.asked} · 배움 ${st.taught} · 기록 ${st.recorded})`
         : st.anyAi && !st.owner ? '기록만 남겨요 (주인이 나중에 Claude로 검사·학습)'
@@ -1269,8 +1351,12 @@
     return box;
   }
 
-  function reset() { disconnectGpt(); S.ready = null; S.db = null; S.user = null; S.owner = false; S.id = null; S.flushed=false; }   // 깃허브 버전에서 수호 암호를 처음 넣었을 때 R2 저장소로 다시 시작 (2026-12-16)
-  root.AIHelp = { connectGpt, disconnectGpt, undoGpt, noteAdd, notesOf, askJson, askImages, docGet, docSet, colAll, reset, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, reviewMeasures, reviewParts, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, ownerLearningSummary, onChange: f => S.listeners.push(f) };
+  function reset() { study=null;boundKey=studyStatus="";disconnectGpt(); S.ready = null; S.db = null; S.user = null; S.owner = false; S.id = null; S.flushed=false; }   // 깃허브 버전에서 수호 암호를 처음 넣었을 때 R2 저장소로 다시 시작 (2026-12-16)
+  if(root.addEventListener && root.SoohoStudy){
+    const sync=()=>{if(S.owner&&!idleBlock())pullStudy().catch(()=>{});};
+    root.addEventListener('focus',sync);root.addEventListener('online',sync);
+  }
+  root.AIHelp = { confirmStudy, connectGpt, disconnectGpt, undoGpt, noteAdd, notesOf, askJson, askImages, docGet, docSet, colAll, reset, readTab, lineImages, hook, fixDocId, saveFix, fixesOf: fp => FIXES[fp] || null, init, state, improve, reviewMeasures, reviewParts, archive, startup, compareAll, sigOf, archList, fingerprint, loadFixes, reviewPending, pendingCount, note, record, panel, exportLocal, importFile, ownerLearningSummary, onChange: f => S.listeners.push(f) };
   init();
   // 프로그램을 시작하면(조금 뒤, 화면이 뜬 다음) 보관한 악보 비교·개선 작업을 시작한다
   if (typeof document !== 'undefined') setTimeout(() => { try { startup(); } catch (e) { /* 무시 */ } }, 6000);

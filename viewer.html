@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 10:18">
+  <meta name="sooho-upgrade" content="2026-12-18 10:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2376,7 +2376,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <link rel="author" href="homr-web/v063/NOTICE" title="HOMR Web 기여자와 모델 출처">
 <script src="resume.js?v=8"></script>
 <script>if(window.SoohoResume)window.SoohoResume.settings("viewer",["gpv.","sooho.solfa"],["gpv.phone","gpv.phoneScale","gpv.phoneHere","gpv.fixDev","gpv.myInst","gpv.btSync"]);</script>
-<script src="aihelp.js?v=23"></script>
+<script src="music-study.js?v=1"></script>
+<script src="aihelp.js?v=24"></script>
 <script src="tabgp.js?v=22"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -11584,12 +11585,67 @@ const GPV_BOOST = (() => {
   const NE = { on: false, kind: 'tab', lyr: new Map(), lyr0: new Map(), boxes: [], bb: [], barsB: [], sel: null, at: null, undo: [], dirty: false, typed: '', typedAt: 0, timer: null, edits: new Map(), bars2: new Set(), sig0: new Map(), dirtyBars: new Set(), mode: new Map(), bad: [], key: '', key2: '', keep: null, pad: null, cur: null, pending: false };
   const NE_MAX = 24;
   /* 수정 모드 버튼(2026-11-30 수호 요청): 켰을 때만 숫자를 눌러 고를 수 있다. 꺼져 있으면 누르면 평소처럼 그 마디로 간다. */
+  // 편집 직전 상태를 별도로 보존한다. 자동 저장이나 화면 갱신이 완료 기록을 없애지 않게 한다.
+  const studySession={bars:new Map(),lyrics:new Map(),score:null,track:-1};
+  function studyReset(){
+    studySession.bars.clear();studySession.lyrics.clear();
+    studySession.score=S.score;studySession.track=S.trackIndex;
+  }
+  function studyBefore(bi,rec,lyrics=false){
+    if(!NE.on)return;
+    if(studySession.score!==S.score||studySession.track!==S.trackIndex)studyReset();
+    const map=lyrics?studySession.lyrics:studySession.bars;
+    try{if(rec&&!map.has(bi))map.set(bi,JSON.parse(JSON.stringify(rec)));}catch(_){}
+  }
+  function studyConfirm(type,before,after,bar=null,source='complete'){
+    try{
+      if(!window.AIHelp?.confirmStudy||!S.score)return;
+      const rows={type,bar,source,confirmed:true,review:'pending',song:String(S.score.title||S.fileName||''),
+        file:String(S.fileName||''),track:[S.trackIndex,S.score.tracks?.[S.trackIndex]?.name||''],
+        bars:S.score.masterBars.length,engine:viewerRecognition.version(),before,after};
+      const audio=AUX.bytes,name=AUX.name||'',at=Date.now();
+      const snap=JSON.parse(JSON.stringify(rows));
+      Promise.resolve(reviewAudioId(audio)).catch(()=>'').then(id=>{
+        snap.audio=id||('no-fingerprint:'+name);
+        return window.AIHelp.confirmStudy(snap,at);
+      }).catch(()=>{});
+    }catch(_){}
+  }
+  function studyFinish(source){
+    if(studySession.score!==S.score||studySession.track!==S.trackIndex)return;
+    for(const [i,rec] of studySession.bars){
+      try{
+        const compact=r=>({meter:r.ts,notes:neSig(r),tempo:r.tp,initial:r.t0,
+          beats:r.b.map(b=>[b.ch||b.p.text||'',b.diagram||null,b.p,b.n]),narration:r.narration||''});
+        const a=compact(rec),b=compact(neBarRec(i));
+        if(JSON.stringify(a)!==JSON.stringify(b))studyConfirm('bar',a,b,i+1,source);
+      }catch(_){}
+    }
+    for(const [i,rec] of studySession.lyrics){
+      const small=r=>({text:r.t||'',align:r.a||'N',offset:r.x||0});
+      const a=small(rec),b=small(NE.lyr.get(i)||lyGet(i));
+      if(JSON.stringify(a)!==JSON.stringify(b))studyConfirm('barLyrics',a,b,i+1,source);
+    }
+    studyReset();
+  }
+  function studySync(rec){
+    const compact=y=>y?{bpm:y.bpm,offset:y.off,nudge:y.nudge,points:y.pts,method:y.method,skip:y.skipHead}:null;
+    let old=null;
+    try{
+      const prior=JSON.parse(localStorage.getItem('gpv.syncOk.'+recKey())||'null');
+      if(rec.ident&&rec.ident===prior?.ident)old=prior.sync;
+      if(!old){const undo=JSON.parse(localStorage.getItem(syncUndoKey())||'[]')[0];
+        if(rec.ident&&rec.ident===undo?.ident)old=undo.sync;}
+    }catch(_){}
+    studyConfirm('sync',compact(old),compact(rec.sync),null,'sync-ok');
+  }
   function neMode(on) {
+    if(on&&!NE.on)studyReset();
     const neWas = !!NE.on;
     NE.on = !!on; NE.autoOn = false;
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
     /* 12-14 05:31 수호: 공유 악보에 올리는 것은 「✅ 수정 완료」를 눌렀을 때만 — 「수정 그만」(그 밖의 끝내기)은 올리지 않는다 */
-    if (neWas && !NE.on) { const f = !!SHA.force; SHA.force = false; if (f) setTimeout(() => { try { shAutoUpdate(true); } catch (e) { /* 무시 */ } }, 800); else { try { clearTimeout(SHA.soon); } catch (e) { /* 무시 */ } } }
+    if (neWas && !NE.on) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if (f) setTimeout(() => { try { shAutoUpdate(true); } catch (e) { /* 무시 */ } }, 800); else { try { clearTimeout(SHA.soon); } catch (e) { /* 무시 */ } } }
     if (on) { try { pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear(); } catch (x) { /* 무시 */ } }   // 수정 모드로 들어오기 전에 눌렀던 「재생」 예약은 취소 (2026-12-03: 영역 지정 중 재생 방지)
     const b = document.getElementById('btnEdit'), t = document.getElementById('btnEditText');
     if (b) { b.setAttribute('aria-pressed', NE.on ? 'true' : 'false'); } try { document.querySelector('.app').classList.toggle('ne-on', NE.on); } catch (e) { /* 무시 */ }   // 색은 CSS(.ne-on · aria-pressed) — 형광색
@@ -12137,6 +12193,7 @@ const GPV_BOOST = (() => {
     let before; try { before = neBarRec(bi); } catch (e) { console.warn(e); return false; }
     if (fn() === false) return false;
     try { SHA.dirty = S.fileName || ''; shDirtyMark(S.fileName, true); } catch (e) { /* 무시 */ }   // 공유 악보 자동 수정용: 이 곡을 고쳤다 (새로고침해도 남게 기기에도)
+    studyBefore(bi,before);
     if (!NE.sig0.has(bi)) NE.sig0.set(bi, neSig(before));
     try { neHistAdd({ bi, rec: before }); } catch (e) { /* 무시 */ }   // 수정 기록(날짜가 지나도 되돌릴 수 있게)
     NE.undo.push({ bi, rec: before, was: NE.bars2.has(bi), at: NE.at ? Object.assign({}, NE.at) : null, grp: grp || 0 }); if (NE.undo.length > 400) NE.undo.shift(); NE.redo = [];
@@ -12402,7 +12459,7 @@ const GPV_BOOST = (() => {
     let to = bi; while (to + 1 < mbs.length && mbs[to + 1].timeSignatureNumerator === o[0] && mbs[to + 1].timeSignatureDenominator === o[1]) to++;
     const had = []; for (let i = bi; i <= to; i++) if (NE.bars2.has(i)) had.push(i);
     NE.undo.push({ ts: true, from: bi, to, old: o, nw: [num, den], had, at: Object.assign({}, NE.at) }); NE.redo = [];
-    for (let i = bi; i <= to; i++) { if (!NE.sig0.has(i)) NE.sig0.set(i, neSig(neBarRec(i))); mbs[i].timeSignatureNumerator = num; mbs[i].timeSignatureDenominator = den; NE.bars2.add(i); NE.dirtyBars.add(i); }
+    for (let i = bi; i <= to; i++) { studyBefore(i,neBarRec(i)); if (!NE.sig0.has(i)) NE.sig0.set(i, neSig(neBarRec(i))); mbs[i].timeSignatureNumerator = num; mbs[i].timeSignatureDenominator = den; NE.bars2.add(i); NE.dirtyBars.add(i); }
     try { neRefinishOf(S.score, bi); } catch (e) { console.warn(e); }
     NE.dirty = true; NE.pending = true; neDraftSoon(); document.getElementById('neTsRow').hidden = true; neShow(); clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 300);
     toast((bi + 1) + '~' + (to + 1) + '마디를 ' + num + '/' + den + ' 박자로 바꿨어요. 길이가 안 맞는 마디는 빨갛게 보여요.', 4500);
@@ -12918,6 +12975,7 @@ const GPV_BOOST = (() => {
       if (fix && NE.bars2.has(bi)) { try { const rec = neBarRec(bi); logs.push({ bar: bi + 1, was: NE.sig0.get(bi) || '', now: neSig(rec), ts: rec.ts.join('/'), chords: rec.b.map(o => o.ch || o.p.text || '').filter(Boolean).join(' '), file: S.fileName || '', title: (S.score && S.score.title) || '', engine: viewerRecognition.version() }); } catch (e) { /* 무시 */ } } });
     if (fix) NE.lyr.forEach((r, bi) => { const o = NE.lyr0.get(bi); if (o != null && String(o).trim() !== String(r.t || '').trim()) logs.push({ bar: bi + 1, lyricWas: String(o), lyricNow: String(r.t || ''), file: S.fileName || '', title: (S.score && S.score.title) || '' }); });
     NE.dirtyBars = new Set(); if (!quiet) pend.clear();
+    if (fix) { try{studyFinish('error-fix');}catch(_){} }
     if (logs.length) neFixLog(logs);
     const bars = []; Array.from(NE.bars2).sort((p, q) => p - q).forEach(bi => { try { const rec = neBarRec(bi); bars.push({ i: bi, s: NE.sig0.get(bi) || neSig(rec), r: rec, m: NE.mode.get(bi) || 'arr' }); } catch (e) { /* 무시 */ } });
     const lys = []; NE.lyr.forEach((r, bi) => { if (r.a != null) lys.push(bi + ':' + r.a + ':' + (r.x || 0) + ':' + encodeURIComponent(r.t || '')); });
@@ -12934,6 +12992,7 @@ const GPV_BOOST = (() => {
   }
   // 악보를 열 때: 전에 저장한 「고친 마디」를 다시 넣는다. 다시 변환해서 마디 수가 달라졌으면 고치기 전 모습(지문)으로 자리를 맞춘다
   function neLoad(score, fileName) {
+    studyReset();
     NE.fixPend = new Set();   // 곡을 바꿀 때 이전 곡의 자동 저장 대기 마디를 가져오지 않는다
     clearTimeout(NE.timer); NE.timer = null; NE.pending = false;
     NE.sel = null; NE.at = null; NE.undo = []; NE.redo = []; NE.quiet = false; NE.dirty = false; NE.edits = new Map(); NE.boxes = []; NE.bb = []; NE.barsB = []; NE.keep = null; NE.bars2 = new Set(); NE.sig0 = new Map(); NE.bad = []; NE.dirtyBars = new Set(); NE.mode = new Map();
@@ -14268,6 +14327,7 @@ const GPV_BOOST = (() => {
     if (!LY.sess || LY.pad.hidden) LY.sess = { orig: new Map(), lyr: new Set(NE.lyr.keys()), dirty: !!NE.dirty, undoN: NE.undo.length, scale: (() => { try { return localStorage.getItem('gpv.lyScale'); } catch (e) { return null; } })(), color: (() => { try { return localStorage.getItem('gpv.lyColor'); } catch (e) { return null; } })() };
     if (!LY.sess.orig.has(bi)) { const g0 = lyGet(bi); LY.sess.orig.set(bi, { a: g0.a || 'N', t: g0.t || '', x: g0.x || 0 }); }
     LY.bar = bi;
+    studyBefore(bi,NE.lyr.get(bi)||lyGet(bi),true);
     if (!NE.lyr0.has(bi)) NE.lyr0.set(bi, lyGet(bi).t);   // 고치기 전 가사(인식 결과)를 기억 → 저장할 때 인식 학습에 씀
     // 가사 보기가 꺼져 있으면 켠다
     try { if (!lyricOn()) { localStorage.setItem('gpv.lyricOn', '1'); const ck = document.getElementById('chkLyric'); if (ck) ck.checked = true; NE.pending = true; clearTimeout(NE.timer); NE.timer = setTimeout(neRender, 300); } } catch (e) { /* 무시 */ }
@@ -14414,7 +14474,7 @@ const GPV_BOOST = (() => {
     let body = ''; try { body = JSON.stringify(data); } catch (e) { return false; }
     if (!body || body.length > 1900000) return false;
     let ok = false;
-    try { const r = await fetch(SOUND_HOST + '/learn/' + encodeURIComponent(name), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }); ok = r.ok; } catch (e) { ok = false; }
+    try { const r = await fetch(SOUND_HOST + '/learn/' + encodeURIComponent(name), { method:'PUT',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+String(localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey')||'').trim()},body }); ok = r.ok; } catch (e) { ok = false; }
     const q = learnQ(); if (ok) delete q[name]; else q[name] = data; learnQSet(q);
     return ok;
   }
@@ -17955,7 +18015,12 @@ const GPV_BOOST = (() => {
     } catch (e) { console.warn('싱크 완료로 돌아가기', e); } }
   const syncUndoKey = () => 'gpv.syncUndo.' + recHash(songKey(S.fileName || '') + '|' + (AUX.name || ''));
   function syncUndoPush(why) { try { if (!AUX.sync) return; const k = syncUndoKey(); let a = []; try { a = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { a = []; }
-      a.unshift({ at: Date.now(), why: why || '', sync: AUX.sync }); localStorage.setItem(k, JSON.stringify(a.slice(0, 5))); } catch (e) { /* 무시 */ } }
+      const item={ at:Date.now(),why:why||'',sync:AUX.sync };a.unshift(item);
+      const bytes=AUX.bytes;reviewAudioId(bytes).then(ident=>{
+        if(!ident)return;
+        const items=JSON.parse(localStorage.getItem(k)||'[]'),row=items.find(v=>v.at===item.at&&v.why===item.why);
+        if(row){row.ident=ident;localStorage.setItem(k,JSON.stringify(items));}
+      }).catch(()=>{}); localStorage.setItem(k, JSON.stringify(a.slice(0, 5))); } catch (e) { /* 무시 */ } }
   async function syncUndo() { try { const k = syncUndoKey(); const a = JSON.parse(localStorage.getItem(k) || '[]') || []; let x = a.shift();
       if ((!x || !x.sync) && S.score && AUX.bytes) { const ok = await auxOkLoad(); if (ok) x = { sync: ok, why: '', okRec: true }; }   /* 기억이 없으면(이 기능 전에 바뀐 싱크) 마지막으로 「✅ 싱크 완료」한 싱크로 */
       if (!x || !x.sync || !S.score) { toast('되돌릴 싱크가 없어요', 2500); return; }
@@ -18072,6 +18137,7 @@ const GPV_BOOST = (() => {
       rec.meter=reviewMeter(savedScore);
       try { rec.ident=await reviewAudioId(savedAudio); } catch (_) {}
       if(S.score!==savedScore || AUX.bytes!==savedAudio || AUX.sync!==savedSync || recKey()!==savedKey) return;
+      try{studySync(rec);}catch(_){}
       try { localStorage.setItem('gpv.syncOk.' + savedKey, JSON.stringify(rec)); } catch (e) { /* 무시 */ }
       try { const w = recWins(); w[kind] = (w[kind] || 0) + 1; localStorage.setItem('gpv.syncWin', JSON.stringify(w)); } catch (e) { /* 무시 */ }
       let saved = false; const H = window.AIHelp;
@@ -20173,7 +20239,7 @@ const GPV_BOOST = (() => {
       try { await lySttReview(ta, p.querySelector('#lySttLang').value || 'ko', say, { noRef: true }); } catch (e) { console.warn('받아 적기 Claude 검토', e); }   // 받아적기는 음원만 — 악보 가사·그전 가사는 참고하지 않음 (12-13 23:18 수호)   // 잘못 들은 글자 고치기 (TODO 노래방 자막 5번)
       try { if (ta.value.trim()) voxUserSave(ta.value); } catch (e) { console.warn('보컬 자막 저장', e); }   // 받아 적은 가사 칸의 줄 = 자막 줄 (다른 기기도 받게 기록에) (12-15 01:03)
       lySyncDocPut(ta.value, 'stt');   // 받아 적은 결과를 곡마다 기록에 → 어느 기기든 가사 칸 보기에 (TODO 1번)
-      try { localStorage.setItem(lyDraftKey() + '.stt', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ }   // 받아 적은 그대로 — 「오류 수정 완료」가 고친 것과 견줌
+      try { const panel=ta.closest('#lySyncDlg');if(panel)panel.__studyBase=ta.value;localStorage.setItem(lyDraftKey() + '.stt', ta.value.slice(0, 60000)); } catch (e) { /* 무시 */ }   // 받아 적은 그대로 — 「오류 수정 완료」가 고친 것과 견줌
       lyDraftSave();
       try { p.dataset.raw = ''; lyChips(p); } catch (e) { /* 무시 */ }
       /* 받아 적은 낱말 시각을 프로그램 기록(sttLog/)에도 남긴다 — 틀렸을 때 Claude 가 실제 값을 보고 고칠 수 있게 (2026-12-06) */
@@ -20252,6 +20318,7 @@ const GPV_BOOST = (() => {
         try { lyDraftSave(); } catch (e) { /* 무시 */ }
         try { voxUserSave(fixed); } catch (e) { console.warn('보컬 자막 저장', e); }
         lyFixLinesSave(fixed);   // 문장 나눔 기준(끊긴 문장 잇기가 봄)
+        studyConfirm('lyrics',p.__studyBase??(raw||null),fixed,null,'lyric-fix');p.__studyBase=fixed;
         lySyncDocPut(fixed, 'fix');
         toast('저장했어요. 지금 악보 그대로 공유 악보에 올려요.', 2500);
         p.hidden = true; if (AUX.pad) AUX.pad.hidden = true;
@@ -20261,7 +20328,8 @@ const GPV_BOOST = (() => {
       /* 누를 때마다 지금 가사 칸 글을 저장하고 단추가 잠깐 반짝임 — 이미 완료인 때도 다시 저장 (12-15 00:53 수호: 「가사 싱크 완료된 상태에서 누르면 아무 변화가 없어, 잠시 반짝이게 해 줘 그리고 다시 저장해'」).
          저장 = 가사 칸 글(이 기기)·보컬 자막 완성본·기록(vox/sync_…, how 'done'). 악보에 붙은 가사 자리는 건드리지 않음 */
       p.querySelector('.lydone').addEventListener('click', ev => { const b = ev.currentTarget, t = p.querySelector('#lySyncText').value;
-        try { lyDraftSave(); } catch (e) { /* 무시 */ } if (t.trim()) { try { voxUserSave(t); } catch (e) { console.warn('보컬 자막 저장', e); } lySyncDocPut(t, 'done'); }
+        try { lyDraftSave(); } catch (e) { /* 무시 */ } if (t.trim()) { try { voxUserSave(t); } catch (e) { console.warn('보컬 자막 저장', e); } let priorText='';try{priorText=localStorage.getItem(lyDraftKey()+'.stt')||'';}catch(_){}
+          studyConfirm('timing',p.__studyBase??(priorText||null),t,null,'lyric-time');p.__studyBase=t;lySyncDocPut(t, 'done'); }
         lyDoneSet(true);
         try { b.animate([{ filter: 'brightness(1.9)', transform: 'scale(1.06)' }, { filter: 'brightness(1)', transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' }); } catch (e) { /* 무시 */ } });   /* 다시 눌러도 풀리지 않음 (12-15 00:14 수호: 「다시 누르면 풀려요 ← 이건 누가 하라 그랬어」 — 가사 완성, 프로그램이 바꾸지 않음) */
       p.querySelector('.resync').addEventListener('click', () => { lyResync().catch(er => console.warn(er)); });   /* 창을 닫지 않고 바로 게이지 (12-13 19:03 수호: 「싱크만 다시 맞추기를 누르면 바로 게이지가 뜨지 않고 메뉴창이 꺼져 버려」) */
@@ -20317,6 +20385,7 @@ const GPV_BOOST = (() => {
     try { if (!ta.value.trim() && window.AIHelp && AIHelp.docGet) { const d = await AIHelp.docGet('vox/sync_' + voxUserKey()); if (d && d.text && !ta.value.trim()) { ta.value = d.text; lyDraftSave(); } } } catch (e) { /* 무시 */ }
     try { const j = lyJunkStrip(ta.value); if (j.n) { ta.value = j.text; lyDraftSave(); } } catch (e) { /* 무시 */ }   // 사이트 주소·숫자 낱말 빼기
     if (silent) return;
+    p.__studyBase=ta.value||null;
     p.hidden = false; try { lyChips(p); } catch (e) { /* 무시 */ } if (!p.querySelector('#lyChips') || p.querySelector('#lyChips').hidden) setTimeout(() => ta.focus(), 50);
   }
   /* 받아 적은 글을 Claude 가 검토 (2026-12-12 16:48 수호: 「클로드가 잘못된 글자도 바꿔 주면 좋아」) — 클로드 버전(주인)만.

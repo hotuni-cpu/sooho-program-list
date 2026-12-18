@@ -215,8 +215,8 @@
           ids.push(beatId++);
         }
         const [val, dots] = NOTE_VALUES[beat.units];
-        const key = val + dots;
-        if (!rhythm.has(key)) rhythm.set(key, [rhythm.size, val, dots]);
+        const key = val + dots + (beat.triplet ? 'T' : '');
+        if (!rhythm.has(key)) rhythm.set(key, [rhythm.size, val, dots, beat.triplet]);
         const refs = [];
         for (const n of beat.notes.slice().sort((a, b) => a.string - b.string)) {
           refs.push(noteId);
@@ -251,8 +251,8 @@
     w('<Voices>' + voicesX.join('') + '</Voices>');
     w('<Beats>' + beatsX.join('') + '</Beats>');
     w('<Notes>' + notesX.join('') + '</Notes>');
-    w('<Rhythms>' + [...rhythm.values()].map(([id, val, dots]) =>
-      `<Rhythm id="${id}"><NoteValue>${val}</NoteValue>${dots ? `<AugmentationDot count="${dots}"/>` : ''}</Rhythm>`).join('') + '</Rhythms>');
+    w('<Rhythms>' + [...rhythm.values()].map(([id, val, dots, triplet]) =>
+      `<Rhythm id="${id}">${triplet ? '<PrimaryTuplet num="3" den="2"/>' : ''}<NoteValue>${val}</NoteValue>${dots ? `<AugmentationDot count="${dots}"/>` : ''}</Rhythm>`).join('') + '</Rhythms>');
     w('</GPIF>');
     return o.join('\n');
   }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 19:14">
+  <meta name="sooho-upgrade" content="2026-12-18 19:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2409,7 +2409,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="drum-score.js?v=3"></script>
-<script src="tabgp.js?v=22"></script>
+<script src="tabgp.js?v=23"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
 const viewerRecognition = (() => {
@@ -2435,10 +2435,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=133', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=134', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=36', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.126',
+    version: () => window.TabScan?.engine || '4.4.128',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -24355,7 +24355,7 @@ const GPV_BOOST = (() => {
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
         const original=gpOriginal(files);
         bytes=await gpAddSrc(bytes,original.files);
-        if (opt && opt.part) { await opt.part(bytes, result.summary,uploadName); return; }
+        if (opt && opt.part) { await opt.part(bytes, result.summary,uploadName,{numberedBars:result.tab.report?.numberedBars}); return; }
         if (opt && opt.swap) {
           await opt.swap(bytes); toast('PDF 악보로 바꿔 끼웠어요: ' + result.summary, 7000); return; }
         openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
@@ -28611,7 +28611,12 @@ const GPV_BOOST = (() => {
         if (opt && Array.isArray(opt.srcOf) && opt.srcOf.length === n) { const best = opt.srcOf.slice(), map = new Array(m).fill(-1); best.forEach((j, i) => { if (j >= 0 && j < m) map[j] = i; }); M = { map, best, bd: [] }; how = 'same'; }
         // 같은 길이와 박자표의 파트는 기존 악보의 마디별 음원 시각을 그대로 물려받는다.
         // 새 파트의 독립적인 음원 추정이 인트로를 건너뛰거나 같은 자리에 두 마디를 놓지 않도록 한다.
-        if (!M && !vocal && (samePartGrid(S.score,ns) ||
+        // 인쇄된 1번부터 끝까지 확인한 기타 PDF는 시각 추정이 원본 순서를 덮어쓸 수 없다.
+        const numbered=!vocal && opt?.numberedBars===m && /기타/.test(part) && /\.pdf$/i.test(srcName) && Math.abs(n-m)<=1;
+        const shape=t=>t.staves[0].bars.map(bar=>bar.voices[0].beats.map(bt=>
+          [bt.duration,bt.dots,bt.tupletNumerator,bt.tupletDenominator,...bt.notes.map(x=>x.string+'-'+x.fret).sort()].join('/')).join('|'));
+        const originalGrid=numbered?shape(nt):null;
+        if (!M && !vocal && (numbered || samePartGrid(S.score,ns) ||
           (/\.pdf$/i.test(srcName) && /기타/.test(part) && nearPartGrid(S.score,ns)))) how='grid';
         if (!M && how!=='grid' && !vocal && AUX.bytes && AUX.sync) { try {
             busy('올린 악보를 음원에 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
@@ -28674,7 +28679,12 @@ const GPV_BOOST = (() => {
           if(points.length)base.applyFlatSyncPoints(points);
         }
         let out = new AT.exporter.Gp7Exporter().export(base, S.api.settings);
-        { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = rep >= 0 ? tracks0 : tracks0 + 1; if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요'); }
+        { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = rep >= 0 ? tracks0 : tracks0 + 1; if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요');
+          if(originalGrid){
+            const saved=shape(chk.tracks[rep>=0?rep:tw-1]);
+            if(originalGrid.some((v,i)=>v!==saved[i]))throw Error('기타 PDF의 마디 위치나 음 길이가 바뀌어 기존 악보를 유지했어요.');
+          }
+        }
         /* 올린 파트만 든 파일(공유에 「곡이름(내 악기).gp」로 올릴 것): 합친 악보에서 그 트랙만 남김 — 마디 수·빠르기는 합친 악보와 같다 */
         let partOnly = null; if (!vocal) { try { const one = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), keepT = one.tracks[rep >= 0 ? rep : one.tracks.length - 1]; one.backingTrack=undefined; one.tracks.length = 0; keepT.index = 0; one.tracks.push(keepT);
             partOnly = new AT.exporter.Gp7Exporter().export(one, S.api.settings); if (AT.importer.ScoreLoader.loadScoreFromBytes(partOnly, S.api.settings).masterBars.length !== N) partOnly = null; } catch (e) { console.warn('악보 올리기: 파트만 든 파일', e); partOnly = null; } }

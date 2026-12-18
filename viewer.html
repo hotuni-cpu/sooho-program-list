@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 14:01">
+  <meta name="sooho-upgrade" content="2026-12-18 14:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -12079,6 +12079,8 @@ const GPV_BOOST = (() => {
     }
     studyReset();
   }
+  // 손으로 바꾸기 전의 첫 값은 같은 싱크와 음원에만 사용한다.
+  const studySyncBase = new WeakMap();
   function studySync(rec){
     const compact=y=>y?{bpm:y.bpm,offset:y.off,nudge:y.nudge,points:y.pts,method:y.method,skip:y.skipHead}:null;
     let old=null;
@@ -12088,6 +12090,9 @@ const GPV_BOOST = (() => {
       if(!old){const undo=JSON.parse(localStorage.getItem(syncUndoKey())||'[]')[0];
         if(rec.ident&&rec.ident===undo?.ident)old=undo.sync;}
     }catch(_){}
+    const base=studySyncBase.get(AUX.sync);
+    if(!old && base && base.audio===AUX.bytes && base.score===S.score)old=base.value;
+    studySyncBase.delete(AUX.sync);
     studyConfirm('sync',compact(old),compact(rec.sync),null,'sync-ok');
   }
   function neMode(on) {
@@ -18514,11 +18519,11 @@ const GPV_BOOST = (() => {
   /* ✅ 싱크 완료 = 학습 표시 (12-14 20:23). 맞았다고 한 싱크의 숫자(마디 시각·방법·짝짓기 결과·🎯 다시 누른 횟수)를 기록 'sync-ok' 로 남긴다.
      🎯 을 다시 누르면 'sync-redo'(그 싱크는 틀렸다는 표시). 어느 쪽도 싱크를 저장해 다시 쓰지 않는다 — 곡을 열 때마다 새로 찾는 것은 그대로 */
   function syncLearnRow() { const sy = AUX.sync, n = S.score ? S.score.masterBars.length : 0; return { title: recTitle(), audio: AUX.name || '', n, pts: (sy.pts || []).map(v => Math.round(v * 100) / 100), bpm: sy.bpm, method: sy.method || '', dbFit: sy.dbFit || 0, barMatch: !!sy.barMatch, bm: AUX.bmLast || null, stem: AUX.stem ? AUX.stem.key : '', redo: AUX.goN || 0, algo: sy.algo || '' }; }
-  function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on = !!(AUX.sync && (AUX.okSync === AUX.sync || AUX.sync.ok)); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
+  function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on = syncIsOk(AUX.sync); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function syncOk() {
     if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎯 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }
-    if (AUX.okSync === AUX.sync) return;
-    AUX.okSync = AUX.sync; syncOkLabel();
+    if (AUX.okSync === AUX.sync && syncIsOk(AUX.sync)) return;
+    AUX.okSync = AUX.sync;
     try { AIHelp && AIHelp.record && AIHelp.record('sync-ok', syncLearnRow()); } catch (e) { /* 무시 */ }
     /* 싱크 완료한 싱크는 저장해 두고, 이 곡을 다시 불러올 때·같은 음원을 다시 연결할 때 그 싱크를 쓴다 (12-14 23:43 수호: 「싱크 완료되면 처음 불러올 때 싱크 완료된 싱크를 써 줘」 — 20:22 「저장해 다시 쓰지 않음」을 바꿈).
        🎯 싱크 맞추기·싱크 고르기·⚡ 자동완성은 눌렀을 때 전처럼 새로 맞춘다 */
@@ -18866,7 +18871,7 @@ const GPV_BOOST = (() => {
   /* 「✅ 싱크 완료」 불 (12-13 01:10 수호: 「싱크를 바꾸면 수정 완료가 불이 꺼지는 게 좋겠어, 다시 누를 때까지」) — 완료한 그때의 싱크 지문(okSig)과 지금 싱크가 다르면 완료를 푼다 */
   const syncIsOk = y => !!(y && y.ok && (!y.okSig || y.okSig === syncSigOf(y)));   // 「✅ 싱크 완료」를 눌렀고 그 뒤에 바뀌지 않은 싱크
   const syncSigOf = y => { try { return JSON.stringify([+(y.off || 0).toFixed(3), +(y.nudge || 0).toFixed(3), +(y.bpm || 0).toFixed(3), (y.pts || []).map(v => Math.round(v * 1000)), y.skipHead || 0]); } catch (e) { return ''; } };
-  function syncOkRefresh() { try { const on = !!(AUX.sync && AUX.sync.ok);
+  function syncOkRefresh() { try { syncOkLabel(); const on = syncIsOk(AUX.sync);
       document.querySelectorAll('#recBar [data-rb="ok"], #auxPad [data-a="rec-ok"]').forEach(b => { b.classList.toggle('done', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); } catch (e) { /* 무시 */ } }
   function syncOkCheck() { const y = AUX.sync; if (!y || !y.ok) return; const g = syncSigOf(y); if (!y.okSig) { y.okSig = g; return; } if (y.okSig !== g) { delete y.ok; delete y.okSig; } }
   /* 그전에 「✅ 싱크 완료」한 싱크로 돌아가기 (12-13 01:10 수호: 「그전 수정 완료한 싱크로 돌아가기도 있어야 할 것 같아」) */
@@ -20032,6 +20037,9 @@ const GPV_BOOST = (() => {
   }
   function auxTweak(kind, d) {
     if (!AUX.sync) return; if (S.playing) togglePlay();
+    const y=AUX.sync;
+    if(!studySyncBase.has(y))studySyncBase.set(y,{score:S.score,audio:AUX.bytes,
+      value:{bpm:y.bpm,off:y.off,nudge:y.nudge,pts:y.pts?.slice(),method:y.method,skipHead:y.skipHead}});
     /* 손으로 고친 싱크는 다시 켤 때 자동으로 다시 맞추지 않는다(keep) — 전에는 빠르기를 고치면 다음에 켤 때 자동 맞추기가 덮어써 고친 것이 사라졌다
        빠르기 ±: 마디마다 맞춘 싱크(pts)를 버리고 한 빠르기로 바꾸던 것을, 마디 자리 전체를 그 비율로 늘이고 줄이도록 (음원의 빠르기 흔들림은 그대로)
        (2026-12-05 수호: 「싱크가 안 맞기 시작했어, 어느 부분은 맞고 어느 부분은 안 맞아」) */
@@ -21609,7 +21617,7 @@ const GPV_BOOST = (() => {
     const ta = p.querySelector('#lySyncText'), timed = ta && /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value);
     /* 받아 적은 글이 없으면 지금 악보 가사로 칸을 만든다 (2026-12-12 16:52 수호: 「가사 칸 보기를 보컬음원 받아적기로 나온 것처럼 단어별·문장별 네모 칸들이 나와야 해」)
        보컬 자막과 같은 줄 나누기·띄어쓰기(엔진·Claude·배운 것)로 한 줄 = 자막 한 줄, 낱말마다 그 음의 소리 시각 — 받아적기 결과와 같은 모양이라 그대로 고치고 「맞추기」할 수 있다 */
-    if (!timed && ta && !ta.value.trim()) { const t = lyScoreChipsText(); if (t) { ta.value = t; lyDraftSave(); } }
+    if (!timed && ta && !ta.value.trim()) { const t = lyScoreChipsText(); if (t) { ta.value = t; p.__studyBase = t; lyDraftSave(); } }
     if (ta && /(^|\n)\s*(\d+마디\s*)?\[\d{1,2}:\d{2}/.test(ta.value)) { p.dataset.raw = ''; try { lyChips(p); } catch (e) { /* 무시 */ } }
     else if (ta && ta.value.trim()) { p.dataset.raw = '0'; try { lyChips(p); } catch (e) { /* 무시 */ } }   // 시각 없는 글도 칸으로
     else toast('이 악보에는 가사가 없어요. 이 창의 「🎧 보컬음원으로 받아적기」를 먼저 눌러 주세요.', 4500);

@@ -51,6 +51,28 @@ async function test(){
   }
   const line=D.readRow({grey,w:240,h:140,top:70,gap:12,left:0,right:239});
   assert.deepEqual(line.groups.map(q=>q.ids),[[46],[42],[42],[42],[46],[42]]);
+  // The circle around the X and the two signs above it must survive independent recognition.
+  for(let x=-8;x<=8;x++)for(let y=-8;y<=8;y++){
+    const d=Math.hypot(x/7,y/5.7);
+    if(d>.83&&d<1.17)inkAt(58+x,64+y);
+    if((!x||!y)&&Math.max(Math.abs(x),Math.abs(y))<=4)inkAt(138+x,21+y);
+  }
+  const marked=D.readRow({grey,w:240,h:140,top:70,gap:12,left:0,right:239});
+  assert.deepEqual(marked.groups.map(q=>q.ids),[[46],[92],[42],[142],[46],[42]]);
+  const hats=D.draft('single-bar hat articulations');
+  hats.bars=[Array.from({length:16},(_,i)=>i%2?[]:[[42,36],[142],[92],[46],[142,38],[51],[49],[42]][i/2])];
+  const score=a.importer.ScoreLoader.loadScoreFromBytes(D.toGP(hats,a),new a.Settings());
+  D.notation(score,a);
+  const track=score.tracks[0],bar=track.staves[0].bars[0];
+  assert.equal(track.staves[0].bars.length,1);
+  assert.equal(bar.voices.length,2);
+  assert.deepEqual(JSON.parse(score.instructions.slice('SOOHO_DRUM_V1 '.length)).closeHats,[2,8]);
+  assert.deepEqual(bar.voices[0].beats.map(b=>track.percussionArticulations[b.notes[0].percussionArticulation].id),[42,42,92,46,42,51,49,42]);
+  for(const v of bar.voices)for(const beat of v.beats)for(const n of beat.notes){
+    const id=track.percussionArticulations[n.percussionArticulation].id;
+    const expected=({36:'#255BBD',38:'#C33E31',49:'#A45607',51:'#A45607'})[id]||'#000000';
+    assert.equal(n.style.colors.get(a.model.NoteSubElement.StandardNotationNoteHead).rgba.toUpperCase(),expected);
+  }
   const noisy=picture(), draft=D.draft('ink');
   for(let x=300;x<505;x++)noisy.data.set([20,20,20,255],(414*noisy.w+x)*4);
   D.append(draft,noisy,0,[20,245,470,695,920].map(x=>({x})));
@@ -82,9 +104,9 @@ async function test(){
   assert.notEqual(beams(1)[0],2); // a real sixteenth interrupts this group
   D.notation(s,a);
   const ink=v=>bars[0].voices[v].beats[0].notes[0].style.colors.get(a.model.NoteSubElement.StandardNotationNoteHead);
-  assert(ink(0).rgba.toUpperCase()==='#008443' && ink(1).b>ink(1).r && ink(1).a===255);
+  assert(ink(0).rgba.toUpperCase()==='#000000' && ink(1).b>ink(1).r && ink(1).a===255);
   // GP stores articulation indices. Toms must also keep their own color in mixed hits.
-  const colors=new Map([[50,'#F2A900'],[48,'#008443'],[45,'#F58EBF'],[46,'#008443'],[36,'#1653B6']]);
+  const colors=new Map([[50,'#07552E'],[48,'#9ACA24'],[45,'#14BE64'],[46,'#000000'],[36,'#255BBD']]);
   for(const v of bars[1].voices)for(const beat of v.beats)for(const n of beat.notes){
     const id=s.tracks[0].percussionArticulations[n.percussionArticulation].outputMidiNumber;
     if(!colors.has(id))continue;

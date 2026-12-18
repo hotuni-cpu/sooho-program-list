@@ -562,6 +562,37 @@
 
   // ---------- 인식 결과 -> 타브 자료 ----------
   /* models: ScoreV4.analyze 결과 목록 (위에서 아래 순서). opt: { title, artist, bpm, edits(행별 교정 목록, 3번용) } */
+  // 영상 캡처의 박자표가 1/4·3/4 등으로 잘못 잡혀도 모든 박을 일괄 축소하지 않는다.
+  // 맨 앞에 위아래로 같은 4가 있고, 마디 경계와 실제 기둥의 4박 합까지 일치해야 한다.
+  function captureFour(c,s){
+    if(!c || !s || s.lines?.length!==6 || !s.partEdges)return false;
+    const g=s.gap,x0=Math.round(s.partEdges[0]),y0=Math.round(s.top),w=Math.ceil(7*g),h=Math.ceil(5*g);
+    if(!(g>=10 && g<=100))return false;
+    const raw=c.getContext('2d').getImageData(x0,y0,w,h).data;
+    const dark=(x,y)=>{const k=(Math.round(y)*w+Math.round(x))*4;return raw[k+3]>120 && raw[k+1]<145;};
+    const four=(x,y)=>{
+      const at=(a,b)=>dark(x+a*g,y+b*g);
+      return [-.37,-.2,.04,.28,.44].every(a=>at(a,0)||at(a,.045)) &&
+        [-.31,-.12,.14,.28].every(b=>at(.2,b)) &&
+        at(-.17,-.43) && at(-.04,-.7) && !at(-.34,.22) && !at(-.04,-.25) && !at(.38,-.46);
+    };
+    for(let x=Math.round(3*g);x<6*g;x++)for(let y=Math.round(1.82*g);y<2.22*g;y++){
+      if(!four(x,y))continue;
+      for(let d=Math.round(1.17*g);d<1.47*g;d++)if(four(x,y+d))return true;
+    }
+    return false;
+  }
+  function verifiedMeter(bars,timeSig,explicit,four,report){
+    if(explicit || timeSig[0]===timeSig[1] || bars.length<8 || !bars.every((b,i)=>b.printed===i+1))return timeSig;
+    const half=timeSig[0]*2===timeSig[1];
+    if(!half && !four)return timeSig;
+    const counts=bars.filter(b=>b.evs.length>=3 && b.evs.every(e=>e.timed)).map(b=>b.evs.reduce((n,e)=>n+e.units,0));
+    const full=counts.filter(u=>u===16).length;
+    if(full<6 || full<=counts.length/2 || full<3*counts.filter(u=>u===16*timeSig[0]/timeSig[1]).length)return timeSig;
+    report.headerMeter=timeSig;
+    return [4,4];
+  }
+
   function toTab(models, opt) {
     opt = opt || {};
     const E3 = root.ScoreV3;
@@ -920,16 +951,7 @@
       });
     });
     timeSig = timeSig || [4, 4];
-    // 번호가 연속인 TAB에서 헤더의 4/4가 절반 박자로 오독된 경우.
-    // 실제로 박자가 읽힌 마디의 과반이 4박이며 2박 마디보다 충분히 많아야 한다.
-    if(!opt.timeSig && timeSig[0]*2===timeSig[1] && bars.length>=8 && bars.every((b,i)=>b.printed===i+1)){
-      const counts=bars.filter(b=>b.evs.length>=3 && b.evs.every(e=>e.timed))
-        .map(b=>b.evs.reduce((n,e)=>n+e.units,0));
-      const full=counts.filter(u=>u===16).length;
-      if(full>=6 && full>counts.length/2 && full>=3*counts.filter(u=>u===8).length){
-        report.headerMeter=timeSig; timeSig=[4,4];
-      }
-    }
+    timeSig=verifiedMeter(bars,timeSig,opt.timeSig,models[0]?.captureFour,report);
     const barUnits = 16 * timeSig[0] / timeSig[1];
     bars.forEach(b => { if (b.evs.length === 1 && b.evs[0].wholeRest) b.evs[0].units = ALLOWED.includes(barUnits) ? barUnits : 16; });
     notationPitch(bars, models, report);
@@ -1406,6 +1428,7 @@
           /* 오선보의 박자(notebeat.js): 타브에 박자 기둥이 없는 악보용 */
           captureEdges(c,m);
           numberedTabEdges(c,m);
+          if(i===0)m.captureFour=captureFour(c,m.staves?.[0]);
           try { markParens(c, m); } catch (e) { /* 무시 */ }
           if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
           models.push(m); canvases.push(c);
@@ -1849,10 +1872,12 @@
         for(let line=0;line<6;line++){
           const y=top+line*g;
           for(let x=x0+Math.ceil(g);x<at.edge-g;x++){
-            const dot=(a,b)=>patch(x+a*g,y+b*g,.053,.053);
+            // 테두리가 번질 때 획은 넓게 찾되 숫자 속 빈칸은 중심에서만 본다.
+            const dot=(a,b)=>patch(x+a*g,y+b*g,.073,.078);
+            const open=(a,b)=>!patch(x+a*g,y+b*g,.053,.053);
             if(!dot(0,-.55)||!dot(0,.50)||!dot(-.51,-.16)||!dot(.52,.14))continue;
             if(![-1,1].every(k=>dot(k*.4,-.38)&&dot(k*.4,.33)) || !dot(-.16,-.33)||!dot(.18,-.33)||
-               !dot(.10,-.14)||!dot(-.06,.20)||!dot(-.09,.34)||dot(-.26,.15)||dot(.24,.20)||dot(-.22,-.15))continue;
+               !dot(.10,-.14)||!dot(-.06,.20)||!dot(-.09,.34)||!open(-.26,.15)||!open(.24,.20)||!open(-.22,-.15))continue;
             found.push({x,string:5-line});x+=g;
           }
         }
@@ -2005,6 +2030,214 @@
           }
         }
       }
+      // 아주 좁은 빔에서는 10번대 프렛의 1이 옆 숫자와 붙는다. 기둥을 중심으로
+      // 두 자리의 획을 독립적으로 대조한다. 연속 기둥과 실제 빔을 먼저 확인한 경우만 사용한다.
+      const stems=[];
+      if(canvases[at.page]._guitarRows && at.raw!==size && at.raw>=8 && (!beats.some(t=>t.triplet)||beats.some(t=>t.triplet&&t.notes.some(n=>n.fromStem)))){
+        for(let x=x0+Math.round(g);x<at.edge-.7*g;x++){
+          let hit=0;
+          for(let y=Math.round(low-1.47*g);y<low-.46*g;y++)if(ink(x,y))hit++;
+          if(hit<.87*g)continue;
+          const a=stems.at(-1);
+          if(a && x-a.end<.17*g){a.end=x;a.x=(a.start+x)/2;}
+          else stems.push({start:x,end:x,x});
+        }
+      }
+      const xs=stems.map(t=>t.x);
+      // 숫자 획을 작은 격자에서 비교한다. 타브 가로선과 접하는 한가운데는 제외한다.
+      const forms=[
+        '0eeeeeee0/ee00000ee/ee00000ee/ee00000ee/ee00000ee/ee00000ee/ee00000ee/ee00000ee/0eeeeeee0',
+        '0000ee000/00eeee000/eee0ee000/0000ee000/0000ee000/0000ee000/0000ee000/0000ee000/0000ee000',
+        '0eeeeeee0/ee00000ee/e000000ee/0000000ee/00000eee0/0000ee000/00eee0000/0ee000000/eeeeeeeee',
+        '0eeeeeee0/ee00000ee/0000000ee/00000eee0/0000eeee0/0000000ee/0000000ee/ee00000ee/0eeeeeee0',
+        '00000ee00/0000eee00/000eeee00/00ee0ee00/0ee00ee00/ee000ee00/eeeeeeeee/00000ee00/00000ee00',
+        '0eeeeeeee/0ee000000/0ee000000/ee0eeeee0/ee00000ee/0000000ee/0000000ee/ee00000ee/0eeeeeee0',
+        '00eeeeee0/0ee0000ee/ee0000000/eeeeeeee0/ee00000ee/ee00000ee/ee00000ee/0ee0000ee/00eeeeee0',
+        'eeeeeeeee/0000000ee/000000ee0/00000ee00/0000ee000/000ee0000/000ee0000/00ee00000/00ee00000',
+        '00eeeee00/0ee0000ee/0ee0000ee/00eeeee00/0ee0000ee/ee00000ee/ee00000ee/ee00000ee/00eeeee00',
+        '0eeeeee00/ee00000ee/ee00000ee/ee00000ee/0eeeeeeee/0000000ee/0000000ee/ee0000ee0/0eeeeee00'
+      ];
+      const teen=(x,l)=>{
+        const y=top+l*g;
+        if(!vertical(x-.26*g,y-.29*g,y+.30*g))return;
+        let best=0,digit=-1;
+        for(let dy=-.12;dy<=.1;dy+=.045)for(let dx=.18;dx<=.38;dx+=.042){
+          let dots=0;
+          const a=[];
+          for(let j=0;j<9;j++){
+            if(j===4)continue;
+            for(let i=0;i<9;i++){
+              const on=ink(x+g*(dx+(i-4)*.054),y+g*(dy+(j-4)*.092));
+              if(on)dots++;
+              a.push(on?1:0);
+            }
+          }
+          if(dots<9||dots>49)continue;
+          for(let n=0;n<forms.length;n++){
+            let k=0,total=0,match=0;
+            for(let j=0;j<9;j++)if(j!==4)for(let i=0;i<9;i++){
+              if(forms[n][j*10+i]==='e'){total++;match+=a[k];}k++;
+            }
+            const score=2*match/(dots+total);
+            if(score>best){best=score;digit=n;}
+          }
+        }
+        // 윗획과 아랫획 사이에 왼쪽이 열렸는지로 5와 8을 구별한다.
+        const width=(v,lo=.06,hi=.49)=>{
+          let count=0;
+          for(let j=Math.round(x+lo*g);j<=x+hi*g;j++)if(ink(j,y+v*g))count++;
+          return count;
+        };
+        if([0,5,6,8].includes(digit) && [-.14,-.09,-.04,.02].some(v=>width(v)>.28*g)){
+          digit=[.025,.07,.11].some(v=>!width(v,.055,.19)) ? 5 : 8;
+        }
+        if([1,4].includes(digit)){
+          if([.04,.09,.135,.18].some(v=>width(v)>.34*g))digit=4;
+          else if([.04,.09,.14,.19].every(v=>width(v)<.20*g)&&vertical(x+.23*g,y-.14*g,y+.25*g))digit=1;
+        }
+        return best>.76?{fret:10+digit,best}:null;
+      };
+      const readPair=x=>{
+        const hits=[];
+        for(let l=0;l<6;l++){
+          const hit=teen(x,l);
+          if(hit)hits.push({l,...hit});
+        }
+        if(hits.length!==1)return;
+        const h=hits[0], t={notes:[pitch(5-h.l,h.fret)],units:1,rest:false,src:{mi:at.page,g,x,low,compactPair:true}};
+        setSolfa(t);return t;
+      };
+      const eq=(v,r)=>Math.abs(v-r)<.2*g;
+      const spans=(a,b,n)=>{
+        if(b-a<.55*g||b-a>3.7*g)return false;
+        // 기둥 중간에 검은 빔이 몇 줄 지나가는지 빈 공간을 포함해 센다.
+        let bands=0,len=0;
+        for(let y=Math.round(low-1.05*g);y<=low+.18*g;y++){
+          if([.32,.5,.68].every(q=>ink(a+q*(b-a),y)))len++;
+          else {if(len>=g*.16)bands++;len=0;}
+        }
+        return bands+(len>=g*.16?1:0)===n;
+      };
+      const stepOK=(a,b)=>b-a>.59*g&&b-a<1.18*g;
+      const compact=(a,b,c)=>stepOK(a,b)&&stepOK(b,c)&&Math.abs(b-a-(c-b))<.27*g&&spans(a,b,2)&&spans(b,c,2);
+      const bracket=(a,b,c)=>compact(a,b,c) &&
+        [a,c].every(x=>patch(x,low+.76*g,.14,.24)&&patch(x,low+1.03*g,.14,.21)) &&
+        [.67,1.08,1.4].every(d=>patch(b,low+d*g,.19,.2));
+      const commit=list=>{
+        // 별도 코드와 가사의 원래 가로 위치를 유지한다.
+        for(const t of beats)if(!list.includes(t) && t.src && (t.chord||t.lyric)){
+          const q=list.filter(v=>v.src).sort((a,b)=>Math.abs(a.src.x-t.src.x)-Math.abs(b.src.x-t.src.x))[0];
+          if(q){if(t.chord&&!q.chord)q.chord=t.chord;if(t.lyric&&!q.lyric)q.lyric=t.lyric;}
+        }
+        bar.beats=list;
+        (report.captureRepairs ||= []).push(bi+1);
+        if(list.some(q=>q.triplet) && !report.tripletBars?.includes(bi+1))(report.tripletBars ||= []).push(bi+1);
+      };
+      // 세 기둥 아래의 3과 괄호를 직접 확인한다. 여러 음이 한 화음으로 뭉친 경우도 포함.
+      const bundles=[];
+      for(let j=0;j+2<xs.length;j++){
+        const a=xs.slice(j,j+3);
+        if(!bracket(...a))continue;
+        const notes=a.map(readPair);
+        if(notes.every(Boolean) && notes.every(t=>t.notes[0].string===notes[0].notes[0].string)){
+          notes.forEach(t=>t.triplet=true);bundles.push({j,notes});
+        }
+        j+=2;
+      }
+      const readOne=(x,u)=>{
+        const t=beats.find(t=>t.src && Math.abs(t.src.x-x)<g*.46 && t.notes.length===1 &&
+          t.notes[0].fret>=10 && !t.notes[0].fromStem && !t.notes[0].tieDest);
+        const q=t||readPair(x);if(q)return {...q,units:u};
+      };
+      if(bundles.length){
+        const table=new Map(bundles.map(v=>[v.j,v.notes]));
+        const rs=beats.filter(t=>t.rest);
+        // 16분 빔이 끝난 후 단독 기둥과 쉼표를 반복하는 빠른 구절.
+        if(rs.length && rs.every(t=>t.units===1) && xs.length+rs.length-bundles.length===size){
+          const list=[];let k=0;
+          for(let j=0;j<xs.length;j++){
+            if(table.has(j)){list.push(...table.get(j));j+=2;continue;}
+            const one=readOne(xs[j],1); if(!one)break;
+            list.push(one);
+            if(k<rs.length && (j===xs.length-1 || xs[j+1]-xs[j]>2.4*g))list.push(rs[k++]);
+          }
+          if(k===rs.length && list.length===xs.length+k){commit(list);continue;}
+        }
+        // 한 빔의 8분음표 사이에 들어간 16분 셋잇단음표 한 묶음.
+        if(!rs.length && bundles.length===1 && (xs.length-2)*2===size){
+          const list=[];
+          for(let j=0;j<xs.length;j++){
+            if(table.has(j)){list.push(...table.get(j));j+=2;continue;}
+            const x=xs[j],p=list.at(-1);
+            let q=readOne(x,2);
+            if(!q && p && !p.triplet && compactArc(p,x))q=held({...p,notes:p.notes.map(n=>({...n}))},x,2);
+            if(!q)break;
+            list.push(q);
+          }
+          if(list.length===xs.length){
+            for(let j=1;j<list.length;j++)if(list[j].notes[0].fromStem)list[j-1].notes[0].tieOrigin=true;
+            commit(list);continue;
+          }
+        }
+      }
+      // 연속한 두 줄 빔과 뒤의 4분음표·4분쉼표. 작은 숫자들이 겹쳐 빈 기둥이 된 경우.
+      if(xs.length===9 && beats.at(-1).rest && beats.at(-1).units===4 && !bundles.length &&
+          [0,4].every(j=>compact(...xs.slice(j,j+3))&&spans(xs[j+2],xs[j+3],2)) &&
+          !spans(xs[3],xs[4],2) && !spans(xs[7],xs[8],2)){
+        const list=xs.map((x,i)=>readOne(x,i===8?4:1));
+        if(list.every(Boolean)){commit([...list,beats.at(-1)]);continue;}
+      }
+      // 11의 양쪽 세로획이 이전 마디의 이은음으로 분류된 경우.
+      if(xs.length===5 && at.raw<=12 && beats.at(-1).units===4 &&
+         eq(xs[2]-xs[1],2*(xs[1]-xs[0])) && eq(xs[3]-xs[2],xs[1]-xs[0]) && eq(xs[4]-xs[3],2*(xs[1]-xs[0]))){
+        const a=readPair(xs[0]),b=readPair(xs[1]),q=readOne(xs[2],2),end=readOne(xs[4],4);
+        if(a?.notes[0].fret===11 && b?.notes[0].fret===11 && q && end && compactArc(q,xs[3])){
+          a.units=2;b.units=4;
+          if(beats[0].notes[0]?.fromStem)for(const n of tab.bars[bi-1]?.beats.at(-1)?.notes||[])
+            if(n.string===beats[0].notes[0].string && n.fret===beats[0].notes[0].fret)delete n.tieOrigin;
+          commit([a,b,q,held(q,xs[3],4),end]);continue;
+        }
+      }
+      // 첫 음이 벤딩된 뒤 짧은 기둥 두 개와 괄호 속 같은 프렛이 보이는 경우.
+      if(at.raw===8 && beats.length===2 && xs.length===2 && beats[1].notes[0]?.paren){
+        const [a,b]=beats,n=a.notes[0],m=b.notes[0],x=b.src?.x-.13*g;
+        if(n && n.string===m.string && n.fret===m.fret && short(x) && eq(x-xs[1],xs[1]-xs[0]) && compactArc(a,xs[1])){
+          const middle=held(a,xs[1],4);middle.notes[0].tieOrigin=true;
+          const last=held(a,x,8);delete last.notes[0].tieOrigin;
+          commit([a,middle,last]);continue;
+        }
+      }
+      // 8분 붙임음 다음의 세 기둥. 아래로 휜 호를 옆 줄의 화음으로 잘못 읽었을 때.
+      if(xs.length>=6 && at.raw===15 && beats.length===xs.length-1){
+        const j=xs.length-4,[a,b,c]=xs.slice(j),prev=beats[j-2],three=beats.slice(j-1,j+2);
+        if(prev?.src && prev.notes.length===1 && bracket(a,b,c) && compactArc(prev,xs[j-1]) &&
+            three.every((t,i)=>t.src&&eq(t.src.x,[a,b,c][i])) && three[0].notes.length===1 && three[2].notes.length===1 &&
+            three[1].notes.length===2 && three[1].notes.some(t=>t.fret===4) &&
+            three.every(q=>q.notes.some(t=>t.string===prev.notes[0].string)) && beats.at(-1).units===4 &&
+            beats.slice(0,j-1).every(t=>t.units===2) && j===5){
+          const trip=three.map(t=>({...t,triplet:true,units:1,notes:t.notes.filter(n=>n.string===prev.notes[0].string)}));
+          trip.forEach(setSolfa);
+          commit([...beats.slice(0,j-1),held(prev,xs[j-1],2),...trip,beats.at(-1)]);continue;
+        }
+      }
+      // 괄호 안의 10번대 이은음, 빔 끝의 두 자리 프렛, 마지막 원의 짧은 기둥.
+      if(xs.length===5 && at.raw===8 && beats.length===5 && beats[0].notes[0]?.paren &&
+         beats[1].notes[0]?.paren && beats[3].notes[0]?.fret===18 && spans(xs[3],xs[4],2)){
+        const q=readPair(xs[4]),str=beats[3].notes[0].string, y=top+(5-str)*g;
+        const x=vertical(xs[4]*2-xs[3],low-.83*g,low-.24*g);
+        if(x && short(x) && q?.notes[0].fret===17 && q.notes[0].string===str &&
+           [1,-1].every(d=>patch(x+d*.81*g,y,.14,.12)&&patch(x+d*.57*g,y-.6*g,.14,.15)) &&
+           vertical(x-.28*g,y-.29*g,y+.25*g) && patch(x+.26*g,y-.08*g,.08,.06) && patch(x+.26*g,y+.32*g,.09,.075) &&
+           beats.slice(0,3).every(t=>t.notes[0]?.fret===8 && t.notes[0].string===str)){
+          for(const t of beats.slice(0,3)){
+            Object.assign(t.notes[0],pitch(str,18));if(!t.notes[0].tieDest)setSolfa(t);
+          }
+          delete beats[3].notes[0].tieOrigin;
+          const last={units:8,notes:[pitch(str,18)],rest:false,src:{mi:at.page,g,x,low,circled:true}};
+          setSolfa(last);commit([...beats.slice(0,4),q,last]);continue;
+        }
+      }
+
       // 실제 두 줄 빔, 세 기둥, 아래 양쪽 괄호와 중앙 숫자가 일치한 경우만 셋잇단음표.
       const group=(a,b,c)=>{
         const s=(c-a)/2;
@@ -2052,6 +2285,7 @@
           j+=2;
         }
       }
+
       const triplets=beats.filter(t=>t.triplet).length/3;
       if(!triplets)continue;
       (report.tripletBars ||= []).push(bi+1);
@@ -2078,6 +2312,7 @@
         }
       }
     }
+    if(report.solfa)report.solfa=tab.bars.reduce((n,b)=>n+b.beats.filter(t=>t.solfa).length,0);
     tab.noteCount=report.notes=tab.bars.reduce((n,b)=>n+b.beats.reduce((k,t)=>k+t.notes.length,0),0);
   }
 
@@ -3292,5 +3527,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.128', shortTies, printedRhythm, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.129', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -109,5 +109,17 @@ async function batch(label,guitar,state){
     bars:[{beats:Array.from({length:4},(_,i)=>({units:1,triplet:i<3,notes:[{string:2,fret:5,pitch:55}]}))}]});
   assert.equal((xml.match(/<PrimaryTuplet num="3" den="2"/g)||[]).length,1);
   assert.equal((xml.match(/<NoteValue>16th<\/NoteValue>/g)||[]).length,2);
+  // 원본의 4/4 확인 + 마디선 + 대다수의 박자가 모두 맞아야 헤더를 복원한다.
+  const bars=Array.from({length:12},(_,i)=>({printed:i+1,evs:Array.from({length:8},()=>({timed:true,units:2}))}));
+  const report={};
+  assert.deepEqual(TabScan.verifiedMeter(bars,[3,4],null,true,report),[4,4]);
+  assert.deepEqual(report.headerMeter,[3,4]);
+  assert.deepEqual(TabScan.verifiedMeter(bars,[3,4],null,false,{}),[3,4]);
+  assert.deepEqual(TabScan.verifiedMeter(bars,[3,4],[3,4],true,{}),[3,4]);
+  bars[5].printed=8;
+  assert.deepEqual(TabScan.verifiedMeter(bars,[3,4],null,true,{}),[3,4]);
+  bars[5].printed=6;
+  bars.slice(0,7).forEach(b=>b.evs.length=6);
+  assert.deepEqual(TabScan.verifiedMeter(bars,[3,4],null,true,{}),[3,4]);
   console.log('PASS 기타 구간, 마디선 보존, 파트 선택 취소, 영상 구간 연결과 박자표 비교');
 })().catch(e=>{console.error(e);process.exitCode=1;});

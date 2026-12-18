@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 02:33">
+  <meta name="sooho-upgrade" content="2026-12-19 02:47">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -285,7 +285,7 @@ button { cursor: pointer; }
 .gauge-row.on > * { visibility: visible; }
 .gauge-row .g-bar { flex: 1; height: 6px; border-radius: 3px; background: #dfe6ee; overflow: hidden; position: relative; }
 .gauge-row .g-in { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #1f9d55; border-radius: 3px; transition: width .3s; }
-.gauge-row.wait .g-in { width: 30% !important; animation: busySlide 1.4s ease-in-out infinite; }
+.gauge-row.score-time .g-in, .gauge-row.wait .g-in { transition: none; }
 .gauge-row.score-time .g-pc { flex: 0 0 min(260px,72vw); font-size: clamp(10px,2.8vw,12px); overflow: hidden; }
 .gauge-row .g-pc { font: 600 12px/1 system-ui, sans-serif; color: #334; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
 .song-title { font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-wrap: balance; }
@@ -850,8 +850,8 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 .busy-box #busyText { font-weight: 700; font-size: 14px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .busy-bar { height: 8px; background: #e4eaf3; border-radius: 6px; overflow: hidden; margin-top: 6px; position: relative; }
 #busyBarIn { height: 100%; width: 0; background: #2f6fed; border-radius: 6px; transition: width .4s; }
-.busy-bar.wait #busyBarIn { width: 30%; position: absolute; left: 0; animation: busySlide 1.4s ease-in-out infinite; }   /* 얼마나 했는지 모를 때: 좌우로 오가는 막대 */
-@keyframes busySlide { 0% { left: -30%; } 100% { left: 100%; } }
+.busy-bar.wait #busyBarIn { width: 0; }
+
 .spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--ink); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .drop {
@@ -2926,11 +2926,11 @@ const GPV_BOOST = (() => {
   /* 로딩이 오래 걸릴 때 (2026-12-05 수호: 「로딩 화면이 오래 지속되네」): 4초가 넘으면 지난 시간을 함께 보여 주고, 20초가 넘으면 할 수 있는 일을 알려 준다 */
   const BUSY = { t0: 0, msg: '', timer: 0 };
   /* 진행 게이지 (2026-12-10 17:57 수호: 「1번 프로그램 GP 전환이나 소리 연결 등등 할 때 악보 상단에 진행 상황 게이지 올려 줘」, 17:58 「둘 다 좋아」 = GP 전환·소리 연결·악기 나누기·음원 받기·악보대로 음원 만들기 + % 숫자, 18:08 「070」):
-     악보 칸 맨 위에 얇은 막대와 % 를 겹쳐 띄운다(단추·악보 자리를 밀지 않음, 누르는 것을 막지 않음). 글 안내는 없음. 얼마나 했는지 모르면 오가는 막대(% 없음) */
+     악보 칸 맨 위에 얇은 막대와 % 를 겹쳐 띄운다(단추·악보 자리를 밀지 않음, 누르는 것을 막지 않음). 글 안내는 없음. 진행량이 없을 때는 이름만 표시 */
   const GAUGE = { jobs: new Map(), el: null };
   function gaugeEl() {
     if (GAUGE.el) return GAUGE.el;
-    if (!document.getElementById('gpvGaugeCss')) { const st = document.createElement('style'); st.id = 'gpvGaugeCss'; st.textContent = '#gpvGauge{position:fixed;left:0;right:0;top:var(--menuBottom,0px);height:16px;z-index:60;pointer-events:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:rgba(255,255,255,.85)}#gpvGauge[hidden]{display:none}#gpvGauge .g-bar{flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative}#gpvGauge .g-in{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s}#gpvGauge.wait .g-in{width:30%!important;animation:gpvGaugeW 1.2s ease-in-out infinite alternate}@keyframes gpvGaugeW{from{left:0}to{left:70%}}#gpvGauge .g-pc{font:600 12px/1 system-ui,sans-serif;color:#334;min-width:3.2em;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}'; document.head.appendChild(st); }
+    if (!document.getElementById('gpvGaugeCss')) { const st = document.createElement('style'); st.id = 'gpvGaugeCss'; st.textContent = '#gpvGauge{position:fixed;left:0;right:0;top:var(--menuBottom,0px);height:16px;z-index:60;pointer-events:none;display:flex;align-items:center;gap:6px;padding:0 8px;background:rgba(255,255,255,.85)}#gpvGauge[hidden]{display:none}#gpvGauge .g-bar{flex:1;height:6px;border-radius:3px;background:#dfe6ee;overflow:hidden;position:relative}#gpvGauge .g-in{position:absolute;left:0;top:0;bottom:0;width:0;background:#1f9d55;border-radius:3px;transition:width .3s}#gpvGauge.wait .g-in{transition:none}#gpvGauge .g-pc{font:600 12px/1 system-ui,sans-serif;color:#334;min-width:3.2em;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}'; document.head.appendChild(st); }
     const g = document.createElement('div'); g.id = 'gpvGauge'; g.hidden = true; g.setAttribute('aria-hidden', 'true'); g.innerHTML = '<div class="g-bar"><div class="g-in"></div></div><span class="g-pc" data-np-skip="1"></span>'; document.body.appendChild(g); GAUGE.el = g; return g;
   }
   /* 남은 시간 (2026-12-12 수호: 「가사 자동 맞추기 작업시간 게이지를 나타내 줬으면 좋겠어, 오래 걸리면 기다리기라도 할 수 있게」):
@@ -3008,11 +3008,11 @@ const GPV_BOOST = (() => {
   }
   /* 게이지가 지금 하는 일 이름 (12-15 01:22 수호: 「모든 게이지가 무슨 동작을 하고 있는지 게이지 밑에 아주 작게 써 줘'」) */
   // 악보 한 번을 한 작업으로 잰다. PDF → 쪽별 판독·코드·가사 → 마디
-  // 번호 → 쪽별 멜로디 → 파일 생성. 분모가 바뀌는 쪽 안의 %는 표시하지 않는다.
-  function scoreClock(fileCount, withParts, now=()=>performance.now()/1000) {
+  // 번호 → 쪽별 멜로디 → 파일 생성 → 화면 표시 또는 파트 추가. 분모가 바뀌는 쪽 안의 %는 표시하지 않는다.
+  function scoreClock(fileCount, withParts, now=()=>performance.now()/1000, adding=false) {
     const key='gpv.scoreSeconds.v1';
-    const defaults={pdf:.28, page:2.6, chord:.015, lyric:.02, number:.015, mc:.016, ml:.02, pack:.8};
-    const rates={...defaults}, stats={}, sizes={chord:45,lyric:18,mc:30,ml:40};
+    const defaults={pdf:.38, page:2.75, chord:.021, lyric:.023, number:.016, mc:.021, ml:.021, pack:.85, render:.6, merge:3, drum:4};
+    const rates={...defaults}, stats={}, sizes={chord:60,lyric:20,mc:34,ml:53};
     try {
       const saved=JSON.parse(localStorage.getItem(key));
       for (const k in rates) if (Number.isFinite(saved?.[k]) && saved[k]>0)
@@ -3022,8 +3022,8 @@ const GPV_BOOST = (() => {
     let start=now(), tick=start, changed=start, paused=null, pct=0, left=null, closed=false;
     const actual={}, prior={...rates};
     function sample(t) {
-      if (!rates[phase] || t<=changed || phase==='pack') return;
-      const span=t-changed, weight=phase==='pdf'||phase==='page'?1:12;
+      if (!rates[phase] || t<=changed) return;
+      const span=(t-changed)/(phase==='render'?pages:1), weight=phase in sizes || phase==='number'?12:1;
       const rec=stats[phase] ||= {n:0,sum:0};
       rec.n++; rec.sum+=Math.min(span,rates[phase]*12);
       rates[phase]=(rec.sum+weight*prior[phase])/(rec.n+weight);
@@ -3032,6 +3032,8 @@ const GPV_BOOST = (() => {
       if (closed || !s || !Object.hasOwn(rates,s.phase)) return;
       const t=now();
       if (paused!=null) resume();
+      if (phase==='pack' && s.phase===phase) return;
+      if (phase==='init') left=null;
       sample(t);
       changed=t; phase=s.phase;
       if (s.pages>0) pages=s.pages;
@@ -3049,27 +3051,31 @@ const GPV_BOOST = (() => {
       const melody=r.mc*avg('mc')+r.ml*avg('ml');
       const bars=multi ? pages*4*r.number : 0, extra=multi ? pages*melody : 0;
       const rest=(count-item+1)*r[phase], future=Math.max(0,pages-page);
+      const tail=r.pack+(adding?r.merge*(multi?3:1):pages*r.render);
       switch (phase) {
-        case 'init': return pages*(rows+r.pdf)+bars+extra+r.pack;
-        case 'pdf': return rest+pages*rows+bars+extra+r.pack;
-        case 'page': return (1+future)*rows+bars+extra+r.pack;
-        case 'chord': return rest+avg('lyric')*r.lyric+future*rows+bars+extra+r.pack;
-        case 'lyric': return rest+future*rows+bars+extra+r.pack;
-        case 'number': return rest+extra+r.pack;
-        case 'mc': return rest+avg('ml')*r.ml+future*melody+r.pack;
-        case 'ml': return rest+future*melody+r.pack;
-        default: return r.pack;
+        case 'merge': return rest;
+        case 'render': return pages*r.render;
+        case 'drum': return rest+tail;
+        case 'init': return pages*(rows+r.pdf)+bars+extra+tail;
+        case 'pdf': return rest+pages*rows+bars+extra+tail;
+        case 'page': return (1+future)*rows+bars+extra+tail;
+        case 'chord': return rest+avg('lyric')*r.lyric+future*rows+bars+extra+tail;
+        case 'lyric': return rest+future*rows+bars+extra+tail;
+        case 'number': return rest+extra+tail;
+        case 'mc': return rest+avg('ml')*r.ml+future*melody+tail;
+        case 'ml': return rest+future*melody+tail;
+        default: return tail;
       }
     }
     function read() {
       const t=paused??now(), elapsed=t-start, dt=Math.max(0,t-tick);
-      const step=rates[phase]||.3, spent=Math.max(0,t-changed);
+      const step=phase==='render'?rates.render*pages:rates[phase]||.3, spent=Math.max(0,t-changed);
       // 늦어진 단계는 완료로 넘기지 않는다. 예상보다 오래 걸리면 시간을 다시 잡는다.
       const raw=Math.max(.5,remaining()-Math.min(step*.9,spent)+Math.max(0,spent-step*2)*.2);
       if (left==null || elapsed<1) left=raw;
       else left=clamp(raw,Math.max(.5,left-2.8*dt),left+1.4*dt);
       tick=t;
-      pct=Math.max(pct,Math.min(.99,elapsed/(elapsed+left)));
+      if (phase!=='init') pct=Math.max(pct,Math.min(.99,elapsed/(elapsed+left)));
       return {pct,elapsed,total:elapsed+left,left,late:spent>Math.max(8,step*4)};
     }
     function pause(){ if (paused==null) paused=now(); }
@@ -3080,16 +3086,27 @@ const GPV_BOOST = (() => {
     }
     function finish(ok) {
       if (closed) return;
+      pause();
       closed=true;
-      if (!ok || !stats.page) return;
+      if (!ok) return;
+      sample(paused);
+      if (!stats.page && !stats.drum) return;
       // 이 기기 안에 종류별 처리 초만 보관. 실패·취소·선택 대기 시간은 제외.
       try { localStorage.setItem(key,JSON.stringify(rates)); } catch (_) {}
     }
     return {read,update,pause,resume,finish};
   }
 
-  function scoreProgress(files,withParts) {
-    const clock=scoreClock(files.length,withParts);
+  function scoreTime(seconds) {
+    const n=Math.max(0,Math.round(seconds));
+    return Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  }
+  function scoreProgress(files,withParts,adding=false) {
+    if (GAUGE.scan && !GAUGE.scan.done) {
+      toast('이전 악보를 처리하고 있어요. 완료 후 다시 선택해 주세요.',3000);
+      return null;
+    }
+    const clock=scoreClock(files.length,withParts,undefined,adding);
     const job={clock,label:'악보를 읽는 중…',done:false};
     let closed=false;
     GAUGE.scan=job;
@@ -3112,10 +3129,30 @@ const GPV_BOOST = (() => {
         if (GAUGE.scan===job) { GAUGE.scan=null; GAUGE.jobs.delete('score'); gaugeDraw(); }
       };
       if (!ok || !GAUGE.jobs.has('score')) return clear();
-      job.done=true; job.label='악보 인식 완료'; gaugeDraw(); setTimeout(clear,450);
+      job.done=true; job.label='악보 준비 완료'; gaugeDraw(); setTimeout(clear,2500);
     }
     show(job.label);
-    return {show,end};
+    async function open(file,swap) {
+      show('악보를 화면에 그리는 중…',{phase:'render'});
+      const before=S.score;
+      job.rendering=true;
+      try {
+        if (swap) file=await swap();
+        else if (!await openFiles([file])) return false;
+        if (!file) return false;
+        const until=performance.now()+90000;
+        while (GAUGE.scan===job && S.curFiles?.[0]===file && !job.failed) {
+          if (S.layoutReady && S.score && S.score!==before) return true;
+          if (performance.now()>=until) {
+            toast('악보 화면 준비가 지연되어 완료를 확인하지 못했어요.',5000);
+            break;
+          }
+          await new Promise(resolve=>setTimeout(resolve,80));
+        }
+        return false;
+      } finally { job.rendering=false; }
+    }
+    return {show,end,open};
   }
 
   function gaugeWhat(key) { try {
@@ -3141,23 +3178,27 @@ const GPV_BOOST = (() => {
     if (!GAUGE.poll) GAUGE.poll = setInterval(() => { if (GAUGE.jobs.size) gaugeDraw(); }, 800);   // 창을 열고 닫을 때 자리 다시 고르기
     let key = null, k = null; if (GAUGE.jobs.has('syncdone')) { key = 'syncdone'; k = 1; } else for (const [kk, v] of GAUGE.jobs) { if (v != null && isFinite(v)) { key = kk; k = v; break; } }
     if (GAUGE.jobs.has('shUp') && key !== 'syncdone') { key = 'shUp'; k = GAUGE.jobs.get(key) || 0; }
-    const scan=GAUGE.jobs.has('score') && key!=='shUp' ? GAUGE.scan : null;
-    let left='';
+    const scan=GAUGE.jobs.has('score') ? GAUGE.scan : null;
+    let left='', elapsed='', compact='';
     if (scan) {
       const estimate=scan.clock.read();
-      key='score'; k=scan.done?1:estimate.pct;
-      if (!scan.done) left=!scan.started ? '전체 시간 계산 중' : estimate.late ? '시간 다시 계산 중' :
-        '전체 약 '+gaugeFmt(estimate.total)+' · 남은 약 '+gaugeFmt(estimate.left);
+      key='score'; k=scan.done?1:Math.floor(estimate.pct*100)/100;
+      elapsed='경과 '+scoreTime(Math.floor(estimate.elapsed));
+      compact=scan.done ? '총 '+estimate.elapsed.toFixed(1)+'초' :
+        !scan.started ? '시간 계산 중' : estimate.late ? '시간 다시 계산 중' :
+        '남은 약 '+scoreTime(Math.ceil(estimate.left));
+      left=scan.done || !scan.started || estimate.late ? compact :
+        '전체 약 '+scoreTime(Math.floor(estimate.elapsed)+Math.ceil(estimate.left))+' · '+compact;
     } else if (k!=null) left=gaugeLeft(key,k);
     /* % 는 시간으로 (12-13 23:36 수호: 「% 는 시간으로 해야지 누가 단계로 하냐, 그럼 1단계짜리 작업은 0에서 바로 100이야?」)
        전에 같은 일에 걸린 시간 기록이 있으면 % = 지난 시간 ÷ (지난 시간 + 남은 시간). 기록이 없는 첫 번만 일이 알려 준 진행(단계·쪽수) 그대로. 뒤로 가지 않음 */
     try { const J = key === 'busy' ? GAUGE.job : (GAUGE.kj && GAUGE.kj[key]) || null, sm = GAUGE.sm && GAUGE.sm[key];
-      if (k != null && J && J.est && sm && sm.v > 0) { const el = (performance.now() - J.t0) / 1000, kt = Math.min(0.99, el / (el + sm.v));
+      if (!scan && k != null && J && J.est && sm && sm.v > 0) { const el = (performance.now() - J.t0) / 1000, kt = Math.min(0.99, el / (el + sm.v));
         if (!GAUGE.pcT) GAUGE.pcT = {}; const pv = GAUGE.pcT[key]; k = pv && pv.t0 === J.t0 ? Math.max(pv.k, kt) : kt; GAUGE.pcT[key] = { t0: J.t0, k }; } } catch (e) { /* 무시 */ }
     if (key == null) { for (const [kk] of GAUGE.jobs) { key = kk; break; } }   // % 를 모르는 일(오가는 막대)도 이름은 보이게
-    const what = gaugeWhat(key);
+    const what = (scan && !scan.done ? elapsed+' · ' : '')+gaugeWhat(key);
     const pc = k == null ? '' : Math.round(clamp(k, 0, 1) * 100) + '%', txt = key === 'syncdone' ? '✅ 완료됨' : pc + (left ? ' · ' + left : '');
-    const wd = k == null ? '' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
+    const wd = scan ? pc : k == null ? '0%' : Math.max(2, Math.round(clamp(k, 0, 1) * 1000) / 10) + '%';
     let mir = null, inRow = false;
     try { if (row && row.offsetParent && row.offsetWidth > 40) {
         /* 줄의 왼쪽·가운데·오른쪽 끝을 본다 — 한 군데라도 꽉 찬 창이 덮으면(공유 악보 창처럼 위아래 꽉 찬 창) 그 창 안에만 그린다(두 개가 보이지 않게) */
@@ -3172,12 +3213,13 @@ const GPV_BOOST = (() => {
     if (row) row.classList.toggle('score-time',!!scan);
     if (inRow) { g.hidden = true; row.classList.add('on'); row.classList.toggle('wait', k == null); row.querySelector('.g-in').style.width = wd; row.querySelector('.g-pc').textContent = txt; { const w = row.querySelector('.g-what'); if (w && w.textContent !== what) w.textContent = what; } return; }
     rowOff(); { const w0 = row && row.querySelector('.g-what'); if (w0) w0.textContent = ''; }
-    const txt2 = (what ? what + ' · ' : '') + txt;   // 창 안·화면 맨 위 게이지는 밑에 자리가 없어 숫자 앞에 작게
+    const txt2 = scan ? (scan.done?'':elapsed+' · ')+txt : (what ? what + ' · ' : '') + txt;   // 창 안·화면 맨 위 게이지는 밑에 자리가 없어 숫자 앞에 작게
     if (mir) {
       g.hidden = true; mir.style.visibility = 'visible';
       const label = mir.querySelector('.g-pc'), track = mir.querySelector('.g-in');
-      track.style.width = k == null ? '30%' : wd;
-      const sharing = key === 'shUp' && mir.closest('#sharedPanel');
+      track.style.transition = scan ? 'none' : '';
+      track.style.width = wd;
+      const sharing = (key === 'shUp' || scan) && mir.closest('#sharedPanel');
       // 제목와 닫기 사이의 실제 공간만 사용한다.
       if (sharing) {
         const head = mir.parentElement;
@@ -3186,11 +3228,16 @@ const GPV_BOOST = (() => {
       }
       label.textContent = sharing ? txt : txt2;
       track.parentElement.style.minWidth = sharing ? '0' : '40px';
+      if (scan) {
+        label.textContent=pc+' · '+compact;
+        if (label.offsetWidth+48>mir.clientWidth) label.textContent=pc;
+        return;
+      }
       if (sharing && label.offsetWidth + 22 > mir.clientWidth) label.textContent = pc + ' · ' + left.replace('전체 남은 약 ', '약 ');
       if (sharing && label.offsetWidth + 6 > mir.clientWidth) label.textContent = left.replace('전체 남은 약 ', '남은 ');
       return;
     }
-    g.hidden = false; g.classList.toggle('wait', k == null); g.querySelector('.g-in').style.width = wd; g.querySelector('.g-pc').textContent = txt2;
+    g.hidden = false; g.classList.toggle('wait', k == null); g.querySelector('.g-in').style.transition=scan?'none':''; g.querySelector('.g-in').style.width = wd; g.querySelector('.g-pc').textContent = txt2;
   }
   /* 모든 게이지가 이 기기에서 전에 같은 일에 걸린 시간을 참고 (12-13 23:27 수호: 「모든 작업 시간 측정, 이전 작업 시간 참고해서 계산해」)
      게이지가 처음 켜질 때 일 이름(busy 는 그 안내 글, 숫자는 뺌)으로 기록을 찾고, 끝날 때 거의 다(90% 넘게) 했으면 걸린 시간을 기록. 악기 나누기·자동완성처럼 곡 길이에 따라 다른 일은 곡 길이 1초당 */
@@ -3501,6 +3548,7 @@ const GPV_BOOST = (() => {
       btFollow(e.currentTick);
     });
     api.error.on(e => {
+      if (GAUGE.scan?.rendering) GAUGE.scan.failed=true;
       cancelPlayWait();
       console.error(e);
       busy(null);
@@ -7797,6 +7845,7 @@ const GPV_BOOST = (() => {
       if(S.readingScore!==rev)return;
       S.gpOriginal=src?{name:file.name,rec:src}:null;
       loadScore(score, file.name, false, restoring);
+      return true;
     } catch (e) {
       if (S.mediaRev !== rev && S.readingScore) return;
       console.error(e);
@@ -10712,7 +10761,7 @@ const GPV_BOOST = (() => {
       openImages(imgs);
     } else {
 
-      openFile(scores[0], restoring, !!shInfo);
+      return openFile(scores[0], restoring, !!shInfo);
     }
   }
 
@@ -25249,26 +25298,28 @@ const GPV_BOOST = (() => {
     };
     $('chkSolfa').addEventListener('change', lyricChanged);
     $('chkLyric').addEventListener('change', lyricChanged);
-    async function drumConvert(input,save=true,opt){
+    async function drumConvert(input,save=true,opt,progress){
       const target=S.score;
       const files=Array.from(input);
       if(!files.length)return;
       try{
-        busy('드럼 오선과 타격을 읽는 중…');
+        progress.show('드럼 오선과 타격을 읽는 중…',{phase:'drum'});
         const m=await SoohoDrums.files(files,loadPdfJs);
-        busy(null);
+        progress.show(null);
         if(!await SoohoDrums.review(m))return;
-        busy('드럼 GP에 원본을 넣는 중…');
+        progress.show('드럼 GP에 원본을 넣는 중…',{phase:'pack'});
         const bytes=await gpAddSrc(SoohoDrums.toGP(m,AT),gpOriginal(files).files);
         const name=m.title+'.gp';
-        busy(null);
         if(opt?.part || opt?.swap){
           if(S.score!==target)return;
-          if(opt.part)await opt.part(bytes,'드럼 '+m.bars.length+'마디','드럼');
-          else await opt.swap(bytes);
+          if(opt.part){
+            progress.show('드럼 파트를 추가하는 중…',{phase:'merge'});
+            progress.end(!!await opt.part(bytes,'드럼 '+m.bars.length+'마디','드럼'));
+          } else progress.end(await progress.open(null,()=>opt.swap(bytes)));
           return;
         }
-        openFiles([new File([bytes],name,{type:'application/octet-stream'})]);
+        if(!await progress.open(new File([bytes],name,{type:'application/octet-stream'})))return;
+        progress.end(true);
         let msg='';
         if(save)try{msg=TabGP.savedText(await TabGP.save(bytes,name));}
         catch(e){msg=e.code==='declined'?'파일 저장을 취소했어요.':'저장 메뉴에서 GP를 받아 주세요.';}
@@ -25340,27 +25391,29 @@ const GPV_BOOST = (() => {
       files=Array.from(files||[]);
       if(!files.length)return;
       const target=S.score;
-      const selected=opt?.uploadPart||'';
-      let detected=selected,hint={};
-      // 파트를 직접 고른 경우에는 다른 악기로 재판정하지 않는다.
-      if(!selected){
-        busy('악보에서 악기를 확인하는 중…');
-        try{hint=await SoohoDrums.probe(files[0],loadPdfJs)||{};}
-        catch(e){console.warn('악기 단서 확인',e);}
-        finally{busy(null);}
-        if(S.score!==target && (opt?.part||opt?.swap||opt?.fresh))return;
-        const route=sheetInstrument(files[0].name,hint,opt?.preferDrum);
-        detected=route.part;
-        if(route.conflict || (route.choices && (opt?.part || opt?.preferDrum))){
-          detected=await resolvePart('',files[0].name,route.choices);
-          if(!detected || S.score!==target)return;
-        }
-      }
-      if(detected==='드럼')return drumConvert(files,save,opt);
-      const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
-      const progress=scoreProgress(files,!opt?.swap && !!S.partFiles);
+      const progress=scoreProgress(files,!opt?.swap && !!S.partFiles,!!opt?.part);
+      if (!progress) return;
       const report=progress.show;
       try {
+        const selected=opt?.uploadPart||'';
+        let detected=selected,hint={};
+        // 파트를 직접 고른 경우에는 다른 악기로 재판정하지 않는다.
+        if(!selected){
+          report('악보에서 악기를 확인하는 중…');
+          try{hint=await SoohoDrums.probe(files[0],loadPdfJs)||{};}
+          catch(e){console.warn('악기 단서 확인',e);}
+          if(S.score!==target && (opt?.part||opt?.swap||opt?.fresh))return;
+          const route=sheetInstrument(files[0].name,hint,opt?.preferDrum);
+          detected=route.part;
+          if(route.conflict || (route.choices && (opt?.part || opt?.preferDrum))){
+            report(null);
+            detected=await resolvePart('',files[0].name,route.choices);
+            report('악보를 읽는 중…');
+            if(!detected || S.score!==target)return;
+          }
+        }
+        if(detected==='드럼')return await drumConvert(files,save,opt,progress);
+        const title = (files[0].name || '악보').replace(/\.[^.]+$/, '');
         const engine = await viewerRecognition.load();
         let input=files;
         if(files.length===1 && fileKind(files[0])==='pdf' && window.TabScan?.guitarPages){
@@ -25398,9 +25451,11 @@ const GPV_BOOST = (() => {
         if(opt?.part){
           const isBass=result.tab.instrument==='bass4' && result.tab.tuning?.length===4;
           const guess=hint.strings===6 ? detected : isBass ? (!detected||detected==='베이스'?'베이스':'') : detected;
+          if(!selected)report(null);
           uploadName=selected||await resolvePart(guess,files[0].name);
+          if(uploadName)report('악보 파일 만드는 중…',{phase:'pack'});
           if(!uploadName)return;
-          if(uploadName==='드럼')return drumConvert(files,save,opt);
+          if(uploadName==='드럼')return await drumConvert(files,save,opt,progress);
           if(!result.tab.bars?.some(b=>b.beats.some(bt=>bt.notes?.length)))throw Error('음표를 찾지 못해 기존 파트를 유지했어요.');
           const kit=window.TabGP.INSTRUMENTS;
           const info=uploadName==='베이스'?kit.bass4:uploadName==='통기타'?kit.acoustic:kit.electric;
@@ -25419,11 +25474,17 @@ const GPV_BOOST = (() => {
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
         const original=gpOriginal(files);
         bytes=await gpAddSrc(bytes,original.files);
-        progress.end(true);
-        if (opt && opt.part) { await opt.part(bytes, result.summary,uploadName,{numberedBars:result.tab.report?.numberedBars}); return; }
+        if (opt && opt.part) {
+          report('파트를 추가하는 중…',{phase:'merge'});
+          progress.end(!!await opt.part(bytes, result.summary,uploadName,{numberedBars:result.tab.report?.numberedBars}));
+          return;
+        }
         if (opt && opt.swap) {
-          await opt.swap(bytes); toast('PDF 악보로 바꿔 끼웠어요: ' + result.summary, 7000); return; }
-        openFiles([new File([bytes], title + '.gp', { type: 'application/octet-stream' })]);
+          if (!await progress.open(null,()=>opt.swap(bytes))) return;
+          progress.end(true); toast('PDF 악보로 바꿔 끼웠어요: ' + result.summary, 7000); return;
+        }
+        if (!await progress.open(new File([bytes], title + '.gp', { type: 'application/octet-stream' }))) return;
+        progress.end(true);
         const sum = result.summary;
         if (save) {
           try { const sv = await window.TabGP.save(bytes, title + '.gp'); toast('기타프로로 바꿨어요: ' + sum + ' · ' + window.TabGP.savedText(sv), 9000); }
@@ -29337,8 +29398,10 @@ const GPV_BOOST = (() => {
             try { AIHelp && AIHelp.record && AIHelp.record('score-swap', { title: recTitle(), from: name, file: srcName, bars: [S.score.masterBars.length, ns.masterBars.length] }); } catch (e) { /* 무시 */ }
             songForget(name, [S.score.tracks.length, ns.tracks.length]);   // 그전 악보에 고친 것·가사는 새 악보에 입히지 않음 (12-14 00:53)
             const fr = await audioFreshPrep(name, [S.score, ns]);   // 음원은 그대로, 싱크·싱크 완료·나눈 소리는 버리고 새로 맞춤 (12-14 01:36)
-            const old = S.score; openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
+            const old = S.score, file=new File([bytes], name, { type: 'application/octet-stream' });
+            const opening=openFiles([file]);
             audioFreshAfter(name, old, fr, true);
+            return await opening ? file : null;
           } catch (e) { SHA.swapping = ''; console.warn('악보 교체', e); toast('악보를 바꾸지 못했어요: ' + ((e && e.message) || e), 5000); } }
 
     /* 악보 올리기 (12-15 06:40~06:45 수호: 「내악기에서 파트를 고른후 악보 올리기 버튼을 누르면 파일,카메라,사진,기타프로 중에 고르게」「pdf파일을 올리면 기타프로로 변환하고 열려있는 악보의 같은 음원에 맞춘다」
@@ -29555,8 +29618,10 @@ const GPV_BOOST = (() => {
             const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);setPitchStaff(sc.tracks[0],dest,program);
             bytes=writeNarrations(new AT.exporter.Gp7Exporter().export(sc,S.api.settings),x.tab.bars.map(b=>({__narration:b.narration})));
           }
-          bytes=await gpAddSrc(bytes,gpOriginal(srcFiles||[]).files);readyParts();
-          await opt.part(bytes,'「'+dest+'」 파트',dest);return true;
+          bytes=await gpAddSrc(bytes,gpOriginal(srcFiles||[]).files);
+          partStatus(dest+' 파트를 추가하는 중…',{phase:'merge'});
+          if(await opt.part(bytes,'「'+dest+'」 파트',dest))readyParts();
+          return true;
         }catch(e){partStatus(null);toast('파트를 추가하지 못했어요: '+(e?.message||e),6000);return true;}
       }
       const audit = L.homr;
@@ -29612,7 +29677,6 @@ const GPV_BOOST = (() => {
         for(const o of out)o.bytes=await gpAddSrc(o.bytes,originals);
         const partFilesL=out.map(o=>file(o.name,o.bytes)),allFile=file('공용',await gpAddSrc(all,originals));
         try { AIHelp && AIHelp.record && AIHelp.record('pdf-parts', { title, parts: names, bars: N, lines: L.systems, numbers: L.numbers, bad: L.bad, fixed: L.fixed, timeSig: L.timeSig, notes: parts.map(x => x.tab.report.notes || 0) }); } catch (e) { /* 무시 */ }
-        readyParts();
         const sum = names.map((n, i) => n + ' ' + (parts[i].kind === 'melody' ? '음 ' + (parts[i].tab.report.notes || 0) + '개 · 가사 ' + (parts[i].tab.report.lyrics || 0) + '낱말' + (melDoubt.length ? ' · 초록 마디 ' + melDoubt.length + '개' : '') : '음 ' + (parts[i].tab.report.notes || 0) + '개' + ((parts[i].tab.doubt || []).length ? ' · 초록 마디 ' + parts[i].tab.doubt.length + '개' : '') + (parts[i].tab.report.userFretFixes ? ' · 직접 고친 프렛 ' + parts[i].tab.report.userFretFixes + '개 반영' : ''))).join(' · ');
         if (opt && opt.part) {   /* 악보 올리기: 파일들은 내 악보함에, 내 악기의 파트는 지금 악보의 새 파트로 */
           try { if (window.__gpvLibAdd) partFilesL.concat([allFile]).forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
@@ -29622,7 +29686,8 @@ const GPV_BOOST = (() => {
           // 한 파트의 저장·공유가 끝나면 같은 마디 위치에 다음 파트를 넣는다.
           const seq = out.filter(o => o.name !== '보컬').concat(out.filter(o => o.name === '보컬'));
           let ref = null;
-          for (const o of seq) {
+          for (const [i,o] of seq.entries()) {
+            partStatus(o.name+' 추가 중… '+(i+1)+' / '+seq.length,{phase:'merge',item:i+1,count:seq.length});
             const po = ref && ref.m === N && ref.arr.length === S.score.masterBars.length ? { srcOf: ref.arr } : undefined;
             const added = await opt.part(o.bytes, '「' + o.name + '」 파트', o.name, po);
             if (!added) return true;
@@ -29630,9 +29695,12 @@ const GPV_BOOST = (() => {
           }
           try { if (melDoubt.length && ref && S.fileName && S.score && ref.arr.length === S.score.masterBars.length && S.score.tracks.some(t => String(t.name || '').trim() === '보컬')) { const dS = new Set(melDoubt), gk = 'gpv.fitGreen.' + recHash(songKey(S.fileName)); let G = null; try { G = JSON.parse(localStorage.getItem(gk) || 'null'); } catch (e) { G = null; } G = G && typeof G === 'object' ? G : { ver: 2 };
               const set = new Set(G.green || []); ref.arr.forEach((j, i) => { if (j >= 0 && dS.has(j)) set.add(i); }); G.green = Array.from(set).sort((x, y) => x - y); G.at = Date.now(); localStorage.setItem(gk, JSON.stringify(G)); try { fitGreenDraw(); } catch (e) { /* 무시 */ } } } catch (e) { console.warn('악보 올리기: 초록 마디', e); }
-          return true; }
+          readyParts(); return true; }
         try { if (window.__gpvLibAdd) partFilesL.forEach(f => window.__gpvLibAdd([f])); } catch (e) { console.warn('내 악보함에 넣기', e); }
-        openFiles([allFile]);
+        if(progress){
+          if(!await progress.open(allFile))return true;
+        } else { openFiles([allFile]); }
+        readyParts();
         toast('파트 파일 ' + out.length + '개와 공용 파일을 만들었어요 (마디 ' + N + '개): ' + sum, 9000);
         return true;
       } catch (e) { partStatus(null); console.error(e);
@@ -30103,6 +30171,7 @@ const GPV_BOOST = (() => {
                   for(let i=0;i<200&&S.curFiles?.[0]===file&&(S.score===score||!S.layoutReady);i++)
                     await new Promise(resolve=>setTimeout(resolve,100));
                   added=S.curFiles?.[0]===file && S.score!==score && S.layoutReady;
+                  return added;
                 }else{
                   const placed=await partAdd(data,name||pdf.name,pname,sum,{...opt,selectedPart:part});
                   added=!!placed;

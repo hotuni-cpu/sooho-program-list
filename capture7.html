@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-18 10:18">
+<meta name="sooho-upgrade" content="2026-12-18 13:24">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -131,6 +131,9 @@
       <div class="muted" id="diagMsg" role="status">결과가 이상할 때 Claude가 영상 파일을 따로 받지 않고도 그 장면으로 직접 확인합니다. 수호 님만 보는 보관함에 올라갑니다.</div>
     </details>
     <div id="sysCard" hidden>
+      <div class="row"><button id="drumGp" type="button" class="primary">🥁 드럼 → GP</button>
+        <button id="drumOpen" type="button" hidden>1번에서 열기</button>
+        <span id="drumStatus" role="status"></span></div>
       <h3>캡처한 악보 <span class="muted" id="sysCount" style="font-weight:400"></span></h3>
       <div class="muted" id="capHint" style="margin-bottom:8px">잘못 들어간 그림은 [빼기]를 누르세요.</div>
       <div id="sysList"></div>
@@ -240,8 +243,9 @@
 </div>
 
 <script src="resume.js?v=4"></script>
-<script src="capture7-core.js?v=7.9.3"></script>
-<script src="capture7-tab.js?v=1"></script>
+<script src="drum-score.js?v=1"></script>
+<script src="capture7-core.js?v=7.10.0"></script>
+<script src="capture7-tab.js?v=2"></script>
 <script src="tabgp.js?v=4.4.117"></script>
 <script src="notebeat.js?v=1.3.5"></script>
 <script src="tabscan.js?v=129"></script>
@@ -897,6 +901,10 @@ async function drawPreview(){
 function paintPreview(){
   if(!S.vw) return;
   pctx.drawImage(vid, 0, 0, pv.width, pv.height);
+  if(!S.region && window.SoohoDrums){
+    var drumRect=SoohoDrums.scaled(canvasToFrame(pv),S.vw,S.vh);
+    if(drumRect) S.lastRegion=drumRect;
+  }
   var R = S.region || S.lastRegion, k = pv.width / S.vw;
   if(R){
     pctx.fillStyle = 'rgba(47,111,214,.16)'; pctx.fillRect(R.x*k, R.y*k, R.w*k, R.h*k);
@@ -913,11 +921,12 @@ pv.addEventListener('pointermove', function(e){
   paintPreview();
 });
 pv.addEventListener('pointerup', function(){ drag = null; if(S.region && (S.region.w < 60 || S.region.h < 40)) S.region = null; paintPreview(); saveLast(); });
-$('regAuto').addEventListener('click', function(){ S.region = null; paintPreview(); saveLast(); });
+$('regAuto').addEventListener('click', function(){ S.region = null; S.lastRegion=null; paintPreview(); saveLast(); });
 $('pvT').addEventListener('input', function(){ drawPreview(); });
 $('regionBox').addEventListener('toggle', function(){ if(this.open) drawPreview(); });
 
 function acceptSystems(r, duration, fromUrl){
+  clearDrum();
   var systems = r.systems.map(function(f){
     var src = frameToCanvas(f);
     if(r.tabCapture) f.data = null;
@@ -1316,6 +1325,28 @@ var AT_CDN = 'https://cdn.jsdelivr.net/npm/@coderline/alphatab@1.8.4/dist/';
 /* 2026-12-06 수호 「이음표랑 타브 괄호가 잘 인식이 안되네」: alphaTab 은 오선+타브 2단이면 타브 단의 붙임줄을 감추고, 붙임줄 뒤 음의 숫자는 마디 첫 박에만 (숫자) 로 쓴다.
    → 같은 판(1.8.4)을 두 군데 고친 alphatab-sooho.js 를 프로그램과 함께 두고 먼저 쓴다(타브에도 붙임줄, 이어진 음은 어디서든 (숫자)). 못 불러오면 예전처럼 CDN 판으로 그린다. */
 var AT_LOCAL = 'alphatab-sooho.js?v=1', AT_FONT = AT_CDN + 'font/';
+function clearDrum(){
+  $('drumOpen').hidden=true; $('drumOpen').onclick=null; $('drumStatus').textContent='';
+}
+$('drumGp').onclick=async function(){
+  if(S.busy)return;
+  clearDrum();
+  var host=$('drumStatus'),id=S.capId;
+  this.disabled=true;
+  try{
+    var m=SoohoDrums.draft(outName()||'드럼',S.vdur);
+    for(var x of S.systems)if(x.on)SoohoDrums.append(m,canvasToFrame(x.src),x.flow||!S.vdur?null:x.t);
+    if(!await SoohoDrums.review(m))return;
+    await loadAT();
+    if(id!==S.capId)return;
+    var bytes=SoohoDrums.toGP(m,window.alphaTab),name=m.title+'.gp';
+    $('drumOpen').hidden=false;
+    $('drumOpen').onclick=()=>TabGP.openInViewer(bytes,name,host);
+    var result=await TabGP.save(bytes,name);
+    if(id===S.capId)host.textContent=m.bars.length+'마디 · '+TabGP.savedText(result)+' 1번에서 같은 동영상이나 음원을 연결하세요.';
+  }catch(e){host.textContent=e.code==='declined'?'파일 저장을 취소했어요.':e.message;}
+  finally{this.disabled=false;}
+};
 function loadAT(){
   if(window.alphaTab) return Promise.resolve();
   var add = function(src){ return new Promise(function(res, rej){ var sc = document.createElement('script'); sc.src = src; sc.onload = function(){ window.alphaTab ? res() : rej(new Error('alphaTab')); }; sc.onerror = function(){ sc.remove(); rej(new Error(src)); }; document.head.appendChild(sc); }); };

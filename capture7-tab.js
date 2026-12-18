@@ -9,14 +9,20 @@
   }
   // 영역을 고르지 않았을 때 처음 보이는 종이와 실제 보표를 함께 확인한다.
   async function locate(player,signal,width,height){
+    if(root.SoohoDrums){
+      const w=Math.min(1440,width),h=Math.round(w*height/width),c=canvas(w,h),g=c.getContext('2d');
+      g.drawImage(player,0,0,w,h);
+      const r=root.SoohoDrums.region({w,h,data:g.getImageData(0,0,w,h).data});
+      if(r)return {x:r.x/w,y:r.y/h,w:r.w/w,h:r.h/h};
+    }
     const probe=canvas(Math.min(480,width),Math.max(8,Math.round(Math.min(480,width)*height/width)));
     const ctx=probe.getContext('2d',{willReadFrequently:true});
     ctx.drawImage(player,0,0,probe.width,probe.height);
     const small={w:probe.width,h:probe.height,data:ctx.getImageData(0,0,probe.width,probe.height).data};
-    const view=await Cap7.survey({width,height,duration:1,grab:async()=>small},{mode:'page'});
+    const view=await Cap7.survey({width:small.w,height:small.h,duration:1,grab:async()=>small},{mode:'page'});
     signal.throwIfAborted();
     if(!view.auto) return;
-    const r=view.region, scale=Math.min(1,1680/r.w,920/r.h);
+    const box=view.region,r={x:box.x*width/small.w,y:box.y*height/small.h,w:box.w*width/small.w,h:box.h*height/small.h}, scale=Math.min(1,1680/r.w,920/r.h);
     probe.width=Math.round(r.w*scale); probe.height=Math.round(r.h*scale);
     ctx.drawImage(player,r.x,r.y,r.w,r.h,0,0,probe.width,probe.height);
     const split=Cap7.splitSystems({w:probe.width,h:probe.height,data:ctx.getImageData(0,0,probe.width,probe.height).data});

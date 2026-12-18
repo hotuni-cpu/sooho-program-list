@@ -46,7 +46,7 @@
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
 import { privateStore } from './private-store.js';
-import { fullServer } from './full-server.js';
+import { fullServer, maintenance } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
 export { GptQuota };
@@ -727,6 +727,8 @@ export const fullApi = { mcp, check, getModel, r2dir,
 };
 export default {
   async fetch(request, env) {
+    const locked = maintenance(request, new URL(request.url).pathname, env, {});
+    if (locked) return locked;
     if (env.SOOHO_FULL === '1') {
       try {
         const runtime = env.SOOHO_STORAGE === 'supabase' ? { ...env, MODELS: privateStore(env) } : env;

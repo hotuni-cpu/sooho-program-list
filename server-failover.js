@@ -144,6 +144,7 @@
     const timer=setTimeout(abort,5500);
     try{
       const res=await nativeFetch((useBackup?backup:PRIMARY)+'/capabilities',{signal:ac.signal,credentials:'omit',cache:'no-store',redirect:'error'});
+      if(res.status===423)return 'locked';
       if(unhealthy(res))return 'offline';
       if(!res.ok)return 'mismatch';
       const info=await res.json();
@@ -160,6 +161,7 @@
       let useBackup=usingBackup(path);
       let state=await probe(useBackup,req.signal);
       if(state==='offline'&&!useBackup){fail(path);useBackup=true;state=await probe(true,req.signal);}
+      if(state==='locked')return new Response('서버 점검 중입니다. 저장을 잠시 멈춰 주세요.',{status:423});
       if(state!=='ready')return new Response('저장소 연결 및 버전을 확인하세요',{status:state==='offline'?503:409});
       try{
         const response=await fetchOne(req,url,method,path,useBackup);

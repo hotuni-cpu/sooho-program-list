@@ -10,6 +10,19 @@ const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':
   'Access-Control-Expose-Headers':'Content-Length,Content-Range,ETag,Accept-Ranges','X-Content-Type-Options':'nosniff'};
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
 const error=(status,message)=>reply({error:message},status);
+// Intercept before either runtime can enter legacy routes, consume QR codes,
+// relay signals, fill caches or reserve quota. Only a full-mode readiness
+// check may read the marker while locked. A 423 is not a retryable outage.
+export function maintenance(req,path,env,cors){
+  if(env.SOOHO_MAINTENANCE!=='1')return null;
+  const h={...headers,...cors,'Cache-Control':'no-store'};
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:h});
+  const probe=req.method==='GET'&&path==='/capabilities';
+  if(probe&&env.SOOHO_FULL==='1')return null;
+  const body=probe?{maintenance:true,full:false,generation:env.STORE_GENERATION,storage:env.SOOHO_STORAGE}
+    :{maintenance:true,error:'서버 점검 중입니다. 저장을 잠시 멈춰 주세요.'};
+  return new Response(JSON.stringify(body),{status:423,headers:h});
+}
 const encoder=new TextEncoder();
 export async function digest(value){
   const bytes=typeof value==='string'?encoder.encode(value):value;
@@ -215,7 +228,10 @@ export async function fullServer(req,env,api){
   const ready=await bucket.get(ROOT+'ready.json');
   const marker=ready&&await ready.json();
   if(!marker||marker.generation!==env.STORE_GENERATION||marker.storage!==env.SOOHO_STORAGE)return error(503,'저장소 이전 확인 필요');
-  if(p==='/capabilities'&&m==='GET')return reply({full:true,generation:env.STORE_GENERATION});
+  if(p==='/capabilities'&&m==='GET'){
+    const locked=env.SOOHO_MAINTENANCE==='1';
+    return reply({full:true,maintenance:locked,generation:marker.generation,storage:marker.storage,storeId:marker.storeId},locked?423:200);
+  }
   if(p==='/mcp'&&Number(req.headers.get('Content-Length'))>7*MB)return error(413,'MCP 요청이 너무 큽니다');
   if(['/check','/claim','/pair','/join'].includes(p)&&Number(req.headers.get('Content-Length'))>8192)return error(413,'요청이 너무 큽니다');
   if(p==='/mcp')return api.mcp(req,{...env,connector:a=>connectorCall(env,a,req,r=>fullServer(r,env,api))});

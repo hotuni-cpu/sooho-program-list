@@ -40,6 +40,7 @@
 - 올리면 열린 앱이 새로고침된다 — 수호가 앱에서 무언가 설치·시험 중이면 끝난 뒤 올린다.
 - 앱(APK)을 올릴 때는 클로드 버전(주황 앱)도 함께, 받는 주소도 적는다.
 - 전체 서버 전환(12-18 10:20)은 별도 운영 전환 작업이다. worker/full-server.js 및 worker/private-store.js는 Supabase와 공유한다. SOOHO_FULL 및 generation을 켜기 전에 쓰기 정지·백업과 이전 확인, 같은 저장소/세대 대조가 필요하다. 실패 응답이나 시간 초과를 이유로 이미 전송한 쓰기나 GPT 검토를 두 번 실행하지 않는다. 실제 서버와 합주를 호출하지 않는 시험은 tests/full-backup-check.mjs와 tests/server-failover-bridge-check.js를 사용한다.
+- 12-18 10:33 점검 모드와 이전 도구 모의 시험 통과. 두 서버의 SOOHO_MAINTENANCE=1은 새 요청만 차단한다. 외부 쓰기·열린 합주와 진행 중인 요청 종료 및 백업은 따로 확인한다. 이전 전후 잠금·세대·저장 방식, 전환 전후 저장소 식별자 검사 절차는 supabase/README.md를 따른다. 실제 서버는 미검증.
 - 공유 서버(worker/)는 main 에 올리면 GitHub Actions 「공유 서버 올리기」가 Cloudflare 에 저절로 올린다(비밀 CLOUDFLARE_API_TOKEN).
 
 ### 프로그램 만들기

@@ -1,5 +1,5 @@
 import { privateStore } from '../../../worker/private-store.js';
-import { fullServer } from '../../../worker/full-server.js';
+import { fullServer, maintenance } from '../../../worker/full-server.js';
 import { fullApi } from '../../../worker/sound-worker.js';
 import { s3Bucket } from './bucket.js';
 /* Supabase Edge Function: 기본 읽기·합주, 이전 완료 후 전체 경로 지원. */
@@ -158,7 +158,7 @@ async function full(req: Request, path: string, url: URL) {
   if (!bucket) bucket = env('SOOHO_STORAGE')==='supabase' ?
     privateStore({SUPABASE_URL:env('SUPABASE_URL'),SUPABASE_SERVICE_ROLE_KEY:env('SUPABASE_SERVICE_ROLE_KEY')}) : s3Bucket(await import('npm:@aws-sdk/client-s3@^3.922.0'), env);
   const store: Record<string, unknown> = { MODELS:bucket };
-  for (const key of ['ADMIN_KEY','VIEW_KEY','SOOHO_STORAGE','STORE_GENERATION','GPT_REVIEW_ENABLED','GPT_MAX_DAILY_CALLS','GPT_REVIEW_KEY','GPT_MODEL','OPENAI_API_KEY']) store[key]=env(key);
+  for (const key of ['SOOHO_MAINTENANCE','ADMIN_KEY','VIEW_KEY','SOOHO_STORAGE','STORE_GENERATION','GPT_REVIEW_ENABLED','GPT_MAX_DAILY_CALLS','GPT_REVIEW_KEY','GPT_MODEL','OPENAI_API_KEY']) store[key]=env(key);
   const dest=new URL(url); dest.pathname=path;
   const h=new Headers(req.headers);
   // The Supabase gateway can supply its own Authorization header. Only trust our application header.
@@ -184,6 +184,11 @@ Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const url = new URL(req.url), path = url.pathname.replace(/^\/functions\/v1\/sooho-backup(?=\/|$)|^\/sooho-backup(?=\/|$)/, '') || '/';
   try {
+    if (env('SOOHO_MAINTENANCE')==='1') {
+      const locked=maintenance(req,path,{SOOHO_MAINTENANCE:'1',SOOHO_FULL:env('SOOHO_FULL'),
+        STORE_GENERATION:env('STORE_GENERATION'),SOOHO_STORAGE:env('SOOHO_STORAGE')},CORS);
+      if(locked)return locked;
+    }
     if (env('SOOHO_FULL')==='1') {
       if (path!=='/capabilities' && !await gate(req,'request'))return fail(429,'잠시 뒤 다시 시도하세요');
       return await full(req,path,url);

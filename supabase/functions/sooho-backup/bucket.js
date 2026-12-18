@@ -34,7 +34,7 @@ export function s3Bucket(sdk, env) {
     async delete(Key){await call(sdk.DeleteObjectCommand,{Key});},
     async list({prefix,cursor,limit}){
       const data=await call(sdk.ListObjectsV2Command,{Prefix:prefix,ContinuationToken:cursor,MaxKeys:limit});
-      return {objects:(data.Contents||[]).map(o=>({key:o.Key,size:o.Size,uploaded:o.LastModified})),
+      return {objects:(data.Contents||[]).map(o=>({key:o.Key,size:o.Size,uploaded:o.LastModified,etag:o.ETag?.replaceAll('"','')})),
         truncated:!!data.IsTruncated,cursor:data.NextContinuationToken};
     }
   };

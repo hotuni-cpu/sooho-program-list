@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {stripTypeScriptTypes} from 'node:module';
-import {prepare} from '../tools/prepare-private-store.mjs';
+import {prepare,checkHosts} from '../tools/prepare-private-store.mjs';
 import worker from '../worker/sound-worker.js';
 import {privateStore} from '../worker/private-store.js';
 import {s3Bucket} from '../supabase/functions/sooho-backup/bucket.js';
@@ -13,7 +13,9 @@ const P='https://sooho-sound.hotuni.workers.dev',B='https://mock.supabase.co',F=
 const objects=new Map(),files=new Map(),calls=[],messages=[];
 let outage=false,offline=false,interrupted=false,paid=0,misconfigured=false,lost=false;
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status});
+let dbRequests=0;
 const dbFetch=async(url,opt={})=>{
+  dbRequests++;
   const u=new URL(url),path=u.pathname;
   if(u.origin==='https://api.openai.com'){paid++;throw Error('paid API forbidden');}
   assert.equal(u.origin,B,'no real requests');
@@ -160,13 +162,70 @@ const src={list:async()=>({objects:[...srcEntries].map(([key,v])=>({key,size:v.l
   get:async key=>({size:srcEntries.get(key).length,arrayBuffer:()=>new Response(srcEntries.get(key)).arrayBuffer()})};
 const input=[{name:'devices.json',data:'{"devices":[]}'},{name:id+'.json',data:'{"title":"migration"}'}];
 const inputs={src,dest:bucket,assets:async()=>input.map((a,i)=>({...a,id:i+1,size:a.data.length})),
-  load:a=>new Response(a.data).arrayBuffer(),generation:env.STORE_GENERATION};
+  load:a=>new Response(a.data).arrayBuffer(),generation:env.STORE_GENERATION,project:B,transport:mock};
+const verify=(phase,transport=mock)=>checkHosts({phase,project:B,generation:env.STORE_GENERATION,storage:env.SOOHO_STORAGE,transport});
 await assert.rejects(prepare(inputs),/already active/);
 objects.clear();files.clear();
 assert.equal((await prepare(inputs)).applied,false);assert.equal(objects.size,0);
+// Frozen must be confirmed independently at both front doors before even reading source data.
+let scanned=false;
+await assert.rejects(prepare({...inputs,apply:true,assets:async()=>{scanned=true;return [];}}),/host status/);
+assert(!scanned);
+env.SOOHO_MAINTENANCE='1';
+for(const mode of ['1','0']){
+  env.SOOHO_FULL=mode;
+  const before=dbRequests;
+  for(const run of [primary,edgeReq]){
+    assert.equal((await run('/list',{method:'OPTIONS'})).status,204);
+    for(const [p,opt] of [[file,put('a')],[score,{method:'DELETE',headers:owner}],['/list'],['/join',post({})],
+      ['/mcp',post([{method:'tools/call'}])],['/gpt/review',post({})],['/band/ws'],['/band/send',post({})],
+      ['/homr/0.6.3/model.bin'],['/check',post({})]]){
+      const r=await run(p,opt);
+      assert.equal(r.status,423);assert.equal(r.headers.get('cache-control'),'no-store');
+    }
+  }
+  assert.equal(dbRequests,before);
+}
+const n=calls.length;
+assert.equal((await client(env.ADMIN_KEY)(file,put('pause'))).status,423);
+assert.deepEqual(calls.slice(n),[[P,'/capabilities',undefined]]);
+assert.equal((await verify('frozen')).matched,true);
+const override=(status,fields={})=>async(url,opt)=>{
+  assert.equal(opt.redirect,'error');assert.equal(opt.credentials,'omit');assert.equal(opt.headers,undefined);
+  if(url.startsWith(P))return mock(url,opt);
+  return json({maintenance:true,generation:env.STORE_GENERATION,storage:'supabase',full:false,...fields},status);
+};
+for(const transport of [override(200),override(302),override(423,{generation:'other'}),override(423,{storage:'r2'}),
+  override(423,{maintenance:false}),override(423,{full:true}),async()=>{throw Error('unreachable');}]){
+  await assert.rejects(prepare({...inputs,apply:true,transport}));
+  assert.equal(objects.size,0);
+}
+await assert.rejects(prepare({...inputs,apply:true,assets:async()=>(await inputs.assets()).map(a=>a.name==='devices.json'?{...a,digest:'sha256:bad'}:a)}),/registry changed/);
 await assert.rejects(prepare({...inputs,apply:true,load:a=>new Response(a.name==='devices.json'?a.data:'short').arrayBuffer()}),/source size/);
 assert.equal(objects.has('sooho-v2/ready.json'),false);
+let rounds=0;
+const unlocking=async(url,opt)=>++rounds===4?json({full:false}):mock(url,opt);
+await assert.rejects(prepare({...inputs,apply:true,transport:unlocking}),/host status/);
+assert(!objects.has('sooho-v2/ready.json'));
+let version=0;
+const changed={...src,list:async()=>({objects:[{key:'music-work/x.json',size:9,etag:String(++version)}]}),
+  get:async key=>({...await src.get(key),etag:'1'})};
+await assert.rejects(prepare({...inputs,src:changed,apply:true}),/source changed during migration/);
+assert(!objects.has('sooho-v2/ready.json'));
+await bucket.put('music-score/unexpected.gp','left over');
+await assert.rejects(prepare({...inputs,apply:true}),/target inventory/);
+assert(!objects.has('sooho-v2/ready.json'));
+objects.delete('music-score/unexpected.gp');
 assert.equal((await prepare({...inputs,apply:true})).applied,true);
+await assert.rejects(verify('staged'));
+env.SOOHO_FULL='1';
+assert.equal((await verify('staged')).matched,true);
+await assert.rejects(verify('staged',override(423,{full:true,storeId:crypto.randomUUID()})),/different stores/);
+await assert.rejects(verify('active'),/host status/);
+delete env.SOOHO_MAINTENANCE;
+assert.equal((await verify('active')).matched,true);
+await assert.rejects(verify('staged'),/host status/);
+console.log('OK: dual maintenance locks, no I/O during blocked requests, no retry, inventory, lock loss, matching store verification.');
 assert.equal((await (await edgeReq('/list',{headers:owner})).json()).items[0].title,'migration');
 assert.equal((await (await primary('/r2/music-work/x.json',{headers:owner})).json()).old,1);
 console.log('OK: read-only inventory, partial migration blocked, verified private copy, repeat cutover blocked, lost write response not replayed');

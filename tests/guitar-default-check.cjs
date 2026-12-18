@@ -1,4 +1,4 @@
-// Run offline with Playwright, alphaTab 1.8.4 and the bundled FatBoy preset.
+// Run offline with Playwright, alphaTab 1.8.4 and the bundled Martin Steel preset.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const dist = process.env.AT_DIST || path.dirname(require.resolve('@coderline/alphatab'));
@@ -20,7 +20,7 @@ const root = path.resolve(__dirname, '..');
       const p = new URL(r.request().url()).pathname, headers={'Access-Control-Allow-Origin':'*'};
       if (p.endsWith('/alphaTab.min.js')) return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
       if (p==='/viewer.html') return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
-      if (p==='/guitar-more/fb-dist.txt' || (/^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))) return r.fulfill({path:root+p,headers});
+      if (p==='/guitar-more/disc-steel.txt' || (/^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))) return r.fulfill({path:root+p,headers});
       return r.fulfill({status:404,headers});
     });
     await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
@@ -66,12 +66,12 @@ const root = path.resolve(__dirname, '..');
         band:S.tracks.map(t=>t.override), bank:score.tracks.at(-1).playbackInfo.bank};
     });
     console.log(data);
-    assert.equal(data.selected,5264);
-    assert.equal(data.label,'디스토션 · 팻보이');
-    assert.deepEqual(data.required,['guitar-more/fb-dist']);
+    assert.equal(data.selected,5008);
+    assert.equal(data.label,'통기타 · 마틴 스틸 (실제 녹음)');
+    assert.deepEqual(data.required,['guitar-more/disc-steel']);
     assert.ok(data.peak>0.001);
-    assert.deepEqual([data.remembered,data.other,data.original,data.restored,data.firstAgain,data.third],[30,30,null,27,30,5264]);
-    assert.deepEqual(data.band,[5264,5264,5264,null,null,null,null,null]);
+    assert.deepEqual([data.remembered,data.other,data.original,data.restored,data.firstAgain,data.third],[30,5008,null,27,30,5008]);
+    assert.deepEqual(data.band,[5008,5008,24,null,19,null,null,null]);
     assert.equal(data.bank,62);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

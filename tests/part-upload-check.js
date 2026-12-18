@@ -38,12 +38,13 @@ async function check(browser, remote = false) {
       return [...TabGP.writeGp(viewerTest.tab(fret))];
     },{fret,target});
     await page.click('#btnSheetUp');
+    await page.locator('#viewAsk button').filter({hasText:target==='all'?'여러 파트':target}).first().click();
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'),
       page.locator('#viewAsk button').filter({hasText:pdf?'PDF':'기타프로'}).click()]);
     await chooser.setFiles({name:pdf?'parts.pdf':'instrument.gp',mimeType:pdf?'application/pdf':'application/octet-stream',buffer:Buffer.from(buffer)});
     await page.waitForFunction(()=>!viewerTest.part.reading && !viewerTest.part.busy || document.querySelector('#viewAsk'),null,{timeout:10000});
     const asks=await page.evaluate(()=>viewerTest.asks.splice(0));
-    assert.equal(asks.length,1,JSON.stringify(asks));
+    assert.equal(asks.length,2,JSON.stringify(asks));
     assert.deepEqual(dialogs,[]);
     return page.evaluate(()=>viewerTest.S.score.tracks.map(t=>[t.name,t.staves[0].bars[0].voices[0].beats[0].notes[0]?.fret]));
   }
@@ -90,14 +91,16 @@ async function check(browser, remote = false) {
       return null;
     }});
   });
-  const merged=await upload(1,'베이스',true);
+  const single=await upload(1,'일렉기타 2',true);
+  assert.deepEqual(single,[...orig,['일렉기타 2',6]]);
+  const merged=await upload(1,'all',true);
   assert.deepEqual(merged.slice(0,4),[orig[0],['일렉기타 1',5],orig[2],['일렉기타 2',6]]);
   assert.equal(merged[4][0],'보컬');
   assert.equal(merged.length,5);
-  assert.equal(writes.filter(x=>x==='/s/main.gp').length,4);
+  assert.equal(writes.filter(x=>x==='/s/main.gp').length,5);
   assert(!writes.some(x=>x.includes('wrong')));
   await page.close();
-  console.log('선택 후 질문 없이 파트 추가·교체, 연결된 공유 폴더 갱신, 다중 파트 순차 적용 통과');
+  console.log('파트 먼저 선택 후 추가·교체, 연결된 공유 폴더 갱신, 다중 파트 순차 적용 통과');
 }
 // viewerPage의 외부 차단을 유지하고 R2 악보함만 메모리에서 흉내 낸다.
 async function mockLibrary(page) {

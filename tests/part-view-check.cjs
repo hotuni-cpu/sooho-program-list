@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.routeWebSocket('**/*',ws=>ws.close());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
-   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,loadScore,viewIdx,openFiles,LAST};')
+   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,drawScoreHeaders,loadScore,viewIdx,openFiles,LAST};')
    .replace('restoreLast().then(ok =>','if(sessionStorage.testRestore) restoreLast().then(ok =>')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
   await page.route('**/*',r=>{
@@ -350,6 +350,14 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     assert(header.numbers.every(y=>Math.abs(y-header.tab+2)<1));
   };
   await checkHeader();
+  assert.deepEqual(await page.evaluate(()=>{
+    const {drawScoreHeaders,S}=testPart,beats=S.score.tracks[1].staves[0].bars.map(b=>b.voices[0].beats[0]);
+    const notes=beats.map(b=>b.notes),read=()=>{drawScoreHeaders();return +document.querySelector('#partEndBars [data-last-note]').dataset.lastNote;};
+    try{
+      const full=read();beats[0].notes=[];const rest=read();beats[1].notes=[];const empty=read();
+      beats[0].notes=notes[0];return [full,rest,empty,read()];
+    }finally{beats.forEach((b,i)=>b.notes=notes[i]);drawScoreHeaders();}
+  }),[2,2,0,1]);
   await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
   await visible(['보컬','일렉기타 1']);
   await checkHeader();

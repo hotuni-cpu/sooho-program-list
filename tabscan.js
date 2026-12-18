@@ -1484,6 +1484,8 @@
         }
         if (opt.vecInfo) tab.report.vec = opt.vecInfo.vec || opt.vecInfo;
         if (opt.aiResult) { tab.report.ai = opt.aiResult; if (opt.aiResult.compare) tab.report.aiCompare = opt.aiResult.compare; }
+        if (opt.repeats!==false && !partLayout(models).multi && tab.timeSig)
+          expandSimiles(tab,canvases,16*tab.timeSig[0]/tab.timeSig[1]);
         // 관리자 검토: 엔진이 박자를 추정하거나 수학적으로 맞춘 마디/추정 쉼표/붙임줄 우선.
         // 원본 조각과 후보를 보관하되, 실제 원본에서 읽지 못한 기호를 자동 삽입하지 않는다.
         return Promise.resolve(root.AIHelp && opt.ai !== false && opt.measureReview !== false && root.AIHelp.reviewMeasures && !partLayout(models).multi ?
@@ -3298,6 +3300,122 @@
     });
     return count;
   }
+  // 같은 TAB 안의 한 마디·두 마디 반복. 곡 전체를 돌리는 도돌이표와 구분한다.
+  // PDF 경로에서 빗금과 서로 반대쪽의 둥근 점 두 개를 모두 확인한다.
+  function simileCount(h) {
+    if (!h?.cls || h.mask) return 0;
+    const ops=h.cls.key.split(',').map(Number), co=h.cls.co;
+    let p=0, start=0;
+    const dots=[], slashes=[];
+    for (let i=0;i<ops.length;i++) {
+      if (ops[i]!==13) return 0;
+      const x=[],y=[]; let curves=0;
+      start=i;
+      for (;i<ops.length && ops[i]!==18;i++) {
+        const op=ops[i];
+        if (op===15) curves++;
+        else if (op!==14 && i!==start) return 0;
+        for (let j=0;j<(op===15?3:1);j++) { x.push(co[p++]); y.push(co[p++]); }
+      }
+      const w=Math.max(...x)-Math.min(...x), d=Math.max(...y)-Math.min(...y);
+      if (!(d>0 && w>0)) return 0;
+      const shape={x:Math.min(...x)+w/2,y:Math.min(...y)+d/2,w,d};
+      if (curves>=3 && w/d>.72 && w/d<1.35) dots.push(shape);
+      else if (!curves && x.length>=4 && x.length<=5 && w/d>.72 && w/d<1.45 &&
+          x.some((a,j)=>j && Math.abs(a-x[j-1])>.52*w && (a-x[j-1])*(y[j]-y[j-1])<0)) slashes.push(shape);
+      else return 0;
+    }
+    if (dots.length!==2 || ![1,2].includes(slashes.length)) return 0;
+    const [a,b]=dots.sort((u,v)=>u.x-v.x), s=slashes[0];
+    if (b.x-a.x<.55*s.d || b.y-a.y<.28*s.d || dots.some(o=>o.d<.12*s.d || o.d>.39*s.d) ||
+        slashes.some(o=>Math.abs(o.y-s.y)>.15*s.d || o.x<=a.x || o.x>=b.x)) return 0;
+    return slashes.length;
+  }
+
+  // 원본 스트로크의 기둥과 빔을 대조한다. 박자가 온전히 확인될 때만
+  // 인식 과정에서 끼어든 위치 없는 쉼표를 빼고 뮤트 X를 제자리로 돌린다.
+  function strumSource(bar,v,unit) {
+    const at=bar.at, g=at.gap, y=at.top, beats=bar.beats.filter(e=>e.notes.length);
+    if (!v?.staffBeams?.length || !v?.lines?.length || beats.length<4 || beats.some(e=>!e.src || e.notes.length<2) ||
+        bar.beats.some(e=>!e.notes.length && (e.src || e.chord || e.lyric))) return;
+    const within=(x,z)=>Math.abs(x-z)<.18*g;
+    const marks=v.glyphs.filter(h=>h.cx>at.left && h.cx<at.edge && h.cy>y-.5*g && h.cy<y+5.5*g);
+    const slashes=marks.filter(h=>!h.mask && h.cls.key==='13,14,14,14,14,18' &&
+      Math.abs(h.box[2]-h.box[0]-1.13*g)<.16*g && Math.abs(h.box[3]-h.box[1]-1.49*g)<.18*g);
+    if (slashes.length<2) return;
+    const stems=v.lines.filter(([x,a,z,b])=>x>at.left && x<at.edge && z-x<.2*g &&
+      a>y-2*g && b<y+9*g && b-a>g);
+    const out=[];
+    for (const e of beats) {
+      const x=e.src.x, lines=stems.filter(l=>within(l[0],x));
+      if (lines.length!==1) return;
+      const tip=lines[0][3];
+      const level=v.staffBeams.filter(t=>x>=t.x-.1*g && x<=t.r+.1*g &&
+        t.h>.31*g && t.h<.59*g && Math.abs(t.y+(t.z-t.y)*(x-t.x)/(t.r-t.x)-tip)<.82*g);
+      if (level.length>2 || (!level.length && slashes.some(h=>within(h.box[0],x)))) return;
+      const cross=marks.filter(h=>h.mask && within(h.cx,x) && /^13,(14,){12}18$/.test(h.cls.key) &&
+        Math.abs(h.box[2]-h.box[0]-.91*g)<.15*g && Math.abs(h.box[3]-h.box[1]-1.06*g)<.16*g);
+      const mute=cross.length>=3 && cross.length===e.notes.length &&
+        cross.every(h=>e.notes.some(n=>within(h.cy,y+(5-n.string)*g)));
+      const units=4/2**level.length;
+      const b={...e,units,_u:units};
+      if (mute) { b.notes=e.notes.map(n=>({...n,dead:true,fret:0})); delete b.solfa; }
+      out.push(b);
+    }
+    if (out.reduce((n,b)=>n+b.units,0)===unit) return out;
+  }
+
+  function expandSimiles(tab,canvases,unit) {
+    const bars=tab.bars, byPage=new Map(), changed=new Set();
+    const usable=b=>b?.beats?.length && b.beats.some(e=>e.notes.length) &&
+      b.beats.reduce((n,e)=>n+e.units,0)===unit;
+    const blank=b=>b?.at && !b.beats.some(e=>e.notes.length || e.chord || e.lyric) && !b.simileOf;
+    for (let i=1;i<bars.length;i++) {
+      const dest=bars[i];
+      if (!blank(dest)) continue;
+      const {page,top,gap:g,edge,left}=dest.at, v=canvases?.[page]?._vec;
+      if (!v?.glyphs || !(g>=6 && edge-left>3*g)) continue;
+      if (!byPage.has(page)) {
+        const signs=[];
+        for (const h of v.glyphs) {
+          if (h.mask || !h.cls?.key || !h.cls.co || h.box[2]-h.box[0]<g*1.3) continue;
+          const count=simileCount(h);
+          if (count) signs.push({h,count});
+        }
+        byPage.set(page,signs);
+      }
+      const signs=byPage.get(page).filter(({h,count})=>
+        Math.abs(h.cy-top-2*g)<g && Math.abs(h.cx-(count===2?edge:(left+edge)/2))<g*(count===2 ? .35 : 1) &&
+        Math.abs(h.box[3]-h.box[1]-1.75*g)<.58*g);
+      if (signs.length!==1) continue;
+      const n=signs[0].count, next=bars[i+1]?.at;
+      if (i<n || (n===2 && (!blank(bars[i+1]) || next.page!==page || Math.abs(next.top-top)>.4*g ||
+          Math.abs(next.left-edge)>.4*g))) continue;
+      const sources=bars.slice(i-n,i);
+      const plan=sources.map(b=>!b.simileOf && b.at && tab.tuning?.length===6 ?
+        strumSource(b,canvases[b.at.page]?._vec,unit) : null);
+      if (!sources.every((b,k)=>plan[k] || usable(b))) continue;
+      for (let k=0;k<n;k++) {
+        const src=sources[k], dst=bars[i+k], from=i-n+k;
+        if (plan[k]) { src.beats=plan[k]; src._fit=1; changed.add(from); }
+        // 복사본을 고쳐도 원 마디와 다음 반복에 영향이 없도록 좌표와 객체를 분리한다.
+        dst.beats=JSON.parse(JSON.stringify(src.beats));
+        for (const e of dst.beats) { delete e.src; delete e.lyric; }
+        dst.simileOf=from+1; dst._fit=1; changed.add(i+k);
+        dst.at={...dst.at,raw:unit,n:dst.beats.length,timed:dst.beats.length,simileOf:from+1};
+        delete dst.at.review;
+      }
+      i+=n-1;
+    }
+    if (!changed.size) return;
+    tab.report.similes=bars.flatMap((b,i)=>b.simileOf?[{bar:i+1,from:b.simileOf}]:[]);
+    tab.report.notes=bars.reduce((total,b)=>total+b.beats.reduce((s,e)=>s+e.notes.length,0),0);
+    if (tab.doubt) {
+      tab.doubt=tab.doubt.filter(i=>!changed.has(i) || bars[i]._chordOff);
+      tab.report.doubt=tab.doubt.length;
+    }
+  }
+
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     const shapes=vocalShapes(L.systems,canvases);
@@ -3728,6 +3846,7 @@
         pt.tab.doubt = Array.from(dd).sort((a, b) => a - b); pt.tab.report.doubt = pt.tab.doubt.length; });
       info.chordCheck = chk;
       try { linkParts(L.systems,canvases,melRaw,parts,opt.arcReader); } catch (err) { console.warn('곡선 보정 생략',err); }
+      if (opt.repeats!==false) for (const pt of parts) expandSimiles(pt.tab,canvases,unit);
       melRaw.forEach((mr,bi)=>{
         // 외부 엔진이 채운 음이나 뒤늦게 판독한 이음줄에도 인쇄 좌표를 다시 적용한다.
         if (mr.homr || mr.evs.some(e=>e.legatoDest || e.notes[0]?._stop))
@@ -3852,5 +3971,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.132', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.133', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

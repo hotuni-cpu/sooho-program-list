@@ -349,7 +349,21 @@ function append(m,frame,time,measureLines){
 const prefix='SOOHO_DRUM_V1 ';
 // 드럼 기호의 좌표·소리·기법은 원래 악기 그대로 유지하고 일반 X와 굵은 X만 같은 선으로 그린다.
 function lowerRests(r,bar){
-  if(!bar.staff.isPercussion || !bar.isMultiVoice) return r;
+  if(!bar.staff.isPercussion) return r;
+  // 각 성부의 빔을 수평으로 맞춘다. 가장 바깥 높이를 쓰고 기존 여백·쉼표 충돌 계산은 유지한다.
+  const init=r.initializeBeamDrawingInfo;
+  if(init&&!r.__soohoFlatBeams){
+    r.__soohoFlatBeams=true;
+    r.initializeBeamDrawingInfo=function(h,direction){
+      const info=init.apply(this,arguments);
+      if(h.beats.length>1&&Number.isFinite(info.startY)&&Number.isFinite(info.endY)){
+        const y=direction===0?Math.min(info.startY,info.endY):Math.max(info.startY,info.endY);
+        info.startY=info.endY=y;
+      }
+      return info;
+    };
+  }
+  if(!bar.isMultiVoice) return r;
   const c=r.collisionHelper, base=c?.applyRestCollisionOffset;
   if(!base) return r;
   c.applyRestCollisionOffset=function(beat,y,step) {

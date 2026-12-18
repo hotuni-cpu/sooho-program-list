@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-18 23:48">
+<meta name="sooho-upgrade" content="2026-12-19 00:10">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -266,7 +266,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.22"></script>
-<script src="drum-score.js?v=8"></script>
+<script src="drum-score.js?v=9"></script>
 <script src="capture7-core.js?v=7.12.2"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.117"></script>
@@ -280,6 +280,7 @@
 var $ = function(id){ return document.getElementById(id); };
 // 같은 출처의 1번 뷰어가 만든 창에서만 사용한다. 영상이나 악보를 다른 창에 방송하지 않는다.
 const cover=window.frameElement?.soohoCover;
+const draftPrefix=cover?'cover:'+String(cover.draftKey||cover.part||'auto')+':':'';
 var vid = $('vid'), pv = $('pv'), pctx = pv.getContext('2d');
 var S = { vw:0, vh:0, url:null, region:null, lastRegion:null, systems:[], pages:[], rec:null, recKey:'', busy:false, abort:false, fileName:'' };
 var FONT = '"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR",sans-serif';
@@ -343,7 +344,7 @@ function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData
 
 /* ───── 옵션 기억 (이 기기) ───── */
 var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
-function saveOpts(){ if(cover)return; saveLast(); try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
+function saveOpts(){ saveLast(); if(cover)return; try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 if(!cover)loadOpts();
 /* Claude 가 적극적으로 돕게 (2026-12-08 수호: 「프로그램에도 클로드 ai가 도와 줄 수 있잖아, 왜 적극적으로 돕지 않는 거지?」):
@@ -803,7 +804,7 @@ function loadFile(f){
   activeVideo = { key: key, watch: mp4WatchKey(f) };
   if(S.systems.length) activeVideo.pending = pendingCapture(f.name);
   if(cover)activeVideo.file=f;
-  else if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
+  if(f.size <= 600 * 1048576) activeVideo.saving = kvPut('video', { key: key, blob: f, name: f.name, at: Date.now() });
   if(!S.reviewOnly) saveLast();
   $('info').textContent = '영상을 읽는 중…'; setGo(true); $('prevFile').hidden = true;
 }
@@ -2123,8 +2124,8 @@ $('gp').addEventListener('click', async function(){
    바뀔 때마다 저장하고, 다시 열면 그 순간 그대로 되살린다.
    공용 resume.js(이 기기 + claude.ai 안에서는 주인 클라우드)에 악보 줄과 설정을, 영상 파일은 크기가 커서 이 기기에만 둔다. */
 function db(){ return new Promise(function(res, rej){ var rq = indexedDB.open('capture7', 1); rq.onupgradeneeded = function(){ rq.result.createObjectStore('kv'); }; rq.onsuccess = function(){ res(rq.result); }; rq.onerror = function(){ rej(rq.error); }; }); }
-function kvPut(k, v){ return db().then(function(d){ return new Promise(function(res){ var tx = d.transaction('kv', 'readwrite'); if(v == null) tx.objectStore('kv').delete(k); else tx.objectStore('kv').put(v, k); tx.oncomplete = function(){ d.close(); res(true); }; tx.onerror = tx.onabort = function(){ d.close(); res(false); }; }); }).catch(function(){ return false; }); }
-function kvGet(k){ return db().then(function(d){ return new Promise(function(res){ var rq = d.transaction('kv').objectStore('kv').get(k); rq.onsuccess = function(){ d.close(); res(rq.result || null); }; rq.onerror = function(){ d.close(); res(null); }; }); }).catch(function(){ return null; }); }
+function kvPut(k, v){ k=draftPrefix+k; return db().then(function(d){ return new Promise(function(res){ var tx = d.transaction('kv', 'readwrite'); if(v == null) tx.objectStore('kv').delete(k); else tx.objectStore('kv').put(v, k); tx.oncomplete = function(){ d.close(); res(true); }; tx.onerror = tx.onabort = function(){ d.close(); res(false); }; }); }).catch(function(){ return false; }); }
+function kvGet(k){ k=draftPrefix+k; return db().then(function(d){ return new Promise(function(res){ var rq = d.transaction('kv').objectStore('kv').get(k); rq.onsuccess = function(){ d.close(); res(rq.result || null); }; rq.onerror = function(){ d.close(); res(null); }; }); }).catch(function(){ return null; }); }
 /* 먼저 키를 비교하고 같은 쓰기 트랜잭션 안에서만 지운다. 예전 판의 사본은
    직접 다시 캡처한 경우에만 저장 시각·이름·크기를 함께 대조한다. */
 async function removeVideoCopy(source){
@@ -2181,20 +2182,20 @@ async function doSave(){
       var cvs = sheets.map(function(sh){ var c = mk(Math.max(1, sh.w), Math.max(1, sh.h)), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); sh.items.forEach(function(it){ x.drawImage(it.s.src, 0, it.y); }); return c; });
       do {
         blobs = []; total = 0;
-        for(i = 0; i < cvs.length; i++){ var bl = await new Promise(function(r){ cvs[i].toBlob(r, 'image/jpeg', qs[qi]); }); blobs.push(bl); total += bl.size; }
+        for(i = 0; i < cvs.length; i++){ var bl = await new Promise(function(r){ cvs[i].toBlob(r, cover?'image/png':'image/jpeg', qs[qi]); }); blobs.push(bl); total += bl.size; }
         qi++;
-      } while(total > LIMIT && qi < qs.length);
+      } while(!cover && total > LIMIT && qi < qs.length);
       cvs.forEach(function(c){ c.width = 0; c.height = 0; });
       var pos = []; sheets.forEach(function(sh, si){ sh.items.forEach(function(it){ pos.push({ sp: si, y: it.y, w: it.s.src.width, h: it.s.src.height }); }); });
       if(savingSystems !== S.systems){ saveAgain = true; return; }
       S.pack = { sig: sig, blobs: blobs, pos: pos };
     }
-    S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + '.jpg', type: 'image/jpeg', blob: bl }); });
+    S.pack.blobs.forEach(function(bl, k){ files.push({ name: 'sheet' + k + (cover?'.png':'.jpg'), type: bl.type, blob: bl }); });
     for(i = 0; i < S.systems.length; i++){ s2 = S.systems[i]; var ps = S.pack.pos[i]; sys.push({ g: s2.g, on: s2.on, flow: s2.flow, sp: ps.sp, y: ps.y, w: ps.w, h: ps.h, t: s2.t }); }
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, perLine:$('perLine').value, url:cover?urlInput.value.trim():undefined, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -2202,11 +2203,12 @@ async function doSave(){
     if(S.fromUrl){
       if(!await kvPut('urlScore', { meta: meta, files: files, watch: hash })) throw new Error('이 기기의 저장 공간을 확인해 주세요.');
     }
-    else if(window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
-    else await kvPut('last', { meta: meta, files: files });
-    if(link) await kvPut('videoLink', link);
+    else if(!cover&&window.SoohoResume) await SoohoResume.save('capture7', { meta: meta, files: files, now: true });
+    else if(!await kvPut('last', { meta: meta, files: files }))throw new Error('이 기기의 저장 공간을 확인해 주세요.');
+    if(link&&!await kvPut('videoLink', link))throw new Error('영상 연결 정보를 기억하지 못했어요.');
     if(S.systems === savingSystems && S.systems.length) $('memo').textContent = '💾 캡처한 악보 ' + S.systems.length + '줄과 설정을 기억했어요 (' + new Date().toLocaleTimeString('ko-KR') + '). 다시 열어도 그대로 나옵니다.';
-  }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); }
+    return true;
+  }catch(e){ console.warn('작업 기억 실패', e); $('memo').textContent = '⚠ 이 작업을 기억하지 못했어요: ' + (e && e.message || e); return false; }
   finally{ saveBusy = false; if(saveAgain){ saveAgain = false; doSave(); } }
 }
 /* 예전 저장본은 캡처 당시 엔진을 거치지 않고 바로 목록과 PDF에 쓰였다.
@@ -2268,11 +2270,11 @@ function restoreReading(rec, review){
 
 async function restoreLast(){
   try{
-    var v = window.SoohoResume ? await SoohoResume.load('capture7') : await kvGet('last');
+    var v = !cover&&window.SoohoResume ? await SoohoResume.load('capture7') : await kvGet('last');
     var local = await kvGet('urlScore');
     if(!videoChosen && local && local.meta && (!v || !v.meta || local.meta.at > v.meta.at)){ v = local; S.fromUrl = true; }
     if(v && v.meta && !videoChosen && !S.systems.length){
-      var m = v.meta; applyOpts(m.opts);
+      var m = v.meta; applyOpts(m.opts);if(cover&&m.url)urlInput.value=m.url;if(m.perLine!=null)$('perLine').value=m.perLine;
       $('repeatRanges').value=m.repeatRanges||'';$('playedOrder').checked=$('repeatRanges').disabled=!!m.playedOrder;
       S.guitar = m.guitar || 0; S.missing = m.missing || 0;
       S.requestedPart = m.requestedPart == null ? 0 : m.requestedPart;
@@ -2333,6 +2335,7 @@ async function restoreLast(){
     var vf = !videoChosen && !S.fromUrl && await kvGet('video');
     if(vf && vf.blob && !videoChosen && (!m || (vf.key ? link && m.at === link.at && link.key === vf.key : m.file === vf.name))){
       activeVideo = { key: vf.key, at: vf.at, name: vf.name, size: vf.blob.size, watch: mp4WatchKey(vf.blob) };
+      if(cover)activeVideo.file=vf.blob instanceof File?vf.blob:new File([vf.blob],vf.name,{type:vf.blob.type});
       if(vf.key && m && link.captured){ activeVideo.systems = S.systems; scoreWatch = activeVideo.watch; }
       if(vf.key && m && !link.captured && S.systems.length) activeVideo.pending = pendingCapture(vf.name);
       else S.fileName = vf.name || S.fileName;
@@ -2344,14 +2347,14 @@ async function restoreLast(){
   finally{ restoring = false; if(videoChosen && !S.reviewOnly) saveLast(); }
 }
 // 1번에서 새로 시작한 작업으로 독립 캡처의 미완성 영상이나 작업 기록을 덮어쓰지 않는다.
-var initialRestore = cover ? Promise.resolve() : restoreLast();
+var initialRestore = restoreLast();
 if(!cover && window.SoohoResume && SoohoResume.settings) try{ SoohoResume.settings('capture7', ['cap7.']); }catch(e){}
-window.addEventListener('pagehide', function(){ cancelUrl(); if(!restoring && !S.reviewOnly){ clearTimeout(saveT); doSave(); } });
+window.addEventListener('pagehide', function(){ cancelUrl(); if(!restoring && !S.reviewOnly && (!cover||S.systems.length||activeVideo||urlInput.value.trim())){ clearTimeout(saveT); doSave(); } });
 window.__cap7 = S;
 if(cover){
   const part=cover.part, label=part||'자동 인식', apply=$('coverApply'), hint=$('coverHint');
   const guitar=part==='일렉기타 2'?2:/기타/.test(part)?1:0;
-  setRadio('guitar',guitar);partChanged=true;guitarHint();
+  setRadio('guitar',guitar);if(part==='드럼')setRadio('draw','new');guitarHint();
   $('btnHome').removeAttribute('href');$('btnHome').tabIndex=0;$('btnHome').role='button';
   $('btnHome').title='악보로 돌아가기';$('btnHome').style.cursor='pointer';
   $('btnHome').addEventListener('click',()=>cover.close());
@@ -2362,20 +2365,32 @@ if(cover){
   document.querySelector('.sub').textContent='악보를 캡처한 뒤 5단계에서 완성하세요. 6단계에서 확인한 악보를 바로 적용할 수 있어요.';
   $('coverActions').hidden=false;
   apply.textContent=cover.newSong?'새 악보로 열기':(part?part+' 파트에 적용':'현재 악보에 적용');
-  let sending=false;
+  let sending=false, applyMessage='';
+  cover.flush=async(duringApply=false)=>{
+    await initialRestore;
+    if(S.busy||(sending&&!duringApply)||urlJob||watchSession){setSt('작업이 진행 중입니다. 끝나면 닫아 주세요.',0);return false;}
+    if(S.reviewOnly||(!S.systems.length&&!activeVideo&&!urlInput.value.trim()))return true;
+    clearTimeout(saveT);
+    const limit=Date.now()+15000;
+    while(saveBusy&&Date.now()<limit)await new Promise(r=>setTimeout(r,100));
+    if(saveBusy){setSt('작업 저장 중입니다. 잠시 뒤 다시 닫아 주세요.',0);return false;}
+    if(activeVideo?.saving)await activeVideo.saving;
+    const saved=await doSave();if(saved!==true){setSt('이 기기에 작업을 저장하지 못했습니다. 저장 공간을 확인해 주세요.',0);return false;}
+    return true;
+  };
   function update(){
     const ready=S.finished && S.pages.length && !$('pdf').disabled && !$('finishBtn').disabled;
     apply.disabled=!!(sending||!ready);
     const sound=cover.canAudio && activeVideo?.systems===S.systems && activeVideo?.file;
     $('coverSoundLabel').hidden=!sound;
     if(!sound)$('coverSound').checked=false;
-    if(!sending)hint.textContent=ready?(cover.canAudio?'완성된 악보를 확인한 후 적용하세요.':'현재 악보에 연결된 음원을 유지합니다.'):'5단계에서 악보를 완성하면 적용할 수 있어요.';
+    if(!sending)hint.textContent=applyMessage|| (ready?(cover.canAudio?'완성된 악보를 확인한 후 적용하세요.':'현재 악보에 연결된 음원을 유지합니다.'):'5단계에서 악보를 완성하면 적용할 수 있어요.');
   }
   const observer=new MutationObserver(update);
   for(const id of ['pdf','finishBtn','gp'])observer.observe($(id),{attributes:true,attributeFilter:['disabled']});
   update();
   apply.onclick=async()=>{
-    if(sending||S.busy||!S.finished||!S.lines||urlJob||watchSession)return;
+    if(sending)return;applyMessage='';if(S.busy||!S.finished||!S.lines||urlJob||watchSession){applyMessage='아직 처리 중이거나 완성된 악보가 없습니다. 5단계를 끝낸 뒤 다시 누르세요.';update();return;}
     const captured=S.systems,pages=S.pages;
     if(activeVideo && activeVideo.systems!==captured){hint.textContent='새로 선택한 영상을 먼저 캡처해 주세요.';return;}
     if(guitar && +radio('guitar') && +radio('guitar')!==guitar){hint.textContent=label+'에 맞는 기타를 선택하고 다시 캡처해 주세요.';return;}
@@ -2384,15 +2399,16 @@ if(cover){
     try{
       const fromPdf=/보컬|건반/.test(part)||!part;
       const result=fromPdf?{}:isDrumSheet()?await makeDrumGP(true,true):await buildTabGP(captured);
-      if(!result)return;
-      if(result.partial&&!confirm('일부 장면을 읽지 못했습니다. 누락된 부분이 있는 상태로 적용할까요?'))return;
+      if(!result){applyMessage='검토를 취소했습니다. 악보는 변경하지 않았습니다.';return;}
+      if(result.partial&&!confirm('일부 장면을 읽지 못했습니다. 누락된 부분이 있는 상태로 적용할까요?')){applyMessage='적용을 취소했습니다.';return;}
       const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
       if(captured!==S.systems||pages!==S.pages||!S.finished||S.busy||S.requestedPart!==+radio('guitar'))throw Error('악보가 바뀌었습니다. 다시 완성해 주세요.');
+      if(!await cover.flush(true))throw Error('작업을 기억하지 못했습니다. 다시 적용해 주세요.');
       await cover.apply({bytes:result.bytes,name:result.name,pdf,audio});
-    }catch(e){$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
+    }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}
   };
-  cover.ready();
+  initialRestore.finally(()=>{S.coverRestored=true;guitarHint();update();cover.ready();});
 }
 })();
 </script>

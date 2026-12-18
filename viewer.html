@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-18 18:33">
+  <meta name="sooho-upgrade" content="2026-12-18 18:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -4335,7 +4335,6 @@ const GPV_BOOST = (() => {
     const off = sys ? Math.abs(el.stage.scrollTop - flowTarget(sys, sysProgress(sys, t))) > el.stage.clientHeight * 0.6 : (pp != null && pp !== S.page); if (off) ensJump(t); }, ms)); }
   function ensLead(tick) {
     if (!S.score || S.mode === 'doc') return;
-    if (!viewCanStart()) return;   // 📡 함께 보기 중 아직 새 악보를 안 연 기기가 있으면 시작 안 함
     const es = entries(); if (!es.length) return;
     if (!S.immersive && S.fsEnter && !pcMode()) { try { S.fsEnter(); } catch (e) { /* 무시 */ } }   // 누른 사람이라 브라우저 전체화면도 됨 (PC 모드는 빼고)
     ensStop();
@@ -4350,9 +4349,9 @@ const GPV_BOOST = (() => {
     const ctx = metCtx(), lead = 0.1, outLat = ctx ? Math.min(0.2, (ctx.outputLatency || ctx.baseLatency || 0)) : 0, dt = lead + num * beat + outLat;
     MET.counting = true; MET.ciNodes = [];
     const target = performance.now() + dt * 1000;
-    ensAtSet(tsUnc() < 1e6 ? Math.round(trueNow() + dt * 1000) : null, '내 시계');
+    ensAtSet(tsUnc() < 1e6 ? Math.round(performance.timeOrigin + target + TS.off) : null, '내 시계');
     ensCount(target, beat, num, true, e.index + 1);   // 시작음 「딱/딱딱/딱/딱」 + 큰 숫자 + 진동
-    bandSend(tick, e.index, dt, beat, den, num);
+    bandSend(tick, e.index, target, beat, den, num);
     el.btnPlay.classList.add('is-playing'); el.posBar.textContent = '🥁 ' + (e.index + 1) + '마디부터 같이';
     MET.ciTimer = setTimeout(() => { MET.counting = false; MET.ciNodes = []; silentStartAt(tick, Math.min(target, performance.now())); ensJump(clockNowTick()); ensJumpLater(tick); bandBeat(); }, Math.max(0, target - performance.now()));
   }
@@ -4780,17 +4779,19 @@ const GPV_BOOST = (() => {
       .then(r => { if (r.ok) { MC.lags.push(performance.now() - t0); if (MC.lags.length > 7) MC.lags.shift(); } }).catch(() => { /* 무시 */ }); }
   }
   // 카운트인을 시작한 기기: 다른 기기에 알림 (가는 길마다 그 길의 전달 시간을 함께)
-  function bandSend(tick, bar, dt, beat, den, num) {
+  function bandSend(tick, bar, target, beat, den, num) {
     if (!S.score) return;
+    // 카운트 준비와 재전송이 늦어져도 처음 정한 첫 박까지 남은 시간만 보낸다.
+    const remaining = () => r3(Math.max(0, (target - performance.now()) / 1000));
     const id = 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); bandSeen(id);
-    const base = { t: 'go', v: 3, ch: ENS.ch, id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: r3(dt), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
-    if (tsUnc() < 1e6) { base.at = ENS.firstAt != null && Math.abs(ENS.firstAt - (trueNow() + dt * 1000)) < 50 ? ENS.firstAt : Math.round(trueNow() + dt * 1000); base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow());
+    const base = { t: 'go', v: 3, ch: ENS.ch, id, who: bandWho(), k: bandKey(), tick: Math.round(tick), bar: bar + 1, dt: remaining(), beat: Math.round(beat * 10000) / 10000, den, num: num || 4 };
+    if (ENS.firstAt != null && tsUnc() < 1e6) { base.at = ENS.firstAt; base.q = Math.round(tsUnc()); base.sent = Math.round(trueNow());
       base.atSec = +((base.at % 60000) / 1000).toFixed(3); }   // 첫 박 = 서버 시각 1분 중 몇 초(0.001초까지) — 신호에 그대로 실어 보냄   // 첫 박 = 서버 시각, 보낸 시각
     BAND.lead = id; BAND.follow = ''; BAND.startAt = performance.now(); BAND.startBar = bar + 1;
     bandOut(base);
     /* 같은 신호를 0.25초·0.7초 뒤에 두 번 더 (2026-12-05 수호: 「인식률을 높일 수 있는 아이디어」) — 하나가 빠져도 받게. 받는 쪽은 id 로 한 번만.
        늦게 보내는 만큼 dt 를 줄이고, at(서버 시각)은 그대로 */
-    [250, 700].forEach(ms => setTimeout(() => { if (BAND.lead !== id) return; bandOut(Object.assign({}, base, { dt: r3(Math.max(0, base.dt - ms / 1000)) })); }, ms));
+    [250, 700].forEach(ms => setTimeout(() => { if (BAND.lead !== id) return; bandOut(Object.assign({}, base, { dt: remaining() })); }, ms));
     return id;
   }
   // 신호 받기 (room·ntfy·공유 서버 어느 길이든)
@@ -4952,9 +4953,10 @@ const GPV_BOOST = (() => {
   function viewGo(bar) {
     if (!S.score || S.mode === 'doc' || S.playing || typeof bar !== 'number' || !isFinite(bar)) return;
     const es = entries(); if (!es.length) return; const bi = Math.round(bar) - 1;
-    if (bi < 0 || bi >= S.score.masterBars.length || viewBar() === bi + 1) return;
+    if (bi < 0 || bi >= S.score.masterBars.length || MET.counting) return;
     const j = Core.pickOccurrence(es, bi, S.lastTick || 0); if (j < 0) return;
-    seekTick(es[j].start, false);
+    // 같은 마디를 이미 보고 있어도 다음 합주 카운트의 출발점을 맞춘다.
+    selectBarStart(es[j].start, viewBar() !== bi + 1);
   }
   /* 내 보관함 먼저 (2026-12-08 수호: 「내 보관함에 한 번 받아 놓은 파일을 먼저 열게, 이때는 이름이 같은 파일만 선택하게, 한 개면 그냥 열리면 돼」)
      수호(Claude 버전)는 (베이스) → (공용) 순서: 보관함 (베이스) → 공유 (베이스) → 보관함 (공용) → 공유 (공용) */
@@ -4995,7 +4997,7 @@ const GPV_BOOST = (() => {
      아직 안 연 기기가 있으면 마디를 눌러도 시작하지 않고 누가 남았는지 알림 — 4초 안에 한 번 더 누르면 그래도 시작(기기가 꺼졌을 때 막히지 않게).
      50초 넘게 답이 없는 기기는 나간 것으로 침 */
   function viewSess() { return VIEW.lead || VIEW.follow || VIEW.gid || ''; }
-  function viewOnSong() { const c = viewCur(); return !!(c && VIEW.song && partOf(c.title).base === VIEW.song); }
+  function viewOnSong() { const c = viewCur(); return !!(c && !VIEW.wait && VIEW.song && partOf(c.title).base === VIEW.song); }
   function viewHave(kind) {
     const g = viewSess(); if (!g || !ENS.on) return;
     const id = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); bandSeen(id);
@@ -5056,7 +5058,7 @@ const GPV_BOOST = (() => {
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('#btnView2'); if (b) { e.preventDefault(); viewClick(); } });
   setInterval(() => {
     // 따라가는 기기: 연 파일이 다 그려지면 리더의 마디로
-    if (VIEW.wait) { const c = viewCur(); if (c && c.id === VIEW.wait.id && S.layoutReady) { VIEW.wait = null; setTimeout(() => viewGo(VIEW.lastBar), 300); viewHave('have'); } else if (performance.now() - VIEW.wait.at > 90000) VIEW.wait = null; }
+    if (VIEW.wait) { const c = viewCur(); if (c && c.id === VIEW.wait.id && S.layoutReady && entries().length) { VIEW.wait = null; viewGo(VIEW.lastBar); viewHave('have'); } else if (performance.now() - VIEW.wait.at > 90000) VIEW.wait = null; }
     // 리더: 곡이 바뀌면 다시 알리고, 멈춘 채 마디를 옮기면 알림 (늦게 켠 기기를 위해 20초마다 한 번 더)
     if (!VIEW.lead) return;
     if (!ENS.on) { VIEW.lead = ''; viewUI(); return; }
@@ -12051,6 +12053,8 @@ const GPV_BOOST = (() => {
   }
   function countGo(barIndex, offset = null) {
     if (!S.score || S.mode === 'doc') return;
+    // 함께 보기 대기 중에는 카운트 준비나 첫 마디 이동 전에 멈춘다.
+    if (ENS.on && !NE.on && !viewCanStart()) return;
     if(S.pendingSeek) S.pendingSeek.play=false;
     const job=ciJobFor(S.score);
     if (S.recArming && S.recArming()) {
@@ -12319,13 +12323,18 @@ const GPV_BOOST = (() => {
     S.api.playPause();
   }
 
+  function selectBarStart(tick, move = true) {
+    if (ENS.on && !NE.on && !S.playing && !MET.counting) ENS.posTick = tick;
+    if (move) seekTick(tick, false);
+  }
+
   function stepBar(dir) {
     if (S.mode === 'doc') { if (FL.edit) { showDoc(D.page + dir); return; } if (flReady()) flStep(dir); else userDocPage(D.page + dir); return; }
     const es = entries();
     if (!es.length) return;
     const k = Core.findEntry(es, S.lastTick);
     const j = clamp(k + dir, 0, es.length - 1);
-    seekTick(es[j].start, false);
+    selectBarStart(es[j].start);
   }
 
   function jumpPage(dir) {
@@ -12333,7 +12342,7 @@ const GPV_BOOST = (() => {
     const es = entries();
     if (!es.length || !S.pages.length) { showPage(S.page + dir); return; }
     const j = Core.pageJumpEntry(es, S.pages, S.barToPage, S.lastTick, dir);
-    if (j >= 0) seekTick(es[j].start, false);
+    if (j >= 0) selectBarStart(es[j].start);
   }
 
   function gotoPage(p) {
@@ -12341,7 +12350,7 @@ const GPV_BOOST = (() => {
     const es = entries();
     if (!es.length) { showPage(p); return; }
     const j = Core.pageStartEntry(es, S.pages, S.lastTick, p);
-    if (j >= 0) seekTick(es[j].start, false);
+    if (j >= 0) selectBarStart(es[j].start);
     showPage(p);
   }
 

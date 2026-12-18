@@ -62,7 +62,7 @@
     const shot=canvas(1,1), ctx=shot.getContext('2d',{alpha:false});
     let region=opt.region, pending=[], total=0, seen=0, pixels=0, end=false;
     let timer, reader, resolve, reject, active, sample, error, limit=false, next=0;
-    const lines=[], overlap=7;
+    const lines=[], overlap=7, guitarState={};
     let guitar=0, missing=0;
     const result=new Promise((ok,no)=>{ resolve=ok; reject=no; });
 
@@ -70,7 +70,7 @@
       if(!frames.length) return;
       const width=shot.width, height=shot.height, src=batchSource(frames,width,height,signal);
       try{
-        const part=await Cap7.run(src,{guitar:opt.guitar,mode:opt.mode,perLine:opt.perLine,region:{x:0,y:0,w:width,h:height}});
+        const part=await Cap7.run(src,{guitarState,guitar:opt.guitar,mode:opt.mode,perLine:opt.perLine,region:{x:0,y:0,w:width,h:height}});
         signal.throwIfAborted();
         // 잘린 구간 양쪽에서 같은 줄을 읽었을 때만 겹친 부분을 걷어 낸다.
         // 떨어져서 다시 나오는 후렴은 원래 순서대로 남긴다.

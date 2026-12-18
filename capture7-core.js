@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.11.0';
+  var VERSION = '7.11.1';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -396,7 +396,7 @@
 
   // 보컬 오선과 여러 타브가 한 마디선으로 이어져도, 같은 시각의 기타는 한 단만 쓴다.
   // 화면마다 단의 높이가 달라질 수 있으므로 합성한 장면마다 다시 찾는다.
-  function pickGuitar(f, part) {
+  function pickGuitar(f, part, sections) {
     var w = f.w, h = f.h, g = gray(f), rows = staffRows(g, w, h, 0, w - 1, .35);
     var tabs = [], i, k;
     for (i = 0; i + 5 < rows.length; i++) {
@@ -429,13 +429,36 @@
       return false;
     }
     if (tabs.length > 1 && !parallel(tabs[0],tabs[1])) return null;
-    var tab = tabs[part-1];
+    // 기타 1 전체가 끝나고 기타 2가 처음부터 나오는 영상은 위쪽 한 단의
+    // 왼쪽 악기명이 바뀔 때만 파트를 바꾼다. 동시 표시된 단은 기존 순서를 쓴다.
+    var index=part;
+    if(sections && root.TabScan && root.TabScan.guitarLabel){
+      var a=tabs[0], x0=0;
+      for(;x0<w*.32;x0++){
+        var count=0;
+        for(var y=Math.ceil(a.top);y<=a.bot;y++)if(g[y*w+x0]<185)count++;
+        if(count>4.65*a.gap)break;
+      }
+      var label=root.TabScan.guitarLabel(function(x,y){return g[y*w+x]<166;},x0,a.top,a.gap);
+      // 아래 파트의 박자 기둥이 화면 밖으로 잘리면 그 단은 독립된 기타 2가 아니다.
+      // 완전한 두 단에 1, 2가 나란히 표시된 경우에는 동시에 읽는 기존 방식을 쓴다.
+      if(label){
+        const next=tabs[1], paired=label===1 && next && next.bot+next.gap*2<h &&
+          root.TabScan.guitarLabel(function(x,y){return g[y*w+x]<166;},x0,next.top,next.gap)===2;
+        sections.active=paired?0:label;
+      }
+      if(sections.active){
+        if(sections.active!==part){sections.other++;return {missing:true};}
+        index=1;
+      }
+    }
+    var tab = tabs[index-1];
     // 두 번째가 잘렸을 때 맨 위 단이나 세 번째 단을 대신 넣지 않는다.
-    if (!tab || (part === 2 && (tab.i > tabs[0].i+7 || Math.abs(tabs[0].gap-tab.gap) > tab.gap*.2))) return {missing:true};
+    if (!tab || (index === 2 && (tab.i > tabs[0].i+7 || Math.abs(tabs[0].gap-tab.gap) > tab.gap*.2))) return {missing:true};
     var prev = rows[tab.i-1], next = rows[tab.i+6], d = tab.gap;
     // 긴 박자 빔 한 줄이 타브 사이에 끼어도 다음 타브의 첫 줄을 경계로 삼는다.
-    if (part === 2) prev = tabs[0].bot;
-    if (tabs[part] && tabs[part].i <= tab.i+7) next = tabs[part].top;
+    if (index === 2) prev = tabs[0].bot;
+    if (tabs[index] && tabs[index].i <= tab.i+7) next = tabs[index].top;
     else if (next != null && rows[tab.i+7]-next > d*1.4 &&
              Math.abs(rows[tab.i+8]-rows[tab.i+7]-d) < d*.2) next = rows[tab.i+7];
     // 가사와 다음 단 숫자를 피하고, 연결 세로선 외에 잉크가 적은 곳에서 자른다.
@@ -450,7 +473,7 @@
       return at;
     }
     var top = prev == null ? 0 : boundary(Math.max(prev+d*.8,tab.top-d*3.4),tab.top-d*.65,
-      tab.top-Math.min((tab.top-prev)*(part === 2 ? .32 : .62),d*3.1));
+      tab.top-Math.min((tab.top-prev)*(index === 2 ? .32 : .62),d*3.1));
     var end = next == null ? Math.min(h-1, Math.round(tab.bot+d*4.1)) : boundary(tab.bot+d*.65,Math.min(next-d*.75,tab.bot+d*3.65),
       tab.bot+Math.min((next-tab.bot)*.72,d*3));
     var frame = crop(f,0,top,w,end-top+1);
@@ -598,6 +621,7 @@
   async function runPage(src, R, opt, onP) {
     var W = R.w, H = R.h, dur = src.duration, dt = Math.max(0.4, dur / 700), t;
     var maxKeep = Math.max(6, Math.min(16, Math.floor(160e6 / (W * H * 4))));
+    var sections={active:opt.guitarState?.active || 0,other:0};
     var scene = null, pending = null, systems = [], scenes = 0, dropped = 0, dups = 0, occluded = 0, changes = 0, pans = 0, aligned = 0, cursors = 0;
     /* 같은 화면으로 묶인 장들도 영상에 따라 한두 화소씩 옆으로 밀려 있다(천천히 흐르거나 넘어가다 멈추는 영상).
        그대로 합치면 음표 기둥 같은 가는 세로줄이 지워지고 음표가 겹쳐 보이므로, 장마다 기준 장과의 어긋남(±MAXS 화소)을 재서 맞춘 뒤 합친다. */
@@ -617,7 +641,7 @@
       var comp = fr.length > 1 ? composite(fr, W, W, H, 0) : { w: W, h: H, data: scene.frames[0].data };
       try { if (eraseVLine(comp)) cursors++; } catch (eC) { /* 무시 */ }   // 한 화면 내내 서 있던 커서
       scenes++;
-      var picked = opt.guitar && pickGuitar(comp,opt.guitar);
+      var picked = opt.guitar && pickGuitar(comp,opt.guitar,sections);
       if (picked ? picked.missing : opt.guitar === 2) { scene=null; return; }
       var sp = picked ? {systems:[picked.frame]} : splitSystems(comp);
       if(!picked && root.SoohoDrums && (R.drum || H<W*.32 || !sp.systems.length)){
@@ -683,7 +707,8 @@
     finish();
     /* 맨 처음 장면에서만 보표를 못 찾았고(제목 그림이 덮어 줄이 안 보임) 나머지는 거의 다 보표가 있으면, 그 첫 장면은 가려진 화면이라 뺀다 */
     if (systems.length >= 3 && !systems[0].lines && systems[0].n < 12 && systems.slice(1).filter(function (x) { return x.lines; }).length >= (systems.length - 1) * 0.8) { systems.shift(); occluded++; }
-    return { systems: systems, info: { scenes: scenes, skipped: dropped, same: dups, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
+    if(opt.guitarState)opt.guitarState.active=sections.active;
+    return { systems: systems, info: { scenes: scenes, otherParts: sections.other, skipped: dropped, same: dups, covered: occluded, aligned: aligned, cursors: cursors, step: dt } };
   }
 
   /* ───────── 5. 흐름형(악보가 옆으로 흐름 — 꾸준히 흐르든, 멈췄다가 휙 넘어가든) ─────────
@@ -1170,7 +1195,7 @@
     var selected = res.systems.filter(function(s){ return s.guitar; });
     if (selected.length || opt.guitar === 2) {
       res.info.guitar = opt.guitar;
-      res.info.missing = (sv.mode === 'page' ? res.info.scenes : res.info.stripCount) -
+      res.info.missing = (sv.mode === 'page' ? res.info.scenes-(res.info.otherParts||0) : res.info.stripCount) -
         (res.strips ? res.strips.filter(function(s){ return s.guitar; }).length : selected.length);
       res.systems = selected;
       if (res.strips) res.strips = res.strips.filter(function(s){ return s.guitar; });

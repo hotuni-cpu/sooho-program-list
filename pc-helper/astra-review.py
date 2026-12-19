@@ -179,13 +179,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self):
         return (self.headers.get('Origin')==ORIGIN and self.headers.get('Host')==f'{HOST}:{PORT}'
-                and self.path in ['/status','/review','/sync'])
+                and self.path in ['/ready','/status','/review','/sync'])
 
     def reply(self,status,data):
         raw=json.dumps(data).encode()
         self.send_response(status)
         self.send_header('Access-Control-Allow-Origin',ORIGIN)
-        self.send_header('Access-Control-Allow-Methods','POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Methods','GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers','Content-Type, X-Sooho-Drum')
         self.send_header('Access-Control-Allow-Private-Network','true')
         self.send_header('Content-Type','application/json')
@@ -193,6 +193,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
+
+    def do_GET(self):
+        if (self.path!='/ready' or self.headers.get('Host')!=f'{HOST}:{PORT}'
+                or self.headers.get('Origin')!=ORIGIN):
+            return self.reply(403,{})
+        self.send_response(200)
+        self.send_header('Access-Control-Allow-Origin',ORIGIN)
+        self.send_header('Cache-Control','no-store')
+        self.send_header('X-Sooho-Astra','ready')
+        self.send_header('Content-Length','5')
+        self.end_headers()
+        self.wfile.write(b'ready')
 
     def do_OPTIONS(self):
         self.reply(200 if self.allowed() else 403,{})

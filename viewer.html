@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 03:07">
+  <meta name="sooho-upgrade" content="2026-12-20 03:20">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -20921,6 +20921,71 @@ const GPV_BOOST = (() => {
     if(!res.ok||!data.ok||data.model!=='gpt-6.3-astra')throw Error('검토 불가');
     return data;
   }
+  // PC 도우미 확인에는 구독 조회나 모델 실행이 필요 없다.
+  const astraPC=(()=>{
+    const supported=location.origin==='https://hotuni-cpu.github.io'&&/Windows NT/i.test(navigator.userAgent);
+    const pref='sooho.astraPC.v1';
+    let notice,checking,waiting=false,ignored=false,last=0;
+    function remember(){try{localStorage.setItem(pref,'1');}catch(_){}}
+    async function ready(){
+      try{
+        const r=await fetch('http://127.0.0.1:47863/ready',{credentials:'omit',redirect:'error',
+          cache:'no-store',signal:AbortSignal.timeout(1800)});
+        return r.ok&&(await r.text())==='ready';
+      }catch(_){return false;}
+    }
+    function show(message){
+      if(!notice){
+        notice=document.createElement('aside');
+        notice.id='astraPcNotice';notice.setAttribute('aria-label','아스트라 PC 도우미');
+        notice.style.cssText='position:fixed;bottom:20px;right:16px;z-index:2147483646;max-width:min(350px,90vw);border:1px solid #b3c6db;border-radius:12px;background:white;color:#193650;box-shadow:0 6px 24px #1233;padding:16px;font:14px/1.55 system-ui';
+        notice.innerHTML='<strong>아스트라 PC 도우미</strong><div role="status" style="margin:6px 0 12px"></div><a href="sooho-astra://start" style="display:inline-block;background:#1556b0;color:white;padding:8px 14px;border-radius:8px;text-decoration:none">도우미 실행</a> <button type="button">나중에</button>';
+        notice.querySelector('button').onclick=()=>{ignored=true;notice.hidden=true;};
+        notice.querySelector('a').onclick=async e=>{
+          if(waiting){e.preventDefault();return;}
+          waiting=true;remember();
+          show('브라우저가 물으면 열기를 눌러 주세요. 실행을 확인하고 있어요.');
+          try{
+            for(let i=0;i<12;i++){
+              await new Promise(resolve=>setTimeout(resolve,950));
+              if(ignored)return;
+              if(await ready()){
+                notice.hidden=true;syncReviewStatus('PC 도우미 준비 완료 · 검토 전');
+                toast('아스트라 도우미가 실행됐어요.');return;
+              }
+            }
+            show('연결을 확인하지 못했어요. 브라우저의 로컬 네트워크 접근과 실행 허용 여부를 확인해 주세요.');
+          }finally{waiting=false;}
+        };
+        document.body.appendChild(notice);
+      }
+      notice.querySelector('[role=status]').textContent=message;
+      notice.hidden=false;
+    }
+    async function check(force=false){
+      if(!supported||waiting||checking||(!force&&(ignored||Date.now()-last<3000)))return;
+      if(force)ignored=false;
+      last=Date.now();
+      checking=ready();
+      const ok=await checking;checking=null;
+      if(waiting||ignored)return;
+      if(ok){remember();if(notice)notice.hidden=true;}
+      else show('도우미가 꺼져 있거나 연결되지 않았어요. 이 PC에서 실행할까요?');
+    }
+    if(supported){
+      setTimeout(async()=>{
+        try{
+          if(new URLSearchParams(location.search).get('astra')==='1')remember();
+          if(localStorage.getItem(pref)==='1')return check();
+          await window.AIHelp?.init?.();
+          if(window.AIHelp?.state?.().owner)check();
+        }catch(_){}
+      },1200);
+      window.addEventListener('focus',()=>{if(notice&&!notice.hidden)check();});
+    }
+    return {check};
+  })();
+
   function syncReviewStatus(text){
     const label=AUX.pad?.querySelector('#astraSyncStatus');
     if(label){label.textContent=text;label.title=text;}
@@ -20992,6 +21057,7 @@ const GPV_BOOST = (() => {
           if(current()){
             const why=e.message==='도우미 업데이트 필요'?e.message:'도우미 연결 또는 응답 실패';
             syncReviewStatus('아스트라 미적용 · '+why);
+            astraPC.check(true);
             toast('아스트라 검토 실패 · 기존 싱크를 유지합니다. 기기 분석만 하려면 검토를 꺼 주세요.',7000);
           }
           return true;
@@ -24752,6 +24818,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-grp]') : null; if (r) stemPanel(); });
     }
     const p = AUX.pad; if (!show || !AUX.name) { p.hidden = true; return; }
+    if(p.querySelector("#astraSyncOn")?.checked)astraPC.check();
     /* 창은 먼저 연다 — 안을 채우다 무엇이 잘못돼도 창은 늘 나온다 (2026-12-14 23:03 수호: 「소리 연결 눌러도 메뉴창이 안 나와'」 — 머리 없는 시험(1280·900·760 폭, 같은 싱크 값)에서는 열려서 까닭은 못 찾음).
        채우다 난 오류는 이 기기 gpv.auxPanelErr 에 남김(알림 없음). 창이 문서에서 떨어져 있으면 다시 붙임 */
     if (!p.isConnected) document.body.appendChild(p);

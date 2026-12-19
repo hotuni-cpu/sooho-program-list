@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 23:19">
+  <meta name="sooho-upgrade" content="2026-12-19 23:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18412,9 +18412,10 @@ const GPV_BOOST = (() => {
   };
   document.addEventListener('click', () => PCF.tap(), true);
   /* 내 악보함의 「📁 sooho-program 폴더」 (2026-12-19 22:13 수호 → 22:40 「1」): 노란 앱이 연 탭에서만, 앱이 폴더 열기를 아는 판일 때만 보인다. 누르면 앱(sooho://files)이 파일 앱으로 그 폴더를 연다 */
-  try { const fb = document.getElementById('libFolder'); if (fb && PCF.appTab()) {
-      PCF.root().then(() => { fb.hidden = !PCF.appFiles; }, () => {});
-      fb.addEventListener('click', () => { location.href = 'intent://files#Intent;scheme=sooho;end'   /* 꾸러미를 정하지 않는다 — 노란 앱·주황 앱 어느 쪽이든 */; }); } } catch (e) { /* 무시 */ }
+  /* 12-19 23:23 수호 「폴더여는데가 없어」(공유 악보 창 사진): 앱의 이 기기 안 연결이 안 되면(T70 기록 「앱과 이어지지 않음」) 단추가 숨었다 — 폴더 열기는 그 연결을 쓰지 않으니 앱이 연 탭이면 바로 보인다. 공유 악보 창(#shDirBtn)도 같은 길.
+     목록의 전체화면 속 창에서도 되게 맨 위 창에서 부른다. 꾸러미를 정하지 않는다 — 노란 앱·주황 앱 어느 쪽이든 */
+  PCF.openFolder = () => { const u = window.__gpvFolderUrl || 'intent://files#Intent;scheme=sooho;end'; try { window.top.location.href = u; } catch (e) { location.href = u; } };
+  try { const fb = document.getElementById('libFolder'); if (fb && PCF.appTab()) { fb.hidden = false; fb.addEventListener('click', PCF.openFolder); } } catch (e) { /* 무시 */ }
   async function localAudio(hash) {
     if (!/^[a-f0-9]{64}$/.test(hash || '') || !window.crypto?.subtle) return null;
     const take = async key => { const v = await LAST.getKey(key); if (!v?.blob?.size) return null;
@@ -31352,10 +31353,10 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   (function () {
     var b = $('shDirBtn'), D = SH() && SH().songDir;
     /* 폴더 고르기는 없앴다 (2026-12-19 23:13 수호: 「사람들은 폴더를 고르고 그렇게 못해」) — 22:55·23:05 판의 클로드 화면 시험 단추와 크롬의 「저장 폴더 고르기」 둘 다.
-       노란 앱이 연 탭에서만 앱이 쓰는 자리를 글로 보여 준다(누를 것 없음). 전에 폴더를 골라 둔 기기는 그 폴더를 그대로 쓴다 */
+       앱이 연 탭에서는 이 자리가 폴더를 여는 단추다(23:23) — 내 악보함의 #libFolder 와 같은 동작. 전에 폴더를 골라 둔 기기는 그 폴더를 그대로 쓴다 */
     if (!b || !D || !D.appTab()) return;
-    var label = function (n) { b.textContent = n ? '📁 저장 폴더: ' + n : '📁 저장 폴더 고르기'; };
-    D.dirName().then(function (n) { if (/내장 저장공간/.test(n || '')) { label(n); b.hidden = false; } });
+    b.textContent = '📁 sooho-program 폴더'; b.title = '받아 둔 곡이 들어 있는 내장 저장공간/Download/sooho-program 폴더를 파일 앱으로 열어요'; b.hidden = false;
+    b.addEventListener('click', function () { D.openFolder(); });
   })();
   /* PC 클로드 버전: 이 창이 D 드라이브에 저장하는지 보여 주고, 앱 창이면 누를 때 파일 권한을 묻는다. 자리는 처음부터 잡아 둔다 */
   var pcDir = (function () {

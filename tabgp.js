@@ -324,7 +324,7 @@
    *  claude.ai 화면 안에서는 받을 수 있는 확장자가 정해져 있어 .gp 를 그대로 받을 수 없다.
    *  .gp(기타프로 7)는 원래 zip 형식이므로 내용은 그대로 두고 이름만 "제목.gp.zip" 으로 받는다
    *  → 받은 파일 이름 끝의 ".zip" 만 지우면 기타프로에서 열린다 (1번 뷰어의 GP 저장과 같은 방식). */
-  async function save(data, filename) {
+  async function save(data, filename, host) {
     filename = String(filename || '악보.gp').replace(/[\\/:*?"<>|]+/g, '_');
     if (!/\.gp$/i.test(filename)) filename += '.gp';
     if (root.claude && typeof root.claude.use === 'function') {
@@ -334,14 +334,57 @@
         return { name: filename + '.zip', renameNeeded: filename };
       }
     }
-    const url = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
-    const a = document.createElement('a'); a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-    return { name: filename, renameNeeded: null };
+    return download(data,filename,'application/octet-stream',host);
+  }
+  // WebView는 blob 링크를 내려받지 못한다. 앱이 실제로 돌려준 위치만 성공으로 표시한다.
+  async function download(data,name,mime,host){
+    const blob=new Blob([data],{type:mime});
+    if(!blob.size)throw Error('저장할 파일이 비어 있어요.');
+    if(root.SoohoNative?.saveFile){
+      const b64=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onerror=()=>reject(reader.error);
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.readAsDataURL(blob);
+      });
+      const location=await root.SoohoNative.saveFile(name,mime,b64);
+      if(!location)throw Error('앱에서 파일을 저장하지 못했어요. 저장 공간과 권한을 확인하세요.');
+      return {name,location};
+    }
+    const url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url;a.download=name;a.textContent='다시 받기';
+    if(host){
+      // 비동기 변환 후 자동 다운로드가 차단되는 브라우저에서 직접 다시 누를 수 있게 둔다.
+      const controls=document.createElement('span');
+      controls.style.marginLeft='8px';controls.append(a);
+      if(typeof root.showSaveFilePicker==='function'){
+        const pick=document.createElement('button');
+        pick.type='button';pick.textContent='다른 이름으로 저장';pick.style.marginLeft='8px';
+        pick.onclick=async()=>{
+          try{
+            const handle=await root.showSaveFilePicker({suggestedName:name});
+            const writer=await handle.createWritable();
+            await writer.write(blob);await writer.close();
+            host.textContent=handle.name+' 저장 완료';
+          }catch(e){if(e.name!=='AbortError')host.textContent='저장 실패: '+e.message;}
+        };
+        controls.append(pick);
+      }
+      host._downloadControls?.remove();
+      host.after(controls);host._downloadControls=controls;
+      const observer=new MutationObserver(()=>{
+        if(!controls.isConnected){observer.disconnect();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+      });
+      observer.observe(controls.parentNode,{childList:true});
+    }else document.body.append(a);
+    a.click();
+    if(!host){a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+    return {name,requested:true};
   }
   /** 저장 결과를 사람이 읽을 안내 문장으로 */
   function savedText(r) {
+    if(r.location)return "저장 위치: "+r.location;
+    if(r.requested)return "「"+r.name+"」 다운로드를 요청했어요.";
     return r.renameNeeded
       ? `"${r.name}" 을(를) 받았어요. Claude 안에서는 .gp 를 바로 받을 수 없어서 이름 끝에 .zip 이 붙어요. 파일 이름에서 끝의 ".zip" 만 지워 "${r.renameNeeded}" 로 바꾸면 기타프로에서 열려요 (압축 풀기 아님).`
       : `"${r.name}" 을(를) 받았어요. 기타프로에서 바로 열 수 있어요.`;
@@ -455,5 +498,5 @@
     return '(' + s + ')';
   }
 
-  root.TabGP = { narrationText, writeGp, buildGpif, makeZip, save, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+  root.TabGP = { narrationText, writeGp, buildGpif, makeZip, save, download, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-19 23:06">
+<meta name="sooho-upgrade" content="2026-12-20 00:54">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -266,10 +266,10 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
-<script src="drum-score.js?v=19"></script>
-<script src="capture7-core.js?v=7.12.5"></script>
+<script src="drum-score.js?v=20"></script>
+<script src="capture7-core.js?v=7.12.6"></script>
 <script src="capture7-tab.js?v=4"></script>
-<script src="tabgp.js?v=4.4.117"></script>
+<script src="tabgp.js?v=4.4.118"></script>
 <script src="notebeat.js?v=1.3.5"></script>
 <script src="tabscan.js?v=144"></script>
 <script src="tabdraw.js?v=2"></script>
@@ -784,6 +784,8 @@ var activeVideo = null, videoChosen = false;
 function setCaptureName(name, before){
   const base=name.replace(/\.[^.]+$/, '');
   var pn = parseName(base.replace(/\s*ㅣ\s*(?:드럼\s*(?:커버|악보)|drum\s*(?:cover|sheet))[\s\S]*$/i,''));
+  // 「가수 - 곡명 드럼 커버 …」의 연주자 설명은 곡명이 아니다.
+  if(!pn.by && pn.artist)pn.title=pn.title.replace(/\s+(?:드럼\s*커버|drum\s*cover)\b.*$/i,'').replace(/\s+드럼\s*커버(?:\s.*)?$/,'').trim() || pn.title;
   const song=/^(.+?)-([가-힣]{2,4})$/.exec(pn.title);
   if(!pn.artist && song && /드럼/.test(name)){pn.title=song[1].trim();pn.artist=song[2];}
   S.fileName = name;
@@ -1600,7 +1602,7 @@ async function makeDrumGP(stage5,returnOnly=false){
     if(returnOnly)return {bytes,name,printedBpm};
     if(!cover)$('drumOpen').hidden=false;
     $('drumOpen').onclick=()=>TabGP.openInViewer(bytes,name,host);
-    var result=await TabGP.save(bytes,name);
+    var result=await TabGP.save(bytes,name,host);
     if(id===S.capId)host.textContent=count+'마디 · '+TabGP.savedText(result)+' 1번에서 같은 동영상이나 음원을 연결하세요.';
   }catch(e){if(returnOnly)throw e;host.textContent=e.code==='declined'?'파일 저장을 취소했어요.':e.message;}
   finally{trigger.disabled=false;}
@@ -1991,9 +1993,9 @@ $('finishBtn').addEventListener('click', async function(){
 $('longPdf').addEventListener('click', async function(){
   var captured = S.systems;
   if(!S.longs || !S.longs.length) return; this.disabled = true; $('longMsg').textContent = '긴 PDF를 만드는 중…';
-  try{ var cs = $('clean').checked ? S.longs.map(cleanCanvas) : S.longs, bytes = await makePdf(cs, function(c){ var k = Math.min(0.5, 14400 / c.width); return [c.width * k, c.height * k]; }), nm = pdfName(), how = await saveFile(nm, bytes, 'application/pdf');
+  try{ var cs = $('clean').checked ? S.longs.map(cleanCanvas) : S.longs, bytes = await makePdf(cs, function(c){ var k = Math.min(0.5, 14400 / c.width); return [c.width * k, c.height * k]; }), nm = pdfName(), how = await saveFile(nm, bytes, 'application/pdf', $('longMsg'));
     if(how !== 'declined') releaseVideo(captured);
-    $('longMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」를 저장했어요 — 가로로 긴 한 줄 악보' + (cs.length > 1 ? ' (너무 길어 ' + cs.length + '쪽으로 나뉨)' : '') + '.'; }
+    $('longMsg').textContent = pdfMessage(how,nm,cs.length); }
   catch(err){ $('longMsg').textContent = '긴 PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
@@ -2015,14 +2017,16 @@ $('swapTA').addEventListener('click', function(){ var t = $('title').value; $('t
 var tT = null; ['title','artist'].forEach(function(id){ $(id).addEventListener('input', function(){ clearTimeout(tT); saveLast(); tT = setTimeout(function(){ if(!S.busy && S.finished) rebuild(); }, 500); }); });
 
 /* ───── 저장 ───── */
-async function saveFile(name, bytes, mime){
+async function saveFile(name, bytes, mime, host){
   try{
     var dl = (window.claude && window.claude.use) ? await window.claude.use('downloads') : null;
     if(dl){ try{ await dl.save({ filename: name, data: new Blob([bytes], { type: mime }) }); return 'claude'; }catch(e){ if(e && e.code === 'declined') return 'declined'; } }
   }catch(e){}
-  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([bytes], { type: mime })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 8000);
-  return 'link';
+  return TabGP.download(bytes,name,mime,host);
+}
+function pdfMessage(how,name,count){
+  if(how==='declined')return '저장을 취소했어요.';
+  return count+'쪽 · '+(how==='claude'?'「'+name+'」 저장 완료':TabGP.savedText(how));
 }
 /* 작은 PDF 쓰기: 쪽마다 JPEG 그림 한 장 (바깥 라이브러리 없이) */
 async function makePdf(pages, sizeOf){
@@ -2094,18 +2098,18 @@ $('capPdf').addEventListener('click', async function(){
   var captured = S.systems;
   var on = S.systems.filter(function(x){ return x.on; }); if(!on.length || S.busy) return; this.disabled = true; $('capPdfMsg').textContent = 'PDF를 만드는 중…'; await new Promise(function(r){ setTimeout(r, 30); });
   try{ var list = on.map(function(x){ try{ return { src: enhanceLine(x.src), g: (x.g || 0) * 2 }; }catch(e){ return { src: x.src, g: x.g || 0 }; } });   // 옅은 줄 살리고 또렷하게(4번과 같은 다듬기)
-    var pg = layout({ preview: 'pdf', list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = pdfName(), how = await saveFile(nm, bytes, 'application/pdf');
+    var pg = layout({ preview: 'pdf', list: list, showTitle: false, showArtist: false, lyric: 'cap', solfa: 'off', clean: true, gap: 1 }), bytes = await makePdf(pg), nm = pdfName(), how = await saveFile(nm, bytes, 'application/pdf', $('capPdfMsg'));
     if(how !== 'declined') releaseVideo(captured);
-    $('capPdfMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」 (' + pg.length + '쪽)를 저장했어요.' + (how === 'link' ? ' 내려받기 폴더를 확인하세요.' : ''); }
+    $('capPdfMsg').textContent = pdfMessage(how,nm,pg.length); }
   catch(err){ console.error(err); $('capPdfMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
 $('pdf').addEventListener('click', async function(){
   var captured = S.systems;
   if(!S.pages.length) return; this.disabled = true; $('saveMsg').textContent = 'PDF를 만드는 중…';
-  try{ var bytes = await makePdf(S.pages), nm = stageName('.pdf'), how = await saveFile(nm, bytes, 'application/pdf');
+  try{ var bytes = await makePdf(S.pages), nm = stageName('.pdf'), how = await saveFile(nm, bytes, 'application/pdf', $('saveMsg'));
     if(how !== 'declined') releaseVideo(captured);
-    $('saveMsg').textContent = how === 'declined' ? '저장을 취소했어요.' : '「' + nm + '」 (' + S.pages.length + '쪽)를 저장했어요.' + (how === 'link' ? ' 내려받기 폴더를 확인하세요.' : ''); }
+    $('saveMsg').textContent = pdfMessage(how,nm,S.pages.length); }
   catch(err){ $('saveMsg').textContent = 'PDF 저장 실패: ' + (err && err.message || err); }
   this.disabled = false;
 });
@@ -2144,7 +2148,7 @@ $('gp').addEventListener('click', async function(){
     if(!S.lines){ $('saveMsg').textContent = '먼저 [악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
     if(isDrumSheet())return await makeDrumGP(true);
     const {bytes,name,withPdf,partial,lost,rec}=await buildTabGP(captured);
-    var r = await TabGP.save(bytes,name);
+    var r = await TabGP.save(bytes,name,$('saveMsg'));
     releaseVideo(captured);
     $('saveMsg').textContent = (TabGP.savedText ? TabGP.savedText(r) : '기타프로 파일을 저장했어요.') + (withPdf ? ' 완성된 악보 PDF 도 파일 안에 함께 넣었어요.' : ' (악보를 완성한 뒤 받으면 PDF 도 함께 들어가요.)');
     if(partial) $('saveMsg').textContent += ' 기타 '+S.guitar+' 일부만 저장됐습니다.' +
@@ -2432,8 +2436,10 @@ if(cover){
     const audio=$('coverSound').checked && activeVideo?.systems===captured?activeVideo.file:null;
     sending=true;update();hint.textContent='완성한 악보를 확인하고 있어요…';
     try{
-      const fromPdf=/보컬|건반/.test(part)||!part;
-      const result=fromPdf?{}:isDrumSheet()?await makeDrumGP(true,true):await buildTabGP(captured);
+      // 자동 분리에서도 완성된 드럼을 PDF로 다시 인식하지 않는다.
+      const drum=part ? part==='드럼' : !!S.drumGP || isDrumSheet();
+      const result=drum ? await makeDrumGP(true,true) :
+        (!part || /보컬|건반/.test(part)) ? {} : await buildTabGP(captured);
       if(!result){applyMessage='검토를 취소했습니다. 악보는 변경하지 않았습니다.';return;}
       if(result.partial&&!confirm('일부 장면을 읽지 못했습니다. 누락된 부분이 있는 상태로 적용할까요?')){applyMessage='적용을 취소했습니다.';return;}
       const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});

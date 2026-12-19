@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.5';
+  var VERSION = '7.12.6';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1414,6 +1414,13 @@
   function repeatRow(f,drums=false) {
     let grid=barGroups(f,.4);
     if(!grid.staves.length)grid=barGroups(f,.23);
+    // 드럼의 라이드 X가 연속되면 그 줄을 TAB 여섯째 줄로 잘못 센다.
+    if(drums && !grid.staves.some(s=>s.n===5)){
+      for(const coverage of [.5,.58,.65]){
+        const retry=barGroups(f,coverage);
+        if(retry.staves.length===1 && retry.staves[0].n===5){grid=retry;break;}
+      }
+    }
     const {gray:g,staves,groups}=grid,w=f.w,h=f.h;
     const staff=staves.find(s=>s.n>=4 && s.n<=6);
     if(!staff)return null;
@@ -1436,7 +1443,10 @@
     // 드럼 타격과 연주 순서에 같은 경계를 쓴다. 겹세로줄은 점 검사에 필요한 원래 폭을 유지한다.
     if(drums && n===5 && root.SoohoDrums?.barStrokes){
       const {rules,stem}=root.SoohoDrums.barStrokes({left,right,top,gap,grey:g,w,h});
-      edges=edges.filter(e=>e.n>1 || e.x0-left<3*gap || right-e.x1<3*gap || !stem(e.x0,e.x1));
+      edges=edges.filter(e=>e.x0-left<3*gap || right-e.x1<3*gap ||
+        (e.n>1 && rules.some(x=>x>=e.x0-gap && x<=e.x1+gap)) ||
+        (e.x0-left>=6*gap && !stem(e.x0,e.x1) &&
+         (e.x1-e.x0+1>=gap*.10 || rules.some(x=>Math.abs(x-e.x0)<gap))));
       for(const x of rules){
         if(x-left<=6*gap || right-x<=4*gap || edges.some(e=>x>=e.x0-gap && x<=e.x1+gap))continue;
         const col=Math.round(x);
@@ -1514,6 +1524,9 @@
       e.start=dots(e,1);e.end=dots(e,-1);
       e.x=Math.round((e.x0+e.x1)/2);
     }
+    // 음자리표 직후 박자표의 세로획은 별도 마디가 아니다. 반복 점은 보존한다.
+    if(drums && n===5 && lines.length>2 && !lines[1].start && !lines[1].end &&
+       lines[1].x-lines[0].x<6*gap && lines[2].x-lines[1].x>8*gap)lines.splice(1,1);
     const bars=lines.slice(1).map((r,i)=>{
       const e=lines[i],v=ending(e,r);
       return {start:e.start,end:r.end,ending:v?.n||0,marks:v?.marks||[],left:e.x,right:r.x};

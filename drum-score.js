@@ -60,6 +60,19 @@ function find(frame,layout,minShare=.19){
     const x0=Math.max(0,Math.round(left-1.6*gap)),x1=Math.min(w,Math.ceil(right+1.7*gap));
     staves.push({left,right,top,gap,lines,box:{x:x0,y:y0,w:x1-x0,h:y1-y0},grey,w,h});i+=4;
   }
+  // 짧은 빔이 오선 위의 여섯째 줄처럼 보일 때만 긴 선으로 재검사한다.
+  // 기존 오선을 모두 보존하고 새 오선마다 심벌과 킥/스네어가 확인돼야 한다.
+  if(minShare===.19 && layout?.strings===6){
+    const strong={}, longer=find(frame,strong,.49);
+    const same=(a,b)=>Math.abs(a.top-b.top)<a.gap*.4;
+    if(!strong.strings && longer.length>staves.length &&
+       staves.every(a=>longer.some(b=>same(a,b))) &&
+       longer.filter(b=>!staves.some(a=>same(a,b))).every(b=>kitRow(readRow(b),.20)) &&
+       longer.filter(b=>kitRow(readRow(b))).length*2>=longer.length){
+      delete layout.strings;
+      return longer;
+    }
+  }
   return staves;
 }
 // 오선 밖으로 이어지는 음표 기둥과 오선 안에서 끝나는 마디선을 구별한다.
@@ -317,11 +330,15 @@ function suggestTempo(m){
 function draft(title,duration=0){
   return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
 }
+function kitRow(r,ratio=.35){
+  return r.cross>=4 && r.groups.length>=4 && r.cross>=r.groups.length*ratio &&
+    r.groups.filter(q=>q.ids.some(id=>id===36||id===38)).length>=2;
+}
 function append(m,frame,time,measureLines,planRow){
-  let staves=find(frame);
+  let staves=find(frame,{});
   // 마디 경계가 확인된 영상에서 짧은 빔이 오선 후보에 끼면 긴 선만 골라 다시 확인한다.
   if(!staves.length && measureLines?.length>=2){
-    const retry=find(frame,null,.27);
+    const retry=[.27,.49,.55].map(k=>find(frame,null,k)).find(a=>a.length===1)||[];
     if(retry.length===1 && Math.abs(retry[0].left-measureLines[0].x)<=5*retry[0].gap &&
        Math.abs(retry[0].right-measureLines.at(-1).x)<=2*retry[0].gap)staves=retry;
   }
@@ -918,8 +935,7 @@ async function files(input,loadPDF,inspect=false){
     const frame={w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};
     if(!inspect){append(m,frame);return;}
     const layout={}, rows=find(frame,layout).map(readRow);
-    const kits=rows.filter(r=>r.cross>=4 && r.groups.length>=4 && r.cross>=r.groups.length*.35 &&
-      r.groups.filter(q=>q.ids.some(id=>id===36||id===38)).length>=2);
+    const kits=rows.filter(r=>kitRow(r));
     return {label,strings:layout.strings||0,staffCount:rows.length,drum:!layout.strings&&kits.length>0&&kits.length*2>=rows.length};
   }
   for(const f of input){

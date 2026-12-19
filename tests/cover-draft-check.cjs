@@ -57,18 +57,19 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     if(!await frame.evaluate(()=>__cap7.finished))assert(await frame.locator('#coverApply').isDisabled());
     return frame;
   };
-  let f=await open('드럼');assert.equal(await f.locator('[name=draw]:checked').inputValue(),'new');
+  const drumPart=process.env.AUTO_DRUM?'여러 파트 (자동 분리 PDF)':'드럼';
+  let f=await open(drumPart);assert.equal(await f.locator('[name=draw]:checked').inputValue(),process.env.AUTO_DRUM?'cap':'new');
   await f.evaluate(()=>{fakeCapture();document.getElementById('title').value='fixture draft';document.getElementById('drumTempo').value='135';});
   await f.locator('#btnHome').click();await p.waitForSelector('#coverVideo',{state:'detached'});
   f=await open('베이스');assert.equal(await f.evaluate(()=>__cap7.systems.length),0);await f.locator('#btnHome').click();await p.waitForSelector('#coverVideo',{state:'detached'});
-  f=await open('드럼');assert.equal(await f.evaluate(()=>__cap7.systems.length),1);assert.equal(await f.evaluate(()=>__cap7.systems[0].src.height),170);assert.equal(await f.locator('#title').inputValue(),'fixture draft');assert.equal(await f.locator('#drumTempo').inputValue(),'135');
+  f=await open(drumPart);assert.equal(await f.evaluate(()=>__cap7.systems.length),1);assert.equal(await f.evaluate(()=>__cap7.systems[0].src.height),170);assert.equal(await f.locator('#title').inputValue(),'fixture draft');assert.equal(await f.locator('#drumTempo').inputValue(),'135');
   assert.equal(await f.locator('[name=draw]:checked').inputValue(),'new');
   await f.locator('#finishBtn').click();
   await f.waitForFunction(()=>__cap7.finished&&__cap7.drumGP?.bytes?.length&&!document.querySelector('#coverApply').disabled,null,{timeout:24000});
   const before=await f.evaluate(()=>{const at=window.alphaTab,s=at.importer.ScoreLoader.loadScoreFromBytes(__cap7.drumGP.bytes,new at.Settings());return {count:__cap7.drumGP.count,notes:s.tracks[0].staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(bt=>[bt.duration,bt.dots,bt.notes.map(n=>n.percussionArticulation)]))),image:__cap7.systems[0].src.toDataURL()}});
   await f.locator('#btnHome').click();await p.waitForSelector('#coverVideo',{state:'detached'});
   // Complete draft and same exact capture survive a close and re-open; test the actual GP cached from preview.
-  await p.locator('#btnSheetUp').click();await p.locator('#viewAsk').getByRole('button',{name:'드럼',exact:true}).click();
+  await p.locator('#btnSheetUp').click();await p.locator('#viewAsk').getByRole('button',{name:drumPart,exact:true}).click();
   await p.locator('#viewAsk button').filter({hasText:'악보가 있는 커버 동영상'}).click();f=await p.locator('#coverVideo iframe').elementHandle().then(h=>h.contentFrame());
   await f.waitForFunction(()=>__cap7?.coverRestored&&__cap7.finished&&__cap7.drumGP?.bytes?.length,null,{timeout:24000});
   const after=await f.evaluate(()=>{const at=window.alphaTab,s=at.importer.ScoreLoader.loadScoreFromBytes(__cap7.drumGP.bytes,new at.Settings());return {count:__cap7.drumGP.count,notes:s.tracks[0].staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(bt=>[bt.duration,bt.dots,bt.notes.map(n=>n.percussionArticulation)]))),image:__cap7.systems[0].src.toDataURL()}});assert.equal(after.count,before.count);assert.equal(after.image,before.image);assert.deepEqual(after.notes,before.notes);

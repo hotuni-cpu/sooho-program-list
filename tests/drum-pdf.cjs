@@ -119,6 +119,33 @@ const base=path.resolve(__dirname,'..');
       return [cleaned,sc.masterBars.length,sc.tempo,sc.tracks[0].isPercussion,S.pages.length,same];
     });
     assert.deepEqual(check,[[true,false,1],6,135,true,1,true]);
+    const gpDownload=page.waitForEvent('download',{timeout:6000});
+    await page.evaluate(()=>document.querySelector('#gp').click());
+    const file=await gpDownload;
+    assert.match(file.suggestedFilename(),/\.gp$/);
+    assert.equal(fs.readFileSync(await file.path()).subarray(0,2).toString(),'PK');
+    const retry=page.waitForEvent('download',{timeout:6000});
+    await page.locator('#saveMsg + span a').click();
+    assert.equal((await retry).suggestedFilename(),file.suggestedFilename());
+    const native=await page.evaluate(async()=>{
+      const saved=[];
+      window.SoohoNative={saveFile(name,mime,b64){
+        saved.push([name.split('.').pop(),atob(b64).slice(0,2)]);
+        return 'Download/'+name;
+      }};
+      try{
+        for(const id of ['capPdf','pdf','gp']){
+          const btn=document.getElementById(id);btn.disabled=false;btn.click();
+          while(btn.disabled)await new Promise(r=>setTimeout(r,20));
+        }
+        window.SoohoNative.saveFile=()=>'';
+        await testPDF.makeDrumGP(true);
+        return [saved,document.getElementById('saveMsg').textContent];
+      }finally{delete window.SoohoNative;}
+    });
+    assert.deepEqual(native[0],[['pdf','%P'],['pdf','%P'],['gp','PK']]);
+    assert.match(native[1],/저장하지 못/);
+    console.log('PASS PDF/GP browser download, retry and Android bridge success/failure');
     console.log('PASS printed number cleanup without modifying source, drum engraving, same GP and manual tempo');
 
   }

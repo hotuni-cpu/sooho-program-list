@@ -34,6 +34,19 @@ function faintBars(){
 }
 async function test(){
   faintBars();
+  // Repeated cymbals form a partial sixth horizontal peak above five continuous lines.
+  // This synthetic case contains no user sheet pixels or learned answers.
+  {
+    const f=picture(),layout={};
+    for(let x=20;x<405;x++)f.data.fill(10,(402*f.w+x)*4,(402*f.w+x)*4+3);
+    const detected=D.find(f,layout);
+    assert.equal(detected.length,1);
+    assert(!layout.strings);
+    assert.equal(D.readRow(detected[0]).bars.length-1,4);
+    assert.equal(Cap7.repeatRow(f,true).bars.length,4);
+    for(let x=405;x<=920;x++)f.data.fill(10,(402*f.w+x)*4,(402*f.w+x)*4+3);
+    const tab={};D.find(f,tab);assert.equal(tab.strings,6);
+  }
   // A short horizontal beam inside the top space must not replace a true line.
   // Six hats on one line. Two small open circles above the beam, plus a solid dot.
   const grey=new Uint8Array(240*140).fill(255);

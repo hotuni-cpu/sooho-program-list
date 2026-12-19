@@ -56,7 +56,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   console.log('PASS cover menu order, presets, cancel and reopen');
   for(const [part,file] of [['드럼',process.env.COVER_DRUM],['일렉기타 1',process.env.COVER_GUITAR]]){
     if(!file)continue;
-    const f=await open(part);
+    const f=await open(part==='드럼' && process.env.AUTO_DRUM ? '여러 파트 (자동 분리 PDF)' : part);
     try{
       await f.evaluate(()=>document.getElementById('diagOn').checked=false);
       await f.setInputFiles('#vf',file);
@@ -69,6 +69,16 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       await f.locator('#finishBtn').click();
       await f.waitForFunction(()=>!document.querySelector('#coverApply').disabled,null,{timeout:45000});
       assert(await f.locator('#coverSoundLabel').isVisible());
+      if(part==='드럼'){
+        const counts=await f.evaluate(()=>__cap7.playPlan.rows.map(r=>r.bars.length));
+        console.log('drum measures',counts,counts.reduce((a,b)=>a+b,0));
+        if(process.env.COVER_PDF_OUT){
+          const download=p.waitForEvent('download');
+          await f.locator('#pdf').click();
+          await (await download).saveAs(process.env.COVER_PDF_OUT);
+        }
+        if(process.env.COVER_BARS)assert.equal(counts.reduce((a,b)=>a+b,0),Number(process.env.COVER_BARS));
+      }
       await f.locator('#coverApply').click();
       if(part==='드럼')await f.getByText('GP 만들기',{exact:true}).click();
       await p.waitForSelector('#coverVideo',{state:'detached',timeout:35000});

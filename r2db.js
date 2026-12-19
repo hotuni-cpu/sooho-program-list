@@ -66,6 +66,22 @@
       .then(function (j) { out = out.concat(j.items || []); return j.cursor ? page(j.cursor) : out; }); };
     return page('');
   }
+  /* 내 악보함 목록의 복사본을 이 기기에 둔다 (2026-12-19 수호 「'」): 전에는 뷰어를 열 때마다 악보 75개를 하나씩 다시 받았다(기기당 약 170번).
+     서버 목록의 올린 시각·크기가 같은 것만 복사본을 쓰고 바뀐 것만 받는다. 악보 파일은 넣지 않는다. 암호가 없는 기기에서는 지운다. */
+  var LIB = 'sooho.r2lib.v1';
+  function libLoad(path, cache) {
+    try { var v = JSON.parse(localStorage.getItem(LIB) || 'null'); if (v && v.p === path && Array.isArray(v.d)) v.d.forEach(function (x) { if (x && x[0] && x[1] && x[2]) cache.set(x[0], { sig: x[1], data: x[2] }); }); } catch (e) { /* 깨졌으면 새로 받는다 */ }
+  }
+  function libSave(path, cache, old) {
+    try {
+      if (!key()) return old;
+      var t = JSON.stringify({ p: path, d: Array.from(cache, function (x) { return [x[0], x[1].sig, x[1].data]; }) });
+      if (t === old) return old;
+      if (t.length > 1000000) localStorage.removeItem(LIB); else localStorage.setItem(LIB, t);
+      return t;
+    } catch (e) { try { localStorage.removeItem(LIB); } catch (x) { /* 무시 */ } return old; }
+  }
+  try { if (!key()) localStorage.removeItem(LIB); } catch (e) { /* 무시 */ }
   function colRef(path, q) {
     q = q || { where: [], order: null, limit: 0 };
     var more = function (k) { var n = { where: q.where.slice(), order: q.order, limit: q.limit }; k(n); return colRef(path, n); };
@@ -109,7 +125,8 @@
       // 백그라운드에서는 조회를 쉬고, 돌아오면 한 번 확인한다. 요청이 끝나기 전에 또 시작하지 않는다.
       onSnapshot: function (cb, err) {
         var on = true, last = '', t = 0, running = false, dirty = false, failures = 0, cache = new Map();
-        var doc = root.document;
+        var doc = root.document, lib = /\/library\/items$/.test(path), saved = '';
+        if (lib) libLoad(path, cache);
         function schedule(ms) { clearTimeout(t); if (on) t = setTimeout(tick, ms); }
         var tick = function () {
           if (!on) return;
@@ -120,6 +137,7 @@
           getAll(cache).then(function (s) {
             if (!on) return;
             failures = 0;
+            if (lib) saved = libSave(path, cache, saved);
             var k = JSON.stringify(s.docs.map(function (d) { return [d.id, d.data()]; }).sort(function (a,b) { return a[0].localeCompare(b[0]); }));
             if (k !== last) { last = k; cb(s); }
           }).catch(function (e) {

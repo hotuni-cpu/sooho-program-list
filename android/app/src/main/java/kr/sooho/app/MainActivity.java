@@ -584,7 +584,7 @@ public class MainActivity extends Activity {
     boolean gateDone = false, gateHold = false;
     /* 여는 차례: 노란 앱은 마이크 허락 → 마이크 대기 일 → 브라우저, 주황 앱은 바로 브라우저 */
     void proceedOpen() {
-        if (!BuildConfig.CLAUDE) {
+        if (true) {   // 주황 앱도 같은 길 (12-19 23:18)
             if (filesAsk()) return;   // 돌아오면 onResume 이 이어서 연다
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
             else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
@@ -650,7 +650,7 @@ public class MainActivity extends Activity {
         try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }
     void openInBrowser() {
-        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.CLAUDE ? START_URL : START_URL + "#soohoapp"));   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
+        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp"));   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
         Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
         it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

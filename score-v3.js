@@ -1,6 +1,6 @@
 /* Score V3: independent raster recognition and local vector reconstruction. */
 (function(root){'use strict';
-const V='3.0.24', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+const V='3.0.26', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function gray(c){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=Math.round(.299*d[j]+.587*d[j+1]+.114*d[j+2]);return g;}
 function runs(a,join=0){let r=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){r.push([s,last]);s=i;}last=i;}if(s>=0)r.push([s,last]);return r;}
@@ -98,6 +98,19 @@ if(!recover&&s.lines.length===4&&G>=12.8&&G<=13.2&&hit.label==='erest'&&hit.scor
     const digit=classify(p,ts.filter(t=>/^\d+$/.test(t.label)));
     recover=hit.score-digit.score>=.10;
   }
+}
+// 12px 4줄: 작은 쉼표에서 오선 제거 후 템플릿 점수가 낮다. 숫자를 덮지 않고 전체 윤곽에 한정.
+if(!recover&&s.lines.length===4&&G>=11.8&&G<=12.2&&hit.label==='erest'&&hit.score>=.62&&hit.score<.72&&hit.margin>=.23&&hh>=G*1.05&&hh<=G*1.15&&ww>=G*.55&&ww<=G*.7&&t>=s.top+G*.7&&t<=s.top+G*.9&&b>=s.top+G*1.7&&b<=s.top+G*1.9&&!ds.some(d=>overlaps(d.box,[l,t,r,b],1))&&!s.bars.some(x=>x>=l-G*.3&&x<=r+G*.3)){
+  const digit=classify(p,ts.filter(t=>/^\d+$/.test(t.label)));
+  const at=(l+r)/2,bl=Math.max(s.x0,...s.bars.filter(x=>x<at)),br=Math.min(s.x1,...s.bars.filter(x=>x>at));
+  const row=ds.filter(d=>d.x>bl&&d.x<br&&/^\d$/.test(String(d.label))).sort((a,b)=>a.x-b.x);
+  // 마디 안 분리 프렛이 의심되면 쉼표를 더해 박자를 뒤틀지 않고 다음 검수로 보류.
+  const split=row.some((a,i)=>String(a.label)==='1'&&row.slice(i+1).some(b=>b.x-a.x<G*.95&&Math.abs(b.y-a.y)<G*.15));
+  const ink=(y,x0,x1)=>{let n=0;for(let x=x0;x<=x1;x++)if(p.a[y*p.w+x]>.35)n++;return n;};
+  const center=(y)=>{let n=0,v=0;for(let x=0;x<p.w;x++)if(p.a[y*p.w+x]>.35){v+=x;n++;}return n?v/n:NaN;};
+  const left=ink(0,0,Math.floor(p.w*.55))+ink(1,0,Math.floor(p.w*.55));
+  const stemStart=center(Math.round(p.h*.42)),stemEnd=center(p.h-1);
+  recover=!split&&hit.score-digit.score>=.085&&left>=4&&stemStart>=p.w*.55&&stemEnd>=p.w*.25&&stemEnd<=p.w*.65&&stemStart-stemEnd>=1.5&&ink(p.h-1,0,p.w-1)<=2;
 }
 if(recover)out.push({...hit,box:[l,t,r,b],kind:'rest',guess:true,recoveredEighth:true});else if(hit.score>=.72&&hit.margin>=.065&&(hit.label!=='srest'||(hh>=G*1.4&&hit.margin>=.10))&&(hh>=G*1.05||(!ds.some(d=>overlaps(d.box,[l,t,r,b],1)&&d.score>=.76)&&hit.label==='erest'&&hit.score>=.78)))out.push({...hit,box:[l,t,r,b],kind:'rest'});}return out;}
 function ties(g,w,h,s,ds){let out=[],G=s.gap;for(let l of s.lines){let a=ds.filter(d=>Math.abs(d.y-l.y)<.5&&d.score>=.77).sort((a,b)=>a.x-b.x);for(let i=1;i<a.length;i++){let A=a[i-1],B=a[i];let cross=s.bars.filter(x=>x>A.x&&x<B.x);if(B.x-A.x>G*14||B.x-A.x<G*.9||cross.length>1)continue;let x0=A.box[2]+2,x1=B.box[0]-2;if(x1-x0<G*.45)continue;let best=null;for(let dir of [-1,1]){let pts=[];for(let x=x0;x<=x1;x++){if(cross.length&&Math.abs(x-cross[0])<G*.3)continue;let ys=[];for(let y=Math.max(0,Math.floor(l.y-G*.9));y<=Math.min(h-1,Math.ceil(l.y+G*.9));y++){if((y-l.y)*dir<G*.18||g[y*w+x]>=155)continue;if(s.lines.some(q=>q!==l&&Math.abs(y-q.y)<Math.max(2.5,G*.16)))continue;/* 옆 줄(과 그 번진 가장자리)은 붙임줄이 아니다 (3.0.9) */ys.push(y);}pts.push(ys.length?med(ys):null);}let valid=pts.filter(x=>x!==null);if(valid.length<pts.length*.65)continue;let n=Math.max(1,Math.floor(pts.length*.25)),ends=pts.slice(0,n).concat(pts.slice(-n)).filter(x=>x!==null),mid=pts.slice(n,-n).filter(x=>x!==null);if(!ends.length||!mid.length||(med(mid)-med(ends))*dir<Math.max(.45,G*(x1-x0<G*1.8?.03:.065)))continue;let y0=Math.min(...valid),y1=Math.max(...valid);if(y1-y0>G*(x1-x0>G*4?.9:.65))continue;best={kind:'tie',label:'tie',score:.9,margin:.2,box:[x0,y0,x1,y1],dir,cross:cross.length?cross[0]:undefined};}if(best)out.push(best);}}return out;}

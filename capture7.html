@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-20 02:14">
+<meta name="sooho-upgrade" content="2026-12-20 02:37">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -275,7 +275,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.12.8"></script>
+<script src="capture7-core.js?v=7.12.9"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.118"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -352,8 +352,8 @@ function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData
 
 /* ───── 옵션 기억 (이 기기) ───── */
 var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
-function saveOpts(){ saveLast(); if(cover)return; try{ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
-function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
+function saveOpts(){ saveLast(); if(cover)return; try{ var o = {stitchVersion:2}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
+function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 if(!cover)loadOpts();
 /* Claude 가 적극적으로 돕게 (2026-12-08 수호: 「프로그램에도 클로드 ai가 도와 줄 수 있잖아, 왜 적극적으로 돕지 않는 거지?」):
    Claude 가 줄 그림을 직접 읽는 일(ai7ReadTab)은 「새로 그리기」를 골랐을 때만 돌았고 처음 값은 「캡처한 그림으로」였다 → Claude 를 쓸 수 있는 곳(Claude 버전)에서는 「새로 그리기」를 처음 값으로. 한 번만 바꾸고, 그 뒤에 직접 고른 값은 그대로 둔다 */
@@ -1052,7 +1052,7 @@ $('go').addEventListener('click', async function(){
     var sec = Math.round((Date.now() - T0) / 1000);
     $('result').textContent = '영상 종류: ' + kind + ' · 악보 자리 ' + r.region.w + '×' + r.region.h + (r.autoRegion || S.region ? '' : ' (악보 자리를 못 찾아 화면 전체를 썼어요 — 2번의 「캡처 설정 → 악보 자리」에서 직접 정해 보세요)') + ' · 찾은 줄 ' + S.systems.length + '개 · ' + sec + '초 걸림';
     if(r.region && !S.region){ S.lastRegion = r.region; }
-    renderSysList(); clearAfterCapture(); var asCap = asCaptured(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. ' + (asCap ? '흐르는 악보가 아니라서 캡처한 줄을 그대로 씁니다 — 바로 5번의 [악보 완성하기]를 누르세요.' : '이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.'), 100, true); saveLast();
+    renderSysList(); clearAfterCapture(); var asCap = asCaptured(); setSt('캡처 끝: 악보 그림 ' + S.systems.length + '장. ' + (asCap ? '3번에서 겹친 마디를 확인하거나 바로 5번에서 완성하세요.' : '이제 3번의 [악보 이어 붙이기]를 누르거나, 바로 5번의 [악보 완성하기]를 누르세요.'), 100, true); saveLast();
   }catch(err){
     if(source === activeVideo){ setSt('오류: ' + (err && err.message || err), 0); console.error(err); }
   }finally{
@@ -1097,6 +1097,7 @@ function renderSysList(){
 
 /* 단계: ① 캡처 → ② 이어 붙이기 → ③ 완성. 앞 단계를 다시 하면 뒤 단계 결과는 지운다 (저절로 다시 하지 않음) */
 function clearAfterCapture(msg){
+  S.stitchInfo=null;
   S.lines = null; S.rawLines = null; S.strips = null; S.engraved = false; $('engrBtn').disabled = true; $('lineCount2').textContent = ''; $('engrPrev').innerHTML = ''; $('lineMoreBox').hidden = true; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; S.choose = {}; S.checkMsg = ''; $('checkBox').hidden = true; clearFinished();
   $('lineList').innerHTML = ''; $('lineMore').innerHTML = ''; $('lineMoreBox').hidden = true; $('longWrap').hidden = true; $('longBox').innerHTML = ''; $('lineCount').textContent = '';
   $('stitchCard').hidden = !S.systems.length; $('stitchBtn').disabled = !S.systems.length; $('finishBtn').disabled = !S.systems.length;   /* 캡처만 했어도 5번을 누를 수 있다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게 5번 악보 완성을 활성화해줘」) */
@@ -1106,10 +1107,12 @@ function clearAfterCapture(msg){
 function clearFinished(){ $('drumZip').hidden=true; ++rebuildN; $('numberReview').textContent=''; S.drumGP=null; S.playPlan=null; $('repeatRoute').textContent=''; $('repeatInfo').textContent='반복을 펼쳐도 영상의 마디 번호를 유지합니다.';S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
 /* ───── 4.5 악보 이어 붙이기: 캡처한 그림(켜 둔 것)들을 겹친 만큼 포개어 잇고 마디선에서 다시 줄로 ───── */
 function canvasToFrame(c){ var im = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, data: im.data }; }
-/* 흐르는 악보가 아니면(커서가 움직이는 영상) 캡처한 줄을 그대로 쓴다 (2026-12-08 수호: 「흐르는 악보가 아닐 때에는 이어 붙이기 옵션이 필요 없는 거야, 캡처한 악보를 바로 쓰는 거야, 4마디로 굳이 만들 필요도 없고」)
-   → 이어 붙이기는 「그대로 늘어놓기」, 한 줄 마디 수는 「캡처한 그대로」로 저절로. 고른 값이 달라도 이쪽이 이긴다(화면의 단추도 그렇게 맞춰 보여 줌) */
-function isFlow(){ return (S.systems || []).some(function(x){ return x.on && x.flow; }); }
-function asCaptured(){ if(isFlow() || !(S.systems || []).length) return false; try{ if(radio('stitch') !== 'off') setRadio('stitch', 'off'); if(radio('bars') !== 'raw') setRadio('bars', 'raw'); }catch(e){} return true; }
+/* 고정 화면도 넘어갈 때 앞 마디가 다시 나온다. 줄 나누기와 겹침 검사는 독립적으로 선택한다. */
+function asCaptured(){
+  if(!S.systems?.length || S.systems.some(x=>x.on && x.flow))return false;
+  setRadio('bars','raw');
+  return true;
+}
 function doStitch(){
   asCaptured();
   var act = S.systems.filter(function(x){ return x.on; }), info = '';
@@ -1122,7 +1125,8 @@ function doStitch(){
     info = r.joins ? '캡처한 그림 ' + act.length + '장 가운데 ' + r.joins + '곳이 겹쳐 있어 한 줄로 길게 이어 붙였습니다.' : '겹치는 곳이 없어 캡처한 그대로 씁니다 (' + S.lines.length + '줄).';
   }
   $('checkBox').hidden = !S.checkMsg; $('checkBox').textContent = S.checkMsg || '';
-  $('stitchInfo').textContent = info + ' 화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
+  if(S.stitchInfo.dupes)info='같은 화면 '+S.stitchInfo.dupes+'장 제외 · '+(S.stitchInfo.joins?info:'남은 악보 '+S.lines.length+'줄');
+  $('stitchInfo').textContent = info || '한 장만 선택해 그대로 사용합니다.';
   /* 길게 이어진 악보: 가로로 한 줄 (그림 한 장이 너무 길면 3만 화소씩 나눠 나란히 둠) */
   S.longs = [];
   if(parts.length){
@@ -2032,7 +2036,9 @@ async function runStitch(quiet){
   try{
     clearFinished(); S.rec = quiet ? S.rec : null; if(!quiet){ S.recKey = ''; S.choose = {}; S.checkMsg = ''; }
     doStitch();
-    if(!quiet && radio('stitch') !== 'off'){ S.busy = true; try{ var fx = await checkJoins(); if(fx){ setSt('고친 겹침으로 다시 이어 붙이는 중…', 97); await new Promise(function(r){ setTimeout(r, 30); }); } doStitch(); } finally { S.busy = false; } }
+    if(!quiet && radio('stitch') !== 'off'){ S.busy = true; try{ var fx = await checkJoins(); if(fx){ setSt('고친 겹침으로 다시 이어 붙이는 중…', 97); await new Promise(function(r){ setTimeout(r, 30); }); doStitch(); } } finally { S.busy = false; } }
+    $('checkBox').hidden=!S.checkMsg;
+    $('checkBox').textContent=S.checkMsg||'';
     setSt('이어 붙이기 끝' + (S.stitchInfo && S.stitchInfo.joins ? ': ' + S.stitchInfo.joins + '곳 이어 붙임' : '') + '. 길게 이어진 악보를 확인한 뒤 4번의 [악보 줄 나누기]를 누르세요.', 100, true);
   }
   catch(err){ console.error(err); setSt('이어 붙이기 오류: ' + (err && err.message || err), 0); }
@@ -2236,7 +2242,8 @@ async function buildTabGP(captured){
        옆으로 흐르는 영상(flow)은 화면이 넘어가는 때가 없어 넣지 않는다 */
     if(captured !== S.systems) throw new Error('파트가 바뀌었습니다. 다시 저장해 주세요.');
     var partial = S.guitar && S.missing > 0, lost = 0;
-    try{ var vt = S.systems.filter(function(x){ return x.on && !x.flow && x.t >= 0; }).map(function(x){ return Math.round(x.t * 1000) / 1000; });
+    // 포갠 뒤 줄의 시작은 원래 영상의 화면 전환 시각과 달라진다.
+    try{ var vt = (S.stitchInfo?.joins || S.stitchInfo?.dupes) ? [] : S.systems.filter(function(x){ return x.on && !x.flow && x.t >= 0; }).map(function(x){ return Math.round(x.t * 1000) / 1000; });
       if(S.guitar && vt.length && Array.isArray(gpTab.systems) && gpTab.systems.length !== vt.length){
         partial = true;
         lost = Math.max(0,vt.length - gpTab.systems.length);
@@ -2307,8 +2314,8 @@ function releaseVideo(captured){
     if(!activeVideo) $('info').textContent = '악보를 추출했지만 이 기기의 임시 영상을 지우지 못했습니다.';
   });
 }
-function optsNow(){ var o = {}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
-function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(o[k]) setRadio(k, o[k]); }); }
+function optsNow(){ var o = {stitchVersion:2}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
+function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }
 var saveT = null, saveBusy = false, saveAgain = false, restoring = true;
 function saveLast(){ if(restoring || (S.reviewOnly && !S.systems.length)) return; S.reviewOnly = false; clearTimeout(saveT); saveT = setTimeout(doSave, 400); }
 async function doSave(){
@@ -2461,7 +2468,8 @@ async function restoreLast(){
         renderSysList(); clearAfterCapture(); setGo($('go').disabled);
         /* 지난번에 끝내 둔 단계까지만 그대로 펼쳐 보인다 (새 작업은 시작하지 않음) */
         var stg = review && !review.active.length ? {} : (m.stage || {});
-        S.choose = stg.choose || {}; S.checkMsg = stg.check || '';
+        const oldStitch=!m.opts?.stitchVersion;
+        S.choose = oldStitch ? {} : stg.choose || {}; S.checkMsg = oldStitch ? '' : stg.check || '';
         if(stg.direct && directMode()){
           if(radio('stitch')!=='off') await runStitch(true);
           if(S.rawLines || radio('stitch')==='off') directLines();
@@ -2470,7 +2478,7 @@ async function restoreLast(){
           if(stg.engr === undefined){ S.lines = S.rawLines; S.engraved = true; $('finishBtn').disabled = false; renderLines(); }
           else if(stg.engr) await runEngrave(true);
         }
-        restoreReading(m.rec, review);
+        if(!oldStitch || !(S.stitchInfo?.joins || S.stitchInfo?.dupes))restoreReading(m.rec, review);
         if(stg.stitched && stg.finished && S.engraved) await rebuild(false);
         setSt((review ? '저장된 악보를 다시 검사했습니다. 캡처 ' : '지난번 작업을 그대로 열었어요: 캡처 ') + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.stitched && S.engraved ? ' · 줄 나누기 끝' : '') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
       }
@@ -2561,7 +2569,7 @@ if(cover){
   initialRestore.finally(()=>{S.coverRestored=true;guitarHint();update();cover.ready();
     if(cover.quick&&cover.quick.current()){
       const q=cover.quick;
-      setRadio('mode','auto');setRadio('draw','cap');setRadio('lyric','cap');setRadio('solfa','off');setRadio('stitch','off');setRadio('bars','raw');
+      setRadio('mode','auto');setRadio('draw','cap');setRadio('lyric','cap');setRadio('solfa','off');setRadio('stitch','auto');setRadio('bars','raw');
       $('repeatRanges').value='';$('playedOrder').checked=true;$('drumTempo').value='';
       $('diagOn').checked=false;
       document.querySelector('.sub').textContent='영상에서 악보만 추려 아스트라로 검토합니다. 확인 후에만 적용합니다.';

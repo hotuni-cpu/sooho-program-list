@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.8';
+  var VERSION = '7.12.9';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1163,8 +1163,33 @@
     ST.staves.forEach(function (st) { st.lines.forEach(function (l) { lines.push(l); }); });
     return (f._st = { g: g, lines: lines, g0: ST.g });
   }
+  // 같은 연주 모양이 다른 마디에도 나올 수 있다. 양쪽에서 읽힌 원본 번호를 실제 이동량으로 대조한다.
+  function stitchNumbers(f,st) {
+    if(st.numbers)return st.numbers;
+    st.numbers=[];
+    if(root.ScoreV3?.templates && typeof document!=='undefined'){
+      const row=repeatRow(f);
+      if(row)st.numbers=row.bars.filter(b=>b.sourceNumber!=null);
+    }
+    return st.numbers;
+  }
+  function numberEvidence(A,B,sa,sb,offset) {
+    const left=stitchNumbers(A,sa),right=stitchNumbers(B,sb);
+    let matches=0;
+    for(const b of right){
+      const a=left.find(a=>Math.abs(a.left-b.left-offset)<=Math.max(2,sa.g0*.28));
+      if(!a)continue;
+      if(a.sourceNumber!==b.sourceNumber)return -1;
+      matches++;
+    }
+    return matches;
+  }
   function findOverlap(A, B) {
     var sa = staffOf(A), sb = staffOf(B);
+    if(A.flow || B.flow){
+      const left=stitchNumbers(A,sa),right=stitchNumbers(B,sb);
+      if(right.filter(b=>left.some(a=>a.sourceNumber===b.sourceNumber)).length<2)return null;
+    }
     if (sa.lines.length < 3 || sa.lines.length !== sb.lines.length) return null;
     var n = sa.lines.length, dy = 0, i, k;
     for (i = 0; i < n; i++) dy += sa.lines[i] - sb.lines[i];
@@ -1196,11 +1221,39 @@
       for (q = 0; q < ia.sig.length; q++) { if (ia.tint[q] || ib.tint[q]) continue; if (ia.sig[q] > 8 || ib.sig[q] > 8) { I++; if (blockDiffers(ia.sig[q], ib.sig[q])) D++; } }
       if (I < 25) return;
       var r = D / I;
-      if (r >= 0.10) return;
-      var cd = { s: s2, dy: dy, ov: ov2, diff: r, cost: costs[s2], ink: I }; all.push(cd);
+      if (r >= 0.16) return;
+      var matched = numberEvidence(A,B,sa,sb,s2);
+      if(matched<0 || (matched<2 && (r>=.10 || A.flow || B.flow)))return;
+      // 보표의 긴 가로선만 같고 실제 음이 없는 경우는 포개지 않는다.
+      {
+        var marks=0,miss=0;
+        // 가로선 밖의 실제 획도 일치해야 한다. 한 화소 이동은 허용한다.
+        for(var yy=1;yy<ca.h-1;yy++){
+          if(sa.lines.some(line=>Math.abs(line-y0-yy)<=1.5))continue;
+          for(var xx=1;xx<ov2-1;xx++){
+            var at=(y0+yy)*A.w+s2+xx, bt=(y0+yy-dy)*B.w+xx;
+            if(sa.g[at]<140){
+              marks++;
+              if(Math.min(sb.g[bt],sb.g[bt-1],sb.g[bt+1],sb.g[bt-B.w],sb.g[bt+B.w])>180)miss++;
+            }else if(sb.g[bt]<140){
+              marks++;
+              if(Math.min(sa.g[at],sa.g[at-1],sa.g[at+1],sa.g[at-A.w],sa.g[at+A.w])>180)miss++;
+            }
+          }
+        }
+        if(marks<30 || miss>marks*(matched>=2 ? .18 : .12))return;
+      }
+      var cd = { matched:matched, s: s2, dy: dy, ov: ov2, diff: r, cost: costs[s2], ink: I }; all.push(cd);
       if (!best || r < best.diff - 0.004 || (Math.abs(r - best.diff) <= 0.004 && costs[s2] < best.cost)) best = cd;
     });
-    if (best) best.all = all;
+    if(best){
+      const supported=all.filter(c=>c.matched>=2);
+      if(supported.length){
+        all=supported;
+        best=all.reduce((a,b)=>a.matched>b.matched || (a.matched===b.matched && a.diff<=b.diff)?a:b);
+      }
+      best.all=all;
+    }
     return best;
   }
   function mergePair(A, B, r) {
@@ -1230,14 +1283,24 @@
     var kept = [], dupes = 0;
     systems.forEach(function (S2) {
       var prev = kept[kept.length - 1];
-      if (prev && !S2.flow && !prev.flow && Math.abs(prev.w - S2.w) < prev.w * 0.06) {
-        var lim = Math.max(14, prev.w * 0.03), f1 = findOverlap(prev, S2), f2 = f1 && f1.s <= lim ? null : findOverlap(S2, prev);
-        if ((f1 && f1.s <= lim) || (f2 && f2.s <= lim)) { dupes++; if ((S2.n || 0) > (prev.n || 0)) kept[kept.length - 1] = S2; return; }
+      var f1 = prev ? findOverlap(prev,S2) : null;
+      if (prev && Math.abs(prev.w - S2.w) < prev.w * 0.06) {
+        var lim = Math.max(14, prev.w * 0.03), f2 = (f1 || S2.flow || prev.flow) ? null : findOverlap(S2, prev);
+        if ((f1 && f1.s <= lim) || (f2 && f2.s <= lim)) {
+          dupes++;
+          if ((S2.n || 0) > (prev.n || 0)){
+            const k=kept.length-1;
+            kept[k]=S2;
+            if(k)pair[k]=findOverlap(kept[k-1],S2);
+          }
+          return;
+        }
       }
+      if(prev)pair[kept.length]=f1;
       kept.push(S2);
     });
     systems = kept;
-    for (i = 1; i < systems.length; i++) pair[i] = systems[i].flow || systems[i - 1].flow ? null : findOverlap(systems[i - 1], systems[i]);
+
     /* 2) 똑같은 마디가 되풀이되는 곳은 겹침 후보가 여럿(한 마디·두 마디…) 나온다. 이 영상의 다른 이음매들이 보통 겹치는 폭과 가장 가까운 후보를 고른다. */
     var ovs = pair.filter(function (r) { return r && r.all.length === 1; }).map(function (r) { return r.ov; });
     if (!ovs.length) ovs = pair.filter(Boolean).map(function (r) { return r.ov; });
@@ -1245,7 +1308,7 @@
     pair.forEach(function (r, k) { if (r) r.all.sort(function (p, q) { return p.ov - q.ov; }); });
     pair.forEach(function (r, k) {
       if (r && opt.choose && opt.choose[k] != null && r.all[opt.choose[k]]) { var pk = r.all[opt.choose[k]]; pk.all = r.all; pk.forced = true; pair[k] = pk; return; }   // 검사에서 다른 후보를 고르라고 한 이음매
-      if (!r || r.all.length < 2 || !typ) return;
+      if (!r || r.matched>=2 || r.all.length < 2 || !typ) return;
       var pick = r, pd = Math.abs(r.ov - typ);
       r.all.forEach(function (c) { var d = Math.abs(c.ov - typ); if (c.diff <= r.diff + 0.03 && d < pd - 4) { pick = c; pd = d; } });
       if (pick !== r) { pick.all = r.all; pick.swapped = true; pair[k] = pick; }
@@ -1259,7 +1322,7 @@
         var rr = { s: (cur.tailX || 0) + r.s, dy: (cur.tailY || 0) + r.dy, ov: r.ov };
         var m = mergePair(cur, S2, rr);
         m.tailX = rr.s; m.tailY = Math.max(0, rr.dy) ; if (rr.dy < 0) { m.tailY = 0; }
-        joins++; detail.push({ at: i, chain: chains.length, x: m.cutX, overlap: r.ov, diff: Math.round(r.diff * 1000) / 1000, cands: r.all.length, pick: r.all.indexOf(r), ovs: r.all.map(function (c) { return c.ov; }), swapped: !!r.swapped, forced: !!r.forced });
+        joins++; detail.push({ at: i, chain: chains.length, x: m.cutX, matched:r.matched, overlap: r.ov, diff: Math.round(r.diff * 1000) / 1000, cands: r.all.length, pick: r.all.indexOf(r), ovs: r.all.map(function (c) { return c.ov; }), swapped: !!r.swapped, forced: !!r.forced });
         cur = m;
       } else { chains.push(cur); cur = S2; }
     }

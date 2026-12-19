@@ -8,7 +8,7 @@ const fs=require('node:fs');
  const origin='http://127.0.0.1:47777';
  const html=fs.readFileSync('capture7.html','utf8')
   .replace('var S = { vw:0','var S = window.testState = { vw:0')
-  .replace('function directMode(){','window.selectRadio=setRadio;function directMode(){')
+  .replace('function directMode(){','window.selectRadio=setRadio;window.joinTest={doStitch,applyOpts,optsNow};function directMode(){')
   .replace('function layout(o){','function layout(o){window.layouts++;')
   .replace('async function aiUpAll(list){','async function aiUpAll(list){window.up++;return [];');
  page.on('pageerror',e=>console.error(e.message));
@@ -43,5 +43,42 @@ const fs=require('node:fs');
  console.log(result);
  assert.ok(result.pages>0 && result.pdf && result.same);
  assert.equal(result.layouts,1);assert.equal(result.up,0);
+ await page.addScriptTag({path:'score-v3.js'});
+ const joins=await page.evaluate(()=>{
+   const S=testState,{doStitch,applyOpts,optsNow}=joinTest;
+   function frame(start,labels,dy=0){
+     const src=document.createElement('canvas');src.width=840;src.height=240;
+     const x=src.getContext('2d');x.fillStyle='white';x.fillRect(0,0,840,240);
+     x.translate(0,dy);
+     x.fillStyle='#aaa';
+     for(let k=0;k<5;k++)x.fillRect(0,65+10*k,840,1);
+     for(let k=0;k<6;k++)x.fillRect(0,145+13*k,840,1);
+     for(let i=0;i<6;i++){
+       const u=28+i*140,n=start+i;
+       x.fillStyle='#111';x.fillRect(u,65,2,41);x.fillRect(u,145,2,66);
+       x.font='12px Arial';x.fillText(String(labels+i),u-3,61);
+       x.font='bold 16px Arial';x.fillText(['Em','C','G','B7','D'][n%5],u+20,21);
+       for(let j=0;j<3;j++){
+         x.fillRect(u+22+j*31,70+(n+j)%5*7,10,7);
+         x.fillText(String((n+j)%9),u+22+j*31,164+j*13);
+       }
+     }
+     return {src,on:true,g:10,flow:false};
+   }
+   function run(list){
+     S.systems=list;doStitch();
+     return [S.stitchInfo.joins,S.stitchInfo.dupes||0,S.strips.map(f=>f.w),optsNow().stitch];
+   }
+   const a=frame(3,3),b=frame(6,6,2),c=frame(9,9);
+   applyOpts({stitch:'off'});
+   const auto=run([a,b,c]),same=run([a,a]),repeated=run([a,frame(3,4)]);
+   selectRadio('stitch','off');const manual=run([a,b]);
+   return {auto,same,repeated,manual};
+ });
+ console.log(joins);
+ assert.deepEqual(joins.auto,[2,0,[1680],'auto']);
+ assert.deepEqual(joins.same,[0,1,[840],'auto']);
+ assert.deepEqual(joins.repeated,[0,0,[840,840],'auto']);
+ assert.deepEqual(joins.manual,[0,0,[840,840],'off']);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -18252,6 +18252,21 @@ const GPV_BOOST = (() => {
       throw e;
     }
   }
+  // 마디 시각이나 시작점이 있어야 소리를 붙일 수 있다. {keep:true} 처럼 속이 빈 싱크는 「있음」으로 치지 않는다 (12-19 19:56 「소리 연결은 왜 안되는거야」)
+  const syncUsable = y => !!y && (Array.isArray(y.pts) || Number.isFinite(parseFloat(y.off)));
+  // 공유에서 연 곡인데 이 기기에 쓸 수 있는 소리가 없을 때(합주 중에 열어 음원을 건너뛴 곡, 싱크가 오기 전에 받은 곡) 공유 음원과 싱크를 가져온다
+  async function sharedSound(aKey, fileName, local, wanted) {
+    if (ENS.on && !inClaudeBand()) return null;
+    const link = (S.shItem?.fileName === fileName && S.shItem) || S.partResumeLink;
+    if (!link?.id) return null;
+    let d = (await BOX.get(link.id).catch(() => null))?.meta;
+    if (!syncUsable(d?.sync)) d = await shGet(link.id + '.json', true);
+    if (!d?.hasAudio || d.key !== aKey || !syncUsable(d.sync) || !wanted()) return null;
+    if (local?.blob?.size) return local.sharedHash && local.sharedHash === d.audioHash ?
+      Object.assign({}, local, {sync:deviceRecord(d, new Uint8Array()).sync}) : null;
+    const audio = await deviceAudio(link.id, d);
+    return Object.assign(deviceRecord(d, audio), {stemsPending:!!STEM()});
+  }
   function deviceRecord(d, audio) {
     return { name: d.name, type: d.type, fromVideo: !!d.fromVideo,
       blob: new Blob([audio], {type: d.type || 'audio/mpeg'}),
@@ -18350,8 +18365,11 @@ const GPV_BOOST = (() => {
         const src = d.audioId || it.id;   // 음원 자리: 새 방식은 따로(같은 음원을 여러 곡이 같이 씀), 예전 방식은 곡 자리
         let had = null; try { had = await LAST.getKey(d.key); } catch (e) { had = null; }
         const replaced = (!!pend?.audio || !!(had?.sharedHash && d.audioHash && had.sharedHash!==d.audioHash)) && !(d.audioHash && had?.sharedHash === d.audioHash);
-        const seeded = !replaced && had?.stemsPending && had.blob?.size && had.sync;
-        if (replaced || seeded || !(had && had.blob?.size && had.sync)) {   // 이 기기에 이미 연결해 둔 소리가 있으면 그것이 우선
+        if (!replaced && had?.blob?.size && !syncUsable(had.sync) && syncUsable(d.sync) && had.sharedHash && had.sharedHash === d.audioHash) {
+          had.sync = deviceRecord(d, new Uint8Array()).sync; await LAST.putKey(d.key, had);   // 같은 음원 — 싱크만 채우고 다시 받지 않는다
+        }
+        const seeded = !replaced && had?.stemsPending && had.blob?.size && syncUsable(had.sync);
+        if (replaced || seeded || !(had && had.blob?.size && (syncUsable(had.sync) || !syncUsable(d.sync)))) {   // 이 기기에 이미 연결해 둔 소리가 있으면 그것이 우선
           busy('음원을 받는 중…');
           const audio = seeded ? new Uint8Array(await had.blob.arrayBuffer()) : await deviceAudio(it.id, d, true);
           // 원곡과 보내 준 싱크를 악기별 음원보다 먼저 저장한다. 분리 음원 오류나 저장 공간 부족으로 원곡 연결까지 없어지지 않게.
@@ -19476,6 +19494,11 @@ const GPV_BOOST = (() => {
             if (AUX.restoreSeq !== seq || S.fileName !== fileName || AUX.name) return; AUX.freshSync = true; try { await auxAttach(new File([pend.blob], pend.name, { type: pend.type || pend.blob.type || 'audio/mpeg' })); } finally { AUX.freshSync = false; } };
           wait2().catch(e => console.warn('다시 만들기: 음원 새로 맞추기', e)); return; } }
       if (!current()) return;
+      if (rec && !syncUsable(rec.sync)) {
+        const filled = await sharedSound(aKey, fileName, rec, current).catch(() => null);
+        if (!current()) return;
+        if (filled) { rec = filled; LAST.putKey(aKey, rec); }
+      }
       if (!rec) {
         // 같은 곡을 다시 열면 조회와 대체 경로를 함께 공유한다. 저장은 마지막 요청만 한다.
         const wanted = () => AUX.restoreKey === aKey && songKey(S.fileName) === songKey(fileName) && !AUX.name;
@@ -19483,7 +19506,7 @@ const GPV_BOOST = (() => {
           rec = await readOnce('song:' + aKey, async () => {
             const cloud = await songCloudGet(fileName, wanted).catch(() => null);
             if (cloud || !wanted()) return cloud;
-            return soundFetch(aKey, wanted);
+            return await soundFetch(aKey, wanted).catch(() => null) || (wanted() ? sharedSound(aKey, fileName, null, wanted) : null);
           });
         } catch (e) { rec = null; }
         if (!current()) return;

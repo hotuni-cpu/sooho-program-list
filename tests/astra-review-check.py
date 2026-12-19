@@ -22,3 +22,20 @@ for a,u,m in [
         continue
     raise AssertionError('guard failed open')
 print('PASS subscription only, no API, no credits, no model fallback')
+
+body={'rows':[[1,4,230,0,880,20,500]]}
+api['validate_sync'](body)
+assert api['sync_answer'](body,dict(accept=[1],cause='early'))['accept']==[1]
+for ids in [[0],[2],[True],[1,1]]:
+    try:
+        api['sync_answer'](body,dict(accept=ids,cause='early'))
+    except ValueError:
+        continue
+    raise AssertionError('invalid sync selection')
+for rows in [[],body['rows']*65,[[1,4,'text',0,880,20,500]],[[1,4,230,880,0,20,500]]]:
+    try:
+        api['validate_sync']({'rows':rows})
+    except ValueError:
+        continue
+    raise AssertionError('invalid sync input')
+print('PASS numeric sync data, selection bounds and duplicates')

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 02:34">
+  <meta name="sooho-upgrade" content="2026-12-20 02:46">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -20596,6 +20596,7 @@ const GPV_BOOST = (() => {
     try { AIHelp && AIHelp.record && AIHelp.record('sync-algo-del', { algo: k }); } catch (e) { /* 무시 */ } AUX.algoDelAsk = ''; AUX.algoOrder = AUX.algoOrder ? AUX.algoOrder.filter(x => x !== k) : null; syncAlgoDraw(false); try { if (S.score) renderHeader(); } catch (e) { /* 무시 */ } }
   /* 지금 싱크를 맞춘 방법을 맨 뒷번호로 저장. 같은 방법이 목록에 이미 있으면 새로 만들지 않음 */
   function algoSaveCur() {
+    if(recordRepair(false))return;
     if (!AUX.sync || !S.score) { toast('먼저 싱크를 맞춰 주세요.'); return; }
     const all = algoAll(), cur = AUX.sync.algo && all.find(a => a.k === AUX.sync.algo), p = cur ? cur.p : 0, stem = cur ? !!cur.stem : !!AUX.sync.by;
     const same = all.find(a => a.p === p && (p ? true : !!a.stem === stem) && (p || a.user));
@@ -20621,7 +20622,7 @@ const GPV_BOOST = (() => {
     const box = document.getElementById('auxAlgoList'); if (!box) return; const fav = syncAlgoFavs(), VT = syncVotes();
     const ALL = algoAll(), pick=astraPick(ALL);
     if (reorder || !AUX.algoOrder) AUX.algoOrder = ALL.filter(a => fav.includes(a.k)).concat(ALL.filter(a => !fav.includes(a.k))).map(a => a.k);
-    box.innerHTML = AUX.algoOrder.filter(k => ALL.some(x => x.k === k)).map(k => { const a = ALL.find(x => x.k === k), f = fav.includes(k), on = AUX.algo === k, ask = AUX.algoDelAsk === k;
+    box.innerHTML = repairButtons() + AUX.algoOrder.filter(k => ALL.some(x => x.k === k)).map(k => { const a = ALL.find(x => x.k === k), f = fav.includes(k), on = AUX.algo === k, ask = AUX.algoDelAsk === k;
       return '<div class="r act" style="align-items:stretch"><button type="button" data-a="algofav" data-k="' + k + '" aria-pressed="' + (f ? 'true' : 'false') + '" aria-label="즐겨찾기" title="즐겨찾기" style="flex:none;width:48px;min-height:52px;font-size:20px">' + (f ? '★' : '☆') + '</button>' +
         '<button type="button" data-a="algorun" data-k="' + k + '" style="flex:1;min-width:0;min-height:52px;text-align:left;white-space:normal;height:auto;padding:6px 10px;line-height:1.35;' + (on ? 'border-color:#1565c0;border-width:2px;' : '') + '"><b>' + (pick===k?'<span style="color:#0756b5">아스트라 추천</span><br>':'') + algoEscape(a.n) + (AUX.sync && AUX.sync.algo === k ? ' <span style="color:#1f9d55">(이 곡)</span>' : '') + '</b><br><span style="font-weight:500;font-size:12px">' + algoEscape(a.d) + '</span></button>' +
         '<button type="button" data-a="algoup" data-k="' + k + '" aria-label="좋아요" title="좋아요 — 잘 맞았어요" style="flex:none;width:54px;min-height:52px;padding:0;line-height:1.2">👍<br><span style="font-size:12px">' + ((VT[k] && VT[k].up) || 0) + '</span></button>' +
@@ -20637,6 +20638,41 @@ const GPV_BOOST = (() => {
       }catch(_){}
       syncAlgoDraw(true); syncVotesPull(); algoStorePull(); } box.hidden = !open; if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); if (open) { try { box.scrollIntoView({ block: 'nearest' }); } catch (e) { /* 무시 */ } } }
   function syncAlgoFav(k) { if (!algoAll().some(a => a.k === k)) return; let f = syncAlgoFavs(); f = f.includes(k) ? f.filter(x => x !== k) : f.concat([k]); try { localStorage.setItem(ALGO_FAV, JSON.stringify(f)); } catch (e) { /* 무시 */ } syncAlgoDraw(false); }
+  // 아스트라는 숫자로 만든 구간 후보만 고른다. 실제 시각과 적용 여부는 기기에서 다시 검증한다.
+  const repairKey='sooho.syncRepair.v1';
+  function repairHistory(){
+    try{const a=JSON.parse(localStorage.getItem(repairKey));if(Array.isArray(a))return a.filter(x=>x&&[80,300,1000].includes(x.range));}catch(_){}
+    return [];
+  }
+  function repairScope(){return drumSelected()?'drum':'common';}
+  function repairName(x){return (x.scope==='drum'?'드럼만':'공통')+' · '+(x.range===1000?'한 박까지':x.range+'ms 이내')+' 구간 보정';}
+  function repairProfile(){
+    return repairHistory().filter(x=>x.scope===repairScope()&&x.wins>0).sort((a,b)=>b.wins-a.wins)[0];
+  }
+  function repairSignature(y){return JSON.stringify([syncSigOf(y),y.bars,y.shifts,y.beats,y.drumParts]);}
+  let pendingRepair=null;
+  function recordRepair(confirmed){
+    const r=pendingRepair;
+    if(!r||AUX.sync!==r.sync||r.audio!==AUX.bytes||r.score!==S.score||r.index!==S.trackIndex||
+       r.sig!==repairSignature(AUX.sync)||r.scope!==repairScope())return false;
+    if(confirmed&&r.confirmed)return true;
+    const list=repairHistory(),old=list.find(x=>x.scope===r.scope&&x.range===r.range);
+    const item={scope:r.scope,range:r.range,source:r.source,cause:r.cause,rows:r.rows,
+      wins:(old?.wins||0)+(confirmed&&!r.confirmed?1:0),date:new Date().toISOString().slice(0,10)};
+    try{localStorage.setItem(repairKey,JSON.stringify([item,...list.filter(x=>x!==old)]));}
+    catch(_){toast('저장 공간이 부족해 보정 방법을 기록하지 못했어요.');return true;}
+    if(confirmed){r.confirmed=true;syncOkLabel();}
+    syncAlgoDraw(false);
+    toast(repairName(item)+(confirmed?' · 다음 싱크에 참고할게요.':' · 싱크 고르기에 저장했어요.'));
+    return true;
+  }
+  function repairButtons(){
+    return repairHistory().map(x=>'<div class="r act"><button type="button" data-a="repair-run" data-range="'+x.range+'" '+
+      (x.scope===repairScope()?'':'disabled')+' style="flex:1;height:auto;white-space:normal;text-align:left;padding:9px">'+
+      algoEscape(repairName(x)+' · 확인 '+x.wins+'회')+'<br><small>'+algoEscape(x.source+' · '+x.cause+' · '+x.date+
+      ' · 타격 일치도(1000점) '+x.rows.slice(0,3).map(r=>r[0]+'~'+r[1]+'마디 '+r[3]+'→'+r[4]).join(', ')+
+      (x.rows.length>3?' 외 '+(x.rows.length-3)+'구간':''))+'</small></button></div>').join('');
+  }
   async function syncAlgoRun(k) {
     const A = algoAll().find(a => a.k === k); if (!A) return false;
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return false;
@@ -20659,9 +20695,10 @@ const GPV_BOOST = (() => {
   /* ✅ 싱크 완료 = 학습 표시 (12-14 20:23). 맞았다고 한 싱크의 숫자(마디 시각·방법·짝짓기 결과·🎯 다시 누른 횟수)를 기록 'sync-ok' 로 남긴다.
      🎯 을 다시 누르면 'sync-redo'(그 싱크는 틀렸다는 표시). 어느 쪽도 싱크를 저장해 다시 쓰지 않는다 — 곡을 열 때마다 새로 찾는 것은 그대로 */
   function syncLearnRow() { const sy = AUX.sync, n = S.score ? S.score.masterBars.length : 0; return { title: recTitle(), audio: AUX.name || '', n, pts: (sy.pts || []).map(v => Math.round(v * 100) / 100), bpm: sy.bpm, method: sy.method || '', dbFit: sy.dbFit || 0, barMatch: !!sy.barMatch, bm: AUX.bmLast || null, stem: AUX.stem ? AUX.stem.key : '', redo: AUX.goN || 0, algo: sy.algo || '' }; }
-  function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on = syncIsOk(AUX.sync); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
+  function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on = syncIsOk(AUX.sync)&&!(pendingRepair?.sync===AUX.sync&&!pendingRepair.confirmed); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function syncOk() {
     if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎯 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }
+    recordRepair(true);
     if (AUX.okSync === AUX.sync && syncIsOk(AUX.sync)) return;
     AUX.okSync = AUX.sync;
     try { AIHelp && AIHelp.record && AIHelp.record('sync-ok', syncLearnRow()); } catch (e) { /* 무시 */ }
@@ -20756,7 +20793,7 @@ const GPV_BOOST = (() => {
     auxSave();drumSyncPanel();drawCursor(S.lastTick||0);
     toast(part?'드럼만 다시 맞췄어요. 다른 파트와 곡 빠르기는 그대로예요.':'드럼을 공통 싱크로 되돌렸어요.',4500);
   }
-  async function syncDrumOnly(reset=false){
+  async function syncDrumOnly(reset=false,play=false){
     if(!drumSelected() || !AUX.sync || !AUX.bytes || AUX.busy || REC.busy)return;
     const score=S.score,i=S.trackIndex,tr=score.tracks[i],audio=AUX.bytes,base=AUX.sync,signature=syncSigOf(base);
     const current=()=>score===S.score && tr===S.score.tracks[S.trackIndex] && i===S.trackIndex && drumSelected() && audio===AUX.bytes && base===AUX.sync && signature===syncSigOf(base);
@@ -20780,11 +20817,144 @@ const GPV_BOOST = (() => {
       if(!current())return;
       if(result?.method!=='drum')throw Error('드럼 타격을 충분히 찾지 못해 기존 싱크를 유지합니다.');
       commitDrumSync({name:tr.name,pts:result.pts});
+      if(play)syncDoneGo();
     }catch(e){if(current())toast('드럼 싱크 확인 · '+e.message,6000);}
     finally{busy(null);AUX.busy=false;}
   }
-  async function syncGo() {
-    if(drumSelected())return syncDrumOnly();
+  function repairCandidates(env,T,P,limit,skip){
+    const n=P.length-1,groups=Array.from({length:n},()=>[]);
+    let i=0;
+    for(const t of T.onsets){
+      while(i<n-1&&t>=T.bars[i+1])i++;
+      const end=T.bars[i+1]??T.end;
+      if(t>=T.bars[i]&&t<end)groups[i].push((t-T.bars[i])/(end-T.bars[i]));
+    }
+    function strength(p,b,ms=0){
+      let sum=0;
+      for(const f of groups[b])sum+=env[Math.round((p[b]+f*(p[b+1]-p[b])+ms/1000)*100)]||0;
+      return Math.round(1000*sum/(groups[b].length||1));
+    }
+    const runs=[];
+    for(let b=skip;b<n;b++){
+      const count=groups[b].length;if(count<2)continue;
+      const beat=Math.round(1000*(P[b+1]-P[b])/Math.max(1,(T.bars[b+1]??T.end)-T.bars[b]));
+      const before=strength(P,b);
+      let shift=0,top=before;
+      for(let m=10;m<=Math.min(limit,beat,300);m+=10){
+        for(const d of [-m,m]){const v=strength(P,b,d);if(v>top+3){top=v;shift=d;}}
+      }
+      if(limit===1000)for(const d of [-beat,beat,-Math.round(beat/2),Math.round(beat/2)]){
+        const v=strength(P,b,d);if(Math.abs(d)<=1000&&v>top+15){top=v;shift=d;}
+      }
+      if(!shift||top<before*1.15+35)continue;
+      const last=runs.at(-1);
+      if(last&&last[1]===b&&last[2]===shift){
+        for(const [j,v] of [[3,before],[4,top]])last[j]=Math.round((last[j]*last[5]+v*count)/(last[5]+count));
+        last[1]++;last[5]+=count;
+      }else runs.push([b+1,b+1,shift,before,top,count,beat]);
+    }
+    return {rows:runs.slice(0,64),strength};
+  }
+  function applyRepairs(P,rows,strength,env){
+    let pts=P.slice();const used=[];
+    for(const row of rows){
+      const [a,b,ms]=row;
+      // 이미 맞는 양옆 마디에 영향을 주면 해당 경계는 고정한다.
+      let best=null,gain=0;
+      for(let left=0;left<=1;left++)for(let right=0;right<=1;right++){
+        const q=pts.slice();
+        for(let j=a-1+left;j<=b-right;j++)q[j]+=ms/1000;
+        if(q[0]<Math.min(0,P[0])||q.at(-1)>Math.max(P.at(-1),env.length/100))continue;
+        let delta=0,valid=true,pre=0,post=0;
+        for(let j=Math.max(0,a-2);j<=Math.min(b,P.length-2);j++){
+          const len=q[j+1]-q[j],base=P[j+1]-P[j];
+          const v=strength(pts,j),w=strength(q,j);
+          if(!(len>0.05&&len>=base*.75&&len<=base*1.25)||w<v){valid=false;break;}
+          if(j>=a-1&&j<b){delta+=w-v;pre+=v;post+=w;}
+        }
+        if(valid&&delta>gain){gain=delta;best={q,pre,post};}
+      }
+      if(best&&gain>=30*(b-a+1)){
+        pts=best.q;used.push([a,b,ms,Math.round(best.pre/(b-a+1)),Math.round(best.post/(b-a+1)),row[5],row[6]]);
+      }
+    }
+    return {pts,used};
+  }
+  async function astraSyncPost(path,body,token,timeout){
+    const res=await fetch('http://127.0.0.1:47863/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':token},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(timeout),credentials:'omit',redirect:'error'});
+    const data=await res.json();
+    if(!res.ok||!data.ok||data.model!=='gpt-6.3-astra')throw Error('검토 불가');
+    return data;
+  }
+  async function repairSync(range){
+    const score=S.score,index=S.trackIndex,audio=AUX.bytes,base=AUX.sync,scope=repairScope(),sig=repairSignature(base);
+    const current=()=>score===S.score&&index===S.trackIndex&&audio===AUX.bytes&&base===AUX.sync&&scope===repairScope()&&sig===repairSignature(base);
+    const drum=scope==='drum',profile=repairProfile();
+    if(!drum&&(base.method==='pin'||base.nudge||base.bars?.length||base.shifts?.some(Boolean)||(base.keep&&!syncIsOk(base)))){
+      toast('직접 고정한 싱크를 유지합니다.');return true;
+    }
+    AUX.busy=true;
+    try{
+      if(S.playing)togglePlay();
+      busy('마디별 타격 시각 비교 중…');
+      const env=auxEnvelope(await auxDecode(audio)).env;
+      if(!current())return true;
+      const T=auxScoreTimes(score,index),part=drum&&drumMap(score,base,index)?.part;
+      const P=part?part.pts:Array.from({length:T.bars.length+1},(_,i)=>auxBarAt(base,T,i));
+      const skip=Math.max(0,base.skipHead||0);
+      const search=r=>repairCandidates(env,T,P,r,skip);
+      let plan=search(range||profile?.range||1000);
+      if(!range&&profile&&!plan.rows.length&&profile.range<1000)plan=search(1000);
+      let rows=plan.rows,source='기기 분석',cause='타격 시각 차이';
+      if(!rows.length)return false;
+      if(!range&&location.origin==='https://hotuni-cpu.github.io'&&AUX.pad?.querySelector('#astraSyncOn')?.checked){
+        busy('아스트라가 어긋난 구간을 검토 중…');
+        try{
+          const status=await astraSyncPost('status',{},'connect',15000);
+          if(!current())return true;
+          if(!status.sync||!status.session)throw Error('도우미 업데이트 필요');
+          const result=await astraSyncPost('sync',{rows},status.session,275000);
+          const reasons={early:'악보가 빠름',late:'악보가 늦음',mixed:'구간별 차이',beat:'박자 밀림',uncertain:'판단 보류'};
+          if(!Array.isArray(result.accept)||!Object.hasOwn(reasons,result.cause)||!result.accept.every(i=>Number.isInteger(i)&&i>=1&&i<=rows.length))throw Error();
+          rows=rows.filter((_,i)=>result.accept.includes(i+1));
+          source='아스트라';cause=reasons[result.cause];
+          if(!rows.length||result.cause==='uncertain'){
+            if(current()){toast('아스트라가 보정을 보류했어요. 기존 싱크로 재생합니다.');syncDoneGo();}return true;
+          }
+        }catch(_){source='도우미 연결 실패 · 기기 분석';}
+      }
+      if(!current())return true;
+      const {pts,used}=applyRepairs(P,rows,plan.strength,env);
+      const next={...base,pts,nudge:0,off:pts[0],shifts:[]};
+      delete next.bars;delete next.ok;delete next.okSig;delete next.keep;
+      if(!used.length||syncCheckWith(env,{pts,skipHead:skip},T).score<syncCheckWith(env,{pts:P,skipHead:skip},T).score){
+        toast(source+' · 개선이 확인되지 않아 기존 싱크로 재생합니다.');syncDoneGo();return true;
+      }
+      if(drum)commitDrumSync({name:score.tracks[index].name,pts});
+      else{
+        if(Array.isArray(base.beats))next.beats=base.beats.map((v,i)=>pts[i]===P[i]&&pts[i+1]===P[i+1]?v:null);
+        syncUndoPush('구간 싱크 보정');AUX.sync=next;auxBarBpm(next,T,true);auxApply(score,next);auxSave();auxRerender();
+      }
+      const max=Math.max(...used.map(row=>Math.abs(row[2])));
+      pendingRepair={sync:AUX.sync,audio,score,index,scope,sig:repairSignature(AUX.sync),range:range||[80,300,1000].find(x=>x>=max),source,cause,rows:used};
+      syncOkLabel();
+      toast(source+' · '+cause+' · '+used.length+'구간 보정 · 싱크 완료를 누르면 학습해요.',6500);
+      syncDoneGo();return true;
+    }finally{busy(null);AUX.busy=false;}
+  }
+  async function syncGo(range=0){
+    if(!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
+    if(AUX.sync&&(range||AUX.pad?.querySelector('#astraSyncOn')?.checked)){
+      try{
+        if(await repairSync(range))return;
+        if(range){toast('이 방법으로 개선할 구간을 찾지 못했어요.');return;}
+      }catch(e){console.warn('구간 분석',e);toast('분석을 마치지 못해 기존 싱크를 유지합니다.');return;}
+    }
+    return syncOriginalGo();
+  }
+  async function syncOriginalGo() {
+    if(drumSelected())return syncDrumOnly(false,true);
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return;
     const k = recKey();
     if (AUX.goKey === k && AUX.sync) { AUX.goN = (AUX.goN || 0) + 1; try { const r = syncLearnRow(); AIHelp && AIHelp.record && AIHelp.record('sync-redo', r); } catch (e) { /* 무시 */ } } else AUX.goN = 0;
@@ -24364,6 +24534,7 @@ const GPV_BOOST = (() => {
         /* 🎯 싱크 맞추기 — 음원 연결 창 맨 끝 (12-14 04:06 수호: 「음원연결 제일 마지막에 씽크맞추기 버튼 만들어 줘(자동), 안 맞으면 다시 맞추기도 겸용」) */
         '<div class="r act"><button type="button" data-a="gapfill" id="auxGapBtn" style="flex:1;min-height:48px;font-weight:700;opacity:.5" title="음원에는 있는데 악보에는 없는 마디 자리에 마디를 끼워 넣은 새 악보를 만들어요. 악기별로 나눈 소리가 있으면 그 소리를 읽어 음을 그려 넣어요. 지금 악보는 그대로 남아요">🎼 음원에만 있는 마디를 악보에 그려 넣기</button></div>' +
         '<div class="r act"><button type="button" data-a="vidsync" style="flex:1;min-height:48px;font-weight:700" title="악보를 캡처한 영상 파일을 고르면, 영상의 소리와 연결한 음원을 맞추고 영상에서 악보 줄이 넘어가는 시각으로 싱크를 맞춰요">🎬 캡처한 영상으로 싱크 맞추기</button><input type="file" id="vidSyncInput" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden></div>' +
+        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn" checked> 아스트라 구간 검토 (PC 도우미 연결 시 구독 사용 · 타격 분석값만 전송, 끄면 기존 방식)</label>' +
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button>' +
         /* ✅ 싱크 완료 (12-14 20:23 수호: 「씽크 만들기 옆에 씽크완료 버튼 만들자」, 20:22 「씽크를 저장해서 같은 곡에 다시 쓰라는 말이 아니고 학습 도구로만」) — 「이 싱크가 맞다」는 표시만 기록 */
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
@@ -24401,6 +24572,7 @@ const GPV_BOOST = (() => {
         if (a === 'algodel') { const k2 = b.dataset.k || ''; if (AUX.algoDelAsk === k2) algoDel(k2); else { AUX.algoDelAsk = k2; syncAlgoDraw(false); } return; }
         if (a === 'algosave') { algoSaveCur(); return; }
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
+        if (a === 'repair-run') { syncGo(+b.dataset.range); return; }
         if (a === 'syncgo') { syncGo(); return; }
         if (a === 'drum-go') { syncDrumOnly();return; }
         if (a === 'drum-reset') { syncDrumOnly(true);return; }

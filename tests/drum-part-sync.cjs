@@ -4,7 +4,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncDrumOnly};`)
+    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncDrumOnly,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs};`)
+   .replace("location.origin==='https://hotuni-cpu.github.io'&&AUX.pad", "location.origin==='https://test.invalid'&&AUX.pad")
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
  await page.route('**/*',r=>{const u=new URL(r.request().url()),p=u.pathname,headers={'Access-Control-Allow-Origin':'*'};
@@ -28,6 +29,16 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  });
  await page.waitForFunction(()=>T.S.layoutReady&&T.S.api.tickCache);await page.waitForTimeout(500);
  const before=await page.evaluate(()=>{
+   const original=window.fetch;
+   window.fetch=async(url,...args)=>{
+     if(!String(url).startsWith('http://127.0.0.1:47863/'))return original(url,...args);
+     const body=JSON.parse(args[0].body),data={ok:true,model:'gpt-6.3-astra',sync:true,session:'demo'};
+     if(url.endsWith('/sync')){
+       T.request=body;
+       Object.assign(data,{accept:[1],cause:'early'});
+     }
+     return Response.json(data);
+   };
    const {S,AUX,AT,auxScoreTimes,auxPanel,Core,auxApply}=T;
    const sr=24000,x=new Float32Array(sr*12),d=auxScoreTimes(S.score,1);
    for(const n of d.notes){
@@ -62,6 +73,19 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert(after.ok);assert(after.part);assert(Math.abs(after.part.pts[0]-1.23)<.05);
  assert.equal(after.bass,3840);assert(Math.abs(after.inverse-3840)<2);assert(after.tick>4100);
  assert(Math.abs(after.events[1][0]-442)<100);
+ const saved=await page.evaluate(()=>{
+   T.S.trackIndex=1;T.drumSyncPanel();
+   T.algoSaveCur();
+   const draft=T.repairProfile();
+   T.syncOk();T.syncOk();
+   const result={draft,history:T.repairHistory(),request:T.request,button:document.querySelector('[data-a="repair-run"]')?.textContent};
+   T.S.trackIndex=0;T.drumSyncPanel();result.common=T.repairProfile();
+   return result;
+ });
+ assert.equal(saved.draft,undefined);assert.equal(saved.common,undefined);
+ assert.equal(saved.history[0].wins,1);assert.equal(saved.history[0].range,300);
+ assert.deepEqual(Object.keys(saved.request),['rows']);assert.equal(saved.request.rows[0][2],230);
+ assert.match(saved.button,/아스트라/);
  assert.doesNotMatch(await go.textContent(),/드럼만/);
  await page.evaluate(()=>{
    T.S.trackIndex=1;T.drumSyncPanel();
@@ -74,6 +98,31 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert.deepEqual(await page.evaluate(()=>T.events()),after.events);
  await page.click('[data-a="drum-reset"]',{timeout:4000});
  assert.deepEqual(await page.evaluate(()=>T.events()),before.events);
+ const rerun=await page.evaluate(async()=>{
+   const {S,AUX}=T;
+   const sr=24000,x=new Float32Array(sr*12);
+   for(const n of T.auxScoreTimes(S.score,1).notes){
+     const j=Math.round((n.t+1.16)*sr);
+     for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin(.55*k)*Math.exp(-k/260);
+   }
+   AUX.bytes=new Uint8Array(T.Core.synthToWav(x,x,1,sr));
+   await T.syncGo(300);
+   return AUX.sync.drumParts[1].pts[0];
+ });
+ assert(Math.abs(rerun-1.16)<.03);
+ const common=await page.evaluate(async()=>{
+   const {S,AUX}=T;
+   S.trackIndex=0;T.drumSyncPanel();
+   const sr=24000,x=new Float32Array(sr*12);
+   for(const n of T.auxScoreTimes(S.score,0).notes){
+     const j=Math.round((n.t+1.12)*sr);
+     for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin(.55*k)*Math.exp(-k/260);
+   }
+   AUX.bytes=new Uint8Array(T.Core.synthToWav(x,x,1,sr));
+   await T.syncGo();
+   return {pts:AUX.sync.pts,drum:AUX.sync.drumParts[1].pts,play:S.pendingSeek?.play};
+ });
+ assert(Math.abs(common.pts[0]-1.12)<.03);assert.equal(common.drum[0],rerun);assert(common.play);
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

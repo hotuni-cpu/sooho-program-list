@@ -421,6 +421,8 @@ function append(m,frame,time,measureLines,planRow){
           const start=((box.y+j)*frame.w+x)*4;
           im.data.set(frame.data.subarray(start,start+c.width*4),j*c.width*4);
         }
+        const cWidth=c.width,cHeight=c.height;
+        (m.pixels??=[]).push(digest(im.data).then(hash=>hash?cWidth+'x'+cHeight+':'+hash:''));
         ctx.putImageData(im,0,0);m.preview.push(c.toDataURL('image/jpeg',.93));c.width=c.height=1;
       }
       m.bars.push(slots);
@@ -855,7 +857,123 @@ function toGP(m,a){
   }
   return bytes;
 }
-function review(m){
+// Personal drum corrections. Only source hashes and confirmed slot changes stay on this device.
+const drumLabels=[[36,'킥'],[38,'스네어'],[42,'하이햇'],[92,'반열림'],[46,'열린 햇'],[142,'닫기 +'],[49,'크래시'],[51,'라이드'],[50,'높은 탐'],[48,'중간 탐'],[45,'낮은 탐']];
+const cloneBar=b=>b.map(s=>s.slice());
+const equalSlot=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+const equalBar=(a,b)=>a.every((s,j)=>equalSlot(s,b[j]));
+const validSlot=s=>Array.isArray(s)&&s.length<=drumLabels.length&&new Set(s).size===s.length&&
+  s.every(id=>drumLabels.some(([n])=>n===id))&&s.filter(id=>hatIds.includes(id)).length<=1;
+async function digest(data){
+  try{
+    const buf=await root.crypto.subtle.digest('SHA-256',data);
+    return Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
+  }catch{return '';}
+}
+async function recall(m){
+  if(m.memory)return m.memory;
+  const original=m.bars.map(cloneBar), applied=new Set();
+  const mem={original,applied,key:'',raw:null,data:{}};
+  try{
+    const hashes=await Promise.all(m.pixels||[]);
+    if(!m.title?.trim()||!hashes.length||hashes.length!==original.length||hashes.some(x=>!x))return mem;
+    const hash=await digest(new TextEncoder().encode(JSON.stringify([m.title.trim().normalize('NFC'),hashes])));
+    if(!hash)return mem;
+    const key='sooho.drum.confirmed.v1.'+hash;
+    const raw=localStorage.getItem(key),data=JSON.parse(raw||'{}');
+    if(!data||typeof data!=='object'||Array.isArray(data))return mem;
+    Object.assign(mem,{key,raw,data});
+    for(let i=0;i<original.length;i++){
+      const r=data[i];
+      if(r?.confirmed!==true||!Array.isArray(r.edits)||!r.edits.length||r.edits.length>16)continue;
+      if(new Set(r.edits.map(e=>e?.k)).size!==r.edits.length||!r.edits.every(e=>e&&Number.isInteger(e.k)&&e.k>=0&&e.k<16&&validSlot(e.before)&&validSlot(e.after)&&equalSlot(original[i][e.k],e.before)))continue;
+      for(const e of r.edits)m.bars[i][e.k]=e.after.slice();
+      applied.add(i);
+    }
+  }catch{mem.key='';}
+  finally{m.memory=mem;}
+  return mem;
+}
+function remember(mem,bars,approved,remove){
+  if(!approved.size&&!remove.size)return;
+  if(!mem.key||localStorage.getItem(mem.key)!==mem.raw)throw Error('다른 창에서 기억이 바뀌었어요. 다시 열어 주세요.');
+  const data={...mem.data};
+  for(const i of remove)delete data[i];
+  for(const i of approved){
+    const edits=[];
+    bars[i].forEach((after,k)=>{
+      const before=mem.original[i][k];
+      if(!equalSlot(before,after))edits.push({k,before,after});
+    });
+    if(edits.length)data[i]={confirmed:true,at:Date.now(),edits};
+    else delete data[i];
+  }
+  if(Object.keys(data).length)localStorage.setItem(mem.key,JSON.stringify(data));
+  else localStorage.removeItem(mem.key);
+}
+// Only the score crops and numeric slots go to the local subscription companion.
+async function compareDrums(m,options,mem){
+  const changes=new Set(),uncertain=new Set(),proposed=m.bars.map(cloneBar);
+  const report={changes,uncertain,proposed,checked:0,message:''};
+  const pending=m.bars.map((_,i)=>i).filter(i=>!mem.applied.has(i));
+  const call=async(path,data,session,timeout)=>{
+    let response;
+    try{
+      response=await fetch('http://127.0.0.1:47863/'+path,{
+        method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':session},
+        redirect:'error',credentials:'omit',cache:'no-store',body:JSON.stringify(data),signal:AbortSignal.timeout(timeout)});
+    }catch{throw Error('PC 아스트라 도우미 연결 실패 · 실행 상태와 브라우저의 로컬 네트워크 허용을 확인하세요.');}
+    const result=await response.json();
+    if(!response.ok||!result.ok||result.model!=='gpt-6.3-astra')throw Error(result.error||'아스트라 확인 실패');
+    return result;
+  };
+  if(!pending.length)return report;
+  try{
+    options.progress('아스트라 구독 사용 가능 여부를 확인하고 있어요…');
+    const status=await call('status',{},'connect',35000);
+    if(!status.session)throw Error('아스트라 연결 실패');
+    for(let offset=0;offset<pending.length;offset+=64){
+      const batch=pending.slice(offset,offset+64),images=[];
+      for(let start=0;start<batch.length;start+=8){
+        const indices=batch.slice(start,start+8);
+        const c=document.createElement('canvas');c.width=1280;c.height=Math.ceil(indices.length/2)*300;
+        const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);
+        for(const [n,i] of indices.entries()){
+          if(!options.current())throw Error('작업이 변경됐어요.');
+          const img=new Image();img.src=m.preview[i];await img.decode();
+          const k=Math.min(624/img.width,258/img.height),left=n%2*640+8,top=Math.floor(n/2)*300;
+          x.fillStyle='black';x.font='bold 22px sans-serif';x.fillText('#'+(i+1),left,top+24);
+          x.drawImage(img,left,top+32,img.width*k,img.height*k);
+        }
+        images.push(c.toDataURL('image/jpeg',.93));
+        c.width=c.height=1;
+      }
+      if(!options.current())throw Error('작업이 변경됐어요.');
+      options.progress('GPT-6.3 Astra가 원본과 타격을 대조하고 있어요 · '+(offset+1)+'~'+(offset+batch.length)+' / '+pending.length+'마디');
+      const result=await call('review',{images,bars:batch.map(i=>({bar:i+1,slots:m.bars[i]}))},status.session,280000);
+      if(!Array.isArray(result.bars)||result.bars.length!==batch.length)throw Error('아스트라 답변 누락');
+      for(const i of batch){
+        const matches=result.bars.filter(r=>r?.bar===i+1),r=matches[0],edits=r?.edits;
+        if(matches.length!==1||r.sure!==true||!Array.isArray(edits)||edits.length>16||
+            new Set(edits.map(e=>e?.slot)).size!==edits.length||
+            !edits.every(e=>Number.isInteger(e?.slot)&&e.slot>0&&e.slot<=16&&validSlot(e.ids))){
+          uncertain.add(i);continue;
+        }
+        for(const e of edits)proposed[i][e.slot-1]=e.ids.slice();
+        if(!equalBar(proposed[i],m.bars[i]))changes.add(i);
+        report.checked++;
+      }
+    }
+  }catch(e){
+    report.message=String(e.message).slice(0,150)+' · 미검토 구간은 직접 확인하세요.';
+    for(const i of pending.slice(report.checked+uncertain.size))uncertain.add(i);
+  }
+  return report;
+}
+async function review(m,options={}){
+  const mem=await recall(m);
+  const report=options.quick?await compareDrums(m,options,mem):{changes:new Set(),uncertain:new Set(),message:''};
+  if(options.current&&!options.current())return false;
   if(!m.bars.length||!m.bars.some(b=>b.some(s=>s.length)))throw Error('드럼 타격을 못 찾았어요. 오선과 심벌이 잘 보이게 다시 캡처해 주세요.');
   const suggestion=suggestTempo(m);
   m.bpm=suggestion.bpm;
@@ -868,9 +986,66 @@ function review(m){
   const [bpm,fine]=d.querySelectorAll('input'),[prev,next,no,yes]=d.querySelectorAll('button'),grid=d.querySelector('div');
   bpm.value=m.bpm;
   for(const b of [prev,next,no,yes])b.style.cssText+=';padding:8px;border:1px solid #93acc8;border-radius:8px;cursor:pointer';
-  let i=0;
+  const approved=new Set(),remove=new Set();
+  const marks=[...new Set([...report.changes,...report.uncertain,...mem.applied])].sort((a,b)=>a-b);
+  const summary=document.createElement('p'),tools=document.createElement('div'),desc=document.createElement('p');
+  summary.style.cssText='background:#edf6ff;padding:8px;border-radius:8px';
+  summary.textContent=(options.quick?('아스트라 검토 완료 '+report.checked+'마디 · 수정안 '+report.changes.size+' · 확인 필요 '+report.uncertain.size+' · '):'')+
+    '저장한 교정 '+mem.applied.size+'마디 '+report.message;
+  tools.innerHTML='<button type="button">다음 검토 마디</button> <button type="button">첫 인식으로</button> <button type="button">수정안 복원</button> <button type="button">기억 지우기</button><label style="display:block;padding:6px 0"><input type="checkbox"> 이 마디의 변경을 원본과 대조했고 정답으로 기억합니다</label><small></small>';
+  const [jump,reset,restore,forget]=tools.querySelectorAll('button'),check=tools.querySelector('input');
+  tools.querySelector('small').textContent=mem.key?'체크한 마디만 이 브라우저에 저장합니다. 나머지 수정은 이번에만 반영합니다.':'원본 확인이나 기기 저장을 사용할 수 없어 이번에만 반영합니다.';
+  const proposed=report.proposed||m.bars.map(cloneBar);
+  const all=document.createElement('button');
+  all.type='button';all.textContent='남은 수정안 모두 적용';all.hidden=!report.changes.size;
+  tools.insertBefore(all,tools.querySelector('label'));
+  all.onclick=()=>{
+    for(const n of report.changes){
+      if(!approved.has(n)&&equalBar(m.bars[n],mem.original[n]))m.bars[n]=cloneBar(proposed[n]);
+    }
+    draw();
+  };
+  img.before(summary);img.after(desc,tools);
+  if(options.quick){
+    yes.textContent=options.destination||'확인하고 드럼 파트에 적용';
+    d.querySelector('b').textContent='드럼 원본과 수정안 확인 · 4/4박자';
+  }
+  const names=s=>s.map(id=>drumLabels.find(a=>a[0]===id)?.[1]||id).join('+')||'쉼';
+  function sync(){
+    const before=mem.original[i],after=m.bars[i],diff=[];
+    after.forEach((s,k)=>{if(!equalSlot(before[k],s))diff.push((k+1)+'칸 '+names(before[k])+' → '+names(s));});
+    const offer=[];
+    if(report.changes.has(i))proposed[i].forEach((s,k)=>{
+      if(!equalSlot(before[k],s))offer.push((k+1)+'칸 '+names(before[k])+' → '+names(s));
+    });
+    restore.textContent=offer.length?'아스트라 수정안 적용':'저장한 교정 복원';
+    restore.hidden=!offer.length&&!mem.applied.has(i);
+    desc.style.whiteSpace='pre-line';
+    desc.textContent=(offer.length?'아스트라 제안 · '+offer.join(' / ')+'\n':'')+(remove.has(i)?'기억 삭제 예정':mem.applied.has(i)?'기억한 마디':report.uncertain.has(i)?'직접 확인 필요':'현재 적용값')+' · '+(diff.join(' / ')||'첫 인식과 동일');
+    check.disabled=!mem.key||!diff.length;check.checked=approved.has(i);
+    jump.disabled=!marks.some(n=>n!==i);reset.disabled=!diff.length;
+    restore.disabled=equalBar(after,proposed[i]);forget.hidden=!mem.data[i]||remove.has(i);
+    const accepted=[...report.changes].filter(n=>equalBar(m.bars[n],proposed[n])).length;
+    summary.textContent=summary.dataset.text+(report.changes.size?' · 제안 반영 '+accepted+'마디':'')+' · 기억할 마디 '+approved.size;
+    all.disabled=![...report.changes].some(n=>equalBar(m.bars[n],mem.original[n]));
+  }
+  summary.dataset.text=summary.textContent;
+  if(options.quick){
+    d.querySelector('p').textContent='원본과 아래 타격표를 비교하세요. 원하는 수정안을 적용하거나 칸을 눌러 직접 고치세요. 주황 테두리가 바뀐 타격입니다.';
+    const footer=yes.parentElement;footer.style.cssText+=';position:sticky;bottom:-14px;background:white;padding:10px 0;z-index:2';
+    tools.style.cssText='margin:6px 0 12px';
+    for(const b of [jump,reset,restore,forget,all])b.style.cssText='border:1px solid #acc4d8;border-radius:6px;padding:6px 9px;margin:2px;background:#f2f7fc;color:#174060';
+    restore.style.background='#085fa9';restore.style.color='#fff';
+  }
+  jump.onclick=()=>{i=marks.find(n=>n>i)??marks[0];draw();};
+  check.onchange=()=>{if(check.checked){approved.add(i);remove.delete(i);}else approved.delete(i);sync();};
+  reset.onclick=()=>{approved.delete(i);m.bars[i]=cloneBar(mem.original[i]);draw();};
+  restore.onclick=()=>{approved.delete(i);remove.delete(i);m.bars[i]=cloneBar(proposed[i]);draw();};
+  forget.onclick=()=>{remove.add(i);reset.onclick();};
+  let i=[...report.changes][0]??marks[0]??0;
   function draw(){
-    if(m.preview[i])img.src=m.preview[i];else img.style.display="none";
+    sync();img.style.display=m.preview[i]?'block':'none';
+    if(m.preview[i])img.src=m.preview[i];
     prev.disabled=!i;next.disabled=i===m.bars.length-1;
     const slots=m.bars[i],detail=slots.some((s,k)=>k%2&&s.length);
     fine.disabled=detail;if(detail)fine.checked=true;
@@ -878,7 +1053,7 @@ function review(m){
     const step=fine.checked?1:2;
     grid.replaceChildren();grid.style.display='grid';grid.style.gridTemplateColumns='68px repeat('+(16/step)+',minmax(32px,1fr))';
     grid.style.gap='2px';
-    for(const [id,label] of [[0,'박'],[36,'킥'],[38,'스네어'],[42,'하이햇'],[92,'반열림'],[46,'열린 햇'],[142,'닫기 +'],[49,'크래시'],[51,'라이드'],[50,'높은 탐'],[48,'중간 탐'],[45,'낮은 탐']]){
+    for(const [id,label] of [[0,'박'],...drumLabels]){
       const l=document.createElement('span');l.textContent=label;l.style.cssText='position:sticky;left:0;background:white;align-content:center';grid.append(l);
       for(let k=0;k<16;k+=step){
         const beat=k%4?['','e','&','a'][k%4]:String(1+k/4);
@@ -896,6 +1071,8 @@ function review(m){
             mark.style.cssText='display:block;color:#00756D;font-size:14px';
             cell.replaceChildren(mark,'×');
           }
+          cell.style.outline=mem.original[i][k].includes(id)!==on?'2px solid #ce6400':'';
+          cell.setAttribute('aria-pressed',String(on));
           cell.style.background=on?(hatIds.includes(id)?'#FFE6B3':drumInk[id]):k%4?'#eff5fa':'#dbe8f5';
           cell.style.color=on?(hatIds.includes(id)?'#000000':id===48||id===45?'#142E23':'white'):'#49637c';
           cell.setAttribute('aria-pressed',on);
@@ -906,14 +1083,19 @@ function review(m){
             if(hatIds.includes(id))for(const old of hatIds)if(s.includes(old))s.splice(s.indexOf(old),1);
             s.push(id);
           }
-          if(hatIds.includes(id))draw();else paint();
+          approved.delete(i);draw();
           fine.disabled=slots.some((a,j)=>j%2&&a.length);
         };
       }
     }
   }
   prev.onclick=()=>{i--;draw();};next.onclick=()=>{i++;draw();};fine.onchange=draw;
-  no.onclick=()=>d.close();yes.onclick=()=>{if(!bpm.reportValidity()||!bpm.value)return;if(m.bpm!==+bpm.value)m.manualBpm=+bpm.value;m.bpm=+bpm.value;d.close('ok');};
+  no.onclick=()=>d.close();yes.onclick=()=>{if(!bpm.reportValidity()||!bpm.value)return;
+    if(options.current&&!options.current()){d.close();return;}
+    if(!m.bars.some(b=>b.some(s=>s.length))){summary.textContent='모든 마디가 비어 있어요. 타격을 확인하세요.';return;}
+    try{remember(mem,m.bars,approved,remove);}
+    catch(e){summary.textContent='기억 저장 실패 · '+e.message+' 다시 누르면 저장하지 않고 진행합니다.';approved.clear();remove.clear();check.checked=false;return;}
+    if(m.bpm!==+bpm.value)m.manualBpm=+bpm.value;m.bpm=+bpm.value;d.close('ok');};
   draw();document.body.append(d);d.showModal();
   return new Promise(resolve=>{d.onclose=()=>{d.remove();resolve(d.returnValue==='ok');};});
 }
@@ -1071,5 +1253,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,files,sync};
+root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync};
 })(typeof window==='undefined'?globalThis:window);

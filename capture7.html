@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-20 00:54">
+<meta name="sooho-upgrade" content="2026-12-20 01:42">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -266,7 +266,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
-<script src="drum-score.js?v=20"></script>
+<script src="drum-score.js?v=21"></script>
 <script src="capture7-core.js?v=7.12.6"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.118"></script>
@@ -1043,6 +1043,13 @@ $('go').addEventListener('click', async function(){
       if(S.vw && !S.keepMeta && !urlInput.value.trim()) $('go').click();
     }else if(DIAG){ if(diagInfo) diagUpload(diagInfo); else DIAG = null; }
     else if(diagInfo && $('diagOn').checked) $('diagMsg').textContent = diagUnavailable;
+    if(cover?.quick && source===activeVideo && source?.autoReview && source.systems===S.systems && prior!==S.systems){
+      source.autoReview=false;
+      const captured=S.systems;
+      await finishCapture.call($('finishBtn'));
+      if(cover.quick.current() && captured===S.systems && activeVideo===source && S.finished && S.pages.length)
+        await $('coverApply').onclick();
+    }
   }
 });
 
@@ -1543,6 +1550,7 @@ function drumDraft(lines,plan,stage5){
   if(plan.ranges.length){
     m.bars=plan.order.map(i=>m.bars[i].map(slot=>slot.slice()));
     m.preview=plan.order.map(i=>m.preview[i]);
+    if(m.pixels)m.pixels=plan.order.map(i=>m.pixels[i]);
     m.starts=[];
   }
   if(stage5){
@@ -1561,6 +1569,7 @@ async function redrawDrums(my,o){
     const lines=drumLines(S.lines),plan=playPlan(lines,null,true);
     if(plan.unknown)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
     const m=drumDraft(lines,plan,true);
+    const memory=await SoohoDrums.recall(m);
     await loadAT();
     if(my!==rebuildN)return;
     const bytes=SoohoDrums.toGP(m,window.alphaTab);
@@ -1571,7 +1580,7 @@ async function redrawDrums(my,o){
     S.drumGP={bytes,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm};
     $('pages').replaceChildren(...pages);
     $('readBox').hidden=true;$('pagesCard').hidden=false;$('pdf').disabled=$('gp').disabled=false;S.finished=true;
-    setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽. 심벌과 겹친 음은 원본과 비교해 주세요.',100,true);
+    setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽 · 기억한 교정 '+memory.applied.size+'마디. 심벌과 겹친 음은 원본과 비교해 주세요.',100,true);
     return true;
   }catch(e){
     if(my!==rebuildN)return;
@@ -1586,14 +1595,19 @@ async function makeDrumGP(stage5,returnOnly=false){
   trigger.disabled=true;
   try{
     const cached=stage5&&S.finished&&S.drumGP;
-    const lines=cached?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
+    const lines=cached&&!(cover?.quick&&returnOnly)?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
     const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
     let bytes,count,printedBpm=cached?.printedBpm;
-    if(cached){bytes=cached.bytes;count=cached.count;}
+    if(cached && !(cover?.quick && returnOnly)){bytes=cached.bytes;count=cached.count;}
     else{
       const m=drumDraft(lines,plan,stage5);
-      if(!await SoohoDrums.review(m))return;
+      const quick=returnOnly&&cover?.quick;
+      if(!await SoohoDrums.review(m,quick?{
+        quick:true,destination:quick.destination,
+        current:()=>id===S.capId && quick.current() && !S.busy && !S.fromUrl,
+        progress:text=>{host.textContent=text;$('coverHint').textContent=text;setSt(text,95);}
+      }:{}))return;
       await loadAT();
       if(id!==S.capId)return;
       bytes=SoohoDrums.toGP(m,window.alphaTab);count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
@@ -1969,7 +1983,8 @@ function directLines(){
 }
  /* 5번 [악보 완성하기]: 캡처만 한 상태에서도 누를 수 있다 — 아직 안 한 3번(이어 붙이기)·4번(줄 나누기)을 지금 설정대로 차례로 한 뒤 완성한다 (2026-12-07 수호: 「캡처해서 바로 악보를 만들 수 있게」).
    3번·4번을 이미 했으면 그 결과를 그대로 쓴다(손으로 고른 것을 다시 하지 않는다). 3번은 단추를 눌렀을 때와 똑같이 한다(겹침 확인 포함) */
-$('finishBtn').addEventListener('click', async function(){
+$('finishBtn').addEventListener('click',finishCapture);
+async function finishCapture(){
   var captured = S.systems;
   if(S.busy || !S.systems.length) return; this.disabled = true;
   try{
@@ -1989,7 +2004,7 @@ $('finishBtn').addEventListener('click', async function(){
     }catch(e){ console.warn(e); } }
     if(S.lines){ var done = await rebuild(radio('draw') === 'new'); saveLast(); if(done) releaseVideo(captured); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   } finally { this.disabled = !S.systems.length; }
-});
+}
 $('longPdf').addEventListener('click', async function(){
   var captured = S.systems;
   if(!S.longs || !S.longs.length) return; this.disabled = true; $('longMsg').textContent = '긴 PDF를 만드는 중…';
@@ -2449,7 +2464,15 @@ if(cover){
     }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}
   };
-  initialRestore.finally(()=>{S.coverRestored=true;guitarHint();update();cover.ready();});
+  initialRestore.finally(()=>{S.coverRestored=true;guitarHint();update();cover.ready();
+    if(cover.quick&&cover.quick.current()){
+      const q=cover.quick;
+      setRadio('mode','auto');setRadio('draw','cap');setRadio('lyric','cap');setRadio('solfa','off');setRadio('stitch','off');setRadio('bars','raw');
+      $('repeatRanges').value='';$('playedOrder').checked=true;$('drumTempo').value='';
+      $('diagOn').checked=false;
+      document.querySelector('.sub').textContent='영상에서 악보만 추려 아스트라로 검토합니다. 확인 후에만 적용합니다.';
+      loadFile(q.file);activeVideo.autoReview=true;
+    }});
 }
 })();
 </script>

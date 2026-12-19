@@ -46,7 +46,10 @@ const base=path.resolve(__dirname,'..');
       const result=D.suggestTempo(m);
       if(bpm===126){
         m.starts=[[0,0],[4,8],[8,16]];
-        const finished=D.review(m),dialog=document.querySelector('dialog');
+        await D.recall(m);
+        const finished=D.review(m);
+        await Promise.resolve();
+        const dialog=document.querySelector('dialog');
         rows.push([+dialog.querySelector('input').value,dialog.textContent.includes('악보에서 읽음')]);
         dialog.close();await finished;
       }
@@ -55,6 +58,53 @@ const base=path.resolve(__dirname,'..');
     document.querySelector('#pdf').disabled=false;
     return {names,rows,video:D.suggestTempo({starts:[[0,0],[4,10],[8,20]]}).bpm,text:D.textTempo('♩ = 126')};
   });
+  await page.evaluate(async()=>{
+    const D=SoohoDrums,c=__cap7.systems[0].src;
+    const make=(title='same',alter=false)=>{
+      const m=D.draft(title),data=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      if(alter)data[(90*c.width+50)*4]^=1;
+      D.append(m,{w:c.width,h:c.height,data});return m;
+    };
+    const open=async m=>{
+      const done=D.review(m);
+      while(!document.querySelector('dialog'))await new Promise(r=>setTimeout(r,10));
+      const dialog=document.querySelector('dialog');
+      return {done,click:label=>[...dialog.querySelectorAll('button')].find(b=>b.textContent===label).click(),
+        hit:()=>dialog.querySelector('[aria-label="킥 1번째 16분음표"]').click(),
+        approve:()=>dialog.querySelector('div label input[type=checkbox]').click()};
+    };
+    const check=(v,label)=>{if(!v)throw Error(label);};
+    const fetch0=window.fetch;
+    try{
+      const m=make('astra'),before=JSON.stringify(m.bars),answer=m.bars[0][0].includes(49)?[38]:[49];
+      window.fetch=async(url,req)=>{
+        const body=JSON.parse(req.body);
+        return Response.json({ok:true,model:'gpt-6.3-astra',session:'test',bars:body.bars?.map(({bar})=>({
+          bar,sure:bar!==3,edits:[{slot:1,ids:bar===2?[999]:answer}]
+        }))});
+      };
+      const done=D.review(m,{quick:true,current:()=>true,progress:()=>{}});
+      while(!document.querySelector('dialog'))await new Promise(r=>setTimeout(r,10));
+      const dlg=document.querySelector('dialog'),click=label=>[...dlg.querySelectorAll('button')].find(b=>b.textContent===label).click();
+      check(JSON.stringify(m.bars)===before,'AI edited before approval');
+      click('남은 수정안 모두 적용');
+      check(m.bars[0][0][0]===answer[0],'proposal not applied');
+      check(JSON.stringify(m.bars.slice(1,3))===JSON.stringify(JSON.parse(before).slice(1,3)),'uncertain or bad instrument applied');
+      click('확인하고 드럼 파트에 적용');await done;
+      check(!(await D.recall(make('astra'))).applied.size,'proposal learned automatically');
+    }finally{window.fetch=fetch0;}
+    let t=await open(make());t.hit();t.approve();t.click('취소');await t.done;
+    check(!(await D.recall(make())).applied.size,'cancel learned');
+    t=await open(make());t.hit();t.click('GP 만들기');await t.done;
+    check(!(await D.recall(make())).applied.size,'unconfirmed learned');
+    t=await open(make());t.hit();t.approve();t.click('GP 만들기');await t.done;
+    check((await D.recall(make())).applied.has(0),'confirmed missing');
+    check(!(await D.recall(make('different'))).applied.size,'other song');
+    check(!(await D.recall(make('same',true))).applied.size,'other pixels');
+    t=await open(make());t.click('기억 지우기');t.click('GP 만들기');await t.done;
+    check(!(await D.recall(make())).applied.size,'forget failed');
+  });
+  console.log('PASS confirmed local corrections, cancel, title, pixel change and removal');
   assert.deepEqual(results.names,[...Array(4).fill('연습곡(드럼).pdf'),'연습곡(기타2).pdf']);
   assert.deepEqual(results.rows,[120,92,[126,true],126,136]);
   assert.equal(results.video,96);assert.equal(results.text,126);

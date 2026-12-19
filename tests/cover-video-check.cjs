@@ -6,6 +6,10 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  const b=await chromium.launch();
  try{
   const p=await b.newPage({viewport:{width:1100,height:812},serviceWorkers:'block'});
+  if(process.env.ASTRA_LIVE){
+    await p.context().grantPermissions(['local-network-access'],{origin:'https://hotuni-cpu.github.io'});
+    p.on('requestfailed',r=>{if(r.url().startsWith('http://127.0.0.1:47863/'))console.log(r.failure());});
+  }
   p.setDefaultTimeout(12000);
   const errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log(e.message.slice(0,200))});
   p.on('dialog',d=>d.accept());
@@ -15,19 +19,21 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    .replace('    createApi();','    createApi();window.testCover={S,AT,loadScore,gpExtractSrc};')
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
+  const host=process.env.ASTRA_LIVE?'hotuni-cpu.github.io':'test.invalid';
   await p.route('**/*',r=>{
     const u=new URL(r.request().url()),f=u.pathname.slice(1);
+    if(process.env.ASTRA_LIVE && u.hostname==='127.0.0.1' && u.port==='47863' && ['/review','/status'].includes(u.pathname))return r.continue();
     if(f==='viewer.html')return r.fulfill({body:html,contentType:'text/html; charset=utf-8'});
     if(f==='capture7.html')return r.fulfill({path:root+'/'+f});
     if(/(alphaTab.min|alphatab-sooho)\.js$/.test(f))return r.fulfill({path:dist+'/alphaTab.min.js'});
     if(/Bravura\.(woff2?|otf|eot)$/.test(f))return r.fulfill({headers:{"Access-Control-Allow-Origin":"*"},path:dist+'/font/'+path.basename(f)});
-    if(u.hostname!=="test.invalid")return r.abort();
+    if(u.hostname!==host)return r.abort();
     if(/^[\w.-]+\.js$/.test(f)&&fs.existsSync(root+'/'+f))return r.fulfill({path:root+'/'+f});
     if(f==='check')return r.fulfill({json:{role:'admin'}});
     return r.fulfill({status:404,body:''});
   });
   await p.addInitScript(()=>{if(window.top===window)Object.assign(localStorage,{'gpv.myInst':'모든 파트','gpv.hzAll':'1','gpv.canvas':'0','sooho.shKey':'fixture'})});
-  await p.goto('https://test.invalid/viewer.html');
+  await p.goto('https://'+host+'/viewer.html');
   await p.waitForFunction(()=>window.testCover?.S.api);
   await p.evaluate(()=>{
     const {S,AT,loadScore}=testCover;
@@ -35,6 +41,35 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     loadScore(AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings),'band.gp',false);
   });
   await p.waitForFunction(()=>testCover.S.layoutReady);
+  if(process.env.QUICK_DRUM){
+    await p.evaluate(()=>{AIHelp.askImages=()=>{throw Error('No AI calls permitted')};});
+    await p.locator('#btnSheetUp').click();
+    const chooser=p.waitForEvent('filechooser');
+    await p.locator('#viewAsk button').filter({hasText:'드럼 영상 한 번에'}).click();
+    await (await chooser).setFiles(process.env.QUICK_DRUM);
+    const frame=p.frameLocator('#coverVideo iframe');
+    const review=frame.locator('dialog[open]').filter({hasText:'드럼 원본과 수정안'});
+    try{await review.waitFor({timeout:500000});}catch(e){
+      console.log(await frame.locator('body').evaluate(()=>['info','st','coverHint','saveMsg'].map(k=>document.getElementById(k)?.textContent)));throw e;
+    }
+    const info=await review.textContent();
+    console.log(info.slice(0,260));
+    assert.match(info,/아스트라 검토 완료/);
+    if(process.env.ASTRA_LIVE)assert.match(info,/아스트라 검토 완료 [1-9]/);
+    if(process.env.COVER_BARS)assert(info.includes('/ '+process.env.COVER_BARS+'마디'));
+    const offered=review.getByText('아스트라 수정안 적용',{exact:true});
+    if(await offered.isVisible())await offered.click();
+    else await review.locator('button[aria-label="킥 1번째 16분음표"]').click();
+    const box=review.getByText('이 마디의 변경',{exact:false}).locator('input');
+    if(await box.isDisabled())await review.locator('button[aria-label="스네어 1번째 16분음표"]').click();
+    assert.equal(await p.evaluate(()=>testCover.S.score.tracks.length),1);
+    await review.getByText('이 마디의 변경',{exact:false}).locator('input').check();
+    await review.getByText('확인하고 드럼 추가',{exact:true}).click();
+    await p.waitForSelector('#coverVideo',{state:'detached',timeout:35000});
+    const out=await p.evaluate(()=>[testCover.S.score.tracks.map(t=>t.name),Object.keys(localStorage).filter(k=>k.startsWith('sooho.drum.confirmed.')).length]);
+    assert.deepEqual(out,[['Bass','드럼'],1]);assert.deepEqual(errors,[]);
+    console.log('PASS one video, Astra or manual review, explicit confirmation, saved correction, automatic merge');return;
+  }
   const open=async part=>{
     await p.locator('#btnSheetUp').click();
     await p.locator('#viewAsk').getByRole('button',{name:part,exact:true}).click();

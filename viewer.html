@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 19:18">
+  <meta name="sooho-upgrade" content="2026-12-19 19:30">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6124,6 +6124,15 @@ const GPV_BOOST = (() => {
     if (!carriedPart) S.partResumeLink = saved?.link || null;
     S.resumeParts = saved?.mode === ALLP && saved.shared ? score : null;
     let chosenPart = inferred;
+    /* 공유 악보 「모든 파트 열기」 (2026-12-19 19:28 수호): 이 파일은 처음부터 모든 파트로 — 첫 그리기 뒤 나머지 파트를 읽어 붙인다(S.readParts) */
+    const openAllParts = !!S.allPartsFile && S.allPartsFile === S.curFiles?.[0];
+    S.allPartsFile = null;
+    if (openAllParts) {
+      const prev = inferred?.kind || myPart();
+      try { if (PART_ORDER.includes(prev)) localStorage.setItem('gpv.myInstPrev', prev); } catch (_) { /* 무시 */ }
+      chosenPart = {kind:ALLP, index:inferred ? inferred.index : guessTrack(score)};
+      S.resumeParts = score;
+    }
     if (saved) {
       const prev = saved.mode === ALLP ? saved.prev : saved.mode;
       const k = PART_ORDER.includes(prev) ? partTrackOf(score,prev) : -1;
@@ -18337,8 +18346,10 @@ const GPV_BOOST = (() => {
         S.ensTiming = { key: d.key, sync: d.sync || null, at: d.at || 0 };
         LAST.putKey('ens-sync:' + d.key, S.ensTiming).catch(() => {});
       } else S.ensTiming = null;
-      if (libGp) { openFiles([new File([gp], name, { type: 'application/octet-stream' })], false, true); }   // 내 악보함 것 그대로 — 악보함에 다시 넣지 않음
-      else openFiles([new File([gp], name, { type: 'application/octet-stream' })]);
+      const gpFile = new File([gp], name, { type: 'application/octet-stream' });
+      S.allPartsFile = it.allParts ? gpFile : null;
+      if (libGp) openFiles([gpFile], false, true);   // 내 악보함 것 그대로 — 악보함에 다시 넣지 않음
+      else openFiles([gpFile]);
       if (!fromBox || (rec && rec.at !== d.at)) try { await BOX.put({ id: it.id, title: d.title || it.title || '', folder: d.folder || '', folderTitle: it.folderTitle || (rec && rec.folderTitle) || '', at: d.at, gpName: name, gp: new Blob([gp]), meta: d, pend: audioFail || audioSkip ? pend : null, audio: await BOX.hasAudio(d.key) }); } catch (e) { console.warn('내 보관함에 넣기', e); }
       else if (rec && (rec.pend || (d.key && !rec.audio && await BOX.hasAudio(d.key)))) try { if (!audioFail && !audioSkip) rec.pend = null; rec.audio = await BOX.hasAudio(d.key); await BOX.put(rec); } catch (e) { /* 무시 */ }
       if (audioFail && !audioSkip) toast('「' + (d.title || name) + '」의 음원을 받지 못했어요' + (audioError ? ': ' + audioError : ''), 5500);
@@ -31070,6 +31081,24 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
         card.appendChild(titleRow); titleRow.appendChild(t);
         titleRow.appendChild(renBtn({...group.tracks[0],title:group.title,group},card));
       }
+      const openItem=(it,allParts) => {
+        if (!SH()) return;
+        show(false);
+        SH().open({...it, allParts, songTitle:group.title, songSource:group.audio ? {...group.audio._m,id:group.audio.id} : null, folderTitle:cur ? folderTitle(cur) : ''});
+      };
+      /* 모든 파트 열기 (2026-12-19 19:28 수호: 「여기 모든파트 열기버튼도 생겨줘」) — 악보가 있는 파트가 둘 이상인 곡에만. 바탕은 내 악기의 악보, 없으면 첫 악보 */
+      const scoreParts=new Map();
+      group.tracks.forEach(it => { const k=songs.partKey(songs.part(it)); if (it.gp && !scoreParts.has(k)) scoreParts.set(k,it); });
+      if (scoreParts.size>1) {
+        const row=document.createElement('div'), b=document.createElement('button');
+        row.className='sh-row'; b.type='button'; b.className='btn primary sh-all'; b.textContent='모든 파트 열기';
+        b.addEventListener('click',() => {
+          let mine='';
+          try { mine=localStorage.getItem('gpv.myInst') || ''; if (mine==='모든 파트') mine=localStorage.getItem('gpv.myInstPrev') || ''; } catch (e) { /* 무시 */ }
+          openItem((mine && scoreParts.get(songs.partKey(mine))) || scoreParts.values().next().value,true);
+        });
+        row.appendChild(b); card.appendChild(row);
+      }
       const seen=new Set(), older=document.createElement('details');
       older.innerHTML='<summary>같은 파트의 기존 악보</summary>';
       group.tracks.forEach(function(it) {
@@ -31086,7 +31115,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       (function (it, meta, dateLine) { createdOf(it).then(function (cr) { meta.textContent = dateLine(cr); }); })(it, meta, dateLine);
       var acts = document.createElement('div'); acts.className = 'sh-row';
       if (it.gp) { var ob = document.createElement('button'); ob.type = 'button'; ob.className = 'btn primary'; ob.textContent = p ? p+' 열기' : '열기';
-        ob.addEventListener('click', function () { if (SH()) { show(false); SH().open(Object.assign({}, it, { songTitle:group.title, songSource:group.audio? {...group.audio._m,id:group.audio.id} : null, folderTitle: cur ? folderTitle(cur) : '' })); } }); acts.appendChild(ob); }
+        ob.addEventListener('click', () => openItem(it,false)); acts.appendChild(ob); }
       /* 원본 PDF·사진이 올라와 있으면 그것만 따로 열 수 있게 (PDF 만 올린 것은 이 단추가 「열기」) — 2026-12-06 */
       if (it.src && SH() && SH().openDoc) { var pb = document.createElement('button'); pb.type = 'button'; pb.className = it.gp ? 'btn' : 'btn primary'; pb.textContent = it.gp ? '📄 원본 PDF' : '📄 PDF 열기';
         pb.addEventListener('click', function () { if (SH()) { show(false); SH().openDoc(it); } }); acts.appendChild(pb); }

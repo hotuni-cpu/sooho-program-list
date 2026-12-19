@@ -223,6 +223,24 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   console.log('PASS slow response after switch ignored, no uploads or extra audio');
 
   hold=false;
+  // 공유 악보의 「모든 파트 열기」: 한 번 누르면 내 악기 악보를 바탕으로 모든 파트가 펼쳐진다.
+  const everyPart=['건반','보컬','일렉기타 1','베이스','드럼'];
+  for(const [mine,file] of [['베이스','별빛(베이스).gp'],['드럼','별빛(드럼).gp']]){
+    await page.evaluate(m=>localStorage.setItem('gpv.myInst',m),mine);
+    await page.locator('#btnShared').click();
+    await page.getByRole('button',{name:'모든 파트 열기',exact:true}).first().click();
+    await page.waitForFunction(f=>testPart.S.fileName===f,file);
+    await visible(everyPart);
+    assert(await page.locator('#sharedPanel').isHidden());
+    assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('gpv.myInst'),localStorage.getItem('gpv.myInstPrev'),
+      document.querySelector('#btnMyInst .btn-text').textContent]),['모든 파트',mine,'모든 파트']);
+  }
+  // 파트 하나만 여는 단추는 그대로 그 파트만 연다.
+  await page.locator('#btnShared').click();
+  await page.getByRole('button',{name:'드럼 열기',exact:true}).first().click();
+  await visible(['드럼']);
+  assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+  console.log('PASS 모든 파트 열기 one tap, my part as base, single-part buttons unchanged');
   await selectPart('모든 파트');
   const full=['건반','보컬','일렉기타 1','베이스','드럼'];
   await visible(full);

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 21:02">
+  <meta name="sooho-upgrade" content="2026-12-19 21:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18241,14 +18241,18 @@ const GPV_BOOST = (() => {
       const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle) return null;
       const o = { mode: 'readwrite' }; let st = await h.queryPermission(o);
       if (st === 'prompt') { if (ask && !this.asked) { this.asked = true; this.need = false; st = await h.requestPermission(o); } else this.need = !this.asked; }
-      return st === 'granted' ? { fs: this.handleFs(h), dir: '', name: h.name } : null;
+      if (st !== 'granted') return null;
+      /* 어느 폴더를 고르든 그 안에 sooho-program 을 저절로 만들어 쓴다 — 폴더를 만들거나 이름을 맞추게 하지 않는다 (2026-12-19 수호: 「사람들은 폴더명을 고치고 그러지 않아」) */
+      const d = h.name === 'sooho-program' ? h : await h.getDirectoryHandle('sooho-program', { create: true });
+      return { fs: this.handleFs(d), dir: '', name: this.showName(h.name) };
     },
-    async dirName() { try { return (await LAST.getKey('songDir'))?.name || ''; } catch (e) { return ''; } },
+    showName: n => !n || n === 'sooho-program' ? n : n + '/sooho-program',
+    async dirName() { try { return this.showName((await LAST.getKey('songDir'))?.name || ''); } catch (e) { return ''; } },
     async pick() {
       const h = await window.showDirectoryPicker({ id: 'sooho-songs', mode: 'readwrite' });
       if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('폴더에 저장하도록 허용하지 않았어요');
       if (!await LAST.putKey('songDir', h)) throw new Error('고른 폴더를 기억하지 못했어요');
-      this.asked = this.need = false; this.p = null; return h.name;
+      this.asked = this.need = false; this.p = null; return this.showName(h.name);
     },
     root(ask) {
       const win = /Windows/i.test(navigator.userAgent || ''), ph = !win && this.phone();

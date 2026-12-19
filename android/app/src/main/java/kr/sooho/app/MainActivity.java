@@ -650,7 +650,7 @@ public class MainActivity extends Activity {
         try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }
     void openInBrowser() {
-        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp"));   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
+        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp&pkg=" + getPackageName())   /* pkg: 폴더 단추가 이 앱으로 바로 오게(어느 앱으로 열지 묻지 않게, 12-19 23:30) */);   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
         Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
         it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

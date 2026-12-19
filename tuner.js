@@ -109,7 +109,7 @@ window.soohoNativeMic = function (N0) {
 /* 화면은 브라우저 그대로, 마이크만 앱이 (2026-12-15 03:23 수호 「2」 = ㄱ-2): 노란 앱이 브라우저를 열 때 주소 끝에 #soohoapp 을 붙인다 → 이 탭에서만 기억(sessionStorage).
    그 탭에서 마이크를 열 때 먼저 앱의 마이크 문(이 기기 안 ws://127.0.0.1:47615, android MicService)을 두드려 보고, 열리면 앱이 보내는 소리(가공 안 함·통화 모드 없음)를 쓴다.
    안 열리면(앱이 꺼졌거나 브라우저가 막음) 예전처럼 브라우저 마이크. 결과는 녹음 기록(appmic)에 남는다. 앱에서 열지 않은 탭은 두드리지 않는다 */
-try { if (/[#&]soohoapp\b/.test(location.hash || '')) sessionStorage.setItem('sooho.appMic', '1'); } catch (e) { /* 무시 */ }
+try { if (/[#&]soohoapp\b/.test(location.hash || '')) sessionStorage.setItem('sooho.appMic', '1'); var m=/[#&]pkg=(kr\.sooho\.(?:app|claude))\b/.exec(location.hash||'');if(m)sessionStorage.setItem('sooho.appPkg',m[1]); } catch (e) { /* 무시 */ }
 window.soohoAppMicTry = function () {
   var L = function (b) { try { window.__soohoRecLog && window.__soohoRecLog('appmic', b); } catch (e) { /* 무시 */ } };
   return new Promise(function (res) {

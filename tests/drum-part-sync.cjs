@@ -4,7 +4,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs};`)
+    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs,startOptions,syncFirstPosition,syncDoneGo,compareStarts,chooseStart,auxEnvelope};`)
+   .replace('const stpAe = () => {','const stpAe = () => { if(window.testPlayer)return window.testPlayer;')
    .replace("location.origin==='https://hotuni-cpu.github.io'&&AUX.pad", "location.origin==='https://test.invalid'&&AUX.pad")
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
@@ -143,6 +144,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    T.releaseReview();await T.job;
    return [T.AUX.sync.drumParts[1].pts[0],T.S.pendingSeek?.play,document.querySelector('#astraSyncStatus').textContent];
  });
+  const preview=await page.evaluate(()=>[T.S.pendingSeek?.tick,T.syncFirstPosition().seconds]);
+ assert.deepEqual(preview,[3840,3]);
  assert.equal(shifted[0],3);assert(shifted[1]);assert.match(shifted[2],/아스트라.*1마디 뒤로/);
  const hold=await page.evaluate(async()=>{
    T.waitForReview=false;T.chooseBar=false;T.request=null;
@@ -154,6 +157,29 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  });
  assert(hold[0]);assert.equal(hold[1],3);
  await page.waitForFunction(()=>T.playRequested,null,{timeout:5000});
+ const start=await page.evaluate(async()=>{
+   const {S,AUX,Core}=T;
+   const sr=24000,x=new Float32Array(sr*16);
+   T.auxScoreTimes(S.score,1).notes.forEach(n=>{
+     const j=Math.round((n.t+.45)*sr);
+     for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin(.55*k)*Math.exp(-k/260);
+   });
+   AUX.bytes=new Uint8Array(Core.synthToWav(x,x,1,sr));
+   AUX.sync={...AUX.sync,pts:[-2,0,2,4,6],off:-2,drumParts:{...AUX.sync.drumParts,1:{name:'드럼',pts:[-2,0,2,4,6]}}};
+   const bass=T.events()[0];
+   await T.syncGo();
+   const from=T.syncFirstPosition(),buttons=Array.from(document.querySelectorAll('[data-a="start-choice"]'));
+   const labels=buttons.map(x=>x.textContent);
+   buttons[1].click();const to=T.syncFirstPosition();
+   document.querySelector('[data-a=start-choice]').click();
+   const back=T.syncFirstPosition();
+   const p=S.pendingSeek;window.testPlayer={currentTime:0};p.before();
+   return {from,to,back,labels,played:window.testPlayer.currentTime,same:bass.join()===T.events()[0].join(),tick:p.tick};
+ });
+ assert(start.labels.length>=3);assert(start.same);
+ assert(Math.abs(start.from.seconds-.45)<.04);assert(start.to.seconds!==start.from.seconds);assert.equal(start.from.tick,start.back.tick);assert(Math.abs(start.from.seconds-start.back.seconds)<1e-6);
+ assert(start.tick>3840);assert(Math.abs(start.played-.45)<.04);
+ console.log('PASS first bar, different recommendations, stable replay',start);
  console.log('PASS one-bar shift, wait for review, replay, review with no changes',shifted);
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');

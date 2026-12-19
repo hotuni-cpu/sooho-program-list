@@ -124,7 +124,8 @@ function check(row,part){
     const row=result.systems[0];
     assert.equal(row.lines,11);
     const pixel=(f,x,y)=>f.data[(y*f.w+x)*4];
-    const faint=Math.round(185*255/228); // 캡처의 바탕 보정
+    const faint=row.data[(72*row.w+26)*4];
+    assert.ok(faint<120, "옅은 마디 번호 획 보존");
     for(const [x,y,v] of [[40,7,30],[26,72,faint],[47,94,30],[47,185,30],[874,72,faint]])
       assert.equal(pixel(row,x,y),v,mode+' '+part+' '+x+','+y);
     const cuts=Cap7.cutStrip(row,row.w,4).lines;

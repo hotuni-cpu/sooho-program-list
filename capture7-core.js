@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.7';
+  var VERSION = '7.12.8';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1430,6 +1430,27 @@
   /* 얼룩 빼기: 캡처한 그림에 남은 옅은 색(마디 강조색이 덜 지워진 누런·푸른 얼룩, 영상 압축으로 생긴 색 번짐)을 없앤다.
      밝은 화소는 세 색 가운데 가장 밝은 값으로 무채색을 만들고 흰 점(228)을 255 로 올림 — 옅은 색 얼룩은 흰 바탕이 된다.
      어두운 화소(잉크)는 색이 약하면 회색으로, 색이 뚜렷하면(빨간 표시 등) 그대로 둔다. */
+  // 배경을 희게 만들기 전에 보표 바로 위의 회색 획을 살린다. 번호를 추정해 그리지 않는다.
+  function enhanceNumbers(f) {
+    const {w,h,data:d}=f, g=gray(f);
+    const st=groupStaves(staffRows(g,w,h,0,w-1,.35)).staves.find(s=>s.n>=4 && s.n<=6);
+    if(!st)return;
+    const gap=(st.bot-st.top)/(st.n-1), end=Math.floor(st.top);
+    const start=Math.max(0,Math.floor(st.top-2.4*gap));
+    // 열마다 종이 밝기를 재서 노란 재생 강조와 회색 종이를 함께 처리한다.
+    for(let x=0;x<w;x++){
+      let paper=0;
+      for(let y=start;y<end;y++)paper=Math.max(paper,g[y*w+x]);
+      if(paper<210)continue;
+      for(let y=start;y<end;y++){
+        const i=y*w+x,p=i*4,v=g[i],diff=paper-v;
+        if(diff<=12 || v<42 || Math.max(d[p],d[p+1],d[p+2])-Math.min(d[p],d[p+1],d[p+2])>70)continue;
+        const ink=Math.max(32,Math.min(v,235-(diff-12)*3.4));
+        d[p]=d[p+1]=d[p+2]=ink;
+      }
+    }
+  }
+
   function detint(f) {
     var d = f.data, n = d.length, i;
     for (i = 0; i < n; i += 4) {
@@ -1454,6 +1475,10 @@
         (res.strips ? res.strips.filter(function(s){ return s.guitar; }).length : selected.length);
       res.systems = selected;
       if (res.strips) res.strips = res.strips.filter(function(s){ return s.guitar; });
+    }
+    // 미리보기와 나중에 마디별로 다시 나누는 긴 띠 모두 같은 원본 획을 사용한다.
+    if(opt.detint!==false){
+      for(const f of new Set(res.systems.concat(res.strips||[])))enhanceNumbers(f);
     }
     res.systems.forEach(function (s) { delete s._sig; if (opt.detint !== false) detint(s); });
     return { mode: sv.mode, region: sv.region, autoRegion: sv.auto, speed: sv.speed, systems: res.systems, strips: res.strips || null, info: res.info, version: VERSION };
@@ -1580,7 +1605,7 @@
       const e=lines[i],v=ending(e,r);
       return {start:e.start,end:r.end,ending:v?.n||0,marks:v?.marks||[],left:e.x,right:r.x};
     });
-    // 번호는 세로줄 바로 위의 작은 독립 숫자만 제거한다. 음표·코드·템포와 붙은 덩어리는 보존.
+    // 번호는 확인용으로만 읽는다. 미확인 획도 원본에 남긴다.
     // 영상이 오선 위아래에 조금 들어온 경우 종이와 만나는 경계까지만 자른다.
     function margin(from,dir){
       let stop=from;
@@ -1608,6 +1633,20 @@
     if(E && typeof document!=='undefined'){
       const digits=E.templates().filter(t=>/^\d$/.test(t.label));
 
+      // 작은 숫자의 번진 외곽 때문에 판독이 애매하면 같은 영역의 진한 획만 다시 비교한다.
+      function digitOf(c){
+        const hit=E.classify(E.crop(ink,w,h,c.box),digits);
+        if(hit.score>=.76 && hit.margin>=.035)return hit.label;
+        const raw=E.crop(g,w,h,c.box), votes=[];
+        for(const level of [175,155,135]){
+          const mask=Uint8Array.from(raw.a,v=>(1-v)*255<level?0:255);
+          const cs=E.components(mask,raw.w,raw.h,0,0,raw.w-1,raw.h-1);
+          if(cs.length!==1 || cs[0].h<raw.h*.75)continue;
+          const r=E.classify(E.crop(mask,raw.w,raw.h,cs[0].box),digits);
+          if(r.score>=.76 && r.margin>=.035)votes.push(r.label);
+        }
+        return votes.length>=2 && votes.every(d=>d===votes[0]) ? votes[0] : null;
+      }
       for(const [i,b] of bars.entries()){
         const x=i?b.left:staffLeft;
         const L=Math.max(0,Math.floor(x-1.65*gap)),R=Math.min(w-1,Math.ceil(x+3.05*gap));
@@ -1617,25 +1656,39 @@
           const [l,t,r,u]=c.box;
           if(l===L || r===R || t===T || u===B || c.h<.43*gap || c.h>1.32*gap || c.w>gap || c.w<.12*gap || c.w>c.h*1.12)return false;
           if(b.ending && t<top-gap*1.5)return false;
-          const hit=E.classify(E.crop(ink,w,h,c.box),digits);
-          return hit.score>=.55;
+          return E.classify(E.crop(ink,w,h,c.box),digits).score>=.55;
         }).sort((a,b)=>a.box[0]-b.box[0]);
         if(!candidates.length)continue;
         const first=candidates.find(c=>Math.abs(c.box[0]-x)<gap*.93);
         if(!first)continue;
-        const [l,t]=first.box;
+        const [l,t]=first.box, parts=[first];
         let right=first.box[2],bottom=first.box[3],count=1;
         for(const c of candidates){
           const [a,v,r,u]=c.box;
-          if(a>right && a-right<gap*.5 && Math.abs(t-v)<gap*.28 && count<3){right=r;bottom=Math.max(bottom,u);count++;}
+          if(a>right && a-right<gap*.5 && Math.abs(t-v)<gap*.28 && count<3){parts.push(c);right=r;bottom=Math.max(bottom,u);count++;}
         }
         if(chunks.some(c=>c.box[0]>right && c.box[0]-right<.43*gap && c.box[1]<=bottom && c.box[3]>=t))continue;
         if(chunks.some(c=>c.box[2]<l && l-c.box[2]<.55*gap && c.box[1]<=bottom && c.box[3]>=t))continue;
-        // 넓은 여백의 기울임 숫자 끝 획까지 정리하되, 새 번호는 원본 바깥 여백에 그린다.
+        // 반복 구간의 첫 번호가 마디선 왼쪽에 걸쳐도 잘리지 않도록 위치를 기억한다.
         const pad=Math.max(2,Math.round(.19*gap));
         const box=[l-pad,t-pad,right-l+1+pad*2,Math.min(top-1,bottom+pad)-t+pad+1];
         if(chunks.some(c=>c.box[0]<=right+pad && c.box[2]>=l-pad && c.box[1]<=bottom+pad && c.box[3]>=t-pad && (c.box[0]<l || c.box[2]>right) && c.h>gap*.5))continue;
-        oldNumbers.push(box);erase.push(box);
+        oldNumbers.push(box); b.numberBox=box;
+        for(const c of parts)c.digit=digitOf(c);
+        if(parts.every(c=>c.digit!=null))b.sourceNumber=Number(parts.map(c=>c.digit).join(''));
+      }
+      // 첫 번호가 음자리표·박자표 다음에 있는 경우, 다른 번호와 높이가 같은 독립 숫자만 읽는다.
+      if(!bars[0].numberBox && oldNumbers.length>=2 && bars[0].right-staffLeft>6*gap){
+        const y=median(oldNumbers.map(b=>b[1]+b[3]/2));
+        const left=Math.floor(staffLeft+2*gap), right=Math.floor(Math.min(bars[0].right-2*gap,staffLeft+12*gap));
+        const cs=E.components(ink,w,h,left,Math.floor(top-3*gap),right,Math.floor(top-1));
+        const matches=cs.filter(c=>c.h>=.55*gap && c.h<=1.32*gap && c.w<=gap &&
+          Math.abs(c.box[1]+c.h/2-y)<gap*.25 && c.box[0]>left && c.box[2]<right &&
+          !cs.some(q=>q!==c && q.box[0]<=c.box[2]+gap*.55 && q.box[2]>=c.box[0]-gap*.55));
+        if(matches.length===1){
+          const digit=digitOf(matches[0]);
+          if(digit!=null)bars[0].sourceNumber=Number(digit);
+        }
       }
     }
     // 반복 시작이 똑같이 재등장했는지 보표 안쪽만 대조한다. 2절 가사는 다를 수 있다.

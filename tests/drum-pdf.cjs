@@ -14,11 +14,16 @@ const base=path.resolve(__dirname,'..');
     if(u.hostname!=='test.invalid')return route.abort();
     if(file.startsWith('atfont/') && process.env.AT_DIST)return route.fulfill({path:path.join(process.env.AT_DIST,'font',path.basename(file))});
     if(file==='capture7.html')return route.fulfill({contentType:'text/html; charset=utf-8',body:fs.readFileSync(path.join(base,file),'utf8')
-      .replace('window.__cap7 = S;', 'window.__cap7 = S;window.testPDF={pdfName,setCaptureName,makePdf,playPlan,playTab,rebuild,makeDrumGP,playImages,setRadio};')});
+      .replace('window.__cap7 = S;', 'window.__cap7 = S;window.testPDF={pdfName,setCaptureName,makePdf,playPlan,playTab,rebuild,makeDrumGP,playImages,reviewNumbers,setRadio};')});
     if(/^[\w.-]+\.js$/.test(file)&&fs.existsSync(path.join(base,file)))return route.fulfill({path:path.join(base,file)});
     return route.fulfill({status:404,body:''});
   });
   await page.goto('https://test.invalid/capture7.html');
+  const warnings=await page.evaluate(()=>testPDF.reviewNumbers([{bars:[5,5,7,null,10].map(sourceNumber=>({sourceNumber}))}]));
+  assert.match(warnings,/5 → 5 중복 확인/);
+  assert.match(warnings,/5 → 7 건너뜀 확인/);
+  assert.match(warnings,/4번째 번호 미확인/);
+  assert.doesNotMatch(warnings,/7 → 10/);
   const results=await page.evaluate(async()=>{
     const D=SoohoDrums,S=window.__cap7,{pdfName,setCaptureName}=testPDF;
     const c=document.createElement('canvas');c.width=940;c.height=170;
@@ -124,7 +129,7 @@ const base=path.resolve(__dirname,'..');
     CanvasRenderingContext2D.prototype.fillText=fill;
     return [done,plan.order,expanded.bars.map(b=>b.beats[0].notes[0].fret),numbers,tab.bars.length];
   });
-  assert.deepEqual(result,[true,[0,1,2,1,2,3],[1,2,3,2,3,4],[1,2,3,4,5,6],4]);
+  assert.deepEqual(result,[true,[0,1,2,1,2,3],[1,2,3,2,3,4],[],4]);
   for(const id of ['pdf','capPdf','longPdf']){
     const downloading=page.waitForEvent('download',{timeout:6000});
     await page.evaluate(id=>{const btn=document.getElementById(id);btn.disabled=false;btn.click();},id);
@@ -168,7 +173,7 @@ const base=path.resolve(__dirname,'..');
       finally{TabGP.save=save;S.lines=before;}
       return [cleaned,sc.masterBars.length,sc.tempo,sc.tracks[0].isPercussion,S.pages.length,same];
     });
-    assert.deepEqual(check,[[true,false,1],6,135,true,1,true]);
+    assert.deepEqual(check,[[true,true,1],6,135,true,1,true]);
     const gpDownload=page.waitForEvent('download',{timeout:6000});
     await page.evaluate(()=>document.querySelector('#gp').click());
     const file=await gpDownload;
@@ -196,7 +201,7 @@ const base=path.resolve(__dirname,'..');
     assert.deepEqual(native[0],[['pdf','%P'],['pdf','%P'],['gp','PK']]);
     assert.match(native[1],/저장하지 못/);
     console.log('PASS PDF/GP browser download, retry and Android bridge success/failure');
-    console.log('PASS printed number cleanup without modifying source, drum engraving, same GP and manual tempo');
+    console.log('PASS original printed number retained without modifying source, drum engraving, same GP and manual tempo');
 
   }
   if(process.env.AT_DIST){
@@ -246,7 +251,7 @@ const base=path.resolve(__dirname,'..');
   });
   assert.deepEqual(straight,[0,1,2,3]);
   assert.deepEqual(errors,[]);
-  console.log('PASS step 5 PDF numbering, repeat playback, first/second endings and already played order');
+  console.log('PASS step 5 PDF without generated numbers, repeat playback, first/second endings and already played order');
   console.log('PASS PDF suggestion, drum review, printed tempo before video, video fallback and no marking');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-20 01:53">
+<meta name="sooho-upgrade" content="2026-12-20 02:08">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -201,10 +201,11 @@
   <div class="card">
     <h2><span class="stepno">5</span> 악보 완성</h2>
     <div id="drumTiming" hidden><label>드럼 빠르기 <input type="number" id="drumTempo" min="30" max="300" step="1" style="width:82px" placeholder="자동"> BPM</label> <span id="drumSource" class="muted">비워 두면 악보에서 읽습니다.</span></div>
-    <div class="row"><b>도돌이표 자동 펼치기</b><span id="repeatInfo" role="status" class="muted">연주 순서대로 마디 번호를 매깁니다.</span></div>
+    <div class="row"><b>도돌이표 자동 펼치기</b><span id="repeatInfo" role="status" class="muted">반복을 펼쳐도 영상의 마디 번호를 유지합니다.</span></div>
+    <div id="numberReview" class="muted" role="status" style="max-height:6em;overflow:auto"></div>
     <details><summary>반복 구간 확인·수정</summary>
       <div id="repeatRoute" class="muted" style="max-height:7em;overflow:auto;overflow-wrap:anywhere"></div>
-      <div class="row"><label>원본 마디 <input id="repeatRanges" type="text" placeholder="예) 5-12, 17-20×3"></label>
+      <div class="row"><label>캡처 순서 기준 마디 <input id="repeatRanges" type="text" placeholder="예) 5-12, 17-20×3"></label>
         <label><input type="checkbox" id="playedOrder"> 영상에 반복 연주가 이미 포함됨</label></div>
       <div class="muted">빈칸은 자동 인식입니다. 5-12는 두 번, 5-12×3은 세 번 연주합니다. 5-12/11은 마지막 회에 11·12마디를 건너뛰고 13마디로 갑니다. 바꾼 뒤 악보 완성하기를 눌러 주세요.</div>
     </details>
@@ -243,7 +244,7 @@
         <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
         <label><input type="radio" name="draw" value="new"> 새로 그리기</label>
       </div><span class="muted">새로 그리기는 공용 인식 엔진을 사용합니다. 드럼은 기타프로 드럼 오선으로, 기타와 베이스는 선택한 타브 형식으로 그립니다.</span></div>
-    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처 방식에서도 기존 마디 번호를 지우고 연주 순서에 맞게 다시 매깁니다. AI 화질 향상은 4번에서 실행하세요.</span></div>
+    <div class="row"><button id="finishBtn" class="main" type="button" disabled>악보 완성하기</button><span class="muted">악보를 A4 쪽으로 만듭니다. 캡처한 그림의 마디 번호는 그대로 두고 흐린 획을 진하게 보정합니다. AI 화질 향상은 4번에서 실행하세요.</span></div>
   </div>
 
   <div class="card">
@@ -267,7 +268,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.12.7"></script>
+<script src="capture7-core.js?v=7.12.8"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.118"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -1078,7 +1079,7 @@ function clearAfterCapture(msg){
   $('stitchInfo').textContent = (msg ? msg + ' ' : '') + '화면이 넘어갈 때 겹쳐 찍힌 마디를 포개어 한 줄로 길게 잇습니다.';
   guitarHint();
 }
-function clearFinished(){ S.drumGP=null; S.playPlan=null; $('repeatRoute').textContent=''; $('repeatInfo').textContent='연주 순서대로 마디 번호를 매깁니다.';S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
+function clearFinished(){ $('numberReview').textContent=''; S.drumGP=null; S.playPlan=null; $('repeatRoute').textContent=''; $('repeatInfo').textContent='반복을 펼쳐도 영상의 마디 번호를 유지합니다.';S.finished = false; S.pages = []; $('pages').innerHTML = ''; $('pagesCard').hidden = true; $('pdf').disabled = true; $('gp').disabled = true; $('readBox').hidden = true; }
 /* ───── 4.5 악보 이어 붙이기: 캡처한 그림(켜 둔 것)들을 겹친 만큼 포개어 잇고 마디선에서 다시 줄로 ───── */
 function canvasToFrame(c){ var im = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, data: im.data }; }
 /* 흐르는 악보가 아니면(커서가 움직이는 영상) 캡처한 줄을 그대로 쓴다 (2026-12-08 수호: 「흐르는 악보가 아닐 때에는 이어 붙이기 옵션이 필요 없는 거야, 캡처한 악보를 바로 쓰는 거야, 4마디로 굳이 만들 필요도 없고」)
@@ -1378,9 +1379,28 @@ function playPlan(lines,tab,drums=false){
   plan.rows=rows;
   return plan;
 }
+function reviewNumbers(rows){
+  const notes=[];
+  let prev=null;
+  for(const [j,row] of rows.entries()){
+    if(!row){prev=null;continue;}
+    const unknown=[];
+    for(const [k,b] of row.bars.entries()){
+      const n=b.sourceNumber;
+      if(n==null){unknown.push(k+1);prev=null;continue;}
+      if(prev!=null && n!==prev+1){
+        notes.push((j+1)+'줄 '+(k+1)+'번째 · '+prev+' → '+n+' '+(prev===n?'중복 확인':n>prev?'건너뜀 확인':'순서 확인'));
+      }
+      prev=n;
+    }
+    if(unknown.length)notes.push((j+1)+'줄 '+unknown.join(', ')+'번째 번호 미확인');
+  }
+  return notes.length?'원본 번호 확인 · '+notes.join(' / '):'';
+}
 function describePlan(plan){
+  $('numberReview').textContent=plan.unknown?'마디 번호 미확인':reviewNumbers(plan.rows);
   const box=$('repeatInfo');
-  $('repeatRoute').textContent=plan.order.length?'원본 연주 순서 · '+plan.order.map(i=>i+1).join(' → '):'';
+  $('repeatRoute').textContent=plan.order.length?'캡처 순서 기준 재생 위치 · '+plan.order.map(i=>i+1).join(' → '):'';
   if(plan.unknown){box.textContent='마디선을 모두 확인하지 못해 원본 순서를 유지했습니다.';return;}
   const parts=plan.ranges.map(r=>(r.a+1)+'–'+(r.b+1)+'마디 × '+r.count+(r.first==null?'':' · 1번 끝 '+(r.first+1)+'마디부터'));
   box.textContent=(plan.replayed?'영상에 반복 포함 · ':'')+(parts.length?parts.join(', ')+' · ':'')+plan.original+'마디 → 연주 순서 '+plan.order.length+'마디';
@@ -1409,16 +1429,16 @@ function playImages(images,plan){
     if(!prev||prev.j!==j||prev.end+1!==k)strips.push({j,end:k,bars:[bar]});
     else{prev.end=k;prev.bars.push(bar);}
   }
-  let number=1;
   return strips.map(({j,bars})=>{
     const im=images[j], row=plan.rows[j], scale=im.width/row.w, g=row.gap;
     const first=bars[0],last=bars.at(-1);
     const left=first===row.bars[0]?0:Math.floor(first.left*scale), right=last===row.bars.at(-1)?im.width-1:Math.ceil(last.right*scale);
-    const font=Math.max(10,Math.min(Math.max(g*scale*1.3,im.width/74),im.width/48)),pad=Math.ceil(font*1.24);
+    // 반복 구간을 자를 때 판독하지 못한 숫자도 마디선 왼쪽 획까지 보존한다.
+    const extra=left ? Math.min(left,Math.ceil(1.6*g*scale)) : 0;
     const top=Math.floor(row.upper*scale),bottom=im.height===Math.round(row.h*scale)?Math.ceil((row.lower+1)*scale):im.height;
-    const out=mk(right-left+1,bottom-top+pad),x=out.getContext('2d');
+    const out=mk(right-left+1+extra,bottom-top),x=out.getContext('2d');
     x.fillStyle='#fff';x.fillRect(0,0,out.width,out.height);
-    x.translate(-left,pad-top);x.drawImage(im,0,top,im.width,bottom-top,0,top,im.width,bottom-top);x.save();x.scale(scale,scale);
+    x.translate(extra-left,-top);x.drawImage(im,left,top,right-left+1,bottom-top,left,top,right-left+1,bottom-top);x.save();x.scale(scale,scale);
     // 점과 괄호만 지우고 겹세로줄은 일반 마디선으로 바꾼다.
     if(row.staffLeft>g && row.lines[0].x>g)x.fillRect(0,0,Math.min(3,g*.3),row.h);
     if(row.w-row.lines.at(-1).x>g)x.fillRect(row.w-Math.min(3,g*.3),0,Math.min(3,g*.3),row.h);
@@ -1439,8 +1459,11 @@ function playImages(images,plan){
         x.fillRect(e.x,st.top,Math.max(1,g*.1),st.bot-st.top+1);
       }
     }
-    x.restore();x.fillStyle='#354556';x.font='600 '+font+'px Arial';x.textBaseline='top';x.textAlign='left';
-    for(const bar of bars)x.fillText(String(number++),bar.left*scale+2,top-pad+1);
+    x.restore();
+    if(extra){
+      const y=Math.max(top,Math.floor((row.top-2.4*g)*scale)),h=Math.floor(row.top*scale)-y;
+      if(h>0)x.drawImage(im,left-extra,y,extra,h,0,y-top,extra,h);
+    }
     return out;
   });
 }

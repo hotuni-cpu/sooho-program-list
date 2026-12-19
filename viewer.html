@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 21:23">
+  <meta name="sooho-upgrade" content="2026-12-19 21:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17801,7 +17801,7 @@ const GPV_BOOST = (() => {
       try { const buf = await auxDecode(AUX.bytes); if (AUX.sync !== sy || S.playing || AUX.busy || NE.on) { if ((tries || 0) < 40) auxMeasureSoon((tries || 0) + 1); return; }
         if (S.score.__tfBase) auxTempoFit(S.score, null);
         const T = auxScoreTimes(S.score), did = auxBarMeasure(sy, T, auxMonoOf(buf), buf.sampleRate);
-        auxApply(S.score, sy); auxSave(); if (did) auxRerender(); else { try { barBpmDraw(); } catch (e2) { /* 무시 */ } }
+        auxApply(S.score, sy); auxSave(true); if (did) auxRerender(); else { try { barBpmDraw(); } catch (e2) { /* 무시 */ } }
       } catch (e) { console.warn('마디마다 재기(뒤에서)', e); try { auxApply(S.score, AUX.sync); } catch (e2) { /* 무시 */ } }
     }, tries ? 3000 : 2500);
   }
@@ -18772,7 +18772,8 @@ const GPV_BOOST = (() => {
       }
     }
     const split = opts?.split;
-    if (!UPB.batch) uploadStart('score');
+    const quiet = !!opts?.quiet;   // 저절로 올리는 것은 게이지를 띄우지 않는다
+    if (!UPB.batch && !quiet) uploadStart('score');
     SHT.t0 = SHT.last = Date.now(); SHT.rows = [];
     let er = null, result;
     try {
@@ -18783,9 +18784,11 @@ const GPV_BOOST = (() => {
     catch (e) { er = e; throw e; }
     finally {
       shtEnd(er);
-      if (split && UPB.batch && UPB.on) UPB.batch.past += UPB.work + UPB.total / UPB_MB;
-      UPB.on = false;
-      if (!split) uploadFinish(!!result);
+      if (!quiet) {
+        if (split && UPB.batch && UPB.on) UPB.batch.past += UPB.work + UPB.total / UPB_MB;
+        UPB.on = false;
+        if (!split) uploadFinish(!!result);
+      }
     }
   }
   async function sharedUpload0(folder, sameId, say, keepTitle, opt) {
@@ -18847,7 +18850,9 @@ const GPV_BOOST = (() => {
       src=gpSourceInfo(originals,sourceRec?.ver);
     }
     guard();shtMark('악보 만들기',upbLen(gpBytes));
-    { const newAudio = !!(AUX.name && AUX.bytes) && !(opt.reuse && opt.reuse.audioId), stemN = AUX.stem && STEM() ? STEM().SOURCES.length : 0, stemEst = AUX.bytes ? Math.round(AUX.bytes.length * 0.6) : 0;
+    /* 나눈 음원은 음원 지문 이름(stm1-)으로 이미 서버에 있으면 또 올리지 않는다. 저절로 올릴 때는 악보와 정보만 — 나눈 음원은 soundStemsUpload 가 한 번만 올린다 (2026-12-19) */
+    const stemsToo = !!(h && state.stem && STEM() && !opt.quiet && !(target.stems || []).length) && !await shExists('stm1-' + h.slice(0, 24) + '.json').catch(() => false);
+    if (!opt.quiet && UPB.batch) { const newAudio = !!(AUX.name && AUX.bytes) && !(opt.reuse && opt.reuse.audioId), stemN = stemsToo && AUX.stem && STEM() ? STEM().SOURCES.length : 0, stemEst = AUX.bytes ? Math.round(AUX.bytes.length * 0.6) : 0;
       UPB.batch.per = 2 + upbLen(gpBytes) / UPB_MB;
       UPB.sent = 0; UPB.work = 2 + (newAudio ? 1 : 0) + (AUX.name && AUX.bytes && (newAudio || !opt.reuse?.stems?.length) ? stemN : 0);
       UPB.on = true; UPB.done = 0; UPB.stemEst = stemEst; UPB.total = upbLen(gpBytes) + (newAudio ? AUX.bytes.length : 0) + (AUX.name && AUX.bytes && (newAudio || !(opt.reuse && (opt.reuse.stems || []).length)) ? stemN * stemEst : 0) + 4096; upbShow(0); }
@@ -18865,7 +18870,7 @@ const GPV_BOOST = (() => {
         await soundPut(audioId+'.audio',state.bytes,AUX.type || 'application/octet-stream');
         shtMark('음원 올리기',state.bytes.length);
       } else stems.push(...(target.stems || []));
-      if (!stems.length) await upStems(audioId);
+      if (!stems.length && stemsToo) await upStems(audioId);
     }
     guard();
     /* 처음 올린 때(created)와 고친 때(at)를 따로 (2026-12-09 수호: 「수정 날짜도 좀 써 놨으면 좋겠네」) — 같은 곡을 다시 올리면 처음 올린 때는 그대로 */
@@ -19081,7 +19086,7 @@ const GPV_BOOST = (() => {
       if (opt.addedPart && parentPart && !/^(공용|합주)$/.test(parentPart) &&
           shSongs.partKey(parentPart)!==shSongs.partKey(opt.addedPart)) return;
       const r = await sharedUpload(meta.folder || '', rec.id, null, meta.title || rec.title,
-        {name:meta.title || gpName,part:shSongs.part(meta),swap:opt.swap,keepSrc:opt.swap ? null : meta.src,noSync:!!opt.noSync,score:opt.score});
+        {name:meta.title || gpName,part:shSongs.part(meta),swap:opt.swap,keepSrc:opt.swap ? null : meta.src,noSync:!!opt.noSync,score:opt.score,quiet:!force});
       if (opt.swap && r?.id===rec.id) { try { await BOX.del(rec.id); } catch (e) {} }
       if (SHA.dirty === file) SHA.dirty = ''; shDirtyMark(file, false);
       /* 성공 안내는 띄우지 않는다 (2026-12-07 수호: 「그런 안내는 안 오도록 해」) — 실패했을 때만 알림 */ void r;
@@ -19119,9 +19124,9 @@ const GPV_BOOST = (() => {
       clearTimeout(AUX.alogT); AUX.alogT = setTimeout(() => { try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('auxLog/' + recHash(songKey(S.fileName)), JSON.parse(JSON.stringify({ t: Date.now(), file: S.fileName || '', ua: navigator.userAgent.slice(0, 120), rows: L }))); } catch (e) { /* 무시 */ } }, 1500);
     } catch (e) { /* 무시 */ }
   }
-  function auxSave() { try { syncOkCheck(); syncOkRefresh(); } catch (e) { /* 무시 */ } try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
+  function auxSave(here) {   /* here: 곡을 열 때 저절로 하는 저장 — 이 기기에만, 공유 악보에는 다시 올리지 않는다 (2026-12-19 21:17 수호: 「뭘올리는데 파일여는데 3분이야」) */ try { syncOkCheck(); syncOkRefresh(); } catch (e) { /* 무시 */ } try { const mb = Math.round((AUX.bytes ? AUX.bytes.length : 0) / 104857.6) / 10, nm = AUX.name;
       LAST.putKey(auxKey(S.fileName, S.score), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: AUX.sync, stemKey: AUX.stemKey || '', at: Date.now() })
-        .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } try { shAutoSoon(); } catch (e) { /* 무시 */ } }
+        .then(ok => { auxLog({ ev: 'save', ok: !!ok, mb, audio: nm }); if (!ok && !AUX.saveWarned) { AUX.saveWarned = true; toast('⚠ 연결한 소리(' + mb + 'MB)를 이 기기에 기억하지 못했어요 — 저장 공간이 모자란 것 같아요. 지금은 들리지만, 다시 열면 연결이 풀려 있을 수 있어요.', 12000); } }); } catch (e) { auxLog({ ev: 'save', ok: false, err: String((e && e.message) || e).slice(0, 80) }); } soundSchedule(false); songCloudSave(); try { workTouch('aux'); } catch (e) { /* 무시 */ } if (!here) try { shAutoSoon(); } catch (e) { /* 무시 */ } }
   // 악보를 열 때: 전에 연결해 둔 소리 파일이 있으면 다시 붙인다
   /* 2026-12-03 수호: 「소리파일과 음원분리 파일까지 같이 기록」 — 큰 파일은 아티팩트 저장소(assets, 한 파일 20MB까지)에, 주소는 계정 문서(곡 이름 기준)에 둔다.
      다른 기기에서 같은 곡을 열면 계정 문서에서 소리 주소를 받아 붙인다. 음원 분리 파일은 계정에 올라가 있고, 받아서 엔진에 넣는 것은 다음 단계다. */
@@ -19650,7 +19655,7 @@ const GPV_BOOST = (() => {
       const restoredBytes = new Uint8Array(await rec.blob.arrayBuffer());
       if (AUX.restoreSeq !== seq || S.fileName !== fileName || AUX.name) return;
       AUX.bytes = restoredBytes; AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
-      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 80); return; } } if (!S.layoutReady) { setTimeout(wait, 80); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 곡을 불러올 때 「✅ 싱크 완료」한 싱크가 있고 지금 것과 다르면 그것으로 (12-14 23:43). 공유 서버에서 새로 바뀌어 받은 완료 싱크(shareAt)는 그것이 먼저 (12-15 15:52 수호 ㄱ) */ if (!AUX.sync?.shareAt) auxOkLoad().then(ok => { if (!ok || (AUX.sync && AUX.sync.shareAt) /* 공유에서 받은 싱크가 먼저 — 완료 표시가 없어도 (12-15 16:50) */ || AUX.restoreSeq !== seq || S.fileName !== fileName || !AUX.sync || !S.score) return; if (JSON.stringify(AUX.sync.pts || null) === JSON.stringify(ok.pts || null) && AUX.sync.off === ok.off && (AUX.sync.nudge || 0) === (ok.nudge || 0)) return; AUX.sync = ok; auxApply(S.score, AUX.sync); auxSave(); auxLabel(); auxRerender(); }).catch(() => { /* 무시 */ }); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxBarTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => { if (AUX.restoreSeq === seq && S.fileName === fileName) stemLook(true); }, 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
+      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 80); return; } } if (!S.layoutReady) { setTimeout(wait, 80); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 곡을 불러올 때 「✅ 싱크 완료」한 싱크가 있고 지금 것과 다르면 그것으로 (12-14 23:43). 공유 서버에서 새로 바뀌어 받은 완료 싱크(shareAt)는 그것이 먼저 (12-15 15:52 수호 ㄱ) */ if (!AUX.sync?.shareAt) auxOkLoad().then(ok => { if (!ok || (AUX.sync && AUX.sync.shareAt) /* 공유에서 받은 싱크가 먼저 — 완료 표시가 없어도 (12-15 16:50) */ || AUX.restoreSeq !== seq || S.fileName !== fileName || !AUX.sync || !S.score) return; if (JSON.stringify(AUX.sync.pts || null) === JSON.stringify(ok.pts || null) && AUX.sync.off === ok.off && (AUX.sync.nudge || 0) === (ok.nudge || 0)) return; AUX.sync = ok; auxApply(S.score, AUX.sync); auxSave(true); auxLabel(); auxRerender(); }).catch(() => { /* 무시 */ }); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxBarTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => { if (AUX.restoreSeq === seq && S.fileName === fileName) stemLook(true); }, 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
       while (AUX.restoreSeq === seq && S.fileName === fileName && !S.layoutReady)
         await new Promise(r => setTimeout(r, 80));
       wait();
@@ -21051,7 +21056,7 @@ const GPV_BOOST = (() => {
       if (auxSyncOver(sync, T, AUX.dur)) { auxApply(S.score, AUX.sync); try { localStorage.setItem('gpv.overTried', JSON.stringify([sig, ...past].slice(0, 60))); } catch (e) { /* 무시 */ } try { JANK.mark('음원보다 긴 싱크 — 새로 맞춰도 길어서 그대로 둠'); } catch (e) { /* 무시 */ } return; }
       const old = AUX.sync; ['tempoFit', 'keepScore', 'tempoBy'].forEach(k => { if (old[k] !== undefined) sync[k] = old[k]; });
       try { auxBarBpm(sync, T, true); } catch (e) { /* 무시 */ }
-      AUX.sync = sync; auxApply(S.score, AUX.sync); auxSave(); auxRerender(); lyRedoIfStale(true);
+      AUX.sync = sync; auxApply(S.score, AUX.sync); auxSave(true); auxRerender(); lyRedoIfStale(true);
       try { JANK.mark('음원보다 긴 싱크를 다시 맞춤 (' + Math.round(over * 10) / 10 + '초 넘쳤음)'); auxLog({ ev: 'fix-overlong', over: Math.round(over * 100) / 100, audio: AUX.name }); } catch (e) { /* 무시 */ }
     } catch (e) { console.warn('음원보다 긴 싱크 고치기', e); try { auxApply(S.score, AUX.sync); } catch (x) { /* 무시 */ } }
     finally { AUX.busy = false; }
@@ -21244,7 +21249,7 @@ const GPV_BOOST = (() => {
       if (!meta) meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
       stemLogAdd({ ev: how === 'server' ? '서버에서 받음' : '새로 나눔', name, size: AUX.bytes ? AUX.bytes.length : 0, key: meta && meta.key });
       if (AUX.name !== name) return;
-      AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(); stemNote(''); soundStemsUpload(meta.key);
+      AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(true); stemNote(''); soundStemsUpload(meta.key);
       if (!quiet) toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);
       if (!STEM().isPlainMix(AUX.mix)) stemRemix(0);
       if (AUX.rmPending) { const t = AUX.rmPending; AUX.rmPending = ''; rmApply(t, true); }   // 음원제거 단추로 시작한 나누기면 끝나자마자 그 악기를 끈다

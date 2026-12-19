@@ -4,7 +4,7 @@ process.chdir(require('path').resolve(__dirname,'..'));
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict'),{chromium}=require('playwright');
 const dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphatab')),A=require(dist+'/alphaTab.js'),st=new A.Settings(),DATA=process.env.DATA;
 const primary='https://sooho-sound.hotuni.workers.dev',iso=s=>s.replaceAll(primary,'https://primary.invalid');
-const html=iso(fs.readFileSync(process.argv[2]||'viewer.html','utf8').replace('    createApi();','    createApi();\n    window.T={S,get AUX(){return AUX;},mix(){setSound("mix");}};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>'));
+const html=iso(fs.readFileSync(process.argv[2]||'viewer.html','utf8').replace('    createApi();','    createApi();\n    window.T={S,LAST,get AUX(){return AUX;},mix(){setSound("mix");}};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>'));
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),H={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
 const wav=(sec,f)=>{const n=44100*sec,b=Buffer.alloc(44+n*4);b.write('RIFF',0);b.writeUInt32LE(36+n*4,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(2,22);b.writeUInt32LE(44100,24);b.writeUInt32LE(176400,28);b.writeUInt16LE(4,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*4,40);for(let i=0;i<n;i++){const v=Math.round(Math.sin(i*f*6.28318/44100)*6000*(i%22050<9000?1:.2));b.writeInt16LE(v,44+i*4);b.writeInt16LE(v,46+i*4);}return b;};
 const files={},folder='f'.repeat(24);let rows=[{id:folder,title:'시험곡',kind:'folder',folder:'',files:{}}],ids=[];
@@ -37,7 +37,9 @@ if(DATA){const a=fs.readFileSync(DATA+'/a.mp3');for(const f of fs.readdirSync(DA
  const p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));log=[];await p.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.T?.S.api&&window.__gpvShared);await p.waitForTimeout(1500);
  await p.evaluate(x=>{__gpvShared.open(x);},{...rows.find(x=>x.id===id),folderTitle:'시험곡',allParts:!!all});await p.waitForFunction(()=>T.S.score&&T.S.layoutReady&&T.AUX.name&&T.AUX.bytes);await p.waitForTimeout(9000);
  const big=log.filter(n=>/\.(audio|gp|mp3|pdf)$/.test(n)),r={big,stem:await p.evaluate(()=>!!T.AUX.stem)};
- if(resume){for(const k of [...D.keys()])if(k.includes('수호 악보함'))D.delete(k);log=[];notes.length=0;await p.evaluate(()=>{window.perm='prompt';const D=__gpvShared.songDir;D.p=null;D.asked=false;T.S.partResumeLink={id:T.S.shItem.id};T.S.shItem=null;return D.keep();});assert.equal(D.size,1,'권한이 없으면 쓰지 않음');
+ if(resume){for(const k of [...D.keys()])if(k.includes('수호 악보함'))D.delete(k);log=[];notes.length=0;/* 싱크를 다시 저장한 곡은 음원 기록에 공유 표시(sharedHash)가 없다 — 그래도 원본 음원이 폴더에 들어가야 한다 (12-19 21:54 수호: 「원본 음원은 왜 없어?」) */
+  await p.evaluate(async()=>{const db=await T.LAST.open(),keys=await new Promise(r=>{const q=db.transaction('kv').objectStore('kv').getAllKeys();q.onsuccess=()=>r(q.result);});for(const k of keys){if(String(k).startsWith('audix:'))await T.LAST.delKey(k);else if(String(k).startsWith('aud:')){const v=await T.LAST.getKey(k);if(v?.sharedHash){delete v.sharedHash;await T.LAST.putKey(k,v);}}}});
+  await p.evaluate(()=>{window.perm='prompt';const D=__gpvShared.songDir;D.p=null;D.asked=false;T.S.partResumeLink={id:T.S.shItem.id};T.S.shItem=null;return D.keep();});assert.equal(D.size,1,'권한이 없으면 쓰지 않음');
   await p.mouse.click(5,300);await p.waitForTimeout(14000);r.asks=await p.evaluate(()=>window.asks);r.got=log.filter(n=>/\.(audio|gp|mp3)$/.test(n));r.notes=notes.at(-1);}
 console.log('\n## '+name+' 받은 파일 '+big.length+' · 폴더 파일 '+(D.size-1)+' · 나눈 음원 '+r.stem);await c.close();return r;};
  home=false;const r0=await run('폴더가 없을 때',ids[0]);assert.equal(D.size,1,'폴더가 없으면 쓰지 않음');assert(r0.stem);home=true;

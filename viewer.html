@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 21:50">
+  <meta name="sooho-upgrade" content="2026-12-19 21:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18271,7 +18271,7 @@ const GPV_BOOST = (() => {
       const folder = link.songFolder || this.song(d, rec || link), gpk = this.gp(link.id, d.at), have = (await this.index(R)).files;
       if (!have[gpk]) this.put(gpk, folder, d.gpName || file, rec?.gp?.size ? new Uint8Array(await rec.gp.arrayBuffer()) : await shGet(link.id + '.gp'));
       const h = String(d.audioHash || '').toLowerCase();
-      if (d.hasAudio && /^[a-f0-9]{64}$/.test(h) && !have['audio:' + h]) { const b = await localAudio(h); if (b) this.put('audio:' + h, folder, d.name || '음원.mp3', b); }
+      if (d.hasAudio && /^[a-f0-9]{64}$/.test(h) && !have['audio:' + h]) { let b = await localAudio(h); if (!b) { for (let i = 0; i < 20 && now() && !AUX.bytes; i++) await new Promise(ok => setTimeout(ok, 1500)); if (now() && AUX.bytes && await shHash(AUX.bytes) === h) b = AUX.bytes; } if (b) this.put('audio:' + h, folder, d.name || '음원.mp3', b); }
       for (let i = 0; i < 20 && now() && !(AUX.stem && AUX.bytes); i++) await new Promise(ok => setTimeout(ok, 1500));
       if (!now() || !AUX.stem || !AUX.bytes || await shHash(AUX.bytes) !== h) return;
       const nm = await stemSrvName(), key = AUX.stem.key;
@@ -18544,7 +18544,7 @@ const GPV_BOOST = (() => {
       busy(null); dlbEnd();
       try { JANK.mark('공유 곡 받기 끝 (' + (fromBox ? '보관함' : '서버') + (d.hasAudio ? (audioSkip ? ', 음원 안 받음' : audioFail ? ', 음원 실패' : ', 음원') : '') + (Array.isArray(d.stems) && d.stems.length ? ', 악기별 ' + d.stems.length : '') + ')'); } catch (e) { /* 무시 */ }   // 공유 곡 재생 끊김을 찾기 위한 표시 (2026-12-12 수호: 「공유폴더 다운로드 후 재생하다 끊기는 문제」)
       PCF.put(PCF.gp(it.id, d.at), PCF.song(d, it), name, gp);   // 전에 받아 브라우저 안에만 있던 곡도 PC 폴더에 채운다
-      if (d.hasAudio && d.key && /^[a-f0-9]{64}$/i.test(d.audioHash || '')) LAST.getKey(d.key).then(async v => { if (v?.sharedHash !== d.audioHash || !v.blob?.size) return; const b = new Uint8Array(await v.blob.arrayBuffer()), h = String(d.audioHash).toLowerCase(); if (await shHash(b) === h) PCF.put('audio:' + h, PCF.song(d, it), d.name || '음원.mp3', b); }).catch(() => {});
+      if (d.hasAudio && d.key && /^[a-f0-9]{64}$/i.test(d.audioHash || '')) LAST.getKey(d.key).then(async v => { if (!v?.blob?.size) return;   /* 싱크를 다시 저장하면 공유 표시가 빠진다 — 실제 지문으로 확인 (12-19 21:54 「원본 음원은 왜 없어?」) */ const b = new Uint8Array(await v.blob.arrayBuffer()), h = String(d.audioHash).toLowerCase(); if (await shHash(b) === h) PCF.put('audio:' + h, PCF.song(d, it), d.name || '음원.mp3', b); }).catch(() => {});
       S.shItem = { id: it.id, songFolder: PCF.song(d, it), audioHash:shSongs.hash(d), audioId:d.audioId || (d.hasAudio ? it.id : ''), title: shSongs.full(shSongs.parse(d.title || it.title).base+(shSongs.parse(d.title || it.title).version===2?' - 음원 2':''),shSongs.part(d)), folder: d.folder || '', fileName: name };   // 📡 함께 보기: 공유에서 연 곡인지
       S.shNext = { id: it.id, at: d.at || 0, name };   // 내 악보함에 「공유에서 받은 것」으로 (노란 테두리·새 판 저절로)
       try { if (d.dbeat && d.key) { const r0 = await LAST.getKey(d.key); if (r0 && r0.blob) dbSeed(r0.name || d.name, r0.blob.size, d.dbeat); } } catch (e) { /* 무시 */ }   // 올린 사람이 찾아 둔 첫 박자 — 이 기기는 계산하지 않음
@@ -30827,6 +30827,7 @@ const GPV_BOOST = (() => {
               const score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
               if(!score.masterBars.length || !score.tracks.length || score.tracks.some(t=>t.staves.some(st=>!st.bars.length)))throw Error('빈 악보');
               results[i]={row,score};
+              if(row.at)PCF.put(PCF.gp(row.id,row.at), S.shItem?.songFolder || shSongs.parse(row._m?.title || row.title).base, row._m?.gpName || row.title+'.gp', bytes);
               if(row.at){partFiles.set(key,bytes);if(rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});}
             } catch(e){failed++;partFiles.delete(key);}
             if(current())gaugeSet('partRead',0.1+0.8*(++done/rows.length));

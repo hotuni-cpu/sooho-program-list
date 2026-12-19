@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 20:50">
+  <meta name="sooho-upgrade" content="2026-12-19 20:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -21139,7 +21139,8 @@ const GPV_BOOST = (() => {
   async function stemSrvName(b) { b = b || AUX.bytes; if (!b) return ''; return 'stm1-' + (await shHash(b)).slice(0, 24); }
   async function soundStemsUpload(key) {
     if (!soundOn() || !STEM() || !AUX.bytes || !key) return;
-    if (!soundKey(false)) return;
+    /* 공유 악보에 있는 곡만 올린다 — 작업 중인 곡은 올리지 않음(12-04 수호). 전에는 옛 올리기 암호가 있는 기기에서만 돌아, 나눈 PC 에서도 올라가지 않았다(서버는 12-03 부터 암호 없이 받음) (2026-12-19) */
+    if (!warpShared() && !S.partResumeLink?.id) return;
     try {
       const nm = await stemSrvName(); if (!nm || await shExists(nm + '.json')) return;   // 이미 누가 올렸으면 그대로
       const done = [];

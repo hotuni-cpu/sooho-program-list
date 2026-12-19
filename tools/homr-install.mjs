@@ -16,8 +16,18 @@ async function valid(bytes,f) {
   return !!bytes && (f.bytes ? bytes.length===f.bytes : bytes.length>0 && bytes.length<=f.maxBytes) &&
     hex(await crypto.subtle.digest('SHA-256',bytes))===f.sha256;
 }
+let transportReady;
+async function loadTransport() {
+  if (globalThis.SoohoFailover) return; // 화면이 이미 불러왔으면 두 번 감싸지 않는다(합주 상태가 지워짐)
+  // Only the model archive runs on the remote API. Preserve the original local assets.
+  try {
+    await import(new URL('../../supabase-backup-config.js',import.meta.url).href);
+    await import(new URL('../../server-failover.js',import.meta.url).href);
+  } catch { /* Local standalone install still works without the optional adapter. */ }
+}
 async function download(url,f,weight,enabled) {
   if (!enabled) throw Error('wifi');
+  if (String(url).startsWith(host)) await (transportReady ||= loadTransport());
   const response=await fetch(url,{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(240000)});
   if (response.status!==200 || !response.body) throw Error('response');
   const size=f.bytes || Number(response.headers.get('content-length')) || f.maxBytes;

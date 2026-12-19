@@ -12,7 +12,7 @@ function check(v3,v4){
     for(const c of [{id:'diagnosis',seeds:[1709,2729],opt:{gap:14,restRate:.22,xRate:.16}},
      {id:'independent-rest-rich',seeds:[29173,36107,48271,50909],opt:{gap:14,restRate:.31,xRate:.11}},
      {id:'independent-note-rich',seeds:[61231,71777,85121,94109],opt:{gap:14,restRate:.05,xRate:.2}},
-     {id:'outside-scale',seeds:[40319,75899],opt:{gap:13,restRate:.28,xRate:.12}}]){
+     {id:'13px-prior-diagnosis',seeds:[40319,75899],opt:{gap:13,restRate:.28,xRate:.12}}]){
       const a={id:c.id,correct:0,truth:0,extra:0,exactBars:0,bars:0,eighthTruth:0,eighthFound:0,eighthFalse:0,recovered:0,recoveredRight:0,recoveredReview:0,pairs:0,pairsRight:0,ms:0,images:c.seeds.length};
       const sig=e=>e.rest?'r'+e.units:e.notes.map(n=>(3-n.line)+':'+n.v).join('+')+'/'+e.units;
       const got=e=>e.notes.length?e.notes.map(n=>n.string+':'+(n.dead?'X':n.fret)).join('+')+'/'+e.units:'r'+e.units;
@@ -36,5 +36,5 @@ const base=previous?check(process.argv[2],process.argv[3]):null,after=check();
 console.log(JSON.stringify({base,after},null,2));
 for(const a of after){assert.equal(a.recovered,a.recoveredRight);assert.equal(a.recovered,a.recoveredReview);assert.equal(a.pairs,a.pairsRight);}
 for(let i=0;i<after.length;i++){assert(after[i].correct>=[60,83,96,22][i],'beat regression '+after[i].id);assert(after[i].eighthFound>=[9,36,3,5][i],'rest recall regression '+after[i].id);assert.equal(after[i].eighthFalse,0);}
-assert.equal(after[3].recovered,0);assert.equal(after[3].pairs,0);
+assert.equal(after[3].pairs,0);assert(after[3].eighthFound>=9 && after[3].correct>=35 && after[3].recovered>=4);
 if(base)for(let i=0;i<after.length;i++){assert(after[i].correct>=base[i].correct,'beat regression '+after[i].id);assert(after[i].eighthFalse<=base[i].eighthFalse,'false-rest regression '+after[i].id);}

@@ -6,7 +6,7 @@ const role=process.env.ROLE||'member', SEC=+(process.env.SEC||120);
 const primary='https://sooho-sound.hotuni.workers.dev', isolate=s=>s.replaceAll(primary,'https://primary.invalid');
 const html=isolate(fs.readFileSync('viewer.html','utf8').replace('    createApi();','    createApi(); window.inspectEnsemble={S,ENS,NT};'));
 const worker=fs.readFileSync('worker/sound-worker.js','utf8');
-const Room=vm.runInNewContext('('+worker.slice(worker.indexOf('export class BandRoom')+7,worker.indexOf('export default {',worker.indexOf('export class BandRoom')))+')',{setTimeout,clearTimeout,URL,Response,json:o=>Response.json(o)});
+const Room=vm.runInNewContext('('+worker.slice(worker.indexOf('export class BandRoom')+7,worker.indexOf('export const fullApi',worker.indexOf('export class BandRoom')))+')',{setTimeout,clearTimeout,URL,Response,json:o=>Response.json(o)});
 const wss=new Set(),room=new Room({getWebSockets:()=>wss});
 const id=i=>i.toString(16).padStart(24,'0'),folder=id(100),rows=[{id:folder,title:'연습실',kind:'folder',folder:''}],files={};
 const sc=A.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 34 '+Array(16).fill(':4 3.4 2.3 0.3 1.2').join(' | '),st);

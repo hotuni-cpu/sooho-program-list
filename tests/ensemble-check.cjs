@@ -8,7 +8,7 @@ const isolate=s=>s.replaceAll(primary,'https://primary.invalid');
 // 90ms 동안 카운트 준비가 늦어져도 두 기기의 첫 박 예약은 같아야 한다.
 const html=isolate(fs.readFileSync('viewer.html','utf8').replace('ensCount(target, beat, num, true, e.index + 1);', '$& { const until=performance.now()+90; while(performance.now()<until) {} }').replace('    createApi();','    createApi(); window.inspectEnsemble={S,ENS,MET,NT,entries,viewBar,viewPending};').replace('restoreLast().then(ok =>','if(false)restoreLast().then(ok =>'));
 const worker=fs.readFileSync('worker/sound-worker.js','utf8');
-const Room=vm.runInNewContext('('+worker.slice(worker.indexOf('export class BandRoom')+7,worker.indexOf('export default {',worker.indexOf('export class BandRoom')))+')',{setTimeout,clearTimeout,URL,Response,json:o=>Response.json(o)});
+const Room=vm.runInNewContext('('+worker.slice(worker.indexOf('export class BandRoom')+7,worker.indexOf('export const fullApi',worker.indexOf('export class BandRoom')))+')',{setTimeout,clearTimeout,URL,Response,json:o=>Response.json(o)});
 const tabs=[],wss=new Set(),events=[],reads=[],errors=[],room=new Room({getWebSockets:()=>wss});
 const id=i=>i.toString(16).padStart(24,'0'), folder=id(100),rows=[{id:folder,title:'연습실',kind:'folder',folder:''}],files={};
 const make=(i,title,part,bpm=120)=>{

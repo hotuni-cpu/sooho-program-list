@@ -1,12 +1,23 @@
-/* Workers 장애 시 공유악보 읽기와 합주 신호만 Supabase로 자동 전환.
-   R2, 모델, 업로드/삭제는 원래 서버에 남겨 두어 데이터가 갈라지지 않게 한다. */
+/* 공유 읽기 및 합주는 기존 방식 유지. 전체 전환은 서버와 동일한 generation 설정 시 활성화. */
 (function (root) {
   'use strict';
   const PRIMARY = 'https://sooho-sound.hotuni.workers.dev';
   const raw = String(root.SOOHO_SUPABASE_BACKUP?.projectUrl || '').trim().replace(/\/$/, '');
   const backup = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(raw) ? raw + '/functions/v1/sooho-backup' : '';
   const nativeFetch = root.fetch.bind(root);
+  const generation=String(root.SOOHO_SUPABASE_BACKUP?.generation||'');
+  const full=!!backup && /^[a-zA-Z0-9_-]{12,80}$/.test(generation);
   let until = 0, band = false, bandBackup = false;
+  const study = (p,m) => (m==='POST'&&p==='/study/import') ||
+    (m==='GET'&&/^\/study\/(?:owner|candidate|review|verdict|study)(?:\/[a-f0-9]{64})?$/.test(p)) ||
+    (m==='PUT'&&/^\/study\/(?:owner|candidate|review|verdict)\/[a-f0-9]{64}$/.test(p));
+  const extended = (p,m) => full && (
+    (root.SOOHO_SUPABASE_BACKUP?.storage==='r2'&&study(p,m)) ||
+    (['GET','PUT','DELETE'].includes(m) && /^\/(?:learn|r2\/(?:music-(?:score|work|notice|learn)|secret))(?:\/[^/]+)?$/.test(p)) ||
+    (['PUT','DELETE','HEAD'].includes(m) && /^\/s\/[a-z0-9.-]+$/.test(p)) ||
+    (['HEAD','GET'].includes(m) && /^\/m\/[a-z0-9.-]+$/.test(p)) ||
+    (m==='GET' && (/^\/homr\/0\.6\.3\/[a-z0-9.-]+$/.test(p)||p==='/gpt/status')) ||
+    (m==='POST' && ['/pair','/claim','/join','/gpt/review','/mcp'].includes(p)));
   const eligible = (path, method) => (method === 'GET' && (/^\/s\/[a-z0-9.-]+$/.test(path) || path === '/list' || path === '/band/time' || path === '/band/wait')) ||
     (method === 'POST' && (path === '/check' || path === '/band/send'));
   const unhealthy = r => r.status === 408 || r.status === 429 || r.status >= 500;
@@ -30,17 +41,26 @@
   }
   async function fetchOne(req, url, method, path, useBackup) {
     const headers = new Headers(req.headers);
-    if (useBackup && path !== '/check' && path !== '/band/time') headers.set('X-Sooho-Key', key());
+    if (full && !isBand(path)) headers.set('X-Sooho-Store',generation);
+    if ((useBackup||full) && !path.startsWith('/study/') && path !== '/check' && path !== '/band/time' &&
+        !path.startsWith('/gpt/') && !path.startsWith('/homr/') && !path.startsWith('/m/')) {
+      const k=key(); if(k) headers.set('X-Sooho-Key',k);
+    }
+    if (useBackup && full && headers.has('Authorization')) {
+      const value=headers.get('Authorization');
+      if(/^Bearer .+/.test(value))headers.set('X-Sooho-Auth',value.slice(7));
+      headers.delete('Authorization');
+    }
     const target = requestURL(path, url, useBackup);
     const ac = new AbortController();
     const cancel = () => ac.abort(req.signal.reason);
     if (req.signal.aborted) cancel(); else req.signal.addEventListener('abort', cancel, { once: true });
     // 긴 합주 대기와 음원 다운로드는 응답 헤더가 올 때까지 시간을 넉넉히 준다.
-    const timer = setTimeout(() => ac.abort(), path === '/band/wait' ? 22000 : path.startsWith('/s/') || path === '/list' ? 20000 : 6500);
+    const timer = setTimeout(() => ac.abort(), full && (method==='PUT'||path.startsWith('/homr/')||path.startsWith('/m/')||path.startsWith('/r2/')||path==='/mcp') ? 240000 : path==='/gpt/review'?55000 : path === '/band/wait' ? 22000 : path.startsWith('/s/') || path === '/list' ? 20000 : 6500);
     try {
       return await nativeFetch(target, {
         method, headers, body: method === 'GET' || method === 'HEAD' ? undefined : await req.clone().arrayBuffer(),
-        signal: ac.signal, cache: 'no-store', credentials: 'omit', redirect: 'follow'
+        signal: ac.signal, cache: 'no-store', credentials: 'omit', redirect: full ? 'error' : 'follow'
       });
     } finally {
       clearTimeout(timer);
@@ -65,11 +85,39 @@
     noteFailure() { if (backup) fail('/band/time'); }
   };
   if (!backup) return;
+  // Probe before mutations. A missing reply may mean an upload, QR consumption or billable review already ran.
+  // Never replay that mutation blindly. Only retry reads or the existing ID-based band transport.
+  async function probe(useBackup,signal) {
+    const ac=new AbortController(),abort=()=>ac.abort();
+    if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
+    const timer=setTimeout(abort,5500);
+    try{
+      const res=await nativeFetch((useBackup?backup:PRIMARY)+'/capabilities',{signal:ac.signal,credentials:'omit',cache:'no-store',redirect:'error'});
+      if(res.status===423)return 'locked';
+      if(unhealthy(res))return 'offline';
+      if(!res.ok)return 'mismatch';
+      const info=await res.json();
+      return info.full===true && info.generation===generation?'ready':'mismatch';
+    }catch(e){if(signal.aborted)throw e;return 'offline';}
+    finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
+  }
   root.fetch = async function (input, init) {
     let url; try { url = new URL(input instanceof Request ? input.url : String(input), root.location.href); } catch (_) { return nativeFetch(input, init); }
     const method = String(init?.method || (input instanceof Request && input.method) || 'GET').toUpperCase();
-    if (url.origin !== PRIMARY || !eligible(url.pathname, method)) return nativeFetch(input, init);
+    if (url.origin !== PRIMARY || (!eligible(url.pathname, method)&&!extended(url.pathname,method))) return nativeFetch(input, init);
     const req = new Request(input, init), path = url.pathname;
+    if(full && !['GET','HEAD'].includes(method) && path!=='/check' && !isBand(path)){
+      let useBackup=usingBackup(path);
+      let state=await probe(useBackup,req.signal);
+      if(state==='offline'&&!useBackup){fail(path);useBackup=true;state=await probe(true,req.signal);}
+      if(state==='locked')return new Response('서버 점검 중입니다. 저장을 잠시 멈춰 주세요.',{status:423});
+      if(state!=='ready')return new Response('저장소 연결 및 버전을 확인하세요',{status:state==='offline'?503:409});
+      try{
+        const response=await fetchOne(req,url,method,path,useBackup);
+        if(!useBackup&&unhealthy(response))fail(path);
+        return response;
+      }catch(e){if(!useBackup&&!req.signal.aborted)fail(path);throw e;}
+    }
     if (usingBackup(path)) {
       if (isBand(path) && band) bandBackup = true;
       return fetchOne(req, url, method, path, true);
@@ -83,4 +131,4 @@
     try { return await fetchOne(req, url, method, path, true); }
     catch (e) { if (first && !req.signal.aborted) return first; throw e; }
   };
-})(window);
+})(typeof window === 'undefined' ? globalThis : window);

@@ -1,11 +1,16 @@
-/* Supabase Edge Function: 공유악보 읽기 + 합주 예비 통로. R2나 GitHub 파일을 변경하지 않음. */
+import { privateStore } from '../../../worker/private-store.js';
+import { fullServer, maintenance } from '../../../worker/full-server.js';
+import { fullApi } from '../../../worker/sound-worker.js';
+import { s3Bucket } from './bucket.js';
+/* Supabase Edge Function: 기본 읽기·합주, 이전 완료 후 전체 경로 지원. */
 const REPO = 'hotuni-cpu/sooho-program-list', TAG = 'sounds';
 const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-(?:vocal|bass|drums|other|guitar|piano)\.mp3)$/;
 const FIX = /^fix-[0-9a-f]{24}\.(json|pdf|png|jpg|gp)$/;
 const CORS = {
   'Access-Control-Allow-Origin': 'https://hotuni-cpu.github.io',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Sooho-Key',
+  'Access-Control-Allow-Methods': 'GET, HEAD, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Sooho-Key, X-Sooho-Auth, X-Sooho-Store, Range, Mcp-Session-Id, Mcp-Protocol-Version',
+  'Access-Control-Expose-Headers': 'Content-Range, Content-Length, ETag, Accept-Ranges',
   'Access-Control-Max-Age': '600', 'Cache-Control': 'no-store'
 };
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
@@ -25,11 +30,20 @@ function roleOf(key: string) {
 async function hash(s: string) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+// Some projects expose only the named server keys. Never forward one as a user JWT.
+function serviceKey(){
+  const legacy=env('SUPABASE_SERVICE_ROLE_KEY');
+  if(legacy)return legacy;
+  const key=JSON.parse(env('SUPABASE_SECRET_KEYS')||'{}')?.default;
+  if(typeof key!=='string'||!key.startsWith('sb_secret_'))throw Error('server key missing');
+  return key;
+}
 async function db(path: string, options: RequestInit = {}) {
-  const base = env('SUPABASE_URL'), token = env('SUPABASE_SERVICE_ROLE_KEY');
+  const base = env('SUPABASE_URL'), token = serviceKey();
   if (!base || !token) throw new Error('예비 서버 DB 설정 필요');
   const headers = new Headers(options.headers);
-  headers.set('apikey', token); headers.set('Authorization', 'Bearer ' + token);
+  headers.set('apikey', token);
+  if(!token.startsWith('sb_secret_'))headers.set('Authorization', 'Bearer ' + token);
   if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const r = await fetch(base + '/rest/v1/' + path, { ...options, headers });
   if (!r.ok) throw new Error('예비 서버 DB 응답 오류 ' + r.status);
@@ -148,10 +162,52 @@ async function receive(req: Request, url: URL) {
   } while (Date.now() < end);
   return json({ msgs: [], last: 'sb:' + seq, now: Date.now() });
 }
+let bucket: ReturnType<typeof s3Bucket> | ReturnType<typeof privateStore> | undefined;
+async function full(req: Request, path: string, url: URL) {
+  if (!bucket) bucket = env('SOOHO_STORAGE')==='supabase' ?
+    privateStore({SUPABASE_URL:env('SUPABASE_URL'),SUPABASE_SERVICE_ROLE_KEY:serviceKey()}) : s3Bucket(await import('npm:@aws-sdk/client-s3@^3.922.0'), env);
+  const store: Record<string, unknown> = { MODELS:bucket };
+  for (const key of ['SOOHO_MAINTENANCE','SOOHO_FROZEN','GH_TOKEN','ADMIN_KEY','VIEW_KEY','SOOHO_STORAGE','STORE_GENERATION','GPT_REVIEW_ENABLED','GPT_MAX_DAILY_CALLS','GPT_REVIEW_KEY','GPT_MODEL','OPENAI_API_KEY']) store[key]=env(key);
+  const dest=new URL(url); dest.pathname=path;
+  const h=new Headers(req.headers);
+  // The Supabase gateway can supply its own Authorization header. Only trust our application header.
+  h.delete('authorization');
+  if (h.get('x-sooho-auth')) h.set('Authorization','Bearer '+h.get('x-sooho-auth'));
+  const init={method:req.method,headers:h,body:req.body,signal:req.signal,duplex:"half"};
+  const request=new Request(dest,init);
+  const band=async (r: Request,p: string)=>{
+    if(p==='/band/time' && r.method==='GET')return json({now:Date.now()});
+    const k=r.headers.get('x-sooho-key')||r.headers.get('authorization')?.replace(/^Bearer /,'')||'';
+    if(!roleOf(k))return fail(401,'공유 암호가 필요합니다');
+    if(p==='/band/wait' && r.method==='GET')return receive(r,new URL(r.url));
+    if(p==='/band/send' && r.method==='POST')return send(r);
+    return fail(405,'HTTP 합주 대기를 사용하세요');
+  };
+  const result=await fullServer(request,store,{...fullApi,band});
+  if(result.status===401||result.status===403||(path==='/check' && result.ok && !(await result.clone().json()).role))await gate(req,'');
+  if(path.startsWith('/study/')&&result.headers.has('vary'))return result;
+  const headers=new Headers(result.headers);
+  for(const [k,v] of Object.entries(CORS))headers.set(k,v);
+  return new Response(result.body,{status:result.status,headers});
+}
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   const url = new URL(req.url), path = url.pathname.replace(/^\/functions\/v1\/sooho-backup(?=\/|$)|^\/sooho-backup(?=\/|$)/, '') || '/';
   try {
+    if(req.method==='OPTIONS'){
+      if(path.startsWith('/study/'))return fullApi.study(new Request(new URL(path,url.origin),{method:'OPTIONS',headers:req.headers}),{});
+      return new Response(null,{status:204,headers:CORS});
+    }
+    if (env('SOOHO_MAINTENANCE')==='1') {
+      const locked=maintenance(req,path,{SOOHO_MAINTENANCE:'1',SOOHO_FULL:env('SOOHO_FULL'),
+        STORE_GENERATION:env('STORE_GENERATION'),SOOHO_STORAGE:env('SOOHO_STORAGE')},CORS);
+      if(locked)return locked;
+    }
+    if (env('SOOHO_FULL')==='1') {
+      if (path!=='/capabilities' && !await gate(req,'request'))return fail(429,'잠시 뒤 다시 시도하세요');
+      return await full(req,path,url);
+    }
+    if (path==='/capabilities')return json({full:false});
+    if (req.headers.has('x-sooho-store'))return fail(409,'저장소 전환 전입니다');
     if (path === '/band/time' && req.method === 'GET') return json({ now: Date.now() });
     if (!env('VIEW_KEY') || !env('ADMIN_KEY')) return fail(503, '예비 서버 암호 설정 필요');
     if (path === '/check' && req.method === 'POST') {
@@ -172,7 +228,7 @@ Deno.serve(async (req: Request) => {
     return fail(405, '예비 서버는 공유악보 읽기와 합주만 지원합니다');
   } catch (err) {
     // 서비스 키나 GitHub 오류 응답 본문을 사용자에게 내보내지 않음.
-    console.error('sooho-backup:', err instanceof Error ? err.message : 'error');
+    console.error('sooho-backup: request failed');
     return fail(503, '예비 서버에 연결하지 못했어요');
   }
 });

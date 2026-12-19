@@ -51,6 +51,14 @@ async function fill(bucket, key, item) {
     return false;
   }
   // 크기가 고정된 스트림으로 바로 R2에 쓴다. SHA-256이 다르면 R2가 저장을 거부한다.
+  if (typeof FixedLengthStream === 'undefined' || bucket.portable) {
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength !== length) return false;
+    const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), b => b.toString(16).padStart(2, '0')).join('');
+    if (sha !== item.sha256) return false;
+    await bucket.put(key, bytes, { sha256: sha });
+    return true;
+  }
   const { readable, writable } = new FixedLengthStream(length);
   await Promise.all([
     response.body.pipeTo(writable),
@@ -70,7 +78,14 @@ export async function homrArchive(bucket, name) {
       if (!await fill(bucket, key, item)) return fail(502);
       obj = await bucket.get(key);
     }
-    if (!obj || !rightSize(item, obj.size) || obj.checksums?.toJSON().sha256 !== item.sha256) {
+    if (obj && rightSize(item, obj.size) && obj.checksums?.toJSON().sha256 !== item.sha256) {
+      // S3 and the Worker binding may expose different checksum metadata.
+      const data=await obj.arrayBuffer();
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)),b=>b.toString(16).padStart(2,'0')).join('');
+      if(hash!==item.sha256)return fail(502);
+      return new Response(data,{headers:{...headers,'Content-Type':'application/octet-stream','Content-Length':String(data.byteLength),'Cache-Control':'public, max-age=31536000, immutable'}});
+    }
+    if (!obj || !rightSize(item, obj.size)) {
       await obj?.body.cancel();
       return fail(502);
     }

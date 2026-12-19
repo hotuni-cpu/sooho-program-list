@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 21:06">
+  <meta name="sooho-upgrade" content="2026-12-19 21:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -11788,7 +11788,7 @@ const GPV_BOOST = (() => {
       const row = S.systems[0].barBounds, last = row[row.length - 1];
       if (last) surface.style.width = Math.ceil(last.x + last.w + 6 * S.api.settings.display.scale) + 'px';
     }
-    if (S.mode !== 'doc' && !S.isSample && S.score && S.score !== S.ocDone) { S.ocDone = S.score; afterPlay(() => { try { openCheck(); } catch (e) { console.warn('열기 점검', e); } }, 1500); }   /* ⑤ 재생 중이면 멈춘 뒤에 */   // 열기만 해도 점검·기록 (2026-12-05)
+    if (S.mode !== 'doc' && !S.isSample && S.score && S.score !== S.ocDone) { S.ocDone = S.score; afterPlay(() => { try { openCheck(); } catch (e) { console.warn('열기 점검', e); } }, 1500); afterPlay(() => PCF.keep().catch(e => console.warn('곡 폴더 채우기', e)), 6000); }   /* ⑤ 재생 중이면 멈춘 뒤에 */   // 열기만 해도 점검·기록 (2026-12-05)
     S.fitW = window.innerWidth;
     if (S.restoreTick != null && S.mode !== 'doc' && !S.isSample) {
       S.lastTick = S.restoreTick;
@@ -18238,10 +18238,10 @@ const GPV_BOOST = (() => {
         writeFile: async (p, data) => { const [d, n] = await walk(p, true), w = await (await d.getFileHandle(n, { create: true })).createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (x) { /* 무시 */ } throw e; } } };
     },
     async phoneRoot(ask) {
-      const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle) return null;
+      const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle) { this.note('저장 폴더를 고르지 않음'); return null; }
       const o = { mode: 'readwrite' }; let st = await h.queryPermission(o);
       if (st === 'prompt') { if (ask && !this.asked) { this.asked = true; this.need = false; st = await h.requestPermission(o); } else this.need = !this.asked; }
-      if (st !== 'granted') return null;
+      this.note(st === 'granted' ? '쓸 수 있음' : '폴더 허락: ' + st); if (st !== 'granted') return null;
       /* 어느 폴더를 고르든 그 안에 sooho-program 을 저절로 만들어 쓴다 — 폴더를 만들거나 이름을 맞추게 하지 않는다 (2026-12-19 수호: 「사람들은 폴더명을 고치고 그러지 않아」) */
       const d = h.name === 'sooho-program' ? h : await h.getDirectoryHandle('sooho-program', { create: true });
       return { fs: this.handleFs(d), dir: '', name: this.showName(h.name) };
@@ -18254,6 +18254,32 @@ const GPV_BOOST = (() => {
       if (!await LAST.putKey('songDir', h)) throw new Error('고른 폴더를 기억하지 못했어요');
       this.asked = this.need = false; this.p = null; return this.showName(h.name);
     },
+    /* 폴더에 쓰는지·못 쓰면 왜인지 (2026-12-19 수호: 「왜 폴더가 안만들어졌지?」) — 화면에는 안 띄우고 공유 서버 fix-<기기>.json(app 'sooho-songdir')에 기기마다 한 장. 곡 이름·다른 폴더 이름은 적지 않는다 */
+    note(t) {
+      const rows = this.rows || (this.rows = []); if (rows.length && rows[rows.length - 1].s === t) return; rows.push({ t: new Date().toISOString(), s: t }); if (rows.length > 20) rows.shift();
+      clearTimeout(this.nt); this.nt = setTimeout(() => afterPlay(async () => { try {
+        const dev = fixDevId(); if (!SOUND_HOST || !dev) return; const nm = 'fix-' + (await shHash(new TextEncoder().encode('songdir|' + dev))).slice(0, 24) + '.json';
+        await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-songdir', v: 1, dev, saved: new Date().toISOString(), ua: navigator.userAgent.slice(0, 200), page: location.hostname, files: this.saved || 0, rows: this.rows }) }); } catch (e) { /* 무시 */ } }), 4000);
+    },
+    /* 지금 연 공유 곡의 악보·음원·나눈 음원을 폴더에 채운다 — 공유 악보에서 눌러 연 곡뿐 아니라 켤 때 이어서 열린 곡도. 이미 있는 것은 건너뛴다. 나눈 음원은 이 기기에 나눠 둔 것을 mp3 로(받지 않음) */
+    async keep() {
+      const score = S.score, file = S.fileName, link = (S.shItem?.fileName === file && S.shItem) || S.partResumeLink; if (!score || !link?.id || S.isSample) return;
+      const now = () => S.score === score && S.fileName === file;
+      const R = await this.root(); if (!R || !now()) return;
+      const rec = await BOX.get(link.id).catch(() => null), d = rec?.meta || await shGet(link.id + '.json', true); if (!d?.gp || !now()) return;
+      const folder = link.songFolder || this.song(d, rec || link), gpk = this.gp(link.id, d.at), have = (await this.index(R)).files;
+      if (!have[gpk]) this.put(gpk, folder, d.gpName || file, rec?.gp?.size ? new Uint8Array(await rec.gp.arrayBuffer()) : await shGet(link.id + '.gp'));
+      const h = String(d.audioHash || '').toLowerCase();
+      if (d.hasAudio && /^[a-f0-9]{64}$/.test(h) && !have['audio:' + h]) { const b = await localAudio(h); if (b) this.put('audio:' + h, folder, d.name || '음원.mp3', b); }
+      for (let i = 0; i < 20 && now() && !(AUX.stem && AUX.bytes); i++) await new Promise(ok => setTimeout(ok, 1500));
+      if (!now() || !AUX.stem || !AUX.bytes || await shHash(AUX.bytes) !== h) return;
+      const nm = await stemSrvName(), key = AUX.stem.key;
+      for (const n of STEM().SOURCES) {
+        if (Object.keys(have).some(k => k.startsWith('stem:' + nm + '.s-' + SH_STEM[n] + '|') || k === 'stem:' + (d.audioId || link.id) + '.s-' + SH_STEM[n] + '|' + d.audioHash)) continue;
+        await waitDeviceIdle(); if (!now()) return;
+        const b = await stemMp3Blob(key, n).catch(() => null); if (b?.size) this.put('stem:' + nm + '.s-' + SH_STEM[n] + '|1', folder, '나눈 음원/' + (STEM_KO[n] || n) + '.mp3', new Uint8Array(await b.arrayBuffer()));
+      }
+    },
     root(ask) {
       const win = /Windows/i.test(navigator.userAgent || ''), ph = !win && this.phone();
       if ((!win && !ph) || /SoohoApp\//.test(navigator.userAgent || '')) return Promise.resolve(null);
@@ -18262,16 +18288,20 @@ const GPV_BOOST = (() => {
       if (ph) return this.p = this.phoneRoot(ask).catch(e => { console.warn('곡 폴더', e); return null; });
       const want = (async () => {
         const dk = window.claude?.use ? await window.claude.use('desktop') : window.SoohoPC ? await window.SoohoPC.desktop() : null;
-        if (!dk?.fs) return null;
+        if (!dk?.fs) { this.note(window.claude?.use ? '이 창에는 파일 기능이 없음(클로드 앱으로 설치한 창이 아님)' : 'PC 도우미와 이어지지 않음'); return null; }
         let st = await dk.permissions.state('full-access');
-        if (st === 'prompt' && ask) st = (await dk.permissions.request(['full-access']))['full-access'];
-        if (st !== 'granted') return null;
-        const home = (await dk.fs.readdir('D:/AI')).find(e => e.isDirectory !== false && String(e.name).replace(/\s+/g, '').normalize('NFC') === '재이의게임리스트');
+        if (st === 'prompt') { if (ask && !this.asked) { this.asked = true; this.need = false; st = (await dk.permissions.request(['full-access']))['full-access']; } else this.need = !this.asked; }
+        if (st !== 'granted') { this.note('파일 권한: ' + st); return null; }
+        let list; try { list = await dk.fs.readdir('D:/AI'); } catch (e) { this.note('D:/AI 를 읽지 못함: ' + String(e?.message || e).slice(0, 100)); return null; }
+        const home = list.find(e => e.isDirectory !== false && String(e.name).replace(/\s+/g, '').normalize('NFC') === '재이의게임리스트');
+        this.note(home ? '쓸 수 있음' : 'D:/AI 안에 재이의 게임리스트 폴더가 없음');
         return home ? { fs: dk.fs, dir: 'D:/AI/' + home.name + '/수호 악보함' } : null;
       })().catch(e => { console.warn('PC 곡 폴더', e); return null; });
       return this.p = want;
     },
     clean: t => String(t || '').normalize('NFC').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80),
+    // 켤 때 이어서 연 곡: 파일 권한을 아직 안 물었으면 처음 화면을 누를 때 한 번 묻는다(물을 것이 있을 때만)
+    tap() { if (this.need && !this.asked && S.score && !S.playing && !ENS.on && ((S.shItem?.fileName === S.fileName && S.shItem) || S.partResumeLink)) this.root(true).then(R => { if (R) this.keep().catch(() => {}); }); },
     async index(R) { try { const t = await R.fs.readFile(R.dir + '/목록.json', 'utf8'), j = JSON.parse(typeof t === 'string' ? t : new TextDecoder().decode(t)); return j && j.files ? j : { v: 1, files: {} }; } catch (e) { return { v: 1, files: {} }; } },
     async get(key) {
       try { const R = await this.root(); if (!R) return null; const f = (await this.index(R)).files[key]; if (!f || /(^|[\\/])\.\.([\\/]|$)/.test(f.p)) return null;
@@ -18293,13 +18323,14 @@ const GPV_BOOST = (() => {
         ix = await this.index(R); for (const k of Object.keys(ix.files)) if (k !== key && k.split('|')[0] === same) delete ix.files[k];
         ix.files[key] = { p: rel, size: bytes.length, at: Date.now() };
         await R.fs.writeFile(R.dir + '/목록.json', JSON.stringify(ix, null, 1));
-        if (!this.said) { this.said = true; stemLogAdd({ ev: '곡 폴더에 저장', name: rel, dir: R.dir || R.name }); }
-      }).catch(e => { console.warn('곡 폴더에 저장', e); if (!this.bad) { this.bad = true; stemLogAdd({ ev: '곡 폴더 저장 실패', name, err: String(e?.name || '') + ' ' + String(e?.message || e).slice(0, 120) }); } }); }, 1500);
+        this.saved = (this.saved || 0) + 1; this.note('저장함');
+      }).catch(e => { console.warn('곡 폴더에 저장', e); this.note('저장 실패: ' + String(e?.name || '') + ' ' + String(e?.message || e).slice(0, 120)); }); }, 1500);
     },
     async file(key, folder, name, load) { const had = await this.get(key); if (had) return had; const b = await load(); this.put(key, folder, name, b); return b; },
     song: (d, it) => it?.folderTitle || shSongs.parse(d?.title || it?.title || '').base || d?.title || it?.title || '',
     gp: (id, at) => 'gp:' + id + '|' + (at || 0)
   };
+  document.addEventListener('click', () => PCF.tap(), true);
   async function localAudio(hash) {
     if (!/^[a-f0-9]{64}$/.test(hash || '') || !window.crypto?.subtle) return null;
     const take = async key => { const v = await LAST.getKey(key); if (!v?.blob?.size) return null;

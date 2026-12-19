@@ -216,7 +216,11 @@ public class MicService extends Service {
             if (fin) { Msg m = new Msg(); m.op = first; m.data = acc.toByteArray(); return m; }
         }
     }
-    static java.io.File fsRoot() { return new java.io.File(android.os.Environment.getExternalStorageDirectory(), "sooho-program"); }
+    /* 자리는 내장 저장공간/Download/sooho-program (2026-12-19 23:07 수호: 「다운로드/sooho-program 이라고 했는데」「내가 하라는대로 왜 안해?」) — 22:18~23:04 판은 맨 위(내장 저장공간/sooho-program)에 썼다.
+       그 판이 맨 위에 만든 폴더가 있고 새 자리가 아직 없으면 통째로 옮긴다(지우지 않음) */
+    static java.io.File fsRoot() { return new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "sooho-program"); }
+    static void fsMove() { try { if (!fsOk()) return; java.io.File old = new java.io.File(android.os.Environment.getExternalStorageDirectory(), "sooho-program"), now = fsRoot();
+            if (old.isDirectory() && !now.exists()) { java.io.File up = now.getParentFile(); if (up != null) up.mkdirs(); old.renameTo(now); } } catch (Exception e) { /* 무시 */ } }
     static boolean fsOk() { try { return Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager(); } catch (Exception e) { return false; } }
     static java.io.File fsPath(String rel) throws Exception {
         java.io.File f = fsRoot();
@@ -235,7 +239,7 @@ public class MicService extends Service {
                 if (m.op != 1) { fsSay(os, "err 순서"); continue; }
                 String[] p = new String(m.data, "UTF-8").split("\t", -1); String cmd = p[0];
                 try {
-                    if (cmd.equals("i")) { fsSay(os, "ok " + (fsOk() ? 1 : 0) + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT + " files"); continue; }   // files = sooho://files 로 폴더를 열 줄 아는 판
+                    if (cmd.equals("i")) { fsMove(); fsSay(os, "ok " + (fsOk() ? 1 : 0) + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT + " files"); continue; }   // files = sooho://files 로 폴더를 열 줄 아는 판
                     if (cmd.equals("write")) {   // 내용은 꼭 읽는다(허락이 없어도 줄이 어긋나지 않게)
                         Msg body = readMsg(in, os); if (body == null) break;
                         if (!fsOk()) { fsSay(os, "err 허락"); continue; }

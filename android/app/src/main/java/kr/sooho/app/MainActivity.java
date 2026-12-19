@@ -600,10 +600,10 @@ public class MainActivity extends Activity {
         try {
             Uri d = it == null ? null : it.getData();
             if (d == null || !"sooho".equals(d.getScheme()) || !"files".equals(d.getHost())) return false;
-            java.io.File dir = MicService.fsRoot(); try { if (MicService.fsOk()) dir.mkdirs(); } catch (Exception e) { /* 무시 */ }
+            MicService.fsMove(); java.io.File dir = MicService.fsRoot(); try { if (MicService.fsOk()) dir.mkdirs(); } catch (Exception e) { /* 무시 */ }
             try { Intent s = new Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES"); s.setPackage("com.sec.android.app.myfiles"); s.putExtra("samsung.myfiles.intent.extra.START_PATH", dir.getAbsolutePath()); s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(s); return true; } catch (Exception e) { /* 다음 */ }
-            try { Intent v = new Intent(Intent.ACTION_VIEW); v.setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3Asooho-program"), "vnd.android.document/directory"); v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(v); return true; } catch (Exception e) { /* 다음 */ }
-            try { Intent l = getPackageManager().getLaunchIntentForPackage("com.sec.android.app.myfiles"); if (l != null) { startActivity(l); Toast.makeText(this, "내장 저장공간 → sooho-program 폴더를 열어 주세요", Toast.LENGTH_LONG).show(); return true; } } catch (Exception e) { /* 다음 */ }
+            try { Intent v = new Intent(Intent.ACTION_VIEW); v.setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2Fsooho-program"), "vnd.android.document/directory"); v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(v); return true; } catch (Exception e) { /* 다음 */ }
+            try { Intent l = getPackageManager().getLaunchIntentForPackage("com.sec.android.app.myfiles"); if (l != null) { startActivity(l); Toast.makeText(this, "내장 저장공간 → Download → sooho-program 폴더를 열어 주세요", Toast.LENGTH_LONG).show(); return true; } } catch (Exception e) { /* 다음 */ }
             Toast.makeText(this, "파일 앱을 열지 못했어요", Toast.LENGTH_LONG).show();
             return true;
         } catch (Exception e) { return false; }
@@ -617,7 +617,7 @@ public class MainActivity extends Activity {
             sp.edit().putInt("filesAsked", n + 1).apply();
             Intent it = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:" + getPackageName()));
             filesAsking = true; filesAskAt = SystemClock.elapsedRealtime(); startActivity(it);
-            android.widget.Toast.makeText(this, "곡을 내장 저장공간/sooho-program 에 저장하려면 여기서 허용을 켜고 뒤로 돌아오세요", android.widget.Toast.LENGTH_LONG).show();
+            android.widget.Toast.makeText(this, "곡을 Download/sooho-program 에 저장하려면 여기서 허용을 켜고 뒤로 돌아오세요", android.widget.Toast.LENGTH_LONG).show();
             return true;
         } catch (Exception e) { filesAsking = false; return false; }
     }

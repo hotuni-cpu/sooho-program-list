@@ -40,7 +40,7 @@ const run=async(b,app)=>{const c=await b.newContext({viewport:{width:412,height:
 (async()=>{const b=await chromium.launch({args:['--no-sandbox','--mute-audio']});
  let r=await run(b,true);console.log('처음:',r.gets.length,'개 받음 ·',[...disk.keys()].sort(),'·',r.btn);
  assert(disk.has('목록.json')&&[...disk.keys()].some(k=>k.endsWith('.gp'))&&[...disk.keys()].some(k=>k.endsWith('.wav'))&&[...disk.keys()].filter(k=>k.includes('나눈 음원/')).length===4);
- assert(r.gets.length>0);assert.equal(r.btn,'📁 저장 폴더: 내장 저장공간/sooho-program');assert.equal(r.lf,!process.env.OLDAPP,'내 악보함 폴더 단추');
+ assert(r.gets.length>0);assert.equal(r.btn,'📁 저장 폴더: 내장 저장공간/Download/sooho-program');assert.equal(r.lf,!process.env.OLDAPP,'내 악보함 폴더 단추');
  r=await run(b,true);console.log('새 브라우저로 다시:',r.gets);assert.deepEqual(r.gets,[],'폴더에 있는데 또 받음');
  const n=disk.size;perm=0;disk.clear();r=await run(b,true);console.log('허락 없음:',r.gets.length,'개 받음 · 폴더',disk.size,'·',JSON.stringify(r.btn));assert.equal(disk.size,0);assert(r.gets.length>0);
  perm=1;cmds=[];r=await run(b,false);console.log('앱 탭 아님: 앱에 건 말',cmds.length,'폴더 단추',r.lf);assert.equal(cmds.length,0);assert.equal(r.lf,false);

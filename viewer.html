@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 23:06">
+  <meta name="sooho-upgrade" content="2026-12-19 23:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1923,7 +1923,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     </form>
     <div class="gd-bar">
       <button class="btn gd-back" id="libRefresh" type="button" title="공유 악보에서 받은 곡(노란 테두리)이 바뀌었는지 보고, 바뀐 곡을 새로 내려받아요">새로고침</button>
-      <button class="btn" id="libFolder" type="button" hidden title="받아 둔 곡이 들어 있는 내장 저장공간/sooho-program 폴더를 파일 앱으로 열어요">📁 sooho-program 폴더</button>
+      <button class="btn" id="libFolder" type="button" hidden title="받아 둔 곡이 들어 있는 내장 저장공간/Download/sooho-program 폴더를 파일 앱으로 열어요">📁 sooho-program 폴더</button>
       <label class="field" style="margin-left:auto"><span>정렬</span>
         <select id="libSort" aria-label="정렬 기준">
           <option value="recent">최근순</option>
@@ -18271,7 +18271,7 @@ const GPV_BOOST = (() => {
       try { r = await fs.info(); } catch (e) { this.note('앱: ' + String(e?.message || e).slice(0, 60)); return null; }
       const m = /^ok (\d) (\d+)/.exec(typeof r === 'string' ? r : ''); this.appFiles = !!m && /\bfiles\b/.test(r); if (!m) { this.note('앱: 곡 폴더를 모르는 판'); return null; }
       if (m[1] !== '1') { this.note('앱: 모든 파일 접근 허락 없음'); return null; }
-      this.note('쓸 수 있음(앱)'); return { fs, dir: '', name: '내장 저장공간/sooho-program', app: true };
+      this.note('쓸 수 있음(앱)'); return { fs, dir: '', name: '내장 저장공간/Download/sooho-program', app: true };
     },
     async phoneRoot(ask) {
       const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle) { this.note('저장 폴더를 고르지 않음'); return null; }
@@ -18283,7 +18283,7 @@ const GPV_BOOST = (() => {
       return { fs: this.handleFs(d), dir: '', name: this.showName(h.name) };
     },
     showName: n => !n || n === 'sooho-program' ? n : n + '/sooho-program',
-    async dirName() { try { if (this.appTab() && (await this.root())?.app) return '내장 저장공간/sooho-program'; } catch (e) { /* 아래로 */ } try { return this.showName((await LAST.getKey('songDir'))?.name || ''); } catch (e) { return ''; } },
+    async dirName() { try { if (this.appTab() && (await this.root())?.app) return '내장 저장공간/Download/sooho-program'; } catch (e) { /* 아래로 */ } try { return this.showName((await LAST.getKey('songDir'))?.name || ''); } catch (e) { return ''; } },
     async pick() {
       const h = await window.showDirectoryPicker({ id: 'sooho-songs', mode: 'readwrite' });
       if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('폴더에 저장하도록 허용하지 않았어요');

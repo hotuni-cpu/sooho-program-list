@@ -104,6 +104,40 @@ function check(row,part){
   assert.equal((await run(clipped,2)).systems.length,0);
   assert.equal((await run(sheet({count:1}),2)).systems.length,0);
   assert.equal((await run(sheet(),0)).systems[0].lines,23);
+  // 떨어진 코드, 옅은 마디 번호, 오선, TAB이 같은 화면의 한 악보인 경우.
+  const pair=Cap7.newFrame(880,235);
+  function ink(x,y,w,h,v=30){
+    for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+      const p=(j*pair.w+i)*4;pair.data.fill(v,p,p+3);
+    }
+  }
+  for(let k=0;k<5;k++)ink(0,80+7*k,880,1,154);
+  for(let k=0;k<6;k++)ink(0,166+10*k,880,1,154);
+  for(let x=30;x<880;x+=120){
+    ink(x,80,1,29);ink(x,166,1,51);
+    ink(x+9,5,10,10);ink(x-5,69,10,7,185);
+    ink(x+16,92,6,6);ink(x+16,184,5,6);
+  }
+  for(const mode of ['page','flow'])for(const part of [1,0]){
+    const result=await run(pair,part,mode);
+    assert.equal(result.systems.length,1);
+    const row=result.systems[0];
+    assert.equal(row.lines,11);
+    const pixel=(f,x,y)=>f.data[(y*f.w+x)*4];
+    const faint=Math.round(185*255/228); // 캡처의 바탕 보정
+    for(const [x,y,v] of [[40,7,30],[26,72,faint],[47,94,30],[47,185,30],[874,72,faint]])
+      assert.equal(pixel(row,x,y),v,mode+' '+part+' '+x+','+y);
+    const cuts=Cap7.cutStrip(row,row.w,4).lines;
+    assert.ok(cuts.length>1);
+    assert.equal(Array.from({length:24},(_,x)=>pixel(cuts[1],x,72)).filter(v=>v===faint).length,10);
+    const lines=Cap7.engrave([row],{perLine:4,justify:false,tidy:false}).lines;
+    assert.ok(lines.length>1);
+    for(const f of lines){
+      assert.ok(f.h>216);
+      assert.ok(Array.from({length:32},(_,x)=>pixel(f,x,72)).includes(faint));
+    }
+    assert.equal(pixel(lines.at(-1),lines.at(-1).w-6,72),faint);
+  }
   const plain=sheet({count:1,vocal:false});
   check((await run(plain,1)).systems[0],1);
   console.log('PASS · 보컬+기타 3개, 세로선 연결/분리, 시간, 흐름형, 잘린 기타 2 제외, 원본, 단일 타브, 빔 아래 셋잇단음표, 공통 코드');

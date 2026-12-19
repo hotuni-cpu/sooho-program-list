@@ -23,6 +23,7 @@ const fs=require('node:fs');
  const result=await page.evaluate(async()=>{
    window.layouts=window.up=0;
    const S=testState;
+   S.requestedPart=+document.querySelector('input[name=guitar]:checked').value;
    S.systems=Array.from({length:12},(_,i)=>{
      const src=document.createElement('canvas');src.width=1100;src.height=135;
      const ctx=src.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1100,135);

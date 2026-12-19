@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.6';
+  var VERSION = '7.12.7';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -458,6 +458,26 @@
 
   // 보컬 오선과 여러 타브가 한 마디선으로 이어져도, 같은 시각의 기타는 한 단만 쓴다.
   // 화면마다 단의 높이가 달라질 수 있으므로 합성한 장면마다 다시 찾는다.
+  // 같은 마디를 오선과 TAB으로 표시한 한 쌍. 별도 악기나 다음 줄은 붙이지 않는다.
+  function scoreTabPair(g,w,staves) {
+    if(staves.length!==2 || staves[0].n!==5 || staves[1].n!==6)return false;
+    var score=staves[0], tab=staves[1], gap=(tab.bot-tab.top)/5;
+    if(tab.top-score.bot>gap*18)return false;
+    function bar(st,x){
+      var top=Math.round(st.top),bot=Math.round(st.bot),count=0;
+      for(var y=top;y<=bot;y++)if(g[y*w+x]<196)count++;
+      return count>=(bot-top+1)*.90;
+    }
+    var seen=0,last=-Infinity;
+    for(var x=0;x<w;x++){
+      if(x-last<gap*2 || !bar(tab,x))continue;
+      for(var j=Math.max(0,x-2);j<=Math.min(w-1,x+2);j++)if(bar(score,j)){
+        last=x;if(++seen===2)return true;
+        break;
+      }
+    }
+    return false;
+  }
   function pickGuitar(f, part, sections) {
     var w = f.w, h = f.h, g = gray(f), rows = staffRows(g, w, h, 0, w - 1, .35);
     var tabs = [], i, k;
@@ -583,6 +603,12 @@
     }
     end = Math.max(end,tupletBottom(tab,next));
     if (index === 2) top = Math.max(top,tupletBottom(tabs[0],tab.top)+1);
+    if(tabs.length===1 && scoreTabPair(g,w,groupStaves(rows).staves)){
+      // 종이 위쪽을 통째로 남겨 떨어져 있는 코드와 옅은 마디 번호도 보존한다.
+      var pair=crop(f,0,0,w,end+1);
+      pair.g=d; pair.lines=11; pair.guitar=part;
+      return {frame:pair};
+    }
     var frame = crop(f,0,top,w,end-top+1);
     // 인식값이 불확실해도 원래 기호를 남긴다. 등호의 두 획과 오른쪽 숫자,
     // 왼쪽 음표가 있는 좁은 구역만 복사해서 제목과 가사가 섞이지 않게 한다.
@@ -679,6 +705,9 @@
     var W = comp.w, H = comp.h, g = A.g, rowInk = A.rowInk, x, y, i;
     var lines = staffRows(g, W, H, 0, W - 1, 0.42);
     var ST = groupStaves(lines), g0 = ST.g, staves = ST.staves;
+    if(scoreTabPair(g,W,staves)){
+      return {systems:[Object.assign({},comp,{g:g0,lines:11,occ:0})],g:g0};
+    }
     var total = 0; for (y = 0; y < H; y++) total += rowInk[y];
     if (!staves.length) {
       if (total < W * H * 0.002 || !rhythmOrShortStaff(A, lines)) return { systems: [], g: 0 };
@@ -1050,13 +1079,15 @@
       rows.forEach(function (r) { var d = r[1] < top ? top - r[1] : (r[0] > bot ? r[0] - bot : 0); if (d <= g0 * 9) { if (r[0] < y0) y0 = r[0]; if (r[1] > y1) y1 = r[1]; } });
     } else if (rows.length) { y0 = rows[0][0]; y1 = rows[rows.length - 1][1]; }
     var pad = Math.round((g0 || 8) * 0.6); y0 = Math.max(0, Math.floor(y0) - pad); y1 = Math.min(H - 1, Math.ceil(y1) + pad);
+    var paired = (strip.guitar && strip.lines===11) || scoreTabPair(g,W,staves);
+    if(paired)y0=0;
     /* 마디선: 모든 보표의 맨 윗줄~맨 아랫줄을 빈틈없이 잇는 가는 세로줄 */
     var barX = [];
     if (staves.length) {
       var isBar = new Uint8Array(W);
       for (x = xa; x <= xb; x++) {
         var ok = true;
-        for (i = 0; i < staves.length && ok; i++) { var ya = Math.round(staves[i].top), yb = Math.round(staves[i].bot), n = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) n++; if (n < (yb - ya + 1) * 0.97) ok = false; }
+        for (i = 0; i < staves.length && ok; i++) { var ya = Math.round(staves[i].top), yb = Math.round(staves[i].bot), n = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) n++; if (n < (yb - ya + 1) * (paired ? 0.95 : 0.97)) ok = false; }
         if (ok) isBar[x] = 1;
       }
       for (x = xa; x <= xb; x++) if (isBar[x]) { var st = x; while (x + 1 <= xb && isBar[x + 1]) x++; if (x - st + 1 <= Math.max(4, g0 * 0.7)) barX.push((st + x) >> 1); }
@@ -1069,6 +1100,7 @@
       var mw = median(widths), target = perLine > 0 ? 0 : Math.max(mw * 1.5, viewW * 0.98);
       /* 첫 마디선 앞(음자리표·TAB 글자, 또는 못갖춘마디)과 끝 마디선 뒤도 살린다 */
       var pts = barX.slice(); if (pts[0] - xa > g0 * 3) pts.unshift(xa); else pts[0] = Math.max(xa, pts[0] - 0); if (xb - pts[pts.length - 1] > g0 * 3) pts.push(xb);
+      if(paired){pts[0]=xa;pts[pts.length-1]=xb;}
       /* 마디선을 놓쳐 너무 긴 칸이 생기면(한 줄에 수십 마디가 눌려 들어가지 않게) 잉크가 가장 적은 세로줄에서 더 나눈다 */
       var lim = Math.max(viewW * 1.25, mw * 2.2), fixed = [pts[0]];
       for (i = 1; i < pts.length; i++) {
@@ -1095,14 +1127,26 @@
       var pos = xa;
       while (pos < xb) {
         var e = Math.min(xb, pos + Math.round(viewW * 0.95));
+        if (paired && xb-e<viewW*.2) e=xb;
         if (e < xb) { var bestX = e, bv = 1e9; for (x = Math.max(pos + 40, e - Math.round(viewW * 0.12)); x <= e; x++) if (colInk[x] < bv) { bv = colInk[x]; bestX = x; } e = bestX; }
         cutsAt.push([pos, e]); pos = e;
       }
     }
+    // 양 끝의 연한 마디 번호는 잉크 기준보다 바깥까지 걸친다.
     var px = Math.max(3, Math.round((g0 || 8) * 0.35));
     cutsAt.forEach(function (c2, k) {
       var l = Math.max(0, c2[0] - px), r = Math.min(W - 1, c2[1] + px);
+      if(paired){
+        if(k===0)l=0;
+        if(k===cutsAt.length-1)r=W-1;
+      }
+      // 다음 줄의 첫 번호가 마디선에 걸리면 위쪽 여백만 넓힌다.
+      if(paired && k>0)l=Math.max(0,c2[0]-Math.round(g0*1.5));
       var fr = crop(strip, l, y0, r - l + 1, y1 - y0 + 1); fr.g = g0; fr.lines = staves.reduce(function (acc, st) { return acc + st.n; }, 0); fr.flow = true;
+      if(paired && k>0 && staves.length){
+        var blank=Math.max(0,c2[0]-px-l);
+        for(var yy=Math.round(staves[0].top);yy<fr.h;yy++)fr.data.fill(255,yy*fr.w*4,(yy*fr.w+blank)*4);
+      }
       lines.push(fr);
     });
     return { lines: lines, bars: Math.max(0, barX.length - 1) };
@@ -1329,10 +1373,13 @@
       var A = barGroups(strip), G = A.groups, g0 = A.g, W = strip.w, H = strip.h, i;
       if (!A.staves.length || G.length < 2) { strip.short = true; out.push({ f: strip, n: 0, full: false, keepL: 0, lineRows: null }); return; }
       /* 마디: [시작 x, 끝 x(닫는 마디선 포함), 앞 마디선이 겹세로줄인가] */
+      var pair = scoreTabPair(A.gray,W,A.staves);
       var ms = [], startX = 0, prevDbl = false;
       if (G[0].x0 <= g0 * 3) { startX = G[0].x1 + 3; prevDbl = G[0].n >= 2; G = G.slice(1); }
       G.forEach(function (b) { ms.push({ a: startX, b: b.x1, dbl: prevDbl }); startX = b.x1 + 3; prevDbl = b.n >= 2; });   // +3: 마디선의 번진 가장자리가 다음 줄 첫머리에 세로줄로 남지 않게
       if (W - startX > g0 * 4) ms.push({ a: startX, b: W - 1, dbl: prevDbl, open: true });
+      // 첫 마디선과 마지막 마디선 밖으로 걸친 코드와 번호도 남긴다.
+      if(pair && ms.length){ms[0].a=0;ms[ms.length-1].b=W-1;}
       info.measures += ms.length;
       var lines = [], cur = [];
       ms.forEach(function (m) {
@@ -1344,12 +1391,14 @@
       var lineRows = new Uint8Array(H); A.staves.forEach(function (st) { st.lines.forEach(function (ly) { for (var q = Math.round(ly) - 2; q <= Math.round(ly) + 2; q++) if (q >= 0 && q < H) lineRows[q] = 1; }); });
       lines.forEach(function (L, li) {
         var a = L[0].a, b = L[L.length - 1].b, first = si === 0 && li === 0, useHdr = hdr && !first && hdr.h === H, hw = useHdr ? hdr.w : 0;
+        // 머리 없이 새 줄로 넘어가도 마디 번호와 코드의 왼쪽 획을 놓치지 않는다.
+        if(pair && !first && !hw)hw=Math.min(a,Math.round(g0*1.8));
         var f = newFrame(hw + (b - a + 1), H), x, y, k, sd = strip.data, od = f.data;
         if (useHdr) { for (y = 0; y < H; y++) for (x = 0; x < hw; x++) { var p = (y * f.w + x) * 4, q = (y * hdr.w + x) * 4; od[p] = hdr.data[q]; od[p + 1] = hdr.data[q + 1]; od[p + 2] = hdr.data[q + 2]; } info.headers++; }
         for (y = 0; y < H; y++) for (x = a; x <= b; x++) { var p2 = (y * f.w + hw + x - a) * 4, q2 = (y * W + x) * 4; od[p2] = sd[q2]; od[p2 + 1] = sd[q2 + 1]; od[p2 + 2] = sd[q2 + 2]; }
         /* 줄 첫 마디의 마디 번호(앞 마디선 위에 걸쳐 적혀 있음): 보표 위쪽에서 마디선 왼쪽으로 걸친 부분을 어두운 쪽으로 겹쳐 살림 */
         if (!first && a > 0) {
-          var nw = Math.min(Math.round(g0 * 1.8), a, hw + 0 || Math.round(g0 * 1.8)), y0 = Math.max(0, Math.round(top - g0 * 3)), y1 = Math.max(0, Math.round(top - g0 * 0.35));
+          var nw = Math.min(Math.round(g0 * 1.8), a, hw + 0 || Math.round(g0 * 1.8)), y0 = pair ? 0 : Math.max(0, Math.round(top - g0 * 3)), y1 = pair ? top : Math.max(0, Math.round(top - g0 * 0.35));
           if (hw >= nw) for (y = y0; y < y1; y++) for (x = 1; x <= nw; x++) { var sp = (y * W + a - x) * 4, dp = (y * f.w + hw - x) * 4; for (k = 0; k < 3; k++) if (sd[sp + k] < od[dp + k]) od[dp + k] = sd[sp + k]; }
         }
         f.g = strip.g || g0; f.stitched = true; f.bars = L.length;

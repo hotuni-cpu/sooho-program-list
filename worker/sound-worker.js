@@ -46,7 +46,7 @@
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
 import { privateStore } from './private-store.js';
-import { fullServer, maintenance } from './full-server.js';
+import { fullServer, maintenance, update } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import {studyRoute,syncStudies} from './music-study.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
@@ -173,10 +173,52 @@ function roleOf(env, key) {
   if (env.VIEW_KEY && key === String(env.VIEW_KEY)) return 'member';
   return '';
 }
+// A random browser token changes each Korean day. Only the administrator gets totals.
+async function activity(env,role,a) {
+  if (!env.MODELS || !/^[0-9a-f]{24}$/.test(a.token || '') || typeof a.token!=='string') return null;
+  const day = Math.floor((Date.now()+32400000)/86400000);
+  if (day!==a.day || !['open','play','upload','seen'].includes(a.event)) return null;
+  const admin=role==='admin', song=a.event==='play'||a.event==='upload';
+  if(song && (typeof a.id!=='string'||!/^[a-f0-9]{24}$/.test(a.id)||typeof a.title!=='string'))return null;
+  if(a.event==='seen'&&!admin)return null;
+  if(admin&&song)return {ok:true};
+  const token=(await sha256(day+'|'+a.token)).slice(0,24);
+  function totals(d){
+    if(!d)return null;
+    return {devices:d.devices.length, songs:Object.values(d.songs).map(s=>({
+      title:s.title,plays:s.listeners.length,upload:s.upload||0
+    }))};
+  }
+  const out=await update(env.MODELS,'sooho-v2/daily-activity.json',{},days=>{
+    if(Object.keys(days).some(k=>Number(k)>day))return json({error:'day'},409);
+    for(const k of Object.keys(days))if(Number(k)<day-1)delete days[k];
+    const d=days[day] ||= {devices:[],songs:{}};
+    if(admin){
+      if(a.event==='seen')d.seen=true;
+      return d.seen?{ok:true}:{ok:true,today:totals(d),yesterday:totals(days[day-1])};
+    }
+    if(!d.devices.includes(token)){
+      if(d.devices.length>=2000)return json({error:'limit'},429);
+      d.devices.push(token);
+    }
+    if(song){
+      if(!d.songs[a.id]&&Object.keys(d.songs).length>=1000)return json({error:'limit'},429);
+      const s=d.songs[a.id] ||= {title:a.title.slice(0,100),listeners:[]};
+      if(a.event==='play'&&!s.listeners.includes(token))s.listeners.push(token);
+      if(a.event==='upload'&&!s.upload)s.upload=d.devices.indexOf(token)+1;
+    }
+    return {ok:true};
+  });
+  return out instanceof Response?null:out;
+}
 async function check(request, env) {
   const b = await request.json().catch(() => null);
   const role = roleOf(env, b && String(b.key || ''));
   if (!role) await new Promise(r => setTimeout(r, 800));   // 틀리면 조금 기다리게(여러 번 대 보기 늦추기)
+  if(role && b.activity){
+    const result=await activity(env,role,b.activity).catch(()=>null);
+    return json({role,activity:result});
+  }
   return json({ role });
 }
 function bearer(request) {

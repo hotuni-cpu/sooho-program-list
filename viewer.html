@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 03:30">
+  <meta name="sooho-upgrade" content="2026-12-20 04:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1951,6 +1951,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   </div>
   <div class="drawer-body" style="gap:12px">
     <p class="hint" style="margin:0">밴드원이 함께 쓰는 악보와 음원이에요. 「열기」를 누르면 올린 사람의 음원·악기별 음원·옵션 그대로 열려요.</p>
+    <p class="hint" style="margin:0">관리자에게 접속 기기 수와 공유악보별 재생·등록 통계를 보여줘요. 이름 없이 매일 바뀌는 번호로 집계해요.</p>
     <button class="btn" id="shBoxBtn" type="button" style="align-self:flex-start" title="한 번 연 공유 악보는 이 기기에 넣어 둬요. 인터넷이 안 될 때도 여기서 열 수 있어요">📦 내 보관함</button>
     <button class="btn" id="shDirBtn" type="button" style="align-self:flex-start" hidden title="공유 악보와 음원을 저장할 이 기기의 폴더를 골라요. 다음부터는 그 폴더에서 열어요">📁 저장 폴더 고르기</button>
     <div id="shBox" hidden><div style="display:flex;flex-direction:column;gap:8px"><b>📦 내 보관함 — 이 기기에 받아 둔 공유 악보</b><div class="gd-msg" id="shBoxMsg" role="status"></div><div class="gd-list" id="shBoxList"></div></div></div>
@@ -3562,7 +3563,7 @@ const GPV_BOOST = (() => {
       const wasPlay = S.playing; S.playing = e.state === AT.synth.PlayerState.Playing; try { document.body.classList.toggle('gpv-playing', S.playing); } catch (x) { /* 무시 */ }
       try { if (S.playing !== wasPlay) { JANK.mark(S.playing ? '재생 시작' : '재생 멈춤', { tick: Math.round(S.lastTick || 0), stopped: !!(e && e.stopped) }); if (S.playing) JANK.start(); else JANK.stop(); } } catch (x) { /* 무시 */ }   // ③ 끊김 기록기
       if (S.playing !== wasPlay) hzFinish();
-      if (S.playing && !wasPlay) S.hzManual = false;
+      if (S.playing && !wasPlay) { S.hzManual = false; dailyMusic.play(); }
       if (wasPlay && !S.playing) {S.pauseAt = performance.now();ensPortraitStop();}   // 멈춘 때 (다시 재생은 그 마디 처음부터)
       if (S.playing) { cancelPlayWait(); cancelReturnToStart(); S.posAt = performance.now(); }
       btPlaying(S.playing);
@@ -5490,7 +5491,7 @@ const GPV_BOOST = (() => {
   function isMuted() { return GPV_BOOST.level === 'mute' && S.mode !== 'doc'; }
   function setPlayUI(on) {
     if (S.playing !== on) hzFinish();
-    if (on && !S.playing) S.hzManual = false;
+    if (on && !S.playing) { S.hzManual = false; dailyMusic.play(); }
     if (S.playing && !on) S.pauseAt = performance.now();
     S.playing = on;
     try { document.body.classList.toggle('gpv-playing', !!on); } catch (e) { /* 무시 */ }   // 수정 모드에서 재생하는 동안 입력창 숨김(CSS)
@@ -6204,6 +6205,8 @@ const GPV_BOOST = (() => {
        그 악기의 트랙이 없거나 음이 하나도 없는 트랙(저절로 만든 빈 보컬)이면 전처럼 */
     try { const mp = myPart(); if (!chosenPart && mp && score.tracks.length > 1) { const k = partTrackOf(score, mp);
         if (k >= 0 && k !== S.trackIndex && score.tracks[k].staves[0].bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length)))) S.trackIndex = k; } } catch (e) { /* 무시 */ }
+    const sharedView=sharedViews.get(S.curFiles?.[0]);
+    if(sharedView && sharedView.track==null)sharedView.track=S.trackIndex;
     try { el.paper.classList.remove('no-part'); } catch (e) { /* 무시 */ }   // 다른 곡을 열면 비운 악보 칸은 다시 보임 (12-15 07:28)
     if (CLK.silent) silentStop();
     if (S.api.playerState === AT.synth.PlayerState.Playing) S.api.pause();
@@ -16489,6 +16492,81 @@ const GPV_BOOST = (() => {
    * 같은 악보(같은 파일 이름)를 여는 어느 기기에서든 내려받아 자동으로 붙인다. 올리기 암호는 이 기기에만 저장(gpv.soundKey).
    * SOUND_HOST 가 비어 있으면 꺼져 있다(이 기기에만 저장). 「🌐 서버에 공유」를 끄면 올리지 않는다. */
   const SOUND_HOST = 'https://sooho-sound.hotuni.workers.dev';   // Cloudflare Worker 주소 (비우면 기능 꺼짐)
+  // Daily shared-score summary. No local file titles or persistent user IDs.
+  const dailyMusic=(()=>{
+    const day=()=>Math.floor((Date.now()+32400000)/86400000);
+    const key=()=>localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey');
+    const storage='sooho.dailyActivity.v1';
+    function state(){
+      let s;
+      try{s=JSON.parse(localStorage.getItem(storage))}catch{}
+      if(s?.day===day()&&Array.isArray(s.sent))return s;
+      s={day:day(),token:shNewId(),sent:[]};
+      localStorage.setItem(storage,JSON.stringify(s));
+      return s;
+    }
+    async function send(k,s,event,id,title){
+      const r=await fetch(SOUND_HOST+'/check',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({key:k,activity:{day:s.day,token:s.token,event,id,title}}),
+        signal:AbortSignal.timeout(9000),cache:'no-store'});
+      if(r.ok)return r.json();
+    }
+    function lines(label,d){
+      if(!d)return [label+' · 집계 기록 없음'];
+      const plays=d.songs.filter(x=>x.plays).sort((a,b)=>b.plays-a.plays);
+      const uploads=d.songs.filter(x=>x.upload);
+      return [label+' · 관리자 제외 '+d.devices+'대 접속','',
+        '공유악보별 재생 기기 수',...(plays.length?plays.map(x=>'  '+x.title+'  ·  '+x.plays+'대'):['  재생 기록 없음']),
+        '새 공유악보',...(uploads.length?uploads.map(x=>'  '+x.title+'  ·  익명 기기 '+x.upload):['  등록 기록 없음'])];
+    }
+    function show(a){
+      const panel=document.createElement('aside');
+      panel.style.cssText='position:fixed;right:12px;top:12px;z-index:99999;background:#f5faff;color:#17365c;border:1px solid #b4cce5;border-radius:14px;box-shadow:0 5px 22px #1233;padding:16px;max-height:60vh;overflow:auto;width:min(360px,82vw);font:14px/1.65 sans-serif;white-space:pre-wrap;overflow-wrap:anywhere';
+      const close=document.createElement('button');
+      close.textContent='닫기';close.style.float='right';
+      panel.textContent=['관리자 · 하루 소식','',...lines('오늘 현재',a.today),'',...lines('어제',a.yesterday),'','같은 브라우저의 반복 재생은 한 번만 집계해요.'].join('\n');
+      panel.prepend(close);document.body.append(panel);
+      const hide=()=>{panel.remove();document.removeEventListener('sooho-playing',hide)};
+      close.onclick=hide;
+      document.addEventListener('sooho-playing',hide,{once:true});
+    }
+    let chain=Promise.resolve(),unsupported=false;
+    async function record(event,id,title){
+      const k=key();
+      if(!k||unsupported||navigator.onLine===false)return;
+      const s=state(),tag=event+':'+(id||'');
+      if(s.sent.includes(tag)||(s.admin&&event!=='open'))return;
+      if(event==='open'&&document.hidden)return;
+      const r=await send(k,s,event,id,title);
+      if(r?.role && !('activity' in r))unsupported=true;
+      if(!r?.activity?.ok||day()!==s.day||key()!==k)return;
+      const current=state();
+      if(r.role==='admin'&&r.activity.today){
+        if(S.playing||document.hidden||ENS.on||BAND.on||current.sent.includes(tag))return;
+        show(r.activity);
+        send(k,s,'seen').catch(()=>{});
+      }
+      current.admin=r.role==='admin';
+      current.sent.push(tag);
+      localStorage.setItem(storage,JSON.stringify(current));
+    }
+    function queue(event,id,title){
+      chain=chain.then(()=>record(event,id,title)).catch(()=>{});
+    }
+    function open(){setTimeout(()=>queue('open'),2500)}
+    function play(){
+      document.dispatchEvent(new Event('sooho-playing'));
+      const item=S.shItem?.fileName===S.fileName ? S.shItem : S.partResumeLink;
+      if(!item?.id||!item.title||S.isSample||S.mode==='doc')return;
+      const {id,title}=item;
+      setTimeout(()=>queue('play',id,title),1200);
+    }
+    open();
+    window.addEventListener('online',open);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)open()});
+    window.addEventListener('sooho-share-login',open);
+    return {play,upload:(id,title)=>queue('upload',id,title)};
+  })();
   /* 음악 학습 데이터를 R2 「music-learn」(처음 이름 learn-music, 12-16 수호 「music-000 시리즈」로 바꿈) 한 곳에 함께 모은다 (2026-12-16 수호 음성: 「런 뮤직으로 할까?」「어」)
      — 싱크 완료(syncOk/) → sync-<열쇠>.json, 가사 받아쓰기(sttLog/) → lyrics-<열쇠>.json, 가사 놓은 자리(sttPut/) → lyricsPut-<열쇠>.json.
      프로그램 기록(db)에 쓰는 것은 그대로 두고, 같은 것을 공유 서버 /learn 에도 보낸다(화면에는 아무것도 띄우지 않음). 못 보낸 것은 기기에 50개까지 두었다가 다음에 다시. */
@@ -18589,10 +18667,34 @@ const GPV_BOOST = (() => {
     try { if (CLK.silent) silentStop(); } catch (e) { /* 무시 */ }
     try { if (S.api && (S.playing || S.api.playerState === AT.synth.PlayerState.Playing)) S.api.pause(); } catch (e) { /* 무시 */ }
   }
+  // 같은 공유 판을 다시 선택해도 재생·커서·편집 상태와 현재 싱크를 유지한다.
+  const sharedViews = new WeakMap();
+  let openingShared = null;
+  function sharedViewKey(it, at=it.at) {
+    if(!at)return '';
+    const src=it.songSource;
+    return JSON.stringify([it.id,at,!!it.allParts,it.partVersions||'',src?.id,src?.at,src?.audioHash]);
+  }
+  async function sharedOpen(it,lib) {
+    if(!it?.id)return false;
+    const key=!lib && sharedViewKey(it);
+    if(key){
+      if(openingShared?.key===key && openingShared.rev===S.readingScore)return openingShared.task;
+      const view=sharedViews.get(S.curFiles?.[0]);
+      if(view?.key===key && S.shItem?.id===it.id && S.fileName===S.shItem.fileName &&
+         S.mode!=='doc' && S.score && S.layoutReady && !S.readingScore && !S.opening &&
+         view.track===S.trackIndex && !!it.allParts===allPartsOn() &&
+         (!view.audio || (AUX.bytes?.length && AUX.sync)) &&
+         !el.paper.classList.contains('no-part'))return true;
+    }
+    const task=loadSharedItem(it,lib), pending={key,task,rev:S.readingScore};
+    openingShared=pending;
+    try{return await task;}finally{if(openingShared===pending)openingShared=null;}
+  }
   /* lib = 내 악보함에서 연 공유 곡 { at, gp } (2026-12-15 06:25 수호: 「공유악보함에서 받은 파일도 내 악보함에 포함… 음원 등등 모두… 파일을 다시 열면 음원은 내 악보함에서 로딩」)
      악보는 내 악보함 것을 쓰고, 음원·악기별 음원·싱크·옵션은 이 기기에 있으면 그것, 없으면(다른 기기에서 받은 곡) 공유 서버에서 받아 이 기기에 넣어 둔다.
      서버의 판이 내 악보함 것보다 새것이면 악보도 새로 받는다. 못 열면 false (부른 쪽이 악보만 연다) */
-  async function sharedOpen(it, lib) {
+  async function loadSharedItem(it, lib) {
     if (!it || !it.id) return false;
     try { window.__gpvSongLeave(); } catch (e) { /* 무시 */ }   // 여는 동안 그전 곡 가사를 숨김
     PCF.root(true).catch(() => {});   // 클로드 데스크톱 앱은 파일 권한을 누른 이때만 물을 수 있다
@@ -18694,6 +18796,8 @@ const GPV_BOOST = (() => {
         LAST.putKey('ens-sync:' + d.key, S.ensTiming).catch(() => {});
       } else S.ensTiming = null;
       const gpFile = new File([gp], name, { type: 'application/octet-stream' });
+      if(!lib && !audioFail && !audioSkip && !it.resume)
+        sharedViews.set(gpFile,{key:sharedViewKey(it,d.at),audio:!!d.hasAudio});
       S.allPartsFile = it.allParts ? gpFile : null;
       if (libGp) openFiles([gpFile], false, true);   // 내 악보함 것 그대로 — 악보함에 다시 넣지 않음
       else openFiles([gpFile]);
@@ -19052,6 +19156,7 @@ const GPV_BOOST = (() => {
     guard();
     await soundPut(id+'.gp',gpBytes,'application/octet-stream'); shtMark('악보 올리기',upbLen(gpBytes));
     await soundPut(id+'.json',JSON.stringify(meta),'application/json'); shtMark('정보 올리기');
+    if (!hit && !sameId) dailyMusic.upload(id,title);
     if (hit) rows.splice(rows.indexOf(hit),1);
     rows.push({...meta,id});
     // 올린 사람 기기도 이 곡의 옵션을 곡마다 기억 (이후 바꾸면 저장)
@@ -19795,21 +19900,27 @@ const GPV_BOOST = (() => {
       for (let k = 0; k < 60 && S.fileName === fileName && AUX.restoreSeq === seq && !(S.score && auxKey(S.fileName, S.score) === aKey); k++) await new Promise(r => setTimeout(r, 250));
       if (!current() || !S.score || auxKey(S.fileName, S.score) !== aKey) return;
       score = S.score;
-      /* 다시 열 때도 저장해 둔 싱크는 쓰지 않고 음원만 다시 연결해 세 엔진으로 처음부터 맞춘다 (12-14 03:58 수호: 「제발 쓰지 말라고」) */
-      /* 🎬 영상으로 맞춘 싱크도 다시 쓰지 않는다 (12-14 04:38 수호: 「그것도 하지 마, 그 곡도 다시 쓰면 안 돼」) */
-      /* 「악보 올리기」로 파트를 넣고 다시 열 때만은 넘겨 둔 싱크를 그대로 쓴다 — 그전 마디의 싱크는 그대로, 늘린 마디는 올린 악보를 음원에 맞춘 시각 (12-15 07:05 수호: 「마디수를 늘리고 음원에 맞춘다」) */
-      const keepPart = AUX.partKeep === aKey; if (keepPart) AUX.partKeep = '';
-      /* 빠른 시작 (2026-12-15 15:51~15:52 수호: 「열 때 싱크 정보가 바꼈는지 확인하고 시작하면 될까」「무조건 ㄱ이지」):
-         「✅ 싱크 완료」를 누른 싱크(완료 뒤에 안 바뀐 것)는 다시 맞추지 않고 그대로 써서 바로 시작한다. 완료 안 한 싱크는 12-14 대로 처음부터 다시 맞춘다 */
-      /* 2026-12-15 16:50 수호: 「새로 프로그램을 시작할때나 공유 악보를 내려받을때 씽크관련 작업은 절대 하지않는다(시간이 중요)」「씽크 작업은 올리는 사람의 기기에서 끝나고 다운받는 사람들은 그씽크내용을 받아 적용한다」
-         → 곡을 다시 열 때는 「싱크 완료」를 눌렀든 아니든 저장해 둔(또는 공유에서 받은) 싱크를 그대로 쓴다. 여기서 음원을 다시 맞추지 않는다 (12-14 03:58 의 「열 때마다 처음부터」와 15:52 의 「완료 안 한 싱크는 다시」를 바꿈).
-         싱크가 아직 안 온 곡(올린 사람이 맞추는 중)은 음원을 붙이지 않고 악보만 연다 — 올린 사람의 싱크가 올라오면 다음에 열 때 받아 쓴다 */
-      void keepPart;
+      // 열 때에는 저장된 시각을 그대로 쓴다. 새 음원 연결과 명시적인 다시 맞추기는 별도 경로다.
+      if (AUX.partKeep === aKey) AUX.partKeep = '';
       if (!(Array.isArray(rec.sync.pts) || isFinite(+rec.sync.off))) { auxLog({ ev: 'restore-nosync', audio: rec.name || '' }); return; }
       const restoredBytes = new Uint8Array(await rec.blob.arrayBuffer());
       if (AUX.restoreSeq !== seq || S.fileName !== fileName || AUX.name) return;
       AUX.bytes = restoredBytes; AUX.name = rec.name; AUX.type = rec.type; AUX.fromVideo = !!rec.fromVideo; AUX.sync = rec.sync; AUX.stemKey = rec.stemKey || '';
-      const wait = () => { if (AUX.restoreSeq !== seq || S.fileName !== fileName) return; if (S.score !== score) { if (S.score && auxKey(S.fileName, S.score) === aKey) score = S.score; else if (S.score) return; else { setTimeout(wait, 80); return; } } if (!S.layoutReady) { setTimeout(wait, 80); return; } auxApply(score, AUX.sync); auxLabel(); auxRerender(); /* 곡을 불러올 때 「✅ 싱크 완료」한 싱크가 있고 지금 것과 다르면 그것으로 (12-14 23:43). 공유 서버에서 새로 바뀌어 받은 완료 싱크(shareAt)는 그것이 먼저 (12-15 15:52 수호 ㄱ) */ if (!AUX.sync?.shareAt && !AUX.sync?.partDone) auxOkLoad().then(ok => { if (!ok || AUX.sync?.partDone || (AUX.sync && AUX.sync.shareAt) /* 공유에서 받은 싱크가 먼저 — 완료 표시가 없어도 (12-15 16:50) */ || AUX.restoreSeq !== seq || S.fileName !== fileName || !AUX.sync || !S.score) return; if (JSON.stringify(AUX.sync.pts || null) === JSON.stringify(ok.pts || null) && AUX.sync.off === ok.off && (AUX.sync.nudge || 0) === (ok.nudge || 0)) return; AUX.sync = ok; auxApply(S.score, AUX.sync); auxSave(true); auxLabel(); auxRerender(); }).catch(() => { /* 무시 */ }); /* 2026-12-08 수호: 「시작할 때마다 씽크를 맞추지 마, 맞춰 왔는데 자꾸 바뀌잖아, 확인하고 씽크완료 할게」 → 싱크는 소리를 처음 연결할 때와 수호가 단추(다른 싱크 추천·소리 연결 다시 하기·이 악기 소리로 다시 맞추기·◀▶)를 누를 때만 바뀐다. 곡을 다시 열 때·악기별 소리를 찾았을 때·나누기가 끝났을 때 저절로 다시 맞추던 것을 모두 뺌 */ try { if (AUX.sync && !AUX.sync.barBpm) { auxBarBpm(AUX.sync, auxBarTimes(score), true); barBpmDraw(); } } catch (e) { /* 무시 */ } setTimeout(() => { if (AUX.restoreSeq === seq && S.fileName === fileName) stemLook(true); }, 900); /* 2026-12-08 수호: 「이런 안 중요한 알림은 보내지 마 — 자꾸 안 보는 습관을 가지게 돼」 → 알림 없음 */ setTimeout(async () => { if (AUX.restoreSeq === seq && S.fileName === fileName) { await auxFixOverlong(); if (AUX.restoreSeq === seq && S.fileName === fileName) lyRedoIfStale(false); } }, 1500); };
+      const wait = () => {
+        if (AUX.restoreSeq !== seq || S.fileName !== fileName || AUX.sync !== rec.sync) return;
+        if (S.score !== score) {
+          if (!S.score) { setTimeout(wait,80); return; }
+          if (auxKey(S.fileName,S.score) !== aKey) return;
+          score=S.score;
+        }
+        if (!S.layoutReady) { setTimeout(wait,80); return; }
+        auxApply(score,AUX.sync); auxLabel(); auxRerender();
+        // 표시용 빠르기만 계산한다. 완료 기록을 뒤늦게 덮거나 음원 길이로 다시 맞추지 않는다.
+        try { if (!AUX.sync.barBpm) { auxBarBpm(AUX.sync,auxBarTimes(score),true); barBpmDraw(); } } catch (_) {}
+        const same=()=>AUX.restoreSeq===seq && S.fileName===fileName && AUX.sync===rec.sync;
+        setTimeout(()=>{if(same())stemLook(true);},900);
+        setTimeout(()=>{if(same())lyRedoIfStale(false);},1500);
+      };
       while (AUX.restoreSeq === seq && S.fileName === fileName && !S.layoutReady)
         await new Promise(r => setTimeout(r, 80));
       wait();
@@ -21848,10 +21959,7 @@ const GPV_BOOST = (() => {
       return Object.assign({}, s, { keep: true });
     } catch (e) { return null; }
   }
-  /* 음원보다 긴 싱크 고치기 (2026-12-12 수호: 「음원이 88마디에서 끝나버려」 → 「090」).
-     Creep 의 저장된 싱크가 1마디를 한 마디 늦게(4.16초, 실제 1.62초) 잡고 가운데서 또 한 마디 밀려, 90마디 끝(240.2초)이 음원 끝(238.3초)을 넘었다 —
-     그래서 음원이 88마디쯤에서 끝났다. 음원보다 반 마디 넘게 길게 끝나는 싱크는 틀린 것이 확실하므로, 이때만 「저절로 다시 맞추지 않기」의 예외로
-     처음 연결할 때와 같은 자동 싱크로 한 번 조용히 다시 맞춘다(알림·재생 없음). 「싱크 완료」를 누른 싱크와 손으로 찍은 싱크도 이 경우엔 다시 맞춘다(음원 밖은 들을 수 없는 자리) */
+  // 길이 초과 검사는 새 후보 비교와 시험용 수동 진단에만 사용한다.
   function auxSyncOver(sync, T, dur) {
     try { if (!sync || !(dur > 0)) return 0; const n = T.bars.length, end = auxBarAt(sync, T, n), bl = n > 0 ? (auxBarAt(sync, T, n) - auxBarAt(sync, T, 0)) / n : 2;
       return end > dur + Math.max(0.6, bl * 0.5) ? end - dur : 0; } catch (e) { return 0; }
@@ -32294,7 +32402,8 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
         if (!SH()) return;
         show(false);
         window.__gpvSongParts?.(it.gpName || it.title,group.tracks.filter(x=>x.gp).map(x=>songs.part(x)));
-        SH().open({...it, allParts, songTitle:group.title, songSource:group.audio ? {...group.audio._m,id:group.audio.id} : null, folderTitle:cur ? folderTitle(cur) : ''});
+        const partVersions=allParts?group.tracks.filter(x=>x.gp).map(x=>[x.id,x.at]).sort() : null;
+        SH().open({...it, allParts, partVersions, songTitle:group.title, songSource:group.audio ? {...group.audio._m,id:group.audio.id} : null, folderTitle:cur ? folderTitle(cur) : ''});
       };
       /* 모든 파트 열기 (2026-12-19 19:28 수호: 「여기 모든파트 열기버튼도 생겨줘」) — 악보가 있는 파트가 둘 이상인 곡에만. 바탕은 내 악기의 악보, 없으면 첫 악보 */
       const scoreParts=new Map();
@@ -32353,6 +32462,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       .then(function (r) { if (!r.ok) { var er = new Error(String(r.status)); er.status = r.status; throw er; } return r.json(); })
       .then(function (d) {
         if (d && (d.role === 'admin' || d.role === 'member')) { var hadKey = ''; try { hadKey = localStorage.getItem(LK) || ''; localStorage.setItem(LK, key); } catch (e4) { /* 무시 */ }
+          window.dispatchEvent(new Event('sooho-share-login'));
           /* 깃허브 버전에서 수호 암호(관리자)를 처음 넣으면 그 자리에서 R2 저장소를 켬 — 다시 열 필요 없이 (12-16 10:49 수호: 「공유악보 비밀번호 입력하기 - 제일 먼저」) */
           if (d.role === 'admin' && hadKey !== key && !(window.claude && window.claude.use)) { try { window.SoohoR2 && SoohoR2.reset(); window.AIHelp && AIHelp.reset && AIHelp.reset(); window.__gpvCloudReset && window.__gpvCloudReset(); } catch (e6) { /* 무시 */ } } unlocked = true; admin = d.role === 'admin' ? key : ''; window.__gpvAlgoLogin?.(); lockUI(); if (!loaded) load(); else render(); if (!autoKeyOn) { try { var H2 = window.AIHelp; if (H2 && H2.docSet && H2.state && H2.state().claude) H2.docSet('secret/shareKey', { key: key, t: Date.now() }); } catch (e3) { /* 무시 */ } } autoKeyOn = false; }
         else { if (autoKeyOn === 'local') { try { localStorage.removeItem(LK); } catch (e5) { /* 무시 */ } autoKeyOn = false; $('shPwMsg').textContent = '암호가 바뀌었어요. 새 암호를 넣어 주세요.'; } else $('shPwMsg').textContent = '암호가 맞지 않아요.'; $('shPw').value = ''; }

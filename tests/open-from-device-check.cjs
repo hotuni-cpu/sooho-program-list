@@ -4,7 +4,7 @@ process.chdir(require('path').resolve(__dirname,'..'));
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict'),{chromium}=require('playwright');
 const dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphatab')),A=require(dist+'/alphaTab.js'),st=new A.Settings(),DATA=process.env.DATA;
 const primary='https://sooho-sound.hotuni.workers.dev',iso=s=>s.replaceAll(primary,'https://primary.invalid');
-const html=iso(fs.readFileSync(process.argv[2]||'viewer.html','utf8').replace('    createApi();','    createApi();\n    window.T={S,get AUX(){return AUX;},mix(){setSound("mix");}};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>'));
+const html=iso(fs.readFileSync(process.argv[2]||'viewer.html','utf8').replace('    createApi();','    createApi();\n    window.syncScans=0; const scan=auxFixOverlong; auxFixOverlong=(...args)=>{window.syncScans++;return scan(...args);}; window.T={S,get AUX(){return AUX;},mix(){setSound("mix");}};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>'));
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),H={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'};
 const wav=(sec,f)=>{const n=44100*sec,b=Buffer.alloc(44+n*4);b.write('RIFF',0);b.writeUInt32LE(36+n*4,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(2,22);b.writeUInt32LE(44100,24);b.writeUInt32LE(176400,28);b.writeUInt16LE(4,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(n*4,40);for(let i=0;i<n;i++){const v=Math.round(Math.sin(i*f*6.28318/44100)*6000*(i%22050<9000?1:.2));b.writeInt16LE(v,44+i*4);b.writeInt16LE(v,46+i*4);}return b;};
 const files={},folder='f'.repeat(24);let rows=[{id:folder,title:'시험곡',kind:'folder',folder:'',files:{}}],ids=[];
@@ -38,6 +38,16 @@ if(DATA){const a=fs.readFileSync(DATA+'/a.mp3');for(const f of fs.readdirSync(DA
   await p.evaluate(()=>T.mix());await p.waitForTimeout(400);
   const tB=await p.waitForFunction(()=>T.S.mixReady&&performance.now(),null,{timeout:120000}).then(()=>Date.now()-t0,()=>-1);
   await p.waitForTimeout(6000);
+  if(!DATA){
+    const same=await p.evaluate(async item=>{
+      const {S,AUX}=T,score=S.score,file=S.curFiles[0],audio=AUX.bytes,sync=AUX.sync,rev=S.mediaRev;
+      const start=performance.now();
+      await __gpvShared.open(item);
+      return {kept:score===S.score&&file===S.curFiles[0]&&audio===AUX.bytes&&sync===AUX.sync&&rev===S.mediaRev,scans:window.syncScans,ms:performance.now()-start};
+    },{...row,allParts:!!all});
+    console.log('열린 곡 재선택',same);
+    assert(same.kept,'이미 연 곡을 다시 로딩함');assert.equal(same.scans,0);
+  }
   const ev=await p.evaluate(()=>__gpvJank.evs.map(x=>x.t.toFixed(1)+':'+x.ev)),stem=await p.evaluate(()=>!!T.AUX.stem);
   const big=log.filter(n=>/\.(audio|gp|mp3|pdf)$/.test(n));console.log('\n## '+name+' 악보 '+tA+'ms · 소리 준비 '+tB+'ms · 받은 파일 '+big.length+' '+big.join(' ').replace(/[a-f0-9]{18}\./g,'….')+' · 나눈 음원 '+stem);
   if(process.env.V)console.log(ev.filter(e=>!/오래|멈춤/.test(e)).join(' | '));await p.close();return {big,stem,ev};};

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 23:31">
+  <meta name="sooho-upgrade" content="2026-12-19 23:39">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -731,6 +731,12 @@ html.gpv-opening #voxPane > *, html.gpv-opening #voxFull > * { visibility: hidde
 .gpv-playing .paper.hz-smooth .clip, .gpv-playing .paper.hz-smooth #ovl .curbar { will-change: transform; }
 .paper.hz-smooth #ovl .curbar, .paper.hz-smooth #ovl .loopbox { mix-blend-mode: normal; }
 .paper.hz .at-surface-svg { overflow: visible; } /* 그림 조각 폭이 정수로 잘려 맨 끝 세로줄이 사라지지 않게 */
+/* 한 줄 악보에서 화면에서 먼 그림 조각은 그리지 않는다 (2026-12-19 수호: 「재생때 악보가 막 흔들려」 — 모든 파트 + 한줄로, 가볍게 그리기를 안 쓰는 태블릿).
+   조각마다 수천 개 도형을 화면이 바뀔 때마다 다시 훑느라 재생 중 화면이 0.5~1초씩 멈췄다. 휴대폰에만 있던 「먼 조각 표시」(hz-distant)를 모든 기기에서 쓴다.
+   가까운 조각은 조각 테두리에서 잘라 그리게만 한다(contain:paint — 재 보니 이것이 있어야 화면마다 훑는 일이 1/5로 줄었다).
+   테두리를 사방 80px 넓혀(padding) 조각 밖으로 나간 이음줄·끝 세로줄이 안 잘리고, 그만큼 당겨(margin) 자리는 그대로다. */
+html:not(.phone-mode) .paper.hz-smooth #at .at-surface > div { contain: paint; padding: 80px; margin: -80px; }
+html:not(.phone-mode) .paper.hz-smooth #at .at-surface > div.hz-distant { content-visibility: hidden; }
 #btnHz:not(.hz-on) { background: transparent !important; box-shadow: none !important; }
 #btnHz.hz-on { background: #d5d5d5 !important; border-color: #999 !important; color: #222 !important; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #999, 0 0 10px #aaa !important; }
 /* 확대한 화면에서도 두 번 누르기(재생·정지) 등 터치가 먹히게: 브라우저의 「두 번 눌러 확대」만 끈다. 손가락 두 개로 확대·이동은 그대로 (2026-12-01 수호 보고) */
@@ -11351,10 +11357,10 @@ const GPV_BOOST = (() => {
     el.paper.classList.remove('hz-stack');
     S.hzPin = null;
   }
-  // 휴대폰에서 한 곡 전체의 SVG가 한 번에 칠해지지 않도록 화면 앞뒤 조각만 그린다.
+  // 한 곡 전체의 SVG가 한 번에 칠해지지 않도록 화면 앞뒤 조각만 그린다 (처음엔 휴대폰만, 2026-12-19부터 모든 기기).
   // 크기와 원래 글자 위치는 유지하므로 마디 선택·저장·계이름 배치는 그대로 쓸 수 있다.
   function hzTiles(surface) {
-    if (!S.hzSmooth || !phoneOn() || !surface || !window.IntersectionObserver) return;
+    if (!S.hzSmooth || !surface || !window.IntersectionObserver) return;   /* 12-19: 휴대폰만 → 모든 기기 (태블릿·PC도 먼 조각은 안 그림) */
     const tiles = Array.from(surface.children);
     if (tiles.length < 3) return;
     const observer = new IntersectionObserver(list => {
@@ -11441,7 +11447,7 @@ const GPV_BOOST = (() => {
     const observer = window.IntersectionObserver ? new IntersectionObserver(list=>{
       if (S.hzPin?.band !== band) return;
       for (const e of list) show(e.target,e.isIntersecting);
-    }, {root:el.paper,rootMargin:'0px 125%'}) : null;
+    }, {root:el.paper,rootMargin:'0px 180%'}) : null;
     const origin = el.at.getBoundingClientRect().left;
     for (const src of surface.querySelectorAll(':scope > div > svg, :scope > div > canvas')) {
       const r = src.getBoundingClientRect();

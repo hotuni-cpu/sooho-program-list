@@ -59,7 +59,8 @@ public class MicService extends Service {
         Notification n = b.build();
         try {
             if (Build.VERSION.SDK_INT >= 30) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE); else startForeground(2, n);
-        } catch (Exception e) { stopSelf(); return START_NOT_STICKY; }
+        } catch (Exception e) { AppLog.add(this, "일 못 띄움 " + e.getClass().getSimpleName() + " " + e.getMessage()); stopSelf(); return START_NOT_STICKY; }
+        AppLog.add(this, "일 띄움 마이크허락=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " 파일허락=" + fsOk() + " 문=" + (server != null));
         lastUse = System.currentTimeMillis();
         if (server == null) { Thread t = new Thread(this::serve, "sooho-mic-server"); t.setDaemon(true); t.start(); }
         if (!updLoop) { updLoop = true; Thread u = new Thread(() -> { while (server != null || updLoop) { try { Thread.sleep(10 * 60 * 1000L); } catch (Exception e) { break; } if (server == null) break; checkNow(); } }, "sooho-upd"); u.setDaemon(true); u.start(); }
@@ -67,6 +68,7 @@ public class MicService extends Service {
     }
 
     void stopNow() {
+        AppLog.add(this, "일 끝냄");
         try { ServerSocket s = server; server = null; if (s != null) s.close(); } catch (Exception e) { /* 무시 */ }
         try { Socket c = client; client = null; if (c != null) c.close(); } catch (Exception e) { /* 무시 */ }
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE); else stopForeground(true);
@@ -81,8 +83,8 @@ public class MicService extends Service {
 
     void serve() {
         ServerSocket ss;
-        try { ss = new ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")); ss.setSoTimeout(60000); } catch (Exception e) { return; }
-        server = ss;
+        try { ss = new ServerSocket(PORT, 4, InetAddress.getByName("127.0.0.1")); ss.setSoTimeout(60000); } catch (Exception e) { AppLog.add(this, "문 못 엶 " + e.getClass().getSimpleName() + " " + e.getMessage()); return; }
+        server = ss; AppLog.add(this, "문 엶");
         while (server == ss) {
             Socket s = null;
             try { s = ss.accept(); }
@@ -301,6 +303,7 @@ public class MicService extends Service {
             StringBuilder sb = new StringBuilder(); int c, n = 0;
             while ((c = in.read()) >= 0 && n++ < 8192) { sb.append((char) c); int L = sb.length(); if (L >= 4 && sb.charAt(L - 4) == '\r' && sb.charAt(L - 3) == '\n' && sb.charAt(L - 2) == '\r' && sb.charAt(L - 1) == '\n') break; }
             String req = sb.toString(), key = header(req, "Sec-WebSocket-Key"), origin = header(req, "Origin");
+            { String line = req.split("\r\n")[0]; AppLog.add(this, "두드림 " + (line.length() > 40 ? line.substring(0, 40) : line) + " 에서=" + origin + (key.isEmpty() ? " (웹소켓 아님)" : "")); }
             if (key.isEmpty() || !ORIGIN.equals(origin)) { os.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes("US-ASCII")); os.flush(); s.close(); return; }
             String acc = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes("US-ASCII")), Base64.NO_WRAP);
             os.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + "\r\n\r\n").getBytes("US-ASCII")); os.flush();

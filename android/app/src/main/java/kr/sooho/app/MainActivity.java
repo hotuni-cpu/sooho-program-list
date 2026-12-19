@@ -585,7 +585,8 @@ public class MainActivity extends Activity {
     /* 여는 차례: 노란 앱은 마이크 허락 → 마이크 대기 일 → 브라우저, 주황 앱은 바로 브라우저 */
     void proceedOpen() {
         if (true) {   // 주황 앱도 같은 길 (12-19 23:18)
-            if (filesAsk()) return;   // 돌아오면 onResume 이 이어서 연다
+            AppLog.add(this, "앱 켬 마이크허락=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " 파일허락=" + MicService.fsOk());
+            if (filesAsk()) { AppLog.add(this, "모든 파일 접근 화면 띄움"); return; }   // 돌아오면 onResume 이 이어서 연다
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
             else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
             return;
@@ -647,7 +648,7 @@ public class MainActivity extends Activity {
     }
     void gateFail() { if (gateHold) { gateHold = false; proceedOpen(); } }   // 새 판 설치가 안 되면 지금 판으로 그냥 연다
     void startMicService() {
-        try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { /* 못 띄우면 브라우저 마이크로(예전대로) */ }
+        try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { AppLog.add(this, "일 띄우기 실패 " + e.getClass().getSimpleName() + " " + e.getMessage()); /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }
     void openInBrowser() {
         Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp&pkg=" + getPackageName())   /* pkg: 폴더 단추가 이 앱으로 바로 오게(어느 앱으로 열지 묻지 않게, 12-19 23:30) */);   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄

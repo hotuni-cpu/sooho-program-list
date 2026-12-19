@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 01:46">
+  <meta name="sooho-upgrade" content="2026-12-20 02:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6012,6 +6012,7 @@ const GPV_BOOST = (() => {
       return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } };
   window.__gpvAllParts = (was, now) => viewNow(() => allPartsPick(was, now));
   function allPartsPick(was, now) { try { if (!S.score || S.mode === 'doc') return;
+      setTimeout(drumSyncPanel,0);
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
       if(now!==ALLP) S.stopPartRead?.();
@@ -12361,6 +12362,7 @@ const GPV_BOOST = (() => {
 
   function drawCursor(tick) {
     if (voxCover()) return;
+    tick=drumViewTick(tick);
     const rawTick = tick;
     tick = curSnap(tick);
     const ovl = $('ovl');
@@ -12417,9 +12419,11 @@ const GPV_BOOST = (() => {
   function curSnap(tick) { if (!ENS.on && !S.playing) return tick; if (S.hz && !ENS.on) return tick;   /* 악보한줄로: 박마다 끊지 않고 부드럽게 (12-16 09:44 수호: 「끈기면서 가면 안돼 스크롤 하듯이 부드럽게」) */ try { const x = beatOf(tick); return x ? x.bs : tick; } catch (e) { return tick; } }
   function cursorFast(tick) {
     if (voxCover()) return;
+    const commonTick=tick;
+    tick=drumViewTick(tick);
     const rawTick = tick;
     tick = curSnap(tick);
-    const c = CUR.c; if (!c || tick < c.s || tick >= c.e || !c.beat || !c.beat.isConnected) { drawCursor(rawTick); return; }
+    const c = CUR.c; if (!c || tick < c.s || tick >= c.e || !c.beat || !c.beat.isConnected) { drawCursor(commonTick); return; }
     const x = cursorPosition(c.list, c.bb, tick, c.s, c.e, rawTick);
     if (S.hzView?.glide?.line) return;
     const xs = x.toFixed(1); if (c.beat.dataset.x === xs) return;
@@ -12723,6 +12727,7 @@ const GPV_BOOST = (() => {
        합주 때는 기기끼리 맞춘 시계로 따로 한다(ensBeat). 여기는 커서 자리(틱)만으로 — 그 박을 아직 못 보였으면 0.17초 안에서 한 번은 보여 준다 */
     if (!ENS.on && el.app.classList.contains('hl-green')) { try { let c = 'W'; if (S.playing) { const x = beatOf(tick); if (x) { const ms = (metMs(tick) - metMs(x.bs)) / Math.max(0.05, spd()); if (ms >= 0 && (ms < 100 || (ENS.shownKey !== x.key && ms < 170))) { ENS.shownKey = x.key; c = x.b === 0 ? 'R' : 'G'; } } } ensBarColor(c); } catch (e) { /* 무시 */ } }
     if (fast) cursorFast(tick); else drawCursor(bkOn() ? bkNow() : tick);
+    tick=drumViewTick(tick);
     if (isFlow()) {
       const p = pageForTick(tick);
       if (p != null && p !== S.page) { S.page = p; pageLabels(p); }
@@ -12949,7 +12954,7 @@ const GPV_BOOST = (() => {
       const es = entries();
       if (es.length && barIndex == null && ENS.on && !NE.on && ENS.posTick != null) seekTick(ENS.posTick, false);   // 합주: 악보를 눌러 정한 자리에서 (12-16 수호)
       else if (es.length && barIndex == null) { seekTick(es[0].start, false); try { showPage(0, true); } catch (e) { /* 무시 */ } }   // 단추: 언제나 첫 마디
-      else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(offset == null ? es[j].start : Math.min(es[j].start + offset, es[j].end - 1), false); }   // 한 줄은 짚은 음에서 시작
+      else if (es.length) { const j = Core.pickOccurrence(es, barIndex, S.lastTick || 0); if (j >= 0) seekTick(drumViewTick(offset == null ? es[j].start : Math.min(es[j].start + offset, es[j].end - 1),true), false); }   // 한 줄은 짚은 음에서 시작
       S.playStart = S.lastTick || 0;
       if (ENS.on && !NE.on) { ensLead(S.lastTick); return; }
       if (isMuted() || CLK.silent) { if (S.api && metCountIn()) return; S.ciKeep = true; togglePlay(); S.ciKeep = false; return; }
@@ -13379,8 +13384,8 @@ const GPV_BOOST = (() => {
     const j = Core.pickOccurrence(es, barIndex, S.lastTick);
     if (j < 0) return;
     const entry = es[j];
-    if (offset == null) { seekTick(entry.start, true); return; }
-    const tick = clamp(entry.start + offset, entry.start, entry.end - 1);
+    if (offset == null) { seekTick(drumViewTick(entry.start,true), true); return; }
+    const tick = drumViewTick(clamp(entry.start + offset, entry.start, entry.end - 1),true);
     cancelReturnToStart();
     clearTimeout(seekCheckTimer);
     S.hzManual = false;
@@ -17472,6 +17477,7 @@ const GPV_BOOST = (() => {
   }
   // 싱크를 악보에 넣기: 마디마다 「소리의 몇 밀리초」
   function auxApply(score, sync) {
+    drumMapCache=null;
     auxOldTempo(sync);
     auxTempoFit(score, sync);   // 빠르기를 먼저 (구간 빠르기를 넣으면 악보 시각이 바뀜)
     const T = auxScoreTimes(score), pts = [], src = AUX.mixBytes || AUX.bytes;
@@ -20663,7 +20669,122 @@ const GPV_BOOST = (() => {
        🎯 싱크 맞추기·싱크 고르기·⚡ 자동완성은 눌렀을 때 전처럼 새로 맞춘다 */
     auxRecOk().then(() => { try { syncOkLabel(); } catch (e) { /* 무시 */ } });
   }
+  // 공통 시간표는 그대로 두고 드럼 타격과 드럼 화면의 커서만 서로 역방향으로 변환한다.
+  let drumMapCache=null;
+  function drumSelected(){
+    return !allPartsOn() && !!S.score?.tracks[S.trackIndex]?.staves[0]?.isPercussion;
+  }
+  function drumCurve(xs,ys,x){
+    let l=0,r=xs.length-1;
+    while(r-l>1){const k=(l+r)>>1;if(xs[k]<=x)l=k;else r=k;}
+    return ys[l]+(x-xs[l])*(ys[r]-ys[l])/(xs[r]-xs[l]);
+  }
+  function drumMap(score,sync,i){
+    const tr=score?.tracks[i],part=sync?.drumParts?.[i],bars=score?.masterBars;
+    if(!part || !tr?.staves[0]?.isPercussion || part.name!==tr.name || !Array.isArray(part.pts) || part.pts.length!==bars.length+1)return null;
+    if(drumMapCache?.part===part && drumMapCache.score===score && drumMapCache.sync===sync && drumMapCache.cache===S.api?.tickCache)return drumMapCache;
+    const T=auxBarTimes(score),ticks=bars.map(b=>b.start),last=bars.at(-1);
+    ticks.push(last.start+last.calculateDuration());
+    const raw=[],common=[];
+    for(let j=0;j<ticks.length;j++){
+      const t=auxBarAt(sync,T,j);
+      raw.push(t);common.push(ticks[j]);
+      const beats=sync.beats?.[j];
+      if(j<bars.length && Array.isArray(beats) && sync.pts?.length===ticks.length){
+        const end=auxBarAt(sync,T,j+1);
+        for(let k=1;k<beats.length;k++){
+          const time=t+beats[k]-sync.pts[j];
+          if(time>raw.at(-1) && time<end){raw.push(time);common.push(ticks[j]+(ticks[j+1]-ticks[j])*k/beats.length);}
+        }
+      }
+    }
+    const ordered=a=>a.every((v,k)=>Number.isFinite(v)&&(!k||v>a[k-1]));
+    if(!ordered(raw)||!ordered(ticks)||!ordered(part.pts))return null;
+    // 도돌이표로 같은 마디가 다시 나와도 이번 회차를 벗어나지 않도록 각 마디의 재생 위치를 기준으로 한다.
+    const es=score===S.score?entries():[];
+    const end=es.at(-1)?.end||ticks.at(-1);
+    function origin(t){
+      const e=es[Core.findEntry(es,t)];
+      return e && ticks[e.index]!=null?e.start-ticks[e.index]:0;
+    }
+    const forward=t=>{const o=origin(t);return o+drumCurve(raw,common,drumCurve(ticks,part.pts,t-o));};
+    const reverse=t=>{const o=origin(t);return o+drumCurve(part.pts,ticks,drumCurve(common,raw,t-o));};
+    return drumMapCache={score,sync,part,forward,reverse,end,cache:S.api?.tickCache};
+  }
+  function drumViewTick(tick,seek=false){
+    if(!AUX.sync?.drumParts || S.sound==='midi' || !drumSelected())return tick;
+    const map=drumMap(S.score,AUX.sync,S.trackIndex);
+    return map?clamp(Math.round((seek?map.forward:map.reverse)(tick)),0,map.end-1):tick;
+  }
+  function drumMixTiming(handler,score,sync){
+    if(!sync?.drumParts)return;
+    const maps=score.tracks.map((_,i)=>drumMap(score,sync,i)),add=handler.addNote;
+    handler.addNote=function(track,start,length,key,velocity,channel){
+      const map=maps[track];
+      if(map){
+        const at=Math.round(map.forward(start));
+        if(at<0 || at>=map.end)return;
+        length=Math.max(1,Math.round(map.forward(start+length))-at);start=at;
+      }
+      return add.call(this,track,start,length,key,velocity,channel);
+    };
+  }
+  function drumSyncPanel(){
+    const p=AUX.pad,go=p?.querySelector('[data-a="syncgo"]');
+    if(!go)return;
+    const on=drumSelected(),map=on&&drumMap(S.score,AUX.sync,S.trackIndex);
+    go.textContent=on?'🎯 드럼만 싱크 맞추기':'🎯 싱크 맞추기';
+    go.dataset.originalTitle??=go.title;
+    go.title=on?'다른 파트의 싱크와 곡 빠르기를 유지합니다.':go.dataset.originalTitle;
+    const row=p.querySelector('#drumSyncScope');
+    row.querySelector('[data-a="drum-go"]').textContent=map?'드럼만 다시 맞추기':'드럼만 싱크 맞추기';
+    row.hidden=!on;
+    row.querySelector('span').textContent=map?'드럼 전용 싱크 적용 중 · 첫 마디 '+map.part.pts[0].toFixed(2)+'초':'드럼만 다시 맞춥니다. 다른 파트는 그대로 유지됩니다.';
+    row.querySelector('[data-a="drum-reset"]').hidden=!map;
+  }
+  function commitDrumSync(part){
+    const i=S.trackIndex,parts={...AUX.sync.drumParts};
+    if(part)parts[i]=part;else delete parts[i];
+    const next={...AUX.sync,drumParts:parts};
+    if(!Object.keys(parts).length)delete next.drumParts;
+    if(part && !drumMap(S.score,next,i))throw Error('마디 시각이 맞지 않아 기존 싱크를 유지합니다.');
+    syncUndoPush(part?'드럼만 싱크 맞추기':'드럼을 공통 싱크로 복원');
+    AUX.sync=next;
+    S.mixToken++;S.synthKey='';S.synthL=S.synthR=S.synMemUrl=null;
+    if(S.sound==='mix')S.mixReady=false;
+    if(S.sound==='mix')scheduleMix(0);
+    auxSave();drumSyncPanel();drawCursor(S.lastTick||0);
+    toast(part?'드럼만 다시 맞췄어요. 다른 파트와 곡 빠르기는 그대로예요.':'드럼을 공통 싱크로 되돌렸어요.',4500);
+  }
+  async function syncDrumOnly(reset=false){
+    if(!drumSelected() || !AUX.sync || !AUX.bytes || AUX.busy || REC.busy)return;
+    const score=S.score,i=S.trackIndex,tr=score.tracks[i],audio=AUX.bytes,base=AUX.sync,signature=syncSigOf(base);
+    const current=()=>score===S.score && tr===S.score.tracks[S.trackIndex] && i===S.trackIndex && drumSelected() && audio===AUX.bytes && base===AUX.sync && signature===syncSigOf(base);
+    if(S.playing)togglePlay();
+    if(reset){if(base.drumParts?.[i])commitDrumSync(null);return;}
+    AUX.busy=true;
+    try{
+      busy('드럼 타격만 음원에 맞추는 중…');
+      const T=auxScoreTimes(score,i),engine=STEM();
+      let result;
+      if(AUX.stem && engine)try{
+        const mono=await engine.stemMono(AUX.stem.key,'drums');
+        if(current() && mono?.length)result=await auxSyncFromMono(mono,engine.SR,T,'drums');
+      }catch(e){console.warn('드럼 분리 음원 대신 원곡 사용',e);}
+      if(!current())return;
+      if(!result){
+        const buf=await auxDecode(audio);
+        if(!current())return;
+        result=await auxSyncFromMono(auxMonoOf(buf),buf.sampleRate,T,'');
+      }
+      if(!current())return;
+      if(result?.method!=='drum')throw Error('드럼 타격을 충분히 찾지 못해 기존 싱크를 유지합니다.');
+      commitDrumSync({name:tr.name,pts:result.pts});
+    }catch(e){if(current())toast('드럼 싱크 확인 · '+e.message,6000);}
+    finally{busy(null);AUX.busy=false;}
+  }
   async function syncGo() {
+    if(drumSelected())return syncDrumOnly();
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return;
     const k = recKey();
     if (AUX.goKey === k && AUX.sync) { AUX.goN = (AUX.goN || 0) + 1; try { const r = syncLearnRow(); AIHelp && AIHelp.record && AIHelp.record('sync-redo', r); } catch (e) { /* 무시 */ } } else AUX.goN = 0;
@@ -22240,7 +22361,7 @@ const GPV_BOOST = (() => {
     const E = STEM(); if (!E) return;
     if (a === 'sep') { stemRun(); return; }
     if (a === 'sepstop') { E.stop(); return; }
-    if (a === 'restem') { auxReanalyze(true); return; }
+    if (a === 'restem') { if(drumSelected())syncDrumOnly();else auxReanalyze(true); return; }
     if (!AUX.stem || !AUX.mix) return;
     if (a.indexOf('inst-') === 0) { stemInstMute(a.slice(5)); return; }
     if (a === 'ps-reset') { AUX.mix = E.presetMix('all'); try { if (el.rngAudio && +el.rngAudio.value !== 100) { el.rngAudio.value = 100; el.rngAudio.dispatchEvent(new Event('input')); el.rngAudio.dispatchEvent(new Event('change')); } } catch (e) { console.warn(e); } }
@@ -24210,6 +24331,7 @@ const GPV_BOOST = (() => {
       const p = document.createElement('aside'); p.id = 'auxPad'; p.className = 'drawer'; p.hidden = true; p.setAttribute('aria-label', '음원 연결');
       p.innerHTML = '<div class="drawer-head"><h2>음원 연결</h2><button type="button" class="btn ax" data-a="x">닫기</button></div><div class="drawer-body">' +
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
+        '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span><button type="button" data-a="drum-go">드럼만 싱크 맞추기</button> <button type="button" data-a="drum-reset">드럼을 공통 싱크로 복원</button></div>' +
         /* 음원 교체 (12-14 19:54 수호: 「여기에 음원교체 버튼 넣어줘」) — 음원 연결 창 위쪽, 아래의 「📂 소리 파일 바꾸기」와 같은 일 */
         '<div class="r act"><button type="button" data-a="ch" style="flex:1;min-height:44px;font-weight:700" title="지금 연결된 소리(MP3·동영상)를 다른 파일로 바꿔요">📂 음원 교체</button></div>' +
         /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
@@ -24280,6 +24402,9 @@ const GPV_BOOST = (() => {
         if (a === 'algosave') { algoSaveCur(); return; }
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
         if (a === 'syncgo') { syncGo(); return; }
+        if (a === 'drum-go') { syncDrumOnly();return; }
+        if (a === 'drum-reset') { syncDrumOnly(true);return; }
+        if (a === 're' && drumSelected()) { syncDrumOnly();return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
         if (a === 'tm-score' || a === 'tm-audio') { const q = document.querySelector('#tempoSeg [data-tm="' + a.slice(3) + '"]'); if (q) q.click(); return; }   // 악보 조절의 빠르기 옵션을 그대로 누른다(한 곳에서 처리)
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
@@ -24306,6 +24431,7 @@ const GPV_BOOST = (() => {
     try { auxPanelFill(); } catch (e) { try { localStorage.setItem('gpv.auxPanelErr', JSON.stringify({ t: Date.now(), m: String(e && e.message), s: String(e && e.stack || '').slice(0, 600) })); } catch (e2) { /* 무시 */ } console.warn('음원 연결 창 채우기', e); }
   }
   function auxPanelFill() {
+    drumSyncPanel();
     document.getElementById('auxName').textContent = '🎵 ' + AUX.name;
     try { syncOkLabel(); } catch (e) { /* 무시 */ }
     { const inf = document.getElementById('auxInfo'), full = '첫 마디가 소리의 ' + (AUX.sync.off + (AUX.sync.nudge || 0)).toFixed(2) + '초 · 악보 빠르기 ♩=' + (AUX.sync.scoreBpm ? Math.round(AUX.sync.scoreBpm * 10) / 10 : '') + (AUX.sync.conf ? ' · 맞춤 확신 ' + AUX.sync.conf + (AUX.sync.conf < 1.6 ? ' (낮음)' : '') : '');
@@ -25426,6 +25552,7 @@ const GPV_BOOST = (() => {
   function synthKeyNow(own) {   // own: 열린 파일만(다른 파일의 파트는 따로 저장)
     const g = own ? [] : guestsOn().map(x => [x.ver, guestVol(x), x.eq, x.fx]);
     return JSON.stringify({
+      drumParts:AUX.sync?.drumParts,
       t: S.tracks.map((st, i) => [effectiveVolume(i), st.override, st.eq, st.fx, st.capo, st.drumTones]),
       ...(g.length ? {g, oct:TRN.oct || 0} : {})
     });
@@ -25591,6 +25718,7 @@ const GPV_BOOST = (() => {
     const gen = (withPlan) => {
       const midi = new M.MidiFile();
       const handler = new M.AlphaSynthMidiFileHandler(midi);
+      drumMixTiming(handler,score,AUX.sync);
       const g = new M.MidiFileGenerator(score, settings, handler);
       g.applyTranspositionPitches = false;
       g.generate();
@@ -26407,6 +26535,7 @@ const GPV_BOOST = (() => {
       if(NE.on)neSelect(null);
       neUseTrack(Number(el.selTrack.value));
       S.trackIndex = Number(el.selTrack.value);
+      drumSyncPanel();
       if (S.score && (S.score.__wordClock || S.score.tracks.length > 1)) applySolfa(S.score);
       S.fitPasses = 0; S.layoutReady = false;
       el.paper.classList.add('is-rendering');

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 23:47">
+  <meta name="sooho-upgrade" content="2026-12-19 23:49">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18342,7 +18342,7 @@ const GPV_BOOST = (() => {
       if ((!win && !ph) || /SoohoApp\//.test(navigator.userAgent || '')) return Promise.resolve(null);
       if (this.p && Date.now() - this.at < 30000 && !(ask && this.need)) return this.p;
       this.at = Date.now();
-      if (ph) return this.p = (async () => (ap && await this.appRoot()) || (this.phone() ? this.phoneRoot(ask) : null))().catch(e => { console.warn('곡 폴더', e); return null; });
+      if (ph) return this.p = (async () => ap ? this.appRoot() /* 앱이 연 탭에서는 전에 고른 폴더(Download/녹음 등)에 쓰지 않는다 — 앱이 안 이어지면 브라우저 안에만 (12-19 23:49 수호: 「왜 원래 자리에 저장해」) */ : (this.phone() ? this.phoneRoot(ask) : null))().catch(e => { console.warn('곡 폴더', e); return null; });
       const want = (async () => {
         const dk = window.claude?.use ? await window.claude.use('desktop') : window.SoohoPC ? await window.SoohoPC.desktop() : null;
         if (!dk?.fs) { this.note(window.claude?.use ? '이 창에는 파일 기능이 없음(클로드 앱으로 설치한 창이 아님)' : 'PC 도우미와 이어지지 않음'); return null; }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 20:43">
+  <meta name="sooho-upgrade" content="2026-12-19 20:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1945,6 +1945,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   <div class="drawer-body" style="gap:12px">
     <p class="hint" style="margin:0">밴드원이 함께 쓰는 악보와 음원이에요. 「열기」를 누르면 올린 사람의 음원·악기별 음원·옵션 그대로 열려요.</p>
     <button class="btn" id="shBoxBtn" type="button" style="align-self:flex-start" title="한 번 연 공유 악보는 이 기기에 넣어 둬요. 인터넷이 안 될 때도 여기서 열 수 있어요">📦 내 보관함</button>
+    <button class="btn" id="shDirBtn" type="button" style="align-self:flex-start" hidden title="공유 악보와 음원을 저장할 이 기기의 폴더를 골라요. 다음부터는 그 폴더에서 열어요">📁 저장 폴더 고르기</button>
     <div id="shBox" hidden><div style="display:flex;flex-direction:column;gap:8px"><b>📦 내 보관함 — 이 기기에 받아 둔 공유 악보</b><div class="gd-msg" id="shBoxMsg" role="status"></div><div class="gd-list" id="shBoxList"></div></div></div>
     <form id="shLock" hidden style="display:flex;flex-direction:column;gap:8px"><b>🔒 암호를 넣어 주세요</b><div style="display:flex;gap:8px"><input id="shPw" type="password" inputmode="numeric" autocomplete="off" placeholder="암호" style="flex:1;min-width:0;height:40px;border:1px solid #c5d0de;border-radius:10px;padding:0 10px;font:inherit"><button class="btn primary" type="submit">확인</button></div><div class="gd-msg err" id="shPwMsg"></div></form>
     <div id="shBody" style="display:flex;flex-direction:column;gap:12px">
@@ -18225,10 +18226,35 @@ const GPV_BOOST = (() => {
      재이의 게임리스트 폴더가 없거나 도우미가 꺼져 있으면 아무것도 하지 않는다(예전처럼 이 브라우저 안에만). 파일은 지우지 않는다 */
   const PCF = {
     at: 0, p: null, q: Promise.resolve(), ix: null,
+    /* 핸드폰·태블릿 (2026-12-19 수호: 「핸드폰에서도 /내저장공간/sooho-program 안에 저장할수 있어?」 → 「'」): 공유 악보 창의 「📁 저장 폴더」로 한 번 고른 폴더(크롬의 폴더 쓰기, 손잡이는 gpv-last 'songDir').
+       고르지 않았거나 못 쓰는 브라우저는 예전처럼 브라우저 안에만. 크롬을 새로 켜서 허락이 풀렸으면 곡을 누른 그때 한 번만 묻고, 거절하면 이 화면에서는 다시 묻지 않는다 */
+    phone: () => { const u = navigator.userAgent || ''; return !!window.showDirectoryPicker && (/Android/i.test(u) || (/Linux/i.test(u) && navigator.maxTouchPoints > 0)); },
+    handleFs(h) {
+      const walk = async (p, make) => { const a = String(p).split('/').filter(Boolean), n = a.pop(); let d = h; for (const x of a) d = await d.getDirectoryHandle(x, { create: !!make }); return [d, n]; };
+      const file = async p => { const [d, n] = await walk(p); return (await d.getFileHandle(n)).getFile(); };
+      return { mkdir: async p => { await walk(p + '/x', true); }, stat: async p => ({ size: (await file(p)).size }),
+        readFile: async (p, enc) => { const f = await file(p); return enc ? f.text() : new Uint8Array(await f.arrayBuffer()); },
+        writeFile: async (p, data) => { const [d, n] = await walk(p, true), w = await (await d.getFileHandle(n, { create: true })).createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (x) { /* 무시 */ } throw e; } } };
+    },
+    async phoneRoot(ask) {
+      const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle) return null;
+      const o = { mode: 'readwrite' }; let st = await h.queryPermission(o);
+      if (st === 'prompt') { if (ask && !this.asked) { this.asked = true; this.need = false; st = await h.requestPermission(o); } else this.need = !this.asked; }
+      return st === 'granted' ? { fs: this.handleFs(h), dir: '', name: h.name } : null;
+    },
+    async dirName() { try { return (await LAST.getKey('songDir'))?.name || ''; } catch (e) { return ''; } },
+    async pick() {
+      const h = await window.showDirectoryPicker({ id: 'sooho-songs', mode: 'readwrite' });
+      if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('폴더에 저장하도록 허용하지 않았어요');
+      if (!await LAST.putKey('songDir', h)) throw new Error('고른 폴더를 기억하지 못했어요');
+      this.asked = this.need = false; this.p = null; return h.name;
+    },
     root(ask) {
-      if (!/Windows/i.test(navigator.userAgent || '') || /SoohoApp\//.test(navigator.userAgent || '')) return Promise.resolve(null);
-      if (this.p && Date.now() - this.at < 30000) return this.p;
+      const win = /Windows/i.test(navigator.userAgent || ''), ph = !win && this.phone();
+      if ((!win && !ph) || /SoohoApp\//.test(navigator.userAgent || '')) return Promise.resolve(null);
+      if (this.p && Date.now() - this.at < 30000 && !(ask && this.need)) return this.p;
       this.at = Date.now();
+      if (ph) return this.p = this.phoneRoot(ask).catch(e => { console.warn('곡 폴더', e); return null; });
       const want = (async () => {
         const dk = window.claude?.use ? await window.claude.use('desktop') : window.SoohoPC ? await window.SoohoPC.desktop() : null;
         if (!dk?.fs) return null;
@@ -18245,7 +18271,7 @@ const GPV_BOOST = (() => {
     async get(key) {
       try { const R = await this.root(); if (!R) return null; const f = (await this.index(R)).files[key]; if (!f || /(^|[\\/])\.\.([\\/]|$)/.test(f.p)) return null;
         const b = await R.fs.readFile(R.dir + '/' + f.p), u = b instanceof Uint8Array ? b : new Uint8Array(b.buffer || b);
-        if (!u.length || u.length !== f.size) return null; try { JANK.mark('PC 곡 폴더에서 읽음'); } catch (e) { /* 무시 */ } return u; } catch (e) { return null; }
+        if (!u.length || u.length !== f.size) return null; try { JANK.mark('곡 폴더에서 읽음'); } catch (e) { /* 무시 */ } return u; } catch (e) { return null; }
     },
     // 재생·합주가 끝난 뒤 하나씩 쓴다
     put(key, folder, name, bytes) {
@@ -18262,8 +18288,8 @@ const GPV_BOOST = (() => {
         ix = await this.index(R); for (const k of Object.keys(ix.files)) if (k !== key && k.split('|')[0] === same) delete ix.files[k];
         ix.files[key] = { p: rel, size: bytes.length, at: Date.now() };
         await R.fs.writeFile(R.dir + '/목록.json', JSON.stringify(ix, null, 1));
-        if (!this.said) { this.said = true; stemLogAdd({ ev: 'PC 곡 폴더에 저장', name: rel, dir: R.dir }); }
-      }).catch(e => { console.warn('PC 곡 폴더에 저장', e); }); }, 1500);
+        if (!this.said) { this.said = true; stemLogAdd({ ev: '곡 폴더에 저장', name: rel, dir: R.dir || R.name }); }
+      }).catch(e => { console.warn('곡 폴더에 저장', e); if (!this.bad) { this.bad = true; stemLogAdd({ ev: '곡 폴더 저장 실패', name, err: String(e?.name || '') + ' ' + String(e?.message || e).slice(0, 120) }); } }); }, 1500);
     },
     async file(key, folder, name, load) { const had = await this.get(key); if (had) return had; const b = await load(); this.put(key, folder, name, b); return b; },
     song: (d, it) => it?.folderTitle || shSongs.parse(d?.title || it?.title || '').base || d?.title || it?.title || '',
@@ -19048,7 +19074,7 @@ const GPV_BOOST = (() => {
     const ck = 'gpv.shFp.' + it.id + '.' + ((meta && meta.at) || it.at || 0); try { const c = localStorage.getItem(ck); if (c) return c; } catch (e) { /* 무시 */ }
     try { const by = await shGet(it.id + '.gp'); const fp = await scoreFp(AT.importer.ScoreLoader.loadScoreFromBytes(by, S.api.settings)); try { localStorage.setItem(ck, fp); } catch (e) { /* 무시 */ } return fp; } catch (e) { return ''; }
   }
-  window.__gpvShared = { songs: shSongs, hasAudio:()=>!!(AUX.name && AUX.bytes), uploadStart, uploadFinish, fresh: shFresh, contentFp: () => (S.score ? scoreFp(S.score) : Promise.resolve('')), itemFp: shItemFp, get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, uploadParts: sharedParts, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
+  window.__gpvShared = { songs: shSongs, songDir: PCF, hasAudio:()=>!!(AUX.name && AUX.bytes), uploadStart, uploadFinish, fresh: shFresh, contentFp: () => (S.score ? scoreFp(S.score) : Promise.resolve('')), itemFp: shItemFp, get: shGet, box: BOX, uploadDoc: sharedUploadDoc, openDoc: sharedOpenDoc, audioHash: () => (AUX.name && AUX.bytes ? shHash(AUX.bytes) : Promise.resolve('')), open: sharedOpen, upload: sharedUpload, uploadParts: sharedParts, newFolder: sharedNewFolder, host: () => SOUND_HOST, gpName: shGpName, upName: shUpName, renName: shRenName, mine: () => shMineAll()[songKey(shGpName())] || null, nameKey: songKey, canUpload: () => !!(S.score && S.mode !== 'doc' && !S.isSample), title: () => S.score ? ((S.score.title || '').trim() || String(S.fileName || '').replace(/\.[^.]+$/, '')) : '' };
   /* 소리 연결이 풀린 까닭을 알 수 있게 기록 (2026-12-08 수호: 「동영상 연결해서 가사 받아적기까지 했는데 어느 순간 또 없어졌네, 기억하도록 해」)
      전에는 기기 저장(IndexedDB)이 실패해도(큰 파일·공간 부족) 아무 표시가 없었다 → 기록 auxLog/<곡> 에 저장·되살리기·끊기를 남기고, 저장에 실패하면 알린다(잘못된 일이라 알림) */
   function auxLog(o) {
@@ -31090,6 +31116,13 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
     }).catch(function () { M.textContent = '보관함을 읽지 못했어요'; });
   }
   $('shBoxBtn').addEventListener('click', function () { boxShow(!boxOn); });
+  /* 📁 저장 폴더 (핸드폰·태블릿 크롬) — 창을 열기 전에 글자를 정해 두어 단추 자리가 움직이지 않는다 */
+  (function () {
+    var b = $('shDirBtn'), D = SH() && SH().songDir; if (!b || !D || !D.phone()) return;
+    var label = function (n) { b.textContent = n ? '📁 저장 폴더: ' + n : '📁 저장 폴더 고르기'; };
+    b.hidden = false; D.dirName().then(label);
+    b.addEventListener('click', function () { D.pick().then(label, function (e) { if (e && e.name === 'AbortError') return; window.__gpvToast ? window.__gpvToast('폴더를 정하지 못했어요: ' + ((e && e.message) || e)) : alert('폴더를 정하지 못했어요: ' + ((e && e.message) || e)); }); });
+  })();
   function show(on) { panel.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on && boxOn) { boxRender(); return; } if (on) { lockUI(); if (unlocked && !loaded) load(); else if (!unlocked) autoKey(); } }
   function fmtAt(at) { return at ? new Date(at).toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''; }
   // 공유 목록과 모든 파트에 같은 권한, 폴더, 곡 묶음을 사용한다.

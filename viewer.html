@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 19:50">
+  <meta name="sooho-upgrade" content="2026-12-19 19:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3485,7 +3485,9 @@ const GPV_BOOST = (() => {
       ['pointerdown', 'keydown', 'wheel'].forEach(n => window.addEventListener(n, () => { D.inT = performance.now(); }, { capture: true, passive: true }));
       window.addEventListener('resize', () => { D.rsT = performance.now(); }, { passive: true });
       const hold = () => S.playing && !S.forceRender;   /* 12-19 19:19 수호 「커서를 버벅이게, 음원이 끊기게 하는 요소 모두 개선」 — 누른 직후·창 크기 바뀜도 예외 없이, 재생 중에는 그리지 않고 멈추면 한 번 (끊김 기록: 재생 중 그리기마다 2~6초 멈춤) */
-      ['render', 'renderScore'].forEach(k => { const f0 = api[k]; api[k] = function () { if (hold()) { if (k === 'renderScore') D.s = Array.from(arguments); else D.r = true; D.n++; if (D.n === 1 || D.n % 10 === 0) try { JANK.mark('재생 중 악보 그리기 미룸 ' + D.n); } catch (e) { /* 무시 */ } return; } return f0.apply(this, arguments); }; });
+      /* 미룰 때는 지금 악보를 흐리게 두지 않는다 — 부르는 쪽이 먼저 흐리게(is-rendering) 해 놓아서 멈출 때까지 회색 옛 화면이 남았다 (12-19 수호: 「모든악기 한줄로 하면 이 화면이 오래 나와」) */
+      const stay = () => { if (S.score && S.score === S.lastDrawnScore && S.systems && S.systems.length) { S.layoutReady = true; el.paper.classList.remove('is-rendering'); } };
+      ['render', 'renderScore'].forEach(k => { const f0 = api[k]; api[k] = function () { if (hold()) { stay(); if (k === 'renderScore') D.s = Array.from(arguments); else D.r = true; D.n++; if (D.n === 1 || D.n % 10 === 0) try { JANK.mark('재생 중 악보 그리기 미룸 ' + D.n); } catch (e) { /* 무시 */ } return; } if (k === 'render') D.r = false; return f0.apply(this, arguments); }; });
       setInterval(() => { if (S.playing || (!D.r && !D.s)) return; const sArgs = D.s, r = D.r; D.s = null; D.r = false; D.n = 0; try { if (sArgs) api.renderScore.apply(api, sArgs); else if (r) api.render(); } catch (e) { console.warn('미룬 악보 그리기', e); } }, 400); }
     // 그릴 때마다 가사 줄 자리(타브만 볼 때는 타브 아래)를 맞춘다
     /* 그리기 한 번으로 (2026-12-02 수호: 「핸드폰에서 악보를 그리는 중이 너무 오래 걸려」): alphaTab 은 글꼴이 다 준비되기 전에 그리라고 하면
@@ -5999,12 +6001,13 @@ const GPV_BOOST = (() => {
   /* 내 악기 창: 지금 악보에 그 악기의 악보(음이나 가사가 있는 트랙)가 있는지 (12-15 20:31 수호: 「악보가 있는 악기는 연하게 색깔이 들어온다.」) */
   window.__gpvPartHas = function (part) { try { if (!S.score || S.mode === 'doc') return false; if(S.partSheet?.owner===S.score && S.partSheet.extra.has(part))return true; const k = partTrackOf(S.score, part); if (k < 0) return false;
       return S.score.tracks[k].staves.some(st => st.bars.some(b => b.voices.some(v => v.beats.some(bt => (bt.notes && bt.notes.length) || (bt.lyrics || []).some(x => x && String(x).trim()))))); } catch (e) { return false; } };
-  window.__gpvAllParts = function (was, now) { try { if (!S.score || S.mode === 'doc') return;
+  window.__gpvAllParts = (was, now) => viewNow(() => allPartsPick(was, now));
+  function allPartsPick(was, now) { try { if (!S.score || S.mode === 'doc') return;
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
       if(now!==ALLP) S.stopPartRead?.();
       if(now===ALLP && !S.isSample && !NE.on && window.__gpvShared?.canReadParts?.()){
-        partBlank(false); allPartsRedraw(); S.readParts(); return;
+        partBlank(false); allPartsRedraw(); S.readParts(true); return;
       }
       if(now!==ALLP && S.partSheet?.owner===S.score && S.partSheet.extra.has(now)){
         const {extra,group}=S.partSheet;
@@ -6019,7 +6022,7 @@ const GPV_BOOST = (() => {
       if (was === ALLP && S.hz) { hzApply(); S.fitPasses = 0; S.layoutReady = false; }   // 가로 한 줄에서 나올 때: 페이지 모양으로 다시
       const k = partTrackOf(S.score, now); if (k < 0) { partBlank(true); if (was === ALLP) { try { S.api.render(); } catch (e) { /* 무시 */ } } return; }
       const wasBlank = el.paper.classList.contains('no-part'); partBlank(false);
-      if (k !== S.trackIndex) { if (was === ALLP) { try { applySolfa(S.score); } catch (e) { /* 무시 */ } } el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } finally { setTimeout(viewSoundSync, 0); } };
+      if (k !== S.trackIndex) { if (was === ALLP) { try { applySolfa(S.score); } catch (e) { /* 무시 */ } } el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); } else if (was === ALLP || wasBlank) allPartsRedraw(); } catch (e) { console.warn('내 악기: 악보 바꾸기', e); } finally { setTimeout(viewSoundSync, 0); } }
   function guessTrack(score) {
     const tracks = score.tracks;
     const bassProgram = t => !t.isPercussion && t.playbackInfo.program >= 32 && t.playbackInfo.program <= 39;
@@ -11891,7 +11894,9 @@ const GPV_BOOST = (() => {
     S.hz = on; el.paper.classList.toggle('hz', on); el.app.classList.toggle('hz-mode', on); if (!on) el.paper.scrollLeft = 0;
     if (d.layoutMode !== m) { d.layoutMode = m; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } } }
   { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
-      savePartView(); workTouch("view"); hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } } }); } }
+      savePartView(); workTouch("view"); hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); viewNow(() => { try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } }); } }); } }
+  /* 보기를 바꾸는 단추(악보한줄로·내 악기)를 직접 누른 것은 재생 중에도 바로 한 번 그린다. 저절로 들어온 그리기는 그대로 멈출 때까지 미룬다 */
+  function viewNow(fn) { S.forceRender = true; try { return fn(); } finally { S.forceRender = false; } }
   /* 따라가기 (09:41 수호: 「커서가 30%지점까지 가면 커서는 이제 가만히 있고 악보가 우에서 좌로 흐르듯이 … 마지막 마디가 오면 악보는 그만오고 커서가 끝까지」)
      재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 직접 이동한 뒤에는 재생을 다시 시작하거나 위치를 지정할 때까지 화면을 유지한다.
      멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
@@ -30495,10 +30500,11 @@ const GPV_BOOST = (() => {
     // 한 곡의 같은 판만 메모리에 둔다. 음원·원본 PDF·공유 수정은 요청하지 않는다.
     let partJob=null, partFiles=new Map();
     S.cancelPartRead=()=>{partJob=null;partFiles.clear();S.partSheet=null;gaugeEnd('partRead');window.__gpvMyInstLabel?.();};
-    S.readParts=async function(){
+    S.readParts=async function(pressed){   // pressed: 사람이 「모든 파트」를 누름 → 받은 파트도 재생 중에 바로 펼친다
       const owner=S.score, files=S.curFiles, file=S.fileName;
-      if(partJob?.owner===owner)return;
-      const job=partJob={owner,t:performance.now()};
+      if(partJob?.owner===owner){if(pressed)partJob.pressed=true;return;}
+      const job=partJob={owner,pressed,t:performance.now()};
+      const redraw=()=>job.pressed?viewNow(allPartsRedraw):allPartsRedraw();
       const current=()=>job===partJob&&S.score===owner&&S.curFiles===files&&S.mode!=='doc'&&allPartsOn()&&!NE.on;
       const link=(S.shItem?.fileName===file && S.shItem) || S.partResumeLink || shMineAll()[songKey(shGpName())];
       let selection, failed=0;
@@ -30539,13 +30545,13 @@ const GPV_BOOST = (() => {
           const b=$('btnMyInst');
           if(b)b.title+=' · 추가 악보 '+parts.length+'개 (공유폴더에서 받음 '+fetched+'개, 기기에서 열기 '+(parts.length-fetched)+'개)';
         }
-        allPartsRedraw();window.__gpvRefreshPartMenu?.();
+        redraw();window.__gpvRefreshPartMenu?.();
         if(failed)toast('공유 악보 '+failed+'개를 못 받았어요. 받은 파트부터 펼쳤어요. 모든 파트를 다시 누르면 재시도해요.',5000);
       }catch(e){
         if(!current())return;
         console.warn('공유 파트 보기',e);
         if(!S.partSheet)try{S.partSheet=sharedSheet(owner,null,[]);}catch(_){}
-        allPartsRedraw();
+        redraw();
         toast('공유 파트를 불러오지 못했어요. '+(e.message||'다시 시도해 주세요.'),4500);
       }finally{if(partJob===job){partJob=null;gaugeEnd('partRead');}}
     };

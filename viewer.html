@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 22:03">
+  <meta name="sooho-upgrade" content="2026-12-19 22:18">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18238,6 +18238,40 @@ const GPV_BOOST = (() => {
         readFile: async (p, enc) => { const f = await file(p); return enc ? f.text() : new Uint8Array(await f.arrayBuffer()); },
         writeFile: async (p, data) => { const [d, n] = await walk(p, true), w = await (await d.getFileHandle(n, { create: true })).createWritable(); try { await w.write(data); await w.close(); } catch (e) { try { await w.abort(); } catch (x) { /* 무시 */ } throw e; } } };
     },
+    /* 노란 앱이 연 탭: 앱이 내장 저장공간/sooho-program 에 대신 읽고 쓴다 — 폴더를 고르지 않는다 (2026-12-19 22:09 수호: 「사람들이 그걸 하겠어? 지금부터라도 거기로 받게 고치라고」).
+       앱의 이 기기 안 연결(ws://127.0.0.1:47615/fs, android MicService 머리말). 한 번에 하나씩 묻고 답을 기다린다. 앱이 옛 판이거나 「모든 파일 접근」을 안 켰으면 예전처럼 고른 폴더로 */
+    appTab: () => { try { return sessionStorage.getItem('sooho.appMic') === '1' && !!window.WebSocket; } catch (e) { return false; } },
+    appFs() {
+      const A = this.A || (this.A = { ws: null, q: Promise.resolve() });
+      const open = () => new Promise((res, rej) => {
+        if (A.ws && A.ws.readyState === 1) return res(A.ws);
+        let ws; try { ws = new WebSocket(window.__gpvAppFsWs || 'ws://127.0.0.1:47615/fs'); } catch (e) { return rej(e); }
+        ws.binaryType = 'arraybuffer'; const t = setTimeout(() => { try { ws.close(); } catch (e) { /* 무시 */ } rej(new Error('앱이 답하지 않음')); }, 4000);
+        ws.onopen = () => { clearTimeout(t); A.ws = ws; res(ws); }; ws.onerror = () => { clearTimeout(t); rej(new Error('앱과 이어지지 않음')); };
+        ws.onclose = () => { if (A.ws === ws) A.ws = null; };
+      });
+      const call = (cmd, body) => { const run = async () => {
+          const ws = await open();
+          return await new Promise((res, rej) => {
+            const done = () => { clearTimeout(t); ws.onmessage = null; ws.removeEventListener('close', lost); }, lost = () => { done(); rej(new Error('앱과 끊김')); };
+            const t = setTimeout(() => { done(); try { ws.close(); } catch (e) { /* 무시 */ } rej(new Error('앱이 답하지 않음')); }, 60000);
+            ws.addEventListener('close', lost); ws.onmessage = e => { done(); res(e.data); };
+            ws.send(cmd.join('\t')); if (body) ws.send(body);
+          }); };
+        const p = A.q.then(run, run); A.q = p.catch(() => {}); return p; };
+      const ok = async (cmd, body) => { const r = await call(cmd, body); if (typeof r !== 'string' || !/^ok\b/.test(r)) throw new Error(typeof r === 'string' ? r : '앱 답'); return r; };
+      return { info: () => call(['i']), mkdir: p => ok(['mkdir', p]), rename: (a, b) => ok(['rename', a, b]), rmdir: p => ok(['rmdir', p]),
+        stat: async p => ({ size: +(await ok(['stat', p])).slice(3) }),
+        readFile: async (p, enc) => { const r = await call(['read', p]); if (typeof r === 'string') throw new Error('없음'); return enc ? new TextDecoder().decode(r) : new Uint8Array(r); },
+        writeFile: (p, data) => ok(['write', p], typeof data === 'string' ? new TextEncoder().encode(data) : data) };
+    },
+    async appRoot() {
+      const fs = this.appFs(); let r = '';
+      try { r = await fs.info(); } catch (e) { this.note('앱: ' + String(e?.message || e).slice(0, 60)); return null; }
+      const m = /^ok (\d) (\d+)/.exec(typeof r === 'string' ? r : ''); if (!m) { this.note('앱: 곡 폴더를 모르는 판'); return null; }
+      if (m[1] !== '1') { this.note('앱: 모든 파일 접근 허락 없음'); return null; }
+      this.note('쓸 수 있음(앱)'); return { fs, dir: '', name: '내장 저장공간/sooho-program', app: true };
+    },
     async phoneRoot(ask) {
       const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle) { this.note('저장 폴더를 고르지 않음'); return null; }
       const o = { mode: 'readwrite' }; let st = await h.queryPermission(o);
@@ -18248,7 +18282,7 @@ const GPV_BOOST = (() => {
       return { fs: this.handleFs(d), dir: '', name: this.showName(h.name) };
     },
     showName: n => !n || n === 'sooho-program' ? n : n + '/sooho-program',
-    async dirName() { try { return this.showName((await LAST.getKey('songDir'))?.name || ''); } catch (e) { return ''; } },
+    async dirName() { try { if (this.appTab() && (await this.root())?.app) return '내장 저장공간/sooho-program'; } catch (e) { /* 아래로 */ } try { return this.showName((await LAST.getKey('songDir'))?.name || ''); } catch (e) { return ''; } },
     async pick() {
       const h = await window.showDirectoryPicker({ id: 'sooho-songs', mode: 'readwrite' });
       if (await h.queryPermission({ mode: 'readwrite' }) !== 'granted' && await h.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('폴더에 저장하도록 허용하지 않았어요');
@@ -18284,11 +18318,11 @@ const GPV_BOOST = (() => {
       }
     },
     root(ask) {
-      const win = /Windows/i.test(navigator.userAgent || ''), ph = !win && this.phone();
+      const win = /Windows/i.test(navigator.userAgent || ''), ap = !win && this.appTab(), ph = !win && (ap || this.phone());
       if ((!win && !ph) || /SoohoApp\//.test(navigator.userAgent || '')) return Promise.resolve(null);
       if (this.p && Date.now() - this.at < 30000 && !(ask && this.need)) return this.p;
       this.at = Date.now();
-      if (ph) return this.p = this.phoneRoot(ask).catch(e => { console.warn('곡 폴더', e); return null; });
+      if (ph) return this.p = (async () => (ap && await this.appRoot()) || (this.phone() ? this.phoneRoot(ask) : null))().catch(e => { console.warn('곡 폴더', e); return null; });
       const want = (async () => {
         const dk = window.claude?.use ? await window.claude.use('desktop') : window.SoohoPC ? await window.SoohoPC.desktop() : null;
         if (!dk?.fs) { this.note(window.claude?.use ? '이 창에는 파일 기능이 없음(클로드 앱으로 설치한 창이 아님)' : 'PC 도우미와 이어지지 않음'); return null; }
@@ -18321,9 +18355,18 @@ const GPV_BOOST = (() => {
     tap() { if (this.need && !this.asked && S.score && !S.playing && !ENS.on && ((S.shItem?.fileName === S.fileName && S.shItem) || S.partResumeLink)) this.root(true).then(R => { if (R) this.keep().catch(() => {}); }); },
     async index(R) { try { const t = await R.fs.readFile(R.dir + '/목록.json', 'utf8'), j = JSON.parse(typeof t === 'string' ? t : new TextDecoder().decode(t)); return j && j.files ? j : { v: 1, files: {} }; } catch (e) { return { v: 1, files: {} }; } },
     async get(key) {
-      try { const R = await this.root(); if (!R) return null; const f = (await this.index(R)).files[key]; if (!f || /(^|[\\/])\.\.([\\/]|$)/.test(f.p)) return null;
+      try { const R = await this.root(); if (!R) return null; const f = (await this.index(R)).files[key]; if (!f) return this.old(key); if (/(^|[\\/])\.\.([\\/]|$)/.test(f.p)) return null;
         const b = await R.fs.readFile(R.dir + '/' + f.p), u = b instanceof Uint8Array ? b : new Uint8Array(b.buffer || b);
-        if (!u.length || u.length !== f.size) return null; try { JANK.mark('곡 폴더에서 읽음'); } catch (e) { /* 무시 */ } return u; } catch (e) { return null; }
+        if (!u.length || u.length !== f.size) return null; try { JANK.mark('곡 폴더에서 읽음'); } catch (e) { /* 무시 */ } return u; } catch (e) { return this.old(key); }
+    },
+    /* 앱 폴더로 바뀌기 전에 고른 폴더(녹음/sooho-program 등)에 받아 둔 것: 다시 받지 않고 거기서 읽어 새 폴더에도 넣는다. 옛 폴더의 파일은 지우지 않는다. 허락이 풀려 있으면 묻지 않고 넘어간다 */
+    async old(key) {
+      try { const R = await this.root(); if (!R?.app || !this.phone()) return null;
+        const h = await LAST.getKey('songDir'); if (!h?.getDirectoryHandle || await h.queryPermission({ mode: 'readwrite' }) !== 'granted') return null;
+        const d = h.name === 'sooho-program' ? h : await h.getDirectoryHandle('sooho-program'), O = { fs: this.handleFs(d), dir: '' };
+        const f = (await this.index(O)).files[key]; if (!f || /(^|[\\/])\.\.([\\/]|$)/.test(f.p)) return null;
+        const u = await O.fs.readFile('/' + f.p); if (!u.length || u.length !== f.size) return null;
+        const a = f.p.split('/'); this.put(key, a[0], a.slice(1).join('/'), u); return u; } catch (e) { return null; }
     },
     // 재생·합주가 끝난 뒤 하나씩 쓴다
     put(key, folder, name, bytes) {
@@ -31302,10 +31345,10 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   $('shBoxBtn').addEventListener('click', function () { boxShow(!boxOn); });
   /* 📁 저장 폴더 (핸드폰·태블릿 크롬) — 창을 열기 전에 글자를 정해 두어 단추 자리가 움직이지 않는다 */
   (function () {
-    var b = $('shDirBtn'), D = SH() && SH().songDir; if (!b || !D || !D.phone()) return;
+    var b = $('shDirBtn'), D = SH() && SH().songDir; if (!b || !D || !(D.phone() || D.appTab())) return;
     var label = function (n) { b.textContent = n ? '📁 저장 폴더: ' + n : '📁 저장 폴더 고르기'; };
     b.hidden = false; D.dirName().then(label);
-    b.addEventListener('click', function () { D.pick().then(label, function (e) { if (e && e.name === 'AbortError') return; window.__gpvToast ? window.__gpvToast('폴더를 정하지 못했어요: ' + ((e && e.message) || e)) : alert('폴더를 정하지 못했어요: ' + ((e && e.message) || e)); }); });
+    b.addEventListener('click', function () { if (/내장 저장공간/.test(b.textContent)) return;   /* 노란 앱이 쓰는 중: 고를 것이 없다 */ if (!D.phone()) return; D.pick().then(label, function (e) { if (e && e.name === 'AbortError') return; window.__gpvToast ? window.__gpvToast('폴더를 정하지 못했어요: ' + ((e && e.message) || e)) : alert('폴더를 정하지 못했어요: ' + ((e && e.message) || e)); }); });
   })();
   /* PC 클로드 버전: 이 창이 D 드라이브에 저장하는지 보여 주고, 앱 창이면 누를 때 파일 권한을 묻는다. 자리는 처음부터 잡아 둔다 */
   var pcDir = (function () {

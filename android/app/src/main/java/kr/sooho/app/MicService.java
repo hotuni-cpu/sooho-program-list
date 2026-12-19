@@ -187,6 +187,83 @@ public class MicService extends Service {
         try { s.close(); } catch (Exception e) { /* 무시 */ }
     }
 
+    /* ===== 곡 폴더: 내장 저장공간/sooho-program (2026-12-19 22:09 수호: 「사람들이 그걸 하겠어? 지금부터라도 거기로 받게 고치라고」) =====
+       크롬은 사람이 고르지 않은 폴더에 쓰지 못한다 → 같은 문(127.0.0.1:47615)의 /fs 로 붙으면 앱이 대신 읽고 쓴다. 이 폴더 밖은 건드리지 않고, 지우는 것은 빈 폴더뿐.
+       받는 글(칸은 탭으로 나눔): i → "ok <허락 1|0> <앱판> <안드로이드판>" · stat 경로 → "ok <크기>"|"no" · read 경로 → 파일 내용(바이너리)|"no"
+       · write 경로 (바로 다음 바이너리 한 덩이가 내용) → "ok" · mkdir 경로 · rename 옛 새 · rmdir 경로(비었을 때만) → "ok". 실패는 "err 이유" */
+    static final class Msg { int op; byte[] data; }
+    static void readFull(InputStream in, byte[] b, int n) throws Exception { int got = 0; while (got < n) { int k = in.read(b, got, n - got); if (k < 0) throw new java.io.EOFException(); got += k; } }
+    // 화면이 보낸 한 덩이(여러 조각으로 나뉘어 와도 이어 붙임, 100MB 까지). 끝이면 null
+    static Msg readMsg(InputStream in, OutputStream os) throws Exception {
+        java.io.ByteArrayOutputStream acc = null; int first = -1;
+        while (true) {
+            int b0 = in.read(), b1 = in.read(); if (b0 < 0 || b1 < 0) return null;
+            int op = b0 & 0x0f; boolean fin = (b0 & 0x80) != 0; long len = b1 & 0x7f;
+            if (len == 126) len = ((in.read() & 0xff) << 8) | (in.read() & 0xff);
+            else if (len == 127) { len = 0; for (int i = 0; i < 8; i++) len = (len << 8) | (in.read() & 0xff); }
+            if (len < 0 || len > 100L * 1024 * 1024) return null;
+            byte[] mask = new byte[4]; boolean masked = (b1 & 0x80) != 0; if (masked) readFull(in, mask, 4);
+            byte[] d = new byte[(int) len]; readFull(in, d, d.length);
+            if (masked) for (int i = 0; i < d.length; i++) d[i] ^= mask[i & 3];
+            if (op == 8) return null;
+            if (op == 9) { frame(os, 10, d, d.length); continue; }
+            if (op == 10) continue;
+            if (op != 0) first = op;
+            if (fin && acc == null) { Msg m = new Msg(); m.op = first; m.data = d; return m; }
+            if (acc == null) acc = new java.io.ByteArrayOutputStream();
+            acc.write(d, 0, d.length);
+            if (acc.size() > 100 * 1024 * 1024) return null;
+            if (fin) { Msg m = new Msg(); m.op = first; m.data = acc.toByteArray(); return m; }
+        }
+    }
+    static java.io.File fsRoot() { return new java.io.File(android.os.Environment.getExternalStorageDirectory(), "sooho-program"); }
+    static boolean fsOk() { try { return Build.VERSION.SDK_INT >= 30 && android.os.Environment.isExternalStorageManager(); } catch (Exception e) { return false; } }
+    static java.io.File fsPath(String rel) throws Exception {
+        java.io.File f = fsRoot();
+        for (String part : rel.replace('\\', '/').split("/")) {
+            if (part.isEmpty() || part.equals(".")) continue;
+            if (part.equals("..") || part.indexOf('\0') >= 0) throw new java.io.IOException("경로");
+            f = new java.io.File(f, part);
+        }
+        return f;
+    }
+    static void fsSay(OutputStream os, String t) throws Exception { byte[] r = t.getBytes("UTF-8"); frame(os, 1, r, r.length); }
+    void fsConn(Socket s, InputStream in, OutputStream os) {
+        try {
+            while (!s.isClosed()) {
+                Msg m = readMsg(in, os); if (m == null) break; lastUse = System.currentTimeMillis();
+                if (m.op != 1) { fsSay(os, "err 순서"); continue; }
+                String[] p = new String(m.data, "UTF-8").split("\t", -1); String cmd = p[0];
+                try {
+                    if (cmd.equals("i")) { fsSay(os, "ok " + (fsOk() ? 1 : 0) + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT); continue; }
+                    if (cmd.equals("write")) {   // 내용은 꼭 읽는다(허락이 없어도 줄이 어긋나지 않게)
+                        Msg body = readMsg(in, os); if (body == null) break;
+                        if (!fsOk()) { fsSay(os, "err 허락"); continue; }
+                        java.io.File f = fsPath(p[1]), dir = f.getParentFile(); if (dir != null) dir.mkdirs();
+                        java.io.File tmp = new java.io.File(dir, f.getName() + ".part");
+                        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) { fo.write(body.data); }
+                        if (f.exists() && !f.delete()) { tmp.delete(); throw new java.io.IOException("덮어쓰기"); }
+                        if (!tmp.renameTo(f)) { tmp.delete(); throw new java.io.IOException("이름 바꾸기"); }
+                        fsSay(os, "ok"); continue;
+                    }
+                    if (!fsOk()) { fsSay(os, "err 허락"); continue; }
+                    if (cmd.equals("stat")) { java.io.File f = fsPath(p[1]); fsSay(os, f.isFile() ? "ok " + f.length() : "no"); }
+                    else if (cmd.equals("read")) { java.io.File f = fsPath(p[1]);
+                        if (!f.isFile() || f.length() > 100L * 1024 * 1024) { fsSay(os, "no"); continue; }
+                        byte[] d = new byte[(int) f.length()]; try (java.io.FileInputStream fi = new java.io.FileInputStream(f)) { readFull(fi, d, d.length); }
+                        frame(os, 2, d, d.length); }
+                    else if (cmd.equals("mkdir")) { java.io.File f = fsPath(p[1]); f.mkdirs(); fsSay(os, f.isDirectory() ? "ok" : "err 폴더"); }
+                    else if (cmd.equals("rename")) { java.io.File a = fsPath(p[1]), b = fsPath(p[2]); java.io.File dir = b.getParentFile(); if (dir != null) dir.mkdirs();
+                        fsSay(os, a.exists() && !b.exists() && a.renameTo(b) ? "ok" : "err 옮기기"); }
+                    else if (cmd.equals("rmdir")) { java.io.File f = fsPath(p[1]); String[] in2 = f.isDirectory() ? f.list() : null;
+                        fsSay(os, in2 != null && in2.length == 0 && !f.equals(fsRoot()) && f.delete() ? "ok" : "err 비어 있지 않음"); }
+                    else fsSay(os, "err 모르는 말");
+                } catch (Exception e) { fsSay(os, "err " + String.valueOf(e.getClass().getSimpleName() + " " + e.getMessage()).replace('\n', ' ')); }
+            }
+        } catch (Exception e) { /* 끊김 */ }
+        try { s.close(); } catch (Exception e) { /* 무시 */ }
+    }
+
     /* ===== 앱 새 판을 묻지 않고 바로 (2026-12-16 12:50 수호, Updater 머리말) — 10분마다와 크롬 화면이 열릴 때(/upd) ===== */
     volatile boolean updLoop = false;
     /* 합주 중에는 받기·설치 절대 없음 (2026-12-16 13:00 수호 「합주 중에는 다운받는 것 로딩 업데이트 절대 없어」).
@@ -224,6 +301,7 @@ public class MicService extends Service {
             String acc = Base64.encodeToString(MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes("US-ASCII")), Base64.NO_WRAP);
             os.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + acc + "\r\n\r\n").getBytes("US-ASCII")); os.flush();
             if (req.startsWith("GET /torch")) { torchConn(s, in, os); return; }
+            if (req.startsWith("GET /fs")) { fsConn(s, in, os); return; }   // 곡 폴더 (마이크는 열지 않음)
             if (req.startsWith("GET /upd")) { byte[] m = "ok".getBytes("UTF-8"); frame(os, 1, m, m.length); s.close(); checkNow(); return; }   // 크롬 화면이 열릴 때 새 판 보기   // 합주 플래시 (마이크는 열지 않음)
             // 한 번에 한 화면만: 먼저 붙어 있던 것은 끊는다
             Socket old = client; client = s; lastUse = System.currentTimeMillis();

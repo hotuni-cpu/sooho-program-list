@@ -550,6 +550,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
         if (web != null) updateScreen();
         if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) { String a = pendingApk; pendingApk = null; downloadInstall(a); }
     }
@@ -582,11 +583,27 @@ public class MainActivity extends Activity {
     /* 여는 차례: 노란 앱은 마이크 허락 → 마이크 대기 일 → 브라우저, 주황 앱은 바로 브라우저 */
     void proceedOpen() {
         if (!BuildConfig.CLAUDE) {
+            if (filesAsk()) return;   // 돌아오면 onResume 이 이어서 연다
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
             else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
             return;
         }
         openInBrowser();
+    }
+    /* 곡 폴더(내장 저장공간/sooho-program)에 쓰려면 안드로이드 11 부터 「모든 파일 접근」을 한 번 켜야 한다 (2026-12-19 22:09 수호).
+       그 설정 화면을 앱이 바로 띄운다 — 켜고 뒤로 오면 이어서 열린다. 안 켜도 앱은 그대로 열리고, 두 번 물은 뒤에는 다시 묻지 않는다 */
+    boolean filesAsking = false; long filesAskAt = 0;
+    boolean filesAsk() {
+        try {
+            if (Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()) return false;
+            android.content.SharedPreferences sp = getSharedPreferences("sooho", MODE_PRIVATE);
+            int n = sp.getInt("filesAsked", 0); if (n >= 2) return false;
+            sp.edit().putInt("filesAsked", n + 1).apply();
+            Intent it = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:" + getPackageName()));
+            filesAsking = true; filesAskAt = SystemClock.elapsedRealtime(); startActivity(it);
+            android.widget.Toast.makeText(this, "곡을 내장 저장공간/sooho-program 에 저장하려면 여기서 허용을 켜고 뒤로 돌아오세요", android.widget.Toast.LENGTH_LONG).show();
+            return true;
+        } catch (Exception e) { filesAsking = false; return false; }
     }
     void updateGate() {
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());

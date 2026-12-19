@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 23:49">
+  <meta name="sooho-upgrade" content="2026-12-20 00:00">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18284,6 +18284,30 @@ const GPV_BOOST = (() => {
       const ask = sp => fetch('http://127.0.0.1:47615/lna', { mode: 'no-cors', cache: 'no-store', targetAddressSpace: sp });
       ask('loopback').catch(() => ask('local')).catch(() => {}).then(() => this.lna()).then(again, again);
     },
+    /* 아무것도 누르지 않아도 Download/sooho-program 에 (2026-12-19 23:55~23:56 수호: 「자동으로 되야 한다고 다른사람이 그걸 할것 같애?」).
+       크롬은 화면 → 앱 연결을 허락(로컬 네트워크 액세스) 전에는 끊는다(23:51 기록: local-network-access=prompt). 그래서 화면은 앱에 직접 말하지 않고,
+       「이 곡 파일을 받아 둬」라는 목록만 공유 서버의 이 앱 칸(fix-<sha256('want|'+앱 번호)>.json, app 'sooho-want')에 올린다. 앱(MicService.wantRun)이 그 목록을 보고 서버에서 직접 받아 폴더에 넣는다.
+       앱 번호는 앱이 화면을 열 때 주소 끝에 붙여 준다(&aid=). 서버에 있는 파일만(악보·음원·나눈 음원·원본). 화면이 폴더에서 읽는 것은 앱과 이어졌을 때만 — 아니면 브라우저 안의 것 */
+    want(key, folder, name, size) {
+      try {
+        let aid = ''; try { aid = sessionStorage.getItem('sooho.appId') || ''; } catch (e) { aid = ''; } if (!/^[0-9a-f]{16}$/.test(aid) || !SOUND_HOST) return;
+        const k0 = key.split('|')[0]; let u = '';
+        if (k0.startsWith('gp:')) u = k0.slice(3) + '.gp';
+        else if (k0.startsWith('src:')) { const m = /\.([a-z0-9]{1,5})$/i.exec(name); if (m) u = k0.slice(4) + '.' + m[1].toLowerCase(); }
+        else if (k0.startsWith('stem:')) u = k0.slice(5) + '.mp3';
+        else if (k0.startsWith('audio:')) u = (this.audioSrv || {})[k0.slice(6)] || '';
+        if (!/^[A-Za-z0-9._-]{5,80}$/.test(u)) return;
+        const p = (this.clean(folder) || '그 밖의 곡') + '/' + String(name).split('/').map(x => this.clean(x)).filter(Boolean).join('/');
+        let L = []; try { L = JSON.parse(localStorage.getItem('sooho.want') || '[]') || []; } catch (e) { L = []; }
+        if (L.some(x => x.k === key && x.p === p)) return;
+        L = L.filter(x => x.k.split('|')[0] !== k0); L.push({ k: key, p, u, size: size || 0 }); L = L.slice(-300);
+        try { localStorage.setItem('sooho.want', JSON.stringify(L)); } catch (e) { /* 무시 */ }
+        clearTimeout(this.wt); this.wt = setTimeout(async () => { try {
+          const nm = 'fix-' + (await shHash(new TextEncoder().encode('want|' + aid))).slice(0, 24) + '.json';
+          const r = await fetch(SOUND_HOST + '/s/' + nm, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app: 'sooho-want', v: 1, at: Date.now(), list: L }) });
+          this.note('앱이 받을 목록 올림 ' + L.length + (r.ok ? '' : ' (서버 ' + r.status + ')')); } catch (e) { this.note('앱이 받을 목록 못 올림'); } }, 1500);
+      } catch (e) { /* 무시 */ }
+    },
     async appRoot() {
       const fs = this.appFs(); let r = '';
       try { r = await fs.info(); } catch (e) { this.note('앱: ' + String(e?.message || e).slice(0, 60)); this.appFail = true; this.lna(); return null; }
@@ -18392,7 +18416,7 @@ const GPV_BOOST = (() => {
     put(key, folder, name, bytes) {
       if (!key || !bytes?.length) return;
       afterPlay(() => { this.q = this.q.then(async () => {
-        const R = await this.root(); if (!R) return; let ix = await this.index(R); const had = ix.files[key];
+        const R = await this.root(); if (!R) { this.want(key, folder, name, bytes.length); return; } let ix = await this.index(R); const had = ix.files[key];
         const d = this.clean(folder) || '그 밖의 곡';
         if (had && had.size === bytes.length) { try { if ((await R.fs.stat(R.dir + '/' + had.p)).size === had.size) { if (await this.moveIn(R, ix, key, d)) await R.fs.writeFile(R.dir + '/목록.json', JSON.stringify(ix, null, 1)); return; } } catch (e) { /* 파일이 없어졌으면 다시 쓴다 */ } }
         const parts = String(name).split('/').map(x => this.clean(x)).filter(Boolean), same = key.split('|')[0];
@@ -18451,6 +18475,7 @@ const GPV_BOOST = (() => {
   }
   async function deviceAudio(id, d, progress = false) {
     const src = d.audioId || id, hash = String(d.audioHash || '').toLowerCase();
+    if (/^[a-f0-9]{64}$/.test(hash)) (PCF.audioSrv = PCF.audioSrv || {})[hash] = src + '.audio';   // 앱이 서버에서 직접 받을 때 쓰는 서버 파일 이름
     /* 이 기기에 같은 음원(SHA-256 같음)이 이미 있으면 받지 않는다 — 전에는 파트마다 자리가 달라 같은 음원을 파트 수만큼 또 받았다
        (2026-12-19 수호: 「내 악보함에 없을 때 그때만 공유 악보에서 내려받는 과정이 필요한 거지」) */
     let local = await localAudio(hash);
@@ -31772,7 +31797,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
 <script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden||localStorage.getItem('sooho.ensOn')==='1')return;/* 합주 중에는 업데이트 없음 (12-16 13:00 수호) */var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=20"></script>
+<script src="tuner.js?v=21"></script>
 <script>/* 내 악기 고르기 창 (2026-12-10 09:05 수호) — 고른 악기는 이 기기에 기억(gpv.myInst). 아직 고르기만(악보에 쓰는 것은 수호가 만들라고 할 때) */
 (function () {
   var order = window.__gpvPartOrder;

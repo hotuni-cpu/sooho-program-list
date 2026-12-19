@@ -611,6 +611,7 @@ public class MainActivity extends Activity {
     }
     boolean filesAsking = false; long filesAskAt = 0;
     boolean filesAsk() {
+        if (true) return false;   /* 설정 화면을 띄우지 않는다 (2026-12-19 23:56 수호: 「자동으로 되야 한다고 다른사람이 그걸 할것 같애?」) — 앱이 서버에서 직접 받아 Download/sooho-program 에 넣는 길(MicService.wantRun)은 이 허락 없이 쓴다 */
         try {
             if (Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()) return false;
             android.content.SharedPreferences sp = getSharedPreferences("sooho", MODE_PRIVATE);
@@ -651,7 +652,7 @@ public class MainActivity extends Activity {
         try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { AppLog.add(this, "일 띄우기 실패 " + e.getClass().getSimpleName() + " " + e.getMessage()); /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }
     void openInBrowser() {
-        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp&pkg=" + getPackageName())   /* pkg: 폴더 단추가 이 앱으로 바로 오게(어느 앱으로 열지 묻지 않게, 12-19 23:30) */);   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
+        Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this))   /* pkg: 폴더 단추가 이 앱으로 바로 오게(어느 앱으로 열지 묻지 않게, 12-19 23:30) */);   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
         Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
         it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

@@ -86,7 +86,7 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-19 23:49', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-20 00:00', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-19 19:02', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-16 14:52', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' },
@@ -94,7 +94,7 @@ var PROGRAMS = [
   { name: '수호 심판', color: '#1e6fe0', url: 'judge.html', upgraded: '2026-12-06 21:28', emoji: '🧑‍⚖️', desc: '엔진과 Claude가 헷갈렸던 것을 모아 물어봐요 · 시간 날 때 답하면 그 답으로 인식을 고쳐요' },
   /* 튜너 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘 · 클로드 버전에서도 실행하면 깃허브 버전으로, pc에서도」)
      튜너만 나오는 화면(tuner.html). gh: true = Claude 안 화면은 마이크가 막혀 있어서, 어느 기기든 Claude 버전에서는 깃허브 주소를 새 창으로 연다 */
-  { name: '튜너', num: 8, color: '#7a9a2e', url: 'tuner.html', upgraded: '2026-12-19 23:31', gh: true, emoji: '🎚️', desc: '기타·베이스 줄 맞추기 · 줄을 고르지 않아도 음 이름이 나와요 · 마이크 사용' }
+  { name: '튜너', num: 8, color: '#7a9a2e', url: 'tuner.html', upgraded: '2026-12-20 00:00', gh: true, emoji: '🎚️', desc: '기타·베이스 줄 맞추기 · 줄을 고르지 않아도 음 이름이 나와요 · 마이크 사용' }
 ];
 var list = document.getElementById('list');
 var seq = 0;
@@ -216,7 +216,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!g.hidden)close();}
 (()=>{try{const mine=(document.querySelector('meta[name="sooho-list"]')||{}).content||'';const k='sooho-list-reload';
 fetch('index.html?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=/<meta name="sooho-list" content="([^"]*)">/.exec(t||'');if(!m||m[1]===mine)return;
 if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);location.reload();}).catch(()=>{});}catch(e){}})();</script>
-<script>/* 노란 앱에서 열린 탭 표시(앱 마이크용, tuner.js 머리말) */try{if(/[#&]soohoapp\b/.test(location.hash||''))sessionStorage.setItem('sooho.appMic','1');var m=/[#&]pkg=(kr\.sooho\.(?:app|claude))\b/.exec(location.hash||'');if(m)sessionStorage.setItem('sooho.appPkg',m[1]);}catch(e){}</script>
+<script>/* 노란 앱에서 열린 탭 표시(앱 마이크용, tuner.js 머리말) */try{if(/[#&]soohoapp\b/.test(location.hash||''))sessionStorage.setItem('sooho.appMic','1');var m=/[#&]pkg=(kr\.sooho\.(?:app|claude))\b/.exec(location.hash||'');if(m)sessionStorage.setItem('sooho.appPkg',m[1]);var q=/[#&]aid=([0-9a-f]{16})\b/.exec(location.hash||'');if(q)sessionStorage.setItem('sooho.appId',q[1]);}catch(e){}</script>
 <script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden||localStorage.getItem('sooho.ensOn')==='1')return;/* 합주 중에는 업데이트 없음 (12-16 13:00 수호) */var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <script>/* 지금 버전을 동그라미에 쓰고, 누르면 다른 버전 주소로 (GitHub → Claude 앱 안 리스트, Claude → GitHub 웹사이트) */
 (()=>{const b=document.getElementById('verBtn');if(!b)return;const gh=/github\.io$/.test(location.hostname);

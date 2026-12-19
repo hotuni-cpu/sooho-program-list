@@ -16,20 +16,20 @@ const d={v:2,title:'시험곡(베이스)',part:'베이스',folder,gpName:'시험
 files[id+'.json']=Buffer.from(JSON.stringify(d));
 const row={id,title:d.title,at:d.at,kind:'score',folder,gpName:d.gpName,sound:false,files:{gp:true,stems:[]}},rows=[{id:folder,title:'시험곡',kind:'folder',folder:'',files:{}},row];
 
-const disk=new Map();let perm=1,cmds=[];
-const appFs=ws=>{let wait=null;ws.onMessage(m=>{if(wait){const p=wait;wait=null;if(!perm)return ws.send('err 허락');disk.set(p,Buffer.from(m));return ws.send('ok');}
+const disk=new Map();let perm=1,cmds=[],dead=false,wants=[];
+const appFs=ws=>{if(dead)return ws.close();let wait=null;ws.onMessage(m=>{if(wait){const p=wait;wait=null;if(!perm)return ws.send('err 허락');disk.set(p,Buffer.from(m));return ws.send('ok');}
   const a=String(m).split('\t'),c=a[0],n=p=>p.split('/').filter(Boolean).join('/');cmds.push(c);
   if(c==='i')return ws.send('ok '+perm+' 99 36'+(process.env.OLDAPP?'':' files'));if(c==='write'){wait=n(a[1]);return;}if(!perm)return ws.send('err 허락');
   if(c==='stat')return ws.send(disk.has(n(a[1]))?'ok '+disk.get(n(a[1])).length:'no');if(c==='read')return ws.send(disk.has(n(a[1]))?disk.get(n(a[1])):'no');
   if(c==='mkdir')return ws.send('ok');if(c==='rename'){const f=n(a[1]),t=n(a[2]);if(!disk.has(f)||disk.has(t))return ws.send('err 옮기기');disk.set(t,disk.get(f));disk.delete(f);return ws.send('ok');}
   ws.send('err 모르는 말');});};
 const run=async(b,app)=>{const c=await b.newContext({viewport:{width:412,height:900},serviceWorkers:'block'});const gets=[];
- await c.addInitScript(app=>{window.__gpvNtfyBase='https://test.invalid/x';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';Object.assign(localStorage,{'sooho.shKey':'fixture','gpv.myInst':'베이스'});if(app)sessionStorage.setItem('sooho.appMic','1');},app);
+ await c.addInitScript(app=>{window.__gpvNtfyBase='https://test.invalid/x';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';Object.assign(localStorage,{'sooho.shKey':'fixture','gpv.myInst':'베이스'});if(app){sessionStorage.setItem('sooho.appMic','1');sessionStorage.setItem('sooho.appId','0123456789abcdef');}},app);
  await c.routeWebSocket('**/*',w=>w.close());await c.routeWebSocket('ws://127.0.0.1:47615/fs',appFs);
  await c.route('**/*',r=>{const q=r.request(),u=new URL(q.url()),p=decodeURIComponent(u.pathname),srv=u.hostname==='primary.invalid',json=o=>r.fulfill({json:o,headers:H});
   if(p.endsWith('/alphaTab.min.js'))return r.fulfill({path:dist+'/alphaTab.min.js',headers:H});
   if(srv){if(q.method()==='OPTIONS')return r.fulfill({status:204,headers:H});if(p.startsWith('/s/')&&q.method()==='GET'&&!/fix-/.test(p)){const n=p.slice(3);if(/\.(gp|audio|mp3)$/.test(n))gets.push(n);return files[n]?r.fulfill({body:files[n],headers:H}):r.fulfill({status:404,headers:H});}
-   if(p==='/list')return json({items:rows});if(p==='/check')return json({role:'member'});if(p==='/band/time')return json({now:Date.now()});if(/^\/r2\/[\w-]+$/.test(p))return json({items:[],cursor:null});if(q.method()==='PUT')return json({ok:true});return r.fulfill({status:404,headers:H});}
+   if(p==='/list')return json({items:rows});if(p==='/check')return json({role:'member'});if(p==='/band/time')return json({now:Date.now()});if(/^\/r2\/[\w-]+$/.test(p))return json({items:[],cursor:null});if(q.method()==='PUT'){try{const t=q.postData()||'';if(/sooho-want/.test(t))wants.push([p.slice(3),JSON.parse(t)]);}catch(e){}return json({ok:true});}return r.fulfill({status:404,headers:H});}
   if(u.hostname!=='test.invalid')return r.abort();if(p==='/viewer.html')return r.fulfill({contentType:'text/html; charset=utf-8',body:html,headers:H});
   if(p==='/server-failover.js')return r.fulfill({contentType:'application/javascript',body:iso(fs.readFileSync('server-failover.js','utf8'))});
   if(/^\/[\w./-]+$/.test(p)&&!p.includes('..')&&fs.existsSync('.'+p)&&fs.statSync('.'+p).isFile())return r.fulfill({path:'.'+p,headers:H});return r.fulfill({status:404,headers:H});});
@@ -44,5 +44,8 @@ const run=async(b,app)=>{const c=await b.newContext({viewport:{width:412,height:
  r=await run(b,true);console.log('새 브라우저로 다시:',r.gets);assert.deepEqual(r.gets,[],'폴더에 있는데 또 받음');
  const n=disk.size;perm=0;disk.clear();r=await run(b,true);console.log('허락 없음:',r.gets.length,'개 받음 · 폴더',disk.size,'·',JSON.stringify(r.btn));assert.equal(disk.size,0);assert(r.gets.length>0);
  perm=1;cmds=[];r=await run(b,false);console.log('앱 탭 아님: 앱에 건 말',cmds.length,'폴더 단추',r.lf);assert.equal(cmds.length,0);assert.equal(r.lf,false);
+ dead=true;disk.clear();wants=[];r=await run(b,true);const W=wants[wants.length-1];console.log('앱과 안 이어짐: 폴더',disk.size,'· 앱이 받을 목록',W&&W[0],W&&W[1].list.map(x=>x.u+' → '+x.p));
+ assert(W&&/^fix-[0-9a-f]{24}\.json$/.test(W[0]));assert.equal(W[0],'fix-'+crypto.createHash('sha256').update('want|0123456789abcdef').digest('hex').slice(0,24)+'.json');
+ const us=W[1].list.map(x=>x.u);assert(us.includes(id+'.gp')&&us.includes(aid+'.audio')&&us.filter(u=>u.startsWith(stm+'.s-')).length===4,'악보·음원·나눈 음원 4');for(const x of W[1].list)assert(files[x.u],'서버에 있는 이름 '+x.u);
  console.log('통과');await b.close();
 })().catch(e=>{console.error(e.message);process.exit(1);});

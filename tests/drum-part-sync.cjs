@@ -32,10 +32,12 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const original=window.fetch;
    window.fetch=async(url,...args)=>{
      if(!String(url).startsWith('http://127.0.0.1:47863/'))return original(url,...args);
-     const body=JSON.parse(args[0].body),data={ok:true,model:'gpt-6.3-astra',sync:true,session:'demo'};
+     const body=JSON.parse(args[0].body),data={ok:true,model:'gpt-6.3-astra',sync:true,barReview:true,session:'demo'};
      if(url.endsWith('/sync')){
        T.request=body;
-       Object.assign(data,{accept:[1],cause:'early'});
+       if(T.waitForReview)await new Promise(resolve=>T.releaseReview=resolve);
+       if(T.chooseBar)return Response.json({...data,choice:1,accept:[],cause:'beat'});
+       Object.assign(data,body.rows.length?{accept:[1],cause:'early'}:{accept:[],cause:'uncertain'});
      }
      return Response.json(data);
    };
@@ -84,7 +86,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  });
  assert.equal(saved.draft,undefined);assert.equal(saved.common,undefined);
  assert.equal(saved.history[0].wins,1);assert.equal(saved.history[0].range,300);
- assert.deepEqual(Object.keys(saved.request),['rows']);assert.equal(saved.request.rows[0][2],230);
+ assert.deepEqual(Object.keys(saved.request),['rows','audit','eligible']);assert.equal(saved.request.rows[0][2],230);
  assert.match(saved.button,/아스트라/);
  assert.doesNotMatch(await go.textContent(),/드럼만/);
  await page.evaluate(()=>{
@@ -123,6 +125,36 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    return {pts:AUX.sync.pts,bass:AUX.sync.drumParts[0].pts,drum:AUX.sync.drumParts[1].pts,play:S.pendingSeek?.play};
  });
  assert.deepEqual(common.pts,before.points);assert(Math.abs(common.bass[0]-1.12)<.03);assert.equal(common.drum[0],rerun);assert(common.play);
+ await page.evaluate(()=>{
+   const {S,AUX}=T;
+   S.trackIndex=1;T.drumSyncPanel();
+   const sr=24000,x=new Float32Array(sr*13);
+   const note=(t,p)=>{const j=Math.round(t*sr);for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin((p===36?.02:.55)*k)*Math.exp(-k/260);};
+   note(1,36);
+   for(const n of T.auxScoreTimes(S.score,1).notes)note(n.t+3,n.p);
+   AUX.bytes=new Uint8Array(T.Core.synthToWav(x,x,1,sr));
+   AUX.sync={...AUX.sync,drumParts:{...AUX.sync.drumParts,1:{name:S.score.tracks[1].name,pts:[1,3,5,7,9]}}};
+   S.pendingSeek=null;T.waitForReview=true;T.chooseBar=true;T.job=T.syncGo();
+ });
+ await page.waitForFunction(()=>!!T.releaseReview,null,{timeout:5000});
+ const waiting=await page.evaluate(()=>[T.request.eligible,T.AUX.sync.drumParts[1].pts[0],!!T.S.pendingSeek?.play,document.querySelector('#astraSyncStatus').textContent]);
+ assert.deepEqual(waiting,[[1],1,false,'아스트라 답변 대기 중…']);
+ const shifted=await page.evaluate(async()=>{
+   T.releaseReview();await T.job;
+   return [T.AUX.sync.drumParts[1].pts[0],T.S.pendingSeek?.play,document.querySelector('#astraSyncStatus').textContent];
+ });
+ assert.equal(shifted[0],3);assert(shifted[1]);assert.match(shifted[2],/아스트라.*1마디 뒤로/);
+ const hold=await page.evaluate(async()=>{
+   T.waitForReview=false;T.chooseBar=false;T.request=null;
+   T.S.countIn=false;
+   T.S.api.play=()=>{T.playRequested=true;};
+   Object.defineProperty(T.S.api,'isReadyForPlayback',{value:true,configurable:true});
+   await T.syncGo();
+   return [T.request?.audit?.[0],T.AUX.sync.drumParts[1].pts[0]];
+ });
+ assert(hold[0]);assert.equal(hold[1],3);
+ await page.waitForFunction(()=>T.playRequested,null,{timeout:5000});
+ console.log('PASS one-bar shift, wait for review, replay, review with no changes',shifted);
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

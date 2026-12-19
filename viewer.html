@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 02:49">
+  <meta name="sooho-upgrade" content="2026-12-20 03:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2481,7 +2481,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.25"></script>
-<script src="drum-score.js?v=21"></script>
+<script src="drum-score.js?v=22"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -20641,11 +20641,11 @@ const GPV_BOOST = (() => {
   // 아스트라는 숫자로 만든 구간 후보만 고른다. 실제 시각과 적용 여부는 기기에서 다시 검증한다.
   const repairKey='sooho.syncRepair.v1';
   function repairHistory(){
-    try{const a=JSON.parse(localStorage.getItem(repairKey));if(Array.isArray(a))return a.filter(x=>x&&[80,300,1000].includes(x.range));}catch(_){}
+    try{const a=JSON.parse(localStorage.getItem(repairKey));if(Array.isArray(a))return a.filter(x=>x&&[80,300,1000,4000].includes(x.range));}catch(_){}
     return [];
   }
   function repairScope(){return allPartsOn()?'common':drumSelected()?'drum':'track:'+syncPartName(S.trackIndex);}
-  function repairName(x){return (x.scope==='drum'?'드럼만':x.scope==='common'?'모든 파트':x.scope.slice(6)+'만')+' · '+(x.range===1000?'한 박까지':x.range+'ms 이내')+' 구간 보정';}
+  function repairName(x){return (x.scope==='drum'?'드럼만':x.scope==='common'?'모든 파트':x.scope.slice(6)+'만')+' · '+(x.range===4000?'앞뒤 4마디 비교':x.range===1000?'한 박까지':x.range+'ms 이내')+' 구간 보정';}
   function repairProfile(){
     return repairHistory().filter(x=>x.scope===repairScope()&&x.wins>0).sort((a,b)=>b.wins-a.wins)[0];
   }
@@ -20674,7 +20674,7 @@ const GPV_BOOST = (() => {
       (x.rows.length>3?' 외 '+(x.rows.length-3)+'구간':''))+'</small></button></div>').join('');
   }
   async function syncAlgoRun(k) {
-    if(!allPartsOn())return syncSelectedParts();
+    if(!allPartsOn())return syncGo();
     const A = algoAll().find(a => a.k === k); if (!A) return false;
     if (!AUX.bytes || !S.score || AUX.busy || REC.busy) return false;
     const stemOk = !!(AUX.stem && STEM());
@@ -20811,14 +20811,15 @@ const GPV_BOOST = (() => {
     const i=syncScopeIndex();if(i<0)return;
     applyPartChanges([[i,part]],part?syncPartLabel(i)+' 싱크를 맞췄어요.':syncPartName(i)+' 싱크를 공통 시각으로 되돌렸어요.');
   }
-  async function syncSelectedParts(reset=false,play=false){
+  async function syncSelectedParts(reset=false,play=true){
     if(!AUX.sync || !AUX.bytes || !S.score || AUX.busy || REC.busy)return;
     const score=S.score,scope=syncScopeIndex(),audio=AUX.bytes,base=AUX.sync,signature=syncSigOf(base);
     const indices=scope<0?score.tracks.map((_,i)=>i).filter(i=>hasPartNotes(score.tracks[i])):[scope];
     if(scope>=0 && (!score.tracks[scope] || el.paper.classList.contains('no-part'))){toast('선택한 악기의 악보가 없어요.');return;}
     const current=()=>score===S.score && syncScopeIndex()===scope && audio===AUX.bytes && base===AUX.sync && signature===syncSigOf(base);
     if(S.playing)togglePlay();
-    if(reset){if(scope>=0 && base.drumParts?.[scope])commitSelectedPart(null);return;}
+    syncReviewStatus(reset?'공통 싱크 복원':'아스트라 미사용 · 기기 분석');
+    if(reset){if(scope>=0 && base.drumParts?.[scope]){commitSelectedPart(null);syncDoneGo();}return;}
     AUX.busy=true;
     try{
       const changes=[],skipped=[],engine=STEM();
@@ -20920,6 +20921,10 @@ const GPV_BOOST = (() => {
     if(!res.ok||!data.ok||data.model!=='gpt-6.3-astra')throw Error('검토 불가');
     return data;
   }
+  function syncReviewStatus(text){
+    const label=AUX.pad?.querySelector('#astraSyncStatus');
+    if(label){label.textContent=text;label.title=text;}
+  }
   async function repairSync(range){
     const score=S.score,index=S.trackIndex,audio=AUX.bytes,base=AUX.sync,scope=repairScope(),sig=repairSignature(base);
     const current=()=>score===S.score&&index===S.trackIndex&&audio===AUX.bytes&&base===AUX.sync&&scope===repairScope()&&sig===repairSignature(base);
@@ -20929,33 +20934,80 @@ const GPV_BOOST = (() => {
     try{
       if(S.playing)togglePlay();
       busy('마디별 타격 시각 비교 중…');
-      const env=auxEnvelope(await auxDecode(audio)).env;
+      const buf=await auxDecode(audio),env=auxEnvelope(buf).env;
       if(!current())return true;
       const T=auxScoreTimes(score,index),part=drumMap(score,base,index)?.part;
       const P=part?part.pts:Array.from({length:T.bars.length+1},(_,i)=>auxBarAt(base,T,i));
       const skip=Math.max(0,base.skipHead||0);
       const search=r=>repairCandidates(env,T,P,r,skip);
-      let plan=search(range||profile?.range||1000);
+      let plan=search(Math.min(1000,range||profile?.range||1000));
       if(!range&&profile&&!plan.rows.length&&profile.range<1000)plan=search(1000);
       let rows=plan.rows,source='기기 분석',cause='타격 시각 차이';
-      if(!rows.length)return false;
+      const drums=scope==='drum'&&(!range||range===4000);
+      if(!rows.length&&!drums)return false;
+      let comparison=null;
+      if(drums){
+        busy('첫 박을 제외한 드럼 타격과 앞뒤 4마디 비교 중…');
+        let mono,sr=buf.sampleRate;
+        const engine=STEM();
+        if(AUX.stem&&engine)try{
+          mono=await engine.stemMono(AUX.stem.key,'drums');
+          if(mono?.length)sr=engine.SR;
+        }catch(_){}
+        if(!current())return true;
+        if(!mono?.length)mono=auxMonoOf(buf);
+        const fresh=await SoohoDrums.sync(mono,sr,T,'drums');
+        if(!current())return true;
+        comparison=SoohoDrums.compareBars(mono,sr,T,P,fresh?.pts);
+        if(range===4000)rows=[];
+      }
+      let choice=range===4000?comparison?.options.keys().next().value:0;
       if(!range&&location.origin==='https://hotuni-cpu.github.io'&&AUX.pad?.querySelector('#astraSyncOn')?.checked){
-        busy('아스트라가 어긋난 구간을 검토 중…');
+        syncReviewStatus('PC 도우미 연결 중…');
+        busy('PC 아스트라 도우미 연결 중…');
         try{
           const status=await astraSyncPost('status',{},'connect',15000);
           if(!current())return true;
           if(!status.sync||!status.session)throw Error('도우미 업데이트 필요');
-          const result=await astraSyncPost('sync',{rows},status.session,275000);
+          const request={rows};
+          if(comparison){
+            if(!status.barReview)throw Error('도우미 업데이트 필요');
+            Object.assign(request,{audit:comparison.audit,eligible:[...comparison.options.keys()]});
+          }
+          syncReviewStatus('아스트라 답변 대기 중…');
+          busy('아스트라가 마디 순서와 타격을 검토 중입니다…');
+          const result=await astraSyncPost('sync',request,status.session,275000);
+          if(!current())return true;
+          choice=result.choice??0;
+          if(choice&&(!comparison?.options.has(choice)||result.cause!=='beat'||result.accept?.length))throw Error('선택 오류');
           const reasons={early:'악보가 빠름',late:'악보가 늦음',mixed:'구간별 차이',beat:'박자 밀림',uncertain:'판단 보류'};
           if(!Array.isArray(result.accept)||!Object.hasOwn(reasons,result.cause)||!result.accept.every(i=>Number.isInteger(i)&&i>=1&&i<=rows.length))throw Error();
           rows=rows.filter((_,i)=>result.accept.includes(i+1));
           source='아스트라';cause=reasons[result.cause];
-          if(!rows.length||result.cause==='uncertain'){
+          syncReviewStatus('아스트라 응답 완료 · '+(comparison?'마디 비교 '+comparison.audit.length+'가지 · ':'')+cause);
+          if(!choice&&(!rows.length||result.cause==='uncertain')){
             if(current()){toast('아스트라가 보정을 보류했어요. 기존 싱크로 재생합니다.');syncDoneGo();}return true;
           }
-        }catch(_){source='도우미 연결 실패 · 기기 분석';}
+        }catch(e){
+          if(current()){
+            const why=e.message==='도우미 업데이트 필요'?e.message:'도우미 연결 또는 응답 실패';
+            syncReviewStatus('아스트라 미적용 · '+why);
+            toast('아스트라 검토 실패 · 기존 싱크를 유지합니다. 기기 분석만 하려면 검토를 꺼 주세요.',7000);
+          }
+          return true;
+        }
       }
       if(!current())return true;
+      if(choice){
+        const pts=comparison.options.get(choice),r=comparison.audit.find(x=>x[0]===choice);
+        cause=choice===9?'전체 드럼 재분석':Math.abs(choice)+'마디 '+(choice>0?'뒤로':'앞으로');
+        commitSelectedPart({name:score.tracks[index].name,pts});
+        const summary=[[1,P.length-1,Math.round((pts[0]-P[0])*1000),comparison.audit[0][1],r[1]]];
+        pendingRepair={sync:AUX.sync,audio,score,index,scope,sig:repairSignature(AUX.sync),range:4000,source,cause,rows:summary};
+        syncOkLabel();syncReviewStatus(source+' · '+cause+' · 타격 일치도 '+summary[0][3]+' → '+r[1]+' / 1000');
+        syncDoneGo();return true;
+      }
+      if(!rows.length)return false;
       const {pts,used}=applyRepairs(P,rows,plan.strength,env);
       if(!used.length||syncCheckWith(env,{pts,skipHead:skip},T).score<syncCheckWith(env,{pts:P,skipHead:skip},T).score){
         toast(source+' · 개선이 확인되지 않아 기존 싱크로 재생합니다.');syncDoneGo();return true;
@@ -20964,6 +21016,7 @@ const GPV_BOOST = (() => {
       const max=Math.max(...used.map(row=>Math.abs(row[2])));
       pendingRepair={sync:AUX.sync,audio,score,index,scope,sig:repairSignature(AUX.sync),range:range||[80,300,1000].find(x=>x>=max),source,cause,rows:used};
       syncOkLabel();
+      syncReviewStatus(source+' · '+cause+' · '+used.length+'구간 적용');
       toast(source+' · '+cause+' · '+used.length+'구간 보정 · 싱크 완료를 누르면 학습해요.',6500);
       syncDoneGo();return true;
     }finally{busy(null);AUX.busy=false;}
@@ -20971,16 +21024,19 @@ const GPV_BOOST = (() => {
   async function syncGo(range=0){
     if(!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
     if(!allPartsOn() && el.paper.classList.contains('no-part')){toast('선택한 악기의 악보가 없어요.');return;}
+    syncReviewStatus(range?'저장한 방법 · 기기 분석':allPartsOn()?'모든 파트 · 기기 분석':AUX.pad?.querySelector('#astraSyncOn')?.checked?'마디 비교 중…':'아스트라 꺼짐 · 기기 분석');
+    if(S.pendingSeek?.done){S.pendingSeek.play=false;S.apOk=0;}
     if(!allPartsOn() && AUX.sync&&(range||AUX.pad?.querySelector('#astraSyncOn')?.checked)){
       try{
         if(await repairSync(range))return;
-        if(range){toast('이 방법으로 개선할 구간을 찾지 못했어요.');return;}
-      }catch(e){console.warn('구간 분석',e);toast('분석을 마치지 못해 기존 싱크를 유지합니다.');return;}
+        if(range){syncReviewStatus('기기 분석 · 개선할 구간 없음');toast('이 방법으로 개선할 구간을 찾지 못했어요.');return;}
+      }catch(e){console.warn('구간 분석',e);syncReviewStatus('분석 중단 · 기존 싱크 유지');toast('분석을 마치지 못해 기존 싱크를 유지합니다.');return;}
     }
+    syncReviewStatus('아스트라 미사용 · 기기 분석');
     return syncSelectedParts(false,true);
   }
   async function auxRecNext() {
-    if(!allPartsOn())return syncSelectedParts();
+    if(!allPartsOn())return syncGo();
     if (!AUX.bytes || AUX.busy || REC.busy || !S.score || !AUX.sync) return; REC.busy = true; AUX.busy = true;
     const keepSync = AUX.sync;
     try {
@@ -21035,7 +21091,7 @@ const GPV_BOOST = (() => {
       if(mono)await reviewNewSync(sync,T,mono,sr,{head:headBar});
       AUX.sync = sync; await auxTempoAsk(sync); if (HEAD) syncKeepHead(AUX.sync, auxScoreTimes(S.score), HEAD);
       auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender();
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false };
+      syncDoneGo();
       { const txt = '싱크 추천 · ' + c.label + (headBar ? ' · 1~' + headBar + '마디 그대로, ' + (headBar + 1) + '마디부터 새로' : '') + (why ? ' · Claude: ' + why : '') + ' 틀린 곳에서 다시 누르면 그 앞까지는 그대로 둬요.';
         if (!recBarShow(txt)) { auxPanel(true); toast(txt, 9000); } }
     } catch (e) { console.error(e); try { AUX.sync = keepSync; auxApply(S.score, AUX.sync); auxRerender(); } catch (e2) { /* 무시 */ } busy(null); toast('다른 싱크를 찾지 못했어요: ' + ((e && e.message) || e), 6000); }
@@ -21277,7 +21333,7 @@ const GPV_BOOST = (() => {
   async function syncCheckShow() { if (!AUX.sync || !AUX.bytes || AUX.busy) return; busy('싱크를 검사하는 중…'); let r = null, fx = null; try { fx = await syncFix(); r = fx && fx.r; } catch (e) { console.warn('싱크 검사', e); } busy(null); if (!r) return;
     const edTxt = r.edge && r.edge.w >= 4 ? ' · 악기 시작·끝 ' + r.edge.score + '점' : '';
     if (fx && fx.changed) { const wh = syncRunsText(r); recBarShow('🩺 싱크 검사 ' + fx.before + '점 → 🔧 틀린 곳을 고쳐서 ' + fx.after + '점 (' + syncVerdict(r) + ')' + edTxt + ' · 고친 것: ' + fx.steps.join(', ') + (fx.after < 85 && wh ? ' · 아직 어긋난 곳: ' + wh : '') + ' — 들어 보고 맞으면 「✅ 싱크 완료」, 이상하면 「↩ 싱크 되돌리기」', true);
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; try { tryPendingSeek(); } catch (e) { /* 무시 */ } return r; }
+      syncDoneGo(); return r; }
     const where = syncRunsText(r); recBarShow('🩺 싱크 검사: ' + r.score + '점 — ' + syncVerdict(r) + edTxt + (r.score < 85 && AUX.sync.ok ? ' · 「✅ 싱크 완료」한 싱크라 고치지 않았어요' : r.score < 85 ? ' · 고쳐 봤지만 점수가 오르지 않아 그대로 뒀어요' : '') + (r.barShift ? ' · 한 마디 통째로 밀린 것 같아요' : '') + (r.score < 85 && where ? ' · 어긋난 곳: ' + where : '') + (r.score >= 85 && !(AUX.sync && AUX.sync.ok) ? ' · 들어 보고 맞으면 「✅ 싱크 완료」' : ''), true);
     try { if (window.AIHelp) window.AIHelp.record('sync-check', { title: recTitle(), audio: AUX.name || '', score: r.score, bad: r.bad.length, n: r.n, barShift: r.barShift }); } catch (e) { /* 무시 */ } return r; }
   try { window.__gpvSyncCheck = async (how) => { const T = auxScoreTimes(S.score), n = T.bars.length;
@@ -21319,7 +21375,7 @@ const GPV_BOOST = (() => {
   /* 그전에 「✅ 싱크 완료」한 싱크로 돌아가기 (12-13 01:10 수호: 「그전 수정 완료한 싱크로 돌아가기도 있어야 할 것 같아」) */
   async function syncBackToOk() { if(!allPartsOn())return syncUndo();try { if (!S.score || !AUX.bytes) return; const ok = await auxOkLoad(); if (!ok) { toast('「✅ 싱크 완료」한 싱크가 아직 없어요', 2500); return; }
       syncUndoPush('싱크 완료한 싱크로 돌아가기'); AUX.sync = Object.assign({}, ok, { ok: Date.now() }); AUX.sync.okSig = syncSigOf(AUX.sync); auxApply(S.score, AUX.sync); auxSave(); auxRerender();
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; recBarShow('✅ 그전에 「싱크 완료」했던 싱크로 돌아갔어요.', true);
+      syncDoneGo(); recBarShow('✅ 그전에 「싱크 완료」했던 싱크로 돌아갔어요.', true);
     } catch (e) { console.warn('싱크 완료로 돌아가기', e); } }
   const syncUndoKey = () => 'gpv.syncUndo.' + recHash(songKey(S.fileName || '') + '|' + (AUX.name || ''));
   function syncUndoPush(why) { try { if (!syncIsOk(AUX.sync) || AUX.sync.drumParts) return; const k = syncUndoKey(); let a = []; try { a = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { a = []; }
@@ -21410,6 +21466,7 @@ const GPV_BOOST = (() => {
         if(!row.sync || !syncIsOk(row.sync) || completedSignature(row.sync,-1)!==row.sig)throw Error('완료 기록 오류');
         AUX.sync=row.sync;auxApply(score,AUX.sync);auxSave();auxRerender();drumSyncPanel();toast(msg);
       }
+      syncReviewStatus('이전에 완료한 싱크 복원');syncDoneGo();
     }catch(e){console.warn(e);toast('이 악보의 완료 기록을 확인하지 못했어요.');}
   }
   /* 마디 길이가 둘레(앞뒤 4마디 가운데값)와 10% 넘게 다른 마디 수 — 미세조정 결과가 이것보다 나빠지면 받아들이지 않는다 */
@@ -21439,7 +21496,7 @@ const GPV_BOOST = (() => {
           try { if (window.AIHelp) window.AIHelp.record('sync-fine-rejected', { title: recTitle(), audio: AUX.name || '', how, b0, b1, moved: mv }); } catch (e) { /* 무시 */ } return; } }
       AUX.sync = sync; auxBarBpm(sync, T, true); auxApply(S.score, AUX.sync); auxSave(); busy(null); auxRerender();
       try { if (window.AIHelp) window.AIHelp.record('sync-fine', { title: recTitle(), audio: AUX.name || '', how, moved: mv, far: Math.round(far * 1000) / 1000, fit: sync.dbFit || 0 }); } catch (e) { /* 무시 */ }
-      S.lastTick = 0; S.pendingSeek = { tick: 0, play: false };
+      if(mv)syncDoneGo();
       recBarShow('🎚 박자 미세조정(' + how + '): ' + (mv ? n + '마디 가운데 ' + mv + '마디를 옮겼어요 (가장 크게 ' + far.toFixed(2) + '초)' : '이미 박 위에 있어서 옮긴 마디가 없어요') + ' · 첫 마디 ' + sync.off.toFixed(2) + '초 · 음원 ♩=' + sync.bpm + '.', !(PIN.cur && sync.method === 'pin'));
     } catch (e) { console.error(e); busy(null); toast('박자 미세조정을 하지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; }
@@ -21505,7 +21562,7 @@ const GPV_BOOST = (() => {
       AUX.sync = sync; auxBarBpm(sync, T, true);
       auxApply(S.score, AUX.sync); auxSave(); auxRerender();
       try { if (window.AIHelp) window.AIHelp.record(predict ? 'sync-predict' : 'sync-recount', { title: recTitle(), audio: AUX.name || '', fixed: R.fixed, far: R.far || 0, segs: R.segs || 0, off: sync.off }); } catch (e) { /* 무시 */ }
-      if (!live) { S.lastTick = 0; S.pendingSeek = { tick: 0, play: false }; }
+      if (!live && R.fixed) syncDoneGo();
       recBarShow((predict ? '📐 마디 박자 예상 최적화: 빠르기가 같은 구간 ' + R.segs + '개로 보고 마디 줄 ' + R.fixed + '개를 고르게 다시 놓았어요 (가장 크게 ' + (R.far || 0).toFixed(2) + '초)' : '🔢 마디 박자 다시 세기: 튀는 마디 ' + R.fixed + '개의 마디 줄을 둘레 빠르기에 맞춰 다시 놓았어요') + ' · 첫 마디 ' + sync.off.toFixed(2) + '초' + (live ? '' : '.'), !(PIN.cur && sync.method === 'pin'));
     } catch (e) { console.error(e); toast('마디 박자를 다시 세지 못했어요: ' + ((e && e.message) || e), 6000); }
     finally { AUX.busy = false; }
@@ -22662,7 +22719,12 @@ const GPV_BOOST = (() => {
     if (kind === 'nudge') AUX.sync.nudge = Math.round(((AUX.sync.nudge || 0) + d) * 1000) / 1000;
     else if (kind === 'bpm') { const b0 = AUX.sync.bpm, b1 = Math.round((b0 + d) * 100) / 100; if (Array.isArray(AUX.sync.pts) && AUX.sync.pts.length > 1 && b0 > 0 && b1 > 0) { const p0 = AUX.sync.pts[0], k = b0 / b1, sc = p => Math.round((p0 + (p - p0) * k) * 1000) / 1000; AUX.sync.pts = AUX.sync.pts.map(sc); if (Array.isArray(AUX.sync.beats)) AUX.sync.beats = AUX.sync.beats.map(a => a.map(sc)); } AUX.sync.bpm = b1; AUX.sync.shifts = []; }
     auxApply(S.score, AUX.sync); auxSave(); auxPanel(true);
-    clearTimeout(AUX.t); AUX.t = setTimeout(auxRerender, 500);
+    const score=S.score,audio=AUX.bytes;
+    clearTimeout(AUX.t); AUX.t = setTimeout(()=>{
+      if(score!==S.score||audio!==AUX.bytes||y!==AUX.sync||AUX.busy)return;
+      auxRerender();
+      if(kind==='nudge')syncDoneGo();
+    },500);
   }
   /* 한 마디씩 싱크 (2026-12-03 수호: 「한마디씩 싱크 맞추기 옵션」「메뉴에 한마디씩 이동 버튼, 수동으로도」)
      마디마다 싱크 자리를 따로 옮긴다(sync.bars[마디번호] = 초 단위 이동). ◀▶ 는 손으로, 🎯 자동은 그 마디 시작을 소리의 가장 센 자리에 맞춘다. */
@@ -24627,7 +24689,8 @@ const GPV_BOOST = (() => {
         /* 🎯 싱크 맞추기 — 음원 연결 창 맨 끝 (12-14 04:06 수호: 「음원연결 제일 마지막에 씽크맞추기 버튼 만들어 줘(자동), 안 맞으면 다시 맞추기도 겸용」) */
         '<div class="r act"><button type="button" data-a="gapfill" id="auxGapBtn" style="flex:1;min-height:48px;font-weight:700;opacity:.5" title="음원에는 있는데 악보에는 없는 마디 자리에 마디를 끼워 넣은 새 악보를 만들어요. 악기별로 나눈 소리가 있으면 그 소리를 읽어 음을 그려 넣어요. 지금 악보는 그대로 남아요">🎼 음원에만 있는 마디를 악보에 그려 넣기</button></div>' +
         '<div class="r act"><button type="button" data-a="vidsync" style="flex:1;min-height:48px;font-weight:700" title="악보를 캡처한 영상 파일을 고르면, 영상의 소리와 연결한 음원을 맞추고 영상에서 악보 줄이 넘어가는 시각으로 싱크를 맞춰요">🎬 캡처한 영상으로 싱크 맞추기</button><input type="file" id="vidSyncInput" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden></div>' +
-        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn" checked> 아스트라 구간 검토 (PC 도우미 연결 시 구독 사용 · 타격 분석값만 전송, 끄면 기존 방식)</label>' +
+        '<div id="astraSyncStatus" role="status" style="height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0756b5">아스트라 검토 전</div>' +
+        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn"  checked> 아스트라 검토 (악기 선택 시 · PC 구독 사용 · 타격 분석값만 전송)</label>' +
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button>' +
         /* ✅ 싱크 완료 (12-14 20:23 수호: 「씽크 만들기 옆에 씽크완료 버튼 만들자」, 20:22 「씽크를 저장해서 같은 곡에 다시 쓰라는 말이 아니고 학습 도구로만」) — 「이 싱크가 맞다」는 표시만 기록 */
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +

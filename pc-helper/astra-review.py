@@ -58,9 +58,20 @@ def validate(body):
 SYNC_PROMPT = """Inspect candidate score-to-audio alignment repairs. No tools. Each row is [first bar,last bar,shift ms,matched onset strength before and after (0..1000),number of attacks,beat ms]. A positive shift delays the score. Choose only convincing improvements supported by several attacks, considering neighboring runs and beat ambiguity. For each row return its 1-based index or omit it when uncertain. Return JSON only {"accept":[1],"cause":"early"} where cause is early (score early), late, mixed, beat, or uncertain. No prose. Rows: """
 
 
+BAR_PROMPT = """Review drum score alignment using numeric evidence only. No tools. audit rows are [candidate ID, within-bar kick and high drum fit 0..1000 ignoring downbeats, improved bars, worse bars, measured bars]. ID 0=current, -4..4=shift by that many whole measures, 9=independent full alignment. Choose one nonzero ID only from eligible when it convincingly beats current and alternatives, especially on distinctive fills. If ambiguous keep 0. If choosing nonzero, accept=[] and cause="beat". Otherwise inspect rows of local corrections [start bar,end bar,shift ms,before fit,after fit,attacks,beat ms]. Accept only strong consistent local improvements by 1-based row index. Never make up a correction. Return only JSON {"choice":0,"accept":[],"cause":"uncertain"} with cause early (score early), late, mixed, beat, or uncertain (no change). Data: """
+
+
 def validate_sync(body):
     rows=body['rows']
-    require(isinstance(rows,list) and 1<=len(rows)<=64, '싱크 구간 수 오류')
+    if 'audit' in body:
+        audit,eligible=body['audit'],body['eligible']
+        require(isinstance(audit,list) and 1<=len(audit)<=10 and all(
+            isinstance(r,list) and len(r)==5 and all(type(v) is int for v in r)
+            and (abs(r[0])<=4 or r[0]==9) and 0<=r[1]<=1000 and 0<=r[2]<=r[4]<=100000
+            and 0<=r[3]<=r[4] for r in audit), '마디 비교값 오류')
+        require(isinstance(eligible,list) and len(eligible)<=9 and all(
+            type(i) is int and i and i in [r[0] for r in audit] for i in eligible),'마디 후보 오류')
+    require(isinstance(rows,list) and (rows or 'audit' in body) and len(rows)<=64, '싱크 구간 수 오류')
     for r in rows:
         require(isinstance(r,list) and len(r)==7 and all(type(v) is int for v in r)
                 and 1<=r[0]<=r[1]<=100000 and 0<abs(r[2])<=1000
@@ -74,7 +85,10 @@ def sync_answer(body, answer):
             and all(type(i) is int and 1<=i<=len(body['rows']) for i in ids)
             and len(set(ids))==len(ids) and answer.get('cause') in
             ('early','late','mixed','beat','uncertain'), '싱크 검토 결과 오류')
-    return dict(ok=True,model=MODEL,accept=ids,cause=answer['cause'])
+    choice=answer.get('choice',0)
+    require(type(choice) is int and (choice==0 or ('audit' in body and choice in body['eligible']
+            and not ids and answer['cause']=='beat')), '마디 선택 오류')
+    return dict(ok=True,model=MODEL,accept=ids,cause=answer['cause'],choice=choice)
 
 
 def review(body=None, sync=False):
@@ -120,7 +134,10 @@ def review(body=None, sync=False):
                     and v['sandbox']['type']=='readOnly','아스트라 표준 모드 확인 실패')
             thread=v['thread']['id']
             if sync:
-                payload=[{'type':'text','text':SYNC_PROMPT+json.dumps(body['rows'])}]
+                prompt=SYNC_PROMPT+json.dumps(body['rows'])
+                if 'audit' in body:
+                    prompt=BAR_PROMPT+json.dumps({k:body[k] for k in ('rows','audit','eligible')})
+                payload=[{'type':'text','text':prompt}]
             else:
                 payload=[{'type':'text','text':PROMPT+json.dumps(body['bars'],separators=(',',':'))}]
                 payload.extend({'type':'image','url':url} for url in body['images'])
@@ -195,6 +212,7 @@ class Handler(BaseHTTPRequestHandler):
                 result=review()
                 result['session']=TOKEN
                 result['sync']=True
+                result['barReview']=True
             elif self.path in ('/review','/sync') and secrets.compare_digest(key,TOKEN):
                 result=review(json.loads(self.rfile.read(size)),self.path=='/sync')
             else:

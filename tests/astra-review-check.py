@@ -39,3 +39,14 @@ for rows in [[],body['rows']*65,[[1,4,'text',0,880,20,500]],[[1,4,230,880,0,20,5
         continue
     raise AssertionError('invalid sync input')
 print('PASS numeric sync data, selection bounds and duplicates')
+
+audit=dict(rows=[],audit=[[0,100,0,0,4],[1,958,4,0,4]],eligible=[1])
+api['validate_sync'](audit)
+assert api['sync_answer'](audit,dict(choice=1,accept=[],cause='beat'))['choice']==1
+for choice in (True,-1,2,9):
+    try:
+        api['sync_answer'](audit,dict(choice=choice,accept=[],cause='beat'))
+    except ValueError:
+        continue
+    raise AssertionError('unverified measure shift')
+print('PASS drum comparison without local repairs and unverified bar rejection')

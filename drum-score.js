@@ -1170,6 +1170,61 @@ function envelope(mono,sr){
   }
   return [normalize(lo),normalize(hi)];
 }
+// 첫 박은 반복되기 쉬워 마디를 구별하는 증거에서 제외한다.
+// 저역(킥)과 고역(스네어·심벌)의 타격과 빈칸을 함께 비교한다.
+function compareBars(mono,sr,T,P,fresh){
+  const [lo,hi]=envelope(mono,sr),n=P.length-1,bounds=T.barSec.concat(T.endSec);
+  const bins=Array.from({length:n},()=>new Map());
+  let b=0;
+  for(const hit of T.notes.slice().sort((a,b)=>a.t-b.t)){
+    while(b+1<n&&hit.t>=bounds[b+1]-.0001)b++;
+    const f=(hit.t-bounds[b])/(bounds[b+1]-bounds[b]);
+    if(f<.03||f>=1)continue;
+    const key=Math.round(f*192),mask=hit.p===35||hit.p===36?1:2;
+    bins[b].set(key,(bins[b].get(key)||0)|mask);
+  }
+  function measure(Q){
+    return bins.map((hits,i)=>{
+      if(!hits.size)return null;
+      const frame=k=>Math.round(100*(Q[i]+(Q[i+1]-Q[i])*k/192));
+      let total=0,weight=0;
+      for(const [k,mask] of hits){
+        const j=frame(k);
+        if(mask&1){total+=lo[j]||0;weight++;}
+        if(mask&2){total+=hi[j]||0;weight++;}
+      }
+      let noise=0,count=0;
+      for(let k=12;k<192;k+=12)if(!hits.has(k)){
+        const j=frame(k);noise+=Math.max(lo[j]||0,hi[j]||0);count++;
+      }
+      return Math.round(1000*Math.max(0,total/weight-.2*noise/Math.max(1,count)));
+    });
+  }
+  const ref=measure(P),m=ref.filter(v=>v!==null).length;
+  const avg=a=>Math.round(a.reduce((s,v)=>s+(v||0),0)/Math.max(1,m));
+  const before=avg(ref),audit=[[0,before,0,0,m]],options=new Map();
+  function add(id,Q){
+    if(!Q||Q.length!==P.length||Q[0]<0||Q[n]>mono.length/sr+.05||
+       !Q.every((x,j)=>Number.isFinite(x)&&(!j||x>Q[j-1])))return;
+    const values=measure(Q),score=avg(values);
+    let wins=0,loss=0;
+    values.forEach((v,i)=>{if(v-ref[i]>=60)wins++;if(ref[i]-v>=60)loss++;});
+    audit.push([id,score,wins,loss,m]);
+    if(score>=before+45&&wins>=Math.max(3,2*loss+1)&&score>=160)options.set(id,Q);
+  }
+  for(let d=-4;d<=4;d++)if(d&&Math.abs(d)<n){
+    const at=j=>j<0?P[0]+j*(P[1]-P[0]):j>n?P[n]+(j-n)*(P[n]-P[n-1]):P[j];
+    add(d,P.map((_,i)=>at(i+d)));
+  }
+  if(fresh&&!audit.some(([id])=>id&&options.get(id)?.every((v,i)=>Math.abs(v-fresh[i])<.04)))add(9,fresh);
+  // 서로 다른 위치가 비슷하게 들리면 마디를 옮기지 않는다.
+  for(const [id,Q] of options){
+    const score=audit.find(r=>r[0]===id)[1];
+    if(audit.some(([k,v])=>k!==id&&v>=score-20&&(!options.has(k)||
+       options.get(k).some((x,i)=>Math.abs(x-Q[i])>.15))))options.delete(id);
+  }
+  return {audit,options};
+}
 async function sync(mono,sr,T,which){
   if(!mono?.length||!sr||!T.barSec?.length)return null;
   const map=new Map();
@@ -1253,5 +1308,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync};
+root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

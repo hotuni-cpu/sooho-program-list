@@ -15,7 +15,7 @@ const code=cut("  const STEM_ALIAS = 'sooho.stemAlias';",'  /* 음원의 악기 
     const A=make(11),B=make(99),song=wav(A),late=wav(A,900),other=wav(B);
     await E.save({name:'퇴사할게요.mp3',size:song.length,dur:N/SR},A);
     const S={score:{tracks:[]},tracks:[]},AUX={},el={},bassMuteSync=()=>{},stemForTrack=()=>'bass',stemLogAdd=()=>{},afterPlay=()=>{},soundStemsUpload=()=>{},stemRemix=()=>{},auxPanel=()=>{},stemRun=()=>{AUX.ran=1;},STEM=()=>E;
-    const F=new Function('S','AUX','el','bassMuteSync','stemForTrack','stemLogAdd','afterPlay','soundStemsUpload','stemRemix','auxPanel','stemRun','STEM',code+';return {stemLook,stemPanel,stemSame}')(S,AUX,el,bassMuteSync,stemForTrack,stemLogAdd,afterPlay,soundStemsUpload,stemRemix,auxPanel,stemRun,STEM);
+    const F=new Function('S','AUX','el','bassMuteSync','stemForTrack','stemLogAdd','afterPlay','soundStemsUpload','stemRemix','auxPanel','stemRun','STEM','guestParts','allPartsOn',code+';return {stemLook,stemPanel,stemSame}')(S,AUX,el,bassMuteSync,stemForTrack,stemLogAdd,afterPlay,soundStemsUpload,stemRemix,auxPanel,stemRun,STEM,()=>[],()=>false);
     const box=document.getElementById('auxStem'),go=async(name,bytes)=>{Object.assign(AUX,{name,bytes,stem:null,stemKey:'',mix:null,sep:false});await F.stemLook(false);F.stemPanel();return {key:AUX.stem&&AUX.stem.key,sliders:box.querySelectorAll('input[type=range]').length,names:[...box.querySelectorAll('.sr .t')].map(x=>x.textContent)};};
     const r={};r.same=await go('소연 (SOYEON) - 퇴사할게여.mp3',song);r.alias=localStorage.getItem('sooho.stemAlias');
     r.late=await go('조금 밀린 것.mp3',late);r.other=await go('크기만 같은 다른 곡.mp3',other);

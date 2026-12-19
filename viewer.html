@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 21:21">
+  <meta name="sooho-upgrade" content="2026-12-19 21:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2823,7 +2823,8 @@ const GPV_BOOST = (() => {
      고르는 목록의 모든 악기를 같은 악보로 만들어 귀에 들리는 크기(K 가중, 0.4초 토막의 큰 쪽)를 재고, 모두 -30 에 오도록 곱할 값을 적었다(-8 ~ +9dB 안). 트랙 크기에 곱한다(effectiveVolume·applyTrackStates).
      다시 재는 법: 시험 손잡이 __gpvTest.inst.try(번호, 20000, 베이스가 아니면 12) 의 lufs → 10^((-30 - lufs)/20). 새 악기를 넣으면 여기도 넣을 것 */
   const INST_GAIN = {6000:0.76,6001:0.78,6002:0.70,6003:0.85,6004:0.92,6005:0.78,0:0.63,1:0.66,4:0.7,5:0.7,6:1.18,11:1.22,12:1.47,16:0.74,19:0.88,21:1.49,22:1.1,24:1.09,25:1.18,26:0.86,27:1.72,28:2.75,29:1.42,30:1.42,31:0.74,32:0.7,33:0.79,34:0.66/* 일렉 베이스 피크(실제 녹음): 1.3 → 0.65 → 0.33 → 0.66 (2026-12-08 수호: 「소리가 너무 커, 반으로 줄여줘」 → 「아직 커, 반으로 줄여」 → 09:04 「크기 2배로 올려줘」) */,35:0.59,37:2.82,38:0.66,39:0.72,40:0.94,41:0.94,43:1.14,45:1.96,46:1.77,52:0.81,56:1.44,57:0.87,60:1.44,61:1.21,65:1.19,66:1.06,68:0.58,71:0.77,73:0.42,75:0.61,81:1.2,89:0.91,104:1.74,105:1.86,107:1.81,1029:1.51,1030:1.51,1087:1.28,2032:0.45,2033:1.11,3002:1.71,3008:0.75,3009:0.79,3010:1.41,3016:0.82,3017:1.13,3024:1.06,3026:1.56,3033:0.93,3034:1.35,3042:1.67,3050:1.33,3057:0.86,3058:1.56,3066:1.32,3072:0.83,3073:0.85,3074:1.36,3080:0.77,3081:0.76,3090:1.35,3096:0.92,3097:0.92,3098:1.57,3106:1.47,3113:0.93,3114:1.53,3120:1.14,3121:1.11,3128:1.07,3130:1.54,3138:1.64,3152:0.94,3153:1.98,3160:0.84,3161:1.8,3168:1.36,3169:2.49,3177:1.75,3185:1.94,3193:2,3200:0.78,3201:0.78,3202:1.32,3208:0.8,3209:0.8,3210:1.52,3216:1.25,3217:1.26,3232:1.08,3233:1.08,3234:1.5,3240:0.76,3241:0.76,3242:1.51,3256:0.88,3264:1.5,3272:1.25,3280:1.2,3288:0.88,3296:1.22,3304:0.93,3312:0.91,3328:0.84,3336:1.07,3344:1.14,3352:1.18,3368:0.71,3376:1.25,3384:0.88,3392:1.42,3400:1.38,/* 기타 더 넣은 소리 (2026-12-15, 같은 방법으로 잼) */5000:0.44,5008:0.4,5016:0.4,5024:1.83,5032:0.4,5040:0.51,5048:0.89,5056:0.68,5064:0.4,5072:0.76,5080:0.59,5088:0.47,5096:0.47,5097:1.1,5104:0.54,5112:0.7,5113:1.11,5120:0.4,5121:0.79,5128:0.45,5129:1.11,5136:0.4,5137:0.84,5144:0.4,5152:0.84,5160:0.4,5168:0.53,5176:0.93,5184:0.4,5192:0.4,5200:0.57,5208:0.69,5216:0.5,5224:1.2,5232:1.18,5240:0.58,5248:0.91,5249:0.76,5256:0.4,5257:1.04,5264:0.41,5265:1.2,5272:0.4,5273:0.4,5280:0.98,5288:0.4,5296:0.48,5304:0.4,5312:0.4,5320:0.4};
-  const instGainOf = i => { try { const st = S.tracks[i]; if (!st) return 1; const tr = S.score && S.score.tracks[i]; if (tr && (tr.isPercussion || (tr.staves[0] && tr.staves[0].isPercussion))) return 1; const c = bmCode(st) ?? ((st.origBank || 0) === 0 ? st.origProgram : null); return (c != null && INST_GAIN[c]) || 1; } catch (e) { return 1; } };
+  const instGain = (st, tr) => { try { if (!st) return 1; if (tr && (tr.isPercussion || (tr.staves[0] && tr.staves[0].isPercussion))) return 1; const c = bmCode(st) ?? ((st.origBank || 0) === 0 ? st.origProgram : null); return (c != null && INST_GAIN[c]) || 1; } catch (e) { return 1; } };
+  const instGainOf = i => instGain(S.tracks && S.tracks[i], S.score && S.score.tracks[i]);
   const INSTRUMENT_NAME = new Map();
   INSTRUMENT_GROUPS.forEach(([, list]) => list.forEach(([p, n]) => INSTRUMENT_NAME.set(p, n)));
   const programName = p => INSTRUMENT_NAME.get(p) || ('GM 악기 ' + (p + 1) + '번');
@@ -21262,33 +21263,51 @@ const GPV_BOOST = (() => {
     ts.forEach((t, i) => { if (!S.tracks || !S.tracks[i]) return; const r = partRank(t), kind = PART_ORDER.find(k => PART_KIND[k] === r); if ((kind ? RM_OF[kind] : 'other') === n && (!kind || r >= 1 || hasPartNotes(t))) out.push(i); });
     return out;
   }
-  function stemInstState(n) { const ix = stemInstTracks(n); return { ix, v: ix.length ? Math.round(Math.max.apply(null, ix.map(i => S.tracks[i].volume)) * 100) : 0, off: ix.length > 0 && ix.every(i => S.tracks[i].mute) }; }
+  /* 줄마다: 열린 파일의 트랙(ix) + 모든 파트로 펼친 다른 파일의 파트(gs) — 기타 줄은 통기타·일렉 1·2 가 같이 움직인다 */
+  function stemInstState(n) {
+    const ix = stemInstTracks(n), gs = guestParts().filter(g => RM_OF[g.part] === n), all = ix.map(i => S.tracks[i]).concat(gs);
+    return { ix, gs, all, v: all.length ? Math.round(Math.max.apply(null, all.map(x => x.volume)) * 100) : 0, off: all.length > 0 && all.every(x => x.mute) };
+  }
+  // 파트 하나만 보는 중: 같은 곡의 다른 파일에 그 악기 악보가 있으면 「없음」이라고 하지 않는다
+  const SONG_PARTS = 'gpv.songParts.v1', songPartKey = name => shSongs.parse(name).base.toLowerCase().replace(/\s+/g, '');
+  function songPartsSave(name, parts) {
+    try { const o = JSON.parse(localStorage.getItem(SONG_PARTS) || '{}'), k = songPartKey(name); delete o[k]; o[k] = [...new Set(parts.filter(Boolean))];
+      for (const old of Object.keys(o).slice(0, -80)) delete o[old]; localStorage.setItem(SONG_PARTS, JSON.stringify(o)); } catch (e) { /* 무시 */ }
+  }
+  window.__gpvSongParts = songPartsSave;
+  function stemInSong(n) {
+    try { if (!S.shItem && !S.partResumeLink) return false;
+      return (JSON.parse(localStorage.getItem(SONG_PARTS) || '{}')[songPartKey(S.fileName)] || []).some(x => { const k = PART_KIND[x] != null ? x : instrumentLabel(x); return RM_OF[k === '일렉기타' ? '일렉기타 1' : k] === n; }); } catch (e) { return false; }
+  }
   function stemInstHtml(n, name) {
-    const q = stemInstState(n); if (!q.ix.length) return '<span class="si none"><span class="t0">악보에 없음</span></span>';
+    const q = stemInstState(n); if (!q.all.length) return '<span class="si none"><span class="t0">' + (!allPartsOn() && stemInSong(n) ? '모든 파트에서 조절' : '악보에 없음') + '</span></span>';
     return '<span class="si"><input type="range" min="0" max="200" step="5" value="' + q.v + '" data-i="' + n + '" aria-label="' + name + ' 악보 악기 볼륨" style="accent-color:#087a74"><span class="v">' + q.v + '%</span><button type="button" data-a="inst-' + n + '" aria-label="' + name + ' 악보 악기 끄기" aria-pressed="' + q.off + '"' + (q.off ? ' class="on"' : '') + '>' + (q.off ? '꺼짐' : '끄기') + '</button></span>';
   }
   function stemInstSync() {
     document.querySelectorAll('#auxStem input[data-i]').forEach(r => { const q = stemInstState(r.dataset.i), c = r.closest('.si'), b = c.querySelector('[data-a^="inst-"]'); if (document.activeElement !== r) r.value = String(q.v); c.querySelector('.v').textContent = q.v + '%';
       b.textContent = q.off ? '꺼짐' : '끄기'; b.classList.toggle('on', q.off); b.setAttribute('aria-pressed', String(q.off)); });
   }
-  function stemInstChanged(ix, heard) {
-    ix.forEach(i => rememberMix(i));
+  function stemInstChanged(q, heard) {
+    q.ix.forEach(i => rememberMix(i)); q.gs.forEach(rememberGuest);
     if (heard && S.sound === 'audio') setSound('mix'); else onTrackSoundChanged(false);   // 음원만 듣는 중이면 악기 소리도 같이 나게
     try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); renderMixerSoon(); } catch (e) { /* 무시 */ }
     stemInstSync();
   }
   function stemInstMute(n) {
-    const q = stemInstState(n); if (!q.ix.length) return;
-    q.ix.forEach(i => { const st = S.tracks[i]; st.mute = !q.off; if (st.mute) st.solo = false; if (S.voxSynMuted === i) S.voxSynMuted = null; });
-    stemInstChanged(q.ix, q.off && q.v > 0);
+    const q = stemInstState(n); if (!q.all.length) return;
+    q.all.forEach(st => { st.mute = !q.off; if (st.mute) st.solo = false; });
+    q.ix.forEach(i => { if (S.voxSynMuted === i) S.voxSynMuted = null; });
+    stemInstChanged(q, q.off && q.v > 0);
   }
   function stemInstVol(n, v) {
-    const q = stemInstState(n); if (!q.ix.length) return;
-    const top = Math.max.apply(null, q.ix.map(i => S.tracks[i].volume));
-    if (top > 0.001) (AUX.instR = AUX.instR || {})[n] = q.ix.map(i => S.tracks[i].volume / top);
-    const R = (AUX.instR && AUX.instR[n] && AUX.instR[n].length === q.ix.length) ? AUX.instR[n] : q.ix.map(() => 1);   // 0 까지 내렸다 올려도 비율을 잃지 않게
-    q.ix.forEach((i, k) => { const st = S.tracks[i]; st.volume = v / 100 * R[k]; if (v > 0 && q.off) { st.mute = false; if (S.voxSynMuted === i) S.voxSynMuted = null; } rememberMix(i);
+    const q = stemInstState(n); if (!q.all.length) return;
+    const top = Math.max.apply(null, q.all.map(x => x.volume));
+    if (top > 0.001) (AUX.instR = AUX.instR || {})[n] = q.all.map(x => x.volume / top);
+    const R = (AUX.instR && AUX.instR[n] && AUX.instR[n].length === q.all.length) ? AUX.instR[n] : q.all.map(() => 1);   // 0 까지 내렸다 올려도 비율을 잃지 않게
+    q.all.forEach((st, k) => { st.volume = v / 100 * R[k]; if (v > 0 && q.off) st.mute = false; });
+    q.ix.forEach(i => { const st = S.tracks[i]; if (v > 0 && q.off && S.voxSynMuted === i) S.voxSynMuted = null; rememberMix(i);
       if (S.sound === 'midi' && S.api) { if (q.off && v > 0) S.api.changeTrackMute([S.score.tracks[i]], viewHidden(i)); S.api.changeTrackVolume([S.score.tracks[i]], st.volume * instGainOf(i)); } });
+    q.gs.forEach(rememberGuest);
     stemInstSync();
   }
   function stemPanel() {
@@ -24131,7 +24150,7 @@ const GPV_BOOST = (() => {
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.closest('.sa').querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstVol(r.dataset.i, +r.value); });
-      p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstChanged(stemInstTracks(r.dataset.i), +r.value > 0); });
+      p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstChanged(stemInstState(r.dataset.i), +r.value > 0); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (r) stemPanel(); });
       const allVol = (e, ev) => { const r = e.target.closest ? e.target.closest('input[data-all]') : null; if (!r || !el.rngAudio) return; el.rngAudio.value = r.value; const v = r.closest('.r').querySelector('.v'); if (v) v.textContent = r.value + '%'; el.rngAudio.dispatchEvent(new Event(ev)); };
       p.addEventListener('input', e => allVol(e, 'input')); p.addEventListener('change', e => allVol(e, 'change'));
@@ -24494,7 +24513,33 @@ const GPV_BOOST = (() => {
       if (visible.tracks.some(t=>!omittedParts.has(mixKey(t)))) return true;
     }
     if (!S.score || S.score.tracks.length < 2 || S.mode === 'doc' || allPartsOn()) return false; if (el.paper.classList.contains('no-part')) return true; return i !== S.trackIndex; } catch (e) { return false; } }
-  function viewSoundSync() { const k = S.score ? S.score.tracks.map((t, i) => viewHidden(i) ? 0 : 1).join('') : ''; if (k === S.viewSndKey) return; S.viewSndKey = k; try { onTrackSoundChanged(false); renderMixerSoon(); } catch (e) { /* 무시 */ } }
+  function viewSoundSync() { const k = S.score ? S.score.tracks.map((t, i) => viewHidden(i) ? 0 : 1).join('') + guestsOn().map(g => '|' + g.ver).join('') : ''; if (k === S.viewSndKey) return; S.viewSndKey = k; try { onTrackSoundChanged(false); renderMixerSoon(); } catch (e) { /* 무시 */ } }
+  /* 모든 파트로 펼친 다른 파일의 파트(통기타·드럼…)의 악기 소리 (2026-12-19 21:07 수호: 「왜 다른 파트가 악보에 없다고 나오지?」).
+     S.score 는 처음 연 파일 하나라 이 파트들은 화면에만 있었다. 악보·저장·공유는 그대로 두고 소리 상태만 따로 둔다. 처음에는 꺼짐 — 듣던 소리가 저절로 달라지지 않게 */
+  function guestParts() {
+    const view = allPartsOn() && partSheet(S.score);
+    if (!view || S.partSheet.lyricOnly) return [];
+    if (S.guests?.sheet !== S.partSheet) {
+      const src = S.partSheet.sourceTracks, list = [];
+      view.tracks.forEach((t, i) => {
+        if (src[i] != null || !hasPartNotes(t)) return;
+        const part = PART_ORDER.find(k => PART_KIND[k] === partRank(t)), row = S.partSheet.extra.get(part);
+        if (!part || !row) return;
+        const id = 'part:' + part, saved = S.personalMix?.tracks?.[id];
+        const st = {t, part, id, ver:row.id + '|' + (row.at || ''), volume:Number.isFinite(saved?.volume) ? saved.volume : 1, mute:saved?.mute !== false,
+          override:null, origProgram:t.playbackInfo.program, origBank:t.playbackInfo.bank, eq:[0,0,0,0,0,0,0,0,0], fx:{delay:0,reverb:0,drive:0,dist:0,comp:0}};
+        toneDefaults(st); list.push(st);
+      });
+      S.guests = {sheet:S.partSheet, list};
+    }
+    return S.guests.list.filter(g => !omittedParts.has(mixKey(g.t)));
+  }
+  const guestVol = g => g.mute || anySolo() ? 0 : g.volume * instGain(g, g.t);
+  const guestsOn = () => guestParts().filter(g => guestVol(g) > 0);
+  function rememberGuest(g) {
+    if (!S.mixKey || !S.personalMix) return;
+    S.personalMix.tracks[g.id] = {volume:g.volume, mute:!!g.mute}; savePersonalMix();
+  }
   function effectiveVolume(i) {
     const st = S.tracks[i];
     if (!st || st.mute || viewHidden(i)) return 0;
@@ -25239,9 +25284,11 @@ const GPV_BOOST = (() => {
     S.mixTimer = setTimeout(buildMix, delay || 0);
   }
 
-  function synthKeyNow() {
+  function synthKeyNow(own) {   // own: 열린 파일만(다른 파일의 파트는 따로 저장)
+    const g = own ? [] : guestsOn().map(x => [x.ver, guestVol(x), x.eq, x.fx]);
     return JSON.stringify({
-      t: S.tracks.map((st, i) => [effectiveVolume(i), st.override, st.eq, st.fx, st.capo, st.drumTones])
+      t: S.tracks.map((st, i) => [effectiveVolume(i), st.override, st.eq, st.fx, st.capo, st.drumTones]),
+      ...(g.length ? {g, oct:TRN.oct || 0} : {})
     });
   }
 
@@ -25276,7 +25323,7 @@ const GPV_BOOST = (() => {
      음원 볼륨·악기 볼륨·악기 켜고 끄기는 다시 만들지 않고 그 자리에서 크기만 바꾼다 */
   async function buildMixRun(token, alive) {
     try {
-      const key = synthKeyNow(), noSynth = S.tracks.every((st, i) => !(effectiveVolume(i) > 0));   // 악기를 모두 껐으면 다시 만들지 않고 소리만 끔(켜면 전에 만든 것을 다시 씀)
+      const key = synthKeyNow(), noSynth = !guestsOn().length && S.tracks.every((st, i) => !(effectiveVolume(i) > 0));   // 악기를 모두 껐으면 다시 만들지 않고 소리만 끔(켜면 전에 만든 것을 다시 씀)
       const cur = () => S.synthKey + '#' + (S.synthVer || 0);   // 악기 소리 판(만들 때마다 하나씩) — 싱크가 바뀌면 악기 내용 열쇠는 같아도 새 판
       if (!noSynth && (S.synthKey !== key || (!S.synthL && SYN.key !== cur() && !(SYN.nx && SYN.nx.key === cur())))) {   // 같은 악기 소리를 이미 SYN 에 넣었으면(SYN.key) 다시 만들지 않음 — 만든 자료는 버렸어도(④)
         const ok = await renderSynth(token, alive);
@@ -25445,15 +25492,18 @@ const GPV_BOOST = (() => {
     const aLen = (() => { try { const d = stpAe() && stpAe().duration; return isFinite(d) && d > 0 ? Math.round(d * SR) : 0; } catch (e) { return 0; } })();   // 음원을 디코딩하지 않고 길이만
     let n0 = aLen; try { const endMs = model.tickToAudio(endTick); if (isFinite(endMs) && endMs > 0) n0 = Math.max(n0, Math.min(Math.ceil((endMs / 1000 + 1.5) * SR), SR * 60 * 20)); } catch (e) { /* 무시 */ }
     let synFull = ''; const rb0 = await realBass();   // 베이스 소리를 읽는 빠르기에 따라 열쇠가 달라지지 않게 (만들 때도 늘 이것을 기다려 씀)
+    const guests = guestsOn(), sheet = partSheet(S.score);
+    const addGuests = async (L, R) => !guests.length || renderGuests(guests, sheet, model, model.points.length ? Core.buildExportTempoPlan(es, model, tmap) : null, L, R, alive);
     const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
       const parts = []; for (const ev of (m.events || [])) { const o = []; for (const k in ev) { const v = ev[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o.push(k + '=' + v); else if (v && ArrayBuffer.isView(v)) o.push(k + '=' + Array.from(v).join(',')); } parts.push(o.join(';')); }
       if (!parts.length) throw new Error('미디 사건이 없음'); return new TextEncoder().encode(parts.join('\n')); };
     try { const mh = await shHash(midiSig(out.midi));
-      synFull = ['syn1', mh, tpKey, synthKeyNow(), score.tracks.map((t, i) => effectiveVolume(i)).join(','), rb0 ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
+      synFull = ['syn1', mh, tpKey, synthKeyNow(true), score.tracks.map((t, i) => effectiveVolume(i)).join(','), rb0 ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
       if (!alive()) return false;
-      S.synFullLast = synFull; { const mu = SYNMEM.get(synFull); if (mu && alive()) { SYNMEM.delete(synFull); SYNMEM.set(synFull, mu); S.synMemUrl = mu; JANK.mark('악기 소리를 이 화면에 들고 있던 것으로 바로 씀'); return true; } }   // 둘 다 계산해 둔 것(악보대로·음원대로)
+      const memFull = guests.length ? synFull + '|' + synthKeyNow() : synFull;
+      S.synFullLast = memFull; { const mu = SYNMEM.get(memFull); if (mu && alive()) { SYNMEM.delete(memFull); SYNMEM.set(memFull, mu); S.synMemUrl = mu; JANK.mark('악기 소리를 이 화면에 들고 있던 것으로 바로 씀'); return true; } }   // 둘 다 계산해 둔 것(악보대로·음원대로)
       const hit = await SNDC.get('synth', synFull);
-      if (hit && hit.L && hit.L.length === n0 && alive()) { const f = v => { const o = new Float32Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i] * (4 / 32767); return o; }; S.synthL = f(hit.L); S.synthR = f(hit.R); JANK.mark('악기 소리를 이 기기 저장에서 씀'); return true; }
+      if (hit && hit.L && hit.L.length === n0 && alive()) { const f = v => { const o = new Float32Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i] * (4 / 32767); return o; }; const L = f(hit.L), R = f(hit.R); if (!await addGuests(L, R)) return false; S.synthL = L; S.synthR = R; JANK.mark('악기 소리를 이 기기 저장에서 씀'); return true; }
     } catch (e) { synFull = ''; try { JANK.mark('악기 소리 저장 열쇠 못 만듦: ' + String((e && e.message) || e).slice(0, 60)); } catch (x) { /* 무시 */ } }
     // 3) render the synthesizer in a worker
     const opts = new AT.synth.AudioExportOptions();
@@ -25500,9 +25550,63 @@ const GPV_BOOST = (() => {
       try { exporter.destroy(); } catch (e) { /* ignore */ }
     }
     if (!alive()) return false;
-    S.synthL = sL; S.synthR = sR;
     if (synFull) { const q = v => { const o = new Int16Array(v.length); for (let i = 0; i < v.length; i++) { const y = v[i] / 4, x = y > 1 ? 1 : y < -1 ? -1 : y; o[i] = Math.round(x * 32767); } return o; }; SNDC.put('synth', synFull, { L: q(sL), R: q(sR) }); }
+    if (!await addGuests(sL, sR)) return false;
+    S.synthL = sL; S.synthR = sR;
     return true;
+  }
+
+  // 다른 파일의 파트는 켠 것만 하나씩 만들어 같은 자리에 더한다. 크기 1 로 만든 것을 기기에 저장해 크기를 바꾸거나 다른 파트를 켜도 다시 만들지 않는다(저사양).
+  async function renderGuests(list, sheet, model, plan, sL, sR, alive) {
+    const timing = plan ? JSON.stringify([...plan].map(([i, l]) => [i, l.map(q => [q.ratio, Math.round(q.value * 1e4)])])) + Math.round(model.tickToAudio(0)) : 'score';
+    for (const x of list) {
+      const full = ['guest1', x.ver, SNDC.hs(timing), x.eq, JSON.stringify(x.fx), TRN.oct || 0, SR, sL.length].join('|'), vol = guestVol(x);
+      let hit = await SNDC.get('guest', full);
+      if (!alive()) return false;
+      if (!hit) {
+        const L = new Float32Array(sL.length), R = new Float32Array(sL.length);
+        if (!await renderGuest(x, sheet, model, plan, L, R, alive)) return false;
+        const q = v => { const o = new Int16Array(v.length); for (let i = 0; i < v.length; i++) o[i] = Math.round(clamp(v[i] / 4, -1, 1) * 32767); return o; };
+        hit = {L:q(L), R:q(R)}; SNDC.put('guest', full, hit);
+      }
+      const k = vol * 4 / 32767;
+      for (let i = 0; i < sL.length; i++) { sL[i] += hit.L[i] * k; sR[i] += hit.R[i] * k; }
+    }
+    return alive();
+  }
+  async function renderGuest(x, sheet, model, plan, L, R, alive) {
+    const M = AT.midi, all = sheet.tracks, bars = sheet.masterBars, saved = bars.map(b => b.tempoAutomations), pb = x.t.playbackInfo, fx = {};
+    const midi = new M.MidiFile(), handler = new M.AlphaSynthMidiFileHandler(midi), opts = new AT.synth.AudioExportOptions();
+    const drum = x.t.isPercussion || x.t.staves[0]?.isPercussion;
+    pb.primaryChannel = drum ? 9 : 0; pb.secondaryChannel = drum ? 9 : 1;
+    const chs = [pb.primaryChannel, pb.secondaryChannel];
+    for (const c of chs) { opts.trackVolume.set(c, 1); if (tfxUsed(x)) fx[c] = {eq:x.eq.slice(), ...x.fx}; }
+    let g;
+    try {
+      sheet.tracks = [x.t];
+      if (plan) bars.forEach((b, i) => { b.tempoAutomations = (plan.get(i) || []).map(q => AT.model.Automation.buildTempoAutomation(false, q.ratio, q.value, 2, false)); });
+      g = new M.MidiFileGenerator(sheet, S.api.settings, handler); g.applyTranspositionPitches = false; g.generate();
+    } finally { sheet.tracks = all; bars.forEach((b, i) => { b.tempoAutomations = saved[i]; }); }
+    const last = g.tickLookup.masterBars[g.tickLookup.masterBars.length - 1]; if (!last) return true;
+    opts.sampleRate = SR; opts.useSyncPoints = false; opts.masterVolume = 1; opts.metronomeVolume = 0; opts.soundFonts = [soundFontBytes()];
+    const tp = new Map(g.transpositionPitches), oct = clamp(TRN.oct || 0, -24, 24);
+    if (oct && !drum) for (const c of chs) tp.set(c, (tp.get(c) || 0) + oct);
+    const exporter = S.api.uiFacade.createWorkerAudioExporter(null), placer = Core.createWarpPlacer(L, R, SR, model.tickToAudio);
+    try {
+      TFX.set(fx);
+      await exporter.initialize(opts, midi, [], tp);
+      const shift = handler.tickShift || 0;
+      for (let prev = -shift, stall = 0; stall <= 8 && prev < last.end;) {
+        if (!alive()) return false;
+        const c = await exporter.render(500); if (!c) break;
+        const end = c.currentTick - shift;
+        placer.place(c.samples, prev, Math.max(prev, end));
+        if (end <= prev) stall++; else stall = 0;
+        prev = Math.max(prev, end);
+        setMixStatus('악기 소리 만드는 중', clamp(prev / last.end, 0, 1));
+      }
+    } finally { try { exporter.destroy(); } catch (e) { /* 무시 */ } tfxSync(); }
+    return alive();
   }
 
   /* 재생을 끊지 않고 소리 바꾸기 (2026-12-02 수호: 「재생 중에 베이스나 음악 제거를 눌러도 끊기지 않게 물 흐르듯이 계속 연주」)
@@ -30713,7 +30817,9 @@ const GPV_BOOST = (() => {
         if(!current())return;
         const parts=results.filter(Boolean);
         S.partSheet=sharedSheet(owner,selection,parts);
+        if(selection?.group)songPartsSave(file,selection.group.tracks.filter(x=>x.gp).map(x=>shSongs.part(x)));
         window.__gpvMyInstLabel?.();
+        viewSoundSync(); if(AUX.pad && !AUX.pad.hidden)stemPanel();
         if(rows.length && !failed){
           const b=$('btnMyInst');
           if(b)b.title+=' · 추가 악보 '+parts.length+'개 (공유폴더에서 받음 '+fetched+'개, 기기에서 열기 '+(parts.length-fetched)+'개)';
@@ -31313,6 +31419,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
       const openItem=(it,allParts) => {
         if (!SH()) return;
         show(false);
+        window.__gpvSongParts?.(it.gpName || it.title,group.tracks.filter(x=>x.gp).map(x=>songs.part(x)));
         SH().open({...it, allParts, songTitle:group.title, songSource:group.audio ? {...group.audio._m,id:group.audio.id} : null, folderTitle:cur ? folderTitle(cur) : ''});
       };
       /* 모든 파트 열기 (2026-12-19 19:28 수호: 「여기 모든파트 열기버튼도 생겨줘」) — 악보가 있는 파트가 둘 이상인 곡에만. 바탕은 내 악기의 악보, 없으면 첫 악보 */

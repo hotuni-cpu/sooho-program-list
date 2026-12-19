@@ -23,6 +23,12 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
   await row('bass').locator('.si .pm-plus').click();assert.equal((await st())[3][0],.65);assert.match(await row('bass').locator('.si .v').textContent(),/65%/);
   // 음원 쪽은 전처럼 따로 움직인다
   await row('bass').locator('[data-a="mute-bass"]').click();assert.equal(await p.evaluate(()=>T.AUX.mix.m.bass),true);assert.equal((await st())[3][1],false);
+  // 모든 파트로 펼친 다른 파일의 드럼: 처음 꺼짐, 켜기·볼륨이 따로 기억되고, 악보(S.score)는 그대로
+  await p.evaluate(()=>{const {S,AT,stemPanel}=T,sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 :4 5.3 6.2 5.1 4.2 \\track "드럼" \\instrument percussion :4 36 38 36 38',S.api.settings);
+   localStorage.setItem('gpv.myInst','모든 파트');S.partSheet={owner:S.score,score:sc,extra:new Map([['드럼',{id:'d',at:1}]]),sourceTracks:[3,undefined]};stemPanel();});
+  const drum=()=>row('drums').locator('[data-a="inst-drums"]').textContent(),n0=await p.evaluate(()=>T.S.score.tracks.length);
+  assert.equal(await drum(),'꺼짐');await row('drums').locator('[data-a="inst-drums"]').click();assert.equal(await drum(),'끄기');await set('drums',60);
+  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem(T.S.mixKey)).tracks['part:드럼']),{volume:.6,mute:false});assert.equal(await p.evaluate(()=>T.S.score.tracks.length),n0);
   const box=await p.evaluate(()=>{const d=document.getElementById('auxPad').getBoundingClientRect(),over=[...document.querySelectorAll('#auxStem .sr *')].filter(x=>{const r=x.getBoundingClientRect();return r.width&&(r.right>d.right+1||r.left<d.left-1);}).length;return {w:Math.round(d.width),over,slider:Math.round(document.querySelector('#auxStem input[data-i]').getBoundingClientRect().width)};});
   console.log(name,JSON.stringify(box),errs.slice(0,2));assert.equal(box.over,0);assert(box.slider>=60);
   if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+'/aux-'+name+'.png'});await c.close();}

@@ -19,7 +19,7 @@ const row={id,title:d.title,at:d.at,kind:'score',folder,gpName:d.gpName,sound:fa
 const disk=new Map();let perm=1,cmds=[];
 const appFs=ws=>{let wait=null;ws.onMessage(m=>{if(wait){const p=wait;wait=null;if(!perm)return ws.send('err 허락');disk.set(p,Buffer.from(m));return ws.send('ok');}
   const a=String(m).split('\t'),c=a[0],n=p=>p.split('/').filter(Boolean).join('/');cmds.push(c);
-  if(c==='i')return ws.send('ok '+perm+' 99 36');if(c==='write'){wait=n(a[1]);return;}if(!perm)return ws.send('err 허락');
+  if(c==='i')return ws.send('ok '+perm+' 99 36'+(process.env.OLDAPP?'':' files'));if(c==='write'){wait=n(a[1]);return;}if(!perm)return ws.send('err 허락');
   if(c==='stat')return ws.send(disk.has(n(a[1]))?'ok '+disk.get(n(a[1])).length:'no');if(c==='read')return ws.send(disk.has(n(a[1]))?disk.get(n(a[1])):'no');
   if(c==='mkdir')return ws.send('ok');if(c==='rename'){const f=n(a[1]),t=n(a[2]);if(!disk.has(f)||disk.has(t))return ws.send('err 옮기기');disk.set(t,disk.get(f));disk.delete(f);return ws.send('ok');}
   ws.send('err 모르는 말');});};
@@ -35,14 +35,14 @@ const run=async(b,app)=>{const c=await b.newContext({viewport:{width:412,height:
   if(/^\/[\w./-]+$/.test(p)&&!p.includes('..')&&fs.existsSync('.'+p)&&fs.statSync('.'+p).isFile())return r.fulfill({path:'.'+p,headers:H});return r.fulfill({status:404,headers:H});});
  const errs=[],p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.T?.S.api&&window.__gpvShared&&window.StemEngine);await p.waitForTimeout(1500);
  await p.evaluate(x=>{__gpvShared.open(x);},row);await p.waitForFunction(()=>T.S.score&&T.S.layoutReady&&T.AUX.bytes&&T.AUX.stem,null,{timeout:40000});await p.waitForTimeout(14000);
- const btn=await p.evaluate(()=>{const b=document.getElementById('shDirBtn');return b.hidden?'':b.textContent;});
- assert.deepEqual(errs,[]);await c.close();return {gets,btn};};
+ const btn=await p.evaluate(()=>{const b=document.getElementById('shDirBtn');return b.hidden?'':b.textContent;});const lf=await p.evaluate(()=>!document.getElementById('libFolder').hidden);
+ assert.deepEqual(errs,[]);await c.close();return {gets,btn,lf};};
 (async()=>{const b=await chromium.launch({args:['--no-sandbox','--mute-audio']});
  let r=await run(b,true);console.log('처음:',r.gets.length,'개 받음 ·',[...disk.keys()].sort(),'·',r.btn);
  assert(disk.has('목록.json')&&[...disk.keys()].some(k=>k.endsWith('.gp'))&&[...disk.keys()].some(k=>k.endsWith('.wav'))&&[...disk.keys()].filter(k=>k.includes('나눈 음원/')).length===4);
- assert(r.gets.length>0);assert.equal(r.btn,'📁 저장 폴더: 내장 저장공간/sooho-program');
+ assert(r.gets.length>0);assert.equal(r.btn,'📁 저장 폴더: 내장 저장공간/sooho-program');assert.equal(r.lf,!process.env.OLDAPP,'내 악보함 폴더 단추');
  r=await run(b,true);console.log('새 브라우저로 다시:',r.gets);assert.deepEqual(r.gets,[],'폴더에 있는데 또 받음');
  const n=disk.size;perm=0;disk.clear();r=await run(b,true);console.log('허락 없음:',r.gets.length,'개 받음 · 폴더',disk.size,'·',JSON.stringify(r.btn));assert.equal(disk.size,0);assert(r.gets.length>0);
- perm=1;cmds=[];r=await run(b,false);console.log('앱 탭 아님: 앱에 건 말',cmds.length);assert.equal(cmds.length,0);
+ perm=1;cmds=[];r=await run(b,false);console.log('앱 탭 아님: 앱에 건 말',cmds.length,'폴더 단추',r.lf);assert.equal(cmds.length,0);assert.equal(r.lf,false);
  console.log('통과');await b.close();
 })().catch(e=>{console.error(e.message);process.exit(1);});

@@ -235,7 +235,7 @@ public class MicService extends Service {
                 if (m.op != 1) { fsSay(os, "err 순서"); continue; }
                 String[] p = new String(m.data, "UTF-8").split("\t", -1); String cmd = p[0];
                 try {
-                    if (cmd.equals("i")) { fsSay(os, "ok " + (fsOk() ? 1 : 0) + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT); continue; }
+                    if (cmd.equals("i")) { fsSay(os, "ok " + (fsOk() ? 1 : 0) + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT + " files"); continue; }   // files = sooho://files 로 폴더를 열 줄 아는 판
                     if (cmd.equals("write")) {   // 내용은 꼭 읽는다(허락이 없어도 줄이 어긋나지 않게)
                         Msg body = readMsg(in, os); if (body == null) break;
                         if (!fsOk()) { fsSay(os, "err 허락"); continue; }

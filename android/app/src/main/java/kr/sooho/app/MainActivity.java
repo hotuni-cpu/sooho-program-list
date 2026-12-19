@@ -136,6 +136,7 @@ public class MainActivity extends Activity {
            브라우저를 열기 전에 릴리스의 version.json 을 잠깐(길어도 2초) 보고, 새 판이 있으면 묻고 → 받아 설치. 없거나 「나중에」면 바로 연다 */
         /* 새 판 설치 결과로 다시 켜진 경우: 처음 한 번 「업데이트」를 물으면 그 창을 띄우고 기다림, 끝났으면(성공·실패) 평소처럼 */
         Intent gi = getIntent();
+        if (openFiles(gi)) { finish(); return; }
         if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             gateDone = true; gateHold = true; handleInstalled(gi); return;
         }
@@ -558,6 +559,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent it) {
         super.onNewIntent(it);
+        if (openFiles(it)) return;
         handleInstalled(it);
     }
     /** 설치 결과 (처음 한 번은 안드로이드가 「업데이트」를 물음, 실패하면 지금 판으로 그냥 연다) */
@@ -592,6 +594,20 @@ public class MainActivity extends Activity {
     }
     /* 곡 폴더(내장 저장공간/sooho-program)에 쓰려면 안드로이드 11 부터 「모든 파일 접근」을 한 번 켜야 한다 (2026-12-19 22:09 수호).
        그 설정 화면을 앱이 바로 띄운다 — 켜고 뒤로 오면 이어서 열린다. 안 켜도 앱은 그대로 열리고, 두 번 물은 뒤에는 다시 묻지 않는다 */
+    /* 내 악보함의 「📁 sooho-program 폴더」 (2026-12-19 22:13 수호: 「내악보함에 sooho-program 을 여는 버튼을 만들어줘」 → 22:40 「1」 = 파일 앱으로 폴더 열기).
+       화면(크롬)은 파일 앱을 직접 못 띄워서 sooho://files 로 이 앱을 부르고, 앱이 파일 앱을 띄운다. 차례: 삼성 내 파일(그 폴더에서 시작) → 안드로이드 기본 파일 앱(그 폴더) → 내 파일만 열기 */
+    boolean openFiles(Intent it) {
+        try {
+            Uri d = it == null ? null : it.getData();
+            if (d == null || !"sooho".equals(d.getScheme()) || !"files".equals(d.getHost())) return false;
+            java.io.File dir = MicService.fsRoot(); try { if (MicService.fsOk()) dir.mkdirs(); } catch (Exception e) { /* 무시 */ }
+            try { Intent s = new Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES"); s.setPackage("com.sec.android.app.myfiles"); s.putExtra("samsung.myfiles.intent.extra.START_PATH", dir.getAbsolutePath()); s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(s); return true; } catch (Exception e) { /* 다음 */ }
+            try { Intent v = new Intent(Intent.ACTION_VIEW); v.setDataAndType(Uri.parse("content://com.android.externalstorage.documents/document/primary%3Asooho-program"), "vnd.android.document/directory"); v.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(v); return true; } catch (Exception e) { /* 다음 */ }
+            try { Intent l = getPackageManager().getLaunchIntentForPackage("com.sec.android.app.myfiles"); if (l != null) { startActivity(l); Toast.makeText(this, "내장 저장공간 → sooho-program 폴더를 열어 주세요", Toast.LENGTH_LONG).show(); return true; } } catch (Exception e) { /* 다음 */ }
+            Toast.makeText(this, "파일 앱을 열지 못했어요", Toast.LENGTH_LONG).show();
+            return true;
+        } catch (Exception e) { return false; }
+    }
     boolean filesAsking = false; long filesAskAt = 0;
     boolean filesAsk() {
         try {

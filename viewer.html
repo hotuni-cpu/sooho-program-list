@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 00:54">
+  <meta name="sooho-upgrade" content="2026-12-20 01:19">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -13493,13 +13493,14 @@ const GPV_BOOST = (() => {
   }
   function neMode(on) {
     if(on && !NE.on){cancelPlayWait(); S.stopPartRead?.();}
-    if(on && !NE.on && S.partSheet){
-      S.partSheet=null; allPartsRedraw();
-      toast('수정할 때는 처음 연 악보만 보여요.',2500);
-    }
     if(on&&!NE.on)studyReset();
     const neWas = !!NE.on;
     NE.on = !!on; NE.autoOn = false;
+    // 가사 표시용 복사본이 다시 생기지 않도록 수정 모드를 켠 뒤 원본을 그린다.
+    if(on && !neWas && S.partSheet){
+      S.partSheet=null; allPartsRedraw();
+      toast('수정할 때는 처음 연 악보만 보여요.',2500);
+    }
     /* 수정 모드를 어떤 길로 끝내든(수정 완료 단추·그 밖) 고친 곡이면 공유 악보도 (2026-12-09 수호: 「이런 거 수정했는데 공유 폴더에 업데이트 되었나」 — 12-05 판 그대로였음) */
     /* 12-14 05:31 수호: 공유 악보에 올리는 것은 「✅ 수정 완료」를 눌렀을 때만 — 「수정 그만」(그 밖의 끝내기)은 올리지 않는다 */
     if (neWas && !NE.on) { const f = !!SHA.force; try{if(f)studyFinish('complete');else studyReset();}catch(_){} SHA.force = false; if (f) setTimeout(() => { try { shAutoUpdate(true); } catch (e) { /* 무시 */ } }, 800); else { try { clearTimeout(SHA.soon); } catch (e) { /* 무시 */ } } }

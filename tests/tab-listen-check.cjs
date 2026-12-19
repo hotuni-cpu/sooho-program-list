@@ -3,7 +3,7 @@ const fs=require('node:fs'), path=require('node:path'), assert=require('node:ass
 const {chromium}=require('playwright');
 const dist=process.env.AT_DIST || path.dirname(require.resolve('@coderline/alphatab'));
 const root=path.resolve(__dirname,'..');
-async function fixture(browser,file,phone,hz,canvas,down){
+async function fixture(browser,file,phone,hz,canvas,down,lyrics=false){
  const page=await browser.newPage({viewport:{width:phone?390:1220,height:844},isMobile:phone,hasTouch:phone,deviceScaleFactor:phone?2:1,serviceWorkers:'block'});
  const errors=[];
  page.on('pageerror',e=>{errors.push(e.message);console.warn(e.stack?.slice(0,350))});
@@ -27,17 +27,18 @@ async function fixture(browser,file,phone,hz,canvas,down){
  await page.addInitScript(({phone,hz,canvas,down})=>{Object.assign(localStorage,{'gpv.tabStemDir':down?'down':'up','gpv.stemIn':'none','gpv.myInst':'모든 파트','gpv.hzAll':hz?'1':'0','gpv.lite':'0','gpv.canvas':canvas?'1':'0','gpv.staves':'tab','gpv.phoneHere':'1','gpv.phone':phone?'phone':'pc','sooho.shKey':'fixture','sooho.solfa':'1','gpv.lyricOn':'1'})},{phone,hz,canvas,down});
  await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
  await page.waitForFunction(()=>window.testHz?.S.api,{},{timeout:6000});
- await page.evaluate(down=>{
+ await page.evaluate(lyrics=>{
    const {S,AT,loadScore,el,NE,neMode,neScale,neDy,neSave,neLoad,neUndo,neRedo,nePath,neSelect,neType}=testHz;marks.length=0;
    const guitar=Array(16).fill(':8 (5.5 7.4) (5.5 7.4) (5.5 7.4) (5.5 7.4) (5.5 7.4) (5.5 7.4) (5.5 7.4) (5.5 7.4)').join(' | ');
    const bass=Array(16).fill(':4 5.3 5.3 5.3 5.3').join(' | ');
    const tex=['\\tempo 136 .','\\track "Electric 1"','\\staff {tabs} \\tuning E4 B3 G3 D3 A2 E2',guitar,'\\track "Bass"','\\staff {tabs} \\tuning G2 D2 A1 E1',bass].join('\n');
    const score=AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
+   if(lyrics)score.tracks[1].staves[0].bars.forEach(bar=>bar.voices[0].beats.forEach(bt=>bt.lyrics=['노래']));
    score.masterBars.forEach(b=>b.keySignature=-1);
    testHz.fresh=()=>AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings);
    el.selProfile.value='tab';loadScore(score,'fixture.gp',false);
    Object.defineProperty(S.api,'tickCache',{configurable:true,value:{masterBars:score.masterBars.map((masterBar,i)=>({masterBar,start:i*3840,end:i*3840+3840}))}});
- },down);
+ },lyrics);
  await page.waitForFunction(()=>testHz.S.layoutReady,null,{timeout:8000});
  await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(900);
  await page.waitForFunction(()=>testHz.S.layoutReady);
@@ -88,8 +89,8 @@ async function earlyPlay(p){
 }
 
 (async()=>{const b=await chromium.launch({headless:true,args:['--no-sandbox']});try{
- for(const [phone,hz,canvas] of [[false,true,false],[true,true,true],[false,false,false]]){
-   const p=await fixture(b,path.join(root,'viewer.html'),phone,hz,canvas,false);
+ for(const [phone,hz,canvas,lyrics=false] of [[false,true,false],[true,true,true],[false,false,false],[false,false,false,true],[true,true,true,true]]){
+   const p=await fixture(b,path.join(root,'viewer.html'),phone,hz,canvas,false,lyrics);
    if(!phone && hz){
      const number=await p.evaluate(()=>{const el=document.querySelector('#scoreHeaders [data-bar="6"] span');return el && [el.textContent,getComputedStyle(el).color,getComputedStyle(el).fontWeight]});
      assert.deepEqual(number,['6','rgb(121, 121, 121)','400']);
@@ -102,7 +103,12 @@ async function earlyPlay(p){
     const sc=neScale(),x=sc.r.left+(o.x+o.w/2)*sc.k,y=sc.r.top+(o.y+o.h/2+neDy(o))*sc.k;
     return {x,y,kind:o.kind,tag:document.elementFromPoint(x,y)?.tagName};
    },{tr,fret,bi});
-   if(phone)await p.evaluate(()=>testHz.neMode(true));
+   if(lyrics){
+     assert.equal((await info()).copy,true);
+     await p.evaluate(()=>document.querySelector('#btnEdit').click());
+     await p.waitForFunction(()=>testHz.S.layoutReady);
+     await p.waitForTimeout(300);
+   }else if(phone)await p.evaluate(()=>testHz.neMode(true));
    const bi=hz?8:0;
    if(hz){const q=await pos(0,7,bi);await p.evaluate(x=>testHz.el.paper.scrollLeft=x-115,q.x);await p.waitForTimeout(280)}
    const q=await pos(0,7,bi);
@@ -113,11 +119,17 @@ async function earlyPlay(p){
    await p.waitForTimeout(270);
    const selected=await info();
    assert.equal(selected.at,'0.0.'+bi+'.0.0.3',JSON.stringify(selected));
+   const cursor=p.locator('#neCur');
+   const box=await cursor.boundingBox({timeout:1500});
+   assert.ok(box && Math.abs(box.x+box.width/2-q.x*z)<3 && Math.abs(box.y+box.height/2-q.y*z)<3,JSON.stringify({box,q}));
+   assert.equal(await cursor.innerText(),'7');
+   assert.equal(await p.locator('#nePad').isVisible(),true);
    assert.match(selected.info,/실음 A3 라 · 이동도 미/);assert.deepEqual(selected.marks,[220]);
    await p.locator('#nePad [data-a=together]').click({timeout:1200});
    await p.locator('#nePad [data-d="8"]').click({timeout:1200});
    await p.waitForTimeout(1200);
    const edited=await info();
+   assert.equal(await cursor.innerText(),'8');
    assert.match(edited.info,/실음 B♭3/);
    assert.deepEqual(edited.marks.map(Math.round),[220,147,220,233]);
    assert.ok(Math.abs(edited.left-before.left)<2,JSON.stringify(edited));
@@ -133,7 +145,7 @@ async function earlyPlay(p){
      return values;
    },bi);
    assert.deepEqual(result,[[8,5,5],[8,5,6],[8,5,5],[7,5,5],[8,5,6],[8,5,6]]);
-   console.log('PASS',{phone,hz,canvas},'select, pitch, chord, edit, scroll, track, undo/redo and re-open');
+   console.log('PASS',{phone,hz,canvas,lyrics},'select, pitch, chord, edit, scroll, track, undo/redo and re-open');
    await p.close();
  }
  const load=await fixture(b,path.join(root,'viewer.html'),false,true,false,false);

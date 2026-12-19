@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 22:44">
+  <meta name="sooho-upgrade" content="2026-12-19 22:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -31350,7 +31350,30 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   $('shBoxBtn').addEventListener('click', function () { boxShow(!boxOn); });
   /* 📁 저장 폴더 (핸드폰·태블릿 크롬) — 창을 열기 전에 글자를 정해 두어 단추 자리가 움직이지 않는다 */
   (function () {
-    var b = $('shDirBtn'), D = SH() && SH().songDir; if (!b || !D || !(D.phone() || D.appTab())) return;
+    var b = $('shDirBtn'), D = SH() && SH().songDir;
+    /* 시험 (2026-12-19 22:51 수호: 「주황앱도 sooho-program 을 쓸수있게 아이디어 내봐」 → 22:54 「1」): 클로드 화면(핸드폰)에서 폴더 통째 고르기가 되는지부터 본다.
+       되면 읽은 결과(파일 수·크기·목록.json 유무)를 기록 log/dirpick 에 남기고 한 줄로 알려 준다. 아직 곡을 여는 데 쓰지는 않는다 */
+    if (b && D && !D.phone() && !D.appTab() && window.claude && window.claude.use && !/Windows/i.test(navigator.userAgent || '')) {
+      b.hidden = false; b.textContent = '📁 sooho-program 폴더 고르기 (시험)';
+      b.addEventListener('click', function () {
+        var i = document.createElement('input'), t0 = Date.now(), said = false; i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.style.display = 'none'; document.body.appendChild(i);
+        var done = function (o) { if (said) return; said = true; try { i.remove(); } catch (e) { /* 무시 */ }
+          o.t = Date.now(); o.ms = o.t - t0; o.ua = (navigator.userAgent || '').slice(0, 160); o.dir = 'webkitdirectory' in i;
+          try { if (window.AIHelp && AIHelp.docSet) AIHelp.docSet('log/dirpick', o); } catch (e) { /* 무시 */ }
+          var m = o.err ? '폴더 시험: 실패 — ' + o.err : o.cancel ? '폴더 시험: 고르지 않았어요' : '폴더 시험: 파일 ' + o.n + '개 · ' + Math.round(o.bytes / 104857.6) / 10 + 'MB · 목록 ' + (o.list ? '읽음' : '없음');
+          if (window.__gpvToast) window.__gpvToast(m, 8000); };
+        i.addEventListener('cancel', function () { done({ cancel: true }); });
+        i.addEventListener('change', function () { try {
+            var fs = Array.prototype.slice.call(i.files || []), bytes = 0, lf = null; fs.forEach(function (f) { bytes += f.size; if (f.name === '목록.json') lf = f; });
+            var o = { n: fs.length, bytes: bytes, top: fs[0] ? String(fs[0].webkitRelativePath || '').split('/')[0] : '', list: false };
+            if (!lf) return done(o);
+            lf.text().then(function (t) { try { o.keys = Object.keys(JSON.parse(t).files || {}).length; o.list = true; } catch (e) { o.listErr = String(e && e.message || e).slice(0, 80); } done(o); }, function (e) { o.listErr = String(e && e.message || e).slice(0, 80); done(o); });
+          } catch (e) { done({ err: String(e && e.message || e).slice(0, 120) }); } });
+        try { i.click(); } catch (e) { done({ err: String(e && e.message || e).slice(0, 120) }); }
+      });
+      return;
+    }
+    if (!b || !D || !(D.phone() || D.appTab())) return;
     var label = function (n) { b.textContent = n ? '📁 저장 폴더: ' + n : '📁 저장 폴더 고르기'; };
     b.hidden = false; D.dirName().then(label);
     b.addEventListener('click', function () { if (/내장 저장공간/.test(b.textContent)) return;   /* 노란 앱이 쓰는 중: 고를 것이 없다 */ if (!D.phone()) return; D.pick().then(label, function (e) { if (e && e.name === 'AbortError') return; window.__gpvToast ? window.__gpvToast('폴더를 정하지 못했어요: ' + ((e && e.message) || e)) : alert('폴더를 정하지 못했어요: ' + ((e && e.message) || e)); }); });

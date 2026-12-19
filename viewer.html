@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 19:02">
+  <meta name="sooho-upgrade" content="2026-12-19 19:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -20900,10 +20900,34 @@ const GPV_BOOST = (() => {
     } catch (e) { /* 무시 */ }
     return 'other';
   }
+  /* 같은 음원인데 파일 이름만 다른 경우 (2026-12-19 수호: 「음원별 음량조절하는 메뉴가 사라졌어」): 「퇴사할게요.mp3」로 나눠 둔 것을 공유 음원 이름이 「소연 (SOYEON) - 퇴사할게여….mp3」로 바뀌자 못 찾았다.
+     바이트 크기가 똑같은 것만 고르고, 가운데 10초를 실제 소리로 견줘(나눈 악기를 다시 더한 것 ↔ 원곡) 같을 때만 쓴다. 한 번 확인하면 이 기기에 기억 */
+  const STEM_ALIAS = 'sooho.stemAlias';
+  async function stemSame(bytes, name) {
+    const E = STEM(), size = bytes.length, id = name + '|' + size;
+    let al = {}; try { al = JSON.parse(localStorage.getItem(STEM_ALIAS) || '{}') || {}; } catch (e) { al = {}; }
+    const list = (await E.list()).filter(m => m.size === size && m.state !== 'wait'); if (!list.length) return null;
+    const known = list.find(m => m.key === al[id]); if (known) return known;
+    const dec = await E.decode(bytes), ref = dec.left.map((v, i) => (v + dec.right[i]) / 2), n = Math.min(ref.length, E.SR * 10), from = Math.floor((ref.length - n) / 2);
+    for (const m of list) {
+      const sum = new Float32Array(n); let got = 0;
+      for (const s of E.SOURCES) { const a = await E.stemMono(m.key, s); if (!a || Math.abs(a.length - ref.length) > E.SR / 2) continue; got++; for (let i = 0; i < n; i++) sum[i] += a[from + i] || 0; }
+      if (got < 2) continue;
+      /* 줄기를 받을 때 생기는 작은 밀림(±50ms)까지 봐 준다 */
+      let best = 0; const W = Math.round(E.SR * 0.05), M = n - 2 * W;
+      const corr = (d, st) => { let x = 0, a = 0, b = 0; for (let i = 0; i < M; i += st) { const u = ref[from + W + i], v = sum[W + i + d]; x += u * v; a += u * u; b += v * v; } return a && b ? x / Math.sqrt(a * b) : 0; };
+      best = corr(0, 1); if (best < 0.8) { let bd = 0, bc = -1; for (let d = -W; d <= W; d += 1) { const c = corr(d, 97); if (c > bc) { bc = c; bd = d; } } best = Math.max(best, corr(bd, 1)); }
+      if (best < 0.8) continue;
+      al[id] = m.key; try { localStorage.setItem(STEM_ALIAS, JSON.stringify(al)); } catch (e) { /* 무시 */ }
+      return m;
+    }
+    return null;
+  }
   async function stemLook(applySaved) {
     if (!STEM() || !AUX.name || !AUX.bytes) return;
     const name = AUX.name; let meta = null;
     let fe = ''; try { meta = await STEM().find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; fe = String(e && e.message || e).slice(0, 120); }
+    if (!meta && AUX.name === name) { try { meta = await stemSame(AUX.bytes, name); } catch (e) { meta = null; fe = fe || String(e && e.message || e).slice(0, 120); } }
     stemLogAdd({ ev: meta ? '저장에서 찾음' : '저장에 없음', name, size: AUX.bytes.length, want: AUX.stemKey || '', got: meta ? meta.key : '', err: fe });
     if (AUX.name !== name) return;
     AUX.stem = meta || null;

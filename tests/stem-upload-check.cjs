@@ -34,5 +34,8 @@ if(DATA){const a=fs.readFileSync(DATA+'/a.mp3');for(const f of fs.readdirSync(DA
  const up=()=>[...new Set(puts.filter(n=>n.startsWith('stm1-')))].map(n=>n.replace(/^stm1-[a-f0-9]{24}\./,''));
  for(let i=0;i<60&&!up().includes('json');i++)await p.waitForTimeout(500);console.log('공유 곡:',up());assert.deepEqual(up().sort(),['json','s-bass.mp3','s-drums.mp3','s-other.mp3','s-vocal.mp3']);
  puts.length=0;await p.evaluate(k=>{T.S.shItem=null;T.S.partResumeLink=null;return T.up(k);},key);await p.waitForTimeout(1500);console.log('공유하지 않은 곡:',up());assert.deepEqual(up(),[]);
+ { const src=html.slice(html.indexOf('  function shProg(done, total, up) {')),fn=src.slice(0,src.indexOf('\n  }\n')>0&&src.indexOf('\n  }\n')<900?src.indexOf('\n  }\n')+4:src.indexOf('\n  async function')),shown=[];
+  const f=new Function('UPB','DLB','SH_PUT_CHUNK','window','upbShow','dlbShow',fn+';return shProg;'),w={__gpvShProgress:(d,t,u)=>shown.push(u?'올림':'받음')},go=U=>f(U,{on:false},10,w,()=>shown.push('직접'),()=>{});
+  go({on:false})(5,100,true);assert.deepEqual(shown,[],'저절로 올리는 것은 안 보임');go({on:false,batch:{}})(5,100,true);go({on:true,batch:{}})(5,100,true);go({on:false})(5,100,false);assert.deepEqual(shown,['올림','직접','받음']);console.log('올리는 중 글자: 직접 올릴 때만'); }
  if(errs.length)console.log('오류',errs);console.log('통과');await b.close();
 })().catch(e=>{console.error(e.message);process.exit(1);});

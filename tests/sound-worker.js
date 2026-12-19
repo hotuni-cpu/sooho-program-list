@@ -175,6 +175,14 @@ const ok = (cond, msg) => { console.log((cond ? '통과 ' : '실패 ') + msg); i
   r = await worker.fetch(req('PUT', '/s/fix-' + 'e'.repeat(24) + '.pdf', { body: new Uint8Array([37, 80, 68, 70]), headers: { 'Content-Type': 'application/pdf' } }), env); ok(r.status === 200, '오류 수정 원본 PDF 올리기');
   r = await worker.fetch(req('PUT', '/s/fix-' + 'e'.repeat(24) + '.exe', { body: '{}' }), env); ok(r.status !== 200, '오류 수정: 허용 안 된 종류는 거절');
   r = await worker.fetch(req('GET', '/list'), env); const fxl = await r.json(); ok(!JSON.stringify(fxl).includes('fix-'), '오류 수정 기록은 목록에 안 나옴');
+  // 나눈 음원 (2026-12-19): stm1-<24>.json·s-악기.mp3 는 받고, 공유 목록에는 안 나옴
+  const SN = 'stm1-' + 'f'.repeat(24);
+  r = await worker.fetch(req('PUT', '/s/' + SN + '.s-vocal.mp3', { body: new Uint8Array([1, 2, 3]), headers: { 'Content-Type': 'audio/mpeg' } }), env); ok(r.status === 200, '나눈 음원 올리기');
+  r = await worker.fetch(req('PUT', '/s/' + SN + '.json', { body: '{"v":1,"stems":["vocals"]}', headers: { 'Content-Type': 'application/json' } }), env); ok(r.status === 200, '나눈 음원 목록 올리기');
+  r = await worker.fetch(req('GET', '/s/' + SN + '.s-vocal.mp3'), env); ok(r.status === 200 && (await r.arrayBuffer()).byteLength === 3, '나눈 음원 받기');
+  o = await call({ method: 'GET', path: '/s/' + SN + '.s-vocal.mp3', offset: 0, length: 2 }); ok(o.status === 200 && o.total === 3, 'MCP: 나눈 음원 받기');
+  for (const bad of ['.s-flute.mp3', '.audio', '.gp']) { r = await worker.fetch(req('PUT', '/s/' + SN + bad, { body: new Uint8Array([1]) }), env); ok(r.status === 400, '나눈 음원: ' + bad + ' 은 거절'); }
+  r = await worker.fetch(req('GET', '/list'), env); ok(!JSON.stringify(await r.json()).includes('f'.repeat(24)), '나눈 음원은 공유 목록에 안 나옴');
   console.log(fail ? '실패 ' + fail : '소리 공유 서버 시험 모두 통과');
   process.exit(fail ? 1 : 0);
 })();

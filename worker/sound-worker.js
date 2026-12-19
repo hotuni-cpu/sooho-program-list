@@ -55,6 +55,9 @@ export { GptQuota };
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
 const FILE = /^([0-9a-f]{24})\.(json|audio|gp|pdf|jpg|png|s-vocal\.mp3|s-bass\.mp3|s-drums\.mp3|s-other\.mp3|s-guitar\.mp3|s-piano\.mp3)$/;
+/* 나눈 음원 「stm1-<음원 SHA-256 앞 24자>」 (2026-12-19 수호: 「분리된 각자의 음원을 다 올리는 거야. 공유 악보 목록에서 보일 필요는 없어」) — FILE 과 이름이 달라 목록에는 안 나온다 */
+const STEMFILE = /^stm1-[0-9a-f]{24}\.(json|s-(?:vocal|bass|drums|other|guitar|piano)\.mp3)$/;
+const okName = n => FILE.test(n) || STEMFILE.test(n);
 const FIXFILE = /^fix-[0-9a-f]{24}\.(json|pdf|png|jpg|gp)$/;      // 오류 수정 기록 + 그 곡의 원본·악보 (목록에 안 나옴)
 const FIX_MAX = 2 * 1024 * 1024, FIX_FILE_MAX = 40 * 1024 * 1024;
 const REG = 'devices.json';                    // 기기 명부 (목록에는 안 나옴)
@@ -479,11 +482,11 @@ async function route(request, env) {
     return text(405, '허용되지 않은 요청이에요');
   }
   if (request.method === 'GET') {
-    if (!FILE.test(name)) return text(404, '없어요');
+    if (!okName(name)) return text(404, '없어요');
     return await getFile(env, name);
   }
   if (request.method === 'PUT') {
-    if (!FILE.test(name)) return text(400, '올릴 수 없는 파일 종류예요');
+    if (!okName(name)) return text(400, '올릴 수 없는 파일 종류예요');
     return await putFile(request, env, name);
   }
   if (request.method === 'DELETE') {
@@ -550,7 +553,7 @@ async function mcpRequest(env, a) {
     return { status: 200, type: modelType(mo[1]), total: obj.size, offset: off, body: toB64(new Uint8Array(await obj.arrayBuffer())) };
   }
   // 파일 받기: 조각으로 (GitHub 에 Range 로 그 부분만 달라고 하고, 안 주면 잘라서)
-  if (method === 'GET' && m && FILE.test(m[1])) {
+  if (method === 'GET' && m && okName(m[1])) {
     const rel = await release(env, false);
     const asset = rel && (rel.assets || []).find(x => x.name === m[1]);
     if (!asset) return { status: 404, body: enc('없어요') };
@@ -570,7 +573,7 @@ async function mcpRequest(env, a) {
   const parts = Math.floor(Number(a.parts) || 1);
   if (method === 'PUT' && m && parts > 1) {
     const name = m[1];
-    if (!FILE.test(name)) return { status: 400, body: enc('올릴 수 없는 파일 종류예요') };
+    if (!okName(name)) return { status: 400, body: enc('올릴 수 없는 파일 종류예요') };
     const part = Math.floor(Number(a.part) || 0);
     if (parts > MCP_PARTS_MAX || part < 0 || part >= parts) return { status: 400, body: enc('조각 번호가 잘못됐어요') };
     const chunk = fromB64(a.body);

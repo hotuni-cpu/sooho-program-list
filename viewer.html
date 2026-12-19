@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 19:59">
+  <meta name="sooho-upgrade" content="2026-12-19 20:32">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -17917,7 +17917,9 @@ const GPV_BOOST = (() => {
     },
     async touch(kind, id) {
       try { const ix = ((await LAST.getKey('sndc:idx:' + kind)) || []).filter(x => x && x.id !== id); ix.unshift({ id, at: Date.now() });
-        const keep = ix.slice(0, 4); for (const o of ix.slice(4)) { try { await LAST.delKey('sndc:' + kind + ':' + o.id); } catch (e) { /* 무시 */ } }
+        /* 4개 → 24개 (2026-12-19 수호: 「두 번째 여는데 왜 이렇게 오래 걸려?」) — 곡마다 파트가 여럿이라 4개는 금방 밀려나 또 만들었다(태블릿에서 20~28초). 남은 자리가 적은 기기는 예전처럼 4개 */
+        let max = 4; try { const e = await navigator.storage.estimate(); if (e.quota && e.usage < e.quota * .5 && e.quota - e.usage > 3e9) max = 24; } catch (e) { /* 4개 */ }
+        const keep = ix.slice(0, max); for (const o of ix.slice(max)) { try { await LAST.delKey('sndc:' + kind + ':' + o.id); } catch (e) { /* 무시 */ } }
         await LAST.putKey('sndc:idx:' + kind, keep); } catch (e) { /* 무시 */ }
     }
   };
@@ -18217,8 +18219,24 @@ const GPV_BOOST = (() => {
   async function waitDeviceIdle() {
     while (deviceBusy()) await new Promise(resolve => setTimeout(resolve, 2000));
   }
+  async function localAudio(hash) {
+    if (!/^[a-f0-9]{64}$/.test(hash || '') || !window.crypto?.subtle) return null;
+    const take = async key => { const v = await LAST.getKey(key); if (!v?.blob?.size) return null;
+      const b = new Uint8Array(await v.blob.arrayBuffer()); return await shHash(b) === hash ? b : null; };
+    try {
+      const at = await LAST.getKey('audix:' + hash); if (at) { const b = await take(at); if (b) return b; }
+      const db = await LAST.open(), q = db.transaction('kv').objectStore('kv').getAllKeys(IDBKeyRange.bound('aud:', 'aud:\uffff'));
+      const keys = await new Promise((res, rej) => { q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+      for (const k of keys) { const v = await LAST.getKey(k); if (v?.sharedHash !== hash) continue; const b = await take(k); if (b) { await LAST.putKey('audix:' + hash, k); return b; } }
+    } catch (e) { /* 없으면 받는다 */ }
+    return null;
+  }
   async function deviceAudio(id, d, progress = false) {
     const src = d.audioId || id, hash = String(d.audioHash || '').toLowerCase();
+    /* 이 기기에 같은 음원(SHA-256 같음)이 이미 있으면 받지 않는다 — 전에는 파트마다 자리가 달라 같은 음원을 파트 수만큼 또 받았다
+       (2026-12-19 수호: 「내 악보함에 없을 때 그때만 공유 악보에서 내려받는 과정이 필요한 거지」) */
+    const local = await localAudio(hash);
+    if (local) { if (progress) { DLB.done += 6; dlbShow(0); } try { JANK.mark('같은 음원을 이 기기에서 씀'); } catch (e) { /* 무시 */ } return local; }
     const read = async (key, gauge) => {
       const bytes = gauge ? await dlbGet(key + '.audio', 6) : await shGet(key + '.audio');
       if (!bytes.length || (/^[a-f0-9]{64}$/.test(hash) && crypto.subtle &&
@@ -18359,7 +18377,7 @@ const GPV_BOOST = (() => {
             }
           }
           /* 음원을 받을 때는 나눠 둔 악기별 음원도 무조건 같이 받는다 (2026-12-10 08:31 수호: 「다운받을 때 음원 분리를 무조건 원곡이랑 같이 받아와야지」) — 음원 지문으로 올라온 것 */
-          else if (STEM()) { let m1 = null; try { m1 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m1 = null; } if (!m1) await stemFromServer(audio, d.name); }
+          else if (STEM()) { let m1 = null; try { m1 = await STEM().find({ name: d.name, size: audio.length }); } catch (e) { m1 = null; } if (!m1) { try { m1 = await stemSame(audio, d.name); } catch (e) { m1 = null; } } if (!m1) await stemFromServer(audio, d.name); }
           if (record.stemsPending) {
             const current = await LAST.getKey(d.key);
             if (current?.stemsPending && current.at === record.at) {
@@ -20881,12 +20899,16 @@ const GPV_BOOST = (() => {
       if (S.score.__tfBase) auxTempoFit(S.score, null);
       const T = auxScoreTimes(S.score), over = auxSyncOver(AUX.sync, T, AUX.dur);
       if (!over) return;
+      /* 새로 맞춰도 길었던 곡은 같은 음원·악보·싱크로 열 때마다 또 계산하지 않는다 (2026-12-19) */
+      const sig = SNDC.hs(['over1', SNDC.fp(AUX.bytes), JSON.stringify(AUX.sync), T.bars.length, T.bpm, JSON.stringify(T.barSec || '')].join('|'));
+      let past = []; try { past = JSON.parse(localStorage.getItem('gpv.overTried') || '[]'); } catch (e) { past = []; }
+      if (past.includes(sig)) return;
       AUX.busy = true;
       if (!buf) buf = await auxDecode(AUX.bytes);
       let sync = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T, '');
       if (!sync) sync = Object.assign({ drumWeak:!!T.drum, nudge: 0, scoreBpm: T.bpm, by: '' }, auxAnalyze(AUX.env, AUX.dur, T));
       if(!T.drum)try { const D = await dbGet(dbMono); if (D) dbApply(sync, T, D); } catch (e) { /* 무시 */ }
-      if (auxSyncOver(sync, T, AUX.dur)) { auxApply(S.score, AUX.sync); try { JANK.mark('음원보다 긴 싱크 — 새로 맞춰도 길어서 그대로 둠'); } catch (e) { /* 무시 */ } return; }
+      if (auxSyncOver(sync, T, AUX.dur)) { auxApply(S.score, AUX.sync); try { localStorage.setItem('gpv.overTried', JSON.stringify([sig, ...past].slice(0, 60))); } catch (e) { /* 무시 */ } try { JANK.mark('음원보다 긴 싱크 — 새로 맞춰도 길어서 그대로 둠'); } catch (e) { /* 무시 */ } return; }
       const old = AUX.sync; ['tempoFit', 'keepScore', 'tempoBy'].forEach(k => { if (old[k] !== undefined) sync[k] = old[k]; });
       try { auxBarBpm(sync, T, true); } catch (e) { /* 무시 */ }
       AUX.sync = sync; auxApply(S.score, AUX.sync); auxSave(); auxRerender(); lyRedoIfStale(true);
@@ -20991,7 +21013,10 @@ const GPV_BOOST = (() => {
     // 아직 나눈 적 없는 소리면, 분리 모델이 이 기기에 있을 때 자동으로 나눈다 (2026-12-03 수호: 「파일을 올리면 분리도 자동으로 되게 해줘」) — 끝나면 그 소리로 싱크도 자동으로
     // 예전 방식으로 맞춰 저장된 곡(손으로 고친 적 없는 것)은 새 방식으로 한 번 다시 맞춘다
     /* (뺌 12-08) 예전 방식 싱크를 저절로 다시 맞추던 것 */
-    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus(); if (st.cached && !STEM().busy() && AUX.name === name) { stemRun({ auto: true }); } } catch (e) { /* 무시 */ } }
+    if (!meta && applySaved && !AUX.sep && AUX.autoSepTried !== name) { AUX.autoSepTried = name; try { const st = await STEM().modelStatus();
+      /* 분리 모델이 없는 기기(깃허브 버전·핸드폰)도 누가 나눠 올려 둔 것이 있으면 받는다 (2026-12-19 수호: 「음원 분리도 다 된 음원을 다운받아야 되는 거야」). 합주 중에는 받지 않는다 */
+      const ready = st.cached || (!ENS.on && SOUND_HOST && await shExists((await stemSrvName()) + '.json'));
+      if (ready && !STEM().busy() && AUX.name === name) { stemRun({ auto: true, quiet: !st.cached, only: !st.cached }); } } catch (e) { /* 무시 */ } }
     if (AUX.pad && !AUX.pad.hidden) auxPanel(true);
   }
   /* 음원의 악기 끄기·켜기가 기기에서 어떻게 지나갔는지 프로그램 기록(stemLog/)에 남긴다 — 「꺼도 안 꺼지고 다시 켜지지도 않고」(2026-12-07 수호)를 실제 값으로 보려고. 곡마다 한 문서, 최근 30줄 */
@@ -21072,6 +21097,7 @@ const GPV_BOOST = (() => {
       /* 받기만 할 때와 진짜 나눌 때 알림 글을 따로 (12-16 14:51 수호 「3」) — 전에는 서버에서 받기만 해도 「나누는 중」이 떴다 */
       let how = 'split'; stemFromServer.onHit = () => { how = 'server'; if (opt && opt.auto) toastOff('나눠 둔 악기 소리를 공유 서버에서 받는 중이에요.', 4000); };
       let meta = null; try { meta = await stemFromServer(); } finally { stemFromServer.onHit = null; }
+      if (!meta && opt && opt.only) { stemNote(''); return; }   // 받기만: 여기서는 나누지 않는다
       if (!meta && opt && opt.auto) toastOff('악기별로 나누는 중이에요.', 4000);
       if (!meta) meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
       stemLogAdd({ ev: how === 'server' ? '서버에서 받음' : '새로 나눔', name, size: AUX.bytes ? AUX.bytes.length : 0, key: meta && meta.key });
@@ -25274,14 +25300,15 @@ const GPV_BOOST = (() => {
     }
     /* ② 이 기기에 저장해 둔 악기 소리(16비트, 넘치지 않게 ¼로 줄여 저장): 미디·카포·소리 크기·악기·EQ/FX·베이스 소리 묶음·길이가 모두 같으면 다시 만들지 않는다 (2026-12-09) */
     const tpKey = (() => { const m = new Map(out.g.transpositionPitches); score.tracks.forEach((t, i) => { const c = soundTp(i); if (c) m.set('c' + i, c); }); return JSON.stringify(Array.from(m.entries())); })();
+    { const a = stpAe(); if (a && a.src && a.readyState < 1) await new Promise(ok => { const f = () => { clearTimeout(t); a.removeEventListener('loadedmetadata', f); ok(); }, t = setTimeout(f, 3000); a.addEventListener('loadedmetadata', f); }); if (!alive()) return false; }   // 길이를 알기 전에 만들면 다음에 열 때 열쇠가 달라져 또 만든다
     const aLen = (() => { try { const d = stpAe() && stpAe().duration; return isFinite(d) && d > 0 ? Math.round(d * SR) : 0; } catch (e) { return 0; } })();   // 음원을 디코딩하지 않고 길이만
     let n0 = aLen; try { const endMs = model.tickToAudio(endTick); if (isFinite(endMs) && endMs > 0) n0 = Math.max(n0, Math.min(Math.ceil((endMs / 1000 + 1.5) * SR), SR * 60 * 20)); } catch (e) { /* 무시 */ }
-    let synFull = '';
+    let synFull = ''; const rb0 = await realBass();   // 베이스 소리를 읽는 빠르기에 따라 열쇠가 달라지지 않게 (만들 때도 늘 이것을 기다려 씀)
     const midiSig = m => { try { return m.toBinary(); } catch (e) { /* 아래: 사건마다 숫자 값으로 */ }
       const parts = []; for (const ev of (m.events || [])) { const o = []; for (const k in ev) { const v = ev[k]; if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string') o.push(k + '=' + v); else if (v && ArrayBuffer.isView(v)) o.push(k + '=' + Array.from(v).join(',')); } parts.push(o.join(';')); }
       if (!parts.length) throw new Error('미디 사건이 없음'); return new TextEncoder().encode(parts.join('\n')); };
     try { const mh = await shHash(midiSig(out.midi));
-      synFull = ['syn1', mh, tpKey, synthKeyNow(), score.tracks.map((t, i) => effectiveVolume(i)).join(','), RB.on ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
+      synFull = ['syn1', mh, tpKey, synthKeyNow(), score.tracks.map((t, i) => effectiveVolume(i)).join(','), rb0 ? 'rb' : '', bmNeed().join(','), SR, n0].join('|');
       if (!alive()) return false;
       S.synFullLast = synFull; { const mu = SYNMEM.get(synFull); if (mu && alive()) { SYNMEM.delete(synFull); SYNMEM.set(synFull, mu); S.synMemUrl = mu; JANK.mark('악기 소리를 이 화면에 들고 있던 것으로 바로 씀'); return true; } }   // 둘 다 계산해 둔 것(악보대로·음원대로)
       const hit = await SNDC.get('synth', synFull);
@@ -30521,17 +30548,22 @@ const GPV_BOOST = (() => {
           while(current() && next<rows.length){
             const i=next++, row=rows[i], key=row.id+'|'+row.at;
             try {
-              let bytes=row.at && partFiles.get(key);
+              let bytes=row.at && partFiles.get(key), kept=!!bytes, rec0=null;
               if(!bytes){
-                const rec=await BOX.get(row.id).catch(()=>null);
+                const rec=rec0=await BOX.get(row.id).catch(()=>null);
                 if(row.at && rec?.at===row.at && rec.gp?.size) bytes=new Uint8Array(await rec.gp.arrayBuffer());
-                else { bytes=await shGet(row.id+'.gp'); fetched++; }
+                else {
+                  /* 모든 파트로 펼칠 때 받은 파트도 이 기기에 둔다 — 전에는 화면을 새로 열 때마다 모든 파트를 또 받았다 (2026-12-19 수호: 「왜 매번 다운을 받냐?」). 판(at)이 같을 때만 쓴다 */
+                  const had=row.at && await LAST.getKey('partgp:'+row.id);
+                  if(had?.at===row.at && had.gp?.size) { bytes=new Uint8Array(await had.gp.arrayBuffer()); kept=true; }
+                  else { bytes=await shGet(row.id+'.gp'); fetched++; }
+                }
               }
               if(!current())return;
               const score=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
               if(!score.masterBars.length || !score.tracks.length || score.tracks.some(t=>t.staves.some(st=>!st.bars.length)))throw Error('빈 악보');
               results[i]={row,score};
-              if(row.at)partFiles.set(key,bytes);
+              if(row.at){partFiles.set(key,bytes);if(rec0?.at!==row.at && !kept)LAST.putKey('partgp:'+row.id,{at:row.at,gp:new Blob([bytes])});}
             } catch(e){failed++;partFiles.delete(key);}
             if(current())gaugeSet('partRead',0.1+0.8*(++done/rows.length));
           }

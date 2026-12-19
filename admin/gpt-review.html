@@ -27,14 +27,14 @@ const tempoUnits=['quarter','eighth','half','dotted-quarter','dotted-eighth','do
 const validChord=v=>typeof v==='string'&&v.length<=40&&/^[A-G](?:b|#)?(?:m|maj|min|dim|aug|sus|add|M|o|[+])?(?:[0-9]{1,2})?(?:(?:sus|add|maj|b|#)[0-9]{1,2})?(?:\/[A-G](?:b|#)?)?$/.test(v.trim().replace(/♭/g,'b').replace(/♯/g,'#'));
 function notationValue(type,z){if(!z||z.sure!==true||z.printed!==true||typeof z.reason!=='string'||!z.reason.trim())return null;if(type==='chord'&&validChord(z.value))return z.value.trim().replace(/♭/g,'b').replace(/♯/g,'#');if(type==='tempo'&&Number.isInteger(z.value)&&z.value>=20&&z.value<=300&&tempoUnits.includes(z.unit))return z.unit+'='+z.value;return null;}
 function proposalText(type,z){if(z&&typeof z==='object'&&['chord','tempo'].includes(type))return type==='tempo'&&tempoUnits.includes(z.unit)&&Number.isInteger(z.value)?z.unit+'='+z.value:txt(z.value);return txt(z);}
-function normalize(records){
+function normalize(records,remote=false){
  const out=[],seen=new Set();
  for(const [ri,r] of records.slice(0,1200).entries()){
   if(!r||typeof r!=='object')continue;
   const title=txt(r.title||r.answer?.title||r.answer?.song)||'제목 없음';
   function add(v,kind,idx){if(!v||typeof v!=='object')return;const guess=v.guess??v.before?.label??v.before?.value??v.before??v.was??v.from??v.old, prop=v.proposal??v.after??v.now??v.to??v.label??v.answer;
     const type=txt(v.type||v.kind)||kind, fp=txt(v.fp), source=image(v.source||v.png), stable=fp?ri+'|'+type+'|'+fp+'|'+v.x+'|'+v.y+'|'+v.partKind+'|'+v.partIndex+'|'+(v.originalMeasure??v.measure):null;if(stable&&seen.has(stable))return;if(stable)seen.add(stable);
-    out.push({recordId:r.recordId,recordKind:r.recordKind,readOnly:kind==='reference',info:txt(v.info),id:'r'+ri+'-'+kind+'-'+idx,kind,title,type,source,guess:txt(guess),proposal:proposalText(type,prop),proposalReason:txt(prop?.reason),score:score(v.score),sourceHash:typeof v.sourceHash==='string'&&/^sha256:[0-9a-f]{64}$/.test(v.sourceHash)?v.sourceHash:null,fp,x:v.x??null,y:v.y??null,measure:Number.isInteger(v.measure)?v.measure:null,originalMeasure:Number.isInteger(v.originalMeasure)?v.originalMeasure:null,partKind:['melody','tab'].includes(v.partKind)?v.partKind:null,partIndex:Number.isInteger(v.partIndex)?v.partIndex:null,reasons:Array.isArray(v.reasons)?v.reasons.map(txt).slice(0,10):[],priority:score(v.priority)??0,expected:score(v.expected),total:score(v.total),t:r.t??null});}
+    out.push({recordId:remote?r.recordId:null,recordKind:remote?r.recordKind:null,readOnly:kind==='reference',info:txt(v.info),id:'r'+ri+'-'+kind+'-'+idx,kind,title,type,source,guess:txt(guess),proposal:proposalText(type,prop),proposalReason:txt(v.proposalReason||prop?.reason),score:score(v.score),sourceHash:typeof v.sourceHash==='string'&&/^sha256:[0-9a-f]{64}$/.test(v.sourceHash)?v.sourceHash:null,fp,x:v.x??null,y:v.y??null,measure:Number.isInteger(v.measure)?v.measure:null,originalMeasure:Number.isInteger(v.originalMeasure)?v.originalMeasure:null,partKind:['melody','tab'].includes(v.partKind)?v.partKind:null,partIndex:Number.isInteger(v.partIndex)?v.partIndex:null,reasons:Array.isArray(v.reasons)?v.reasons.map(txt).slice(0,10):[],priority:score(v.priority)??0,expected:score(v.expected),total:score(v.total),t:r.t??null});}
   if(r.kind==='pending'){(Array.isArray(r.digits)?r.digits:[]).slice(0,100).forEach((v,i)=>add({...v,type:'digit'},'pending',i));(Array.isArray(r.lyrics)?r.lyrics:[]).slice(0,100).forEach((v,i)=>add({...v,type:'lyric'},'pending','l'+i));}
   else if(r.kind==='gpt-proposal'||r.kind==='measure-pending'){(Array.isArray(r.answers)?r.answers:[]).slice(0,100).forEach((v,i)=>add(v,'pending','a'+i));(Array.isArray(r.unresolved)?r.unresolved:[]).slice(0,100).forEach((v,i)=>add(v,'pending','u'+i));}
   else if(r.kind==='reference')add(r.answer,'reference',0);
@@ -67,28 +67,56 @@ function choose(x){selected=x;$('reviewTitle').textContent=x.title;$('reviewMeta
 if(x.recordId)$('reviewMeta').textContent+=' · '+x.recordId.slice(0,12);
 $('source').replaceChildren();if(x.source){const img=document.createElement('img');img.alt='악보 원본 조각';img.src=x.source;$('source').append(img);}else $('source').textContent='원본 조각 없음 — 객관적 정답을 확정하기 전 원본 확인 필요';$('guess').textContent=x.guess||'미인식';$('proposal').textContent=(x.proposal||'미확정')+(x.proposalReason?' · '+x.proposalReason:'');const d=decisions.get(x.id);$('correct').value=d?.value??x.proposal??'';$('classify').value=d?.category||'uncertain';$('reason').value=d?.reason||'';$('reviewStatus').textContent='';for(const id of ['correct','classify','reason','save'])$(id).disabled=x.readOnly;$('ask').disabled=x.readOnly||!token||!x.source||busy;renderQueue();}
 $('filter').onchange=renderQueue;
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>25000000)throw Error('25MB 이하 JSON 파일을 선택해 주세요.');const o=JSON.parse(await f.text()),r=Array.isArray(o)?o:o.records;if(!Array.isArray(r))throw Error('records 배열이 필요합니다.');items=normalize(r);showPatterns(o.learningSummary);$('filter').value='all';decisions.clear();items.forEach(x=>{if(x.initialDecision)decisions.set(x.id,x.initialDecision);});selected=null;$('importStatus').textContent=items.length+'개 기록을 가져왔습니다.';if(items.length)choose(items[0]);else{$('source').replaceChildren();$('source').textContent='원본 조각 없음';$('reviewTitle').textContent='원본과 인식 결과 비교';$('reviewMeta').textContent='검토할 기록이 없습니다.';$('guess').textContent=$('proposal').textContent='—';$('correct').value=$('reason').value=$('reviewStatus').textContent='';$('classify').value='uncertain';for(const id of ['correct','classify','reason','save','ask'])$(id).disabled=true;renderQueue();}}catch(e){$('importStatus').textContent=e.message||'기록을 읽지 못했습니다.';}};
+$('file').onchange=async (e,remote=false)=>{if(busy){$('importStatus').textContent='검수·판단 저장이 끝난 뒤 다시 읽으세요.';return;}const f=e.target.files[0];if(!f)return;try{if(f.size>25000000)throw Error('25MB 이하 JSON 파일을 선택해 주세요.');const o=JSON.parse(await f.text()),r=Array.isArray(o)?o:o.records;if(!Array.isArray(r))throw Error('records 배열이 필요합니다.');items=normalize(r,remote);showPatterns(o.learningSummary);$('filter').value='all';decisions.clear();items.forEach(x=>{if(x.initialDecision)decisions.set(x.id,x.initialDecision);});selected=null;$('importStatus').textContent=items.length+'개 기록을 가져왔습니다.';if(items.length)choose(items[0]);else{$('source').replaceChildren();$('source').textContent='원본 조각 없음';$('reviewTitle').textContent='원본과 인식 결과 비교';$('reviewMeta').textContent='검토할 기록이 없습니다.';$('guess').textContent=$('proposal').textContent='—';$('correct').value=$('reason').value=$('reviewStatus').textContent='';$('classify').value='uncertain';for(const id of ['correct','classify','reason','save','ask'])$(id).disabled=true;renderQueue();}}catch(e){$('importStatus').textContent=e.message||'기록을 읽지 못했습니다.';}};
 $('connect').onclick=async()=>{const k=$('key').value.trim();token='';$('ask').disabled=true;$('disconnect').hidden=true;$('key').value='';if(k.startsWith('sk-')){$('connection').textContent='OpenAI API 키는 여기에 입력하지 마세요.';return;}if(k.length<24||k.length>512){$('connection').textContent='24자 이상의 검토 전용 키가 필요합니다.';return;}$('connect').disabled=true;try{const r=await fetch(api+'/status',{headers:{Authorization:'Bearer '+k},cache:'no-store',signal:AbortSignal.timeout(12000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'서버 연결 실패');token=k;$('connection').textContent=v.model+' · 오늘 '+v.used+'/'+v.limit+'회';$('disconnect').hidden=false;$('ask').disabled=!selected?.source;}catch(e){$('connection').textContent='미연결 · '+(e.message||'서버 오류');}finally{$('connect').disabled=false;}};
 $('disconnect').onclick=()=>{token='';$('disconnect').hidden=true;$('connection').textContent='미연결';$('ask').disabled=true;};
 $('ask').onclick=async()=>{if(!selected?.source||selected.readOnly||!token||busy)return;const x=selected, k=token, session=lab;busy=true;$('ask').disabled=true;$('reviewStatus').textContent='';try{const prompt=(x.type==='measure'?'검토할 파트: '+partLabel(x)+'. 이 원본 파트의 음높이·음·쉼표·붙임줄·박자 길이를 비교해 주세요. 16분음표=1. 박자 합에 맞추려고 기호를 만들어 내지 마세요. 판독에 확신이 없으면 sure=false. 검토 이유: '+x.reasons.join(', ')+'. 기대 길이: '+x.expected+'. ': x.type==='chord'?'인쇄된 코드 하나를 읽어 주세요. 플랫/샵/슬래시/접미사를 확인하고 확실한 원본 코드일 때만 printed=true. ':x.type==='tempo'?'실제 음표=숫자 표시인지 확인하세요. 확실할 때만 printed=true, value는 정수, unit은 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half. 추정 BPM 금지. ':'이 악보 조각의 중심 기호를 원본으로부터 판독해 주세요. 종류: '+x.type+'. ')+'엔진 추측: '+x.guess+'. 추측에 끌려가지 말고 불확실하면 sure=false. JSON 객체로만 {"value":"판독값(tempo는 정수)","unit":"tempo 음표 단위","printed":true,"sure":true,"reason":"짧은 시각적 근거"} 형식으로 답하세요.';const r=await fetch(api+'/review',{method:'POST',headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify({prompt,images:[x.source]}),signal:AbortSignal.timeout(55000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'GPT 요청 실패');if(k!==token||!items.includes(x)||session!==lab)return;const z=v.result,typed=['chord','tempo'].includes(x.type),nv=typed?notationValue(x.type,z):z?.sure===true&&typeof z.value==='string'?z.value.slice(0,300):null;if(lab&&x.kind==='pending'){
-  const ticket=(x.recordId&&x.kind==='pending')?Promise.resolve(x.recordId):lab.enqueue('candidate',{kind:'measure-pending',title:x.title,answers:[{...x,recordId:undefined}]});
-  const linked=await ticket;if(!linked)labStatus('원본 등록 실패 · 검수 의견을 전송할 수 없습니다.');if(linked&&lab===session){
-    x.recordId=linked;x.recordKind='candidate';
-    queueLab('review',{parent:linked,parentKind:'candidate',type:x.type,x:x.x,y:x.y,decision:nv===null?'uncertain':String(nv)===String(x.guess)?'agree':'disagree',proposal:nv,reason:txt(z?.reason),method:'GPT',confirmed:false});}}
+  const linked=await ensureCandidate(session,x);if(!linked)labStatus('원본 등록 실패 · 검수 의견을 전송할 수 없습니다.');if(linked&&lab===session){
+    const queued=await session.enqueue('review',{parent:linked,parentKind:'candidate',type:x.type,x:x.x,y:x.y,fp:x.fp,sourceHash:x.sourceHash,measure:x.measure,originalMeasure:x.originalMeasure,partKind:x.partKind,partIndex:x.partIndex,decision:nv===null?'uncertain':String(nv)===String(x.guess)?'agree':'disagree',proposal:nv,reason:txt(z?.reason),method:'GPT',scope:'candidate-source',evidenceStatus:'ai-source-opinion',confirmed:false});
+    if(!queued&&lab===session)labStatus('검수 의견 전송 대기 등록 실패 · 후보는 정답으로 확정되지 않았습니다.');}}
+if(k!==token||!items.includes(x)||session!==lab)return;
 if(nv!==null){x.proposal=nv;x.proposalReason=txt(z.reason);if(selected===x){$('proposal').textContent=x.proposal;$('correct').value=x.proposal;$('reviewStatus').textContent='GPT 후보: '+txt(z.reason);}}else if(selected===x)$('reviewStatus').textContent='GPT도 확신하지 못했습니다. 원본을 확인해 주세요.';}catch(e){if(selected===x)$('reviewStatus').textContent=e.message||'GPT 검토 실패';}finally{busy=false;$('ask').disabled=!token||!selected?.source;}};
-$('save').onclick=()=>{if(!selected||selected.readOnly)return;if(busy){$('reviewStatus').textContent='검수 요청이 끝난 뒤 저장하세요.';return;}const x=selected,category=$('classify').value,value=$('correct').value.trim();if(category!=='uncertain'&&!value){$('reviewStatus').textContent='확정할 값을 입력하세요.';return;}if(category==='objective'&&x.type==='digit'&&!/^(?:[0-9]|1[0-9]|2[0-4])$/.test(value)){$('reviewStatus').textContent='프렛은 0부터 24까지의 숫자로 입력하세요.';return;}if(category==='objective'&&!x.source){$('reviewStatus').textContent='원본 조각이 없어 객관 오류를 확정할 수 없습니다. 개인 취향 또는 판단 보류로 저장하세요.';return;}const prev=decisions.get(x.id),reason=$('reason').value.trim();
-if(prev&&prev.category===category&&prev.value===value&&prev.reason===reason){$('reviewStatus').textContent='이 판단은 이미 기록했습니다.';return;}
+$('save').onclick=async()=>{if(!selected||selected.readOnly)return;if(busy){$('reviewStatus').textContent='검수 요청이 끝난 뒤 저장하세요.';return;}const x=selected,category=$('classify').value,value=$('correct').value.trim();if(category!=='uncertain'&&!value){$('reviewStatus').textContent='확정할 값을 입력하세요.';return;}if(category==='objective'&&x.type==='digit'&&!/^(?:[0-9]|1[0-9]|2[0-4])$/.test(value)){$('reviewStatus').textContent='프렛은 0부터 24까지의 숫자로 입력하세요.';return;}if(category==='objective'&&!x.source){$('reviewStatus').textContent='원본 조각이 없어 객관 오류를 확정할 수 없습니다. 개인 취향 또는 판단 보류로 저장하세요.';return;}const prev=decisions.get(x.id),reason=$('reason').value.trim();
+const same=prev&&prev.category===category&&prev.value===value&&prev.reason===reason;
+if(same&&!x.savePending){$('reviewStatus').textContent='이 판단은 이미 기록했습니다.';return;}
 const link=x.recordKind==='verdict'?x.initialDecision:{parent:x.recordId,parentKind:x.recordKind};
 const linked=['owner','candidate'].includes(link?.parentKind)&&/^[0-9a-f]{64}$/.test(link.parent);
-decisions.set(x.id,{kind:'owner-verdict',origin:'private-lab',parent:linked?link.parent:null,parentKind:linked?link.parentKind:null,t:Date.now(),who:'수호',category,confirmed:category!=='uncertain',title:x.title,type:x.type,measure:x.measure,originalMeasure:x.originalMeasure,partKind:x.partKind,partIndex:x.partIndex,reasons:x.reasons,sourceHash:x.sourceHash,fp:x.fp,x:x.x,y:x.y,engineGuess:x.guess,gptProposal:x.proposal,value,reason,source:x.source||null});$('reviewStatus').textContent=queueLab('verdict',decisions.get(x.id))?'판단을 기록했습니다. 위에서 R2 전송 상태를 확인하세요.':'이 화면에 기록했습니다. 닫기 전에 확정 기록을 내보내세요.';renderQueue();};
+const d=same?prev:{kind:'owner-verdict',origin:'private-lab',parent:linked?link.parent:null,parentKind:linked?link.parentKind:null,t:Date.now(),who:'수호',category,confirmed:category!=='uncertain',title:x.title,type:x.type,measure:x.measure,originalMeasure:x.originalMeasure,partKind:x.partKind,partIndex:x.partIndex,reasons:x.reasons,sourceHash:x.sourceHash,fp:x.fp,x:x.x,y:x.y,engineGuess:x.guess,gptProposal:x.proposal,value,reason,source:x.source||null};
+decisions.set(x.id,d);renderQueue();
+const session=lab;
+if(!session){$('reviewStatus').textContent='이 화면에 기록했습니다. 닫기 전에 확정 기록을 내보내세요.';return;}
+busy=true;x.savePending=true;$('save').disabled=true;$('ask').disabled=true;
+try{
+  if(x.kind==='pending'&&!d.parent){
+    const parent=await ensureCandidate(session,x);
+    if(!parent)throw Error('원본 후보 등록 실패');
+    Object.assign(d,{parent,parentKind:'candidate'});
+  }
+  if(lab!==session)throw Error('연결 변경');
+  const id=await session.enqueue('verdict',d,d.t);
+  if(!id||lab!==session)throw Error('판단 대기 등록 실패');
+  x.savePending=false;
+  if(selected===x)$('reviewStatus').textContent='전송 대기 기록에 넣었습니다. R2 대조 완료 여부는 위의 저장 상태를 확인하세요.';
+}catch(e){if(selected===x)$('reviewStatus').textContent='전송 대기 등록 실패 · 판단은 화면에 보관했습니다. 다시 저장하거나 내보내세요. '+(e.message||'');}
+finally{busy=false;if(selected){$('save').disabled=selected.readOnly;$('ask').disabled=selected.readOnly||!token||!selected.source;}}
+};
 $('export').onclick=()=>{const u=URL.createObjectURL(new Blob([JSON.stringify({schema:'sooho-ai-journal-1',exported:Date.now(),records:[...decisions.values()]},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download='수호-확정-교정기록.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);};
 let lab=null,labSecret='',batch=0,loading=false;
 
 function labStatus(msg){$('labMsg').textContent=msg;}
-function queueLab(kind,data){
-  if(!lab)return false;
-  lab.enqueue(kind,data,data.t||Date.now()).then(id=>{if(!id)labStatus('R2 전송 대기 등록 실패 · 확정 기록 파일을 보관하세요.');});
-  return true;
+// Only a R2-loaded candidate or a candidate queued by this client can be a parent.
+// A user-imported file's arbitrary recordId is not proof of remote storage.
+async function ensureCandidate(session,x){
+  if(!session||lab!==session||x.kind!=='pending')return null;
+  if(x.recordKind==='candidate'&&/^[0-9a-f]{64}$/.test(x.recordId||''))return x.recordId;
+  if(!x.candidateDraft){
+    const at=Number.isSafeInteger(x.t)&&x.t>0?x.t:Date.now();
+    const {type,source,guess,proposal,proposalReason,score,sourceHash,fp,x:posX,y,measure,originalMeasure,partKind,partIndex,reasons,priority,expected,total}=x;
+    x.candidateDraft={at,data:{kind:'measure-pending',title:x.title,t:at,sourceKind:'private-file',answers:[{type,source,guess,proposal,proposalReason,score,sourceHash,fp,x:posX,y,measure,originalMeasure,partKind,partIndex,reasons,priority,expected,total}]}};
+  }
+  const parent=await session.enqueue('candidate',x.candidateDraft.data,x.candidateDraft.at);
+  if(lab!==session||!/^[0-9a-f]{64}$/.test(parent||''))return null;
+  x.recordId=parent;x.recordKind='candidate';return parent;
 }
 function showRemote(o,id){
   const d=o.data, names={bar:'악보 수정',barLyrics:'마디 가사',lyrics:'가사 수정',timing:'가사 시각',sync:'싱크'};
@@ -113,7 +141,7 @@ async function describeOwner(current,row,item){
   }
 }
 async function loadRemote(){
-  if(!lab||loading)return;
+  if(!lab||loading||busy)return;
   const current=lab,section=$('labKind').value,page=batch;
   loading=true;$('labRead').disabled=true;$('labKind').disabled=true;
   try{
@@ -126,7 +154,7 @@ async function loadRemote(){
       records.push(item);
     }
     if(lab!==current)return;
-    await $('file').onchange({target:{files:[{size:0,text:async()=>JSON.stringify({records})}]}});
+    await $('file').onchange({target:{files:[{size:0,text:async()=>JSON.stringify({records})}]}},true);
     $('labPrev').disabled=!page;$('labNext').disabled=(page+1)*8>=all.length;
     $('labRange').textContent=all.length? (page*8+1)+'–'+(page*8+records.length)+' / '+all.length+'건':'기록 없음';
     labStatus('관리자 연결됨 · 판단 저장 시 R2에 자동 전송');
@@ -149,10 +177,10 @@ $('labConnect').onclick=async()=>{
   finally{$('labConnect').disabled=false;}
 };
 $('labOff').onclick=()=>{labSecret='';lab=null;location.reload();};
-$('labRead').onclick=()=>{batch=0;loadRemote();};
-$('labNext').onclick=()=>{if(!loading){batch++;loadRemote();}};
-$('labPrev').onclick=()=>{if(!loading&&batch){batch--;loadRemote();}};
-$('labKind').onchange=()=>{if(!loading){batch=0;loadRemote();}};
+$('labRead').onclick=()=>{if(!busy){batch=0;loadRemote();}};
+$('labNext').onclick=()=>{if(!loading&&!busy){batch++;loadRemote();}};
+$('labPrev').onclick=()=>{if(!loading&&!busy&&batch){batch--;loadRemote();}};
+$('labKind').onchange=()=>{if(!loading&&!busy){batch=0;loadRemote();}};
 if(typeof location!=='undefined'&&['sooho-score-lab.lacymelon512.chatgpt.site','127.0.0.1'].includes(location.hostname))$('labPanel').hidden=false;
 
 </script></body></html>

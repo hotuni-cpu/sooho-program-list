@@ -192,7 +192,7 @@ js(code('admin/gpt-review.html').split('<script>')[1].split('</script>')[0]);
 await js(`(async()=>{
   const item=showRemote(await c.read('owner',row.id),row.id);
   await describeOwner(c,row,item);
-  items=normalize([item]);choose(items[0]);
+  items=normalize([item],true);choose(items[0]);
 })()`);
 assert.match(byId('reviewMeta').textContent,/원본 대조 보류.*수정 전후만 검토.*개인 취향/);
 byId('classify').value='preference';byId('correct').value='mock';byId('save').onclick();
@@ -202,7 +202,7 @@ js('decisions.clear()');
 for(const kind of ['review','study']){
  const [entry]=await c.list(kind);
  page.doc=await c.read(kind,entry.id);page.rid=entry.id;
- js('items=normalize([showRemote(doc,rid)]);choose(items[0])');
+ js('items=normalize([showRemote(doc,rid)],true);choose(items[0])');
  assert.equal(byId('save').disabled,true);byId('save').onclick();assert.equal(js('decisions.size'),0);
  assert.equal(byId('pending').textContent,0);
 }

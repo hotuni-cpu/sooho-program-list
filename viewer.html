@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 19:10">
+  <meta name="sooho-upgrade" content="2026-12-19 19:11">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -26502,11 +26502,18 @@ const GPV_BOOST = (() => {
     if (req && !pcMode() && !/ SoohoApp\//.test(navigator.userAgent || '')) {   // 안드로이드 앱은 앱이 화면을 맡는다(2026-12-10)
       /* 손가락 누름(pointerdown)은 브라우저가 「사용자가 누름」으로 쳐 주지 않아(마우스만) 휴대폰·태블릿에서 전체화면이 안 됐다 (2026-12-05 수호: 「그래도 메뉴가 나와」)
          → 손을 뗄 때(pointerup·touchend·click)·키 누름에 요청. 안 되면 다음 누름에 다시(된 뒤나 내가 빠져나온 뒤에는 그만) */
-      const EVS = ['pointerup', 'touchend', 'click', 'keydown'];
+      /* 12-19 19:01 수호: 「태블릿에서 공유 악보를 누르면 컴컴한 화면이 나왔다가 다시 메뉴가 열려」 「전체화면이 되면서 그래」 「처음부터 전체화면으로 되게 하자」
+         — 첫 누름의 손을 떼는 순간(pointerup·touchend)에 전체화면을 요청하니, 화면이 바뀌는 동안 그 누름의 click 이 사라져
+         누른 것(공유 악보 열기)이 되지 않고 메뉴만 남았다. 이제 첫 누름의 click 이 다 처리된 바로 뒤(setTimeout 0, 누름 허락이 아직 살아 있는 동안)에
+         요청한다 — 맨 처음 누른 것부터 그대로 되고, 전체화면도 그 누름에서 바로 켜진다 */
+      const EVS = ['click', 'keydown'];
       const stop = () => EVS.forEach(ev => document.removeEventListener(ev, first, true));
       let tries = 0;
       const first = () => {
         if (fsElement() || S.fsBaseOff || ++tries > 6) { stop(); return; }
+        setTimeout(() => { if (fsElement() || S.fsBaseOff) { stop(); return; } go(); }, 0);
+      };
+      const go = () => {
         S.fsBase = true;   // 시작 전체화면: 「악보만 보기」에서 나와도 브라우저 전체화면은 유지
         try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) r.then(stop, () => { S.fsBase = false; if (!S.fsBaseWarned) { S.fsBaseWarned = true; toast('이 브라우저·앱에서는 화면 전체로 바꾸는 것이 막혀 있어요. 크롬에서 열거나 「홈 화면에 추가」로 열면 브라우저 메뉴 없이 열려요.', 6000); } }); else setTimeout(() => { if (fsElement()) stop(); }, 300); } catch (e) { S.fsBase = false; }
       };

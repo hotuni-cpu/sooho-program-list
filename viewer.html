@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 15:24">
+  <meta name="sooho-upgrade" content="2026-12-19 19:02">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2500,7 +2500,7 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=143', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=144', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=38', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.133',
@@ -28430,8 +28430,12 @@ const GPV_BOOST = (() => {
         const byName = {}; ((d && d.items) || []).forEach(x => { if (x && x.id && x.kind !== 'folder' && x.gpName && !/^🔒/.test(String(x.title || ''))) byName[x.gpName] = x; });
         for (const it of L.items) { if (it.shared || it.kind !== 'score') continue; const x = byName[it.name]; if (x) { try { await col().doc(it.docId).update({ shared: { id: x.id, at: x.at || 0 } }); } catch (e) { /* 무시 */ } } }
       } catch (e) { /* 무시 */ }
+      const done = new Set();
       for (const it of L.items.slice()) {
         if (!(it.shared && it.shared.id) || it.kind !== 'score') continue;
+        /* 같은 공유 곡의 옛 판(「이전 악보로」용)은 건너뛰고 가장 새 판만 본다 — 전에는 옛 판마다 새 악보를 또 받아 또 썼다, 열 때마다 되풀이 (2026-12-19) */
+        if (done.has(it.shared.id) || L.items.some(x => x.kind === 'score' && x.shared && x.shared.id === it.shared.id && (x.shared.at || 0) > (it.shared.at || 0))) continue;
+        done.add(it.shared.id);
         try {
           await waitDeviceIdle();
           const id = it.shared.id;

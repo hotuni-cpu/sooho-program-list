@@ -114,6 +114,15 @@ async function test(){
     colors.delete(id);
   }
   assert.equal(colors.size,0);
+  { // 위쪽 성부의 빔은 음 색과 상관없이 모두 갈색, 아래 성부는 파랑 그대로. 기둥은 음 색을 따른다.
+    const E=a.model.BeatSubElement,col=(b,k)=>b.style.colors.get(E[k]).rgba.toUpperCase();let up=0,stems=new Set();
+    for(const bar of bars.slice(0,2))for(const v of bar.voices)for(const b of v.beats){
+      if(v.index%2===1){assert.equal(col(b,'StandardNotationBeams'),'#255BBD');continue;}
+      if(bar.voices.length<2)continue;
+      assert.equal(col(b,'StandardNotationBeams'),'#A45607');up++;stems.add(col(b,'StandardNotationStem'));
+    }
+    assert(up>4&&stems.size>1,'위 성부 빔 '+up+' 기둥 색 '+[...stems]);
+  }
   const notes=[],back=m.bars.map(b=>b.map(()=>[]));
   for(const [i,b] of s.tracks[0].staves[0].bars.entries())for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
     assert.equal(b.clef,a.model.Clef.Neutral);

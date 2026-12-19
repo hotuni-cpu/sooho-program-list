@@ -764,6 +764,8 @@ function notation(score,a,render=true){
         const top=b.notes.find(n=>hatIds.includes(drumArt(n)))||b.notes.find(n=>drumInk[midi(n)]===cymbalInk)||b.notes[0];
         const stem=top?(hatIds.includes(drumArt(top))?brown:heads.get(midi(top))??ink):ink;
         for(const k of ['Stem','Flags','Beams','Tuplet','Rests'])style.colors.set(M.BeatSubElement['StandardNotation'+k],k==='Rests'?ink:stem);
+        // 위쪽 성부의 가로선(빔)은 음마다 색이 달라지지 않게 모두 심벌 갈색으로 (2026-12-19 수호: 「위의 가로선은 모두다 갈색으로 통일해」). 기둥·머리 색은 그대로
+        if(ink!==blue)style.colors.set(M.BeatSubElement.StandardNotationBeams,brown);
         if(b.isRest && b.duration===1)style.colors.set(M.BeatSubElement.StandardNotationRests,black);
         closeMarks.delete(b);
         for(const n of b.notes){

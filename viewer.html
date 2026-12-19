@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-19 19:33">
+  <meta name="sooho-upgrade" content="2026-12-19 19:34">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3461,14 +3461,16 @@ const GPV_BOOST = (() => {
     /* 한 악기만 볼 때: 다른 파트 때문에 늘어난 빈 앞·뒤 마디는 그리지 않는다 (edgeRange) — 그리는 동안만 줄 나눔(원본대로)도 감춘 앞 마디만큼 밀어 준다 */
     api.render = (r0 => function () {
       let un = null;
-      const changed = [];
+      const changed = [], widths = [];
       try {
+        try { if (hzWant()) hzBarWidths(api.score, api.tracks, widths); } catch (e) { console.warn('한줄로 마디 길이', e); }
         // 원본의 줄 나눔은 앞뒤 빈 마디를 감추기 전에 읽는다. 그리기가 끝나면 저장할 원본 표기를 그대로 돌려놓는다.
         try { if (hzWant()) hzBarLines(api.score, api.tracks, changed); } catch (e) { console.warn('한줄로 겹세로줄', e); }
         try { un = edgeApply(api.score, api.tracks); } catch (e) { console.warn('빈 앞뒤 마디 감추기', e); }
         return r0.apply(this, arguments);
       } finally {
         for (const [bar, style] of changed) bar.barLineRight = style;
+        for (const [o, w] of widths) o.displayWidth = w;
         if (un) un();
       }
     })(api.render);
@@ -7297,6 +7299,7 @@ const GPV_BOOST = (() => {
         const create=factory.create;
         factory.create=function(renderer,bar) {
           const r=create.call(this,renderer,bar);
+          if(renderer.settings?.display.layoutMode===AT.LayoutMode.Horizontal){const fit=r.scaleToWidth;r.scaleToWidth=function(w){return fit.call(this,Math.max(w,this.width||0));};}   // 한 줄 보기: 최소 길이(hzBarWidths)는 늘리기만 한다
           if(lyricRows.has(bar.staff.track) || lyricRows.has(renderer.tracks?.[0]))lyricStaffLayout(r);
           if(factory.staffId!=='score')return r;
           if(lyricRows.has(bar.staff.track)){
@@ -12142,6 +12145,24 @@ const GPV_BOOST = (() => {
     const scrollX = S.hzSmooth && path?.length && !S.hzManual ? hzScrollX(path, rawTick) : x;
     const follow = hzFlow(x, rawTick, bb.index, scrollX, path);
     return ENS.on ? cursorX(list, bb, tick - start, end - start) : follow;
+  }
+  /* 한 줄 보기의 마디 길이를 세로 보기처럼 (2026-12-19 수호: 「한줄에서 베이스 음이 없다고 마디를 짧게 줄여버리면 가사가 들어갈 곳이 없게돼 … 세로모드처럼 마디가 길게」).
+     엔진의 가로 배치는 마디를 내용만큼만 잡아 쉬는 마디가 아주 짧았다(74px). 세로 보기에서 한 줄을 마디 수로 나눈 길이와, 그 마디 가사가 다 들어가는 길이를 가장 작은 값으로 준다.
+     그보다 넓은 마디는 그대로(줄이지 않음 — partNotationRules 의 scaleToWidth). 그리는 동안만 값을 두고 저장할 악보는 되돌린다 */
+  function hzBarWidths(score, tracks, saved) {
+    const page = (el.paper.clientWidth || 0) / (S.scale || 1); if (!score || !tracks?.length || !(page > 0)) return;
+    const n = score.masterBars.length, per = new Array(n).fill(Math.max(1, S.barsPerRow || 4)), staves = tracks.flatMap(t => t.staves);
+    if (S.api.settings.display.systemsLayoutMode === 1) { let i = 0; for (const k of layoutOf(score) || []) for (let j = 0; j < k && i < n; j++) per[i++] = Math.max(1, +k); }
+    const font = S.api.settings.display.resources.elementFonts.get(AT.NotationElement.EffectLyrics), f = font?.size || 12;
+    const cx = hzBarWidths.cx || (hzBarWidths.cx = document.createElement('canvas').getContext('2d')); try { cx.font = font.toCssString(); } catch (e) { cx.font = f + 'px sans-serif'; }
+    for (let i = 0; i < n; i++) {
+      let words = 0;
+      for (const st of staves) { let w = 0;
+        for (const v of st.bars[i]?.voices || []) for (const b of v.beats) for (const x of b.lyrics || []) if (String(x).charAt(0) === LY_MARK) { const t = lyParse(String(x)).txt.trim(); if (t) w += cx.measureText(t).width + f * .45; }
+        words = Math.max(words, w); }
+      const want = Math.max(page / per[i], Math.min(page, words ? words + f * .6 : 0));
+      for (const o of [score.masterBars[i], ...staves.map(st => st.bars[i])]) if (o && !(o.displayWidth > want)) { saved.push([o, o.displayWidth]); o.displayWidth = want; }
+    }
   }
   // 오선과 타브 모두 같은 마디 뒤에 엔진의 겹세로줄을 쓴다. 기존 도돌이표와 특수 세로줄은 보존한다.
   function hzBarLines(score, tracks, changed) {

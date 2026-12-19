@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncDrumOnly,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs};`)
+    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs};`)
    .replace("location.origin==='https://hotuni-cpu.github.io'&&AUX.pad", "location.origin==='https://test.invalid'&&AUX.pad")
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
@@ -120,9 +120,9 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    }
    AUX.bytes=new Uint8Array(T.Core.synthToWav(x,x,1,sr));
    await T.syncGo();
-   return {pts:AUX.sync.pts,drum:AUX.sync.drumParts[1].pts,play:S.pendingSeek?.play};
+   return {pts:AUX.sync.pts,bass:AUX.sync.drumParts[0].pts,drum:AUX.sync.drumParts[1].pts,play:S.pendingSeek?.play};
  });
- assert(Math.abs(common.pts[0]-1.12)<.03);assert.equal(common.drum[0],rerun);assert(common.play);
+ assert.deepEqual(common.pts,before.points);assert(Math.abs(common.bass[0]-1.12)<.03);assert.equal(common.drum[0],rerun);assert(common.play);
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

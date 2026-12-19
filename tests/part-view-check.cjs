@@ -130,6 +130,10 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     const make=(name,n)=>{
       const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "'+name+'" \\staff {score} \\tuning piano \\instrument 53 '+Array(n).fill(':4 C4 D4 E4 F4').join(' | '),S.api.settings);
       sc.tracks[0].staves[0].bars[0].voices[0].beats[0].text=name==='보컬'?'Em':name==='베이스'?'G7':'D7';
+      // 실제 기타프로 파일처럼 성부 4개 — 마디 수가 모자란 파트를 채울 때 합치기가 실패하던 경우 (12-19 「뭐라할까」 78·81마디)
+      if(name==='베이스')for(const bar of sc.tracks[0].staves[0].bars)while(bar.voices.length<4){
+        const v=new AT.model.Voice(),b=new AT.model.Beat();b.isEmpty=true;bar.addVoice(v);v.addBeat(b);
+      }
       return Array.from(new AT.exporter.Gp7Exporter().export(sc,S.api.settings));
     };
     // 구형 드럼 GP에는 같은 이름의 임시 보컬이 여럿 있고 일부는 타악기 설정을 물려받았다.

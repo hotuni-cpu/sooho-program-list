@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-20 02:37">
+<meta name="sooho-upgrade" content="2026-12-20 18:36">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -2205,6 +2205,7 @@ function pdfName(){
   }
   if(!artist && (auto||title===parseName(base).title))title=title.replace(/[-–][가-힣]{2,4}$/,'');
   title=title.replace(/(?:\s*\((?:드럼|drums?|베이스|bass|(?:일렉)?기타\s*[12]?|긴 악보|캡처)\))+$/i,'').trim();
+  if(cover?.quick)part=cover.part;
   return safeName(title||'악보')+(part?'('+part+')':'')+'.pdf';
 }
 function outName(){ var t = $('title').value.trim(), a = $('artist').value.trim(); return safeName(t && a ? t + ' - ' + a : (t || a || S.fileName.replace(/\.[^.]+$/, '') || '악보')); }
@@ -2252,7 +2253,13 @@ async function buildTabGP(captured){
     var ins = TabGP.INSTRUMENTS[gpTab.instrument] || TabGP.INSTRUMENTS.acoustic;
     if(S.guitar && ins.family === 'guitar' && /일렉|electric/i.test(cover?.part || S.fileName)) ins = TabGP.INSTRUMENTS.electric;
     if(S.guitar && (!gpTab.tuning || gpTab.tuning.length !== 6)) throw new Error('기타의 여섯 줄을 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
+    if(cover?.quick && cover.part==='베이스' && ins.family!=='bass')throw Error('베이스 타브를 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
+    if(cover?.quick && /기타/.test(cover.part)){
+      if(ins.family!=='guitar'||gpTab.tuning?.length!==6)throw Error('선택한 기타의 여섯 줄을 확인해 주세요.');
+      ins=cover.part==='통기타'?TabGP.INSTRUMENTS.acoustic:TabGP.INSTRUMENTS.electric;
+    }
     var track = S.guitar && ins.family === 'guitar' ? Object.assign({}, ins, {name:ins.name+' '+S.guitar}) : ins;
+    if(cover?.quick)track={...track,name:cover.part};
     var bytes = TabGP.writeGp(gpTab, { instrumentInfo:track, tabber: '유튜브 악보 캡처 7', keepX: true, extra: extra });
     return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,printedBpm:rec.tab.report?.printedBpm};
 }
@@ -2507,6 +2514,59 @@ var initialRestore = restoreLast();
 if(!cover && window.SoohoResume && SoohoResume.settings) try{ SoohoResume.settings('capture7', ['cap7.']); }catch(e){}
 window.addEventListener('pagehide', function(){ cancelUrl(); if(!restoring && !S.reviewOnly && (!cover||S.systems.length||activeVideo||urlInput.value.trim())){ clearTimeout(saveT); doSave(); } });
 window.__cap7 = S;
+// 검토에는 완성된 악보 페이지만 보낸다. 영상과 음원은 보내지 않는다.
+async function reviewScorePages(part,pages,quick,current){
+  const dlg=document.createElement('dialog');
+  dlg.style.cssText='width:min(92vw,850px);border:none;border-radius:14px;padding:14px;box-sizing:border-box';
+  dlg.innerHTML='<strong></strong><p role="status" style="height:3em;overflow:auto;margin:6px 0"></p><div class="row"><button type="button">취소</button><button type="button" class="main" disabled></button></div><div style="max-height:56dvh;overflow:auto"></div>';
+  const [cancel,accept]=dlg.querySelectorAll('button'),status=dlg.querySelector('p'),list=dlg.lastElementChild;
+  dlg.firstChild.textContent=part+' · 자동 캡처 '+pages.length+'쪽';
+  accept.textContent=quick.destination;
+  const abort=new AbortController(),signal=abort.signal;
+  const done=new Promise(resolve=>dlg.onclose=()=>{abort.abort();dlg.remove();resolve(dlg.returnValue==='apply'&&current());});
+  cancel.onclick=()=>dlg.close();
+  accept.onclick=()=>dlg.close('apply');
+  document.body.append(dlg);dlg.showModal();
+  const flags={ok:'이상 없음',blur:'흐림',cut:'악보 잘림 의심',duplicate:'마디 중복 의심',wrong:'악기 확인 필요',uncertain:'판독 불확실'};
+  const labels=pages.map((page,i)=>{
+    const label=document.createElement('b'),preview=mk(1,1);
+    label.textContent=(i+1)+'쪽 · 미검토';
+    const scale=Math.min(1,1600/page.width,2100/page.height);
+    preview.width=Math.round(page.width*scale);preview.height=Math.round(page.height*scale);
+    preview.style.cssText='display:block;width:100%;margin-bottom:12px';
+    preview.getContext('2d').drawImage(page,0,0,preview.width,preview.height);
+    list.append(label,preview);return {label,preview};
+  });
+  async function call(path,body,key,ms){
+    const r=await fetch('http://127.0.0.1:47863/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},
+      body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(ms)])});
+    const result=await r.json();
+    if(!r.ok||!result.ok||result.model!=='gpt-6.3-astra'||!current()||signal.aborted)throw Error();
+    return result;
+  }
+  let checked=0,issues=[],reason='PC 도우미 실행과 연결을 확인하세요.';
+  try{
+    status.textContent='아스트라 검토 대상 · '+pages.length+'쪽';
+    const info=await call('status',{},'connect',35000);
+    if(!info.session||!info.scoreReview){reason='PC 도우미를 최신 버전으로 다시 실행하세요.';throw Error();}
+    for(let start=0;start<pages.length;start+=8){
+      if(checked)status.textContent='아스트라 검토 완료 · '+checked+' / '+pages.length+'쪽';
+      const images=labels.slice(start,start+8).map(({preview})=>preview.toDataURL('image/jpeg',.88));
+      const result=await call('score-review',{part,images},info.session,240000);
+      if(!Array.isArray(result.pages)||result.pages.length!==images.length||!result.pages.every(x=>typeof x==='string'&&Object.hasOwn(flags,x)))throw Error();
+      for(const x of result.pages){
+        const label=labels[checked++].label;
+        label.textContent=checked+'쪽 · '+flags[x];
+        if(x!=='ok'){label.style.color='#b13a08';issues.push(checked);}
+      }
+    }
+    status.textContent='아스트라 검토 완료 · '+(issues.length?issues.join(', ')+'쪽을 확인하세요.':'모든 페이지에서 이상을 찾지 못했습니다.');
+  }catch{
+    status.textContent='아스트라 검토 미완료 ('+checked+'/'+pages.length+'쪽) · '+reason+' 아래 악보를 직접 확인하고 진행할 수도 있어요.';
+  }
+  accept.disabled=!current();
+  return done;
+}
 if(cover){
   const part=cover.part, label=part||'자동 인식', apply=$('coverApply'), hint=$('coverHint');
   const guitar=part==='일렉기타 2'?2:/기타/.test(part)?1:0;
@@ -2555,6 +2615,11 @@ if(cover){
     try{
       // 자동 분리에서도 완성된 드럼을 PDF로 다시 인식하지 않는다.
       const drum=part ? part==='드럼' : !!S.drumGP || isDrumSheet();
+      if(!drum && cover.quick){
+        const source=activeVideo;
+        const current=()=>cover.quick.current()&&activeVideo===source&&captured===S.systems&&pages===S.pages&&S.finished&&!S.busy;
+        if(!await reviewScorePages(part,pages,cover.quick,current)||!current()){applyMessage='검토를 중단했습니다. 기존 악보를 유지합니다.';return;}
+      }
       const result=drum ? await makeDrumGP(true,true) :
         (!part || /보컬|건반/.test(part)) ? {} : await buildTabGP(captured);
       if(!result){applyMessage='검토를 취소했습니다. 악보는 변경하지 않았습니다.';return;}
@@ -2573,6 +2638,7 @@ if(cover){
       $('repeatRanges').value='';$('playedOrder').checked=true;$('drumTempo').value='';
       $('diagOn').checked=false;
       document.querySelector('.sub').textContent='영상에서 악보만 추려 아스트라로 검토합니다. 확인 후에만 적용합니다.';
+      setRadio('guitar',guitar);guitarHint();
       loadFile(q.file);activeVideo.autoReview=true;
     }});
 }

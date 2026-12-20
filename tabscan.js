@@ -570,8 +570,10 @@
       const sys = nbAll.systems.filter(q => q.bot < b.sTop).sort((p, q) => q.bot - p.bot)[0];
       if (!sys || b.sTop - sys.bot > sys.g * 16) { why('nosys'); return keep(); }
       const tol = Math.max(sys.g * 1.6, b.sG * 0.9), nb = sys.bars.find(q => Math.abs(q.x1 - b.edge) <= tol && (Math.abs(q.x0 - b.x0) <= tol || q === sys.bars[0]));
-      if (!nb || nb.full || nb.units !== barUnits) { why(!nb ? 'nobar' : nb.full ? 'full' : 'units' + nb.units); return keep(); }
-      const T = b.evs.slice().sort((p, q) => p.x - q.x), N = nb.events.slice().sort((p, q) => p.x - q.x), used = new Map();
+      // 원래 박자와 맞는 판독을 우선하고, 다른 박자표에 4/4 후보를 쓰지 않는다.
+      const rhythm=nb?.units!==barUnits && nb?.pairedRhythm?.units===barUnits ? nb.pairedRhythm : nb;
+      if (!rhythm || rhythm.full || rhythm.units !== barUnits) { why(!nb ? 'nobar' : nb.full ? 'full' : 'units' + nb.units); return keep(); }
+      const T = b.evs.slice().sort((p, q) => p.x - q.x), N = rhythm.events.slice().sort((p, q) => p.x - q.x), used = new Map();
       let from = 0, ok = true;
       T.forEach(t => {
         let best = -1, bd = 1e9;
@@ -1534,6 +1536,8 @@
           try { markParens(c, m); } catch (e) { /* 무시 */ }
           if (root.NoteBeat && opt.noteBeat !== false) { try { m.noteBeat = root.NoteBeat.readAll(c); } catch (e) { m.noteBeat = null; } }
           models.push(m); canvases.push(c);
+          // 7번 영상의 오선과 TAB 짝은 코드·가사·AI 판독 전 확정한다.
+          if(opt.capturePair)opt.capturePair(m,c);
           const multi=partLayout([m]).multi;
           let q = Promise.resolve();
           if (opt.chords !== false) q = q.then(() => readChords(c, m, (k, n) => { if (opt.onStatus) opt.onStatus('코드 이름 읽는 중… ' + (i + 1) + '쪽 ' + k + ' / ' + n, {phase:'chord',page:i + 1,item:k,count:n,multi}); }));

@@ -8,7 +8,7 @@ const fs=require('node:fs');
  const origin='http://127.0.0.1:47777';
  const html=fs.readFileSync('capture7.html','utf8')
   .replace('var S = { vw:0','var S = window.testState = { vw:0')
-  .replace('function directMode(){','window.selectRadio=setRadio;window.joinTest={doStitch,applyOpts,optsNow};function directMode(){')
+  .replace('function directMode(){','window.selectRadio=setRadio;window.joinTest={doStitch,applyOpts,optsNow,detectStaves};function directMode(){')
   .replace('function layout(o){','function layout(o){window.layouts++;')
   .replace('async function aiUpAll(list){','async function aiUpAll(list){window.up++;return [];');
  page.on('pageerror',e=>console.error(e.message));
@@ -44,6 +44,19 @@ const fs=require('node:fs');
  assert.ok(result.pages>0 && result.pdf && result.same);
  assert.equal(result.layouts,1);assert.equal(result.up,0);
  await page.addScriptTag({path:'score-v3.js'});
+ const layouts=await page.evaluate(()=>{
+   const {detectStaves}=joinTest;
+   const choice=()=>document.querySelector('input[name=staves]:checked').value;
+   detectStaves([{lines:11}]);
+   const pair=choice();
+   detectStaves([{src:testState.systems[0].src}]);
+   const single=choice();
+   detectStaves([{lines:11}]);
+   document.querySelector('input[name=staves][value="1"]').click();
+   detectStaves([{lines:11}]);
+   return [pair,single,choice()];
+ });
+ assert.deepEqual(layouts,['2','1','1']);
  const joins=await page.evaluate(()=>{
    const S=testState,{doStitch,applyOpts,optsNow}=joinTest;
    function frame(start,labels,dy=0){

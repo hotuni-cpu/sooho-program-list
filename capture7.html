@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-20 18:36">
+<meta name="sooho-upgrade" content="2026-12-20 22:41">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -244,7 +244,7 @@
       <div class="seg" role="radiogroup" aria-label="악보 모양">
         <label><input type="radio" name="staves" value="1" checked> 1단 타브 악보</label>
         <label><input type="radio" name="staves" value="2"> 2단 악보 (오선 + 타브)</label>
-      </div><span class="muted" id="stavesMsg">「새로 그리기」의 기본은 1단 타브 악보입니다.</span></div>
+      </div><span class="muted" id="stavesMsg">원본에 오선과 타브가 함께 있으면 2단으로 그립니다.</span></div>
     <div class="row"><span class="l">그리는 방법</span>
       <div class="seg" role="radiogroup" aria-label="악보 그리는 방법">
         <label><input type="radio" name="draw" value="cap" checked> 캡처한 그림으로</label>
@@ -275,11 +275,11 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.12.9"></script>
+<script src="capture7-core.js?v=7.13.0"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.118"></script>
 <script src="notebeat.js?v=1.3.5"></script>
-<script src="tabscan.js?v=144"></script>
+<script src="tabscan.js?v=145"></script>
 <script src="tabdraw.js?v=2"></script>
 <script src="aihelp.js?v=24"></script>
 <script>
@@ -999,7 +999,15 @@ $('regAuto').addEventListener('click', function(){ S.region = null; S.lastRegion
 $('pvT').addEventListener('input', function(){ drawPreview(); });
 $('regionBox').addEventListener('toggle', function(){ if(this.open) drawPreview(); });
 
+function detectStaves(frames){
+  if(S.manualStaves || !frames.length)return;
+  const paired=frames.some(f=>f.lines===11) || frames.slice(0,4).some(f=>
+    f.on!==false && Cap7.scoreTabGrid(f.src ? canvasToFrame(f.src) : f));
+  setRadio('staves',paired?'2':'1');
+  $('stavesMsg').textContent=paired?'오선과 타브를 함께 감지해 2단으로 그립니다.':'타브만 그립니다. 오선도 필요하면 2단을 선택하세요.';
+}
 function acceptSystems(r, duration, fromUrl){
+  detectStaves(r.systems);
   $('repeatRanges').value='';$('repeatRanges').disabled=false;$('playedOrder').checked=false;
   S.requestedPart = +radio('guitar');
   S.guitar = r.info && r.info.guitar || 0;
@@ -1278,7 +1286,7 @@ async function readScore(act, key){
   if(!window.TabScan) throw new Error('인식 엔진(tabscan.js)을 불러오지 못했어요');
   /* 읽을 때는 캡처한 그림 그대로(깨끗하게 만든 그림은 옅은 보표 줄이 더 옅어져 줄을 못 찾을 수 있음) */
   var list = act.map(function(s){ var b = s.rsrc || s.src, c = mk(b.width, b.height); c.getContext('2d').drawImage(b, 0, 0); return c; });
-  var r = await TabScan.recognize(list, { title: $('title').value.trim(), artist: $('artist').value.trim(), solfa: true, chords: true, lyrics: true, archive: false, ai: !S.fromUrl,
+  var r = await TabScan.recognize(list, { capturePair: Cap7.pairedFrets, title: $('title').value.trim(), artist: $('artist').value.trim(), solfa: true, chords: true, lyrics: true, archive: false, ai: !S.fromUrl,
     onProgress: function(i, n){ setSt('악보를 읽는 중 (공용 인식 엔진) ' + i + ' / ' + n, 82 + 12 * i / n); }, onStatus: function(t){ setSt(t, 90); } });
   var marks = []; try{ marks = TabScan.solfaMarks(r.tab, r.models.length); }catch(e){ marks = []; }
   act.forEach(function(s, k){ s.ri = k; });
@@ -1892,7 +1900,7 @@ async function rebuild(allowRead, forceCap){
   return my === rebuildN && !forceCap && S.pages.length > 0;
 }
 ['showTitle','showArtist','clean','gapSel','lyFont','lySize'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(); }); });
-Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ saveLast(); $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
+Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ S.manualStaves=true; saveLast(); $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
 Array.prototype.forEach.call(document.querySelectorAll('input[name="draw"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished){ clearFinished(); setSt('그리는 방법을 바꿨어요. 5번의 [악보 완성하기]를 다시 눌러 주세요.', 0); } }); });
 ['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(false); }); }); });
 $('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); });
@@ -2356,7 +2364,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, perLine:$('perLine').value, url:cover?urlInput.value.trim():undefined, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, perLine:$('perLine').value, url:cover?urlInput.value.trim():undefined, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), manualStaves:!!S.manualStaves, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -2441,7 +2449,8 @@ async function restoreLast(){
       S.guitar = m.guitar || 0; S.missing = m.missing || 0;
       S.requestedPart = m.requestedPart == null ? 0 : m.requestedPart;
       if(m.requestedPart != null && !partChanged) setRadio('guitar', m.requestedPart);
-      if(m.staves === '2'){ setRadio('staves','2'); $('stavesMsg').textContent = '최근 작업에서 고른 악보 모양입니다.'; }
+      S.manualStaves=m.manualStaves ?? (m.staves==='2');
+      if(S.manualStaves){ setRadio('staves',m.staves); $('stavesMsg').textContent = '최근 작업에서 고른 악보 모양입니다.'; }
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
       var fl = v.files || [], bms = [];
       if((m.sys || []).length && m.sys[0].sp != null){
@@ -2461,6 +2470,7 @@ async function restoreLast(){
       }
       if(!S.systems.length && (m.sys || []).length) $('memo').textContent = '⚠ 지난번에 캡처한 악보 ' + m.sys.length + '줄의 그림을 불러오지 못했어요. [악보 캡처하기]를 다시 눌러 주세요.';
       var review = reviewRestoredRows(m);
+      detectStaves(S.systems.slice(0,4));
       if(review && !S.systems.length){
         $('memo').textContent = '지난번 캡처에서 악보를 찾지 못했습니다. 저장된 원본은 그대로입니다.';
       }
@@ -2485,7 +2495,7 @@ async function restoreLast(){
           if(stg.engr === undefined){ S.lines = S.rawLines; S.engraved = true; $('finishBtn').disabled = false; renderLines(); }
           else if(stg.engr) await runEngrave(true);
         }
-        if(!oldStitch || !(S.stitchInfo?.joins || S.stitchInfo?.dupes))restoreReading(m.rec, review);
+        if(m.captureEngine===Cap7.version && (!oldStitch || !(S.stitchInfo?.joins || S.stitchInfo?.dupes)))restoreReading(m.rec, review);
         if(stg.stitched && stg.finished && S.engraved) await rebuild(false);
         setSt((review ? '저장된 악보를 다시 검사했습니다. 캡처 ' : '지난번 작업을 그대로 열었어요: 캡처 ') + S.systems.length + '장' + (stg.stitched ? ' · 이어 붙이기 끝' : ' · 이어 붙이기는 아직') + (stg.stitched && S.engraved ? ' · 줄 나누기 끝' : '') + (stg.finished ? ' · 악보 완성' : ''), 100, true);
       }

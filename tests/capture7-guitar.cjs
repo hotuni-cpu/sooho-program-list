@@ -118,6 +118,17 @@ function check(row,part){
     ink(x+9,5,10,10);ink(x-5,69,10,7,185);
     ink(x+16,92,6,6);ink(x+16,184,5,6);
   }
+  // 오선 위 덧줄을 인식기가 여섯 번째 줄로 잘못 센 경우와 한 프렛의 두 숫자.
+  const digit=(label,x,width)=>({label,x:x+width/2,y:166,box:[x,162,x+width,170]});
+  const staff=top=>({top,gap:10,bars:[30,150,270,390,510,630,750],lines:Array.from({length:6},(_,i)=>({y:top+10*i}))});
+  const lower=staff(166),model={staves:[staff(73),lower],digits:[digit('1',200,2),digit('7',206,4),digit('1',300,2),digit('7',306,4),digit('1',420,2),digit('2',441,4)]};
+  const sample={...pair,data:pair.data.slice()};
+  sample.data.fill(255,(166*880+199)*4,(166*880+212)*4);
+  const canvas={width:880,height:235,getContext:()=>({getImageData:()=>sample})};
+  Cap7.pairedFrets(model,canvas);
+  assert.deepEqual(model.staves,[lower]);
+  assert.deepEqual(model.digits.filter(d=>!d.merged).map(d=>d.label),['17','1','7','1','2']);
+  assert.equal(Cap7.scoreTabGrid(sheet({count:2})),null);
   for(const mode of ['page','flow'])for(const part of [1,0]){
     const result=await run(pair,part,mode);
     assert.equal(result.systems.length,1);

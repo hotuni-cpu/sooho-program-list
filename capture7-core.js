@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.12.9';
+  var VERSION = '7.13.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -477,6 +477,89 @@
       }
     }
     return false;
+  }
+  // 오선 위의 덧줄까지 여섯 줄로 읽은 경우, 양쪽 마디선이 맞는 하단 TAB만 연주한다.
+  // 원본 오선은 박자 판독과 출력에 그대로 사용한다.
+  function scoreTabGrid(f){
+    const g=gray(f), staves=groupStaves(staffRows(g,f.w,f.h,0,f.w-1,.35)).staves;
+    return scoreTabPair(g,f.w,staves) ? staves[1] : null;
+  }
+  function pairedFrets(model,canvas){
+    const w=canvas.width,h=canvas.height;
+    const f={w,h,data:canvas.getContext('2d').getImageData(0,0,w,h).data};
+    const tab=scoreTabGrid(f);
+    if(!tab)return;
+    const gap=(tab.bot-tab.top)/5;
+    const hits=model.staves.filter(s=>s.lines.length===6 &&
+      s.lines.every((l,i)=>Math.abs(l.y-tab.lines[i])<gap*.22));
+    if(hits.length!==1)return;
+    const staff=hits[0];
+    model.staves=hits;
+    // 오선과 타브에 공통인 경계만 사용한다. 끝의 짧은 쉼마디도 앞 마디로 당기지 않는다.
+    const row=repeatRow(f);
+    if(staff.bars?.length>=2 && row?.bars.length && row.bars.every(b=>b.right>b.left &&
+       (b===row.bars[0] || staff.bars.some(x=>Math.abs(x-b.left)<gap*.35))) &&
+       staff.bars.every(x=>row.lines.some(l=>Math.abs(l.x-x)<gap*.35))){
+      staff.partEdges=[row.bars[0].left,...row.bars.map(b=>b.right)];
+    }
+    // 한 프렛 폭 안에서 같은 줄에 놓인 두 획만 결합한다. 가운데 줄이 이어져 있으면 별개 음이다.
+    for(const line of staff.lines){
+      const digits=model.digits.filter(d=>d.box&&!d.reject&&!d.ignored&&!d.merged&&Math.abs(d.y-line.y)<gap*.22).sort((a,b)=>a.x-b.x);
+      for(let i=0;i+1<digits.length;i++){
+        const a=digits[i],b=digits[i+1],A=a.box,B=b.box;
+        if(String(a.label)!=='1'||!/^\d$/.test(b.label)||a.verified||b.verified||a.vec||b.vec||
+           a.paren||b.paren||a.twoDigit||b.twoDigit||A[2]-A[0]>.4*gap||
+           Math.abs(A[1]-B[1])>.14*gap||Math.abs(A[3]-B[3])>.14*gap||
+           A[3]-A[1]<gap*.57||A[3]-A[1]>gap||B[0]<=A[2]||B[0]-A[2]>gap*.43||
+           B[2]-A[0]>gap*1.19||B[0]-A[0]<gap*.43||B[0]-A[0]>gap*.73||
+           (i && A[0]-digits[i-1].box[2]<gap*.45)||
+           (digits[i+2]&&digits[i+2].box[0]-B[2]<gap*.45))continue;
+        let joined=true;
+        for(let x=A[2]+1;x<B[0];x++){
+          const at=(Math.round(line.y)*w+x)*4+1;
+          if(Math.min(f.data[at],f.data[at-4*w],f.data[at+4*w])<180){joined=false;break;}
+        }
+        if(!joined)continue;
+        a.was=a.label;a.label='1'+b.label;a.twoDigit=a.pairLead=true;
+        a.box=[A[0],Math.min(A[1],B[1]),B[2],Math.max(A[3],B[3])];
+        a.x=(A[0]+B[2])/2;
+        b.merged=b.ignored=b.reject=true;
+        i++;
+      }
+    }
+    try{retryPairedBeats(model,canvas,staff);}catch(e){console.warn('오선 박자 재검사 생략',e);}
+  }
+  // 오선의 박자 합이 틀린 마디만 축소해 다시 읽는다. 프렛과 음표의 위치가
+  // 모두 일치할 때만 후보로 넘기며 실제 박자표 검증은 TabScan에서 한다.
+  function retryPairedBeats(model,canvas,staff){
+    const system=model.noteBeat?.systems?.find(s=>s.bot<staff.top);
+    if(!system || !root.NoteBeat || !canvas.ownerDocument || system.g<10)return;
+    const g=staff.gap;
+    const digits=model.digits.filter(d=>!d.ignored&&!d.reject&&!d.merged&&
+      d.y>=staff.top-g*.25&&d.y<=staff.bot+g*.25&&/^(?:\d{1,2}|X)$/.test(d.label));
+    const pending=system.bars.filter(b=>b.units!==16&&!b.full &&
+      digits.some(d=>d.x>b.x0&&d.x<b.x1));
+    if(!pending.length)return;
+    const small=canvas.ownerDocument.createElement('canvas');
+    for(const ratio of [.9,.66]){
+      small.width=Math.floor(canvas.width*ratio);small.height=Math.floor(canvas.height*ratio);
+      small.getContext('2d').drawImage(canvas,0,0,small.width,small.height);
+      const scale=small.width/canvas.width;
+      const alt=root.NoteBeat.readAll(small).systems.find(s=>Math.abs(s.top/ratio-system.top)<system.g*.4);
+      if(!alt)continue;
+      for(const bar of pending){
+        if(bar.pairedRhythm)continue;
+        const other=alt.bars.find(b=>b.units===16&&!b.full&&Math.abs(b.x0/scale-bar.x0)<g*.6&&Math.abs(b.x1/scale-bar.x1)<g*.6);
+        if(!other)continue;
+        const events=other.events.map(e=>({...e,x:e.x/scale}));
+        const notes=events.filter(e=>!e.rest),xs=[];
+        for(const d of digits.filter(d=>d.x>bar.x0&&d.x<bar.x1).sort((a,b)=>a.x-b.x)){
+          if(!xs.length||d.x-xs[xs.length-1]>g*.55)xs.push(d.x);
+        }
+        if(xs.length<2||xs.length!==notes.length||notes.some((n,i)=>Math.abs(n.x-xs[i])>g*.85))continue;
+        bar.pairedRhythm={events,units:other.units};
+      }
+    }
   }
   function pickGuitar(f, part, sections) {
     var w = f.w, h = f.h, g = gray(f), rows = staffRows(g, w, h, 0, w - 1, .35);
@@ -1120,6 +1203,9 @@
         else { while (b + 1 < pts.length && pts[b + 1] - pts[a] <= target) b++; if (b + 1 < pts.length && (pts[b + 1] - pts[a]) - target < target - (pts[b] - pts[a]) && pts[b + 1] - pts[a] <= target * 1.12) b++; }
         /* 끝에 한 마디도 안 되는 자투리가 남으면 앞줄에 붙임 */
         if (pts.length - 1 - b === 1 && pts[pts.length - 1] - pts[b] < mw * 0.5) b = pts.length - 1;
+        // 두 단 자동 배치에서 짧은 꼬리만 남고 폭이 맞으면 앞줄에 함께 둔다.
+        if(paired && !perLine && pts.at(-1)-pts[b]<target*.2 &&
+           pts.at(-1)-pts[a]<=target*1.2)b=pts.length-1;
         cutsAt.push([pts[a], pts[b]]); a = b;
       }
     } else {
@@ -1813,5 +1899,5 @@
     walk(0,bars.length-1,null);
     return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
   }
-  root.Cap7 = { repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

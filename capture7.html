@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 02:05">
+<meta name="sooho-upgrade" content="2026-12-21 02:31">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -164,7 +164,12 @@
 
   <div class="card">
     <h2><span class="stepno">3</span> 악보 이어 붙이기 <span class="muted" id="lineCount" style="font-weight:400"></span></h2>
-    <div class="row"><button id="stitchBtn" class="main" type="button" disabled>악보 이어 붙이기</button><span class="muted" id="stitchInfo">캡처한 악보를 한 줄로 길게 잇습니다. 2번을 먼저 끝내야 누를 수 있습니다.</span></div>
+    <div class="row">
+      <button id="stitchBtn" class="main" type="button" disabled>악보 이어 붙이기</button>
+      <button id="joinedGp" type="button" class="main" disabled>바로 GP 만들기</button>
+      <span class="muted" id="stitchInfo">2번에서 캡처한 악보를 이어 붙이면 바로 GP를 만들 수 있습니다.</span>
+    </div>
+    <div id="joinedGpMsg" class="muted" role="status"></div>
     <div id="checkBox" class="muted" hidden style="white-space:pre-line;margin-top:8px;padding:8px 10px;border:1px solid #d9c9b8;border-radius:8px;background:#fffaf3"></div>
     <details class="more"><summary>이어 붙이기 설정</summary>
       <div class="row"><span class="l">방법</span>
@@ -180,7 +185,8 @@
     <div id="longWrap" hidden>
       <h3>길게 이어진 악보 <span class="muted" id="longInfo" style="font-weight:400"></span></h3>
       <label><input type="checkbox" id="compactStrip"> 작게 보기 (기본은 원본 크기 100%)</label>
-      <div class="row" style="margin-top:0"><span class="muted">잡고 끌기 · 휠 · 스크롤 막대로 좌우 이동</span><button id="longHome" type="button">⏮ 처음</button><button id="longEnd" type="button">끝 ⏭</button><button id="longPdf" type="button">📄 가로로 긴 PDF 받기</button></div>
+      <div class="row" style="margin-top:0"><span class="muted">잡고 끌기 · 휠 · 스크롤 막대로 좌우 이동</span><button id="longHome" type="button">⏮ 처음</button><button id="longEnd" type="button">끝 ⏭</button><button id="longPdf" type="button">📄 가로로 긴 PDF 받기</button>
+      </div>
       <div id="longBox" tabindex="0" aria-label="길게 이어진 악보" style="overflow-x:scroll;overflow-y:hidden;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:flex-start;cursor:grab;touch-action:pan-x;user-select:none;scrollbar-width:auto"></div>
       <div id="longMsg" class="muted" role="status" style="margin-top:6px"></div>
     </div>
@@ -1207,8 +1213,9 @@ function renderSysList(){
 }
 
 /* 단계: ① 캡처 → ② 이어 붙이기 → ③ 완성. 앞 단계를 다시 하면 뒤 단계 결과는 지운다 (저절로 다시 하지 않음) */
-var activeStitch;
+var activeStitch, joinedGpBusy=false;
 function syncStitchButton(){
+  $('joinedGp').disabled=!!(joinedGpBusy || S.busy || activeStitch?.drawing || !S.stitched || !S.strips?.length);
   const btn=$('stitchBtn'), usable=S.systems.some(x=>x.on);
   btn.disabled=!!(S.busy || activeStitch?.drawing || !usable);
   btn.textContent=activeStitch?.drawing?'이어 붙이는 중…':S.stitched?'다시 이어 붙이기':'악보 이어 붙이기';
@@ -1216,6 +1223,7 @@ function syncStitchButton(){
 }
 window.addEventListener('pageshow',syncStitchButton);
 function clearAfterCapture(msg){
+  resetJoinedGp();
   activeStitch=null;
   S.stitchInfo=null;
   S.lines = null; S.rawLines = null; S.strips = null; S.engraved = false; $('engrBtn').disabled = true; $('lineCount2').textContent = ''; $('engrPrev').innerHTML = ''; $('lineMoreBox').hidden = true; S.longs = null; S.rec = null; S.recKey = ''; S.stitched = false; S.choose = {}; S.checkMsg = ''; $('checkBox').hidden = true; clearFinished();
@@ -1241,6 +1249,7 @@ function sizeLongStrip(){
 }
 $('compactStrip').addEventListener('change',sizeLongStrip);
 function doStitch(){
+  resetJoinedGp();
   var act = S.systems.filter(function(x){ return x.on; }), info = '';
   var frames = act.map(function(x){ var f = canvasToFrame(x.src); f.g = x.g; f.flow = x.flow; f._c = x; return f; }), parts = frames;
   if(radio('stitch') === 'off'){ S.lines = act.map(function(x){ return { src: x.src, clean: x.clean, g: x.g, flow: x.flow, from: x }; }); info = radio('stitch') === 'off' ? '겹친 마디를 포개지 않고 캡처한 그대로 차례로 늘어놓았습니다.' : ''; S.stitchInfo = { joins: 0 }; }
@@ -1893,10 +1902,10 @@ function videoInstrument(selected){
   return /(?:보컬|vocal)\s*2/i.test(name)?'보컬 2':'보컬';
 }
 // 오선만 있는 영상은 프렛으로 읽지 않고 오선의 음높이·박자를 사용해 편집용 초안을 만든다.
-function staffDraft(part){
+function staffDraft(part,lines=S.lines){
   const piano=part==='건반',bars=[],systems=[];
   let notes=0;
-  for(const l of S.lines){
+  for(const l of lines){
     const rows=NoteBeat.readAll(l.rsrc||l.src).systems;
     if(!rows.length)throw Error('오선의 음높이를 읽지 못했습니다. 원본 PDF를 확인하세요.');
     const start=bars.length;
@@ -1931,7 +1940,7 @@ function staffDraft(part){
     systems.push(bars.length-start);
   }
   if(!notes)throw Error('오선에서 음표를 확인하지 못했습니다. PDF만 준비했습니다.');
-  const bpm=SoohoDrums.sheetTempo?.(S.lines[0].src)||100;
+  const bpm=SoohoDrums.sheetTempo?.(lines[0].src)||100;
   const tab={title:$('title').value,artist:$('artist').value,bpm,timeSig:[4,4],bars,systems,tuning:[]};
   const instrumentInfo={family:'piano',set:['Piano','piano'],name:part,program:piano?0:52,icon:0};
   return {bytes:TabGP.writeGp(tab,{instrumentInfo}),warning:'오선 초안 · 4/4 기준, 조표·임시표·화음과 박자를 확인하세요.'};
@@ -2669,6 +2678,10 @@ async function buildTabGP(captured){
         lost = Math.max(0,vt.length - gpTab.systems.length);
       }
       if(!plan.ranges.length && !partial && vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
+    const bytes=writeTabGP(gpTab,extra);
+    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,printedBpm:rec.tab.report?.printedBpm};
+}
+function writeTabGP(gpTab,extra){
     var ins = TabGP.INSTRUMENTS[gpTab.instrument] || TabGP.INSTRUMENTS.acoustic;
     if(S.guitar && ins.family === 'guitar' && /일렉|electric|distortion|기타솔로|lead guitar/i.test(cover?.part || S.fileName)) ins = TabGP.INSTRUMENTS.electric;
     if(S.guitar && (!gpTab.tuning || gpTab.tuning.length !== 6)) throw new Error('기타의 여섯 줄을 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
@@ -2682,9 +2695,61 @@ async function buildTabGP(captured){
     if(S.autoPart && ((S.autoPart==='베이스')!==(ins.family==='bass')))throw Error('선택한 악기와 판독한 타브 줄 수가 다릅니다. 악기 선택을 확인하세요.');
     if(S.autoPart && ins.family==='guitar' && /기타/.test(S.autoPart))
       track={...(/일렉/.test(S.autoPart)?TabGP.INSTRUMENTS.electric:TabGP.INSTRUMENTS.acoustic),name:S.autoPart};
-    var bytes = TabGP.writeGp(gpTab, { instrumentInfo:track, tabber: '유튜브 악보 캡처 7'+(radio('staves')==='2' && gpTab.tuning?.length===6?' · 오선+타브':''), keepX: true, extra: extra });
-    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,printedBpm:rec.tab.report?.printedBpm};
+    return TabGP.writeGp(gpTab, { instrumentInfo:track, tabber: '유튜브 악보 캡처 7'+(radio('staves')==='2' && gpTab.tuning?.length===6?' · 오선+타브':''), keepX: true, extra: extra });
 }
+function resetJoinedGp(){
+  const host=$('joinedGpMsg');
+  host._downloadControls?.remove();
+  host.textContent='';
+}
+// 3단계 전용 판독. 인쇄용 줄, 완성된 페이지, 인식 캐시를 바꾸지 않는다.
+$('joinedGp').addEventListener('click',async function(){
+  if(this.disabled || joinedGpBusy || !S.strips?.length)return;
+  const strips=S.strips,captured=S.systems,host=$('joinedGpMsg');
+  const current=()=>S.strips===strips && S.systems===captured && !S.busy && !activeStitch?.drawing;
+  const progress=t=>{if(current())host.textContent=t;};
+  joinedGpBusy=true;syncStitchButton();resetJoinedGp();
+  this.textContent='GP 만드는 중…';
+  try{
+    progress('이어 붙인 원본 악보를 읽고 있습니다…');
+    await new Promise(r=>setTimeout(r,30));
+    if(!current())return;
+    // 표시용 긴 캔버스는 3만 화소에서 마디 중간도 잘리므로 원본 묶음을 쓴다.
+    const lines=strips.some(f=>f.w>30000) ? S.rawLines.map(l=>({...l})) :
+      strips.map(f=>({src:frameToCanvas(f),g:f.g,flow:f.flow}));
+    const title=$('title').value.trim(),artist=$('artist').value.trim();
+    const name=pdfName().slice(0,-4)+'-이어붙임.gp';
+    let bytes,summary='';
+    if(isDrumSheet()){
+      const rows=drumLines(lines),draft=drumDraft(rows,playPlan(rows,null,true),false);
+      if(!draft.bars.length)throw Error('드럼 마디를 확인해 주세요.');
+      await loadAT();
+      if(!current())return;
+      bytes=SoohoDrums.toGP(draft,window.alphaTab);
+      summary=draft.bars.length+'마디 · 드럼 초안';
+    }else if(S.autoPart && /건반|보컬/.test(S.autoPart)){
+      const draft=staffDraft(S.autoPart,lines);
+      bytes=draft.bytes;summary=draft.warning;
+    }else{
+      const list=lines.map(l=>{const c=mk(l.src.width,l.src.height);c.getContext('2d').drawImage(l.src,0,0);return c;});
+      const rec=await TabScan.recognize(list,{capturePair:Cap7.pairedFrets,title,artist,ai:false,archive:false,
+        solfa:false,chords:true,lyrics:false,onStatus:progress,onProgress:(i,n)=>progress('타브 판독 중 · '+i+' / '+n)});
+      if(!current())return;
+      if(!rec.tab?.bars?.some(b=>b.beats?.some(t=>t.notes?.length)))throw Error('연주할 음을 찾지 못했습니다. 타브가 보이도록 캡처 영역을 확인해 주세요.');
+      Cap7.alignPairedRhythm(rec.tab,rec.models,list);
+      const plan=playPlan(lines,rec.tab),tab=playTab(rec.tab,plan);
+      bytes=writeTabGP({...tab,title:title||tab.title,artist:artist||tab.artist},[]);
+      summary=tab.bars.length+'마디 · 자동 판독한 음과 박자를 확인해 주세요.';
+    }
+    if(!current())return;
+    const saved=await TabGP.save(bytes,name,host);
+    progress(TabGP.savedText(saved)+' '+summary);
+  }catch(err){
+    progress(err?.code==='declined'?'저장을 취소했어요.':'GP 만들기 실패 · '+(err.message||err));
+  }finally{
+    joinedGpBusy=false;this.textContent='바로 GP 만들기';syncStitchButton();
+  }
+});
 $('gp').addEventListener('click', async function(){
   var captured = S.systems;
   if(!S.systems.length) return; this.disabled = true; $('saveMsg').textContent = '악보를 읽어 기타프로 파일을 만드는 중…';

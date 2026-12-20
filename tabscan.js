@@ -184,7 +184,32 @@
 
   async function guitarPages(pages,part,choose){
     const groups=pages.map(captureRows),all=groups.flat();
-    if(!all.length || !all[0].label)return pages;
+    if(!all.length)return pages;
+    if(!all[0].label){
+      // 그림 PDF의 오선과 타브가 같은 마디선을 공유할 때만 한 쌍씩 읽는다.
+      // 빈 전주 마디와 페이지 안쪽의 옅은 타브도 원래 마디 위치를 유지한다.
+      if(!root.NoteBeat?.readAll || groups.some(g=>!g.length) || all.some(r=>r.label))return pages;
+      const pairs=[];
+      for(const [i,rows] of groups.entries()){
+        const page=pages[i];
+        let systems;
+        try{systems=root.NoteBeat.readAll(page)?.systems||[];}catch(_){return pages;}
+        if(systems.length!==rows.length)return pages;
+        for(const [j,r] of rows.entries()){
+          const q=systems[j],prev=rows[j-1],gap=r.top-q.bot;
+          if(gap<q.g || gap>16*q.g || (prev && prev.bot>=q.top) || !r.bars.length ||
+            !r.bars.every(x=>q.bars.some(b=>Math.abs(b.x1-x)<r.g*.5)))return pages;
+          const y=Math.max(0,Math.floor(q.top-9*q.g),prev?Math.round((prev.bot+q.top)/2):0);
+          const end=Math.min(page.height,Math.ceil(r.bot+2*r.g),systems[j+1]?Math.round((r.bot+systems[j+1].top)/2):page.height);
+          const c=document.createElement('canvas');
+          c.width=page.width;c.height=end-y;
+          c.getContext('2d').drawImage(page,0,-y);
+          c._pairedRow={...r,top:r.top-y,bot:r.bot-y,lines:r.lines.map(v=>v-y)};
+          pairs.push(c);
+        }
+      }
+      return pairs;
+    }
     const labels=[...new Set(all.map(r=>r.label).filter(Boolean))];
     if(labels.length>1 && !part)part=await choose(labels);
     else if(!part)part=labels[0];
@@ -222,13 +247,13 @@
     return out;
   }
   function captureEdges(c,m){
-    if(!c._guitarRows)return;
-    const rows=c._guitarRows;
+    if(!c._guitarRows&&!c._pairedRow)return;
+    const rows=c._guitarRows||[c._pairedRow];
     m.staves=rows.map(r=>{
       const s=m.staves.find(s=>s.lines.length===6 && Math.abs(s.top-r.top)<r.g*.4);
       if(!s)throw Error('기타 여섯 줄을 모두 확인할 수 없어 변환을 멈췄어요. 원본 크기를 확인해 주세요.');
-      s.printedFirst=r.first;
-      s.bars=r.bars;s.partEdges=[r.x0,...r.bars,r.x1];s.partHead=r.x0+r.g*(r.label?5.6:2.1);
+      if(r.first!=null)s.printedFirst=r.first;
+      s.bars=r.bars;s.partEdges=[r.x0,...r.bars,r.x1];if(!c._pairedRow)s.partHead=r.x0+r.g*(r.label?5.6:2.1);
       return s;
     });
   }
@@ -1058,6 +1083,14 @@
     timeSig=verifiedMeter(bars,timeSig,opt.timeSig,models[0]?.captureFour,report);
     const barUnits = 16 * timeSig[0] / timeSig[1];
     bars.forEach(b => { if (b.evs.length === 1 && b.evs[0].wholeRest) b.evs[0].units = ALLOWED.includes(barUnits) ? barUnits : 16; });
+    // 같은 위치에서 마디가 끝나는 오선과 여섯 줄 타브만 한 악기의 두 단으로 본다.
+    const aligned=bars.filter(b=>{
+      const m=models[b.mi],tab=m?.staves?.find(s=>s.top===b.sTop);
+      if(tab?.lines?.length!==6)return false;
+      return m.noteBeat?.systems?.some(q=>q.bot<b.sTop && b.sTop-q.bot<16*q.g &&
+        q.bars?.some(v=>Math.abs(v.x1-b.edge)<=Math.max(1.6*q.g,b.sG*.9)));
+    }).length;
+    if(aligned>=Math.max(2,bars.length*.45))report.scoreTab=true;
     notationPitch(bars, models, report);
     notationBeats(bars, models, barUnits, report);
     halfByGap(bars, barUnits, report);
@@ -1528,7 +1561,22 @@
         p = p.then(() => opt.photoCanvas && f && !f.getContext ? opt.photoCanvas(f) : toCanvas(f)).then(c => new Promise(r => setTimeout(() => r(c), 0))).then(c => {
           if (opt.onProgress) opt.onProgress(i + 1, files.length);
           try { const nr = stripRed(c); if (nr) opt.redRemoved = (opt.redRemoved || 0) + nr; } catch (e) { /* 무시 */ }
-          const m = root.ScoreV4.analyze(c, { first: i === 0, tempo: opt.bpm || 0, photo: !!(opt.photoCanvas && f && !f.getContext) });
+          const settings={first:i===0,tempo:opt.bpm||0,photo:!!(opt.photoCanvas && f && !f.getContext)};
+          let m=root.ScoreV4.analyze(c,settings);
+          const row=c._pairedRow;
+          if(row&&!m.staves.some(s=>s.lines.length===6 && Math.abs(s.top-row.top)<row.g*.4)){
+            // 오선의 마디선과 맞는 여섯 줄을 별도로 찾은 경우에만 연한 선의 대비를 높여 다시 판독.
+            const tmp=document.createElement('canvas');
+            tmp.width=c.width;tmp.height=c.height;
+            const ctx=tmp.getContext('2d');ctx.drawImage(c,0,0);
+            for(const y of row.lines){
+              const line=ctx.getImageData(row.x0,y,row.x1-row.x0+1,1);
+              for(let k=0;k<line.data.length;k+=4)if(line.data[k+1]<241)
+                for(let ch=k;ch<k+3;ch++)line.data[ch]=Math.min(line.data[ch],130);
+              ctx.putImageData(line,row.x0,y);
+            }
+            m=root.ScoreV4.analyze(tmp,settings);
+          }
           /* 오선보의 박자(notebeat.js): 타브에 박자 기둥이 없는 악보용 */
           captureEdges(c,m);
           numberedTabEdges(c,m);
@@ -4098,5 +4146,5 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.133', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);

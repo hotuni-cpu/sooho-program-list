@@ -10,6 +10,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
    .replace('    createApi();','    createApi();\n    window.testPart={S,AT,drawScoreHeaders,loadScore,viewIdx,openFiles,LAST};')
+   .replace('    S.partVocal = (redo)', '    S.testAdd=partAdd; S.partVocal = (redo)')
    .replace('restoreLast().then(ok =>','if(sessionStorage.testRestore) restoreLast().then(ok =>')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
   await page.route('**/*',r=>{
@@ -23,6 +24,42 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.addInitScript(()=>Object.assign(localStorage,{'gpv.myInst':sessionStorage.mobileRestart?'드럼':'모든 파트','gpv.hzAll':'0','gpv.hzOne':'0','gpv.phoneHere':'1','gpv.phone':sessionStorage.mobileRestart?'phone':'pc'}));
   await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.testPart?.S.api);
+  if(process.argv.includes('--paired')){
+    await page.evaluate(()=>{document.querySelector('#selProfile').value='tab';localStorage.setItem('gpv.staves','tab');});
+    // --paired <bass.gp> <paired-guitar.gp> exercises the real part import and rendering paths.
+    const files=process.argv.slice(process.argv.indexOf('--paired')+1);
+    const load=async (file,add)=>page.evaluate(async ({name,encoded,add})=>{
+      const {S,AT,loadScore}=testPart;
+      const data=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+      if(add)return !!await S.testAdd(data,name,'통기타','',{selectedPart:'통기타'});
+      const score=AT.importer.ScoreLoader.loadScoreFromBytes(data,S.api.settings);
+      loadScore(score,name,false);
+    },{name:path.basename(file),encoded:fs.readFileSync(file).toString('base64'),add});
+    await load(files[0],false);
+    await page.waitForFunction(()=>testPart.S.layoutReady);
+    assert(await load(files[1],true),'part addition');
+    await page.waitForFunction(()=>testPart.S.layoutReady && testPart.S.score.tracks.length>=2);
+    await page.evaluate(()=>{document.querySelector('#selProfile').value='tab';localStorage.setItem('gpv.myInst','모든 파트'); window.__gpvAllParts('모든 파트','베이스');});
+    await page.waitForFunction(()=>testPart.S.layoutReady && testPart.S.api.tracks.some(t=>t.name==='통기타'));
+    const info=await page.evaluate(()=>{
+      const {S}=testPart;
+      const guitar=S.score.tracks.find(t=>t.name==='통기타')?.staves[0];
+      if(!guitar)return {names:S.score.tracks.map(t=>t.name), api:S.api.tracks.map(t=>t.name), mode:localStorage['gpv.myInst']};
+      return {profile:document.querySelector('#selProfile').value,tracks:(S.partSheet?.score||S.score).tracks.map(t=>[t.name,t.staves[0].showStandardNotation,t.staves[0].showTablature]),
+        bars:guitar.bars.length,rows:S.systems[0].staffs.length,
+        numbers:guitar.bars.slice(22,27).map(b=>b.voices[0].beats.map(bt=>bt.notes.map(x=>x.fret).sort((a,b)=>a-b).join('.')).filter(Boolean).join('/'))};
+    });
+    console.log(info);
+    assert.deepEqual(info.tracks.find(t=>t[0]==='통기타'),['통기타',true,true]);
+    assert(info.rows>=3);
+    assert.deepEqual(info.tracks.find(t=>/베이스/.test(t[0])).slice(1),[false,true]);
+    if(process.env.PAIR_CHECK_INSA){
+      assert.equal(info.bars,64);
+      assert.deepEqual(info.numbers.slice(0,3),['7.8.9/7/9/8','3.5.5.5/3.4.5.5','3.4.5/5/7/5']);
+    }
+    assert.deepEqual(errors,[]);
+    return;
+  }
   if(process.argv.includes('--one-staff')){
     await page.evaluate(()=>{
       const {S,AT,loadScore}=testPart;

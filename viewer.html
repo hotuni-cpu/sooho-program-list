@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 23:38">
+  <meta name="sooho-upgrade" content="2026-12-20 23:55">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2556,10 +2556,10 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=144', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=146', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=38', () => window.SoohoRecognition);
   return {
-    version: () => window.TabScan?.engine || '4.4.133',
+    version: () => window.TabScan?.engine || '4.4.134',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
     async load() {
       const [reader, api] = await Promise.all([scan(), engine()]);
@@ -5920,6 +5920,19 @@ const GPV_BOOST = (() => {
   const lyricRows = new WeakSet(), manualGuitars = new WeakSet();
   const guitarStaff = st => !st.isPercussion && st.stringTuning?.tunings?.length === 6 &&
     [2,3,4].includes(partRank(st.track));
+  // 일반 기타 GP의 기본은 타브. 원본에서 확인한 오선+타브는 같은 트랙으로 표시한다.
+  function pairedGuitar(score,t,file=''){
+    if(!t?.staves.some(guitarStaff))return false;
+    if(String(score.notices||'').split(/\r?\n/).includes('[오선+타브] '+t.name))return true;
+    return score.tracks.filter(x=>x.staves.some(guitarStaff)).length===1 &&
+      (/ · 오선\+타브$/.test(score.tab||'') || (score.tab==='유튜브 악보 캡처 7' && /2단/.test(file)));
+  }
+  function markPaired(score,name,on){
+    const tag='[오선+타브] '+name;
+    const lines=String(score.notices||'').split(/\r?\n/).filter(x=>x!==tag);
+    if(on)lines.push(tag);
+    if(on||lines.length!==String(score.notices||'').split(/\r?\n/).length)score.notices=lines.join('\n').replace(/^\n/,'');
+  }
   function profApply(score) {   // 표기(1단·2단…)를 엔진에: 모든 파트일 때는 트랙마다 따로
     const map = { default: AT.StaveProfile.Default, scoretab: AT.StaveProfile.ScoreTab, tab: AT.StaveProfile.Tab, score: AT.StaveProfile.Score }, v = el.selProfile.value, d = S.api.settings.display;
     const all = allPartsOn() && score && score.tracks.length > 1; let want = all ? AT.StaveProfile.Default : map[v];
@@ -5930,7 +5943,10 @@ const GPV_BOOST = (() => {
       const active=score.tracks[S.trackIndex];
       // 단독으로 열 때도 다른 악기에서 물려받은 2단 설정을 쓰지 않는다.
       // 단독 보기에서 직접 바꾼 표기는 해당 악보를 보는 동안 존중한다.
-      S.guitarTabOnly=!all && active?.staves.some(guitarStaff) && (allPartsOn() || !manualGuitars.has(score));
+      const manual=manualGuitars.has(score)||manualGuitars.has(S.score);
+      S.guitarPaired=!all && !manual && pairedGuitar(score,active,S.fileName);
+      S.guitarTabOnly=!all && !manual && !S.guitarPaired && active?.staves.some(guitarStaff);
+      if(S.guitarPaired)want=AT.StaveProfile.ScoreTab;
       if(S.guitarTabOnly)want=AT.StaveProfile.Tab;
       S.updateStaffLabel?.();
       for(const t of score.tracks){
@@ -5940,9 +5956,10 @@ const GPV_BOOST = (() => {
         if(!all)continue;
         for(const st of t.staves){
           const str=!st.isPercussion && st.stringTuning?.tunings?.length>0;
-          const tab=guitarStaff(st);
+          const tab=guitarStaff(st) && !manual;
+          const pair=tab && pairedGuitar(score,t,S.fileName);
           st.showTablature=str && (tab || v!=='score');
-          st.showStandardNotation=!str || (!tab && v!=='tab');
+          st.showStandardNotation=!str || pair || (!tab && v!=='tab');
         }
       }
     }
@@ -6104,6 +6121,7 @@ const GPV_BOOST = (() => {
       const restore=now===ALLP && S.oneStaffOwner===S.score;
       if(restore){
         S.oneStaffOwner=null;
+        manualGuitars.delete(S.score);
         if(el.selProfile.value==='tab' && S.beforeOneStaff){
           el.selProfile.value=S.beforeOneStaff;
           localStorage.setItem('gpv.staves',S.beforeOneStaff);
@@ -27809,6 +27827,7 @@ const GPV_BOOST = (() => {
         const engine = await viewerRecognition.load();
         let input=files;
         if(files.length===1 && fileKind(files[0])==='pdf' && window.TabScan?.guitarPages){
+          await TabScan.ready();
           const pages=await TabScan.pages(files,report);
           input=await TabScan.guitarPages(pages,Number(selected.match(/기타\s*([12])$/)?.[1]),async labels=>{
             report(null);
@@ -27859,7 +27878,7 @@ const GPV_BOOST = (() => {
         }
         if(!opt?.part && /^일렉기타/.test(detected) && result.tab.tuning?.length===6)
           instrumentInfo={...window.TabGP.INSTRUMENTS.electric,name:detected};
-        let bytes = window.TabGP.writeGp(result.tab, { instrumentInfo, tabber: '기타프로 페이지 뷰어 (악보 인식)', keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
+        let bytes = window.TabGP.writeGp(result.tab, { instrumentInfo, tabber: '기타프로 페이지 뷰어 (악보 인식)'+(result.tab.report?.scoreTab?' · 오선+타브':''), keepX: true });   // 화면에는 X~ 를 X 그대로 (파일로 저장할 때 음으로 — saveAsGp)
         if(uploadName==='건반'||uploadName.startsWith('보컬')){
           const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
           setPitchStaff(sc.tracks[0],uploadName,instrumentInfo.program);
@@ -32257,12 +32276,13 @@ const GPV_BOOST = (() => {
         // 같은 길이와 박자표의 파트는 기존 악보의 마디별 음원 시각을 그대로 물려받는다.
         // 새 파트의 독립적인 음원 추정이 인트로를 건너뛰거나 같은 자리에 두 마디를 놓지 않도록 한다.
         // 인쇄된 1번부터 끝까지 확인한 기타 PDF는 시각 추정이 원본 순서를 덮어쓸 수 없다.
+        const pairedSource=!vocal && pairedGuitar(ns,nt,srcName);
         const numbered=!vocal && opt?.numberedBars===m && /기타/.test(part) && /\.pdf$/i.test(srcName) && Math.abs(n-m)<=1;
         const shape=t=>t.staves[0].bars.map(bar=>bar.voices[0].beats.map(bt=>
           [bt.duration,bt.dots,bt.tupletNumerator,bt.tupletDenominator,...bt.notes.map(x=>x.string+'-'+x.fret).sort()].join('/')).join('|'));
-        const originalGrid=numbered?shape(nt):null;
+        const originalGrid=(numbered || (!M && pairedSource && nearPartGrid(S.score,ns)))?shape(nt):null;
         if (!M && !vocal && (numbered || samePartGrid(S.score,ns) ||
-          (/\.pdf$/i.test(srcName) && /기타/.test(part) && nearPartGrid(S.score,ns)))) how='grid';
+          ((pairedSource || /\.pdf$/i.test(srcName)) && /기타/.test(part) && nearPartGrid(S.score,ns)))) how='grid';
         if (!M && how!=='grid' && !vocal && AUX.bytes && AUX.sync) { try {
             busy('올린 악보를 음원에 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
             const T1 = auxScoreTimes(S.score), p1 = []; for (let i = 0; i <= n; i++) p1.push(auxBarAt(AUX.sync, T1, i));
@@ -32311,6 +32331,10 @@ const GPV_BOOST = (() => {
         }
         /* 올린 악보의 트랙: 마디를 (늘린) 지금 악보의 마디 자리로 다시 늘어놓는다 */
         nt.staves.forEach(st => { const src = st.bars, a = []; for (let i = 0; i < N; i++) { const j = srcOf(i); a.push((j >= 0 && src[j]) || blank(src[0])); } relay(st, a); });
+        for(const t of base.tracks)if(pairedGuitar(base,t,name))markPaired(base,t.name,true);
+        if(/ · 오선\+타브$/.test(base.tab||''))base.tab=base.tab.replace(/ · 오선\+타브$/,'');
+        if(rep>=0)markPaired(base,base.tracks[rep].name,false);
+        if(pairedSource)markPaired(base,tname,true);
         nt.name = tname; nt.shortName = tname;
         // 반주에만 있던 일반 가사를 보컬의 확정된 자막 시각으로 바꾸지 않는다.
         const oldSource = S.score.tracks[captionSource(S.score)];
@@ -32514,6 +32538,7 @@ const GPV_BOOST = (() => {
           for(let i=0;i<shift;i++)st.addBar(blank(old[0]));
           for(const b of old)st.addBar(b);
         }
+        if(pairedGuitar(score,t,row?.name))markPaired(sc,kind,true);
         t.name=t.shortName=kind;
         sc.addTrack(t);
       }
@@ -32789,7 +32814,7 @@ const GPV_BOOST = (() => {
       const lockAll = () => { LOCK.forEach(([id, sel, vs]) => { const b = document.getElementById(id); if (!b) return; const t = sel[0] === '#' ? document.getElementById(sel.slice(1)) : b.querySelector(sel); if (!t) return;
         const cur = t.textContent; b.style.minWidth = ''; let w = 0; for (const v of vs) { t.textContent = v; w = Math.max(w, b.offsetWidth);   /* offsetWidth = 확대(zoom) 전 폭 — 핸드폰 1.5배 메뉴에서도 맞음 */ } t.textContent = cur; if (w > 0) { b.style.minWidth = Math.ceil(w) + 'px'; b.style.justifyContent = 'center'; } }); };
       setTimeout(lockAll, 0); try { document.fonts && document.fonts.ready.then(lockAll); } catch (e) { /* 무시 */ } window.addEventListener('resize', () => { clearTimeout(lockAll.t); lockAll.t = setTimeout(lockAll, 200); }); }
-    const currentProfile = () => S.guitarTabOnly ? 'tab' : el.selProfile.value;
+    const currentProfile = () => S.guitarTabOnly ? 'tab' : S.guitarPaired ? 'scoretab' : el.selProfile.value;
     // 전체 보기에서는 표기만 바꾸면 악기별 줄이 그대로 남는다. 실제 악기 선택 경로를 함께 사용한다.
     const multiStaffView = () => allPartsOn() && (partSheet(S.score)||S.score)?.tracks.length>1;
     function oneStaffPart(){
@@ -32812,7 +32837,7 @@ const GPV_BOOST = (() => {
         const before={rm:window.__gpvRmTarget?.()};
         try{localStorage.setItem('gpv.myInst',p);localStorage.setItem('gpv.staves','tab');}
         catch(_){toast('이 기기에 악기 선택을 저장할 수 없어요.');return;}
-        S.beforeOneStaff=el.selProfile.value;S.oneStaffOwner=S.score;
+        S.beforeOneStaff=el.selProfile.value;S.oneStaffOwner=S.score;manualGuitars.add(S.score);
         el.selProfile.value='tab';
         rhythmApply(S.api.settings,'tab');
         window.__gpvMyInstLabel?.();
@@ -32822,13 +32847,13 @@ const GPV_BOOST = (() => {
         toast(p+'만 표시합니다. 다른 악기는 내 악기에서 고르세요.');
         return;
       }
-      if(S.guitarTabOnly)manualGuitars.add(S.score);
+      if(S.score)manualGuitars.add(S.score);
       el.selProfile.value=currentProfile()==='tab'?'scoretab':'tab';
       el.selProfile.dispatchEvent(new Event('change'));
     });
     el.selProfile.addEventListener('change', stavesLabel);
     const segMark = () => { document.querySelectorAll('#stavesSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.prof === currentProfile()))); };
-    document.querySelectorAll('#stavesSeg button').forEach(b => b.addEventListener('click', () => { if(S.guitarTabOnly)manualGuitars.add(S.score); el.selProfile.value = b.dataset.prof; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); segMark(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } }));
+    document.querySelectorAll('#stavesSeg button').forEach(b => b.addEventListener('click', () => { if(S.score)manualGuitars.add(S.score); el.selProfile.value = b.dataset.prof; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); segMark(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } }));
     S.updateStaffLabel=()=>{stavesLabel();segMark();};
     el.selProfile.addEventListener('change', segMark); $('btnView').addEventListener('click', segMark); segMark();
     { const cmMark = () => { const v = chordMode(); document.querySelectorAll('#chordModeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.cm === v))); };

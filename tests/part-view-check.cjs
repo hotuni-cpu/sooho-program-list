@@ -126,8 +126,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       notes:testPart.S.api.boundsLookup.staffSystems[0].bars[0].bars.map(b=>b.beats[0].beat.voice.bar.staff.track.name)}));
     assert.deepEqual(state,{n:2,label:name,notes:want});
     const colors=await page.evaluate(()=>({
-      hands:document.querySelectorAll('#at svg [stroke="#C92832" i]').length,
-      feet:document.querySelectorAll('#at svg [fill="#1653B6" i]').length
+      hands:document.querySelectorAll('#at svg [fill="#C33E31" i]').length,
+      feet:document.querySelectorAll('#at svg [fill="#255BBD" i]').length
     }));
     assert(colors.hands>0 && colors.feet>0,name+' drum colors '+JSON.stringify(colors));
   }
@@ -268,7 +268,10 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   },names,{timeout:7500});
   await selectPart('모든 파트');
   await visible(['건반','보컬','드럼','베이스']);
-  assert.deepEqual(reads.slice(1).map(x=>x[0]).sort(),[1,2,3,4]);
+  // 503 응답은 자동 재시도될 수 있다. 다른 파트를 중복 요청하지 않았는지 따로 확인한다.
+  assert.deepEqual(reads.slice(1).filter(x=>x[0]!==4).map(x=>x[0]).sort(),[1,2,3]);
+  assert(reads.some(x=>x[0]===4));
+  const firstReadCount=reads.length;
   assert.equal(await page.evaluate(()=>testPart.S.partSheet.score.masterBars.length),5);
   assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.map(t=>t.name)),['드럼','보컬','보컬','보컬']);
   console.log('PASS shared folder, same recording, newest parts, short/long scores, failed part isolated');
@@ -289,7 +292,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     assert(data.sol>=12);
   };
   await checkLabels();
-  assert.deepEqual(reads.slice(5),[[4,'gp']]);
+  assert.deepEqual(reads.slice(firstReadCount),[[4,'gp']]);
   assert.match(await page.locator('#btnMyInst').getAttribute('title'),/추가 악보 4개 .*공유폴더에서 받음 1개, 기기에서 열기 3개/);
   await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
   await visible(combined);
@@ -371,12 +374,13 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.waitForFunction(()=>!testPart.S.immersive);
   await page.evaluate(()=>{delete sessionStorage.mobileRestart;});
   // A different song with only guitar + bass still gets a temporary vocal line.
+  files[10]=files[2];files[11]=files[4];
   rows.splice(1,rows.length-1,
-    row(2,'베이스',{title:'연습곡',gpName:'연습곡(베이스).gp',at:205,hasAudio:false,audioId:''}),
-    row(4,'일렉기타 1',{title:'연습곡',gpName:'연습곡(일렉기타 1).gp',at:206,hasAudio:false,audioId:''}),
+    row(10,'베이스',{title:'연습곡',gpName:'연습곡(베이스).gp',at:205,hasAudio:false,audioId:''}),
+    row(11,'일렉기타 1',{title:'연습곡',gpName:'연습곡(일렉기타 1).gp',at:206,hasAudio:false,audioId:''}),
     {id:id(103),title:'🔒 숨김',kind:'folder',folder:''},
     row(8,'보컬 2',{title:'연습곡',folder:id(103),hasAudio:false,audioId:''}));
-  await page.evaluate(async id=>window.__gpvShared.open({id,title:'연습곡'}),id(2));
+  await page.evaluate(row=>window.__gpvShared.open(row),rows[1]);
   await page.waitForFunction(()=>testPart.S.fileName==='연습곡(베이스).gp' && testPart.S.layoutReady);
   await page.setViewportSize({width:360,height:820});
   await selectPart('모든 파트');

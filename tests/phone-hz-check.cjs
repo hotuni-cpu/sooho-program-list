@@ -271,7 +271,7 @@ async function lastBars(browser){
    return {tracks:S.api.tracks.map(t=>t.name),height:S.systems[0].staffs.map(s=>s.h),scale:S.api.settings.display.scale,
      chunks:parts.length,tops:[...new Set(parts.map(x=>x.getBoundingClientRect().top))],bars:S.systems[0].bars.length};
  });
- assert.equal(info.bars,114);assert(info.chunks>1);assert.equal(info.tops.length,1);
+ assert.equal(info.bars,104);assert(info.chunks>1);assert.equal(info.tops.length,1);
  assert.deepEqual(info.tracks,['통기타','일렉기타 1','베이스','드럼']);
  const [acoustic,electric,bass]=info.height;
  assert(Math.abs(acoustic-bass/3*5*.8)<1.1 && electric===acoustic,JSON.stringify(info));
@@ -302,7 +302,7 @@ async function lastBars(browser){
    }finally{window.setTimeout=timeout;window.clearTimeout=clear;S.repeatAll=false;}
  });
  await p.close();
- console.log('PASS 114 bars, page to horizontal, drum last, 6-string spacing, timed return, repeat');
+ console.log('PASS 104 played bars without 10 empty bars, page to horizontal, drum last, 6-string spacing, timed return, repeat');
 }
 async function phoneGlide(browser,canvas) {
  const p=await fixture(browser,root+'/viewer.html',true,true,canvas,!canvas);

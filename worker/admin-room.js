@@ -22,6 +22,45 @@ async function changeScore(store,{who,delta,id},reply) {
   }
   return reply({},409);
 }
+const voicePrefix='owner-room/v1/voice/';
+async function voiceRoom(store,body,reply){
+  if(body.action==='voice-list'){
+    const result=await store.list({prefix:voicePrefix,limit:500,include:['customMetadata'],
+      ...(typeof body.cursor==='string'&&body.cursor?{cursor:body.cursor}:{})});
+    return reply({rooms:result.objects.map(o=>({id:o.key.slice(voicePrefix.length),
+      at:Number(o.customMetadata?.at)||Date.parse(o.uploaded),count:Number(o.customMetadata?.count)||0,
+      title:decodeURIComponent(o.customMetadata?.title||'')})),cursor:result.truncated?result.cursor:null});
+  }
+  const {id,action}=body;
+  if(typeof id!=='string'||!/^voice-[a-f0-9]{10}$/.test(id))return reply({},400);
+  const key=voicePrefix+id;
+  const old=await store.get(key);
+  const lines=old?await old.json():[];
+  if(action==='voice-read')return old?reply({id,lines}):reply({},404);
+  const {offset,rows,at}=body;
+  if(action!=='voice-append'||!Number.isSafeInteger(offset)||offset<0||
+     !Array.isArray(rows)||!rows.length||rows.length>40||!Number.isSafeInteger(at)||at<1)return reply({},400);
+  if(offset>lines.length)return reply({},409);
+  const previous=lines.length;
+  for(let i=0;i<rows.length;i++){
+    const {who,text}=rows[i]||{};
+    if(!['user','gpt','claude'].includes(who)||typeof text!=='string'||!text.trim()||text.length>20000||
+       (offset+i===0&&who!=='user'))return reply({},400);
+    const prior=lines[offset+i];
+    if(prior){
+      if(prior.who!==who||prior.text!==text)return reply({},409);
+    }else lines.push({who,text});
+  }
+  if(lines.length===previous)return reply({count:previous});
+  const json=JSON.stringify(lines);
+  if(new TextEncoder().encode(json).length>4*1024*1024)return reply({},413);
+  const saved=await store.put(key,json,{
+    onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'},
+    customMetadata:{count:String(lines.length),at:String(at),
+      title:encodeURIComponent(Array.from(lines[0].text.replace(/\s+/g,' ')).slice(0,44).join(''))}
+  });
+  return saved?reply({count:lines.length}):reply({},409);
+}
 export async function adminRoom(request, env, cors) {
   const reply = (data,status=200) => Response.json(data,{status,headers:{...cors,'Cache-Control':'no-store'}});
   if(request.headers.get('origin')!=='https://hotuni-cpu.github.io')return reply({},403);
@@ -36,6 +75,7 @@ export async function adminRoom(request, env, cors) {
   if (!env.MODELS || env.SOOHO_FROZEN === '1' || env.SOOHO_MAINTENANCE === '1' || env.SOOHO_STORAGE === 'supabase') return reply({},503);
   if (body.action === 'access') return reply({admin:true});
   try {
+    if(['voice-list','voice-read','voice-append'].includes(body.action))return await voiceRoom(env.MODELS,body,reply);
     if(body.action==='score')return await changeScore(env.MODELS,body,reply);
     const old = await env.MODELS.get(path);
     const rows = old ? await old.json() : [];

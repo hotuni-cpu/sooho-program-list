@@ -31,6 +31,8 @@ const fs=require('node:fs');
    return r.abort();
  });
  await page.goto(origin+'/capture7.html');
+ assert.equal(await page.locator('#stitchBtn + #joinedGp').isVisible(),true);
+ assert.equal(await page.locator('#joinedGp').isDisabled(),true);
  const result=await page.evaluate(async()=>{
    window.layouts=window.up=0;
    const S=testState;
@@ -203,5 +205,25 @@ const fs=require('node:fs');
  });
  assert.deepEqual(sizes,['6','7.6',true,'6',true,'5.5',true]);
  console.log('PASS normal default, print size selection and notation');
+ const directGP=await page.evaluate(async()=>{
+   const S=testState,btn=document.getElementById('joinedGp'),msg=document.getElementById('joinedGpMsg');
+   const original=[S.lines,S.pages,S.rec],saved=[];
+   window.TabGP={INSTRUMENTS:{acoustic:{family:'guitar',name:'Guitar'}},
+     writeGp:tab=>new Uint8Array([tab.bars.length]),save:async(b,name)=>saved.push([b[0],name.endsWith('.gp')]),savedText:()=>'ok'};
+   const tab={bars:Array.from({length:9},()=>({beats:[{notes:[{string:1,fret:3}]}]})),tuning:[40,45,50,55,59,64]};
+   window.TabScan={recognize:async()=>({tab,models:[]})};
+   Cap7.alignPairedRhythm=()=>{};
+   const wait=async()=>{for(let i=0;i<150&&btn.disabled;i++)await new Promise(r=>setTimeout(r,10));};
+   btn.click();btn.click();await wait();
+   const success=msg.textContent.includes('9마디')&&original.every((v,i)=>v===[S.lines,S.pages,S.rec][i]);
+   TabScan.recognize=async()=>{throw Error('test error');};
+   btn.click();await wait();
+   const retry=!btn.disabled && msg.textContent.includes('test error');
+   TabScan.recognize=async()=>{joinTest.doStitch();return {tab,models:[]};};
+   btn.click();await wait();
+   return [saved,success,retry,!btn.disabled];
+ });
+ assert.deepEqual(directGP,[[[9,true]],true,true,true]);
+ console.log('PASS joined GP direct save, preserve edits, retry and stale result guard');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

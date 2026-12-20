@@ -23,6 +23,42 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.addInitScript(()=>Object.assign(localStorage,{'gpv.myInst':sessionStorage.mobileRestart?'드럼':'모든 파트','gpv.hzAll':'0','gpv.hzOne':'0','gpv.phoneHere':'1','gpv.phone':sessionStorage.mobileRestart?'phone':'pc'}));
   await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.testPart?.S.api);
+  if(process.argv.includes('--one-staff')){
+    await page.evaluate(()=>{
+      const {S,AT,loadScore}=testPart;
+      const raw='\\tempo 120 . \\track "일렉기타 1" \\staff {tabs} \\tuning E4 B3 G3 D3 A2 E2 \\instrument 29 :4 3.4 5.3 2.4 0.3 | 0.4.1 '+
+        '\\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 :4 3.4 5.3 2.4 0.3 | 0.4.1';
+      const score=AT.importer.ScoreLoader.loadAlphaTex(raw,S.api.settings);
+      const d=SoohoDrums.draft('fixture',2);d.bars=Array.from({length:2},()=>Array.from({length:16},(_,i)=>i%4?[]:[36,42]));
+      score.addTrack(AT.importer.ScoreLoader.loadScoreFromBytes(SoohoDrums.toGP(d,AT),S.api.settings).tracks[0]);
+      score.finish(S.api.settings);localStorage.setItem('gpv.myInstPrev','베이스');
+      loadScore(score,'three.gp',false);
+    });
+    const ready=async name=>page.waitForFunction(n=>{
+      const {S}=testPart,ts=S.api.tracks;
+      return S.layoutReady && (n?ts.length===1&&ts[0].name===n&&S.systems[0].staffs.length===1:ts.length>=3);
+    },name,{timeout:6000});
+    await ready('');
+    await page.locator('#btnHz').click();
+    await page.waitForFunction(()=>testPart.S.hz && testPart.S.layoutReady);
+    for(const part of ['베이스','일렉기타 1','드럼']){
+      await page.evaluate(p=>localStorage.setItem('gpv.myInstPrev',p),part);
+      assert.equal(await page.locator('#btnStavesText').textContent(),'1단으로');
+      await page.locator('#btnStaves').click();
+      await ready(part);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('gpv.myInst')),part);
+      assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.filter(t=>t.name!=='보컬').map(t=>t.name)),['일렉기타 1','베이스','드럼']);
+      await page.locator('#btnMyInst').click();await page.locator('#myInstPop [data-i="모든 파트"]').click();
+      await ready('');
+      assert.equal(await page.evaluate(()=>testPart.S.score.tracks.length),3);
+    }
+    await page.evaluate(()=>localStorage.setItem('gpv.myInstPrev','건반'));
+    await page.locator('#btnStaves').click();
+    await page.waitForFunction(()=>testPart.S.layoutReady && testPart.S.api.tracks.length===1 && !document.querySelector('#paper.no-part'),null,{timeout:6000});
+    assert.deepEqual(errors,[]);
+    console.log('PASS three instruments to one, restore all, unavailable previous part');
+    return;
+  }
   await page.evaluate(()=>{
     const {S,AT,loadScore}=testPart;
     const D=globalThis.SoohoDrums,m=D.draft('Drum test',4);

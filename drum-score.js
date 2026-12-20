@@ -274,7 +274,16 @@ function printedTempo(st,bounds){
         let y1=high,y2=low;
         for(let y=low;y<=high;y++)for(let k=x;k<=z;k++)if(ink[y*W+k]<160){y1=Math.min(y1,y);y2=Math.max(y2,y);}
         const h=y2-y1+1;
-        if(h<Math.max(6,.73*u,.45*g)||h>Math.min(2.4*g,2.35*u)||Math.abs((y1+y2)/2-mid)>.43*u||z-x+1>1.1*h)break;
+        if(h<Math.max(6,.73*u,.45*g)||h>Math.min(2.4*g,2.35*u)||Math.abs((y1+y2)/2-mid)>.43*u)break;
+        // 굵은 숫자끼리 빈 열이 없더라도 획이 이어지지 않으면 각 글자의 경계로 나눈다.
+        if(z-x+1>1.1*h){
+          const parts=cs.filter(c=>c.box[0]>=x && c.box[2]<=z && c.box[1]>=low && c.box[3]<=high && c.h>=.74*h)
+            .sort((a,b)=>a.box[0]-b.box[0]);
+          if(parts.length<2 || digits.length+parts.length>3 || parts[0].box[0]>x+1 ||
+             parts.at(-1).box[2]<z-1 || parts.some((c,i)=>c.w>1.1*c.h || (i && c.box[0]<=parts[i-1].box[2])))break;
+          digits.push(...parts.map(c=>c.box));
+          continue;
+        }
         digits.push([x,y1,z,y2]);
       }
       if(digits.length<2||digits.length>3)continue;

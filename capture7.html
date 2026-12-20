@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 01:04">
+<meta name="sooho-upgrade" content="2026-12-21 01:12">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -285,7 +285,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.14.0"></script>
+<script src="capture7-core.js?v=7.14.1"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.119"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -362,8 +362,8 @@ function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d').putImageData
 
 /* ───── 옵션 기억 (이 기기) ───── */
 var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
-function saveOpts(){ saveLast(); if(cover)return; try{ var o = {stitchVersion:2}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
-function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
+function saveOpts(){ saveLast(); if(cover)return; try{ var o = {stitchVersion:2,manualBars:!!S.manualBars}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
+function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); S.manualBars=!!o.manualBars; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 if(!cover)loadOpts();
 /* Claude 가 적극적으로 돕게 (2026-12-08 수호: 「프로그램에도 클로드 ai가 도와 줄 수 있잖아, 왜 적극적으로 돕지 않는 거지?」):
    Claude 가 줄 그림을 직접 읽는 일(ai7ReadTab)은 「새로 그리기」를 골랐을 때만 돌았고 처음 값은 「캡처한 그림으로」였다 → Claude 를 쓸 수 있는 곳(Claude 버전)에서는 「새로 그리기」를 처음 값으로. 한 번만 바꾸고, 그 뒤에 직접 고른 값은 그대로 둔다 */
@@ -659,7 +659,7 @@ $('watchStart').onclick=async function(){
     $('info').textContent='또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
     $('result').textContent='공유한 영상에서 악보 '+S.systems.length+'줄을 찾았습니다.'+
       (result.limited?' 메모리 한도까지 모은 부분만 포함됩니다.':'');
-    renderSysList(); clearAfterCapture(); asCaptured(); saveLast();
+    renderSysList(); clearAfterCapture(); saveLast();
     urlInput.value=''; urlNote($('result').textContent);
     guideWatch('같은 영상을 다시 수집할 때만 탭을 공유하세요. 악보는 6번에서 PDF나 기타프로 파일로 저장하세요.');
     setSt($('result').textContent,100,true);
@@ -703,7 +703,7 @@ async function openWatch(url, job){
     acceptSystems(result, vid.duration, true);
     scoreWatch = key; source.systems = systems = S.systems;
     $('result').textContent = '원본 ' + S.vw + '×' + S.vh + ' · 악보 ' + systems.length + '줄';
-    renderSysList(); clearAfterCapture(); asCaptured(); saveLast();
+    renderSysList(); clearAfterCapture(); saveLast();
   }
   prepareWatch(id,key);
   urlInput.value = '';
@@ -775,7 +775,7 @@ async function openVideoUrl(){
     $('title').value = ''; $('artist').value = ''; $('saveMsg').textContent = '';
     $('info').textContent = '또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
     $('result').textContent = '원본 ' + size + ' · 악보 ' + S.systems.length + '줄';
-    renderSysList(); clearAfterCapture(); asCaptured(); saveLast();
+    renderSysList(); clearAfterCapture(); saveLast();
     urlInput.value = ''; urlNote(size + ' 영상에서 악보 ' + S.systems.length + '줄을 추출했습니다. 영상은 저장하지 않습니다.');
     $('finishBtn').click();
   }catch(e){
@@ -1118,6 +1118,7 @@ function acceptSystems(r, duration, fromUrl){
   S.reviewOnly = false; S.pendingRi = null;
   $('drumTempo').value='';$('drumSource').textContent='비워 두면 악보에서 읽습니다.';
   S.capId = Date.now(); S.pack = null; S.lines = null; S.systems = systems; S.vdur = duration || 0;
+  if(!S.manualBars&&!systems.some(s=>s.flow))setRadio('bars','raw');
   S.autoPart=null; $('drumTiming').hidden=$('drumGp').hidden=!isDrumSheet();
 }
 
@@ -1212,12 +1213,9 @@ function clearFinished(){ S.scorePair=null; $('drumZip').hidden=true; ++rebuildN
 function canvasToFrame(c){ var im = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height); return { w: c.width, h: c.height, data: im.data }; }
 /* 고정 화면도 넘어갈 때 앞 마디가 다시 나온다. 줄 나누기와 겹침 검사는 독립적으로 선택한다. */
 function asCaptured(){
-  if(!S.systems?.length || S.systems.some(x=>x.on && x.flow))return false;
-  setRadio('bars','raw');
-  return true;
+  return radio('bars')==='raw';
 }
 function doStitch(){
-  asCaptured();
   var act = S.systems.filter(function(x){ return x.on; }), info = '';
   var frames = act.map(function(x){ var f = canvasToFrame(x.src); f.g = x.g; f.flow = x.flow; f._c = x; return f; }), parts = frames;
   if(radio('stitch') === 'off' || act.length < 2){ S.lines = act.map(function(x){ return { src: x.src, clean: x.clean, g: x.g, flow: x.flow, from: x }; }); info = radio('stitch') === 'off' ? '겹친 마디를 포개지 않고 캡처한 그대로 차례로 늘어놓았습니다.' : ''; S.stitchInfo = { joins: 0 }; }
@@ -1257,9 +1255,13 @@ function renderLines(){
 /* ── 4단계: 악보 줄 나누기 (2026-12-06 수호: 「이어 붙인 악보를 4마디 혹은 6마디로 악보법에 맞게 잘 그려야 해, 그 단계를 만들자」) */
 async function runEngrave(quiet){
   if(!S.stitched || !S.rawLines || S.busy) return;
+  const original=S.rawLines, controls=document.querySelectorAll('input[name="bars"]');
+  controls.forEach(el=>el.disabled=true);
+  $('finishBtn').disabled=true;
   $('engrBtn').disabled = true; setSt('악보를 줄로 나누는 중…', 60); await new Promise(function(r){ setTimeout(r, 40); });
   try{
-    asCaptured(); var mode = radio('bars'), info = '';
+    if(original!==S.rawLines)return;
+    var mode = radio('bars'), info = '';
     if(!S.strips && mode !== 'raw') doStitch();
     clearFinished(); if(!quiet){ S.rec = null; S.recKey = ''; }
     if(mode === 'raw' || !S.strips || !S.strips.length){
@@ -1275,7 +1277,19 @@ async function runEngrave(quiet){
         (r.info.headers ? ' · 줄 앞에 음자리표·TAB 넣음' : ($('hdrEach').checked ? ' · 음자리표를 찾지 못해 줄 앞머리는 넣지 않음' : '')) + (r.info.justified ? ' · 줄 길이 맞춤 ' + r.info.justified + '줄' : '') + '.';
     }
     /* 읽기용 그림(rsrc)은 원래 크기 그대로(인식 엔진은 원래 크기에서 가장 잘 읽음). 보이는 그림은 2배(rk) — 읽은 자리는 그릴 때 rk 를 곱해 맞춘다 */
-    var ups = []; if($('aiUp').checked){ try{ ups = await aiUpAll(S.lines.map(function(l){ return l.src; })); }catch(e){ console.warn('AI 화질', e); ups = []; } }
+    var ups = [],pendingLines=S.lines;
+    if($('aiUp').checked){
+      try{
+        ups = await aiUpAll(S.lines.map(l=>l.src));
+        if(S.lines!==pendingLines)return;
+        if(ups.length && S.lines.some((l,i)=>!validUpscale(l.src,ups[i])||
+            (l.g>0 && l.g<9 && ups.read && !validUpscale(l.src,ups.read[i])))){
+          AIUP.fail=true;ups=[];
+        }
+      }catch(e){ console.warn('AI 화질', e); ups = []; }
+      if(S.lines!==pendingLines)return;
+      if(!ups.length)info+=' AI 화질 보정 대신 원본으로 그렸습니다.';
+    }
     /* 2026-12-08 교재 「범진 - 인사」(640×360 영상, 옅은 보표)로 배운 것: 원래 그림으로 읽으면 숫자 18% — 보표를 못 찾는 줄이 절반.
        옅은 줄을 진하게 하면 35%, AI 로 키운 그림(2.5배) + 진하게 하면 83%. → 줄 간격이 9화소보다 작은(작은 영상) 줄은 AI 로 키운 그림으로 읽고, 그 밖에는 원래 크기 그대로(줄만 진하게). */
     S.lines = S.lines.map(function(l, li){ try{ var raw = l.rsrc || l.src, small = (l.g || 0) > 0 && l.g < 9 && ups.read && ups.read[li], rd = small ? ups.read[li] : boostCanvas((function(){ var c = mk(raw.width, raw.height); c.getContext('2d').drawImage(raw, 0, 0); return c; })());
@@ -1290,7 +1304,12 @@ async function runEngrave(quiet){
     }catch(e){ console.error(e); }
     setSt('줄 나누기 끝: ' + S.lines.length + '줄. 확인한 뒤 5번의 [악보 완성하기]를 누르세요.', 100, true);
   }catch(err){ console.error(err); setSt('줄 나누기 오류: ' + (err && err.message || err), 0); }
-  $('engrBtn').disabled = false; if(!quiet) saveLast();
+  finally{
+    controls.forEach(el=>el.disabled=false);
+    $('engrBtn').disabled=!S.stitched;
+    $('finishBtn').disabled=!S.systems.length;
+    if(!quiet)saveLast();
+  }
 }
 
 /* ───── 줄 그림 다듬기 ───── */
@@ -1435,6 +1454,24 @@ async function aiReady(){
     await tf.ready(); if(!/webgl|webgpu/.test(tf.getBackend())) throw new Error('그래픽 가속 없음(' + tf.getBackend() + ')');
     AIUP.m = await SR.load('sr-model/gen'); return AIUP.m;
   }catch(e){ console.warn('AI 화질 준비', e); AIUP.fail = true; return null; }
+}
+// 원본과 같은 위치의 밝은 종이와 검은 획이 보정 후에도 남아 있는지 검사한다.
+function validUpscale(src,up){
+  if(!up||!up.width||!up.height)return false;
+  const w=Math.min(src.width,512),h=Math.min(src.height,160);
+  const c=mk(w,h),ctx=c.getContext('2d',{willReadFrequently:true});
+  function sample(im){
+    ctx.clearRect(0,0,w,h);ctx.drawImage(im,0,0,w,h);
+    return ctx.getImageData(0,0,w,h).data;
+  }
+  const a=sample(src),b=sample(up);
+  let paper=0,lost=0,ink=0,faded=0;
+  for(let i=0;i<a.length;i+=4){
+    if(b[i+3]<128)return false;
+    if(a[i]>210){paper++;if(b[i]<95)lost++;}
+    if(a[i]<150){ink++;if(b[i]>235)faded++;}
+  }
+  return lost<=paper*.15 && faded<=ink*.85;
 }
 async function aiUpAll(list){
   var m = await aiReady(); if(!m) return [];
@@ -1839,7 +1876,7 @@ async function reviewVideoPair(){
   try{
     clearDrum();S.drumGP=null;
     setRadio('draw','cap');setRadio('lyric','cap');setRadio('solfa','off');
-    setRadio('stitch','auto');setRadio('bars','raw');
+    setRadio('stitch','auto');if(!S.manualBars)setRadio('bars','raw');
     await finishCapture.call($('finishBtn'),true);
     if(!same()||!S.finished||!S.pages.length)return;
     const pages=S.pages,lines=S.lines,id=rebuildN;
@@ -2087,7 +2124,7 @@ async function rebuild(allowRead, forceCap){
       var bytes = TabGP.writeGp(tab2, { tabber: '유튜브 악보 캡처 7'+(radio('staves')==='2' && tab2.tuning?.length===6?' · 오선+타브':''), keepX: true });
       setSt('악보를 새로 그리는 중…', 90);
       /* 「한 줄에: 캡처한 그대로」면 캡처한 줄마다의 마디 수 그대로 (2026-12-08 수호: 「캡쳐한 그대로 옵션인데 4마디로 이어붙였어」 — 'raw' 가 숫자가 아니라 4로 떨어졌었다) */
-      asCaptured(); var perRow = +radio('bars') || 4; if(radio('bars') === 'raw'){ var sy = (tab2.systems || []).filter(function(n){ return n > 0; }); if(sy.length && sy.reduce(function(p, c){ return p + c; }, 0) === base.bars.length) perRow = sy; }
+      var perRow = +radio('bars') || 4; if(radio('bars') === 'raw'){ var sy = (tab2.systems || []).filter(function(n){ return n > 0; }); if(sy.length && sy.reduce(function(p, c){ return p + c; }, 0) === base.bars.length) perRow = sy; }
       /* 1단(타브만) 악보는 수호가 고른 기본 모양(tabdraw.js — 2026-12-08 「이 스타일이 딱 좋네, 앞으로 이걸 디폴트로」)으로 직접 그린다. 2단(오선 + 타브)이나 그리기에 실패하면 예전 그리기(alphaTab) */
       var drew = null;
       if(radio('staves') === '1' && window.TabDraw){ try{ drew = TabDraw.pages(tab2, { perRow: perRow, scale: PAGE_SC, lyric: o.lyric !== 'off', solfa: o.solfa === 'ai', title: tab2.title, artist: tab2.artist }); }catch(errD){ console.error('새 모양 그리기', errD); drew = null; } }
@@ -2294,6 +2331,15 @@ async function runStitch(quiet){
 }
 $('stitchBtn').addEventListener('click', function(){ runStitch(false); });
 $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
+document.querySelectorAll('input[name="bars"]').forEach(el=>el.addEventListener('change',()=>{
+  S.manualBars=true;
+  if(S.engraved){
+    S.engraved=false;S.lines=null;S.rec=null;S.recKey='';S.aiTab=null;
+    clearFinished();renderLines();
+    $('engrInfo').textContent='선택한 마디 수로 다시 나누려면 악보 줄 나누기를 누르세요.';
+  }
+  saveOpts();
+}));
 /* 길게 이어진 악보 보기: 잡고 끌기 · 마우스 휠(위아래)로 좌우 이동 · 스크롤 막대 · 화살표 키 */
 (function(){
   var lb = $('longBox'), drag = null;
@@ -2340,7 +2386,6 @@ async function finishCapture(keepVideo){
       await reviewSong();
       if(captured!==S.systems||video!==activeVideo||S.busy)return;
     }
-    asCaptured();
     var direct = directMode();
     if(!S.systems.some(function(x){ return x.on; })){ setSt('사용할 캡처를 한 장 이상 선택해 주세요.',0); return; }
     if((!S.stitched || !S.rawLines) && !(direct && radio('stitch')==='off')) await runStitch(false);
@@ -2602,7 +2647,7 @@ function releaseVideo(captured){
     if(!activeVideo) $('info').textContent = '악보를 추출했지만 이 기기의 임시 영상을 지우지 못했습니다.';
   });
 }
-function optsNow(){ var o = {stitchVersion:2}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
+function optsNow(){ var o = {stitchVersion:2,manualBars:!!S.manualBars}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); return o; }
 function applyOpts(o){ if(!o) return; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }
 var saveT = null, saveBusy = false, saveAgain = false, restoring = true;
 function saveLast(){ if(restoring || (S.reviewOnly && !S.systems.length)) return; S.reviewOnly = false; clearTimeout(saveT); saveT = setTimeout(doSave, 400); }
@@ -2717,7 +2762,7 @@ async function restoreLast(){
     var local = await kvGet('urlScore');
     if(!videoChosen && local && local.meta && (!v || !v.meta || local.meta.at > v.meta.at)){ v = local; S.fromUrl = true; }
     if(v && v.meta && !videoChosen && !S.systems.length){
-      var m = v.meta; applyOpts(m.opts);if(cover&&m.url)urlInput.value=m.url;if(m.perLine!=null)$('perLine').value=m.perLine;
+      var m = v.meta; applyOpts(m.opts);S.manualBars=!!m.opts?.manualBars;if(cover&&m.url)urlInput.value=m.url;if(m.perLine!=null)$('perLine').value=m.perLine;
       $('repeatRanges').value=m.repeatRanges||'';$('playedOrder').checked=$('repeatRanges').disabled=!!m.playedOrder;
       S.guitar = m.guitar || 0; S.missing = m.missing || 0;
       S.requestedPart = m.requestedPart == null ? 0 : m.requestedPart;

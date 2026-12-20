@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.0';
+  var VERSION = '7.14.1';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1663,10 +1663,13 @@
       if (!A.staves.length || G.length < 2) { strip.short = true; out.push({ f: strip, n: 0, full: false, keepL: 0, lineRows: null }); return; }
       /* 마디: [시작 x, 끝 x(닫는 마디선 포함), 앞 마디선이 겹세로줄인가] */
       var pair = scoreTabPair(A.gray,W,A.staves);
+      // 5단계와 같은 경계를 사용한다. 첫 마디선 왼쪽 악기명 여백은 마디가 아니다.
+      var pairedRow=pair && repeatRow(strip);
+      if(pairedRow)G=pairedRow.lines;
       var ms = [], startX = 0, prevDbl = false;
-      if (G[0].x0 <= g0 * 3) { startX = G[0].x1 + 3; prevDbl = G[0].n >= 2; G = G.slice(1); }
+      if (pairedRow || G[0].x0 <= g0 * 3) { startX = G[0].x1 + 3; prevDbl = G[0].n >= 2; G = G.slice(1); }
       G.forEach(function (b) { ms.push({ a: startX, b: b.x1, dbl: prevDbl }); startX = b.x1 + 3; prevDbl = b.n >= 2; });   // +3: 마디선의 번진 가장자리가 다음 줄 첫머리에 세로줄로 남지 않게
-      if (W - startX > g0 * 4) ms.push({ a: startX, b: W - 1, dbl: prevDbl, open: true });
+      if (!pairedRow && W - startX > g0 * 4) ms.push({ a: startX, b: W - 1, dbl: prevDbl, open: true });
       // 첫 마디선과 마지막 마디선 밖으로 걸친 코드와 번호도 남긴다.
       if(pair && ms.length){ms[0].a=0;ms[ms.length-1].b=W-1;}
       info.measures += ms.length;
@@ -1675,7 +1678,7 @@
         if (cur.length >= per || (opt.breakAtDouble !== false && m.dbl && cur.length >= Math.max(2, per - (per >= 6 ? 2 : 1)))) { if (cur.length < per) info.doubleBreaks++; lines.push(cur); cur = []; }
         cur.push(m);
       });
-      if (cur.length) { if (cur.length === 1 && lines.length && lines[lines.length - 1].length <= per) lines[lines.length - 1].push(cur[0]); else lines.push(cur); }
+      if (cur.length) { if (cur.length === 1 && lines.length && lines[lines.length - 1].length < per) lines[lines.length - 1].push(cur[0]); else lines.push(cur); }
       var top = Math.round(A.staves[0].top), keyEnd = si === 0 || opt.headerAll ? (opt.keyEnd || 0) : (opt.keyEnd || 0), hdr = opt.header !== false && keyEnd > g0 * 2 && keyEnd < ms[0].b ? crop(strips[0], 0, 0, Math.min(strips[0].w, Math.round(keyEnd) - 2), strips[0].h) : null;
       var lineRows = new Uint8Array(H); A.staves.forEach(function (st) { st.lines.forEach(function (ly) { for (var q = Math.round(ly) - 2; q <= Math.round(ly) + 2; q++) if (q >= 0 && q < H) lineRows[q] = 1; }); });
       lines.forEach(function (L, li) {

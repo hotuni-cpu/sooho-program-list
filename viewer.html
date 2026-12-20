@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 03:07">
+  <meta name="sooho-upgrade" content="2026-12-21 03:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1755,7 +1755,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <label class="toggle" style="margin:4px 0"><input type="checkbox" id="chkCrisp"> 글자 선명하게 (번짐 없이 진한 부분만 한 색으로)</label>
       </details>
     </div>
-    <details class="vgrp top" id="grpPage"><summary>📄 페이지·화면 (마디 수·줄 수·보기·화면 버전)</summary>
+    <details class="vgrp top" id="grpPage"><summary>📄 페이지·화면 (마디 길이·마디 수·줄 수·보기·화면 버전)</summary>
     <div>
       <p class="section-label">페이지 크기</p>
       <div class="seg-ctl" id="fitSeg">
@@ -1788,6 +1788,12 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       </div>
       <p class="hint" id="phoneHint" style="margin:4px 0 0"></p>
     </div>
+    <div class="row">
+      <label for="rngBarLength">마디 길이</label>
+      <input type="range" id="rngBarLength" style="min-width:0;width:100%" aria-describedby="barLengthHint">
+      <output class="val" id="barLengthValue" for="rngBarLength"></output>
+    </div>
+    <p class="hint" id="barLengthHint"></p>
     <div class="row">
       <label for="selBars">한 줄에 마디</label>
       <select id="selBars">
@@ -6340,7 +6346,7 @@ const GPV_BOOST = (() => {
     /* 한 줄에 마디: 기억한 선택(원본대로 / 2~10) 을 악보마다 적용 */
     try { const bm = localStorage.getItem('gpv.barsMode'); if (bm && S.api) { const lay = bm === 'orig' ? layoutOf(score) : null;
       S.api.settings.display.systemsLayoutMode = lay ? 1 : 0; if (lay) S.barsPerRow = Math.max.apply(null, lay); else if (/^\d+$/.test(bm)) S.barsPerRow = +bm;
-      S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); } } catch (e) { /* 무시 */ }
+      S.api.settings.display.barsPerRow = S.barsPerRow; if (el.selBars) el.selBars.value = bm === 'orig' ? 'orig' : String(S.barsPerRow); barLengthUI(); } } catch (e) { /* 무시 */ }
     S.page = 0; S.lastTick = 0; S.fitPasses = 0; S.layoutReady = false; S.pendingSeek = null;
     S.loop = null; { const lc = document.getElementById('loopChip'); if (lc) lc.hidden = true; }
     try { if (S.api) { S.api.isLooping = !!S.repeatAll; S.api.playbackRange = null; } } catch (e) { /* ignore */ }
@@ -12064,7 +12070,32 @@ const GPV_BOOST = (() => {
   const hzKey = () => hzAllParts() ? 'gpv.hzAll' : 'gpv.hzOne';
   function hzOnFor() { try { const v = localStorage.getItem(hzKey()); return v === '1'; } catch (e) { return false; } }
   function hzWant() { return S.mode !== 'doc' && hzOnFor(); }
-  function hzBtn() { const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  let barLengthPct=100;
+  try{barLengthPct=Math.max(65,Math.min(200,Number(localStorage.getItem('gpv.barLengthPct'))||100));}catch(_){}
+  function barLengthUI(){
+    const slider=document.getElementById('rngBarLength'),one=hzWant();
+    slider.min=one?65:0;slider.max=one?200:8;slider.step=one?5:1;
+    slider.value=one?barLengthPct:10-Math.max(2,Math.min(10,S.barsPerRow||4));
+    document.getElementById('barLengthValue').textContent=one?barLengthPct+'%':el.selBars?.value==='orig'?'원본':S.barsPerRow+'마디';
+    document.getElementById('barLengthHint').textContent=one?'가로 한 줄 · 기본 100% · 음표와 가사가 겹치지 않도록 최소 폭을 유지해요.':'오른쪽으로 밀면 한 줄의 마디 수가 줄고 마디가 길어져요.';
+  }
+  {
+    const slider=document.getElementById('rngBarLength');
+    slider.addEventListener('input',()=>{
+      document.getElementById('barLengthValue').textContent=hzWant()?slider.value+'%':(10-slider.valueAsNumber)+'마디';
+    });
+    slider.addEventListener('change',()=>{
+      if(!hzWant()){
+        el.selBars.value=String(10-slider.valueAsNumber);
+        el.selBars.dispatchEvent(new Event('change'));return;
+      }
+      barLengthPct=slider.valueAsNumber;
+      try{localStorage.setItem('gpv.barLengthPct',String(barLengthPct));}catch(_){}
+      barLengthUI();
+      if(S.api&&S.score){S.fitPasses=0;S.layoutReady=false;S.api.render();}
+    });
+  }
+  function hzBtn() { barLengthUI(); const b = document.getElementById('btnHz'); if (!b) return; const on = hzOnFor(); b.classList.toggle('hz-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
   function hzApply() { hzBtn(); const d = S.api && S.api.settings && S.api.settings.display; if (!d) return; const on = hzWant(), m = on ? AT.LayoutMode.Horizontal : AT.LayoutMode.Page;
     hzFinish();
     hzUnpin();
@@ -12373,10 +12404,12 @@ const GPV_BOOST = (() => {
         if(drums) for(const st of staves) for(const v of st.bars[bar.index]?.voices||[])
           for(const bt of v.beats) if(bt.notes.length)times.add(bt.displayStart);
         const base = Math.max(12*times.size+18,Math.round(212*Math.max(.5,m.timeSignatureNumerator/m.timeSignatureDenominator)));
-        size = {drums,lyrics,base}; barSizing.set(info,size);
+        size = {drums,lyrics,base,hits:times.size}; barSizing.set(info,size);
       }
       const fixed = this.fixedOverhead || 0;
-      const target = Math.max(size.lyrics ? size.lyrics+fixed : 0, size.drums ? Math.max(size.base, fixed+56) : this.computedWidth);
+      const ratio=horizontal?barLengthPct/100:1;
+      const natural=size.drums?Math.max(size.base*ratio, fixed+56, 12*size.hits+18):this.computedWidth*Math.max(1,ratio);
+      const target = Math.max(size.lyrics ? size.lyrics+fixed : 0, natural);
       if (target !== this.computedWidth && Number.isFinite(target)) {
         fit.call(this,target);
         this.computedWidth=target;
@@ -12393,7 +12426,7 @@ const GPV_BOOST = (() => {
     if (staves.some(st=>st.isPercussion)) return;
     if (S.api.settings.display.systemsLayoutMode === 1) { let i = 0; for (const k of layoutOf(score) || []) for (let j = 0; j < k && i < n; j++) per[i++] = Math.max(1, +k); }
     for (let i = 0; i < n; i++) {
-      const want = page / per[i];
+      const want = page / per[i] * barLengthPct/100;
       for (const o of [score.masterBars[i], ...staves.map(st => st.bars[i])]) if (o && !(o.displayWidth > want)) { saved.push([o, o.displayWidth]); o.displayWidth = want; }
     }
   }
@@ -28431,6 +28464,7 @@ const GPV_BOOST = (() => {
       S.api.settings.display.systemsLayoutMode = orig && lay ? 1 : 0;
       S.barsPerRow = orig ? (lay ? Math.max.apply(null, lay) : 4) : Number(el.selBars.value);
       S.api.settings.display.barsPerRow = S.barsPerRow;
+      barLengthUI();
       S.fitPasses = 0; S.layoutReady = false;
       S.api.updateSettings();
       S.api.render();
@@ -33233,7 +33267,7 @@ const GPV_BOOST = (() => {
 const GPV_VIEW_KEYS = [
   'gpv.stemIn', 'gpv.chordColor',   /* 이은 음 숫자(gpv.tieLook)는 2026-12-06 부터 개인 옵션 — 악보에 실어 보내지 않고, 받은 악보의 값도 적용하지 않음 */
   'gpv.lyricOn', 'gpv.lyricSize', 'gpv.lyricFont',
-  'gpv.solfaSize', 'gpv.noteSize', 'gpv.headScale', 'gpv.crisp', 'gpv.hl', 'gpv.barsMode',
+  'gpv.solfaSize', 'gpv.noteSize', 'gpv.headScale', 'gpv.crisp', 'gpv.hl', 'gpv.barsMode', 'gpv.barLengthPct',
   'gpv.staves', 'gpv.saveSolfaDy2', 'gpv.saveLyDy', 'gpv.saveDigitDy',
   'gpv.docView', 'gpv.padX',   /* 계이름 켜기(sooho.solfa)는 뺌 — 곡·악보마다가 아니라 늘 이 사람 혼자의 취향: 한 번 끄면 모든 악보·받은 악보도 꺼짐, 켜면 모두 켜짐
      (2026-12-05 수호: 「계이름 체크는 악보마다 따로 옵션하지 않고 모든 곡·모든 악보에 같이 … 다른 사람 악보를 받아도 켜지지 않는 거야, 악보 옵션에 올릴 필요도 없고 항상 단독이야, 개인 취향이야」) */

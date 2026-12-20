@@ -41,6 +41,19 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
   console.log('drum',hz,drum);
   assert.equal(drum.n,4);assert.equal(drum.w.length,4);
   if(hz==='1')assert(Math.max(...drum.w)-Math.min(...drum.w)<=1);
+  await p.locator('#btnView').click({timeout:2500});
+  await p.locator('#grpPage').evaluate(e=>e.open=true);
+  assert(await p.locator('#rngBarLength').isVisible(),'마디 길이 조절바');
+  for(const value of hz==='1'?[150,75,100]:[8,6]){
+    await p.locator('#rngBarLength').evaluate((el,v)=>{el.value=v;for(const kind of ['input','change'])el.dispatchEvent(new Event(kind,{bubbles:true}));},value);
+    await p.waitForFunction(()=>T.S.layoutReady,null,{timeout:5000});
+    await p.waitForTimeout(300);
+    const w=await p.evaluate(()=>T.S.api.boundsLookup.staffSystems.flatMap(s=>s.bars).map(x=>Math.round(x.realBounds.w)));
+    console.log('length',value,w);
+    assert.equal(w.length,4);
+    if(hz==='1')assert(w.every((x,j)=>Math.abs(x-drum.w[j]*value/100)<2));
+    else if(value===8)assert(w[1]>drum.w[1]*1.5);
+  }
   await c.close();}
  console.log('세로',res[0].w.join(' '));console.log('한 줄',res[1].w.join(' '));
  const w=res[1].w;for(const i of [2,3,4,5])assert(w[i]>=180,(i+1)+'마디 '+w[i]);assert(w[4]>w[3]+60,'긴 가사 마디가 더 길어야 함');assert(w[0]>=w[3]);assert(res[0].dw&&res[1].dw,'악보에 길이 값이 남음');

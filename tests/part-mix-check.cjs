@@ -67,7 +67,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   const pick=c=>menu.locator('.inst-pop-list button[data-c="'+c+'"]').click();
   const current=()=>menu.locator('.inst-pop-list [aria-pressed=true]').getAttribute('data-c');
   await action('tone');
-  assert.equal(await current(),'5008');
+  assert.equal(await current(),'5264');
   await pick(25);
   assert.match(await tone.textContent(),/스틸/);
   const steel=await sample();

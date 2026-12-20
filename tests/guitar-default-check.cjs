@@ -1,4 +1,4 @@
-// Run offline with Playwright, alphaTab 1.8.4 and the bundled Martin Steel preset.
+// Run offline with Playwright, alphaTab 1.8.4 and the bundled guitar presets.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict');
 const {chromium} = require('playwright');
 const dist = process.env.AT_DIST || path.dirname(require.resolve('@coderline/alphatab'));
@@ -20,7 +20,7 @@ const root = path.resolve(__dirname, '..');
       const p = new URL(r.request().url()).pathname, headers={'Access-Control-Allow-Origin':'*'};
       if (p.endsWith('/alphaTab.min.js')) return r.fulfill({path:path.join(dist,'alphaTab.min.js'),headers});
       if (p==='/viewer.html') return r.fulfill({contentType:'text/html; charset=utf-8',body:html});
-      if (p==='/guitar-more/disc-steel.txt' || (/^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))) return r.fulfill({path:root+p,headers});
+      if (p==='/guitar-more/fb-dist.txt' || p==='/guitar-more/disc-steel.txt' || (/^\/[\w.-]+\.js$/.test(p) && fs.existsSync(root+p))) return r.fulfill({path:root+p,headers});
       return r.fulfill({status:404,headers});
     });
     await page.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});
@@ -54,6 +54,15 @@ const root = path.resolve(__dirname, '..');
       choose('');
       const original = await open('second.gp'), restored = S.score.tracks[0].playbackInfo.program;
       const firstAgain = await open(), third = await open('third.gp');
+      await open('old.gp');
+      const oldKey=S.mixKey, id=S.tracks[0].mixId;
+      localStorage.setItem(oldKey,JSON.stringify({v:1,tracks:{[id]:{override:5008,volume:.37}}}));
+      const migrated=await open('old.gp'), volume=S.tracks[0].volume;
+      choose('5008');
+      const explicit=await open('old.gp');
+      localStorage.setItem('gpv.instByOrig',JSON.stringify({'p27.0':5008}));
+      const globalOld=await open('legacy.gp');
+      localStorage.removeItem('gpv.instByOrig');
       const score = fresh();
       for (const [name,program,bank,drum] of [['일렉기타 2',29],['통기타',25],['Bass',33],['보컬',52],['Piano',0],['Drums',27,0,true],['Guitar',24,62]]) {
         const t = fresh().tracks[0];
@@ -62,16 +71,18 @@ const root = path.resolve(__dirname, '..');
         score.addTrack(t);
       }
       loadScore(score,'band.gp',false);
-      return {selected,required,label,peak,remembered,other,original,restored,firstAgain,third,
-        band:S.tracks.map(t=>t.override), bank:score.tracks.at(-1).playbackInfo.bank};
+      return {migrated,volume,explicit,globalOld,selected,required,label,peak,remembered,other,original,restored,firstAgain,third,
+        files:bmNeed(), band:S.tracks.map(t=>t.override), bank:score.tracks.at(-1).playbackInfo.bank};
     });
     console.log(data);
-    assert.equal(data.selected,5008);
-    assert.equal(data.label,'통기타 · 마틴 스틸 (실제 녹음)');
-    assert.deepEqual(data.required,['guitar-more/disc-steel']);
+    assert.deepEqual([data.migrated,data.volume,data.explicit,data.globalOld],[5264,.37,5008,5264]);
+    assert.equal(data.selected,5264);
+    assert.equal(data.label,'디스토션 · 팻보이');
+    assert.deepEqual(data.required,['guitar-more/fb-dist']);
     assert.ok(data.peak>0.001);
-    assert.deepEqual([data.remembered,data.other,data.original,data.restored,data.firstAgain,data.third],[30,5008,null,27,30,5008]);
-    assert.deepEqual(data.band,[5008,5008,24,null,19,null,null,null]);
+    assert.deepEqual([data.remembered,data.other,data.original,data.restored,data.firstAgain,data.third],[30,5264,null,27,30,5264]);
+    assert.deepEqual(data.band,[5264,5264,5008,null,19,null,null,null]);
+    assert.ok(data.files.includes('guitar-more/disc-steel'));
     assert.equal(data.bank,62);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 18:42">
+  <meta name="sooho-upgrade" content="2026-12-20 22:17">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -26033,7 +26033,7 @@ const GPV_BOOST = (() => {
   function rememberMix(i){
     if(!S.mixKey || !S.personalMix || !S.tracks?.[i]?.mixId)return;
     const t=S.tracks[i];
-    S.personalMix.tracks[t.mixId]={override:t.override,drumTones:t.drumTones,eq:t.eq.slice(),fx:{...t.fx},volume:t.volume,
+    S.personalMix.tracks[t.mixId]={toneVersion:2,override:t.override,drumTones:t.drumTones,eq:t.eq.slice(),fx:{...t.fx},volume:t.volume,
       mute:!!t.mute && S.voxSynMuted!==i,solo:!!t.solo,capo:t.capo||0};
     savePersonalMix();
   }
@@ -26297,14 +26297,15 @@ const GPV_BOOST = (() => {
 
   /* 곡별 선택이 없을 때만 예전 악기별 기억을 읽는다. */
   const INST_MEM = 'gpv.instByOrig';
-  const GUITAR_DEFAULT = 5008; // 일렉기타 1·2의 기본 소리 · 마틴 스틸
+  const ELECTRIC_DEFAULT = 5264; // 디스토션 · 팻보이
+  const ACOUSTIC_DEFAULT = 5008; // 마틴 스틸
   function instDefault(t, st) {
     // GP에 저장된 별도 뱅크와 다른 악기는 유지한다.
     if (st.origBank) return null;
     const part = st.part || gpInstrument(t);
-    if(part.startsWith('일렉기타'))return GUITAR_DEFAULT;
+    if(part.startsWith('일렉기타'))return ELECTRIC_DEFAULT;
     if(part.startsWith('보컬'))return 19;
-    if(part==='통기타' && st.origProgram!==24)return 24;
+    if(part.startsWith('통기타'))return ACOUSTIC_DEFAULT;
     if(part==='베이스' && st.origProgram!==33)return 33;
     return null;
   }
@@ -26323,7 +26324,10 @@ const GPV_BOOST = (() => {
       // 곡별 기억의 null과 빈 배열은 ‘원래 악기’ 선택이므로 자동으로 바꾸지 않는다.
       const saved = m[instOrigKey(st)];
       const mine=S.personalMix.tracks[st.mixId];
-      const c = mine ? mine.override : Array.isArray(song) ? (song[i] == null ? null : +song[i]) : (saved == null ? instDefault(t, st) : +saved);
+      let c = mine ? mine.override : Array.isArray(song) ? (song[i] == null ? null : +song[i]) : (saved == null ? instDefault(t, st) : +saved);
+      // 예전에는 음량만 바꿔도 당시 기본음인 마틴이 곡 설정에 함께 저장됐다.
+      // 새로 직접 선택한 마틴, 다른 음색, 원래 악기 선택과 별도 뱅크는 유지한다.
+      if(st.part==='일렉기타 1' && !st.origBank && +c===ACOUSTIC_DEFAULT && !(mine?.toneVersion>=2))c=ELECTRIC_DEFAULT;
       if (c != null && isFinite(c)) try { instApply(i, c); } catch (e) { /* 무시 */ } });
   }
   function instApply(i, choice) {
@@ -26400,7 +26404,7 @@ const GPV_BOOST = (() => {
     try {
       S.tracks[i].eq.fill(0);
       for(const key of Object.keys(S.tracks[i].fx))S.tracks[i].fx[key]=0;
-      if(choice===instDefault(S.score.tracks[i],S.tracks[i]) || choice===5008)toneDefaults(S.tracks[i]);
+      if(choice===instDefault(S.score.tracks[i],S.tracks[i]) || choice===ACOUSTIC_DEFAULT)toneDefaults(S.tracks[i]);
       eqApplyInst(i,false);fxApplyInst(i,false);tfxSync();tfxSave(i); if (typeof renderMixerSoon === 'function') renderMixerSoon(); } catch (e) { /* 무시 */ }   // 바꾼 악기의 EQ·FX 로 (없으면 평평하게)
     const f = bmFile(S.tracks[i]);
     if (f && !BM.on.has(f) && S.sound === 'midi') { bmEnsure().then(() => onTrackSoundChanged(true)).catch(() => onTrackSoundChanged(true)); return; }

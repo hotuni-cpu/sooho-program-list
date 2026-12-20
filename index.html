@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-20 19:52">
+<meta name="sooho-list" content="2026-12-20 21:08">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -129,10 +129,11 @@ PROGRAMS.forEach(function (p) {
 // 관리자로 인증된 브라우저에서만 별도 항목을 추가한다. 일반 프로그램 번호는 그대로 둔다.
 (function () {
   if (!ON_GITHUB || location.origin !== 'https://hotuni-cpu.github.io') return;
-  var item, version = 0;
+  var item, voice, version = 0;
   async function checkRoom() {
     var current = ++version;
     if (item) item.remove();
+    if (voice) voice.remove();
     try {
       var key = sessionStorage.getItem('sooho.roomKey') || localStorage.getItem('sooho.shKey');
       if (!key) return;
@@ -145,6 +146,10 @@ PROGRAMS.forEach(function (p) {
       item.className = 'item'; item.href = 'admin/room.html?v=202612201952';
       item.innerHTML = '<span class="num" style="background:#467517">−1</span><span class="emoji">💬</span><span class="name">공통 작업실<span class="desc">관리자 전용 · 수호 지시사항과 클로드·GPT 피드백</span></span><span class="go">▶</span>';
       list.prepend(item);
+      voice = document.createElement('a');
+      voice.className = 'item'; voice.href = 'admin/voice.html?v=202612202108';
+      voice.innerHTML = '<span class="num" style="background:#08736c">−2</span><span class="emoji">🎙️</span><span class="name">공통 대화방<span class="desc">수호 · Claude · GPT 음성 대화 · 이 PC의 기록에서 이어가기</span></span><span class="go">▶</span>';
+      list.prepend(voice);
     } catch (_) {}
   }
   checkRoom();
@@ -169,7 +174,7 @@ PROGRAMS.forEach(function (p) {
   var activeFrame, pendingUntil = 0, retry = true, resumeUntil = 0, failures = 0;
   window.addEventListener('message', function(e){
     if (e.origin !== location.origin || !activeFrame || e.source !== activeFrame.contentWindow ||
-        e.data !== 'close-admin-room' || activeFrame.getAttribute('src').split('?')[0] !== 'admin/room.html') return;
+        e.data !== 'close-admin-room' || !['admin/room.html','admin/voice.html'].includes(activeFrame.getAttribute('src').split('?')[0])) return;
     activeFrame.parentElement.remove(); activeFrame = null; retry = false;
   });
   function full() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }

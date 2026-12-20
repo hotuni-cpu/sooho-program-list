@@ -70,6 +70,13 @@ html{scrollbar-gutter:stable;overflow-anchor:none}
 #composer.recording #wave{position:absolute;left:0;top:-53px;width:100%;height:42px}
 #composer.recording #elapsed{margin-right:auto}
 #composer #mic[aria-pressed=true]{background:#ffcd7e;color:#20190e;border-color:#ffda9f}
+#composer #handsfree{background:#fff;color:#151618;border:0;display:none}
+#composer.free #handsfree,#composer.ready textarea:placeholder-shown~.tools #handsfree{display:grid}
+#composer.ready textarea:placeholder-shown~.tools #open,#composer.free :is(#open,#mic,#finishVoice,#cancelVoice){display:none}
+#composer.free #handsfree svg,#composer:not(.free) #handsfree span{display:none}
+#composer.free #handsfree span{width:13px;height:13px;border-radius:3px;background:currentColor}
+#composer.free.recording #handsfree{box-shadow:0 0 0 4px #7ce7cd45}
+#voiceConsent{display:block;color:#c4c7cf;font-size:13px;line-height:1.45}
 #people span{display:block}
 #desk footer{height:40px;flex-wrap:nowrap;gap:6px}
 #desk footer button{font-size:13px;padding:7px 10px;white-space:nowrap}
@@ -110,6 +117,7 @@ dialog select{width:100%;padding:8px}dialog button{font-size:14px}
 <button id="mic" aria-label="음성 입력" title="음성 입력"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button>
 <button id="finishVoice" aria-label="정지 후 글 확인" title="정지 후 글 확인">■</button>
 <button id="open" aria-label="보내기" title="보내기">↑</button>
+<button id="handsfree" aria-label="자유 대화 시작" aria-describedby="voiceConsent" title="자유 대화 시작"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></svg><span></span></button>
 </div></div>
 <footer><button id="manage">인격 · 프로젝트</button><button id="cancelQueue">예약 취소</button><button id="stop" disabled>전체 중지</button></footer>
 <dialog id="profiles" aria-labelledby="profileTitle">
@@ -121,9 +129,10 @@ dialog select{width:100%;padding:8px}dialog button{font-size:14px}
 <textarea id="projects" rows="4" maxlength="5000" placeholder="예) 밴드 연습실 — 파트별 녹음과 합주 일정 관리"></textarea>
 <footer><span id="profileError" role="alert"></span><button id="apply">저장하고 적용</button></footer>
 </dialog>
-<div><label><input type="checkbox" id="handsfree">자유 대화 · 두 사람이 답하면 자동으로 듣고 전송</label>
+<small id="voiceConsent">흰색 파형을 누르면 구독 설정 확인과 대화 글 전송에 동의하고 바로 시작합니다. 도움 포함 최대 10회</small>
+<div>
 <label><input type="checkbox" id="assist" checked>아스트라 도움 · 불일치 시 후보 글 전송</label></div>
-<label><input type="checkbox" id="allow">구독 설정을 확인했고 대화 텍스트를 두 AI에 보냅니다. 도움 포함 최대 10회</label>
+<label><input type="checkbox" id="allow">글·일반 마이크용 구독 설정 확인 및 두 AI에 대화 글 전송 동의</label>
 <details><summary>목소리 · 속도 · 마이크 설정</summary><div>
 <button id="preview">목소리 미리듣기</button><button id="test">마이크 시험</button>
 <label>인식<select id="partner"><option value="Qwen">Qwen + Whisper · 빠른 대화</option><option value="BuzzASR">BuzzASR 한국어 + Whisper · 느림</option></select></label>
@@ -376,12 +385,17 @@ function updateDesk(){
   const linked=!!localStorage.getItem('sooho.pcToken');
   $('#desk').hidden=!linked||!admin||(!active&&list.value!=='new'&&!local.has(list.value));
   const busy=!!active,edit=phase==='edit',mic=phase==='mic';
-  for(const id of ['#fresh','#reload','#allow','#auto','#test','#preview','#handsfree','#assist'])$(id).disabled=busy;
-  $('#auto').disabled=busy||$('#handsfree').checked;
+  for(const id of ['#fresh','#reload','#allow','#auto','#test','#preview','#assist'])$(id).disabled=busy;
+  const free=!!active?.free;
+  $('#composer').classList.toggle('ready',!busy);
+  $('#composer').classList.toggle('free',free);
+  $('#handsfree').disabled=busy&&(!free||active.stopping);
+  $('#handsfree').title=free?'자유 대화 종료':'자유 대화 시작';
+  $('#handsfree').setAttribute('aria-label',$('#handsfree').title);
   $('#partner').disabled=busy;
   list.disabled=busy;
   const talking=phase==='talk'&&['mic','text'].includes(active?.mode)&&!active.queued;
-  topic.disabled=busy&&!edit&&!talking;
+  topic.disabled=free||busy&&!edit&&!talking;
   $('#open').disabled=topic.disabled&&!mic;
   $('#open').title=mic?'녹음 마치고 보내기':talking?'다음 차례에 보내기':'보내기';
   $('#mic').disabled=busy&&!edit&&!talking;
@@ -395,8 +409,8 @@ function updateDesk(){
   $('#cancelQueue').classList.toggle('available',reserved&&talking);
   $('#cancelQueue').disabled=!reserved||!talking;
   if(talking)$('#hint').textContent=reserved?'한 번 더 누르면 즉시 말하기':'마이크 한 번 예약 · 두 번 바로 말하기';
-  if($('#handsfree').checked&&!edit&&!mic&&!active?.queued)
-    $('#hint').textContent=busy?'자유 대화 · 답변 후 자동으로 듣습니다':'마이크를 한 번 눌러 자유 대화 시작';
+  if(free)$('#hint').textContent='자유 대화 중 · “대화 종료”라고 말하면 끝나요';
+  else if(!busy&&!topic.value)$('#hint').textContent='흰색 파형 한 번으로 자유 대화';
   $('#finishVoice').disabled=!mic;
   $('#user').textContent=mic?'나 · 녹음 중':'나 · 마이크 꺼짐';
 }
@@ -465,7 +479,7 @@ function onEvent(s,[type,value]){
   if(type==='taken'){reserved=false;s.cutting=false;state('wait','곧 내 차례입니다.')}
   if(type==='mic'){
     peaks=[];began=performance.now();s.before=topic.value;
-    state('mic',s.mode==='test'||$('#auto').checked||$('#handsfree').checked?value:'녹음 중 · × 취소   ■ 글 확인   ↑ 바로 전송','user');
+    state('mic',s.mode==='test'||$('#auto').checked||s.free?value:'녹음 중 · × 취소   ■ 글 확인   ↑ 바로 전송','user');
     drawWave(0);
   }
   if(type==='level'&&phase==='mic')drawWave(value);
@@ -482,16 +496,22 @@ function onEvent(s,[type,value]){
   if(type==='error'||type==='note'||type==='saved')s.note=type==='saved'?'마지막 말 저장 완료 · 이어가기를 누르세요.':value;
   if(type==='done'){s.finished=true;s.note ||= s.mode==='preview'?'미리듣기 완료':'대화 종료 · AI 호출 '+value+'/10회'}
 }
-async function begin(mode){
+async function begin(mode,free=false){
   if(active||!admin||$('#desk').hidden)return;
-  if(running){live.textContent='동기화 중입니다. 잠시 뒤 다시 눌러 주세요.';return}
+  if(running&&!free){live.textContent='동기화 중입니다. 잠시 뒤 다시 눌러 주세요.';return}
   const dialog=['text','mic'].includes(mode);
-  if(dialog&&!$('#allow').checked){live.textContent='구독 설정을 확인하고 아래 확인란을 선택하세요.';return}
+  const confirmed=$('#allow').checked||(free&&mode==='mic');
+  if(dialog&&!confirmed){live.textContent='구독 설정을 확인하고 아래 확인란을 선택하세요.';return}
   const original=dialog&&valid.test(list.value)?list.value:'';
   if(mode==='text'&&!original&&!topic.value.trim()){topic.focus();live.textContent='대화 주제를 입력하세요.';return}
-  const s={mode,original,count:rooms.find(r=>r.id===original)?.count||0,saving:Promise.resolve()};
+  const s={mode,free,original,count:rooms.find(r=>r.id===original)?.count||0,saving:Promise.resolve()};
   active=s;epoch++;state('wait','PC 음성 엔진 준비 중…');
   try{
+    if(running){
+      live.textContent='동기화 후 바로 듣기 시작합니다…';
+      while(running&&active===s&&!s.stopping)await new Promise(resolve=>setTimeout(resolve,60));
+      if(active!==s||s.stopping||!admin||document.hidden)return;
+    }
     if(!(await api('access')).admin||active!==s)return;
     const home=(await pc('home')).home,script='D:/AI/sooho-program-list/pc-helper/voice_bridge.py';
     if(!(await pc('fs',{op:'exists',path:script})).v)throw Error('이 PC에 음성 엔진이 필요합니다.');
@@ -500,8 +520,8 @@ async function begin(mode){
     if(!proc.id)throw Error('PC 연결 오류');
     s.id=proc.id;
     if(s.stopping||active!==s){await send(s,'stop');return}
-    await send(s,'start',{mode,room:original,text:mode==='text'?topic.value:'',confirmed:$('#allow').checked,auto:$('#auto').checked,manual:!$('#auto').checked,
-      handsfree:dialog&&$('#handsfree').checked,assist:dialog&&$('#assist').checked,partner:$('#partner').value,
+    await send(s,'start',{mode,room:original,text:mode==='text'?topic.value:'',confirmed,auto:free||$('#auto').checked,manual:!free&&!$('#auto').checked,
+      handsfree:free,assist:dialog&&$('#assist').checked,partner:$('#partner').value,
       profiles:{claude:actor('claude'),gpt:actor('gpt')},projects:prefs.projects,...config()});
     s.timer=setInterval(()=>{if(active===s&&!s.stopping)command('ping')},4000);
     let buffer='';
@@ -547,7 +567,11 @@ $('#cancelVoice').onclick=()=>{
   else command('discard');
   state('wait','녹음 취소 중…');
 };
-$('#handsfree').onchange=updateDesk;
+$('#handsfree').onclick=()=>{
+  if(active?.free)$('#stop').click();
+  else if(!active)begin('mic',true);
+};
+topic.oninput=updateDesk;
 $('#mic').onclick=()=>{
   if(phase==='talk'){
     if(reserved){
@@ -580,7 +604,7 @@ $('#open').onclick=submit;
 $('#fresh').onclick=()=>{list.value='new';list.onchange();topic.focus()};
 $('#reload').onclick=()=>refresh(true);
 $('#lock').onclick=()=>{sessionStorage.removeItem('sooho.roomKey');clearRoom()};
-list.onchange=()=>{topic.value='';displayed='';live.textContent='주제를 입력하거나 음성으로 시작하세요.';show(true).catch(error)};
+list.onchange=()=>{topic.value='';updateDesk();displayed='';live.textContent='주제를 입력하거나 음성으로 시작하세요.';show(true).catch(error)};
 addEventListener('storage',()=>{if(key()!==admin)clearRoom()});
 addEventListener('pageshow',e=>{if(e.persisted)clearRoom()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

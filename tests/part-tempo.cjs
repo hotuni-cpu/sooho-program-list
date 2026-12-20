@@ -20,24 +20,31 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       openFiles([new File([viewerTest.makeGP(96,true)],'tempo.gp')]);
     });
     await page.waitForFunction(()=>!viewerTest.S.isSample && viewerTest.S.layoutReady);
-    for(const [opt,bpm,answer,expected] of [
-      [{},90,'',96],
-      [{printedBpm:78},78,'유지',96],
-      [{printedBpm:78},78,'변경',78],
-      [{printedBpm:78},78,'',78],
-      [{tempoFromGP:true},112,'변경',112]
+    if(process.env.TEMPO_IMAGE){
+      const input=require('node:fs').readFileSync(process.env.TEMPO_IMAGE,'base64');
+      const value=await page.evaluate(async data=>{
+        const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
+        const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+        c.getContext('2d').drawImage(image,0,0);
+        return SoohoDrums.sheetTempo(c);
+      },input);
+      assert.equal(value,73);
+    }
+    for(const [opt,bpm,expected,edit] of [
+      [{},90,96],
+      [{printedBpm:15},90,96],
+      [{printedBpm:73},73,73],
+      [{printedBpm:73},73,73],
+      [{tempoFromGP:true},112,112],
+      [{printedBpm:73},73,81,81],
+      [{printedBpm:79},79,81]
     ]){
+      if(edit)await page.evaluate(v=>window.__gpvTempoSet(0,v),edit);
       await page.evaluate(({opt,bpm})=>{
         const t=viewerTest;
         t.done=false;
         t.partAdd(t.makeGP(bpm),'test.gp','일렉기타 1','',opt).then(a=>{t.done=!!a;});
       },{opt,bpm});
-      if(answer){
-        const dialog=page.locator('#viewAsk');
-        await dialog.waitFor();
-        assert.match(await dialog.innerText(),/빠르기를 바꿀까요/);
-        await dialog.getByText(answer,{exact:false}).click();
-      }
       await page.waitForFunction(()=>viewerTest.done && viewerTest.S.layoutReady);
       const data=await page.evaluate(()=>{
         const {S}=viewerTest;
@@ -45,6 +52,6 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       });
       assert.deepEqual(data,[expected,105,2]);
     }
-    console.log('PASS · 기본값 제외, 유지, 변경, 같은 값, GP, 중간 빠르기 보존');
+    console.log('PASS · 기본값과 범위 밖 제외, 자동 적용, 같은 값, GP, 직접 수정과 중간 빠르기 보존');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

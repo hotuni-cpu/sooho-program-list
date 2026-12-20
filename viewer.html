@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 03:13">
+  <meta name="sooho-upgrade" content="2026-12-21 03:26">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2554,7 +2554,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.25"></script>
-<script src="drum-score.js?v=25"></script>
+<script src="drum-score.js?v=26"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -23606,6 +23606,9 @@ const GPV_BOOST = (() => {
     const go = () => { const v = Math.round(parseFloat(inp.value)); if (!(v >= 20 && v <= 400)) { inp.focus(); return; } close(); if (Math.abs(v - cur) < 0.05) return; tempoSet(bi, v); };
     pop.querySelector('.ok').addEventListener('click', go); pop.querySelector('.no').addEventListener('click', close);
   }
+  function manualTempoKey(score) {
+    return 'gpv.manualTempo.'+recHash(JSON.stringify([songKey(S.fileName),score.title,score.artist]));
+  }
   function tempoSet(bi, v) {
     if (S.playing) { try { togglePlay(); } catch (e) { /* 무시 */ } }
     const ok = neEdit(bi, () => { const rec = neTpGet(S.score, bi); if (!rec.tp) return false; const k = rec.tp.findIndex(x => x[0] === 0);
@@ -23613,6 +23616,7 @@ const GPV_BOOST = (() => {
     if (ok === false) return;
     try { const sy = AUX.sync; if (sy && sy.tempoFit && S.score.__tfBase) { let qs = 0, bw = 0; for (let i = 0; i < Math.min(TEMPO_N, S.score.masterBars.length); i++) { const q = S.score.masterBars[i].calculateDuration() / 960; qs += q; bw += q / tfBaseAt(S.score, i); } if (bw > 0) sy.scoreBpm = Math.round(qs / bw * 100) / 100; }   // 원래 빠르기 기억도 같이(다시 열 때 되돌려지지 않게)
       if (sy) { auxApply(S.score, sy); auxSave(); auxRerender(); } } catch (e) { console.warn('빠르기 고친 뒤 음원 맞추기', e); }
+    if(bi===0)try { localStorage.setItem(manualTempoKey(S.score),String(v)); } catch(e) {}
     try { AIHelp && AIHelp.record && AIHelp.record('tempo-edit', { title: recTitle(), bar: bi + 1, bpm: v }); } catch (e) { /* 무시 */ }
   }
   window.__gpvTempoSet = (bi, v) => tempoSet(bi, v); window.__gpvTempoInfo = () => ({ t: S.score && S.score.tempo, a0: S.score && (S.score.masterBars[0].tempoAutomations || []).map(a => a.value), midiTempo: (() => { try { return S.api.score.tempo; } catch (e) { return null; } })(), undo: NE.undo.length });
@@ -32491,20 +32495,16 @@ const GPV_BOOST = (() => {
       } catch (e) { PART.busy = false; if (SHA.swapping === name) SHA.swapping = ''; console.error(e); toast('이전 악보로 되돌리지 못했어요: ' + ((e && e.message) || e), 6000); }
     }
     { const bb = $('btnNeBack'); if (bb) bb.addEventListener('click', () => { scoreBack(); }); }
-    // 파트 변환용 GP가 채워 넣은 기본 빠르기는 제안하지 않는다.
-    async function partTempo(score, incoming, opt){
+    // 악보에서 읽은 값과 직접 올린 GP의 시작 표시만 쓴다. 변환기가 채운 기본값은 제외한다.
+    function partTempo(score, incoming, opt){
       const next=opt?.tempoFromGP ? incoming.masterBars[0]?.tempoAutomations?.find(a=>!a.ratioPosition)?.value : opt?.printedBpm;
       if(!Number.isFinite(next) || next<30 || next>300)return 0;
       const original=neTpGet(score,0);
       const current=original.tp?.find(([pos])=>!pos)?.[1] || original.t0;
-      if(!(current>0) || current===next)return 0;
-      opt.progress?.show?.(null);
-      const choice=await viewAsk('빠르기를 바꿀까요?\n현재 악보 ♩ = '+current+'   ·   새 악보 ♩ = '+next,[
-        {label:'♩ = '+next+'로 변경',value:'change',main:true},
-        {label:'현재 빠르기 ♩ = '+current+' 유지',value:'keep'}
-      ]);
-      opt.progress?.show?.('파트를 추가하는 중…',{phase:'merge'});
-      return choice==='change'?next:0;
+      if(current===next)return 0;
+      // 직접 고친 시작 빠르기가 그대로인 동안에는 다음 파트를 넣어도 유지한다.
+      try { if(current>0 && Number(localStorage.getItem(manualTempoKey(score)))===current)return 0; } catch(e) {}
+      return next;
     }
     async function partAdd(bytes, srcName, part, sum, opt) {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
@@ -32578,7 +32578,7 @@ const GPV_BOOST = (() => {
         try { console.info('악보 올리기 맞춤', JSON.stringify(log), JSON.stringify(M.best)); } catch (e) { /* 무시 */ }
         if (S.score !== scoreAtStart) return;
         if (!used) throw new Error('올린 악보의 마디를 한 마디도 맞추지 못했어요');
-        const newBpm=vocal?0:await partTempo(scoreAtStart,ns,opt);
+        const newBpm=vocal?0:partTempo(scoreAtStart,ns,opt);
         if(S.score!==scoreAtStart)return;
         /* 지금 악보(고친 것 포함)를 파일로 꺼내 그 복사본에 넣는다 — 화면의 악보는 건드리지 않고, 다 되면 같은 이름으로 다시 연다 */
         const embedded=!!S.score.backingTrack?.rawAudioFile?.length && (!AUX.bytes || AUX.sync?.method==='embedded-gp');
@@ -32713,7 +32713,7 @@ const GPV_BOOST = (() => {
         if(S.curFiles?.[0]!==file)return;
         if(oldAudioKey)try{await LAST.putKey(oldAudioKey,null);}catch(e){console.warn('악보 올리기: 이전 음원 열쇠',e);}
         if (SHA.swapping === swapName) SHA.swapping = '';
-        if (!vocal) toast(msg, 12000);
+        if (!vocal) toast(newBpm ? '♩ = '+newBpm+' 자동 적용 · '+msg : msg, 12000);
         if (!vocal && !allPartsOn() && partIdentity(tname) === partIdentity(myPart())) {
           const k = partSame(tname);
           if (k >= 0 && k !== S.trackIndex) { el.selTrack.value = String(k); el.selTrack.dispatchEvent(new Event('change')); }

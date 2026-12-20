@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 23:23">
+  <meta name="sooho-upgrade" content="2026-12-20 23:38">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -24840,14 +24840,57 @@ const GPV_BOOST = (() => {
     const a=align(single),b=groups.length===single.length||groups.length<2?a:align(groups);
     return a.score>=b.score?a:b;
   }
+  // 반복 후렴에서 여러 낱말이 둘씩 갈라진 경우 시각과 같은 구절의 반복을 함께 확인한다.
+  function lyTimedRepeats(items,match){
+    const time=s=>{
+      const m=/\[(\d{1,2}):(\d{2}(?:\.\d+)?)\]/.exec(s);
+      return m?60*Number(m[1])+Number(m[2]):NaN;
+    };
+    const refs=String(match.song.syncedLyrics||'').slice(0,30000).split(/\r?\n/).map(line=>{
+      const words=line.replace(/^(?:\s*\[[^\]]*\])+/,'').trim().split(/\s+/)
+        .map(w=>w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'')).filter(Boolean);
+      return {t:time(line),words,key:lyWebNorm(words.join(''))};
+    }).filter(r=>Number.isFinite(r.t)&&r.key.length>=8&&r.key.length<=120);
+    const used=new Set();
+    for(const ref of refs){
+      if(!refs.some(r=>r.key===ref.key&&Math.abs(r.t-ref.t)>5))continue;
+      const gap=x=>Math.abs(time(x.head)-ref.t);
+      const starts=items.filter(x=>gap(x)<=1).sort((a,b)=>gap(a)-gap(b));
+      if(!starts.length||(starts.length>1&&gap(starts[1])-gap(starts[0])<.2))continue;
+      const block=[],pairs=[];
+      let k=0,exact=0,joins=0;
+      for(let i=items.indexOf(starts[0]);i<items.length&&block.length<4&&k<ref.words.length;i++){
+        const x=items[i];
+        if(used.has(x)||x.blk!==starts[0].blk)break;
+        block.push(x);
+        for(let j=0;j<x.toks.length;j++){
+          const tok=x.toks[j],w=ref.words[k++],a=lyWebNorm(tok.w),b=lyWebNorm(w);
+          if(!w||!a||/[<>\[\]{}]/.test(w)){k=Infinity;break;}
+          if(a===b){exact++;continue;}
+          const next=x.toks[j+1];
+          if(!next||a.length>=b.length||a.length+lyWebNorm(next.w).length!==b.length){k=Infinity;break;}
+          pairs.push([tok,w,tok.w+' '+next.w],[next,'']);
+          joins++;j++;
+        }
+      }
+      if(k!==ref.words.length||exact<2||joins<2)continue;
+      const raw=lyWebNorm(block.flatMap(x=>x.toks.map(t=>t.w)).join(''));
+      if(lyWebDistance(raw,ref.key)>ref.key.length*.4)continue;
+      if(match.matches.some(([g])=>g.some(x=>block.includes(x))&&g.some(x=>!block.includes(x))))continue;
+      match.matches=match.matches.filter(([g])=>!g.some(x=>block.includes(x)));
+      block.forEach(x=>used.add(x));
+      match.matches.push([block,ref.words,pairs]);
+    }
+  }
   function lyWebPatch(rows,match){
     let n=0;
     const changes=[];
-    for(const [block,words] of match.matches){
+    for(const [block,words,timed] of match.matches){
       const old=block.flatMap(x=>x.toks);
       const replacements=[];
       // 같은 낱말 수는 시각을 그대로 보존한다. 둘로 잘못 들은 한 단어만 첫 시각에 합친다.
-      if(words.length===old.length){
+      if(timed)replacements.push(...timed);
+      else if(words.length===old.length){
         for(let i=0;i<words.length;i++){
           const a=lyWebNorm(old[i].w),b=lyWebNorm(words[i]);
           if(a!==b && (Math.max(a.length,b.length)>1 || a.length!==b.length))
@@ -24860,8 +24903,8 @@ const GPV_BOOST = (() => {
         replacements.push([old[at],words[at]],[old[at+1],'']);
       }else continue;
       if(!replacements.length)continue;
-      for(const [tok,w] of replacements){
-        if(w){n++;if(changes.length<4)changes.push((old.length>words.length?tok.w+' '+replacements[1][0].w:tok.w)+' → '+w);}
+      for(const [tok,w,original] of replacements){
+        if(w){n++;if(changes.length<4)changes.push((original||(old.length>words.length?tok.w+' '+replacements[1][0].w:tok.w))+' → '+w);}
         tok.w=w;
       }
       for(const x of block)rows[x.i]=x.head+x.toks.filter(t=>t.w).map(t=>t.tag+t.w).join(' ');
@@ -24928,6 +24971,7 @@ const GPV_BOOST = (() => {
       const info=candidates.length?'가사 일치도가 낮습니다.':seen.size?'다른 곡의 가사만 찾았습니다.':'가사 검색 결과가 없습니다.';
       return skip('LRCLIB · '+info+' 원문 유지 · 검색어 '+(terms.join(' / ')||title).slice(0,110));
     }
+    lyTimedRepeats(items,best);
     const {n,changes}=lyWebPatch(rows,best);
     if(n)ta.value=rows.join('\n');
     const source=String(best.song.artistName||'')+' · '+String(best.song.trackName||title);

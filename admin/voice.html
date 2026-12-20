@@ -10,15 +10,49 @@ main{max-width:860px;margin:auto;padding:24px 16px}header,nav,footer{display:fle
 select{flex:1;min-width:0;max-width:100%}#open{background:#086b61;color:white;border-color:#086b61}button:disabled{opacity:.55}
 #messages{min-height:36vh;max-height:53vh;overflow:auto;background:white;border-radius:14px;margin:14px 0;padding:8px 18px}
 article{max-width:88%;padding:12px 0}article.user{margin-left:auto;text-align:right}b{color:#984724}.user b{color:#087369}.gpt b{color:#3b55a1}article p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}#status,small{color:#496067}small{display:block;margin-top:12px}
+[hidden]{display:none!important}
+main{padding:14px;max-width:960px}#status{font-size:13px;margin:4px 0 10px}
+#messages{min-height:0;height:clamp(170px,36vh,540px);margin:10px 0;border:1px solid #d6e3e2}
+article{max-width:80%;padding:10px 0}article p{background:#f3f6fa;border-radius:0 14px 14px 14px;padding:10px 14px;width:fit-content;text-align:left}
+article.user p{margin-left:auto;background:#def4eb;border-radius:14px 0 14px 14px}
+article.claude p{background:#fff3e8}article b{font-size:13px}
+#desk{background:white;border:1px solid #d6e3e2;border-radius:15px;padding:12px}
+#people{display:flex;gap:6px}#people span{flex:1;text-align:center;border-radius:9px;padding:6px;background:#eef3f6;font-size:14px;font-weight:650}
+#people .talking{background:#086b61;color:white}#live{font-weight:600;color:#096963;font-size:14px;margin:7px 0}
+textarea,input[type=password]{font:inherit;border-radius:9px;border:1px solid #b7cccb;padding:9px;max-width:100%}
+textarea{width:100%;box-sizing:border-box;resize:vertical;display:block}
+button{padding:7px 12px}button:hover:not(:disabled){border-color:#0b7168}
+#turn[aria-pressed=true]{background:#fff3d3;color:#795412;border-color:#d5b557}
+#stop{color:#a03b35}label,summary{font-size:14px;cursor:pointer}
+label{display:inline-flex;gap:5px;align-items:center;max-width:100%}
+details{margin-top:7px}details>div,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+#device{max-width:245px}input[type=range]{width:100px}#allow{accent-color:#086b61}progress{width:100px}
+@media(max-width:560px){main{padding:10px}h1{font-size:21px}button{font-size:14px;padding:7px 9px}article{max-width:95%}#messages{height:46vh;padding:6px 11px}#people span{font-size:12px}}
 </style>
 <main>
 <header><h1>−2 공통 대화방</h1><a id="btnHome" href="../index.html">🏠 홈</a></header>
 <p id="status" role="status">관리자 인증을 확인합니다.</p>
 <form hidden><input type="password" autocomplete="current-password" placeholder="관리자 암호" aria-label="관리자 암호" required><button>로그인</button></form>
 <section hidden>
-<nav><select aria-label="대화 선택"></select><button id="reload">새로고침</button></nav>
+<nav><select aria-label="대화 선택"></select><button id="fresh" hidden>＋ 새 대화</button><button id="reload">새로고침</button><button id="lock">잠금</button></nav>
 <div id="messages"></div>
-<footer><button hidden id="open">PC에서 이어가기</button><button hidden id="fresh">새 대화 시작</button><button id="lock">잠금</button></footer>
+<div id="desk" hidden>
+<div id="people"><span id="claude">Claude · 남성</span><span id="user">나 · 마이크 꺼짐</span><span id="gpt">GPT · 여성</span></div>
+<div id="live" role="status">대화 주제를 입력하거나 음성으로 시작하세요.</div>
+<textarea id="topic" rows="2" maxlength="20000" aria-label="내 메시지" placeholder="하고 싶은 말을 적어 주세요. Enter로 전송 · Shift+Enter로 줄바꿈"></textarea>
+<footer><button id="open">보내기</button><button id="mic">음성으로 시작</button>
+<button id="turn" aria-pressed="false" disabled>내 차례 예약</button><button id="stop" disabled>전체 중지</button>
+<progress hidden max="100" value="0"></progress></footer>
+<label><input type="checkbox" id="allow">구독 설정을 확인했고 대화 텍스트를 두 AI에 보냅니다. 시작당 최대 10회</label>
+<details><summary>목소리 · 속도 · 마이크 설정</summary><div>
+<button id="preview">목소리 미리듣기</button><button id="test">마이크 시험</button>
+<label>입력<select id="device"><option value="auto">FLOW 8 우선</option><option value="">기본 마이크</option></select></label>
+<label>Claude<select id="male"></select></label><label>GPT<select id="female"></select></label>
+<label>속도<input type="range" id="speed" min=".8" max="1.4" step=".02" value="1.08"><output></output></label>
+<label>간격<input type="range" id="gap" min=".12" max="1.2" step=".04" value=".36"><output></output></label>
+<label>음량<input type="range" id="volume" min="0" max="1" step=".02" value=".72"><output></output></label>
+<label><input type="checkbox" id="auto">인식한 말을 확인 없이 전송</label></div></details>
+</div>
 <small>휴대폰에서는 서버에 저장한 대화를 볼 수 있습니다. PC에서 이 페이지를 열면 대화 텍스트를 관리자 전용 서버에 동기화합니다. 녹음은 전송하지 않습니다.</small>
 </section>
 </main>
@@ -29,6 +63,7 @@ const base='D:/AI/sooho-room/',valid=/^voice-[a-f0-9]{10}$/;
 const key=()=>sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');
 let epoch=0,admin='',running=false,version=0,local=new Set(),rooms=[],displayed='',syncNote='';
 function clearRoom(){
+  disconnect();$('#topic').value='';$('#allow').checked=false;$('#desk').hidden=true;
   epoch++;version++;admin='';displayed='';rooms=[];local.clear();panel.hidden=true;
   log.replaceChildren();list.replaceChildren();$('form').hidden=false;msg.textContent='관리자 인증을 확인하세요.';
 }
@@ -84,7 +119,7 @@ async function directory(){
 }
 async function show(force=false){
   const seq=++epoch,id=list.value,room=rooms.find(r=>r.id===id);
-  $('#open').hidden=!local.has(id);
+  updateDesk();
   if(!room){log.replaceChildren();msg.textContent=syncNote||'저장된 대화가 없습니다.';return}
   const tag=id+'-'+room.count;
   if(!force&&displayed===tag){msg.textContent='메시지 '+room.count+'개 · '+syncNote;return}
@@ -103,7 +138,7 @@ async function show(force=false){
 }
 function error(e){msg.textContent=e instanceof TypeError?'연결을 확인하고 새로고침하세요.':e.message}
 async function refresh(force=false){
-  if(running||!admin)return;
+  if(running||!admin||active)return;
   const current=version;
   running=true;
   try{
@@ -124,9 +159,12 @@ async function refresh(force=false){
     }
     if(changed)all=await directory();
     if(current!==version||!admin||key()!==admin)return;
-    const old=list.value;
+    if(active)return;
+    const old=preferred||list.value,keepNew=!preferred&&list.value==='new';preferred='';
     rooms=all;
     list.replaceChildren(...rooms.map(r=>new Option(new Date(r.at).toLocaleString('ko-KR')+' · '+(r.title||r.id),r.id)));
+    if(localStorage.getItem('sooho.pcToken'))list.add(new Option('새 대화','new'));
+    if(keepNew)list.value='new';
     if(rooms.some(r=>r.id===old))list.value=old;
     $('#fresh').hidden=!localStorage.getItem('sooho.pcToken');
     await show(force);
@@ -140,26 +178,175 @@ async function init(k=key()){
     $('form').hidden=true;panel.hidden=false;await refresh(true);
   }catch(e){clearRoom();error(e)}
 }
-async function launch(id){
-  if(id!=='new'&&!valid.test(id))return;
-  try{
-    if(!(await api('access')).admin)return;
-    const home=(await pc('home')).home;
-    const exe=home+'/AppData/Local/Programs/Python/Python312/pythonw.exe';
-    const script='D:/AI/sooho-program-list/pc-helper/셋이서.pyw';
-    if(!(await pc('fs',{op:'exists',path:script})).v)throw Error('이 PC에 공통 대화방 설치가 필요합니다.');
-    const started=await pc('spawn',{exe,args:['-B',script,id]});
-    if(!started.id)throw Error('PC 실행 요청에 실패했습니다.');
-    msg.textContent='PC 창을 열도록 요청했습니다. 이 페이지를 열어 두면 새 대화가 저장됩니다.';
-  }catch(e){error(e)}
+let active=null,preferred='',phase='idle',reserved=false;
+const topic=$('#topic'),live=$('#live');
+for(const [id,letter] of [['male','M'],['female','F']]){
+  for(let i=1;i<=5;i++)$('#'+id).add(new Option(letter+i,letter+i));
+  $('#'+id).selectedIndex=1;
 }
+function config(){
+  return {claude:$('#male').value,gpt:$('#female').value,device:$('#device').value,
+    speed:+$('#speed').value,gap:+$('#gap').value,volume:+$('#volume').value};
+}
+function updateDesk(){
+  const linked=!!localStorage.getItem('sooho.pcToken');
+  $('#desk').hidden=!linked||!admin||(!active&&list.value!=='new'&&!local.has(list.value));
+  const busy=!!active,edit=phase==='edit',mic=phase==='mic';
+  for(const id of ['#fresh','#reload','#allow','#auto','#test','#preview'])$(id).disabled=busy;
+  list.disabled=busy;
+  $('#open').disabled=topic.disabled=busy&&!edit;
+  $('#open').textContent=edit?'내 말 보내기':list.value==='new'?'보내기':'보내기 · 이어가기';
+  $('#mic').disabled=busy&&!mic&&!edit;
+  $('#mic').textContent=mic?'말하기 완료':edit?'다시 녹음':'음성으로 시작';
+  $('#stop').disabled=!busy;
+  $('#turn').disabled=!busy||phase!=='talk'||active?.mode==='test';
+  $('#turn').setAttribute('aria-pressed',String(reserved));
+  $('#turn').textContent=reserved?'예약됨 · 취소':'내 차례 예약';
+  $('progress').hidden=!mic;
+  $('#user').textContent=mic?'나 · 녹음 중':'나 · 마이크 꺼짐';
+}
+function state(next,text,who){
+  phase=next;
+  for(const n of ['user','gpt','claude'])$('#'+n).classList.toggle('talking',n===who);
+  live.textContent=reserved&&next==='talk'?'내 차례 예약됨 · 두 사람의 말이 끝나면 말씀하세요.':text;
+  updateDesk();
+}
+function addLine(who,text){
+  const card=document.createElement('article'),label=document.createElement('b'),body=document.createElement('p');
+  card.className=who;label.textContent={user:'수호',claude:'Claude',gpt:'GPT'}[who];
+  body.textContent=text;card.append(label,body);log.append(card);log.scrollTop=log.scrollHeight;
+}
+function send(s,op,args={}){
+  if(!s?.id)return Promise.resolve();
+  return pc('stdin',{id:s.id,data:JSON.stringify({op,...args})+'\n'});
+}
+function disconnect(){
+  const s=active;
+  if(!s)return;
+  clearInterval(s.timer);
+  if(s.id)send(s,'stop').catch(()=>{});
+  active=null;reserved=false;state('idle','대화를 중지했습니다.');
+}
+function command(op,args){
+  const s=active;
+  send(s,op,args).catch(()=>{if(active===s){disconnect();live.textContent='PC 연결이 끊겼습니다.'}});
+}
+function onEvent(s,[type,value]){
+  if(active!==s||s.stopping)return;
+  if(type==='devices'){
+    const current=$('#device').value;
+    $('#device').length=2;
+    for(const [id,name] of value)$('#device').add(new Option(name,id));
+    $('#device').value=current;
+    if($('#device').selectedIndex<0)$('#device').selectedIndex=0;
+  }
+  if(type==='room'){
+    s.room=value;
+    if(!s.original)msg.textContent='새 대화 · PC 저장 중';
+  }
+  if(type==='line'){
+    addLine(...value);
+    if(value[0]==='user')topic.value='';
+    if(s.room){
+      const id=s.room;
+      s.saving=s.saving.then(async()=>{
+        if(active!==s||!admin)return;
+        await sync(id,{count:s.count});
+        s.count++;
+      }).catch(()=>{s.syncFail=true;msg.textContent='PC에 저장됨 · 서버 동기화 재시도 대기'});
+    }
+  }
+  if(type==='say'){
+    if(s.mode==='preview')addLine(...value);
+    state('talk',(value[0]==='claude'?'Claude':'GPT')+' 발언 중',value[0]);
+  }
+  if(type==='state')state(value.includes('대답 준비')?'talk':'wait',value);
+  if(type==='reserved'){reserved=value;state('talk',value?'예약됨':'예약 취소됨')}
+  if(type==='taken'){reserved=false;state('wait','곧 내 차례입니다.')}
+  if(type==='mic')state('mic',value,'user');
+  if(type==='level')$('progress').value=value;
+  if(type==='issue')s.issue=value;
+  if(type==='edit'){
+    topic.value=value;
+    state('edit',value?'인식한 문장을 확인하고 내 말 보내기를 누르세요.':s.issue||'다시 녹음하거나 직접 입력하세요.');
+    topic.focus();
+  }
+  if(type==='draft')topic.value=value;
+  if(type==='error'||type==='note'||type==='saved')s.note=type==='saved'?'마지막 말 저장 완료 · 이어가기를 누르세요.':value;
+  if(type==='done'){s.finished=true;s.note ||= s.mode==='preview'?'미리듣기 완료':'대화 종료 · AI 호출 '+value+'/10회'}
+}
+async function begin(mode){
+  if(active||!admin||$('#desk').hidden)return;
+  if(running){live.textContent='동기화 중입니다. 잠시 뒤 다시 눌러 주세요.';return}
+  const dialog=['text','mic'].includes(mode);
+  if(dialog&&!$('#allow').checked){live.textContent='구독 설정을 확인하고 아래 확인란을 선택하세요.';return}
+  const original=dialog&&valid.test(list.value)?list.value:'';
+  if(mode==='text'&&!original&&!topic.value.trim()){topic.focus();live.textContent='대화 주제를 입력하세요.';return}
+  const s={mode,original,count:rooms.find(r=>r.id===original)?.count||0,saving:Promise.resolve()};
+  active=s;epoch++;state('wait','PC 음성 엔진 준비 중…');
+  try{
+    if(!(await api('access')).admin||active!==s)return;
+    const home=(await pc('home')).home,script='D:/AI/sooho-program-list/pc-helper/voice_bridge.py';
+    if(!(await pc('fs',{op:'exists',path:script})).v)throw Error('이 PC에 음성 엔진이 필요합니다.');
+    if(active!==s||s.stopping)return;
+    const proc=await pc('spawn',{exe:home+'/AppData/Local/Programs/Python/Python312/python.exe',args:['-B','-u','-X','utf8',script]});
+    if(!proc.id)throw Error('PC 연결 오류');
+    s.id=proc.id;
+    if(s.stopping||active!==s){await send(s,'stop');return}
+    await send(s,'start',{mode,room:original,text:mode==='text'?topic.value:'',confirmed:$('#allow').checked,auto:$('#auto').checked,...config()});
+    s.timer=setInterval(()=>{if(active===s&&!s.stopping)command('ping')},4000);
+    let buffer='';
+    while(active===s){
+      const part=await pc('proc?id='+encodeURIComponent(s.id));
+      if(active!==s)return;
+      buffer+=atob(part.out||'');
+      const lines=buffer.split('\n');buffer=lines.pop();
+      for(const line of lines)if(line.trim())onEvent(s,JSON.parse(line));
+      if(part.code!=null)break;
+    }
+    await s.saving;
+  }catch(e){
+    s.note=e.message;send(s,'stop').catch(()=>{});
+  }finally{
+    clearInterval(s.timer);
+    if(active===s){
+      active=null;reserved=false;
+      state('idle',s.stopping?'대화를 중지했습니다.':s.note||'음성 엔진 연결을 확인하세요.');
+      if(s.room){preferred=s.room;await refresh(true)}
+      if(mode==='preview'){displayed='';await show(true).catch(error)}
+    }
+  }
+}
+function submit(){
+  if(phase==='edit'&&topic.value.trim()){
+    command('send',{text:topic.value});state('wait','전달 중…');
+  }else if(!active)begin('text');
+}
+$('#mic').onclick=()=>{
+  if(phase==='mic'){command('finish');state('wait','인식 중…')}
+  else if(phase==='edit'){command('retry');state('wait','마이크 준비 중…')}
+  else begin('mic');
+};
+$('#turn').onclick=()=>command('reserve',{value:!reserved});
+$('#stop').onclick=()=>{
+  if(!active)return;
+  active.stopping=true;reserved=false;command('stop');state('wait','중지 중…');
+};
+$('#test').onclick=()=>begin('test');
+$('#preview').onclick=()=>begin('preview');
+topic.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!e.shiftKey){e.preventDefault();submit()}};
+for(const el of document.querySelectorAll('details select,details input[type=range]')){
+  if(el.type==='range'){el.oninput=()=>el.nextElementSibling.value=el.value;el.oninput()}
+  el.onchange=()=>{if(active)command('settings',config())};
+}
+addEventListener('pagehide',disconnect);
 $('form').onsubmit=e=>{e.preventDefault();const k=$('input').value;$('input').value='';init(k)};
 $('#btnHome').onclick=e=>{if(parent!==window){e.preventDefault();parent.postMessage('close-admin-room',location.origin)}};
-$('#open').onclick=()=>launch(list.value);
-$('#fresh').onclick=()=>launch('new');
+$('#open').onclick=submit;
+$('#fresh').onclick=()=>{list.value='new';list.onchange();topic.focus()};
 $('#reload').onclick=()=>refresh(true);
 $('#lock').onclick=()=>{sessionStorage.removeItem('sooho.roomKey');clearRoom()};
-list.onchange=()=>show(true).catch(error);
+list.onchange=()=>{topic.value='';displayed='';live.textContent='주제를 입력하거나 음성으로 시작하세요.';show(true).catch(error)};
 addEventListener('storage',()=>{if(key()!==admin)clearRoom()});
 addEventListener('pageshow',e=>{if(e.persisted)clearRoom()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

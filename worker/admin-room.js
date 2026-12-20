@@ -41,12 +41,14 @@ export async function adminRoom(request, env, cors) {
     const rows = old ? await old.json() : [];
     if (body.action === 'read') return reply({rows,scores:(await scoreboard(env.MODELS)).board.scores});
     const {id,who,parent,text} = body;
-    if (body.action !== 'add' || !/^[a-f0-9-]{36}$/.test(id) ||
+    const imported=['claude-file','gpt-file'].includes(body.action);
+    if ((imported ? body.action!==who+'-file' : body.action!=='add') || typeof id!=='string' || !/^[a-f0-9-]{36}$/.test(id) ||
         !['owner','claude','gpt'].includes(who) || typeof text !== 'string' || !text.trim() || text.length > 20000 ||
         (who === 'owner' ? parent !== null : !rows.some(r=>r.id===parent && r.who==='owner'))) return reply({},400);
     const previous = rows.find(r=>r.id===id);
     if (previous) return previous.who===who && previous.parent===parent && previous.text===text ? reply({rows}) : reply({},409);
-    rows.push({id,who,parent,text,at:Date.now(),source:'manual'});
+    if(imported&&rows.some(r=>r.who===who&&r.parent===parent&&r.text===text))return reply({rows});
+    rows.push({id,who,parent,text,at:Date.now(),source:imported?body.action:'manual'});
     const data = JSON.stringify(rows);
     if (new TextEncoder().encode(data).length > 4*1024*1024) return reply({},413);
     const saved = await env.MODELS.put(path,data,{onlyIf:old ? {etagMatches:old.etag} : {etagDoesNotMatch:'*'}});

@@ -32,7 +32,7 @@
     if (root.ScoreV3 && root.ScoreV4 && root.ScoreLearn && root.TabGP && root.NoteBeat) return Promise.resolve();
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
-    const score = need('ScoreV3', 'score-v3.js?v=3.0.27').then(() => need('ScoreV4','score-v4.js?v=4.4.83'));
+    const score = need('ScoreV3', 'score-v3.js?v=3.0.28').then(() => need('ScoreV4','score-v4.js?v=4.4.83'));
     const jobs = [score, need('TabGP','tabgp.js?v=4.4.120'),
       need('ScoreLearn','learn.js?v=13').catch(() => null),
       need('NoteBeat','notebeat.js?v=1.3.5').catch(() => null)];
@@ -4148,3 +4148,4 @@
 
   root.TabScan = { engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);
+

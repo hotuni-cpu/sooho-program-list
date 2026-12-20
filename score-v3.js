@@ -1,6 +1,6 @@
 /* Score V3: independent raster recognition and local vector reconstruction. */
 (function(root){'use strict';
-const V='3.0.27', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
+const V='3.0.28', clamp=(x,a,b)=>Math.max(a,Math.min(b,x)), med=a=>a.slice().sort((x,y)=>x-y)[a.length>>1];
 function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c;}
 function gray(c){let d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,g=new Uint8Array(c.width*c.height);for(let i=0,j=0;i<g.length;i++,j+=4)g[i]=Math.round(.299*d[j]+.587*d[j+1]+.114*d[j+2]);return g;}
 function runs(a,join=0){let r=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){r.push([s,last]);s=i;}last=i;}if(s>=0)r.push([s,last]);return r;}
@@ -100,14 +100,20 @@ if(!recover&&s.lines.length===4&&G>=12.8&&G<=13.2&&hit.label==='erest'&&hit.scor
   }
 }
 // 12px 4줄: 작은 쉼표에서 오선 제거 후 템플릿 점수가 낮다. 숫자를 덮지 않고 전체 윤곽에 한정.
-if(!recover&&s.lines.length===4&&G>=11.8&&G<=12.2&&hit.label==='erest'&&hit.score>=.62&&hit.score<.72&&hit.margin>=.23&&hh>=G*1.05&&hh<=G*1.15&&ww>=G*.55&&ww<=G*.7&&t>=s.top+G*.7&&t<=s.top+G*.9&&b>=s.top+G*1.7&&b<=s.top+G*1.9&&!ds.some(d=>overlaps(d.box,[l,t,r,b],1))&&!s.bars.some(x=>x>=l-G*.3&&x<=r+G*.3)){
+if(!recover&&s.lines.length===4&&G>=11.8&&G<=12.2&&hit.label==='erest'&&hit.score>=.62&&hit.score<.72&&hit.margin>=.23&&hh>=G*1.05&&hh<=G*1.15&&ww>=G*.55&&ww<=G*.7&&t>=s.top+G*.7&&t<=s.top+G*.9&&b>=s.top+G*1.7&&b<=s.top+G*1.9&&!s.bars.some(x=>x>=l-G*.3&&x<=r+G*.3)){
+  const parts=ds.filter(d=>overlaps(d.box,[l,t,r,b],1));
+  // 작은 쉼표의 머리·가는 꼬리가 0/1, 3, 4 조각으로 먼저 잘못 읽히는 경우만 허용한다.
+  // 검수·확정·학습된 숫자나 상자 아래쪽까지 내려온 실제 프렛은 절대 덮지 않는다.
+  const onlyRestFragments=parts.length<=2&&parts.every(d=>/^\d$/.test(String(d.label))&&d.score<=.8&&!d.verified&&!d.ownerConfirmed&&!d.ai&&!d.gptAccepted&&!d.learned&&!d.taught&&d.box[0]>=l-1&&d.box[2]<=r+1&&d.box[1]>=t-1&&d.box[3]<=t+hh*.62);
+  if(onlyRestFragments){
   const digit=classify(p,ts.filter(t=>/^\d+$/.test(t.label)));
   // 분리된 두 자리 프렛은 V4가 결합·중복 제거한다. 여기서는 쉼표 자체의 모양과 겹침만 판정한다.
   const ink=(y,x0,x1)=>{let n=0;for(let x=x0;x<=x1;x++)if(p.a[y*p.w+x]>.35)n++;return n;};
   const center=(y)=>{let n=0,v=0;for(let x=0;x<p.w;x++)if(p.a[y*p.w+x]>.35){v+=x;n++;}return n?v/n:NaN;};
   const left=ink(0,0,Math.floor(p.w*.55))+ink(1,0,Math.floor(p.w*.55));
   const stemStart=center(Math.round(p.h*.42)),stemEnd=center(p.h-1);
-  recover=hit.score-digit.score>=.085&&left>=4&&stemStart>=p.w*.55&&stemEnd>=p.w*.25&&stemEnd<=p.w*.65&&stemStart-stemEnd>=1.5&&ink(p.h-1,0,p.w-1)<=2;
+  recover=hit.score-digit.score>=.04&&left>=4&&stemStart>=p.w*.55&&stemEnd>=p.w*.25&&stemEnd<=p.w*.65&&stemStart-stemEnd>=1.5&&ink(p.h-1,0,p.w-1)<=2;
+  }
 }
 if(recover)out.push({...hit,box:[l,t,r,b],kind:'rest',guess:true,recoveredEighth:true});else if(hit.score>=.72&&hit.margin>=.065&&(hit.label!=='srest'||(hh>=G*1.4&&hit.margin>=.10))&&(hh>=G*1.05||(!ds.some(d=>overlaps(d.box,[l,t,r,b],1)&&d.score>=.76)&&hit.label==='erest'&&hit.score>=.78)))out.push({...hit,box:[l,t,r,b],kind:'rest'});}return out;}
 function ties(g,w,h,s,ds){let out=[],G=s.gap;for(let l of s.lines){let a=ds.filter(d=>Math.abs(d.y-l.y)<.5&&d.score>=.77).sort((a,b)=>a.x-b.x);for(let i=1;i<a.length;i++){let A=a[i-1],B=a[i];let cross=s.bars.filter(x=>x>A.x&&x<B.x);if(B.x-A.x>G*14||B.x-A.x<G*.9||cross.length>1)continue;let x0=A.box[2]+2,x1=B.box[0]-2;if(x1-x0<G*.45)continue;let best=null;for(let dir of [-1,1]){let pts=[];for(let x=x0;x<=x1;x++){if(cross.length&&Math.abs(x-cross[0])<G*.3)continue;let ys=[];for(let y=Math.max(0,Math.floor(l.y-G*.9));y<=Math.min(h-1,Math.ceil(l.y+G*.9));y++){if((y-l.y)*dir<G*.18||g[y*w+x]>=155)continue;if(s.lines.some(q=>q!==l&&Math.abs(y-q.y)<Math.max(2.5,G*.16)))continue;/* 옆 줄(과 그 번진 가장자리)은 붙임줄이 아니다 (3.0.9) */ys.push(y);}pts.push(ys.length?med(ys):null);}let valid=pts.filter(x=>x!==null);if(valid.length<pts.length*.65)continue;let n=Math.max(1,Math.floor(pts.length*.25)),ends=pts.slice(0,n).concat(pts.slice(-n)).filter(x=>x!==null),mid=pts.slice(n,-n).filter(x=>x!==null);if(!ends.length||!mid.length||(med(mid)-med(ends))*dir<Math.max(.45,G*(x1-x0<G*1.8?.03:.065)))continue;let y0=Math.min(...valid),y1=Math.max(...valid);if(y1-y0>G*(x1-x0>G*4?.9:.65))continue;best={kind:'tie',label:'tie',score:.9,margin:.2,box:[x0,y0,x1,y1],dir,cross:cross.length?cross[0]:undefined};}if(best)out.push(best);}}return out;}
@@ -127,3 +133,4 @@ function patch(ctx,b,type,value,dir=1,staff=null){let [x,y,X,Y]=b,w=X-x+1,h=Y-y+
 function render(src,opt={}){let g=gray(src),m=opt.model||analyze(g,src.width,src.height),k=Math.max(1,Math.min(opt.k||3,Math.sqrt(5500000/(src.width*src.height)))),out=clean(src,k),ctx=out.getContext('2d');ctx.setTransform(k,0,0,k,0,0);let n={digits:0,rests:0,ties:0,uncertain:0,tempo:0,beams:0,stems:0};if(opt.lines!==false)for(let st of m.staves.filter(s=>s.lines.length!==5))repairLines(ctx,g,src.width,src.height,st);if(opt.symbols!==false&&opt.rhythm!==false)for(let st of m.staves.filter(s=>s.lines.length!==5)){let ds=m.digits.filter(d=>d.y>=st.top&&d.y<=st.bot);n.beams+=rhythm(ctx,g,src.width,src.height,st,ds);n.stems+=stems(ctx,g,src.width,src.height,st,ds);}if(opt.first){let tm=tempo(g,src.width,src.height,m.staves[0],templates(),Number(opt.tempo));if(tm){m.tempo=tm;if(tm.value){patch(ctx,tm.box,'tempo',tm.value);n.tempo++;}}}if(opt.tab!==false)for(let d of m.digits){if(!eligible(d)){n.uncertain++;continue;}let b=d.box;if(m.ties.some(t=>overlaps(t.box,b,1))){n.uncertain++;continue;}ctx.fillStyle='#fff';ctx.fillRect(b[0]-.6,b[1]-.6,b[2]-b[0]+2.2,b[3]-b[1]+2.2);digitDraw(ctx,d.label,b,opt.color||'#111',opt.weight||700,opt.scale||1);n.digits++;}if(opt.symbols!==false)for(let r of m.rests){let st=m.staves.find(s=>r.box[1]>=s.top-s.gap&&r.box[3]<=s.bot+s.gap);patch(ctx,r.box,r.label,null,1,st);n.rests++;}if(opt.symbols!==false)for(let t of m.ties){patch(ctx,t.box,'tie',null,t.dir);n.ties++;}for(let p of opt.edits||[]){let b=p.box.map((v,i)=>clamp(Math.round(v*(i%2?src.height:src.width)),0,(i%2?src.height:src.width)-1));let st=m.staves.find(s=>b[1]>=s.top-s.gap&&b[3]<=s.bot+s.gap);if(p.type==='restore'){let [x,y,X,Y]=b;ctx.drawImage(src,x,y,X-x+1,Y-y+1,x,y,X-x+1,Y-y+1);}else patch(ctx,b,p.type,p.value,p.dir,st);if(p.type==='tempo')n.tempo++;}ctx.setTransform(1,0,0,1,0,0);out.k=k;out.clean=true;return {canvas:out,model:m,stats:n};}
 root.ScoreV3={version:V,analyze,render,gray,staves,templates,classify,feature,crop,eligible,patch,tempo,consensus,components,similarity,stemNotBar};
 })(typeof window!=='undefined'?window:globalThis);
+

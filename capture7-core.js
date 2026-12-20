@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.13.1';
+  var VERSION = '7.14.0';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -472,10 +472,10 @@
       for(var y=top;y<=bot;y++)if(g[y*w+x]<196)count++;
       return count>=(bot-top+1)*.90;
     }
-    var seen=0,last=-Infinity;
+    var seen=0,last=-Infinity, tolerance=Math.max(2,Math.round(gap*.22));
     for(var x=0;x<w;x++){
       if(x-last<gap*2 || !bar(tab,x))continue;
-      for(var j=Math.max(0,x-2);j<=Math.min(w-1,x+2);j++)if(bar(score,j)){
+      for(var j=Math.max(0,x-tolerance);j<=Math.min(w-1,x+tolerance);j++)if(bar(score,j)){
         last=x;if(++seen===2)return true;
         break;
       }
@@ -499,6 +499,29 @@
     if(hits.length!==1)return;
     const staff=hits[0];
     model.staves=hits;
+    model.pairedStaff=staff;
+    // 두 프렛 사이의 짧은 사선은 슬라이드다. 위 오선에 양쪽 두 기둥만 있는 경우에 한한다.
+    for(const line of staff.lines){
+      const ds=model.digits.filter(d=>d.box&&!d.reject&&!d.ignored&&!d.merged&&Math.abs(d.y-line.y)<gap*.22).sort((a,b)=>a.x-b.x);
+      for(let i=1;i+1<ds.length;i++){
+        const l=ds[i-1],d=ds[i],r=ds[i+1],box=d.box;
+        if(d.verified||d.vec||d.twoDigit||r.x-l.x>gap*2.05||r.x-l.x<gap*1.25||
+           Math.abs(l.x+r.x-2*d.x)>gap*.28||box[3]-box[1]>gap*.56||box[2]-box[0]>gap*.46||
+           [l,r].some(v=>v.box[3]-v.box[1]<gap*.64))continue;
+        const notes=model.noteBeat?.systems?.find(s=>s.bot<staff.top)?.bars
+          ?.find(b=>b.x0<l.x&&b.x1>r.x&&b.units===16)?.events?.filter(e=>!e.rest&&e.x>l.x-gap*.55&&e.x<r.x+gap*.55);
+        if(notes?.length!==2||Math.abs(notes[1].x-notes[0].x-r.x+l.x)>gap*.2)continue;
+        // 사선 양 끝의 잉크 중심은 반대편에 있어야 한다.
+        const ends=[[],[]];
+        for(let y=box[1];y<=box[3];y++)for(let x=box[0];x<=box[2];x++){
+          if(Math.abs(y-line.y)>gap*.09&&f.data[4*(y*w+x)+1]<160)ends[+(y>line.y)].push(x);
+        }
+        const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
+        if(ends.every(a=>a.length>=2)&&Math.abs(mean(ends[0])-mean(ends[1]))>gap*.13){
+          d.ignored=d.reject=true;l.slideToNext=true;
+        }
+      }
+    }
     // 오선과 타브에 공통인 경계만 사용한다. 끝의 짧은 쉼마디도 앞 마디로 당기지 않는다.
     const row=repeatRow(f);
     if(staff.bars?.length>=2 && row?.bars.length && row.bars.every(b=>b.right>b.left &&
@@ -565,6 +588,85 @@
       }
     }
   }
+  // 아래 프렛의 중심과 위 기둥은 음표 머리 반 폭만큼 어긋날 수 있다.
+  // 마디 양끝, 음 개수, 모든 열, 박자 합이 맞을 때만 기존 추정 길이를 교체한다.
+  function alignPairedRhythm(tab,models,canvases){
+    if(!tab.report?.scoreTab||tab.tuning?.length!==6||!tab.timeSig)return;
+    const size=16*tab.timeSig[0]/tab.timeSig[1];
+    for(const [index,bar] of tab.bars.entries()){
+      const {at,beats}=bar,m=models[at?.page],staff=m?.pairedStaff;
+      if(!staff||beats.length<2)continue;
+      for(const d of m.digits.filter(d=>d.slideToNext&&d.x>at.left&&d.x<at.edge)){
+        const i=beats.findIndex(t=>Math.abs(t.src?.x-d.x)<staff.gap*.25);
+        const n=beats[i]?.notes[0],next=beats[i+1]?.notes[0];
+        if(n&&next&&n.string===next.string&&n.fret!==next.fret&&!n.slide){
+          n.slide=2;delete n.hopoOrigin;
+        }
+      }
+      if(beats.some(t=>!t.src||t.triplet||t.grace?.length||!t.notes.length))continue;
+      const sys=m.noteBeat?.systems?.find(s=>s.bot<staff.top && staff.top-s.bot<16*s.g);
+      if(!sys)continue;
+      const g=sys.g,cols=beats.map(t=>t.src.x);
+      const nb=sys.bars.find(b=>Math.abs(b.x0-at.left)<g && Math.abs(b.x1-at.edge)<g);
+      if(!nb||nb.full||nb.events.length!==cols.length||nb.events.some(e=>e.rest))continue;
+      const ns=nb.events,units=ns.map(e=>e.units);
+      const match=i=>Math.abs(ns[i].x-cols[i])<g*.95;
+      const c=canvases[at.page],ctx=c.getContext('2d');
+      let triple=-1,corrected=false;
+      // 점2분음표 뒤의 8분 셋잇단음표 등. 세 음 위의 끊어진 괄호와 중앙 숫자를 확인한다.
+      if(nb.units===size+2&&ns.every((_,i)=>match(i))){
+        for(let i=0;i+2<ns.length;i++){
+          if(!units.slice(i,i+3).every(u=>u===2))continue;
+          const x=cols[i],z=cols[i+2],w=z-x;
+          if(w<g*3||w>g*11||Math.abs(cols[i+1]-(x+z)/2)>w*.15)continue;
+          const y=Math.max(0,Math.round(sys.bot-8*g)),h=Math.round(sys.bot-4.2*g)-y;
+          const left=Math.round(x),width=Math.round(w);
+          if(h<3||width<5)continue;
+          const pixels=ctx.getImageData(left,y,width,h).data;
+          const ink=(a,b)=>pixels[4*(b*width+a)+1]<145;
+          let bracket=false;
+          for(let k=0;k<h&&!bracket;k++){
+            let count=0;
+            for(let j=0;j<width;j++)if((j<width*.33||j>width*.67)&&ink(j,k))count++;
+            if(count<width*.52)continue;
+            let up=0,down=0;
+            for(let j=Math.floor(width*.39);j<width*.61;j++)for(let r=0;r<h;r++){
+              if(ink(j,r)&&Math.abs(r-k)>g*.22){if(r<k)up++;else down++;}
+            }
+            bracket=up>g*.4&&down>g*.4;
+          }
+          if(bracket){triple=i;break;}
+        }
+        if(triple<0)continue;
+      }else if(nb.units===size+.5){
+        // 붙은 임시표를 기둥으로 오인한 경우. 누락된 열의 긴 기둥과 바로 앞의 3중 빔을 확인한다.
+        const bad=ns.map((_,i)=>i).filter(i=>!match(i));
+        const i=bad[0];
+        if(bad.length!==1||i<3||units[i]!==1||!units.slice(i-3,i).every(u=>u===.5)||
+            Math.abs(ns[i].x-ns[i-1].x)>g*.6||!ns[i].acc)continue;
+        const x=Math.round(cols[i]+ns[i-1].x-cols[i-1]),y=Math.max(0,Math.round(sys.bot-7*g));
+        const w=Math.round(g*1.4),h=Math.round(sys.bot-y),pixels=ctx.getImageData(x-w+Math.round(g*.25),y,w,h).data;
+        let stem=false,beams=false;
+        for(let j=0;j<w;j++){
+          let runs=0,len=0;
+          for(let k=0;k<h;k++){
+            if(pixels[4*(k*w+j)+1]<150){len++;if(j>w*.5&&len>=g*3)stem=true;}
+            else if(len){if(len>=g*.22&&len<=g*.68)runs++;len=0;}
+          }
+          if(j<w*.45&&runs===3)beams=true;
+        }
+        if(!stem||!beams)continue;
+        units[i]=.5;corrected=true;
+      }else continue;
+      if(!units.every(u=>[.5,1,2,3,4,6,8,12,16].includes(u))||
+          units.reduce((s,v)=>s+v,0)-(triple>=0?2:0)!==size)continue;
+      beats.forEach((t,i)=>{t.units=units[i];if(triple>=0&&i>=triple&&i<triple+3)t.triplet=true;});
+      const resolved=Math.max(0,beats.length-(at.timed||0));
+      tab.report.guessedBeats=Math.max(0,(tab.report.guessedBeats||0)-resolved);
+      Object.assign(at,{raw:size,timed:beats.length});delete at.review;
+      (tab.report.pairedTiming ||= []).push({bar:index+1,kind:corrected?'beam':'triplet'});
+    }
+  }
   function pickGuitar(f, part, sections) {
     var w = f.w, h = f.h, g = gray(f), rows = staffRows(g, w, h, 0, w - 1, .35);
     var tabs = [], i, k;
@@ -597,7 +699,22 @@
       }
       return false;
     }
-    if (tabs.length > 1 && !parallel(tabs[0],tabs[1])) return null;
+    // 마디 폭이 같은 두 행도 서로 다른 기타로 오인하지 않는다.
+    if(tabs.length>1){
+      const groups=groupStaves(rows).staves;
+      if(groups.length===tabs.length*2 && tabs.every((t,i)=>scoreTabPair(g,w,groups.slice(2*i,2*i+2)))){
+        // 합주용 세로선이 행 사이까지 이어져 있으면 기존 파트 선택을 유지한다.
+        const start=Math.ceil(groups[1].bot)+1,end=Math.floor(groups[2].top);
+        let connected=false;
+        for(let x=0;x<w&&!connected;x++){
+          let n=0;
+          for(let y=start;y<end;y++)if(g[y*w+x]<INK)n++;
+          connected=n>(end-start)*.9;
+        }
+        if(!connected)return null;
+      }
+      if(!parallel(tabs[0],tabs[1]))return null;
+    }
     // 기타 1 전체가 끝나고 기타 2가 처음부터 나오는 영상은 위쪽 한 단의
     // 왼쪽 악기명이 바뀔 때만 파트를 바꾼다. 동시 표시된 단은 기존 순서를 쓴다.
     var index=part;
@@ -819,8 +936,16 @@
     }
     /* 위아래 보표가 세로줄로 이어져 있으면 한 줄(오선보 + 타브) */
     var sys = [];
-    staves.forEach(function (st) {
+    // 한 화면에 여러 단이 있으면 각 오선 바로 아래의 TAB을 먼저 짝짓는다.
+    // 같은 마디선으로 정렬된 다음 행의 오선을 직전 TAB에 붙이지 않는다.
+    const paired=new Set();
+    staves.forEach((st,i)=>{
+      if(st.n===5 && staves[i+1]?.n===6 && scoreTabPair(g,W,[st,staves[i+1]]))paired.add(i);
+    });
+    staves.forEach(function (st,i) {
       var prev = sys[sys.length - 1];
+      if(paired.has(i-1)){prev.bot=st.bot;prev.staves.push(st);return;}
+      if(paired.has(i)||paired.has(i-2))prev=null;
       if (prev) {
         var ya = Math.round(prev.bot) + 1, yb = Math.round(st.top) - 1, joined = false;
         if (yb - ya < g0 * 14) for (x = 0; x < W && !joined; x++) { var c = 0; for (y = ya; y <= yb; y++) if (g[y * W + x] < INK) c++; if (c >= (yb - ya + 1) * 0.95) joined = true; }
@@ -1133,6 +1258,17 @@
       var picked = opt.guitar && pickGuitar(A.frame,opt.guitar);
       if (picked ? picked.missing : opt.guitar === 2) return;
       if (picked) A = Object.assign(analyzeRows(picked.frame), {frame:picked.frame});
+      if(!picked && opt.guitar && groupStaves(staffRows(gray(A.frame),A.frame.w,A.frame.h,0,A.frame.w-1,.35)).staves.length>=4){
+        const rows=splitSystems(A.frame).systems;
+        if(rows.length>1 && rows.every(row=>row.lines===11)){
+          for(const row of rows){
+            const cut=cutStrip(row,W,opt.perLine||0);
+            scores.push(row);bars+=cut.bars;
+            for(const line of cut.lines){line.guitar=opt.guitar;systems.push(line);}
+          }
+          return;
+        }
+      }
       var c = cutStrip(A.frame, W, opt.perLine || 0, A);
       if (!c.lines.length) return;
       if (picked) c.lines.forEach(function(line){ line.guitar=opt.guitar; });
@@ -1903,5 +2039,5 @@
     walk(0,bars.length-1,null);
     return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
   }
-  root.Cap7 = { scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -19,7 +19,7 @@
   const pianoStaff = p => (p >= 60 ? 0 : 1);
 
   const NOTE_VALUES = { 16: ['Whole', 0], 12: ['Half', 1], 8: ['Half', 0], 6: ['Quarter', 1],
-    4: ['Quarter', 0], 3: ['Eighth', 1], 2: ['Eighth', 0], 1: ['16th', 0] };
+    4: ['Quarter', 0], 3: ['Eighth', 1], 2: ['Eighth', 0], 1: ['16th', 0], 0.5: ['32nd', 0] };
   const STEPS = ['C', 'C', 'D', 'D', 'E', 'F', 'F', 'G', 'G', 'A', 'A', 'B'];
   const ACCS = ['', '#', '', '#', '', '', '#', '', '#', '', '#', ''];
   const cdata = s => '<![CDATA[' + String(s).split(']]>').join(']]]]><![CDATA[>') + ']]>';

@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-20 23:55">
+<meta name="sooho-upgrade" content="2026-12-21 00:12">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -280,9 +280,9 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.13.1"></script>
+<script src="capture7-core.js?v=7.14.0"></script>
 <script src="capture7-tab.js?v=4"></script>
-<script src="tabgp.js?v=4.4.118"></script>
+<script src="tabgp.js?v=4.4.119"></script>
 <script src="notebeat.js?v=1.3.5"></script>
 <script src="tabscan.js?v=146"></script>
 <script src="tabdraw.js?v=2"></script>
@@ -1302,6 +1302,7 @@ async function readScore(act, key){
   var list = act.map(function(s){ var b = s.rsrc || s.src, c = mk(b.width, b.height); c.getContext('2d').drawImage(b, 0, 0); return c; });
   var r = await TabScan.recognize(list, { capturePair: Cap7.pairedFrets, title: $('title').value.trim(), artist: $('artist').value.trim(), solfa: true, chords: true, lyrics: true, archive: false, ai: !S.fromUrl && !S.autoPart,
     onProgress: function(i, n){ setSt('악보를 읽는 중 (공용 인식 엔진) ' + i + ' / ' + n, 82 + 12 * i / n); }, onStatus: function(t){ setSt(t, 90); } });
+  Cap7.alignPairedRhythm(r.tab,r.models,list);
   var marks = []; try{ marks = TabScan.solfaMarks(r.tab, r.models.length); }catch(e){ marks = []; }
   act.forEach(function(s, k){ s.ri = k; });
   S.rec = { models: r.models, marks: marks, tab: r.tab, report: r.report }; S.recKey = key;
@@ -2388,7 +2389,7 @@ async function buildTabGP(captured){
       }
       if(!plan.ranges.length && !partial && vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
     var ins = TabGP.INSTRUMENTS[gpTab.instrument] || TabGP.INSTRUMENTS.acoustic;
-    if(S.guitar && ins.family === 'guitar' && /일렉|electric/i.test(cover?.part || S.fileName)) ins = TabGP.INSTRUMENTS.electric;
+    if(S.guitar && ins.family === 'guitar' && /일렉|electric|distortion|기타솔로|lead guitar/i.test(cover?.part || S.fileName)) ins = TabGP.INSTRUMENTS.electric;
     if(S.guitar && (!gpTab.tuning || gpTab.tuning.length !== 6)) throw new Error('기타의 여섯 줄을 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
     if(cover?.quick && cover.part==='베이스' && ins.family!=='bass')throw Error('베이스 타브를 확인하지 못했습니다. 캡처 영역을 확인해 주세요.');
     if(cover?.quick && /기타/.test(cover.part)){

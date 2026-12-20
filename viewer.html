@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 23:55">
+  <meta name="sooho-upgrade" content="2026-12-21 00:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -7534,11 +7534,11 @@ const GPV_BOOST = (() => {
     const isSolfa = s => /^(도|레|미|파|솔|라|시)[#b]?[\^_]{0,2}$/.test(String(s).trim());
     try {
       const on = true, showLy0 = keepLyric || lyricOn();   // 계이름은 늘 넣어 자리를 잡고, 안 보이기는 그릴 때 숨김(solfaOn) — 2026-12-05
-      /* 모든 파트(공용) 보기에서는 가사를 보컬(멜로디) 악보에만 (12-15 16:41 수호: 「공용모드악보에서 가사는 멜로디악보에만 적어주면돼」) — 다른 파트의 가사는 그리지만 않는다(파일에는 그대로, 한 파트 보기에서는 전처럼 보임) */
+      // 전체 보기에서는 보컬과 일렉기타에 가사를 표시한다. 원래 가사는 __ly에 보존한다.
       let lyOnly = false; try { lyOnly = !keepLyric && allPartsOn() && score.tracks.length > 1 && score.tracks.some(t => Math.floor(partRank(t)) === 0); } catch (e) { /* 무시 */ }
       const lyricStaff = lyOnly ? melodyStaff(score) : null;
       score.tracks.forEach(t => {
-        const showLy = showLy0 && (!lyOnly || t === lyricStaff);
+        const showLy = showLy0 && (!lyOnly || t === lyricStaff || electricPart(t));
         const isBass = partRank(t)===5;
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
@@ -15701,6 +15701,11 @@ const GPV_BOOST = (() => {
     }
     return result;
   }
+  function electricPart(t){
+    if(!t)return false;
+    const rank=partRank(t);
+    return rank===3 || rank===4;
+  }
   function displayNotationLyrics(score, all, staff) {
     if (score.tracks.length < 2 && !score.__wordClock &&
         !(score.tracks[0] && Math.floor(partRank(score.tracks[0]))===0)) return;
@@ -15708,36 +15713,46 @@ const GPV_BOOST = (() => {
     let bars;
     if (score.__wordClock?.n === score.masterBars.length) bars = clockBars(score.__wordClock);
     else if (source) {
-      bars = new Map();
-      source.staves[0].bars.forEach((bar,bi)=>{
+      bars=new Map();collect(source,bars);
+    }
+    function collect(track,out){
+      track.staves[0].bars.forEach((bar,bi)=>{
+        if(out.has(bi)||!score.masterBars[bi])return;
         const dur = Math.max(1,score.masterBars[bi].calculateDuration()), rows=[];
         for(const b of bar.voices[0]?.beats || []) {
           const w=scoreLyric(b); if (!w) continue;
           const at=b.__lyA==='T' ? Math.round((b.__lyX||0)%100*dur/48) : b.playbackStart||0;
           rows.push({w,at,end:at+(b.playbackDuration||480)});
         }
-        if(rows.length) bars.set(bi,rows);
+        if(rows.length) out.set(bi,rows);
       });
     }
     if (!bars?.size) return;
-    const target = all ? staff : score.tracks[S.trackIndex];
-    if (!target) return;
-    const vocal = Math.floor(partRank(target))===0;
-    if (!vocal && !score.__wordClock) return;
-    if (!score.__wordClock && source === target &&
-        !target.staves[0].bars.some(b=>b.voices[0]?.beats.some(x=>x.__lyA==='T'))) return;
-    const map = notationLyrics(score,target,vocal ? bars : melodyPositions(score,bars),vocal);
-    for(const st of target.staves) for(const bar of st.bars) for(const v of bar.voices) for(const b of v.beats) {
-      if (vocal && !bars.has(bar.index) && !v.beats.some(bt=>map.has(bt))) continue;
-      const sol=(b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
-      const verses = (b.lyrics || []).filter(x=>String(x)[0]!==SOLFA_MARK).slice(1);
-      if(map.has(b)) { if(!sol.length) sol.push(SOLFA_GAP); sol.push(map.get(b)); }
-      if (verses.length) {
-        if(!sol.length) sol.push(SOLFA_GAP);
-        if(!map.has(b)) sol.push('');
-        sol.push(...verses);
+    // 같은 곡 안에서만 마디별로 빌린다. 다른 파트의 가사를 원문이나 재생 시각에 쓰지 않는다.
+    const targets=new Set([all ? staff : score.tracks[S.trackIndex]]);
+    if(allPartsOn())for(const t of score.tracks)if(electricPart(t))targets.add(t);
+    for(const target of targets)if(target)place(target);
+    function place(target){
+      const vocal = Math.floor(partRank(target))===0, electric=electricPart(target);
+      if (!vocal && !electric && !score.__wordClock) return;
+      if (!electric && !score.__wordClock && source === target &&
+          !target.staves[0].bars.some(b=>b.voices[0]?.beats.some(x=>x.__lyA==='T'))) return;
+      const lines=electric&&!score.__wordClock?new Map(bars):bars;
+      if(lines!==bars)for(const t of score.tracks)if(t!==target&&t!==source)collect(t,lines);
+      const map = notationLyrics(score,target,vocal ? lines : melodyPositions(score,lines),vocal);
+      for(const st of target.staves) for(const bar of st.bars) for(const v of bar.voices) for(const b of v.beats) {
+        if(electric && !score.__wordClock && v.beats.some(bt=>bt.__ly?.some(s=>String(s).trim())))continue;
+        if ((vocal||electric) && !lines.has(bar.index) && !v.beats.some(bt=>map.has(bt))) continue;
+        const sol=(b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
+        const verses = (b.lyrics || []).filter(x=>String(x)[0]!==SOLFA_MARK).slice(1);
+        if(map.has(b)) { if(!sol.length) sol.push(SOLFA_GAP); sol.push(map.get(b)); }
+        if (verses.length) {
+          if(!sol.length) sol.push(SOLFA_GAP);
+          if(!map.has(b)) sol.push('');
+          sol.push(...verses);
+        }
+        b.lyrics=sol.length?sol:null;
       }
-      b.lyrics=sol.length?sol:null;
     }
   }
   function useExistingLyrics(score, track, clock) {

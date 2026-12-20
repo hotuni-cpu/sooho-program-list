@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>−1 공통 작업실 · 수호</title>
-<meta name="sooho-upgrade" content="2026-12-20 19:15">
+<meta name="sooho-upgrade" content="2026-12-20 19:19">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
 main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
@@ -19,6 +19,9 @@ article,.request{display:block;width:100%;background:#f7f9f5;border-radius:13px;
 .request[aria-pressed=true]{background:#effddb;border-color:#89bc41;box-shadow:inset 4px 0 #89bc41}
 p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-weight:400}
 .empty{text-align:center;color:#65705e;padding:60px 5px;font-size:14px}
+.preview{background:#f5fce9;border:1px solid #bbd793}
+.preview small{font-weight:700;color:#416423}
+.preview p{line-height:1.7;margin-bottom:0}
 form{padding:14px;border-top:1px solid #e6edde}textarea{display:block;width:100%;resize:vertical;min-height:86px;max-height:30vh;padding:11px}
 .tools{justify-content:space-between;margin-top:10px;flex-wrap:wrap}.primary{background:#b9ee68;border-color:#a2d853}
 footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#53634a}
@@ -36,7 +39,7 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <div id="grid" hidden></div>
-<footer hidden><span>PC 답변은 초안으로 열립니다. 확인 후 답변 저장을 누르세요.</span><button id="exportTask">선택 지시를 PC에 저장</button></footer>
+<footer hidden><span>받은 답변은 위에 초안으로 표시됩니다. 확인 후 저장하세요.</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
 <input hidden id="openFile" type="file" accept=".json,application/json">
 </main>
 <template id="panel">
@@ -106,10 +109,26 @@ function lock(){
   statusBox.textContent='1번 공유 악보의 관리자 암호가 필요합니다.';
 }
 function draftKey(who){return who==='owner'?'owner':who+selected}
+function previewReply(who){
+  const p=panels[who],text=p.box.value;
+  const empty=p.log.querySelector('.empty');
+  let card=p.log.querySelector('.preview');
+  if(empty)empty.hidden=!!text.trim();
+  if(!text.trim()){card?.remove();return}
+  const fresh=!card;
+  if(fresh){
+    card=elem('article','','preview');
+    card.append(elem('small','초안 · 저장 전'),elem('p',''));
+    p.log.prepend(card);
+  }
+  card.querySelector('p').textContent=text;
+  if(fresh)p.log.scrollTop=0;
+}
 function render(){
   const instructions=rows.filter(r=>r.who==='owner');
   if(!selected)selected=instructions.at(-1)?.id||null;
   const number=instructions.findIndex(r=>r.id===selected)+1;
+  $('#claudeGuide').disabled=$('#exportTask').disabled=!number;
   for(const [who,p] of Object.entries(panels)){
     const owner=who==='owner', entries=owner?[...instructions].reverse():rows.filter(r=>r.who===who&&r.parent===selected);
     p.count.textContent=owner?instructions.length+'건':number?'지시 '+number+' · '+entries.length+'건':'지시 선택 전';
@@ -132,11 +151,17 @@ function render(){
     p.copy.disabled=!selected;
     p.load.disabled=!selected;
     p.submit.textContent=owner?'지시 저장':drafts.get(draftKey(who))?.pc?'초안 저장':'답변 저장';
-    if(!owner)p.log.scrollTop=p.log.scrollHeight;
+    if(!owner){
+      previewReply(who);
+      if(!p.box.value.trim()){
+        const last=p.log.lastElementChild;
+        p.log.scrollTop=last?Math.max(0,last.getBoundingClientRect().top-p.log.getBoundingClientRect().top+p.log.scrollTop-14):0;
+      }
+    }
   }
 }
-async function copyText(text){
-  try{await navigator.clipboard.writeText(text);statusBox.textContent='복사했어요. 전달할 대화창에 붙여넣으세요.'}
+async function copyText(text,message='복사했어요. 전달할 대화창에 붙여넣으세요.'){
+  try{await navigator.clipboard.writeText(text);statusBox.textContent=message}
   catch{statusBox.textContent='복사 권한이 없어요. 내용을 직접 선택해 복사해 주세요.'}
 }
 async function sync(who,entered){
@@ -198,7 +223,6 @@ function stage(packet,who,target){
   drafts.set(draftKey(who),{id:crypto.randomUUID(),text:packet.text,pc:true});
   render();
   statusBox.textContent='지시 '+number+' · '+labels[who]+' 초안을 불러왔습니다. 확인 후 초안 저장을 누르세요.';
-  panels[who].box.rows=7;
   return true;
 }
 let fileTarget;
@@ -230,6 +254,19 @@ async function readPC(who){
     try{stage(packet,author,target)}catch(err){if(who)statusBox.textContent=err.message}
   }
 }
+$('#claudeGuide').onclick=()=>{
+  const task=rows.find(r=>r.id===selected&&r.who==='owner');
+  if(!task)return;
+  const format=JSON.stringify({who:'claude',parent:task.id,text:'여기에 실제 답변을 작성하세요.'});
+  copyText([
+    '수호의 공통 작업실 ② 클로드 피드백으로 아래 지시에 답해 주세요.',
+    '이 지시의 답변만 다음 형식의 UTF-8 JSON 파일로 작성해 주세요. who와 parent는 그대로 두고 text만 바꿔 주세요.',
+    format,
+    'PC 폴더에 접근할 수 있으면 D:/AI/sooho-room/claude.json 으로 저장해 주세요. 기존 다른 답변은 보관해 주세요.',
+    '폴더에 접근할 수 없으면 claude.json 파일을 첨부하거나 JSON만 대화창에 적어 주세요. 관리자 암호는 필요 없습니다.',
+    '', '수호의 지시', task.text
+  ].join('\n'),'선택한 지시와 답변 형식을 복사했어요. 클로드 대화창에 붙여넣으세요.');
+};
 $('#exportTask').onclick=async()=>{
   const task=rows.find(r=>r.id===selected&&r.who==='owner');
   if(!task||!(/^[0-9a-f-]{36}$/).test(task.id))return;
@@ -253,11 +290,11 @@ Object.entries(labels).forEach(([who,label],i)=>{
     p.score=elem('div','','score');
     const output=elem('output','현재 점수');
     output.setAttribute('aria-label',name+' 현재 점수');output.append(elem('strong','—'));
+    p.score.append(output);
     for(const delta of [-1,1]){
       const b=elem('button',delta===1?'+1':'−1');
       b.type='button';b.setAttribute('aria-label',name+(delta===1?' 1점 더하기':' 1점 빼기'));
       b.onclick=()=>addScore(who,delta);p.score.append(b);
-      if(delta===-1)p.score.append(output);
     }
     find('h2').after(p.score);
   }
@@ -267,7 +304,20 @@ Object.entries(labels).forEach(([who,label],i)=>{
   p.load=find('.load');p.load.hidden=i===0;
   if(i&&!localStorage.getItem('sooho.pcToken'))p.load.textContent='파일 선택';
   p.load.onclick=()=>localStorage.getItem('sooho.pcToken')?readPC(who):pick(who,selected);
-  p.box.oninput=()=>{drafts.set(draftKey(who),{id:crypto.randomUUID(),text:p.box.value});if(i)p.submit.textContent='답변 저장'};
+  if(i)p.box.onpaste=e=>{
+    const raw=e.clipboardData?.getData('text/plain')?.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
+    if(!raw?.startsWith('{'))return;
+    let packet;
+    try{packet=JSON.parse(raw)}catch{return}
+    if(!packet?.who||!packet?.parent)return;
+    e.preventDefault();
+    try{stage(packet,who,selected)}catch(err){statusBox.textContent=err.message}
+  };
+  p.box.oninput=()=>{
+    const key=draftKey(who),pc=drafts.get(key)?.pc&&!!p.box.value.trim();
+    drafts.set(key,{id:crypto.randomUUID(),text:p.box.value,pc});
+    if(i){p.submit.textContent=pc?'초안 저장':'답변 저장';previewReply(who)}
+  };
   p.box.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'&&!e.isComposing)find('form').requestSubmit()};
   find('form').onsubmit=e=>{e.preventDefault();sync(who)};
 });

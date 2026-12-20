@@ -30,7 +30,7 @@ def handle(route):
             scores[data['who']]+=data['delta']
         return route.fulfill(json=dict(admin=True,rows=rows,scores=scores),headers=headers)
     for path in ('index.html','admin/room.html'):
-        if req.url=='https://hotuni-cpu.github.io/sooho-program-list/'+path:
+        if req.url.split('?')[0]=='https://hotuni-cpu.github.io/sooho-program-list/'+path:
             return route.fulfill(path=root/path,content_type='text/html; charset=utf-8')
     route.abort()
 with sync_playwright() as pw:
@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     page.route('https://ntfy.sh/**',lambda route:route.abort())
     page.add_init_script("window.__gpvNtfyBase='https://blocked.invalid';localStorage.setItem('sooho.shKey',sessionStorage.testRole||'member')")
     page.goto('https://hotuni-cpu.github.io/sooho-program-list/index.html')
-    assert not page.locator('a[href="admin/room.html"]').count()
+    assert not page.locator('a[href^="admin/room.html"]').count()
     page.goto('https://hotuni-cpu.github.io/sooho-program-list/admin/room.html')
     page.get_by_text('1번 공유 악보',exact=False).wait_for()
     assert page.locator('#grid').is_hidden()
@@ -49,10 +49,11 @@ with sync_playwright() as pw:
     page.locator('#login button').click()
     page.locator('#grid').wait_for()
     page.goto('https://hotuni-cpu.github.io/sooho-program-list/index.html')
-    page.locator('a[href="admin/room.html"]').click()
+    page.locator('a[href^="admin/room.html?v="]').click()
     fr=page
     boxes=fr.locator('textarea')
     assert page.locator('.score strong').all_text_contents()==['0점','0점']
+    assert page.locator('.score output:first-child + button + button').all_text_contents()==['+1','+1']
     for _ in range(5):page.get_by_label('클로드 1점 더하기').click()
     page.get_by_label('클로드 1점 빼기').click()
     page.get_by_label('GPT 1점 빼기').click()
@@ -63,13 +64,14 @@ with sync_playwright() as pw:
     def save(i,text):
         boxes.nth(i).fill(text)
         fr.locator('#grid .primary').nth(i).click()
-        fr.get_by_text(text,exact=True).first.wait_for()
+        fr.locator('.log > :not(.preview) p').filter(has_text=text).first.wait_for()
     save(0,'프로그램의 기본 색상을 연두색으로 맞춰 주세요.')
     save(1,'연두색을 적용할 화면을 정리했어요.')
     save(2,'연두색 버튼과 짙은 글자의 대비를 확인했어요.')
     save(0,'유튜브 주소 하나로 영상과 음원을 각각 저장할 수 있게 해 주세요.')
     assert not fr.locator('article').count()
     boxes.nth(1).fill('미저장')
+    assert page.locator('section').nth(1).locator('.preview p').inner_text()=='미저장'
     fr.locator('.request').last.click()
     assert boxes.nth(1).input_value()=='' and fr.locator('article').count()==2
     assert '정리' in fr.locator('section').nth(1).inner_text()
@@ -80,6 +82,17 @@ with sync_playwright() as pw:
     page.get_by_label('GPT 1점 더하기').click()
     page.get_by_text('점수 저장 완료 · 클로드 4점 · GPT 0점').wait_for()
     assert boxes.nth(1).input_value()=='미저장'
+    boxes.nth(1).fill('')
+    page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}})")
+    page.locator('#claudeGuide').click()
+    guide=page.evaluate('window.copied')
+    assert rows[-1]['text'] in guide and rows[0]['text'] not in guide and 'test-admin' not in guide
+    packet=json.loads(guide.splitlines()[2])
+    assert packet['who']=='claude' and packet['parent']==rows[-1]['id']
+    packet['text']='클로드 회신 시험'
+    boxes.nth(1).evaluate("""(box,text)=>{const d=new DataTransfer();d.setData('text/plain',text);
+      box.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,cancelable:true}))}""",json.dumps(packet))
+    assert page.locator('.preview p').inner_text()==packet['text'] and len(rows)==4
     boxes.nth(1).fill('')
     draft={'who':'gpt','number':2,'minute':rows[-1]['at']//60000,'text':'PC test'}
     def upload(packet):
@@ -92,22 +105,36 @@ with sync_playwright() as pw:
     upload(draft)
     page.get_by_text('초안 저장',exact=True).wait_for()
     assert boxes.nth(2).input_value()=='PC test' and len(rows)==4
+    gpt=page.locator('section').nth(2)
+    assert gpt.locator('.preview p').inner_text()=='PC test'
+    assert not gpt.locator('.empty').is_visible()
+    long='수호님, 지시 1을 받았습니다.\n\n'+'긴 답변입니다.\n'*80
+    boxes.nth(2).fill(long)
+    assert gpt.locator('.preview p').text_content()==long
+    assert gpt.locator('.log').evaluate('e=>e.scrollTop===0 && e.scrollHeight>e.clientHeight')
+    boxes.nth(2).fill('')
+    assert gpt.locator('.empty').is_visible() and not gpt.locator('.preview').count()
     page.evaluate("localStorage.setItem('sooho.pcToken','mock')")
     files['D:/AI/sooho-room/gpt.json']=json.dumps(draft)
+    files['D:/AI/sooho-room/claude.json']=json.dumps(packet)
     page.reload()
-    page.get_by_text('초안 저장',exact=True).wait_for()
+    page.locator('section').nth(1).locator('.preview p').wait_for()
+    assert boxes.nth(1).input_value()==packet['text']
+    assert gpt.locator('.preview p').inner_text()=='PC test'
+    boxes.nth(1).fill('')
     assert boxes.nth(2).input_value()=='PC test' and len(rows)==4
     page.locator('#exportTask').click()
     page.get_by_text('선택한 지시만',exact=False).wait_for()
     assert json.loads(files['D:/AI/sooho-room/task-'+rows[-1]['id']+'.json'])['text']==rows[-1]['text']
     page.get_by_text('초안 저장',exact=True).click()
-    page.get_by_text('PC test',exact=True).wait_for()
+    gpt.locator('article:not(.preview) p').filter(has_text='PC test').wait_for()
+    assert not gpt.locator('.preview').count() and gpt.locator('article').count()==1
     page.locator('section .load').nth(2).click()
     page.get_by_text('이미 저장한 답변',exact=False).wait_for()
     assert len(rows)==5 and rows[-1]['parent']==rows[-2]['id']
     page.set_viewport_size(dict(width=390,height=844))
     assert fr.locator('body').evaluate('b=>b.scrollWidth<=innerWidth')
     fr.get_by_text('목록으로').click()
-    page.locator('a[href="admin/room.html"]').wait_for()
+    page.locator('a[href^="admin/room.html"]').wait_for()
     browser.close()
     print('PASS: member denial, admin list, separate feedback, draft isolation, mobile, return')

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 15:43">
+  <meta name="sooho-upgrade" content="2026-12-20 15:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -25324,6 +25324,12 @@ const GPV_BOOST = (() => {
         start.horizontal = Math.abs(dx) >= Math.abs(dy);
       }
       if (!start.horizontal) return;
+      // 재생 중 손끝이 살짝 흔들려도 악보와 커서의 자동 이동을 끊지 않는다.
+      // 의도적으로 길게 밀기 시작한 뒤에는 다시 출발점으로 돌아와도 계속 끈다.
+      if (start.followTouch && !start.panning) {
+        if (Math.abs(dx) < 36 / (window.GPV_ZOOMFIX || 1)) return;
+        start.panning = true;
+      }
       hzHoldPosition();
       paper.scrollLeft = start.left - dx;
     };
@@ -25351,9 +25357,10 @@ const GPV_BOOST = (() => {
         }
       }
       cancelPress();
-      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false,
+      const followTouch = hz && S.playing && !S.hzManual && !NE.on && e.pointerType === 'touch';
+      start = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId, mouse, moved: false, followTouch,
         mixHit:e.target.closest?.(".part-hit"), hz, left: S.hzView?.glide ? hzSample(S.hzView.glide,'scroll',document.timeline.currentTime) : S.hzView?.goal ?? paper.scrollLeft, blank: e.target === paper,
-        slop: scoreTapSlop(e), point: hz && !ENS.on && !NE.on ? hzTapPoint(e.clientX, e.clientY) : null };
+        slop: scoreTapSlop(e), point: hz && !followTouch && !ENS.on && !NE.on ? hzTapPoint(e.clientX, e.clientY) : null };
       if (hz) {
         // 원래 누른 요소를 유지해 가사를 눌렀을 때와 빈 곳을 눌렀을 때를 구별한다.
         try { e.target.setPointerCapture(e.pointerId); } catch (_) {}
@@ -25409,7 +25416,8 @@ const GPV_BOOST = (() => {
       if (start.hz) pan(e, dx, dy);   // 한 번에 멀리 움직여 move 없이 up만 들어오는 경우
       const point = start.point;
       const moved = start.moved || e.__noTap || Math.hypot(dx, dy) > start.slop;
-      const panOnly = start.mixHit || (start.hz && (moved || start.blank));
+      // 한 번 스친 곳으로 재생 위치를 옮기지 않는다. 두 번·세 번 누름은 setupDoubleTap에서 처리.
+      const panOnly = start.mixHit || start.followTouch || (start.hz && (moved || start.blank));
       start = null;
       if (SEL.active) {
         endSel(moved);
@@ -25472,7 +25480,7 @@ const GPV_BOOST = (() => {
     });
     $('loopOff').addEventListener('click', clearLoop);
     // 악보 종이 바깥(회색 빈 곳)을 눌러도 재생 중이면 멈춘다 (2026-12-04 수호)
-    el.stage.addEventListener('click', e => { if (!S.playing || S.mode === 'doc' || NE.on) return; const t = e.target; if (!t || (t.closest && t.closest('#clip, button, a, input, select, .docview'))) return; pendingTap(() => { if (S.playing) togglePlay(); }); });   // 두세 번 누름이면 취소(전체화면 나가기 등)
+    el.stage.addEventListener('click', e => { if (!S.playing || S.mode === 'doc' || NE.on) return; const t = e.target; if (S.hz && !S.hzManual && t === paper && e.pointerType === 'touch') return; if (!t || (t.closest && t.closest('#clip, button, a, input, select, .docview'))) return; pendingTap(() => { if (S.playing) togglePlay(); }); });   // 두세 번 누름이면 취소(전체화면 나가기 등)
   }
 
   /* ---------- keyboard ---------- */

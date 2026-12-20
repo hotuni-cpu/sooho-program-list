@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 03:10">
+  <meta name="sooho-upgrade" content="2026-12-21 03:13">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1242,6 +1242,25 @@ body { font-size: 13px; }
 .song-title { font-size: 14px; }
 .song-sub { font-size: 11px; }
 .tools { gap: 6px; }
+/* 상태 글자가 바뀌어도 같은 화면 폭에서는 각 버튼의 자리를 유지한다.
+   숨겨진 상태로 시작해도 크기를 알 수 있게 글꼴 기준으로 미리 확보한다. */
+.topbar .tools { flex:1 1 100%; min-width:0; }
+.topbar .tools > .btn { flex:none; height:var(--tap); }
+.topbar .tools > .btn.lit { font-weight:500; }
+.topbar .tools > .btn.primary { font-weight:600; }
+.tools #btnAux { width:10.8em; }
+.tools #btnEdit { width:8em; }
+.tools #btnStaves { width:5.2em; }
+.tools #btnEns { width:9em; }
+.tools #btnRec { width:10em; }
+.tools #btnRecPlay { width:6.5em; }
+.tools #btnView2 { width:8.5em; }
+.tools #btnMyInst { width:7.4em; }
+.tools #btnMyInst .btn-text { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.tools #btnReconv { order:1; }
+.tools #btnOrig, .tools #btnView2 { order:2; }
+.tools #btnHelp, .tools .ne-only { order:3; }
+
 .btn { padding: 0 10px; font-size: 13px; gap: 5px; }
 .btn svg { width: 17px; height: 17px; }
 .field { font-size: 12px; gap: 4px; }
@@ -33063,12 +33082,6 @@ const GPV_BOOST = (() => {
     /* 메뉴 창(서랍)이 위 메뉴 아래에서 시작하게 — 악보 칸(#stage)의 위 끝을 --menuBottom 으로 (2026-12-10 05:18 수호: 「메뉴를 가리면 안 되지」) */
     { const mb = () => { try { const st = document.getElementById('stage'); if (!st) return; const r = st.getBoundingClientRect(), y = Math.max(0, Math.round(r.top)), z = parseFloat(document.documentElement.style.zoom) || 1, g = Math.max(0, Math.round(window.innerHeight / z - r.bottom)); document.documentElement.style.setProperty('--menuBottom', y + 'px'); document.documentElement.style.setProperty('--stageGap', g + 'px');   /* 위·아래 단추줄 사이(악보 칸)에만 메뉴 창 — 핸드폰도 (2026-12-10 07:27 수호: 「메뉴창은 메인 버튼을 가리지 않는다」) */ } catch (e) { /* 무시 */ } };
       mb(); window.addEventListener('resize', () => setTimeout(mb, 120)); try { new ResizeObserver(mb).observe(document.querySelector('.app > .topbar') || document.body); } catch (e) { /* 무시 */ } document.addEventListener('pointerdown', mb, true); }
-    /* 악보 위 단추는 글자가 바뀌어도 크기가 그대로 (2026-12-10 04:58 수호: 「악보 위의 메뉴 버튼은 커졌다 작아졌다 하면 안 돼, 버튼을 누르다가 딴 걸 누르게 돼. 크기는 가장 긴 단어일 때 크기로 고정해」).
-       바뀌는 글자를 모두 넣어 재 보고 가장 넓은 폭을 최소 폭으로. 화면 크기·글꼴이 바뀌면 다시 잰다 */
-    { const LOCK = [['btnRec', '.btn-text', ['녹음', '녹음 준비중', '녹음 중 00:00', '⏸ 멈춤 00:00']], ['btnRecPlay', '.btn-text', ['녹음 재생', '■ 멈추기']], ['btnStaves', '#btnStavesText', ['1단으로', '2단으로']], ['btnAux', '#btnAuxText', ['🎵 소리·동영상 연결', '🎵 소리 연결됨']], ['btnView2', '.btn-text', ['함께 보기', '보내는 중']]];
-      const lockAll = () => { LOCK.forEach(([id, sel, vs]) => { const b = document.getElementById(id); if (!b) return; const t = sel[0] === '#' ? document.getElementById(sel.slice(1)) : b.querySelector(sel); if (!t) return;
-        const cur = t.textContent; b.style.minWidth = ''; let w = 0; for (const v of vs) { t.textContent = v; w = Math.max(w, b.offsetWidth);   /* offsetWidth = 확대(zoom) 전 폭 — 핸드폰 1.5배 메뉴에서도 맞음 */ } t.textContent = cur; if (w > 0) { b.style.minWidth = Math.ceil(w) + 'px'; b.style.justifyContent = 'center'; } }); };
-      setTimeout(lockAll, 0); try { document.fonts && document.fonts.ready.then(lockAll); } catch (e) { /* 무시 */ } window.addEventListener('resize', () => { clearTimeout(lockAll.t); lockAll.t = setTimeout(lockAll, 200); }); }
     const currentProfile = () => S.guitarTabOnly ? 'tab' : S.guitarPaired ? 'scoretab' : el.selProfile.value;
     // 전체 보기에서는 표기만 바꾸면 악기별 줄이 그대로 남는다. 실제 악기 선택 경로를 함께 사용한다.
     const multiStaffView = () => allPartsOn() && (partSheet(S.score)||S.score)?.tracks.length>1;

@@ -144,6 +144,22 @@ with sync_playwright() as pw:
     assert page.locator('.request').last.locator('time').inner_text().startswith('지시 9 ·')
     page.locator('.request').nth(1).click()
     assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
+    for i,who in enumerate(['owner','claude','gpt']):
+        box=boxes.nth(i)
+        n=len(rows)
+        box.fill('첫 줄')
+        box.press('Shift+Enter')
+        box.press('Control+Enter')
+        box.press('End')
+        box.evaluate("""b=>{for(const opt of [{isComposing:true},{keyCode:229},{repeat:true}])
+          b.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',...opt,bubbles:true,cancelable:true}))}""")
+        assert box.input_value()=='첫 줄\n\n' and len(rows)==n
+        box.press('Enter')
+        page.locator('#grid:not([inert])').wait_for()
+        assert len(rows)==n+1 and rows[-1]['who']==who and rows[-1]['text']=='첫 줄\n\n'
+        assert box.input_value()=='' and box.evaluate('b=>document.activeElement===b')
+        box.press('Enter')
+        assert len(rows)==n+1
     page.set_viewport_size(dict(width=390,height=844))
     assert fr.locator('body').evaluate('b=>b.scrollWidth<=innerWidth')
     fr.get_by_text('목록으로').click()

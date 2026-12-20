@@ -11,7 +11,7 @@ async function check(get,expected,web){
   const ta={value:input};
   ctx.fetch=async(url,opts)=>{
     assert(!opts.body && !url.includes('test.mp3') && !decodeURIComponent(url).includes('들파을'));
-    return {ok:true,json:()=>get(ta)};
+    return {ok:true,json:()=>get(ta,new URL(url).searchParams)};
   };
   const r=await ctx.lySttReview(ta,'ko',null,{full:true});
   assert.equal(r.web,web);
@@ -19,6 +19,18 @@ async function check(get,expected,web){
 }
 (async()=>{
   await check(()=>[wrong,song],input.replace('들파을','들판을').replace('수 <00:08.22>박','수박'),true);
+  const expected=input.replace('들파을','들판을').replace('수 <00:08.22>박','수박');
+  ctx.S.score={title:'실험곡2 - 시험가수_1',artist:''};
+  ctx.S.fileName='실험곡2 - 시험가수_1.gp';
+  ctx.AUX.name='';
+  const find=(_,params)=>params.get('q')==='실험곡'?[song]:[];
+  await check(find,expected,true);
+  ctx.S.score={title:'제목 없음'};ctx.S.fileName='다른 제목.gp';
+  ctx.AUX.name='시험가수 - 실험곡 [가사 Lyrics] (3).m4a';
+  await check(find,expected,true);
+  const joined={value:input.replace('초록 <','초록<')};
+  await ctx.lySttReview(joined,'ko');
+  assert.equal(joined.value,expected);
   await check(()=>[wrong],input,false);
   await check(()=>[],input,false);
   await check(()=>{throw Error('offline')},input,false);

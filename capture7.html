@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 00:50">
+<meta name="sooho-upgrade" content="2026-12-21 01:04">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -119,8 +119,8 @@
           <option>통기타</option><option>일렉기타 1</option><option>일렉기타 2</option><option>베이스</option>
           <option>건반</option><option>보컬</option><option>보컬 2</option><option>드럼</option>
         </select>
-        <label><input type="checkbox" id="autoAstra" checked> 아스트라 자동 검토 · PDF + GP</label>
-        <div class="muted">파일을 고르거나 끌어 놓으면 바로 시작합니다. PC 구독 한도를 사용하며 악보 이미지만 보냅니다. 드럼은 타격 정보도 함께 보냅니다.</div>
+        <label><input type="checkbox" id="autoAstra" checked> 아스트라 자동 검토 · 제목과 가수부터 악보, PDF + GP까지</label>
+        <div class="muted">파일을 고르거나 끌어 놓으면 바로 시작합니다. 구독 한도를 사용해 파일 이름과 악보 이미지를 검토합니다. 드럼은 타격 정보도 보냅니다. 영상과 음원은 보내지 않습니다.</div>
       </div>
       <div class="muted" id="info" style="margin-top:8px">또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.</div>
     </div>
@@ -222,6 +222,11 @@
     </details>
     <div class="row"><span class="l">제목</span><input type="text" id="title" placeholder="곡 제목" aria-label="제목"><label class="ck"><input type="checkbox" id="showTitle" checked> 악보에 적기</label></div>
     <div class="row"><span class="l">가수</span><input type="text" id="artist" placeholder="가수 이름" aria-label="가수"><label class="ck"><input type="checkbox" id="showArtist" checked> 악보에 적기</label><button id="swapTA" type="button">↔ 제목·가수 바꾸기</button><button id="taFix" type="button" title="제목·가수를 맞게 고친 뒤 누르면, 이 파일 이름의 모양을 배워서 다음부터 제목·가수를 그렇게 나눠요">✅ 오류 수정 완료</button><span class="muted" id="taFixMsg"></span></div>
+    <div id="songTools" hidden><div class="row">
+      <button id="songReview" type="button">아스트라로 제목·가수 확인</button>
+      <button id="songApply" type="button" hidden>후보 적용</button>
+      <span id="songStatus" class="muted" role="status">파일 이름과 첫 악보를 대조합니다. 직접 고친 값은 유지합니다.</span>
+    </div></div>
     <details class="more"><summary>가사·계이름·글씨 설정</summary>
       <div class="row"><span class="l">가사</span>
         <div class="seg" role="radiogroup" aria-label="가사">
@@ -648,7 +653,7 @@ $('watchStart').onclick=async function(){
     videoChosen=true; activeVideo=null;
     if(S.url){ vid.pause();vid.removeAttribute('src');vid.load();URL.revokeObjectURL(S.url); }
     S.url=null; S.vw=S.vh=0; S.keepMeta=false; S.region=null;
-    S.fileName='유튜브 악보'; $('vf').value=''; $('prevFile').hidden=true;
+    resetSong(false);S.fileName='유튜브 악보'; $('vf').value=''; $('prevFile').hidden=true;
     pv.width=pv.height=0; drag=null; $('regInfo').textContent='';
     $('title').value=''; $('artist').value=''; $('saveMsg').textContent='';
     $('info').textContent='또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
@@ -765,7 +770,7 @@ async function openVideoUrl(){
     videoChosen = true; activeVideo = null;
     if(S.url){ vid.pause(); vid.removeAttribute('src'); vid.load(); URL.revokeObjectURL(S.url); }
     S.url = null; S.vw = S.vh = 0; S.keepMeta = false; S.region = null;
-    S.fileName = '동영상 악보'; $('vf').value = ''; $('prevFile').hidden = true;
+    resetSong(false);S.fileName = '동영상 악보'; $('vf').value = ''; $('prevFile').hidden = true;
     pv.width = pv.height = 0; drag = null; $('regInfo').textContent = '';
     $('title').value = ''; $('artist').value = ''; $('saveMsg').textContent = '';
     $('info').textContent = '또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
@@ -793,6 +798,77 @@ urlInput.addEventListener('keydown', function(e){
 /* 한 번 넣은 영상과 그 영상에서 캡처한 줄을 연결한다. 이전 작업의 늦은 저장이
    새로 선택한 영상이나 다른 탭의 임시 파일을 지우지 않도록 한다. */
 var activeVideo = null, videoChosen = false;
+let songEdited=false,songGeneration=0,songJob=null,songChecked=null;
+function resetSong(edited){
+  songGeneration++;songEdited=edited;songChecked=null;
+  $('songApply').hidden=true;
+  $('songStatus').textContent=edited?'직접 수정하거나 저장한 곡 정보를 유지합니다.':'';
+}
+function songInput(){
+  const name=String(S.fileName||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'').trim().slice(0,260);
+  return /^(유튜브 악보|동영상 악보)$/.test(name)?'':name;
+}
+async function reviewSong(manual=false){
+  if(!standaloneAstra || (!manual&&!$('autoAstra').checked))return;
+  const name=songInput(),systems=S.systems,first=systems.find(x=>x.on)?.src,source=activeVideo;
+  const status=$('songStatus'),apply=$('songApply'),button=$('songReview');
+  if(!first&&!name){if(manual)status.textContent='먼저 영상을 선택하세요.';return;}
+  if(!manual&&(songEdited||songChecked===first&&first))return;
+  if(songJob){
+    const pending=songJob;
+    await pending;
+    if(pending.systems!==systems&&systems===S.systems&&source===activeVideo)return reviewSong(manual);
+    return;
+  }
+  const gen=songGeneration,oldTitle=$('title').value,oldArtist=$('artist').value;
+  const current=()=>gen===songGeneration&&systems===S.systems&&(source===activeVideo||(!activeVideo&&source))&&
+    name===songInput()&&first===systems.find(x=>x.on)?.src&&oldTitle===$('title').value&&oldArtist===$('artist').value;
+  button.disabled=true;apply.hidden=true;status.textContent='아스트라가 제목과 원곡 가수를 확인하고 있어요…';
+  if(!manual)setSt(status.textContent,65);
+  async function request(path,key,body){
+    const r=await fetch('http://127.0.0.1:47863/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},
+      body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path==='status'?35000:240000)});
+    const data=await r.json();
+    if(!r.ok||!data.ok||data.model!=='gpt-6.3-astra')throw Error();
+    return data;
+  }
+  songJob=(async()=>{
+    try{
+      const info=await request('status','connect',{});
+      if(!current())return;
+      if(!info.session||!info.songReview)throw Error();
+      const images=[];
+      if(first?.width&&first.height){
+        const k=Math.min(1,1600/first.width,840/first.height),c=mk(Math.round(first.width*k),Math.round(first.height*k));
+        c.getContext('2d').drawImage(first,0,0,c.width,c.height);
+        images.push(c.toDataURL('image/jpeg',.86));
+      }
+      const data=await request('song-review',info.session,{name,images});
+      if(!current())return;
+      if(![data.title,data.artist].every(v=>typeof v==='string'&&v.length<=120))throw Error();
+      songChecked=first;
+      const title=data.title.trim(),artist=data.artist.trim();
+      if(!title&&!artist){status.textContent='근거가 부족해서 기존 값을 유지했습니다.';return;}
+      const summary='제목 '+(title||'미확인')+' · 가수 '+(artist||'미확인');
+      const use=async()=>{
+        if(!current()){apply.hidden=true;return;}
+        if(title)$('title').value=title;
+        if(artist)$('artist').value=artist;
+        apply.hidden=true;status.textContent='아스트라 검토 · '+summary;
+        saveLast();
+        if((manual||applyCandidate)&&S.finished&&!S.busy){S.scorePair=null;await rebuild(false);}
+      };
+      const applyCandidate=data.sure!==true||!title||!artist||songEdited;
+      if(title===oldTitle&&artist===oldArtist)status.textContent='아스트라 검토 · '+summary;
+      else if(!applyCandidate)await use();
+      else{status.textContent='아스트라 후보 · '+summary;apply.hidden=false;apply.onclick=use;}
+    }catch{
+      if(current())status.textContent='곡 정보 검토 미완료 · 기존 값 유지. 아스트라 도우미와 구독 상태를 확인하세요.';
+    }
+  })();
+  songJob.systems=systems;
+  try{await songJob;}finally{songJob=null;button.disabled=false;}
+}
 /* 다른 영상을 여는 동안에는 현재 악보의 이름과 편집 정보를 그대로 둔다. */
 function setCaptureName(name, before){
   const base=name.replace(/\.[^.]+$/, '');
@@ -802,6 +878,7 @@ function setCaptureName(name, before){
   const song=/^(.+?)-([가-힣]{2,4})$/.exec(pn.title);
   if(!pn.artist && song && /드럼/.test(name)){pn.title=song[1].trim();pn.artist=song[2];}
   S.fileName = name;
+  resetSong(pn.by==='exact'||!!(before&&($('title').value!==before.title||$('artist').value!==before.artist)));
   if(!before || $('title').value === before.title) $('title').value = pn.title;
   if(!before || $('artist').value === before.artist) $('artist').value = pn.artist;
 }
@@ -838,6 +915,10 @@ function chooseVideo(file){
 }
 $('vf').addEventListener('change',function(){const f=this.files[0];this.value='';chooseVideo(f);});
 if(standaloneAstra){
+  $('songTools').hidden=false;
+  $('songReview').onclick=()=>reviewSong(true);
+  for(const id of ['title','artist'])$(id).addEventListener('input',()=>resetSong(true));
+  for(const id of ['swapTA','taFix'])$(id).addEventListener('click',()=>resetSong(true));
   $('astraPart').addEventListener('change',()=>{
     if(S.systems.length)$('drumGp').hidden=$('astraPart').value!=='드럼';
   });
@@ -1741,6 +1822,9 @@ async function reviewVideoPair(){
   if(activeVideo?.pending && activeVideo.systems!==S.systems)return;
   const selected=S.systems.filter(x=>x.on),host=$('drumStatus');
   if(!selected.length){host.textContent='검토할 악보를 한 줄 이상 선택하세요.';return;}
+  const initial=S.systems,video=activeVideo;
+  await reviewSong();
+  if(initial!==S.systems||video!==activeVideo||S.busy||$('astraReview').disabled)return;
   const part=S.autoPart=$('astraPart').value||videoInstrument(selected);
   $('drumGp').hidden=$('drumTiming').hidden=part!=='드럼';
   if(part==='드럼'){
@@ -2251,6 +2335,11 @@ async function finishCapture(keepVideo){
   var captured = S.systems;
   if(S.busy || !S.systems.length) return; this.disabled = true;
   try{
+    if(keepVideo!==true&&standaloneAstra&&$('autoAstra').checked&&S.systems.some(x=>x.on)){
+      const video=activeVideo;
+      await reviewSong();
+      if(captured!==S.systems||video!==activeVideo||S.busy)return;
+    }
     asCaptured();
     var direct = directMode();
     if(!S.systems.some(function(x){ return x.on; })){ setSt('사용할 캡처를 한 장 이상 선택해 주세요.',0); return; }
@@ -2265,7 +2354,21 @@ async function finishCapture(keepVideo){
       nt.textContent = S.fromUrl ? '캡처한 악보입니다. 인식한 음표를 그리면 자동으로 바뀝니다.' : '⏳ 아직 새로 그린 악보가 아니에요 — 지금 보이는 것은 캡처한 그림이에요. Claude 가 줄을 읽는 중이고, 다 읽으면 이 자리가 새 악보로 바뀝니다. (위쪽 게이지에서 진행을 볼 수 있어요)';
       $('pages').insertBefore(nt, $('pages').firstChild); $('pdf').disabled = true; $('gp').disabled = true;
     }catch(e){ console.warn(e); } }
-    if(S.lines){ var done = await rebuild(radio('draw') === 'new'); saveLast(); if(done && keepVideo!==true) releaseVideo(captured); $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if(S.lines){
+      var done = await rebuild(radio('draw') === 'new');
+      saveLast();
+      if(done && keepVideo!==true){
+        releaseVideo(captured);
+        if(standaloneAstra && $('autoAstra').checked && S.pages.length && window.SoohoDrums){
+          const part=$('astraPart').value||videoInstrument(captured.filter(x=>x.on));
+          const pages=S.pages,check={auto:true};
+          const current=()=>S.systems===captured&&S.pages===pages&&S.finished&&!S.busy;
+          if(part!=='드럼'&&await reviewScorePages(part,pages,check,current)&&current())
+            $('saveMsg').textContent=part+' · '+check.message;
+        }
+      }
+      $('pagesCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   } finally { this.disabled = !S.systems.length; }
 }
 $('longPdf').addEventListener('click', async function(){
@@ -2621,6 +2724,7 @@ async function restoreLast(){
       if(m.requestedPart != null && !partChanged) setRadio('guitar', m.requestedPart);
       S.manualStaves=m.manualStaves ?? (m.staves==='2');
       if(S.manualStaves){ setRadio('staves',m.staves); $('stavesMsg').textContent = '최근 작업에서 고른 악보 모양입니다.'; }
+      resetSong(!!(m.title||m.artist));
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;
       var fl = v.files || [], bms = [];
       if((m.sys || []).length && m.sys[0].sp != null){
@@ -2708,7 +2812,7 @@ async function reviewScorePages(part,pages,quick,current){
   cancel.onclick=()=>dlg.close();
   accept.onclick=()=>dlg.close('apply');
   document.body.append(dlg);dlg.showModal();
-  const flags={ok:'이상 없음',blur:'흐림',cut:'악보 잘림 의심',duplicate:'마디 중복 의심',wrong:'악기 확인 필요',uncertain:'판독 불확실'};
+  const flags={ok:'이상 없음',blur:'흐림',cut:'악보 잘림 의심',duplicate:'마디 중복 의심',wrong:'악기 확인 필요',uncertain:'판독 불확실',order:'마디 순서 확인',pair:'오선·타브 정렬 확인',rhythm:'박자 합 확인'};
   const labels=pages.map((page,i)=>{
     const label=document.createElement('b'),preview=mk(1,1);
     label.textContent=(i+1)+'쪽 · 미검토';

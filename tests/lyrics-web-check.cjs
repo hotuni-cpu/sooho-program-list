@@ -31,6 +31,19 @@ async function check(get,expected,web){
   const joined={value:input.replace('초록 <','초록<')};
   await ctx.lySttReview(joined,'ko');
   assert.equal(joined.value,expected);
+  // Two erroneous splits in one repeated phrase across a bar line.
+  const chorus='파도 반짝이는 푸른 바다야';
+  const raw='48마디 [02:38.20]바 <02:38.62>토\n49마디 [02:39.04]반짝인 <02:40.32>한 <02:40.42>푸른 <02:41.36>바다야';
+  const fixed='48마디 [02:38.20]파도\n49마디 [02:39.04]반짝이는 <02:40.42>푸른 <02:41.36>바다야';
+  for(const [stamp,repeat,output] of [['02:38.25',true,fixed],['02:48.25',true,raw],['02:38.25',false,raw]]){
+    const ref={...song,plainLyrics:song.plainLyrics+'\n'+chorus+'\n'+chorus,
+      syncedLyrics:(repeat?'[00:53.07]'+chorus+'\n':'')+'['+stamp+']'+chorus};
+    ctx.fetch=async()=>({ok:true,json:()=>[ref]});
+    const ta={value:input+'\n\n'+raw};
+    const result=await ctx.lySttReview(ta,'ko');
+    assert(result.web);
+    assert.equal(ta.value,expected+'\n\n'+output);
+  }
   await check(()=>[wrong],input,false);
   await check(()=>[],input,false);
   await check(()=>{throw Error('offline')},input,false);

@@ -5,6 +5,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
     window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs,startOptions,syncFirstPosition,syncDoneGo,compareStarts,chooseStart,auxEnvelope};`)
+   .replace('window.T={S,AT,','window.T={vocalTempoFit,S,AT,')
    .replace('const stpAe = () => {','const stpAe = () => { if(window.testPlayer)return window.testPlayer;')
    .replace("check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io'", "check.disabled=i<0||!AUX.sync")
    .replace("location.origin==='https://hotuni-cpu.github.io'&&AUX.pad", "location.origin==='https://test.invalid'&&AUX.pad")
@@ -299,6 +300,17 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert.deepEqual(front.back,[.5,2.5,4.5,6.5,8.5]);
  assert(front.bass&&Math.abs(front.vocal[1]-1.64)<.02);
  assert.deepEqual(front.fit.slice(0,3),front.vocal.slice(0,3));
+ const tempo=await page.evaluate(()=>{
+   const bars=Array.from({length:65},(_,i)=>4*i),end=260;
+   const onsets=bars.slice(1).flatMap((t,i)=>[t,t+.25*(i%5+1),t+2.25]);
+   const pts=[...bars,end].map(t=>1.64+(t-4)*60/90),env=new Float32Array(21576);
+   const fit=()=>T.vocalTempoFit({bars,end,onsets},pts,env,1);
+   const unchanged=fit()===pts;
+   for(const t of onsets)env[Math.round((1.64+(t-4)*60/73)*100)]=1;
+   const aligned=fit();
+   return {unchanged,start:aligned[1],end:aligned.at(-1)};
+ });
+ assert(tempo.unchanged&&Math.abs(tempo.start-1.64)<.001&&Math.abs(tempo.end-(1.64+256*60/73))<.02);
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

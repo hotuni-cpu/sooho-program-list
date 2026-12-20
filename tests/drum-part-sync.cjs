@@ -4,7 +4,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  try{
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
-    window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs,startOptions,syncFirstPosition,syncDoneGo,compareStarts,chooseStart,auxEnvelope};`)
+    window.T={S,AT,loadScore,microGrid,mockBeat(beats){const old=dbGet,go=syncDoneGo;dbGet=async()=>({beats});syncDoneGo=()=>{};return ()=>{dbGet=old;syncDoneGo=go;}},AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs,startOptions,syncFirstPosition,syncDoneGo,compareStarts,chooseStart,auxEnvelope};`)
    .replace('window.T={S,AT,','window.T={vocalTempoFit,S,AT,')
    .replace('const stpAe = () => {','const stpAe = () => { if(window.testPlayer)return window.testPlayer;')
    .replace("check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io'", "check.disabled=i<0||!AUX.sync")
@@ -67,6 +67,34 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    return {events:T.events(),index:S.trackIndex,tempo:S.score.tempo,points:sync.pts,bytes:AUX.bytes.length};
  });
  assert.equal(before.index,1);assert(before.events.every(a=>a.length>=10));
+ const micro=await page.evaluate(async()=>{
+   const {AUX,S,Core,microGrid}=T,old=AUX.bytes,snapshot=()=>JSON.stringify(AUX.sync,(k,v)=>k==="okSig"?undefined:v),original=snapshot();
+   const beats=Array.from({length:16},(_,i)=>1+i*.5+(i%2?.04:.03));
+   const env=new Float32Array(1100),x=new Float32Array(24000*11);
+   for(const t of beats){
+     env[Math.round(t*100)]=1;
+     for(let k=0;k<600;k++)x[Math.round(t*24000)+k]=Math.sin(k*.51)*Math.exp(-k/120);
+   }
+   const fit=(b,skip=0,e=env)=>microGrid({bars:[0,4,8,12],end:16},[1,3,5,7,9],null,{beats:b},e,skip);
+   const full=fit(beats),skip=fit(beats,1),quiet=fit(beats,0,new Float32Array(1100)),far=fit(beats.map(t=>t+.2));
+   AUX.bytes=new Uint8Array(Core.synthToWav(x,x,1,24000));
+   const restore=T.mockBeat(beats),before=T.events();
+   const click=async id=>{
+     AUX.pad.querySelector('[data-a="'+id+'"]').click();
+     for(let n=0;AUX.busy&&n<200;n++)await new Promise(r=>setTimeout(r,20));
+   };
+   await click('micro-sync');
+   const part=AUX.sync.drumParts?.[1],after=T.events(),visible=!AUX.pad.querySelector('[data-a="micro-back"]').hidden;
+   await click('micro-back');
+   restore();AUX.bytes=old;
+   return {full,skip,quiet:quiet.moved,far:far.moved,part,visible,before,after,restored:original===snapshot()};
+ });
+ assert.equal(micro.full.moved,16);assert.equal(micro.full.max,40);assert.equal(micro.skip.moved,12);
+ assert.equal(micro.quiet+micro.far,0);
+ assert(micro.part?.grid&&micro.visible&&micro.restored,JSON.stringify(micro));
+ assert.deepEqual(micro.before[0],micro.after[0]);assert.notDeepEqual(micro.before[1],micro.after[1]);
+ assert.equal(micro.part.grid[0][1],1.54);
+ console.log('PASS micro sync, beat timing, skip, silence, limit, isolation and undo');
  const go=page.locator('#auxPad [data-a="syncgo"]');
  assert.match(await go.textContent(),/드럼만/);
  await go.click({timeout:4000});

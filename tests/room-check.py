@@ -64,30 +64,31 @@ with sync_playwright() as pw:
     page.reload()
     page.locator('#grid').wait_for()
     assert page.locator('.score strong').all_text_contents()==['4점','-1점']
+    assert boxes.count()==1 and boxes.first.get_attribute('aria-label')=='수호 지시사항'
+    assert not page.locator('section:not(:first-child) form, #openFile, .load, .copy').count()
     def save(i,text):
-        boxes.nth(i).fill(text)
-        fr.locator('#grid .primary').nth(i).click()
-        fr.locator('.log > :not(.preview) p').filter(has_text=text).first.wait_for()
+        assert i==0
+        boxes.first.fill(text)
+        fr.locator('#grid .primary').click()
+        fr.locator('.request p').filter(has_text=text).first.wait_for()
     save(0,'프로그램의 기본 색상을 연두색으로 맞춰 주세요.')
-    save(1,'연두색을 적용할 화면을 정리했어요.')
-    save(2,'연두색 버튼과 짙은 글자의 대비를 확인했어요.')
+    parent=rows[0]['id']
+    for who,text in [('claude','연두색을 적용할 화면을 정리했어요.'),('gpt','연두색 버튼과 짙은 글자의 대비를 확인했어요.')]:
+        rows.append(dict(who=who,parent=parent,text=text,at=1797759600000,source='manual'))
     save(0,'유튜브 주소 하나로 영상과 음원을 각각 저장할 수 있게 해 주세요.')
     assert not fr.locator('article').count()
-    boxes.nth(1).fill('미저장')
-    assert page.locator('section').nth(1).locator('.preview p').inner_text()=='미저장'
+    boxes.first.fill('미저장')
     assert fr.locator('.request p').all_text_contents()==[rows[0]['text'],rows[3]['text']]
     assert [t.split(' · ')[0] for t in fr.locator('.request time').all_text_contents()]==['지시 1','지시 2']
     fr.locator('.request').first.click()
-    assert boxes.nth(1).input_value()=='' and fr.locator('article').count()==2
+    assert fr.locator('article').count()==2
     assert '정리' in fr.locator('section').nth(1).inner_text()
     assert '대비' in fr.locator('section').nth(2).inner_text()
-    if len(sys.argv)>1: page.screenshot(path=sys.argv[1])
     fr.locator('.request').last.click()
-    assert boxes.nth(1).input_value()=='미저장'
     page.get_by_label('GPT 1점 더하기').click()
     page.get_by_text('점수 저장 완료 · 클로드 4점 · GPT 0점').wait_for()
-    assert boxes.nth(1).input_value()=='미저장'
-    boxes.nth(1).fill('')
+    assert boxes.first.input_value()=='미저장'
+    boxes.first.fill('')
     page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}})")
     page.locator('#claudeGuide').click()
     guide=page.evaluate('window.copied')
@@ -95,50 +96,26 @@ with sync_playwright() as pw:
     packet=json.loads(guide.splitlines()[2])
     assert packet['who']=='claude' and packet['parent']==rows[-1]['id']
     packet['text']='클로드 회신 시험'
-    boxes.nth(1).evaluate("""(box,text)=>{const d=new DataTransfer();d.setData('text/plain',text);
-      box.dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,cancelable:true}))}""",json.dumps(packet))
-    assert page.locator('.preview p').inner_text()==packet['text'] and len(rows)==4
-    boxes.nth(1).fill('')
-    draft={'who':'gpt','number':2,'minute':rows[-1]['at']//60000,'text':'PC test'}
-    def upload(packet):
-        with page.expect_file_chooser() as fc:
-            page.locator('section .load').nth(2).click()
-        fc.value.set_files({'name':'gpt.json','mimeType':'application/json','buffer':json.dumps(packet).encode()})
-    upload(dict(draft,number=1))
-    page.get_by_text('지시 번호·시각',exact=False).wait_for()
-    assert boxes.nth(2).input_value()==''
-    upload(draft)
-    page.get_by_text('초안 저장',exact=True).wait_for()
-    assert boxes.nth(2).input_value()=='PC test' and len(rows)==4
     gpt=page.locator('section').nth(2)
-    assert gpt.locator('.preview p').inner_text()=='PC test'
-    assert not gpt.locator('.empty').is_visible()
-    long='수호님, 지시 1을 받았습니다.\n\n'+'긴 답변입니다.\n'*80
-    boxes.nth(2).fill(long)
-    assert gpt.locator('.preview p').text_content()==long
-    assert gpt.locator('.log').evaluate('e=>e.scrollTop===0 && e.scrollHeight>e.clientHeight')
-    boxes.nth(2).fill('')
-    assert gpt.locator('.empty').is_visible() and not gpt.locator('.preview').count()
+    draft=dict(who='gpt',number=2,minute=rows[-1]['at']//60000,text='PC test')
     page.evaluate("localStorage.setItem('sooho.pcToken','mock')")
     files['D:/AI/sooho-room/gpt.json']=json.dumps(draft)
     files['D:/AI/sooho-room/claude.json']=json.dumps(packet)
     page.reload()
     page.locator('#bridge span').filter(has_text='저장됨').wait_for()
     assert page.locator('section').nth(1).locator('article p').inner_text()==packet['text']
-    assert boxes.nth(1).input_value()==''
     page.locator('#gptBridge span').filter(has_text='저장됨').wait_for()
-    assert boxes.nth(2).input_value()=='' and len(rows)==6
+    assert boxes.count()==1 and len(rows)==6
     page.locator('#exportTask').click()
     page.get_by_text('선택한 지시만',exact=False).wait_for()
     assert json.loads(files['D:/AI/sooho-room/task-'+rows[3]['id']+'.json'])['text']==rows[3]['text']
-    gpt.locator('article:not(.preview) p').filter(has_text='PC test').wait_for()
-    assert not gpt.locator('.preview').count() and gpt.locator('article').count()==1
+    assert gpt.locator('article p').inner_text()=='PC test'
     page.evaluate('checkReplies()')
     assert len(rows)==6 and rows[-1]['parent']==rows[3]['id']
-    boxes.nth(2).fill('새 답변')
+    files['D:/AI/sooho-room/gpt.json']=json.dumps(dict(draft,text='새 답변'))
+    gpt.locator('article p').filter(has_text='새 답변').wait_for(timeout=3500)
     assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
-    save(2,'새 답변')
-    assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
+    if len(sys.argv)>1: page.screenshot(path=sys.argv[1])
     for n in range(3,7):save(0,f'추가 지시 {n}')
     page.wait_for_function("document.querySelector('#shareState').textContent.includes('새 지시를 PC에 저장했습니다')")
     assert 'D:/AI/sooho-room/task-'+rows[-1]['id']+'.json' in files
@@ -172,7 +149,7 @@ with sync_playwright() as pw:
     assert page.locator('.request').last.locator('time').inner_text().startswith('지시 9 ·')
     page.locator('.request').nth(1).click()
     assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
-    for i,who in enumerate(['owner','claude','gpt']):
+    for i,who in enumerate(['owner']):
         box=boxes.nth(i)
         n=len(rows)
         box.fill('첫 줄')
@@ -193,4 +170,4 @@ with sync_playwright() as pw:
     fr.get_by_text('목록으로').click()
     page.locator('a[href^="admin/room.html"]').wait_for()
     browser.close()
-    print('PASS: member denial, admin list, separate feedback, draft isolation, mobile, return')
+    print('PASS: member denial, admin list, separate feedback, automatic replies without manual fields, mobile, return')

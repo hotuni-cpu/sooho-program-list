@@ -10,6 +10,8 @@ const fs=require('node:fs');
   .replace('var S = { vw:0','var S = window.testState = { vw:0')
   .replace('function directMode(){','window.selectRadio=setRadio;window.joinTest={doStitch,applyOpts,optsNow,detectStaves};function directMode(){')
   .replace('function layout(o){','function layout(o){window.layouts++;')
+  .replace('window.__cap7 = S;',`window.__cap7 = S;window.checkRows=runEngrave;
+   aiUpAll=async list=>list.map(src=>{const c=mk(src.width*2,src.height*2);c.getContext('2d').fillRect(0,0,c.width,c.height);return c;});`)
   .replace('async function aiUpAll(list){','async function aiUpAll(list){window.up++;return [];');
  page.on('pageerror',e=>console.error(e.message));
  await page.routeWebSocket('**/*',s=>s.close());
@@ -93,5 +95,25 @@ const fs=require('node:fs');
  assert.deepEqual(joins.same,[0,1,[840],'auto']);
  assert.deepEqual(joins.repeated,[0,0,[840,840],'auto']);
  assert.deepEqual(joins.manual,[0,0,[840,840],'off']);
+ const layouts7=await page.evaluate(async()=>{
+   const S=testState,c=document.createElement('canvas');c.width=1200;c.height=230;
+   const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='black';
+   for(const [top,n] of [[40,5],[130,6]]){
+     for(let i=0;i<n;i++)x.fillRect(100,top+i*10,1081,1);
+     for(let j=0;j<=9;j++)x.fillRect(100+j*120,top,2,(n-1)*10+1);
+   }
+   S.systems=[{src:c,on:true,g:10}];joinTest.doStitch();
+   document.getElementById('aiUp').checked=true;
+   const rows=[];
+   for(const mode of ['4','6','raw']){
+     document.querySelector('input[name=bars][value="'+mode+'"]').click();
+     await checkRows(true);
+     const img=S.lines[0].src;
+     rows.push([joinTest.optsNow().bars,S.lines.length,img.getContext('2d').getImageData(8,8,1,1).data[0]]);
+   }
+   return rows;
+ });
+ assert.deepEqual(layouts7,[['4',3,255],['6',2,255],['raw',1,255]]);
+ console.log('PASS paired rows, left margin, final single bar and black image fallback');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

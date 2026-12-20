@@ -69,13 +69,24 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       const d=SoohoDrums.draft('fixture',2);d.bars=Array.from({length:2},()=>Array.from({length:16},(_,i)=>i%4?[]:[36,42]));
       score.addTrack(AT.importer.ScoreLoader.loadScoreFromBytes(SoohoDrums.toGP(d,AT),S.api.settings).tracks[0]);
       score.finish(S.api.settings);localStorage.setItem('gpv.myInstPrev','베이스');
+      score.tracks[1].staves[0].bars[0].voices[0].beats[1].lyrics=['함께'];
+      score.tracks[0].staves[0].bars[1].voices[0].beats[0].lyrics=['원래'];
+      localStorage.setItem('gpv.lyricOn','1');
       loadScore(score,'three.gp',false);
     });
     const ready=async name=>page.waitForFunction(n=>{
       const {S}=testPart,ts=S.api.tracks;
       return S.layoutReady && (n?ts.length===1&&ts[0].name===n&&S.systems[0].staffs.length===1:ts.length>=3);
     },name,{timeout:6000});
+    const checkElectric=async()=>{
+      const data=await page.evaluate(()=>{
+        const t=testPart.S.score.tracks[0], beats=t.staves[0].bars.flatMap(b=>b.voices[0].beats);
+        return [beats.flatMap(b=>b.lyrics||[]).join(' '),beats.flatMap(b=>b.__ly||[]).join(' ')];
+      });
+      assert.match(data[0],/함께/);assert.match(data[0],/원래/);assert.doesNotMatch(data[1],/함께/);
+    };
     await ready('');
+    await checkElectric();
     await page.locator('#btnHz').click();
     await page.waitForFunction(()=>testPart.S.hz && testPart.S.layoutReady);
     for(const part of ['베이스','일렉기타 1','드럼']){
@@ -83,6 +94,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       assert.equal(await page.locator('#btnStavesText').textContent(),'1단으로');
       await page.locator('#btnStaves').click();
       await ready(part);
+      if(part==='일렉기타 1')await checkElectric();
       assert.equal(await page.evaluate(()=>localStorage.getItem('gpv.myInst')),part);
       assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.filter(t=>t.name!=='보컬').map(t=>t.name)),['일렉기타 1','베이스','드럼']);
       await page.locator('#btnMyInst').click();await page.locator('#myInstPop [data-i="모든 파트"]').click();

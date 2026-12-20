@@ -150,6 +150,34 @@ function check(row,part){
     }
     assert.equal(pixel(lines.at(-1),lines.at(-1).w-6,72),faint);
   }
+  // 위·아래 두 묶음이 같은 마디선으로 정렬돼도 네 단으로 합치지 않는다.
+  const stack=Cap7.newFrame(pair.w,pair.h*2);
+  stack.data.set(pair.data);stack.data.set(pair.data,pair.data.length);
+  assert.deepEqual(Cap7.splitSystems(stack).systems.map(s=>s.lines),[11,11]);
+  for(const mode of ['page','flow']){
+    const found=await run(stack,1,mode);
+    assert(found.systems.length && found.systems.every(s=>s.lines===11),mode+' 상하 오선·TAB 묶음');
+  }
+  // 점2분 + 8분 셋잇단음표. 괄호나 프렛 정렬이 틀리면 기존 길이를 유지한다.
+  function pairedTest(mark,offset){
+    const xs=[20,70,100,130],beats=xs.map(x=>({units:4,notes:[{}],src:{x}}));
+    const tab={tuning:Array(6),timeSig:[4,4],report:{scoreTab:true},bars:[{beats,at:{page:0,left:0,edge:150}}]};
+    const events=xs.map((x,i)=>({x:x+(i===3?offset:0),units:i?2:12}));
+    const models=[{pairedStaff:{top:150},digits:[],noteBeat:{systems:[{bot:100,g:10,bars:[{x0:0,x1:150,events,units:18}]}]}}];
+    const canvas={getContext:()=>({getImageData:(x,y,w,h)=>{
+      const data=new Uint8ClampedArray(w*h*4).fill(255);
+      if(mark){
+        for(let j=0;j<w;j++)if(j<20||j>=40)data[4*(w*20+j)+1]=0;
+        for(let k=11;k<=29;k++)data[4*(w*k+30)+1]=0;
+      }
+      return {data};
+    }})};
+    Cap7.alignPairedRhythm(tab,models,[canvas]);
+    return beats.map(b=>b.triplet?-b.units:b.units);
+  }
+  assert.deepEqual(pairedTest(true,0),[12,-2,-2,-2]);
+  assert.deepEqual(pairedTest(false,0),[4,4,4,4]);
+  assert.deepEqual(pairedTest(true,16),[4,4,4,4]);
   const plain=sheet({count:1,vocal:false});
   check((await run(plain,1)).systems[0],1);
   console.log('PASS · 보컬+기타 3개, 세로선 연결/분리, 시간, 흐름형, 잘린 기타 2 제외, 원본, 단일 타브, 빔 아래 셋잇단음표, 공통 코드');

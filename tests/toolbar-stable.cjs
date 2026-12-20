@@ -22,7 +22,7 @@ const html=fs.readFileSync(path.join(__dirname,'../viewer.html'),'utf8');
      const before=positions(),overflow=[];
      for(const part of ['드럼','일렉기타 2','모든 파트','보컬 자막']){
        $('btnMyInst').querySelector('span').textContent=part;
-       $('btnAuxText').textContent='🎵 소리 연결됨';
+       $('btnAuxText').textContent='🎵 음원연결됨';
        $('btnEditText').textContent='수정 그만';
        $('btnStavesText').textContent='2단으로';
        $('ensText').textContent='합주 12 🎤';

@@ -264,6 +264,41 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert.match(held.local,/기기 분석/);assert.match(held.status,/기존 싱크 유지/);
  assert(held.ids.includes(-1)&&held.ids.includes(2));
  assert(held.same&&held.visible&&held.changed&&held.back&&held.cleared&&held.once);
+ const front=await page.evaluate(async()=>{
+   const {S,AUX,Core}=T,sr=24000,x=new Float32Array(sr*13);
+   S.trackIndex=1;
+   const original=[.5,2.5,4.5,6.5,8.5];
+   for(const n of T.auxScoreTimes(S.score,1).notes){
+     const j=Math.round((n.t+2.5+(n.t>=6?.12:0))*sr);
+     for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin(.55*k)*Math.exp(-k/260);
+   }
+   AUX.bytes=new Uint8Array(Core.synthToWav(x,x,1,sr));
+   AUX.sync={...AUX.sync,drumParts:{...AUX.sync.drumParts,1:{name:S.score.tracks[1].name,pts:original}}};
+   const bass=AUX.sync.drumParts[0];T.drumSyncPanel();
+   const click=async a=>{
+     S.pendingSeek=null;
+     document.querySelector('[data-a="front-'+a+'"]').click();
+     for(let i=0;i<300&&AUX.busy;i++)await new Promise(r=>setTimeout(r,10));
+     if(!S.pendingSeek?.play)throw Error('no replay '+a);
+     return AUX.sync.drumParts[1].pts.slice();
+   };
+   const next=await click('next'),prev=await click('prev'),back=await click('back');
+   window.__gpvVocalTest=()=>{
+     const v=new Float32Array(44100*5);
+     for(let i=Math.round(1.64*44100);i<v.length;i++)v[i]=.2*Math.sin(i*.1);
+     return v;
+   };
+   const vocal=await click('vocal'),fit=await click('fit');
+   delete window.__gpvVocalTest;
+   return {next,prev,back,vocal,fit,bass:bass===AUX.sync.drumParts[0]};
+ });
+ console.log('Front',front);
+ assert.deepEqual(front.next.slice(0,3),[2.5,4.5,6.5]);
+ assert(Math.abs(front.next[4]-10.62)<.035);
+ assert.equal(front.prev[0],.5);
+ assert.deepEqual(front.back,[.5,2.5,4.5,6.5,8.5]);
+ assert(front.bass&&Math.abs(front.vocal[1]-1.64)<.02);
+ assert.deepEqual(front.fit.slice(0,3),front.vocal.slice(0,3));
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

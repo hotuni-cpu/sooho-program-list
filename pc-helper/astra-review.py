@@ -61,8 +61,17 @@ SYNC_PROMPT = """Inspect candidate score-to-audio alignment repairs. No tools. E
 BAR_PROMPT = """Review drum score alignment using numeric evidence only. No tools. audit rows are [candidate ID, within-bar kick and high drum fit 0..1000 ignoring downbeats, improved bars, worse bars, measured bars]. ID 0=current, -4..4=shift by that many whole measures, 9=independent full alignment. Choose one nonzero ID only from eligible when it convincingly beats current and alternatives, especially on distinctive fills. If ambiguous keep 0. If choosing nonzero, accept=[] and cause="beat". Otherwise inspect rows of local corrections [start bar,end bar,shift ms,before fit,after fit,attacks,beat ms]. Accept only strong consistent local improvements by 1-based row index. Never make up a correction. Return only JSON {"choice":0,"accept":[],"cause":"uncertain"} with cause early (score early), late, mixed, beat, or uncertain (no change). Data: """
 
 
+START_PROMPT = """Review score-to-audio alignment. Numeric data only. No tools. starts rows are [id, audio time of first score bar in ms, onset fit 0..1000, audible attacks, total attacks, first half fit, second half fit]. ID 0 is current. Negative times mean the audio begins after the score, so some attacks are missing. Positive times include an audio intro. Both are valid. Compare both halves, coverage and alternate beats. If one start clearly improves the current fit with sustained support, choose its id as start. Otherwise consider audit rows [id,drum fit ignoring downbeats,improved bars,worse bars,bars checked], 0 current, +/-1..4 whole bars, 9 full realignment. Only pick a nonzero choice from eligible if convincing. Otherwise consider rows [first bar,last bar,shift ms,fit before,fit after,attack count,beat ms] for local improvements by 1-based row index. Choose only ONE of start, choice, or local accept. Do not double-correct. When ambiguous, suggest the best alternate start for manual listening using listen only, no change. Return JSON only {"start":0,"listen":0,"choice":0,"accept":[],"cause":"uncertain"}. For start or choice use cause beat. Local cause early, late, mixed or beat. No change uses uncertain. Data: """
+
 def validate_sync(body):
     rows=body['rows']
+    if 'starts' in body:
+        starts=body['starts']
+        require(isinstance(starts,list) and 2<=len(starts)<=21 and all(
+            isinstance(r,list) and len(r)==7 and all(type(v) is int for v in r)
+            and r[0]==i and abs(r[1])<=86400000 and 0<=r[3]<=r[4]<=72
+            and all(0<=r[j]<=1000 for j in (2,5,6)) for i,r in enumerate(starts)),
+            '시작 시각 비교값 오류')
     if 'audit' in body:
         audit,eligible=body['audit'],body['eligible']
         require(isinstance(audit,list) and 1<=len(audit)<=10 and all(
@@ -71,7 +80,7 @@ def validate_sync(body):
             and 0<=r[3]<=r[4] for r in audit), '마디 비교값 오류')
         require(isinstance(eligible,list) and len(eligible)<=9 and all(
             type(i) is int and i and i in [r[0] for r in audit] for i in eligible),'마디 후보 오류')
-    require(isinstance(rows,list) and (rows or 'audit' in body) and len(rows)<=64, '싱크 구간 수 오류')
+    require(isinstance(rows,list) and (rows or 'audit' in body or 'starts' in body) and len(rows)<=64, '싱크 구간 수 오류')
     for r in rows:
         require(isinstance(r,list) and len(r)==7 and all(type(v) is int for v in r)
                 and 1<=r[0]<=r[1]<=100000 and 0<abs(r[2])<=1000
@@ -88,7 +97,10 @@ def sync_answer(body, answer):
     choice=answer.get('choice',0)
     require(type(choice) is int and (choice==0 or ('audit' in body and choice in body['eligible']
             and not ids and answer['cause']=='beat')), '마디 선택 오류')
-    return dict(ok=True,model=MODEL,accept=ids,cause=answer['cause'],choice=choice)
+    start,listen=answer.get('start',0),answer.get('listen',0)
+    require(all(type(i) is int and 0<=i<max(1,len(body.get('starts',[]))) for i in (start,listen))
+            and (not start or (not choice and not ids and answer['cause']=='beat')), '시작 시각 선택 오류')
+    return dict(ok=True,model=MODEL,accept=ids,cause=answer['cause'],choice=choice,start=start,listen=listen)
 
 
 def review(body=None, sync=False):
@@ -137,6 +149,8 @@ def review(body=None, sync=False):
                 prompt=SYNC_PROMPT+json.dumps(body['rows'])
                 if 'audit' in body:
                     prompt=BAR_PROMPT+json.dumps({k:body[k] for k in ('rows','audit','eligible')})
+                if 'starts' in body:
+                    prompt=START_PROMPT+json.dumps({k:body[k] for k in ('starts','rows','audit','eligible') if k in body})
                 payload=[{'type':'text','text':prompt}]
             else:
                 payload=[{'type':'text','text':PROMPT+json.dumps(body['bars'],separators=(',',':'))}]
@@ -225,6 +239,7 @@ class Handler(BaseHTTPRequestHandler):
                 result['session']=TOKEN
                 result['sync']=True
                 result['barReview']=True
+                result['startReview']=True
             elif self.path in ('/review','/sync') and secrets.compare_digest(key,TOKEN):
                 result=review(json.loads(self.rfile.read(size)),self.path=='/sync')
             else:

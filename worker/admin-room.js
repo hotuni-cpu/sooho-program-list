@@ -1,5 +1,27 @@
 // Private R2 object. No public model filename, device access or client-supplied storage path.
 const path = 'owner-room/v1/messages';
+const scorePath = 'owner-room/v1/scores';
+async function scoreboard(store) {
+  const old = await store.get(scorePath);
+  const board = old ? await old.json() : {scores:{claude:0,gpt:0},recent:[]};
+  return {old,board};
+}
+async function changeScore(store,{who,delta,id},reply) {
+  if(!['claude','gpt'].includes(who)||![1,-1].includes(delta)||
+     typeof id!=='string'||!/^[a-f0-9-]{36}$/.test(id))return reply({},400);
+  for(let retry=0;retry<4;retry++){
+    const {old,board}=await scoreboard(store);
+    const prior=board.recent.find(item=>item.id===id);
+    if(prior)return prior.who===who&&prior.delta===delta?reply({scores:board.scores}):reply({},409);
+    board.scores[who]+=delta;
+    board.recent=[{id,who,delta},...board.recent.slice(0,255)];
+    const saved=await store.put(scorePath,JSON.stringify(board),{
+      onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}
+    });
+    if(saved)return reply({scores:board.scores});
+  }
+  return reply({},409);
+}
 export async function adminRoom(request, env, cors) {
   const reply = (data,status=200) => Response.json(data,{status,headers:{...cors,'Cache-Control':'no-store'}});
   if(request.headers.get('origin')!=='https://hotuni-cpu.github.io')return reply({},403);
@@ -14,9 +36,10 @@ export async function adminRoom(request, env, cors) {
   if (!env.MODELS || env.SOOHO_FROZEN === '1' || env.SOOHO_MAINTENANCE === '1' || env.SOOHO_STORAGE === 'supabase') return reply({},503);
   if (body.action === 'access') return reply({admin:true});
   try {
+    if(body.action==='score')return await changeScore(env.MODELS,body,reply);
     const old = await env.MODELS.get(path);
     const rows = old ? await old.json() : [];
-    if (body.action === 'read') return reply({rows});
+    if (body.action === 'read') return reply({rows,scores:(await scoreboard(env.MODELS)).board.scores});
     const {id,who,parent,text} = body;
     if (body.action !== 'add' || !/^[a-f0-9-]{36}$/.test(id) ||
         !['owner','claude','gpt'].includes(who) || typeof text !== 'string' || !text.trim() || text.length > 20000 ||

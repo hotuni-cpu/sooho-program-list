@@ -11,6 +11,10 @@ const fs=require('node:fs');
   .replace('function directMode(){','window.selectRadio=setRadio;window.joinTest={doStitch,applyOpts,optsNow,detectStaves};function directMode(){')
   .replace('function layout(o){','function layout(o){window.layouts++;')
   .replace('window.__cap7 = S;',`window.__cap7 = S;window.checkRows=runEngrave;
+   window.resetJoin=clearAfterCapture;
+   window.holdJoin=()=>{const normal=checkJoins;checkJoins=()=>new Promise(resolve=>{
+     checkJoins=normal;window.releaseCheck=()=>resolve(1);
+   });};
    aiUpAll=async list=>list.map(src=>{const c=mk(src.width*2,src.height*2);c.getContext('2d').fillRect(0,0,c.width,c.height);return c;});`)
   .replace('async function aiUpAll(list){','async function aiUpAll(list){window.up++;return [];');
  page.on('pageerror',e=>console.error(e.message));
@@ -95,6 +99,23 @@ const fs=require('node:fs');
  assert.deepEqual(joins.same,[0,1,[840],'auto']);
  assert.deepEqual(joins.repeated,[0,0,[840,840],'auto']);
  assert.deepEqual(joins.manual,[0,0,[840,840],'off']);
+ const preview=await page.evaluate(async()=>{
+   const S=testState,btn=document.getElementById('stitchBtn'),c=document.createElement('canvas');
+   c.width=1200;c.height=496;
+   const ctx=c.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1200,496);
+   ctx.fillStyle='black';ctx.fillRect(0,100,1200,1);
+   S.systems=[{src:c,on:false,g:12}];resetJoin();const empty=btn.disabled;
+   S.systems[0].on=true;resetJoin();selectRadio('stitch','auto');holdJoin();btn.click();
+   for(let i=0;i<100&&!window.releaseCheck;i++)await new Promise(r=>setTimeout(r,10));
+   const first=S.longs[0],ready=!btn.disabled;
+   btn.click();
+   for(let i=0;i<100&&btn.disabled;i++)await new Promise(r=>setTimeout(r,10));
+   const second=S.longs[0];releaseCheck();await new Promise(r=>setTimeout(r,70));
+   return [empty,ready,first!==second,S.longs[0]===second,!btn.disabled,second.offsetWidth,second.offsetHeight,
+     second.getContext('2d').getImageData(10,100,1,1).data[0]];
+ });
+ assert.deepEqual(preview,[true,true,true,true,true,1200,496,0]);
+ console.log('PASS native preview and restart during pending check');
  const layouts7=await page.evaluate(async()=>{
    const S=testState,c=document.createElement('canvas');c.width=1200;c.height=230;
    const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='black';

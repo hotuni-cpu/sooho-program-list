@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 22:17">
+  <meta name="sooho-upgrade" content="2026-12-20 23:06">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6101,6 +6101,15 @@ const GPV_BOOST = (() => {
       S.resumeParts = S.hzFocus = null;
       savePartView(); workTouch('view');
       if(now!==ALLP) S.stopPartRead?.();
+      const restore=now===ALLP && S.oneStaffOwner===S.score;
+      if(restore){
+        S.oneStaffOwner=null;
+        if(el.selProfile.value==='tab' && S.beforeOneStaff){
+          el.selProfile.value=S.beforeOneStaff;
+          localStorage.setItem('gpv.staves',S.beforeOneStaff);
+          rhythmApply(S.api.settings,S.beforeOneStaff);
+        }
+      }
       if(now===ALLP && !S.isSample && !NE.on && window.__gpvShared?.canReadParts?.()){
         partBlank(false); allPartsRedraw(); S.readParts(true); return;
       }
@@ -6108,6 +6117,10 @@ const GPV_BOOST = (() => {
         const {extra,group}=S.partSheet;
         sharedOpen({...extra.get(now),songTitle:group.title,songSource:group.audio && {...group.audio._m,id:group.audio.id}});
         return;
+      }
+      // 1단 보기에서 돌아갈 때는 기존 악보를 다시 그린다. 빈 보컬을 만들기 위해 원본을 다시 내보내지 않는다.
+      if(restore){
+        partBlank(false);allPartsRedraw();return;
       }
       if (now === ALLP) { partBlank(false); if (!S.score.tracks.some(t => Math.floor(partRank(t)) === 0) && S.partVocal) { S.partVocal(); return; }
         /* 저절로 만든 보컬(음이 하나도 없는 「보컬」)이 예전 모양(한 마디에 쉼표 여러 개)이면 온쉼표 하나짜리로 다시 만든다 (12-15 16:41) */
@@ -6224,6 +6237,7 @@ const GPV_BOOST = (() => {
     const saved = restoring && !isSample ? resumePartView(score,fileName,inferred) : null;
     S.hzFocus = null;
     if (!carriedPart) S.partResumeLink = saved?.link || null;
+    S.oneStaffOwner=null;
     S.resumeParts = saved?.mode === ALLP && saved.shared ? score : null;
     let chosenPart = inferred;
     /* 공유 악보 「모든 파트 열기」 (2026-12-19 19:28 수호): 이 파일은 처음부터 모든 파트로 — 첫 그리기 뒤 나머지 파트를 읽어 붙인다(S.readParts) */
@@ -32567,8 +32581,42 @@ const GPV_BOOST = (() => {
         const cur = t.textContent; b.style.minWidth = ''; let w = 0; for (const v of vs) { t.textContent = v; w = Math.max(w, b.offsetWidth);   /* offsetWidth = 확대(zoom) 전 폭 — 핸드폰 1.5배 메뉴에서도 맞음 */ } t.textContent = cur; if (w > 0) { b.style.minWidth = Math.ceil(w) + 'px'; b.style.justifyContent = 'center'; } }); };
       setTimeout(lockAll, 0); try { document.fonts && document.fonts.ready.then(lockAll); } catch (e) { /* 무시 */ } window.addEventListener('resize', () => { clearTimeout(lockAll.t); lockAll.t = setTimeout(lockAll, 200); }); }
     const currentProfile = () => S.guitarTabOnly ? 'tab' : el.selProfile.value;
-    const stavesLabel = () => { const t = $('btnStavesText'); if (t) t.textContent = currentProfile() === 'tab' ? '2단으로' : '1단으로'; };
-    $('btnStaves').addEventListener('click', () => { if(S.guitarTabOnly)manualGuitars.add(S.score); el.selProfile.value = currentProfile() === 'tab' ? 'scoretab' : 'tab'; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } });
+    // 전체 보기에서는 표기만 바꾸면 악기별 줄이 그대로 남는다. 실제 악기 선택 경로를 함께 사용한다.
+    const multiStaffView = () => allPartsOn() && (partSheet(S.score)||S.score)?.tracks.length>1;
+    function oneStaffPart(){
+      const score=S.score, prev=myPart();
+      const available=p=>PART_ORDER.includes(p) && window.__gpvPartHas?.(p);
+      if(available(prev))return prev;
+      const active=PART_ORDER.find(p=>partTrackOf(score,p)===S.trackIndex && hasPartNotes(score.tracks[S.trackIndex]) && available(p));
+      if(active)return active;
+      return partOrder.find(p=>available(p) && (S.partSheet?.extra.has(p) || hasPartNotes(score.tracks[partTrackOf(score,p)]))) || partOrder.find(available);
+    }
+    const stavesLabel = () => {
+      const multi=multiStaffView();
+      $('btnStavesText').textContent=multi || currentProfile()!=='tab'?'1단으로':'2단으로';
+      $('btnStaves').title=multi?'직전에 선택한 악기 한 파트만 봅니다. 내 악기에서 모든 파트로 돌아갈 수 있어요.':'1단(타브만) ↔ 2단(오선보 + 타브) 바꾸기';
+    };
+    $('btnStaves').addEventListener('click', () => {
+      if(multiStaffView()){
+        const p=oneStaffPart();
+        if(!p){$('btnMyInst').click();toast('한 파트로 볼 악기를 골라 주세요.');return;}
+        const before={rm:window.__gpvRmTarget?.()};
+        try{localStorage.setItem('gpv.myInst',p);localStorage.setItem('gpv.staves','tab');}
+        catch(_){toast('이 기기에 악기 선택을 저장할 수 없어요.');return;}
+        S.beforeOneStaff=el.selProfile.value;S.oneStaffOwner=S.score;
+        el.selProfile.value='tab';
+        rhythmApply(S.api.settings,'tab');
+        window.__gpvMyInstLabel?.();
+        window.__gpvMyInstChange?.(before);
+        window.__gpvAllParts(ALLP,p);
+        stavesLabel();segMark();
+        toast(p+'만 표시합니다. 다른 악기는 내 악기에서 고르세요.');
+        return;
+      }
+      if(S.guitarTabOnly)manualGuitars.add(S.score);
+      el.selProfile.value=currentProfile()==='tab'?'scoretab':'tab';
+      el.selProfile.dispatchEvent(new Event('change'));
+    });
     el.selProfile.addEventListener('change', stavesLabel);
     const segMark = () => { document.querySelectorAll('#stavesSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.prof === currentProfile()))); };
     document.querySelectorAll('#stavesSeg button').forEach(b => b.addEventListener('click', () => { if(S.guitarTabOnly)manualGuitars.add(S.score); el.selProfile.value = b.dataset.prof; el.selProfile.dispatchEvent(new Event('change')); stavesLabel(); segMark(); try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } }));

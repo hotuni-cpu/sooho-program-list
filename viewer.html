@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 03:26">
+  <meta name="sooho-upgrade" content="2026-12-21 03:31">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1464,8 +1464,8 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       </button>
       <!-- ⚡ 자동완성 (12-13 01:25 수호: 「자동으로 모든 작업을 다 하는 키, 소리 연결됨 앞에 자동완성」) -->
       <button class="btn score-only" id="btnAuto" type="button" title="⚡ 자동완성: 싱크 → 박자 미세조정 → 악기별로 나누기 → 가사(악보 가사 글자 + 보컬에서 잰 시각) → 틀린 가사 검사를 차례로 한 번에. 맞으면 「✅ 싱크 완료」는 직접"><span class="btn-text">⚡ 자동완성</span></button>
-      <button class="btn score-only" id="btnAux" type="button" title="이 악보에 소리 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
-        <span id="btnAuxText">🎵 소리·동영상 연결</span>
+      <button class="btn score-only" id="btnAux" type="button" title="음원연결 · 이 악보에 음원 파일(MP3 등)이나 동영상 파일(유튜브에서 받은 mp4·webm 등)을 연결해요. 싱크는 자동으로 맞춰요">
+        <span id="btnAuxText">🎵 음원연결</span>
       </button>
       <!-- 가사 (2026-12-12 22:37 수호: 「가사를 메인에 소리 연결됨 다음으로 따로 만들자」) — 누르면 가사 창(받아 적기·칸 고치기·싱크 다시 맞추기·오류 수정 완료) -->
       <button class="btn score-only" id="btnLyrics" type="button" title="가사 창: 보컬음원으로 받아 적기 · 낱말 칸으로 고치기 · 싱크 시간만 다시 맞추기 · 오류 수정 완료"><span class="btn-text">🎤 가사</span></button>
@@ -6291,7 +6291,10 @@ const GPV_BOOST = (() => {
   }
   function loadScore(score, fileName, isSample, restoring = false) {
     // 따로 내려받은 파트는 합치기 전에 빈 자리를 빼면 다른 악기와 박자가 어긋난다.
-    if(!isSample && !S.shItem?.songFolder && /\.gp[345x]?(?:\.zip)?$/i.test(fileName)) compactEmptyBars(score);
+    // 공유 파트는 다시 열 때도 원본 마디 수로 음원과 싱크를 조회한다.
+    // 최초 열기와 달리 재시작 시점에는 shItem이 없고 파일별 보기 기록만 있다.
+    const resumeShared=restoring&&!isSample&&resumePartView(score,fileName,null)?.link?.id;
+    if(!isSample && !resumeShared && !S.shItem?.songFolder && /\.gp[345x]?(?:\.zip)?$/i.test(fileName)) compactEmptyBars(score);
     cancelReturnToStart();
     clearTimeout(seekCheckTimer);
     hzFinish(false);
@@ -7612,7 +7615,7 @@ const GPV_BOOST = (() => {
       let lyOnly = false; try { lyOnly = !keepLyric && allPartsOn() && score.tracks.length > 1 && score.tracks.some(t => Math.floor(partRank(t)) === 0); } catch (e) { /* 무시 */ }
       const lyricStaff = lyOnly ? melodyStaff(score) : null;
       score.tracks.forEach(t => {
-        const showLy = showLy0 && (!lyOnly || t === lyricStaff || electricPart(t));
+        const showLy = showLy0 && (!lyOnly || t === lyricStaff);
         const isBass = partRank(t)===5;
         const beats = [];
         // 가사 자리에 계이름 글자가 잔뜩 들어 있는 악보(계이름이 찍힌 PDF 를 읽어 만든 것): 그 글자는 가사가 아니므로 뺀다 → 계이름이 두 번 나오지 않음
@@ -15481,7 +15484,6 @@ const GPV_BOOST = (() => {
         if (!String(b.__ly?.[0] || '').trim()) continue;
         words++; if (b.__lyA === 'T') anchors++;
       }
-      // 반주에 우연히 더 많은 글자가 있어도 멜로디 음표에 붙은 가사를 먼저 쓴다. 직접 맞춘 시간은 유지한다.
       const vocal = Math.floor(partRank(t)) === 0;
       const currentVocal = source >= 0 && Math.floor(partRank(score.tracks[source])) === 0;
       if (words && (anchors > timed || (anchors === timed &&
@@ -15808,8 +15810,8 @@ const GPV_BOOST = (() => {
     finish();
     return out;
   }
-  function notationLyrics(score, track, bars, vocal) {
-    if (vocal) bars = melodyLyricBars(score,track,bars);
+  function notationLyrics(score, track, bars, vocal, fixedBars=false) {
+    if (vocal && !fixedBars) bars = melodyLyricBars(score,track,bars);
     const out = new Map();
     track.staves[0].bars.forEach((bar,bi)=>{
       const rows = bars.get(bi), beats = bar.voices[0]?.beats || [];
@@ -15849,20 +15851,18 @@ const GPV_BOOST = (() => {
     }
     return result;
   }
-  function electricPart(t){
-    if(!t)return false;
-    const rank=partRank(t);
-    return rank===3 || rank===4;
-  }
   function displayNotationLyrics(score, all, staff) {
     if (score.tracks.length < 2 && !score.__wordClock &&
         !(score.tracks[0] && Math.floor(partRank(score.tracks[0]))===0)) return;
     const source = score.tracks[score.__lySource];
-    let bars;
-    if (score.__wordClock?.n === score.masterBars.length) bars = clockBars(score.__wordClock);
-    else if (source) {
-      bars=new Map();collect(source,bars);
-    }
+    const bars=new Map(), owners=new Map();
+    const timed=score.__wordClock?.n===score.masterBars.length;
+    // 표시용 가사만 마디별로 선택한다. 자막 시각과 원본 GP는 그대로 둔다.
+    for(const t of score.tracks)if(Math.floor(partRank(t))===0)collect(t,bars);
+    for(const t of score.tracks)if(partRank(t)===5)collect(t,bars);
+    if(timed)for(const [i,rows] of clockBars(score.__wordClock))if(!bars.has(i))bars.set(i,rows);
+    if(source)collect(source,bars);
+    for(const t of score.tracks)if(t!==source)collect(t,bars);
     function collect(track,out){
       track.staves[0].bars.forEach((bar,bi)=>{
         if(out.has(bi)||!score.masterBars[bi])return;
@@ -15872,25 +15872,24 @@ const GPV_BOOST = (() => {
           const at=b.__lyA==='T' ? Math.round((b.__lyX||0)%100*dur/48) : b.playbackStart||0;
           rows.push({w,at,end:at+(b.playbackDuration||480)});
         }
-        if(rows.length) out.set(bi,rows);
+        if(rows.length){out.set(bi,rows);owners.set(bi,track);}
       });
     }
     if (!bars?.size) return;
     // 같은 곡 안에서만 마디별로 빌린다. 다른 파트의 가사를 원문이나 재생 시각에 쓰지 않는다.
-    const targets=new Set([all ? staff : score.tracks[S.trackIndex]]);
-    if(allPartsOn())for(const t of score.tracks)if(electricPart(t))targets.add(t);
-    for(const target of targets)if(target)place(target);
+    const target=all?staff:score.tracks[S.trackIndex];
+    if(!target)return;
+    place(target);
     function place(target){
-      const vocal = Math.floor(partRank(target))===0, electric=electricPart(target);
-      if (!vocal && !electric && !score.__wordClock) return;
-      if (!electric && !score.__wordClock && source === target &&
-          !target.staves[0].bars.some(b=>b.voices[0]?.beats.some(x=>x.__lyA==='T'))) return;
-      const lines=electric&&!score.__wordClock?new Map(bars):bars;
-      if(lines!==bars)for(const t of score.tracks)if(t!==target&&t!==source)collect(t,lines);
-      const map = notationLyrics(score,target,vocal ? lines : melodyPositions(score,lines),vocal);
+      const vocal=Math.floor(partRank(target))===0;
+      // 베이스 등에서 가져온 음절이 이웃 마디의 멜로디 가사에 섞이지 않게 한다.
+      const fixedBars=owners.size>0;
+      const map=notationLyrics(score,target,vocal||fixedBars?bars:melodyPositions(score,bars),vocal,fixedBars);
       for(const st of target.staves) for(const bar of st.bars) for(const v of bar.voices) for(const b of v.beats) {
-        if(electric && !score.__wordClock && v.beats.some(bt=>bt.__ly?.some(s=>String(s).trim())))continue;
-        if ((vocal||electric) && !lines.has(bar.index) && !v.beats.some(bt=>map.has(bt))) continue;
+        if(!bars.has(bar.index)&&!v.beats.some(bt=>map.has(bt)))continue;
+        // 원본 가사는 __ly에 보존하고 원래 박에 있는 음절은 그대로 둔다.
+        if(target===owners.get(bar.index) && v.beats.some(bt=>bt.__ly?.some(s=>String(s).trim())) &&
+            !v.beats.some(bt=>bt.__lyA==='T'))continue;
         const sol=(b.lyrics || []).filter(x=>String(x)[0]===SOLFA_MARK);
         const verses = (b.lyrics || []).filter(x=>String(x)[0]!==SOLFA_MARK).slice(1);
         if(map.has(b)) { if(!sol.length) sol.push(SOLFA_GAP); sol.push(map.get(b)); }
@@ -18396,7 +18395,7 @@ const GPV_BOOST = (() => {
       finally { if (WARP.busy === key) WARP.busy = ''; try { stemNote(''); } catch (e) { /* 무시 */ } if (!WARP.busy) prepEnd('warp'); }
     }, 30);
   }
-  function auxLabel() { try { if (S.score) renderHeader(); syncAlgoDraw(false); } catch (e) { /* 무시 */ } try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 소리 연결됨' : '🎵 소리·동영상 연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
+  function auxLabel() { try { if (S.score) renderHeader(); syncAlgoDraw(false); } catch (e) { /* 무시 */ } try { const rb = document.getElementById('btnReconv'); if (rb && AUX.name && S.score && S.mode !== 'doc') rb.hidden = false; } catch (e) { /* 무시 */ } { const ob = document.getElementById('btnAuxOther'); if (ob) ob.hidden = !AUX.name; } const t = document.getElementById('btnAuxText'); if (t) t.textContent = AUX.name ? '🎵 음원연결됨' : '🎵 음원연결'; const b = document.getElementById('btnAux'); if (b) { b.style.background = AUX.name ? '#1f9d55' : ''; b.style.color = AUX.name ? '#fff' : ''; b.style.borderColor = AUX.name ? '#15803d' : ''; } }
   function auxRerender() {
     try { JANK.mark('악보 다시 그리기(음원)', { playing: !!S.playing }); } catch (e) { /* 무시 */ }
     if (NE.pending) { NE.pending = false; applySolfa(S.score); }
@@ -32777,7 +32776,10 @@ const GPV_BOOST = (() => {
         used.add(item.kind); additions.push(item); extra.set(item.kind,item.row);
       }
       if(!used.has('보컬') && !sc.tracks.some(t=>partRank(t)===0)){
-        additions.push({t:partVocalStrip(copy(),-1).track,kind:'보컬',score:owner});
+        // 표시용 빈 보컬의 복제 가사가 실제 멜로디·베이스보다 우선하지 않게 한다.
+        const top=partVocalStrip(copy(),-1).track;
+        for(const st of top.staves)for(const bar of st.bars)for(const v of bar.voices)for(const b of v.beats)b.lyrics=null;
+        additions.push({t:top,kind:'보컬',score:owner});
       }
       if(!additions.length)return null;
       const n=owner.masterBars.length, basePts=(AUX.sync || S.ensTiming?.sync || selection?.anchor?._m?.sync)?.pts;

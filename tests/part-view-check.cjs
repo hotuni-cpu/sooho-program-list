@@ -9,7 +9,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.routeWebSocket('**/*',ws=>ws.close());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8')
-   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,drawScoreHeaders,loadScore,viewIdx,openFiles,LAST};')
+   .replace('    createApi();','    createApi();\n    window.testPart={S,AT,applySolfa,orderedPartIndices,drawScoreHeaders,loadScore,viewIdx,openFiles,LAST};')
    .replace('    S.partVocal = (redo)', '    S.testAdd=partAdd; S.partVocal = (redo)')
    .replace('restoreLast().then(ok =>','if(sessionStorage.testRestore) restoreLast().then(ok =>')
    .replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
@@ -85,8 +85,15 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       });
       assert.match(data[0],/함께/);assert.match(data[0],/원래/);assert.doesNotMatch(data[1],/함께/);
     };
+    async function checkTop(){
+      const rows=await page.evaluate(()=>{const sc=testPart.S.partSheet?.score||testPart.S.score;return testPart.orderedPartIndices(sc).map(i=>sc.tracks[i]).map(t=>[t.name,t.staves.flatMap(s=>s.bars.flatMap(b=>b.voices.flatMap(v=>v.beats.flatMap(bt=>bt.lyrics||[])))).join(' ')])});
+      console.log('top',rows.map(([n,w])=>[n,w.slice(0,55)]));
+      assert.equal(rows[0][0],'보컬');
+      assert.match(rows[0][1],/함께/);
+      assert.doesNotMatch(rows.slice(1).map(r=>r[1]).join(''),/함께|원래/);
+    }
     await ready('');
-    await checkElectric();
+    await checkTop();
     await page.locator('#btnHz').click();
     await page.waitForFunction(()=>testPart.S.hz && testPart.S.layoutReady);
     for(const part of ['베이스','일렉기타 1','드럼']){
@@ -95,6 +102,8 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
       await page.locator('#btnStaves').click();
       await ready(part);
       if(part==='일렉기타 1')await checkElectric();
+      const lines=await page.evaluate(()=>testPart.S.api.tracks[0].staves[0].bars.flatMap(b=>b.voices.flatMap(v=>v.beats.map(x=>x.lyrics||[]))));
+      assert(lines.some(line=>line[1]?.includes('함께')),part+JSON.stringify(lines));
       assert.equal(await page.evaluate(()=>localStorage.getItem('gpv.myInst')),part);
       assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.filter(t=>t.name!=='보컬').map(t=>t.name)),['일렉기타 1','베이스','드럼']);
       await page.locator('#btnMyInst').click();await page.locator('#myInstPop [data-i="모든 파트"]').click();
@@ -105,6 +114,20 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     await page.locator('#btnStaves').click();
     await page.waitForFunction(()=>testPart.S.layoutReady && testPart.S.api.tracks.length===1 && !document.querySelector('#paper.no-part'),null,{timeout:6000});
     assert.deepEqual(errors,[]);
+    const lyrics=await page.evaluate(()=>{
+      const {AT,S,applySolfa}=testPart;
+      localStorage.setItem('gpv.myInst','모든 파트');
+      const sc=AT.importer.ScoreLoader.loadAlphaTex('\\tempo 90 . \\track "보컬" \\staff {score} \\tuning piano \\instrument 53 :4 a4 b4 c5 d5 | a4 b4 c5 d5 \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 :4 3.4 5.3 2.4 0.3 | 3.4 5.3 2.4 0.3',S.api.settings);
+      const beats=(i,j)=>sc.tracks[i].staves[0].bars[j].voices[0].beats;
+      beats(0,0)[0].lyrics=['멜로디'];
+      beats(1,0)[0].lyrics=['중복'];
+      beats(1,1)[0].lyrics=['베이스가사'];
+      applySolfa(sc);
+      const words=i=>[0,1].map(j=>beats(i,j).flatMap(b=>(b.lyrics||[]).slice(1)).join('').replace(/[^가-힣]/g,''));
+      return [words(0),words(1),beats(1,0)[0].__ly[0]];
+    });
+    assert.match(lyrics[0][0],/멜로디/);assert.match(lyrics[0][1],/베이스가사/);
+    assert.doesNotMatch(lyrics[1].join(''),/중복|베이스가사/);assert.equal(lyrics[2],'중복');
     console.log('PASS three instruments to one, restore all, unavailable previous part');
     return;
   }

@@ -23,6 +23,9 @@ def handle(route):
         data=req.post_data_json
         if data['key']!='test-admin':
             return route.fulfill(status=403,json={},headers=headers)
+        if data['action'] in ('claude-file','gpt-file'):
+            assert data['action']==data['who']+'-file'
+            rows.append(dict(who=data['who'],id=data['id'],parent=data['parent'],text=data['text'],source=data['action'],at=1797759600000))
         if data['action']=='add':
             data.pop('key')
             rows.append(dict(data,at=1797759600000))
@@ -120,25 +123,50 @@ with sync_playwright() as pw:
     files['D:/AI/sooho-room/gpt.json']=json.dumps(draft)
     files['D:/AI/sooho-room/claude.json']=json.dumps(packet)
     page.reload()
-    page.locator('section').nth(1).locator('.preview p').wait_for()
-    assert boxes.nth(1).input_value()==packet['text']
-    assert gpt.locator('.preview p').inner_text()=='PC test'
-    boxes.nth(1).fill('')
-    assert boxes.nth(2).input_value()=='PC test' and len(rows)==4
+    page.locator('#bridge span').filter(has_text='저장됨').wait_for()
+    assert page.locator('section').nth(1).locator('article p').inner_text()==packet['text']
+    assert boxes.nth(1).input_value()==''
+    page.locator('#gptBridge span').filter(has_text='저장됨').wait_for()
+    assert boxes.nth(2).input_value()=='' and len(rows)==6
     page.locator('#exportTask').click()
     page.get_by_text('선택한 지시만',exact=False).wait_for()
-    assert json.loads(files['D:/AI/sooho-room/task-'+rows[-1]['id']+'.json'])['text']==rows[-1]['text']
-    page.get_by_text('초안 저장',exact=True).click()
+    assert json.loads(files['D:/AI/sooho-room/task-'+rows[3]['id']+'.json'])['text']==rows[3]['text']
     gpt.locator('article:not(.preview) p').filter(has_text='PC test').wait_for()
     assert not gpt.locator('.preview').count() and gpt.locator('article').count()==1
-    page.locator('section .load').nth(2).click()
-    page.get_by_text('이미 저장한 답변',exact=False).wait_for()
-    assert len(rows)==5 and rows[-1]['parent']==rows[-2]['id']
+    page.evaluate('checkReplies()')
+    assert len(rows)==6 and rows[-1]['parent']==rows[3]['id']
     boxes.nth(2).fill('새 답변')
     assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
     save(2,'새 답변')
     assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
-    for n in range(3,10):save(0,f'추가 지시 {n}')
+    for n in range(3,7):save(0,f'추가 지시 {n}')
+    page.wait_for_function("document.querySelector('#shareState').textContent.includes('새 지시를 PC에 저장했습니다')")
+    assert 'D:/AI/sooho-room/task-'+rows[-1]['id']+'.json' in files
+    old_count=len(rows)
+    first=dict(who='claude',number=1,minute=rows[0]['at']//60000,text='첫 지시 회신')
+    def check_reply(data):
+        files['D:/AI/sooho-room/claude.json']=json.dumps(data)
+        page.wait_for_function('!checking')
+        page.evaluate('checkReplies()')
+    page.locator('#bridge button').click()
+    check_reply(first)
+    assert len(rows)==old_count
+    files['D:/AI/sooho-room/claude.json']=json.dumps(dict(first,minute=0))
+    page.locator('#bridge button').click()
+    page.wait_for_function('!checking')
+    check_reply(dict(first,who='gpt'))
+    assert len(rows)==old_count
+    boxes.nth(0).fill('작성 중')
+    files['D:/AI/sooho-room/claude.json']=json.dumps(first)
+    page.locator('#bridge span').filter(has_text='지시 1 · 클로드 답변 저장됨').wait_for(timeout=3000)
+    check_reply(first)
+    assert len(rows)==old_count+1 and rows[-1]['parent']==rows[0]['id']
+    assert boxes.nth(0).input_value()=='작성 중'
+    assert page.locator('.request[aria-pressed=true] time').inner_text().startswith('지시 6 ·')
+    assert page.locator('.request').first.locator('.received').count()==1
+    page.locator('.request').first.click()
+    assert page.locator('section').nth(1).locator('article p').last.inner_text()==first['text']
+    for n in range(7,10):save(0,f'추가 지시 {n}')
     assert page.locator('.request').last.get_attribute('aria-pressed')=='true'
     assert page.locator('.request').last.evaluate('e=>e.getBoundingClientRect().bottom<=e.parentElement.getBoundingClientRect().bottom+1')
     assert page.locator('.request').last.locator('time').inner_text().startswith('지시 9 ·')

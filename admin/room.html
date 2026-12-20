@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>−1 공통 작업실 · 수호</title>
-<meta name="sooho-upgrade" content="2026-12-20 19:29">
+<meta name="sooho-upgrade" content="2026-12-20 19:35">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
 main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
@@ -21,6 +21,9 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-weight:400}
 .empty{text-align:center;color:#65705e;padding:60px 5px;font-size:14px}
 .preview{background:#f5fce9;border:1px solid #bbd793}
 .preview small{font-weight:700;color:#416423}
+.bridge{padding:6px 10px;border-bottom:1px solid #e0ead8;font-size:13px;color:#415f26;overflow-wrap:anywhere}
+.bridge button{padding:4px 8px;margin-right:6px;font-size:13px}
+.received{display:block;color:#336610;font-weight:bold}
 .preview p{line-height:1.7;margin-bottom:0}
 form{padding:14px;border-top:1px solid #e6edde}textarea{display:block;width:100%;resize:vertical;min-height:86px;max-height:30vh;padding:11px}
 .tools{justify-content:space-between;margin-top:10px;flex-wrap:wrap}.primary{background:#b9ee68;border-color:#a2d853}
@@ -144,8 +147,13 @@ function render(){
     entries.forEach((r,i)=>{
       const card=elem(owner?'button':'article','',owner?'request':'');
       const date=new Date(r.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-      card.append(elem('time',(owner?'지시 '+(i+1):'직접 기록')+' · '+date),elem('p',r.text));
+      card.append(elem('time',(owner?'지시 '+(i+1):r.source==='claude-file'?'클로드 PC 파일':r.source==='gpt-file'?'GPT PC 파일':'직접 기록')+' · '+date),elem('p',r.text));
       if(owner){
+        const received=['claude','gpt'].map(author=>{
+          const count=rows.filter(x=>x.parent===r.id&&x.who===author).length;
+          return count?(author==='gpt'?'GPT':'클로드')+' '+count+'건':'';
+        }).filter(Boolean);
+        if(received.length)card.append(elem('small',received.join(' · '),'received'));
         card.setAttribute('aria-pressed',r.id===selected);
         card.onclick=()=>{if(!busy){selected=r.id;render();statusBox.textContent='선택한 지시의 피드백을 보여 드립니다.'}};
       }else{
@@ -196,10 +204,11 @@ async function sync(who,entered){
     if(!who){scores=validScores(data.scores)?data.scores:null;showScores()}
     if(who)drafts.delete(draftKey(who));
     if(who==='owner')selected=body.id;
-    const firstOpen=grid.hidden;
+
     grid.hidden=$('footer').hidden=false;render();
-    statusBox.textContent=who?'저장했어요. AI 대화창에는 자동 전송되지 않습니다.':'지시를 선택하면 두 답변을 나란히 볼 수 있어요.';
-    if((firstOpen||!who) && selected && localStorage.getItem('sooho.pcToken'))readPC(null);
+    statusBox.textContent=who==='owner'&&shareEnabled()?'작업실에 저장했어요. PC 전달 상태는 왼쪽에서 확인하세요.':who?'작업실에 저장했습니다.':'지시를 선택하면 두 답변을 나란히 볼 수 있어요.';
+    if(!who||who==='owner')setTimeout(checkReplies,0);
+    if(who==='owner'&&shareEnabled())exportTask(rows.find(task=>task.id===body.id),true);
   }catch(e){if(token===epoch)statusBox.textContent=e.message+' 입력한 내용은 이 창에 남겨 두었습니다.'}
   finally{
     busy=false;grid.inert=false;
@@ -217,6 +226,62 @@ async function pc(op,path,text){
     body:JSON.stringify({op,path:folder+path,text})});
   if(!r.ok)throw Error('offline');
   return (await r.json()).v;
+}
+// Only the signed-in administrator's tab can save replies from these two local files.
+const channels={claude:{name:'클로드'},gpt:{name:'GPT'}};
+let checking=false;
+async function checkReplies(){
+  if(checking||busy||grid.hidden||document.hidden)return;
+  checking=true;
+  try{
+    for(const who of ['claude','gpt'])await checkReply(who);
+  }finally{checking=false}
+}
+async function checkReply(who){
+  const channel=channels[who], bridgeStatus=channel.status;
+  if(!channel.automatic||busy||grid.hidden||Date.now()<channel.retryAt)return;
+  if(!localStorage.getItem('sooho.pcToken'))return bridgeStatus('PC 미연결 · 파일 선택을 이용하세요.');
+  const key=activeKey(),session=epoch;
+  if(!key)return;
+  try{
+    let packet;
+    try{
+      const raw=await pc('readText',who+'.json');
+      if(!raw||raw.length>160000)throw Error();
+      packet=JSON.parse(raw.replace(/^\uFEFF/,''));
+    }catch{
+      channel.retryAt=Date.now()+5000;
+      return bridgeStatus('PC 도우미 또는 '+who+'.json 대기 중');
+    }
+    if(!channel.automatic||session!==epoch||busy||grid.hidden||key!==activeKey())return;
+    const tasks=rows.filter(r=>r.who==='owner');
+    const task=packet?.parent?tasks.find(r=>r.id===packet.parent):
+      Number.isInteger(packet?.number)?tasks[packet.number-1]:null;
+    if(!task||(!packet.parent&&packet.minute!==Math.floor(task.at/60000))||
+       packet.who!==who||typeof packet.text!=='string'||!packet.text.trim()||packet.text.length>20000)
+      return bridgeStatus('답변과 일치하는 지시를 확인할 수 없습니다.');
+    const number=tasks.indexOf(task)+1;
+    const matches=r=>r.parent===task.id&&r.who===who&&r.text===packet.text;
+    const done='지시 '+number+' · '+channel.name+' 답변 저장됨';
+    if(rows.some(matches))return bridgeStatus(done);
+    const res=await fetch('https://sooho-sound.hotuni.workers.dev/admin-room',{
+      method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:who+'-file',id:crypto.randomUUID(),key,who,parent:task.id,text:packet.text}),
+      signal:AbortSignal.timeout(12000)
+    });
+    if(session!==epoch||key!==activeKey())return;
+    if(res.status===403)return lock();
+    if(!res.ok)throw Error();
+    const data=await res.json();
+    if(session!==epoch||key!==activeKey()||grid.hidden)return;
+    if(!Array.isArray(data.rows)||!data.rows.some(matches))throw Error();
+    if(busy)return;
+    if(data.rows.length>=rows.length)rows=data.rows;
+    if(!rows.some(matches))return;
+    const draft=drafts.get(who+task.id);
+    if(draft?.pc&&draft.text===packet.text)drafts.delete(who+task.id);
+    render();bridgeStatus(done);
+  }catch{channel.retryAt=Date.now()+10000;if(session===epoch)bridgeStatus('저장 확인 실패 · 다시 확인합니다.')}
 }
 function stage(packet,who,target){
   if(grid.hidden||busy||target!==selected)return false;
@@ -247,22 +312,6 @@ $('#openFile').onchange=async e=>{
     stage(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),who,target);
   }catch(err){statusBox.textContent=err instanceof SyntaxError?'답변 JSON 파일을 선택하세요.':err.message}
 };
-async function readPC(who){
-  const target=selected, session=epoch;
-  for(const author of who?[who]:['gpt','claude']){
-    let packet;
-    try{packet=JSON.parse((await pc('readText',author+'.json')).replace(/^\uFEFF/,''))}
-    catch{
-      if(who&&session===epoch&&target===selected){
-        panels[who].load.textContent='파일 선택';panels[who].load.onclick=()=>pick(who,selected);
-        statusBox.textContent='PC 도우미에서 읽지 못했어요. 파일 선택으로 '+author+'.json을 열어 주세요.';
-      }
-      continue;
-    }
-    if(session!==epoch||target!==selected)return;
-    try{stage(packet,author,target)}catch(err){if(who)statusBox.textContent=err.message}
-  }
-}
 $('#claudeGuide').onclick=()=>{
   const task=rows.find(r=>r.id===selected&&r.who==='owner');
   if(!task)return;
@@ -276,15 +325,21 @@ $('#claudeGuide').onclick=()=>{
     '', '수호의 지시', task.text
   ].join('\n'),'선택한 지시와 답변 형식을 복사했어요. 클로드 대화창에 붙여넣으세요.');
 };
-$('#exportTask').onclick=async()=>{
-  const task=rows.find(r=>r.id===selected&&r.who==='owner');
+function shareEnabled(){return $('#share').checked}
+$('#exportTask').onclick=()=>exportTask(rows.find(r=>r.id===selected&&r.who==='owner'),false);
+async function exportTask(task,auto){
   if(!task||!(/^[0-9a-f-]{36}$/).test(task.id))return;
+  const session=epoch;
   const name='task-'+task.id+'.json', text=JSON.stringify({parent:task.id,at:task.at,text:task.text});
   try{
     if(!await pc('exists',name))await pc('writeText',name,text);
     if(await pc('readText',name)!==text)throw Error('different');
+    if(session!==epoch)return;
+    if(auto){$('#shareState').textContent='새 지시를 PC에 저장했습니다. AI 읽음 여부는 미확인입니다.';return}
     statusBox.textContent='선택한 지시만 '+folder+name+'에 저장했습니다. AI가 읽었는지는 아직 확인되지 않았습니다.';
   }catch{
+    if(session!==epoch)return;
+    if(auto){$('#shareState').textContent='PC 전달 실패 · 선택 지시를 PC에 저장해 주세요.';return}
     const a=elem('a','');a.download=name;a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
     statusBox.textContent='PC 폴더에 연결되지 않아 선택한 지시 파일을 브라우저로 내려받도록 요청했습니다.';
@@ -306,13 +361,40 @@ Object.entries(labels).forEach(([who,label],i)=>{
       b.onclick=()=>addScore(who,delta);p.score.append(b);
     }
     find('h2').after(p.score);
+    const bar=elem('div',''),toggle=elem('button',''),msg=elem('span','');
+    bar.id=who==='claude'?'bridge':'gptBridge';bar.className='bridge';toggle.type='button';bar.append(toggle,msg);
+    p.score.after(bar);
+    const channel=channels[who],pref='room.'+who+'.paused';
+    channel.automatic=localStorage.getItem(pref)!=='1';channel.retryAt=0;
+    channel.status=message=>{if(msg.textContent!==message)msg.textContent=message};
+    function update(){
+      toggle.textContent=channel.automatic?'자동 저장 켜짐':'자동 저장 꺼짐';
+      toggle.setAttribute('aria-pressed',String(channel.automatic));
+      channel.status(channel.automatic?'PC 파일 확인 중':'파일 선택으로 불러오세요.');
+    }
+    toggle.onclick=()=>{
+      channel.automatic=!channel.automatic;channel.retryAt=0;
+      localStorage.setItem(pref,channel.automatic?'0':'1');
+      update();checkReplies();
+    };
+    update();
+  }else{
+    const bar=elem('div','','bridge'),label=elem('label',''),box=elem('input',''),msg=elem('span','');
+    box.type='checkbox';box.id='share';box.style.cssText='display:inline;width:auto;margin:4px';
+    box.checked=localStorage.getItem('room.share')!=='0'&&!!localStorage.getItem('sooho.pcToken');
+    label.append(box,'새 지시를 PC 폴더에 공유');
+    label.title='D:/AI/sooho-room에 지시 내용이 파일로 저장됩니다.';
+    msg.id='shareState';msg.style.display='block';
+    msg.textContent='두 AI의 대화가 자동으로 시작되지는 않습니다.';
+    box.onchange=()=>{localStorage.setItem('room.share',box.checked?'1':'0');msg.textContent=box.checked?'새 지시를 D:/AI/sooho-room에 저장합니다.':'새 지시는 작업실에만 저장합니다.'};
+    bar.append(label,msg);find('h2').after(bar);
   }
   p.box.placeholder=i?label+'을 붙여넣으세요.':'두 AI에게 전달할 지시를 적어 주세요.';
   p.box.setAttribute('aria-label',label);p.submit.textContent=i?'답변 저장':'지시 저장';
   p.copy.hidden=i===0;p.copy.onclick=()=>copyText(rows.find(r=>r.id===selected).text);
   p.load=find('.load');p.load.hidden=i===0;
-  if(i&&!localStorage.getItem('sooho.pcToken'))p.load.textContent='파일 선택';
-  p.load.onclick=()=>localStorage.getItem('sooho.pcToken')?readPC(who):pick(who,selected);
+  p.load.textContent='파일 선택';
+  p.load.onclick=()=>pick(who,selected);
   if(i)p.box.onpaste=e=>{
     const raw=e.clipboardData?.getData('text/plain')?.trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
     if(!raw?.startsWith('{'))return;
@@ -340,6 +422,8 @@ Object.entries(labels).forEach(([who,label],i)=>{
   find('form').onsubmit=e=>{e.preventDefault();sync(who)};
 });
 $('#refresh').onclick=()=>sync();
+setInterval(checkReplies,1000);
+document.addEventListener('visibilitychange',checkReplies);
 $('#login').onsubmit=e=>{
   e.preventDefault();
   if(busy)return;

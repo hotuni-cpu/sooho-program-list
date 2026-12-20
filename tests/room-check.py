@@ -4,6 +4,7 @@ import sys,json
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 rows=[]
+scores={'claude':0,'gpt':0}
 files={}
 def handle(route):
     req=route.request
@@ -25,7 +26,9 @@ def handle(route):
         if data['action']=='add':
             data.pop('key')
             rows.append(dict(data,at=1797759600000))
-        return route.fulfill(json=dict(admin=True,rows=rows),headers=headers)
+        if data['action']=='score':
+            scores[data['who']]+=data['delta']
+        return route.fulfill(json=dict(admin=True,rows=rows,scores=scores),headers=headers)
     for path in ('index.html','admin/room.html'):
         if req.url=='https://hotuni-cpu.github.io/sooho-program-list/'+path:
             return route.fulfill(path=root/path,content_type='text/html; charset=utf-8')
@@ -49,6 +52,14 @@ with sync_playwright() as pw:
     page.locator('a[href="admin/room.html"]').click()
     fr=page
     boxes=fr.locator('textarea')
+    assert page.locator('.score strong').all_text_contents()==['0점','0점']
+    for _ in range(5):page.get_by_label('클로드 1점 더하기').click()
+    page.get_by_label('클로드 1점 빼기').click()
+    page.get_by_label('GPT 1점 빼기').click()
+    page.get_by_text('점수 저장 완료 · 클로드 4점 · GPT -1점').wait_for()
+    page.reload()
+    page.locator('#grid').wait_for()
+    assert page.locator('.score strong').all_text_contents()==['4점','-1점']
     def save(i,text):
         boxes.nth(i).fill(text)
         fr.locator('#grid .primary').nth(i).click()
@@ -65,6 +76,9 @@ with sync_playwright() as pw:
     assert '대비' in fr.locator('section').nth(2).inner_text()
     if len(sys.argv)>1: page.screenshot(path=sys.argv[1])
     fr.locator('.request').first.click()
+    assert boxes.nth(1).input_value()=='미저장'
+    page.get_by_label('GPT 1점 더하기').click()
+    page.get_by_text('점수 저장 완료 · 클로드 4점 · GPT 0점').wait_for()
     assert boxes.nth(1).input_value()=='미저장'
     boxes.nth(1).fill('')
     draft={'who':'gpt','number':2,'minute':rows[-1]['at']//60000,'text':'PC test'}

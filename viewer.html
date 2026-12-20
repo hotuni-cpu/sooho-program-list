@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 18:36">
+  <meta name="sooho-upgrade" content="2026-12-20 18:42">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -29429,28 +29429,6 @@ const GPV_BOOST = (() => {
     const end = enc.flush(); if (end.length) out.push(end);
     return new Blob(out, { type: 'audio/mpeg' });
   }
-  /* GP 저장과 함께, 같은 곡 이름으로 보기 옵션(.옵션.json)과 연결한 음원(.음원.mp3 등)을 따로 내려받는다 */
-  async function saveExtras(title) {
-    const files = [[title + '.옵션.json', new Blob([JSON.stringify({ v: 1, title, opts: window.gpvOpts.capture(), at: Date.now() }, null, 2)], { type: 'application/json' })]];
-    if (AUX.name && AUX.bytes) {
-      const ext = (String(AUX.name).match(/\.[A-Za-z0-9]+$/) || ['.mp3'])[0];
-      files.push([title + '.음원' + ext, new Blob([AUX.bytes], { type: AUX.type || 'audio/mpeg' })]);
-    }
-    /* 악기별로 나눠 둔 줄기가 있으면 줄기마다 mp3 로 (하나가 실패해도 나머지는 저장) */
-    if (AUX.stemKey && window.StemEngine) {
-      for (const src of ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano']) {
-        try { const blob = await stemMp3Blob(AUX.stemKey, src); if (blob) files.push([title + '.줄기-' + STEM_KO[src] + '.mp3', blob]); }
-        catch (e) { console.warn('줄기 저장 실패', src, e); }
-      }
-    }
-    for (const [name, blob] of files) {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.appendChild(a); a.click(); a.remove();
-      await new Promise(r => setTimeout(r, 700));
-      setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-    }
-  }
-  // 지금 악보를 GP(기타프로 7) 파일 바이트로. dropAudio 면 연결한 소리는 넣지 않는다
   /* ---------- 원본(PDF·사진)을 .gp 파일 안에 함께 (2026-12-05 수호) ----------
      기타프로 파일(zip) 안에 「Content/sooho-src/원본이름」으로 원본을 넣어 저장 → 이 .gp 를 어느 기기의 1번에서 열어도 「📄 원본 열기」「새로 변환」이 된다.
      기타프로 프로그램은 모르는 파일을 건너뛴다(악보는 Content/score.gpif). 원본이 너무 크거나 손상됐으면 저장 전에 알린다 */
@@ -29572,56 +29550,84 @@ const GPV_BOOST = (() => {
     }
     return cnt;
   }
-  function gpExportBytes(dropAudio) {
+  function gpExportBytes(dropAudio,score=S.score,indices=null) {
     try { sugModelRestore(); } catch (e) { /* 무시 */ }
     const Exp = AT.exporter && AT.exporter.Gp7Exporter;
-    if (!S.score || !Exp) throw new Error('GP 저장을 쓸 수 없어요');
-    noteGuard(S.score);   // 줄·프렛이 잘못된 음이 있으면 저장이 「reading 'find'」로 멈췄다 (2026-12-05)
+    if (!score || !Exp) throw new Error('GP 저장을 쓸 수 없어요');
+    noteGuard(score);   // 줄·프렛이 잘못된 음이 있으면 저장이 「reading 'find'」로 멈췄다 (2026-12-05)
     let bytes;
-    const hid = !lyricOn() || S.score.tracks.length > 1 || !!S.score.__wordClock ||
-      S.score.masterBars.some(m=>m.__narration);
-    if (hid) applySolfa(S.score, true);
-    // 공유용 GP는 음원 분리. 직접 저장하는 드럼 GP는 큰 음원도 함께 보관한다.
-    const bigAux = !!(S.score.backingTrack && (dropAudio || (AUX.name && AUX.bytes && AUX.bytes.length > 25 * 1048576 && !S.score.tracks.some(t=>t.isPercussion)))), keepBt = bigAux ? S.score.backingTrack : null;
-    if (bigAux) S.score.backingTrack = undefined;
+    const hid = !lyricOn() || score.tracks.length > 1 || !!score.__wordClock ||
+      score.masterBars.some(m=>m.__narration);
+    if (hid) applySolfa(score, true);
+    // 내보낼 악보에만 선택한 순서와 음원 제외를 적용한다.
+    // GPIF의 마디도 masterBar.score.tracks를 참조하므로 같은 객체에서 동기 내보내기 직후 복원한다.
+    const tracks=score.tracks,backing=score.backingTrack;
+    const selected=indices?indices.map(i=>tracks[i]):tracks;
+    const original=selected.map(t=>t.index);
     /* X~ (X 에 슬라이드 아웃)는 파일에 「소리 나는 음 + 슬라이드 아웃」으로 적는다 — 기타프로에서 X 는 소리 없는 음이라 슬라이드 아웃이 사라졌다
        (2026-12-02 수호: 「기타프로에서 돌려보니 슬라이드아웃으로 기록이 안 되어 있네」). 재생할 때와 같은 음(프렛이 없으면 7프렛). 저장 뒤 화면은 X 그대로 */
     const xsl = [];
-    try { S.score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const o = n.hammerPullOrigin; if (o && (!o.isHammerPullOrigin || o.hammerPullDestination !== n)) n.hammerPullOrigin = null; })))))); } catch (e) { /* 무시 */ }   // 지운 해머링의 남은 도착 표시
-    try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xsl.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } }); bytes = new Exp().export(S.score, S.api.settings); }
-    finally { try { xsl.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e2) { /* 무시 */ } if (bigAux) S.score.backingTrack = keepBt; if (hid) applySolfa(S.score); }
+    try { score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => (bt.notes || []).forEach(n => { const o = n.hammerPullOrigin; if (o && (!o.isHammerPullOrigin || o.hammerPullDestination !== n)) n.hammerPullOrigin = null; })))))); } catch (e) { /* 무시 */ }   // 지운 해머링의 남은 도착 표시
+    try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xsl.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } });
+      if(dropAudio)score.backingTrack=undefined;
+      score.tracks=selected;
+      selected.forEach((t,i)=>t.index=i);
+      bytes = new Exp().export(score, S.api.settings);
+    }
+    finally {
+      score.tracks=tracks;score.backingTrack=backing;
+      selected.forEach((t,i)=>t.index=original[i]);
+      try { xsl.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e2) { /* 무시 */ } if (hid) applySolfa(score); }
     /* 보컬이 완성한 노래방 자막도 파일 안에 (2026-12-12 17:11 수호: 「이 악보부터 바꾸고 서버에도 바꿔 줘」) — 공유 악보로 올리면 다른 기기·보컬도 같은 자막 */
     try { const L = voxUserGet(); if (L) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(JSON.stringify({ v: 1, lines: L })); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/vox.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/vox.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('보컬 자막 넣기', e); }
-    if (S.score.__wordClock?.n === S.score.masterBars.length) bytes = writeWordClock(bytes,S.score.__wordClock);
-    bytes=writeNarrations(bytes,S.score.masterBars);
-    return { bytes, bigAux };
+    if (score.__wordClock?.n === score.masterBars.length) bytes = writeWordClock(bytes,score.__wordClock);
+    bytes=writeNarrations(bytes,score.masterBars);
+    return { bytes };
+  }
+  function gpDownloadTarget(){
+    if(allPartsOn()){
+      const score=partSheet(S.score)||S.score;
+      const indices=orderedPartIndices(score).filter(i=>{
+        const t=score.tracks[i];
+        // 가사를 배치하기 위해 임시로 만든 빈 보컬은 내보내지 않는다.
+        return score===S.score || S.partSheet.sourceTracks[i]!=null || partRank(t)!==0 ||
+          score.masterBars.some((_,k)=>barHasAny(t,k));
+      });
+      return {score,indices,label:ALLP};
+    }
+    const score=S.score,i=S.trackIndex,t=score.tracks[i];
+    if(!t||el.paper.classList.contains('no-part'))return null;
+    const name=shPartNames(score)[i],kind=gpInstrument(t);
+    return {score,indices:[i],label:instrumentLabel(name)?name:kind||name};
   }
   async function saveAsGp() {
     try { sugModelRestore(); } catch (e) { /* 무시 */ }
     const Exp = AT.exporter && AT.exporter.Gp7Exporter;
     if (!S.score) return;
     if (!Exp) { toast('이 악보 엔진 버전에서는 GP 저장을 쓸 수 없어요.'); return; }
+    if(allPartsOn()&&S.partsReading?.()){toast('파트를 불러오는 중입니다. 모두 열린 뒤 저장해 주세요.');return;}
+    const target=gpDownloadTarget();
+    if(!target?.indices.length){toast('저장할 파트가 없어요. 악기를 선택해 주세요.');return;}
+    const part=target.label.replace(/[\\/:*?"<>|]+/g,'_');
+    const base=saveTitle().replace(/\s*\(([^()]+)\)$/, (full,k)=>instrumentLabel(k)||k===ALLP? '':full);
+    const title=(base||'악보')+'('+part+')';
     let bytes;
-    // 화면에서 가사를 꺼 두었어도 파일에는 원래 가사를 넣는다
-    let bigAux = false;
     const gpLog = (step, e) => { try { window.AIHelp && AIHelp.record && AIHelp.record('gp-save', { title: recTitle(), step, err: e ? String((e && (e.name + ': ' + e.message)) || e) : '', picker: !!window.showSaveFilePicker, dl: !!(window.claude && window.claude.use) }); } catch (er) { /* 무시 */ } };
-    try { const r = gpExportBytes(false); bytes = r.bytes; bigAux = r.bigAux; } catch (e) { console.error(e); gpLog('export', e); toast('GP 파일로 바꾸지 못했어요: ' + ((e && e.message) || e)); return; }
+    try { bytes=gpExportBytes(true,target.score,target.indices).bytes; } catch (e) { console.error(e); gpLog('export', e); toast('GP 파일로 바꾸지 못했어요: ' + ((e && e.message) || e)); return; }
     /* 저장이 안 될 때 Claude 가 악보를 받아 볼 수 있게: 소리를 뺀 악보를 내 기록(dbg/gp)에도 적어 둔다 (12-14 05:08 수호 허락: 「1,2 올려」) */
-    try { const sb = gpExportBytes(true).bytes; if (sb && sb.length < 400000 && window.AIHelp && AIHelp.docSet) { const b64 = await workB64(new Blob([sb])); AIHelp.docSet('dbg/gp', { t: Date.now(), name: S.fileName, title: recTitle(), bars: S.score.masterBars.length, n: sb.length, b64 }); } } catch (e) { /* 무시 */ }
+    try { const sb = bytes; if (sb && sb.length < 400000 && window.AIHelp && AIHelp.docSet) { const b64 = await workB64(new Blob([sb])); AIHelp.docSet('dbg/gp', { t: Date.now(), name: S.fileName, title: recTitle(), bars: S.score.masterBars.length, n: sb.length, b64 }); } } catch (e) { /* 무시 */ }
     try {
       const rec=await currentOriginal(S.fileName);
       if(rec?.files?.length)bytes=await gpAddSrc(bytes,rec.files);
     }catch(e){toast('GP 저장을 중단했어요. '+e.message,6000);return;}
     try { const vs = localStorage.getItem('gpv.vsync.' + recHash(songKey(S.fileName))); if (vs) { const ents = zipList(bytes); if (ents) { const d = new TextEncoder().encode(vs); const keep = ents.filter(e => e.name !== 'Content/sooho-sync/video.json'); keep.push({ nameB: new TextEncoder().encode('Content/sooho-sync/video.json'), flags: 0, method: 0, time: 0, date: 0x21, crc: zcrc(d), cs: d.length, us: d.length, data: d }); bytes = zipMake(keep); } } } catch (e) { console.warn('영상 시각 넣기', e); }   // 저장한 파일을 다른 기기에서 열어도 영상 시각이 따라가게 (아이디어 8번)   // 원본 PDF·사진도 파일 안에
-    if (bigAux) setTimeout(() => toast('연결한 소리는 커서 기타프로 파일에 넣지 않았어요. (악보만 저장)', 5000), 1500);
-    const title = ((S.score.title || '').trim() || S.fileName.replace(/\.[^.]+$/, '') || '악보').replace(/[\\/:*?"<>|]+/g, '_');
     const blob = new Blob([bytes], { type: 'application/octet-stream' });
     /* 2026-12-03 수호: 저장할 때마다 위치를 묻는다 — 저장 창을 열 수 있으면 거기서 저장하고, 못 열면 아래 방식으로 내려받는다 */
     if (window.showSaveFilePicker) {
       try {
         const fh = await window.showSaveFilePicker({ suggestedName: title + '.gp', types: [{ description: 'Guitar Pro 악보', accept: { 'application/octet-stream': ['.gp'] } }] });
         const w = await fh.createWritable(); await w.write(blob); await w.close();
-        toast('「' + fh.name + '」로 저장했어요.', 4000); saveExtras(title).catch(() => {}); return;
+        toast('「' + fh.name + '」로 저장했어요.', 4000); return;
       } catch (e) { if (e && e.name === 'AbortError') { gpLog('picker-abort', e); return; } gpLog('picker', e); console.warn('저장 창을 열지 못해 내려받기로 저장해요', e); }
     }
     // Claude 화면 안에서는 저장 창을 통해 내려받는다 (.gp는 zip 형식이라 .zip으로 받고 이름만 바꾸면 된다)
@@ -29632,7 +29638,6 @@ const GPV_BOOST = (() => {
         const r0 = await Promise.race([dl.save({ filename: title + '.gp.zip', data: blob }).then(() => 'ok'), new Promise(r => setTimeout(() => r('wait'), 20000))]);
         if (r0 === 'wait') { gpLog('dl-wait'); toast('저장 창이 20초 동안 열리지 않았어요. Claude 채팅 쪽에 허락을 묻는 창이 떠 있는지 봐 주세요.', 9000); return; }
         gpLog('dl-ok'); toast('저장했어요. 파일 이름 끝의 ".zip"을 지우면 Guitar Pro에서 열려요.', 6000);
-        saveExtras(title).catch(() => {});
       } catch (e) {
         gpLog('dl', e); toast(e && e.code === 'declined' ? '저장을 취소했어요(저장 허락이 거절됨).' : '저장하지 못했어요: ' + ((e && e.message) || e), 6000);
       }
@@ -29643,8 +29648,7 @@ const GPV_BOOST = (() => {
     a.download = title + '.gp';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    toast('"' + title + '.gp" 파일을 저장했어요. 옵션과 음원도 같이 저장해요.');
-    saveExtras(title).catch(() => {});
+    toast('"' + title + '.gp" 파일을 저장했어요.');
   }
 
   /* ---------- 💾 저장: PDF · GP · JPG (2026-12-02 수호: 「그 단추를 저장으로 바꾸고 pdf,gp,jpg 세가지로 저장할수 있게 해줘」) ----------
@@ -29923,6 +29927,11 @@ const GPV_BOOST = (() => {
       document.addEventListener('pointerdown', e => { if (!m.hidden && !m.contains(e.target)) { m.hidden = true; swallowTap(e); } }, true);   /* 메뉴 안을 누른 것은 닫지 않는다 — 누르는 순간 메뉴가 닫혀 PDF·GP·JPG 단추가 눌리지 않았다 (12-14 05:09 수호: 「기타프로로 다운받기가 안 돼」, 실제 마우스 누름으로 재현) */
     }
     if (!m.hidden) { m.hidden = true; return; }
+    const gp=m.querySelector('[data-k="gp"]'), target=S.score&&gpDownloadTarget();
+    gp.textContent='🎸 GP (기타프로)';
+    const sub=document.createElement('small');
+    sub.textContent=target?target.label+' · 악보만 저장':'저장할 파트 없음';
+    gp.append(sub);
     const r = $('btnSaveGp').getBoundingClientRect();
     m.hidden = false;
     const w = m.offsetWidth;
@@ -32376,6 +32385,7 @@ const GPV_BOOST = (() => {
         toast('공유 파트를 불러오지 못했어요. '+(e.message||'다시 시도해 주세요.'),4500);
       }finally{if(partJob===job){partJob=null;gaugeEnd('partRead');}}
     };
+    S.partsReading=()=>partJob?.owner===S.score;
     S.partsLoading=()=>!!partJob && partJob.owner===S.score && performance.now()-partJob.t<20000;   // 인터넷이 느리면 20초까지만
     S.stopPartRead=()=>{if(partJob){partJob=null;gaugeEnd('partRead');}};
     S.makeLyricSheet=owner=>sharedSheet(owner,null,[]);

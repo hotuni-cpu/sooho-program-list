@@ -36,3 +36,9 @@ Wilkins, J., Seetharaman, P., Wahl, A., & Pardo, B. (2018). VocalSet: A Singing 
 - 109　`ride/mid_ride_bell_vl3_rr1.flac`
 - 112　`htom/mid_htom_center_vl9.flac`
 - 113　`ltom/mid_ltom_offcenter_vl9.flac`
+
+## 어쿠스틱 드럼 세트 01–20
+
+[같은 Virtuosity Drums 녹음](https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc/Samples) · Versilian Studios & Karoryfer Samples · Austin McMahon · CC0 1.0
+
+drum-kits/01.txt부터 20.txt까지는 한 실제 드럼 세트에서 만든 20가지 믹스입니다. 중거리, 오버헤드, 룸, 로파이, 킥과 스네어 근접 마이크 녹음을 조합했습니다. 강도에 따라 2~3개 타격 녹음을 배치하고 주법, 음높이, 잔향 길이와 음량을 조정해 모노 32 kHz Vorbis로 변환했습니다. 보조 타악기와 개별 선택용 소리는 뷰어 내장 Standard 드럼 음색을 유지합니다. SF3 뱅크 128의 프로그램 101~120에 대응합니다.

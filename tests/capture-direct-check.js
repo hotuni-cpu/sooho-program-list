@@ -171,5 +171,20 @@ const fs=require('node:fs');
  });
  assert.deepEqual(dense,[[[4,2,2,4],1],[[4,4,4],2]]);
  console.log('PASS dense bars reflow and fixed count option');
+ const leading=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=1062;c.height=230;
+   const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='black';
+   for(const [top,n] of [[40,5],[130,6]]){
+     for(let i=0;i<n;i++)x.fillRect(100,top+i*10,961,1);
+     for(let i=0;i<=8;i++)x.fillRect(100+i*120,top,2,(n-1)*10+1);
+   }
+   x.fillRect(100,40,2,141);x.fillRect(80,95,4,24);x.fillRect(112,26,7,10);
+   const strip=()=>Cap7.stitch([{w:c.width,h:c.height,g:10,data:x.getImageData(0,0,c.width,c.height).data}],{trimInstrument:true}).strips[0];
+   const f=strip(),lines=Cap7.engrave([f],{perLine:4,header:false,keyEnd:32,firstClefOnly:true,justify:false,tidy:false}).lines;
+   x.fillRect(20,40,80,1);
+   return [f.w,strip().w,lines.map(l=>[l.bars,l.data[(30*l.w+14)*4],l.data[(100*l.w)*4]])];
+ });
+ assert.deepEqual(leading,[962,1062,[[4,0,0],[4,255,48]]]);
+ console.log('PASS trim only empty instrument margin, preserve first clef and left connector');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

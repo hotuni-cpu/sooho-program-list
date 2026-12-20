@@ -5,6 +5,18 @@ const a=process.env.AT_DIST?require(path.resolve(process.env.AT_DIST,'alphaTab.j
 require('../drum-score.js');
 require('../capture7-core.js');
 const D=globalThis.SoohoDrums;
+{
+  const mixed=a.importer.ScoreLoader.loadAlphaTex('\\tempo 73 . \\track "Drums" \\staff {score} \\instrument percussion :8 (36 49) 42 (38 42) :16 42 38 :8 (36 42) 42 (38 42) 42 | :8 36 36 36 36 36 36 36 36',new a.Settings());
+  const [hands,feet]=mixed.tracks[0].staves[0].bars.map(b=>b.voices[0].beats);
+  feet[0].preferredBeamDirection=0;
+  const timing=()=>hands.map(b=>[b.playbackStart,b.playbackDuration,b.notes.length]);
+  const before=timing();
+  D.notation(mixed,a);
+  assert(hands.every(b=>b.preferredBeamDirection===0));
+  assert.equal(feet[0].preferredBeamDirection,0);
+  assert(feet.slice(1).every(b=>b.preferredBeamDirection===1));
+  assert.deepEqual(timing(),before);
+}
 function picture(){
   const w=940,h=510,data=new Uint8ClampedArray(w*h*4);
   function paint(x,y,c){data.set(c? [12,18,30,255]:y<350?[60,75,85,255]:[213,224,240,255],(y*w+x)*4);}

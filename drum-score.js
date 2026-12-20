@@ -849,6 +849,13 @@ function notation(score,a,render=true){
         }
       }
       if(!render)continue;
+      // 한 성부에 손과 발이 섞인 GP는 높은 심벌 때문에 빔이 아래로 뒤집힌다.
+      // 직접 지정한 방향과 반전은 보존하고, 발만 있는 성부는 아래로 둔다.
+      if(v.index===0&&!bar.isMultiVoice){
+        const dir=beats.some(b=>b.notes.some(n=>!foot(n)))?0:1; // alphaTab Up / Down
+        for(const b of beats)if(!b.isRest&&b.preferredBeamDirection==null&&!b.invertBeamDirection)
+          b.preferredBeamDirection=dir;
+      }
       const solo=bar.voices.length===1;
       const ink=v.index%2===1||solo&&beats.some(b=>b.notes.length)&&beats.every(b=>b.notes.every(foot))?blue:red;
       (v.style??=new M.VoiceStyle()).colors.set(M.VoiceSubElement.Glyphs,ink);

@@ -112,6 +112,7 @@ async function fixture(browser,file,phone=true,hz=true,canvas=false,drums=false)
    const checks=await p.evaluate(()=>beamChecks);
    const drum=checks.filter(q=>q.drum);
    console.log({canvas,groups:drum.length,sloped:drum.filter(q=>Math.abs(q.raw[0]-q.raw[1])>0.01).length,flat:drum.filter(q=>q.now[0]===q.now[1]).length});
+   assert(drum.every(q=>q.dir===0),'single-voice drum beams point up');
    assert(drum.length>0);assert(drum.some(q=>Math.abs(q.raw[0]-q.raw[1])>0.01));assert(drum.every(q=>q.now[0]===q.now[1]));
    assert(checks.filter(q=>!q.drum).every(q=>q.raw[0]===q.now[0]&&q.raw[1]===q.now[1]));
    await p.close();

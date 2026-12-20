@@ -46,6 +46,7 @@
  * 기기 명부(devices.json)와 QR 토큰(tokens)은 릴리스 첨부 파일 한 개로 보관한다. 열쇠 원문은 저장하지 않고 SHA-256 값만 둔다.
  */
 import { privateStore } from './private-store.js';
+import { adminRoom } from './admin-room.js';
 import { fullServer, maintenance, update } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import {studyRoute,syncStudies} from './music-study.js';
@@ -788,6 +789,10 @@ export default {
   async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
+    if (new URL(request.url).pathname === '/admin-room') {
+      if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:CORS});
+      return adminRoom(request,env,CORS);
+    }
     if(new URL(request.url).pathname.startsWith('/study/')&&
        (env.SOOHO_FULL!=='1'||request.method==='OPTIONS'||env.SOOHO_STORAGE!=='r2')){
       if(request.headers.has('x-sooho-store'))return json({error:'학습 저장소 전환 전입니다'},409);

@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {adminRoom} from '../worker/admin-room.js';
+let data,rev=0;
+const MODELS={
+ async get(){return data&&{etag:String(rev),json:async()=>JSON.parse(data)}},
+ async put(path,next,{onlyIf}){
+   assert.equal(path,'owner-room/v1/messages');
+   if(data?onlyIf.etagMatches!==String(rev):onlyIf.etagDoesNotMatch!=='*')return null;
+   data=next;return {etag:String(++rev)};
+ }
+};
+const env={ADMIN_KEY:'test-admin',VIEW_KEY:'member',MODELS};
+const run=(args,origin='https://hotuni-cpu.github.io')=>adminRoom(new Request('https://example.invalid/admin-room',{
+ method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({key:'test-admin',...args})
+}),env,{});
+const add={action:'add',who:'owner',parent:null,text:'first',id:crypto.randomUUID()};
+for(const action of ['access','read','add']){
+ assert.equal((await run({...add,action,key:'member'})).status,403);
+ assert.equal((await run({...add,action},'https://claude.ai')).status,403);
+}
+assert.equal((await run(add)).status,200);
+assert.equal((await run(add)).status,200);
+assert.equal(rev,1);
+assert.equal((await run({...add,who:'gpt',parent:crypto.randomUUID()})).status,400);
+for(const who of ['claude','gpt']){
+ const r=await run({...add,who,parent:add.id,id:crypto.randomUUID(),text:who});
+ assert.equal(r.status,200);
+}
+assert.deepEqual((await (await run({action:'read'})).json()).rows.map(r=>r.text),['first','claude','gpt']);
+env.SOOHO_FROZEN='1';
+assert.equal((await run(add)).status,503);
+console.log('PASS: origin, role, deduplication, feedback, freeze');

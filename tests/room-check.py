@@ -1,0 +1,66 @@
+"""Offline three-pane test. Use a fresh Chrome profile and intercept all traffic."""
+from pathlib import Path
+import sys
+from playwright.sync_api import sync_playwright
+root=Path(__file__).resolve().parents[1]
+rows=[]
+def handle(route):
+    req=route.request
+    if req.url.endswith('/admin-room'):
+        headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type'}
+        if req.method=='OPTIONS':
+            return route.fulfill(status=204,headers=headers)
+        data=req.post_data_json
+        if data['key']!='test-admin':
+            return route.fulfill(status=403,json={},headers=headers)
+        if data['action']=='add':
+            data.pop('key')
+            rows.append(dict(data,at=1797759600000))
+        return route.fulfill(json=dict(admin=True,rows=rows),headers=headers)
+    for path in ('index.html','admin/room.html'):
+        if req.url=='https://hotuni-cpu.github.io/sooho-program-list/'+path:
+            return route.fulfill(path=root/path,content_type='text/html; charset=utf-8')
+    route.abort()
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(channel='chrome',headless=True)
+    page=browser.new_page(viewport=dict(width=1380,height=780),service_workers='block')
+    page.set_default_timeout(4500)
+    page.route('**/*',handle)
+    page.route('https://ntfy.sh/**',lambda route:route.abort())
+    page.add_init_script("window.__gpvNtfyBase='https://blocked.invalid';localStorage.setItem('sooho.shKey',sessionStorage.testRole||'member')")
+    page.goto('https://hotuni-cpu.github.io/sooho-program-list/index.html')
+    assert not page.locator('a[href="admin/room.html"]').count()
+    page.goto('https://hotuni-cpu.github.io/sooho-program-list/admin/room.html')
+    page.get_by_text('1번 공유 악보',exact=False).wait_for()
+    assert page.locator('#grid').is_hidden()
+    page.locator('#password').fill('test-admin')
+    page.locator('#login button').click()
+    page.locator('#grid').wait_for()
+    page.goto('https://hotuni-cpu.github.io/sooho-program-list/index.html')
+    page.locator('a[href="admin/room.html"]').click()
+    fr=page
+    boxes=fr.locator('textarea')
+    def save(i,text):
+        boxes.nth(i).fill(text)
+        fr.locator('#grid .primary').nth(i).click()
+        fr.get_by_text(text,exact=True).first.wait_for()
+    save(0,'프로그램의 기본 색상을 연두색으로 맞춰 주세요.')
+    save(1,'연두색을 적용할 화면을 정리했어요.')
+    save(2,'연두색 버튼과 짙은 글자의 대비를 확인했어요.')
+    save(0,'유튜브 주소 하나로 영상과 음원을 각각 저장할 수 있게 해 주세요.')
+    assert not fr.locator('article').count()
+    boxes.nth(1).fill('미저장')
+    fr.locator('.request').last.click()
+    assert boxes.nth(1).input_value()=='' and fr.locator('article').count()==2
+    assert '정리' in fr.locator('section').nth(1).inner_text()
+    assert '대비' in fr.locator('section').nth(2).inner_text()
+    if len(sys.argv)>1: page.screenshot(path=sys.argv[1])
+    fr.locator('.request').first.click()
+    assert boxes.nth(1).input_value()=='미저장'
+    boxes.nth(1).fill('')
+    page.set_viewport_size(dict(width=390,height=844))
+    assert fr.locator('body').evaluate('b=>b.scrollWidth<=innerWidth')
+    fr.get_by_text('목록으로').click()
+    page.locator('a[href="admin/room.html"]').wait_for()
+    browser.close()
+    print('PASS: member denial, admin list, separate feedback, draft isolation, mobile, return')

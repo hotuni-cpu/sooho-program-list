@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>−1 공통 작업실 · 수호</title>
-<meta name="sooho-upgrade" content="2026-12-20 19:24">
+<meta name="sooho-upgrade" content="2026-12-20 19:29">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
 main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
@@ -39,7 +39,7 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <div id="grid" hidden></div>
-<footer hidden><span>받은 답변은 위에 초안으로 표시됩니다. 확인 후 저장하세요.</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
+<footer hidden><span>Enter로 저장 · Shift+Enter 또는 Ctrl+Enter로 줄바꿈</span><button id="claudeGuide" class="end">클로드 연결 안내 복사</button><button id="exportTask">선택 지시를 PC에 저장</button></footer>
 <input hidden id="openFile" type="file" accept=".json,application/json">
 </main>
 <template id="panel">
@@ -177,6 +177,7 @@ async function sync(who,entered){
   const token=epoch, draft=drafts.get(draftKey(who));
   if(who&&!draft?.text.trim())return;
   const body=who?{action:'add',who,id:draft.id,parent:who==='owner'?null:selected,text:draft.text}:{action:'read'};
+  const refocus=who&&document.activeElement===panels[who].box;
   busy=true;grid.inert=true;statusBox.textContent=who?'저장 중…':'기록을 불러오는 중…';
   try{
     const res=await fetch('https://sooho-sound.hotuni.workers.dev/admin-room',{method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,key}),signal:AbortSignal.timeout(15000)});
@@ -200,7 +201,10 @@ async function sync(who,entered){
     statusBox.textContent=who?'저장했어요. AI 대화창에는 자동 전송되지 않습니다.':'지시를 선택하면 두 답변을 나란히 볼 수 있어요.';
     if((firstOpen||!who) && selected && localStorage.getItem('sooho.pcToken'))readPC(null);
   }catch(e){if(token===epoch)statusBox.textContent=e.message+' 입력한 내용은 이 창에 남겨 두었습니다.'}
-  finally{busy=false;grid.inert=false}
+  finally{
+    busy=false;grid.inert=false;
+    if(refocus&&!grid.hidden&&document.activeElement===document.body)panels[who].box.focus({preventScroll:true});
+  }
 }
 // Only exchange plain JSON at fixed paths through the existing paired helper.
 // Neither the admin key nor the helper token belongs in an exchange file.
@@ -323,7 +327,16 @@ Object.entries(labels).forEach(([who,label],i)=>{
     drafts.set(key,{id:crypto.randomUUID(),text:p.box.value,pc});
     if(i){p.submit.textContent=pc?'초안 저장':'답변 저장';previewReply(who)}
   };
-  p.box.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'&&!e.isComposing)find('form').requestSubmit()};
+  p.box.enterKeyHint='send';
+  p.box.onkeydown=e=>{
+    if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.shiftKey||e.altKey||e.metaKey)return;
+    e.preventDefault();
+    if(busy||e.repeat)return;
+    if(e.ctrlKey){
+      p.box.setRangeText('\n',p.box.selectionStart,p.box.selectionEnd,'end');
+      p.box.dispatchEvent(new Event('input',{bubbles:true}));
+    }else if(p.box.value.trim())find('form').requestSubmit();
+  };
   find('form').onsubmit=e=>{e.preventDefault();sync(who)};
 });
 $('#refresh').onclick=()=>sync();

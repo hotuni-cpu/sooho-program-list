@@ -72,12 +72,14 @@ with sync_playwright() as pw:
     assert not fr.locator('article').count()
     boxes.nth(1).fill('미저장')
     assert page.locator('section').nth(1).locator('.preview p').inner_text()=='미저장'
-    fr.locator('.request').last.click()
+    assert fr.locator('.request p').all_text_contents()==[rows[0]['text'],rows[3]['text']]
+    assert [t.split(' · ')[0] for t in fr.locator('.request time').all_text_contents()]==['지시 1','지시 2']
+    fr.locator('.request').first.click()
     assert boxes.nth(1).input_value()=='' and fr.locator('article').count()==2
     assert '정리' in fr.locator('section').nth(1).inner_text()
     assert '대비' in fr.locator('section').nth(2).inner_text()
     if len(sys.argv)>1: page.screenshot(path=sys.argv[1])
-    fr.locator('.request').first.click()
+    fr.locator('.request').last.click()
     assert boxes.nth(1).input_value()=='미저장'
     page.get_by_label('GPT 1점 더하기').click()
     page.get_by_text('점수 저장 완료 · 클로드 4점 · GPT 0점').wait_for()
@@ -132,6 +134,16 @@ with sync_playwright() as pw:
     page.locator('section .load').nth(2).click()
     page.get_by_text('이미 저장한 답변',exact=False).wait_for()
     assert len(rows)==5 and rows[-1]['parent']==rows[-2]['id']
+    boxes.nth(2).fill('새 답변')
+    assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
+    save(2,'새 답변')
+    assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
+    for n in range(3,10):save(0,f'추가 지시 {n}')
+    assert page.locator('.request').last.get_attribute('aria-pressed')=='true'
+    assert page.locator('.request').last.evaluate('e=>e.getBoundingClientRect().bottom<=e.parentElement.getBoundingClientRect().bottom+1')
+    assert page.locator('.request').last.locator('time').inner_text().startswith('지시 9 ·')
+    page.locator('.request').nth(1).click()
+    assert gpt.locator('article p').all_text_contents()==['PC test','새 답변']
     page.set_viewport_size(dict(width=390,height=844))
     assert fr.locator('body').evaluate('b=>b.scrollWidth<=innerWidth')
     fr.get_by_text('목록으로').click()

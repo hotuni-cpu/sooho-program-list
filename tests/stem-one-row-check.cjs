@@ -8,12 +8,8 @@ function part(start,end) {
   assert(i>=0 && j>i,start);
   return src.slice(i,j);
 }
-const noop=()=>{}, handlers={}, box={dataset:{},querySelectorAll:()=>buttons};
-const buttons=['audio','score'].map(side=>({
-  dataset:{side}, closest:s=>s==='#auxStem'?box:true,
-  setAttribute(k,v){this[k]=v;}
-}));
-const pad={setAttribute:noop,addEventListener(k,f){(handlers[k] ||= []).push(f);}};
+const noop=()=>{}, handlers={}, box={};
+const pad={querySelector:s=>s==='#frontSync input'?{addEventListener:noop}:s==='#astraSyncOn'?{}:null,setAttribute:noop,addEventListener(k,f){(handlers[k] ||= []).push(f);}};
 let css;
 const document={
   createElement:n=>n==='aside'?pad:{}, head:{appendChild:s=>{css=s.textContent;}},
@@ -28,7 +24,7 @@ const AUX={name:'test',stem:{key:'mock'},mix:engine.presetMix('all')};
 const S={tracks:Array.from({length:4},()=>({volume:1,mute:false}))};
 const ctx=vm.createContext({
   window,document,AUX,S,STEM:()=>engine,el:{rngAudio:{value:'50'}},setTimeout:noop,
-  drawerSwipe:noop,bassMuteSync:noop,stemForTrack:noop,guestParts:()=>[],allPartsOn:()=>true,
+  frontControls:noop,drawerSwipe:noop,bassMuteSync:noop,stemForTrack:noop,guestParts:()=>[],allPartsOn:()=>true,
   stemInstTracks:n=>{const i=['vocals','guitar','bass','drums'].indexOf(n);return i<0?[]:[i];},
   rememberMix:noop,rememberGuest:noop,onTrackSoundChanged:noop,renderMixerSoon:noop,stemRemix:noop, RM_NAME:{}
 });
@@ -45,6 +41,8 @@ function rows() {
   for(const [,name,html] of list){
     const n=engine.SOURCES.find(n=>engine.SHORT[n]===name);
     assert(html.includes('data-s="'+n+'"'));
+    assert(html.includes('data-a="mute-'+n+'"'));
+    assert.equal(html.includes('data-a="inst-'+n+'"'),!['other','piano'].includes(n));
     assert(html.includes(['other','piano'].includes(n)?'악보에 없음':'data-i="'+n+'"'));
   }
 }
@@ -57,16 +55,30 @@ function volume(key,value){
 rows();
 assert.match(css,/#auxPad \.r\.sr\{flex-wrap:nowrap/);
 assert.doesNotMatch(css,/\.r\.sr\{flex-wrap:wrap/);
-assert.match(css,/@container stem \(min-width:600px\)/);
-assert.match(css,/#auxStem\[data-side="score"\] \.sa/);
-assert.match(css,/#auxStem:not\(\[data-side="score"\]\) \.si/);
-volume('s',105); mute('mute-bass'); click(buttons[1]);
-assert.equal(box.dataset.side,'score');
-assert.equal(buttons[1]['aria-pressed'],'true');
-volume('i',95); mute('inst-guitar'); ctx.stemPanel(); rows();
-assert.match(box.innerHTML,/data-side="score" aria-pressed="true"/);
-click(buttons[0]); ctx.stemPanel(); rows();
-assert.equal(box.dataset.side,'audio');
-assert.equal(AUX.mix.g.bass,1.05); assert(AUX.mix.m.bass); assert(!AUX.mix.m.guitar);
-assert.equal(S.tracks[2].volume,.95); assert(!S.tracks[2].mute); assert(S.tracks[1].mute);
-console.log('PASS six instrument rows, source switching, independent volumes and mutes, redraw and CSS rules');
+assert.doesNotMatch(box.innerHTML+css,/stem-side|data-side|scoreSide/);
+assert.match(box.innerHTML,/<span class="sa">음원<\/span><span class="si">악보 악기<\/span>/);
+assert.match(css,/repeat\(2,minmax\(0,1fr\)\)/);
+assert.match(css,/\.pm-wrap \{ display:contents/);
+assert.match(css,/\.pm-wrap input \{ display:none/);
+assert.doesNotMatch(css,/\.(sa|si)\s*\{[^}]*display:\s*none/);
+function checkBass(audioMuted,scoreMuted){
+  ctx.stemPanel(); rows();
+  for (const [prefix,off] of [['mute',audioMuted],['inst',scoreMuted]]){
+    const match=box.innerHTML.match(new RegExp('data-a="'+prefix+'-bass"[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)'));
+    assert.equal(match[1],String(off));
+    assert.equal(match[2],off?'켜기':'끄기');
+  }
+  assert.equal(AUX.mix.m.bass,audioMuted);
+  assert.equal(S.tracks[2].mute,scoreMuted);
+  assert.equal(AUX.mix.g.bass,1.05);
+  assert.equal(S.tracks[2].volume,.95);
+}
+volume('s',105); volume('i',95); checkBass(false,false);
+mute('mute-bass'); checkBass(true,false);
+mute('inst-bass'); checkBass(true,true);
+mute('mute-bass'); checkBass(false,true);
+mute('inst-bass'); checkBass(false,false);
+mute('inst-guitar'); assert(!AUX.mix.m.guitar); assert(S.tracks[1].mute);
+assert.match(box.innerHTML,/data-all="1"/);
+assert.match(box.innerHTML,/data-grp="1"/);
+console.log('PASS six rows, both controls, four independent mute combinations, volumes and redraw');

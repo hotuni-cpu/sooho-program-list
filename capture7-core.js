@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.2';
+  var VERSION = '7.14.3';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1502,6 +1502,26 @@
     out.g = A.g || B.g; out.joined = (A.joined || 1) + 1; out.cutX = cutX; out.topShift = -top;
     return out;
   }
+  // 첫 세로선 왼쪽에 보표나 음표가 있으면 앞 마디일 수 있으므로 그대로 둔다.
+  function trimInstrument(f){
+    const {groups,staves,gray:g}=barGroups(f,.4),w=f.w;
+    if(!groups.length || staves.length!==2 || staves[0].n!==5 || staves[1].n!==6)return f;
+    const [score,tab]=staves,x=groups[0].x0,gap=(score.bot-score.top)/4;
+    if(x<gap || x>gap*22 || tab.top<=score.bot)return f;
+    let linked=false;
+    for(let j=x;j<=groups[0].x1;j++){
+      let count=0;
+      for(let y=Math.ceil(score.bot);y<tab.top;y++)if(g[y*w+j]<190)count++;
+      if(count>.93*(tab.top-score.bot))linked=true;
+    }
+    if(!linked)return f;
+    for(let y=0;y<f.h;y++)for(let j=0;j<x-2;j++){
+      if(g[y*w+j]<205 && (y<=score.bot || y>=tab.top || j<x-5*gap))return f;
+    }
+    const cut=crop(f,x,0,w-x,f.h);
+    cut.g=f.g;cut.flow=f.flow;cut.joined=f.joined;
+    return cut;
+  }
   function stitch(systems, opt) {
     opt = opt || {};
     var chains = [], cur = null, joins = 0, detail = [], i, pair = [];
@@ -1553,6 +1573,11 @@
       } else { chains.push(cur); cur = S2; }
     }
     if (cur) chains.push(cur);
+    if(opt.trimInstrument)chains=chains.map((f,i)=>{
+      const clean=trimInstrument(f),dx=f.w-clean.w;
+      if(dx)detail.forEach(d=>{if(d.chain===i)d.x-=dx;});
+      return clean;
+    });
     var ws = systems.map(function (x) { return x.w; }), viewW = median(ws) || 1000, lines = [];
     chains.forEach(function (c) {
       if (c.joined) { var cs = cutStrip(c, viewW, opt.perLine || 0); cs.lines.forEach(function (l) { l.stitched = true; lines.push(l); }); }
@@ -1658,7 +1683,7 @@
   function engrave(strips, opt) {
     opt = opt || {};
     var per = Math.max(1, opt.perLine || 4), out = [], info = { lines: 0, measures: 0, doubleBreaks: 0, headers: 0, justified: 0 };
-    const fullWidths=[];
+    const fullWidths=[],scoreGaps=[];
     info.extraLines=0;
     strips.forEach(function (strip, si) {
       var A = barGroups(strip), G = A.groups, g0 = A.g, W = strip.w, H = strip.h, i;
@@ -1667,6 +1692,7 @@
       var pair = scoreTabPair(A.gray,W,A.staves);
       // 5단계와 같은 경계를 사용한다. 첫 마디선 왼쪽 악기명 여백은 마디가 아니다.
       var pairedRow=pair && repeatRow(strip);
+      if(pairedRow)scoreGaps.push(pairedRow.gap);
       if(pairedRow)G=pairedRow.lines;
       var ms = [], startX = 0, prevDbl = false;
       if (pairedRow || G[0].x0 <= g0 * 3) { startX = G[0].x1 + 3; prevDbl = G[0].n >= 2; G = G.slice(1); }
@@ -1709,8 +1735,29 @@
         // 머리 없이 새 줄로 넘어가도 마디 번호와 코드의 왼쪽 획을 놓치지 않는다.
         if(pair && !first && !hw)hw=Math.min(a,Math.round(g0*1.8));
         var f = newFrame(hw + (b - a + 1), H), x, y, k, sd = strip.data, od = f.data;
+        // 음자리표를 반복하지 않는 줄도 번호 여백 안에서 두 보표를 같은 세로선으로 시작한다.
+        if(opt.firstClefOnly && pairedRow && !first && !useHdr && hw>2){
+          const stroke=Math.max(1,Math.round(pairedRow.gap*.14));
+          const mark=(xx,yy)=>{const p=(yy*f.w+xx)*4;od[p]=od[p+1]=od[p+2]=48;};
+          for(let yy=top;yy<=Math.round(A.staves[1].bot);yy++)for(let xx=0;xx<stroke;xx++)mark(xx,yy);
+          for(const st of A.staves)for(const ly of st.lines)for(let xx=0;xx<hw;xx++){mark(xx,Math.round(ly));if(stroke>1 && ly>=1)mark(xx,Math.round(ly)-1);}
+        }
         if (useHdr) { for (y = 0; y < H; y++) for (x = 0; x < hw; x++) { var p = (y * f.w + x) * 4, q = (y * hdr.w + x) * 4; od[p] = hdr.data[q]; od[p + 1] = hdr.data[q + 1]; od[p + 2] = hdr.data[q + 2]; } info.headers++; }
         for (y = 0; y < H; y++) for (x = a; x <= b; x++) { var p2 = (y * f.w + hw + x - a) * 4, q2 = (y * W + x) * 4; od[p2] = sd[q2]; od[p2 + 1] = sd[q2 + 1]; od[p2 + 2] = sd[q2 + 2]; }
+        // 다음 줄로 복사되는 번호의 왼쪽 조각은 앞 줄 끝에 중복 표시하지 않는다.
+        if(opt.firstClefOnly && pairedRow && li+1<lines.length){
+          const gap=pairedRow.gap, next=lines[li+1][0].a;
+          const x0=Math.max(a,next-Math.round(gap*1.6)), y0=Math.max(1,top-Math.round(gap*1.65)), y1=top-2;
+          let isolated=y1>y0,near=false;
+          for(let xx=x0;xx<=b && isolated;xx++){
+            if(A.gray[y0*W+xx]<180 || A.gray[y1*W+xx]<180)isolated=false;
+            for(let yy=y0;yy<=y1;yy++)if(A.gray[yy*W+xx]<180){
+              if(xx===x0)isolated=false;
+              if(b-xx<gap*.4)near=true;
+            }
+          }
+          if(near && isolated)for(let yy=y0;yy<y1;yy++)od.fill(255,(yy*f.w+hw+x0-a)*4,(yy+1)*f.w*4);
+        }
         /* 줄 첫 마디의 마디 번호(앞 마디선 위에 걸쳐 적혀 있음): 보표 위쪽에서 마디선 왼쪽으로 걸친 부분을 어두운 쪽으로 겹쳐 살림 */
         if (!first && a > 0) {
           var nw = Math.min(Math.round(g0 * 1.8), a, hw + 0 || Math.round(g0 * 1.8)), y0 = pair ? 0 : Math.max(0, Math.round(top - g0 * 3)), y1 = pair ? top : Math.max(0, Math.round(top - g0 * 0.35));
@@ -1722,6 +1769,7 @@
     });
     /* 줄 길이 맞추기 */
     var target = opt.target || median(fullWidths);
+    if(target && opt.staffWidth && opt.justify!==false)target=Math.max(target,Math.round(median(scoreGaps)*opt.staffWidth));
     var res = out.map(function (o) {
       var f = o.f;
       if (opt.justify !== false && target && o.lineRows && (o.balanced || o.n >= Math.max(2, Math.ceil(per * 0.6))) && f.w > target * 0.38 && f.w < target * 1.7 && f.w !== target) { var nf = fitWidth(f, Math.round(target), o.lineRows, o.keepL); nf.g = f.g; nf.stitched = true; nf.bars = f.bars; f = nf; info.justified++; }

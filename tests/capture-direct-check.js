@@ -12,6 +12,10 @@ const fs=require('node:fs');
   .replace('function layout(o){','function layout(o){window.layouts++;')
   .replace('window.__cap7 = S;',`window.__cap7 = S;window.checkRows=runEngrave;
    window.resetJoin=clearAfterCapture;
+   window.blankEnhancement=()=>{enhanceLine=src=>{
+     const c=mk(src.width*2,src.height*2),x=c.getContext('2d');
+     x.fillStyle='white';x.fillRect(0,0,c.width,c.height);return c;
+   }};
    window.holdJoin=()=>{const normal=checkJoins;checkJoins=()=>new Promise(resolve=>{
      checkJoins=normal;window.releaseCheck=()=>resolve(1);
    });};
@@ -127,14 +131,26 @@ const fs=require('node:fs');
    document.getElementById('aiUp').checked=true;
    const rows=[];
    for(const mode of ['4','6','raw']){
+     if(mode==='raw')blankEnhancement();
      document.querySelector('input[name=bars][value="'+mode+'"]').click();
      await checkRows(true);
+     const previews=[...document.querySelectorAll('#lineList img')];
+     if(previews.length!==Math.min(2,S.lines.length))throw Error('missing preview');
+     for(const pic of previews){
+       const c=document.createElement('canvas');c.width=pic.naturalWidth;c.height=pic.naturalHeight;
+       const ctx=c.getContext('2d');ctx.drawImage(pic,0,0);
+       const data=ctx.getImageData(0,0,c.width,c.height).data;
+       let dark=0,light=0;
+       for(let k=0;k<data.length;k+=4)if(data[k+3]>128){if(data[k]<160)dark++;if(data[k]>220)light++;}
+       if(dark<100||light<100)throw Error('empty preview '+mode);
+     }
+     if(mode==='raw'&&!document.getElementById('engrInfo').textContent.includes('복원'))throw Error('missing recovery');
      const img=S.lines[0].src;
      rows.push([joinTest.optsNow().bars,S.lines.length,img.getContext('2d').getImageData(8,8,1,1).data[0]]);
    }
    return rows;
  });
  assert.deepEqual(layouts7,[['4',3,255],['6',2,255],['raw',1,255]]);
- console.log('PASS paired rows, left margin, final single bar and black image fallback');
+ console.log('PASS paired rows, left margin, final single bar, white and black image fallback, decoded ink');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

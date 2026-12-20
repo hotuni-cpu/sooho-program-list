@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 02:54">
+  <meta name="sooho-upgrade" content="2026-12-21 02:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18083,7 +18083,7 @@ const GPV_BOOST = (() => {
   const DBT = { key: '', data: null };
   function dbKey() { return recHash((AUX.name || '') + '|' + (AUX.bytes ? AUX.bytes.length : 0) + '|f0'); }   // '|f0' = 큰 모델(final0)로 다시 찾게 예전(작은 모델) 결과와 열쇠를 가름 (12-08)
   function dbOk(o) { return !!(o && Array.isArray(o.downs) && o.downs.length >= 8 && Array.isArray(o.beats)); }
-  async function dbGet(getMono) {
+  async function dbGet(getMono,allowShort=false) {
     const k = dbKey(), lk = 'gpv.dbeat.' + k;
     if (DBT.key === k && DBT.data) return DBT.data;
     let o = null;
@@ -18103,7 +18103,7 @@ const GPV_BOOST = (() => {
         const rd = v => Math.round(v * 1000) / 1000;
         o = { v: 1, beats: r.beats.map(rd), downs: r.downs.map(rd), ms: r.ms, at: Date.now() };
         try { auxLog({ ev: 'dbeat', ms: r.ms, beats: o.beats.length, downs: o.downs.length, inline: !!r.inline }); } catch (e) { /* 무시 */ }
-        if (!dbOk(o)) return null;
+        if (!dbOk(o)) return allowShort && o.beats.length>=4 ? o : null;
         try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ }
         try { const H = window.AIHelp; if (H && H.docSet) H.docSet('dbeat/' + k, o).catch(() => {}); } catch (e) { /* 무시 */ }
       } catch (e) { console.warn('첫 박자 찾기', e); if (e && e.code === 'slow') { try { localStorage.setItem(lk + '.no', String(Date.now())); } catch (e2) { /* 무시 */ } }
@@ -21130,8 +21130,20 @@ const GPV_BOOST = (() => {
       const e=es[Core.findEntry(es,t)];
       return e && ticks[e.index]!=null?e.start-ticks[e.index]:0;
     }
-    const forward=t=>{const o=origin(t);return o+drumCurve(raw,common,drumCurve(ticks,part.pts,t-o));};
-    const reverse=t=>{const o=origin(t);return o+drumCurve(part.pts,ticks,drumCurve(common,raw,t-o));};
+    const partTicks=[],partTimes=[];
+    for(let j=0;j<ticks.length;j++){
+      partTicks.push(ticks[j]);partTimes.push(part.pts[j]);
+      const row=part.grid?.[j];
+      if(!row)continue;
+      if(!Array.isArray(row)||j>=bars.length||row[0]!==part.pts[j])return null;
+      for(let k=1;k<row.length;k++){
+        partTicks.push(ticks[j]+(ticks[j+1]-ticks[j])*k/row.length);
+        partTimes.push(row[k]);
+      }
+    }
+    if(!ordered(partTimes))return null;
+    const forward=t=>{const o=origin(t);return o+drumCurve(raw,common,drumCurve(partTicks,partTimes,t-o));};
+    const reverse=t=>{const o=origin(t);return o+drumCurve(partTimes,partTicks,drumCurve(common,raw,t-o));};
     return drumMapCache={score,sync,part,forward,reverse,end,cache:S.api?.tickCache};
   }
   function drumViewTick(tick,seek=false){
@@ -21488,6 +21500,12 @@ const GPV_BOOST = (() => {
     const row=p.querySelector('#drumSyncScope'),reset=row.querySelector('[data-a="drum-reset"]');
     row.hidden=false;
     frontControls();
+    const fine=p.querySelector('[data-a="micro-sync"]');
+    if(fine){
+      fine.textContent='🎚 AI 미세 싱크 · '+syncPartLabel(i)+' 전체 마디';
+      fine.disabled=!AUX.sync||!AUX.bytes;
+      p.querySelector('[data-a="micro-back"]').hidden=!microValid();
+    }
     showStartOptions();
     const check=p.querySelector('#astraSyncOn');
     check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io';
@@ -21529,6 +21547,93 @@ const GPV_BOOST = (() => {
     const env=part&&startMenuValid()&&startMenu.env;
     applyPartChanges([[i,part]],part?syncPartLabel(i)+' 싱크를 맞췄어요.':syncPartName(i)+' 싱크를 공통 시각으로 되돌렸어요.');
     if(env){setStartOptions(env);drumSyncPanel();}
+  }
+  // 현재 마디와 박의 대응은 그대로 두고 Beat This!의 가까운 박만 대조한다.
+  function microGrid(T,P,old,D,env,skip){
+    const bars=T.bars.concat(T.end), grid=[], nodes=[], beats=D?.beats||[];
+    let cursor=0;
+    for(let j=0;j<P.length-1;j++){
+      const count=bars[j+1]-bars[j], prior=old?.[j];
+      const n=prior?.length || (Number.isInteger(count)&&count>=1&&count<=16?count:1);
+      const row=grid[j]=[];
+      for(let k=0;k<n;k++){
+        const t=row[k]=k&&prior?prior[k]:P[j]+(P[j+1]-P[j])*k/n;
+        while(cursor<beats.length&&beats[cursor]<t-.08)cursor++;
+        const limit=Math.min(.080,.12*(P[j+1]-P[j])/n);
+        let d=null;
+        if(j>=skip&&t>=0&&t<env.length/100){
+          for(let a=cursor;a<beats.length&&beats[a]<=t+limit;a++){
+            const v=beats[a]-t;
+            if(Math.abs(v)<=limit&&(d===null||Math.abs(v)<Math.abs(d)))d=v;
+          }
+        }
+        nodes.push({j,k,t,d});
+      }
+    }
+    let peak=0;
+    for(const x of env)if(x>peak)peak=x;
+    function hit(t){
+      const a=Math.round(t*100);
+      return Math.max(env[a-1]||0,env[a]||0,env[a+1]||0);
+    }
+    let moved=0,max=0;
+    for(const [a,{j,k,t,d}] of nodes.entries()){
+      if(d===null||Math.abs(d)<.009||!peak)continue;
+      const prev=nodes[a-1],next=nodes[a+1];
+      const near=[prev,next].some(x=>x&&x.d!==null&&Math.abs(x.d-d)<.031&&Math.abs(t-x.t)<1.6);
+      const before=hit(t),after=hit(t+d);
+      if(after<peak*.015||after<before*.85||(!near&&after<=before*1.2+peak*.04))continue;
+      if(Math.abs(d)>.12*Math.min(prev?t-prev.t:Infinity,(next?.t??P.at(-1))-t))continue;
+      grid[j][k]=t+d;
+      moved++;max=Math.max(max,Math.round(Math.abs(d)*1000));
+    }
+    return {pts:grid.map(row=>row[0]).concat(P.at(-1)),grid,moved,max};
+  }
+  let microEdit=null;
+  function microValid(){
+    return microEdit&&microEdit.score===S.score&&microEdit.audio===AUX.bytes&&microEdit.scope===syncScopeIndex()&&
+      microEdit.sync===AUX.sync&&microEdit.sig===repairSignature(AUX.sync);
+  }
+  async function microSync(back){
+    if(!AUX.sync||!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
+    const score=S.score,audio=AUX.bytes,scope=syncScopeIndex(),base=AUX.sync,sig=repairSignature(base);
+    const current=()=>score===S.score&&audio===AUX.bytes&&scope===syncScopeIndex()&&base===AUX.sync&&sig===repairSignature(base);
+    if(S.playing)togglePlay();
+    ++syncPreviewId;
+    AUX.busy=true;
+    try{
+      if(back){
+        if(!microValid())return;
+        const edit=microEdit;
+        applyPartChanges(edit.original,'미세 조정 전으로 돌아왔어요.');
+        microEdit=null;syncReviewStatus('미세 조정 취소');syncDoneGo();return;
+      }
+      busy('AI가 곡 전체의 박자를 확인하고 있어요…');
+      const buf=await auxDecode(audio);
+      if(!current())return;
+      const env=auxEnvelope(buf).env;
+      const D=await dbGet(()=>({mono:auxMonoOf(buf),sr:buf.sampleRate}),true);
+      if(!current())return;
+      if(!D?.beats?.length){syncReviewStatus('AI 박자 분석 불가 · 기존 싱크 유지');return toast('AI가 박자를 충분히 찾지 못해 기존 싱크를 유지했어요.');}
+      const menu=setStartOptions(env),changes=[],original=[];
+      let moved=0,max=0;
+      for(const {i,T,pts} of menu?.rows||[]){
+        if(!T.onsets.length)continue;
+        const part=drumMap(score,base,i)?.part;
+        const prior=part?part.grid:base.beats?.map((row,j)=>row?.length&&base.pts?row.map(t=>pts[j]+t-base.pts[j]):null);
+        const r=microGrid(T,pts,prior,D,env,base.skipHead||0);
+        if(!r.moved)continue;
+        original.push([i,base.drumParts?.[i]||null]);
+        changes.push([i,{name:score.tracks[i].name,pts:r.pts,grid:r.grid}]);
+        moved+=r.moved;max=Math.max(max,r.max);
+      }
+      if(!moved){syncReviewStatus('AI 확인 · 기존 싱크 유지');return toast('확실하게 조정할 박자가 없어 그대로 두었어요.');}
+      const msg='AI · '+score.masterBars.length+'마디 검사 · '+changes.length+'파트 '+moved+'박 조정 · 최대 '+max+'ms';
+      applyPartChanges(changes,msg+' · 들어보고 싱크 완료를 누르세요.');
+      microEdit={score,audio,scope,original,sync:AUX.sync,sig:repairSignature(AUX.sync)};
+      drumSyncPanel();syncReviewStatus(msg);syncDoneGo();
+    }catch(e){if(current())toast('미세 조정 보류 · '+e.message);}
+    finally{busy(null);AUX.busy=false;}
   }
   async function syncSelectedParts(reset=false,play=true){
     if(!AUX.sync || !AUX.bytes || !S.score || AUX.busy || REC.busy)return;
@@ -22273,7 +22378,7 @@ const GPV_BOOST = (() => {
     if(!y)return '';
     const common=[syncSigOf(y),y.bars,y.beats,y.shifts,y.headCut,y.secs,y.keepScore,y.tempoFit];
     const part=y.drumParts?.[i];
-    return recHash(JSON.stringify(i<0?[common,y.drumParts]:part?[part.name,part.pts]:common));
+    return recHash(JSON.stringify(i<0?[common,y.drumParts]:part?(part.grid?[part.name,part.pts,part.grid]:[part.name,part.pts]):common));
   }
   function scopeCompleted(){
     const y=AUX.sync,i=syncScopeIndex();
@@ -25793,6 +25898,8 @@ const GPV_BOOST = (() => {
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
         '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
+        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
+        '<small>마디 순서를 유지하고 각 박을 최대 0.08초만 조정해요.</small>' +
         '<div id="frontSync" style="margin:8px 0"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0"><label><input type="number" min="1" step="1" value="2" aria-label="고정할 마지막 마디" style="width:4em;min-height:36px;text-align:center"> 마디까지 고정</label><button type="button" data-a="front-fit">뒤만 자동 맞춤</button><button type="button" data-a="front-back" hidden>↶ 이동 전으로</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px"><label>첫 가사 <input id="frontSeconds" type="number" min="0" step="0.01" placeholder="자동" style="width:6em;min-height:36px;text-align:center"> 초</label><button type="button" data-a="front-vocal">첫 보컬 → 2마디</button></div>' +
@@ -25860,6 +25967,7 @@ const GPV_BOOST = (() => {
         if (a === 'algorun') { syncAlgoRun(b.dataset.k || ''); return; }
         if (a === 'algodel') { const k2 = b.dataset.k || ''; if (AUX.algoDelAsk === k2) algoDel(k2); else { AUX.algoDelAsk = k2; syncAlgoDraw(false); } return; }
         if (a === 'algosave') { algoSaveCur(); return; }
+        if(a==='micro-sync'||a==='micro-back'){microSync(a==='micro-back');return;}
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
         if (a === 'repair-run') { syncGo(+b.dataset.range); return; }
         if(a?.startsWith('front-')){moveFront(a);return;}

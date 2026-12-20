@@ -85,6 +85,33 @@ async function gesture(p,phone,canvas){
 async function run(browser,file,phone,hz,canvas){
  const p=await fixture(browser,file,phone,hz,canvas);
  if(hz && file!==base)await gesture(p,phone,canvas);
+ if(hz&&file!==base)await p.evaluate(async phone=>{
+   const {S,el}=testHz,P=el.paper;
+   const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+   const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+   const fire=(type,x,t)=>{const e=new PointerEvent('pointer'+type,{bubbles:true,pointerType:'touch',isPrimary:true,pointerId:46,clientX:x,clientY:120});
+     Object.defineProperty(e,'timeStamp',{value:t});el.clip.dispatchEvent(e);};
+   P.scrollLeft=800;await frame();
+   const wheel=(deltaY,deltaMode,ctrlKey=false)=>P.dispatchEvent(new WheelEvent('wheel',{deltaY,deltaMode,ctrlKey,shiftKey:!!(S.hzPin && P.scrollHeight>P.clientHeight),cancelable:true}));
+   wheel(100,0);check(Math.abs(P.scrollLeft-1000)<2,'vertical wheel 2x '+P.scrollLeft);
+   wheel(-3,1);check(Math.abs(P.scrollLeft-904)<2,'line wheel 2x');
+   wheel(100,0,true);check(Math.abs(P.scrollLeft-904)<2,'zoom');
+   if(!phone){P.scrollLeft=0;S.hzManual=false;return;}
+   fire('down',240,0);fire('move',180,30);fire('up',120,60);
+   const end=P.scrollLeft;await frame();await frame();await frame();
+   check(P.scrollLeft>end+3,'touch coast');
+   fire('down',120,120);const stopped=P.scrollLeft;await frame();await frame();
+   check(P.scrollLeft===stopped,'touch brake');
+   fire('move',180,160);fire('up',180,310);
+   const still=P.scrollLeft;await frame();await frame();
+   check(P.scrollLeft===still,'held release');
+   fire('down',120,400);fire('move',180,430);fire('up',240,460);
+   const reverse=P.scrollLeft;
+   await new Promise(resolve=>setTimeout(resolve,530));await frame();
+   const final=P.scrollLeft;await frame();
+   check(final<reverse-10&&reverse-final<=P.clientWidth*.85+1&&P.scrollLeft===final,'bounded coast and stop');
+   P.scrollLeft=0;S.hzManual=false;
+ },phone);
  if(process.env.HZ_IMAGE&&phone&&hz&&!canvas)await p.screenshot({path:process.env.HZ_IMAGE+(file===base?'B':'A')+'.png',clip:{x:0,y:429,width:385,height:180}});
  const result=await p.evaluate(({phone,hz,canvas,old})=>{
    const {S,el,entries,BK,BT,btFollow,bkFrame,bkNote,hzFlow,finish,drawCursor}=testHz;
@@ -130,13 +157,13 @@ async function run(browser,file,phone,hz,canvas){
    hzFlow(400,500,0);check(Math.abs(visual()-(400-anchor))<2,'repeat');
    const held=visual();
    P.dispatchEvent(new WheelEvent('wheel',{deltaX:30,cancelable:true}));
-   hzFlow(1200,9000,3);check(Math.abs(visual()-held-30)<2 && !C.style.transform,'wheel');
+   hzFlow(1200,9000,3);check(Math.abs(visual()-held-(old?30:60))<2 && !C.style.transform,'wheel');
    if(old)S.hzUserT=performance.now()-2600;
    hzFlow(1200,9000,3);
    if(!old){
-     check(Math.abs(visual()-held-30)<2,'wheel hold after 2.5s');
+     check(Math.abs(visual()-held-(old?30:60))<2,'wheel hold after 2.5s');
      S.playing=false;drawCursor(19*3840);
-     check(Math.abs(visual()-held-30)<2,'stopped cursor stole position');
+     check(Math.abs(visual()-held-(old?30:60))<2,'stopped cursor stole position');
      testHz.seekTick(9000,false);S.playing=true;hzFlow(1200,9000,3);
    }
    check(Math.abs(visual()-(1200-anchor))<2,'resume');
@@ -362,7 +389,7 @@ async function phoneGlide(browser,canvas) {
    const hold=left();
    el.paper.dispatchEvent(new WheelEvent('wheel',{deltaX:45,cancelable:true}));
    await next();frame(34000,performance.now());
-   check(!el.clip.getAnimations().length && !el.clip.querySelector('.curbeat').getAnimations().length && Math.abs(left()-hold+45)<3,'manual hold');
+   check(!el.clip.getAnimations().length && !el.clip.querySelector('.curbeat').getAnimations().length && Math.abs(left()-hold+90)<3,'manual hold');
    S.hzManual=false;
    frame(32000,await next());
    const before=left();S.playing=false;finish();

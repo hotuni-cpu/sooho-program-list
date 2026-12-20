@@ -653,8 +653,15 @@ public class MainActivity extends Activity {
     }
     void openInBrowser() {
         Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this))   /* pkg: 폴더 단추가 이 앱으로 바로 오게(어느 앱으로 열지 묻지 않게, 12-19 23:30) */);   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
-        Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);   // 맞춤 탭(Custom Tab)으로 — 브라우저 엔진 그대로
-        it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
+        if (!BuildConfig.CLAUDE) {
+            // 노란 앱을 거듭 눌러도 Custom Tab을 계속 쌓지 않는다.
+            // Chrome에 이 앱 전용 일반 탭을 재사용하도록 요청한다(다른 앱/브라우저 탭은 건드리지 않음).
+            it.putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, getPackageName());
+            it.putExtra(android.provider.Browser.EXTRA_CREATE_NEW_TAB, false);
+        } else {
+            Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);
+            it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
+        }
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         /* 노란 앱은 크롬으로 연다 (2026-12-15 04:50 수호: 「사람들에게 어려운 걸 시킬 순 없어」): 삼성 인터넷은 앱 마이크 문(127.0.0.1) 연결을 곧바로 막고(기록 appmic error),
            같은 갤럭시의 크롬은 허락 창 한 번 뒤 연결됐다. 기본 브라우저를 바꾸라고 시키지 않게 앱이 크롬을 직접 연다. 크롬이 없으면 예전처럼 기본 브라우저 */

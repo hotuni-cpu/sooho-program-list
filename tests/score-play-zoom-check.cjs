@@ -4,7 +4,7 @@ const src=fs.readFileSync(path.join(__dirname,'..','viewer.html'),'utf8');
 const take=(a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i+1);assert(i>=0&&j>i,a);return src.slice(i,j);};
 let calls=[],stops=0;
 const element=extra=>({...extra,handlers:{},addEventListener(n,fn){this.handlers[n]=fn;},fire(n){this.handlers[n]({preventDefault(){},stopPropagation(){stops++;}});}});
-const nodes={rngZoom:element({value:'100',step:'5'}),outZoom:element({}),btnScoreZoomOut:element({}),btnScoreZoomIn:element({})};
+const nodes={scoreZoomValue:element({}),rngZoom:element({value:'100',step:'5'}),outZoom:element({}),btnScoreZoomOut:element({}),btnScoreZoomIn:element({})};
 const $=id=>nodes[id], el={rngZoom:$('rngZoom'),outZoom:$('outZoom')};
 const S={mode:'score',score:{},scale:1,playing:true,fit:true,fitPasses:2,layoutReady:true,lastTick:4321,speed:1.2,
  api:{settings:{display:{scale:1}},updateSettings(){calls.push('settings');},render(){calls.push(S.playing&&!S.forceRender?'deferred':'render');}}};
@@ -13,12 +13,12 @@ vm.runInContext(take('  function viewNow(fn) {','  /* 따라가기')+take('  fun
  take("    el.rngZoom.addEventListener('input', () => { el.outZoom.textContent = el.rngZoom.value + '%'; });","    el.selBars.addEventListener('change'"),ctx);
 const plus=nodes.btnScoreZoomIn,minus=nodes.btnScoreZoomOut;
 plus.fire('click');
-assert.equal(S.scale,1.05);assert.equal(S.api.settings.display.scale,1.05);assert.equal(el.outZoom.textContent,'105%');
+assert.equal(S.scale,1.05);assert.equal(S.api.settings.display.scale,1.05);assert.equal(el.outZoom.textContent,'105%');assert.equal(nodes.scoreZoomValue.textContent,'105%');
 assert.deepEqual(calls,['lyrics','settings','render']);assert.equal(S.forceRender,false);
 assert.equal(S.playing,true);assert.equal(S.lastTick,4321);assert.equal(S.speed,1.2);
 assert.equal(S.fit,false);assert.equal(S.fitPasses,0);assert.equal(stops,1);
 minus.fire('click');assert.equal(S.scale,1);
-el.rngZoom.value='200';el.rngZoom.fire('change');assert.equal(S.scale,2);assert.equal(plus.disabled,true);
+el.rngZoom.value='200';el.rngZoom.fire('change');assert.equal(S.scale,2);assert.equal(nodes.scoreZoomValue.textContent,'200%');assert.equal(plus.disabled,true);
 const n=calls.length;plus.fire('click');assert.equal(calls.length,n);
 el.rngZoom.value='40';el.rngZoom.fire('change');assert.equal(S.scale,.4);assert.equal(minus.disabled,true);
 S.mode='doc';plus.fire('click');assert.equal(S.scale,.4);

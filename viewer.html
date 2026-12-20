@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 15:54">
+  <meta name="sooho-upgrade" content="2026-12-20 16:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -358,6 +358,11 @@ button { cursor: pointer; }
 }
 .score-zoom-float .fs-exit { position: static; display: grid; pointer-events: auto; touch-action: manipulation; }
 .score-zoom-float .fs-exit:active { opacity: 1; }
+#scoreZoomValue {
+  align-self: center; padding: 5px 7px; border-radius: 999px;
+  font: 700 12px/1 var(--font-ui); font-variant-numeric: tabular-nums;
+  color: #fff; background: rgb(28 31 29 / 60%); opacity: .7; pointer-events: none;
+}
 .score-zoom-float .fs-exit:disabled { opacity: .23; cursor: default; }
 .app.bar-editing .score-zoom-float, .app.au-recording .score-zoom-float { display: none !important; }
 .app.immersive ~ .fs-play, .app.immersive .fs-play { display: grid; }
@@ -377,12 +382,27 @@ button { cursor: pointer; }
 /* 2026-12-05 19:11 수호: 「전체화면 아래에 있는 화살표 워터마크를 없애고 왼쪽 아래에 커서라고 쓴 워터마크를 만들어 줘, 커서 기능 넣어 주고」
    전체화면에서는 아래 좌우 화살표(페이지 넘김)를 숨기고(밀어서 넘기기는 그대로), 왼쪽 아래에 「커서」 글자 — 누르면 커서 버튼과 같음(모양 바꾸기, 합주 중에는 초록+줄 ↔ 초록만) */
 .app.immersive .pgnav { display: none !important; }
-.fs-cur { position: fixed; z-index: 45; display: none; left: max(12px, env(safe-area-inset-left, 0px)); bottom: max(12px, env(safe-area-inset-bottom, 0px));
+.fs-cur { display: none; pointer-events: auto;
   align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px; border-radius: 999px; border: 0; background: rgb(28 31 29 / 45%); color: #fff;
   font: 700 14px/1 var(--font-ui); opacity: 0.55; touch-action: manipulation; transition: opacity 150ms; }
 .fs-cur:hover, .fs-cur:focus-visible, .fs-cur:active { opacity: 1; }
-.app.immersive ~ .fs-cur, .app.immersive .fs-cur { display: inline-flex; }
-.app.bar-editing ~ .fs-cur, .app.au-recording ~ .fs-cur { display: none !important; }
+.fs-tools {
+  display: none; grid-column: 1; grid-row: 2; align-self: end; justify-self: start;
+  z-index: 45; gap: 6px; margin: 0 0 12px 12px; pointer-events: none;
+}
+.app.immersive .fs-tools { grid-row: 1; margin: 0 0 max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.app.immersive .fs-tools, .app.is-playing:not(.doc-mode) .fs-tools { display: flex; }
+.fs-tools .fs-cur { display: inline-flex; }
+.app.doc-mode #btnFsAux, .app.bar-editing .fs-tools, .app.au-recording .fs-tools { display: none !important; }
+@media (max-width: 480px) {
+  html.phone-mode .fs-tools .fs-cur, html.phone-mode .score-zoom-float .fs-exit { zoom: 1; }
+  .fs-tools .fs-cur { padding: 0 8px; gap: 4px; height: 38px; font-size: 13px; }
+  .fs-tools, .score-zoom-float { gap: 4px; }
+}
+@media (max-width: 285px) {
+  .app .fs-tools { align-self: start; margin-top: 56px; }
+}
+
 .fs-cur i { width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid rgb(255 255 255 / 80%); position: relative; background: transparent; }
 .fs-cur[data-mode^="yellow"] i { background: #ffe14d; }
 .fs-cur[data-mode="green"] i, .fs-cur[data-mode="green0"] i { background: #2e7d32; }
@@ -1914,12 +1934,16 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
   <button class="fs-exit" id="btnFsExit" type="button" aria-label="전체화면에서 나가기 (Esc)" title="전체화면에서 나가기 (Esc)">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
   </button>
-  <button class="fs-cur" id="btnFsCur" type="button" aria-label="커서 모양 바꾸기" title="커서 모양 바꾸기 (커서 버튼과 같아요)"><i aria-hidden="true"></i>커서</button>
+  <div class="fs-tools">
+    <button class="fs-cur" id="btnFsCur" type="button" aria-label="커서 모양 바꾸기" title="커서 모양 바꾸기 (커서 버튼과 같아요)"><i aria-hidden="true"></i>커서</button>
+    <button class="fs-cur" id="btnFsAux" type="button" title="음원 연결 및 설정" aria-label="음원 연결 및 설정"><span aria-hidden="true">♫</span>음원</button>
+  </div>
   <button class="fs-exit fs-play" id="btnFsPlay" type="button" aria-label="재생 (스페이스)" title="재생 / 일시정지">
     <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
     <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></svg>
   </button>
   <div class="score-zoom-float" role="group" aria-label="악보 크기 조절">
+    <output id="scoreZoomValue" aria-label="현재 악보 크기">100%</output>
     <button class="fs-exit" id="btnScoreZoomOut" type="button" aria-label="악보 작게" title="악보 작게">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
     </button>
@@ -4106,7 +4130,7 @@ const GPV_BOOST = (() => {
     if (!ENS.on || !S.immersive) return;
     setTimeout(()=>{
       if(!S.playing && !MET.counting && !ciJob && S.immersive && matchMedia('(orientation: portrait)').matches){
-        S.fsBase=false;S.fsBaseOff=true;S.leaveFullscreen?.();
+        S.leaveFullscreen?.();
       }
     },0);
   }
@@ -11970,7 +11994,7 @@ const GPV_BOOST = (() => {
   { const b = document.getElementById('btnHz'); if (b) { hzBtn(); b.addEventListener('click', () => { try { localStorage.setItem(hzKey(), hzOnFor() ? '0' : '1'); } catch (e) { /* 무시 */ }
       savePartView(); workTouch("view"); hzBtn(); if (S.score && S.mode !== 'doc' && S.api) { S.fitPasses = 0; S.layoutReady = false; el.paper.classList.add('is-rendering'); viewNow(() => { try { S.api.render(); } catch (e) { console.warn('악보한줄로', e); } }); } }); } }
   /* 보기를 바꾸는 단추(악보한줄로·내 악기)를 직접 누른 것은 재생 중에도 바로 한 번 그린다. 저절로 들어온 그리기는 그대로 멈출 때까지 미룬다 */
-  function viewNow(fn) { S.forceRender = true; try { return fn(); } finally { S.forceRender = false; } }
+  function viewNow(fn) { const prev = !!S.forceRender; S.forceRender = true; try { return fn(); } finally { S.forceRender = prev; } }
   /* 따라가기 (09:41 수호: 「커서가 30%지점까지 가면 커서는 이제 가만히 있고 악보가 우에서 좌로 흐르듯이 … 마지막 마디가 오면 악보는 그만오고 커서가 끝까지」)
      재생 중: 커서가 보이는 칸의 30% 에 머물도록 악보를 옮긴다(앞·끝은 저절로 멈춤 = 커서가 움직임). 직접 이동한 뒤에는 재생을 다시 시작하거나 위치를 지정할 때까지 화면을 유지한다.
      멈춰 있을 때: 커서가 안 보이는 자리면 그 마디가 왼쪽 10% 에 오게 한 번 옮김 */
@@ -12631,6 +12655,7 @@ const GPV_BOOST = (() => {
     const percent = Math.round(S.scale * 100);
     el.rngZoom.value = String(percent);
     el.outZoom.textContent = percent + '%';
+    const badge = $('scoreZoomValue'); if (badge) badge.textContent = el.outZoom.textContent;
     $('btnScoreZoomOut').disabled = percent <= 40;
     $('btnScoreZoomIn').disabled = percent >= 200;
   }
@@ -16421,10 +16446,11 @@ const GPV_BOOST = (() => {
   // 색·크기: 가사 줄 전체에 적용(이 기기에 기억, 'gpv.' 이라 클라우드 설정과도 맞춰짐). 다시 그리기만 하면 됨
   function lyStyle(key, val) {
     try { localStorage.setItem(key, val); } catch (e) { /* 무시 */ }
+    if (key === 'gpv.lyScale') LYFIT.at = 0;
     lyRefresh(true);
     VIEW_SYNC.forEach(f=>{try{f();}catch(_){} });
     NE.keep = { page: S.page, top: el.stage.scrollTop, t: performance.now() };
-    try { S.api.render(); } catch (e) { /* 무시 */ }
+    try { viewNow(() => S.api.render()); } catch (e) { /* 무시 */ }
   }
   function lyRefresh(keepText) {
     const p = LY.pad; if (!p || LY.bar == null) return;
@@ -25147,7 +25173,7 @@ const GPV_BOOST = (() => {
       drawerSwipe(p, () => { p.hidden = true; });
       /* 창 바깥을 누르면 저절로 닫힘 — 닫기를 꼭 누르지 않아도 (2026-12-02 수호: 「메인을 클릭해도 안 없어지는 문제」). 이 창을 여는 단추들은 빼고.
          악보 쪽을 누르면 메뉴만 닫고 그 누름은 악보에 전하지 않음(재생 자리가 옮겨지거나 하지 않게) (2026-12-05 수호: 「악보 쪽을 터치하면 메뉴 창만 닫힌다」) */
-      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnBassMute,#btnStemMenu,#auxInput,#lySyncDlg,#lyFind,#soohoChat')) return; p.hidden = true;   /* #lySyncDlg: 가사 창은 음원 창 위에 뜨므로, 그 창을 누른 것은 「밖」이 아니다 — 첫 누름이 음원 창 닫기에 먹혀 「보컬 받아적기」를 두 번 눌러야 했다 (2026-12-08 수호) */
+      document.addEventListener('pointerdown', e => { if (p.hidden) return; const t = e.target; if (!t || !t.closest || p.contains(t) || t.closest('#btnAux,#btnFsAux,#btnBassMute,#btnStemMenu,#auxInput,#lySyncDlg,#lyFind,#soohoChat')) return; p.hidden = true;   /* #lySyncDlg: 가사 창은 음원 창 위에 뜨므로, 그 창을 누른 것은 「밖」이 아니다 — 첫 누름이 음원 창 닫기에 먹혀 「보컬 받아적기」를 두 번 눌러야 했다 (2026-12-08 수호) */
         swallowTap(e); }, true);   /* 밖을 눌러 닫을 때 그 누름은 아무 일도 하지 않는다 (2026-12-07 수호) */
       p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
         if (a && a.indexOf('sec:') === 0) { auxSecToggle(+a.slice(4)); return; }
@@ -27478,7 +27504,7 @@ const GPV_BOOST = (() => {
     $('rngSolfa').addEventListener('change', () => {
       try { localStorage.setItem('gpv.solfaSize', String(Number($('rngSolfa').value) / 100)); } catch (e) { /* ignore */ }
       if (S.mode === 'doc') { toast('계이름 크기는 기타프로 악보에서만 바뀌어요.', 4000); return; }
-      if (S.api) applyLyricSize(lyricSize(), true);   /* 줄 간격도 다시 */
+      if (S.api) viewNow(() => applyLyricSize(lyricSize(), true));   /* 줄 간격도 다시 */
     });
     $('rngLyric').value = String(Math.round(lyricSizeRaw() * 100)); $('outLyric').textContent = $('rngLyric').value + '%';
     $('rngLyric').addEventListener('input', () => { $('outLyric').textContent = $('rngLyric').value + '%'; });
@@ -27486,7 +27512,8 @@ const GPV_BOOST = (() => {
       const f = Number($('rngLyric').value) / 100;
       try { localStorage.setItem('gpv.lyricSize', String(f)); } catch (e) { /* ignore */ }
       if (S.mode === 'doc') { toast('가사 크기는 기타프로 악보에서만 바뀌어요. (PDF·사진은 그림이라 바꿀 수 없어요)', 5000); return; }
-      applyLyricSize(f, true);
+      LYFIT.at = 0;  // 직접 지정한 값이 직전 자동 맞춤으로 되돌아가지 않게 한다.
+      viewNow(() => applyLyricSize(lyricSize(), true));
     });
     $('rngNote').value = String(Math.round(noteSizeRaw() * 100)); $('outNote').textContent = $('rngNote').value + '%';
     $('rngNote').addEventListener('input', () => { $('outNote').textContent = $('rngNote').value + '%'; });
@@ -27494,14 +27521,19 @@ const GPV_BOOST = (() => {
       const f = Number($('rngNote').value) / 100;
       try { localStorage.setItem('gpv.noteSize', String(f)); } catch (e) { /* ignore */ }
       if (S.mode === 'doc') { toast('음표 크기는 기타프로 악보에서만 바뀌어요. (PDF·사진은 그림이라 바꿀 수 없어요)', 5000); return; }
-      applyNoteSize(f, true);
+      viewNow(() => applyNoteSize(noteSize(), true));
     });
     $('rngHead').value = String(Math.round(headScale() * 100)); $('outHead').textContent = $('rngHead').value + '%';
     $('rngHead').addEventListener('input', () => { $('outHead').textContent = $('rngHead').value + '%'; });
     $('rngHead').addEventListener('change', () => {
       try { localStorage.setItem('gpv.headScale', String(Number($('rngHead').value) / 100)); } catch (e) { /* ignore */ }
       if (S.mode === 'doc') { toast('음표 머리 크기는 기타프로 악보에서만 바뀌어요.', 4000); return; }
-      try { S.layoutReady = false; S.fitPasses = 0; S.api.render(); } catch (e) { /* ignore */ }
+      try { S.layoutReady = false; S.fitPasses = 0; viewNow(() => S.api.render()); } catch (e) { /* ignore */ }
+    });
+    VIEW_SYNC.push(() => {
+      for (const [id, read] of [['Solfa', solfaScaleRaw], ['Lyric', lyricSizeRaw], ['Note', noteSizeRaw], ['Head', headScale]]) {
+        const r = $('rng' + id); r.value = String(Math.round(read() * 100)); $('out' + id).textContent = r.value + '%';
+      }
     });
     el.rngZoom.addEventListener('input', () => { el.outZoom.textContent = el.rngZoom.value + '%'; });
     el.rngZoom.addEventListener('change', () => { setScoreZoom(Number(el.rngZoom.value) / 100); });
@@ -27885,6 +27917,11 @@ const GPV_BOOST = (() => {
     const root = document.documentElement;
     const req = root.requestFullscreen || root.webkitRequestFullscreen;
     const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    // 목록 안에서 열면 바깥 문서가 전체화면을 맡는다. 속 창을 다시 전체화면으로 올리지 않는다.
+    const inShell = window.name === 'sooho-fs' && window.parent !== window;
+    const shellFull = () => { try { return inShell && !!(parent.document.fullscreenElement || parent.document.webkitFullscreenElement); } catch (_) { return false; } };
+    const baseMobile = !!req && !pcMode() && !/ SoohoApp\//.test(navigator.userAgent || '');
+    const standalone = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches; } catch (_) { return false; } };
     const relayout = () => requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     let wantFs = false;   // 휴대폰 가로: 브라우저 전체화면이 아직 안 됐으면 다음 손가락 누름 때 다시 (돌릴 때는 브라우저가 막음)
     const setImmersive = on => {
@@ -27895,9 +27932,11 @@ const GPV_BOOST = (() => {
       relayout();
     };
     // 브라우저 전체화면이 안 되면(태블릿 사파리·클로드 앱 안 등) 메뉴만 숨기고 끝내지 말고, 할 수 있는 방법을 알려 준다 (2026-12-03 수호: 「태블릿에서 전체 화면 눌러도 안 되네」)
-    const fsFail = () => { if (!S.immersive || S.fsWarned) return; S.fsWarned = true; toast('이 앱·브라우저에서는 전체 화면이 안 돼요. 크롬으로 열거나, 홈 화면에 추가해서 열면 전체 화면으로 열려요.', 7000); };
+    const fsFail = () => { if (shellFull() || !S.immersive || S.fsWarned) return; S.fsWarned = true; toast('이 앱·브라우저에서는 전체 화면이 안 돼요. 크롬으로 열거나, 홈 화면에 추가해서 열면 전체 화면으로 열려요.', 7000); };
     const enter = () => {
       setImmersive(true);
+      if (fsElement() || shellFull() || standalone()) return;
+      if (baseMobile && !inShell) S.fsBase = true;
       if (!req) { fsFail(); return; }
       try {
         const r = req.call(root, { navigationUI: 'hide' });
@@ -27912,17 +27951,17 @@ const GPV_BOOST = (() => {
     };
     // 뒤로 가기·Esc 등으로 브라우저 전체화면이 풀리면 메뉴도 다시 보인다.
     const landPhone = () => !!(window.GPV_PHONE && window.GPV_PHONE.on && window.matchMedia && matchMedia('(orientation: landscape)').matches);
-    const sync = () => { if (fsElement()) { S.wasRealFs = true; wantFs = false; } else if (S.wasRealFs) { if (S.fsBase) S.fsBaseOff = true; S.fsBase = false; S.wasRealFs = false; if (landPhone() && S.immersive) wantFs = true; else if (S.immersive) setImmersive(false); } };
+    const sync = () => { if (fsElement()) { if (baseMobile && !inShell) S.fsBase = true; S.wasRealFs = true; wantFs = false; } else if (S.wasRealFs) { if (S.fsBase) S.fsBaseOff = true; S.fsBase = false; S.wasRealFs = false; if (landPhone() && S.immersive) wantFs = true; else if (S.immersive) setImmersive(false); } };
     document.addEventListener('fullscreenchange', sync);
     document.addEventListener('webkitfullscreenchange', sync);
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
-    S.fsImmersive = () => { if (S.immersive) return; setImmersive(true); if (req && !fsElement()) { try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 누름이 아니면 브라우저가 막음 — 메뉴만 숨김 */ } } };
+    S.fsImmersive = () => { if (S.immersive) return; setImmersive(true); if (req && !fsElement() && !shellFull() && !standalone()) { try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 누름이 아니면 브라우저가 막음 — 메뉴만 숨김 */ } } };
     S.leaveFullscreen = leave;
     S.fsEnter = enter;
     /* 시작할 때 브라우저 전체화면 (2026-12-05 수호: 「기타프로 실행할 때 웹 메뉴가 안 나오는 전체화면으로 시작해 줘, 악보 전체가 나오는 전체화면을 말하는 게 아님」)
        주소창·탭 같은 브라우저 메뉴만 숨기고 뷰어의 단추들은 그대로(악보만 보기 아님). 브라우저는 손가락 누름이 있어야 전체화면을 허락해서
        켜진 뒤 첫 번째 누름(어디든)에 한 번 바꾼다. PC 모드는 하지 않음(2026-12-05 「PC 모드는 자동으로 전체화면으로 바꾸지 않는다」). 내가 전체화면을 빠져나오면 다시 하지 않음 */
-    if (req && !pcMode() && !/ SoohoApp\//.test(navigator.userAgent || '') && window.name !== 'sooho-fs') {   // 안드로이드 앱은 앱이 화면을 맡고, 목록의 전체화면 속 창(sooho-fs)은 목록이 이미 전체화면(2026-12-19 19:08)
+    if (baseMobile && !inShell && !standalone()) {
       /* 손가락 누름(pointerdown)은 브라우저가 「사용자가 누름」으로 쳐 주지 않아(마우스만) 휴대폰·태블릿에서 전체화면이 안 됐다 (2026-12-05 수호: 「그래도 메뉴가 나와」)
          → 손을 뗄 때(pointerup·touchend·click)·키 누름에 요청. 안 되면 다음 누름에 다시(된 뒤나 내가 빠져나온 뒤에는 그만) */
       /* 12-19 19:01 수호: 「태블릿에서 공유 악보를 누르면 컴컴한 화면이 나왔다가 다시 메뉴가 열려」 「전체화면이 되면서 그래」 「처음부터 전체화면으로 되게 하자」
@@ -27932,15 +27971,31 @@ const GPV_BOOST = (() => {
       const EVS = ['click', 'keydown'];
       const stop = () => EVS.forEach(ev => document.removeEventListener(ev, first, true));
       let tries = 0;
-      const first = () => {
+      const first = e => {
+        if (e && (e.key === 'Escape' || e.isTrusted === false)) return;
         if (fsElement() || S.fsBaseOff || ++tries > 6) { stop(); return; }
-        setTimeout(() => { if (fsElement() || S.fsBaseOff) { stop(); return; } go(); }, 0);
+        setTimeout(() => { if (fsElement() || S.fsBaseOff || standalone()) { stop(); return; } go(); }, 0);
       };
       const go = () => {
         S.fsBase = true;   // 시작 전체화면: 「악보만 보기」에서 나와도 브라우저 전체화면은 유지
         try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) r.then(stop, () => { S.fsBase = false; if (!S.fsBaseWarned) { S.fsBaseWarned = true; toast('이 브라우저·앱에서는 화면 전체로 바꾸는 것이 막혀 있어요. 크롬에서 열거나 「홈 화면에 추가」로 열면 브라우저 메뉴 없이 열려요.', 6000); } }); else setTimeout(() => { if (fsElement()) stop(); }, 300); } catch (e) { S.fsBase = false; }
       };
-      EVS.forEach(ev => document.addEventListener(ev, first, true));
+      const arm = () => {
+        tries = 0;
+        EVS.forEach(ev => document.addEventListener(ev, first, true));
+      };
+      arm();
+      // 앱 전환·회전으로 전체화면이 풀리면 다음 실제 누름에서 복귀한다.
+      let restoreUntil = 0;
+      const resume = () => {
+        restoreUntil = Date.now() + 1800;
+        if (!fsElement()) { S.fsBaseOff = false; arm(); }
+      };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) resume(); });
+      window.screen?.orientation?.addEventListener?.('change', resume);
+      const recover = () => { if (!fsElement() && Date.now() < restoreUntil) resume(); };
+      document.addEventListener('fullscreenchange', recover);
+      document.addEventListener('webkitfullscreenchange', recover);
     }
     /* 휴대폰: 가로로 돌리면 늘 전체화면(악보만), 다시 세로로 돌리면 세로였을 때의 모드로 (2026-12-02 수호: 「가로모드는 항상 전체화면으로 한다 / 다시 세로로 돌리면 세로모드일 때 모드로 돌아간다」)
        태블릿은 가로가 기본 화면이라 건드리지 않는다. 돌릴 때는 손가락 누름이 아니라서 브라우저 전체화면은 안 될 수 있지만 메뉴는 숨는다 */
@@ -27954,19 +28009,19 @@ const GPV_BOOST = (() => {
       const hint = document.createElement('button'); hint.type = 'button'; hint.className = 'fs-hint'; hint.hidden = true; hint.textContent = '⛶ 한 번 누르면 전체화면'; document.body.appendChild(hint);
       let denied = 0, pending = false, soPending = false, reqN = 0;
       /* 홈 화면 앱으로 열렸으면(주소창 없는 전체화면 앱) 브라우저 전체화면은 필요 없다 — 요청도 「한 번 누르면 전체화면」 안내도 하지 않고 화면 모양만 바꾼다 */
-      const appMode = () => { try { return / SoohoApp\//.test(navigator.userAgent || '') || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches; } catch (x) { return false; } };
+      const appMode = () => { try { return inShell || / SoohoApp\//.test(navigator.userAgent || '') || matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches; } catch (x) { return false; } };
       const voxFullOn = () => document.documentElement.classList.contains('vox-full');   // 보컬 자막 가로 화면은 늘 전체 화면이어야 함 (2026-12-12 16:12 수호)
       const needFs = () => !!(((wantFs && S.immersive) || voxFullOn()) && !fsElement() && req && mq.matches && !appMode());
       const showHint = () => { hint.hidden = !(needFs() && denied < 3 && !soPending); };
-      /* 돌리는 순간 바로 진짜 전체화면 (2026-12-02 수호: 「가로모드 전체화면은 한 번 더 눌러야만 하나, 한 번 더 눌렀는데 세웠다 다시 눕히면 또 안 되네」):
-         크롬·삼성 인터넷은 화면 방향이 바뀐 그 순간(screen.orientation 의 change 안)에 한해 손가락 누름 없이도 전체화면을 허락한다(동영상 「돌리면 전체화면」과 같은 방법,
-         1초 안에 요청해야 함 → 무거운 다시 그리기보다 먼저). 이 기기에서 되는지 기억(gpv.fsOri 1·0): 되면 세로로 돌릴 때 예전처럼 진짜 전체화면을 풀고(세로 = 세로 모드 그대로),
-         안 되거나 아직 모르면 세로로 돌려도 진짜 전체화면은 그대로 둔다(화면 모양만 세로 때로) — 다시 눕힐 때 또 누르지 않게 */
-      const oriAuto = () => { try { return localStorage.getItem('gpv.fsOri'); } catch (x) { return null; } };
+      // 가로와 세로 모두 브라우저 전체화면을 유지하고 악보 메뉴만 방향에 맞게 바꾼다.
+
+
+
+
       const so = window.screen && screen.orientation;
       if (so && so.addEventListener && req) so.addEventListener('change', () => {
-        if (!/^landscape/.test(so.type || '') || fsElement() || soPending || appMode()) return;
-        const done = ok => { soPending = false; try { localStorage.setItem('gpv.fsOri', ok ? '1' : '0'); } catch (x) { /* 무시 */ } showHint(); };
+        if (fsElement() || soPending || appMode()) return;
+        const done = () => { soPending = false; showHint(); };
         try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.then) { soPending = true; r.then(() => done(true), () => done(false)); setTimeout(() => { if (soPending) { soPending = false; showHint(); } }, 1500); } } catch (x) { done(false); }
       });
       const tryFs = e => {
@@ -27986,8 +28041,15 @@ const GPV_BOOST = (() => {
         const tOri = performance.now();
         try { if (sysPadApply() && S.score && S.mode !== 'doc') setTimeout(() => { try { if ((S.renderAt || 0) > tOri) return; S.layoutReady = false; S.api.render(); } catch (x) { /* 무시 */ } }, 350); } catch (x) { /* 무시 */ }
         if (mq.matches) { if (portraitImm === null) portraitImm = !!S.immersive; wantFs = !fsElement(); denied = 0; if (!S.immersive) { if (soPending || fsElement() || appMode()) setImmersive(true); else enter(); } else if (!soPending && !appMode()) tryFs(); showHint(); }
-        else { wantFs = false; showHint(); if (portraitImm !== null) { const was = portraitImm; portraitImm = null; const keepFs = oriAuto() !== '1';
-          if (!was && S.immersive) { if (keepFs) setImmersive(false); else leave(); } else if (was && !S.immersive) enter(); else if (!was && !keepFs && fsElement() && exit) { try { const r = exit.call(document); if (r && r.catch) r.catch(() => {}); } catch (x) { /* 무시 */ } } } }
+        else {
+          wantFs = false; showHint();
+          if (portraitImm !== null) {
+            const was = portraitImm; portraitImm = null;
+            if (baseMobile && fsElement()) S.fsBase = true;
+            if (was !== !!S.immersive) setImmersive(was);
+          }
+        }
+
       };
       if (mq.addEventListener) mq.addEventListener('change', onOri); else if (mq.addListener) mq.addListener(onOri);
       setTimeout(onOri, 0);   // 처음부터 가로로 연 경우
@@ -30111,7 +30173,9 @@ const GPV_BOOST = (() => {
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
     $('btnNeStep').addEventListener('click', () => neHistStep());
-    $('btnAux').addEventListener('click', () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); });
+    const openAudio = () => { if (AUX.name) auxPanel(true); else $('auxInput').click(); };
+    $('btnAux').addEventListener('click', openAudio);
+    $('btnFsAux').addEventListener('click', e => { e.stopPropagation(); openAudio(); });
     /* 「소리 파일 바꾸기」는 위쪽 줄에 두지 않는다 — 음원 연결 창의 「📂 소리 파일 바꾸기」로 (2026-12-09 수호: 「음원 연결 탭으로 보내고 나머지는 원래대로 복귀해」) */
     { const bb = $('btnBack'), nm = fs => (fs || []).map(f => f.name).join(', ');
       S.backSync = () => { const st = S.backStack || [], prev = st[st.length - 1]; bb.hidden = !prev; if (prev) bb.title = '바로 전에 열었던 악보로 돌아가요: ' + nm(prev); };
@@ -32096,13 +32160,16 @@ const GPV_BOOST = (() => {
     /* 좌우 여백 0~10% */
     { const padX = () => numPref('gpv.padX', 0, 10, 5), apply = () => { try { document.documentElement.style.setProperty('--padX', padX() + '%'); } catch (e) { /* 무시 */ } };
       apply(); const R = $('rngPadX'), O = $('outPadX'); VIEW_SYNC.push(() => { apply(); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; } }); if (R) { R.value = String(padX()); O.textContent = R.value + '%'; let tm = 0;
-        R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.padX', R.value); } catch (e) { /* 무시 */ } apply(); clearTimeout(tm); tm = setTimeout(() => { try { S.layoutReady = false; S.fitPasses = 0; if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 250); }); } }
+        R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.padX', R.value); } catch (e) { /* 무시 */ } apply(); clearTimeout(tm); tm = setTimeout(() => { try { S.layoutReady = false; S.fitPasses = 0; if (S.score) viewNow(() => S.api.render()); } catch (e) { /* 무시 */ } }, 250); }); } }
     /* 코드 크기·가로 길이·색, 타브 숫자 굵기 (2026-12-01 수호) */
     const reChord = () => { try { chordFontApply(S.api.settings); S.api.updateSettings(); if (S.score) S.api.render(); } catch (e) { /* 무시 */ } };
     [['rngChSize', 'outChSize', 'gpv.chordSize', chordSize, true], ['rngChWidth', 'outChWidth', 'gpv.chordWidth', chordWidth, true], ['rngTabW', 'outTabW', 'gpv.tabW', tabW, false], ['rngTabSize', 'outTabSize', 'gpv.tabSize', tabSize, true], ['rngTabGap', 'outTabGap', 'gpv.tabGap', () => numPref('gpv.tabGap', 0.6, 1.6, 1), true]].forEach(([r, o, k, get, pct]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); let tm = 0;
       VIEW_SYNC.push(() => { R.value = String(pct ? Math.round(get() * 100) : get()); O.textContent = R.value + (pct ? '%' : ''); });
-      R.addEventListener('input', () => { O.textContent = R.value + (pct ? '%' : ''); try { localStorage.setItem(k, String(pct ? +R.value / 100 : +R.value)); } catch (e) { /* 무시 */ } clearTimeout(tm); tm = setTimeout(() => { if (k === 'gpv.tabSize' || k === 'gpv.tabW' || k === 'gpv.tabGap') { applyNoteSize(noteSize(), true); return; } if (k === 'gpv.lyricW') { applyLyricSize(lyricSize(), true); return; } if (k === 'gpv.tabW') { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } } else reChord(); }, 200); });
+      R.addEventListener('input', () => { O.textContent = R.value + (pct ? '%' : ''); try { localStorage.setItem(k, String(pct ? +R.value / 100 : +R.value)); } catch (e) { /* 무시 */ } clearTimeout(tm); tm = setTimeout(() => viewNow(() => {
+        if (k === 'gpv.tabSize' || k === 'gpv.tabW' || k === 'gpv.tabGap') applyNoteSize(noteSize(), true);
+        else reChord();
+      }), 200); });
     });
     // 코드와 가사는 같은 색상판을 쓰되 별도 기기 설정으로 저장한다.
     function bindInkPalette(ids, key, get, fallback, redraw, select) {
@@ -32180,12 +32247,12 @@ const GPV_BOOST = (() => {
           if (k === 'gpv.lyricFont' || k === 'gpv.lyricWeight') { applyLyricSize(lyricSize(), true); lyFontLoad(lyricFont(), () => { try { applyLyricSize(lyricSize(), true); } catch (e) { /* 무시 */ } }); return; } if (k === 'gpv.tab2Rhythm') { rhythmApply(S.api.settings, el.selProfile.value); S.api.updateSettings(); } if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }));
       mark();
     });
-    { const R = $('rngBeatKeep'), O = $('outBeatKeep'); if (R) { const show = () => { R.value = String(beatKeep()); O.textContent = R.value + '%'; }; show(); VIEW_SYNC.push(show); let t = 0; R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.beatKeep', R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 200); }); } }
-    [['rngGap', 'outGap', 'gpv.stemGap', stemGap], ['rngNone', 'outNone', 'gpv.stemNone', stemNone]].forEach(([r, o, k, get]) => { const R = $(r), O = $(o); if (!R) return; R.value = String(get()); O.textContent = R.value; let t = 0; R.addEventListener('input', () => { O.textContent = R.value; try { localStorage.setItem(k, R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) { tieFindProto(); S.api.render(); } } catch (e) { /* 무시 */ } }, 200); }); });
+    { const R = $('rngBeatKeep'), O = $('outBeatKeep'); if (R) { const show = () => { R.value = String(beatKeep()); O.textContent = R.value + '%'; }; show(); VIEW_SYNC.push(show); let t = 0; R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem('gpv.beatKeep', R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) viewNow(() => S.api.render()); } catch (e) { /* 무시 */ } }, 200); }); } }
+    [['rngGap', 'outGap', 'gpv.stemGap', stemGap], ['rngNone', 'outNone', 'gpv.stemNone', stemNone]].forEach(([r, o, k, get]) => { const R = $(r), O = $(o); if (!R) return; R.value = String(get()); O.textContent = R.value; let t = 0; R.addEventListener('input', () => { O.textContent = R.value; try { localStorage.setItem(k, R.value); } catch (e) { /* 무시 */ } clearTimeout(t); t = setTimeout(() => { try { if (S.score) { tieFindProto(); viewNow(() => S.api.render()); } } catch (e) { /* 무시 */ } }, 200); }); });
     [['rngStem', 'outStem', 'gpv.stemLen'], ['rngFlag', 'outFlag', 'gpv.flagSize']].forEach(([r, o, k]) => {
       const R = $(r), O = $(o); if (!R) return; R.value = String(Math.round(lenPref(k) * 100)); O.textContent = R.value + '%';
       let t = 0; R.addEventListener('input', () => { O.textContent = R.value + '%'; try { localStorage.setItem(k, String(+R.value / 100)); } catch (e) { /* 무시 */ }
-        clearTimeout(t); t = setTimeout(() => { try { if (k === 'gpv.stemLen') { stemApply(S.api.settings); S.api.updateSettings(); } if (S.score) S.api.render(); } catch (e) { /* 무시 */ } }, 250); });
+        clearTimeout(t); t = setTimeout(() => { try { if (k === 'gpv.stemLen') { stemApply(S.api.settings); S.api.updateSettings(); } if (S.score) viewNow(() => S.api.render()); } catch (e) { /* 무시 */ } }, 250); });
     });
     /* 악보 보기(표기)를 기억해 두었다가 다시 켤 때 그대로 (2026-12-01 수호: 「악보 보기 옵션도 새로 시작하면 기억하게」) */
     el.selProfile.addEventListener('change', () => { try { localStorage.setItem('gpv.staves', el.selProfile.value); } catch (e) { /* 무시 */ } });

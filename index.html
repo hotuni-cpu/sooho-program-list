@@ -86,7 +86,7 @@ var ON_GITHUB = /(^|\.)github\.io$/.test(location.hostname);
 var JAEY_URL = ON_GITHUB ? 'https://hotuni-cpu.github.io/jay-game-list/' : 'https://claude.ai/artifact/U21vKFPLnEh9pTgHyrxeym';
 var PROGRAMS = [
   { name: '재이의 게임 리스트', url: JAEY_URL, emoji: '🎮', num: 0, desc: '재이가 하는 게임 모음' },
-  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-20 15:54', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
+  { name: '기타프로 페이지 뷰어', color: '#2e9d4f', url: 'viewer.html', upgraded: '2026-12-20 16:03', emoji: '📖', desc: '기타 악보 열기 및 재생 · 악보 사진 → 기타프로 악보' },
   { name: '소리를 악보로', url: 'mp3tab.html', upgraded: '2026-12-19 19:02', emoji: '🎧', desc: '오디오를 기타 타브로 변환 · 악보 사진 → 기타프로 파일' },
   /* 2026-12-07 수호: 「프로그램 3번과 4번은 삭제해줘 데이터도 모두 지워」 — 유튜브 악보 캡처(ytcapture.html)·유튜브 악보 캡처 5(capture5.html)를 지웠다. 다시 넣지 말 것 */
   { name: '음원 분리기', url: 'stems.html', upgraded: '2026-12-16 14:52', emoji: '🎛️', desc: '노래 보관함 · 보컬·베이스·드럼·그 외로 나누기 · 빠르기·키 바꾸기 · 노래방 가사' },
@@ -137,7 +137,47 @@ PROGRAMS.forEach(function (p) {
   var pwa = false, coarse = false;
   try { pwa = matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches; } catch (e) { pwa = false; }
   try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) { coarse = false; }
-  if (!topOk || !req || pwa || !coarse) return;
+  var yellow = /[#&]soohoapp\b/.test(location.hash || '');
+  try { yellow = yellow || sessionStorage.getItem('sooho.appMic') === '1'; } catch (_) {}
+  if (!topOk || !req || pwa || (!coarse && !yellow)) return;
+  // 프로그램이 바뀌어도 같은 바깥 문서를 전체화면으로 유지한다.
+  var activeFrame, pendingUntil = 0, retry = true, resumeUntil = 0, failures = 0;
+  function full() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function requestShell() {
+    if (!activeFrame || !retry || full() || document.hidden || Date.now() < pendingUntil || failures >= 4) return;
+    pendingUntil = Date.now() + 1500;
+    function failed() { pendingUntil = 0; failures++; }
+    try {
+      var r = req.call(root, { navigationUI: 'hide' });
+      if (r && r.then) r.then(function () { pendingUntil = 0; }, failed);
+    } catch (_) { failed(); }
+  }
+  function resumeShell() {
+    if (!activeFrame || document.hidden) return;
+    resumeUntil = Date.now() + 1800; retry = true; failures = 0;
+    requestShell();
+  }
+  function changed() {
+    pendingUntil = 0;
+    if (full()) { failures = 0; retry = false; }
+    else if (Date.now() < resumeUntil || document.hidden) { retry = true; }
+  }
+  document.addEventListener('fullscreenchange', changed);
+  document.addEventListener('webkitfullscreenchange', changed);
+  document.addEventListener('visibilitychange', resumeShell);
+  if (window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', resumeShell);
+  window.addEventListener('pageshow', function(e) { if (e.persisted) resumeShell(); });
+  function bindFrame() {
+    var d = activeFrame.contentDocument;
+    if (!d || d.__soohoFullBound) return;
+    d.__soohoFullBound = true;
+    function afterTap(e) {
+      if (!e.isTrusted || e.key === 'Escape' || full() || !retry || (e.target.closest && e.target.closest('input,select,textarea,#btnFsAux,#btnAux,.fsbtn'))) return;
+      setTimeout(requestShell, 0);
+    }
+    d.addEventListener('click', afterTap, true);
+    d.addEventListener('keydown', afterTap, true);
+  }
   list.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a.item'); if (!a || a.target === '_blank') return;
     var href = a.getAttribute('href') || ''; if (!href || /^https?:/.test(href)) return;
@@ -148,7 +188,9 @@ PROGRAMS.forEach(function (p) {
     fr.setAttribute('allowfullscreen', '');
     fr.style.cssText = 'width:100%;height:100%;border:0;display:block;background:#fff';
     wrap.appendChild(fr); document.body.appendChild(wrap);
-    try { var r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(function () { /* 막혀도 속 창으로는 연다 */ }); } catch (x) { /* 무시 */ }
+    activeFrame = fr; retry = true; failures = 0;
+    fr.addEventListener('load', bindFrame);
+    requestShell();
     fr.src = href;
   });
 })();

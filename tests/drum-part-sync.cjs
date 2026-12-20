@@ -181,6 +181,32 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert(start.tick>3840);assert(Math.abs(start.played-.45)<.04);
  console.log('PASS first bar, different recommendations, stable replay',start);
  console.log('PASS one-bar shift, wait for review, replay, review with no changes',shifted);
+ // 음원이 첫 마디 중간에서 시작하면 첫 마디 시각은 마이너스다 (2026-12-20 수호 「인사」).
+ const minus=await page.evaluate(async()=>{
+   const {S,AUX,Core}=T,sr=24000,x=new Float32Array(sr*16),lead=-1.1;
+   T.auxScoreTimes(S.score,1).notes.forEach(n=>{
+     const j=Math.round((n.t+lead)*sr);if(j<0)return;
+     for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin(.55*k)*Math.exp(-k/260);
+   });
+   const run=async first=>{
+     AUX.bytes=new Uint8Array(Core.synthToWav(x,x,1,sr));
+     const pts=[0,2,4,6,8].map(t=>t+first);
+     AUX.sync={...AUX.sync,pts:[0,2,4,6,8].map(t=>t+lead),off:lead,beats:undefined,drumParts:{1:{name:S.score.tracks[1].name,pts}}};
+     await T.compareStarts();
+     const from=T.syncFirstPosition(),p=S.pendingSeek;window.testPlayer={currentTime:5};p.before();
+     const menu=Array.from(document.querySelectorAll('[data-a="start-choice"]'),b=>b.textContent);
+     return {first:AUX.sync.drumParts[1].pts[0],from,menu,played:window.testPlayer.currentTime};
+   };
+   const kept=await run(lead),lost=await run(.4);
+   const i=lost.menu.findIndex(t=>t.includes('음원보다 먼저')&&Math.abs(parseFloat(t.split('·').at(-1))-lead)<.04);
+   if(i>=0)document.querySelectorAll('[data-a="start-choice"]')[i].click();
+   return {kept,lost,i,picked:AUX.sync.drumParts[1].pts[0]};
+ });
+ console.log('Minus start',JSON.stringify(minus));
+ assert(Math.abs(minus.kept.first+1.1)<.001);assert.equal(minus.kept.played,0);
+ assert(Math.abs(minus.kept.from.tick-1.1*1920)<3);
+ assert(minus.i>=0);assert(Math.abs(minus.picked+1.1)<.04);
+ console.log('PASS minus start kept, recommended and replayed from the first audible beat');
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

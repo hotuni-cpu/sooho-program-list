@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>−1 공통 작업실 · 수호</title>
-<meta name="sooho-upgrade" content="2026-12-20 19:19">
+<meta name="sooho-upgrade" content="2026-12-20 19:24">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
 main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
@@ -109,6 +109,13 @@ function lock(){
   statusBox.textContent='1번 공유 악보의 관리자 암호가 필요합니다.';
 }
 function draftKey(who){return who==='owner'?'owner':who+selected}
+function showCard(log,card){
+  if(!card)return;
+  const top=card.getBoundingClientRect().top-log.getBoundingClientRect().top;
+  const height=card.offsetHeight;
+  if(top<14||height>log.clientHeight-28)log.scrollTop+=top-14;
+  else if(top+height>log.clientHeight-14)log.scrollTop+=top+height-log.clientHeight+14;
+}
 function previewReply(who){
   const p=panels[who],text=p.box.value;
   const empty=p.log.querySelector('.empty');
@@ -119,10 +126,10 @@ function previewReply(who){
   if(fresh){
     card=elem('article','','preview');
     card.append(elem('small','초안 · 저장 전'),elem('p',''));
-    p.log.prepend(card);
+    p.log.append(card);
   }
   card.querySelector('p').textContent=text;
-  if(fresh)p.log.scrollTop=0;
+  if(fresh)showCard(p.log,card);
 }
 function render(){
   const instructions=rows.filter(r=>r.who==='owner');
@@ -130,14 +137,14 @@ function render(){
   const number=instructions.findIndex(r=>r.id===selected)+1;
   $('#claudeGuide').disabled=$('#exportTask').disabled=!number;
   for(const [who,p] of Object.entries(panels)){
-    const owner=who==='owner', entries=owner?[...instructions].reverse():rows.filter(r=>r.who===who&&r.parent===selected);
+    const owner=who==='owner', entries=owner?instructions:rows.filter(r=>r.who===who&&r.parent===selected);
     p.count.textContent=owner?instructions.length+'건':number?'지시 '+number+' · '+entries.length+'건':'지시 선택 전';
     p.log.replaceChildren();
     if(!entries.length)p.log.append(elem('div',owner?'첫 지시사항을 아래에 적어 주세요.':number?'아직 기록된 답변이 없어요.':'지시를 먼저 저장해 주세요.','empty'));
     entries.forEach((r,i)=>{
       const card=elem(owner?'button':'article','',owner?'request':'');
       const date=new Date(r.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-      card.append(elem('time',(owner?'지시 '+(entries.length-i):'직접 기록')+' · '+date),elem('p',r.text));
+      card.append(elem('time',(owner?'지시 '+(i+1):'직접 기록')+' · '+date),elem('p',r.text));
       if(owner){
         card.setAttribute('aria-pressed',r.id===selected);
         card.onclick=()=>{if(!busy){selected=r.id;render();statusBox.textContent='선택한 지시의 피드백을 보여 드립니다.'}};
@@ -151,12 +158,10 @@ function render(){
     p.copy.disabled=!selected;
     p.load.disabled=!selected;
     p.submit.textContent=owner?'지시 저장':drafts.get(draftKey(who))?.pc?'초안 저장':'답변 저장';
-    if(!owner){
+    if(owner)showCard(p.log,p.log.querySelector('[aria-pressed="true"]'));
+    else{
       previewReply(who);
-      if(!p.box.value.trim()){
-        const last=p.log.lastElementChild;
-        p.log.scrollTop=last?Math.max(0,last.getBoundingClientRect().top-p.log.getBoundingClientRect().top+p.log.scrollTop-14):0;
-      }
+      if(!p.box.value.trim())showCard(p.log,p.log.lastElementChild);
     }
   }
 }

@@ -1,11 +1,20 @@
 """Offline three-pane test. Use a fresh Chrome profile and intercept all traffic."""
 from pathlib import Path
-import sys
+import sys,json
 from playwright.sync_api import sync_playwright
 root=Path(__file__).resolve().parents[1]
 rows=[]
+files={}
 def handle(route):
     req=route.request
+    if req.url=='http://127.0.0.1:47321/fs':
+        headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Private-Network':'true','Access-Control-Allow-Headers':'Content-Type, X-Sooho-Token'}
+        if req.method=='OPTIONS':return route.fulfill(status=204,headers=headers)
+        data=req.post_data_json
+        assert 'key' not in data and data['path'].startswith('D:/AI/sooho-room/')
+        path=data['path']
+        if data['op']=='writeText':files[path]=data['text']
+        return route.fulfill(json={'v':path in files if data['op']=='exists' else files.get(path)},headers=headers)
     if req.url.endswith('/admin-room'):
         headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'Content-Type'}
         if req.method=='OPTIONS':
@@ -58,6 +67,30 @@ with sync_playwright() as pw:
     fr.locator('.request').first.click()
     assert boxes.nth(1).input_value()=='미저장'
     boxes.nth(1).fill('')
+    draft={'who':'gpt','number':2,'minute':rows[-1]['at']//60000,'text':'PC test'}
+    def upload(packet):
+        with page.expect_file_chooser() as fc:
+            page.locator('section .load').nth(2).click()
+        fc.value.set_files({'name':'gpt.json','mimeType':'application/json','buffer':json.dumps(packet).encode()})
+    upload(dict(draft,number=1))
+    page.get_by_text('지시 번호·시각',exact=False).wait_for()
+    assert boxes.nth(2).input_value()==''
+    upload(draft)
+    page.get_by_text('초안 저장',exact=True).wait_for()
+    assert boxes.nth(2).input_value()=='PC test' and len(rows)==4
+    page.evaluate("localStorage.setItem('sooho.pcToken','mock')")
+    files['D:/AI/sooho-room/gpt.json']=json.dumps(draft)
+    page.reload()
+    page.get_by_text('초안 저장',exact=True).wait_for()
+    assert boxes.nth(2).input_value()=='PC test' and len(rows)==4
+    page.locator('#exportTask').click()
+    page.get_by_text('선택한 지시만',exact=False).wait_for()
+    assert json.loads(files['D:/AI/sooho-room/task-'+rows[-1]['id']+'.json'])['text']==rows[-1]['text']
+    page.get_by_text('초안 저장',exact=True).click()
+    page.get_by_text('PC test',exact=True).wait_for()
+    page.locator('section .load').nth(2).click()
+    page.get_by_text('이미 저장한 답변',exact=False).wait_for()
+    assert len(rows)==5 and rows[-1]['parent']==rows[-2]['id']
     page.set_viewport_size(dict(width=390,height=844))
     assert fr.locator('body').evaluate('b=>b.scrollWidth<=innerWidth')
     fr.get_by_text('목록으로').click()

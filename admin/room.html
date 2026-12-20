@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>−1 공통 작업실 · 수호</title>
-<meta name="sooho-upgrade" content="2026-12-20 19:02">
+<meta name="sooho-upgrade" content="2026-12-20 19:10">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
 main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
@@ -30,13 +30,14 @@ footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#5363
 <div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
 <form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
 <div id="grid" hidden></div>
-<footer hidden><span>수동 전달 · 지시를 복사해 각 대화창에 보내고 답변을 해당 칸에 붙여넣으세요.</span><span>Ctrl + Enter로 저장</span></footer>
+<footer hidden><span>PC 답변은 초안으로 열립니다. 확인 후 답변 저장을 누르세요.</span><button id="exportTask">선택 지시를 PC에 저장</button></footer>
+<input hidden id="openFile" type="file" accept=".json,application/json">
 </main>
 <template id="panel">
 <section><h2><b></b><span></span><small></small></h2>
 <div class="log"></div>
 <form><textarea required maxlength="20000" rows="3"></textarea>
-<div class="tools"><button class="copy" type="button">지시 복사</button><button class="primary end"></button></div></form></section>
+<div class="tools"><button class="copy" type="button">지시 복사</button><button class="load" type="button">PC 답변</button><button class="primary end"></button></div></form></section>
 </template>
 <script>
 'use strict';
@@ -78,6 +79,8 @@ function render(){
     p.box.value=drafts.get(draftKey(who))?.text||'';
     p.box.disabled=p.submit.disabled=!owner&&!selected;
     p.copy.disabled=!selected;
+    p.load.disabled=!selected;
+    p.submit.textContent=owner?'지시 저장':drafts.get(draftKey(who))?.pc?'초안 저장':'답변 저장';
     if(!owner)p.log.scrollTop=p.log.scrollHeight;
   }
 }
@@ -110,11 +113,85 @@ async function sync(who,entered){
     rows=data.rows;
     if(who)drafts.delete(draftKey(who));
     if(who==='owner')selected=body.id;
+    const firstOpen=grid.hidden;
     grid.hidden=$('footer').hidden=false;render();
     statusBox.textContent=who?'저장했어요. AI 대화창에는 자동 전송되지 않습니다.':'지시를 선택하면 두 답변을 나란히 볼 수 있어요.';
+    if((firstOpen||!who) && selected && localStorage.getItem('sooho.pcToken'))readPC(null);
   }catch(e){if(token===epoch)statusBox.textContent=e.message+' 입력한 내용은 이 창에 남겨 두었습니다.'}
   finally{busy=false;grid.inert=false}
 }
+// Only exchange plain JSON at fixed paths through the existing paired helper.
+// Neither the admin key nor the helper token belongs in an exchange file.
+const folder='D:/AI/sooho-room/';
+async function pc(op,path,text){
+  const token=localStorage.getItem('sooho.pcToken');
+  if(!token)throw Error('unpaired');
+  const r=await fetch('http://127.0.0.1:47321/fs',{method:'POST',redirect:'error',cache:'no-store',
+    signal:AbortSignal.timeout(3500),headers:{'X-Sooho-Token':token,'Content-Type':'application/json'},
+    body:JSON.stringify({op,path:folder+path,text})});
+  if(!r.ok)throw Error('offline');
+  return (await r.json()).v;
+}
+function stage(packet,who,target){
+  if(grid.hidden||busy||target!==selected)return false;
+  const task=rows.find(r=>r.id===target&&r.who==='owner');
+  if(!task)return false;
+  const number=rows.filter(r=>r.who==='owner').indexOf(task)+1;
+  const valid=packet?.parent ? packet.parent===target :
+    packet?.number===number && packet?.minute===Math.floor(task.at/60000);
+  if(!task||!valid||packet.who!==who||typeof packet.text!=='string'||!packet.text.trim()||packet.text.length>20000)
+    throw Error('지시 번호·시각 또는 작성자가 맞지 않습니다.');
+  if(rows.some(r=>r.who===who&&r.parent===target&&r.text===packet.text))throw Error('이미 저장한 답변입니다.');
+  if(drafts.get(draftKey(who))?.text)throw Error('기존 입력을 보존했습니다. 입력을 비운 뒤 다시 시도하세요.');
+  drafts.set(draftKey(who),{id:crypto.randomUUID(),text:packet.text,pc:true});
+  render();
+  statusBox.textContent='지시 '+number+' · '+labels[who]+' 초안을 불러왔습니다. 확인 후 초안 저장을 누르세요.';
+  panels[who].box.rows=7;
+  return true;
+}
+let fileTarget;
+function pick(who,target){
+  fileTarget={who,target};
+  $('#openFile').value='';$('#openFile').click();
+}
+$('#openFile').onchange=async e=>{
+  const file=e.target.files[0],{who,target}=fileTarget;
+  if(!file)return;
+  try{
+    if(file.size>160000)throw Error('답변 파일이 너무 큽니다.');
+    stage(JSON.parse((await file.text()).replace(/^\uFEFF/,'')),who,target);
+  }catch(err){statusBox.textContent=err instanceof SyntaxError?'답변 JSON 파일을 선택하세요.':err.message}
+};
+async function readPC(who){
+  const target=selected, session=epoch;
+  for(const author of who?[who]:['gpt','claude']){
+    let packet;
+    try{packet=JSON.parse((await pc('readText',author+'.json')).replace(/^\uFEFF/,''))}
+    catch{
+      if(who&&session===epoch&&target===selected){
+        panels[who].load.textContent='파일 선택';panels[who].load.onclick=()=>pick(who,selected);
+        statusBox.textContent='PC 도우미에서 읽지 못했어요. 파일 선택으로 '+author+'.json을 열어 주세요.';
+      }
+      continue;
+    }
+    if(session!==epoch||target!==selected)return;
+    try{stage(packet,author,target)}catch(err){if(who)statusBox.textContent=err.message}
+  }
+}
+$('#exportTask').onclick=async()=>{
+  const task=rows.find(r=>r.id===selected&&r.who==='owner');
+  if(!task||!(/^[0-9a-f-]{36}$/).test(task.id))return;
+  const name='task-'+task.id+'.json', text=JSON.stringify({parent:task.id,at:task.at,text:task.text});
+  try{
+    if(!await pc('exists',name))await pc('writeText',name,text);
+    if(await pc('readText',name)!==text)throw Error('different');
+    statusBox.textContent='선택한 지시만 '+folder+name+'에 저장했습니다. AI가 읽었는지는 아직 확인되지 않았습니다.';
+  }catch{
+    const a=elem('a','');a.download=name;a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    statusBox.textContent='PC 폴더에 연결되지 않아 선택한 지시 파일을 브라우저로 내려받도록 요청했습니다.';
+  }
+};
 Object.entries(labels).forEach(([who,label],i)=>{
   const section=$('#panel').content.firstElementChild.cloneNode(true),find=s=>section.querySelector(s);
   grid.append(section);find('b').textContent=i+1;find('span').textContent=label;
@@ -122,7 +199,10 @@ Object.entries(labels).forEach(([who,label],i)=>{
   p.box.placeholder=i?label+'을 붙여넣으세요.':'두 AI에게 전달할 지시를 적어 주세요.';
   p.box.setAttribute('aria-label',label);p.submit.textContent=i?'답변 저장':'지시 저장';
   p.copy.hidden=i===0;p.copy.onclick=()=>copyText(rows.find(r=>r.id===selected).text);
-  p.box.oninput=()=>drafts.set(draftKey(who),{id:crypto.randomUUID(),text:p.box.value});
+  p.load=find('.load');p.load.hidden=i===0;
+  if(i&&!localStorage.getItem('sooho.pcToken'))p.load.textContent='파일 선택';
+  p.load.onclick=()=>localStorage.getItem('sooho.pcToken')?readPC(who):pick(who,selected);
+  p.box.oninput=()=>{drafts.set(draftKey(who),{id:crypto.randomUUID(),text:p.box.value});if(i)p.submit.textContent='답변 저장'};
   p.box.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'&&!e.isComposing)find('form').requestSubmit()};
   find('form').onsubmit=e=>{e.preventDefault();sync(who)};
 });

@@ -17,7 +17,7 @@
 <div class="field"><label for="correct">수호님이 결정한 값</label><input id="correct" placeholder="정확한 숫자·가사·기호 또는 편집 값" disabled></div><div class="field"><label for="classify">수정 성격</label><select id="classify" disabled><option value="objective">원본 판독 오류 — 객관적 정답</option><option value="preference">내 취향 — 의도한 편집·연주 방식</option><option value="uncertain">판단 보류 — 정답으로 사용하지 않음</option></select></div><div class="field"><label for="reason">판단 근거 (선택)</label><input id="reason" placeholder="예: 원본은 8분쉼표, 나는 이 운지를 선호" disabled></div><button id="save" class="primary" disabled>판단 저장</button><p class="muted">사람이 분류한 기록만 학습 후보로 내보냅니다. 자동으로 회원용 정답 사전을 바꾸지 않습니다.</p></section></div></main>
 <script src="../supabase-backup-config.js"></script>
 <script src="../server-failover.js"></script>
-<script src="../music-study.js?v=2"></script>
+<script src="../music-study.js?v=3"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), api='https://sooho-sound.hotuni.workers.dev/gpt';
@@ -36,7 +36,7 @@ function normalize(records,remote=false){
   const title=txt(r.title||r.answer?.title||r.answer?.song)||'제목 없음';
   function add(v,kind,idx){if(!v||typeof v!=='object')return;const guess=v.guess??v.before?.label??v.before?.value??v.before??v.was??v.from??v.old, prop=v.proposal??v.after??v.now??v.to??v.label??v.answer;
     const type=txt(v.type||v.kind)||kind, fp=txt(v.fp), source=image(v.source||v.png), stable=fp?ri+'|'+type+'|'+fp+'|'+v.x+'|'+v.y+'|'+v.partKind+'|'+v.partIndex+'|'+(v.originalMeasure??v.measure):null;if(stable&&seen.has(stable))return;if(stable)seen.add(stable);
-    out.push({recordId:remote?r.recordId:null,recordKind:remote?r.recordKind:null,readOnly:kind==='reference',info:txt(v.info),id:'r'+ri+'-'+kind+'-'+idx,kind,title,type,source,guess:txt(guess),proposal:proposalText(type,prop),proposalReason:txt(v.proposalReason||prop?.reason),score:score(v.score),sourceHash:typeof v.sourceHash==='string'&&/^sha256:[0-9a-f]{64}$/.test(v.sourceHash)?v.sourceHash:null,fp,x:v.x??null,y:v.y??null,measure:Number.isInteger(v.measure)?v.measure:null,originalMeasure:Number.isInteger(v.originalMeasure)?v.originalMeasure:null,partKind:['melody','tab'].includes(v.partKind)?v.partKind:null,partIndex:Number.isInteger(v.partIndex)?v.partIndex:null,reasons:Array.isArray(v.reasons)?v.reasons.map(txt).slice(0,10):[],priority:score(v.priority)??0,expected:score(v.expected),total:score(v.total),t:r.t??null});}
+    out.push({recordId:remote?r.recordId:null,recordKind:remote?r.recordKind:null,importedOwner:!remote&&kind==='owner'?{recordKind:r.kind,before:v.before??v.engineGuess??guess??null,after:v.after??v.value??prop??null}:null,readOnly:kind==='reference',info:txt(v.info),id:'r'+ri+'-'+kind+'-'+idx,kind,title,type,source,guess:txt(guess),proposal:proposalText(type,prop),proposalReason:txt(v.proposalReason||prop?.reason),score:score(v.score),sourceHash:typeof v.sourceHash==='string'&&/^sha256:[0-9a-f]{64}$/.test(v.sourceHash)?v.sourceHash:null,fp,x:v.x??null,y:v.y??null,measure:Number.isInteger(v.measure)?v.measure:null,originalMeasure:Number.isInteger(v.originalMeasure)?v.originalMeasure:null,partKind:['melody','tab'].includes(v.partKind)?v.partKind:null,partIndex:Number.isInteger(v.partIndex)?v.partIndex:null,reasons:Array.isArray(v.reasons)?v.reasons.map(txt).slice(0,10):[],priority:score(v.priority)??0,expected:score(v.expected),total:score(v.total),t:r.t??null});}
   if(r.kind==='pending'){(Array.isArray(r.digits)?r.digits:[]).slice(0,100).forEach((v,i)=>add({...v,type:'digit'},'pending',i));(Array.isArray(r.lyrics)?r.lyrics:[]).slice(0,100).forEach((v,i)=>add({...v,type:'lyric'},'pending','l'+i));}
   else if(r.kind==='gpt-proposal'||r.kind==='measure-pending'){(Array.isArray(r.answers)?r.answers:[]).slice(0,100).forEach((v,i)=>add(v,'pending','a'+i));(Array.isArray(r.unresolved)?r.unresolved:[]).slice(0,100).forEach((v,i)=>add(v,'pending','u'+i));}
   else if(r.kind==='reference')add(r.answer,'reference',0);
@@ -72,7 +72,7 @@ $('filter').onchange=renderQueue;
 $('file').onchange=async (e,remote=false)=>{if(busy){$('importStatus').textContent='검수·판단 저장이 끝난 뒤 다시 읽으세요.';return;}const f=e.target.files[0];if(!f)return;try{if(f.size>25000000)throw Error('25MB 이하 JSON 파일을 선택해 주세요.');const o=JSON.parse(await f.text()),r=Array.isArray(o)?o:o.records;if(!Array.isArray(r))throw Error('records 배열이 필요합니다.');items=normalize(r,remote);showPatterns(o.learningSummary);$('filter').value='all';decisions.clear();items.forEach(x=>{if(x.initialDecision)decisions.set(x.id,x.initialDecision);});selected=null;$('importStatus').textContent=items.length+'개 기록을 가져왔습니다.';if(items.length)choose(items[0]);else{$('source').replaceChildren();$('source').textContent='원본 조각 없음';$('reviewTitle').textContent='원본과 인식 결과 비교';$('reviewMeta').textContent='검토할 기록이 없습니다.';$('guess').textContent=$('proposal').textContent='—';$('correct').value=$('reason').value=$('reviewStatus').textContent='';$('classify').value='uncertain';for(const id of ['correct','classify','reason','save','ask'])$(id).disabled=true;renderQueue();}}catch(e){$('importStatus').textContent=e.message||'기록을 읽지 못했습니다.';}};
 $('connect').onclick=async()=>{const k=$('key').value.trim();token='';$('ask').disabled=true;$('disconnect').hidden=true;$('key').value='';if(k.startsWith('sk-')){$('connection').textContent='OpenAI API 키는 여기에 입력하지 마세요.';return;}if(k.length<24||k.length>512){$('connection').textContent='24자 이상의 검토 전용 키가 필요합니다.';return;}$('connect').disabled=true;try{const r=await fetch(api+'/status',{headers:{Authorization:'Bearer '+k},cache:'no-store',signal:AbortSignal.timeout(12000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'서버 연결 실패');token=k;$('connection').textContent=v.model+' · 오늘 '+v.used+'/'+v.limit+'회';$('disconnect').hidden=false;$('ask').disabled=!selected?.source;}catch(e){$('connection').textContent='미연결 · '+(e.message||'서버 오류');}finally{$('connect').disabled=false;}};
 $('disconnect').onclick=()=>{token='';$('disconnect').hidden=true;$('connection').textContent='미연결';$('ask').disabled=true;};
-$('ask').onclick=async()=>{if(!selected?.source||selected.readOnly||!token||busy)return;const x=selected, k=token, session=lab;busy=true;$('ask').disabled=true;$('reviewStatus').textContent='';try{const prompt=(x.type==='measure'?'검토할 파트: '+partLabel(x)+'. 이 원본 파트의 음높이·음·쉼표·붙임줄·박자 길이를 비교해 주세요. 16분음표=1. 박자 합에 맞추려고 기호를 만들어 내지 마세요. 판독에 확신이 없으면 sure=false. 검토 이유: '+x.reasons.join(', ')+'. 기대 길이: '+x.expected+'. ': x.type==='chord'?'인쇄된 코드 하나를 읽어 주세요. 플랫/샵/슬래시/접미사를 확인하고 확실한 원본 코드일 때만 printed=true. ':x.type==='tempo'?'실제 음표=숫자 표시인지 확인하세요. 확실할 때만 printed=true, value는 정수, unit은 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half. 추정 BPM 금지. ':'이 악보 조각의 중심 기호를 원본으로부터 판독해 주세요. 종류: '+x.type+'. ')+'엔진 추측: '+x.guess+'. 추측에 끌려가지 말고 불확실하면 sure=false. JSON 객체로만 {"value":"판독값(tempo는 정수)","unit":"tempo 음표 단위","printed":true,"sure":true,"reason":"짧은 시각적 근거"} 형식으로 답하세요.';const r=await fetch(api+'/review',{method:'POST',headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify({prompt,images:[x.source]}),signal:AbortSignal.timeout(55000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'GPT 요청 실패');if(k!==token||!items.includes(x)||session!==lab)return;const z=v.result,typed=['chord','tempo'].includes(x.type),nv=typed?notationValue(x.type,z):z?.sure===true&&typeof z.value==='string'?z.value.slice(0,300):null;if(lab&&x.kind==='pending'){
+$('ask').onclick=async()=>{if(!selected?.source||selected.readOnly||!token||busy)return;const x=selected, k=token, session=lab;busy=true;$('ask').disabled=true;$('reviewStatus').textContent='';try{const prompt=(x.type==='measure'?'검토할 파트: '+partLabel(x)+'. 이 원본 파트의 음높이·음·쉼표·붙임줄·박자 길이를 비교해 주세요. 16분음표=1. 박자 합에 맞추려고 기호를 만들어 내지 마세요. 판독에 확신이 없으면 sure=false. 검토 이유: '+x.reasons.join(', ')+'. 기대 길이: '+x.expected+'. ': x.type==='chord'?'인쇄된 코드 하나를 읽어 주세요. 플랫/샵/슬래시/접미사를 확인하고 확실한 원본 코드일 때만 printed=true. ':x.type==='tempo'?'실제 음표=숫자 표시인지 확인하세요. 확실할 때만 printed=true, value는 정수, unit은 quarter/eighth/half/dotted-quarter/dotted-eighth/dotted-half. 추정 BPM 금지. ':'이 악보 조각의 중심 기호를 원본으로부터 판독해 주세요. 종류: '+x.type+'. ')+'엔진 추측: '+x.guess+'. 추측에 끌려가지 말고 불확실하면 sure=false. JSON 객체로만 {"value":"판독값(tempo는 정수)","unit":"tempo 음표 단위","printed":true,"sure":true,"reason":"짧은 시각적 근거"} 형식으로 답하세요.';const r=await fetch(api+'/review',{method:'POST',headers:{Authorization:'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify({prompt,images:[x.source]}),signal:AbortSignal.timeout(55000)}),v=await r.json();if(!r.ok||!v.ok)throw Error(v.error||'GPT 요청 실패');if(k!==token||!items.includes(x)||session!==lab)return;const z=v.result,typed=['chord','tempo'].includes(x.type),nv=typed?notationValue(x.type,z):z?.sure===true&&typeof z.value==='string'?z.value.slice(0,300):null;if(lab&&(x.kind==='pending'||x.importedOwner)){
   const linked=await ensureCandidate(session,x);if(!linked)labStatus('원본 등록 실패 · 검수 의견을 전송할 수 없습니다.');if(linked&&lab===session){
     const queued=await session.enqueue('review',{parent:linked,parentKind:'candidate',type:x.type,x:x.x,y:x.y,fp:x.fp,sourceHash:x.sourceHash,measure:x.measure,originalMeasure:x.originalMeasure,partKind:x.partKind,partIndex:x.partIndex,decision:nv===null?'uncertain':String(nv)===String(x.guess)?'agree':'disagree',proposal:nv,reason:txt(z?.reason),method:'GPT',scope:'candidate-source',evidenceStatus:'ai-source-opinion',confirmed:false});
     if(!queued&&lab===session)labStatus('검수 의견 전송 대기 등록 실패 · 후보는 정답으로 확정되지 않았습니다.');}}
@@ -80,16 +80,18 @@ if(k!==token||!items.includes(x)||session!==lab)return;
 if(nv!==null){x.proposal=nv;x.proposalReason=txt(z.reason);if(selected===x){$('proposal').textContent=x.proposal;$('correct').value=x.proposal;$('reviewStatus').textContent='GPT 후보: '+txt(z.reason);}}else if(selected===x)$('reviewStatus').textContent='GPT도 확신하지 못했습니다. 원본을 확인해 주세요.';}catch(e){if(selected===x)$('reviewStatus').textContent=e.message||'GPT 검토 실패';}finally{busy=false;$('ask').disabled=!token||!selected?.source;}};
 $('save').onclick=async()=>{if(!selected||selected.readOnly)return;if(busy){$('reviewStatus').textContent='검수 요청이 끝난 뒤 저장하세요.';return;}const x=selected,category=$('classify').value,value=$('correct').value.trim();if(category!=='uncertain'&&!value){$('reviewStatus').textContent='확정할 값을 입력하세요.';return;}if(category==='objective'&&x.type==='digit'&&!/^(?:[0-9]|1[0-9]|2[0-4])$/.test(value)){$('reviewStatus').textContent='프렛은 0부터 24까지의 숫자로 입력하세요.';return;}if(category==='objective'&&!x.source){$('reviewStatus').textContent='원본 조각이 없어 객관 오류를 확정할 수 없습니다. 개인 취향 또는 판단 보류로 저장하세요.';return;}const prev=decisions.get(x.id),reason=$('reason').value.trim();
 const same=prev&&prev.category===category&&prev.value===value&&prev.reason===reason;
-if(same&&!x.savePending){$('reviewStatus').textContent='이 판단은 이미 기록했습니다.';return;}
+// File verdicts may contain untrusted remote IDs; even an unchanged decision needs its own link.
+const needsImportLink=!!(sessionReadyForImport(x));
+if(same&&!x.savePending&&!needsImportLink){$('reviewStatus').textContent='이 판단은 이미 기록했습니다.';return;}
 const link=x.recordKind==='verdict'?x.initialDecision:{parent:x.recordId,parentKind:x.recordKind};
 const linked=['owner','candidate'].includes(link?.parentKind)&&/^[0-9a-f]{64}$/.test(link.parent);
-const d=same?prev:{kind:'owner-verdict',origin:'private-lab',parent:linked?link.parent:null,parentKind:linked?link.parentKind:null,t:Date.now(),who:'수호',category,confirmed:category!=='uncertain',title:x.title,type:x.type,measure:x.measure,originalMeasure:x.originalMeasure,partKind:x.partKind,partIndex:x.partIndex,reasons:x.reasons,sourceHash:x.sourceHash,fp:x.fp,x:x.x,y:x.y,engineGuess:x.guess,gptProposal:x.proposal,value,reason,source:x.source||null};
+const d=same&&(!needsImportLink||x.savePending)?prev:{kind:'owner-verdict',origin:'private-lab',parent:linked?link.parent:null,parentKind:linked?link.parentKind:null,t:Date.now(),who:'수호',category,confirmed:category!=='uncertain',title:x.title,type:x.type,measure:x.measure,originalMeasure:x.originalMeasure,partKind:x.partKind,partIndex:x.partIndex,reasons:x.reasons,sourceHash:x.sourceHash,fp:x.fp,x:x.x,y:x.y,engineGuess:x.guess,gptProposal:x.proposal,value,reason,source:x.source||null};
 decisions.set(x.id,d);renderQueue();
 const session=lab;
 if(!session){$('reviewStatus').textContent='이 화면에 기록했습니다. 닫기 전에 확정 기록을 내보내세요.';return;}
 busy=true;x.savePending=true;$('save').disabled=true;$('ask').disabled=true;
 try{
-  if(x.kind==='pending'&&!d.parent){
+  if((x.kind==='pending'||x.importedOwner)&&!d.parent){
     const parent=await ensureCandidate(session,x);
     if(!parent)throw Error('원본 후보 등록 실패');
     Object.assign(d,{parent,parentKind:'candidate'});
@@ -108,13 +110,14 @@ let lab=null,labSecret='',batch=0,loading=false;
 function labStatus(msg){$('labMsg').textContent=msg;}
 // Only a R2-loaded candidate or a candidate queued by this client can be a parent.
 // A user-imported file's arbitrary recordId is not proof of remote storage.
+function sessionReadyForImport(x){return lab&&x.importedOwner&&x.recordKind!=='candidate';}
 async function ensureCandidate(session,x){
-  if(!session||lab!==session||x.kind!=='pending')return null;
+  if(!session||lab!==session||(x.kind!=='pending'&&!x.importedOwner))return null;
   if(x.recordKind==='candidate'&&/^[0-9a-f]{64}$/.test(x.recordId||''))return x.recordId;
   if(!x.candidateDraft){
     const at=Number.isSafeInteger(x.t)&&x.t>0?x.t:Date.now();
     const {type,source,guess,proposal,proposalReason,score,sourceHash,fp,x:posX,y,measure,originalMeasure,partKind,partIndex,reasons,priority,expected,total}=x;
-    x.candidateDraft={at,data:{kind:'measure-pending',title:x.title,t:at,sourceKind:'private-file',answers:[{type,source,guess,proposal,proposalReason,score,sourceHash,fp,x:posX,y,measure,originalMeasure,partKind,partIndex,reasons,priority,expected,total}]}};
+    x.candidateDraft={at,data:{kind:'measure-pending',title:x.title,t:at,sourceKind:x.importedOwner?'private-file-owner-edit':'private-file',...(x.importedOwner?{importedOwnerEdit:x.importedOwner}:{}),answers:[{type,source,guess,proposal,proposalReason,score,sourceHash,fp,x:posX,y,measure,originalMeasure,partKind,partIndex,reasons,priority,expected,total}]}};
   }
   const parent=await session.enqueue('candidate',x.candidateDraft.data,x.candidateDraft.at);
   if(lab!==session||!/^[0-9a-f]{64}$/.test(parent||''))return null;
@@ -122,7 +125,11 @@ async function ensureCandidate(session,x){
 }
 function showRemote(o,id){
   const d=o.data, names={bar:'악보 수정',barLyrics:'마디 가사',lyrics:'가사 수정',timing:'가사 시각',sync:'싱크'};
-  if(o.kind==='candidate'||o.kind==='verdict')return {...d,recordId:id,recordKind:o.kind};
+  if(o.kind==='candidate'||o.kind==='verdict'){
+    const shown={...d,recordId:id,recordKind:o.kind};
+    if(o.kind==='candidate'&&d.sourceKind==='private-file-owner-edit'&&Array.isArray(d.answers))shown.answers=d.answers.map(a=>({...a,info:'파일에서 가져온 수호 수정 참고 · 원본 대조 전 미확정'}));
+    return shown;
+  }
   if(o.kind==='owner')return {kind:'owner-fix',recordKind:'owner',recordId:id,title:d.song||'악보',t:o.t,answer:{type:names[d.type]||d.type,
     before:d.before,after:d.after,measure:d.bar,partIndex:d.track?.[0],info:'수호 확정 · 원본 대조 보류 · '+(d.engine||'판 미상')+' · '+(d.track?.[1]||'')+(d.bar?' · '+d.bar+'마디':'')}};
   if(o.kind==='review')return {kind:'reference',recordId:id,title:'AI 검수',t:o.t,answer:{

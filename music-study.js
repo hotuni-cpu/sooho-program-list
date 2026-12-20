@@ -72,7 +72,7 @@
      if(!owner()||!key())return Promise.resolve(false);
      const snapshot=copy(data),k=key();
      if(kind==='owner')Object.assign(snapshot,{origin:'owner-confirmed',evidenceStatus:'missing-original',groundTruth:false});
-     if(kind==='candidate')Object.assign(snapshot,{origin:snapshot.kind==='gpt-proposal'?'ai-proposal':'engine-candidate',groundTruth:false});
+     if(kind==='candidate')Object.assign(snapshot,{origin:snapshot.sourceKind==='private-file-owner-edit'?'imported-owner-edit-unverified':snapshot.kind==='gpt-proposal'?'ai-proposal':'engine-candidate',groundTruth:false});
      if(kind==='review'){
        Object.assign(snapshot,{origin:'ai-review',confirmed:false,groundTruth:false});
        if(snapshot.scope==='change-only'||snapshot.parentKind==='owner'){

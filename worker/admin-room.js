@@ -61,6 +61,64 @@ async function voiceRoom(store,body,reply){
   });
   return saved?reply({count:lines.length}):reply({},409);
 }
+// One administrator-only mobile request at a time. The PC claims it atomically;
+// a disconnected PC is never retried automatically (it might already have called an AI).
+const voiceJobKey='owner-room/v1/voice-mobile-queue';
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const pendingJob=j=>j&&['waiting','claimed'].includes(j.state)&&j.expires>Date.now();
+const jobState=j=>pendingJob(j)?j.state:j.state==='waiting'?'expired':j.state==='claimed'?'uncertain':j.state;
+const publicJob=j=>j?{id:j.id,room:j.room,state:jobState(j),resultRoom:j.resultRoom||'',problem:j.problem||''}:null;
+async function voiceJobs(store,body,reply){
+  const {action,id,claim}=body;
+  const isClaim=action==='voice-job-claim';
+  if(isClaim?!uuid.test(claim||''):!uuid.test(id||''))return reply({},400);
+  let digest='';
+  if(action==='voice-job-send'){
+    const {room,text,confirmed}=body;
+    if(typeof room!=='string'||(room&&!/^voice-[a-f0-9]{10}$/.test(room))||
+      typeof text!=='string'||!text.trim()||text.length>20000||confirmed!==true)return reply({},400);
+    if(room&&!await store.get(voicePrefix+room))return reply({},404);
+    digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  for(let attempt=0;attempt<5;attempt++){
+    const old=await store.get(voiceJobKey),jobs=old?await old.json():[];
+    const job=jobs.find(j=>j.id===id);
+    let result;
+    if(action==='voice-job-status')return reply({job:publicJob(job)});
+    if(action==='voice-job-send'){
+      if(job)return job.room===body.room&&job.digest===digest?reply({job:publicJob(job)}):reply({},409);
+      if(jobs.some(pendingJob))return reply({},409);
+      const fresh={id,room:body.room,text:body.text,digest,state:'waiting',expires:Date.now()+15*60e3};
+      jobs.unshift(fresh);result={job:publicJob(fresh)};
+    }else if(isClaim){
+      const previous=jobs.find(j=>j.claim===claim&&pendingJob(j)&&j.state==='claimed');
+      if(previous)return reply({job:{...publicJob(previous),text:previous.text}});
+      const next=jobs.find(j=>pendingJob(j)&&j.state==='waiting');
+      if(!next)return reply({job:null});
+      next.state='claimed';next.claim=claim;next.expires=Date.now()+30*60e3;
+      result={job:{...publicJob(next),text:next.text}};
+    }else if(action==='voice-job-finish'){
+      if(!job||job.claim!==claim||!uuid.test(claim||'')||!['done','failed','partial'].includes(body.state)||
+        !['','not-local','engine','sync','interrupted'].includes(body.problem||'')||
+        (body.resultRoom&&!/^voice-[a-f0-9]{10}$/.test(body.resultRoom)))return reply({},400);
+      if(job.state!=='claimed')return reply({job:publicJob(job)});
+      job.state=body.state;job.resultRoom=body.resultRoom||'';job.problem=body.problem||'';delete job.text;
+      result={job:publicJob(job)};
+    }else if(action==='voice-job-cancel'){
+      if(!job)return reply({job:null});
+      if(job.state!=='waiting')return reply({job:publicJob(job)});
+      job.state='cancelled';delete job.text;result={job:publicJob(job)};
+    }else return reply({},400);
+    // Expired requests are kept as small receipts, not message bodies.
+    for(const j of jobs)if(!pendingJob(j))delete j.text;
+    const saved=await store.put(voiceJobKey,JSON.stringify(jobs.slice(0,32)),{
+      onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}
+    });
+    if(saved)return reply(result);
+  }
+  return reply({},409);
+}
+
 export async function adminRoom(request, env, cors) {
   const reply = (data,status=200) => Response.json(data,{status,headers:{...cors,'Cache-Control':'no-store'}});
   if(request.headers.get('origin')!=='https://hotuni-cpu.github.io')return reply({},403);
@@ -75,6 +133,7 @@ export async function adminRoom(request, env, cors) {
   if (!env.MODELS || env.SOOHO_FROZEN === '1' || env.SOOHO_MAINTENANCE === '1' || env.SOOHO_STORAGE === 'supabase') return reply({},503);
   if (body.action === 'access') return reply({admin:true});
   try {
+    if(['voice-job-send','voice-job-status','voice-job-claim','voice-job-finish','voice-job-cancel'].includes(body.action))return await voiceJobs(env.MODELS,body,reply);
     if(['voice-list','voice-read','voice-append'].includes(body.action))return await voiceRoom(env.MODELS,body,reply);
     if(body.action==='score')return await changeScore(env.MODELS,body,reply);
     const old = await env.MODELS.get(path);

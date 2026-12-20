@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 23:16">
+  <meta name="sooho-upgrade" content="2026-12-20 23:23">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -24803,11 +24803,10 @@ const GPV_BOOST = (() => {
       .filter(ws=>ws.length&&ws.every(w=>!/[<>\[\]{}]/.test(w))&&ws.join('').length<=120).slice(0,400);
     // 한 가사 줄이 마디 경계에서 잘린 경우 이어서 비교한다. 결과는 원래 마디에 돌려놓는다.
     const groups=[];
-    for(let i=0;i<items.length;){
-      const rows=[items[i++]];
-      while(i<items.length&&items[i].blk===rows[0].blk&&rows.length<3&&
-        items.some(x=>x.blk!==rows[0].blk))rows.push(items[i++]);
-      groups.push(rows);
+    for(const x of items){
+      const last=groups[groups.length-1];
+      if(last&&last[0].blk===x.blk)last.push(x);
+      else groups.push([x]);
     }
     const single=items.map(x=>[x]);
     const keys=lines.map(ws=>lyWebNorm(ws.join('')));
@@ -24838,7 +24837,7 @@ const GPV_BOOST = (() => {
       }
       return {score,matches:matches.reverse()};
     }
-    const a=align(single),b=groups.length===single.length?a:align(groups);
+    const a=align(single),b=groups.length===single.length||groups.length<2?a:align(groups);
     return a.score>=b.score?a:b;
   }
   function lyWebPatch(rows,match){
@@ -24869,6 +24868,22 @@ const GPV_BOOST = (() => {
     }
     return {n,changes};
   }
+  // GP 제목은 '제목 - 가수'와 '가수 - 제목'이 섞여 있고 복사본 번호가 붙기도 한다.
+  function lySearchTerms(score,file,audio,clean){
+    const terms=new Set();
+    const add=v=>{
+      const name=clean(v).replace(/\s*\(\d+\)\s*$/,'').trim();
+      if(!name||/^(?:GP 내장 음원|untitled|제목 없음)$/i.test(name))return;
+      const parts=name.split(/\s+[-–—]\s+/).reverse();
+      for(const part of parts){
+        const raw=part.trim(),base=raw.replace(/(?:[_ ]+\d+|[가-힣]\d{1,2})$/,m=>/^[가-힣]/.test(m)?m[0]:'').trim();
+        if(base.length>=2)terms.add(base);
+        if(raw)terms.add(raw);
+      }
+    };
+    add(score?.title);add(audio);add(file);add(score?.artist);
+    return [...terms].slice(0,7);
+  }
   async function lyDirectReview(ta,items,rows,say){
     const start=ta.value,score=S.score,file=S.fileName,audio=AUX.name;
     const clean=s=>String(s||'').replace(/^.*[\\/]/,'').replace(/\.(?:gp\.zip|gp[0-9x]?|zip|mp3|wav|m4a|mp4|flac|webm|ogg)$/i,'')
@@ -24880,8 +24895,8 @@ const GPV_BOOST = (() => {
     const skip=note=>({n:0,moved:0,web:false,note});
     if(!title||items.length<2||items.length>500)return skip('곡명과 가사 길이를 확인하세요.');
     say?.('LRCLIB에서 가사를 찾아 대조하고 있어요…');
-    const queries=[{track_name:title,...(artist?{artist_name:artist}:{})},{q:title}];
-    if(artist)queries.push({q:artist});
+    const terms=lySearchTerms(score,file,audio,clean);
+    const queries=[{track_name:title,...(artist?{artist_name:artist}:{})},...terms.map(q=>({q}))];
     const results=await Promise.allSettled(queries.map(async params=>{
       const r=await fetch('https://lrclib.net/api/search?'+new URLSearchParams(params),{
         signal:AbortSignal.timeout(8500),credentials:'omit',referrerPolicy:'no-referrer'});
@@ -24909,7 +24924,10 @@ const GPV_BOOST = (() => {
       if(match.matches.length<Math.min(3,items.length)||match.score<Math.max(12,input.length*.48))continue;
       if(!best||match.score>best.score)best={...match,song:c.song};
     }
-    if(!best)return skip('LRCLIB에서 이 곡과 충분히 일치하는 가사를 찾지 못했습니다. 원문을 유지했습니다.');
+    if(!best){
+      const info=candidates.length?'가사 일치도가 낮습니다.':seen.size?'다른 곡의 가사만 찾았습니다.':'가사 검색 결과가 없습니다.';
+      return skip('LRCLIB · '+info+' 원문 유지 · 검색어 '+(terms.join(' / ')||title).slice(0,110));
+    }
     const {n,changes}=lyWebPatch(rows,best);
     if(n)ta.value=rows.join('\n');
     const source=String(best.song.artistName||'')+' · '+String(best.song.trackName||title);
@@ -24920,7 +24938,7 @@ const GPV_BOOST = (() => {
     if (!ta || !ta.value.trim()) return res;
     const rows = ta.value.split('\n'), items = [];
     rows.forEach((r, i) => { const m = /^(\s*(?:(\d+)마디\s*)?(?:\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*)?)(.*)$/.exec(r); if (!m || !m[3].trim()) return;
-      const toks = m[3].trim().split(/\s+/).map(t => { const q = /^(<\d{1,2}:\d{2}(?:\.\d+)?>)?(.*)$/.exec(t); return { tag: q[1] || '', w: q[2] }; }).filter(t => t.w);
+      const toks = m[3].trim().split(/\s+|(?=<\d{1,2}:\d{2}(?:\.\d+)?>)/).map(t => { const q = /^(<\d{1,2}:\d{2}(?:\.\d+)?>)?(.*)$/.exec(t); return { tag: q[1] || '', w: q[2] }; }).filter(t => t.w);
       if (toks.length) items.push({ i, head: m[1], bar: m[2] ? +m[2] : null, toks }); });
     { let blk = 0, prevI = -2, sub = 0; items.forEach(x => { const gap = rows.slice(prevI + 1, x.i).some(r => !r.trim()); if (prevI < 0 || gap) { blk++; sub = 1; } else sub++; x.blk = blk; x.sub = sub; prevI = x.i; });
       items.forEach(x => { x.lab = items.some(y => y.blk === x.blk && y !== x) ? x.blk + '-' + x.sub : String(x.blk); }); }   // 가사 창의 줄 번호와 같게

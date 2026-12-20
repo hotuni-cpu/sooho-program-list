@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 15:38">
+  <meta name="sooho-upgrade" content="2026-12-20 15:43">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -347,6 +347,19 @@ button { cursor: pointer; }
 .fs-play .ic-pause { display: none; }
 .fs-play.is-playing .ic-play { display: none; }
 .fs-play.is-playing .ic-pause { display: block; }
+/* 재생/악보만 보기: 기존 전체화면 버튼과 같은 반투명 원형 크기 조절. */
+.score-zoom-float {
+  display: none; grid-row: 2; grid-column: 1; align-self: end; justify-self: end;
+  z-index: 45; gap: 8px; margin: 0 12px 12px 0; pointer-events: none;
+}
+.app.is-playing:not(.doc-mode) .score-zoom-float, .app.immersive:not(.doc-mode) .score-zoom-float { display: flex; }
+.app.immersive .score-zoom-float {
+  grid-row: 1; margin: 0 max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) 0;
+}
+.score-zoom-float .fs-exit { position: static; display: grid; pointer-events: auto; touch-action: manipulation; }
+.score-zoom-float .fs-exit:active { opacity: 1; }
+.score-zoom-float .fs-exit:disabled { opacity: .23; cursor: default; }
+.app.bar-editing .score-zoom-float, .app.au-recording .score-zoom-float { display: none !important; }
 .app.immersive ~ .fs-play, .app.immersive .fs-play { display: grid; }
 .app.doc-mode.immersive .stage { padding: 0; }
 /* 전체화면에서 멈춰 있을 때는 '지금 위치' 표시를 숨긴다 */
@@ -1906,6 +1919,14 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
     <svg class="ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
     <svg class="ic-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z" fill="currentColor"/></svg>
   </button>
+  <div class="score-zoom-float" role="group" aria-label="악보 크기 조절">
+    <button class="fs-exit" id="btnScoreZoomOut" type="button" aria-label="악보 작게" title="악보 작게">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+    </button>
+    <button class="fs-exit" id="btnScoreZoomIn" type="button" aria-label="악보 크게" title="악보 크게">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+    </button>
+  </div>
   <div class="drop" id="drop" hidden>여기에 놓으면 악보를 엽니다 (Guitar Pro · PDF · 이미지)</div>
   <div class="toast" id="toast" hidden role="status"></div>
   <div class="boot-error" id="bootError" hidden>
@@ -12603,6 +12624,37 @@ const GPV_BOOST = (() => {
     try { applyLyricSize(lyricSize(), false); } catch (e) { /* 무시 */ }   // 가사·계이름은 화면에서 같은 크기로 (확대 배율로 나눔)
     S.api.updateSettings();
     S.api.render();
+    syncScoreZoom();
+  }
+  // 자동 그리기 지연은 유지하고, 사용자가 직접 고른 배율만 재생 중 즉시 반영한다.
+  function syncScoreZoom() {
+    const percent = Math.round(S.scale * 100);
+    el.rngZoom.value = String(percent);
+    el.outZoom.textContent = percent + '%';
+    $('btnScoreZoomOut').disabled = percent <= 40;
+    $('btnScoreZoomIn').disabled = percent >= 200;
+  }
+  function setScoreZoom(scale) {
+    if (!S.score || S.mode === 'doc' || !S.api || !Number.isFinite(scale)) return false;
+    const next = clamp(Math.round(scale * 100) / 100, .4, 2);
+    if (Math.abs(next - S.scale) < .0001) { syncScoreZoom(); return false; }
+    S.fit = false;
+    S.fitPasses = 0;
+    S.layoutReady = false;
+    viewNow(() => setScale(next));
+    return true;
+  }
+  function setupScoreZoomButtons() {
+    [['btnScoreZoomOut',-1],['btnScoreZoomIn',1]].forEach(([id,dir]) => {
+      const button = $(id);
+      button.addEventListener('mousedown',e=>e.preventDefault());
+      button.addEventListener('click',e=>{
+        e.stopPropagation();
+        const step = Number(el.rngZoom.step) || 5;
+        setScoreZoom((Math.round(S.scale * 100) + dir * step) / 100);
+      });
+    });
+    syncScoreZoom();
   }
 
   /* 위아래로 흐르기(악보 따라가기와 같은 설정): 페이지를 넘기지 않고 아래로 이어 붙여 스크롤한다 */
@@ -27444,10 +27496,8 @@ const GPV_BOOST = (() => {
       try { S.layoutReady = false; S.fitPasses = 0; S.api.render(); } catch (e) { /* ignore */ }
     });
     el.rngZoom.addEventListener('input', () => { el.outZoom.textContent = el.rngZoom.value + '%'; });
-    el.rngZoom.addEventListener('change', () => {
-      S.layoutReady = false;
-      setScale(Number(el.rngZoom.value) / 100);
-    });
+    el.rngZoom.addEventListener('change', () => { setScoreZoom(Number(el.rngZoom.value) / 100); });
+    setupScoreZoomButtons();
     el.selBars.addEventListener('change', () => {
       /* 원본대로(2026-12-01 수호: 「원본 악보와 비교하려고, 한 줄에 몇 마디인지 원본대로 / 4~10마디」): 파일에 적힌 줄바꿈(SystemsLayout)을 그대로 */
       const orig = el.selBars.value === 'orig';

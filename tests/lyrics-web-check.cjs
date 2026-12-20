@@ -1,0 +1,28 @@
+// Run the viewer's lyrics review with no Claude bridge and no network.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('viewer.html','utf8');
+const ctx={window:{},S:{score:{title:'실험곡',artist:'시험가수'},fileName:'test.gp'},AUX:{name:'test.mp3'},URLSearchParams,AbortSignal};
+vm.createContext(ctx);
+vm.runInContext(src.slice(src.indexOf('  function lyWebNorm'),src.indexOf('  function lyFreshWords')),ctx);
+const input='2마디 [00:02.12]파란\n3마디 [00:04.21]바다가 빛난다\n\n초록 <00:05.24>들파을 달린다\n\n[00:08.10]수 <00:08.22>박 <00:08.53>조각을 나눈다';
+const song={trackName:'실험곡',plainLyrics:'파란 바다가 빛난다\n초록 들판을 달린다\n수박 조각을 나눈다'};
+const wrong={trackName:'실험곡',plainLyrics:'구름 사이로\n아주 멀리\n나는 새'};
+async function check(get,expected,web){
+  const ta={value:input};
+  ctx.fetch=async(url,opts)=>{
+    assert(!opts.body && !url.includes('test.mp3') && !decodeURIComponent(url).includes('들파을'));
+    return {ok:true,json:()=>get(ta)};
+  };
+  const r=await ctx.lySttReview(ta,'ko',null,{full:true});
+  assert.equal(r.web,web);
+  assert.equal(ta.value,expected);
+}
+(async()=>{
+  await check(()=>[wrong,song],input.replace('들파을','들판을').replace('수 <00:08.22>박','수박'),true);
+  await check(()=>[wrong],input,false);
+  await check(()=>[],input,false);
+  await check(()=>{throw Error('offline')},input,false);
+  await check(ta=>{ta.value='수정 중';return [song]},'수정 중',false);
+  await check(()=>{ctx.S.score={};return [song]},input,false);
+  console.log('PASS lyrics review, time tags, unrelated track, offline, concurrent edits and score changes');
+})().catch(e=>{console.error(e);process.exitCode=1});

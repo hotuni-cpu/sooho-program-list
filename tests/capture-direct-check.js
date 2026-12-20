@@ -10,6 +10,7 @@ const fs=require('node:fs');
   .replace('var S = { vw:0','var S = window.testState = { vw:0')
   .replace('function directMode(){','window.selectRadio=setRadio;window.joinTest={doStitch,applyOpts,optsNow,detectStaves};function directMode(){')
   .replace('function layout(o){','function layout(o){window.layouts++;')
+  .replace('var count = pages.length;', 'window.printRatio=pages[0].items[0].h/pages[0].items[0].im.height;var count = pages.length;')
   .replace('window.__cap7 = S;',`window.__cap7 = S;window.checkRows=runEngrave;
    window.resetJoin=clearAfterCapture;
    window.blankEnhancement=()=>{enhanceLine=src=>{
@@ -186,5 +187,21 @@ const fs=require('node:fs');
  });
  assert.deepEqual(leading,[962,1062,[[4,0,0],[4,255,48]]]);
  console.log('PASS trim only empty instrument margin, preserve first clef and left connector');
+ const sizes=await page.evaluate(async()=>{
+   const sel=document.getElementById('staffSize'),S=testState;
+   const out=[sel.value];
+   document.querySelector('input[name=bars][value="4"]').click();
+   for(const v of ['7.6','6','5.5']){
+     sel.value=v;sel.dispatchEvent(new Event('change'));
+     await checkRows(true);
+     const row=Cap7.repeatRow({w:S.lines[0].rsrc.width,h:S.lines[0].rsrc.height,
+       data:S.lines[0].rsrc.getContext('2d').getImageData(0,0,S.lines[0].rsrc.width,S.lines[0].rsrc.height).data});
+     const mm=row.gap*4*window.printRatio*210/1654;
+     out.push(joinTest.optsNow().staffSize,row.bars.length===4 && Math.abs(mm-Number(v))<.1);
+   }
+   return out;
+ });
+ assert.deepEqual(sizes,['6','7.6',true,'6',true,'5.5',true]);
+ console.log('PASS normal default, print size selection and notation');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

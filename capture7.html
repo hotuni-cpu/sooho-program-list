@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 01:57">
+<meta name="sooho-upgrade" content="2026-12-21 02:05">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -193,7 +193,10 @@
         <label><input type="radio" name="bars" value="4" checked> 4마디</label>
         <label><input type="radio" name="bars" value="6"> 6마디</label>
         <label><input type="radio" name="bars" value="raw"> 캡처한 그대로</label>
-      </div></div>
+      </div>
+      <label>악보 크기 <select id="staffSize">
+        <option value="5.5">작게</option><option value="6" selected>보통</option><option value="7.6">크게 (기존)</option>
+      </select></label></div>
     <div class="row"><button id="engrBtn" class="main" type="button" disabled>악보 줄 나누기</button><span class="muted" id="engrInfo">길게 이은 악보를 마디선에서 잘라 악보 줄로 만듭니다. 3번을 먼저 끝내야 누를 수 있습니다.</span></div>
     <details class="more"><summary>줄 나누기 설정</summary>
       <div class="row"><label><input type="checkbox" id="brkDouble" checked> 겹세로줄(구간이 바뀌는 곳)에서 줄 바꾸기</label></div>
@@ -287,7 +290,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.14.3"></script>
+<script src="capture7-core.js?v=7.14.4"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.119"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -365,7 +368,7 @@ function mk(w, h){ var c = document.createElement('canvas'); c.width = w; c.heig
 function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d',{willReadFrequently:true}).putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return c; }
 
 /* ───── 옵션 기억 (이 기기) ───── */
-var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','balanceRows','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
+var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','balanceRows','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize','staffSize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
 function saveOpts(){ saveLast(); if(cover)return; try{ var o = {stitchVersion:2,manualBars:!!S.manualBars}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); S.manualBars=!!o.manualBars; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 if(!cover)loadOpts();
@@ -1300,7 +1303,7 @@ async function runEngrave(quiet){
   if(!S.stitched || !S.rawLines || S.busy) return;
   if(activeStitch?.drawing)return;
   activeStitch=null;
-  const original=S.rawLines, controls=document.querySelectorAll('input[name="bars"],#balanceRows');
+  const original=S.rawLines, controls=document.querySelectorAll('input[name="bars"],#balanceRows,#staffSize');
   controls.forEach(el=>el.disabled=true);
   $('finishBtn').disabled=true;
   $('engrBtn').disabled = true; setSt('악보를 줄로 나누는 중…', 60); await new Promise(function(r){ setTimeout(r, 40); });
@@ -1315,8 +1318,8 @@ async function runEngrave(quiet){
       info = '캡처한(이어 붙인) 줄 그대로 씁니다 — ' + S.lines.length + '줄 (보표 줄·마디선만 진하게 다듬음).'; }
     else {
       var keyEnd = 0; try{ if(window.NoteBeat){ var nb = NoteBeat.read(S.strips[0]); if(nb.head) keyEnd = nb.head.keyEnd; } }catch(e){ keyEnd = 0; }
-      // A4 본문 폭 1462 단위에 오선 간격 15 단위(오선 높이 약 7.6mm).
-      var r = Cap7.engrave(S.strips, { perLine: +mode || 4, balance: $('balanceRows').checked, breakAtDouble: $('brkDouble').checked, header:false, firstClefOnly:true, staffWidth:1462/15, justify: $('justify').checked, keyEnd: keyEnd, tidy: false });
+      // A4 본문 폭에 맞춰 음표 사이 여백을 조절한다. 원본 화소와 PDF 출력 해상도는 유지한다.
+      var r = Cap7.engrave(S.strips, { perLine: +mode || 4, balance: $('balanceRows').checked, breakAtDouble: $('brkDouble').checked, header:false, firstClefOnly:true, staffWidth:1462/staffGapA4(), justify: $('justify').checked, keyEnd: keyEnd, tidy: false });
       /* rsrc = 다듬기 전 그림(악보를 읽을 때는 이것으로 — 다듬고 키운 그림은 사람이 보기 좋게 만든 것) */
       S.lines = r.lines.map(function(f){ var raw = frameToCanvas(f), t = f; try{ t = Cap7.tidyLine({ w: f.w, h: f.h, data: new Uint8ClampedArray(f.data), g: f.g }, { leftEdge: true }); }catch(e){ t = f; } return { src: frameToCanvas(t), rsrc: raw, g: f.g || 0, flow: false, stitched: true }; });
       info = r.info.measures + '마디를 한 줄에 최대 ' + (+mode || 4) + '마디씩 ' + r.info.lines + '줄로 나눴습니다' + (r.info.extraLines ? ' · 음표 크기를 유지하려고 긴 구간에 '+r.info.extraLines+'줄 추가' : '') + (r.info.doubleBreaks ? ' · 구간이 바뀌는 곳에서 줄 바꿈 ' + r.info.doubleBreaks + '번' : '') +
@@ -1737,15 +1740,26 @@ for(const id of ['repeatRanges','playedOrder'])$(id).addEventListener('input',()
   $('repeatRanges').disabled=$('playedOrder').checked;
   ++rebuildN;clearFinished();$('repeatInfo').textContent='악보 완성하기를 눌러 적용하세요.';
 });
+function staffGapA4(){return (+$('staffSize').value||6)*1654/210/4;}
 function layout(o){
   var PW = 1654, PH = 2339, MX = 96, MY = 100, usable = PW - 2 * MX;
   var act = o.list || S.lines || [], imgs = act.map(function(s, i){ return finishSystem(s, i, o); });
   var ws = imgs.map(function(c){ return c.width; }).sort(function(a, b){ return a - b; }), refW = ws[ws.length >> 1] || 1, k = usable / refW;
+  // 캡처 그대로 쓰거나 줄 길이를 맞추지 않을 때에도 오선의 인쇄 크기를 제한한다.
+  const rows=o.preview==='pdf'?[]:o.playPlan?.rows?.length===act.length ? o.playPlan.rows :
+    act.map(l=>Cap7.repeatRow(canvasToFrame(l.rsrc||l.src)));
+  const gaps=rows.map((r,i)=>r?.staves?.[0]?.n===5 ? r.gap*imgs[i].width/r.w : 0)
+    .filter(Boolean).sort((a,b)=>a-b);
+  if(gaps.length){
+    k=Math.min(k,staffGapA4()/gaps[gaps.length>>1]);
+    usable=Math.round(refW*k);
+    MX=Math.round((PW-usable)/2);
+  }
   var gs = act.map(function(s){ return s.g; }).filter(Boolean).sort(function(a, b){ return a - b; }), g = (gs[gs.length >> 1] || 12) * k;
   if(o.playPlan && !o.playPlan.unknown)imgs=playImages(imgs,o.playPlan);
   else if(o.preview==='only'||o.playPlan?.unknown){
     imgs=imgs.map((im,i)=>{
-      const row=Cap7.repeatRow(canvasToFrame(act[i].rsrc||act[i].src));
+      const row=rows[i];
       return row?.bars.length?joinScoreTab(im,row,row.bars[0],im.width/row.w,0,0,true):im;
     });
   }
@@ -2418,12 +2432,12 @@ async function runStitch(quiet){
 }
 $('stitchBtn').addEventListener('click', function(){ runStitch(false); });
 $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
-document.querySelectorAll('input[name="bars"],#balanceRows').forEach(el=>el.addEventListener('change',()=>{
+document.querySelectorAll('input[name="bars"],#balanceRows,#staffSize').forEach(el=>el.addEventListener('change',()=>{
   if(el.name==='bars')S.manualBars=true;
   if(S.engraved){
     S.engraved=false;S.lines=null;S.rec=null;S.recKey='';S.aiTab=null;
     clearFinished();renderLines();
-    $('engrInfo').textContent='선택한 마디 수로 다시 나누려면 악보 줄 나누기를 누르세요.';
+    $('engrInfo').textContent='새 설정을 적용하려면 악보 줄 나누기를 누르세요.';
   }
   saveOpts();
 }));

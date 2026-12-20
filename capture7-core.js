@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.3';
+  var VERSION = '7.14.4';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1768,11 +1768,13 @@
       });
     });
     /* 줄 길이 맞추기 */
-    var target = opt.target || median(fullWidths);
+    // 짧은 줄 판정은 여백을 늘리기 전의 폭을 기준으로 한다.
+    const naturalWidth = opt.target || median(fullWidths);
+    var target = naturalWidth;
     if(target && opt.staffWidth && opt.justify!==false)target=Math.max(target,Math.round(median(scoreGaps)*opt.staffWidth));
     var res = out.map(function (o) {
       var f = o.f;
-      if (opt.justify !== false && target && o.lineRows && (o.balanced || o.n >= Math.max(2, Math.ceil(per * 0.6))) && f.w > target * 0.38 && f.w < target * 1.7 && f.w !== target) { var nf = fitWidth(f, Math.round(target), o.lineRows, o.keepL); nf.g = f.g; nf.stitched = true; nf.bars = f.bars; f = nf; info.justified++; }
+      if (opt.justify !== false && target && o.lineRows && (o.balanced || o.n >= Math.max(2, Math.ceil(per * 0.6))) && f.w > naturalWidth * 0.38 && f.w < target * 1.7 && f.w !== target) { var nf = fitWidth(f, Math.round(target), o.lineRows, o.keepL); nf.g = f.g; nf.stitched = true; nf.bars = f.bars; f = nf; info.justified++; }
       else if (target && f.w < target * 0.8) f.short = true;
       return f;
     });

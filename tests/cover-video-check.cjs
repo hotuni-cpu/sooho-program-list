@@ -41,11 +41,48 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     loadScore(AT.importer.ScoreLoader.loadAlphaTex(tex,S.api.settings),'band.gp',false);
   });
   await p.waitForFunction(()=>testCover.S.layoutReady);
+  if(process.env.ALL_PARTS){
+    const parts=['보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼'];
+    let calls=[];
+    await p.route('http://127.0.0.1:47863/**',r=>{
+      const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'POST'};
+      if(r.request().method()==='OPTIONS')return r.fulfill({headers,status:204});
+      const json={ok:true,model:'gpt-6.3-astra',session:'mock',scoreReview:true};
+      if(r.request().url().endsWith('/score-review')){
+        const {part,images}=r.request().postDataJSON();
+        calls.push([part,images.length]);json.pages=images.map(()=>'duplicate');
+      }
+      return r.fulfill({headers,json});
+    });
+    const capture=fs.readFileSync(root+'/capture7.html','utf8').replace('loadFile(q.file);activeVideo.autoReview=true;',
+      "window.testPart=[part,q.file.name,+radio('guitar')];if(part!=='드럼')reviewScorePages(part,Array(9).fill(mk(60,40)),q,q.current);");
+    await p.route('**/capture7.html?*',r=>r.fulfill({body:capture,contentType:'text/html; charset=utf-8'}));
+    for(const part of parts){
+      await p.locator('#btnSheetUp').click();
+      await p.locator('#viewAsk button').filter({hasText:'모든 악기 영상 한 번에'}).click();
+      const chooser=p.waitForEvent('filechooser');
+      await p.locator('#viewAsk').getByRole('button',{name:part,exact:true}).click();
+      await (await chooser).setFiles({name:'sample.mp4',mimeType:'video/mp4',buffer:Buffer.from('test')});
+      const iframe=p.frameLocator('#coverVideo iframe');
+      await iframe.locator('body').evaluate(()=>new Promise(resolve=>{const id=setInterval(()=>{if(window.testPart){clearInterval(id);resolve();}},20)}));
+      assert.deepEqual(await iframe.locator('body').evaluate(()=>window.testPart),[part,'sample.mp4',part==='일렉기타 2'?2:part.includes('기타')?1:0]);
+      if(part!=='드럼'){
+        const dlg=iframe.locator('dialog[open]');
+        await dlg.locator('button.main:enabled').waitFor({timeout:6000});
+        assert.match(await dlg.textContent(),/9쪽 · 마디 중복 의심/);
+        assert.deepEqual(calls.splice(0),[[part,8],[part,1]]);
+        await dlg.getByText('취소',{exact:true}).click();
+      }
+      await p.locator('#coverVideo iframe').evaluate(el=>el.soohoCover.close(true));
+    }
+    console.log('PASS all 8 quick video choices, score page batches and cancel');return;
+  }
   if(process.env.QUICK_DRUM){
     await p.evaluate(()=>{AIHelp.askImages=()=>{throw Error('No AI calls permitted')};});
     await p.locator('#btnSheetUp').click();
     const chooser=p.waitForEvent('filechooser');
-    await p.locator('#viewAsk button').filter({hasText:'드럼 영상 한 번에'}).click();
+    await p.locator('#viewAsk button').filter({hasText:'모든 악기 영상 한 번에'}).click();
+    await p.locator('#viewAsk').getByRole('button',{name:'드럼',exact:true}).click();
     await (await chooser).setFiles(process.env.QUICK_DRUM);
     const frame=p.frameLocator('#coverVideo iframe');
     const review=frame.locator('dialog[open]').filter({hasText:'드럼 원본과 수정안'});

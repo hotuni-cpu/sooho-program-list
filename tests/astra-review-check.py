@@ -68,3 +68,19 @@ for bad in ('text',[[0,0,0,0,0,0,0],[1,-1100,900,30,20,500,700]],starts['starts'
         continue
     raise AssertionError('invalid opening evidence')
 print('PASS signed start, listen-only and invalid candidate rejection')
+
+for part in api['SCORE_PARTS']:
+    body=dict(part=part,images=['data:image/jpeg;base64,/9j/'])
+    api['validate_score'](body)
+    assert api['score_answer'](body,dict(pages=['duplicate']))['ok']
+for fn,args in [(api['validate_score'],(dict(body,part='드럼'),)),
+                (api['validate_score'],(dict(body,images=['bad']),)),
+                (api['validate_score'],(dict(body,images=body['images']*9),)),
+                (api['score_answer'],(body,dict(pages=[]))),
+                (api['score_answer'],(body,dict(pages=['invent'])))]:
+    try:
+        fn(*args)
+    except ValueError:
+        continue
+    raise AssertionError(args)
+print('PASS seven pitched parts, image and verdict checks')

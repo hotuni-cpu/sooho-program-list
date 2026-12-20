@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 18:34">
+  <meta name="sooho-upgrade" content="2026-12-20 18:36">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -32397,7 +32397,7 @@ const GPV_BOOST = (() => {
           else {partBlank(false);allPartsRedraw();}
         };
         // 1번 안에서 캡처·편집을 끝내고, 내려받기나 재인식 없이 동일한 GP를 현재 곡에 적용한다.
-        function coverVideo(score,part,drumFile=null){
+        function coverVideo(score,part,videoFile=null){
           if(S.playing)togglePlay();
           const newSong=!score || S.isSample || !S.fileName, original=S.curFiles?.[0];
           const win=document.createElement('dialog'), frame=document.createElement('iframe');
@@ -32466,9 +32466,9 @@ const GPV_BOOST = (() => {
             }
             if(audio && freeSound())await auxAttach(audio);
           }
-          const quick=drumFile?{
-            file:drumFile,
-            destination:newSong?'확인하고 새 악보 열기':partSame('드럼',score)>=0?'확인하고 기존 드럼 교체':'확인하고 드럼 추가',
+          const quick=videoFile?{
+            file:videoFile,
+            destination:newSong?'확인하고 새 악보 열기':partSame(part,score)>=0?'확인하고 기존 '+part+' 교체':'확인하고 '+part+' 추가',
             current:()=>current()&&!closing
           }:null;
           frame.soohoCover={part,newSong,quick,draftKey:JSON.stringify([newSong?'new':String(score?.title||S.fileName),newSong?'':String(score?.artist||''),part]),canAudio:freeSound(),apply,close,ready(){status.remove()}};
@@ -32516,16 +32516,18 @@ const GPV_BOOST = (() => {
           PART.choosing=true;PART.target=null;
           try{
             const p=await viewAsk('어느 파트의 악보를 올릴까요?\n같은 파트는 교체하고 없는 파트는 추가합니다.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})).concat([{label:'여러 파트 (자동 분리 PDF)',value:'all'},
-              {label:'🥁 드럼 영상 한 번에 · 아스트라로 악보 검토 (PC 구독)',value:'quickDrum'}]));
+              {label:'🎬 모든 악기 영상 한 번에 · 아스트라로 악보 검토 (PC 구독)',value:'quickVideo'}]));
             if(!p || S.score!==score){recoverView(score);return;}
-            if(p==='quickDrum'){
+            if(p==='quickVideo'){
+              const part=await viewAsk('영상에서 자동으로 캡처하고 검토할 파트를 선택하세요.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})));
+              if(!part||score!==S.score){recoverView(score);return;}
               const picker=document.createElement('input');
               picker.type='file';picker.accept='video/*,.mp4,.webm,.mkv,.mov,.m4v';picker.hidden=true;
               document.body.append(picker);
               picker.oncancel=()=>picker.remove();
               picker.onchange=()=>{
                 const f=picker.files[0];picker.remove();
-                if(f&&score===S.score&&!PART.cover&&!PART.busy&&!PART.reading)coverVideo(score,'드럼',f);
+                if(f&&score===S.score&&!PART.cover&&!PART.busy&&!PART.reading)coverVideo(score,part,f);
               };
               picker.click();return;
             }

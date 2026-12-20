@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 17:50">
+  <meta name="sooho-upgrade" content="2026-12-20 17:59">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -21177,12 +21177,120 @@ const GPV_BOOST = (() => {
     const first=startOptions(T,P,env,b)[0];
     return first?.prefer?P.map(t=>t+first.t-P[b]):P;
   }
+  // 수동으로 정한 앞부분은 마지막 경계까지 고정하고 이후의 타격만 다시 비교한다.
+  let frontEdit=null,frontContext=null;
+  function frontValid(){
+    return frontEdit && frontEdit.score===S.score && frontEdit.audio===AUX.bytes &&
+      frontEdit.scope===syncScopeIndex() && frontEdit.sync===AUX.sync && frontEdit.sig===repairSignature(AUX.sync);
+  }
+  function frontControls(){
+    const box=AUX.pad?.querySelector('#frontSync');
+    if(!box)return;
+    box.hidden=!AUX.sync||!AUX.bytes;
+    const field=box.querySelector('input'),n=S.score.masterBars.length,scope=syncScopeIndex();
+    field.max=n;
+    if(frontContext?.score!==S.score||frontContext.audio!==AUX.bytes||frontContext.scope!==scope){
+      frontContext={score:S.score,audio:AUX.bytes,scope};
+      field.value=Math.min(n,2);
+      box.querySelector('#frontSeconds').value='';
+    }
+    box.querySelector('[data-a="front-vocal"]').textContent='첫 보컬 → '+field.value+'마디';
+    if(!frontValid())frontEdit=null;
+    box.querySelector('[data-a="front-back"]').hidden=!frontEdit;
+  }
+  function firstSungTime(v){
+    if(!v?.env?.length)return null;
+    const e=v.env,limit=Math.min(e.length,Math.round(90000/v.ms));
+    let peak=-120;
+    for(let i=0;i<limit;i++)peak=Math.max(peak,e[i]);
+    if(peak< -55)return null;
+    const gate=Math.max(peak-20,-54);
+    for(let j=0;j+16<limit;j++){
+      if(e[j]<gate)continue;
+      let count=0,high=-120;
+      for(let k=j;k<j+16;k++){if(e[k]>=gate-5)count++;high=Math.max(high,e[k]);}
+      if(count>=12&&high>gate+5){
+        while(j>0&&e[j-1]>=gate-6)j--;
+        return j*v.ms/1000;
+      }
+    }
+    return null;
+  }
+  function fitAfterFront(T,pts,env,locked){
+    if(locked>=pts.length-1 || !T.onsets.length)return pts;
+    const plan=repairCandidates(env,T,pts,300,locked,Infinity);
+    return applyRepairs(pts,plan.rows,plan.strength,env,false,locked).pts;
+  }
+  async function moveFront(action){
+    if(!S.score||!AUX.sync||!AUX.bytes||AUX.busy||REC.busy)return;
+    const score=S.score,scope=syncScopeIndex(),audio=AUX.bytes,base=AUX.sync,sig=repairSignature(base);
+    const valid=()=>score===S.score&&audio===AUX.bytes&&scope===syncScopeIndex()&&base===AUX.sync&&sig===repairSignature(base);
+    if(scope>=0&&el.paper.classList.contains('no-part'))return toast('선택한 악기의 악보가 없어요.');
+    const box=AUX.pad.querySelector('#frontSync'),locked=Number(box.querySelector('input').value);
+    if(action!=='front-back'&&(!Number.isInteger(locked)||locked<1||locked>score.masterBars.length))
+      return toast('1부터 '+score.masterBars.length+' 사이의 마디 번호를 입력하세요.');
+    const old=frontValid()?frontEdit:null;
+    if(action==='front-back'&&!old)return;
+    if(S.playing)togglePlay();
+    ++syncPreviewId;
+    AUX.busy=true;
+    try{
+      if(action==='front-back'){
+        applyPartChanges(old.original,'앞부분을 옮기기 전 싱크로 돌아갑니다.');
+        frontEdit=null;frontControls();syncReviewStatus('앞부분 수정 취소');syncDoneGo();return;
+      }
+      const vocal=action==='front-vocal';
+      const seconds=box.querySelector('#frontSeconds');
+      const onset=vocal?(seconds.value===''?firstSungTime(await vocalEnv()):seconds.valueAsNumber):null;
+      if(!valid())return;
+      if(vocal&&onset==null)return toast('분리 보컬을 찾지 못했어요. 첫 가사 시작 시각을 초 단위로 넣어 주세요.');
+      let env=old?.env;
+      const stem=scope>=0&&syncTrackStem(score.tracks[scope]),engine=STEM();
+      if(!env&&stem&&engine&&AUX.stem?.key){
+        try{
+          const mono=await engine.stemMono(AUX.stem.key,stem);
+          if(!valid())return;
+          if(mono?.length){
+            const isolated=auxEnvelope({length:mono.length,sampleRate:engine.SR,numberOfChannels:1,getChannelData:()=>mono}).env;
+            if(isolated.some(v=>v>0))env=isolated;
+          }
+        }catch(_){ /* 분리 음원이 없으면 원곡으로 비교 */ }
+      }
+      if(!env)env=startMenuValid()?startMenu.env:auxEnvelope(await auxDecode(audio)).env;
+      if(!valid())return;
+      if(vocal&&(!Number.isFinite(onset)||onset<0||onset>=env.length/100))return toast('음원 안의 시각을 넣어 주세요.');
+      if(vocal)seconds.value=onset.toFixed(2);
+      const m=setStartOptions(env);
+      if(!m?.rows.length)return toast('맞출 수 있는 악보가 없어요.');
+      const original=old?.original||m.rows.map(({i})=>[i,base.drumParts?.[i]||null]);
+      const dir=action==='front-prev'?-1:action==='front-next'?1:0;
+      const b=m.b,duration=m.ref.pts[b+1]-m.ref.pts[b];
+      const delta=dir*(old?.duration||duration);
+      let adjusted=0;
+      const changes=m.rows.map(({i,T,pts})=>{
+        const shift=vocal?onset-pts[locked-1]:delta;
+        const shifted=pts.map(t=>t+shift);
+        if(shifted[0]>=env.length/100||shifted.at(-1)<=0)throw Error('음원 범위를 벗어나 더 옮길 수 없어요.');
+        const fitted=fitAfterFront(T,shifted,env,locked);
+        adjusted+=fitted.filter((t,j)=>Math.abs(t-shifted[j])>.001).length;
+        return [i,{name:score.tracks[i].name,pts:fitted}];
+      });
+      const text=(vocal?'첫 보컬 '+onset.toFixed(2)+'초 → '+locked+'마디':dir?'첫 연주 '+(m.time+delta).toFixed(2)+'초':'앞부분 유지')+
+        ' · '+locked+'마디까지 고정 · 뒤쪽 '+adjusted+'곳 보정';
+      applyPartChanges(changes,text);
+      frontEdit={score,audio,scope,original,env,duration:old?.duration||duration,sync:AUX.sync,sig:repairSignature(AUX.sync)};
+      setStartOptions(env);drumSyncPanel();syncReviewStatus(text);syncDoneGo();
+    }catch(e){if(valid())toast('앞부분을 맞추지 못했어요. '+e.message);}
+    finally{AUX.busy=false;}
+  }
   function chooseStart(n){
     if(AUX.busy || !startMenuValid())return;
     const m=startMenu,x=m.list[n];if(!x)return;
     if(S.playing)togglePlay();
     const delta=x.t-m.ref.pts[m.b];
-    const changes=m.rows.map(({i,pts})=>[i,{name:S.score.tracks[i].name,pts:pts.map(t=>t+delta)}]);
+    const locked=Number(AUX.pad.querySelector('#frontSync input').value);
+    if(!Number.isInteger(locked)||locked<1||locked>S.score.masterBars.length)return toast('고정할 마디 번호를 확인해 주세요.');
+    const changes=m.rows.map(({i,T,pts})=>[i,{name:S.score.tracks[i].name,pts:fitAfterFront(T,pts.map(t=>t+delta),m.env,locked)}]);
     applyPartChanges(changes,syncPartLabel(m.scope)+' · 첫 마디 '+x.t.toFixed(2)+'초부터 재생합니다.');
     m.sig=repairSignature(AUX.sync);m.time=x.t;drumSyncPanel();
     syncDoneGo();
@@ -21208,6 +21316,7 @@ const GPV_BOOST = (() => {
     go.title=i<0?'악보에 있는 각 악기의 싱크를 추천합니다.':'선택한 악기의 싱크만 추천합니다.';
     const row=p.querySelector('#drumSyncScope'),reset=row.querySelector('[data-a="drum-reset"]');
     row.hidden=false;
+    frontControls();
     showStartOptions();
     const check=p.querySelector('#astraSyncOn');
     check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io';
@@ -21303,7 +21412,7 @@ const GPV_BOOST = (() => {
     }catch(e){if(current())toast('싱크 확인 · '+e.message,6000);}
     finally{busy(null);AUX.busy=false;}
   }
-  function repairCandidates(env,T,P,limit,skip){
+  function repairCandidates(env,T,P,limit,skip,maxRows=64){
     const n=P.length-1,groups=Array.from({length:n},()=>[]);
     let i=0;
     for(const t of T.onsets){
@@ -21335,15 +21444,16 @@ const GPV_BOOST = (() => {
         last[1]++;last[5]+=count;
       }else runs.push([b+1,b+1,shift,before,top,count,beat]);
     }
-    return {rows:runs.slice(0,64),strength};
+    return {rows:runs.slice(0,maxRows),strength};
   }
-  function applyRepairs(P,rows,strength,env,manual=false){
+  function applyRepairs(P,rows,strength,env,manual=false,locked=-1){
     let pts=P.slice();const used=[];
     for(const row of rows){
       const [a,b,ms]=row;
       // 이미 맞는 양옆 마디에 영향을 주면 해당 경계는 고정한다.
       let best=null,gain=0;
       for(let left=0;left<=1;left++)for(let right=0;right<=1;right++){
+        if(a-1+left<=locked)continue;
         const q=pts.slice();
         for(let j=a-1+left;j<=b-right;j++)q[j]+=ms/1000;
         if((q[1]<=0&&q[0]<P[0])||(q.at(-2)>=env.length/100&&q.at(-1)>P.at(-1)))continue;
@@ -21351,7 +21461,8 @@ const GPV_BOOST = (() => {
         for(let j=Math.max(0,a-2);j<=Math.min(b,P.length-2);j++){
           const len=q[j+1]-q[j],base=P[j+1]-P[j];
           const v=strength(pts,j),w=strength(q,j);
-          if(!(len>0.05&&len>=base*.75&&len<=base*1.25)||(!manual&&w<v)){valid=false;break;}
+          if(!(len>0.05&&len>=base*.75&&len<=base*1.25)||(!manual&&w<v&&(locked<0||j<locked))){valid=false;break;}
+          if(locked>=0&&(j<a-1||j>=b))delta+=Math.min(0,w-v);
           if(j>=a-1&&j<b){delta+=w-v;pre+=v;post+=w;}
         }
         if(valid&&delta>gain){gain=delta;best={q,pre,post};}
@@ -25290,6 +25401,10 @@ const GPV_BOOST = (() => {
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
         '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
+        '<div id="frontSync" style="margin:8px 0"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0"><label><input type="number" min="1" step="1" value="2" aria-label="고정할 마지막 마디" style="width:4em;min-height:36px;text-align:center"> 마디까지 고정</label><button type="button" data-a="front-fit">뒤만 자동 맞춤</button><button type="button" data-a="front-back" hidden>↶ 이동 전으로</button></div>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px"><label>첫 가사 <input id="frontSeconds" type="number" min="0" step="0.01" placeholder="자동" style="width:6em;min-height:36px;text-align:center"> 초</label><button type="button" data-a="front-vocal">첫 보컬 → 2마디</button></div>' +
+        '<small>앞은 음원에서 더 이르게, 뒤는 더 늦게 옮겨요. 옮기면 뒷마디를 자동으로 맞춰 재생해요.</small></div>' +
         '<button type="button" data-a="repair-toggle" hidden style="margin:4px 0;color:#0756b5;font-weight:bold"></button>' +
         '<button type="button" data-a="drum-reset">드럼을 공통 싱크로 복원</button><button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></div>' +
         /* 음원 교체 (12-14 19:54 수호: 「여기에 음원교체 버튼 넣어줘」) — 음원 연결 창 위쪽, 아래의 「📂 소리 파일 바꾸기」와 같은 일 */
@@ -25329,6 +25444,7 @@ const GPV_BOOST = (() => {
 
         '</div>';
       document.body.appendChild(p); AUX.pad = p;
+      p.querySelector('#frontSync input').addEventListener('input',frontControls);
       p.addEventListener('pointerdown', e => e.stopPropagation());
       drawerSwipe(p, () => { p.hidden = true; });
       /* 창 바깥을 누르면 저절로 닫힘 — 닫기를 꼭 누르지 않아도 (2026-12-02 수호: 「메인을 클릭해도 안 없어지는 문제」). 이 창을 여는 단추들은 빼고.
@@ -25360,6 +25476,7 @@ const GPV_BOOST = (() => {
         if (a === 'algosave') { algoSaveCur(); return; }
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
         if (a === 'repair-run') { syncGo(+b.dataset.range); return; }
+        if(a?.startsWith('front-')){moveFront(a);return;}
         if(a==='start-compare'){compareStarts();return;}
         if(a==='start-choice'){chooseStart(+b.dataset.n);return;}
         if (a === 'syncgo') { syncGo(); return; }

@@ -13,6 +13,7 @@ function client(name, state) {
     assert.ok([P,B].includes(u.origin), 'no real network');
     requests.push({name,origin:u.origin,path,method,key:new Headers(init.headers).get('X-Sooho-Key'),body:init.body});
     if (u.origin===P) return reply({ok:true,now:Date.now()}, state.healthy ? 200 : 429);
+    if (state.offline) return reply({},503);
     if (path==='/band/time') return reply({now:Date.now()});
     if (path==='/band/send') return reply({ok:true});
     if (path==='/band/wait') return reply({msgs:[],last:'sb:0'});
@@ -45,5 +46,8 @@ const to = (name, origin) => requests.filter(r => r.name===name && r.origin===or
   sb.healthy=true; const pb=to('b',P).length; await b.fetch(P+'/band/wait?since=123'); assert.equal(to('b',P).length,pb);
   // 6. 합주를 끄면 합주 고정이 풀린다
   b.SoohoFailover.endBand(); a.SoohoFailover.endBand(); b.SoohoFailover.beginBand();
-  console.log('6 checks passed: zero backup calls while healthy, 429 failover, one-shot primary notice, peer follows, sticky until band ends, no live network');
+  const c=client('c',{healthy:false,offline:true});c.SoohoFailover.beginBand();
+  const unavailable=await c.fetch(P+'/band/time');
+  assert(!unavailable.ok);assert.equal(to('c',P).length,1);assert.equal(to('c',B).length,1);
+  console.log('7 checks passed: no idle backup, 429 failover, one-shot notice, peer follows, sticky, release, both offline without retries');
 })().catch(e=>{console.error(e);process.exitCode=1;});

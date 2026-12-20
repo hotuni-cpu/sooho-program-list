@@ -1204,8 +1204,19 @@ function compareBars(mono,sr,T,P,fresh){
   const avg=a=>Math.round(a.reduce((s,v)=>s+(v||0),0)/Math.max(1,m));
   const before=avg(ref),audit=[[0,before,0,0,m]],options=new Map();
   function add(id,Q){
-    if(!Q||Q.length!==P.length||Q[0]<0||Q[n]>mono.length/sr+.05||
-       !Q.every((x,j)=>Number.isFinite(x)&&(!j||x>Q[j-1])))return;
+    if(!Q||Q.length!==P.length||!Q.every((x,j)=>Number.isFinite(x)&&(!j||x>Q[j-1])))return;
+    // 도입 쉼표나 짧은 음원 때문에 첫·끝 마디가 잘려도 실제 타격이 충분하면 비교한다.
+    const end=mono.length/sr;
+    if(Q[0]<0||Q[n]>end+.05){
+      let heard=0,total=0;
+      bins.forEach((hits,i)=>{
+        for(const k of hits.keys()){
+          const t=Q[i]+(Q[i+1]-Q[i])*k/192;
+          total++;if(t>=0&&t<end)heard++;
+        }
+      });
+      if(!heard||heard*2<total)return;
+    }
     const values=measure(Q),score=avg(values);
     let wins=0,loss=0;
     values.forEach((v,i)=>{if(v-ref[i]>=60)wins++;if(ref[i]-v>=60)loss++;});

@@ -6,6 +6,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
     window.T={S,AT,loadScore,AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs,startOptions,syncFirstPosition,syncDoneGo,compareStarts,chooseStart,auxEnvelope};`)
    .replace('const stpAe = () => {','const stpAe = () => { if(window.testPlayer)return window.testPlayer;')
+   .replace("check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io'", "check.disabled=i<0||!AUX.sync")
    .replace("location.origin==='https://hotuni-cpu.github.io'&&AUX.pad", "location.origin==='https://test.invalid'&&AUX.pad")
    .replace('restoreLast().then(ok => { if (!ok) loadSample(); }).catch(() => loadSample());','');
  await page.routeWebSocket('**/*',w=>w.close());
@@ -101,7 +102,9 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const silence=new Float32Array(24000*10);
    T.AUX.bytes=new Uint8Array(T.Core.synthToWav(silence,silence,1,24000));
  });
- await page.click('[data-a="drum-go"]',{timeout:4000});
+ assert.equal(await page.locator('[data-a="drum-go"]').count(),0);
+ assert.equal(await page.locator('#drumSyncScope [data-a="syncgo"]').count(),1);
+ await go.click({timeout:4000});
  await page.waitForFunction(()=>!T.AUX.busy);
  assert.deepEqual(await page.evaluate(()=>T.events()),after.events);
  await page.click('[data-a="drum-reset"]',{timeout:4000});
@@ -234,6 +237,33 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    assert(r.starts?.length>1&&r.play&&Math.abs(r.first-lead)<.04,JSON.stringify(r));
    assert.match(r.status,i===2?/아스트라 비교 추천/:/아스트라 · 첫 마디/);
  }
+ const held=await page.evaluate(async()=>{
+   const {S,AUX}=T,sr=24000,x=new Float32Array(sr*9),d=T.auxScoreTimes(S.score,1);
+   T.reviewStart=null;T.chooseBar=T.waitForReview=false;T.request=null;
+   for(const n of d.notes){
+     const j=Math.round((n.t+1+(n.t>=2&&n.t<4?.23:0))*sr);
+     for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin((n.p===36?.02:.55)*k)*Math.exp(-k/260);
+   }
+   const audit=SoohoDrums.compareBars(x,sr,d,[-1,1,3,5,7]).audit;
+   AUX.bytes=new Uint8Array(T.Core.synthToWav(x,x,1,sr));
+   AUX.sync={...AUX.sync,drumParts:{...AUX.sync.drumParts,1:{name:S.score.tracks[1].name,pts:[1,3,5,7,9]}}};
+   T.drumSyncPanel();
+   const check=document.querySelector('#astraSyncOn'),go=document.querySelector('[data-a="syncgo"]');
+   check.click();const local=go.textContent;check.click();
+   const before=JSON.stringify(AUX.sync.drumParts);
+   await T.syncGo();
+   const btn=document.querySelector('[data-a="repair-toggle"]'),status=document.querySelector('#astraSyncStatus').textContent;
+   const same=before===JSON.stringify(AUX.sync.drumParts),visible=!btn.hidden,req=T.request;
+   const bass=JSON.stringify(AUX.sync.drumParts[0]);
+   btn.click();const changed=before!==JSON.stringify(AUX.sync.drumParts)&&bass===JSON.stringify(AUX.sync.drumParts[0]);
+   btn.click();const back=before===JSON.stringify(AUX.sync.drumParts);
+   S.trackIndex=0;T.drumSyncPanel();
+   return {local,status,same,visible,changed,back,cleared:btn.hidden,once:req===T.request,ids:audit.map(r=>r[0])};
+ });
+ console.log('Held',held);
+ assert.match(held.local,/기기 분석/);assert.match(held.status,/기존 싱크 유지/);
+ assert(held.ids.includes(-1)&&held.ids.includes(2));
+ assert(held.same&&held.visible&&held.changed&&held.back&&held.cleared&&held.once);
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 17:33">
+  <meta name="sooho-upgrade" content="2026-12-20 17:50">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2527,7 +2527,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=25"></script>
 <script src="score-v3.js?v=3.0.25"></script>
-<script src="drum-score.js?v=22"></script>
+<script src="drum-score.js?v=23"></script>
 <script src="tabgp.js?v=24"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
@@ -20936,6 +20936,8 @@ const GPV_BOOST = (() => {
   function syncOkLabel() { const b = document.getElementById('auxSyncOkBtn'); if (!b) return; const on = scopeCompleted()&&!(pendingRepair?.sync===AUX.sync&&pendingRepair.scope===repairScope()&&!pendingRepair.confirmed); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.style.background = on ? '#1f9d55' : ''; b.style.color = on ? '#fff' : ''; b.style.borderColor = on ? '#15803d' : ''; }
   function syncOk() {
     if (!AUX.sync || !S.score || AUX.busy || REC.busy) { toast('먼저 「🎯 싱크 맞추기」로 싱크를 맞춰 주세요.'); return; }
+    if(repairOffer)syncReviewStatus(repairOffer.applied?'아스트라 수정안 선택':'기존 싱크 선택');
+    repairOffer=null;refreshRepair();
     recordRepair(true);
     if (scopeCompleted() && AUX.sync.partDone?.[syncScopeIndex()]) {toast('이미 완료한 싱크입니다.');return;}
     if(!allPartsOn())return confirmScope();
@@ -21182,7 +21184,7 @@ const GPV_BOOST = (() => {
     const delta=x.t-m.ref.pts[m.b];
     const changes=m.rows.map(({i,pts})=>[i,{name:S.score.tracks[i].name,pts:pts.map(t=>t+delta)}]);
     applyPartChanges(changes,syncPartLabel(m.scope)+' · 첫 마디 '+x.t.toFixed(2)+'초부터 재생합니다.');
-    m.sig=repairSignature(AUX.sync);m.time=x.t;showStartOptions();
+    m.sig=repairSignature(AUX.sync);m.time=x.t;drumSyncPanel();
     syncDoneGo();
   }
   async function compareStarts(){
@@ -21203,14 +21205,21 @@ const GPV_BOOST = (() => {
     const p=AUX.pad,go=p?.querySelector('[data-a="syncgo"]');
     if(!go || !S.score)return;
     const i=syncScopeIndex(),label=syncPartLabel(i),map=i>=0&&drumMap(S.score,AUX.sync,i);
-    go.textContent='🎯 '+label+' 싱크 맞추기';
     go.title=i<0?'악보에 있는 각 악기의 싱크를 추천합니다.':'선택한 악기의 싱크만 추천합니다.';
     const row=p.querySelector('#drumSyncScope'),reset=row.querySelector('[data-a="drum-reset"]');
     row.hidden=false;
     showStartOptions();
-    row.querySelector('[data-a="drum-go"]').textContent=label+(map?' 다시 맞추기':' 싱크 맞추기');
+    const check=p.querySelector('#astraSyncOn');
+    check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io';
+    const use=!check.disabled&&check.checked;
+    go.textContent='🎯 '+label+' 싱크 맞추기 · '+(use?'아스트라':'기기 분석');
+    if(row.dataset.scope!==String(i)){
+      row.dataset.scope=String(i);
+      syncReviewStatus(i<0?'모든 악기 · 기기 분석':use?'아스트라 검토 전':'기기 분석');
+    }
+    refreshRepair();
     row.querySelector('span').textContent=i<0?'악기별로 싱크를 추천합니다. 분석되지 않은 악기는 그대로 유지됩니다.':
-      map?syncPartName(i)+' 전용 싱크 · 첫 마디 '+map.part.pts[0].toFixed(2)+'초':label+' 맞춥니다. 다른 파트는 그대로 유지됩니다.';
+      map?syncPartName(i)+' 전용 싱크 · 1마디 '+map.part.pts[0].toFixed(2)+'초'+(startMenuValid()&&startMenu.b?' · 첫 연주 '+(startMenu.b+1)+'마디 '+startMenu.time.toFixed(2)+'초':''):label+' 맞춥니다. 다른 파트는 그대로 유지됩니다.';
     reset.hidden=!map;reset.textContent=syncPartName(i)+' 공통 싱크로 복원';
     const undo=p.querySelector('[data-a="syncundo"]');
     if(undo)undo.title=label+' · 완료한 싱크만 이전 순서로 되돌립니다.';
@@ -21239,7 +21248,7 @@ const GPV_BOOST = (() => {
     const i=syncScopeIndex();if(i<0)return;
     const env=part&&startMenuValid()&&startMenu.env;
     applyPartChanges([[i,part]],part?syncPartLabel(i)+' 싱크를 맞췄어요.':syncPartName(i)+' 싱크를 공통 시각으로 되돌렸어요.');
-    if(env)setStartOptions(env);
+    if(env){setStartOptions(env);drumSyncPanel();}
   }
   async function syncSelectedParts(reset=false,play=true){
     if(!AUX.sync || !AUX.bytes || !S.score || AUX.busy || REC.busy)return;
@@ -21328,7 +21337,7 @@ const GPV_BOOST = (() => {
     }
     return {rows:runs.slice(0,64),strength};
   }
-  function applyRepairs(P,rows,strength,env){
+  function applyRepairs(P,rows,strength,env,manual=false){
     let pts=P.slice();const used=[];
     for(const row of rows){
       const [a,b,ms]=row;
@@ -21337,12 +21346,12 @@ const GPV_BOOST = (() => {
       for(let left=0;left<=1;left++)for(let right=0;right<=1;right++){
         const q=pts.slice();
         for(let j=a-1+left;j<=b-right;j++)q[j]+=ms/1000;
-        if(q[0]<Math.min(0,P[0])||q.at(-1)>Math.max(P.at(-1),env.length/100))continue;
+        if((q[1]<=0&&q[0]<P[0])||(q.at(-2)>=env.length/100&&q.at(-1)>P.at(-1)))continue;
         let delta=0,valid=true,pre=0,post=0;
         for(let j=Math.max(0,a-2);j<=Math.min(b,P.length-2);j++){
           const len=q[j+1]-q[j],base=P[j+1]-P[j];
           const v=strength(pts,j),w=strength(q,j);
-          if(!(len>0.05&&len>=base*.75&&len<=base*1.25)||w<v){valid=false;break;}
+          if(!(len>0.05&&len>=base*.75&&len<=base*1.25)||(!manual&&w<v)){valid=false;break;}
           if(j>=a-1&&j<b){delta+=w-v;pre+=v;post+=w;}
         }
         if(valid&&delta>gain){gain=delta;best={q,pre,post};}
@@ -21425,6 +21434,32 @@ const GPV_BOOST = (() => {
     return {check};
   })();
 
+  let repairOffer=null;
+  function refreshRepair(){
+    const o=repairOffer,btn=AUX.pad?.querySelector('[data-a="repair-toggle"]');
+    if(o&&(o.sync!==AUX.sync||o.score!==S.score||o.audio!==AUX.bytes||o.index!==syncScopeIndex()||
+        o.sig!==repairSignature(AUX.sync)))repairOffer=null;
+    if(!btn)return;
+    if(o&&!repairOffer&&o.index===syncScopeIndex())syncReviewStatus('싱크 변경 · 비교 종료');
+    btn.hidden=!repairOffer;
+    if(repairOffer)btn.textContent=o.applied?'↩ 수정 전으로 돌아가 듣기':'▶ 아스트라 수정안 적용해 듣기';
+  }
+  function toggleRepair(){
+    refreshRepair();
+    const o=repairOffer;
+    if(!o||AUX.busy||REC.busy)return;
+    if(S.playing)togglePlay();
+    commitSelectedPart(o.applied?o.original:o.part);
+    o.applied=!o.applied;
+    o.sync=AUX.sync;o.sig=repairSignature(AUX.sync);
+    repairOffer=o;
+    const {sync,sig,audio,score,index,scope,cause,range,rows}=o;
+    pendingRepair=o.applied?{sync,sig,audio,score,index,scope,cause,range,rows,source:'아스트라'}:o.previous;
+    if(!o.applied&&pendingRepair?.sync===o.base)pendingRepair={...pendingRepair,sync:AUX.sync};
+    refreshRepair();syncOkLabel();
+    syncReviewStatus(o.applied?'아스트라 수정안 재생 중 · 맞으면 싱크 완료를 누르세요.':o.reason);
+    syncDoneGo();
+  }
   function syncReviewStatus(text){
     const label=AUX.pad?.querySelector('#astraSyncStatus');
     if(label){label.textContent=text;label.title=text;}
@@ -21517,7 +21552,7 @@ const GPV_BOOST = (() => {
               syncDoneGo();return true;
             }
           }
-          syncReviewStatus('아스트라 응답 완료 · '+(comparison?'마디 비교 '+comparison.audit.length+'가지 · ':'')+cause);
+          syncReviewStatus('아스트라 응답 완료 · '+(comparison?'마디 이동 대안 '+(comparison.audit.length-1)+'개 · ':'')+cause);
           if(!choice&&(!rows.length||result.cause==='uncertain')){
             if(current()){
               const alt=(picked||listen)?candidate:starts.slice(1).filter(r=>r[3]>=Math.max(4,r[4]/2)&&r[2]>0).sort((a,b)=>b[2]-a[2])[0];
@@ -21556,8 +21591,23 @@ const GPV_BOOST = (() => {
       }
       if(!rows.length)return false;
       const {pts,used}=applyRepairs(P,rows,plan.strength,env);
-      if(!used.length||syncCheckWith(env,{pts,skipHead:skip},T).score<syncCheckWith(env,{pts:P,skipHead:skip},T).score){
-        toast(source+' · 개선이 확인되지 않아 기존 싱크로 재생합니다.');syncDoneGo();return true;
+      const fit=q=>syncCheckWith(env,{pts:q,skipHead:skip},T).score;
+      if(!used.length||fit(pts)<fit(P)){
+        const why=used.length?'전체 일치도 하락':'마디 길이 제한 또는 타격 개선 부족';
+        let reason=source+' · '+cause+' · '+why+' · 기존 싱크 유지';
+        if(source==='아스트라'){
+          const alt=used.length?{pts,used}:applyRepairs(P,rows,plan.strength,env,true);
+          if(alt.used.length){
+            const max=Math.max(...alt.used.map(r=>Math.abs(r[2])));
+            if(!used.length)reason=source+' · '+cause+' · 일부 마디 일치도 하락 · 기존 싱크 유지';
+            reason+=' · 비교 가능 '+alt.used.length+'구간';
+            repairOffer={base,sync:base,sig,score,audio,index,scope,cause,reason,rows:alt.used,
+              range:[80,300,1000].find(x=>x>=max),original:base.drumParts?.[index]||null,
+              part:{name:score.tracks[index].name,pts:alt.pts},previous:pendingRepair,applied:false};
+            refreshRepair();
+          }
+        }
+        syncReviewStatus(reason);toast(reason);syncDoneGo();return true;
       }
       const opening=range||review?pts:favorOpening(T,pts,env,menu.b);
       commitSelectedPart({name:score.tracks[index].name,pts:opening});
@@ -21573,6 +21623,7 @@ const GPV_BOOST = (() => {
   async function syncGo(range=0){
     if(!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
     if(!allPartsOn() && el.paper.classList.contains('no-part')){toast('선택한 악기의 악보가 없어요.');return;}
+    repairOffer=null;refreshRepair();
     syncReviewStatus(range?'저장한 방법 · 기기 분석':allPartsOn()?'모든 파트 · 기기 분석':AUX.pad?.querySelector('#astraSyncOn')?.checked?'마디 비교 중…':'아스트라 꺼짐 · 기기 분석');
     syncPreviewId++;
     if(S.pendingSeek?.done){S.pendingSeek.play=false;S.apOk=0;}
@@ -25225,14 +25276,22 @@ const GPV_BOOST = (() => {
           #auxPad .r.sr, #auxPad .sr .pm-wrap, #auxPad .sr .sa, #auxPad .sr .si { gap:2px; }
         }
         ` +
-        '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad #auxInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4a60}#auxPad .r.one{flex-wrap:nowrap}#auxPad .r.one button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px;letter-spacing:-1px}#auxPad .r.one .v{min-width:64px;flex:none}#auxPad .r.act{flex-wrap:nowrap}#auxPad .r.act button{flex:1 1 auto;min-width:0;padding:0 6px;font-size:14px;white-space:nowrap}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#auxPad .ax{background:#d32f2f;color:#fff;border-color:#b71c1c}#auxPad button.mt{background:#fdecea;border-color:#d32f2f;color:#b71c1c}';
+        '#auxPad .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}#auxPad button{height:40px;min-width:44px;border-radius:10px;border:1px solid #c5d0de;background:#f4f7fb;color:#111;font:700 14px system-ui,sans-serif;cursor:pointer;padding:0 10px}#auxPad .t{color:#3a4a60;min-width:44px}#auxPad .v{min-width:74px;text-align:center}#auxPad #auxInfo{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4a60}#auxPad #drumSyncScope .r.act{margin:5px 0}#auxPad #drumSyncScope .r.act button{white-space:normal;height:auto;min-height:44px;word-break:keep-all}#auxPad .r.one{flex-wrap:nowrap}#auxPad .r.one button{flex:1 1 0;min-width:0;padding:0 4px;font-size:15px;letter-spacing:-1px}#auxPad .r.one .v{min-width:64px;flex:none}#auxPad .r.act{flex-wrap:nowrap}#auxPad .r.act button{flex:1 1 auto;min-width:0;padding:0 6px;font-size:14px;white-space:nowrap}#auxPad .nm{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#auxPad .ax{background:#d32f2f;color:#fff;border-color:#b71c1c}#auxPad button.mt{background:#fdecea;border-color:#d32f2f;color:#b71c1c}';
       document.head.appendChild(st);
       /* 악보 조절 창과 같은 모양·방식 (2026-12-05 수호: 「악보 조절 창의 메뉴 인터페이스를 따라 한다(모양, 방식)」) —
          오른쪽 전체 높이 서랍, 「제목 + 닫기」 머리줄, 아래만 스크롤, 오른쪽으로 밀면 닫힘, 휴대폰은 화면 전체 */
       const p = document.createElement('aside'); p.id = 'auxPad'; p.className = 'drawer'; p.hidden = true; p.setAttribute('aria-label', '음원 연결');
       p.innerHTML = '<div class="drawer-head"><h2>음원 연결</h2><button type="button" class="btn ax" data-a="x">닫기</button></div><div class="drawer-body">' +
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
-        '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span><button type="button" data-a="drum-go">드럼만 싱크 맞추기</button> <button type="button" data-a="drum-reset">드럼을 공통 싱크로 복원</button><button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></div>' +
+        '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span>' +
+        '<div id="astraSyncStatus" role="status" style="min-height:22px;line-height:22px;white-space:normal;color:#0756b5">검토 전</div>' +
+        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn" checked> 아스트라 시작점·마디 검토 (악기 선택 시 · PC 구독 사용 · 분석 숫자만 전송)</label>' +
+        '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button>' +
+        '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
+        '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
+        '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
+        '<button type="button" data-a="repair-toggle" hidden style="margin:4px 0;color:#0756b5;font-weight:bold"></button>' +
+        '<button type="button" data-a="drum-reset">드럼을 공통 싱크로 복원</button><button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></div>' +
         /* 음원 교체 (12-14 19:54 수호: 「여기에 음원교체 버튼 넣어줘」) — 음원 연결 창 위쪽, 아래의 「📂 소리 파일 바꾸기」와 같은 일 */
         '<div class="r act"><button type="button" data-a="ch" style="flex:1;min-height:44px;font-weight:700" title="지금 연결된 소리(MP3·동영상)를 다른 파일로 바꿔요">📂 음원 교체</button></div>' +
         /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
@@ -25248,7 +25307,6 @@ const GPV_BOOST = (() => {
         '<div class="r"><span class="t">한 마디씩</span><button type="button" data-a="mbar-" title="음원을 한 마디만큼 앞으로">◀ 한 마디 앞으로</button><button type="button" data-a="mbar+" title="음원을 한 마디만큼 뒤로">한 마디 뒤로 ▶</button></div>' +
         '<div class="r act"><button type="button" data-a="recon" style="flex:1" title="같은 소리 파일로 처음 연결할 때처럼 다시 해요 (손으로 고친 싱크는 지우고, 음원을 악보 빠르기에 맞추기·박 싱크를 새로)">🔁 소리 연결 다시 하기</button></div>' +
         '<div class="r act" id="auxRestemRow" hidden><button type="button" data-a="restem" id="auxRestemBtn" style="flex:1" title="나눈 악기 소리의 음 높이로 마디마다 다시 맞춰요"></button></div>' +
-        '<div class="r act"><button type="button" data-a="re" style="flex:1" title="자동으로 다시 맞추기">🔄 다시 맞추기</button></div>' +
         '</div>' +
         '<div style="border-top:1px solid #d5dde8;padding-top:8px;font-weight:700;color:#3a4a60">빠르기</div>' +
         /* 빠르기 기준 — 악보 조절 맨 위의 옵션과 같은 것 (2026-12-07 수호: 「음원옵션에도 같은 걸 넣어줘」) */
@@ -25265,15 +25323,6 @@ const GPV_BOOST = (() => {
         /* 🎯 싱크 맞추기 — 음원 연결 창 맨 끝 (12-14 04:06 수호: 「음원연결 제일 마지막에 씽크맞추기 버튼 만들어 줘(자동), 안 맞으면 다시 맞추기도 겸용」) */
         '<div class="r act"><button type="button" data-a="gapfill" id="auxGapBtn" style="flex:1;min-height:48px;font-weight:700;opacity:.5" title="음원에는 있는데 악보에는 없는 마디 자리에 마디를 끼워 넣은 새 악보를 만들어요. 악기별로 나눈 소리가 있으면 그 소리를 읽어 음을 그려 넣어요. 지금 악보는 그대로 남아요">🎼 음원에만 있는 마디를 악보에 그려 넣기</button></div>' +
         '<div class="r act"><button type="button" data-a="vidsync" style="flex:1;min-height:48px;font-weight:700" title="악보를 캡처한 영상 파일을 고르면, 영상의 소리와 연결한 음원을 맞추고 영상에서 악보 줄이 넘어가는 시각으로 싱크를 맞춰요">🎬 캡처한 영상으로 싱크 맞추기</button><input type="file" id="vidSyncInput" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden></div>' +
-        '<div id="astraSyncStatus" role="status" style="height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0756b5">아스트라 검토 전</div>' +
-        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn" checked> 아스트라 시작점·마디 검토 (악기 선택 시 · PC 구독 사용 · 분석 숫자만 전송)</label>' +
-        '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button>' +
-        /* ✅ 싱크 완료 (12-14 20:23 수호: 「씽크 만들기 옆에 씽크완료 버튼 만들자」, 20:22 「씽크를 저장해서 같은 곡에 다시 쓰라는 말이 아니고 학습 도구로만」) — 「이 싱크가 맞다」는 표시만 기록 */
-        '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
-        /* 싱크 1~10 목록 (12-14 20:32·21:15 수호: 「씽크 다시 버튼 아래 목록 열 수 있게 해서 10개 중 하나를 고르고 즐겨찾기 체크 가능하게」) — 창 맨 아래라 열어도 다른 단추가 안 밀림 */
-        '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
-        /* ↩ 이전 싱크 되돌리기 (12-14 23:36 수호: 「이전 싱크 되돌리기 버튼도 만들어 줘'」) — 싱크를 바꾸기 전 것으로 한 단계씩 */
-        '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
         /* 가사 자동 맞추기 (2026-12-02 수호: 「소리가 연결되면 자막을 자동으로 음표에 붙여 주는 기능」「소리 연결됨 메뉴에 자동으로 가사 싱크 맞추기 버튼」) */
         /* 가사 칸 보기·가사 오류 수정 (2026-12-08 수호: 「여기 뒤에 아까 가사 수정창(노래방 형식) 나왔었는데 그거 보이는 버튼과 가사 오류수정 버튼 넣어줘」) */
         /* 서버 공유 켜고 끄기 (2026-12-03 수호: 「서버에 자동으로 올려」) — 저작권이 걸린 음원은 끌 수 있게 */
@@ -25314,9 +25363,8 @@ const GPV_BOOST = (() => {
         if(a==='start-compare'){compareStarts();return;}
         if(a==='start-choice'){chooseStart(+b.dataset.n);return;}
         if (a === 'syncgo') { syncGo(); return; }
-        if (a === 'drum-go') { syncGo();return; }
+        if (a === 'repair-toggle') { toggleRepair();return; }
         if (a === 'drum-reset') { syncSelectedParts(true);return; }
-        if (a === 're') { syncSelectedParts();return; }
         if (a === 'rec-next') { auxRecNext(); return; } if (a === 'rec-ok') { auxRecOk(); return; }
         if (a === 'tm-score' || a === 'tm-audio') { const q = document.querySelector('#tempoSeg [data-tm="' + a.slice(3) + '"]'); if (q) q.click(); return; }   // 악보 조절의 빠르기 옵션을 그대로 누른다(한 곳에서 처리)
         if (a === 'mbar-') auxTweak('nudge', -barSecNow()); else if (a === 'mbar+') auxTweak('nudge', barSecNow());
@@ -25324,6 +25372,7 @@ const GPV_BOOST = (() => {
         else if (a === 'beat-') auxTweak('nudge', -60 / AUX.sync.bpm); else if (a === 'beat+') auxTweak('nudge', 60 / AUX.sync.bpm);
         else if (a === 'tfit') auxTempoFitToggle(); else if (a === 'b-1') auxTweak('bpm', -0.1); else if (a === 'b1') auxTweak('bpm', 0.1); else if (a === 're') auxReanalyze(); else if (a === 'recon') auxReconnect(); else if (a === 'ch') document.getElementById('auxInput').click(); else if (a === 'off') auxDetach(); else if (a === 'x') p.hidden = true; else if (a === 'mA') auxMuteAudio(); else if (a === 'share') soundToggle(); else if (a === 'lysync') lySyncOpen(); else if (a === 'lyresync') { p.hidden = true; lyResync().catch(er => console.warn(er)); } else if (a === 'lykar') lyKaraokeOpen(); else if (a === 'lyfix') lyFixMode(); else if (a === 'fit') auxFitAnalyze(); else if (a === 'fitgo') auxFitApply(); else if (a === 'fitre') auxFitReread(); else if (a === 'fitbad') auxFitBad(); else if (a === 'fitbadx') fitBadClear(); else if (a === 'mI') { document.getElementById('btnInstMute').click(); auxMuteSync(); } else if (a) stemAct(a); });
       // 줄기 크기 막대: 끄는 동안 칸을 다시 그리지 않고 숫자만 바꾼다
+      p.querySelector('#astraSyncOn').onchange=()=>{drumSyncPanel();syncReviewStatus(p.querySelector('#astraSyncOn').checked?'아스트라 검토 전':'기기 분석');};
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-s]') : null; if (!r || !AUX.stem || !AUX.mix) return; const n = r.dataset.s; AUX.mix.g[n] = +r.value / 100; if (+r.value > 0) AUX.mix.m[n] = false; const v = r.closest('.sa').querySelector('.v'); if (v) v.textContent = r.value + '%'; STEM().setMix(AUX.stem.key, AUX.mix); stemRemix(); });
       p.addEventListener('input', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstVol(r.dataset.i, +r.value); });
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-i]') : null; if (r) stemInstChanged(stemInstState(r.dataset.i), +r.value > 0); });
@@ -25336,7 +25385,7 @@ const GPV_BOOST = (() => {
       p.addEventListener('change', e => { const r = e.target.closest ? e.target.closest('input[data-grp]') : null; if (r) stemPanel(); });
     }
     const p = AUX.pad; if (!show || !AUX.name) { p.hidden = true; return; }
-    if(p.querySelector("#astraSyncOn")?.checked)astraPC.check();
+    if(!allPartsOn()&&p.querySelector("#astraSyncOn")?.checked)astraPC.check();
     /* 창은 먼저 연다 — 안을 채우다 무엇이 잘못돼도 창은 늘 나온다 (2026-12-14 23:03 수호: 「소리 연결 눌러도 메뉴창이 안 나와'」 — 머리 없는 시험(1280·900·760 폭, 같은 싱크 값)에서는 열려서 까닭은 못 찾음).
        채우다 난 오류는 이 기기 gpv.auxPanelErr 에 남김(알림 없음). 창이 문서에서 떨어져 있으면 다시 붙임 */
     if (!p.isConnected) document.body.appendChild(p);

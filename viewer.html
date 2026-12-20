@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 16:37">
+  <meta name="sooho-upgrade" content="2026-12-20 17:21">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -21020,9 +21020,17 @@ const GPV_BOOST = (() => {
     const i=syncScopeIndex(),b=syncFirstBar(S.score,i);
     const start=S.score.masterBars[b].start,part=i>=0&&drumMap(S.score,AUX.sync,i);
     const ref=i<0&&startMenuValid()?drumMap(S.score,AUX.sync,startMenu.ref.i):part;
-    const tick=ref&&S.sound!=='midi'?clamp(Math.round(ref.forward(start)),0,ref.end-1):start;
+    let tick=ref&&S.sound!=='midi'?clamp(Math.round(ref.forward(start)),0,ref.end-1):start;
     let seconds=ref?ref.part.pts[b]:auxBarAt(AUX.sync,auxBarTimes(S.score),b);
     const plan=stpPlan();
+    /* 첫 마디가 음원보다 먼저면(마이너스) 음원이 나오는 첫 순간의 악보 자리부터 (2026-12-20 수호: 「음원이 - 마이너스 값도 추천해줘」) */
+    const heard=Math.max(0,plan?stpMapK(0,plan.outK,plan.inK)[0]:0);
+    if(seconds<heard && S.sound!=='midi'){
+      const T=auxBarTimes(S.score),bars=S.score.masterBars,last=bars.at(-1);
+      const times=Array.from({length:bars.length+1},(_,j)=>auxBarAt(AUX.sync,T,j));
+      const ticks=bars.map(x=>x.start).concat(last.start+last.calculateDuration());
+      tick=clamp(Math.round(drumCurve(times,ticks,heard)),0,ticks.at(-1)-1);seconds=heard;
+    }
     if(plan)seconds=stpMapK(seconds,plan.inK,plan.outK)[0];
     return {tick,seconds:Math.max(0,seconds)};
   }
@@ -21043,19 +21051,23 @@ const GPV_BOOST = (() => {
     const first=frame/100;
     const rel=hits.map(t=>drumCurve(bounds,P,t)-P[b]);
     const zero=Math.max(0,first-rel[0]);
+    // 음원이 시작하기 전의 음은 들을 수 없으므로 빼고 잰다. 들리는 음이 절반보다 적으면 비교하지 않는다.
     const quality=start=>{
-      let sum=0;
+      let sum=0,heard=0,weight=0;
       for(let k=0;k<rel.length;k++){
         const j=Math.round((start+rel[k])*100);
+        if(j<0)continue;
+        heard++;weight+=k<8?2:1;
         let v=0;
         for(let d=-4;d<=4;d++)v=Math.max(v,(env[j+d]||0)*(1-Math.abs(d)*.09));
         sum+=v*(k<8?2:1);
       }
-      return sum/(rel.length+Math.min(8,rel.length));
+      return heard===rel.length || heard>=Math.max(4,rel.length/2)?sum/weight:0;
     };
+    const earliest=-2*(P[b+1]-P[b]);
     const list=[];
     function add(label,t){
-      if(t<0 || t>=env.length/100 || list.some(x=>Math.abs(x.t-t)<.065))return;
+      if(t<earliest || t>=env.length/100 || list.some(x=>Math.abs(x.t-t)<.065))return;
       list.push({label,t,fit:quality(t)});
     }
     const peaks=[];
@@ -21067,18 +21079,33 @@ const GPV_BOOST = (() => {
     peaks.sort((a,b)=>b.rank-a.rank);
     // 첫 음보다 쉼표가 긴 경우 0초로 잘라 버리지 않고 첫 박 안의 리듬도 비교한다.
     const early=peaks.find(x=>x.t<=beat && x.fit>.025 && x.fit>quality(0)*1.12);
-    const opening=zero===0&&rel[0]>0&&early?early.t:zero;
+    const later=zero===0&&rel[0]>0&&early?early.t:zero;
+    // 분석한 첫 마디가 음원보다 먼저여도 초반 리듬이 비슷하게 맞으면 그대로 우선한다.
+    const before=P[b]<-.05 && quality(P[b])>.035 && quality(P[b])>=quality(later)*.92;
+    const opening=before?P[b]:later;
     add('첫 마디 우선',opening);
     for(const x of peaks){
       if(list.length>=4)break;
       if(list.every(y=>Math.abs(y.t-x.t)>Math.max(.12,beat*.35)))add('리듬 일치',x.t);
     }
+    const ahead=[];
+    for(let j=Math.ceil(earliest*100);j<-5;j++){
+      const t=j/100,fit=quality(t);
+      if(fit>.025 && fit>=quality(t-.01) && fit>=quality(t+.01))ahead.push({t,rank:fit/(1-.06*t)});
+    }
+    ahead.sort((a,b)=>b.rank-a.rank);
+    const minus=[];
+    for(const x of ahead){
+      if(minus.length>=4)break;
+      if([...list,...minus].every(y=>Math.abs(y.t-x.t)>Math.max(.12,beat*.35)))minus.push(x);
+    }
+    minus.sort((a,b)=>b.t-a.t).forEach(x=>add('음원보다 먼저',x.t));
     if(opening!==zero)add('곡과 동시에',zero);
     add('분석 위치',P[b]);
     add('한 박 앞',P[b]-beat);
     add('한 박 뒤',Math.max(P[b],zero)+beat);
     add('한 마디 뒤',zero+P[b+1]-P[b]);
-    if(list.length)list[0].prefer=P[b]<-.05 || (P[b]>opening+beat*.8 && rel.length>=4 &&
+    if(list.length)list[0].prefer=(P[b]<-.05 && !before) || (P[b]>opening+beat*.8 && rel.length>=4 &&
       list[0].fit>.035 && list[0].fit>=quality(P[b])*1.08);
     return list;
   }

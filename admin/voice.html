@@ -121,9 +121,12 @@ dialog select{width:100%;padding:8px}dialog button{font-size:14px}
 <textarea id="projects" rows="4" maxlength="5000" placeholder="예) 밴드 연습실 — 파트별 녹음과 합주 일정 관리"></textarea>
 <footer><span id="profileError" role="alert"></span><button id="apply">저장하고 적용</button></footer>
 </dialog>
-<label><input type="checkbox" id="allow">구독 설정을 확인했고 대화 텍스트를 두 AI에 보냅니다. 시작당 최대 10회</label>
+<div><label><input type="checkbox" id="handsfree">자유 대화 · 두 사람이 답하면 자동으로 듣고 전송</label>
+<label><input type="checkbox" id="assist" checked>아스트라 도움 · 불일치 시 후보 글 전송</label></div>
+<label><input type="checkbox" id="allow">구독 설정을 확인했고 대화 텍스트를 두 AI에 보냅니다. 도움 포함 최대 10회</label>
 <details><summary>목소리 · 속도 · 마이크 설정</summary><div>
 <button id="preview">목소리 미리듣기</button><button id="test">마이크 시험</button>
+<label>인식<select id="partner"><option value="Qwen">Qwen + Whisper · 빠른 대화</option><option value="BuzzASR">BuzzASR 한국어 + Whisper · 느림</option></select></label>
 <label>입력<select id="device"><option value="auto">FLOW 8 우선</option><option value="">기본 마이크</option></select></label>
 <small>목소리는 인격 · 프로젝트에서 바꿀 수 있습니다.</small>
 <label>속도<input type="range" id="speed" min=".8" max="1.4" step=".02" value="1.08"><output></output></label>
@@ -373,7 +376,9 @@ function updateDesk(){
   const linked=!!localStorage.getItem('sooho.pcToken');
   $('#desk').hidden=!linked||!admin||(!active&&list.value!=='new'&&!local.has(list.value));
   const busy=!!active,edit=phase==='edit',mic=phase==='mic';
-  for(const id of ['#fresh','#reload','#allow','#auto','#test','#preview'])$(id).disabled=busy;
+  for(const id of ['#fresh','#reload','#allow','#auto','#test','#preview','#handsfree','#assist'])$(id).disabled=busy;
+  $('#auto').disabled=busy||$('#handsfree').checked;
+  $('#partner').disabled=busy;
   list.disabled=busy;
   const talking=phase==='talk'&&['mic','text'].includes(active?.mode)&&!active.queued;
   topic.disabled=busy&&!edit&&!talking;
@@ -390,6 +395,8 @@ function updateDesk(){
   $('#cancelQueue').classList.toggle('available',reserved&&talking);
   $('#cancelQueue').disabled=!reserved||!talking;
   if(talking)$('#hint').textContent=reserved?'한 번 더 누르면 즉시 말하기':'마이크 한 번 예약 · 두 번 바로 말하기';
+  if($('#handsfree').checked&&!edit&&!mic&&!active?.queued)
+    $('#hint').textContent=busy?'자유 대화 · 답변 후 자동으로 듣습니다':'마이크를 한 번 눌러 자유 대화 시작';
   $('#finishVoice').disabled=!mic;
   $('#user').textContent=mic?'나 · 녹음 중':'나 · 마이크 꺼짐';
 }
@@ -458,15 +465,17 @@ function onEvent(s,[type,value]){
   if(type==='taken'){reserved=false;s.cutting=false;state('wait','곧 내 차례입니다.')}
   if(type==='mic'){
     peaks=[];began=performance.now();s.before=topic.value;
-    state('mic',s.mode==='test'||$('#auto').checked?value:'녹음 중 · × 취소   ■ 글 확인   ↑ 바로 전송','user');
+    state('mic',s.mode==='test'||$('#auto').checked||$('#handsfree').checked?value:'녹음 중 · × 취소   ■ 글 확인   ↑ 바로 전송','user');
     drawWave(0);
   }
   if(type==='level'&&phase==='mic')drawWave(value);
   if(type==='issue')s.issue=value;
+  if(type==='review')s.review=value;
   if(type==='discarded'){topic.value=s.before||'';state('wait','녹음을 취소했습니다.')}
   if(type==='edit'){
     topic.value=[s.before,value].filter(Boolean).join(' ');
-    state('edit',value?'인식한 문장을 확인하고 내 말 보내기를 누르세요.':s.issue||'다시 녹음하거나 직접 입력하세요.');
+    state('edit',value?s.review||'인식한 문장을 확인한 뒤 ↑를 누르세요.':s.issue||'다시 녹음하거나 직접 입력하세요.');
+    s.review='';
     topic.focus({preventScroll:true});
   }
   if(type==='draft')topic.value=value;
@@ -492,6 +501,7 @@ async function begin(mode){
     s.id=proc.id;
     if(s.stopping||active!==s){await send(s,'stop');return}
     await send(s,'start',{mode,room:original,text:mode==='text'?topic.value:'',confirmed:$('#allow').checked,auto:$('#auto').checked,manual:!$('#auto').checked,
+      handsfree:dialog&&$('#handsfree').checked,assist:dialog&&$('#assist').checked,partner:$('#partner').value,
       profiles:{claude:actor('claude'),gpt:actor('gpt')},projects:prefs.projects,...config()});
     s.timer=setInterval(()=>{if(active===s&&!s.stopping)command('ping')},4000);
     let buffer='';
@@ -537,6 +547,7 @@ $('#cancelVoice').onclick=()=>{
   else command('discard');
   state('wait','녹음 취소 중…');
 };
+$('#handsfree').onchange=updateDesk;
 $('#mic').onclick=()=>{
   if(phase==='talk'){
     if(reserved){

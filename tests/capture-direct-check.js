@@ -152,5 +152,24 @@ const fs=require('node:fs');
  });
  assert.deepEqual(layouts7,[['4',3,255],['6',2,255],['raw',1,255]]);
  console.log('PASS paired rows, left margin, final single bar, white and black image fallback, decoded ink');
+ const dense=await page.evaluate(()=>{
+   const c=document.createElement('canvas');c.width=1940;c.height=230;
+   const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);x.fillStyle='black';
+   for(const [top,n] of [[40,5],[130,6]]){
+     for(let i=0;i<n;i++)x.fillRect(10,top+i*10,1921,1);
+     let pos=10;
+     for(let i=0;i<=12;i++){
+       x.fillRect(pos,top,2,(n-1)*10+1);
+       pos+=i>=4&&i<8?240:120;
+     }
+   }
+   const f={w:c.width,h:c.height,g:10,data:x.getImageData(0,0,c.width,c.height).data};
+   return [true,false].map(balance=>{
+     const rows=Cap7.engrave([f],{perLine:4,balance,tidy:false,justify:true}).lines;
+     return [rows.map(r=>r.bars),new Set(rows.map(r=>r.w)).size];
+   });
+ });
+ assert.deepEqual(dense,[[[4,2,2,4],1],[[4,4,4],2]]);
+ console.log('PASS dense bars reflow and fixed count option');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

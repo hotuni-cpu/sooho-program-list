@@ -39,10 +39,10 @@ function check(v3,v4){
 const base=previous?check(process.argv[2],process.argv[3]):null,after=check();
 console.log(JSON.stringify({base,after},null,2));
 for(const a of after){assert.equal(a.recovered,a.recoveredRight);assert.equal(a.recovered,a.recoveredReview);assert.equal(a.pairs,a.pairsRight);}
-assert.equal(after[0].eighthTruth,18);assert(after[0].eighthFound>=10&&after[0].correct>=41);assert.equal(after[0].extra,0);
-assert.equal(after[1].eighthTruth,39);assert(after[1].eighthFound>=11&&after[1].correct>=62&&after[1].recovered>=11);assert.equal(after[1].extra,0);
+assert.equal(after[0].eighthTruth,18);assert(after[0].eighthFound>=15&&after[0].correct>=53&&after[0].pairs>=1);assert.equal(after[0].extra,0);
+assert.equal(after[1].eighthTruth,39);assert(after[1].eighthFound>=21&&after[1].correct>=76&&after[1].recovered>=21&&after[1].pairs>=1);assert.equal(after[1].extra,0);
 for(const a of after.slice(0,4))assert.equal(a.eighthFalse,0);
-assert.equal(after[2].recovered,0);assert.equal(after[3].recovered,0);
+assert.equal(after[2].recovered,0);assert.equal(after[2].correct,64);assert.equal(after[2].extra,0);assert(after[2].pairs>=2);assert.equal(after[3].recovered,0);
 if(base){
  assert(after[1].eighthFound>base[1].eighthFound,'no independent gain');
  for(let i=0;i<after.length;i++){assert(after[i].correct>=base[i].correct,'beat regression '+after[i].id);assert(after[i].extra<=base[i].extra,'extra beat regression '+after[i].id);assert(after[i].eighthFalse<=base[i].eighthFalse,'false rest regression '+after[i].id);}

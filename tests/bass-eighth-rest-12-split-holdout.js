@@ -44,15 +44,21 @@ for(const a of after){
 }
 const [rest,noRest,qRest,...controls]=after;
 assert.equal(rest.eighthTruth,71);
-assert(rest.eighthFound>=22&&rest.correct>=131);
+assert(rest.eighthFound>=40&&rest.correct>=176&&rest.pairs>=3);
 assert.equal(rest.eighthFalse,0);
-assert(rest.extra<=1);
+assert.equal(rest.extra,0);
 assert.equal(noRest.eighthTruth,0);
 assert.equal(qRest.eighthTruth,0);
 assert.equal(noRest.eighthFalse,0);
 assert.equal(qRest.eighthFalse,0);
 assert.equal(noRest.recovered,0);
 assert.equal(qRest.recovered,0);
+assert.equal(noRest.correct,128);
+assert.equal(qRest.correct,124);
+assert.equal(noRest.extra,0);
+assert.equal(qRest.extra,0);
+assert(noRest.pairs>=3);
+assert(qRest.pairs>=3);
 for(const a of controls)assert.equal(a.eighthFalse,0);
 if(base){
   assert(after[0].eighthFound>=base[0].eighthFound,'rest holdout regression');

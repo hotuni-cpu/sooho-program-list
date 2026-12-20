@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.13.0';
+  var VERSION = '7.13.1';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -87,7 +87,11 @@
       for (var pos of [.31,.62,.83]) {
         var probe=await src.grab(dur*pos,null,dw,dh);
         // 보컬 음표와 가사가 심벌처럼 보여도 같은 화면에 6선 타브가 있으면 전체 악보 영역에서 고른다.
-        if(opt.guitar && pickGuitar(probe,1)?.frame)break;
+        // 원본 전체(0)도 검사한다. 위 오선만 드럼으로 잘라 버리면 아래 TAB을 복구할 수 없다.
+        if(pickGuitar(probe,1)?.frame)break;
+        const layout={};
+        root.SoohoDrums.find(probe,layout);
+        if(layout.strings===4 || layout.strings===6)break;
         region=root.SoohoDrums.scaled(probe,src.width,src.height);
         if(region){
           // 첫째 줄·마지막 줄은 여백이 달라 음자리표나 끝마디가 잘릴 수 있다.
@@ -962,7 +966,7 @@
       var picked = opt.guitar && pickGuitar(comp,opt.guitar,sections);
       if (picked ? picked.missing : opt.guitar === 2) { scene=null; return; }
       var sp = picked ? {systems:[picked.frame]} : splitSystems(comp);
-      if(!picked && root.SoohoDrums && (R.drum || H<W*.32 || !sp.systems.length)){
+      if(!picked && !sp.systems.some(s=>s.lines===11) && root.SoohoDrums && (R.drum || H<W*.32 || !sp.systems.length)){
         var lines=root.SoohoDrums.find(comp);
         if(lines.length===1 && (R.drum || root.SoohoDrums.readRow(lines[0]).cross>=2)){
           sp={systems:[Object.assign(comp,{lines:5,g:lines[0].gap,occ:0})]};

@@ -566,16 +566,90 @@ function tabStemCenter(a,canvas,center,w){
   const r=tabStemGeometry(a,canvas,center-w/2,w);
   return r.x+r.w/2;
 }
+// 오선의 음별 샵만 축소한다. 조표와 코드의 #은 그대로 둔다.
+function compactScoreMarks(r,a){
+  const content=r.paintContent,register=r.registerTie;
+  r.paintContent=function(cx,cy,canvas){
+    const undo=[];
+    try{
+      for(const v of this.bar.voices)for(const beat of v.beats){
+        const acc=this.getBeatContainer(beat)?.preNotes?.accidentals;
+        if(!acc?.width)continue;
+        const paint=acc.paint,own=Object.hasOwn(acc,'paint');
+        acc.paint=function(x,y,c){
+          const fill=c.fillMusicFontSymbol,local=Object.hasOwn(c,'fillMusicFontSymbol');
+          c.fillMusicFontSymbol=function(px,py,scale,sym,center){
+            if(sym!==a.model.MusicFontSymbol.AccidentalSharp)return fill.apply(this,arguments);
+            const width=r.smuflMetrics.glyphWidths.get(sym)*scale;
+            let ratio=.72;
+            if(!center && beat.notes.length===1 && !beat.graceType){
+              const head=r.smuflMetrics.glyphWidths.get(a.model.MusicFontSymbol.NoteheadBlack)||11;
+              const right=cx+r.x+r.getNoteX(beat.notes[0],1)-head*.5-1.3;
+              const prev=beat.previousBeat;
+              if(prev?.voice===v && prev.notes.length && !prev.graceType){
+                const left=cx+r.x+Math.max(...prev.notes.map(n=>r.getNoteX(n,1)))+head*.5;
+                ratio=Math.max(.54,Math.min(ratio,(right-left-1)/width));
+              }
+              if(Number.isFinite(right))px=right-width*ratio;
+            }else if(!center)px+=width*(1-ratio)*.5;
+            return fill.call(this,px,py,scale*ratio,sym,center);
+          };
+          try{return paint.apply(this,arguments);}
+          finally{if(local)c.fillMusicFontSymbol=fill;else delete c.fillMusicFontSymbol;}
+        };
+        undo.push(()=>{if(own)acc.paint=paint;else delete acc.paint;});
+      }
+      return content.apply(this,arguments);
+    }finally{for(const restore of undo)restore();}
+  };
+  // 서로 다른 줄이나 마디를 잇는 슬러, 붙임줄과 슬라이드는 원래 조판을 사용한다.
+  r.registerTie=function(t){
+    const result=register.apply(this,arguments);
+    if(!t.startNote?.isHammerPullOrigin || !t.getSlurLabels)return result;
+    const paint=t.paint;
+    t.paint=function(cx,cy,c){
+      const seg=this.startNote.effectSlur?.segments;
+      if(!this._shouldPaint || !seg?.length || this._resolvedLabelCount!==seg.length ||
+         !seg.every(s=>s.fromNote.isHammerPullOrigin && s.fromNote.hammerPullDestination===s.toNote &&
+           s.fromNote.string===s.toNote.string && [s.fromNote,s.toNote].every(n=>
+             n.beat.voice.bar===r.bar && n.beat.notes.length===1 && !n.beat.graceType)))
+        return paint.apply(this,arguments);
+      const dir=this.tieDirection===1?1:-1,g=r.smuflMetrics.oneStaffSpace;
+      const point=n=>[cx+r.x+r.getNoteX(n,1),cy+r.y+r.getNoteY(n,dir>0?3:1)+dir*g*.21];
+      const arcs=seg.map(s=>[point(s.fromNote),point(s.toNote)]);
+      if(!arcs.every(([[x,y],[u,v]])=>u-x>=g && Number.isFinite(y+v)))return paint.apply(this,arguments);
+      const {textAlign,textBaseline,font}=c;
+      try{
+        c.textAlign=1;c.textBaseline=0; // alphaTab TextAlign.Center, TextBaseline.Top
+        for(const [i,[[x,y],[u,v]]] of arcs.entries()){
+          const label=this._resolvedLabels[i],mid=(x+u)/2;
+          const bend=(dir>0?Math.max(y,v):Math.min(y,v))+dir*g*.76;
+          c.beginPath();c.moveTo(x+.5,y);
+          c.quadraticCurveTo(mid,bend,u-.5,v);
+          c.quadraticCurveTo(mid,bend+dir*g*.24,x+.5,y);
+          c.closePath();c.fill();
+          c.font=r.resources.getFontForNotationElement(label.element);
+          const edge=(y+v)*.25+bend*.5+dir*g*.35;
+          const outside=dir>0?Math.max(edge,cy+r.y+r.getLineY(4)+g*.35):Math.min(edge,cy+r.y+r.getLineY(0)-g*.35);
+          c.fillText(label.text,mid,outside-(dir<0?c.font.size:0));
+        }
+      }finally{c.font=font;c.textAlign=textAlign;c.textBaseline=textBaseline;}
+    };
+    return result;
+  };
+}
 function installTabTuplets(a){
   const three=a.model.MusicFontSymbol.Tuplet3, ratio=.70;
   for(const f of a.Environment.defaultRenderers){
-    if(f.staffId!=='tab'||f.__soohoTabTriplets)continue;
+    const score=f.staffId==='score';
+    if((!score&&f.staffId!=='tab')||f.__soohoTabTriplets)continue;
     const create=f.create;
     f.create=function(){
       const r=create.apply(this,arguments),paint=r.paintTuplets,stem=r.paintBeamingStem;
+      if(score)compactScoreMarks(r,a);
       // 마지막 폭 조정 뒤 같은 길이의 3연음만 정렬한다. 숫자와 기둥을 함께 옮긴다.
       const layout=r.scaleToWidth,beam=r.paintBar;
-      if(layout)r.scaleToWidth=function(){
+      if(!score&&layout)r.scaleToWidth=function(){
         const result=layout.apply(this,arguments);
         for(const v of this.bar.voices)for(const first of v.beats){
           const beats=first.tupletGroup?.beats;
@@ -588,7 +662,7 @@ function installTabTuplets(a){
         return result;
       };
       // 16분음표 두 줄 빔은 바깥 폭을 유지하고 안쪽 여백을 늘린다.
-      if(beam)r.paintBar=function(cx,cy,canvas,h){
+      if(!score&&beam)r.paintBar=function(cx,cy,canvas,h){
         if(h.graceType||h.shortestDuration!==16)return beam.apply(this,arguments);
         const th=this.beamThickness, gap=this.beamSpacing;
         Object.defineProperties(this,{
@@ -600,7 +674,7 @@ function installTabTuplets(a){
       };
       // 같은 너비라도 세로선이 화면의 두 열에 반씩 걸리면 다르게 보인다.
       // 각 일반 기둥을 같은 물리 픽셀 너비로 맞추고 중심은 반 픽셀 이내에서 보존한다.
-      if(stem)r.paintBeamingStem=function(beat,cy,x,top,bottom,canvas){
+      if(!score&&stem)r.paintBeamingStem=function(beat,cy,x,top,bottom,canvas){
         if(beat?.graceType)return stem.apply(this,arguments);
         const rect=canvas.fillRect,own=Object.hasOwn(canvas,'fillRect'),th=this.smuflMetrics.stemThickness;
         canvas.fillRect=function(rx,ry,w,h){

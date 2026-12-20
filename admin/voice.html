@@ -28,6 +28,17 @@ label{display:inline-flex;gap:5px;align-items:center;max-width:100%}
 details{margin-top:7px}details>div,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
 #device{max-width:245px}input[type=range]{width:100px}#allow{accent-color:#086b61}progress{width:100px}
 @media(max-width:560px){main{padding:10px}h1{font-size:21px}button{font-size:14px;padding:7px 9px}article{max-width:95%}#messages{height:46vh;padding:6px 11px}#people span{font-size:12px}}
+#composer{border-radius:22px;background:#303033;color:#fff;padding:10px 12px;box-shadow:0 2px 5px #19222b15}
+#composer textarea{display:block;border:0;background:transparent;color:white;padding:5px 8px;resize:vertical;outline:none;font:inherit;min-height:46px}
+#composer textarea::placeholder{color:#c2c2c7}#composer:focus-within{box-shadow:0 0 0 2px #75bba9}
+#composer.recording textarea,#composer.recording #mic,#composer:not(.recording) #cancelVoice,#composer:not(.recording) #wave,#composer:not(.recording) #finishVoice,#composer:not(.recording) #elapsed{display:none}
+#composer .tools{display:flex;align-items:center;gap:9px;min-height:40px}
+#composer button{flex:none;background:#353538;border:1px solid #555559;color:#fff;width:38px;height:38px;border-radius:50%;padding:0;display:grid;place-items:center;line-height:1;font-size:22px}
+#composer button:hover{background:#505055}#composer #open{background:white;color:#222;border:0}
+#composer #finishVoice{font-size:15px}#wave{flex:1;min-width:0;width:0;height:42px}
+#elapsed,#hint{font-size:13px;color:#dedee3;font-variant-numeric:tabular-nums}#hint{flex:1;padding-left:7px}
+#composer.recording #hint{display:none}#composer.recording{padding-block:14px}
+#composer svg{width:21px;height:21px}#turn{color:#086b61}#stop{margin-left:auto}
 </style>
 <main>
 <header><h1>−2 공통 대화방</h1><a id="btnHome" href="../index.html">🏠 홈</a></header>
@@ -39,10 +50,17 @@ details{margin-top:7px}details>div,footer{display:flex;align-items:center;gap:8p
 <div id="desk" hidden>
 <div id="people"><span id="claude">Claude · 남성</span><span id="user">나 · 마이크 꺼짐</span><span id="gpt">GPT · 여성</span></div>
 <div id="live" role="status">대화 주제를 입력하거나 음성으로 시작하세요.</div>
-<textarea id="topic" rows="2" maxlength="20000" aria-label="내 메시지" placeholder="하고 싶은 말을 적어 주세요. Enter로 전송 · Shift+Enter로 줄바꿈"></textarea>
-<footer><button id="open">보내기</button><button id="mic">음성으로 시작</button>
-<button id="turn" aria-pressed="false" disabled>내 차례 예약</button><button id="stop" disabled>전체 중지</button>
-<progress hidden max="100" value="0"></progress></footer>
+<div id="composer">
+<textarea id="topic" rows="2" maxlength="20000" aria-label="내 메시지" placeholder="메시지를 쓰거나 마이크를 눌러 말씀하세요"></textarea>
+<div class="tools">
+<button id="cancelVoice" aria-label="녹음 취소" title="녹음 취소">×</button>
+<canvas id="wave" aria-hidden="true"></canvas><span id="elapsed">0:00</span>
+<span id="hint">Enter 전송 · Shift+Enter 줄바꿈</span>
+<button id="mic" aria-label="음성 입력" title="음성 입력"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button>
+<button id="finishVoice" aria-label="정지 후 글 확인" title="정지 후 글 확인">■</button>
+<button id="open" aria-label="보내기" title="보내기">↑</button>
+</div></div>
+<footer><button id="turn" aria-pressed="false" disabled>내 차례 예약</button><button id="stop" disabled>전체 중지</button></footer>
 <label><input type="checkbox" id="allow">구독 설정을 확인했고 대화 텍스트를 두 AI에 보냅니다. 시작당 최대 10회</label>
 <details><summary>목소리 · 속도 · 마이크 설정</summary><div>
 <button id="preview">목소리 미리듣기</button><button id="test">마이크 시험</button>
@@ -51,7 +69,7 @@ details{margin-top:7px}details>div,footer{display:flex;align-items:center;gap:8p
 <label>속도<input type="range" id="speed" min=".8" max="1.4" step=".02" value="1.08"><output></output></label>
 <label>간격<input type="range" id="gap" min=".12" max="1.2" step=".04" value=".36"><output></output></label>
 <label>음량<input type="range" id="volume" min="0" max="1" step=".02" value=".72"><output></output></label>
-<label><input type="checkbox" id="auto">인식한 말을 확인 없이 전송</label></div></details>
+<label><input type="checkbox" id="auto">말이 끝나면 자동 인식 후 전송</label></div></details>
 </div>
 <small>휴대폰에서는 서버에 저장한 대화를 볼 수 있습니다. PC에서 이 페이지를 열면 대화 텍스트를 관리자 전용 서버에 동기화합니다. 녹음은 전송하지 않습니다.</small>
 </section>
@@ -128,6 +146,7 @@ async function show(force=false){
   if(seq!==epoch||!admin||key()!==admin)return;
   const fragment=document.createDocumentFragment();
   for(const {who,text} of lines){
+    if(who!=='user'&&text.trim()==='종료')continue;
     const card=document.createElement('article'),title=document.createElement('b'),body=document.createElement('p');
     card.className=who;title.textContent={user:'수호',claude:'Claude',gpt:'GPT'}[who];
     body.textContent=text;card.append(title,body);fragment.append(card);
@@ -180,6 +199,27 @@ async function init(k=key()){
 }
 let active=null,preferred='',phase='idle',reserved=false;
 const topic=$('#topic'),live=$('#live');
+const wave=$('#wave');
+let peaks=[],began=0;
+function drawWave(level){
+  const scale=window.devicePixelRatio||1,w=wave.clientWidth,h=wave.clientHeight;
+  if(!w||!h)return;
+  if(wave.width!==Math.round(w*scale)||wave.height!==Math.round(h*scale)){
+    wave.width=Math.round(w*scale);wave.height=Math.round(h*scale);
+  }
+  const ctx=wave.getContext('2d');
+  ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);
+  if(level!=null)peaks.push(Math.min(1,Math.max(0,(level-4)/92)));
+  if(peaks.length>240)peaks.shift();
+  ctx.lineWidth=2;ctx.lineCap='round';
+  for(let x=w-4,i=peaks.length-1;x>=2;x-=5,i--){
+    const a=peaks[i]||0,r=Math.max(.2,a*(h/2-3));
+    ctx.strokeStyle=i<0?'#626267':'#e1e1e5';
+    ctx.beginPath();ctx.moveTo(x,h/2-r);ctx.lineTo(x,h/2+r);ctx.stroke();
+  }
+  const seconds=Math.floor((performance.now()-began)/1000);
+  $('#elapsed').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
 for(const [id,letter] of [['male','M'],['female','F']]){
   for(let i=1;i<=5;i++)$('#'+id).add(new Option(letter+i,letter+i));
   $('#'+id).selectedIndex=1;
@@ -194,15 +234,19 @@ function updateDesk(){
   const busy=!!active,edit=phase==='edit',mic=phase==='mic';
   for(const id of ['#fresh','#reload','#allow','#auto','#test','#preview'])$(id).disabled=busy;
   list.disabled=busy;
-  $('#open').disabled=topic.disabled=busy&&!edit;
-  $('#open').textContent=edit?'내 말 보내기':list.value==='new'?'보내기':'보내기 · 이어가기';
-  $('#mic').disabled=busy&&!mic&&!edit;
-  $('#mic').textContent=mic?'말하기 완료':edit?'다시 녹음':'음성으로 시작';
+  const talking=phase==='talk'&&['mic','text'].includes(active?.mode)&&!active.queued;
+  topic.disabled=busy&&!edit&&!talking;
+  $('#open').disabled=topic.disabled&&!mic;
+  $('#open').title=mic?'녹음 마치고 보내기':talking?'다음 차례에 보내기':'보내기';
+  $('#mic').disabled=busy&&!edit&&!talking;
+  $('#mic').title=talking?'내 차례 예약':edit?'다시 녹음':'음성 입력';
+  $('#hint').textContent=active?.queued?'전송 예약됨':talking?'입력하면 다음 차례에 전달합니다':edit?'글을 고친 뒤 ↑ 전송':'Enter 전송 · Shift+Enter 줄바꿈';
+  $('#composer').classList.toggle('recording',mic);
   $('#stop').disabled=!busy;
-  $('#turn').disabled=!busy||phase!=='talk'||active?.mode==='test';
+  $('#turn').disabled=!talking;
   $('#turn').setAttribute('aria-pressed',String(reserved));
   $('#turn').textContent=reserved?'예약됨 · 취소':'내 차례 예약';
-  $('progress').hidden=!mic;
+  $('#finishVoice').disabled=!mic;
   $('#user').textContent=mic?'나 · 녹음 중':'나 · 마이크 꺼짐';
 }
 function state(next,text,who){
@@ -246,7 +290,10 @@ function onEvent(s,[type,value]){
   }
   if(type==='line'){
     addLine(...value);
-    if(value[0]==='user')topic.value='';
+    if(value[0]==='user'){
+      if(topic.value.trim()===value[1]||s.voiceSent)topic.value='';
+      s.queued=false;s.voiceSent=false;reserved=false;
+    }
     if(s.room){
       const id=s.room;
       s.saving=s.saving.then(async()=>{
@@ -262,12 +309,18 @@ function onEvent(s,[type,value]){
   }
   if(type==='state')state(value.includes('대답 준비')?'talk':'wait',value);
   if(type==='reserved'){reserved=value;state('talk',value?'예약됨':'예약 취소됨')}
+  if(type==='queued'){s.queued=true;reserved=false;state('talk','두 사람이 말을 마치면 입력한 내용을 전달합니다.')}
   if(type==='taken'){reserved=false;state('wait','곧 내 차례입니다.')}
-  if(type==='mic')state('mic',value,'user');
-  if(type==='level')$('progress').value=value;
+  if(type==='mic'){
+    peaks=[];began=performance.now();s.before=topic.value;
+    state('mic',s.mode==='test'||$('#auto').checked?value:'녹음 중 · × 취소   ■ 글 확인   ↑ 바로 전송','user');
+    drawWave(0);
+  }
+  if(type==='level'&&phase==='mic')drawWave(value);
   if(type==='issue')s.issue=value;
+  if(type==='discarded'){topic.value=s.before||'';state('wait','녹음을 취소했습니다.')}
   if(type==='edit'){
-    topic.value=value;
+    topic.value=[s.before,value].filter(Boolean).join(' ');
     state('edit',value?'인식한 문장을 확인하고 내 말 보내기를 누르세요.':s.issue||'다시 녹음하거나 직접 입력하세요.');
     topic.focus();
   }
@@ -293,7 +346,7 @@ async function begin(mode){
     if(!proc.id)throw Error('PC 연결 오류');
     s.id=proc.id;
     if(s.stopping||active!==s){await send(s,'stop');return}
-    await send(s,'start',{mode,room:original,text:mode==='text'?topic.value:'',confirmed:$('#allow').checked,auto:$('#auto').checked,...config()});
+    await send(s,'start',{mode,room:original,text:mode==='text'?topic.value:'',confirmed:$('#allow').checked,auto:$('#auto').checked,manual:!$('#auto').checked,...config()});
     s.timer=setInterval(()=>{if(active===s&&!s.stopping)command('ping')},4000);
     let buffer='';
     while(active===s){
@@ -318,13 +371,29 @@ async function begin(mode){
   }
 }
 function submit(){
+  if(phase==='mic'){finishVoice(true);return}
+  if(phase==='talk'&&active&&!active.queued&&topic.value.trim()){
+    command('queue',{text:topic.value.trim()});return;
+  }
   if(phase==='edit'&&topic.value.trim()){
     command('send',{text:topic.value});state('wait','전달 중…');
   }else if(!active)begin('text');
 }
+function finishVoice(sendNow){
+  if(phase!=='mic')return;
+  const direct=sendNow&&active.mode!=='test'&&!active.before?.trim();
+  command('finish',{send:direct});state('wait',direct?'인식 후 보내는 중…':'인식 중…');
+}
+$('#finishVoice').onclick=()=>finishVoice(false);
+$('#cancelVoice').onclick=()=>{
+  if(!active)return;
+  if(active.mode==='test'||!active.room){active.stopping=true;command('stop')}
+  else command('discard');
+  state('wait','녹음 취소 중…');
+};
 $('#mic').onclick=()=>{
-  if(phase==='mic'){command('finish');state('wait','인식 중…')}
-  else if(phase==='edit'){command('retry');state('wait','마이크 준비 중…')}
+  if(phase==='talk')command('reserve',{value:!reserved});
+  else if(phase==='edit'){topic.value=active.before||'';command('retry');state('wait','마이크 준비 중…')}
   else begin('mic');
 };
 $('#turn').onclick=()=>command('reserve',{value:!reserved});

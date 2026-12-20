@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 01:34">
+<meta name="sooho-upgrade" content="2026-12-21 01:46">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -198,6 +198,7 @@
     <details class="more"><summary>줄 나누기 설정</summary>
       <div class="row"><label><input type="checkbox" id="brkDouble" checked> 겹세로줄(구간이 바뀌는 곳)에서 줄 바꾸기</label></div>
       <div class="row"><label><input type="checkbox" id="hdrEach" checked> 줄마다 맨 앞에 음자리표·조표·TAB 넣기</label></div>
+      <div class="row"><label><input type="checkbox" id="balanceRows" checked> 음표 크기 유지 (너무 긴 줄은 마디선에서 더 나누기)</label></div>
       <div class="row"><label><input type="checkbox" id="justify" checked> 줄 길이 맞추기 (음표 사이 빈 곳만 늘리거나 줄임)</label></div>
       <div class="row"><label><input type="checkbox" id="aiUp" checked> AI로 화질 높이기 (흐릿한 영상의 글씨·숫자를 또렷하게 — 줄 나누기가 조금 더 걸려요)</label></div>
     </details>
@@ -286,7 +287,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=3.0.25"></script>
 <script src="drum-score.js?v=21"></script>
-<script src="capture7-core.js?v=7.14.1"></script>
+<script src="capture7-core.js?v=7.14.2"></script>
 <script src="capture7-tab.js?v=4"></script>
 <script src="tabgp.js?v=4.4.119"></script>
 <script src="notebeat.js?v=1.3.5"></script>
@@ -364,7 +365,7 @@ function mk(w, h){ var c = document.createElement('canvas'); c.width = w; c.heig
 function frameToCanvas(f){ var c = mk(f.w, f.h); c.getContext('2d',{willReadFrequently:true}).putImageData(new ImageData(f.data, f.w, f.h), 0, 0); return c; }
 
 /* ───── 옵션 기억 (이 기기) ───── */
-var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
+var OPT_IDS = ['showTitle','showArtist','clean','diagOn','brkDouble','hdrEach','balanceRows','justify','aiUp'], OPT_SEL = ['gapSel','lyFont','lySize'], OPT_RADIO = ['lyric','solfa','mode','stitch','bars','draw'];
 function saveOpts(){ saveLast(); if(cover)return; try{ var o = {stitchVersion:2,manualBars:!!S.manualBars}; OPT_IDS.forEach(function(k){ o[k] = $(k).checked; }); OPT_SEL.forEach(function(k){ o[k] = $(k).value; }); OPT_RADIO.forEach(function(k){ o[k] = radio(k); }); localStorage.setItem('cap7.opts', JSON.stringify(o)); }catch(e){} }
 function loadOpts(){ try{ var o = JSON.parse(localStorage.getItem('cap7.opts') || '{}'); S.manualBars=!!o.manualBars; OPT_IDS.forEach(function(k){ if(k in o) $(k).checked = !!o[k]; }); OPT_SEL.forEach(function(k){ if(o[k] != null) $(k).value = o[k]; }); OPT_RADIO.forEach(function(k){ if(k==='stitch' && !o.stitchVersion)setRadio(k,'auto');else if(o[k]) setRadio(k, o[k]); }); }catch(e){} }
 if(!cover)loadOpts();
@@ -1299,7 +1300,7 @@ async function runEngrave(quiet){
   if(!S.stitched || !S.rawLines || S.busy) return;
   if(activeStitch?.drawing)return;
   activeStitch=null;
-  const original=S.rawLines, controls=document.querySelectorAll('input[name="bars"]');
+  const original=S.rawLines, controls=document.querySelectorAll('input[name="bars"],#balanceRows');
   controls.forEach(el=>el.disabled=true);
   $('finishBtn').disabled=true;
   $('engrBtn').disabled = true; setSt('악보를 줄로 나누는 중…', 60); await new Promise(function(r){ setTimeout(r, 40); });
@@ -1314,10 +1315,10 @@ async function runEngrave(quiet){
       info = '캡처한(이어 붙인) 줄 그대로 씁니다 — ' + S.lines.length + '줄 (보표 줄·마디선만 진하게 다듬음).'; }
     else {
       var keyEnd = 0; try{ if(window.NoteBeat){ var nb = NoteBeat.read(S.strips[0]); if(nb.head) keyEnd = nb.head.keyEnd; } }catch(e){ keyEnd = 0; }
-      var r = Cap7.engrave(S.strips, { perLine: +mode || 4, breakAtDouble: $('brkDouble').checked, header: $('hdrEach').checked, justify: $('justify').checked, keyEnd: keyEnd, tidy: false });
+      var r = Cap7.engrave(S.strips, { perLine: +mode || 4, balance: $('balanceRows').checked, breakAtDouble: $('brkDouble').checked, header: $('hdrEach').checked, justify: $('justify').checked, keyEnd: keyEnd, tidy: false });
       /* rsrc = 다듬기 전 그림(악보를 읽을 때는 이것으로 — 다듬고 키운 그림은 사람이 보기 좋게 만든 것) */
       S.lines = r.lines.map(function(f){ var raw = frameToCanvas(f), t = f; try{ t = Cap7.tidyLine({ w: f.w, h: f.h, data: new Uint8ClampedArray(f.data), g: f.g }, { leftEdge: true }); }catch(e){ t = f; } return { src: frameToCanvas(t), rsrc: raw, g: f.g || 0, flow: false, stitched: true }; });
-      info = r.info.measures + '마디를 한 줄에 ' + (+mode || 4) + '마디씩 ' + r.info.lines + '줄로 나눴습니다' + (r.info.doubleBreaks ? ' · 구간이 바뀌는 곳에서 줄 바꿈 ' + r.info.doubleBreaks + '번' : '') +
+      info = r.info.measures + '마디를 한 줄에 최대 ' + (+mode || 4) + '마디씩 ' + r.info.lines + '줄로 나눴습니다' + (r.info.extraLines ? ' · 음표 크기를 유지하려고 긴 구간에 '+r.info.extraLines+'줄 추가' : '') + (r.info.doubleBreaks ? ' · 구간이 바뀌는 곳에서 줄 바꿈 ' + r.info.doubleBreaks + '번' : '') +
         (r.info.headers ? ' · 줄 앞에 음자리표·TAB 넣음' : ($('hdrEach').checked ? ' · 음자리표를 찾지 못해 줄 앞머리는 넣지 않음' : '')) + (r.info.justified ? ' · 줄 길이 맞춤 ' + r.info.justified + '줄' : '') + '.';
     }
     /* 읽기용 그림(rsrc)은 원래 크기 그대로(인식 엔진은 원래 크기에서 가장 잘 읽음). 보이는 그림은 2배(rk) — 읽은 자리는 그릴 때 rk 를 곱해 맞춘다 */
@@ -2415,8 +2416,8 @@ async function runStitch(quiet){
 }
 $('stitchBtn').addEventListener('click', function(){ runStitch(false); });
 $('engrBtn').addEventListener('click', function(){ runEngrave(false); });
-document.querySelectorAll('input[name="bars"]').forEach(el=>el.addEventListener('change',()=>{
-  S.manualBars=true;
+document.querySelectorAll('input[name="bars"],#balanceRows').forEach(el=>el.addEventListener('change',()=>{
+  if(el.name==='bars')S.manualBars=true;
   if(S.engraved){
     S.engraved=false;S.lines=null;S.rec=null;S.recKey='';S.aiTab=null;
     clearFinished();renderLines();

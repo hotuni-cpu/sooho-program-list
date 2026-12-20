@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.1';
+  var VERSION = '7.14.2';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1658,6 +1658,8 @@
   function engrave(strips, opt) {
     opt = opt || {};
     var per = Math.max(1, opt.perLine || 4), out = [], info = { lines: 0, measures: 0, doubleBreaks: 0, headers: 0, justified: 0 };
+    const fullWidths=[];
+    info.extraLines=0;
     strips.forEach(function (strip, si) {
       var A = barGroups(strip), G = A.groups, g0 = A.g, W = strip.w, H = strip.h, i;
       if (!A.staves.length || G.length < 2) { strip.short = true; out.push({ f: strip, n: 0, full: false, keepL: 0, lineRows: null }); return; }
@@ -1681,6 +1683,27 @@
       if (cur.length) { if (cur.length === 1 && lines.length && lines[lines.length - 1].length < per) lines[lines.length - 1].push(cur[0]); else lines.push(cur); }
       var top = Math.round(A.staves[0].top), keyEnd = si === 0 || opt.headerAll ? (opt.keyEnd || 0) : (opt.keyEnd || 0), hdr = opt.header !== false && keyEnd > g0 * 2 && keyEnd < ms[0].b ? crop(strips[0], 0, 0, Math.min(strips[0].w, Math.round(keyEnd) - 2), strips[0].h) : null;
       var lineRows = new Uint8Array(H); A.staves.forEach(function (st) { st.lines.forEach(function (ly) { for (var q = Math.round(ly) - 2; q <= Math.round(ly) + 2; q++) if (q >= 0 && q < H) lineRows[q] = 1; }); });
+      // 원래 묶음의 폭을 기준으로 삼아 긴 줄을 나눈 뒤에도 인쇄 배율이 달라지지 않게 한다.
+      const head=hdr && hdr.h===H ? hdr.w : pair ? Math.round(g0*1.8) : 0;
+      const span=L=>L.at(-1).b-L[0].a+1+(si===0 && L[0]===ms[0]?0:head);
+      const widths=lines.filter(L=>L.length===per&&!L.at(-1).open).map(span);
+      fullWidths.push(...widths);
+      const normal=opt.target||median(widths);
+      const balanced=new Set();
+      function divide(L){
+        if(L.length<2 || span(L)<normal*(opt.justify===false?1.25:1.7))return [L];
+        // 마디 중간을 자르지 않고 두 줄 중 더 긴 쪽의 폭을 최소화한다.
+        let cut=1,best=Infinity;
+        for(let i=1;i<L.length;i++){
+          const width=Math.max(span(L.slice(0,i)),span(L.slice(i)));
+          if(width<best){cut=i;best=width;}
+        }
+        const pieces=divide(L.slice(0,cut)).concat(divide(L.slice(cut)));
+        pieces.forEach(p=>balanced.add(p));
+        info.extraLines++;
+        return pieces;
+      }
+      if(opt.balance && normal)lines=lines.flatMap(divide);
       lines.forEach(function (L, li) {
         var a = L[0].a, b = L[L.length - 1].b, first = si === 0 && li === 0, useHdr = hdr && !first && hdr.h === H, hw = useHdr ? hdr.w : 0;
         // 머리 없이 새 줄로 넘어가도 마디 번호와 코드의 왼쪽 획을 놓치지 않는다.
@@ -1694,14 +1717,14 @@
           if (hw >= nw) for (y = y0; y < y1; y++) for (x = 1; x <= nw; x++) { var sp = (y * W + a - x) * 4, dp = (y * f.w + hw - x) * 4; for (k = 0; k < 3; k++) if (sd[sp + k] < od[dp + k]) od[dp + k] = sd[sp + k]; }
         }
         f.g = strip.g || g0; f.stitched = true; f.bars = L.length;
-        out.push({ f: f, n: L.length, full: L.length >= per && !L[L.length - 1].open, keepL: first ? Math.round((opt.keyEnd || 0) + g0 * 3) : hw, lineRows: lineRows });   // 첫 줄의 음자리표·박자표·TAB 글자는 늘리지 않음
+        out.push({ f: f, n: L.length, balanced: balanced.has(L), keepL: first ? Math.round((opt.keyEnd || 0) + g0 * 3) : hw, lineRows: lineRows });
       });
     });
     /* 줄 길이 맞추기 */
-    var fulls = out.filter(function (o) { return o.full; }).map(function (o) { return o.f.w; }), target = opt.target || median(fulls);
+    var target = opt.target || median(fullWidths);
     var res = out.map(function (o) {
       var f = o.f;
-      if (opt.justify !== false && target && o.lineRows && o.n >= Math.max(2, Math.ceil(per * 0.6)) && f.w > target * 0.38 && f.w < target * 1.7 && f.w !== target) { var nf = fitWidth(f, Math.round(target), o.lineRows, o.keepL); nf.g = f.g; nf.stitched = true; nf.bars = f.bars; f = nf; info.justified++; }
+      if (opt.justify !== false && target && o.lineRows && (o.balanced || o.n >= Math.max(2, Math.ceil(per * 0.6))) && f.w > target * 0.38 && f.w < target * 1.7 && f.w !== target) { var nf = fitWidth(f, Math.round(target), o.lineRows, o.keepL); nf.g = f.g; nf.stitched = true; nf.bars = f.bars; f = nf; info.justified++; }
       else if (target && f.w < target * 0.8) f.short = true;
       return f;
     });

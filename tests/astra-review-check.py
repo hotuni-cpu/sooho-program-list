@@ -50,3 +50,21 @@ for choice in (True,-1,2,9):
         continue
     raise AssertionError('unverified measure shift')
 print('PASS drum comparison without local repairs and unverified bar rejection')
+
+starts=dict(rows=[],starts=[[0,400,250,20,20,240,260],[1,-1100,933,17,20,930,936]])
+api['validate_sync'](starts)
+assert api['sync_answer'](starts,dict(start=1,accept=[],cause='beat'))['start']==1
+assert api['sync_answer'](starts,dict(listen=1,accept=[],cause='uncertain'))['listen']==1
+for a in (dict(start=True),dict(start=-1),dict(start=2),dict(listen=2),dict(start=1,choice=1)):
+    try:
+        api['sync_answer'](starts,dict(accept=[],cause='beat',**a))
+    except ValueError:
+        continue
+    raise AssertionError('invalid opening choice')
+for bad in ('text',[[0,0,0,0,0,0,0],[1,-1100,900,30,20,500,700]],starts['starts']*11):
+    try:
+        api['validate_sync'](dict(rows=[],starts=bad))
+    except ValueError:
+        continue
+    raise AssertionError('invalid opening evidence')
+print('PASS signed start, listen-only and invalid candidate rejection')

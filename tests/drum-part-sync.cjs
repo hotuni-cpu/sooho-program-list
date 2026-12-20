@@ -34,8 +34,13 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    window.fetch=async(url,...args)=>{
      if(!String(url).startsWith('http://127.0.0.1:47863/'))return original(url,...args);
      const body=JSON.parse(args[0].body),data={ok:true,model:'gpt-6.3-astra',sync:true,barReview:true,session:'demo'};
+     if(T.reviewStart!=null)data.startReview=true;
      if(url.endsWith('/sync')){
        T.request=body;
+       if(T.reviewStart!=null){
+         const id=body.starts?.find(r=>r[0]&&Math.abs(r[1]-T.reviewStart)<40)?.[0];
+         return Response.json({...data,accept:[],choice:0,...(T.hold?{listen:id,cause:'uncertain'}:{start:id,cause:'beat'})});
+       }
        if(T.waitForReview)await new Promise(resolve=>T.releaseReview=resolve);
        if(T.chooseBar)return Response.json({...data,choice:1,accept:[],cause:'beat'});
        Object.assign(data,body.rows.length?{accept:[1],cause:'early'}:{accept:[],cause:'uncertain'});
@@ -167,6 +172,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    AUX.bytes=new Uint8Array(Core.synthToWav(x,x,1,sr));
    AUX.sync={...AUX.sync,pts:[-2,0,2,4,6],off:-2,drumParts:{...AUX.sync.drumParts,1:{name:'드럼',pts:[-2,0,2,4,6]}}};
    const bass=T.events()[0];
+   T.reviewStart=450;
    await T.syncGo();
    const from=T.syncFirstPosition(),buttons=Array.from(document.querySelectorAll('[data-a="start-choice"]'));
    const labels=buttons.map(x=>x.textContent);
@@ -207,6 +213,27 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert(Math.abs(minus.kept.from.tick-1.1*1920)<3);
  assert(minus.i>=0);assert(Math.abs(minus.picked+1.1)<.04);
  console.log('PASS minus start kept, recommended and replayed from the first audible beat');
+ const reviewed=await page.evaluate(async()=>{
+   const {S,AUX,Core}=T,sr=24000;
+   const run=async(lead,old,hold=false)=>{
+     const x=new Float32Array(sr*26);
+     for(const n of T.auxScoreTimes(S.score,1).notes){
+       const j=Math.round((n.t+lead)*sr);if(j<0)continue;
+       for(let k=0;k<1000;k++)x[j+k]+=.6*Math.sin(.55*k)*Math.exp(-k/260);
+     }
+     AUX.bytes=new Uint8Array(Core.synthToWav(x,x,1,sr));
+     AUX.sync={...AUX.sync,drumParts:{1:{name:S.score.tracks[1].name,pts:[0,2,4,6,8].map(t=>t+old)}}};
+     T.reviewStart=Math.round(lead*1000);T.hold=hold;T.request=null;S.pendingSeek=null;
+     await T.syncGo();
+     return {first:AUX.sync.drumParts[1].pts[0],starts:T.request?.starts,play:S.pendingSeek?.play,status:document.querySelector('#astraSyncStatus').textContent};
+   };
+   return [await run(-1.1,.4),await run(17.2,-.8),await run(-1.1,.4,true)];
+ });
+ for(const [i,lead] of [-1.1,17.2,.4].entries()){
+   const r=reviewed[i];console.log('Astra',r.status,r.first);
+   assert(r.starts?.length>1&&r.play&&Math.abs(r.first-lead)<.04,JSON.stringify(r));
+   assert.match(r.status,i===2?/아스트라 비교 추천/:/아스트라 · 첫 마디/);
+ }
  assert.deepEqual(errors,[]);
  console.log('PASS drum-only alignment, bass, tempo, cursor, seek and reset');
  }finally{await b.close();}

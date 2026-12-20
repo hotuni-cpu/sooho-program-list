@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-20 17:21">
+  <meta name="sooho-upgrade" content="2026-12-20 17:33">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -21042,7 +21042,7 @@ const GPV_BOOST = (() => {
     const hits=T.onsets.filter(t=>t>=bounds[b] && t<(bounds[b+8]??T.end)).slice(0,72);
     if(!hits.length)return [];
     let peak=0;
-    for(let j=0;j<Math.min(env.length,1600);j++)peak=Math.max(peak,env[j]);
+    for(let j=0;j<Math.min(env.length,6000);j++)peak=Math.max(peak,env[j]);
     if(!peak)return [];
     let frame=env.findIndex(v=>v>=peak*.10);
     if(frame<0)return [];
@@ -21064,14 +21064,14 @@ const GPV_BOOST = (() => {
       }
       return heard===rel.length || heard>=Math.max(4,rel.length/2)?sum/weight:0;
     };
-    const earliest=-2*(P[b+1]-P[b]);
+    const earliest=-Math.min(60,Math.max(2*(P[b+1]-P[b]),rel[Math.floor(rel.length/2)]));
     const list=[];
     function add(label,t){
       if(t<earliest || t>=env.length/100 || list.some(x=>Math.abs(x.t-t)<.065))return;
       list.push({label,t,fit:quality(t)});
     }
     const peaks=[];
-    const limit=Math.min(env.length/100,Math.max(12,first+8,P[b]+2*beat),45);
+    const limit=Math.min(env.length/100,Math.max(12,first+8,P[b]+2*beat),75);
     for(let j=0;j<limit*100;j++){
       const t=j/100,fit=quality(t);
       if(fit>0)peaks.push({t,fit,rank:fit/(1+.06*Math.max(0,t-zero))});
@@ -21099,15 +21099,38 @@ const GPV_BOOST = (() => {
       if(minus.length>=4)break;
       if([...list,...minus].every(y=>Math.abs(y.t-x.t)>Math.max(.12,beat*.35)))minus.push(x);
     }
-    minus.sort((a,b)=>b.t-a.t).forEach(x=>add('음원보다 먼저',x.t));
+    minus.forEach(x=>add('악보가 음원보다 먼저',x.t));
+    // 음원 첫 타격을 첫 박으로 단정하지 않고 앞부분이 잘린 녹음도 비교한다.
+    add('음원 늦게 시작 (한 박)',-beat);
+    add('음원 늦게 시작 (한 마디)',P[b]-P[b+1]);
+    add('음원 늦게 시작 (두 마디)',2*(P[b]-P[b+1]));
     if(opening!==zero)add('곡과 동시에',zero);
     add('분석 위치',P[b]);
     add('한 박 앞',P[b]-beat);
     add('한 박 뒤',Math.max(P[b],zero)+beat);
     add('한 마디 뒤',zero+P[b+1]-P[b]);
-    if(list.length)list[0].prefer=(P[b]<-.05 && !before) || (P[b]>opening+beat*.8 && rel.length>=4 &&
+    if(list.length)list[0].prefer=(P[b]<-.05 && !before && list[0].fit>.035) || (P[b]>opening+beat*.8 && rel.length>=4 &&
       list[0].fit>.035 && list[0].fit>=quality(P[b])*1.08);
     return list;
+  }
+  function startEvidence(menu){
+    if(!menu?.list.length)return [];
+    const {ref:{T,pts},b,time,env}=menu,bounds=T.bars.concat(T.end);
+    const rel=T.onsets.filter(t=>t>=bounds[b]&&t<(bounds[b+8]??T.end)).slice(0,72)
+      .map(t=>drumCurve(bounds,pts,t)-time);
+    const candidates=[time,...menu.list.filter(x=>Math.abs(x.t-time)>.005).map(x=>x.t)];
+    return candidates.map((t,i)=>{
+      const heard=[];
+      for(const onset of rel){
+        const j=Math.round((t+onset)*100);
+        if(j<0||j>=env.length)continue;
+        let fit=0;
+        for(let d=-4;d<=4;d++)fit=Math.max(fit,(env[j+d]||0)*(1-Math.abs(d)*.09));
+        heard.push(Math.min(1,fit));
+      }
+      const mean=a=>Math.round(1000*a.reduce((s,x)=>s+x,0)/(a.length||1)),mid=Math.ceil(heard.length/2);
+      return [i,Math.round(t*1000),mean(heard),heard.length,rel.length,mean(heard.slice(0,mid)),mean(heard.slice(mid))];
+    });
   }
   let startMenu=null;
   function startMenuValid(){
@@ -21122,10 +21145,12 @@ const GPV_BOOST = (() => {
     for(const [n,x] of startMenu.list.entries()){
       const button=document.createElement('button');
       button.type='button';button.dataset.a='start-choice';button.dataset.n=n;
-      button.textContent='▶ '+x.label+' · '+x.t.toFixed(2)+'초';
+      button.textContent='▶ '+(x.review||x.label)+' · '+x.t.toFixed(2)+'초';
+      button.title=x.t<0?'음원이 악보보다 '+(-x.t).toFixed(2)+'초 늦게 시작합니다.':'음원에서 첫 마디가 시작되는 시각입니다.';
       const on=Math.abs(x.t-startMenu.time)<.005;
       button.setAttribute('aria-pressed',String(on));
       if(on)button.style.cssText='background:#1557b0;color:white';
+      else if(x.review)button.style.cssText='background:#fff;color:#06479e;border:2px solid #1557b0;font-weight:bold;order:-1';
       box.append(button);
     }
   }
@@ -21416,7 +21441,9 @@ const GPV_BOOST = (() => {
       const buf=await auxDecode(audio),env=auxEnvelope(buf).env;
       if(!current())return true;
       const menu=setStartOptions(env);
-      if(!range && menu?.list[0]?.prefer && menu.time<-.05){
+      const review=!range&&location.origin==='https://hotuni-cpu.github.io'&&AUX.pad?.querySelector('#astraSyncOn')?.checked;
+      const starts=review?startEvidence(menu):[];
+      if(!range && !review && menu?.list[0]?.prefer && menu.time<-.05){
         const first=menu.list[0],shift=first.t-menu.time;
         commitSelectedPart({name:score.tracks[index].name,pts:menu.ref.pts.map(t=>t+shift)});
         syncReviewStatus('첫 마디 우선 · '+first.t.toFixed(2)+'초부터 듣기');
@@ -21430,7 +21457,7 @@ const GPV_BOOST = (() => {
       if(!range&&profile&&!plan.rows.length&&profile.range<1000)plan=search(1000);
       let rows=plan.rows,source='기기 분석',cause='타격 시각 차이';
       const drums=scope==='drum'&&(!range||range===4000);
-      if(!rows.length&&!drums)return false;
+      if(!rows.length&&!drums&&starts.length<2)return false;
       let comparison=null;
       if(drums){
         busy('첫 박을 제외한 드럼 타격과 앞뒤 4마디 비교 중…');
@@ -21448,7 +21475,7 @@ const GPV_BOOST = (() => {
         if(range===4000)rows=[];
       }
       let choice=range===4000?comparison?.options.keys().next().value:0;
-      if(!range&&location.origin==='https://hotuni-cpu.github.io'&&AUX.pad?.querySelector('#astraSyncOn')?.checked){
+      if(review){
         syncReviewStatus('PC 도우미 연결 중…');
         busy('PC 아스트라 도우미 연결 중…');
         try{
@@ -21456,11 +21483,13 @@ const GPV_BOOST = (() => {
           if(!current())return true;
           if(!status.sync||!status.session)throw Error('도우미 업데이트 필요');
           const request={rows};
+          if(starts.length>1 && status.startReview)request.starts=starts;
+          if(!rows.length&&!comparison&&!request.starts)throw Error('도우미 업데이트 필요');
           if(comparison){
             if(!status.barReview)throw Error('도우미 업데이트 필요');
             Object.assign(request,{audit:comparison.audit,eligible:[...comparison.options.keys()]});
           }
-          syncReviewStatus('아스트라 답변 대기 중…');
+          syncReviewStatus(request.starts?'아스트라 · 시작점 '+(starts.length-1)+'개와 마디 검토 중…':'아스트라 답변 대기 중…');
           busy('아스트라가 마디 순서와 타격을 검토 중입니다…');
           const result=await astraSyncPost('sync',request,status.session,275000);
           if(!current())return true;
@@ -21468,11 +21497,37 @@ const GPV_BOOST = (() => {
           if(choice&&(!comparison?.options.has(choice)||result.cause!=='beat'||result.accept?.length))throw Error('선택 오류');
           const reasons={early:'악보가 빠름',late:'악보가 늦음',mixed:'구간별 차이',beat:'박자 밀림',uncertain:'판단 보류'};
           if(!Array.isArray(result.accept)||!Object.hasOwn(reasons,result.cause)||!result.accept.every(i=>Number.isInteger(i)&&i>=1&&i<=rows.length))throw Error();
+          const picked=result.start??0,listen=result.listen??0;
+          if(![picked,listen].every(i=>Number.isInteger(i)&&i>=0&&(!i||request.starts?.[i])) ||
+             (picked&&(choice||result.accept.length||result.cause!=='beat')))throw Error('선택 오류');
           rows=rows.filter((_,i)=>result.accept.includes(i+1));
           source='아스트라';cause=reasons[result.cause];
+          const candidate=starts[picked||listen];
+          const tag=(m,row,label)=>{
+            const x=m?.list.find(x=>Math.abs(x.t-row[1]/1000)<.005);
+            if(x){x.review=label+(x.t<0?' · 음원 늦게 시작':'');showStartOptions();}
+          };
+          if(picked){
+            const [,ms,fit,heard,total,a,z]=candidate;
+            if(heard>=Math.max(4,total/2)&&fit>starts[0][2]+30&&a>0&&z>0){
+              const shift=ms/1000-menu.time;
+              commitSelectedPart({name:score.tracks[index].name,pts:P.map(t=>t+shift)});
+              tag(startMenu,candidate,'아스트라 추천');
+              syncReviewStatus('아스트라 · 첫 마디 '+(ms/1000).toFixed(2)+'초 · 타격 일치도 '+starts[0][2]+' → '+fit);
+              syncDoneGo();return true;
+            }
+          }
           syncReviewStatus('아스트라 응답 완료 · '+(comparison?'마디 비교 '+comparison.audit.length+'가지 · ':'')+cause);
           if(!choice&&(!rows.length||result.cause==='uncertain')){
-            if(current()){toast('아스트라가 보정을 보류했어요. 기존 싱크로 재생합니다.');syncDoneGo();}return true;
+            if(current()){
+              const alt=(picked||listen)?candidate:starts.slice(1).filter(r=>r[3]>=Math.max(4,r[4]/2)&&r[2]>0).sort((a,b)=>b[2]-a[2])[0];
+              const label=picked||listen?'아스트라 비교 추천':'기기 비교 후보';
+              if(alt)tag(menu,alt,label);
+              const detail=alt?' · '+label+' '+(alt[1]/1000).toFixed(2)+'초':' · 뚜렷한 차이 없음';
+              syncReviewStatus('아스트라 검토 완료 · 기존 싱크 유지'+detail);
+              toast('아스트라 검토 완료'+detail+(alt?' 버튼으로 들어보세요.':''));
+              syncDoneGo();
+            }return true;
           }
         }catch(e){
           if(current()){
@@ -21487,7 +21542,7 @@ const GPV_BOOST = (() => {
       if(!current())return true;
       if(choice){
         const chosen=comparison.options.get(choice),r=comparison.audit.find(x=>x[0]===choice);
-        const pts=range?chosen:favorOpening(T,chosen,env,menu.b);
+        const pts=range||review?chosen:favorOpening(T,chosen,env,menu.b);
         if(pts!==chosen){
           commitSelectedPart({name:score.tracks[index].name,pts});
           syncReviewStatus('첫 마디 우선 · 초반 리듬 비교');syncDoneGo();return true;
@@ -21504,7 +21559,7 @@ const GPV_BOOST = (() => {
       if(!used.length||syncCheckWith(env,{pts,skipHead:skip},T).score<syncCheckWith(env,{pts:P,skipHead:skip},T).score){
         toast(source+' · 개선이 확인되지 않아 기존 싱크로 재생합니다.');syncDoneGo();return true;
       }
-      const opening=range?pts:favorOpening(T,pts,env,menu.b);
+      const opening=range||review?pts:favorOpening(T,pts,env,menu.b);
       commitSelectedPart({name:score.tracks[index].name,pts:opening});
       if(opening!==pts){syncReviewStatus('첫 마디 우선 · 초반 리듬 비교');syncDoneGo();return true;}
       const max=Math.max(...used.map(row=>Math.abs(row[2])));
@@ -25211,7 +25266,7 @@ const GPV_BOOST = (() => {
         '<div class="r act"><button type="button" data-a="gapfill" id="auxGapBtn" style="flex:1;min-height:48px;font-weight:700;opacity:.5" title="음원에는 있는데 악보에는 없는 마디 자리에 마디를 끼워 넣은 새 악보를 만들어요. 악기별로 나눈 소리가 있으면 그 소리를 읽어 음을 그려 넣어요. 지금 악보는 그대로 남아요">🎼 음원에만 있는 마디를 악보에 그려 넣기</button></div>' +
         '<div class="r act"><button type="button" data-a="vidsync" style="flex:1;min-height:48px;font-weight:700" title="악보를 캡처한 영상 파일을 고르면, 영상의 소리와 연결한 음원을 맞추고 영상에서 악보 줄이 넘어가는 시각으로 싱크를 맞춰요">🎬 캡처한 영상으로 싱크 맞추기</button><input type="file" id="vidSyncInput" accept="video/*,.mp4,.m4v,.mov,.webm,.mkv" hidden></div>' +
         '<div id="astraSyncStatus" role="status" style="height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0756b5">아스트라 검토 전</div>' +
-        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn"  checked> 아스트라 검토 (악기 선택 시 · PC 구독 사용 · 타격 분석값만 전송)</label>' +
+        '<label style="display:block;padding:5px 0"><input type="checkbox" id="astraSyncOn" checked> 아스트라 시작점·마디 검토 (악기 선택 시 · PC 구독 사용 · 분석 숫자만 전송)</label>' +
         '<div class="r act"><button type="button" data-a="syncgo" style="flex:1;min-height:48px;font-weight:700" title="처음부터 자동으로 맞춰요. 안 맞으면 다시 누르세요 — 커서 앞(맞는 부분)은 그대로 두고 다른 싱크를 찾아요">🎯 싱크 맞추기</button>' +
         /* ✅ 싱크 완료 (12-14 20:23 수호: 「씽크 만들기 옆에 씽크완료 버튼 만들자」, 20:22 「씽크를 저장해서 같은 곡에 다시 쓰라는 말이 아니고 학습 도구로만」) — 「이 싱크가 맞다」는 표시만 기록 */
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +

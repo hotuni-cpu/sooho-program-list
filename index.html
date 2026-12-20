@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-20 18:42">
+<meta name="sooho-list" content="2026-12-20 19:02">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -126,6 +126,31 @@ PROGRAMS.forEach(function (p) {
   }).catch(function () {});
   list.appendChild(a);
 });
+// 관리자로 인증된 브라우저에서만 별도 항목을 추가한다. 일반 프로그램 번호는 그대로 둔다.
+(function () {
+  if (!ON_GITHUB || location.origin !== 'https://hotuni-cpu.github.io') return;
+  var item, version = 0;
+  async function checkRoom() {
+    var current = ++version;
+    if (item) item.remove();
+    try {
+      var key = sessionStorage.getItem('sooho.roomKey') || localStorage.getItem('sooho.shKey');
+      if (!key) return;
+      var r = await fetch('https://sooho-sound.hotuni.workers.dev/admin-room', {
+        method:'POST', redirect:'error', cache:'no-store', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({key:key,action:'access'})
+      });
+      if (!r.ok || (await r.json()).admin !== true || current !== version || (sessionStorage.getItem('sooho.roomKey') || localStorage.getItem('sooho.shKey')) !== key) return;
+      item = document.createElement('a');
+      item.className = 'item'; item.href = 'admin/room.html';
+      item.innerHTML = '<span class="num" style="background:#467517">−1</span><span class="emoji">💬</span><span class="name">공통 작업실<span class="desc">관리자 전용 · 수호 지시사항과 클로드·GPT 피드백</span></span><span class="go">▶</span>';
+      list.prepend(item);
+    } catch (_) {}
+  }
+  checkRoom();
+  window.addEventListener('storage', function(e){ if (!e.key || e.key === 'sooho.shKey' || e.key === 'sooho.roomKey') checkRoom(); });
+  window.addEventListener('pageshow', function(e){ if (e.persisted) checkRoom(); });
+})();
 /* 프로그램을 시작할 때부터 전체화면 (2026-12-19 19:08 수호: 「첫 누름에서 바뀌지 말고 프로그램 시작할 때 바꿔줘」)
    브라우저는 누름 없이 전체화면을 허락하지 않고, 전체화면 상태는 다음 페이지로 넘어가면 풀린다(실험으로 확인).
    → 목록에서 프로그램을 누르는 그 누름으로 이 화면을 전체화면으로 바꾸고, 프로그램은 그 안의 속 창(iframe)으로 연다.
@@ -142,6 +167,11 @@ PROGRAMS.forEach(function (p) {
   if (!topOk || !req || pwa || (!coarse && !yellow)) return;
   // 프로그램이 바뀌어도 같은 바깥 문서를 전체화면으로 유지한다.
   var activeFrame, pendingUntil = 0, retry = true, resumeUntil = 0, failures = 0;
+  window.addEventListener('message', function(e){
+    if (e.origin !== location.origin || !activeFrame || e.source !== activeFrame.contentWindow ||
+        e.data !== 'close-admin-room' || activeFrame.getAttribute('src') !== 'admin/room.html') return;
+    activeFrame.parentElement.remove(); activeFrame = null; retry = false;
+  });
   function full() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   function requestShell() {
     if (!activeFrame || !retry || full() || document.hidden || Date.now() < pendingUntil || failures >= 4) return;

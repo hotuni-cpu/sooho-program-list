@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>−1 공통 작업실 · 수호</title>
+<meta name="sooho-upgrade" content="2026-12-20 19:02">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6ee;color:#20311c;font:15px/1.55 "Malgun Gothic",sans-serif}
+main{max-width:1740px;margin:auto;padding:22px 2.5vw;height:100dvh;display:flex;flex-direction:column}
+[hidden]{display:none!important}header,h2,footer,.tools{display:flex;align-items:center;gap:10px}
+h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:-1px}header b,h2 b{display:grid;place-items:center;border-radius:12px;width:40px;height:40px;background:#bcec6d;color:#213713;font-size:18px}
+small,time,#notice{color:#57704a;font-size:13px}button,textarea{font:inherit;color:inherit;border:1px solid #d2ddca;border-radius:10px;background:white;padding:9px 13px}
+button{font-weight:bold;cursor:pointer;font-size:14px}button:hover{background:#edfbd9}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #6a9d31;outline-offset:1px}.end{margin-left:auto}
+#notice{min-height:39px;padding:8px 0}#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;flex:1;min-height:0}
+section{display:flex;flex-direction:column;background:white;border:1px solid #dce5d4;border-radius:19px;overflow:hidden;box-shadow:0 5px 18px #31491e07}
+h2{font-size:18px;border-bottom:1px solid #e0ead8;padding:16px;background:#f8fcef}h2 b{width:31px;height:31px;border-radius:10px}
+h2 small{margin-left:auto;font-weight:400}section:first-child h2{background:#e4fac0}
+.log{padding:14px;min-height:0;overflow:auto;flex:1}
+article,.request{display:block;width:100%;background:#f7f9f5;border-radius:13px;padding:15px;text-align:left;border:1px solid transparent;margin-bottom:12px;font-size:15px}
+.request[aria-pressed=true]{background:#effddb;border-color:#89bc41;box-shadow:inset 4px 0 #89bc41}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-weight:400}
+.empty{text-align:center;color:#65705e;padding:60px 5px;font-size:14px}
+form{padding:14px;border-top:1px solid #e6edde}textarea{display:block;width:100%;resize:vertical;min-height:86px;max-height:30vh;padding:11px}
+.tools{justify-content:space-between;margin-top:10px;flex-wrap:wrap}.primary{background:#b9ee68;border-color:#a2d853}
+footer{justify-content:space-between;padding-top:12px;font-size:13px;color:#53634a}
+@media(max-width:850px){main{height:auto}#grid{grid-template-columns:1fr}.log{max-height:42vh}.empty{padding:15px}header{flex-wrap:wrap}h1{font-size:20px}header small{display:none}footer{flex-wrap:wrap}}
+</style>
+<style>#login{max-width:420px;margin:8vh auto;background:white;border-radius:16px;padding:24px}input{display:block;width:100%;font:inherit;padding:12px;margin:14px 0;border:1px solid #a6bf90;border-radius:10px}</style>
+<main>
+<header><b>−1</b><h1>공통 작업실</h1><small>관리자 전용</small><button class="end" id="refresh">새로고침</button><button id="closeRoom">목록으로</button></header>
+<div id="notice" role="status">관리자 권한을 확인하고 있어요.</div>
+<form hidden id="login"><label>공유 악보 관리자 암호<input required type="password" autocomplete="current-password" id="password"></label><button class="primary">이 탭에서 작업실 열기</button></form>
+<div id="grid" hidden></div>
+<footer hidden><span>수동 전달 · 지시를 복사해 각 대화창에 보내고 답변을 해당 칸에 붙여넣으세요.</span><span>Ctrl + Enter로 저장</span></footer>
+</main>
+<template id="panel">
+<section><h2><b></b><span></span><small></small></h2>
+<div class="log"></div>
+<form><textarea required maxlength="20000" rows="3"></textarea>
+<div class="tools"><button class="copy" type="button">지시 복사</button><button class="primary end"></button></div></form></section>
+</template>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), grid=$('#grid'), statusBox=$('#notice');
+const panels={}, drafts=new Map(), labels={owner:'수호 지시사항',claude:'클로드 피드백',gpt:'GPT 피드백'};
+let rows=[],selected=null,busy=false,epoch=0;
+function elem(tag,value,cls=''){
+  const el=document.createElement(tag);el.className=cls;el.textContent=value;return el;
+}
+const activeKey=()=>sessionStorage.getItem('sooho.roomKey')||localStorage.getItem('sooho.shKey');
+function lock(){
+  epoch++;rows=[];selected=null;drafts.clear();grid.hidden=$('footer').hidden=true;
+  for(const p of Object.values(panels)){p.box.value='';p.log.replaceChildren()}
+  $('#login').hidden=location.origin!=='https://hotuni-cpu.github.io';
+  statusBox.textContent='1번 공유 악보의 관리자 암호가 필요합니다.';
+}
+function draftKey(who){return who==='owner'?'owner':who+selected}
+function render(){
+  const instructions=rows.filter(r=>r.who==='owner');
+  if(!selected)selected=instructions.at(-1)?.id||null;
+  const number=instructions.findIndex(r=>r.id===selected)+1;
+  for(const [who,p] of Object.entries(panels)){
+    const owner=who==='owner', entries=owner?[...instructions].reverse():rows.filter(r=>r.who===who&&r.parent===selected);
+    p.count.textContent=owner?instructions.length+'건':number?'지시 '+number+' · '+entries.length+'건':'지시 선택 전';
+    p.log.replaceChildren();
+    if(!entries.length)p.log.append(elem('div',owner?'첫 지시사항을 아래에 적어 주세요.':number?'아직 기록된 답변이 없어요.':'지시를 먼저 저장해 주세요.','empty'));
+    entries.forEach((r,i)=>{
+      const card=elem(owner?'button':'article','',owner?'request':'');
+      const date=new Date(r.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+      card.append(elem('time',(owner?'지시 '+(entries.length-i):'직접 기록')+' · '+date),elem('p',r.text));
+      if(owner){
+        card.setAttribute('aria-pressed',r.id===selected);
+        card.onclick=()=>{if(!busy){selected=r.id;render();statusBox.textContent='선택한 지시의 피드백을 보여 드립니다.'}};
+      }else{
+        const copy=elem('button','답변 복사');copy.onclick=()=>copyText(r.text);card.append(copy);
+      }
+      p.log.append(card);
+    });
+    p.box.value=drafts.get(draftKey(who))?.text||'';
+    p.box.disabled=p.submit.disabled=!owner&&!selected;
+    p.copy.disabled=!selected;
+    if(!owner)p.log.scrollTop=p.log.scrollHeight;
+  }
+}
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);statusBox.textContent='복사했어요. 전달할 대화창에 붙여넣으세요.'}
+  catch{statusBox.textContent='복사 권한이 없어요. 내용을 직접 선택해 복사해 주세요.'}
+}
+async function sync(who,entered){
+  if(location.origin!=='https://hotuni-cpu.github.io')return lock();
+  if(busy)return;
+  const key=entered||activeKey();
+  if(!key)return lock();
+  const token=epoch, draft=drafts.get(draftKey(who));
+  if(who&&!draft?.text.trim())return;
+  const body=who?{action:'add',who,id:draft.id,parent:who==='owner'?null:selected,text:draft.text}:{action:'read'};
+  busy=true;grid.inert=true;statusBox.textContent=who?'저장 중…':'기록을 불러오는 중…';
+  try{
+    const res=await fetch('https://sooho-sound.hotuni.workers.dev/admin-room',{method:'POST',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,key}),signal:AbortSignal.timeout(15000)});
+    if(res.status===403){
+      sessionStorage.removeItem('sooho.roomKey');lock();
+      if(entered)statusBox.textContent='관리자 암호를 확인해 주세요.';
+      return;
+    }
+    if(!res.ok)throw Error(res.status===409?'다른 창에서 변경됐어요. 새로고침 후 다시 저장하세요.':res.status===413?'저장 용량을 초과했습니다.':'작업실 서버에 연결할 수 없어요.');
+    const data=await res.json();
+    if(token!==epoch||(!entered&&key!==activeKey()))return lock();
+    if(!Array.isArray(data.rows))throw Error('기록을 읽지 못했습니다.');
+    if(entered)sessionStorage.setItem('sooho.roomKey',key);
+    $('#login').hidden=true;
+    rows=data.rows;
+    if(who)drafts.delete(draftKey(who));
+    if(who==='owner')selected=body.id;
+    grid.hidden=$('footer').hidden=false;render();
+    statusBox.textContent=who?'저장했어요. AI 대화창에는 자동 전송되지 않습니다.':'지시를 선택하면 두 답변을 나란히 볼 수 있어요.';
+  }catch(e){if(token===epoch)statusBox.textContent=e.message+' 입력한 내용은 이 창에 남겨 두었습니다.'}
+  finally{busy=false;grid.inert=false}
+}
+Object.entries(labels).forEach(([who,label],i)=>{
+  const section=$('#panel').content.firstElementChild.cloneNode(true),find=s=>section.querySelector(s);
+  grid.append(section);find('b').textContent=i+1;find('span').textContent=label;
+  const p=panels[who]={box:find('textarea'),log:find('.log'),count:find('small'),copy:find('.copy'),submit:find('.primary')};
+  p.box.placeholder=i?label+'을 붙여넣으세요.':'두 AI에게 전달할 지시를 적어 주세요.';
+  p.box.setAttribute('aria-label',label);p.submit.textContent=i?'답변 저장':'지시 저장';
+  p.copy.hidden=i===0;p.copy.onclick=()=>copyText(rows.find(r=>r.id===selected).text);
+  p.box.oninput=()=>drafts.set(draftKey(who),{id:crypto.randomUUID(),text:p.box.value});
+  p.box.onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'&&!e.isComposing)find('form').requestSubmit()};
+  find('form').onsubmit=e=>{e.preventDefault();sync(who)};
+});
+$('#refresh').onclick=()=>sync();
+$('#login').onsubmit=e=>{
+  e.preventDefault();
+  if(busy)return;
+  const key=$('#password').value.trim();$('#password').value='';
+  if(key)sync(null,key);
+};
+$('#closeRoom').onclick=()=>{
+  if([...drafts.values()].some(d=>d.text.trim())&&!confirm('저장하지 않은 입력을 두고 나갈까요?'))return;
+  if(window.parent!==window && window.name==='sooho-fs')parent.postMessage('close-admin-room',location.origin==='null'?'*':location.origin);
+  else location.replace('../index.html');
+};
+addEventListener('storage',e=>{if(!e.key||e.key==='sooho.shKey')lock()});
+addEventListener('pagehide',lock);addEventListener('pageshow',e=>{if(e.persisted)sync()});
+sync();
+</script></html>

@@ -28,7 +28,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
     await ready('a');
     await p.waitForTimeout(1100);
     const a=await state();
-    assert.deepEqual(a.map(t=>t[0]),[null,5008,5008,19,null,null]);
+    assert.deepEqual(a.map(t=>t[0]),[null,5264,5264,19,5008,null]);
     assert.ok(a.every(t=>t[1]===1&&!t[2]&&!t[3]));
     assert.deepEqual(a[4][4],[-12,-7,-4,-3,-2,0,0,0,0]);
     assert.deepEqual(a[4][5],{delay:20,reverb:15,drive:0,dist:0,comp:0});

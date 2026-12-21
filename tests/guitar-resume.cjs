@@ -105,6 +105,24 @@ const {chromium,viewerPage}=require('./viewer-browser');
  await page.waitForTimeout(450);
  assert.equal(await button.count(),0);
  assert.equal(await prompt.count(),0);
+ await page.evaluate(()=>localStorage.removeItem('sooho.guitar.declined.v2.viewer'));
+ await page.reload();
+ await prompt.locator('[data-action=resume]').click({timeout:10000});
+ await recover.locator('select').selectOption({label:'일렉기타 2'});
+ await recover.locator('input').setInputFiles([
+   {name:'기타.pdf',mimeType:'application/pdf',buffer:Buffer.from('test-pdf')},
+   {name:'2.png',mimeType:'image/png',buffer:Buffer.from('test-image')}]);
+ await recover.getByText(/2개 저장 확인/).waitFor({timeout:5000});
+ await page.reload();
+ await prompt.waitFor({timeout:10000});
+ assert.match(await prompt.innerText(),/기타.pdf/);
+ await page.evaluate(()=>window.__gpv.convertToGp=async(files,save,opt)=>{
+   window.recovered=[opt.uploadPart,...await Promise.all(files.map(async f=>[f.name,f.type,await f.text()]))];
+ });
+ await prompt.locator('[data-action=resume]').click();
+ await page.waitForFunction(()=>window.recovered);
+ assert.deepEqual(await page.evaluate(()=>window.recovered),['일렉기타 2',['기타.pdf','application/pdf','test-pdf'],['2.png','image/png','test-image']]);
+ console.log('PASS raw PDF and image restored after restart before review');
  console.log('PASS restart, missing source, legacy notice, escape, retry, explicit decline');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

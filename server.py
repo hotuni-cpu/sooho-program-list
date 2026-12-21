@@ -1,0 +1,275 @@
+"""Single-process, private web edition of downloader 11."""
+import sys, json, os, queue, re, secrets, shutil, subprocess, tempfile, threading, time
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+from flask import Flask, abort, request, send_file, session
+from waitress import serve
+
+ROOT = Path(__file__).resolve().parent
+HIDE = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+lock = threading.RLock()
+jobs, pending = [], queue.Queue()
+tools = {k: shutil.which(k) for k in ('yt-dlp','ffmpeg','ffprobe','deno','node')}
+storage = tempfile.TemporaryDirectory(prefix='web11-')
+app = Flask(__name__, static_folder=None)
+app.config.update(SECRET_KEY=secrets.token_bytes(32), MAX_CONTENT_LENGTH=16384,
+                  SESSION_COOKIE_SAMESITE='Strict', SESSION_COOKIE_SECURE=True)
+
+def normalize(url):
+    u=urlsplit(url.strip())
+    host=(u.hostname or '').lower()
+    q=parse_qs(u.query)
+    if u.scheme not in ('https','http') or host not in ('youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtube-nocookie.com'):
+        raise ValueError('유튜브 주소를 확인해 주세요.')
+    parts=u.path.strip('/').split('/')
+    key=parts[0] if host=='youtu.be' else parts[1] if len(parts)>1 and parts[0] in ('shorts','embed','live') else q.get('v',[''])[0]
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{11}',key):
+        raise ValueError('동영상 주소를 확인해 주세요. 영상 한 개씩 저장할 수 있어요.')
+    return 'https://www.youtube.com/watch?v='+key
+
+def enqueue(url,kind,height,owner):
+    if kind not in ('mp4','mp3','m4a') or height not in (360,480,720,1080,1440,2160):
+        raise ValueError('형식을 확인해 주세요.')
+    with lock:
+        if len(jobs)>=20:
+            raise ValueError('작업 공간이 가득 찼어요. 저장한 항목을 지워 주세요.')
+        if any(j['owner']==owner and j['url']==url and j['kind']==kind and j['height']==height and j['state'] in ('대기','분석','받는 중','변환','검사') for j in jobs):
+            raise ValueError('이미 대기열에 있어요.')
+        j=dict(id=secrets.token_hex(10),url=url,kind=kind,height=height,owner=owner,
+               dest=str(Path(storage.name)/secrets.token_hex(16)),title= url.split('=')[-1],state='대기',pct=0,detail='')
+        jobs.insert(0,j)
+        pending.put(j)
+    return j
+
+def check(j):
+    if j.get('cancel'):
+        raise InterruptedError()
+
+def common():
+    opts=[tools['yt-dlp'],'--ignore-config','--no-plugin-dirs','--no-cache-dir','--encoding','utf-8','--no-color',
+          '--socket-timeout','15','--retries','2','--fragment-retries','2','--no-warnings','--ffmpeg-location',str(Path(tools['ffmpeg']).parent)]
+    if tools['deno']:
+        opts+=['--js-runtimes','deno:'+tools['deno']]
+    elif tools['node']:
+        opts+=['--js-runtimes','node:'+tools['node']]
+    return opts
+
+def run(j,cmd,callback=None):
+    check(j)
+    tail=[]
+    with subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                          encoding='utf-8',errors='replace',creationflags=HIDE) as proc:
+        def stop():
+            while proc.poll() is None:
+                if j.get('cancel'):
+                    proc.terminate()
+                    break
+                time.sleep(.25)
+        threading.Thread(target=stop,daemon=True).start()
+        for line in proc.stdout:
+            line=line.strip()
+            tail=(tail+[line])[-4:]
+            if callback:
+                callback(line)
+        code=proc.wait()
+    check(j)
+    if code:
+        msg=' '.join(tail)
+        if '403' in msg:
+            raise ValueError('사이트에서 요청을 거절했습니다 (HTTP 403).')
+        if 'sign in' in msg.lower() or 'private video' in msg.lower():
+            raise ValueError('로그인 또는 접근 권한이 필요한 영상입니다.')
+        if 'not available' in msg or 'Video unavailable' in msg:
+            raise ValueError('해당 영상이나 선택한 화질을 받을 수 없습니다.')
+        raise ValueError(re.sub(r'https?://\S+','[주소]',msg)[-220:] or '작업이 중단됐습니다.')
+
+def probe(path):
+    data=json.loads(subprocess.check_output([tools['ffprobe'],'-v','error','-show_entries',
+        'stream=codec_name,codec_type,height:format=duration,format_name','-of','json',str(path)],
+        stderr=subprocess.DEVNULL,timeout=30,creationflags=HIDE))
+    streams={s['codec_type']:s for s in data['streams']}
+    return streams,float(data['format'].get('duration',0)),data['format']['format_name']
+
+def download(j):
+    kind=j['kind']
+    video=kind=='mp4'
+    limit=j['height']
+    dest=Path(j['dest'])
+    dest.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest,prefix='.sooho9-') as temp:
+        work=Path(temp)
+        final=[]
+        def progress(line):
+            if line.startswith('FILE:'):
+                final.append(Path(line[5:]))
+            elif line.startswith('NAME:'):
+                j['title']=line[5:][:180]
+            elif line.startswith('PCT:'):
+                match=re.search(r'([\d.]+)%',line)
+                if match:
+                    j.update(state='받는 중',pct=min(96,int(float(match[1]))),detail=line[4:].strip())
+        fmt=(f'bv[height<={limit}][vcodec^=avc1]+ba[ext=m4a]/b[height<=?{limit}][vcodec^=avc1]' if video else 'ba[ext=m4a]/ba/b')
+        args=common()+['--max-filesize','500M','--no-playlist','--no-simulate','--windows-filenames','--newline','--progress','--progress-delta','0.4',
+          '--match-filter','!is_live & duration <= 3600','--print','before_dl:NAME:%(title)s','--print','after_move:FILE:%(filepath)s',
+          '--progress-template','download:PCT:%(progress._percent_str)s · %(progress._speed_str)s',
+          '--concurrent-fragments','3','-o',str(work/'%(title).100B [%(id)s].%(ext)s'),'-f',fmt]
+        if video:
+            args+=['--merge-output-format','mp4','-S','res,vcodec:h264,acodec:m4a']
+        try:
+            run(j,args+['--',j['url']],progress)
+        except ValueError as err:
+            # A completed video already downloaded by this app can provide the soundtrack.
+            with lock:
+                local=next((x['path'] for x in jobs if x['owner']==j['owner'] and x['state']=='완료' and x['kind']=='mp4' and x['url']==j['url'] and Path(x['path']).is_file()),None)
+            if video or not local or '403' not in str(err):
+                raise
+            final=[Path(local)]
+            j.update(local=True,title=final[0].stem)
+        if not final or not final[-1].is_file():
+            raise ValueError('완료된 파일을 찾지 못했습니다. 1시간 이하 영상과 스트림당 500MB까지 지원합니다.')
+        src=final[-1]
+        j.update(state='검사',pct=97,detail='트랙 확인')
+        streams,duration,container=probe(src)
+        if 'audio' not in streams or (video and 'video' not in streams):
+            raise ValueError('필요한 영상 또는 음성 트랙이 없습니다.')
+        out=work/('converted.'+kind)
+        if video and src.suffix.lower()=='.mp4' and 'mp4' in container and streams['audio']['codec_name']=='aac' and streams['video']['codec_name']=='h264':
+            out=src
+        else:
+            j.update(state='변환',pct=98,detail=kind.upper()+' 저장 준비')
+            cmd=[tools['ffmpeg'],'-nostdin','-loglevel','error','-i',str(src)]
+            if video:
+                # Preserve the video stream and normalize the audio for MP4 players.
+                cmd+=['-map','0:v:0','-c:v','copy','-movflags','+faststart']
+            cmd+=['-map','0:a:0']
+            if kind=='mp3':
+                cmd+=['-c:a','libmp3lame','-q:a','0']
+            elif streams['audio']['codec_name']=='aac':
+                cmd+=['-c:a','copy']
+            else:
+                cmd+=['-c:a','aac','-b:a','192k']
+            run(j,cmd+[str(out)])
+        j.update(state='검사',pct=99,detail='최종 파일 확인')
+        streams,seconds,container=probe(out)
+        if (not seconds or 'audio' not in streams or video!=('video' in streams) or
+            (video and streams['video']['height']>limit) or abs(duration-seconds)>max(2,duration*.01)):
+            raise ValueError('최종 파일의 길이, 화질 또는 트랙 확인에 실패했습니다.')
+        check(j)
+        path = dest / ('result.'+kind)
+        out.replace(path)
+        desc = f'{int(seconds)//60}:{int(seconds)%60:02d} · {path.stat().st_size/1048576:.2f} MB'
+        if video:
+            desc = str(streams['video']['height'])+'p · '+desc
+        j.update(state='완료',pct=100,path=str(path),title=src.stem+'.'+kind,
+                 detail=desc,at=time.strftime('%m.%d %H:%M'))
+
+def worker():
+    while True:
+        j=pending.get()
+        try:
+            check(j)
+            j.update(state='분석',detail='주소 확인 중')
+            if any(not tools[k] for k in ('yt-dlp','ffmpeg','ffprobe')):
+                raise ValueError('yt-dlp, FFmpeg, ffprobe 설치를 확인하세요.')
+            download(j)
+        except InterruptedError:
+            j.update(state='취소',detail='')
+        except Exception as e:
+            j.update(state='실패',detail=str(e)[:230])
+        finally:
+            j['expires']=time.monotonic()+1800
+            pending.task_done()
+
+
+
+def discard(job):
+    shutil.rmtree(job['dest'],ignore_errors=True)
+    jobs.remove(job)
+
+def cleanup():
+    while True:
+        time.sleep(15)
+        with lock:
+            for j in jobs[:]:
+                if j.get('expires',float('inf'))<=time.monotonic():
+                    discard(j)
+
+@app.before_request
+def authorize():
+    if request.endpoint=='health':
+        return None
+    auth=request.authorization
+    key=os.environ.get('SOOHO11_PASSWORD','')
+    if (len(key)<16 or not auth or auth.type!='basic' or auth.username!='sooho'
+            or not secrets.compare_digest((auth.password or '').encode(),key.encode())):
+        return '로그인이 필요합니다.',401,{'WWW-Authenticate':'Basic realm="Sooho 11"'}
+    if request.method=='POST' and (not session.get('owner') or
+            request.headers.get('X-Sooho-11')!=session.get('owner')):
+        abort(403)
+
+@app.after_request
+def headers(response):
+    response.headers.update({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
+        'X-Content-Type-Options':'nosniff','Content-Security-Policy':
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com; frame-ancestors 'none'; base-uri 'none'"})
+    return response
+
+@app.get('/healthz')
+def health():
+    ready=all(tools[k] for k in ('ffmpeg','ffprobe','yt-dlp')) and (tools['node'] or tools['deno'])
+    return ('ok',200) if ready else ('unavailable',503)
+
+@app.get('/')
+def home():
+    owner=session.setdefault('owner',secrets.token_urlsafe(32))
+    return (ROOT/'ui.html').read_text(encoding='utf8').replace('__TOKEN__',owner)
+
+def lookup(key):
+    return next((j for j in jobs if j['id']==key and j['owner']==session.get('owner')),None)
+
+@app.get('/file/<key>')
+def file(key):
+    with lock:
+        job=lookup(key)
+        if not job or job['state']!='완료':
+            abort(404)
+        return send_file(job['path'],as_attachment=True,download_name=job['title'],conditional=True)
+
+@app.post('/api')
+def api():
+    data=request.get_json()
+    if not isinstance(data,dict):
+        abort(400)
+    action=data.get('action')
+    owner=session['owner']
+    with lock:
+        try:
+            if action=='start':
+                enqueue(normalize(str(data.get('url',''))),data.get('kind'),data.get('height'),owner)
+            elif action!='state':
+                j=lookup(data.get('id'))
+                if not j:
+                    raise ValueError('목록을 새로 확인해 주세요.')
+                if action=='cancel':
+                    if 'expires' not in j:
+                        j['cancel']=True
+                elif action=='remove' and 'expires' in j:
+                    discard(j)
+                elif action=='retry' and 'expires' in j:
+                    enqueue(j['url'],j['kind'],j['height'],owner)
+                else:
+                    raise ValueError('현재 처리할 수 없는 작업입니다.')
+        except ValueError as exc:
+            return {'error':str(exc)},400
+        fields=('id','kind','title','url','height','state','pct','detail','at','cancel')
+        return {'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],
+                'missing':[k for k in ('yt-dlp','ffmpeg','ffprobe') if not tools[k]]}
+
+if __name__=='__main__':
+    if len(os.getenv('SOOHO11_PASSWORD',''))<16:
+        sys.exit('SOOHO11_PASSWORD must contain at least 16 characters')
+    host=os.getenv('HOST11','127.0.0.1')
+    app.config['SESSION_COOKIE_SECURE']=host!='127.0.0.1'
+    for target in (worker,cleanup):
+        threading.Thread(target=target,daemon=True).start()
+    serve(app,host=host,port=int(os.getenv('PORT','8099')),max_request_body_size=16384)

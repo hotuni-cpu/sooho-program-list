@@ -1,5 +1,5 @@
-"""Single-process, private web edition of downloader 11."""
-import sys, json, os, queue, re, secrets, shutil, subprocess, tempfile, threading, time
+"""Single-process, public web edition of downloader 11."""
+import json, os, queue, re, secrets, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 from flask import Flask, abort, request, send_file, session
@@ -27,6 +27,8 @@ def normalize(url):
         raise ValueError('동영상 주소를 확인해 주세요. 영상 한 개씩 저장할 수 있어요.')
     return 'https://www.youtube.com/watch?v='+key
 
+recent_starts = []
+
 def enqueue(url,kind,height,owner):
     if kind not in ('mp4','mp3','m4a') or height not in (360,480,720,1080,1440,2160):
         raise ValueError('형식을 확인해 주세요.')
@@ -37,6 +39,13 @@ def enqueue(url,kind,height,owner):
             raise ValueError('이미 대기열에 있어요.')
         j=dict(id=secrets.token_hex(10),url=url,kind=kind,height=height,owner=owner,
                dest=str(Path(storage.name)/secrets.token_hex(16)),title= url.split('=')[-1],state='대기',pct=0,detail='')
+        now=time.monotonic()
+        recent_starts[:]=[t for t in recent_starts if now-t<600]
+        if len(recent_starts)>=12:
+            raise ValueError('서버의 10분당 12건 한도에 도달했습니다. 잠시 후 다시 시도하세요.')
+        if sum(x['owner']==owner and 'expires' not in x for x in jobs)>=2:
+            raise ValueError('한 번에 두 건까지 진행할 수 있습니다.')
+        recent_starts.append(now)
         jobs.insert(0,j)
         pending.put(j)
     return j
@@ -69,6 +78,9 @@ def run(j,cmd,callback=None):
         threading.Thread(target=stop,daemon=True).start()
         for line in proc.stdout:
             line=line.strip()
+            if line.startswith(('WARNING:', 'ERROR:')) and 'HTTP Error 429' in line:
+                proc.terminate()
+                raise ValueError('유튜브가 서버 요청을 제한했습니다(429). 잠시 후 다시 시도하세요.')
             if line.startswith('WARNING:'):
                 warnings.append(re.sub(r'https?://\S+', '[주소]', line)[:300])
             tail=(tail+[line])[-4:]
@@ -202,14 +214,7 @@ def cleanup():
                     discard(j)
 
 @app.before_request
-def authorize():
-    if request.endpoint=='health':
-        return None
-    auth=request.authorization
-    key=os.environ.get('SOOHO11_PASSWORD','')
-    if (len(key)<16 or not auth or auth.type!='basic' or auth.username!='sooho'
-            or not secrets.compare_digest((auth.password or '').encode(),key.encode())):
-        return '로그인이 필요합니다.',401,{'WWW-Authenticate':'Basic realm="Sooho 11"'}
+def verify_session():
     if request.method=='POST' and (not session.get('owner') or
             request.headers.get('X-Sooho-11')!=session.get('owner')):
         abort(403)
@@ -273,8 +278,6 @@ def api():
                 'missing':[k for k in ('yt-dlp','ffmpeg','ffprobe') if not tools[k]]}
 
 if __name__=='__main__':
-    if len(os.getenv('SOOHO11_PASSWORD',''))<16:
-        sys.exit('SOOHO11_PASSWORD must contain at least 16 characters')
     host=os.getenv('HOST11','127.0.0.1')
     app.config['SESSION_COOKIE_SECURE']=host!='127.0.0.1'
     for target in (worker,cleanup):

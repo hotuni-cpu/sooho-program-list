@@ -17,6 +17,10 @@ android {
         buildConfigField 'String', 'START_URL', '"https://hotuni-cpu.github.io/sooho-program-list/"'
         buildConfigField 'boolean', 'CLAUDE', 'false'
     }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+        resources { excludes += ['META-INF/DEPENDENCIES','META-INF/LICENSE','META-INF/NOTICE'] }
+    }
     buildFeatures { buildConfig true }
     /* 앱 두 개(2026-12-09 수호: 「두 앱은 따로 설치할 수 있도록」): 이름·아이콘·여는 곳·앱 번호(applicationId)가 달라 같이 설치된다.
        github = 「수호의 프로그램」 노란 아이콘, 깃허브 버전 / claude = 「수호 프로그램 (클로드)」 주황 아이콘, Claude 아티팩트 */
@@ -40,3 +44,27 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+dependencies {
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
+    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+}
+
+// Bundle the same official standalone extractor in both signed APKs.
+def extractorRes = layout.buildDirectory.dir('generated/sooho11/res')
+android.sourceSets.main.res.srcDir(extractorRes)
+def prepareExtractor = tasks.register('prepareSooho11') {
+    def payload = extractorRes.get().file('raw/ytdlp').asFile
+    outputs.file(payload)
+    doLast {
+        def source = new URL('https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp')
+        byte[] data = source.bytes
+        def actual = java.security.MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString()
+        if (actual != '64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf') {
+            throw new GradleException('Unexpected yt-dlp package')
+        }
+        payload.parentFile.mkdirs()
+        payload.bytes = data
+    }
+}
+tasks.named('preBuild').configure { dependsOn(prepareExtractor) }

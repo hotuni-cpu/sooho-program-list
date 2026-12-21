@@ -58,7 +58,18 @@ public class Download11Activity extends Activity {
         getWindow().setStatusBarColor(GREEN);
         ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(0xfff4f7ef);
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(px(18),px(15),px(18),px(35));scroll.addView(page);setContentView(scroll);
+        page.setPadding(px(18),px(15),px(18),px(35));scroll.addView(page);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xfff4f7ef);
+        LinearLayout nav=new LinearLayout(this);nav.setPadding(px(14),0,px(14),px(5));
+        root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
+        Button home=button(nav,"홈으로",v->startActivity(new Intent(this,MainActivity.class)));
+        Button refresh=button(nav,"새로고침",v->recreate());
+        for(Button b:new Button[]{home,refresh}){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
+            lp.setMargins(px(4),px(10),px(4),0);b.setLayoutParams(lp);
+        }
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1f));setContentView(root);
         label(page,"11   수호의 다운로더",24);
         LinearLayout card=add(page,new LinearLayout(this));card.setOrientation(LinearLayout.VERTICAL);box(card,0xffd6f899,22);
         label(card,"휴대폰에 직접 저장",20);

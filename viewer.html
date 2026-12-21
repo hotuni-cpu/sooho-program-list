@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 17:40">
+  <meta name="sooho-upgrade" content="2026-12-21 17:47">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6026,11 +6026,17 @@ const GPV_BOOST = (() => {
     const by = score.tracks.filter(o => o !== t && (partNamed(t) || partNamed(o))), cause = (x, y) => { for (let i = x; i <= y; i++) if (by.some(o => barHasNote(o, i))) return true; return false; };
     if (a > 0 && !cause(0, a - 1)) a = 0; if (b < N - 1 && !cause(b + 1, N - 1)) b = N - 1; return [a, b];
   }
+  // 음원 전주는 단독 보기에서도 표시한다. 파트 싱크를 분석할 때 쓰는 시작 마디는 유지한다.
+  function hasIntroAudio(score) {
+    return !!(score?.backingTrack?.rawAudioFile?.length || (score===S.score && AUX.bytes?.length));
+  }
   function edgeApply(score, tracks) {
     const d = S.api.settings.display; let r = null;
     if (score && tracks && tracks.length === 1 && !allPartsOn()) { r = edgeRange(score, tracks[0]); const E = S.edge, N = score.masterBars.length;
       if (E && E.score === score && E.track === tracks[0] && E.n === N) r = [Math.min(E.r[0], r[0]), Math.max(E.r[1], r[1])];
-      S.edge = { score, track: tracks[0], n: N, r }; if (r[0] === 0 && r[1] === N - 1) r = null; } else S.edge = null;
+      S.edge = { score, track: tracks[0], n: N, r };
+      if (hasIntroAudio(score)) r = [0, r[1]];
+      if (r[0] === 0 && r[1] === N - 1) r = null; } else S.edge = null;
     // 전체 파트의 빈 마디 정리는 GP를 읽을 때 한 번만 한다.
     const sb = r ? r[0] + 1 : 1, bc = r ? r[1] - r[0] + 1 : -1;
     if (d.startBar !== sb || d.barCount !== bc) { d.startBar = sb; d.barCount = bc; try { S.api.updateSettings(); } catch (e) { /* 무시 */ } }
@@ -6263,7 +6269,7 @@ const GPV_BOOST = (() => {
   // 단일 파트 선택 전, 전체 악보의 같은 위치를 함께 제거한다. 반복·지시·가사만 적은 마디도 악보다.
   function compactEmptyBars(score) {
     // 내장 음원의 시간표는 온쉼표도 포함한다. 한 마디라도 지우면 끝 동기점이 사라진다.
-    if(score.backingTrack?.rawAudioFile?.length&&score.masterBars.some(m=>m.syncPoints?.length))return 0;
+    if(score.backingTrack?.rawAudioFile?.length)return 0;
     if(score.instructions?.startsWith('SOOHO_DRUM_V1 ')&&score.tracks.some(t=>t.staves[0]?.isPercussion))return 0;
     const bars=score.masterBars, staves=score.tracks.flatMap(t=>t.staves);
     if(!staves.length || staves.some(st=>st.bars.length!==bars.length)) return 0;
@@ -14850,7 +14856,7 @@ const GPV_BOOST = (() => {
     big.forEach((v, bi) => { const n = document.createElement('b'); n.textContent = String(rank.get(bi)); v.i.appendChild(n); });   // 번호는 그 마디의 가장 큰(보이는) 상자에
   }
   function scoreHeaderOn() {
-    return S.mode!=='doc' && S.score && (allPartsOn() || Math.floor(partRank(S.score.tracks[S.trackIndex] || {}))===0);
+    return S.mode!=='doc' && S.score && (hzWant() || allPartsOn() || Math.floor(partRank(S.score.tracks[S.trackIndex] || {}))===0);
   }
   function chordTokens(text) {
     const list=String(text || '').trim().split(/\s+/);
@@ -14923,7 +14929,7 @@ const GPV_BOOST = (() => {
       number.textContent=String(i+1);
       number.style.cssText='position:absolute;left:0;transform:translate(-50%,-100%);top:'+
         (numberBottom-chordTop)+'px;color:#797979;font:normal '+numberPx+'px/1 Arial';
-      if(allPartsOn()){
+      if(allPartsOn() || S.hz){
         number.style.textShadow='0 0 2px white, 0 0 2px white';
         if(bb.x<numberPx)number.style.transform='translate(0,-100%)';
       }
@@ -21288,7 +21294,7 @@ const GPV_BOOST = (() => {
   }
   function syncFirstPosition(){
     if(!S.score || !AUX.sync)return {tick:0};
-    const i=syncScopeIndex(),b=syncFirstBar(S.score,i);
+    const i=syncScopeIndex(),b=hasIntroAudio(S.score)?0:syncFirstBar(S.score,i);
     const start=S.score.masterBars[b].start,part=i>=0&&drumMap(S.score,AUX.sync,i);
     const ref=i<0&&startMenuValid()?drumMap(S.score,AUX.sync,startMenu.ref.i):part;
     let tick=ref&&S.sound!=='midi'?clamp(Math.round(ref.forward(start)),0,ref.end-1):start;

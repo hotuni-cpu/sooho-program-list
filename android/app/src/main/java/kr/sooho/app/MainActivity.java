@@ -61,6 +61,11 @@ public class MainActivity extends Activity {
     static final int REQ_MIC2 = 15;   // 노란 앱: 켤 때 마이크 허락(마이크 대기 일용)
 
     WebView web;
+    static volatile boolean yellowWindowAlive;
+    private Bundle yellowSaved;
+    private static final String YELLOW_WEB_STATE = "sooho.yellow.webState";
+    private static final String YELLOW_LAST_PAGE = "sooho.yellow.lastPage";
+    private String yellowDownloadToken;
     ValueCallback<Uri[]> fileCb;
     FrameLayout root;
     /* 클로드 앱: 가로로 눕히면 Claude 머리줄(「채팅하기·공유」)을 화면 밖으로 (2026-12-12 수호: 「가로화면 윗부분 없애는 방법 강구해봐」).
@@ -140,99 +145,32 @@ public class MainActivity extends Activity {
         if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             gateDone = true; gateHold = true; handleInstalled(gi); return;
         }
-        if (true) { updateGate(); return; }   // 아래 예전 앱 화면은 쓰지 않음 (2026-12-12 15:53 수호: 「깃허브 버전도」)
-        // 깃허브 앱도 똑같이 (2026-12-12 15:53 수호: 「깃허브 버전도」) — 아래 예전 앱 화면은 쓰지 않음
-        web = new WebView(this);
-        root = new FrameLayout(this);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        if (BuildConfig.CLAUDE) { final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper()); h.postDelayed(new Runnable() { public void run() { try { web.evaluateJavascript(FULL_JS, null); } catch (Exception e) { /* 무시 */ } h.postDelayed(this, 3000); } }, 3000); }   // 페이지 안에서 옮겨 다녀도(새로 읽지 않아도) 늘 붙어 있게
-        setContentView(root);
-        bars();
-        WebView.setWebContentsDebuggingEnabled(true);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setAllowFileAccess(false);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        String ua = s.getUserAgentString();
-        if (BuildConfig.CLAUDE) ua = ua.replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");   // 클로드 로그인(구글)이 앱 안 화면을 막지 않게 보통 크롬처럼
-        s.setUserAgentString(ua + " SoohoApp/" + appVersion());
-        android.webkit.CookieManager.getInstance().setAcceptCookie(true);
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);   // claude.ai 로그인 유지 + 아티팩트 틀
-        web.addJavascriptInterface(new Bridge(), "SoohoNative");
-        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);   // 화면 밖에 있어도 웹 화면을 낮추지 않음(재생이 안 끊기게)
-        web.setWebViewClient(new WebViewClient() {
-            /* 클로드 앱: 가로로 눕히면 Claude 머리줄을 가리고 아티팩트(가장 큰 틀)를 화면 전체로 — 브라우저 전체화면 요청 없이 (2026-12-09 수호: 「가로모드 자동 전체화면이 안 돼」) */
-            @Override
-            public void onPageFinished(WebView v, String url) {
-                if (BuildConfig.CLAUDE) v.evaluateJavascript(FULL_JS, null);
-            }
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl();
-                String host = u.getHost() == null ? "" : u.getHost();
-                if (host.endsWith("github.io") || host.endsWith("workers.dev")) return false;   // 프로그램 안 이동은 앱 안에서
-                if (BuildConfig.CLAUDE && (host.equals("claude.ai") || host.endsWith(".claude.ai") || host.endsWith("claudeusercontent.com") || host.endsWith("anthropic.com")
-                        || host.equals("accounts.google.com") || host.endsWith(".google.com") || host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com"))) return false;   // 클로드 앱: 로그인·아티팩트는 앱 안에서
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* 무시 */ }
-                return true;   // 다른 사이트는 브라우저로
-            }
-        });
-        web.setWebChromeClient(new WebChromeClient() {
-            /* 화면의 「전체화면」(requestFullscreen)을 앱에서도 되게 — 앱 화면에는 이것이 없으면 늘 거절된다 (2026-12-09) */
-            @Override
-            public void onShowCustomView(View view, CustomViewCallback cb) {
-                if (fsView != null) { cb.onCustomViewHidden(); return; }
-                fsView = view; fsCb = cb;
-                root.addView(view, new FrameLayout.LayoutParams(-1, -1));
-                bars();
-            }
-            @Override
-            public void onHideCustomView() {
-                if (fsView == null) return;
-                root.removeView(fsView); fsView = null;
-                if (fsCb != null) fsCb.onCustomViewHidden(); fsCb = null;
-                bars();
-            }
-            @Override
-            public void onPermissionRequest(PermissionRequest req) {
-                req.deny();   // 웹 마이크(통화 모드)는 쓰지 않는다 — 앱 마이크(SoohoNative)로
-            }
-            @Override
-            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
-                if (fileCb != null) fileCb.onReceiveValue(null);
-                fileCb = cb;
-                try {
-                    Intent it = p.createIntent();
-                    it.addCategory(Intent.CATEGORY_OPENABLE);
-                    if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                    if (it.getType() == null || it.getType().isEmpty()) it.setType("*/*");
-                    startActivityForResult(it, REQ_FILE);
-                } catch (Exception e) {
-                    fileCb = null; cb.onReceiveValue(null); return false;
-                }
-                return true;
-            }
-        });
-        if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
-        web.postDelayed(this::checkUpdate, 4000);
+        // 노란 앱은 자신의 브라우저를 소유한다. cold start에서만 새 판을 확인한다.
+        // singleTask인 기존 Activity를 다시 열면 onNewIntent/onResume만 실행된다.
+        if (!BuildConfig.CLAUDE && saved != null) yellowSaved = saved.getBundle(YELLOW_WEB_STATE);
+        if (yellowSaved != null) { gateDone = true; proceedOpen(); }
+        else updateGate();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong(SCREEN_DEADLINE, keepUntil);
-        if (web != null) web.saveState(out);
+        if (web != null && !BuildConfig.CLAUDE) {
+            Bundle state = new Bundle();
+            web.saveState(state);
+            out.putBundle(YELLOW_WEB_STATE, state);
+            rememberYellowPage(web.getUrl());
+        }
     }
 
     @Override
     public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
         if (fsView != null) { web.evaluateJavascript("try{document.exitFullscreen()}catch(e){}", null); return; }
-        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (web.canGoBack()) web.goBack();
+        else if (!BuildConfig.CLAUDE) moveTaskToBack(true);
+        else super.onBackPressed();
     }
 
     /* 가로로 눕히거나 전체화면이면 맨 위 상태 줄·아래 단추 줄을 숨김(밀면 잠깐 나옴), 세로면 보임 */
@@ -251,7 +189,18 @@ public class MainActivity extends Activity {
 
     final NativePlayer np = new NativePlayer();   // 음원 저지연 재생 (2026-12-10 2단계)
     @Override
-    protected void onDestroy() { releaseScreen(); stopMic(); np.stop(); try { playState(false); } catch (Exception e) { /* 무시 */ } super.onDestroy(); }
+    protected void onDestroy() {
+        releaseScreen(); stopMic(); np.stop();
+        try { playState(false); } catch (Exception e) { /* 무시 */ }
+        if (webPerm != null) { webPerm.deny(); webPerm = null; }
+        if (web != null) {
+            if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
+            if (root != null) root.removeAllViews();
+            web.destroy(); web = null;
+        }
+        if (!BuildConfig.CLAUDE) yellowWindowAlive = false;
+        super.onDestroy();
+    }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
@@ -270,7 +219,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
-        if (req == REQ_MIC2) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startMicService(); openInBrowser(); return; }
+        if (req == REQ_MIC2) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startMicService(); openProgram(); return; }
         if (req == REQ_WEBMIC) { PermissionRequest pr = webPerm; webPerm = null; if (pr != null) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pr.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); else pr.deny(); } return; }
         if (req != REQ_MIC) return;
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
@@ -546,21 +495,31 @@ public class MainActivity extends Activity {
 
     /* 로그인(Claude·구글)을 한 번 하면 다음에 앱을 켜도 그대로 — 쿠키를 바로 기기에 적어 둔다 */
     @Override
-    protected void onPause() { releaseScreen(); super.onPause(); try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ } }
+    protected void onPause() {
+        releaseScreen();
+        if (web != null && !BuildConfig.CLAUDE) rememberYellowPage(web.getUrl());
+        // 다른 앱으로 잠깐 갈 때 WebView를 중지/파괴하거나 페이지를 다시 읽지 않는다.
+        super.onPause();
+        try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ }
+    }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
-        if (web != null) updateScreen();
+        if (web != null) { updateScreen(); bars(); }
         if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) { String a = pendingApk; pendingApk = null; downloadInstall(a); }
     }
 
     @Override
     protected void onNewIntent(Intent it) {
         super.onNewIntent(it);
+        setIntent(it);
         if (openFiles(it)) return;
-        handleInstalled(it);
+        if (handleInstalled(it)) return;
+        // 홈 아이콘/최근 앱에서 돌아올 때 같은 Activity의 WebView를 그대로 보여 준다.
+        // loadUrl, reload, updateGate, finish를 호출하지 않는다.
+        if (web != null) bars();
     }
     /** 설치 결과 (처음 한 번은 안드로이드가 「업데이트」를 물음, 실패하면 지금 판으로 그냥 연다) */
     boolean handleInstalled(Intent it) {
@@ -587,11 +546,11 @@ public class MainActivity extends Activity {
         if (true) {   // 주황 앱도 같은 길 (12-19 23:18)
             AppLog.add(this, "앱 켬 마이크허락=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " 파일허락=" + MicService.fsOk());
             if (filesAsk()) { AppLog.add(this, "모든 파일 접근 화면 띄움"); return; }   // 돌아오면 onResume 이 이어서 연다
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openInBrowser(); }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { startMicService(); openProgram(); }
             else requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2);
             return;
         }
-        openInBrowser();
+        openProgram();
     }
     /* 곡 폴더(내장 저장공간/sooho-program)에 쓰려면 안드로이드 11 부터 「모든 파일 접근」을 한 번 켜야 한다 (2026-12-19 22:09 수호).
        그 설정 화면을 앱이 바로 띄운다 — 켜고 뒤로 오면 이어서 열린다. 안 켜도 앱은 그대로 열리고, 두 번 물은 뒤에는 다시 묻지 않는다 */
@@ -651,17 +610,19 @@ public class MainActivity extends Activity {
     void startMicService() {
         try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { AppLog.add(this, "일 띄우기 실패 " + e.getClass().getSimpleName() + " " + e.getMessage()); /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }
+    void openProgram() {
+        if (isFinishing() || isDestroyed()) return;
+        if (BuildConfig.CLAUDE) { openInBrowser(); return; }
+        if (web != null) { bars(); return; }
+        Bundle state = yellowSaved;
+        yellowSaved = null;
+        setupYellow(state);
+    }
+
     void openInBrowser() {
         Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(START_URL + "#soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this))   /* pkg: 폴더 단추가 이 앱으로 바로 오게(어느 앱으로 열지 묻지 않게, 12-19 23:30) */);   // 노란 앱에서 열었다는 표시 — 화면이 앱 마이크 문을 두드려 봄
-        if (!BuildConfig.CLAUDE) {
-            // 노란 앱을 거듭 눌러도 Custom Tab을 계속 쌓지 않는다.
-            // Chrome에 이 앱 전용 일반 탭을 재사용하도록 요청한다(다른 앱/브라우저 탭은 건드리지 않음).
-            it.putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, getPackageName());
-            it.putExtra(android.provider.Browser.EXTRA_CREATE_NEW_TAB, false);
-        } else {
-            Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);
-            it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
-        }
+        Bundle ex = new Bundle(); ex.putBinder("android.support.customtabs.extra.SESSION", null); it.putExtras(ex);
+        it.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", 0xFF1F1F1F);
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         /* 노란 앱은 크롬으로 연다 (2026-12-15 04:50 수호: 「사람들에게 어려운 걸 시킬 순 없어」): 삼성 인터넷은 앱 마이크 문(127.0.0.1) 연결을 곧바로 막고(기록 appmic error),
            같은 갤럭시의 크롬은 허락 창 한 번 뒤 연결됐다. 기본 브라우저를 바꾸라고 시키지 않게 앱이 크롬을 직접 연다. 크롬이 없으면 예전처럼 기본 브라우저 */
@@ -673,12 +634,71 @@ public class MainActivity extends Activity {
     }
     static final int REQ_WEBMIC = 14;
     PermissionRequest webPerm;
-    void setupClaude(Bundle saved) {
+    // 같은 저장소의 HTTPS 페이지에만 이 앱의 파일/마이크 권한을 허용한다.
+    static boolean isProgramUrl(Uri u) {
+        if (u == null || !"https".equals(u.getScheme())
+                || !"hotuni-cpu.github.io".equalsIgnoreCase(u.getHost())
+                || (u.getPort() != -1 && u.getPort() != 443) || u.getUserInfo() != null) return false;
+        String p = u.getPath();
+        return p != null && (p.equals("/sooho-program-list") || p.startsWith("/sooho-program-list/"));
+    }
+    static boolean isProgramOrigin(Uri u) {
+        return u != null && "https".equals(u.getScheme())
+                && "hotuni-cpu.github.io".equalsIgnoreCase(u.getHost())
+                && (u.getPort() == -1 || u.getPort() == 443) && u.getUserInfo() == null;
+    }
+    void rememberYellowPage(String url) {
+        if (url == null || !isProgramUrl(Uri.parse(url))) return;
+        // 쿼리/해시(공유 링크·로그인 등)는 디스크의 마지막 화면 기록에 복사하지 않는다.
+        Uri u = Uri.parse(url);
+        String page = u.buildUpon().clearQuery().fragment(null).build().toString();
+        android.content.SharedPreferences p = getSharedPreferences("sooho", MODE_PRIVATE);
+        if (!page.equals(p.getString(YELLOW_LAST_PAGE, ""))) p.edit().putString(YELLOW_LAST_PAGE, page).apply();
+    }
+    String yellowStartUrl() {
+        String previous = getSharedPreferences("sooho", MODE_PRIVATE).getString(YELLOW_LAST_PAGE, START_URL);
+        Uri u = Uri.parse(previous);
+        if (!isProgramUrl(u)) u = Uri.parse(START_URL);
+        return u.buildUpon().encodedFragment("soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this)).build().toString();
+    }
+    boolean yellowNavigation(WebView v, Uri u, boolean mainFrame, boolean gesture) {
+        if (u == null) return true;
+        if (isProgramUrl(u)) return false;
+        String scheme = u.getScheme() == null ? "" : u.getScheme();
+        if ("intent".equals(scheme)) {
+            // 프로그램의 기존 intent://files 및 intent://download11 링크만 받는다.
+            // 웹이 전달한 임의 Intent의 컴포넌트·플래그·extras는 실행하지 않는다.
+            try { u = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME).getData(); }
+            catch (Exception e) { return true; }
+            if (u == null) return true;
+            scheme = u.getScheme() == null ? "" : u.getScheme();
+        }
+        if ("sooho".equals(scheme)) {
+            if (!isProgramUrl(v.getUrl() == null ? null : Uri.parse(v.getUrl()))) return true;
+            if ("files".equals(u.getHost())) openFiles(new Intent(Intent.ACTION_VIEW, u));
+            else if ("download11".equals(u.getHost())) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u, this, Download11Activity.class)); }
+                catch (ActivityNotFoundException e) { /* 다음 화면에서 다시 시도 */ }
+            }
+            return true;
+        }
+        if ("https".equals(scheme) || "http".equals(scheme)) {
+            // 영상 등 외부 iframe은 원래대로 허용하되, 외부 최상위 페이지는 앱 권한 없는 브라우저로.
+            if (!mainFrame && !gesture) return false;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
+            catch (ActivityNotFoundException e) { /* 무시 */ }
+        }
+        return true;
+    }
+    void setupYellow(Bundle saved) {
+        if (web != null || isFinishing()) return;
+        yellowWindowAlive = true;
         web = new WebView(this);
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         bars();
+        updateScreen();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -689,44 +709,62 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        // 보통 크롬과 같은 이름 — 구글 로그인이 앱 안 화면을 막지 않게(「; wv」 빼기). 앱 이름표는 붙이지 않는다(화면이 앱인 줄 모르게)
-        s.setUserAgentString(s.getUserAgentString().replace("; wv)", ")").replaceAll(" Version/[0-9.]+", ""));
+        // 기존 웹 악보/재생 엔진을 그대로 사용하고, 목록만 내장 화면임을 알 수 있게 한다.
+        s.setUserAgentString(s.getUserAgentString() + " SoohoEmbedded/" + appVersion());
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
-        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        web.addJavascriptInterface(new DL(), "SoohoDL");   // 내려받기(blob:) 한 가지만 — 화면 프로그램은 이 이름을 쓰지 않는다
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl(); String host = u.getHost() == null ? "" : u.getHost();
-                if (host.equals("claude.ai") || host.endsWith(".claude.ai") || host.endsWith("claudeusercontent.com") || host.endsWith("anthropic.com") || host.endsWith("github.io") || host.endsWith("workers.dev")
-                        || host.equals("accounts.google.com") || host.endsWith(".google.com") || host.endsWith("gstatic.com") || host.endsWith("googleusercontent.com")) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { /* 무시 */ }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                return yellowNavigation(v, r.getUrl(), r.isForMainFrame(), r.hasGesture());
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (!isProgramUrl(Uri.parse(url))) return;
+                rememberYellowPage(url);
+                // 복원된 내장 탭도 기존 앱 마이크·플래시·곡 폴더 연결 표시를 유지한다.
+                v.evaluateJavascript("try{sessionStorage.setItem('sooho.appMic','1');sessionStorage.setItem('sooho.appPkg',"
+                    + org.json.JSONObject.quote(getPackageName()) + ");sessionStorage.setItem('sooho.appId',"
+                    + org.json.JSONObject.quote(MicService.aid(MainActivity.this)) + ")}catch(e){}", null);
+            }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
+                // OS가 렌더러를 종료한 예외 상황만 새 WebView로 복구한다.
+                if (v != web) return true;
+                if (root != null) root.removeAllViews();
+                if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
+                fsView = null; fsCb = null; yellowDownloadToken = null;
+                web = null; v.destroy();
+                if (!isFinishing() && !isDestroyed()) recreate();
                 return true;
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onShowCustomView(View view, CustomViewCallback cb) {
+            @Override public void onShowCustomView(View view, CustomViewCallback cb) {
                 if (fsView != null) { cb.onCustomViewHidden(); return; }
                 fsView = view; fsCb = cb; root.addView(view, new FrameLayout.LayoutParams(-1, -1)); bars();
             }
-            @Override
-            public void onHideCustomView() {
+            @Override public void onHideCustomView() {
                 if (fsView == null) return;
-                root.removeView(fsView); fsView = null; if (fsCb != null) fsCb.onCustomViewHidden(); fsCb = null; bars();
+                root.removeView(fsView); fsView = null;
+                if (fsCb != null) fsCb.onCustomViewHidden(); fsCb = null; bars();
             }
-            @Override
-            public void onPermissionRequest(PermissionRequest req) {   // 브라우저처럼: 마이크는 허락을 받아 넘기고, 카메라 등은 거절
+            @Override public void onPermissionRequest(PermissionRequest req) {
+                // 원래 앱의 로컬 마이크 연결이 우선. 웹 마이크는 앱 사이트에만 허용한다.
                 runOnUiThread(() -> {
-                    boolean mic = false; for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) mic = true;
+                    if (!isProgramOrigin(req.getOrigin())) { req.deny(); return; }
+                    boolean mic = false;
+                    for (String r : req.getResources()) if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) mic = true;
                     if (!mic) { req.deny(); return; }
-                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { req.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); return; }
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        req.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); return;
+                    }
                     if (webPerm != null) webPerm.deny();
                     webPerm = req; requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_WEBMIC);
                 });
             }
-            @Override
-            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+            @Override public void onPermissionRequestCanceled(PermissionRequest req) {
+                if (webPerm == req) webPerm = null;
+            }
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = cb;
                 try {
@@ -734,37 +772,61 @@ public class MainActivity extends Activity {
                     if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) it.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                     if (it.getType() == null || it.getType().isEmpty()) it.setType("*/*");
                     startActivityForResult(it, REQ_FILE);
-                } catch (Exception e) { fileCb = null; cb.onReceiveValue(null); return false; }
+                } catch (Exception e) { fileCb = null; cb.onReceiveValue(null); }
+                return true;
+            }
+            @Override public boolean onJsPrompt(WebView v, String url, String message, String def, android.webkit.JsPromptResult result) {
+                // addJavascriptInterface는 외부 iframe에도 권한을 노출하므로 쓰지 않는다.
+                // DownloadListener가 생성한 1회용 토큰과 프로그램 URL을 확인한 저장만 처리한다.
+                if (yellowDownloadToken == null || !yellowDownloadToken.equals(message)
+                        || !isProgramUrl(url == null ? null : Uri.parse(url))) return super.onJsPrompt(v, url, message, def, result);
+                yellowDownloadToken = null;
+                try {
+                    org.json.JSONObject d = new org.json.JSONObject(def);
+                    String name = d.getString("name"), mime = d.optString("mime"), b64 = d.getString("b64");
+                    result.confirm("ok");
+                    new Thread(() -> dlDone(name, save(name, mime, b64)), "sooho-file-save").start();
+                } catch (Exception e) { result.cancel(); }
                 return true;
             }
         });
         web.setDownloadListener((url, ua, cd, mime, len) -> {
             String name = android.webkit.URLUtil.guessFileName(url, cd, mime);
-            if (url.startsWith("blob:")) {   // 화면 안에서 만든 파일: 그 화면에서 읽어 다리로 넘김(받는 이름은 그 내려받기 링크의 이름)
+            if (url.startsWith("blob:")) {
+                if (!isProgramUrl(web.getUrl() == null ? null : Uri.parse(web.getUrl()))) return;
+                String token = java.util.UUID.randomUUID().toString();
+                yellowDownloadToken = token;
                 String q = org.json.JSONObject.quote(url), n = org.json.JSONObject.quote(name), m = org.json.JSONObject.quote(mime == null ? "" : mime);
-                web.evaluateJavascript("(function(){var u=" + q + ",nm=" + n + ";try{var a=document.querySelector('a[href=\"'+u+'\"]');if(a&&a.download)nm=a.download;}catch(e){}"
-                    + "fetch(u).then(function(r){return r.blob();}).then(function(b){var f=new FileReader();f.onload=function(){var s=String(f.result);SoohoDL.save(nm,b.type||" + m + ",s.slice(s.indexOf(',')+1));};f.readAsDataURL(b);})"
-                    + ".catch(function(e){SoohoDL.fail(nm,String(e));});})()", null);
+                String t = org.json.JSONObject.quote(token);
+                web.evaluateJavascript("(function(){var u=" + q + ",nm=" + n + ";try{var a=document.querySelector('a[href=\\\"'+u+'\\\"]');if(a&&a.download)nm=a.download;}catch(e){}"
+                    + "fetch(u).then(function(r){return r.blob();}).then(function(b){var f=new FileReader();f.onload=function(){var s=String(f.result);prompt(" + t
+                    + ",JSON.stringify({name:nm,mime:b.type||" + m + ",b64:s.slice(s.indexOf(',')+1)}));};f.readAsDataURL(b);}).catch(function(){});})()", null);
                 return;
             }
-            if (url.startsWith("data:")) { int c = url.indexOf(','); if (c > 0) dlDone(name, save(name, mime, url.substring(c + 1))); return; }
+            if (url.startsWith("data:")) {
+                if (!isProgramUrl(web.getUrl() == null ? null : Uri.parse(web.getUrl()))) return;
+                int c = url.indexOf(',');
+                if (c > 0 && url.substring(0, c).contains(";base64")) {
+                    new Thread(() -> dlDone(name, save(name, mime, url.substring(c + 1))), "sooho-file-save").start();
+                }
+                return;
+            }
+            Uri uri = Uri.parse(url);
+            if (!"https".equals(uri.getScheme())) return;
             try {
-                android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
-                String ck = android.webkit.CookieManager.getInstance().getCookie(url); if (ck != null) r.addRequestHeader("Cookie", ck);
-                r.addRequestHeader("User-Agent", ua); r.setMimeType(mime);
+                android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(uri);
+                String ck = android.webkit.CookieManager.getInstance().getCookie(url);
+                if (ck != null) r.addRequestHeader("Cookie", ck);
+                if (ua != null) r.addRequestHeader("User-Agent", ua);
+                if (mime != null && !mime.isEmpty()) r.setMimeType(mime);
                 r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
                 ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
-                Toast.makeText(this, "받는 중: " + name, Toast.LENGTH_SHORT).show();
             } catch (Exception e) { Toast.makeText(this, "받지 못했어요: " + name, Toast.LENGTH_LONG).show(); }
         });
-        if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
-        web.postDelayed(this::checkUpdate, 4000);
+        if (saved == null || web.restoreState(saved) == null) web.loadUrl(yellowStartUrl());
     }
+
     void dlDone(String name, String where) { runOnUiThread(() -> Toast.makeText(this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show()); }
-    class DL {
-        @JavascriptInterface public void save(String name, String mime, String b64) { dlDone(name, MainActivity.this.save(name, mime, b64)); }
-        @JavascriptInterface public void fail(String name, String err) { dlDone(name, ""); }
-    }
 
 }

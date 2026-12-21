@@ -1,0 +1,40 @@
+/* Yellow app launch regression: static checks (Android device test is separate). */
+const assert = require('node:assert/strict'), fs = require('fs'), path = require('path');
+const repo = path.join(__dirname, '..');
+const read = p => fs.readFileSync(path.join(repo,p),'utf8');
+const activity = read('android/app/src/main/java/kr/sooho/app/MainActivity.java');
+const mic = read('android/app/src/main/java/kr/sooho/app/MicService.java');
+const manifest = read('android/app/src/main/AndroidManifest.xml');
+const index = read('index.html');
+const security = read('android/app/src/main/res/xml/sooho_network_security.xml');
+function part(from,to) {
+  const a=activity.indexOf(from), b=activity.indexOf(to,a+from.length);
+  assert(a>=0 && b>a, from); return activity.slice(a,b);
+}
+assert.match(manifest,/android:launchMode="singleTask"/);
+assert.match(manifest,/android:configChanges="[^"]*orientation/);
+const intent=part('protected void onNewIntent','boolean handleInstalled');
+assert.doesNotMatch(intent.replace(/\/\/[^\n]*/g,''),/\b(?:loadUrl|reload|updateGate|finish|openProgram|openInBrowser)\s*\(/);
+const resume=part('protected void onResume','protected void onNewIntent');
+assert.doesNotMatch(resume,/\b(?:loadUrl|reload|updateGate|openInBrowser)\s*\(/);
+const launch=part('void openProgram()','void openInBrowser()');
+assert.match(launch,/if \(BuildConfig\.CLAUDE\) \{ openInBrowser\(\); return; \}/);
+assert.match(launch,/if \(web != null\) \{ bars\(\); return; \}/);
+assert.match(launch,/setupYellow\(state\)/);
+const yellow=part('void setupYellow(Bundle saved)','void dlDone');
+assert.match(yellow,/web\.restoreState\(saved\) == null\) web\.loadUrl\(yellowStartUrl\(\)\)/);
+assert.doesNotMatch(yellow,/\.addJavascriptInterface\(/);
+assert.match(yellow,/SoohoEmbedded\//);
+assert.match(yellow,/setDomStorageEnabled\(true\)/);
+assert.match(yellow,/onRenderProcessGone/);
+assert.match(activity,/else if \(!BuildConfig\.CLAUDE\) moveTaskToBack\(true\)/);
+assert.match(activity,/web\.saveState\(state\)/);
+assert.match(activity,/rememberYellowPage\(web\.getUrl\(\)\)/);
+assert.match(index,/if \(\/ SoohoEmbedded\\\/\/\.test\(navigator\.userAgent \|\| ''\)\) return;/);
+assert.match(security,/<base-config cleartextTrafficPermitted="false"/);
+assert.match(security,/<domain includeSubdomains="false">127\.0\.0\.1<\/domain>/);
+assert.match(mic,/!BuildConfig\.CLAUDE && MainActivity\.yellowWindowAlive/);
+assert.match(activity,/yellowWindowAlive = true/);
+assert.match(activity,/yellowWindowAlive = false/);
+assert.match(manifest,/android:networkSecurityConfig="@xml\/sooho_network_security"/);
+console.log('yellow launch: single task, existing WebView, restore fallback, isolated navigation, web path and loopback-only config — passed');

@@ -1,0 +1,14 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const src=fs.readFileSync(require('node:path').join(__dirname,'../viewer.html'),'utf8');
+const extract=(from,to)=>src.slice(src.indexOf('  function '+from+'('),src.indexOf('  '+to));
+const issues=Function(extract('guitarIssues','function guitarIndices')+'return guitarIssues')();
+const timing=Function(extract('guitarAttackCheck','async function guitarAudit')+'return guitarAttackCheck')();
+const masters=Array.from({length:12},()=>({calculateDuration:()=>3840}));
+const track={staves:[{bars:masters.map((_,i)=>({voices:[{beats:(i===0?[12,1,12]:i===2?[7]:[]).map(fret=>({notes:[{fret}],displayDuration:i===0?960:3840}))}]}))}]};
+const msg=issues(track,masters,masters.map((_,i)=>i).concat(12),11);
+for(const s of ['원본 확인) 2','끝 빈 마디 9개','박 합 확인 1','프렛 의심 1','음원 초과 12'])assert(msg.includes(s),msg);
+const x=new Float32Array(24000);
+for(let i=4000;i<4800;i++)x[i]=Math.sin(2*Math.PI*440*i/8000);
+const T={notes:[{t:.5,p:69},{t:1.5,p:69}],barSec:[0,1,2],endSec:3};
+assert.deepEqual(timing(T,[0,1,2,3],x,8000),[2]);
+console.log('PASS guitar timing, rest, fret and grid checks');

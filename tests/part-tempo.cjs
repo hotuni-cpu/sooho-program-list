@@ -20,6 +20,24 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       openFiles([new File([viewerTest.makeGP(96,true)],'tempo.gp')]);
     });
     await page.waitForFunction(()=>!viewerTest.S.isSample && viewerTest.S.layoutReady);
+    for(const wrongSong of [true,false]){
+      await page.evaluate(wrongSong=>{
+        const {S,AT,makeGP,partAdd}=viewerTest;
+        const sc=AT.importer.ScoreLoader.loadScoreFromBytes(makeGP(73),S.api.settings);
+        if(wrongSong)sc.title='인사';
+        viewerTest.before=S.score;
+        viewerTest.guard=partAdd(new AT.exporter.Gp7Exporter().export(sc,S.api.settings),
+          wrongSong?'인사(기타).gp':'Tempo.gp',wrongSong?'일렉기타 1':'베이스','',{tempoFromGP:true});
+      },wrongSong);
+      const prompt=page.locator('#viewAsk');
+      await prompt.waitFor({timeout:5000});
+      assert.match(await prompt.innerText(),wrongSong?/맞지 않는 곡입니다/:/다른 파트를 선택/);
+      await prompt.locator('button').first().click();
+      assert.deepEqual(await page.evaluate(async()=>{
+        await viewerTest.guard;
+        return [viewerTest.before===viewerTest.S.score,viewerTest.S.score.tempo,viewerTest.S.score.tracks.length];
+      }),[true,96,1]);
+    }
     if(process.env.TEMPO_IMAGE){
       const input=require('node:fs').readFileSync(process.env.TEMPO_IMAGE,'base64');
       const value=await page.evaluate(async data=>{

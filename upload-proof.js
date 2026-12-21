@@ -200,8 +200,8 @@ function guitarPanel(d,part,count){
   .gpBrief progress::-webkit-progress-bar{background:#e7eee7}
   .gpBrief progress::-webkit-progress-value{background:var(--fill);border-radius:8px}
   .gpBrief progress::-moz-progress-bar{background:var(--fill);border-radius:8px}
-  .gpBrief .map{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:10px 0 6px;max-height:138px;overflow:auto}
-  .gpBrief .map span{background:#edf1ee;text-align:center;font:12px/24px system-ui;border-radius:4px}
+  .gpBrief .map{display:grid;grid-template-columns:repeat(auto-fill,minmax(max(28px,calc((100% - 45px)/16)),1fr));gap:3px;margin:10px 0 6px}
+  .gpBrief .map span{background:#edf1ee;text-align:center;font:12px/clamp(18px,2.9dvh,24px) system-ui;white-space:nowrap;font-variant-numeric:tabular-nums;border-radius:4px}
   .gpBrief .map .first{background:#d3f5a2}.gpBrief .map .ok{background:#246646;color:white}
   .gpBrief .map .hold{background:#ffe2b9;color:#873d03}.gpBrief .map .now{background:#235cc2;color:white}
   .gpBrief .key{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
@@ -213,7 +213,16 @@ function guitarPanel(d,part,count){
   .gpBrief summary{cursor:pointer;font-weight:600}
   .gpBrief [data-proof-state=running]{animation:soohoProofPulse 2.8s ease-in-out infinite;border-radius:7px;padding:1px 5px}
   .gpBrief [data-proof-state=wait],.gpBrief [data-proof-state=error]{color:#913d00}
-  @media(max-width:520px){.gpBrief .choices{grid-template-columns:1fr;gap:8px}.gpBrief .choices button{padding:10px;gap:4px}.gpBrief .body,.gpBrief .top{padding:12px}.gpBrief .map{grid-template-columns:repeat(8,minmax(0,1fr))}}
+  @media(max-width:520px){.gpBrief .choices{grid-template-columns:1fr;gap:8px}.gpBrief .choices button{padding:10px;gap:4px}.gpBrief .body,.gpBrief .top{padding:12px}.gpBrief .map{grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:2px}.gpBrief .map span{font-size:11px;line-height:clamp(15px,2.5dvh,21px)}.gpBrief .meters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12px}.gpBrief .key{gap:4px 8px;font-size:12px}}
+  @media(max-height:680px){
+    dialog.gpBrief{max-height:97dvh}
+    .gpBrief .top,.gpBrief .body,.gpBrief .live{padding:6px 9px}
+    .gpBrief .top strong,.gpBrief .live strong{font-size:14px}
+    .gpBrief .current,.gpBrief .sub{font-size:12px;line-height:1.35}
+    .gpBrief .map,.gpBrief .meters{margin:5px 0}
+    .gpBrief .map span{line-height:16px}
+  }
+  @media(max-width:359px){.gpBrief .map{grid-template-columns:repeat(auto-fill,minmax(22px,1fr))}}
   @media(prefers-reduced-motion:reduce){.gpBrief [data-proof-state=running]{animation:none}}
   </style>
   <div class="top"><div><span class="sub part"></span><strong class="title">기타 GP 제작 방식 선택</strong></div><button type="button" autofocus>닫기</button></div>
@@ -266,7 +275,6 @@ function guitarPanel(d,part,count){
       const state=active.includes(i)?'now':passed.has(i)?'ok':held.has(i)?'hold':first.has(i)?'first':'';
       if(c.className!==state||!c.title){c.className=state;c.title=(i+1)+'마디 · '+({now:'대조 중',ok:'최종 통과',first:'1차 확인',hold:'재검사'}[state]||'대기');}
     });
-    if(active.length&&map.scrollHeight>map.clientHeight)map.scrollTop=cells[active[0]].offsetTop-cells[0].offsetTop-28;
     q('.stats').textContent=stats;
   }
   d.addEventListener('close',()=>clearInterval(timer));

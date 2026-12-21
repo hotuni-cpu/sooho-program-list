@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-22 04:06">
+<meta name="sooho-upgrade" content="2026-12-22 05:14">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -91,6 +91,7 @@
     <div id="guitarHint" role="status" class="muted" style="margin-bottom:10px">기타 1의 오선과 타브가 한 쌍이면 코드·마디 번호까지 함께 캡처합니다. 악기명이 없으면 위에서 첫 번째 6줄 타브를 사용합니다. 드럼이나 다른 악기는 원본 전체를 선택하세요.</div>
     <label for="videoUrl"><strong>동영상 주소 · 유튜브 또는 영상 파일</strong></label>
     <input id="videoUrl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://youtu.be/… 또는 https://…/영상.mp4" aria-describedby="urlHelp">
+    <button id="from11" type="button" hidden>11번 앱으로 받아서 7번에 열기</button>
     <div id="urlHelp" class="muted" role="status">유튜브 주소를 넣으면 최근 작업을 찾거나 재생 화면에서 악보를 모을 수 있습니다. MP4·WebM 직접 주소는 바로 추출합니다.</div>
     <div id="watchTools" hidden>
       <div class="row">
@@ -3035,7 +3036,50 @@ async function restoreLast(){
 }
 // 1번에서 새로 시작한 작업으로 독립 캡처의 미완성 영상이나 작업 기록을 덮어쓰지 않는다.
 var initialRestore = restoreLast();
-if(!cover)initialRestore.then(()=>window.UploadProof.offerReview('capture7',async()=>{
+if(standaloneAstra && /Android/i.test(navigator.userAgent)){
+  $('from11').hidden=false;
+  $('from11').onclick=()=>{
+    if(S.busy || urlJob){urlNote('현재 작업이 끝난 뒤 다시 눌러 주세요.');return;}
+    let id='';
+    try{id=watchId(new URL(urlInput.value.trim()))}catch(e){}
+    if(!id){urlNote('먼저 유튜브 동영상 주소를 넣어 주세요.',true);return;}
+    let pkg='';
+    try{pkg=sessionStorage.getItem('sooho.appPkg')||''}catch(e){}
+    const target=/^kr\.sooho\.(app|claude)$/.test(pkg)?'package='+pkg+';':'';
+    urlNote('11번에서 다운로드를 누르면 저장한 영상이 7번에 열립니다. 앱이 열리지 않으면 수호 앱을 업데이트하세요.');
+    location.href='intent://download11?from=7&url='+encodeURIComponent('https://youtu.be/'+id)+'#Intent;scheme=sooho;'+target+'end';
+  };
+}
+const incoming11=/^#video11=(\d{4,5})\.([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.exec(location.hash);
+if(standaloneAstra && incoming11 && +incoming11[1]>=1024 && +incoming11[1]<=65535 && window.top===window){
+  history.replaceState(history.state,'',location.pathname+location.search);
+  initialRestore.then(async()=>{
+    if(S.busy||videoChosen||urlJob)return;
+    if(S.systems.length&&!confirm('지난 작업이 있습니다. 11번에서 받은 영상으로 새 캡처를 시작할까요?'))return;
+    const incoming=new AbortController();
+    const timeout=setTimeout(()=>incoming.abort(),150000);
+    urlJob=incoming;
+    urlNote('11번에서 방금 저장한 영상을 읽고 있습니다. 기기 내 네트워크 접근을 물으면 허용해 주세요.');
+    try{
+      const r=await fetch('http://127.0.0.1:'+incoming11[1]+'/'+incoming11[2],{
+        cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:incoming.signal
+      });
+      const filename=decodeURIComponent(r.headers.get('X-Video-Name')||'');
+      if(!r.ok||r.headers.get('Content-Type')!=='video/mp4'||!filename.endsWith('.mp4'))throw Error();
+      const blob=await r.blob();
+      if(!blob.size||blob.size!==Number(r.headers.get('Content-Length')))throw Error();
+      if(incoming!==urlJob||S.busy||videoChosen)return;
+      if($('astraPick').disabled)throw Error();
+      $('autoAstra').checked=r.headers.get('X-Video-Review')==='yes';
+      urlJob=null;
+      chooseVideo(new File([blob],filename,{type:'video/mp4'}));
+    }catch(e){
+      if(incoming===urlJob)urlNote('11번에서 영상을 가져오지 못했습니다. 영상 파일 선택에서 Download/sooho-program/youtube의 MP4를 열어 주세요.',true);
+    }finally{clearTimeout(timeout);if(urlJob===incoming)urlJob=null;}
+  });
+}
+
+if(!cover&&!incoming11)initialRestore.then(()=>window.UploadProof.offerReview('capture7',async()=>{
   await loadAT();return window.alphaTab;
 },async(out,job)=>{
   if(!job.extra?.length)return out;

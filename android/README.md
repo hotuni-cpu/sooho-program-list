@@ -15,3 +15,14 @@
 - 앱 두 개(같이 설치됨): github 종류 = 「수호의 프로그램」 kr.sooho.app 노란 아이콘 → sooho-github.apk, claude 종류 = 「수호 프로그램 (클로드)」 kr.sooho.claude 주황 아이콘·Claude 아티팩트 → sooho-claude.apk (app/build.gradle productFlavors, 종류별 이름·아이콘은 app/src/claude/res).
 
 - 2026-12-12: 고정 서명 열쇠(SOOHO_KEYSTORE·SOOHO_KS_PASS)를 Secrets 에 등록 — 이 판부터 덮어 설치가 되어 다시 깔아도 로그인이 유지된다(이 판 한 번만 지우고 새로 깔아야 함).
+
+
+## 11번 · 휴대폰에서 다운로드하고 7번으로 전달
+
+- 최신 노란 앱이나 주황 앱에서 7번을 연다. 유튜브 주소를 붙이고 ‘11번 앱으로 받아서 7번에 열기’를 누른다. 11번에서 MP4와 ‘저장 후 7번에서 영상 열기’가 선택돼 있다. 화질을 확인한 뒤 다운로드를 누른다.
+- 11번을 직접 열거나 유튜브 공유 목록에서 11번을 선택할 수도 있다. 영상은 MP4, 음원은 MP3 또는 M4A다. 음원만 있는 파일은 영상 악보 캡처에 사용할 수 없다.
+- MP4 영상은 Download/sooho-program/youtube에, MP3·M4A 음원은 Download/sooho-program에 둔다. 저장이 끝날 때까지 앱을 열어 둔다. Chrome에서 기기 네트워크 권한을 요청할 수 있다. 7번 연결에 실패하면 11번에서 최근 영상을 다시 보내거나 7번에서 직접 MP4를 고른다.
+- 7번의 기존 악보 캡처는 영상을 열면 시작한다. 구독 한도를 쓰는 아스트라 자동 검토는 11번에서 별도로 선택한다. 11번은 원본 영상을 Render나 공용 저장소에 올리지 않는다.
+- 앱에서 127.0.0.1 임시 포트로 저장한 영상 하나만 읽도록 한다. 공식 GitHub Pages 출처와 일회용 주소를 검사한다. 연결 대기는 2분이다. 절전·프로세스 종료·브라우저 권한에 따라 전달이 중단될 수 있다.
+- 내려받기 허용 자료만 이용한다. 유튜브 쪽의 로그인 요구, 요청 제한, 형식 제한이 있으면 실패할 수 있다.
+- 사용 도구는 [youtubedl-android 0.18.1](https://github.com/yausername/youtubedl-android), [yt-dlp 2026.12.12](https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12), FFmpeg와 QuickJS다. APK 빌드 시 공식 yt-dlp 파일의 SHA-256을 비교한다.

@@ -1,0 +1,92 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium,viewerPage}=require('./viewer-browser');
+(async()=>{
+ const browser=await chromium.launch();
+ try{
+ {
+ for(const mode of ['fast','smart','stall']){
+ const page=await viewerPage(browser);
+ await page.route('**/Bravura.woff2*',r=>r.fulfill({path:path.join(__dirname,'../atfont/Bravura.woff2'),headers:{'access-control-allow-origin':'*'}}));
+ await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
+ const result=await page.evaluate(async mode=>{
+   const {S,AT:a}=viewerTest, cfg=new a.Settings();
+   const score=a.importer.ScoreLoader.loadAlphaTex(' . '+Array(8).fill(':1 5.3').join(' | '),cfg);
+   const bytes=new a.exporter.Gp7Exporter().export(score,cfg);
+   const original=UploadProof.row(a.importer.ScoreLoader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars[0]);
+   const canvas=document.createElement('canvas');canvas.width=640;canvas.height=280;
+   const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,640,280);
+   g.fillStyle='black';g.fillText('TAB',155,126);
+   const tab={bars:Array.from({length:8},(_,i)=>({at:{page:0,top:110,gap:14,left:140+i*4,edge:510+i*4,raw:16,n:1,timed:1}}))};
+   const args={a,bytes,tab,app:'viewer',jobTitle:'진행 시험',part:'일렉기타 1',canvases:[canvas],current:()=>true};
+   tab.bars[5].at.review={reasons:['untimed']};
+   for(let i=0;i<8;i++)g.fillRect(170+i*35,130,6,7+i);
+   const calls=[],orig=window.fetch;
+   window.fetch=async(url,opt)=>{
+     if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
+     const b=JSON.parse(opt.body);
+     const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3'};
+     if(b.whole){
+       const n=b.images.length;
+       calls.push([b.whole,n]);
+       if(b.whole==='write'){
+         reply.bars=Array(n).fill(':1 5.3');if(n===8)reply.bars[4]=':1 7.3';else reply.bars[0]=':1 7.3';
+       }else{
+         reply.checked=b.images.map((_,i)=>i+1);reply.issues=mode==='stall'?[[n===4?2:1,'fret']]:[];
+       }
+     }
+     return {ok:true,json:async()=>reply};
+   };
+   let saved='',first=false;
+   HTMLAnchorElement.prototype.click=function(){saved=this.download};
+   const run=UploadProof.verify(args),d=document.querySelector('dialog.gpBrief');
+   d.querySelector('[data-mode='+(mode==='stall'?'smart':mode)+']').click();
+   for(let j=0;j<200&&d.open;j++){
+     if(!d.querySelector('.draftActions').hidden&&!first){
+       first=true;
+       if(mode==='stall'){
+         if(!d.querySelector('.current').textContent.includes('반복 교정 종료'))throw Error(d.innerText);
+         d.querySelector('.draftSave').click();
+         d.querySelector('button').click();
+         break;
+       }
+       if(calls.length!==1||localStorage.getItem('sooho.guitar.study.v1')||
+          JSON.parse(localStorage.getItem('sooho.guitar.suspect.v1')||'[]').length!==1)throw Error('draft or learning');
+       d.querySelector('.draftSave').click();
+       if(!saved.endsWith('.gp')||!d.open)throw Error('draft applied');
+       d.querySelector('.continueSmart').click();
+     }
+     await new Promise(r=>setTimeout(r,50));
+   }
+   if(d.open)d.querySelector('button').click();
+   const out=await run;
+   if(mode==='stall')return {ok:!out&&first&&saved.endsWith('.gp'),calls};
+   const again=UploadProof.verify(args),next=document.querySelector('dialog.gpBrief[open]');
+   const history=JSON.parse(localStorage.getItem('sooho.guitar.device.v1'));
+   if(history?.scores.length!==1||history.scores[0][1]!==3||history.scores[0][2]!==4)throw Error(JSON.stringify(history));
+   next.querySelector('.device').click();
+   for(let j=0;j<100&&next.querySelector('.device').disabled;j++)await new Promise(r=>setTimeout(r,30));
+   const info=next.querySelector('.deviceInfo').textContent;
+   if(!info.includes('반영 1마디')||next.querySelector('.deviceSave').hidden)throw Error(info);
+   next.querySelector('.deviceSave').click();
+   if(!saved.includes('기기 초안'))throw Error('missing draft');
+   next.querySelector('button').click();
+   if(await again)throw Error('draft applied');
+   const callsBefore=calls.slice();
+   const repeat=UploadProof.verify(args);
+   document.querySelector('dialog.gpBrief[open] [data-mode=smart]').click();
+   if(!await repeat||JSON.parse(localStorage.getItem('sooho.guitar.device.v1')).scores.length!==1)throw Error('duplicate song');
+   return {ok:!!out,calls:callsBefore,first,status:d.querySelector('.current').textContent};
+ },mode);
+ console.log(mode,result);
+ assert.ok(result.ok);
+ if(mode==='stall'){
+   assert.deepEqual(result.calls,[['write',8],['check',4],['write',1],['check',1]]);
+   await page.close();continue;
+ }
+ assert.equal(result.first,mode==='fast');
+ assert.deepEqual(result.calls,[['write',8],['check',4]]);
+ await page.close();
+ }
+ }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -56,8 +56,17 @@
        return index;
      };
      const opinions=byParent(reviews),judgments=byParent(verdicts);
-     return rows.map(r=>({...r,reviewId:opinions.get(r.id),verdictId:judgments.get(r.id)}))
-       .sort((a,b)=>Number(!!a.reviewId)-Number(!!b.reviewId)||Number(!!a.verdictId)-Number(!!b.verdictId));
+     return rows.map(r=>{
+       const reviewId=opinions.get(r.id),verdictId=judgments.get(r.id);
+       // Keep the four authorities separate. A linked AI opinion or study report
+       // never upgrades an owner edit to verified ground truth.
+       const sourceKinds=['owner-confirmed'];
+       if(reviewId)sourceKinds.push('ai-review');else sourceKinds.push('ai-review-pending');
+       if(verdictId)sourceKinds.push('private-lab-verdict');else sourceKinds.push('private-lab-pending');
+       return {...r,reviewId,verdictId,sourceKinds,
+         reviewState:reviewId?'linked':'pending',verdictState:verdictId?'linked':'pending'};
+     }).sort((a,b)=>Number(a.reviewState!=='pending')-Number(b.reviewState!=='pending')||
+       Number(a.verdictState!=='pending')-Number(b.verdictState!=='pending'));
    }
    async function read(kind,id){
      if(!/^[0-9a-f]{64}$/.test(id))throw Error('잘못된 기록 번호');

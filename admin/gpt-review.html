@@ -134,19 +134,28 @@ function showRemote(o,id){
     before:d.before,after:d.after,measure:d.bar,partIndex:d.track?.[0],info:'수호 확정 · 원본 대조 보류 · '+(d.engine||'판 미상')+' · '+(d.track?.[1]||'')+(d.bar?' · '+d.bar+'마디':'')}};
   if(o.kind==='review')return {kind:'reference',recordId:id,title:'AI 검수',t:o.t,answer:{
     type:d.parentKind==='owner'?'원본 대조 보류':'후보 검수',before:d.parent?.slice(0,12),after:opinionText(d),info:'AI 의견 · 정답 학습 제외'}};
-  return {kind:'reference',recordId:id,title:d.issue,t:o.t,answer:{type:'ChatGPT 자습',before:d.finding,after:d.evidence,info:d.id+' · '+d.engine+' · 다음 검토 · '+d.next}};
+  return {kind:'reference',recordId:id,title:d.issue,t:o.t,answer:{type:'ChatGPT 자습',before:d.finding,after:d.evidence,info:'출처 ChatGPT 자습 · 정답 학습 제외 · '+d.id+' · '+d.engine+' · 다음 검토 · '+d.next}};
 }
 function opinionText(d){
   const label=({agree:'일관성 있음',disagree:'이견',uncertain:'판단 보류'})[d.opinion||d.decision]||'미분류';
   return [d.model||d.method,label,txt(d.reason)].filter(Boolean).join(' · ');
 }
+function verdictText(d){
+  const label=d.category==='preference'&&d.confirmed?'개인 취향 확정':
+    d.category==='objective'&&d.confirmed?'반복 인식 오류 확정':'판단 보류';
+  return label+' · '+txt(d.reason);
+}
 async function describeOwner(current,row,item){
+  item.answer.info+=' · 출처 수호 확정';
   for(const [kind,id] of [['review',row.reviewId],['verdict',row.verdictId]]){
-    if(!id){if(kind==='review')item.answer.info+=' · AI 검수 대기';continue;}
+    if(!id){
+      item.answer.info+=kind==='review'?' · 출처 AI 검수 대기':' · 출처 비공개 연구실 판단 대기';
+      continue;
+    }
     const {data:d}=await current.read(kind,id);
     if(d.parent!==row.id||d.parentKind!=='owner')throw Error('연결 대조 실패');
-    item.answer.info+=kind==='review'?' · 수정 전후만 검토 · '+opinionText(d):
-      ' · 연구실 '+(d.category==='preference'&&d.confirmed?'개인 취향':'보류')+' · '+txt(d.reason);
+    item.answer.info+=kind==='review'?' · 출처 AI 검수 · 수정 전후만 검토 · '+opinionText(d):
+      ' · 출처 비공개 연구실 · '+verdictText(d);
   }
 }
 async function loadRemote(){

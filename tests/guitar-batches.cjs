@@ -52,7 +52,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  },mode);
  await page.close();
  const checks=mode==='legacy'?[]:[['meter',1],['meter',1]];
- const fixes=mode==='agree'?[]:[...Array(15).fill(['write',12]),['write',4]];
+ const fixes=mode==='agree'?[]:[...Array(14).fill(['write',12]),['write',4],['write',12]];
  assert.deepEqual(result,[['write',172],...checks,...fixes,['check',172]]);
  console.log('PASS',mode);
  }

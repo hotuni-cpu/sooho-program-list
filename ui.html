@@ -88,13 +88,13 @@ const phone=android||/iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.ma
 $('openDir').hidden=!android;
 if(!phone)$('pick').hidden=true;
 else if(!window.showDirectoryPicker)$('pick').textContent='📁 저장 폴더 안내';
-const mobileTip=android?'Download 전체 대신 그 안의 sooho-program 폴더를 선택하세요. MP4는 youtube 안에, 음원은 바로 저장됩니다.':'파일 앱에서 sooho-program 폴더를 선택하세요.';
+const mobileTip=android?'Download 안의 sooho-program 또는 그 안의 youtube를 선택하세요. 영상과 음원 모두 youtube에 저장됩니다.':'파일 앱에서 sooho-program/youtube 폴더를 선택하세요.';
 const fallback=phone?mobileTip+' 직접 선택이 안 되면 ‘기기에 저장’ 후 파일 앱에서 옮겨 주세요.':'브라우저 설정에서 기본 다운로드 위치를 D:\\다운로드로 지정하고 기기에 저장하세요.';
 function setDir(handle){
  dir=handle;
  $('folder').textContent=dir?dir.name:'브라우저 기본 다운로드 폴더';
  $('resetDir').hidden=!dir;
- $('tip').textContent=dir?(phone&&dir.name==='sooho-program'?'MP4 → sooho-program/youtube · 음원 → sooho-program':'완료 후 ‘폴더에 저장’을 누르세요. 이 화면을 닫으면 폴더 선택이 해제됩니다.'):phone?mobileTip:'완료 후 ‘기기에 저장’을 누르세요. D:\\다운로드에 저장하려면 브라우저 다운로드 위치를 지정하거나 ‘다른 이름으로 저장’을 사용하세요.';
+ $('tip').textContent=dir?(phone?'MP4 · MP3 · M4A → '+(dir.name==='sooho-program'?'sooho-program/youtube':'youtube'):'완료 후 ‘폴더에 저장’을 누르세요. 이 화면을 닫으면 폴더 선택이 해제됩니다.'):phone?mobileTip:'완료 후 ‘기기에 저장’을 누르세요. D:\\다운로드에 저장하려면 브라우저 다운로드 위치를 지정하거나 ‘다른 이름으로 저장’을 사용하세요.';
  prev='';render();
 }
 $('resetDir').onclick=()=>setDir(null);
@@ -102,8 +102,8 @@ $('pick').onclick=async()=>{
  if(!window.showDirectoryPicker){$('tip').textContent=fallback;return}
  try{
   const selected=await window.showDirectoryPicker({id:'sooho11',mode:'readwrite',startIn:'downloads'});
-  if(phone && selected.name!=='sooho-program'&&!confirm('선택한 폴더 안에 sooho-program 폴더를 사용하시겠어요?'))return;
-  setDir(phone&&selected.name!=='sooho-program'?await selected.getDirectoryHandle('sooho-program',{create:true}):selected);
+  if(phone && !['sooho-program','youtube'].includes(selected.name)&&!confirm('선택한 폴더 안에 sooho-program 폴더를 사용하시겠어요?'))return;
+  setDir(phone&&!['sooho-program','youtube'].includes(selected.name)?await selected.getDirectoryHandle('sooho-program',{create:true}):selected);
  }catch(e){if(e.name!=='AbortError')$('tip').textContent=fallback}
 };
 const writing=new Set();
@@ -112,7 +112,7 @@ async function storeFile(j,folder){
  writing.add(j.id);
  try{
   if(await folder.requestPermission({mode:'readwrite'})!=='granted')throw Error();
-  if(phone&&folder.name==='sooho-program'&&j.kind==='mp4')folder=await folder.getDirectoryHandle('youtube',{create:true});
+  if(phone&&folder.name==='sooho-program')folder=await folder.getDirectoryHandle('youtube',{create:true});
   const response=await fetch('/file/'+j.id);
   if(!response.ok||!response.body)throw Error();
   const stem=j.title.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_');
@@ -207,7 +207,7 @@ function render(){
          const f=new File([await r.blob()],j.title,{type:{mp4:'video/mp4',mp3:'audio/mpeg',m4a:'audio/mp4'}[j.kind]});
          if(!navigator.canShare({files:[f]}))throw Error();
          file=f;
-         if(!navigator.userActivation?.isActive){note('공유 열기를 누르고 파일 앱에서 sooho-program을 선택하세요.');return}
+         if(!navigator.userActivation?.isActive){note('공유 열기를 누르고 파일 앱에서 sooho-program/youtube를 선택하세요.');return}
         }
         await navigator.share({files:[file]});
         file=null;

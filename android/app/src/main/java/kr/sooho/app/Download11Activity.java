@@ -22,7 +22,7 @@ public class Download11Activity extends Activity {
     private CheckBox seven,review;
     private static Download11 latest;
     private static boolean pendingOpen;
-    private TextView message;
+    private TextView message,location;
     private ProgressBar bar;
     private static final int GREEN=0xff203e24;
     private static final int[] HEIGHTS={360,480,720,1080,1440,2160};
@@ -84,6 +84,7 @@ public class Download11Activity extends Activity {
         review.setTextColor(GREEN);review.setVisibility(View.GONE);
         seven.setOnCheckedChangeListener((v,on)->review.setVisibility(on?View.VISIBLE:View.GONE));
         formats.setOnCheckedChangeListener((g,id)->{
+            if(location!=null)location.setText("내장 저장공간 / "+Download11.folder(id==1100));
             quality.setVisibility(id==1100?View.VISIBLE:View.GONE);
             seven.setVisibility(id==1100?View.VISIBLE:View.GONE);
             review.setVisibility(id==1100&&seven.isChecked()?View.VISIBLE:View.GONE);
@@ -94,9 +95,8 @@ public class Download11Activity extends Activity {
         bar=add(page,new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal));
         message=label(page,"",15);message.setTextIsSelectable(true);
         again=button(page,"최근 저장 영상 7번으로 보내기",v->{if(latest!=null)openSeven(latest,false);});
-        label(page,"내장 저장공간 / Download / sooho-program",14);
-        button(page,"저장 폴더 열기",v->startActivity(new Intent(this,MainActivity.class)
-                .setAction(Intent.ACTION_VIEW).setData(Uri.parse("sooho://files"))));
+        location=label(page,"내장 저장공간 / "+Download11.folder(lastKind==0),14);
+        button(page,"저장 폴더 열기",v->openFolder());
         label(page,"유튜브 → 공유 → 11 · 수호의 다운로더로 주소를 보낼 수 있어요.",14);
         if(state==null)incoming(getIntent());
         else {address.setText(state.getString("url"));formats.check(state.getInt("kind"));quality.setSelection(state.getInt("height"));seven.setChecked(state.getBoolean("seven"));review.setChecked(state.getBoolean("review"));}
@@ -127,6 +127,22 @@ public class Download11Activity extends Activity {
         if(raw==null)return;
         String url=Download11.normalize(raw.toString());
         address.setText(url==null?raw:url);
+    }
+    void openFolder(){
+        String folder=Download11.folder(formats.getCheckedRadioButtonId()==1100);
+        try{
+            Intent samsung=new Intent("samsung.myfiles.intent.action.LAUNCH_MY_FILES");
+            samsung.setPackage("com.sec.android.app.myfiles");
+            samsung.putExtra("samsung.myfiles.intent.extra.START_PATH",new java.io.File(
+                    android.os.Environment.getExternalStorageDirectory(),folder).getAbsolutePath());
+            startActivity(samsung);return;
+        }catch(ActivityNotFoundException|SecurityException ignored){}
+        try{
+            Uri path=android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents","primary:"+folder);
+            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(path,"vnd.android.document/directory"));
+        }catch(ActivityNotFoundException|SecurityException e){
+            Toast.makeText(this,"내 파일에서 "+folder+" 폴더를 열어 주세요.",Toast.LENGTH_LONG).show();
+        }
     }
     void begin(){
         if(task!=null)return;

@@ -90,10 +90,10 @@ final class Download11 implements Runnable {
             if(files==null||files.length!=1||files[0].length()==0)throw new IOException("no-media");
             show("영상과 음성 트랙 확인 중",-1);
             verify(files[0]);check();
-            show("Download/sooho-program에 저장 중",-1);
+            show(folder(kind.equals("mp4"))+"에 저장 중",-1);
             size=files[0].length();
             savedName=save(files[0]);
-            result="저장 완료 · "+savedName;
+            result="저장 완료 · "+folder(kind.equals("mp4"))+"/"+savedName;
         }catch(Exception|LinkageError e){
             android.util.Log.e("Probe11","trial",e);String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
             if(stopped)result="취소했습니다.";
@@ -133,6 +133,9 @@ final class Download11 implements Runnable {
         }
         check();
     }
+    static String folder(boolean video){
+        return Environment.DIRECTORY_DOWNLOADS+"/sooho-program"+(video?"/youtube":"");
+    }
     String save(File file)throws Exception{
         String mime=kind.equals("mp4")?"video/mp4":kind.equals("mp3")?"audio/mpeg":"audio/mp4";
         if(Build.VERSION.SDK_INT>=29){
@@ -140,7 +143,7 @@ final class Download11 implements Runnable {
             ContentValues values=new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME,file.getName());
             values.put(MediaStore.MediaColumns.MIME_TYPE,mime);
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/sooho-program");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,folder(kind.equals("mp4")));
             values.put(MediaStore.MediaColumns.IS_PENDING,1);
             Uri uri=cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
             if(uri==null)throw new IOException("disk");
@@ -156,7 +159,7 @@ final class Download11 implements Runnable {
                 return file.getName();
             }finally{if(!ok)cr.delete(uri,null,null);}
         }
-        File dir=MicService.fsRoot();
+        File dir=kind.equals("mp4")?new File(MicService.fsRoot(),"youtube"):MicService.fsRoot();
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("disk");
         String base=file.getName().substring(0,file.getName().lastIndexOf('.'));
         File target=new File(dir,file.getName());

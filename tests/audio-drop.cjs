@@ -33,6 +33,20 @@ const assert=require('node:assert/strict');
  }));
  const [picker]=await Promise.all([p.waitForEvent('filechooser',{timeout:3000}),p.click('#auxDrop',{timeout:3000})]);
  assert.equal(await picker.element().getAttribute('id'),'auxInput');
- console.log('PASS audio drop, invalid files, click');
+ await p.evaluate(()=>{viewerTest.AUX.pad.hidden=true;document.getElementById('btnSheetUp').click();});
+ await p.waitForSelector('.sheetDrop',{timeout:3000});
+ const files=await p.evaluate(()=>{
+   const z=document.querySelector('.sheetDrop');
+   simDrop(z,['one.pdf','two.gp']);
+   const rejected=z.hasAttribute('data-error');
+   simDrop(z,['one.png','two.jpg']);
+   return rejected&&z.textContent.includes('외 1장');
+ });
+ assert.ok(files);
+ await p.evaluate(()=>simDrop(document.querySelector('.sheetDrop'),['cover.mp4']));
+ await p.locator('#viewAsk').getByRole('button',{name:'드럼',exact:true}).click();
+ await p.waitForSelector('#coverVideo',{timeout:3000});
+ assert.equal(await p.evaluate(()=>document.querySelector('#coverVideo iframe').soohoCover.quick.file.name),'cover.mp4');
+ console.log('PASS audio, invalid files, click, photos, video');
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

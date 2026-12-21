@@ -73,8 +73,8 @@ jobs:
           adb shell ls -l /sdcard/Download/sooho-program/
           adb pull /sdcard/Download/sooho-program /tmp/check11
           test -n "$(find /tmp/check11/youtube -name '*.mp4')"
-          test -n "$(find /tmp/check11 -maxdepth 1 -name '*.mp3')"
-          test -n "$(find /tmp/check11 -maxdepth 1 -name '*.m4a')"
+          test -n "$(find /tmp/check11/youtube -maxdepth 1 -name '*.mp3')"
+          test -n "$(find /tmp/check11/youtube -maxdepth 1 -name '*.m4a')"
           for ext in mp4 mp3 m4a; do
             f=$(find /tmp/check11 -name "*.$ext" | head -1)
             ffprobe -v error -show_entries stream=codec_type,codec_name:format=duration "$f"

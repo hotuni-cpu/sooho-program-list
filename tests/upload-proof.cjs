@@ -33,7 +33,13 @@ const {chromium,viewerPage}=require('./viewer-browser');
    };
    const promise=UploadProof.verify(args);
    const d=document.querySelector('dialog[open]:last-of-type'),[stop,start,apply]=d.querySelectorAll('button');
+   const width=start.offsetWidth,height=start.offsetHeight;
    start.click();
+   for(let j=0;j<60 && start.dataset.proofState!=='running';j++)await new Promise(r=>setTimeout(r,50));
+   const css=getComputedStyle(start);
+   if(css.animationName!=='soohoProofPulse'||css.animationDuration!=='2.8s'||!start.textContent.includes('검수 중')
+     ||start.offsetWidth!==width||start.offsetHeight!==height)error.push('running indicator');
+
    for(let j=0;d.open&&j<120;j++)await new Promise(r=>setTimeout(r,100));
    const label=d.querySelector('p').textContent;
    if(d.open)stop.click();
@@ -45,6 +51,12 @@ const {chromium,viewerPage}=require('./viewer-browser');
    for(let j=0;dialog.open && batches.length<7&&j<100;j++)await new Promise(r=>setTimeout(r,100));
    if(dialog.open)dialog.querySelector('button').click();
    if(await repeat!==null)error.push('previously rejected draft passed');
+   window.fetch=async()=>response({uploadProof:true,session:'waiting'});
+   const waiting=UploadProof.verify(args),buttons=document.querySelector('dialog[open]:last-of-type').querySelectorAll('button');
+   buttons[1].click();
+   await new Promise(r=>setTimeout(r,80));
+   if(buttons[1].dataset.proofState!=='wait'||getComputedStyle(buttons[1]).animationName!=='none')error.push('waiting indicator');
+   buttons[0].click();await waiting;
    const cancel=UploadProof.verify(args);document.querySelector('dialog[open]:last-of-type button').click();
    const track=out&&a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).tracks[0];
    return {batches,error,label,cancelled:await cancel===null,correct:!!track&&JSON.stringify(UploadProof.row(track.staves[0].bars[0]))===JSON.stringify(fixed)};

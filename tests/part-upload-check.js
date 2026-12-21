@@ -38,14 +38,24 @@ async function check(browser, remote = false) {
       localStorage.setItem('gpv.myInstPrev',target);
       return [...TabGP.writeGp(viewerTest.tab(fret))];
     },{fret,target});
-    await page.click('#btnSheetUp');
+    const drop=selector=>page.locator(selector).evaluate((el,{buffer,pdf})=>{
+      const dt=new DataTransfer();
+      dt.items.add(new File([new Uint8Array(buffer)],pdf?'parts.pdf':'instrument.gp'));
+      for(const type of ['dragenter','dragover','drop'])el.dispatchEvent(new DragEvent(type,{dataTransfer:dt,bubbles:true,cancelable:true}));
+    },{buffer,pdf});
+    if(fret===7)await drop('#btnSheetUp');
+    else await page.click('#btnSheetUp');
+    if(fret===8)await drop('#viewAsk .sheetDrop');
     await page.locator('#viewAsk button').filter({hasText:target==='all'?'여러 파트':target}).first().click();
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'),
-      page.locator('#viewAsk button').filter({hasText:pdf?'PDF':'기타프로'}).click()]);
-    await chooser.setFiles({name:pdf?'parts.pdf':'instrument.gp',mimeType:pdf?'application/pdf':'application/octet-stream',buffer:Buffer.from(buffer)});
+    if(pdf)await drop('#viewAsk .sheetDrop');
+    else if(fret!==7&&fret!==8){
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'),
+        page.locator('#viewAsk button').filter({hasText:'기타프로'}).click()]);
+      await chooser.setFiles({name:'instrument.gp',mimeType:'application/octet-stream',buffer:Buffer.from(buffer)});
+    }
     await page.waitForFunction(()=>!viewerTest.part.reading && !viewerTest.part.busy || document.querySelector('#viewAsk'),null,{timeout:10000});
     const asks=await page.evaluate(()=>viewerTest.asks.splice(0));
-    assert.equal(asks.length,2,JSON.stringify(asks));
+    assert.equal(asks.length,fret===7||fret===8?1:2,JSON.stringify(asks));
     assert.deepEqual(dialogs,[]);
     return page.evaluate(()=>viewerTest.S.score.tracks.map(t=>[t.name,t.staves[0].bars[0].voices[0].beats[0].notes[0]?.fret]));
   }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-22 01:25">
+  <meta name="sooho-upgrade" content="2026-12-22 01:29">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -902,6 +902,11 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
 #auxPad #auxDrop {display:grid;place-content:center;gap:3px;min-height:68px;height:auto;width:100%;border:2px dashed #65a30d;border-radius:12px;background:#f5fce9;color:#28541c;font:700 15px/1.4 system-ui;white-space:normal}
 #auxDrop small {font-size:12px;font-weight:500}
 #auxPad #auxDrop:is(:hover,.over,:focus-visible) {border-color:#367411;background:#dcf7ae}
+#viewAsk .sheetDrop{display:grid;place-items:center;gap:4px;flex:none;min-height:76px;box-sizing:border-box;border:2px dashed #78aa34;border-radius:12px;background:#f4fce8;padding:10px;color:#28541c;font-weight:700;text-align:center;overflow-wrap:anywhere}
+#viewAsk .sheetDrop small{font-size:12px;font-weight:500}
+#viewAsk .sheetDrop.over,#btnSheetUp.over{background:#d6f7a4;color:#204614;outline:3px solid #7fbd28}
+#viewAsk .sheetDrop[data-error]{border-color:#b85824;color:#903c12;background:#fff6e8}
+#viewAsk:has(.sheetDrop) button{flex-shrink:0}
 /* ---------- page timeline ---------- */
 .timeline {
   position: relative; display: flex; gap: 3px; padding: 6px 16px 0; background: var(--chrome);
@@ -29243,6 +29248,7 @@ const GPV_BOOST = (() => {
     // drag & drop
     let dragDepth = 0;
     function markAudioDrop(on){
+      document.querySelectorAll('.sheetDrop.over,#btnSheetUp.over').forEach(el=>el.classList.remove('over'));
       document.getElementById('auxDrop')?.classList.toggle('over',on);
     }
     function resetDrop(){
@@ -29256,6 +29262,8 @@ const GPV_BOOST = (() => {
       e.preventDefault();
       el.drop.hidden=!!e.target.closest?.('#auxPad');
       markAudioDrop(!!e.target.closest?.('#auxDrop'));
+      const zone=document.querySelector('#viewAsk .sheetDrop')||e.target.closest?.('#btnSheetUp');
+      if(zone){zone.classList.add('over');el.drop.hidden=true;}
     });
     window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) resetDrop(); });
     window.addEventListener('drop', e => {
@@ -29263,6 +29271,8 @@ const GPV_BOOST = (() => {
       e.preventDefault();
       resetDrop();
       const files=Array.from(e.dataTransfer.files);
+      const target=document.querySelector('#viewAsk .sheetDrop')||e.target.closest?.('#btnSheetUp');
+      if(target?.receiveSheet){target.receiveSheet(files);return;}
       const media=f=>auxIsVideo(f)||/^audio\//i.test(f.type)||/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i.test(f.name);
       if(e.target.closest?.('#auxPad')||files.some(media)){
         if(files.length!==1||!media(files[0]))return toast('음원 또는 동영상 한 개만 놓아 주세요. 악보는 음원 창 밖에 놓으세요.');
@@ -33607,6 +33617,9 @@ const GPV_BOOST = (() => {
           const target = PART.target;
           if (!target || target.source!==k) return;
           PART.target = null;
+          return importSheet(k,fl,target);
+        }));
+        async function importSheet(k,fl,target){
           if (!fl.length || PART.busy || PART.reading || target.score !== S.score) {recoverView(target.score);return;}
           PART.reading = true;
           try {
@@ -33629,19 +33642,69 @@ const GPV_BOOST = (() => {
             await S.convertToGp(ok, false, { fresh: true, part: add, uploadPart: target.part, forceDrum:target.part==='드럼' });
           } catch (e) { console.warn('악보 올리기', e); toast('악보를 올리지 못했어요: ' + (e?.message || e), 6000); }
           finally { PART.reading = false;recoverView(target.score); }
-        }));
-        ub.addEventListener('click', async () => {
+        }
+        function readSheet(files){
+          if(!files.length)return null;
+          const kinds=files.map(f=>auxIsVideo(f)?'video':/\.gp([345x])?$/i.test(f.name)?'gp':
+            ({pdf:'file',image:'photo'})[fileKind(f)]);
+          if(!kinds[0]||kinds.some(k=>k!==kinds[0])||(files.length>1&&kinds[0]!=='photo'))return null;
+          return {kind:kinds[0],files};
+        }
+        const sheetHint='PDF · GP · 동영상 한 개 또는 사진 여러 장';
+        ub.title='악보 올리기 · 이 버튼에 파일을 끌어다 놓아도 됩니다';
+        ub.receiveSheet=files=>{
+          const doc=readSheet(files);
+          if(!doc)return toast(sheetHint,4000);
+          chooseSheet(doc);
+        };
+        ub.addEventListener('click',()=>chooseSheet(null));
+        async function chooseSheet(pending){
           if (S.mode === 'doc') { toast('먼저 파트를 넣을 악보를 열어 주세요.', 3000); return; }
           if (PART.busy || PART.reading || PART.choosing || PART.cover) {toast('앞서 선택한 악보를 처리 중이에요.',3000);return;}
           const score = S.score;
           PART.choosing=true;PART.target=null;
           try{
-            const p=await viewAsk('어느 파트의 악보를 올릴까요?\n같은 파트는 교체하고 없는 파트는 추가합니다.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})).concat([{label:'여러 파트 (자동 분리 PDF)',value:'all'},
-              {label:'🎬 모든 악기 영상 한 번에 · 아스트라로 악보 검토 (PC 구독)',value:'quickVideo'}]));
+            function sheetAsk(title,options,first=false,videoOnly=false){
+              const answer=viewAsk(title,options),w=$('viewAsk');
+              if(!w?.firstElementChild)return answer;
+              const box=w.firstElementChild;
+              const zone=document.createElement('div'),msg=document.createElement('span'),tip=document.createElement('small');
+              zone.className='sheetDrop';zone.setAttribute('role','status');
+              zone.append(msg,tip);box.firstElementChild.after(zone);
+              const draw=()=>{
+                msg.textContent=pending?pending.files[0].name+(pending.files.length>1?' 외 '+(pending.files.length-1)+'장':''):'여기에 악보 파일을 끌어다 놓으세요';
+                tip.textContent=pending?'아래에서 넣을 파트를 선택하세요 · 다시 놓으면 파일 변경':videoOnly?'악보가 보이는 동영상 한 개':sheetHint;
+                box.querySelectorAll('button').forEach((button,i)=>{
+                  const key=options[i]?.value;
+                  if(key==='quickVideo')button.hidden=!!pending;
+                  if(key==='all')button.hidden=!!pending&&!['file','photo'].includes(pending.kind);
+                });
+              };
+              zone.receiveSheet=files=>{
+                const doc=readSheet(files);
+                if(!doc||(videoOnly&&doc.kind!=='video')){
+                  pending=null;draw();zone.dataset.error='';tip.textContent=videoOnly?'동영상 한 개를 놓아 주세요.':sheetHint+'만 놓아 주세요.';
+                  return;
+                }
+                delete zone.dataset.error;pending=doc;draw();
+                if(!first)w.finishAsk('drop');
+              };
+              draw();return answer;
+            }
+            const take=part=>{
+              if(!pending||S.score!==score||PART.busy||PART.reading||PART.cover)return;
+              const {kind,files}=pending;
+              if(kind==='video'){coverVideo(score,part,files[0]);return;}
+              if(!score||!S.fileName){toast('먼저 파트를 넣을 악보를 열어 주세요.');return;}
+              return importSheet(kind,files,{score,part,source:kind});
+            };
+            const p=await sheetAsk('어느 파트의 악보를 올릴까요?\n같은 파트는 교체하고 없는 파트는 추가합니다.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})).concat([{label:'여러 파트 (자동 분리 PDF)',value:'all'},
+              {label:'🎬 모든 악기 영상 한 번에 · 아스트라로 악보 검토 (PC 구독)',value:'quickVideo'}]),true);
             if(!p || S.score!==score){recoverView(score);return;}
             if(p==='quickVideo'){
-              const part=await viewAsk('영상에서 자동으로 캡처하고 검토할 파트를 선택하세요.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})));
+              const part=await sheetAsk('영상에서 자동으로 캡처하고 검토할 파트를 선택하세요.',PART_ORDER.map(label=>({label,value:label,main:label===myPart()})),true,true);
               if(!part||score!==S.score){recoverView(score);return;}
+              if(pending)return take(part);
               const picker=document.createElement('input');
               picker.type='file';picker.accept='video/*,.mp4,.webm,.mkv,.mov,.m4v';picker.hidden=true;
               document.body.append(picker);
@@ -33652,14 +33715,16 @@ const GPV_BOOST = (() => {
               };
               picker.click();return;
             }
+            if(pending)return take(p==='all'?'':p);
             if(!score || !S.fileName){coverVideo(score,p==='all'?'':p);return;}
-            const v=await viewAsk((p==='all'?'모든 파트':p)+' 악보 — 파일을 선택해 주세요.',[{ label: '📄 파일 (PDF)', value: 'file' }, { label: '📷 카메라', value: 'cam' }, { label: '🖼 사진', value: 'photo' }, { label: '🎸 기타프로', value: 'gp' }, {label:'🎬 악보가 있는 커버 동영상', value:'video'}]);
+            const v=await sheetAsk((p==='all'?'모든 파트':p)+' 악보 — 파일을 선택해 주세요.',[{ label: '📄 파일 (PDF)', value: 'file' }, { label: '📷 카메라', value: 'cam' }, { label: '🖼 사진', value: 'photo' }, { label: '🎸 기타프로', value: 'gp' }, {label:'🎬 악보가 있는 커버 동영상', value:'video'}]);
+            if(v==='drop')return take(p==='all'?'':p);
             if(v==='video' && S.score===score){coverVideo(score,p==='all'?'':p);return;}
             if (v && IN[v] && S.score === score) { PART.target = { score,part:p==='all'?'':p,source:v }; IN[v].click(); }
             else recoverView(score);
           }catch(e){PART.target=null;recoverView(score);toast('파일 선택을 열지 못했어요: '+(e?.message||e),6000);}
           finally{PART.choosing=false;}
-        });
+        }
       } }
 
     $('auxInput').addEventListener('change', () => { const f = $('auxInput').files && $('auxInput').files[0]; $('auxInput').value = ''; if (f) auxAttach(f); });

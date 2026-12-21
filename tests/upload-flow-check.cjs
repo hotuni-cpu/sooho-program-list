@@ -44,7 +44,7 @@ async function upload(part,source,kind){
   calls=[];choices.push('일렉기타 1','file');await click(); S.score={tracks:[]}; const file=inputs[0];file.files=[{name:'test.pdf',kind:'pdf'}];await file.listeners.change();assert(!calls.some(x=>x[0]==='convert'));S.score=score;
   // Real conversion dispatch and concrete non-drum/automatic routes.
   const dispatch=[];
-  Object.assign(c,{instrumentLabel:()=> '드럼',SoohoDrums:{probe:async()=>{dispatch.push('probe');return {drum:true};}},
+  Object.assign(c,{cacheGuitarFiles:async()=> 'fixture-original',instrumentLabel:()=> '드럼',SoohoDrums:{probe:async()=>{dispatch.push('probe');return {drum:true};}},
     scoreProgress:()=>({show(){},end(){}}),
     drumConvert:async()=>dispatch.push('drums'),busy(){},loadPdfJs(){},solfaOn:()=>false,resolvePart:async()=> '드럼',
     viewerRecognition:{load:async()=>({recognize:async()=>{dispatch.push('notation');return null;}})}});

@@ -2,7 +2,7 @@
 // 2026-12-19 수호: 「재생때 악보가 막 흔들려」 — 모든 파트 + 한줄로에서 재생 중 화면이 0.5~1초씩 멈춤.
 const fs=require('fs'),path=require('path'),assert=require('assert/strict'),{chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(require.resolve('@coderline/alphatab'));
-const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.T={S,AT,loadScore};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
+const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace('    createApi();','    createApi();\n    window.T={S,AT,loadScore,AUX,allPartsRedraw,compactEmptyBars};').replace('restoreLast().then(ok =>','if(0) restoreLast().then(ok =>').replace('playerMode: PM.EnabledSynthesizer','playerMode: PM.Disabled');
 (async()=>{const b=await chromium.launch({args:['--no-sandbox']});
  const c=await b.newContext({viewport:{width:700,height:900},serviceWorkers:'block'}),p=await c.newPage();
  await c.routeWebSocket('**/*',w=>w.close());
@@ -21,4 +21,18 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
  // 멀리 건너뛰면 그 자리 조각이 그려진다
  await p.evaluate(()=>{T.S.api.tickPosition=T.S.score.masterBars[100].start;});await p.waitForTimeout(1500);
  const z=await see(),on=z.filter(x=>x.r>0&&x.l<700);assert.ok(on.length&&on.every(x=>!x.far&&x.cv!=='hidden'),'건너뛴 자리의 조각을 그린다');assert.ok(z[0].far,'지나온 첫 조각은 다시 안 그린다');
+ const numbers=()=>p.evaluate(()=>[...document.querySelectorAll('#scoreHeaders [data-bar] > span:first-child')].map(n=>+n.textContent));
+ assert.deepEqual(await numbers(),Array.from({length:120},(_,i)=>i+1));
+ await p.evaluate(()=>{
+   const sc=T.AT.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "베이스" \\staff {tabs} \\tuning G2 D2 A1 E1 \\instrument 33 :1 r | r | 3.3 | 2.3 | r \\track "기타" :1 1.3 | 1.3 | r | r | 1.3',T.S.api.settings);
+   T.loadScore(sc,'전주.gp',false);
+ });
+ await p.waitForTimeout(650);
+ assert.deepEqual(await numbers(),[3,4]);
+ await p.evaluate(()=>{T.AUX.bytes=new Uint8Array([1]);T.allPartsRedraw();});
+ await p.waitForTimeout(650);
+ assert.deepEqual(await numbers(),[1,2,3,4]);
+ await p.evaluate(()=>{T.AUX.bytes=null;T.allPartsRedraw();});
+ await p.waitForTimeout(650);
+ assert.deepEqual(await numbers(),[3,4]);
  await b.close();console.log('통과');})().catch(e=>{console.error(e);process.exit(1);});

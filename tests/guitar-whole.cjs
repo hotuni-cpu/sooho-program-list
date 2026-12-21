@@ -20,6 +20,13 @@ const {chromium,viewerPage}=require('./viewer-browser');
    music[31]=':4 17.1{b (0 4)} 17.1{b (4 0)} 15.1 15.1';
    music[44]=':8 8.1{d} 5.1{gr h} 7.1{d} 3.1 :2 3.2';
    music[63]=':1 r';
+   const marked=music.slice();
+   marked[58]=':2 (5.2 5.3 5.4) (3.1 4.2 5.3 5.4){bd fermata medium}';
+   const markedGp=UploadProof.wholeGp(a,bytes,marked);
+   if(markedGp.issues.length)throw Error('effect round-trip '+JSON.stringify(markedGp.issues));
+   const markedBar=a.importer.ScoreLoader.loadScoreFromBytes(markedGp.bytes,cfg).tracks[0].staves[0].bars[58];
+   const chord=markedBar.voices[0].beats[1];
+   if(chord.brushType!==a.model.BrushType.BrushDown||chord.fermata?.type!==1||chord.notes.length!==4)throw Error('stroke or fermata lost');
    if(UploadProof.wholeGp(a,bytes,[':2 r',...music.slice(1)]).issues[0][1]!=='rhythm')throw Error('short measure passed');
    const calls=[],orig=window.fetch;
    window.fetch=async(url,opt)=>{

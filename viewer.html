@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 17:16">
+  <meta name="sooho-upgrade" content="2026-12-21 17:27">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -21589,6 +21589,98 @@ const GPV_BOOST = (() => {
     }catch(e){toast('첫 마디 비교를 마치지 못했어요. '+e.message);}
     finally{AUX.busy=false;}
   }
+  // 음표가 있는 성부의 박 합과 동기점 범위는 음원을 다시 읽지 않고 검사한다.
+  function guitarIssues(tr,masters,pts,duration){
+    const rhythm=new Set(),outside=[],jumps=new Set(),active=new Set();
+    for(const st of tr.staves)for(const [i,b] of st.bars.entries()){
+      const m=masters[i];
+      if(!m||m.isFreeTime||m.isAnacrusis||b.simileMark)continue;
+      for(const v of b.voices){
+        const beats=v.beats.filter(t=>!t.graceType&&!t.isEmpty);
+        if(!beats.some(t=>t.notes.length))continue;
+        active.add(i);
+        const total=beats.reduce((n,t)=>n+t.displayDuration,0);
+        if(Math.abs(total-m.calculateDuration())>2)rhythm.add(i+1);
+        for(let j=1;j<beats.length-1;j++){
+          if(beats[j].notes.some(n=>n.fret===1)&&[beats[j-1],beats[j+1]].every(t=>t.notes.some(n=>n.fret>=10)))jumps.add(i+1);
+        }
+      }
+    }
+    if(duration>0&&pts)for(let i=0;i<masters.length;i++)if(pts[i]>=duration+.1||pts[i+1]>duration+.25)outside.push(i+1);
+    const used=[...active].sort((a,b)=>a-b),gaps=[];
+    for(let k=used[0]+1;k<used.at(-1);k++)if(!active.has(k))gaps.push(k+1);
+    const tail=masters.length-1-used.at(-1);
+    return [gaps.length?'중간 빈 마디(쉼표인지 원본 확인) '+gaps.join(', '):'',tail>=8?'끝 빈 마디 '+tail+'개':'',rhythm.size?'박 합 확인 '+[...rhythm].join(', '):'',jumps.size?'두 자리 프렛 의심 '+[...jumps].join(', '):'',outside.length?'음원 초과 '+outside.join(', '):''].filter(Boolean).join(' · ');
+  }
+  function guitarIndices(score,i){
+    return score.tracks.map((tr,k)=>(i<0||k===i)&&syncTrackStem(tr)==='guitar'?k:-1).filter(k=>k>=0);
+  }
+  function guitarGrid(i,T){
+    const part=AUX.sync?.drumParts?.[i];
+    if(part?.name===S.score.tracks[i].name&&part.pts?.length===T.barSec.length+1)return part.pts;
+    return AUX.sync?T.barSec.concat(T.endSec).map((_,k)=>auxBarAt(AUX.sync,T,k)):null;
+  }
+  // Compare same-pitch energy before and after each attack. Weak evidence is not a score correction.
+  function guitarAttackCheck(T,pts,x,sr){
+    const rows=T.barSec.map(()=>[0,0]),step=Math.max(1,Math.floor(sr/6000));
+    function power(t,hz){
+      const k=Math.round(t*sr),len=Math.round(sr*.08),c=2*Math.cos(2*Math.PI*hz*step/sr);
+      let a=0,b=0;
+      for(let j=k;j<k+len;j+=step){const y=(x[j]||0)+c*a-b;b=a;a=y;}
+      return Math.sqrt(Math.max(0,a*a+b*b-c*a*b))*step/len;
+    }
+    let i=0;
+    for(const note of T.notes.slice().sort((a,b)=>a.t-b.t)){
+      while(i+1<rows.length&&note.t>=T.barSec[i+1]-1e-6)i++;
+      const f=(note.t-T.barSec[i])/((T.barSec[i+1]??T.endSec)-T.barSec[i]);
+      const t=pts[i]+f*(pts[i+1]-pts[i]),hz=440*Math.pow(2,(note.p-69)/12);
+      rows[i][0]++;
+      if(t<-.08||t>x.length/sr||!Number.isFinite(t))continue;
+      if([0,-.04,.04,-.08,.08].some(d=>power(t+d,hz)>.0003+1.15*power(t+d-.08,hz)))rows[i][1]++;
+    }
+    return rows.flatMap(([n,h],j)=>n&&h<n*.5?[j+1]:[]);
+  }
+  async function guitarAudit(){
+    const score=S.score,audio=AUX.bytes,base=AUX.sync,index=syncScopeIndex(),stem=AUX.stem;
+    if(!score||AUX.busy||REC.busy||ENS.on||S.playing)return toast('일반 모드에서 재생과 분석을 멈춘 뒤 검수해 주세요.');
+    const indices=guitarIndices(score,index);
+    if(!indices.length)return;
+    const current=()=>score===S.score&&audio===AUX.bytes&&base===AUX.sync&&stem===AUX.stem&&index===syncScopeIndex()&&!S.playing&&!ENS.on;
+    AUX.busy=true;
+    try{
+      const buf=audio&&base?await auxDecode(audio):null;
+      if(!current())return;
+      const full=buf&&auxMonoOf(buf),E=STEM();
+      let isolated=null;
+      if(buf&&stem&&E)try{
+        const mono=await E.stemMono(stem.key,'guitar');
+        if(mono?.length&&Math.abs(mono.length/E.SR-buf.duration)<.25)isolated=mono;
+      }catch(_){}
+      const results=[];
+      for(const i of indices){
+        await new Promise(r=>setTimeout(r,0));
+        if(!current())return;
+        const T=auxScoreTimes(score,i),pts=guitarGrid(i,T);
+        const issues=guitarIssues(score.tracks[i],score.masterBars,pts,buf?.duration);
+        const lines=[syncPartName(i)+' · '+T.barSec.length+'마디',issues||'박 합과 프렛 이동 검사에서 경고 없음'];
+        if(buf&&pts&&T.notes.length){
+          for(const [label,x,sr] of [['원곡',full,buf.sampleRate],['기본 분리 기타',isolated,E?.SR]]){
+            if(!x)continue;
+            const weak=guitarAttackCheck(T,pts,x,sr);
+            lines.push(label+' · 음 시작 근거 부족 '+(weak.length?weak.join(', ')+'마디':'없음'));
+          }
+        }else lines.push('음표·음원·싱크가 모두 있어야 소리를 비교할 수 있습니다.');
+        results.push(lines.join('\n'));
+      }
+      if(!current())return;
+      const dialog=document.createElement('dialog');
+      dialog.style.cssText='max-width:min(480px,85vw);max-height:75vh;border:1px solid #bbb;border-radius:14px;overflow:auto';
+      dialog.innerHTML='<b>🎸 기타 마디 검수</b><p style="white-space:pre-wrap"></p><p>쉼표만 있는 마디는 소리 비교에서 제외합니다. 프렛·주법은 원본과 대조하세요. 악보와 싱크는 그대로입니다.</p><form method="dialog"><button>닫기</button></form>';
+      dialog.querySelector('p').textContent=results.join('\n\n');
+      dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+    }catch(e){if(current())toast('기타 검수 중단 · '+e.message,5000);}
+    finally{AUX.busy=false;}
+  }
   function auditDrumIndex(){
     const tracks=S.score?.tracks||[];
     if(drumSelected())return S.trackIndex;
@@ -21652,6 +21744,8 @@ const GPV_BOOST = (() => {
     const row=p.querySelector('#drumSyncScope'),reset=row.querySelector('[data-a="drum-reset"]');
     row.hidden=false;
     frontControls();
+    const guitarButton=p.querySelector('[data-a="guitar-audit"]');
+    if(guitarButton)guitarButton.hidden=!guitarIndices(S.score,i).length;
     const auditButton=p.querySelector('[data-a="drum-audit"]');
     if(auditButton){
       auditButton.hidden=auditDrumIndex()<0;
@@ -22167,6 +22261,15 @@ const GPV_BOOST = (() => {
   async function syncGo(range=0){
     if(!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
     if(!allPartsOn() && el.paper.classList.contains('no-part')){toast('선택한 악기의 악보가 없어요.');return;}
+    if(!ENS.on){
+      const warnings=[];
+      for(const i of guitarIndices(S.score,syncScopeIndex())){
+        const tr=S.score.tracks[i],T=auxBarTimes(S.score);
+        const problem=guitarIssues(tr,S.score.masterBars,guitarGrid(i,T),stpAe()?.duration);
+        if(problem)warnings.push(syncPartName(i)+' · '+problem);
+      }
+      if(warnings.length)toast('기타 검수 · '+warnings.join(' / '),7500);
+    }
     repairOffer=null;refreshRepair();
     syncReviewStatus(range?'저장한 방법 · 기기 분석':allPartsOn()?'모든 파트 · 기기 분석':AUX.pad?.querySelector('#astraSyncOn')?.checked?'마디 비교 중…':'아스트라 꺼짐 · 기기 분석');
     syncPreviewId++;
@@ -26130,7 +26233,7 @@ const GPV_BOOST = (() => {
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
         '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
-        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="drum-audit" hidden style="flex:1 1 200px;min-height:44px;background:#def7b2">🥁 드럼 싱크 반복 재검사</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
+        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="guitar-audit" hidden style="flex:1 1 180px;min-height:44px">🎸 기타 마디 검수</button><button type="button" data-a="drum-audit" hidden style="flex:1 1 200px;min-height:44px;background:#def7b2">🥁 드럼 싱크 반복 재검사</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
         '<small>마디 순서를 유지하고 각 박을 최대 0.08초만 조정해요.</small>' +
         '<div id="frontSync" style="margin:8px 0"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0"><label><input type="number" min="1" step="1" value="2" aria-label="고정할 마지막 마디" style="width:4em;min-height:36px;text-align:center"> 마디까지 고정</label><button type="button" data-a="front-fit">뒤만 자동 맞춤</button><button type="button" data-a="front-back" hidden>↶ 이동 전으로</button></div>' +
@@ -26199,6 +26302,7 @@ const GPV_BOOST = (() => {
         if (a === 'algorun') { syncAlgoRun(b.dataset.k || ''); return; }
         if (a === 'algodel') { const k2 = b.dataset.k || ''; if (AUX.algoDelAsk === k2) algoDel(k2); else { AUX.algoDelAsk = k2; syncAlgoDraw(false); } return; }
         if (a === 'algosave') { algoSaveCur(); return; }
+        if(a==='guitar-audit'){guitarAudit();return;}
         if(a==='drum-audit'){recheckDrumSync();return;}
         if(a==='micro-sync'||a==='micro-back'){microSync(a==='micro-back');return;}
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }

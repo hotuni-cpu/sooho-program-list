@@ -233,7 +233,7 @@ function guitarPanel(d,part,count){
       <div class="current" role="status"></div><div class="sub clock"></div></div>
       <div class="meters"><div>1차 확인 <b></b><progress></progress></div><div>최종 통과 · 적용 기준 <b></b><progress></progress></div></div>
       <div class="map" aria-label="마디별 진행 상황"></div>
-      <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span></div>
+      <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span><span style="--chip:#e8eeeb">대기</span></div>
       <div class="stats sub" style="margin:10px 0"></div>
       <strong>진행 기록</strong><ol class="feed"></ol>
       <button type="button" class="retry" hidden>다시 연결</button>
@@ -508,12 +508,13 @@ async function offerReview(app,load,finish,pick){
   }finally{reviewButton(app,load,finish,pick);}
 }
 
-function wholeGp(a,original,bars,retain=false){
+function wholeGp(a,original,bars,retain=false,meter=null){
   const cfg=new a.Settings(),loader=a.importer.ScoreLoader;
   const base=loader.loadScoreFromBytes(original,cfg);
   const staff=base.tracks[0].staves[0];
   if(!Array.isArray(bars)||bars.length!==staff.bars.length||base.tracks.length!==1)throw Error('곡 전체 마디 수 불일치');
   const issues=[];
+  if(meter)for(const m of base.masterBars)[m.timeSignatureNumerator,m.timeSignatureDenominator]=meter;
   const lengths=[];
   const tex=bars.map((t,i)=>{
     // TAB-3.2 saved only GP bytes after conversion. Keep untouched voices from that GP.
@@ -572,6 +573,8 @@ function wholeGp(a,original,bars,retain=false){
   const bytes=new a.exporter.Gp7Exporter().export(base,cfg);
   const reopened=loader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars;
   if(reopened.length!==bars.length)throw Error('저장 후 마디 누락');
+  if(meter&&reopened.some(({masterBar:b})=>!equal([b.timeSignatureNumerator,b.timeSignatureDenominator],meter)))
+    throw Error('GP 박자표 저장 확인 실패');
   for(let i=0;i<bars.length;i++)if(!equal(events(parsed[i]),events(reopened[i])))issues.push([i+1,'effect']);
   return {bytes,issues};
 }
@@ -878,7 +881,8 @@ async function verify(source){
   };
   let retryCandidate=null,retryDraft=null,retryFix=null,retryBase=null;
   let verifiedBars=[],feedback=[],cycles=0;
-  async function wholeReview(version,session){
+  let meterOverride=null,meterChecked=false;
+  async function wholeReview(version,session,canReadMeter){
     const all=tab.bars.map((_,i)=>i);
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
     let draft=retryDraft,candidate=retryCandidate,fix=retryFix,legacyBase=retryBase;
@@ -891,6 +895,8 @@ async function verify(source){
         legacyBase=job.wholeBase;
         feedback=job.wholeFeedback||[];
         cycles=job.wholeCycles||0;
+        meterOverride=job.meterOverride||null;
+        meterChecked=!!job.meterChecked;
         if((candidate||draft)&&Array.isArray(job.wholeAudit)&&job.wholeAudit.length===count){
           verifiedBars=job.wholeAudit.map(key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key)?key:null);
           for(const i of all)if(verifiedBars[i]){matches.delete(i);passed.add(i);}
@@ -903,9 +909,54 @@ async function verify(source){
       try{
         const job=await reviewStore(pending.app,'get');
         if(job?.id!==pending.id)return;
-        Object.assign(job,{wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles});
+        Object.assign(job,{wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles,meterOverride,meterChecked});
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
+    }
+    if(meterOverride)meters.fill(meterOverride);
+    // Recalculate a legacy all-rhythm queue locally before sending any measure again.
+    if(!candidate&&draft&&!fix?.audit&&fix?.issues?.length===count&&fix.issues.every(x=>x[1]==='rhythm'))fix=null;
+    async function checkPrintedMeter(lengths){
+      if(meterChecked||meterOverride||legacyBase||verifiedBars.some(Boolean)||count<8||
+        !lengths||lengths.length<count*.9||!meters.every(m=>equal(m,meters[0])))return false;
+      const sums=new Map();
+      for(const [,len] of lengths)if(typeof len==='number'&&len>0)sums.set(len,1+(sums.get(len)||0));
+      const [beats,n]=[...sums].sort((a,b)=>b[1]-a[1])[0]||[];
+      if(!n||n<count*.9)return false;
+      const info='GP '+meters[0].join('/')+' · 초안 '+n+'마디가 4분음표 기준 '+beats+'박';
+      panel.log(info);
+      if(!canReadMeter){panel.log('원본 박자표 재판독은 PC 도우미 업데이트 후 사용할 수 있습니다.');return false;}
+      const at=tab.bars[0]?.at,canvas=source.canvases[at?.page];
+      if(!canvas||!(at.gap>0)||!Number.isFinite(at.top))return false;
+      const gap=at.gap,answers=[];
+      phase='원본 박자표 독립 판독';
+      for(const pass of [0,1]){
+        const c=document.createElement('canvas');c.width=1500;c.height=540;
+        const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,1500,540);
+        const left=Math.max(0,at.left-(pass?17:12)*gap),top=Math.max(0,at.top-(pass?24:19)*gap);
+        const width=Math.min(canvas.width-left,Math.max(at.edge-left,32*gap)),height=Math.min(canvas.height-top,at.top+9*gap-top);
+        if(!(width>0&&height>0))return false;
+        const scale=Math.min(1500/width,540/height);
+        if(pass)g.filter='grayscale(1) contrast(155%)';
+        g.drawImage(canvas,left,top,width,height,0,0,width*scale,height*scale);
+        status(info+' · 첫 줄 박자표 확인 '+(pass+1)+'/2');
+        panel.wait(true);
+        try{
+          const r=await call({whole:'meter',meters:[meters[0]],images:[c.toDataURL('image/jpeg',.96)],issues:[]},session,ctl.signal);
+          if(!alive())return false;
+          answers.push(r.meter);
+        }finally{panel.wait(false);}
+      }
+      const m=answers[0];
+      meterChecked=true;
+      if(!Array.isArray(m)||!equal(m,answers[1])||m.length!==2||!Number.isInteger(m[0])||m[0]<1||m[0]>32||
+        ![1,2,4,8,16,32].includes(m[1])||4*m[0]/m[1]!==beats){
+        panel.log('박자표 두 판독과 초안 길이가 일치하지 않아 기존 박자를 유지합니다.');
+        return false;
+      }
+      meterOverride=m;meters.fill(m);
+      panel.log('원본 박자표 두 번 일치 · '+m.join('/')+' 초안으로 길이 재계산 · 최종 대조 전에는 적용하지 않습니다.');
+      return true;
     }
     const attempts=new Map();
     function auditIssues(audit,ids){
@@ -939,7 +990,7 @@ async function verify(source){
       attempts.set(key,attempt+1);
       needsReview.clear();
       for(const i of pendingIds){
-        verifiedBars[i]=null;needsReview.add(i);matches.delete(i);passed.delete(i);accepted.delete(i);
+        verifiedBars[i]=null;if(selected.has(i))needsReview.add(i);matches.delete(i);passed.delete(i);accepted.delete(i);
       }
       const example=fix.lengths?.find(([id])=>selected.has(id-1));
       const detail=example?' · '+example[0]+'마디 4분음표 기준 '+example[1]+'박 / 필요 '+example[2]+'박':'';
@@ -1047,7 +1098,9 @@ async function verify(source){
       }
       needsReview.clear();
       if(!candidate){
-        const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase);
+        const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase,meterOverride);
+        if(await checkPrintedMeter(result.lengths)){await checkpoint();continue;}
+        if(!alive())return;
         if(result.issues.length){
           fix={issues:result.issues,syntax:!!result.syntax,lengths:result.lengths};
           if(result.lengths?.length===count)panel.log('모든 마디의 박자 합계 불일치 · 원본 박자표와 초안 음가를 확인해야 합니다.');
@@ -1179,8 +1232,8 @@ async function verify(source){
           }
         }
         if(guitar&&direct&&info.guitarWhole){
-            engine=info.guitarWhole+' · 부분 교정';
-            try{await wholeReview(info.guitarWhole,info.session);}
+            engine=info.guitarWhole+' · 12마디 분할';
+            try{await wholeReview(info.guitarWhole,info.session,info.meterRead);}
             catch(e){if(alive()){
               status('검수 중단 · '+e.message+' · 기존 악보 유지','error');
               start.textContent='검수 다시 시도';start.disabled=false;start.hidden=false;

@@ -112,3 +112,14 @@ try: api['validate_whole'](dict(refine,refine=[]))
 except ValueError: pass
 else: raise AssertionError('missing history')
 print('PASS paired repair with feedback')
+
+meter=dict(whole='meter',meters=[[4,4]],images=[url],issues=[])
+api['validate_whole'](meter)
+assert len(api['whole_payload'](meter))==2
+for value in (None,[6,8],[3,4]):
+ assert api['whole_answer'](meter,dict(meter=value))['meter']==value
+for bad in ([0,4],[3,0],[True,4],['3',4],[4,4,4]):
+ try: api['whole_answer'](meter,dict(meter=bad))
+ except Exception: continue
+ raise AssertionError(bad)
+print('PASS independent printed meter reading')

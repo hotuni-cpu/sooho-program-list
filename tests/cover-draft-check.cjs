@@ -74,7 +74,24 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await f.waitForFunction(()=>__cap7?.coverRestored&&__cap7.finished&&__cap7.drumGP?.bytes?.length,null,{timeout:24000});
   const after=await f.evaluate(()=>{const at=window.alphaTab,s=at.importer.ScoreLoader.loadScoreFromBytes(__cap7.drumGP.bytes,new at.Settings());return {count:__cap7.drumGP.count,notes:s.tracks[0].staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(bt=>[bt.duration,bt.dots,bt.notes.map(n=>n.percussionArticulation)]))),image:__cap7.systems[0].src.toDataURL()}});assert.equal(after.count,before.count);assert.equal(after.image,before.image);assert.deepEqual(after.notes,before.notes);
   const inspect=await f.evaluate(()=>{const at=window.alphaTab,s=at.importer.ScoreLoader.loadScoreFromBytes(__cap7.drumGP.bytes,new at.Settings());return [s.masterBars.length,s.masterBars[0].tempoAutomations[0]?.value]});assert.equal(inspect[0],after.count);assert.equal(inspect[1],135);
+  // 저해상도 영상의 불안정한 판독은 미리보기에서 바로 적용할 수 없다.
+  assert.equal(await f.evaluate(()=>__cap7.drumGP.verification.partReady),false);
   await f.locator('#coverApply').click();
+  const hold=f.getByRole('button',{name:'파트 적용 보류'});
+  await hold.waitFor({timeout:30000});
+  assert(await hold.isDisabled());
+  assert.deepEqual(await p.evaluate(()=>testCover.S.score.tracks.map(t=>t.name)),['Bass']);
+  await f.getByRole('button',{name:'기존 악보 유지'}).click();
+  // 대조가 끝난 경우를 모의해 같은 전달 경로의 정상 동작도 검증한다.
+  await f.evaluate(()=>{
+    const D=SoohoDrums,inspect=D.inspectDraft;
+    D.inspectDraft=async(m,work)=>{
+      await inspect(m,work);
+      m.audit=m.bars.map(b=>({tries:4,valid:4,agree:4,conflict:false,ref:b.map(s=>s.slice())}));
+    };
+  });
+  await f.locator('#coverApply').click();
+  await f.getByRole('button',{name:'검수한 드럼 파트 적용'}).click({timeout:30000});
   await p.waitForSelector('#coverVideo',{state:'detached',timeout:30000});
   const result=await p.evaluate(async()=>{const {S,gpExtractSrc}=testCover;const src=await gpExtractSrc(new Uint8Array(await S.curFiles[0].arrayBuffer()));return {tracks:S.score.tracks.map(t=>t.name),pdf:src.length,playing:S.playing}});
   assert(result.tracks.includes('드럼')&&result.tracks.includes('Bass')&&result.pdf>=1,JSON.stringify(result));

@@ -48,7 +48,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
        }
        else if(calls.length===3)return {ok:false,json:async()=>({error:'마디별 오류 표시 확인 실패'})};
        else if(calls.length===4){if(!b.perBar)throw Error('missing alternative check');reply.checked=[1];reply.issues=[];}
-       else{reply.checked=music.map((_,i)=>i+1);reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:[];}
+       else{reply.checked=b.images.map((_,i)=>i+1);reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:[];}
      }
      return {ok:true,json:async()=>reply};
    };
@@ -75,6 +75,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
    return {calls,corrected:b[58].voices[0].beats[0].notes[0].fret,count:b.length,bend:b[31].voices[0].beats[0].notes[0].bendPoints.length,grace:b[44].voices[0].beats[1].graceType,rest:b[63].voices[0].beats[0].isRest};
  });
  console.log(result);
- assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',64]],corrected:8,count:64,bend:2,grace:2,rest:true});
+ const [kind,n]=result.calls.at(-1);
+ assert.equal(kind,'check');
+ assert(n>=6&&n<64,'only modified measures, affected renderings and immediate neighbors should be checked');
+ assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n]],corrected:8,count:64,bend:2,grace:2,rest:true});
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

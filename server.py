@@ -331,6 +331,8 @@ def health():
 
 @app.get('/')
 def home():
+    if request.args.get('legacy') != '1':
+        return '', 302, {'Location':'https://hotuni-cpu.github.io/sooho-program-list/download11.html'}
     owner=session.setdefault('owner',secrets.token_urlsafe(32))
     return (ROOT/'ui.html').read_text(encoding='utf8').replace('__TOKEN__',owner)
 

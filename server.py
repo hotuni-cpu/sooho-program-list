@@ -291,6 +291,9 @@ def api():
                 else:
                     raise ValueError('현재 처리할 수 없는 작업입니다.')
         except ValueError as exc:
+            wait=cooldown()
+            if wait and action in ('start','retry'):
+                return {'error':str(exc),'cooldown':wait},429,{'Retry-After':str(wait)}
             return {'error':str(exc)},400
         fields=('id','kind','title','url','height','state','pct','detail','at','cancel')
         return {'cooldown':cooldown(),'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],

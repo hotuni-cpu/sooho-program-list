@@ -310,10 +310,6 @@ function reviewStore(app,op,value){
     };
   });
 }
-async function forgetReview(app,id){
-  if(pendingReview(app)?.id===id)localStorage.removeItem(reminderKey(app));
-  await reviewStore(app,'delete',id);
-}
 async function fileIdentity(file){
   if(!file?.arrayBuffer)return '';
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).join('-');
@@ -354,45 +350,105 @@ function reviewQuestion(title,lines,actions){
       b.style.cssText='padding:10px 14px;border-radius:9px;border:1px solid #b6cda7;color:#183529;font-weight:600;height:auto;width:auto;background:'+(main?'#bcf379':'white');
       b.onclick=()=>d.close(key);row.append(b);
     }
-    d.append(heading,box,row);d.onclose=()=>{d.remove();resolve(d.returnValue);};
+    d.onkeydown=e=>e.stopPropagation();d.append(heading,box,row);d.onclose=()=>{d.remove();resolve(d.returnValue);};
     document.body.append(d);d.showModal();
   });
 }
-async function offerReview(app,load,finish){
+const reviewHooks=new Map();
+const silenceKey=app=>'sooho.guitar.declined.v2.'+app;
+function reminder(app){
   const meta=pendingReview(app);
-  if(!meta){
-    try{
-      const old=JSON.parse(localStorage.getItem('sooho.guitar.progress.v1')||'[]');
-      if(!localStorage.getItem('sooho.guitar.legacy.notice')&&old.some(([,v])=>v?.n===1)){
-        const reply=await reviewQuestion('이전 버전의 기타 검수를 계속하시겠습니까?',
-          ['1차 확인 기록이 남아 있습니다. 이전 버전에는 곡 제목과 원본이 저장되지 않았습니다.',
-           '같은 원본과 제작 방식을 선택하고 ‘저장한 마디부터 이어서 검사’를 켜 두세요.'],
-          [['later','나중에'],['ok','확인',true]]);
-        if(reply==='ok')localStorage.setItem('sooho.guitar.legacy.notice','1');
-      }
-    }catch(_){}
-    return;
+  if(meta?.app===app)return meta;
+  try{
+    const old=JSON.parse(localStorage.getItem('sooho.guitar.progress.v1')||'[]');
+    if(old.some(([,v])=>v?.n===1))return {app,id:'legacy',legacy:true};
+  }catch(_){}
+  return null;
+}
+function reviewButton(app,load,finish,pick){
+  let btn=document.getElementById('guitarResumeButton');
+  const meta=reminder(app);
+  if(!meta||localStorage.getItem(silenceKey(app))===meta.id){btn?.remove();return;}
+  if(!btn){
+    btn=document.createElement('button');btn.type='button';btn.id='guitarResumeButton';
+    btn.style.cssText='position:fixed;right:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:10010;background:#e0f7b0;color:#1c4327;border:1px solid #91bd55;border-radius:22px;padding:10px 15px;box-shadow:0 3px 13px #1738292b;font:600 14px system-ui;cursor:pointer;width:auto;height:auto';
+    document.body.append(btn);
   }
-  if(meta.app!==app||document.querySelector('dialog.gpBrief[open],dialog.guitarContinue[open]'))return;
-  const lines=[meta.title,meta.part+' · '+(meta.direct?'AI 직접 제작':'엔진 제작 + AI 교정'),
+  btn.textContent=meta.done?'검수 결과 열기':'▶ 기타 검수 이어하기';
+  btn.onclick=()=>offerReview(app,load,finish,pick);
+}
+function requestOriginal(app,meta,pick){
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog');
+    d.className='guitarRecover';d.dataset.npSkip='';
+    d.style.cssText='width:min(410px,85vw);border:1px solid #91bd55;border-radius:16px;padding:20px;background:#fff;color:#193d29;font:15px/1.6 system-ui;word-break:keep-all';
+    const capture=app==='capture7';
+    d.innerHTML='<strong>이전 작업의 원본이 필요합니다</strong><p></p><div></div><footer style="display:flex;gap:8px;margin-top:16px;justify-content:end"><button type="button">나중에</button><button type="button" style="background:#bcf379;color:#173620;border-radius:8px;padding:10px"></button></footer>';
+    d.querySelector('p').textContent=capture?'저장된 영상이나 캡처가 있으면 그 작업을 엽니다. 없으면 같은 영상을 다시 선택하세요.':
+      '마디 기록은 남아 있지만 자동으로 열 원본이 없습니다. 이전과 같은 PDF나 사진을 선택하면 악보를 읽고 저장된 마디와 대조합니다.';
+    const [later,go]=d.querySelectorAll('button');
+    const part=document.createElement('select'),file=document.createElement('input');
+    if(!capture){
+      for(const name of new Set([meta.part||'일렉기타 1','일렉기타 1','일렉기타 2','통기타','기타']))part.add(new Option(name,name));
+      part.setAttribute('aria-label','검수할 파트');part.style.cssText='padding:8px;width:100%;margin-bottom:10px';
+      file.type='file';file.accept='application/pdf,image/*';file.multiple=true;file.style.maxWidth='100%';
+      d.querySelector('div').append(part,file);
+    }
+    go.textContent=capture?'캡처 작업 열기':'원본으로 계속하기';
+    later.onclick=()=>d.close();
+    go.onclick=()=>{
+      if(!capture&&!file.files.length){file.click();return;}
+      d.close('open');
+    };
+    d.onclose=async()=>{
+      d.remove();
+      try{if(d.returnValue==='open')await pick(Array.from(file.files||[]),part.value);}
+      catch(e){await reviewQuestion('원본을 열지 못했습니다.',[String(e.message||e),'이어하기 버튼에서 다시 시도할 수 있습니다.'],[['ok','확인']]);}
+      finally{resolve();}
+    };
+    document.body.append(d);d.showModal();
+  });
+}
+async function markFinished(meta,out){
+  if(!meta||pendingReview(meta.app)?.id!==meta.id)return;
+  const job=await reviewStore(meta.app,'get');
+  if(!job||job.id!==meta.id)return;
+  job.result=out;delete job.wholeCandidate;
+  await reviewStore(meta.app,'put',job);
+  if(pendingReview(meta.app)?.id===meta.id)localStorage.setItem(reminderKey(meta.app),JSON.stringify({...meta,done:true,first:meta.count,final:meta.count,remaining:'',at:Date.now()}));
+}
+async function offerReview(app,load,finish,pick){
+  reviewHooks.set(app,()=>reviewButton(app,load,finish,pick));
+  const meta=reminder(app);
+  if(!meta||document.querySelector('dialog.gpBrief[open],dialog.guitarContinue[open],dialog.guitarRecover[open]'))return;
+  reviewButton(app,load,finish,pick);
+  if(localStorage.getItem(silenceKey(app))===meta.id)return;
+  const lines=meta.legacy?['이전 버전의 1차 확인 기록이 남아 있습니다.','계속하기를 누르면 저장한 마디와 대조할 원본을 선택할 수 있습니다.']:[
+    meta.title,meta.part+' · '+(meta.direct?'AI 직접 제작':'엔진 제작 + AI 교정'),
     '1차 확인 '+meta.first+'/'+meta.count+'마디  ·  최종 통과 '+meta.final+'/'+meta.count+'마디',
     meta.remaining?'다음 검사 · '+meta.remaining:'',
     '마지막 저장 '+new Date(meta.at).toLocaleString('ko-KR'),
-    meta.ready?'계속하면 PC 아스트라를 통해 원본과 주변 마디, GP 이미지 및 음표 정보를 OpenAI에 전송하고 구독 사용량이 소모됩니다.':
-      '자동 복원 자료가 없어 원본을 다시 열고 같은 방식으로 이어서 검사해 주세요.'].filter(Boolean);
-  const reply=await reviewQuestion('중지한 기타 검수를 계속하시겠습니까?',lines,[
-    ['remove','기록 삭제'],['later','나중에'],...(meta.ready?[['resume','계속하기',true]]:[])]);
-  if(reply==='remove'){
-    if(await reviewQuestion('이어하기 자료를 삭제할까요?',['이 기기의 재개용 악보와 알림만 삭제합니다. 마디별 기록과 학습 데이터는 유지합니다.'],[['cancel','취소'],['yes','삭제']])==='yes')await forgetReview(app,meta.id);
-    return;
-  }
-  if(reply!=='resume'||pendingReview(app)?.id!==meta.id)return;
+    meta.done?'검수한 GP 파일을 다시 저장할 수 있습니다.':meta.ready?'계속하면 PC 아스트라를 통해 원본과 주변 마디, GP 이미지 및 음표 정보를 OpenAI에 전송하고 구독 사용량이 소모됩니다.':'계속하려면 원본을 다시 선택해 주세요.'].filter(Boolean);
+  lines.push('‘아니요’를 누를 때만 이 작업의 안내와 버튼을 숨깁니다.');
   try{
-    const job=await reviewStore(app,'get');
-    if(!job||job.id!==meta.id)throw Error('저장된 원본을 찾지 못했습니다. 같은 원본을 다시 열어 주세요.');
-    const restored=await openReview(job),a=await load();
-    if(pendingReview(app)?.id!==meta.id)return;
-    const out=await verify({...restored,a,app,resuming:meta,current:()=>pendingReview(app)?.id===meta.id});
+    const reply=await reviewQuestion(meta.done?'완료한 기타 검수 결과를 여시겠습니까?':'중지한 기타 검수를 계속하시겠습니까?',lines,[
+      ['later','나중에'],['no','아니요'],['resume',meta.done?'GP 저장':'계속하기',true]]);
+    if(reply==='no'){localStorage.setItem(silenceKey(app),meta.id);return;}
+    if(reply!=='resume')return;
+    if(!meta.ready&&!meta.done)return await requestOriginal(app,meta,pick);
+    const busy=document.createElement('dialog');
+    busy.oncancel=e=>e.preventDefault();
+    busy.dataset.npSkip='';busy.style.cssText='padding:20px;border:1px solid #91bd55;border-radius:14px;color:#173620;background:white';
+    busy.textContent='저장한 악보와 마디 기록을 불러옵니다…';
+    document.body.append(busy);busy.showModal();
+    let job,restored,a;
+    try{
+      job=await reviewStore(app,'get');
+      if(job?.id===meta.id&&!meta.done){restored=await openReview(job);a=await load();}
+    }finally{busy.close();busy.remove();}
+    if(!job||job.id!==meta.id||meta.done&&!job.result)return await requestOriginal(app,meta,pick);
+    if(pendingReview(app)?.id!==meta.id)throw Error('저장된 작업이 바뀌었습니다. 이어하기 버튼에서 다시 확인해 주세요.');
+    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,current:()=>pendingReview(app)?.id===meta.id});
     if(!out)return;
     const name=meta.title.replace(/[\\/:*?"<>|]/g,'_')+' - '+meta.part+'.gp';
     const ready=await finish(out,job,meta,name);
@@ -400,11 +456,13 @@ async function offerReview(app,load,finish){
       const url=URL.createObjectURL(new Blob([ready],{type:'application/octet-stream'})),link=document.createElement('a');
       link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
-    await forgetReview(app,meta.id);
+    if(!meta.done)await markFinished(meta,out);
   }catch(e){
-    await reviewQuestion('검수 기록을 유지했습니다.',[String(e.message||e)], [['ok','확인']]);
-  }
+    const action=await reviewQuestion('검수 기록을 유지했습니다.',[String(e.message||e)], [['later','나중에'],['file','원본 다시 선택',true]]);
+    if(action==='file')await requestOriginal(app,meta,pick);
+  }finally{reviewButton(app,load,finish,pick);}
 }
+
 function wholeGp(a,original,bars){
   const cfg=new a.Settings(),loader=a.importer.ScoreLoader;
   const base=loader.loadScoreFromBytes(original,cfg);
@@ -731,8 +789,9 @@ async function verify(source){
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();
     const done=d.returnValue==='ok'&&current()&&passed.size===count;
-    if(done&&pending&&!source.resuming)forgetReview(pending.app,pending.id).catch(()=>{});
+    if(done&&pending&&!source.resuming)markFinished(pending,bytes).catch(console.warn).finally(()=>reviewHooks.get(pending.app)?.());
     else remember();
+    if(pending)reviewHooks.get(pending.app)?.();
     resolve(done?bytes:null);};});
   stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
   d.oncancel=e=>{e.preventDefault();stop.click();};
@@ -830,7 +889,7 @@ async function verify(source){
         await saveReview(source,pending);
         pending.ready=true;
       }catch(_){panel.log('재개용 원본 저장 실패 · 다음에 같은 원본을 다시 선택해 주세요.');}
-      try{localStorage.setItem(reminderKey(source.app),JSON.stringify(pending));localStorage.setItem('sooho.guitar.legacy.notice','1');}catch(_){saveError=true;}
+      try{localStorage.setItem(reminderKey(source.app),JSON.stringify(pending));}catch(_){saveError=true;}
       if(!alive())return;
     }
     while(alive())try{

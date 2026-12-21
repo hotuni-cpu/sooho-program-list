@@ -701,7 +701,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def allowed(self):
         return (self.headers.get('Origin')==ORIGIN and self.headers.get('Host')==f'{HOST}:{PORT}'
-                and self.path in ['/ready','/status','/review','/sync','/score-review','/song-review'])
+                and self.path in ['/guitar-stems','/ready','/status','/review','/sync','/score-review','/song-review'])
 
     def reply(self,status,data):
         raw=json.dumps(data).encode()
@@ -732,6 +732,9 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200 if self.allowed() else 403,{})
 
     def do_POST(self):
+        if self.path=='/guitar-stems' and self.allowed():
+            import guitar_stems
+            return guitar_stems.handle(self)
         if not self.allowed() or self.headers.get('Content-Type')!='application/json':
             return self.reply(403,{})
         if not LOCK.acquire(False):

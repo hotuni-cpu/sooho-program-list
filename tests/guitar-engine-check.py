@@ -95,3 +95,11 @@ for bad in (rows[1:],rows[:-1]+[[63,'ok']],rows[:-1]+[[64,'invalid']],rows[:-1]+
  except ValueError: pass
  else: raise AssertionError('invalid verdict accepted')
 print('PASS uncertain measures retained, every verdict validated')
+
+repair=dict(whole='write',meters=[[4,4]],images=[url],issues=[[1,'detail']],repair=[[1,':4 (17.1']],syntax=True)
+api['validate_whole'](repair)
+assert 'parser rejected' in api['whole_payload'](repair)[0]['text']
+try: api['validate_whole'](dict(repair,repair=[[2,':4 (17.1']]))
+except ValueError: pass
+else: raise AssertionError('wrong local index accepted')
+print('PASS isolated syntax repair')

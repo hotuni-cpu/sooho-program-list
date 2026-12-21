@@ -458,7 +458,7 @@ async function markFinished(meta,out){
   if(!meta||pendingReview(meta.app)?.id!==meta.id)return;
   const job=await reviewStore(meta.app,'get');
   if(!job||job.id!==meta.id)return;
-  job.result=out;delete job.wholeCandidate;
+  job.result=out;delete job.wholeCandidate;delete job.wholeDraft;
   await reviewStore(meta.app,'put',job);
   if(pendingReview(meta.app)?.id===meta.id)localStorage.setItem(reminderKey(meta.app),JSON.stringify({...meta,done:true,first:meta.count,final:meta.count,remaining:'',at:Date.now()}));
 }
@@ -522,8 +522,28 @@ function wholeGp(a,original,bars){
     return '\\ts '+m.timeSignatureNumerator+' '+m.timeSignatureDenominator+' '+t;
   });
   if(issues.length)return {issues};
-  const parsed=loader.loadAlphaTex('. '+tex.join(' | '),cfg).tracks[0].staves[0].bars;
-  if(parsed.length!==bars.length)throw Error('곡 전체 GP 변환 중 마디 누락');
+  function parse(parts){
+    const score=loader.loadAlphaTex('. '+parts.join(' | '),cfg);
+    const result=score.tracks[0].staves[0].bars;
+    if(result.length!==parts.length||score.tracks.length!==1)throw Error('GP 마디 수 불일치');
+    return result;
+  }
+  let parsed;
+  try{parsed=parse(tex);}
+  catch(_){
+    // Never export the isolated parses. Ties and effects must resolve in the full score.
+    const invalid=[];
+    for(let i=0;i<tex.length;i++){
+      try{parse([tex[i]]);}catch(_){invalid.push(i+1);}
+    }
+    if(!invalid.length){
+      for(let n=2;n<=tex.length;n++){
+        try{parse(tex.slice(0,n));}catch(_){invalid.push(n);break;}
+      }
+    }
+    if(!invalid.length)throw Error('전체 악보 문법을 확인할 수 없습니다. 초안을 유지합니다.');
+    return {issues:invalid.map(id=>[id,'detail']),syntax:invalid};
+  }
   function events(bar){
     return bar.voices.map(v=>v.beats.map(b=>[b.duration,b.dots,b.graceType,b.tupletNumerator,b.tupletDenominator,
       b.notes.map(n=>[n.string,n.fret,n.isTieDestination,n.isHammerPullOrigin,n.isDead,n.isPalmMute,n.slideOutType,
@@ -846,23 +866,26 @@ async function verify(source){
     direct=btn.dataset.mode==='direct';resume.disabled=true;
     panel.start(direct);begin();
   };
-  let retryCandidate=null;
+  let retryCandidate=null,retryDraft=null;
   async function wholeReview(version,session){
     const all=tab.bars.map((_,i)=>i);
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
     const attempted=new Set();
-    let issues=[],candidate=retryCandidate;
-    if(!candidate&&source.resuming&&pending.ready){
+    let issues=[],candidate=retryCandidate,draft=retryDraft;
+    if(!candidate&&!draft&&source.resuming&&pending.ready){
       const job=await reviewStore(pending.app,'get');
-      if(job?.id===pending.id&&job.wholeCandidate)candidate=job.wholeCandidate;
+      if(job?.id===pending.id){
+        candidate=job.wholeCandidate;
+        draft=job.wholeDraft;
+      }
     }
     async function saveCandidate(value){
-      retryCandidate=value;
+      retryCandidate=value;retryDraft=draft;
       if(!pending?.ready)return;
       try{
         const job=await reviewStore(pending.app,'get');
         if(job?.id!==pending.id)return;
-        job.wholeCandidate=value;
+        job.wholeCandidate=value;job.wholeDraft=draft;
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
@@ -878,18 +901,49 @@ async function verify(source){
     while(alive()){
       const signature=JSON.stringify(issues.slice().sort((a,b)=>a[0]-b[0]));
       if(attempted.has(signature)){
-        status('같은 오류가 다시 확인되어 적용 보류 · 검수 기록 유지','wait');return;
+        throw Error('같은 오류가 다시 확인되어 적용 보류 · 검수 기록 유지');
       }
       attempted.add(signature);needsReview.clear();
       if(!candidate){
-        const music=await request('write');
-        if(!alive())return;
-        panel.log('아스트라 6.3 직접 응답 · '+music.bars.length+'마디 수신');
-        const result=wholeGp(a,source.bytes,music.bars);
-        issues=result.issues;
-        if(!issues.length){
-          candidate=result.bytes;
-          await saveCandidate(candidate);
+        if(!draft){
+          const music=await request('write');
+          if(!alive())return;
+          draft=music.bars;
+          panel.log('아스트라 6.3 직접 응답 · '+draft.length+'마디 수신');
+          await saveCandidate(null);
+        }
+        for(let attempt=0;alive();attempt++){
+          const result=wholeGp(a,source.bytes,draft);
+          issues=result.issues;
+          if(!issues.length){
+            candidate=result.bytes;
+            draft=null;
+            await saveCandidate(candidate);
+            break;
+          }
+          const ids=issues.map(([id])=>id-1);
+          needsReview.clear();
+          for(const [id,topic] of issues)needsReview.add(id-1);
+          const label=issues.map(([id,topic])=>id+'마디 '+(result.syntax?'악보 문법':focusNames[topic])).join(' · ');
+          if(attempt>=2)throw Error(label+' 교정 미완료 · 초안 유지');
+          phase='아스트라 6.3 · 오류 마디 교정';
+          activeIds.splice(0,activeIds.length,...ids);
+          status(label+' · '+(count-ids.length)+'마디 유지 · '+(attempt+1)+'차 부분 교정');
+          const images=ids.map(i=>pair(source,i,blank,attempt+1));
+          panel.wait(true);
+          let repair;
+          try{
+            repair=await call({whole:'write',images,meters:ids.map(i=>meters[i]),
+              issues:issues.map(([,topic],i)=>[i+1,topic]),
+              repair:ids.map(i=>[i+1,draft[i]]),syntax:!!result.syntax},session,ctl.signal);
+          }finally{panel.wait(false);activeIds.length=0;}
+          if(!alive())return;
+          if(!Array.isArray(repair.bars)||repair.bars.length!==ids.length)throw Error('부분 교정 마디 누락 · 초안 유지');
+          const next=draft.slice();
+          ids.forEach((id,i)=>{next[id]=repair.bars[i];});
+          draft=next;
+          await saveCandidate(null);
+          panel.log(ids.map(id=>id+1).join(', ')+'마디 교정 수신 · 전체 GP 다시 확인');
         }
       }
       if(candidate&&alive()){

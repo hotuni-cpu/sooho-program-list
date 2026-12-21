@@ -61,3 +61,13 @@ try: test(dict(body,transcribe=True))
 except ValueError: pass
 else: raise AssertionError('GP data leaked to direct mode')
 print('PASS direct transcription, blank comparison area and no input notes')
+
+def with_context(data,**kwargs):
+ assert data['contextMeter']==[4,4] and data['direct'] and data['draft']==[[]]
+ im=Image.open(io.BytesIO(base64.b64decode(data['images'][0].split(',')[1])))
+ assert im.size==(2320,1640)
+ return dict(pages=[dict(same=False,sure=False,beats=[],reason='no evidence')])
+env['review']=with_context
+unknown=test(dict(body,transcribe=True,draft=[[]],context=dict(meter=[4,4],image=url)))['pages'][0]
+assert not unknown['sure'] and not unknown['beats']
+print('PASS marked context supplied without filling an uncertain bar')

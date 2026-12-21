@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 17:56">
+<meta name="sooho-upgrade" content="2026-12-21 18:08">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -298,9 +298,10 @@
 <script src="drum-score.js?v=ef6027c2e308"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="capture7-tab.js?v=ee1770d64755"></script>
-<script src="tabgp.js?v=f2c6678f5bf6"></script>
+<script src="upload-proof.js?v=aec3739a2a54"></script>
+<script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
-<script src="tabscan.js?v=0eef040e3ab3"></script>
+<script src="tabscan.js?v=ee5b4e6e8cdd"></script>
 <script src="tabdraw.js?v=275643c5d47f"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script>
@@ -2667,7 +2668,17 @@ $('pdf').addEventListener('click', async function(){
   this.disabled = false;
 });
 // 저장과 뷰어 적용은 같은 악보, 반복 전개, 영상 시각, PDF를 쓴다.
-async function buildTabGP(captured){
+async function checkedGuitar(bytes,proof,current,extra){
+  if(proof.tab.tuning?.length!==6)return bytes;
+  await loadAT();
+  const part=/기타/.test(S.autoPart)?S.autoPart:'기타';
+  const checked=await window.UploadProof.verify({...proof,bytes,part,a:window.alphaTab,current});
+  if(!checked||!current())throw Error('기타 검수 중지 · 저장하지 않았습니다.');
+  if(checked===bytes || !extra.length)return checked;
+  const verified=await TabGP.unzipEntry(checked,'Content/score.gpif');
+  return TabGP.writeGp(proof.tab,{verifiedGpif:verified,extra});
+}
+async function buildTabGP(captured,reviewInViewer=false){
     if(S.rec && !S.rec.tab){ S.rec = null; S.recKey = ''; }                 // 다시 연 뒤에는 기타프로용 자료를 새로 읽어야 함
     var rec = await ensureRec(); rec.tab.title = $('title').value.trim() || rec.tab.title; rec.tab.artist = $('artist').value.trim();
     var gpTab = rec.tab; if(S.aiTab && S.aiTab.key === S.recKey && radio('draw') === 'new'){ gpTab = S.aiTab.tab; gpTab.title = rec.tab.title; gpTab.artist = rec.tab.artist; }   // 새로 그린 악보와 같은 내용(Claude 가 읽은 것)을 저장
@@ -2688,8 +2699,11 @@ async function buildTabGP(captured){
         lost = Math.max(0,vt.length - gpTab.systems.length);
       }
       if(!plan.ranges.length && !partial && vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
-    const bytes=writeTabGP(gpTab,extra);
-    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,proof:{tab:gpTab,models:rec.models,canvases:S.lines.map(s=>s.rsrc||s.src)},printedBpm:rec.tab.report?.printedBpm};
+    if(partial && gpTab.tuning?.length===6)throw Error('빠진 장면이 있어 기타 악보 적용을 보류합니다.');
+    const lines=S.lines,proof={tab:gpTab,models:rec.models,canvases:lines.map(s=>s.rsrc||s.src)};
+    let bytes=writeTabGP(gpTab,extra);
+    if(!reviewInViewer)bytes=await checkedGuitar(bytes,proof,()=>captured===S.systems && lines===S.lines && rec===S.rec,extra);
+    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,proof,printedBpm:rec.tab.report?.printedBpm};
 }
 function writeTabGP(gpTab,extra){
     var ins = TabGP.INSTRUMENTS[gpTab.instrument] || TabGP.INSTRUMENTS.acoustic;
@@ -2749,7 +2763,8 @@ $('joinedGp').addEventListener('click',async function(){
       Cap7.alignPairedRhythm(rec.tab,rec.models,list);
       const plan=playPlan(lines,rec.tab),tab=playTab(rec.tab,plan);
       bytes=writeTabGP({...tab,title:title||tab.title,artist:artist||tab.artist},[]);
-      summary=tab.bars.length+'마디 · 자동 판독한 음과 박자를 확인해 주세요.';
+      bytes=await checkedGuitar(bytes,{tab,models:rec.models,canvases:list},current,[]);
+      summary=tab.bars.length+(tab.tuning?.length===6?'마디 · 아스트라 대조 완료':'마디 · 자동 판독한 음과 박자를 확인해 주세요.');
     }
     if(!current())return;
     const saved=await TabGP.save(bytes,name,host);
@@ -3135,7 +3150,7 @@ if(cover){
         if(!await reviewScorePages(part,pages,cover.quick,current)||!current()){applyMessage='검토를 중단했습니다. 기존 악보를 유지합니다.';return;}
       }
       const result=drum ? await makeDrumGP(true,true) :
-        (!part || /보컬|건반/.test(part)) ? {} : await buildTabGP(captured);
+        (!part || /보컬|건반/.test(part)) ? {} : await buildTabGP(captured,true);
       if(!result){applyMessage='검토를 취소했습니다. 악보는 변경하지 않았습니다.';return;}
       if(result.partial&&!confirm('일부 장면을 읽지 못했습니다. 누락된 부분이 있는 상태로 적용할까요?')){applyMessage='적용을 취소했습니다.';return;}
       const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});

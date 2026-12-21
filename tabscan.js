@@ -33,7 +33,7 @@
     const b = base();
     const need = (name, src) => root[name] ? Promise.resolve() : load(b + src);
     const score = need('ScoreV3', 'score-v3.js?v=bf19d1335e42').then(() => need('ScoreV4','score-v4.js?v=be44f251c9b8'));
-    const jobs = [score, need('TabGP','tabgp.js?v=f2c6678f5bf6'),
+    const jobs = [score, need('TabGP','tabgp.js?v=a3f5caa0ffd2'),
       need('ScoreLearn','learn.js?v=07084bde24bc').catch(() => null),
       need('NoteBeat','notebeat.js?v=d9dbc822ec95').catch(() => null)];
     readyP = Promise.allSettled(jobs).then(results => {

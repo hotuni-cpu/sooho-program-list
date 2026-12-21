@@ -80,6 +80,19 @@ function faintBars(){
 }
 async function test(){
   faintBars();
+  // The last bar can be a hanging whole rest. Missing ink alone is never proof.
+  for(const rest of [true,false]){
+    const f=picture(),m=D.draft('rest');
+    for(let y=370;y<=460;y++)for(let x=21;x<245;x++){
+      const black=(y>=410&&y<=442&&(y-410)%8===0)||
+        (rest&&x>=126&&x<=138&&y>=418&&y<=422);
+      f.data.set(black?[12,18,30,255]:[213,224,240,255],4*(y*f.w+x));
+    }
+    D.append(m,f);
+    assert.equal(!!m.rests?.[0],rest);
+    assert.equal(m.audit[0].conflict,!rest);
+    if(!rest)assert(D.partHold(m));
+  }
   // Repeated cymbals form a partial sixth horizontal peak above five continuous lines.
   // This synthetic case contains no user sheet pixels or learned answers.
   {

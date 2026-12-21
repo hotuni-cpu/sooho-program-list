@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 15:09">
+<meta name="sooho-upgrade" content="2026-12-21 15:50">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -295,7 +295,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=bf19d1335e42"></script>
-<script src="drum-score.js?v=03f86e4f3620"></script>
+<script src="drum-score.js?v=1ef317ec808b"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="capture7-tab.js?v=ee1770d64755"></script>
 <script src="tabgp.js?v=f2c6678f5bf6"></script>
@@ -1863,7 +1863,10 @@ async function drumDraft(lines,plan,stage5){
     m.preview=plan.order.map(i=>m.preview[i]);
     if(m.grace)m.grace=plan.order.map(i=>m.grace[i]);
     if(m.ghost)m.ghost=plan.order.map(i=>m.ghost[i]);
+    if(m.closeCrash)m.closeCrash=plan.order.map(i=>m.closeCrash[i]);
+    if(m.rolls)m.rolls=plan.order.map(i=>m.rolls[i]);
     if(m.audit)m.audit=plan.order.map(i=>m.audit[i]);
+    if(m.sources)m.sources=plan.order.map(i=>m.sources[i]);
     if(m.pixels)m.pixels=plan.order.map(i=>m.pixels[i]);
     m.starts=[];
   }
@@ -2031,6 +2034,7 @@ async function redrawDrums(my,o){
     if(plan.unknown && !pair)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
     const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:await drumDraft(lines,plan,true);
     const memory=pair?null:await SoohoDrums.recall(m);
+    if(o.review)await loadAT();
     if(o.review && !await SoohoDrums.review(m,o.review))return false;
     await loadAT();
     if(my!==rebuildN || (o.review && !o.review.current()))return;
@@ -2072,6 +2076,7 @@ async function makeDrumGP(stage5,returnOnly=false){
     else{
       const m=await drumDraft(lines,plan,stage5);
       if(returnOnly&&m.stopped)throw Error(SoohoDrums.partHold(m));
+      await loadAT();
       const quick=returnOnly&&cover?.quick;
       if(!await SoohoDrums.review(m,quick?{
         forPart:true,quick:true,destination:quick.destination,

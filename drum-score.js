@@ -270,10 +270,10 @@ function readRow(st){
   }
   // 142는 초안에서만 쓰는 명시적 닫기 표시로 GP에는 42와 표시 위치를 따로 저장한다.
   const label=g>=9&&notes.some(n=>n.id===42)?halfOpenText(st):null;
-  for(const n of notes)if(n.id===42){
+  for(const n of notes)if(n.id===42||n.id===49){
     const x=n.x;
     let hit=42;
-    for(let cy=top-5.6*g;cy<top-2*g;cy+=Math.min(1,.12*g)){
+    for(let cy=top-(n.id===49?7:5.6)*g;cy<top-2*g;cy+=Math.min(1,.12*g)){
       for(let cx=x-.48*g;cx<x+1.12*g;cx+=Math.min(1,.13*g)){
         if(pix(cx,cy)<180){
           const arm=(dx,dy)=>[.12,.19,.26].every(k=>pix(cx+dx*k*g,cy+dy*k*g)<180);
@@ -282,6 +282,7 @@ function readRow(st){
              [-1,1].every(d=>pix(cx+d*.62*g,cy)>175&&pix(cx,cy+d*.60*g)>175)){hit=142;break;}
           continue;
         }
+        if(n.id===49)continue;
         if(label && cx>=label.x-g && cx<=label.x+10*label.h &&
            cy>=label.y-.2*label.h && cy<=label.y+1.2*label.h)continue;
         let filled=0,faint=0;
@@ -296,7 +297,7 @@ function readRow(st){
       }
       if(hit!==42)break;
     }
-    n.id=hit;
+    if(n.id===49)n.close=hit===142;else n.id=hit;
   }
   if(g>=9)for(const hat of notes.filter(n=>[42,46,142].includes(n.id))){
     if(!notes.some(n=>n.id===36&&Math.abs(n.x-hat.x)<.6*g))continue;
@@ -320,6 +321,7 @@ function readRow(st){
   for(const n of notes){
     let p=groups.at(-1);
     if(!p || n.x-p.x>.72*g){p={x:n.x,ids:[]};groups.push(p);}
+    if(n.close)p.close=true;
     if(!p.ids.includes(n.id))p.ids.push(n.id);
   }
   // 같은 기둥의 원 안 X 아래쪽 호를 하이햇으로 한 번 더 세지 않는다.
@@ -552,6 +554,8 @@ function append(m,...args){
   for(const step of passes({},m,...args)){}
 }
 async function inspectDraft(m,work){
+  // 한 오선에서 판독한 동시 타격은 한 기둥에 쓴다. 분리 성부는 AI가 원본에서 확인한 경우만 사용한다.
+  m.shared=true;
   const box=document.createElement('dialog');
   box.style.cssText='padding:20px;border:1px solid #c1d6ac;border-radius:16px;color:#173621;background:white;max-width:88vw';
   box.innerHTML='<b>드럼 악보 자동 재검사</b><p role="status"></p><button type="button" style="padding:10px 22px;border-radius:9px;background:#ffefee;border:1px solid #ba3930;color:#97231c">중지</button> <small>재검사를 멈추고 초안을 남깁니다.</small>';
@@ -578,8 +582,15 @@ function* passes(state,m,frame,time,measureLines,planRow){
     const lines=slices.length===1&&measureLines||row?.lines;
     const start=m.bars.length;
     appendOnce(m,f,y?null:time,lines,row);
+    if(m.shared&&state.full){
+      const c=document.createElement('canvas');c.width=f.w;c.height=f.h;
+      c.getContext('2d').putImageData(new ImageData(f.data,f.w,f.h),0,0);
+      const row={frame:new Promise(resolve=>c.toBlob(resolve,'image/png')),edges:m.edges.slice(start),count:m.bars.length-start};
+      for(let i=start;i<m.bars.length;i++)(m.sources??=[])[i]={row,index:i-start};
+      c.width=c.height=1;
+    }
     const initial=m.bars.slice(start),checks=initial.map(()=>[]),marksDiffer=new Set();
-    const marks=(score,i)=>JSON.stringify([score.ghost?.[i]||[],score.grace?.[i]||[],!!score.rests?.[i]]);
+    const marks=(score,i)=>JSON.stringify([score.ghost?.[i]||[],score.grace?.[i]||[],score.closeCrash?.[i]||[],score.rolls?.[i]||[],!!score.rests?.[i]]);
     // 매번 원본 픽셀에서 출발한다. 재판독에는 첫 판독의 마디선을 강제로 주지 않는다.
     let tries=0;
     const standard=[[1,1.35],[1.25,.92],[1.5,1.2],[1,.83],[1.12,1.6],[1.75,1],[1.4,.86],[.96,1.15],[2,1.3],[1.6,1.1]];
@@ -662,6 +673,7 @@ function compareReadings(m,bars=m.bars){
 // 재판독 대표값이 같아도 일부 판독 실패·기호 충돌·중지·미검사 마디가 있으면 합치지 않는다.
 function partHold(m){
   if(m.stopped)return '재검사를 중지했습니다. 기존 악보와 음원을 유지합니다.';
+  if(m.shared&&(m.proof!==proofKey(m)||!m.audit||m.audit.some(a=>a?.agree!==14)))return '드럼 파트 적용 보류 · AI 원본과 GP 대조가 필요합니다.';
   const v=compareReadings(m);
   if(!m.bars.length||v.checked!==m.bars.length||v.flags.length||v.pct!==100||
      m.audit?.length!==m.bars.length||m.audit.some(a=>!(a?.tries>=3)))
@@ -799,6 +811,16 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
         pos=clamp(pos,0,Math.max(0,16-(a.length-j)*(short.size?1:2)));
         if(aligned)pos=grid[j];
         const slot=slots[pos];
+        // 단독 스네어와 크래시의 기둥을 가로지르는 굵은 사선 한 획. 기둥 하나의 잉크 폭과 구별한다.
+        if(p.ids.length===1&&[38,49].includes(p.ids[0])&&g>=9){
+          const {grey,top,w}=staves[ri],crash=p.ids[0]===49;
+          let ink=0;
+          for(let j=-5;j<=5;j++)for(let z=0;z<=12;z++)
+            if(grey[Math.round(top+g*((crash?-2:.26)+j*.06))*w+Math.round(p.x+g*z*.1)]<175)ink++;
+          if(ink>=(crash?58:72)&&(!p.ghost||a[0]!==p||p.x-bars[i]<(bars[i+1]-bars[i])*.48))
+            ((m.rolls??=[])[m.bars.length]??=[]).push(pos);
+        }
+        if(p.close)((m.closeCrash??=[])[m.bars.length]??=[]).push(pos);
         if(p.grace)((m.grace??=[])[m.bars.length]??=[]).push(pos);
         if(p.ghost)((m.ghost??=[])[m.bars.length]??=[]).push(pos);
         for(const id of p.ids)if(!slot.includes(id))slot.push(id);
@@ -1177,7 +1199,7 @@ function drumCross(heads,a,beat){
         this.moveTo(mid-w,y-h);this.lineTo(mid+w,y+h);
         this.moveTo(mid-w,y+h);this.lineTo(mid+w,y-h);
         this.stroke();
-        if(enclosed){
+        if(enclosed||ids.includes(49)&&steps===-2){
           this.lineWidth=1.45*u;
           this.strokeCircle(mid,y,Math.hypot(w,h)*.93);
         }else if(circle||shut){
@@ -1265,7 +1287,7 @@ function notation(score,a,render=true){
         closeMarks.delete(b);
         for(const n of b.notes){
           const id=drumArt(n),out=midi(n);
-          if(id===42 && (wasOpen||closings.has(bar.index*16+b.displayStart/240)))closeMarks.add(b);
+          if(id===42 && b.text!=='+' && ((wasOpen&&bar.isMultiVoice)||closings.has(bar.index*16+b.displayStart/240)))closeMarks.add(b);
           if(hatIds.includes(id)||id===44)wasOpen=id===46||id===92;
           (n.style??=new M.NoteStyle()).colors.set(M.NoteSubElement.StandardNotationNoteHead,heads.get(out)??(foot(n)?blue:ink));
         }
@@ -1275,16 +1297,23 @@ function notation(score,a,render=true){
 }
 function toGP(m,a){
   if(!m.bars.some(b=>b.some(s=>s.length)))throw Error('입력한 드럼 타격이 없어요.');
-  // 손은 위 성부, 킥과 페달은 아래 성부. 두 성부의 리듬을 따로 묶어 킥이 심벌 기둥에 붙지 않게 한다.
+  // 기존 분리 입력과 새 단일 성부 캡처를 구별한다.
   const settings=new a.Settings(),foot=id=>id===36||id===35||id===44;
   const hands=m.bars.some(b=>b.some(s=>s.some(id=>!foot(id))));
   const feet=m.bars.some(b=>b.some(s=>s.some(foot)));
-  const voices=hands&&feet?[false,true]:[feet];
+  const voices=m.shared?[null]:hands&&feet?[false,true]:[feet];
   const refs=voices.map(()=>[]);
   const tex=voices.map((lower,vi)=>m.bars.map(bar=>{
-    const slots=bar.map(ids=>ids.filter(id=>foot(id)===lower));
+    const slots=lower===null?bar:bar.map(ids=>ids.filter(id=>foot(id)===lower));
     const beat=[],words=[];refs[vi].push(beat);
     for(let i=0;i<16;){
+      if(m.shared&&slots.findIndex(s=>s.length)===11&&i<11){
+        words.push(i===8?'r.8{d}':'r.4');beat.push([]);i+=i===8?3:4;continue;
+      }
+      // 16분 + 8분 + 16분에서 가운데 8분음표를 음표와 쉼표로 쪼개지 않는다.
+      if(m.shared&&i%4===1&&slots[i-1].length&&slots[i].length&&!slots[i+1].length&&slots[i+2].length){
+        words.push('r.8');beat.push(slots[i]);i+=2;continue;
+      }
       let len=1;
       for(const k of [16,8,4,2])if((!slots[i].length||k<=4)&&i%k===0&&!slots.slice(i+1,i+k).some(s=>s.length)){len=k;break;}
       words.push('r.'+16/len);beat.push(slots[i]);i+=len;
@@ -1298,6 +1327,13 @@ function toGP(m,a){
   const kit=a.importer.ScoreLoader.loadScoreFromBytes(sample,settings).tracks[0].percussionArticulations;
   const index=new Map(kit.map((v,i)=>[v.id,i]));
   const track=score.tracks[0];
+  if(m.shared){
+    score.stylesheet.hideDynamics=true;
+    track.percussionArticulations=kit;
+    const ride=kit[index.get(51)],half=kit[index.get(92)],hat=kit[index.get(42)];
+    ride.staffLine=-2;
+    for(const name of ['noteHeadDefault','noteHeadHalf','noteHeadWhole'])half[name]=hat[name];
+  }
   track.playbackInfo.primaryChannel=track.playbackInfo.secondaryChannel=9;
   track.playbackInfo.program=0;
   track.staves[0].showTablature=false;
@@ -1306,13 +1342,19 @@ function toGP(m,a){
   score.title=m.title;
   const closeHats=[];
   m.bars.forEach((bar,i)=>bar.forEach((slot,j)=>{if(slot.includes(142))closeHats.push(16*i+j);}));
-  const reviewPending=!!(m.stopped||m.audit&&partHold(m));
+  const reviewPending=!!(m.stopped||(m.shared||m.audit)&&partHold(m));
   if(m.starts.length||closeHats.length||reviewPending)score.instructions=prefix+JSON.stringify({starts:m.starts,duration:m.duration,closeHats,reviewPending});
   track.staves[0].bars.forEach((bar,i)=>bar.voices.forEach((v,vi)=>v.beats.forEach((bt,j)=>{
     for(const mark of refs[vi][i][j]){
       const id=mark===142?42:mark;
       if(!index.has(id))throw Error('드럼 악기 번호를 찾을 수 없어요.');
       const n=new a.model.Note();n.percussionArticulation=index.get(id);
+      if(m.shared&&m.rolls?.[i]?.includes(bt.displayStart/240)){
+        bt.tremoloPicking=new a.model.TremoloPickingEffect();bt.tremoloPicking.marks=1;
+      }
+      if(m.shared&&id===92&&m.bars[i].findIndex(s=>s.includes(92))===bt.displayStart/240&&
+        (m.bars[i][0].includes(49)||!m.bars[i-1]?.some(s=>s.includes(92))))bt.text='HALF OPEN →';
+      if(m.shared&&(mark===142||id===49&&m.closeCrash?.[i]?.includes(bt.displayStart/240)))bt.text='+';
       if(id===38&&m.ghost?.[i]?.includes(bt.displayStart/240))n.isGhost=true;
       bt.addNote(n);
     }
@@ -1328,7 +1370,7 @@ function toGP(m,a){
       const k=bt.displayStart/240;
       if(!m.grace[i].includes(k)||!m.bars[i][k]?.includes(38))continue;
       const grace=new a.model.Beat(),n=new a.model.Note();
-      grace.id=nextBeat++;grace.duration=16;grace.graceType=a.model.GraceType.OnBeat;
+      grace.id=nextBeat++;grace.duration=16;grace.graceType=m.shared?a.model.GraceType.BeforeBeat:a.model.GraceType.OnBeat;
       n.percussionArticulation=index.get(38);grace.addNote(n);grace.voice=v;
       v.beats.splice(v.beats.indexOf(bt),0,grace);
     }
@@ -1344,6 +1386,16 @@ function toGP(m,a){
   const written=[];
   for(const [i,b] of check.staves[0].bars.entries()){
     const actual=Array.from({length:16},()=>[]),graces=[];
+    if(m.shared){
+      const active=b.voices.filter(v=>v.beats.some(bt=>!bt.isEmpty));
+      const beats=b.voices[0].beats.filter(bt=>!bt.graceType);
+      if(active.length>1||beats.length!==refs[0][i].length||
+        beats.some((bt,j)=>bt.notes.length!==refs[0][i][j].length))
+        throw Error((i+1)+'마디의 동시 타격 또는 쉼표가 분리됐습니다.');
+      if(m.bars[i].findIndex(s=>s.length)===11&&
+        (beats[0].duration!==4||beats[1].duration!==4||beats[2].duration!==8||beats[2].dots!==1))
+        throw Error((i+1)+'마디의 점쉼표를 확인하지 못했습니다.');
+    }
     for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
       const art=check.percussionArticulations[n.percussionArticulation];
       if(bt.graceType&&art?.outputMidiNumber===38){graces.push(bt.displayStart/240);continue;}
@@ -1352,6 +1404,8 @@ function toGP(m,a){
       if(art?.id===92 && art.outputMidiNumber!==46)throw Error('반열림 하이햇 소리를 확인하지 못했어요.');
       actual[bt.displayStart/240].push(art?.id===92?92:art?.outputMidiNumber);
     }
+    if(m.shared&&b.voices[0].beats.filter(bt=>bt.tremoloPicking?.marks===1).map(bt=>bt.displayStart/240).join()!==(m.rolls?.[i]||[]).join())
+      throw Error((i+1)+'마디 트레몰로 기호를 저장하지 못했습니다.');
     if(graces.join()!==(m.grace?.[i]||[]).filter(k=>m.bars[i][k].includes(38)).join())
       throw Error((i+1)+'마디의 꾸밈음을 저장하지 못했어요.');
     if(b.clef!==a.model.Clef.Neutral || actual.some((ids,k)=>ids.sort().join()!==m.bars[i][k].map(id=>id===142?42:id).sort().join()))
@@ -1418,6 +1472,155 @@ function remember(mem,bars,approved,remove){
   else localStorage.removeItem(mem.key);
 }
 // Only the score crops and numeric slots go to the local subscription companion.
+// 승인 대상은 악보 원본과 실제 GP를 다시 연 뒤의 내용이다. 교정하거나 재인식하면 승인을 무효화한다.
+function proofKey(m){
+  return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.shared,m.bpm]);
+}
+async function renderProof(m,a){
+  if(!a)throw Error('악보 엔진을 불러오지 못했습니다.');
+  const family='SoohoDrumProof';
+  if(![...document.fonts].some(f=>f.family===family)){
+    const font=new FontFace(family,'url('+(root.ASSETS?.bravura||'atfont/Bravura.woff2')+')');
+    document.fonts.add(await font.load());
+  }
+  const cfg=new a.Settings();
+  Object.assign(cfg.core,{useWorkers:false,enableLazyLoading:false,engine:'html5'});
+  cfg.display.resources.smuflFontFamilyName=family;
+  cfg.display.barsPerRow=3;
+  const score=a.importer.ScoreLoader.loadScoreFromBytes(toGP(m,a),cfg);
+  notation(score,a);
+  const renderer=new a.rendering.ScoreRenderer(cfg),rows=[];
+  renderer.width=1160;
+  let error;
+  renderer.error.on(e=>error=e);
+  renderer.partialRenderFinished.on(e=>{if(e.renderResult?.width)rows.push(e);});
+  try{
+    renderer.renderScore(score,[0]);
+    if(error)throw error;
+    return m.bars.map((_,i)=>{
+      const b=renderer.boundsLookup.findMasterBarByIndex(i)?.realBounds;
+      const r=b&&rows.find(e=>b.y+b.h/2>=e.y&&b.y+b.h/2<e.y+e.height);
+      if(!r||b.w<=0||b.h<=0)throw Error((i+1)+'마디 GP 화면을 확인할 수 없습니다.');
+      const c=document.createElement('canvas'),g=c.getContext('2d');
+      c.width=Math.ceil(b.w)+6;c.height=Math.ceil(b.h);
+      g.fillStyle='white';g.fillRect(0,0,c.width,c.height);
+      g.drawImage(r.renderResult,3+r.x-b.x,r.y-b.y,r.width,r.height);
+      return c;
+    });
+  }finally{renderer.destroy();}
+}
+// 실패한 줄만 원본 픽셀에서 다시 읽는다. 이전에 통과한 마디는 결코 덮어쓰지 않는다.
+async function recalibrate(m,failed,round,alive,progress,feedback){
+  const rows=new Map();
+  for(const i of failed){
+    const item=m.sources?.[i];
+    if(!item)continue;
+    if(!rows.has(item.row))rows.set(item.row,[]);
+    rows.get(item.row).push([i,item.index]);
+  }
+  let updated=0;
+  for(const [row,targets] of rows){
+    if(!alive())return;
+    const frame=await createImageBitmap(await row.frame);
+    const c=document.createElement('canvas');c.width=frame.width;c.height=frame.height;
+    const ctx=c.getContext('2d');ctx.drawImage(frame,0,0);frame.close();
+    const f={w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};
+    c.width=c.height=1;
+    // AI가 놓친 타격을 찾으면 약한 획을 살리고, 중복 판정은 가는 잡음을 줄인다.
+    // 이전 배율을 그대로 순환하지 않도록 두 축의 간격을 다르게 잡는다.
+    let delta=0;
+    for(const [i] of targets)if(feedback.changes.has(i))
+      delta+=feedback.proposed[i].flat().length-m.bars[i].flat().length;
+    const scale=+(1+.38*((round*.61803398875)%1)).toFixed(4);
+    const contrast=+(1+.24*Math.sin(round*2.4)-Math.sign(delta)*.14).toFixed(4);
+    const alt=variant(f,scale,contrast);
+    const trial=draft('',0),state={full:true};
+    try{
+      for(const step of passes(state,trial,alt,null)){
+        if(!alive())return;
+        progress((targets[0][0]+1)+'마디 포함 · 배율 '+scale+' · 대비 '+contrast+' · '+step);
+        await new Promise(r=>setTimeout(r,20));
+      }
+    }catch{continue;}
+    if(trial.bars.length!==row.count)continue;
+    for(const [i,j] of targets){
+      const a=trial.audit[j];
+      if(!a||a.conflict||a.valid!==14||a.agree!==14||m.audit[i]?.limited||
+        !row.edges[j].every((x,k)=>Math.abs(x-trial.edges[j][k])<.012))continue;
+      // 한 번 통과한 마디는 targets에 포함하지 않는다. AI의 제안은 픽셀 재판독 없이 쓰지 않는다.
+      if(feedback.changes.has(i)&&!equalBar(feedback.proposed[i],trial.bars[j]))continue;
+      m.bars[i]=cloneBar(trial.bars[j]);m.audit[i]=a;
+      for(const key of ['grace','ghost','closeCrash','rolls','rests'])(m[key]??=[])[i]=trial[key]?.[j];
+      updated++;
+    }
+  }
+  return updated;
+}
+async function verifyPart(m,options){
+  const d=document.createElement('dialog');
+  d.style.cssText='border:1px solid #b3caa8;border-radius:16px;padding:20px;width:min(600px,88vw);color:#18391f';
+  d.innerHTML='<b>드럼 원본 ↔ 저장한 GP · 반복 검수</b><p role="status"></p><small>시작하면 마디별 원본·GP 비교 이미지와 타격표를 PC 아스트라를 통해 OpenAI에 전송합니다. 중지하거나 모든 마디가 일치할 때까지 구독 사용량이 소모됩니다.</small><p><button>중지</button> <button>AI 반복 검수 시작</button> <button disabled>파트 적용 보류</button></p>';
+  const [stop,start,apply]=d.querySelectorAll('button'),label=d.querySelector('p');
+  for(const b of [stop,start,apply])b.style.cssText='padding:10px;border:1px solid #9eb998;border-radius:9px;cursor:pointer';
+  stop.style.color='#ad2316';start.style.background='#c9f58f';
+  const ctl=new AbortController();
+  const alive=()=>d.open&&!ctl.signal.aborted&&(!options.current||options.current());
+  let round=0;
+  const progress=t=>label.textContent=round+'차 · '+t;
+  label.textContent='검사 대상 '+m.bars.length+'마디 · 검수 전에는 기존 파트와 음원을 유지합니다.';
+  const wait=ms=>new Promise(resolve=>{
+    const finish=()=>{clearTimeout(timer);ctl.signal.removeEventListener('abort',finish);resolve();};
+    const timer=setTimeout(finish,ms);ctl.signal.addEventListener('abort',finish,{once:true});
+  });
+  stop.onclick=()=>{ctl.abort();m.stopped=true;d.close();};
+  d.oncancel=e=>{e.preventDefault();stop.click();};
+  apply.onclick=()=>{if(alive()&&!partHold(m))d.close('ok');};
+  start.onclick=async()=>{
+    start.disabled=true;
+    const passed=new Set();
+    let feedback;
+    while(alive()){
+      round++;
+      try{
+        if(feedback){
+          const failed=m.bars.map((_,i)=>i).filter(i=>!passed.has(i));
+          progress('판독 설정 갱신 · '+failed.length+'마디');
+          await recalibrate(m,failed,round-1,alive,progress,feedback);
+          feedback=null;
+        }
+        if(!alive())break;
+        progress('GP를 다시 열고 마디별 비교 화면을 만들고 있습니다.');
+        const proof=await renderProof(m,root.alphaTab);
+        if(!alive())break;
+        const result=await compareDrums(m,{proof,signal:ctl.signal,current:alive,progress},{applied:passed});
+        if(!alive())break;
+        if(result.message)throw Error(result.message);
+        feedback=result;
+        m.uncertain=new Set([...result.uncertain,...result.changes]);
+        const flags=new Set(compareReadings(m).flags);
+        m.bars.forEach((_,i)=>{if(!flags.has(i)&&m.audit[i]?.agree===14)passed.add(i);});
+        if(passed.size===m.bars.length){
+          m.proof=proofKey(m);
+          if(!partHold(m)){
+            progress('AI 원본 대조 및 GP 재검사 '+passed.size+'/'+m.bars.length+'마디 일치');
+            apply.disabled=false;apply.textContent='검수한 드럼 파트 적용';return;
+          }
+        }
+        progress('일치 '+passed.size+'/'+m.bars.length+'마디 · '+(result.reason||'판독 불일치')+' · 설정 변경 후 재검사');
+        await wait(5000);
+      }catch(e){
+        if(!alive())break;
+        progress(String(e.message).slice(0,150)+' · 30초 후 재시도');
+        await wait(30000);
+      }
+    }
+    if(d.open)d.close();
+  };
+  document.body.append(d);d.showModal();
+  return new Promise(resolve=>{d.onclose=()=>{ctl.abort();d.remove();resolve(d.returnValue==='ok'&&!partHold(m));};});
+}
+
+
 async function compareDrums(m,options,mem){
   const changes=new Set(),uncertain=new Set(),proposed=m.bars.map(cloneBar);
   const report={changes,uncertain,proposed,checked:0,message:''};
@@ -1438,28 +1641,39 @@ async function compareDrums(m,options,mem){
     options.progress('아스트라 구독 사용 가능 여부를 확인하고 있어요…');
     const status=await call('status',{},'connect',35000);
     if(!status.session)throw Error('아스트라 연결 실패');
-    for(let offset=0;offset<pending.length;offset+=64){
-      const batch=pending.slice(offset,offset+64),images=[];
+    const paired=!!options.proof,limit=paired?8:64;
+    if(paired&&!status.pairedReview)throw Error('PC 아스트라 도우미를 새 버전으로 다시 시작하세요.');
+    for(let offset=0;offset<pending.length;offset+=limit){
+      const batch=pending.slice(offset,offset+limit),images=[];
       for(let start=0;start<batch.length;start+=8){
         const indices=batch.slice(start,start+8);
-        const c=document.createElement('canvas');c.width=1280;c.height=Math.ceil(indices.length/2)*300;
+        const c=document.createElement('canvas');c.width=1280;c.height=(paired?indices.length:Math.ceil(indices.length/2))*300;
         const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,c.width,c.height);
         for(const [n,i] of indices.entries()){
           if(!options.current())throw Error('작업이 변경됐어요.');
           const img=new Image();img.src=m.preview[i];await img.decode();
-          const k=Math.min(624/img.width,258/img.height),left=n%2*640+8,top=Math.floor(n/2)*300;
+          const k=Math.min(624/img.width,258/img.height),left=paired?8:n%2*640+8,top=(paired?n:Math.floor(n/2))*300;
           x.fillStyle='black';x.font='bold 22px sans-serif';x.fillText('#'+(i+1),left,top+24);
           x.drawImage(img,left,top+32,img.width*k,img.height*k);
+          if(paired){
+            const gp=options.proof[i],ratio=Math.min(624/gp.width,258/gp.height);
+            x.fillText('GP #'+(i+1),648,top+24);
+            x.drawImage(gp,648,top+32,gp.width*ratio,gp.height*ratio);
+          }
         }
         images.push(c.toDataURL('image/jpeg',.93));
         c.width=c.height=1;
       }
       if(!options.current())throw Error('작업이 변경됐어요.');
       options.progress('GPT-6.3 Astra가 원본과 타격을 대조하고 있어요 · '+(offset+1)+'~'+(offset+batch.length)+' / '+pending.length+'마디');
-      const result=await call('review',{images,bars:batch.map(i=>({bar:i+1,slots:m.bars[i]}))},status.session,280000);
+      const result=await call('review',{images,paired,bars:batch.map(i=>({bar:i+1,slots:m.bars[i]}))},status.session,280000);
       if(!Array.isArray(result.bars)||result.bars.length!==batch.length)throw Error('아스트라 답변 누락');
       for(const i of batch){
         const matches=result.bars.filter(r=>r?.bar===i+1),r=matches[0],edits=r?.edits;
+        if(paired&&r?.same!==true){
+          report.reason=(i+1)+'마디 · '+String(r?.reason||'AI 확인 필요').slice(0,80);
+          uncertain.add(i);
+        }
         if(matches.length!==1||r.sure!==true||!Array.isArray(edits)||edits.length>16||
             new Set(edits.map(e=>e?.slot)).size!==edits.length||
             !edits.every(e=>Number.isInteger(e?.slot)&&e.slot>0&&e.slot<=16&&validSlot(e.ids))){
@@ -1477,6 +1691,11 @@ async function compareDrums(m,options,mem){
   return report;
 }
 async function review(m,options={}){
+  if(m.shared&&options.forPart){
+    if(m.stopped)return false;
+    m.bpm=suggestTempo(m).bpm;
+    return verifyPart(m,options);
+  }
   const mem=await recall(m);
   const report=options.quick?await compareDrums(m,options,mem):{changes:new Set(),uncertain:new Set(),message:''};
   if(options.current&&!options.current())return false;

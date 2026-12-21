@@ -80,6 +80,23 @@ function faintBars(){
 }
 async function test(){
   faintBars();
+  {
+    const m=D.draft('pickup'),slot=()=>Array.from({length:16},()=>[]);
+    m.shared=true;m.bars=[slot(),slot()];m.ghost=[[11],[]];
+    m.bars[0].splice(11,5,[38],[38],[50],[45],[36]);
+    m.bars[1][0]=[49,36];m.bars[1][2]=[42];m.bars[1][8]=[36];m.bars[1][9]=[50];m.bars[1][11]=[36];m.bars[1][12]=[51];m.bars[1][14]=[92];m.rolls=[[11],[]];
+    const s=a.importer.ScoreLoader.loadScoreFromBytes(D.toGP(m,a),new a.Settings());
+    const [pickup,joined]=s.tracks[0].staves[0].bars;
+    assert.deepEqual(pickup.voices[0].beats.slice(0,3).map(b=>[b.duration,b.dots]),[[4,0],[4,0],[8,1]]);
+    assert.equal(pickup.voices[0].beats[3].tremoloPicking?.marks,1);
+    assert(s.stylesheet.hideDynamics);
+    const kit=s.tracks[0].percussionArticulations;
+    assert.equal(kit.find(a=>a.id===51).staffLine,-2);
+    assert.equal(kit.find(a=>a.id===92).noteHeadDefault,kit.find(a=>a.id===42).noteHeadDefault);
+    assert.equal(joined.voices.length,1);assert.equal(joined.voices[0].beats[0].notes.length,2);
+    assert.equal(joined.voices[0].beats.find(b=>b.displayStart===9*240).duration,8);
+    assert(D.pendingDrums(s),'unverified GP must be blocked');
+  }
   // The last bar can be a hanging whole rest. Missing ink alone is never proof.
   for(const rest of [true,false]){
     const f=picture(),m=D.draft('rest');

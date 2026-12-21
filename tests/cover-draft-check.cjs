@@ -81,16 +81,29 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await hold.waitFor({timeout:30000});
   assert(await hold.isDisabled());
   assert.deepEqual(await p.evaluate(()=>testCover.S.score.tracks.map(t=>t.name)),['Bass']);
-  await f.getByRole('button',{name:'기존 악보 유지'}).click();
+  await f.getByRole('button',{name:'중지'}).click();
   // 대조가 끝난 경우를 모의해 같은 전달 경로의 정상 동작도 검증한다.
   await f.evaluate(()=>{
-    const D=SoohoDrums,inspect=D.inspectDraft;
+    const D=SoohoDrums,inspect=D.inspectDraft,fetch0=window.fetch;
+    window.rounds=0;
+    window.fetch=async(url,o)=>{
+      if(!String(url).startsWith('http://127.0.0.1:47863/'))return fetch0(url,o);
+      const body=JSON.parse(o.body);
+      if(body.bars){
+        if(!body.paired||!body.images?.length)throw Error('missing GP comparison');
+        window.rounds++;
+      }
+      return Response.json({ok:true,model:'gpt-6.3-astra',session:'test',pairedReview:true,
+        bars:body.bars?.map(({bar})=>({bar,sure:true,same:window.rounds>1,edits:[]}))});
+    };
     D.inspectDraft=async(m,work)=>{
       await inspect(m,work);
-      m.audit=m.bars.map(b=>({tries:4,valid:4,agree:4,conflict:false,ref:b.map(s=>s.slice())}));
+      m.audit=m.bars.map(b=>({tries:14,valid:14,agree:14,conflict:false,ref:b.map(s=>s.slice())}));
     };
   });
   await f.locator('#coverApply').click();
+  await f.getByRole('button',{name:'AI 반복 검수 시작'}).click();
+  await f.waitForFunction(()=>window.rounds>=2,null,{timeout:25000});
   await f.getByRole('button',{name:'검수한 드럼 파트 적용'}).click({timeout:30000});
   await p.waitForSelector('#coverVideo',{state:'detached',timeout:30000});
   const result=await p.evaluate(async()=>{const {S,gpExtractSrc}=testCover;const src=await gpExtractSrc(new Uint8Array(await S.curFiles[0].arrayBuffer()));return {tracks:S.score.tracks.map(t=>t.name),pdf:src.length,playing:S.playing}});

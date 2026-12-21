@@ -516,7 +516,7 @@ async function offerReview(app,load,finish,pick){
     }finally{busy.close();busy.remove();}
     if(!job||job.id!==meta.id||meta.done&&!job.result)return await recoverOriginal(app,meta,pick);
     if(pendingReview(app)?.id!==meta.id)throw Error('저장된 작업이 바뀌었습니다. 이어하기 버튼에서 다시 확인해 주세요.');
-    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,current:()=>pendingReview(app)?.id===meta.id});
+    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,savedAudit:job.wholeAudit,savedIssues:job.wholeFix?.audit?job.wholeFix.issues:null,current:()=>pendingReview(app)?.id===meta.id});
     if(!out)return;
     const name=meta.title.replace(/[\\/:*?"<>|]/g,'_')+' - '+meta.part+'.gp';
     const ready=await finish(out,job,meta,name);
@@ -875,8 +875,19 @@ async function verify(source){
   }
   const activeIds=[],needsReview=new Set();
   let pending=source.resuming||null;
+  // Display the saved audit before the PC handshake. Never authorize a pass from this preview.
+  const savedPass=new Set(),savedFirst=new Set(),savedQueue=new Set();
+  let preview=!!(pending?.direct&&Array.isArray(source.savedAudit)&&source.savedAudit.length===count&&
+    source.savedAudit.some(key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key)));
+  if(preview){
+    source.savedAudit.forEach((key,i)=>{
+      if(typeof key==='string'&&/^[0-9a-f]{64}$/.test(key))savedPass.add(i);
+      else savedFirst.add(i);
+    });
+    for(const [id] of source.savedIssues||[])if(savedFirst.has(id-1))savedQueue.add(id-1);
+  }
   function remember(){
-    if(!pending||!initialized)return;
+    if(preview||!pending||!initialized)return;
     try{
       if(pendingReview(pending.app)?.id!==pending.id)return;
       const first=matches.size+passed.size;
@@ -888,6 +899,10 @@ async function verify(source){
   }
   function updateProgress(){
     if(!panel)return;
+    if(preview){
+      panel.paint(savedFirst,savedPass,[],savedQueue,'저장 기록 · 1차 '+(savedFirst.size+savedPass.size)+'마디 · 최종 '+savedPass.size+'마디 · 도우미 연결 후 이어서 검사');
+      return;
+    }
     remember();
     panel.paint(matches,passed,activeIds,needsReview,
       [engine,round?round+'차':'',!initialized?'':saveError?'저장 오류! 창을 닫지 마세요':'자동 저장 '+(matches.size+passed.size)+'마디',
@@ -945,6 +960,14 @@ async function verify(source){
         Object.assign(job,{wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles,meterOverride,meterChecked});
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
+    }
+    if(preview){
+      preview=false;
+      if(verifiedBars.length===count){
+        for(const i of all)if(verifiedBars[i])restored.add(i);else matches.add(i);
+        resumedFirst=count;
+      }
+      updateProgress();
     }
     if(meterOverride)meters.fill(meterOverride);
     const restoredGP=candidate||fix?.reference;
@@ -1317,6 +1340,7 @@ async function verify(source){
       const info=await call({},null,ctl.signal);
       if(!alive())return;
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
+      if(!info.guitarWhole)preview=false;
       if(guitar){
         if(direct&&!info.guitarDirect){
           status('직접 제작에는 TAB-2.3 이상 PC 도우미가 필요합니다.','error');
@@ -1586,6 +1610,10 @@ async function verify(source){
         status('아스트라 6.3 전용 · '+e.message,'error');start.disabled=false;start.hidden=false;return;
       }
       if(!alive()){if(d.open)d.close('stop');return;}
+      if(guitar&&e.http===409){
+        status('PC 도우미가 이전 요청을 처리 중입니다. 3초 후 자동으로 다시 연결합니다.','wait');
+        await pause(3000);continue;
+      }
       if(guitar && !/원본 좌표 누락|마디 수가 달라|원본 마디 영역/.test(e.message)){
         status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message),'wait');
         await pause(30000);continue;

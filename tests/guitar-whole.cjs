@@ -29,11 +29,18 @@ const {chromium,viewerPage}=require('./viewer-browser');
    if(chord.brushType!==a.model.BrushType.BrushDown||chord.fermata?.type!==1||chord.notes.length!==4)throw Error('stroke or fermata lost');
    if(UploadProof.wholeGp(a,bytes,[':2 r',...music.slice(1)]).issues[0][1]!=='rhythm')throw Error('short measure passed');
    const calls=[],orig=window.fetch;
-   let lost=null,recovered=false;
+   let lost=null,recovered=false,previewed=false;
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
      const b=JSON.parse(opt.body);
      const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3'};
+     if(url.endsWith('/status')&&calls.length===6&&!previewed){
+       const grid=document.querySelector('dialog.gpBrief .map');
+       if(grid.querySelectorAll('.ok').length!==62||grid.querySelectorAll('.hold').length!==2)
+         throw Error('saved audit not shown before handshake');
+       previewed=true;
+       return {ok:false,status:409,json:async()=>({error:'busy'})};
+     }
      if(!url.endsWith('/status')){
        if(calls.length===11&&b.perBar){
          if(!lost){
@@ -97,6 +104,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const resumed=UploadProof.offerReview('viewer',async()=>a,async out=>{data=out;return null;});
    document.querySelector('[data-action=resume]').click();
    await Promise.race([resumed,new Promise((_,reject)=>setTimeout(()=>reject(Error(JSON.stringify(calls))),30000))]);
+   if(!previewed)throw Error('busy preview skipped');
    if(!recovered)throw Error('independent retry skipped');
    if(!data)return {calls,error:d.querySelector('.current').textContent,log:d.querySelector('.feed').textContent.slice(0,200)};
    const b=a.importer.ScoreLoader.loadScoreFromBytes(data,cfg).tracks[0].staves[0].bars;

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-22 01:14">
+  <meta name="sooho-upgrade" content="2026-12-22 01:25">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -899,6 +899,9 @@ body.busy-top .busy { position: fixed; top: 4px; z-index: 80; }
   color: #fff; font-size: 22px; font-weight: 600; pointer-events: none;
 }
 
+#auxPad #auxDrop {display:grid;place-content:center;gap:3px;min-height:68px;height:auto;width:100%;border:2px dashed #65a30d;border-radius:12px;background:#f5fce9;color:#28541c;font:700 15px/1.4 system-ui;white-space:normal}
+#auxDrop small {font-size:12px;font-weight:500}
+#auxPad #auxDrop:is(:hover,.over,:focus-visible) {border-color:#367411;background:#dcf7ae}
 /* ---------- page timeline ---------- */
 .timeline {
   position: relative; display: flex; gap: 3px; padding: 6px 16px 0; background: var(--chrome);
@@ -1978,7 +1981,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
     </button>
   </div>
-  <div class="drop" id="drop" hidden>여기에 놓으면 악보를 엽니다 (Guitar Pro · PDF · 이미지)</div>
+  <div class="drop" id="drop" hidden>악보 열기 또는 음원 연결 · 여기에 파일을 놓으세요</div>
   <div class="toast" id="toast" hidden role="status"></div>
   <div class="boot-error" id="bootError" hidden>
     <div>
@@ -26381,6 +26384,7 @@ const GPV_BOOST = (() => {
          오른쪽 전체 높이 서랍, 「제목 + 닫기」 머리줄, 아래만 스크롤, 오른쪽으로 밀면 닫힘, 휴대폰은 화면 전체 */
       const p = document.createElement('aside'); p.id = 'auxPad'; p.className = 'drawer'; p.hidden = true; p.setAttribute('aria-label', '음원 연결');
       p.innerHTML = '<div class="drawer-head"><h2>음원 연결</h2><button type="button" class="btn ax" data-a="x">닫기</button></div><div class="drawer-body">' +
+        '<button type="button" id="auxDrop" data-a="ch">음원·동영상을 여기로 끌어다 놓으세요<small>MP3 · WAV · MP4 등 한 파일 또는 눌러서 선택</small></button>' +
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
         '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span>' +
         '<div id="astraSyncStatus" role="status" style="min-height:22px;line-height:22px;white-space:normal;color:#0756b5">검토 전</div>' +
@@ -26397,8 +26401,6 @@ const GPV_BOOST = (() => {
         '<small>앞은 음원에서 더 이르게, 뒤는 더 늦게 옮겨요. 옮기면 뒷마디를 자동으로 맞춰 재생해요.</small></div>' +
         '<button type="button" data-a="repair-toggle" hidden style="margin:4px 0;color:#0756b5;font-weight:bold"></button>' +
         '<button type="button" data-a="drum-reset">드럼을 공통 싱크로 복원</button><button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></div>' +
-        /* 음원 교체 (12-14 19:54 수호: 「여기에 음원교체 버튼 넣어줘」) — 음원 연결 창 위쪽, 아래의 「📂 소리 파일 바꾸기」와 같은 일 */
-        '<div class="r act"><button type="button" data-a="ch" style="flex:1;min-height:44px;font-weight:700" title="지금 연결된 소리(MP3·동영상)를 다른 파일로 바꿔요">📂 음원 교체</button></div>' +
         /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
         '<div id="auxStem" hidden></div><div id="auxSyncTop" hidden style="display:none">싱크</div>' +
         /* 가사 단추는 메인(「소리 연결」 다음)에만 — 음원 창 것은 뺌 (23:03 수호: 「삭제」) */
@@ -29209,13 +29211,33 @@ const GPV_BOOST = (() => {
 
     // drag & drop
     let dragDepth = 0;
-    window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; el.drop.hidden = false; e.preventDefault(); } });
-    window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
-    window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) el.drop.hidden = true; });
+    function markAudioDrop(on){
+      document.getElementById('auxDrop')?.classList.toggle('over',on);
+    }
+    function resetDrop(){
+      dragDepth=0;el.drop.hidden=true;markAudioDrop(false);
+    }
+    window.addEventListener('dragend',resetDrop);
+    window.addEventListener('blur',resetDrop);
+    window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; el.drop.hidden = !!e.target.closest?.('#auxPad'); e.preventDefault(); } });
+    window.addEventListener('dragover', e => {
+      if(!hasFiles(e))return;
+      e.preventDefault();
+      el.drop.hidden=!!e.target.closest?.('#auxPad');
+      markAudioDrop(!!e.target.closest?.('#auxDrop'));
+    });
+    window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) resetDrop(); });
     window.addEventListener('drop', e => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      dragDepth = 0; el.drop.hidden = true;
+      resetDrop();
+      const files=Array.from(e.dataTransfer.files);
+      const media=f=>auxIsVideo(f)||/^audio\//i.test(f.type)||/\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i.test(f.name);
+      if(e.target.closest?.('#auxPad')||files.some(media)){
+        if(files.length!==1||!media(files[0]))return toast('음원 또는 동영상 한 개만 놓아 주세요. 악보는 음원 창 밖에 놓으세요.');
+        if(AUX.busy||AUX.sep||S.readingScore)return toast('현재 작업이 끝나면 음원을 놓아 주세요.');
+        auxAttach(files[0]);return;
+      }
       openFiles(e.dataTransfer.files);
     });
 

@@ -93,6 +93,28 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const two=UploadProof.verify(fresh);
    active=document.querySelector('dialog[open]:last-of-type');active.querySelectorAll('button')[1].click();
    await waitFor(()=>calls>=3);if(await two!==null)error.push('applied failed final');
+   const pipeline=[];
+   const directArgs={...args,part:'통기타'};
+   const other=UploadProof.row(a.importer.ScoreLoader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars[1]);
+   window.fetch=async(url,opt)=>{
+     if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
+     if(url.endsWith('/status'))return response({session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true});
+     const {transcribe,ids,draft}=JSON.parse(opt.body);
+     pipeline.push(transcribe?'original':'compare');
+     if(transcribe&&draft.some(b=>b.length))error.push('draft exposed');
+     if(!transcribe&&JSON.stringify(draft[0])!==JSON.stringify(fixed))error.push('incorrect GP');
+     return response({pages:ids.map(i=>transcribe?{transcribed:true,same:false,sure:true,beats:i===1?fixed:other}:{same:true,sure:true,beats:[]})});
+   };
+   const direct=UploadProof.verify(directArgs);
+   active=document.querySelector('dialog[open]:last-of-type');
+   const picker=active.querySelector('select');
+   if(picker.value!=='engine'||picker.options.length!==2)error.push('mode picker');
+   picker.value='direct';picker.dispatchEvent(new Event('change'));
+   active.querySelectorAll('button')[1].click();
+   await waitFor(()=>!active.open);
+   const made=await direct;
+   if(!made||JSON.stringify(UploadProof.row(a.importer.ScoreLoader.loadScoreFromBytes(made,cfg).tracks[0].staves[0].bars[0]))!==JSON.stringify(fixed)||
+      pipeline.join()!=='original,compare'||!localStorage.getItem('sooho.guitar.study.v1'))error.push('direct pipeline');
    window.fetch=async()=>response({uploadProof:true,session:'waiting'});
    const waiting=UploadProof.verify(args),buttons=document.querySelector('dialog[open]:last-of-type').querySelectorAll('button');
    buttons[1].click();

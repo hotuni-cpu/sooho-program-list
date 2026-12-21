@@ -48,3 +48,16 @@ assert cached['cached'] and cached['beats']==proposal
 assert test(dict(body,run='reopened'))['pages'][0]['held']
 assert api['GUITAR_STATS']['calls']==2
 print('PASS no second vote or extra call for identical review')
+
+def transcribe(data,**kwargs):
+ assert data['direct'] and data['draft']==[[]] and kwargs['guitar_method']==0
+ img=Image.open(io.BytesIO(base64.b64decode(data['images'][0].split(',')[1])))
+ assert img.convert('L').crop((1600,5,2300,500)).getextrema()[0]>245
+ return stub(None)
+env['review']=transcribe
+direct=test(dict(body,transcribe=True,draft=[[]]))['pages'][0]
+assert direct['transcribed'] and direct['beats']==proposal and not direct['same']
+try: test(dict(body,transcribe=True))
+except ValueError: pass
+else: raise AssertionError('GP data leaked to direct mode')
+print('PASS direct transcription, blank comparison area and no input notes')

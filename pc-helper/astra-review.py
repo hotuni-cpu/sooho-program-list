@@ -118,7 +118,20 @@ BAR_PROMPT = """Review drum score alignment using numeric evidence only. No tool
 
 START_PROMPT = """Review score-to-audio alignment. Numeric data only. No tools. starts rows are [id, audio time of first score bar in ms, onset fit 0..1000, audible attacks, total attacks, first half fit, second half fit]. ID 0 is current. Negative times mean the audio begins after the score, so some attacks are missing. Positive times include an audio intro. Both are valid. Compare both halves, coverage and alternate beats. If one start clearly improves the current fit with sustained support, choose its id as start. Otherwise consider audit rows [id,drum fit ignoring downbeats,improved bars,worse bars,bars checked], 0 current, +/-1..4 whole bars, 9 full realignment. Only pick a nonzero choice from eligible if convincing. Otherwise consider rows [first bar,last bar,shift ms,fit before,fit after,attack count,beat ms] for local improvements by 1-based row index. Choose only ONE of start, choice, or local accept. Do not double-correct. When ambiguous, suggest the best alternate start for manual listening using listen only, no change. Return JSON only {"start":0,"listen":0,"choice":0,"accept":[],"cause":"uncertain"}. For start or choice use cause beat. Local cause early, late, mixed or beat. No change uses uncertain. Data: """
 
+TIMING_PROMPT = """Audit a drum score alignment using only measured timing evidence. Rows are [bar, hitCount, maximum difference between two fitted timelines in ms, median absolute transient error in ms, reliable peak count, mean onset power x1000] followed optionally by [second median absolute error, reliable peaks, mean onset power x1000]. Silent bars are excluded. Return only JSON {"checked":[all supplied bar numbers],"retry":[bar numbers needing reanalysis]}. Inspect every row. Retry any bar with timeline spread >60 ms, median error >40 ms, reliable fraction below 35%, power <240 or unreliable evidence. Different mixes may differ in strength. No tools, no other text. Rows: """
+
+
 def validate_sync(body):
+    if 'timing' in body:
+        rows=body['timing']
+        require(set(body)=={'timing'} and isinstance(rows,list) and 1<=len(rows)<=96,'싱크 검사 범위 오류')
+        last=0
+        for row in rows:
+            require(isinstance(row,list) and len(row) in (6,9) and all(type(v) is int and 0<=v<=100000 for v in row)
+                    and last<row[0] and row[1]>0 and all(row[k]<=row[1] and row[k+1]<=1000 for k in range(4,len(row),3)),
+                    '드럼 검사 수치 오류')
+            last=row[0]
+        return
     rows=body['rows']
     if 'starts' in body:
         starts=body['starts']
@@ -144,6 +157,12 @@ def validate_sync(body):
 
 
 def sync_answer(body, answer):
+    if 'timing' in body:
+        bars=[row[0] for row in body['timing']]
+        checked, retry=answer.get('checked'),answer.get('retry')
+        require(isinstance(checked,list) and isinstance(retry,list) and all(type(i) is int for i in checked+retry)
+                and sorted(checked)==bars and len(set(retry))==len(retry) and set(retry)<=set(bars),'드럼 검토 누락')
+        return dict(ok=True,model=MODEL,checked=bars,retry=retry)
     ids=answer.get('accept')
     require(isinstance(ids,list) and len(ids)<=len(body['rows'])
             and all(type(i) is int and 1<=i<=len(body['rows']) for i in ids)
@@ -205,7 +224,7 @@ def review(body=None, sync=False, score=False, song=False):
                     and v['sandbox']['type']=='readOnly','아스트라 표준 모드 확인 실패')
             thread=v['thread']['id']
             if sync:
-                prompt=SYNC_PROMPT+json.dumps(body['rows'])
+                prompt=TIMING_PROMPT+json.dumps(body['timing']) if 'timing' in body else SYNC_PROMPT+json.dumps(body['rows'])
                 if 'audit' in body:
                     prompt=BAR_PROMPT+json.dumps({k:body[k] for k in ('rows','audit','eligible')})
                 if 'starts' in body:
@@ -307,6 +326,7 @@ class Handler(BaseHTTPRequestHandler):
                 result['sync']=True
                 result['barReview']=True
                 result['pairedReview']=True
+                result['drumTiming']=True
                 result['startReview']=True
                 result['scoreReview']=True
                 result['songReview']=True

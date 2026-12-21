@@ -5,6 +5,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  const page=await b.newPage({viewport:{width:1220,height:844},serviceWorkers:'block'});
  const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8').replace("    createApi();",`    createApi();
     window.T={S,AT,loadScore,microGrid,mockBeat(beats){const old=dbGet,go=syncDoneGo;dbGet=async()=>({beats});syncDoneGo=()=>{};return ()=>{dbGet=old;syncDoneGo=go;}},AUX,auxPanel,auxScoreTimes,drumMixTiming,drumViewTick,drumSyncPanel,syncGo,Core,auxApply,syncSelectedParts,repairProfile,repairHistory,syncOk,algoSaveCur,repairCandidates,applyRepairs,startOptions,syncFirstPosition,syncDoneGo,compareStarts,chooseStart,auxEnvelope};`)
+   .replace(/const useAI=location\.origin[^;]*;/,'const useAI=true;')
    .replace('window.T={S,AT,','window.T={vocalTempoFit,S,AT,')
    .replace('const stpAe = () => {','const stpAe = () => { if(window.testPlayer)return window.testPlayer;')
    .replace("check.disabled=i<0||!AUX.sync||location.origin!=='https://hotuni-cpu.github.io'", "check.disabled=i<0||!AUX.sync")
@@ -35,10 +36,15 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const original=window.fetch;
    window.fetch=async(url,...args)=>{
      if(!String(url).startsWith('http://127.0.0.1:47863/'))return original(url,...args);
-     const body=JSON.parse(args[0].body),data={ok:true,model:'gpt-6.3-astra',sync:true,barReview:true,session:'demo'};
+     const body=JSON.parse(args[0].body),data={ok:true,model:'gpt-6.3-astra',sync:true,barReview:true,drumTiming:true,session:'demo'};
      if(T.reviewStart!=null)data.startReview=true;
      if(url.endsWith('/sync')){
        T.request=body;
+       if(body.timing){
+         T.rounds=(T.rounds||0)+1;
+         const checked=body.timing.map(r=>r[0]);
+         return Response.json({...data,checked,retry:T.rounds===1?[checked[0]]:[]});
+       }
        if(T.reviewStart!=null){
          const id=body.starts?.find(r=>r[0]&&Math.abs(r[1]-T.reviewStart)<40)?.[0];
          return Response.json({...data,accept:[],choice:0,...(T.hold?{listen:id,cause:'uncertain'}:{start:id,cause:'beat'})});
@@ -99,6 +105,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert.match(await go.textContent(),/드럼만/);
  await go.click({timeout:4000});
  await page.waitForFunction(()=>!T.AUX.busy);
+ assert.equal(await page.evaluate(()=>T.rounds),2);
  const after=await page.evaluate(()=>{
    const {AUX,S,drumViewTick}=T;
    const tick=drumViewTick(3840,true),inverse=drumViewTick(tick);
@@ -111,8 +118,11 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
  assert(after.ok);assert(after.part);assert(Math.abs(after.part.pts[0]-1.23)<.05);
  assert.equal(after.bass,3840);assert(Math.abs(after.inverse-3840)<2);assert(after.tick>4100);
  assert(Math.abs(after.events[1][0]-442)<100);
- const saved=await page.evaluate(()=>{
+ // Separately exercise the saved correction profile from the original timings.
+ const saved=await page.evaluate(async()=>{
    T.S.trackIndex=1;T.drumSyncPanel();
+   await T.syncSelectedParts(true,false);
+   await T.syncGo();
    T.algoSaveCur();
    const draft=T.repairProfile();
    T.syncOk();T.syncOk();
@@ -131,11 +141,13 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    const silence=new Float32Array(24000*10);
    T.AUX.bytes=new Uint8Array(T.Core.synthToWav(silence,silence,1,24000));
  });
+ const beforeSilence=await page.evaluate(()=>T.events());
  assert.equal(await page.locator('[data-a="drum-go"]').count(),0);
  assert.equal(await page.locator('#drumSyncScope [data-a="syncgo"]').count(),1);
  await go.click({timeout:4000});
+ await page.locator('dialog[open] button').filter({hasText:'중지'}).click({timeout:4000});
  await page.waitForFunction(()=>!T.AUX.busy);
- assert.deepEqual(await page.evaluate(()=>T.events()),after.events);
+ assert.deepEqual(await page.evaluate(()=>T.events()),beforeSilence);
  await page.click('[data-a="drum-reset"]',{timeout:4000});
  assert.deepEqual(await page.evaluate(()=>T.events()),before.events);
  const rerun=await page.evaluate(async()=>{

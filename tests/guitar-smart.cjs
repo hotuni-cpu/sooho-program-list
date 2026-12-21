@@ -4,7 +4,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  const browser=await chromium.launch();
  try{
  {
- for(const mode of ['fast','smart','stall']){
+ for(const mode of ['apply','fast','smart','stall']){
  const page=await viewerPage(browser);
  await page.route('**/Bravura.woff2*',r=>r.fulfill({path:path.join(__dirname,'../atfont/Bravura.woff2'),headers:{'access-control-allow-origin':'*'}}));
  await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
@@ -39,7 +39,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    let saved='',first=false;
    HTMLAnchorElement.prototype.click=function(){saved=this.download};
    const run=UploadProof.verify(args),d=document.querySelector('dialog.gpBrief');
-   d.querySelector('[data-mode='+(mode==='stall'?'smart':mode)+']').click();
+   d.querySelector('[data-mode='+(mode==='stall'?'smart':mode==='apply'?'fast':mode)+']').click();
    for(let j=0;j<200&&d.open;j++){
      if(!d.querySelector('.draftActions').hidden&&!first){
        first=true;
@@ -53,12 +53,29 @@ const {chromium,viewerPage}=require('./viewer-browser');
           JSON.parse(localStorage.getItem('sooho.guitar.suspect.v1')||'[]').length!==1)throw Error('draft or learning');
        d.querySelector('.draftSave').click();
        if(!saved.endsWith('.gp')||!d.open)throw Error('draft applied');
+       if(mode==='apply'){
+         const apply=d.querySelector('.applyDraft');
+         if(apply.hidden)throw Error('apply missing');
+         for(const action of ['cancel','useDraft']){
+           apply.click();
+           document.querySelector('.guitarContinue [data-action='+action+']').click();
+           for(let wait=0;wait<100&&(document.querySelector('.guitarContinue')||action==='useDraft'&&d.open);wait++)await new Promise(r=>setTimeout(r,20));
+           if(action==='cancel'&&!d.open)throw Error('cancel applied');
+         }
+         break;
+       }
        d.querySelector('.continueSmart').click();
      }
      await new Promise(r=>setTimeout(r,50));
    }
    if(d.open)d.querySelector('button').click();
    const out=await run;
+   if(mode==='apply'){
+     if(!out)throw Error(JSON.stringify([d.returnValue,d.innerText,calls]));
+     const bar=a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).tracks[0].staves[0].bars[4];
+     const data=JSON.parse(localStorage.getItem('sooho.guitar.device.v1'));
+     return {ok:bar.voices[0].beats[0].notes[0].fret===7&&!data.scores.length&&data.drafts.length===1,calls};
+   }
    if(mode==='stall')return {ok:!out&&first&&saved.endsWith('.gp'),calls};
    const again=UploadProof.verify(args),next=document.querySelector('dialog.gpBrief[open]');
    const history=JSON.parse(localStorage.getItem('sooho.guitar.device.v1'));
@@ -79,6 +96,10 @@ const {chromium,viewerPage}=require('./viewer-browser');
  },mode);
  console.log(mode,result);
  assert.ok(result.ok);
+ if(mode==='apply'){
+   assert.deepEqual(result.calls,[['write',8]]);
+   await page.close();continue;
+ }
  if(mode==='stall'){
    assert.deepEqual(result.calls,[['write',8],['check',4],['write',1],['check',1]]);
    await page.close();continue;

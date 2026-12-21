@@ -76,7 +76,7 @@ header{position:sticky;top:0;z-index:5;background:#f4f7ef;flex-wrap:wrap;padding
 </div>
 <div class="line"><button type="button" id="pick">📁 저장 폴더 선택</button><span id="folder">브라우저 기본 다운로드 폴더</span>
 <button type="button" id="resetDir" hidden>기본값으로</button></div>
-<div id="tip" role="status">완료 후 저장 버튼을 누르세요.</div>
+<div id="tip" role="status">완료되면 이 기기에서 다운로드가 시작됩니다.</div>
 <div id="limit" role="status" hidden></div>
 <div style="font-size:13px;margin-top:8px"> 로그인·PC 설치 없이 사용할 수 있습니다. 서버 절전 또는 30분 후 임시 파일이 삭제됩니다.</div>
 </form>
@@ -109,7 +109,7 @@ function setDir(handle){
  dir=handle;
  $('folder').textContent=dir?dir.name:'브라우저 기본 다운로드 폴더';
  $('resetDir').hidden=!dir;
- $('tip').textContent=dir?(phone?'MP4 · MP3 · M4A → '+(dir.name==='sooho-program'?'sooho-program/youtube':'youtube'):'완료 후 ‘폴더에 저장’을 누르세요. 이 화면을 닫으면 폴더 선택이 해제됩니다.'):phone?mobileTip:'완료 후 ‘기기에 저장’을 누르세요. D:\\다운로드에 저장하려면 브라우저 다운로드 위치를 지정하거나 ‘다른 이름으로 저장’을 사용하세요.';
+ $('tip').textContent=dir?(phone?'MP4 · MP3 · M4A → '+(dir.name==='sooho-program'?'sooho-program/youtube':'youtube'):'완료되면 선택한 폴더에 저장합니다. 이 화면을 닫으면 폴더 선택이 해제됩니다.'):phone?mobileTip:'완료되면 이 기기에서 다운로드가 시작됩니다. D:\\다운로드에 저장하려면 브라우저 다운로드 위치를 지정하거나 ‘다른 이름으로 저장’을 사용하세요.';
  prev='';render();
 }
 $('resetDir').onclick=()=>setDir(null);
@@ -241,6 +241,19 @@ function render(){
    list.append(row);
  }
 }
+const requested=new Set();
+function saveReady(){
+ for(const j of jobs){
+  if(!requested.has(j.id)||active(j))continue;
+  requested.delete(j.id);
+  if(j.state!=='완료')continue;
+  if(dir){storeFile(j,dir);continue}
+  const a=document.createElement('a');
+  a.download=j.title;a.href='/file/'+j.id;
+  document.body.append(a);a.click();a.remove();
+  note('브라우저에 저장을 요청했습니다. 시작되지 않으면 ‘기기에 저장’을 누르세요.');
+ }
+}
 async function api(action,extra={}){
  const n=++seq;
  try{
@@ -267,6 +280,7 @@ async function api(action,extra={}){
     }
     throw Error(data.error||'새로고침해서 다시 연결하세요.');
    }
+   if(data.created)requested.add(data.created);
    if(n>=seen){
     seen=n;jobs=data.jobs;
     if(disconnected){note('서버에 다시 연결했습니다.');disconnected=false}
@@ -275,6 +289,7 @@ async function api(action,extra={}){
     if(data.missing.length)note('필요한 도구 · '+data.missing.join(', '),true);
     render();
    }
+   saveReady();
    return true;
  }catch(e){
    if(action==='state'){if(n<seen)return false;disconnected=true;$('health').textContent='재연결 중';$('health').classList.add('bad');note('서버 연결을 자동으로 다시 확인합니다.',true);return false}

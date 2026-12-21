@@ -134,6 +134,8 @@ internal=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect)
 def cobalt_file(j,work):
     global blocked_until
     video=j['kind']=='mp4'
+    limited=Path('/tmp/sooho-rate-limit')
+    limited.unlink(missing_ok=True)
     payload={'url':j['url'],'downloadMode':'auto' if video else 'audio',
              'videoQuality':str(j['height']),'audioFormat':'best',
              'youtubeVideoCodec':'h264','youtubeVideoContainer':'mp4',
@@ -157,8 +159,9 @@ def cobalt_file(j,work):
             code=str(result.get('error',{}).get('code',''))
             if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}',code):
                 code='unknown'
-            if 'rate_limit' in code or 'ratelimit' in code:
+            if limited.exists() or code=='error.api.fetch.rate' or 'rate_limit' in code or 'ratelimit' in code:
                 blocked_until=time.monotonic()+600
+                raise ValueError('유튜브 요청 제한으로 지금 받을 수 없습니다. 10분 후 다시 시도하세요.')
             msg='유튜브에서 로그인 또는 추가 확인을 요구했습니다.' if 'login' in code else '유튜브에서 미디어 정보를 가져올 수 없습니다.'
             raise ValueError(msg+' ('+code+')')
         link=result.get('url','')
@@ -367,7 +370,7 @@ def api():
                 return {'error':str(exc),'cooldown':wait},429,{'Retry-After':str(wait)}
             return {'error':str(exc)},400
         fields=('id','kind','title','url','height','state','pct','detail','at','cancel')
-        return {'cooldown':cooldown(),'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],
+        return {'created':jobs[0]['id'] if action in ('start','retry') else None,'cooldown':cooldown(),'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],
                 'missing':[k for k in required_tools if not tools[k]]}
 
 if __name__=='__main__':
@@ -377,7 +380,7 @@ if __name__=='__main__':
         def supervise():
             while True:
                 env=dict(API_URL=ENGINE,API_LISTEN_ADDRESS='127.0.0.1',API_PORT='9000',DURATION_LIMIT='3600',PATH=os.environ['PATH'],HOME='/tmp',NODE_ENV='production')
-                subprocess.run(['node','src/cobalt'],cwd='/app',env=env)
+                subprocess.run(['node','--require','/srv/sooho/status.cjs','src/cobalt'],cwd='/app',env=env)
                 time.sleep(5)
         threading.Thread(target=supervise,daemon=True).start()
     for target in (worker,cleanup):

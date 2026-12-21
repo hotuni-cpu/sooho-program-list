@@ -18,7 +18,7 @@ final class Download11 implements Runnable {
     private final int height;
     boolean sendToSeven,review;
     Uri saved;
-    String savedName;
+    String savedName,transfer;
     long size;
     private volatile boolean stopped;
     private volatile long lastProgress;
@@ -94,6 +94,13 @@ final class Download11 implements Runnable {
             size=files[0].length();
             savedName=save(files[0]);
             result="저장 완료 · "+folder()+"/"+savedName;
+            if(transfer!=null){
+                if(size>300L*1024*1024)result+=" · 300MB 초과로 PC 전송 생략";
+                else try{
+                    PcTransfer11.send(this,files[0]);transfer=null;
+                    result+=" · PC 11번에서 기기에 저장을 눌러 주세요.";
+                }catch(Exception ex){result+=" · PC 전송 중단. 휴대폰에 파일이 남아 있습니다.";}
+            }
         }catch(Exception|LinkageError e){
             String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
             if(stopped)result="취소했습니다.";
@@ -108,6 +115,7 @@ final class Download11 implements Runnable {
             else if(msg.contains("network")||msg.contains("timed out"))result="인터넷 연결을 확인해 주세요.";
             else result="저장 실패 · "+e.getClass().getSimpleName()+" · 주소와 저장 공간을 확인하세요.";
         }finally{
+            PcTransfer11.abort(transfer);
             File[] files=work.listFiles();if(files!=null)for(File f:files)f.delete();
             work.delete();
             Download11Activity.update(this,result,-1,true);

@@ -517,7 +517,7 @@ function wholeGp(a,original,bars){
   const tex=bars.map((t,i)=>{
     const m=staff.bars[i].masterBar;
     if(typeof t!=='string'||!/^[a-zA-Z0-9 .:(){}+~<>_#-]+$/.test(t)||!t.trim().startsWith(':')){
-      issues.push([i+1,'unclear']);return '';
+      issues.push([i+1,'detail']);return '';
     }
     return '\\ts '+m.timeSignatureNumerator+' '+m.timeSignatureDenominator+' '+t;
   });
@@ -846,16 +846,18 @@ async function verify(source){
     direct=btn.dataset.mode==='direct';resume.disabled=true;
     panel.start(direct);begin();
   };
+  let retryCandidate=null;
   async function wholeReview(version,session){
     const all=tab.bars.map((_,i)=>i);
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
     const attempted=new Set();
-    let issues=[],candidate=null;
-    if(source.resuming&&pending.ready){
+    let issues=[],candidate=retryCandidate;
+    if(!candidate&&source.resuming&&pending.ready){
       const job=await reviewStore(pending.app,'get');
       if(job?.id===pending.id&&job.wholeCandidate)candidate=job.wholeCandidate;
     }
     async function saveCandidate(value){
+      retryCandidate=value;
       if(!pending?.ready)return;
       try{
         const job=await reviewStore(pending.app,'get');
@@ -864,13 +866,13 @@ async function verify(source){
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
-    async function request(kind,proof){
+    async function request(kind,proof,perBar=false){
       phase='아스트라 6.3 · '+(kind==='write'?'곡 전체 제작':'전체 GP 대조');
       activeIds.splice(0,activeIds.length,...all);
       status(version+' · '+count+'마디 전체를 한 번에 '+(kind==='write'?'판독합니다.':'원본과 대조합니다.'));
       const images=all.map(i=>pair(source,i,proof?.[i]||blank,(attempted.size-1)%4));
       panel.wait(true);
-      try{return await call({whole:kind,images,meters,issues},session,ctl.signal);}
+      try{return await call({whole:kind,images,meters,issues,perBar},session,ctl.signal);}
       finally{panel.wait(false);activeIds.length=0;}
     }
     while(alive()){
@@ -896,10 +898,23 @@ async function verify(source){
         const staff=load(candidate).tracks[0].staves[0];
         for(const i of all)if(!passed.has(i))matches.add(i);
         panel.log('아스트라 6.3 전체 악보 수신 · GP 재개방 및 마디 길이 확인 완료');
-        const audit=await request('check',proof);
+        for(let retry=0;alive();retry++){
+          try{
+            const audit=await request('check',proof,retry>0);
+            if(!alive())return;
+            if(!equal(audit.checked,all.map(i=>i+1))||!Array.isArray(audit.issues)||
+              !audit.issues.every(p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=1&&p[0]<=count&&
+                typeof p[1]==='string'&&Object.hasOwn(focusNames,p[1])))throw Error('곡 전체 최종 확인 누락');
+            issues=audit.issues;
+            break;
+          }catch(e){
+            if(!alive())return;
+            if(retry||!/마디별 오류 표시 확인 실패|전체 검수 마디 누락|곡 전체 (응답 형식 오류|최종 확인 누락)/.test(e.message))throw e;
+            status(e.message+' · GP 초안 유지 · 마디별 판정 방식으로 최종 대조 재시도','wait');
+            await pause(1500);
+          }
+        }
         if(!alive())return;
-        if(!equal(audit.checked,all.map(i=>i+1))||!Array.isArray(audit.issues))throw Error('곡 전체 최종 확인 누락');
-        issues=audit.issues;
         if(!issues.length){
           for(const i of all){passed.add(i);accepted.set(i,row(staff.bars[i]));}
           matches.clear();bytes=candidate;studyVerified();status('곡 전체 검수 완료','done');d.close('ok');return;
@@ -976,7 +991,8 @@ async function verify(source){
         if(st.bars.length!==count||score.tracks.length!==1)throw Error('원본과 GP 마디 수가 달라 적용하지 않았습니다.');
         const proof=await root.SoohoDrums.renderPartProof(bytes,a);
         if(!alive())break;
-        if(guitar&&!initialized){
+        const firstInspection=guitar&&!initialized;
+        if(firstInspection){
           status('저장한 마디와 원본·GP 확인 중');
           await restore(st,proof);
           if(!alive())break;
@@ -985,12 +1001,17 @@ async function verify(source){
             panel.log('저장 기록 복원 · 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디 · '+(direct&&info.guitarWhole?'주법을 보존하기 위해 원본 전체를 함께 확인합니다.':'나머지만 검사합니다.'));
             updateProgress();
           }
-          if(direct&&info.guitarWhole){
+        }
+        if(guitar&&direct&&info.guitarWhole){
             engine=info.guitarWhole;
             try{await wholeReview(engine,info.session);}
-            catch(e){if(alive())status('전체 제작 보류 · '+e.message+' · 기존 악보 유지','error');}
+            catch(e){if(alive()){
+              status('검수 중단 · '+e.message+' · 기존 악보 유지','error');
+              start.textContent='검수 다시 시도';start.disabled=false;start.hidden=false;
+            }}
             return;
-          }
+        }
+        if(firstInspection){
           if(passed.size===count){phase='최종 전체 대조';status('저장한 마디 전체 일치','done');d.close('ok');return;}
           if(changed.size){round--;continue;}
         }

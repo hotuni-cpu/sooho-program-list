@@ -30,7 +30,7 @@ const ctx=vm.createContext({
 });
 vm.runInContext([
   part('  function stemInstState(', '  // 파트 하나만 보는 중'),
-  part('  function stemInstHtml(', '  /* 원곡과 악보 길이 견주기 — 1단계'),
+  part('  function guitarMissing(', '  /* 원곡과 악보 길이 견주기 — 1단계'),
   part('  function stemAct(', '  // 지금 마디 한 개의 길이'),
   part('  function auxPanel(show)', '  function auxPanelFill()'),
   'auxPanel(false);stemPanel();'
@@ -82,3 +82,17 @@ mute('inst-guitar'); assert(!AUX.mix.m.guitar); assert(S.tracks[1].mute);
 assert.match(box.innerHTML,/data-all="1"/);
 assert.match(box.innerHTML,/data-grp="1"/);
 console.log('PASS six rows, both controls, four independent mute combinations, volumes and redraw');
+
+assert.match(css,/button\[data-a\]\[aria-pressed="false"\] \{ background:#b52c2c/);
+assert.match(css,/button\[data-a\]\[aria-pressed="true"\] \{ background:transparent/);
+volume('i',0);mute('inst-bass');assert.equal(S.tracks[2].volume,1);
+volume('s',0);mute('mute-bass');assert.equal(AUX.mix.g.bass,1);
+S.sound='audio';S.vol={synth:0};
+ctx.writeMaster=(k,off)=>{assert.equal(k,'synth');assert(!off);S.vol.synth=1};
+ctx.setSound=mode=>S.sound=mode;
+assert(ctx.stemInstState('bass').off);
+mute('inst-bass');assert.equal(S.sound,'mix');assert.equal(S.vol.synth,1);
+assert(!ctx.stemInstState('bass').off);
+AUX.stem.peaks={other:[42]};ctx.stemPanel();
+assert.match(box.innerHTML,/기타가 따로 분리되지/);
+AUX.stem.peaks.guitar=[22];ctx.stemPanel();assert.doesNotMatch(box.innerHTML,/기타가 따로 분리되지/);

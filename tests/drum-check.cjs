@@ -17,6 +17,40 @@ const D=globalThis.SoohoDrums;
   assert(feet.slice(1).every(b=>b.preferredBeamDirection===1));
   assert.deepEqual(timing(),before);
 }
+// 첫 마디의 앞 쉼표와 스네어 괄호, 별도 꾸밈음이 GPIF에서 같은 ID를 공유하면 안 된다.
+{
+  const test=D.draft('pickup'),empty=()=>Array.from({length:16},()=>[]);
+  test.bars=[empty(),empty(),empty()];
+  [38,38,50,45,36].forEach((id,k)=>test.bars[0][11+k]=[id]);
+  test.bars[1][0]=[38];test.bars[1][4]=[37,42];test.bars[1][8]=[92];
+  test.bars[2][0]=[38];
+  test.ghost=[[11]];test.grace=[[],[0],[0]];
+  const t=a.importer.ScoreLoader.loadScoreFromBytes(D.toGP(test,a),new a.Settings()).tracks[0];
+  const hits=t.staves[0].bars.map(bar=>bar.voices.flatMap(v=>v.beats.flatMap(b=>
+    b.notes.map(n=>[b.displayStart/240,t.percussionArticulations[n.percussionArticulation].id,!!n.isGhost,!!b.graceType]))));
+  assert.deepEqual(hits[0].map(h=>h[0]),[11,12,13,14,15]);
+  assert.deepEqual(hits[0][0],[11,38,true,false]);
+  assert.deepEqual(hits.map(row=>row.filter(h=>h[3]).length),[0,1,1]);
+  assert.deepEqual(hits[1].map(h=>h[1]).sort(),[37,38,38,42,92]);
+}
+// 대표 판독 일치율만으로 적용하지 않는다. 보류 기록은 내보낸 GP에도 남는다.
+{
+  const m=D.draft('review');
+  m.bars=[Array.from({length:16},(_,k)=>k===0?[36,42]:[])];
+  m.audit=[{tries:4,valid:4,agree:4,ref:m.bars[0].map(s=>s.slice()),conflict:false}];
+  assert.equal(D.partHold(m),'');
+  const saved=()=>a.importer.ScoreLoader.loadScoreFromBytes(D.toGP(m,a),new a.Settings());
+  assert.equal(D.pendingDrums(saved()),false);
+  m.audit[0].conflict=true;
+  assert.equal(D.compareReadings(m).pct,100);
+  assert(D.partHold(m));
+  assert(D.pendingDrums(saved()));
+  assert.equal(m.verification.partReady,false);
+  m.audit[0].conflict=false;m.stopped=true;
+  assert(D.partHold(m));assert(D.pendingDrums(saved()));
+  m.stopped=false;m.bars[0][2]=[38];
+  assert(D.partHold(m));
+}
 function picture(){
   const w=940,h=510,data=new Uint8ClampedArray(w*h*4);
   function paint(x,y,c){data.set(c? [12,18,30,255]:y<350?[60,75,85,255]:[213,224,240,255],(y*w+x)*4);}

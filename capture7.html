@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 09:19">
+<meta name="sooho-upgrade" content="2026-12-21 14:46">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -295,7 +295,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=1b02bf19311a"></script>
-<script src="drum-score.js?v=a11368f21712"></script>
+<script src="drum-score.js?v=5eef0ceccb6d"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="capture7-tab.js?v=ee1770d64755"></script>
 <script src="tabgp.js?v=f2c6678f5bf6"></script>
@@ -1861,6 +1861,8 @@ async function drumDraft(lines,plan,stage5){
   if(plan.ranges.length){
     m.bars=plan.order.map(i=>m.bars[i].map(slot=>slot.slice()));
     m.preview=plan.order.map(i=>m.preview[i]);
+    if(m.grace)m.grace=plan.order.map(i=>m.grace[i]);
+    if(m.ghost)m.ghost=plan.order.map(i=>m.ghost[i]);
     if(m.audit)m.audit=plan.order.map(i=>m.audit[i]);
     if(m.pixels)m.pixels=plan.order.map(i=>m.pixels[i]);
     m.starts=[];
@@ -2060,7 +2062,8 @@ async function makeDrumGP(stage5,returnOnly=false){
   var host=$(stage5?'saveMsg':'drumStatus'),id=S.capId,trigger=$(stage5?'gp':'drumGp');
   trigger.disabled=true;
   try{
-    const cached=stage5&&S.finished&&S.drumGP;
+    const previous=stage5&&S.finished&&S.drumGP;
+    const cached=previous&&(!returnOnly||previous.verification?.partReady===true)?previous:null;
     const lines=cached&&!(cover?.quick&&returnOnly)?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
     const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
@@ -2068,12 +2071,14 @@ async function makeDrumGP(stage5,returnOnly=false){
     if(cached && !(cover?.quick && returnOnly)){bytes=cached.bytes;count=cached.count;}
     else{
       const m=await drumDraft(lines,plan,stage5);
+      if(returnOnly&&m.stopped)throw Error(SoohoDrums.partHold(m));
       const quick=returnOnly&&cover?.quick;
       if(!await SoohoDrums.review(m,quick?{
-        quick:true,destination:quick.destination,
+        forPart:true,quick:true,destination:quick.destination,
         current:()=>id===S.capId && quick.current() && !S.busy && !S.fromUrl,
         progress:text=>{host.textContent=text;$('coverHint').textContent=text;setSt(text,95);}
-      }:{}))return;
+      }:{forPart:returnOnly}))return;
+      if(returnOnly&&SoohoDrums.partHold(m))throw Error(SoohoDrums.partHold(m));
       await loadAT();
       if(id!==S.capId)return;
       bytes=SoohoDrums.toGP(m,window.alphaTab);verification=m.verification;count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;

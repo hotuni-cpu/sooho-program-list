@@ -82,3 +82,16 @@ for invalid in [dict(checked=list(range(1,64)),issues=[]),dict(checked=list(rang
  except ValueError: pass
  else: raise AssertionError('incomplete check accepted')
 print('PASS 64 measures, one whole-song input and strict complete audit')
+
+audit=dict(whole,whole='check')
+ids=list(range(1,65))
+assert api['whole_answer'](audit,dict(checked=ids,issues=[[64,'unclear']]))['issues']==[[64,'detail']]
+audit['perBar']=True
+rows=[[i,'ok'] for i in ids]
+assert api['whole_answer'](audit,dict(verdicts=rows))['issues']==[]
+assert api['whole_answer'](audit,dict(verdicts=rows[:-1]+[[64,'rest']]))['issues']==[[64,'rest']]
+for bad in (rows[1:],rows[:-1]+[[63,'ok']],rows[:-1]+[[64,'invalid']],rows[:-1]+[[64,[]]]):
+ try: api['whole_answer'](audit,dict(verdicts=bad))
+ except ValueError: pass
+ else: raise AssertionError('invalid verdict accepted')
+print('PASS uncertain measures retained, every verdict validated')

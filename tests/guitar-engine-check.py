@@ -17,7 +17,7 @@ assert len(api['guitar_lines'](pair.crop((0,0,750,540)).convert('L')))==6
 b=io.BytesIO()
 pair.save(b,format='JPEG',quality=95)
 url='data:image/jpeg;base64,'+base64.b64encode(b.getvalue()).decode()
-body=dict(part='기타',ids=[1],method=0,images=[url],draft=[[[4,0,0,[[4,f,'']]] for f in [3,5,8,9]]])
+body=dict(part='기타',ids=[1],feedback=[None],method=0,images=[url],draft=[[[4,0,0,[[4,f,'']]] for f in [3,5,8,9]]])
 def stub(data,**kwargs):
  return dict(pages=[dict(same=False,sure=True,reason='test',beats=[[4,0,0,[[4,f,'']]] for f in [3,5,7,9]])])
 env['review']=stub
@@ -26,3 +26,25 @@ assert test(body)['pages'][0]['held']
 assert api['GUITAR_STATS']['calls']==1
 assert api['GUITAR_STATS']['held']==1
 print('PASS six lines, independent transcription, no duplicate review')
+
+proposal=stub(None)['pages'][0]['beats']
+hint=dict(focus='fret',events=[3],proposed=proposal)
+assert 'unverifiedAlternative' not in api['guitar_hint'](hint,4)
+def followup(data,**kwargs):
+ assert data['hints'][0]['unverifiedAlternative']==proposal
+ assert data['images'][0]!=api['guitar_image'](url,1)
+ return stub(None)
+env['review']=followup
+assert test(dict(body,method=1,feedback=[hint]))['pages'][0]['focus']=='fret'
+assert api['GUITAR_STATS']['feedback']==1
+assert test(dict(body,feedback=None))['waiting']
+try: api['guitar_hint'](dict(hint,focus='invalid'),1)
+except Exception: pass
+else: raise AssertionError('untrusted focus accepted')
+print('PASS feedback, adaptive crop, blind isolation and legacy hold')
+
+cached=test(dict(body,run='reopened'))['pages'][0]
+assert cached['cached'] and cached['beats']==proposal
+assert test(dict(body,run='reopened'))['pages'][0]['held']
+assert api['GUITAR_STATS']['calls']==2
+print('PASS no second vote or extra call for identical review')

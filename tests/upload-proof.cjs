@@ -22,14 +22,20 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const args={a,bytes,tab,part:'일렉기타 1',canvases:[canvas],current:()=>true};
    const batches=[],error=[],response=o=>({ok:true,json:async()=>({ok:true,model:'gpt-6.3-astra',...o})});
    const fixed=[[2,1,0,[[3,5,'']]],[8,0,3,[[2,5,'pm']]],[8,0,3,[[2,7,'pm']]],[8,0,3,[[3,5,'pm']]]];
+   const stats={fret:[[0,4],[0,5],[0,0],[4,0],[5,0],[0,0]]};
+   if(UploadProof.selectMethod(stats,'fret',new Set())!==4||UploadProof.selectMethod(stats,'fret',new Set([4]))!==3||
+      UploadProof.selectMethod(stats,'fret',new Set([4,3]))!==2)error.push('rank did not adapt');
    const orig=window.fetch;
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
-     if(url.endsWith('/status'))return response({session:'fake',uploadProof:true,guitarEngine:'TAB-2.1'});
-     const {draft,images}=JSON.parse(opt.body);
+     if(url.endsWith('/status'))return response({session:'fake',uploadProof:true,guitarEngine:'TAB-2.2',guitarFeedback:true});
+     const {draft,images,feedback,method}=JSON.parse(opt.body);
+     if(batches.length===1&&(feedback[0]?.focus!=='rhythm'||feedback[0]?.events.length!==4||
+       JSON.stringify(feedback[0].proposed)!==JSON.stringify(fixed)||feedback[1]))error.push('feedback mismatch');
+     if(batches.length===4&&(method!==0||feedback[0]?.focus!=='rhythm'||feedback[0]?.proposed.length))error.push('lesson not reused');
      if(!images.every(x=>x.length>5000))error.push('missing proof');
      batches.push(draft.length);
-     return response({pages:draft.map((b,j)=>batches.length<=2&&!j?{same:false,sure:true,reason:'셋잇단음',beats:fixed}:{same:true,sure:true,beats:[]})});
+     return response({pages:draft.map((b,j)=>batches.length<=2&&!j?{same:false,sure:true,reason:'셋잇단음',beats:fixed}:{same:true,sure:true,beats:[],focus:feedback[j]?.focus})});
    };
    const promise=UploadProof.verify(args);
    const d=document.querySelector('dialog[open]:last-of-type'),[stop,start,apply]=d.querySelectorAll('button');
@@ -41,6 +47,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
      ||start.offsetWidth!==width||start.offsetHeight!==height)error.push('running indicator');
 
    for(let j=0;d.open&&j<120;j++)await new Promise(r=>setTimeout(r,100));
+   if(!d.querySelector('details').textContent.includes('프렛')||!d.querySelector('details').textContent.includes('셋잇단음'))error.push('missing explanation');
+   const learned=JSON.parse(localStorage.getItem('sooho.guitar.strategies.v1'));
+   if(learned.ids.length!==6||!learned.stats.rhythm)error.push('learning missing');
    const label=d.querySelector('p').textContent;
    if(d.open)stop.click();
    const out=await promise;

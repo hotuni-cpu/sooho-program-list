@@ -144,6 +144,129 @@ function strategyData(){
   }catch(_){}
   return {stats:{},ids:[]};
 }
+function guitarPanel(d,part,count){
+  d.className='gpBrief';d.setAttribute('data-np-skip','');
+  d.innerHTML=`<style>
+  dialog.gpBrief{width:min(620px,94vw);max-width:none;max-height:92dvh;padding:0;border:1px solid #9cb89d;border-radius:20px;box-shadow:0 20px 70px #132e2440;color:#183529;background:#fff;font:14px/1.5 system-ui,sans-serif;text-align:left;word-break:keep-all;overflow-wrap:anywhere}
+  .gpBrief::backdrop{background:#142b254c}
+  .gpBrief *{box-sizing:border-box}
+  .gpBrief [hidden]{display:none!important}
+  .gpBrief .top,.gpBrief .line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .gpBrief .top{padding:16px 20px;border-bottom:1px solid #deeadc;position:sticky;top:0;background:#fff;z-index:1}
+  .gpBrief .top strong{font-size:19px;display:block}
+  .gpBrief .sub{color:#496551;font-size:13px}
+  .gpBrief .body{padding:16px 20px 20px}
+  .gpBrief button{font:inherit;cursor:pointer;border:1px solid #bdd0bd;background:white;color:#183529;border-radius:10px;padding:9px 14px;min-width:0;width:auto;height:auto;white-space:normal}
+  .gpBrief button:focus-visible{outline:3px solid #397dac;outline-offset:2px}
+  .gpBrief button:hover{border-color:#578d20}
+  .gpBrief .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+  .gpBrief .choices button{display:flex;flex-direction:column;text-align:left;align-items:stretch;padding:15px;gap:8px;border-radius:15px;background:#f6fbe9;border:1px solid #bdd997}
+  .gpBrief .choices button:hover{background:#edfbd2;border-color:#599b25}
+  .gpBrief .choices strong{font-size:18px}
+  .gpBrief .choices .sub{flex:1}
+  .gpBrief .go{padding:9px 6px;background:#baee72;color:#193a17;font-weight:700;border-radius:9px;text-align:center}
+  .gpBrief .choices button:last-child .go{background:#226344;color:white}
+  .gpBrief .resume{display:flex;align-items:center;gap:6px;font-weight:600}
+  .gpBrief input{width:17px;height:17px;accent-color:#478521}
+  .gpBrief .notice{font-size:12px;color:#526257;margin:10px 0 0}
+  .gpBrief .live{background:#f1f9e2;border-radius:12px;padding:12px 14px}
+  .gpBrief .live strong{font-size:16px}
+  .gpBrief .elapsed,.gpBrief .feed time{font-variant-numeric:tabular-nums}
+  .gpBrief .current{margin:6px 0;font-size:14px}
+  .gpBrief .meters{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0 8px}
+  .gpBrief progress{appearance:none;border:0;border-radius:8px;background:#e7eee7;overflow:hidden;width:100%;height:9px;display:block;margin-top:5px;--fill:#7cb529}
+  .gpBrief .meters div:last-child progress{--fill:#207348}
+  .gpBrief progress::-webkit-progress-bar{background:#e7eee7}
+  .gpBrief progress::-webkit-progress-value{background:var(--fill);border-radius:8px}
+  .gpBrief progress::-moz-progress-bar{background:var(--fill);border-radius:8px}
+  .gpBrief .map{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin:10px 0 6px;max-height:138px;overflow:auto}
+  .gpBrief .map span{background:#edf1ee;text-align:center;font:12px/24px system-ui;border-radius:4px}
+  .gpBrief .map .first{background:#d3f5a2}.gpBrief .map .ok{background:#246646;color:white}
+  .gpBrief .map .hold{background:#ffe2b9;color:#873d03}.gpBrief .map .now{background:#235cc2;color:white}
+  .gpBrief .key{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .gpBrief .key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--chip);margin-right:4px}
+  .gpBrief .feed{list-style:none;padding:0;margin:6px 0 12px;max-height:155px;overflow:auto;font-size:13px}
+  .gpBrief .feed li{display:flex;gap:10px;padding:6px 0;border-top:1px solid #e6eee4}
+  .gpBrief .feed time{color:#597467;white-space:nowrap}
+  .gpBrief details{margin-top:10px;font-size:13px}
+  .gpBrief summary{cursor:pointer;font-weight:600}
+  .gpBrief [data-proof-state=running]{animation:soohoProofPulse 2.8s ease-in-out infinite;border-radius:7px;padding:1px 5px}
+  .gpBrief [data-proof-state=wait],.gpBrief [data-proof-state=error]{color:#913d00}
+  @media(max-width:520px){.gpBrief .choices{grid-template-columns:1fr;gap:8px}.gpBrief .choices button{padding:10px;gap:4px}.gpBrief .body,.gpBrief .top{padding:12px}.gpBrief .map{grid-template-columns:repeat(8,minmax(0,1fr))}}
+  @media(prefers-reduced-motion:reduce){.gpBrief [data-proof-state=running]{animation:none}}
+  </style>
+  <div class="top"><div><span class="sub part"></span><strong class="title">기타 GP 제작 방식 선택</strong></div><button type="button" autofocus>닫기</button></div>
+  <div class="body">
+    <section class="choose">
+      <label class="resume"><input type="checkbox" checked>저장한 마디부터 이어서 검사</label>
+      <div class="notice">시작하면 PC 아스트라를 통해 원본·GP 마디 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
+      <div class="choices">
+        <button type="button" data-mode="engine"><strong>엔진 제작 + AI 교정</strong><span class="sub">기존 엔진이 만든 악보를 AI가 교정하고, 어떤 판독법이 효과적이었는지 학습합니다.</span><span class="go">엔진으로 시작 →</span></button>
+        <button type="button" data-mode="direct"><strong>AI 직접 제작</strong><span class="sub">AI가 원본에서 음표를 읽어 GP를 만듭니다. 최종 통과 후 엔진 초안과 비교해 학습합니다.</span><span class="go">AI로 시작 →</span></button>
+      </div>
+      <div class="sub">두 방식 모두 마지막에 전체를 다시 대조합니다. 최종 불일치가 확인되면 1마디부터 재검사하며, 통과 전에는 기존 악보를 유지합니다.</div>
+      <details><summary>자동 저장과 학습 안내</summary>이 브라우저에 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
+    </section>
+    <section class="work" hidden>
+      <div class="live"><div class="line"><strong class="signal"></strong><span class="elapsed"></span></div>
+      <div class="current" role="status"></div><div class="sub clock"></div></div>
+      <div class="meters"><div>1차 확인 <b></b><progress></progress></div><div>최종 통과 <b></b><progress></progress></div></div>
+      <div class="map" aria-label="마디별 진행 상황"></div>
+      <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span></div>
+      <div class="stats sub" style="margin:10px 0"></div>
+      <strong>진행 기록</strong><ol class="feed"></ol>
+      <button type="button" class="retry" hidden>다시 연결</button>
+    </section>
+  </div>`;
+  const q=s=>d.querySelector(s),stop=q('button'),signal=q('.signal'),feed=q('.feed'),map=q('.map');
+  q('.part').textContent=part+' · 총 '+count+'마디';
+  const cells=Array.from({length:count},(_,i)=>{const c=document.createElement('span');c.textContent=i+1;map.append(c);return c;});
+  let since=0,waiting=0,timer,last='';
+  const duration=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+  function tick(){
+    const now=Date.now();
+    q('.elapsed').textContent='경과 '+duration((now-since)/1000);
+    q('.clock').textContent=waiting?'AI 응답 대기 '+duration((now-waiting)/1000)+' · 응답이 오면 결과를 표시합니다.':'';
+  }
+  function log(text){
+    if(!text||text===last)return;
+    last=text;
+    const li=document.createElement('li'),time=document.createElement('time');
+    time.textContent=new Date().toTimeString().slice(0,8);
+    li.append(time,document.createTextNode(text));feed.prepend(li);
+    if(feed.children.length>80)feed.lastChild.remove();
+  }
+  function paint(first,passed,active,held,stats){
+    const totals=[first.size+passed.size,passed.size];
+    q('.meters').querySelectorAll('progress').forEach((bar,j)=>{
+      bar.max=count||1;bar.value=totals[j];bar.previousElementSibling.textContent=totals[j]+' / '+count+' ('+Math.floor(totals[j]*100/(count||1))+'%)';
+    });
+    cells.forEach((c,i)=>{
+      const state=active.includes(i)?'now':passed.has(i)?'ok':first.has(i)?'first':held.has(i)?'hold':'';
+      if(c.className!==state||!c.title){c.className=state;c.title=(i+1)+'마디 · '+({now:'대조 중',ok:'최종 통과',first:'1차 확인',hold:'재검사'}[state]||'대기');}
+    });
+    if(active.length&&map.scrollHeight>map.clientHeight)map.scrollTop=cells[active[0]].offsetTop-cells[0].offsetTop-28;
+    q('.stats').textContent=stats;
+  }
+  d.addEventListener('close',()=>clearInterval(timer));
+  return {stop,signal,log,paint,resume:q('input'),work:q('.work'),retry:q('.retry'),
+    start(direct){
+      q('.choose').hidden=true;q('.work').hidden=false;stop.textContent='중지';
+      q('.title').textContent=direct?'AI 직접 제작':'엔진 제작 + AI 교정';
+      stop.focus();since=Date.now();tick();timer=setInterval(tick,1000);
+      log(q('.title').textContent+' 시작');
+    },
+    wait(on){waiting=on?Date.now():0;tick();},
+    status(text,state,phase){
+      if(state==='idle')return;
+      signal.dataset.proofState=state;
+      signal.textContent=({connect:'PC 연결 중',wait:'검수 대기',error:'적용 보류',done:'검수 완료'})[state]||phase+' · 검수 중';
+      q('.current').textContent=text;
+      if(state!=='running')waiting=0;
+      tick();log(text);
+    }
+  };
+}
 async function verify(source){
   const {a,part,tab,current}=source;
   const guitar=/기타/.test(part) || tab.tuning?.length===6;
@@ -189,17 +312,18 @@ async function verify(source){
     if(ctl.signal.aborted)done();
   });
   const d=document.createElement('dialog'),ctl=new AbortController();
+  const panel=guitar?guitarPanel(d,part,tab.bars.length):null;
+  let stop,start,apply,label;
+  if(panel){
+    stop=panel.stop;start=panel.retry;
+  }else{
   d.style.cssText='width:min(530px,85vw);border:1px solid #92b5a3;border-radius:16px;padding:20px';
   d.innerHTML='<b></b><p role="status"></p><small>시작하면 원본과 GP의 마디 이미지 및 음표 정보를 PC 아스트라를 통해 OpenAI에 전송합니다. 중지 또는 전체 일치까지 구독 사용량이 소모됩니다. 기존 악보는 적용 전까지 유지됩니다.</small><p><button>중지</button> <button>AI 반복 검수 시작</button> <button disabled>검수 후 적용</button></p>';
   d.querySelector('b').textContent=part+' 원본 ↔ GP 반복 검수';
-  const [stop,start,apply]=d.querySelectorAll('button'),label=d.querySelector('p');
+  [stop,start,apply]=d.querySelectorAll('button');label=d.querySelector('p');
   for(const b of [stop,start,apply])b.style.cssText='padding:10px;border:1px solid #89ad9a;border-radius:8px';
-  if(guitar){
-    apply.hidden=true;
-    start.textContent='기타 AI 검수 시작';
-    d.querySelector('small').append(' 1차 검사 후 전체를 최종 대조합니다. 최종 불일치 시 교정과 학습은 보존하고 1마디부터 다시 검사합니다. 새 판독 방법이 없으면 엔진 업데이트를 기다립니다. 이 기기에 식별값과 검증된 검사 항목, 방법별 성공·실패 통계를 저장해 다음 곡의 검사 순서에 반영합니다.');
   }
-  const mode=document.createElement('select'),modeHelp=document.createElement('div');
+  const resume=panel?.resume;
   let direct=false;
   const originalRows=new Map(),studyKey='sooho.guitar.study.v1';
   function study(){
@@ -240,38 +364,12 @@ async function verify(source){
     }
     try{localStorage.setItem(studyKey,JSON.stringify([...results].slice(-2400)));}catch(_){saveError=true;}
   }
-  if(guitar){
-    const box=document.createElement('div'),caption=document.createElement('label');
-    box.style.cssText='margin:12px 0;padding:12px;background:#f2fce6;border:1px solid #c1dfa1;border-radius:10px;color:#213b20';
-    caption.textContent='기타 GP 제작 방식';
-    mode.style.cssText='display:block;width:100%;font:inherit;font-weight:bold;margin:6px 0;padding:8px;border:1px solid #8bb571;border-radius:7px;background:white;color:#193619';
-    mode.add(new Option('기존 엔진으로 제작 · AI 교정 및 학습','engine'));
-    mode.add(new Option('AI 직접 제작 · 완성 후 별도 학습','direct'));
-    modeHelp.style.cssText='font-size:13px;line-height:1.55';
-    mode.onchange=()=>{
-      direct=mode.value==='direct';
-      modeHelp.textContent=(direct?'AI가 원본에서 음표를 읽어 GP를 만듭니다. 최종 통과 후 기존 엔진의 초안과 비교해 오류 유형을 학습합니다.':
-        '기존 엔진이 만든 GP를 AI가 교정합니다. 누적된 판독 성적과 이전 오류를 다음 검사에 반영합니다.')+
-        ' · 직접 제작 학습 기록 '+examples.size+'개';
-      start.textContent=direct?'AI 직접 제작 시작':'기타 AI 검수 시작';
-    };
-    caption.append(mode);box.append(caption,modeHelp);d.insertBefore(box,label);mode.onchange();
-  }
-  const resume=document.createElement('input');
-  resume.type='checkbox';resume.checked=true;
-  if(guitar){
-    const option=document.createElement('label');
-    option.style.cssText='display:block;margin:10px 0;color:#254328';
-    option.append(resume,' 저장한 마디부터 이어서 검사');
-    d.insertBefore(option,d.querySelector('small'));
-    d.querySelector('small').append(' 마디별 확인 횟수와 교정된 음표만 이 브라우저에 자동 저장합니다. 이어서 검사를 끄면 처음부터 재확인합니다.');
-  }
   const report=document.createElement('details'),head=document.createElement('summary'),items=new Map();
   if(guitar){
     head.textContent='AI 지적 사항 · 아직 없음';
     report.style.cssText='margin:8px 0;font-size:13px;color:#254328';
     report.append(head);
-    d.insertBefore(report,d.querySelector('small'));
+    panel.work.append(report);
   }
   function issue(i,msg,stage){
     if(!guitar)return;
@@ -283,6 +381,7 @@ async function verify(source){
       items.set(i,item);
     }
     if(msg)item.dataset.msg=msg;
+    panel.log((i+1)+'마디 · '+stage+' · '+item.dataset.msg.split('\n')[0].slice(0,100));
     item.textContent=(i+1)+'마디 · '+stage+' · '+item.dataset.msg;
     head.textContent='AI 지적 '+items.size+'마디 ▸ '+item.textContent.split('\n')[0].slice(0,95);
     report.insertBefore(item,head.nextSibling);
@@ -412,43 +511,59 @@ async function verify(source){
     }`;
   d.append(style);
   function indicator(state){
-    if(!d.open||start.dataset.proofState===state)return;
+    if(panel||!d.open||start.dataset.proofState===state)return;
     start.dataset.proofState=state;
     start.setAttribute('aria-busy',String(state==='running'||state==='connect'));
     start.textContent=({running:guitar?'기타 AI 검수 중':'AI 반복 검수 중',connect:'연결 중',wait:'검수 대기',done:'검수 완료',error:'다시 연결'})[state];
   }
   function status(t,state='running'){
     if(state!=='idle')indicator(state);
-    label.textContent=(engine?engine+' · ':'')+round+'차 · '+passed.size+'/'+count+'마디 일치 · '+t;
-    if(guitar&&initialized){
-      const first=passed.size+matches.size;
-      label.textContent=engine+' · '+phase+' · 1차 '+first+'/'+count+' · 최종 '+passed.size+'/'+count+
-        ' · 이전 최종 통과 '+restored.size+' · 이번 통과 '+(passed.size-restored.size)+
-        (saveError?' · 저장 오류! 창을 닫지 마세요':' · 자동 저장 '+first+'마디')+
-        (restarts?' · 전체 재시작 '+restarts+'회 ('+lastError+')':'')+' · '+t+
-        ' · 피드백 반영 '+used+'회 · 학습 저장 '+trained+'마디';
-    }
-    source.onStatus?.(label.textContent,state);
+    let brief=(engine?engine+' · ':'')+round+'차 · '+passed.size+'/'+count+'마디 일치 · '+t;
+    if(panel){
+      if(state==='idle')return;
+      panel.status(t,state,phase);
+      updateProgress();
+      brief=phase+' · 1차 '+(matches.size+passed.size)+'/'+count+' · 최종 '+passed.size+'/'+count+' · '+t;
+    }else label.textContent=brief;
+    source.onStatus?.(brief,state);
+  }
+  const activeIds=[],needsReview=new Set();
+  function updateProgress(){
+    if(!panel)return;
+    panel.paint(matches,passed,activeIds,needsReview,
+      [engine,round?round+'차':'',!initialized?'':saveError?'저장 오류! 창을 닫지 마세요':'자동 저장 '+(matches.size+passed.size)+'마디',
+      '이전 최종 통과 '+restored.size+'마디','후보 교정 '+changed.size+'마디',
+      '피드백 반영 '+used+'회',direct?'직접 제작 학습 '+examples.size+'건':'학습 저장 '+trained+'마디',
+      restarts?'전체 재시작 '+restarts+'회 ('+lastError+')':''].filter(Boolean).join(' · '));
   }
   status('미통과 마디만 다시 판독합니다.','idle');
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();resolve(d.returnValue==='ok'&&current()&&passed.size===count?bytes:null);};});
   stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
   d.oncancel=e=>{e.preventDefault();stop.click();};
-  apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
-  start.onclick=async()=>{
-    const rect=start.getBoundingClientRect();
-    Object.assign(start.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',whiteSpace:'nowrap'});
-    start.disabled=true;resume.disabled=true;mode.disabled=true;
+  if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
+  if(panel)for(const btn of d.querySelectorAll('[data-mode]'))btn.onclick=()=>{
+    if(resume.disabled)return;
+    direct=btn.dataset.mode==='direct';resume.disabled=true;
+    panel.start(direct);begin();
+  };
+  start.onclick=begin;
+  async function begin(){
+    if(!panel){
+      const rect=start.getBoundingClientRect();
+      Object.assign(start.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',whiteSpace:'nowrap'});
+    }else start.hidden=true;
+    start.disabled=true;
     if(!count){status('원본 마디가 없습니다. 적용 보류','wait');return;}
     while(alive())try{
-      if(!engine)status('PC 아스트라 연결 중','connect');
+      if(!engine)status('PC 아스트라 도우미와 검수 엔진을 확인합니다.','connect');
       const info=await call({},null,ctl.signal);
+      if(!alive())return;
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(guitar){
         if(direct&&!info.guitarDirect){
           status('직접 제작에는 TAB-2.3 이상 PC 도우미가 필요합니다.','error');
-          start.disabled=false;mode.disabled=false;resume.disabled=false;return;
+          start.disabled=false;start.hidden=false;return;
         }
         if(!info.guitarFeedback){
           status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단','wait');await pause(30000);continue;
@@ -520,7 +635,8 @@ async function verify(source){
           });
           const targets=feedback.map((f,j)=>f?(ids[j]+1)+'마디 '+focusNames[f.focus]+(f.events.length?' ('+f.events.slice(0,4).join(',')+'번째)':''):'').filter(Boolean);
           if(!alive())break;
-          status((guitar?methods[method]+' · ':'')+ids.map(i=>i+1).join(', ')+'마디 대조'+(targets.length?' · 집중 검사 '+targets.join(' / '):'')+' · 후보 교정 '+changed.size+'마디'+(blocked.size?' · 교정 보류 '+[...blocked].slice(0,8).map(n=>n+1).join(', '):''));
+          activeIds.splice(0,activeIds.length,...ids);
+          status((guitar?methods[method]+' · ':'')+ids.map(i=>i+1).join(', ')+'마디 대조'+(targets.length?' · 집중 검사 '+targets.join(' / '):''));
           const images=ids.map(i=>pair(source,i,transcribe?blank:proof[i],styles.get(i)??preferred));
           const draft=ids.map(i=>row(st.bars[i]));
           if(guitar)for(const [j,i] of ids.entries()){
@@ -529,9 +645,12 @@ async function verify(source){
           }
           if(!alive())break;
           const retry=guitar?ids.map(i=>blocked.has(i)?2:seen.has(i)?1:0):null;
+          panel?.wait(true);
           const response=await call({part,images,...(transcribe?{transcribe:true,draft:ids.map(()=>[])}:{draft}),...(retry?{retry,feedback,run,ids:ids.map(i=>i+1),method}:{})},info.session,ctl.signal);
           if(!alive())break;
-          if(guitar&&response.waiting){ids.forEach(i=>reads.set(i,methods.length));continue;}
+          panel?.wait(false);
+          activeIds.length=0;
+          if(guitar&&response.waiting){ids.forEach(i=>reads.set(i,methods.length));panel.log('새 판독 방법을 기다립니다.');updateProgress();continue;}
           if(response.pages?.length!==ids.length)throw Error('검수 응답 누락');
           for(const [j,i] of ids.entries()){
             const r=response.pages[j],style=styles.get(i)??preferred;
@@ -546,7 +665,7 @@ async function verify(source){
                 observations.get(i).push({topic,method,result,id:pendingHashes.get(i)+'.'+topic+'.'+method});
               }
               if(!r.held&&!r.cached&&feedback[j]&&r.focus===feedback[j].focus)used++;
-              if(r.held){seen.delete(i);continue;}
+              if(r.held){seen.delete(i);needsReview.add(i);continue;}
             }
             styles.set(i,(style+1)%4);
             if(transcribe){
@@ -615,7 +734,7 @@ async function verify(source){
                 if(!failed.has(i))failed.set(i,new Set());
                 failed.get(i).add(pendingHashes.get(i));
               }
-              restartAll(i);
+              restartAll(i);needsReview.add(i);panel.log(lastError);
               if(r.beats?.length&&!equal(r.beats,draft[j]))seen.set(i,r.beats);
               reason=lastError;
               break batches;
@@ -644,6 +763,15 @@ async function verify(source){
             bytes=tmp;reads.delete(i);tried.delete(i);blocked.delete(i);changed.add(i);
             checkpoint(i,0,method,r.beats);
           }
+          if(panel){
+            const ok=ids.filter(i=>finalPass?passed.has(i):matches.has(i));
+            const repeats=response.pages.filter(r=>r.held||r.cached).length;
+            if(repeats)panel.log('동일한 판독 요청 '+repeats+'건은 새 AI 호출 없이 처리했습니다.');
+            for(const i of ids)if(ok.includes(i))needsReview.delete(i);else needsReview.add(i);
+            panel.log(ids.map(i=>i+1).join(', ')+'마디 · '+(finalPass?'최종 통과 ':'1차 확인 ')+ok.length+'개'+
+              (ids.length>ok.length?' · 재검사 '+(ids.length-ok.length)+'개':''));
+            updateProgress();
+          }
         }
         if(!alive())break;
         if(passed.size===count){
@@ -654,19 +782,21 @@ async function verify(source){
           if(guitar){d.close('ok');return;}
           apply.disabled=false;apply.textContent='검수한 '+part+' 적용';return;
         }
-        status((reason||'다른 배율로 교차 검사')+' · 미통과 마디 재판독');
+        status(guitar&&matches.size+passed.size===count&&!finalPass?'1차 확인 완료 · 최종 대조 준비 중':
+          (reason||'다른 판독법 준비 중')+' · 미통과 마디 재판독');
         await pause(guitar && round>5?5000:2000);
       }
       if(alive() && guitar)continue;
       if(d.open)d.close('stop');
       return;
     }catch(e){
+      activeIds.length=0;panel?.wait(false);
       if(!alive()){if(d.open)d.close('stop');return;}
       if(guitar && !/원본 좌표 누락|마디 수가 달라|원본 마디 영역/.test(e.message)){
         status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message),'wait');
         await pause(30000);continue;
       }
-      status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message),'error');start.disabled=false;return;
+      status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message),'error');start.disabled=false;start.hidden=false;return;
     }
   };
   document.body.append(d);d.showModal();return finish;

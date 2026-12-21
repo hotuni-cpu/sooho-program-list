@@ -48,6 +48,25 @@ const base=path.resolve(__dirname,'..');
       ctx.fillStyle='#444';ctx.font='18px "Times New Roman"';ctx.fillText(bpm?'= '+bpm:'75',23,47);
       const m=D.draft('연습곡');
       D.append(m,{w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data});
+      if(bpm===92){
+        const f={w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};
+        const stopped=D.draft('중지');
+        await D.inspectDraft(stopped,async add=>{
+          const button=document.querySelector('dialog button');
+          setTimeout(()=>button.click(),18);
+          await add(f);
+          await add(f);
+        });
+        if(!stopped.stopped||stopped.audit.at(-1).tries!==0||stopped.bars.length!==2*m.bars.length||
+           D.compareReadings(stopped).checked||document.querySelector('dialog'))throw Error('재검사 중지 실패');
+        const test=D.draft('영상'),row=Cap7.repeatRow(f,true);
+        await D.inspectDraft(test,add=>add(f,null,row?.lines,row));
+        if(JSON.stringify(test.bars)!==JSON.stringify(m.bars)||!test.audit[0].tries)throw Error('공통 판독 불일치');
+        const fake=D.draft('검사');
+        fake.bars=[m.bars[0]];fake.audit=[{ref:m.bars[0]}];
+        const other=JSON.parse(JSON.stringify(fake.bars));other[0][0].push(999);
+        if(!(D.compareReadings(fake,other).pct<100)||!D.compareReadings(fake,other).flags.length)throw Error('오류 미검출');
+      }
       const result=D.suggestTempo(m);
       if(bpm===126){
         m.starts=[[0,0],[4,8],[8,16]];

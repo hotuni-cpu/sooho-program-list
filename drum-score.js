@@ -62,14 +62,21 @@ function find(frame,layout,minShare=.19){
   }
   // 짧은 빔이 오선 위의 여섯째 줄처럼 보일 때만 긴 선으로 재검사한다.
   // 기존 오선을 모두 보존하고 새 오선마다 심벌과 킥/스네어가 확인돼야 한다.
-  if(minShare===.19 && layout?.strings===6){
+  if(minShare===.19 && (layout?.strings===6 || (!staves.length && !layout?.strings))){
     const strong={}, longer=find(frame,strong,.49);
     const same=(a,b)=>Math.abs(a.top-b.top)<a.gap*.4;
     if(!strong.strings && longer.length>staves.length &&
        staves.every(a=>longer.some(b=>same(a,b))) &&
-       longer.filter(b=>!staves.some(a=>same(a,b))).every(b=>kitRow(readRow(b),.20)) &&
+       longer.filter(b=>!staves.some(a=>same(a,b))).every(b=>{
+         const row=readRow(b);
+         // 라이드의 덧줄이 여섯째 줄로 보이는 경우, 주변 드럼 오선과 같은 크기·폭일 때만 복구한다.
+         return kitRow(row,.20) || (row.cross>=2 && row.bars.length>=3 &&
+           row.groups.filter(g=>g.ids.includes(36)||g.ids.includes(38)).length>=8 &&
+           staves.some(a=>Math.abs(a.gap-b.gap)<b.gap*.08 && Math.abs(a.left-b.left)<3*b.gap &&
+             Math.abs(a.right-b.right)<3*b.gap && kitRow(readRow(a),.35)));
+       }) &&
        longer.filter(b=>kitRow(readRow(b))).length*2>=longer.length){
-      delete layout.strings;
+      if(layout)delete layout.strings;
       return longer;
     }
   }
@@ -343,7 +350,117 @@ function kitRow(r,ratio=.35){
   return r.cross>=4 && r.groups.length>=4 && r.cross>=r.groups.length*ratio &&
     r.groups.filter(q=>q.ids.some(id=>id===36||id===38)).length>=2;
 }
-function append(m,frame,time,measureLines,planRow){
+// PDF, 사진, 영상에서 같은 행 경계와 재판독 규칙을 사용한다.
+function rowSlices(frame){
+  const staves=find(frame,{});
+  if(staves.length<2)return [{y:0,end:frame.h,g:staves[0]?.gap}];
+  let y=0;
+  return staves.map((st,k)=>{
+    const next=staves[k+1],end=next?Math.round((st.top+4*st.gap+next.top)/2):frame.h;
+    const row={y,end,g:st.gap};y=end;return row;
+  });
+}
+function variant(f,k,contrast){
+  const w=Math.round(f.w*k),h=Math.round(f.h*k),data=new Uint8ClampedArray(w*h*4);
+  const xs=Array.from({length:w},(_,x)=>Math.min(f.w-1,Math.floor((x+.5)/k)));
+  for(let y=0,j=0;y<h;y++){
+    const row=Math.min(f.h-1,Math.floor((y+.5)/k))*f.w;
+    for(let x=0;x<w;x++){
+      const i=(row+xs[x])*4,v=(f.data[i]+2*f.data[i+1]+f.data[i+2])/4;
+      data[j]=data[j+1]=data[j+2]=(v-160)*contrast+160;j+=3;data[j++]=255;
+    }
+  }
+  return {w,h,data};
+}
+// 동기 판독은 테스트와 외부 호출용이고 화면에서는 매 회차마다 제어권을 돌려준다.
+function append(m,...args){
+  for(const step of passes({},m,...args)){}
+}
+async function inspectDraft(m,work){
+  const box=document.createElement('dialog');
+  box.style.cssText='padding:20px;border:1px solid #c1d6ac;border-radius:16px;color:#173621;background:white;max-width:88vw';
+  box.innerHTML='<b>드럼 악보 자동 재검사</b><p role="status"></p><button type="button" style="padding:10px 22px;border-radius:9px;background:#ffefee;border:1px solid #ba3930;color:#97231c">중지</button> <small>재검사를 멈추고 초안을 남깁니다.</small>';
+  const button=box.querySelector('button'),label=box.querySelector('p'),state={};
+  button.onclick=()=>{state.stop=m.stopped=true;button.disabled=true;label.textContent='재검사 중지 · 남은 줄은 한 번만 읽고 있습니다.';};
+  box.oncancel=e=>{e.preventDefault();button.click();};
+  document.body.append(box);
+  try{
+    box.showModal();
+    await work(async(...args)=>{
+      for(const step of passes(state,m,...args)){
+        if(!state.stop)label.textContent=step;
+        await new Promise(resolve=>setTimeout(resolve,12));
+      }
+    });
+  }finally{box.remove();}
+}
+function* passes(state,m,frame,time,measureLines,planRow){
+  yield (m.bars.length+1)+'마디부터 원본 판독 중';
+  const slices=rowSlices(frame);
+  for(const {y,end} of slices){
+    const f=slices.length===1?frame:{w:frame.w,h:end-y,data:frame.data.subarray(y*frame.w*4,end*frame.w*4)};
+    const row=(slices.length===1&&planRow)||root.Cap7?.repeatRow(f,true);
+    const lines=slices.length===1&&measureLines||row?.lines;
+    const start=m.bars.length;
+    appendOnce(m,f,y?null:time,lines,row);
+    const initial=m.bars.slice(start),checks=initial.map(()=>[]);
+    // 매번 원본 픽셀에서 출발한다. 재판독에는 첫 판독의 마디선을 강제로 주지 않는다.
+    let tries=0;
+    for(const [scale,contrast] of [[1,1.35],[1.25,.92],[1.5,1.2],[1, .83],[1.12,1.6],[1.75,1],[1.4,.86],[.96,1.15],[2,1.3],[1.6,1.1]]){
+      if(f.w*f.h*scale*scale>14000000)continue;
+      if(state.stop)break;
+      yield (start+1)+'~'+m.bars.length+'마디 · '+(tries+1)+'차 재검사';
+      if(state.stop)break;
+      tries++;
+      const alt=draft('',0);
+      try{
+        const other=variant(f,scale,contrast);
+        appendOnce(alt,other,null,null,null,true);
+      }catch{continue;}
+      if(alt.bars.length!==initial.length)continue;
+      alt.bars.forEach((b,i)=>{
+        const edges=m.edges[start+i];
+        if(edges.every((x,j)=>Math.abs(x-alt.edges[i][j])<.012))checks[i].push(b);
+      });
+      if(checks.every((votes,i)=>votes.length>=3&&votes.every(b=>equalBar(b,initial[i]))))break;
+    }
+    (m.audit??=[]);
+    initial.forEach((b,i)=>{
+      const votes=checks[i],counts=new Map();
+      for(const v of votes){
+        const key=JSON.stringify(v.map(slot=>[...slot].sort()));
+        const group=counts.get(key)||{n:0,bar:v};group.n++;counts.set(key,group);
+      }
+      const [best,next]=[...counts.values()].sort((a,b)=>b.n-a.n);
+      const winner=best?.n>=2&&best.n>(next?.n||0)?best:null;
+      const conflict=votes.length!==tries||tries<3||votes.some(v=>!equalBar(b,v))||!b.some(s=>s.length);
+      // 한 타격만 다르고 다양한 조건에서 압도적으로 일치할 때만 초안 보정. 검토 표시는 유지한다.
+      const ref=winner?.bar;
+      const diff=ref&&b.reduce((n,s,j)=>n+s.filter(x=>!ref[j].includes(x)).length+ref[j].filter(x=>!s.includes(x)).length,0);
+      const changed=!state.stop&&diff===1&&winner.n>=6&&winner.n>=tries*.8&&b.flat().length>=4;
+      if(changed)m.bars[start+i]=cloneBar(ref);
+      m.audit[start+i]={tries,valid:votes.length,agree:winner?.n||0,ref,conflict,original:changed?b:null};
+    });
+  }
+}
+function compareReadings(m,bars=m.bars){
+  let same=0,total=0,checked=0,matched=0;
+  const flags=[];
+  bars.forEach((bar,i)=>{
+    const a=m.audit?.[i],ref=a?.ref;
+    if(!ref||a.conflict||!equalBar(bar,ref))flags.push(i);
+    if(!ref)return;
+    checked++;if(equalBar(bar,ref))matched++;
+    for(let k=0;k<16;k++){
+      const hits=bar[k].filter(id=>ref[k].includes(id)).length;
+      same+=hits;total+=bar[k].length+ref[k].length-hits;
+    }
+  });
+  const pct=total?Math.floor(1000*same/total)/10:null;
+  const label=(m.stopped?'재검사 중지 · ':'')+'검토용 초안 · 자동 보정 '+(m.audit||[]).filter(a=>a?.original).length+'마디 · 재판독 일치율 '+(pct===null?'계산 불가':pct+'% ('+same+'/'+total+'타격)')+' · 비교 '+checked+'/'+bars.length+'마디 · 불확실 '+flags.length+'마디'+(flags.length?' ('+flags.slice(0,12).map(i=>i+1).join(', ')+(flags.length>12?' 외':'')+')':'');
+  return {same,total,checked,matched,flags,pct,label};
+}
+function appendOnce(m,frame,time,measureLines,planRow,checking=false){
   let staves=find(frame,{});
   // 마디 경계가 확인된 영상에서 짧은 빔이 오선 후보에 끼면 긴 선만 골라 다시 확인한다.
   if(!staves.length && measureLines?.length>=2){
@@ -364,7 +481,7 @@ function append(m,frame,time,measureLines,planRow){
       rows[0].bars=edges;
     }
   }
-  if(!m.bars.length&&!m.printedBpm)m.printedBpm=printedTempo(staves[0]);
+  if(!checking&&rows.length&&!m.bars.length&&!m.printedBpm)m.printedBpm=printedTempo(staves[0]);
   if(m.printedBpm)m.bpm=m.printedBpm;
   if(!rows.length)throw Error((m.bars.length+1)+'마디부터 오선이 보이지 않아요. 오선 전체가 선명한 사진이나 캡처를 골라 주세요.');
   if(Number.isFinite(time)&&time>=0&&(!m.starts.length||m.starts.at(-1)[1]<time))
@@ -422,7 +539,7 @@ function append(m,frame,time,measureLines,planRow){
         for(const id of p.ids)if(!slot.includes(id))slot.push(id);
         pos+=short.has(j)?1:2;
       });
-      if(typeof document!=='undefined'){
+      if(!checking && typeof document!=='undefined'){
         const c=document.createElement('canvas'),x=Math.floor(bars[i]);
         c.width=Math.ceil(bars[i+1])-x+1;c.height=box.h;
         const ctx=c.getContext('2d'),im=ctx.createImageData(c.width,c.height);
@@ -434,6 +551,7 @@ function append(m,frame,time,measureLines,planRow){
         (m.pixels??=[]).push(digest(im.data).then(hash=>hash?cWidth+'x'+cHeight+':'+hash:''));
         ctx.putImageData(im,0,0);m.preview.push(c.toDataURL('image/jpeg',.93));c.width=c.height=1;
       }
+      (m.edges??=[]).push([bars[i]/frame.w,bars[i+1]/frame.w]);
       m.bars.push(slots);
     });
   }
@@ -935,6 +1053,7 @@ function toGP(m,a){
   const check=a.importer.ScoreLoader.loadScoreFromBytes(bytes,settings).tracks[0];
   if(!check.isPercussion||check.playbackInfo.primaryChannel!==9||check.staves[0].bars.length!==m.bars.length)
     throw Error('GP 드럼 트랙을 확인하지 못했어요.');
+  const written=[];
   for(const [i,b] of check.staves[0].bars.entries()){
     const actual=Array.from({length:16},()=>[]);
     for(const v of b.voices)for(const bt of v.beats)for(const n of bt.notes){
@@ -944,7 +1063,10 @@ function toGP(m,a){
     }
     if(b.clef!==a.model.Clef.Neutral || actual.some((ids,k)=>ids.sort().join()!==m.bars[i][k].map(id=>id===142?42:id).sort().join()))
       throw Error((i+1)+'마디의 드럼 기호나 소리가 바뀌어 저장하지 않았어요.');
+    written.push(actual.map((slot,k)=>slot.map(id=>id===42&&m.bars[i][k].includes(142)?142:id)));
   }
+  m.verification=compareReadings(m,written);
+  m.verification.label+=' · GP 저장 검증 '+written.length+'/'+written.length+'마디';
   return bytes;
 }
 // Personal drum corrections. Only source hashes and confirmed slot changes stay on this device.
@@ -962,7 +1084,7 @@ async function digest(data){
 }
 async function recall(m){
   if(m.memory)return m.memory;
-  const original=m.bars.map(cloneBar), applied=new Set();
+  const original=m.bars.map((b,i)=>cloneBar(m.audit?.[i]?.original||b)), applied=new Set();
   const mem={original,applied,key:'',raw:null,data:{}};
   try{
     const hashes=await Promise.all(m.pixels||[]);
@@ -1077,7 +1199,7 @@ async function review(m,options={}){
   bpm.value=m.bpm;
   for(const b of [prev,next,no,yes])b.style.cssText+=';padding:8px;border:1px solid #93acc8;border-radius:8px;cursor:pointer';
   const approved=new Set(),remove=new Set();
-  const marks=[...new Set([...report.changes,...report.uncertain,...mem.applied])].sort((a,b)=>a-b);
+  const marks=[...new Set([...compareReadings(m).flags,...report.changes,...report.uncertain,...mem.applied])].sort((a,b)=>a-b);
   const summary=document.createElement('p'),tools=document.createElement('div'),desc=document.createElement('p');
   summary.style.cssText='background:#edf6ff;padding:8px;border-radius:8px';
   summary.textContent=(options.quick?('아스트라 검토 완료 '+report.checked+'마디 · 수정안 '+report.changes.size+' · 확인 필요 '+report.uncertain.size+' · '):'')+
@@ -1095,7 +1217,10 @@ async function review(m,options={}){
     }
     draw();
   };
-  img.before(summary);img.after(desc,tools);
+  const audit=document.createElement('div');
+  audit.style.cssText='padding:8px 12px;background:#edf9d6;color:#243913;border-radius:8px;white-space:pre-line';
+  audit.setAttribute('role','status');
+  img.before(audit,summary);img.after(desc,tools);
   if(options.quick){
     yes.textContent=options.destination||'확인하고 드럼 파트에 적용';
     d.querySelector('b').textContent='드럼 원본과 수정안 확인 · 4/4박자';
@@ -1103,13 +1228,21 @@ async function review(m,options={}){
   const names=s=>s.map(id=>drumLabels.find(a=>a[0]===id)?.[1]||id).join('+')||'쉼';
   function sync(){
     const before=mem.original[i],after=m.bars[i],diff=[];
+    const status=compareReadings(m),pass=m.audit?.[i],disagree=[];
+    if(pass?.ref)after.forEach((s,k)=>{
+      if(!equalSlot(s,pass.ref[k]))disagree.push((k+1)+'칸 '+names(s)+' ↔ '+names(pass.ref[k]));
+    });
+    audit.textContent=status.label+'\n'+(pass?'이 마디 재검사 '+pass.tries+'회 중 같은 판독 '+pass.agree+'회':'재검사 자료 없음')+
+      (disagree.length?' · 현재 ↔ 재판독 '+disagree.join(' / '):'')+
+      (pass?.valid<pass?.tries?' · 마디선 또는 오선 확인 필요':'')+'\n악기와 16분음표 위치를 비교합니다. 원본 정확도나 강약을 보장하지 않습니다.';
     after.forEach((s,k)=>{if(!equalSlot(before[k],s))diff.push((k+1)+'칸 '+names(before[k])+' → '+names(s));});
     const offer=[];
     if(report.changes.has(i))proposed[i].forEach((s,k)=>{
       if(!equalSlot(before[k],s))offer.push((k+1)+'칸 '+names(before[k])+' → '+names(s));
     });
     restore.textContent=offer.length?'아스트라 수정안 적용':'저장한 교정 복원';
-    restore.hidden=!offer.length&&!mem.applied.has(i);
+    if(pass?.original&&!offer.length&&!mem.applied.has(i))restore.textContent='자동 보정 복원';
+    restore.hidden=!offer.length&&!mem.applied.has(i)&&!pass?.original;
     desc.style.whiteSpace='pre-line';
     desc.textContent=(offer.length?'아스트라 제안 · '+offer.join(' / ')+'\n':'')+(remove.has(i)?'기억 삭제 예정':mem.applied.has(i)?'기억한 마디':report.uncertain.has(i)?'직접 확인 필요':'현재 적용값')+' · '+(diff.join(' / ')||'첫 인식과 동일');
     check.disabled=!mem.key||!diff.length;check.checked=approved.has(i);
@@ -1203,9 +1336,10 @@ async function files(input,loadPDF,inspect=false){
     c.width=Math.round(w*k);c.height=Math.round(h*k);ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height);
     return k;
   }
+  const process=async add=>{
   function read(){
     const frame={w:c.width,h:c.height,data:ctx.getImageData(0,0,c.width,c.height).data};
-    if(!inspect){append(m,frame);return;}
+    if(!inspect)return add(frame);
     const layout={}, rows=find(frame,layout).map(readRow);
     const kits=rows.filter(r=>kitRow(r));
     return {label,strings:layout.strings||0,staffCount:rows.length,drum:!layout.strings&&kits.length>0&&kits.length*2>=rows.length};
@@ -1227,14 +1361,15 @@ async function files(input,loadPDF,inspect=false){
             m.printedBpm=textTempo(text);
           }catch(e){/* 그림 PDF는 아래에서 첫 오선을 읽는다. */}
         }
-        read();page.cleanup();
+        await read();page.cleanup();
       }}finally{await pdf.destroy();}
     }else{
       const img=await createImageBitmap(f);
-      try{size(img.width,img.height);ctx.drawImage(img,0,0,c.width,c.height);if(inspect)return read();read();}finally{img.close();}
+      try{size(img.width,img.height);ctx.drawImage(img,0,0,c.width,c.height);if(inspect)return read();await read();}finally{img.close();}
     }
   }
-  c.width=c.height=1;return m;
+  };
+  try{if(inspect)return await process();await inspectDraft(m,process);return m;}finally{c.width=c.height=1;}
 }
 // 10ms 단위 저역·고역의 새 타격. 같은 시각의 겹음은 한 번만 센다.
 function envelope(mono,sr){
@@ -1409,5 +1544,5 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

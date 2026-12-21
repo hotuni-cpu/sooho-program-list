@@ -39,18 +39,18 @@ const {chromium,viewerPage}=require('./viewer-browser');
    };
    const promise=UploadProof.verify(args);
    const d=document.querySelector('dialog[open]:last-of-type'),[stop,start,apply]=d.querySelectorAll('button');
-   const width=start.offsetWidth,height=start.offsetHeight;
+   if(!start.offsetWidth||!apply.offsetWidth||start.dataset.mode!=='engine'||apply.dataset.mode!=='direct'||d.querySelector('select'))error.push('two visible choices');
+   const signal=d.querySelector('.signal');
    start.click();
-   for(let j=0;j<60 && start.dataset.proofState!=='running';j++)await new Promise(r=>setTimeout(r,50));
-   const css=getComputedStyle(start);
-   if(css.animationName!=='soohoProofPulse'||css.animationDuration!=='2.8s'||!start.textContent.includes('검수 중')
-     ||start.offsetWidth!==width||start.offsetHeight!==height)error.push('running indicator');
-
+   for(let j=0;j<60 && signal.dataset.proofState!=='running';j++)await new Promise(r=>setTimeout(r,50));
+   const css=getComputedStyle(signal);
+   if(css.animationName!=='soohoProofPulse'||css.animationDuration!=='2.8s'||!signal.textContent.includes('검수 중')
+     ||start.offsetWidth||!stop.offsetWidth||!d.querySelector('.feed li')||d.querySelectorAll('progress').length!==2)error.push('running indicator');
    for(let j=0;d.open&&j<120;j++)await new Promise(r=>setTimeout(r,100));
-   if(!d.querySelector('details').textContent.includes('프렛')||!d.querySelector('details').textContent.includes('셋잇단음'))error.push('missing explanation');
+   if(!d.querySelector('.work details').textContent.includes('프렛')||!d.querySelector('.work details').textContent.includes('셋잇단음'))error.push('missing explanation');
    const learned=JSON.parse(localStorage.getItem('sooho.guitar.strategies.v1'));
    if(learned.ids.length!==6||!learned.stats.rhythm)error.push('learning missing');
-   const label=d.querySelector('p').textContent;
+   const label=d.querySelector('.current').textContent;
    if(d.open)stop.click();
    const out=await promise;
    if(!JSON.parse(localStorage.getItem('sooho.guitar.reject.v1')||'[]').length)error.push('missing rejection');
@@ -107,10 +107,8 @@ const {chromium,viewerPage}=require('./viewer-browser');
    };
    const direct=UploadProof.verify(directArgs);
    active=document.querySelector('dialog[open]:last-of-type');
-   const picker=active.querySelector('select');
-   if(picker.value!=='engine'||picker.options.length!==2)error.push('mode picker');
-   picker.value='direct';picker.dispatchEvent(new Event('change'));
-   active.querySelectorAll('button')[1].click();
+   active.querySelector('[data-mode=direct]').click();
+   if(!active.querySelector('.title').textContent.includes('AI 직접'))error.push('direct title');
    await waitFor(()=>!active.open);
    const made=await direct;
    if(!made||JSON.stringify(UploadProof.row(a.importer.ScoreLoader.loadScoreFromBytes(made,cfg).tracks[0].staves[0].bars[0]))!==JSON.stringify(fixed)||
@@ -119,7 +117,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const waiting=UploadProof.verify(args),buttons=document.querySelector('dialog[open]:last-of-type').querySelectorAll('button');
    buttons[1].click();
    await new Promise(r=>setTimeout(r,80));
-   if(buttons[1].dataset.proofState!=='wait'||getComputedStyle(buttons[1]).animationName!=='none')error.push('waiting indicator');
+   const idle=document.querySelector('dialog[open] .signal');if(idle.dataset.proofState!=='wait'||getComputedStyle(idle).animationName!=='none')error.push('waiting indicator');
    buttons[0].click();await waiting;
    const cancel=UploadProof.verify(args);document.querySelector('dialog[open]:last-of-type button').click();
    const track=out&&a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).tracks[0];

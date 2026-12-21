@@ -47,7 +47,7 @@ def check(j):
 
 def common():
     opts=[tools['yt-dlp'],'--ignore-config','--no-plugin-dirs','--no-cache-dir','--encoding','utf-8','--no-color',
-          '--socket-timeout','15','--retries','2','--fragment-retries','2','--no-warnings','--ffmpeg-location',str(Path(tools['ffmpeg']).parent)]
+          '--socket-timeout','15','--retries','2','--fragment-retries','2','--extractor-retries','1','--ffmpeg-location',str(Path(tools['ffmpeg']).parent)]
     if tools['deno']:
         opts+=['--js-runtimes','deno:'+tools['deno']]
     elif tools['node']:
@@ -57,6 +57,7 @@ def common():
 def run(j,cmd,callback=None):
     check(j)
     tail=[]
+    warnings=[]
     with subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                           encoding='utf-8',errors='replace',creationflags=HIDE) as proc:
         def stop():
@@ -68,6 +69,8 @@ def run(j,cmd,callback=None):
         threading.Thread(target=stop,daemon=True).start()
         for line in proc.stdout:
             line=line.strip()
+            if line.startswith('WARNING:'):
+                warnings.append(re.sub(r'https?://\S+', '[주소]', line)[:300])
             tail=(tail+[line])[-4:]
             if callback:
                 callback(line)
@@ -75,6 +78,10 @@ def run(j,cmd,callback=None):
     check(j)
     if code:
         msg=' '.join(tail)
+        if 'Failed to extract any player response' in msg:
+            detail=warnings[0] if warnings else '영상 정보 응답 없음'
+            raise ValueError('서버에서 유튜브 영상 정보를 받지 못했습니다. '+detail)
+
         if '403' in msg:
             raise ValueError('사이트에서 요청을 거절했습니다 (HTTP 403).')
         if 'sign in' in msg.lower() or 'private video' in msg.lower():

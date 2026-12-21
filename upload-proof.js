@@ -113,6 +113,7 @@ function diagnosis(r,draft){
     /박|리듬|음가|셋잇|분음|rhythm|beam|triplet/i.test(why)?'rhythm':/줄|프렛|fret|string/i.test(why)?'fret':'detail';
   if(events.length&&focus==='detail'){
     focus=events.some(k=>!equal(draft[k-1]?.slice(0,3),proposed[k-1]?.slice(0,3)))?'rhythm':
+      events.some(k=>!equal(draft[k-1][3].map(n=>n[2]).filter(Boolean),proposed[k-1][3].map(n=>n[2]).filter(Boolean)))?'effect':
       events.some(k=>!draft[k-1][3].length||!proposed[k-1][3].length)?'rest':'fret';
   }
   return {focus,events,proposed};
@@ -198,6 +199,64 @@ async function verify(source){
     start.textContent='기타 AI 검수 시작';
     d.querySelector('small').append(' 1차 검사 후 전체를 최종 대조합니다. 최종 불일치 시 교정과 학습은 보존하고 1마디부터 다시 검사합니다. 새 판독 방법이 없으면 엔진 업데이트를 기다립니다. 이 기기에 식별값과 검증된 검사 항목, 방법별 성공·실패 통계를 저장해 다음 곡의 검사 순서에 반영합니다.');
   }
+  const mode=document.createElement('select'),modeHelp=document.createElement('div');
+  let direct=false;
+  const originalRows=new Map(),studyKey='sooho.guitar.study.v1';
+  function study(){
+    try{
+      const rows=JSON.parse(localStorage.getItem(studyKey)||'[]');
+      return new Map(rows.filter(([id,f])=>/^[a-f0-9]{64}[01]{6}$/.test(id)&&
+        (f==='same'||Object.hasOwn(focusNames,f))));
+    }catch(_){return new Map();}
+  }
+  const examples=study();
+  // Only coarse notation features, never the actual pitches or their sequence.
+  function shape(rows){
+    return [rows.length>4,rows.some(b=>b[1]||b[2]),rows.some(b=>!b[3].length),
+      rows.some(b=>b[3].length>1),rows.some(b=>b[3].some(n=>n[2])),
+      rows.some(b=>b[3].some(n=>n[1]>=10))].map(Number).join('');
+  }
+  const groups=new Map();
+  for(const [key,topic] of examples){
+    const group=key.slice(64);
+    if(!groups.has(group))groups.set(group,{});
+    const totals=groups.get(group);
+    totals[topic]=(totals[topic]||0)+1;
+  }
+  function studyFocus(key,rows){
+    const group=shape(rows),known=examples.get(key+group);
+    if(known)return known;
+    const totals=groups.get(group)||{},best=Object.entries(totals).sort((a,b)=>b[1]-a[1])[0];
+    return best&&best[1]>=3&&best[1]*2>Object.values(totals).reduce((a,b)=>a+b,0)?best[0]:null;
+  }
+  function studyVerified(){
+    // Compare the independent engine baseline only after the complete GP passes.
+    const results=study();
+    for(const [i,before] of originalRows){
+      const after=accepted.get(i);
+      if(!after||!keys.has(i))continue;
+      const focus=equal(before,after)?'same':diagnosis({same:false,sure:true,beats:after},before).focus;
+      results.set(keys.get(i)+shape(before),focus);
+    }
+    try{localStorage.setItem(studyKey,JSON.stringify([...results].slice(-2400)));}catch(_){saveError=true;}
+  }
+  if(guitar){
+    const box=document.createElement('div'),caption=document.createElement('label');
+    box.style.cssText='margin:12px 0;padding:12px;background:#f2fce6;border:1px solid #c1dfa1;border-radius:10px;color:#213b20';
+    caption.textContent='기타 GP 제작 방식';
+    mode.style.cssText='display:block;width:100%;font:inherit;font-weight:bold;margin:6px 0;padding:8px;border:1px solid #8bb571;border-radius:7px;background:white;color:#193619';
+    mode.add(new Option('기존 엔진으로 제작 · AI 교정 및 학습','engine'));
+    mode.add(new Option('AI 직접 제작 · 완성 후 별도 학습','direct'));
+    modeHelp.style.cssText='font-size:13px;line-height:1.55';
+    mode.onchange=()=>{
+      direct=mode.value==='direct';
+      modeHelp.textContent=(direct?'AI가 원본에서 음표를 읽어 GP를 만듭니다. 최종 통과 후 기존 엔진의 초안과 비교해 오류 유형을 학습합니다.':
+        '기존 엔진이 만든 GP를 AI가 교정합니다. 누적된 판독 성적과 이전 오류를 다음 검사에 반영합니다.')+
+        ' · 직접 제작 학습 기록 '+examples.size+'개';
+      start.textContent=direct?'AI 직접 제작 시작':'기타 AI 검수 시작';
+    };
+    caption.append(mode);box.append(caption,modeHelp);d.insertBefore(box,label);mode.onchange();
+  }
   const resume=document.createElement('input');
   resume.type='checkbox';resume.checked=true;
   if(guitar){
@@ -250,7 +309,8 @@ async function verify(source){
   }
   function showLearning(){
     summary.textContent='판독법별 학습 기록 · 누적 '+sampleCount()+'건';
-    table.textContent='검증된 후보와 일치한 횟수 / 전체 판독 횟수입니다.\n'+
+    const errors=Object.entries(focusNames).map(([topic,name])=>name+' '+[...examples.values()].filter(v=>v===topic).length+'건');
+    table.textContent=(examples.size?'직접 제작 후 초안과 달랐던 항목 · '+errors.join(' / ')+'\n':'')+'검증된 후보와 일치한 횟수 / 전체 판독 횟수입니다.\n'+
       Object.entries({general:'기본',...focusNames}).flatMap(([topic,name])=>{
         const stats=history.stats[topic];
         if(!stats)return [];
@@ -299,7 +359,11 @@ async function verify(source){
     const trial=load(bytes),staff=trial.tracks[0].staves[0];
     for(let i=0;i<count&&alive();i++){
       const bar=st.bars[i].masterBar;
-      const id=await fingerprint(i,[part,i,count,bar.timeSignatureNumerator,bar.timeSignatureDenominator,
+      if(direct){
+        originalRows.set(i,before[i]);
+        keys.set(i,await fingerprint(i,null));
+      }
+      const id=await fingerprint(i,[...(direct?['direct']:[]),part,i,count,bar.timeSignatureNumerator,bar.timeSignatureDenominator,
         st.stringTuning?.tunings,before[i],proof[i].toDataURL()]);
       base.set(i,id);
       const rec=records.get(id);
@@ -375,13 +439,17 @@ async function verify(source){
   start.onclick=async()=>{
     const rect=start.getBoundingClientRect();
     Object.assign(start.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',whiteSpace:'nowrap'});
-    start.disabled=true;resume.disabled=true;
+    start.disabled=true;resume.disabled=true;mode.disabled=true;
     if(!count){status('원본 마디가 없습니다. 적용 보류','wait');return;}
     while(alive())try{
       if(!engine)status('PC 아스트라 연결 중','connect');
       const info=await call({},null,ctl.signal);
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(guitar){
+        if(direct&&!info.guitarDirect){
+          status('직접 제작에는 TAB-2.3 이상 PC 도우미가 필요합니다.','error');
+          start.disabled=false;mode.disabled=false;resume.disabled=false;return;
+        }
         if(!info.guitarFeedback){
           status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단','wait');await pause(30000);continue;
         }
@@ -416,7 +484,8 @@ async function verify(source){
           }
         }
         const finalPass=guitar&&matches.size+passed.size===count;
-        phase=finalPass?'최종 전체 대조':'1차 검사';
+        const transcribe=direct&&!finalPass;
+        phase=finalPass?'최종 전체 대조':transcribe?'AI 원본 직접 판독':'엔진 초안 검사';
         const pending=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i) &&
           (!guitar || (finalPass||!matches.has(i))&&(reads.get(i)||0)<methods.length));
         if(!pending.length && guitar)break;
@@ -426,15 +495,21 @@ async function verify(source){
             const key=await fingerprint(i,null);
             if(!alive())break;
             keys.set(i,key);
-            if(learned.has(key))lessons.set(i,{focus:learned.get(key),events:[],proposed:[]});
+            const focus=learned.get(key)||studyFocus(key,row(st.bars[i]));
+            if(Object.hasOwn(focusNames,focus))lessons.set(i,{focus,events:[],proposed:[]});
           }
           const topic=lessons.get(i)?.focus||'general';
-          plan.set(i,guitar?selectMethod(history.stats,topic,tried.get(i)||new Set()):0);
+          if(direct){
+            const choices=(transcribe?[0,2,4]:[1,3,5]).filter(m=>!tried.get(i)?.has(m));
+            if(!choices.length){reads.set(i,methods.length);continue;}
+            plan.set(i,choices[0]);
+          }else plan.set(i,guitar?selectMethod(history.stats,topic,tried.get(i)||new Set()):0);
         }
         if(!guitar)pending.sort((a,b)=>plan.get(a)-plan.get(b));
         let reason='';
         batches: for(let k=0;k<pending.length&&alive();){
           const method=plan.get(pending[k]);
+          if(method===undefined){k++;continue;}
           const ids=[];
           while(ids.length<4&&k+ids.length<pending.length&&plan.get(pending[k+ids.length])===method)ids.push(pending[k+ids.length]);
           k+=ids.length;
@@ -446,7 +521,7 @@ async function verify(source){
           const targets=feedback.map((f,j)=>f?(ids[j]+1)+'마디 '+focusNames[f.focus]+(f.events.length?' ('+f.events.slice(0,4).join(',')+'번째)':''):'').filter(Boolean);
           if(!alive())break;
           status((guitar?methods[method]+' · ':'')+ids.map(i=>i+1).join(', ')+'마디 대조'+(targets.length?' · 집중 검사 '+targets.join(' / '):'')+' · 후보 교정 '+changed.size+'마디'+(blocked.size?' · 교정 보류 '+[...blocked].slice(0,8).map(n=>n+1).join(', '):''));
-          const images=ids.map(i=>pair(source,i,proof[i],styles.get(i)??preferred));
+          const images=ids.map(i=>pair(source,i,transcribe?blank:proof[i],styles.get(i)??preferred));
           const draft=ids.map(i=>row(st.bars[i]));
           if(guitar)for(const [j,i] of ids.entries()){
             if(!pendingHashes.has(i))pendingHashes.set(i,await fingerprint(i,draft[j]));
@@ -454,7 +529,7 @@ async function verify(source){
           }
           if(!alive())break;
           const retry=guitar?ids.map(i=>blocked.has(i)?2:seen.has(i)?1:0):null;
-          const response=await call({part,images,draft,...(retry?{retry,feedback,run,ids:ids.map(i=>i+1),method}:{})},info.session,ctl.signal);
+          const response=await call({part,images,...(transcribe?{transcribe:true,draft:ids.map(()=>[])}:{draft}),...(retry?{retry,feedback,run,ids:ids.map(i=>i+1),method}:{})},info.session,ctl.signal);
           if(!alive())break;
           if(guitar&&response.waiting){ids.forEach(i=>reads.set(i,methods.length));continue;}
           if(response.pages?.length!==ids.length)throw Error('검수 응답 누락');
@@ -464,7 +539,7 @@ async function verify(source){
               if(!tried.has(i))tried.set(i,new Set());
               tried.get(i).add(method);
               reads.set(i,tried.get(i).size);
-              if(!r.held&&!r.cached){
+              if(!direct&&!r.held&&!r.cached){
                 if(!observations.has(i))observations.set(i,[]);
                 const topic=feedback[j]?.focus||'general';
                 const result=r.sure?(r.same?draft[j]:r.beats):null;
@@ -474,10 +549,38 @@ async function verify(source){
               if(r.held){seen.delete(i);continue;}
             }
             styles.set(i,(style+1)%4);
+            if(transcribe){
+              if(!r.transcribed||!r.sure||!Array.isArray(r.beats)||!r.beats.length){
+                lessons.set(i,diagnosis(r,draft[j]));
+                issue(i,String(r.reason||'원본 판독 근거 부족'),'제작 보류');
+                continue;
+              }
+              const hash=await fingerprint(i,r.beats);
+              if(!alive())return;
+              if(rejected.has(hash)||failed.get(i)?.has(hash)){
+                issue(i,'이전에 확인한 오답과 동일합니다.','제작 보류');continue;
+              }
+              if(!equal(r.beats,draft[j])){
+                const trial=load(bytes),staff=trial.tracks[0].staves[0],expected=staff.bars.map(row);
+                if(!replacement(a,staff,i,r.beats)){
+                  issue(i,'박자 합계 또는 주법을 안전하게 변환할 수 없습니다.','제작 보류');continue;
+                }
+                expected[i]=r.beats;
+                const out=new a.exporter.Gp7Exporter().export(trial,new a.Settings());
+                if(!equal(load(out).tracks[0].staves[0].bars.map(row),expected)){
+                  issue(i,'GP로 다시 연 결과와 차이가 있습니다.','제작 보류');continue;
+                }
+                bytes=out;changed.add(i);
+              }
+              pendingHashes.set(i,hash);blocked.delete(i);matches.add(i);
+              checkpoint(i,1,method,r.beats);
+              issue(i,null,'원본 판독 완료');
+              continue;
+            }
             if(!blocked.has(i)&&r.same===true&&r.sure===true&&r.beats?.length===0){
               seen.delete(i);
               if(matches.has(i)){
-                if(guitar&&lessons.has(i)&&r.focus===lessons.get(i).focus){
+                if(guitar&&!direct&&lessons.has(i)&&r.focus===lessons.get(i).focus){
                   learned.set(keys.get(i),r.focus);
                   for(const hash of failed.get(i)||[])rejected.add(hash);
                   try{
@@ -486,7 +589,7 @@ async function verify(source){
                     trained++;
                   }catch(_){}
                 }
-                if(guitar)learn(i,draft[j]);
+                if(guitar&&!direct)learn(i,draft[j]);
                 issue(i,null,'두 번 일치');
                 passed.add(i);accepted.set(i,draft[j]);votes[style]++;votes[(style+3)%4]++;
                 matches.delete(i);checkpoint(i,2,method,draft[j]);
@@ -508,6 +611,10 @@ async function verify(source){
             }
             reason=(i+1)+'마디 '+String(r.reason||'판독 보류').slice(0,70);
             if(failedFinal){
+              if(direct){
+                if(!failed.has(i))failed.set(i,new Set());
+                failed.get(i).add(pendingHashes.get(i));
+              }
               restartAll(i);
               if(r.beats?.length&&!equal(r.beats,draft[j]))seen.set(i,r.beats);
               reason=lastError;
@@ -540,6 +647,7 @@ async function verify(source){
         }
         if(!alive())break;
         if(passed.size===count){
+          if(direct)studyVerified();
           status('두 차례 일치 · 교정 '+([...changed].map(n=>n+1).join(', ')||'없음'),'done');
           const winner=votes.indexOf(Math.max(...votes));
           try{localStorage.setItem(profile,String(winner));}catch(_){}

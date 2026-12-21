@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="sooho-upgrade" content="2026-12-22 04:20">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>유튜브 다운로더 v2026-12-22 04:20</title>
+<style>
+  :root{
+    --bg:#eef6df; --card:#ffffff; --line:#d3e6b5;
+    --green:#7cb342; --green-d:#558b2f; --ink:#2f3b22; --sub:#6b7a58; --warn:#b26a00;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕",system-ui,sans-serif;
+    font-size:17px; line-height:1.5; padding:14px; max-width:560px; margin:0 auto;
+  }
+  h1{font-size:21px; margin:4px 0 2px; display:flex; align-items:center; gap:8px}
+  h1 .no{background:var(--green); color:#fff; border-radius:8px; padding:1px 9px; font-size:16px}
+  .sub{color:var(--sub); font-size:14px; margin:0 0 12px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px}
+  label{display:block; font-size:14px; color:var(--sub); margin:0 0 5px}
+  input[type=text],select{
+    width:100%; font-size:17px; padding:11px 12px; border:1px solid var(--line);
+    border-radius:10px; background:#fbfff4; color:var(--ink)
+  }
+  input[readonly]{cursor:pointer; background:#f4fae9}
+  .paste{
+    width:100%; margin-top:8px; font-size:16px; padding:11px 0; border:1px solid var(--green);
+    border-radius:10px; background:#f0f8e4; color:var(--green-d); cursor:pointer; font-weight:600
+  }
+  .seg{display:flex; gap:8px}
+  .seg button{
+    flex:1; font-size:16px; padding:11px 0; border:1px solid var(--line);
+    border-radius:10px; background:#f4fae9; color:var(--green-d); cursor:pointer
+  }
+  .seg button.on{background:var(--green); color:#fff; border-color:var(--green)}
+  .qwrap{margin-top:10px}
+  .go{
+    width:100%; font-size:19px; font-weight:700; padding:14px 0; margin-top:4px;
+    border:none; border-radius:12px; background:var(--green); color:#fff; cursor:pointer
+  }
+  .go:disabled{opacity:.6; cursor:default}
+  .status{
+    min-height:48px; display:flex; align-items:center; gap:10px;
+    padding:12px 14px; border-radius:12px; background:#f4fae9; border:1px solid var(--line);
+    color:var(--sub); font-size:15px
+  }
+  .status.run{background:#eaf5d8; color:var(--green-d)}
+  .status.done{background:#e3f3cf; color:var(--green-d)}
+  .status.err{background:#fcefe0; color:var(--warn); border-color:#f0d6b0}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--green); flex:0 0 auto}
+  .fbtns{display:flex; gap:8px; margin-top:10px}
+  .fbtns button{
+    flex:1; font-size:15px; padding:10px 0; border:1px solid var(--line);
+    border-radius:10px; background:#f4fae9; color:var(--green-d); cursor:pointer
+  }
+  .listhead{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px}
+  .listhead b{font-size:15px}
+  .refresh{font-size:13px; color:var(--green-d); background:none; border:none; cursor:pointer}
+  .item{display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line)}
+  .item:first-child{border-top:none}
+  .badge{flex:0 0 auto; font-size:12px; font-weight:700; padding:2px 8px; border-radius:7px; background:#e3f3cf; color:var(--green-d)}
+  .iname{flex:1; font-size:14px; word-break:break-all}
+  .isize{flex:0 0 auto; font-size:12.5px; color:var(--sub)}
+  .empty{color:var(--sub); font-size:14px; padding:6px 0}
+  .foot{color:var(--sub); font-size:12.5px; text-align:center; margin-top:6px}
+</style>
+</head>
+<body>
+  <h1><span class="no">10</span>유튜브 다운로더</h1>
+  <p class="sub">주소만 넣으면 영상·음원을 받습니다</p>
+
+  <div class="card">
+    <label for="url">유튜브 주소</label>
+    <input id="url" type="text" inputmode="url" placeholder="여기에 유튜브 주소를 붙여넣으세요" autocomplete="off">
+    <button class="paste" id="pasteBtn">📋 링크 붙여넣기 (복사한 주소 바로 받기)</button>
+
+    <div style="height:12px"></div>
+    <label>무엇을 받을까요</label>
+    <div class="seg" id="seg">
+      <button data-kind="video" class="on">영상 (MP4)</button>
+      <button data-kind="audio">음원 (MP3)</button>
+    </div>
+
+    <div class="qwrap" id="qwrap">
+      <label for="q">화질</label>
+      <select id="q">
+        <option value="best">가장 좋은 화질</option>
+        <option value="1080" selected>1080p</option>
+        <option value="720">720p</option>
+        <option value="480">480p (가벼움)</option>
+      </select>
+    </div>
+
+    <div style="height:14px"></div>
+    <button class="go" id="go">받기</button>
+  </div>
+
+  <div class="status" id="status"><span class="dot"></span><span id="msg">주소를 넣고 받기를 누르세요.</span></div>
+
+  <div class="card">
+    <div class="listhead"><b>받은 목록</b><button class="refresh" id="refreshBtn">새로고침</button></div>
+    <div id="list"><p class="empty">아직 받은 게 없어요.</p></div>
+  </div>
+
+  <div class="card">
+    <label>저장 폴더 (칸을 누르면 폴더를 고를 수 있어요)</label>
+    <input id="folderBox" type="text" readonly placeholder="(불러오는 중)">
+    <div class="fbtns">
+      <button id="openBtn">다운로드 폴더 열기</button>
+      <button id="setBtn">다운로드 폴더 설정</button>
+    </div>
+  </div>
+
+  <p class="foot">엔진: yt-dlp · PC 도우미가 켜져 있어야 받아집니다 · v2026-12-22 04:20</p>
+
+<script>
+(function(){
+  "use strict";
+  var HELPER = "http://127.0.0.1:47322";
+  var kind = "video", timer=null, poll=null;
+  var $ = function(id){ return document.getElementById(id); };
+  var seg=$("seg"), qwrap=$("qwrap"), urlBox=$("url"), qBox=$("q"), go=$("go"), pasteBtn=$("pasteBtn");
+  var statusEl=$("status"), msg=$("msg");
+  var folderBox=$("folderBox"), openBtn=$("openBtn"), setBtn=$("setBtn");
+  var listEl=$("list"), refreshBtn=$("refreshBtn");
+
+  seg.addEventListener("click", function(e){
+    var b=e.target.closest("button"); if(!b) return;
+    kind=b.dataset.kind;
+    [].forEach.call(seg.children, function(x){ x.classList.toggle("on", x===b); });
+    qwrap.style.display=(kind==="video")?"":"none";
+  });
+
+  function setStatus(cls, text){ statusEl.className="status"+(cls?(" "+cls):""); msg.textContent=text; }
+  function fmtTime(s){ s=Math.floor(s); var m=Math.floor(s/60), r=s%60; return (m?m+"분 ":"")+r+"초"; }
+  function fmtSize(b){ if(b>=1048576) return (b/1048576).toFixed(1)+" MB"; return Math.max(1,Math.round(b/1024))+" KB"; }
+  function stopTimers(){ if(timer){clearInterval(timer);timer=null;} if(poll){clearInterval(poll);poll=null;} }
+
+  // ---- 저장 폴더 ----
+  function loadFolder(){
+    fetch(HELPER+"/folder").then(function(r){return r.json();})
+      .then(function(d){ folderBox.value=d.path||""; })
+      .catch(function(){ folderBox.value=""; folderBox.placeholder="(도우미가 꺼져 있어요)"; });
+  }
+  function pickFolder(){
+    setStatus("run","폴더 선택 창을 띄웠어요 · 폴더를 고르세요");
+    fetch(HELPER+"/pick").then(function(r){return r.json();})
+      .then(function(d){
+        if(!d.path){ setStatus("", "폴더 선택을 취소했어요."); return; }
+        return fetch(HELPER+"/folder", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({path:d.path})})
+          .then(function(r){return r.json();})
+          .then(function(s){
+            if(s.path){ folderBox.value=s.path; setStatus("done","저장 폴더를 바꿨어요 · "+s.path); loadHistory(); }
+            else setStatus("err", s.error||"폴더를 바꾸지 못했어요.");
+          });
+      })
+      .catch(function(){ setStatus("err","PC 도우미가 꺼져 있어요."); });
+  }
+  folderBox.addEventListener("click", pickFolder);
+  setBtn.addEventListener("click", pickFolder);
+  openBtn.addEventListener("click", function(){
+    fetch(HELPER+"/open").then(function(r){return r.json();})
+      .then(function(d){ if(d.ok) setStatus("done","폴더를 열었어요 (창이 브라우저 뒤에 있을 수 있어요)");
+                         else setStatus("err","폴더를 열지 못했어요 · "+(d.error||"")); })
+      .catch(function(){ setStatus("err","PC 도우미가 꺼져 있어요."); });
+  });
+
+  // ---- 받은 목록 ----
+  function loadHistory(){
+    fetch(HELPER+"/history").then(function(r){return r.json();})
+      .then(function(d){
+        var items=d.items||[];
+        if(!items.length){ listEl.innerHTML='<p class="empty">아직 받은 게 없어요.</p>'; return; }
+        listEl.innerHTML="";
+        items.forEach(function(it){
+          var row=document.createElement("div"); row.className="item";
+          var badge=document.createElement("span"); badge.className="badge"; badge.textContent=(it.ext||"").toUpperCase();
+          var name=document.createElement("span"); name.className="iname"; name.textContent=it.name;
+          var size=document.createElement("span"); size.className="isize"; size.textContent=fmtSize(it.size);
+          row.appendChild(badge); row.appendChild(name); row.appendChild(size);
+          listEl.appendChild(row);
+        });
+      })
+      .catch(function(){ /* 도우미 꺼짐 — 목록은 그대로 */ });
+  }
+  refreshBtn.addEventListener("click", loadHistory);
+
+  // ---- 받기 ----
+  function startDownload(){
+    var url=urlBox.value.trim();
+    if(!url){ setStatus("err","유튜브 주소를 먼저 넣어주세요."); return; }
+    stopTimers(); go.disabled=true;
+    var started=Date.now();
+    setStatus("run","받는 중 · 0초");
+    timer=setInterval(function(){
+      if(statusEl.classList.contains("run")) msg.textContent="받는 중 · "+fmtTime((Date.now()-started)/1000);
+    },1000);
+    fetch(HELPER+"/dl", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({url:url, kind:kind, quality:qBox.value})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(!d.id) throw new Error(d.error||"시작하지 못했어요.");
+      poll=setInterval(function(){
+        fetch(HELPER+"/status?id="+encodeURIComponent(d.id)).then(function(r){return r.json();})
+          .then(function(s){
+            if(s.state==="done"){ stopTimers(); go.disabled=false;
+              setStatus("done","완료 · "+(s.file||"저장했어요")+" · "+fmtTime(s.elapsed||(Date.now()-started)/1000)); loadHistory(); }
+            else if(s.state==="error"){ stopTimers(); go.disabled=false;
+              setStatus("err","오류 · "+(s.error||"받지 못했어요")); }
+          }).catch(function(){});
+      },1000);
+    })
+    .catch(function(){ stopTimers(); go.disabled=false;
+      setStatus("err","PC 도우미가 꺼져 있어요. 도우미를 켠 뒤 다시 받기를 누르세요."); });
+  }
+  go.addEventListener("click", startDownload);
+
+  // ---- 링크 붙여넣기 (복사한 주소 바로 받기) ----
+  pasteBtn.addEventListener("click", function(){
+    fetch(HELPER+"/clip").then(function(r){return r.json();})
+      .then(function(d){
+        var t=(d.text||"").trim();
+        if(t.indexOf("http")!==0){ setStatus("err","복사해 둔 주소가 없어요. 주소를 먼저 복사하세요."); return; }
+        urlBox.value=t;
+        startDownload();
+      })
+      .catch(function(){ setStatus("err","PC 도우미가 꺼져 있어요."); });
+  });
+
+  loadFolder();
+  loadHistory();
+})();
+</script>
+</body>
+</html>

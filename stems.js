@@ -102,14 +102,33 @@
     out.hosted = !!M.hosted; if (M.hosted) out.download = M.hosted.gzip || 0;
     return out;
   }
+  // 원래 배포 폴더와 공유 저장소에 모델이 없을 때만 사용한다. 서버로 곡은 보내지 않는다.
+  var PUBLIC_6S='https://huggingface.co/Kani95/htdemucs-6s-ort/resolve/6f6a2a9e402764cd432ca8f2c0768f5390a078bc/htdemucs_6s.onnx';
+  var PUBLIC_SHA='35cb61d4d35173ff1d16df7393f41f05651ffdfe13d3c10e06abc26708bd6933';
+  async function publicSix(onStatus){
+    if(onStatus)onStatus('기타 포함 6악기 분리 모델을 처음 한 번 받는 중… (115MB)',0);
+    var r=await fetch(PUBLIC_6S,{credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!r.ok)throw Error('6악기 모델 다운로드 실패 ('+r.status+')');
+    var buffer=await r.arrayBuffer();
+    if(buffer.byteLength!==114562080 || await sha256(buffer)!==PUBLIC_SHA)throw Error('6악기 모델 파일 확인 실패');
+    return {buffer:buffer};
+  }
   // 모델 바이트를 구한다: ① 이 기기 보관함 ② 프로그램 폴더(stems-model/) ③ 없으면 code 'need-model'
   async function modelBytes(onStatus) {
     var rec = null; try { rec = await idbGet('kv', 'model:htdemucs6'); } catch (e) { rec = null; }
     if (rec && rec.blob && rec.blob.size > 5e7) { if (onStatus) onStatus('분리 모델을 불러오는 중… (기기에 저장된 것)', 0.5); return rec.blob.arrayBuffer(); }
     var st = await modelStatus();
-    if (!st.hosted) { var e = new Error('분리 모델 파일이 필요해요. 「모델 파일 지정」으로 htdemucs.onnx 를 한 번 골라 주세요.'); e.code = 'need-model'; throw e; }
-    if (onStatus) onStatus('분리 모델을 받는 중… (' + fmtBytes(st.download || MODEL_BYTES) + ', 처음 한 번만)', 0);
-    var got = await loadPacked(M.dir || (BASE + 'stems-model/'), 'htdemucs6', function (p) { if (onStatus) onStatus('분리 모델을 받는 중… ' + Math.round(p * 100) + '% (처음 한 번만)', p); });
+    var got;
+    if(st.hosted){
+      try{
+        if(onStatus)onStatus('분리 모델을 받는 중… ('+fmtBytes(st.download||MODEL_BYTES)+', 처음 한 번만)',0);
+        got=await loadPacked(M.dir || (BASE+'stems-model/'),'htdemucs6',function(p){if(onStatus)onStatus('분리 모델을 받는 중… '+Math.round(p*100)+'%',p);});
+      }catch(err){console.warn('기본 분리 모델',err);}
+    }
+    if(!got){
+      try{got=await publicSix(onStatus);}
+      catch(err){err.code='need-model';throw err;}
+    }
     try { await idbPut('kv', 'model:htdemucs6', { blob: new Blob([got.buffer]), at: Date.now(), from: 'hosted' }); } catch (e2) { console.warn('모델을 기기에 저장하지 못했어요(다음에 다시 받습니다)', e2); }
     return got.buffer;
   }

@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 14:46">
+  <meta name="sooho-upgrade" content="2026-12-21 15:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2597,7 +2597,7 @@ const viewerRecognition = (() => {
   };
 })();
 </script>
-<script src="stems.js?v=6"></script>
+<script src="stems.js?v=7"></script>
 <script>
 /* ------------------------------------------------------------------
  * 기타프로 페이지 뷰어 — app (alphaTab 1.8.4)
@@ -4983,7 +4983,10 @@ const GPV_BOOST = (() => {
       Object.assign(STP,{key:'',loading:'',failed:'',ready:false,sticky:'',bank:null,loaded:[]});
       stpNote('');
     }
-    if(key && E && (mode==='link'||helpWant) && !STP.ready && !STP.loading && STP.failed!==key){
+    // 마지막 악기까지 끈 경우에는 원곡으로 대체하지 않는다. 재생기는 시계로 계속 쓴다.
+    const levels=mode==='link'&&AUX.mix?E.effGains(AUX.mix):null;
+    const silent=levels && E.SOURCES.every(n=>levels[n]===0);
+    if(key && E && !silent && (mode==='link'||helpWant) && !STP.ready && !STP.loading && STP.failed!==key){
       if(!STP.bank)Object.assign(STP,{key,bank:new Set(),loaded:[]});
       const missing=E.SOURCES.filter(name=>!STP.bank.has(name) && (!ENS.on||hc.on[name]));
       if(missing.length)stpLoad(key,missing);
@@ -4992,13 +4995,24 @@ const GPV_BOOST = (() => {
     /* 오디오+악기: 화면 재생기 소리를 다시 만든다(음원 빼기/넣기) — 바뀔 때 한 번만 */
     if (S.sound === 'mix' && S.hasAudio && !ENS.on) S.mixAudioOff = stpMixAudioOff();   // 음원을 악기별 엔진이 틀면 화면 재생기(음원)는 소리를 끈다 — 다시 섞지 않음(12-13 22:07)
     let link = false;
+    const hasOutput=ae && ae.src && S.hasAudio && (S.sound==='audio'||S.sound==='mix');
+    const onlyMissing=levels && STP.key===key && STP.ready && STP.loaded?.length &&
+      !STP.loaded.some(n=>levels[n]>0);
+    const switchingFromSilence=STP.mode==='silent' && STP.key===key && STP.loading===key && levels && !plain;
+    if(hasOutput && (silent||onlyMissing||switchingFromSilence)){
+      if(!ae.__stpMuted){try{npOff(ae);}catch(_){}ae.__stpMuted=true;}
+      ae.muted=true;
+      if(STP.mode!=='silent')stpPost({play:false});
+      STP.mode='silent';
+      return;
+    }
     if (ok && mode === 'link' && ae && ae.src && S.hasAudio) {
       if (S.sound === 'audio') link = true;
       else if (S.sound === 'mix' && S.mixAudioOff) { link = true; STP.sticky = key; }   // 오디오+악기는 한 번 바꾼 뒤 그대로(다시 만들기 없이 바로 끄고 켜기)
     }
     // 일꾼이 멈췄거나 켠 줄기의 실제 소리가 없을 때 원래 음원까지 끄지 않는다.
     if (link && allPartsOn()) {
-      const gains = E.effGains(AUX.mix || {});
+      const gains = levels || E.effGains(AUX.mix || {});
       link = !!STP.ctx && (!STP.ctx.state || STP.ctx.state === 'running') &&
         (STP.loaded || E.SOURCES).some(k => gains[k] > 0);
     }
@@ -5006,7 +5020,7 @@ const GPV_BOOST = (() => {
     if (link) {
       if ((S.sound === 'audio' || S.sound === 'mix') && !ae.__stpMuted) { try { npOff(ae); } catch (e) { /* 무시 */ } ae.muted = true; ae.__stpMuted = true; }
       const ctx = STP.ctx, m = stpMap(ae.currentTime), rate = ae.playbackRate || 1;
-      stpPost({ at: ctx.currentTime, src: m[0], ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.vol.audio === 0 ? 0 : ae.volume, g: E.effGains(AUX.mix) });
+      stpPost({ at: ctx.currentTime, src: m[0], ratio: m[1] * rate, play: !!(S.playing && !ae.paused), vol: S.vol.audio === 0 ? 0 : ae.volume, g: levels || E.effGains(AUX.mix) });
       return;
     }
     stpUnmute(ae);
@@ -22880,18 +22894,35 @@ const GPV_BOOST = (() => {
     try {
       /* 받기만 할 때와 진짜 나눌 때 알림 글을 따로 (12-16 14:51 수호 「3」) — 전에는 서버에서 받기만 해도 「나누는 중」이 떴다 */
       let how = 'split'; stemFromServer.onHit = () => { how = 'server'; if (opt && opt.auto) toastOff('나눠 둔 악기 소리를 공유 서버에서 받는 중이에요.', 4000); };
-      let meta = null; try { meta = await stemFromServer(); } finally { stemFromServer.onHit = null; }
+      const fresh=!!opt?.guitar, source=AUX.bytes, oldMix=AUX.mix;
+      let meta = null; try { if(!fresh)meta = await stemFromServer(); } finally { stemFromServer.onHit = null; }
       if (!meta && opt && opt.only) { stemNote(''); return; }   // 받기만: 여기서는 나누지 않는다
       if (!meta && opt && opt.auto) toastOff('악기별로 나누는 중이에요.', 4000);
-      if (!meta) meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
+      if(fresh){
+        // 기존 4개 파일의 '그 외'에는 기타가 섞여 있다. 원곡에서 여섯 줄기를 함께 다시 만든다.
+        const engine=STEM(), audio=await engine.decode(source);
+        if(AUX.bytes!==source)return;
+        const result=await engine.separate(audio,{overlap:0.5,onStatus:stemNote,
+          onProgress:p=>stemNote('기타 포함 6악기 분리 중… '+p.done+' / '+p.total)});
+        if(AUX.bytes!==source)return;
+        const guitar=result.stems?.guitar;
+        if(!engine.SOURCES.every(n=>result.stems?.[n]?.length===2 && result.stems[n].every(ch=>ch.length===audio.left.length)) ||
+           !guitar.some(ch=>ch.some(v=>Math.abs(v)>.0015)))throw Error('기타 소리를 찾지 못해 기존 소리를 유지합니다.');
+        meta=await engine.save({name,size:source.length,dur:audio.dur,backend:result.backend,overlap:0.5},result.stems);
+        if(AUX.bytes!==source)return;
+        if(oldMix)engine.setMix(meta.key,oldMix);
+        stpPost({clear:true});
+        Object.assign(STP,{key:'',bank:null,loaded:[],loading:'',failed:'',ready:false,sticky:''});
+      }else if (!meta) meta = await STEM().separateFile(new File([AUX.bytes], name, { type: AUX.type || 'audio/mpeg' }), { onStatus: t => stemNote(t) });   // 누가 나눠 올려 둔 것이 있으면 받기만
       stemLogAdd({ ev: how === 'server' ? '서버에서 받음' : '새로 나눔', name, size: AUX.bytes ? AUX.bytes.length : 0, key: meta && meta.key });
       if (AUX.name !== name) return;
-      AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(true); stemNote(''); soundStemsUpload(meta.key);
+      AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = STEM().getMix(meta.key); auxSave(true); stemNote(''); if(!fresh)soundStemsUpload(meta.key);
       if (!quiet) toastOff('악기별로 나눴어요. 줄마다 크기를 바꿔 연습해 보세요.', 5000);
-      if (!STEM().isPlainMix(AUX.mix)) stemRemix(0);
+      if (fresh || !STEM().isPlainMix(AUX.mix)) stemRemix(0);
       if (AUX.rmPending) { const t = AUX.rmPending; AUX.rmPending = ''; rmApply(t, true); }   // 음원제거 단추로 시작한 나누기면 끝나자마자 그 악기를 끈다
       /* (뺌 12-08) 나누기가 끝나면 그 소리로 싱크를 저절로 다시 맞추던 것 — 「이 악기 소리로 다시 맞추기」 단추로만 */
     } catch (e) {
+      if(opt?.guitar && e?.code!=='cancelled')toast('기타 분리를 완료하지 못했어요. '+(e.message||e),5500);
       if (e && e.code === 'need-model') stemNote('분리 모델이 없어요. 홈의 4번 「음원 분리기」에서 모델 파일을 한 번 지정해 주세요.');
       else if (e && e.code === 'cancelled') stemNote('멈췄어요.');
       else { console.error(e); stemNote('나누지 못했어요: ' + ((e && e.message) || e)); }
@@ -22908,7 +22939,9 @@ const GPV_BOOST = (() => {
   /* 줄마다: 열린 파일의 트랙(ix) + 모든 파트로 펼친 다른 파일의 파트(gs) — 기타 줄은 통기타·일렉 1·2 가 같이 움직인다 */
   function stemInstState(n) {
     const ix = stemInstTracks(n), gs = guestParts().filter(g => RM_OF[g.part] === n), all = ix.map(i => S.tracks[i]).concat(gs);
-    return { ix, gs, all, v: all.length ? Math.round(Math.max.apply(null, all.map(x => x.volume)) * 100) : 0, off: all.length > 0 && all.every(x => x.mute) };
+    const blocked=S.sound==='audio'||S.vol?.synth===0;
+    const v=all.length?Math.round(Math.max(...all.map(x=>x.volume))*100):0;
+    return {ix,gs,all,v,off:all.length>0 && (blocked || all.every(x=>x.mute||x.volume<=0))};
   }
   // 파트 하나만 보는 중: 같은 곡의 다른 파일에 그 악기 악보가 있으면 「없음」이라고 하지 않는다
   const SONG_PARTS = 'gpv.songParts.v1', songPartKey = name => shSongs.parse(name).base.toLowerCase().replace(/\s+/g, '');
@@ -22921,6 +22954,10 @@ const GPV_BOOST = (() => {
     try { if (!S.shItem && !S.partResumeLink) return false;
       return (JSON.parse(localStorage.getItem(SONG_PARTS) || '{}')[songPartKey(S.fileName)] || []).some(x => { const k = PART_KIND[x] != null ? x : instrumentLabel(x); return RM_OF[k === '일렉기타' ? '일렉기타 1' : k] === n; }); } catch (e) { return false; }
   }
+  function guitarMissing(){
+    const p=AUX.stem?.peaks;
+    return !!p && !p.guitar?.some(v=>v>0);
+  }
   function stemInstHtml(n, name) {
     const q = stemInstState(n); if (!q.all.length) return '<span class="si none"><span class="t0">' + (!allPartsOn() && stemInSong(n) ? '모든 파트에서 조절' : '악보에 없음') + '</span></span>';
     return '<span class="si"><input type="range" min="0" max="200" step="5" value="' + q.v + '" data-i="' + n + '" aria-label="' + name + ' 악보 악기 볼륨" style="accent-color:#087a74"><span class="v">' + q.v + '%</span><button type="button" data-a="inst-' + n + '" aria-label="' + name + ' 악보 악기 음소거" aria-pressed="' + q.off + '"' + (q.off ? ' class="on"' : '') + '>' + (q.off ? '켜기' : '끄기') + '</button></span>';
@@ -22931,15 +22968,20 @@ const GPV_BOOST = (() => {
   }
   function stemInstChanged(q, heard) {
     q.ix.forEach(i => rememberMix(i)); q.gs.forEach(rememberGuest);
-    if (heard && S.sound === 'audio') setSound('mix'); else onTrackSoundChanged(false);   // 음원만 듣는 중이면 악기 소리도 같이 나게
+    if(heard && S.vol?.synth===0)writeMaster('synth',false);
+    if (heard && (S.sound === 'audio'||(q.gs.length && S.sound==='midi' && S.hasAudio))) setSound('mix'); else onTrackSoundChanged(false);   // 음원만 듣는 중이면 악기 소리도 같이 나게
     try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); renderMixerSoon(); } catch (e) { /* 무시 */ }
     stemInstSync();
   }
   function stemInstMute(n) {
     const q = stemInstState(n); if (!q.all.length) return;
-    q.all.forEach(st => { st.mute = !q.off; if (st.mute) st.solo = false; });
+    q.all.forEach(st => {
+      st.mute = !q.off;
+      if (st.mute) st.solo = false;
+      else if(!q.v)st.volume=1;
+    });
     q.ix.forEach(i => { if (S.voxSynMuted === i) S.voxSynMuted = null; });
-    stemInstChanged(q, q.off && q.v > 0);
+    stemInstChanged(q, q.off);
   }
   function stemInstVol(n, v) {
     const q = stemInstState(n); if (!q.all.length) return;
@@ -22971,8 +23013,11 @@ const GPV_BOOST = (() => {
       { const av = el.rngAudio ? Math.round(+el.rngAudio.value) : 100;
         h += '<div class="r sr audio-only"><span class="t" style="font-weight:900;color:#d81e1e">전체 볼륨</span><span class="sa"><input type="range" min="0" max="200" step="5" value="' + av + '" data-all="1" aria-label="전체 볼륨" style="accent-color:#d81e1e"><span class="v" style="min-width:48px;font-weight:900;color:#d81e1e">' + av + '%</span></span></div>'; }
       h += '<div class="r sr shead"><span class="t">악기</span><span class="sa">음원</span><span class="si">악보 악기</span></div>';
-      STEM_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).concat(E.SOURCES.filter(n => STEM_VIEW.indexOf(n) < 0)).forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !!AUX.mix.m[n];
+      STEM_VIEW.filter(n => E.SOURCES.indexOf(n) >= 0).concat(E.SOURCES.filter(n => STEM_VIEW.indexOf(n) < 0)).forEach(n => { const v = Math.round((AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100), off = !(eff[n]>0);
         h += '<div class="r sr"><span class="t">' + esc(E.SHORT[n]) + '</span><span class="sa"><input type="range" min="0" max="200" step="5" value="' + v + '" data-s="' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 볼륨" style="accent-color:#2456a6"><span class="v">' + v + '%</span><button type="button" data-a="mute-' + n + '" aria-label="' + esc(E.SHORT[n]) + ' 음원 음소거" aria-pressed="' + off + '"' + (off ? ' class="on"' : '') + '>' + (off ? '켜기' : '끄기') + '</button></span>' + stemInstHtml(n, esc(E.SHORT[n])) + '</div>'; });
+      const missing=guitarMissing();
+      h+='<div class="r"><button type="button" data-a="guitar-split">기타 포함 6악기 다시 분리</button>'+
+        (missing?'<span class="t" style="flex:1">기타가 따로 분리되지 않았어요. 원곡에서 다시 분리해 주세요.</span>':'')+'</div>';
       /* 맨 아래 파란 「모두 다」: 움직이면 악기 줄이 모두 같은 만큼 따라 움직임(전체 볼륨은 그대로) — 2026-12-06 수호: 「젤 아래에는 모두 다 한 개 넣어서 움직이면 전체볼륨 빼고 다 따라 움직이기, 파란색」 */
       { let sum = 0, c = 0; E.SOURCES.forEach(n => { sum += (AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100; c++; }); const gv = Math.max(0, Math.min(200, Math.round(sum / Math.max(1, c) / 5) * 5));
         h += '<div class="r sr audio-only"><span class="t" style="font-weight:900;color:#1e5fd8">모두 다</span><span class="sa"><input type="range" min="0" max="200" step="5" value="' + gv + '" data-grp="1" data-last="' + gv + '" aria-label="악기 모두 크기" style="accent-color:#1e5fd8"><span class="v" style="min-width:48px;font-weight:900;color:#1e5fd8">' + gv + '%</span></span></div>'; }
@@ -23747,13 +23792,20 @@ const GPV_BOOST = (() => {
   function stemAct(a) {
     const E = STEM(); if (!E) return;
     if (a === 'sep') { stemRun(); return; }
+    if (a === 'guitar-split') { stemRun({guitar:true}); return; }
     if (a === 'sepstop') { E.stop(); return; }
     if (a === 'restem') { syncSelectedParts(); return; }
     if (!AUX.stem || !AUX.mix) return;
     if (a.indexOf('inst-') === 0) { stemInstMute(a.slice(5)); return; }
     if (a === 'ps-reset') { AUX.mix = E.presetMix('all'); try { if (el.rngAudio && +el.rngAudio.value !== 100) { el.rngAudio.value = 100; el.rngAudio.dispatchEvent(new Event('input')); el.rngAudio.dispatchEvent(new Event('change')); } } catch (e) { console.warn(e); } }
     else if (a.indexOf('ps-') === 0) { AUX.mix = E.presetMix(a.slice(3)); if (a === 'ps-nobass') rmSet('bass'); else if (a === 'ps-novocal') rmSet('vocals'); }
-    else if (a.indexOf('mute-') === 0) { const n = a.slice(5); AUX.mix.m[n] = !AUX.mix.m[n]; AUX.mix.s = {}; if (RM_NAME[n]) rmSet(n); }
+    else if (a.indexOf('mute-') === 0) {
+      const n=a.slice(5),enable=!(E.effGains(AUX.mix)[n]>0);
+      AUX.mix.m[n]=!enable; AUX.mix.s={};
+      if(enable && !(AUX.mix.g[n]>0))AUX.mix.g[n]=1;
+      if(RM_NAME[n])rmSet(n);
+      if(n==='guitar' && guitarMissing())toast('기타가 별도 음원에 없어요. 아래에서 ‘기타 포함 6악기 다시 분리’를 눌러 주세요.',4500);
+    }
     else return;
     E.setMix(AUX.stem.key, AUX.mix); stemPanel(); stemRemix();
   }
@@ -23861,7 +23913,13 @@ const GPV_BOOST = (() => {
   async function toggleStemRemoval(t) {
     const nm = RM_NAME[t];
     stemLog({ step: 'click', target: t, stem: !!AUX.stem, mix: !!AUX.mix, sep: !!AUX.sep, was: !!(AUX.mix && AUX.mix.m && AUX.mix.m[t]), eng: !!STEM() });
-    if (AUX.stem && AUX.mix) { rmApply(t); return; }
+    if (AUX.stem && AUX.mix) {
+      if(t==='guitar' && guitarMissing() && STEM().effGains(AUX.mix).guitar>0){
+        const source=AUX.bytes;await stemRun({guitar:true});
+        if(source===AUX.bytes&&!guitarMissing())rmApply('guitar',true);
+      }else rmApply(t);
+      return;
+    }
     if (AUX.sep) { if (AUX.rmPending === t) { AUX.rmPending = ''; bassMuteSync(); toast('악기별로 나누기가 끝나도 ' + nm + ' 소리를 끄지 않아요', 2600); } else { AUX.rmPending = t; toast('악기별로 나누는 중이에요. 끝나면 ' + nm + ' 소리를 저절로 꺼요', 3000); } return; }
     if (!AUX.name || !AUX.bytes) { toast('먼저 「소리 연결」로 오디오를 연결해 주세요', 2600); return; }
     const E = STEM(); if (!E) { toast('악기 나누기 엔진을 불러오지 못했어요.'); return; }
@@ -23869,7 +23927,7 @@ const GPV_BOOST = (() => {
     const name = AUX.name; let meta = null;
     try { meta = await E.find({ key: AUX.stemKey || '', name: name, size: AUX.bytes.length }); } catch (e) { meta = null; }
     if (AUX.name !== name) return;
-    if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); rmApply(t); return; }
+    if (meta) { AUX.stem = meta; AUX.stemKey = meta.key; AUX.mix = E.getMix(meta.key); return toggleStemRemoval(t); }
     // ② 처음 나누는 소리: 메뉴를 열지 않고 뒤에서 나눈 다음 끈다
     AUX.rmPending = t; toast(nm + ' 소리를 빼려고 악기별로 나누는 중이에요. 끝나면 저절로 꺼요', 3500); stemRun({ quiet: true }); }
   /* 카운트인으로 시작할 때는 음원의 베이스와 악기 소리를 끄고 시작 (2026-12-08 23:32 수호: 「카운트인으로 시작할 때는 음원 베이스와 악기를 음소거하고 시작한다」)
@@ -25866,7 +25924,7 @@ const GPV_BOOST = (() => {
       savePersonalMix();
     }
     if (kind === 'audio') { bassMuteSync(); auxMuteSync(); }
-    else if (window.__gpvInstMuteSync) window.__gpvInstMuteSync();
+    else { window.__gpvInstMuteSync?.(); stemInstSync(); }
   }
   function auxMuteAudio() {
     toggleMaster('audio');
@@ -25942,7 +26000,8 @@ const GPV_BOOST = (() => {
         #auxPad .shead .sa { background:#dae9fe; }
         #auxPad .shead .si { background:#cdeee9; }
         #auxPad .sr button[data-a] { width:48px; padding:0; color:inherit; }
-        #auxPad .sr button[data-a][aria-pressed="true"] { background:#b52c2c; border-color:#a21e1e; color:white; }
+        #auxPad .sr button[data-a][aria-pressed="true"] { background:transparent; border-color:#aebdca; color:inherit; box-shadow:none; }
+        #auxPad .sr button[data-a][aria-pressed="false"] { background:#b52c2c; border-color:#a21e1e; color:white; }
         #auxPad .sr button:active { filter:brightness(.9); }
         @container stem (max-width:559px) {
           #auxPad .sr:not(.audio-only,.shead) :is(.sa,.si):not(.none) {

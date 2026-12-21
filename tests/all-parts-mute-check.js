@@ -94,7 +94,7 @@ async function check(browser) {
     assert.equal(v,level ? start.backing : 0);
   }
 
-  // 소리 일꾼이 멈추거나 모든 줄기가 무음이면 원래 음원으로 돌아온다.
+  // 고장 시에만 원곡으로 돌아간다. 직접 끈 음원은 꺼진 상태를 유지한다.
   assert.deepEqual(await page.evaluate(()=>{
     const {S,STP,AUX,stpTick}=viewerTest;
     const player=S.api.player.output.audioElement, prev=AUX.mix;
@@ -103,9 +103,13 @@ async function check(browser) {
     STP.ctx.state='running'; const linked=status();
     AUX.mix={m:Object.fromEntries(StemEngine.SOURCES.map(k=>[k,true]))};
     const empty=status();
-    AUX.mix=prev; stpTick();
-    return [stalled,linked,empty];
-  }),[['',false],['link',true],['',false]]);
+    STP.ready=false;const loading=status();STP.ready=true;
+    AUX.mix=StemEngine.defMix();for(const n of StemEngine.SOURCES)AUX.mix.g[n]=0;
+    const zero=status();STP.loaded=['drums','bass'];AUX.mix.g.guitar=1;
+    const missing=status();AUX.mix.g.bass=1;
+    const one=status();AUX.mix=prev; stpTick();
+    return [stalled,linked,empty,loading,zero,missing,one];
+  }),[['',false],['link',true],['silent',true],['silent',true],['silent',true],['silent',true],['link',true]]);
   // 실제 스피커를 쓰지 않고 전역 음소거와 악기만·음원만 모드에서 두 단추를 누른다.
   const routing=await page.evaluate(()=>{
     const {S,STP,PM,renderMixer}=viewerTest, original=S.api;

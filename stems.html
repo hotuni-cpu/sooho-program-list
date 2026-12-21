@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="noprog.js?v=1"></script>
 </head><body>
-<meta name="sooho-upgrade" content="2026-12-16 14:52">
+<meta name="sooho-upgrade" content="2026-12-21 15:10">
 <title>음원 분리기</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -132,6 +132,7 @@ dl.kv dt { color: var(--ink-soft); } dl.kv dd { margin: 0; }
 .lane .name { display: flex; align-items: center; gap: 7px; font-weight: 700; }
 .lane .name small { font-weight: 400; font-size: 11px; color: var(--ink-soft); }
 .lane .dot { flex: none; width: 11px; height: 11px; border-radius: 3px; background: var(--c); }
+.lane .ms button[data-k=m][aria-pressed="false"] { background:#b52c2c; border-color:#a21e1e; color:white; }
 .lane .ms { display: flex; gap: 5px; }
 .lane .ms button { min-height: 30px; padding: 1px 0; flex: 1; font-size: 12px; }
 .lane .wave { position: relative; height: 54px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; cursor: pointer; touch-action: none; }
@@ -243,7 +244,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
         <button type="button" id="qStop">⏹ 멈춤</button>
         <button type="button" id="qGo" hidden>▶ 이어서 나누기</button>
       </div>
-      <div class="note" id="needModel" hidden>분리 모델 파일이 이 주소에 없어요. <b>htdemucs.onnx</b>(약 60MB)를 한 번만 골라 주면 이 기기에 저장해 두고 계속 씁니다. <button type="button" class="primary" data-pickmodel style="margin-left:6px">모델 파일 지정…</button></div>
+      <div class="note" id="needModel" hidden>직접 모델을 지정할 수도 있어요. <b>htdemucs.onnx</b>(약 60MB)를 한 번만 골라 주면 이 기기에 저장해 두고 계속 씁니다. <button type="button" class="primary" data-pickmodel style="margin-left:6px">모델 파일 지정…</button></div>
       <label class="drop" id="drop" hidden><b>🎵 노래 파일을 여기에 끌어다 놓거나 눌러서 고르세요</b>mp3 · m4a · wav · flac · 유튜브에서 받은 mp4 · webm — 여러 곡을 한꺼번에 넣으면 차례로 나눠요</label>
       <div class="table" id="table">
         <div class="thead" role="row">
@@ -349,7 +350,7 @@ textarea#lyEdit { width: 100%; min-height: 260px; resize: vertical; line-height:
 <div id="toast" role="status" hidden></div>
 
 <script src="chatnote.js?v=5"></script>
-<script src="stems.js?v=6"></script>
+<script src="stems.js?v=7"></script>
 <script>
 document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = document.querySelector('meta[name="sooho-upgrade"]'); e.textContent = m ? m.content : ''; });
 (function () {
@@ -380,11 +381,11 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
     let st = null; try { st = await E.modelStatus(); } catch (e) { st = null; }
     if (GPU == null) GPU = await E.gpuAvailable();
     const cm = $('chipModel'), cd = $('chipDev');
-    const mtxt = !st ? '확인 못 함' : st.cached ? '이 기기에 저장됨' : st.hosted ? '처음 쓸 때 받음 (' + E.fmtBytes(st.download || st.bytes) + ')' : '파일 지정 필요';
-    cm.className = 'chip ' + (st && st.cached ? 'ok' : st && !st.hosted ? 'warn' : ''); cm.innerHTML = '분리 모델 <b></b>'; cm.querySelector('b').textContent = mtxt;
+    const mtxt = !st ? '확인 못 함' : st.cached ? '이 기기에 저장됨' : st.hosted ? '처음 쓸 때 받음 (' + E.fmtBytes(st.download || st.bytes) + ')' : '처음 쓸 때 받음 (115MB)';
+    cm.className = 'chip ' + (st && st.cached ? 'ok' : ''); cm.innerHTML = '분리 모델 <b></b>'; cm.querySelector('b').textContent = mtxt;
     const info = E.engineInfo(), dtxt = info ? BACK[info.backend] || info.backend : GPU ? '그래픽 가속' : 'CPU';
     cd.className = 'chip ' + (GPU ? 'ok' : ''); cd.innerHTML = '계산 장치 <b></b>'; cd.querySelector('b').textContent = dtxt;
-    $('engModel').textContent = !st ? '확인하지 못했어요' : st.cached ? '이 기기에 저장되어 있어요 (60MB). 다음부터는 받지 않고 바로 씁니다.' : st.hosted ? '아직 받지 않았어요. 처음 나눌 때 자동으로 받습니다 (' + E.fmtBytes(st.download || st.bytes) + ').' : '이 주소에는 모델이 없어요. 「모델 파일 지정」으로 htdemucs.onnx 를 골라 주세요.';
+    $('engModel').textContent = !st ? '확인하지 못했어요' : st.cached ? '이 기기에 저장되어 있어요. 다음부터는 받지 않고 바로 씁니다.' : st.hosted ? '아직 받지 않았어요. 처음 나눌 때 자동으로 받습니다 (' + E.fmtBytes(st.download || st.bytes) + ').' : '처음 분리할 때 공개 6악기 모델(115MB)을 받아 이 기기에 저장합니다.';
     $('engDev').textContent = (GPU ? '그래픽 가속(WebGPU)을 쓸 수 있어요.' : '이 브라우저에서는 그래픽 가속(WebGPU)을 쓸 수 없어 CPU 로 나눕니다.') + (info ? ' 지금 엔진: ' + (BACK[info.backend] || info.backend) : '');
     $('needModel').hidden = !(st && !st.cached && !st.hosted);
     $('engVer').textContent = E.version;
@@ -702,7 +703,10 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
         '<div class="wave" title="누르면 그 자리로 가요"><canvas></canvas><div class="lp" hidden></div><div class="ph2"></div></div>' +
         '<div class="vol"><input type="range" min="0" max="200" step="5" value="100" id="vol-' + n + '" aria-label="' + E.SHORT[n] + ' 크기"><output for="vol-' + n + '">100%</output></div>';
       lane.querySelector('.name span:last-child').textContent = E.SHORT[n];
-      lane.querySelector('[data-k=m]').addEventListener('click', () => { P.mix.m[n] = !P.mix.m[n]; mixChanged(); });
+      lane.querySelector('[data-k=m]').addEventListener('click', () => { const enable=!(E.effGains(P.mix)[n]>0);
+        P.mix.m[n]=!enable;
+        if(enable){if(!(P.mix.g[n]>0))P.mix.g[n]=1;if(SRC.some(k=>P.mix.s[k]))P.mix.s[n]=true;}
+        mixChanged(); });
       lane.querySelector('[data-k=s]').addEventListener('click', () => { P.mix.s[n] = !P.mix.s[n]; mixChanged(); });
       const r = lane.querySelector('input'); r.addEventListener('input', () => { P.mix.g[n] = +r.value / 100; if (P.mix.m[n] && +r.value > 0) P.mix.m[n] = false; mixChanged(); });
       const w = lane.querySelector('.wave');
@@ -730,7 +734,9 @@ document.querySelectorAll('[data-upgrade]').forEach(function (e) { var m = docum
       const lane = document.querySelector('.lane[data-s=' + n + ']'); if (!lane) return;
       lane.classList.toggle('off', eff[n] === 0);
       const bm = lane.querySelector('[data-k=m]'), bs = lane.querySelector('[data-k=s]');
-      bm.classList.toggle('on', !!P.mix.m[n]); bm.setAttribute('aria-pressed', String(!!P.mix.m[n])); bs.classList.toggle('on', !!P.mix.s[n]); bs.setAttribute('aria-pressed', String(!!P.mix.s[n]));
+      const off=!(eff[n]>0);
+      bm.textContent=off?'켜기':'끄기';bm.title='이 소리 '+bm.textContent;
+      bm.setAttribute('aria-pressed',String(off)); bs.classList.toggle('on', !!P.mix.s[n]); bs.setAttribute('aria-pressed', String(!!P.mix.s[n]));
       lane.querySelector('input').value = String(Math.round(P.mix.g[n] * 100)); lane.querySelector('output').textContent = Math.round(P.mix.g[n] * 100) + '%';
     });
     document.querySelectorAll('#presets button').forEach(b => { const pm = E.effGains(presetMix(b.dataset.id)), same = !solo && SRC.every(n => Math.abs(pm[n] - eff[n]) < 0.005); b.classList.toggle('on', same); b.setAttribute('aria-pressed', String(same)); });

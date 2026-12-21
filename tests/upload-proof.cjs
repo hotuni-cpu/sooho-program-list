@@ -54,12 +54,45 @@ const {chromium,viewerPage}=require('./viewer-browser');
    if(d.open)stop.click();
    const out=await promise;
    if(!JSON.parse(localStorage.getItem('sooho.guitar.reject.v1')||'[]').length)error.push('missing rejection');
+   const restored=UploadProof.verify(args),rDlg=document.querySelector('dialog[open]:last-of-type');
+   rDlg.querySelectorAll('button')[1].click();
+   const cached=await restored;
+   if(batches.length!==4||!cached||JSON.stringify(UploadProof.row(a.importer.ScoreLoader.loadScoreFromBytes(cached,cfg).tracks[0].staves[0].bars[0]))!==JSON.stringify(fixed))error.push('resume failed');
    // The same wrong candidate cannot pass even if the next AI responses falsely accept it.
    const repeat=UploadProof.verify(args),dialog=document.querySelector('dialog[open]:last-of-type');
-   dialog.querySelectorAll('button')[1].click();
+   dialog.querySelector('input').checked=false;dialog.querySelectorAll('button')[1].click();
    for(let j=0;dialog.open && batches.length<7&&j<100;j++)await new Promise(r=>setTimeout(r,100));
    if(dialog.open)dialog.querySelector('button').click();
    if(await repeat!==null)error.push('previously rejected draft passed');
+   // Simulate stopping at the phase boundary, then a mismatch in the final batch.
+   ctx.fillRect(100,100,20,15);ctx.fillRect(500,100,20,15);
+   const fresh={...args,part:'일렉기타 2'};
+   const progress=()=>JSON.parse(localStorage.getItem('sooho.guitar.progress.v1')||'[]').map(([,r])=>r.n);
+   const previous=progress().length;
+   let calls=0,active;
+   const waitFor=async predicate=>{
+     for(let k=0;k<180&&!predicate();k++)await new Promise(r=>setTimeout(r,50));
+     if(!predicate())throw Error('timeout '+active.textContent.slice(0,200));
+   };
+   window.fetch=async(url,opt)=>{
+     if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
+     if(url.endsWith('/status'))return response({session:'fake',uploadProof:true,guitarEngine:'TAB-2.2',guitarFeedback:true});
+     const {ids}=JSON.parse(opt.body);
+     calls++;
+     if(calls===2&&!active.textContent.includes('최종 전체 대조'))error.push('lost first pass');
+     if(calls===3){
+       if(ids[0]!==1||!active.textContent.includes('전체 재시작')||progress().length!==previous)error.push('failed final did not restart');
+       active.querySelector('button').click();
+     }
+     return response({pages:ids.map(i=>calls===2&&i===2?{same:false,sure:true,reason:'프렛',beats:fixed}:{same:true,sure:true,beats:[]})});
+   };
+   const one=UploadProof.verify(fresh);
+   active=document.querySelector('dialog[open]:last-of-type');active.querySelectorAll('button')[1].click();
+   await waitFor(()=>progress().length===previous+2&&progress().slice(-2).every(n=>n===1));
+   active.querySelector('button').click();await one;
+   const two=UploadProof.verify(fresh);
+   active=document.querySelector('dialog[open]:last-of-type');active.querySelectorAll('button')[1].click();
+   await waitFor(()=>calls>=3);if(await two!==null)error.push('applied failed final');
    window.fetch=async()=>response({uploadProof:true,session:'waiting'});
    const waiting=UploadProof.verify(args),buttons=document.querySelector('dialog[open]:last-of-type').querySelectorAll('button');
    buttons[1].click();
@@ -70,6 +103,6 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const track=out&&a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).tracks[0];
    return {batches,error,label,cancelled:await cancel===null,correct:!!track&&JSON.stringify(UploadProof.row(track.staves[0].bars[0]))===JSON.stringify(fixed)};
  });
- console.log(result);assert.deepEqual(result.batches,[2,2,1,1,2,2,1]);assert(result.cancelled&&result.correct&&!result.error.length);
+ console.log(result);assert.deepEqual(result.batches,[2,1,1,2,2,1,1]);assert(result.cancelled&&result.correct&&!result.error.length);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

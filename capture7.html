@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 03:26">
+<meta name="sooho-upgrade" content="2026-12-21 09:19">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -294,15 +294,15 @@
 </div>
 
 <script src="resume.js?v=9"></script>
-<script src="score-v3.js?v=3.0.25"></script>
-<script src="drum-score.js?v=26"></script>
-<script src="capture7-core.js?v=7.14.4"></script>
-<script src="capture7-tab.js?v=4"></script>
-<script src="tabgp.js?v=4.4.119"></script>
-<script src="notebeat.js?v=1.3.5"></script>
-<script src="tabscan.js?v=146"></script>
-<script src="tabdraw.js?v=2"></script>
-<script src="aihelp.js?v=24"></script>
+<script src="score-v3.js?v=bf19d1335e42"></script>
+<script src="drum-score.js?v=a11368f21712"></script>
+<script src="capture7-core.js?v=631a002401b6"></script>
+<script src="capture7-tab.js?v=ee1770d64755"></script>
+<script src="tabgp.js?v=f2c6678f5bf6"></script>
+<script src="notebeat.js?v=d9dbc822ec95"></script>
+<script src="tabscan.js?v=0eef040e3ab3"></script>
+<script src="tabdraw.js?v=275643c5d47f"></script>
+<script src="aihelp.js?v=2710aa4103f7"></script>
 <script>
 (function(){
 'use strict';
@@ -1836,32 +1836,32 @@ $('drumGp').onclick=()=>makeDrumGP(!!S.drumGP?.pdf);
 function drumLines(lines){
   return lines.flatMap(line=>{
     const src=line.rsrc || line.src;
-    const staves=SoohoDrums.find(canvasToFrame(src));
-    if(staves.length<2)return [line];
-    let y=0;
-    return staves.map((st,k)=>{
-      const next=staves[k+1],end=next?Math.round((st.top+4*st.gap+next.top)/2):src.height;
+    const slices=SoohoDrums.rowSlices(canvasToFrame(src));
+    if(slices.length<2)return [line];
+    return slices.map(({y,end,g},k)=>{
       const c=mk(src.width,end-y);
       c.getContext('2d').drawImage(src,0,y,c.width,c.height,0,0,c.width,c.height);
-      y=end;
-      return {src:c,g:st.gap,flow:line.flow,t:k?null:(line.from||line).t};
+      return {src:c,g,flow:line.flow,t:k?null:(line.from||line).t};
     });
   });
 }
-function drumDraft(lines,plan,stage5){
+async function drumDraft(lines,plan,stage5){
   const m=SoohoDrums.draft($('title').value.trim()||outName()||'드럼',S.vdur);
+  await SoohoDrums.inspectDraft(m,async add=>{
   for(const [i,x] of lines.entries()){
     const row=plan.rows?.[i],before=m.bars.length;
     const src=row?.useSrc?x.src:x.rsrc||x.src;
-    SoohoDrums.append(m,canvasToFrame(src),x.flow||!S.vdur?null:(x.from||x).t??null,row?.lines,row);
+    await add(canvasToFrame(src),x.flow||!S.vdur?null:(x.from||x).t??null,row?.lines,row);
     if(row && m.bars.length-before!==row.bars.length)
       throw Error((i+1)+'번째 줄의 오선과 마디선이 일치하지 않아요. 이 줄의 캡처 영역을 확인해 주세요.');
   }
+  });
   const suggested=SoohoDrums.suggestTempo(m);
   m.bpm=suggested.bpm;
   if(plan.ranges.length){
     m.bars=plan.order.map(i=>m.bars[i].map(slot=>slot.slice()));
     m.preview=plan.order.map(i=>m.preview[i]);
+    if(m.audit)m.audit=plan.order.map(i=>m.audit[i]);
     if(m.pixels)m.pixels=plan.order.map(i=>m.pixels[i]);
     m.starts=[];
   }
@@ -2027,7 +2027,7 @@ async function redrawDrums(my,o){
     const plan=o.confirmed?S.playPlan:playPlan(lines,null,true);
     const pair=o.review||o.confirmed;
     if(plan.unknown && !pair)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
-    const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:drumDraft(lines,plan,true);
+    const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:await drumDraft(lines,plan,true);
     const memory=pair?null:await SoohoDrums.recall(m);
     if(o.review && !await SoohoDrums.review(m,o.review))return false;
     await loadAT();
@@ -2040,12 +2040,12 @@ async function redrawDrums(my,o){
     const pdf=pair?await makePdf(pages):null;
     if(my!==rebuildN || (o.review && !o.review.current()))return;
     S.pages=pages;S.playPlan=plan;describePlan(plan);
-    S.drumGP={bytes,pdf,confirmed:pdf?{...m,preview:[],pixels:[]}:null,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm};
+    S.drumGP={bytes,pdf,verification:m.verification,confirmed:pdf?{...m,preview:[],pixels:[]}:null,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm};
     $('drumZip').hidden=!pdf;
     if(pdf){$('drumTempo').value=m.bpm;$('drumSource').textContent='검토에서 확정한 빠르기';}
     $('pages').replaceChildren(...pages);
     $('readBox').hidden=true;$('pagesCard').hidden=false;$('pdf').disabled=$('gp').disabled=false;S.finished=true;
-    setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽 · '+(memory?'기억한 교정 '+memory.applied.size+'마디. 심벌과 겹친 음은 원본과 비교해 주세요.':'PDF와 GP 준비 완료'),100,true);
+    setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽 · '+m.verification.label+' · '+(memory?'기억한 교정 '+memory.applied.size+'마디. 심벌과 겹친 음은 원본과 비교해 주세요.':'PDF와 GP 준비 완료'),100,true);
     return true;
   }catch(e){
     if(my!==rebuildN)return;
@@ -2064,10 +2064,10 @@ async function makeDrumGP(stage5,returnOnly=false){
     const lines=cached&&!(cover?.quick&&returnOnly)?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
     const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
-    let bytes,count,printedBpm=cached?.printedBpm;
+    let bytes,count,verification=cached?.verification,printedBpm=cached?.printedBpm;
     if(cached && !(cover?.quick && returnOnly)){bytes=cached.bytes;count=cached.count;}
     else{
-      const m=drumDraft(lines,plan,stage5);
+      const m=await drumDraft(lines,plan,stage5);
       const quick=returnOnly&&cover?.quick;
       if(!await SoohoDrums.review(m,quick?{
         quick:true,destination:quick.destination,
@@ -2076,14 +2076,14 @@ async function makeDrumGP(stage5,returnOnly=false){
       }:{}))return;
       await loadAT();
       if(id!==S.capId)return;
-      bytes=SoohoDrums.toGP(m,window.alphaTab);count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
+      bytes=SoohoDrums.toGP(m,window.alphaTab);verification=m.verification;count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
     }
     const name=cached?.pdf?stageName('.gp'):pdfName().slice(0,-4).replace(/-한방향$/,'')+(plan.unknown?'':'-한방향')+'.gp';
     if(returnOnly)return {bytes,name,printedBpm};
     if(!cover)$('drumOpen').hidden=false;
     $('drumOpen').onclick=()=>TabGP.openInViewer(bytes,name,host);
     var result=await TabGP.save(bytes,name,host);
-    if(id===S.capId)host.textContent=count+'마디 · '+TabGP.savedText(result)+' 1번에서 같은 동영상이나 음원을 연결하세요.';
+    if(id===S.capId)host.textContent=count+'마디 · '+(verification?.label||'')+' · '+TabGP.savedText(result)+' 1번에서 같은 동영상이나 음원을 연결하세요.';
   }catch(e){if(returnOnly)throw e;host.textContent=e.code==='declined'?'파일 저장을 취소했어요.':e.message;}
   finally{trigger.disabled=false;}
 };
@@ -2721,12 +2721,12 @@ $('joinedGp').addEventListener('click',async function(){
     const name=pdfName().slice(0,-4)+'-이어붙임.gp';
     let bytes,summary='';
     if(isDrumSheet()){
-      const rows=drumLines(lines),draft=drumDraft(rows,playPlan(rows,null,true),false);
+      const rows=drumLines(lines),draft=await drumDraft(rows,playPlan(rows,null,true),false);
       if(!draft.bars.length)throw Error('드럼 마디를 확인해 주세요.');
       await loadAT();
       if(!current())return;
       bytes=SoohoDrums.toGP(draft,window.alphaTab);
-      summary=draft.bars.length+'마디 · 드럼 초안';
+      summary=draft.bars.length+'마디 · 드럼 초안 · '+draft.verification.label;
     }else if(S.autoPart && /건반|보컬/.test(S.autoPart)){
       const draft=staffDraft(S.autoPart,lines);
       bytes=draft.bytes;summary=draft.warning;

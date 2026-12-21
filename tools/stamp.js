@@ -15,6 +15,25 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
 const write = (f, s) => fs.writeFileSync(path.join(root, f), s);
 function indexDate(idx, f) { const m = new RegExp("url: '" + f.replace('.', '\\.') + "'[^}]*?upgraded: '([^']*)'").exec(idx); return m && m[1]; }
 const args = process.argv.slice(2);
+// 공통 판독기와 지연 로딩 의존성의 캐시 키는 파일 내용으로 통일한다.
+function syncReaders(check) {
+  const version = file => require('crypto').createHash('sha256').update(read(file).replace(/\r\n/g,'\n')).digest('hex').slice(0,12);
+  const pattern = /\b(capture7-core|capture7-tab|aihelp|score-v3|score-v4|tabscan|learn|notebeat|tabdraw|tabgp|drum-score|score-recognition)\.js\?v=[\w.-]+/g;
+  const changed=[];
+  for(const file of ['tabscan.js','capture7.html','viewer.html']){
+    const src=read(file);
+    const updated=src.replace(pattern,(_,name)=>name+'.js?v='+version(name+'.js'));
+    if(src===updated)continue;
+    if(check)throw Error(file+' 공통 판독기 버전 불일치. node tools/stamp.js viewer.html capture7.html 실행 필요');
+    write(file,updated);
+    if(file.endsWith('.html'))changed.push(file);
+  }
+  return changed;
+}
+if(args[0]==='--check')syncReaders(true);
+else if(args.some(f=>f==='viewer.html'||f==='capture7.html')){
+  for(const f of syncReaders(false))if(!args.includes(f))args.push(f);
+}
 if (args[0] === '--check') {
   const idx = read('index.html'); let bad = 0;
   for (const f of PROGRAMS) {

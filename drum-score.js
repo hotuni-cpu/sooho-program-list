@@ -1922,9 +1922,9 @@ async function files(input,loadPDF,inspect=false){
   try{if(inspect)return await process();await inspectDraft(m,process);return m;}finally{c.width=c.height=1;}
 }
 // 10ms 단위 저역·고역의 새 타격. 같은 시각의 겹음은 한 번만 센다.
-function envelope(mono,sr){
+function envelope(mono,sr,cutoff=155){
   const n=Math.floor(mono.length*100/sr),lo=new Float32Array(n),hi=new Float32Array(n);
-  const k=1-Math.exp(-2*Math.PI*155/sr);
+  const k=1-Math.exp(-2*Math.PI*cutoff/sr);
   let lp=0,prev=0,lastL=0,lastH=0,i=0;
   for(let f=0;f<n;f++){
     let l=0,h=0;
@@ -2011,7 +2011,7 @@ function compareBars(mono,sr,T,P,fresh){
   }
   return {audit,options};
 }
-async function sync(mono,sr,T,which){
+async function sync(mono,sr,T,which,pass=0,alive=()=>true){
   if(!mono?.length||!sr||!T.barSec?.length)return null;
   const map=new Map();
   for(const n of T.notes){
@@ -2022,7 +2022,7 @@ async function sync(mono,sr,T,which){
   }
   const hits=[...map.values()].sort((a,b)=>a.t-b.t);
   if(hits.length<4)return null;
-  const [lo,hi]=envelope(mono,sr),len=lo.length;
+  const [lo,hi]=envelope(mono,sr,[155,105,220,130,180][pass%5]),len=lo.length;
   const power=j=>Math.max(lo[j]||0,hi[j]||0);
   let anchors=[];
   try{
@@ -2042,7 +2042,8 @@ async function sync(mono,sr,T,which){
   if(!seeds.length)return null;
   const firstAttack=peak.find(j=>power(j)>.4);
   if(firstAttack!=null && !seeds.includes(firstAttack))seeds.push(firstAttack);
-  const sample=hits.slice(0,96);
+  // 도입부가 반복돼도 후반 필인과 마지막 타격까지 후보 선택에 참여한다.
+  const sample=hits.filter((_,i)=>i%Math.ceil(hits.length/240)===pass%Math.ceil(hits.length/240));
   function fit(set,off,rate){
     let sum=0,w=0;
     for(const e of set){
@@ -2054,7 +2055,8 @@ async function sync(mono,sr,T,which){
   }
   let best=-Infinity,offset=0,rate=1;
   function test(set,o,r){
-    if(o< -5||o+hits.at(-1).t*r>len+100)return;
+    // 첫 마디가 음원 앞에서 시작하는 못갖춘마디와 앞부분의 빈 마디를 허용한다.
+    if(o+hits[0].t*r< -5||o+hits.at(-1).t*r>len+5)return;
     let v=fit(set,o,r)-.05*Math.abs(1-r)-.000006*Math.max(0,o);
     // 같은 리듬을 한 마디 늦게 잡는 경우, 도입부의 첫 강한 타격도 비교한다.
     if(firstAttack!=null && Math.abs(o+hits[0].t*r-firstAttack)<10)v+=.085;
@@ -2062,9 +2064,12 @@ async function sync(mono,sr,T,which){
     if(v>best){best=v;offset=o;rate=r;}
   }
   for(let q=130;q<=320;q++){
-    if(q%50===0)await new Promise(r=>setTimeout(r,0));
+    if(q%10===0){await new Promise(r=>setTimeout(r,0));if(!alive())return null;}
     for(const j of seeds)test(sample,j-hits[0].t*q/200,q/200);
   }
+  // 첫 소리가 작을 때에도 악보 템포의 전체 허용 구간을 별도로 훑는다.
+  const minOffset=Math.ceil(-hits[0].t),last=Math.min(minOffset+12000,Math.floor(len-hits.at(-1).t));
+  for(let o=minOffset;o<=last;o++)test(sample,o,1);
   if(!Number.isFinite(best))return null;
   const base=rate,o0=offset,whole=hits.filter((_,i)=>!(i%Math.ceil(hits.length/350)));
   best=-Infinity;
@@ -2094,5 +2099,69 @@ function scaled(f,w,h){
   const x=Math.floor(r.x*w/f.w),y=Math.floor(r.y*h/f.h);
   return {x,y,w:Math.ceil((r.x+r.w)*w/f.w)-x,h:Math.ceil((r.y+r.h)*h/f.h)-y,drum:true};
 }
-root.SoohoDrums={partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+// 서로 다른 대역과 표본에서 얻은 두 시간표를 원래 타격에 대입한다.
+// 쉼표에는 타격 시각을 만들지 않는다. 어긋난 마디가 하나라도 있으면 후보만 반환한다.
+function auditTiming(mono,sr,T,left,right){
+  const n=T.barSec.length,bounds=T.barSec.concat(T.endSec);
+  const valid=p=>p?.length===n+1&&p.every((x,j)=>Number.isFinite(x)&&(!j||x>p[j-1]));
+  if(!valid(left)||!valid(right))return null;
+  const [low,high]=envelope(mono,sr,145),pts=left.map((x,i)=>(x+right[i])/2);
+  const rows=Array.from({length:n},()=>({count:0,spread:0,power:0,residual:[],outside:false}));
+  const notes=T.notes.slice().sort((a,b)=>a.t-b.t);
+  let b=0;
+  for(const hit of notes){
+    while(b+1<n&&hit.t>=bounds[b+1]-.00001)b++;
+    const f=(hit.t-bounds[b])/(bounds[b+1]-bounds[b]),row=rows[b];
+    const at=p=>p[b]+f*(p[b+1]-p[b]);
+    const t=at(pts),idx=Math.round(t*100);
+    row.count++;
+    row.spread=Math.max(row.spread,Math.round(Math.abs(at(left)-at(right))*1000));
+    if(f<-.001||f>=1||t<0||t>=mono.length/sr){row.outside=true;continue;}
+    const band=hit.p===35||hit.p===36?low:high;
+    let peak=0,lag=0;
+    for(let d=-8;d<=8;d++){
+      const v=band[idx+d]||0;
+      // 심벌의 잔향이 뒤에서 커져도 새 타격의 첫 국소 피크와 구분한다.
+      if(v<.24||v<(band[idx+d-1]||0)||v<=(band[idx+d+1]||0))continue;
+      if(!peak||v/(1+Math.abs(d)*.35)>peak/(1+Math.abs(lag)*.35)){peak=v;lag=d;}
+    }
+    if(peak>=.24)row.residual.push(Math.abs(lag)*10);
+    row.power+=band[idx]||0;
+  }
+  const failed=[];
+  let active=0;
+  rows.forEach((r,i)=>{
+    if(!r.count)return;
+    active++;
+    r.power/=r.count;
+    r.error=r.residual.length?median(r.residual):Infinity;
+    if(r.outside||r.spread>60||r.error>40||r.power<.24||r.residual.length<Math.ceil(r.count*.35))failed.push(i+1);
+  });
+  return {pts,active,failed,rows,ok:active>0&&!failed.length};
+}
+async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null}={}){
+  let previous=null,best=null;
+  for(let round=1;alive();round++){
+    const src=round%2===0&&other?other:{mono,sr};
+    progress(round,best);
+    const candidate=await sync(src.mono,src.sr,T,'drums',round-1,alive);
+    if(!alive())break;
+    if(candidate&&previous){
+      const report=auditTiming(mono,sr,T,previous.pts,candidate.pts);
+      if(report&&other){
+        const check=auditTiming(other.mono,other.sr,T,previous.pts,candidate.pts);
+        report.failed=[...new Set([...report.failed,...check.failed])];
+        report.ok=report.ok&&check.ok;
+        report.otherRows=check.rows;
+      }
+      if(report&&(!best||report.failed.length<best.failed.length))best=report;
+      if(report?.ok&&alive())return {...report,round};
+    }
+    previous=candidate;
+    if(round>=2)await new Promise(r=>setTimeout(r,700));
+  }
+  return null;
+}
+
+root.SoohoDrums={auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

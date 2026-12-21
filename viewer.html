@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 17:09">
+  <meta name="sooho-upgrade" content="2026-12-21 17:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2554,7 +2554,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script src="score-v3.js?v=1b02bf19311a"></script>
-<script src="drum-score.js?v=1ef317ec808b"></script>
+<script src="drum-score.js?v=a1580fb7bf10"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="tabgp.js?v=f2c6678f5bf6"></script>
 <script>
@@ -6262,6 +6262,8 @@ const GPV_BOOST = (() => {
   }
   // 단일 파트 선택 전, 전체 악보의 같은 위치를 함께 제거한다. 반복·지시·가사만 적은 마디도 악보다.
   function compactEmptyBars(score) {
+    // 내장 음원의 시간표는 온쉼표도 포함한다. 한 마디라도 지우면 끝 동기점이 사라진다.
+    if(score.backingTrack?.rawAudioFile?.length&&score.masterBars.some(m=>m.syncPoints?.length))return 0;
     const bars=score.masterBars, staves=score.tracks.flatMap(t=>t.staves);
     if(!staves.length || staves.some(st=>st.bars.length!==bars.length)) return 0;
     const clock=score.__wordClock, sung=new Set(clock?.rows?.map(r=>r.bi));
@@ -21587,6 +21589,61 @@ const GPV_BOOST = (() => {
     }catch(e){toast('첫 마디 비교를 마치지 못했어요. '+e.message);}
     finally{AUX.busy=false;}
   }
+  function auditDrumIndex(){
+    const tracks=S.score?.tracks||[];
+    if(drumSelected())return S.trackIndex;
+    const drums=tracks.map((tr,i)=>tr.staves[0]?.isPercussion?i:-1).filter(i=>i>=0);
+    return drums.length===1?drums[0]:-1;
+  }
+  async function recheckDrumSync(){
+    const score=S.score,index=auditDrumIndex(),audio=AUX.bytes,base=AUX.sync;
+    if(!score||index<0||!audio||!base||AUX.busy||REC.busy)return;
+    const tr=score.tracks[index],T=auxScoreTimes(score,index),signature=repairSignature(base);
+    if(T.notes.length<4){toast('비교할 드럼 타격이 부족합니다. 기존 싱크를 유지합니다.');return;}
+    const dialog=document.createElement('dialog');
+    dialog.style.cssText='width:min(420px,85vw);padding:20px;border-radius:14px;border:1px solid #a5c79b;color:#213925;background:white';
+    dialog.innerHTML='<b>드럼 싱크 반복 재검사</b><p role="status">음원을 읽고 있습니다.</p><button type="button" style="padding:10px 24px;border:1px solid #c75041;background:#fff2ef;color:#982012;border-radius:9px">중지</button> <small>중지하면 기존 싱크를 유지합니다.</small>';
+    const label=dialog.querySelector('p');
+    let stop=false;
+    const current=()=>!stop&&score===S.score&&audio===AUX.bytes&&base===AUX.sync&&index===auditDrumIndex()&&signature===repairSignature(base);
+    const cancel=()=>{stop=true;dialog.close();};
+    dialog.querySelector('button').onclick=cancel;
+    dialog.oncancel=e=>{e.preventDefault();cancel();};
+    document.body.append(dialog);dialog.showModal();AUX.busy=true;
+    try{
+      if(S.playing)togglePlay();
+      const buf=await auxDecode(audio);
+      if(!current())return;
+      const original={mono:auxMonoOf(buf),sr:buf.sampleRate};
+      let main=original;
+      const engine=STEM();
+      if(AUX.stem&&engine)try{
+        const mono=await engine.stemMono(AUX.stem.key,'drums');
+        if(mono?.length&&Math.abs(mono.length/engine.SR-buf.duration)<.25)main={mono,sr:engine.SR};
+      }catch(_){}
+      const report=await SoohoDrums.verifySync(main.mono,main.sr,T,{
+        alive:current,other:main===original?null:original,
+        progress:(round,best)=>{
+          label.textContent=round+'차 · '+(main===original?'원곡 주파수 대역 변경':'분리 드럼과 원곡 교차 비교')+
+            (best?.failed.length?' · 다시 확인할 마디 '+best.failed.slice(0,12).join(', '):' · 전체 타격 시각 확인 중');
+        }
+      });
+      if(!current()||!report?.ok)return;
+      const part={name:tr.name,pts:report.pts};
+      const message='드럼 싱크 '+report.round+'차 · 연주 '+report.active+'마디 통과 · 무타격 '+(T.barSec.length-report.active)+'마디 · 첫 마디 '+report.pts[0].toFixed(3)+'초';
+      applyPartChanges([[index,part]],message);
+      syncReviewStatus(message);
+    }catch(error){
+      if(current())toast('드럼 싱크 확인 실패 · '+error.message,6000);
+    }finally{
+      AUX.busy=false;dialog.remove();
+      if(stop&&score===S.score&&audio===AUX.bytes){
+        auxPanel(true);
+        syncReviewStatus('드럼 재검사 중지 · 기존 싱크 유지');
+      }
+    }
+  }
+
   function drumSyncPanel(){
     const p=AUX.pad,go=p?.querySelector('[data-a="syncgo"]');
     if(!go || !S.score)return;
@@ -21595,6 +21652,11 @@ const GPV_BOOST = (() => {
     const row=p.querySelector('#drumSyncScope'),reset=row.querySelector('[data-a="drum-reset"]');
     row.hidden=false;
     frontControls();
+    const auditButton=p.querySelector('[data-a="drum-audit"]');
+    if(auditButton){
+      auditButton.hidden=auditDrumIndex()<0;
+      auditButton.disabled=!AUX.sync||!AUX.bytes;
+    }
     const fine=p.querySelector('[data-a="micro-sync"]');
     if(fine){
       fine.textContent='🎚 AI 미세 싱크 · '+syncPartLabel(i)+' 전체 마디';
@@ -26068,7 +26130,7 @@ const GPV_BOOST = (() => {
         '<button type="button" data-a="syncok" id="auxSyncOkBtn" aria-pressed="false" style="flex:1;min-height:48px;font-weight:700" title="지금 싱크가 맞으면 눌러 주세요. 이 싱크를 저장해 두고, 이 곡을 다시 불러올 때 그대로 써요">✅ 싱크 완료</button></div>' +
         '<div class="r act"><button type="button" data-a="algolist" id="auxAlgoBtn" aria-expanded="false" style="flex:1;min-height:44px">📋 싱크 고르기</button>' +
         '<button type="button" data-a="syncundo" style="flex:1;min-height:44px" title="이전에 완료한 싱크만 순서대로 되돌려요.">↩ 이전 싱크 되돌리기</button></div><div id="auxAlgoList" hidden></div>' +
-        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
+        '<div style="margin:8px 0;display:flex;gap:6px;flex-wrap:wrap"><button type="button" data-a="micro-sync" style="flex:1 1 220px;min-height:44px;background:#e1f5c6;color:#233e12">🎚 AI 미세 싱크</button><button type="button" data-a="drum-audit" hidden style="flex:1 1 200px;min-height:44px;background:#def7b2">🥁 드럼 싱크 반복 재검사</button><button type="button" data-a="micro-back" hidden>↶ 미세 조정 취소</button></div>' +
         '<small>마디 순서를 유지하고 각 박을 최대 0.08초만 조정해요.</small>' +
         '<div id="frontSync" style="margin:8px 0"><div class="r act"><button type="button" data-a="front-prev" style="flex:1;min-height:44px">◀ 한 마디 앞</button><button type="button" data-a="front-next" style="flex:1;min-height:44px">한 마디 뒤 ▶</button></div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0"><label><input type="number" min="1" step="1" value="2" aria-label="고정할 마지막 마디" style="width:4em;min-height:36px;text-align:center"> 마디까지 고정</label><button type="button" data-a="front-fit">뒤만 자동 맞춤</button><button type="button" data-a="front-back" hidden>↶ 이동 전으로</button></div>' +
@@ -26137,6 +26199,7 @@ const GPV_BOOST = (() => {
         if (a === 'algorun') { syncAlgoRun(b.dataset.k || ''); return; }
         if (a === 'algodel') { const k2 = b.dataset.k || ''; if (AUX.algoDelAsk === k2) algoDel(k2); else { AUX.algoDelAsk = k2; syncAlgoDraw(false); } return; }
         if (a === 'algosave') { algoSaveCur(); return; }
+        if(a==='drum-audit'){recheckDrumSync();return;}
         if(a==='micro-sync'||a==='micro-back'){microSync(a==='micro-back');return;}
         if (a === 'syncundo') { syncUndo().then(() => { try { auxLabel(); } catch (e2) { /* 무시 */ } }); return; }
         if (a === 'repair-run') { syncGo(+b.dataset.range); return; }

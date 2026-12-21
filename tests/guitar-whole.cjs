@@ -29,11 +29,20 @@ const {chromium,viewerPage}=require('./viewer-browser');
    if(chord.brushType!==a.model.BrushType.BrushDown||chord.fermata?.type!==1||chord.notes.length!==4)throw Error('stroke or fermata lost');
    if(UploadProof.wholeGp(a,bytes,[':2 r',...music.slice(1)]).issues[0][1]!=='rhythm')throw Error('short measure passed');
    const calls=[],orig=window.fetch;
+   let lost=null,recovered=false;
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
      const b=JSON.parse(opt.body);
      const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3'};
      if(!url.endsWith('/status')){
+       if(calls.length===11&&b.perBar){
+         if(!lost){
+           lost=opt.body;
+           return {ok:false,status:503,json:async()=>({error:'아스트라 응답을 확인하지 못했습니다. 수동으로 검토하세요.'})};
+         }
+         if(lost!==opt.body)throw Error('unexpected request after lost reply');
+         recovered=true;
+       }
        calls.push([b.whole,b.images.length]);
        if(calls.length>=10){
          const map=document.querySelector('dialog.gpBrief .map');
@@ -88,6 +97,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const resumed=UploadProof.offerReview('viewer',async()=>a,async out=>{data=out;return null;});
    document.querySelector('[data-action=resume]').click();
    await Promise.race([resumed,new Promise((_,reject)=>setTimeout(()=>reject(Error(JSON.stringify(calls))),30000))]);
+   if(!recovered)throw Error('independent retry skipped');
    if(!data)return {calls,error:d.querySelector('.current').textContent,log:d.querySelector('.feed').textContent.slice(0,200)};
    const b=a.importer.ScoreLoader.loadScoreFromBytes(data,cfg).tracks[0].staves[0].bars;
    const patch=Array(64).fill(null);patch[58]=':1 9.3';

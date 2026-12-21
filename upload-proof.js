@@ -146,35 +146,63 @@ async function verify(source){
   const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,new a.Settings());
   const reads=new Map(),methods=['원본 독립 판독','줄별 GP 대조','리듬 우선 판독','선과 프렛 분리'];
   let engine='';
-  const status=t=>label.textContent=(engine?engine+' · ':'')+round+'차 · '+passed.size+'/'+count+'마디 일치 · '+t;
-  status('미통과 마디만 다시 판독합니다.');
+  const style=document.createElement('style');
+  style.textContent=`
+    @keyframes soohoProofPulse {
+      0%,100% { background-color:#e5fac7; box-shadow:0 0 0 0 transparent }
+      50% { background-color:#adeb58; box-shadow:0 0 8px 1px #87c93480 }
+    }
+    button[data-proof-state]:disabled { opacity:1; color:#39463d; -webkit-text-fill-color:currentColor }
+    button[data-proof-state="running"]:disabled {
+      color:#1d3b0b; background:#c7f385; border-color:#72ab2a!important;
+      animation:soohoProofPulse 2.8s ease-in-out infinite
+    }
+    @media (prefers-reduced-motion:reduce) {
+      button[data-proof-state="running"]:disabled { animation:none }
+    }`;
+  d.append(style);
+  function indicator(state){
+    if(!d.open||start.dataset.proofState===state)return;
+    start.dataset.proofState=state;
+    start.setAttribute('aria-busy',String(state==='running'||state==='connect'));
+    start.textContent=({running:guitar?'기타 AI 검수 중':'AI 반복 검수 중',connect:'연결 중',wait:'검수 대기',done:'검수 완료',error:'다시 연결'})[state];
+  }
+  function status(t,state='running'){
+    if(state!=='idle')indicator(state);
+    label.textContent=(engine?engine+' · ':'')+round+'차 · '+passed.size+'/'+count+'마디 일치 · '+t;
+    source.onStatus?.(label.textContent,state);
+  }
+  status('미통과 마디만 다시 판독합니다.','idle');
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();resolve(d.returnValue==='ok'&&current()&&passed.size===count?bytes:null);};});
-  stop.onclick=()=>{ctl.abort();d.close('stop');};
+  stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
   d.oncancel=e=>{e.preventDefault();stop.click();};
   apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
   start.onclick=async()=>{
+    const rect=start.getBoundingClientRect();
+    Object.assign(start.style,{boxSizing:'border-box',width:rect.width+'px',height:rect.height+'px',whiteSpace:'nowrap'});
     start.disabled=true;
-    if(!count){status("원본 마디가 없습니다. 적용 보류");return;}
+    if(!count){status('원본 마디가 없습니다. 적용 보류','wait');return;}
     while(alive())try{
-      if(!engine)status('PC 아스트라 연결 중');
+      if(!engine)status('PC 아스트라 연결 중','connect');
       const info=await call({},null,ctl.signal);
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(guitar){
         if(!info.guitarEngine){
-          status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단');await pause(30000);continue;
+          status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단','wait');await pause(30000);continue;
         }
         if(engine!==info.guitarEngine){
           engine=info.guitarEngine;reads.clear();matches.clear();seen.clear();
         }
         const held=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i));
         if(held.length && held.every(i=>reads.get(i)>=methods.length)){
-          status('엔진 업데이트 대기 · AI 호출 중단 · 미통과 '+held.map(i=>i+1).join(', ')+'마디');
+          status('엔진 업데이트 대기 · AI 호출 중단 · 미통과 '+held.map(i=>i+1).join(', ')+'마디','wait');
           await pause(60000);continue;
         }
       }
       while(alive()){
         round++;
+        indicator('running');
         const score=load(bytes),st=score.tracks[0].staves[0];
         if(st.bars.length!==count||score.tracks.length!==1)throw Error('원본과 GP 마디 수가 달라 적용하지 않았습니다.');
         const proof=await root.SoohoDrums.renderPartProof(bytes,a);
@@ -244,7 +272,7 @@ async function verify(source){
         }
         if(!alive())break;
         if(passed.size===count){
-          status('두 차례 일치 · 교정 '+([...changed].map(n=>n+1).join(', ')||'없음'));
+          status('두 차례 일치 · 교정 '+([...changed].map(n=>n+1).join(', ')||'없음'),'done');
           const winner=votes.indexOf(Math.max(...votes));
           try{localStorage.setItem(profile,String(winner));}catch(_){}
           if(guitar){d.close('ok');return;}
@@ -259,10 +287,10 @@ async function verify(source){
     }catch(e){
       if(!alive()){if(d.open)d.close('stop');return;}
       if(guitar && !/원본 좌표 누락|마디 수가 달라|원본 마디 영역/.test(e.message)){
-        status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message));
+        status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message),'wait');
         await pause(30000);continue;
       }
-      status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message));start.disabled=false;start.textContent='다시 연결해 검수';return;
+      status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message),'error');start.disabled=false;return;
     }
   };
   document.body.append(d);d.showModal();return finish;

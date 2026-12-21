@@ -247,7 +247,7 @@ function guitarPanel(d,part,count){
       <div class="notice">AI 방식을 선택하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
-        <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">AI 초안과 기기 판독을 비교합니다. 두 결과가 일치하는 단순 마디는 기기에서 통과시키고, 차이가 있거나 복잡한 마디는 AI가 원본과 대조합니다.</span><span class="go">정밀 제작 시작 →</span></button>
+        <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">AI 초안과 기기 판독을 비교합니다. 두 결과가 일치하는 단순 마디는 기기에서 통과시키고, 차이가 있거나 복잡한 마디는 AI가 대조합니다. 원본 대조 후 자동 교정은 마디당 1회, GP 생성 후 AI 대기는 최대 3분입니다.</span><span class="go">정밀 제작 시작 →</span></button>
       </div>
       <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
       <section style="padding:10px 0">
@@ -272,6 +272,7 @@ function guitarPanel(d,part,count){
       <div class="map" aria-label="마디별 진행 상황"></div>
       <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span><span style="--chip:#e8eeeb">대기</span></div>
       <div class="stats sub" style="margin:10px 0"></div>
+      <button type="button" class="finishEarly" hidden style="width:100%;background:#e7f8ca;font-weight:700">지금 GP 초안 저장하고 검수 중지</button>
       <div class="choices draftActions" hidden>
         <button type="button" class="applyDraft" hidden style="grid-column:1/-1;background:#bcf379;text-align:center;font-weight:700">초안을 파트에 적용</button>
         <button type="button" class="draftSave">GP 초안 저장</button>
@@ -499,9 +500,14 @@ async function markFinished(meta,out){
   if(!meta||pendingReview(meta.app)?.id!==meta.id)return;
   const job=await reviewStore(meta.app,'get');
   if(!job||job.id!==meta.id)return;
-  job.result=out;delete job.wholeCandidate;delete job.wholeDraft;delete job.wholeFix;delete job.wholeBase;delete job.wholeAudit;
+  job.result=out;delete job.lastValidGP;delete job.triedAudit;delete job.unchanged;delete job.wholeCandidate;delete job.wholeDraft;delete job.wholeFix;delete job.wholeBase;delete job.wholeAudit;
   await reviewStore(meta.app,'put',job);
   if(pendingReview(meta.app)?.id===meta.id)localStorage.setItem(reminderKey(meta.app),JSON.stringify({...meta,done:true,first:meta.count,final:meta.count,remaining:'',at:Date.now()}));
+}
+function saveGuitarDraft(bytes,title,part){
+  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+  link.download=String(title||'기타').replace(/[\\/:*?"<>|]/g,'_')+' - '+part+' (검수 전 초안).gp';
+  link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
 async function offerReview(app,load,finish,pick){
   reviewHooks.set(app,()=>reviewButton(app,load,finish,pick));
@@ -518,8 +524,15 @@ async function offerReview(app,load,finish,pick){
   lines.push('‘아니요’를 누를 때만 이 작업의 안내와 버튼을 숨깁니다.');
   try{
     const reply=await reviewQuestion(meta.done?'완료한 기타 검수 결과를 여시겠습니까?':'중지한 기타 검수를 계속하시겠습니까?',lines,[
-      ['later','나중에'],['no','아니요'],['resume',meta.done?'GP 저장':'계속하기',true]]);
+      ['later','나중에'],['no','아니요'],...(meta.direct&&meta.ready&&!meta.done?[['takeDraft','AI 없이 GP 초안 저장']]:[]),['resume',meta.done?'GP 저장':'계속하기',true]]);
     if(reply==='no'){localStorage.setItem(silenceKey(app),meta.id);return;}
+    if(reply==='takeDraft'){
+      const job=await reviewStore(app,'get');
+      const gp=job?.id===meta.id&&(job.wholeCandidate||job.wholeFix?.reference||job.lastValidGP);
+      if(gp?.byteLength)return saveGuitarDraft(gp,meta.title,meta.part);
+      await reviewQuestion('저장할 GP 초안이 없습니다.',['기기에서 다시 열 수 있는 GP가 생성되기 전입니다. 검수 기록은 유지됩니다.'],[['ok','확인']]);
+      return;
+    }
     if(reply!=='resume')return;
     if(!meta.ready&&!meta.done)return await recoverOriginal(app,meta,pick);
     const busy=document.createElement('dialog');
@@ -1068,6 +1081,8 @@ async function verify(source){
     mode=btn.dataset.mode;direct=mode!=='engine';resume.disabled=true;
     panel.start(direct,mode);begin();
   };
+  let lastValidGP=null;
+  const triedAudit=new Set(),unchanged=new Map();
   let retryCandidate=null,retryDraft=null,retryFix=null,retryBase=null;
   let verifiedBars=[],feedback=[],cycles=0;
   let meterOverride=null,meterChecked=false;
@@ -1075,11 +1090,27 @@ async function verify(source){
     const all=tab.bars.map((_,i)=>i);
     const clipped=i=>(feedback[i]||[]).some(t=>/잘[려린림렸]|잘라|경계|가려|가림|끝부분|일부만|cut off|cropp/i.test(t));
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
+    const early=d.querySelector('.finishEarly');
+    let deadline=0;
+    function expose(gp){
+      if(!gp||mode!=='smart')return;
+      lastValidGP=gp;
+      if(!deadline)deadline=Date.now()+180000;
+      early.hidden=false;
+      early.onclick=()=>{
+        if(!alive())return;
+        saveGuitarDraft(lastValidGP,source.jobTitle||tab.title,part);
+        stop.click();
+      };
+    }
     let draft=retryDraft,candidate=retryCandidate,fix=retryFix,legacyBase=retryBase;
     if(!draft&&!candidate&&source.resuming&&pending.ready){
       const job=await reviewStore(pending.app,'get');
       if(job?.id===pending.id){
         candidate=job.wholeCandidate;
+        lastValidGP=job.lastValidGP||null;
+        for(const i of job.triedAudit||[])triedAudit.add(i);
+        for(const [i,t] of job.unchanged||[])unchanged.set(i,t);
         draft=job.wholeDraft;
         fix=job.wholeFix;
         legacyBase=job.wholeBase;
@@ -1101,7 +1132,7 @@ async function verify(source){
       try{
         const job=await reviewStore(pending.app,'get');
         if(job?.id!==pending.id)return;
-        Object.assign(job,{wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles,localPass:[...localPass],disputed:[...disputed],meterOverride,meterChecked});
+        Object.assign(job,{lastValidGP:candidate||fix?.reference||lastValidGP,triedAudit:[...triedAudit],unchanged:[...unchanged],wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles,localPass:[...localPass],disputed:[...disputed],meterOverride,meterChecked});
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
@@ -1115,6 +1146,16 @@ async function verify(source){
     }
     if(meterOverride)meters.fill(meterOverride);
     const restoredGP=candidate||fix?.reference;
+    expose(restoredGP||lastValidGP);
+    if(mode==='smart'&&fix?.audit){
+      for(const [id,topic] of fix.issues){
+        const i=id-1;
+        if(fix.tries?.[i]>0){
+          triedAudit.add(i);
+          unchanged.set(i,topic);
+        }
+      }
+    }
     if(restoredGP&&verifiedBars.some(Boolean)){
       studyVerified(load(restoredGP).tracks[0].staves[0]);
       panel.log('저장한 최종 통과 '+verifiedBars.filter(Boolean).length+'마디 복원 · 다음 판독에 학습 기록 반영');
@@ -1134,11 +1175,15 @@ async function verify(source){
                (body.whole==='meter'&&!info.meterRead))throw Error('도우미 버전이 바뀌었습니다. 검수 다시 시도를 눌러 주세요.');
             session=info.session;refresh=false;renewed=true;
           }
-          const reply=await call(body,session,ctl.signal);
+          const budget=deadline?deadline-Date.now():Infinity;
+          if(budget<=0)throw Error('정밀 검수 시간 종료');
+          const signal=deadline?AbortSignal.any([ctl.signal,AbortSignal.timeout(Math.min(180000,budget))]):ctl.signal;
+          const reply=await call(body,session,signal);
           if(attempt)panel.log('응답 복구 · 중단된 구간에서 검수를 계속합니다.');
           return reply;
         }catch(e){
           if(!alive())throw e;
+          if(deadline&&Date.now()>=deadline)throw Error('정밀 검수 시간 종료 · GP 초안 저장 가능');
           const reason=e.message||'';
           const busy=e.http===409,renew=e.http===403&&!refresh&&!renewed;
           const offline=e.name==='TypeError'||e.name==='TimeoutError';
@@ -1154,7 +1199,7 @@ async function verify(source){
           const problem=busy?'도우미 사용 중':renew?'도우미 재연결':offline?'PC 응답 지연':format?'판정 형식 오류':'아스트라 응답 오류';
           const range=activeIds.length&&activeIds.length<=12?activeIds.map(i=>i+1).join(', ')+'마디':stage;
           status(problem+' · '+range+' · 최종 '+passed.size+'/'+count+' 유지 · '+delay+'초 후 자동 재시도 '+(attempt+1)+'회','wait');
-          await pause(delay*1000);
+          await pause(deadline?Math.max(0,Math.min(delay*1000,deadline-Date.now())):delay*1000);
           if(!alive())throw e;
           if(attempt>=1&&body.whole==='check'&&body.perBar&&body.images.length>1&&
              (format||e.http===503||e.invalid)&&body.images.length===activeIds.length){
@@ -1253,10 +1298,34 @@ async function verify(source){
     async function correct(queue,syntax){
       // Keep every finding for a measure together. Persist the remaining queue after each response.
       const reference=candidate||fix.reference;
+      if(mode==='smart'&&fix.audit){
+        for(const [id,t] of queue)if(triedAudit.has(id-1))unchanged.set(id-1,t);
+        const fresh=queue.filter(([id])=>!triedAudit.has(id-1));
+        if(!fresh.length){
+          if(!candidate){
+            // Rebuild changed bars once before checking their new values.
+            fix=null;
+            await checkpoint();
+            return;
+          }
+          queue=[...unchanged].map(([i,t])=>[i+1,t]);
+          fix={issues:queue,audit:true};
+          for(const [id] of queue)needsReview.add(id-1);
+          await checkpoint();
+          if(!alive())return;
+          await draftReady('반복 교정 종료 · 미해결 '+new Set(queue.map(x=>x[0])).size+'마디 · 기존 파트 유지',candidate);
+          triedAudit.clear();unchanged.clear();attempts.clear();
+          fix={issues:queue,audit:true};
+          deadline=0;expose(candidate);
+          await checkpoint();
+          return;
+        }
+        queue=fresh;
+      }
       const pendingIds=[...new Set(queue.map(([id])=>id-1))];
       // Group only measures at the same stage. Rotation must not reset attempts.
       const tries=fix.tries||{};
-      const attempt=fix.independent!=null?2:(tries[pendingIds[0]]||0);
+      const attempt=mode==='smart'&&fix.audit?0:fix.independent!=null?2:(tries[pendingIds[0]]||0);
       const ids=fix.independent!=null?pendingIds.slice(0,fix.groupSize||12):
         pendingIds.filter(i=>(tries[i]||0)===attempt).slice(0,12);
       if(baseline){
@@ -1369,6 +1438,18 @@ async function verify(source){
         issue(id,reason,'원본과 GP 차이');
         if(repair.bars[i]==='?')repair.bars[i]=draft[id];
       });
+      if(mode==='smart'&&fix.audit){
+        for(const [j,id] of ids.entries()){
+          triedAudit.add(id);
+          if(draft[id]===repair.bars[j])unchanged.set(id,issues.find(x=>x[0]===id+1)[1]);
+        }
+        if(ids.every((id,j)=>draft[id]===repair.bars[j])){
+          fix={...fix,issues:rest.length?rest:[...unchanged].map(([i,t])=>[i+1,t])};
+          panel.log('변경 없음 · '+ids.length+'마디 자동 재대조 생략 · 미해결로 보존');
+          await checkpoint();
+          return;
+        }
+      }
       if(ids.every((id,i)=>draft[id]===repair.bars[i])){
         for(const i of ids)tries[i]=attempt+1;
         fix={...fix,tries,issues:[...rest,...issues]};
@@ -1388,7 +1469,7 @@ async function verify(source){
       const checking=kind==='check';
       phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===count?'전체 GP 대조':'변경 구간 대조');
       activeIds.splice(0,activeIds.length,...ids);
-      status(version+' · '+(checking?'최종 통과 유지 '+(count-ids.length)+'마디 · AI 대조 '+ids.length+'마디'+(ids.length<=8?' ('+ids.map(i=>i+1).join(', ')+')':''):
+      status(version+' · '+(checking?'최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+(ids.length<=8?' ('+ids.map(i=>i+1).join(', ')+')':''):
         count+'마디 전체를 한 번에 판독합니다.'));
       const images=ids.map(i=>checking?proof[i]:originals.get(i)||pair(source,i,blank,0));
       originals.clear();
@@ -1428,12 +1509,8 @@ async function verify(source){
       };
       go.textContent=note?'미해결 마디만 다시 시도':'정밀 검수 이어서 →';
       box.hidden=false;stop.textContent='닫기';
-      save.onclick=()=>{
-        const link=document.createElement('a');
-        link.download=String(source.jobTitle||tab.title||'기타').replace(/[\\/:*?"<>|]/g,'_')+' - '+part+' (검수 전 초안).gp';
-        const url=URL.createObjectURL(new Blob([output],{type:'application/octet-stream'}));
-        link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-      };
+      save.onclick=()=>saveGuitarDraft(output,source.jobTitle||tab.title,part);
+      early.hidden=true;
       await new Promise(resolve=>{
         go.onclick=resolve;ctl.signal.addEventListener('abort',resolve,{once:true});
       });
@@ -1497,6 +1574,7 @@ async function verify(source){
             await draftReady('',candidate,diff);
             if(!alive())return;
           }
+          expose(candidate);
           for(const i of all)if(!verifiedBars[i]&&localMatch(i,staff)){
             verifiedBars[i]=keys.get(i);localPass.add(i);
           }
@@ -1505,7 +1583,7 @@ async function verify(source){
         }
         // Passes belong to this job's immutable source. Page spacing and adjacent
         // glyphs may change on GP export, so never invalidate a pass by layout.
-        const ids=all.filter(i=>!verifiedBars[i]);
+        const ids=all.filter(i=>!verifiedBars[i]&&!unchanged.has(i));
         passed.clear();matches.clear();
         for(const i of all)(verifiedBars[i]?passed:matches).add(i);
         if(baseline)status('기기 일치 '+localPass.size+'마디 · 원본과 AI 대조할 구간 '+ids.length+'마디');
@@ -1518,7 +1596,7 @@ async function verify(source){
             staff.stringTuning?.tunings,draft?.[i],row(staff.bars[i]),pairs[i]]);
           if(!alive())return;
         }
-        panel.log('최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+
+        panel.log('최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+(unchanged.size?' · 미해결 보존 '+unchanged.size+'마디':'')+
           (ids.length&&ids.length<=12?' ('+ids.map(i=>i+1).join(', ')+')':''));
         for(let retry=0;ids.length&&alive();retry++){
           try{
@@ -1541,6 +1619,7 @@ async function verify(source){
           }
         }
         if(!alive())return;
+        for(const [i,t] of unchanged)issues.push([i+1,t]);
         if(!issues.length){
           for(const i of all){passed.add(i);accepted.set(i,row(staff.bars[i]));}
           matches.clear();bytes=candidate;studyVerified();

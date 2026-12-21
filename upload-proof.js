@@ -92,6 +92,28 @@ function pair(source,index,gp,round){
   put(c,x,y,w,h,0);g.filter='none';put(gp,0,0,gp.width,gp.height,750);
   return out.toDataURL('image/jpeg',.94);
 }
+// Preserve the original pair and its fingerprint. Add a separate, marked source crop.
+function contextImage(source,i,detail){
+  const at=source.tab.bars[i].at,c=source.canvases[at.page],gap=at.gap||12;
+  const extra=detail?gap*1.4:Math.min((at.edge-at.left)*.6,gap*15);
+  const left=Math.max(0,at.left-extra),right=Math.min(c.width,at.edge+extra);
+  const staff=upperStaff(c,at,gap);
+  const top=Math.max(0,(staff??at.top)-(staff!=null?6:source.multi?4:19)*gap);
+  const bottom=Math.min(c.height,at.top+gap*(source.multi?9:12));
+  const out=document.createElement('canvas');out.width=1500;out.height=540;
+  const g=out.getContext('2d'),r=Math.min(1460/(right-left),508/(bottom-top));
+  const x=(1500-(right-left)*r)/2;
+  g.fillStyle='white';g.fillRect(0,0,1500,540);
+  if(detail)g.filter='grayscale(1) contrast(150%)';
+  g.drawImage(c,left,top,right-left,bottom-top,x,16,(right-left)*r,(bottom-top)*r);
+  g.filter='none';g.fillStyle='#1664d9';
+  for(const [edge,offset] of [[at.left,-6],[at.edge,3]]){
+    const px=x+(edge-left)*r+offset;
+    g.fillRect(px,2,4,12);g.fillRect(px,18+(bottom-top)*r,4,12);
+    g.globalAlpha=.48;g.fillRect(px,16,2,(bottom-top)*r);g.globalAlpha=1;
+  }
+  return out.toDataURL('image/jpeg',.94);
+}
 async function call(body,session,signal){
   const r=await fetch('http://127.0.0.1:47863/'+(session?'score-review':'status'),{
     method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
@@ -199,7 +221,7 @@ function guitarPanel(d,part,count){
   <div class="body">
     <section class="choose">
       <label class="resume"><input type="checkbox" checked>저장한 마디부터 이어서 검사</label>
-      <div class="notice">시작하면 PC 아스트라를 통해 원본·GP 마디 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
+      <div class="notice">시작하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="engine"><strong>엔진 제작 + AI 교정</strong><span class="sub">기존 엔진이 만든 악보를 AI가 교정하고, 어떤 판독법이 효과적이었는지 학습합니다.</span><span class="go">엔진으로 시작 →</span></button>
         <button type="button" data-mode="direct"><strong>AI 직접 제작</strong><span class="sub">AI가 원본에서 음표를 읽어 GP를 만듭니다. 최종 통과 후 엔진 초안과 비교해 학습합니다.</span><span class="go">AI로 시작 →</span></button>
@@ -422,6 +444,9 @@ async function verify(source){
   if(guitar)showLearning();
   const progressKey='sooho.guitar.progress.v1',base=new Map(),restored=new Set();
   let initialized=false,saveError=false,restarts=0,phase='1차 검사',lastError='';
+  let contextReady=false,resumedFirst=0;
+  const extended=['마디 경계와 앞뒤 문맥','마디 경계 GP 대조','오선·TAB 고대비 확대','고대비 확대 GP 대조'];
+  function methodName(m){return methods[m]||extended[m-6];}
   function restartAll(i){
     restarts++;
     lastError=(i+1)+'마디 최종 불일치 · 1마디부터 전체 재검사';
@@ -467,7 +492,7 @@ async function verify(source){
       base.set(i,id);
       const rec=records.get(id);
       if(!resume.checked){records.delete(id);continue;}
-      if(![0,1,2].includes(rec?.n)||!Number.isInteger(rec.method)||!methods[rec.method])continue;
+      if(![0,1,2].includes(rec?.n)||!Number.isInteger(rec.method)||!methodName(rec.method))continue;
       const candidate=rec.patch||before[i];
       if(rejected.has(rec.hash)||await fingerprint(i,candidate)!==rec.hash)continue;
       if(rec.patch&&!replacement(a,staff,i,candidate))continue;
@@ -488,7 +513,7 @@ async function verify(source){
       if(r.n===2){
         passed.add(i);accepted.set(i,expected[i]);restored.add(i);
       }else{
-        matches.add(i);
+        matches.add(i);resumedFirst++;
         tried.set(i,new Set([r.method]));reads.set(i,1);
         styles.set(i,(preferred+1)%4);
       }
@@ -532,7 +557,7 @@ async function verify(source){
     if(!panel)return;
     panel.paint(matches,passed,activeIds,needsReview,
       [engine,round?round+'차':'',!initialized?'':saveError?'저장 오류! 창을 닫지 마세요':'자동 저장 '+(matches.size+passed.size)+'마디',
-      '이전 최종 통과 '+restored.size+'마디','후보 교정 '+changed.size+'마디',
+      '복원 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디','후보 교정 '+changed.size+'마디',
       '피드백 반영 '+used+'회',direct?'직접 제작 학습 '+examples.size+'건':'학습 저장 '+trained+'마디',
       restarts?'전체 재시작 '+restarts+'회 ('+lastError+')':''].filter(Boolean).join(' · '));
   }
@@ -568,12 +593,18 @@ async function verify(source){
         if(!info.guitarFeedback){
           status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단','wait');await pause(30000);continue;
         }
-        if(engine!==info.guitarEngine){
-          engine=info.guitarEngine;reads.clear();tried.clear();observations.clear();matches.clear();seen.clear();
+        const version=info.guitarContextEngine||info.guitarEngine;
+        contextReady=!!info.guitarContextEngine;
+        if(engine!==version){
+          engine=version;observations.clear();seen.clear();
+          for(const i of reads.keys())if(!passed.has(i)){
+            if(!matches.has(i)){reads.delete(i);tried.delete(i);}
+            else if(reads.get(i)>=methods.length)reads.set(i,1);
+          }
         }
         const held=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i)&&(matches.size+passed.size===count||!matches.has(i)));
         if(held.length && held.every(i=>reads.get(i)>=methods.length)){
-          status('엔진 업데이트 대기 · AI 호출 중단 · 미통과 '+held.map(i=>i+1).join(', ')+'마디','wait');
+          status(held.map(i=>i+1).join(', ')+'마디 판독 근거 부족 · '+(contextReady?'확대 대조까지 마쳤습니다.':'PC 도우미 업데이트가 필요합니다.')+' 통과 기록 유지 · AI 호출 중단','wait');
           await pause(60000);continue;
         }
       }
@@ -589,6 +620,10 @@ async function verify(source){
           await restore(st,proof);
           if(!alive())break;
           initialized=true;
+          if(resumedFirst||restored.size){
+            panel.log('저장 기록 복원 · 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디 · 나머지만 검사합니다.');
+            updateProgress();
+          }
           if(passed.size===count){phase='최종 전체 대조';status('저장한 마디 전체 일치','done');d.close('ok');return;}
           if(changed.size){round--;continue;}
         }
@@ -615,7 +650,10 @@ async function verify(source){
           }
           const topic=lessons.get(i)?.focus||'general';
           if(direct){
-            const choices=(transcribe?[0,2,4]:[1,3,5]).filter(m=>!tried.get(i)?.has(m));
+            const standard=transcribe?[0,2,4]:[1,3,5];
+            const more=contextReady?(transcribe?[6,8]:[7,9]):[];
+            const order=transcribe&&resumedFirst?[...more,...standard]:[...standard,...more];
+            const choices=order.filter(m=>!tried.get(i)?.has(m));
             if(!choices.length){reads.set(i,methods.length);continue;}
             plan.set(i,choices[0]);
           }else plan.set(i,guitar?selectMethod(history.stats,topic,tried.get(i)||new Set()):0);
@@ -626,7 +664,7 @@ async function verify(source){
           const method=plan.get(pending[k]);
           if(method===undefined){k++;continue;}
           const ids=[];
-          while(ids.length<4&&k+ids.length<pending.length&&plan.get(pending[k+ids.length])===method)ids.push(pending[k+ids.length]);
+          while(ids.length<(method>=6?1:4)&&k+ids.length<pending.length&&plan.get(pending[k+ids.length])===method)ids.push(pending[k+ids.length]);
           k+=ids.length;
           const feedback=ids.map(i=>{
             const f=lessons.get(i);
@@ -636,7 +674,7 @@ async function verify(source){
           const targets=feedback.map((f,j)=>f?(ids[j]+1)+'마디 '+focusNames[f.focus]+(f.events.length?' ('+f.events.slice(0,4).join(',')+'번째)':''):'').filter(Boolean);
           if(!alive())break;
           activeIds.splice(0,activeIds.length,...ids);
-          status((guitar?methods[method]+' · ':'')+ids.map(i=>i+1).join(', ')+'마디 대조'+(targets.length?' · 집중 검사 '+targets.join(' / '):''));
+          status((guitar?methodName(method)+' · ':'')+ids.map(i=>i+1).join(', ')+'마디 대조'+(targets.length?' · 집중 검사 '+targets.join(' / '):''));
           const images=ids.map(i=>pair(source,i,transcribe?blank:proof[i],styles.get(i)??preferred));
           const draft=ids.map(i=>row(st.bars[i]));
           if(guitar)for(const [j,i] of ids.entries()){
@@ -645,8 +683,11 @@ async function verify(source){
           }
           if(!alive())break;
           const retry=guitar?ids.map(i=>blocked.has(i)?2:seen.has(i)?1:0):null;
+          const master=st.bars[ids[0]].masterBar;
+          const extra=method>=6?{context:{image:contextImage(source,ids[0],method>=8),
+            meter:[master.timeSignatureNumerator,master.timeSignatureDenominator]}}:{};
           panel?.wait(true);
-          const response=await call({part,images,...(transcribe?{transcribe:true,draft:ids.map(()=>[])}:{draft}),...(retry?{retry,feedback,run,ids:ids.map(i=>i+1),method}:{})},info.session,ctl.signal);
+          const response=await call({part,images,...(transcribe?{transcribe:true,draft:ids.map(()=>[])}:{draft}),...(retry?{retry,feedback,run,ids:ids.map(i=>i+1),method:method>=6?method-6:method,...extra}:{})},info.session,ctl.signal);
           if(!alive())break;
           panel?.wait(false);
           activeIds.length=0;
@@ -657,7 +698,7 @@ async function verify(source){
             if(guitar){
               if(!tried.has(i))tried.set(i,new Set());
               tried.get(i).add(method);
-              reads.set(i,tried.get(i).size);
+              reads.set(i,direct?1:tried.get(i).size);
               if(!direct&&!r.held&&!r.cached){
                 if(!observations.has(i))observations.set(i,[]);
                 const topic=feedback[j]?.focus||'general';

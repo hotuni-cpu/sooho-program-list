@@ -52,7 +52,8 @@ import { fullServer, maintenance, update } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import {studyRoute,syncStudies} from './music-study.js';
 import { gptRoute, GptQuota } from './gpt-review.js';
-export { GptQuota };
+import { relay, AstraQueue } from './astra-relay.js';
+export { GptQuota, AstraQueue };
 
 const MAX = 95 * 1024 * 1024;                 // 한 파일 최대 크기 (Worker 요청 한도 안쪽)
 const ID = /^[0-9a-f]{24}$/;
@@ -791,6 +792,7 @@ export default {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
     if (new URL(request.url).pathname.startsWith('/yt/')) return ytRelay(request, env, CORS, ctx);   // 12번 유튜브 중계 (worker/yt-relay.js)
+    if(new URL(request.url).pathname.startsWith('/astra/'))return relay(request,env,roleOf,bearer);
     if (new URL(request.url).pathname === '/admin-room') {
       if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:CORS});
       return adminRoom(request,env,CORS);

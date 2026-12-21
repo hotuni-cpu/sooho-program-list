@@ -7,9 +7,9 @@ const engine = process.env.ALPHATAB_PATH || path.join(root, 'alphatab-sooho.js')
 const viewer = fs.readFileSync(path.join(root, 'viewer.html'), 'utf8').replace('  function loadSample() {',
   '  window.viewerTest = { S, el, AT, AUX, loadScore, entries, drawCursor, cursorFast, openFiles, viewerRecognition, neSelectAt, neMode, neUndo, neRedo };\n  function loadSample() {').replace('    S.partVocal = (redo)', '    window.viewerTest.part = PART; window.viewerTest.partAdd = partAdd;\n    S.partVocal = (redo)');
 
-async function viewerPage(browser, canvas = false, beforeLoad) {
+async function viewerPage(browser, canvas = false, beforeLoad, origin = 'http://127.0.0.1:47777') {
   const page = await browser.newPage({ viewport: { width: 1250, height: 820 }, serviceWorkers: 'block' });
-  const origin = 'http://127.0.0.1:47777';
+  if(!['http://127.0.0.1:47777','https://hotuni-cpu.github.io'].includes(origin))throw Error('test origin');
   await page.context().routeWebSocket('**/*', socket => socket.close());
   await page.context().route('**/*', route => {
     const url = new URL(route.request().url());

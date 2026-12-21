@@ -643,6 +643,46 @@ function wholeGp(a,original,bars,retain=false,meter=null){
   for(let i=0;i<bars.length;i++)if(!equal(events(parsed[i]),events(reopened[i])))issues.push([i+1,'effect']);
   return {bytes,issues};
 }
+function mobileAstra(report){
+  const base='https://sooho-sound.hotuni.workers.dev/astra/';
+  const key=()=>localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey');
+  const login=key(),model='gpt-6.3-astra';
+  const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+  return async function(body,session,signal){
+    if(!login||login!==key())throw Error('공유악보에 로그인한 뒤 다시 시작하세요.');
+    const id=secret();
+    const send=async(op,data)=>{
+      if(login!==key())throw Error('로그인이 바뀌어 중단했습니다.');
+      const r=await fetch(base+op,{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',
+        headers:{Authorization:'Bearer '+login,'X-Job-Key':id,'Content-Type':'application/json'},
+        body:data,signal:AbortSignal.any([signal,AbortSignal.timeout(60000)])});
+      if(!r.ok)throw Error(({403:'회원 인증이나 이용 권한을 확인하세요.',404:'요청이 만료됐습니다.',413:'이미지 용량이 24MB를 넘었습니다.',429:'처리 한도에 도달했습니다.'})[r.status]||'모바일 아스트라 6.3 서버가 준비되지 않았습니다.');
+      return r.json();
+    };
+    if(!session){
+      if((await send('ready')).model!==model)throw Error('아스트라 6.3 연결 실패');
+      return {ok:true,session:'relay',model,uploadProof:true,guitarWhole:'TAB-3.3',guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,meterRead:true};
+    }
+    if(!['write','check','meter'].includes(body.whole))throw Error('모바일은 기타 빠른 제작과 정밀 제작을 지원합니다.');
+    const payload=JSON.stringify(body);
+    if(new Blob([payload]).size>24*1024*1024)throw Error('이미지 용량이 24MB를 넘었습니다.');
+    let job=await send('submit',payload),last='',errors=0;
+    const started=Date.now();
+    while(['queued','running'].includes(job.state)){
+      if(last!==job.state)report(job.state==='queued'?'서버 접수 · 순서 대기':'아스트라 6.3 처리 중');
+      last=job.state;
+      if(Date.now()-started>1320000)throw Error('응답 제한 시간 초과');
+      await new Promise(resolve=>setTimeout(resolve,2500));
+      signal.throwIfAborted();
+      try{job=await send('status');errors=0;}
+      catch(e){if(e.name!=='TypeError'||++errors>3)throw e;}
+    }
+    if(login!==key()||job.state!=='done'||!job.result?.ok||job.result.model!==model)
+      throw Error('아스트라 6.3 결과를 확인하지 못했습니다.');
+    report('아스트라 6.3 결과 수신');
+    return job.result;
+  };
+}
 async function verify(source){
   const {a,part,tab,current}=source;
   const guitar=/기타/.test(part) || tab.tuning?.length===6;
@@ -692,6 +732,13 @@ async function verify(source){
   });
   const d=document.createElement('dialog'),ctl=new AbortController();
   const panel=guitar?guitarPanel(d,part,tab.bars.length):null;
+  const mobile=panel&&location.origin==='https://hotuni-cpu.github.io'&&
+    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
+  const transport=mobile?mobileAstra(text=>{panel.log(text);status(text+' · '+activeIds.length+'마디');}):call;
+  if(mobile){
+    d.querySelector('.notice').textContent='모바일 기타 제작 · 공유 서버와 처리기를 거쳐 원본과 GP 마디 이미지 및 음표 정보를 OpenAI API로 보냅니다. 운영자 API 비용이 발생합니다. 본인이 전송할 수 있는 악보만 선택하세요. 중지해도 이미 접수된 요청은 처리될 수 있습니다.';
+    d.querySelector('[data-mode=engine]').closest('details').hidden=true;
+  }
   let stop,start,apply,label;
   if(panel){
     stop=panel.stop;start=panel.retry;
@@ -1078,6 +1125,10 @@ async function verify(source){
   if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
   if(panel)for(const btn of d.querySelectorAll('[data-mode]'))btn.onclick=()=>{
     if(resume.disabled)return;
+    if(mobile){
+      if(!['smart','fast'].includes(btn.dataset.mode))return;
+      if(!confirm(d.querySelector('.notice').textContent+' 계속할까요?'))return;
+    }
     mode=btn.dataset.mode;direct=mode!=='engine';resume.disabled=true;
     panel.start(direct,mode);begin();
   };
@@ -1169,7 +1220,7 @@ async function verify(source){
       for(let attempt=0;alive();attempt++){
         try{
           if(refresh){
-            const info=await call({},null,ctl.signal);
+            const info=await transport({},null,ctl.signal);
             ctl.signal.throwIfAborted();
             if(!info.session||info.guitarWhole!==version||!info.uploadProof||!info.guitarDirect||
                (body.whole==='meter'&&!info.meterRead))throw Error('도우미 버전이 바뀌었습니다. 검수 다시 시도를 눌러 주세요.');
@@ -1178,11 +1229,12 @@ async function verify(source){
           const budget=deadline?deadline-Date.now():Infinity;
           if(budget<=0)throw Error('정밀 검수 시간 종료');
           const signal=deadline?AbortSignal.any([ctl.signal,AbortSignal.timeout(Math.min(180000,budget))]):ctl.signal;
-          const reply=await call(body,session,signal);
+          const reply=await transport(body,session,signal);
           if(attempt)panel.log('응답 복구 · 중단된 구간에서 검수를 계속합니다.');
           return reply;
         }catch(e){
           if(!alive())throw e;
+          if(mobile)throw e;
           if(deadline&&Date.now()>=deadline)throw Error('정밀 검수 시간 종료 · GP 초안 저장 가능');
           const reason=e.message||'';
           const busy=e.http===409,renew=e.http===403&&!refresh&&!renewed;
@@ -1664,8 +1716,8 @@ async function verify(source){
       if(!alive())return;
     }
     while(alive())try{
-      if(!engine)status('PC 아스트라 도우미와 검수 엔진을 확인합니다.','connect');
-      const info=await call({},null,ctl.signal);
+      if(!engine)status(mobile?'모바일 아스트라 6.3 연결 확인':'PC 아스트라 도우미와 검수 엔진을 확인합니다.','connect');
+      const info=await transport({},null,ctl.signal);
       if(!alive())return;
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(!info.guitarWhole)preview=false;
@@ -1941,6 +1993,10 @@ async function verify(source){
       return;
     }catch(e){
       activeIds.length=0;panel?.wait(false);
+      if(mobile&&alive()){
+        status(e.name==='TypeError'?'모바일 중계 연결 실패':e.message,'error');
+        start.disabled=false;start.hidden=false;return;
+      }
       if(alive()&&/6\.3|모델 변경|구독 사용량|크레딧/.test(e.message)){
         status('아스트라 6.3 전용 · '+e.message,'error');start.disabled=false;start.hidden=false;return;
       }
@@ -1960,7 +2016,7 @@ async function verify(source){
   if(panel&&source.resuming){
     const prior=source.resuming.mode;
     const route=['fast','smart'].includes(prior)?prior:source.resuming.direct?'direct':'engine';
-    d.querySelector('[data-mode='+route+']').click();
+    if(!mobile||['fast','smart'].includes(route))d.querySelector('[data-mode='+route+']').click();
   }
   return finish;
 }

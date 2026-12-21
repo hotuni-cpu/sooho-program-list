@@ -8,6 +8,9 @@ REPO = "hotuni-cpu/sooho-program-list"
 TAG = "sounds"
 # GPT는 비밀 키와 모델·일일 한도를 설정한 뒤에만 활성화한다.
 GPT_REVIEW_ENABLED = "0"
+ASTRA_ENABLED = "0"
+ASTRA_MEMBERS = "0"
+ASTRA_DAILY = "0"
 
 # AI 모델 창고 (Cloudflare R2) — 받아적기 모델 조각. 대시보드에서 버킷 sooho-models 를 만들고 이 이름으로 묶는다
 [[r2_buckets]]
@@ -44,3 +47,11 @@ redact_query_string = true
 enabled = true
 head_sampling_rate = 1
 invocation_logs = true
+
+[[durable_objects.bindings]]
+name = "ASTRA_QUEUE"
+class_name = "AstraQueue"
+
+[[migrations]]
+tag = "astra-queue-v1"
+new_sqlite_classes = ["AstraQueue"]

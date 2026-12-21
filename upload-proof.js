@@ -118,8 +118,13 @@ async function call(body,session,signal){
     method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
     headers:{'Content-Type':'application/json','X-Sooho-Drum':session||'connect'},
     signal:AbortSignal.any([signal,AbortSignal.timeout(body.whole?1230000:session?280000:35000)]),body:JSON.stringify(body)});
-  const j=await r.json();
-  if(!r.ok||!j.ok||j.model!=='gpt-6.3-astra')throw Error(j.error||'아스트라 6.3 확인 실패 · 다른 모델은 사용하지 않습니다.');
+  let j;
+  try{j=await r.json();}catch(e){
+    if(signal.aborted)throw e;
+    throw Object.assign(Error('PC 도우미 응답을 읽지 못했습니다.'),{http:r.status,invalid:true});
+  }
+  if(!r.ok||!j?.ok||j.model!=='gpt-6.3-astra')
+    throw Object.assign(Error(j?.error||'아스트라 6.3 확인 실패 · 다른 모델은 사용하지 않습니다.'),{http:r.status});
   return j;
 }
 const focusNames={fret:'줄·프렛',rhythm:'박자·음가',rest:'쉼표',effect:'주법',detail:'기호 선명도'};
@@ -924,6 +929,65 @@ async function verify(source){
     if(meterOverride)meters.fill(meterOverride);
     // Recalculate a legacy all-rhythm queue locally before sending any measure again.
     if(!candidate&&draft&&!fix?.audit&&fix?.issues?.length===count&&fix.issues.every(x=>x[1]==='rhythm'))fix=null;
+    // Retry the exact in-flight payload without starting a new correction round.
+    async function send(body){
+      let refresh=false,renewed=false;
+      const stage=phase,previous=d.querySelector('.current').textContent;
+      for(let attempt=0;alive();attempt++){
+        try{
+          if(refresh){
+            const info=await call({},null,ctl.signal);
+            ctl.signal.throwIfAborted();
+            if(!info.session||info.guitarWhole!==version||!info.uploadProof||!info.guitarDirect||
+               (body.whole==='meter'&&!info.meterRead))throw Error('도우미 버전이 바뀌었습니다. 검수 다시 시도를 눌러 주세요.');
+            session=info.session;refresh=false;renewed=true;
+          }
+          const reply=await call(body,session,ctl.signal);
+          if(attempt)panel.log('응답 복구 · 중단된 구간에서 검수를 계속합니다.');
+          return reply;
+        }catch(e){
+          if(!alive())throw e;
+          const reason=e.message||'';
+          const busy=e.http===409,renew=e.http===403&&!refresh&&!renewed;
+          const offline=e.name==='TypeError'||e.name==='TimeoutError';
+          const format=/^(전체 검수 마디 누락|마디별 오류 표시 확인 실패|곡 전체 응답 형식 오류)$/.test(reason);
+          if(!(busy||renew||offline||[502,503,504].includes(e.http)||
+              (e.invalid&&e.http===200)||(body.perBar&&format)))throw e;
+          if(renew)refresh=true;
+          if(!attempt)await checkpoint();
+          if(!alive())throw e;
+          panel.wait(false);
+          const delay=Math.min(60,3*2**Math.min(5,attempt));
+          const problem=busy?'도우미 사용 중':renew?'도우미 재연결':offline?'PC 응답 지연':format?'판정 형식 오류':'아스트라 응답 오류';
+          const range=activeIds.length&&activeIds.length<=12?activeIds.map(i=>i+1).join(', ')+'마디':stage;
+          status(problem+' · '+range+' · 최종 '+passed.size+'/'+count+' 유지 · '+delay+'초 후 자동 재시도 '+(attempt+1)+'회','wait');
+          await pause(delay*1000);
+          if(!alive())throw e;
+          if(attempt>=1&&body.whole==='check'&&body.perBar&&body.images.length>1&&
+             (format||e.http===503||e.invalid)&&body.images.length===activeIds.length){
+            // Re-index single-cell responses into the original group. Never infer a pass.
+            const group=activeIds.slice(),issues=[];
+            phase='한 마디씩 독립 대조';
+            try{
+              for(const [i,id] of group.entries()){
+                if(!alive())throw e;
+                activeIds.splice(0,activeIds.length,id);
+                status((id+1)+'마디 · 개별 대조 '+(i+1)+'/'+group.length+' · 최종 통과 '+passed.size+'마디 유지');
+                panel.wait(true);
+                const single=await send({whole:'check',perBar:true,issues:[],images:[body.images[i]],meters:[body.meters[i]]});
+                issues.push(...auditIssues(single,[i]));
+              }
+              return {checked:group.map((_,i)=>i+1),issues};
+            }finally{
+              phase=stage;activeIds.splice(0,activeIds.length,...group);
+            }
+          }
+          status(previous+' · 재시도 '+(attempt+1)+'회');
+          panel.wait(true);
+        }
+      }
+      throw new DOMException('중지','AbortError');
+    }
     async function checkPrintedMeter(lengths){
       if(meterChecked||meterOverride||legacyBase||verifiedBars.some(Boolean)||count<8||
         !lengths||lengths.length<count*.9||!meters.every(m=>equal(m,meters[0])))return false;
@@ -950,7 +1014,7 @@ async function verify(source){
         status(info+' · 첫 줄 박자표 확인 '+(pass+1)+'/2');
         panel.wait(true);
         try{
-          const r=await call({whole:'meter',meters:[meters[0]],images:[c.toDataURL('image/jpeg',.96)],issues:[]},session,ctl.signal);
+          const r=await send({whole:'meter',meters:[meters[0]],images:[c.toDataURL('image/jpeg',.96)],issues:[]});
           if(!alive())return false;
           answers.push(r.meter);
         }finally{panel.wait(false);}
@@ -993,7 +1057,7 @@ async function verify(source){
       const rest=queue.filter(([id])=>!selected.has(id-1));
       const local=new Map(ids.map((id,i)=>[id+1,i+1]));
       const key=JSON.stringify([issues,ids.map(i=>draft[i])]);
-      const attempt=attempts.get(key)||0;
+      const attempt=fix.independent!=null?2:(attempts.get(key)||0);
 
       attempts.set(key,attempt+1);
       needsReview.clear();
@@ -1011,7 +1075,10 @@ async function verify(source){
         const proof=await root.SoohoDrums.renderPartProof(reference,a);
         if(!alive())return;
         const group=ids;
-        for(const index of [0,1]){
+        for(let index=fix.independent===1?1:0;index<2;index++){
+          fix={...fix,independent:index};
+          await checkpoint();
+          if(!alive())return;
           phase=index?'주법 세부 재확인':'미통과 마디 원본 대조';
           activeIds.splice(0,activeIds.length,...group);
           status(name+' · 독립 대조 '+(index+1)+'/2');
@@ -1019,7 +1086,7 @@ async function verify(source){
           panel.wait(true);
           let result;
           try{
-            result=await call({whole:'check',perBar:true,issues:[],images,meters:group.map(i=>meters[i])},session,ctl.signal);
+            result=await send({whole:'check',perBar:true,issues:[],images,meters:group.map(i=>meters[i])});
           }finally{panel.wait(false);activeIds.length=0;}
           if(!alive())return;
           const flagged=auditIssues(result,group);
@@ -1027,13 +1094,13 @@ async function verify(source){
             for(const [id] of flagged){
               verifiedBars[id-1]=null;passed.delete(id-1);needsReview.add(id-1);
             }
-            fix={...fix,audit:true,issues:[...new Map([...queue,...flagged])]};
+            fix={...fix,independent:null,audit:true,issues:[...new Map([...queue,...flagged])]};
             return nextMethod(fix.issues.map(([id,t])=>id+'마디 '+focusNames[t]).join(', ')+' · 독립 대조 미통과',key);
           }
         }
         // A disputed bar must still pass the normal unmodified comparison.
         panel.log(label+' · 독립 판정 2회 일치 · 원본 그대로 최종 확인');
-        fix=rest.length?{...fix,issues:rest}:null;
+        fix=rest.length?{...fix,independent:null,issues:rest}:null;
         await checkpoint();
         return;
       }
@@ -1049,9 +1116,9 @@ async function verify(source){
       panel.wait(true);
       let repair;
       try{
-        repair=await call({whole:'write',images,meters:ids.map(i=>meters[i]),
+        repair=await send({whole:'write',images,meters:ids.map(i=>meters[i]),
           issues:issues.map(([id,topic])=>[local.get(id),topic]),
-          repair:ids.map((i,j)=>[j+1,draft[i]??'?']),syntax:!!syntax,...refine},session,ctl.signal);
+          repair:ids.map((i,j)=>[j+1,draft[i]??'?']),syntax:!!syntax,...refine});
       }finally{panel.wait(false);activeIds.length=0;}
       if(!alive())return;
       if(!Array.isArray(repair.bars)||repair.bars.length!==ids.length||!repair.bars.every(t=>typeof t==='string'&&t.length))
@@ -1085,7 +1152,7 @@ async function verify(source){
         count+'마디 전체를 한 번에 판독합니다.'));
       const images=ids.map(i=>checking?proof[i]:pair(source,i,blank,0));
       panel.wait(true);
-      try{return await call({whole:kind,images,meters:ids.map(i=>meters[i]),issues:[],perBar},session,ctl.signal);}
+      try{return await send({whole:kind,images,meters:ids.map(i=>meters[i]),issues:[],perBar});}
       finally{panel.wait(false);activeIds.length=0;}
     }
     if(!candidate&&!draft){

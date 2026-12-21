@@ -4,7 +4,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  const browser=await chromium.launch();
  try{
  {
- for(const mode of ['apply','fast','smart','stall']){
+ for(const mode of ['apply','fast','smart','stall','early','mixed']){
  const page=await viewerPage(browser);
  await page.route('**/Bravura.woff2*',r=>r.fulfill({path:path.join(__dirname,'../atfont/Bravura.woff2'),headers:{'access-control-allow-origin':'*'}}));
  await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
@@ -28,10 +28,14 @@ const {chromium,viewerPage}=require('./viewer-browser');
      if(b.whole){
        const n=b.images.length;
        calls.push([b.whole,n]);
+       if(mode==='early'&&b.whole==='check'){
+         document.querySelector('.finishEarly').click();
+         throw Error('stop');
+       }
        if(b.whole==='write'){
-         reply.bars=Array(n).fill(':1 5.3');if(n===8)reply.bars[4]=':1 7.3';else reply.bars[0]=':1 7.3';
+         reply.bars=Array(n).fill(':1 5.3');if(n===8)reply.bars[4]=':1 7.3';else {reply.bars[0]=':1 7.3';if(n===2)reply.bars[1]=':1 8.3';}
        }else{
-         reply.checked=b.images.map((_,i)=>i+1);reply.issues=mode==='stall'?[[n===4?2:1,'fret']]:[];
+         reply.checked=b.images.map((_,i)=>i+1);reply.issues=mode==='stall'?[[n===4?2:1,'fret']]:mode==='mixed'&&n===4?[[2,'fret'],[3,'fret']]:[];
        }
      }
      return {ok:true,json:async()=>reply};
@@ -39,11 +43,11 @@ const {chromium,viewerPage}=require('./viewer-browser');
    let saved='',first=false;
    HTMLAnchorElement.prototype.click=function(){saved=this.download};
    const run=UploadProof.verify(args),d=document.querySelector('dialog.gpBrief');
-   d.querySelector('[data-mode='+(mode==='stall'?'smart':mode==='apply'?'fast':mode)+']').click();
+   d.querySelector('[data-mode='+(['stall','early','mixed'].includes(mode)?'smart':mode==='apply'?'fast':mode)+']').click();
    for(let j=0;j<200&&d.open;j++){
      if(!d.querySelector('.draftActions').hidden&&!first){
        first=true;
-       if(mode==='stall'){
+       if(['stall','mixed'].includes(mode)){
          if(!d.querySelector('.current').textContent.includes('반복 교정 종료'))throw Error(d.innerText);
          d.querySelector('.draftSave').click();
          d.querySelector('button').click();
@@ -76,7 +80,15 @@ const {chromium,viewerPage}=require('./viewer-browser');
      const data=JSON.parse(localStorage.getItem('sooho.guitar.device.v1'));
      return {ok:bar.voices[0].beats[0].notes[0].fret===7&&!data.scores.length&&data.drafts.length===1,calls};
    }
-   if(mode==='stall')return {ok:!out&&first&&saved.endsWith('.gp'),calls};
+   if(mode==='early'){
+     if(out||!saved.endsWith('.gp'))throw Error('early exit');
+     saved='';
+     const resume=UploadProof.offerReview('viewer',()=>{throw Error('unnecessary engine startup')},()=>{throw Error('no auto-apply')});
+     document.querySelector('button[data-action=takeDraft]').click();
+     await resume;
+     return {ok:saved.endsWith('.gp'),calls};
+   }
+   if(['stall','mixed'].includes(mode))return {ok:!out&&first&&saved.endsWith('.gp'),calls};
    const again=UploadProof.verify(args),next=document.querySelector('dialog.gpBrief[open]');
    const history=JSON.parse(localStorage.getItem('sooho.guitar.device.v1'));
    if(history?.scores.length!==1||history.scores[0][1]!==3||history.scores[0][2]!==4)throw Error(JSON.stringify(history));
@@ -100,8 +112,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
    assert.deepEqual(result.calls,[['write',8]]);
    await page.close();continue;
  }
- if(mode==='stall'){
-   assert.deepEqual(result.calls,[['write',8],['check',4],['write',1],['check',1]]);
+ if(['stall','early','mixed'].includes(mode)){
+   const extra=mode==='mixed'?[['write',2],['check',1]]:mode==='stall'?[['write',1]]:[];
+   assert.deepEqual(result.calls,[['write',8],['check',4],...extra]);
    await page.close();continue;
  }
  assert.equal(result.first,mode==='fast');

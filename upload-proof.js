@@ -547,7 +547,7 @@ function wholeGp(a,original,bars,retain=false){
     return {issues:invalid.map(id=>[id,'detail']),syntax:invalid};
   }
   function events(bar){
-    return bar.voices.map(v=>v.beats.map(b=>[b.duration,b.dots,b.graceType,b.tupletNumerator,b.tupletDenominator,
+    return bar.voices.map(v=>v.beats.map(b=>[b.duration,b.dots,b.graceType,b.tupletNumerator,b.tupletDenominator,b.brushType,b.fermata?.type,
       b.notes.map(n=>[n.string,n.fret,n.isTieDestination,n.isHammerPullOrigin,n.isDead,n.isPalmMute,n.slideOutType,
         (n.bendPoints||[]).map(p=>[p.offset,p.value])]).sort((a,b)=>a[0]-b[0])]));
   }
@@ -558,6 +558,8 @@ function wholeGp(a,original,bars,retain=false){
       (b.tupletNumerator>1?b.tupletDenominator/b.tupletNumerator:1)),0);
     if(!Number.isFinite(ticks)||Math.abs(ticks-target.masterBar.calculateDuration())>.1)issues.push([i+1,'rhythm']);
     if(bar.voices.some(v=>v.beats.some(b=>b.notes.some(n=>n.string<1||n.string>6||n.fret>36))))issues.push([i+1,'fret']);
+    // Fermatas are exported from the master bar, not the copied voice.
+    target.masterBar.fermata=bar.masterBar.fermata?new Map(bar.masterBar.fermata):null;
     target.voices=bar.voices;
     for(const v of target.voices)v.bar=target;
   });

@@ -48,10 +48,11 @@ header{position:sticky;top:0;z-index:5;background:#f4f7ef;flex-wrap:wrap;padding
 @media(max-width:560px){.shortcuts{width:100%}.shortcuts button{flex:1}header{gap:7px}header h1{font-size:17px}}
 #external{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 0;padding:12px;background:#ffffff9c;border-radius:14px}
 #external small{flex:1 1 240px;font-size:13px}
-#cobalt{border-color:#82a654;min-height:44px}
+#pairPhone{border-color:#82a654;min-height:44px}
+.info .paircode{font-weight:bold;font-size:17px;color:#24452b;white-space:normal;overflow-wrap:anywhere}
 </style>
 <main>
-<header><div class="logo">11</div><h1>수호의 웹 다운로더</h1><span class="end badge" id="health">연결 확인 중</span><div class="shortcuts">
+<header><div class="logo">11</div><h1>수호 전용 다운로더</h1><span class="end badge" id="health">연결 확인 중</span><div class="shortcuts">
 <button type="button" id="goHome"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>홈으로</button>
 <button type="button" id="refreshPage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 4v6h-6M21 10a9 9 0 1 0-1 7"/></svg>새로고침</button>
 </div></header>
@@ -77,15 +78,16 @@ header{position:sticky;top:0;z-index:5;background:#f4f7ef;flex-wrap:wrap;padding
 <select id="height" aria-label="최대 화질"><option value="2160">최대 2160p</option><option value="1440">1440p</option><option value="1080" selected>1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>
 <button id="start" class="end"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>다운로드</button>
 </div>
+<div id="androidLocal" hidden style="margin-top:12px"><button type="button" id="localApp">수호 앱으로 직접 받기</button> <a href="https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-github.apk" rel="noopener">노란 앱 설치</a></div>
 <div id="external">
-<button id="cobalt" type="button">Cobalt에서 열기 ↗</button>
-<small>11번 서버에서 실패할 때 사용하세요. 누르면 영상 주소가 외부 사이트 cobalt.meowing.de로 전달됩니다. 새 탭에서 영상은 auto, 음원은 audio를 선택하세요. 화질과 형식은 별도로 설정합니다.</small>
+<button id="pairPhone" type="button">휴대폰으로 받아 PC에 저장</button>
+<small>선택 기능 · 수호 안드로이드 앱 56 이상에서 ‘PC 연결 번호 입력’을 누르고 아래 번호를 입력하세요. 파일은 수호 서버를 거쳐 이 창으로 전달됩니다. 최대 300MB · 번호는 공유하지 마세요.</small>
 </div>
 <div class="line"><button type="button" id="pick">📁 저장 폴더 선택</button><span id="folder">브라우저 기본 다운로드 폴더</span>
 <button type="button" id="resetDir" hidden>기본값으로</button><a id="openDir" href="sooho://files" hidden>수호 앱으로 폴더 열기 ↗</a></div>
 <div id="tip" role="status">완료 후 저장 버튼을 누르세요.</div>
 <div id="limit" role="status" hidden></div>
-<div style="font-size:13px;margin-top:8px"> 서버가 절전 상태가 되거나 30분이 지나면 파일이 삭제됩니다.</div>
+<div style="font-size:13px;margin-top:8px"> 로그인·PC 설치 없이 사용할 수 있습니다. 서버 절전 또는 30분 후 임시 파일이 삭제됩니다.</div>
 </form>
 <div id="note" role="status">저장이 허용된 영상만 이용하세요. 주소는 변환 서버로 전송됩니다. 최대 1시간 · 스트림당 500MB.</div>
 <nav><h2>받은 목록 <span id="count"></span></h2><button class="end on" data-filter="all">전체</button><button data-filter="active">진행 중</button><button data-filter="done">완료</button><button data-filter="failed">실패</button></nav>
@@ -101,7 +103,7 @@ document.getElementById('refreshPage').onclick=()=>{if(canNavigate())location.re
 
 let token='__TOKEN__';const $=id=>document.getElementById(id);
 let kind='mp4',filter='all',jobs=[],prev='',seq=0,seen=0;
-const active=j=>['대기','분석','받는 중','변환','검사'].includes(j.state);
+const active=j=>['연결 대기','앱 연결','전송 중','대기','분석','받는 중','변환','검사'].includes(j.state);
 function node(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text||'';return e}
 function note(text,bad=false){$('note').textContent=text;$('note').className=bad?'err':''}
 let dir=null, refreshing=null, disconnected=false, paused=false, sending=false;
@@ -109,7 +111,14 @@ const android=/Android/i.test(navigator.userAgent);
 const phone=android||/iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&navigator.platform==='MacIntel';
 $('openDir').hidden=!android;
 if(!phone)$('pick').hidden=true;
-else if(!window.showDirectoryPicker)$('pick').textContent='📁 저장 폴더 안내';
+if(phone)$('external').style.display='none';
+$('androidLocal').hidden=!android;
+$('localApp').onclick=()=>{
+ const url=$('url').value.trim();
+ if(!url||url.length>2048){note('유튜브 주소를 확인해 주세요.',true);return}
+ location.href='sooho://download11?url='+encodeURIComponent(url)+'&kind='+kind+'&height='+Number($('height').value);
+};
+if(phone&&!window.showDirectoryPicker)$('pick').textContent='📁 저장 폴더 안내';
 const mobileTip=android?'Download 안의 sooho-program 또는 그 안의 youtube를 선택하세요. 영상과 음원 모두 youtube에 저장됩니다.':'파일 앱에서 sooho-program/youtube 폴더를 선택하세요.';
 const fallback=phone?mobileTip+' 직접 선택이 안 되면 ‘기기에 저장’ 후 파일 앱에서 옮겨 주세요.':'브라우저 설정에서 기본 다운로드 위치를 D:\\다운로드로 지정하고 기기에 저장하세요.';
 function setDir(handle){
@@ -169,7 +178,7 @@ function updatePause(seconds){
  $('start').disabled=sending||paused;
  $('limit').hidden=!paused;
  showClock();
- if(paused&&!before)note('11번 서버에서 새 다운로드와 다시 받기를 잠시 멈췄습니다. 완료한 파일은 저장할 수 있습니다.');
+ if(paused&&!before)note('서버 직접 받기는 대기 중입니다. 완료 파일은 저장할 수 있습니다.');
  if(!paused&&before)note('11번 대기가 끝났습니다. 실패한 항목에서 다시 받기를 누를 수 있습니다.');
 }
 function render(){
@@ -191,7 +200,8 @@ function render(){
    thumb.append(node('span','',j.kind.toUpperCase()));
    const title=node('div','title',j.title);title.title=j.path||j.url;
    info.append(title,node('div',j.state==='실패'?'meta error':'meta',[j.at,j.detail].filter(Boolean).join(' · ')));
-   if(active(j)){const bar=node('progress','');bar.max=100;if(j.pct)bar.value=j.pct;info.append(bar)}
+   if(j.state==='연결 대기')info.lastChild.classList.add('paircode');
+   if(active(j)&&!['연결 대기','앱 연결'].includes(j.state)){const bar=node('progress','');bar.max=100;if(j.pct)bar.value=j.pct;info.append(bar)}
    row.append(thumb,info,node('span',j.state==='실패'?'error':'state',j.cancel&&active(j)?'취소 중':j.state));
    if(j.state==='완료'){
      const save=node('a','save','기기에 저장');
@@ -239,7 +249,7 @@ function render(){
       row.append(share);
      }
    }
-   for(const action of active(j)?['cancel']:j.state==='완료'?['remove']:['retry','remove']){
+   for(const action of active(j)?['cancel']:(j.state==='완료'||j.relay)?['remove']:['retry','remove']){
      const btn=node('button','',{cancel:'취소',retry:'다시 받기',remove:'삭제'}[action]);
      if(action==='retry'&&paused){btn.disabled=true;btn.textContent='대기 중'}
      btn.onclick=()=>{if(action!=='remove'||confirm('서버에서 이 항목을 삭제할까요?'))api(action,{id:j.id})};
@@ -295,18 +305,17 @@ for(const b of document.querySelectorAll('[data-kind]'))b.onclick=()=>{
 for(const b of document.querySelectorAll('[data-filter]'))b.onclick=()=>{
  filter=b.dataset.filter;for(const t of document.querySelectorAll('[data-filter]'))t.classList.toggle('on',t===b);render()
 };
-$('cobalt').onclick=()=>{
+$('pairPhone').onclick=async()=>{
+ const url=$('url').value.trim();
+ if(!url){$('url').focus();note('유튜브 주소를 입력해 주세요.',true);return}
+ $('pairPhone').disabled=true;
  try{
-  const u=new URL($('url').value.trim());
-  const hosts=['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtube-nocookie.com'];
-  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port||!hosts.includes(u.hostname))throw Error();
-  const [,route,id]=u.pathname.split('/');
-  const key=u.hostname==='youtu.be'?route:['shorts','embed','live'].includes(route)?id:route==='watch'?u.searchParams.get('v'):null;
-  if(!key||!/^[a-zA-Z0-9_-]{11}$/.test(key))throw Error();
-  window.open('https://cobalt.meowing.de/#https://youtu.be/'+key,'_blank','noopener,noreferrer');
- }catch{
-  note('유튜브 동영상 한 개의 주소를 입력해 주세요.',true);$('url').focus();
- }
+  if(await api('phone',{url,kind,height:Number($('height').value)})){
+   document.querySelector('[data-filter="all"]').click();
+   note('아래 받은 목록에서 연결 번호를 확인하세요. 휴대폰에서 전송을 마치면 기기에 저장을 누르세요.');
+   $('list').scrollIntoView({block:'nearest'});
+  }
+ }finally{$('pairPhone').disabled=false}
 };
 $('paste').onclick=async()=>{try{$('url').value=(await navigator.clipboard.readText()).trim();$('url').focus()}catch{$('url').focus();note('주소 칸을 길게 누르거나 Ctrl+V로 붙여넣으세요.')}};
 $('form').onsubmit=async e=>{

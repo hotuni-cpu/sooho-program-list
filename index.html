@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-22 07:18">
+<meta name="sooho-list" content="2026-12-22 08:18">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -189,6 +189,8 @@ PROGRAMS.forEach(function (p) {
   try { coarse = matchMedia('(pointer: coarse)').matches; } catch (e) { coarse = false; }
   var yellow = /[#&]soohoapp\b/.test(location.hash || '');
   try { yellow = yellow || sessionStorage.getItem('sooho.appMic') === '1'; } catch (_) {}
+  // 노란 앱 자체 WebView는 이미 주소창이 없다. iframe 껍데기 없이 직접 프로그램으로 이동한다.
+  if (/ SoohoEmbedded\//.test(navigator.userAgent || '')) return;
   if (!topOk || !req || pwa || (!coarse && !yellow)) return;
   // 프로그램이 바뀌어도 같은 바깥 문서를 전체화면으로 유지한다.
   var activeFrame, pendingUntil = 0, retry = true, resumeUntil = 0, failures = 0;

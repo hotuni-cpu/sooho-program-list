@@ -47,7 +47,6 @@
  */
 import { privateStore } from './private-store.js';
 import { adminRoom } from './admin-room.js';
-import { ytRelay } from './yt-relay.js';
 import { fullServer, maintenance, update } from './full-server.js';
 import { homrArchive } from './homr-models.js';
 import {studyRoute,syncStudies} from './music-study.js';
@@ -788,10 +787,9 @@ export default {
     if(env.SOOHO_MAINTENANCE==='1'||env.SOOHO_FROZEN==='1')return;
     await syncStudies(env,gh);
   },
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
-    if (new URL(request.url).pathname.startsWith('/yt/')) return ytRelay(request, env, CORS, ctx);   // 12번 유튜브 중계 (worker/yt-relay.js)
     if(new URL(request.url).pathname.startsWith('/astra/'))return relay(request,env,roleOf,bearer);
     if (new URL(request.url).pathname === '/admin-room') {
       if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:CORS});

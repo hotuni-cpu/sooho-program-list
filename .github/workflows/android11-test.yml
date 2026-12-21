@@ -64,11 +64,12 @@ jobs:
           adb install android/app/build/outputs/apk/github/debug/app-github-debug.apk
           adb shell am start -W -a android.intent.action.VIEW -d 'sooho://download11' -p kr.sooho.app
           adb shell am start -W -n kr.sooho.app/.Probe11
-          for i in {1..50}; do
+          for i in {1..85}; do
             adb logcat -d -s Probe11:I | grep -E 'FINISHED|TEST_FAILED' && break
             sleep 2
           done
           adb logcat -d -s AndroidRuntime:E Probe11:I
+          adb logcat -d -s Probe11:I | grep FINISHED
           adb shell ls -l /sdcard/Download/sooho-program/
           adb pull /sdcard/Download/sooho-program /tmp/check11
           test -n "$(find /tmp/check11/youtube -name '*.mp4')"

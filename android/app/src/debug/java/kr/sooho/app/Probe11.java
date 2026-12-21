@@ -22,6 +22,10 @@ public class Probe11 extends Activity {
                     while(f.get(null)!=null)Thread.sleep(50);
                     Log.i("Probe11",format+" "+status.get(null));
                 }
+                Download11 live=new Download11(getApplicationContext(),expected,"mp4",360);
+                f.set(null,live);live.run();
+                while(f.get(null)!=null)Thread.sleep(50);
+                Log.i("Probe11","Public video: "+status.get(null));
                 Log.i("Probe11","FINISHED");
             }catch(Throwable e){Log.e("Probe11","TEST_FAILED",e);}
         }).start();

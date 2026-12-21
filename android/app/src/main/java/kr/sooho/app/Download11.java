@@ -69,7 +69,7 @@ final class Download11 implements Runnable {
              .addOption("-o",new File(work,"%(title).110B [%(id)s].%(ext)s").getAbsolutePath());
             if(kind.equals("mp4")){
                 String limit="[height<="+height+"]";
-                r.addOption("-f","bv[ext=mp4]"+limit+"+ba[ext=m4a]/b[ext=mp4]"+limit)
+                r.addOption("-f","bv[ext=mp4]"+limit+"+ba[ext=m4a]/b[ext=mp4][height<=?"+height+"]")
                  .addOption("-S","res,vcodec:h264,acodec:m4a").addOption("--merge-output-format","mp4");
             }else{
                 r.addOption("-f","ba[ext=m4a]/ba/b").addOption("-x").addOption("--audio-format",kind)
@@ -95,7 +95,7 @@ final class Download11 implements Runnable {
             savedName=save(files[0]);
             result="저장 완료 · "+folder(kind.equals("mp4"))+"/"+savedName;
         }catch(Exception|LinkageError e){
-            android.util.Log.e("Probe11","trial",e);String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
+            String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
             if(stopped)result="취소했습니다.";
             else if(msg.contains("429")||msg.contains("too many requests")){
                 if(SystemClock.elapsedRealtime()>=retryAt)retryAt=SystemClock.elapsedRealtime()+600000;
@@ -121,6 +121,9 @@ final class Download11 implements Runnable {
             for(int i=0;i<ex.getTrackCount();i++){
                 String mime=ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
                 if(mime==null)continue;
+                if(mime.startsWith("video/")&&ex.getTrackFormat(i).containsKey(MediaFormat.KEY_HEIGHT)
+                        &&ex.getTrackFormat(i).getInteger(MediaFormat.KEY_HEIGHT)>height)
+                    throw new IOException("no-media");
                 audio|=mime.startsWith("audio/");video|=mime.startsWith("video/");
             }
         }finally{ex.release();}

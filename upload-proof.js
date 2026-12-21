@@ -249,7 +249,7 @@ function guitarPanel(d,part,count){
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
         <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">AI 초안과 기기 판독을 비교합니다. 두 결과가 일치하는 단순 마디는 기기에서 통과시키고, 차이가 있거나 복잡한 마디는 AI가 원본과 대조합니다.</span><span class="go">정밀 제작 시작 →</span></button>
       </div>
-      <div class="sub">빠른 초안은 파트에 적용하지 않습니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
+      <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
       <section style="padding:10px 0">
         <b class="deviceStats"></b>
         <p class="sub">이 브라우저에 원본 식별값과 교정 음표 예시를 저장합니다. 같은 원본과 기기 판독이 다시 나오면 기기 초안에만 반영합니다. 일치율은 AI가 대조한 마디 기준입니다.</p>
@@ -273,6 +273,7 @@ function guitarPanel(d,part,count){
       <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span><span style="--chip:#e8eeeb">대기</span></div>
       <div class="stats sub" style="margin:10px 0"></div>
       <div class="choices draftActions" hidden>
+        <button type="button" class="applyDraft" hidden style="grid-column:1/-1;background:#bcf379;text-align:center;font-weight:700">초안을 파트에 적용</button>
         <button type="button" class="draftSave">GP 초안 저장</button>
         <button type="button" class="continueSmart">정밀 검수 이어서 →</button>
       </div>
@@ -533,15 +534,16 @@ async function offerReview(app,load,finish,pick){
     }finally{busy.close();busy.remove();}
     if(!job||job.id!==meta.id||meta.done&&!job.result)return await recoverOriginal(app,meta,pick);
     if(pendingReview(app)?.id!==meta.id)throw Error('저장된 작업이 바뀌었습니다. 이어하기 버튼에서 다시 확인해 주세요.');
-    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,savedAudit:job.wholeAudit,savedIssues:job.wholeFix?.audit?job.wholeFix.issues:null,current:()=>pendingReview(app)?.id===meta.id});
+    let manualDraft=false;
+    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,onDraft:()=>{manualDraft=true;},savedAudit:job.wholeAudit,savedIssues:job.wholeFix?.audit?job.wholeFix.issues:null,current:()=>pendingReview(app)?.id===meta.id});
     if(!out)return;
-    const name=meta.title.replace(/[\\/:*?"<>|]/g,'_')+' - '+meta.part+'.gp';
-    const ready=await finish(out,job,meta,name);
+    const name=meta.title.replace(/[\\/:*?"<>|]/g,'_')+' - '+meta.part+(manualDraft?' (검수 전 초안)':'')+'.gp';
+    const ready=await finish(out,job,manualDraft?{...meta,manualDraft}:meta,name);
     if(ready){
       const url=URL.createObjectURL(new Blob([ready],{type:'application/octet-stream'})),link=document.createElement('a');
       link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
-    if(!meta.done)await markFinished(meta,out);
+    if(!meta.done&&!manualDraft)await markFinished(meta,out);
   }catch(e){
     const action=await reviewQuestion('검수 기록을 유지했습니다.',[String(e.message||e)], [['later','나중에'],['file','원본 다시 선택',true]]);
     if(action==='file')await requestOriginal(app,meta,pick);
@@ -1048,12 +1050,16 @@ async function verify(source){
   }
   status('미통과 마디만 다시 판독합니다.','idle');
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
+  let chosenDraft=null;
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();
     const done=d.returnValue==='ok'&&current()&&passed.size===count;
     if(done&&pending&&!source.resuming)markFinished(pending,bytes).catch(console.warn).finally(()=>reviewHooks.get(pending.app)?.());
     else remember();
     if(pending)reviewHooks.get(pending.app)?.();
-    resolve(done?bytes:null);};});
+    if(d.returnValue==='draft'&&chosenDraft&&current()){
+      source.onDraft?.();
+      resolve(chosenDraft);
+    }else resolve(done?bytes:null);};});
   stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
   d.oncancel=e=>{e.preventDefault();stop.click();};
   if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
@@ -1401,10 +1407,25 @@ async function verify(source){
       const key=keys.get(i);
       return !suspects.has(key)&&!learned.has(key)&&[null,'same'].includes(studyFocus(key,originalRows.get(i)));
     }
-    async function draftReady(note='',output=candidate){
+    async function draftReady(note='',output=candidate,draftDiff=0){
       phase=note?'자동 교정 종료':'빠른 제작 완료';
-      status(note||'GP 초안 준비 완료 · AI 재검사 생략 · 원본 대조 전입니다. 기존 파트는 유지됩니다.','draft');
+      status(note||'AI 재검사 생략 · 원본 대조 전 · 기기 판독과 음표 차이 '+draftDiff+'마디','draft');
       const box=d.querySelector('.draftActions'),save=box.querySelector('.draftSave'),go=box.querySelector('.continueSmart');
+      const use=box.querySelector('.applyDraft');
+      use.hidden=!!note||mode!=='fast'||source.app!=='viewer';
+      use.textContent=source.resuming?'초안으로 계속하기':'초안을 파트에 적용';
+      use.onclick=async()=>{
+        if(use.hidden||box.hidden||!alive()||mode!=='fast')return;
+        const choice=await reviewQuestion('검수 전 GP 초안을 사용할까요?',[
+          part+' · '+count+'마디 · 기기 판독과 음표 차이 '+draftDiff+'마디',
+          '원본과 대조하지 않아 음표나 주법이 다를 수 있습니다. 같은 파트가 있으면 교체될 수 있습니다.',
+          '최종 통과로 기록하지 않으며 정밀 검수 기록은 유지합니다.'
+        ],[['cancel','취소'],['useDraft','초안 사용',true]]);
+        if(choice==='useDraft'&&alive()&&!box.hidden&&mode==='fast'){
+          chosenDraft=output;
+          d.close('draft');
+        }
+      };
       go.textContent=note?'미해결 마디만 다시 시도':'정밀 검수 이어서 →';
       box.hidden=false;stop.textContent='닫기';
       save.onclick=()=>{
@@ -1473,7 +1494,7 @@ async function verify(source){
           if(mode==='fast'){
             await noteDraft(diff);
             if(!alive())return;
-            await draftReady();
+            await draftReady('',candidate,diff);
             if(!alive())return;
           }
           for(const i of all)if(!verifiedBars[i]&&localMatch(i,staff)){

@@ -28,11 +28,21 @@ def normalize(url):
     return 'https://www.youtube.com/watch?v='+key
 
 recent_starts = []
+blocked_until=0
+
+def cooldown():
+    return max(0,int(blocked_until-time.monotonic()+0.99))
+
+def check_limit():
+    if cooldown():
+        raise ValueError('유튜브 요청 제한(429)으로 서버가 요청을 잠시 멈췄습니다.')
+
 
 def enqueue(url,kind,height,owner):
     if kind not in ('mp4','mp3','m4a') or height not in (360,480,720,1080,1440,2160):
         raise ValueError('형식을 확인해 주세요.')
     with lock:
+        check_limit()
         if len(jobs)>=20:
             raise ValueError('작업 공간이 가득 찼어요. 저장한 항목을 지워 주세요.')
         if any(j['owner']==owner and j['url']==url and j['kind']==kind and j['height']==height and j['state'] in ('대기','분석','받는 중','변환','검사') for j in jobs):
@@ -64,6 +74,7 @@ def common():
     return opts
 
 def run(j,cmd,callback=None):
+    global blocked_until
     check(j)
     tail=[]
     warnings=[]
@@ -79,6 +90,7 @@ def run(j,cmd,callback=None):
         for line in proc.stdout:
             line=line.strip()
             if line.startswith(('WARNING:', 'ERROR:')) and 'HTTP Error 429' in line:
+                blocked_until=time.monotonic()+600
                 proc.terminate()
                 raise ValueError('유튜브가 서버 요청을 제한했습니다(429). 잠시 후 다시 시도하세요.')
             if line.startswith('WARNING:'):
@@ -187,6 +199,7 @@ def worker():
         j=pending.get()
         try:
             check(j)
+            check_limit()
             j.update(state='분석',detail='주소 확인 중')
             if any(not tools[k] for k in ('yt-dlp','ffmpeg','ffprobe')):
                 raise ValueError('yt-dlp, FFmpeg, ffprobe 설치를 확인하세요.')
@@ -225,6 +238,12 @@ def headers(response):
         'X-Content-Type-Options':'nosniff','Content-Security-Policy':
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com; frame-ancestors 'none'; base-uri 'none'"})
     return response
+
+@app.get('/session')
+def refresh():
+    if request.headers.get('X-Sooho-11')!='refresh':
+        abort(403)
+    return {'token':session.setdefault('owner',secrets.token_urlsafe(32))}
 
 @app.get('/healthz')
 def health():
@@ -274,7 +293,7 @@ def api():
         except ValueError as exc:
             return {'error':str(exc)},400
         fields=('id','kind','title','url','height','state','pct','detail','at','cancel')
-        return {'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],
+        return {'cooldown':cooldown(),'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],
                 'missing':[k for k in ('yt-dlp','ffmpeg','ffprobe') if not tools[k]]}
 
 if __name__=='__main__':

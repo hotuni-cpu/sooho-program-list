@@ -96,7 +96,7 @@ var PROGRAMS = [
      튜너만 나오는 화면(tuner.html). gh: true = Claude 안 화면은 마이크가 막혀 있어서, 어느 기기든 Claude 버전에서는 깃허브 주소를 새 창으로 연다 */
   { name: '튜너', num: 8, color: '#7a9a2e', url: 'tuner.html', upgraded: '2026-12-20 00:00', gh: true, emoji: '🎚️', desc: '기타·베이스 줄 맞추기 · 줄을 고르지 않아도 음 이름이 나와요 · 마이크 사용' },
   { name: '수호의 다운로더 · PC', num: 9, color: '#52861e', url: 'download9.html', upgraded: '2026-12-22 05:30', emoji: '📥', desc: 'Windows PC에서 MP4 · MP3 · M4A 저장' },
-  { name: '수호 전용 다운로더', num: 11, color: '#52861e', url: 'https://sooho-web11.onrender.com/', emoji: '📲', desc: '누구나 웹에서 다운로드 · 유튜브 요청 제한이 있을 수 있어요' }
+  { name: '수호 전용 다운로더', num: 11, color: '#52861e', url: 'https://sooho-web11.onrender.com/', emoji: '📲', desc: 'PC·휴대폰에서 바로 열기 · 로그인 및 도우미 설치 없음' }
 ];
 var list = document.getElementById('list');
 var seq = 0;
@@ -111,19 +111,6 @@ PROGRAMS.forEach(function (p) {
     (function (a, p) { try { if (window.claude && window.claude.use) window.claude.use('desktop').then(function (d) { if (d && d.fs) { a.href = p.url; a.removeAttribute('target'); a.removeAttribute('rel'); } }).catch(function () {}); } catch (e) { /* 무시 */ } })(a, p); }
   if (/^https?:/.test(a.href) && a.getAttribute('href') !== p.url || /^https?:/.test(p.url)) { a.target = '_blank'; a.rel = 'noopener'; }
   /* 갱신 직후에도 7번 화면과 캡처 엔진이 같은 판으로 열리게 한다. */
-  if (p.num === 11 && /Windows/i.test(navigator.userAgent)) {
-    p.desc = '로그인·PC 도우미 없이 웹에서 받기 · 안드로이드 전송 선택 가능';
-  }
-  if (p.num === 11 && /Android/i.test(navigator.userAgent)) {
-    var match11 = /[#&]pkg=(kr\.sooho\.(?:app|claude))\b/.exec(location.hash);
-    var pkg11 = match11 ? match11[1] : '';
-    try { if (!pkg11) pkg11 = sessionStorage.getItem('sooho.appPkg') || ''; } catch(e) {}
-    if (!/^kr\.sooho\.(app|claude)$/.test(pkg11)) pkg11 = '';
-    a.href = 'intent://download11#Intent;scheme=sooho;' + (pkg11 ? 'package=' + pkg11 + ';' : '') +
-      'S.browser_fallback_url=' + encodeURIComponent(p.url) + ';end';
-    a.removeAttribute('target');
-    p.desc = 'MP4 · MP3 · M4A → Download/sooho-program/youtube';
-  }
   var pageUrl = p.url;
   if (ON_GITHUB && p.url === 'capture7.html' && p.upgraded) {
     pageUrl += '?v=' + encodeURIComponent(p.upgraded);

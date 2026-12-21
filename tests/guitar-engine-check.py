@@ -71,3 +71,14 @@ env['review']=with_context
 unknown=test(dict(body,transcribe=True,draft=[[]],context=dict(meter=[4,4],image=url)))['pages'][0]
 assert not unknown['sure'] and not unknown['beats']
 print('PASS marked context supplied without filling an uncertain bar')
+
+whole=dict(whole='write',meters=[[4,4]]*64,images=[url]*64,issues=[])
+api['validate_whole'](whole)
+assert len(api['whole_payload'](whole))==12
+result=api['whole_answer'](whole,dict(bars=[[i+1,':1 r'] for i in range(64)]))
+assert len(result['bars'])==64
+for invalid in [dict(checked=list(range(1,64)),issues=[]),dict(checked=list(range(1,65)),issues=[[65,'rest']])]:
+ try: api['whole_answer'](dict(whole,whole='check'),invalid)
+ except ValueError: pass
+ else: raise AssertionError('incomplete check accepted')
+print('PASS 64 measures, one whole-song input and strict complete audit')

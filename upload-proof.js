@@ -117,9 +117,9 @@ async function call(body,session,signal){
   const r=await fetch('http://127.0.0.1:47863/'+(session?'score-review':'status'),{
     method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
     headers:{'Content-Type':'application/json','X-Sooho-Drum':session||'connect'},
-    signal:AbortSignal.any([signal,AbortSignal.timeout(session?280000:35000)]),body:JSON.stringify(body)});
+    signal:AbortSignal.any([signal,AbortSignal.timeout(body.whole?1230000:session?280000:35000)]),body:JSON.stringify(body)});
   const j=await r.json();
-  if(!r.ok||!j.ok||j.model!=='gpt-6.3-astra')throw Error(j.error||'아스트라 답변 확인 실패');
+  if(!r.ok||!j.ok||j.model!=='gpt-6.3-astra')throw Error(j.error||'아스트라 6.3 확인 실패 · 다른 모델은 사용하지 않습니다.');
   return j;
 }
 const focusNames={fret:'줄·프렛',rhythm:'박자·음가',rest:'쉼표',effect:'주법',detail:'기호 선명도'};
@@ -223,7 +223,7 @@ function guitarPanel(d,part,count){
       <div class="notice">시작하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="engine"><strong>엔진 제작 + AI 교정</strong><span class="sub">기존 엔진이 만든 악보를 AI가 교정하고, 어떤 판독법이 효과적이었는지 학습합니다.</span><span class="go">엔진으로 시작 →</span></button>
-        <button type="button" data-mode="direct"><strong>AI 직접 제작</strong><span class="sub">AI가 원본에서 음표를 읽어 GP를 만듭니다. 최종 통과 후 엔진 초안과 비교해 학습합니다.</span><span class="go">AI로 시작 →</span></button>
+        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">아스트라 6.3이 곡 전체를 한 번에 판독합니다. GP로 저장하고 전체 대조 후 학습합니다.</span><span class="go">AI로 시작 →</span></button>
       </div>
       <div class="sub">두 방식 모두 마지막에 전체를 다시 대조합니다. 최종 불일치가 확인되면 1마디부터 재검사하며, 통과 전에는 기존 악보를 유지합니다.</div>
       <details><summary>자동 저장과 학습 안내</summary>재시작 시 계속할 수 있도록 이 브라우저에 마지막 검수의 원본 악보 이미지와 GP 초안, 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
@@ -404,6 +404,43 @@ async function offerReview(app,load,finish){
   }catch(e){
     await reviewQuestion('검수 기록을 유지했습니다.',[String(e.message||e)], [['ok','확인']]);
   }
+}
+function wholeGp(a,original,bars){
+  const cfg=new a.Settings(),loader=a.importer.ScoreLoader;
+  const base=loader.loadScoreFromBytes(original,cfg);
+  const staff=base.tracks[0].staves[0];
+  if(!Array.isArray(bars)||bars.length!==staff.bars.length||base.tracks.length!==1)throw Error('곡 전체 마디 수 불일치');
+  const issues=[];
+  const tex=bars.map((t,i)=>{
+    const m=staff.bars[i].masterBar;
+    if(typeof t!=='string'||!/^[a-zA-Z0-9 .:(){}+~<>_#-]+$/.test(t)||!t.trim().startsWith(':')){
+      issues.push([i+1,'unclear']);return '';
+    }
+    return '\\ts '+m.timeSignatureNumerator+' '+m.timeSignatureDenominator+' '+t;
+  });
+  if(issues.length)return {issues};
+  const parsed=loader.loadAlphaTex('. '+tex.join(' | '),cfg).tracks[0].staves[0].bars;
+  if(parsed.length!==bars.length)throw Error('곡 전체 GP 변환 중 마디 누락');
+  function events(bar){
+    return bar.voices.map(v=>v.beats.map(b=>[b.duration,b.dots,b.graceType,b.tupletNumerator,b.tupletDenominator,
+      b.notes.map(n=>[n.string,n.fret,n.isTieDestination,n.isHammerPullOrigin,n.isDead,n.isPalmMute,n.slideOutType,
+        (n.bendPoints||[]).map(p=>[p.offset,p.value])]).sort((a,b)=>a[0]-b[0])]));
+  }
+  parsed.forEach((bar,i)=>{
+    const target=staff.bars[i];
+    const ticks=bar.voices[0].beats.reduce((sum,b)=>sum+(b.graceType?0:3840/b.duration*(2-2**(-b.dots))*
+      (b.tupletNumerator>1?b.tupletDenominator/b.tupletNumerator:1)),0);
+    if(!Number.isFinite(ticks)||Math.abs(ticks-target.masterBar.calculateDuration())>.1)issues.push([i+1,'rhythm']);
+    if(bar.voices.some(v=>v.beats.some(b=>b.notes.some(n=>n.string<1||n.string>6||n.fret>36))))issues.push([i+1,'fret']);
+    target.voices=bar.voices;
+    for(const v of target.voices)v.bar=target;
+  });
+  if(issues.length)return {issues:[...new Map(issues)]};
+  const bytes=new a.exporter.Gp7Exporter().export(base,cfg);
+  const reopened=loader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars;
+  if(reopened.length!==bars.length)throw Error('저장 후 마디 누락');
+  for(let i=0;i<bars.length;i++)if(!equal(events(parsed[i]),events(reopened[i])))issues.push([i+1,'effect']);
+  return {bytes,issues};
 }
 async function verify(source){
   const {a,part,tab,current}=source;
@@ -705,6 +742,78 @@ async function verify(source){
     direct=btn.dataset.mode==='direct';resume.disabled=true;
     panel.start(direct);begin();
   };
+  async function wholeReview(version,session){
+    const all=tab.bars.map((_,i)=>i);
+    const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
+    const attempted=new Set();
+    let issues=[],candidate=null;
+    if(source.resuming&&pending.ready){
+      const job=await reviewStore(pending.app,'get');
+      if(job?.id===pending.id&&job.wholeCandidate)candidate=job.wholeCandidate;
+    }
+    async function saveCandidate(value){
+      if(!pending?.ready)return;
+      try{
+        const job=await reviewStore(pending.app,'get');
+        if(job?.id!==pending.id)return;
+        job.wholeCandidate=value;
+        await reviewStore(pending.app,'put',job);
+      }catch(_){saveError=true;}
+    }
+    async function request(kind,proof){
+      phase='아스트라 6.3 · '+(kind==='write'?'곡 전체 제작':'전체 GP 대조');
+      activeIds.splice(0,activeIds.length,...all);
+      status(version+' · '+count+'마디 전체를 한 번에 '+(kind==='write'?'판독합니다.':'원본과 대조합니다.'));
+      const images=all.map(i=>pair(source,i,proof?.[i]||blank,(attempted.size-1)%4));
+      panel.wait(true);
+      try{return await call({whole:kind,images,meters,issues},session,ctl.signal);}
+      finally{panel.wait(false);activeIds.length=0;}
+    }
+    while(alive()){
+      const signature=JSON.stringify(issues.slice().sort((a,b)=>a[0]-b[0]));
+      if(attempted.has(signature)){
+        status('같은 오류가 다시 확인되어 적용 보류 · 검수 기록 유지','wait');return;
+      }
+      attempted.add(signature);needsReview.clear();
+      if(!candidate){
+        const music=await request('write');
+        if(!alive())return;
+        panel.log('아스트라 6.3 직접 응답 · '+music.bars.length+'마디 수신');
+        const result=wholeGp(a,source.bytes,music.bars);
+        issues=result.issues;
+        if(!issues.length){
+          candidate=result.bytes;
+          await saveCandidate(candidate);
+        }
+      }
+      if(candidate&&alive()){
+        const proof=await root.SoohoDrums.renderPartProof(candidate,a);
+        if(!alive())return;
+        const staff=load(candidate).tracks[0].staves[0];
+        for(const i of all)if(!passed.has(i))matches.add(i);
+        panel.log('아스트라 6.3 전체 악보 수신 · GP 재개방 및 마디 길이 확인 완료');
+        const audit=await request('check',proof);
+        if(!alive())return;
+        if(!equal(audit.checked,all.map(i=>i+1))||!Array.isArray(audit.issues))throw Error('곡 전체 최종 확인 누락');
+        issues=audit.issues;
+        if(!issues.length){
+          for(const i of all){passed.add(i);accepted.set(i,row(staff.bars[i]));}
+          matches.clear();bytes=candidate;studyVerified();status('곡 전체 검수 완료','done');d.close('ok');return;
+        }
+        candidate=null;
+        await saveCandidate(null);
+        restartAll(issues[0][0]-1);
+      }
+      if(!alive())return;
+      round++;
+      for(const [id,topic] of issues){
+        needsReview.add(id-1);
+        issue(id-1,focusNames[topic]||'판독 불확실','전체 재검사');
+      }
+      status('전체 재검사 · '+issues.slice(0,10).map(x=>x[0]).join(', ')+'마디 지적 반영');
+      await pause(1500);
+    }
+  }
   start.onclick=begin;
   async function begin(){
     if(!panel){
@@ -765,8 +874,14 @@ async function verify(source){
           if(!alive())break;
           initialized=true;
           if(resumedFirst||restored.size){
-            panel.log('저장 기록 복원 · 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디 · 나머지만 검사합니다.');
+            panel.log('저장 기록 복원 · 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디 · '+(direct&&info.guitarWhole?'주법을 보존하기 위해 원본 전체를 함께 확인합니다.':'나머지만 검사합니다.'));
             updateProgress();
+          }
+          if(direct&&info.guitarWhole){
+            engine=info.guitarWhole;
+            try{await wholeReview(engine,info.session);}
+            catch(e){if(alive())status('전체 제작 보류 · '+e.message+' · 기존 악보 유지','error');}
+            return;
           }
           if(passed.size===count){phase='최종 전체 대조';status('저장한 마디 전체 일치','done');d.close('ok');return;}
           if(changed.size){round--;continue;}
@@ -982,6 +1097,9 @@ async function verify(source){
       return;
     }catch(e){
       activeIds.length=0;panel?.wait(false);
+      if(alive()&&/6\.3|모델 변경|구독 사용량|크레딧/.test(e.message)){
+        status('아스트라 6.3 전용 · '+e.message,'error');start.disabled=false;start.hidden=false;return;
+      }
       if(!alive()){if(d.open)d.close('stop');return;}
       if(guitar && !/원본 좌표 누락|마디 수가 달라|원본 마디 영역/.test(e.message)){
         status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message),'wait');
@@ -994,5 +1112,5 @@ async function verify(source){
   if(panel&&source.resuming)d.querySelector(source.resuming.direct?'[data-mode=direct]':'[data-mode=engine]').click();
   return finish;
 }
-root.UploadProof={offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
+root.UploadProof={wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
 })(window);

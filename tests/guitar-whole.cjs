@@ -25,7 +25,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
      const b=JSON.parse(opt.body);
-     const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.2'};
+     const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3'};
      if(!url.endsWith('/status')){
        calls.push([b.whole,b.images.length]);
        if(calls.length>=10){
@@ -41,7 +41,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
          }else{
            if(b.repair.length===1){
              if(b.issues[0][1]!=='effect')throw Error('wrong dispute topic');
-             reply.bars=[b.repair[0][1]];
+             if(!b.refine||(calls.length===13&&!b.refine[0].includes('주법')))throw Error('feedback missing');
+             reply.reasons=['주법 차이 확인'];
+             reply.bars=[calls.length===13?':1 9.3':b.repair[0][1]];
            }else{
            if(b.repair.length!==2||b.meters.length!==2)throw Error('wrong repair');
            if(b.syntax)reply.bars=[music[31],music[58]];
@@ -60,8 +62,8 @@ const {chromium,viewerPage}=require('./viewer-browser');
        else if(calls.length===4){if(!b.perBar)throw Error('missing alternative check');reply.checked=[1];reply.issues=[];}
        else{
          reply.checked=b.images.map((_,i)=>i+1);
-         reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:calls.length===9?[[2,'effect']]:[];
-         if([12,13].includes(calls.length)&&!b.perBar)throw Error('missing independent checks');
+         reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:calls.length===9?[[2,'effect']]:calls.length===12?[[1,'effect']]:[];
+         if(calls.length===12&&!b.perBar)throw Error('missing independent checks');
        }
      }
      return {ok:true,json:async()=>reply};
@@ -78,7 +80,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    let data;
    const resumed=UploadProof.offerReview('viewer',async()=>a,async out=>{data=out;return null;});
    document.querySelector('[data-action=resume]').click();
-   await Promise.race([resumed,new Promise((_,reject)=>setTimeout(()=>reject(Error(JSON.stringify(calls))),14000))]);
+   await Promise.race([resumed,new Promise((_,reject)=>setTimeout(()=>reject(Error(JSON.stringify(calls))),30000))]);
    if(!data)return {calls,error:d.querySelector('.current').textContent,log:d.querySelector('.feed').textContent.slice(0,200)};
    const b=a.importer.ScoreLoader.loadScoreFromBytes(data,cfg).tracks[0].staves[0].bars;
    const patch=Array(64).fill(null);patch[58]=':1 9.3';
@@ -92,6 +94,6 @@ const {chromium,viewerPage}=require('./viewer-browser');
  const [kind,n]=result.calls[8];
  assert.equal(kind,'check');
  assert.equal(n,2,'only failed measures 32 and 59 should be checked');
- assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n],['write',1],['write',1],['check',1],['check',1],['check',1]],corrected:8,count:64,bend:2,grace:2,rest:true});
+ assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n],['write',1],['write',1],['check',1],['write',1],['check',1]],corrected:9,count:64,bend:2,grace:2,rest:true});
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -86,14 +86,15 @@ let dir=null, refreshing=null, disconnected=false, paused=false, sending=false;
 const android=/Android/i.test(navigator.userAgent);
 const phone=android||/iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&navigator.platform==='MacIntel';
 $('openDir').hidden=!android;
-if(!window.showDirectoryPicker)$('pick').textContent='📁 저장 폴더 안내';
+if(!phone)$('pick').hidden=true;
+else if(!window.showDirectoryPicker)$('pick').textContent='📁 저장 폴더 안내';
 const mobileTip=android?'Download 전체 대신 그 안의 sooho-program 폴더를 선택하세요. MP4는 youtube 안에, 음원은 바로 저장됩니다.':'파일 앱에서 sooho-program 폴더를 선택하세요.';
-const fallback=phone?mobileTip+' 직접 선택이 안 되면 ‘기기에 저장’ 후 파일 앱에서 옮겨 주세요.':'브라우저가 폴더를 차단하면 다운로드 안의 sooho-program 하위 폴더를 선택하세요.';
+const fallback=phone?mobileTip+' 직접 선택이 안 되면 ‘기기에 저장’ 후 파일 앱에서 옮겨 주세요.':'브라우저 설정에서 기본 다운로드 위치를 D:\\다운로드로 지정하고 기기에 저장하세요.';
 function setDir(handle){
  dir=handle;
  $('folder').textContent=dir?dir.name:'브라우저 기본 다운로드 폴더';
  $('resetDir').hidden=!dir;
- $('tip').textContent=dir?(dir.name==='sooho-program'?'MP4 → sooho-program/youtube · 음원 → sooho-program':'완료 후 ‘폴더에 저장’을 누르세요. 이 화면을 닫으면 폴더 선택이 해제됩니다.'):phone?mobileTip:'다운로드 폴더 전체 대신 그 안의 sooho-program 폴더를 선택하세요.';
+ $('tip').textContent=dir?(phone&&dir.name==='sooho-program'?'MP4 → sooho-program/youtube · 음원 → sooho-program':'완료 후 ‘폴더에 저장’을 누르세요. 이 화면을 닫으면 폴더 선택이 해제됩니다.'):phone?mobileTip:'완료 후 ‘기기에 저장’을 누르세요. D:\\다운로드에 저장하려면 브라우저 다운로드 위치를 지정하거나 ‘다른 이름으로 저장’을 사용하세요.';
  prev='';render();
 }
 $('resetDir').onclick=()=>setDir(null);
@@ -111,7 +112,7 @@ async function storeFile(j,folder){
  writing.add(j.id);
  try{
   if(await folder.requestPermission({mode:'readwrite'})!=='granted')throw Error();
-  if(folder.name==='sooho-program'&&j.kind==='mp4')folder=await folder.getDirectoryHandle('youtube',{create:true});
+  if(phone&&folder.name==='sooho-program'&&j.kind==='mp4')folder=await folder.getDirectoryHandle('youtube',{create:true});
   const response=await fetch('/file/'+j.id);
   if(!response.ok||!response.body)throw Error();
   const stem=j.title.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_');
@@ -175,6 +176,21 @@ function render(){
      save.href='/file/'+j.id;save.download=j.title;
      if(dir){save.textContent='폴더에 저장';save.onclick=e=>{e.preventDefault();storeFile(j,dir)}}
      row.append(save);
+     if(!phone&&window.showSaveFilePicker){
+      const as=node('button','','다른 이름으로 저장');
+      as.onclick=async()=>{
+       as.disabled=true;
+       try{
+        const file=await window.showSaveFilePicker({id:'video11save',startIn:'downloads',suggestedName:j.title});
+        const r=await fetch('/file/'+j.id);
+        if(!r.ok||!r.body)throw Error();
+        await r.body.pipeTo(await file.createWritable());
+        note('저장 완료 · '+file.name);
+       }catch(err){if(err.name!=='AbortError')note('파일 저장이 거부됐습니다. 기기에 저장을 사용하세요.',true)}
+       finally{as.disabled=false}
+      };
+      row.append(as);
+     }
      if(phone&&!dir&&navigator.canShare&&navigator.share){
       const share=node('button','','파일 공유');
       let file;

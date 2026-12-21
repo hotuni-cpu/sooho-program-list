@@ -983,7 +983,7 @@ function tabStemCenter(a,canvas,center,w){
   const r=tabStemGeometry(a,canvas,center-w/2,w);
   return r.x+r.w/2;
 }
-// 오선의 음별 샵만 축소한다. 조표와 코드의 #은 그대로 둔다.
+// 음표 앞의 샵과 제자리표는 실제 글리프 높이를 기준으로 맞춘다. 조표와 코드의 #은 그대로 둔다.
 function compactScoreMarks(r,a){
   const content=r.paintContent,register=r.registerTie;
   r.paintContent=function(cx,cy,canvas){
@@ -996,17 +996,14 @@ function compactScoreMarks(r,a){
         acc.paint=function(x,y,c){
           const fill=c.fillMusicFontSymbol,local=Object.hasOwn(c,'fillMusicFontSymbol');
           c.fillMusicFontSymbol=function(px,py,scale,sym,center){
-            if(sym!==a.model.MusicFontSymbol.AccidentalSharp)return fill.apply(this,arguments);
-            const width=r.smuflMetrics.glyphWidths.get(sym)*scale;
-            let ratio=.72;
+            const F=a.model.MusicFontSymbol;
+            if(sym!==F.AccidentalSharp&&sym!==F.AccidentalNatural)return fill.apply(this,arguments);
+            const metrics=r.smuflMetrics,sharp=metrics.glyphHeights.get(F.AccidentalSharp)||22;
+            const ratio=.53*sharp/(metrics.glyphHeights.get(sym)||sharp);
+            const width=metrics.glyphWidths.get(sym)*scale;
             if(!center && beat.notes.length===1 && !beat.graceType){
-              const head=r.smuflMetrics.glyphWidths.get(a.model.MusicFontSymbol.NoteheadBlack)||11;
+              const head=metrics.glyphWidths.get(F.NoteheadBlack)||11;
               const right=cx+r.x+r.getNoteX(beat.notes[0],1)-head*.5-1.3;
-              const prev=beat.previousBeat;
-              if(prev?.voice===v && prev.notes.length && !prev.graceType){
-                const left=cx+r.x+Math.max(...prev.notes.map(n=>r.getNoteX(n,1)))+head*.5;
-                ratio=Math.max(.54,Math.min(ratio,(right-left-1)/width));
-              }
               if(Number.isFinite(right))px=right-width*ratio;
             }else if(!center)px+=width*(1-ratio)*.5;
             return fill.call(this,px,py,scale*ratio,sym,center);
@@ -2139,12 +2136,12 @@ function auditTiming(mono,sr,T,left,right){
   });
   return {pts,active,failed,rows,ok:active>0&&!failed.length};
 }
-async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null}={}){
+async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,firstPass=0}={}){
   let previous=null,best=null;
   for(let round=1;alive();round++){
     const src=round%2===0&&other?other:{mono,sr};
     progress(round,best);
-    const candidate=await sync(src.mono,src.sr,T,'drums',round-1,alive);
+    const candidate=await sync(src.mono,src.sr,T,'drums',firstPass+round-1,alive);
     if(!alive())break;
     if(candidate&&previous){
       const report=auditTiming(mono,sr,T,previous.pts,candidate.pts);

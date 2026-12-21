@@ -229,6 +229,27 @@ async function test(){
   assert.deepEqual(sounds.map(e=>e.tick+'-'+e.noteKey).sort(),notes.map(n=>n.t*1920+'-'+n.p).sort());
   const T={bpm:120,barSec:[0,2,4,6],endSec:8,notes,instructions:s.instructions},sr=12000;
   assert.equal(await D.sync(new Float32Array(sr*10),sr,T),null);
+  {
+    // A pickup starting before audio zero has no missing attacks. Leading and trailing rests are intentional.
+    const pickup={...T,instructions:'',barSec:[0,2,4,6,8,10],endSec:12,
+      notes:notes.map(n=>({...n,t:n.t+2}))};
+    const samples=new Float32Array(sr*12);
+    for(const n of pickup.notes){
+      const start=Math.round((n.t-1.73)*sr);
+      for(let j=0;j<500;j++)samples[start+j]+=.6*Math.sin((n.p===36?.04:1.1)*j)*Math.exp(-j/130);
+    }
+    let round=0;
+    const report=await D.verifySync(samples,sr,pickup,{alive:()=>round<5,progress:n=>round=n});
+    assert(report?.ok&&report.active===4&&Math.abs(report.pts[0]+1.73)<.035);
+    const late=report.pts.map(t=>t+.12);
+    assert(!D.auditTiming(samples,sr,pickup,late,late).ok);
+    const before=JSON.stringify(pickup);
+    let trying=true;
+    assert.equal(await D.verifySync(new Float32Array(sr*12),sr,pickup,{
+      alive:()=>trying,progress:n=>{if(n===3)trying=false;}
+    }),null);
+    assert.equal(JSON.stringify(pickup),before);
+  }
   for(const [off,rate] of [[1.2,1],[.43,1.12],[2.15,.89]]){
     const samples=new Float32Array(sr*18);
     for(const n of notes){

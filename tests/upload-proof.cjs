@@ -1,0 +1,41 @@
+const assert=require('node:assert/strict'),path=require('node:path');
+const {chromium,viewerPage}=require('./viewer-browser');
+(async()=>{
+ const browser=await chromium.launch();
+ try{
+ const page=await viewerPage(browser);
+ await page.route('**/Bravura.woff2*',r=>r.fulfill({path:path.join(__dirname,'../atfont/Bravura.woff2'),headers:{'access-control-allow-origin':'*'}}));
+ await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
+ const result=await page.evaluate(async()=>{
+   const {S,AT:a}=viewerTest, cfg=new a.Settings();
+   const s=a.importer.ScoreLoader.loadAlphaTex('\\tempo 73 . :1 5.3 | :1 7.4',cfg);
+   const bytes=new a.exporter.Gp7Exporter().export(s,cfg);
+   const canvas=document.createElement('canvas');canvas.width=800;canvas.height=260;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,800,260);ctx.fillStyle='black';ctx.fillText('TAB',25,100);
+   const tab={bars:[0,1].map(j=>({at:{page:0,top:90,gap:14,left:400*j,edge:400*j+390}}))};
+   const args={a,bytes,tab,part:'일렉기타 1',canvases:[canvas],current:()=>true};
+   const batches=[],error=[],response=o=>({ok:true,json:async()=>({ok:true,model:'gpt-6.3-astra',...o})});
+   const fixed=[[2,1,0,[[3,5,'']]],[8,0,3,[[2,5,'pm']]],[8,0,3,[[2,7,'pm']]],[8,0,3,[[3,5,'pm']]]];
+   const orig=window.fetch;
+   window.fetch=async(url,opt)=>{
+     if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
+     if(url.endsWith('/status'))return response({session:'fake',uploadProof:true});
+     const {draft,images}=JSON.parse(opt.body);
+     if(!images.every(x=>x.length>5000))error.push('missing proof');
+     batches.push(draft.length);
+     return response({pages:draft.map((b,j)=>batches.length<=2&&!j?{same:false,sure:true,reason:'셋잇단음',beats:fixed}:{same:true,sure:true,beats:[]})});
+   };
+   const promise=UploadProof.verify(args);
+   const d=document.querySelector('dialog[open]:last-of-type'),[stop,start,apply]=d.querySelectorAll('button');
+   start.click();
+   for(let j=0;apply.disabled&&j<120;j++)await new Promise(r=>setTimeout(r,100));
+   const label=d.querySelector('p').textContent;
+   if(apply.disabled)stop.click();else apply.click();
+   const out=await promise;
+   const cancel=UploadProof.verify(args);document.querySelector('dialog[open]:last-of-type button').click();
+   const track=out&&a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).tracks[0];
+   return {batches,error,label,cancelled:await cancel===null,correct:!!track&&JSON.stringify(UploadProof.row(track.staves[0].bars[0]))===JSON.stringify(fixed)};
+ });
+ console.log(result);assert.deepEqual(result.batches,[2,2,1,1]);assert(result.cancelled&&result.correct&&!result.error.length);
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -223,7 +223,7 @@ function guitarPanel(d,part,count){
       <div class="notice">시작하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="engine"><strong>엔진 제작 + AI 교정</strong><span class="sub">기존 엔진이 만든 악보를 AI가 교정하고, 어떤 판독법이 효과적이었는지 학습합니다.</span><span class="go">엔진으로 시작 →</span></button>
-        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">아스트라 6.3이 곡 전체를 한 번에 판독합니다. 전체 대조에서 지적된 마디만 고친 뒤 다시 전체를 확인합니다.</span><span class="go">AI로 시작 →</span></button>
+        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">아스트라 6.3이 곡 전체를 한 번에 판독합니다. 지적된 마디만 고칩니다. PC에서 전체 기록을 대조하고 변경된 구간과 앞뒤 마디만 AI가 재검사합니다.</span><span class="go">AI로 시작 →</span></button>
       </div>
       <div class="sub">두 방식 모두 마지막에 전체를 다시 대조합니다. 최종 불일치가 확인되면 1마디부터 재검사하며, 통과 전에는 기존 악보를 유지합니다.</div>
       <details><summary>자동 저장과 학습 안내</summary>재시작 시 계속할 수 있도록 이 브라우저에 마지막 검수의 원본 악보 이미지와 GP 초안, 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
@@ -458,7 +458,7 @@ async function markFinished(meta,out){
   if(!meta||pendingReview(meta.app)?.id!==meta.id)return;
   const job=await reviewStore(meta.app,'get');
   if(!job||job.id!==meta.id)return;
-  job.result=out;delete job.wholeCandidate;delete job.wholeDraft;delete job.wholeFix;delete job.wholeBase;
+  job.result=out;delete job.wholeCandidate;delete job.wholeDraft;delete job.wholeFix;delete job.wholeBase;delete job.wholeAudit;
   await reviewStore(meta.app,'put',job);
   if(pendingReview(meta.app)?.id===meta.id)localStorage.setItem(reminderKey(meta.app),JSON.stringify({...meta,done:true,first:meta.count,final:meta.count,remaining:'',at:Date.now()}));
 }
@@ -870,6 +870,7 @@ async function verify(source){
     panel.start(direct);begin();
   };
   let retryCandidate=null,retryDraft=null,retryFix=null,retryBase=null;
+  let verifiedBars=[];
   async function wholeReview(version,session){
     const all=tab.bars.map((_,i)=>i);
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
@@ -881,6 +882,7 @@ async function verify(source){
         draft=job.wholeDraft;
         fix=job.wholeFix;
         legacyBase=job.wholeBase;
+        verifiedBars=Array.isArray(job.wholeAudit)?job.wholeAudit:[];
       }
     }
     async function checkpoint(){
@@ -889,7 +891,7 @@ async function verify(source){
       try{
         const job=await reviewStore(pending.app,'get');
         if(job?.id!==pending.id)return;
-        Object.assign(job,{wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase});
+        Object.assign(job,{wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars});
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
@@ -930,13 +932,15 @@ async function verify(source){
       await checkpoint();
       panel.log(ids.map(id=>id+1).join(', ')+'마디 교정 수신 · 전체 GP 다시 확인');
     }
-    async function request(kind,proof,perBar=false){
-      phase='아스트라 6.3 · '+(kind==='write'?'곡 전체 제작':'전체 GP 대조');
-      activeIds.splice(0,activeIds.length,...all);
-      status(version+' · '+count+'마디 전체를 한 번에 '+(kind==='write'?'판독합니다.':'원본과 대조합니다.'));
-      const images=all.map(i=>pair(source,i,proof?.[i]||blank,0));
+    async function request(kind,proof,perBar=false,ids=all){
+      const checking=kind==='check';
+      phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===count?'전체 GP 대조':'변경 구간 대조');
+      activeIds.splice(0,activeIds.length,...ids);
+      status(version+' · '+(checking?'PC 검증 기록 일치 '+(count-ids.length)+'마디 · AI 대조 '+ids.length+'마디':
+        count+'마디 전체를 한 번에 판독합니다.'));
+      const images=ids.map(i=>checking?proof[i]:pair(source,i,blank,0));
       panel.wait(true);
-      try{return await call({whole:kind,images,meters,issues:[],perBar},session,ctl.signal);}
+      try{return await call({whole:kind,images,meters:ids.map(i=>meters[i]),issues:[],perBar},session,ctl.signal);}
       finally{panel.wait(false);activeIds.length=0;}
     }
     if(!candidate&&!draft){
@@ -949,7 +953,9 @@ async function verify(source){
     while(alive()){
       if(fix){
         const failed=new Set(fix.issues.map(([id])=>id-1));
-        if(fix.audit)for(const i of all)if(!failed.has(i)&&!passed.has(i))matches.add(i);
+        if(fix.audit)for(const i of all)if(!failed.has(i)&&!passed.has(i)){
+          if(verifiedBars[i]){matches.delete(i);passed.add(i);}else matches.add(i);
+        }
         await correct(fix.issues,fix.syntax);
         continue;
       }
@@ -969,16 +975,32 @@ async function verify(source){
         const proof=await root.SoohoDrums.renderPartProof(candidate,a);
         if(!alive())return;
         const staff=load(candidate).tracks[0].staves[0];
-        for(const i of all)if(!passed.has(i))matches.add(i);
-        panel.log('GP 재개방 및 마디 길이 확인 완료 · 전체 대조 준비');
-        for(let retry=0;alive();retry++){
+        // Reuse only an explicit AI pass on the exact same original, rendered GP and notation.
+        const pairs=all.map(i=>pair(source,i,proof[i],0));
+        const keys=await Promise.all(all.map(i=>fingerprint(i,[
+          'whole-v1',version,part,i,count,meters[i],staff.stringTuning?.tunings,
+          draft?.[i],row(staff.bars[i]),pairs[i]
+        ])));
+        if(!alive())return;
+        const dirty=new Set();
+        for(const i of all)if(verifiedBars[i]!==keys[i]){
+          for(let j=Math.max(0,i-1);j<=Math.min(count-1,i+1);j++)dirty.add(j);
+        }
+        const ids=all.filter(i=>dirty.has(i));
+        passed.clear();matches.clear();
+        for(const i of all)(dirty.has(i)?matches:passed).add(i);
+        panel.log('GP 전체 '+count+'마디 대조 · 저장된 판정 재사용 '+passed.size+'마디 · 재검사 '+ids.length+'마디');
+        for(let retry=0;ids.length&&alive();retry++){
           try{
-            const audit=await request('check',proof,retry>0);
+            const audit=await request('check',pairs,retry>0,ids);
             if(!alive())return;
-            if(!equal(audit.checked,all.map(i=>i+1))||!Array.isArray(audit.issues)||
-              !audit.issues.every(p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=1&&p[0]<=count&&
+            if(!equal(audit.checked,ids.map((_,i)=>i+1))||!Array.isArray(audit.issues)||
+              !audit.issues.every(p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=1&&p[0]<=ids.length&&
                 typeof p[1]==='string'&&Object.hasOwn(focusNames,p[1])))throw Error('곡 전체 최종 확인 누락');
-            issues=audit.issues;
+            issues=audit.issues.map(([id,topic])=>[ids[id-1]+1,topic]);
+            const rejectedIds=new Set(issues.map(([id])=>id-1));
+            verifiedBars=keys.map((key,i)=>rejectedIds.has(i)?null:key);
+            for(const i of ids)if(!rejectedIds.has(i)){matches.delete(i);passed.add(i);}
             break;
           }catch(e){
             if(!alive())return;

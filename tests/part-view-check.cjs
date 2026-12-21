@@ -500,6 +500,20 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await page.evaluate(()=>{localStorage.setItem('gpv.hzAll','1');testPart.S.api.render();});
   await visible(['보컬','일렉기타 1']);
   await checkHeader();
+  // Paired notation remains available on pages, even after switching back from horizontal.
+  for(const hz of ['0','1','0','1']){
+    await page.evaluate(hz=>{
+      const {S}=testPart;
+      S.score.notices='[오선+타브] 일렉기타 1';
+      localStorage.setItem('gpv.hzAll',hz);
+      S.api.render();
+    },hz);
+    await visible(hz==='1'?['보컬','일렉기타 1']:['보컬','일렉기타 1','일렉기타 1']);
+    assert.deepEqual(await page.evaluate(()=>{
+      const st=testPart.S.score.tracks[1].staves[0];
+      return [st.showTablature,st.showStandardNotation];
+    }),[true,hz==='0']);
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS tempo and first lyric share a line above TAB without overlapping, page and single-line');
   console.log('PASS lyrics without empty staff and one six-line guitar TAB with unchanged pitch');

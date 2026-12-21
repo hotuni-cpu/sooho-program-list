@@ -28,14 +28,21 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const promise=UploadProof.verify(args);
    const d=document.querySelector('dialog[open]:last-of-type'),[stop,start,apply]=d.querySelectorAll('button');
    start.click();
-   for(let j=0;apply.disabled&&j<120;j++)await new Promise(r=>setTimeout(r,100));
+   for(let j=0;d.open&&j<120;j++)await new Promise(r=>setTimeout(r,100));
    const label=d.querySelector('p').textContent;
-   if(apply.disabled)stop.click();else apply.click();
+   if(d.open)stop.click();
    const out=await promise;
+   if(!JSON.parse(localStorage.getItem('sooho.guitar.reject.v1')||'[]').length)error.push('missing rejection');
+   // The same wrong candidate cannot pass even if the next AI responses falsely accept it.
+   const repeat=UploadProof.verify(args),dialog=document.querySelector('dialog[open]:last-of-type');
+   dialog.querySelectorAll('button')[1].click();
+   for(let j=0;dialog.open && batches.length<7&&j<100;j++)await new Promise(r=>setTimeout(r,100));
+   if(dialog.open)dialog.querySelector('button').click();
+   if(await repeat!==null)error.push('previously rejected draft passed');
    const cancel=UploadProof.verify(args);document.querySelector('dialog[open]:last-of-type button').click();
    const track=out&&a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).tracks[0];
    return {batches,error,label,cancelled:await cancel===null,correct:!!track&&JSON.stringify(UploadProof.row(track.staves[0].bars[0]))===JSON.stringify(fixed)};
  });
- console.log(result);assert.deepEqual(result.batches,[2,2,1,1]);assert(result.cancelled&&result.correct&&!result.error.length);
+ console.log(result);assert.deepEqual(result.batches,[2,2,1,1,2,2,1]);assert(result.cancelled&&result.correct&&!result.error.length);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

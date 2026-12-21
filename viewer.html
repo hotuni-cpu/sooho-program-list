@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 17:56">
+  <meta name="sooho-upgrade" content="2026-12-21 18:08">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2556,7 +2556,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="score-v3.js?v=1b02bf19311a"></script>
 <script src="drum-score.js?v=ef6027c2e308"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
-<script src="tabgp.js?v=f2c6678f5bf6"></script>
+<script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script>
 /* GP 재생에는 인식 코드가 필요 없다. PDF 분석과 변환은 같은 로딩 작업을 공유한다. */
 const viewerRecognition = (() => {
@@ -2582,7 +2582,7 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=be2a8d01b040', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=d0c539f478ec', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=f7673a17ed0a', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.134',
@@ -5977,7 +5977,8 @@ const GPV_BOOST = (() => {
   }
   function profApply(score) {   // 표기(1단·2단…)를 엔진에: 모든 파트일 때는 트랙마다 따로
     const map = { default: AT.StaveProfile.Default, scoretab: AT.StaveProfile.ScoreTab, tab: AT.StaveProfile.Tab, score: AT.StaveProfile.Score }, v = el.selProfile.value, d = S.api.settings.display;
-    const all = allPartsOn() && score && score.tracks.length > 1; let want = all ? AT.StaveProfile.Default : map[v];
+    const singleRow = allPartsOn() && hzWant();
+    const all = allPartsOn() && score && (singleRow || score.tracks.length > 1); let want = all ? AT.StaveProfile.Default : map[v];
     /* 줄 없는 악기(보컬 등) 한 트랙만 볼 때 「타브만」이면 그릴 줄이 하나도 없어 그리기가 멈췄다 (12-16 09:52 수호 「아직 보컬 악보는 안나와」 — 확인: alphaTab addBars 에서 오류, 그림이 반쯤 흐린 채 멈춤)
        → 그 트랙은 오선으로 그린다 */
     if (!all && score && want === AT.StaveProfile.Tab) { const t = score.tracks[S.trackIndex]; if (t && t.staves.every(st => st.isPercussion || !(st.stringTuning && st.stringTuning.tunings && st.stringTuning.tunings.length))) { want = AT.StaveProfile.Default; t.staves.forEach(st => { st.showTablature = false; st.showStandardNotation = true; }); } }
@@ -5998,6 +5999,12 @@ const GPV_BOOST = (() => {
         if(!all)continue;
         for(const st of t.staves){
           const str=!st.isPercussion && st.stringTuning?.tunings?.length>0;
+          if(singleRow){
+            const first=st===t.staves[0];
+            st.showTablature=first && str;
+            st.showStandardNotation=first && !str;
+            continue;
+          }
           const tab=guitarStaff(st) && !manual;
           const pair=tab && pairedGuitar(score,t,S.fileName);
           st.showTablature=str && (tab || v!=='score');
@@ -28408,7 +28415,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=1','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=aec3739a2a54','UploadProof');
       const checked=await window.UploadProof.verify({a:AT,part,tab,bytes,models,canvases,multi,current:()=>S.score===target});
       if(!checked||target!==S.score)return null;
       if(checked===bytes)return bytes;
@@ -28558,9 +28565,9 @@ const GPV_BOOST = (() => {
         }
         /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
-        if(opt?.part){
+        if(opt?.part || result.tab.tuning?.length===6){
           report(null);
-          bytes=await S.uploadReview(bytes,uploadName,result.tab,result.models,result.canvases,false,target);
+          bytes=await S.uploadReview(bytes,uploadName||(/기타/.test(detected)?detected:'기타'),result.tab,result.models,result.canvases,false,target);
           if(!bytes)return;
         }
         const original=gpOriginal(files);
@@ -32808,7 +32815,7 @@ const GPV_BOOST = (() => {
           if (x.kind === 'melody') { const sc = load(bytes);
             setPitchStaff(sc.tracks[0],x.name,info.program);renum(sc);
             bytes = writeNarrations(exp(sc),x.tab.bars.map(b=>({__narration:b.narration}))); }
-          if(opt?.part){
+          if(opt?.part || (x.kind==='tab' && x.tab.tuning?.length===6)){
             partStatus(null);
             bytes=await S.uploadReview(bytes,x.name,x.tab,models,canvases,true,reviewTarget);
             if(!bytes)return true;

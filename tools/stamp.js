@@ -18,7 +18,7 @@ const args = process.argv.slice(2);
 // 공통 판독기와 지연 로딩 의존성의 캐시 키는 파일 내용으로 통일한다.
 function syncReaders(check) {
   const version = file => require('crypto').createHash('sha256').update(read(file).replace(/\r\n/g,'\n')).digest('hex').slice(0,12);
-  const pattern = /\b(capture7-core|capture7-tab|aihelp|score-v3|score-v4|tabscan|learn|notebeat|tabdraw|tabgp|drum-score|score-recognition)\.js\?v=[\w.-]+/g;
+  const pattern = /\b(capture7-core|capture7-tab|aihelp|score-v3|score-v4|tabscan|learn|notebeat|tabdraw|tabgp|upload-proof|drum-score|score-recognition)\.js\?v=[\w.-]+/g;
   const changed=[];
   for(const file of ['tabscan.js','capture7.html','viewer.html']){
     const src=read(file);

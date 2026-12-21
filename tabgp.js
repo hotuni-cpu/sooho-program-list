@@ -314,7 +314,7 @@
       ['Content/BinaryStylesheet', binaryStylesheet(tab)],
       ['Content/PartConfiguration', partConfiguration()],
       ['Content/LayoutConfiguration', layoutConfiguration()],
-      ['Content/score.gpif', utf8(buildGpif(tab, opt))],
+      ['Content/score.gpif', opt?.verifiedGpif || utf8(buildGpif(tab, opt))],
     ];
     if (opt && Array.isArray(opt.extra)) opt.extra.forEach(e => { if (e && e[0] && e[1] instanceof Uint8Array) files.push([String(e[0]), e[1]]); });
     return makeZip(files);
@@ -498,5 +498,5 @@
     return '(' + s + ')';
   }
 
-  root.TabGP = { narrationText, writeGp, buildGpif, makeZip, save, download, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
+  root.TabGP = { unzipEntry, narrationText, writeGp, buildGpif, makeZip, save, download, savedText, openInViewer, extractSounds, rememberSound, forgetSound, sounds: () => SOUNDS, INSTRUMENTS, NOTE_UNITS: [16, 12, 8, 6, 4, 3, 2, 1] };
 })(typeof window !== 'undefined' ? window : globalThis);

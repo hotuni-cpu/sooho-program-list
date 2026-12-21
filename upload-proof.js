@@ -78,12 +78,37 @@ async function call(body,session,signal){
 }
 async function verify(source){
   const {a,part,tab,current}=source;
+  const guitar=/기타/.test(part) || tab.tuning?.length===6;
+  // Only exact, previously rejected original/GP pairs are remembered. No images, notes or titles.
+  const rejected=new Set(),accepted=new Map(),pendingHashes=new Map();
+  const memory='sooho.guitar.reject.v1';
+  if(guitar)try{
+    const list=JSON.parse(localStorage.getItem(memory)||'[]');
+    for(const id of list)if(typeof id==='string'&&id.length===64)rejected.add(id);
+  }catch(_){}
+  const blank=document.createElement('canvas');
+  async function fingerprint(i,draft){
+    // A neighbour's spacing can change after export. Key only this crop and its proposed events.
+    const data=pair(source,i,blank,0)+JSON.stringify([tab.timeSig,tab.tuning,draft]);
+    const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
+    return Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  const pause=ms=>new Promise(resolve=>{
+    const done=()=>{clearTimeout(timer);ctl.signal.removeEventListener('abort',done);resolve();};
+    timer=setTimeout(done,ms);ctl.signal.addEventListener('abort',done,{once:true});
+    if(ctl.signal.aborted)done();
+  });
   const d=document.createElement('dialog'),ctl=new AbortController();
   d.style.cssText='width:min(530px,85vw);border:1px solid #92b5a3;border-radius:16px;padding:20px';
   d.innerHTML='<b></b><p role="status"></p><small>시작하면 원본과 GP의 마디 이미지 및 음표 정보를 PC 아스트라를 통해 OpenAI에 전송합니다. 중지 또는 전체 일치까지 구독 사용량이 소모됩니다. 기존 악보는 적용 전까지 유지됩니다.</small><p><button>중지</button> <button>AI 반복 검수 시작</button> <button disabled>검수 후 적용</button></p>';
   d.querySelector('b').textContent=part+' 원본 ↔ GP 반복 검수';
   const [stop,start,apply]=d.querySelectorAll('button'),label=d.querySelector('p');
   for(const b of [stop,start,apply])b.style.cssText='padding:10px;border:1px solid #89ad9a;border-radius:8px';
+  if(guitar){
+    apply.hidden=true;
+    start.textContent='기타 AI 검수 시작';
+    d.querySelector('small').append(' 모든 마디가 두 번 일치하면 자동으로 진행합니다. 불일치한 조합은 이 기기에 식별값만 기억합니다.');
+  }
   const alive=()=>d.open&&current()&&!ctl.signal.aborted;
   const count=tab.bars.length,passed=new Set(),seen=new Map(),matches=new Set(),changed=new Set(),blocked=new Set();
   let bytes=source.bytes,round=0,timer;
@@ -103,7 +128,8 @@ async function verify(source){
   apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
   start.onclick=async()=>{
     start.disabled=true;
-    try{
+    if(!count){status("원본 마디가 없습니다. 적용 보류");return;}
+    while(alive())try{
       status('PC 아스트라 연결 중');
       const info=await call({},null,ctl.signal);
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
@@ -112,6 +138,12 @@ async function verify(source){
         const score=load(bytes),st=score.tracks[0].staves[0];
         if(st.bars.length!==count||score.tracks.length!==1)throw Error('원본과 GP 마디 수가 달라 적용하지 않았습니다.');
         const proof=await root.SoohoDrums.renderPartProof(bytes,a);
+        if(!alive())break;
+        if(guitar){
+          for(const i of passed)if(!equal(accepted.get(i),row(st.bars[i]))){
+            passed.delete(i);matches.delete(i);pendingHashes.delete(i);
+          }
+        }
         const pending=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i));
         let reason='';
         for(let k=0;k<pending.length&&alive();k+=4){
@@ -119,7 +151,13 @@ async function verify(source){
           status((ids[0]+1)+'마디부터 대조 · 후보 교정 '+changed.size+'마디'+(blocked.size?' · 교정 보류 '+[...blocked].slice(0,8).map(n=>n+1).join(', '):''));
           const images=ids.map(i=>pair(source,i,proof[i],styles.get(i)??preferred));
           const draft=ids.map(i=>row(st.bars[i]));
-          const response=await call({part,images,draft},info.session,ctl.signal);
+          if(guitar)for(const [j,i] of ids.entries()){
+            if(!pendingHashes.has(i))pendingHashes.set(i,await fingerprint(i,draft[j]));
+            if(rejected.has(pendingHashes.get(i)))blocked.add(i);
+          }
+          if(!alive())break;
+          const retry=guitar?ids.map(i=>blocked.has(i)?2:seen.has(i)?1:0):null;
+          const response=await call({part,images,draft,...(retry?{retry}:{})},info.session,ctl.signal);
           if(!alive())break;
           if(response.pages?.length!==ids.length)throw Error('검수 응답 누락');
           for(const [j,i] of ids.entries()){
@@ -127,7 +165,7 @@ async function verify(source){
             styles.set(i,(style+1)%4);
             if(!blocked.has(i)&&r.same===true&&r.sure===true&&r.beats?.length===0){
               seen.delete(i);
-              if(matches.has(i)){passed.add(i);votes[style]++;votes[(style+3)%4]++;}else matches.add(i);
+              if(matches.has(i)){passed.add(i);accepted.set(i,draft[j]);votes[style]++;votes[(style+3)%4]++;}else matches.add(i);
               continue;
             }
             matches.delete(i);
@@ -136,11 +174,22 @@ async function verify(source){
             if(!equal(seen.get(i),r.beats)){seen.set(i,r.beats);continue;}
             seen.delete(i);
             blocked.add(i);
+            if(guitar){
+              rejected.add(pendingHashes.get(i));
+              try{localStorage.setItem(memory,JSON.stringify([...rejected].slice(-600)));}catch(_){}
+            }
             const trial=load(bytes),staff=trial.tracks[0].staves[0],before=staff.bars.map(row);
             if(!replacement(a,staff,i,r.beats))continue;
             const tmp=new a.exporter.Gp7Exporter().export(trial,new a.Settings());
             const test=load(tmp).tracks[0].staves[0].bars;
             if(test.length!==count||!equal(row(test[i]),r.beats)||test.some((bar,n)=>n!==i&&!equal(row(bar),before[n])))continue;
+            if(guitar){
+              // Re-export, reopen and reject cycles A→B→A before the candidate becomes current.
+              const hash=await fingerprint(i,row(test[i]));
+              if(!alive())return;
+              if(rejected.has(hash)){reason=(i+1)+'마디 이전 오답 재발 방지 · 다른 판독 시도';continue;}
+              pendingHashes.set(i,hash);
+            }
             bytes=tmp;blocked.delete(i);changed.add(i);
           }
         }
@@ -149,16 +198,21 @@ async function verify(source){
           status('두 차례 일치 · 교정 '+([...changed].map(n=>n+1).join(', ')||'없음'));
           const winner=votes.indexOf(Math.max(...votes));
           try{localStorage.setItem(profile,String(winner));}catch(_){}
+          if(guitar){d.close('ok');return;}
           apply.disabled=false;apply.textContent='검수한 '+part+' 적용';return;
         }
         status((reason||'다른 배율로 교차 검사')+' · 미통과 마디 재판독');
-        await new Promise(resolve=>{const done=()=>{ctl.signal.removeEventListener('abort',done);resolve();};
-          timer=setTimeout(done,2000);ctl.signal.addEventListener('abort',done,{once:true});});
+        await pause(guitar && round>5?5000:2000);
       }
       if(d.open)d.close('stop');
+      return;
     }catch(e){
       if(!alive()){if(d.open)d.close('stop');return;}
-      status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message));start.disabled=false;start.textContent='다시 연결해 검수';
+      if(guitar && !/원본 좌표 누락|마디 수가 달라|원본 마디 영역/.test(e.message)){
+        status('자동 재시도 30초 후 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결 확인':e.message));
+        await pause(30000);continue;
+      }
+      status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message));start.disabled=false;start.textContent='다시 연결해 검수';return;
     }
   };
   document.body.append(d);d.showModal();return finish;

@@ -25,7 +25,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
      const b=JSON.parse(opt.body);
-     const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.1'};
+     const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.2'};
      if(!url.endsWith('/status')){
        calls.push([b.whole,b.images.length]);
        if(b.whole==='write'){
@@ -34,13 +34,21 @@ const {chromium,viewerPage}=require('./viewer-browser');
            reply.bars[31]=':4 (17.1';
            reply.bars[58]=':4 (5.3';
          }else{
-           if(!b.syntax||b.repair.length!==2||b.meters.length!==2)throw Error('wrong repair');
-           reply.bars=[music[31],music[58]];
+           if(b.repair.length!==2||b.meters.length!==2)throw Error('wrong repair');
+           if(b.syntax)reply.bars=[music[31],music[58]];
+           else{
+             if(b.repair[0][1]!==music[31]||b.repair[1][1]!==music[58]||JSON.stringify(b.issues)!=='[[1,"effect"],[2,"fret"],[1,"rhythm"]]')throw Error('mapping');
+             if(calls.length===6){
+               d.querySelector('button').click();
+               throw new DOMException('stopped','AbortError');
+             }
+             reply.bars=[music[31],calls.length===7?music[58]:':1 8.3'];
+           }
          }
        }
        else if(calls.length===3)return {ok:false,json:async()=>({error:'마디별 오류 표시 확인 실패'})};
        else if(calls.length===4){if(!b.perBar)throw Error('missing alternative check');reply.checked=[1];reply.issues=[];}
-       else{reply.checked=music.map((_,i)=>i+1);reply.issues=[];}
+       else{reply.checked=music.map((_,i)=>i+1);reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:[];}
      }
      return {ok:true,json:async()=>reply};
    };
@@ -52,12 +60,21 @@ const {chromium,viewerPage}=require('./viewer-browser');
      await new Promise(r=>setTimeout(r,75));
    }
    if(d.open){console.log(d.querySelector('.current').textContent);d.querySelector('button').click();}
-   const data=await run;
+   if(await run)throw Error('applied on stop');
+   let data;
+   const resumed=UploadProof.offerReview('viewer',async()=>a,async out=>{data=out;return null;});
+   document.querySelector('[data-action=resume]').click();
+   await Promise.race([resumed,new Promise((_,reject)=>setTimeout(()=>reject(Error(JSON.stringify(calls))),14000))]);
    if(!data)return {calls,error:d.querySelector('.current').textContent,log:d.querySelector('.feed').textContent.slice(0,200)};
    const b=a.importer.ScoreLoader.loadScoreFromBytes(data,cfg).tracks[0].staves[0].bars;
-   return {calls,count:b.length,bend:b[31].voices[0].beats[0].notes[0].bendPoints.length,grace:b[44].voices[0].beats[1].graceType,rest:b[63].voices[0].beats[0].isRest};
+   const patch=Array(64).fill(null);patch[58]=':1 9.3';
+   const migrated=UploadProof.wholeGp(a,data,patch,true);
+   if(migrated.issues.length)throw Error('legacy GP patch failed');
+   const saved=a.importer.ScoreLoader.loadScoreFromBytes(migrated.bytes,cfg).tracks[0].staves[0].bars;
+   if(saved[58].voices[0].beats[0].notes[0].fret!==9||saved[31].voices[0].beats[0].notes[0].bendPoints.length!==2)throw Error('legacy notes changed');
+   return {calls,corrected:b[58].voices[0].beats[0].notes[0].fret,count:b.length,bend:b[31].voices[0].beats[0].notes[0].bendPoints.length,grace:b[44].voices[0].beats[1].graceType,rest:b[63].voices[0].beats[0].isRest};
  });
  console.log(result);
- assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64]],count:64,bend:2,grace:2,rest:true});
+ assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',64]],corrected:8,count:64,bend:2,grace:2,rest:true});
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,6 +1,7 @@
 package kr.sooho.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
@@ -18,7 +19,8 @@ public class Download11Activity extends Activity {
     private EditText address;
     private RadioGroup formats;
     private Spinner quality;
-    private Button start, cancel, again;
+    private Button start, cancel, again, pair;
+    private String permissionTransfer;
     private CheckBox seven,review;
     private static Download11 latest;
     private static boolean pendingOpen;
@@ -91,6 +93,7 @@ public class Download11Activity extends Activity {
         });
         formats.check(1100+lastKind);quality.setSelection(lastHeight);
         start=button(card,"다운로드",v->begin());box(start,GREEN,14);start.setTextColor(0xffffffff);
+        pair=button(card,"PC 연결 번호 입력",v->connectPc());
         cancel=button(card,"취소",v->{Download11 t=task;if(t!=null)t.cancel();});
         bar=add(page,new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal));
         message=label(page,"",15);message.setTextIsSelectable(true);
@@ -120,6 +123,11 @@ public class Download11Activity extends Activity {
         if(Intent.ACTION_SEND.equals(i.getAction()))fill(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
         else if(i.getData()!=null&&i.getData().isHierarchical()){
             Uri u=i.getData();fill(u.getQueryParameter("url"));
+            if(task==null&&u.getQueryParameter("kind")!=null){
+                int k=java.util.Arrays.asList(TYPES).indexOf(u.getQueryParameter("kind"));
+                if(k>=0)formats.check(1100+k);
+                for(int n=0;n<HEIGHTS.length;n++)if(String.valueOf(HEIGHTS[n]).equals(u.getQueryParameter("height")))quality.setSelection(n);
+            }
             if("7".equals(u.getQueryParameter("from"))){formats.check(1100);seven.setChecked(true);review.setChecked(false);}
         }
     }
@@ -144,15 +152,56 @@ public class Download11Activity extends Activity {
             Toast.makeText(this,"내 파일에서 "+folder+" 폴더를 열어 주세요.",Toast.LENGTH_LONG).show();
         }
     }
-    void begin(){
+    void connectPc(){
+        if(task!=null)return;
+        EditText code=new EditText(this);
+        code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10)});
+        code.setHint("10자리 숫자");
+        new AlertDialog.Builder(this).setTitle("내 PC의 11번 연결 번호").setView(code)
+            .setNegativeButton("취소",null).setPositiveButton("확인",(d,w)->{
+                String digits=code.getText().toString();
+                if(!digits.matches("[0-9]{10}")){message.setText("PC에서 발급한 숫자 10자리를 입력하세요.");return;}
+                pair.setEnabled(false);message.setText("연결 번호 확인 중");
+                new Thread(()->{
+                    try{
+                        org.json.JSONObject req=PcTransfer11.claim(digits);
+                        String url=Download11.normalize(req.getString("url")),kind=req.getString("kind"),key=req.getString("upload");
+                        int height=req.getInt("height");
+                        if(url==null||!java.util.Arrays.asList(TYPES).contains(kind))throw new IllegalArgumentException();
+                        UI.post(()->{
+                            if(isDestroyed()||isFinishing()||task!=null){PcTransfer11.abort(key);return;}
+                            pair.setEnabled(true);paint();
+                            new AlertDialog.Builder(this).setTitle("휴대폰에 저장하고 PC에 전송")
+                                .setMessage(url+"\n"+kind.toUpperCase(Locale.ROOT)+(kind.equals("mp4")?" · 최대 "+height+"p":"")+
+                                "\n\n내 PC에서 요청한 영상인지 확인하세요. 이번 파일만 수호 서버에 최대 30분 보관됩니다. 300MB 초과 시 휴대폰에만 저장합니다.")
+                                .setOnCancelListener(x->PcTransfer11.abort(key))
+                                .setNegativeButton("취소",(x,y)->PcTransfer11.abort(key))
+                                .setPositiveButton("다운로드 및 전송",(x,y)->{
+                                    if(task!=null){PcTransfer11.abort(key);return;}
+                                    address.setText(url);formats.check(1100+java.util.Arrays.asList(TYPES).indexOf(kind));
+                                    for(int i=0;i<HEIGHTS.length;i++)if(HEIGHTS[i]==height)quality.setSelection(i);
+                                    seven.setChecked(false);begin(key);
+                                }).show();
+                        });
+                    }catch(Exception e){
+                        UI.post(()->{if(!isDestroyed()){pair.setEnabled(task==null);message.setText("번호가 만료됐거나 연결할 수 없습니다. PC에서 번호를 확인하세요.");}});
+                    }
+                },"claim-pc11").start();
+            }).show();
+    }
+    void begin(){begin(null);}
+    void begin(String transfer){
         if(task!=null)return;
         String url=Download11.normalize(address.getText().toString());
         if(url==null){address.setError("유튜브 영상 주소 한 개를 넣어 주세요.");return;}
         if(Build.VERSION.SDK_INT<29 && checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE)!=PackageManager.PERMISSION_GRANTED){
+            permissionTransfer=transfer;
             requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE},11);return;
         }
         lastUrl=url;lastKind=formats.getCheckedRadioButtonId()-1100;lastHeight=quality.getSelectedItemPosition();
         task=new Download11(getApplicationContext(),url,TYPES[lastKind],HEIGHTS[lastHeight]);
+        task.transfer=transfer;
         task.sendToSeven=lastKind==0&&seven.isChecked();
         task.review=task.sendToSeven&&review.isChecked();
         status="다운로드 도구 준비 중";percent=-1;paint();
@@ -160,8 +209,9 @@ public class Download11Activity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] grants){
         super.onRequestPermissionsResult(code,names,grants);
-        if(code==11&&grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)begin();
-        else message.setText("파일 저장 권한이 필요합니다.");
+        String key=permissionTransfer;permissionTransfer=null;
+        if(code==11&&grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)begin(key);
+        else {PcTransfer11.abort(key);message.setText("파일 저장 권한이 필요합니다.");}
     }
     static void update(Download11 from,String text,int pct,boolean finished){
         UI.post(()->{
@@ -181,7 +231,7 @@ public class Download11Activity extends Activity {
         again.setVisibility(!busy&&latest!=null?View.VISIBLE:View.GONE);
         seven.setEnabled(!busy);review.setEnabled(!busy);quality.setEnabled(!busy);
         for(int i=0;i<formats.getChildCount();i++)formats.getChildAt(i).setEnabled(!busy);
-        start.setEnabled(!busy);start.setText(busy?"진행 중":"다운로드");
+        pair.setEnabled(!busy);start.setEnabled(!busy);start.setText(busy?"진행 중":"다운로드");
         bar.setVisibility(busy?View.VISIBLE:View.GONE);
         bar.setIndeterminate(percent<0);if(percent>=0)bar.setProgress(percent);
         cancel.setVisibility(busy?View.VISIBLE:View.GONE);

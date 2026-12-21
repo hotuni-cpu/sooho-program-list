@@ -17,7 +17,10 @@ public class Probe11 extends Activity {
                 Field f=Download11Activity.class.getDeclaredField("task");f.setAccessible(true);
                 Field status=Download11Activity.class.getDeclaredField("status");status.setAccessible(true);
                 for(String format:new String[]{"mp4","mp3","m4a"}){
-                    Download11 job=new Download11(getApplicationContext(),expected,format,480);
+                    org.json.JSONObject remote=PcTransfer11.claim(getIntent().getStringExtra(format));
+                    if(!format.equals(remote.getString("kind"))||!expected.equals(remote.getString("url")))throw new AssertionError();
+                    Download11 job=new Download11(getApplicationContext(),"http://127.0.0.1:18111/sample.mp4",format,480);
+                    job.transfer=remote.getString("upload");
                     f.set(null,job);job.run();
                     while(f.get(null)!=null)Thread.sleep(50);
                     Log.i("Probe11",format+" "+status.get(null));

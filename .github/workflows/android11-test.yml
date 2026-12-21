@@ -39,7 +39,7 @@ jobs:
           if ! command -v sdkmanager; then export PATH="$(dirname "$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)"):$PATH"; fi
           sdkmanager 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64' >/tmp/android-log || (tail -c 600 /tmp/android-log; exit 1)
           echo "$PATH" > /tmp/sdkpath11
-      - name: Test public YouTube video on Android 14
+      - name: Check PC transfers from Android 14
         timeout-minutes: 6
         run: |
           export PATH="$(cat /tmp/sdkpath11)"
@@ -63,7 +63,35 @@ jobs:
           adb reverse tcp:18111 tcp:18111
           adb install android/app/build/outputs/apk/github/debug/app-github-debug.apk
           adb shell am start -W -a android.intent.action.VIEW -d 'sooho://download11' -p kr.sooho.app
-          adb shell am start -W -n kr.sooho.app/.Probe11
+          python3 - <<'PY'
+          import subprocess, re, json, http.cookiejar, urllib.request as u,time,pathlib
+          url="https://sooho-web11.onrender.com"
+          cases=[]
+          args=['adb','shell','am','start','-W','-n','kr.sooho.app/.Probe11']
+          def api(op,token,**data):
+              req=u.Request(url+'/api',json.dumps(data).encode(),{'Content-Type':'application/json','X-Sooho-11':token})
+              return json.load(op.open(req,timeout=60))['jobs'][0]
+          for kind in ('mp4','mp3','m4a'):
+              op=u.build_opener(u.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+              token=re.search("let token='([^']+)'",op.open(url+'/',timeout=90).read().decode())[1]
+              j=api(op,token,action='phone',kind=kind,height=480,url='https://youtu.be/jNQXAC9IVRw')
+              code=''.join(re.findall('[0-9]{5}',j['detail']))
+              assert len(code)==10
+              args.extend(['--es',kind,code])
+              cases.append((op,token,kind))
+          subprocess.run(args,check=True,stdout=subprocess.DEVNULL)
+          for _ in range(90):
+              time.sleep(2)
+              logs=subprocess.check_output(['adb','logcat','-d','-s','Probe11:I']).decode()
+              if 'TEST_FAILED' in logs or 'FINISHED' in logs:break
+          print(logs[-2200:])
+          for op,token,kind in cases:
+              j=api(op,token,action='state')
+              print(kind,j['state'])
+              assert j['state']=='완료'
+              pathlib.Path('/tmp/web.'+kind).write_bytes(op.open(url+'/file/'+j['id']).read())
+              api(op,token,action='remove',id=j['id'])
+          PY
           for i in {1..85}; do
             adb logcat -d -s Probe11:I | grep -E 'FINISHED|TEST_FAILED' && break
             sleep 2
@@ -76,6 +104,7 @@ jobs:
           for ext in mp4 mp3 m4a; do
             f=$(find /tmp/check11/youtube -maxdepth 1 -name "*.$ext" 2>/dev/null | head -1 || true)
             if [ -z "$f" ]; then echo "missing $ext"; failed=1; continue; fi
+            cmp "/tmp/web.$ext" "$f"
             ffprobe -v error -show_entries stream=codec_type,codec_name:format=duration "$f"
             ffmpeg -v error -xerror -i "$f" -f null -
           done

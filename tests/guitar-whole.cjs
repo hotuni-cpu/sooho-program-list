@@ -28,6 +28,11 @@ const {chromium,viewerPage}=require('./viewer-browser');
      const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.2'};
      if(!url.endsWith('/status')){
        calls.push([b.whole,b.images.length]);
+       if(calls.length>=10){
+         const map=document.querySelector('dialog.gpBrief .map');
+         if(![57,59].every(i=>map.children[i].className==='ok')||map.children[58].className!=='now'||
+            map.querySelectorAll('.ok').length!==63)throw Error('expected only bar 59 active');
+       }
        if(b.whole==='write'){
          if(!b.repair){
            reply.bars=music.slice();
@@ -86,7 +91,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  console.log(result);
  const [kind,n]=result.calls[8];
  assert.equal(kind,'check');
- assert(n>=6&&n<64,'only modified measures, affected renderings and immediate neighbors should be checked');
- assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n],['write',1],['write',1],['check',3],['check',1],['check',3]],corrected:8,count:64,bend:2,grace:2,rest:true});
+ assert.equal(n,2,'only failed measures 32 and 59 should be checked');
+ assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n],['write',1],['write',1],['check',1],['check',1],['check',1]],corrected:8,count:64,bend:2,grace:2,rest:true});
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -264,7 +264,7 @@
     if (o.name) { var all = await list(), nm = String(o.name).trim(); hit = all.filter(function (m) { return m.name === nm; })[0] || all.filter(function (m) { return m.name.replace(/\.[^.]+$/, '') === nm.replace(/\.[^.]+$/, ''); })[0]; }
     return hit && hit.state !== 'wait' ? hit : null;   // 아직 나누지 않고 넣어만 둔 곡은 「나눠 둔 곡」이 아니다
   }
-  async function remove(key) { for (var i = 0; i < SOURCES.length; i++) await idbDel('pcm', key + '#' + SOURCES[i]); await idbDel('pcm', key + '#src'); await idbDel('songs', key); announce('removed', { key: key }); }
+  async function remove(key) { for (var i = 0; i < SOURCES.length; i++) await idbDel('pcm', key + '#' + SOURCES[i]); await idbDel('pcm', key + '#src'); await idbDel('songs', key); await idbDel('kv','guitar.v1.'+key); try{choices=new WeakMap();localStorage.removeItem('sooho.guitar.v1.'+key);}catch(_){} announce('removed', { key: key }); }
   async function usage() { var all = await list(), b = 0; all.forEach(function (m) { b += m.bytes || 0; }); var q = null; try { if (navigator.storage && navigator.storage.estimate) q = await navigator.storage.estimate(); } catch (e) { q = null; } return { songs: all.length, bytes: b, quota: q && q.quota || 0, used: q && q.usage || 0 }; }
   /* ---------- 보관함: 곡 정보 고치기·대기 곡·세트리스트 ---------- */
   async function updateMeta(key, patch) { var m = await idbGet('songs', key); if (!m) return null; Object.keys(patch || {}).forEach(function (k) { m[k] = patch[k]; }); await idbPut('songs', key, m); announce('meta', { key: key }); return m; }
@@ -334,7 +334,40 @@
   }
 
   /* 줄기 하나를 16비트 그대로(Int16Array, 좌우 번갈아) */
-  async function stemInt16(key, name) { var b = await idbGet('pcm', key + '#' + name); if (!b) return null; return new Int16Array(await b.arrayBuffer()); }
+  // PC 기타 전용 결과는 원래 6악기 파일과 분리한다. 공유·합주·분석에는 원본을 쓴다.
+  let choices=new WeakMap();
+  if(typeof window!=='undefined' && window.addEventListener)window.addEventListener('storage',()=>{choices=new WeakMap();});
+  function guitarChoice(meta) {
+    if(!meta?.at)return '';
+    try{
+      const hit=choices.get(meta);
+      if(hit && hit.key===meta.key && hit.at===meta.at)return hit.value;
+      const [at,choice]=(localStorage.getItem('sooho.guitar.v1.'+meta.key)||'').split(':');
+      const value=at===String(meta.at)?choice:'';
+      choices.set(meta,{at:meta.at,key:meta.key,value});
+      return value;
+    }catch(_){return '';}
+  }
+  async function chooseGuitar(meta,choice) {
+    const saved=await idbGet('kv','guitar.v1.'+meta.key);
+    if(!saved||saved.at!==meta.at)throw Error('기타 전용 분리를 다시 실행해 주세요.');
+    localStorage.setItem('sooho.guitar.v1.'+meta.key,meta.at+':'+choice);
+    choices=new WeakMap();
+  }
+  async function saveGuitar(meta,guitar,other) {
+    if(!meta.at || (await get(meta.key))?.at!==meta.at)throw Error('분리 음원이 바뀌었습니다.');
+    await idbPut('kv','guitar.v1.'+meta.key,{at:meta.at,guitar:new Blob([guitar]),other:new Blob([other])});
+    await chooseGuitar(meta,'base');
+  }
+  async function stemInt16(key,name,version) {
+    let b;
+    if(version && (name==='guitar'||name==='other')){
+      const saved=await idbGet('kv','guitar.v1.'+key);
+      if(saved?.at===version)b=saved[name];
+    }
+    if(!b)b=await idbGet('pcm',key+'#'+name);
+    return b?new Int16Array(await b.arrayBuffer()):null;
+  }
   /* 줄기 하나를 소수(Float32)로: [L, R] */
   async function stemFloat(key, name) { var a = await stemInt16(key, name); if (!a) return null; var n = a.length >> 1, L = new Float32Array(n), R = new Float32Array(n); for (var i = 0; i < n; i++) { L[i] = a[i * 2] / 32767; R[i] = a[i * 2 + 1] / 32767; } return [L, R]; }
   /* 줄기 하나를 한 줄(모노)로: 음 찾기·싱크 분석용 */
@@ -359,7 +392,7 @@
     return out;
   }
   /* 줄기 하나를 WAV 파일 바이트로 */
-  async function stemWav(key, name) { var a = await stemInt16(key, name); if (!a) return null; var out = new Uint8Array(44 + a.byteLength); out.set(wavHeader(a.length >> 1, 2, SR), 0); out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), 44); return out; }
+  async function stemWav(key, name, version) { var a = await stemInt16(key, name, version); if (!a) return null; var out = new Uint8Array(44 + a.byteLength); out.set(wavHeader(a.length >> 1, 2, SR), 0); out.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), 44); return out; }
 
   /* ---------- 섞기 설정: 곡마다 기억하고 1번 뷰어와 4번이 같이 쓴다 ----------
      { g: 줄기별 크기(0~2, 1 = 원래), m: 끄기, s: 이것만 듣기 } */
@@ -448,6 +481,7 @@
     decode: decode, separate: separate, separateFile: separateFile, cancel: cancel, busy: busy,
     keyOf: keyOf, save: save, list: list, get: get, find: find, remove: remove, usage: usage,
     updateMeta: updateMeta, addSong: addSong, songFile: songFile, lists: lists, saveLists: saveLists, analyze: analyze, shiftKey: shiftKey,
+    guitarChoice, chooseGuitar, saveGuitar,
     stemInt16: stemInt16, stemFloat: stemFloat, stemMono: stemMono, stemWav: stemWav, mixWav: mixWav,
     getMix: getMix, setMix: setMix, effGains: effGains, isPlainMix: isPlainMix, defMix: defMix, PRESETS: PRESETS, presetMix: presetMix,
     makeZip: makeZip, saveFile: saveFile, inClaude: inClaude, sendToStems: sendToStems, takeInbox: takeInbox, wavFromFloat: wavFromFloat, peaksOf: peaksOf, loadPacked: loadPacked

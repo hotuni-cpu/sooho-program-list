@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-22 04:06">
+  <meta name="sooho-upgrade" content="2026-12-22 04:15">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6137,7 +6137,7 @@ const GPV_BOOST = (() => {
     if(selected){
       const perc=t=>!!(t.isPercussion||t.staves.some(st=>st.isPercussion));
       active=active.filter(({t})=>perc(t)===(selected==='드럼'));
-      if(!active.length)throw Error('선택한 '+selected+' 파트에 맞는 연주 트랙이 없어요. 기존 악보는 유지합니다.');
+      if(!active.length)throw Error('선택한 '+selected+' 파트에 맞는 연주 트랙이 없어요. 다른 파트를 선택하세요. 기존 악보는 유지합니다.');
       const exact=active.filter(({t})=>gpInstrument(t)===selected);
       if(exact.length===1)active=exact;
     }
@@ -6154,9 +6154,10 @@ const GPV_BOOST = (() => {
     const part=selected||await resolvePart(gpInstrument(t,active.length===1?file:''),t.name||file);
     if(selected){
       const actual=gpInstrument(t);
-      if(actual && actual.replace(/\s*\d+$/,'')!==selected.replace(/\s*\d+$/,'')){
-        const yes=await viewAsk('GP의 악기: '+actual+'\n올릴 파트: '+selected+'\n이 트랙이 맞나요?',[{label:'선택한 '+selected+' 파트에 넣기',value:'yes'}]);
-        if(yes!=='yes')return null;
+      if(actual && (actual.replace(/\s*\d+$/,'')!==selected.replace(/\s*\d+$/,'') ||
+        (/\d$/.test(actual)&&/\d$/.test(selected)&&actual!==selected))){
+        await viewAsk('선택한 파트와 맞지 않습니다. 다른 파트를 선택하세요.\n선택  '+selected+' · GP 악기  '+actual,[{label:'확인',value:'stop'}]);
+        return null;
       }
     }
     if(!part)return null;
@@ -33061,6 +33062,57 @@ const GPV_BOOST = (() => {
       try { if(current>0 && Number(localStorage.getItem(manualTempoKey(score)))===current)return 0; } catch(e) {}
       return next;
     }
+    // Compare the original file and GP before any track, audio or tempo changes.
+    function uploadTitle(value){
+      const base=String(value||'').normalize('NFKC').trim().replace(/\.(?:gp[345x]?|pdf|jpe?g|png|webp|mp4|mov|webm)$/i,'')
+        .replace(/\s*[-_ ]*\d+\s*마디.*$/,'').replace(/(?:[-_ ]*(?:한방향|캡[쳐처]|검수 전 초안|기기 초안|커버 동영상)|\s*\(\d+\)|_\d+)+$/gi,'')
+        .replace(/[(\[]([^)\]]+)[)\]]/g,(m,x)=>instrumentLabel(x)||/^(기타|공용|합주|캡[쳐처]|한방향|검수 전 초안|기기 초안|원본)$/i.test(x.trim())?' ':m)
+        .replace(/(?:^|[-_ ])(?:일렉(?:트릭)?\s*기타|기타|베이스|드럼|보컬|건반|통기타|피아노|bass|drums?|(?:electric |acoustic )?guitar|piano|vocals?)\s*\d*$/i,'')
+        .replace(/[-_ ]*한방향\s*$/,'').trim();
+      const key=base.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+      if(!key||/^(?:\d+|무제|제목없음|악보|기타|통기타|일렉기타|베이스|드럼|캡쳐|캡처|스캔|사진|동영상|새악보|untitled|score|test|file|part[s]?|instrument|image|img|dsc|pic|photo|screenshot|scan|video|capture|tab|guitar|drums?|bass|document)\d*$/i.test(key))return '';
+      return key;
+    }
+    function wrongPart(actual,selected){
+      if(!actual||!selected)return false;
+      return partBase(actual)!==partBase(selected)||(/\d$/.test(actual)&&/\d$/.test(selected)&&actual!==selected);
+    }
+    async function checkUpload(name,selected,ns,track,hint,early=false,tempo=0){
+      const score=S.score;
+      if(!score)return true;
+      const current=S.isSample?[]:[score.title,S.fileName].map(uploadTitle).filter(Boolean);
+      const titles=[name,ns?.title].map(uploadTitle).filter(Boolean);
+      const matches=titles.some(t=>current.includes(t));
+      const partial=titles.some(t=>current.some(c=>Math.min(c.length,t.length)>=2&&(t.includes(c)||c.includes(t))));
+      const conflict=matches&&titles.some(t=>!current.some(c=>t.includes(c)||c.includes(t)));
+      const speedGap=tempo>0&&score.tempo>0&&Math.abs(tempo-score.tempo)>=score.tempo*.2;
+      const known=!!(current.length&&titles.length);
+      const n=score.masterBars.length,m=ns?.masterBars?.length;
+      const far=m&&n&&Math.min(m,n)<Math.max(m,n)*.72;
+      const named=instrumentLabel(name),printed=instrumentLabel(hint?.label);
+      const actual=track?gpInstrument(track):printed||(hint?.drum?'드럼':hint?.strings===4?'베이스':'');
+      const explicit=/[([](?:기타|일렉|베이스|통기타|드럼|피아노|건반|보컬|공용|합주)/.test(name);
+      const mismatch=known&&!matches;
+      const details='현재 곡  '+recTitle()+' · '+n+'마디\n올린 악보  '+name+(m?' · '+m+'마디':'');
+      let error='';
+      if(mismatch&&!partial&&(explicit||far||ns&&uploadTitle(ns.title)&&uploadTitle(score.title)&&uploadTitle(name)===uploadTitle(ns.title)))
+        error='맞지 않는 곡입니다. 다른 곡을 선택하세요.';
+      else if(wrongPart(actual,selected)||(!track&&wrongPart(named,selected))||
+        (hint?.strings===6&&selected==='베이스'))
+        error='선택한 파트와 맞지 않습니다. 다른 파트를 선택하세요.\n선택  '+selected+' · 감지  '+(actual||named||'6줄 기타');
+      if(error){
+        busy(null);
+        await viewAsk(error+'\n\n'+details+'\n기존 악보와 빠르기를 유지합니다.',[{label:'확인',value:'stop'}]);
+        return false;
+      }
+      if(!early&&!S.isSample&&(conflict||mismatch||(far||speedGap)&&!matches)){
+        busy(null);
+        const choice=await viewAsk('같은 곡인지 확인해 주세요.\n'+details+'\n곡명·마디 수·빠르기를 확인해 주세요.'+(speedGap?'\n빠르기  '+score.tempo+' → '+tempo:'')+'\n계속하면 기존 파트나 빠르기가 바뀔 수 있습니다.',[
+          {label:'다른 곡 선택',value:'cancel'},{label:'같은 곡입니다 · 계속',value:'same'}]);
+        return choice==='same'&&score===S.score;
+      }
+      return score===S.score;
+    }
     async function partAdd(bytes, srcName, part, sum, opt) {
       if (PART.busy || !S.score || !S.fileName) return; PART.busy = true;
       const scoreAtStart = S.score;
@@ -33088,6 +33140,8 @@ const GPV_BOOST = (() => {
         let nt = Number.isInteger(opt?.sourceIndex) ? ns.tracks[opt.sourceIndex] : ns.tracks.length === 1 ? ns.tracks[0] : ns.tracks[partSame(part, ns)];
         if (vocal) { const vs = partVocalStrip(ns, opt.redo); nt = vs.track; log.words = vs.words; }
         if (!nt) throw new Error('올린 악보에서 「' + part + '」 트랙을 찾지 못했어요');
+        const newBpm=vocal?0:partTempo(scoreAtStart,ns,opt);
+        if(!vocal && (scoreAtStart!==S.score||!await checkUpload(srcName,part,ns,nt,null,false,newBpm)||scoreAtStart!==S.score))return;
         if(!vocal && opt?.selectedPart && partBase(part)!=='드럼' && (nt.isPercussion||nt.staves.some(st=>st.isPercussion)))
           throw new Error('선택한 '+part+' 파트에 드럼 트랙을 넣을 수 없어요.');
         if(!vocal && partBase(part)==='드럼' && !nt.staves.some(st=>st.isPercussion))
@@ -33145,7 +33199,6 @@ const GPV_BOOST = (() => {
         try { console.info('악보 올리기 맞춤', JSON.stringify(log), JSON.stringify(M.best)); } catch (e) { /* 무시 */ }
         if (S.score !== scoreAtStart) return;
         if (!used) throw new Error('올린 악보의 마디를 한 마디도 맞추지 못했어요');
-        const newBpm=vocal?0:partTempo(scoreAtStart,ns,opt);
         if(S.score!==scoreAtStart)return;
         /* 지금 악보(고친 것 포함)를 파일로 꺼내 그 복사본에 넣는다 — 화면의 악보는 건드리지 않고, 다 되면 같은 이름으로 다시 연다 */
         const embedded=!!S.score.backingTrack?.rawAudioFile?.length && (!AUX.bytes || AUX.sync?.method==='embedded-gp');
@@ -33578,6 +33631,7 @@ const GPV_BOOST = (() => {
               if(bytes){
                 let data=new Uint8Array(bytes);
                 const ns=AT.importer.ScoreLoader.loadScoreFromBytes(data,S.api.settings);
+                if(!newSong&&!await checkUpload(name,part,ns,ns.tracks.length===1?ns.tracks[0]:null,null,true))return;
                 const choice=await gpUploadChoice(ns,name,part);
                 if(!choice)throw Error('파트 선택을 취소했습니다. 기존 악보는 유지됩니다.');
                 if(proof&&choice.part!=='드럼'){
@@ -33639,6 +33693,11 @@ const GPV_BOOST = (() => {
             }
             const ok = fl.filter(x => fileKind(x) === (k === 'file' ? 'pdf' : 'image'));
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
+            let hint;
+            if(target.part){
+              try{hint=await SoohoDrums.probe(ok[0],loadPdfJs);}catch(e){console.warn('파트 단서 확인',e);}
+            }
+            if(target.score!==S.score||!await checkUpload(ok[0].name,target.part,null,null,hint,true))return;
             await S.convertToGp(ok, false, { fresh: true, part: add, uploadPart: target.part, forceDrum:target.part==='드럼' });
           } catch (e) { console.warn('악보 올리기', e); toast('악보를 올리지 못했어요: ' + (e?.message || e), 6000); }
           finally { PART.reading = false;recoverView(target.score); }

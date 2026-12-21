@@ -6,7 +6,7 @@ function section(a,b){
   assert(i>=0&&j>i,a);return html.slice(i,j);
 }
 const c=vm.createContext({console,Promise,Uint8Array}); 
-const score={tracks:[{kind:'베이스'}]};
+const score={title:'인사',masterBars:Array(64),tracks:[{kind:'베이스'}]};
 const S=c.S={score,mode:'score',fileName:'fixture.gp',trackIndex:0,api:{settings:{}}};
 let calls=[], asks=[], choices=[], blank=true;
 const PART=c.PART={}; const paper={classList:{contains:()=>blank}};
@@ -14,6 +14,7 @@ const elements={btnSheetUp:{listeners:{},addEventListener(k,f){this.listeners[k]
 const inputs=[];
 Object.assign(c,{
   $:id=>elements[id],document:{body:{appendChild(){}},createElement(){const x={listeners:{},addEventListener(k,f){x.listeners[k]=f},setAttribute(){},click(){calls.push(['input',x.accept]);}};inputs.push(x);return x;}},
+  busy(){},loadPdfJs(){},SoohoDrums:{probe:async()=>({})},recTitle:()=>score.title,
   PART_ORDER:['보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼'],
   myPart:()=> '일렉기타 1',allPartsOn:()=>false,el:{paper},hasPartNotes:()=>true,gpInstrument:t=>t.kind,
   localStorage:{setItem(k,v){calls.push(['view',v]);}},window:{__gpvAllParts(a,b){blank=false;}},
@@ -23,13 +24,16 @@ Object.assign(c,{
   gpUploadChoice:async (sc,f,p)=>({part:p,sourceIndex:0}),
   partAdd:async(b,n,p,s,o)=>{calls.push(['add',p,o.selectedPart]);return {m:1,arr:[0]};}
 });
+vm.runInContext(section('  function instrumentLabel(value)', '  function sheetInstrument('),c);
+vm.runInContext(html.match(/    const partBase = .*;/)[0],c);
+vm.runInContext(section('    function uploadTitle(', '    async function partAdd('),c);
 S.convertToGp=async (files,save,opt)=>{calls.push(['convert',opt.uploadPart,opt.forceDrum]);await opt.part(new Uint8Array([1]),'fixture',opt.uploadPart)};
 vm.runInContext(section("    { const ub = $('btnSheetUp');", "\n    $('auxInput').addEventListener"),c);
 const click=()=>elements.btnSheetUp.listeners.click();
-async function upload(part,source,kind){
+async function upload(part,source,kind,name='인사.pdf'){
   choices.push(part,source); await click();
   const x=inputs.find(x=>source==='file'?x.accept.startsWith('.pdf'):source==='gp'?x.accept.startsWith('.gp'):source==='photo'?x.multiple&&x.accept==='image/*':!x.multiple&&x.accept==='image/*');
-  x.files=[{name:'drum-misleading.pdf',kind,arrayBuffer:async()=>new ArrayBuffer(1)}];
+  x.files=[{name,kind,arrayBuffer:async()=>new ArrayBuffer(1)}];
   await x.listeners.change();
   assert.equal(PART.reading,false);
 }
@@ -42,6 +46,17 @@ async function upload(part,source,kind){
   calls=[];await upload('베이스','gp','score');assert.deepEqual(calls.filter(x=>x[0]==='add'),[['add','베이스','베이스']]);
   blank=true;calls=[];choices.push('일렉기타 2',null);await click();assert(!PART.target&&!PART.choosing);assert(!blank);assert(calls.some(x=>x[0]==='view'&&x[1]==='베이스'));
   calls=[];choices.push('일렉기타 1','file');await click(); S.score={tracks:[]}; const file=inputs[0];file.files=[{name:'test.pdf',kind:'pdf'}];await file.listeners.change();assert(!calls.some(x=>x[0]==='convert'));S.score=score;
+  calls=[];
+  await upload('일렉기타 1','file','pdf','흔들리는 시간 속에(기타).pdf');
+  assert.match(asks.at(-1).t,/맞지 않는 곡입니다/);
+  await upload('일렉기타 1','file','pdf','인사(일렉기타 2).pdf');
+  assert.match(asks.at(-1).t,/다른 파트를 선택/);
+  assert(!calls.some(x=>['add','convert'].includes(x[0])));
+  assert(await c.checkUpload('인사(기타)-한방향 (1) - 64마디.gp','일렉기타 1',{title:'인사 - 범진',masterBars:Array(64)},{kind:'일렉기타'}));
+  assert(!await c.checkUpload('다른노래.gp','베이스',{title:'다른노래',masterBars:Array(64)},{kind:'베이스'}));
+  assert.match(asks.at(-1).t,/맞지 않는 곡입니다/);
+  assert(!await c.checkUpload('인사.gp','일렉기타 1',{title:'인사',masterBars:Array(64)},{kind:'베이스'}));
+  assert.match(asks.at(-1).t,/다른 파트를 선택/);
   // Real conversion dispatch and concrete non-drum/automatic routes.
   const dispatch=[];
   Object.assign(c,{cacheGuitarFiles:async()=> 'fixture-original',instrumentLabel:()=> '드럼',SoohoDrums:{probe:async()=>{dispatch.push('probe');return {drum:true};}},

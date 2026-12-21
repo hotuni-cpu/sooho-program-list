@@ -231,7 +231,7 @@ function guitarPanel(d,part,count){
     <section class="work" hidden>
       <div class="live"><div class="line"><strong class="signal"></strong><span class="elapsed"></span></div>
       <div class="current" role="status"></div><div class="sub clock"></div></div>
-      <div class="meters"><div>1차 확인 <b></b><progress></progress></div><div>최종 통과 <b></b><progress></progress></div></div>
+      <div class="meters"><div>1차 확인 <b></b><progress></progress></div><div>최종 통과 · 적용 기준 <b></b><progress></progress></div></div>
       <div class="map" aria-label="마디별 진행 상황"></div>
       <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span></div>
       <div class="stats sub" style="margin:10px 0"></div>
@@ -260,10 +260,10 @@ function guitarPanel(d,part,count){
   function paint(first,passed,active,held,stats){
     const totals=[first.size+passed.size,passed.size];
     q('.meters').querySelectorAll('progress').forEach((bar,j)=>{
-      bar.max=count||1;bar.value=totals[j];bar.previousElementSibling.textContent=totals[j]+' / '+count+' ('+Math.floor(totals[j]*100/(count||1))+'%)';
+      bar.max=count||1;bar.value=totals[j];bar.previousElementSibling.textContent=totals[j]+' / '+count+(j?' ('+Math.floor(totals[j]*100/(count||1))+'%)':'');
     });
     cells.forEach((c,i)=>{
-      const state=active.includes(i)?'now':passed.has(i)?'ok':first.has(i)?'first':held.has(i)?'hold':'';
+      const state=active.includes(i)?'now':passed.has(i)?'ok':held.has(i)?'hold':first.has(i)?'first':'';
       if(c.className!==state||!c.title){c.className=state;c.title=(i+1)+'마디 · '+({now:'대조 중',ok:'최종 통과',first:'1차 확인',hold:'재검사'}[state]||'대기');}
     });
     if(active.length&&map.scrollHeight>map.clientHeight)map.scrollTop=cells[active[0]].offsetTop-cells[0].offsetTop-28;
@@ -895,19 +895,59 @@ async function verify(source){
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
-    const attempts=new Map();
+    const attempts=new Map(),disputed=new Set();
+    function auditIssues(audit,ids){
+      if(!equal(audit.checked,ids.map((_,i)=>i+1))||!Array.isArray(audit.issues)||
+        !audit.issues.every(p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=1&&p[0]<=ids.length&&
+          typeof p[1]==='string'&&Object.hasOwn(focusNames,p[1])))throw Error('곡 전체 최종 확인 누락');
+      return audit.issues.map(([id,topic])=>[ids[id-1]+1,topic]);
+    }
     async function correct(issues,syntax){
       const ids=[...new Set(issues.map(([id])=>id-1))].sort((a,b)=>a-b);
       const local=new Map(ids.map((id,i)=>[id+1,i+1]));
       const key=JSON.stringify([issues,ids.map(i=>draft[i])]);
       const attempt=attempts.get(key)||0;
-      if(attempt>=2)throw Error('같은 교정이 반복되어 초안과 미해결 마디를 보관했습니다.');
+
       attempts.set(key,attempt+1);
       needsReview.clear();
       for(const i of ids){
         needsReview.add(i);matches.delete(i);passed.delete(i);accepted.delete(i);
       }
       const label=issues.map(([id,topic])=>id+'마디 '+(syntax?'악보 문법':focusNames[topic])).join(' · ');
+      if(attempt>=2){
+        const name=label+' · 최종 '+passed.size+'/'+count+'마디 통과';
+        if(!candidate||!fix.audit||disputed.has(key))throw Error(name+' · 판정 불일치로 적용 보류');
+        disputed.add(key);
+        panel.log(label+' · 같은 교정 반복 · 원본과 GP 독립 재대조');
+        const proof=await root.SoohoDrums.renderPartProof(candidate,a);
+        if(!alive())return;
+        const around=all.filter(i=>ids.some(id=>Math.abs(id-i)<=1));
+        for(const [index,group] of [around,ids].entries()){
+          phase=index?'주법 세부 재확인':'앞뒤 마디 연결 확인';
+          activeIds.splice(0,activeIds.length,...group);
+          status(name+' · 독립 대조 '+(index+1)+'/2');
+          const images=group.map(i=>pair(source,i,proof[i],index?2:1));
+          panel.wait(true);
+          let result;
+          try{
+            result=await call({whole:'check',perBar:true,issues:[],images,meters:group.map(i=>meters[i])},session,ctl.signal);
+          }finally{panel.wait(false);activeIds.length=0;}
+          if(!alive())return;
+          const flagged=auditIssues(result,group);
+          if(flagged.length){
+            for(const [id] of flagged){
+              verifiedBars[id-1]=null;passed.delete(id-1);needsReview.add(id-1);
+            }
+            fix={audit:true,issues:[...new Map([...issues,...flagged])]};
+            await checkpoint();
+            throw Error(fix.issues.map(([id,t])=>id+'마디 '+focusNames[t]).join(', ')+' · 독립 대조에서도 미통과');
+          }
+        }
+        // A disputed bar must still pass the normal unmodified comparison.
+        panel.log(label+' · 독립 판정 2회 일치 · 원본 그대로 최종 확인');
+        fix=null;
+        return;
+      }
       phase='아스트라 6.3 · '+ids.length+'마디 부분 교정';
       activeIds.splice(0,activeIds.length,...ids);
       status(label+' · '+(count-ids.length)+'마디 유지 · '+ids.length+'마디만 교정');
@@ -994,10 +1034,7 @@ async function verify(source){
           try{
             const audit=await request('check',pairs,retry>0,ids);
             if(!alive())return;
-            if(!equal(audit.checked,ids.map((_,i)=>i+1))||!Array.isArray(audit.issues)||
-              !audit.issues.every(p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&p[0]>=1&&p[0]<=ids.length&&
-                typeof p[1]==='string'&&Object.hasOwn(focusNames,p[1])))throw Error('곡 전체 최종 확인 누락');
-            issues=audit.issues.map(([id,topic])=>[ids[id-1]+1,topic]);
+            issues=auditIssues(audit,ids);
             const rejectedIds=new Set(issues.map(([id])=>id-1));
             verifiedBars=keys.map((key,i)=>rejectedIds.has(i)?null:key);
             for(const i of ids)if(!rejectedIds.has(i)){matches.delete(i);passed.add(i);}

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="sooho-upgrade" content="2026-12-22 07:08">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>11 · 수호 전용 다운로더</title>
+<style>
+  :root{
+    --bg:#eef6df; --card:#ffffff; --line:#d3e6b5;
+    --green:#7cb342; --green-d:#558b2f; --ink:#2f3b22; --sub:#6b7a58; --warn:#b26a00;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕",system-ui,sans-serif;
+    font-size:17px; line-height:1.5; padding:14px; max-width:560px; margin:0 auto;
+  }
+  h1{font-size:21px; margin:4px 0 2px; display:flex; align-items:center; gap:8px}
+  h1 .no{background:var(--green); color:#fff; border-radius:8px; padding:1px 9px; font-size:16px}
+  .sub{color:var(--sub); font-size:14px; margin:0 0 12px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px}
+  label{display:block; font-size:14px; color:var(--sub); margin:0 0 5px}
+  input[type=text],select{
+    width:100%; font-size:17px; padding:11px 12px; border:1px solid var(--line);
+    border-radius:10px; background:#fbfff4; color:var(--ink)
+  }
+  input[readonly]{cursor:pointer; background:#f4fae9}
+  .paste{
+    width:100%; margin-top:8px; font-size:16px; padding:11px 0; border:1px solid var(--green);
+    border-radius:10px; background:#f0f8e4; color:var(--green-d); cursor:pointer; font-weight:600
+  }
+  .seg{display:flex; gap:8px}
+  .seg button{
+    flex:1; font-size:16px; padding:11px 0; border:1px solid var(--line);
+    border-radius:10px; background:#f4fae9; color:var(--green-d); cursor:pointer
+  }
+  .seg button.on{background:var(--green); color:#fff; border-color:var(--green)}
+  .qwrap{margin-top:10px}
+  .go{
+    width:100%; font-size:19px; font-weight:700; padding:14px 0; margin-top:4px;
+    border:none; border-radius:12px; background:var(--green); color:#fff; cursor:pointer
+  }
+  .go:disabled{opacity:.6; cursor:default}
+  .status{
+    min-height:48px; display:flex; align-items:center; gap:10px;
+    padding:12px 14px; border-radius:12px; background:#f4fae9; border:1px solid var(--line);
+    color:var(--sub); font-size:15px
+  }
+  .status.run{background:#eaf5d8; color:var(--green-d)}
+  .status.done{background:#e3f3cf; color:var(--green-d)}
+  .status.err{background:#fcefe0; color:var(--warn); border-color:#f0d6b0}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--green); flex:0 0 auto}
+  .home{display:inline-block; font-size:14px; padding:6px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--green-d); text-decoration:none; margin-bottom:6px}
+  .status{margin-bottom:12px; min-height:64px}
+  .step{display:flex; gap:10px; align-items:flex-start; padding:9px 0; border-top:1px solid var(--line); font-size:15px}
+  .step:first-of-type{border-top:none}
+  .step b{flex:0 0 auto; width:24px; height:24px; border-radius:50%; background:var(--green); color:#fff; font-size:14px; display:flex; align-items:center; justify-content:center}
+  .step a,.step button{display:inline-block; margin-top:6px; font-size:15px; padding:8px 12px; border:1px solid var(--green); border-radius:10px; background:#f0f8e4; color:var(--green-d); text-decoration:none; cursor:pointer; font-weight:600}
+  .only{display:none}
+  body.ios .only.ios, body.android .only.android, body.pc .only.pc{display:block}
+  :root{--green:#254b2b;--green-d:#274b28;--sub:#455c40;--bg:#f4f7ef}
+  nav{float:right;display:flex;gap:5px}
+  .home{font:inherit;font-size:14px;cursor:pointer;padding:10px}
+  h1{min-height:44px}.sub{clear:both;margin-top:10px}
+  .go{min-height:52px}.seg button.on{background:#dafa99;color:#163e21}
+  .status,.step{overflow-wrap:anywhere}.step div,#msg{min-width:0}
+  .dot{flex:none}.err .dot{background:#b34d00}
+  @media(max-width:440px){nav{float:none;justify-content:flex-end}}
+</style>
+</head>
+<body>
+  <nav><a class="home" href="index.html">홈으로</a> <button class="home" onclick="location.reload()">새로고침</button></nav>
+  <h1><span class="no">11</span>수호 전용 다운로더</h1>
+  <p class="sub" id="route"></p>
+  <div class="card">
+    <label for="url">유튜브 주소</label>
+    <input id="url" type="text" inputmode="url" placeholder="여기에 유튜브 주소를 붙여넣으세요" autocomplete="off">
+    <button class="paste" id="pasteBtn">📋 복사한 주소 붙여넣기</button>
+
+    <div class="only ios pc">
+      <div style="height:12px"></div>
+      <label>무엇을 받을까요</label>
+      <div class="seg" id="seg">
+        <button data-kind="mp4" class="on">영상 MP4</button>
+        <button data-kind="audio" class="only pc ios">음원 MP3</button>
+        <button data-kind="m4a" class="only ios">음원 M4A</button>
+      </div>
+      <div class="qwrap" id="qwrap">
+        <label for="q">화질</label>
+        <select id="q">
+          <option value="1080">1080p</option>
+          <option value="720" selected>720p</option>
+          <option value="480">480p (가벼움)</option>
+          <option class="only ios" value="360">360p (가장 가벼움)</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="height:14px"></div>
+    <button class="go" id="go">다운로드</button>
+  </div>
+
+  <div class="status" id="status" role="status"><span class="dot"></span><span id="msg">저장 권한이 있는 영상의 주소를 넣고 다운로드를 누르세요.</span></div>
+
+  <div class="card only ios">
+    <b style="font-size:15px">아이폰·아이패드 · 처음 한 번만</b>
+    <div class="step"><b>1</b><div>앱스토어에서 무료 앱 <strong>a-Shell</strong>을 설치합니다. (a-Shell mini 말고 a-Shell)<br><a id="iosStore" href="https://apps.apple.com/app/id1473805438">a-Shell 설치하러 가기</a></div></div>
+    <div class="step"><b>2</b><div>아래 버튼으로 a-Shell에서 yt-dlp를 설치합니다. 설치가 끝나면 이 화면으로 돌아오세요.<br><button id="iosSetup" type="button">a-Shell에서 yt-dlp 설치</button></div></div>
+    <div class="step"><b>3</b><div>그다음부터는 위에서 <strong>다운로드</strong>만 누르면 됩니다. 받은 파일은 <strong>파일 앱 › 나의 iPhone 또는 iPad › a-Shell › YouTube</strong> 에 있습니다.</div></div>
+  </div>
+
+  <div class="card only android">
+    <b style="font-size:15px">안드로이드</b>
+    <div class="step"><b>1</b><div><strong>다운로드</strong>를 누르면 수호 앱의 받기 화면이 열립니다. 거기서 형식과 화질을 고르고 다운로드를 누르세요.</div></div>
+    <div class="step"><b>2</b><div>앱이 없거나 예전 판이면 먼저 설치합니다.<br><a href="https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-github.apk">노란 앱 받기</a> <a href="https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-claude.apk">주황 앱(클로드) 받기</a></div></div>
+    <div class="step"><b>3</b><div>받은 파일은 <strong>Download › sooho-program › youtube</strong> 에 있습니다.</div></div>
+  </div>
+
+  <div class="card only pc">
+    <b>PC 다운로드 도우미</b>
+    <p id="folder">이 PC의 도우미가 설정한 폴더에 저장합니다. 연결 허용 창이 뜨면 로컬 네트워크 접근을 허용해 주세요.</p>
+    <button class="home" id="openFolder">저장 폴더 열기</button>
+  </div>
+
+  <p class="foot">받는 엔진: yt-dlp · <span id="ver"></span></p>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  var ua = navigator.userAgent || "";
+  var device = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh|MacIntel/i.test(ua+" "+navigator.platform) && navigator.maxTouchPoints > 1) ? "ios" : /Android/i.test(ua) ? "android" : "pc";
+  $("route").textContent = {pc:"이 PC의 도우미로 저장합니다.",android:"수호 앱에서 형식과 화질을 선택하고 저장하세요.",ios:"이 기기의 a-Shell로 저장합니다. 처음이라면 아래 설치 안내를 확인하세요."}[device];
+  if(device==="pc") $("q").querySelector('[value="360"]').remove();
+  document.body.className = device;
+  var kind = "mp4";
+  $("ver").textContent = "v" + ((document.querySelector('meta[name="sooho-upgrade"]')||{}).content||"");
+  function show(cls, text){ $("status").className = "status" + (cls ? " " + cls : ""); $("msg").textContent = text; }
+  // 유튜브 주소에서 영상 번호(11글자)만 꺼낸다. 아니면 빈 글.
+  function videoId(input){
+    var u; try { u = new URL(String(input).trim()); } catch(e){ return ""; }
+    if(!/^https?:$/.test(u.protocol) || u.username || u.password) return "";
+    var host = u.hostname.toLowerCase(), parts = u.pathname.split("/").filter(Boolean), id = "";
+    if (host === "youtu.be" && parts.length === 1) id = parts[0];
+    else if (["youtube.com","www.youtube.com","m.youtube.com","music.youtube.com"].indexOf(host) >= 0) {
+      if (u.pathname === "/watch") id = u.searchParams.get("v") || "";
+      else if (parts.length === 2 && ["shorts","live","embed"].indexOf(parts[0]) >= 0) id = parts[1];
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : "";
+  }
+  // a-Shell 에 보낼 명령 한 줄
+  function iosCommand(id, kind, height){
+    var link = "https://www.youtube.com/watch?v=" + id;
+    var common = ' -P ~/Documents/YouTube -o "%(title).80B [%(id)s].%(ext)s" "' + link + '"';
+    if (kind === "audio") return 'yt-dlp --no-playlist -x --audio-format mp3 --audio-quality 0' + common;
+    if (kind === "m4a") return 'yt-dlp --no-playlist -f "ba[ext=m4a]"' + common;
+    var h = [360,480,720,1080].indexOf(height) >= 0 ? height : 720;
+    return 'yt-dlp --no-playlist -f "bv*[vcodec^=avc1][height<=' + h + ']+ba[ext=m4a]/b[ext=mp4][height<=' + h + ']/b[ext=mp4]" --merge-output-format mp4' + common;
+  }
+  var SETUP = 'python3 -m pip install -U "yt-dlp[default]" yt-dlp-apple-webkit-jsi';
+  function ashell(command){ return "ashell:" + encodeURIComponent(command); }
+  function goApp(u){ location.href = u; }
+  async function helper(path, data){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),10000);
+    try{
+      const response=await fetch("http://127.0.0.1:47322"+path,{
+        method:data?"POST":"GET",cache:"no-store",signal:controller.signal,
+        headers:data?{"Content-Type":"application/json"}:{},body:data?JSON.stringify(data):undefined
+      });
+      const result=await response.json();
+      if(!response.ok || result.error) throw new Error(result.error||"도우미가 요청을 거절했습니다.");
+      return result;
+    }finally{clearTimeout(timeout);}
+  }
+  function failure(e){
+    show("err",e instanceof TypeError || e.name==="AbortError" ?
+      "PC 도우미 연결을 확인하세요. 수호 프로그램 바로가기를 다시 열고 브라우저의 로컬 네트워크 접근을 허용해 주세요." : e.message);
+  }
+  $("openFolder").onclick=()=>helper("/open").catch(failure);
+  async function pcDownload(url){
+    if($("go").disabled)return;
+    $("go").disabled=true;
+    const controls=document.querySelectorAll("#seg button,#q,#url,#pasteBtn");
+    controls.forEach(b=>b.disabled=true);
+    const request={url,kind:kind==="audio"?"audio":"video",quality:$("q").value};
+    show("run","PC 도우미에 연결 중입니다.");
+    try{
+      const job=await helper("/dl",request);
+      if(!job.id)throw new Error("다운로드 작업 번호를 받지 못했습니다.");
+      helper("/folder").then(d=>{if(d.path)$("folder").textContent="저장 위치 · "+d.path;}).catch(()=>{});
+      show("run","이 PC에서 다운로드 중입니다.");
+      for(let n=0;n<3600;n++){
+        await new Promise(resolve=>setTimeout(resolve,1000));
+        const state=await helper("/status?id="+encodeURIComponent(job.id));
+        if(state.state==="done"){show("done","저장 완료 · "+(state.file||"저장 폴더를 확인하세요."));return;}
+        if(state.state==="error")throw new Error(state.error||"다운로드에 실패했습니다.");
+      }
+      show("err","상태 확인 시간이 지났습니다. 저장 폴더를 확인해 주세요.");
+    }catch(e){failure(e);}finally{$("go").disabled=false;controls.forEach(b=>b.disabled=false);}
+  }
+  $("go").onclick = function(){
+    var id = videoId($("url").value);
+    if (!id) { show("err", "유튜브 주소를 넣어 주세요."); return; }
+    if(device==="pc")return pcDownload("https://www.youtube.com/watch?v="+id);
+    if (device === "ios") {
+      show("run", "a-Shell에서 열기를 허용하고 완료될 때까지 앱을 열어 두세요. 다 받으면 파일 앱 › 나의 iPhone 또는 iPad › a-Shell › YouTube 에 있습니다.");
+      goApp(ashell(iosCommand(id, kind, Number($("q").value))));
+    } else {
+      show("run", "수호 앱에서 다운로드를 눌러 주세요. 앱이 열리지 않으면 아래에서 설치하거나 업데이트하세요.");
+      goApp("sooho://download11?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id));
+    }
+  };
+  $("iosSetup").onclick = function(){ goApp(ashell(SETUP)); };
+  $("seg").onclick = function(e){
+    var b = e.target.closest("button"); if (!b) return;
+    kind = b.getAttribute("data-kind");
+    Array.prototype.forEach.call($("seg").children, function(x){ x.classList.toggle("on",x===b); });
+    $("qwrap").style.visibility = kind !== "mp4" ? "hidden" : "visible";       // 자리는 그대로 두고 가리기만(단추가 밀리지 않게)
+  };
+  $("pasteBtn").onclick = function(){
+    if (!navigator.clipboard || !navigator.clipboard.readText) { show("err", "이 브라우저는 붙여넣기 단추를 못 써요. 주소 칸을 길게 눌러 붙여 주세요."); return; }
+    navigator.clipboard.readText().then(function(t){ if (t) $("url").value = t.trim(); }, function(){ show("err", "붙여넣기를 허락하지 않았어요. 주소 칸을 길게 눌러 붙여 주세요."); });
+  };
+})();
+</script>
+</body>
+</html>

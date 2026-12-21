@@ -70,7 +70,7 @@ jobs:
           args=['adb','shell','am','start','-W','-n','kr.sooho.app/.Probe11']
           def api(op,token,**data):
               req=u.Request(url+'/api',json.dumps(data).encode(),{'Content-Type':'application/json','X-Sooho-11':token})
-              return json.load(op.open(req,timeout=60))['jobs'][0]
+              return (json.load(op.open(req,timeout=60))['jobs'] or [None])[0]
           for kind in ('mp4','mp3','m4a'):
               op=u.build_opener(u.HTTPCookieProcessor(http.cookiejar.CookieJar()))
               token=re.search("let token='([^']+)'",op.open(url+'/',timeout=90).read().decode())[1]

@@ -46,6 +46,9 @@ header{position:sticky;top:0;z-index:5;background:#f4f7ef;flex-wrap:wrap;padding
 .shortcuts button{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 13px;font-size:14px;min-height:44px;color:#24452b}
 .shortcuts svg{width:18px;height:18px}
 @media(max-width:560px){.shortcuts{width:100%}.shortcuts button{flex:1}header{gap:7px}header h1{font-size:17px}}
+#external{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 0;padding:12px;background:#ffffff9c;border-radius:14px}
+#external small{flex:1 1 240px;font-size:13px}
+#cobalt{border-color:#82a654;min-height:44px}
 </style>
 <main>
 <header><div class="logo">11</div><h1>수호의 웹 다운로더</h1><span class="end badge" id="health">연결 확인 중</span><div class="shortcuts">
@@ -73,6 +76,10 @@ header{position:sticky;top:0;z-index:5;background:#f4f7ef;flex-wrap:wrap;padding
 <div class="choice"><button type="button" data-kind="mp4" class="on">영상 MP4</button><button type="button" data-kind="mp3">음원 MP3</button><button type="button" data-kind="m4a">음원 M4A</button></div>
 <select id="height" aria-label="최대 화질"><option value="2160">최대 2160p</option><option value="1440">1440p</option><option value="1080" selected>1080p</option><option value="720">720p</option><option value="480">480p</option><option value="360">360p</option></select>
 <button id="start" class="end"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>다운로드</button>
+</div>
+<div id="external">
+<button id="cobalt" type="button">Cobalt에서 열기 ↗</button>
+<small>11번 서버에서 실패할 때 사용하세요. 누르면 영상 주소가 외부 사이트 cobalt.meowing.de로 전달됩니다. 새 탭에서 영상은 auto, 음원은 audio를 선택하세요. 화질과 형식은 별도로 설정합니다.</small>
 </div>
 <div class="line"><button type="button" id="pick">📁 저장 폴더 선택</button><span id="folder">브라우저 기본 다운로드 폴더</span>
 <button type="button" id="resetDir" hidden>기본값으로</button><a id="openDir" href="sooho://files" hidden>수호 앱으로 폴더 열기 ↗</a></div>
@@ -162,7 +169,7 @@ function updatePause(seconds){
  $('start').disabled=sending||paused;
  $('limit').hidden=!paused;
  showClock();
- if(paused&&!before)note('새 다운로드와 다시 받기를 잠시 멈췄습니다. 완료한 파일은 저장할 수 있습니다.');
+ if(paused&&!before)note('11번 서버에서 새 다운로드와 다시 받기를 잠시 멈췄습니다. 완료한 파일은 저장할 수 있습니다.');
  if(!paused&&before)note('11번 대기가 끝났습니다. 실패한 항목에서 다시 받기를 누를 수 있습니다.');
 }
 function render(){
@@ -287,6 +294,19 @@ for(const b of document.querySelectorAll('[data-kind]'))b.onclick=()=>{
 };
 for(const b of document.querySelectorAll('[data-filter]'))b.onclick=()=>{
  filter=b.dataset.filter;for(const t of document.querySelectorAll('[data-filter]'))t.classList.toggle('on',t===b);render()
+};
+$('cobalt').onclick=()=>{
+ try{
+  const u=new URL($('url').value.trim());
+  const hosts=['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtube-nocookie.com'];
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port||!hosts.includes(u.hostname))throw Error();
+  const [,route,id]=u.pathname.split('/');
+  const key=u.hostname==='youtu.be'?route:['shorts','embed','live'].includes(route)?id:route==='watch'?u.searchParams.get('v'):null;
+  if(!key||!/^[a-zA-Z0-9_-]{11}$/.test(key))throw Error();
+  window.open('https://cobalt.meowing.de/#https://youtu.be/'+key,'_blank','noopener,noreferrer');
+ }catch{
+  note('유튜브 동영상 한 개의 주소를 입력해 주세요.',true);$('url').focus();
+ }
 };
 $('paste').onclick=async()=>{try{$('url').value=(await navigator.clipboard.readText()).trim();$('url').focus()}catch{$('url').focus();note('주소 칸을 길게 누르거나 Ctrl+V로 붙여넣으세요.')}};
 $('form').onsubmit=async e=>{

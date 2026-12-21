@@ -13,14 +13,14 @@ final class VideoToSeven {
     private static final String ORIGIN="https://hotuni-cpu.github.io";
     private static final String HEADERS="Access-Control-Allow-Origin: "+ORIGIN+"\r\n"+
         "Access-Control-Allow-Methods: GET, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\n"+
-        "Access-Control-Expose-Headers: X-Video-Name\r\nCache-Control: no-store\r\nConnection: close\r\n";
+        "Access-Control-Expose-Headers: X-Video-Name, X-Video-Review\r\nCache-Control: no-store\r\nConnection: close\r\n";
     static void open(Download11Activity a,Uri file,String name,long bytes,boolean review){
         Context context=a.getApplicationContext();
         new Thread(()->{
             String ticket=UUID.randomUUID().toString();
             try(ServerSocket server=new ServerSocket(0,2,InetAddress.getByName("127.0.0.1"))){
                 int port=server.getLocalPort();
-                Uri url=Uri.parse(BuildConfig.START_URL+"capture7.html?from11=1#video11="+port+"."+ticket+(review?".review":""));
+                Uri url=Uri.parse(BuildConfig.START_URL+"capture7.html?from11=1#video11="+port+"."+ticket);
                 a.runOnUiThread(()->{
                     if(a.isFinishing()||a.isDestroyed())return;
                     Intent open=new Intent(Intent.ACTION_VIEW,url);
@@ -61,7 +61,7 @@ final class VideoToSeven {
                         try(InputStream stream=context.getContentResolver().openInputStream(file)){
                             if(stream==null)throw new IOException();
                             String header="HTTP/1.1 200 OK\r\n"+HEADERS+"Content-Type: video/mp4\r\nContent-Length: "+bytes+
-                                    "\r\nX-Video-Name: "+Uri.encode(name)+"\r\n\r\n";
+                                    "\r\nX-Video-Name: "+Uri.encode(name)+"\r\nX-Video-Review: "+(review?"yes":"no")+"\r\n\r\n";
                             out.write(header.getBytes(StandardCharsets.US_ASCII));
                             byte[] buffer=new byte[131072];
                             for(int n;(n=stream.read(buffer))!=-1;)out.write(buffer,0,n);

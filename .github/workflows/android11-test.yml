@@ -31,21 +31,36 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo chmod 666 /dev/kvm
+          echo "$PATH" >> /tmp/sdkpath11
           sudo apt-get update -qq && sudo apt-get install -y ffmpeg >/dev/null
           mkdir /tmp/video
           ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240:rate=24 -f lavfi -i sine -t 4 -pix_fmt yuv420p -c:v libx264 -c:a aac /tmp/video/sample.mp4
-          python3 -m http.server 18111 --directory /tmp/video --bind 127.0.0.1 &
+
           if ! command -v sdkmanager; then export PATH="$(dirname "$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)"):$PATH"; fi
-          sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
-          echo no | avdmanager create avd -n probe -k 'system-images;android-34;google_apis;x86_64'
+          sdkmanager 'platform-tools' 'emulator' 'system-images;android-34;default;x86_64' >/tmp/android-log || (tail -c 600 /tmp/android-log; exit 1)
+          echo "$PATH" > /tmp/sdkpath11
+      - name: Boot device and run MP4 conversion test
+        timeout-minutes: 6
+        run: |
+          export PATH="$(cat /tmp/sdkpath11)"
+          python3 -m http.server 18111 --directory /tmp/video --bind 127.0.0.1 &
+          emulator -version
+          adb start-server
+          echo no | avdmanager create avd -n probe -k 'system-images;android-34;default;x86_64'
           emulator -avd probe -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emulog 2>&1 &
-          timeout 240 adb wait-for-device || (tail /tmp/emulog; exit 1)
-          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          EMUPID=$!
+          for i in {1..75}; do
+            if ! kill -0 $EMUPID 2>/dev/null; then tail -50 /tmp/emulog; exit 1; fi
+            if adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          tail -15 /tmp/emulog
+          adb devices
           adb reverse tcp:18111 tcp:18111
           adb install android/app/build/outputs/apk/github/debug/app-github-debug.apk
           adb shell am start -W -a android.intent.action.VIEW -d 'sooho://download11' -p kr.sooho.app
           adb shell am start -W -n kr.sooho.app/.Probe11
-          for i in {1..80}; do
+          for i in {1..50}; do
             adb logcat -d -s Probe11:I | grep -E 'FINISHED|TEST_FAILED' && break
             sleep 2
           done

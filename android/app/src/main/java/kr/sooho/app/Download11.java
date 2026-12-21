@@ -89,7 +89,7 @@ final class Download11 implements Runnable {
             show("Download/sooho-program에 저장 중",-1);
             result="저장 완료 · "+save(files[0]);
         }catch(Exception|LinkageError e){
-            String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
+            android.util.Log.e("Probe11","trial",e);String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
             if(stopped)result="취소했습니다.";
             else if(msg.contains("429")||msg.contains("too many requests")){
                 if(SystemClock.elapsedRealtime()>=retryAt)retryAt=SystemClock.elapsedRealtime()+600000;

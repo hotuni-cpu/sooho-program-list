@@ -22,7 +22,37 @@ jobs:
       - name: Build both apps with temporary test signing
         run: |
           keytool -genkeypair -keystore android/app/sooho.keystore -storetype PKCS12 -storepass sooho-app -keypass sooho-app -alias sooho -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Local Test"
-          gradle -p android assembleGithubRelease assembleClaudeRelease --no-daemon
-          for a in android/app/build/outputs/apk/*/release/*.apk; do
+          gradle -p android assembleGithubDebug --no-daemon
+          for a in android/app/build/outputs/apk/*/debug/*.apk; do
             unzip -Z1 "$a" | grep -E 'lib/arm64-v8a/(libpython|libffmpeg|libqjs)|res/raw/ytdlp'
+          done
+      - name: Test on Android 14 emulator
+        timeout-minutes: 12
+        run: |
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chmod 666 /dev/kvm
+          sudo apt-get update -qq && sudo apt-get install -y ffmpeg >/dev/null
+          mkdir /tmp/video
+          ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240:rate=24 -f lavfi -i sine -t 4 -pix_fmt yuv420p -c:v libx264 -c:a aac /tmp/video/sample.mp4
+          python3 -m http.server 18111 --directory /tmp/video --bind 127.0.0.1 &
+          sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
+          echo no | avdmanager create avd -n probe -k 'system-images;android-34;google_apis;x86_64'
+          emulator -avd probe -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emulog 2>&1 &
+          timeout 240 adb wait-for-device || (tail /tmp/emulog; exit 1)
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          adb reverse tcp:18111 tcp:18111
+          adb install android/app/build/outputs/apk/github/debug/app-github-debug.apk
+          adb shell am start -W -a android.intent.action.VIEW -d 'sooho://download11' -p kr.sooho.app
+          adb shell am start -W -n kr.sooho.app/.Probe11
+          for i in {1..80}; do
+            adb logcat -d -s Probe11:I | grep -E 'FINISHED|TEST_FAILED' && break
+            sleep 2
+          done
+          adb logcat -d -s AndroidRuntime:E Probe11:I
+          adb shell ls -l /sdcard/Download/sooho-program/
+          adb pull /sdcard/Download/sooho-program /tmp/check11
+          for ext in mp4 mp3 m4a; do
+            f=$(find /tmp/check11 -name "*.$ext" | head -1)
+            ffprobe -v error -show_entries stream=codec_type,codec_name:format=duration "$f"
+            ffmpeg -v error -xerror -i "$f" -f null -
           done

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="sooho-upgrade" content="2026-12-22 06:04">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>유튜브 다운로더 · 폰 (12번)</title>
+<!-- 12번 유튜브 다운로더 · 폰·아이폰 겸용 (2026-12-22 05:56 수호: 「12번은 겸용으로 만들어줘 아이폰 안드로이드」)
+     폰에서 주소를 맡기면 집 PC 도우미(pc-helper/sooho-dl.py)가 yt-dlp 로 받아 공유 서버(worker/yt-relay.js)에 잠깐 올리고, 폰이 그 파일을 내려받는다.
+     서버는 유튜브에 직접 가지 않는다(서버 주소로는 안 받아짐 — 12-22 Render 시험 3번 실패). 관리자 암호가 있는 기기에서만 된다. 시험: tests/yt-relay.mjs · tests/ytweb12-check.cjs -->
+<style>
+  :root{
+    --bg:#eef6df; --card:#ffffff; --line:#d3e6b5;
+    --green:#7cb342; --green-d:#558b2f; --ink:#2f3b22; --sub:#6b7a58; --warn:#b26a00;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:"Malgun Gothic","맑은 고딕",system-ui,sans-serif;
+    font-size:17px; line-height:1.5; padding:14px; max-width:560px; margin:0 auto;
+  }
+  h1{font-size:21px; margin:4px 0 2px; display:flex; align-items:center; gap:8px}
+  h1 .no{background:var(--green); color:#fff; border-radius:8px; padding:1px 9px; font-size:16px}
+  .sub{color:var(--sub); font-size:14px; margin:0 0 12px}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px}
+  label{display:block; font-size:14px; color:var(--sub); margin:0 0 5px}
+  input[type=text],select{
+    width:100%; font-size:17px; padding:11px 12px; border:1px solid var(--line);
+    border-radius:10px; background:#fbfff4; color:var(--ink)
+  }
+  input[readonly]{cursor:pointer; background:#f4fae9}
+  .paste{
+    width:100%; margin-top:8px; font-size:16px; padding:11px 0; border:1px solid var(--green);
+    border-radius:10px; background:#f0f8e4; color:var(--green-d); cursor:pointer; font-weight:600
+  }
+  .seg{display:flex; gap:8px}
+  .seg button{
+    flex:1; font-size:16px; padding:11px 0; border:1px solid var(--line);
+    border-radius:10px; background:#f4fae9; color:var(--green-d); cursor:pointer
+  }
+  .seg button.on{background:var(--green); color:#fff; border-color:var(--green)}
+  .qwrap{margin-top:10px}
+  .go{
+    width:100%; font-size:19px; font-weight:700; padding:14px 0; margin-top:4px;
+    border:none; border-radius:12px; background:var(--green); color:#fff; cursor:pointer
+  }
+  .go:disabled{opacity:.6; cursor:default}
+  .status{
+    min-height:48px; display:flex; align-items:center; gap:10px;
+    padding:12px 14px; border-radius:12px; background:#f4fae9; border:1px solid var(--line);
+    color:var(--sub); font-size:15px
+  }
+  .status.run{background:#eaf5d8; color:var(--green-d)}
+  .status.done{background:#e3f3cf; color:var(--green-d)}
+  .status.err{background:#fcefe0; color:var(--warn); border-color:#f0d6b0}
+  .dot{width:10px; height:10px; border-radius:50%; background:var(--green); flex:0 0 auto}
+  .fbtns{display:flex; gap:8px; margin-top:10px}
+  .fbtns button{
+    flex:1; font-size:15px; padding:10px 0; border:1px solid var(--line);
+    border-radius:10px; background:#f4fae9; color:var(--green-d); cursor:pointer
+  }
+  .listhead{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px}
+  .listhead b{font-size:15px}
+  .refresh{font-size:13px; color:var(--green-d); background:none; border:none; cursor:pointer}
+  .item{display:flex; align-items:center; gap:10px; padding:9px 0; border-top:1px solid var(--line)}
+  .item:first-child{border-top:none}
+  .badge{flex:0 0 auto; font-size:12px; font-weight:700; padding:2px 8px; border-radius:7px; background:#e3f3cf; color:var(--green-d)}
+  .iname{flex:1; font-size:14px; word-break:break-all}
+  .isize{flex:0 0 auto; font-size:12.5px; color:var(--sub)}
+  .empty{color:var(--sub); font-size:14px; padding:6px 0}
+  .foot{color:var(--sub); font-size:12.5px; text-align:center; margin-top:6px}
+  .home{display:inline-block; font-size:14px; padding:6px 12px; border:1px solid var(--line); border-radius:10px; background:#fff; color:var(--green-d); text-decoration:none; margin-bottom:6px}
+  .bar{height:8px; border-radius:6px; background:#e3efcf; overflow:hidden; margin-top:8px}
+  .bar i{display:block; height:100%; width:0; background:var(--green)}
+  .status{display:block; min-height:86px; margin-bottom:12px}
+  .status .row{display:flex; align-items:center; gap:10px; min-height:44px}
+  .two{display:flex; gap:8px; margin-top:8px}
+  .two .go{flex:2; margin-top:0}
+  .cancel{flex:1; font-size:16px; border:1px solid var(--line); border-radius:12px; background:#f4fae9; color:var(--green-d); cursor:pointer}
+  .cancel:disabled,.save.off{opacity:.45; cursor:default; pointer-events:none}
+  .save{display:block; text-align:center; font-size:18px; font-weight:700; padding:13px 0; border-radius:12px; background:#fff; border:2px solid var(--green); color:var(--green-d); text-decoration:none}
+</style>
+</head>
+<body>
+  <a class="home" id="btnHome" href="index.html">🏠 홈</a>
+  <h1><span class="no">12</span>유튜브 다운로더 · 폰</h1>
+  <p class="sub">안드로이드·아이폰 겸용 · 주소를 넣으면 집 PC가 받아서 이 기기로 보내 줍니다</p>
+
+  <div class="card">
+    <label for="url">유튜브 주소</label>
+    <input id="url" type="text" inputmode="url" placeholder="여기에 유튜브 주소를 붙여넣으세요" autocomplete="off">
+    <button class="paste" id="pasteBtn">📋 복사한 주소 붙여넣기</button>
+
+    <div style="height:12px"></div>
+    <label>무엇을 받을까요</label>
+    <div class="seg" id="seg">
+      <button data-kind="mp4" class="on">영상 (MP4)</button>
+      <button data-kind="mp3">음원 (MP3)</button>
+    </div>
+
+    <div class="qwrap" id="qwrap">
+      <label for="q">화질</label>
+      <select id="q">
+        <option value="1080">1080p</option>
+        <option value="720" selected>720p</option>
+        <option value="480">480p (가벼움)</option>
+        <option value="360">360p (가장 가벼움)</option>
+      </select>
+    </div>
+
+    <div style="height:14px"></div>
+    <div class="two">
+      <button class="go" id="go">받기</button>
+      <button class="cancel" id="cancelBtn" disabled>취소</button>
+    </div>
+  </div>
+
+  <div class="status" id="status">
+    <div class="row"><span class="dot"></span><span id="msg">주소를 넣고 받기를 누르세요.</span></div>
+    <div class="bar"><i id="bar"></i></div>
+  </div>
+
+  <div class="card">
+    <a class="save off" id="saveLink" href="#">⬇ 파일 저장</a>
+  </div>
+
+  <p class="foot">집 PC와 다운로드 도우미가 켜져 있어야 받아집니다 · 파일은 6시간 뒤 서버에서 지워집니다 · <span id="ver"></span></p>
+
+<script>
+(function(){
+  "use strict";
+  var RELAY = window.__ytRelay || "https://sooho-sound.hotuni.workers.dev";
+  var SAVE = "sooho.yt12.job";
+  var kind = "mp4", job = null, timer = null, waitedFrom = 0, busy = false;
+  var $ = function(id){ return document.getElementById(id); };
+  $("ver").textContent = "v" + ((document.querySelector('meta[name="sooho-upgrade"]')||{}).content||"");
+  function key(){ try { return sessionStorage.getItem("sooho.roomKey") || localStorage.getItem("sooho.shKey") || ""; } catch(e){ return ""; } }
+  function show(cls, text, pct){
+    $("status").className = "status" + (cls ? " " + cls : "");
+    $("msg").textContent = text;
+    $("bar").style.width = Math.max(0, Math.min(100, pct || 0)) + "%";
+  }
+  function setSave(url){
+    var a = $("saveLink");
+    if (url) { a.href = url; a.className = "save"; } else { a.href = "#"; a.className = "save off"; }
+  }
+  function setActive(on){ $("go").disabled = on; $("cancelBtn").disabled = !on; }
+  function mb(n){ return n >= 1048576 ? (n/1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n/1024)) + "KB"; }
+  function uuid(){
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    var b = new Uint8Array(16); crypto.getRandomValues(b); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128;
+    var h = Array.prototype.map.call(b, function(x){ return ("0" + x.toString(16)).slice(-2); }).join("");
+    return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+  }
+  function call(path, body){
+    body = body || {}; body.key = key();
+    return fetch(RELAY + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" })
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){ j.status = r.status; return j; }); });
+  }
+  var NO_KEY = "관리자 암호를 넣은 기기에서만 쓸 수 있어요. (1번 공유 악보에서 관리자 암호를 한 번 넣어 주세요)";
+  var PROBLEM = { login: "유튜브가 로그인을 요구해서 받지 못했어요.", engine: "받지 못했어요. 주소가 맞는지, 볼 수 있는 영상인지 확인해 주세요.",
+    "too-big": "파일이 너무 커서 보내지 못했어요. 화질을 낮춰 보세요.", upload: "집 PC에서 서버로 올리다 끊겼어요. 다시 받기를 눌러 주세요.",
+    "no-tool": "집 PC에 받는 엔진(yt-dlp)이 없어요." };
+
+  function render(j){
+    if (!j) { setActive(false); return; }
+    if (j.state === "waiting") {
+      var late = waitedFrom && Date.now() - waitedFrom > 40000;
+      show("run", late ? "집 PC 도우미가 꺼져 있는 것 같아요. 켜지면 저절로 시작합니다." : "집 PC가 가져가길 기다리고 있어요.", 2);
+      setActive(true); setSave("");
+    } else if (j.state === "claimed") {
+      show("run", (j.step === "up" ? "이 기기로 보낼 준비를 하고 있어요 · " : "집 PC가 받고 있어요 · ") + (j.pct || 0) + "%", j.pct || 3);
+      setActive(true); setSave("");
+    } else if (j.state === "done") {
+      show("done", "다 됐어요 · " + j.name + " (" + mb(j.size) + ")", 100);
+      setActive(false); setSave(RELAY + j.file);
+      if (job && !job.got) { job.got = true; remember(); location.href = RELAY + j.file; }     // 저절로 내려받기는 한 번만
+    } else {
+      var text = j.state === "failed" ? (PROBLEM[j.problem] || PROBLEM.engine)
+        : j.state === "expired" ? "집 PC가 30분 동안 가져가지 않아 멈췄어요. PC와 도우미를 켠 뒤 다시 받기를 눌러 주세요."
+        : j.state === "cancelled" ? "취소했어요."
+        : "받은 지 6시간이 지나 서버에서 지워졌어요. 다시 받기를 눌러 주세요.";
+      show(j.state === "cancelled" ? "" : "err", text, 0);
+      setActive(false); setSave(""); forget();
+    }
+  }
+  function remember(){ try { localStorage.setItem(SAVE, JSON.stringify(job)); } catch(e){} }
+  function forget(){ job = null; try { localStorage.removeItem(SAVE); } catch(e){} stop(); }
+  function stop(){ if (timer) { clearInterval(timer); timer = null; } }
+  function watch(){
+    stop();
+    timer = setInterval(function(){
+      if (!job || document.hidden || busy) return;
+      busy = true;
+      call("/yt/status", { id: job.id }).then(function(r){
+        busy = false;
+        if (!job) return;
+        if (r.status === 403) { show("err", NO_KEY, 0); forget(); setActive(false); return; }
+        if (r.status !== 200) return;                 // 잠깐 끊긴 것은 다음에 다시 묻는다
+        if (!r.job) { forget(); setActive(false); show("", "주소를 넣고 받기를 누르세요.", 0); return; }
+        if (r.job.state !== "waiting") waitedFrom = 0;
+        render(r.job);
+        if (r.job.state === "done") stop();
+      }, function(){ busy = false; });
+    }, 3000);
+  }
+  function start(){
+    var url = $("url").value.trim();
+    if (!key()) { show("err", NO_KEY, 0); return; }
+    if (!/^https?:\/\/((www|m|music)\.)?(youtube\.com|youtu\.be)\//i.test(url)) { show("err", "유튜브 주소를 넣어 주세요.", 0); return; }
+    job = { id: uuid(), got: false }; waitedFrom = Date.now();
+    setActive(true); setSave(""); show("run", "집 PC에 맡기고 있어요.", 1);
+    call("/yt/job", { id: job.id, url: url, kind: kind, height: Number($("q").value) }).then(function(r){
+      if (r.status === 403) { show("err", NO_KEY, 0); forget(); setActive(false); return; }
+      if (r.status !== 200 || !r.job) { show("err", r.busy ? "기다리는 것이 너무 많아요. 조금 뒤에 다시 눌러 주세요." : "맡기지 못했어요. 주소를 확인해 주세요.", 0); forget(); setActive(false); return; }
+      remember(); render(r.job); watch();
+    }, function(){ show("err", "서버에 닿지 못했어요. 인터넷을 확인해 주세요.", 0); forget(); setActive(false); });
+  }
+  $("go").onclick = start;
+  $("cancelBtn").onclick = function(){
+    if (!job) return;
+    call("/yt/cancel", { id: job.id }).then(function(r){ if (r.job) render(r.job); }, function(){});
+  };
+  $("seg").onclick = function(e){
+    var b = e.target.closest("button"); if (!b) return;
+    kind = b.getAttribute("data-kind");
+    Array.prototype.forEach.call($("seg").children, function(x){ x.className = x === b ? "on" : ""; });
+    $("qwrap").style.visibility = kind === "mp3" ? "hidden" : "visible";      // 자리는 그대로 두고 가리기만(단추가 밀리지 않게)
+  };
+  $("pasteBtn").onclick = function(){
+    if (!navigator.clipboard || !navigator.clipboard.readText) { show("err", "이 브라우저는 붙여넣기 단추를 못 써요. 주소 칸을 길게 눌러 붙여 주세요.", 0); return; }
+    navigator.clipboard.readText().then(function(t){ if (t) $("url").value = t.trim(); }, function(){ show("err", "붙여넣기를 허락하지 않았어요. 주소 칸을 길게 눌러 붙여 주세요.", 0); });
+  };
+  $("saveLink").onclick = function(e){ if (this.className.indexOf("off") >= 0) e.preventDefault(); };
+
+  // 다시 열면 하던 일을 이어서 보여 준다
+  try { job = JSON.parse(localStorage.getItem(SAVE) || "null"); } catch(e){ job = null; }
+  if (job && job.id) {
+    setActive(true);
+    call("/yt/status", { id: job.id }).then(function(r){
+      if (r.status === 200 && r.job) { var done = r.job.state === "done"; if (done) job.got = true; render(r.job); if (job && !done) watch(); }
+      else { forget(); setActive(false); }
+    }, function(){ watch(); });
+  } else if (!key()) {
+    show("err", NO_KEY, 0);
+  } else {
+    call("/yt/access", {}).then(function(r){
+      if (r.status === 403) show("err", NO_KEY, 0);
+      else if (r.status === 200 && !r.paired) show("err", "집 PC와 아직 이어지지 않았어요. 집 PC에서 도우미를 켜고 10번을 한 번 열어 주세요.", 0);
+    }, function(){});
+  }
+})();
+</script>
+</body>
+</html>

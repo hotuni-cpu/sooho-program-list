@@ -16,6 +16,10 @@ final class Download11 implements Runnable {
     private final Context ctx;
     private final String url, kind, id=UUID.randomUUID().toString();
     private final int height;
+    boolean sendToSeven,review;
+    Uri saved;
+    String savedName;
+    long size;
     private volatile boolean stopped;
     private volatile long lastProgress;
     private static volatile long retryAt;
@@ -87,7 +91,9 @@ final class Download11 implements Runnable {
             show("영상과 음성 트랙 확인 중",-1);
             verify(files[0]);check();
             show("Download/sooho-program에 저장 중",-1);
-            result="저장 완료 · "+save(files[0]);
+            size=files[0].length();
+            savedName=save(files[0]);
+            result="저장 완료 · "+savedName;
         }catch(Exception|LinkageError e){
             android.util.Log.e("Probe11","trial",e);String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);
             if(stopped)result="취소했습니다.";
@@ -143,7 +149,7 @@ final class Download11 implements Runnable {
                 copy(file,cr.openOutputStream(uri,"w"));
                 values.clear();values.put(MediaStore.MediaColumns.IS_PENDING,0);
                 if(cr.update(uri,values,null,null)!=1)throw new IOException("disk");
-                ok=true;
+                ok=true;saved=uri;
                 try(android.database.Cursor c=cr.query(uri,new String[]{MediaStore.MediaColumns.DISPLAY_NAME},null,null,null)){
                     if(c!=null&&c.moveToFirst())return c.getString(0);
                 }catch(Exception ignored){}
@@ -158,6 +164,7 @@ final class Download11 implements Runnable {
         try{copy(file,new FileOutputStream(target));}
         catch(Exception e){target.delete();throw e;}
         MediaScannerConnection.scanFile(ctx,new String[]{target.getAbsolutePath()},new String[]{mime},null);
+        saved=Uri.fromFile(target);
         return target.getName();
     }
 }

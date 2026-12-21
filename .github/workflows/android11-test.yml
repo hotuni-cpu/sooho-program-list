@@ -29,12 +29,13 @@ jobs:
       - name: Test on Android 14 emulator
         timeout-minutes: 12
         run: |
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           sudo chmod 666 /dev/kvm
           sudo apt-get update -qq && sudo apt-get install -y ffmpeg >/dev/null
           mkdir /tmp/video
           ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240:rate=24 -f lavfi -i sine -t 4 -pix_fmt yuv420p -c:v libx264 -c:a aac /tmp/video/sample.mp4
           python3 -m http.server 18111 --directory /tmp/video --bind 127.0.0.1 &
+          if ! command -v sdkmanager; then export PATH="$(dirname "$(find "$ANDROID_HOME" -name sdkmanager -type f | head -1)"):$PATH"; fi
           sdkmanager 'system-images;android-34;google_apis;x86_64' >/dev/null
           echo no | avdmanager create avd -n probe -k 'system-images;android-34;google_apis;x86_64'
           emulator -avd probe -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emulog 2>&1 &

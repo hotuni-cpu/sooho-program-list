@@ -53,5 +53,25 @@ const {chromium,viewerPage}=require('./viewer-browser.js');
       assert.deepEqual(data,[expected,105,2]);
     }
     console.log('PASS · 기본값과 범위 밖 제외, 자동 적용, 같은 값, GP, 직접 수정과 중간 빠르기 보존');
+    // PDF가 끝 쉼표 두 마디를 포함할 때 재개방과 음원 복원을 함께 검증한다.
+    const merged=await page.evaluate(async()=>{
+      const {S,AUX,AT,partAdd,openFiles,makeGP}=viewerTest;
+      const before=S.score;
+      await openFiles([new File([makeGP(96,true)],'drum-test.gp')]);
+      while(before===S.score||!S.layoutReady)await new Promise(r=>setTimeout(r,40));
+      const D=SoohoDrums,m=D.draft('Drums'),n=S.score.masterBars.length;
+      m.bars=Array.from({length:n+2},(_,i)=>Array.from({length:16},(_,k)=>i<n&&k===0?[36]:[]));
+      const bytes=new Uint8Array([1,2,3]);
+      Object.assign(AUX,{bytes,name:'linked.wav',type:'audio/wav',
+        sync:{off:-2.06,scoreBpm:96,bpm:96,pts:Array.from({length:n+1},(_,i)=>i*2.5-2.06),shifts:[],nudge:0}});
+      const result=await partAdd(D.toGP(m,AT),'drums.pdf','드럼','',{selectedPart:'드럼'});
+      if(!result||AUX.bytes!==bytes)throw Error('파트 추가 중 음원 연결 끊김');
+      const saved=S.curFiles[0],prev=S.score;
+      await openFiles([new File([saved],saved.name)]);
+      for(let i=0;i<100&&(S.score===prev||!S.layoutReady||!AUX.name);i++)await new Promise(r=>setTimeout(r,50));
+      return [S.score!==prev,S.score.masterBars.length,S.score.tracks.length,AUX.name,AUX.sync?.off,AUX.sync?.pts?.length];
+    });
+    assert.deepEqual(merged,[true,10,2,'linked.wav',-2.06,11]);
+    console.log('PASS · 드럼 끝 쉼표 및 음원 재연결');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

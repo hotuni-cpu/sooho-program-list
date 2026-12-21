@@ -1,4 +1,5 @@
 """Single-process, public web edition of downloader 11."""
+import urllib.request, urllib.error, http.client
 import json, os, queue, re, secrets, shutil, subprocess, tempfile, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -10,6 +11,7 @@ HIDE = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 lock = threading.RLock()
 jobs, pending = [], queue.Queue()
 tools = {k: shutil.which(k) for k in ('yt-dlp','ffmpeg','ffprobe','deno','node')}
+required_tools=('ffmpeg','ffprobe') if os.getenv('COBALT11')=='1' else ('yt-dlp','ffmpeg','ffprobe')
 storage = tempfile.TemporaryDirectory(prefix='web11-')
 app = Flask(__name__, static_folder=None)
 app.config.update(SECRET_KEY=secrets.token_bytes(32), MAX_CONTENT_LENGTH=16384,
@@ -121,6 +123,69 @@ def probe(path):
     streams={s['codec_type']:s for s in data['streams']}
     return streams,float(data['format'].get('duration',0)),data['format']['format_name']
 
+COBALT=os.getenv('COBALT11')=='1'
+ENGINE='http://127.0.0.1:9000/'
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+internal=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect)
+
+def cobalt_file(j,work):
+    global blocked_until
+    video=j['kind']=='mp4'
+    payload={'url':j['url'],'downloadMode':'auto' if video else 'audio',
+             'videoQuality':str(j['height']),'audioFormat':'best',
+             'youtubeVideoCodec':'h264','youtubeVideoContainer':'mp4',
+             'alwaysProxy':True,'localProcessing':'disabled','disableMetadata':True}
+    req=urllib.request.Request(ENGINE,json.dumps(payload).encode(),
+        {'Accept':'application/json','Content-Type':'application/json'})
+    try:
+        try:
+            with internal.open(req,timeout=55) as response:
+                result=json.load(response)
+        except urllib.error.HTTPError as e:
+            if e.code==429:
+                blocked_until=time.monotonic()+600
+                raise ValueError('요청 제한(429)으로 10분간 새 요청을 멈춥니다.')
+            try:
+                result=json.loads(e.read(8192))
+            except ValueError:
+                raise ValueError('다운로드 엔진이 요청을 거절했습니다. HTTP '+str(e.code))
+        check(j)
+        if result.get('status')=='error':
+            code=str(result.get('error',{}).get('code',''))
+            if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}',code):
+                code='unknown'
+            if 'rate_limit' in code or 'ratelimit' in code:
+                blocked_until=time.monotonic()+600
+            msg='유튜브에서 로그인 또는 추가 확인을 요구했습니다.' if 'login' in code else '유튜브에서 미디어 정보를 가져올 수 없습니다.'
+            raise ValueError(msg+' ('+code+')')
+        link=result.get('url','')
+        if result.get('status')!='tunnel' or not link.startswith(ENGINE+'tunnel?'):
+            raise ValueError('다운로드 엔진에서 파일을 준비하지 못했습니다.')
+        name=Path(str(result.get('filename') or j['title'])).stem
+        name=re.sub(r'[^\w .()\[\]가-힣-]','_',name)[:96].strip('. ') or j['title']
+        j.update(title=name,state='받는 중',detail='수호 서버에서 파일 받는 중')
+        src=work/('source.mp4' if video else 'source.media')
+        with internal.open(link,timeout=90) as response,src.open('wb') as f:
+            total=int(response.headers.get('Content-Length') or 0)
+            while True:
+                check(j)
+                buf=response.read(131072)
+                if not buf:break
+                if f.tell()+len(buf)>500*1024*1024:
+                    raise ValueError('파일 용량이 500MB를 초과했습니다.')
+                f.write(buf)
+                j.update(pct=min(96,int(f.tell()*96/total)) if total else 0,detail=f'{f.tell()/1048576:.1f} MB')
+            if not f.tell() or total and total!=f.tell():
+                raise ValueError('파일 전송이 끝나기 전에 연결이 끊겼습니다.')
+        return src
+    except urllib.error.HTTPError as e:
+        raise ValueError('파일을 받지 못했습니다. HTTP '+str(e.code))
+    except (OSError,urllib.error.URLError,http.client.HTTPException):
+        raise ValueError('다운로드 엔진에 연결할 수 없습니다. 잠시 후 다시 시도하세요.')
+
 def download(j):
     kind=j['kind']
     video=kind=='mp4'
@@ -139,23 +204,24 @@ def download(j):
                 match=re.search(r'([\d.]+)%',line)
                 if match:
                     j.update(state='받는 중',pct=min(96,int(float(match[1]))),detail=line[4:].strip())
-        fmt=(f'bv[height<={limit}][vcodec^=avc1]+ba[ext=m4a]/b[height<=?{limit}][vcodec^=avc1]' if video else 'ba[ext=m4a]/ba/b')
-        args=common()+['--max-filesize','500M','--no-playlist','--no-simulate','--windows-filenames','--newline','--progress','--progress-delta','0.4',
-          '--match-filter','!is_live & duration <= 3600','--print','before_dl:NAME:%(title)s','--print','after_move:FILE:%(filepath)s',
-          '--progress-template','download:PCT:%(progress._percent_str)s · %(progress._speed_str)s',
-          '--concurrent-fragments','3','-o',str(work/'%(title).100B [%(id)s].%(ext)s'),'-f',fmt]
-        if video:
-            args+=['--merge-output-format','mp4','-S','res,vcodec:h264,acodec:m4a']
-        try:
+        with lock:
+            local=next((x for x in jobs if not video and x['owner']==j['owner'] and x['state']=='완료' and x['kind']=='mp4' and x['url']==j['url'] and Path(x['path']).is_file()),None)
+            if local:
+                src=work/'source.mp4'
+                os.link(local['path'],src)
+                final=[src]
+                j.update(local=True,title=Path(local['title']).stem)
+        if not final and COBALT:
+            final=[cobalt_file(j,work)]
+        elif not final:
+            fmt=(f'bv[height<={limit}][vcodec^=avc1]+ba[ext=m4a]/b[height<=?{limit}][vcodec^=avc1]' if video else 'ba[ext=m4a]/ba/b')
+            args=common()+['--max-filesize','500M','--no-playlist','--no-simulate','--windows-filenames','--newline','--progress','--progress-delta','0.4',
+              '--match-filter','!is_live & duration <= 3600','--print','before_dl:NAME:%(title)s','--print','after_move:FILE:%(filepath)s',
+              '--progress-template','download:PCT:%(progress._percent_str)s · %(progress._speed_str)s',
+              '--concurrent-fragments','3','-o',str(work/'%(title).100B [%(id)s].%(ext)s'),'-f',fmt]
+            if video:
+                args+=['--merge-output-format','mp4','-S','res,vcodec:h264,acodec:m4a']
             run(j,args+['--',j['url']],progress)
-        except ValueError as err:
-            # A completed video already downloaded by this app can provide the soundtrack.
-            with lock:
-                local=next((x['path'] for x in jobs if not x.get('relay') and x['owner']==j['owner'] and x['state']=='완료' and x['kind']=='mp4' and x['url']==j['url'] and Path(x['path']).is_file()),None)
-            if video or not local or '403' not in str(err):
-                raise
-            final=[Path(local)]
-            j.update(local=True,title=final[0].stem)
         if not final or not final[-1].is_file():
             raise ValueError('완료된 파일을 찾지 못했습니다. 1시간 이하 영상과 스트림당 500MB까지 지원합니다.')
         src=final[-1]
@@ -164,6 +230,7 @@ def download(j):
         if 'audio' not in streams or (video and 'video' not in streams):
             raise ValueError('필요한 영상 또는 음성 트랙이 없습니다.')
         out=work/('converted.'+kind)
+        if duration>3601:raise ValueError('1시간 이하 영상만 지원합니다.')
         if video and src.suffix.lower()=='.mp4' and 'mp4' in container and streams['audio']['codec_name']=='aac' and streams['video']['codec_name']=='h264':
             out=src
         else:
@@ -191,7 +258,7 @@ def download(j):
         desc = f'{int(seconds)//60}:{int(seconds)%60:02d} · {path.stat().st_size/1048576:.2f} MB'
         if video:
             desc = str(streams['video']['height'])+'p · '+desc
-        j.update(state='완료',pct=100,path=str(path),title=src.stem+'.'+kind,
+        j.update(state='완료',pct=100,path=str(path),title=(j['title'] if COBALT or j.get('local') else src.stem)+'.'+kind,
                  detail=desc,at=time.strftime('%m.%d %H:%M'))
 
 def worker():
@@ -201,7 +268,7 @@ def worker():
             check(j)
             check_limit()
             j.update(state='분석',detail='주소 확인 중')
-            if any(not tools[k] for k in ('yt-dlp','ffmpeg','ffprobe')):
+            if any(not tools[k] for k in required_tools):
                 raise ValueError('yt-dlp, FFmpeg, ffprobe 설치를 확인하세요.')
             download(j)
         except InterruptedError:
@@ -214,101 +281,6 @@ def worker():
 
 
 
-CHUNK=2*1024*1024
-PHONE_MAX=300*1024*1024
-attempts=[]
-
-def phone_request(url,kind,height,owner):
-    if kind not in ('mp4','mp3','m4a') or height not in (360,480,720,1080,1440,2160):
-        raise ValueError('형식을 확인해 주세요.')
-    now=time.monotonic()
-    expire_phone(now)
-    if sum(1 for j in jobs if j.get('relay') and j['owner']==owner)>=6:
-        raise ValueError('이전 휴대폰 전송 항목을 삭제하고 다시 시도하세요.')
-    if len(jobs)>=20 or sum(1 for j in jobs if j.get('relay') and 'expires' not in j)>=5:
-        raise ValueError('전송 공간이 가득 찼습니다. 잠시 후 다시 시도하세요.')
-    if any(j['owner']==owner and j.get('relay') and 'expires' not in j for j in jobs):
-        raise ValueError('진행 중인 휴대폰 연결을 먼저 완료하거나 취소하세요.')
-    code=f'{secrets.randbelow(10**10):010d}'
-    while any(j.get('code')==code for j in jobs):
-        code=f'{secrets.randbelow(10**10):010d}'
-    jobs.insert(0,dict(id=secrets.token_hex(10),owner=owner,relay=True,url=url,kind=kind,height=height,
-        title=url.split('=')[-1]+' · '+kind.upper(),dest=str(Path(storage.name)/secrets.token_hex(16)),
-        code=code,until=now+300,state='연결 대기',detail='일회용 번호 '+code[:5]+' '+code[5:]+' · 5분 이내에 앱 11번에서 입력',pct=0))
-
-def end_phone(j,state,detail):
-    j.pop('code',None)
-    j.pop('upload',None)
-    j.update(state=state,detail=detail,expires=time.monotonic()+(1800 if state=='완료' else 120))
-    if state!='완료':
-        shutil.rmtree(j['dest'],ignore_errors=True)
-        j.pop('total',None)
-
-def expire_phone(now):
-    for j in jobs:
-        if j.get('relay') and 'expires' not in j and j['until']<=now:
-            end_phone(j,'실패','연결 시간이 끝났습니다. 새 번호를 발급하세요.')
-
-@app.post('/phone')
-def phone():
-    if request.headers.get('X-Sooho-11')!='phone-v1':
-        abort(403)
-    op=request.headers.get('X-Action')
-    if op=='chunk':
-        request.max_content_length=CHUNK
-    data=request.get_data(cache=False)
-    with lock:
-        now=time.monotonic()
-        expire_phone(now)
-        if op=='claim':
-            attempts[:]=[t for t in attempts if now-t<60]
-            if len(attempts)>=24:
-                abort(429)
-            attempts.append(now)
-            if not re.fullmatch(rb'[0-9]{10}',data):
-                abort(400)
-            job=next((j for j in jobs if j.get('code')==data.decode()),None)
-            if not job:
-                abort(404)
-            del job['code']
-            job.update(upload=secrets.token_urlsafe(32),until=now+1800,state='앱 연결',detail='휴대폰에서 다운로드와 전송을 확인하세요.',offset=0)
-            return {k:job[k] for k in ('url','kind','height','upload')}
-        auth=request.headers.get('X-Transfer','')
-        j=next((x for x in jobs if auth and x.get('upload')==auth),None)
-        if not j:
-            abort(404)
-        if op=='stop':
-            end_phone(j,'취소','휴대폰에서 취소했거나 전송하지 못했습니다.')
-            return {'ok':True}
-        if op!='chunk' or not data or len(data)>CHUNK:
-            abort(400)
-        offset=request.headers.get('X-Offset',type=int)
-        total=request.headers.get('X-Total',type=int)
-        if not total or not 0<total<=PHONE_MAX or offset!=j['offset'] or total!=j.get('total',total) or offset+len(data)>total:
-            abort(409)
-        path=Path(j['dest'])/('result.'+j['kind'])
-        if not offset:
-            if sum(x.get('total',0) for x in jobs)+total>2*PHONE_MAX or shutil.disk_usage(storage.name).free<total+100*1024*1024:
-                abort(507)
-            if j['kind']=='mp3':
-                if not (data.startswith(b'ID3') or len(data)>1 and data[0]==255 and data[1]&224==224):
-                    abort(415)
-            elif data[4:8]!=b'ftyp':
-                abort(415)
-            path.parent.mkdir(exist_ok=True)
-            j['total']=total
-        try:
-            with path.open('ab' if offset else 'wb') as f:
-                f.write(data)
-        except OSError:
-            end_phone(j,'실패','서버에 파일을 저장하지 못했습니다.')
-            abort(507)
-        j.update(offset=offset+len(data),state='전송 중',pct=int(100*(offset+len(data))/total),detail='휴대폰 → PC')
-        if j['offset']==total:
-            j.update(path=str(path),title='YouTube-'+j['url'].split('=')[-1]+'.'+j['kind'],at=time.strftime('%m.%d %H:%M'))
-            end_phone(j,'완료',f'휴대폰 전송 완료 · {total/1048576:.2f} MB · 기기에 저장하세요.')
-        return {'offset':j['offset']}
-
 def discard(job):
     shutil.rmtree(job['dest'],ignore_errors=True)
     jobs.remove(job)
@@ -317,14 +289,13 @@ def cleanup():
     while True:
         time.sleep(15)
         with lock:
-            expire_phone(time.monotonic())
             for j in jobs[:]:
                 if j.get('expires',float('inf'))<=time.monotonic():
                     discard(j)
 
 @app.before_request
 def verify_session():
-    if request.method=='POST' and request.endpoint!='phone' and (not session.get('owner') or
+    if request.method=='POST' and (not session.get('owner') or
             request.headers.get('X-Sooho-11')!=session.get('owner')):
         abort(403)
 
@@ -343,7 +314,11 @@ def refresh():
 
 @app.get('/healthz')
 def health():
-    ready=all(tools[k] for k in ('ffmpeg','ffprobe','yt-dlp')) and (tools['node'] or tools['deno'])
+    ready=all(tools[k] for k in required_tools)
+    if COBALT:
+        try:
+            with internal.open(ENGINE,timeout=3) as r: ready=ready and r.status==200
+        except OSError: ready=False
     return ('ok',200) if ready else ('unavailable',503)
 
 @app.get('/')
@@ -371,9 +346,7 @@ def api():
     owner=session['owner']
     with lock:
         try:
-            if action=='phone':
-                phone_request(normalize(str(data.get('url',''))),data.get('kind'),data.get('height'),owner)
-            elif action=='start':
+            if action=='start':
                 enqueue(normalize(str(data.get('url',''))),data.get('kind'),data.get('height'),owner)
             elif action!='state':
                 j=lookup(data.get('id'))
@@ -381,11 +354,10 @@ def api():
                     raise ValueError('목록을 새로 확인해 주세요.')
                 if action=='cancel':
                     if 'expires' not in j:
-                        if j.get('relay'): end_phone(j,'취소','PC에서 연결을 취소했습니다.')
-                        else: j['cancel']=True
+                        j['cancel']=True
                 elif action=='remove' and 'expires' in j:
                     discard(j)
-                elif action=='retry' and 'expires' in j and not j.get('relay'):
+                elif action=='retry' and 'expires' in j:
                     enqueue(j['url'],j['kind'],j['height'],owner)
                 else:
                     raise ValueError('현재 처리할 수 없는 작업입니다.')
@@ -394,13 +366,20 @@ def api():
             if wait and action in ('start','retry'):
                 return {'error':str(exc),'cooldown':wait},429,{'Retry-After':str(wait)}
             return {'error':str(exc)},400
-        fields=('id','kind','title','url','height','state','pct','detail','at','cancel','relay')
+        fields=('id','kind','title','url','height','state','pct','detail','at','cancel')
         return {'cooldown':cooldown(),'jobs':[{k:j.get(k) for k in fields} for j in jobs if j['owner']==owner],
-                'missing':[k for k in ('yt-dlp','ffmpeg','ffprobe') if not tools[k]]}
+                'missing':[k for k in required_tools if not tools[k]]}
 
 if __name__=='__main__':
     host=os.getenv('HOST11','127.0.0.1')
     app.config['SESSION_COOKIE_SECURE']=host!='127.0.0.1'
+    if COBALT:
+        def supervise():
+            while True:
+                env=dict(API_URL=ENGINE,API_LISTEN_ADDRESS='127.0.0.1',API_PORT='9000',DURATION_LIMIT='3600',PATH=os.environ['PATH'],HOME='/tmp',NODE_ENV='production')
+                subprocess.run(['node','src/cobalt'],cwd='/app',env=env)
+                time.sleep(5)
+        threading.Thread(target=supervise,daemon=True).start()
     for target in (worker,cleanup):
         threading.Thread(target=target,daemon=True).start()
-    serve(app,host=host,port=int(os.getenv('PORT','8099')),max_request_body_size=CHUNK+1024)
+    serve(app,host=host,port=int(os.getenv('PORT','8099')),max_request_body_size=16384)

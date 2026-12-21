@@ -46,13 +46,38 @@ function replacement(a,st,i,data){
   });
   return true;
 }
+// Empty TAB measures frequently carry the only rest on the staff above.
+// Search for five evenly spaced ink runs even if the note detector missed that staff.
+function upperStaff(canvas,at,gap){
+  const x=Math.max(0,Math.ceil(at.left+gap*.4)),right=Math.min(canvas.width,Math.floor(at.edge-gap*.4));
+  const y0=Math.max(0,Math.floor(at.top-19*gap)),w=right-x,h=Math.floor(at.top-gap*1.2)-y0;
+  if(w<gap*3||h<gap*2)return null;
+  const pixels=canvas.getContext('2d').getImageData(x,y0,w,h).data,lines=[];
+  let last=-2;
+  for(let y=0;y<h;y++){
+    let count=0;
+    for(let k=4*w*y;k<4*w*(y+1);k+=4)if(pixels[k+3]>100&&pixels[k+1]<218)count++;
+    if(count<w*.52)continue;
+    if(y>last+1)lines.push(y);
+    last=y;
+  }
+  for(let j=lines.length-1;j>=4;j--){
+    const first=lines[j-4],step=(lines[j]-first)/4;
+    if(step<gap*.42||step>gap*1.5)continue;
+    if(lines.slice(j-3,j+1).every((v,k)=>Math.abs(v-first-step*(k+1))<=Math.max(1.5,step*.12)))
+      return y0+first;
+  }
+  return null;
+}
 function pair(source,index,gp,round){
   const at=source.tab.bars[index]?.at,c=source.canvases[at?.page],m=source.models?.[at?.page];
   if(!c||!Number.isFinite(at.top)||!(at.edge>at.left))throw Error((index+1)+'마디 원본 좌표 누락 · 적용 보류');
   const staff=m?.staves?.find(t=>Math.abs(t.top-at.top)<2);
   const sys=m?.noteBeat?.systems?.filter(t=>t.top<=at.top+2).sort((a,b)=>b.top-a.top)[0];
   const gap=at.gap||staff?.gap||sys?.g||12;
-  const upper=sys&&at.top-sys.bot<gap*16&&!source.multi?sys.top:at.top;
+  const guitar=!source.multi && (/기타/.test(source.part)||source.tab.tuning?.length===6);
+  const fallback=guitar?upperStaff(c,at,gap):null;
+  const upper=fallback??(sys&&at.top-sys.bot<gap*16&&!source.multi?sys.top:at.top);
   const margin=[3,4,2.5,5][round%4];
   const x=Math.max(0,at.left-gap*.45),y=Math.max(0,upper-margin*gap);
   const w=Math.min(c.width,at.edge+gap*.45)-x,h=Math.min(c.height,(staff?.bot||at.top+5*gap)+gap*margin)-y;
@@ -107,7 +132,7 @@ async function verify(source){
   if(guitar){
     apply.hidden=true;
     start.textContent='기타 AI 검수 시작';
-    d.querySelector('small').append(' 모든 마디가 두 번 일치하면 자동으로 진행합니다. 불일치한 조합은 이 기기에 식별값만 기억합니다.');
+    d.querySelector('small').append(' 모든 마디가 두 번 일치하면 자동으로 진행합니다. 새 판독 방법이 없으면 엔진 업데이트를 기다립니다. 불일치한 조합은 이 기기에 식별값만 기억합니다.');
   }
   const alive=()=>d.open&&current()&&!ctl.signal.aborted;
   const count=tab.bars.length,passed=new Set(),seen=new Map(),matches=new Set(),changed=new Set(),blocked=new Set();
@@ -119,7 +144,9 @@ async function verify(source){
   if(![0,1,2,3].includes(preferred))preferred=0;
   const votes=[0,0,0,0],styles=new Map();
   const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,new a.Settings());
-  const status=t=>label.textContent=round+'차 · '+passed.size+'/'+count+'마디 일치 · '+t;
+  const reads=new Map(),methods=['원본 독립 판독','줄별 GP 대조','리듬 우선 판독','선과 프렛 분리'];
+  let engine='';
+  const status=t=>label.textContent=(engine?engine+' · ':'')+round+'차 · '+passed.size+'/'+count+'마디 일치 · '+t;
   status('미통과 마디만 다시 판독합니다.');
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();resolve(d.returnValue==='ok'&&current()&&passed.size===count?bytes:null);};});
@@ -130,9 +157,22 @@ async function verify(source){
     start.disabled=true;
     if(!count){status("원본 마디가 없습니다. 적용 보류");return;}
     while(alive())try{
-      status('PC 아스트라 연결 중');
+      if(!engine)status('PC 아스트라 연결 중');
       const info=await call({},null,ctl.signal);
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
+      if(guitar){
+        if(!info.guitarEngine){
+          status('새 기타 엔진 설치 대기 · 기존 엔진 검사 중단');await pause(30000);continue;
+        }
+        if(engine!==info.guitarEngine){
+          engine=info.guitarEngine;reads.clear();matches.clear();seen.clear();
+        }
+        const held=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i));
+        if(held.length && held.every(i=>reads.get(i)>=methods.length)){
+          status('엔진 업데이트 대기 · AI 호출 중단 · 미통과 '+held.map(i=>i+1).join(', ')+'마디');
+          await pause(60000);continue;
+        }
+      }
       while(alive()){
         round++;
         const score=load(bytes),st=score.tracks[0].staves[0];
@@ -144,11 +184,15 @@ async function verify(source){
             passed.delete(i);matches.delete(i);pendingHashes.delete(i);
           }
         }
-        const pending=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i));
+        const pending=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i) && (!guitar || (reads.get(i)||0)<methods.length));
+        if(!pending.length && guitar)break;
+        pending.sort((a,b)=>(reads.get(a)||0)-(reads.get(b)||0));
         let reason='';
-        for(let k=0;k<pending.length&&alive();k+=4){
-          const ids=pending.slice(k,k+4);
-          status((ids[0]+1)+'마디부터 대조 · 후보 교정 '+changed.size+'마디'+(blocked.size?' · 교정 보류 '+[...blocked].slice(0,8).map(n=>n+1).join(', '):''));
+        for(let k=0;k<pending.length&&alive();){
+          const method=reads.get(pending[k])||0;
+          const ids=pending.slice(k,k+4).filter(i=>(reads.get(i)||0)===method);
+          k+=ids.length;
+          status((guitar?methods[method]+' · ':'')+ids.map(i=>i+1).join(', ')+'마디 대조 · 후보 교정 '+changed.size+'마디'+(blocked.size?' · 교정 보류 '+[...blocked].slice(0,8).map(n=>n+1).join(', '):''));
           const images=ids.map(i=>pair(source,i,proof[i],styles.get(i)??preferred));
           const draft=ids.map(i=>row(st.bars[i]));
           if(guitar)for(const [j,i] of ids.entries()){
@@ -157,11 +201,16 @@ async function verify(source){
           }
           if(!alive())break;
           const retry=guitar?ids.map(i=>blocked.has(i)?2:seen.has(i)?1:0):null;
-          const response=await call({part,images,draft,...(retry?{retry}:{})},info.session,ctl.signal);
+          const response=await call({part,images,draft,...(retry?{retry,ids:ids.map(i=>i+1),method}:{})},info.session,ctl.signal);
           if(!alive())break;
+          if(guitar&&response.waiting){ids.forEach(i=>reads.set(i,methods.length));continue;}
           if(response.pages?.length!==ids.length)throw Error('검수 응답 누락');
           for(const [j,i] of ids.entries()){
             const r=response.pages[j],style=styles.get(i)??preferred;
+            if(guitar){
+              reads.set(i,method+1);
+              if(r.held){seen.delete(i);matches.delete(i);continue;}
+            }
             styles.set(i,(style+1)%4);
             if(!blocked.has(i)&&r.same===true&&r.sure===true&&r.beats?.length===0){
               seen.delete(i);
@@ -190,7 +239,7 @@ async function verify(source){
               if(rejected.has(hash)){reason=(i+1)+'마디 이전 오답 재발 방지 · 다른 판독 시도';continue;}
               pendingHashes.set(i,hash);
             }
-            bytes=tmp;blocked.delete(i);changed.add(i);
+            bytes=tmp;reads.delete(i);blocked.delete(i);changed.add(i);
           }
         }
         if(!alive())break;
@@ -204,6 +253,7 @@ async function verify(source){
         status((reason||'다른 배율로 교차 검사')+' · 미통과 마디 재판독');
         await pause(guitar && round>5?5000:2000);
       }
+      if(alive() && guitar)continue;
       if(d.open)d.close('stop');
       return;
     }catch(e){
@@ -217,5 +267,5 @@ async function verify(source){
   };
   document.body.append(d);d.showModal();return finish;
 }
-root.UploadProof={verify,row,replacement,pair};
+root.UploadProof={verify,row,replacement,pair,upperStaff};
 })(window);

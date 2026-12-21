@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 18:08">
+  <meta name="sooho-upgrade" content="2026-12-21 18:16">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2582,7 +2582,7 @@ const viewerRecognition = (() => {
   const diagrams = lazy('strum-diagrams.js?v=1', () => window.StrumDiagrams);
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
-  const scan = lazy('tabscan.js?v=3f3f8ff093a0', () => window.TabScan);
+  const scan = lazy('tabscan.js?v=a1bf07d85600', () => window.TabScan);
   const engine = lazy('score-recognition.js?v=f7673a17ed0a', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.134',
@@ -23109,22 +23109,63 @@ const GPV_BOOST = (() => {
      전에는 악보 파일 이름에 묶어 올려서(같은 음원이라도 악보 파일이 다르면 못 찾음) 공유 악보로 연 곡만 받았다.
      이름: stm1-<음원 SHA-256 앞 24자>.json(목록) · .s-<악기>.mp3. 올리기는 올리기 암호가 있는 기기만, 받기는 누구나 */
   async function stemSrvName(b) { b = b || AUX.bytes; if (!b) return ''; return 'stm1-' + (await shHash(b)).slice(0, 24); }
-  async function soundStemsUpload(key) {
-    if (!soundOn() || !STEM() || !AUX.bytes || !key) return;
-    /* 공유 악보에 있는 곡만 올린다 — 작업 중인 곡은 올리지 않음(12-04 수호). 전에는 옛 올리기 암호가 있는 기기에서만 돌아, 나눈 PC 에서도 올라가지 않았다(서버는 12-03 부터 암호 없이 받음) (2026-12-19) */
-    if (!warpShared() && !S.partResumeLink?.id) return;
-    try {
-      const nm = await stemSrvName(); if (!nm || await shExists(nm + '.json')) return;   // 이미 누가 올렸으면 그대로
-      const done = [];
-      for (const src of ['vocals', 'bass', 'drums', 'other', 'guitar', 'piano']) {
-        const b = await stemMp3Blob(key, src);
-        if (!b) continue;
-        if (b.size > SOUND_MAX) throw new Error(STEM_KO[src] + ' 음원이 95MB 를 넘어 올리지 않았어요');
-        await soundPut(nm + '.s-' + SH_STEM[src] + '.mp3', b, 'audio/mpeg'); done.push(src);
-        if (S.shItem?.songFolder && S.shItem.fileName === S.fileName) PCF.put('stem:' + nm + '.s-' + SH_STEM[src] + '|1', S.shItem.songFolder, '나눈 음원/' + (STEM_KO[src] || src) + '.mp3', new Uint8Array(await b.arrayBuffer()));
+  async function soundStemsUpload(key,manual=false){
+    const meta=AUX.stem,bytes=AUX.bytes,name=AUX.name;
+    const warn=t=>{if(manual)toast(t,6000);};
+    if(!key || !bytes || !STEM() || meta?.key!==key || AUX.sep)return warn('먼저 이 곡의 음원을 분리해 주세요.');
+    if(!soundOn())return warn('음원 공유가 꺼져 있습니다. 공유를 켠 뒤 다시 시도하세요.');
+    if(!warpShared() && !S.partResumeLink?.id)return warn('공유 악보에 올린 곡만 분리 음원을 다시 올릴 수 있어요.');
+    if(uploadingStems.has(key))return;
+    const job={},folder=S.shItem?.fileName===S.fileName?S.shItem?.songFolder:null;
+    const show=message=>{job.message=message;stemUploadState();};
+    const current=()=>AUX.bytes===bytes && AUX.stem===meta && !AUX.sep && soundOn();
+    const check=()=>{if(!current())throw Error('곡 또는 음원 설정이 바뀌어 업로드를 중지했습니다.');};
+    uploadingStems.set(key,job);
+    try{
+      show('분리 음원 확인 중…');
+      const nm=await stemSrvName(bytes);
+      if(!nm || (!manual && await shExists(nm+'.json')))return;
+      check();
+      const sources=Object.keys(SH_STEM).filter(n=>!meta.peaks || Object.hasOwn(meta.peaks,n));
+      if(!sources.length)throw Error('이 기기에 저장된 분리 음원이 없습니다.');
+      const prepared=new Map();
+      if(manual){
+        // 재분리해도 저장 키는 같을 수 있다. 최신 PCM을 모두 확인한 뒤에만 서버 쓰기를 시작한다.
+        const r=await fetch(SOUND_HOST+'/s/'+nm+'.json',{cache:'no-store'});
+        if(!r.ok && r.status!==404)throw Error('공유 목록 확인 실패 ('+r.status+')');
+        const old=r.ok?await r.json():null;
+        if(old?.stems?.some(n=>!sources.includes(n)))throw Error('서버에만 있는 악기가 있어 덮어쓰지 않았습니다. 6악기로 다시 분리해 주세요.');
+        const version=STEM().guitarChoice?.(meta)==='special'?meta.at:0;
+        for(const n of sources){
+          check();
+          show('분리 음원 준비 중 · '+(prepared.size+1)+'/'+sources.length+' '+STEM_KO[n]);
+          const b=await stemMp3Make(key,n,version);
+          if(!b?.size || b.size>SOUND_MAX)throw Error(STEM_KO[n]+' 파일이 없거나 95MB를 넘습니다.');
+          prepared.set(n,b);
+        }
       }
-      if (done.length) await soundPut(nm + '.json', new Blob([JSON.stringify({ v: 1, stems: done, name: AUX.name || '', at: Date.now() })], { type: 'application/json' }), 'application/json');
-    } catch (e) { console.warn('악기별 음원 올리기', e); }
+      const done=[],rev=manual?Date.now():1;
+      for(const src of sources){
+        const b=manual?prepared.get(src):await stemMp3Blob(key,src);
+        if(!b?.size)continue;
+        if(b.size>SOUND_MAX)throw Error(STEM_KO[src]+' 음원이 95MB를 넘습니다.');
+        check();
+        show('분리 음원 올리는 중 · '+(done.length+1)+'/'+sources.length+' '+STEM_KO[src]);
+        const base=nm+'.s-'+SH_STEM[src];
+        await soundPut(base+'.mp3',b,'audio/mpeg');
+        done.push(src);
+        if(manual)delete stemMp3Cache[key+'|'+src];
+        if(folder)PCF.put('stem:'+base+'|'+rev,folder,'나눈 음원/'+(STEM_KO[src]||src)+'.mp3',new Uint8Array(await b.arrayBuffer()));
+      }
+      check();
+      if(done.length){
+        await soundPut(nm+'.json',new Blob([JSON.stringify({v:1,stems:done,name:name||'',at:Date.now(),rev})],{type:'application/json'}),'application/json');
+        if(manual)toastOff(name+' · 분리 음원 '+done.length+'개를 다시 올렸습니다.',5000);
+      }
+    }catch(e){
+      console.warn('악기별 음원 올리기',e);
+      warn('분리 음원 업로드 미완료 · '+e.message);
+    }finally{uploadingStems.delete(key);stemUploadState();}
   }
   /* 서버에 나눠 둔 것이 있으면 받아서 이 기기에 저장(나누기 없이). 없으면 null */
   /* 나눈 소리 찾기 기록 (12-16 14:51 수호 「3」: 「악기 소리는 핸드폰에 들어가 있는데 꼭 재시작할 때마다 나눠야 하나?」) — 곡을 열 때 저장에서 찾았나·서버에서 받았나·새로 나눴나와
@@ -23154,7 +23195,7 @@ const GPV_BOOST = (() => {
       const ref = (await STEM().decode(bytes)).left, N = ref.length; let sh = null;
       const getters = {};
       man.stems.forEach(n => { if (!SH_STEM[n]) return; getters[n] = async () => {
-        try { const dec = await STEM().decode(await PCF.file('stem:' + nm + '.s-' + SH_STEM[n] + '|1', folder0 || (S.shItem && S.shItem.songFolder) || String(name).replace(/\.[a-z0-9]{1,6}$/i, ''), '나눈 음원/' + (STEM_KO[n] || n) + '.mp3', () => shGet(nm + '.s-' + SH_STEM[n] + '.mp3')));
+        try { const dec = await STEM().decode(await PCF.file('stem:' + nm + '.s-' + SH_STEM[n] + '|' + (man.rev||1), folder0 || (S.shItem && S.shItem.songFolder) || String(name).replace(/\.[a-z0-9]{1,6}$/i, ''), '나눈 음원/' + (STEM_KO[n] || n) + '.mp3', () => shGet(nm + '.s-' + SH_STEM[n] + '.mp3')));
           if (sh == null) sh = shAlignShift(ref, dec.left);
           return [dec.left, dec.right].map(ch => { const o = new Float32Array(N); o.set(ch.subarray(sh, sh + N)); return o; });
         } catch (e) { console.warn('나눈 음원 받기', n, e); return null; } }; });
@@ -23273,6 +23314,17 @@ const GPV_BOOST = (() => {
     q.gs.forEach(rememberGuest);
     stemInstSync();
   }
+  const uploadingStems=new Map();
+  function stemUploadState(){
+    const job=uploadingStems.get(AUX.stem?.key);
+    const button=document.querySelector('#auxStem [data-a="stem-upload"]');
+    if(!button)return;
+    button.disabled=!!job;
+    const split=document.querySelector('#auxStem [data-a="guitar-split"]');
+    if(split)split.disabled=!!job;
+    const note=document.getElementById('auxStemNote');
+    if(note)note.textContent=job?.message||'';
+  }
   function stemPanel() {
     bassMuteSync();
     const box = document.getElementById('auxStem'); if (!box) return;
@@ -23305,13 +23357,14 @@ const GPV_BOOST = (() => {
         h+='</div><small id="guitarStatus" role="status">'+(job?job.status:choice?'멈춘 위치에서 기타만 8초간 비교합니다.':'PC 도우미와 전용 모델 필요 · 기존 분리본 유지')+'</small>';
       }
       const missing=!special && guitarMissing();
-      h+='<div class="r"><button type="button" data-a="guitar-split">기타 포함 6악기 다시 분리</button>'+
+      h+='<div class="r"><button type="button" data-a="guitar-split">기타 포함 6악기 다시 분리</button><button type="button" data-a="stem-upload" title="현재 기기의 분리 음원으로 공유 서버의 악기별 파일을 교체합니다">분리된 음원 다시 올리기</button>'+
         (missing?'<span class="t" style="flex:1">기타가 따로 분리되지 않았어요. 원곡에서 다시 분리해 주세요.</span>':'')+'</div>';
       /* 맨 아래 파란 「모두 다」: 움직이면 악기 줄이 모두 같은 만큼 따라 움직임(전체 볼륨은 그대로) — 2026-12-06 수호: 「젤 아래에는 모두 다 한 개 넣어서 움직이면 전체볼륨 빼고 다 따라 움직이기, 파란색」 */
       { let sum = 0, c = 0; E.SOURCES.forEach(n => { sum += (AUX.mix.g[n] == null ? 1 : AUX.mix.g[n]) * 100; c++; }); const gv = Math.max(0, Math.min(200, Math.round(sum / Math.max(1, c) / 5) * 5));
         h += '<div class="r sr audio-only"><span class="t" style="font-weight:900;color:#1e5fd8">모두 다</span><span class="sa"><input type="range" min="0" max="200" step="5" value="' + gv + '" data-grp="1" data-last="' + gv + '" aria-label="악기 모두 크기" style="accent-color:#1e5fd8"><span class="v" style="min-width:48px;font-weight:900;color:#1e5fd8">' + gv + '%</span></span></div>'; }
     }
     box.innerHTML = h + '<div class="t" id="auxStemNote" style="font-weight:500" aria-live="polite"></div>';
+    if(uploadingStems.has(AUX.stem?.key))stemUploadState();
     /* 「○○ 소리로 싱크 다시 맞추기」는 싱크 칸의 「다시 맞추기」 바로 위로 (2026-12-06 수호: 「적절한 위치로」) */
     { const rr = document.getElementById('auxRestemRow'), rb = document.getElementById('auxRestemBtn'); if (rr && rb) { const on = !!(E && AUX.stem); rr.hidden = !on; if (on) rb.textContent = '🎯 ' + E.SHORT[stemForTrack()] + ' 소리로 싱크 다시 맞추기'; } }
   }
@@ -24081,6 +24134,7 @@ const GPV_BOOST = (() => {
   function stemAct(a) {
     const E = STEM(); if (!E) return;
     if (a === 'sep') { stemRun(); return; }
+    if (a === 'stem-upload') { soundStemsUpload(AUX.stem?.key,true); return; }
     if(a.startsWith('ro-')){
       if(!AUX.stem)return;
       const meta=AUX.stem;
@@ -30341,9 +30395,9 @@ const GPV_BOOST = (() => {
     catch (e) { MP3W = false; }
     return MP3W || null;
   }
-  async function stemMp3Make(key, name) {
+  async function stemMp3Make(key, name, version) {
     const E = window.StemEngine;
-    const pcm = await E.stemInt16(key, name);   // 엔진이 보관한 줄기: 스테레오 16비트, 44100Hz
+    const pcm = await E.stemInt16(key, name, version);   // 엔진이 보관한 줄기: 스테레오 16비트, 44100Hz
     if (!pcm) return null;
     const W = mp3Worker();
     if (W) { try { const id = ++MP3N, cp = pcm.slice(); return await new Promise((res, rej) => { MP3P[id] = { res, rej }; W.postMessage({ id, pcm: cp, sr: E.SR }, [cp.buffer]); }); } catch (e) { console.warn('mp3 따로 만들기 실패 — 여기서 만들어요', e); } }

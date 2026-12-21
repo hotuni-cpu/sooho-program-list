@@ -98,6 +98,7 @@ var PROGRAMS = [
   /* 10번 유튜브 다운로더 (2026-12-22 04:19 수호: 「pc버전 먼저 만들고 10번에 넣어줘 연결만 시켜주면돼」) — PC 전용.
      화면(ytdown.html)이 이 PC의 도우미 sooho-dl.py(127.0.0.1:47322, yt-dlp)를 불러 받는다. 폰·태블릿은 아직 안 됨(받는 방식 미정).
      gh + ghAlways: Claude 안 화면에서 이 PC 도우미에 닿는지 확인하지 못해서, Claude 버전에서는 늘 깃허브 주소를 새 창으로 연다 */
+  { name: '수호의 다운로더 · PC', num: 9, color: '#52861e', url: 'download9.html', upgraded: '2026-12-22 05:30', emoji: '📥', desc: 'Windows PC에서 MP4 · MP3 · M4A 저장' },
   { name: '유튜브 다운로더', num: 10, color: '#7cb342', url: 'ytdown.html', upgraded: '2026-12-22 04:20', gh: true, ghAlways: true, emoji: '⬇️', desc: '유튜브 주소로 영상(MP4)·음원(MP3) 받기 · PC 전용 (PC 도우미 필요)' },
   { name: '수호의 다운로더', num: 11, color: '#52861e', url: 'https://sooho-web11.onrender.com/', emoji: '📲', desc: '안드로이드 앱에서 직접 저장 · 웹 시험판은 유튜브 요청 제한 있음' }
 ];
@@ -114,6 +115,11 @@ PROGRAMS.forEach(function (p) {
     (function (a, p) { try { if (window.claude && window.claude.use) window.claude.use('desktop').then(function (d) { if (d && d.fs && !p.ghAlways) { a.href = p.url; a.removeAttribute('target'); a.removeAttribute('rel'); } }).catch(function () {}); } catch (e) { /* 무시 */ } })(a, p); }
   if (/^https?:/.test(a.href) && a.getAttribute('href') !== p.url || /^https?:/.test(p.url)) { a.target = '_blank'; a.rel = 'noopener'; }
   /* 갱신 직후에도 7번 화면과 캡처 엔진이 같은 판으로 열리게 한다. */
+  if (p.num === 11 && /Windows/i.test(navigator.userAgent) && !/Android/i.test(navigator.userAgent)) {
+    a.href = 'download9.html?n=11';
+    a.removeAttribute('target');
+    p.desc = 'PC 9번과 같은 저장 위치 · D:\\다운로드';
+  }
   if (p.num === 11 && /Android/i.test(navigator.userAgent)) {
     var match11 = /[#&]pkg=(kr\.sooho\.(?:app|claude))\b/.exec(location.hash);
     var pkg11 = match11 ? match11[1] : '';

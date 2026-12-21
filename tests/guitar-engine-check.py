@@ -103,3 +103,12 @@ try: api['validate_whole'](dict(repair,repair=[[2,':4 (17.1']]))
 except ValueError: pass
 else: raise AssertionError('wrong local index accepted')
 print('PASS isolated syntax repair')
+
+refine=dict(repair,refine=['prior issue'],syntax=False)
+api['validate_whole'](refine)
+assert 'RIGHT failed GP' in api['whole_payload'](refine)[0]['text']
+assert api['whole_answer'](refine,dict(bars=[[1,':1 8.3']],reasons=['slide']))['reasons']==['slide']
+try: api['validate_whole'](dict(refine,refine=[]))
+except ValueError: pass
+else: raise AssertionError('missing history')
+print('PASS paired repair with feedback')

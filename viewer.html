@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 21:58">
+  <meta name="sooho-upgrade" content="2026-12-21 22:12">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -28469,9 +28469,9 @@ const GPV_BOOST = (() => {
     $('drumInput').onchange=e=>{convertToGp(Array.from(e.target.files),true,{preferDrum:true});e.target.value='';};
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
-    S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target){
+    S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=92516a45aee4','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=87e8810f4fad','UploadProof');
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
         if(!scan||GAUGE.scan!==scan||scan.done)return;
@@ -28480,7 +28480,8 @@ const GPV_BOOST = (() => {
       };
       let checked;
       try{
-        checked=await window.UploadProof.verify({a:AT,part,tab,bytes,models,canvases,multi,current:()=>S.score===target,onStatus});
+        checked=await window.UploadProof.verify({a:AT,part,tab,bytes,models,canvases,multi,app:'viewer',
+          jobTitle:title||tab.title||target?.title||S.fileName,targetFile:target&&!S.isSample?S.curFiles?.[0]:null,current:()=>S.score===target,onStatus});
       }finally{
         if(scan && GAUGE.scan===scan){delete scan.proof;gaugeDraw();}
       }
@@ -28634,7 +28635,7 @@ const GPV_BOOST = (() => {
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
         if(opt?.part || result.tab.tuning?.length===6){
           report(null);
-          bytes=await S.uploadReview(bytes,uploadName||(/기타/.test(detected)?detected:'기타'),result.tab,result.models,result.canvases,false,target);
+          bytes=await S.uploadReview(bytes,uploadName||(/기타/.test(detected)?detected:'기타'),result.tab,result.models,result.canvases,false,target,files[0]?.name);
           if(!bytes)return;
         }
         const original=gpOriginal(files);
@@ -33436,6 +33437,7 @@ const GPV_BOOST = (() => {
     S.partsLoading=()=>!!partJob && partJob.owner===S.score && performance.now()-partJob.t<20000;   // 인터넷이 느리면 20초까지만
     S.stopPartRead=()=>{if(partJob){partJob=null;gaugeEnd('partRead');}};
     S.makeLyricSheet=owner=>sharedSheet(owner,null,[]);
+    S.applyRecoveredGuitar=(bytes,name,part)=>partAdd(bytes,name,part,'재개한 기타 검수',{selectedPart:part});
     S.partVocal = (redo) => partAdd(null, '', '보컬', '', { vocal: true, redo: redo >= 0 ? redo : -1 });
     { const ub = $('btnSheetUp'); if (ub) {
         const mk = (accept, cap, multi) => { const i = document.createElement('input'); i.type = 'file'; i.hidden = true; i.accept = accept; if (cap) i.setAttribute('capture', cap); if (multi) i.multiple = true; document.body.appendChild(i); return i; };
@@ -33511,7 +33513,7 @@ const GPV_BOOST = (() => {
                 const choice=await gpUploadChoice(ns,name,part);
                 if(!choice)throw Error('파트 선택을 취소했습니다. 기존 악보는 유지됩니다.');
                 if(proof&&choice.part!=='드럼'){
-                  data=await S.uploadReview(data,choice.part,proof.tab,proof.models,proof.canvases,false,score);
+                  data=await S.uploadReview(data,choice.part,proof.tab,proof.models,proof.canvases,false,score,name||pdf?.name);
                   if(!data)throw Error('검수 중지 · 기존 악보를 유지합니다.');
                 }
                 if(pdf)data=await gpAddSrc(data,[pdf]);
@@ -33785,6 +33787,23 @@ const GPV_BOOST = (() => {
     busy('악보 엔진을 불러오는 중…');
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
+    WORK.boot.then(async()=>{
+      const old=localStorage.getItem('sooho.guitar.progress.v1');
+      if(!localStorage.getItem('sooho.guitar.pending.v1.viewer')&&(!old||localStorage.getItem('sooho.guitar.legacy.notice')))return;
+      await loadScriptOnce('upload-proof.js?v=87e8810f4fad','UploadProof');
+      const P=window.UploadProof;
+      await P.offerReview('viewer',async()=>AT,async(out,job,meta,name)=>{
+        const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));
+        const bytes=keep?.length?zipMake(entries.concat(keep)):out;
+        const file=S.curFiles?.[0],score=S.score;
+        if(job.target&&score&&!S.isSample&&S.applyRecoveredGuitar&&await P.fileIdentity(file)===job.target){
+          const answer=await P.reviewQuestion('기타 검수를 완료했습니다.',[meta.title,meta.part+' · 전체 '+meta.count+'마디 통과',
+            '현재 악보에 이 파트를 적용할까요? 같은 파트가 있으면 교체됩니다.'],[['save','GP 파일로 저장'],['apply','파트 적용',true]]);
+          if(answer==='apply'&&score===S.score&&file===S.curFiles?.[0]&&await S.applyRecoveredGuitar(bytes,name,meta.part))return null;
+        }
+        return bytes;
+      });
+    }).catch(e=>console.warn('기타 검수 복원 안내 실패',e));
     setInterval(() => { savePos(); shoptTick(); }, 3000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') savePos(); });
     window.addEventListener('pagehide', savePos);

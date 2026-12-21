@@ -1,4 +1,3 @@
-/* Upload only. No audio, playback state, access keys or full scores are persisted here. Only verified candidate deltas stay local. */
 (function(root){
 'use strict';
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -227,7 +226,7 @@ function guitarPanel(d,part,count){
         <button type="button" data-mode="direct"><strong>AI 직접 제작</strong><span class="sub">AI가 원본에서 음표를 읽어 GP를 만듭니다. 최종 통과 후 엔진 초안과 비교해 학습합니다.</span><span class="go">AI로 시작 →</span></button>
       </div>
       <div class="sub">두 방식 모두 마지막에 전체를 다시 대조합니다. 최종 불일치가 확인되면 1마디부터 재검사하며, 통과 전에는 기존 악보를 유지합니다.</div>
-      <details><summary>자동 저장과 학습 안내</summary>이 브라우저에 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
+      <details><summary>자동 저장과 학습 안내</summary>재시작 시 계속할 수 있도록 이 브라우저에 마지막 검수의 원본 악보 이미지와 GP 초안, 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
     </section>
     <section class="work" hidden>
       <div class="live"><div class="line"><strong class="signal"></strong><span class="elapsed"></span></div>
@@ -288,6 +287,123 @@ function guitarPanel(d,part,count){
       tick();log(text);
     }
   };
+}
+// Store the last interrupted guitar review on this browser only. Never sync source pages.
+const reminderKey=app=>'sooho.guitar.pending.v1.'+app;
+function pendingReview(app){
+  try{return JSON.parse(localStorage.getItem(reminderKey(app))||'null');}catch(_){return null;}
+}
+function reviewStore(app,op,value){
+  return new Promise((resolve,reject)=>{
+    const r=indexedDB.open('sooho-local-guitar-review',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('jobs');
+    r.onerror=r.onblocked=()=>reject(Error('검수 저장소를 열 수 없습니다.'));
+    r.onsuccess=()=>{
+      const db=r.result;
+      try{
+        const tx=db.transaction('jobs',op==='get'?'readonly':'readwrite'),store=tx.objectStore('jobs');
+        const req=op==='put'?store.put(value,app):store.get(app);
+        req.onsuccess=()=>{if(op==='delete'&&req.result?.id===value)store.delete(app);};
+        tx.oncomplete=()=>{db.close();resolve(req.result);};
+        tx.onabort=()=>{db.close();reject(tx.error);};
+      }catch(e){db.close();reject(e);}
+    };
+  });
+}
+async function forgetReview(app,id){
+  if(pendingReview(app)?.id===id)localStorage.removeItem(reminderKey(app));
+  await reviewStore(app,'delete',id);
+}
+async function fileIdentity(file){
+  if(!file?.arrayBuffer)return '';
+  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).join('-');
+}
+async function saveReview(source,meta){
+  const {tab,part,bytes,multi,models,canvases}=source,pages=[];
+  for(const n of new Set(tab.bars.map(b=>b.at.page))){
+    const c=canvases[n],m=models?.[n];
+    const blob=await new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('원본 저장 실패')),'image/png'));
+    pages.push({n,blob,model:{staves:m?.staves?.map(({top,bot,gap})=>({top,bot,gap})),
+      noteBeat:{systems:m?.noteBeat?.systems?.map(({top,bot,g})=>({top,bot,g}))}}});
+  }
+  const data={timeSig:tab.timeSig,tuning:tab.tuning,title:tab.title,
+    bars:tab.bars.map(({at:{page,top,left,edge,gap}})=>({at:{page,top,left,edge,gap}}))};
+  const target=await fileIdentity(source.targetFile);
+  await reviewStore(meta.app,'put',{id:meta.id,part,bytes,multi,pages,tab:data,target,extra:source.extra});
+}
+async function openReview(job){
+  const canvases=[],models=[];
+  for(const {n,blob,model} of job.pages){
+    const img=await createImageBitmap(blob),c=document.createElement('canvas');
+    c.width=img.width;c.height=img.height;c.getContext('2d').drawImage(img,0,0);img.close();
+    canvases[n]=c;models[n]=model;
+  }
+  return {tab:job.tab,part:job.part,bytes:job.bytes,multi:job.multi,canvases,models};
+}
+function reviewQuestion(title,lines,actions){
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog');d.dataset.npSkip='';d.className='guitarContinue';
+    d.style.cssText='box-sizing:border-box;width:min(465px,93vw);max-height:90dvh;overflow:auto;border:1px solid #b7d896;border-radius:18px;box-shadow:0 12px 52px #142d2d44;background:#fff;color:#183529;padding:22px;text-align:left;font:14px/1.55 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere';
+    const heading=document.createElement('strong'),box=document.createElement('div'),row=document.createElement('div');
+    heading.style.fontSize='19px';heading.textContent=title;d.setAttribute('aria-label',title);
+    box.style.cssText='margin:14px 0;padding:14px;background:#f2fbe6;border-radius:12px;white-space:pre-line';
+    box.textContent=lines.join('\n');
+    row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end';
+    for(const [key,label,main] of actions){
+      const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.action=key;
+      b.style.cssText='padding:10px 14px;border-radius:9px;border:1px solid #b6cda7;color:#183529;font-weight:600;height:auto;width:auto;background:'+(main?'#bcf379':'white');
+      b.onclick=()=>d.close(key);row.append(b);
+    }
+    d.append(heading,box,row);d.onclose=()=>{d.remove();resolve(d.returnValue);};
+    document.body.append(d);d.showModal();
+  });
+}
+async function offerReview(app,load,finish){
+  const meta=pendingReview(app);
+  if(!meta){
+    try{
+      const old=JSON.parse(localStorage.getItem('sooho.guitar.progress.v1')||'[]');
+      if(!localStorage.getItem('sooho.guitar.legacy.notice')&&old.some(([,v])=>v?.n===1)){
+        const reply=await reviewQuestion('이전 버전의 기타 검수를 계속하시겠습니까?',
+          ['1차 확인 기록이 남아 있습니다. 이전 버전에는 곡 제목과 원본이 저장되지 않았습니다.',
+           '같은 원본과 제작 방식을 선택하고 ‘저장한 마디부터 이어서 검사’를 켜 두세요.'],
+          [['later','나중에'],['ok','확인',true]]);
+        if(reply==='ok')localStorage.setItem('sooho.guitar.legacy.notice','1');
+      }
+    }catch(_){}
+    return;
+  }
+  if(meta.app!==app||document.querySelector('dialog.gpBrief[open],dialog.guitarContinue[open]'))return;
+  const lines=[meta.title,meta.part+' · '+(meta.direct?'AI 직접 제작':'엔진 제작 + AI 교정'),
+    '1차 확인 '+meta.first+'/'+meta.count+'마디  ·  최종 통과 '+meta.final+'/'+meta.count+'마디',
+    meta.remaining?'다음 검사 · '+meta.remaining:'',
+    '마지막 저장 '+new Date(meta.at).toLocaleString('ko-KR'),
+    meta.ready?'계속하면 PC 아스트라를 통해 원본과 주변 마디, GP 이미지 및 음표 정보를 OpenAI에 전송하고 구독 사용량이 소모됩니다.':
+      '자동 복원 자료가 없어 원본을 다시 열고 같은 방식으로 이어서 검사해 주세요.'].filter(Boolean);
+  const reply=await reviewQuestion('중지한 기타 검수를 계속하시겠습니까?',lines,[
+    ['remove','기록 삭제'],['later','나중에'],...(meta.ready?[['resume','계속하기',true]]:[])]);
+  if(reply==='remove'){
+    if(await reviewQuestion('이어하기 자료를 삭제할까요?',['이 기기의 재개용 악보와 알림만 삭제합니다. 마디별 기록과 학습 데이터는 유지합니다.'],[['cancel','취소'],['yes','삭제']])==='yes')await forgetReview(app,meta.id);
+    return;
+  }
+  if(reply!=='resume'||pendingReview(app)?.id!==meta.id)return;
+  try{
+    const job=await reviewStore(app,'get');
+    if(!job||job.id!==meta.id)throw Error('저장된 원본을 찾지 못했습니다. 같은 원본을 다시 열어 주세요.');
+    const restored=await openReview(job),a=await load();
+    if(pendingReview(app)?.id!==meta.id)return;
+    const out=await verify({...restored,a,app,resuming:meta,current:()=>pendingReview(app)?.id===meta.id});
+    if(!out)return;
+    const name=meta.title.replace(/[\\/:*?"<>|]/g,'_')+' - '+meta.part+'.gp';
+    const ready=await finish(out,job,meta,name);
+    if(ready){
+      const url=URL.createObjectURL(new Blob([ready],{type:'application/octet-stream'})),link=document.createElement('a');
+      link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    await forgetReview(app,meta.id);
+  }catch(e){
+    await reviewQuestion('검수 기록을 유지했습니다.',[String(e.message||e)], [['ok','확인']]);
+  }
 }
 async function verify(source){
   const {a,part,tab,current}=source;
@@ -553,8 +669,21 @@ async function verify(source){
     source.onStatus?.(brief,state);
   }
   const activeIds=[],needsReview=new Set();
+  let pending=source.resuming||null;
+  function remember(){
+    if(!pending||!initialized)return;
+    try{
+      if(pendingReview(pending.app)?.id!==pending.id)return;
+      const first=matches.size+passed.size;
+      const remaining=tab.bars.map((_,i)=>i).filter(i=>!passed.has(i)&&(first===count||!matches.has(i)));
+      Object.assign(pending,{at:Date.now(),first,final:passed.size,
+        remaining:remaining.length?remaining.slice(0,6).map(i=>i+1).join(', ')+(remaining.length>6?' 외 '+(remaining.length-6)+'마디':'마디'):''});
+      localStorage.setItem(reminderKey(pending.app),JSON.stringify(pending));
+    }catch(_){saveError=true;}
+  }
   function updateProgress(){
     if(!panel)return;
+    remember();
     panel.paint(matches,passed,activeIds,needsReview,
       [engine,round?round+'차':'',!initialized?'':saveError?'저장 오류! 창을 닫지 마세요':'자동 저장 '+(matches.size+passed.size)+'마디',
       '복원 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디','후보 교정 '+changed.size+'마디',
@@ -563,7 +692,11 @@ async function verify(source){
   }
   status('미통과 마디만 다시 판독합니다.','idle');
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
-  const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();resolve(d.returnValue==='ok'&&current()&&passed.size===count?bytes:null);};});
+  const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();
+    const done=d.returnValue==='ok'&&current()&&passed.size===count;
+    if(done&&pending&&!source.resuming)forgetReview(pending.app,pending.id).catch(()=>{});
+    else remember();
+    resolve(done?bytes:null);};});
   stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
   d.oncancel=e=>{e.preventDefault();stop.click();};
   if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
@@ -580,6 +713,17 @@ async function verify(source){
     }else start.hidden=true;
     start.disabled=true;
     if(!count){status('원본 마디가 없습니다. 적용 보류','wait');return;}
+    if(panel&&source.app&&!pending){
+      pending={id:run,app:source.app,title:String(source.jobTitle||tab.title||'제목 없는 악보').slice(0,180),
+        part,direct,count,first:0,final:0,at:Date.now(),ready:false};
+      status('이어서 검사할 악보를 이 브라우저에 저장합니다.','connect');
+      try{
+        await saveReview(source,pending);
+        pending.ready=true;
+      }catch(_){panel.log('재개용 원본 저장 실패 · 다음에 같은 원본을 다시 선택해 주세요.');}
+      try{localStorage.setItem(reminderKey(source.app),JSON.stringify(pending));localStorage.setItem('sooho.guitar.legacy.notice','1');}catch(_){saveError=true;}
+      if(!alive())return;
+    }
     while(alive())try{
       if(!engine)status('PC 아스트라 도우미와 검수 엔진을 확인합니다.','connect');
       const info=await call({},null,ctl.signal);
@@ -652,7 +796,8 @@ async function verify(source){
           if(direct){
             const standard=transcribe?[0,2,4]:[1,3,5];
             const more=contextReady?(transcribe?[6,8]:[7,9]):[];
-            const order=transcribe&&resumedFirst?[...more,...standard]:[...standard,...more];
+            const order=(transcribe&&resumedFirst||i===count-1&&contextReady&&info.guitarContextEngine!=='TAB-2.4')?
+              [...more,...standard]:[...standard,...more];
             const choices=order.filter(m=>!tried.get(i)?.has(m));
             if(!choices.length){reads.set(i,methods.length);continue;}
             plan.set(i,choices[0]);
@@ -685,7 +830,7 @@ async function verify(source){
           const retry=guitar?ids.map(i=>blocked.has(i)?2:seen.has(i)?1:0):null;
           const master=st.bars[ids[0]].masterBar;
           const extra=method>=6?{context:{image:contextImage(source,ids[0],method>=8),
-            meter:[master.timeSignatureNumerator,master.timeSignatureDenominator]}}:{};
+            terminal:ids[0]===count-1,meter:[master.timeSignatureNumerator,master.timeSignatureDenominator]}}:{};
           panel?.wait(true);
           const response=await call({part,images,...(transcribe?{transcribe:true,draft:ids.map(()=>[])}:{draft}),...(retry?{retry,feedback,run,ids:ids.map(i=>i+1),method:method>=6?method-6:method,...extra}:{})},info.session,ctl.signal);
           if(!alive())break;
@@ -696,6 +841,11 @@ async function verify(source){
           for(const [j,i] of ids.entries()){
             const r=response.pages[j],style=styles.get(i)??preferred;
             if(guitar){
+              if(r.reviewedBy==='gpt-6.3-astra'&&!r.held){
+                panel.log((i+1)+'마디 · '+(r.cached?'이전 아스트라 응답 재사용':'아스트라 직접 응답')+
+                  (r.sure?(r.transcribed?' · 원본 판독':r.same?' · 일치':' · 불일치'):' · 판단 보류')+
+                  (r.reason?' · '+String(r.reason).slice(0,110):''));
+              }
               if(!tried.has(i))tried.set(i,new Set());
               tried.get(i).add(method);
               reads.set(i,direct?1:tried.get(i).size);
@@ -840,7 +990,9 @@ async function verify(source){
       status('적용 보류 · '+(e.name==='TypeError'?'PC 아스트라 도우미 연결과 원본 이미지를 확인하세요.':e.message),'error');start.disabled=false;start.hidden=false;return;
     }
   };
-  document.body.append(d);d.showModal();return finish;
+  document.body.append(d);d.showModal();
+  if(panel&&source.resuming)d.querySelector(source.resuming.direct?'[data-mode=direct]':'[data-mode=engine]').click();
+  return finish;
 }
-root.UploadProof={selectMethod,verify,row,replacement,pair,upperStaff};
+root.UploadProof={offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
 })(window);

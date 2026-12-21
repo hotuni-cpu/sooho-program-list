@@ -223,7 +223,7 @@ function guitarPanel(d,part,count){
       <div class="notice">시작하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="engine"><strong>엔진 제작 + AI 교정</strong><span class="sub">기존 엔진이 만든 악보를 AI가 교정하고, 어떤 판독법이 효과적이었는지 학습합니다.</span><span class="go">엔진으로 시작 →</span></button>
-        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">아스트라 6.3이 곡 전체를 한 번에 판독합니다. 지적된 마디만 고칩니다. PC에서 전체 기록을 대조하고 변경된 구간과 앞뒤 마디만 AI가 재검사합니다.</span><span class="go">AI로 시작 →</span></button>
+        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">아스트라 6.3이 곡 전체를 한 번에 판독합니다. 지적된 마디만 고칩니다. 최종 통과한 마디는 유지하고 미통과 마디만 AI가 다시 검사합니다.</span><span class="go">AI로 시작 →</span></button>
       </div>
       <div class="sub">두 방식 모두 마지막에 전체를 다시 대조합니다. 최종 불일치가 확인되면 1마디부터 재검사하며, 통과 전에는 기존 악보를 유지합니다.</div>
       <details><summary>자동 저장과 학습 안내</summary>재시작 시 계속할 수 있도록 이 브라우저에 마지막 검수의 원본 악보 이미지와 GP 초안, 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
@@ -882,7 +882,10 @@ async function verify(source){
         draft=job.wholeDraft;
         fix=job.wholeFix;
         legacyBase=job.wholeBase;
-        verifiedBars=Array.isArray(job.wholeAudit)?job.wholeAudit:[];
+        if((candidate||draft)&&Array.isArray(job.wholeAudit)&&job.wholeAudit.length===count){
+          verifiedBars=job.wholeAudit.map(key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key)?key:null);
+          for(const i of all)if(verifiedBars[i]){matches.delete(i);passed.add(i);}
+        }
       }
     }
     async function checkpoint(){
@@ -911,7 +914,7 @@ async function verify(source){
       attempts.set(key,attempt+1);
       needsReview.clear();
       for(const i of ids){
-        needsReview.add(i);matches.delete(i);passed.delete(i);accepted.delete(i);
+        verifiedBars[i]=null;needsReview.add(i);matches.delete(i);passed.delete(i);accepted.delete(i);
       }
       const label=issues.map(([id,topic])=>id+'마디 '+(syntax?'악보 문법':focusNames[topic])).join(' · ');
       if(attempt>=2){
@@ -921,9 +924,9 @@ async function verify(source){
         panel.log(label+' · 같은 교정 반복 · 원본과 GP 독립 재대조');
         const proof=await root.SoohoDrums.renderPartProof(candidate,a);
         if(!alive())return;
-        const around=all.filter(i=>ids.some(id=>Math.abs(id-i)<=1));
-        for(const [index,group] of [around,ids].entries()){
-          phase=index?'주법 세부 재확인':'앞뒤 마디 연결 확인';
+        const group=ids;
+        for(const index of [0,1]){
+          phase=index?'주법 세부 재확인':'미통과 마디 원본 대조';
           activeIds.splice(0,activeIds.length,...group);
           status(name+' · 독립 대조 '+(index+1)+'/2');
           const images=group.map(i=>pair(source,i,proof[i],index?2:1));
@@ -976,7 +979,7 @@ async function verify(source){
       const checking=kind==='check';
       phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===count?'전체 GP 대조':'변경 구간 대조');
       activeIds.splice(0,activeIds.length,...ids);
-      status(version+' · '+(checking?'PC 검증 기록 일치 '+(count-ids.length)+'마디 · AI 대조 '+ids.length+'마디':
+      status(version+' · '+(checking?'최종 통과 유지 '+(count-ids.length)+'마디 · AI 대조 '+ids.length+'마디'+(ids.length<=8?' ('+ids.map(i=>i+1).join(', ')+')':''):
         count+'마디 전체를 한 번에 판독합니다.'));
       const images=ids.map(i=>checking?proof[i]:pair(source,i,blank,0));
       panel.wait(true);
@@ -1015,21 +1018,20 @@ async function verify(source){
         const proof=await root.SoohoDrums.renderPartProof(candidate,a);
         if(!alive())return;
         const staff=load(candidate).tracks[0].staves[0];
-        // Reuse only an explicit AI pass on the exact same original, rendered GP and notation.
-        const pairs=all.map(i=>pair(source,i,proof[i],0));
-        const keys=await Promise.all(all.map(i=>fingerprint(i,[
-          'whole-v1',version,part,i,count,meters[i],staff.stringTuning?.tunings,
-          draft?.[i],row(staff.bars[i]),pairs[i]
-        ])));
-        if(!alive())return;
-        const dirty=new Set();
-        for(const i of all)if(verifiedBars[i]!==keys[i]){
-          for(let j=Math.max(0,i-1);j<=Math.min(count-1,i+1);j++)dirty.add(j);
-        }
-        const ids=all.filter(i=>dirty.has(i));
+        // Passes belong to this job's immutable source. Page spacing and adjacent
+        // glyphs may change on GP export, so never invalidate a pass by layout.
+        const ids=all.filter(i=>!verifiedBars[i]);
         passed.clear();matches.clear();
-        for(const i of all)(dirty.has(i)?matches:passed).add(i);
-        panel.log('GP 전체 '+count+'마디 대조 · 저장된 판정 재사용 '+passed.size+'마디 · 재검사 '+ids.length+'마디');
+        for(const i of all)(verifiedBars[i]?passed:matches).add(i);
+        const pairs=[],keys=verifiedBars.slice();
+        for(const i of ids){
+          pairs[i]=pair(source,i,proof[i],0);
+          keys[i]=await fingerprint(i,['whole-v1',version,part,i,count,meters[i],
+            staff.stringTuning?.tunings,draft?.[i],row(staff.bars[i]),pairs[i]]);
+          if(!alive())return;
+        }
+        panel.log('최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+
+          (ids.length&&ids.length<=12?' ('+ids.map(i=>i+1).join(', ')+')':''));
         for(let retry=0;ids.length&&alive();retry++){
           try{
             const audit=await request('check',pairs,retry>0,ids);

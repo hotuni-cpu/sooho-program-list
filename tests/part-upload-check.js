@@ -71,10 +71,10 @@ async function check(browser, remote = false) {
   });
   await checkVersions();
   if (remote) {
-    // 최신 3개 목록이 모두 도착한 다음, 과거의 2개 목록을 뒤늦게 돌려준다.
-    await page.waitForFunction(() => fakeR2.newest);
+    // 새 판 저장을 먼저 확인한다. r2db의 단일 요청 대기가 끝나야 갱신된 목록을 요청한다.
+    await page.waitForFunction(() => fakeR2.savedThird);
     await page.evaluate(() => fakeR2.release());
-    await page.waitForFunction(() => fakeR2.oldFinished);
+    await page.waitForFunction(() => fakeR2.oldFinished && fakeR2.freshList);
     await checkVersions();
     console.log('온라인 악보함 저장 직후 조회와 목록 응답 순서 역전 통과');
     return;
@@ -85,10 +85,14 @@ async function check(browser, remote = false) {
   // PDF 인식 결과만 모의로 넣고 파트 분리부터는 실제 변환·저장 경로로 확인한다.
   await page.evaluate(()=>{
     const {tab,viewerRecognition}=viewerTest;
+    // Conversion proof has independent rendering and cancellation coverage in upload-proof.cjs.
+    viewerTest.inspected=[];
+    window.UploadProof={verify:async o=>{viewerTest.inspected.push(o.part);return o.bytes;}};
+
     viewerRecognition.load = async () => ({recognize:async (_,opt)=>{
       if (opt.ask) throw Error('설치 질문');
       await opt.onParts({layout:{tabParts:2,bad:[],measures:8},parts:[
-        {kind:'melody',tab:tab(2)},{kind:'tab',tab:tab(5)},{kind:'tab',tab:tab(6)}]},[]);
+        {kind:'melody',tab:tab(2)},{kind:'tab',tab:tab(5)},{kind:'tab',tab:tab(6)}]},[],[document.createElement('canvas')]);
       return null;
     }});
   });
@@ -97,6 +101,7 @@ async function check(browser, remote = false) {
   const merged=await upload(1,'all',true);
   assert.deepEqual(merged.slice(0,4),[orig[0],['일렉기타 1',5],orig[2],['일렉기타 2',6]]);
   assert.equal(merged[4][0],'보컬');
+  assert.deepEqual(await page.evaluate(()=>viewerTest.inspected),['일렉기타 2','보컬','일렉기타 1','일렉기타 2']);
   assert.equal(merged.length,5);
   assert.equal(writes.filter(x=>x==='/s/main.gp').length,5);
   assert(!writes.some(x=>x.includes('wrong')));
@@ -119,13 +124,14 @@ async function mockLibrary(page) {
       if (p === '/r2/music-work' && u.searchParams.get('p') === prefix) {
         const items = [...docs.keys()].map(name => ({name}));
         if (items.length === 2) { state.held = true; await hold; state.released = true; }
+        if(items.length===3 && state.released)state.freshList=true;
         return Response.json({items});
       }
       if (p.startsWith('/r2/music-work/' + prefix)) {
         const name = p.split('/').pop();
-        if (opt.method === 'PUT') { docs.set(name,JSON.parse(opt.body)); return Response.json({}); }
+        if (opt.method === 'PUT') { docs.set(name,JSON.parse(opt.body)); if(docs.size===3)state.savedThird=true; return Response.json({}); }
         // 응답 본문을 소비한 다음 이벤트 루프에서 검사를 재개한다.
-        const key = state.released ? 'oldFinished' : docs.size === 3 ? 'newest' : '';
+        const key = state.released && state.oldFinished ? 'newList' : state.released ? 'oldFinished' : '';
         if (key) setTimeout(() => { state[key] = true; }, 0);
         return Response.json(docs.get(name));
       }

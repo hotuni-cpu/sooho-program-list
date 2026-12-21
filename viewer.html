@@ -2,7 +2,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-21 17:47">
+  <meta name="sooho-upgrade" content="2026-12-21 17:56">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2554,7 +2554,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script src="score-v3.js?v=1b02bf19311a"></script>
-<script src="drum-score.js?v=f6f97e68d59b"></script>
+<script src="drum-score.js?v=ef6027c2e308"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="tabgp.js?v=f2c6678f5bf6"></script>
 <script>
@@ -2583,7 +2583,7 @@ const viewerRecognition = (() => {
   const strum = lazy('strum-score.js?v=1', () => window.StrumScore);
   const editor = lazy('strum-editor.js?v=1', () => window.StrumEditor);
   const scan = lazy('tabscan.js?v=be2a8d01b040', () => window.TabScan);
-  const engine = lazy('score-recognition.js?v=1cb0be7afd09', () => window.SoohoRecognition);
+  const engine = lazy('score-recognition.js?v=f7673a17ed0a', () => window.SoohoRecognition);
   return {
     version: () => window.TabScan?.engine || '4.4.134',
     async chordEditor() { const [ui] = await Promise.all([editor(), diagrams()]); return ui; },
@@ -28406,6 +28406,15 @@ const GPV_BOOST = (() => {
     $('drumInput').onchange=e=>{convertToGp(Array.from(e.target.files),true,{preferDrum:true});e.target.value='';};
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
+    S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target){
+      if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
+      await loadScriptOnce('upload-proof.js?v=1','UploadProof');
+      const checked=await window.UploadProof.verify({a:AT,part,tab,bytes,models,canvases,multi,current:()=>S.score===target});
+      if(!checked||target!==S.score)return null;
+      if(checked===bytes)return bytes;
+      const entries=zipList(checked),keep=zipList(bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));
+      return keep?.length?zipMake(entries.concat(keep)):checked;
+    }
     S.convertToGp = (files, save, opt) => convertToGp(files, save, opt);
     /* 새로 변환 (2026-12-02 수호: 「새로 변환 버튼 넣어줘」): 이 악보를 만든 원본(PDF·사진)을 지금의 악보 읽는 방법으로 다시 읽어 악보를 새로 만든다.
        시간이 걸리고 지금 악보가 바뀌므로 잘못 눌러도 괜찮게 한 번 더 눌러야 시작(4초 안) */
@@ -28504,7 +28513,7 @@ const GPV_BOOST = (() => {
         }
         const result = await engine.recognize(input, {
           title, solfa: solfaOn(), fresh: !!opt?.fresh, busy:report, ask: opt?.part ? undefined : viewAsk, fileName: S.fileName,
-          onParts: !opt?.swap && S.partFiles ? (parts, models) => S.partFiles(parts, title, files, opt, models, progress) : null
+          onParts: !opt?.swap && S.partFiles ? (parts, models, canvases) => S.partFiles(parts, title, files, opt, models, progress, canvases) : null
         });
         if (!result) return;
         report('악보 파일 만드는 중…',{phase:'pack'});
@@ -28549,6 +28558,11 @@ const GPV_BOOST = (() => {
         }
         /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
            (고쳐서 저장한 숫자·가사는 맞는 자리에 다시 반영). 2026-12-02 부터 열 때 자동으로 다시 변환하지는 않는다 */
+        if(opt?.part){
+          report(null);
+          bytes=await S.uploadReview(bytes,uploadName,result.tab,result.models,result.canvases,false,target);
+          if(!bytes)return;
+        }
         const original=gpOriginal(files);
         bytes=await gpAddSrc(bytes,original.files);
         if (opt && opt.part) {
@@ -32721,7 +32735,8 @@ const GPV_BOOST = (() => {
         localStorage.setItem(key, JSON.stringify({ver: 2, todo: 1, green, from: 'pdf-parts', at: Date.now()}));
       } catch (e) { /* 저장 공간을 사용할 수 없어도 파일 생성은 계속한다. */ }
     }
-    S.partFiles = async (P, title, srcFiles, opt, models, progress) => {
+    S.partFiles = async (P, title, srcFiles, opt, models, progress, canvases) => {
+      const reviewTarget=S.score;
       const partStatus=progress?.show || busy;
       const readyParts=()=>progress ? progress.end(true) : busy(null);
       const TG = window.TabGP, parts = P.parts, tabs = parts.filter(x => x.kind === 'tab'), bass = x => x.tab.instrument === 'bass4';
@@ -32758,6 +32773,9 @@ const GPV_BOOST = (() => {
             const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);setPitchStaff(sc.tracks[0],dest,program);
             bytes=writeNarrations(new AT.exporter.Gp7Exporter().export(sc,S.api.settings),x.tab.bars.map(b=>({__narration:b.narration})));
           }
+          partStatus(null);
+          bytes=await S.uploadReview(bytes,dest,x.tab,models,canvases,true,reviewTarget);
+          if(!bytes)return true;
           bytes=await gpAddSrc(bytes,gpOriginal(srcFiles||[]).files);
           partStatus(dest+' 파트를 추가하는 중…',{phase:'merge'});
           if(await opt.part(bytes,'「'+dest+'」 파트',dest,{printedBpm:L.printedBpm,progress}))readyParts();
@@ -32790,6 +32808,11 @@ const GPV_BOOST = (() => {
           if (x.kind === 'melody') { const sc = load(bytes);
             setPitchStaff(sc.tracks[0],x.name,info.program);renum(sc);
             bytes = writeNarrations(exp(sc),x.tab.bars.map(b=>({__narration:b.narration}))); }
+          if(opt?.part){
+            partStatus(null);
+            bytes=await S.uploadReview(bytes,x.name,x.tab,models,canvases,true,reviewTarget);
+            if(!bytes)return true;
+          }
           const chk = load(bytes); if (chk.masterBars.length !== N || chk.tracks.length !== 1) throw new Error('「' + x.name + '」 파일의 마디 수가 달라요 (' + chk.masterBars.length + ' / ' + N + ')');
           out.push({ name: x.name, bytes });
         }
@@ -32941,25 +32964,31 @@ const GPV_BOOST = (() => {
         // 인쇄된 1번부터 끝까지 확인한 기타 PDF는 시각 추정이 원본 순서를 덮어쓸 수 없다.
         const pairedSource=!vocal && pairedGuitar(ns,nt,srcName);
         const numbered=!vocal && opt?.numberedBars===m && /기타/.test(part) && /\.pdf$/i.test(srcName) && Math.abs(n-m)<=1;
-        const shape=t=>t.staves[0].bars.map(bar=>bar.voices[0].beats.map(bt=>
-          [bt.duration,bt.dots,bt.tupletNumerator,bt.tupletDenominator,...bt.notes.map(x=>x.string+'-'+x.fret).sort()].join('/')).join('|'));
-        const originalGrid=(numbered || (!M && pairedSource && nearPartGrid(S.score,ns)))?shape(nt):null;
+        const shape=t=>t.staves.map(st=>st.bars.map(b=>JSON.stringify(b.voices.filter(v=>v.beats.some(bt=>!bt.isEmpty)).map(v=>v.beats.map(bt=>
+          [bt.duration,bt.dots,bt.tupletNumerator,bt.tupletDenominator,bt.graceType,...bt.notes.map(x=>[x.string,x.fret,x.realValue,x.percussionArticulation,!!x.isTieDestination,!!x.isDead,x.slideOutType,!!x.isHammerPullOrigin,!!x.isPalmMute].join('/') ).sort()])))));
+        const originalGrid=vocal?null:shape(nt);
+        function checkStoredPart(t){
+          if(!originalGrid)return;
+          const saved=shape(t);
+          if(saved.length!==originalGrid.length)throw Error('파트 단 수가 바뀌어 적용을 보류합니다.');
+          const verified=new Set();
+          for(let bi=0;bi<N;bi++){
+            const source=srcOf(bi);
+            if(source<0)continue;
+            if(verified.has(source)||originalGrid.some((bars,k)=>bars[source]!==saved[k][bi]))
+              throw Error(part+' '+(source+1)+'마디가 합치는 중 달라져 기존 악보를 유지했어요.');
+            verified.add(source);
+          }
+          if(verified.size!==m)throw Error('올린 파트의 마디가 누락되어 기존 악보를 유지했어요.');
+        }
         // 끝 쉼표가 있는 드럼 PDF와 빈 마디가 정리된 악보는 최대 두 마디 차이까지 기존 박자를 유지한다.
         const drumTail=!vocal && partBase(part)==='드럼' && /\.pdf$/i.test(srcName) &&
           m>n && m-n<=2 && nearPartGrid(S.score,ns,m-n) &&
           nt.staves.every(st=>st.bars[m-1].voices.every(v=>v.beats.every(bt=>!bt.notes.length)));
         if (!M && !vocal && (numbered || drumTail || samePartGrid(S.score,ns) ||
           ((pairedSource || /\.pdf$/i.test(srcName)) && /기타/.test(part) && nearPartGrid(S.score,ns)))) how='grid';
-        if (!M && how!=='grid' && !vocal && AUX.bytes && AUX.sync) { try {
-            busy('올린 악보를 음원에 맞추는 중…'); await new Promise(r => setTimeout(r, 30));
-            const T1 = auxScoreTimes(S.score), p1 = []; for (let i = 0; i <= n; i++) p1.push(auxBarAt(AUX.sync, T1, i));
-            const one = Object.create(ns); one.tracks = [nt]; const keepTi = S.trackIndex; let T2; S.trackIndex = 0; try { T2 = auxScoreTimes(one); } finally { S.trackIndex = keepTi; }
-            let s2 = null, by = '';
-            try { const st = STEM && STEM(), w = ({ '드럼': 'drums', '베이스': 'bass', '보컬': 'vocals', '건반': 'piano', '통기타': 'guitar', '일렉기타': 'guitar' })[partBase(part)] || '';
-              if (w && st && AUX.stem && AUX.stem.key) { const mono = await st.stemMono(AUX.stem.key, w); if (mono) { s2 = await auxSyncFromMono(mono, st.SR, T2, w); if (s2) by = w; } } } catch (e) { console.warn('악보 올리기: 나눈 소리로 맞추기', e); }
-            if (!s2) { const buf = await auxDecode(AUX.bytes); s2 = await auxSyncFromMono(auxMonoOf(buf), buf.sampleRate, T2, ''); }
-            if (s2 && Array.isArray(s2.pts) && s2.pts.length === m + 1) { M = partMap(p1, s2.pts, S.score, ns); how = 'audio'; P1 = p1; P2 = s2.pts; log.t1 = [Math.round(p1[0] * 100) / 100, Math.round(p1[n] * 100) / 100]; log.t2 = [Math.round(s2.pts[0] * 100) / 100, Math.round(s2.pts[m] * 100) / 100]; log.by = by; log.conf = s2.conf; log.off = s2.off; log.bpm = s2.bpm; }
-          } catch (e) { console.warn('악보 올리기: 음원에 맞추기', e); log.syncErr = String((e && e.message) || e).slice(0, 120); } finally { busy(null); } }
+        // 업로드 시 원본의 마디 순서를 지킨다. 음원 분석은 별도 싱크 검사에서만 한다.
+        if(!M&&!vocal)how='grid';
         if (!M) { const map = [], best = new Array(n).fill(-1); for (let j = 0; j < m; j++) { map.push(j < n ? j : -1); if (j < n) best[j] = j; } M = { map, best, bd: [] }; }
         const used = M.best.filter(j => j >= 0).length, first = M.map.findIndex(i => i >= 0), lastJ = M.map.length - 1 - M.map.slice().reverse().findIndex(i => i >= 0);
         /* 마디 늘리기 (12-15 07:05 수호: 「이전 악보보다 앞부분부터 시작된다면 앞부분 마디수를 늘리고 음원에 맞춘다. 뒷부분도 마찬가지로 악보마디수를 늘린다」)
@@ -33026,14 +33055,15 @@ const GPV_BOOST = (() => {
         let out = new AT.exporter.Gp7Exporter().export(base, S.api.settings);
         { const chk = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), tw = rep >= 0 ? tracks0 : tracks0 + 1; if (chk.masterBars.length !== N || chk.tracks.length !== tw || chk.tracks.some(t => t.staves.some(st => st.bars.length !== N))) throw new Error('새 악보 파일을 만들지 못했어요');
           if(newBpm && chk.tempo!==newBpm)throw Error('변경한 빠르기를 저장하지 못해 기존 악보를 유지했어요.');
-          if(originalGrid){
-            const saved=shape(chk.tracks[rep>=0?rep:tw-1]);
-            if(originalGrid.some((v,i)=>v!==saved[i]))throw Error('기타 PDF의 마디 위치나 음 길이가 바뀌어 기존 악보를 유지했어요.');
-          }
+          checkStoredPart(chk.tracks[rep>=0?rep:tw-1]);
         }
         /* 올린 파트만 든 파일(공유에 「곡이름(내 악기).gp」로 올릴 것): 합친 악보에서 그 트랙만 남김 — 마디 수·빠르기는 합친 악보와 같다 */
         let partOnly = null; if (!vocal) { try { const one = AT.importer.ScoreLoader.loadScoreFromBytes(out, S.api.settings), keepT = one.tracks[rep >= 0 ? rep : one.tracks.length - 1]; one.backingTrack=undefined; one.tracks.length = 0; keepT.index = 0; one.tracks.push(keepT);
             partOnly = new AT.exporter.Gp7Exporter().export(one, S.api.settings); if (AT.importer.ScoreLoader.loadScoreFromBytes(partOnly, S.api.settings).masterBars.length !== N) partOnly = null; } catch (e) { console.warn('악보 올리기: 파트만 든 파일', e); partOnly = null; } }
+        if(!vocal){
+          if(!partOnly)throw Error('개별 파트 파일 검사 실패 · 기존 악보를 유지합니다.');
+          checkStoredPart(AT.importer.ScoreLoader.loadScoreFromBytes(partOnly,S.api.settings).tracks[0]);
+        }
         /* 파일 안의 다른 것(보컬 자막 등 악보 밖 기록)은 그대로 옮긴다 */
         try { const e0 = zipList(before), e1 = zipList(out); if (e0 && e1) { const have = new Set(e1.map(e => e.name)), add = e0.filter(e => !have.has(e.name)); if (add.length) out = zipMake(e1.concat(add)); } } catch (e) { console.warn('악보 올리기: 파일 안 기록 옮기기', e); }
         readNarrations(bytes,ns.masterBars);
@@ -33375,7 +33405,7 @@ const GPV_BOOST = (() => {
           win.addEventListener('cancel',e=>{e.preventDefault();close()});
           back.onclick=close;
           const freeSound=()=>!AUX.bytes&&!AUX.busy&&!S.score?.backingTrack?.rawAudioFile?.length;
-          async function apply({bytes,name,pdf,audio,printedBpm}){
+          async function apply({bytes,name,pdf,audio,proof,printedBpm}){
             if(!current())throw Error('다른 곡이 열렸어요. 창을 닫고 곡을 확인해 주세요.');
             if(applying||PART.reading||PART.busy)throw Error('다른 악보를 처리 중입니다. 끝난 뒤 다시 누르세요.');
             if(audio)audio=new File([audio],audio.name,{type:audio.type});
@@ -33406,6 +33436,10 @@ const GPV_BOOST = (() => {
                 const ns=AT.importer.ScoreLoader.loadScoreFromBytes(data,S.api.settings);
                 const choice=await gpUploadChoice(ns,name,part);
                 if(!choice)throw Error('파트 선택을 취소했습니다. 기존 악보는 유지됩니다.');
+                if(proof&&choice.part!=='드럼'){
+                  data=await S.uploadReview(data,choice.part,proof.tab,proof.models,proof.canvases,false,score);
+                  if(!data)throw Error('검수 중지 · 기존 악보를 유지합니다.');
+                }
                 if(pdf)data=await gpAddSrc(data,[pdf]);
                 await add(data,'커버 동영상 '+ns.masterBars.length+'마디',choice.part,{sourceIndex:choice.sourceIndex,printedBpm});
               }else if(pdf){

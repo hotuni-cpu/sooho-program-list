@@ -95,3 +95,15 @@ for bad in [dict(song,name='C:/test.mp4'),dict(song,images=['bad']),dict(song,ex
     except ValueError:continue
     raise AssertionError(bad)
 print('PASS song evidence and filename validation')
+
+# Upload comparisons use an ordered, bounded numeric transcript and independent verdicts.
+for part in api['SCORE_PARTS']:
+    body=dict(part=part,images=['data:image/jpeg;base64,/9j/'],draft=[[[4,0,0,[[3,12,'slide']]]]])
+    api['validate_score'](body)
+    page=dict(same=False,sure=True,reason='셋잇단음',beats=[[8,0,3,[[2,7,'pm']]]])
+    assert api['score_answer'](body,dict(pages=[page]))['pages']==[page]
+    for broken in [[],[dict(page,sure=1)],[dict(page,beats=[[8,0,3,[[3,'injected','']]]])]]:
+        try: api['score_answer'](body,dict(pages=broken))
+        except ValueError: continue
+        raise AssertionError(broken)
+print('PASS upload proof verdicts and invalid inputs')

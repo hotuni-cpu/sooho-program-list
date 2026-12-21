@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-21 17:40">
+<meta name="sooho-upgrade" content="2026-12-21 17:56">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -295,7 +295,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=1b02bf19311a"></script>
-<script src="drum-score.js?v=f6f97e68d59b"></script>
+<script src="drum-score.js?v=ef6027c2e308"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="capture7-tab.js?v=ee1770d64755"></script>
 <script src="tabgp.js?v=f2c6678f5bf6"></script>
@@ -2689,7 +2689,7 @@ async function buildTabGP(captured){
       }
       if(!plan.ranges.length && !partial && vt.length >= 4 && S.vdur > 0) extra.push(['Content/sooho-sync/video.json', new TextEncoder().encode(JSON.stringify({ v: 1, video: S.fileName || '', dur: Math.round(S.vdur * 100) / 100, t: vt }))]); }catch(errV){ console.warn('영상 시각 넣기', errV); }
     const bytes=writeTabGP(gpTab,extra);
-    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,printedBpm:rec.tab.report?.printedBpm};
+    return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,proof:{tab:gpTab,models:rec.models,canvases:S.lines.map(s=>s.rsrc||s.src)},printedBpm:rec.tab.report?.printedBpm};
 }
 function writeTabGP(gpTab,extra){
     var ins = TabGP.INSTRUMENTS[gpTab.instrument] || TabGP.INSTRUMENTS.acoustic;
@@ -3141,7 +3141,7 @@ if(cover){
       const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
       if(captured!==S.systems||pages!==S.pages||!S.finished||S.busy||S.requestedPart!==+radio('guitar'))throw Error('악보가 바뀌었습니다. 다시 완성해 주세요.');
       if(!await cover.flush(true))throw Error('작업을 기억하지 못했습니다. 다시 적용해 주세요.');
-      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,printedBpm:result.printedBpm});
+      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,proof:result.proof,printedBpm:result.printedBpm});
     }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}
   };

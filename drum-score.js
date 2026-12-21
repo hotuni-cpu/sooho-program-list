@@ -1473,7 +1473,7 @@ function remember(mem,bars,approved,remove){
 function proofKey(m){
   return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.shared,m.bpm]);
 }
-async function renderProof(m,a){
+async function renderProof(m,a,bytes){
   if(!a)throw Error('악보 엔진을 불러오지 못했습니다.');
   const family='SoohoDrumProof';
   if(![...document.fonts].some(f=>f.family===family)){
@@ -1484,8 +1484,8 @@ async function renderProof(m,a){
   Object.assign(cfg.core,{useWorkers:false,enableLazyLoading:false,engine:'html5'});
   cfg.display.resources.smuflFontFamilyName=family;
   cfg.display.barsPerRow=3;
-  const score=a.importer.ScoreLoader.loadScoreFromBytes(toGP(m,a),cfg);
-  notation(score,a);
+  const score=a.importer.ScoreLoader.loadScoreFromBytes(bytes||toGP(m,a),cfg);
+  if(!bytes)notation(score,a);
   const renderer=new a.rendering.ScoreRenderer(cfg),rows=[];
   renderer.width=1160;
   let error;
@@ -1494,7 +1494,7 @@ async function renderProof(m,a){
   try{
     renderer.renderScore(score,[0]);
     if(error)throw error;
-    return m.bars.map((_,i)=>{
+    return score.masterBars.map((_,i)=>{
       const b=renderer.boundsLookup.findMasterBarByIndex(i)?.realBounds;
       const r=b&&rows.find(e=>b.y+b.h/2>=e.y&&b.y+b.h/2<e.y+e.height);
       if(!r||b.w<=0||b.h<=0)throw Error((i+1)+'마디 GP 화면을 확인할 수 없습니다.');
@@ -2160,5 +2160,5 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
   return null;
 }
 
-root.SoohoDrums={auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={renderPartProof:(bytes,a)=>renderProof(null,a,bytes),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

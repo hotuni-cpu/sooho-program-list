@@ -6,6 +6,7 @@ function report(request, code) {
     const host = new URL(request.origin).hostname;
     if (!/(^|\.)(youtube\.com|googlevideo\.com|googleapis\.com)$/.test(host)) return;
     console.log('11 upstream', code);
+    if (code === 403) fs.writeFileSync('/tmp/sooho-denied', '403');
     if (code === 429) fs.writeFileSync('/tmp/sooho-rate-limit', '429');
   } catch {}
 }

@@ -135,6 +135,9 @@ def cobalt_file(j,work):
     global blocked_until
     video=j['kind']=='mp4'
     limited=Path('/tmp/sooho-rate-limit')
+    # One worker runs one Cobalt job at a time. Clear markers for each request.
+    denied=Path('/tmp/sooho-denied')
+    denied.unlink(missing_ok=True)
     limited.unlink(missing_ok=True)
     payload={'url':j['url'],'downloadMode':'auto' if video else 'audio',
              'videoQuality':str(j['height']),'audioFormat':'best',
@@ -162,6 +165,8 @@ def cobalt_file(j,work):
             if limited.exists() or code=='error.api.fetch.rate' or 'rate_limit' in code or 'ratelimit' in code:
                 blocked_until=time.monotonic()+600
                 raise ValueError('유튜브 요청 제한으로 지금 받을 수 없습니다. 10분 후 다시 시도하세요.')
+            if denied.exists() and code in ('error.api.fetch.fail','error.api.fetch.critical'):
+                raise ValueError('유튜브가 11번 서버의 영상 정보 요청을 거절했습니다(HTTP 403). 파일이 생성되지 않았습니다.')
             msg='유튜브에서 로그인 또는 추가 확인을 요구했습니다.' if 'login' in code else '유튜브에서 미디어 정보를 가져올 수 없습니다.'
             raise ValueError(msg+' ('+code+')')
         link=result.get('url','')

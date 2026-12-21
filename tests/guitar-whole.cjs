@@ -34,6 +34,10 @@ const {chromium,viewerPage}=require('./viewer-browser');
            reply.bars[31]=':4 (17.1';
            reply.bars[58]=':4 (5.3';
          }else{
+           if(b.repair.length===1){
+             if(b.issues[0][1]!=='effect')throw Error('wrong dispute topic');
+             reply.bars=[b.repair[0][1]];
+           }else{
            if(b.repair.length!==2||b.meters.length!==2)throw Error('wrong repair');
            if(b.syntax)reply.bars=[music[31],music[58]];
            else{
@@ -44,11 +48,16 @@ const {chromium,viewerPage}=require('./viewer-browser');
              }
              reply.bars=[music[31],calls.length===7?music[58]:':1 8.3'];
            }
+           }
          }
        }
        else if(calls.length===3)return {ok:false,json:async()=>({error:'마디별 오류 표시 확인 실패'})};
        else if(calls.length===4){if(!b.perBar)throw Error('missing alternative check');reply.checked=[1];reply.issues=[];}
-       else{reply.checked=b.images.map((_,i)=>i+1);reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:[];}
+       else{
+         reply.checked=b.images.map((_,i)=>i+1);
+         reply.issues=calls.length===5?[[32,'effect'],[59,'fret'],[32,'rhythm']]:calls.length===9?[[2,'effect']]:[];
+         if([12,13].includes(calls.length)&&!b.perBar)throw Error('missing independent checks');
+       }
      }
      return {ok:true,json:async()=>reply};
    };
@@ -75,9 +84,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
    return {calls,corrected:b[58].voices[0].beats[0].notes[0].fret,count:b.length,bend:b[31].voices[0].beats[0].notes[0].bendPoints.length,grace:b[44].voices[0].beats[1].graceType,rest:b[63].voices[0].beats[0].isRest};
  });
  console.log(result);
- const [kind,n]=result.calls.at(-1);
+ const [kind,n]=result.calls[8];
  assert.equal(kind,'check');
  assert(n>=6&&n<64,'only modified measures, affected renderings and immediate neighbors should be checked');
- assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n]],corrected:8,count:64,bend:2,grace:2,rest:true});
+ assert.deepEqual(result,{calls:[['write',64],['write',2],['check',64],['check',64],['check',64],['write',2],['write',2],['write',2],['check',n],['write',1],['write',1],['check',3],['check',1],['check',3]],corrected:8,count:64,bend:2,grace:2,rest:true});
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

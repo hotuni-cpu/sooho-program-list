@@ -116,6 +116,17 @@ const base=path.resolve(__dirname,'..');
       check(JSON.stringify(m.bars.slice(1,3))===JSON.stringify(JSON.parse(before).slice(1,3)),'uncertain or bad instrument applied');
       click('확인하고 드럼 파트에 적용');await done;
       check(!(await D.recall(make('astra'))).applied.size,'proposal learned automatically');
+      const part=make('part'),saved=JSON.stringify(part.bars);
+      const close=D.review(part,{forPart:true});
+      while(!document.querySelector('dialog'))await new Promise(r=>setTimeout(r,10));
+      const modal=document.querySelector('dialog');
+      const byName=name=>[...modal.querySelectorAll('button')].find(b=>b.textContent===name);
+      const ai=byName('AI 원본 재검수');
+      ai.click();
+      for(let wait=0;ai.disabled&&wait<300;wait++)await new Promise(r=>setTimeout(r,10));
+      check(!ai.disabled&&part.uncertain.has(0)&&part.uncertain.has(1),'AI conflict lost');
+      check(byName('파트 적용 보류').disabled&&JSON.stringify(part.bars)===saved,'unsafe part');
+      byName('기존 악보 유지').click();check(!await close,'cancelled part');
     }finally{window.fetch=fetch0;}
     let t=await open(make());t.hit();t.approve();t.click('취소');await t.done;
     check(!(await D.recall(make())).applied.size,'cancel learned');

@@ -661,6 +661,11 @@ public class MainActivity extends Activity {
         if (!isProgramUrl(u)) u = Uri.parse(START_URL);
         return u.buildUpon().encodedFragment("soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this)).build().toString();
     }
+    static boolean downloadPage11(String url) {
+        if(url==null)return false;
+        Uri page=Uri.parse(url);
+        return isProgramUrl(page) && "/sooho-program-list/download11.html".equals(page.getPath());
+    }
     boolean yellowNavigation(WebView v, Uri u, boolean mainFrame, boolean gesture) {
         if (u == null) return true;
         if (isProgramUrl(u)) return false;
@@ -677,7 +682,11 @@ public class MainActivity extends Activity {
             if (!isProgramUrl(v.getUrl() == null ? null : Uri.parse(v.getUrl()))) return true;
             if ("files".equals(u.getHost())) openFiles(new Intent(Intent.ACTION_VIEW, u));
             else if ("download11".equals(u.getHost())) {
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u, this, Download11Activity.class)); }
+                try {
+                    Intent next=new Intent(Intent.ACTION_VIEW,u,this,Download11Activity.class);
+                    if(mainFrame && gesture && downloadPage11(v.getUrl())) Download11Activity.authorizeOnce(next);
+                    startActivity(next);
+                }
                 catch (ActivityNotFoundException e) { /* 다음 화면에서 다시 시도 */ }
             }
             return true;
@@ -710,7 +719,7 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         // 기존 웹 악보/재생 엔진을 그대로 사용하고, 목록만 내장 화면임을 알 수 있게 한다.
-        s.setUserAgentString(s.getUserAgentString() + " SoohoEmbedded/" + appVersion());
+        s.setUserAgentString(s.getUserAgentString() + " SoohoHistory11/1 SoohoEmbedded/" + appVersion());
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
@@ -776,6 +785,15 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public boolean onJsPrompt(WebView v, String url, String message, String def, android.webkit.JsPromptResult result) {
+                if("sooho-history11".equals(message) && downloadPage11(url) && downloadPage11(v.getUrl())) {
+                    try {
+                        if("history11".equals(def)){result.confirm(History11.read(MainActivity.this));return true;}
+                        if(def!=null && def.matches("trash11\\t[a-f0-9-]{36}")){
+                            result.confirm(String.valueOf(History11.remove(MainActivity.this,def.substring(8))));return true;
+                        }
+                    } catch(Exception ignored){}
+                    result.confirm("false");return true;
+                }
                 // addJavascriptInterface는 외부 iframe에도 권한을 노출하므로 쓰지 않는다.
                 // DownloadListener가 생성한 1회용 토큰과 프로그램 URL을 확인한 저장만 처리한다.
                 if (yellowDownloadToken == null || !yellowDownloadToken.equals(message)

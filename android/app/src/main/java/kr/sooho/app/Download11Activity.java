@@ -13,8 +13,15 @@ import java.lang.ref.WeakReference;
 import java.util.regex.*;
 import java.util.Locale;
 
-/** Native screen, shared by both app variants. Incoming links never start a job. */
+/** Native screen, shared by both app variants. Only user gestures in our embedded page can authorize one automatic start. */
 public class Download11Activity extends Activity {
+    private static String oneTime;
+    private static long issued;
+    static void authorizeOnce(Intent i){
+        oneTime=java.util.UUID.randomUUID().toString();
+        issued=SystemClock.elapsedRealtime();
+        i.putExtra("local11",oneTime);
+    }
     private EditText address;
     private RadioGroup formats;
     private Spinner quality,rate;
@@ -144,6 +151,10 @@ public class Download11Activity extends Activity {
                     if(n==0)for(int x=0;x<HEIGHTS.length;x++)if(String.valueOf(HEIGHTS[x]).equals(q))quality.setSelection(x);
                     if(n==1)for(int x=0;x<RATES.length;x++)if(RATES[x].equals(q))rate.setSelection(x);
                 }
+            }
+            if(oneTime!=null && oneTime.equals(i.getStringExtra("local11")) && SystemClock.elapsedRealtime()-issued<15000){
+                oneTime=null;i.removeExtra("local11");
+                if(task==null && u.getQueryParameter("url")!=null && u.getQueryParameter("format")!=null)begin();
             }
             if("7".equals(u.getQueryParameter("from"))){formats.check(1100);seven.setChecked(true);review.setChecked(false);}
         }

@@ -247,7 +247,7 @@ function guitarPanel(d,part,count){
       <div class="notice">AI 방식을 선택하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
-        <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. 교정 결과가 같으면 미해결로 표시하고 GP 초안을 자동 저장합니다. 새로고침하면 진행 중인 정밀 검사를 이어갑니다.</span><span class="go">정밀 제작 시작 →</span></button>
+        <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. PC에서는 초안을 보관하고 미해결 마디만 확대 대조합니다. 통과하거나 중지할 때까지 재시도하며 구독 사용량이 계속 소모됩니다.</span><span class="go">정밀 제작 시작 →</span></button>
       </div>
       <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
       <section style="padding:10px 0">
@@ -356,7 +356,7 @@ async function fileIdentity(file){
   if(!file?.arrayBuffer)return '';
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).join('-');
 }
-async function saveReview(source,meta){
+async function saveReview(source,meta,layout={}){
   const {tab,part,bytes,multi,models,canvases}=source,pages=[];
   for(const n of new Set(tab.bars.map(b=>b.at.page))){
     const c=canvases[n],m=models?.[n];
@@ -367,7 +367,7 @@ async function saveReview(source,meta){
   const data={timeSig:tab.timeSig,tuning:tab.tuning,title:tab.title,
     bars:tab.bars.map(({at:{page,top,left,edge,gap,raw,timed,n,simileOf,review}})=>({at:{page,top,left,edge,gap,raw,timed,n,simileOf,review:review?{reasons:review.reasons}:undefined}}))};
   const target=await fileIdentity(source.targetFile);
-  await reviewStore(meta.app,'put',{id:meta.id,part,bytes,multi,pages,tab:data,target,extra:source.extra});
+  await reviewStore(meta.app,'put',{id:meta.id,part,bytes,multi,pages,tab:data,target,extra:source.extra,numberedLayout:!!tab.report?.scrollMeasures,...layout});
 }
 async function openReview(job){
   const canvases=[],models=[];
@@ -517,7 +517,7 @@ async function offerReview(app,load,finish,pick,manual=false){
   reviewButton(app,load,finish,pick);
   if(localStorage.getItem(silenceKey(app))===meta.id)return;
   // Older builds left a completed correction queue at the retry prompt.
-  if(!manual&&!meta.done&&!meta.draftReady&&meta.ready&&meta.mode==='smart'&&meta.first===meta.count&&meta.final<meta.count){
+  if(!manual&&!meta.continuous&&!meta.done&&!meta.draftReady&&meta.ready&&meta.mode==='smart'&&meta.first===meta.count&&meta.final<meta.count){
     try{
       const job=await reviewStore(app,'get');
       if(pendingReview(app)?.id!==meta.id||document.querySelector('dialog.gpBrief[open],dialog.guitarContinue[open]'))return;
@@ -545,7 +545,7 @@ async function offerReview(app,load,finish,pick,manual=false){
     '1차 확인 '+meta.first+'/'+meta.count+'마디  ·  최종 통과 '+meta.final+'/'+meta.count+'마디',
     meta.draftReady?'미해결 · '+meta.draftReady:meta.remaining?'다음 검사 · '+meta.remaining:'',
     '마지막 저장 '+new Date(meta.at).toLocaleString('ko-KR'),
-    meta.done?'검수한 GP 파일을 다시 저장할 수 있습니다.':meta.ready?'계속하면 PC 아스트라를 통해 원본과 주변 마디, GP 이미지 및 음표 정보를 OpenAI에 전송하고 구독 사용량이 소모됩니다.':meta.originalId?'저장한 원본을 다시 읽어 검수를 준비합니다.':'계속하려면 원본을 다시 선택해 주세요.'].filter(Boolean);
+    meta.done?'검수한 GP 파일을 다시 저장할 수 있습니다.':meta.ready?'계속하면 원본과 GP 마디를 OpenAI에 전송합니다. 캡처 순서가 틀리면 원본 번호로 다시 구성합니다. PC 정밀 검사는 통과 또는 중지까지 구독 사용량을 소모합니다.':meta.originalId?'저장한 원본을 다시 읽어 검수를 준비합니다.':'계속하려면 원본을 다시 선택해 주세요.'].filter(Boolean);
   lines.push('‘아니요’를 누를 때만 이 작업의 안내와 버튼을 숨깁니다.');
   try{
     const reply=auto?'resume':await reviewQuestion(meta.draftReady?'저장한 GP 초안과 미해결 마디':meta.done?'완료한 기타 검수 결과를 여시겠습니까?':'중지한 기타 검수를 계속하시겠습니까?',lines,[
@@ -568,7 +568,32 @@ async function offerReview(app,load,finish,pick,manual=false){
     let job,restored,a;
     try{
       job=await reviewStore(app,'get');
-      if(job?.id===meta.id&&!meta.done){restored=await openReview(job);a=await load();}
+      if(job?.id===meta.id&&!meta.done){
+        restored=await openReview(job);a=await load(meta);
+        if(app==='viewer'&&meta.mode==='smart'&&!job.numberedLayout&&root.TabScan?.scrollPages&&
+           restored.canvases.length&&restored.canvases.every(Boolean)){
+          const pages=root.TabScan.scrollPages(restored.canvases);
+          if(pages){
+            const expected=pages.reduce((n,c)=>n+c._guitarRows.reduce((k,r)=>k+r.bars.length+1,0),0);
+            if(expected!==meta.count){
+              busy.textContent='겹친 캡처 정리 · 인쇄된 '+expected+'마디로 다시 구성합니다.';
+              const result=await root.TabScan.recognize(pages,{title:meta.title,ai:false,chords:false,lyrics:false});
+              const tab=result.tab;
+              if(tab.report.scrollMeasures!==expected||pendingReview(app)?.id!==meta.id)throw Error('마디 순서 복원 실패');
+              tab.instrument=/일렉/.test(meta.part)?'electric':'acoustic';
+              const bytes=root.TabGP.writeGp(tab);
+              if(a.importer.ScoreLoader.loadScoreFromBytes(bytes,new a.Settings()).masterBars.length!==expected)throw Error('복원한 GP 마디 수 확인 실패');
+              const next={...meta,count:expected,first:0,final:0,remaining:'',at:Date.now()};
+              delete next.draftReady;
+              restored={...result,bytes,part:meta.part};
+              await saveReview({...restored,extra:job.extra},next,{target:job.target,numberedLayout:true});
+              Object.assign(meta,next);delete meta.draftReady;
+              localStorage.setItem(reminderKey(app),JSON.stringify(meta));
+              job=await reviewStore(app,'get');
+            }
+          }
+        }
+      }
     }finally{busy.close();busy.remove();}
     if(!job||job.id!==meta.id||meta.done&&!job.result)return await recoverOriginal(app,meta,pick);
     if(pendingReview(app)?.id!==meta.id)throw Error('저장된 작업이 바뀌었습니다. 이어하기 버튼에서 다시 확인해 주세요.');
@@ -1220,6 +1245,7 @@ async function verify(source){
     if(pending?.draftReady&&!saveError){d.close('savedDraft');return true;}
     return false;
   }
+  let lastProgress=-1,stalled=0;
   const triedAudit=new Set(),unchanged=new Map();
   let retryCandidate=null,retryDraft=null,retryFix=null,retryBase=null;
   let verifiedBars=[],feedback=[],cycles=0;
@@ -1250,8 +1276,8 @@ async function verify(source){
         for(const i of job.triedAudit||[])triedAudit.add(i);
         for(const [i,t] of job.unchanged||[])unchanged.set(i,t);
         if(pending.draftReady){
-          // Only an explicit retry opens a fresh round for unresolved measures.
-          triedAudit.clear();unchanged.clear();delete pending.draftReady;
+          if(mobile||mode!=='smart'){triedAudit.clear();unchanged.clear();}
+          delete pending.draftReady;
         }
         draft=job.wholeDraft;
         fix=job.wholeFix;
@@ -1279,6 +1305,7 @@ async function verify(source){
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
+    if(pending&&mode==='smart'&&!mobile)pending.continuous=true;
     if(preview){
       preview=false;
       if(verifiedBars.length===count){
@@ -1442,6 +1469,32 @@ async function verify(source){
       await pause(delay*1000);
     }
     const attempts=new Map();
+    async function alternate(){
+      const ids=fix.recheck.slice(0,8);
+      const proof=await proofOf(candidate);
+      if(!alive())return;
+      const images=ids.map(i=>pair(source,i,proof[i],[3,2,1,0][(cycles-1)%4],true));
+      phase='미해결 마디 확대 대조';
+      activeIds.splice(0,activeIds.length,...ids);
+      status('최종 통과 '+passed.size+'/'+count+' 유지 · '+ids.map(i=>i+1).join(', ')+'마디 독립 판정 · 남은 대조 '+fix.recheck.length+'마디');
+      panel.wait(true);
+      try{
+        const reply=await send({whole:'check',images,perBar:true,meters:ids.map(i=>meters[i]),issues:[]});
+        if(!alive())return;
+        const flags=new Map(auditIssues(reply,ids).map(([id,t])=>[id-1,t]));
+        for(const i of ids){
+          if(flags.has(i))unchanged.set(i,flags.get(i));
+          else unchanged.delete(i); // A separate original-size check is still mandatory.
+        }
+      }catch(e){
+        if(!alive())return;
+        if(!(transient(e)||e.invalid||/누락|응답 형식|마디별 오류/.test(e.message)))throw e;
+        panel.log('확대 판정 미수신 · 통과 처리 없이 다음 구간 진행');
+      }finally{panel.wait(false);activeIds.length=0;}
+      const rest=fix.recheck.slice(ids.length);
+      fix=rest.length?{...fix,recheck:rest}:null;
+      await checkpoint();
+    }
     async function correct(queue,syntax){
       // Keep every finding for a measure together. Persist the remaining queue after each response.
       const reference=candidate||fix.reference;
@@ -1462,6 +1515,20 @@ async function verify(source){
           if(!alive())return;
           const unresolved=[...unchanged.keys()].sort((a,b)=>a-b).map(i=>i+1);
           panel.log('미해결 마디 · '+unresolved.join(', '));
+          if(!mobile){
+            stalled=passed.size>lastProgress?0:stalled+1;
+            lastProgress=passed.size;
+            const delay=stalled?Math.min(300,10*2**Math.min(stalled-1,5)):0;
+            if(delay){
+              status('미해결 '+unresolved.length+'마디 · 초안 유지 · '+delay+'초 뒤 다른 배율로 자동 대조 · 중지 가능','wait');
+              await pause(delay*1000);
+              if(!alive())return;
+            }
+            cycles++;round++;attempts.clear();triedAudit.clear();
+            fix={issues:queue,audit:true,recheck:unresolved.map(id=>id-1)};
+            await checkpoint();
+            return;
+          }
           await draftReady('반복 교정 종료 · 미해결 '+unresolved.length+'마디 · GP 초안 저장 가능 · 기존 파트 유지',candidate);
           if(!alive())return;
           triedAudit.clear();unchanged.clear();attempts.clear();
@@ -1484,6 +1551,14 @@ async function verify(source){
           await checkpoint();
           if(!alive())return;
           const note='반복 교정 종료 · 미해결 '+pendingIds.length+'마디 · 기존 파트 유지';
+          if(!mobile&&mode==='smart'){
+            attempts.clear();
+            fix={...fix,tries:{},independent:null};
+            status('박자·기호 미해결 '+pendingIds.length+'마디 · 30초 후 재판독','wait');
+            await pause(30000);
+            if(alive())await nextMethod('원본 확대 판독',true);
+            return;
+          }
           if(!reference)throw Error(note+' · 저장 가능한 GP 생성 전');
           await draftReady(note,reference);
           attempts.clear();
@@ -1563,13 +1638,13 @@ async function verify(source){
       const compare=!!(reference&&fix.audit&&version==='TAB-3.3');
       const rendered=compare?await proofOf(reference):null;
       if(!alive())return;
-      const view=[1,3,2,0][(attempt+cycles*2)%4];
+      const view=[1,3,2,0][(attempt+cycles)%4];
       const images=ids.map(i=>{
         const known=originalRows.has(i)&&keys.has(i)?studyFocus(keys.get(i),originalRows.get(i)):null;
         const prior=known||suspects.get(keys.get(i));
         const pref=({rhythm:3,rest:0,effect:3,detail:2,fret:1})[prior];
         if(pref!==undefined)guided.add(i);
-        const style=pref===undefined?view:[pref,...[1,3,2,0].filter(x=>x!==pref)][(attempt+cycles*2)%4];
+        const style=pref===undefined?view:[pref,...[1,3,2,0].filter(x=>x!==pref)][(attempt+cycles)%4];
         proofMethod(i,21+style,2);
          const wide=attempt>0||cycles>0||clipped(i)||prior==='rhythm'||prior==='effect';
         return pair(source,i,rendered?.[i]||blank,style,wide);
@@ -1659,7 +1734,7 @@ async function verify(source){
       return !suspects.has(key)&&!learned.has(key)&&[null,'same'].includes(studyFocus(key,originalRows.get(i)));
     }
     async function draftReady(note='',output=candidate,draftDiff=0){
-      if(note&&mode==='smart'&&await finishDraft(output,'자동 교정 완료'))return;
+      if(note&&mobile&&mode==='smart'&&await finishDraft(output,'모바일 자동 교정 한도 도달'))return;
       if(!alive())return;
       phase=note?'자동 교정 종료':'빠른 제작 완료';
       status(note||'AI 재검사 생략 · 원본 대조 전 · 기기 판독과 음표 차이 '+draftDiff+'마디','draft');
@@ -1708,7 +1783,8 @@ async function verify(source){
         if(fix.audit)for(const i of all)if(!failed.has(i)&&!passed.has(i)){
           if(verifiedBars[i]){matches.delete(i);passed.add(i);}else matches.add(i);
         }
-        await correct(fix.issues,fix.syntax);
+        if(fix.recheck?.length)await alternate();
+        else await correct(fix.issues,fix.syntax);
         continue;
       }
       needsReview.clear();
@@ -1803,8 +1879,10 @@ async function verify(source){
         }
         if(!alive())return;
         for(const [i,t] of unchanged)issues.push([i+1,t]);
+        if(!mobile&&mode==='smart'&&!triedAudit.size)unchanged.clear();
          proofSave(staff,true);
         if(!issues.length){
+          if(!all.every(i=>verifiedBars[i]))throw Error('최종 확인 누락 · 통과 보류');
           for(const i of all){passed.add(i);accepted.set(i,row(staff.bars[i]));}
           matches.clear();bytes=candidate;studyVerified();
           await recordDevice(staff);
@@ -1906,13 +1984,13 @@ async function verify(source){
             try{await wholeReview(info.guitarWhole,info.session,info.meterRead);}
             catch(e){if(alive()){
               activeIds.length=0;panel.wait(false);
-              if(mode==='smart'&&!mobile&&transient(e)&&!lastValidGP&&!e.invalid){
+              if(mode==='smart'&&!mobile&&(transient(e)||e.invalid||/마디별 오류|응답 형식|마디 누락|최종 확인 누락/.test(e.message))){
                 status('도우미 재연결 · 10초 후 저장한 단계부터 자동 재시도','wait');
                 await pause(10000);
                 if(alive())break;
                 return;
               }
-              if(mode==='smart'&&lastValidGP&&!mobile&&await finishDraft(lastValidGP,e.message))return;
+              // Preserve the GP and report non-retryable input or account errors in place.
               if(!alive())return;
               status('검수 중단 · '+e.message+' · 기존 악보 유지','error');
               start.textContent='검수 다시 시도';start.disabled=false;start.hidden=false;

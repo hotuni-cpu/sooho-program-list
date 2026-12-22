@@ -102,9 +102,39 @@ ready="$(grep 'ready local=true instance=' <<<"$logs" | tail -1)"
 last_created="$(grep 'created instance=' <<<"$logs" | tail -1)"
 test "${ready##*instance=}" = "${last_created##*instance=}"
 test "$before" -ge 1
-adb shell uiautomator dump /sdcard/sooho-viewer.xml >/dev/null
-adb pull /sdcard/sooho-viewer.xml /tmp/sooho-viewer.xml >/dev/null
-grep -q 'android.webkit.WebView' /tmp/sooho-viewer.xml
+# WebView's accessibility tree may be temporarily unavailable while Chromium initializes.
+# Prefer real UI tree; independently sample the actual framebuffer to reject an all-white view.
+for n in $(seq 1 5); do
+  adb shell uiautomator dump /sdcard/sooho-viewer.xml >/dev/null || true
+  if adb pull /sdcard/sooho-viewer.xml /tmp/sooho-viewer.xml >/dev/null 2>&1; then
+    if grep -q '수호의 프로그램 리스트' /tmp/sooho-viewer.xml; then
+      echo 'Native menu was not replaced by program view'; exit 1
+    fi
+    if grep -q 'android.webkit.WebView' /tmp/sooho-viewer.xml; then
+      echo 'WebView UI tree visible'; break
+    fi
+  fi
+  sleep 2
+done
+adb exec-out screencap > /tmp/sooho-viewer.raw
+python3 - <<'PY'
+import struct
+b=open('/tmp/sooho-viewer.raw','rb').read()
+w,h,fmt=struct.unpack_from('<III',b)
+offset=len(b)-w*h*4
+assert w>0 and h>0 and offset in (12,16) and fmt in (1,2), (w,h,fmt,offset)
+colors=set()
+nonwhite=0
+total=0
+for y in range(h//10,h*9//10,8):
+    for x in range(w//20,w*19//20,8):
+        rgb=tuple(b[offset+(y*w+x)*4:offset+(y*w+x)*4+3])
+        colors.add(rgb)
+        total+=1
+        if min(rgb)<240: nonwhite+=1
+assert len(colors)>10 and nonwhite/total>.02, ('blank framebuffer',len(colors),nonwhite,total)
+print('Visible viewer framebuffer:',len(colors),'colors;',round(nonwhite/total*100,1),'% nonwhite samples')
+PY
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n kr.sooho.app/.MainActivity

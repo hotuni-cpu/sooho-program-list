@@ -442,8 +442,14 @@
       best=next;back.push(from);
     });
     let d=best?best.indexOf(Math.max(...best)):0;
+    // 흐린 악보: 고른 흐름과 그대로 맞는 번호가 적으면 비우지 않고 순서대로 센다.
+    const path=[];
+    for(let i=rows.length-1,k=d;i>=0;i--){path[i]=k;k=back[i][k];}
+    const seen=rows.map((r,i)=>[r,i]).filter(([r])=>r.number);
+    const exact=seen.filter(([r,i])=>r.number.map(v=>v.indexOf(Math.max(...v))).join('')===String(at[i]+path[i])).length;
+    const sure=exact>=2&&exact>=seen.length*.5;
     for(let i=rows.length-1;i>=0;i--){
-      const prev=back[i][d];
+      const prev=sure?back[i][d]:(d=0);
       rows[i].first=at[i]+d;
       if(i&&d>prev)rows[i].missing=d-prev;
       d=prev;
@@ -1972,7 +1978,7 @@
   function partLayout(models) {
     const systems = []; let maxTabs = 0, withNb = 0;
     (models || []).forEach((m, mi) => { if (!m || !m.staves) return;
-      const nbs = ((m.noteBeat && m.noteBeat.systems) || []).slice().sort((a, b) => a.top - b.top), tabs = m.staves.slice().sort((a, b) => a.top - b.top);
+      const nbs = ((m.noteBeat && m.noteBeat.systems) || []).slice().sort((a, b) => a.top - b.top), tabs = m.staves.filter(s=>!s.restOnly).sort((a, b) => a.top - b.top);
       const head = tabs.filter(t => !nbs.length || t.top < nbs[0].top); if (head.length) systems.push({ mi, nb: null, tabs: head });
       nbs.forEach((q, k) => { const nx = nbs[k + 1], ts = tabs.filter(t => t.top > q.bot && (!nx || t.top < nx.top)); systems.push({ mi, nb: q, tabs: ts }); withNb++; if (ts.length > maxTabs) maxTabs = ts.length; }); });
     return { systems, tabParts: maxTabs, melody: withNb > 0, multi: withNb > 0 && maxTabs >= 2 && withNb >= systems.length * 0.6 };

@@ -820,7 +820,7 @@ public class MainActivity extends Activity {
                     String desc = menuField(row,"desc") + (upgraded.isEmpty() ? "" : "\n최종 업그레이드 " + upgraded);
                     final boolean outside = games;
                     yellowMenuCard(list, Integer.toString(no), menuField(row,"emoji"), name, desc, menuField(row,"color"), () -> {
-                        if (outside) { try { startActivity(new Intent(Intent.ACTION_VIEW, destination)); } catch (RuntimeException ignored) {} }
+                        if (outside) { try { startActivity(new Intent(this, GamesActivity.class)); } catch (RuntimeException ignored) {} }   // 앱 안에서 열어 Download/Jay games 에 저장 (2026-12-23)
                         else openYellowPage(destination, false);
                     });
                     count++;

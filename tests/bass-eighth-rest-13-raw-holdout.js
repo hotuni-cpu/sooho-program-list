@@ -21,4 +21,4 @@ for(const a of out){assert.equal(a.recovered,a.recoveredRight);assert.equal(a.re
 const [rest,noRest,qRest]=out;assert.equal(rest.extra,0);assert.equal(noRest.eighthTruth,0);assert.equal(qRest.eighthTruth,0);assert.equal(noRest.recovered,0);assert.equal(qRest.recovered,0);assert.equal(noRest.extra,0);assert.equal(qRest.extra,0);
 const loader=fs.readFileSync(path.resolve(__dirname,'../tabscan.js'),'utf8');
 assert(loader.includes('score-v3.js?v=7d6979b1a59a'));assert(loader.includes('score-v4.js?v=e68b680e9ee3'));
-for(const file of ['viewer.html','capture7.html','mp3tab.html'])assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=a6ff8e49b7d2'),file+' cache key');
+for(const file of ['viewer.html','capture7.html','mp3tab.html'])assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=c7c9890d3adb'),file+' cache key');

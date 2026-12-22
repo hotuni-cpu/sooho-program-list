@@ -18,7 +18,7 @@ console.log(JSON.stringify(out,null,2));
 for(const a of out){assert.equal(a.pairs,a.pairsRight);assert.equal(a.leadOne,a.leadOneRight);}
 const loader=fs.readFileSync(path.resolve(__dirname,'..','tabscan.js'),'utf8');
 assert(loader.includes('score-v4.js?v=e68b680e9ee3'));
-for(const file of ['viewer.html','capture7.html','mp3tab.html'])assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=a6ff8e49b7d2'),file+' cache key');
+for(const file of ['viewer.html','capture7.html','mp3tab.html'])assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=c7c9890d3adb'),file+' cache key');
 const stable=out.map(({ms,...x})=>x);
 assert.equal(JSON.stringify(stable),JSON.stringify([
  {id:'unseen-14-mixed',correct:355,truth:372,extra:0,exactBars:34,bars:48,twoDigitTruth:26,twoDigitFound:21,pairs:14,pairsRight:14,leadOne:6,leadOneRight:6,images:12},

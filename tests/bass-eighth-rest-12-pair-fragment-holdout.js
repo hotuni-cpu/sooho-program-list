@@ -27,5 +27,5 @@ if(base){assert(rest.eighthFound>=base[0].eighthFound);assert(rest.correct>=base
 const loader=fs.readFileSync(path.resolve(__dirname,'../tabscan.js'),'utf8');
 assert(loader.includes("score-v4.js?v=e68b680e9ee3"));
 for(const file of ['viewer.html','capture7.html','mp3tab.html'])
- assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=a6ff8e49b7d2'),file+' cache key');
+ assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=c7c9890d3adb'),file+' cache key');
 

@@ -1,0 +1,36 @@
+name: 노란 앱 배포본 재검사
+on:
+  push:
+    branches: [main]
+    paths: ['tests/yellow-android-smoke.sh', '.github/workflows/yellow-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  embedded-release-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 현재 배포된 APK 받기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p smoke-apk
+          gh release download android-app --repo "${{ github.repository }}" --pattern 'sooho-github.apk' --pattern 'version.json' --dir smoke-apk
+          cat smoke-apk/version.json
+      - name: 가상 기기 가속 권한
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: 현재 APK 오프라인 시작 및 기존 화면 복귀
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tests/yellow-android-smoke.sh smoke-apk/sooho-github.apk

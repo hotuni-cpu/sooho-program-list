@@ -76,6 +76,22 @@ async function upload(part,source,kind,name='인사.pdf'){
   await assert.rejects(c.gpUploadChoice({tracks:[track('드럼',true)]},'x.gp','일렉기타 1'),/맞는 연주 트랙/);
   await assert.rejects(c.gpUploadChoice({tracks:[track('베이스',false)]},'x.gp','드럼'),/맞는 연주 트랙/);
   let pick=await c.gpUploadChoice({tracks:[track('드럼',true),track('일렉기타 1',false)]},'x.gp','일렉기타 1');assert.equal(pick.sourceIndex,1);
+  // A six-string capture GP can carry the acoustic default even for electric parts.
+  const guitar=track('통기타',false);
+  guitar.staves[0].tuning=[64,59,55,50,45,40];
+  const gp={tracks:[guitar],title:'+ TAB',masterBars:Array(168)};
+  pick=await c.gpUploadChoice(gp,'인사(기타).gp','일렉기타 1');
+  assert.equal(pick.part,'일렉기타 1');
+  const apply=()=>c.checkUpload('인사(기타).gp','일렉기타 1',gp,guitar,null,false,90,true);
+  choices.push('cancel','same');
+  assert.equal(await apply(),false);
+  assert.match(asks.at(-1).t,/104마디가 추가/);
+  assert.equal(await apply(),true);
+  guitar.name='통기타 2';
+  assert.equal(await c.gpUploadChoice(gp,'인사.gp','일렉기타 1'),null);
+  guitar.name='통기타';guitar.staves[0].tuning=[43,38,33,28];
+  assert.equal(await apply(),false);
+  assert.match(asks.at(-1).t,/다른 파트를 선택/);
   assert(html.includes('if(!validated && rollbackFile && openedFile && S.curFiles?.[0]===openedFile)'));
   console.log('PASS: part first, source second, non-drum/explicit drum routes, cancel recovery, stale score, GP percussion safeguards; rollback guard present (render not executed)');
 })().catch(e=>{console.error(e);process.exitCode=1;});

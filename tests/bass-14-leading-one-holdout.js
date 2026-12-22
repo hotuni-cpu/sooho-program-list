@@ -17,13 +17,16 @@ const out=vm.runInContext(`(()=>{ScoreV3.templates();const out=[];for(const c of
 console.log(JSON.stringify(out,null,2));
 for(const a of out){assert.equal(a.pairs,a.pairsRight);assert.equal(a.leadOne,a.leadOneRight);}
 const loader=fs.readFileSync(path.resolve(__dirname,'..','tabscan.js'),'utf8');
-assert(loader.includes('score-v4.js?v=e68b680e9ee3'));
-for(const file of ['viewer.html','capture7.html','mp3tab.html'])assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=c7c9890d3adb'),file+' cache key');
+assert(loader.includes('score-v4.js?v=8db138fadab8'));
+for(const file of ['viewer.html','capture7.html','mp3tab.html'])assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=63e2adad32a4'),file+' cache key');
 const stable=out.map(({ms,...x})=>x);
 assert.equal(JSON.stringify(stable),JSON.stringify([
- {id:'unseen-14-mixed',correct:355,truth:372,extra:0,exactBars:34,bars:48,twoDigitTruth:26,twoDigitFound:21,pairs:14,pairsRight:14,leadOne:6,leadOneRight:6,images:12},
- {id:'unseen-14-no-rest',correct:119,truth:128,extra:0,exactBars:8,bars:16,twoDigitTruth:11,twoDigitFound:9,pairs:8,pairsRight:8,leadOne:2,leadOneRight:2,images:4},
- {id:'unseen-14-qrest',correct:116,truth:124,extra:0,exactBars:8,bars:16,twoDigitTruth:11,twoDigitFound:10,pairs:8,pairsRight:8,leadOne:1,leadOneRight:1,images:4},
+ {id:'unseen-14-mixed',correct:360,truth:372,extra:0,exactBars:38,bars:48,twoDigitTruth:26,twoDigitFound:26,pairs:19,pairsRight:19,leadOne:8,leadOneRight:8,images:12},
+ {id:'unseen-14-no-rest',correct:121,truth:128,extra:0,exactBars:10,bars:16,twoDigitTruth:11,twoDigitFound:11,pairs:10,pairsRight:10,leadOne:3,leadOneRight:3,images:4},
+ {id:'unseen-14-qrest',correct:117,truth:124,extra:0,exactBars:9,bars:16,twoDigitTruth:11,twoDigitFound:11,pairs:9,pairsRight:9,leadOne:1,leadOneRight:1,images:4},
  {id:'unseen-13-control',correct:62,truth:62,extra:0,exactBars:8,bars:8,twoDigitTruth:4,twoDigitFound:4,pairs:0,pairsRight:0,leadOne:0,leadOneRight:0,images:2},
  {id:'unseen-20-control',correct:58,truth:62,extra:0,exactBars:4,bars:8,twoDigitTruth:3,twoDigitFound:3,pairs:0,pairsRight:0,leadOne:0,leadOneRight:0,images:2}
 ]));
+// Negative control: a real closing parenthesis beside fret 1 must not become fret 11.
+context.drawParen=text=>{const q=context.SynthTab.makeBass(998877,{gap:14,restRate:0,xRate:0,width:1400,noQrest:true}),e=q.truth.bars[0].find(x=>x.notes.length),n=e.notes[0],y=q.truth.top+n.line*q.truth.gap,x=e.x,c=q.canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(x-18,y-8,36,17);c.fillStyle='#111';c.fillRect(x-18,y,36,1);c.font='bold 15px Arial';c.textAlign='center';c.textBaseline='middle';c.fillText(text,x,y+.5);return {canvas:q.canvas,x,y};};
+for(const text of ['1)','(1)','(1)']){context.parenCase=context.drawParen(text);const labels=vm.runInContext(`ScoreV4.analyze(parenCase.canvas,{first:true}).digits.filter(d=>!d.reject&&!d.ignored&&Math.abs(d.x-parenCase.x)<25&&Math.abs(d.y-parenCase.y)<8).map(d=>String(d.label))`,context);assert(!labels.includes('11'),text+' must remain parenthesized');}

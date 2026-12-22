@@ -16,7 +16,10 @@ assert.ok(made&&!/left|top/.test(made[1]),'tabscan 의 타브 없는 줄 표시�
    const {AT:a}=viewerTest,cfg=new a.Settings(),size=12,off=[0,6,7];
    const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,cfg).tracks[0].staves[0].bars;
    const bars=Array.from({length:size},(_,i)=>off.includes(i)&&mode!=='notes'?':1 r':':1 5.3');
-   const bytes=new a.exporter.Gp7Exporter().export(a.importer.ScoreLoader.loadAlphaTex(' . '+bars.join(' | '),cfg),cfg);
+   let bytes=new a.exporter.Gp7Exporter().export(a.importer.ScoreLoader.loadAlphaTex(' . '+bars.join(' | '),cfg),cfg);
+   // 실제 프로그램이 만드는 GP(마디마다 성부 4개)로 시험한다. 2026-12-23 이 차이로 저장이 멈췄다.
+   if(mode!=='meter')bytes=TabGP.writeGp({title:'x',timeSig:[4,4],tuning:[40,45,50,55,59,64],instrument:'electric',
+     bars:bars.map(t=>({beats:[{units:16,notes:t.includes('r')?[]:[{string:3,fret:5,pitch:60}],rest:t.includes('r')}]}))});
    if(mode==='meter'){
      const out=UploadProof.wholeGp(a,bytes,bars.map((t,i)=>off.includes(i)?null:':4 5.3 5.3 5.3'),false,[3,4],new Set(off));
      const got=load(out.bytes);

@@ -1,8 +1,9 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><script src="noprog.js?v=2"></script>
+<script defer src="history11-events.js?v=1"></script>
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-22 06:08">
+  <meta name="sooho-upgrade" content="2026-12-22 11:03">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18907,6 +18908,7 @@ const GPV_BOOST = (() => {
         ix.files[key] = { p: rel, size: bytes.length, at: Date.now() };
         await R.fs.writeFile(R.dir + '/목록.json', JSON.stringify(ix, null, 1));
         this.saved = (this.saved || 0) + 1; this.note('저장함');
+        window.soohoDownloadRecord?.(1,rel.split('/').pop());
       }).catch(e => { console.warn('곡 폴더에 저장', e); this.note('저장 실패: ' + String(e?.name || '') + ' ' + String(e?.message || e).slice(0, 120)); }); }, 1500);
     },
     async file(key, folder, name, load) { const had = await this.get(key); if (had) return had; const b = await load(); this.put(key, folder, name, b); return b; },
@@ -18963,6 +18965,7 @@ const GPV_BOOST = (() => {
       const bytes = gauge ? await dlbGet(key + '.audio', 6) : await shGet(key + '.audio');
       if (!bytes.length || (/^[a-f0-9]{64}$/.test(hash) && crypto.subtle &&
           await shHash(bytes) !== hash)) throw new Error('공유 음원 확인 실패');
+      window.soohoDownloadRecord?.(1,d.name||'음원.mp3',"","loaded");
       return bytes;
     };
     try { return await read(src, progress); }

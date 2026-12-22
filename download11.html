@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="sooho-upgrade" content="2026-12-22 07:18">
+<meta name="sooho-upgrade" content="2026-12-22 11:03">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>11 · 수호 전용 다운로더</title>
 <style>
@@ -77,11 +77,15 @@
   #preview:empty{display:none}#preview{display:flex;gap:12px;align-items:center;margin-top:14px;font-size:15px}
   .controls,.filters,.historyHead,.entry,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
   .controls{margin-top:16px}.go{margin:0 0 0 auto;width:170px}
-  body.pc .controls .only.pc,body.ios .controls .only.ios{display:flex;gap:12px;align-items:center}
+  body.pc .controls .only.pc,body.ios .controls .only.ios,body.android .controls .only.android{display:flex;gap:12px;align-items:center}
   .seg{background:#ffffff99;border-radius:14px;padding:4px;gap:2px}
   .seg button{background:transparent;border:0;font-weight:bold;padding:11px 16px;white-space:nowrap;font-size:15px}
   .seg button.on{background:white;box-shadow:0 2px 6px #0001}
-  .qwrap{margin:0;width:125px}
+  .qwrap{margin:0;width:148px}
+  @media(min-width:801px) and (max-width:840px){.go{width:135px}}
+  #rateHint{font-size:14px;margin:12px 0 0}
+  #sync{font-size:14px;color:var(--green);margin:0 0 8px}
+  [hidden]{display:none!important}
   .status{min-height:44px;border:none;background:transparent;margin:4px 0}
   .historyHead{justify-content:space-between;margin:18px 0 12px}
   .historyHead h2{margin:0;font-size:20px}#count{font-size:14px;font-weight:400}
@@ -118,25 +122,32 @@
     </div>
     <div id="preview"></div>
     <div class="controls">
-      <div class="only ios pc">
+      <div class="only ios pc android">
       <div class="seg" id="seg">
         <button data-kind="mp4" class="on">영상 MP4</button>
-        <button data-kind="audio" class="only pc ios">음원 MP3</button>
-        <button data-kind="m4a" class="only ios">음원 M4A</button>
+        <button data-kind="audio" class="only pc ios android">음원 MP3</button>
+        <button data-kind="m4a" class="only ios android">음원 M4A</button>
       </div>
       <div class="qwrap" id="qwrap">
 
         <select id="q" aria-label="화질">
-          <option value="1080">1080p</option>
-          <option value="720" selected>720p</option>
+          <option value="1080" selected>1080p</option>
+          <option value="720">720p</option>
           <option value="480">480p (가벼움)</option>
           <option class="only ios" value="360">360p (가장 가벼움)</option>
+        </select>
+        <select id="rate" aria-label="MP3 음질" hidden>
+          <option value="128K">128 kbps</option>
+          <option value="192K">192 kbps</option>
+          <option value="256K" selected>256 kbps</option>
+          <option value="320K">320 kbps</option>
         </select>
       </div>
     </div>
 
       <button class="go" id="go">다운로드</button>
     </div>
+    <p id="rateHint" hidden></p>
   </section>
 
   <div class="status" id="status" role="status"><span class="dot"></span><span id="msg">저장 권한이 있는 영상의 주소를 넣고 다운로드를 누르세요.</span></div>
@@ -155,8 +166,9 @@
         <button data-filter="done">완료</button><button data-filter="failed">실패</button>
       </div>
     </div>
+    <div id="sync" role="status"></div>
     <div id="list"></div>
-    <p class="historyNote">이 브라우저에 최근 200건을 기억합니다. 삭제해도 저장된 파일은 남습니다. <span id="warning"></span></p>
+    <p class="historyNote">최근 200건을 표시합니다. ‘파일 삭제’는 확인 없이 이 기기의 파일과 기록을 지웁니다. ‘기록 삭제’는 파일을 남깁니다. <span id="warning"></span></p>
   </section>
   <div class="card only ios">
     <b style="font-size:15px">아이폰·아이패드 · 처음 한 번만</b>
@@ -167,7 +179,7 @@
 
   <div class="card only android">
     <b style="font-size:15px">안드로이드</b>
-    <div class="step"><b>1</b><div><strong>다운로드</strong>를 누르면 수호 앱의 받기 화면이 열립니다. 거기서 형식과 화질을 고르고 다운로드를 누르세요.</div></div>
+    <div class="step"><b>1</b><div><strong>다운로드</strong>를 누르면 수호 앱의 받기 화면이 열립니다. 선택한 형식과 음질을 확인하고 앱에서 다운로드를 누르세요.</div></div>
     <div class="step"><b>2</b><div>앱이 없거나 예전 판이면 먼저 설치합니다.<br><a href="https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-github.apk">노란 앱 받기</a> <a href="https://github.com/hotuni-cpu/sooho-program-list/releases/download/android-app/sooho-claude.apk">주황 앱(클로드) 받기</a></div></div>
     <div class="step"><b>3</b><div>받은 파일은 <strong>Download › sooho-program › youtube</strong> 에 있습니다.</div></div>
   </div>
@@ -180,10 +192,17 @@
   var $ = function(id){ return document.getElementById(id); };
   var ua = navigator.userAgent || "";
   var device = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh|MacIntel/i.test(ua+" "+navigator.platform) && navigator.maxTouchPoints > 1) ? "ios" : /Android/i.test(ua) ? "android" : "pc";
-  $("route").textContent = {pc:"이 PC의 도우미로 저장합니다.",android:"수호 앱에서 형식과 화질을 선택하고 저장하세요.",ios:"이 기기의 a-Shell로 저장합니다. 처음이라면 아래 설치 안내를 확인하세요."}[device];
+  $("route").textContent = {pc:"이 PC의 도우미로 저장합니다.",android:"이 기기의 수호 앱으로 저장합니다.",ios:"이 기기의 a-Shell로 저장합니다. 처음이라면 아래 설치 안내를 확인하세요."}[device];
   if(device==="pc") $("q").querySelector('[value="360"]').remove();
   document.body.className = device;
   var kind = "mp4";
+  const rates=["128K","192K","256K","320K"];
+  const bitrate=()=>rates.includes($("rate").value)?$("rate").value:"256K";
+  function showRate(){
+    $("rateHint").hidden=kind!=="audio";
+    $("rateHint").textContent="MP3 예상 용량 · 4분 기준 약 "+(parseInt(bitrate(),10)*240/8000).toFixed(1)+" MB (곡 길이에 따라 달라집니다)";
+  }
+  $("rate").onchange=showRate;
   $("ver").textContent = "v" + ((document.querySelector('meta[name="sooho-upgrade"]')||{}).content||"");
   function show(cls, text){ $("status").className = "status" + (cls ? " " + cls : ""); $("msg").textContent = text; }
   // 유튜브 주소에서 영상 번호(11글자)만 꺼낸다. 아니면 빈 글.
@@ -202,9 +221,9 @@
   function iosCommand(id, kind, height){
     var link = "https://www.youtube.com/watch?v=" + id;
     var common = ' -P ~/Documents/YouTube -o "%(title).80B [%(id)s].%(ext)s" "' + link + '"';
-    if (kind === "audio") return 'yt-dlp --no-playlist -x --audio-format mp3 --audio-quality 0' + common;
+    if (kind === "audio") return 'yt-dlp --no-playlist -x --audio-format mp3 --audio-quality '+bitrate()+common.replace('].%(ext)s','] '+bitrate()+'.%(ext)s');
     if (kind === "m4a") return 'yt-dlp --no-playlist -f "ba[ext=m4a]"' + common;
-    var h = [360,480,720,1080].indexOf(height) >= 0 ? height : 720;
+    var h = [360,480,720,1080].indexOf(height) >= 0 ? height : 1080;
     return 'yt-dlp --no-playlist -f "bv*[vcodec^=avc1][height<=' + h + ']+ba[ext=m4a]/b[ext=mp4][height<=' + h + ']/b[ext=mp4]" --merge-output-format mp4' + common;
   }
   var SETUP = 'python3 -m pip install -U "yt-dlp[default]" yt-dlp-apple-webkit-jsi';
@@ -224,10 +243,11 @@
     }finally{clearTimeout(timeout);}
   }
   const key="sooho11.history.v1";
-  const labels={active:"진행 중",done:"완료",failed:"실패",app:"앱 열기 요청",unknown:"확인 필요"};
-  const formats={mp4:"MP4",audio:"MP3",m4a:"M4A",app:"앱"};
+  const labels={active:"진행 중",done:"완료",failed:"실패",app:"앱 열기 요청",loaded:"불러옴",unknown:"확인 필요"};
+  const formats={mp4:"MP4",audio:"MP3",m4a:"M4A",app:"앱",file:"파일"};
   const validId=id=>typeof id==="string" && /^[\w-]{11}$/.test(id);
   let rows=[],filter="all";
+  const localFiles=new Map();
   try{
     const saved=JSON.parse(localStorage.getItem(key)||"[]");
     if(Array.isArray(saved))rows=saved.filter(r=>r && Object.hasOwn(labels,r.state) && Object.hasOwn(formats,r.kind) && Number.isFinite(r.time));
@@ -256,8 +276,70 @@
     if(id)$("preview").append(thumbnail(id),node("strong",id));
   }
   $("url").oninput=preview;
+  const syncUrl="https://sooho-sound.hotuni.workers.dev/admin-room";
+  let shared=[],verified="",busy=false,queued=false;
+  function credential(){
+    try{return location.origin==="https://hotuni-cpu.github.io" && (sessionStorage.getItem("sooho.roomKey")||localStorage.getItem("sooho.shKey"))||"";}catch{return "";}
+  }
+  const recordKey=r=>[r.id||"",Math.round(r.time),r.kind].join(":");
+  function combined(){
+    const all=new Map();
+    if(verified && verified===credential())for(const r of shared)all.set(recordKey(r),r);
+    for(const r of rows)if(all.get(recordKey(r))?.state!=="deleted")all.set(recordKey(r),r);
+    return [...all.values()].filter(r=>!r.hidden && r.state!=="deleted").sort((a,b)=>b.time-a.time).slice(0,200);
+  }
+  function resetShared(){
+    verified="";shared=[];$("sync").textContent="";render();
+  }
+  async function syncHistory(){
+    const secret=credential();
+    if(verified!==secret)resetShared();
+    if(!secret)return;
+    if(busy){queued=true;return;}
+    busy=true;
+    async function post(action,items){
+      const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+      try{
+        const res=await fetch(syncUrl,{method:"POST",headers:{"Content-Type":"application/json"},
+          cache:"no-store",redirect:"error",credentials:"omit",signal:ctrl.signal,
+          body:JSON.stringify({key:secret,action,items})});
+        if(!res.ok)throw new Error(String(res.status));
+        const data=await res.json();
+        if(secret!==credential())throw new Error("403");
+        return data;
+      }finally{clearTimeout(timer);}
+    }
+    try{
+      if(!verified){
+        if((await post("access")).admin!==true)return;
+        verified=secret;
+      }
+      const items=rows.filter(r=>(validId(r.id)||[1,7].includes(r.source))&&(!r.hidden||r.removed)&&r.state!=="active").map(r=>({
+        id:r.id||"",time:Math.round(r.time),kind:r.kind,state:r.removed?"deleted":r.state,source:r.source||11,
+        q:r.kind==="audio"&&rates.includes(r.q)?r.q:r.kind==="mp4"&&["360","480","720","1080"].includes(r.q)?r.q:"",
+        title:r.removed?"":String(r.file||"").split(/[\\/]/).pop().replace(/[\x00-\x1f]/g,"").slice(0,120)
+      }));
+      const data=await post("downloads-sync",items);
+      if(!Array.isArray(data.rows))throw new Error("data");
+      shared=data.rows.map(r=>({...r,file:r.title,note:"관리자 공유 기록",remote:true}));
+      $("sync").textContent="관리자 기록 동기화됨 · 파일은 각 기기에만 저장됩니다.";
+      render();
+    }catch(e){
+      if(e.message==="403" || secret!==credential())resetShared();
+      else $("sync").textContent="기록 동기화 대기 중 · 연결되면 다시 시도합니다.";
+    }finally{
+      busy=false;
+      if(queued){queued=false;void syncHistory();}
+    }
+  }
+  window.addEventListener("storage",e=>{if(!e.key||e.key==="sooho.shKey"){resetShared();void syncHistory();}});
+  window.addEventListener("pageshow",()=>syncHistory());
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)void syncHistory();});
+  window.addEventListener("online",()=>syncHistory());
+  setInterval(()=>{if(!document.hidden && credential())void syncHistory();},60000);
+
   function render(){
-    const list=$("list"),visible=rows.filter(r=>!r.hidden);
+    const list=$("list"),visible=combined();
     $("count").textContent=visible.length+"건";
     list.replaceChildren();
     for(const b of document.querySelectorAll("[data-filter]"))b.setAttribute("aria-pressed",String(filter===b.dataset.filter));
@@ -265,24 +347,40 @@
       if(filter!=="all" && r.state!==filter)continue;
       const line=node("div","","entry"),info=node("div","","detail"),actions=node("div","","actions");
       info.append(node("strong",r.file||r.id||"다운로드"));
-      info.append(node("small",[new Date(r.time).toLocaleString("ko-KR"),r.kind==="mp4" && r.q?r.q+"p":"",r.note].filter(Boolean).join(" · ")));
+      info.append(node("small",[(r.source||11)+"번",new Date(r.time).toLocaleString("ko-KR"),r.kind==="mp4" && r.q?r.q+"p":rates.includes(r.q)?parseInt(r.q,10)+" kbps":"",r.note].filter(Boolean).join(" · ")));
       line.append(thumbnail(r.id,formats[r.kind]),info,node("span",labels[r.state],r.state));
       if(r.state!=="active"){
-        if(validId(r.id)){
+        if(validId(r.id)&&r.kind!=="file"){
           const retry=node("button","다시 받기");
           retry.disabled=$("go").disabled;
           retry.onclick=()=>{
             $("url").value="https://youtu.be/"+r.id;preview();
             const option=document.querySelector('[data-kind="'+r.kind+'"]');
             if(option && option.offsetWidth)option.click();
+            else if(r.kind!=="app" && device!=="android"){show("err","이 기기에서 지원하지 않는 형식입니다. 형식을 다시 선택해 주세요.");return;}
+            if(rates.includes(r.q)){$("rate").value=r.q;showRate();}
             if([...$("q").options].some(o=>o.value===r.q))$("q").value=r.q;
             $("go").click();
           };
           actions.append(retry);
         }
-        const remove=node("button","삭제");
-        remove.title="목록에서만 삭제";
-        remove.onclick=()=>{r.hidden=true;save();};
+        const token=localFiles.get(recordKey(r));
+        const remove=node("button",token?"파일 삭제":"기록 삭제");
+        remove.onclick=async event=>{
+          if(!event.isTrusted || remove.disabled)return;
+          remove.disabled=true;
+          try{
+            if(token){
+              const ok=device==="android"?await androidFiles("trash11\t"+token):(await helper("/trash11",{deleteKey:token})).ok;
+              if(ok!==true)throw new Error("파일을 삭제하지 못했습니다. 저장 폴더를 확인하세요.");
+              localFiles.delete(recordKey(r));
+            }
+            if(r.remote)rows.unshift({id:r.id,time:r.time,kind:r.kind,source:r.source,state:"done",hidden:true,removed:true});
+            else {r.hidden=true;r.removed=true;}
+            save();
+            show("done",token?"이 기기의 파일과 기록을 삭제했습니다.":"기록을 삭제했습니다. 파일은 그대로입니다.");
+          }catch(e){remove.disabled=false;failure(e);}
+        };
         actions.append(remove);line.append(actions);
       }
       list.append(line);
@@ -294,28 +392,32 @@
     rows=rows.slice(0,200);
     try{localStorage.setItem(key,JSON.stringify(rows));}
     catch{$("warning").textContent="이 브라우저에서 기록을 저장할 수 없습니다.";}
-    render();
+    render();void syncHistory();
   }
   for(const b of document.querySelectorAll("[data-filter]"))b.onclick=()=>{filter=b.dataset.filter;render();};
   function record(id){
-    const r={id,time:Date.now(),kind:device==="android"?"app":kind,q:$("q").value,state:device==="pc"?"active":"app"};
+    const r={id,source:11,time:Date.now(),kind,q:kind==="audio"?bitrate():$("q").value,state:device==="pc"?"active":"app"};
     rows.unshift(r);filter="all";save();return r;
   }
   async function loadHistory(){
     try{
       const {items}=await helper("/history");
       if(!Array.isArray(items))return;
+      localFiles.clear();
       for(const item of items){
         if(typeof item.name!=="string" || !Number.isFinite(item.mtime))continue;
-        const file=item.name, match=/\[([a-zA-Z0-9_-]{11})\](?:\.[^.]+)?$/.exec(file);
+        const file=item.name, match=/\[([a-zA-Z0-9_-]{11})\](?: (128K|192K|256K|320K))?(?:\.[^.]+)?$/.exec(file);
         const id=match?match[1]:"",time=item.mtime*1000;
         const fmt=item.ext==="m4a"?"m4a":item.kind==="audio"?"audio":"mp4";
-        if(rows.some(r=>r.file===file && (r.helperTime===time || (r.note==="PC 도우미" && r.time===time))))continue;
+        const old=rows.find(r=>r.file===file && (r.helperTime===time || (r.note==="PC 도우미" && r.time===time)));
+        const remember=r=>{if(item.deleteKey)localFiles.set(recordKey(r),item.deleteKey);};
+        if(old){remember(old);continue;}
         const local=rows.find(r=>r.file===file && r.state==="done" && !r.helperTime && r.note!=="PC 도우미" && time>=r.time-2000);
-        if(local){local.helperTime=time;continue;}
+        if(local){local.helperTime=time;remember(local);continue;}
         const pending=rows.find(r=>id && r.id===id && r.kind===fmt && ["active","unknown"].includes(r.state) && time>=r.time-2000);
         if(pending)Object.assign(pending,{state:"done",file,helperTime:time,note:""});
-        else rows.push({file,id,time,kind:fmt,state:"done",note:"PC 도우미"});
+        else rows.push({file,id,time,kind:fmt,q:item.rate||match?.[2]||"",state:"done",note:"PC 도우미"});
+        remember(pending||rows[rows.length-1]);
       }
       save();
     }catch{$("warning").textContent="PC 도우미의 이전 기록을 불러오지 못했습니다. 이 브라우저의 기록을 표시합니다.";}
@@ -323,6 +425,50 @@
   for(const r of rows)if(r.state==="active"){r.state="unknown";r.note="새로고침 후 저장 폴더를 확인해 주세요.";}
   render();
   if(device==="pc")loadHistory();
+  function androidFiles(command){
+    return new Promise((resolve,reject)=>{
+      const ws=new WebSocket("ws://127.0.0.1:47615/fs");
+      const timer=setTimeout(()=>ws.close(),6000);
+      ws.onopen=()=>ws.send(command);
+      ws.onmessage=e=>{try{resolve(JSON.parse(e.data));}catch{reject(new Error("수호 앱을 업데이트하세요."));}ws.close();};
+      ws.onclose=()=>{clearTimeout(timer);reject(new Error("수호 앱 연결을 확인하세요."));};
+    });
+  }
+  async function androidHistory(){
+    try{
+      const items=await androidFiles("history11");
+      if(!Array.isArray(items))return;
+      localFiles.clear();
+      for(const item of items){
+        const {file,time,kind,id,q,source,token}=item;
+        const exact=rows.find(r=>r.appTime===time&&r.file===file);
+        const prior=exact||rows.find(r=>!r.appTime && id && id===r.id && r.kind===kind &&
+           ((r.state==="app" && time>=r.time && time-r.time<3600000) || (r.file===file && Math.abs(time-r.time)<120000)));
+        const r=prior||{id,time,kind};
+        Object.assign(r,{file,q,source,appTime:time,state:"done"});
+        if(!prior)rows.push(r);
+        if(token)localFiles.set(recordKey(r),token);
+      }
+      save();
+    }catch{$("warning").textContent="앱의 저장 기록은 최신 수호 앱에서 11번을 열면 연결됩니다.";}
+  }
+  if(device==="android"){
+    androidHistory();
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)androidHistory();});
+  }
+  window.addEventListener("storage",e=>{
+    if(e.key!==key || !e.newValue)return;
+    try{
+      const fresh=JSON.parse(e.newValue);
+      for(const r of fresh){
+        if(!r||!Object.hasOwn(labels,r.state)||!Object.hasOwn(formats,r.kind))continue;
+        const found=rows.find(x=>recordKey(x)===recordKey(r));
+        if(!found)rows.push(r);
+        else if(found.state!=="active")Object.assign(found,r);
+      }
+      render();void syncHistory();
+    }catch{}
+  });
 
   function failure(e){
     show("err",e instanceof TypeError || e.name==="AbortError" ?
@@ -333,11 +479,13 @@
     if($("go").disabled)return;
     $("go").disabled=true;
     const entry=record(videoId(url));
-    const controls=document.querySelectorAll("#seg button,#q,#url,#pasteBtn");
+    const controls=document.querySelectorAll("#seg button,#q,#rate,#url,#pasteBtn");
     controls.forEach(b=>b.disabled=true);
-    const request={url,kind:kind==="audio"?"audio":"video",quality:$("q").value};
+    const request={url,kind:kind==="audio"?"audio":"video",quality:kind==="audio"?bitrate():$("q").value};
     show("run","PC 도우미에 연결 중입니다.");
     try{
+      if(request.kind==="audio" && !(await helper("/ping")).mp3Rates?.includes(request.quality))
+        throw new Error("이 PC의 다운로드 도우미를 음질 선택 지원 버전으로 업데이트해 주세요.");
       const job=await helper("/dl",request);
       if(!job.id)throw new Error("다운로드 작업 번호를 받지 못했습니다.");
       helper("/folder").then(d=>{if(d.path)$("folder").textContent="저장 위치 · "+d.path;}).catch(()=>{});
@@ -353,7 +501,7 @@
     }catch(e){
       failure(e);
       entry.state="failed";entry.note=$("msg").textContent;
-    }finally{$("go").disabled=false;controls.forEach(b=>b.disabled=false);save();}
+    }finally{$("go").disabled=false;controls.forEach(b=>b.disabled=false);save();if(entry.state==="done")void loadHistory();}
   }
   $("go").onclick = function(){
     var id = videoId($("url").value);
@@ -365,7 +513,7 @@
       goApp(ashell(iosCommand(id, kind, Number($("q").value))));
     } else {
       show("run", "수호 앱에서 다운로드를 눌러 주세요. 앱이 열리지 않으면 아래에서 설치하거나 업데이트하세요.");
-      goApp("sooho://download11?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id));
+      goApp("sooho://download11?url=" + encodeURIComponent("https://www.youtube.com/watch?v=" + id)+"&format="+(kind==="audio"?"mp3":kind)+"&quality="+(kind==="audio"?bitrate():$("q").value));
     }
   };
   $("iosSetup").onclick = function(){ goApp(ashell(SETUP)); };
@@ -373,7 +521,8 @@
     var b = e.target.closest("button"); if (!b) return;
     kind = b.getAttribute("data-kind");
     Array.prototype.forEach.call($("seg").children, function(x){ x.classList.toggle("on",x===b); });
-    $("qwrap").style.visibility = kind !== "mp4" ? "hidden" : "visible";       // 자리는 그대로 두고 가리기만(단추가 밀리지 않게)
+    $("qwrap").hidden=kind==="m4a";
+    $("q").hidden=kind!=="mp4";$("rate").hidden=kind!=="audio";showRate();
   };
   $("pasteBtn").onclick = function(){
     if (!navigator.clipboard || !navigator.clipboard.readText) { show("err", "이 브라우저는 붙여넣기 단추를 못 써요. 주소 칸을 길게 눌러 붙여 주세요."); return; }

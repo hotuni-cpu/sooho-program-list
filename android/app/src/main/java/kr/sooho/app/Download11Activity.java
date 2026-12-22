@@ -17,7 +17,8 @@ import java.util.Locale;
 public class Download11Activity extends Activity {
     private EditText address;
     private RadioGroup formats;
-    private Spinner quality;
+    private Spinner quality,rate;
+    private static final String[] RATES={"128K","192K","256K","320K"};
     private Button start, cancel, again;
     private CheckBox seven,review;
     private static Download11 latest;
@@ -90,12 +91,17 @@ public class Download11Activity extends Activity {
         quality=add(card,new Spinner(this));quality.setMinimumHeight(px(46));
         quality.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
                 new String[]{"최대 360p","최대 480p","최대 720p","최대 1080p","최대 1440p","최대 2160p"}));
+        rate=add(card,new Spinner(this));rate.setMinimumHeight(px(46));
+        rate.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"128 kbps · 4분 약 3.8 MB","192 kbps · 4분 약 5.8 MB","256 kbps · 4분 약 7.7 MB","320 kbps · 4분 약 9.6 MB"}));
+        rate.setSelection(2);
         seven=add(card,new CheckBox(this));seven.setText("저장 후 7번에서 영상 열기");seven.setTextColor(GREEN);
         review=add(card,new CheckBox(this));review.setText("7번 자동 검토 · 구독 한도 사용 (제목·악보 이미지 등 전송)");
         review.setTextColor(GREEN);review.setVisibility(View.GONE);
         seven.setOnCheckedChangeListener((v,on)->review.setVisibility(on?View.VISIBLE:View.GONE));
         formats.setOnCheckedChangeListener((g,id)->{
 
+            rate.setVisibility(id==1101?View.VISIBLE:View.GONE);
             quality.setVisibility(id==1100?View.VISIBLE:View.GONE);
             seven.setVisibility(id==1100?View.VISIBLE:View.GONE);
             review.setVisibility(id==1100&&seven.isChecked()?View.VISIBLE:View.GONE);
@@ -110,12 +116,12 @@ public class Download11Activity extends Activity {
         button(page,"저장 폴더 열기",v->openFolder());
         label(page,"유튜브 → 공유 → 11 · 수호의 다운로더로 주소를 보낼 수 있어요.",14);
         if(state==null)incoming(getIntent());
-        else {address.setText(state.getString("url"));formats.check(state.getInt("kind"));quality.setSelection(state.getInt("height"));seven.setChecked(state.getBoolean("seven"));review.setChecked(state.getBoolean("review"));}
+        else {address.setText(state.getString("url"));formats.check(state.getInt("kind"));quality.setSelection(state.getInt("height"));rate.setSelection(state.getInt("rate",2));seven.setChecked(state.getBoolean("seven"));review.setChecked(state.getBoolean("review"));}
         paint();
     }
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putBoolean("seven",seven.isChecked());b.putBoolean("review",review.isChecked());b.putString("url",address.getText().toString());
-        b.putInt("kind",formats.getCheckedRadioButtonId());b.putInt("height",quality.getSelectedItemPosition());
+        b.putInt("rate",rate.getSelectedItemPosition());b.putInt("kind",formats.getCheckedRadioButtonId());b.putInt("height",quality.getSelectedItemPosition());
     }
     @Override protected void onResume(){super.onResume();current=new WeakReference<>(this);paint();openPending();}
     @Override protected void onPause(){if(current.get()==this)current.clear();super.onPause();}
@@ -131,6 +137,14 @@ public class Download11Activity extends Activity {
         if(Intent.ACTION_SEND.equals(i.getAction()))fill(i.getCharSequenceExtra(Intent.EXTRA_TEXT));
         else if(i.getData()!=null&&i.getData().isHierarchical()){
             Uri u=i.getData();fill(u.getQueryParameter("url"));
+            if(task==null){
+                String f=u.getQueryParameter("format"),q=u.getQueryParameter("quality");
+                for(int n=0;n<TYPES.length;n++)if(TYPES[n].equals(f)){
+                    formats.check(1100+n);seven.setChecked(false);review.setChecked(false);
+                    if(n==0)for(int x=0;x<HEIGHTS.length;x++)if(String.valueOf(HEIGHTS[x]).equals(q))quality.setSelection(x);
+                    if(n==1)for(int x=0;x<RATES.length;x++)if(RATES[x].equals(q))rate.setSelection(x);
+                }
+            }
             if("7".equals(u.getQueryParameter("from"))){formats.check(1100);seven.setChecked(true);review.setChecked(false);}
         }
     }
@@ -164,6 +178,7 @@ public class Download11Activity extends Activity {
         }
         lastUrl=url;lastKind=formats.getCheckedRadioButtonId()-1100;lastHeight=quality.getSelectedItemPosition();
         task=new Download11(getApplicationContext(),url,TYPES[lastKind],HEIGHTS[lastHeight]);
+        task.rate=RATES[rate.getSelectedItemPosition()];
         task.sendToSeven=lastKind==0&&seven.isChecked();
         task.review=task.sendToSeven&&review.isChecked();
         status="다운로드 도구 준비 중";percent=-1;paint();
@@ -190,7 +205,7 @@ public class Download11Activity extends Activity {
     void paint(){
         boolean busy=task!=null;
         again.setVisibility(!busy&&latest!=null?View.VISIBLE:View.GONE);
-        seven.setEnabled(!busy);review.setEnabled(!busy);quality.setEnabled(!busy);
+        seven.setEnabled(!busy);review.setEnabled(!busy);quality.setEnabled(!busy);rate.setEnabled(!busy);
         for(int i=0;i<formats.getChildCount();i++)formats.getChildAt(i).setEnabled(!busy);
         start.setEnabled(!busy);start.setText(busy?"진행 중":"다운로드");
         bar.setVisibility(busy?View.VISIBLE:View.GONE);

@@ -134,7 +134,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    await page.close();continue;
  }
  if(mode==='recover'||mode==='split'){
-   assert.deepEqual(result.calls,mode==='recover'?[['write',8],['check',4],['check',4]]:[['write',14],['check',14],['write',12],['write',2],['check',2],['check',8],['check',4]]);
+   assert.deepEqual(result.calls,mode==='recover'?[['write',8],['check',4],['check',4]]:[['write',14],['check',14],['write',12],['write',6],['write',8],['check',6],['check',8]]);
    await page.close();continue;
  }
  if(['stall','early','mixed','broken'].includes(mode)){

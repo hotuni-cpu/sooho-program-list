@@ -5,14 +5,14 @@ const {chromium,viewerPage}=require('./viewer-browser');
 (async()=>{
  const browser=await chromium.launch();
  try{
- for(const mode of ['normal','shrink','resume','stubborn','unreadable','final']){
+ for(const mode of ['normal','shrink','resume','stubborn','unreadable','final','badbar','badfix']){
  const page=await viewerPage(browser);
  await page.route('**/Bravura.woff2*',r=>r.fulfill({path:path.join(__dirname,'../atfont/Bravura.woff2'),headers:{'access-control-allow-origin':'*'}}));
  await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
  const result=await page.evaluate(async mode=>{
-   const {AT:a}=viewerTest,cfg=new a.Settings(),size=['normal','shrink','resume'].includes(mode)?60:8;
+   const {AT:a}=viewerTest,cfg=new a.Settings(),size=['normal','shrink','resume','badbar'].includes(mode)?60:8;
    const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,cfg).tracks[0].staves[0].bars;
-   const tex=Array.from({length:size},(_,i)=>i===1?':4 (5.3 7.2) r 3.6{h} 5.6':i===2?':2 5.3{d} :8 7.1{pm} x.4':':1 '+(i%9+1)+'.3');
+   const tex=Array.from({length:size},(_,i)=>i===1?':4 (5.3 7.2) r 3.6{h} 5.6':i===2?':2 5.3{d} :8 7.1{pm} x.4':mode==='badbar'&&i===29?':1 22.6':':1 '+(i%9+1)+'.3');
    const bytes=new a.exporter.Gp7Exporter().export(a.importer.ScoreLoader.loadAlphaTex(' . '+tex.join(' | '),cfg),cfg);
    const canvas=document.createElement('canvas');canvas.width=900;canvas.height=280;
    const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,900,280);g.fillStyle='black';
@@ -28,12 +28,17 @@ const {chromium,viewerPage}=require('./viewer-browser');
        calls.push([b.whole,b.images.length]);
        if(calls.length>60)throw Error('endless');
        if(b.whole==='write'){
+         // 옛 도우미: 한 마디라도 형식이 틀리면 묶음 전체를 거절한다. 30번째 마디(6번 줄 22프렛)를 그런 마디로 둔다.
+         const reject={ok:false,status:400,json:async()=>({error:'전체 악보 마디 번호 또는 음표 형식 확인 실패'})};
+         if(mode==='badbar'&&b.repair.some(x=>x[1]===':1 (22.6)'))return reject;
+         if(mode==='badfix'&&(b.issues.length||b.refine))return reject;
          if(!b.refine&&!b.syntax){
            if(++writes>1&&mode==='shrink'&&b.images.length>13)return {ok:true,status:200,json:async()=>{throw Error('bad json')}};
            if(writes===2&&stop){document.querySelector('dialog.gpBrief[open] button').click();throw new DOMException('x','AbortError');}
            hints.push(...b.repair.map(x=>x[1]));
          }
          reply.bars=b.repair.map(x=>x[1]);
+         if(mode==='badfix')reply.bars[6]='?';
          if(mode==='unreadable')reply.bars=b.images.length===1?['?']:reply.bars.map((t,i)=>i===6?'?':t);
          if(mode==='stubborn'&&!b.refine)reply.bars[4]=':1 12.3';
        }else{
@@ -84,6 +89,8 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const after=result.calls.slice(result.calls.findIndex((c,i)=>c[1].includes(3)&&i>1)+1).flatMap(c=>c[1]);
    assert.ok(after.filter(i=>i===1).length===0,'통과한 마디를 다시 검사');
  }
+ if(mode==='badbar'){assert.deepEqual(result.changed,[]);assert.equal(result.note,'');assert.ok(result.calls.length<=14);}
+ if(mode==='badfix'){assert.deepEqual(result.changed,[]);assert.match(result.note,/프로그램이 읽은 대로 둔 마디 · 7/);}
  await page.close();
  }
  console.log('나눠 보내기 시험 통과');

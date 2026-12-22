@@ -1287,7 +1287,8 @@ async function verify(source){
   // decided = 의견이 갈려 AI 의 마지막 판독으로 확정, engineKept = AI 도 악보로 옮기지 못해 프로그램 판독 유지
   const decided=new Set(),engineKept=new Set(),judged=new Map();
   const batch=source.batch||24;   // 한 번에 AI 로 보내는 마디 수 (source.batch 는 시험용)
-  let writeSize=batch;
+  let writeMax=batch,badEnd=-1,fixSize=12,stuck=0,stuckAt='';
+  const badBars=new Set(),badForm=m=>/음표 형식|응답 형식|마디 번호|마디 누락|마디별 오류|최종 확인 누락/.test(m||'');
   async function wholeReview(version,session,canReadMeter){
     const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i));
     const clipped=i=>(feedback[i]||[]).some(t=>/잘[려린림렸]|잘라|경계|가려|가림|끝부분|일부만|cut off|cropp/i.test(t));
@@ -1608,7 +1609,7 @@ async function verify(source){
       const tries=fix.tries||{};
       const attempt=mode==='smart'&&fix.audit?0:fix.independent!=null?2:(tries[pendingIds[0]]||0);
       const ids=fix.independent!=null?pendingIds.slice(0,fix.groupSize||12):
-        pendingIds.filter(i=>(tries[i]||0)===attempt).slice(0,12);
+        pendingIds.filter(i=>(tries[i]||0)===attempt).slice(0,fixSize);
       if(baseline){
         const exhausted=i=>(attempts.get(i)||0)>=2;
         if(pendingIds.every(exhausted)){
@@ -1736,8 +1737,24 @@ async function verify(source){
         if(!Array.isArray(repair?.bars)||repair.bars.length!==ids.length||!repair.bars.every(t=>typeof t==='string'&&t.length))
           throw Error('부분 교정 마디 누락 · 초안 유지');
       }catch(e){
+        if(alive()&&!mobile&&mode==='smart'&&(e.invalid||badForm(e.message))){
+          // 한 마디의 형식 오류가 묶음 전체를 막지 않도록 나눠서 다시 보낸다.
+          if(ids.length>1){
+            fixSize=Math.max(1,Math.min(fixSize,ids.length)>>1);
+            for(const i of ids)attempts.set(i,(attempts.get(i)||1)-1);
+            panel.log('교정 답을 쓸 수 없음 · '+fixSize+'마디씩 다시 요청');
+            return;
+          }
+          if(!fix.audit||!reference){
+            for(const i of ids)tries[i]=attempt+1;
+            fix={...fix,tries,issues:[...rest,...issues]};
+            panel.log((ids[0]+1)+'마디 교정 답을 쓸 수 없음 · 다음 구간 진행');
+            await checkpoint();
+            return;
+          }
+        }
         if(!alive()||mobile||mode!=='smart'||!fix.audit||!reference||
-           !(transient(e)||e.invalid||/부분 교정 마디 누락|응답 형식 오류/.test(e.message)))throw e;
+           !(transient(e)||e.invalid||/부분 교정 마디 누락/.test(e.message)||badForm(e.message)))throw e;
         for(const id of ids){
           triedAudit.add(id);unchanged.set(id,issues.find(x=>x[0]===id+1)[1]);
         }
@@ -1747,6 +1764,7 @@ async function verify(source){
         return;
       }finally{panel.wait(false);activeIds.length=0;}
       if(!alive())return;
+      fixSize=Math.min(12,fixSize*2);
       if(compare)ids.forEach((id,i)=>{
         if(refine.refine[i])used++;
         const reason=repair.reasons?.[i]||'주법 및 음표 재판독';
@@ -1857,16 +1875,28 @@ async function verify(source){
       const rest=live.filter(i=>draft[i]==='');
       for(const i of live)if(draft[i]&&!passed.has(i))matches.add(i);
       if(!rest.length){matches.clear();break;}   // GP 로 옮긴 뒤 다시 센다
-      const ids=rest.slice(0,writeSize),before=ids[0]-1;
+      // 형식이 어긋난 묶음은 반씩 좁혀 그 마디만 가려내고, 지나가면 원래 크기로 보낸다.
+      const near=rest.filter(i=>i<=badEnd).length;
+      const ids=rest.slice(0,near?Math.max(1,near>>1):writeMax),before=ids[0]-1;
       // 묶음 경계의 붙임줄을 읽도록 바로 앞 마디도 보여 준다. 그 마디의 답은 쓰지 않는다.
-      const lead=draft[before]&&draft[before]!=='?'?[before]:[];
+      const lead=draft[before]&&draft[before]!=='?'&&!badBars.has(before)?[before]:[];
       let music;
       try{music=await request('write',null,false,[...lead,...ids],rest.length);}
       catch(e){
         if(!alive())return;
-        if(!(e.name==='TimeoutError'||e.invalid||e.http===503||/응답 형식|마디 번호|마디 누락/.test(e.message))||writeSize<=6)throw e;
-        writeSize=Math.max(6,writeSize>>1);
-        panel.log('응답을 받지 못함 · '+writeSize+'마디씩 다시 요청');
+        if(!(e.name==='TimeoutError'||e.invalid||e.http===503||badForm(e.message)))throw e;
+        if(ids.length===1){
+          if(!badForm(e.message)&&!e.invalid)throw e;   // 연결 문제는 저장한 곳부터 자동 재시도
+          // 한 마디만 보내도 답을 쓸 수 없으면 프로그램 판독을 넣고 넘어간다. 뒤의 원본 대조에서 AI 가 다시 본다.
+          badBars.add(ids[0]);
+          draft[ids[0]]=hintTex(engineBars.bars[ids[0]],strings);
+          panel.log((ids[0]+1)+'마디 · AI 답의 형식이 맞지 않아 프로그램 판독을 넣고 다음으로');
+          await checkpoint();
+          continue;
+        }
+        // 양이 많아 못 받은 것이면 크기를 줄이고, 형식 문제면 이 묶음 안에서만 좁힌다.
+        if(badForm(e.message))badEnd=ids.at(-1);else writeMax=Math.max(1,ids.length>>1);
+        panel.log('답을 쓸 수 없음 · '+(ids.length>>1)+'마디씩 다시 요청 · 받은 마디는 유지');
         continue;
       }
       if(!alive())return;
@@ -2098,7 +2128,11 @@ async function verify(source){
             try{await wholeReview(info.guitarWhole,info.session,info.meterRead);}
             catch(e){if(alive()){
               activeIds.length=0;panel.wait(false);
-              if(mode==='smart'&&!mobile&&(transient(e)||e.invalid||/마디별 오류|응답 형식|마디 누락|최종 확인 누락/.test(e.message))){
+              // 계정·모델·버전·원본 문제가 아니면 멈추지 않고 저장한 곳부터 잇는다. 같은 자리에서 다섯 번이면 멈춘다.
+              const at=passed.size+'/'+(retryDraft||[]).filter(Boolean).length+'/'+decided.size+'/'+engineKept.size;
+              stuck=at===stuckAt?stuck+1:0;stuckAt=at;
+              const blockedBy=/6\.3|모델|구독|크레딧|버전|로그인|권한|용량|한도|좌표|원본|도우미가 필요|마디 수/.test(e.message);
+              if(mode==='smart'&&!mobile&&(transient(e)||(!blockedBy&&stuck<5))){
                 status('도우미 재연결 · 10초 후 저장한 단계부터 자동 재시도','wait');
                 await pause(10000);
                 if(alive())break;

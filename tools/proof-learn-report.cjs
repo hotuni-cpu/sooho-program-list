@@ -26,11 +26,15 @@ for(const file of fs.readdirSync(dir)){
 }
 const modes={},independent=new Set();
 for(const g of groups.values()){
-  const m=modes[g.mode]??={candidate:0,'local-agreement':0,'ai-verified':0,conflicting:0,focus:{},methods:{},independentSources:0,_source:new Set()};
+  const m=modes[g.mode]??={candidate:0,'local-agreement':0,'ai-verified':0,conflicting:0,focus:{},aiInitialFocus:{},auditErrors:{},methods:{},independentSources:0,_source:new Set()};
   m._source.add(g.source);independent.add(g.source);
   if(g.signatures.size>1){m.conflicting++;continue;}
   m[g.bar.quality]++;
-  if(g.bar.quality==='ai-verified')m.focus[g.bar.focus]=(m.focus[g.bar.focus]||0)+1;
+  if(g.bar.quality==='ai-verified'){
+    m.focus[g.bar.focus]=(m.focus[g.bar.focus]||0)+1;
+    if(g.bar.firstAI&&g.bar.aiFocus)m.aiInitialFocus[g.bar.aiFocus]=(m.aiInitialFocus[g.bar.aiFocus]||0)+1;
+  }
+  if(g.bar.error&&g.bar.error!=='same')m.auditErrors[g.bar.error]=(m.auditErrors[g.bar.error]||0)+1;
   for(const [method,counts] of g.methods){const a=m.methods[method]??=[0,0,0];counts.forEach((n,i)=>a[i]+=n);}
 }
 for(const m of Object.values(modes)){m.independentSources=m._source.size;delete m._source;}

@@ -20,10 +20,10 @@ function features(rows){
   }
   return [beats,notes,rests,chords,dots,tuplets,effects,short].map(bound);
 }
-function bar(i,before,after,ai,quality,focus,attempts,error){
+function bar(i,before,after,ai,quality,focus,attempts,error,aiFocus='same'){
   return {i:bound(i),before:features(before),after:features(after),firstAI:features(ai),
     quality:['candidate','local-agreement','ai-verified'].includes(quality)?quality:'candidate',
-    focus:topic(focus),error:topic(error||'same'),
+    focus:topic(focus),error:topic(error||'same'),aiFocus:topic(aiFocus),
     methods:[...(attempts||[])].filter(([m])=>Number.isInteger(m)&&m>=0&&m<=29)
       .sort((a,b)=>a[0]-b[0]).map(([m,n])=>[m,...n.slice(0,3).map(bound)])};
 }

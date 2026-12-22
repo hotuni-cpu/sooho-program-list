@@ -16,7 +16,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,640,280);
    g.fillStyle='black';g.fillText('TAB',155,126);
    const tab={bars:Array.from({length:172},()=>({at:{page:0,top:110,gap:14,left:140,edge:510}}))};
-   const args={a,bytes,tab,app:'viewer',jobTitle:'진행 시험',part:'일렉기타 1',canvases:[canvas],current:()=>true};
+   const args={a,bytes,tab,app:'viewer',batch:172,jobTitle:'진행 시험',part:'일렉기타 1',canvases:[canvas],current:()=>true};
    const calls=[],orig=window.fetch;
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);

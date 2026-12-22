@@ -41,7 +41,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
     await page.reload();
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer')||'{}').done);
     assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.calls)),
-      [['write',3],['check',2],['check',2],['write',1],['check',1],['check',1],['check',1]]);
+      [['write',3],['check',2],['check',2],['write',1],['check',1],['check',1]]);
     console.log('새로고침 후 1차 판독 및 확대 대조 복원, 최종 대조 후 완료 확인');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

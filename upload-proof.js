@@ -642,7 +642,24 @@ function events(bar){
         !n.isHammerPullOrigin&&!n.isHammerPullDestination&&!n.slideInType&&!n.slideOutType&&
         !n.bendPoints?.length&&!n.harmonicType&&!n.vibrato&&!n.accentuated));
   }
-function wholeGp(a,original,bars,retain=false,meter=null,rests=null){
+// 프로그램이 읽은 마디를 AI 에게 참고로 줄 AlphaTex 로 적는다. 옮길 수 없으면 '?'.
+function hintTex(bar,strings=6){
+  if(!bar||bar.voices.slice(1).some(v=>v.beats.some(b=>b.notes.length)))return '?';
+  const out=[];
+  for(const b of bar.voices[0].beats){
+    if(b.graceType||![1,2,4,8,16,32].includes(b.duration))return '?';
+    const fx=(b.dots===1?'d ':b.dots===2?'dd ':'')+(b.tupletNumerator>1?'tu '+b.tupletNumerator:'');
+    const notes=b.notes.map(n=>{
+      const f=[n.isHammerPullOrigin&&'h',n.slideOutType===2&&'sl',n.isPalmMute&&'pm'].filter(Boolean).join(' ');
+      return (n.isTieDestination?'-':n.isDead?'x':n.fret)+'.'+(strings+1-n.string)+(f?'{'+f+'}':'');
+    });
+    if(b.notes.some(n=>!(n.string>=1&&n.string<=strings)))return '?';
+    out.push(':'+b.duration+' '+(!notes.length?'r':'('+notes.join(' ')+')')+(fx.trim()?'{'+fx.trim()+'}':''));
+  }
+  const t=out.join(' ');
+  return t&&t.length<4000?t:'?';
+}
+function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null){
   const cfg=new a.Settings(),loader=a.importer.ScoreLoader;
   const base=loader.loadScoreFromBytes(original,cfg);
   const staff=base.tracks[0].staves[0];
@@ -651,10 +668,10 @@ function wholeGp(a,original,bars,retain=false,meter=null,rests=null){
   if(meter)for(const m of base.masterBars)[m.timeSignatureNumerator,m.timeSignatureDenominator]=meter;
   const lengths=[];
   if(rests?.size)bars=bars.map((t,i)=>rests.has(i)?(meter?':'+meter[1]+' '+Array(meter[0]).fill('r').join(' '):null):t);
-  const keeps=i=>bars[i]===null&&(retain||!!rests?.has(i));
+  const keeps=i=>bars[i]===null&&(retain||!!rests?.has(i)||!!kept?.has(i));
   const tex=bars.map((t,i)=>{
     // TAB-3.2 saved only GP bytes after conversion. Keep untouched voices from that GP.
-    if(keeps(i))return ':1 r';
+    if(keeps(i))return kept?.get(i)||':1 r';
     const m=staff.bars[i].masterBar;
     if(typeof t!=='string'||!/^[a-zA-Z0-9 .:(){}+~<>_#-]+$/.test(t)||!t.trim().startsWith(':')){
       issues.push([i+1,'detail']);return '';
@@ -869,7 +886,7 @@ async function verify(source){
     const results=study();
     for(const [i,before] of originalRows){
       const after=staff?(verifiedBars[i]?row(staff.bars[i]):null):accepted.get(i);
-      if(!after||!keys.has(i)||localPass.has(i))continue;
+      if(!after||!keys.has(i)||localPass.has(i)||decided.has(i)||engineKept.has(i))continue;
       const focus=equal(before,after)?'same':diagnosis({same:false,sure:true,beats:after},before).focus;
       results.set(keys.get(i)+shape(before),focus);
     }
@@ -889,7 +906,7 @@ async function verify(source){
       for(let i=0;i<count;i++){
         if(offBars.has(i))continue;
         const before=originalRows.get(i),after=row(staff.bars[i]);
-        const quality=localPass.has(i)?'local-agreement':(whole?!!verifiedBars[i]:passed.has(i))?'ai-verified':'candidate';
+        const quality=decided.has(i)||engineKept.has(i)?'candidate':localPass.has(i)?'local-agreement':(whole?!!verifiedBars[i]:passed.has(i))?'ai-verified':'candidate';
         const focus=equal(before,after)?'same':diagnosis({same:false,sure:true,beats:after},before).focus;
         const aiFirst=firstAI.get(i);
         const aiFocus=!aiFirst?'same':equal(aiFirst,after)?'same':diagnosis({same:false,sure:true,beats:after},aiFirst).focus;
@@ -986,7 +1003,7 @@ async function verify(source){
       const initial=load(source.bytes).tracks[0].staves[0];
       let same=0,checked=0;
       for(let i=0;i<count;i++){
-        if(localPass.has(i))continue;
+        if(localPass.has(i)||decided.has(i)||engineKept.has(i))continue;
         const b=initial.bars[i],out=finalStaff.bars[i];
         checked++;
         if(!equal(meterOf(b),meterOf(out))||!equal(initial.stringTuning?.tunings,finalStaff.stringTuning?.tunings))continue;
@@ -1074,21 +1091,13 @@ async function verify(source){
   const extended=['마디 경계와 앞뒤 문맥','마디 경계 GP 대조','오선·TAB 고대비 확대','고대비 확대 GP 대조'];
   function methodName(m){return methods[m]||extended[m-6];}
   function restartAll(i){
+    // 다른 마디의 통과는 그대로 두고 어긋난 마디만 다시 본다.
     restarts++;
-    lastError=(i+1)+'마디 최종 불일치 · 1마디부터 전체 재검사';
+    lastError=(i+1)+'마디 최종 불일치 · 이 마디만 재검사';
     phase='1차 검사';
-    passed.clear();restored.clear();accepted.clear();matches.clear();seen.clear();
-    observations.clear();votes.fill(0);
-    passOff(load(bytes).tracks[0].staves[0].bars);
-    try{
-      const records=checkpoints();
-      for(const key of base.values()){
-        const rec=records.get(key);
-        if(rec?.patch)records.set(key,{...rec,n:0});
-        else records.delete(key);
-      }
-      localStorage.setItem(progressKey,JSON.stringify([...records]));
-    }catch(_){saveError=true;}
+    for(const x of [passed,restored,matches])x.delete(i);
+    for(const x of [accepted,seen,observations,reads,tried])x.delete(i);
+    checkpoint(i,0,0,row(load(bytes).tracks[0].staves[0].bars[i]));
   }
   function checkpoints(){
     const records=JSON.parse(localStorage.getItem(progressKey)||'[]');
@@ -1212,8 +1221,9 @@ async function verify(source){
       [engine,round?round+'차':'',!initialized?'':saveError?'저장 오류! 창을 닫지 마세요':'자동 저장 '+(matches.size+passed.size)+'마디',
       '복원 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디','후보 교정 '+changed.size+'마디',
       ['smart','fast'].includes(mode)?'기기 일치 '+localPass.size+'마디 · AI 통과 '+Math.max(0,passed.size-localPass.size)+'마디 · 판독 차이 기록 '+suspects.size+'건':'',
+      decided.size?'AI 최종 결정 '+decided.size+'마디':'',engineKept.size?'프로그램 판독 유지 '+engineKept.size+'마디':'',
       '피드백 반영 '+used+'회',direct?'직접 제작 학습 '+examples.size+'건 · 학습 반영 '+guided.size+'마디':'학습 저장 '+trained+'마디',
-      restarts?'전체 재시작 '+restarts+'회 ('+lastError+')':''].filter(Boolean).join(' · '));
+      restarts?'다시 검사 '+restarts+'회 ('+lastError+')':''].filter(Boolean).join(' · '));
   }
   status('미통과 마디만 다시 판독합니다.','idle');
   function markReload(){
@@ -1273,16 +1283,23 @@ async function verify(source){
   let retryCandidate=null,retryDraft=null,retryFix=null,retryBase=null;
   let verifiedBars=[],feedback=[],cycles=0;
   let meterOverride=null,meterChecked=false;
+  // 2026-12-23 수호: 「완성한 마디는 믿고 더이상 손대지 않도록, AI에게 권한을 더」
+  // decided = 의견이 갈려 AI 의 마지막 판독으로 확정, engineKept = AI 도 악보로 옮기지 못해 프로그램 판독 유지
+  const decided=new Set(),engineKept=new Set(),judged=new Map();
+  const batch=source.batch||24;   // 한 번에 AI 로 보내는 마디 수 (source.batch 는 시험용)
+  let writeSize=batch;
   async function wholeReview(version,session,canReadMeter){
     const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i));
     const clipped=i=>(feedback[i]||[]).some(t=>/잘[려린림렸]|잘라|경계|가려|가림|끝부분|일부만|cut off|cropp/i.test(t));
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
     const early=d.querySelector('.finishEarly');
+    // 24마디 묶음의 답을 기다리는 시간. 짧으면 같은 일을 다시 보내게 된다.
+    const waitMs=600000;
     let deadline=0;
     function expose(gp){
       if(!gp||mode!=='smart')return;
       lastValidGP=gp;
-      if(!deadline)deadline=Date.now()+180000;
+      if(!deadline)deadline=Date.now()+waitMs;
       early.hidden=false;
       early.onclick=()=>{
         if(!alive())return;
@@ -1311,6 +1328,9 @@ async function verify(source){
         for(const i of job.disputed||[])disputed.add(i);
         meterOverride=job.meterOverride||null;
         meterChecked=!!job.meterChecked;
+        for(const i of job.decided||[])decided.add(i);
+        for(const i of job.engineKept||[])engineKept.add(i);
+        for(const [i,n] of job.judged||[])judged.set(i,n);
         if((candidate||draft)&&Array.isArray(job.wholeAudit)&&job.wholeAudit.length===count){
           verifiedBars=job.wholeAudit.map(key=>typeof key==='string'&&/^[0-9a-f]{64}$/.test(key)?key:null);
           for(const i of all)if(verifiedBars[i]){matches.delete(i);passed.add(i);}
@@ -1324,7 +1344,7 @@ async function verify(source){
       try{
         const job=await reviewStore(pending.app,'get');
         if(job?.id!==pending.id)return;
-        Object.assign(job,{lastValidGP:candidate||fix?.reference||lastValidGP,triedAudit:[...triedAudit],unchanged:[...unchanged],wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles,localPass:[...localPass],disputed:[...disputed],meterOverride,meterChecked});
+        Object.assign(job,{lastValidGP:candidate||fix?.reference||lastValidGP,triedAudit:[...triedAudit],unchanged:[...unchanged],wholeCandidate:candidate,wholeDraft:draft,wholeFix:fix,wholeBase:legacyBase,wholeAudit:verifiedBars,wholeFeedback:feedback,wholeCycles:cycles,localPass:[...localPass],disputed:[...disputed],meterOverride,meterChecked,decided:[...decided],engineKept:[...engineKept],judged:[...judged]});
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
@@ -1364,7 +1384,7 @@ async function verify(source){
     // Retry the exact in-flight payload without starting a new correction round.
     async function send(body){
       // A slow previous batch must not consume the next batch's time.
-      if(deadline)deadline=Date.now()+180000;
+      if(deadline)deadline=Date.now()+waitMs;
       let refresh=false,renewed=false;
       const stage=phase,previous=d.querySelector('.current').textContent;
       for(let attempt=0;alive();attempt++){
@@ -1378,7 +1398,7 @@ async function verify(source){
           }
           const budget=deadline?deadline-Date.now():Infinity;
           if(budget<=0)throw new DOMException('검수 응답 지연','TimeoutError');
-          const signal=deadline?AbortSignal.any([ctl.signal,AbortSignal.timeout(Math.min(180000,budget))]):ctl.signal;
+          const signal=deadline?AbortSignal.any([ctl.signal,AbortSignal.timeout(Math.min(waitMs,budget))]):ctl.signal;
           const reply=await transport(body,session,signal);
           if(attempt)panel.log('응답 복구 · 중단된 구간에서 검수를 계속합니다.');
           return reply;
@@ -1497,6 +1517,12 @@ async function verify(source){
       await pause(delay*1000);
     }
     const attempts=new Map();
+    const engineBars=load(source.bytes).tracks[0].staves[0],strings=engineBars.stringTuning?.tunings?.length||6;
+    const placeholders=()=>new Map([...engineKept].map(i=>[i,plain(engineBars.bars[i],true)?hintTex(engineBars.bars[i],strings):':1 r']));
+    function settle(i){
+      verifiedBars[i]=keys.get(i);
+      unchanged.delete(i);needsReview.delete(i);matches.delete(i);passed.add(i);
+    }
     async function alternate(){
       const ids=fix.recheck.slice(0,8);
       const proof=await proofOf(candidate);
@@ -1512,7 +1538,7 @@ async function verify(source){
         const flags=new Map(auditIssues(reply,ids).map(([id,t])=>[id-1,t]));
         for(const i of ids){
           if(flags.has(i))unchanged.set(i,flags.get(i));
-          else unchanged.delete(i); // A separate original-size check is still mandatory.
+          else settle(i); // 고친 뒤의 확대 독립 판정까지 통과하면 그 마디는 끝낸다.
         }
       }catch(e){
         if(!alive())return;
@@ -1544,6 +1570,16 @@ async function verify(source){
           const unresolved=[...unchanged.keys()].sort((a,b)=>a-b).map(i=>i+1);
           panel.log('미해결 마디 · '+unresolved.join(', '));
           if(!mobile){
+            for(const id of unresolved)judged.set(id-1,(judged.get(id-1)||0)+1);
+            const final=unresolved.filter(id=>judged.get(id-1)>=2);
+            if(final.length){
+              for(const id of final){decided.add(id-1);settle(id-1);}
+              panel.log('AI 최종 결정 · '+final.join(', ')+'마디 · AI의 마지막 판독으로 확정');
+              triedAudit.clear();attempts.clear();
+              fix=null;
+              await checkpoint();
+              return;
+            }
             stalled=passed.size>lastProgress?0:stalled+1;
             lastProgress=passed.size;
             const delay=stalled?Math.min(300,10*2**Math.min(stalled-1,5)):0;
@@ -1581,9 +1617,22 @@ async function verify(source){
           const note='반복 교정 종료 · 미해결 '+pendingIds.length+'마디 · 기존 파트 유지';
           if(!mobile&&mode==='smart'){
             attempts.clear();
+            for(const i of pendingIds)judged.set(i,(judged.get(i)||0)+1);
+            if(pendingIds.every(i=>judged.get(i)>=2)){
+              // 고른 답이 없을 때 끝없이 되풀이하지 않는다. AI 악보가 있으면 그것, 없으면 프로그램 판독을 쓴다.
+              const ai=!!(candidate&&fix.audit);
+              for(const i of pendingIds){
+                if(ai)decided.add(i);else{engineKept.add(i);draft[i]=null;}
+                settle(i);
+              }
+              panel.log((ai?'AI 최종 결정 · ':'AI가 옮기지 못해 프로그램 판독 유지 · ')+pendingIds.map(i=>i+1).join(', ')+'마디');
+              fix=null;if(!ai)candidate=null;
+              await checkpoint();
+              return;
+            }
             fix={...fix,tries:{},independent:null};
-            status('박자·기호 미해결 '+pendingIds.length+'마디 · 30초 후 재판독','wait');
-            await pause(30000);
+            status('박자·기호 미해결 '+pendingIds.length+'마디 · 3초 후 재판독','wait');
+            await pause(3000);
             if(alive())await nextMethod('원본 확대 판독',true);
             return;
           }
@@ -1738,16 +1787,18 @@ async function verify(source){
       await checkpoint();
       panel.log(ids.map(id=>id+1).join(', ')+'마디 교정 수신 · '+(fix?'다음 구간으로 이동':'전체 GP 다시 확인'));
     }
-    async function request(kind,proof,perBar=false,ids=all){
+    async function request(kind,proof,perBar=false,ids=all,rest=0){
       const checking=kind==='check';
       phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===live.length?'전체 GP 대조':'변경 구간 대조');
       activeIds.splice(0,activeIds.length,...ids);
       status(version+' · '+(checking?'최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+(ids.length<=8?' ('+ids.map(i=>i+1).join(', ')+')':''):
-        ids.length+'마디 전체를 한 번에 판독합니다.'));
+        (ids.at(-ids.length)+1)+'~'+(ids.at(-1)+1)+'마디 제작 · 남은 '+rest+'마디'));
       const images=ids.map(i=>checking?proof[i]:originals.get(i)||pair(source,i,blank,0));
-      originals.clear();
+      if(checking)originals.clear();else for(const i of ids)originals.delete(i);
       panel.wait(true);
-      try{return await send({whole:kind,images,meters:ids.map(i=>meters[i]),issues:[],perBar});}
+      // 프로그램 판독을 함께 준다. 원본 그림이 우선이고 결정은 AI 가 한다. (AI 직접 제작 방식에는 주지 않음)
+      const hint=!checking&&baseline?{repair:ids.map((i,j)=>[j+1,draft[i]||hintTex(engineBars.bars[i],strings)])}:{};
+      try{return await send({whole:kind,images,meters:ids.map(i=>meters[i]),issues:[],perBar,...hint});}
       finally{panel.wait(false);activeIds.length=0;}
     }
     // Only independent, unambiguous readings can take the local route.
@@ -1798,15 +1849,34 @@ async function verify(source){
       remember();
     }
     if(!candidate&&!draft){
-      const music=await request('write',null,false,live);
-      if(!alive())return;
-      if(!Array.isArray(music.bars)||music.bars.length!==live.length)throw Error('곡 전체 마디 수 불일치');
       draft=Array(count).fill(null);
-      live.forEach((id,i)=>{draft[id]=music.bars[i];});
-       for(const i of all)proofMethod(i,20,2);
-      panel.log('아스트라 6.3 직접 응답 · '+live.length+'마디 수신');
-      await checkpoint();
+      for(const i of live)draft[i]='';
     }
+    // 빈 문자열 = 아직 받지 못한 마디. 묶음마다 저장하므로 끊겨도 받은 데까지 남는다.
+    while(!candidate&&alive()){
+      const rest=live.filter(i=>draft[i]==='');
+      for(const i of live)if(draft[i]&&!passed.has(i))matches.add(i);
+      if(!rest.length){matches.clear();break;}   // GP 로 옮긴 뒤 다시 센다
+      const ids=rest.slice(0,writeSize),before=ids[0]-1;
+      // 묶음 경계의 붙임줄을 읽도록 바로 앞 마디도 보여 준다. 그 마디의 답은 쓰지 않는다.
+      const lead=draft[before]&&draft[before]!=='?'?[before]:[];
+      let music;
+      try{music=await request('write',null,false,[...lead,...ids],rest.length);}
+      catch(e){
+        if(!alive())return;
+        if(!(e.name==='TimeoutError'||e.invalid||e.http===503||/응답 형식|마디 번호|마디 누락/.test(e.message))||writeSize<=6)throw e;
+        writeSize=Math.max(6,writeSize>>1);
+        panel.log('응답을 받지 못함 · '+writeSize+'마디씩 다시 요청');
+        continue;
+      }
+      if(!alive())return;
+      if(!Array.isArray(music.bars)||music.bars.length!==lead.length+ids.length)throw Error('곡 전체 마디 수 불일치');
+      ids.forEach((id,i)=>{draft[id]=music.bars[lead.length+i]||'?';proofMethod(id,20,2);});
+      panel.log('아스트라 6.3 직접 응답 · '+ids.length+'마디 수신 · 남은 '+(rest.length-ids.length)+'마디');
+      await checkpoint();
+      updateProgress();
+    }
+    if(!alive())return;
     while(alive()){
       if(fix){
         const failed=new Set(fix.issues.map(([id])=>id-1));
@@ -1819,7 +1889,7 @@ async function verify(source){
       }
       needsReview.clear();
       if(!candidate){
-        const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase,meterOverride,offBars);
+        const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase,meterOverride,offBars,placeholders());
         if(await checkPrintedMeter(result.lengths)){await checkpoint();continue;}
         if(!alive())return;
         if(result.issues.length){
@@ -1884,21 +1954,25 @@ async function verify(source){
         }
         panel.log('최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+(unchanged.size?' · 미해결 보존 '+unchanged.size+'마디':'')+
           (ids.length&&ids.length<=12?' ('+ids.map(i=>i+1).join(', ')+')':''));
-        for(let retry=0;ids.length&&alive();retry++){
+        for(let from=0;from<ids.length&&alive();from+=batch){
+        const group=ids.slice(from,from+batch);
+        for(let retry=0;alive();retry++){
           try{
-            const audit=await request('check',pairs,retry>0,ids);
+            const audit=await request('check',pairs,retry>0,group);
             if(!alive())return;
-            issues=auditIssues(audit,ids);
-             for(const [id,topic] of issues)proofIssues.set(id-1,topic);
-            const rejectedIds=new Set(issues.map(([id])=>id-1));
-             for(const i of ids){proofMethod(i,25,2);proofMethod(i,25,rejectedIds.has(i)?1:0);}
-            verifiedBars=auditKeys.map((key,i)=>rejectedIds.has(i)?null:key);
+            const found=auditIssues(audit,group);issues.push(...found);
+             for(const [id,topic] of found)proofIssues.set(id-1,topic);
+            const rejectedIds=new Set(found.map(([id])=>id-1));
+             for(const i of group){proofMethod(i,25,2);proofMethod(i,25,rejectedIds.has(i)?1:0);}
+            verifiedBars=Array.from({length:count},(_,i)=>verifiedBars[i]||null);
+            for(const i of group)verifiedBars[i]=rejectedIds.has(i)?null:auditKeys[i];
             if(baseline){
-              for(const i of ids)if(rejectedIds.has(i))disputed.add(i);else suspects.delete(keys.get(i));
+              for(const i of group)if(rejectedIds.has(i))disputed.add(i);else suspects.delete(keys.get(i));
               saveSuspects();
             }
-            for(const i of ids)if(!rejectedIds.has(i)){needsReview.delete(i);matches.delete(i);passed.add(i);}
+            for(const i of group)if(!rejectedIds.has(i)){needsReview.delete(i);matches.delete(i);passed.add(i);}
              proofSave(staff,true);
+            if(ids.length>batch)await checkpoint();
             break;
           }catch(e){
             if(!alive())return;
@@ -1906,6 +1980,7 @@ async function verify(source){
             status(e.message+' · GP 초안 유지 · 마디별 판정 방식으로 최종 대조 재시도','wait');
             await pause(1500);
           }
+        }
         }
         if(!alive())return;
         for(const [i,t] of unchanged)issues.push([i+1,t]);
@@ -1917,7 +1992,14 @@ async function verify(source){
           matches.clear();bytes=candidate;studyVerified();
           await recordDevice(staff);
           if(!alive())return;
-          status(baseline?'정밀 검수 완료 · 기기 일치 '+localPass.size+'마디 · AI 대조 '+(count-localPass.size)+'마디':'곡 전체 검수 완료','done');d.close('ok');return;
+          status(baseline?'정밀 검수 완료 · 기기 일치 '+localPass.size+'마디 · AI 대조 '+(count-localPass.size)+'마디':'곡 전체 검수 완료','done');d.close('ok');
+          if(decided.size||engineKept.size){
+            const list=x=>[...x].sort((p,q)=>p-q).map(i=>i+1).join(', ');
+            reviewQuestion('악보를 완성했습니다. 이 마디는 한번 봐 주세요',[
+              decided.size?'AI가 최종 결정한 마디 · '+list(decided):'',
+              engineKept.size?'AI가 옮기지 못해 프로그램이 읽은 대로 둔 마디 · '+list(engineKept):''].filter(Boolean),[['ok','확인',true]]);
+          }
+          return;
         }
         if(!draft){
           legacyBase=candidate;

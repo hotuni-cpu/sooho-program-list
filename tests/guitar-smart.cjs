@@ -134,13 +134,12 @@ const {chromium,viewerPage}=require('./viewer-browser');
    await page.close();continue;
  }
  if(mode==='recover'||mode==='split'){
-   assert.deepEqual(result.calls,mode==='recover'?[['write',8],['check',4],['check',4]]:[['write',14],['check',14],['write',12],['write',2],['check',2],['check',8],['check',4],['check',12]]);
+   assert.deepEqual(result.calls,mode==='recover'?[['write',8],['check',4],['check',4]]:[['write',14],['check',14],['write',12],['write',2],['check',2],['check',8],['check',4]]);
    await page.close();continue;
  }
  if(['stall','early','mixed','broken'].includes(mode)){
    const extra=mode==='mixed'?[['write',2],['check',1]]:['stall','broken'].includes(mode)?[['write',1]]:[];
    if(mode!=='early')extra.push(['check',1]);
-   if(mode==='mixed'||mode==='broken')extra.push(['check',1]);
    assert.deepEqual(result.calls,[['write',8],['check',4],...extra]);
    await page.close();continue;
  }

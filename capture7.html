@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-23 02:20">
+<meta name="sooho-upgrade" content="2026-12-23 02:38">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -41,10 +41,15 @@
   .seg input{position:absolute;opacity:0;width:1px;height:1px}
   .seg label:has(input:checked){background:var(--accent);color:#fff;font-weight:700}
   .seg label:has(input:focus-visible){outline:3px solid #8ecae6;outline-offset:-3px}
+  .urlRow{display:flex;align-items:center;gap:6px}
+  #pasteLink{flex:none;padding:11px 12px;color:#204f9e;background:#eef4ff;border-color:#c8d9fb;font-weight:700}
+  #pasteLink:hover{background:#dceaff}
+  #capturePreview canvas{display:block;width:100%;height:auto}
+  #capturePreview,#sysCard{scroll-margin-top:88px}
   #videoUrl{display:block;width:100%;min-width:0;padding:11px 12px;border:1px solid #b9c4d6;border-radius:8px;font:inherit;font-size:16px;margin:6px 0;background:#fff;color:var(--ink)}
   #videoUrl:focus{outline:2px solid var(--accent);outline-offset:1px}
   #videoUrl[aria-invalid=true]{border-color:#b42318}
-  #videoUrl[aria-invalid=true]+#urlHelp{color:#a02219}
+  .urlRow:has(#videoUrl[aria-invalid=true])~#urlHelp{color:#a02219}
   #urlHelp{margin-bottom:12px;overflow-wrap:anywhere}
   #watchTools{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:#f5f9ff}
   #watchOpen{font-weight:700;color:#164d9d;padding:8px 4px}
@@ -91,7 +96,10 @@
     </div>
     <div id="guitarHint" role="status" class="muted" style="margin-bottom:10px">기타 1의 오선과 타브가 한 쌍이면 코드·마디 번호까지 함께 캡처합니다. 악기명이 없으면 위에서 첫 번째 6줄 타브를 사용합니다. 드럼이나 다른 악기는 원본 전체를 선택하세요.</div>
     <label for="videoUrl"><strong>동영상 주소 · 유튜브 또는 영상 파일</strong></label>
+    <div class="urlRow">
     <input id="videoUrl" type="url" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://youtu.be/… 또는 https://…/영상.mp4" aria-describedby="urlHelp">
+    <button id="pasteLink" type="button">링크 붙여넣기</button>
+    </div>
     <button id="from11" type="button" hidden>11번 앱으로 받아서 7번에 열기</button>
     <div id="urlHelp" class="muted" role="status">유튜브 주소를 넣으면 최근 작업을 찾거나 재생 화면에서 악보를 모을 수 있습니다. MP4·WebM 직접 주소는 바로 추출합니다.</div>
     <div id="watchTools" hidden>
@@ -133,6 +141,7 @@
   <div class="card">
     <h2><span class="stepno">2</span> 악보 캡처</h2>
     <div class="row"><button id="go" class="main" type="button" disabled>악보 캡처하기</button><span class="muted" id="goTopHint"></span></div>
+    <div id="capturePreview" hidden><h3>악보 미리보기</h3><div id="previewRow"></div></div>
     <div id="result" class="muted"></div>
     <div id="memo" class="muted" role="status" style="margin-top:4px"></div>
     <details class="more"><summary>캡처 설정 (보통은 그대로 두면 됩니다)</summary>
@@ -298,7 +307,7 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=9159d7a0c66e"></script>
 <script src="drum-score.js?v=ef6027c2e308"></script>
-<script src="capture7-core.js?v=631a002401b6"></script>
+<script src="capture7-core.js?v=b1d091c8c8cf"></script>
 <script src="capture7-tab.js?v=ee1770d64755"></script>
 <script src="proof-learning.js?v=20261222b"></script>
 <script src="upload-proof.js?v=047cbe04429d"></script>
@@ -360,7 +369,7 @@ function setGo(dis){
   syncStitchButton();
   document.querySelectorAll('input[name=guitar]').forEach(function(e){ e.disabled = !!(S.busy || urlJob || watchSession); });
   if(watchSession){ $('go').disabled = true; $('goTopHint').textContent = '1번에서 탭 공유를 마치세요.'; return; }
-  if(watchReady && urlInput.value.trim() && !S.busy){
+  if(watchReady && urlInput.value.trim() && !S.busy && !(pc11 && standaloneAstra)){
     $('go').disabled = !!urlJob || $('watchShare').disabled;
     $('goTopHint').textContent = '유튜브 영상을 연 뒤 해당 탭을 공유하세요.';
     return;
@@ -694,14 +703,13 @@ $('watchStart').onclick=async function(){
 
 const pc11 = location.origin==='https://hotuni-cpu.github.io' && !/Android|iPhone|iPad/i.test(navigator.userAgent) && !window.claude;
 async function readFrom11(id, key, job){
-  const button=$('from11'), signal=job.signal;
+  const signal=job.signal;
   const timer=setTimeout(()=>job.abort(), 15*60*1000);
   const request=(path,body)=>fetch('http://127.0.0.1:47322/'+path,{
     signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
     ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
   });
   let reason='11번 PC 도우미를 켜고 브라우저의 로컬 네트워크 접근을 허용해 주세요.';
-  button.disabled=true;
   try{
     if(S.systems.length && !confirm('지난 악보가 있습니다. 11번 영상으로 새 캡처를 시작할까요?'))return;
     urlNote('11번에서 이 PC에 저장된 영상을 확인합니다.');
@@ -743,18 +751,26 @@ async function readFrom11(id, key, job){
     }
   }finally{
     clearTimeout(timer);
-    button.disabled=false;
   }
 }
-async function openWatch(url, job, force11){
+async function openWatch(url, job){
   var id = watchId(url);
   if(!id){ urlNote('유튜브 영상 한 개의 시청 주소를 확인해 주세요.', true); return; }
   await initialRestore;
   var source = activeVideo, systems = S.systems;
   var key = await watchKey(id), linked = await (source ? source.watch : scoreWatch);
   if(job.signal.aborted || job !== urlJob || source !== activeVideo || systems !== S.systems) return;
-  if(force11 || !key || key !== linked){
-    if(pc11 && standaloneAstra && !S.busy)return readFrom11(id,key,job);
+  if(pc11 && standaloneAstra && !S.busy){
+    if(!key || key!==linked || !systems.length || (source && source.systems!==systems) || S.requestedPart!==+radio('guitar')){
+      return readFrom11(id,key,job);
+    }
+    urlInput.value='';
+    urlNote('같은 영상에서 캡처한 악보 '+systems.length+'줄을 열었습니다.');
+    if(S.finished && S.pages.length)$('pagesCard').scrollIntoView({block:'start'});
+    else showCapturedScore();
+    return;
+  }
+  if(!key || key !== linked){
     prepareWatch(id,key);
     return;
   }
@@ -788,7 +804,7 @@ async function openWatch(url, job, force11){
     $('finishBtn').click();
   }
 }
-async function openVideoUrl(force11=false){
+async function openVideoUrl(){
   var raw = urlInput.value.trim(), url;
   if(!raw || urlJob) return;
   if(S.busy){ urlNote('현재 캡처를 마친 뒤 악보 캡처하기를 눌러 주세요.'); return; }
@@ -797,10 +813,10 @@ async function openVideoUrl(force11=false){
     urlNote('https://로 시작하는 동영상 파일 주소를 확인해 주세요.', true); return;
   }
   if(/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)\.?$/i.test(url.hostname)){
-    if(!force11 && watchReady && watchReady.id === watchId(url)){ $('watchShare').click(); return; }
+    if(!(pc11 && standaloneAstra) && watchReady && watchReady.id === watchId(url)){ $('watchShare').click(); return; }
     var check = urlJob = new AbortController();
     setGo(true); urlNote('유튜브 주소를 최근 작업과 대조합니다.');
-    try{ await openWatch(url, check, force11); }
+    try{ await openWatch(url, check); }
     catch(e){ if(urlJob === check) urlNote('이 기기에서 유튜브 원본 주소를 확인하지 못했습니다.', true); }
     finally{ if(urlJob === check){ urlJob = null; setGo(!S.vw || S.busy); } }
     return;
@@ -864,8 +880,26 @@ async function openVideoUrl(force11=false){
 }
 urlInput.addEventListener('input', function(e){
   cancelUrl(); urlNote(urlHint); setGo(!S.vw || S.busy);
-  if(e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop') openVideoUrl();
+  if(e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop'){
+    if(pc11 && standaloneAstra && /^(?:https?:\/\/)?(?:[\w-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(urlInput.value.trim()))return;
+    openVideoUrl();
+  }
 });
+$('pasteLink').onclick=async()=>{
+  if(S.busy || watchSession){urlNote('현재 캡처가 끝나면 새 주소를 넣어 주세요.');return;}
+  const before=urlInput.value;
+  try{
+    const link=(await navigator.clipboard.readText()).trim();
+    if(S.busy || watchSession || urlInput.value!==before)return;
+    if(!link){urlNote('복사한 링크가 없습니다. 유튜브에서 링크를 복사해 주세요.',true);return;}
+    urlInput.value=link;
+    urlInput.dispatchEvent(new Event('input',{bubbles:true}));
+    urlNote('아래 [악보 캡처하기]를 누르세요.');
+  }catch(e){
+    urlInput.focus();urlInput.select();
+    urlNote('클립보드를 읽을 수 없습니다. 주소 칸에 직접 붙여넣어 주세요.',true);
+  }
+};
 urlInput.addEventListener('keydown', function(e){
   if(e.key === 'Enter' && !e.isComposing){ e.preventDefault(); openVideoUrl(); }
 });
@@ -1206,12 +1240,21 @@ $('go').addEventListener('click', async function(){
   var source = activeVideo;
   var prior = S.systems, pdfOff = $('pdf').disabled, gpOff = $('gp').disabled;
   S.busy = true; setGo(true); $('pdf').disabled = true; $('gp').disabled = true;
-  if(!prior.length) $('result').textContent = '';
+  const previousResult=$('result').textContent;
+  $('result').textContent='';
+  $('sysCard').hidden=true;
+  function onPreview(frame){
+    if(source!==activeVideo || cover)return;
+    const first=$('capturePreview').hidden;
+    $('previewRow').replaceChildren(frameToCanvas(frame));
+    $('capturePreview').hidden=false;
+    if(first)$('capturePreview').scrollIntoView({block:'nearest'});
+  }
   $('saveMsg').textContent = '';
   T0 = Date.now(); GRAB = { n: 0, none: 0, fixed: 0, bitmap: 0, hidden: 0, err: '' }; try{ GRAB.env = await grabEnvTest(); }catch(e){} if($('diagOn').checked && window.claude && window.claude.use) diagStart(); else DIAG = null;
   try{
     if(source !== activeVideo) return;
-    var r = await Cap7.run(makeSource(), { guitar: +radio('guitar'), mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
+    var r = await Cap7.run(makeSource(), { onPreview, guitar: +radio('guitar'), mode: radio('mode'), region: S.region, perLine: +$('perLine').value || 0 }, function(t, f){ setSt(t + eta(f), 2 + f * 78); });
     if(source !== activeVideo) return;
     var diagInfo = { mode: r.mode, region: r.region, autoRegion: r.autoRegion, userRegion: S.region, info: r.info, systems: r.systems.map(function(f){ return [f.w, f.h, f.n || 0]; }), opts: { guitar: +radio('guitar'), mode: radio('mode'), perLine: +$('perLine').value || 0 }, grab: { n: GRAB.n, none: GRAB.none, fixed: GRAB.fixed, bitmap: GRAB.bitmap, hidden: GRAB.hidden, err: GRAB.err, vis: document.visibilityState, rs: vid.readyState, env: GRAB.env || null, first: GRAB.first || null } };
     if(!r.systems.length){
@@ -1235,7 +1278,11 @@ $('go').addEventListener('click', async function(){
   }catch(err){
     if(source === activeVideo){ setSt('오류: ' + (err && err.message || err), 0); console.error(err); }
   }finally{
-    if(prior === S.systems){ $('pdf').disabled = pdfOff; $('gp').disabled = gpOff; }
+    $('capturePreview').hidden=true;
+    $('previewRow').replaceChildren();
+    $('sysCard').hidden=!S.systems.length;
+    if(prior!==S.systems && S.systems.length && !cover)showCapturedScore();
+    if(prior === S.systems){ $('result').textContent=$('st').textContent || previousResult; $('pdf').disabled = pdfOff; $('gp').disabled = gpOff; }
     S.busy = false; setGo(!S.vw);
     if(source !== activeVideo){
       DIAG = null;
@@ -1259,6 +1306,10 @@ $('go').addEventListener('click', async function(){
 
 
 /* ───── 줄 목록 ───── */
+function showCapturedScore(){
+  $('sysMoreBox').open=true;
+  $('sysCard').scrollIntoView({block:'start'});
+}
 function renderSysList(){
   var box = $('sysList'), more = $('sysMore'); box.innerHTML = ''; more.innerHTML = '';
   S.systems.forEach(function(s, i){
@@ -3097,16 +3148,7 @@ async function restoreLast(){
 // 1번에서 새로 시작한 작업으로 독립 캡처의 미완성 영상이나 작업 기록을 덮어쓰지 않는다.
 var initialRestore = restoreLast();
 if(standaloneAstra && pc11){
-  $('from11').hidden=false;
-  $('from11').textContent='11번으로 악보 가져오기';
-  urlHelp.textContent=urlHint='유튜브 주소를 붙여넣으면 11번이 저장된 영상을 찾고, 없으면 새로 받아 악보를 캡처합니다.';
-  $('from11').onclick=()=>{
-    if(urlJob || S.busy || watchSession)return;
-    let id='';
-    try{id=watchId(new URL(urlInput.value.trim()));}catch(e){}
-    if(!id){urlNote('먼저 유튜브 영상 주소를 넣어 주세요.',true);return;}
-    openVideoUrl(true);
-  };
+  urlHelp.textContent=urlHint='유튜브 링크를 붙여넣고 [악보 캡처하기]를 누르세요. 11번이 저장된 영상을 찾거나 새로 받습니다.';
 }
 if(standaloneAstra && /Android/i.test(navigator.userAgent)){
   $('from11').hidden=false;

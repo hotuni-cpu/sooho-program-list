@@ -17,6 +17,7 @@ final class Download11 implements Runnable {
     private final String url, kind, id=UUID.randomUUID().toString();
     private final int height;
     boolean sendToSeven,review;
+    String rate="256K";
     Uri saved;
     String savedName;
     long size;
@@ -66,14 +67,14 @@ final class Download11 implements Runnable {
              .addOption("--socket-timeout",15).addOption("--retries",1).addOption("--fragment-retries",1)
              .addOption("--extractor-retries",0).addOption("--match-filter","!is_live")
              .addOption("--windows-filenames").addOption("--no-mtime")
-             .addOption("-o",new File(work,"%(title).110B [%(id)s].%(ext)s").getAbsolutePath());
+             .addOption("-o",new File(work,"%(title).110B [%(id)s]"+(kind.equals("mp3")?" "+rate:"")+".%(ext)s").getAbsolutePath());
             if(kind.equals("mp4")){
                 String limit="[height<="+height+"]";
                 r.addOption("-f","bv[ext=mp4]"+limit+"+ba[ext=m4a]/b[ext=mp4][height<=?"+height+"]")
                  .addOption("-S","res,vcodec:h264,acodec:m4a").addOption("--merge-output-format","mp4");
             }else{
                 r.addOption("-f","ba[ext=m4a]/ba/b").addOption("-x").addOption("--audio-format",kind)
-                 .addOption("--audio-quality","0");
+                 .addOption("--audio-quality",kind.equals("mp3")?rate:"0");
             }
             show("유튜브 영상 정보 확인 중",-1);
             engine.execute(r,id,false,(progress,eta,line)->{
@@ -93,6 +94,8 @@ final class Download11 implements Runnable {
             show(folder()+"에 저장 중",-1);
             size=files[0].length();
             savedName=save(files[0]);
+            History11.add(ctx,savedName,size,saved,url.substring(url.length()-11),kind.equals("mp3")?"audio":kind,
+                    kind.equals("mp3")?rate:kind.equals("mp4")?String.valueOf(height):"",sendToSeven?7:11);
             result="저장 완료 · "+folder()+"/"+savedName;
         }catch(Exception|LinkageError e){
             String msg=String.valueOf(e.getMessage()).toLowerCase(Locale.ROOT);

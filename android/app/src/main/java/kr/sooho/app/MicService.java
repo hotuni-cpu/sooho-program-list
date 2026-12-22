@@ -254,6 +254,7 @@ public class MicService extends Service {
                             if (bandNow()) continue;   // 합주·녹음 중에는 받지 않는다
                             try {
                                 if (httpToFile(HOST + "/s/" + u, f)) { org.json.JSONObject r = new org.json.JSONObject(); r.put("p", p); r.put("size", f.length()); r.put("at", System.currentTimeMillis()); files.put(k, r); got++;
+                                    History11.add(this,f.getName(),f.length(),null,"","file","",1);
                                     byte[] out = ix.toString(1).getBytes("UTF-8"); try (java.io.FileOutputStream fo = new java.io.FileOutputStream(ixf)) { fo.write(out); } }
                                 else { wantBad.add(u); fail++; }
                             } catch (Exception e) { fail++; err = e.getClass().getSimpleName() + " " + e.getMessage(); }
@@ -315,6 +316,8 @@ public class MicService extends Service {
                 if (m.op != 1) { fsSay(os, "err 순서"); continue; }
                 String[] p = new String(m.data, "UTF-8").split("\t", -1); String cmd = p[0];
                 try {
+                    if (cmd.equals("history11")) { fsSay(os,History11.read(this)); continue; }
+                    if (cmd.equals("trash11") && p.length==2) { fsSay(os,History11.remove(this,p[1])?"true":"false"); continue; }
                     if (cmd.equals("i")) { fsMove(); fsSay(os, "ok " + (fsOk() ? 1 : 0) + " " + BuildConfig.VERSION_CODE + " " + Build.VERSION.SDK_INT + " files"); continue; }   // files = sooho://files 로 폴더를 열 줄 아는 판
                     if (cmd.equals("write")) {   // 내용은 꼭 읽는다(허락이 없어도 줄이 어긋나지 않게)
                         Msg body = readMsg(in, os); if (body == null) break;

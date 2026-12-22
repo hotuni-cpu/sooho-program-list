@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-22 06:08">
+<meta name="sooho-upgrade" content="2026-12-22 11:03">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -69,6 +69,7 @@
   details summary{cursor:pointer;font-weight:700}
   .note{background:#fff8e1;border:1px solid #f0d98a;border-radius:8px;padding:8px 12px;font-size:14px;margin-top:8px}
 </style><script src="noprog.js?v=1"></script>
+<script defer src="history11-events.js?v=1"></script>
 </head>
 <body>
 <div id="topBar">
@@ -295,14 +296,14 @@
 </div>
 
 <script src="resume.js?v=9"></script>
-<script src="score-v3.js?v=7d6979b1a59a"></script>
+<script src="score-v3.js?v=9159d7a0c66e"></script>
 <script src="drum-score.js?v=ef6027c2e308"></script>
 <script src="capture7-core.js?v=631a002401b6"></script>
 <script src="capture7-tab.js?v=ee1770d64755"></script>
 <script src="upload-proof.js?v=ff32c93d6c9a"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
-<script src="tabscan.js?v=3b41824ad39a"></script>
+<script src="tabscan.js?v=ab01237aa161"></script>
 <script src="tabdraw.js?v=275643c5d47f"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script>
@@ -771,6 +772,9 @@ async function openVideoUrl(){
     await ready;
     clearTimeout(timer);
     var size = player.videoWidth + '×' + player.videoHeight;
+    let display11=url.pathname.split('/').pop()||"영상";
+    try{display11=decodeURIComponent(display11);}catch{}
+    window.soohoDownloadRecord?.(7,display11,"","loaded");
     reason = '이 영상에서 악보를 추출하지 못했습니다. 기존 작업은 유지됩니다.';
     await initialRestore;
     signal.throwIfAborted();
@@ -3073,6 +3077,8 @@ if(standaloneAstra && incoming11 && +incoming11[1]>=1024 && +incoming11[1]<=6553
       $('autoAstra').checked=r.headers.get('X-Video-Review')==='yes';
       urlJob=null;
       chooseVideo(new File([blob],filename,{type:'video/mp4'}));
+      const vid11=/\[([\w-]{11})\]/.exec(filename);
+      window.soohoDownloadRecord?.(7,filename,vid11?vid11[1]:"");
     }catch(e){
       if(incoming===urlJob)urlNote('11번에서 영상을 가져오지 못했습니다. 영상 파일 선택에서 Download/sooho-program/youtube의 MP4를 열어 주세요.',true);
     }finally{clearTimeout(timeout);if(urlJob===incoming)urlJob=null;}

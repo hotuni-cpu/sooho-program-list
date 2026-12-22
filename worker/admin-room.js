@@ -119,6 +119,38 @@ async function voiceJobs(store,body,reply){
   return reply({},409);
 }
 
+// Only administrator download metadata. Never store a file, device path, raw URL or error log.
+const downloadsPath='owner-room/v1/downloads';
+async function syncDownloads(store,items,reply){
+  if(!Array.isArray(items)||items.length>200)return reply({},400);
+  const incoming=[];
+  for(const item of items){
+    if(!item||typeof item!=='object')return reply({},400);
+    const {id,time,kind,state,q,title,source=11}=item;
+    if(![1,7,11].includes(source)||typeof id!=='string'||(!(source!==11 && id==='')&&!/^[A-Za-z0-9_-]{11}$/.test(id))||
+       !Number.isSafeInteger(time)||time<1||time>Date.now()+86400000||
+       !['mp4','audio','m4a','app','file'].includes(kind)||
+       !['app','done','failed','unknown','loaded','deleted'].includes(state)||
+       !['','360','480','720','1080','128K','192K','256K','320K'].includes(q)||
+       typeof title!=='string'||title.length>120||/[\\/\x00-\x1f]/.test(title))return reply({},400);
+    incoming.push({id,time,kind,state,q,title:state==="deleted"?"":title,source});
+  }
+  for(let n=0;n<4;n++){
+    const old=await store.get(downloadsPath);
+    const existing=old?await old.json():[];
+    const map=new Map();
+    for(const row of [...existing,...incoming]){
+      const k=row.time+'-'+row.id+'-'+row.kind;
+      if(map.get(k)?.state!=='deleted' && (!map.has(k)||map.get(k).state==='unknown'||row.state==='done'||row.state==='deleted'))map.set(k,row);
+    }
+    const rows=Array.from(map.values()).sort((a,b)=>b.time-a.time).slice(0,200);
+    const data=JSON.stringify(rows);
+    if(JSON.stringify(existing)===data)return reply({rows});
+    if(await store.put(downloadsPath,data,{onlyIf:old?{etagMatches:old.etag}:{etagDoesNotMatch:'*'}}))return reply({rows});
+  }
+  return reply({},409);
+}
+
 export async function adminRoom(request, env, cors) {
   const reply = (data,status=200) => Response.json(data,{status,headers:{...cors,'Cache-Control':'no-store'}});
   if(request.headers.get('origin')!=='https://hotuni-cpu.github.io')return reply({},403);
@@ -133,6 +165,7 @@ export async function adminRoom(request, env, cors) {
   if (!env.MODELS || env.SOOHO_FROZEN === '1' || env.SOOHO_MAINTENANCE === '1' || env.SOOHO_STORAGE === 'supabase') return reply({},503);
   if (body.action === 'access') return reply({admin:true});
   try {
+    if(body.action==='downloads-sync')return await syncDownloads(env.MODELS,body.items,reply);
     if(['voice-job-send','voice-job-status','voice-job-claim','voice-job-finish','voice-job-cancel'].includes(body.action))return await voiceJobs(env.MODELS,body,reply);
     if(['voice-list','voice-read','voice-append'].includes(body.action))return await voiceRoom(env.MODELS,body,reply);
     if(body.action==='score')return await changeScore(env.MODELS,body,reply);

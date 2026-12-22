@@ -68,6 +68,12 @@ function upperStaff(canvas,at,gap){
   }
   return null;
 }
+// 여러 단 악보에서 이 파트의 타브가 인쇄되지 않은 줄(tabscan 의 run): 오른쪽 마디선만 있고 left·top 이 없다.
+// 2026-12-23 수호 결정: 쉬는 마디로 정하고 AI 대조에서 뺀다. GP 에 음표가 있으면 해당하지 않는다.
+function noStaff(at,bar){
+  return !!at&&at.top===undefined&&at.left===undefined&&Number.isFinite(at.edge)&&
+    !!bar&&bar.voices.every(v=>v.beats.every(b=>!b.notes.length));
+}
 function pair(source,index,gp,round,wide=false){
   const at=source.tab.bars[index]?.at,c=source.canvases[at?.page],m=source.models?.[at?.page];
   if(!c||!Number.isFinite(at.top)||!(at.edge>at.left))throw Error((index+1)+'마디 원본 좌표 누락 · 적용 보류');
@@ -285,7 +291,7 @@ function guitarPanel(d,part,count){
   const q=s=>d.querySelector(s),stop=q('button'),signal=q('.signal'),feed=q('.feed'),map=q('.map');
   q('.part').textContent=part+' · 총 '+count+'마디';
   const cells=Array.from({length:count},(_,i)=>{const c=document.createElement('span');c.textContent=i+1;map.append(c);return c;});
-  let since=0,waiting=0,timer,last='';
+  let since=0,waiting=0,timer,last='',halted=0;
   const duration=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
   function tick(){
     const now=Date.now();
@@ -316,7 +322,7 @@ function guitarPanel(d,part,count){
     start(direct,mode){
       q('.choose').hidden=true;q('.work').hidden=false;stop.textContent='중지';
       q('.title').textContent=mode==='smart'?'정밀 제작':mode==='fast'?'빠른 제작':direct?'AI 직접 제작':'엔진 제작 + AI 교정';
-      stop.focus();since=Date.now();tick();timer=setInterval(tick,1000);
+      stop.focus();since=Date.now();halted=0;tick();clearInterval(timer);timer=setInterval(tick,1000);
       log(q('.title').textContent+' 시작');
     },
     wait(on){waiting=on?Date.now():0;tick();},
@@ -326,7 +332,12 @@ function guitarPanel(d,part,count){
       signal.textContent=({connect:'PC 연결 중',wait:'검수 대기',error:'적용 보류',done:'검수 완료',draft:'GP 초안 완료'})[state]||phase+' · 검수 중';
       q('.current').textContent=text.length>200?text.slice(0,150)+' … '+text.slice(-42):text;
       if(state!=='running')waiting=0;
-      tick();log(text);
+      // 멈춘 동안에는 경과 시간을 세지 않는다. 다시 시작하면 멈춘 시간만큼 빼고 이어 센다.
+      const rest=['error','done','draft'].includes(state);
+      if(!rest&&halted){since+=Date.now()-halted;halted=0;timer=setInterval(tick,1000);}
+      if(!halted)tick();
+      if(rest&&!halted&&since){halted=Date.now();clearInterval(timer);}
+      log(text);
     }
   };
 }
@@ -631,7 +642,7 @@ function events(bar){
         !n.isHammerPullOrigin&&!n.isHammerPullDestination&&!n.slideInType&&!n.slideOutType&&
         !n.bendPoints?.length&&!n.harmonicType&&!n.vibrato&&!n.accentuated));
   }
-function wholeGp(a,original,bars,retain=false,meter=null){
+function wholeGp(a,original,bars,retain=false,meter=null,rests=null){
   const cfg=new a.Settings(),loader=a.importer.ScoreLoader;
   const base=loader.loadScoreFromBytes(original,cfg);
   const staff=base.tracks[0].staves[0];
@@ -639,9 +650,11 @@ function wholeGp(a,original,bars,retain=false,meter=null){
   const issues=[];
   if(meter)for(const m of base.masterBars)[m.timeSignatureNumerator,m.timeSignatureDenominator]=meter;
   const lengths=[];
+  if(rests?.size)bars=bars.map((t,i)=>rests.has(i)?(meter?':'+meter[1]+' '+Array(meter[0]).fill('r').join(' '):null):t);
+  const keeps=i=>bars[i]===null&&(retain||!!rests?.has(i));
   const tex=bars.map((t,i)=>{
     // TAB-3.2 saved only GP bytes after conversion. Keep untouched voices from that GP.
-    if(retain&&t===null)return ':1 r';
+    if(keeps(i))return ':1 r';
     const m=staff.bars[i].masterBar;
     if(typeof t!=='string'||!/^[a-zA-Z0-9 .:(){}+~<>_#-]+$/.test(t)||!t.trim().startsWith(':')){
       issues.push([i+1,'detail']);return '';
@@ -673,7 +686,7 @@ function wholeGp(a,original,bars,retain=false,meter=null){
   }
   parsed.forEach((bar,i)=>{
     const target=staff.bars[i];
-    if(retain&&bars[i]===null){parsed[i]=target;return;}
+    if(keeps(i)){parsed[i]=target;return;}
     const ticks=bar.voices[0].beats.reduce((sum,b)=>sum+(b.graceType?0:3840/b.duration*(2-2**(-b.dots))*
       (b.tupletNumerator>1?b.tupletDenominator/b.tupletNumerator:1)),0);
     const expected=target.masterBar.calculateDuration();
@@ -779,8 +792,8 @@ async function verify(source){
   const originals=new Map();
   async function fingerprint(i,draft,cache=false){
     // A neighbour's spacing can change after export. Key only this crop and its proposed events.
-    const crop=pair(source,i,blank,0);
-    if(cache)originals.set(i,crop);
+    const off=offBars.has(i),crop=off?'no-staff':pair(source,i,blank,0);
+    if(cache&&!off)originals.set(i,crop);
     const data=crop+JSON.stringify([tab.timeSig,tab.tuning,draft]);
     const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(data));
     return Array.from(new Uint8Array(buf),n=>n.toString(16).padStart(2,'0')).join('');
@@ -874,6 +887,7 @@ async function verify(source){
       if(staff.bars.length!==count)return;
       const records=[],marks=[];
       for(let i=0;i<count;i++){
+        if(offBars.has(i))continue;
         const before=originalRows.get(i),after=row(staff.bars[i]);
         const quality=localPass.has(i)?'local-agreement':(whole?!!verifiedBars[i]:passed.has(i))?'ai-verified':'candidate';
         const focus=equal(before,after)?'same':diagnosis({same:false,sure:true,beats:after},before).focus;
@@ -923,6 +937,14 @@ async function verify(source){
   if(![0,1,2,3].includes(preferred))preferred=0;
   const votes=[0,0,0,0],styles=new Map();
   const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,new a.Settings());
+  const offBars=new Set();
+  if(tab.bars.some(b=>b.at&&b.at.top===undefined&&b.at.left===undefined))try{
+    const list=load(source.bytes).tracks[0].staves[0].bars;
+    if(list.length===count)tab.bars.forEach((b,i)=>{if(noStaff(b.at,list[i]))offBars.add(i);});
+  }catch(_){}
+  function passOff(rows){
+    for(const i of offBars){matches.delete(i);passed.add(i);localPass.add(i);if(rows)accepted.set(i,row(rows[i]));}
+  }
   const deviceKey='sooho.guitar.device.v1';
   function deviceData(){
     try{
@@ -1057,6 +1079,7 @@ async function verify(source){
     phase='1차 검사';
     passed.clear();restored.clear();accepted.clear();matches.clear();seen.clear();
     observations.clear();votes.fill(0);
+    passOff(load(bytes).tracks[0].staves[0].bars);
     try{
       const records=checkpoints();
       for(const key of base.values()){
@@ -1251,7 +1274,7 @@ async function verify(source){
   let verifiedBars=[],feedback=[],cycles=0;
   let meterOverride=null,meterChecked=false;
   async function wholeReview(version,session,canReadMeter){
-    const all=tab.bars.map((_,i)=>i);
+    const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i));
     const clipped=i=>(feedback[i]||[]).some(t=>/잘[려린림렸]|잘라|경계|가려|가림|끝부분|일부만|cut off|cropp/i.test(t));
     const meters=load(source.bytes).masterBars.map(b=>[b.timeSignatureNumerator,b.timeSignatureDenominator]);
     const early=d.querySelector('.finishEarly');
@@ -1296,7 +1319,7 @@ async function verify(source){
     }
     async function checkpoint(){
       retryCandidate=candidate;retryDraft=draft;retryFix=fix;retryBase=legacyBase;
-       if(!candidate&&!fix?.reference&&!verifiedBars.some(Boolean)&&draft)proofSave(load(source.bytes).tracks[0].staves[0],true);
+       if(!candidate&&!fix?.reference&&!live.some(i=>verifiedBars[i])&&draft)proofSave(load(source.bytes).tracks[0].staves[0],true);
       if(!pending?.ready)return;
       try{
         const job=await reviewStore(pending.app,'get');
@@ -1331,8 +1354,13 @@ async function verify(source){
       studyVerified(load(restoredGP).tracks[0].staves[0]);
       panel.log('저장한 최종 통과 '+verifiedBars.filter(Boolean).length+'마디 복원 · 다음 판독에 학습 기록 반영');
     }
+    if(offBars.size){
+      verifiedBars=all.map(i=>offBars.has(i)?keys.get(i):verifiedBars[i]||null);
+      passOff();
+      updateProgress();
+    }
     // Recalculate a legacy all-rhythm queue locally before sending any measure again.
-    if(!candidate&&draft&&!fix?.audit&&fix?.issues?.length===count&&fix.issues.every(x=>x[1]==='rhythm'))fix=null;
+    if(!candidate&&draft&&!fix?.audit&&fix?.issues?.length===live.length&&fix.issues.every(x=>x[1]==='rhythm'))fix=null;
     // Retry the exact in-flight payload without starting a new correction round.
     async function send(body){
       // A slow previous batch must not consume the next batch's time.
@@ -1401,16 +1429,16 @@ async function verify(source){
       throw new DOMException('중지','AbortError');
     }
     async function checkPrintedMeter(lengths){
-      if(meterChecked||meterOverride||legacyBase||verifiedBars.some(Boolean)||count<8||
-        !lengths||lengths.length<count*.9||!meters.every(m=>equal(m,meters[0])))return false;
+      if(meterChecked||meterOverride||legacyBase||live.some(i=>verifiedBars[i])||live.length<8||
+        !lengths||lengths.length<live.length*.9||!meters.every(m=>equal(m,meters[0])))return false;
       const sums=new Map();
       for(const [,len] of lengths)if(typeof len==='number'&&len>0)sums.set(len,1+(sums.get(len)||0));
       const [beats,n]=[...sums].sort((a,b)=>b[1]-a[1])[0]||[];
-      if(!n||n<count*.9)return false;
+      if(!n||n<live.length*.9)return false;
       const info='GP '+meters[0].join('/')+' · 초안 '+n+'마디가 4분음표 기준 '+beats+'박';
       panel.log(info);
       if(!canReadMeter){panel.log('원본 박자표 재판독은 PC 도우미 업데이트 후 사용할 수 있습니다.');return false;}
-      const at=tab.bars[0]?.at,canvas=source.canvases[at?.page];
+      const at=tab.bars[live[0]]?.at,canvas=source.canvases[at?.page];
       if(!canvas||!(at.gap>0)||!Number.isFinite(at.top))return false;
       const gap=at.gap,answers=[];
       phase='원본 박자표 독립 판독';
@@ -1712,10 +1740,10 @@ async function verify(source){
     }
     async function request(kind,proof,perBar=false,ids=all){
       const checking=kind==='check';
-      phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===count?'전체 GP 대조':'변경 구간 대조');
+      phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===live.length?'전체 GP 대조':'변경 구간 대조');
       activeIds.splice(0,activeIds.length,...ids);
       status(version+' · '+(checking?'최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+(ids.length<=8?' ('+ids.map(i=>i+1).join(', ')+')':''):
-        count+'마디 전체를 한 번에 판독합니다.'));
+        ids.length+'마디 전체를 한 번에 판독합니다.'));
       const images=ids.map(i=>checking?proof[i]:originals.get(i)||pair(source,i,blank,0));
       originals.clear();
       panel.wait(true);
@@ -1770,11 +1798,13 @@ async function verify(source){
       remember();
     }
     if(!candidate&&!draft){
-      const music=await request('write');
+      const music=await request('write',null,false,live);
       if(!alive())return;
-      draft=music.bars;
+      if(!Array.isArray(music.bars)||music.bars.length!==live.length)throw Error('곡 전체 마디 수 불일치');
+      draft=Array(count).fill(null);
+      live.forEach((id,i)=>{draft[id]=music.bars[i];});
        for(const i of all)proofMethod(i,20,2);
-      panel.log('아스트라 6.3 직접 응답 · '+draft.length+'마디 수신');
+      panel.log('아스트라 6.3 직접 응답 · '+live.length+'마디 수신');
       await checkpoint();
     }
     while(alive()){
@@ -1789,13 +1819,13 @@ async function verify(source){
       }
       needsReview.clear();
       if(!candidate){
-        const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase,meterOverride);
+        const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase,meterOverride,offBars);
         if(await checkPrintedMeter(result.lengths)){await checkpoint();continue;}
         if(!alive())return;
         if(result.issues.length){
           fix={issues:result.issues,syntax:!!result.syntax,lengths:result.lengths};
            for(const [id,topic] of result.issues)proofIssues.set(id-1,Object.hasOwn(focusNames,topic)?topic:'detail');
-          if(result.lengths?.length===count)panel.log('모든 마디의 박자 합계 불일치 · 원본 박자표와 초안 음가를 확인해야 합니다.');
+          if(result.lengths?.length===live.length)panel.log('모든 마디의 박자 합계 불일치 · 원본 박자표와 초안 음가를 확인해야 합니다.');
           await checkpoint();
           continue;
         }
@@ -1973,7 +2003,9 @@ async function verify(source){
             }
           }else await restore(st,proof);
           if(!alive())break;
+          passOff(st.bars);
           initialized=true;
+          if(offBars.size)panel?.log('이 파트의 타브가 없는 줄 '+offBars.size+'마디 · 쉬는 마디로 정하고 AI 대조에서 제외');
           if(panel&&(resumedFirst||restored.size)){
             panel.log('저장 기록 복원 · 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디 · '+(direct&&info.guitarWhole?'주법을 보존하기 위해 원본 전체를 함께 확인합니다.':'나머지만 검사합니다.'));
             updateProgress();

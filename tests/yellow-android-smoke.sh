@@ -20,15 +20,26 @@ logs="$(adb logcat -d -s SoohoLaunch:I)"
 printf '%s\n' "$logs"
 grep -q 'ready local=true' <<<"$logs"
 current="$(adb shell dumpsys activity activities)"
-grep -E 'topResumedActivity|mResumedActivity' <<<"$current" | grep -q 'kr.sooho.app/.MainActivity'
+foreground="$(grep -E 'topResumedActivity|mResumedActivity' <<<"$current" || true)"
+printf 'Initial foreground: %s\n' "$foreground"
+grep -q 'kr.sooho.app/.MainActivity' <<<"$foreground"
+# Android may recreate the Activity during initial device configuration. Measure the
+# stabilized, ready renderer; returning from Home must not create another instance.
 before="$(grep -c 'created instance=' <<<"$logs")"
-test "$before" -eq 1
+ready="$(grep 'ready local=true instance=' <<<"$logs" | tail -1)"
+last_created="$(grep 'created instance=' <<<"$logs" | tail -1)"
+test "${ready##*instance=}" = "${last_created##*instance=}"
+test "$before" -ge 1
+echo "Stable ready instance: ${ready##*instance=} (initial creations: $before)"
 adb shell input keyevent KEYCODE_HOME
 sleep 2
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n kr.sooho.app/.MainActivity
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n kr.sooho.app/.MainActivity
 sleep 2
 after="$(adb logcat -d -s SoohoLaunch:I)"
+printf '%s\n' "$after"
 test "$(grep -c 'created instance=' <<<"$after")" -eq "$before"
 current="$(adb shell dumpsys activity activities)"
-grep -E 'topResumedActivity|mResumedActivity' <<<"$current" | grep -q 'kr.sooho.app/.MainActivity'
+foreground="$(grep -E 'topResumedActivity|mResumedActivity' <<<"$current" || true)"
+printf 'After Home > icon foreground: %s\n' "$foreground"
+grep -q 'kr.sooho.app/.MainActivity' <<<"$foreground"
 echo 'PASS: official program menu rendered inside the APK while offline; launcher reused the same WebView.'

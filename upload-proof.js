@@ -247,7 +247,7 @@ function guitarPanel(d,part,count){
       <div class="notice">AI 방식을 선택하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
-        <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">AI 초안과 기기 판독을 비교합니다. 두 결과가 일치하는 단순 마디는 기기에서 통과시키고, 차이가 있거나 복잡한 마디는 AI가 대조합니다. 원본 대조 후 자동 교정은 마디당 1회, GP 생성 후 AI 대기는 최대 3분입니다.</span><span class="go">정밀 제작 시작 →</span></button>
+        <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. 교정 결과가 같으면 미해결로 표시하고 GP 초안을 저장할 수 있습니다.</span><span class="go">정밀 제작 시작 →</span></button>
       </div>
       <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
       <section style="padding:10px 0">
@@ -568,9 +568,12 @@ function events(bar){
     b.notes.map(n=>[n.string,n.fret,n.isTieDestination,n.isHammerPullOrigin,n.isDead,n.isPalmMute,n.slideOutType,
       (n.bendPoints||[]).map(p=>[p.offset,p.value])]).sort((a,b)=>a[0]-b[0])]));
 }
-  function plain(bar){
+  function plain(bar,firstPass=false){
     return bar.voices.length===1&&bar.voices[0].beats.length>0&&bar.voices[0].beats.every(b=>
-      !b.isRest&&b.notes.length===1&&!b.graceType&&!b.dots&&b.tupletNumerator<=1&&
+      (firstPass
+        ? (b.isRest ? !b.notes.length : b.notes.length>0&&new Set(b.notes.map(n=>n.string)).size===b.notes.length)
+        : !b.isRest&&b.notes.length===1)&&
+      !b.graceType&&(firstPass ? [0,1].includes(b.dots) : !b.dots)&&b.tupletNumerator<=1&&
       !b.brushType&&!b.fermata&&!b.pickStroke&&!b.vibrato&&!b.whammyBarPoints?.length&&
       [1,2,4,8,16].includes(b.duration)&&b.notes.every(n=>
         Number.isInteger(n.string)&&n.string>=1&&n.string<=6&&Number.isInteger(n.fret)&&n.fret>=0&&n.fret<=24&&
@@ -1399,7 +1402,9 @@ async function verify(source){
           for(const [id] of queue)needsReview.add(id-1);
           await checkpoint();
           if(!alive())return;
-          await draftReady('반복 교정 종료 · 미해결 '+new Set(queue.map(x=>x[0])).size+'마디 · 기존 파트 유지',candidate);
+          const unresolved=[...unchanged.keys()].sort((a,b)=>a-b).map(i=>i+1);
+          panel.log('미해결 마디 · '+unresolved.join(', '));
+          await draftReady('반복 교정 종료 · 미해결 '+unresolved.length+'마디 · GP 초안 저장 가능 · 기존 파트 유지',candidate);
           triedAudit.clear();unchanged.clear();attempts.clear();
           fix={issues:queue,audit:true};
           deadline=0;expose(candidate);
@@ -1441,9 +1446,10 @@ async function verify(source){
       for(const i of pendingIds){
         verifiedBars[i]=null;localPass.delete(i);disputed.add(i);
         if(fix.audit)matches.add(i);
-        if(matches.has(i)||selected.has(i))needsReview.add(i);
+        if(!fix.audit&&matches.has(i)||selected.has(i))needsReview.add(i);
         passed.delete(i);accepted.delete(i);
       }
+      for(const i of unchanged.keys())needsReview.add(i);
       const example=fix.lengths?.find(([id])=>selected.has(id-1));
       const detail=example?' · '+example[0]+'마디 4분음표 기준 '+example[1]+'박 / 필요 '+example[2]+'박':'';
       const label=ids.length<=3?issues.map(([id,topic])=>id+'마디 '+(syntax?'악보 문법':focusNames[topic])).join(' · '):
@@ -1528,9 +1534,15 @@ async function verify(source){
         if(repair.bars[i]==='?')repair.bars[i]=draft[id];
       });
       if(mode==='smart'&&fix.audit){
+        // Ignore formatting-only edits without merging distinct AlphaTex tokens.
+        const normalized=t=>typeof t==='string'?t.trim().replace(/\s+/g,' '):t;
         for(const [j,id] of ids.entries()){
           triedAudit.add(id);
-          if(draft[id]===repair.bars[j])unchanged.set(id,issues.find(x=>x[0]===id+1)[1]);
+          if(normalized(draft[id])===normalized(repair.bars[j])){
+            repair.bars[j]=draft[id];
+            unchanged.set(id,issues.find(x=>x[0]===id+1)[1]);
+            needsReview.add(id);
+          }
         }
         if(ids.every((id,j)=>draft[id]===repair.bars[j])){
           fix={...fix,issues:rest.length?rest:[...unchanged].map(([i,t])=>[i+1,t])};
@@ -1570,9 +1582,9 @@ async function verify(source){
     const baseline=['fast','smart'].includes(mode)?load(source.bytes).tracks[0].staves[0]:null;
     function localMatch(i,staff){
       const at=tab.bars[i]?.at,b=staff.bars[i],orig=baseline.bars[i];
-      if(!at||at.review||disputed.has(i)||meterOverride||i===0||i===count-1||
+      if(!at||at.review||at.simileOf||disputed.has(i)||meterOverride||i===0||i===count-1||
          at.raw!==16*meters[i][0]/meters[i][1]||!at.n||at.n!==at.timed||
-         at.n!==b.voices[0].beats.length||!plain(b)||!plain(orig)||
+         at.n!==b.voices[0].beats.length||!plain(b,true)||!plain(orig,true)||
          !equal(originalRows.get(i),row(b))||!equal(staff.stringTuning?.tunings,baseline.stringTuning?.tunings))return false;
       const key=keys.get(i);
       return !suspects.has(key)&&!learned.has(key)&&[null,'same'].includes(studyFocus(key,originalRows.get(i)));
@@ -1679,7 +1691,11 @@ async function verify(source){
         const ids=all.filter(i=>!verifiedBars[i]&&!unchanged.has(i));
         passed.clear();matches.clear();
         for(const i of all)(verifiedBars[i]?passed:matches).add(i);
-        if(baseline)status('기기 일치 '+localPass.size+'마디 · 원본과 AI 대조할 구간 '+ids.length+'마디');
+        if(baseline){
+          for(const i of unchanged.keys())needsReview.add(i);
+          for(const i of ids)needsReview.add(i);
+          status('1차 통과 '+localPass.size+'마디 · 의심 마디 정밀 대조 '+ids.length+'마디 · 미해결 '+unchanged.size+'마디');
+        }
         const proof=ids.length?await proofOf(candidate):null;
         if(!alive())return;
         const pairs=[],auditKeys=verifiedBars.slice();
@@ -1704,7 +1720,7 @@ async function verify(source){
               for(const i of ids)if(rejectedIds.has(i))disputed.add(i);else suspects.delete(keys.get(i));
               saveSuspects();
             }
-            for(const i of ids)if(!rejectedIds.has(i)){matches.delete(i);passed.add(i);}
+            for(const i of ids)if(!rejectedIds.has(i)){needsReview.delete(i);matches.delete(i);passed.add(i);}
              proofSave(staff,true);
             break;
           }catch(e){

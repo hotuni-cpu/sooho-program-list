@@ -10,7 +10,11 @@ const {chromium,viewerPage}=require('./viewer-browser');
  await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
  const result=await page.evaluate(async mode=>{
    const {S,AT:a}=viewerTest, cfg=new a.Settings();
-   const score=a.importer.ScoreLoader.loadAlphaTex(' . '+Array(8).fill(':1 5.3').join(' | '),cfg);
+   const bars=Array(8).fill(':1 5.3');
+   bars[1]=':1 (5.3 7.2)';
+   bars[2]=':2 r 5.3';
+   bars[3]=':2 5.3{d} :4 6.3';
+   const score=a.importer.ScoreLoader.loadAlphaTex(' . '+bars.join(' | '),cfg);
    const bytes=new a.exporter.Gp7Exporter().export(score,cfg);
    const original=UploadProof.row(a.importer.ScoreLoader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars[0]);
    const canvas=document.createElement('canvas');canvas.width=640;canvas.height=280;
@@ -18,6 +22,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    g.fillStyle='black';g.fillText('TAB',155,126);
    const tab={bars:Array.from({length:8},(_,i)=>({at:{page:0,top:110,gap:14,left:140+i*4,edge:510+i*4,raw:16,n:1,timed:1}}))};
    const args={a,bytes,tab,app:'viewer',jobTitle:'진행 시험',part:'일렉기타 1',canvases:[canvas],current:()=>true};
+   for(const i of [2,3])tab.bars[i].at.n=tab.bars[i].at.timed=2;
    tab.bars[5].at.review={reasons:['untimed']};
    for(let i=0;i<8;i++)g.fillRect(170+i*35,130,6,7+i);
    const calls=[],orig=window.fetch;
@@ -33,7 +38,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
          throw Error('stop');
        }
        if(b.whole==='write'){
-         reply.bars=Array(n).fill(':1 5.3');if(n===8)reply.bars[4]=':1 7.3';else {reply.bars[0]=':1 7.3';if(n===2)reply.bars[1]=':1 8.3';}
+         reply.bars=n===8?bars.slice():Array(n).fill(':1 5.3');if(n===8)reply.bars[4]=':1 7.3';else {reply.bars[0]=' :1  7.3 ';if(n===2)reply.bars[1]=':1 8.3';}
        }else{
          reply.checked=b.images.map((_,i)=>i+1);reply.issues=mode==='stall'?[[n===4?2:1,'fret']]:mode==='mixed'&&n===4?[[2,'fret'],[3,'fret']]:[];
        }
@@ -49,6 +54,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
        first=true;
        if(['stall','mixed'].includes(mode)){
          if(!d.querySelector('.current').textContent.includes('반복 교정 종료'))throw Error(d.innerText);
+         if(!d.querySelector('.current').textContent.includes('미해결 1마디')||d.querySelectorAll('.hold').length!==1)throw Error(d.innerText);
          d.querySelector('.draftSave').click();
          d.querySelector('button').click();
          break;

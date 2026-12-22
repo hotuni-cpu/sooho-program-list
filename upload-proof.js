@@ -234,7 +234,6 @@ function guitarPanel(d,part,count,label=i=>i+1){
   .gpBrief .map span{background:#edf1ee;text-align:center;font:12px/clamp(18px,2.9dvh,24px) system-ui;white-space:nowrap;font-variant-numeric:tabular-nums;border-radius:4px}
   .gpBrief .map .first{background:#d3f5a2}.gpBrief .map .ok{background:#246646;color:white}
   .gpBrief .map .hold{background:#ffe2b9;color:#873d03}.gpBrief .map .now{background:#235cc2;color:white}
-  .gpBrief .choices .byBar{grid-column:1/-1}
   .gpBrief.byBar .steps,.gpBrief.byBar .meters,.gpBrief.byBar .key span:nth-child(2){display:none}
   .gpBrief.byBar .map{margin-top:14px}
   .gpBrief.byBar .map .ok{background:#1fae4b;color:#fff;font-weight:700;box-shadow:0 0 5px #35d86a}
@@ -268,7 +267,8 @@ function guitarPanel(d,part,count,label=i=>i+1){
       <div class="choices">
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
         <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. PC에서는 초안을 보관하고 미해결 마디만 확대 대조합니다. 통과하거나 중지할 때까지 재시도하며 구독 사용량이 계속 소모됩니다.</span><span class="go">정밀 제작 시작 →</span></button>
-        <button type="button" data-mode="step" class="byBar"><strong>AI 한마디씩 모드</strong><span class="sub">마디 번호로 몇 마디인지 먼저 센 뒤, 첫 마디부터 끝 마디까지 한 마디씩 AI가 읽고 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 마디마다 저장하므로 끊겨도 그다음 마디부터 이어집니다. AI를 마디마다 부르므로 시간이 오래 걸리고 구독 사용량이 더 듭니다.</span><span class="go">1마디부터 시작 →</span></button>
+        <button type="button" data-mode="step"><strong>AI 단계 모드</strong><span class="sub">마디 번호로 몇 마디인지 먼저 센 뒤, 첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끊겨도 초록불 다음부터 이어집니다.</span><span class="go">1마디부터 시작 →</span></button>
+        <button type="button" data-mode="once"><strong>AI 한 번에 모드</strong><span class="sub">악보 전체를 한 번에 AI에게 넘기고, 받은 악보를 고치거나 대조하지 않고 그대로 붙입니다. 끝나면 원본과 받은 악보 두 개를 수호의 잠긴 학습 보관함(R2)에 올립니다. 틀린 음이 남을 수 있습니다.</span><span class="go">한 번에 받기 →</span></button>
       </div>
       <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
       <section style="padding:10px 0">
@@ -346,10 +346,10 @@ function guitarPanel(d,part,count,label=i=>i+1){
   // 한마디씩 모드: 끝낸 마디 수로 진행을 보이고, 이 기기에서 한 마디에 걸린 시간으로 남은 시간을 셈한다.
   let byBar=null;
   function showBars(){
-    const {total,done,left,since:at}=byBar,each=speed.bar>5?speed.bar:55;
+    const {total,done,left,since:at,size=1,key='bar',base=14}=byBar,each=speed[key]>.5?speed[key]:base;
     q('.overall b').textContent=done+' / '+total+'마디';
     if(!halted){
-      const rest=Math.max(5,left*each-Math.min(each*.9,(Date.now()-at)/1000));
+      const rest=Math.max(5,left*each-Math.min(each*size*.95,(Date.now()-at)/1000));
       q('.overall span').textContent=left?'남은 약 '+(rest<55?Math.ceil(rest/5)*5+'초':rest<5400?Math.ceil(rest/60)+'분':(rest/3600).toFixed(1)+'시간'):'';
     }
     q('.plan progress').value=Math.round(1000*done/(total||1));
@@ -377,8 +377,8 @@ function guitarPanel(d,part,count,label=i=>i+1){
   return {stop,signal,log,paint,resume:q('input'),work:q('.work'),retry:q('.retry'),
     start(direct,mode){
       q('.choose').hidden=true;q('.work').hidden=false;stop.textContent='중지';
-      d.classList.toggle('byBar',mode==='step');
-      q('.title').textContent=mode==='step'?'AI 한마디씩 모드':mode==='smart'?'정밀 제작':mode==='fast'?'빠른 제작':direct?'AI 직접 제작':'엔진 제작 + AI 교정';
+      d.classList.toggle('byBar',['step','once'].includes(mode));
+      q('.title').textContent=mode==='step'?'AI 단계 모드':mode==='once'?'AI 한 번에 모드':mode==='smart'?'정밀 제작':mode==='fast'?'빠른 제작':direct?'AI 직접 제작':'엔진 제작 + AI 교정';
       stop.focus();since=Date.now();halted=0;tick();clearInterval(timer);timer=setInterval(tick,1000);
       log(q('.title').textContent+' 시작');
     },
@@ -389,8 +389,9 @@ function guitarPanel(d,part,count,label=i=>i+1){
       if(!halted)tick();
     },
     bars(p){byBar={...p,since:Date.now()};q('.plan').hidden=false;showBars();},
-    barTook(sec){
-      speed.bar=speed.bar>5?speed.bar*.7+sec*.3:sec;
+    // key: bar = 단계 모드, once = 한 번에 모드. 마디 하나에 걸린 초.
+    barTook(sec,key='bar'){
+      speed[key]=speed[key]>.5?speed[key]*.7+sec*.3:sec;
       try{localStorage.setItem(speedKey,JSON.stringify(speed));}catch(_){}
     },
     ask(kind,bars){askedKind=kind;askedBars=bars;asked=cost(kind,bars,99);},
@@ -630,13 +631,13 @@ async function offerReview(app,load,finish,pick,manual=false){
   try{
     const key=reloadKey(app),last=JSON.parse(sessionStorage.getItem(key)||'null');
     sessionStorage.removeItem(key);
-    auto=!manual&&!meta.done&&meta.ready&&['smart','step'].includes(meta.mode)&&last?.id===meta.id&&
+    auto=!manual&&!meta.done&&meta.ready&&['smart','step','once'].includes(meta.mode)&&last?.id===meta.id&&
       Date.now()-last.at<120000&&performance.getEntriesByType('navigation')[0]?.type==='reload';
   }catch(_){}
   const lines=meta.draft?[meta.title,meta.part+' · 원본 '+meta.files+'개 저장됨','저장한 원본을 다시 읽고 같은 마디의 검수 기록을 찾습니다. AI 검수는 시작 화면에서 선택하세요.']:meta.legacy?['이전 버전의 1차 확인 기록이 남아 있습니다.','계속하기를 누르면 저장한 마디와 대조할 원본을 선택할 수 있습니다.']:[
-    meta.title,meta.part+' · '+(meta.mode==='step'?'AI 한마디씩 모드':meta.mode==='smart'?'정밀 제작':meta.direct?'AI 직접 제작':'엔진 제작 + AI 교정'),
-    meta.mode==='step'?'초록불 '+meta.final+'/'+meta.count+'마디':'1차 확인 '+meta.first+'/'+meta.count+'마디  ·  최종 통과 '+meta.final+'/'+meta.count+'마디',
-    meta.draftReady?'미해결 · '+meta.draftReady:meta.remaining?(meta.mode==='step'?'다음 마디 · ':'다음 검사 · ')+meta.remaining:'',
+    meta.title,meta.part+' · '+(meta.mode==='step'?'AI 단계 모드':meta.mode==='once'?'AI 한 번에 모드':meta.mode==='smart'?'정밀 제작':meta.direct?'AI 직접 제작':'엔진 제작 + AI 교정'),
+    meta.mode==='once'?(meta.done?'받은 악보 '+meta.count+'마디':'아직 받지 못함 · 계속하면 처음부터 한 번에 다시 받습니다'):meta.mode==='step'?'초록불 '+meta.final+'/'+meta.count+'마디':'1차 확인 '+meta.first+'/'+meta.count+'마디  ·  최종 통과 '+meta.final+'/'+meta.count+'마디',
+    meta.draftReady?'미해결 · '+meta.draftReady:meta.mode==='once'?'':meta.remaining?(meta.mode==='step'?'다음 마디 · ':'다음 검사 · ')+meta.remaining:'',
     '마지막 저장 '+new Date(meta.at).toLocaleString('ko-KR'),
     meta.done?'검수한 GP 파일을 다시 저장할 수 있습니다.':meta.ready?'계속하면 원본과 GP 마디를 OpenAI에 전송합니다. 캡처 순서가 틀리면 원본 번호로 다시 구성합니다. PC 정밀 검사는 통과 또는 중지까지 구독 사용량을 소모합니다.':meta.originalId?'저장한 원본을 다시 읽어 검수를 준비합니다.':'계속하려면 원본을 다시 선택해 주세요.'].filter(Boolean);
   lines.push('‘아니요’를 누를 때만 이 작업의 안내와 버튼을 숨깁니다.');
@@ -741,7 +742,8 @@ function hintTex(bar,strings=6){
   const t=out.join(' ');
   return t&&t.length<4000?t:'?';
 }
-function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null){
+// asIs: 길이가 박자표와 달라도 고치라고 하지 않고 받은 그대로 둔다.
+function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null,asIs=false){
   const cfg=new a.Settings(),loader=a.importer.ScoreLoader;
   const base=loader.loadScoreFromBytes(original,cfg);
   const staff=base.tracks[0].staves[0];
@@ -789,7 +791,7 @@ function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null){
     const ticks=bar.voices[0].beats.reduce((sum,b)=>sum+(b.graceType?0:3840/b.duration*(2-2**(-b.dots))*
       (b.tupletNumerator>1?b.tupletDenominator/b.tupletNumerator:1)),0);
     const expected=target.masterBar.calculateDuration();
-    if(!Number.isFinite(ticks)||Math.abs(ticks-expected)>.1){
+    if(!asIs&&(!Number.isFinite(ticks)||Math.abs(ticks-expected)>.1)){
       issues.push([i+1,'rhythm']);
       lengths.push([i+1,Number.isFinite(ticks)?+(ticks/960).toFixed(3):'?',expected/960]);
     }
@@ -947,7 +949,7 @@ async function verify(source){
   if(mobile){
     d.querySelector('.notice').textContent='모바일 기타 제작 · 공유 서버와 처리기를 거쳐 원본과 GP 마디 이미지 및 음표 정보를 OpenAI API로 보냅니다. 운영자 API 비용이 발생합니다. 본인이 전송할 수 있는 악보만 선택하세요. 중지해도 이미 접수된 요청은 처리될 수 있습니다.';
     d.querySelector('[data-mode=engine]').closest('details').hidden=true;
-    d.querySelector('[data-mode=step]').hidden=true;
+    for(const m of ['step','once'])d.querySelector('[data-mode='+m+']').hidden=true;
   }
   let stop,start,apply,label;
   if(panel){
@@ -1354,7 +1356,7 @@ async function verify(source){
   }
   status('미통과 마디만 다시 판독합니다.','idle');
   function markReload(){
-    if(mobile||!['smart','step'].includes(mode)||!pending?.ready||pending.draftReady||!alive())return;
+    if(mobile||!['smart','step','once'].includes(mode)||!pending?.ready||pending.draftReady||!alive())return;
     try{sessionStorage.setItem(reloadKey(pending.app),JSON.stringify({id:pending.id,at:Date.now()}));}catch(_){}
   }
   root.addEventListener('pagehide',markReload,{signal:ctl.signal});
@@ -1417,15 +1419,53 @@ async function verify(source){
   const batch=source.batch||24;   // 한 번에 AI 로 보내는 마디 수 (source.batch 는 시험용)
   let writeMax=batch,badEnd=-1,fixSize=12,stuck=0,stuckAt='';
   const badBars=new Set(),badForm=m=>/음표 형식|응답 형식|마디 번호|마디 누락|마디별 오류|최종 확인 누락/.test(m||'');
-  /* AI 한마디씩 모드 (2026-12-23 수호: 「마디 숫자를 먼저 인식해 놓고 그 한마디씩 AI가 확인을 하는 거지 … 완료되면 초록불이 들어오는 거야 그 다음에 2번」)
-     마디 수와 자리는 앞에서 센 번호를 그대로 쓰고 바꾸지 않는다. 한 마디를 끝내야 다음 마디로 간다. 끝낸 마디는 다시 보내지 않는다. */
+  const runs=list=>{
+    const out=[];
+    for(const n of list)if(out.length&&out.at(-1)[1]===n-1)out.at(-1)[1]=n;else out.push([n,n]);
+    return out.map(([p,q])=>p===q?p:p+'~'+q).join(', ');
+  };
+  const barList=ids=>runs([...ids].sort((p,q)=>p-q).map(barNo))+'마디';
+  function sayNumbers(){
+    const seenNo=tab.bars.filter(b=>b.at?.printed!=null).length;
+    panel.log('마디 번호 먼저 확인 · '+barNo(0)+'~'+barNo(count-1)+'마디 · 모두 '+count+'마디'+(seenNo?' · 찍힌 번호로 자리를 정한 마디 '+seenNo:' · 찍힌 번호가 없어 마디선으로 셈')+
+      (offBars.size?' · 원본에 악보가 없어 비워 둔 '+barList(offBars):''));
+  }
+  // 단계·한 번에 모드의 물음 하나. 연결이 끊기면 같은 자리에서 기다렸다 다시 묻고, 답의 형식이 틀리면 null.
+  const link={session:null,version:''};
+  async function askBars(body,ids,what,limit=600000){
+    let bad=0;
+    for(let n=0;alive();n++){
+      activeIds.splice(0,activeIds.length,...ids);phase=barList(ids);
+      status(barList(ids)+' · '+what);
+      panel.wait(true);
+      try{
+        return await transport(body,link.session,AbortSignal.any([ctl.signal,AbortSignal.timeout(limit)]));
+      }catch(e){
+        if(!alive())return null;
+        if(e.http===403||transient(e)||e.http===503){
+          panel.wait(false);
+          const sec=Math.min(60,3*2**Math.min(5,n));
+          status(barList(ids)+' · '+(e.http===409?'도우미 사용 중':'도우미 연결 대기')+' · '+sec+'초 뒤 여기부터 다시','wait');
+          if(e.http===403&&n>2)throw e;
+          await pause(sec*1000);
+          if(!alive())return null;
+          try{const next=await transport({},null,ctl.signal);if(next.session&&next.guitarWhole===link.version)link.session=next.session;}catch(_){}
+          continue;
+        }
+        if(!(e.invalid||badForm(e.message)))throw e;
+        if(++bad>1)return null;
+      }finally{panel.wait(false);}
+    }
+    return null;
+  }
+  /* AI 단계 모드 (2026-12-23 수호: 「마디 숫자를 먼저 인식해 놓고 그 한마디씩 AI가 확인을 하는 거지 … 완료되면 초록불이 들어오는 거야」, 「12마디씩 한꺼번에」)
+     마디 수와 자리는 앞에서 센 번호를 그대로 쓰고 바꾸지 않는다. 12마디씩 보내되 합격은 마디마다 따로 정한다. 끝낸 마디는 다시 보내지 않는다. */
   let stepState=null;
   async function stepReview(version,session){
-    const all=tab.bars.map((_,i)=>i),engineStaff=load(source.bytes).tracks[0].staves[0];
+    const all=tab.bars.map((_,i)=>i),engineStaff=load(source.bytes).tracks[0].staves[0],SIZE=12;
     const strings=engineStaff.stringTuning?.tunings?.length||6,early=d.querySelector('.finishEarly');
-    const meters=engineStaff.bars.map(b=>[b.masterBar.timeSignatureNumerator,b.masterBar.timeSignatureDenominator]);
-    let info={session};
-    preview=false;
+    const meters=engineStaff.bars.map(meterOf);
+    link.session=session;link.version=version;preview=false;
     if(!stepState){
       stepState={draft:Array(count).fill(null),held:[],gp:source.bytes};
       if(source.resuming&&pending?.ready){
@@ -1443,19 +1483,12 @@ async function verify(source){
     passOff(engineStaff.bars);matches.clear();
     for(const i of all)if(verifiedBars[i])passed.add(i);
     restored.clear();for(const i of passed)if(!offBars.has(i))restored.add(i);
-    const show=()=>{
+    const show=(size=SIZE)=>{
       needsReview.clear();for(const i of held)needsReview.add(i);
-      panel.bars({total:count,done:passed.size,left:count-passed.size});
+      panel.bars({total:count,done:passed.size,left:count-passed.size,size});
       updateProgress();
     };
-    const runs=list=>{
-      const out=[];
-      for(const n of list)if(out.length&&out.at(-1)[1]===n-1)out.at(-1)[1]=n;else out.push([n,n]);
-      return out.map(([p,q])=>p===q?p:p+'~'+q).join(', ');
-    };
-    const seenNo=tab.bars.filter(b=>b.at?.printed!=null).length;
-    panel.log('마디 번호 먼저 확인 · '+barNo(0)+'~'+barNo(count-1)+'마디 · 모두 '+count+'마디'+(seenNo?' · 찍힌 번호로 자리를 정한 마디 '+seenNo:' · 찍힌 번호가 없어 마디선으로 셈')+
-      (offBars.size?' · 원본에 악보가 없어 비워 둔 마디 '+runs([...offBars].map(barNo)):''));
+    sayNumbers();
     if(restored.size)panel.log('저장한 초록불 '+restored.size+'마디는 그대로 두고 이어 합니다.');
     show();
     async function keep(){
@@ -1471,114 +1504,121 @@ async function verify(source){
     }
     early.hidden=stepState.gp===source.bytes;
     early.onclick=()=>{if(alive()){saveGuitarDraft(stepState.gp,source.jobTitle||tab.title,part);stop.click();}};
-    // 한 번 묻기. 연결이 끊기면 같은 마디에서 기다렸다 다시 묻고, 답의 형식이 틀리면 null.
-    async function ask(body,i,what){
-      let bad=0;
-      for(let n=0;alive();n++){
-        activeIds.splice(0,activeIds.length,i);phase=barNo(i)+'마디';
-        status(barNo(i)+'마디 · '+what);
-        panel.wait(true);
-        try{
-          return await transport(body,info.session,AbortSignal.any([ctl.signal,AbortSignal.timeout(300000)]));
-        }catch(e){
-          if(!alive())return null;
-          if(e.http===403||transient(e)||e.http===503){
-            panel.wait(false);
-            const sec=Math.min(60,3*2**Math.min(5,n));
-            status(barNo(i)+'마디 · '+(e.http===409?'도우미 사용 중':'도우미 연결 대기')+' · '+sec+'초 뒤 이 마디부터 다시','wait');
-            if(e.http===403&&n>2)throw e;
-            await pause(sec*1000);
-            if(!alive())return null;
-            try{const next=await transport({},null,ctl.signal);if(next.session&&next.guitarWhole===version)info=next;}catch(_){}
-            continue;
-          }
-          if(!(e.invalid||badForm(e.message)))throw e;
-          if(++bad>1)return null;
-        }finally{panel.wait(false);}
-      }
-      return null;
+    const good=t=>Object.hasOwn(focusNames,t)?t:'detail';
+    // 답을 못 쓰면 반씩 나눠 다시 물어, 한 마디 때문에 묶음 전체를 버리지 않는다.
+    async function halves(ids,ask){
+      if(!ids.length||!alive())return;
+      if(await ask(ids)||ids.length===1||!alive())return;
+      const n=ids.length>>1;
+      await halves(ids.slice(0,n),ask);await halves(ids.slice(n),ask);
     }
-    function build(i,text){
-      const bars=draft.slice();bars[i]=text;
-      return wholeGp(a,source.bytes,bars,true,null,offBars);
-    }
-    async function proofBar(gp,i){return (await root.SoohoDrums.renderPartProof(gp,a,i))[i];}
     let offMeter=0;
-    // 한 마디 끝내기. 통과하면 true.
-    async function oneBar(i,again){
-      const silent=row(engineStaff.bars[i]).every(x=>!x[3].length),before=i&&draft[i-1]?i-1:-1;
-      let text=again?draft[i]:null,gp=null,topic=null,why='',shown=null,lengthOnly=true;
-      for(let n=0;n<4&&alive();n++){
-        // 쉬는 마디로 센 곳은 먼저 그대로 원본과 대조한다.
-        if(!(n===0&&(silent||again))){
-          const first=!text&&!topic;
-          const reply=await ask(first?
-            {whole:'write',perBar:false,issues:[],images:[...(before>=0?[before]:[]),i].map(k=>pair(source,k,blank,0)),
-              meters:[...(before>=0?[before]:[]),i].map(k=>meters[k]),
-              repair:[...(before>=0?[[1,draft[before]]]:[]),[before>=0?2:1,hintTex(engineStaff.bars[i],strings)]]}:
-            {whole:'write',images:[pair(source,i,shown||blank,[1,3,2,0][n%4],true)],meters:[meters[i]],issues:[[1,topic||'detail']],
-              repair:[[1,text||'?']],syntax:false,...(shown?{refine:[why.slice(-280)]}:{})},i,first?'읽는 중':'고치는 중 '+n+'번째 · '+(focusNames[topic]||'다시 읽기'));
-          if(!alive())return false;
-          const got=reply?.bars?.at(-1);
-          if(typeof got==='string'&&got&&got!=='?')text=got;
-          if(reply?.reasons?.[0])why=reply.reasons[0];
-          if(!text){topic='detail';continue;}
+    async function group(ids,again){
+      const open=new Set(ids),text=new Map(),note=new Map(),shown=new Map(),short=new Set();
+      const silent=i=>row(engineStaff.bars[i]).every(x=>!x[3].length);
+      if(again)for(const i of ids)if(draft[i])text.set(i,draft[i]);
+      for(let n=0;n<4&&open.size&&alive();n++){
+        const list=[...open].sort((p,q)=>p-q);
+        const take=(k,reply,at)=>{
+          const t=reply.bars[at];
+          if(typeof t==='string'&&t&&t!=='?')text.set(k,t);
+          if(reply.reasons?.[at])note.get(k).why=reply.reasons[at];
+        };
+        if(!n){
+          // 쉬는 마디로 센 곳은 쓰지 않고 바로 원본과 대조한다.
+          await halves(list.filter(i=>!again&&!silent(i)),async group=>{
+            const lead=group[0]&&draft[group[0]-1]?[group[0]-1]:[],sent=[...lead,...group];
+            const reply=await askBars({whole:'write',perBar:false,issues:[],images:sent.map(k=>pair(source,k,blank,0)),meters:sent.map(k=>meters[k]),
+              repair:sent.map((k,j)=>[j+1,j<lead.length?draft[k]:hintTex(engineStaff.bars[k],strings)])},group,'읽는 중');
+            if(reply?.bars?.length!==sent.length)return false;
+            group.forEach((k,j)=>take(k,reply,lead.length+j));
+            return true;
+          });
+        }else{
+          // 악보로 옮겨진 마디는 원본과 나란히, 옮기지 못한 마디는 원본만 보여 준다.
+          for(const paired of [true,false])await halves(list.filter(i=>shown.has(i)===paired),async group=>{
+            const reply=await askBars({whole:'write',images:group.map(k=>pair(source,k,shown.get(k)||blank,[1,3,2,0][n%4],true)),meters:group.map(k=>meters[k]),
+              issues:group.map((k,j)=>[j+1,note.get(k)?.topic||'detail']),repair:group.map((k,j)=>[j+1,text.get(k)||'?']),syntax:false,
+              ...(paired?{refine:group.map(k=>(note.get(k)?.why||'').slice(-280))}:{})},group,'틀린 마디 고치는 중 · '+n+'번째');
+            if(reply?.bars?.length!==group.length)return false;
+            group.forEach((k,j)=>take(k,reply,j));
+            return true;
+          });
         }
-        const made=build(i,text);
-        if(!made.bytes||made.issues.some(([id])=>id===i+1)){
-          topic=made.issues.find(([id])=>id===i+1)?.[1]||'detail';
-          if(!Object.hasOwn(focusNames,topic))topic='detail';
-          if(topic!=='rhythm')lengthOnly=false;
-          const len=made.lengths?.find(([id])=>id===i+1);
-          why=len?'이 마디 길이가 '+len[1]+'박으로 '+len[2]+'박과 다릅니다. 원본의 음표와 쉼표 길이를 다시 읽으세요.':'';
-          shown=null;
-          panel.log(barNo(i)+'마디 · '+(len?'길이 '+len[1]+'박 / '+len[2]+'박 · 억지로 맞추지 않고 다시 읽습니다':'악보로 옮길 수 없어 다시 읽습니다'));
-          continue;
+        if(!alive())return;
+        // 묶어서 악보로 옮기고, 옮길 수 없는 마디만 빼낸다. 길이가 안 맞아도 줄여 맞추지 않는다.
+        const trial=draft.slice(),ready=new Set();
+        for(const i of list){
+          if(text.has(i)||silent(i)){trial[i]=text.get(i)||null;ready.add(i);}
+          else{trial[i]=null;note.set(i,{topic:'detail',why:''});}
         }
-        lengthOnly=false;gp=made.bytes;
-        const proof=await proofBar(gp,i);
-        if(!alive())return false;
-        const reply=await ask({whole:'check',perBar:true,issues:[],images:[pair(source,i,proof,again||n>1?2:0,n>0||again)],meters:[meters[i]]},i,'원본과 대조 중');
-        if(!alive())return false;
-        const found=reply&&equal(reply.checked,[1])&&Array.isArray(reply.issues)?reply.issues:null;
-        if(found&&!found.length){
-          draft[i]=text;stepState.gp=gp;held.delete(i);
-          verifiedBars=all.map(k=>k===i?keys.get(k):verifiedBars[k]||null);
-          passed.add(i);matches.delete(i);
+        let made;
+        for(;;){
+          made=wholeGp(a,source.bytes,trial,true,null,offBars);
+          const bad=new Map(made.issues.map(([id,t])=>[id-1,t]));
+          if(!bad.size&&made.bytes)break;
+          if(![...bad.keys()].some(i=>ready.has(i)))throw Error('악보로 옮기기 실패');
+          for(const [i,t] of bad){
+            if(!ready.delete(i))continue;
+            const len=made.lengths?.find(([id])=>id===i+1);
+            note.set(i,{topic:good(t),why:''});shown.delete(i);trial[i]=null;
+            if(len)short.add(i);
+            panel.log(barNo(i)+'마디 · '+(len?'길이 '+len[1]+'박 / '+len[2]+'박 · 억지로 맞추지 않고 다시 읽습니다':'악보로 옮길 수 없어 다시 읽습니다'));
+          }
+        }
+        if(!ready.size)continue;
+        const look=[...ready].sort((p,q)=>p-q),proof=await root.SoohoDrums.renderPartProof(made.bytes,a,[look[0],look.at(-1)]);
+        if(!alive())return;
+        stepState.gp=made.bytes;
+        for(const i of look){draft[i]=trial[i];short.delete(i);shown.set(i,proof[i]);if(!note.has(i))note.set(i,{topic:'detail',why:''});}
+        const staff=load(made.bytes).tracks[0].staves[0];
+        for(const i of look)if(!firstAI.has(i))firstAI.set(i,row(staff.bars[i]));
+        await halves(look,async group=>{
+          const reply=await askBars({whole:'check',perBar:true,issues:[],images:group.map(k=>pair(source,k,proof[k],again||n>1?2:0,n>0||again)),meters:group.map(k=>meters[k])},group,'원본과 대조 중');
+          if(!reply||!equal(reply.checked,group.map((_,j)=>j+1))||!Array.isArray(reply.issues))return false;
+          const wrong=new Map(reply.issues.map(([id,t])=>[group[id-1],t]));
+          for(const k of group){
+            if(wrong.has(k)){
+              const topic=good(wrong.get(k));
+              note.set(k,{topic,why:note.get(k)?.why||''});proofIssues.set(k,topic);issue(k,focusNames[topic],'원본과 다름');
+              continue;
+            }
+            open.delete(k);held.delete(k);matches.delete(k);passed.add(k);verifiedBars[k]=keys.get(k);
+          }
+          verifiedBars=all.map(k=>verifiedBars[k]||null);
+          panel.log(barList(group.filter(k=>!wrong.has(k)).length?group.filter(k=>!wrong.has(k)):group)+(wrong.size<group.length?' 초록불 · 원본과 일치':' · 원본과 다름')+(wrong.size&&wrong.size<group.length?' · 다시 볼 '+barList(wrong.keys()):''));
           return true;
-        }
-        topic=found?found[0][1]:'detail';
-        if(!Object.hasOwn(focusNames,topic))topic='detail';
-        shown=proof;
-        if(found){proofIssues.set(i,topic);issue(i,focusNames[topic],'원본과 다름');}
+        });
+        if(!alive())return;
+        show(open.size||SIZE);
+        proofSave(staff,true,'smart');
+        await keep();
       }
-      if(!alive())return false;
-      if(gp){draft[i]=text;stepState.gp=gp;}
-      held.add(i);
-      if(lengthOnly&&topic==='rhythm')offMeter++;else offMeter=0;
-      return false;
+      if(!alive())return;
+      for(const i of open)held.add(i);
+      offMeter=open.size&&[...open].every(i=>short.has(i))&&open.size>=Math.min(4,ids.filter(i=>!silent(i)).length)?offMeter+open.size:0;
     }
     for(const again of [false,true]){
       // 두 번째는 앞에서 통과하지 못한 마디만 확대해서 다시 본다.
-      for(const i of again?[...held].sort((p,q)=>p-q):all){
-        if(!alive())return;
-        if(passed.has(i)||!again&&held.has(i))continue;
-        const at=Date.now(),ok=await oneBar(i,again);
+      while(alive()){
+        const rest=again?[...held].sort((p,q)=>p-q):all.filter(i=>!passed.has(i)&&!held.has(i)),ids=rest.slice(0,SIZE);
+        if(!ids.length)break;
+        const at=Date.now();
+        show(ids.length);
+        await group(ids,again);
         if(!alive())return;
         activeIds.length=0;
-        panel.barTook((Date.now()-at)/1000);
-        const staff=load(stepState.gp).tracks[0].staves[0];
-        if(!firstAI.has(i))firstAI.set(i,row(staff.bars[i]));
-        if(!ok&&again){
+        panel.barTook((Date.now()-at)/1000/ids.length);
+        const left=ids.filter(i=>held.has(i));
+        if(again)for(const i of left){
           // 끝까지 의견이 갈리면 AI 의 마지막 판독, 그것도 없으면 프로그램 판독으로 둔다. 끝난 뒤 목록으로 알린다.
           (draft[i]?decided:engineKept).add(i);
           held.delete(i);passed.add(i);verifiedBars[i]=keys.get(i);
         }
-        panel.log(barNo(i)+'마디 '+(ok?'초록불 · 원본과 일치':again?'확인 필요로 남김':'보류 · 끝까지 간 뒤 다시 봅니다'));
+        if(left.length)panel.log(barList(left)+(again?' · 확인 필요로 남김':' · 보류 · 끝까지 간 뒤 다시 봅니다'));
         show();
-        proofSave(staff,true,'smart');
         await keep();
-        if(offMeter>=4)throw Error('네 마디 연속으로 길이가 박자표와 다릅니다. 원본 박자표를 확인해 주세요');
+        if(offMeter>=4)throw Error('여러 마디의 길이가 연속으로 박자표와 다릅니다. 원본 박자표를 확인해 주세요');
       }
     }
     if(!alive())return;
@@ -1590,8 +1630,57 @@ async function verify(source){
     if(!alive())return;
     status('모든 마디 확인 완료 · '+count+'마디','done');d.close('ok');
     if(decided.size||engineKept.size)reviewQuestion('악보를 완성했습니다. 이 마디는 한번 봐 주세요',[
-      decided.size?'AI가 원본과 다르다고 본 채 남은 마디 · '+runs([...decided].sort((p,q)=>p-q).map(barNo)):'',
-      engineKept.size?'AI가 옮기지 못해 프로그램이 읽은 대로 둔 마디 · '+runs([...engineKept].sort((p,q)=>p-q).map(barNo)):''].filter(Boolean),[['ok','확인',true]]);
+      decided.size?'AI가 원본과 다르다고 본 채 남은 마디 · '+barList(decided):'',
+      engineKept.size?'AI가 옮기지 못해 프로그램이 읽은 대로 둔 마디 · '+barList(engineKept):''].filter(Boolean),[['ok','확인',true]]);
+  }
+  /* AI 한 번에 모드 (2026-12-23 수호: 「한 번에 AI한테 악보를 넘겨줘 … 한 번에 받은 GP 파일을 그대로 붙여넣는 거야. 그리고 그 악보 2개를 학습 데이터에 그대로 올려버려」)
+     대조도 교정도 하지 않는다. 자리만 앞에서 센 마디 번호를 쓴다. */
+  async function onceReview(version,session){
+    const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i)),engineStaff=load(source.bytes).tracks[0].staves[0];
+    link.session=session;link.version=version;preview=false;
+    passOff(engineStaff.bars);
+    sayNumbers();
+    panel.bars({total:count,done:offBars.size,left:live.length,size:live.length,key:'once',base:3});
+    updateProgress();
+    const at=Date.now(),meters=live.map(i=>meterOf(engineStaff.bars[i]));
+    const reply=await askBars({whole:'write',perBar:false,issues:[],images:live.map(i=>pair(source,i,blank,0)),meters},live,'악보 전체를 한 번에 읽는 중',1230000);
+    if(!alive())return;
+    if(reply?.bars?.length!==live.length)throw Error('AI가 보낸 악보를 읽을 수 없습니다. 다시 받아 주세요');
+    panel.barTook((Date.now()-at)/1000/live.length,'once');
+    activeIds.length=0;
+    const draft=Array(count).fill(null);
+    live.forEach((i,j)=>{const t=reply.bars[j];if(typeof t==='string'&&t&&t!=='?')draft[i]=t;});
+    // 악보 글로 읽히지 않는 마디만 프로그램이 읽은 대로 둔다. 나머지는 길이가 달라도 받은 그대로.
+    let made;
+    for(;;){
+      made=wholeGp(a,source.bytes,draft,true,null,offBars,null,true);
+      const bad=made.issues.map(([id])=>id-1).filter(i=>draft[i]!=null);
+      if(made.bytes&&!bad.length)break;
+      if(!bad.length)throw Error('AI가 보낸 악보를 악보 파일로 옮기지 못했습니다');
+      for(const i of bad)draft[i]=null;
+    }
+    const staff=load(made.bytes).tracks[0].staves[0];
+    if(staff.bars.length!==count)throw Error('마디 수 확인 실패');
+    for(const i of live)if(draft[i]==null)engineKept.add(i);
+    const length=b=>b.voices[0].beats.reduce((n,x)=>n+(x.graceType?0:3840/x.duration*(2-2**(-x.dots))*(x.tupletNumerator>1?x.tupletDenominator/x.tupletNumerator:1)),0);
+    const odd=live.filter(i=>draft[i]!=null&&Math.abs(length(staff.bars[i])-staff.bars[i].masterBar.calculateDuration())>.1);
+    for(const i of all){firstAI.set(i,row(staff.bars[i]));accepted.set(i,row(staff.bars[i]));passed.add(i);}
+    verifiedBars=[];   // 원본과 대조하지 않았으므로 통과 기록으로 남기지 않는다
+    proofSave(staff,true,'direct');
+    bytes=made.bytes;
+    let files=null;
+    try{files=source.originalId?await readOriginal(source.originalId):null;}catch(_){}
+    if(!files?.length)files=(await Promise.all([...new Set(tab.bars.map(b=>b.at?.page))].map((n,k)=>new Promise(ok=>{
+      const c=source.canvases[n];if(!c)return ok(null);
+      c.toBlob(b=>ok(b&&new File([b],'page'+(k+1)+'.png',{type:'image/png'})),'image/png');})))).filter(Boolean);
+    if(!alive())return;
+    status('한 번에 받은 악보 '+count+'마디 · 그대로 붙입니다','done');d.close('ok');
+    const saved=await (root.ProofLearning?.pair?.(source.jobTitle||tab.title,files,bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'}));
+    reviewQuestion('한 번에 받은 악보를 붙였습니다',[
+      'AI가 읽은 '+(live.length-engineKept.size)+'마디를 고치거나 대조하지 않고 그대로 넣었습니다.',
+      odd.length?'길이가 박자표와 다른 마디 · '+barList(odd):'',
+      engineKept.size?'AI 답을 악보로 읽을 수 없어 프로그램이 읽은 대로 둔 마디 · '+barList(engineKept):'',
+      saved.ok?'학습 데이터 · 원본과 받은 악보를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why].filter(Boolean),[['ok','확인',true]]);
   }
   async function wholeReview(version,session,canReadMeter){
     const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i));
@@ -2395,7 +2484,7 @@ async function verify(source){
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(!info.guitarWhole)preview=false;
       if(guitar){
-        if(['smart','fast','step'].includes(mode)&&!info.guitarWhole)throw Error('아스트라 6.3 전곡 제작 도우미가 필요합니다.');
+        if(['smart','fast','step','once'].includes(mode)&&!info.guitarWhole)throw Error('아스트라 6.3 전곡 제작 도우미가 필요합니다.');
         if(direct&&!info.guitarDirect){
           status('직접 제작에는 TAB-2.3 이상 PC 도우미가 필요합니다.','error');
           start.disabled=false;start.hidden=false;return;
@@ -2423,7 +2512,7 @@ async function verify(source){
         indicator('running');
         const score=load(bytes),st=score.tracks[0].staves[0];
         if(st.bars.length!==count||score.tracks.length!==1)throw Error('원본과 GP 마디 수가 달라 적용하지 않았습니다.');
-        const simplified=guitar&&direct&&info.guitarWhole&&['smart','fast','step'].includes(mode);
+        const simplified=guitar&&direct&&info.guitarWhole&&['smart','fast','step','once'].includes(mode);
         const proof=simplified?null:await root.SoohoDrums.renderPartProof(bytes,a);
         if(!alive())break;
         const firstInspection=!initialized;
@@ -2445,15 +2534,15 @@ async function verify(source){
           }
         }
         if(guitar&&direct&&info.guitarWhole){
-            engine=info.guitarWhole+(mode==='step'?' · 한마디씩':' · 마디별 교정');
-            try{await (mode==='step'?stepReview:wholeReview)(info.guitarWhole,info.session,info.meterRead);}
+            engine=info.guitarWhole+(mode==='step'?' · 단계':mode==='once'?' · 한 번에':' · 마디별 교정');
+            try{await ({step:stepReview,once:onceReview}[mode]||wholeReview)(info.guitarWhole,info.session,info.meterRead);}
             catch(e){if(alive()){
               activeIds.length=0;panel.wait(false);
               // 계정·모델·버전·원본 문제가 아니면 멈추지 않고 저장한 곳부터 잇는다. 같은 자리에서 다섯 번이면 멈춘다.
               const at=passed.size+'/'+(retryDraft||[]).filter(Boolean).length+'/'+decided.size+'/'+engineKept.size;
               stuck=at===stuckAt?stuck+1:0;stuckAt=at;
               const blockedBy=/6\.3|모델|구독|크레딧|버전|로그인|권한|용량|한도|좌표|원본|도우미가 필요|마디 수/.test(e.message);
-              if(['smart','step'].includes(mode)&&!mobile&&(transient(e)||(!blockedBy&&stuck<5))){
+              if(['smart','step','once'].includes(mode)&&!mobile&&(transient(e)||(!blockedBy&&stuck<5))){
                 status((transient(e)?'도우미 연결 문제':'오류 · '+String(e.message).slice(0,90))+' · 10초 후 저장한 곳부터 다시 시도'+(stuck?' ('+stuck+'번째)':''),'wait');
                 await pause(10000);
                 if(alive())break;
@@ -2713,7 +2802,7 @@ async function verify(source){
   document.body.append(d);d.showModal();
   if(panel&&source.resuming){
     const prior=source.resuming.mode;
-    const route=['fast','smart','step'].includes(prior)?prior:source.resuming.direct?'direct':'engine';
+    const route=['fast','smart','step','once'].includes(prior)?prior:source.resuming.direct?'direct':'engine';
     if(!mobile||['fast','smart'].includes(route))d.querySelector('[data-mode='+route+']').click();
   }
   return finish;

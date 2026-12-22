@@ -93,7 +93,33 @@ async function history(){
   if(localStorage.getItem(mark)===id)return;
   if(await enqueue(record,k))localStorage.setItem(mark,id);
 }
-root.ProofLearning={features,bar,capture,history,flush};
+/* AI 한 번에 모드의 원본과 받은 악보 한 쌍. 누구나 읽는 music-learn 이 아니라 등록된 사람만 읽는 music-score 에 넣는다.
+   대조하지 않은 답이므로 이름에 unverified 를 적어 나중에 정답과 섞이지 않게 한다. */
+async function pair(title,files,gp){
+  const k=key();
+  if(!k)return {ok:false,why:'공유악보에 로그인한 기기에서만 올립니다'};
+  if(!files?.length||!gp?.byteLength)return {ok:false,why:'원본이나 받은 악보가 없습니다'};
+  const safe=t=>String(t||'').normalize('NFC').replace(/\.[a-z0-9]{1,5}$/i,'').replace(/[^A-Za-z0-9가-힣_.()-]/g,'_').slice(0,60);
+  const id='learnpair__unverified__'+new Date().toISOString().replace(/\D/g,'').slice(0,14)+'__'+(safe(title)||'score');
+  const ext=f=>(/\.([a-z0-9]{1,5})$/i.exec(f.name||'')?.[1]||'png').toLowerCase();
+  const list=[...files.map((f,i)=>[id+'__original'+(files.length>1?i+1:'')+'.'+ext(f),f,f.type]),[id+'__ai.gp',new Blob([gp]),'application/octet-stream']];
+  for(const [name,blob,type] of list){
+    const body=new Uint8Array(await blob.arrayBuffer());let why='';
+    for(let n=0;n<3;n++){
+      if(n)await new Promise(r=>setTimeout(r,4000*n));
+      if(key()!==k)return {ok:false,why:'로그인이 바뀌었습니다'};
+      try{
+        const r=await fetch(HOST+'/r2/music-score/'+encodeURIComponent(name),{method:'PUT',headers:{Authorization:'Bearer '+k,'Content-Type':type||'application/octet-stream'},body});
+        if(r.ok){why='';break;}
+        why=r.status===403?'이 기기는 학습 보관함에 올릴 권한이 없습니다':'서버 응답 '+r.status;
+        if([400,403,413].includes(r.status))break;
+      }catch(e){why='연결 실패';}
+    }
+    if(why)return {ok:false,why};
+  }
+  return {ok:true,id};
+}
+root.ProofLearning={features,bar,capture,history,flush,pair};
 if(typeof window!=='undefined'){
   root.addEventListener('online',()=>{history().catch(console.warn);wake();});
   root.addEventListener('storage',e=>{if(e.key==='sooho.shKey'||e.key==='gpv.soundKey'){history().catch(console.warn);wake();}});

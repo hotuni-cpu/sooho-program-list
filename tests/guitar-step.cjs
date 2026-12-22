@@ -1,14 +1,14 @@
-// node tests/guitar-step.cjs — AI 한마디씩 모드: 번호 순서대로 한 마디씩, 통과하면 초록불, 끊겨도 그다음부터. 실제 AI 는 부르지 않는다.
+// node tests/guitar-step.cjs — AI 단계 모드(12마디씩, 합격은 마디마다)와 AI 한 번에 모드. 실제 AI 와 서버는 부르지 않는다.
 const assert=require('node:assert/strict'),path=require('node:path');
 const {chromium,viewerPage}=require('./viewer-browser');
 (async()=>{
  const browser=await chromium.launch();
- try{for(const mode of ['plain','resume','meter']){
+ try{for(const mode of ['plain','resume','meter','once','oncefail']){
   const page=await viewerPage(browser);page.on('pageerror',e=>console.log('오류',e.message));
   await page.route('**/Bravura.woff2*',r=>r.fulfill({path:path.join(__dirname,'../atfont/Bravura.woff2'),headers:{'access-control-allow-origin':'*'}}));
   await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
   const r=await page.evaluate(async mode=>{
-   const {AT:a}=viewerTest,cfg=new a.Settings(),size=12,off=[6,7],rest=[0];
+   const {AT:a}=viewerTest,cfg=new a.Settings(),size=30,off=[6,7],rest=[0],once=mode.startsWith('once');
    const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,cfg).tracks[0].staves[0].bars;
    const quiet=i=>off.includes(i)||rest.includes(i);
    const bytes=TabGP.writeGp({title:'x',timeSig:[4,4],tuning:[40,45,50,55,59,64],instrument:'electric',
@@ -18,37 +18,46 @@ const {chromium,viewerPage}=require('./viewer-browser');
    for(let i=0;i<8;i++)g.fillRect(170+i*35,130,6,7+i);
    const tab={bars:Array.from({length:size},(_,i)=>({at:off.includes(i)?{page:0,edge:300+i,raw:16,timed:1,n:1}:
      {page:0,top:110,gap:14,left:140+i*4,edge:510+i*4,raw:16,n:1,timed:1,printed:i+1}}))};
-   const args={a,bytes,tab,app:'viewer',jobTitle:'한마디씩',part:'일렉기타 1',canvases:[canvas],current:()=>true};
-   const calls=[],orig=window.fetch,tries={};let stopAt=mode==='resume'?5:0,down=0,maxImages=0;
+   localStorage.setItem('sooho.shKey','test');
+   const args={a,bytes,tab,app:'viewer',jobTitle:'흔들리는 (기타1).pdf',part:'일렉기타 1',canvases:[canvas],current:()=>true};
+   args.originalId=await UploadProof.keepOriginal([new File(['%PDF-1 원본'],'흔들리는 (기타1).pdf',{type:'application/pdf'})],'일렉기타 1');
+   const calls=[],puts=[],orig=window.fetch,tries={};let stopAt=mode==='resume'?13:0,down=0,snap,cut=0;const tops=new Set();
    const dlg=()=>document.querySelector('dialog.gpBrief[open]'),lamps=()=>[...dlg().querySelectorAll('.map span')].map(c=>c.className||'-');
-   let snap,tops=new Set();
+   const spread=t=>t.split(', ').flatMap(x=>{const [p,q=p]=x.split('~').map(Number);return Array.from({length:q-p+1},(_,i)=>p+i);});
    window.fetch=async(url,opt)=>{
-     if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
+     if(String(url).includes('/r2/music-score/')){
+       puts.push([decodeURIComponent(String(url).split('/').pop()),opt.body.length,new TextDecoder().decode(opt.body.slice(0,4)),opt.headers.Authorization]);
+       return new Response('{}',{status:mode==='oncefail'?403:200});
+     }
+     if(!String(url).startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
      const b=JSON.parse(opt.body),reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3'};
      if(b.whole){
-       const n=+dlg().querySelector('.current').textContent.match(/^(\d+)마디/)[1],k=b.whole+n;
-       tries[k]=(tries[k]||0)+1;calls.push([n,b.whole]);maxImages=Math.max(maxImages,b.images.length);
-       tops.add(Math.round(dlg().querySelector('.map').offsetTop));
-       if(stopAt===n){stopAt=0;dlg().querySelector('button').click();throw Error('stop');}
-       if(n===4&&!down){down=1;throw new TypeError('Failed to fetch');}
+       const list=spread(dlg().querySelector('.current').textContent.match(/^([\d~, ]+)마디/)[1]);
+       calls.push([b.whole,list,b.images.length]);tops.add(Math.round(dlg().querySelector('.map').offsetTop));
+       if(stopAt&&list[0]>=stopAt){stopAt=0;dlg().querySelector('button').click();throw Error('stop');}
+       if(!down){down=1;throw new TypeError('Failed to fetch');}
+       const bars=list.map(n=>{
+         const k=b.whole+n;tries[k]=(tries[k]||0)+1;
+         return mode==='meter'?':4 7.3 7.3 7.3':(n===5&&(once||tries[k]===1))?':4 7.3 7.3 7.3':once&&n===9?':4 {{{':once&&n===10?'?':':4 7.3 7.3 7.3 7.3';});
        if(b.whole==='write'){
-         const good=':4 7.3 7.3 7.3 7.3',bad=':4 7.3 7.3 7.3';
-         const cur=mode==='meter'?bad:n===5&&tries[k]===1?bad:good;
-         reply.bars=[...Array(b.images.length-1).fill(':1 5.3'),cur];
-         if(b.refine)reply.reasons=['다름'];
+         // 15마디가 섞인 묶음은 형식 오류로 돌아온다 → 나눠서 다시 물어야 한다
+         if(!once&&list.includes(15)&&list.length>1&&cut<9){cut++;return {ok:false,status:200,json:async()=>({ok:false,error:'전체 악보 마디 번호 또는 음표 형식 확인 실패'})};}
+         reply.bars=[...Array(b.images.length-list.length).fill(':1 5.3'),...bars];
+         if(b.refine)reply.reasons=list.map(()=>'다름');
        }else{
-         reply.checked=[1];reply.issues=n===3&&tries[k]===1?[[1,'fret']]:n===9?[[1,'effect']]:[];
-         if(n===10)snap=lamps();
+         reply.checked=list.map((_,i)=>i+1);
+         reply.issues=list.flatMap((n,j)=>n===3&&(tries['c3']=(tries['c3']||0)+1)===1?[[j+1,'fret']]:n===20?[[j+1,'effect']]:[]);
+         if(list.includes(30)&&!snap)snap=lamps();
        }
      }
-     return {ok:true,json:async()=>reply};
+     return {ok:true,status:200,json:async()=>reply};
    };
    const wait=async(f,n=900)=>{for(let j=0;j<n&&!f();j++)await new Promise(r=>setTimeout(r,50));return f();};
-   const run=UploadProof.verify(args);dlg().querySelector('[data-mode=step]').click();
+   const run=UploadProof.verify(args);await wait(()=>dlg());dlg().querySelector('[data-mode='+(once?'once':'step')+']').click();
    if(mode==='meter'){
      await wait(()=>dlg().querySelector('.signal').textContent==='적용 보류');
      const text=dlg().querySelector('.current').textContent;dlg().querySelector('button').click();await run;
-     return {text,first:calls.map(c=>c[0])};
+     return {text,calls,puts};
    }
    let out=await run,first=calls.length,meta0=null;
    if(mode==='resume'){
@@ -59,28 +68,43 @@ const {chromium,viewerPage}=require('./viewer-browser');
        wait(()=>document.querySelector('.guitarContinue [data-action=resume]')).then(b=>{window.SAY=b.closest('dialog').innerText;b.click();});
      });
    }
-   await wait(()=>document.querySelector('dialog.guitarContinue[open]'),40);
+   await wait(()=>document.querySelector('dialog.guitarContinue[open]'),200);
    const ask=[...document.querySelectorAll('dialog.guitarContinue[open]')].map(x=>x.innerText).join();
-   return {calls,first,maxImages,snap,tops:[...tops],meta0,say:window.SAY,ask,got:load(out).map(b=>b.voices[0].beats.map(x=>x.notes[0]?.fret??'r').join(''))};
+   return {calls,puts,first,snap,tops:[...tops],meta0,say:window.SAY,ask,gp:out.byteLength,got:load(out).map(b=>b.voices[0].beats.map(x=>x.notes[0]?.fret??'r').join(''))};
   },mode);
+  const notes=(r.got||[]).join(' ');
   if(mode==='meter'){
-    assert.match(r.text,/박자표/);assert.ok(Math.max(...r.first)<=5,'네 마디에서 멈춤');console.log('meter',r.text);
+    assert.match(r.text,/박자표/);assert.ok(r.calls.every(c=>c[1].every(n=>n<=14)),'첫 묶음에서 멈춤');assert.equal(r.puts.length,0);
+  }else if(mode.startsWith('once')){
+    const real=r.calls.slice(1);
+    assert.equal(real.length,1,'한 번만 부른다');assert.equal(real[0][0],'write');assert.equal(real[0][2],28,'없는 두 마디를 뺀 전부');
+    const want=Array(30).fill('7777');want[6]=want[7]='r';want[4]='777';want[8]=want[9]='5';
+    assert.deepEqual(r.got,want,'받은 그대로');
+    assert.match(r.ask,/길이가 박자표와 다른 마디 · 5마디/);assert.match(r.ask,/프로그램이 읽은 대로 둔 마디 · 9~10마디/);
+    if(mode==='once'){
+      assert.equal(r.puts.length,2);
+      assert.match(r.puts[0][0],/^learnpair__unverified__\d{14}__흔들리는_\(기타1\)__original\.pdf$/);assert.equal(r.puts[0][2],'%PDF');
+      assert.match(r.puts[1][0],/__ai\.gp$/);assert.equal(r.puts[1][1],r.gp,'붙인 것과 같은 파일');assert.equal(r.puts[1][3],'Bearer test');
+      assert.match(r.ask,/원본과 받은 악보를 올렸습니다/);
+    }else assert.match(r.ask,/올리지 못했습니다 · 이 기기는/);
   }else{
-    console.log(mode,JSON.stringify(r).slice(0,900));
-    const order=r.calls.map(c=>c[0]),cut=order.lastIndexOf(12)+1,main=order.slice(0,cut);
-    assert.deepEqual(main,[...main].sort((p,q)=>p-q),'번호 순서');
-    assert.ok(!order.includes(7)&&!order.includes(8),'원본에 없는 마디는 묻지 않음');
-    assert.deepEqual(r.calls.filter(c=>c[0]===1).map(c=>c[1]),['check'],'쉬는 마디는 대조만');
-    assert.ok(order.slice(cut).every(n=>n===9),'두 번째는 보류한 마디만');
-    assert.equal(r.maxImages,2);assert.equal(r.tops.length,1,'자리가 밀리지 않음');
-    assert.equal(r.snap.join(' '),'ok ok ok ok ok ok ok ok hold now - -');
-    assert.deepEqual(r.got,['r','7777','7777','7777','7777','7777','r','r','7777','7777','7777','7777']);
-    assert.match(r.ask,/마디 · 9(?!\d)/);
+    assert.ok(r.calls.every(c=>c[1].length<=12&&c[2]<=13),'12마디까지만');
+    assert.ok(r.calls.every(c=>!c[1].includes(7)&&!c[1].includes(8)),'원본에 없는 마디는 묻지 않음');
+    assert.ok(r.calls.filter(c=>c[0]==='write').every(c=>!c[1].includes(1)),'쉬는 마디는 대조만');
+    const firsts=[];for(const c of r.calls)for(const n of c[1])if(!firsts.includes(n))firsts.push(n);
+    assert.deepEqual(firsts.filter(n=>n!==1),[...firsts].filter(n=>n!==1).sort((p,q)=>p-q),'번호 순서');
+    const third=r.calls.filter(c=>c[0]==='check'&&c[1].includes(3)),two=r.calls.filter(c=>c[0]==='check'&&c[1].includes(2));
+    assert.equal(third.length,2);assert.equal(two.length,1,'초록불은 다시 보내지 않음');
+    assert.equal(r.tops.length,1,'자리가 밀리지 않음');
+    assert.equal(r.snap.slice(0,26).filter((c,i)=>c!=='ok'&&i!==19).length,0);assert.equal(r.snap[19],'hold');assert.equal(r.snap[26],'now');
+    const want=Array(30).fill('7777');want[0]=want[6]=want[7]='r';assert.deepEqual(r.got,want);
+    assert.match(r.ask,/마디 · 20마디/);assert.equal(r.puts.length,0,'단계 모드는 원본을 올리지 않음');
     if(mode==='resume'){
-      assert.equal(r.meta0.final,6);assert.match(r.say,/AI 한마디씩 모드[\s\S]*초록불 6\/12마디/);
-      assert.ok(r.calls.slice(r.first).every(c=>c[0]>=5),'끝낸 마디를 다시 묻지 않음');
+      assert.equal(r.meta0.final,12+2);assert.match(r.say,/AI 단계 모드[\s\S]*초록불 14\/30마디/);
+      assert.ok(r.calls.slice(r.first).every(c=>c[1].every(n=>n>12)),'끝낸 마디를 다시 묻지 않음');
     }
   }
+  console.log(mode,'통과 ·',r.calls.length,'번 부름',notes.slice(0,60));
   await page.close();
- }console.log('PASS AI 한마디씩 모드');}finally{await browser.close();}
+ }console.log('PASS AI 단계 모드 · AI 한 번에 모드');}finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

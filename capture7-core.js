@@ -15,7 +15,7 @@
  */
 (function (root) {
   'use strict';
-  var VERSION = '7.14.4';
+  var VERSION = '7.14.5';
 
   function lum(d, p) { return (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8; }
   function median(a) { if (!a.length) return 0; var b = Array.prototype.slice.call(a).sort(function (x, y) { return x - y; }); return b[b.length >> 1]; }
@@ -1029,6 +1029,19 @@
     return crop(f, x0, ya, x1 - x0 + 1, yb - ya + 1);
   }
   /* 같은 줄인가: 크기가 비슷하고, 잉크가 많은 칸 가운데 서로 다른 칸이 아주 적으면 같은 줄 */
+  // 전체 행을 제외하려면 두 행의 모든 마디 번호가 같은 순서로 확인되어야 한다.
+  const numberCache=new WeakMap();
+  function measureNumbers(f){
+    if(!numberCache.has(f))numberCache.set(f,repeatRow(f)?.bars||[]);
+    return numberCache.get(f);
+  }
+  function sameMeasures(a,b){
+    if(!root.ScoreV3?.templates || typeof document==='undefined')return false;
+    const left=measureNumbers(a),right=measureNumbers(b);
+    return !!left?.length && left.length===right?.length && left.every((bar,i)=>
+      bar.sourceNumber>0 && bar.sourceNumber===right[i].sourceNumber &&
+      (!i || bar.sourceNumber===left[i-1].sourceNumber+1));
+  }
   function sameSystem(a, b) {
     if (Math.abs(a.w - b.w) > Math.max(10, a.w * 0.03) || Math.abs(a.h - b.h) > Math.max(10, a.h * 0.08)) return false;
     var sa = a._sig || (a._sig = inkSig(a)), sb = b._sig || (b._sig = inkSig(b));
@@ -1107,7 +1120,7 @@
       sp.systems.forEach(function (s) {
         s.n = scene.count; s.t = scene.t0; s.scene = scenes;
         if (s.occ > 0.12 && systems.length < 1 && scene.count < 12) { occluded++; return; }      // 시작할 때 제목 그림이 악보를 덮은 장면
-        for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && (multi || systems[i].multi) && sameSystem(systems[i], s)) {
+        for (var i = systems.length - 1; i >= 0 && systems[i].scene >= scenes - 1; i--) if (systems[i].scene < scenes && (multi || systems[i].multi) && sameMeasures(systems[i], s)) {
           dups++;
           if (s.n > systems[i].n && inkAmount(s) >= inkAmount(systems[i]) * 0.97) { s.t = systems[i].t; s.multi = true; systems[i] = s; }
           return;
@@ -1400,8 +1413,7 @@
     if(st.numbers)return st.numbers;
     st.numbers=[];
     if(root.ScoreV3?.templates && typeof document!=='undefined'){
-      const row=repeatRow(f);
-      if(row)st.numbers=row.bars.filter(b=>b.sourceNumber!=null);
+      st.numbers=measureNumbers(f).filter(b=>b.sourceNumber>0);
     }
     return st.numbers;
   }
@@ -1418,7 +1430,7 @@
   }
   function findOverlap(A, B) {
     var sa = staffOf(A), sb = staffOf(B);
-    if(A.flow || B.flow){
+    {
       const left=stitchNumbers(A,sa),right=stitchNumbers(B,sb);
       if(right.filter(b=>left.some(a=>a.sourceNumber===b.sourceNumber)).length<2)return null;
     }
@@ -1455,7 +1467,7 @@
       var r = D / I;
       if (r >= 0.16) return;
       var matched = numberEvidence(A,B,sa,sb,s2);
-      if(matched<0 || (matched<2 && (r>=.10 || A.flow || B.flow)))return;
+      if(matched<2)return;
       // 보표의 긴 가로선만 같고 실제 음이 없는 경우는 포개지 않는다.
       {
         var marks=0,miss=0;
@@ -1531,24 +1543,23 @@
   function stitch(systems, opt) {
     opt = opt || {};
     var chains = [], cur = null, joins = 0, detail = [], i, pair = [];
-    /* 1) 이웃한 그림끼리 겹침 찾기. 거의 같은 화면이 한 번 더 찍힌 것(몇 화소 밀린 같은 그림)은 하나만 남긴다 */
+    /* 같은 마디 번호가 확인된 행만 제외하고, 부분 겹침도 원본 번호로 확인한다. */
     var kept = [], dupes = 0;
     systems.forEach(function (S2) {
       var prev = kept[kept.length - 1];
-      var f1 = prev ? findOverlap(prev,S2) : null;
-      if (prev && Math.abs(prev.w - S2.w) < prev.w * 0.06) {
-        var lim = Math.max(14, prev.w * 0.03), f2 = (f1 || S2.flow || prev.flow) ? null : findOverlap(S2, prev);
-        if ((f1 && f1.s <= lim) || (f2 && f2.s <= lim)) {
-          dupes++;
-          if ((S2.n || 0) > (prev.n || 0)){
-            const k=kept.length-1;
-            kept[k]=S2;
-            if(k)pair[k]=findOverlap(kept[k-1],S2);
-          }
-          return;
+      if(prev && sameMeasures(prev,S2)){
+        dupes++;
+        if((S2.n||0)>(prev.n||0)){
+          const k=kept.length-1;
+          kept[k]=S2;
+          if(k)pair[k]=findOverlap(kept[k-1],S2);
         }
+        return;
       }
-      if(prev)pair[kept.length]=f1;
+      if(prev){
+        const f1=findOverlap(prev,S2);
+        if(f1 && f1.s>Math.max(14,prev.w*.03))pair[kept.length]=f1;
+      }
       kept.push(S2);
     });
     systems = kept;
@@ -1839,6 +1850,16 @@
     var sv = await survey(src, opt, P(0, 0.12)), res;
     if (sv.mode === 'flow') res = await runFlow(src, sv.region, opt, P(0.12, 1), sv.speed);
     else res = await runPage(src, sv.region, Object.assign({}, opt, { mode: 'page' }), P(0.12, 1));
+    // 단독 기타에서 TAB이 생략된 쉼표 행도 양쪽 기타 단 사이에 있으면 보존한다.
+    if(opt.guitar===1 && sv.mode==='page' && !res.info.otherParts){
+      const first=res.systems.findIndex(s=>s.guitar===1);
+      const last=res.systems.findLastIndex(s=>s.guitar===1);
+      if(first>=0)for(let i=first+1;i<last;i++){
+        const s=res.systems[i];
+        if(s.lines===5 && s.multi && s.w>=sv.region.w*.9 && s.h<s.w*.14 &&
+           res.systems.filter(x=>x.scene===s.scene).every(x=>x.lines===5))s.guitar=1;
+      }
+    }
     var selected = res.systems.filter(function(s){ return s.guitar; });
     if (selected.length || opt.guitar === 2) {
       res.info.guitar = opt.guitar;
@@ -2121,5 +2142,5 @@
     walk(0,bars.length-1,null);
     return {ranges,order,unclosed:manual.trim()?[]:stack,original:bars.length};
   }
-  root.Cap7 = { alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
+  root.Cap7 = { alignPairedRhythm, scoreTabGrid, pairedFrets, repeatRow, repeatPlan, reviewSaved: reviewSaved, trimVideoEdge: trimVideoEdge, eraseVLine: eraseVLine, tidyLine: tidyLine, engrave: engrave, barsOf: barsOf, _inkSig: inkSig, _sigDiff: sigDiff, stitch: stitch, longStrip: longStrip, detint: detint, findOverlap: findOverlap, version: VERSION, run: run, survey: survey, composite: composite, splitSystems: splitSystems, cutStrip: cutStrip, sameMeasures: sameMeasures, sameSystem: sameSystem, crop: crop, newFrame: newFrame };
 })(typeof window !== 'undefined' ? window : globalThis);

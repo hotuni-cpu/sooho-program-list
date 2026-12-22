@@ -274,12 +274,13 @@
     }
     if(rows[0].first!==2||!closed||rows[0].edges[0]-rows[0].r.x0<7*rows[0].r.g)return;
     let next=1,overlaps=0;
+    const gaps=[];
     const selected=groups.map(()=>[]);
     for(const [k,{i,r,edges,first}] of rows.entries()){
       const cuts=edges.slice(),start=k?first:1;
       if(!k)cuts.unshift(r.x0);
       if(k===rows.length-1)cuts.push(r.x1);
-      if(start>next)return;
+      if(start>next){gaps.push([next,start-1]);next=start;}
       if(start<next)overlaps++;
       const offset=next-start;
       if(offset>=cuts.length-1)continue;
@@ -288,20 +289,90 @@
       selected[i].push({...r,first:next,x0:range[0],x1:range.at(-1),bars:range.slice(1,-1),scroll:true});
       next+=range.length-1;
     }
-    if(overlaps<3||next!==rows.at(-1).first+rows.at(-1).edges.length)return;
+    if((overlaps<3&&!gaps.length)||next!==rows.at(-1).first+rows.at(-1).edges.length)return;
     const from=[...starts].sort((a,b)=>a-b),to=[...ends].sort((a,b)=>a-b);
     if(from.length!==to.length||from.some((n,j)=>n>=to[j]||to[j]>=next||j&&n<=to[j-1]))return;
     // A long backward jump must be corroborated by the repeat signs.
     if(rows.some(({first},k)=>k&&first<rows[k-1].first&&!starts.has(first)))return;
     const result=[];
     for(const [i,group] of selected.entries())if(group.length){
-      const c=pages[i];c._guitarRows=group;c._scrollRepeats={starts,ends};result.push(c);
+      const c=pages[i];c._guitarRows=group;c._scrollRepeats={starts,ends,gaps};result.push(c);
     }
     return result;
   }
 
+  // 가로로 인쇄된 파트명이 있는 캡처 책자. 오선과 TAB 사이를 잇는 마디선만 센다.
+  function pairedCaptureBook(pages,groups){
+    const all=groups.flat();
+    if(all.length<4 || !all.every(r=>r.g>=9))return;
+    const left=Math.min(...all.map(r=>r.x0));
+    const heads=all.filter(r=>r.x0-left>1.7*r.g);
+    if(heads.length!==2 || heads[0]!==all[0])return;
+    const layouts=[];
+    for(const [i,c] of pages.entries()){
+      const w=c.width,h=c.height,d=c.getContext('2d').getImageData(0,0,w,h).data;
+      const ink=(x,y)=>d[(y*w+x)*4+1]<230;
+      const rows=groups[i],out=[];
+      if(!rows.length)return;
+      function vertical(top,bot,x0,x1,g){
+        const marks=[];
+        for(let x=Math.ceil(x0);x<x1;x++){
+          let n=0;for(let y=top;y<=bot;y++)if(ink(x,y))n++;
+          if(n>(bot-top)*.87 && (!marks.length||x-marks.at(-1)>g*.6))marks.push(x);
+        }
+        return marks;
+      }
+      for(const r of rows){
+        const g=r.g;
+        const bars=vertical(Math.round(r.top-4*g),r.bot,r.x0+3*g,r.x1-g,g);
+        if(!bars.length || bars.length>12)return;
+        const label=heads.indexOf(r)+1;
+        if(label){
+          let above=0,side=0;
+          for(let y=r.top-Math.round(12*g);y<r.top-9*g;y++)for(let x=r.x0;x<w*.55;x++)if(ink(x,y))above++;
+          for(let y=r.top-Math.round(4*g);y<r.top;y++)for(let x=0;x<r.x0-g;x++)if(ink(x,y))side++;
+          if(above<g*g || side<g*.3)return;
+        }
+        out.push({...r,bars,label});
+      }
+      // 타브 없이 그려진 온쉼표 줄은 실제 마디선과 각 칸의 쉼표를 확인해 남긴다.
+      const peaks=[];
+      for(let y=0;y<h;y++){
+        let n=0;
+        for(let x=0;x<w;x+=4)if(ink(x,y))n++;
+        if(n<w*.14)continue;
+        const a=peaks.at(-1);
+        if(a && y-a.end<=2){a.end=y;if(n>a.n){a.y=y;a.n=n;}}
+        else peaks.push({y,end:y,n});
+      }
+      for(let j=0;j+4<peaks.length;j++){
+        const lines=peaks.slice(j,j+5).map(a=>a.y),top=lines[0],bot=lines[4],g=(bot-top)/4;
+        if(g<5||g>rows[0].g*.78||lines.some((y,k)=>Math.abs(y-top-k*g)>.19*g))continue;
+        if(rows.some(r=>r.top>top && r.top-bot<r.g*8))continue;
+        let x0=0;while(x0<w && !lines.every(y=>ink(x0,y)))x0++;
+        const edges=vertical(top,bot,x0+6*g,w,g);
+        if(edges.length<2 || edges.at(-1)<w*.84)continue;
+        if(!edges.every((x,k)=>{
+          const start=(k?edges[k-1]:x0+7*g)+g;
+          let dark=0,other=0;
+          for(let xx=Math.ceil(start);xx<x-g;xx++){
+            if(ink(xx,Math.round(top+1.35*g)))dark++;
+            if(ink(xx,Math.round(top+2.6*g)))other++;
+          }
+          return dark>.6*g && dark<2.8*g && other<.5*g;
+        }))continue;
+        const x1=edges.pop();
+        out.push({top,bot,lines,g,x0,x1,bars:edges,restOnly:true,label:0});
+        j+=4;
+      }
+      layouts.push(out.sort((a,b)=>a.top-b.top));
+    }
+    return layouts;
+  }
   async function guitarPages(pages,part,choose){
-    const groups=pages.map(captureRows),all=groups.flat();
+    let groups=pages.map(captureRows);
+    if(!groups.flat().some(r=>r.label))groups=pairedCaptureBook(pages,groups)||groups;
+    const all=groups.flat();
     if(!all.length)return pages;
     if(!all.some(r=>r.label)){
       const strips=scrollTab(pages,groups);
@@ -372,6 +443,7 @@
     if(!c._guitarRows&&!c._pairedRow)return;
     const rows=c._guitarRows||[c._pairedRow];
     m.staves=rows.map(r=>{
+      if(r.restOnly)return {...r,gap:r.g,lines:r.lines.map(y=>({y})),partEdges:[r.x0,...r.bars,r.x1]};
       const s=m.staves.find(s=>s.lines.length===6 && Math.abs(s.top-r.top)<r.g*.4);
       if(!s)throw Error('기타 여섯 줄을 모두 확인할 수 없어 변환을 멈췄어요. 원본 크기를 확인해 주세요.');
       if(r.first!=null)s.printedFirst=r.first;
@@ -863,6 +935,15 @@
       const staves = m.staves.slice().sort((a, b) => a.top - b.top);
       staves.forEach(s => {
         const G = s.gap, lines = s.lines.map(l => l.y);
+        if(s.restOnly){
+          report.staves++;
+          for(const [j,edge] of s.partEdges.slice(1).entries()){
+            const x0=s.partEdges[j];
+            bars.push({evs:[{x:(x0+edge)/2,notes:[],units:16,timed:true,wholeRest:true}],edge,x0,sTop:s.top,sG:G,sid:report.staves,mi});
+            report.restBars=(report.restBars||0)+1;
+          }
+          systems.push(s.partEdges.length-1);return;
+        }
         if (!nLines) nLines = lines.length;
         report.staves++;
         if (!timeSig && s.header && s.header.time && +s.header.time.n && +s.header.time.d) timeSig = [+s.header.time.n, +s.header.time.d];
@@ -1735,9 +1816,16 @@
         const tab = toTab(models, printedBpm ? {...opt,bpm:printedBpm} : opt);
         const repeats=canvases[0]?._scrollRepeats;
         if(repeats){
-          if(!tab.bars.every((b,j)=>b.at?.printed===j+1))throw Error('캡처 마디 번호와 GP 순서가 다릅니다. 원본을 확인해 주세요.');
-          for(const n of repeats.starts)tab.bars[n-1].repeatStart=true;
-          for(const n of repeats.ends)tab.bars[n-1].repeatEnd=2;
+          const expected=canvases.flatMap(c=>c._guitarRows.flatMap(r=>Array.from({length:r.bars.length+1},(_,i)=>r.first+i)));
+          if(tab.bars.length!==expected.length||!tab.bars.every((b,j)=>b.at?.printed===expected[j]))throw Error('캡처 마디 번호와 GP 순서가 다릅니다. 원본을 확인해 주세요.');
+          const positions=new Map(expected.map((n,i)=>[n,tab.bars[i]]));
+          const ends=[...repeats.ends].sort((a,b)=>a-b);
+          [...repeats.starts].sort((a,b)=>a-b).forEach((n,i)=>{
+            if(positions.has(n)&&positions.has(ends[i])){
+              positions.get(n).repeatStart=true;positions.get(ends[i]).repeatEnd=2;
+            }
+          });
+          if(repeats.gaps?.length)tab.report.skippedMeasures=repeats.gaps;
           tab.report.scrollMeasures=tab.bars.length;
         }
         if(printedBpm){

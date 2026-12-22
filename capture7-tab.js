@@ -82,7 +82,7 @@
         let skip=0;
         for(let n=Math.min(6,lines.length,found.length); n>0; n--){
           if(!found[0].flow && found[n-1].t>overlap/3) continue;
-          if(found.slice(0,n).every((s,i)=>Cap7.sameSystem(lines[lines.length-n+i],s))){
+          if(found.slice(0,n).every((s,i)=>Cap7.sameMeasures(lines[lines.length-n+i],s))){
             skip=n; break;
           }
         }

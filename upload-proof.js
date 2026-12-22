@@ -702,6 +702,12 @@ async function verify(source){
   }catch(_){}
   let used=0,trained=0,history=strategyData();
   const tried=new Map(),observations=new Map();
+  const proofMethods=new Map(),firstAI=new Map(),proofSaved=new Map();
+  function proofMethod(i,m,outcome){
+    if(!proofMethods.has(i))proofMethods.set(i,new Map());
+    const map=proofMethods.get(i),counts=map.get(m)||[0,0,0];
+    counts[outcome]++;map.set(m,counts);
+  }
   const sampleCount=()=>Object.values(history.stats).flat(2).reduce((n,v)=>n+v,0);
   function learn(i,confirmed){
     const data=strategyData();
@@ -709,6 +715,7 @@ async function verify(source){
       if(data.ids.includes(o.id))continue;
       const table=data.stats[o.topic]??=Array.from({length:6},()=>[0,0]);
       table[o.method][equal(o.result,confirmed)?0:1]++;
+       proofMethod(i,o.method,equal(o.result,confirmed)?0:1);
       data.ids.push(o.id);
     }
     data.ids=data.ids.slice(-3000);
@@ -805,6 +812,28 @@ async function verify(source){
       localStorage.setItem(studyKey,JSON.stringify(saved));
       examples=new Map(saved);regroup();showLearning();
     }catch(_){saveError=true;}
+  }
+  // AI-verified is not human-confirmed. Shared records contain only coarse features and numeric evidence.
+  function proofSave(staff=null,whole=false,selectedMode=mode){
+    if(!root.ProofLearning||originalRows.size!==count||keys.size!==count)return;
+    try{
+      if(!staff)staff=load(bytes).tracks[0].staves[0];
+      if(staff.bars.length!==count)return;
+      const records=[],marks=[];
+      for(let i=0;i<count;i++){
+        const before=originalRows.get(i),after=row(staff.bars[i]);
+        const quality=localPass.has(i)?'local-agreement':(whole?!!verifiedBars[i]:passed.has(i))?'ai-verified':'candidate';
+        const focus=equal(before,after)?'same':diagnosis({same:false,sure:true,beats:after},before).focus;
+        const error=lessons.get(i)?.focus||suspects.get(keys.get(i))||'same';
+        const record=root.ProofLearning.bar(i,before,after,firstAI.get(i),quality,focus,proofMethods.get(i),error);
+        const id=selectedMode+':'+i,stamp=JSON.stringify(record);
+        if(proofSaved.get(id)===stamp)continue;
+        records.push(record);marks.push([id,stamp]);
+      }
+      if(!records.length)return;
+      root.ProofLearning.capture(selectedMode,Array.from({length:count},(_,i)=>keys.get(i)),records)
+        .then(ok=>{if(ok)for(const [id,stamp] of marks)proofSaved.set(id,stamp);}).catch(console.warn);
+    }catch(e){console.warn('공용 악보 학습 기록 보류',e);}
   }
   const report=document.createElement('details'),head=document.createElement('summary'),items=new Map();
   if(guitar){
@@ -905,13 +934,14 @@ async function verify(source){
     btn.onclick=async()=>{
       btn.disabled=true;save.hidden=true;
       try{
-        const score=load(source.bytes),staff=score.tracks[0].staves[0],fixes=new Map(deviceData().fixes);
+        const score=load(source.bytes),staff=score.tracks[0].staves[0],fixes=new Map(deviceData().fixes),deviceKeys=[],deviceBefore=staff.bars.map(row);
         if(!count||staff.bars.length!==count)throw Error('기기 초안 마디 수 확인 필요');
         let edits=0,risky=0;
         for(let i=0;i<count;i++){
           if(!alive()||d.querySelector('.choose').hidden)return;
           info.textContent='기기 판독 확인 중 '+(i+1)+' / '+count;
           const b=staff.bars[i],at=tab.bars[i].at,key=await fingerprint(i,null);
+           deviceKeys.push(key);
           const beats=b.voices[0].beats,after=plain(b)&&fixes.get(await pattern(key,b));
           if(after&&Array.isArray(after)&&after.length===beats.length&&after.every((x,j)=>
             x[0]===beats[j].duration&&!x[1]&&!x[2]&&x[3]?.length===1&&x[3][0][2]===''&&
@@ -927,7 +957,8 @@ async function verify(source){
         const out=edits?new a.exporter.Gp7Exporter().export(score,new a.Settings()):source.bytes;
         const check=load(out).tracks[0].staves[0];
         if(check.bars.length!==count||staff.bars.some((b,i)=>!equal(events(b),events(check.bars[i]))))throw Error('GP 저장 결과를 확인할 수 없습니다.');
-        info.textContent=count+'마디 · 교정 예시 반영 '+edits+'마디 · 주의 신호 '+risky+'마디 · 원본 대조 전';
+        root.ProofLearning?.capture('device',deviceKeys,check.bars.map((b,i)=>root.ProofLearning.bar(i,deviceBefore[i],row(b),null,'candidate',equal(deviceBefore[i],row(b))?'same':diagnosis({same:false,sure:true,beats:row(b)},deviceBefore[i]).focus,new Map(),'same'))).catch(console.warn);
+         info.textContent=count+'마디 · 교정 예시 반영 '+edits+'마디 · 주의 신호 '+risky+'마디 · 원본 대조 전';
         save.hidden=false;
         save.onclick=()=>{
           const link=document.createElement('a'),url=URL.createObjectURL(new Blob([out]));
@@ -1001,10 +1032,8 @@ async function verify(source){
     const trial=load(bytes),staff=trial.tracks[0].staves[0];
     for(let i=0;i<count&&alive();i++){
       const bar=st.bars[i].masterBar;
-      if(direct){
-        originalRows.set(i,before[i]);
-        keys.set(i,await fingerprint(i,null));
-      }
+      originalRows.set(i,before[i]);
+      keys.set(i,await fingerprint(i,null));
       const id=await fingerprint(i,[...(direct?['direct']:[]),part,i,count,bar.timeSignatureNumerator,bar.timeSignatureDenominator,
         st.stringTuning?.tunings,before[i],proof[i].toDataURL()]);
       base.set(i,id);
@@ -1113,7 +1142,8 @@ async function verify(source){
   let chosenDraft=null;
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();
     const done=d.returnValue==='ok'&&current()&&passed.size===count;
-    if(done&&pending&&!source.resuming)markFinished(pending,bytes).catch(console.warn).finally(()=>reviewHooks.get(pending.app)?.());
+    if(initialized&&(!direct||!guitar))proofSave();
+     if(done&&pending&&!source.resuming)markFinished(pending,bytes).catch(console.warn).finally(()=>reviewHooks.get(pending.app)?.());
     else remember();
     if(pending)reviewHooks.get(pending.app)?.();
     if(d.returnValue==='draft'&&chosenDraft&&current()){
@@ -1179,6 +1209,7 @@ async function verify(source){
     }
     async function checkpoint(){
       retryCandidate=candidate;retryDraft=draft;retryFix=fix;retryBase=legacyBase;
+       if(!candidate&&!fix?.reference&&!verifiedBars.some(Boolean)&&draft)proofSave(load(source.bytes).tracks[0].staves[0],true);
       if(!pending?.ready)return;
       try{
         const job=await reviewStore(pending.app,'get');
@@ -1197,6 +1228,7 @@ async function verify(source){
     }
     if(meterOverride)meters.fill(meterOverride);
     const restoredGP=candidate||fix?.reference;
+     if(restoredGP){const staff=load(restoredGP).tracks[0].staves[0];for(const i of all)if(!firstAI.has(i))firstAI.set(i,row(staff.bars[i]));proofSave(staff,true);}
     expose(restoredGP||lastValidGP);
     if(mode==='smart'&&fix?.audit){
       for(const [id,topic] of fix.issues){
@@ -1441,6 +1473,7 @@ async function verify(source){
           }finally{panel.wait(false);activeIds.length=0;}
           if(!alive())return;
           const flagged=auditIssues(result,group);
+           for(const i of group){proofMethod(i,26+index,2);proofMethod(i,26+index,flagged.some(([id])=>id===i+1)?1:0);}
           if(flagged.length){
             for(const [id] of flagged){
               verifiedBars[id-1]=null;passed.delete(id-1);needsReview.add(id-1);
@@ -1469,7 +1502,8 @@ async function verify(source){
         const pref=({rhythm:3,rest:0,effect:3,detail:2,fret:1})[prior];
         if(pref!==undefined)guided.add(i);
         const style=pref===undefined?view:[pref,...[1,3,2,0].filter(x=>x!==pref)][(attempt+cycles*2)%4];
-        const wide=attempt>0||cycles>0||clipped(i)||prior==='rhythm'||prior==='effect';
+        proofMethod(i,21+style,2);
+         const wide=attempt>0||cycles>0||clipped(i)||prior==='rhythm'||prior==='effect';
         return pair(source,i,rendered?.[i]||blank,style,wide);
       });
       const refine=compare?{refine:ids.map(i=>(feedback[i]||[]).join(' / ').slice(-280))}:{};
@@ -1578,6 +1612,7 @@ async function verify(source){
       const music=await request('write');
       if(!alive())return;
       draft=music.bars;
+       for(const i of all)proofMethod(i,20,2);
       panel.log('아스트라 6.3 직접 응답 · '+draft.length+'마디 수신');
       await checkpoint();
     }
@@ -1607,6 +1642,8 @@ async function verify(source){
       let issues=[];
       if(candidate&&alive()){
         const staff=load(candidate).tracks[0].staves[0];
+         for(const i of all)if(!firstAI.has(i))firstAI.set(i,row(staff.bars[i]));
+         proofSave(staff,true);
         if(baseline){
           let diff=0;
           for(const i of all){
@@ -1630,7 +1667,7 @@ async function verify(source){
           for(const i of all)if(!verifiedBars[i]&&localMatch(i,staff)){
             verifiedBars[i]=keys.get(i);localPass.add(i);
           }
-          if(localPass.size)await checkpoint();
+          if(localPass.size){proofSave(staff,true);await checkpoint();}
           if(!alive())return;
         }
         // Passes belong to this job's immutable source. Page spacing and adjacent
@@ -1656,12 +1693,14 @@ async function verify(source){
             if(!alive())return;
             issues=auditIssues(audit,ids);
             const rejectedIds=new Set(issues.map(([id])=>id-1));
+             for(const i of ids){proofMethod(i,25,2);proofMethod(i,25,rejectedIds.has(i)?1:0);}
             verifiedBars=auditKeys.map((key,i)=>rejectedIds.has(i)?null:key);
             if(baseline){
               for(const i of ids)if(rejectedIds.has(i))disputed.add(i);else suspects.delete(keys.get(i));
               saveSuspects();
             }
             for(const i of ids)if(!rejectedIds.has(i)){matches.delete(i);passed.add(i);}
+             proofSave(staff,true);
             break;
           }catch(e){
             if(!alive())return;
@@ -1672,6 +1711,7 @@ async function verify(source){
         }
         if(!alive())return;
         for(const [i,t] of unchanged)issues.push([i+1,t]);
+         proofSave(staff,true);
         if(!issues.length){
           for(const i of all){passed.add(i);accepted.set(i,row(staff.bars[i]));}
           matches.clear();bytes=candidate;studyVerified();
@@ -1753,10 +1793,10 @@ async function verify(source){
         const simplified=guitar&&direct&&info.guitarWhole&&['smart','fast'].includes(mode);
         const proof=simplified?null:await root.SoohoDrums.renderPartProof(bytes,a);
         if(!alive())break;
-        const firstInspection=guitar&&!initialized;
+        const firstInspection=!initialized;
         if(firstInspection){
           status('저장한 마디와 원본·GP 확인 중');
-          if(simplified){
+          if(simplified||!guitar){
             for(let i=0;i<count&&alive();i++){
               originalRows.set(i,row(st.bars[i]));
               keys.set(i,await fingerprint(i,null,!source.resuming));
@@ -1764,7 +1804,7 @@ async function verify(source){
           }else await restore(st,proof);
           if(!alive())break;
           initialized=true;
-          if(resumedFirst||restored.size){
+          if(panel&&(resumedFirst||restored.size)){
             panel.log('저장 기록 복원 · 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디 · '+(direct&&info.guitarWhole?'주법을 보존하기 위해 원본 전체를 함께 확인합니다.':'나머지만 검사합니다.'));
             updateProgress();
           }
@@ -1779,7 +1819,7 @@ async function verify(source){
             return;
         }
         if(firstInspection){
-          if(passed.size===count){phase='최종 전체 대조';status('저장한 마디 전체 일치','done');d.close('ok');return;}
+          if(passed.size===count){proofSave();phase='최종 전체 대조';status('저장한 마디 전체 일치','done');d.close('ok');return;}
           if(changed.size){round--;continue;}
         }
         if(guitar){
@@ -1803,7 +1843,11 @@ async function verify(source){
             const focus=learned.get(key)||studyFocus(key,row(st.bars[i]));
             if(Object.hasOwn(focusNames,focus))lessons.set(i,{focus,events:[],proposed:[]});
           }
-          const topic=lessons.get(i)?.focus||'general';
+          if(guitar&&!lessons.has(i)&&keys.has(i)){
+             const focus=learned.get(keys.get(i))||studyFocus(keys.get(i),row(st.bars[i]));
+             if(Object.hasOwn(focusNames,focus))lessons.set(i,{focus,events:[],proposed:[]});
+           }
+           const topic=lessons.get(i)?.focus||'general';
           if(direct){
             const standard=transcribe?[0,2,4]:[1,3,5];
             const more=contextReady?(transcribe?[6,8]:[7,9]):[];
@@ -1860,7 +1904,8 @@ async function verify(source){
               if(!tried.has(i))tried.set(i,new Set());
               tried.get(i).add(method);
               reads.set(i,direct?1:tried.get(i).size);
-              if(!direct&&!r.held&&!r.cached){
+              if(!r.held&&!r.cached)proofMethod(i,method,2);
+               if(!direct&&!r.held&&!r.cached){
                 if(!observations.has(i))observations.set(i,[]);
                 const topic=feedback[j]?.focus||'general';
                 const result=r.sure?(r.same?draft[j]:r.beats):null;
@@ -1870,6 +1915,7 @@ async function verify(source){
               if(r.held){seen.delete(i);needsReview.add(i);continue;}
             }
             styles.set(i,(style+1)%4);
+            if(!guitar&&!r.held&&!r.cached)proofMethod(i,0,2);
             if(transcribe){
               if(!r.transcribed||!r.sure||!Array.isArray(r.beats)||!r.beats.length){
                 lessons.set(i,diagnosis(r,draft[j]));
@@ -1893,7 +1939,8 @@ async function verify(source){
                 }
                 bytes=out;changed.add(i);
               }
-              pendingHashes.set(i,hash);blocked.delete(i);matches.add(i);
+              if(!firstAI.has(i))firstAI.set(i,r.beats);
+               pendingHashes.set(i,hash);blocked.delete(i);matches.add(i);
               checkpoint(i,1,method,r.beats);
               issue(i,null,'원본 판독 완료');
               continue;
@@ -1911,6 +1958,7 @@ async function verify(source){
                   }catch(_){}
                 }
                 if(guitar&&!direct)learn(i,draft[j]);
+                 else proofMethod(i,method,0);
                 issue(i,null,'두 번 일치');
                 passed.add(i);accepted.set(i,draft[j]);votes[style]++;votes[(style+3)%4]++;
                 matches.delete(i);checkpoint(i,2,method,draft[j]);
@@ -1965,6 +2013,7 @@ async function verify(source){
             bytes=tmp;reads.delete(i);tried.delete(i);blocked.delete(i);changed.add(i);
             checkpoint(i,0,method,r.beats);
           }
+          proofSave();
           if(panel){
             const ok=ids.filter(i=>finalPass?passed.has(i):matches.has(i));
             const repeats=response.pages.filter(r=>r.held||r.cached).length;
@@ -1978,6 +2027,7 @@ async function verify(source){
         if(!alive())break;
         if(passed.size===count){
           if(direct)studyVerified();
+          proofSave();
           status('두 차례 일치 · 교정 '+([...changed].map(n=>n+1).join(', ')||'없음'),'done');
           const winner=votes.indexOf(Math.max(...votes));
           try{localStorage.setItem(profile,String(winner));}catch(_){}

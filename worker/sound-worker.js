@@ -450,6 +450,59 @@ const R2DIR = {
   'music-work':   { open: false, json: true,  max: 2 * 1024 * 1024 },
   'secret':       { open: false, json: true,  max: 64 * 1024 },          // 비밀번호 같은 것 (12-16 수호: 「시크릿 폴더를 하나 만들자, 뮤직 시크릿이 아닌 그냥 시크릿」)
 };
+
+// Part-upload evidence is restricted to the owner, including the old /learn alias.
+// The server accepts only a fixed schema: never raw notes, names, images, text or credentials.
+const PROOF_PREFIX='proof-learn-v1-';
+const proofTopics=new Set(['same','general','fret','rhythm','rest','effect','detail']);
+const proofModes=new Set(['engine','direct','smart','fast','device']);
+const proofNum=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
+const proofExact=(o,keys)=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+const proofFeatures=v=>v===null||(Array.isArray(v)&&v.length===8&&v.every(proofNum));
+function proofValid(r){
+  if(r?.v!==1)return false;
+  if(r.kind==='history'){
+    return proofExact(r,['v','kind','shapes','methods','totals','counts'])&&r.shapes&&typeof r.shapes==='object'&&!Array.isArray(r.shapes)&&
+      Object.entries(r.shapes).length<=448&&Object.entries(r.shapes).every(([k,v])=>/^[01]{6}:(same|general|fret|rhythm|rest|effect|detail)$/.test(k)&&proofNum(v))&&
+      Array.isArray(r.methods)&&r.methods.length<=70&&r.methods.every(m=>Array.isArray(m)&&m.length===4&&proofTopics.has(m[0])&&Number.isInteger(m[1])&&m[1]>=0&&m[1]<10&&m.slice(2).every(proofNum))&&
+      Array.isArray(r.totals)&&r.totals.length===7&&r.totals.every(proofNum)&&Array.isArray(r.counts)&&r.counts.length===3&&r.counts.every(proofNum);
+  }
+  return r.kind==='bars'&&proofExact(r,['v','kind','mode','source','total','bars'])&&proofModes.has(r.mode)&&typeof r.source==='string'&&/^[a-f0-9]{64}$/.test(r.source)&&
+    Number.isInteger(r.total)&&r.total>0&&r.total<=1000000&&Array.isArray(r.bars)&&r.bars.length>0&&r.bars.length<=96&&new Set(r.bars.map(b=>b?.i)).size===r.bars.length&&
+    r.bars.every(b=>proofExact(b,['i','before','after','firstAI','quality','focus','error','methods'])&&Number.isInteger(b.i)&&b.i>=0&&b.i<r.total&&
+      b.before!==null&&b.after!==null&&proofFeatures(b.before)&&proofFeatures(b.after)&&proofFeatures(b.firstAI)&&
+      ['candidate','local-agreement','ai-verified'].includes(b.quality)&&(r.mode!=='device'||b.quality==='candidate')&&
+      proofTopics.has(b.focus)&&proofTopics.has(b.error)&&Array.isArray(b.methods)&&b.methods.length<=30&&
+      b.methods.every(m=>Array.isArray(m)&&m.length===4&&Number.isInteger(m[0])&&m[0]>=0&&m[0]<30&&m.slice(1).every(proofNum))&&new Set(b.methods.map(m=>m[0])).size===b.methods.length);
+}
+async function proofRoute(request,env,path){
+  if(roleOf(env,bearer(request))!=='admin'||env.ADMIN_KEY===env.VIEW_KEY)return text(403,'관리자 전용 학습');
+  if(!env.MODELS)return text(503,'R2 저장소 연결 필요');
+  if(path==='/proof-learning/capability'&&request.method==='GET')return json({schema:'sooho-proof-learning-v1'});
+  if(path==='/proof-learning/records'&&request.method==='GET'){
+    const u=new URL(request.url);u.searchParams.set('p',PROOF_PREFIX);return r2dir(request,env,'music-learn','',u,true);
+  }
+  if(path==='/proof-learning/record'&&request.method==='GET'){
+    const id=new URL(request.url).searchParams.get('id')||'';
+    if(!/^[a-f0-9]{64}$/.test(id))return text(400,'학습 식별값 오류');
+    return r2dir(request,env,'music-learn',PROOF_PREFIX+id+'.json',new URL(request.url),true);
+  }
+  if(path!=='/proof-learning/record'||request.method!=='POST')return text(405,'허용되지 않은 요청이에요');
+  if(Number(request.headers.get('Content-Length'))>128*1024)return text(413,'용량 초과');
+  const body=await request.arrayBuffer();
+  if(!body.byteLength||body.byteLength>128*1024)return text(400,'학습 기록 크기 오류');
+  let r;try{r=JSON.parse(new TextDecoder().decode(body));}catch(_){return text(400,'JSON 형식 오류');}
+  if(!proofValid(r))return text(400,'학습 기록 형식 오류');
+  const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),n=>n.toString(16).padStart(2,'0')).join('');
+  const name='music-learn/'+PROOF_PREFIX+id+'.json';
+  if(!(await env.MODELS.head(name)))await env.MODELS.put(name,body,{httpMetadata:{contentType:'application/json; charset=utf-8'}});
+  const stored=await env.MODELS.get(name);
+  if(!stored)return text(503,'R2 저장 확인 실패');
+  const check=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await stored.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('');
+  if(check!==id)return text(503,'R2 저장 내용 불일치');
+  return json({ok:true,id});
+}
+
 const R2NAME = /^[A-Za-z0-9가-힣_.()-]{1,160}$/;
 async function r2dir(request, env, dir, name, url, authorized) {
   const D = R2DIR[dir];
@@ -460,8 +513,9 @@ async function r2dir(request, env, dir, name, url, authorized) {
   // The former R2 alias /learn and the normal endpoint must enforce the same privacy rules.
   const privileged = roleOf(env,key)==='admin' && env.ADMIN_KEY!==env.VIEW_KEY;
   const hidden = n => (dir==='music-work' && !privileged && /^journal__/i.test(n)) || dir==='music-learn' && (n.includes('/') ||
-    (!privileged && /^(?:syncOk__|stt(?:Fix|Put|Log)__|vox__|sync-|lyrics(?:Put)?-)/i.test(n)));
+    (!privileged && /^(?:proof-learn-v1-|syncOk__|stt(?:Fix|Put|Log)__|vox__|sync-|lyrics(?:Put)?-)/i.test(n)));
   if(name && hidden(name))return text(403,'관리자 전용 기록');
+  if(dir==='music-learn'&&name.toLowerCase().startsWith(PROOF_PREFIX)&&method==='PUT')return text(405,'학습 기록 전용 경로를 이용하세요');
   const P = dir + '/';
   if (!name) {
     if (method !== 'GET') return text(405, '허용되지 않은 요청이에요');
@@ -499,6 +553,7 @@ async function r2dir(request, env, dir, name, url, authorized) {
 // ---------- 경로 나누기 (HTTP 와 커넥터가 함께 씀) ----------
 async function route(request, env) {
   const url = new URL(request.url), path = url.pathname;
+  if(path.startsWith('/proof-learning/'))return await proofRoute(request,env,path);
   const ml = /^\/learn(?:\/([^/]+))?$/.exec(path) || /^\/r2\/(music-[a-z]+|secret)(?:\/([^/]+))?$/.exec(path);
   if (ml) { const dir = ml.length > 2 && ml[0].indexOf('/r2/') === 0 ? ml[1] : 'music-learn', raw = ml[0].indexOf('/r2/') === 0 ? ml[2] : ml[1];
     let nm = ''; try { nm = raw ? decodeURIComponent(raw) : ''; } catch (e) { return text(400, '이름이 맞지 않아요'); } return await r2dir(request, env, dir, nm, url); }
@@ -790,6 +845,10 @@ export default {
   async fetch(request, env) {
     const locked = maintenance(request, new URL(request.url).pathname, env, {});
     if (locked) return locked;
+    if(new URL(request.url).pathname.startsWith('/proof-learning/')){
+      if(request.method==='OPTIONS')return new Response(null,{status:204,headers:CORS});
+      try{return await proofRoute(request,env,new URL(request.url).pathname);}catch(_){return text(503,'R2 학습 저장소 연결 실패');}
+    }
     if(new URL(request.url).pathname.startsWith('/astra/'))return relay(request,env,roleOf,bearer);
     if (new URL(request.url).pathname === '/admin-room') {
       if (request.method === 'OPTIONS') return new Response(null,{status:204,headers:CORS});

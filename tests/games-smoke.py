@@ -35,6 +35,11 @@ print(sh('cat "/sdcard/Download/Jay games/양지초등학교 사용자 목록.js
 # 게임에 들어갔다가 홈으로 나가면 기록 파일이 생기는지
 tap('^mina'); time.sleep(45); shot('6-in'); sh('input keyevent KEYCODE_HOME'); time.sleep(6); f = files(); print(f); assert '기록 mina.json' in f, '기록 저장 안 됨'
 print(sh('cat "/sdcard/Download/Jay games/양지초등학교 기록 mina.json"')[:300])
-# 앱 자료를 지워도 폴더의 기록에서 불러오는지 (같은 설치라서 파일 주인은 그대로)
-sh('pm clear ' + PKG); time.sleep(6); sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(5); tap('재이의 게임', scroll=True); time.sleep(8); tap('양지초등학교', scroll=True); time.sleep(25); find('mina', tries=30); shot('7-back')
+def reopen(): sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(5); tap('재이의 게임', scroll=True); time.sleep(8); tap('양지초등학교', scroll=True); time.sleep(25)
+# 앱을 껐다 켜도 그대로인지
+sh('am force-stop ' + PKG); reopen(); find('mina', tries=30); shot('7-again')
+# 앱 자료를 지운 뒤: 모든 파일 접근이 켜져 있으면 폴더의 기록에서 불러온다
+sh('pm clear ' + PKG); time.sleep(6); sh('appops set --uid %s MANAGE_EXTERNAL_STORAGE allow' % PKG); reopen(); find('mina', tries=30); shot('8-back')
+# 꺼져 있으면 예전 파일은 못 읽지만 새 기록은 옆 이름으로 저장된다
+sh('appops set --uid %s MANAGE_EXTERNAL_STORAGE default' % PKG); sh('pm clear ' + PKG); time.sleep(6); reopen(); tap('새 게스트', tries=40); sh('input text bora'); sh('input keyevent 4'); time.sleep(1); tap(r'^남자\\|'); time.sleep(6); f = files(); print(f); assert '사용자 목록 2.json' in f, '옆 이름 저장 안 됨'
 print(sh('logcat -d -s AndroidRuntime:E | tail -20')); print('앱 안 게임 저장·불러오기 — 통과')

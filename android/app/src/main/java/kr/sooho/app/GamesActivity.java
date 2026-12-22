@@ -146,9 +146,14 @@ public class GamesActivity extends Activity {
     /* 옆에 새로 쓰고 이름을 바꾼다: 쓰다가 꺼져도 앞의 기록이 깨지지 않는다 */
     static synchronized String write(String n, String t) throws Exception {
         if (!okName(n)) return "err 이름"; byte[] b = t.getBytes("UTF-8"); if (b.length > MAX) return "err 크기"; new JSONObject("{\"v\":" + t + "}");
-        File d = folder(); if (!d.isDirectory() && !d.mkdirs()) return "err 폴더"; File f = new File(d, n), p = new File(d, n.replace(".json", " new.json"));
-        try (FileOutputStream o = new FileOutputStream(p)) { o.write(b); o.getFD().sync(); }
-        if (p.renameTo(f)) return "ok"; p.delete(); return "err 바꾸기";
+        File d = folder(); if (!d.isDirectory() && !d.mkdirs()) return "err 폴더"; String stem = n.substring(0, n.length() - 5);
+        // 앱을 지웠다 다시 깔면 예전 파일은 안드로이드가 남의 파일로 보아 못 고친다 → 지우지 않고 옆 이름(… 2.json)에 쓴다
+        for (int k = 1; k <= 6; k++) {
+            String x = k == 1 ? stem : stem + " " + k; File f = new File(d, x + ".json"), p = new File(d, x + " new.json");
+            try (FileOutputStream o = new FileOutputStream(p)) { o.write(b); o.getFD().sync(); } catch (java.io.IOException e) { continue; }
+            if (p.renameTo(f)) return "ok"; p.delete();
+        }
+        return "err 바꾸기";
     }
 
     @SuppressWarnings("deprecation") void bars() {

@@ -29,7 +29,7 @@ tap('재이의 게임', scroll=True); time.sleep(8); shot('2-games')
 print('지금 화면', re.findall(r'topResumedActivity.*', sh('dumpsys activity activities'))[:1])
 tap('양지초등학교', scroll=True); time.sleep(25); shot('3-school')
 tap('새 게스트', tries=40); sh('input text mina'); sh('input keyevent 4'); time.sleep(1); shot('4-name')
-tap('남자|여자|^시작|만들기'); time.sleep(6); shot('5-made'); print(files())
+tap(r'^남자\|'); time.sleep(6); shot('5-made'); print(files())
 f = files(); assert '사용자 목록.json' in f, '저장 안 됨'
 print(sh('cat "/sdcard/Download/Jay games/양지초등학교 사용자 목록.json"'))
 # 앱 자료를 지워도 폴더의 기록에서 불러오는지 (같은 설치라서 파일 주인은 그대로)

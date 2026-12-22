@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.85', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.86', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -212,10 +212,17 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
   if(saved.length)delete s.rhythm.pairStems;
   if((G>12&&!bass&&!guitar)||G<8||(!s.rhythm?.stems?.length&&!saved.length))continue;
   for(const l of s.lines){const row=m.digits.filter(d=>!d.reject&&!d.ignored&&d.box&&Math.abs(d.y-l.y)<G*.12).sort((a,b)=>a.x-b.x);
-    for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||!/^\d$/.test(String(b.label)))continue;const lead4=guitar&&G===14&&!b.ownerConfirmed&&!b.ai&&!b.gptAccepted&&!b.learned&&!b.taught&&narrowPairOne(gr,w,h,a,G);if(String(a.label)!=='1'&&!lead4)continue;
+    for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1];if(a.verified||b.verified||a.paren||b.paren||a.ghost||b.ghost||!/^\d$/.test(String(b.label)))continue;
+      const protectedDigit=d=>d.ownerConfirmed||d.ai||d.gptAccepted||d.learned||d.taught;
+      /* 14px 베이스에서 좁은 1이 4로 분류돼 10·11·12가 두 박으로 갈라지는 경우만 복원한다.
+         두 숫자 모두 미확정이고, 실제 픽셀도 아래 가로획 없는 좁은 1 모양일 때만 허용한다. */
+      const bassPairSafe=bass&&!protectedDigit(a)&&!protectedDigit(b);
+      const lead4=G===14&&((guitar&&!protectedDigit(b))||bassPairSafe)&&narrowPairOne(gr,w,h,a,G);
+      const tail4=G===14&&bassPairSafe&&String(a.label)==='1'&&narrowPairOne(gr,w,h,b,G);
+      if(String(a.label)!=='1'&&!lead4)continue;
       const gap=b.box[0]-a.box[2]-1,dx=b.x-a.x,ha=bh(a.box),hb=bh(b.box),midX=(a.box[0]+b.box[2])/2;
       if(gap<2||gap>G*.4||dx>G*.95||bw(a.box)>G*(G===12 ? .45 : .4)||bw(a.box)>ha*.6||Math.min(ha,hb)<G*.5||Math.abs(ha-hb)>G*.25||Math.abs((a.box[1]+a.box[3]-b.box[1]-b.box[3])/2)>G*.15||b.box[2]-a.box[0]+1>G*1.35)continue;
-      if((!lead4&&a.score<.78)||a.margin<.035||b.score<.78||b.margin<.035)continue;
+      if((!lead4&&a.score<.78)||a.margin<.035||(!tail4&&b.score<.78)||b.margin<.035)continue;
       if(s.bars.some(x=>x>=a.box[0]-1&&x<=b.box[2]+1))continue;
       if((row[i-1]&&a.x-row[i-1].x<G*.95)||(row[i+2]&&row[i+2].x-b.x<G*.95))continue;
       const stems=s.rhythm.stems.filter(t=>t.x>=a.x-G*.12&&t.x<=b.x+G*.12);
@@ -245,7 +252,7 @@ function smallFretPairs(g,gr,w,h,m){for(const s of m.staves){const G=s.gap,bass=
         s.rhythm.stems.push(chordStem);s.rhythm.stems.sort((u,v)=>u.x-v.x);
         a.chordPair=true;
       }
-      a.was=a.label;if(lead4)a.leadingOnePair=true;a.label='1'+String(b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
+      a.was=a.label;if(lead4)a.leadingOnePair=true;if(lead4||tail4)a.bassLeadingOne=true;a.label='1'+String(tail4?'1':b.label);a.box=[a.box[0],Math.min(a.box[1],b.box[1]),b.box[2],Math.max(a.box[3],b.box[3])];a.x=midX;
       a.score=Math.min(a.score,b.score);a.margin=Math.min(a.margin,b.margin);a.twoDigit=true;a.smallPair=true;a.guessed=true;if(bass)a.bassPair=true;if(guitar)a.guitarPair=true;
       try{const p=E().crop(g,w,h,a.box);a.z=E().feature(p.a,p.w,p.h);}catch(e){}
       b.reject=true;b.merged=true;b.ignored=true;b.smallPairTail=true;i++;

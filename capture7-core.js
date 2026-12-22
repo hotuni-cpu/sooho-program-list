@@ -88,7 +88,11 @@
         var probe=await src.grab(dur*pos,null,dw,dh);
         // 보컬 음표와 가사가 심벌처럼 보여도 같은 화면에 6선 타브가 있으면 전체 악보 영역에서 고른다.
         // 원본 전체(0)도 검사한다. 위 오선만 드럼으로 잘라 버리면 아래 TAB을 복구할 수 없다.
-        if(pickGuitar(probe,1)?.frame)break;
+        const guitarProbe=pickGuitar(probe,1)?.frame;
+        if(guitarProbe){
+          if(opt.onPreview && opt.guitar!==2)opt.onPreview(guitarProbe);
+          break;
+        }
         const layout={};
         root.SoohoDrums.find(probe,layout);
         if(layout.strings===4 || layout.strings===6)break;
@@ -1109,6 +1113,7 @@
           return;
         }
         s.multi = multi; systems.push(s);
+        if (systems.length === 1 && opt.onPreview) opt.onPreview(s);
       });
       scene = null;
     }
@@ -1236,6 +1241,7 @@
       if (onP) onP('흐르는 악보를 따라가며 모으는 중', t / dur);
       var fr = await getF(t);
       if (!fr.valid) { skipped++; continue; }
+      if (!prev && !strips.length && opt.onPreview) opt.onPreview(fr.f);
       if (!cur || !prev) { if (cur) endStrip(); begin(); store(fr); prev = fr; continue; }
       var hops = await link(prev, fr, 0), h;
       for (h = 0; h < hops.length; h++) {

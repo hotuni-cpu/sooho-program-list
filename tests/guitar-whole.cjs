@@ -15,7 +15,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,640,280);
    g.fillStyle='black';g.fillText('TAB',155,126);
    const tab={bars:Array.from({length:64},()=>({at:{page:0,top:110,gap:14,left:140,edge:510}}))};
-   const args={a,bytes,tab,app:'viewer',jobTitle:'진행 시험',part:'일렉기타 1',canvases:[canvas],current:()=>true};
+   const args={a,bytes,tab,app:'viewer',batch:64,jobTitle:'진행 시험',part:'일렉기타 1',canvases:[canvas],current:()=>true};
    const music=Array(64).fill(':1 5.3');
    music[31]=':4 17.1{b (0 4)} 17.1{b (4 0)} 15.1 15.1';
    music[44]=':8 8.1{d} 5.1{gr h} 7.1{d} 3.1 :2 3.2';

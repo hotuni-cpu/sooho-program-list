@@ -10,6 +10,11 @@ adb shell 'ip6tables -I OUTPUT 1 ! -o lo -j REJECT'
 adb shell cmd connectivity airplane-mode enable || true
 adb shell svc wifi disable || true
 adb shell svc data disable || true
+# The Google APIs emulator's Pixel Launcher may ANR while offline. Suppress OS error
+# dialogs only on this disposable emulator; still assert real app UI and process state.
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
+adb shell am force-stop com.google.android.apps.nexuslauncher || true
 if [[ -n "$OLD" && -f "$OLD" ]]; then
   adb install -g "$OLD"
   adb shell am start -W -n kr.sooho.app/.MainActivity
@@ -34,6 +39,20 @@ current_menu() {
     adb pull /sdcard/sooho-ui.xml /tmp/sooho-ui.xml >/dev/null || true
     if grep -q '수호의 프로그램 리스트' /tmp/sooho-ui.xml && grep -q '기타프로 페이지 뷰어' /tmp/sooho-ui.xml; then
       echo 'Native menu text visible'; return 0
+    fi
+    if grep -q "Pixel Launcher isn't responding" /tmp/sooho-ui.xml; then
+      # Only dismiss the known emulator launcher dialog, not any Sooho app dialog.
+      xy="$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for node in ET.parse('/tmp/sooho-ui.xml').iter('node'):
+    if node.get('resource-id') == 'android:id/aerr_close':
+        a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds','')))
+        print((a+c)//2,(b+d)//2)
+        break
+PY
+)"
+      if [[ -n "$xy" ]]; then adb shell input tap $xy; fi
+      adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n kr.sooho.app/.MainActivity
     fi
     sleep 2
   done

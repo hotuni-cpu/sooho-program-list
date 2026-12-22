@@ -609,7 +609,7 @@ async function offerReview(app,load,finish,pick,manual=false){
     if(!job||job.id!==meta.id||meta.done&&!job.result)return await recoverOriginal(app,meta,pick);
     if(pendingReview(app)?.id!==meta.id)throw Error('저장된 작업이 바뀌었습니다. 이어하기 버튼에서 다시 확인해 주세요.');
     let manualDraft=false;
-    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,onDraft:()=>{manualDraft=true;},savedAudit:job.wholeAudit,savedIssues:job.wholeFix?.audit?job.wholeFix.issues:null,current:()=>pendingReview(app)?.id===meta.id});
+    const out=meta.done?job.result:await verify({...restored,a,app,resuming:meta,onDraft:()=>{manualDraft=true;},savedAudit:job.wholeAudit,savedDraft:job.wholeCandidate?null:job.wholeDraft,savedIssues:job.wholeFix?.audit?job.wholeFix.issues:null,current:()=>pendingReview(app)?.id===meta.id});
     if(!out)return;
     const name=meta.title.replace(/[\\/:*?"<>|]/g,'_')+' - '+meta.part+(manualDraft?' (검수 전 초안)':'')+'.gp';
     const ready=await finish(out,job,manualDraft?{...meta,manualDraft}:meta,name);
@@ -1195,7 +1195,7 @@ async function verify(source){
   if(preview){
     source.savedAudit.forEach((key,i)=>{
       if(typeof key==='string'&&/^[0-9a-f]{64}$/.test(key))savedPass.add(i);
-      else savedFirst.add(i);
+      else if(source.savedDraft?.[i]!=='')savedFirst.add(i);   // 빈 글 = 아직 받지 못한 마디
     });
     for(const [id] of source.savedIssues||[])if(savedFirst.has(id-1))savedQueue.add(id-1);
   }
@@ -1353,8 +1353,8 @@ async function verify(source){
     if(preview){
       preview=false;
       if(verifiedBars.length===count){
-        for(const i of all)if(verifiedBars[i])restored.add(i);else matches.add(i);
-        resumedFirst=count;
+        for(const i of all)if(verifiedBars[i])restored.add(i);else if(candidate||draft?.[i]!=='')matches.add(i);
+        resumedFirst=restored.size+matches.size;
       }
       updateProgress();
     }

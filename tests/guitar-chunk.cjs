@@ -12,20 +12,22 @@ const {chromium,viewerPage}=require('./viewer-browser');
  const result=await page.evaluate(async mode=>{
    const {AT:a}=viewerTest,cfg=new a.Settings(),size=['normal','shrink','resume','badbar'].includes(mode)?60:8;
    const load=b=>a.importer.ScoreLoader.loadScoreFromBytes(b,cfg).tracks[0].staves[0].bars;
-   const tex=Array.from({length:size},(_,i)=>i===1?':4 (5.3 7.2) r 3.6{h} 5.6':i===2?':2 5.3{d} :8 7.1{pm} x.4':mode==='badbar'&&i===29?':1 22.6':':1 '+(i%9+1)+'.3');
+   const tex=Array.from({length:size},(_,i)=>i===1?':4 (5.3 7.2) r 3.6{h} 5.6':i===2?':2 5.3{d} :8 7.1{pm} x.4':mode==='resume'&&i===40?':1 r':mode==='badbar'&&i===29?':1 22.6':':1 '+(i%9+1)+'.3');
    const bytes=new a.exporter.Gp7Exporter().export(a.importer.ScoreLoader.loadAlphaTex(' . '+tex.join(' | '),cfg),cfg);
    const canvas=document.createElement('canvas');canvas.width=900;canvas.height=280;
    const g=canvas.getContext('2d');g.fillStyle='white';g.fillRect(0,0,900,280);g.fillStyle='black';
    for(let i=0;i<9;i++)g.fillRect(170+i*37,130,6,7+i);
    const tab={bars:Array.from({length:size},(_,i)=>({at:{page:0,top:110,gap:14,left:140+i*3,edge:510+i*3,raw:16,n:1,timed:1,review:{reasons:['untimed']}}}))};
+   if(mode==='resume')tab.bars[40].at={page:0,edge:700,raw:16,n:1,timed:1};   // 타브 없는 줄이 섞인 곡
    const args={a,bytes,tab,app:'viewer',jobTitle:'나눠 보내기',part:'일렉기타 1',canvases:[canvas],current:()=>true};
-   const calls=[],hints=[],orig=window.fetch;let writes=0,stop=mode==='resume',finals=0;
+   const calls=[],hints=[],seen=[],orig=window.fetch;let writes=0,stop=mode==='resume',finals=0;
    window.fetch=async(url,opt)=>{
      if(!url.startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
      const b=JSON.parse(opt.body);
      const reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-2.3',guitarFeedback:true,guitarDirect:true,...(mode==='final'?{}:{guitarWhole:'TAB-3.3'})};
      if(b.whole){
        calls.push([b.whole,b.images.length]);
+       if(mode==='resume'&&!stop)seen.push(document.querySelector('dialog.gpBrief[open] .meters').innerText.replace(/\s+/g,' '));
        if(calls.length>60)throw Error('endless');
        if(b.whole==='write'){
          // 옛 도우미: 한 마디라도 형식이 틀리면 묶음 전체를 거절한다. 30번째 마디(6번 줄 22프렛)를 그런 마디로 둔다.
@@ -69,7 +71,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const note=document.querySelector('.guitarContinue')?.innerText||'';
    const got=load(out),before=load(bytes);
    const same=got.map((b,i)=>JSON.stringify(UploadProof.row(b))===JSON.stringify(UploadProof.row(before[i])));
-   return {calls,note,first,changed:same.map((v,i)=>v?0:i+1).filter(Boolean),hint:hints.slice(0,3),fret:got[4].voices[0].beats[0].notes[0].fret};
+   return {seen,calls,note,first,changed:same.map((v,i)=>v?0:i+1).filter(Boolean),hint:hints.slice(0,3),fret:got[4].voices[0].beats[0].notes[0].fret};
  },mode);
  console.log(mode,JSON.stringify(result));
  const check=[['check',24],['check',24],['check',12]];
@@ -80,7 +82,11 @@ const {chromium,viewerPage}=require('./viewer-browser');
  }
  // 세 번 못 받으면 12마디로 줄인다
  if(mode==='shrink')assert.deepEqual(result.calls,[['write',24],['write',25],['write',25],['write',25],['write',13],['write',13],['write',13],...check]);
- if(mode==='resume'){assert.equal(result.first,24);assert.deepEqual(result.calls,[['write',24],['write',25],['write',25],['write',13],...check]);}
+ if(mode==='resume'){
+   assert.equal(result.first,25);
+   assert.deepEqual(result.calls,[['write',24],['write',25],['write',25],['write',12],['check',24],['check',24],['check',11]]);
+   assert.deepEqual(result.seen.map(t=>+t.match(/1차 확인 (\d+)/)[1]),[25,49,60,60,60],'이어 할 때 받지 않은 마디를 받은 것으로 셈');
+ }
  if(['normal','shrink','resume'].includes(mode)){assert.deepEqual(result.changed,[]);assert.equal(result.note,'');}
  if(mode==='stubborn'){assert.equal(result.fret,12);assert.deepEqual(result.changed,[5]);assert.match(result.note,/AI가 최종 결정한 마디 · 5/);
    assert.ok(result.calls.slice(2).every(c=>c[1]===1),'완성한 마디를 다시 보냄');}

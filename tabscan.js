@@ -182,9 +182,131 @@
     return rows;
   }
 
+  function scrollTab(pages,groups){
+    // Only continuous, numbered six-line strips with overlapping windows.
+    if(groups.some(rows=>!rows.length)||groups.flat().length<4)return;
+    const tmp=document.createElement('canvas');tmp.width=80;tmp.height=40;
+    const ctx=tmp.getContext('2d',{willReadFrequently:true});
+    function glyph(ink,x0,x1,y0,y1){
+      let l=x1,r=x0,t=y1,b=y0;
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(ink(x,y)>.32){
+        l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+      }
+      if(r<=l||b<=t)return;
+      const values=new Float32Array(12*16);
+      for(let y=t;y<=b;y++)for(let x=l;x<=r;x++){
+        const u=Math.floor(12*(x-l+.5)/(r-l+1)),v=Math.floor(16*(y-t+.5)/(b-t+1));
+        values[v*12+u]+=ink(x,y);
+      }
+      for(let j=0,v=values.slice();j<v.length;j++) values[j]+=((v[j-12]||0)+(v[j+12]||0)+(j%12?v[j-1]:0)+(j%12<11?v[j+1]:0))*.6;
+      const norm=Math.hypot(...values);
+      return {v:values.map(x=>x/norm),w:r-l+1,h:b-t+1};
+    }
+    const refs=[];
+    for(let n=0;n<10;n++){
+      ctx.clearRect(0,0,80,40);ctx.font='24px "Times New Roman"';ctx.fillText(String(n),4,29);
+      const data=ctx.getImageData(0,0,80,40).data;
+      refs.push(glyph((x,y)=>data[(y*80+x)*4+3]/255,0,79,0,39));
+    }
+    const rows=[],starts=new Set(),ends=new Set();
+    let closed=false;
+    for(const [i,group] of groups.entries()){
+      const c=pages[i],pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      const ink=(x,y)=>1-pixels[(y*c.width+x)*4+1]/255;
+      for(const r of group){
+        const g=r.g,edges=[];
+        for(const x of r.bars){
+          if(edges.length&&x-edges.at(-1)<g){edges[edges.length-1]=(x+edges.at(-1))/2;continue;}
+          edges.push(x);
+        }
+        if(edges.length<3)return;
+        function read(x){
+          const top=Math.round(r.top-.96*g),bot=Math.round(r.top-.16*g);
+          const left=Math.round(x-.66*g),right=Math.round(x+.56*g);
+          const parts=[];let start=null;
+          for(let j=left;j<=right+1;j++){
+            let dark=false;
+            if(j<=right)for(let y=top;y<=bot;y++)if(ink(j,y)>.32){dark=true;break;}
+            if(dark&&start==null)start=j;
+            if(!dark&&start!=null){
+              const f=glyph(ink,start,j-1,top,bot);start=null;
+              if(!f||f.h<.39*g||f.w>.45*g||f.w<.09*g)continue;
+              parts.push(refs.map(ref=>f.v.reduce((s,v,k)=>s+v*ref.v[k],0)-.3*Math.abs(f.w/f.h-ref.w/ref.h)));
+            }
+          }
+          return parts;
+        }
+        const marks=edges.map(read),votes=[];
+        for(let n=1;n<=99;n++){
+          let score=0;
+          for(const [k,parts] of marks.entries()){
+            const label=String(n+k);
+            if(label.length===parts.length)score+=parts.reduce((s,p,j)=>s+p[label[j]],0)/parts.length;
+          }
+          votes.push({n,score});
+        }
+        votes.sort((a,b)=>b.score-a.score);
+        const prev=rows.at(-1),next=prev?prev.first+prev.edges.length-1:2;
+        let best=votes.find(v=>v.n<=next&&v.n>=next-3);
+        if(best&&best.score>votes[0].score-.24)votes.unshift(best);
+        const first=votes[0].n;
+        if(votes[0].score/edges.length<.57||first+edges.length-1>99)return;
+        const dark=(x,k)=>ink(Math.round(x),Math.round(r.top+k*g))>.45;
+        // Require two aligned dots beside a heavy barline. A number reset alone is insufficient.
+        for(const [k,x] of edges.entries()){
+          let weight=0;
+          for(let off=-Math.floor(.6*g);off<=.6*g;off++)if(dark(x+off,2.5))weight++;
+          if(weight<g*.31)continue;
+          for(const side of [-1,1]){
+            let dots=0;
+            for(let off=Math.ceil(.53*g);off<1.33*g;off++){
+              const px=x+side*off;
+              if(dark(px,1.5)&&dark(px,3.5)&&!dark(px,2.5)&&!dark(px,.5)&&!dark(px,4.5))dots++;
+            }
+            if(dots>=g*.11)(side>0?starts:ends).add(first+k-(side<0?1:0));
+          }
+        }
+        let width=0;
+        for(let x=r.x1-Math.floor(g);x<=r.x1;x++)if([.5,1.5,2.5,3.5,4.5].every(k=>dark(x,k)))width++;
+        closed=width>.25*g;
+        rows.push({i,r,edges,first});
+      }
+    }
+    if(rows[0].first!==2||!closed||rows[0].edges[0]-rows[0].r.x0<7*rows[0].r.g)return;
+    let next=1,overlaps=0;
+    const selected=groups.map(()=>[]);
+    for(const [k,{i,r,edges,first}] of rows.entries()){
+      const cuts=edges.slice(),start=k?first:1;
+      if(!k)cuts.unshift(r.x0);
+      if(k===rows.length-1)cuts.push(r.x1);
+      if(start>next)return;
+      if(start<next)overlaps++;
+      const offset=next-start;
+      if(offset>=cuts.length-1)continue;
+      const range=cuts.slice(offset);
+      if(range.some((x,j)=>j&&x-range[j-1]<3*r.g))return;
+      selected[i].push({...r,first:next,x0:range[0],x1:range.at(-1),bars:range.slice(1,-1),scroll:true});
+      next+=range.length-1;
+    }
+    if(overlaps<3||next!==rows.at(-1).first+rows.at(-1).edges.length)return;
+    const from=[...starts].sort((a,b)=>a-b),to=[...ends].sort((a,b)=>a-b);
+    if(from.length!==to.length||from.some((n,j)=>n>=to[j]||to[j]>=next||j&&n<=to[j-1]))return;
+    // A long backward jump must be corroborated by the repeat signs.
+    if(rows.some(({first},k)=>k&&first<rows[k-1].first&&!starts.has(first)))return;
+    const result=[];
+    for(const [i,group] of selected.entries())if(group.length){
+      const c=pages[i];c._guitarRows=group;c._scrollRepeats={starts,ends};result.push(c);
+    }
+    return result;
+  }
+
   async function guitarPages(pages,part,choose){
     const groups=pages.map(captureRows),all=groups.flat();
     if(!all.length)return pages;
+    if(!all.some(r=>r.label)){
+      const strips=scrollTab(pages,groups);
+      if(strips)return strips;
+    }
     if(!all[0].label){
       // 그림 PDF의 오선과 타브가 같은 마디선을 공유할 때만 한 쌍씩 읽는다.
       // 빈 전주 마디와 페이지 안쪽의 옅은 타브도 원래 마디 위치를 유지한다.
@@ -253,6 +375,11 @@
       const s=m.staves.find(s=>s.lines.length===6 && Math.abs(s.top-r.top)<r.g*.4);
       if(!s)throw Error('기타 여섯 줄을 모두 확인할 수 없어 변환을 멈췄어요. 원본 크기를 확인해 주세요.');
       if(r.first!=null)s.printedFirst=r.first;
+      if(r.scroll){
+        s.partHead=r.x0+(r.first===1?4:.1)*r.g;
+        s.partEdges=[r.x0,...r.bars,r.x1];s.bars=r.bars;
+        return s;
+      }
       s.bars=r.bars;s.partEdges=[r.x0,...r.bars,r.x1];if(!c._pairedRow)s.partHead=r.x0+r.g*(r.label?5.6:2.1);
       return s;
     });
@@ -1606,6 +1733,13 @@
         });
         const printedBpm = !+opt.bpm && (canvases[0]?._printedBpm || root.SoohoDrums?.sheetTempo?.(canvases[0]) || +models[0]?.tempo?.value);
         const tab = toTab(models, printedBpm ? {...opt,bpm:printedBpm} : opt);
+        const repeats=canvases[0]?._scrollRepeats;
+        if(repeats){
+          if(!tab.bars.every((b,j)=>b.at?.printed===j+1))throw Error('캡처 마디 번호와 GP 순서가 다릅니다. 원본을 확인해 주세요.');
+          for(const n of repeats.starts)tab.bars[n-1].repeatStart=true;
+          for(const n of repeats.ends)tab.bars[n-1].repeatEnd=2;
+          tab.report.scrollMeasures=tab.bars.length;
+        }
         if(printedBpm){
           tab.report.printedBpm=printedBpm;
           if(models[0]?.tempo)models[0].tempo.value=printedBpm;
@@ -4146,6 +4280,6 @@
     return box;
   }
 
-  root.TabScan = { engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);
 

@@ -16,7 +16,9 @@ const {chromium,viewerPage}=require('./viewer-browser');
             calls.push([b.whole,b.images.length]);sessionStorage.calls=JSON.stringify(calls);
             if(b.whole==='write')reply.bars=b.images.map(()=>':1 5.3');
             else if(calls.length===2)return new Promise(()=>{});
-            else {reply.checked=[1,2];reply.issues=[[1,'detail']];}
+            else if(calls.length===3){reply.checked=[1,2];reply.issues=[[1,'detail']];}
+            else if(calls.length===5)return new Promise(()=>{});
+            else {reply.checked=[1];reply.issues=[];}
           }
           return {ok:true,json:async()=>reply};
         };
@@ -34,25 +36,12 @@ const {chromium,viewerPage}=require('./viewer-browser');
     });
     await page.waitForFunction(()=>JSON.parse(sessionStorage.calls||'[]').length===2);
     await page.reload();
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer')||'{}').draftReady);
-    const result=await page.evaluate(()=>[JSON.parse(sessionStorage.calls),JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer')).draftReady]);
-    assert.deepEqual(result,[[['write',3],['check',2],['check',2],['write',1]],'1']);
-    // Simulate the previous build, which saved the queue but had no draftReady flag.
-    await page.evaluate(async()=>{
-      const key='sooho.guitar.pending.v1.viewer',meta=JSON.parse(localStorage.getItem(key));
-      delete meta.draftReady;localStorage.setItem(key,JSON.stringify(meta));
-      await new Promise((resolve,reject)=>{
-        const req=indexedDB.open('sooho-local-guitar-review',1);
-        req.onsuccess=()=>{
-          const tx=req.result.transaction('jobs','readwrite'),store=tx.objectStore('jobs'),get=store.get('viewer');
-          get.onsuccess=()=>{const job=get.result;delete job.reviewDraft;store.put(job,'viewer')};
-          tx.oncomplete=()=>{req.result.close();resolve()};tx.onabort=reject;
-        };
-      });
-    });
+    await page.waitForFunction(()=>JSON.parse(sessionStorage.calls).length===5);
+    assert.equal(await page.locator('dialog.gpBrief[open]').count(),1);
     await page.reload();
-    await page.waitForFunction(()=>document.querySelector('#guitarResumeButton')?.textContent.includes('미해결 1마디'));
-    assert.equal(await page.locator('dialog.guitarContinue[open],dialog.gpBrief[open]').count(),0);
-    console.log('새로고침 후 자동 복원, 1차 판독 재사용, 미해결 초안 보존 확인');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer')||'{}').done);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(sessionStorage.calls)),
+      [['write',3],['check',2],['check',2],['write',1],['check',1],['check',1],['check',1]]);
+    console.log('새로고침 후 1차 판독 및 확대 대조 복원, 최종 대조 후 완료 확인');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

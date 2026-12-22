@@ -38,6 +38,14 @@ const {chromium,viewerPage}=require('./viewer-browser');
      if(b.whole){
        const n=b.images.length;
        calls.push([b.whole,n]);
+       if(b.perBar){
+         const meta=JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer'));
+         if(meta.done||meta.draftReady||!document.querySelector('dialog.gpBrief[open]'))throw Error('premature completion');
+         if(mode==='stall'){
+           document.querySelector('dialog.gpBrief[open] button').click();
+           throw Error('manual stop');
+         }
+       }
        if(mode==='recover'&&b.whole==='check'&&!disconnected){disconnected=true;throw TypeError('offline');}
        if(((mode==='broken'&&n===1)||(mode==='split'&&n===12))&&b.whole==='write') return {ok:true,json:async()=>({...reply,bars:[]})};
        if(mode==='early'&&b.whole==='check'){
@@ -47,7 +55,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
        if(b.whole==='write'){
          reply.bars=n===size?bars.slice():Array(n).fill(':1 5.3');if(n===size)reply.bars[4]=':1 7.3';else {reply.bars[0]=' :1  7.3 ';if(n===2)reply.bars[1]=':1 8.3';}
        }else{
-         reply.checked=b.images.map((_,i)=>i+1);reply.issues=mode==='split'&&n===14?Array.from({length:n},(_,i)=>[i+1,'detail']):['stall','broken'].includes(mode)?[[n===4?2:1,'fret']]:mode==='mixed'&&n===4?[[2,'fret'],[3,'fret']]:[];
+         reply.checked=b.images.map((_,i)=>i+1);reply.issues=mode==='split'&&n===14?Array.from({length:n},(_,i)=>[i+1,'detail']):['stall','broken'].includes(mode)&&n===4?[[2,'fret']]:mode==='mixed'&&n===4?[[2,'fret'],[3,'fret']]:[];
        }
      }
      return {ok:true,json:async()=>reply};
@@ -96,20 +104,10 @@ const {chromium,viewerPage}=require('./viewer-browser');
      await resume;
      return {ok:saved.endsWith('.gp'),calls};
    }
-   if(['stall','mixed','broken'].includes(mode)){
+   if(['stall','mixed','broken','split'].includes(mode)){
      const meta=JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer'));
-     if(meta.final!==7||meta.draftReady!=='5'||meta.done||d.returnValue!=='savedDraft'||!saved.endsWith('.gp'))throw Error(JSON.stringify([meta,d.returnValue,calls]));
-     saved='';
-     await UploadProof.offerReview('viewer',()=>{throw Error('unexpected engine')},()=>{throw Error('unexpected apply')});
-     if(document.querySelector('.guitarContinue[open]'))throw Error('blocking prompt');
-     document.querySelector('#guitarResumeButton').click();
-     document.querySelector('button[data-action=takeDraft]').click();
-     for(let i=0;!saved&&i<60;i++)await new Promise(r=>setTimeout(r,30));
-     return {ok:!out&&saved.endsWith('.gp'),calls};
-   }
-   if(mode==='split'){
-     const meta=JSON.parse(localStorage.getItem('sooho.guitar.pending.v1.viewer'));
-     return {ok:!out&&meta.final===2&&meta.draftReady.split(', ').length===12&&saved.endsWith('.gp'),calls};
+     const ok=mode==='stall'?!out&&d.returnValue==='stop'&&meta.final===7&&!meta.done:!!out&&meta.final===size;
+     return {ok:ok&&!saved,calls};
    }
    if(mode==='recover')return {ok:!!out,calls};
    const again=UploadProof.verify(args),next=document.querySelector('dialog.gpBrief[open]');
@@ -136,11 +134,13 @@ const {chromium,viewerPage}=require('./viewer-browser');
    await page.close();continue;
  }
  if(mode==='recover'||mode==='split'){
-   assert.deepEqual(result.calls,mode==='recover'?[['write',8],['check',4],['check',4]]:[['write',14],['check',14],['write',12],['write',2],['check',2]]);
+   assert.deepEqual(result.calls,mode==='recover'?[['write',8],['check',4],['check',4]]:[['write',14],['check',14],['write',12],['write',2],['check',2],['check',8],['check',4],['check',12]]);
    await page.close();continue;
  }
  if(['stall','early','mixed','broken'].includes(mode)){
    const extra=mode==='mixed'?[['write',2],['check',1]]:['stall','broken'].includes(mode)?[['write',1]]:[];
+   if(mode!=='early')extra.push(['check',1]);
+   if(mode==='mixed'||mode==='broken')extra.push(['check',1]);
    assert.deepEqual(result.calls,[['write',8],['check',4],...extra]);
    await page.close();continue;
  }

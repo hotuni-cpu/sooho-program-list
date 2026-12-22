@@ -9,4 +9,11 @@ assert.deepEqual(run([row(null,5),row(6),row(null),row(14),row(18)]),[[1,0],[6,0
 assert.deepEqual(run([row(null,5),row(6),row(40),row(14),row(18)]).map(x=>x[1]),[0,0,0,0,0]);
 // 번호가 없는 악보는 전과 같다
 assert.deepEqual(run([row(null),row(null),row(null)]),[[1,0],[5,0],[9,0]]);
+// 흐려서 번호가 서로 안 맞으면 비우지 않는다
+const vague=n=>({...row(n),number:[7,3].map(c=>Array.from({length:10},(_,k)=>k===c?.8:.78))});
+assert.ok(run([row(null,5),vague(6),vague(10),vague(18),vague(22)]).every(x=>!x[1]));
+// 쉬는 오선 줄은 두 번째 타브가 아니다(두 마디가 한 마디로 합쳐지던 원인)
+const tab={top:200,bot:300},rest={top:400,bot:450,restOnly:true},nb=(top,bot)=>({top,bot});
+assert.equal(TabScan.partLayout([{staves:[tab,rest],noteBeat:{systems:[nb(100,140)]}}]).multi,false);
+assert.match(require('node:fs').readFileSync(require.resolve('../viewer.html'),'utf8'),/onParts: !input\[0\]\?\._guitarRows && /);
 console.log('PASS 찍힌 마디 번호와 빈자리');

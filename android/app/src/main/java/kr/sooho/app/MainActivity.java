@@ -63,8 +63,13 @@ public class MainActivity extends Activity {
     WebView web;
     static volatile boolean yellowWindowAlive;
     // Never restore a stopped WebView's POST/cache history: only reopen a successful HTTPS GET.
-    private boolean yellowForeground, yellowPageFailed, yellowRecoveryTried, yellowFallbackStarted;
-    private String yellowLoadingUrl;
+    private boolean yellowForeground, yellowPageFailed, yellowRecoveryTried, yellowFallbackStarted, yellowRendererRetried;
+    private volatile boolean yellowLocalMode;
+    private String yellowLoadingUrl, yellowFailureReason = "";
+    private View yellowErrorView;
+    private static final String LOCAL_PAGE = "sooho-local";
+    private static final String YELLOW_BOOT_SCHEMA = "sooho.yellow.bootSchema";
+    private static final String LAUNCH_TAG = "SoohoLaunch";
     private final Handler yellowHandler = new Handler(Looper.getMainLooper());
     private final Runnable yellowTimeout = () -> {
         if (web != null) failYellowPage(web, "page load timeout");
@@ -623,7 +628,7 @@ public class MainActivity extends Activity {
         if (BuildConfig.CLAUDE) { openInBrowser(); return; }
         if (web != null) { bars(); return; }
         try { setupYellow(); }
-        catch (RuntimeException e) { fallbackYellow("WebView initialization: " + e.getClass().getSimpleName()); }
+        catch (RuntimeException e) { discardYellowWeb(); showYellowError("내장 브라우저 초기화: " + e.getClass().getSimpleName()); }
     }
 
     void openInBrowser() {
@@ -668,52 +673,155 @@ public class MainActivity extends Activity {
         if (!page.equals(p.getString(YELLOW_LAST_PAGE, ""))) p.edit().putString(YELLOW_LAST_PAGE, page).apply();
     }
     String yellowStartUrl() {
-        String previous = getSharedPreferences("sooho", MODE_PRIVATE).getString(YELLOW_LAST_PAGE, START_URL);
-        Uri u = Uri.parse(previous);
-        if (!isProgramUrl(u)) u = Uri.parse(START_URL);
+        android.content.SharedPreferences prefs = getSharedPreferences("sooho", MODE_PRIVATE);
+        // The first start after migration always shows the bundled official menu.
+        if (prefs.getInt(YELLOW_BOOT_SCHEMA, 0) != 2) {
+            prefs.edit().putInt(YELLOW_BOOT_SCHEMA, 2).remove(YELLOW_LAST_PAGE).apply();
+            return localYellowUrl(Uri.parse(START_URL));
+        }
+        Uri u = Uri.parse(prefs.getString(YELLOW_LAST_PAGE, START_URL));
+        if (!isProgramUrl(u) || yellowIsHome(u)) return localYellowUrl(Uri.parse(START_URL));
         return freshYellowUrl(u);
     }
     String freshYellowUrl(Uri u) {
         return u.buildUpon().clearQuery().appendQueryParameter("appstart", Long.toString(System.currentTimeMillis()))
             .encodedFragment("soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this)).build().toString();
     }
+    static boolean yellowIsHome(Uri u) {
+        String p = u.getPath();
+        return "/sooho-program-list".equals(p) || "/sooho-program-list/".equals(p) || "/sooho-program-list/index.html".equals(p);
+    }
+    String localYellowUrl(Uri u) {
+        if (yellowIsHome(u)) u = Uri.parse(START_URL + "index.html");
+        return Uri.parse(freshYellowUrl(u)).buildUpon().appendQueryParameter(LOCAL_PAGE, "1").build().toString();
+    }
+    static boolean sameYellowDocument(String a, String b) {
+        if (a == null || b == null) return false;
+        Uri x = Uri.parse(a), y = Uri.parse(b);
+        // WebView callbacks may omit or normalize the anchor. Never treat that as a page failure.
+        return x.buildUpon().fragment(null).build().equals(y.buildUpon().fragment(null).build());
+    }
+    static String bundledYellowPath(Uri u) {
+        if (!isProgramUrl(u)) return null;
+        if (yellowIsHome(u)) return "index.html";
+        String path = u.getPath().substring("/sooho-program-list/".length());
+        if (!path.matches("[A-Za-z0-9][A-Za-z0-9._-]*") || path.contains("..")) return null;
+        if (!(path.endsWith(".html") || path.endsWith(".js") || path.endsWith(".css") || path.equals("app-icon-192.png"))) return null;
+        return path;
+    }
+    android.webkit.WebResourceResponse bundledYellowResponse(WebResourceRequest r) {
+        Uri u = r.getUrl();
+        if (!"GET".equals(r.getMethod()) || !isProgramUrl(u)) return null;
+        String file = bundledYellowPath(u);
+        if (file == null) return null;
+        boolean marked = "1".equals(u.getQueryParameter(LOCAL_PAGE));
+        if (r.isForMainFrame()) {
+            yellowLocalMode = marked;
+            if (!marked) return null;
+        } else {
+            // The bundle is used for static dependencies, not for API calls, remote version checks or HTML fetches.
+            if (!yellowLocalMode || file.endsWith(".html")) return null;
+        }
+        String mime = file.endsWith(".html") ? "text/html" : file.endsWith(".js") ? "application/javascript"
+            : file.endsWith(".css") ? "text/css" : "image/png";
+        try {
+            java.io.InputStream in = getAssets().open("sooho-web/" + file);
+            java.util.Map<String,String> headers = new java.util.HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            return new android.webkit.WebResourceResponse(mime, file.endsWith(".png") ? null : "UTF-8", 200, "OK", headers, in);
+        } catch (java.io.IOException e) { return null; }
+    }
+    void yellowReady(WebView v, String url) {
+        if (v != web || yellowPageFailed || yellowFallbackStarted || !sameYellowDocument(url, yellowLoadingUrl)) return;
+        yellowHandler.removeCallbacks(yellowTimeout);
+        v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (yellowRecoveryTried) { v.clearHistory(); yellowRecoveryTried = false; }
+        rememberYellowPage(url);
+        android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
+    }
     void failYellowPage(WebView v, String reason) {
         if (v != web || yellowFallbackStarted || yellowPageFailed) return;
         yellowPageFailed = true;
+        yellowFailureReason = reason;
         yellowHandler.removeCallbacks(yellowTimeout);
+        android.util.Log.w(LAUNCH_TAG, "page failure " + reason);
         AppLog.add(this, "노란 앱 화면 오류: " + reason);
         if (yellowForeground) recoverYellow();
     }
     void recoverYellow() {
         if (!yellowPageFailed || yellowFallbackStarted || !yellowForeground || isFinishing()) return;
-        // One fresh GET of the official home page, never clear cookies, IndexedDB or app data.
-        if (!yellowRecoveryTried && web != null) {
-            yellowRecoveryTried = true;
-            final WebView v = web;
-            yellowHandler.post(() -> {
-                if (v != web || yellowFallbackStarted || isFinishing()) return;
-                if (!yellowForeground) { yellowRecoveryTried = false; return; }
-                try {
-                    v.stopLoading();
-                    v.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
-                    yellowLoadingUrl = freshYellowUrl(Uri.parse(START_URL));
-                    yellowPageFailed = false;
-                    v.loadUrl(yellowLoadingUrl);
-                } catch (RuntimeException e) { fallbackYellow("retry: " + e.getClass().getSimpleName()); return; }
-                yellowHandler.removeCallbacks(yellowTimeout);
-                yellowHandler.postDelayed(yellowTimeout, 12000);
-            });
-        } else fallbackYellow("fresh home retry failed");
+        if (web == null) {
+            if (!yellowRendererRetried) {
+                yellowRendererRetried = true;
+                try { setupYellow(); } catch (RuntimeException e) { discardYellowWeb(); showYellowError("내장 화면 재생성: " + e.getClass().getSimpleName()); }
+            } else showYellowError(yellowFailureReason);
+            return;
+        }
+        if (yellowRecoveryTried) { showYellowError(yellowFailureReason); return; }
+        yellowRecoveryTried = true;
+        final WebView v = web;
+        final Uri previous = Uri.parse(yellowLoadingUrl == null ? START_URL : yellowLoadingUrl);
+        // A network failure retries the same bundled program. If that is already local, retry the bundled menu.
+        Uri target = isProgramUrl(previous) && bundledYellowPath(previous) != null
+            && !"1".equals(previous.getQueryParameter(LOCAL_PAGE)) ? previous : Uri.parse(START_URL);
+        final String next = localYellowUrl(target);
+        yellowHandler.post(() -> {
+            if (v != web || yellowFallbackStarted || isFinishing()) return;
+            if (!yellowForeground) { yellowRecoveryTried = false; return; }
+            try { loadYellow(next); }
+            catch (RuntimeException e) { showYellowError("다시 열기: " + e.getClass().getSimpleName()); }
+        });
     }
-    void fallbackYellow(String reason) {
-        if (yellowFallbackStarted || isFinishing() || isDestroyed()) return;
+    void loadYellow(String url) {
+        yellowHandler.removeCallbacks(yellowTimeout);
+        web.stopLoading();
+        yellowLoadingUrl = url;
+        yellowLocalMode = "1".equals(Uri.parse(url).getQueryParameter(LOCAL_PAGE));
+        yellowPageFailed = false;
+        web.getSettings().setCacheMode(yellowLocalMode ? WebSettings.LOAD_NO_CACHE : WebSettings.LOAD_DEFAULT);
+        web.loadUrl(url);
+        yellowHandler.postDelayed(yellowTimeout, 20000);
+    }
+    void discardYellowWeb() {
+        if (web == null) return;
+        WebView broken = web; web = null;
+        try { if (root != null) root.removeView(broken); broken.destroy(); } catch (RuntimeException ignored) {}
+    }
+    void showYellowError(String reason) {
+        if (isFinishing() || isDestroyed()) return;
         yellowFallbackStarted = true;
         yellowHandler.removeCallbacks(yellowTimeout);
-        AppLog.add(this, "노란 앱 브라우저 복구: " + reason);
-        // Reset only the remembered URL, not musical work, login or app preferences.
-        getSharedPreferences("sooho", MODE_PRIVATE).edit().remove(YELLOW_LAST_PAGE).apply();
+        android.util.Log.w(LAUNCH_TAG, "embedded recovery panel: " + reason);
+        AppLog.add(this, "노란 앱 내장 복구 화면: " + reason);
+        // Keep the app itself on screen. Chrome is only an explicit user choice.
+        if (root == null) { root = new FrameLayout(this); setContentView(root); }
         if (web != null) try { web.stopLoading(); } catch (RuntimeException ignored) {}
-        openInBrowser();
+        if (yellowErrorView != null) root.removeView(yellowErrorView);
+        android.widget.LinearLayout panel = new android.widget.LinearLayout(this);
+        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+        panel.setGravity(android.view.Gravity.CENTER);
+        panel.setPadding(28, 28, 28, 28);
+        panel.setBackgroundColor(0xfff5f7fb);
+        android.widget.TextView title = new android.widget.TextView(this);
+        title.setText("수호의 프로그램"); title.setTextSize(25); title.setTextColor(0xff152033);
+        panel.addView(title);
+        android.widget.TextView message = new android.widget.TextView(this);
+        message.setText("내장 브라우저를 다시 열어 주세요.\n" + reason + " · 앱 " + appVersion());
+        message.setTextSize(16); message.setPadding(0, 16, 0, 20); panel.addView(message);
+        android.widget.Button retry = new android.widget.Button(this); retry.setText("앱 안에서 프로그램 목록 열기");
+        retry.setOnClickListener(v -> {
+            root.removeView(panel); yellowErrorView = null;
+            yellowFallbackStarted = false; yellowPageFailed = false; yellowRecoveryTried = false; yellowRendererRetried = false;
+            try {
+                if (web == null) setupYellow();
+                else loadYellow(localYellowUrl(Uri.parse(START_URL)));
+            } catch (RuntimeException e) { discardYellowWeb(); showYellowError("내장 브라우저: " + e.getClass().getSimpleName()); }
+        });
+        panel.addView(retry);
+        android.widget.Button external = new android.widget.Button(this); external.setText("크롬으로 직접 열기");
+        external.setOnClickListener(v -> openInBrowser()); panel.addView(external);
+        yellowErrorView = panel;
+        root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
     }
     static boolean downloadPage11(String url) {
         if(url==null)return false;
@@ -747,7 +855,8 @@ public class MainActivity extends Activity {
         }
         if ("https".equals(scheme) || "http".equals(scheme)) {
             // 영상 등 외부 iframe은 원래대로 허용하되, 외부 최상위 페이지는 앱 권한 없는 브라우저로.
-            if (!mainFrame && !gesture) return false;
+            if (!mainFrame) return false;
+            if (!gesture) return true; // automatic redirects must not launch an external browser
             try { startActivity(new Intent(Intent.ACTION_VIEW, u)); }
             catch (ActivityNotFoundException e) { /* 무시 */ }
         }
@@ -757,6 +866,7 @@ public class MainActivity extends Activity {
         if (web != null || isFinishing()) return;
         yellowWindowAlive = true;
         web = new WebView(this);
+        android.util.Log.i(LAUNCH_TAG, "created instance=" + System.identityHashCode(web));
         root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -764,9 +874,9 @@ public class MainActivity extends Activity {
         updateScreen();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE); // cold startup only; normal navigation uses normal cache
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
+        try { s.setDatabaseEnabled(true); } catch (RuntimeException ignored) {}
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(false);
         s.setLoadWithOverviewMode(true);
@@ -777,39 +887,49 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " SoohoHistory11/1 SoohoEmbedded/" + appVersion());
         android.webkit.CookieManager.getInstance().setAcceptCookie(true);
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
-        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (RuntimeException ignored) {}
         web.setWebViewClient(new WebViewClient() {
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                android.webkit.WebResourceResponse local = bundledYellowResponse(r);
+                return local != null ? local : super.shouldInterceptRequest(v, r);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return yellowNavigation(v, r.getUrl(), r.isForMainFrame(), r.hasGesture());
             }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 if (v != web || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))) return;
                 yellowLoadingUrl = url;
+                yellowLocalMode = "1".equals(Uri.parse(url).getQueryParameter(LOCAL_PAGE));
                 yellowPageFailed = false;
                 yellowHandler.removeCallbacks(yellowTimeout);
-                yellowHandler.postDelayed(yellowTimeout, 12000);
+                yellowHandler.postDelayed(yellowTimeout, 20000);
             }
             @Override public void onPageCommitVisible(WebView v, String url) {
                 if (v != web || yellowPageFailed || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))
-                    || !url.equals(yellowLoadingUrl)) return;
-                yellowHandler.removeCallbacks(yellowTimeout);
-                v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
-                if (yellowRecoveryTried) { v.clearHistory(); yellowRecoveryTried = false; }
+                    || !sameYellowDocument(url, yellowLoadingUrl)) return;
+                // Home is ready only when the real program list exists. Other pages can mark visible content now.
+                if (!yellowIsHome(Uri.parse(url))) yellowReady(v, url);
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError error) {
-                if (r.isForMainFrame() && r.getUrl().toString().equals(yellowLoadingUrl)) failYellowPage(v, "network " + error.getErrorCode());
+                if (r.isForMainFrame() && sameYellowDocument(r.getUrl().toString(), yellowLoadingUrl)) failYellowPage(v, "network " + error.getErrorCode());
             }
             @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, android.webkit.WebResourceResponse response) {
-                if (r.isForMainFrame() && r.getUrl().toString().equals(yellowLoadingUrl)) failYellowPage(v, "HTTP " + response.getStatusCode());
+                if (r.isForMainFrame() && sameYellowDocument(r.getUrl().toString(), yellowLoadingUrl)) failYellowPage(v, "HTTP " + response.getStatusCode());
             }
             @Override public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
                 handler.cancel(); // Never bypass a certificate error.
-                if (error != null && error.getUrl().equals(yellowLoadingUrl)) failYellowPage(v, "TLS");
+                if (error != null && sameYellowDocument(error.getUrl(), yellowLoadingUrl)) failYellowPage(v, "TLS");
             }
             @Override public void onPageFinished(WebView v, String url) {
                 if (v != web || yellowPageFailed || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))
-                    || !url.equals(yellowLoadingUrl)) return;
-                rememberYellowPage(url);
+                    || !sameYellowDocument(url, yellowLoadingUrl)) return;
+                if (yellowIsHome(Uri.parse(url))) {
+                    v.evaluateJavascript("Boolean(document.querySelector('#list a.item'))", result -> {
+                        if (v != web || !sameYellowDocument(url, yellowLoadingUrl) || yellowPageFailed) return;
+                        if ("true".equals(result)) yellowReady(v, url);
+                        else failYellowPage(v, "프로그램 목록이 표시되지 않음");
+                    });
+                } else yellowReady(v, url);
                 // 복원된 내장 탭도 기존 앱 마이크·플래시·곡 폴더 연결 표시를 유지한다.
                 v.evaluateJavascript("try{sessionStorage.setItem('sooho.appMic','1');sessionStorage.setItem('sooho.appPkg',"
                     + org.json.JSONObject.quote(getPackageName()) + ");sessionStorage.setItem('sooho.appId',"
@@ -822,9 +942,9 @@ public class MainActivity extends Activity {
                 if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
                 fsView = null; fsCb = null; yellowDownloadToken = null;
                 web = null; v.destroy();
-                yellowPageFailed = true; yellowRecoveryTried = true;
+                yellowPageFailed = true; yellowFailureReason = "내장 브라우저 렌더러 종료";
                 yellowHandler.removeCallbacks(yellowTimeout);
-                if (yellowForeground) fallbackYellow("renderer exited");
+                if (yellowForeground) recoverYellow();
                 return true;
             }
         });
@@ -924,10 +1044,8 @@ public class MainActivity extends Activity {
                 ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
             } catch (Exception e) { Toast.makeText(this, "받지 못했어요: " + name, Toast.LENGTH_LONG).show(); }
         });
-        yellowLoadingUrl = yellowStartUrl();
-        web.loadUrl(yellowLoadingUrl);
-        yellowHandler.removeCallbacks(yellowTimeout);
-        yellowHandler.postDelayed(yellowTimeout, 12000);
+        String start = yellowRendererRetried ? localYellowUrl(Uri.parse(START_URL)) : yellowStartUrl();
+        loadYellow(start);
     }
 
     void dlDone(String name, String where) { runOnUiThread(() -> Toast.makeText(this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show()); }

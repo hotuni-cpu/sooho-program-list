@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <title>수호의 프로그램 리스트</title>
-<meta name="sooho-list" content="2026-12-22 16:41">
+<meta name="sooho-list" content="2026-12-22 16:53">
 <style>
   :root{--bg:#fff;--ink:#111;--line:#e4e4e4;--accent:#4a7bd0;--accent2:#8ecae6;color-scheme:only light}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -70,7 +70,7 @@
     <p class="qrmsg" id="qrMsg">카메라로 찍으면 수호의 프로그램 리스트가 열려요</p>
     <p class="qrurl">hotuni-cpu.github.io/sooho-program-list</p>
   </div>
-  <div class="fsrow"><button class="modebtn" id="reloadBtn" type="button" onclick="(function(){var f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;opacity:0;transition:opacity .12s;pointer-events:none';document.body.appendChild(f);requestAnimationFrame(function(){f.style.opacity='1';});setTimeout(function(){f.style.opacity='0';},180);setTimeout(function(){try{var u=new URL(location.href);u.searchParams.set('v',String(Date.now()));location.replace(u.toString());}catch(e){location.reload();}},260);setTimeout(function(){f.remove();try{location.reload();}catch(e){}},2500);})()"   >🔄 새로고침</button><button class="fsbtn" type="button">⛶ 전체화면</button><button class="modebtn" id="modeBtn" type="button">🌙 다크 모드</button><button class="modebtn" id="shareBtn" type="button">📤 친구에게 보내기</button><a class="modebtn" href="https://hotuni-cpu.github.io/sooho-program-list/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">🔗 다른 앱에서 열기</a></div>
+  <div class="fsrow"><button class="modebtn" id="reloadBtn" type="button" onclick="(function(){var f=document.createElement('div');f.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#fff;opacity:0;transition:opacity .12s;pointer-events:none';document.body.appendChild(f);requestAnimationFrame(function(){f.style.opacity='1';});setTimeout(function(){f.style.opacity='0';},180);setTimeout(function(){try{var u=new URL(location.href);u.searchParams.delete('sooho-local');u.searchParams.set('v',String(Date.now()));location.replace(u.toString());}catch(e){location.reload();}},260);setTimeout(function(){f.remove();try{location.reload();}catch(e){}},2500);})()"   >🔄 새로고침</button><button class="fsbtn" type="button">⛶ 전체화면</button><button class="modebtn" id="modeBtn" type="button">🌙 다크 모드</button><button class="modebtn" id="shareBtn" type="button">📤 친구에게 보내기</button><a class="modebtn" href="https://hotuni-cpu.github.io/sooho-program-list/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">🔗 다른 앱에서 열기</a></div>
   <p class="sharemsg" id="shareMsg" role="status" hidden></p>
   <!-- 저장 공간 정리 (2026-12-07 수호: 「자동으로 지우게 하고 싶은데, 이런 파일들이 계속 쌓일 거잖아」 → 「버려진 파일도 지워」): 버려진 파일이 있을 때만 보인다 -->
   <div class="cleanrow" id="cleanRow" hidden><span id="cleanMsg"></span><button type="button" class="modebtn" id="cleanBtn" hidden>지우기</button></div>
@@ -304,7 +304,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!g.hidden)close();}
   열 때 서버의 리스트를 기억 없이 다시 받아 표시(sooho-list)가 다르면 한 번만 새로 고침 */
 (()=>{try{const mine=(document.querySelector('meta[name="sooho-list"]')||{}).content||'';const k='sooho-list-reload';
 fetch('index.html?v='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=/<meta name="sooho-list" content="([^"]*)">/.exec(t||'');if(!m||m[1]===mine)return;
-if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);location.reload();}).catch(()=>{});}catch(e){}})();</script>
+if(sessionStorage.getItem(k)===m[1])return;sessionStorage.setItem(k,m[1]);var next=new URL(location.href);if(next.searchParams.has('sooho-local')){next.searchParams.delete('sooho-local');next.searchParams.set('v',String(Date.now()));location.replace(next.toString());}else location.reload();}).catch(()=>{});}catch(e){}})();</script>
 <script>/* 노란 앱에서 열린 탭 표시(앱 마이크용, tuner.js 머리말) */try{if(/[#&]soohoapp\b/.test(location.hash||''))sessionStorage.setItem('sooho.appMic','1');var m=/[#&]pkg=(kr\.sooho\.(?:app|claude))\b/.exec(location.hash||'');if(m)sessionStorage.setItem('sooho.appPkg',m[1]);var q=/[#&]aid=([0-9a-f]{16})\b/.exec(location.hash||'');if(q)sessionStorage.setItem('sooho.appId',q[1]);}catch(e){}</script>
 <script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden||localStorage.getItem('sooho.ensOn')==='1')return;/* 합주 중에는 업데이트 없음 (12-16 13:00 수호) */var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <script>/* 지금 버전을 동그라미에 쓰고, 누르면 다른 버전 주소로 (GitHub → Claude 앱 안 리스트, Claude → GitHub 웹사이트) */

@@ -68,3 +68,24 @@ def prepareExtractor = tasks.register('prepareSooho11') {
     }
 }
 tasks.named('preBuild').configure { dependsOn(prepareExtractor) }
+
+
+// Build the embedded startup snapshot from the same checked-in web source; do not maintain a second copy.
+def webAssets = layout.buildDirectory.dir('generated/soohoWeb/assets')
+android.sourceSets.main.assets.srcDir(webAssets)
+def prepareSoohoWeb = tasks.register('prepareSoohoWeb', Sync) {
+    from(rootProject.projectDir.parentFile) {
+        include 'index.html', 'viewer.html', 'mp3tab.html', 'stems.html', 'capture7.html',
+            'tuner.html', 'download9.html', 'ytdown.html', 'download11.html', 'ytweb12.html',
+            '*.js', '*.css', 'app-icon-192.png'
+    }
+    into(webAssets.map { it.dir('sooho-web') })
+    doLast {
+        ['index.html', 'noprog.js', 'pchelper.js', 'viewer.html', 'capture7.html'].each { name ->
+            if (!webAssets.get().file('sooho-web/' + name).asFile.isFile()) {
+                throw new GradleException('Missing embedded web source: ' + name)
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(prepareSoohoWeb) }

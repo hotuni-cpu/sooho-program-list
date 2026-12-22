@@ -68,6 +68,10 @@ public class MainActivity extends Activity {
     private String yellowLoadingUrl, yellowFailureReason = "";
     private View yellowErrorView, yellowNativeMenu;
     private android.widget.TextView yellowNativeVersion;
+    private android.widget.Button yellowUpdateButton;
+    private boolean yellowUpdateChecking;
+    private int yellowAvailableVersion;
+    private long yellowLastCheck;
     private boolean yellowNativeVisible, yellowPageShown, yellowClearHistory, yellowMicAsked, yellowMicStarted;
     private String yellowInitialTarget;
     private long yellowVisualRequest;
@@ -158,21 +162,14 @@ public class MainActivity extends Activity {
         Intent gi = getIntent();
         if (openFiles(gi)) { finish(); return; }
         if (!BuildConfig.CLAUDE) {
-            // Always attach a real Android view BEFORE touching the updater, WebView or microphone.
+            // Never open an installer, WebView or microphone on the launcher path.
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xfff5f7fb));
             ensureYellowHome();
-            if (gi != null && ACT_INSTALLED.equals(gi.getAction())) {
-                gateDone = true;
-                gateHold = gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999)
-                    == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION;
-                handleInstalled(gi);
-                prepareYellowMic();
-            } else if (saved != null) {
-                gateDone = true;
-                prepareYellowMic();
-            } else {
-                // A slow download, installer permission or missing installer callback cannot hide the list.
-                updateGate();
-            }
+            gateDone = true;
+            gateHold = false;
+            if (gi != null && ACT_INSTALLED.equals(gi.getAction())) handleInstalled(gi);
+            // Only the user's update button can initiate a download.
+            yellowHandler.postDelayed(() -> checkYellowUpdate(false), 1500);
             return;
         }
         if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -207,7 +204,7 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (web == null) return; bars(); if (c.orientation != Configuration.ORIENTATION_LANDSCAPE) shiftWeb(0); }
     @Override
-    public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) bars(); }
+    public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) { if (!BuildConfig.CLAUDE) ensureYellowHome(); bars(); } }
     @SuppressWarnings("deprecation")
     void bars() {
         boolean hide = fsView != null || getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -479,9 +476,10 @@ public class MainActivity extends Activity {
     boolean updAsked = false;
 
     void checkUpdate() {
+        if (!BuildConfig.CLAUDE) { checkYellowUpdate(true); return; }
         new Thread(() -> {
             try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + Updater.versionAsset() + "?t=" + System.currentTimeMillis()).openConnection();
                 c.setConnectTimeout(8000); c.setReadTimeout(8000); c.setInstanceFollowRedirects(true);
                 if (c.getResponseCode() != 200) return;
                 java.io.InputStream in = c.getInputStream(); byte[] b = new byte[4096]; int n, t = 0; java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -503,6 +501,7 @@ public class MainActivity extends Activity {
     }
 
     void downloadInstall(String apk) {
+        if (!BuildConfig.CLAUDE) { ensureYellowHome(); checkYellowUpdate(true); return; }
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(this, "「이 출처 허용」을 켜고 뒤로 돌아오면 설치가 이어져요", Toast.LENGTH_LONG).show();
             pendingApk = apk;
@@ -557,7 +556,7 @@ public class MainActivity extends Activity {
         if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
         if (web != null) { updateScreen(); bars(); }
         if (yellowPageFailed) recoverYellow();
-        if (pendingApk != null) {
+        if (BuildConfig.CLAUDE && pendingApk != null) {
             String a = pendingApk; pendingApk = null;
             if (Updater.canInstall(this)) downloadInstall(a);
             else gateFail(); // declining the installer permission must not leave a blank Activity
@@ -579,6 +578,13 @@ public class MainActivity extends Activity {
     boolean handleInstalled(Intent it) {
         if (it == null || !ACT_INSTALLED.equals(it.getAction())) return false;
         int st = it.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
+        if (!BuildConfig.CLAUDE) {
+            gateHold = false; gateDone = true; pendingApk = null;
+            // Old self-install callbacks must not obscure or relaunch the yellow app.
+            ensureYellowHome();
+            android.util.Log.i(LAUNCH_TAG, "legacy installer result=" + st + " native home preserved");
+            return true;
+        }
         if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = it.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) try { startActivity(confirm); } catch (Exception e) { gateFail(); }
@@ -604,7 +610,7 @@ public class MainActivity extends Activity {
     boolean gateDone = false, gateHold = false;
     /* 여는 차례: 노란 앱은 마이크 허락 → 마이크 대기 일 → 브라우저, 주황 앱은 바로 브라우저 */
     void proceedOpen() {
-        if (!BuildConfig.CLAUDE) { ensureYellowHome(); prepareYellowMic(); return; }
+        if (!BuildConfig.CLAUDE) { ensureYellowHome(); return; }
         if (true) {   // 주황 앱도 같은 길 (12-19 23:18)
             AppLog.add(this, "앱 켬 마이크허락=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " 파일허락=" + MicService.fsOk());
             if (filesAsk()) { AppLog.add(this, "모든 파일 접근 화면 띄움"); return; }   // 돌아오면 onResume 이 이어서 연다
@@ -645,13 +651,14 @@ public class MainActivity extends Activity {
         } catch (Exception e) { filesAsking = false; return false; }
     }
     void updateGate() {
+        if (!BuildConfig.CLAUDE) { ensureYellowHome(); checkYellowUpdate(false); return; }
         final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable go = () -> { if (gateDone) return; gateDone = true; proceedOpen(); };
         h.postDelayed(go, 2000);   // 답이 늦으면(인터넷 느림·없음) 기다리지 않고 연다
         new Thread(() -> {
             int code = 0;
             try {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(REL + Updater.versionAsset() + "?t=" + System.currentTimeMillis()).openConnection();
                 c.setConnectTimeout(1800); c.setReadTimeout(1800); c.setInstanceFollowRedirects(true);
                 if (c.getResponseCode() == 200) {
                     java.io.InputStream in = c.getInputStream(); byte[] b = new byte[4096]; int n, t = 0; java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -670,7 +677,7 @@ public class MainActivity extends Activity {
         }, "sooho-update").start();
     }
     void gateFail() {
-        if (!BuildConfig.CLAUDE) { gateHold = false; ensureYellowHome(); prepareYellowMic(); return; }
+        if (!BuildConfig.CLAUDE) { gateHold = false; ensureYellowHome(); return; }
         if (gateHold) { gateHold = false; proceedOpen(); }
     }   // 새 판 설치가 안 되면 지금 판으로 그냥 연다
     void startMicService() {
@@ -737,8 +744,44 @@ public class MainActivity extends Activity {
         card.setOnClickListener(v -> action.run());
     }
     void ensureYellowRoot() {
-        if (root != null) return;
-        root = new FrameLayout(this); root.setBackgroundColor(0xfff5f7fb); setContentView(root);
+        if (root != null) {
+            if (root.getParent() == null) setContentView(root);
+            return;
+        }
+        root = new FrameLayout(this); root.setBackgroundColor(0xfff5f7fb);
+        android.widget.TextView boot = yellowText("수호의 프로그램 · 앱 " + appVersion(), 20, 0xff152033, true);
+        boot.setGravity(android.view.Gravity.CENTER);
+        root.addView(boot, new FrameLayout.LayoutParams(-1,-1));
+        setContentView(root);
+    }
+
+    void checkYellowUpdate(boolean manual) {
+        if (BuildConfig.CLAUDE || isFinishing() || isDestroyed() || yellowUpdateChecking) return;
+        if (!manual && yellowLastCheck != 0 && SystemClock.elapsedRealtime() - yellowLastCheck < 60000) return;
+        yellowUpdateChecking = true; yellowLastCheck = SystemClock.elapsedRealtime();
+        if (yellowUpdateButton != null) yellowUpdateButton.setText("새 버전 확인 중…");
+        new Thread(() -> {
+            final int code = Updater.remoteCode(6000);
+            runOnUiThread(() -> {
+                yellowUpdateChecking = false;
+                if (isFinishing() || isDestroyed()) return;
+                yellowAvailableVersion = code > BuildConfig.VERSION_CODE ? code : 0;
+                if (yellowUpdateButton != null) yellowUpdateButton.setText(yellowAvailableVersion > 0 ? "새 버전 " + yellowAvailableVersion + " 받기" : "새 버전 확인");
+                if (manual && yellowAvailableVersion == 0) Toast.makeText(this, code == 0 ? "업데이트 서버에 연결하지 못했어요. 프로그램은 그대로 사용할 수 있어요." : "최신 버전입니다", Toast.LENGTH_SHORT).show();
+            });
+        }, "sooho-version-check-only").start();
+    }
+
+    void yellowUpdateClick() {
+        if (yellowAvailableVersion <= BuildConfig.VERSION_CODE) { checkYellowUpdate(true); return; }
+        if (MicService.bandNow()) { Toast.makeText(this,"연주가 끝난 뒤 업데이트해 주세요.",Toast.LENGTH_SHORT).show(); return; }
+        // Explicit download only: the OS installer is separate from this Activity.
+        try {
+            Intent download = new Intent(Intent.ACTION_VIEW, Uri.parse(REL + "sooho-github.apk?v=" + yellowAvailableVersion));
+            startActivity(download);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "다운로드를 열지 못했어요. 기존 프로그램은 그대로 사용할 수 있어요.", Toast.LENGTH_LONG).show();
+        }
     }
     void ensureYellowHome() {
         if (BuildConfig.CLAUDE || isFinishing() || isDestroyed()) return;
@@ -747,13 +790,18 @@ public class MainActivity extends Activity {
         if (yellowNativeMenu == null) {
             android.widget.ScrollView scroll = new android.widget.ScrollView(this);
             scroll.setTag(NATIVE_MENU_TAG); scroll.setFillViewport(true); scroll.setBackgroundColor(0xfff5f7fb);
+            // The native menu does not depend on the WebView GPU pipeline.
+            scroll.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
             android.widget.LinearLayout list = new android.widget.LinearLayout(this);
             list.setOrientation(android.widget.LinearLayout.VERTICAL);
             list.setPadding(yellowDp(16), yellowDp(20), yellowDp(16), yellowDp(24)); scroll.addView(list);
             android.widget.TextView title = yellowText("수호의 프로그램 리스트", 25, 0xff152033, true);
             title.setGravity(android.view.Gravity.CENTER); list.addView(title);
             yellowNativeVersion = yellowText("앱 " + appVersion(), 12, 0xff65748a, false);
-            yellowNativeVersion.setGravity(android.view.Gravity.CENTER); yellowNativeVersion.setPadding(0, yellowDp(3), 0, yellowDp(16)); list.addView(yellowNativeVersion);
+            yellowNativeVersion.setGravity(android.view.Gravity.CENTER); yellowNativeVersion.setPadding(0, yellowDp(3), 0, yellowDp(6)); list.addView(yellowNativeVersion);
+            yellowUpdateButton = new android.widget.Button(this);
+            yellowUpdateButton.setText("새 버전 확인"); yellowUpdateButton.setAllCaps(false);
+            yellowUpdateButton.setOnClickListener(v -> yellowUpdateClick()); list.addView(yellowUpdateButton);
             int count = 0, seq = 0;
             try (java.io.InputStream in = getAssets().open("sooho-web/index.html")) {
                 java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -782,6 +830,7 @@ public class MainActivity extends Activity {
             yellowMenuCard(list,"↗","🌐","기존 웹 목록","앱 안에서 기존 화면 열기","", () -> openYellowPage(Uri.parse(START_URL), true));
             yellowNativeMenu = scroll;
             root.addView(scroll, new FrameLayout.LayoutParams(-1,-1));
+            if (root.getChildCount() > 1 && root.getChildAt(0) instanceof android.widget.TextView) root.removeViewAt(0);
             yellowNativeVisible = true;
             android.util.Log.i(LAUNCH_TAG, "native menu ready items=" + count + " activity=" + System.identityHashCode(this));
         }

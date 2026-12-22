@@ -356,11 +356,11 @@ public class MicService extends Service {
     void checkNow() {
         // 내장 화면이 살아 있는 동안에는 APK 교체로 작업 화면을 강제 종료하지 않는다.
         // 새 APK 확인은 다음 실제 앱 시작의 MainActivity.updateGate에서 수행한다.
-        if ((!BuildConfig.CLAUDE && MainActivity.yellowWindowAlive) || bandNow()) return;
+        if (!BuildConfig.CLAUDE || bandNow()) return;
         if (Updater.busy) return; Updater.busy = true;
         try {
             int code = Updater.remoteCode(8000);
-            if ((!BuildConfig.CLAUDE && MainActivity.yellowWindowAlive) || code <= BuildConfig.VERSION_CODE || !Updater.canInstall(this)) return;
+            if (!BuildConfig.CLAUDE || code <= BuildConfig.VERSION_CODE || !Updater.canInstall(this)) return;
             Intent r = new Intent(this, MicService.class).setAction("installed");
             android.app.PendingIntent p = android.app.PendingIntent.getService(this, 8, r, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_MUTABLE);
             Updater.install(this, p.getIntentSender());

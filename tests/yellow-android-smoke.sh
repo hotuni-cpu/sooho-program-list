@@ -75,6 +75,8 @@ current_menu
 logs="$(adb logcat -d -s SoohoLaunch:I)"
 printf '%s\n' "$logs"
 grep -q 'native menu ready items=10' <<<"$logs"
+grep -q 'legacy installer result=0 native home preserved' <<<"$logs"
+grep -q 'legacy installer result=-1 native home preserved' <<<"$logs"
 if grep -q 'created instance=' <<<"$logs"; then echo 'WebView created before native list selection'; exit 1; fi
 echo 'PASS: actual native list displayed after package replacement, success/pending intents and launcher resume.'
 # Tap real native list card and wait for the actual content-backed WebView frame.

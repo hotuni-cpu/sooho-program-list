@@ -18,12 +18,14 @@ final class Updater {
 
     static String apk() { return BuildConfig.CLAUDE ? "sooho-claude.apk" : "sooho-github.apk"; }
 
+    static String versionAsset() { return BuildConfig.CLAUDE ? "claude-version.json" : "yellow-version.json"; }
+
     static boolean canInstall(Context c) { return Build.VERSION.SDK_INT < 26 || c.getPackageManager().canRequestPackageInstalls(); }
 
     /** 릴리스의 새 판 번호 (못 읽으면 0) */
     static int remoteCode(int timeoutMs) {
         try {
-            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(MainActivity.REL + "version.json?t=" + System.currentTimeMillis()).openConnection();
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(MainActivity.REL + versionAsset() + "?t=" + System.currentTimeMillis()).openConnection();
             c.setConnectTimeout(timeoutMs); c.setReadTimeout(timeoutMs); c.setInstanceFollowRedirects(true);
             if (c.getResponseCode() != 200) return 0;
             InputStream in = c.getInputStream(); byte[] b = new byte[4096]; int n, t = 0; java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
@@ -34,6 +36,7 @@ final class Updater {
 
     /** 받아서 설치기에 넘긴다 (스레드 안에서 부를 것). 결과는 sender 로 온다 */
     static void install(Context ctx, IntentSender sender) throws Exception {
+        if (!BuildConfig.CLAUDE) throw new IllegalStateException("Yellow app uses explicit external APK installation");
         java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(MainActivity.REL + apk() + "?t=" + System.currentTimeMillis()).openConnection();
         c.setConnectTimeout(10000); c.setReadTimeout(30000); c.setInstanceFollowRedirects(true);
         PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();

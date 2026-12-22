@@ -9,6 +9,8 @@ import android.os.Build;
    안드로이드가 뒤에서 마이크 종류 일을 못 띄우게 하면 조용히 넘어가고, 다음에 앱을 켤 때 다시 뜬다. 노란 앱만. */
 public class UpdatedReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent it) {
+        // Yellow launcher starts the microphone only when a program is opened.
+        if (!BuildConfig.CLAUDE) return;
         if (it == null || !Intent.ACTION_MY_PACKAGE_REPLACED.equals(it.getAction())) return;
         try {
             Intent s = new Intent(c, MicService.class);

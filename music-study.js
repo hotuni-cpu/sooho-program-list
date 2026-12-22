@@ -52,18 +52,25 @@
      if(!ready()||scope!==pre)throw Error('계정 변경');
      const byParent=items=>{
        const index=new Map();
-       for(const r of items)if(r.parent&&(!r.parentKind||r.parentKind==='owner')&&!index.has(r.parent))index.set(r.parent,r.id);
+       for(const r of items)if(r.parent&&(!r.parentKind||r.parentKind==='owner')){
+         const ids=index.get(r.parent)||[];
+         // R2 is content addressed, but a paged/retried index must not make the
+         // same evidence appear twice. Keep every distinct historical source.
+         if(!ids.includes(r.id))ids.push(r.id);
+         index.set(r.parent,ids);
+       }
        return index;
      };
      const opinions=byParent(reviews),judgments=byParent(verdicts);
      return rows.map(r=>{
-       const reviewId=opinions.get(r.id),verdictId=judgments.get(r.id);
+       const reviewIds=opinions.get(r.id)||[],verdictIds=judgments.get(r.id)||[];
+       const reviewId=reviewIds[0],verdictId=verdictIds[0];
        // Keep the four authorities separate. A linked AI opinion or study report
        // never upgrades an owner edit to verified ground truth.
        const sourceKinds=['owner-confirmed'];
        if(reviewId)sourceKinds.push('ai-review');else sourceKinds.push('ai-review-pending');
        if(verdictId)sourceKinds.push('private-lab-verdict');else sourceKinds.push('private-lab-pending');
-       return {...r,reviewId,verdictId,sourceKinds,
+       return {...r,reviewId,verdictId,reviewIds,verdictIds,sourceKinds,
          reviewState:reviewId?'linked':'pending',verdictState:verdictId?'linked':'pending'};
      }).sort((a,b)=>Number(a.reviewState!=='pending')-Number(b.reviewState!=='pending')||
        Number(a.verdictState!=='pending')-Number(b.verdictState!=='pending'));

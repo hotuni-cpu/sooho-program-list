@@ -19,10 +19,13 @@ const owner=[
 ];
 const review=[
   {id:'a'.repeat(64),at:'2026-12-21T03:00:00Z',parent:owner[2].id,parentKind:'owner'},
-  {id:'b'.repeat(64),at:'2026-12-21T02:00:00Z',parent:owner[1].id,parentKind:'owner'}
+  {id:'d'.repeat(64),at:'2026-12-21T02:30:00Z',parent:owner[2].id,parentKind:'owner'},
+  {id:'b'.repeat(64),at:'2026-12-21T02:00:00Z',parent:owner[1].id,parentKind:'owner'},
+  {id:'a'.repeat(64),at:'2026-12-21T01:30:00Z',parent:owner[2].id,parentKind:'owner'}
 ];
 const verdict=[
-  {id:'c'.repeat(64),at:'2026-12-21T03:00:00Z',parent:owner[2].id,parentKind:'owner'}
+  {id:'c'.repeat(64),at:'2026-12-21T03:00:00Z',parent:owner[2].id,parentKind:'owner'},
+  {id:'e'.repeat(64),at:'2026-12-21T02:30:00Z',parent:owner[2].id,parentKind:'owner'}
 ];
 const pages={owner,review,verdict};
 const root={
@@ -51,6 +54,8 @@ assert.equal(JSON.stringify([...queue[1].sourceKinds]),JSON.stringify(['owner-co
 assert.equal(JSON.stringify([...queue[2].sourceKinds]),JSON.stringify(['owner-confirmed','ai-review','private-lab-verdict']));
 assert.equal(queue[0].reviewState,'pending');
 assert.equal(queue[2].verdictState,'linked');
+assert.equal(JSON.stringify([...queue[2].reviewIds]),JSON.stringify(['a'.repeat(64),'d'.repeat(64)]),'AI 검수 이력 보존·중복 제거');
+assert.equal(JSON.stringify([...queue[2].verdictIds]),JSON.stringify(['c'.repeat(64),'e'.repeat(64)]),'연구실 판단 이력 보존');
 
 const html=fs.readFileSync(new URL('../admin/gpt-review.html',import.meta.url),'utf8');
 const match=html.match(/function verdictText\(d\)\{[\s\S]*?\n\}/);
@@ -61,6 +66,12 @@ vm.runInContext(match[0],display);
 assert.match(display.verdictText({category:'objective',confirmed:true,reason:'근거'}),/^반복 인식 오류 확정/);
 assert.match(display.verdictText({category:'preference',confirmed:true,reason:'선택'}),/^개인 취향 확정/);
 assert.match(display.verdictText({category:'uncertain',confirmed:false,reason:'원본 없음'}),/^판단 보류/);
+const opinion=html.match(/function opinionText\(d\)\{[\s\S]*?\n\}/);
+assert.ok(opinion,'AI 제안·근거 표시 함수');
+vm.runInContext(opinion[0],display);
+assert.match(display.opinionText({method:'GPT',decision:'disagree',proposal:'11',evidenceStatus:'missing-original',reason:'차이'}),/AI 제안 11 · 검수 근거 missing-original/);
+assert.ok(html.includes('row.reviewIds?.length'),'AI 검수 전체 이력 연결');
+assert.ok(html.includes('row.verdictIds?.length'),'연구실 판단 전체 이력 연결');
 for(const label of ['출처 수호 확정','출처 AI 검수','출처 비공개 연구실','출처 ChatGPT 자습 · 정답 학습 제외'])
   assert.ok(html.includes(label),label);
-console.log('music-study-source-link-check PASS · owner 3 · AI 2 · lab 1 · study label 1');
+console.log('music-study-source-link-check PASS · owner 3 · AI 3 unique · lab 2 · study label 1');

@@ -62,8 +62,13 @@ public class MainActivity extends Activity {
 
     WebView web;
     static volatile boolean yellowWindowAlive;
-    private Bundle yellowSaved;
-    private static final String YELLOW_WEB_STATE = "sooho.yellow.webState";
+    // Never restore a stopped WebView's POST/cache history: only reopen a successful HTTPS GET.
+    private boolean yellowForeground, yellowPageFailed, yellowRecoveryTried, yellowFallbackStarted;
+    private String yellowLoadingUrl;
+    private final Handler yellowHandler = new Handler(Looper.getMainLooper());
+    private final Runnable yellowTimeout = () -> {
+        if (web != null) failYellowPage(web, "page load timeout");
+    };
     private static final String YELLOW_LAST_PAGE = "sooho.yellow.lastPage";
     private String yellowDownloadToken;
     ValueCallback<Uri[]> fileCb;
@@ -147,8 +152,7 @@ public class MainActivity extends Activity {
         }
         // 노란 앱은 자신의 브라우저를 소유한다. cold start에서만 새 판을 확인한다.
         // singleTask인 기존 Activity를 다시 열면 onNewIntent/onResume만 실행된다.
-        if (!BuildConfig.CLAUDE && saved != null) yellowSaved = saved.getBundle(YELLOW_WEB_STATE);
-        if (yellowSaved != null) { gateDone = true; proceedOpen(); }
+        if (!BuildConfig.CLAUDE && saved != null) { gateDone = true; proceedOpen(); }
         else updateGate();
     }
 
@@ -156,12 +160,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putLong(SCREEN_DEADLINE, keepUntil);
-        if (web != null && !BuildConfig.CLAUDE) {
-            Bundle state = new Bundle();
-            web.saveState(state);
-            out.putBundle(YELLOW_WEB_STATE, state);
-            rememberYellowPage(web.getUrl());
-        }
+        // The last successfully loaded page is already stored. Do not persist error/cache history.
     }
 
     @Override
@@ -190,6 +189,7 @@ public class MainActivity extends Activity {
     final NativePlayer np = new NativePlayer();   // 음원 저지연 재생 (2026-12-10 2단계)
     @Override
     protected void onDestroy() {
+        yellowHandler.removeCallbacks(yellowTimeout);
         releaseScreen(); stopMic(); np.stop();
         try { playState(false); } catch (Exception e) { /* 무시 */ }
         if (webPerm != null) { webPerm.deny(); webPerm = null; }
@@ -466,7 +466,8 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(this, "「이 출처 허용」을 켜고 뒤로 돌아오면 설치가 이어져요", Toast.LENGTH_LONG).show();
             pendingApk = apk;
-            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { /* 무시 */ }
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { pendingApk = null; gateFail(); }
             return;
         }
         new Thread(() -> {
@@ -497,7 +498,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         releaseScreen();
-        if (web != null && !BuildConfig.CLAUDE) rememberYellowPage(web.getUrl());
+        yellowForeground = false;
         // 다른 앱으로 잠깐 갈 때 WebView를 중지/파괴하거나 페이지를 다시 읽지 않는다.
         super.onPause();
         try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ }
@@ -506,9 +507,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        yellowForeground = true;
         if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
         if (web != null) { updateScreen(); bars(); }
-        if (pendingApk != null && (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls())) { String a = pendingApk; pendingApk = null; downloadInstall(a); }
+        if (yellowPageFailed) recoverYellow();
+        if (pendingApk != null) {
+            String a = pendingApk; pendingApk = null;
+            if (Updater.canInstall(this)) downloadInstall(a);
+            else gateFail(); // declining the installer permission must not leave a blank Activity
+        }
     }
 
     @Override
@@ -527,10 +534,11 @@ public class MainActivity extends Activity {
         int st = it.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999);
         if (st == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = it.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) try { startActivity(confirm); } catch (Exception e) { /* 무시 */ }
+            if (confirm != null) try { startActivity(confirm); } catch (Exception e) { gateFail(); }
+            else gateFail();
         } else if (st != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
             String m = it.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
-            Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 앱을 지우고 새로 설치해 주세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show(); gateFail();
+            Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 기존 앱을 지우지 말고 관리자에게 문의하세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show();
             gateFail();
         }
         return true;
@@ -614,9 +622,8 @@ public class MainActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         if (BuildConfig.CLAUDE) { openInBrowser(); return; }
         if (web != null) { bars(); return; }
-        Bundle state = yellowSaved;
-        yellowSaved = null;
-        setupYellow(state);
+        try { setupYellow(); }
+        catch (RuntimeException e) { fallbackYellow("WebView initialization: " + e.getClass().getSimpleName()); }
     }
 
     void openInBrowser() {
@@ -629,8 +636,13 @@ public class MainActivity extends Activity {
         boolean opened = false;
         /* 주황 앱도 크롬으로 (2026-12-19 23:01 수호 사진: Claude 앱 안의 작은 카드로 열림 — 「항상 크게 열리게 해줘」): 꾸러미를 정하지 않으면 claude.ai 주소를 Claude 앱이 가져가 작은 카드로 연다 */
         { try { Intent ch = new Intent(it); ch.setPackage("com.android.chrome"); startActivity(ch); opened = true; } catch (Exception e) { opened = false; } }
-        if (!opened) { try { startActivity(it); } catch (ActivityNotFoundException e) { Toast.makeText(this, "브라우저를 찾지 못했어요", Toast.LENGTH_LONG).show(); } }
-        finish();
+        if (!opened) { try { startActivity(it); opened = true; } catch (ActivityNotFoundException e) { Toast.makeText(this, "브라우저를 찾지 못했어요", Toast.LENGTH_LONG).show(); } }
+        if (opened || BuildConfig.CLAUDE) finish();
+        else {
+            new android.app.AlertDialog.Builder(this).setTitle("수호의 프로그램을 열 수 없어요")
+                .setMessage("인터넷 연결과 Android System WebView를 확인한 뒤 다시 시도하세요. 악보와 저장 데이터는 지우지 않았습니다.")
+                .setPositiveButton("다시 시도", (d,w) -> recreate()).setNegativeButton("닫기", (d,w) -> finish()).show();
+        }
     }
     static final int REQ_WEBMIC = 14;
     PermissionRequest webPerm;
@@ -659,7 +671,49 @@ public class MainActivity extends Activity {
         String previous = getSharedPreferences("sooho", MODE_PRIVATE).getString(YELLOW_LAST_PAGE, START_URL);
         Uri u = Uri.parse(previous);
         if (!isProgramUrl(u)) u = Uri.parse(START_URL);
-        return u.buildUpon().encodedFragment("soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this)).build().toString();
+        return freshYellowUrl(u);
+    }
+    String freshYellowUrl(Uri u) {
+        return u.buildUpon().clearQuery().appendQueryParameter("appstart", Long.toString(System.currentTimeMillis()))
+            .encodedFragment("soohoapp&pkg=" + getPackageName() + "&aid=" + MicService.aid(this)).build().toString();
+    }
+    void failYellowPage(WebView v, String reason) {
+        if (v != web || yellowFallbackStarted || yellowPageFailed) return;
+        yellowPageFailed = true;
+        yellowHandler.removeCallbacks(yellowTimeout);
+        AppLog.add(this, "노란 앱 화면 오류: " + reason);
+        if (yellowForeground) recoverYellow();
+    }
+    void recoverYellow() {
+        if (!yellowPageFailed || yellowFallbackStarted || !yellowForeground || isFinishing()) return;
+        // One fresh GET of the official home page, never clear cookies, IndexedDB or app data.
+        if (!yellowRecoveryTried && web != null) {
+            yellowRecoveryTried = true;
+            final WebView v = web;
+            yellowHandler.post(() -> {
+                if (v != web || yellowFallbackStarted || isFinishing()) return;
+                if (!yellowForeground) { yellowRecoveryTried = false; return; }
+                try {
+                    v.stopLoading();
+                    v.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
+                    yellowLoadingUrl = freshYellowUrl(Uri.parse(START_URL));
+                    yellowPageFailed = false;
+                    v.loadUrl(yellowLoadingUrl);
+                } catch (RuntimeException e) { fallbackYellow("retry: " + e.getClass().getSimpleName()); return; }
+                yellowHandler.removeCallbacks(yellowTimeout);
+                yellowHandler.postDelayed(yellowTimeout, 12000);
+            });
+        } else fallbackYellow("fresh home retry failed");
+    }
+    void fallbackYellow(String reason) {
+        if (yellowFallbackStarted || isFinishing() || isDestroyed()) return;
+        yellowFallbackStarted = true;
+        yellowHandler.removeCallbacks(yellowTimeout);
+        AppLog.add(this, "노란 앱 브라우저 복구: " + reason);
+        // Reset only the remembered URL, not musical work, login or app preferences.
+        getSharedPreferences("sooho", MODE_PRIVATE).edit().remove(YELLOW_LAST_PAGE).apply();
+        if (web != null) try { web.stopLoading(); } catch (RuntimeException ignored) {}
+        openInBrowser();
     }
     static boolean downloadPage11(String url) {
         if(url==null)return false;
@@ -699,7 +753,7 @@ public class MainActivity extends Activity {
         }
         return true;
     }
-    void setupYellow(Bundle saved) {
+    void setupYellow() {
         if (web != null || isFinishing()) return;
         yellowWindowAlive = true;
         web = new WebView(this);
@@ -710,6 +764,7 @@ public class MainActivity extends Activity {
         updateScreen();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE); // cold startup only; normal navigation uses normal cache
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
@@ -727,8 +782,33 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return yellowNavigation(v, r.getUrl(), r.isForMainFrame(), r.hasGesture());
             }
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+                if (v != web || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))) return;
+                yellowLoadingUrl = url;
+                yellowPageFailed = false;
+                yellowHandler.removeCallbacks(yellowTimeout);
+                yellowHandler.postDelayed(yellowTimeout, 12000);
+            }
+            @Override public void onPageCommitVisible(WebView v, String url) {
+                if (v != web || yellowPageFailed || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))
+                    || !url.equals(yellowLoadingUrl)) return;
+                yellowHandler.removeCallbacks(yellowTimeout);
+                v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+                if (yellowRecoveryTried) { v.clearHistory(); yellowRecoveryTried = false; }
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError error) {
+                if (r.isForMainFrame() && r.getUrl().toString().equals(yellowLoadingUrl)) failYellowPage(v, "network " + error.getErrorCode());
+            }
+            @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, android.webkit.WebResourceResponse response) {
+                if (r.isForMainFrame() && r.getUrl().toString().equals(yellowLoadingUrl)) failYellowPage(v, "HTTP " + response.getStatusCode());
+            }
+            @Override public void onReceivedSslError(WebView v, android.webkit.SslErrorHandler handler, android.net.http.SslError error) {
+                handler.cancel(); // Never bypass a certificate error.
+                if (error != null && error.getUrl().equals(yellowLoadingUrl)) failYellowPage(v, "TLS");
+            }
             @Override public void onPageFinished(WebView v, String url) {
-                if (!isProgramUrl(Uri.parse(url))) return;
+                if (v != web || yellowPageFailed || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))
+                    || !url.equals(yellowLoadingUrl)) return;
                 rememberYellowPage(url);
                 // 복원된 내장 탭도 기존 앱 마이크·플래시·곡 폴더 연결 표시를 유지한다.
                 v.evaluateJavascript("try{sessionStorage.setItem('sooho.appMic','1');sessionStorage.setItem('sooho.appPkg',"
@@ -742,7 +822,9 @@ public class MainActivity extends Activity {
                 if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
                 fsView = null; fsCb = null; yellowDownloadToken = null;
                 web = null; v.destroy();
-                if (!isFinishing() && !isDestroyed()) recreate();
+                yellowPageFailed = true; yellowRecoveryTried = true;
+                yellowHandler.removeCallbacks(yellowTimeout);
+                if (yellowForeground) fallbackYellow("renderer exited");
                 return true;
             }
         });
@@ -842,7 +924,10 @@ public class MainActivity extends Activity {
                 ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
             } catch (Exception e) { Toast.makeText(this, "받지 못했어요: " + name, Toast.LENGTH_LONG).show(); }
         });
-        if (saved == null || web.restoreState(saved) == null) web.loadUrl(yellowStartUrl());
+        yellowLoadingUrl = yellowStartUrl();
+        web.loadUrl(yellowLoadingUrl);
+        yellowHandler.removeCallbacks(yellowTimeout);
+        yellowHandler.postDelayed(yellowTimeout, 12000);
     }
 
     void dlDone(String name, String where) { runOnUiThread(() -> Toast.makeText(this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show()); }

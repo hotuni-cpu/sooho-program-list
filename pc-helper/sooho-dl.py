@@ -7,6 +7,8 @@ API 키·요금 없음(yt-dlp는 무료 공개 엔진). 로컬(127.0.0.1)에서�
 - '링크 붙여넣기'는 복사해 둔 주소를 읽어 바로 받습니다.
 이미 켜진 도우미는 그대로 둡니다.
 """
+import re
+from urllib.parse import quote
 import json
 import os
 import shutil
@@ -24,7 +26,7 @@ WINGET = Path.home() / "AppData/Local/Microsoft/WinGet/Packages"
 CONFIG = HERE / "sooho-dl-config.json"
 HISTORY_FILE = HERE / "sooho-dl-history.json"
 DEFAULT_DIR = Path(r"D:\다운로드") / "sooho-program"
-VERSION = "2026-12-22"
+VERSION = "2026-12-23"
 
 
 JOBS = {}
@@ -321,6 +323,47 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True, "version": VERSION, "mp3Rates": MP3_RATES})
         self._json(404, {"error": "not found"})
 
+    def capture7(self, data):
+        if (self.headers.get("Origin") != "https://hotuni-cpu.github.io" or
+                self.headers.get("Host") != f"127.0.0.1:{PORT}" or
+                self.headers.get_content_type() != "application/json"):
+            return self._json(403, {"error": "허용되지 않은 요청입니다."})
+        video = data.get("video") if isinstance(data, dict) else None
+        if not isinstance(video, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video):
+            return self._json(400, {"error": "영상 주소를 확인해 주세요."})
+        with HISTORY_LOCK:
+            entries = load_history()[:200]
+        for entry in entries:
+            if (entry.get("kind") != "video" or not entry.get("identity") or
+                    not entry.get("name", "").endswith((f"[{video}].mp4", f"[{video}].webm"))):
+                continue
+            target = history_target(entry)
+            if not target:
+                continue
+            path, identity = target
+            try:
+                stream = path.open("rb")
+            except OSError:
+                continue
+            with stream:
+                st = os.fstat(stream.fileno())
+                if [st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size] != identity:
+                    continue
+                self.send_response(200)
+                self._cors()
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Type", "video/" + path.suffix[1:])
+                self.send_header("Content-Length", str(st.st_size))
+                self.send_header("Access-Control-Expose-Headers", "X-Sooho-Name")
+                self.send_header("X-Sooho-Name", quote(path.name))
+                self.end_headers()
+                try:
+                    shutil.copyfileobj(stream, self.wfile, 256 * 1024)
+                except ConnectionError:
+                    pass
+                return
+        return self._json(404, {"missing7": True})
+
     def do_POST(self):
         path = urlparse(self.path).path
         try:
@@ -329,6 +372,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self._json(400, {"error": "요청을 읽지 못했어요."})
 
+        if path == "/capture7":
+            return self.capture7(data)
         if path == "/trash11":
             if (self.headers.get("Origin") != "https://hotuni-cpu.github.io" or
                     self.headers.get("Host") != "127.0.0.1:47322" or

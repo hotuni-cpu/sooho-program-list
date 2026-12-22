@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 05:16">
+  <meta name="sooho-upgrade" content="2026-12-23 06:45">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6379,6 +6379,8 @@ const GPV_BOOST = (() => {
     S.cancelPartRead?.();
     S.fileName = fileName; S.isSample = !!isSample;
     const carriedPart = S.keepPartViewFile && S.keepPartViewFile === S.curFiles?.[0];
+    // 마디 편집으로 다시 연 파일만 원래 편집 트랙을 사용한다. 파일명의 파트는 다를 수 있다.
+    const barFocus = carriedPart && NEB.focus.get(S.curFiles[0]);
     S.keepPartViewFile = null;
     const inferred = carriedPart ? null : initialPart(score, fileName, isSample);
     const saved = restoring && !isSample ? resumePartView(score,fileName,inferred) : null;
@@ -6437,6 +6439,7 @@ const GPV_BOOST = (() => {
        그 악기의 트랙이 없거나 음이 하나도 없는 트랙(저절로 만든 빈 보컬)이면 전처럼 */
     try { const mp = myPart(); if (!chosenPart && mp && score.tracks.length > 1) { const k = partTrackOf(score, mp);
         if (k >= 0 && k !== S.trackIndex && score.tracks[k].staves[0].bars.some(b => b.voices.some(v => v.beats.some(bt => bt.notes && bt.notes.length)))) S.trackIndex = k; } } catch (e) { /* 무시 */ }
+    if (barFocus && score.tracks[barFocus.track]) S.trackIndex = barFocus.track;
     const sharedView=sharedViews.get(S.curFiles?.[0]);
     if(sharedView && sharedView.track==null)sharedView.track=S.trackIndex;
     try { el.paper.classList.remove('no-part'); } catch (e) { /* 무시 */ }   // 다른 곡을 열면 비운 악보 칸은 다시 보임 (12-15 07:28)
@@ -14630,20 +14633,36 @@ const GPV_BOOST = (() => {
      마디 수가 바뀌는 일은 마디 하나씩 고치는 틀(neEdit)로는 못 하므로, 「원곡 길이에 맞추기」와 같은 길로 한다: 지금 악보(고친 것·가사 포함)를 기타프로 파일로 꺼내
      그 안의 마디 목록을 고친 뒤 같은 이름으로 다시 연다. 고친 마디 기록은 파일 안에 이미 들어갔으므로 비우고, 수정 기록·초록 표시의 마디 번호는 밀린 만큼 옮긴다.
      연결한 소리의 싱크는 「마디마다의 시각」으로 바꿔 넘긴다: 고친 자리 뒤의 마디들이 한 마디 길이만큼 뒤로(끼워 넣기)·앞으로(지우기) 간다. 되돌리기는 고치기 전 파일을 기억해 두었다가 다시 연다 */
-  const NEB = { undo: [], busy: false };
+  const NEB = { undo: [], busy: false, focus: new WeakMap() };
   function neBarKeysClear(name, tracks) { const h = neHash(String(name || '') + '|' + tracks); ['gpvne2.', 'gpvne2.draft.'].forEach(p => { try { localStorage.removeItem(p + h); } catch (e) { /* 무시 */ } }); return h; }
-  function neBarReopen(bytes, name, bi, msg) {
+  function neBarReopen(bytes, name, focus, bi, msg) {
     /* 다시 열면 악보가 맨 위(첫 쪽)로 가므로, 고치던 자리를 기억했다가 그 자리로 돌아간다 (2026-12-06 수호: 「뒷마디를 지웠는데 왜 처음으로 이동하지?」) */
     let top0 = 0; try { top0 = el.stage.scrollTop; } catch (e) { /* 무시 */ }
-    openFiles([new File([bytes], name, { type: 'application/octet-stream' })]);
-    let tries = 0; const want = bi; const tm = setInterval(() => { tries++;
-      try { if (S.score && S.fileName === name && S.systems) { clearInterval(tm); NEB.busy = false;
-        if (!NE.on) neMode(true);
-        setTimeout(() => { try { const st = neStaff(), b = Math.max(0, Math.min(st.bars.length - 1, want)), bt = st.bars[b].voices[0].beats[0];
-          try { if (isFlow()) flowScroll(top0, 'instant'); else { const pg = S.barToPage && S.barToPage.get(b); if (pg != null && pg !== S.page) showPage(pg, true); el.stage.scrollTop = top0; } } catch (e) { /* 무시 */ }
-          if (bt) neSelectAt(bt, (NE.at && NE.at.str) || 1, 'tab'); } catch (e) { /* 무시 */ } }, 600);
-        if (msg) toast(msg, 4500); return; } } catch (e) { /* 무시 */ }
-      if (tries > 60) { clearInterval(tm); NEB.busy = false; } }, 250);
+    const previous = S.score;
+    const file = new File([bytes], name, { type: 'application/octet-stream' });
+    NEB.focus.set(file, focus);
+    S.keepPartViewFile = file;
+    openFiles([file]);
+    let tries = 0;
+    const tm = setInterval(() => {
+      const current = S.curFiles?.[0] === file;
+      if (current && ++tries <= 120 && (S.score === previous || !S.score || !S.layoutReady || !S.systems)) return;
+      clearInterval(tm);
+      NEB.busy = false;
+      if (!current || tries > 120 || S.trackIndex !== focus.track) return;
+      if (!NE.on) neMode(true);
+      const st = S.score.tracks[focus.track].staves[0];
+      const b = Math.max(0, Math.min(st.bars.length - 1, bi));
+      const bt = st.bars[b]?.voices[0]?.beats[0];
+      if (isFlow()) flowScroll(top0, 'instant');
+      else {
+        const pg = S.barToPage?.get(b);
+        if (pg != null && pg !== S.page) showPage(pg, true);
+        el.stage.scrollTop = top0;
+      }
+      if (bt) neSelectAt(bt, focus.str, focus.kind);
+      if (msg) toast(msg, 4500);
+    }, 125);
   }
   async function neBarStruct(kind) {
     if (NEB.busy) return; if (!S.score) return;
@@ -14651,6 +14670,7 @@ const GPV_BOOST = (() => {
     /* 여러 마디를 골라(범위 선택) 한 번에 지우기 (2026-12-06 수호: 「왜 여러 마디를 선택해서 한 번에 안 지워지지?」) — 고른 음표들이 걸친 첫 마디부터 끝 마디까지 */
     let ra = -1, rb = -1; if (kind === 'del' && neMultiOn()) { try { neMultiBeatsAll().forEach(x => { const k = x.voice.bar.index; if (ra < 0 || k < ra) ra = k; if (k > rb) rb = k; }); } catch (e) { ra = rb = -1; } }
     if (!NE.at && ra < 0) { toast('먼저 고칠 마디의 음표를 눌러 주세요.'); return; }
+    const focus = { track: neTrack(), str: NE.at?.str || 1, kind: NE.kind || "tab" };
     const bi = ra >= 0 ? ra : NE.at.bi, be2 = ra >= 0 ? rb : bi, cnt = be2 - bi + 1, n = S.score.masterBars.length, name = S.fileName, tracks = S.score.tracks.length;
     if (kind === 'del' && n - cnt < 1) { toast(n <= 1 ? '마디가 하나뿐이라 지울 수 없어요.' : '모든 마디를 지울 수는 없어요. 한 마디는 남겨 주세요.'); return; }
     try { neMultiClear(); } catch (e) { /* 무시 */ }
@@ -14691,7 +14711,7 @@ const GPV_BOOST = (() => {
       const h = neHash(String(name || '') + '|' + tracks), gk = 'gpv.fitGreen.' + recHash(songKey(name)), hk = 'gpvne2.hist.' + h;
       let hist0 = null, green0 = null; try { hist0 = localStorage.getItem(hk); green0 = localStorage.getItem(gk); } catch (e) { /* 무시 */ }
       const SY = AUX.sync && AUX.bytes && AUX.name ? AUX.sync : null;
-      NEB.undo.push({ bytes: before, name, n, bi, kind, hist: hist0, green: green0, sync: SY ? JSON.parse(JSON.stringify(SY)) : null }); if (NEB.undo.length > 12) NEB.undo.shift();
+      NEB.undo.push({ bytes: before, name, n, bi, kind, focus, hist: hist0, green: green0, sync: SY ? JSON.parse(JSON.stringify(SY)) : null }); if (NEB.undo.length > 12) NEB.undo.shift();
       /* 수정 기록·초록 표시의 마디 번호 옮기기 */
       try { if (hist0) { const a = JSON.parse(hist0); if (Array.isArray(a)) localStorage.setItem(hk, JSON.stringify(a.map(e => { const k = shift(+e.bi); if (k < 0) return null; e.bi = k; return e; }).filter(Boolean))); } } catch (e) { /* 무시 */ }
       try { if (green0) { const G = JSON.parse(green0); if (G && Array.isArray(G.green)) { G.green = G.green.map(shift).filter(k => k >= 0); ['src', 'sim'].forEach(f => { if (Array.isArray(G[f])) { if (kind === 'ins') G[f].splice(bi, 0, 0); else G[f].splice(bi, cnt); } }); localStorage.setItem(gk, JSON.stringify(G)); } } } catch (e) { /* 무시 */ }
@@ -14704,7 +14724,7 @@ const GPV_BOOST = (() => {
           /* 예전 마디 수의 열쇠에 남은 소리·동영상 복사본은 비운다 — 마디를 고칠 때마다 큰 파일이 하나씩 더 쌓였다 (되돌리기는 지금 붙어 있는 소리로 다시 저장하므로 괜찮다) */
           if (m !== n) await LAST.putKey(auxKey(name, { masterBars: { length: n }, tracks: { length: tracks } }), null); } catch (e) { console.warn('소리 넘기기', e); } }
       neBarKeysClear(name, tracks);
-      neBarReopen(bytes, name, kind === 'ins' ? bi : Math.min(bi, m - 1), kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.');
+      neBarReopen(bytes, name, focus, kind === 'ins' ? bi : Math.min(bi, m - 1), kind === 'ins' ? (bi + 1) + '마디 앞에 빈 마디를 끼워 넣었어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.' : (cnt > 1 ? (bi + 1) + '~' + (be2 + 1) + '마디(' + cnt + '개)를' : (bi + 1) + '마디를') + ' 지웠어요 (' + n + ' → ' + m + '마디). 되돌리기로 취소할 수 있어요.');
     } catch (e) { NEB.busy = false; console.warn('마디 고치기', e); toast('마디를 ' + (kind === 'ins' ? '끼워 넣지' : '지우지') + ' 못했어요: ' + ((e && e.message) || e), 5000); }
   }
   async function neBarStructUndo() {
@@ -14714,7 +14734,7 @@ const GPV_BOOST = (() => {
     try { const tracks = S.score.tracks.length, h = neBarKeysClear(u.name, tracks);
       try { if (u.hist != null) localStorage.setItem('gpvne2.hist.' + h, u.hist); if (u.green != null) localStorage.setItem('gpv.fitGreen.' + recHash(songKey(u.name)), u.green); } catch (e) { /* 무시 */ }
       if (u.sync && AUX.bytes && AUX.name) { try { await LAST.putKey(auxKey(u.name, { masterBars: { length: u.n }, tracks: { length: tracks } }), { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, blob: new Blob([AUX.bytes], { type: AUX.type }), sync: u.sync, stemKey: AUX.stemKey || '', at: Date.now() }); } catch (e) { /* 무시 */ } }
-      neBarReopen(u.bytes, u.name, u.bi, u.kind === 'ins' ? '끼워 넣은 마디를 되돌렸어요.' : '지운 마디를 되살렸어요.');
+      neBarReopen(u.bytes, u.name, u.focus, u.bi, u.kind === 'ins' ? '끼워 넣은 마디를 되돌렸어요.' : '지운 마디를 되살렸어요.');
     } catch (e) { NEB.busy = false; console.warn(e); }
     return true;
   }

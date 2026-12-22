@@ -8,7 +8,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   await c.route('**/*',r=>{const u=new URL(r.request().url()),q=u.pathname;if(q.endsWith('/alphaTab.min.js'))return r.fulfill({path:dist+'/alphaTab.min.js',headers:{'Access-Control-Allow-Origin':'*'}});if(u.hostname!=='test.invalid')return r.abort();if(/^\/[\w./-]+$/.test(q)&&fs.existsSync(root+q)&&fs.statSync(root+q).isFile())return r.fulfill({path:root+q});return r.fulfill({status:404});});
   await p.addInitScript(m=>{window.__gpvNtfyBase='https://test.invalid/x';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';Object.assign(localStorage,{'gpv.phoneHere':'1','gpv.phone':'pc'});
    const W=window.W={perm:m==='denied'?'denied':'prompt',asks:0,manage:0,files:{}};
-   const files={readdir:async()=>[{name:'재이의 게임리스트',isDirectory:true}],mkdir:async()=>{},stat:async f=>({size:W.files[f].length}),readFile:async f=>{if(!W.files[f])throw Error('ENOENT');return W.files[f];},writeFile:async(f,d)=>{W.files[f]=d;}};
+   const files={readdir:async()=>[{name:'수호의 프로그램',isDirectory:true}],mkdir:async()=>{},stat:async f=>({size:W.files[f].length}),readFile:async f=>{if(!W.files[f])throw Error('ENOENT');return W.files[f];},writeFile:async(f,d)=>{W.files[f]=d;}};
    const desk=m==='window'?{install:{state:async()=>'installed'}}:{fs:files,os:{},install:{state:async()=>'installed'},permissions:{state:async()=>W.perm,request:async()=>{W.asks++;if(m==='reject'&&W.asks===1)throw Error('ENOTSUP: hidden');W.perm='granted';return {'full-access':'granted'};},manage:async()=>{W.manage++;W.perm='granted';}}};
    window.claude={use:async n=>n==='desktop'?desk:null};},mode);
   await p.goto('https://test.invalid/viewer.html',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__gpvShared&&document.querySelector('#shDirBtn').dataset.k);
@@ -19,6 +19,6 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   else{assert.equal(a.k,mode==='denied'?'denied':'ask');await p.click('#shDirBtn');await p.waitForTimeout(300);
    if(mode==='reject'){assert.equal((await st()).k,'ask');await p.click('#shDirBtn');await p.waitForTimeout(300);}
    const z=await st();assert.equal(z.k,'on');assert.equal(z.y,a.y,'아래 단추 자리가 그대로');assert.equal(z.manage,mode==='denied'?1:0);
-   await p.evaluate(()=>__gpvShared.songDir.put('gp:x|1','시험곡','시험곡.gp',new Uint8Array([1,2,3])));await p.waitForFunction(()=>W.files['D:/AI/재이의 게임리스트/수호 악보함/시험곡/시험곡.gp'],{},{timeout:9000});}
+   await p.evaluate(()=>__gpvShared.songDir.put('gp:x|1','시험곡','시험곡.gp',new Uint8Array([1,2,3])));await p.waitForFunction(()=>W.files['D:/AI/수호의 프로그램/수호 악보함/시험곡/시험곡.gp'],{},{timeout:9000});}
   assert.deepEqual(errs,[]);console.log('통과',mode,a.t);await c.close();}
  await b.close();})().catch(e=>{console.error(e);process.exit(1);});

@@ -18,7 +18,7 @@ if(DATA){const a=fs.readFileSync(DATA+'/a.mp3');for(const f of fs.readdirSync(DA
     const sc=A.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "'+part+'" \\staff {tabs} '+tu+' '+Array(20).fill(':4 3.4 2.3 0.3 1.2').join(' | '),st);sc.title='시험곡';files[id+'.gp']=Buffer.from(new A.exporter.Gp7Exporter().export(sc,st));
     const d={v:2,title:'시험곡('+part+')',folder,gpName:name,gp:true,hasAudio:true,audioId:aid,audioHash:h,key:'aud:시험곡('+part+')|20|1',name:'시험곡.wav',type:'audio/wav',sync:{bpm:120,off:0,keep:true},stems:[],at:1000+i};files[id+'.json']=Buffer.from(JSON.stringify(d));ids.push(id);
     rows.push({id,title:d.title,at:d.at,kind:'score',folder,gpName:name,sound:false,files:{gp:true,stems:[]}});});}
-(async()=>{const b=await chromium.launch({args:['--no-sandbox','--mute-audio']});const errs=[];let log=[];const D=new Map([['D:/AI/재이의 게임리스트/.keep',Buffer.from('')]]),has=p=>[...D.keys()].some(k=>k.startsWith(p+'/'));let home=true;
+(async()=>{const b=await chromium.launch({args:['--no-sandbox','--mute-audio']});const errs=[];let log=[];const D=new Map([['D:/AI/수호의 프로그램/.keep',Buffer.from('')]]),has=p=>[...D.keys()].some(k=>k.startsWith(p+'/'));let home=true;
  const c=await b.newContext({viewport:{width:412,height:900},serviceWorkers:'block',hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36'});
  await c.addInitScript(()=>{window.__gpvNtfyBase='https://test.invalid/x';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';Object.assign(localStorage,{'sooho.shKey':'fixture','gpv.phoneHere':'1','gpv.phone':'pc'});if(!localStorage.getItem('gpv.myInst'))localStorage.setItem('gpv.myInst','베이스');});
  await c.routeWebSocket('**/*',w=>w.close());

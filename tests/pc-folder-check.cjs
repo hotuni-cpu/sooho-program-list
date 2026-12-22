@@ -1,4 +1,4 @@
-/* PC 곡 폴더(D:/AI/재이의 게임리스트/수호 악보함): 저장한 뒤 브라우저 저장이 비어 있어도 서버에서 받지 않는지. 실제 PC 도우미(pc-helper)의 파일 부분을 임시 폴더로 흉내. (2026-12-19 수호: 「두 번째 여는데 자기 기기에서 꺼내는 건데 왜 이렇게 오래 걸려? 왜 매번 다운을 받냐?」)
+/* PC 곡 폴더(D:/AI/수호의 프로그램/수호 악보함): 저장한 뒤 브라우저 저장이 비어 있어도 서버에서 받지 않는지. 실제 PC 도우미(pc-helper)의 파일 부분을 임시 폴더로 흉내. (2026-12-19 수호: 「두 번째 여는데 자기 기기에서 꺼내는 건데 왜 이렇게 오래 걸려? 왜 매번 다운을 받냐?」)
    가짜 공유 서버. 바깥 통신 없음. node tests/open-from-device-check.cjs [viewer.html]  · DATA=<폴더> 면 그 폴더의 진짜 곡으로 시간만 잰다 */
 process.chdir(require('path').resolve(__dirname,'..'));
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict'),{chromium}=require('playwright');
@@ -18,7 +18,7 @@ if(DATA){const a=fs.readFileSync(DATA+'/a.mp3');for(const f of fs.readdirSync(DA
     const sc=A.importer.ScoreLoader.loadAlphaTex('\\tempo 120 . \\track "'+part+'" \\staff {tabs} '+tu+' '+Array(20).fill(':4 3.4 2.3 0.3 1.2').join(' | '),st);sc.title='시험곡';files[id+'.gp']=Buffer.from(new A.exporter.Gp7Exporter().export(sc,st));
     const d={v:2,title:'시험곡('+part+')',folder,gpName:name,gp:true,hasAudio:true,audioId:aid,audioHash:h,key:'aud:시험곡('+part+')|20|1',name:'시험곡.wav',type:'audio/wav',sync:{bpm:120,off:0,keep:true},stems:[],at:1000+i};files[id+'.json']=Buffer.from(JSON.stringify(d));ids.push(id);
     rows.push({id,title:d.title,at:d.at,kind:'score',folder,gpName:name,sound:false,files:{gp:true,stems:[]}});});}
-(async()=>{const b=await chromium.launch({args:['--no-sandbox','--mute-audio']});const errs=[];let log=[];const notes=[];const D=new Map([['D:/AI/재이의 게임리스트/.keep',Buffer.from('')]]),has=p=>[...D.keys()].some(k=>k.startsWith(p+'/'));let home=true;
+(async()=>{const b=await chromium.launch({args:['--no-sandbox','--mute-audio']});const errs=[];let log=[];const notes=[];const D=new Map([['D:/AI/수호의 프로그램/.keep',Buffer.from('')]]),has=p=>[...D.keys()].some(k=>k.startsWith(p+'/'));let home=true;
  const run=async(name,id,all,resume)=>{const c=await b.newContext({viewport:{width:1160,height:900},serviceWorkers:'block',userAgent:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36'});
  await c.addInitScript(()=>{window.__gpvNtfyBase='https://test.invalid/x';window.__gpvBandWs='ws://127.0.0.1:47999/band/ws';Object.assign(localStorage,{'sooho.shKey':'fixture','gpv.phoneHere':'1','gpv.phone':'pc'});if(!localStorage.getItem('gpv.myInst'))localStorage.setItem('gpv.myInst','베이스');});
  await c.routeWebSocket('**/*',w=>w.close());
@@ -43,7 +43,7 @@ if(DATA){const a=fs.readFileSync(DATA+'/a.mp3');for(const f of fs.readdirSync(DA
   await p.mouse.click(5,300);await p.waitForTimeout(14000);r.asks=await p.evaluate(()=>window.asks);r.got=log.filter(n=>/\.(audio|gp|mp3)$/.test(n));r.notes=notes.at(-1);}
 console.log('\n## '+name+' 받은 파일 '+big.length+' · 폴더 파일 '+(D.size-1)+' · 나눈 음원 '+r.stem);await c.close();return r;};
  home=false;const r0=await run('폴더가 없을 때',ids[0]);assert.equal(D.size,1,'폴더가 없으면 쓰지 않음');assert(r0.stem);home=true;
- const r1=await run('처음',ids[0],true),R='D:/AI/재이의 게임리스트/수호 악보함/';console.log([...D.keys()].map(k=>k.replace(R,'')).join('\n'));assert(r1.big.length>=8);
+ const r1=await run('처음',ids[0],true),R='D:/AI/수호의 프로그램/수호 악보함/';console.log([...D.keys()].map(k=>k.replace(R,'')).join('\n'));assert(r1.big.length>=8);
  for(const f of ['시험곡/시험곡(베이스).gp','시험곡/시험곡(일렉기타 1).gp','시험곡/시험곡(일렉기타 2).gp','시험곡/시험곡.wav','목록.json'])assert(D.has(R+f),f);assert.equal([...D.keys()].filter(k=>k.includes('/나눈 음원/')).length,4);
  for(const [k,f] of Object.entries(JSON.parse(D.get(R+'목록.json')).files))assert.equal(D.get(R+f.p).length,f.size,k);
  /* 예전 판이 공유 폴더 이름으로 만든 폴더(곡 하나에 폴더 둘)는 곡 폴더 하나로 모은다 — 받지 않고, 지우지 않고 (2026-12-19 21:59 수호: 「뭐라할까는 왜 폴더가 2개야」) */

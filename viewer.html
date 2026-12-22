@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-22 19:51">
+  <meta name="sooho-upgrade" content="2026-12-22 22:35">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18709,10 +18709,10 @@ const GPV_BOOST = (() => {
   async function waitDeviceIdle() {
     while (deviceBusy()) await new Promise(resolve => setTimeout(resolve, 2000));
   }
-  /* ---------- PC 의 곡 폴더 (2026-12-19 수호: 「PC에서 열 때도 D 드라이브에 AI 폴더 안에 저장을 해야지」 → 「재이의 게임리스트 폴더가 있어」 → 「깃허브 버전도 거기 쓸수 있지 챗지피도 거기를 써야돼」) ----------
-     D:/AI/재이의 게임리스트/수호 악보함/<곡>/ 에 악보·음원·나눈 음원·원본을 보통 파일로 둔다. 깃허브 버전은 PC 도우미(pchelper.js), 클로드 버전은 데스크톱 앱의 파일 기능으로 — 두 버전과 다른 AI 가 같은 파일을 쓴다.
+  /* PC에서 1번의 곡별 파일은 수호의 프로그램 폴더에 보관한다.
+     D:/AI/수호의 프로그램/수호 악보함/<곡>/ 에 악보·음원·나눈 음원·원본을 보통 파일로 둔다. 깃허브 버전은 PC 도우미(pchelper.js), 클로드 버전은 데스크톱 앱의 파일 기능으로 — 두 버전과 다른 AI 가 같은 파일을 쓴다.
      목록.json: { v:1, files: { <열쇠>: { p: 폴더 안 경로, size, at } } }. 열쇠: gp:<공유 id>|<판> · audio:<SHA-256> · stem:<서버 이름>|<음원 지문> · src:<공유 id>|<판>
-     재이의 게임리스트 폴더가 없거나 도우미가 꺼져 있으면 아무것도 하지 않는다(예전처럼 이 브라우저 안에만). 파일은 지우지 않는다 */
+     수호의 프로그램 폴더가 없거나 도우미가 꺼져 있으면 아무것도 하지 않는다(예전처럼 이 브라우저 안에만). 파일은 지우지 않는다 */
   const PCF = {
     at: 0, p: null, q: Promise.resolve(), ix: null,
     /* 핸드폰·태블릿 (2026-12-19 수호: 「핸드폰에서도 /내저장공간/sooho-program 안에 저장할수 있어?」 → 「'」): 공유 악보 창의 「📁 저장 폴더」로 한 번 고른 폴더(크롬의 폴더 쓰기, 손잡이는 gpv-last 'songDir').
@@ -18856,8 +18856,8 @@ const GPV_BOOST = (() => {
             try { st = (await dk.permissions.request(['full-access']))['full-access']; } catch (e) { this.asked = false; this.need = true; this.note('파일 권한을 묻지 못함: ' + String(e?.message || e).slice(0, 100)); return null; } } else this.need = !this.asked; }
         if (st !== 'granted') { this.note('파일 권한: ' + st); return null; }
         let list; try { list = await dk.fs.readdir('D:/AI'); } catch (e) { this.note('D:/AI 를 읽지 못함: ' + String(e?.message || e).slice(0, 100)); return null; }
-        const home = list.find(e => e.isDirectory !== false && String(e.name).replace(/\s+/g, '').normalize('NFC') === '재이의게임리스트');
-        this.note(home ? '쓸 수 있음' : 'D:/AI 안에 재이의 게임리스트 폴더가 없음');
+        const home = list.find(e => e.isDirectory !== false && String(e.name).replace(/\s+/g, '').normalize('NFC') === '수호의프로그램');
+        this.note(home ? '쓸 수 있음' : 'D:/AI 안에 수호의 프로그램 폴더가 없음');
         return home ? { fs: dk.fs, dir: 'D:/AI/' + home.name + '/수호 악보함' } : null;
       })().catch(e => { console.warn('PC 곡 폴더', e); return null; });
       return this.p = want;
@@ -28473,7 +28473,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=prooflearn20261222b','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=228cb8aa869c','UploadProof');
       if(!originalId&&src?.length&&/기타/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -28548,7 +28548,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=prooflearn20261222b','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=228cb8aa869c','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -33943,7 +33943,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=prooflearn20261222b','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=228cb8aa869c','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async()=>AT,async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));
@@ -34111,7 +34111,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
   var pcDir = (function () {
     var b = $('shDirBtn'), D = SH() && SH().songDir; if (!b || !D || !D.pcState || !/Windows/i.test(navigator.userAgent || '') || !(window.claude && window.claude.use)) return null;
     var T = { window: '📁 이 창은 PC 폴더에 저장 못 해요 — 시작 메뉴의 「수호의 프로그램 리스트」 앱으로 열기', ask: '📁 PC 폴더에 저장 — 눌러서 허용하기', denied: '📁 PC 폴더 저장이 꺼져 있어요 — 눌러서 켜기',
-      nodir: '📁 D:\\AI 안에서 「재이의 게임리스트」 폴더를 찾지 못했어요', on: '📁 PC 폴더에 저장하고 있어요 (수호 악보함)' };
+      nodir: '📁 D:\\AI 안에서 「수호의 프로그램」 폴더를 찾지 못했어요', on: '📁 PC 저장 위치 · D:\\AI\\수호의 프로그램\\수호 악보함' };
     b.hidden = false; b.title = ''; b.textContent = '📁 PC 폴더에 저장'; b.style.cssText = 'align-self:stretch;min-height:52px;white-space:normal';
     var draw = function () { return D.pcState().then(function (k) { b.dataset.k = k; b.textContent = T[k] || '📁 PC 폴더에 저장'; b.disabled = k === 'window'; }).catch(function () { /* 무시 */ }); };
     b.addEventListener('click', function () { if (b.dataset.k === 'on') return; D.pcAsk().catch(function (e) { D.note('파일 권한을 묻지 못함: ' + String((e && e.message) || e).slice(0, 100)); }).then(function () { D.p = null; return draw(); }); });

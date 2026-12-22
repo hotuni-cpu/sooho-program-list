@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 02:38">
+  <meta name="sooho-upgrade" content="2026-12-23 02:57">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6089,6 +6089,13 @@ const GPV_BOOST = (() => {
     if(e && !hits.includes('통기타') && !hits.includes('베이스'))hits.push(e[1]?'일렉기타 '+e[1]:'일렉기타');
     return hits.length===1?hits[0]:'';
   }
+  // 6줄 기타 GP의 통기타 표기와 사용자가 지정한 일렉기타 파트를 구분한다.
+  function sixStringGuitarPart(track,actual,selected){
+    if(actual!=='통기타' || !/^일렉기타 [12]$/.test(selected) || !track || track.isPercussion)return false;
+    const number=(track.name||'').match(/(?:기타|guitar)\s*[-_#]?\s*([12])$/i);
+    if(number && !selected.endsWith(number[1]))return false;
+    return track.staves.length===1 && !track.staves[0].isPercussion && track.staves[0].tuning?.length===6;
+  }
   // 파일과 첫 장의 인쇄 정보를 먼저 본다. 기존 악기와 드럼 메뉴는 새 악보의 악기를 결정하지 않는다.
   function sheetInstrument(file,hint={},preferDrum=false){
     const named=instrumentLabel(file), printed=instrumentLabel(hint.label);
@@ -6154,7 +6161,7 @@ const GPV_BOOST = (() => {
     const part=selected||await resolvePart(gpInstrument(t,active.length===1?file:''),t.name||file);
     if(selected){
       const actual=gpInstrument(t);
-      if(actual && (actual.replace(/\s*\d+$/,'')!==selected.replace(/\s*\d+$/,'') ||
+      if(actual && !sixStringGuitarPart(t,actual,selected) && (actual.replace(/\s*\d+$/,'')!==selected.replace(/\s*\d+$/,'') ||
         (/\d$/.test(actual)&&/\d$/.test(selected)&&actual!==selected))){
         await viewAsk('선택한 파트와 맞지 않습니다. 다른 파트를 선택하세요.\n선택  '+selected+' · GP 악기  '+actual,[{label:'확인',value:'stop'}]);
         return null;
@@ -33050,7 +33057,7 @@ const GPV_BOOST = (() => {
       if(!actual||!selected)return false;
       return partBase(actual)!==partBase(selected)||(/\d$/.test(actual)&&/\d$/.test(selected)&&actual!==selected);
     }
-    async function checkUpload(name,selected,ns,track,hint,early=false,tempo=0){
+    async function checkUpload(name,selected,ns,track,hint,early=false,tempo=0,directGP=false){
       const score=S.score;
       if(!score)return true;
       const current=S.isSample?[]:[score.title,S.fileName].map(uploadTitle).filter(Boolean);
@@ -33065,18 +33072,27 @@ const GPV_BOOST = (() => {
       const named=instrumentLabel(name),printed=instrumentLabel(hint?.label);
       const actual=track?gpInstrument(track):printed||(hint?.drum?'드럼':hint?.strings===4?'베이스':'');
       const explicit=/[([](?:기타|일렉|베이스|통기타|드럼|피아노|건반|보컬|공용|합주)/.test(name);
+      const guitarChoice=directGP && sixStringGuitarPart(track,actual,selected);
       const mismatch=known&&!matches;
       const details='현재 곡  '+recTitle()+' · '+n+'마디\n올린 악보  '+name+(m?' · '+m+'마디':'');
       let error='';
       if(mismatch&&!partial&&(explicit||far||ns&&uploadTitle(ns.title)&&uploadTitle(score.title)&&uploadTitle(name)===uploadTitle(ns.title)))
         error='맞지 않는 곡입니다. 다른 곡을 선택하세요.';
-      else if(wrongPart(actual,selected)||(!track&&wrongPart(named,selected))||
+      else if((wrongPart(actual,selected)&&!guitarChoice)||(!track&&wrongPart(named,selected))||
         (hint?.strings===6&&selected==='베이스'))
         error='선택한 파트와 맞지 않습니다. 다른 파트를 선택하세요.\n선택  '+selected+' · 감지  '+(actual||named||'6줄 기타');
       if(error){
         busy(null);
         await viewAsk(error+'\n\n'+details+'\n기존 악보와 빠르기를 유지합니다.',[{label:'확인',value:'stop'}]);
         return false;
+      }
+      if(!early && guitarChoice && (far || speedGap || conflict || mismatch)){
+        busy(null);
+        const choice=await viewAsk('이 GP의 6줄 기타를 '+selected+' 파트로 올릴까요?\n'+details+
+          '\nGP 트랙 이름은 통기타입니다.'+(m>n?' 끝에 '+(m-n)+'마디가 추가됩니다.':'')+
+          (tempo?'\n빠르기  '+score.tempo+' → '+tempo:'')+'\n같은 파트가 있으면 교체합니다.',[
+          {label:'취소',value:'cancel'},{label:selected+'로 올리기',value:'same',main:true}]);
+        return choice==='same'&&score===S.score;
       }
       if(!early&&!S.isSample&&(conflict||mismatch||(far||speedGap)&&!matches)){
         busy(null);
@@ -33114,7 +33130,7 @@ const GPV_BOOST = (() => {
         if (vocal) { const vs = partVocalStrip(ns, opt.redo); nt = vs.track; log.words = vs.words; }
         if (!nt) throw new Error('올린 악보에서 「' + part + '」 트랙을 찾지 못했어요');
         const newBpm=vocal?0:partTempo(scoreAtStart,ns,opt);
-        if(!vocal && (scoreAtStart!==S.score||!await checkUpload(srcName,part,ns,nt,null,false,newBpm)||scoreAtStart!==S.score))return;
+        if(!vocal && (scoreAtStart!==S.score||!await checkUpload(srcName,part,ns,nt,null,false,newBpm,opt?.directGP && opt.selectedPart===part)||scoreAtStart!==S.score))return;
         if(!vocal && opt?.selectedPart && partBase(part)!=='드럼' && (nt.isPercussion||nt.staves.some(st=>st.isPercussion)))
           throw new Error('선택한 '+part+' 파트에 드럼 트랙을 넣을 수 없어요.');
         if(!vocal && partBase(part)==='드럼' && !nt.staves.some(st=>st.isPercussion))
@@ -33661,7 +33677,7 @@ const GPV_BOOST = (() => {
               const bytes=new Uint8Array(await fl[0].arrayBuffer());
               if(target.score!==S.score)return;
               const choice=await gpUploadChoice(AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings),fl[0].name,target.part);
-              if(choice)await add(bytes,'',choice.part,{sourceIndex:choice.sourceIndex,tempoFromGP:true});
+              if(choice)await add(bytes,'',choice.part,{sourceIndex:choice.sourceIndex,tempoFromGP:true,directGP:true});
               return;
             }
             const ok = fl.filter(x => fileKind(x) === (k === 'file' ? 'pdf' : 'image'));

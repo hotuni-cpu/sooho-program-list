@@ -369,6 +369,87 @@
     }
     return layouts;
   }
+  // 줄 맨 앞에 찍힌 마디 번호의 숫자 모양(글꼴 넷, 가로 8 × 세로 12). 앞 두 글자는 가로 ÷ 세로 × 30.
+  const NUM_SHAPES=['14003aaca102e300c90aa0009d1f40008e6f10009d9c0000bcca0000d9d90001f6e80005f1c9000b908d005e101abaa30011000027d30039bfe000411fb000004f8000007f600000af300000de000001fb000005f8000008f400000cf100689ff98516009cbca200c000ca0150008d0000009c000000d8000004e100001d300002b400003c300005a100007c555540efffffa015009cbca200c000db0160009e000000ad000002e60009bb4000025ca0000003f6000000f7a00002f4b2000ab08cbab81016000003f700000bf4000097f2000595e0002b17c000c209a009400c7059000e40dffffffc33336f4300006d0000008a001500dffffc00c5555403900000056000000840000009bacc50000007f3000002f6000002f6800005f2b1001d909dbbb700150007bbd900ba002b07d100051e6000006f1121009e9abe80cb0006f3d90003f5d90004f4ab0007e14f201e7006cab700160dfffffb1b5555d4250004a000000c10000068000001d100000b5000005b000001d20000078000001d100000a600000015003babc302e500ac07f0008e09d000ac06f103e500cdbe601ca21ac08d0003f4d90003f5e90005f2ac000ca02acab81015007cac6009d102f41f6000ba5f30009d5f3000ad2f7000bc07eba8e9001211f6000005e140000c70b1008b009cbb8100',
+    '1302baba201e6009d07f1002f5ad0000eadc0000cceb0000cdeb0000cddc0000ccad0000ea6f1002f51d700ac002baba20100039e0003abee000410de000000de000000de000000de000000de000000de000000de000000de000000de000689ef987135ccbcb4087000af3620004f9000003f9000005f600000ad100006e200005c300005c100007a10000ac555555effffffd135ccbcb3076000be1520006f4000006f300001cb0008cea1000013bc1000001ea000000cda00000dbc20006f48cbbcb401600001d5000009f500004af50000b2f5000761f5002b01f500b201f5076001f50edddefec66667f9600001f5000001f50136fffffe0695555406600000066000000660000005cabcc50000006f6000000fc000000eda00001fbc20007f38dbbcb3013008cbcc10bb100a25f300021ae000000db012100edabaea1ea0002f8eb0000ddbd0000cd6f2000db1d9003f402abac6013dffffffdd65555b7a00001d10000087000001d10000078000001e10000098000002e100000a8000002e10000098000001305cabc404f5007f28f2002f78f1002f73f5007e205ebcf403e7119d1bd0000dada0000bddb0000cc8f2003f608caac701405cabb205f4008e1be0002f7dc0000eacd0000cc7f5001dd08fccadd001210dc000001f9310006f365002d905dbbc700',
+    '1502beeb200dc45cc06e1001f5ab0000c9c90000acd800009dd800009dc90000acab0000c95f1002f40cc45dc002beea1013007ec0003cdec000981cc000100cc000000cc000000cc000000cc000000cc000000cc000000cc000444dd444ffffffff1405cffc605fa44af5cc0000ea220000cb000002f700001cd10003dd20005eb10005f800003f700000cd444444fffffffe1404cffc403fa44bf39d0001f8120000f8000006f4002bcd5000278dc2000001db330000aebc0000cc4fa54af605cffc501600005f600001df600008ae60003e2e6000c80e6006d10e601e500e608b000e60dedddfec55555e9500000e6000000e60153ffffff44f5444415f0000005e0000006e5ab8207fd89ee2350002ea000000ae000000aeab0001eb5f944bf306cfeb3014019efc500bd54af35f300084ac000000d939b820ecd88de2fd1001dbea0000adbb0000ad7f2000da1dd54bf302aefc4014fffffffe444444cb000005f300001d8000009e100002f7000009f100000e9000004f4000008f000000ad000000cc00001404cfeb404f933af3ae0001f9ad0000e94f6006f305eeee504e8339e4cb0000cce90000aedc0000cc6f8338f605cffc501404bfea103fb45dc0ae1003f6da0000dada0000ccad0001ed3ec67dcd03ada3bb000000e8590005f34f946ea006dfd800',
+    '14002aeea103eb18f90bf404fe2fe004ff7fa005feaf7006fcdf4009faef200bf7ff100ef2df205f909f71cd101beea20011000039fa003afff700969ff40000aff20000dfd00001ffa00004ff600007ff30000afe00000dfc00001ff9009ceffeda17009ddea100d109fa02a004fd000006fc00000af700003fd00001de20001bd30000bc20001b910000afddddb0dfffffb01600bddea202d109fb048005fe000006fd00000cf6002bed500015afa000000ef410000cf6b3000ef4d4008fb0beddd70016000002ec00000cfa00009ef70005c9f5002d2bf200b60ef008a02fd04d326fb2cffffffc8888dfb60000cf400000ef201500dffffd01fcccc903d0000006a00000088220000becee7001002ff400000cf710000cf7a4001ff3c500afa0beddc700150006cdeb009e405c06f6003a1ee000006f925300afdcef90df403ff3ff300ef5ef300ef4cf402fe16f908f6008edc600160dfffffd0fccccf73a0004d012000d7000008e100002f700000bd000004f500000dc000007f500001ed00000af50000015004cdeb204fc05fb09f804fd0af606fb06f70cf401dfef502de35fc0af700df3ef300df4ef201ff1af608f901aedd80015005cdd6005f90af50df305fb2ff103fe3ff103ff1ef304fe06fecefb002528f700000df285005f80a602eb00aedd7000'].flatMap(s=>Array.from({length:10},(_,n)=>{
+    const t=s.slice(n*98,n*98+98);
+    return {n,ratio:parseInt(t.slice(0,2),16)/30,v:softShape(Array.from(t.slice(2),c=>parseInt(c,16)))};
+  }));
+  // 획 굵기와 기울기가 달라도 견줄 수 있게 옆 칸으로 번지게 한 뒤 길이를 1로 맞춘다.
+  function softShape(a){
+    const v=Array.from(a,(x,i)=>x+.6*((i%8?a[i-1]:0)+(i%8<7?a[i+1]:0)+(a[i-8]||0)+(a[i+8]||0)));
+    const norm=Math.hypot(...v)||1;return v.map(x=>x/norm);
+  }
+  // 줄 왼쪽 위에 찍힌 번호의 자리별 숫자 점수. 번호가 없으면 null.
+  function rowNumber(c,r,from,g){
+    const X0=Math.max(0,Math.round(r.x0-1.2*g)),W=Math.min(c.width,Math.round(r.x0+3*g))-X0;
+    const Y0=Math.max(0,Math.round(Math.max(from,r.top-15*g))),H=Math.round(r.top-.3*g)-Y0;
+    if(W<g||H<g)return null;
+    const px=c.getContext('2d').getImageData(X0,Y0,W,H).data,seen=new Uint8Array(W*H),marks=[];
+    const ink=i=>255-px[i*4+1];
+    for(let i=0;i<W*H;i++){
+      if(seen[i]||ink(i)<110)continue;
+      const stack=[i],own=[];seen[i]=1;let l=W,right=0,t=H,b=0;
+      while(stack.length){
+        const p=stack.pop(),x=p%W,y=(p-x)/W;own.push(p);
+        l=Math.min(l,x);right=Math.max(right,x);t=Math.min(t,y);b=Math.max(b,y);
+        for(let yy=Math.max(0,y-1);yy<=Math.min(H-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(W-1,x+1);xx++){
+          const q=yy*W+xx;if(!seen[q]&&ink(q)>=110){seen[q]=1;stack.push(q);}
+        }
+      }
+      const w=right-l+1,h=b-t+1;
+      if(h<.65*g||h>1.5*g||w<.12*g||w>h*1.1)continue;
+      const v=new Float32Array(96),area=w*h/96;
+      for(const p of own){
+        const x=p%W-l,y=(p-p%W)/W-t;
+        v[Math.min(11,Math.floor(12*y/h))*8+Math.min(7,Math.floor(8*x/w))]+=ink(p)/255/area;
+      }
+      const soft=softShape(v),score=Array(10).fill(0);
+      for(const s of NUM_SHAPES)score[s.n]=Math.max(score[s.n],s.v.reduce((n,a,k)=>n+a*soft[k],0)-.35*Math.abs(w/h-s.ratio));
+      if(Math.max(...score)>.7)marks.push({l,right,b,h,score});
+    }
+    // 같은 높이에 나란히 선 숫자만. 줄 시작에서 시작해야 한다.
+    const groups=[];
+    for(const a of marks.sort((a,b)=>a.l-b.l)){
+      const q=groups.find(q=>{const z=q.at(-1);return Math.abs(z.b-a.b)<.22*g&&Math.abs(z.h-a.h)<.25*g&&a.l-z.right<.4*g&&a.l>z.l;});
+      if(q)q.push(a);else groups.push([a]);
+    }
+    const good=groups.filter(q=>q.length<=3&&Math.abs(X0+q[0].l-r.x0)<1.15*g);
+    return good.length===1?good[0].map(a=>a.score):null;
+  }
+  /* 찍힌 번호가 건너뛰면 그 사이는 원본에 없는 마디다. 숫자 하나씩 믿지 않고, 모든 줄의 번호를 한꺼번에 가장 잘 설명하는 흐름을 고른다.
+     건너뛸 때마다 벌점이 있어 한 줄을 잘못 읽은 것만으로는 비우지 않는다. */
+  function numberRows(rows){
+    const MAX=64,JUMP=.7;
+    let count=1;
+    const at=rows.map(r=>{const n=count;count+=r.bars.length+1;return n;});
+    const fit=(r,n)=>{
+      if(!r.number)return 0;
+      const label=String(n);
+      return label.length===r.number.length?Math.max(-.6,r.number.reduce((s,v,k)=>s+v[label[k]]-Math.max(...v),0)*3):-.6;
+    };
+    let best=null;const back=[];
+    rows.forEach((r,i)=>{
+      const next=[],from=[];let top=-Infinity,arg=0;
+      for(let d=0;d<=MAX;d++){
+        const stay=best?best[d]:d?-Infinity:0,jump=top-JUMP;
+        from[d]=jump>stay?arg:d;
+        next[d]=Math.max(stay,jump)+fit(r,at[i]+d);
+        if(best&&best[d]>top){top=best[d];arg=d;}
+      }
+      best=next;back.push(from);
+    });
+    let d=best?best.indexOf(Math.max(...best)):0;
+    for(let i=rows.length-1;i>=0;i--){
+      const prev=back[i][d];
+      rows[i].first=at[i]+d;
+      if(i&&d>prev)rows[i].missing=d-prev;
+      d=prev;
+    }
+    return rows;
+  }
   async function guitarPages(pages,part,choose){
     let groups=pages.map(captureRows);
     if(!groups.flat().some(r=>r.label))groups=pairedCaptureBook(pages,groups)||groups;
@@ -408,15 +489,26 @@
     else if(!part)part=labels[0];
     if(!part)return null;
     if(!labels.includes(part))throw Error('이 PDF에서 기타 '+part+' 시작 표시를 찾지 못했어요.');
-    const out=[];
+    const out=[],tabGap=all.filter(r=>!r.restOnly).map(r=>r.g).sort((a,b)=>a-b);
+    const chosen=[];
+    {
+      let on=0;
+      for(const [i,rows] of groups.entries())for(const [j,r] of rows.entries()){
+        on=r.label||on;
+        if(on!==part)continue;
+        r.number=rowNumber(pages[i],r,j?rows[j-1].bot+2:0,r.restOnly?tabGap[tabGap.length>>1]:r.g);
+        chosen.push(r);
+      }
+      numberRows(chosen);
+    }
     // 기타 2만 남기기 전에 첫 장의 공통 빠르기를 읽는다.
     const printedBpm=root.SoohoDrums?.sheetTempo?.(pages[0]);
-    let active=0,first=1;
+    let active=0;
     for(const [i,rows] of groups.entries()){
       const c=pages[i],ctx=c.getContext('2d'),selected=[];
       for(const r of rows){
         active=r.label||active;
-        if(active===part){r.first=first;first+=r.bars.length+1;selected.push(r);}
+        if(active===part)selected.push(r);
       }
       if(!selected.length)continue;
       ctx.save();ctx.fillStyle='#fff';
@@ -447,6 +539,7 @@
       const s=m.staves.find(s=>s.lines.length===6 && Math.abs(s.top-r.top)<r.g*.4);
       if(!s)throw Error('기타 여섯 줄을 모두 확인할 수 없어 변환을 멈췄어요. 원본 크기를 확인해 주세요.');
       if(r.first!=null)s.printedFirst=r.first;
+      if(r.missing)s.missing=r.missing;
       if(r.scroll){
         s.partHead=r.x0+(r.first===1?4:.1)*r.g;
         s.partEdges=[r.x0,...r.bars,r.x1];s.bars=r.bars;
@@ -935,6 +1028,15 @@
       const staves = m.staves.slice().sort((a, b) => a.top - b.top);
       staves.forEach(s => {
         const G = s.gap, lines = s.lines.map(l => l.y);
+        if(s.missing){
+          // 원본에 인쇄되지 않은 마디: 자리만 비워 두어 다음 줄이 찍힌 번호의 자리에 오게 한다. 좌표가 없으므로 AI 대조에서도 빠진다.
+          const next=s.printedFirst??s.first;
+          for(let k=0;k<s.missing;k++){
+            bars.push({evs:[{x:0,notes:[],units:16,timed:true,wholeRest:true}],edge:s.partEdges[0],sG:G,sid:report.staves,mi});
+            (report.missingBars ||= []).push(next-s.missing+k);
+          }
+          systems.push(s.missing);
+        }
         if(s.restOnly){
           report.staves++;
           for(const [j,edge] of s.partEdges.slice(1).entries()){
@@ -4368,6 +4470,6 @@
     return box;
   }
 
-  root.TabScan = { scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
+  root.TabScan = { rowNumber, numberRows, scrollPages:pages=>scrollTab(pages,pages.map(captureRows)), engine: '4.4.134', shortTies, printedRhythm, verifiedMeter, captureFour, guitarPages, guitarLabel, partLayout, partTabs, rhythmFix, musicXmlBars, ready, recognize, readChords, pages, toTab, mount, summary, estimateKey, solfa, solfaMarks, readLyrics, lyricMO, chordParts, songLyrics };
 })(typeof window !== 'undefined' ? window : globalThis);
 

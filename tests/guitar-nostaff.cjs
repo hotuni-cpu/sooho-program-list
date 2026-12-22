@@ -61,6 +61,7 @@ assert.ok(made&&!/left|top/.test(made[1]),'tabscan 의 타브 없는 줄 표시�
    }
    if(mode==='fast'){
      if(!await wait(()=>!q('.draftActions').hidden))throw Error(q('.work').innerText);
+     if(q('.overall span').textContent!=='초안 완성')throw Error('멈춘 표시');
      const t=q('.elapsed').textContent;await new Promise(r=>setTimeout(r,2300));
      if(t!==q('.elapsed').textContent)throw Error('clock');
      q('.continueSmart').click();
@@ -69,6 +70,11 @@ assert.ok(made&&!/left|top/.test(made[1]),'tabscan 의 타브 없는 줄 표시�
    if(mode==='resume'){
      if(out)throw Error('stopped job applied');
      refuse=false;
+     // 05:04 판이 남긴 상태: 쉬는 마디가 고칠 목록에 들어 있음
+     await new Promise((ok,no)=>{const r=indexedDB.open('sooho-local-guitar-review',1);r.onerror=no;r.onsuccess=()=>{
+       const t=r.result.transaction('jobs','readwrite'),s=t.objectStore('jobs'),g=s.get('viewer');
+       g.onsuccess=()=>s.put({...g.result,wholeCandidate:null,wholeFix:{issues:off.map(i=>[i+1,'effect'])}},'viewer');
+       t.oncomplete=()=>{r.result.close();ok();};};});
      out=await new Promise((resolve,reject)=>{
        UploadProof.offerReview('viewer',async()=>a,async(...x)=>{resolve(x);},()=>reject(Error('pick'))).catch(reject);
        wait(()=>document.querySelector('.guitarContinue [data-action=resume]')).then(b=>b.click());

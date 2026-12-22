@@ -367,7 +367,7 @@ function guitarPanel(d,part,count){
       plan=p;
       q('.plan').hidden=q('.steps').hidden=false;
       [...q('.steps').children].forEach((li,i)=>{li.className=i+1<p.step?'past':i+1===p.step?'on':'';});
-      tick();
+      if(!halted)tick();
     },
     ask(kind,bars){askedKind=kind;askedBars=bars;asked=cost(kind,bars,99);},
     // 답을 제대로 받았을 때만 걸린 시간을 배운다.
@@ -393,6 +393,7 @@ function guitarPanel(d,part,count){
         if(state==='done'){q('.overall b').textContent='100%';q('.plan progress').value=1000;}
       }
       if(rest&&!halted&&since){halted=Date.now();clearInterval(timer);}
+      if(state==='error')q('.clock').textContent='멈춤 · 아래 단추를 누르면 이어 합니다';
       log(text);
     }
   };
@@ -781,14 +782,38 @@ function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null){
     const v=new a.model.Voice(),x=new a.model.Beat();
     x.isEmpty=true;v.addBeat(x);b.addVoice(v);
   }
-  for(const b of staff.bars)b.voices.forEach((v,k)=>{v.index=k;v.bar=b;});
+  // 유지한 마디와 AI 마디의 경계에 걸린 붙임줄: 앞 마디 끝에 같은 줄 음이 있으면 잇고, 없으면 붙임줄을 푼다(음은 그대로).
+  staff.bars.forEach((b,i)=>{
+    if(!(keeps(i)||i&&keeps(i-1)))return;
+    const first=b.voices[0].beats[0],last=i?staff.bars[i-1].voices[0].beats.at(-1):null;
+    for(const n of first?.notes||[]){
+      if(!n.isTieDestination)continue;
+      const from=last?.notes.find(x=>x.string===n.string&&!x.isDead&&(!keeps(i)||x.fret===n.fret));
+      if(n.tieOrigin&&n.tieOrigin!==from)n.tieOrigin.tieDestination=null;
+      n.tieOrigin=from||null;
+      if(from){n.fret=from.fret;from.tieDestination=n;}else n.isTieDestination=false;
+    }
+  });
+  // 두 악보에서 온 마디는 번호(id)가 겹친다. GP 는 번호로 내용을 찾으므로 겹치면 다른 마디의 음표가 들어간다. 모두 새로 매긴다.
+  let voiceId=0,beatId=0,noteId=0;
+  staff.bars.forEach((b,i)=>{
+    b.id=i;
+    b.voices.forEach((v,k)=>{
+      v.index=k;v.bar=b;v.id=voiceId++;
+      for(const x of v.beats){x.id=beatId++;for(const n of x.notes)n.id=noteId++;}
+    });
+  });
   const heard=b=>events(b).filter((v,k)=>!k||v.some(x=>x[7].length));
   const bytes=new a.exporter.Gp7Exporter().export(base,cfg);
   const reopened=loader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars;
   if(reopened.length!==bars.length)throw Error('저장 후 마디 누락');
   if(meter&&reopened.some(({masterBar:b})=>!equal([b.timeSignatureNumerator,b.timeSignatureDenominator],meter)))
     throw Error('GP 박자표 저장 확인 실패');
-  for(let i=0;i<bars.length;i++)if(!equal(heard(parsed[i]),heard(reopened[i])))issues.push([i+1,'effect']);
+  for(let i=0;i<bars.length;i++)if(!equal(heard(parsed[i]),heard(reopened[i]))){
+    // 유지한 마디는 AI 에게 고치게 하지 않는다. 내용이 바뀌었다면 저장 오류이므로 이 파일을 쓰지 않는다.
+    if(keeps(i))throw Error((i+1)+'마디 저장 확인 실패 · 읽은 악보는 그대로 있습니다');
+    issues.push([i+1,'effect']);
+  }
   return {bytes,issues};
 }
 function mobileAstra(report){
@@ -1448,9 +1473,16 @@ async function verify(source){
       studyVerified(load(restoredGP).tracks[0].staves[0]);
       panel.log('저장한 최종 통과 '+verifiedBars.filter(Boolean).length+'마디 복원 · 다음 판독에 학습 기록 반영');
     }
-    if(offBars.size){
-      verifiedBars=all.map(i=>offBars.has(i)?keys.get(i):verifiedBars[i]||null);
+    const locked=i=>offBars.has(i)||engineKept.has(i);
+    if(offBars.size||engineKept.size){
+      verifiedBars=all.map(i=>locked(i)?keys.get(i):verifiedBars[i]||null);
       passOff();
+      for(const i of engineKept){passed.add(i);matches.delete(i);if(draft)draft[i]=null;}
+      // 전에 저장한 고칠 목록에 확정한 마디가 섞여 있으면 뺀다.
+      if(fix?.issues){
+        const issues=fix.issues.filter(([id])=>!locked(id-1));
+        fix=issues.length?{...fix,issues}:null;
+      }
       updateProgress();
     }
     // Recalculate a legacy all-rhythm queue locally before sending any measure again.
@@ -1628,6 +1660,8 @@ async function verify(source){
     }
     async function correct(queue,syntax){
       step=4;
+      queue=queue.filter(([id])=>!locked(id-1));
+      if(!queue.length){fix=null;await checkpoint();return;}
       // Keep every finding for a measure together. Persist the remaining queue after each response.
       const reference=candidate||fix.reference;
       if(mode==='smart'&&fix.audit){

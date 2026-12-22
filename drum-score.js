@@ -1473,7 +1473,8 @@ function remember(mem,bars,approved,remove){
 function proofKey(m){
   return JSON.stringify([m.bars,m.ghost,m.grace,m.closeCrash,m.rolls,m.shared,m.bpm]);
 }
-async function renderProof(m,a,bytes){
+// only: 그 마디만 필요할 때. 앞뒤 한 마디까지만 그려 저사양 기기에서도 빠르다.
+async function renderProof(m,a,bytes,only=null){
   if(!a)throw Error('악보 엔진을 불러오지 못했습니다.');
   const family='SoohoDrumProof';
   if(![...document.fonts].some(f=>f.family===family)){
@@ -1484,6 +1485,7 @@ async function renderProof(m,a,bytes){
   Object.assign(cfg.core,{useWorkers:false,enableLazyLoading:false,engine:'html5'});
   cfg.display.resources.smuflFontFamilyName=family;
   cfg.display.barsPerRow=3;
+  if(only!=null){cfg.display.startBar=Math.max(1,only);cfg.display.barCount=only?3:2;}
   const score=a.importer.ScoreLoader.loadScoreFromBytes(bytes||toGP(m,a),cfg);
   if(!bytes)notation(score,a);
   const renderer=new a.rendering.ScoreRenderer(cfg),rows=[];
@@ -1495,6 +1497,7 @@ async function renderProof(m,a,bytes){
     renderer.renderScore(score,[0]);
     if(error)throw error;
     return score.masterBars.map((_,i)=>{
+      if(only!=null&&i!==only)return null;
       const b=renderer.boundsLookup.findMasterBarByIndex(i)?.realBounds;
       const r=b&&rows.find(e=>b.y+b.h/2>=e.y&&b.y+b.h/2<e.y+e.height);
       if(!r||b.w<=0||b.h<=0)throw Error((i+1)+'마디 GP 화면을 확인할 수 없습니다.');
@@ -2160,5 +2163,5 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
   return null;
 }
 
-root.SoohoDrums={renderPartProof:(bytes,a)=>renderProof(null,a,bytes),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

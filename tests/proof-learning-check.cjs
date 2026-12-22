@@ -19,12 +19,12 @@ vm.runInContext(client,browser);
 (async()=>{
  const api=browser.ProofLearning,b=[[4,0,0,[[1,3,'']]]],a=[[4,0,0,[[1,7,'']]]],key=['a'.repeat(64)];
  const engine=api.bar(0,b,a,null,'ai-verified','fret',new Map([[0,[2,1,3]]]),'fret');
- const direct=api.bar(0,b,a,a,'ai-verified','fret',new Map([[20,[0,0,1]],[25,[1,0,1]]]),'same');
+ const direct=api.bar(0,b,a,a,'ai-verified','fret',new Map([[20,[0,0,1]],[25,[1,0,1]]]),'same','fret');
  const draft=api.bar(0,b,a,a,'candidate','fret',new Map(),'same');
  assert.equal(await api.capture('engine',key,[engine]),true);assert.equal(await api.capture('direct',key,[direct]),true);
  assert.equal(await api.capture('fast',key,[draft]),true);
  const pending=()=>Object.keys(storage).filter(k=>k.startsWith('sooho.proof.outbox.v1.')).length;
- assert.equal(pending(),3);await api.flush();assert.equal(pending(),3);assert.equal(writes,0);
+ assert.equal(direct.aiFocus,'fret');assert.equal(pending(),3);await api.flush();assert.equal(pending(),3);assert.equal(writes,0);
  fail=false;await api.flush();assert.equal(pending(),0);assert.equal(writes,3);
  await api.capture('engine',key,[engine]);await api.flush();assert.equal(writes,3);
  const object=[...objects.keys()][0],name=object.split('/')[1];

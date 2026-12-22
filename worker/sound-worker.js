@@ -469,7 +469,7 @@ function proofValid(r){
   }
   return r.kind==='bars'&&proofExact(r,['v','kind','mode','source','total','bars'])&&proofModes.has(r.mode)&&typeof r.source==='string'&&/^[a-f0-9]{64}$/.test(r.source)&&
     Number.isInteger(r.total)&&r.total>0&&r.total<=1000000&&Array.isArray(r.bars)&&r.bars.length>0&&r.bars.length<=96&&new Set(r.bars.map(b=>b?.i)).size===r.bars.length&&
-    r.bars.every(b=>proofExact(b,['i','before','after','firstAI','quality','focus','error','methods'])&&Number.isInteger(b.i)&&b.i>=0&&b.i<r.total&&
+    r.bars.every(b=>(proofExact(b,['i','before','after','firstAI','quality','focus','error','methods'])||(proofExact(b,['i','before','after','firstAI','quality','focus','error','methods','aiFocus'])&&proofTopics.has(b.aiFocus)))&&Number.isInteger(b.i)&&b.i>=0&&b.i<r.total&&
       b.before!==null&&b.after!==null&&proofFeatures(b.before)&&proofFeatures(b.after)&&proofFeatures(b.firstAI)&&
       ['candidate','local-agreement','ai-verified'].includes(b.quality)&&(r.mode!=='device'||b.quality==='candidate')&&
       proofTopics.has(b.focus)&&proofTopics.has(b.error)&&Array.isArray(b.methods)&&b.methods.length<=30&&

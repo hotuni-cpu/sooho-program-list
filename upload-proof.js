@@ -702,7 +702,7 @@ async function verify(source){
   }catch(_){}
   let used=0,trained=0,history=strategyData();
   const tried=new Map(),observations=new Map();
-  const proofMethods=new Map(),firstAI=new Map(),proofSaved=new Map();
+  const proofMethods=new Map(),firstAI=new Map(),proofSaved=new Map(),proofIssues=new Map();
   function proofMethod(i,m,outcome){
     if(!proofMethods.has(i))proofMethods.set(i,new Map());
     const map=proofMethods.get(i),counts=map.get(m)||[0,0,0];
@@ -824,8 +824,10 @@ async function verify(source){
         const before=originalRows.get(i),after=row(staff.bars[i]);
         const quality=localPass.has(i)?'local-agreement':(whole?!!verifiedBars[i]:passed.has(i))?'ai-verified':'candidate';
         const focus=equal(before,after)?'same':diagnosis({same:false,sure:true,beats:after},before).focus;
-        const error=lessons.get(i)?.focus||suspects.get(keys.get(i))||'same';
-        const record=root.ProofLearning.bar(i,before,after,firstAI.get(i),quality,focus,proofMethods.get(i),error);
+        const aiFirst=firstAI.get(i);
+        const aiFocus=!aiFirst?'same':equal(aiFirst,after)?'same':diagnosis({same:false,sure:true,beats:after},aiFirst).focus;
+        const error=proofIssues.get(i)||lessons.get(i)?.focus||suspects.get(keys.get(i))||'same';
+        const record=root.ProofLearning.bar(i,before,after,firstAI.get(i),quality,focus,proofMethods.get(i),error,aiFocus);
         const id=selectedMode+':'+i,stamp=JSON.stringify(record);
         if(proofSaved.get(id)===stamp)continue;
         records.push(record);marks.push([id,stamp]);
@@ -1473,6 +1475,7 @@ async function verify(source){
           }finally{panel.wait(false);activeIds.length=0;}
           if(!alive())return;
           const flagged=auditIssues(result,group);
+           for(const [id,topic] of flagged)proofIssues.set(id-1,topic);
            for(const i of group){proofMethod(i,26+index,2);proofMethod(i,26+index,flagged.some(([id])=>id===i+1)?1:0);}
           if(flagged.length){
             for(const [id] of flagged){
@@ -1632,6 +1635,7 @@ async function verify(source){
         if(!alive())return;
         if(result.issues.length){
           fix={issues:result.issues,syntax:!!result.syntax,lengths:result.lengths};
+           for(const [id,topic] of result.issues)proofIssues.set(id-1,Object.hasOwn(focusNames,topic)?topic:'detail');
           if(result.lengths?.length===count)panel.log('모든 마디의 박자 합계 불일치 · 원본 박자표와 초안 음가를 확인해야 합니다.');
           await checkpoint();
           continue;
@@ -1692,6 +1696,7 @@ async function verify(source){
             const audit=await request('check',pairs,retry>0,ids);
             if(!alive())return;
             issues=auditIssues(audit,ids);
+             for(const [id,topic] of issues)proofIssues.set(id-1,topic);
             const rejectedIds=new Set(issues.map(([id])=>id-1));
              for(const i of ids){proofMethod(i,25,2);proofMethod(i,25,rejectedIds.has(i)?1:0);}
             verifiedBars=auditKeys.map((key,i)=>rejectedIds.has(i)?null:key);
@@ -1799,7 +1804,7 @@ async function verify(source){
           if(simplified||!guitar){
             for(let i=0;i<count&&alive();i++){
               originalRows.set(i,row(st.bars[i]));
-              keys.set(i,await fingerprint(i,null,!source.resuming));
+              try{keys.set(i,await fingerprint(i,null,!source.resuming));}catch(e){if(guitar)throw e;console.warn('학습 마디 식별 보류',e);}
             }
           }else await restore(st,proof);
           if(!alive())break;

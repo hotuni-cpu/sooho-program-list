@@ -1,5 +1,8 @@
 name: 노란 앱 배포본 재검사
 on:
+  push:
+    branches: [main]
+    paths: ['tests/yellow-android-smoke.sh', '.github/workflows/yellow-smoke.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,6 +20,14 @@ jobs:
           mkdir -p smoke-apk
           gh release download android-app --repo "${{ github.repository }}" --pattern 'sooho-github.apk' --pattern 'version.json' --dir smoke-apk
           cat smoke-apk/version.json
+      - name: 이전 APK (실제 덮어 설치 시험)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51004914393
+          name: yellow-app-smoke
+          path: old-apk
       - name: 가상 기기 가속 권한
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -30,4 +41,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash tests/yellow-android-smoke.sh smoke-apk/sooho-github.apk
+          script: bash tests/yellow-android-smoke.sh smoke-apk/sooho-github.apk old-apk/sooho-github.apk

@@ -21,11 +21,24 @@ else
 fi
 adb install -r -g "$APK"
 adb logcat -c
+diagnose() {
+  echo '--- native launch and crash diagnostics ---'
+  adb logcat -d -s SoohoLaunch:I AndroidRuntime:E ActivityTaskManager:I | tail -120 || true
+  adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
+  if [[ -f /tmp/sooho-ui.xml ]]; then cat /tmp/sooho-ui.xml; fi
+}
+trap 'diagnose' ERR
 current_menu() {
-  adb shell uiautomator dump /sdcard/sooho-ui.xml >/dev/null
-  adb pull /sdcard/sooho-ui.xml /tmp/sooho-ui.xml >/dev/null
-  grep -q '수호의 프로그램 리스트' /tmp/sooho-ui.xml
-  grep -q '기타프로 페이지 뷰어' /tmp/sooho-ui.xml
+  for n in $(seq 1 8); do
+    adb shell uiautomator dump /sdcard/sooho-ui.xml >/dev/null || true
+    adb pull /sdcard/sooho-ui.xml /tmp/sooho-ui.xml >/dev/null || true
+    if grep -q '수호의 프로그램 리스트' /tmp/sooho-ui.xml && grep -q '기타프로 페이지 뷰어' /tmp/sooho-ui.xml; then
+      echo 'Native menu text visible'; return 0
+    fi
+    sleep 2
+  done
+  diagnose
+  return 1
 }
 # Exercise the install-success launch which previously left the Activity empty.
 adb shell am force-stop kr.sooho.app

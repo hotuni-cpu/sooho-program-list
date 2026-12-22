@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {chromium}=require('playwright');
 (async()=>{
-  const browser=await chromium.launch();
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try{
     const p=await browser.newPage();
     await p.goto(pathToFileURL(path.resolve(__dirname,'engine-host.html')).href);
@@ -23,7 +23,7 @@ const {chromium}=require('playwright');
       };
       return [sample([2,5,8,11,14]),sample([2,5,8,11,14],false),sample([2,5,13,16,19]),sample([2,5,8,2,5])];
     });
-    assert.deepEqual(result,[Array.from({length:18},(_,i)=>i+1),null,null,null]);
-    console.log('번호 겹침 정리 및 끝선 누락·번호 공백·근거 없는 역행 차단 확인');
+    assert.deepEqual(result,[Array.from({length:18},(_,i)=>i+1),null,[1,2,3,4,5,6,7,8,13,14,15,16,17,18,19,20,21,22,23],null]);
+    console.log('마디 번호 중복 정리, 빠진 번호만 건너뛰기, 끝선 누락·역행 차단 확인');
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

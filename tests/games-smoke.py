@@ -23,7 +23,7 @@ def find(t, tries=20, scroll=False):
     shot('missing'); print('못 찾음', t, [((n.get('text') or '')[:20]) for n in nodes() if n.get('text')][:60]); print(sh('logcat -d -s chromium:I AndroidRuntime:E | tail -40')); sys.exit(1)
 def tap(t, **k): x, y = find(t, **k); sh('input tap %d %d' % (x, y)); time.sleep(1.5)
 def files(): return sh('ls -l "/sdcard/Download/Jay games/"')
-sh('settings put global hide_error_dialogs 1'); adb('install', '-g', APK); adb('root', ok=True); time.sleep(3); adb('wait-for-device')
+sh('settings put global hide_error_dialogs 1'); sh('settings put secure immersive_mode_confirmations confirmed'); adb('install', '-g', APK); adb('root', ok=True); time.sleep(3); adb('wait-for-device')
 sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(4); shot('1-list')
 tap('재이의 게임', scroll=True); time.sleep(8); shot('2-games')
 print('지금 화면', re.findall(r'topResumedActivity.*', sh('dumpsys activity activities'))[:1])

@@ -214,7 +214,16 @@ function guitarPanel(d,part,count){
   .gpBrief .live{background:#f1f9e2;border-radius:12px;padding:12px 14px}
   .gpBrief .live strong{font-size:16px}
   .gpBrief .elapsed,.gpBrief .feed time{font-variant-numeric:tabular-nums}
-  .gpBrief .current{margin:6px 0;font-size:14px}
+  .gpBrief .current{margin:4px 0 0;font-size:14px;height:42px;overflow:hidden}
+  .gpBrief .clock{height:20px;overflow:hidden;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .gpBrief .overall{display:flex;align-items:baseline;justify-content:space-between;margin-top:8px}
+  .gpBrief .overall b{font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}
+  .gpBrief .overall span{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+  .gpBrief .live progress{height:12px;--fill:#207348;background:#dcebc9}
+  .gpBrief .steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:0;margin:12px 0 0}
+  .gpBrief .steps li{text-align:center;padding:6px 2px;border-radius:9px;background:#edf1ee;color:#526257;font-size:13px;white-space:nowrap;border:2px solid transparent}
+  .gpBrief .steps .past{background:#246646;color:#fff}
+  .gpBrief .steps .on{background:#fff;border-color:#235cc2;color:#1b4794;font-weight:700}
   .gpBrief .meters{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:14px 0 8px}
   .gpBrief progress{appearance:none;border:0;border-radius:8px;background:#e7eee7;overflow:hidden;width:100%;height:9px;display:block;margin-top:5px;--fill:#7cb529}
   .gpBrief .meters div:last-child progress{--fill:#207348}
@@ -227,14 +236,14 @@ function guitarPanel(d,part,count){
   .gpBrief .map .hold{background:#ffe2b9;color:#873d03}.gpBrief .map .now{background:#235cc2;color:white}
   .gpBrief .key{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
   .gpBrief .key span:before{content:'';display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--chip);margin-right:4px}
-  .gpBrief .feed{list-style:none;padding:0;margin:6px 0 12px;max-height:155px;overflow:auto;font-size:13px}
+  .gpBrief .feed{list-style:none;padding:0;margin:6px 0 12px;height:155px;overflow:auto;font-size:13px}
   .gpBrief .feed li{display:flex;gap:10px;padding:6px 0;border-top:1px solid #e6eee4}
   .gpBrief .feed time{color:#597467;white-space:nowrap}
   .gpBrief details{margin-top:10px;font-size:13px}
   .gpBrief summary{cursor:pointer;font-weight:600}
   .gpBrief [data-proof-state=running]{animation:soohoProofPulse 2.8s ease-in-out infinite;border-radius:7px;padding:1px 5px}
   .gpBrief [data-proof-state=wait],.gpBrief [data-proof-state=error]{color:#913d00}
-  @media(max-width:520px){.gpBrief .choices{grid-template-columns:1fr;gap:8px}.gpBrief .choices button{padding:10px;gap:4px}.gpBrief .body,.gpBrief .top{padding:12px}.gpBrief .map{grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:2px}.gpBrief .map span{font-size:11px;line-height:clamp(15px,2.5dvh,21px)}.gpBrief .meters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12px}.gpBrief .key{gap:4px 8px;font-size:12px}}
+  @media(max-width:520px){.gpBrief .steps{gap:4px}.gpBrief .steps li{font-size:11.5px;padding:5px 0}.gpBrief .choices{grid-template-columns:1fr;gap:8px}.gpBrief .choices button{padding:10px;gap:4px}.gpBrief .body,.gpBrief .top{padding:12px}.gpBrief .map{grid-template-columns:repeat(auto-fill,minmax(24px,1fr));gap:2px}.gpBrief .map span{font-size:11px;line-height:clamp(15px,2.5dvh,21px)}.gpBrief .meters{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;font-size:12px}.gpBrief .key{gap:4px 8px;font-size:12px}}
   @media(max-height:680px){
     dialog.gpBrief{max-height:97dvh}
     .gpBrief .top,.gpBrief .body,.gpBrief .live{padding:6px 9px}
@@ -273,19 +282,21 @@ function guitarPanel(d,part,count){
     </section>
     <section class="work" hidden>
       <div class="live"><div class="line"><strong class="signal"></strong><span class="elapsed"></span></div>
+      <div class="plan" hidden><div class="overall"><b></b><span></span></div><progress max="1000" value="0"></progress></div>
       <div class="current" role="status"></div><div class="sub clock"></div></div>
-      <div class="meters"><div>1차 확인 <b></b><progress></progress></div><div>최종 통과 · 적용 기준 <b></b><progress></progress></div></div>
+      <ol class="steps" hidden><li>1 AI가 읽기</li><li>2 악보 만들기</li><li>3 원본과 견주기</li><li>4 고치기</li></ol>
+      <div class="meters"><div>AI가 읽은 마디 <b></b><progress></progress></div><div>완성한 마디 <b></b><progress></progress></div></div>
       <div class="map" aria-label="마디별 진행 상황"></div>
-      <div class="sub key"><span style="--chip:#235cc2">대조 중</span><span style="--chip:#b9e881">1차 확인</span><span style="--chip:#246646">최종 통과</span><span style="--chip:#ffd49b">재검사</span><span style="--chip:#e8eeeb">대기</span></div>
-      <div class="stats sub" style="margin:10px 0"></div>
+      <div class="sub key"><span style="--chip:#235cc2">지금 보는 중</span><span style="--chip:#b9e881">읽음</span><span style="--chip:#246646">완성</span><span style="--chip:#ffd49b">고칠 마디</span><span style="--chip:#e8eeeb">아직</span></div>
+      <strong>진행 기록</strong><ol class="feed"></ol>
+      <button type="button" class="retry" hidden>다시 연결</button>
       <button type="button" class="finishEarly" hidden style="width:100%;background:#e7f8ca;font-weight:700">지금 GP 초안 저장하고 검수 중지</button>
       <div class="choices draftActions" hidden>
         <button type="button" class="applyDraft" hidden style="grid-column:1/-1;background:#bcf379;text-align:center;font-weight:700">초안을 파트에 적용</button>
         <button type="button" class="draftSave">GP 초안 저장</button>
         <button type="button" class="continueSmart">정밀 검수 이어서 →</button>
       </div>
-      <strong>진행 기록</strong><ol class="feed"></ol>
-      <button type="button" class="retry" hidden>다시 연결</button>
+      <details><summary>자세한 숫자</summary><div class="stats sub" style="margin:6px 0"></div></details>
     </section>
   </div>`;
   const q=s=>d.querySelector(s),stop=q('button'),signal=q('.signal'),feed=q('.feed'),map=q('.map');
@@ -296,7 +307,34 @@ function guitarPanel(d,part,count){
   function tick(){
     const now=Date.now();
     q('.elapsed').textContent='경과 '+duration((now-since)/1000);
-    q('.clock').textContent=waiting?'AI 응답 대기 '+duration((now-waiting)/1000)+' · 응답 후 진행률이 바뀝니다.':'';
+    const sec=waiting?(now-waiting)/1000:0;
+    q('.clock').textContent=waiting?'AI 답을 기다린 시간 '+duration(sec)+(asked?' · 보통 '+duration(asked)+'쯤':''):'';
+    if(plan)estimate(sec);
+  }
+  // 걸리는 시간 = 준비 20초 + 마디당 시간. 이 기기에서 실제로 걸린 시간으로 계속 맞춘다.
+  // 처음 값은 2026-12-23 수호 PC 기록(1마디 25초 · 6마디 28초 · 24마디 84초)에서 잡았다.
+  const speedKey='sooho.guitar.speed.v1',each={write:2.6,check:2.6,fix:4};
+  let speed={},plan=null,asked=0,askedKind='',askedBars=0,best=0;
+  try{speed=JSON.parse(localStorage.getItem(speedKey)||'{}')||{};}catch(_){}
+  const rate=k=>speed[k]>.1&&speed[k]<20?speed[k]:1;
+  const cost=(k,n,size=24)=>n>0?rate(k)*(20*Math.ceil(n/size)+each[k]*n):0;
+  function estimate(sec){
+    const {read,total,done,fix}=plan;
+    // 견준 마디 가운데 일부는 고치게 된다. 아직 모르는 동안은 8분의 1로 잡는다.
+    const fixes=plan.step===4?fix:Math.ceil((total-done)/8);
+    let left=cost('write',total-read)+cost('check',total-done)+cost('fix',fixes,12);
+    const past=cost('write',read)+cost('check',done);
+    let now=0;
+    if(waiting&&asked){
+      // 예상보다 길어지면 남은 시간을 0 으로 두지 않고 조금씩 늘려 잡는다.
+      const rest=Math.max(asked-sec,5+sec*.2);
+      now=Math.min(sec,asked*.95);
+      left=Math.max(0,left-asked)+rest;
+    }
+    best=Math.max(best,Math.min(990,Math.round(1000*(past+now)/(past+now+left||1))));
+    q('.overall b').textContent=Math.floor(best/10)+'%';
+    q('.overall span').textContent='남은 약 '+(left<55?Math.max(5,Math.ceil(left/5)*5)+'초':Math.ceil(left/60)+'분');
+    q('.plan progress').value=best;
   }
   function log(text){
     if(!text||text===last)return;
@@ -313,7 +351,7 @@ function guitarPanel(d,part,count){
     });
     cells.forEach((c,i)=>{
       const state=active.includes(i)?'now':passed.has(i)?'ok':held.has(i)?'hold':first.has(i)?'first':'';
-      if(c.className!==state||!c.title){c.className=state;c.title=(i+1)+'마디 · '+({now:'대조 중',ok:'최종 통과',first:'1차 확인',hold:'재검사'}[state]||'대기');}
+      if(c.className!==state||!c.title){c.className=state;c.title=(i+1)+'마디 · '+({now:'지금 보는 중',ok:'완성',first:'읽음',hold:'고칠 마디'}[state]||'아직');}
     });
     q('.stats').textContent=stats;
   }
@@ -325,17 +363,35 @@ function guitarPanel(d,part,count){
       stop.focus();since=Date.now();halted=0;tick();clearInterval(timer);timer=setInterval(tick,1000);
       log(q('.title').textContent+' 시작');
     },
-    wait(on){waiting=on?Date.now():0;tick();},
+    progress(p){
+      plan=p;
+      q('.plan').hidden=q('.steps').hidden=false;
+      [...q('.steps').children].forEach((li,i)=>{li.className=i+1<p.step?'past':i+1===p.step?'on':'';});
+      tick();
+    },
+    ask(kind,bars){askedKind=kind;askedBars=bars;asked=cost(kind,bars,99);},
+    // 답을 제대로 받았을 때만 걸린 시간을 배운다.
+    learn(){
+      if(!waiting||!askedKind)return;
+      const real=(Date.now()-waiting)/1000/(20+each[askedKind]*askedBars);
+      speed[askedKind]=speed[askedKind]?speed[askedKind]*.6+real*.4:real;
+      try{localStorage.setItem(speedKey,JSON.stringify(speed));}catch(_){}
+    },
+    wait(on){waiting=on?Date.now():0;if(!on)asked=0;tick();},
     status(text,state,phase){
       if(state==='idle')return;
       signal.dataset.proofState=state;
-      signal.textContent=({connect:'PC 연결 중',wait:'검수 대기',error:'적용 보류',done:'검수 완료',draft:'GP 초안 완료'})[state]||phase+' · 검수 중';
+      signal.textContent=({connect:'PC 연결 중',wait:'검수 대기',error:'적용 보류',done:'검수 완료',draft:'GP 초안 완료'})[state]||phase+(/중$/.test(phase)?'':' · 검수 중');
       q('.current').textContent=text.length>200?text.slice(0,150)+' … '+text.slice(-42):text;
       if(state!=='running')waiting=0;
       // 멈춘 동안에는 경과 시간을 세지 않는다. 다시 시작하면 멈춘 시간만큼 빼고 이어 센다.
       const rest=['error','done','draft'].includes(state);
       if(!rest&&halted){since+=Date.now()-halted;halted=0;timer=setInterval(tick,1000);}
       if(!halted)tick();
+      if(plan&&rest){
+        q('.overall span').textContent=state==='done'?'완성':state==='draft'?'초안 완성':'멈춤';
+        if(state==='done'){q('.overall b').textContent='100%';q('.plan progress').value=1000;}
+      }
       if(rest&&!halted&&since){halted=Date.now();clearInterval(timer);}
       log(text);
     }
@@ -718,12 +774,21 @@ function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null){
     for(const v of target.voices)v.bar=target;
   });
   if(issues.length)return {issues:[...new Map(issues)],lengths};
+  // 프로그램이 만든 GP 는 마디마다 성부가 4개(3개는 빈 것), AI 가 쓴 마디는 1개다. 섞이면 alphaTab 이 저장하다 멈추므로 수를 맞춘다.
+  for(const b of staff.bars)b.voices=b.voices.filter((v,k)=>!k||v.beats.some(x=>x.notes.length));
+  const depth=Math.max(...staff.bars.map(b=>b.voices.length));
+  for(const b of staff.bars)while(b.voices.length<depth){
+    const v=new a.model.Voice(),x=new a.model.Beat();
+    x.isEmpty=true;v.addBeat(x);b.addVoice(v);
+  }
+  for(const b of staff.bars)b.voices.forEach((v,k)=>{v.index=k;v.bar=b;});
+  const heard=b=>events(b).filter((v,k)=>!k||v.some(x=>x[7].length));
   const bytes=new a.exporter.Gp7Exporter().export(base,cfg);
   const reopened=loader.loadScoreFromBytes(bytes,cfg).tracks[0].staves[0].bars;
   if(reopened.length!==bars.length)throw Error('저장 후 마디 누락');
   if(meter&&reopened.some(({masterBar:b})=>!equal([b.timeSignatureNumerator,b.timeSignatureDenominator],meter)))
     throw Error('GP 박자표 저장 확인 실패');
-  for(let i=0;i<bars.length;i++)if(!equal(events(parsed[i]),events(reopened[i])))issues.push([i+1,'effect']);
+  for(let i=0;i<bars.length;i++)if(!equal(heard(parsed[i]),heard(reopened[i])))issues.push([i+1,'effect']);
   return {bytes,issues};
 }
 function mobileAstra(report){
@@ -1086,6 +1151,7 @@ async function verify(source){
   }
   if(guitar)showLearning();
   const progressKey='sooho.guitar.progress.v1',base=new Map(),restored=new Set();
+  let step=0,readBars=0;   // 화면에 보일 단계(1 읽기 · 2 만들기 · 3 견주기 · 4 고치기)와 AI 가 읽은 마디 수
   let initialized=false,saveError=false,restarts=0,phase='1차 검사',lastError='';
   let contextReady=false,resumedFirst=0;
   const extended=['마디 경계와 앞뒤 문맥','마디 경계 GP 대조','오선·TAB 고대비 확대','고대비 확대 GP 대조'];
@@ -1217,7 +1283,13 @@ async function verify(source){
       return;
     }
     remember();
-    panel.paint(matches,passed,activeIds,needsReview,
+    if(step){
+      const total=count-offBars.size;
+      panel.progress({step,read:Math.min(readBars,total),total,done:[...passed].filter(i=>!offBars.has(i)).length,fix:needsReview.size||activeIds.length});
+    }
+    // 이미 읽은 마디는 어느 단계에서든 읽은 것으로 보인다.
+    const seenBars=step>1?new Set(tab.bars.map((_,i)=>i).filter(i=>!passed.has(i))):matches;
+    panel.paint(seenBars,passed,activeIds,needsReview,
       [engine,round?round+'차':'',!initialized?'':saveError?'저장 오류! 창을 닫지 마세요':'자동 저장 '+(matches.size+passed.size)+'마디',
       '복원 1차 '+resumedFirst+'마디 · 최종 '+restored.size+'마디','후보 교정 '+changed.size+'마디',
       ['smart','fast'].includes(mode)?'기기 일치 '+localPass.size+'마디 · AI 통과 '+Math.max(0,passed.size-localPass.size)+'마디 · 판독 차이 기록 '+suspects.size+'건':'',
@@ -1257,7 +1329,8 @@ async function verify(source){
   };
   let lastValidGP=null;
   function transient(e){
-    return ['TypeError','TimeoutError','NetworkError'].includes(e.name)||[409,502,503,504].includes(e.http);
+    // 프로그램 안의 오류도 TypeError 다. 통신 실패일 때만 연결 문제로 본다.
+    return ['TimeoutError','NetworkError'].includes(e.name)||(e.name==='TypeError'&&/fetch|network|load failed|offline|connection/i.test(e.message))||[409,502,503,504].includes(e.http);
   }
   async function finishDraft(output,reason){
     if(!alive()||!output?.byteLength)return false;
@@ -1400,7 +1473,9 @@ async function verify(source){
           const budget=deadline?deadline-Date.now():Infinity;
           if(budget<=0)throw new DOMException('검수 응답 지연','TimeoutError');
           const signal=deadline?AbortSignal.any([ctl.signal,AbortSignal.timeout(Math.min(waitMs,budget))]):ctl.signal;
+          panel.ask(body.repair&&(body.issues?.length||body.refine)?'fix':body.whole==='check'?'check':'write',body.images.length);
           const reply=await transport(body,session,signal);
+          panel.learn();
           if(attempt)panel.log('응답 복구 · 중단된 구간에서 검수를 계속합니다.');
           return reply;
         }catch(e){
@@ -1525,6 +1600,7 @@ async function verify(source){
       unchanged.delete(i);needsReview.delete(i);matches.delete(i);passed.add(i);
     }
     async function alternate(){
+      step=4;
       const ids=fix.recheck.slice(0,8);
       const proof=await proofOf(candidate);
       if(!alive())return;
@@ -1551,6 +1627,7 @@ async function verify(source){
       await checkpoint();
     }
     async function correct(queue,syntax){
+      step=4;
       // Keep every finding for a measure together. Persist the remaining queue after each response.
       const reference=candidate||fix.reference;
       if(mode==='smart'&&fix.audit){
@@ -1710,7 +1787,7 @@ async function verify(source){
         await checkpoint();
         return;
       }
-      phase='아스트라 6.3 · '+ids.length+'마디 부분 교정';
+      phase='틀린 마디를 고치는 중';
       activeIds.splice(0,activeIds.length,...ids);
       status(label+detail+' · 이번 교정 '+ids.length+'마디 · 다음 대기 '+(pendingIds.length-ids.length)+'마디');
       const compare=!!(reference&&fix.audit&&version==='TAB-3.3');
@@ -1805,12 +1882,14 @@ async function verify(source){
       await checkpoint();
       panel.log(ids.map(id=>id+1).join(', ')+'마디 교정 수신 · '+(fix?'다음 구간으로 이동':'전체 GP 다시 확인'));
     }
-    async function request(kind,proof,perBar=false,ids=all,rest=0){
+    async function request(kind,proof,perBar=false,ids=all,rest=0,shown=ids){
       const checking=kind==='check';
-      phase='아스트라 6.3 · '+(!checking?'곡 전체 제작':ids.length===live.length?'전체 GP 대조':'변경 구간 대조');
-      activeIds.splice(0,activeIds.length,...ids);
-      status(version+' · '+(checking?'최종 통과 유지 '+passed.size+'마디 · AI 대조 '+ids.length+'마디'+(ids.length<=8?' ('+ids.map(i=>i+1).join(', ')+')':''):
-        (ids.at(-ids.length)+1)+'~'+(ids.at(-1)+1)+'마디 제작 · 남은 '+rest+'마디'));
+      step=checking?3:1;
+      phase=checking?'원본과 견주는 중':'AI가 악보를 읽는 중';
+      activeIds.splice(0,activeIds.length,...shown);
+      const span=(shown[0]+1)+(shown.length>1?'~'+(shown.at(-1)+1):'')+'마디';
+      status(checking?span+' 가운데 '+shown.length+'마디를 원본과 견주는 중 · 완성 '+passed.size+'마디':
+        span+' 읽는 중 · 이번 '+shown.length+'마디 · 그 뒤 남은 '+Math.max(0,rest-shown.length)+'마디');
       const images=ids.map(i=>checking?proof[i]:originals.get(i)||pair(source,i,blank,0));
       if(checking)originals.clear();else for(const i of ids)originals.delete(i);
       panel.wait(true);
@@ -1874,6 +1953,7 @@ async function verify(source){
     while(!candidate&&alive()){
       const rest=live.filter(i=>draft[i]==='');
       for(const i of live)if(draft[i]&&!passed.has(i))matches.add(i);
+      step=1;readBars=live.length-rest.length;
       if(!rest.length){matches.clear();break;}   // GP 로 옮긴 뒤 다시 센다
       // 형식이 어긋난 묶음은 반씩 좁혀 그 마디만 가려내고, 지나가면 원래 크기로 보낸다.
       const near=rest.filter(i=>i<=badEnd).length;
@@ -1881,7 +1961,7 @@ async function verify(source){
       // 묶음 경계의 붙임줄을 읽도록 바로 앞 마디도 보여 준다. 그 마디의 답은 쓰지 않는다.
       const lead=draft[before]&&draft[before]!=='?'&&!badBars.has(before)?[before]:[];
       let music;
-      try{music=await request('write',null,false,[...lead,...ids],rest.length);}
+      try{music=await request('write',null,false,[...lead,...ids],rest.length,ids);}
       catch(e){
         if(!alive())return;
         if(!(e.name==='TimeoutError'||e.invalid||e.http===503||badForm(e.message)))throw e;
@@ -1907,6 +1987,7 @@ async function verify(source){
       updateProgress();
     }
     if(!alive())return;
+    readBars=live.length;
     while(alive()){
       if(fix){
         const failed=new Set(fix.issues.map(([id])=>id-1));
@@ -1919,6 +2000,7 @@ async function verify(source){
       }
       needsReview.clear();
       if(!candidate){
+        step=2;
         const result=wholeGp(a,legacyBase||source.bytes,draft,!!legacyBase,meterOverride,offBars,placeholders());
         if(await checkPrintedMeter(result.lengths)){await checkpoint();continue;}
         if(!alive())return;
@@ -1970,7 +2052,6 @@ async function verify(source){
         for(const i of all)(verifiedBars[i]?passed:matches).add(i);
         if(baseline){
           for(const i of unchanged.keys())needsReview.add(i);
-          for(const i of ids)needsReview.add(i);
           status('1차 통과 '+localPass.size+'마디 · 의심 마디 정밀 대조 '+ids.length+'마디 · 미해결 '+unchanged.size+'마디');
         }
         const proof=ids.length?await proofOf(candidate):null;
@@ -2000,7 +2081,7 @@ async function verify(source){
               for(const i of group)if(rejectedIds.has(i))disputed.add(i);else suspects.delete(keys.get(i));
               saveSuspects();
             }
-            for(const i of group)if(!rejectedIds.has(i)){needsReview.delete(i);matches.delete(i);passed.add(i);}
+            for(const i of group)if(rejectedIds.has(i))needsReview.add(i);else{needsReview.delete(i);matches.delete(i);passed.add(i);}
              proofSave(staff,true);
             if(ids.length>batch)await checkpoint();
             break;
@@ -2133,7 +2214,7 @@ async function verify(source){
               stuck=at===stuckAt?stuck+1:0;stuckAt=at;
               const blockedBy=/6\.3|모델|구독|크레딧|버전|로그인|권한|용량|한도|좌표|원본|도우미가 필요|마디 수/.test(e.message);
               if(mode==='smart'&&!mobile&&(transient(e)||(!blockedBy&&stuck<5))){
-                status('도우미 재연결 · 10초 후 저장한 단계부터 자동 재시도','wait');
+                status((transient(e)?'도우미 연결 문제':'오류 · '+String(e.message).slice(0,90))+' · 10초 후 저장한 곳부터 다시 시도'+(stuck?' ('+stuck+'번째)':''),'wait');
                 await pause(10000);
                 if(alive())break;
                 return;

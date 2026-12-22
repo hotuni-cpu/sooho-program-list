@@ -85,7 +85,7 @@ const {chromium,viewerPage}=require('./viewer-browser');
  if(mode==='resume'){
    assert.equal(result.first,25);
    assert.deepEqual(result.calls,[['write',24],['write',25],['write',25],['write',12],['check',24],['check',24],['check',11]]);
-   assert.deepEqual(result.seen.map(t=>+t.match(/1차 확인 (\d+)/)[1]),[25,49,60,60,60],'이어 할 때 받지 않은 마디를 받은 것으로 셈');
+   assert.deepEqual(result.seen.map(t=>+t.match(/읽은 마디 (\d+)/)[1]),[25,49,60,60,60],'이어 할 때 받지 않은 마디를 받은 것으로 셈');
  }
  if(['normal','shrink','resume'].includes(mode)){assert.deepEqual(result.changed,[]);assert.equal(result.note,'');}
  if(mode==='stubborn'){assert.equal(result.fret,12);assert.deepEqual(result.changed,[5]);assert.match(result.note,/AI가 최종 결정한 마디 · 5/);

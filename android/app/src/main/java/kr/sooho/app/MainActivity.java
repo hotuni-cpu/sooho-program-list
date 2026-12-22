@@ -66,7 +66,12 @@ public class MainActivity extends Activity {
     private boolean yellowForeground, yellowPageFailed, yellowRecoveryTried, yellowFallbackStarted, yellowRendererRetried;
     private volatile boolean yellowLocalMode;
     private String yellowLoadingUrl, yellowFailureReason = "";
-    private View yellowErrorView;
+    private View yellowErrorView, yellowNativeMenu;
+    private android.widget.TextView yellowNativeVersion;
+    private boolean yellowNativeVisible, yellowPageShown, yellowClearHistory, yellowMicAsked, yellowMicStarted;
+    private String yellowInitialTarget;
+    private long yellowVisualRequest;
+    private static final String NATIVE_MENU_TAG = "sooho-native-menu";
     private static final String LOCAL_PAGE = "sooho-local";
     private static final String YELLOW_BOOT_SCHEMA = "sooho.yellow.bootSchema";
     private static final String LAUNCH_TAG = "SoohoLaunch";
@@ -152,13 +157,30 @@ public class MainActivity extends Activity {
         /* 새 판 설치 결과로 다시 켜진 경우: 처음 한 번 「업데이트」를 물으면 그 창을 띄우고 기다림, 끝났으면(성공·실패) 평소처럼 */
         Intent gi = getIntent();
         if (openFiles(gi)) { finish(); return; }
+        if (!BuildConfig.CLAUDE) {
+            // Always attach a real Android view BEFORE touching the updater, WebView or microphone.
+            ensureYellowHome();
+            if (gi != null && ACT_INSTALLED.equals(gi.getAction())) {
+                gateDone = true;
+                gateHold = gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999)
+                    == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION;
+                handleInstalled(gi);
+                prepareYellowMic();
+            } else if (saved != null) {
+                gateDone = true;
+                prepareYellowMic();
+            } else {
+                // A slow download, installer permission or missing installer callback cannot hide the list.
+                updateGate();
+            }
+            return;
+        }
         if (gi != null && ACT_INSTALLED.equals(gi.getAction()) && gi.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -999) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
             gateDone = true; gateHold = true; handleInstalled(gi); return;
         }
         // 노란 앱은 자신의 브라우저를 소유한다. cold start에서만 새 판을 확인한다.
         // singleTask인 기존 Activity를 다시 열면 onNewIntent/onResume만 실행된다.
-        if (!BuildConfig.CLAUDE && saved != null) { gateDone = true; proceedOpen(); }
-        else updateGate();
+        updateGate();
     }
 
     @Override
@@ -170,10 +192,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (!BuildConfig.CLAUDE && (yellowNativeVisible || web == null || yellowErrorView != null)) {
+            if (yellowErrorView != null) { returnToYellowHome(); return; }
+            moveTaskToBack(true); return;
+        }
         if (web == null) { super.onBackPressed(); return; }
         if (fsView != null) { web.evaluateJavascript("try{document.exitFullscreen()}catch(e){}", null); return; }
         if (web.canGoBack()) web.goBack();
-        else if (!BuildConfig.CLAUDE) moveTaskToBack(true);
+        else if (!BuildConfig.CLAUDE) returnToYellowHome();
         else super.onBackPressed();
     }
 
@@ -224,7 +250,16 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
-        if (req == REQ_MIC2) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startMicService(); openProgram(); return; }
+        if (req == REQ_MIC2) {
+            if (!BuildConfig.CLAUDE) {
+                if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED && !yellowMicStarted) {
+                    yellowMicStarted = true; startMicService();
+                }
+                ensureYellowHome(); return;
+            }
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) startMicService();
+            openProgram(); return;
+        }
         if (req == REQ_WEBMIC) { PermissionRequest pr = webPerm; webPerm = null; if (pr != null) { if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pr.grant(new String[] { PermissionRequest.RESOURCE_AUDIO_CAPTURE }); else pr.deny(); } return; }
         if (req != REQ_MIC) return;
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
@@ -506,13 +541,19 @@ public class MainActivity extends Activity {
         yellowForeground = false;
         // 다른 앱으로 잠깐 갈 때 WebView를 중지/파괴하거나 페이지를 다시 읽지 않는다.
         super.onPause();
-        try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ }
+        // Avoid initializing a broken WebView provider just to flush cookies when the native menu is open.
+        if (web != null || BuildConfig.CLAUDE) new Thread(() -> { try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception e) { /* 무시 */ } }, "sooho-cookie-flush").start();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         yellowForeground = true;
+        if (!BuildConfig.CLAUDE) {
+            ensureYellowHome();
+            // The menu has already been attached. Re-entering through the launcher must never wait on permission or install.
+            if (!yellowPageShown && yellowNativeMenu != null && yellowErrorView == null) revealYellowHome();
+        }
         if (filesAsking && SystemClock.elapsedRealtime() - filesAskAt > 800) { filesAsking = false; proceedOpen(); return; }
         if (web != null) { updateScreen(); bars(); }
         if (yellowPageFailed) recoverYellow();
@@ -528,6 +569,7 @@ public class MainActivity extends Activity {
         super.onNewIntent(it);
         setIntent(it);
         if (openFiles(it)) return;
+        if (!BuildConfig.CLAUDE) ensureYellowHome();
         if (handleInstalled(it)) return;
         // 홈 아이콘/최근 앱에서 돌아올 때 같은 Activity의 WebView를 그대로 보여 준다.
         // loadUrl, reload, updateGate, finish를 호출하지 않는다.
@@ -541,11 +583,17 @@ public class MainActivity extends Activity {
             Intent confirm = it.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) try { startActivity(confirm); } catch (Exception e) { gateFail(); }
             else gateFail();
-        } else if (st != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+        } else if (st == android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+            gateHold = false;
+            gateDone = true;
+            // The installer can deliver success via a new intent to a previously empty Activity.
+            if (!BuildConfig.CLAUDE) { ensureYellowHome(); prepareYellowMic(); }
+        } else {
             String m = it.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE);
             Toast.makeText(this, "설치가 안 됐어요" + (st == android.content.pm.PackageInstaller.STATUS_FAILURE_CONFLICT || st == android.content.pm.PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ? " — 서명이 달라요. 기존 앱을 지우지 말고 관리자에게 문의하세요" : (m != null ? ": " + m : "")), Toast.LENGTH_LONG).show();
             gateFail();
         }
+        if (!BuildConfig.CLAUDE) ensureYellowHome();
         return true;
     }
     /* ===== 클로드 앱을 처음부터 웹 버전 기반으로 다시 (2026-12-12 15:23 수호: 「apk 버전은 쓰레기야, 처음부터 웹버전 기반으로 다시 만들어」) =====
@@ -556,6 +604,7 @@ public class MainActivity extends Activity {
     boolean gateDone = false, gateHold = false;
     /* 여는 차례: 노란 앱은 마이크 허락 → 마이크 대기 일 → 브라우저, 주황 앱은 바로 브라우저 */
     void proceedOpen() {
+        if (!BuildConfig.CLAUDE) { ensureYellowHome(); prepareYellowMic(); return; }
         if (true) {   // 주황 앱도 같은 길 (12-19 23:18)
             AppLog.add(this, "앱 켬 마이크허락=" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) + " 파일허락=" + MicService.fsOk());
             if (filesAsk()) { AppLog.add(this, "모든 파일 접근 화면 띄움"); return; }   // 돌아오면 onResume 이 이어서 연다
@@ -613,22 +662,160 @@ public class MainActivity extends Activity {
             final int fc = code;
             runOnUiThread(() -> {
                 if (gateDone) return;
-                if (fc <= BuildConfig.VERSION_CODE || isFinishing() || MicService.bandNow()) { go.run(); return; }   // 합주 중에는 설치 없음 (12-16 13:00 수호)
+                if (fc <= BuildConfig.VERSION_CODE || isFinishing() || isDestroyed() || MicService.bandNow()
+                    || (!BuildConfig.CLAUDE && web != null)) { go.run(); return; }   // 합주 중에는 설치 없음 (12-16 13:00 수호)
                 gateDone = true; gateHold = true;
                 downloadInstall(Updater.apk());   // 묻지 않고 바로 (12-16 12:50 수호 「묻지 않고 바로 설치 가능하게」)
             });
         }, "sooho-update").start();
     }
-    void gateFail() { if (gateHold) { gateHold = false; proceedOpen(); } }   // 새 판 설치가 안 되면 지금 판으로 그냥 연다
+    void gateFail() {
+        if (!BuildConfig.CLAUDE) { gateHold = false; ensureYellowHome(); prepareYellowMic(); return; }
+        if (gateHold) { gateHold = false; proceedOpen(); }
+    }   // 새 판 설치가 안 되면 지금 판으로 그냥 연다
     void startMicService() {
         try { Intent it = new Intent(this, MicService.class); if (Build.VERSION.SDK_INT >= 26) startForegroundService(it); else startService(it); } catch (Exception e) { AppLog.add(this, "일 띄우기 실패 " + e.getClass().getSimpleName() + " " + e.getMessage()); /* 못 띄우면 브라우저 마이크로(예전대로) */ }
     }
     void openProgram() {
         if (isFinishing() || isDestroyed()) return;
         if (BuildConfig.CLAUDE) { openInBrowser(); return; }
-        if (web != null) { bars(); return; }
-        try { setupYellow(); }
-        catch (RuntimeException e) { discardYellowWeb(); showYellowError("내장 브라우저 초기화: " + e.getClass().getSimpleName()); }
+        ensureYellowHome();
+    }
+
+    int yellowDp(float dp) { return (int)(dp * getResources().getDisplayMetrics().density + .5f); }
+    void prepareYellowMic() {
+        if (isFinishing() || isDestroyed() || !yellowForeground) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            if (!yellowMicStarted) { yellowMicStarted = true; startMicService(); }
+        } else if (!yellowMicAsked) {
+            yellowMicAsked = true;
+            try { requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_MIC2); }
+            catch (RuntimeException ignored) {}
+        }
+    }
+    static String menuField(String row, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + key + "\\s*:\\s*'([^']*)'").matcher(row);
+        return m.find() ? m.group(1) : "";
+    }
+    int menuNumber(String row, int fallback) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\bnum\\s*:\\s*(\\d+)").matcher(row);
+        try { return m.find() ? Integer.parseInt(m.group(1)) : fallback; } catch (Exception ignored) { return fallback; }
+    }
+    boolean menuHasNumber(String row) { return java.util.regex.Pattern.compile("\\bnum\\s*:\\s*\\d+").matcher(row).find(); }
+    android.widget.TextView yellowText(String text, int size, int color, boolean bold) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText(text); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD);
+        return t;
+    }
+    android.graphics.drawable.GradientDrawable yellowCard(int color, int radius) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(color); d.setCornerRadius(yellowDp(radius)); return d;
+    }
+    void yellowMenuCard(android.widget.LinearLayout list, String number, String emoji, String title, String desc, String color, Runnable action) {
+        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
+        card.setOrientation(android.widget.LinearLayout.HORIZONTAL); card.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        card.setPadding(yellowDp(12), yellowDp(12), yellowDp(12), yellowDp(12));
+        android.graphics.drawable.GradientDrawable bg = yellowCard(0xffffffff, 17);
+        bg.setStroke(yellowDp(1), 0xffe3e9f2); card.setBackground(bg);
+        android.widget.LinearLayout.LayoutParams row = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        row.bottomMargin = yellowDp(9); list.addView(card, row);
+        int accent = 0xff4a7bd0;
+        try { if (!color.isEmpty()) accent = android.graphics.Color.parseColor(color); } catch (IllegalArgumentException ignored) {}
+        android.widget.TextView n = yellowText(number, 17, 0xffffffff, true); n.setGravity(android.view.Gravity.CENTER);
+        n.setBackground(yellowCard(accent, 22));
+        android.widget.LinearLayout.LayoutParams np = new android.widget.LinearLayout.LayoutParams(yellowDp(42), yellowDp(42));
+        np.rightMargin = yellowDp(10); card.addView(n, np);
+        android.widget.TextView icon = yellowText(emoji, 24, 0xff17233a, false);
+        android.widget.LinearLayout.LayoutParams ip = new android.widget.LinearLayout.LayoutParams(-2,-2); ip.rightMargin = yellowDp(10); card.addView(icon, ip);
+        android.widget.LinearLayout words = new android.widget.LinearLayout(this); words.setOrientation(android.widget.LinearLayout.VERTICAL);
+        words.addView(yellowText(title, 17, 0xff152033, true));
+        if (!desc.isEmpty()) words.addView(yellowText(desc, 12, 0xff5d6b7d, false));
+        card.addView(words, new android.widget.LinearLayout.LayoutParams(0,-2,1f));
+        card.addView(yellowText("›", 22, 0xff6b7b92, true));
+        card.setContentDescription(number + " " + title); card.setFocusable(true);
+        card.setOnClickListener(v -> action.run());
+    }
+    void ensureYellowRoot() {
+        if (root != null) return;
+        root = new FrameLayout(this); root.setBackgroundColor(0xfff5f7fb); setContentView(root);
+    }
+    void ensureYellowHome() {
+        if (BuildConfig.CLAUDE || isFinishing() || isDestroyed()) return;
+        ensureYellowRoot();
+        yellowWindowAlive = true;
+        if (yellowNativeMenu == null) {
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+            scroll.setTag(NATIVE_MENU_TAG); scroll.setFillViewport(true); scroll.setBackgroundColor(0xfff5f7fb);
+            android.widget.LinearLayout list = new android.widget.LinearLayout(this);
+            list.setOrientation(android.widget.LinearLayout.VERTICAL);
+            list.setPadding(yellowDp(16), yellowDp(20), yellowDp(16), yellowDp(24)); scroll.addView(list);
+            android.widget.TextView title = yellowText("수호의 프로그램 리스트", 25, 0xff152033, true);
+            title.setGravity(android.view.Gravity.CENTER); list.addView(title);
+            yellowNativeVersion = yellowText("앱 " + appVersion(), 12, 0xff65748a, false);
+            yellowNativeVersion.setGravity(android.view.Gravity.CENTER); yellowNativeVersion.setPadding(0, yellowDp(3), 0, yellowDp(16)); list.addView(yellowNativeVersion);
+            int count = 0, seq = 0;
+            try (java.io.InputStream in = getAssets().open("sooho-web/index.html")) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192]; int n; while ((n = in.read(buf)) != -1) bytes.write(buf, 0, n);
+                String html = bytes.toString("UTF-8");
+                int start = html.indexOf("var PROGRAMS = ["), end = html.indexOf("];", start);
+                if (start < 0 || end < 0) throw new java.io.IOException("program list missing");
+                java.util.regex.Matcher rows = java.util.regex.Pattern.compile("\\{\\s*name\\s*:\\s*'[^']+'[^}]*\\}").matcher(html.substring(start, end));
+                while (rows.find()) {
+                    String row = rows.group(), name = menuField(row,"name"), file = menuField(row,"url");
+                    boolean games = file.isEmpty() && row.contains("url: JAEY_URL");
+                    if (name.isEmpty() || (!games && !file.matches("[A-Za-z0-9][A-Za-z0-9._-]*\\.html")) || "judge.html".equals(file) || "claude.html".equals(file)) continue;
+                    int no = menuHasNumber(row) ? menuNumber(row, 0) : ++seq;
+                    String upgraded = menuField(row,"upgraded");
+                    final Uri destination = Uri.parse(games ? "https://hotuni-cpu.github.io/jay-game-list/" : START_URL + file + ("capture7.html".equals(file) && !upgraded.isEmpty() ? "?v=" + Uri.encode(upgraded) : ""));
+                    String desc = menuField(row,"desc") + (upgraded.isEmpty() ? "" : "\n최종 업그레이드 " + upgraded);
+                    final boolean outside = games;
+                    yellowMenuCard(list, Integer.toString(no), menuField(row,"emoji"), name, desc, menuField(row,"color"), () -> {
+                        if (outside) { try { startActivity(new Intent(Intent.ACTION_VIEW, destination)); } catch (RuntimeException ignored) {} }
+                        else openYellowPage(destination, false);
+                    });
+                    count++;
+                }
+            } catch (Exception e) { android.util.Log.w(LAUNCH_TAG, "native list source " + e.getClass().getSimpleName()); }
+            if (count == 0) yellowMenuCard(list,"1","📖","기타프로 페이지 뷰어","악보 열기 및 재생","", () -> openYellowPage(Uri.parse(START_URL + "viewer.html"), true));
+            yellowMenuCard(list,"↗","🌐","기존 웹 목록","앱 안에서 기존 화면 열기","", () -> openYellowPage(Uri.parse(START_URL), true));
+            yellowNativeMenu = scroll;
+            root.addView(scroll, new FrameLayout.LayoutParams(-1,-1));
+            yellowNativeVisible = true;
+            android.util.Log.i(LAUNCH_TAG, "native menu ready items=" + count + " activity=" + System.identityHashCode(this));
+        }
+        if (!yellowPageShown && yellowErrorView == null) revealYellowHome();
+    }
+    void revealYellowHome() {
+        if (yellowNativeMenu == null) return;
+        yellowNativeVisible = true; yellowNativeMenu.setVisibility(View.VISIBLE); yellowNativeMenu.bringToFront();
+    }
+    void returnToYellowHome() {
+        yellowHandler.removeCallbacks(yellowTimeout);
+        yellowVisualRequest++;
+        yellowLoadingUrl = null; yellowInitialTarget = null; yellowPageShown = false;
+        yellowPageFailed = false; yellowRecoveryTried = false; yellowFallbackStarted = false;
+        if (yellowErrorView != null && root != null) { root.removeView(yellowErrorView); yellowErrorView = null; }
+        if (web != null) { try { web.stopLoading(); web.loadUrl("about:blank"); } catch (RuntimeException ignored) {} }
+        ensureYellowHome(); revealYellowHome();
+        if (yellowNativeVersion != null) yellowNativeVersion.setText("앱 " + appVersion());
+    }
+    void openYellowPage(Uri target, boolean local) {
+        if (!isProgramUrl(target) || isFinishing() || isDestroyed()) return;
+        ensureYellowHome(); revealYellowHome();
+        if (yellowErrorView != null) { root.removeView(yellowErrorView); yellowErrorView = null; }
+        yellowPageShown = false; yellowFallbackStarted = false; yellowPageFailed = false;
+        yellowRecoveryTried = false; yellowRendererRetried = false; yellowClearHistory = true;
+        yellowInitialTarget = local ? localYellowUrl(target) : freshYellowUrl(target);
+        if (yellowNativeVersion != null) yellowNativeVersion.setText("앱 " + appVersion() + " · 내부 화면 연결");
+        prepareYellowMic();
+        try {
+            if (web == null) setupYellow();
+            else loadYellow(yellowInitialTarget);
+        } catch (RuntimeException e) {
+            discardYellowWeb(); showYellowError("내장 브라우저 초기화: " + e.getClass().getSimpleName());
+        }
     }
 
     void openInBrowser() {
@@ -733,11 +920,21 @@ public class MainActivity extends Activity {
     }
     void yellowReady(WebView v, String url) {
         if (v != web || yellowPageFailed || yellowFallbackStarted || !sameYellowDocument(url, yellowLoadingUrl)) return;
-        yellowHandler.removeCallbacks(yellowTimeout);
-        v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
-        if (yellowRecoveryTried) { v.clearHistory(); yellowRecoveryTried = false; }
-        rememberYellowPage(url);
-        android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
+        // A DOM callback alone does not guarantee a rendered frame. Keep the Android list visible
+        // until WebView reports the visual state is ready to draw.
+        final long request = ++yellowVisualRequest;
+        v.postVisualStateCallback(request, new WebView.VisualStateCallback() {
+            @Override public void onComplete(long id) {
+                if (id != yellowVisualRequest || v != web || yellowPageFailed || yellowFallbackStarted || !sameYellowDocument(url, yellowLoadingUrl)) return;
+                yellowHandler.removeCallbacks(yellowTimeout);
+                v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+                if (yellowRecoveryTried || yellowClearHistory) { v.clearHistory(); yellowRecoveryTried = false; yellowClearHistory = false; }
+                rememberYellowPage(url);
+                yellowPageShown = true; yellowNativeVisible = false;
+                if (yellowNativeMenu != null) yellowNativeMenu.setVisibility(View.GONE);
+                android.util.Log.i(LAUNCH_TAG, "ready local=" + yellowLocalMode + " instance=" + System.identityHashCode(v));
+            }
+        });
     }
     void failYellowPage(WebView v, String reason) {
         if (v != web || yellowFallbackStarted || yellowPageFailed) return;
@@ -753,6 +950,7 @@ public class MainActivity extends Activity {
         if (web == null) {
             if (!yellowRendererRetried) {
                 yellowRendererRetried = true;
+                yellowInitialTarget = localYellowUrl(Uri.parse(START_URL));
                 try { setupYellow(); } catch (RuntimeException e) { discardYellowWeb(); showYellowError("내장 화면 재생성: " + e.getClass().getSimpleName()); }
             } else showYellowError(yellowFailureReason);
             return;
@@ -774,6 +972,7 @@ public class MainActivity extends Activity {
     }
     void loadYellow(String url) {
         yellowHandler.removeCallbacks(yellowTimeout);
+        yellowVisualRequest++;
         web.stopLoading();
         yellowLoadingUrl = url;
         yellowLocalMode = "1".equals(Uri.parse(url).getQueryParameter(LOCAL_PAGE));
@@ -790,11 +989,13 @@ public class MainActivity extends Activity {
     void showYellowError(String reason) {
         if (isFinishing() || isDestroyed()) return;
         yellowFallbackStarted = true;
+        yellowVisualRequest++;
+        yellowPageShown = false;
         yellowHandler.removeCallbacks(yellowTimeout);
         android.util.Log.w(LAUNCH_TAG, "embedded recovery panel: " + reason);
         AppLog.add(this, "노란 앱 내장 복구 화면: " + reason);
         // Keep the app itself on screen. Chrome is only an explicit user choice.
-        if (root == null) { root = new FrameLayout(this); setContentView(root); }
+        ensureYellowHome();
         if (web != null) try { web.stopLoading(); } catch (RuntimeException ignored) {}
         if (yellowErrorView != null) root.removeView(yellowErrorView);
         android.widget.LinearLayout panel = new android.widget.LinearLayout(this);
@@ -809,14 +1010,7 @@ public class MainActivity extends Activity {
         message.setText("내장 브라우저를 다시 열어 주세요.\n" + reason + " · 앱 " + appVersion());
         message.setTextSize(16); message.setPadding(0, 16, 0, 20); panel.addView(message);
         android.widget.Button retry = new android.widget.Button(this); retry.setText("앱 안에서 프로그램 목록 열기");
-        retry.setOnClickListener(v -> {
-            root.removeView(panel); yellowErrorView = null;
-            yellowFallbackStarted = false; yellowPageFailed = false; yellowRecoveryTried = false; yellowRendererRetried = false;
-            try {
-                if (web == null) setupYellow();
-                else loadYellow(localYellowUrl(Uri.parse(START_URL)));
-            } catch (RuntimeException e) { discardYellowWeb(); showYellowError("내장 브라우저: " + e.getClass().getSimpleName()); }
-        });
+        retry.setOnClickListener(v -> returnToYellowHome());
         panel.addView(retry);
         android.widget.Button external = new android.widget.Button(this); external.setText("크롬으로 직접 열기");
         external.setOnClickListener(v -> openInBrowser()); panel.addView(external);
@@ -830,7 +1024,11 @@ public class MainActivity extends Activity {
     }
     boolean yellowNavigation(WebView v, Uri u, boolean mainFrame, boolean gesture) {
         if (u == null) return true;
-        if (isProgramUrl(u)) return false;
+        if (isProgramUrl(u)) {
+            if (mainFrame && yellowIsHome(u) && !sameYellowDocument(u.toString(), yellowLoadingUrl)
+                && !"1".equals(u.getQueryParameter(LOCAL_PAGE))) { returnToYellowHome(); return true; }
+            return false;
+        }
         String scheme = u.getScheme() == null ? "" : u.getScheme();
         if ("intent".equals(scheme)) {
             // 프로그램의 기존 intent://files 및 intent://download11 링크만 받는다.
@@ -865,11 +1063,11 @@ public class MainActivity extends Activity {
     void setupYellow() {
         if (web != null || isFinishing()) return;
         yellowWindowAlive = true;
+        ensureYellowHome();
         web = new WebView(this);
         android.util.Log.i(LAUNCH_TAG, "created instance=" + System.identityHashCode(web));
-        root = new FrameLayout(this);
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
+        root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1));
+        revealYellowHome();
         bars();
         updateScreen();
         WebSettings s = web.getSettings();
@@ -898,6 +1096,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
                 if (v != web || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))) return;
+                yellowVisualRequest++;
                 yellowLoadingUrl = url;
                 yellowLocalMode = "1".equals(Uri.parse(url).getQueryParameter(LOCAL_PAGE));
                 yellowPageFailed = false;
@@ -907,8 +1106,8 @@ public class MainActivity extends Activity {
             @Override public void onPageCommitVisible(WebView v, String url) {
                 if (v != web || yellowPageFailed || yellowFallbackStarted || !isProgramUrl(Uri.parse(url))
                     || !sameYellowDocument(url, yellowLoadingUrl)) return;
-                // Home is ready only when the real program list exists. Other pages can mark visible content now.
-                if (!yellowIsHome(Uri.parse(url))) yellowReady(v, url);
+                // A visible frame without document content (a white error page) is not readiness.
+                // onPageFinished validates document content and requests a rendered frame instead.
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError error) {
                 if (r.isForMainFrame() && sameYellowDocument(r.getUrl().toString(), yellowLoadingUrl)) failYellowPage(v, "network " + error.getErrorCode());
@@ -929,7 +1128,13 @@ public class MainActivity extends Activity {
                         if ("true".equals(result)) yellowReady(v, url);
                         else failYellowPage(v, "프로그램 목록이 표시되지 않음");
                     });
-                } else yellowReady(v, url);
+                } else {
+                    v.evaluateJavascript("Boolean(document.body && (document.body.innerText.trim().length || document.querySelector('canvas,svg,iframe'))) ", result -> {
+                        if (v != web || !sameYellowDocument(url, yellowLoadingUrl) || yellowPageFailed) return;
+                        if ("true".equals(result)) yellowReady(v, url);
+                        else failYellowPage(v, "프로그램 내용이 표시되지 않음");
+                    });
+                }
                 // 복원된 내장 탭도 기존 앱 마이크·플래시·곡 폴더 연결 표시를 유지한다.
                 v.evaluateJavascript("try{sessionStorage.setItem('sooho.appMic','1');sessionStorage.setItem('sooho.appPkg',"
                     + org.json.JSONObject.quote(getPackageName()) + ");sessionStorage.setItem('sooho.appId',"
@@ -938,13 +1143,13 @@ public class MainActivity extends Activity {
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
                 // OS가 렌더러를 종료한 예외 상황만 새 WebView로 복구한다.
                 if (v != web) return true;
-                if (root != null) root.removeAllViews();
+                if (root != null) { root.removeView(v); if (fsView != null) root.removeView(fsView); }
                 if (fileCb != null) { fileCb.onReceiveValue(null); fileCb = null; }
                 fsView = null; fsCb = null; yellowDownloadToken = null;
                 web = null; v.destroy();
                 yellowPageFailed = true; yellowFailureReason = "내장 브라우저 렌더러 종료";
                 yellowHandler.removeCallbacks(yellowTimeout);
-                if (yellowForeground) recoverYellow();
+                if (yellowForeground) { revealYellowHome(); recoverYellow(); }
                 return true;
             }
         });
@@ -1044,10 +1249,11 @@ public class MainActivity extends Activity {
                 ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).enqueue(r);
             } catch (Exception e) { Toast.makeText(this, "받지 못했어요: " + name, Toast.LENGTH_LONG).show(); }
         });
-        String start = yellowRendererRetried ? localYellowUrl(Uri.parse(START_URL)) : yellowStartUrl();
+        String start = yellowInitialTarget == null ? localYellowUrl(Uri.parse(START_URL)) : yellowInitialTarget;
         loadYellow(start);
     }
 
     void dlDone(String name, String where) { runOnUiThread(() -> Toast.makeText(this, where.isEmpty() ? "저장하지 못했어요: " + name : "저장했어요: " + where, Toast.LENGTH_LONG).show()); }
 
 }
+

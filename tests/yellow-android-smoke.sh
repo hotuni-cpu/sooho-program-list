@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 APK="${1:?APK required}"
-# The test is deliberately offline: it must not contact the real shared score or ensemble server.
+OLD="${2:-}"
+# Stay offline: never contact the real score or ensemble server.
 adb root
 adb wait-for-device
 adb shell 'iptables -I OUTPUT 1 ! -o lo -j REJECT'
@@ -9,37 +10,77 @@ adb shell 'ip6tables -I OUTPUT 1 ! -o lo -j REJECT'
 adb shell cmd connectivity airplane-mode enable || true
 adb shell svc wifi disable || true
 adb shell svc data disable || true
-adb install -g "$APK"
+if [[ -n "$OLD" && -f "$OLD" ]]; then
+  adb install -g "$OLD"
+  adb shell am start -W -n kr.sooho.app/.MainActivity
+  sleep 3
+  echo 'Testing previous APK -> corrected APK upgrade'
+else
+  adb install -g "$APK"
+  echo 'Testing package replacement with current APK'
+fi
+adb install -r -g "$APK"
 adb logcat -c
-adb shell am start -W -n kr.sooho.app/.MainActivity
-for n in $(seq 1 50); do
-  if adb logcat -d -s SoohoLaunch:I | grep -q 'ready local=true'; then break; fi
-  sleep 1
-done
+current_menu() {
+  adb shell uiautomator dump /sdcard/sooho-ui.xml >/dev/null
+  adb pull /sdcard/sooho-ui.xml /tmp/sooho-ui.xml >/dev/null
+  grep -q '수호의 프로그램 리스트' /tmp/sooho-ui.xml
+  grep -q '기타프로 페이지 뷰어' /tmp/sooho-ui.xml
+}
+# Exercise the install-success launch which previously left the Activity empty.
+adb shell am force-stop kr.sooho.app
+adb shell am start -W -n kr.sooho.app/.MainActivity -a kr.sooho.app.INSTALLED --ei android.content.pm.extra.STATUS 0
+sleep 2
+current_menu
+# Pending user action without confirmation Intent must not produce a blank screen either.
+adb shell am start -W -n kr.sooho.app/.MainActivity -a kr.sooho.app.INSTALLED --ei android.content.pm.extra.STATUS -1
+sleep 2
+current_menu
+adb shell input keyevent KEYCODE_HOME
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n kr.sooho.app/.MainActivity
+sleep 2
+current_menu
 logs="$(adb logcat -d -s SoohoLaunch:I)"
 printf '%s\n' "$logs"
+grep -q 'native menu ready items=10' <<<"$logs"
+if grep -q 'created instance=' <<<"$logs"; then echo 'WebView created before native list selection'; exit 1; fi
+echo 'PASS: actual native list displayed after package replacement, success/pending intents and launcher resume.'
+# Tap real native list card and wait for the actual content-backed WebView frame.
+coords="$(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+for node in ET.parse('/tmp/sooho-ui.xml').iter('node'):
+    if '기타프로 페이지 뷰어' in node.get('content-desc',''):
+        a,b,c,d=map(int,re.findall(r'\d+',node.get('bounds','')))
+        print((a+c)//2,(b+d)//2)
+        break
+else:
+    raise SystemExit('Viewer card absent')
+PY
+)"
+adb shell input tap $coords
+for n in $(seq 1 65); do
+  logs="$(adb logcat -d -s SoohoLaunch:I)"
+  if grep -q 'ready local=true' <<<"$logs"; then break; fi
+  sleep 1
+done
+printf '%s\n' "$logs"
 grep -q 'ready local=true' <<<"$logs"
-current="$(adb shell dumpsys activity activities)"
-foreground="$(grep -E 'topResumedActivity|mResumedActivity' <<<"$current" || true)"
-printf 'Initial foreground: %s\n' "$foreground"
-grep -q 'kr.sooho.app/.MainActivity' <<<"$foreground"
-# Android may recreate the Activity during initial device configuration. Measure the
-# stabilized, ready renderer; returning from Home must not create another instance.
 before="$(grep -c 'created instance=' <<<"$logs")"
 ready="$(grep 'ready local=true instance=' <<<"$logs" | tail -1)"
 last_created="$(grep 'created instance=' <<<"$logs" | tail -1)"
 test "${ready##*instance=}" = "${last_created##*instance=}"
 test "$before" -ge 1
-echo "Stable ready instance: ${ready##*instance=} (initial creations: $before)"
+adb shell uiautomator dump /sdcard/sooho-viewer.xml >/dev/null
+adb pull /sdcard/sooho-viewer.xml /tmp/sooho-viewer.xml >/dev/null
+grep -q 'android.webkit.WebView' /tmp/sooho-viewer.xml
 adb shell input keyevent KEYCODE_HOME
 sleep 2
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n kr.sooho.app/.MainActivity
 sleep 2
 after="$(adb logcat -d -s SoohoLaunch:I)"
-printf '%s\n' "$after"
 test "$(grep -c 'created instance=' <<<"$after")" -eq "$before"
 current="$(adb shell dumpsys activity activities)"
 foreground="$(grep -E 'topResumedActivity|mResumedActivity' <<<"$current" || true)"
 printf 'After Home > icon foreground: %s\n' "$foreground"
 grep -q 'kr.sooho.app/.MainActivity' <<<"$foreground"
-echo 'PASS: official program menu rendered inside the APK while offline; launcher reused the same WebView.'
+echo 'PASS: offline viewer rendered in the same internal WebView and launcher reused it.'

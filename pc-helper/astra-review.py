@@ -469,7 +469,7 @@ def validate_whole(body):
     validate_issues(body.get('issues',[]),len(meters))
     if 'repair' in body:
         require(body['whole']=='write','교정 작업 형식 오류')
-        whole_answer({'whole':'write','meters':meters},{'bars':body['repair']})
+        whole_answer({'whole':'write','meters':meters},{'bars':body['repair']},strict=True)
     if 'refine' in body:
         previous=body['refine']
         require('repair' in body and isinstance(previous,list) and len(previous)==len(meters)
@@ -547,7 +547,7 @@ def whole_payload(body):
     return payload
 
 
-def whole_answer(body,answer):
+def whole_answer(body,answer,strict=False):
     ids=list(range(1,len(body['meters'])+1))
     require(isinstance(answer,dict),'곡 전체 응답 형식 오류')
     if body['whole']=='meter':
@@ -569,6 +569,16 @@ def whole_answer(body,answer):
             items=answer.get('issues')
         return dict(ok=True,model=MODEL,issues=validate_issues(items,len(ids)),checked=ids)
     bars=answer.get('bars')
+    if not strict:
+        # One malformed or missing measure must not discard the whole batch. It is reread separately.
+        require(isinstance(bars,list),'전체 악보 마디 번호 또는 음표 형식 확인 실패')
+        found={}
+        for b in bars:
+            if isinstance(b,list) and len(b)==2 and type(b[0]) is int and b[0] in ids and isinstance(b[1],str):
+                text=b[1].strip().strip('|').strip()
+                found.setdefault(b[0],text if re.fullmatch(r'[a-zA-Z0-9 .:(){}+~<>_#-]{1,4096}',text) else '?')
+        require(any(t!='?' for t in found.values()) or len(ids)==1,'전체 악보 마디 번호 또는 음표 형식 확인 실패')
+        bars=[[n,found.get(n,'?')] for n in ids]
     require(isinstance(bars,list) and len(bars)==len(ids) and all(isinstance(b,list) and len(b)==2 and
         type(b[0]) is int and b[0]==n and isinstance(b[1],str) and 0<len(b[1])<=4096 and
         re.fullmatch(r'[a-zA-Z0-9 .:(){}?+~<>_#-]+',b[1]) for n,b in zip(ids,bars)),'전체 악보 마디 번호 또는 음표 형식 확인 실패')

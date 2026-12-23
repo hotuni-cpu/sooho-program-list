@@ -91,11 +91,11 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   assert.deepEqual(guitar.chords.map(c=>c[0]),['G7']);
   await choose('드럼','드럼');
   const solo=await inspect();
-  assert.deepEqual(solo.chords,[]);
+  assert.deepEqual(solo.chords.map(c=>c[0]).sort(),['A7','B7','Dm']);   // 드럼도 단독이면 같은 코드
   assert.equal(solo.rests.length,8);
   assert(solo.rests.every(x=>Math.abs(x[1]-Math.max(...solo.hits.map(h=>h[1])))<13));
   assert.deepEqual(await page.evaluate(()=>testPart.S.score.tracks.map(t=>t.staves[0].bars[0].voices[0].beats[0].text)),['C','G7','Dm','F#']);
   assert.deepEqual(errors,[]);
-  console.log('PASS 단독 베이스 계이름, 드럼 코드 숨김과 단독 기타 코드 표시, 연주 지시와 원래 코드 보존');
+  console.log('PASS 단독 베이스 계이름, 단독 드럼·기타의 공유 코드 표시, 연주 지시와 원래 코드 보존');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

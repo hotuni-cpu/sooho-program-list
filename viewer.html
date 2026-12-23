@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 18:29">
+  <meta name="sooho-upgrade" content="2026-12-23 18:54">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -18255,6 +18255,8 @@ const GPV_BOOST = (() => {
   const DBT = { key: '', data: null };
   function dbKey() { return recHash((AUX.name || '') + '|' + (AUX.bytes ? AUX.bytes.length : 0) + '|f0'); }   // '|f0' = 큰 모델(final0)로 다시 찾게 예전(작은 모델) 결과와 열쇠를 가름 (12-08)
   function dbOk(o) { return !!(o && Array.isArray(o.downs) && o.downs.length >= 8 && Array.isArray(o.beats)); }
+  function dbSharp(o, a) { try { return Object.assign({}, window.Downbeat.sharpen(o, a.mono, a.sr), { v: 2 }); } catch (e) { console.warn('박 시각 다듬기', e); return o; } }
+  function dbKeep(k, o) { try { localStorage.setItem('gpv.dbeat.' + k, JSON.stringify(o)); } catch (e) { /* 무시 */ } try { const H = window.AIHelp; if (H && H.docSet) H.docSet('dbeat/' + k, o).catch(() => {}); } catch (e) { /* 무시 */ } }
   async function dbGet(getMono,allowShort=false) {
     const k = dbKey(), lk = 'gpv.dbeat.' + k;
     if (DBT.key === k && DBT.data) return DBT.data;
@@ -18268,7 +18270,7 @@ const GPV_BOOST = (() => {
     if (!o) {
       if (!getMono) return null;
       try {
-        if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=2', 'Downbeat');
+        if (!window.Downbeat) await loadScriptOnce('downbeat.js?v=3', 'Downbeat');
         const a = await getMono(); if (!a || !a.mono) return null;
         busy('마디 첫 박자를 찾는 중… (처음 한 번만, 곡 길이에 따라 수십 초)'); await new Promise(r => setTimeout(r, 30));
         const r = await window.Downbeat.run(a.mono, a.sr, { maxSec: 1800 /* 2026-12-08 수호: 「시간은 늦어도 상관없어, 정확도가 더 중요해」 → 느린 기기도 끝까지 계산한다(전에는 2분 반을 넘길 것 같으면 그만둠) */, onProgress: p => { try { busy('마디 첫 박자를 찾는 중… ' + Math.round(p * 100) + '%'); } catch (e) { /* 무시 */ } } });
@@ -18276,18 +18278,23 @@ const GPV_BOOST = (() => {
         o = { v: 1, beats: r.beats.map(rd), downs: r.downs.map(rd), ms: r.ms, at: Date.now() };
         try { auxLog({ ev: 'dbeat', ms: r.ms, beats: o.beats.length, downs: o.downs.length, inline: !!r.inline }); } catch (e) { /* 무시 */ }
         if (!dbOk(o)) return allowShort && o.beats.length>=4 ? o : null;
-        try { localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ }
-        try { const H = window.AIHelp; if (H && H.docSet) H.docSet('dbeat/' + k, o).catch(() => {}); } catch (e) { /* 무시 */ }
+        o = dbSharp(o, a);
+        dbKeep(k, o);
       } catch (e) { console.warn('첫 박자 찾기', e); if (e && e.code === 'slow') { try { localStorage.setItem(lk + '.no', String(Date.now())); } catch (e2) { /* 무시 */ } }
         try { auxLog({ ev: 'dbeat-fail', msg: String((e && e.message) || e).slice(0, 120) }); } catch (e2) { /* 무시 */ } return null; }
     }
+    // 전에 0.02초 칸으로 적어 둔 결과는 신경망을 다시 돌리지 않고 소리로만 다듬는다.
+    if (o.v !== 2 && getMono) try {
+      if (!window.Downbeat?.sharpen) await loadScriptOnce('downbeat.js?v=3', 'Downbeat');
+      const a = await getMono(); if (a && a.mono && dbKey() === k) { o = dbSharp(o, a); dbKeep(k, o); }
+    } catch (e) { console.warn('박 시각 다듬기', e); }
     DBT.key = k; DBT.data = o; return o;
   }
   /* 첫 박자 결과를 공유 곡에 같이 실어 보낸다 (2026-12-15 15:49 수호 화면: 휴대폰 깃허브 버전에서 곡을 열 때 「마디 첫 박자를 찾는 중… 25% · 남은 약 33초」, 「빠른 시작 되도록」).
      첫 박자는 음원만 듣고 찾는 것이라 같은 음원이면 답이 같은데, 깃허브 버전은 기기끼리 기록을 나눌 곳이 없어 기기·브라우저마다 한 번씩 수십 초 계산했다.
      올릴 때 정보에 dbeat 로 넣고(dbPeek), 받을 때 이 기기 기록(gpv.dbeat.<음원>)에 넣어 둔다(dbSeed) → 받은 기기는 계산하지 않는다 */
-  function dbPeek() { try { const k = dbKey(); const o = DBT.key === k && DBT.data ? DBT.data : JSON.parse(localStorage.getItem('gpv.dbeat.' + k) || 'null'); return dbOk(o) ? { v: 1, beats: o.beats, downs: o.downs, ms: o.ms || 0, at: o.at || 0 } : null; } catch (e) { return null; } }
-  function dbSeed(name, size, o) { if (!dbOk(o) || !name || !size) return; const lk = 'gpv.dbeat.' + recHash(name + '|' + size + '|f0'); try { if (!dbOk(JSON.parse(localStorage.getItem(lk) || 'null'))) localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ } }
+  function dbPeek() { try { const k = dbKey(); const o = DBT.key === k && DBT.data ? DBT.data : JSON.parse(localStorage.getItem('gpv.dbeat.' + k) || 'null'); return dbOk(o) ? { v: o.v || 1, ...(o.line ? { even: o.even, line: o.line } : {}), beats: o.beats, downs: o.downs, ms: o.ms || 0, at: o.at || 0 } : null; } catch (e) { return null; } }
+  function dbSeed(name, size, o) { if (!dbOk(o) || !name || !size) return; const lk = 'gpv.dbeat.' + recHash(name + '|' + size + '|f0'); try { const h = JSON.parse(localStorage.getItem(lk) || 'null'); if (!dbOk(h) || (o.v || 1) > (h.v || 1)) localStorage.setItem(lk, JSON.stringify(o)); } catch (e) { /* 무시 */ } }
   const dbMono = () => auxDecode(AUX.bytes).then(b => ({ mono: auxMonoOf(b), sr: b.sampleRate }));
   function dbNear(a, t) { let lo = 0, hi = a.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (a[m] <= t) lo = m; else hi = m; } return Math.abs(a[lo] - t) <= Math.abs(a[hi] - t) ? a[lo] : a[hi]; }
   /* 마디 줄(P0: 마디마다 소리의 몇 초, 끝 포함) → 「첫 박」 위로. 가운데 마디에서 시작해 앞뒤로 한 마디씩 따라간다(앞부터 맞추지 않는다 — 12-08 수호).
@@ -21918,7 +21925,7 @@ const GPV_BOOST = (() => {
     }
     const fine=p.querySelector('[data-a="micro-sync"]');
     if(fine){
-      fine.textContent='🎚 AI 미세 싱크 · '+syncPartLabel(i)+' 전체 마디';
+      fine.textContent='🎚 AI 미세 싱크 · 음원 기준 · 모든 파트';
       fine.disabled=!AUX.sync||!AUX.bytes;
       p.querySelector('[data-a="micro-back"]').hidden=!microValid();
     }
@@ -21967,6 +21974,8 @@ const GPV_BOOST = (() => {
   // 현재 마디와 박의 대응은 그대로 두고 Beat This!의 가까운 박만 대조한다.
   function microGrid(T,P,old,D,env,skip){
     const bars=T.bars.concat(T.end), grid=[], nodes=[], beats=D?.beats||[];
+    // 빠르기가 고른 곡: 다듬은 박이 곧은 줄이므로 그 줄에서 가장 가까운 박을 쓴다(쉬는 마디도 같은 줄).
+    const line=D?.even&&Array.isArray(D.line)&&D.line[1]>.2?D.line:null;
     let cursor=0;
     for(let j=0;j<P.length-1;j++){
       const count=bars[j+1]-bars[j], prior=old?.[j];
@@ -21977,7 +21986,14 @@ const GPV_BOOST = (() => {
         while(cursor<beats.length&&beats[cursor]<t-.08)cursor++;
         const limit=Math.min(.080,.12*(P[j+1]-P[j])/n);
         let d=null;
-        if(j>=skip&&t>=0&&t<env.length/100){
+        if(line&&j>=skip){
+          // 악보의 한 박이 음원 박의 1배·2배·반박일 때만(6/8 처럼 어긋나는 박은 마디 첫 박만) 줄에 놓는다.
+          const r=(P[j+1]-P[j])/n/line[1],whole=[1,2].some(q=>Math.abs(r/q-1)<.06),half=Math.abs(r/.5-1)<.06;
+          if(whole||half||!k&&Math.abs(r*n-Math.round(r*n))<.12){
+            const u=half?line[1]/2:line[1],v=line[0]+Math.round((t-line[0])/u)*u-t;
+            if(Math.abs(v)<=limit)d=v;
+          }
+        }else if(j>=skip&&t>=0&&t<env.length/100){
           for(let a=cursor;a<beats.length&&beats[a]<=t+limit;a++){
             const v=beats[a]-t;
             if(Math.abs(v)<=limit&&(d===null||Math.abs(v)<Math.abs(d)))d=v;
@@ -21993,6 +22009,14 @@ const GPV_BOOST = (() => {
       return Math.max(env[a-1]||0,env[a]||0,env[a+1]||0);
     }
     let moved=0,max=0;
+    if(line){
+      for(const {j,k,t,d} of nodes)if(d!==null&&Math.abs(d)>=.002){grid[j][k]=t+d;if(Math.abs(d)>=.005)moved++;max=Math.max(max,Math.round(Math.abs(d)*1000));}
+      const pts=grid.map(row=>row[0]),z=P.at(-1),e=line[0]+Math.round((z-line[0])/line[1])*line[1];
+      pts.push(Math.abs(e-z)<=.08?e:z);
+      const all=grid.flat().concat(pts.at(-1));
+      if(all.every((v,i)=>!i||v>all[i-1]))return {pts,grid,moved,max};
+      return {pts:P,grid,moved:0,max:0};
+    }
     for(const [a,{j,k,t,d}] of nodes.entries()){
       if(d===null||Math.abs(d)<.009||!peak)continue;
       const prev=nodes[a-1],next=nodes[a+1];
@@ -22010,6 +22034,57 @@ const GPV_BOOST = (() => {
     return microEdit&&microEdit.score===S.score&&microEdit.audio===AUX.bytes&&microEdit.scope===syncScopeIndex()&&
       microEdit.sync===AUX.sync&&microEdit.sig===repairSignature(AUX.sync);
   }
+  /* 싱크의 기준은 음원 (2026-12-23 18:50 수호: 「싱크는 음원을 기준으로 해야 각기 다른 파트들 악보가 붙어도 기준이 될 수 있어, 한 파트의 악보가 기준이 되면 안 돼」).
+     음원에서 구한 박(악보를 보지 않음)에 공통 마디 시각을 올리고, 파트마다 따로 두던 시각은 없애 모두 그 하나를 쓴다.
+     마디 줄이 박에서 0.08초 넘게 벗어난 곳이 많으면(자리를 잘못 찾은 싱크) null — 부른 쪽이 예전 방법으로 찾는다. 완료한 파트의 따로 둔 시각은 그 파트를 직접 고른 때만 바꾼다. */
+  async function audioGrid(current,scope){
+    const score=S.score,base=AUX.sync,buf=await auxDecode(AUX.bytes);
+    if(!current())return null;
+    const env=auxEnvelope(buf).env,D=await dbGet(()=>({mono:auxMonoOf(buf),sr:buf.sampleRate}),true);
+    if(!current()||D?.v!==2||!D.beats?.length)return null;
+    if(score.__tfBase)auxTempoFit(score,null);
+    const T=auxScoreTimes(score),n=T.bars.length,P=Array.from({length:n+1},(_,j)=>auxBarAt(base,T,j)),skip=base.skipHead||0;
+    let near=0,all=0;
+    const line=D.even&&D.line;
+    for(let j=skip;j<n;j++){
+      if(P[j]<D.beats[0]-.1||P[j]>D.beats.at(-1)+.1)continue;
+      all++;
+      const t=line?line[0]+Math.round((P[j]-line[0])/line[1])*line[1]:dbNear(D.beats,P[j]);
+      if(Math.abs(t-P[j])<=.08)near++;
+    }
+    if(all<4||near<all*.85)return null;
+    const prior=base.beats?.map((row,j)=>row?.length&&base.pts?row.map(t=>P[j]+t-base.pts[j]):null);
+    const r=microGrid(T,P,prior,D,env,skip),rd=v=>Math.round(v*1000)/1000,bs=T.barSec.concat([T.endSec]);
+    const next={...base,pts:r.pts.map(rd),beats:r.grid.map(row=>row.length>1?row.map(rd):null),off:rd(r.pts[0]),nudge:0,shifts:[],refined:1,meas:1,meas2:1,db:1};
+    delete next.bars;
+    if(next.pts[n]>next.pts[0])next.bpm=Math.round(T.bpm*(bs[n]-bs[0])/(next.pts[n]-next.pts[0])*100)/100;
+    const parts={...base.drumParts},dropped=[];
+    for(const k of Object.keys(parts))if(+k===scope||!partCompleted(base,+k)){delete parts[k];dropped.push(+k);}
+    if(Object.keys(parts).length)next.drumParts=parts;else delete next.drumParts;
+    const done=keepCompletion(base,next,scope>=0?scope:undefined);
+    if(syncIsOk(base))done.okSig=syncSigOf(done);
+    return {sync:done,T,D,moved:r.moved,max:r.max,dropped};
+  }
+  function useCommon(sync,T,message){
+    const score=S.score;
+    if(score.__tfBase)auxTempoFit(score,null);
+    AUX.sync=sync;auxBarBpm(sync,T||auxScoreTimes(score),true);auxApply(score,sync);
+    S.mixToken++;S.synthKey='';S.synthL=S.synthR=S.synMemUrl=null;
+    if(S.sound==='mix'){S.mixReady=false;scheduleMix(0);}
+    auxSave();busy(null);auxRerender();drumSyncPanel();drawCursor(S.lastTick||0);
+    if(message)toast(message,6000);
+  }
+  // 공통 시각을 음원에 맞춘다. 했으면 true, 음원 박을 믿기 어려우면 false.
+  async function audioSync(current,scope){
+    const base=AUX.sync,score=S.score,audio=AUX.bytes,R=await audioGrid(current,scope);
+    if(!R||!current())return false;
+    if(!R.moved&&!R.dropped.length){syncReviewStatus('음원 기준 · 이미 맞음');toast('마디 첫 박이 이미 음원에 맞아 그대로 두었어요.');return true;}
+    const msg='음원 기준 · '+(R.D.even?'♩ = '+(60/R.D.line[1]).toFixed(1)+' · ':'')+R.T.bars.length+'마디 · '+R.moved+'박 조정 · 최대 '+R.max+'ms';
+    useCommon(R.sync,R.T,msg+' · 모든 파트에 적용 · 들어보고 싱크 완료를 누르세요.');
+    microEdit={score,audio,scope,common:base,sync:AUX.sync,sig:repairSignature(AUX.sync)};
+    drumSyncPanel();syncReviewStatus(msg);syncDoneGo();
+    return true;
+  }
   async function microSync(back){
     if(!AUX.sync||!AUX.bytes||!S.score||AUX.busy||REC.busy)return;
     const score=S.score,audio=AUX.bytes,scope=syncScopeIndex(),base=AUX.sync,sig=repairSignature(base);
@@ -22021,10 +22096,12 @@ const GPV_BOOST = (() => {
       if(back){
         if(!microValid())return;
         const edit=microEdit;
-        applyPartChanges(edit.original,'미세 조정 전으로 돌아왔어요.');
+        if(edit.common)useCommon(edit.common,null,'미세 조정 전으로 돌아왔어요.');
+        else applyPartChanges(edit.original,'미세 조정 전으로 돌아왔어요.');
         microEdit=null;syncReviewStatus('미세 조정 취소');syncDoneGo();return;
       }
-      busy('AI가 곡 전체의 박자를 확인하고 있어요…');
+      busy('음원에서 마디 첫 박을 확인하고 있어요…');
+      if(await audioSync(current,scope)||!current())return;
       const buf=await auxDecode(audio);
       if(!current())return;
       const env=auxEnvelope(buf).env;
@@ -22035,9 +22112,17 @@ const GPV_BOOST = (() => {
       let moved=0,max=0;
       for(const {i,T,pts} of menu?.rows||[]){
         if(!T.onsets.length)continue;
+        // 모든 파트를 볼 때는 이미 완료한 파트를 건드리지 않는다.
+        if(scope<0&&partCompleted(base,i))continue;
         const part=drumMap(score,base,i)?.part;
         const prior=part?part.grid:base.beats?.map((row,j)=>row?.length&&base.pts?row.map(t=>pts[j]+t-base.pts[j]):null);
-        const r=microGrid(T,pts,prior,D,env,base.skipHead||0);
+        // 빠르기가 고른 곡인데 따로 맞춘 마디 길이가 심하게 들쭉날쭉하면 그 시각은 버리고 공통 시각에서 맞춘다.
+        let from=pts,old=prior;
+        if(part&&D.even){
+          const all=Array.from({length:pts.length},(_,j)=>auxBarAt(base,T,j)),odd=pts.filter((t,j)=>j&&Math.abs(t-pts[j-1]-all[j]+all[j-1])>.08).length;
+          if(odd>Math.max(3,pts.length*.1)){from=all;old=null;}
+        }
+        const r=microGrid(T,from,old,D,env,base.skipHead||0);
         if(!r.moved)continue;
         original.push([i,base.drumParts?.[i]||null]);
         changes.push([i,{name:score.tracks[i].name,pts:r.pts,grid:r.grid}]);
@@ -22463,6 +22548,15 @@ const GPV_BOOST = (() => {
     syncPreviewId++;
     if(S.pendingSeek?.done){S.pendingSeek.play=false;S.apOk=0;}
     if(!range && !allPartsOn() && AUX.sync && !AUX.busy && await placeSelectedPart())return;
+    // 파트가 여럿이면 어느 파트의 악보도 기준으로 삼지 않고 음원에서 구한 공통 마디 시각에 맞춘다.
+    if(!range && AUX.sync && !AUX.busy && S.score.tracks.filter(hasPartNotes).length>1){
+      const score=S.score,audio=AUX.bytes,base=AUX.sync,scope=syncScopeIndex(),current=()=>score===S.score&&audio===AUX.bytes&&base===AUX.sync&&scope===syncScopeIndex();
+      if(S.playing)togglePlay();
+      AUX.busy=true;
+      try{busy('음원에서 마디 첫 박을 확인하고 있어요…');if(await audioSync(current,scope)||!current())return;}
+      catch(e){console.warn('음원 기준 싱크',e);}
+      finally{busy(null);AUX.busy=false;}
+    }
     if(!allPartsOn() && AUX.sync&&(range||AUX.pad?.querySelector('#astraSyncOn')?.checked)){
       try{
         if(await repairSync(range))return;
@@ -33522,7 +33616,7 @@ const GPV_BOOST = (() => {
             }
             // 새로 넣은 파트는 공통 시각에 맞췄으므로 이전 파트의 따로 맞춘 시각을 물려받지 않는다.
             const placed=rep>=0?rep:tracks0;
-            if(plan&&sync.drumParts?.[placed]){sync={...sync,drumParts:{...sync.drumParts}};delete sync.drumParts[placed];if(!Object.keys(sync.drumParts).length)delete sync.drumParts;}
+            if((plan||rep<0)&&sync.drumParts?.[placed]){sync={...sync,drumParts:{...sync.drumParts}};delete sync.drumParts[placed];if(!Object.keys(sync.drumParts).length)delete sync.drumParts;}
             if (N !== n && sync && P1 && P2) { let pts = P2.slice(0, H).concat(P1); for (let j = lastJ + 2; j <= m && Tl; j++) pts.push(P2[j]);
               if (pts.length !== N + 1 || !pts.every((v, i) => i === 0 || v > pts[i - 1] + 0.05)) { const len0 = P1[1] - P1[0], len1 = P1[n] - P1[n - 1]; pts = []; for (let k = H; k > 0; k--) pts.push(P1[0] - k * len0); P1.forEach(v => pts.push(v)); for (let k = 1; k <= Tl; k++) pts.push(P1[n] + k * len1); log.even = 1; }   // 늘린 마디 시각이 뒤죽박죽이면 옆 마디 길이로 고르게
               sync = Object.assign({}, sync, { pts: pts.map(x => Math.round(x * 1000) / 1000), off: Math.round(pts[0] * 1000) / 1000, nudge: 0, shifts: [] }); ['beats', 'gaps', 'bars', 'grid', 'clear', 'refined', 'ok', 'okSig', 'rec', 'conf', 'keepHead', 'headCut', 'skipHead'].forEach(k => { delete sync[k]; });

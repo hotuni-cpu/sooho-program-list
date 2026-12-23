@@ -73,9 +73,12 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
    choose(0);await suggest(.16);await syncUndo();
    check(pts(0)==='1.05'&&T.events()[1].join()===drum,'independent bass undo');
    check(calls.join()==='bass,drums,drums,drums,drums,bass','single scope');
-   choose(-1);await suggest(.25);
+   // 완료한 파트는 모든 파트 맞추기로도 바뀌지 않는다(2026-12-23 수호). 완료를 푼 파트만 다시 맞춘다.
+   const unlock=()=>{AUX.sync={...AUX.sync,partDone:undefined};};
+   {const was=pts(0)+pts(1),n=calls.length;choose(-1);await suggest(.25);check(pts(0)+pts(1)===was&&calls.length===n,'completed parts stay');}
+   unlock();await suggest(.25);
    check(calls.slice(-2).join()==='bass,drums'&&pts(0)==='1.25'&&pts(1)==='1.27','all parts');
-   await confirmScope();await suggest(.35);await confirmScope();await syncUndo();
+   await confirmScope();unlock();await suggest(.35);await confirmScope();await syncUndo();
    check(pts(0)==='1.25'&&pts(1)==='1.27','all completed undo');
    choose(0);T.simulate(async()=>{choose(1);return {pts:[2,4,6,8,10]};});
    await suggest(.5);check(pts(0)==='1.25'&&pts(1)==='1.27','change during analysis');

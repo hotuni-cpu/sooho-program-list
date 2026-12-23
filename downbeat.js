@@ -90,5 +90,56 @@ window.Downbeat = (function (root) {
       throw last || new Error('첫 박 모델이 없어요');
     } finally { W.job = null; }
   }
-  return { run: run, stop: stop, VERSION: VERSION, SR: SR, MODELS: MODELS };
+  /* 박 시각 다듬기 (2026-12-23 수호: 「마디 첫 박을 체크하는 기능이 문제가 있는 것 같아」 — 곡 가운데만 첫 박이 어긋남).
+     신경망은 시각을 0.02초 칸으로만 낸다. 「흔들리는 시간 속에」는 드럼이 처음부터 끝까지 ♩120 으로 곧은데(차이 0.005초쯤) 마디 줄은 0.015~0.02초씩 흔들렸고, 맞출 때마다 달라졌다.
+     박마다 실제 소리가 커지는 순간을 0.003초 칸으로 다시 재고, ① 빠르기가 고른 곡은 곧은 줄 하나로 ② 빠르기가 바뀌는 곡은 둘레 10박의 줄로 다듬는다.
+     소리가 뚜렷하지 않거나 줄이 잘 안 서면 AI 시각을 그대로 둔다. 고르지 않은 곡은 처음 자리에서 0.03초 넘게 옮기지 않는다. */
+  function sharpen(D, mono, sr) {
+    var B = D && D.beats, n = B ? B.length : 0; if (!mono || n < 16) return D;
+    var hop = sr * .003, F = Math.floor(mono.length / hop), on = new Float32Array(F), a = Math.exp(-2 * Math.PI * 160 / sr), low = 0, prev = 0, eh = new Float32Array(F), el = new Float32Array(F), f, i, k;
+    for (f = 0; f < F; f++) { var h = 0, l = 0, z = Math.min(mono.length, Math.floor((f + 1) * hop)), s = Math.floor(f * hop);
+      for (i = s; i < z; i++) { var x = mono[i], d = x - prev; prev = x; low = low * a + x * (1 - a); h += d * d; l += low * low; }
+      eh[f] = Math.log(1e-7 + h / (z - s)); el[f] = Math.log(1e-7 + l / (z - s)); }
+    var hi1 = new Float32Array(F);
+    for (f = 5; f < F; f++) { hi1[f] = Math.max(0, eh[f] - (eh[f - 3] + eh[f - 4] + eh[f - 5]) / 3); on[f] = Math.max(0, Math.max(eh[f], eh[Math.min(F - 1, f + 1)]) - (eh[f - 3] + eh[f - 4] + eh[f - 5]) / 3) + .6 * Math.max(0, el[f] - (el[f - 3] + el[f - 4] + el[f - 5]) / 3); }
+    var gap = []; for (k = 1; k < n; k++) gap.push(B[k] - B[k - 1]);
+    var med = function (v) { var c = v.slice().sort(function (p, q) { return p - q; }); return c.length ? c[c.length >> 1] : 0; }, beat = med(gap);
+    if (!(beat > .2)) return D;
+    // 박마다 둘레 0.045초에서 가장 크게 커지는 곳
+    var T = new Array(n), W = new Array(n), sample = [];
+    for (k = 0; k < n; k++) { var c0 = Math.round(B[k] / .003), top = 0, at = -1; for (f = Math.max(5, c0 - 15); f <= Math.min(F - 1, c0 + 15); f++) if (on[f] > top) { top = on[f]; at = f; } T[k] = at < 0 ? B[k] : at * .003; W[k] = top; if (top) sample.push(top); }
+    var strong = med(sample) * .5; for (k = 0; k < n; k++) W[k] = W[k] >= strong && W[k] > .4 ? Math.min(2, W[k] / (strong * 2 || 1)) : 0;
+    // 번호 x 에 대한 곧은 줄(벗어난 것은 가볍게)
+    function line(X, lo, hi) { var w = [], r, p = null; for (var j = lo; j <= hi; j++) w.push(W[j]);
+      for (var it = 0; it < 12; it++) { var sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; for (j = lo; j <= hi; j++) { var q = w[j - lo]; sw += q; sx += q * X[j]; sy += q * T[j]; }
+        if (sw < 5) return null; sx /= sw; sy /= sw; for (j = lo; j <= hi; j++) { q = w[j - lo]; sxx += q * (X[j] - sx) * (X[j] - sx); sxy += q * (X[j] - sx) * (T[j] - sy); } if (!sxx) return null;
+        p = { b: sxy / sxx }; p.a = sy - p.b * sx; for (j = lo; j <= hi; j++) { r = Math.abs(T[j] - p.a - p.b * X[j]) / .009; w[j - lo] = r > 5 ? 0 : W[j] / (1 + r * r); } }
+      return p; }
+    // ① 고른 곡: AI 박들이 처음부터 끝까지 한 줄 위에 있는가. 박 하나는 0.02초씩 튀어도 수백 박을 모으면 빠르기는 정확하다
+    var X = [0]; for (k = 1; k < n; k++) X.push(X[k - 1] + Math.max(1, Math.round(gap[k - 1] / beat)));
+    function fit(Y, V, sc) { var w = V.slice(), p = null; for (var it = 0; it < 15; it++) { var sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0, j; for (j = 0; j < n; j++) { sw += w[j]; sx += w[j] * X[j]; sy += w[j] * Y[j]; }
+        if (!(sw > 0)) return p; sx /= sw; sy /= sw; for (j = 0; j < n; j++) { sxx += w[j] * (X[j] - sx) * (X[j] - sx); sxy += w[j] * (X[j] - sx) * (Y[j] - sy); } if (!sxx) return p; p = { b: sxy / sxx }; p.a = sy - p.b * sx;
+        for (j = 0; j < n; j++) { var r = (Y[j] - p.a - p.b * X[j]) / sc; w[j] = V[j] / (1 + r * r); } } return p; }
+    var ones = B.map(function () { return 1; }), P = fit(B, ones, .012), even = !!P && n >= 48, out = B.slice(), i2;
+    if (even) { var all = B.map(function (t, q) { return Math.abs(t - P.a - P.b * X[q]); }); if (med(all) > .014) even = false;
+      for (k = 0; k + 12 <= n && even; k += 12) { var e1 = []; for (i2 = k; i2 < Math.min(n, k + 24); i2++) e1.push(B[i2] - P.a - P.b * X[i2]); if (Math.abs(med(e1)) > .024) even = false; } }
+    if (even) { // 줄의 자리: AI 시각은 0.02초 칸의 한쪽으로 치우친다. 모든 박의 소리를 겹쳐 평균 내면 노래·기타는 흩어지고 타격만 남는다(±0.036초 안)
+      var acc = new Float64Array(25), used = 0, tot = 0, bi = -1, bv = 0, u;
+      for (k = 0; k < n; k++) { var q0 = (P.a + P.b * X[k]) / .003; if (q0 < 20 || q0 > F - 20) continue; used++;
+        for (u = -12; u <= 12; u++) { var p0 = Math.floor(q0 + u), fr = q0 + u - p0; acc[u + 12] += Math.min(3, hi1[p0]) * (1 - fr) + Math.min(3, hi1[p0 + 1]) * fr; } }
+      for (u = 1; u < 24; u++) { var v = (acc[u - 1] + acc[u] * 2 + acc[u + 1]) / 4; tot += acc[u]; if (v > bv) { bv = v; bi = u; } }
+      if (used >= 40 && bi > 1 && bi < 23 && bv > used * .12 && bv > tot / 23 * 1.35) { var sw2 = 0, su = 0, fl = tot / 23; for (u = Math.max(0, bi - 2); u <= Math.min(24, bi + 2); u++) { var g2 = Math.max(0, acc[u] - fl); sw2 += g2; su += g2 * (u - 12); } if (sw2) P = { a: P.a + su / sw2 * .003, b: P.b }; } }
+    // 줄 위(0.01초 안)에 올라온 소리의 비율. 우연히 난 소리에 끌려가지 않게 한다
+    function share(p, X, lo, hi) { var a = 0, c = 0; for (var j = lo; j <= hi; j++) if (W[j]) { c++; if (Math.abs(T[j] - p.a - p.b * X[j]) < .01) a++; } return { n: a, r: c ? a / c : 0 }; }
+    if (even) for (k = 0; k < n; k++) out[k] = P.a + P.b * X[k];
+    // ② 빠르기가 바뀌는 곡: 둘레 10박
+    else { var I = []; for (k = 0; k < n; k++) I.push(k); for (k = 0; k < n; k++) { var lo = k, hi = k; while (hi - lo < 10) { var L = lo > 0 && Math.abs(gap[lo - 1] - beat) < beat * .25, R = hi < n - 1 && Math.abs(gap[hi] - beat) < beat * .25; if (!L && !R) break; if (R && (hi - k <= k - lo || !L)) hi++; else lo--; }
+        var Q = hi - lo >= 6 ? line(I, lo, hi) : null; if (!Q) continue; var sq = share(Q, I, lo, hi); if (sq.n >= 6 && sq.r >= .7) out[k] = Q.a + Q.b * k; } }
+    var moved = 0; for (k = 0; k < n; k++) { if (!(Math.abs(out[k] - B[k]) <= (even ? .06 : .03))) { if (even) return D; out[k] = B[k]; } if (Math.abs(out[k] - B[k]) > .002) moved++; }
+    for (k = 1; k < n; k++) if (!(out[k] > out[k - 1] + beat * .3)) return D;
+    var rd = function (v) { return Math.round(v * 1000) / 1000; }, j = 0;
+    var downs = D.downs.map(function (t) { while (j < n - 1 && Math.abs(B[j + 1] - t) <= Math.abs(B[j] - t)) j++; return Math.abs(B[j] - t) < .05 ? rd(out[j]) : t; });
+    return Object.assign({}, D, { beats: out.map(rd), downs: downs, v: 2, even: even ? 1 : 0, line: even ? [Math.round(P.a * 1e5) / 1e5, Math.round(P.b * 1e7) / 1e7] : undefined, moved: moved });
+  }
+  return { run: run, sharpen: sharpen, stop: stop, VERSION: VERSION, SR: SR, MODELS: MODELS };
 })(window);

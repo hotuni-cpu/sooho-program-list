@@ -14,10 +14,10 @@ const elements={btnSheetUp:{listeners:{},addEventListener(k,f){this.listeners[k]
 const inputs=[];
 Object.assign(c,{
   $:id=>elements[id],document:{body:{appendChild(){}},createElement(){const x={listeners:{},addEventListener(k,f){x.listeners[k]=f},setAttribute(){},click(){calls.push(['input',x.accept]);}};inputs.push(x);return x;}},
-  busy(){},loadPdfJs(){},SoohoDrums:{probe:async()=>({})},recTitle:()=>score.title,
+  loadScriptOnce:async()=>{},busy(){},loadPdfJs(){},SoohoDrums:{probe:async()=>({})},recTitle:()=>score.title,
   PART_ORDER:['보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼'],
   myPart:()=> '일렉기타 1',allPartsOn:()=>false,el:{paper},hasPartNotes:()=>true,gpInstrument:t=>t.kind,
-  localStorage:{setItem(k,v){calls.push(['view',v]);}},window:{__gpvAllParts(a,b){blank=false;}},
+  localStorage:{setItem(k,v){calls.push(['view',v]);}},window:{UploadProof:{choosePart:async()=>"fast"},__gpvAllParts(a,b){blank=false;}},
   partBlank(v){blank=v},allPartsRedraw(){},toast(msg){calls.push(['toast',msg]);},
   viewAsk:async (t,o)=>{asks.push({t,o});return choices.shift();},fileKind:f=>f.kind,
   AT:{importer:{ScoreLoader:{loadScoreFromBytes:()=>({tracks:[]})}}},
@@ -42,6 +42,12 @@ async function upload(part,source,kind,name='인사.pdf'){
   assert(asks[0].t.includes('어느 파트'));assert(asks[1].t.includes('일렉기타 1'));
   assert.deepEqual(calls.filter(x=>x[0]==='convert'),[['convert','일렉기타 1',false]]);
   assert.deepEqual(calls.filter(x=>x[0]==='add'),[['add','일렉기타 1','일렉기타 1']]);
+  calls=[];
+  c.window.UploadProof.choosePart=async()=>'once';
+  c.window.UploadProof.pdfOnce=async(a,file,part)=>{calls.push(['pdf',file.name,part]);return {bytes:new Uint8Array([1]),name:'인사.gp',count:64};};
+  await upload('일렉기타 1','file','pdf');
+  assert.deepEqual(calls.filter(x=>['pdf','convert','add'].includes(x[0])),[['pdf','인사.pdf','일렉기타 1'],['add','일렉기타 1','일렉기타 1']]);
+  c.window.UploadProof.choosePart=async()=>'fast';
   calls=[];await upload('드럼','photo','image');assert.deepEqual(calls.filter(x=>x[0]==='convert'),[['convert','드럼',true]]);
   calls=[];await upload('베이스','gp','score');assert.deepEqual(calls.filter(x=>x[0]==='add'),[['add','베이스','베이스']]);
   blank=true;calls=[];choices.push('일렉기타 2',null);await click();assert(!PART.target&&!PART.choosing);assert(!blank);assert(calls.some(x=>x[0]==='view'&&x[1]==='베이스'));

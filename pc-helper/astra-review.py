@@ -773,16 +773,32 @@ def smaller(url):
     return 'data:image/jpeg;base64,'+base64.b64encode(buf.getvalue()).decode()
 
 
-def ask_claude(payload,instruction,effort,limit):
+def pdf_review(body):
+    import pdf_gp
+    with tempfile.TemporaryDirectory(prefix='sooho-pdf-',ignore_cleanup_errors=True) as work:
+        def generate(job):
+            fn=ask_claude if AI=='claude' else ask_astra
+            fn([dict(type='text',text='Open source.pdf and save the complete GP.')],job.prompt,'high',1200,job)
+        return pdf_gp.run_pdf(body,work,generate)
+
+
+def ask_claude(payload,instruction,effort,limit,job=None):
     exe,model=claude_login(),MODELS['claude']
     if sum(len(p.get('url','')) for p in payload)>9000000:
         payload=[dict(p,url=smaller(p['url'])) if p['type']=='image' else p for p in payload]
     content=[dict(type='text',text=p['text']) if p['type']=='text' else
              dict(type='image',source=dict(type='base64',media_type='image/jpeg',data=p['url'].split(',',1)[1])) for p in payload]
+    tools=['--safe-mode']
+    if job:
+        import pdf_gp
+        content.insert(0,dict(type='document',source=dict(type='base64',media_type='application/pdf',
+                         data=base64.b64encode(job.path.read_bytes()).decode())))
+        config={'mcpServers':{'score':{'command':sys.executable,'args':[os.path.abspath(pdf_gp.__file__),job.part,str(job.work)]}}}
+        tools=['--mcp-config',json.dumps(config),'--allowedTools','mcp__score__open_pdf','mcp__score__save_gp','--setting-sources','']
     message=dict(type='user',message=dict(role='user',content=content),parent_tool_use_id=None)
     with tempfile.TemporaryDirectory(prefix='sooho-claude-',ignore_cleanup_errors=True) as work:
         proc=subprocess.Popen([exe,'-p','--input-format','stream-json','--output-format','stream-json','--verbose',
-            '--model',model,'--effort',effort,'--tools','','--safe-mode','--strict-mcp-config','--disable-slash-commands',
+            '--model',model,'--effort',effort,'--tools','',*tools,'--strict-mcp-config','--disable-slash-commands',
             '--no-session-persistence','--permission-mode','dontAsk','--system-prompt',instruction],
             cwd=work,env=claude_env(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
             text=True,encoding='utf8',creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
@@ -813,7 +829,7 @@ def ask_claude(payload,instruction,effort,limit):
                         require(not re.search(r'limit|credit',text,re.I),'클로드 구독 사용량을 다 썼습니다.')
                         require(not re.search(r'log ?in|auth',text,re.I),'클로드 로그인이 필요합니다.')
                         raise RuntimeError('claude')
-                    require(answered and text,'클로드 검토 중단')
+                    require(answered and (text or job),'클로드 검토 중단')
                     return text
             raise RuntimeError('timeout')
         except BrokenPipeError as exc:
@@ -824,7 +840,7 @@ def ask_claude(payload,instruction,effort,limit):
             proc.wait()
 
 
-def ask_astra(payload,instruction,effort,limit):
+def ask_astra(payload,instruction,effort,limit,job=None):
     require(EXE, 'Codex CLI가 필요합니다.')
     with tempfile.TemporaryDirectory(prefix='sooho-astra-',ignore_cleanup_errors=True) as work:
         env={k:v for k,v in os.environ.items() if k.upper() not in
@@ -849,15 +865,19 @@ def ask_astra(payload,instruction,effort,limit):
                         break
                 raise RuntimeError(method)
         try:
-            rpc(1,'initialize',{'clientInfo':{'name':'sooho_drum','title':'Sooho Drum','version':'1.0'}})
+            rpc(1,'initialize',{'capabilities':{'experimentalApi':bool(job)},'clientInfo':{'name':'sooho_drum','title':'Sooho Drum','version':'1.0'}})
             rpc(0,'initialized',{})
             account=rpc(2,'account/read',{}).get('account') or {}
             models=rpc(3,'model/list',{})['data']
             guard(account,rpc(4,'account/rateLimits/read',{'excludeResetCreditDetails':True}),models)
             if payload is None:
                 return ''
-            v=rpc(5,'thread/start',dict(ephemeral=True,model=MODEL,modelProvider='openai',
-                approvalPolicy='never',sandbox='read-only',serviceTier=None,cwd=work,
+            extra={}
+            if job:
+                import pdf_gp
+                extra['dynamicTools']=[dict(t,type='function') for t in pdf_gp.TOOLS]
+            v=rpc(5,'thread/start',dict(ephemeral=True,model=MODEL,modelProvider='openai',**extra,
+                approvalPolicy='never',sandbox='read-only',serviceTier=None,cwd=str(job.work) if job else work,
                 developerInstructions=instruction,
                 config={'features.shell_tool':False,'features.multi_agent':False,'features.apps':False,
                         'features.plugins':False,'web_search':'disabled'}))
@@ -870,6 +890,17 @@ def ask_astra(payload,instruction,effort,limit):
                 event=json.loads(line)
                 kind=event.get('method')
                 obj=event.get('params',{})
+                if job and kind=='item/tool/call' and obj.get('threadId')==thread and obj.get('turnId')==turn:
+                    try:
+                        item=job.invoke(obj['tool'],obj['arguments'])
+                        content=(dict(type='inputImage',imageUrl='data:image/jpeg;base64,'+item['data'])
+                                 if item['type']=='image' else dict(type='inputText',text=item['text']))
+                        result=dict(success=True,contentItems=[content])
+                    except Exception:
+                        result=dict(success=False,contentItems=[dict(type='inputText',text='Check PDF pages and save_gp arguments.')])
+                    proc.stdin.write(json.dumps(dict(id=event['id'],result=result))+'\n')
+                    proc.stdin.flush()
+                    continue
                 if 'id' in event or kind in ('model/rerouted','turn/modelRerouted'):
                     raise ValueError('아스트라 6.3 모델 변경 또는 예기치 않은 요청으로 중단합니다.')
                 if obj.get('threadId')!=thread:
@@ -878,7 +909,7 @@ def ask_astra(payload,instruction,effort,limit):
                 if kind=='item/completed' and item.get('type')=='agentMessage' and obj.get('turnId')==turn:
                     answer=item['text']
                 if kind=='turn/completed' and obj['turn']['id']==turn:
-                    require(obj['turn']['status']=='completed' and answer,'아스트라 검토 중단')
+                    require(obj['turn']['status']=='completed' and (answer or job),'아스트라 검토 중단')
                     return answer
             raise RuntimeError('timeout')
         finally:
@@ -985,11 +1016,13 @@ def serve(path,key,body):
             result.update(session=TOKEN+':'+AI,sync=True,barReview=True,pairedReview=True,drumTiming=True,startReview=True,
                           scoreReview=True,uploadProof=True,guitarEngine='TAB-2.3',guitarContextEngine=GUITAR_ENGINE,
                           guitarWhole=WHOLE_MODEL,wholeParts=list(WHOLE_PARTS),meterRead=True,guitarFeedback=True,
-                          guitarDirect=True,songReview=True)
+                          guitarDirect=True,songReview=True,pdfGp=1)
         elif path=='/song-review' and secrets.compare_digest(token,TOKEN):
             result=review(body,song=True)
         elif path in ('/review','/sync','/score-review') and secrets.compare_digest(token,TOKEN):
-            if path=='/score-review' and 'whole' in body:
+            if path=='/score-review' and isinstance(body,dict) and body.get('whole')=='pdf-gp':
+                result=pdf_review(body)
+            elif path=='/score-review' and 'whole' in body:
                 result=review(body,whole=True)
             elif path=='/score-review' and 'draft' in body and '기타' in str(body.get('part')):
                 result=guitar_review(body)

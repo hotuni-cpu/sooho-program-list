@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 19:51">
+  <meta name="sooho-upgrade" content="2026-12-23 20:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -3531,7 +3531,7 @@ const GPV_BOOST = (() => {
       });
     } catch (e) { console.warn('날개 크기', e); }
     try { settings.player.slide.simpleSlidePitchOffset = 16; settings.player.slide.simpleSlideDurationRatio = 0.7; } catch (e) { /* 무시 */ }
-    try { const G = AT.midi && AT.midi.MidiFileGenerator; if (G && !G.prototype.__slPatch) { ['generate', 'generateSingleBeat', 'generateSingleNote'].forEach(k => { const g0 = G.prototype[k]; if (typeof g0 !== 'function') return; G.prototype[k] = function () { const xs = []; try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xs.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } }); } catch (e) { /* 무시 */ } const fallback = bmFallback(); try { applyDrumPlayback(fallback); return g0.apply(this, arguments); } finally { for (const [obj,key,value] of fallback) obj[key]=value; try { xs.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e) { /* 무시 */ } } }; /* X 에 슬라이드 아웃이 붙으면 뮤트가 아니라 소리 나는 음(2026-12-01 수호) */ }); G.prototype.__slPatch = true; } } catch (e) { console.warn('슬라이드 소리', e); }
+    try { const G = AT.midi && AT.midi.MidiFileGenerator; if (G && !G.prototype.__slPatch) { ['generate', 'generateSingleBeat', 'generateSingleNote'].forEach(k => { const g0 = G.prototype[k]; if (typeof g0 !== 'function') return; G.prototype[k] = function () { const xs = []; try { slRestore(true); if (S.slOut) S.slOut.forEach((ty, n) => { if (n.isDead) { xs.push([n, n.fret]); n.isDead = false; if (!(n.fret > 0)) n.fret = 7; } }); } catch (e) { /* 무시 */ } const fallback = bmFallback(); try { if (k === 'generate') fallback.push(...muteBacking(this._score || S.score)); applyDrumPlayback(fallback); return g0.apply(this, arguments); } finally { for (const [obj,key,value] of fallback) obj[key]=value; try { xs.forEach(([n, f]) => { n.isDead = true; n.fret = f; }); slRestore(false); } catch (e) { /* 무시 */ } } }; /* X 에 슬라이드 아웃이 붙으면 뮤트가 아니라 소리 나는 음(2026-12-01 수호) */ }); G.prototype.__slPatch = true; } } catch (e) { console.warn('슬라이드 소리', e); }
     settings.core.scriptFile = CDN + 'alphaTab.min.js';
     settings.core.fontDirectory = CDN + 'font/';
     settings.core.smuflFontSources = new Map([[AT.FontFileFormat.Woff2, window.ASSETS.bravura]]);
@@ -7694,6 +7694,69 @@ const GPV_BOOST = (() => {
   }
   /* 꾸밈음은 회색 (2026-12-02 수호: 「꾸밈음은 회색으로 표시해줘, 계이름도 회색」): 숫자·기둥·날개·빔·오선 머리와 그 박의 계이름(효과 줄)까지.
      alphaTab 의 음표·박 색 지정(NoteStyle·BeatStyle)을 쓰고, 직접 그리는 꾸밈음 기둥·날개와 계이름(빨강으로 덮어쓰던 곳)은 이 색을 알아보고 회색으로 둔다 */
+  /* 보컬 악보의 반주 (12-23 20:00 수호: 「멜로디 중에 가사가 있는 것만 노래파트이고 없는 부분은 반주 파트야 / 모두다는 반주파트는 회색으로 실제 연주는 하지않고」)
+     표시는 GP 의 셈여림 ppp + 가사 없음으로 파일 안에 남긴다 — 저장·공유·마디 옮기기 뒤에도 같은 음을 따라간다. */
+  const isBacking = (bt, track) => !!bt.notes?.length && bt.dynamics === AT.model.DynamicValue.PPP && Math.floor(partRank(track)) === 0 && !scoreLyric(bt);
+  // 쉼표로 나뉜 한 구절 안에 가사가 있으면 노래, 하나도 없으면 반주. 한 음절을 끌어 부르는 음은 노래다.
+  function backingBeats(track) {
+    const out = [], phrases = []; let cur = null, silent = 0;
+    for (const bar of track.staves[0].bars) for (const b of bar.voices[0]?.beats || []) {
+      if (b.isEmpty) continue;
+      if (!b.notes.length) { cur = null; continue; }
+      if (!cur) phrases.push(cur = []);
+      cur.push(b);
+    }
+    for (const p of phrases) {
+      const first = p.findIndex(b => scoreLyric(b));
+      if (first < 0) { out.push(...p); continue; }
+      // 첫 음절 앞의 음은 반주다. 앞 음에서 붙임줄로 이어진 것은 앞 구절과 함께 간다.
+      p.slice(0, first).forEach(b => out.push(b));
+      silent = 0;
+      for (const b of p.slice(first)) { if (scoreLyric(b)) silent = 0; else if (silent >= 7680) out.push(b); silent += b.playbackDuration || 0; }   // 가사 없이 두 마디 넘게 이어지면 반주
+    }
+    const set = new Set(out);   // 붙임줄로 이어진 음은 앞 음과 같은 쪽
+    let prev = null;
+    for (const p of phrases) for (const b of p) { if (prev && b.notes.every(n => n.isTieDestination)) { if (set.has(prev)) set.add(b); else set.delete(b); } prev = b; }
+    return set;
+  }
+  function restRun(voice, run) {   // 이어진 반주 음을 큰 쉼표로 바꾼다
+    const D = AT.model.Duration, size = [[3840,D.Whole],[1920,D.Half],[960,D.Quarter],[480,D.Eighth],[240,D.Sixteenth]];
+    const total = run.reduce((n, b) => n + b.playbackDuration, 0), fit = Number.isInteger(total / 240), at = voice.beats.indexOf(run[0]);
+    if (!fit) { run.forEach(b => { b.notes = []; b.lyrics = null; b.dynamics = AT.model.DynamicValue.F; }); return; }
+    let left = total, pos = run[0].playbackStart; const rests = [];
+    while (left > 0) { const [n, d] = size.find(([n]) => n <= left && (pos % n === 0 || n === 240)) || size[4], b = new AT.model.Beat(); b.duration = d; b.voice = voice; rests.push(b); left -= n; pos += n; }
+    voice.beats.splice(at, run.length, ...rests);
+  }
+  function dropBacking(track, set) {
+    for (const st of track.staves) for (const bar of st.bars) for (const v of bar.voices) {
+      const beats = v.beats.slice(); if (!beats.some(b => set.has(b))) continue;
+      if (beats.every(b => set.has(b) || !b.notes.length)) {   // 반주만 있던 마디는 온쉼표 하나
+        const b = new AT.model.Beat(); b.duration = AT.model.Duration.Whole; b.voice = v; v.beats = [b];
+      } else { let run = []; for (const b of beats.concat(null)) { if (b && set.has(b)) run.push(b); else { if (run.length) restRun(v, run); run = []; } } }
+      v.beats.forEach((b, i) => { b.index = i; });
+    }
+  }
+  const barRuns = list => { const out = []; for (const i of [...new Set(list)].sort((a, b) => a - b)) if (out.length && out.at(-1)[1] === i - 1) out.at(-1)[1] = i; else out.push([i, i]); return out.map(([a, b]) => a === b ? String(a + 1) : (a + 1) + '~' + (b + 1)).join(', '); };
+  /* 보컬 악보를 넣기 전에 묻는다. 돌려줌: false = 취소, true = 그대로 또는 고른 대로 바꿈 */
+  async function askBacking(track, name) {
+    if (!/^보컬/.test(String(name || '')) || track.isPercussion) return true;
+    const set = backingBeats(track); let sung = 0;
+    for (const bar of track.staves[0].bars) for (const b of bar.voices[0]?.beats || []) if (b.notes.length && !set.has(b)) sung++;
+    if (!set.size || !sung) return true;   // 가사가 하나도 없으면 노래와 반주를 가를 수 없다
+    const pick = await viewAsk('보컬 악보에 가사가 없는 멜로디가 있어요.\n가사가 있는 부분은 노래, 없는 부분은 반주로 볼게요.\n\n반주  ' + barRuns([...set].map(b => b.voice.bar.index)) + '마디 · 음 ' + set.size + '개', [
+      { label: '모두 다\n반주는 회색으로 보이고 소리는 나지 않아요', value: 'all', main: true },
+      { label: '보컬 파트만\n반주는 넣지 않고 쉼표로 비워 둬요', value: 'sung' }]);
+    if (!pick) return false;
+    if (pick === 'sung') dropBacking(track, set);
+    else set.forEach(b => { b.dynamics = AT.model.DynamicValue.PPP; });
+    return true;
+  }
+  function muteBacking(score) {   // 소리를 만드는 동안만 반주 음을 비운다
+    const out = []; if (!score) return out;
+    for (const t of score.tracks) if (Math.floor(partRank(t)) === 0) for (const st of t.staves) for (const bar of st.bars) for (const v of bar.voices) for (const b of v.beats)
+      if (isBacking(b, t)) { out.push([b, 'notes', b.notes]); b.notes = []; }
+    return out;
+  }
   const GRACE_GRAY = '#9e9e9e';
   let GRACE_C = null;
   function graceColor() { try { if (!GRACE_C && AT.model.Color) GRACE_C = new AT.model.Color(158, 158, 158, 255); } catch (e) { /* 무시 */ } return GRACE_C; }
@@ -7704,8 +7767,12 @@ const GPV_BOOST = (() => {
       const bEls = ['Effects', 'GuitarTabStem', 'GuitarTabFlags', 'GuitarTabBeams', 'GuitarTabEffects', 'StandardNotationStem', 'StandardNotationFlags', 'StandardNotationBeams', 'StandardNotationEffects'].map(k => BS[k]).filter(v => v != null);
       const nEls = ['Effects', 'GuitarTabFretNumber', 'GuitarTabEffects', 'StandardNotationNoteHead', 'StandardNotationAccidentals', 'StandardNotationEffects'].map(k => NS[k]).filter(v => v != null);
       score.tracks.forEach(t => t.staves.forEach(st => st.bars.forEach(b => b.voices.forEach(v => v.beats.forEach(bt => {
-        if (!bt.graceType) return;
-        if (!bt.style) bt.style = new M.BeatStyle(); bEls.forEach(e => bt.style.colors.set(e, c));
+        const back = isBacking(bt, t);
+        if (bt.__backGray && !back) { bt.__backGray = 0; bEls.forEach(e => bt.style?.colors.delete(e)); (bt.notes || []).forEach(n => nEls.forEach(e => n.style?.colors.delete(e))); }   // 가사를 붙이면 노래로 돌아온다
+        if (!bt.graceType && !back) return;
+        if (back) bt.__backGray = 1;
+        const tempo = back && bt.index === 0 && score.masterBars[b.index]?.tempoAutomations?.length;   // 그 자리의 빠르기 표시까지 회색이 되지 않게
+        if (!bt.style) bt.style = new M.BeatStyle(); bEls.forEach(e => { if (!tempo || e !== BS.Effects) bt.style.colors.set(e, c); });
         (bt.notes || []).forEach(n => { if (!n.style) n.style = new M.NoteStyle(); nEls.forEach(e => n.style.colors.set(e, c)); });
       })))));
     } catch (e) { console.warn('꾸밈음 색', e); }
@@ -7752,13 +7819,19 @@ const GPV_BOOST = (() => {
         let solN = 0, lyN = 0;
         t.staves.forEach(st => st.bars.forEach(bar => bar.voices.forEach(v => v.beats.forEach(bt => { if ('__ly' in bt || !bt.lyrics) return; bt.lyrics.forEach(x => { const w = String(x).trim(); if (!w || w.charAt(0) === SOLFA_MARK) return; lyN++; if (isSolfa(w)) solN++; }); }))));
         const stripSol = solN >= 6 && solN >= lyN * 0.4;
+        /* 둘째 줄이 거의 다 계이름일 때만 예전 계이름 줄로 본다. 전에는 둘째 줄에 든 가사 「시」(다시는·시간)를 계이름으로 알고 지웠다 (12-23 20:00 수호 화면) */
+        let secondN = 0, secondSol = 0;
+        t.staves.forEach(st => st.bars.forEach(bar => bar.voices.forEach(v => v.beats.forEach(bt => {
+          if ('__ly' in bt || !bt.lyrics) return; const rows = bt.lyrics.filter(x => String(x).charAt(0) !== SOLFA_MARK), x = String(rows[1] || '').trim();
+          if (x) { secondN++; if (isSolfa(x)) secondSol++; } }))));
+        const underSol = secondSol >= secondN * 0.7;
         t.staves.forEach(st => st.bars.forEach((bar, bi) => bar.voices.forEach(v => v.beats.forEach(bt => {
           // 박마다 원래 가사를 한 번만 기억 (전에 넣은 계이름 줄·기타프로 파일에 이미 들어 있던 계이름 줄은 뺌)
           if (!('__ly' in bt)) {
             let ly = bt.lyrics ? bt.lyrics.filter(s => String(s).charAt(0) !== SOLFA_MARK && !lyJunkWord(s)) : null;   // 사이트 주소·숫자만 있는 글은 가사가 아님 (12-14 02:02 수호 화면: www·mymusicsheet·com·coverskills·1 4)
             if (ly && ly.some(s => String(s).charAt(0) === LY_MARK)) { const f0 = lyParse(String(ly.find(s => String(s).charAt(0) === LY_MARK))); bt.__lyA = f0.code; bt.__lyX = f0.dx; ly = ly.map(s => String(s).charAt(0) === LY_MARK ? lyParse(String(s)).txt : s); }
             if (ly && stripSol) ly = ly.map(s => isSolfa(s) ? '' : s);
-            if (ly && ly.length > 1 && isSolfa(ly[1])) ly.splice(1, 1);   // 예전 파일: 가사 아래 줄에 계이름
+            if (ly && ly.length > 1 && underSol && isSolfa(ly[1])) ly.splice(1, 1);   // 예전 파일: 가사 아래 줄에 계이름
             while (ly && ly.length > 1 && !String(ly[0]).trim()) ly.shift();   // 계이름 줄을 뺀 뒤 앞의 빈 줄은 없앰 (가사가 첫 줄로)
             if (ly && !ly.some(s => String(s).trim())) ly = null;
             bt.__ly = ly;
@@ -28949,6 +29022,11 @@ const GPV_BOOST = (() => {
         if(uploadName==='건반'||uploadName.startsWith('보컬')){
           const sc=AT.importer.ScoreLoader.loadScoreFromBytes(bytes,S.api.settings);
           setPitchStaff(sc.tracks[0],uploadName,instrumentInfo.program);
+          if(!opt?.part){   // 새 악보로 열 때. 파트로 넣을 때는 자리를 맞춘 뒤 묻는다
+            report(null);
+            if(!await askBacking(sc.tracks[0],uploadName))return;
+            report('악보 파일 만드는 중…',{phase:'pack'});
+          }
           bytes=writeNarrations(new AT.exporter.Gp7Exporter().export(sc,S.api.settings),result.tab.bars.map(b=>({__narration:b.narration})));
         }
         /* 이 악보를 만든 원본과 그때의 인식 엔진 버전을 이 기기에 기억해 둔다 → 「새로 변환」 버튼(reconvCheck)이 원본을 다시 읽어 악보를 새로 만든다
@@ -33565,6 +33643,11 @@ const GPV_BOOST = (() => {
         const numbered=!vocal && opt?.numberedBars===m && /기타/.test(part) && /\.pdf$/i.test(srcName) && Math.abs(n-m)<=1;
         const shape=t=>t.staves.map(st=>st.bars.map(b=>JSON.stringify(b.voices.filter(v=>v.beats.some(bt=>!bt.isEmpty)).map(v=>v.beats.map(bt=>
           [bt.duration,bt.dots,bt.tupletNumerator,bt.tupletDenominator,bt.graceType,...bt.notes.map(x=>[x.string,x.fret,x.realValue,x.percussionArticulation,!!x.isTieDestination,!!x.isDead,x.slideOutType,!!x.isHammerPullOrigin,!!x.isPalmMute].join('/') ).sort()])))));
+        if(!vocal){
+          const say=opt?.progress?.show;say?.(null);
+          if(!await askBacking(nt,part)||S.score!==scoreAtStart)return;
+          say?.('파트를 추가하는 중…',{phase:'merge'});
+        }
         const originalGrid=vocal?null:shape(nt);
         function checkStoredPart(t){
           if(!originalGrid)return;
@@ -33906,7 +33989,7 @@ const GPV_BOOST = (() => {
       if(owner.__wordClock?.n===score.masterBars.length)score.__wordClock=owner.__wordClock;
       owner.masterBars.forEach((m,i)=>{if(m.__narration && score.masterBars[i])score.masterBars[i].__narration=m.__narration;});
       if(complete)compactEmptyBars(score);
-      noteGuard(score);applySolfa(score);
+      noteGuard(score);applySolfa(score);graceStyle(score);
       return {owner,score,extra,group:selection?.group,sourceTracks:sc.tracks.map(t=>origins.get(t))};
     }
     // 한 곡의 같은 판만 메모리에 둔다. 음원·원본 PDF·공유 수정은 요청하지 않는다.

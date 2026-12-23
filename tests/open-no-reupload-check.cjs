@@ -34,7 +34,8 @@ const row={id,title:d.title,at:d.at,kind:'score',folder,gpName:d.gpName,sound:fa
  await p.evaluate(()=>{T.AUX.stem=null;T.AUX.stemKey='';});
  await p.evaluate(x=>{__gpvShared.open(x);},row);await p.waitForFunction(()=>T.AUX.stem,null,{timeout:40000});
  await p.waitForTimeout(16000);let g=await p.evaluate(()=>__g);console.log('열기만:',puts,g);assert.deepEqual(puts,[],'열기만 했는데 올림');assert(!g.includes('글자')&&!g.includes('shUp'));
- // 정말 고쳤을 때: 악보와 정보만, 조용히
- await p.evaluate(()=>T.soon());await p.waitForTimeout(12000);g=await p.evaluate(()=>__g);console.log('고친 뒤:',puts,g);assert.deepEqual([...new Set(puts)].sort(),[id+'.gp',id+'.json']);assert(!g.includes('글자')&&!g.includes('shUp'));
+ // 고치기만 했을 때: 아무것도 올리지 않는다 (12-24 06:36). 「수정 완료」(auto(true))일 때만 악보와 정보
+ await p.evaluate(()=>T.soon());await p.waitForTimeout(12000);console.log('고친 뒤:',puts);assert.deepEqual(puts,[],'고치기만 했는데 올림');
+ await p.evaluate(()=>T.auto(true));console.log('수정 완료:',puts);assert.deepEqual([...new Set(puts)].sort(),[id+'.gp',id+'.json']);
  if(errs.length)console.log('오류',errs);console.log('통과');await b.close();
 })().catch(e=>{console.error(e.message);process.exit(1);});

@@ -364,12 +364,20 @@
   /* ---------- 섞기 설정: 곡마다 기억하고 1번 뷰어와 4번이 같이 쓴다 ----------
      { g: 줄기별 크기(0~2, 1 = 원래), m: 끄기, s: 이것만 듣기 } */
   function defMix() { var d = { g: {}, m: {}, s: {} }; SOURCES.forEach(function (n) { d.g[n] = 1; d.m[n] = false; d.s[n] = false; }); return d; }
+  /* 악기별 크기·끄기는 곡이 바뀌어도 그대로 (2026-12-24 06:38 수호: 「음원재생 옵션은 곡이 바뀌더라도 유지하기」).
+     전에는 곡마다 따로 기억했다. 처음 한 번은 지금 여는 곡에 기억해 둔 것에서 시작한다 */
+  var MIX_ALL = 'sooho.stems.mixAll.v1';
+  function mixSaved(key) {
+    var all = localStorage.getItem(MIX_ALL); if (all) return all;
+    var old = localStorage.getItem('sooho.stems.mix.' + key); if (old) try { localStorage.setItem(MIX_ALL, old); } catch (e) { /* 무시 */ }
+    return old;
+  }
   function getMix(key) {
     var d = defMix();
-    try { var o = JSON.parse(localStorage.getItem('sooho.stems.mix.' + key) || 'null'); if (o && o.g) SOURCES.forEach(function (n) { if (typeof o.g[n] === 'number') d.g[n] = clamp(o.g[n], 0, 2); d.m[n] = !!(o.m && o.m[n]); d.s[n] = !!(o.s && o.s[n]); }); } catch (e) { /* 무시 */ }
+    try { var o = JSON.parse(mixSaved(key) || 'null'); if (o && o.g) SOURCES.forEach(function (n) { if (typeof o.g[n] === 'number') d.g[n] = clamp(o.g[n], 0, 2); d.m[n] = !!(o.m && o.m[n]); d.s[n] = !!(o.s && o.s[n]); }); } catch (e) { /* 무시 */ }
     return d;
   }
-  function setMix(key, mix) { try { localStorage.setItem('sooho.stems.mix.' + key, JSON.stringify(mix)); } catch (e) { /* 무시 */ } }
+  function setMix(key, mix) { try { var t = JSON.stringify(mix); localStorage.setItem(MIX_ALL, t); localStorage.setItem('sooho.stems.mix.' + key, t); } catch (e) { /* 무시 */ } }
   /* 끄기·이것만 듣기를 반영한 실제 크기 */
   function effGains(mix) { var solo = SOURCES.some(function (n) { return mix.s && mix.s[n]; }), o = {}; SOURCES.forEach(function (n) { o[n] = ((mix.m && mix.m[n]) || (solo && !(mix.s && mix.s[n]))) ? 0 : (mix.g && mix.g[n] != null ? +mix.g[n] : 1); }); return o; }
   function isPlainMix(mix) { var g = effGains(mix); return SOURCES.every(function (n) { return Math.abs(g[n] - 1) < 0.005; }); }

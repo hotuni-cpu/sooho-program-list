@@ -122,6 +122,25 @@ const {chromium,viewerPage}=require('./viewer-browser');
  await prompt.locator('[data-action=resume]').click();
  await page.waitForFunction(()=>window.recovered);
  assert.deepEqual(await page.evaluate(()=>window.recovered),['일렉기타 2',['기타.pdf','application/pdf','test-pdf'],['2.png','image/png','test-image']]);
+ await page.evaluate(async()=>{
+   localStorage.setItem('quota-control','keep');
+   for(let n=1024*1024;n;n>>=1){
+     try{while(true)localStorage.setItem('fill'+n,(localStorage.getItem('fill'+n)||'')+'x'.repeat(n));}
+     catch(e){if(e.name!=='QuotaExceededError')throw e;}
+   }
+   await UploadProof.keepOriginal([1,2].map(i=>new File(['part'+i],'기타'+i+'.pdf',{type:'application/pdf'})),'일렉기타 1·2');
+ });
+ await page.reload();
+ await prompt.waitFor({timeout:10000});
+ assert.match(await prompt.innerText(),/기타1.pdf/);
+ await page.evaluate(()=>window.__gpv.convertToGp=async(files,save,opt)=>{
+   window.recovered=[opt.uploadPart,...await Promise.all(files.map(async f=>[f.name,await f.text()]))];
+ });
+ await prompt.locator('[data-action=resume]').click();
+ await page.waitForFunction(()=>window.recovered);
+ assert.deepEqual(await page.evaluate(()=>window.recovered),['일렉기타 1·2',['기타1.pdf','part1'],['기타2.pdf','part2']]);
+ assert.equal(await page.evaluate(()=>localStorage.getItem('quota-control')),'keep');
+ console.log('PASS two guitar originals survive full localStorage and reload');
  console.log('PASS raw PDF and image restored after restart before review');
  console.log('PASS restart, missing source, legacy notice, escape, retry, explicit decline');
  }finally{await browser.close()}

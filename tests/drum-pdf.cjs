@@ -75,6 +75,9 @@ const base=path.resolve(__dirname,'..');
         await Promise.resolve();
         const dialog=document.querySelector('dialog');
         rows.push([+dialog.querySelector('input').value,dialog.textContent.includes('악보에서 읽음')]);
+        const shot=dialog.querySelector('.tempoShot');await shot.decode();
+        // 빠르기 숫자 바로 둘레만 오린다. 줄 전체(940×170)가 아니어야 한다.
+        if(!(shot.naturalWidth>40&&shot.naturalWidth<200&&shot.naturalHeight<70))throw Error('빠르기 그림 '+shot.naturalWidth+'×'+shot.naturalHeight);
         dialog.close();await finished;
       }
       rows.push(result.bpm);

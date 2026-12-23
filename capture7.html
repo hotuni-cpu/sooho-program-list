@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-23 19:51">
+<meta name="sooho-upgrade" content="2026-12-23 20:39">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -130,7 +130,7 @@
           <option>건반</option><option>보컬</option><option>보컬 2</option><option>드럼</option>
         </select>
         <label><input type="checkbox" id="autoAstra" checked> 아스트라 자동 검토 · 제목과 가수부터 악보, PDF + GP까지</label>
-        <div class="muted">파일을 고르거나 끌어 놓으면 바로 시작합니다. 구독 한도를 사용해 파일 이름과 악보 이미지를 검토합니다. 드럼은 타격 정보도 보냅니다. 영상과 음원은 보내지 않습니다.</div>
+        <div class="muted">파일을 고르거나 끌어 놓으면 바로 시작합니다. 구독 한도를 사용해 파일 이름과 악보 이미지, 제목을 찾기 위한 영상 앞부분 장면 최대 4장을 검토합니다. 드럼은 타격 정보도 보냅니다. 영상 전체와 음원은 보내지 않습니다.</div>
       </div>
       <div class="muted" id="info" style="margin-top:8px">또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.</div>
     </div>
@@ -306,7 +306,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=bf19d1335e42"></script>
-<script src="drum-score.js?v=4122dbbc6347"></script>
+<script src="drum-score.js?v=114a74413adc"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
@@ -657,10 +657,12 @@ $('watchStart').onclick=async function(){
   try{
     guideWatch('유튜브 탭에서 영상을 재생하세요. 악보가 끝나면 [수집 끝내고 악보 만들기] 또는 브라우저의 [공유 중지]를 누르세요.');
     setSt('영상에 악보가 나타나면 자동으로 수집합니다.',0);
+    session.shots=[shotOf(preview)].filter(Boolean); session.shotAt=preview.currentTime;
     session.collector=Cap7Tab.collect(preview,signal,{
       region:session.region,guitar:+radio('guitar'),mode:radio('mode'),perLine:+$('perLine').value||0,
       progress:function(total,lines,region){
         if(watchSession!==session || !session.stream) return;
+        if(session.shots.length<4 && preview.currentTime-session.shotAt>2.5){ session.shotAt=preview.currentTime; var shot=shotOf(preview); if(shot) session.shots.push(shot); }
         drawWatchBox(region);
         setSt('유튜브 탭 · 장면 '+total+'개 수집 · 악보 '+lines+'줄 정리',0);
       },
@@ -674,7 +676,7 @@ $('watchStart').onclick=async function(){
     var result=await session.collector.result;
     signal.throwIfAborted();
     result.tabCapture=true;
-    acceptSystems(result,0,true);
+    acceptSystems(result,0,true,!!scoreWatch&&scoreWatch===session.source.key);
     scoreWatch=session.source.key;
     videoChosen=true; activeVideo=null;
     if(S.url){ vid.pause();vid.removeAttribute('src');vid.load();URL.revokeObjectURL(S.url); }
@@ -682,6 +684,7 @@ $('watchStart').onclick=async function(){
     resetSong(false);S.fileName='유튜브 악보'; $('vf').value=''; $('prevFile').hidden=true;
     pv.width=pv.height=0; drag=null; $('regInfo').textContent='';
     $('title').value=''; $('artist').value=''; $('saveMsg').textContent='';
+    S.titleShots=session.shots; youtubeName(session.source.id);
     $('info').textContent='또는 기기의 영상 파일을 고르거나 여기로 끌어 놓으세요.';
     $('result').textContent='공유한 영상에서 악보 '+S.systems.length+'줄을 찾았습니다.'+
       (result.limited?' 메모리 한도까지 모은 부분만 포함됩니다.':'');
@@ -790,7 +793,7 @@ async function openWatch(url, job){
     });
     if(job.signal.aborted || job !== urlJob || source !== activeVideo || systems !== S.systems || S.busy) return;
     if(!result.systems.length){ urlNote(+radio('guitar') === 2 ? '기타 2의 6줄 타브를 찾지 못했습니다.' : '이 기기의 영상에서 악보를 찾지 못했습니다.', true); return; }
-    acceptSystems(result, vid.duration, true);
+    acceptSystems(result, vid.duration, true, source.stavesPick || !!systems.length);
     scoreWatch = key; source.systems = systems = S.systems;
     $('result').textContent = '원본 ' + S.vw + '×' + S.vh + ' · 악보 ' + systems.length + '줄';
     renderSysList(); clearAfterCapture(); saveLast();
@@ -919,6 +922,48 @@ function songInput(){
   const name=String(S.fileName||'').split(/[\\/]/).pop().replace(/\.[^.]+$/,'').trim().slice(0,260);
   return /^(유튜브 악보|동영상 악보)$/.test(name)?'':name;
 }
+/* 영상 앞부분의 전체 화면 몇 장. 캡처와 부딪치지 않게 따로 연 영상에서 뜬다. 탭 공유는 수집할 때 떠 둔 것을 쓴다. */
+function shotOf(media){
+  if(!media.videoWidth)return null;
+  const k=Math.min(1,800/media.videoWidth),c=mk(Math.round(media.videoWidth*k),Math.round(media.videoHeight*k));
+  c.getContext('2d').drawImage(media,0,0,c.width,c.height);return c;
+}
+async function titleShots(source){
+  if(!source||!S.url)return S.titleShots||[];
+  if(source.titleShots)return source.titleShots;
+  const v=document.createElement('video'),out=[],wait=(name,ms)=>new Promise(done=>{const t=setTimeout(done,ms);v.addEventListener(name,()=>{clearTimeout(t);done();},{once:true});});
+  try{
+    v.muted=true;v.playsInline=true;v.preload='auto';
+    const ready=wait('loadeddata',8000);v.src=S.url;await ready;
+    for(const t of [.4,2,5,9]){
+      if(!v.videoWidth||t>=v.duration)break;
+      const sought=wait('seeked',5000);v.currentTime=t;await sought;
+      const c=shotOf(v);if(c)out.push(c);
+    }
+  }catch(e){console.warn('제목 장면',e);}
+  finally{v.removeAttribute('src');v.load();}
+  return source.titleShots=out;
+}
+function titleSheet(first,shots){
+  const W=1600,k=first?.width?Math.min(1,W/first.width,500/first.height):0,top=k?Math.round(first.height*k)+12:0;
+  const cell=Math.max(...shots.map(c=>Math.round(c.height*790/c.width))),c=mk(W,top+Math.ceil(shots.length/2)*(cell+10)),x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,W,c.height);
+  if(k)x.drawImage(first,0,0,Math.round(first.width*k),Math.round(first.height*k));
+  shots.forEach((s,i)=>x.drawImage(s,i%2*805,top+(i>>1)*(cell+10),790,Math.round(s.height*790/s.width)));
+  let url='';
+  for(const q of [.85,.7,.5,.3]){url=c.toDataURL('image/jpeg',q);if(url.length<1300000)break;}
+  return url;
+}
+/* 탭 공유는 파일 이름이 없으므로 유튜브가 알려 주는 영상 제목을 파일 이름 대신 쓴다. 막힌 곳(클로드 창)에서는 그대로 둔다. */
+async function youtubeName(id){
+  const systems=S.systems,before={title:$('title').value,artist:$('artist').value};
+  try{
+    const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
+    const name=r.ok&&(await r.json()).title;
+    if(typeof name!=='string'||!name.trim()||systems!==S.systems||S.fileName!=='유튜브 악보')return;
+    setCaptureName(name.trim().slice(0,240)+'.mp4',before);saveLast();
+  }catch(e){}
+}
 async function reviewSong(manual=false){
   if(!standaloneAstra || (!manual&&!$('autoAstra').checked))return;
   const name=songInput(),systems=S.systems,first=systems.find(x=>x.on)?.src,source=activeVideo;
@@ -954,6 +999,10 @@ async function reviewSong(manual=false){
         c.getContext('2d').drawImage(first,0,0,c.width,c.height);
         images.push(c.toDataURL('image/jpeg',.86));
       }
+      // 악보에 제목이 없는 영상이 많다. 제목이 나오는 영상 앞부분 장면을 첫 줄 아래에 붙여 그림 한 장으로 보낸다.
+      const shots=await titleShots(source);
+      if(!current())return;
+      if(shots.length)images.splice(0,1,titleSheet(first,shots));
       const data=await request('song-review',info.session,{name,images});
       if(!current())return;
       if(![data.title,data.artist].every(v=>typeof v==='string'&&v.length<=120))throw Error();
@@ -1001,7 +1050,7 @@ function loadFile(f){
   cancelUrl(); urlInput.value = ''; urlNote(urlHint);
   if(S.url) URL.revokeObjectURL(S.url);
   videoChosen = true; S.vw = S.vh = 0;
-  S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.keepMeta = false; vid.src = S.url;
+  S.url = URL.createObjectURL(f); S.region = null; S.lastRegion = null; S.keepMeta = false; vid.src = S.url; S.titleShots=null;
   if(!S.systems.length) setCaptureName(f.name);
   /* 미완성 작업의 재시도용 임시 사본. 저장을 마친 뒤에만 같은 사본을 지운다. */
   var key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
@@ -1212,7 +1261,8 @@ function detectStaves(frames){
   setRadio('staves',paired?'2':'1');
   $('stavesMsg').textContent=paired?'오선과 타브를 함께 감지해 2단으로 그립니다.':'타브만 그립니다. 오선도 필요하면 2단을 선택하세요.';
 }
-function acceptSystems(r, duration, fromUrl){
+function acceptSystems(r, duration, fromUrl, sameSong){
+  if(!sameSong)S.manualStaves=false;   // 앞 곡에서 고른 1단·2단은 새 곡에 쓰지 않는다
   detectStaves(r.systems);
   $('repeatRanges').value='';$('repeatRanges').disabled=false;$('playedOrder').checked=false;
   S.requestedPart = +radio('guitar');
@@ -1268,7 +1318,7 @@ $('go').addEventListener('click', async function(){
       }
       return;
     }
-    acceptSystems(r, vid.duration, false);
+    acceptSystems(r, vid.duration, false, !!source && (source.stavesPick || !!prior.length && source.systems===prior));
     if(source && source.pending){ setCaptureName(source.pending.name, source.pending); source.pending = null; }
     if(source){ source.systems = S.systems; scoreWatch = source.watch; }
     var kind = r.mode === 'flow' ? '악보가 옆으로 흐르는 영상' : '커서가 움직이는 영상';
@@ -2393,7 +2443,7 @@ async function rebuild(allowRead, forceCap){
   return my === rebuildN && !forceCap && S.pages.length > 0;
 }
 ['showTitle','showArtist','clean','gapSel','lyFont','lySize'].forEach(function(id){ $(id).addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(); }); });
-Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ S.manualStaves=true; saveLast(); $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
+Array.prototype.forEach.call(document.querySelectorAll('input[name="staves"]'), function(e){ e.addEventListener('change', function(){ S.manualStaves=true; if(activeVideo)activeVideo.stavesPick=true; saveLast(); $('stavesMsg').textContent = '직접 골랐어요. 「새로 그리기」에 쓰여요.'; if(!S.busy && S.finished && radio('draw') === 'new'){ clearFinished(); setSt('악보 모양을 바꿨어요. 5번의 [악보 완성하기]를 누르면 다시 그립니다.', 0); } }); });
 Array.prototype.forEach.call(document.querySelectorAll('input[name="draw"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished){ clearFinished(); setSt('그리는 방법을 바꿨어요. 5번의 [악보 완성하기]를 다시 눌러 주세요.', 0); } }); });
 ['lyric','solfa'].forEach(function(n){ Array.prototype.forEach.call(document.querySelectorAll('input[name="' + n + '"]'), function(e){ e.addEventListener('change', function(){ saveOpts(); if(!S.busy && S.finished) rebuild(false); }); }); });
 $('readBtn').addEventListener('click', function(){ if(!S.busy) rebuild(true); });
@@ -2990,7 +3040,7 @@ async function doSave(){
     var recLite = null;
     if(S.rec) try{ recLite = { key: S.recKey, ri: (S.lines || []).map(function(x){ return x.ri == null ? -1 : x.ri; }), marks: S.rec.marks.map(function(l){ return l.map(function(k){ return { x: Math.round(k.x), y: Math.round(k.y), size: Math.round(k.size * 10) / 10, text: k.text }; }); }),
       models: S.rec.models.map(function(m){ return { texts: (m.texts || []).filter(function(t){ return t.kind === 'lyric' && !t.section && t.box; }).map(function(t){ return { kind: 'lyric', box: Array.prototype.map.call(t.box, Math.round), value: t.value || '' }; }) }; }) }; }catch(e){ recLite = null; }
-    var meta = { v: 1, perLine:$('perLine').value, url:cover?urlInput.value.trim():undefined, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), manualStaves:!!S.manualStaves, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
+    var meta = { v: 1, perLine:$('perLine').value, url:cover?urlInput.value.trim():undefined, drumTempo:$('drumTempo').value,repeatRanges:$('repeatRanges').value,playedOrder:$('playedOrder').checked, requestedPart:S.requestedPart, guitar:S.guitar, missing:S.missing, staves:radio('staves'), manualStaves:!!S.manualStaves, stavesPick:!!S.manualStaves, captureEngine: window.Cap7 && Cap7.version, vdur: S.vdur || 0, rec: recLite, stage: { direct: !!(S.lines && S.lines.direct), stitched: !!S.stitched, finished: !!S.finished, choose: S.choose || {}, check: S.checkMsg || '', engr: !!S.engraved }, title: $('title').value, artist: $('artist').value, opts: optsNow(), file: S.fileName, region: S.region, lastRegion: S.lastRegion, sys: sys, result: $('result').textContent, pvT: $('pvT').value, at: Date.now() };
     /* 영상 식별자는 동기화하는 악보 정보에 넣지 않고 기기 안에만 둔다. */
     var hash = savingSystems.length ? await scoreWatch : '';
     if(savingSystems !== S.systems){ saveAgain = true; return; }
@@ -3075,7 +3125,7 @@ async function restoreLast(){
       S.guitar = m.guitar || 0; S.missing = m.missing || 0;
       S.requestedPart = m.requestedPart == null ? 0 : m.requestedPart;
       if(m.requestedPart != null && !partChanged) setRadio('guitar', m.requestedPart);
-      S.manualStaves=m.manualStaves ?? (m.staves==='2');
+      S.manualStaves=!!m.stavesPick;   // 이 표시가 없는 예전 기록은 다른 곡에서 넘어온 값일 수 있어 그림을 보고 다시 고른다
       if(S.manualStaves){ setRadio('staves',m.staves); $('stavesMsg').textContent = '최근 작업에서 고른 악보 모양입니다.'; }
       resetSong(!!(m.title||m.artist));
       $('title').value = m.title || ''; $('artist').value = m.artist || ''; S.fileName = m.file || ''; S.region = m.region || null; S.lastRegion = m.lastRegion || null; if(m.pvT) $('pvT').value = m.pvT;

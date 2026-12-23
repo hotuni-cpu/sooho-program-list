@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-23 20:39">
+<meta name="sooho-upgrade" content="2026-12-23 20:51">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -306,7 +306,7 @@
 
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=bf19d1335e42"></script>
-<script src="drum-score.js?v=114a74413adc"></script>
+<script src="drum-score.js?v=5472d73bbc16"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
@@ -2236,7 +2236,7 @@ async function makeDrumGP(stage5,returnOnly=false){
     const lines=cached&&!(cover?.quick&&returnOnly)?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
     const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
-    let bytes,count,verification=cached?.verification,printedBpm=cached?.printedBpm;
+    let bytes,count,drumOnce,verification=cached?.verification,printedBpm=cached?.printedBpm;
     if(cached && !(cover?.quick && returnOnly)){bytes=cached.bytes;count=cached.count;}
     else{
       const m=await drumDraft(lines,plan,stage5);
@@ -2252,9 +2252,13 @@ async function makeDrumGP(stage5,returnOnly=false){
       await loadAT();
       if(id!==S.capId)return;
       bytes=SoohoDrums.toGP(m,window.alphaTab);verification=m.verification;count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
+      if(m.once){
+        const originals=(await Promise.all((stage5?S.lines:S.systems.filter(x=>x.on)).map((x,i)=>new Promise(ok=>(x.rsrc||x.src).toBlob(async b=>ok(b&&{name:'line'+String(i+1).padStart(3,'0')+'.png',type:'image/png',data:await b.arrayBuffer()}),'image/png'))))).filter(Boolean);
+        drumOnce={m:{title:m.title,bars:m.bars,once:m.once},originals};   // 1번이 실제로 붙인 뒤에 학습 자료를 올리고 알린다
+      }
     }
     const name=cached?.pdf?stageName('.gp'):pdfName().slice(0,-4).replace(/-한방향$/,'')+(plan.unknown?'':'-한방향')+'.gp';
-    if(returnOnly)return {bytes,name,printedBpm};
+    if(returnOnly)return {bytes,name,printedBpm,drumOnce};
     if(!cover)$('drumOpen').hidden=false;
     $('drumOpen').onclick=()=>TabGP.openInViewer(bytes,name,host);
     var result=await TabGP.save(bytes,name,host);
@@ -3375,7 +3379,7 @@ if(cover){
       const pdf=result.withPdf?null:new File([await makePdf(pages)],stageName('.pdf'),{type:'application/pdf'});
       if(captured!==S.systems||pages!==S.pages||!S.finished||S.busy||S.requestedPart!==+radio('guitar'))throw Error('악보가 바뀌었습니다. 다시 완성해 주세요.');
       if(!await cover.flush(true))throw Error('작업을 기억하지 못했습니다. 다시 적용해 주세요.');
-      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,proof:result.proof,printedBpm:result.printedBpm});
+      await cover.apply({bytes:result.bytes,name:result.name,pdf,audio,proof:result.proof,printedBpm:result.printedBpm,drumOnce:result.drumOnce});
     }catch(e){applyMessage=$('saveMsg').textContent=e.message||'적용하지 못했어요. 캡처한 악보를 확인해 주세요.';}
     finally{sending=false;update();}
   };

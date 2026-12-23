@@ -2332,9 +2332,28 @@ function auditTiming(mono,sr,T,left,right){
   });
   return {pts,active,failed,rows,ok:active>0&&!failed.length};
 }
-async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,firstPass=0}={}){
-  let previous=null,best=null;
+/* 끝까지 통과하지 못하는 마디가 있어도 멈추지 않고 돌던 것을 고침 (2026-12-23 수호, 451차 화면: 「너무 오래걸려 프로그램 내에서 추천해주고 ai추천은 버튼으로 만들어줘''」).
+   네 번 이어서 나아지지 않거나 열 번이면 그때까지 가장 나은 것을 추천하고, 근거가 부족한 마디는 doubts 로 알린다. */
+function smoothDoubts(pts,T,doubts){
+  const bad=new Set(doubts.map(n=>n-1)),n=pts.length-1,bs=[...T.barSec,T.endSec],out=pts.slice();
+  for(let a=0;a<n;a++){
+    if(!bad.has(a))continue;
+    let b=a;while(bad.has(b+1))b++;
+    if(b+1>=n){   // 곡 끝: 앞 여덟 마디의 빠르기로 이어 간다
+      const rate=[];for(let k=a-1;k>=0&&rate.length<8;k--)if(!bad.has(k)&&bs[k+1]>bs[k])rate.push((pts[k+1]-pts[k])/(bs[k+1]-bs[k]));
+      if(rate.length>=3){const v=median(rate);for(let k=a+1;k<=n;k++)out[k]=pts[a]+(bs[k]-bs[a])*v;}
+    }else if(b>a&&a>0)for(let k=a+1;k<=b;k++)out[k]=pts[a]+(bs[k]-bs[a])/(bs[b+1]-bs[a])*(pts[b+1]-pts[a]);
+    a=b;
+  }
+  return out.every((v,i)=>!i||v>out[i-1])?out:pts;
+}
+async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,firstPass=0,rounds=10}={}){
+  let previous=null,best=null,stale=0;
   for(let round=1;alive();round++){
+    if(round>rounds||best&&stale>=4){
+      const few=best&&best.failed.length<=Math.max(2,best.active*.25);
+      return best?{...best,pts:few?smoothDoubts(best.pts,T,best.failed):best.pts,ok:few,doubts:best.failed,round:round-1}:null;
+    }
     const src=round%2===0&&other?other:{mono,sr};
     progress(round,best);
     const candidate=await sync(src.mono,src.sr,T,'drums',firstPass+round-1,alive);
@@ -2347,11 +2366,11 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
         report.ok=report.ok&&check.ok;
         report.otherRows=check.rows;
       }
-      if(report&&(!best||report.failed.length<best.failed.length))best=report;
+      if(report&&(!best||report.failed.length<best.failed.length)){best=report;stale=0;}else stale++;
       if(report?.ok&&alive())return {...report,round};
     }
     previous=candidate;
-    if(round>=2)await new Promise(r=>setTimeout(r,700));
+    if(round>=2)await new Promise(r=>setTimeout(r,60));
   }
   return null;
 }

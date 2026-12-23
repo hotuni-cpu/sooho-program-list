@@ -277,7 +277,7 @@ if(typeof window!=='undefined')window.Cap13={attach(A){
         (d.seen?'악보에 찍힌 마디 번호 '+d.seen+'개 중 '+(d.seen-d.bad)+'개가 맞습니다. ':'')+
         (d.sure||pick?'':'나눈 곳이 확실하지 않습니다. 틀렸으면 위의 캡처한 악보에서 [여기부터 기타 2]를 눌러 주세요.');
       if(!live())return;show(out);
-      await A.kvPut('pair13',{id,made:out,duo:captured.map(s=>s.duo)});
+      await A.kvPut('pair13',{id,pick:pick?captured.indexOf(pick):-1,made:out,duo:captured.map(s=>s.duo)});
       setSt('다 됐어요: 기타 1·2 PDF 2개와 GP 2개',100,true);$('sysMoreBox').open=false;card.scrollIntoView({block:'start'});
     }catch(e){console.error(e);setSt(e.message||String(e),0);$('duoSay').textContent=e.message||String(e);}
     finally{busy=false;S.busy=false;A.setGo(!S.vw);mode();}
@@ -293,5 +293,5 @@ if(typeof window!=='undefined')window.Cap13={attach(A){
   $('duoZip').onclick=()=>made&&save(made.parts[0].name.replace(/\(기타\d\)$/,'')+'(기타1·2).zip',TabGP.makeZip(made.parts.flatMap(p=>[[p.name+'.pdf',p.pdf],[p.name+'.gp',p.gp]])),'application/zip');
   Object.assign(A.hook,{make,both});
   mode();A.guitarHint();
-  A.restored.then(()=>{mode();A.guitarHint();if(both()&&S.systems.length&&!S.busy)A.kvGet('pair13').then(o=>{if(o?.id===key()&&!busy&&!made){S.systems.forEach((s,i)=>s.duo=o.duo[i]);show(o.made);marks();}});});
+  A.restored.then(()=>{mode();A.guitarHint();if(both()&&S.systems.length&&!S.busy)A.kvGet('pair13').then(o=>{if(busy||made)return;pick=o?.pick>=0&&S.systems[o.pick]||null;if(o?.id===key()&&!busy&&!made){S.systems.forEach((s,i)=>s.duo=o.duo[i]);show(o.made);marks();}else pick=null;});});
 }};

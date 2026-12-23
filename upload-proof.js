@@ -130,7 +130,7 @@ function contextImage(source,i,detail){
   return out.toDataURL('image/jpeg',.94);
 }
 async function call(body,session,signal){
-  const r=await fetch('http://127.0.0.1:47863/'+(session?'score-review':'status'),{
+  const r=await SoohoAstra.fetch(session?'score-review':'status',{
     method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
     headers:{'Content-Type':'application/json','X-Sooho-Drum':session||'connect'},
     signal:AbortSignal.any([signal,AbortSignal.timeout(body.whole?1230000:session?280000:35000)]),body:JSON.stringify(body)});
@@ -139,8 +139,8 @@ async function call(body,session,signal){
     if(signal.aborted)throw e;
     throw Object.assign(Error('PC 도우미 응답을 읽지 못했습니다.'),{http:r.status,invalid:true});
   }
-  if(!r.ok||!j?.ok||j.model!=='gpt-6.3-astra')
-    throw Object.assign(Error(j?.error||'아스트라 6.3 확인 실패 · 다른 모델은 사용하지 않습니다.'),{http:r.status});
+  if(!r.ok||!j?.ok||!SoohoAstra.good(j.model))
+    throw Object.assign(Error(j?.error||'AI 모델 확인 실패 · 아스트라 6.3과 클로드 오퍼스 5.6만 사용합니다.'),{http:r.status});
   return j;
 }
 const focusNames={fret:'줄·프렛',rhythm:'박자·음가',rest:'쉼표',effect:'주법',detail:'기호 선명도'};
@@ -263,7 +263,8 @@ function guitarPanel(d,part,count,label=i=>i+1){
   <div class="body">
     <section class="choose">
       <label class="resume"><input type="checkbox" checked>저장해 둔 결과 꺼내 쓰기 <small>(처음부터 새로 만들려면 끄기)</small></label>
-      <div class="notice">AI 방식을 선택하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
+      <label class="resume" style="margin-top:8px">쓸 AI <select class="aiPick" style="font:inherit;padding:6px 8px;border:1px solid #bdd0bd;border-radius:8px;background:#fff;color:inherit;max-width:100%"><option value="auto">자동 · 구독 중인 쪽</option><option value="astra">아스트라 6.3</option><option value="claude">클로드 오퍼스 5.6</option></select></label>
+      <div class="notice">AI 방식을 선택하면 PC 도우미를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 고른 AI의 회사(OpenAI 또는 Anthropic)에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
         <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. PC에서는 초안을 보관하고 미해결 마디만 확대 대조합니다. 통과하거나 중지할 때까지 재시도하며 구독 사용량이 계속 소모됩니다.</span><span class="go">정밀 제작 시작 →</span></button>
@@ -282,7 +283,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
       <details><summary>다른 방식 · 전곡 AI 대조 또는 기존 엔진</summary>
       <div class="choices">
         <button type="button" data-mode="engine"><strong>엔진 제작 + AI 교정</strong><span class="sub">기존 엔진이 만든 악보를 AI가 교정하고, 어떤 판독법이 효과적이었는지 학습합니다.</span><span class="go">엔진으로 시작 →</span></button>
-        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">아스트라 6.3이 곡 전체를 한 번에 판독합니다. 통과한 마디는 유지합니다. 미통과 마디는 통과하거나 중지할 때까지 자동 교정하며 구독 사용량이 소모됩니다.</span><span class="go">AI로 시작 →</span></button>
+        <button type="button" data-mode="direct"><strong>AI 직접 제작 · 곡 전체</strong><span class="sub">AI가 곡 전체를 한 번에 판독합니다. 통과한 마디는 유지합니다. 미통과 마디는 통과하거나 중지할 때까지 자동 교정하며 구독 사용량이 소모됩니다.</span><span class="go">AI로 시작 →</span></button>
       </div>
       </details>
       <details><summary>자동 저장과 학습 안내</summary>재시작 시 계속할 수 있도록 이 브라우저에 마지막 검수의 원본 악보 이미지와 GP 초안, 진행 기록과 교정한 음표, 판독법별 성적과 오류 유형을 저장합니다. 이어서 검사를 끄면 해당 방식의 진행 기록을 지우고 처음부터 검사합니다. 새 판독법이 없으면 엔진 업데이트를 기다립니다.</details>
@@ -308,6 +309,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
   </div>`;
   const q=s=>d.querySelector(s),stop=q('button'),signal=q('.signal'),feed=q('.feed'),map=q('.map');
   q('.part').textContent=part+' · 총 '+count+'마디';
+  q('.aiPick').value=SoohoAstra.pick();q('.aiPick').onchange=e=>SoohoAstra.pick(e.target.value);
   const cells=Array.from({length:count},(_,i)=>{const c=document.createElement('span');c.textContent=label(i);map.append(c);return c;});
   let since=0,waiting=0,timer,last='',halted=0,chip=null;
   // 진행바 오른쪽 단추에 쓸 짧은 글: 끝낸 비율, 아직 없으면 남은 시간
@@ -436,7 +438,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
    열쇠 = 원본 내용 + 악기 + 제작 방식. 파일 이름이 바뀌어도 내용이 같으면 같은 것으로 본다.
    이 브라우저에 두고, PC 도우미가 켜져 있으면 PC 폴더(pc-helper/ai-results)에도 파일로 둔다. 한 번에 모드는 전에 학습 보관함에 올려 둔 쌍에서도 찾는다. */
 const keep=(()=>{
-  const HELPER='http://127.0.0.1:47863/keep',CLOUD='https://sooho-sound.hotuni.workers.dev/r2/music-score';
+  const CLOUD='https://sooho-sound.hotuni.workers.dev/r2/music-score';
   const hex=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
   const text=t=>hex(new TextEncoder().encode(t));
   const db=(op,key,value)=>new Promise((ok,no)=>{
@@ -449,16 +451,23 @@ const keep=(()=>{
   const pack=v=>JSON.stringify({...v,bytes:v.bytes?b64(new Uint8Array(v.bytes)):null}),unpack=v=>({...v,bytes:v.bytes?Uint8Array.from(atob(v.bytes),c=>c.charCodeAt(0)):null});
   async function pc(body){
     if(location.origin!=='https://hotuni-cpu.github.io')return null;
-    try{const r=await fetch(HELPER,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Sooho-Drum':'keep'},signal:AbortSignal.timeout(6000),body:JSON.stringify(body)});
+    try{const r=await SoohoAstra.fetch('keep',{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Sooho-Drum':'keep'},signal:AbortSignal.timeout(SoohoAstra.away()?40000:15000),body:JSON.stringify(body)});
       const j=r.ok?await r.json():null;return j?.ok?j:null;}catch(_){return null;}
   }
+  const slot=async(key,ai)=>ai==='claude'?text(key+'|claude'):key;
   const api={
     fresh:false,   // 고르는 창에서 「꺼내 쓰기」를 끄면 새로 만든다
     async files(list){const h=[];for(const f of list)h.push(await hex(await f.arrayBuffer()));return text(JSON.stringify(h));},   // 여러 장이면 차례도 같아야 같은 악보다
     async pages(canvases){const h=[];for(const c of canvases)if(c?.width)h.push(c.width+'x'+c.height+await hex(c.getContext('2d').getImageData(0,0,c.width,c.height).data));return text(JSON.stringify(h));},
     text,
     key:(source,part,mode)=>text(JSON.stringify(['ai1',source,part,mode])),
+    // 두 AI 의 결과는 따로 둔다. 「자동」이면 있는 것을 꺼내고, 하나를 골랐으면 그 AI 가 만든 것만 꺼낸다.
     async get(key){
+      const want=SoohoAstra.pick();
+      for(const ai of want==='auto'?['astra','claude']:[want]){const v=await api.one(await slot(key,ai));if(v)return v;}
+      return null;
+    },
+    async one(key){
       if(api.fresh)return null;
       let v=null;try{v=await db('get',key);}catch(e){console.warn(e);}
       if(v){if(!v.pc)pc({op:'put',key,data:pack(v)}).then(r=>{if(r)db('put',key,{...v,pc:true}).catch(()=>{});});return v;}
@@ -467,8 +476,8 @@ const keep=(()=>{
       try{v=unpack(JSON.parse(r.data));}catch(_){return null;}
       db('put',key,{...v,pc:true}).catch(console.warn);return v;
     },
-    async put(key,value){
-      const v={at:Date.now(),...value};let ok=false;
+    async put(name,value){
+      const ai=value.ai||SoohoAstra.used(),key=await slot(name,ai),v={at:Date.now(),ai,...value};let ok=false;
       try{await db('put',key,v);ok=true;}catch(e){console.warn('AI 결과 저장',e);}
       if(await pc({op:'put',key,data:pack(v)})){ok=true;db('put',key,{...v,pc:true}).catch(()=>{});}
       return ok;
@@ -476,7 +485,7 @@ const keep=(()=>{
     // 전에 한 번에 모드로 만들어 학습 보관함에 올린 쌍. 원본 내용이 완전히 같을 때만 쓴다.
     async cloud(list,fits){
       const k=localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey');
-      if(api.fresh||!k||!list?.length)return null;
+      if(api.fresh||!k||!list?.length||SoohoAstra.pick()==='claude')return null;   // 거기 있는 것은 모두 아스트라가 만든 것
       const load=(u,ms=30000)=>fetch(CLOUD+u,{headers:{Authorization:'Bearer '+k},cache:'no-store',signal:AbortSignal.timeout(ms)}).then(r=>{if(!r.ok)throw Error('학습 보관함 '+r.status);return r;});
       try{
         const sets=new Map();let c='';
@@ -985,46 +994,6 @@ function wholeGp(a,original,bars,retain=false,meter=null,rests=null,kept=null,as
   }
   return {bytes,issues};
 }
-function mobileAstra(report){
-  const base='https://sooho-sound.hotuni.workers.dev/astra/';
-  const key=()=>localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey');
-  const login=key(),model='gpt-6.3-astra';
-  const secret=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
-  return async function(body,session,signal){
-    if(!login||login!==key())throw Error('공유악보에 로그인한 뒤 다시 시작하세요.');
-    const id=secret();
-    const send=async(op,data)=>{
-      if(login!==key())throw Error('로그인이 바뀌어 중단했습니다.');
-      const r=await fetch(base+op,{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',
-        headers:{Authorization:'Bearer '+login,'X-Job-Key':id,'Content-Type':'application/json'},
-        body:data,signal:AbortSignal.any([signal,AbortSignal.timeout(60000)])});
-      if(!r.ok)throw Error(({403:'회원 인증이나 이용 권한을 확인하세요.',404:'요청이 만료됐습니다.',413:'이미지 용량이 24MB를 넘었습니다.',429:'처리 한도에 도달했습니다.'})[r.status]||'모바일 아스트라 6.3 서버가 준비되지 않았습니다.');
-      return r.json();
-    };
-    if(!session){
-      if((await send('ready')).model!==model)throw Error('아스트라 6.3 연결 실패');
-      return {ok:true,session:'relay',model,uploadProof:true,guitarWhole:'TAB-3.3',guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,meterRead:true};
-    }
-    if(!['write','check','meter'].includes(body.whole))throw Error('모바일은 기타 빠른 제작과 정밀 제작을 지원합니다.');
-    const payload=JSON.stringify(body);
-    if(new Blob([payload]).size>24*1024*1024)throw Error('이미지 용량이 24MB를 넘었습니다.');
-    let job=await send('submit',payload),last='',errors=0;
-    const started=Date.now();
-    while(['queued','running'].includes(job.state)){
-      if(last!==job.state)report(job.state==='queued'?'서버 접수 · 순서 대기':'아스트라 6.3 처리 중');
-      last=job.state;
-      if(Date.now()-started>1320000)throw Error('응답 제한 시간 초과');
-      await new Promise(resolve=>setTimeout(resolve,2500));
-      signal.throwIfAborted();
-      try{job=await send('status');errors=0;}
-      catch(e){if(e.name!=='TypeError'||++errors>3)throw e;}
-    }
-    if(login!==key()||job.state!=='done'||!job.result?.ok||job.result.model!==model)
-      throw Error('아스트라 6.3 결과를 확인하지 못했습니다.');
-    report('아스트라 6.3 결과 수신');
-    return job.result;
-  };
-}
 /* 네 가지 제작 방식은 모든 악기가 기타의 창과 엔진(verify)을 그대로 쓴다 (2026-12-23 수호: 「모든악기에 4가지 옵션을 다 넣어줘''」
    「왜 만들어놓은걸 활용해야지 자꾸 악기마다 따로 만들어 통일성이 중요해''」). 악기마다 다른 것은 아래 kind 뿐이다. */
 const onceKind=part=>/베이스/.test(part)?'bass':/보컬/.test(part)?'vocal':/건반/.test(part)?'keys':'';
@@ -1105,16 +1074,8 @@ async function verify(source){
   tab.bars.forEach((b,i)=>numbers.push(b.at?.printed??(i?numbers[i-1]+1:1)));
   const barNo=i=>numbers[i];
   const panel=guitar?guitarPanel(d,part,tab.bars.length,barNo):null;
-  const mobile=panel&&location.origin==='https://hotuni-cpu.github.io'&&
-    (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent));
-  const relay=mobile?mobileAstra(text=>{panel.log(text);status(text+' · '+activeIds.length+'마디');}):call;
-  const transport=(body,session,signal)=>relay(kind&&['write','check'].includes(body.whole)?{...body,part:kind,...(kind==='bass'?{strings:strung}:{})}:body,session,signal);
+  const transport=(body,session,signal)=>call(kind&&['write','check'].includes(body.whole)?{...body,part:kind,...(kind==='bass'?{strings:strung}:{})}:body,session,signal);
   if(kind)d.querySelector('[data-mode=engine]').closest('details').hidden=true;
-  if(mobile){
-    d.querySelector('.notice').textContent='모바일 악보 제작 · 공유 서버와 처리기를 거쳐 원본과 GP 마디 이미지 및 음표 정보를 OpenAI API로 보냅니다. 운영자 API 비용이 발생합니다. 본인이 전송할 수 있는 악보만 선택하세요. 중지해도 이미 접수된 요청은 처리될 수 있습니다.';
-    d.querySelector('[data-mode=engine]').closest('details').hidden=true;
-    for(const m of ['step','once'])d.querySelector('[data-mode='+m+']').hidden=true;
-  }
   let stop,start,apply,label;
   if(panel){
     stop=panel.stop;start=panel.retry;
@@ -1520,7 +1481,7 @@ async function verify(source){
   }
   status('미통과 마디만 다시 판독합니다.','idle');
   function markReload(){
-    if(mobile||!['smart','step','once'].includes(mode)||!pending?.ready||pending.draftReady||!alive())return;
+    if(!['smart','step','once'].includes(mode)||!pending?.ready||pending.draftReady||!alive())return;
     try{sessionStorage.setItem(reloadKey(pending.app),JSON.stringify({id:pending.id,at:Date.now()}));}catch(_){}
   }
   root.addEventListener('pagehide',markReload,{signal:ctl.signal});
@@ -1548,7 +1509,7 @@ async function verify(source){
       if(source.resuming)return null;
       const fits=x=>{try{const s=load(x);const o=load(bytes);return s.tracks.length===o.tracks.length&&s.masterBars.length===count&&s.tracks[0].name===o.tracks[0].name&&!s.tracks[0].staves[0].isPercussion;}catch(_){return false;}};
       let hit=await keep.get(keepKey);
-      if(!hit&&mode==='once'&&files){hit=await keep.cloud(files,fits);if(hit)keep.put(keepKey,{part,mode,title:source.jobTitle||'',bytes:hit.bytes});}
+      if(!hit&&mode==='once'&&files){hit=await keep.cloud(files,fits);if(hit)keep.put(keepKey,{ai:'astra',part,mode,title:source.jobTitle||'',bytes:hit.bytes});}
       return hit?.bytes&&fits(hit.bytes)?new Uint8Array(hit.bytes):null;
     }catch(e){console.warn('저장해 둔 AI 결과',e);return null;}
   }
@@ -1557,10 +1518,6 @@ async function verify(source){
   if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
   if(panel)for(const btn of d.querySelectorAll('[data-mode]'))btn.onclick=()=>{
     if(resume.disabled)return;
-    if(mobile){
-      if(!['smart','fast'].includes(btn.dataset.mode))return;
-      if(!confirm(d.querySelector('.notice').textContent+' 계속할까요?'))return;
-    }
     mode=btn.dataset.mode;direct=mode!=='engine';resume.disabled=true;
     fromKeep().then(saved=>{
       if(!d.open||ctl.signal.aborted)return;
@@ -1568,29 +1525,10 @@ async function verify(source){
       panel.start(direct,mode);begin();
     });
   };
-  let lastValidGP=null;
+  let lastValidGP=null,lastAI='';
   function transient(e){
     // 프로그램 안의 오류도 TypeError 다. 통신 실패일 때만 연결 문제로 본다.
     return ['TimeoutError','NetworkError'].includes(e.name)||(e.name==='TypeError'&&/fetch|network|load failed|offline|connection/i.test(e.message))||[409,502,503,504].includes(e.http);
-  }
-  async function finishDraft(output,reason){
-    if(!alive()||!output?.byteLength)return false;
-    const ids=tab.bars.map((_,i)=>i+1).filter(id=>!passed.has(id-1));
-    if(!ids.length)return false;
-    if(pending?.ready&&pendingReview(pending.app)?.id===pending.id){
-      try{
-        const job=await reviewStore(pending.app,'get');
-        if(!alive()||job?.id!==pending.id)return false;
-        await reviewStore(pending.app,'put',{...job,lastValidGP:output,reviewDraft:output});
-        pending.draftReady=ids.join(', ');
-        remember();
-      }catch(_){saveError=true;}
-    }
-    if(!alive())return false;
-    status(reason+' · 미해결 '+ids.length+'마디 · GP 초안 자동 저장 · 기존 파트 유지','draft');
-    try{saveGuitarDraft(output,source.jobTitle||tab.title,part);}catch(e){panel.log('다운로드 실패 · GP 초안 저장을 눌러 주세요.');return false;}
-    if(pending?.draftReady&&!saveError){d.close('savedDraft');return true;}
-    return false;
   }
   let lastProgress=-1,stalled=0;
   const triedAudit=new Set(),unchanged=new Map();
@@ -1894,7 +1832,7 @@ async function verify(source){
         for(const i of job.triedAudit||[])triedAudit.add(i);
         for(const [i,t] of job.unchanged||[])unchanged.set(i,t);
         if(pending.draftReady){
-          if(mobile||mode!=='smart'){triedAudit.clear();unchanged.clear();}
+          if(mode!=='smart'){triedAudit.clear();unchanged.clear();}
           delete pending.draftReady;
         }
         draft=job.wholeDraft;
@@ -1926,7 +1864,7 @@ async function verify(source){
         await reviewStore(pending.app,'put',job);
       }catch(_){saveError=true;}
     }
-    if(pending&&mode==='smart'&&!mobile)pending.continuous=true;
+    if(pending&&mode==='smart')pending.continuous=true;
     if(preview){
       preview=false;
       if(verifiedBars.length===count){
@@ -1991,7 +1929,6 @@ async function verify(source){
           return reply;
         }catch(e){
           if(!alive())throw e;
-          if(mobile)throw e;
           if(deadline&&Date.now()>=deadline)throw new DOMException('검수 응답 지연','TimeoutError');
           const reason=e.message||'';
           const busy=e.http===409,renew=e.http===403&&!refresh&&!renewed;
@@ -2160,35 +2097,26 @@ async function verify(source){
           if(!alive())return;
           const unresolved=[...unchanged.keys()].sort((a,b)=>a-b).map(i=>i+1);
           panel.log('미해결 마디 · '+unresolved.join(', '));
-          if(!mobile){
-            for(const id of unresolved)judged.set(id-1,(judged.get(id-1)||0)+1);
-            const final=unresolved.filter(id=>judged.get(id-1)>=2);
-            if(final.length){
-              for(const id of final){decided.add(id-1);settle(id-1);}
-              panel.log('AI 최종 결정 · '+final.join(', ')+'마디 · AI의 마지막 판독으로 확정');
-              triedAudit.clear();attempts.clear();
-              fix=null;
-              await checkpoint();
-              return;
-            }
-            stalled=passed.size>lastProgress?0:stalled+1;
-            lastProgress=passed.size;
-            const delay=stalled?Math.min(300,10*2**Math.min(stalled-1,5)):0;
-            if(delay){
-              status('미해결 '+unresolved.length+'마디 · 초안 유지 · '+delay+'초 뒤 다른 배율로 자동 대조 · 중지 가능','wait');
-              await pause(delay*1000);
-              if(!alive())return;
-            }
-            cycles++;round++;attempts.clear();triedAudit.clear();
-            fix={issues:queue,audit:true,recheck:unresolved.map(id=>id-1)};
+          for(const id of unresolved)judged.set(id-1,(judged.get(id-1)||0)+1);
+          const final=unresolved.filter(id=>judged.get(id-1)>=2);
+          if(final.length){
+            for(const id of final){decided.add(id-1);settle(id-1);}
+            panel.log('AI 최종 결정 · '+final.join(', ')+'마디 · AI의 마지막 판독으로 확정');
+            triedAudit.clear();attempts.clear();
+            fix=null;
             await checkpoint();
             return;
           }
-          await draftReady('반복 교정 종료 · 미해결 '+unresolved.length+'마디 · GP 초안 저장 가능 · 기존 파트 유지',candidate);
-          if(!alive())return;
-          triedAudit.clear();unchanged.clear();attempts.clear();
-          fix={issues:queue,audit:true};
-          deadline=0;expose(candidate);
+          stalled=passed.size>lastProgress?0:stalled+1;
+          lastProgress=passed.size;
+          const delay=stalled?Math.min(300,10*2**Math.min(stalled-1,5)):0;
+          if(delay){
+            status('미해결 '+unresolved.length+'마디 · 초안 유지 · '+delay+'초 뒤 다른 배율로 자동 대조 · 중지 가능','wait');
+            await pause(delay*1000);
+            if(!alive())return;
+          }
+          cycles++;round++;attempts.clear();triedAudit.clear();
+          fix={issues:queue,audit:true,recheck:unresolved.map(id=>id-1)};
           await checkpoint();
           return;
         }
@@ -2206,7 +2134,7 @@ async function verify(source){
           await checkpoint();
           if(!alive())return;
           const note='반복 교정 종료 · 미해결 '+pendingIds.length+'마디 · 기존 파트 유지';
-          if(!mobile&&mode==='smart'){
+          if(mode==='smart'){
             attempts.clear();
             for(const i of pendingIds)judged.set(i,(judged.get(i)||0)+1);
             if(pendingIds.every(i=>judged.get(i)>=2)){
@@ -2327,7 +2255,7 @@ async function verify(source){
         if(!Array.isArray(repair?.bars)||repair.bars.length!==ids.length||!repair.bars.every(t=>typeof t==='string'&&t.length))
           throw Error('부분 교정 마디 누락 · 초안 유지');
       }catch(e){
-        if(alive()&&!mobile&&mode==='smart'&&(e.invalid||badForm(e.message))){
+        if(alive()&&mode==='smart'&&(e.invalid||badForm(e.message))){
           // 한 마디의 형식 오류가 묶음 전체를 막지 않도록 나눠서 다시 보낸다.
           if(ids.length>1){
             fixSize=Math.max(1,Math.min(fixSize,ids.length)>>1);
@@ -2343,7 +2271,7 @@ async function verify(source){
             return;
           }
         }
-        if(!alive()||mobile||mode!=='smart'||!fix.audit||!reference||
+        if(!alive()||mode!=='smart'||!fix.audit||!reference||
            !(transient(e)||e.invalid||/부분 교정 마디 누락/.test(e.message)||badForm(e.message)))throw e;
         for(const id of ids){
           triedAudit.add(id);unchanged.set(id,issues.find(x=>x[0]===id+1)[1]);
@@ -2423,7 +2351,6 @@ async function verify(source){
       return !suspects.has(key)&&!learned.has(key)&&[null,'same'].includes(studyFocus(key,originalRows.get(i)));
     }
     async function draftReady(note='',output=candidate,draftDiff=0){
-      if(note&&mobile&&mode==='smart'&&await finishDraft(output,'모바일 자동 교정 한도 도달'))return;
       if(!alive())return;
       phase=note?'자동 교정 종료':'빠른 제작 완료';
       status(note||'AI 재검사 생략 · 원본 대조 전 · 기기 판독과 음표 차이 '+draftDiff+'마디','draft');
@@ -2495,7 +2422,7 @@ async function verify(source){
       if(!alive())return;
       if(!Array.isArray(music.bars)||music.bars.length!==lead.length+ids.length)throw Error('곡 전체 마디 수 불일치');
       ids.forEach((id,i)=>{draft[id]=music.bars[lead.length+i]||'?';proofMethod(id,20,2);});
-      panel.log('아스트라 6.3 직접 응답 · '+ids.length+'마디 수신 · 남은 '+(rest.length-ids.length)+'마디');
+      panel.log(SoohoAstra.names[SoohoAstra.used()]+' 직접 응답 · '+ids.length+'마디 수신 · 남은 '+(rest.length-ids.length)+'마디');
       await checkpoint();
       updateProgress();
     }
@@ -2608,7 +2535,7 @@ async function verify(source){
         }
         if(!alive())return;
         for(const [i,t] of unchanged)issues.push([i+1,t]);
-        if(!mobile&&mode==='smart'&&!triedAudit.size)unchanged.clear();
+        if(mode==='smart'&&!triedAudit.size)unchanged.clear();
          proofSave(staff,true);
         if(!issues.length){
           if(!all.every(i=>verifiedBars[i]))throw Error('최종 확인 누락 · 통과 보류');
@@ -2662,9 +2589,10 @@ async function verify(source){
       if(!alive())return;
     }
     while(alive())try{
-      if(!engine)status(mobile?'모바일 아스트라 6.3 연결 확인':'PC 아스트라 도우미와 검수 엔진을 확인합니다.','connect');
+      if(!engine)status('PC 아스트라 도우미와 검수 엔진을 확인합니다.','connect');
       const info=await transport({},null,ctl.signal);
       if(!alive())return;
+      if(info.model!==lastAI){lastAI=info.model;panel?.log('쓰는 AI · '+SoohoAstra.name(info.model));}
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(!info.guitarWhole)preview=false;
       if(guitar){
@@ -2677,7 +2605,7 @@ async function verify(source){
           }
           start.disabled=false;start.hidden=false;return;
         }
-        if(['smart','fast','step','once'].includes(mode)&&!info.guitarWhole)throw Error('아스트라 6.3 전곡 제작 도우미가 필요합니다.');
+        if(['smart','fast','step','once'].includes(mode)&&!info.guitarWhole)throw Error('전곡 제작을 할 수 있는 새 도우미가 필요합니다.');
         if(direct&&!info.guitarDirect){
           status('직접 제작에는 TAB-2.3 이상 PC 도우미가 필요합니다.','error');
           start.disabled=false;start.hidden=false;return;
@@ -2735,7 +2663,7 @@ async function verify(source){
               const at=passed.size+'/'+(retryDraft||[]).filter(Boolean).length+'/'+decided.size+'/'+engineKept.size;
               stuck=at===stuckAt?stuck+1:0;stuckAt=at;
               const blockedBy=/6\.3|모델|구독|크레딧|버전|로그인|권한|용량|한도|좌표|원본|도우미가 필요|마디 수/.test(e.message);
-              if(['smart','step','once'].includes(mode)&&!mobile&&(transient(e)||(!blockedBy&&stuck<5))){
+              if(['smart','step','once'].includes(mode)&&(transient(e)||(!blockedBy&&stuck<5))){
                 status((transient(e)?'도우미 연결 문제':'오류 · '+String(e.message).slice(0,90))+' · 10초 후 저장한 곳부터 다시 시도'+(stuck?' ('+stuck+'번째)':''),'wait');
                 await pause(10000);
                 if(alive())break;
@@ -2826,8 +2754,8 @@ async function verify(source){
           for(const [j,i] of ids.entries()){
             const r=response.pages[j],style=styles.get(i)??preferred;
             if(guitar){
-              if(r.reviewedBy==='gpt-6.3-astra'&&!r.held){
-                panel.log((i+1)+'마디 · '+(r.cached?'이전 아스트라 응답 재사용':'아스트라 직접 응답')+
+              if(SoohoAstra.good(r.reviewedBy)&&!r.held){
+                panel.log((i+1)+'마디 · '+(r.cached?'이전 AI 응답 재사용':'AI 직접 응답')+
                   (r.sure?(r.transcribed?' · 원본 판독':r.same?' · 일치':' · 불일치'):' · 판단 보류')+
                   (r.reason?' · '+String(r.reason).slice(0,110):''));
               }
@@ -2973,12 +2901,8 @@ async function verify(source){
       return;
     }catch(e){
       activeIds.length=0;panel?.wait(false);
-      if(mobile&&alive()){
-        status(e.name==='TypeError'?'모바일 중계 연결 실패':e.message,'error');
-        start.disabled=false;start.hidden=false;return;
-      }
-      if(alive()&&/6\.3|모델 변경|구독 사용량|크레딧/.test(e.message)){
-        status('아스트라 6.3 전용 · '+e.message,'error');start.disabled=false;start.hidden=false;return;
+      if(alive()&&/6\.3|모델|구독|크레딧/.test(e.message)){
+        status(e.message,'error');start.disabled=false;start.hidden=false;return;
       }
       if(!alive()){if(d.open)d.close('stop');return;}
       if(guitar&&e.http===409){
@@ -2996,7 +2920,7 @@ async function verify(source){
   if(panel&&source.resuming){
     const prior=source.resuming.mode;
     const route=['fast','smart','step','once'].includes(prior)?prior:source.resuming.direct?'direct':'engine';
-    if(!mobile||['fast','smart'].includes(route))d.querySelector('[data-mode='+route+']').click();
+    d.querySelector('[data-mode='+route+']').click();
   }
   return finish;
 }

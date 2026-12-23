@@ -520,6 +520,113 @@ function suggestTempo(m){
 function draft(title,duration=0){
   return {title,duration,bars:[],starts:[],bpm:120,preview:[]};
 }
+/* 우리 프로그램이 그린 색 드럼 악보(7번 PDF·그림)를 다시 읽을 때 (2026-12-24 수호: 「완전 다르잖아 방법이 없을까?」)
+   색을 버리고 읽으면 밝은 음표가 빠지고 색칠된 기둥이 마디선이 되어 마디가 밀렸다. 악기는 색과 자리로, 길이는 빔·꼬리·쉼표로 읽고 한 마디가 정확히 네 박일 때만 쓴다.
+   검은 악보와 영상 캡처에는 쓰지 않는다. */
+const ownInk=[[36,34,90,190,3.5],[38,198,60,48,1.5],[50,6,84,48,.5],[48,152,206,36,1],[45,20,192,100,2.5],[0,168,88,8,0]];
+function ownRow(frame,st){
+  const {left,right,top,gap:g}=st,{w,h,data}=frame;
+  if(g<9)return null;
+  const near=(k,x,y,t=80)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return false;const j=(y*w+x)*4,c=ownInk[k];
+    return Math.abs(data[j]-c[1])+Math.abs(data[j+1]-c[2])+Math.abs(data[j+2]-c[3])<t;};
+  const black=(x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w||y>=h)return false;const j=(y*w+x)*4;
+    return Math.max(data[j],data[j+1],data[j+2])<118&&Math.max(data[j],data[j+1],data[j+2])-Math.min(data[j],data[j+1],data[j+2])<30;};
+  const share=(hit,x,y,rx,ry)=>{let n=0,m=0;for(let v=-ry;v<=ry;v+=Math.max(1,g*.08))for(let u=-rx;u<=rx;u+=Math.max(1,g*.08)){m++;if(hit(x+u,y+v))n++;}return n/m;};
+  // 마디선: 오선 네 칸을 모두 지나는 검은 선. 기둥은 색이 있어 섞이지 않는다
+  const wall=new Uint8Array(w);
+  for(let x=Math.max(0,Math.round(left-.3*g));x<=Math.min(w-1,right+.3*g);x++){let n=0,m=0;for(let y=top+.1*g;y<top+3.95*g;y++){m++;if(black(x,y))n++;}if(n>=m*.93)wall[x]=1;}
+  const bars=runs(wall,1,Math.ceil(.75*g)).filter(([a,b])=>b-a<1.3*g).map(([a,b])=>[a,b]);
+  if(bars.length<2)return null;
+  const notes=[];
+  for(const [k,[id,,,,at]] of ownInk.entries())if(id){
+    const y=top+at*g,on=new Float32Array(w);
+    for(let x=Math.round(left);x<right;x++)on[x]=near(k,x,y)?share((a,b)=>near(k,a,b),x,y,.3*g,.24*g):0;
+    for(const [a,b] of runs(on,.86,2))notes.push({x:(a+b)/2,id,small:b-a<.12*g});
+    if(id===38)for(const [a,b] of runs(Float32Array.from(on,(v,x)=>near(k,x,y)?share((a,b)=>near(k,a,b),x,y,.14*g,.14*g):0),.95,1))
+      if(!notes.some(n=>n.id===38&&Math.abs(n.x-(a+b)/2)<.8*g)&&b-a>.18*g&&b-a<.75*g&&!near(k,(a+b)/2,y+.62*g)&&!near(k,(a+b)/2,y-.62*g))notes.push({x:(a+b)/2,id,grace:true});
+  }
+  const cross=(hit,y,id,mid=hit)=>{
+    const on=new Uint8Array(w);
+    // 네 팔이 모두 보이고 위아래 가운데는 비어 있다. 한두 화소의 어긋남은 허용한다
+    const arm=(x,a,b)=>[.24,.32,.4].filter(d=>[-1,0,1].some(e=>[-1,0,1].some(k=>hit(x+a*d*g+k,y+b*d*.84*g+e)))).length>=2;
+    for(let x=Math.round(left);x<right;x++)on[x]=+([-1,0,1].some(e=>mid(x,y+e))&&[-1,1].every(a=>[-1,1].every(b=>arm(x,a,b)))&&!hit(x,y-.42*g)&&[-1,1].every(a=>[-1,1].every(b=>[0,-1,1].some(k=>hit(x+a*.17*g+k,y+b*.14*g)))));   // 옆 기둥과 옆 심벌의 끝이 우연히 X로 보이는 것은 가운데가 비어 있다
+    for(const [a,b] of runs(on,1,Math.ceil(.3*g)))notes.push({x:(a+b)/2,id});
+  };
+  cross((x,y)=>black(x,y)&&data[(Math.round(y)*w+Math.round(x))*4+2]<62,top-.5*g,42,black);cross((x,y)=>near(5,x,y,130),top-g,51,(x,y)=>near(5,x,y,130)||black(x,y));
+  if(!notes.length)return null;
+  notes.sort((a,b)=>a.x-b.x);
+  const cols=[];
+  for(const n of notes){const p=cols.at(-1);if(p&&!n.grace&&!p.grace&&n.x-p.x<1.42*g){if(!p.ids.includes(n.id))p.ids.push(n.id);}else cols.push({x:n.x,ids:[n.id],grace:n.grace});}
+  // 「HALF OPEN →」: 오선 위에 가로로 길게 이어진 검은 글자. 바로 아래 하이햇이 반열림이다
+  const words=new Uint8Array(w);
+  for(let x=Math.round(left);x<right;x++)for(let y=Math.round(top-9.5*g);y<top-2.3*g;y++)if(black(x,y)){words[x]=1;break;}
+  for(const [a,b] of runs(words,1,Math.ceil(.7*g)))if(b-a>4.5*g){
+    const hat=cols.find(p=>p.ids.includes(42)&&p.x>a-2*g&&p.x<a+4*g);
+    if(hat)hat.ids[hat.ids.indexOf(42)]=92;
+  }
+  const teal=(x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=w)return false;const j=(y*w+x)*4;return data[j]<120&&data[j+1]>data[j]+45&&data[j+2]>data[j]+45&&Math.abs(data[j+1]-data[j+2])<60;};
+  for(const p of cols){
+    if(p.ids.includes(42)){
+      let n=0;for(let y=top-8*g;y<top-1.2*g;y++)for(let u=-.5;u<.9;u+=.06)if(teal(p.x+u*g,y))n++;
+      if(n>g)p.ids[p.ids.indexOf(42)]=46;
+    }
+    if(p.ids.includes(38)&&!p.grace)p.ghost=[-1,1].every(d=>{let n=0;for(let u=.86;u<1.4;u+=.05)for(let v=-.4;v<=.4;v+=.05)if(near(1,p.x+d*u*g,top+(1.5+v)*g))n++;return n>=6;});
+  }
+  const brown=(x,y)=>near(5,x,y,90);
+  const layers=(x,low)=>{const scan=[];for(let y=top-9*g;y<top+low*g;y++)scan.push(+brown(x,y));return runs(scan,1).filter(([a,b])=>b-a+1>=.3*g&&b-a+1<=.75*g).length;};
+  const colored=(x,y)=>[0,1,2,3,4,5].some(k=>near(k,x,y,90));
+  const out=[];
+  for(let i=1;i<bars.length;i++){
+    const from=bars[i-1][1],to=bars[i][0],mine=cols.filter(p=>p.x>from&&p.x<to),main=mine.filter(p=>!p.grace),ev=[];
+    for(const p of main){
+      let n=0;for(const d of [-.3,.3])for(const e of [-.12,0,.12])n=Math.max(n,layers(p.x+(.55+d+e)*g,p.ids.some(id=>[42,46,51,92].includes(id))?-1.7:Math.min(...p.ids.map(id=>ownInk.find(c=>c[0]===id)[4]))-.62));   // 심벌 X의 팔이나 음표 머리를 빔으로 세지 않는다
+      if(!n){   // 빔이 없으면 기둥 오른쪽의 꼬리
+        const scan=[];for(let y=top-7*g;y<top+1.2*g;y++)scan.push(+colored(p.x+1.02*g,y));
+        n=runs(scan,1).filter(([a,b])=>b-a+1>=.12*g&&b-a<2*g).length?1:0;
+      }
+      ev.push({x:p.x,p,d:n===0?4:n===1?2:1});
+    }
+    // 쉼표: 음표 머리·괄호·기둥이 아닌 빨간 획
+    const ink=new Float32Array(w),low=new Float32Array(w).fill(1e9),high=new Float32Array(w).fill(-1);
+    for(let x=from+2;x<to-1;x++){
+      if(mine.some(p=>p.ids.includes(38)?Math.abs(p.x-x)<(p.ghost?1.5:.85)*g:Math.abs(p.x+.55*g-x)<.16*g))continue;
+      for(let y=top+.3*g;y<top+3.9*g;y++)if(near(1,x,y,110)){ink[x]++;low[x]=Math.min(low[x],y);high[x]=Math.max(high[x],y);}
+    }
+    const tiny=[];
+    for(const [a,b] of runs(ink,1,Math.ceil(.12*g))){
+      if(b-a<.45*g||b-a>1.6*g)continue;
+      let y0=1e9,y1=-1;for(let x=a;x<=b;x++){y0=Math.min(y0,low[x]);y1=Math.max(y1,high[x]);}
+      const next=main.find(p=>p.ids.includes(38)&&p.x>(a+b)/2&&p.x-(a+b)/2<2.5*g);
+      if(next){next.graced=true;tiny.push({x:(a+b)/2,d:1,rest:true,next});continue;}   // 바로 뒤 스네어에 붙은 작은 꾸밈음이다
+      const tall=(y1-y0)/g;ev.push({x:(a+b)/2,d:tall<.8?8:tall<2?2:0,rest:true});
+    }
+    ev.sort((a,b)=>a.x-b.x);
+    const open=ev.filter(e=>!e.d),left16=16-ev.reduce((n,e)=>n+e.d,0);   // 긴 쉼표는 4분이나 16분이고 네 박에 맞는 쪽이다
+    if(open.length){let fours=(left16-open.length)/3;if(!Number.isInteger(fours)||fours<0||fours>open.length)fours=-1;if(fours>=0&&(fours===0||fours===open.length))for(const e of open)e.d=fours?4:1;}
+    const sum=()=>ev.reduce((n,e)=>n+e.d,0),eights=ev.filter(e=>e.rest&&e.d===2);
+    if(sum()!==16&&sum()-eights.length===16)for(const e of eights)e.d=1;
+    // 꾸밈음으로 본 것이 사실은 쉼표여야 네 박이 되면 쉼표다
+    if(tiny.length&&sum()!==16)for(const d of [1,2]){
+      const rest=n=>eights.length&&n===1?eights.length:0,loose=ev.filter(e=>!e.d),all=sum()+d*tiny.length+loose.length;
+      if(all===16||all-rest(d)===16){if(all!==16)for(const e of eights)e.d=1;for(const e of loose)e.d=1;for(const e of tiny){e.d=d;e.next.graced=false;ev.push(e);}ev.sort((a,b)=>a.x-b.x);break;}
+    }
+    // 8분과 16분 쉼표는 모양이 비슷해 네 박에 맞는 쪽으로 정한다
+    const slots=Array.from({length:16},()=>[]),extra={ghost:[],grace:[]};let at=0,good=true;
+    if(ev.length){
+      for(const e of ev){if(!e.d||at+e.d>16){good=false;break;}if(e.p){for(const id of e.p.ids)slots[at].push(id);if(e.p.ghost)extra.ghost.push(at);if(e.p.graced||mine.some(q=>q.grace&&q.x<e.p.x&&e.p.x-q.x<2.6*g))extra.grace.push(at);}at+=e.d;}
+      good&&=at===16;
+    }
+    out.push({good,slots,...extra,edges:[from,to],rest:!ev.length||!main.length});
+  }
+  return out;
+}
+const ownPrint=frame=>{
+  if(frame.own!==undefined)return frame.own;
+  const {w,h,data}=frame,seen=ownInk.map(()=>0);
+  for(let i=0;i<w*h;i+=3){const j=i*4,r=data[j],g=data[j+1],b=data[j+2];if(Math.max(r,g,b)-Math.min(r,g,b)<60)continue;
+    const k=ownInk.findIndex(c=>Math.abs(r-c[1])+Math.abs(g-c[2])+Math.abs(b-c[3])<48);if(k>=0)seen[k]++;}
+  return frame.own=[0,1,5].every(k=>seen[k]>40);   // 킥 파랑·스네어 빨강·빔 갈색이 모두 있을 때만
+};
 function kitRow(r,ratio=.35){
   return r.cross>=4 && r.groups.length>=4 && r.cross>=r.groups.length*ratio &&
     r.groups.filter(q=>q.ids.some(id=>id===36||id===38)).length>=2;
@@ -533,7 +640,7 @@ function rowSlices(frame){
     const next=staves[k+1],end=next?Math.round((st.top+4*st.gap+next.top)/2):frame.h;
     // 앞 오선과 겹치지 않는 범위에서 위쪽의 하이햇 열림·닫힘 표시와 글자를 남긴다.
     const prev=staves[k-1];
-    const from=prev?Math.max(Math.ceil(prev.top+4.5*prev.gap),Math.min(y,Math.floor(st.top-6.4*st.gap))):0;
+    const from=prev?Math.max(Math.ceil(prev.top+4.5*prev.gap),Math.min(y,Math.floor(st.top-(ownPrint(frame)?9.5:6.4)*st.gap))):0;
     const row={y:from,end,g:st.gap};y=end;return row;
   });
 }
@@ -653,7 +760,7 @@ function* passes(state,m,frame,time,measureLines,planRow){
   yield (m.bars.length+1)+'마디부터 원본 판독 중';
   const slices=rowSlices(frame);
   for(const {y,end} of slices){
-    const f=slices.length===1?frame:{w:frame.w,h:end-y,data:frame.data.subarray(y*frame.w*4,end*frame.w*4)};
+    const f=slices.length===1?frame:{w:frame.w,h:end-y,data:frame.data.subarray(y*frame.w*4,end*frame.w*4),own:ownPrint(frame)};
     const row=(slices.length===1&&planRow)||root.Cap7?.repeatRow(f,true);
     const lines=slices.length===1&&measureLines||row?.lines;
     const start=m.bars.length;
@@ -664,6 +771,10 @@ function* passes(state,m,frame,time,measureLines,planRow){
       const row={frame:new Promise(resolve=>c.toBlob(resolve,'image/png')),edges:m.edges.slice(start),count:m.bars.length-start};
       for(let i=start;i<m.bars.length;i++)(m.sources??=[])[i]={row,index:i-start};
       c.width=c.height=1;
+    }
+    if(m.own&&m.bars.length>start&&m.bars.slice(start).every((_,i)=>m.own[start+i])){   // 색과 길이가 모두 맞아떨어진 줄은 흐리게 바꿔 가며 다시 읽지 않는다
+      m.bars.slice(start).forEach((b,i)=>{(m.audit??=[])[start+i]={limited:false,marksDiffer:false,tries:14,valid:14,agree:14,ref:cloneBar(b),conflict:false,original:null};});
+      continue;
     }
     const initial=m.bars.slice(start),checks=initial.map(()=>[]),marksDiffer=new Set();
     const marks=(score,i)=>JSON.stringify([score.ghost?.[i]||[],score.grace?.[i]||[],score.closeCrash?.[i]||[],score.rolls?.[i]||[],!!score.rests?.[i]]);
@@ -791,6 +902,8 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
       rows[0].bars=edges;
     }
   }
+  const owns=!checking&&ownPrint(frame)?staves.map(st=>ownRow(frame,st)):[];
+  owns.forEach((o,i)=>{if(o)rows[i].bars=[o[0].edges[0],...o.map(v=>v.edges[1])];});
   if(!checking&&rows.length&&!m.bars.length&&m.tempoImage===undefined){
     const spot={},value=printedTempo(staves[0],spot);
     if(!m.printedBpm)m.printedBpm=value;
@@ -888,7 +1001,12 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
       }
       const aligned=grid.length>0 && grid.every((v,j)=>v<16 && (!j||v>grid[j-1]));
       let pos=lead;
-      a.forEach((p,j)=>{
+      const sure=owns[ri]?.[i]?.good?owns[ri][i]:null;
+      if(sure){
+        sure.slots.forEach((v,k)=>slots[k].push(...v));(m.own??=[])[m.bars.length]=true;
+        for(const k of ['ghost','grace'])if(sure[k].length)(m[k]??=[])[m.bars.length]=sure[k];
+        if(sure.rest)(m.rests??=[])[m.bars.length]=true;
+      }else a.forEach((p,j)=>{
         if(a.length<8 && j>0 && p.x-a[j-1].x>1.62*dx)pos+=2*(Math.round((p.x-a[j-1].x)/dx)-1);
         pos=clamp(pos,0,Math.max(0,16-(a.length-j)*(short.size?1:2)));
         if(aligned)pos=grid[j];
@@ -920,9 +1038,9 @@ function appendOnce(m,frame,time,measureLines,planRow,checking=false){
         (m.pixels??=[]).push(digest(im.data).then(hash=>hash?cWidth+'x'+cHeight+':'+hash:''));
         ctx.putImageData(im,0,0);m.preview.push(c.toDataURL('image/jpeg',.93));c.width=c.height=1;
       }
-      if(!checking&&g<9&&slots.some(s=>s.some(id=>[38,42,46,49,51].includes(id))))
+      if(!checking&&!sure&&g<9&&slots.some(s=>s.some(id=>[38,42,46,49,51].includes(id))))
         (m.limited??=[])[m.bars.length]=true;
-      if(!a.length&&wholeRest(staves[ri],bars[i],bars[i+1]))(m.rests??=[])[m.bars.length]=true;
+      if(!sure&&!a.length&&wholeRest(staves[ri],bars[i],bars[i+1]))(m.rests??=[])[m.bars.length]=true;
       (m.edges??=[]).push([bars[i]/frame.w,bars[i+1]/frame.w]);
       m.bars.push(slots);
     });
@@ -1877,12 +1995,12 @@ async function compareDrums(m,options,mem){
   const call=async(path,data,session,timeout)=>{
     let response;
     try{
-      response=await fetch('http://127.0.0.1:47863/'+path,{
+      response=await SoohoAstra.fetch(path,{
         method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':session},
         redirect:'error',credentials:'omit',cache:'no-store',body:JSON.stringify(data),signal:options.signal?AbortSignal.any([options.signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout)});
     }catch{throw Error('PC 아스트라 도우미 연결 실패 · 실행 상태와 브라우저의 로컬 네트워크 허용을 확인하세요.');}
     const result=await response.json();
-    if(!response.ok||!result.ok||result.model!=='gpt-6.3-astra')throw Error(result.error||'아스트라 확인 실패');
+    if(!response.ok||!result.ok||!SoohoAstra.good(result.model))throw Error(result.error||'AI 확인 실패');
     return result;
   };
   if(!pending.length)return report;
@@ -1914,7 +2032,7 @@ async function compareDrums(m,options,mem){
         c.width=c.height=1;
       }
       if(!options.current())throw Error('작업이 변경됐어요.');
-      options.progress('GPT-6.3 Astra가 '+(options.once?'악보를 읽고 있어요':'원본과 타격을 대조하고 있어요')+' · '+(offset+1)+'~'+(offset+batch.length)+' / '+pending.length+'마디');
+      options.progress(SoohoAstra.name(status.model)+'이 '+(options.once?'악보를 읽고 있어요':'원본과 타격을 대조하고 있어요')+' · '+(offset+1)+'~'+(offset+batch.length)+' / '+pending.length+'마디');
       options.sending?.(batch);
       const result=await call('review',{images,paired,bars:batch.map(i=>({bar:i+1,slots:options.once?m.bars[i].map(()=>[]):m.bars[i]}))},status.session,280000);
       if(!Array.isArray(result.bars)||result.bars.length!==batch.length)throw Error('아스트라 답변 누락');

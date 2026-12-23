@@ -3476,7 +3476,10 @@ const GPV_BOOST = (() => {
             return begin.call(this, w, h);
           };
         }
-        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym === 0xE240 || sym === 0xE241) {
+        // 빠르기 표시(♩ = 120)는 그 자리의 음이 회색이어도 검은색
+        const tempoInk = (cv, draw) => { const old = cv.color; if (old?.r === 158 && old.g === 158 && old.b === 158) { cv.color = new AT.model.Color(0, 0, 0, 255); try { return draw(); } finally { cv.color = old; } } return draw(); };
+        pr.__tempoInk = tempoInk;
+        pr.fillMusicFontSymbol = function (x, y, rs, sym, ctr) { if (sym >= 0xECA2 && sym <= 0xECB7 && !this.__inkOn) { this.__inkOn = 1; try { return tempoInk(this, () => this.fillMusicFontSymbol(x, y, rs, sym, ctr)); } finally { this.__inkOn = 0; } } if (sym === 0xE06D || sym === 0xE06E) this.__tabX = x; if (sym === 0xE240 || sym === 0xE241) {
           // 한 겹 날개는 기둥 끝에서 시작해 얇은 곡선으로 마무리한다.
           const k = rs * flagScale(), v = sym === 0xE240 ? k : -k;
           if (!(k > 0) || !Number.isFinite(k) || !this.quadraticCurveTo || !this.fill)
@@ -3500,7 +3503,8 @@ const GPV_BOOST = (() => {
         /* 겹치는 코드 이름은 겹치지 않을 만큼 글자를 작게 (2026-12-10 18:07 수호: 「코드가 이렇게 겹치면 코드 글자 크기를 자동으로 안 겹칠 만큼 줄여 줘」, 18:08 「070」):
            코드 글자는 바로 그리지 않고 그림 조각(줄)이 끝날 때 모아서, 같은 높이에서 옆 코드와 겹치는 두 코드만 겹치지 않을 만큼 줄여 그린다(가장 작게는 원래의 50%). 안 겹치는 코드는 원래 크기 */
         { let pe = pr; while (pe && !Object.prototype.hasOwnProperty.call(pe, 'endRender')) pe = Object.getPrototypeOf(pe); if (pe && !pe.__gpvChFit) { const e0 = pe.endRender; pe.__gpvChFit = 1; pe.endRender = function () { if (this.__lyPending) lyCanvasNext(this, t0); try { chFitFlush(this, t0); } catch (e) { console.warn('코드 글자 줄이기', e); } return e0.apply(this, arguments); }; } }
-        pr.fillText = function (t, x, y) { if (this.__lyDy && typeof t === 'string' && (t.charAt(0) === '\u2060' || t.charAt(0) === '\u2061')) y += this.__lyDy;
+        pr.fillText = function (t, x, y) { if (typeof t === 'string' && /^ = \d/.test(t) && !this.__inkOn && this.__tempoInk) { this.__inkOn = 1; const rest = arguments; try { return this.__tempoInk(this, () => this.fillText(...rest)); } finally { this.__inkOn = 0; } }
+          if (this.__lyDy && typeof t === 'string' && (t.charAt(0) === '\u2060' || t.charAt(0) === '\u2061')) y += this.__lyDy;
           if (typeof t === 'string' && t.charAt(0) === '\u2061') { try { y += LY_DOWN * ((this.font && this.font.size) || 14); } catch (e) { /* 무시 */ } }   /* 가사를 조금 아래로 (2026-12-07 수호: 「각 줄의 가사 위치를 조금만 내려줘」) */   /* 2단: 계이름·가사를 빈 공간 가운데로 (lyMidDy) */
           if (en === 'html5' && typeof t === 'string' && t.charAt(0) === LY_MARK && lyCanvasNext(this, t0, t, x, y)) return;
           try { const fn = this.font, fam = String(fn && (fn.families || fn.family) || '');
@@ -7771,10 +7775,21 @@ const GPV_BOOST = (() => {
         if (bt.__backGray && !back) { bt.__backGray = 0; bEls.forEach(e => bt.style?.colors.delete(e)); (bt.notes || []).forEach(n => nEls.forEach(e => n.style?.colors.delete(e))); }   // 가사를 붙이면 노래로 돌아온다
         if (!bt.graceType && !back) return;
         if (back) bt.__backGray = 1;
-        const tempo = back && bt.index === 0 && score.masterBars[b.index]?.tempoAutomations?.length;   // 그 자리의 빠르기 표시까지 회색이 되지 않게
-        if (!bt.style) bt.style = new M.BeatStyle(); bEls.forEach(e => { if (!tempo || e !== BS.Effects) bt.style.colors.set(e, c); });
+        if (!bt.style) bt.style = new M.BeatStyle(); bEls.forEach(e => bt.style.colors.set(e, c));
         (bt.notes || []).forEach(n => { if (!n.style) n.style = new M.NoteStyle(); nEls.forEach(e => n.style.colors.set(e, c)); });
       })))));
+      // 반주 사이의 쉼표도 회색 (12-23 20:20 수호). 노래와 맞닿은 쉼표는 노래의 쉼표라 검은색으로 둔다.
+      const rEls = ['StandardNotationRests', 'GuitarTabRests', 'SlashRests', 'NumberedRests'].map(k => BS[k]).filter(v => v != null);
+      for (const t of score.tracks) if (Math.floor(partRank(t)) === 0) for (const st of t.staves) {
+        let wait = [], before = null, any = false;
+        const paint = gray => { for (const bt of wait) { if (gray) { if (!bt.style) bt.style = new M.BeatStyle(); rEls.forEach(e => bt.style.colors.set(e, c)); bt.__restGray = 1; } else if (bt.__restGray) { bt.__restGray = 0; rEls.forEach(e => bt.style?.colors.delete(e)); } } wait = []; };
+        for (const b of st.bars) for (const bt of b.voices[0]?.beats || []) {
+          if (bt.isEmpty) continue;
+          if (!bt.notes.length) { wait.push(bt); continue; }
+          const back = isBacking(bt, t); any = any || back; paint(back && before !== false); before = back;
+        }
+        paint(any && before === true);
+      }
     } catch (e) { console.warn('꾸밈음 색', e); }
   }
   function solfaRef(track, doPc) {   // 기준 「도」의 음 높이(realValue): 3번 줄 개방음부터 0~11프렛 안의 첫 도

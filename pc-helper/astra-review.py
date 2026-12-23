@@ -949,8 +949,8 @@ def ask_astra(payload,instruction,effort,limit,job=None):
                         content=(dict(type='inputImage',imageUrl='data:image/jpeg;base64,'+item['data'])
                                  if item['type']=='image' else dict(type='inputText',text=item['text']))
                         result=dict(success=True,contentItems=[content])
-                    except Exception:
-                        result=dict(success=False,contentItems=[dict(type='inputText',text='Check PDF pages and save_gp arguments.')])
+                    except Exception as e:
+                        result=dict(success=False,contentItems=[dict(type='inputText',text=str(e) if isinstance(e,pdf_gp.Fix) else 'Check PDF pages and save_gp arguments.')])
                     proc.stdin.write(json.dumps(dict(id=event['id'],result=result))+'\n')
                     proc.stdin.flush()
                     continue

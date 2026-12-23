@@ -11,7 +11,7 @@ const songs=section('  const shSongs =','  async function shCatalog');
 const gp=section('  const ZCRC =','  window.__gpvGpSrc =');
 const logic=common+gp+section('  function auxKey(fileName','\n  ').trim()+'\n'+
   section('  const shSongs =','  /* 공유 올리기 단계마다')+section('  async function sharedUpload0(','  async function sharedUploadDoc(')+
-  section('  function shTrackPart(','  async function shRenName(');
+  section('  function shUpName() {','\n  }\n')+'\n  }\n'+section('  function shTrackPart(','  async function shRenName(');
 const records=new Map(), files=new Map(), writes=[];
 let bad=0, partial=false;
 const env={
@@ -19,7 +19,7 @@ const env={
   AUX:{bytes:Uint8Array.of(2,7),name:'원곡(베이스).mp3',sync:{off:2}}, SOUND_MAX:1e6,SOUND_HOST:'https://mock.invalid',
   UPB:{batch:{}},UPB_MB:1048576,upbLen:b=>b.length,upbShow(){},shtMark(){},BOX:{get:async()=>null},LAST:{getKey:async()=>null},
   shNewId:()=>crypto.randomUUID().replaceAll('-','').slice(0,24),scoreFp:async()=> 'fixed',dbPeek:()=>null,
-  gpExportBytes:()=>({bytes:Uint8Array.of(1)}),shSoundSnap:()=>({tracks:[]}),shMineSet(){},uploadFinish(){},
+  gpExportBytes:()=>({bytes:Uint8Array.of(1)}),shSoundSnap:()=>({tracks:[]}),dailyMusic:{upload(){}},shMineSet(){},uploadFinish(){},
   shGet:async name=>{if (name.endsWith('.json')) return structuredClone(records.get(name.split('.')[0]));return files.get(name);},
   fetch:async url=>{
     if(url.endsWith('/list')) return {ok:true,json:async()=>({more:partial,items:[...records.keys()].map(id=>({id}))})};
@@ -50,13 +50,13 @@ async function test(){
   const vocal=await upload(title,'보컬');
   assert.notEqual(vocal.id,first.id);assert.equal(vocal.audioId,first.audioId);
   env.S.score.tracks=['베이스','보컬','일렉기타 1','일렉기타 2'].map(name=>({name}));
-  assert.match(await parts('',()=>{}),/^4 \/ 4/);
+  assert.match(await parts('',()=>{}),/^4개 파트 업로드 완료$/);
   assert.equal(records.size,4);assert.equal(count(),1);
   const original=structuredClone(rows());
   env.AUX.bytes=Uint8Array.of(2,4);env.AUX.sync={off:9};
   const live=await upload(title+' (라이브)','베이스',first.id);
   assert.equal(live.title,title+' - 음원 2');assert.notEqual(live.id,first.id);
-  assert.match(await parts('',()=>{}),/^4 \/ 4/);
+  assert.match(await parts('',()=>{}),/^4개 파트 업로드 완료$/);
   assert.equal(records.size,8);assert.deepEqual(rows().slice(0,4),original);
   assert.equal(count(),2);assert.deepEqual(groups().map(g=>g.tracks.length),[4,4]);
   assert.equal((await upload('다른 제목','보컬')).title,live.title);

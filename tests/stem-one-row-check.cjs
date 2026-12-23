@@ -89,7 +89,7 @@ volume('i',0);mute('inst-bass');assert.equal(S.tracks[2].volume,1);
 volume('s',0);mute('mute-bass');assert.equal(AUX.mix.g.bass,1);
 S.sound='audio';S.vol={synth:0};
 ctx.writeMaster=(k,off)=>{assert.equal(k,'synth');assert(!off);S.vol.synth=1};
-ctx.setSound=mode=>S.sound=mode;
+ctx.setSoundKeep=mode=>S.sound=mode;
 assert(ctx.stemInstState('bass').off);
 mute('inst-bass');assert.equal(S.sound,'mix');assert.equal(S.vol.synth,1);
 assert(!ctx.stemInstState('bass').off);

@@ -259,7 +259,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
   @media(max-width:359px){.gpBrief .map{grid-template-columns:repeat(auto-fill,minmax(22px,1fr))}}
   @media(prefers-reduced-motion:reduce){.gpBrief [data-proof-state=running]{animation:none}}
   </style>
-  <div class="top"><div><span class="sub part"></span><strong class="title">GP 제작 방식 선택</strong></div><button type="button" autofocus>닫기</button></div>
+  <div class="top"><div><span class="sub part"></span><strong class="title">GP 제작 방식 선택</strong></div><div style="display:flex;gap:8px"><button type="button" autofocus>닫기</button><button type="button" class="tuck" hidden>접기</button></div></div>
   <div class="body">
     <section class="choose">
       <label class="resume"><input type="checkbox" checked>저장한 마디부터 이어서 검사</label>
@@ -308,7 +308,9 @@ function guitarPanel(d,part,count,label=i=>i+1){
   const q=s=>d.querySelector(s),stop=q('button'),signal=q('.signal'),feed=q('.feed'),map=q('.map');
   q('.part').textContent=part+' · 총 '+count+'마디';
   const cells=Array.from({length:count},(_,i)=>{const c=document.createElement('span');c.textContent=label(i);map.append(c);return c;});
-  let since=0,waiting=0,timer,last='',halted=0;
+  let since=0,waiting=0,timer,last='',halted=0,chip=null;
+  // 진행바 오른쪽 단추에 쓸 짧은 글: 끝낸 비율, 아직 없으면 남은 시간
+  const brief=()=>{const v=Math.floor(q('.plan progress').value/10);return v>0?v+'%':q('.overall span').textContent.replace('남은 약 ','').replace(/초$/,'초');};
   const duration=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
   function tick(){
     const now=Date.now();
@@ -317,6 +319,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
     q('.clock').textContent=waiting?'AI 답을 기다린 시간 '+duration(sec)+(asked?' · 보통 '+duration(asked)+'쯤':''):'';
     if(plan)estimate(sec);
     if(byBar)showBars();
+    if(chip&&chip.state==='run')chip.set(brief());
   }
   // 걸리는 시간 = 준비 20초 + 마디당 시간. 이 기기에서 실제로 걸린 시간으로 계속 맞춘다.
   // 처음 값은 2026-12-23 수호 PC 기록(1마디 25초 · 6마디 28초 · 24마디 84초)에서 잡았다.
@@ -377,9 +380,10 @@ function guitarPanel(d,part,count,label=i=>i+1){
   return {stop,signal,log,paint,resume:q('input'),work:q('.work'),retry:q('.retry'),
     start(direct,mode){
       q('.choose').hidden=true;q('.work').hidden=false;stop.textContent='중지';
+      if(!chip&&root.SoohoDrums?.toTray){chip=root.SoohoDrums.toTray(d,part);const b=q('.tuck');b.hidden=false;b.onclick=chip.tuck;}
       d.classList.toggle('byBar',['step','once'].includes(mode));
       q('.title').textContent=mode==='step'?'AI 단계 모드':mode==='once'?'AI 한 번에 모드':mode==='smart'?'정밀 제작':mode==='fast'?'빠른 제작':direct?'AI 직접 제작':'엔진 제작 + AI 교정';
-      stop.focus();since=Date.now();halted=0;tick();clearInterval(timer);timer=setInterval(tick,1000);
+      if(!chip)stop.focus();since=Date.now();halted=0;tick();clearInterval(timer);timer=setInterval(tick,1000);
       log(q('.title').textContent+' 시작');
     },
     progress(p){
@@ -406,6 +410,8 @@ function guitarPanel(d,part,count,label=i=>i+1){
     status(text,state,phase){
       if(state==='idle')return;
       signal.dataset.proofState=state;
+      // 사람이 눌러야 이어지는 때만 단추가 빨갛게 바뀐다. 초안이 다 되면 고를 것이 있으므로 창을 연다
+      if(chip){chip.set(brief(),['error','draft'].includes(state)?'need':'run');if(state==='draft')chip.show();}
       signal.textContent=({connect:'PC 연결 중',wait:'검수 대기',error:'적용 보류',done:'검수 완료',draft:'GP 초안 완료'})[state]||phase+(/중$/.test(phase)?'':' · 검수 중');
       q('.current').textContent=text.length>200?text.slice(0,150)+' … '+text.slice(-42):text;
       if(state!=='running')waiting=0;
@@ -462,8 +468,9 @@ function partRun(part,mode,count,current){
         catch(e){if(!api.alive())return;console.warn(part,e);active=[];paint();panel.wait(false);api.say(String(e.message),'error');panel.retry.hidden=false;panel.retry.disabled=false;}
       };
       panel.stop.onclick=()=>{ctl.abort();d.close('');};d.oncancel=e=>{e.preventDefault();panel.stop.click();};d.onkeydown=e=>e.stopPropagation();
-      panel.retry.onclick=go;document.body.append(d);d.showModal();panel.start(true,mode);d.classList.add('byBar');api.mark([],'now');
-      return new Promise(resolve=>{d.onclose=()=>{ctl.abort();d.remove();resolve(d.returnValue==='ok');};go();});
+      panel.retry.onclick=go;document.body.append(d);panel.start(true,mode);if(!d.open)d.showModal();d.classList.add('byBar');api.mark([],'now');
+      const watch=setInterval(()=>{if(current&&!current()&&d.open)panel.stop.click();},500);
+      return new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);ctl.abort();d.remove();resolve(d.returnValue==='ok');};go();});
     }
   };
   return api;

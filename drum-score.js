@@ -568,6 +568,54 @@ function wholeRest(st,left,right){
 function append(m,...args){
   for(const step of passes({},m,...args)){}
 }
+/* 오래 걸리는 일은 화면 가운데 세워 두지 않는다 (2026-12-23 수호: 「이걸 고정화면에 하지말고 진행바 오른쪽에 버튼을 만들어서 진행중에는 깜빡거리게 하고 버튼을 누르면 자세히 볼수 있게 바꿔줘''」).
+   창(dialog)은 열린 채 감춰 두고, 아래 진행바 오른쪽의 비어 있던 10% 자리에 단추를 둔다. 다른 것의 자리는 움직이지 않는다. 진행바가 없는 화면(7번·전체 화면)에서는 오른쪽 아래. */
+const tray={list:[],btn:null};
+function trayStyle(){
+  if(document.getElementById('workTrayCss'))return;
+  const st=document.createElement('style');st.id='workTrayCss';
+  st.textContent='#workTray{position:absolute;right:3px;top:1px;width:calc(10% - 7px);height:22px;padding:0 2px;margin:0;border:1px solid #1b6b3a;border-radius:7px;background:#246646;color:#fff;font:700 11px/20px system-ui,sans-serif;text-align:center;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:3;min-width:0;min-height:0}'+
+    '#workTray.free{position:fixed;right:12px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;min-width:96px;height:38px;padding:0 14px;font-size:14px;line-height:36px;border-radius:19px;z-index:10030;box-shadow:0 3px 12px #0004}'+
+    '#workTray.run{animation:workTray 1.2s steps(1) infinite}#workTray.need{background:#b3261e;border-color:#8c1d18}@keyframes workTray{50%{background:#baee72;color:#193a17}}'+
+    'dialog.inTray{position:fixed!important;inset:0!important;margin:auto!important;height:fit-content;z-index:10040}dialog.inTray.tucked{display:none!important}';
+  document.head.append(st);
+}
+function trayDraw(){
+  const top=tray.list.at(-1);
+  if(!top){tray.btn?.remove();tray.btn=null;return;}
+  if(!tray.btn){
+    const b=tray.btn=document.createElement('button');b.type='button';b.id='workTray';
+    b.onclick=e=>{e.stopPropagation();const t=tray.list.at(-1);if(t)t.d.classList.contains('tucked')?t.show():t.tuck();};
+  }
+  const b=tray.btn,line=document.getElementById('timeline'),room=line&&line.getClientRects().length>0,home=room?line:document.body;
+  if(b.parentNode!==home){home.append(b);if(room&&getComputedStyle(line).position==='static')line.style.position='relative';}
+  b.className=(room?'':'free ')+(top.state==='run'?'run':top.state);
+  const small=room&&b.clientWidth<74,text=top.state==='need'?(small?'확인':top.name+' 확인'):small?top.brief||top.name:(top.name+' '+top.brief).trim();
+  if(b.textContent!==text)b.textContent=text;
+  b.title=b.ariaLabel=top.name+(top.state==='need'?' · 확인이 필요합니다':' · 진행 중')+(top.brief?' · '+top.brief:'')+' · 누르면 자세히 봅니다';
+}
+function toTray(d,name){
+  const old=tray.list.find(t=>t.d===d);if(old)return old;
+  if(d.matches(':modal')){   // 고르던 창을 그대로 이어 쓴다. 닫힘 알림이 일을 끝낸 것으로 전해지지 않게 한 번 막는다
+    d.addEventListener('close',e=>e.stopImmediatePropagation(),{capture:true,once:true});d.close();
+  }
+  if(!d.isConnected)document.body.append(d);
+  d.classList.add('inTray','tucked');trayStyle();   // 먼저 감춰야 여는 순간 화면이 밀리지 않는다
+  if(!d.open)d.show();
+  const t={d,name,brief:'',state:'run',
+    show(){d.classList.remove('tucked');trayDraw();},
+    tuck(){d.classList.add('tucked');if(d.contains(document.activeElement))document.activeElement.blur();trayDraw();},
+    set(brief,state='run'){if(t.brief===brief&&t.state===state)return;t.brief=brief;t.state=state;trayDraw();}};
+  const away=e=>{if(!d.classList.contains('tucked')&&!d.contains(e.target)&&!e.target.closest?.('dialog,#workTray'))t.tuck();};
+  const esc=e=>{if(e.key==='Escape'&&!d.classList.contains('tucked')&&!document.querySelector('dialog:modal')){e.preventDefault();e.stopPropagation();t.tuck();}};
+  document.addEventListener('pointerdown',away,true);document.addEventListener('keydown',esc,true);
+  const look=setInterval(()=>{if(!d.isConnected||!d.open)end();else trayDraw();},1000);
+  const end=()=>{if(tray.list.includes(t)&&!d.classList.contains('tucked'))tray.seen=Date.now();clearInterval(look);document.removeEventListener('pointerdown',away,true);document.removeEventListener('keydown',esc,true);tray.list=tray.list.filter(x=>x!==t);trayDraw();};
+  setTimeout(()=>d.addEventListener('close',end,{once:true}));t.end=end;
+  if(d.contains(document.activeElement))document.activeElement.blur();
+  tray.list.push(t);if(Date.now()-(tray.seen||0)<4000)t.show();   // 자세히 보던 중이면 다음 단계도 이어서 보여 준다
+  trayDraw();return t;
+}
 async function inspectDraft(m,work){
   // 한 오선에서 판독한 동시 타격은 한 기둥에 쓴다. 분리 성부는 AI가 원본에서 확인한 경우만 사용한다.
   m.shared=true;
@@ -581,17 +629,17 @@ async function inspectDraft(m,work){
     state.stop=true;button.hidden=box.querySelector('small').hidden=true;
     box.querySelector('b').textContent='드럼 악보의 마디 자리를 찾는 중';
   }
-  document.body.append(box);
+  const chip=toTray(box,'드럼 읽기');
   try{
-    box.showModal();
     await work(async(...args)=>{
       for(const step of passes(state,m,...args)){
         if(!state.stop||button.hidden)label.textContent=step;
+        chip.set(m.bars.length?m.bars.length+'마디':'');
         await new Promise(resolve=>setTimeout(resolve,12));
       }
     });
     applySwaps(m,learnedSwaps());
-  }finally{box.remove();}
+  }finally{box.remove();chip.end();}
 }
 function* passes(state,m,frame,time,measureLines,planRow){
   yield (m.bars.length+1)+'마디부터 원본 판독 중';
@@ -1656,10 +1704,10 @@ async function recalibrate(m,failed,round,alive,progress,feedback){
   return updated;
 }
 // 제작 방식 창은 다른 악기와 같은 것(upload-proof.js)을 쓴다. 방식은 악보를 읽기 전에 먼저 고른다. 드럼에서 뜻이 다른 설명만 바꾼다.
-const chooseMode=()=>root.UploadProof.choosePart('드럼',{
+const chooseMode=()=>(tray.seen=0,root.UploadProof.choosePart('드럼',{
   fast:'AI가 프로그램이 읽은 초안을 원본과 보며 한 번 고칩니다. 다시 대조하지 않습니다. 끝나면 마디마다 원본과 넘겨 보며 확인한 뒤 붙입니다.',
   smart:'프로그램이 여러 조건으로 다시 읽고, 원본과 저장한 GP를 마디별로 대조합니다. 모든 마디가 일치하거나 중지할 때까지 되풀이하며 구독 사용량이 계속 소모됩니다.',
-  step:'첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끝나면 마디마다 넘겨 보며 확인한 뒤 붙입니다.'});
+  step:'첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끝나면 마디마다 넘겨 보며 확인한 뒤 붙입니다.'}));
 /* AI에게 마디를 맡긴다. blind 면 프로그램 판독을 힌트로 주지 않는다. PC 도우미가 한 요청에 64마디까지 받으므로 나눠 보내고,
    답이 길어 끊긴 때만 받은 마디는 두고 나머지를 더 작게 나눈다. */
 async function askDrums(m,ids,blind,panel,got){
@@ -1880,6 +1928,7 @@ async function review(m,options={}){
     if(!['fast','step','once'].includes(m.mode))m.mode='smart';
     if(!await runDrums(m,options))return false;
     if(['once','smart'].includes(m.mode))return true;
+    await options.ready?.();if(options.current&&!options.current())return false;
     options={...options,quick:false};   // 빠른·단계 모드는 끝난 뒤 마디마다 원본과 넘겨 보며 확인하고 붙인다
   }
   const mem=await recall(m);
@@ -2375,5 +2424,5 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
   return null;
 }
 
-root.SoohoDrums={slotEvidence,swaps,learnedSwaps,learnDrums,applySwaps,onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={toTray,slotEvidence,swaps,learnedSwaps,learnDrums,applySwaps,onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

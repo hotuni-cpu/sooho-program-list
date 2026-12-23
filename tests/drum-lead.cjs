@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
   try{
     const page=await viewerPage(b),errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(25000);
     const N=9;
-    const open=async sync=>{
+    const open=async (sync,at=3.2)=>{
       await page.evaluate(([N,sync])=>{
         const {S,AT,openFiles,AUX}=viewerTest;window.L=t=>AT.importer.ScoreLoader.loadAlphaTex('\\title "'+(window.T||'x')+'" \\tempo 120 . '+t,S.api.settings);
         const bars=f=>Array.from({length:N},(_,i)=>f(i)).join(' | ');
@@ -15,12 +15,13 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
         const beat=i=>Array.from({length:16},(_,k)=>k%2?[]:[42,...(k%8===0||(i%2&&k===10)?[36]:k%8===4?[38]:[])]);
         const fill=[[36,50],[],[38],[38],[],[45],[45],[],[50],[48],[48],[],[45],[45],[38],[38]];
         m.bars=[fill,...Array.from({length:N-1},(_,i)=>beat(i))];window.drum=SoohoDrums.toGP(m,AT);
+        window.longer=(()=>{const q={...m,bars:[fill,...Array.from({length:N+1},(_,i)=>beat(i))]};return SoohoDrums.toGP(q,AT);})();
         window.steady=(()=>{const q={...m,bars:Array.from({length:N},(_,i)=>beat(i))};return SoohoDrums.toGP(q,AT);})();
         window.wantSync=sync;openFiles([new File([gp(sc)],T+'(합본).gp')]);
       },[N,sync]);
       await page.waitForFunction(()=>!viewerTest.S.isSample&&viewerTest.S.layoutReady&&viewerTest.S.score.tracks.length===2&&!viewerTest.S.restoringSound);await page.waitForTimeout(500);
-      if(sync)await page.evaluate(N=>{const {AUX}=viewerTest;const pts=Array.from({length:N+1},(_,i)=>+(3.2+i*2.01).toFixed(3)),w=new Uint8Array(44+22050*2*30);const d=new DataView(w.buffer),s=(o,t)=>[...t].forEach((c,i)=>w[o+i]=c.charCodeAt(0));s(0,'RIFF');d.setUint32(4,w.length-8,true);s(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,22050,true);d.setUint32(28,44100,true);d.setUint16(32,2,true);d.setUint16(34,16,true);s(36,'data');d.setUint32(40,w.length-44,true);
-        Object.assign(AUX,{bytes:w,name:'a.wav',type:'audio/wav',fromVideo:false,stemKey:'',sync:{pts,off:pts[0],bpm:120,scoreBpm:120,nudge:0,shifts:[],refined:1,ok:1,keep:true,method:'dtw'}});},N);
+      if(sync)await page.evaluate(([N,at])=>{const {AUX}=viewerTest;const pts=Array.from({length:N+1},(_,i)=>+(at+i*2.01).toFixed(3)),w=new Uint8Array(44+22050*2*30);const d=new DataView(w.buffer),s=(o,t)=>[...t].forEach((c,i)=>w[o+i]=c.charCodeAt(0));s(0,'RIFF');d.setUint32(4,w.length-8,true);s(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,22050,true);d.setUint32(28,44100,true);d.setUint16(32,2,true);d.setUint16(34,16,true);s(36,'data');d.setUint32(40,w.length-44,true);
+        Object.assign(AUX,{bytes:w,name:'a.wav',type:'audio/wav',fromVideo:false,stemKey:'',sync:{pts,off:pts[0],bpm:120,scoreBpm:120,nudge:0,shifts:[],refined:1,ok:1,keep:true,method:'dtw'}});},[N,at]);
     };
     const state=()=>page.evaluate(()=>{const {S,AUX}=viewerTest;return {n:S.score.masterBars.length,pts:AUX.sync?.pts,name:S.score.tracks.map(t=>t.name),sec:S.score.masterBars.map(m=>m.section?.text||m.section?.marker||'').join(','),edit:viewerTest.NE.on,
       t:S.score.tracks.map(t=>t.staves[0].bars.map(b=>b.voices.flatMap(v=>v.beats.flatMap(x=>x.notes.map(q=>t.staves[0].isPercussion?'d':q.fret>=0?q.fret:q.realValue))).slice(0,1).join()||'-').join(' ')),
@@ -44,6 +45,15 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
       if(q){assert.match(q,/2마디부터/);const o2=await page.evaluateHandle(()=>viewerTest.S.score);await page.locator('#viewAsk button').first().click();await page.waitForFunction(o=>viewerTest.S.score&&viewerTest.S.score!==o&&viewerTest.S.layoutReady&&!viewerTest.S.restoringSound,o2);await page.waitForTimeout(900);
         const s=await state(),g=s.name.indexOf('일렉기타 1');assert.equal(s.t[g],'- 1 2 3 4 5 6 7 8 9');assert.equal(s.t[1],now.t[1]);assert.equal(s.n,N+1);if(sync)assert.deepEqual(s.pts,now.pts);}
       else {assert.ok(sync);console.log('음원으로 자리를 정함');}
+    }
+    // 드럼이 뒤로도 더 길면(11마디 / 9마디) 묻지 않고 다른 악보에 빈 1마디를 넣는다. 음원에 앞자리가 없으면 1마디는 건너뛰는 자리로 적는다
+    for(const at of [3.2,.5,0]){
+      await open(true,at);const was=await state(),old=await page.evaluateHandle(()=>viewerTest.S.score);await add('longer','드럼');
+      await page.waitForFunction(()=>viewerTest.S.score.tracks[1].staves[0].bars[0].voices[0].beats.every(b=>!b.notes.length)&&viewerTest.S.layoutReady&&!viewerTest.S.restoringSound);await page.waitForTimeout(900);
+      assert.equal(await ask(),'','묻지 않는다');const now=await state(),y=await page.evaluate(()=>({skip:viewerTest.AUX.sync.skipHead,cut:viewerTest.AUX.sync.headCut}));console.log('자동',at,now.t,now.pts,y);
+      assert.equal(now.t[1],'- 1 2 3 4 5 6 7 8 9 -');assert.equal(now.t[2],Array(11).fill('d').join(' '),'필인은 그대로');
+      assert.deepEqual(now.pts.slice(2,N+2),was.pts.slice(1,N+1));assert.ok(now.pts[0]>=0&&now.pts.every((v,i)=>!i||v>now.pts[i-1]));
+      if(at===3.2)assert.equal(y.skip,undefined);else assert.equal(y.skip,1);if(at===.5)assert.ok(Math.abs(y.cut.f-1.51/2.01)<.002);
     }
     // 이미 들어 있는 드럼: 수정 창의 단추와 되돌리기
     await open(false);await add('drum','드럼');await page.locator('#viewAsk button').nth(1).click();await page.waitForTimeout(400);

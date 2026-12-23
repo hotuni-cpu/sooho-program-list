@@ -28,6 +28,21 @@ def test():
         assert r['filename']=='테스트.gp'
         assert 'Content/score.gpif' in zipfile.ZipFile(io.BytesIO(data)).namelist()
         subprocess.run([p.node_path(),'tests/pdf-gp.cjs',str(Path(d)/r['filename'])],check=True)
+    # 잇단음·꾸밈음·주법·고스트가 남고, 길이가 안 맞는 마디는 한 번만 다시 묻는다
+    with tempfile.TemporaryDirectory() as d:
+        Path(d,'source.pdf').write_bytes(f.getvalue())
+        job=p.Job(d,'드럼');job.invoke('open_pdf',{'page':1})
+        drum=dict(args,tuning=[],bars=[[4,4,[8,0,[38,0,'g']],[8,0,36,92],[16,0,38,{'grace':True}],[4,0,38],[2,0]],[4,4,[4,0,49]]])
+        try:job.invoke('save_gp',drum)
+        except p.Fix as e:assert 'measure 2 is 1/4' in str(e),e
+        else:raise AssertionError('short measure')
+        try:job.invoke('save_gp',dict(drum,bars=[[4,4,[1,0,200]]]))
+        except p.Fix as e:assert 'measure 1' in str(e),e
+        else:raise AssertionError('bad note')
+        assert job.invoke('save_gp',drum)['text']=='Saved 테스트.gp'
+        xml=zipfile.ZipFile(Path(d)/'테스트.gp').read('Content/score.gpif').decode()
+        assert 'HALF OPEN' in xml and '<GraceNotes>' in xml and '<AntiAccent>' in xml
+        assert 'half-open hi-hat 92' in job.prompt
     with tempfile.TemporaryDirectory() as d:
         Path(d,'source.pdf').write_bytes(f.getvalue())
         req=[dict(jsonrpc='2.0',id=i,method='tools/call',params=dict(name=name,arguments=x))

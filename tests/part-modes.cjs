@@ -48,17 +48,19 @@ const {chromium,viewerPage}=require('./viewer-browser');
    const askText=document.querySelector('dialog.guitarContinue[open]')?.innerText||'';
    const asked=calls.length;for(const x of document.querySelectorAll('dialog.guitarContinue'))x.remove();
    let kept=0;args.originalId=await UploadProof.keepOriginal([new File(['%PDF-1'],'이름만 바뀐 곡.pdf',{type:'application/pdf'})],part);
-   await new Promise(r=>setTimeout(r,300));const second=UploadProof.verify({...args,onKept:()=>kept++});await wait(dlg);dlg().querySelector('[data-mode='+mode+']').click();
+   await new Promise(r=>setTimeout(r,300));const second=UploadProof.verify({...args,onKept:()=>kept++});await wait(dlg);dlg().querySelector('[data-mode='+mode+']').click();(await wait(()=>document.querySelector('dialog.guitarContinue[open] [data-action=use]')))?.click();
    const again=await Promise.race([second,new Promise(r=>setTimeout(()=>r(null),8000))]);
    const same=!!again&&again.length===out.length&&again.every((v,i)=>v===out[i]),extra=calls.length-asked;
    const third=UploadProof.verify(args);await wait(dlg);dlg().querySelector('.resume input').checked=false;dlg().querySelector('[data-mode='+mode+']').click();await wait(()=>calls.length>asked,200);
    const redo=calls.length>asked;calls.length=asked;dlg()?.querySelector('.top button').click();await third;
-   return {kept,same,extra,redo,shown,head,calls,puts,sent,ask:askText,
+   const saved=(await UploadProof.keep.list()).find(r=>r.mode===mode&&r.part===part&&r.bytes);
+   return {said:saved?.ai?.answers?.length,kept,same,extra,redo,shown,head,calls,puts,sent,ask:askText,
      tuning:staff.stringTuning.tunings,bars:staff.bars.map(b=>b.voices[0].beats.map(x=>(x.notes.length?x.notes.map(n=>n.realValue).join('+'):'r')+(x.lyrics?.[0]||'')).join(' '))};
   },{part,mode});
   if(r.fail!==undefined){console.log(part,mode,'멈춤',r);throw Error('멈춤');}
   if(mode==='old'){assert.match(r.text,/옛 판/);assert.equal(r.again,true);assert.ok(!r.out);console.log(part,'옛 도우미 안내 통과');await page.close();continue;}
   assert.deepEqual([r.kept,r.same,r.extra,r.redo],[1,true,0,true],part+' '+mode+' 다시 부탁');
+  assert.ok(r.said>=14,part+' '+mode+' AI 답 원본 보관 '+r.said);
   bodies.push(...r.sent.filter(b=>b.whole!=='meter'));
   const kind={베이스:'bass',보컬:'vocal',건반:'keys'}[part],want=part==='베이스'?'31 31 38 40':'60가 62나 66다 r',was=part==='베이스'?'31 31 38 38':'60가 62나 64다 r';
   console.log(part,mode,JSON.stringify(r.calls),r.bars.slice(0,6).join(' | '),'\n   ',r.ask.replace(/\n+/g,' / ').slice(0,200));

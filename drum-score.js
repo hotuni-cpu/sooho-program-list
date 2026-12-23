@@ -316,6 +316,14 @@ function readRow(st){
       const hats=notes.filter(n=>[42,46,142].includes(n.id)&&n.x>=start-g).sort((a,b)=>a.x-b.x);
       for(const n of hats){if(n.id!==42)break;n.id=92;}
   }
+  // 줄 앞의 박자표(4/4)는 오선 안에 꽉 차고 기둥이 없다. 음표는 기둥이 오선 위나 아래로 나간다.
+  const digits=x=>{
+    const band=(y0,y1)=>{let n=0;for(let y=Math.round(y0);y<=y1;y++)for(let u=Math.round(x-1.1*g);u<=x+1.1*g;u++)if(pix(u,y)<150)n++;return n;};
+    if(band(top-g,top-.3*g)>.12*g*g||band(top+4.3*g,top+5*g)>.12*g*g)return false;
+    return [0,1,2,3].every(k=>band(top+(k+.25)*g,top+(k+.75)*g)>.17*g*g);
+  };
+  const front=notes.filter(n=>n.x-left<8.5*g&&n.x<(bars[1]??right)&&digits(n.x));
+  for(const n of front)notes.splice(notes.indexOf(n),1);
   notes.sort((a,b)=>a.x-b.x);
   const groups=[];
   for(const n of notes){
@@ -1704,7 +1712,7 @@ async function recalibrate(m,failed,round,alive,progress,feedback){
   return updated;
 }
 // 제작 방식 창은 다른 악기와 같은 것(upload-proof.js)을 쓴다. 방식은 악보를 읽기 전에 먼저 고른다. 드럼에서 뜻이 다른 설명만 바꾼다.
-const chooseMode=()=>(tray.seen=0,root.UploadProof.choosePart('드럼',{
+const chooseMode=device=>(tray.seen=0,root.UploadProof.choosePart('드럼',{device,
   fast:'AI가 프로그램이 읽은 초안을 원본과 보며 한 번 고칩니다. 다시 대조하지 않습니다. 끝나면 마디마다 원본과 넘겨 보며 확인한 뒤 붙입니다.',
   smart:'프로그램이 여러 조건으로 다시 읽고, 원본과 저장한 GP를 마디별로 대조합니다. 모든 마디가 일치하거나 중지할 때까지 되풀이하며 구독 사용량이 계속 소모됩니다.',
   step:'첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끝나면 마디마다 넘겨 보며 확인한 뒤 붙입니다.'}));
@@ -1795,14 +1803,14 @@ async function runDrums(m,options){
   return true;
 }
 // 붙인 뒤에 결과를 알리고, 한 번에 모드면 학습 자료를 올린다. 창이 닫혀도 끝까지 올라가게 원본은 내용으로 받는다.
-async function onceDone(m,originals,bytes){
+async function onceDone(m,originals,bytes,verb='붙였습니다'){
   const {mode,kept,blank,style}=m.once,n=m.bars.length;
   const saved=mode!=='once'?null:await (root.ProofLearning?.pair?.(m.title+' 드럼',originals.map(f=>new File([f.data],f.name,{type:f.type})),bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'})).catch(e=>({ok:false,why:e.message}));
   const list=a=>a.slice(0,30).join(', ')+(a.length>30?' 외 '+(a.length-30)+'곳':'');
   const d=document.createElement('dialog');d.className='drumOnce';
   d.style.cssText='border:1px solid #b7d896;border-radius:16px;padding:20px;width:min(465px,88vw);background:#fff;color:#18391f;font:14px/1.6 system-ui';
   d.innerHTML='<b></b><p style="white-space:pre-line"></p><button style="padding:10px 18px;border:1px solid #9eb998;border-radius:9px;background:#c9f58f;cursor:pointer">확인</button>';
-  d.querySelector('b').textContent=mode==='once'?'한 번에 받은 드럼 악보를 붙였습니다':'드럼 악보를 붙였습니다 · '+({fast:'빠른 제작',step:'AI 단계 모드'}[mode]||'');
+  d.querySelector('b').textContent=mode==='once'?'한 번에 받은 드럼 악보를 '+verb:'드럼 악보를 '+verb+' · '+({fast:'빠른 제작',step:'AI 단계 모드'}[mode]||'');
   d.querySelector('p').textContent=[
     mode==='once'?'AI가 읽은 '+(n-kept.length)+'마디를 고치거나 대조하지 않고 그대로 넣었습니다.':mode==='step'?'원본과 일치한 마디 '+(n-kept.length)+' / '+n:'AI가 한 번 본 마디 '+(n-kept.length)+' / '+n+' · 다시 대조하지는 않았습니다.',
     kept.length?(mode==='step'?'AI가 끝까지 원본과 다르다고 본 마디 · ':'AI가 확실하지 않다고 해서 프로그램이 읽은 대로 둔 마디 · ')+list(kept):'',
@@ -1993,6 +2001,7 @@ async function review(m,options={}){
     yes.textContent=options.destination||'확인하고 드럼 파트에 적용';
     d.querySelector('b').textContent='드럼 원본과 수정안 확인 · 4/4박자';
   }
+  else if(options.destination)yes.textContent=options.destination;
   const names=s=>s.map(id=>drumLabels.find(a=>a[0]===id)?.[1]||id).join('+')||'쉼';
   function sync(){
     const before=mem.original[i],after=m.bars[i],diff=[];
@@ -2003,8 +2012,8 @@ async function review(m,options={}){
     const hold=options.forPart?partHold(m):'';
     if(options.forPart){
       yes.disabled=!!hold;
-      yes.textContent=hold?'파트 적용 보류':'검수한 드럼 파트 적용';
-      no.textContent='기존 악보 유지';
+      yes.textContent=hold?'적용 보류':options.destination||'검수한 드럼 파트 적용';
+      no.textContent=options.destination?'취소':'기존 악보 유지';
     }
     audit.textContent=(hold?hold+'\n':'')+(m.rechecked?'마디선 독립 검수 완료 · ':'')+status.label+'\n'+(pass?'이 마디 재검사 '+pass.tries+'회 중 같은 판독 '+pass.agree+'회':'재검사 자료 없음')+
       (disagree.length?' · 현재 ↔ 재판독 '+disagree.join(' / '):'')+

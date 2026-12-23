@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-23 23:58">
+<meta name="sooho-upgrade" content="2026-12-24 00:46">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -160,7 +160,7 @@
       <div class="muted" id="diagMsg" role="status">결과가 이상할 때 Claude가 영상 파일을 따로 받지 않고도 그 장면으로 직접 확인합니다. 수호 님만 보는 보관함에 올라갑니다.</div>
     </details>
     <div id="sysCard" hidden>
-      <div class="row"><button id="astraReview" hidden type="button" class="main">선택한 악보 아스트라 검토 · PDF + GP</button>
+      <div class="row"><button id="astraReview" hidden type="button" class="main">제작 방식 고르고 PDF + GP 만들기</button>
         <button id="drumGp" hidden type="button" class="primary">🥁 드럼 → GP</button>
         <button id="drumOpen" type="button" hidden>1번에서 열기</button>
         <span id="drumStatus" role="status"></span></div>
@@ -305,15 +305,15 @@
 </div>
 
 <script src="resume.js?v=9"></script>
-<script src="score-v3.js?v=9159d7a0c66e"></script>
-<script src="drum-score.js?v=1bb7cb86852d"></script>
+<script src="score-v3.js?v=bf19d1335e42"></script>
+<script src="drum-score.js?v=75a941657ed0"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
-<script src="upload-proof.js?v=24ec368b03ee"></script>
+<script src="upload-proof.js?v=79e94a66f704"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
-<script src="tabscan.js?v=08a49abe05d2"></script>
+<script src="tabscan.js?v=f8fb7c087947"></script>
 <script src="tabdraw.js?v=275643c5d47f"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script>
@@ -2076,7 +2076,7 @@ function videoInstrument(selected){
 function staffDraft(part,lines=S.lines){
   const piano=part==='건반',bars=[],systems=[];
   let notes=0;
-  for(const l of lines){
+  for(const [page,l] of lines.entries()){
     const rows=NoteBeat.readAll(l.rsrc||l.src).systems;
     if(!rows.length)throw Error('오선의 음높이를 읽지 못했습니다. 원본 PDF를 확인하세요.');
     const start=bars.length;
@@ -2105,7 +2105,7 @@ function staffDraft(part,lines=S.lines){
           beats.push({...e,units:[1,2,3,4,6,8,12,16].includes(span)?span:e.units,rest:!e.notes.length});
         });
         if(!beats.length)beats.push({units:16,notes:[],rest:true});
-        bars.push({beats});
+        bars.push({beats,at:{page,top:top.top,left:b.x0,edge:b.x1,gap:top.g}});
       }
     }
     systems.push(bars.length-start);
@@ -2114,7 +2114,7 @@ function staffDraft(part,lines=S.lines){
   const bpm=SoohoDrums.sheetTempo?.(lines[0].src)||100;
   const tab={title:$('title').value,artist:$('artist').value,bpm,timeSig:[4,4],bars,systems,tuning:[]};
   const instrumentInfo={family:'piano',set:['Piano','piano'],name:part,program:piano?0:52,icon:0};
-  return {bytes:TabGP.writeGp(tab,{instrumentInfo}),warning:'오선 초안 · 4/4 기준, 조표·임시표·화음과 박자를 확인하세요.'};
+  return {bytes:TabGP.writeGp(tab,{instrumentInfo}),tab,warning:'오선 초안 · 4/4 기준, 조표·임시표·화음과 박자를 확인하세요.'};
 }
 async function reviewVideoPair(){
   if(!standaloneAstra || S.busy || $('astraReview').disabled)return;
@@ -2134,7 +2134,6 @@ async function reviewVideoPair(){
   const same=()=>source===activeVideo && S.systems===captured && !S.busy;
   const show=text=>{host.textContent=$('saveMsg').textContent=text;};
   $('astraPart').disabled=$('astraReview').disabled=$('astraPick').disabled=true;
-  const auto={auto:true};
   try{
     clearDrum();S.drumGP=null;
     setRadio('draw','cap');setRadio('lyric','cap');setRadio('solfa','off');
@@ -2143,12 +2142,9 @@ async function reviewVideoPair(){
     if(!same()||!S.finished||!S.pages.length)return;
     const pages=S.pages,lines=S.lines,id=rebuildN;
     const current=()=>same()&&S.finished&&pages===S.pages&&lines===S.lines&&id===rebuildN;
-    if(!await reviewScorePages(part,pages,auto,current)||!current()){
-      if(same())show('검토를 취소했습니다. 캡처한 악보는 유지됩니다.');
-      return;
-    }
-    show(part+' · '+auto.message);
-    const result=/건반|보컬/.test(part)?staffDraft(part):await buildTabGP(captured);
+    if(!current())return;
+    show(part+' · 악보를 읽는 중');
+    const result=/건반|보컬/.test(part)?await checkedStaff(part,S.lines,current):await buildTabGP(captured);
     if(!current())return;
     if(result.rec&&!result.rec.tab.bars.some(b=>b.beats.some(t=>t.notes?.length)))throw Error('타브 숫자를 읽지 못했습니다. PDF만 준비했습니다.');
     const pdf=await makePdf(pages);
@@ -2156,10 +2152,19 @@ async function reviewVideoPair(){
     S.scorePair={pdf,bytes:result.bytes};
     releaseVideo(captured);
     $('drumZip').hidden=false;
-    show([part,auto.message,S.playPlan?.unknown?'마디선 미확인 · 원본 순서 유지':null,result.warning,result.partial?'일부 장면 누락':null,'PDF와 GP 준비 완료'].filter(Boolean).join(' · '));
+    show([part,S.playPlan?.unknown?'마디선 미확인 · 원본 순서 유지':null,result.warning,result.partial?'일부 장면 누락':null,'PDF와 GP 준비 완료'].filter(Boolean).join(' · '));
     $('drumZip').scrollIntoView({block:'center'});
-  }catch(e){if(same())show([part,auto.message,e.message].filter(Boolean).join(' · '));}
+  }catch(e){if(same())show(part+' · '+e.message);}
   finally{$('astraPart').disabled=$('astraReview').disabled=$('astraPick').disabled=false;}
+}
+// 드럼도 1번과 같은 제작 창과 엔진을 쓴다. 「기기만으로」는 AI 없이 직접 확인하는 길이다.
+const drumReview=(mode,current,progress)=>({current,progress,forPart:mode!=='device',destination:'확인하고 PDF + GP 만들기'});
+async function drumOriginals(list){
+  return (await Promise.all(list.map((x,i)=>new Promise(ok=>(x.rsrc||x.src).toBlob(async b=>ok(b&&{name:'line'+String(i+1).padStart(3,'0')+'.png',type:'image/png',data:await b.arrayBuffer()}),'image/png'))))).filter(Boolean);
+}
+function drumDone(m,list,bytes){
+  const done={title:m.title,bars:m.bars,once:m.once};
+  drumOriginals(list).then(files=>SoohoDrums.onceDone(done,files,bytes,'만들었습니다')).catch(console.warn);
 }
 async function reviewDrumPair(){
   if(cover || S.busy || $('astraReview').disabled)return;
@@ -2171,10 +2176,14 @@ async function reviewDrumPair(){
   $('astraPart').disabled=$('astraReview').disabled=$('astraPick').disabled=$('drumGp').disabled=true;
   try{
     clearDrum();
-    const ok=await redrawDrums(my,{showTitle:$('showTitle').checked,showArtist:$('showArtist').checked,
-      selected,review:{quick:true,current,progress,destination:'확인하고 PDF + GP 만들기'}});
+    const mode=await SoohoDrums.chooseMode(true);
     if(!current())return;
-    if(!ok){progress('검토를 취소했습니다.');return;}
+    if(!mode){progress('제작을 취소했습니다. 캡처한 악보는 그대로 있습니다.');return;}
+    const ok=await redrawDrums(my,{showTitle:$('showTitle').checked,showArtist:$('showArtist').checked,mode,
+      selected,review:drumReview(mode,current,progress)});
+    if(!current())return;
+    if(!ok){progress('제작을 취소했습니다. 캡처한 악보는 그대로 있습니다.');return;}
+    if(ok.once)drumDone(ok,selected,S.drumGP.bytes);
     host.textContent=$('saveMsg').textContent='확인한 드럼 악보 '+S.drumGP.count+'마디 · PDF와 GP를 함께 또는 따로 받으세요.';
     $('drumZip').scrollIntoView({block:'center'});
   }catch(e){if(current()){host.textContent=e.message;setSt(e.message,0);}}
@@ -2198,7 +2207,8 @@ async function redrawDrums(my,o){
     const plan=o.confirmed?S.playPlan:playPlan(lines,null,true);
     const pair=o.review||o.confirmed;
     if(plan.unknown && !pair)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
-    const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:await drumDraft(lines,plan,true,cover?'preview':'');
+    const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:await drumDraft(lines,plan,true,o.mode&&o.mode!=='device'?o.mode:cover?'preview':'');
+    if(o.review?.forPart&&m.stopped)throw Error(SoohoDrums.partHold(m));
     const memory=pair?null:await SoohoDrums.recall(m);
     if(o.review)await loadAT();
     if(o.review && !await SoohoDrums.review(m,o.review))return false;
@@ -2218,7 +2228,7 @@ async function redrawDrums(my,o){
     $('pages').replaceChildren(...pages);
     $('readBox').hidden=true;$('pagesCard').hidden=false;$('pdf').disabled=$('gp').disabled=false;S.finished=true;
     setSt('드럼 오선 · '+m.bars.length+'마디 · '+m.bpm+' BPM · '+pages.length+'쪽 · '+m.verification.label+' · '+(memory?'기억한 교정 '+memory.applied.size+'마디. 심벌과 겹친 음은 원본과 비교해 주세요.':'PDF와 GP 준비 완료'),100,true);
-    return true;
+    return m;
   }catch(e){
     if(my!==rebuildN)return;
     if(o.review)throw e;
@@ -2233,30 +2243,36 @@ async function makeDrumGP(stage5,returnOnly=false){
   trigger.disabled=true;
   try{
     const previous=stage5&&S.finished&&S.drumGP;
-    const cached=previous&&(!returnOnly||previous.verification?.partReady===true)?previous:null;
+    // 방식을 고르고 만든 결과(PDF 가 함께 있는 것)만 다시 쓴다. 화면에만 그린 초안은 GP 로 내보내지 않는다.
+    const cached=previous&&(returnOnly?previous.verification?.partReady===true:previous.pdf)?previous:null;
     const lines=cached&&!(cover?.quick&&returnOnly)?null:drumLines(stage5?S.lines:S.systems.filter(x=>x.on));
     const plan=cached?S.playPlan:playPlan(lines,null,true);
     describePlan(plan);
     let bytes,count,drumOnce,verification=cached?.verification,printedBpm=cached?.printedBpm;
     if(cached && !(cover?.quick && returnOnly)){bytes=cached.bytes;count=cached.count;}
     else{
-      let mode='';
-      if(returnOnly){mode=await SoohoDrums.chooseMode();if(!mode||id!==S.capId)return;}
-      const m=await drumDraft(lines,plan,stage5,mode);
-      if(returnOnly&&m.stopped)throw Error(SoohoDrums.partHold(m));
+      const mode=await SoohoDrums.chooseMode(!returnOnly);if(!mode||id!==S.capId)return;
+      const m=await drumDraft(lines,plan,stage5,mode==='device'?'':mode);
+      if(mode!=='device'&&m.stopped)throw Error(SoohoDrums.partHold(m));
       await loadAT();
       const quick=returnOnly&&cover?.quick;
       if(!await SoohoDrums.review(m,quick?{
         forPart:true,quick:true,destination:quick.destination,
         current:()=>id===S.capId && quick.current() && !S.busy && !S.fromUrl,
         progress:text=>{host.textContent=text;$('coverHint').textContent=text;setSt(text,95);}
-      }:{forPart:returnOnly}))return;
-      if(returnOnly&&SoohoDrums.partHold(m))throw Error(SoohoDrums.partHold(m));
+      }:{forPart:mode!=='device',...(returnOnly?{}:{destination:'확인하고 GP 만들기',current:()=>id===S.capId&&!S.busy})}))return;
+      if(mode!=='device'&&SoohoDrums.partHold(m))throw Error(SoohoDrums.partHold(m));
       await loadAT();
       if(id!==S.capId)return;
       bytes=SoohoDrums.toGP(m,window.alphaTab);verification=m.verification;count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
-      if(m.once){
-        const originals=(await Promise.all((stage5?S.lines:S.systems.filter(x=>x.on)).map((x,i)=>new Promise(ok=>(x.rsrc||x.src).toBlob(async b=>ok(b&&{name:'line'+String(i+1).padStart(3,'0')+'.png',type:'image/png',data:await b.arrayBuffer()}),'image/png'))))).filter(Boolean);
+      if(!returnOnly&&m.once)drumDone(m,stage5?S.lines:S.systems.filter(x=>x.on),bytes);
+      if(!returnOnly&&stage5){
+        // 화면의 악보와 PDF 도 방금 만든 GP 와 같은 내용으로 바꾼다
+        S.playPlan=plan;
+        if(await redrawDrums(++rebuildN,{showTitle:$('showTitle').checked,showArtist:$('showArtist').checked,confirmed:m}))bytes=S.drumGP.bytes;
+      }
+      if(returnOnly&&m.once){
+        const originals=await drumOriginals(stage5?S.lines:S.systems.filter(x=>x.on));
         drumOnce={m:{title:m.title,bars:m.bars,once:m.once},originals};   // 1번이 실제로 붙인 뒤에 학습 자료를 올리고 알린다
       }
     }
@@ -2839,12 +2855,30 @@ $('pdf').addEventListener('click', async function(){
   this.disabled = false;
 });
 // 저장과 뷰어 적용은 같은 악보, 반복 전개, 영상 시각, PDF를 쓴다.
-async function checkedGuitar(bytes,proof,current,extra){
-  if(proof.tab.tuning?.length!==6)return bytes;
+// 네 가지 제작 방식은 1번과 같은 창·엔진(upload-proof.js)이다. claude.ai 안에서는 PC 아스트라에 닿지 않아 기타 말고는 기기 판독을 쓴다.
+async function checkedStaff(part,lines,current){
+  const draft=staffDraft(part,lines);
+  if(!standaloneAstra)return draft;
+  if(/보컬/.test(part)){
+    // 노래는 한 단이다. 낮은 음도 윗단에 모아야 AI 가 읽은 마디와 겹치지 않는다.
+    await loadAT();
+    const a=window.alphaTab,cfg=new a.Settings(),sc=a.importer.ScoreLoader.loadScoreFromBytes(draft.bytes,cfg),[up,low]=sc.tracks[0].staves;
+    if(low){
+      up.bars.forEach((b,i)=>b.voices[0].beats.forEach((x,k)=>{for(const n of low.bars[i].voices[0].beats[k]?.notes.slice()||[])x.addNote(n);}));
+      sc.tracks[0].staves.length=1;
+      draft.bytes=new a.exporter.Gp7Exporter().export(sc,cfg);
+    }
+  }
+  const bytes=await checkedPart(draft.bytes,{tab:draft.tab,models:[],canvases:lines.map(l=>l.rsrc||l.src)},current,[],part);
+  return {bytes,warning:''};
+}
+async function checkedPart(bytes,proof,current,extra,name){
+  const six=proof.tab.tuning?.length===6;
+  if(!six&&!standaloneAstra)return bytes;
   await loadAT();
-  const part=/기타/.test(S.autoPart)?S.autoPart:'기타';
+  const part=name||(six?(/기타/.test(S.autoPart)?S.autoPart:'기타'):'베이스');
   const checked=await window.UploadProof.verify({...proof,bytes,part,a:window.alphaTab,current,app:'capture7',jobTitle:stageName('.gp'),extra});
-  if(!checked||!current())throw Error('기타 검수 중지 · 저장하지 않았습니다.');
+  if(!checked||!current())throw Error(part+' 제작을 멈췄습니다. 저장하지 않았습니다.');
   if(checked===bytes || !extra.length)return checked;
   const verified=await TabGP.unzipEntry(checked,'Content/score.gpif');
   return TabGP.writeGp(proof.tab,{verifiedGpif:verified,extra});
@@ -2873,7 +2907,7 @@ async function buildTabGP(captured,reviewInViewer=false){
     if(partial && gpTab.tuning?.length===6)throw Error('빠진 장면이 있어 기타 악보 적용을 보류합니다.');
     const lines=S.lines,proof={tab:gpTab,models:rec.models,canvases:lines.map(s=>s.rsrc||s.src)};
     let bytes=writeTabGP(gpTab,extra);
-    if(!reviewInViewer)bytes=await checkedGuitar(bytes,proof,()=>captured===S.systems && lines===S.lines && rec===S.rec,extra);
+    if(!reviewInViewer)bytes=await checkedPart(bytes,proof,()=>captured===S.systems && lines===S.lines && rec===S.rec,extra);
     return {bytes,name:stageName('.gp'),withPdf,partial,lost,rec,proof,printedBpm:rec.tab.report?.printedBpm};
 }
 function writeTabGP(gpTab,extra){
@@ -2916,14 +2950,18 @@ $('joinedGp').addEventListener('click',async function(){
     const name=pdfName().slice(0,-4)+'-이어붙임.gp';
     let bytes,summary='';
     if(isDrumSheet()){
-      const rows=drumLines(lines),draft=await drumDraft(rows,playPlan(rows,null,true),false);
+      const mode=await SoohoDrums.chooseMode(true);
+      if(!mode||!current()){progress('');return;}
+      const rows=drumLines(lines),draft=await drumDraft(rows,playPlan(rows,null,true),false,mode==='device'?'':mode);
+      if(mode!=='device'&&draft.stopped)throw Error(SoohoDrums.partHold(draft));
       if(!draft.bars.length)throw Error('드럼 마디를 확인해 주세요.');
       await loadAT();
-      if(!current())return;
+      if(!current()||!await SoohoDrums.review(draft,{...drumReview(mode,current,progress),destination:'확인하고 GP 만들기'})||!current()){progress('제작을 취소했습니다.');return;}
       bytes=SoohoDrums.toGP(draft,window.alphaTab);
+      if(draft.once)drumDone(draft,rows,bytes);
       summary=draft.bars.length+'마디 · 드럼 초안 · '+draft.verification.label;
     }else if(S.autoPart && /건반|보컬/.test(S.autoPart)){
-      const draft=staffDraft(S.autoPart,lines);
+      const draft=await checkedStaff(S.autoPart,lines,current);
       bytes=draft.bytes;summary=draft.warning;
     }else{
       const list=lines.map(l=>{const c=mk(l.src.width,l.src.height);c.getContext('2d').drawImage(l.src,0,0);return c;});
@@ -2934,8 +2972,8 @@ $('joinedGp').addEventListener('click',async function(){
       Cap7.alignPairedRhythm(rec.tab,rec.models,list);
       const plan=playPlan(lines,rec.tab),tab=playTab(rec.tab,plan);
       bytes=writeTabGP({...tab,title:title||tab.title,artist:artist||tab.artist},[]);
-      bytes=await checkedGuitar(bytes,{tab,models:rec.models,canvases:list},current,[]);
-      summary=tab.bars.length+(tab.tuning?.length===6?'마디 · 아스트라 대조 완료':'마디 · 자동 판독한 음과 박자를 확인해 주세요.');
+      bytes=await checkedPart(bytes,{tab,models:rec.models,canvases:list},current,[]);
+      summary=tab.bars.length+(tab.tuning?.length===6||standaloneAstra?'마디 · 고른 방식으로 만들었습니다.':'마디 · 자동 판독한 음과 박자를 확인해 주세요.');
     }
     if(!current())return;
     const saved=await TabGP.save(bytes,name,host);
@@ -2958,9 +2996,9 @@ $('gp').addEventListener('click', async function(){
     if(!S.lines){ $('saveMsg').textContent = '먼저 [악보 이어 붙이기]를 눌러 주세요.'; this.disabled = false; return; }
     if(isDrumSheet())return await makeDrumGP(true);
     if(S.autoPart&&/건반|보컬/.test(S.autoPart)){
-      const draft=staffDraft(S.autoPart);
-      await TabGP.save(draft.bytes,stageName('.gp'),$('saveMsg'));
-      $('saveMsg').textContent=draft.warning;this.disabled=false;return;
+      const lines=S.lines,draft=await checkedStaff(S.autoPart,lines,()=>captured===S.systems&&lines===S.lines);
+      const saved=await TabGP.save(draft.bytes,stageName('.gp'),$('saveMsg'));
+      $('saveMsg').textContent=draft.warning||TabGP.savedText(saved);this.disabled=false;return;
     }
     const {bytes,name,withPdf,partial,lost,rec}=await buildTabGP(captured);
     var r = await TabGP.save(bytes,name,$('saveMsg'));

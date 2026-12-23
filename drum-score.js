@@ -1712,7 +1712,8 @@ async function recalibrate(m,failed,round,alive,progress,feedback){
   return updated;
 }
 // 제작 방식 창은 다른 악기와 같은 것(upload-proof.js)을 쓴다. 방식은 악보를 읽기 전에 먼저 고른다. 드럼에서 뜻이 다른 설명만 바꾼다.
-const chooseMode=device=>(tray.seen=0,root.UploadProof.choosePart('드럼',{device,
+const chooseMode=()=>(tray.seen=0,root.UploadProof.choosePart('드럼',{
+  device:'AI를 쓰지 않습니다. 이 프로그램의 드럼 엔진이 여러 조건으로 읽고, 마디마다 원본과 넘겨 보며 확인합니다. PC 도우미와 구독이 없어도 됩니다.',
   fast:'AI가 프로그램이 읽은 초안을 원본과 보며 한 번 고칩니다. 다시 대조하지 않습니다. 끝나면 마디마다 원본과 넘겨 보며 확인한 뒤 붙입니다.',
   smart:'프로그램이 여러 조건으로 다시 읽고, 원본과 저장한 GP를 마디별로 대조합니다. 모든 마디가 일치하거나 중지할 때까지 되풀이하며 구독 사용량이 계속 소모됩니다.',
   step:'첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끝나면 마디마다 넘겨 보며 확인한 뒤 붙입니다.'}));
@@ -1810,10 +1811,10 @@ async function onceDone(m,originals,bytes,verb='붙였습니다'){
   const d=document.createElement('dialog');d.className='drumOnce';
   d.style.cssText='border:1px solid #b7d896;border-radius:16px;padding:20px;width:min(465px,88vw);background:#fff;color:#18391f;font:14px/1.6 system-ui';
   d.innerHTML='<b></b><p style="white-space:pre-line"></p><button style="padding:10px 18px;border:1px solid #9eb998;border-radius:9px;background:#c9f58f;cursor:pointer">확인</button>';
-  d.querySelector('b').textContent=mode==='once'?'한 번에 받은 드럼 악보를 '+verb:'드럼 악보를 '+verb+' · '+({fast:'빠른 제작',step:'AI 단계 모드'}[mode]||'');
+  d.querySelector('b').textContent=mode==='once'?'한 번에 받은 드럼 악보를 '+verb:'드럼 악보를 '+verb+' · '+({fast:'빠른 제작',step:'AI 단계 모드',device:'드럼 전용 엔진'}[mode]||'');
   d.querySelector('p').textContent=[
-    mode==='once'?'AI가 읽은 '+(n-kept.length)+'마디를 고치거나 대조하지 않고 그대로 넣었습니다.':mode==='step'?'원본과 일치한 마디 '+(n-kept.length)+' / '+n:'AI가 한 번 본 마디 '+(n-kept.length)+' / '+n+' · 다시 대조하지는 않았습니다.',
-    kept.length?(mode==='step'?'AI가 끝까지 원본과 다르다고 본 마디 · ':'AI가 확실하지 않다고 해서 프로그램이 읽은 대로 둔 마디 · ')+list(kept):'',
+    mode==='device'?'드럼 엔진이 '+n+'마디를 읽었습니다. AI는 쓰지 않았습니다.':mode==='once'?'AI가 읽은 '+(n-kept.length)+'마디를 고치거나 대조하지 않고 그대로 넣었습니다.':mode==='step'?'원본과 일치한 마디 '+(n-kept.length)+' / '+n:'AI가 한 번 본 마디 '+(n-kept.length)+' / '+n+' · 다시 대조하지는 않았습니다.',
+    kept.length?(mode==='device'?'다시 읽을 때 결과가 달랐던 마디 · ':mode==='step'?'AI가 끝까지 원본과 다르다고 본 마디 · ':'AI가 확실하지 않다고 해서 프로그램이 읽은 대로 둔 마디 · ')+list(kept):'',
     blank.length?'프로그램은 타격을 읽었는데 AI는 빈 마디라고 한 곳 · '+list(blank):'',
     style?'이 악보에서 배운 것 · '+style+' (다른 곡에서도 같게 나오면 다음부터 프로그램이 바로 읽습니다)':'',
     saved?saved.ok?'학습 데이터 · 원본과 받은 악보를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why:''].filter(Boolean).join('\n');
@@ -1945,8 +1946,9 @@ async function review(m,options={}){
   if(m.shared&&options.forPart){
     if(m.stopped)return false;
     m.bpm=suggestTempo(m).bpm;
-    if(!['fast','step','once'].includes(m.mode))m.mode='smart';
-    if(!await runDrums(m,options))return false;
+    if(!['fast','step','once','device'].includes(m.mode))m.mode='smart';
+    if(m.mode==='device')m.once={mode:'device',kept:[...compareReadings(m).flags].map(i=>i+1),blank:[],style:''};
+    else if(!await runDrums(m,options))return false;
     if(['once','smart'].includes(m.mode))return true;
     await options.ready?.();if(options.current&&!options.current())return false;
     options={...options,quick:false};   // 빠른·단계 모드는 끝난 뒤 마디마다 원본과 넘겨 보며 확인하고 붙인다

@@ -269,6 +269,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
         <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. PC에서는 초안을 보관하고 미해결 마디만 확대 대조합니다. 통과하거나 중지할 때까지 재시도하며 구독 사용량이 계속 소모됩니다.</span><span class="go">정밀 제작 시작 →</span></button>
         <button type="button" data-mode="step"><strong>AI 단계 모드</strong><span class="sub">마디 번호로 몇 마디인지 먼저 센 뒤, 첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끊겨도 초록불 다음부터 이어집니다.</span><span class="go">1마디부터 시작 →</span></button>
         <button type="button" data-mode="once"><strong>AI 한 번에 모드</strong><span class="sub">악보 전체를 한 번에 AI에게 넘기고, 받은 악보를 고치거나 대조하지 않고 그대로 붙입니다. 끝나면 원본과 받은 악보 두 개를 수호의 잠긴 학습 보관함(R2)에 올립니다. 틀린 음이 남을 수 있습니다.</span><span class="go">한 번에 받기 →</span></button>
+        <button type="button" data-mode="device" hidden><strong>드럼 전용 엔진</strong><span class="sub"></span><span class="go">엔진으로 만들기 →</span></button>
       </div>
       <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
       <section style="padding:10px 0">
@@ -502,8 +503,8 @@ function choosePart(part,words={}){
   return new Promise(resolve=>{
     const d=document.createElement('dialog');guitarPanel(d,part,0);
     d.querySelector('.part').textContent=part;const again=d.querySelector('.resume input');
-    const box=d.querySelector('.choose section');box.hidden=!words.device;
-    if(words.device){for(const x of box.querySelectorAll('b,p,.deviceInfo'))x.hidden=true;box.querySelector('.device').onclick=()=>d.close('device');}
+    d.querySelector('.choose section').hidden=true;
+    d.querySelector('[data-mode=device]').hidden=!words.device;
     for(const x of d.querySelectorAll('.choose details'))x.hidden=true;
     for(const b of d.querySelectorAll('[data-mode]')){if(words[b.dataset.mode])b.querySelector('.sub').textContent=words[b.dataset.mode];b.onclick=()=>{keep.fresh=!again.checked;d.close(b.dataset.mode);};}
     d.querySelector('.top button').onclick=()=>d.close('');

@@ -521,7 +521,7 @@ const keep=(()=>{
   };
   return api;
 })();
-const modeText=m=>({fast:'빠른 제작',smart:'정밀 제작',step:'AI 단계 모드',once:'AI 한 번에 모드',device:'드럼 전용 엔진',engine:'엔진 제작 + AI 교정',direct:'AI 직접 제작'}[m]||'');
+const modeText=m=>({'pdf-gp':'AI 한 번에 · PDF 원본',fast:'빠른 제작',smart:'정밀 제작',step:'AI 단계 모드',once:'AI 한 번에 모드',device:'드럼 전용 엔진',engine:'엔진 제작 + AI 교정',direct:'AI 직접 제작'}[m]||'');
 /* AI 결과 목록: GP 와 AI 가 실제로 보낸 답을 받는다. 드럼은 AI 가 타격 목록만 보내고 GP 는 프로그램이 쓰므로 그 사실도 적는다. */
 async function aiFiles(a){
   let rows=[],error='';
@@ -559,7 +559,7 @@ async function aiFiles(a){
       A.length?'AI가 답한 마디 '+(A.length-no.length)+(r.count?' / '+r.count:'')+who(r):'AI의 답 원본이 남지 않은 예전 결과입니다. 어느 마디가 AI 것인지 알 수 없습니다.',
       no.length?'AI가 확실하지 않다고 한 마디 · '+list(no)+'\n이 마디는 프로그램이 읽은 것입니다.':'',mine.length?'프로그램이 읽은 대로 둔 마디 · '+list(mine):''].filter(Boolean).join('\n');
     row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:9px';
-    if(r.bytes)row.append(btn('GP 받기',()=>save(r.bytes,name+'.gp','application/octet-stream'),true));
+    if(r.bytes)row.append(btn('GP 받기',()=>save(r.bytes,(r.mode==='pdf-gp'?plain(r.title):name)+'.gp','application/octet-stream'),true));
     if(A.length&&r.part==='드럼')row.append(btn('AI 답만으로 만든 GP',()=>{try{save(root.SoohoDrums.answersGP(plain(r.title),A,r.count,r.proof.bpm,a),name+' AI답만.gp','application/octet-stream');}catch(e){p.textContent+='\nGP 만들기 실패 · '+e.message;}}));
     if(A.length)row.append(btn('AI 답 원본 받기',()=>save('\ufeff'+[plain(r.title)+' · '+r.part+' · '+modeText(r.mode),'받은 때 '+new Date(r.proof.at||r.at).toLocaleString('ko-KR')+who(r),'',
       ...A.map(([i,x])=>(i+1)+'마디 · '+(x===null?'확실하지 않음':Array.isArray(x)?root.SoohoDrums.slotText(x):String(x))),...(r.proof.raw?['','── 받은 그대로 ──',JSON.stringify(r.proof.raw)]:[])].join('\r\n'),name+' AI답.txt','text/plain;charset=utf-8')));
@@ -567,13 +567,81 @@ async function aiFiles(a){
   }
   d.onkeydown=e=>e.stopPropagation();d.onclose=()=>d.remove();document.body.append(d);d.showModal();
 }
+// 원본 PDF 한 건을 도우미에 맡긴다. 마디 판독, 텍스트 답변 및 이전 초안은 사용하지 않는다.
+async function pdfOnce(a,file,part,current){
+  if(file.size>32*1024*1024)throw Error('PDF 원본은 32MB까지 보낼 수 있습니다.');
+  const d=document.createElement('dialog'),ctl=new AbortController();
+  const text=document.createElement('p'),stop=document.createElement('button');
+  d.dataset.npSkip='';d.style.cssText='max-width:90vw;border:1px solid #aecba3;border-radius:15px;padding:22px';
+  text.textContent='원본 PDF를 보낼 PC 도우미를 확인합니다.';
+  stop.type='button';stop.textContent='중지';stop.onclick=()=>{ctl.abort();d.close();};
+  d.oncancel=()=>ctl.abort();d.append(text,stop);document.body.append(d);d.showModal();
+  const alive=()=>!ctl.signal.aborted&&current();
+  try{
+    const raw=new Uint8Array(await file.arrayBuffer());
+    if(String.fromCharCode(...raw.subarray(0,5))!=='%PDF-')throw Error('PDF 원본을 선택하세요.');
+    const key=await keep.key(await keep.files([file]),part,'pdf-gp');
+    const saved=await keep.get(key).catch(()=>null);
+    if(!alive())return;
+    let result,model;
+    if(saved?.bytes&&saved.mode==='pdf-gp'&&saved.part===part){
+      d.close();
+      const action=await keep.ask(part+' '+saved.count+'마디',saved,'pdf-gp');
+      if(!alive()||!action)return;
+      if(action==='use')result={filename:saved.title+'.gp',bytes:new Uint8Array(saved.bytes)};
+      d.showModal();
+    }
+    if(!result){
+      const info=await call({},null,ctl.signal);
+      model=info.model;
+      if(!alive())return;
+      if(!info.session||info.pdfGp!==1)throw Error('PDF 원본을 지원하는 최신 PC 도우미를 실행해 주세요.');
+      text.textContent=SoohoAstra.name(info.model)+' · '+part+' · 원본 PDF를 열고 GP 파일을 만드는 중입니다.';
+      let binary='';
+      for(let i=0;i<raw.length;i+=32768)binary+=String.fromCharCode(...raw.subarray(i,i+32768));
+      result=await call({whole:'pdf-gp',part,pdf:btoa(binary)},info.session,ctl.signal);
+      if(!alive())return;
+      if(result.model!==model||typeof result.gp!=='string'||result.gp.length>45000000)throw Error('선택한 파트의 GP 파일을 받지 못했습니다.');
+    }
+    let bytes,score;
+    try{
+      if(!/^[^\\/:*?"<>|\x00-\x1f]+\.gp$/i.test(result.filename))throw Error();
+      bytes=model?Uint8Array.from(atob(result.gp),c=>c.charCodeAt(0)):result.bytes;
+      if(bytes[0]!==80||bytes[1]!==75||bytes[2]!==3||bytes[3]!==4)throw Error();
+      score=a.importer.ScoreLoader.loadScoreFromBytes(bytes,new a.Settings());
+      if(!score.masterBars.length||score.tracks.length!==1||score.tracks[0].name!==part||
+         !score.tracks[0].staves.some(st=>st.bars.some(b=>b.voices.some(v=>v.beats.some(bt=>bt.notes.length)))))throw Error();
+    }catch(_){throw Error('선택한 파트의 GP 파일을 받지 못했습니다. 기존 악보를 유지합니다.');}
+    const title=result.filename.slice(0,-3),count=score.masterBars.length;
+    const download=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+    download.href=url;download.download=result.filename;document.body.append(download);download.click();download.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    if(model)keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
+    if(model)root.ProofLearning?.pair?.(title,[file],bytes)?.then(r=>{
+      if(!r?.ok)console.warn('학습 자료 저장 실패',r?.why);
+    }).catch(console.warn);
+    return alive()?{bytes,name:result.filename,count}:null;
+  }catch(e){
+    if(!alive())return;
+    throw e;
+  }finally{d.close();d.remove();}
+}
 function choosePart(part,words={}){
   return new Promise(resolve=>{
     const d=document.createElement('dialog');guitarPanel(d,part,0);
     d.querySelector('.part').textContent=part;const again=d.querySelector('.resume input');
     d.querySelector('.choose section').hidden=true;
+    if(words.pdf){
+      d.querySelector('[data-mode=once] .sub').textContent='PDF 원본을 PC 도우미에 한 번 보내고 제목.gp로 받습니다. 아스트라는 원본의 전체 페이지를 열어 보고 클로드는 PDF를 첨부받습니다. 원본과 GP는 잠긴 학습 보관함에도 저장합니다.';
+      d.querySelector('.notice').textContent='AI 한 번에 모드는 원본 PDF를 도우미에 보냅니다. 선택한 AI에 따라 OpenAI에 전체 페이지 이미지 또는 Anthropic에 PDF와 페이지 이미지가 전송되며 구독 사용량이 소모됩니다. 다른 AI 모드는 마디 이미지와 음표 정보를 전송합니다.';
+    }
     d.querySelector('[data-mode=device]').hidden=!words.device;
-    for(const x of d.querySelectorAll('.choose details'))x.hidden=true;
+    if(words.pdf&&/기타/.test(part)){
+      const device=d.querySelector('.device');
+      device.onclick=()=>d.close('device');
+      d.querySelector('.choose').append(device);
+    }
+    for(const x of d.querySelectorAll('.choose details'))x.hidden=!words.pdf||!/기타/.test(part);
     for(const b of d.querySelectorAll('[data-mode]')){if(words[b.dataset.mode])b.querySelector('.sub').textContent=words[b.dataset.mode];b.onclick=()=>{keep.fresh=!again.checked;d.close(b.dataset.mode);};}
     d.querySelector('.top button').onclick=()=>d.close('');
     d.onkeydown=e=>e.stopPropagation();d.onclose=()=>{d.remove();resolve(d.returnValue);};
@@ -2991,12 +3059,15 @@ async function verify(source){
     }
   };
   document.body.append(d);d.showModal();
-  if(panel&&source.resuming){
+  if(panel&&source.pdfMode){
+    const btn=source.pdfMode==='device'?d.querySelector('.device'):d.querySelector('[data-mode='+source.pdfMode+']');
+    btn?.click();
+  }else if(panel&&source.resuming){
     const prior=source.resuming.mode;
     const route=['fast','smart','step','once'].includes(prior)?prior:source.resuming.direct?'direct':'engine';
     d.querySelector('[data-mode='+route+']').click();
   }
   return finish;
 }
-root.UploadProof={keep,aiFiles,choosePart,partRun,keepOriginal,wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
+root.UploadProof={pdfOnce,keep,aiFiles,choosePart,partRun,keepOriginal,wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
 })(window);

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 01:15">
+  <meta name="sooho-upgrade" content="2026-12-24 01:40">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -28974,7 +28974,7 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=f62f148cddbe','UploadProof');progress.show(null);mode=await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=32af012da0be','UploadProof');progress.show(null);mode=opt?.pdfMode||await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
         /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
@@ -29039,9 +29039,9 @@ const GPV_BOOST = (() => {
     $('drumInput').onchange=e=>{convertToGp(Array.from(e.target.files),true,{preferDrum:true});e.target.value='';};
     $('btnScan').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('scanInput').click(); } });
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
-    S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src){
+    S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src,pdfMode){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=f62f148cddbe','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=32af012da0be','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -29052,7 +29052,7 @@ const GPV_BOOST = (() => {
       let checked;
       try{
         checked=await window.UploadProof.verify({a:AT,part,tab,bytes,models,canvases,multi,app:'viewer',
-          originalId,onKept:()=>toast('전에 AI로 만든 「'+part+'」 악보를 꺼내 썼어요. AI는 다시 쓰지 않았어요.',7000),jobTitle:title||tab.title||target?.title||S.fileName,targetFile:target&&!S.isSample?S.curFiles?.[0]:null,current:()=>S.score===target,onStatus});
+          originalId,pdfMode,onKept:()=>toast('전에 AI로 만든 「'+part+'」 악보를 꺼내 썼어요. AI는 다시 쓰지 않았어요.',7000),jobTitle:title||tab.title||target?.title||S.fileName,targetFile:target&&!S.isSample?S.curFiles?.[0]:null,current:()=>S.score===target,onStatus});
       }finally{
         if(scan && GAUGE.scan===scan){delete scan.proof;gaugeDraw();}
       }
@@ -29116,7 +29116,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=f62f148cddbe','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=32af012da0be','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -29246,7 +29246,7 @@ const GPV_BOOST = (() => {
         // 음표를 그대로 읽은 멜로디는 마디 박자까지 맞춰 봤으므로 그림 대조용 제작 창을 거치지 않는다.
         if(!melody && (opt?.part || result.tab.tuning?.length===6)){
           report(null);
-          bytes=await S.uploadReview(bytes,uploadName||(/기타/.test(detected)?detected:'기타'),result.tab,result.models,result.canvases,false,target,files[0]?.name,originalId,files);
+          bytes=await S.uploadReview(bytes,uploadName||(/기타/.test(detected)?detected:'기타'),result.tab,result.models,result.canvases,false,target,files[0]?.name,originalId,files,opt?.pdfMode);
           if(!bytes)return;
           if(opt?.part)await restBeforeAttach(target);
         }
@@ -32262,7 +32262,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
-    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=f62f148cddbe','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=32af012da0be','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });
@@ -33610,7 +33610,7 @@ const GPV_BOOST = (() => {
             bytes=writeNarrations(new AT.exporter.Gp7Exporter().export(sc,S.api.settings),x.tab.bars.map(b=>({__narration:b.narration})));
           }
           partStatus(null);
-          bytes=await S.uploadReview(bytes,dest,x.tab,models,canvases,true,reviewTarget,title,opt?.originalId,srcFiles);
+          bytes=await S.uploadReview(bytes,dest,x.tab,models,canvases,true,reviewTarget,title,opt?.originalId,srcFiles,opt?.pdfMode);
           if(!bytes)return true;
           bytes=await gpAddSrc(bytes,gpOriginal(srcFiles||[]).files);
           partStatus(dest+' 파트를 추가하는 중…',{phase:'merge'});
@@ -33646,7 +33646,7 @@ const GPV_BOOST = (() => {
             bytes = writeNarrations(exp(sc),x.tab.bars.map(b=>({__narration:b.narration}))); }
           if(opt?.part || (x.kind==='tab' && x.tab.tuning?.length===6)){
             partStatus(null);
-            bytes=await S.uploadReview(bytes,x.name,x.tab,models,canvases,true,reviewTarget,title,opt?.originalId,srcFiles);
+            bytes=await S.uploadReview(bytes,x.name,x.tab,models,canvases,true,reviewTarget,title,opt?.originalId,srcFiles,opt?.pdfMode);
             if(!bytes)return true;
           }
           const chk = load(bytes); if (chk.masterBars.length !== N || chk.tracks.length !== 1) throw new Error('「' + x.name + '」 파일의 마디 수가 달라요 (' + chk.masterBars.length + ' / ' + N + ')');
@@ -34496,12 +34496,25 @@ const GPV_BOOST = (() => {
             }
             const ok = fl.filter(x => fileKind(x) === (k === 'file' ? 'pdf' : 'image'));
             if (!ok.length) { toast(k === 'file' ? 'PDF 파일을 골라 주세요.' : '사진 파일을 골라 주세요.', 3000); return; }
+            let pdfMode;
+            if(k==='file'&&ok.length===1&&PART_ORDER.includes(target.part)){
+              await loadScriptOnce('upload-proof.js?v=32af012da0be','UploadProof');
+              const proof=window.UploadProof;
+              pdfMode=await proof.choosePart(target.part,{pdf:true,device:target.part==='드럼'?'드럼 전용 엔진으로 읽습니다.':''});
+              if(!pdfMode||target.score!==S.score)return;
+              if(pdfMode==='once'){
+                const result=await proof.pdfOnce(AT,ok[0],target.part,()=>target.score===S.score);
+                if(!result||target.score!==S.score)return;
+                await add(result.bytes,result.name+' · '+result.count+'마디',target.part,{directGP:true,tempoFromGP:true,sourceIndex:0});
+                return;
+              }
+            }
             let hint;
             if(target.part){
               try{hint=await SoohoDrums.probe(ok[0],loadPdfJs);}catch(e){console.warn('파트 단서 확인',e);}
             }
             if(target.score!==S.score||!await checkUpload(ok[0].name,target.part,null,null,hint,true))return;
-            await S.convertToGp(ok, false, { fresh: true, part: add, uploadPart: target.part, forceDrum:target.part==='드럼' });
+            await S.convertToGp(ok, false, { fresh: true, pdfMode, part: add, uploadPart: target.part, forceDrum:target.part==='드럼' });
           } catch (e) { console.warn('악보 올리기', e); toast('악보를 올리지 못했어요: ' + (e?.message || e), 6000); }
           finally { PART.reading = false;recoverView(target.score); }
         }
@@ -34809,7 +34822,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=f62f148cddbe','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=32af012da0be','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

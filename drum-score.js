@@ -1874,7 +1874,54 @@ async function askDrums(m,ids,blind,panel,got,hold){
       throw Error((r.message||'AI 답을 받지 못했습니다.')+' 다시 시도를 누르면 받은 마디 다음부터 이어 받습니다.');
   }
 }
+// 원본을 통째로 준 답을 타격표로 옮긴다. '?' 는 비워 두고 알린다.
+async function onceDrums(m,options){
+  const shelf=m.lineTimes&&root.UploadProof.keep;let store='',saved=null;   // 7번은 여기서, 1번은 파일로 이미 찾아봤다
+  if(shelf)try{
+    store=await shelf.key(await shelf.text(JSON.stringify(m.pages)),'드럼 쪽','once');saved=await shelf.get(store);
+    if(!Array.isArray(saved?.reply?.bars))saved=null;
+    if(saved){const go=await shelf.ask('드럼 '+saved.reply.bars.length+'마디',{mode:'once',at:saved.at},'once');if(go!=='use'&&go!=='new')return false;if(go==='new')saved=null;}
+  }catch(e){console.warn('받아 둔 드럼 악보',e);saved=null;}
+  let reply=saved?.reply||null;
+  const panel=root.UploadProof.partRun('드럼','once',m.pages.length,options.current,'쪽');
+  return panel.run(async()=>{
+    const send=async(body,session)=>{
+      let r;try{r=await SoohoAstra.fetch(session?'score-review':'status',{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':session||'connect'},redirect:'error',credentials:'omit',cache:'no-store',
+        body:JSON.stringify(body),signal:AbortSignal.any([panel.signal,AbortSignal.timeout(session?1230000:35000)])});}
+      catch(e){if(panel.signal.aborted)throw e;throw Error('PC 도우미에 연결하지 못했습니다 · 도우미가 켜져 있는지와 브라우저의 로컬 네트워크 허용을 확인하세요.');}
+      const j=await r.json().catch(()=>null);
+      if(!r.ok||!j?.ok||!SoohoAstra.good(j.model))throw Error(j?.error||'AI 응답을 확인하지 못했습니다.');
+      return j;
+    };
+    if(!reply){
+    panel.say('PC 도우미 연결 중','connect');
+    const info=await send({});
+    if(!info.wholePages)throw Error(root.UploadProof.oldHelper);
+    panel.mark(m.pages.map((_,i)=>i),'now');panel.say('원본 '+m.pages.length+'쪽을 통째로 AI에게 보냈습니다 · '+SoohoAstra.name(info.model)+'이 악보 전체를 읽는 중');panel.waiting(true);
+    reply=await root.UploadProof.askPages(send,info.session,'drum',m.pages);
+    if(store)shelf.put(store,{part:'드럼 쪽',mode:'once',title:m.title,reply}).catch(()=>{});
+    }
+    panel.waiting(false);if(!panel.alive())return;
+    const empty=[],read=reply.bars.map((t,i)=>{
+      const slots=Array.from({length:16},()=>[]);
+      if(t==='?')empty.push(i);else if(t!=='-')for(const hit of t.trim().split(/ +/)){
+        const [at,ids]=hit.split(':'),k=at-1;
+        for(const x of ids.split('+')){const id=parseInt(x);if(!slots[k].includes(id))slots[k].push(id);
+          if(id===38&&/g$/.test(x))((m.ghost??=[])[i]??=[]).push(k);if(id===38&&/r$/.test(x))((m.grace??=[])[i]??=[]).push(k);}
+      }
+      return slots;
+    });
+    if(!read.some(b=>b.some(s=>s.length)))throw Error('AI가 타격을 하나도 읽지 못했습니다. 기존 악보를 유지합니다.');
+    m.bars=read;m.preview=read.map(()=>'');
+    if(reply.tempo){m.printedBpm=reply.tempo;if(!m.manualBpm)m.bpm=reply.tempo;}
+    if(m.lineTimes&&reply.systems?.length===m.lineTimes.length){let at=0;m.starts=[];reply.systems.forEach((n,i)=>{const t=m.lineTimes[i];if(Number.isFinite(t)&&(!m.starts.length||t>m.starts.at(-1)[1]))m.starts.push([at,t]);at+=n;});}
+    m.once={mode:'once',kept:[],blank:[],empty:empty.map(i=>i+1),pages:m.pages.length,model:reply.model,style:''};m.uncertain=new Set();
+    m.proofAI={mode:'once',pages:m.pages.length,model:reply.model,at:Date.now(),bpm:m.bpm,kept:[],raw:[reply],answers:read.map((b,i)=>[i,empty.includes(i)?null:b])};
+    panel.mark(m.pages.map((_,i)=>i),'done');
+  });
+}
 async function runDrums(m,options){
+  if(m.mode==='once')return onceDrums(m,options);
   const mode=m.mode,all=m.bars.map((_,i)=>i),base=m.bars.map(cloneBar),kept=[],blank=[];
   const got=new Map(),state={done:new Set(),held:new Set()};
   // 받은 마디는 그때그때 보관한다. 같은 악보를 다시 만들면(중지했다 다시 해도) 받은 마디는 AI 에게 또 묻지 않는다
@@ -1962,15 +2009,17 @@ async function onceDone(m,originals,bytes,verb='붙였습니다'){
   const d=document.createElement('dialog');d.className='drumOnce';
   d.style.cssText='border:1px solid #b7d896;border-radius:16px;padding:20px;width:min(465px,88vw);background:#fff;color:#18391f;font:14px/1.6 system-ui';
   d.innerHTML='<b></b><p style="white-space:pre-line"></p><button style="padding:10px 18px;border:1px solid #9eb998;border-radius:9px;background:#c9f58f;cursor:pointer">확인</button>';
-  d.querySelector('b').textContent=mode==='once'?'한 번에 받은 드럼 악보를 '+verb:'드럼 악보를 '+verb+' · '+({fast:'빠른 제작',step:'AI 단계 모드',device:'드럼 전용 엔진'}[mode]||'');
+  d.querySelector('b').textContent=mode==='once'?'AI가 만든 드럼 악보를 '+verb:'드럼 악보를 '+verb+' · '+({fast:'빠른 제작',step:'AI 단계 모드',device:'드럼 전용 엔진'}[mode]||'');
   d.querySelector('p').textContent=[
-    mode==='device'?'드럼 엔진이 '+n+'마디를 읽었습니다. AI는 쓰지 않았습니다.':mode==='once'?'AI가 읽은 '+(n-kept.length)+'마디를 고치거나 대조하지 않고 그대로 넣었습니다.':mode==='step'?'원본과 일치한 마디 '+(n-kept.length)+' / '+n:'AI가 한 번 본 마디 '+(n-kept.length)+' / '+n+' · 다시 대조하지는 않았습니다.',
+    mode==='device'?'드럼 엔진이 '+n+'마디를 읽었습니다. AI는 쓰지 않았습니다.':mode==='once'?SoohoAstra.name(m.once.model)+'이 원본 '+m.once.pages+'쪽을 통째로 보고 적은 '+n+'마디입니다. 프로그램이 읽은 것은 섞지 않았습니다.':mode==='step'?'원본과 일치한 마디 '+(n-kept.length)+' / '+n:'AI가 한 번 본 마디 '+(n-kept.length)+' / '+n+' · 다시 대조하지는 않았습니다.',
+    m.once.empty?.length?'AI가 읽지 못해 비워 둔 마디 · '+list(m.once.empty):'',
     kept.length?(mode==='device'?'다시 읽을 때 결과가 달랐던 마디 · ':mode==='step'?'AI가 끝까지 원본과 다르다고 본 마디 · ':'AI가 확실하지 않다고 해서 프로그램이 읽은 대로 둔 마디 · ')+list(kept):'',
     blank.length?'프로그램은 타격을 읽었는데 AI는 빈 마디라고 한 곳 · '+list(blank):'',
     style?'이 악보에서 배운 것 · '+style+' (다른 곡에서도 같게 나오면 다음부터 프로그램이 바로 읽습니다)':'',
     mode==='device'?'':'GP는 이 프로그램이 AI의 답으로 썼습니다. AI의 답 원본은 1번 메인 메뉴 「AI가 만든 GP 받기」에 있습니다.',
     saved?saved.ok?'학습 데이터 · 원본과 만든 GP를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why:''].filter(Boolean).join('\n');
   d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();
+  if(mode==='once'){const get=d.querySelector('button').cloneNode();get.textContent='GP 파일 받기';get.className='getGp';get.style.marginLeft='8px';get.style.fontWeight='700';get.onclick=()=>root.UploadProof.saveGP(bytes,m.title+' 드럼 (AI)');d.append(get);}
   document.body.append(d);d.showModal();
 }
 // 정밀 제작: 모든 마디가 일치할 때까지 대조하고, 틀린 줄은 배율과 명암을 바꿔 다시 읽는다.
@@ -2296,7 +2345,7 @@ async function probe(file,loadPDF){
   return files([file],loadPDF,true);
 }
 async function files(input,loadPDF,inspect=false,mode=''){
-  let label='';
+  let label='';const sheets=[];
   const m=draft(input[0].name.replace(/\.[^.]+$/,'').replace(/\s*드럼\s*(?:커버|악보).*$/i,'').trim()||'드럼');if(mode)m.mode=mode;
   const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
   function size(w,h){
@@ -2323,7 +2372,7 @@ async function files(input,loadPDF,inspect=false,mode=''){
           try{label=(await page.getTextContent()).items.slice(0,14).map(x=>x.str).join(' ');}catch(e){}
           return read();
         }
-        if(!m.bars.length){
+        if(!m.bars.length&&!m.printedBpm){
           try{
             const text=(await page.getTextContent()).items.slice(0,40).map(o=>o.str).join(' ');
             m.printedBpm=textTempo(text);
@@ -2337,6 +2386,9 @@ async function files(input,loadPDF,inspect=false,mode=''){
     }
   }
   };
+  if(!inspect&&mode==='once'){   // 통째로 줄 것이므로 읽거나 자르지 않는다. 쪽 그림만 만든다
+    try{await process(async()=>{sheets.push(root.UploadProof.pageImage(c));});m.pages=sheets;m.shared=true;return m;}finally{c.width=c.height=1;}
+  }
   try{if(inspect)return await process();await inspectDraft(m,process);return m;}finally{c.width=c.height=1;}
 }
 // 10ms 단위 저역·고역의 새 타격. 같은 시각의 겹음은 한 번만 센다.

@@ -21,8 +21,8 @@ const root=path.resolve(__dirname,'..');
     const real=window.fetch;
     window.fetch=async(u,o)=>{
      if(!String(u).startsWith('http://127.0.0.1:47863/'))return real(u,o);
-     const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true,uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3',wholeParts:['bass','vocal','keys']};
-     if(body.whole){sent.push(body.whole+':'+(body.part||''));
+     const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true,uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3',wholeParts:['bass','vocal','keys'],wholePages:true};
+     if(body.whole){sent.push(body.whole+':'+(body.part||''));if(body.whole==='pages'){window.pageImgs=body.images;ok.tempo=100;ok.meters=[[1,4,4]];ok.systems=[4,4,4];ok.bars=Array.from({length:12},()=>body.part==='drum'?'1:36+49 5:38 9:36+42 13:38+42':body.part==='bass'?':4 3.4 3.4 5.3 7.3':':4 c4 d4 f#4 r');}
       if(body.whole==='write')ok.bars=body.images.map(()=>body.part==='bass'?':4 3.4 3.4 5.3 7.3':':4 c4 d4 f#4 r');
       if(body.whole==='check'){ok.checked=body.images.map((_,j)=>j+1);ok.issues=[];}
       return Response.json(ok);}
@@ -90,7 +90,7 @@ const root=path.resolve(__dirname,'..');
    assert.deepEqual(await pick.locator('[data-mode]:visible').evaluateAll(a=>a.map(x=>x.dataset.mode)),['fast','smart','step','once']);
    await pick.locator('[data-mode=once]').click();
    const out=await r,calls=await p.evaluate(()=>sent);console.log(part,out,calls);
-   assert.deepEqual(out,[4,part==='베이스'?4:3]);assert.equal(calls.filter(x=>x.startsWith('write')).length,1);assert.deepEqual(p.errors,[]);await p.context().close();
+   assert.deepEqual(out,[12,part==='베이스'?4:3]);assert.deepEqual(calls,['pages:'+({보컬:'vocal',건반:'keys',베이스:'bass'})[part]]);assert.deepEqual(p.errors,[]);await p.context().close();
   }
   console.log('PASS 7번 네 가지 제작 방식');
  }finally{await b.close();}

@@ -26,8 +26,8 @@ const path=require('node:path');
       if(opt.headers.Authorization!=='Bearer test-member')throw Error('bad login');
       if(op==='ready')return Response.json({model});
       if(op==='submit'){const j=JSON.parse(opt.body);if(j.path==='status'&&(j.body.ai||'auto')!==ai)throw Error('AI 전달');known.set(id,j);if(j.path!=='keep')jobs.push(j.path+(j.body.whole?':'+j.body.whole:'')+(j.body.part?':'+j.body.part:''));return Response.json({state:'queued'});}
-      const j=known.get(id),data=j.path==='keep'?{ok:true,data:null}:{ok:true,model,...(j.path==='status'?{session:'relay',uploadProof:true,guitarWhole:'TAB-3.3',guitarEngine:'TAB-2.3',guitarContextEngine:'TAB-2.5',guitarFeedback:true,guitarDirect:true,meterRead:true,wholeParts:['bass','vocal','keys']}:
-        j.body.whole==='write'?{bars:[bass?':1 3.3':':1 5.3']}:{checked:[1],issues:[]})};
+      const j=known.get(id),data=j.path==='keep'?{ok:true,data:null}:{ok:true,model,...(j.path==='status'?{session:'relay',uploadProof:true,guitarWhole:'TAB-3.3',guitarEngine:'TAB-2.3',guitarContextEngine:'TAB-2.5',guitarFeedback:true,guitarDirect:true,wholePages:true,meterRead:true,wholeParts:['bass','vocal','keys']}:
+        j.body.whole==='pages'?{bars:[bass?':1 3.3':':1 5.3'],tempo:null,meters:[],systems:null}:j.body.whole==='write'?{bars:[bass?':1 3.3':':1 5.3']}:{checked:[1],issues:[]})};
       return Response.json({state:'done',result:{status:200,data}});
     };
     const run=UploadProof.verify({a,bytes,tab,app:'viewer',part,canvases:[canvas],current:()=>true});
@@ -45,7 +45,7 @@ const path=require('node:path');
   for(const [part,mode,ai] of [['일렉기타 1','once'],['일렉기타 1','smart'],['일렉기타 1','fast'],['베이스','once'],['베이스','smart'],['베이스','once','claude'],['일렉기타 1','smart','claude']]){
     const r=await run(part,mode,ai);
     assert.deepEqual(r.hidden,[],'폰에서도 네 가지 방식이 다 보인다');assert.equal(r.bars,1);
-    assert(r.jobs[0]==='status'&&r.jobs.some(j=>j.startsWith('score-review:write'+(part==='베이스'?':bass':''))),r.jobs.join());
+    assert(r.jobs[0]==='status'&&r.jobs.some(j=>j.startsWith(mode==='once'?'score-review:pages:'+(part==='베이스'?'bass':'guitar'):'score-review:write'+(part==='베이스'?':bass':''))),r.jobs.join());
     console.log(part,mode,ai||'',r.jobs.join(' → '));
   }
   console.log('PASS phone 390px: 모든 방식이 집 PC 도우미를 거쳐 GP까지');

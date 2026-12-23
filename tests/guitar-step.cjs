@@ -30,8 +30,11 @@ const {chromium,viewerPage}=require('./viewer-browser');
        return new Response('{}',{status:mode==='oncefail'?403:200});
      }
      if(!String(url).startsWith('http://127.0.0.1:47863/'))return orig(url,opt);
-     const b=JSON.parse(opt.body),reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3'};
-     if(b.whole){
+     const b=JSON.parse(opt.body),reply={ok:true,model:'gpt-6.3-astra',session:'fake',uploadProof:true,guitarEngine:'TAB-3.3',guitarFeedback:true,guitarDirect:true,guitarWhole:'TAB-3.3',wholePages:true};
+     if(b.whole==='pages'){
+       calls.push([b.whole,b.images.map(x=>x.slice(0,16)),b.images.length,b.part]);if(calls.length===1)return {ok:false,status:200,json:async()=>({ok:false,error:'악보 전체 마디 번호 확인 실패'})};
+       reply.tempo=90;reply.meters=[[1,4,4]];reply.systems=null;reply.bars=Array.from({length:31},(_,i)=>i===4?':4 7.3 7.3 7.3':i===8?':4 {{{':i===9?'?':':4 7.3 7.3 7.3 7.3');
+     }else if(b.whole){
        const list=spread(dlg().querySelector('.current').textContent.match(/^([\d~, ]+)마디/)[1]);
        calls.push([b.whole,list,b.images.length]);tops.add(Math.round(dlg().querySelector('.map').offsetTop));
        if(stopAt&&list[0]>=stopAt){stopAt=0;dlg().querySelector('button').click();throw Error('stop');}
@@ -76,16 +79,14 @@ const {chromium,viewerPage}=require('./viewer-browser');
   if(mode==='meter'){
     assert.match(r.text,/박자표/);assert.ok(r.calls.every(c=>c[1].every(n=>n<=14)),'첫 묶음에서 멈춤');assert.equal(r.puts.length,0);
   }else if(mode.startsWith('once')){
-    const real=r.calls.slice(1);
-    assert.equal(real.length,1,'한 번만 부른다');assert.equal(real[0][0],'write');assert.equal(real[0][2],28,'없는 두 마디를 뺀 전부');
-    const want=Array(30).fill('7777');want[6]=want[7]='r';want[4]='777';want[8]=want[9]='5';
-    assert.deepEqual(r.got,want,'받은 그대로');
-    assert.match(r.ask,/길이가 박자표와 다른 마디 · 5마디/);assert.match(r.ask,/프로그램이 읽은 대로 둔 마디 · 9~10마디/);
+    assert.deepEqual(r.calls.map(c=>[c[0],c[2],c[3]]),Array(2).fill(['pages',1,'guitar']),'쪽 전체만 보낸다');
+    const want=Array(31).fill('7777');want[4]='777';want[8]=want[9]='rrrr';
+    assert.deepEqual(r.got,want,'마디 수까지 받은 그대로');
+    assert.match(r.ask,/비워 둔 마디 · 9, 10/);assert.match(r.ask,/GP 파일 받기/);
     if(mode==='once'){
       assert.equal(r.puts.length,2);
       assert.match(r.puts[0][0],/^learnpair__unverified__\d{14}__흔들리는_\(기타1\)__original\.pdf$/);assert.equal(r.puts[0][2],'%PDF');
       assert.match(r.puts[1][0],/__ai\.gp$/);assert.equal(r.puts[1][1],r.gp,'붙인 것과 같은 파일');assert.equal(r.puts[1][3],'Bearer test');
-      assert.match(r.ask,/원본과 받은 악보를 올렸습니다/);
     }else assert.match(r.ask,/올리지 못했습니다 · 이 기기는/);
   }else{
     assert.ok(r.calls.every(c=>c[1].length<=12&&c[2]<=13),'12마디까지만');

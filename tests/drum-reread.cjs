@@ -11,7 +11,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
   const want=[bar({}),bar({}),...Array.from({length:62},(_,i)=>i%8<3?beat:i%8<6?ride:i%8<7?tom:low)];
   const u=SoohoDrums.answersGP('다시 읽기',want.map((x,i)=>[i,x]),64,92,alphaTab),files=[];
   for(const c of await T.drawNew(u,4,{drums:true,title:'다시 읽기',artist:''})){const q=T.fullPage.get(c),d=q?q():c,s=document.createElement('canvas');s.width=1786;s.height=Math.round(1786*d.height/d.width);const g=s.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(d,0,0,s.width,s.height);files.push(new File([await new Promise(r=>s.toBlob(r,'image/png'))],'p.png',{type:'image/png'}));}
-  const m=await SoohoDrums.files(files,null,false,'once'),t=b=>b.map((s,k)=>s.length?k+':'+s.slice().sort().join('+'):'').filter(Boolean).join(' ');
+  const m=await SoohoDrums.files(files,null,false,'fast'),t=b=>b.map((s,k)=>s.length?k+':'+s.slice().sort().join('+'):'').filter(Boolean).join(' ');
   return {want:want.map(t),got:m.bars.map(t)};});
  const bad=r.want.map((x,i)=>[i+1,x,r.got[i]]).filter(x=>x[1]!==x[2]);console.log(r.got.length+'마디, 다른 마디',bad.length,bad.slice(0,3));
  assert.equal(r.got.length,64);assert.ok(bad.length<=3);assert.ok(r.got.every(t=>!/^0:(42|46|49|51|92) 1:/.test(t)),'마디 번호를 심벌로 읽지 않는다');assert.equal(r.got[0],'');console.log('PASS 그린 악보 다시 읽기');

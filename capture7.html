@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-24 01:40">
+<meta name="sooho-upgrade" content="2026-12-24 01:43">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -307,11 +307,11 @@
 <script src="resume.js?v=9"></script>
 <script src="score-v3.js?v=9159d7a0c66e"></script>
 <script src="astra-link.js?v=10106045f4e1"></script>
-<script src="drum-score.js?v=4e7c3e55e618"></script>
+<script src="drum-score.js?v=8e5eb39dafd4"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
-<script src="upload-proof.js?v=32af012da0be"></script>
+<script src="upload-proof.js?v=76355e752c62"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=08a49abe05d2"></script>
@@ -2014,7 +2014,16 @@ function drumLines(lines){
 async function drumDraft(lines,plan,stage5,mode){
   const m=SoohoDrums.draft($('title').value.trim()||outName()||'드럼',S.vdur);
   if(mode)m.mode=mode;
-  await SoohoDrums.inspectDraft(m,async add=>{
+  if(mode==='once'){   // 캡처한 줄을 원래 차례대로 쪽에 이어 붙여 통째로 준다
+    await loadAT();m.shared=true;m.pages=[];m.lineTimes=lines.map(x=>x.flow||!S.vdur?null:(x.from||x).t??null);
+    const list=lines.map(x=>x.rsrc||x.src),W=Math.max(...list.map(c=>c.width)),H=Math.round(W*1.42);
+    for(let i=0;i<list.length;){
+      const from=i;let h=0;while(i<list.length&&(i===from||h+list[i].height<=H))h+=list[i++].height;
+      const c=document.createElement('canvas');c.width=W;c.height=h;const x=c.getContext('2d');x.fillStyle='white';x.fillRect(0,0,W,h);
+      let y=0;for(const l of list.slice(from,i)){x.drawImage(l,0,y);y+=l.height;}
+      m.pages.push(UploadProof.pageImage(c));c.width=c.height=1;
+    }
+  }else await SoohoDrums.inspectDraft(m,async add=>{
   for(const [i,x] of lines.entries()){
     const row=plan.rows?.[i],before=m.bars.length;
     const src=row?.useSrc?x.src:x.rsrc||x.src;
@@ -2025,7 +2034,7 @@ async function drumDraft(lines,plan,stage5,mode){
   });
   const suggested=SoohoDrums.suggestTempo(m);
   m.bpm=suggested.bpm;
-  if(plan.ranges.length){
+  if(plan.ranges.length&&mode!=='once'){
     m.bars=plan.order.map(i=>m.bars[i].map(slot=>slot.slice()));
     m.preview=plan.order.map(i=>m.preview[i]);
     if(m.grace)m.grace=plan.order.map(i=>m.grace[i]);

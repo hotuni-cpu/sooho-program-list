@@ -70,9 +70,10 @@ def test():
     real=subprocess.Popen
     def start(cmd,*a,**kw):
         return Simulated(cmd,**kw) if cmd[0]=='mock' else real(cmd,*a,**kw)
-    with patch.dict(h,EXE='mock',claude_login=lambda:'mock'),patch.object(subprocess,'Popen',start):
+    with tempfile.TemporaryDirectory() as cache,patch.dict(h,KEEP=cache,EXE='mock',claude_login=lambda:'mock'),patch.object(subprocess,'Popen',start):
         h['AI']='astra'
         assert h['pdf_review'](body)['filename']=='테스트.gp'
+        assert next(Path(cache).rglob('테스트.gp')).read_bytes()[:4]==b'PK\x03\x04'
         h['AI']='claude'
         try:h['pdf_review'](body)
         except ValueError as e:assert 'GP' in str(e)

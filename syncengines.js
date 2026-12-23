@@ -465,6 +465,64 @@
     return {points:F,moved,review,unresolved:check.filter(c=>c.suspect &&
       (!valid(c.i,F[c.i+1]-F[c.i]) || (!used.has(c.i) && !used.has(c.i+1)))).map(c=>c.i+1)};
   }
-  root.SyncEngines = { revision:8, reviewBars, barMatch, sync10, SYNC_PLANS, audioFeat, H };
+  /* 나중에 넣은 파트를 먼저 맞춘 마디 시각(grid)에 앉힌다. grid 는 바꾸지 않는다.
+     파트의 마디 q 를 grid 마디 q+d 에 놓고, 빈 마디를 끼우면(d 증가) 또는 쉬는 마디를 빼면(d 감소) 소리와 더 닮는 자리를 찾는다. 음이 있는 마디는 버리지 않는다. */
+  async function placePart(mono, sr, grid, notes, bs, full, active) {
+    const n = bs.length - 1, dur = mono.length / sr; let NA = grid.length - 1; while (NA > 0 && grid[NA - 1] > dur - .2) NA--;
+    if (n < 4 || NA < 4 || notes.length < 8) return null;
+    let lo = 127, hi = 0; for (const x of notes) { lo = Math.min(lo, x.p); hi = Math.max(hi, x.p); }
+    const fLo = 440 * Math.pow(2, (lo - 1.5 - 69) / 12), fHi = 440 * Math.pow(2, (hi + 1.5 - 69) / 12);
+    const dec = Math.max(1, Math.round(sr / 11025)), sr2 = sr / dec, len = Math.floor(mono.length / dec), x = new Float32Array(len);
+    for (let i = 0; i < len; i++) { let a = 0; for (let k = 0; k < dec; k++) a += mono[i * dec + k]; x[i] = a / dec; }
+    const W = 4096, hop = Math.round(sr2 * .0625), nf = Math.max(1, Math.floor((len - W) / hop) + 1), pcs = new Int8Array(W / 2).fill(-1), win = new Float32Array(W);
+    for (let i = 0; i < W; i++) win[i] = .5 - .5 * Math.cos(2 * Math.PI * i / (W - 1));
+    for (let b = 1; b < W / 2; b++) { const f = b * sr2 / W; if (f >= fLo && f <= fHi) pcs[b] = ((Math.round(69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12; }
+    const re = new Float32Array(W), im = new Float32Array(W), C = new Float32Array(nf * 12);
+    for (let f = 0; f < nf; f++) {
+      const o = f * hop; for (let i = 0; i < W; i++) { re[i] = (x[o + i] || 0) * win[i]; im[i] = 0; } fft(re, im);
+      for (let b = 1; b < W / 2; b++) if (pcs[b] >= 0) C[f * 12 + pcs[b]] += Math.sqrt(re[b] * re[b] + im[b] * im[b]);
+      if (f % 100 === 99) { await yl(); if (active && !active()) return null; }
+    }
+    // 칸마다: 악보의 음이름이 소리에서 차지하는 몫. 소리가 거의 없는 칸은 닮지 않은 것으로 본다.
+    const Q = 16, A = new Float32Array(NA * Q * 12), E = new Float32Array(NA * Q);
+    for (let j = 0; j < NA; j++) for (let q = 0; q < Q; q++) {
+      const at = t => Math.max(0, Math.min(nf - 1, Math.round((t * sr2 - W / 2) / hop))), step = (grid[j + 1] - grid[j]) / Q, a = at(grid[j] + step * q), b = Math.max(a + 1, at(grid[j] + step * (q + 1))), o = (j * Q + q) * 12; let l = 0;
+      for (let f = a; f < b; f++) for (let k = 0; k < 12; k++) A[o + k] += C[f * 12 + k] / (b - a);
+      for (let k = 0; k < 12; k++) l += A[o + k] * A[o + k]; E[j * Q + q] = Math.sqrt(l);
+    }
+    const level = Array.from(E).sort((a, b) => a - b)[Math.floor(E.length * .75)] * .08;
+    for (let i = 0; i < E.length; i++) for (let k = 0; k < 12; k++) A[i * 12 + k] = E[i] > level && grid[Math.floor(i / Q)] >= 0 ? A[i * 12 + k] / E[i] : 0;
+    const M = new Uint8Array(n * Q * 12), has = new Uint8Array(n); let bi = 0;
+    for (const v of notes.slice().sort((a, b) => a.t - b.t)) {
+      while (bi < n - 1 && bs[bi + 1] <= v.t + 1e-6) bi++;
+      const L = bs[bi + 1] - bs[bi], a = Math.max(0, Math.min(Q - 1, Math.floor((v.t - bs[bi]) / L * Q + .01))), b = Math.max(a + 1, Math.min(Q, Math.ceil((v.t + v.d - bs[bi]) / L * Q - .01)));
+      for (let q = a; q < b; q++) M[(bi * Q + q) * 12 + v.p % 12] = 1; has[bi] = 1;
+    }
+    const sim = (i, j) => { if (j < 0 || j >= NA) return 0; let v = 0, c = 0; for (let q = 0; q < Q; q++) { let m = 0, d = 0; const s = (i * Q + q) * 12, a = (j * Q + q) * 12; for (let k = 0; k < 12; k++) if (M[s + k]) { m++; d += A[a + k]; } if (m) { v += d / Math.sqrt(m); c++; } } return c ? v / c : 0; };
+    // d 가 바뀔 때마다 벌점: 비슷한 마디가 되풀이되는 곡에서 근거 없이 옮기지 않는다.
+    const D = 24, K = D * 2 + 1, OPEN = .9, EXT = .02; let P = new Float64Array(K).fill(-1e9); const back = [];
+    for (let k = D; k < K; k++) P[k] = k === D ? 0 : -OPEN - EXT * (k - D);
+    for (let i = 0; i < n; i++) {
+      const N = new Float64Array(K).fill(-1e9), from = new Int16Array(K).fill(-1);
+      for (let k = 0; k < K; k++) {
+        for (let u = 0; u < K; u++) {
+          if (P[u] < -1e8) continue;
+          // 직전 마디까지 u 였다. 줄이려면 바로 앞에 쉬는 마디가 그만큼 있어야 한다.
+          let c = P[u];
+          if (u !== k && i === 0) continue;
+          if (k > u) c -= OPEN + EXT * (k - u);
+          else if (k < u) { let ok = true; for (let z = 1; z <= u - k; z++) if (i - z < 0 || full[i - z]) { ok = false; break; } if (!ok) continue; c -= OPEN + EXT * (u - k); }
+          if (c > N[k]) { N[k] = c; from[k] = u; }
+        }
+        if (N[k] > -1e8 && has[i]) N[k] += sim(i, i + k - D);
+      }
+      back.push(from); P = N;
+    }
+    let k = D; for (let u = 0; u < K; u++) if (P[u] > P[k]) k = u;
+    const off = new Array(n); for (let i = n - 1; i >= 0; i--) { off[i] = k - D; k = back[i][k]; }
+    let now = 0, was = 0, c = 0; for (let i = 0; i < n; i++) if (has[i]) { now += sim(i, i + off[i]); was += sim(i, i); c++; }
+    return { off, has: Array.from(has), now: now / c, was: was / c, gain: now - was };
+  }
+  root.SyncEngines = { revision:9, placePart, reviewBars, barMatch, sync10, SYNC_PLANS, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);
 

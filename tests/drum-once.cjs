@@ -7,7 +7,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
     const run=async(plan)=>{
       await p.evaluate(plan=>{
         const {AT,S}=viewerTest;window.__added=null;window.sent=[];window.checks=[];window.tries={};window.pairs=[];window.plan=plan;
-        ProofLearning.pair=async(t,files,gp)=>{pairs.push([t,files.map(f=>[f.name,f.size]),gp.byteLength]);return {ok:true};};
+        window.keepOff=setInterval(()=>{if(window.UploadProof?.keep){UploadProof.keep.get=UploadProof.keep.cloud=async()=>null;clearInterval(keepOff);}},5);ProofLearning.pair=async(t,files,gp)=>{pairs.push([t,files.map(f=>[f.name,f.size]),gp.byteLength]);return {ok:true};};
         window.fetch0??=window.fetch;
         window.fetch=async(u,o)=>{
           if(!String(u).startsWith('http://127.0.0.1:47863/'))return fetch0(u,o);

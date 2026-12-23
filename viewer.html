@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 22:40">
+  <meta name="sooho-upgrade" content="2026-12-23 23:07">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2564,7 +2564,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
 <script src="score-v3.js?v=9159d7a0c66e"></script>
-<script src="drum-score.js?v=72d1323069da"></script>
+<script src="drum-score.js?v=1bb7cb86852d"></script>
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script>
@@ -28941,7 +28941,25 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=9e060517ac3b','UploadProof');progress.show(null);mode=await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=24ec368b03ee','UploadProof');progress.show(null);mode=await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
+        const keep=forPart&&window.UploadProof.keep;let kept=null,keepKey='';
+        if(keep)try{
+          progress.show('드럼 오선과 타격을 읽는 중…',{phase:'drum'});
+          keepKey=await keep.key(await keep.files(files),'드럼',mode);kept=await keep.get(keepKey);
+          const look=b=>{try{const s=AT.importer.ScoreLoader.loadScoreFromBytes(b,S.api.settings);return s.tracks.length===1&&s.tracks[0].staves.some(x=>x.isPercussion)?s:null;}catch(_){return null;}};
+          if(!kept&&mode==='once'){kept=await keep.cloud(files,b=>!!look(b));if(kept){const s=look(kept.bytes);kept={...kept,count:s.masterBars.length,printedBpm:s.tempo};keep.put(keepKey,{part:'드럼',mode,title:files[0].name,...kept});}}
+          if(kept&&!look(kept.bytes))kept=null;
+        }catch(e){console.warn('저장해 둔 드럼',e);kept=null;}
+        if(S.score!==target)return;
+        if(kept){
+          progress.show(null);await restBeforeAttach(target);if(S.score!==target)return;
+          const bytes=new Uint8Array(kept.bytes);
+          if(opt.part){progress.show('드럼 파트를 추가하는 중…',{phase:'merge'});progress.end(!!await opt.part(bytes,'드럼 '+kept.count+'마디','드럼',{printedBpm:kept.printedBpm,progress}));}
+          else progress.end(await progress.open(null,()=>opt.swap(bytes)));
+          toast('전에 AI로 만든 드럼 '+kept.count+'마디를 꺼내 썼어요. AI는 다시 쓰지 않았어요.',7000);
+          return;
+        }
         progress.show('드럼 오선과 타격을 읽는 중…',{phase:'drum'});
         const m=await SoohoDrums.files(files,loadPdfJs,false,mode);
         progress.show(null);
@@ -28956,6 +28974,7 @@ const GPV_BOOST = (() => {
         progress.show('드럼 GP에 원본을 넣는 중…',{phase:'pack'});
         const bytes=await gpAddSrc(SoohoDrums.toGP(m,AT),gpOriginal(files).files);
         const name=m.title+'.gp';
+        if(keepKey)keep.put(keepKey,{part:'드럼',mode,title:m.title,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm||0,bytes:new Uint8Array(bytes)}).catch(console.warn);
         if(opt?.part || opt?.swap){
           if(S.score!==target)return;
           if(opt.part){
@@ -28983,7 +29002,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=9e060517ac3b','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=24ec368b03ee','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -28994,7 +29013,7 @@ const GPV_BOOST = (() => {
       let checked;
       try{
         checked=await window.UploadProof.verify({a:AT,part,tab,bytes,models,canvases,multi,app:'viewer',
-          originalId,jobTitle:title||tab.title||target?.title||S.fileName,targetFile:target&&!S.isSample?S.curFiles?.[0]:null,current:()=>S.score===target,onStatus});
+          originalId,onKept:()=>toast('전에 AI로 만든 「'+part+'」 악보를 꺼내 썼어요. AI는 다시 쓰지 않았어요.',7000),jobTitle:title||tab.title||target?.title||S.fileName,targetFile:target&&!S.isSample?S.curFiles?.[0]:null,current:()=>S.score===target,onStatus});
       }finally{
         if(scan && GAUGE.scan===scan){delete scan.proof;gaugeDraw();}
       }
@@ -29058,7 +29077,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=9e060517ac3b','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=24ec368b03ee','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -34708,7 +34727,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=9e060517ac3b','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=24ec368b03ee','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

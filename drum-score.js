@@ -1710,12 +1710,13 @@ const chooseMode=()=>(tray.seen=0,root.UploadProof.choosePart('드럼',{
   step:'첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끝나면 마디마다 넘겨 보며 확인한 뒤 붙입니다.'}));
 /* AI에게 마디를 맡긴다. blind 면 프로그램 판독을 힌트로 주지 않는다. PC 도우미가 한 요청에 64마디까지 받으므로 나눠 보내고,
    답이 길어 끊긴 때만 받은 마디는 두고 나머지를 더 작게 나눈다. */
-async function askDrums(m,ids,blind,panel,got){
+async function askDrums(m,ids,blind,panel,got,hold){
   const want=new Set(ids);
   for(const size of [64,32,16]){
     const skip=new Set(m.bars.map((_,i)=>i).filter(i=>!want.has(i)||got.has(i)));
     const r=await compareDrums(m,{once:blind,size,signal:panel.signal,current:panel.alive,progress:t=>panel.say(t),
       sending:list=>{panel.mark(list,'now');panel.waiting(true);},received:(i,bar)=>{panel.waiting(false);got.set(i,bar);panel.mark([i],bar?'read':'fix');}},{applied:skip});
+    if(got.size)hold?.();
     if(!panel.alive())return;
     if(ids.every(i=>got.has(i)))return;
     if(size===16||/연결|로그인|구독|사용량|크레딧|사용할 수 없|변경됐|새 버전/.test(r.message))
@@ -1725,11 +1726,21 @@ async function askDrums(m,ids,blind,panel,got){
 async function runDrums(m,options){
   const mode=m.mode,all=m.bars.map((_,i)=>i),base=m.bars.map(cloneBar),kept=[],blank=[];
   const got=new Map(),state={done:new Set(),held:new Set()};
+  // 받은 마디는 그때그때 보관한다. 같은 악보를 다시 만들면(중지했다 다시 해도) 받은 마디는 AI 에게 또 묻지 않는다
+  const keep=root.UploadProof.keep;let store='';
+  if(keep&&mode!=='smart'&&m.preview?.length===m.bars.length)try{
+    store=await keep.key(await keep.text(JSON.stringify([m.preview,mode==='once'?0:base])),'드럼 마디',mode);
+    const old=await keep.get(store),fine=b=>b===null||Array.isArray(b)&&b.length===16&&b.every(s=>Array.isArray(s)&&(!s.length||validSlot(s)));
+    for(const [i,b] of old?.bars||[])if(i<m.bars.length&&fine(b)){if(mode==='step'){if(b){m.bars[i]=cloneBar(b);state.done.add(i);}}else got.set(i,b);}
+  }catch(e){console.warn('받아 둔 드럼 마디',e);}
+  m.fromKeep=mode==='step'?state.done.size:got.size;
+  const hold=()=>{if(store)keep.put(store,{part:'드럼 마디',mode,title:m.title,bars:mode==='step'?[...state.done].map(i=>[i,m.bars[i]]):[...got]}).catch(()=>{});};
   const panel=root.UploadProof.partRun('드럼',mode,m.bars.length,options.current);
   const ok=await panel.run(async()=>{
     if(mode==='smart')return smartDrums(m,panel);
+    if(m.fromKeep){panel.log('전에 받아 둔 '+m.fromKeep+'마디를 꺼냈습니다 · AI에게 다시 묻지 않습니다');panel.mark(mode==='step'?[...state.done]:[...got.keys()],mode==='step'?'done':'read');}
     if(mode!=='step'){
-      await askDrums(m,all,mode==='once',panel,got);
+      await askDrums(m,all,mode==='once',panel,got,hold);
       if(!panel.alive())return;
       if(mode==='once'&&![...got.values()].some(b=>b?.some(s=>s.length)))throw Error('AI가 타격을 하나도 읽지 못했습니다. 기존 악보를 유지합니다.');
       for(const i of all){
@@ -1772,6 +1783,7 @@ async function runDrums(m,options){
           if(r.changes.has(i)){m.bars[i]=cloneBar(r.proposed[i]);got.set(i,cloneBar(r.proposed[i]));}
           panel.mark([i],'fix');
         }
+        hold();
       }
       for(const i of open)if(again){state.held.delete(i);state.done.add(i);kept.push(i);}else state.held.add(i);
     }

@@ -8,7 +8,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
       const f0=window.fetch;window.hold=true;window.fetch=async(u,o)=>{if(!String(u).startsWith('http://127.0.0.1:47863/'))return f0(u,o);const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true};
         if(!body.bars)return Response.json(ok);while(hold)await new Promise(r=>setTimeout(r,50));
         return Response.json({...ok,bars:body.bars.map(({bar})=>({bar,sure:true,edits:[{slot:1,ids:[36,49]}]}))});};
-      ProofLearning.pair=async()=>({ok:true});
+      window.keepOff=setInterval(()=>{if(window.UploadProof?.keep){UploadProof.keep.get=UploadProof.keep.cloud=async()=>null;clearInterval(keepOff);}},5);ProofLearning.pair=async()=>({ok:true});
     });
     const seat=()=>p.evaluate(()=>[...document.querySelectorAll('#timeline .seg, .transport button')].filter(e=>e.getClientRects().length).slice(0,14).map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width].map(Math.round);}));
     const before=await seat();

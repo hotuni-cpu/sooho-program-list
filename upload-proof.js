@@ -262,7 +262,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
   <div class="top"><div><span class="sub part"></span><strong class="title">GP 제작 방식 선택</strong></div><div style="display:flex;gap:8px"><button type="button" autofocus>닫기</button><button type="button" class="tuck" hidden>접기</button></div></div>
   <div class="body">
     <section class="choose">
-      <label class="resume"><input type="checkbox" checked>저장한 마디부터 이어서 검사</label>
+      <label class="resume"><input type="checkbox" checked>저장해 둔 결과 꺼내 쓰기 <small>(처음부터 새로 만들려면 끄기)</small></label>
       <div class="notice">AI 방식을 선택하면 PC 아스트라를 통해 원본 마디와 주변 악보, GP 이미지와 음표 정보를 OpenAI에 전송하며 구독 사용량이 소모됩니다.</div>
       <div class="choices">
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
@@ -431,12 +431,79 @@ function guitarPanel(d,part,count,label=i=>i+1){
   };
 }
 /* 드럼은 마디를 타격표로 다루므로 읽는 방법은 drum-score.js 에 있고, 창은 이 하나를 같이 쓴다. */
+/* 한 번 받은 AI 결과 보관함 (2026-12-23 22:54 수호: 「PC 드라이브에 저장했다가 같은 요청이 들어오면 꺼내기만 해줘, 같은 작업 또 하는 걸 제일 싫어해」)
+   열쇠 = 원본 내용 + 악기 + 제작 방식. 파일 이름이 바뀌어도 내용이 같으면 같은 것으로 본다.
+   이 브라우저에 두고, PC 도우미가 켜져 있으면 PC 폴더(pc-helper/ai-results)에도 파일로 둔다. 한 번에 모드는 전에 학습 보관함에 올려 둔 쌍에서도 찾는다. */
+const keep=(()=>{
+  const HELPER='http://127.0.0.1:47863/keep',CLOUD='https://sooho-sound.hotuni.workers.dev/r2/music-score';
+  const hex=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),n=>n.toString(16).padStart(2,'0')).join('');
+  const text=t=>hex(new TextEncoder().encode(t));
+  const db=(op,key,value)=>new Promise((ok,no)=>{
+    const r=indexedDB.open('sooho-ai-results',1);r.onupgradeneeded=()=>r.result.createObjectStore('results');
+    r.onerror=r.onblocked=()=>no(Error('AI 결과 보관함을 열 수 없습니다.'));
+    r.onsuccess=()=>{const d=r.result;try{const t=d.transaction('results',op==='get'?'readonly':'readwrite'),q=op==='get'?t.objectStore('results').get(key):t.objectStore('results').put(value,key);
+      t.oncomplete=()=>{d.close();ok(q.result);};t.onabort=()=>{d.close();no(t.error);};}catch(e){d.close();no(e);}};
+  });
+  const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s);};
+  const pack=v=>JSON.stringify({...v,bytes:v.bytes?b64(new Uint8Array(v.bytes)):null}),unpack=v=>({...v,bytes:v.bytes?Uint8Array.from(atob(v.bytes),c=>c.charCodeAt(0)):null});
+  async function pc(body){
+    if(location.origin!=='https://hotuni-cpu.github.io')return null;
+    try{const r=await fetch(HELPER,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json','X-Sooho-Drum':'keep'},signal:AbortSignal.timeout(6000),body:JSON.stringify(body)});
+      const j=r.ok?await r.json():null;return j?.ok?j:null;}catch(_){return null;}
+  }
+  const api={
+    fresh:false,   // 고르는 창에서 「꺼내 쓰기」를 끄면 새로 만든다
+    async files(list){const h=[];for(const f of list)h.push(await hex(await f.arrayBuffer()));return text(JSON.stringify(h));},   // 여러 장이면 차례도 같아야 같은 악보다
+    async pages(canvases){const h=[];for(const c of canvases)if(c?.width)h.push(c.width+'x'+c.height+await hex(c.getContext('2d').getImageData(0,0,c.width,c.height).data));return text(JSON.stringify(h));},
+    text,
+    key:(source,part,mode)=>text(JSON.stringify(['ai1',source,part,mode])),
+    async get(key){
+      if(api.fresh)return null;
+      let v=null;try{v=await db('get',key);}catch(e){console.warn(e);}
+      if(v){if(!v.pc)pc({op:'put',key,data:pack(v)}).then(r=>{if(r)db('put',key,{...v,pc:true}).catch(()=>{});});return v;}
+      const r=await pc({op:'get',key});
+      if(!r?.data)return null;
+      try{v=unpack(JSON.parse(r.data));}catch(_){return null;}
+      db('put',key,{...v,pc:true}).catch(console.warn);return v;
+    },
+    async put(key,value){
+      const v={at:Date.now(),...value};let ok=false;
+      try{await db('put',key,v);ok=true;}catch(e){console.warn('AI 결과 저장',e);}
+      if(await pc({op:'put',key,data:pack(v)})){ok=true;db('put',key,{...v,pc:true}).catch(()=>{});}
+      return ok;
+    },
+    // 전에 한 번에 모드로 만들어 학습 보관함에 올린 쌍. 원본 내용이 완전히 같을 때만 쓴다.
+    async cloud(list,fits){
+      const k=localStorage.getItem('sooho.shKey')||localStorage.getItem('gpv.soundKey');
+      if(api.fresh||!k||!list?.length)return null;
+      const load=(u,ms=30000)=>fetch(CLOUD+u,{headers:{Authorization:'Bearer '+k},cache:'no-store',signal:AbortSignal.timeout(ms)}).then(r=>{if(!r.ok)throw Error('학습 보관함 '+r.status);return r;});
+      try{
+        const sets=new Map();let c='';
+        for(let n=0;n<5;n++){
+          const j=await (await load('?p=learnpair__unverified__'+(c?'&c='+encodeURIComponent(c):''),12000)).json();
+          for(const it of j.items||[]){const m=/^(learnpair__unverified__.+)__(original\d*\.\w+|ai\.gp)$/.exec(it.name);if(!m)continue;const s=sets.get(m[1])||{o:[],gp:''};if(m[2]==='ai.gp')s.gp=it.name;else s.o.push(it);sets.set(m[1],s);}
+          if(!(c=j.cursor))break;
+        }
+        const sizes=JSON.stringify(list.map(f=>f.size).sort((a,b)=>a-b));let want='';
+        for(const [,s] of [...sets].sort((a,b)=>a[0]<b[0]?1:-1).filter(([,s])=>s.gp&&JSON.stringify(s.o.map(x=>x.size).sort((a,b)=>a-b))===sizes).slice(0,6)){
+          want||=await api.files(list);
+          const old=[],no=o=>+(/__original(\d*)\.\w+$/.exec(o.name)?.[1]||0);s.o.sort((a,b)=>no(a)-no(b));for(const o of s.o)old.push(await (await load('/'+encodeURIComponent(o.name))).blob());
+          if(await api.files(old)!==want)continue;
+          const bytes=new Uint8Array(await (await load('/'+encodeURIComponent(s.gp))).arrayBuffer());
+          if(!fits||fits(bytes))return {bytes,recovered:true};
+        }
+      }catch(e){console.warn('전에 만든 악보 찾기',e);}
+      return null;
+    }
+  };
+  return api;
+})();
 function choosePart(part,words={}){
   return new Promise(resolve=>{
     const d=document.createElement('dialog');guitarPanel(d,part,0);
-    d.querySelector('.part').textContent=part;d.querySelector('.resume').hidden=true;
+    d.querySelector('.part').textContent=part;const again=d.querySelector('.resume input');
     d.querySelector('.choose section').hidden=true;for(const x of d.querySelectorAll('.choose details'))x.hidden=true;
-    for(const b of d.querySelectorAll('[data-mode]')){if(words[b.dataset.mode])b.querySelector('.sub').textContent=words[b.dataset.mode];b.onclick=()=>d.close(b.dataset.mode);}
+    for(const b of d.querySelectorAll('[data-mode]')){if(words[b.dataset.mode])b.querySelector('.sub').textContent=words[b.dataset.mode];b.onclick=()=>{keep.fresh=!again.checked;d.close(b.dataset.mode);};}
     d.querySelector('.top button').onclick=()=>d.close('');
     d.onkeydown=e=>e.stopPropagation();d.onclose=()=>{d.remove();resolve(d.returnValue);};
     document.body.append(d);d.showModal();
@@ -1462,8 +1529,24 @@ async function verify(source){
     if(pending)reviewHooks.get(pending.app)?.();
     if(d.returnValue==='draft'&&chosenDraft&&current()){
       source.onDraft?.();
+      if(keepKey)keep.put(keepKey,{part,mode,title:source.jobTitle||tab.title||'',bytes:new Uint8Array(chosenDraft)});
       resolve(chosenDraft);
-    }else resolve(done?bytes:null);};});
+    }else if(d.returnValue==='kept'&&current()){source.onKept?.();resolve(keptBytes);}
+    else{if(done&&keepKey&&panel)keep.put(keepKey,{part,mode,title:source.jobTitle||tab.title||'',bytes:new Uint8Array(bytes)});resolve(done?bytes:null);}};});
+  // 같은 원본·악기·방식으로 이미 만든 악보가 있으면 AI 를 부르지 않고 그것을 돌려준다
+  let keptBytes=null,keepKey='';
+  async function fromKeep(){
+    try{
+      const files=source.originalId?await readOriginal(source.originalId).catch(()=>null):null;
+      const id=files?await keep.files(files):await keep.pages([...new Set(tab.bars.map(b=>b.at?.page))].map(n=>canvases[n]));
+      keepKey=await keep.key(id,part,mode);keep.fresh=!resume.checked;
+      if(source.resuming)return null;
+      const fits=x=>{try{const s=load(x);const o=load(bytes);return s.tracks.length===o.tracks.length&&s.masterBars.length===count&&s.tracks[0].name===o.tracks[0].name&&!s.tracks[0].staves[0].isPercussion;}catch(_){return false;}};
+      let hit=await keep.get(keepKey);
+      if(!hit&&mode==='once'&&files){hit=await keep.cloud(files,fits);if(hit)keep.put(keepKey,{part,mode,title:source.jobTitle||'',bytes:hit.bytes});}
+      return hit?.bytes&&fits(hit.bytes)?new Uint8Array(hit.bytes):null;
+    }catch(e){console.warn('저장해 둔 AI 결과',e);return null;}
+  }
   stop.onclick=()=>{indicator('wait');ctl.abort();d.close('stop');};
   d.oncancel=e=>{e.preventDefault();stop.click();};
   if(apply)apply.onclick=()=>{if(alive()&&passed.size===count)d.close('ok');};
@@ -1474,7 +1557,11 @@ async function verify(source){
       if(!confirm(d.querySelector('.notice').textContent+' 계속할까요?'))return;
     }
     mode=btn.dataset.mode;direct=mode!=='engine';resume.disabled=true;
-    panel.start(direct,mode);begin();
+    fromKeep().then(saved=>{
+      if(!d.open||ctl.signal.aborted)return;
+      if(saved){keptBytes=saved;d.close('kept');return;}
+      panel.start(direct,mode);begin();
+    });
   };
   let lastValidGP=null;
   function transient(e){
@@ -2908,5 +2995,5 @@ async function verify(source){
   }
   return finish;
 }
-root.UploadProof={choosePart,partRun,keepOriginal,wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
+root.UploadProof={keep,choosePart,partRun,keepOriginal,wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
 })(window);

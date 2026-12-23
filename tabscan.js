@@ -1981,7 +1981,14 @@
       const nbs = ((m.noteBeat && m.noteBeat.systems) || []).slice().sort((a, b) => a.top - b.top), tabs = m.staves.filter(s=>!s.restOnly).sort((a, b) => a.top - b.top);
       const head = tabs.filter(t => !nbs.length || t.top < nbs[0].top); if (head.length) systems.push({ mi, nb: null, tabs: head });
       nbs.forEach((q, k) => { const nx = nbs[k + 1], ts = tabs.filter(t => t.top > q.bot && (!nx || t.top < nx.top)); systems.push({ mi, nb: q, tabs: ts }); withNb++; if (ts.length > maxTabs) maxTabs = ts.length; }); });
-    return { systems, tabParts: maxTabs, melody: withNb > 0, multi: withNb > 0 && maxTabs >= 2 && withNb >= systems.length * 0.6 };
+    const multi=withNb > 0 && maxTabs >= 2 && withNb >= systems.length * 0.6;
+    // 오선만 있는 멜로디 악보. 오선을 타브로 잘못 본 단은 오선과 겹치므로 빼고 센다.
+    if(!multi && withNb>=3 && systems.every(sy=>sy.nb)){
+      const over=t=>systems.some(({mi,nb})=>models[mi].staves.includes(t) && Math.min(t.bot,nb.bot)-Math.max(t.top,nb.top)>(nb.bot-nb.top)*.5);
+      if(systems.every(sy=>sy.tabs.every(over)))
+        return {systems:systems.map(sy=>({...sy,tabs:[]})),tabParts:0,melody:true,solo:true,multi:true};
+    }
+    return { systems, tabParts: maxTabs, melody: withNb > 0, multi };
   }
   // Guitar 2는 인쇄 순서다. 실제 악기는 각 TAB 위의 음색 표기로 구분한다.
   function guitarTone(label) {
@@ -3913,6 +3920,20 @@
     }
   }
 
+  // 타브가 없는 멜로디 악보: 조표는 여러 줄이 같을 때만 쓴다.
+  function soloTab(L,ts,opt,canvases) {
+    const votes=new Map();
+    for(const sy of L.systems){
+      let n=0;
+      try{n=opt.printedSharps?.(canvases[sy.mi],sy.nb)||0;}catch(_){}
+      votes.set(n,(votes.get(n)||0)+1);
+    }
+    const [n,count]=[...votes].sort((a,b)=>b[1]-a[1])[0]||[0,0];
+    const names=['C','G','D','A','E','B','F#','C#'],pcs=[0,7,2,9,4,11,6,1];
+    const acc=count*2>L.systems.length?n:0,name=names[acc];
+    return {title:opt.title||'',bpm:L.bpm||0,timeSig:ts,tuning:STD[6].slice(),strings:6,instrument:'electric',
+      key:{tonic:pcs[acc],mode:'major',accidentals:acc,name,korean:name.replace('#','♯')+'장조',doPc:pcs[acc],fit:1},bars:[],report:{}};
+  }
   function partTabs(models, canvases, opt) {
     opt = opt || {}; const L = partLayout(models); if (!L.multi) return Promise.resolve(null);
     const shapes=vocalShapes(L.systems,canvases);
@@ -4069,7 +4090,7 @@
          오선 읽기(notebeat.js)가 찾은 음표·쉼표를 그대로 옮긴다 — 음높이 = 자리(step, 맨 아랫줄 = 0 = 높은음자리표의 미) + 조표, 길이 = 읽은 길이.
          확실하지 않은 마디(doubt)는 읽은 대로 그리고 초록 테두리로 알린다(19:28 수호: 「초록 테두리로 해」): 길이의 합이 한 마디와 다름 · 못 쓰는 길이(32분 등) · 임시표(♯인지 ♮인지 모름 → 조표에 걸린 음이면 제자리, 아니면 반음 올림으로 봄) · x 표 음(높이 없음) · 가사는 있는데 음을 하나도 못 읽음.
          가사는 글자마다 가장 가까운 음에, 코드는 그 자리(또는 바로 뒤)의 박에 붙인다. 붙임줄은 반복 전개 뒤 확인한다. */
-      const t0 = parts[0].tab, unit = 16 * t0.timeSig[0] / t0.timeSig[1], whole = ALLOWED.includes(unit) ? unit : 16, mel = [], melRaw = [], doubt = new Set(); let words = 0, chordsN = 0, melNotes = 0, melFix = 0;
+      const t0 = parts[0]?.tab || soloTab(L,ts,opt,canvases), unit = 16 * t0.timeSig[0] / t0.timeSig[1], whole = ALLOWED.includes(unit) ? unit : 16, mel = [], melRaw = [], doubt = new Set(); let words = 0, chordsN = 0, melNotes = 0, melFix = 0;
       let melodyKey=t0.key;
       const keys=parts.map(p=>p.tab.key).filter(Boolean);
       if (opt.printedSharps && keys.some(k=>k.accidentals!==melodyKey?.accidentals)) {
@@ -4417,7 +4438,7 @@
         return Promise.resolve(root.AIHelp?.reviewParts&&opt.ai!==false&&opt.measureReview!==false?
           root.AIHelp.reviewParts(parts,models,canvases,{title:opt.title,order:info.order,fresh:!!opt.fresh,chords:opt.chords!==false,tempoOverride:+opt.bpm>0,symbols:[...(L.reviewChords||[]),...(L.reviewTempo||[])]}).catch(()=>null):null).then(review=>{
           if(review)info.measureReview=review;
-          return { layout: info, parts };
+          return { layout: info, parts, solo:!!L.solo };
         });
       });
       });

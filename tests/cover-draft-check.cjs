@@ -77,6 +77,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
   // 저해상도 영상의 불안정한 판독은 미리보기에서 바로 적용할 수 없다.
   assert.equal(await f.evaluate(()=>__cap7.drumGP.verification.partReady),false);
   await f.locator('#coverApply').click();
+  await f.locator('.drumMode button[data-mode=loop]').click();
   const hold=f.getByRole('button',{name:'파트 적용 보류'});
   await hold.waitFor({timeout:30000});
   assert(await hold.isDisabled());
@@ -102,7 +103,7 @@ const root=path.resolve(__dirname,'..'),dist=process.env.AT_DIST||path.dirname(r
     };
   });
   await f.locator('#coverApply').click();
-  await f.getByRole('button',{name:'AI 반복 검수 시작'}).click();
+  await f.locator('.drumMode button[data-mode=loop]').click();
   await f.waitForFunction(()=>window.rounds>=2,null,{timeout:25000});
   await f.getByRole('button',{name:'검수한 드럼 파트 적용'}).click({timeout:30000});
   await p.waitForSelector('#coverVideo',{state:'detached',timeout:30000});

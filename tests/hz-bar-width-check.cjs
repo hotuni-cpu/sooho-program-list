@@ -40,7 +40,8 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
   const drum=await p.evaluate(()=>({n:T.S.score.masterBars.length,w:T.S.api.boundsLookup.staffSystems.flatMap(s=>s.bars).map(x=>Math.round(x.realBounds.w))}));
   console.log('drum',hz,drum);
   assert.equal(drum.n,4);assert.equal(drum.w.length,4);
-  if(hz==='1')assert(Math.max(...drum.w)-Math.min(...drum.w)<=1);
+  // 보통 마디는 같은 길이, 첫 마디는 음자리표 자리만큼 더, 열두 자리를 때리는 마디(셋째)는 더 길게
+  if(hz==='1'){assert(Math.abs(drum.w[1]-drum.w[3])<=1);assert(drum.w[0]>drum.w[1]+15&&drum.w[0]<drum.w[1]+60);}
   await p.locator('#btnView').click({timeout:2500});
   await p.locator('#grpPage').evaluate(e=>e.open=true);
   assert(await p.locator('#rngBarLength').isVisible(),'마디 길이 조절바');
@@ -51,7 +52,7 @@ const html=fs.readFileSync(process.argv[2]||path.join(root,'viewer.html'),'utf8'
     const w=await p.evaluate(()=>T.S.api.boundsLookup.staffSystems.flatMap(s=>s.bars).map(x=>Math.round(x.realBounds.w)));
     console.log('length',value,w);
     assert.equal(w.length,4);
-    if(hz==='1')assert(w.every((x,j)=>Math.abs(x-drum.w[j]*value/100)<2));
+    if(hz==='1'){const lead=drum.w[0]-drum.w[1];assert(w.every((x,j)=>Math.abs(x-(j?drum.w[j]*value/100:lead+(drum.w[0]-lead)*value/100))<2));}
     else if(value===8)assert(w[1]>drum.w[1]*1.5);
   }
   await c.close();}

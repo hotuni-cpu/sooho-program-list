@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-23 23:35">
+  <meta name="sooho-upgrade" content="2026-12-23 23:58">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -6103,6 +6103,8 @@ const GPV_BOOST = (() => {
         score.tracks.every(t=>!barHasAny(t,i)&&!t.staves.some(st=>st.bars[i]?.simileMark));
     };
     let i=n-1;while(i>=0&&blank(i))i--;
+    // 따로 저장된 파트를 합쳐 볼 때는 가장 늦게 끝나는 파트까지 (연 파일이 먼저 끝나도 다른 파트의 마디를 자르지 않는다)
+    if(i<n-1&&S.partSheet?.owner===score&&partSheet(score)){const all=partSheet(score);let k=n-1;while(k>i&&!all.tracks.some(t=>barHasNote(t,k)))k--;i=Math.max(i,k);}
     return i<0?n-1:i;
   }
   function songTail(){
@@ -12682,12 +12684,15 @@ const GPV_BOOST = (() => {
         const times = new Set();
         if(drums) for(const st of staves) for(const v of st.bars[bar.index]?.voices||[])
           for(const bt of v.beats) if(bt.notes.length)times.add(bt.displayStart);
-        const base = Math.max(12*times.size+18,Math.round(212*Math.max(.5,m.timeSignatureNumerator/m.timeSignatureDenominator)));
+        // 때리는 자리가 보통(4/4 에 아홉)보다 많은 바쁜 마디는 그만큼 길게 (12-23 23:47 수호)
+        const meter = Math.max(.5,m.timeSignatureNumerator/m.timeSignatureDenominator);
+        const base = Math.max(12*times.size+18,Math.round(212*meter+24*Math.max(0,times.size-9*meter)));
         size = {drums,lyrics,base,hits:times.size}; barSizing.set(info,size);
       }
       const fixed = this.fixedOverhead || 0;
       const ratio=horizontal?barLengthPct/100:1;
-      const natural=size.drums?Math.max(size.base*ratio, fixed+56, 12*size.hits+18):this.computedWidth*Math.max(1,ratio);
+      // 음자리표·조표가 차지하는 앞자리는 마디 길이에 더한다. 전에는 그 안에서 음표가 좁아졌다
+      const natural=size.drums?Math.max(0,fixed-21)+Math.max(size.base*ratio, 77, 12*size.hits+18):this.computedWidth*Math.max(1,ratio);
       const target = Math.max(size.lyrics ? size.lyrics+fixed : 0, natural);
       if (target !== this.computedWidth && Number.isFinite(target)) {
         fit.call(this,target);
@@ -15763,7 +15768,7 @@ const GPV_BOOST = (() => {
   const voxIs = () => { try { return /^보컬/.test(localStorage.getItem('gpv.myInst') || ''); } catch (e) { return false; } };
   /* 보컬 자막 / 보컬 악보 (12-16 09:18 수호: 「보컬을 좌우 반반 나눠서 보컬자막/보컬악보 로 나눠서 선택하게 해줘」) — 「보컬 악보」면 내 악기는 보컬 그대로, 자막만 띄우지 않고 악보를 보여 줌 (gpv.vocalView = 'score') */
   const voxSub = () => { try { return voxIs() && !(localStorage.getItem('gpv.myInst') === '보컬' && localStorage.getItem('gpv.vocalView') === 'score'); } catch (e) { return false; } };
-  const voxLand = () => { try { return matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };   // PC 도 가로 화면이면 핸드폰과 같은 전체 화면 자막(같은 엔진) (12-13 23:06 수호: 「pc도 가로화면 하면 핸드폰처럼 자막모드로, 핸드폰이랑 같은 엔진」)
+  const voxLand = () => { try { return !(VOX.out && !contMode()) && matchMedia('(orientation: landscape)').matches; } catch (e) { return false; } };   // PC 도 가로 화면이면 핸드폰과 같은 전체 화면 자막(같은 엔진) (12-13 23:06 수호: 「pc도 가로화면 하면 핸드폰처럼 자막모드로, 핸드폰이랑 같은 엔진」)
   // Caption timing is stored relative to the played bar, never to an accompaniment note.
   const lyricFile = 'Content/sooho-sync/word-clock.json';
   const narrationFile = 'Content/sooho-sync/narration.json';
@@ -16574,6 +16579,24 @@ const GPV_BOOST = (() => {
     return R;
   }
   /* 가사를 누르면 그 문장이 들어 있는 마디의 처음부터 재생 (2026-12-12 수호: 「가사 부분을 클릭하면 그 가사에 맞는 데 처음 마디부터 재생」) — 카운트·합주면 늘 하던 대로 세고 시작 */
+  /* 자막 검은 화면 나가기 (12-23 23:53 수호: 보컬을 열면 저절로 켜지는데 「나갈 방법이 없어」) — 세 번 누르기·Esc = 메뉴가 있는 자막 화면으로, 거기서 세 번 누르면 다시 검은 화면.
+     가로로 든 휴대폰은 돌리면 나가지므로 그대로 */
+  function voxOut(out) {
+    if (!VOX.on || contMode()) return false;
+    if (out) { if (VOX.mode !== 'full') return false; VOX.out = true; try { S.fsOut?.(); } catch (e) { /* 무시 */ } }
+    else { if (!VOX.out) return false; VOX.out = false; }
+    clearTimeout(VOX.raf); voxTick(); return true;
+  }
+  S.voxOut = voxOut;
+  // 한 번 = 그 문장부터, 두 번 = 재생·정지, 세 번 = 검은 화면 ↔ 메뉴 화면
+  function voxTap(d) {
+    clearTimeout(VOX.tap1); VOX.taps = VOX.tap1 ? VOX.taps + 1 : 1; VOX.tap1 = 0;
+    if (VOX.taps >= 3) { VOX.taps = 0; voxOut(VOX.mode === 'full'); return; }
+    const n = VOX.taps;
+    VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; VOX.taps = 0;
+      if (n === 2) { try { togglePlay(); } catch (x) { /* 무시 */ } return; }
+      if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300);
+  }
   function voxPlayAt(i) { const L = VOX.sents, es = entries(); if (!L[i] || !es.length) return; const e = es[L[i].e0]; if (!e) return; try { replayFrom(e.start); } catch (er) { console.warn('보컬 자막: 그 자리 재생', er); } }
   /* 자막 넘겨 보기: d = ±1 줄(가로 전체 화면), 0 = 목록을 손으로 굴림. 마지막으로 만진 뒤 3초가 지나면 지금 부르는 줄로 돌아옴 */
   function voxBrowse() { VOX.browse = true; if (VOX.fs) VOX.fs.classList.add('look'); clearTimeout(VOX.browseT); VOX.browseT = setTimeout(() => { voxBrowseEnd(); }, 3000); }
@@ -16593,8 +16616,7 @@ const GPV_BOOST = (() => {
       p.innerHTML = '<div class="vx-title"></div><div class="vx-cd" hidden></div><div class="vx-list"></div><div class="vx-car" hidden></div>'; const z = document.createElement('div'); z.id = 'voxSzP'; z.className = 'vx-sz'; z.hidden = true; z.innerHTML = '<button type="button" class="vx-hanb" data-han="1" aria-label="영어 가사 · 한글 발음 바꾸기"></button><button type="button" data-z="-1" aria-label="가사 작게">−</button><button type="button" data-z="1" aria-label="가사 크게">+</button>'; z.addEventListener('click', voxSz); VOX.szp = z;   /* 세로 −/+ 는 목록 밖에 붙여 자막 칸 오른쪽 아래에 늘 (20:28 수호: 「조금만 더 내려 줘, 재생 중 안 보이는 데로 숨어」 — 목록 안에 있어서 굴릴 때 같이 밀렸다) */ const app = document.querySelector('.app'); (app || document.body).appendChild(p); (app || document.body).appendChild(VOX.szp); VOX.pane = p;
       /* 두 번 누르기 = 재생·정지 (2026-12-12 17:35 수호: 「여기서 더블클릭은 재생 정지」 — 악보 누르기 규칙과 같게). 한 번은 0.3초 기다렸다가 그 문장 마디부터 재생 */
       p.addEventListener('click', e => { if (e.target.closest && e.target.closest('.vx-sz')) return; const d = e.target.closest && e.target.closest('.vx-s');
-        if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }
-        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300); });
+        voxTap(d); });
       const mark = () => voxBrowse(); p.addEventListener('wheel', mark, { passive: true }); voxTouchBrowse(p); p.addEventListener('scroll', () => { if (VOX.browse) voxBrowse(); }, { passive: true });   // 세로 화면도 마지막으로 굴리고 3초 뒤 지금 줄로 (19:41 수호)   // 손으로 넘겨 보는 동안(3초)은 지금 줄로 끌어오지 않음
       const k = document.createElement('div'); k.className = 'vx-cnt'; k.id = 'voxCnt'; k.hidden = true; k.setAttribute('aria-hidden', 'true'); k.innerHTML = '<b></b>'; document.body.appendChild(k); VOX.cnt = k; }
     if (!VOX.fs) { const f = document.createElement('div'); f.id = 'voxFull'; f.hidden = true; f.setAttribute('aria-label', '보컬 자막 (전체 화면)');
@@ -16602,8 +16624,7 @@ const GPV_BOOST = (() => {
       /* 왼쪽 아래 가사 크기 −·+ (2026-12-12 17:22 수호: 「왼쪽 아래에 가사 크기 −+ 단추 넣어 줘, 핸드폰·태블릿 가로 모드 전체 화면에」) — 화면에 맞춘 가장 큰 크기의 40~100%, 이 기기에 기억 */
       f.querySelector('.vx-sz').addEventListener('click', voxSz);
       f.addEventListener('click', e => { const t = e.target; if (t.closest && t.closest('.vx-sz')) return; const d = t.closest && t.closest('.vx-s');
-        if (VOX.tap1) { clearTimeout(VOX.tap1); VOX.tap1 = 0; try { togglePlay(); } catch (x) { /* 무시 */ } return; }   // 두 번 누르기 = 재생·정지
-        VOX.tap1 = setTimeout(() => { VOX.tap1 = 0; if (d && d.dataset.i != null) { voxBrowseEnd(); voxPlayAt(+d.dataset.i); } }, 300); });
+        voxTap(d); });
       /* 위아래로 밀기·휠 = 세로 화면처럼 목록을 그대로 굴려 앞뒤 자막 보기, 음악은 그대로. 마지막으로 만지고 3초 뒤 지금 줄로 (19:29·19:38 수호) */
       const fl = f.querySelector('.vx-list'), mk = () => voxBrowse(); fl.addEventListener('wheel', mk, { passive: true }); voxTouchBrowse(fl); fl.addEventListener('scroll', () => { if (VOX.browse) voxBrowse(); }, { passive: true }); }
   }
@@ -16818,7 +16839,7 @@ const GPV_BOOST = (() => {
     VOX.raf = 0;
     { let vo = false; try { vo = voxIs(); } catch (e) { vo = false; } if (vo !== VOX.wasVo) { VOX.wasVo = vo; try { bassMuteSync(); } catch (e) { /* 무시 */ } try { if (window.__gpvInstMuteSync) window.__gpvInstMuteSync(); } catch (e) { /* 무시 */ } } }   // 내 악기를 보컬로 바꾸면 음원제거 단추도 보컬(마이크)로
     const want = voxSub() && !!S.score && S.mode !== 'doc';
-    if (!want) { if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); try { drawCursor(S.lastTick || 0); } catch (e) { /* 무시 */ } voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
+    if (!want) { VOX.out = false; if (VOX.on) { VOX.on = false; voxEls(); VOX.pane.hidden = true; VOX.fs.hidden = true; if (VOX.szp) VOX.szp.hidden = true; if (VOX.cnt) VOX.cnt.hidden = true; document.documentElement.classList.remove('vox-on', 'vox-full'); try { drawCursor(S.lastTick || 0); } catch (e) { /* 무시 */ } voxWake(false); } VOX.raf = setTimeout(voxTick, 700); return; }
     voxEls();
     const mode = voxLand() ? 'full' : 'pane', key = (S.fileName || '') + '|' + S.trackIndex + '|' + myPart();
     let force = false;
@@ -29980,6 +30001,20 @@ const GPV_BOOST = (() => {
     const sync = () => { if (fsElement()) { if (baseMobile && !inShell) S.fsBase = true; S.wasRealFs = true; wantFs = false; } else if (S.wasRealFs) { if (S.fsBase) S.fsBaseOff = true; S.fsBase = false; S.wasRealFs = false; if (landPhone() && S.immersive) wantFs = true; else if (S.immersive) setImmersive(false); } };
     document.addEventListener('fullscreenchange', sync);
     document.addEventListener('webkitfullscreenchange', sync);
+    /* PC 에서는 언제나 나갈 수 있게 (12-23 23:50 수호: 「3번 클릭하면 전체화면이 풀려야 되는데」 「esc도 전체화면 탈출하게 해줘」 「나갈 방법이 없어」)
+       전에는 수정 중이면 세 번 클릭이 무시되고, 고른 음이 있으면 Esc 가 고르기만 풀었다. 악보만 보기·브라우저 전체화면·목록 껍데기의 전체화면을 모두 푼다 */
+    const allFull = () => S.immersive || !!fsElement() || shellFull();
+    const leaveAll = () => {
+      if (S.fsBase) S.fsBaseOff = true; S.fsBase = false; leave();
+      if (shellFull()) try { const d = parent.document, r = (d.exitFullscreen || d.webkitExitFullscreen).call(d); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 무시 */ }
+    };
+    S.fsOut = () => { if (!allFull()) return false; if (pcMode()) leaveAll(); else if (S.immersive) leave(); else return false; return true; };
+    window.addEventListener('keydown', e => {
+      const vox = document.documentElement.classList.contains('vox-full');
+      if (e.key !== 'Escape' || e.isComposing || !vox && !S.immersive && !(pcMode() && allFull())) return;
+      if (document.querySelector('dialog:modal, dialog.inTray:not(.tucked)') || e.target?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]')) return;   // 열린 창·글자 칸은 그것부터 닫는다
+      if (vox && S.voxOut?.(true) || S.fsOut()) { e.preventDefault(); e.stopImmediatePropagation(); }
+    }, true);
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
     S.fsImmersive = () => { if (S.immersive) return; setImmersive(true); if (req && !fsElement() && !shellFull() && !standalone()) { try { const r = req.call(root, { navigationUI: 'hide' }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* 누름이 아니면 브라우저가 막음 — 메뉴만 숨김 */ } } };
     S.leaveFullscreen = leave;
@@ -30311,15 +30346,16 @@ const GPV_BOOST = (() => {
         e.__noTap = true; rejectTap(); return;
       }
       down = null;
-      if (!S.mode || FL.edit || NE.on || e.button > 0 || skip(e.target)) { last = null; return; }
+      const editing = FL.edit || NE.on;   // 고치는 중에는 재생하지 않고, 전체화면에서 나가는 세 번 누름만 본다
+      if (!S.mode || editing && !S.immersive || e.button > 0 || skip(e.target)) { last = null; return; }
       const now = performance.now();
       const near = last && now - last.t < TAP_MS() && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 40;
       const count = near ? last.count + 1 : 1;
-      if (count >= 2) {
+      if (count >= 2 && !editing) {
         e.__dblTap = true;
         pendingTaps.forEach(id => clearTimeout(id)); pendingTaps.clear();
       }
-      if (count === 2) {
+      if (count === 2 && !editing) {
         // 두 번: 재생·정지 (세 번째 누름이 오는지 잠깐 기다린다)
         clearTimeout(multiTimer);
         const tx = e.clientX, ty = e.clientY, tapT = performance.now(), touchy = e.pointerType !== 'mouse';
@@ -30332,8 +30368,8 @@ const GPV_BOOST = (() => {
         // 세 번: 전체화면 ↔ 메인 화면
         clearTimeout(multiTimer); multiTimer = 0;
         last = null;
-        if (!S.immersive) { if (S.fsEnter) S.fsEnter(); }
-        else if (S.leaveFullscreen && !contMode()) S.leaveFullscreen();   // 휴대폰 가로는 늘 전체화면 — 세 번 눌러도 안 나감 (2026-12-02)
+        if (!S.immersive && !(pcMode() && S.fsOut?.())) { if (S.fsEnter) S.fsEnter(); }
+        else if (S.immersive && S.fsOut && !contMode()) S.fsOut();   // 휴대폰 가로는 늘 전체화면 — 세 번 눌러도 안 나감 (2026-12-02)
         return;
       }
       last = { t: now, x: e.clientX, y: e.clientY, count };
@@ -34179,7 +34215,7 @@ const GPV_BOOST = (() => {
       const n=owner.masterBars.length, basePts=(AUX.sync || S.ensTiming?.sync || selection?.anchor?._m?.sync)?.pts;
       const blank=ref=>{
         const b=new AT.model.Bar(), v=new AT.model.Voice(), r=new AT.model.Beat();
-        b.clef=ref.clef;b.clefOttava=ref.clefOttava;b.addVoice(v);
+        b.clef=ref.clef;b.clefOttava=ref.clefOttava;b.keySignature=ref.keySignature;b.keySignatureType=ref.keySignatureType;b.addVoice(v);
         r.duration=AT.model.Duration.Whole;v.addBeat(r);
         // 성부 수가 옆 마디와 다르면 엔진이 앞뒤 마디를 잇다가 멈춘다. 파트마다 마디 수가 다른 곡(78·81마디)에서 합치기가 통째로 실패했다(12-19 19:34).
         while(b.voices.length<ref.voices.length){
@@ -34229,6 +34265,8 @@ const GPV_BOOST = (() => {
         }
       });
       const score=J.jsObjectToScore(J.scoreToJsObject(sc),settings);
+      // 드럼 줄에는 조표를 쓰지 않는다
+      for(const t of score.tracks)for(const st of t.staves)if(st.isPercussion)for(const b of st.bars)b.keySignature=AT.model.KeySignature?.C??0;
       if(owner.__wordClock?.n===score.masterBars.length)score.__wordClock=owner.__wordClock;
       owner.masterBars.forEach((m,i)=>{if(m.__narration && score.masterBars[i])score.masterBars[i].__narration=m.__narration;});
       if(complete)compactEmptyBars(score);

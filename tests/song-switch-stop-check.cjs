@@ -8,7 +8,7 @@ const fns=[
  take('  function mediaHold() {','  function mediaBlocked() {'),
  take('  function shPlayHold() {','  // 같은 공유 판'),
  take('  const sharedViews = new WeakMap();','  /* lib = 내 악보함'),
- take('  function playerRestart(tick) {','  setInterval(() => {\n    if (!playerStalled())'),
+ take('  function playerRestart(tick) {','  // 합친 소리는 악보의 빈 마디 길이까지'),
  take('    async function openItem(it) {','    // 다시 켰을 때: 마지막에 보던 악보'),
 ].join('\n');
 (async()=>{

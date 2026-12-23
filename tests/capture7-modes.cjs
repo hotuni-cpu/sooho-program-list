@@ -45,9 +45,9 @@ const root=path.resolve(__dirname,'..');
    const p=await open();
    await p.evaluate(()=>{drums();window.done=0;capT.reviewDrumPair().then(()=>done=1);});
    const pick=p.locator('dialog.gpBrief[open]');await pick.waitFor();
-   assert.deepEqual(await pick.locator('[data-mode]:visible').evaluateAll(a=>a.map(x=>x.dataset.mode)),['fast','smart','step','once']);
+   assert.deepEqual(await pick.locator('[data-mode]:visible').evaluateAll(a=>a.map(x=>x.dataset.mode)),['fast','smart','step','once','device']);
    assert.equal(await p.evaluate(()=>sent.length),0,'방식을 고르기 전에는 AI 를 쓰지 않는다');
-   await pick.locator(mode==='device'?'.device':'[data-mode='+mode+']').click();
+   await pick.locator('[data-mode='+mode+']').click();
    for(let i=0;i<600&&!await p.evaluate(()=>window.done);i++){
     const yes=p.getByText('확인하고 PDF + GP 만들기',{exact:true});if(await yes.count()&&await yes.isVisible())await yes.click();
     await p.waitForTimeout(100);

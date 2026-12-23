@@ -2157,8 +2157,8 @@ async function reviewVideoPair(){
   }catch(e){if(same())show(part+' · '+e.message);}
   finally{$('astraPart').disabled=$('astraReview').disabled=$('astraPick').disabled=false;}
 }
-// 드럼도 1번과 같은 제작 창과 엔진을 쓴다. 「기기만으로」는 AI 없이 직접 확인하는 길이다.
-const drumReview=(mode,current,progress)=>({current,progress,forPart:mode!=='device',destination:'확인하고 PDF + GP 만들기'});
+// 드럼도 1번과 같은 제작 창과 엔진을 쓴다.
+const drumReview=(current,progress)=>({current,progress,forPart:true,destination:'확인하고 PDF + GP 만들기'});
 async function drumOriginals(list){
   return (await Promise.all(list.map((x,i)=>new Promise(ok=>(x.rsrc||x.src).toBlob(async b=>ok(b&&{name:'line'+String(i+1).padStart(3,'0')+'.png',type:'image/png',data:await b.arrayBuffer()}),'image/png'))))).filter(Boolean);
 }
@@ -2176,11 +2176,11 @@ async function reviewDrumPair(){
   $('astraPart').disabled=$('astraReview').disabled=$('astraPick').disabled=$('drumGp').disabled=true;
   try{
     clearDrum();
-    const mode=await SoohoDrums.chooseMode(true);
+    const mode=await SoohoDrums.chooseMode();
     if(!current())return;
     if(!mode){progress('제작을 취소했습니다. 캡처한 악보는 그대로 있습니다.');return;}
     const ok=await redrawDrums(my,{showTitle:$('showTitle').checked,showArtist:$('showArtist').checked,mode,
-      selected,review:drumReview(mode,current,progress)});
+      selected,review:drumReview(current,progress)});
     if(!current())return;
     if(!ok){progress('제작을 취소했습니다. 캡처한 악보는 그대로 있습니다.');return;}
     if(ok.once)drumDone(ok,selected,S.drumGP.bytes);
@@ -2207,7 +2207,7 @@ async function redrawDrums(my,o){
     const plan=o.confirmed?S.playPlan:playPlan(lines,null,true);
     const pair=o.review||o.confirmed;
     if(plan.unknown && !pair)throw Error('마디선이 보이지 않는 줄을 확인해 주세요.');
-    const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:await drumDraft(lines,plan,true,o.mode&&o.mode!=='device'?o.mode:cover?'preview':'');
+    const m=o.confirmed?{...o.confirmed,title:$('title').value.trim()||outName()||'드럼'}:await drumDraft(lines,plan,true,o.mode||(cover?'preview':''));
     if(o.review?.forPart&&m.stopped)throw Error(SoohoDrums.partHold(m));
     const memory=pair?null:await SoohoDrums.recall(m);
     if(o.review)await loadAT();
@@ -2251,17 +2251,17 @@ async function makeDrumGP(stage5,returnOnly=false){
     let bytes,count,drumOnce,verification=cached?.verification,printedBpm=cached?.printedBpm;
     if(cached && !(cover?.quick && returnOnly)){bytes=cached.bytes;count=cached.count;}
     else{
-      const mode=await SoohoDrums.chooseMode(!returnOnly);if(!mode||id!==S.capId)return;
-      const m=await drumDraft(lines,plan,stage5,mode==='device'?'':mode);
-      if(mode!=='device'&&m.stopped)throw Error(SoohoDrums.partHold(m));
+      const mode=await SoohoDrums.chooseMode();if(!mode||id!==S.capId)return;
+      const m=await drumDraft(lines,plan,stage5,mode);
+      if(m.stopped)throw Error(SoohoDrums.partHold(m));
       await loadAT();
       const quick=returnOnly&&cover?.quick;
       if(!await SoohoDrums.review(m,quick?{
         forPart:true,quick:true,destination:quick.destination,
         current:()=>id===S.capId && quick.current() && !S.busy && !S.fromUrl,
         progress:text=>{host.textContent=text;$('coverHint').textContent=text;setSt(text,95);}
-      }:{forPart:mode!=='device',...(returnOnly?{}:{destination:'확인하고 GP 만들기',current:()=>id===S.capId&&!S.busy})}))return;
-      if(mode!=='device'&&SoohoDrums.partHold(m))throw Error(SoohoDrums.partHold(m));
+      }:{forPart:true,...(returnOnly?{}:{destination:'확인하고 GP 만들기',current:()=>id===S.capId&&!S.busy})}))return;
+      if(SoohoDrums.partHold(m))throw Error(SoohoDrums.partHold(m));
       await loadAT();
       if(id!==S.capId)return;
       bytes=SoohoDrums.toGP(m,window.alphaTab);verification=m.verification;count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
@@ -2950,13 +2950,13 @@ $('joinedGp').addEventListener('click',async function(){
     const name=pdfName().slice(0,-4)+'-이어붙임.gp';
     let bytes,summary='';
     if(isDrumSheet()){
-      const mode=await SoohoDrums.chooseMode(true);
+      const mode=await SoohoDrums.chooseMode();
       if(!mode||!current()){progress('');return;}
-      const rows=drumLines(lines),draft=await drumDraft(rows,playPlan(rows,null,true),false,mode==='device'?'':mode);
-      if(mode!=='device'&&draft.stopped)throw Error(SoohoDrums.partHold(draft));
+      const rows=drumLines(lines),draft=await drumDraft(rows,playPlan(rows,null,true),false,mode);
+      if(draft.stopped)throw Error(SoohoDrums.partHold(draft));
       if(!draft.bars.length)throw Error('드럼 마디를 확인해 주세요.');
       await loadAT();
-      if(!current()||!await SoohoDrums.review(draft,{...drumReview(mode,current,progress),destination:'확인하고 GP 만들기'})||!current()){progress('제작을 취소했습니다.');return;}
+      if(!current()||!await SoohoDrums.review(draft,{...drumReview(current,progress),destination:'확인하고 GP 만들기'})||!current()){progress('제작을 취소했습니다.');return;}
       bytes=SoohoDrums.toGP(draft,window.alphaTab);
       if(draft.once)drumDone(draft,rows,bytes);
       summary=draft.bars.length+'마디 · 드럼 초안 · '+draft.verification.label;

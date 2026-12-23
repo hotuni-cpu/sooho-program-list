@@ -70,7 +70,10 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
     r=await run({mode:'step'});console.log('단계',r.sent.slice(0,4),r.checks.slice(0,6),r.note,r.ms+'ms');
     assert.ok(r.sent.every(s=>s.n<=12&&s.empty));assert.equal(r.sent[0].first,1);assert.equal(r.added.bars.length,109);
     assert.match(r.note,/일치한 마디 108 \/ 109/);assert.match(r.note,/다르다고 본 마디 · 20\n?/);
+    await p.locator('.drumOnce button').click();
+    r=await run({mode:'device'});console.log('엔진',r.sent,r.checks,r.note,r.ms+'ms');
+    assert.deepEqual([r.sent,r.checks,r.pairs],[[],[],[]],'드럼 전용 엔진은 AI 를 부르지 않는다');assert.equal(r.added.bars.length,109);assert.match(r.note,/드럼 전용 엔진/);
     assert.deepEqual(errors,[]);
-    console.log('PASS 드럼 네 가지 방식');
+    console.log('PASS 드럼 다섯 가지 방식');
   }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

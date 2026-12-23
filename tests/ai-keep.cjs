@@ -9,7 +9,7 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
         if(q.startsWith('?'))return Response.json({items:Object.entries(cloud).map(([name,d])=>({name,size:d.byteLength})),cursor:null});
         return new Response(cloud[decodeURIComponent(q.slice(1))]);}
       if(!u.startsWith('http://127.0.0.1:47863/'))return f0(u,o);
-      const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true};if(!body.bars)return Response.json(ok);
+      const body=JSON.parse(o.body||'{}'),ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true,wholePages:true};if(body.whole){asked.push(Array.from({length:body.images.length*4},(_,i)=>i+1));return Response.json({...ok,tempo:100,meters:[],systems:null,bars:asked.at(-1).map(i=>'1:36+49 '+(5+i%4)+':38')});}if(!body.bars)return Response.json(ok);
       if(failFrom&&asked.length>=failFrom)return Response.json({ok:false,error:'구독 사용량 확인'},{status:400});
       asked.push(body.bars.map(b=>b.bar));return Response.json({...ok,bars:body.bars.map(({bar})=>({bar,sure:true,edits:[{slot:1,ids:[36,49]},{slot:5+bar%4,ids:[38]}]}))});};
     ProofLearning.pair=async()=>({ok:true});
@@ -19,22 +19,22 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
       return new File([await new Promise(r=>c.toBlob(r))],'드럼'+seed+'-'+n+'.png',{type:'image/png'});}));
     window.go=(files)=>{window.got=[];window.job=viewerTest.S.convertToGp(files,false,{fresh:true,forceDrum:true,uploadPart:'드럼',part:async bytes=>{got.push(new Uint8Array(bytes));return true;}});};
   });
-  const pick=async(use=true)=>{const d=p.locator('dialog.gpBrief[open]');await d.locator('[data-mode=once]').waitFor();if(!use)await d.locator('.resume input').uncheck();await d.locator('[data-mode=once]').click();};
+  const pick=async(use=true,mode='once')=>{const d=p.locator('dialog.gpBrief[open]');await d.locator('[data-mode='+mode+']').waitFor();if(!use)await d.locator('.resume input').uncheck();await d.locator('[data-mode='+mode+']').click();};
   const use=async(how='use')=>{const q=p.locator('dialog.guitarContinue[open] [data-action='+how+']');await q.waitFor();await q.click();};
-  const end=async()=>{await p.waitForFunction(()=>got.length===1);await p.evaluate(()=>job);await p.evaluate(()=>document.querySelector('.drumOnce button')?.click());return p.evaluate(async()=>({asked:asked.splice(0),hits,gp:await UploadProof.keep.text(JSON.stringify(viewerTest.AT.importer.ScoreLoader.loadScoreFromBytes(got[0],new viewerTest.AT.Settings()).tracks[0].staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(x=>x.notes.map(n=>n.percussionArticulation))))))}));};
+  const end=async()=>{const yes=p.getByRole('button',{name:'검수한 드럼 파트 적용'});for(let i=0;i<400&&!await p.evaluate(()=>got.length===1);i++){if(await yes.count()&&await yes.isVisible())await yes.click();await p.waitForTimeout(100);}await p.waitForFunction(()=>got.length===1);await p.evaluate(()=>job);await p.evaluate(()=>document.querySelector('.drumOnce button')?.click());return p.evaluate(async()=>({asked:asked.splice(0),hits,gp:await UploadProof.keep.text(JSON.stringify(viewerTest.AT.importer.ScoreLoader.loadScoreFromBytes(got[0],new viewerTest.AT.Settings()).tracks[0].staves[0].bars.map(b=>b.voices.map(v=>v.beats.map(x=>x.notes.map(n=>n.percussionArticulation))))))}));};
   // 1. 두 번째 묶음에서 끊기고 중지 → 다시 하면 받은 64마디는 묻지 않는다
-  await p.evaluate(async()=>{window.A=await make(1);failFrom=1;go(A);});await pick();await p.locator('#workTray.need').waitFor();await p.locator('#workTray').click();await p.locator('dialog.gpBrief[open] .top button').first().click();await p.evaluate(()=>job);
+  await p.evaluate(async()=>{window.A=await make(1);failFrom=1;go(A);});await pick(true,'fast');await p.locator('#workTray.need').waitFor();await p.locator('#workTray').click();await p.locator('dialog.gpBrief[open] .top button').first().click();await p.evaluate(()=>job);
   assert.deepEqual(await p.evaluate(()=>asked.splice(0).map(x=>x.length)),[64]);
-  await p.evaluate(()=>{failFrom=0;go(A);});await pick();const one=await end();console.log('이어 받기',one.asked.map(x=>x[0]+'~'+x.at(-1)));assert.deepEqual(one.asked.map(x=>[x[0],x.length]),[[65,8]]);
+  await p.evaluate(()=>{failFrom=0;go(A);});await pick(true,'fast');const one=await end();console.log('이어 받기',one.asked.map(x=>x[0]+'~'+x.at(-1)));assert.deepEqual(one.asked.map(x=>[x[0],x.length]),[[65,8]]);
   // 2. 같은 원본(이름만 다름): AI 도 읽기도 없이 바로
-  await p.evaluate(()=>{window.B=A.map((f,i)=>new File([f],'다른이름'+i+'.png',{type:f.type}));window.reads=0;const f=SoohoDrums.files;SoohoDrums.files=(...a)=>{reads++;return f(...a);};window.t0=performance.now();go(B);});await pick();await use();const two=await end();
+  await p.evaluate(()=>{window.B=A.map((f,i)=>new File([f],'다른이름'+i+'.png',{type:f.type}));window.reads=0;const f=SoohoDrums.files;SoohoDrums.files=(...a)=>{reads++;return f(...a);};window.t0=performance.now();go(B);});await pick(true,'fast');await use();const two=await end();
   assert.deepEqual(two.asked,[]);assert.equal(await p.evaluate(()=>reads),0);assert.equal(two.gp,one.gp);console.log('꺼내기만',await p.evaluate(()=>Math.round(performance.now()-t0)),'ms');
   // 3. 다른 악보는 새로, 끄면 새로
   await p.evaluate(async()=>{window.C=await make(2,2);go(C);});await pick();const three=await end();assert.deepEqual(three.asked.map(x=>x.length),[8]);
   await p.evaluate(()=>go(A));await pick(false);const four=await end();assert.equal(four.asked.flat().length,72);
-  // 4. 이 판 전에 만들어 학습 보관함에 올라가 있던 것: 원본 내용이 같을 때만 꺼낸다
-  await p.evaluate(async()=>{window.D=await make(3,2);window.E=await make(4,2);cloud['learnpair__unverified__20261223125500__곡_드럼__ai.gp']=got[0].buffer;for(let i=0;i<2;i++)cloud['learnpair__unverified__20261223125500__곡_드럼__original'+(i+1)+'.png']=await D[i].arrayBuffer();go(D);});await pick();await use();const five=await end();
-  assert.deepEqual(five.asked,[]);assert.equal(five.gp,four.gp);const h=five.hits;await p.evaluate(()=>go(D));await pick();await use();const six=await end();assert.deepEqual([six.asked,six.hits],[[],h],'두 번째는 서버도 찾지 않는다');
+  // 4. 「한 번에」는 새 방식(쪽을 통째로)으로 만든 것만 꺼낸다. 전에 마디로 잘라 만든 결과는 쓰지 않고 새로 만든다
+  await p.evaluate(async()=>{window.D=await make(3,2);window.E=await make(4,2);go(D);});await pick();const five=await end();assert.equal(five.asked.flat().length,8);
+  await p.evaluate(()=>go(D));await pick();await use();const six=await end();assert.deepEqual([six.asked,six.gp],[[],five.gp]);
   await p.evaluate(()=>go(E));await pick();assert.equal((await end()).asked.flat().length,8);
   // 5. 「AI로 새로 만들기」를 고르면 새로 부르고, 창을 닫으면 아무것도 하지 않는다
   await p.evaluate(()=>go(A));await pick();await use('new');assert.equal((await end()).asked.flat().length,72);

@@ -107,3 +107,22 @@ for part in api['SCORE_PARTS']:
         except ValueError: continue
         raise AssertionError(broken)
 print('PASS upload proof verdicts and invalid inputs')
+
+# AI 결과 보관함: 제 폴더에만, 열쇠가 바를 때만 쓰고 그대로 꺼낸다.
+import tempfile,json
+with tempfile.TemporaryDirectory() as t:
+    api['keep'].__globals__['KEEP']=t+'/ai-results'
+    k='ab'*32
+    assert api['keep'](dict(op='get',key=k))['data'] is None
+    text=json.dumps(dict(title='드럼',bytes='AAEC'))
+    assert api['keep'](dict(op='put',key=k,data=text))['ok']
+    assert api['keep'](dict(op='get',key=k))['data']==text
+    assert [p.name for p in Path(t,'ai-results').iterdir()]==[k+'.json']
+    for bad in [dict(op='put',key='../x',data='{}'),dict(op='put',key=k.upper(),data='{}'),dict(op='put',key=k,data='[1]'),dict(op='put',key=k,data='x'),dict(op='rm',key=k),[]]:
+        try:
+            api['keep'](bad)
+        except ValueError:
+            continue
+        raise AssertionError('keep accepted bad input')
+    assert api['keep'](dict(op='get',key=k))['data']==text
+print('PASS AI result shelf')

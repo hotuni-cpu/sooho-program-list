@@ -576,13 +576,17 @@ async function inspectDraft(m,work){
   box.innerHTML='<b>드럼 악보 자동 재검사</b><p role="status"></p><button type="button" style="padding:10px 22px;border-radius:9px;background:#ffefee;border:1px solid #ba3930;color:#97231c">중지</button> <small>재검사를 멈추고 초안을 남깁니다.</small>';
   const button=box.querySelector('button'),label=box.querySelector('p'),state={full:true};
   button.onclick=()=>{state.stop=m.stopped=true;button.disabled=true;label.textContent='재검사 중지 · 남은 줄은 한 번만 읽고 있습니다.';};
-  box.oncancel=e=>{e.preventDefault();button.click();};
+  box.oncancel=e=>{e.preventDefault();if(!button.hidden)button.click();};
+  if(m.mode==='once'||m.mode==='preview'){
+    state.stop=true;button.hidden=box.querySelector('small').hidden=true;
+    box.querySelector('b').textContent='드럼 악보의 마디 자리를 찾는 중';
+  }
   document.body.append(box);
   try{
     box.showModal();
     await work(async(...args)=>{
       for(const step of passes(state,m,...args)){
-        if(!state.stop)label.textContent=step;
+        if(!state.stop||button.hidden)label.textContent=step;
         await new Promise(resolve=>setTimeout(resolve,12));
       }
     });
@@ -1612,13 +1616,30 @@ async function onceDone(m,originals,bytes){
   d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();
   document.body.append(d);d.showModal();
 }
+const drumChoices=
+    '<p style="margin:0 0 10px"><button data-mode="once">AI 한 번에 모드</button><br><small>악보 전체를 AI에게 넘기고, 받은 악보를 고치거나 대조하지 않고 그대로 붙입니다. 끝나면 원본과 받은 악보 두 개를 수호의 잠긴 학습 보관함(R2)에 올립니다. 틀린 음이 남을 수 있습니다.</small></p>'+
+    '<p style="margin:0 0 10px"><button data-mode="loop">AI 반복 검수 시작</button><br><small>원본과 저장한 GP를 마디별로 대조하고, 모든 마디가 일치할 때까지 되풀이합니다.</small></p>'+
+    '<small>둘 다 마디 이미지를 PC 아스트라를 통해 OpenAI에 전송하고 구독 사용량을 씁니다.</small>';
+/* 방식은 악보를 읽기 전에 먼저 고른다 (2026-12-23 수호, 자동 재검사 창을 보고 「이게 아직 살아있어''」).
+   한 번에 모드는 마디 자리만 찾고 재검사를 하지 않는다. */
+function chooseMode(){
+  return new Promise(resolve=>{
+    const d=document.createElement('dialog');d.className='drumMode';
+    d.style.cssText='border:1px solid #b3caa8;border-radius:16px;padding:20px;width:min(600px,88vw);color:#18391f;background:#fff';
+    d.innerHTML='<b>드럼 악보를 어떻게 만들까요?</b><p></p>'+drumChoices+'<p style="margin-bottom:0"><button>취소</button></p>';
+    for(const b of d.querySelectorAll('button')){
+      b.style.cssText='padding:10px;border:1px solid #9eb998;border-radius:9px;cursor:pointer'+(b.dataset.mode?';font-weight:700':'')+(b.dataset.mode==='once'?';background:#c9f58f':'');
+      b.onclick=()=>d.close(b.dataset.mode||'');
+    }
+    d.onclose=()=>{d.remove();resolve(d.returnValue);};
+    document.body.append(d);d.showModal();
+  });
+}
 async function verifyPart(m,options){
   const d=document.createElement('dialog');
   d.style.cssText='border:1px solid #b3caa8;border-radius:16px;padding:20px;width:min(600px,88vw);color:#18391f';
   d.innerHTML='<b>드럼 악보 · AI 제작과 검수</b><p role="status"></p>'+
-    '<p style="margin:0 0 10px"><button data-mode="once">AI 한 번에 모드</button><br><small>악보 전체를 AI에게 넘기고, 받은 악보를 고치거나 대조하지 않고 그대로 붙입니다. 끝나면 원본과 받은 악보 두 개를 수호의 잠긴 학습 보관함(R2)에 올립니다. 틀린 음이 남을 수 있습니다.</small></p>'+
-    '<p style="margin:0 0 10px"><button data-mode="loop">AI 반복 검수 시작</button><br><small>원본과 저장한 GP를 마디별로 대조하고, 모든 마디가 일치할 때까지 되풀이합니다.</small></p>'+
-    '<small>둘 다 마디 이미지를 PC 아스트라를 통해 OpenAI에 전송하고 구독 사용량을 씁니다.</small><p style="margin-bottom:0"><button>중지</button> <button disabled>파트 적용 보류</button></p>';
+    drumChoices+'<p style="margin-bottom:0"><button>중지</button> <button disabled>파트 적용 보류</button></p>';
   const [once,start,stop,apply]=d.querySelectorAll('button'),label=d.querySelector('p');
   for(const b of [once,start,stop,apply])b.style.cssText='padding:10px;border:1px solid #9eb998;border-radius:9px;cursor:pointer';
   stop.style.color='#ad2316';once.style.background='#c9f58f';once.style.fontWeight=start.style.fontWeight='700';
@@ -1688,6 +1709,7 @@ async function verifyPart(m,options){
     if(d.open)d.close();
   };
   document.body.append(d);d.showModal();
+  if(m.mode==='once')once.click();else if(m.mode==='loop')start.click();
   return new Promise(resolve=>{d.onclose=()=>{ctl.abort();d.remove();resolve(d.returnValue==='ok'&&!partHold(m));};});
 }
 
@@ -1956,9 +1978,9 @@ async function review(m,options={}){
 async function probe(file,loadPDF){
   return files([file],loadPDF,true);
 }
-async function files(input,loadPDF,inspect=false){
+async function files(input,loadPDF,inspect=false,mode=''){
   let label='';
-  const m=draft(input[0].name.replace(/\.[^.]+$/,'').replace(/\s*드럼\s*(?:커버|악보).*$/i,'').trim()||'드럼');
+  const m=draft(input[0].name.replace(/\.[^.]+$/,'').replace(/\s*드럼\s*(?:커버|악보).*$/i,'').trim()||'드럼');if(mode)m.mode=mode;
   const c=document.createElement('canvas'),ctx=c.getContext('2d',{willReadFrequently:true});
   function size(w,h){
     const k=Math.min(1,2400/w,3500/h);
@@ -2242,5 +2264,5 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
   return null;
 }
 
-root.SoohoDrums={onceDone,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

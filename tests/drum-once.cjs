@@ -33,14 +33,16 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
             return true;}});
         })().catch(e=>{window.__err=e.message;});
       },plan);
-      const once=p.locator('button[data-mode=once]');await once.waitFor({timeout:150000});
+      const once=p.locator('button[data-mode=once]');await once.waitFor({timeout:20000});   // 읽기 전에 먼저 묻는다
       if(process.env.SHOT&&!plan.fail)await p.screenshot({path:process.env.SHOT});
+      await p.evaluate(()=>{window.heads=[];new MutationObserver(()=>document.querySelectorAll('dialog').forEach(d=>{const t=d.innerText;if(/재검사/.test(t))heads.push(t.slice(0,80));})).observe(document.body,{childList:true,subtree:true,characterData:true});window.t0=performance.now();});
       await once.click();
       await p.waitForSelector('.drumOnce',{timeout:60000});
-      return p.evaluate(()=>({sent,pairs,added:__added,err:window.__err,note:document.querySelector('.drumOnce').innerText}));
+      return p.evaluate(()=>({sent,pairs,added:__added,err:window.__err,note:document.querySelector('.drumOnce').innerText,heads,ms:Math.round(performance.now()-t0)}));
     };
     let r=await run({});
     console.log(r.sent,r.pairs,r.added.bars.length,r.added.tempo,'\n'+r.note);
+    console.log('걸린 시간',r.ms,'ms');assert.deepEqual(r.heads,[],'한 번에 모드에서는 재검사가 돌지 않는다');
     assert.deepEqual(r.sent.map(s=>[s.n,s.first]),[[64,1],[45,65]]);
     assert.ok(r.sent.every(s=>s.empty&&!s.paired),'프로그램 판독을 힌트로 주지 않는다');
     assert.equal(r.added.bars.length,109);assert.equal(r.added.pending,false);assert.equal(r.added.tempo,126);

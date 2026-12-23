@@ -1406,6 +1406,7 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></svg>
         저장
       </button>
+    <button class="btn" id="btnAiGp" type="button" title="AI로 만든 GP와 AI가 보낸 답 원본을 받아요">🤖 AI가 만든 GP 받기</button>
     <button class="btn doc-only" id="btnMp3" type="button" aria-expanded="false" aria-controls="mp3Pop" title="MP3 파일 열기">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>
       <span class="btn-text">MP3</span>
@@ -28985,6 +28986,12 @@ const GPV_BOOST = (() => {
         }catch(e){console.warn('저장해 둔 드럼',e);kept=null;}
         if(S.score!==target)return;
         if(kept){
+          progress.show(null);
+          const go=await keep.ask('드럼 '+kept.count+'마디',kept,mode);
+          if(S.score!==target||go!=='use'&&go!=='new')return;
+          if(go==='new')kept=null;
+        }
+        if(kept){
           progress.show(null);await restBeforeAttach(target);if(S.score!==target)return;
           const bytes=new Uint8Array(kept.bytes);
           if(opt.part){progress.show('드럼 파트를 추가하는 중…',{phase:'merge'});progress.end(!!await opt.part(bytes,'드럼 '+kept.count+'마디','드럼',{printedBpm:kept.printedBpm,progress}));}
@@ -29006,7 +29013,7 @@ const GPV_BOOST = (() => {
         progress.show('드럼 GP에 원본을 넣는 중…',{phase:'pack'});
         const bytes=await gpAddSrc(SoohoDrums.toGP(m,AT),gpOriginal(files).files);
         const name=m.title+'.gp';
-        if(keepKey)keep.put(keepKey,{part:'드럼',mode,title:m.title,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm||0,bytes:new Uint8Array(bytes)}).catch(console.warn);
+        if(keepKey)keep.put(keepKey,{part:'드럼',mode,title:m.title,count:m.bars.length,printedBpm:m.manualBpm||m.printedBpm||0,proof:m.proofAI,bytes:new Uint8Array(bytes)}).catch(console.warn);
         if(opt?.part || opt?.swap){
           if(S.score!==target)return;
           if(opt.part){
@@ -32255,6 +32262,7 @@ const GPV_BOOST = (() => {
     setupEditor();
     $('btnSaveGp').addEventListener('click', e => { e.stopPropagation(); saveMenu(); });
     $('btnSaveGp').addEventListener('pointerdown', e => e.stopPropagation());
+    $('btnAiGp').addEventListener('click', async () => { try { await loadScriptOnce('upload-proof.js?v=a0073ab13c62','UploadProof'); await window.UploadProof.aiFiles(AT); } catch (e) { toast('AI 결과를 열지 못했어요 · ' + e.message, 6000); } });
     $('btnEdit').addEventListener('click', () => { neMode(!NE.on); });   // 「수정」 ↔ 「수정 그만」(끝내기만)
     $('btnEditOk').addEventListener('click', () => { if (!NE.on) return; SHA.force = true; neMode(false); try { fitMarksDone(); } catch (e) { /* 무시 */ } });   // 「✅ 수정 완료」: 끝내고 · 초록·주황 테두리 지우고 · 공유 악보에 올림   // (공유 자동 수정은 neMode 가 끝날 때 부름, 이 단추면 force) 「수정 완료」를 누르면 초록·주황 테두리를 모두 지운다 (2026-12-07 수호: 「수정이 끝나면 사라져야지 언제까지 봐야 해」)
     $('btnNeHist').addEventListener('click', () => { if (NE.histMode) neHistClose(); else neHistOpen(); });

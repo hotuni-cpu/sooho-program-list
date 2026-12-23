@@ -1,6 +1,6 @@
 /* V4 semantic score reconstruction. The output renderer never reads source pixels. */
 (function(root){'use strict';
-const V='4.4.87', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
+const V='4.4.88', E=()=>root.ScoreV3, clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), mid=a=>a.slice().sort((a,b)=>a-b)[a.length>>1], cx=b=>(b[0]+b[2])/2, cy=b=>(b[1]+b[3])/2, bw=b=>b[2]-b[0]+1,bh=b=>b[3]-b[1]+1, overlap=(a,b,p=0)=>a[0]<=b[2]+p&&a[2]>=b[0]-p&&a[1]<=b[3]+p&&a[3]>=b[1]-p;
 function runs(a,join=0){let o=[],s=-1,last=-1;for(let i=0;i<a.length;i++)if(a[i]){if(s<0)s=i;else if(i-last>join+1){o.push([s,last]);s=i;}last=i;}if(s>=0)o.push([s,last]);return o;}
 function boxUnion(a,b){return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])];}
 function pixels(g,w,h,x,y){return x>=0&&x<w&&y>=0&&y<h?g[y*w+x]:255;}
@@ -322,9 +322,10 @@ function leadOne(g,w,h,m){const E3=E();for(const s of m.staves){const G=s.gap;fo
  e.was=e.label;e.label='1'+e.label;e.box=[sx0,e.box[1],e.box[2],e.box[3]];e.x=(e.box[0]+e.box[2])/2;e.leadOne=true;if(ink>=G*.35)e.slideIn=true;}}}
 /* 꼬리를 숫자 1 로 읽지 않기: 맨 윗줄·맨 아랫줄의 가는 「1」 가운데, 제 자리에는 기둥이 없고 바로 왼쪽(0.4~1.2칸) 기둥이 그 줄 밖으로 뻗어 있으면 그 기둥의 꼬리다. */
 /* 「4」로 읽었지만 실제로는 깃발 큰 1 (V4.4.72, 2026-12-09 자습 (나) 보관함 곡 1x32awj 2쪽: 1 을 4 로 18번 읽음).
-   흐린 굵은 글꼴의 1 은 왼쪽 위 깃발이 커서 판별기가 4 와 헷갈린다(점수 0.75 아래, 차이 0.06 아래). 진짜 4 는 세로획 왼쪽 아래(높이 45~85%)에
+   흐린 굵은 글꼴의 1 은 왼쪽 위 깃발이 커서 판별기가 4 와 헷갈린다(점수 0.8 아래). 14·20px 독립 합성 표본에서 1 오판 차이가 0.061~0.064였고
+   진짜 4 는 0.20 이상이었다. 차이 상한을 0.07로 넓히되 아래 원본 픽셀 조건은 그대로 지킨다. 진짜 4 는 세로획 왼쪽 아래(높이 45~85%)에
    가로획·빗금 잉크가 있고(12개 넘음) 폭도 넓다(높이의 0.7 넘음). 좁고 그 자리가 비었으면 1. 기둥 지우기 전 그림(gr)으로 잰다 */
-function oneNot4(g,w,h,m){for(const s of m.staves){for(const d of m.digits){if(d.reject||d.ignored||d.verified||!d.box||String(d.label)!=='4'||(d.score||0)>=.8||(d.margin||0)>=.06||d.y<s.top-.1||d.y>s.bot+.1)continue;
+function oneNot4(g,w,h,m){for(const s of m.staves){for(const d of m.digits){if(d.reject||d.ignored||d.verified||!d.box||String(d.label)!=='4'||(d.score||0)>=.8||(d.margin||0)>=.07||d.y<s.top-.1||d.y>s.bot+.1)continue;
  const x0=Math.round(d.box[0]),x1=Math.round(d.box[2]),y0=Math.round(d.box[1]),y1=Math.round(d.box[3]),H=y1-y0+1,W=x1-x0+1;if(W/H>=.65||H<s.gap*.45)continue;
  const cols=[];for(let x=x0;x<=x1;x++){let n=0;for(let y=y0;y<=y1;y++)if(pixels(g,w,h,x,y)<150)n++;cols.push(n);}const mx=Math.max(...cols);if(mx<H*.5)continue;let sl=x0;while(sl<x1&&cols[sl-x0]<mx*.6)sl++;
  let low=0;for(let y=y0+Math.floor(H*.45);y<=y0+Math.floor(H*.85);y++)for(let x=x0;x<sl-1;x++)if(pixels(g,w,h,x,y)<150)low++;

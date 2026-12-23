@@ -25,7 +25,7 @@ for(const a of after){assert.equal(a.recovered,a.recoveredRight);assert.equal(a.
 const [rest,noRest,qRest]=after;assert.equal(rest.extra,0);assert.equal(noRest.eighthTruth,0);assert.equal(qRest.eighthTruth,0);assert.equal(noRest.recovered,0);assert.equal(qRest.recovered,0);assert.equal(noRest.extra,0);assert.equal(qRest.extra,0);
 if(base){assert(rest.eighthFound>=base[0].eighthFound);assert(rest.correct>=base[0].correct);for(let i=0;i<after.length;i++){assert(after[i].extra<=base[i].extra);assert(after[i].eighthFalse<=base[i].eighthFalse);}}
 const loader=fs.readFileSync(path.resolve(__dirname,'../tabscan.js'),'utf8');
-assert(loader.includes("score-v4.js?v=8db138fadab8"));
+assert(loader.includes("score-v4.js?v=60537a2df95b"));
 for(const file of ['viewer.html','capture7.html','mp3tab.html'])
- assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=63e2adad32a4'),file+' cache key');
+ assert(fs.readFileSync(path.resolve(__dirname,'..',file),'utf8').includes('tabscan.js?v=3837f9a2c921'),file+' cache key');
 

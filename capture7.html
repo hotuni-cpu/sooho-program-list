@@ -2216,6 +2216,7 @@ async function redrawDrums(my,o){
     await loadAT();
     if(my!==rebuildN || (o.review && !o.review.current()))return;
     const bytes=SoohoDrums.toGP(m,window.alphaTab);
+    if(o.review)SoohoDrums.keepGP(m,bytes).catch(console.warn);
     setSt('기타프로 드럼 오선을 새로 그리고 있어요…',92);
     const pages=await drawNew(bytes,+radio('bars')||4,{drums:true,title:o.showTitle?m.title:'',artist:o.showArtist?$('artist').value.trim():''});
     if(my!==rebuildN)return;
@@ -2266,6 +2267,7 @@ async function makeDrumGP(stage5,returnOnly=false){
       await loadAT();
       if(id!==S.capId)return;
       bytes=SoohoDrums.toGP(m,window.alphaTab);verification=m.verification;count=m.bars.length;printedBpm=m.manualBpm||m.printedBpm;
+      if(!returnOnly)SoohoDrums.keepGP(m,bytes).catch(console.warn);
       if(!returnOnly&&m.once)drumDone(m,stage5?S.lines:S.systems.filter(x=>x.on),bytes);
       if(!returnOnly&&stage5){
         // 화면의 악보와 PDF 도 방금 만든 GP 와 같은 내용으로 바꾼다

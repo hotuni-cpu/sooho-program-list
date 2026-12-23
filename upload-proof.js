@@ -269,7 +269,7 @@ function guitarPanel(d,part,count,label=i=>i+1){
         <button type="button" data-mode="fast" autofocus><strong>빠른 제작 · 추천</strong><span class="sub">AI 재대조를 건너뛰고 기기에서 마디 수·박자·줄·프렛을 검사합니다. GP 초안을 내려받거나 같은 초안에서 정밀 검수를 이어가세요.</span><span class="go">초안 만들기 →</span></button>
         <button type="button" data-mode="smart"><strong>정밀 제작</strong><span class="sub">전체 1차 검사 후 박자·줄·프렛이 일치하고 경고가 없는 단음·화음·쉼표는 통과합니다. 의심 마디와 특수 주법만 원본과 대조합니다. PC에서는 초안을 보관하고 미해결 마디만 확대 대조합니다. 통과하거나 중지할 때까지 재시도하며 구독 사용량이 계속 소모됩니다.</span><span class="go">정밀 제작 시작 →</span></button>
         <button type="button" data-mode="step"><strong>AI 단계 모드</strong><span class="sub">마디 번호로 몇 마디인지 먼저 센 뒤, 첫 마디부터 12마디씩 AI가 읽고 마디마다 원본과 대조합니다. 통과한 마디는 초록불이 켜지고 다시 손대지 않습니다. 틀린 마디만 다시 읽습니다. 끊겨도 초록불 다음부터 이어집니다.</span><span class="go">1마디부터 시작 →</span></button>
-        <button type="button" data-mode="once"><strong>AI 한 번에 모드</strong><span class="sub">악보 전체를 한 번에 AI에게 넘기고, 받은 악보를 고치거나 대조하지 않고 그대로 붙입니다. 끝나면 원본과 받은 악보 두 개를 수호의 잠긴 학습 보관함(R2)에 올립니다. 틀린 음이 남을 수 있습니다.</span><span class="go">한 번에 받기 →</span></button>
+        <button type="button" data-mode="once"><strong>AI 한 번에 모드</strong><span class="sub">원본 악보를 자르지 않고 통째로 AI에게 주고, AI가 적은 악보를 GP로 받습니다. 프로그램이 읽은 것은 섞지 않습니다. 끝나면 GP 파일을 바로 받을 수 있습니다. 끝나면 원본과 받은 악보 두 개를 수호의 잠긴 학습 보관함(R2)에 올립니다. 틀린 음이 남을 수 있습니다.</span><span class="go">한 번에 받기 →</span></button>
         <button type="button" data-mode="device" hidden><strong>드럼 전용 엔진</strong><span class="sub"></span><span class="go">엔진으로 만들기 →</span></button>
       </div>
       <div class="sub">빠른 초안은 직접 확인한 경우에만 사용합니다. 판독 차이는 학습 참고용으로, AI 원본 대조를 통과한 결과는 검증 기록으로 따로 저장합니다.</div>
@@ -352,8 +352,8 @@ function guitarPanel(d,part,count,label=i=>i+1){
   // 한마디씩 모드: 끝낸 마디 수로 진행을 보이고, 이 기기에서 한 마디에 걸린 시간으로 남은 시간을 셈한다.
   let byBar=null;
   function showBars(){
-    const {total,done,left,since:at,size=1,key='bar',base=14}=byBar,each=speed[key]>.5?speed[key]:base;
-    q('.overall b').textContent=done+' / '+total+'마디';
+    const {total,done,left,since:at,size=1,key='bar',base=14,unit='마디'}=byBar,each=speed[key]>.5?speed[key]:base;
+    q('.overall b').textContent=done+' / '+total+unit;
     if(!halted){
       const rest=Math.max(5,left*each-Math.min(each*size*.95,(Date.now()-at)/1000));
       q('.overall span').textContent=left?'남은 약 '+(rest<55?Math.ceil(rest/5)*5+'초':rest<5400?Math.ceil(rest/60)+'분':(rest/3600).toFixed(1)+'시간'):'';
@@ -557,10 +557,10 @@ async function aiFiles(a){
     p.style.whiteSpace='pre-line';
     p.textContent=[modeText(r.mode)+(r.count?' · '+r.count+'마디':'')+' · '+stamp.toLocaleString('ko-KR'),
       A.length?'AI가 답한 마디 '+(A.length-no.length)+(r.count?' / '+r.count:'')+who(r):'AI의 답 원본이 남지 않은 예전 결과입니다. 어느 마디가 AI 것인지 알 수 없습니다.',
-      no.length?'AI가 확실하지 않다고 한 마디 · '+list(no)+'\n이 마디는 프로그램이 읽은 것입니다.':'',mine.length?'프로그램이 읽은 대로 둔 마디 · '+list(mine):''].filter(Boolean).join('\n');
+      no.length?'AI가 확실하지 않다고 한 마디 · '+list(no)+(r.proof.pages?'\n이 마디는 쉼표로 비워 두었습니다.':'\n이 마디는 프로그램이 읽은 것입니다.'):'',mine.length?'프로그램이 읽은 대로 둔 마디 · '+list(mine):''].filter(Boolean).join('\n');
     row.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin-top:9px';
     if(r.bytes)row.append(btn('GP 받기',()=>save(r.bytes,(r.mode==='pdf-gp'?plain(r.title):name)+'.gp','application/octet-stream'),true));
-    if(A.length&&r.part==='드럼')row.append(btn('AI 답만으로 만든 GP',()=>{try{save(root.SoohoDrums.answersGP(plain(r.title),A,r.count,r.proof.bpm,a),name+' AI답만.gp','application/octet-stream');}catch(e){p.textContent+='\nGP 만들기 실패 · '+e.message;}}));
+    if(A.length&&r.part==='드럼'&&!r.proof.pages)row.append(btn('AI 답만으로 만든 GP',()=>{try{save(root.SoohoDrums.answersGP(plain(r.title),A,r.count,r.proof.bpm,a),name+' AI답만.gp','application/octet-stream');}catch(e){p.textContent+='\nGP 만들기 실패 · '+e.message;}}));
     if(A.length)row.append(btn('AI 답 원본 받기',()=>save('\ufeff'+[plain(r.title)+' · '+r.part+' · '+modeText(r.mode),'받은 때 '+new Date(r.proof.at||r.at).toLocaleString('ko-KR')+who(r),'',
       ...A.map(([i,x])=>(i+1)+'마디 · '+(x===null?'확실하지 않음':Array.isArray(x)?root.SoohoDrums.slotText(x):String(x))),...(r.proof.raw?['','── 받은 그대로 ──',JSON.stringify(r.proof.raw)]:[])].join('\r\n'),name+' AI답.txt','text/plain;charset=utf-8')));
     box.append(t,p,row);d.append(box);
@@ -613,10 +613,8 @@ async function pdfOnce(a,file,part,current){
          !score.tracks[0].staves.some(st=>st.bars.some(b=>b.voices.some(v=>v.beats.some(bt=>bt.notes.length)))))throw Error();
     }catch(_){throw Error('선택한 파트의 GP 파일을 받지 못했습니다. 기존 악보를 유지합니다.');}
     const title=result.filename.slice(0,-3),count=score.masterBars.length;
-    const download=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
-    download.href=url;download.download=result.filename;document.body.append(download);download.click();download.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),60000);
-    if(model)keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
+    saveGP(bytes,title);
+    if(model)await keep.put(key,{mode:'pdf-gp',part,title,count,bytes}).catch(console.warn);
     if(model)root.ProofLearning?.pair?.(title,[file],bytes)?.then(r=>{
       if(!r?.ok)console.warn('학습 자료 저장 실패',r?.why);
     }).catch(console.warn);
@@ -632,6 +630,7 @@ function choosePart(part,words={}){
     d.querySelector('.part').textContent=part;const again=d.querySelector('.resume input');
     d.querySelector('.choose section').hidden=true;
     if(words.pdf){
+      d.querySelector('[data-mode=once] strong').textContent='AI 한 번에 모드 · PDF → 제목.gp';
       d.querySelector('[data-mode=once] .sub').textContent='PDF 원본을 PC 도우미에 한 번 보내고 제목.gp로 받습니다. 아스트라는 원본의 전체 페이지를 열어 보고 클로드는 PDF를 첨부받습니다. 원본과 GP는 잠긴 학습 보관함에도 저장합니다.';
       d.querySelector('.notice').textContent='AI 한 번에 모드는 원본 PDF를 도우미에 보냅니다. 선택한 AI에 따라 OpenAI에 전체 페이지 이미지 또는 Anthropic에 PDF와 페이지 이미지가 전송되며 구독 사용량이 소모됩니다. 다른 AI 모드는 마디 이미지와 음표 정보를 전송합니다.';
     }
@@ -648,14 +647,64 @@ function choosePart(part,words={}){
     document.body.append(d);d.showModal();
   });
 }
-function partRun(part,mode,count,current){
+/* 「AI 한 번에」: 악보 쪽을 자르지 않고 통째로 AI 에게 주고, AI 가 적은 악보 전체를 받는다. 모든 악기가 이것 하나를 쓴다.
+   (2026-12-24 수호: 「pdf파일을 그냥 ai한테 주라는거야」 「그 gp파일을 받아와서 다운받을수 있게 저장하라는거야」) */
+const PAGE_MAX=2576;
+function pageImage(c){
+  const k=Math.min(1,PAGE_MAX/Math.max(c.width,c.height)),out=document.createElement('canvas');
+  out.width=Math.round(c.width*k);out.height=Math.round(c.height*k);
+  const x=out.getContext('2d');x.fillStyle='white';x.fillRect(0,0,out.width,out.height);x.imageSmoothingQuality='high';x.drawImage(c,0,0,out.width,out.height);
+  let url='';for(const q of [.94,.88,.8,.7,.55])if((url=out.toDataURL('image/jpeg',q)).length<1390000)break;
+  out.width=out.height=1;return url;
+}
+async function askPages(send,session,part,images,strings){
+  const r=await send({whole:'pages',part,images,...(part==='bass'?{strings:strings||4}:{})},session);
+  if(!Array.isArray(r?.bars)||!r.bars.length)throw Error('AI가 보낸 악보를 읽을 수 없습니다. 다시 받아 주세요');
+  return r;
+}
+const oldHelper='새 PC 도우미가 필요합니다. 도우미 창을 닫고 start-astra 를 다시 실행한 뒤 「다시 연결」을 눌러 주세요.';
+// AI 가 적은 글만으로 GP 를 쓴다. 옮길 수 없는 마디는 다른 것으로 채우지 않고 쉼표로 비워 두고 알린다.
+function pagesGp(a,original,reply,kind){
+  const cfg=new a.Settings(),loader=a.importer.ScoreLoader,old=loader.loadScoreFromBytes(original,cfg),from=old.tracks[0],staff=from.staves[0],n=reply.bars.length;
+  const meter=i=>{let m=[4,4];for(const [at,p,q] of reply.meters||[])if(at<=i+1)m=[p,q];return m;};
+  const quiet=i=>{const [p,q]=meter(i);return ':'+q+' '+Array(p).fill('r').join(' ');};
+  const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],tunes=staff.stringTuning?.tunings||[];
+  let base=old;
+  const words=staff.bars.some(b=>b.voices.some(v=>v.beats.some(x=>x.lyrics?.some(t=>t))))&&old.masterBars.length!==n;
+  if(old.masterBars.length!==n){
+    base=loader.loadAlphaTex('\\tempo '+(reply.tempo||old.tempo||120)+' '+(tunes.length?'\\tuning '+tunes.map(t=>names[t%12]+(Math.floor(t/12)-1)).join(' ')+' ':'')+'. '+Array.from({length:n},(_,i)=>'\\ts '+meter(i).join(' ')+' '+quiet(i)).join(' | '),cfg);
+    const to=base.tracks[0],s=to.staves[0];
+    for(const k of ['title','subTitle','artist','album','words','music','tab'])base[k]=old[k];
+    for(const k of ['name','shortName','color','playbackInfo'])to[k]=from[k];
+    for(const k of ['stringTuning','capo','transpositionPitch','displayTranspositionPitch','showTablature','showStandardNotation','showSlash','showNumbered'])if(k in staff)s[k]=staff[k];
+    for(const b of s.bars){b.clef=staff.bars[0].clef;b.keySignature=staff.bars[0].keySignature;}
+  }else{
+    from.staves.length=1;
+    base.masterBars.forEach((m,i)=>{if(reply.meters?.length)[m.timeSignatureNumerator,m.timeSignatureDenominator]=meter(i);});
+  }
+  const auto=base.masterBars[0].tempoAutomations?.[0];if(reply.tempo&&auto)auto.value=reply.tempo;
+  const blank=new a.exporter.Gp7Exporter().export(base,cfg),empty=[],text=reply.bars.map((t,i)=>t==='?'||!t?(empty.push(i),quiet(i)):t);
+  for(;;){
+    const made=wholeGp(a,blank,text,false,null,null,null,true,kind),bad=made.issues.map(([id])=>id-1).filter(i=>!empty.includes(i));
+    if(made.bytes&&!bad.length)return {bytes:made.bytes,empty:empty.sort((p,q)=>p-q),count:n,words};
+    if(!bad.length)throw Error('AI가 보낸 악보를 악보 파일로 옮기지 못했습니다');
+    for(const i of bad){empty.push(i);text[i]=quiet(i);}
+  }
+}
+function saveGP(bytes,name){
+  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+  link.download=String(name||'AI 악보').replace(/\.(pdf|png|jpe?g|gp)$/i,'').replace(/[\\/:*?"<>|]/g,'_')+'.gp';
+  link.href=url;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+function partRun(part,mode,count,current,unit='마디'){
   const d=document.createElement('dialog'),ctl=new AbortController(),panel=guitarPanel(d,part,count);
   const read=new Set(),done=new Set(),held=new Set();let active=[],size=1;
+  if(unit!=='마디')d.querySelector('.part').textContent=part+' · 원본 '+count+unit;
   const paint=()=>panel.paint(read,done,active,held,'');
   const api={
     signal:ctl.signal,done,held,
     alive:()=>d.open&&!ctl.signal.aborted&&(!current||current()),
-    say:(text,state='running')=>panel.status(text,state,active.length?active[0]+1+(active.length>1?'~'+(active.at(-1)+1):'')+'마디':'준비'),
+    say:(text,state='running')=>panel.status(text,state,active.length?active[0]+1+(active.length>1?'~'+(active.at(-1)+1):'')+unit:'준비'),
     log:panel.log,waiting:panel.wait,
     pause:ms=>new Promise(res=>{const end=()=>{clearTimeout(t);ctl.signal.removeEventListener('abort',end);res();},t=setTimeout(end,ms);ctl.signal.addEventListener('abort',end,{once:true});}),
     mark(ids,state){
@@ -665,12 +714,12 @@ function partRun(part,mode,count,current){
         if(state==='fix'){held.add(i);done.delete(i);}
       }
       if(state==='now'){active=[...ids];size=ids.length||1;}else active=active.filter(i=>!ids.includes(i));
-      panel.bars({total:count,done:done.size,left:count-done.size,size,key:mode==='step'?'bar':'once',base:mode==='step'?14:3});paint();
+      panel.bars({total:count,unit,done:done.size,left:count-done.size,size,key:unit==='쪽'?'page':mode==='step'?'bar':'once',base:unit==='쪽'?150:mode==='step'?14:3});paint();
     },
     run(work){
       const go=async()=>{
         panel.retry.hidden=true;
-        try{await work(api);if(api.alive()){panel.wait(false);api.say('완료 · '+count+'마디','done');d.close('ok');}}
+        try{await work(api);if(api.alive()){panel.wait(false);api.say('완료 · '+count+unit,'done');d.close('ok');}}
         catch(e){if(!api.alive())return;console.warn(part,e);active=[];paint();panel.wait(false);api.say(String(e.message),'error');panel.retry.hidden=false;panel.retry.disabled=false;}
       };
       panel.stop.onclick=()=>{ctl.abort();d.close('');};d.oncancel=e=>{e.preventDefault();panel.stop.click();};d.onkeydown=e=>e.stopPropagation();
@@ -1613,7 +1662,7 @@ async function verify(source){
   }
   root.addEventListener('pagehide',markReload,{signal:ctl.signal});
   const watch=setInterval(()=>{if(!current()&&d.open)stop.click();},500);
-  let chosenDraft=null;
+  let chosenDraft=null,pageNote=null,pageReply=null,pagesOK=false;
   const finish=new Promise(resolve=>{d.onclose=()=>{clearInterval(watch);clearTimeout(timer);ctl.abort();d.remove();
     const done=d.returnValue==='ok'&&current()&&passed.size===count;
     if(initialized&&(!direct||!guitar))proofSave();
@@ -1622,7 +1671,7 @@ async function verify(source){
     if(pending)reviewHooks.get(pending.app)?.();
     if(d.returnValue==='draft'&&chosenDraft&&current()){
       source.onDraft?.();
-      if(keepKey)keep.put(keepKey,{part,mode,title:source.jobTitle||tab.title||'',count,proof:aiNote(),bytes:new Uint8Array(chosenDraft)});
+      if(keepKey)keep.put(keepKey,{part,mode,title:source.jobTitle||tab.title||'',count:pageNote?.count||count,proof:pageNote?.proof||aiNote(),bytes:new Uint8Array(chosenDraft)});
       resolve(chosenDraft);
     }else if(d.returnValue==='kept'&&current()){source.onKept?.();resolve(keptBytes);}
     else{if(done&&keepKey&&panel)keep.put(keepKey,{part,mode,title:source.jobTitle||tab.title||'',count,proof:aiNote(),bytes:new Uint8Array(bytes)});resolve(done?bytes:null);}};});
@@ -1632,11 +1681,10 @@ async function verify(source){
     try{
       const files=source.originalId?await readOriginal(source.originalId).catch(()=>null):null;
       const id=files?await keep.files(files):await keep.pages([...new Set(tab.bars.map(b=>b.at?.page))].map(n=>canvases[n]));
-      keepKey=await keep.key(id,part,mode);keep.fresh=!resume.checked;
+      keepKey=await keep.key(id,part,mode==='once'?'once-pages':mode);keep.fresh=!resume.checked;
       if(source.resuming)return null;
-      const fits=x=>{try{const s=load(x);const o=load(bytes);return s.tracks.length===o.tracks.length&&s.masterBars.length===count&&s.tracks[0].name===o.tracks[0].name&&!s.tracks[0].staves[0].isPercussion;}catch(_){return false;}};
+      const fits=x=>{try{const s=load(x);const o=load(bytes);return s.tracks.length===o.tracks.length&&(mode==='once'||s.masterBars.length===count)&&s.tracks[0].name===o.tracks[0].name&&!s.tracks[0].staves[0].isPercussion;}catch(_){return false;}};
       let hit=await keep.get(keepKey);
-      if(!hit&&mode==='once'&&files){hit=await keep.cloud(files,fits);if(hit)keep.put(keepKey,{ai:'astra',part,mode,title:source.jobTitle||'',bytes:hit.bytes});}
       if(!(hit?.bytes&&fits(hit.bytes)))return null;
       const go=await keep.ask(part+' '+count+'마디',hit,mode);
       return go==='use'?new Uint8Array(hit.bytes):go==='new'?null:'stop';
@@ -1893,52 +1941,31 @@ async function verify(source){
   }
   /* AI 한 번에 모드 (2026-12-23 수호: 「한 번에 AI한테 악보를 넘겨줘 … 한 번에 받은 GP 파일을 그대로 붙여넣는 거야. 그리고 그 악보 2개를 학습 데이터에 그대로 올려버려」)
      대조도 교정도 하지 않는다. 자리만 앞에서 센 마디 번호를 쓴다. */
+  // 원본 쪽을 그대로 보내고, 받은 악보를 그대로 GP 로 만든다. 마디를 자르거나 프로그램 판독을 섞지 않는다.
   async function onceReview(version,session){
-    const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i)),engineStaff=load(source.bytes).tracks[0].staves[0];
-    link.session=session;link.version=version;preview=false;
-    passOff(engineStaff.bars);
-    sayNumbers();
-    panel.bars({total:count,done:offBars.size,left:live.length,size:live.length,key:'once',base:3});
-    updateProgress();
-    const at=Date.now(),meters=live.map(i=>meterOf(engineStaff.bars[i]));
-    const reply=await askBars({whole:'write',perBar:false,issues:[],images:live.map(i=>pair(source,i,blank,0)),meters},live,'악보 전체를 한 번에 읽는 중',1230000);
+    const pages=source.canvases.filter(c=>c?.width);
+    panel.bars({total:pages.length,unit:'쪽',done:0,left:pages.length,size:pages.length,key:'page',base:150});
+    activeIds.length=0;phase='원본 '+pages.length+'쪽';status('원본 '+pages.length+'쪽을 통째로 AI에게 보냈습니다 · 악보 전체를 읽는 중','running');panel.wait(true);
+    const at=Date.now();let reply=pageReply;   // 받은 뒤에 난 오류로 다시 할 때는 AI 를 또 부르지 않는다
+    try{reply??=pageReply=await askPages((body,key)=>call(body,key,ctl.signal),session,kind||'guitar',pages.map(pageImage),strung);}finally{panel.wait(false);}
     if(!alive())return;
-    if(reply?.bars?.length!==live.length)throw Error('AI가 보낸 악보를 읽을 수 없습니다. 다시 받아 주세요');
-    panel.barTook((Date.now()-at)/1000/live.length,'once');
-    activeIds.length=0;
-    const draft=Array(count).fill(null);
-    live.forEach((i,j)=>{const t=reply.bars[j];if(typeof t==='string'&&t&&t!=='?')draft[i]=t;});
-    // 악보 글로 읽히지 않는 마디만 프로그램이 읽은 대로 둔다. 나머지는 길이가 달라도 받은 그대로.
-    let made;
-    for(;;){
-      made=makeGp(a,source.bytes,draft,true,null,offBars,null,true);
-      const bad=made.issues.map(([id])=>id-1).filter(i=>draft[i]!=null);
-      if(made.bytes&&!bad.length)break;
-      if(!bad.length)throw Error('AI가 보낸 악보를 악보 파일로 옮기지 못했습니다');
-      for(const i of bad)draft[i]=null;
-    }
-    const staff=load(made.bytes).tracks[0].staves[0];
-    if(staff.bars.length!==count)throw Error('마디 수 확인 실패');
-    for(const i of live)if(draft[i]==null)engineKept.add(i);
-    const length=b=>b.voices[0].beats.reduce((n,x)=>n+(x.graceType?0:3840/x.duration*(2-2**(-x.dots))*(x.tupletNumerator>1?x.tupletDenominator/x.tupletNumerator:1)),0);
-    const odd=live.filter(i=>draft[i]!=null&&Math.abs(length(staff.bars[i])-staff.bars[i].masterBar.calculateDuration())>.1);
-    for(const i of all){firstAI.set(i,row(staff.bars[i]));accepted.set(i,row(staff.bars[i]));passed.add(i);}
-    verifiedBars=[];   // 원본과 대조하지 않았으므로 통과 기록으로 남기지 않는다
-    proofSave(staff,true,'direct');
-    bytes=made.bytes;
+    panel.barTook((Date.now()-at)/1000/pages.length,'page');
+    const made=pagesGp(a,source.bytes,reply,kind),name=(source.jobTitle||tab.title||part);
+    pageNote={count:made.count,proof:{mode,pages:pages.length,model:reply.model,at:Date.now(),kept:[],answers:reply.bars.map((t,i)=>[i,t==='?'?null:t]),raw:[reply]}};
     let files=null;
     try{files=source.originalId?await readOriginal(source.originalId):null;}catch(_){}
-    if(!files?.length)files=(await Promise.all([...new Set(tab.bars.map(b=>b.at?.page))].map((n,k)=>new Promise(ok=>{
-      const c=source.canvases[n];if(!c)return ok(null);
-      c.toBlob(b=>ok(b&&new File([b],'page'+(k+1)+'.png',{type:'image/png'})),'image/png');})))).filter(Boolean);
+    if(!files?.length)files=(await Promise.all(pages.map((c,k)=>new Promise(ok=>c.toBlob(b=>ok(b&&new File([b],'page'+(k+1)+'.png',{type:'image/png'})),'image/png'))))).filter(Boolean);
     if(!alive())return;
-    status('한 번에 받은 악보 '+count+'마디 · 그대로 붙입니다','done');d.close('ok');
-    const saved=await (root.ProofLearning?.pair?.(source.jobTitle||tab.title,files,bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'}));
-    reviewQuestion('한 번에 받은 악보를 붙였습니다',[
-      'AI가 읽은 '+(live.length-engineKept.size)+'마디를 고치거나 대조하지 않고 그대로 넣었습니다.',
-      odd.length?'길이가 박자표와 다른 마디 · '+barList(odd):'',
-      engineKept.size?'AI 답을 악보로 읽을 수 없어 프로그램이 읽은 대로 둔 마디 · '+barList(engineKept):'',
-      saved.ok?'학습 데이터 · 원본과 받은 악보를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why].filter(Boolean),[['ok','확인',true]]);
+    if(pending)await markFinished(pending,made.bytes).catch(console.warn);
+    pending=null;chosenDraft=made.bytes;
+    status('AI가 적은 악보 '+made.count+'마디 · GP로 만들었습니다','done');d.close('draft');
+    const saved=await (root.ProofLearning?.pair?.(source.jobTitle||tab.title,files,made.bytes)||Promise.resolve({ok:false,why:'학습 기능을 불러오지 못했습니다'}));
+    const pick=await reviewQuestion('AI가 만든 악보입니다',[
+      SoohoAstra.name(reply.model)+'이 원본 '+pages.length+'쪽을 통째로 보고 적은 '+made.count+'마디입니다. 프로그램이 읽은 음표는 섞지 않았습니다.',
+      made.words?'프로그램과 AI가 센 마디 수가 달라 가사는 옮기지 못했습니다.':'',
+      made.empty.length?'AI가 읽지 못해 비워 둔 마디 · '+made.empty.map(i=>i+1).join(', '):'',
+      saved.ok?'':'학습 데이터를 올리지 못했습니다 · '+saved.why].filter(Boolean),[['ok','닫기'],['gp','GP 파일 받기',true]]);
+    if(pick==='gp')saveGP(made.bytes,name+' '+part+' (AI)');
   }
   async function wholeReview(version,session,canReadMeter){
     const all=tab.bars.map((_,i)=>i),live=all.filter(i=>!offBars.has(i));
@@ -2737,6 +2764,8 @@ async function verify(source){
       if(info.model!==lastAI){lastAI=info.model;panel?.log('쓰는 AI · '+SoohoAstra.name(info.model));}
       if(!info.session||!info.uploadProof)throw Error('새 PC 도우미를 실행해 주세요.');
       if(!info.guitarWhole)preview=false;
+      pagesOK=!!info.wholePages;
+      if(mode==='once'&&!pagesOK){status(oldHelper,'error');start.disabled=false;start.hidden=false;return;}
       if(guitar){
         if(kind&&!info.wholeParts?.includes(kind)){
           status('지금 켜져 있는 PC 도우미는 '+part+' 악보를 읽지 못하는 옛 판입니다. 새 도우미로 바꿔 켠 뒤 「다시 연결」을 눌러 주세요. 기존 악보는 그대로입니다.','error');
@@ -3069,5 +3098,5 @@ async function verify(source){
   }
   return finish;
 }
-root.UploadProof={pdfOnce,keep,aiFiles,choosePart,partRun,keepOriginal,wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
+root.UploadProof={pdfOnce,askPages,pageImage,pagesGp,saveGP,oldHelper,keep,aiFiles,choosePart,partRun,keepOriginal,wholeGp,offerReview,reviewQuestion,fileIdentity,selectMethod,verify,row,replacement,pair,upperStaff};
 })(window);

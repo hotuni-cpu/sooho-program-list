@@ -1,5 +1,5 @@
 """Single PDF job. Only the supplied document and one GP output are exposed."""
-import base64, io, json, os, re, shutil, subprocess, sys, zipfile
+import tempfile, base64, io, json, os, re, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 PARTS=('보컬','보컬 2','건반','통기타','일렉기타 1','일렉기타 2','베이스','드럼')
@@ -89,7 +89,7 @@ class Job:
             check('Content/score.gpif' in z.namelist(),'GP 악보 없음')
         return dict(ok=True,filename=paths[0].name,gp=base64.b64encode(data).decode())
 
-def run_pdf(body,work,ask):
+def run_pdf(body,work,ask,archive=None):
     check(isinstance(body.get('pdf'),str) and len(body['pdf'])<=44_000_000,'PDF 용량 오류')
     buf=base64.b64decode(body['pdf'],validate=True)
     check(buf.startswith(b'%PDF-') and len(buf)<=32*1024**2,'원본 PDF는 최대 32MB까지 지원합니다.')
@@ -97,7 +97,18 @@ def run_pdf(body,work,ask):
     (Path(work)/'source.pdf').write_bytes(buf)
     job=Job(work,body.get('part'))
     ask(job)
-    return job.result()
+    result=job.result()
+    if archive:
+        # Preserve prior versions, including different parts of the same title.
+        folder=Path(archive)/'gp'/job.part
+        try:
+            folder.mkdir(exist_ok=True,parents=True)
+            dest=Path(tempfile.mkdtemp(dir=folder,prefix='score-'))
+            shutil.copyfile(job.work/result['filename'],dest/result['filename'])
+            result['archived']=True
+        except OSError:
+            result['archived']=False
+    return result
 
 # Claude Code stdio tool server. No user-supplied executable, filename or command.
 if __name__=='__main__':

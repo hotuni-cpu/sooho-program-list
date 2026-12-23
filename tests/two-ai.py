@@ -52,6 +52,8 @@ cases={
  '베이스 제작':(whole('bass',strings=5),{'bars':[[1,':4 3.4'],[2,':1 r']]}),
  '보컬 제작':(whole('vocal'),{'bars':[[1,':4 c5'],[2,'?']]}),
  '건반 대조':(whole('keys','check'),{'checked':[1,2],'issues':[[2,'rhythm']]}),
+ '쪽 통째 드럼':(('/score-review',dict(whole='pages',part='drum',images=[P,P])),{'tempo':81.2,'meters':[[1,4,4]],'systems':[3],'bars':[[1,'1:36+42 5:38g 9:92'],[2,'-'],[3,'?']]}),
+ '쪽 통째 기타':(('/score-review',dict(whole='pages',part='guitar',images=[P])),{'tempo':None,'meters':[],'systems':None,'bars':[[1,':4 5.3']]}),
  '박자표':(('/score-review',dict(whole='meter',meters=[[4,4]],images=[P],issues=[])),{'meter':[6,8]}),
  '드럼':(('/review',dict(bars=[{'bar':1,'slots':[[]]*16}],images=[P])),{'bars':[{'bar':1,'sure':True,'edits':[{'slot':1,'ids':[36,49]}]}]}),
  '싱크':(('/sync',dict(rows=[[1,4,20,300,700,8,500]])),{'accept':[1],'cause':'early'}),

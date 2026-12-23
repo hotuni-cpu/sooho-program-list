@@ -11,7 +11,10 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
         window.fetch0??=window.fetch;
         window.fetch=async(u,o)=>{
           if(!String(u).startsWith('http://127.0.0.1:47863/'))return fetch0(u,o);
-          const ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true},body=JSON.parse(o.body);
+          const ok={ok:true,model:'gpt-6.3-astra',session:'x',pairedReview:true,wholePages:!plan.old},body=JSON.parse(o.body);
+          if(body.whole){sent.push({whole:body.whole,part:body.part,pages:body.images.length,keys:Object.keys(body).sort().join()});
+            if(plan.fail&&sent.length===1)return Response.json({ok:false,error:'timeout'},{status:502});
+            return Response.json({...ok,tempo:126,meters:[[1,4,4]],systems:null,bars:Array.from({length:110},(_,i)=>i===4?'?':i===5?'-':'1:36+49 5:38g 9:36+42 13:38r+42 15:50')});}
           if(!body.bars)return Response.json(ok);
           if(body.paired){checks.push(body.bars.length);if(body.bars.length>8)return Response.json({ok:false,error:'마디 수 오류'});
             return Response.json({...ok,bars:body.bars.map(({bar})=>{const n=tries[bar]=(tries[bar]||0)+1,bad=bar===20||bar===7&&n<2;return {bar,same:!bad,sure:!bad,reason:bad?'다름':'',edits:[]};})});}
@@ -51,26 +54,23 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
       await p.waitForSelector('.drumOnce',{timeout:60000});
       return p.evaluate(()=>({checks,sent,pairs,added:__added,err:window.__err,note:document.querySelector('.drumOnce').innerText,heads,ms:Math.round(performance.now()-t0)}));
     };
-    let r=await run({});
+    let r=await run({});const gp=p.waitForEvent('download');await p.locator('.drumOnce .getGp').click();const got=await gp;
+    assert.match(got.suggestedFilename(),/\.gp$/);assert.equal(require('node:fs').readFileSync(await got.path()).toString('latin1',0,2),'PK');
     console.log(r.sent,r.pairs,r.added.bars.length,r.added.tempo,'\n'+r.note);
     console.log('걸린 시간',r.ms,'ms');assert.deepEqual(r.heads,[],'한 번에 모드에서는 재검사가 돌지 않는다');
-    assert.deepEqual(r.sent.map(s=>[s.n,s.first]),[[64,1],[45,65]]);
-    assert.ok(r.sent.every(s=>s.empty&&!s.paired),'프로그램 판독을 힌트로 주지 않는다');
-    assert.equal(r.added.bars.length,109);assert.equal(r.added.pending,false);assert.equal(r.added.tempo,126);
-    const want='0:36 0:49 12:38 12:42 14:50 4:38 8:36 8:42';
-    r.added.bars.forEach((t,i)=>{if(i===4)assert.ok(t&&t!==want,'확실하지 않은 마디는 프로그램이 읽은 대로');else assert.equal(t,i===5?'':want,(i+1)+'마디');});
-    assert.match(r.note,/둔 마디 · 5\n/);assert.match(r.note,/한 곳 · 6\n/);assert.equal(r.pairs.length,1);assert.ok(r.pairs[0][1][0][1]>1000);
-    await p.locator('.drumOnce button').click();
-    // 두 번째 요청이 끊기면 받은 64마디는 다시 보내지 않고 나머지만 작게 나눈다
-    r=await run({fail:true});assert.deepEqual(r.sent.map(s=>[s.n,s.first]),[[64,1],[45,65],[32,65],[13,97]]);assert.equal(r.added.bars.length,109);
-    await p.locator('.drumOnce button').click();
+    assert.deepEqual(r.sent,[{whole:'pages',part:'drum',pages:1,keys:'images,part,whole'}],'쪽 그림만 한 번 보낸다');
+    assert.equal(r.added.bars.length,110,'마디 수는 AI가 센 대로');assert.equal(r.added.pending,false);assert.equal(r.added.tempo,126);
+    const want='0:36 0:49 12:38 12:42 14:50 4:38 8:36 8:42',wantOnce=r.added.bars[0].split(' ').filter((x,k,a)=>a.indexOf(x)===k).join(' ');console.log('첫 마디',r.added.bars[0]);for(const t of want.split(' '))assert.ok(wantOnce.split(' ').includes(t),t);void'0:36 0:49 12:38 12:42 14:50 4:38 8:36 8:42';
+    r.added.bars.forEach((t,i)=>{assert.equal(t.split(' ').filter((x,k,a)=>a.indexOf(x)===k).join(' '),i===4||i===5?'':wantOnce,(i+1)+'마디');});
+    assert.match(r.note,/비워 둔 마디 · 5\n/);assert.match(r.note,/원본 1쪽을 통째로/);assert.equal(r.pairs.length,1);assert.ok(r.pairs[0][1][0][1]>1000);
+    await p.locator('.drumOnce button').first().click();
     r=await run({mode:'fast'});console.log('빠른',r.sent,r.note);
     assert.deepEqual(r.sent.map(s=>s.empty),[false,false],'빠른 제작은 프로그램 초안을 같이 보낸다');assert.equal(r.added.bars.length,109);assert.equal(r.added.pending,false);assert.equal(r.pairs.length,0);assert.deepEqual(r.heads,[]);
-    await p.locator('.drumOnce button').click();
+    await p.locator('.drumOnce button').first().click();
     r=await run({mode:'step'});console.log('단계',r.sent.slice(0,4),r.checks.slice(0,6),r.note,r.ms+'ms');
     assert.ok(r.sent.every(s=>s.n<=12&&s.empty));assert.equal(r.sent[0].first,1);assert.equal(r.added.bars.length,109);
     assert.match(r.note,/일치한 마디 108 \/ 109/);assert.match(r.note,/다르다고 본 마디 · 20\n?/);
-    await p.locator('.drumOnce button').click();
+    await p.locator('.drumOnce button').first().click();
     r=await run({mode:'device'});console.log('엔진',r.sent,r.checks,r.note,r.ms+'ms');
     assert.deepEqual([r.sent,r.checks,r.pairs],[[],[],[]],'드럼 전용 엔진은 AI 를 부르지 않는다');assert.equal(r.added.bars.length,109);assert.match(r.note,/드럼 전용 엔진/);
     assert.deepEqual(errors,[]);

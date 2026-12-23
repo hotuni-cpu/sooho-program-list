@@ -2,7 +2,7 @@
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light">
-<meta name="sooho-upgrade" content="2026-12-24 00:52">
+<meta name="sooho-upgrade" content="2026-12-24 01:10">
 <title>유튜브 악보 캡처 7</title>
 <style>
   :root{--ink:#16181d;--muted:#5d6676;--line:#d9e0ec;--accent:#2f6fd6;--ok:#2e9d4f;--bg:#f3f6fb;color-scheme:only light}
@@ -305,12 +305,18 @@
 </div>
 
 <script src="resume.js?v=9"></script>
+<<<<<<< ours
 <script src="score-v3.js?v=9159d7a0c66e"></script>
 <script src="drum-score.js?v=89f8487dad54"></script>
+=======
+<script src="score-v3.js?v=bf19d1335e42"></script>
+<script src="astra-link.js?v=10106045f4e1"></script>
+<script src="drum-score.js?v=99641a6cacf0"></script>
+>>>>>>> theirs
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="capture7-tab.js?v=27037d4a603f"></script>
 <script src="proof-learning.js?v=20261223a"></script>
-<script src="upload-proof.js?v=a0073ab13c62"></script>
+<script src="upload-proof.js?v=d60ab6b76767"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script src="notebeat.js?v=d9dbc822ec95"></script>
 <script src="tabscan.js?v=08a49abe05d2"></script>
@@ -982,10 +988,10 @@ async function reviewSong(manual=false){
   button.disabled=true;apply.hidden=true;status.textContent='아스트라가 제목과 원곡 가수를 확인하고 있어요…';
   if(!manual)setSt(status.textContent,65);
   async function request(path,key,body){
-    const r=await fetch('http://127.0.0.1:47863/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},
+    const r=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},
       body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(path==='status'?35000:240000)});
     const data=await r.json();
-    if(!r.ok||!data.ok||data.model!=='gpt-6.3-astra')throw Error();
+    if(!r.ok||!data.ok||!SoohoAstra.good(data.model))throw Error();
     return data;
   }
   songJob=(async()=>{
@@ -3327,10 +3333,10 @@ async function reviewScorePages(part,pages,quick,current){
     list.append(label,preview);return {label,preview};
   });
   async function call(path,body,key,ms){
-    const r=await fetch('http://127.0.0.1:47863/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},
+    const r=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':key},
       body:JSON.stringify(body),credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(ms)])});
     const result=await r.json();
-    if(!r.ok||!result.ok||result.model!=='gpt-6.3-astra'||!current()||signal.aborted)throw Error();
+    if(!r.ok||!result.ok||!SoohoAstra.good(result.model)||!current()||signal.aborted)throw Error();
     return result;
   }
   let checked=0,issues=[],reason='PC 도우미 실행과 연결을 확인하세요.';

@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 00:52">
+  <meta name="sooho-upgrade" content="2026-12-24 01:10">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -2563,8 +2563,14 @@ html.phone-mode .pop-close { display: block; position: sticky; top: 0; justify-s
 <script src="resume.js?v=9"></script>
 <script src="music-study.js?v=2"></script>
 <script src="aihelp.js?v=2710aa4103f7"></script>
+<<<<<<< ours
 <script src="score-v3.js?v=9159d7a0c66e"></script>
 <script src="drum-score.js?v=89f8487dad54"></script>
+=======
+<script src="score-v3.js?v=bf19d1335e42"></script>
+<script src="astra-link.js?v=10106045f4e1"></script>
+<script src="drum-score.js?v=99641a6cacf0"></script>
+>>>>>>> theirs
 <script src="capture7-core.js?v=092abd633291"></script>
 <script src="tabgp.js?v=a3f5caa0ffd2"></script>
 <script>
@@ -22563,10 +22569,10 @@ const GPV_BOOST = (() => {
     return {pts,used};
   }
   async function astraSyncPost(path,body,token,timeout,signal){
-    const res=await fetch('http://127.0.0.1:47863/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':token},
+    const res=await SoohoAstra.fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Sooho-Drum':token},
       body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout),credentials:'omit',redirect:'error'});
     const data=await res.json();
-    if(!res.ok||!data.ok||data.model!=='gpt-6.3-astra')throw Error('검토 불가');
+    if(!res.ok||!data.ok||!SoohoAstra.good(data.model))throw Error('검토 불가');
     return data;
   }
   // PC 도우미 확인에는 구독 조회나 모델 실행이 필요 없다.
@@ -28972,9 +28978,9 @@ const GPV_BOOST = (() => {
       try{
         const forPart=!!(opt?.part||opt?.swap);
         let mode='';
-        if(forPart){await loadScriptOnce('upload-proof.js?v=a0073ab13c62','UploadProof');progress.show(null);mode=await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
+        if(forPart){await loadScriptOnce('upload-proof.js?v=d60ab6b76767','UploadProof');progress.show(null);mode=await SoohoDrums.chooseMode();if(!mode||S.score!==target)return;}
         // 같은 원본·방식으로 이미 만든 드럼이 있으면 읽기도 AI 도 건너뛰고 꺼내 쓴다
-        const keep=forPart&&window.UploadProof.keep;let kept=null,keepKey='';
+        /* 전용 엔진은 고쳐지면 답이 좋아지므로 옛 결과를 꺼내지 않는다 */const keep=forPart&&mode!=='device'&&window.UploadProof.keep;let kept=null,keepKey='';
         if(keep)try{
           progress.show('드럼 오선과 타격을 읽는 중…',{phase:'drum'});
           keepKey=await keep.key(await keep.files(files),'드럼',mode);kept=await keep.get(keepKey);
@@ -29033,7 +29039,7 @@ const GPV_BOOST = (() => {
     /* 악보(사진·PDF) -> 공용 인식 엔진 -> 기타프로 악보로 열기 (+ save 면 .gp 저장) */
     S.uploadReview=async function(bytes,part,tab,models,canvases,multi,target,title,originalId,src){
       if(!canvases?.length)throw Error('검수할 원본 이미지가 없어 적용을 보류합니다.');
-      await loadScriptOnce('upload-proof.js?v=a0073ab13c62','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=d60ab6b76767','UploadProof');
       if(!originalId&&src?.length&&/기타|베이스|보컬|건반/.test(part))originalId=await cacheGuitarFiles(src,part);
       const scan=GAUGE.scan;
       const onStatus=(text,state)=>{
@@ -29108,7 +29114,7 @@ const GPV_BOOST = (() => {
       void gpName;   // 알림 없이 — 「◀ 뒤로」로 기타프로 악보로 돌아온다
     }); }   // 3번에서 넘겨준 캡처 PDF 자동 변환(openFiles)
     async function cacheGuitarFiles(files,part){
-      await loadScriptOnce('upload-proof.js?v=a0073ab13c62','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=d60ab6b76767','UploadProof');
       try{return await window.UploadProof.keepOriginal(files,part);}
       catch(e){
         await window.UploadProof.reviewQuestion('원본 파일 저장 실패',[e.message,'브라우저 저장 공간을 확인하세요. 검수 화면 저장은 별도로 시도합니다.'],[['ok','확인']]);
@@ -34800,7 +34806,7 @@ const GPV_BOOST = (() => {
     window.__gpv = S;
     WORK.boot = new Promise(done=>{ restoreLast().then(ok => { if (!ok && !S.curFiles) loadSample(); }).catch(() => { if (!S.curFiles) loadSample(); }).finally(done); });
     WORK.boot.then(async()=>{
-      await loadScriptOnce('upload-proof.js?v=a0073ab13c62','UploadProof');
+      await loadScriptOnce('upload-proof.js?v=d60ab6b76767','UploadProof');
       const P=window.UploadProof;
       await P.offerReview('viewer',async meta=>{if(meta?.mode==='smart')await viewerRecognition.load();return AT;},async(out,job,meta,name)=>{
         const entries=zipList(out),keep=zipList(job.bytes)?.filter(e=>e.name.startsWith('Content/sooho-')&&!entries.some(t=>t.name===e.name));

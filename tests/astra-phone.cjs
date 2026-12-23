@@ -12,35 +12,42 @@ const path=require('node:path');
       window.confirm=()=>true;
     });
   },'https://hotuni-cpu.github.io');
-  await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
-  const result=await page.evaluate(async()=>{
-    const {AT:a}=viewerTest, cfg=new a.Settings(), model='gpt-6.3-astra';
-    const score=a.importer.ScoreLoader.loadAlphaTex(' . :1 5.3',cfg);
+  await page.evaluate(()=>0);await page.addScriptTag({path:path.join(__dirname,'../upload-proof.js')});
+  const run=(part,mode,ai='auto')=>page.evaluate(async([part,mode,ai])=>{
+    const {AT:a}=viewerTest, cfg=new a.Settings(), model=ai==='claude'?'claude-opus-5-6':'gpt-6.3-astra',bass=part==='베이스';
+    const score=a.importer.ScoreLoader.loadAlphaTex((bass?'\\tuning G2 D2 A1 E1 ':'')+' . :1 '+(bass?'3.3':'5.3'),cfg);
     const bytes=new a.exporter.Gp7Exporter().export(score,cfg);
     const canvas=document.createElement('canvas');canvas.width=640;canvas.height=280;
-    const tab={bars:[{at:{page:0,top:110,gap:14,left:140,edge:510,raw:16,n:1,timed:1}}]};
-    const calls=[],jobs=new Map();
+    const tab={bars:[{at:{page:0,top:110,gap:14,left:140,edge:510,raw:16,n:1,timed:1}}],...(bass?{tuning:[43,38,33,28]}:{})};
+    const jobs=[],known=new Map();
     window.fetch=async(url,opt)=>{
-      if(!url.startsWith('https://sooho-sound.hotuni.workers.dev/astra/'))throw Error('unexpected route');
+      if(!url.startsWith('https://sooho-sound.hotuni.workers.dev/astra/'))throw Error('unexpected route '+url);
       const op=url.split('/').pop(),id=opt.headers['X-Job-Key'];
-      calls.push(op);
       if(opt.headers.Authorization!=='Bearer test-member')throw Error('bad login');
-      if(op==='submit')jobs.set(id,JSON.parse(opt.body).whole);
-      return Response.json(op==='ready'?{model}:op==='submit'?{state:'queued'}:
-        {state:'done',result:{ok:true,model,...(jobs.get(id)==='write'?{bars:[':1 5.3']}:{checked:[1],issues:[]})}});
+      if(op==='ready')return Response.json({model});
+      if(op==='submit'){const j=JSON.parse(opt.body);if(j.path==='status'&&(j.body.ai||'auto')!==ai)throw Error('AI 전달');known.set(id,j);if(j.path!=='keep')jobs.push(j.path+(j.body.whole?':'+j.body.whole:'')+(j.body.part?':'+j.body.part:''));return Response.json({state:'queued'});}
+      const j=known.get(id),data=j.path==='keep'?{ok:true,data:null}:{ok:true,model,...(j.path==='status'?{session:'relay',uploadProof:true,guitarWhole:'TAB-3.3',guitarEngine:'TAB-2.3',guitarContextEngine:'TAB-2.5',guitarFeedback:true,guitarDirect:true,meterRead:true,wholeParts:['bass','vocal','keys']}:
+        j.body.whole==='write'?{bars:[bass?':1 3.3':':1 5.3']}:{checked:[1],issues:[]})};
+      return Response.json({state:'done',result:{status:200,data}});
     };
-    const run=UploadProof.verify({a,bytes,tab,app:'viewer',part:'일렉기타 1',canvases:[canvas],current:()=>true});
-    const d=document.querySelector('dialog.gpBrief');
-    d.querySelector('[data-mode=fast]').click();
-    for(let i=0;i<170&&d.querySelector('.draftActions').hidden;i++)await new Promise(r=>setTimeout(r,50));
-    if(d.querySelector('.draftActions').hidden)throw Error(d.innerText);
-    d.querySelector('.continueSmart').click();
-    for(let i=0;i<170&&d.open;i++)await new Promise(r=>setTimeout(r,50));
-    if(d.open)throw Error(d.innerText);
+    const run=UploadProof.verify({a,bytes,tab,app:'viewer',part,canvases:[canvas],current:()=>true});
+    const d=document.querySelector('dialog.gpBrief'),hidden=['fast','smart','step','once'].filter(m=>{const b=d.querySelector('[data-mode='+m+']');return !b||b.hidden||!b.offsetWidth;});
+    const pick=d.querySelector('.aiPick');if(!pick.offsetWidth)throw Error('AI 고르기 안 보임');pick.value=ai;pick.onchange({target:pick});
+    d.querySelector('[data-mode='+mode+']').click();
+    for(let i=0;i<300&&d.open;i++){
+      const go=d.querySelector('.continueSmart');if(mode==='fast'&&go&&go.offsetWidth)go.click();
+      await new Promise(r=>setTimeout(r,50));
+    }
+    if(d.open)throw Error(mode+' '+d.innerText+' '+jobs);
     const out=await run;
-    return {bars:a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).masterBars.length,calls,jobs:[...jobs.values()]};
-  });
-  assert.deepEqual(result,{bars:1,calls:['ready','submit','status','submit','status'],jobs:['write','check']});
-  console.log('PASS phone 390px: mobile fast draft -> smart verification -> reopen GP');
+    return {hidden,bars:a.importer.ScoreLoader.loadScoreFromBytes(out,cfg).masterBars.length,jobs};
+  },[part,mode,ai]);
+  for(const [part,mode,ai] of [['일렉기타 1','once'],['일렉기타 1','smart'],['일렉기타 1','fast'],['베이스','once'],['베이스','smart'],['베이스','once','claude'],['일렉기타 1','smart','claude']]){
+    const r=await run(part,mode,ai);
+    assert.deepEqual(r.hidden,[],'폰에서도 네 가지 방식이 다 보인다');assert.equal(r.bars,1);
+    assert(r.jobs[0]==='status'&&r.jobs.some(j=>j.startsWith('score-review:write'+(part==='베이스'?':bass':''))),r.jobs.join());
+    console.log(part,mode,ai||'',r.jobs.join(' → '));
+  }
+  console.log('PASS phone 390px: 모든 방식이 집 PC 도우미를 거쳐 GP까지');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

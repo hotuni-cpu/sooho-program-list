@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 04:08">
+  <meta name="sooho-upgrade" content="2026-12-24 04:44">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -1099,6 +1099,7 @@ html:not(.phone-mode) .drawer { top: var(--menuBottom, 0px); bottom: var(--stage
 .track { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; display: grid; gap: 8px; }
 .track.is-shown { border-color: var(--ink-2); }
 .track-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.track-name .part-swap { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; min-height: 36px; padding: 2px 8px; margin-right: 6px; cursor: pointer; }
 .track-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag { font-size: 11px; font-weight: 500; margin-left: 8px; padding: 2px 6px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); }
 .ms { display: flex; gap: 6px; flex: none; }
@@ -12036,6 +12037,7 @@ const GPV_BOOST = (() => {
     d.innerHTML=`<header><strong id="pmName"></strong><button type="button" data-do="close">닫기 ×</button></header>
       <div class="pm-main">
         <button type="button" class="pm-tone" data-do="tone"><span>악기 소리</span><b></b></button>
+        <button type="button" class="pm-tone" data-do="part"><span>파트 바꾸기</span><b></b></button>
         <label>음원 볼륨<input data-pm="1" type="range" min="0" max="200" step="5" aria-label="음원 볼륨"><output></output></label>
         <label>악기 볼륨<input data-pm="1" type="range" min="0" max="200" step="5" aria-label="악기 볼륨"><output></output></label>
         <div class="pm-actions"><button data-do="mute">음소거</button><button data-do="solo">솔로</button><button data-do="remove">악기 제거</button></div>
@@ -12053,6 +12055,9 @@ const GPV_BOOST = (() => {
     d.querySelector('strong').textContent=name;
     const valid=()=>S.score===score && S.mode!=='doc' && (st ? S.tracks[i]===st : partSheet(score)===track.score);
     const tone=btn('tone'), tones=d.querySelector('.pm-tones');
+    btn('part').hidden=!S.canSwapPart?.(source || track);
+    btn('part').querySelector('b').textContent=name;
+    btn('part').onclick=()=>{if(valid()){d.close();S.askSwapPart(source || track);}};
     const drums=source?.isPercussion || source?.staves[0]?.isPercussion;
     tone.disabled=!st;
     if(drums)btn('original').hidden=true;
@@ -28777,6 +28782,10 @@ const GPV_BOOST = (() => {
       const name = document.createElement('div');
       name.className = 'track-name';
       name.textContent = (i + 1) + '. ' + (t.name || ('트랙 ' + (i + 1)));
+      if (S.canSwapPart?.(t)) {   // 이름을 누르면 파트 바꾸기 (2026-12-24)
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'part-swap'; b.textContent = name.textContent + ' ▾';
+        b.setAttribute('aria-label', '트랙 ' + (i + 1) + ' 파트 바꾸기'); b.addEventListener('click', () => S.askSwapPart(t)); name.textContent = ''; name.appendChild(b);
+      }
       if (i === S.trackIndex) {
         const tag = document.createElement('span');
         tag.className = 'tag';
@@ -33742,6 +33751,156 @@ const GPV_BOOST = (() => {
       } catch (e) { PART.busy = false; if (SHA.swapping === name) SHA.swapping = ''; console.error(e); toast('이전 악보로 되돌리지 못했어요: ' + ((e && e.message) || e), 6000); }
     }
     { const bb = $('btnNeBack'); if (bb) bb.addEventListener('click', () => { scoreBack(); }); }
+    /* ---------- 파트 바꾸기 (2026-12-24 수호: 「일렉기타2를 통기타로 바꾸고 싶어 언제든지 악기끼리 파트를 바꿀수 있게 해줘」「파트가 바뀌면 자동으로 기본 그 악기 음원으로 바뀌게」) ----------
+       음표·싱크·다른 파트는 그대로 두고 파트 이름과 그 파트의 기본 악기 소리만 바꾼다. 고른 파트가 이미 있으면 둘을 서로 바꾼다(어느 악보도 없어지지 않게).
+       기타 6줄끼리(통기타·일렉기타 1·2), 줄 없는 악기끼리(보컬·보컬 2·건반)만 — 줄 수가 다른 베이스·드럼은 타브가 맞지 않는다.
+       공유 악보와 이어진 곡이면 따로 올라간 파트 파일의 파트도 같이 바꾼다(안 바꾸면 예전 파트가 다시 붙는다). 시험: tests/part-swap.cjs */
+    const SWAP_KIN = [['통기타', '일렉기타 1', '일렉기타 2'], ['보컬', '보컬 2', '건반']];
+    const SWAP_PROG = { '통기타': 25, '일렉기타 1': 30, '일렉기타 2': 30, '보컬': 53, '보컬 2': 53, '건반': 0 };
+    const swapName = t => { const n = String(t?.name || '').trim(); return PART_ORDER.includes(n) || partNamed(t) ? n : PART_ORDER.find(k => PART_KIND[k] === partRank(t)) || n; };
+    function swapKin(t) {
+      if (!t || t.isPercussion || t.staves.some(st => st.isPercussion)) return [];
+      const n = t.staves[0]?.tuning?.length || 0;
+      return n === 6 ? SWAP_KIN[0] : n ? [] : SWAP_KIN[1];
+    }
+    // 화면에 있는 모든 파트: 연 파일의 트랙과, 모든 파트로 펼친 다른 공유 파일의 파트
+    function swapParts() {
+      const view = allPartsOn() && partSheet(S.score), out = S.score.tracks.map((t, i) => ({ name: swapName(t), t, i }));
+      if (view && !S.partSheet.lyricOnly) view.tracks.forEach((t, k) => { const name = swapName(t), row = S.partSheet.extra.get(name); if (S.partSheet.sourceTracks[k] == null && row) out.push({ name, t, i: -1, row }); });
+      return out;
+    }
+    // GP 파일 안의 트랙 이름과 기본 악기만 고친다. 음표·마디·빠르기·다른 기록은 건드리지 않는다.
+    async function gpRenameParts(bytes, moves) {   // moves: 트랙 번호 → 새 파트
+      const ents = zipList(bytes), ge = ents?.find(e => /(^|\/)score\.gpif$/.test(e.name)); if (!ge) throw Error('악보 파일을 읽지 못했어요');
+      let d = ge.data; if (ge.method === 8) d = new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+      const doc = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml'); if (doc.querySelector('parsererror')) throw Error('악보 파일 형식을 읽지 못했어요');
+      const kid = (p, tag) => p && Array.from(p.children).find(c => c.tagName === tag), list = Array.from(kid(doc.documentElement, 'Tracks')?.children || []), tags = new Map();
+      for (const [i, name] of moves) {
+        const t = list[i]; if (!t) throw Error('파트를 찾지 못했어요');
+        const nm = kid(t, 'Name'), sn = kid(t, 'ShortName'); if (nm) { tags.set(nm.textContent.trim(), name); nm.textContent = name; } if (sn) sn.textContent = name;
+        for (const m of t.querySelectorAll('Sounds > Sound > MIDI')) for (const [k, v] of [['LSB', 0], ['MSB', 0], ['Program', SWAP_PROG[name]]]) { const x = kid(m, k); if (x) x.textContent = String(v); }
+      }
+      const no = kid(kid(doc.documentElement, 'Score'), 'Notices');   // 「오선+타브」 표시도 새 이름으로
+      if (no) no.textContent = no.textContent.split(/\r?\n/).map(l => { const m = l.match(/^\[오선\+타브\] (.+)$/); return m && tags.has(m[1]) ? '[오선+타브] ' + tags.get(m[1]) : l; }).join('\n');
+      let xml = new XMLSerializer().serializeToString(doc); if (xml.indexOf('<?xml') !== 0) xml = '<?xml version="1.0" encoding="utf-8"?>\n' + xml;
+      const o = new TextEncoder().encode(xml); ge.data = o; ge.method = 0; ge.flags = 0; ge.cs = ge.us = o.length; ge.crc = zcrc(o);
+      return zipMake(ents);
+    }
+    const swapNotes = sc => JSON.stringify(sc.tracks.map(t => t.staves.map(st => st.bars.map(b => b.voices.map(v => v.beats.map(x => [x.duration, x.dots, x.notes.length ? x.notes.map(q => q.string + '/' + q.fret + '/' + q.octave + '/' + q.tone + '/' + q.percussionArticulation).sort().join() : ''].join()))))));
+    async function gpSwapChecked(bytes, moves) {
+      const read = b => AT.importer.ScoreLoader.loadScoreFromBytes(b, S.api.settings), out = await gpRenameParts(bytes, moves), a = read(bytes), b = read(out);
+      if (swapNotes(a) !== swapNotes(b) || b.tracks.some((t, i) => String(t.name).trim() !== (moves.get(i) || String(a.tracks[i].name).trim()))) throw Error('바꾼 악보가 원래 악보와 달라 그대로 두었어요');
+      return { bytes: out, score: b };
+    }
+    // 같은 곡으로 따로 올라간 파트 파일들. 모두 받아 만들어 본 뒤에만 올린다.
+    async function swapShared(id, pairs) {
+      const rows = await shCatalog(), me = rows.find(x => x.id === id); if (!me) return;
+      const pk = shSongs.partKey, group = shSongs.groups(rows.filter(x => (x.folder || '') === (me.folder || ''))).find(g => g.tracks.includes(me)); if (!group) return;
+      const map = new Map([...pairs].map(([a, b]) => [pk(a), b]));
+      for (const [a, b] of pairs) if (!map.has(pk(b))) map.set(pk(b), a);   // 화면에 안 펼친 파트가 그 자리에 있으면 그것도 맞바꾼다
+      const jobs = [];
+      for (const x of group.tracks) {
+        const part = shSongs.part(x), whole = /^(공용|합주)$/.test(part), to = map.get(pk(part)); if (!to && !whole) continue;
+        const raw = await shGet(x.id + '.gp'), sc = AT.importer.ScoreLoader.loadScoreFromBytes(raw, S.api.settings), moves = new Map(), live = sc.tracks.filter(hasPartNotes);
+        sc.tracks.forEach((t, i) => { const n = !whole && (sc.tracks.length === 1 || live.length === 1 && live[0] === t) ? to : map.get(pk(swapName(t))); if (n && swapKin(t).includes(n)) moves.set(i, n); });
+        if (!moves.size) { if (whole) continue; throw Error('공유 악보 「' + part + '」의 줄 수가 달라요'); }
+        const made = await gpSwapChecked(raw, moves), d = await shGet(x.id + '.json', true), was = d.gpName || '', now = Date.now();
+        d.at = now;
+        if (!whole) { const p = shSongs.parse(d.title || was); d.part = to; d.title = p.base + (p.version === 2 ? ' - 음원 2' : ''); d.gpName = shSongs.full(d.title, to) + '.gp'; }
+        else if (Array.isArray(d.trackParts)) d.trackParts = d.trackParts.map(n => map.get(pk(n)) || n);
+        d.key = auxKey(d.gpName, made.score);
+        try { for (const i of moves.keys()) if (d.opts?.sound?.tracks?.[i]) d.opts.sound.tracks[i].override = null; } catch (e) { /* 무시 */ }
+        jobs.push({ id: x.id, d, was, bytes: made.bytes });
+      }
+      const mine = shMineAll(), own = jobs.filter(j => mine[songKey(j.was)]?.id === j.id);
+      for (const j of jobs) { await soundPut(j.id + '.gp', j.bytes, 'application/octet-stream'); await soundPut(j.id + '.json', JSON.stringify(j.d), 'application/json'); }
+      own.forEach(j => shMineSet(j.was, null)); own.forEach(j => shMineSet(j.d.gpName, { id: j.id, title: j.d.title, at: j.d.at }));
+      for (const j of jobs) try { await shFresh(j.id, j.d, j.bytes); } catch (e) { /* 무시 */ }
+    }
+    // 이 기기의 곡별 기억(소리·보기·수정 기록·조옮김)을 새 파일 이름·새 파트 이름으로 잇는다
+    function swapKeep(name0, name1, tracks, trn1) {
+      try {
+        const T = [[recHash(songKey(name0)), recHash(songKey(name1))], [neHash(name0 + '|' + tracks), neHash(name1 + '|' + tracks)]];
+        if (name1 !== name0) {
+          for (const k of Object.keys(localStorage)) for (const [a, b] of T) if (k.endsWith('.' + a)) localStorage.setItem(k.slice(0, -a.length) + b, localStorage.getItem(k));
+          const v = localStorage.getItem(shoptKey(name0)); if (v) localStorage.setItem(shoptKey(name1), v);
+        }
+        const t = TRN.key && localStorage.getItem(TRN.key); if (t) localStorage.setItem(trn1, t); else localStorage.removeItem(trn1);
+      } catch (e) { console.warn('파트 바꾸기: 곡별 기억', e); }
+    }
+    async function swapPart(from, to) {
+      const score = S.score, name = S.fileName, parts = swapParts(), src = parts.find(p => p.name === from), dst = parts.find(p => p.name === to); if (!src) return;
+      const pairs = new Map([[from, to]]); if (dst) pairs.set(to, from);
+      const link = S.shItem?.fileName === name && S.shItem || S.partResumeLink || shMineAll()[songKey(shGpName())] || src.row || dst?.row;
+      const moves = new Map(); parts.forEach(p => { if (p.i >= 0 && pairs.has(p.name)) moves.set(p.i, pairs.get(p.name)); });
+      PART.busy = true; SHA.swapping = name; clearTimeout(SHA.soon);
+      let file = null, name1 = name;
+      try {
+        if (S.playing) togglePlay();
+        if (NE.on) neMode(false);
+        if (moves.size) {
+          try { neSave(null, true); } catch (e) { /* 무시 */ }
+          S.tracks.forEach((_, i) => rememberMix(i));
+          /* 파일에는 원래 빠르기·조옮김 전 음·원래 악기로 적는다 (화면 값은 바로 되돌린다) */
+          const tf = !!score.__tfBase, trn = trnActive() && !TRN.susp && TRN.sc === score, ov = S.tracks.map(t => t.override), embedded = !!score.backingTrack?.rawAudioFile?.length && (!AUX.bytes || AUX.sync?.method === 'embedded-gp');
+          let raw;
+          try { if (tf) auxTempoFit(score, null); if (trn) { TRN.susp = true; trnApply(score); } ov.forEach((c, i) => { if (c != null) instApply(i, null); }); raw = gpExportBytes(!embedded).bytes; }
+          finally { ov.forEach((c, i) => { if (c != null) instApply(i, c); }); if (trn) { TRN.susp = false; trnApply(score); } if (tf && AUX.sync) auxTempoFit(score, AUX.sync); }
+          const made = await gpSwapChecked(raw, moves), one = shSongs.parse(name).part, pk = shSongs.partKey, hit = one && [...pairs].find(([a]) => pk(a) === pk(one));
+          if (hit) name1 = shSongs.full(name.replace(/(\.(gp\.zip|gp[0-9x]?|zip))+$/i, '').replace(/\s*(?:[(（\[][^()（）\[\]]*[)）\]]|[-_–—－]\s*[^-_–—－]+)$/, ''), hit[1]) + '.gp';
+          const rec = await currentOriginal(name); let bytes = made.bytes; if (rec?.files?.length) bytes = await gpAddSrc(bytes, rec.files);
+          if (S.score !== score) return;
+          neBarKeysClear(name, score.tracks.length);
+          swapKeep(name, name1, score.tracks.length, trnKeyOf(made.score, name1));
+          if (rec && name1 !== name) await LAST.putKey('src:' + name1, rec);
+          /* 바뀐 파트는 그 악기의 기본 소리로, 소리 크기·끄기는 그대로 */
+          const mix = { ...(S.personalMix || {}), v: 1, tracks: { ...(S.personalMix?.tracks || {}) } }, seen = new Map();
+          made.score.tracks.forEach((t, i) => {
+            const k = String(t.name || t.shortName || '').trim().toLowerCase(), n = seen.get(k) || 0, st = S.tracks[i]; seen.set(k, n + 1); if (!moves.has(i)) return;
+            const f = { part: moves.get(i), origProgram: SWAP_PROG[moves.get(i)], origBank: 0, eq: [0, 0, 0, 0, 0, 0, 0, 0, 0], fx: { delay: 0, reverb: 0, drive: 0, dist: 0, comp: 0 } }; toneDefaults(f);
+            mix.tracks[JSON.stringify([k, n])] = { toneVersion: 2, override: instDefault(t, f), eq: f.eq, fx: f.fx, volume: st.volume, mute: !!st.mute && S.voxSynMuted !== i, solo: !!st.solo, capo: 0 };
+          });
+          try { localStorage.setItem('gpv.songMix.' + songKey(name1), JSON.stringify(mix)); } catch (e) { /* 무시 */ }
+          for (const k of ['gpv.myInst', 'gpv.myInstPrev']) try { const v = pairs.get(localStorage.getItem(k)); if (v) localStorage.setItem(k, v); } catch (e) { /* 무시 */ }
+          try { const low = x => String(x).normalize('NFC').toLowerCase().replace(/\s+/g, ''), o = [...omittedParts]; if (omitStore && o.length) localStorage.setItem(omitStore, JSON.stringify(o.map(k => { const p = [...pairs].find(([a]) => k.replace(/#\d+$/, '') === low(a)); return p ? low(p[1]) + k.match(/#\d+$/)[0] : k; }))); } catch (e) { /* 무시 */ }
+          file = new File([bytes], name1, { type: 'application/octet-stream' });
+          if (AUX.bytes && AUX.name && AUX.sync) {
+            const audio = { name: AUX.name, type: AUX.type, fromVideo: !!AUX.fromVideo, bytes: AUX.bytes, stemKey: AUX.stemKey || '', sync: AUX.sync }, key = auxKey(name1, score); partAudio.set(file, { key, audio });
+            if (name1 !== name) { const { bytes: b, ...r } = audio; await LAST.putKey(key, { ...r, blob: new Blob([b], { type: r.type }), at: Date.now() }); }
+          }
+          if (S.score !== score) return;
+          if (S.shItem?.fileName === name) S.shItem = { ...S.shItem, fileName: name1 };
+          if (name1 !== name) { const m = shMineAll()[songKey(name)]; if (m) { shMineSet(name, null); shMineSet(name1, m); } }
+          const tick = S.lastTick, track = S.trackIndex; S.keepPartViewFile = file;
+          await openFiles([file]);
+          for (let i = 0; i < 200 && S.curFiles?.[0] === file && (S.score === score || !S.layoutReady); i++) await new Promise(r => setTimeout(r, 100));
+          if (S.curFiles?.[0] !== file) return;
+          if (S.score === score) throw Error('바꾼 악보를 열지 못했어요');
+          if (S.trackIndex !== track && !allPartsOn()) { el.selTrack.value = String(track); el.selTrack.dispatchEvent(new Event('change')); }
+          if (tick) { try { seekTick(tick, false); } catch (e) { /* 무시 */ } }
+          window.__gpvMyInstLabel?.(); renderMixer();
+        }
+      } catch (e) { console.error(e); toast('파트를 바꾸지 못했어요: ' + (e?.message || e), 6000); return; }
+      finally { PART.busy = false; if (SHA.swapping === name) SHA.swapping = ''; }
+      if (!link?.id || !SOUND_HOST) return;
+      const now = S.score, same = () => S.score === now && S.mode !== 'doc';
+      try {
+        const run = () => swapShared(link.id, pairs);
+        if (window.navigator?.locks) await navigator.locks.request('sooho-shared-score', run); else await run();
+        if (!same()) return;
+        for (let i = 0; i < 120 && same() && (SHA.busy || AUX.busy || S.restoringSound); i++) await new Promise(r => setTimeout(r, 250));
+        if (moves.size && same()) await shAutoUpdate(true, { part: link, score: now });
+        if (same() && allPartsOn() && window.__gpvShared?.canReadParts?.()) { S.cancelPartRead?.(); S.readParts(true); }
+      } catch (e) { console.warn('파트 바꾸기: 공유', e); toast('파트는 바꿨지만 공유 악보는 바꾸지 못했어요: ' + (e?.message || e), 6000); }
+    }
+    S.canSwapPart = t => swapKin(t).length > 1;
+    S.askSwapPart = async t => {
+      if (!S.score || S.mode === 'doc' || PART.busy || ENS.on || REC.busy) return;
+      if (AUX.busy || S.partsReading?.()) { toast('지금 하는 작업이 끝난 뒤에 바꿀 수 있어요.'); return; }
+      const score = S.score, from = swapName(t), have = new Set(swapParts().map(p => p.name));
+      const to = await viewAsk('「' + from + '」 악보를 어느 파트로 바꿀까요?', swapKin(t).filter(n => n !== from).map(n => ({ value: n, label: n + (have.has(n) ? ' — 지금 「' + n + '」 악보와 서로 바꾸기' : '') })));
+      if (to && S.score === score && !PART.busy) await swapPart(from, to);
+    };
     // 악보에서 읽은 값과 직접 올린 GP의 시작 표시만 쓴다. 변환기가 채운 기본값은 제외한다.
     function partTempo(score, incoming, opt){
       const next=opt?.tempoFromGP ? incoming.masterBars[0]?.tempoAutomations?.find(a=>!a.ratioPosition)?.value : opt?.printedBpm;

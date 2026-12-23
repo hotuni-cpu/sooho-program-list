@@ -52,8 +52,8 @@ const assert=require('node:assert/strict'),{chromium,viewerPage}=require('./view
       await page.waitForFunction(()=>viewerTest.S.score.tracks[1].staves[0].bars[0].voices[0].beats.every(b=>!b.notes.length)&&viewerTest.S.layoutReady&&!viewerTest.S.restoringSound);await page.waitForTimeout(900);
       assert.equal(await ask(),'','묻지 않는다');const now=await state(),y=await page.evaluate(()=>({skip:viewerTest.AUX.sync.skipHead,cut:viewerTest.AUX.sync.headCut}));console.log('자동',at,now.t,now.pts,y);
       assert.equal(now.t[1],'- 1 2 3 4 5 6 7 8 9 -');assert.equal(now.t[2],Array(11).fill('d').join(' '),'필인은 그대로');
-      assert.deepEqual(now.pts.slice(2,N+2),was.pts.slice(1,N+1));assert.ok(now.pts[0]>=0&&now.pts.every((v,i)=>!i||v>now.pts[i-1]));
-      if(at===3.2)assert.equal(y.skip,undefined);else assert.equal(y.skip,1);if(at===.5)assert.ok(Math.abs(y.cut.f-1.51/2.01)<.002);
+      assert.deepEqual(now.pts.slice(1,N+2),was.pts);assert.ok(Math.abs(now.pts[0]-(at-2.01))<.002&&now.pts.every((v,i)=>!i||v>now.pts[i-1]));
+      assert.equal(y.skip,undefined);assert.equal(y.cut,undefined);
     }
     // 이미 들어 있는 드럼: 수정 창의 단추와 되돌리기
     await open(false);await add('drum','드럼');await page.locator('#viewAsk button').nth(1).click();await page.waitForTimeout(400);

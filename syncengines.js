@@ -501,7 +501,7 @@
     const sim = (i, j) => { if (j < 0 || j >= NA) return 0; let v = 0, c = 0; for (let q = 0; q < Q; q++) { let m = 0, d = 0; const s = (i * Q + q) * 12, a = (j * Q + q) * 12; for (let k = 0; k < 12; k++) if (M[s + k]) { m++; d += A[a + k]; } if (m) { v += d / Math.sqrt(m); c++; } } return c ? v / c : 0; };
     // d 가 바뀔 때마다 벌점: 비슷한 마디가 되풀이되는 곡에서 근거 없이 옮기지 않는다.
     const D = 24, K = D * 2 + 1, OPEN = .9, EXT = .02; let P = new Float64Array(K).fill(-1e9); const back = [];
-    for (let k = D; k < K; k++) P[k] = k === D ? 0 : -OPEN - EXT * (k - D);
+    for (let k = D - 8; k < K; k++) P[k] = k === D ? 0 : -OPEN - EXT * Math.abs(k - D);   // 음원보다 먼저 시작하는 파트는 마이너스(8마디까지)
     for (let i = 0; i < n; i++) {
       const N = new Float64Array(K).fill(-1e9), from = new Int16Array(K).fill(-1);
       for (let k = 0; k < K; k++) {
@@ -523,6 +523,6 @@
     let now = 0, was = 0, c = 0; for (let i = 0; i < n; i++) if (has[i]) { now += sim(i, i + off[i]); was += sim(i, i); c++; }
     return { off, has: Array.from(has), now: now / c, was: was / c, gain: now - was };
   }
-  root.SyncEngines = { revision:9, placePart, reviewBars, barMatch, sync10, SYNC_PLANS, audioFeat, H };
+  root.SyncEngines = { revision:10, placePart, reviewBars, barMatch, sync10, SYNC_PLANS, audioFeat, H };
 })(typeof window !== 'undefined' ? window : globalThis);
 

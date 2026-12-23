@@ -41,16 +41,21 @@ function system(f){
   const {w,h}=f,g=gray(f),st=staves(f);
   // 영상에서는 앞 줄의 끝이나 다음 줄의 시작이 함께 보인다. 오선 바로 아래의 타브만 한 쌍이다
   let score=st.find((s,i)=>s.n===5&&st[i+1]?.n===6&&st[i+1].ys[0]-s.ys[4]<st[i+1].gap*9);
-  const tab=score&&st[st.indexOf(score)+1];
+  let tab=score&&st[st.indexOf(score)+1];
   if(!score)score=st.find(s=>s.n===5);
-  if(!score)return null;
+  let alone=null;
+  if(!score){   // 오선 없이 타브만 있는 악보: 타브 위에 빈 오선이 있는 셈 친다
+    alone=st.find(s=>s.n===6);if(!alone)return null;
+    const g=alone.gap*.6,y=alone.ys[0]-alone.gap*3.6;score={n:0,gap:g,ys:[4,3,2,1,0].map(k=>y-k*g)};
+  }
+  if(alone)tab=alone;
   const ink=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&g[y*w+x]<150;
   const full=(x,s)=>{let n=0;const a=Math.round(s.ys[0]),b=Math.round(s.ys.at(-1));for(let y=a;y<=b;y++)if(ink(x,y)||ink(x+1,y)||ink(x-1,y))n++;return n>=(b-a+1)*.97;};
   const G=(tab||score).gap,cols=[];
-  for(let x=0;x<w;x++)if(full(x,score)&&(!tab||full(x,tab))){if(cols.length&&x-cols.at(-1).x1<G*.6)cols.at(-1).x1=x;else cols.push({x0:x,x1:x});}
+  for(let x=0;x<w;x++)if((alone||full(x,score))&&(!tab||full(x,tab))){if(cols.length&&x-cols.at(-1).x1<G*.6)cols.at(-1).x1=x;else cols.push({x0:x,x1:x});}
   if(cols.length<2)return null;
   // 5·6줄이 시작하는 왼쪽 끝
-  let left=0;{const y=Math.round(score.ys[2]);let run=0;for(let x=0;x<w;x++){if(ink(x,y)||ink(x,y-1)||ink(x,y+1)){if(++run>G*2){left=x-run+1;break;}}else run=0;}}
+  let left=0;{const y=Math.round((alone||score).ys[2]);let run=0;for(let x=0;x<w;x++){if(ink(x,y)||ink(x,y-1)||ink(x,y+1)){if(++run>G*2){left=x-run+1;break;}}else run=0;}}
   const edges=[left,...cols.map(c=>c.x0).filter(x=>x>left+G*3)],bars=[];
   for(let i=1;i<edges.length;i++)bars.push({x0:i===1?edges[0]:cols.find(c=>c.x0===edges[i-1]).x1,x1:edges[i],double:cols.find(c=>c.x0===edges[i]).x1-edges[i]>G*.2});
   return {f,w,h,g,ink,score,tab,G,bars,left};
@@ -400,8 +405,8 @@ function marks(R){
   };
 }
 /* 여러 줄(한 파트)을 이어 하나의 타브로 만든다 */
-function toTab(list,{timeSig=[4,4],tuning=[40,45,50,55,59,64]}={}){
-  const T=learn(list.filter(v=>v.digits?.length)),bars=[],report={sure:0,unsure:[],rest:0};
+function toTab(list,{timeSig=[4,4],tuning=[40,45,50,55,59,64],T=null}={}){
+  T=T||learn(list.filter(v=>v.digits?.length));const bars=[],report={sure:0,unsure:[],rest:0};
   let prev=null,last=null,lastR=null;
   const full=16*timeSig[0]/timeSig[1];
   const note=(s,fret,more={})=>({string:5-s,fret,pitch:tuning[5-s]+fret,...more});
@@ -460,6 +465,6 @@ function toTab(list,{timeSig=[4,4],tuning=[40,45,50,55,59,64]}={}){
   });
   return {timeSig,tuning,bars,report};
 }
-const API={gray,staves,system,glyphs,learn,label,read,marks,toTab};
+const API={gray,staves,comps,system,glyphs,learn,label,read,marks,toTab};
 root.PairReader=API;if(typeof module!=='undefined')module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);

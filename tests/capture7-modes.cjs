@@ -63,11 +63,10 @@ const root=path.resolve(__dirname,'..');
     await pick.waitFor();await pick.locator('.top button').first().click();await p.waitForFunction(()=>done);
     assert.match(await p.locator('#drumStatus').textContent(),/취소/);
     if(mode==='once'){
-     await p.evaluate(()=>{window.done=0;capT.reviewDrumPair().then(()=>done=1);});await pick.waitFor();await pick.locator('[data-mode=once]').click();await p.locator('dialog.guitarContinue[open] [data-action=use]').click();await p.waitForFunction(()=>done);
+     await p.evaluate(()=>{window.done=0;capT.reviewDrumPair().then(()=>done=1);});await pick.waitFor();await pick.locator('[data-mode=once]').click();await p.waitForFunction(()=>done);
      assert.equal(await p.evaluate(()=>sent.length-n0),0,'같은 악보는 AI 를 다시 부르지 않는다');
     }
    }
-   if(mode!=='device')assert.ok((await p.evaluate(async()=>(await UploadProof.keep.list()).filter(r=>r.bytes&&r.ai?.answers.length===12).length))>=1,'7번 GP 도 보관함에');
    assert.deepEqual(p.errors,[]);await p.context().close();
   }
   // 드럼 → GP 단추

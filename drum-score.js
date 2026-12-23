@@ -20,13 +20,13 @@ function find(frame,layout,minShare=.19){
   if(!(w>=90&&h>=28&&data.length>=4*w*h))return [];
   const grey=new Uint8Array(w*h);
   for(let i=0,j=0;i<grey.length;i++,j+=4)grey[i]=(data[j]+2*data[j+1]+data[j+2])>>2;
-  const d=Math.max(2,Math.round(w/600)), peaks=[],power=[];
+  const d=Math.max(2,Math.round(w/600)), peaks=[];
   const ink=(x,y)=>{const k=y*w+x;return Math.min(grey[k-d*w],grey[k+d*w])-grey[k]>24 && grey[k]<218;};
   const rows=new Int32Array(h);
   for(let y=d;y<h-d;y++)for(let x=0;x<w;x+=2)if(ink(x,y))rows[y]+=2;
   for(const [l,r] of runs(rows,w*minShare)){
     let sum=0,m=0;for(let i=l;i<=r;i++){sum+=rows[i]*i;m+=rows[i];}
-    peaks.push(sum/m);power.push(Math.max(...rows.subarray(l,r+1)));
+    peaks.push(sum/m);
   }
   // 오선이 없는 타브와 오선+타브를 모두 검사한다. 5선 가운데 네 줄은 베이스로 세지 않는다.
   if(layout){
@@ -50,9 +50,7 @@ function find(frame,layout,minShare=.19){
   for(let i=0;i<peaks.length-4;i++){
     const top=peaks[i],gap=(peaks[i+4]-top)/4;
     if(gap<3||gap>w/17||[1,2,3].some(j=>Math.abs(peaks[i+j]-top-j*gap)>Math.max(1.1,gap*.15)))continue;
-    // 라이드 덧줄이 줄줄이 이어지면 여섯째 줄처럼 보인다. 진짜 줄은 나머지 다섯 줄만큼 길다.
-    const long=.8*[...power.slice(i,i+5)].sort((a,b)=>a-b)[2];
-    if(power[i+5]>=long&&Math.abs(peaks[i+5]-top-5*gap)<gap*.19 || power[i-1]>=long&&Math.abs(peaks[i-1]-top+gap)<gap*.19)continue;
+    if(Math.abs(peaks[i+5]-top-5*gap)<gap*.19 || Math.abs(peaks[i-1]-top+gap)<gap*.19)continue;
     const lines=peaks.slice(i,i+5),cols=new Uint8Array(w);
     for(let x=0;x<w;x++)for(const y of lines)if(ink(x,Math.round(y)))cols[x]++;
     const span=runs(cols,2,Math.ceil(gap*3)).sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
@@ -109,12 +107,6 @@ function barStrokes({left,right,top,gap:g,grey,w,h}){
         if(c<200 && (c<128 || Math.max(pix(x-off,y),pix(x+off,y))-c>22))dark++;
       }
       if(seen>=.57*g && dark>=seen*.82)return true;
-      // 빔이 오선에 바짝 붙으면 기둥이 짧다. 오선 밖에서 끊기지 않고 가로 빔에 닿으면 기둥이다.
-      for(let j=Math.ceil(.15*g);j<=.93*g;j++){
-        const y=edge+dir*j;
-        if(pix(x,y)>=200)break;
-        if(j>=.25*g&&[-1,1].some(side=>{for(let k=1;k<=1.1*g;k++)if(pix(x+side*k,y)>=190)return false;return true;}))return true;
-      }
     }
     return false;
   };
@@ -332,22 +324,6 @@ function readRow(st){
   };
   const front=notes.filter(n=>n.x-left<8.5*g&&n.x<(bars[1]??right)&&digits(n.x));
   for(const n of front)notes.splice(notes.indexOf(n),1);
-  // 마디 앞에 작게 찍힌 마디 번호는 심벌 높이에 있지만 기둥이 없다. 마디선에 바짝 붙었거나 바로 뒤에 진짜 첫 음이 있을 때만 뺀다.
-  const cross={49:-1,51:0,42:-.5,46:-.5,92:-.5,142:-.5};
-  const stemmed=n=>{
-    const y0=top+cross[n.id]*g;
-    for(const dir of [-1,1])for(let u=Math.floor(n.x-1.1*g);u<=n.x+1.1*g;u++){
-      if(bars.some(x=>Math.abs(x-u)<.4*g))continue;   // 마디선은 기둥이 아니다
-      let hit=0,all=0;
-      for(let k=.7;k<=2;k+=.1){all++;const y=y0+dir*k*g;if(Math.min(pix(u,y),pix(u-1,y),pix(u+1,y))<185)hit++;}
-      if(hit>=all-1)return true;
-    }
-    return false;
-  };
-  for(const n of notes.filter(n=>n.id in cross)){
-    const start=bars.findLast(x=>x<=n.x)??left;
-    if((n.x-start<1.7*g||notes.some(q=>q.x-n.x>.8*g&&q.x-n.x<2.7*g&&!(q.id in cross&&!stemmed(q))))&&!stemmed(n))notes.splice(notes.indexOf(n),1);
-  }
   notes.sort((a,b)=>a.x-b.x);
   const groups=[];
   for(const n of notes){
@@ -1878,20 +1854,13 @@ async function runDrums(m,options){
   const mode=m.mode,all=m.bars.map((_,i)=>i),base=m.bars.map(cloneBar),kept=[],blank=[];
   const got=new Map(),state={done:new Set(),held:new Set()};
   // 받은 마디는 그때그때 보관한다. 같은 악보를 다시 만들면(중지했다 다시 해도) 받은 마디는 AI 에게 또 묻지 않는다
-  const keep=root.UploadProof.keep;let store='',before=0;
+  const keep=root.UploadProof.keep;let store='';
   if(keep&&mode!=='smart'&&m.preview?.length===m.bars.length)try{
     store=await keep.key(await keep.text(JSON.stringify([m.preview,mode==='once'?0:base])),'드럼 마디',mode);
-    const old=await keep.get(store);before=old?.at||0;
-    const fine=b=>b===null||Array.isArray(b)&&b.length===16&&b.every(s=>Array.isArray(s)&&(!s.length||validSlot(s)));
+    const old=await keep.get(store),fine=b=>b===null||Array.isArray(b)&&b.length===16&&b.every(s=>Array.isArray(s)&&(!s.length||validSlot(s)));
     for(const [i,b] of old?.bars||[])if(i<m.bars.length&&fine(b)){if(mode==='step'){if(b){m.bars[i]=cloneBar(b);state.done.add(i);}}else got.set(i,b);}
   }catch(e){console.warn('받아 둔 드럼 마디',e);}
   m.fromKeep=mode==='step'?state.done.size:got.size;
-  // 모두 받아 둔 악보면 다시 만들지 묻는다. 일부만 받은 것은 끊긴 자리부터 이어 받는다.
-  if(m.fromKeep===all.length&&all.length){
-    const go=await keep.ask('드럼 '+all.length+'마디',{mode,at:before},mode);
-    if(go!=='use'&&go!=='new')return false;
-    if(go==='new'){got.clear();state.done.clear();m.fromKeep=0;m.bars=base.map(cloneBar);}
-  }
   const hold=()=>{if(store)keep.put(store,{part:'드럼 마디',mode,title:m.title,bars:mode==='step'?[...state.done].map(i=>[i,m.bars[i]]):[...got]}).catch(()=>{});};
   const panel=root.UploadProof.partRun('드럼',mode,m.bars.length,options.current);
   const ok=await panel.run(async()=>{
@@ -1947,8 +1916,6 @@ async function runDrums(m,options){
     }
   });
   if(!ok){if(mode==='smart')m.stopped=true;return false;}
-  m.ai={mode,model:'gpt-6.3-astra',at:m.fromKeep&&!m.aiRaw?before:Date.now(),bpm:m.bpm,kept:kept.map(i=>i+1),raw:m.aiRaw,
-    answers:mode==='step'||mode==='smart'?all.filter(i=>!kept.includes(i)).map(i=>[i,m.bars[i]]):[...got].sort((p,q)=>p[0]-q[0])};
   if(mode==='smart')return !partHold(m);
   const style=await learnDrums(m,m.bars.map((b,i)=>kept.includes(i)?null:b),'ai').catch(()=>({}));
   m.once={mode,kept:kept.map(i=>i+1),blank:blank.map(i=>i+1),style:swapText(style)};m.uncertain=new Set(kept);
@@ -1968,8 +1935,7 @@ async function onceDone(m,originals,bytes,verb='붙였습니다'){
     kept.length?(mode==='device'?'다시 읽을 때 결과가 달랐던 마디 · ':mode==='step'?'AI가 끝까지 원본과 다르다고 본 마디 · ':'AI가 확실하지 않다고 해서 프로그램이 읽은 대로 둔 마디 · ')+list(kept):'',
     blank.length?'프로그램은 타격을 읽었는데 AI는 빈 마디라고 한 곳 · '+list(blank):'',
     style?'이 악보에서 배운 것 · '+style+' (다른 곡에서도 같게 나오면 다음부터 프로그램이 바로 읽습니다)':'',
-    mode==='device'?'':'GP는 이 프로그램이 AI의 답으로 썼습니다. AI의 답 원본은 1번 메인 메뉴 「AI가 만든 GP 받기」에 있습니다.',
-    saved?saved.ok?'학습 데이터 · 원본과 만든 GP를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why:''].filter(Boolean).join('\n');
+    saved?saved.ok?'학습 데이터 · 원본과 받은 악보를 올렸습니다.':'학습 데이터를 올리지 못했습니다 · '+saved.why:''].filter(Boolean).join('\n');
   d.querySelector('button').onclick=()=>d.close();d.onclose=()=>d.remove();
   document.body.append(d);d.showModal();
 }
@@ -2070,7 +2036,6 @@ async function compareDrums(m,options,mem){
       options.sending?.(batch);
       const result=await call('review',{images,paired,bars:batch.map(i=>({bar:i+1,slots:options.once?m.bars[i].map(()=>[]):m.bars[i]}))},status.session,280000);
       if(!Array.isArray(result.bars)||result.bars.length!==batch.length)throw Error('아스트라 답변 누락');
-      (m.aiRaw??=[]).push({at:Date.now(),model:result.model,paired,bars:result.bars});if(m.aiRaw.length>80)m.aiRaw.shift();
       for(const i of batch){
         const matches=result.bars.filter(r=>r?.bar===i+1),r=matches[0],edits=r?.edits;
         if(paired&&r?.same!==true){
@@ -2600,18 +2565,5 @@ async function verifySync(mono,sr,T,{alive=()=>true,progress=()=>{},other=null,f
   return null;
 }
 
-// AI 가 보낸 타격 목록만으로 쓴 GP. 확실하지 않다고 한 마디는 비워 둔다.
-function answersGP(title,answers,count,bpm,a){
-  const m=draft(title),got=new Map(answers),n=count||Math.max(...got.keys())+1;
-  m.shared=true;m.bars=Array.from({length:n},(_,i)=>got.get(i)?cloneBar(got.get(i)):Array.from({length:16},()=>[]));
-  m.preview=m.bars.map(()=>'');m.bpm=bpm||120;m.once={mode:'once',kept:[],blank:[],style:''};
-  return toGP(m,a);
-}
-const slotText=bar=>bar.map((s,k)=>s.length?(k+1)+'칸 '+s.map(id=>drumLabels.find(x=>x[0]===id)?.[1]||id).join('+'):'').filter(Boolean).join(' / ')||'빈 마디';
-// 7번에서 만든 드럼 GP 도 같은 보관함에 남긴다
-async function keepGP(m,bytes){
-  const keep=root.UploadProof?.keep;if(!keep||!m.ai)return;
-  await keep.put(await keep.key(await keep.text(JSON.stringify([m.title,m.ai.at])),'드럼','7:'+m.ai.mode),{part:'드럼',mode:m.ai.mode,title:m.title,count:m.bars.length,ai:m.ai,bytes:new Uint8Array(bytes)});
-}
-root.SoohoDrums={answersGP,slotText,keepGP,toTray,slotEvidence,swaps,learnedSwaps,learnDrums,applySwaps,onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
+root.SoohoDrums={toTray,slotEvidence,swaps,learnedSwaps,learnDrums,applySwaps,onceDone,chooseMode,renderPartProof:(bytes,a,only)=>renderProof(null,a,bytes,only),auditTiming,verifySync,partHold,pendingDrums,inspectDraft,rowSlices,compareReadings,notation,installTabTuplets,tabStemCenter,inkStaffLines,lowerRests,installRests,printedTempo,sheetTempo,suggestTempo,textTempo,probe,find,barStrokes,readRow,region,scaled,draft,append,toGP,review,recall,files,sync,compareBars};
 })(typeof window==='undefined'?globalThis:window);

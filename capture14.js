@@ -327,7 +327,7 @@ async function render(parts,title,signal){
       add('gp',bytes,'application/octet-stream');
       element(box,'p','GP '+count+'마디 · '+(ai?'AI 변환':bpm+' BPM · 자동 판독 초안'));
       if(count!==sum(rows)){warning=true;element(box,'p','PDF와 GP의 마디 수가 다릅니다.').className='warn';}
-      if(review.length)element(box,'p',(review.label||'쉼표로 읽은 구간 확인')+' · '+review.join(', ')+'마디');
+      if(review.length)element(box,'p','쉼표로 읽은 구간 확인 · '+review.join(', ')+'마디');
     }catch(e){
       signal.throwIfAborted();
       element(box,'p','GP 생성 실패 · '+e.message).className='warn';

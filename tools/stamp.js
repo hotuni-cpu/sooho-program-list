@@ -30,6 +30,10 @@ function syncReaders(check) {
   }
   return changed;
 }
+if(args[0]!=='--check'&&args.some(f=>f==='capture7.html'||f==='capture13.html')){
+  require('child_process').execFileSync('node',[path.join(root,'tools/make13.js')]);   // 13번 화면은 7번에서 만든다
+  if(!args.includes('capture13.html'))args.push('capture13.html');
+}
 if(args[0]==='--check')syncReaders(true);
 else if(args.some(f=>f==='capture13.html'||f==='capture14.html'||f==='viewer.html'||f==='capture7.html')){
   for(const f of syncReaders(false))if(!args.includes(f))args.push(f);

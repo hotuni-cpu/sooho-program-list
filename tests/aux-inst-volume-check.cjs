@@ -35,6 +35,8 @@ const html=fs.readFileSync(path.join(root,'viewer.html'),'utf8').replace('    cr
     assert(await row('bass').locator('.si .pm-plus').isVisible());
     assert(await row('bass').locator('.si .pm-btn:not(.pm-plus)').isVisible());
   }else assert(box.slider>=60);
+  // 악기별 소리는 음원 연결 창 맨 위
+  assert.ok(await p.evaluate(()=>{const b=document.querySelector('#auxPad .drawer-body'),x=document.getElementById('auxStem').getBoundingClientRect();b.scrollTop=0;return !document.getElementById('auxStem').hidden&&[...b.children].filter(c=>c.id!=='auxStem'&&c.offsetHeight).every(c=>c.getBoundingClientRect().top>=x.bottom);}),'맨 위');
   const upload=p.locator('#auxStem [data-a="stem-upload"]');
   assert(await upload.isVisible());
   assert.equal(await upload.textContent(),'분리된 음원 다시 올리기');

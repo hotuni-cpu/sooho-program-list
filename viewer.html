@@ -3,7 +3,7 @@
 </head><body>
 <!doctype html><html><head><meta charset=utf8><meta name="color-scheme" content="light"><meta name="darkreader-lock"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>   <!-- Claude 데스크톱 앱으로 설치했을 때: 녹음 파일을 폴더에 저장(2026-12-09 녹음) -->
-  <meta name="sooho-upgrade" content="2026-12-24 06:02">
+  <meta name="sooho-upgrade" content="2026-12-24 06:22">
 <title>기타프로 페이지 뷰어</title>
 <script>
 /* 홈 화면 앱 (2026-12-02 수호: 「브레이브에서 돌리면 전체화면이 안 되는 문제는 해결할 수 없을까, 유튜브 앱에서는 돌리면 전체화면이 되는데」):
@@ -27261,6 +27261,8 @@ const GPV_BOOST = (() => {
          오른쪽 전체 높이 서랍, 「제목 + 닫기」 머리줄, 아래만 스크롤, 오른쪽으로 밀면 닫힘, 휴대폰은 화면 전체 */
       const p = document.createElement('aside'); p.id = 'auxPad'; p.className = 'drawer'; p.hidden = true; p.setAttribute('aria-label', '음원 연결');
       p.innerHTML = '<div class="drawer-head"><h2>음원 연결</h2><button type="button" class="btn ax" data-a="x">닫기</button></div><div class="drawer-body">' +
+        /* 악기별 소리는 이 창 맨 위 (2026-12-24 06:20 수호: 「악기별 소리 메뉴 젤 위로 올리기」. 12-04 에는 싱크 위였다) */
+        '<div id="auxStem" hidden></div>' +
         '<button type="button" id="auxDrop" data-a="ch">음원·동영상을 여기로 끌어다 놓으세요<small>MP3 · WAV · MP4 등 한 파일 또는 눌러서 선택</small></button>' +
         '<div class="nm" id="auxName"></div><div class="t" id="auxInfo" style="font-weight:500"></div>' +
         '<div id="drumSyncScope" hidden style="background:#fff5dc;padding:8px;border-radius:8px"><span style="display:block;margin-bottom:6px"></span>' +
@@ -27280,8 +27282,7 @@ const GPV_BOOST = (() => {
         '<small>앞은 음원에서 더 이르게, 뒤는 더 늦게 옮겨요. 옮기면 뒷마디를 자동으로 맞춰 재생해요.</small></div>' +
         '<button type="button" data-a="repair-toggle" hidden style="margin:4px 0;color:#0756b5;font-weight:bold"></button>' +
         '<button type="button" data-a="drum-reset">드럼을 공통 싱크로 복원</button><button type="button" data-a="start-compare" style="margin:4px 0">첫 마디부터 맞춰 듣기</button><div id="syncStarts" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:5px"></div><small>시작점을 눌러 비교한 뒤 싱크 완료를 누르세요.</small></div>' +
-        /* 악기별 소리를 싱크보다 위에 (2026-12-04 수호: 「음원메뉴에서 악기별 소리가 씽크 윗부분으로, 씽크는 아랫쪽에」) */
-        '<div id="auxStem" hidden></div><div id="auxSyncTop" hidden style="display:none">싱크</div>' +
+        '<div id="auxSyncTop" hidden style="display:none">싱크</div>' +
         /* 가사 단추는 메인(「소리 연결」 다음)에만 — 음원 창 것은 뺌 (23:03 수호: 「삭제」) */
         /* 싱크에 관한 것은 한데 묶는다 (2026-12-08 수호: 「씽크 부분은 같이 묶어야겠어」): 추천·완료 → 찍기·미세조정·다시 세기 → 손으로 옮기기 → 다시 연결·다시 맞추기. 빠르기는 그 아래 따로 */
         /* 싱크 단추는 모두 지움 — 싱크는 세 엔진이 저절로 (12-14 03:37 수호: 「이거 싹 다 지우고 모두 자동화해」). 다른 코드가 찾는 요소라 숨겨 둠 */
@@ -30375,7 +30376,7 @@ const GPV_BOOST = (() => {
     window.addEventListener('keydown', e => {
       const vox = document.documentElement.classList.contains('vox-full');
       if (e.key !== 'Escape' || e.isComposing || !vox && pickOn() || !vox && !S.immersive && !(pcMode() && allFull())) return;
-      if (document.querySelector('dialog:modal, dialog.inTray:not(.tucked)') || e.target?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]')) return;   // 열린 창·글자 칸은 그것부터 닫는다
+      if (document.querySelector('dialog:modal, dialog.inTray:not(.tucked), #tunerOv:not([hidden])') || e.target?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]')) return;   // 열린 창·글자 칸은 그것부터 닫는다
       if (vox && S.voxOut?.(true) || S.fsOut()) { e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
     S.toggleFullscreen = () => (S.immersive ? leave() : enter());
@@ -35928,7 +35929,7 @@ if(new URLSearchParams(location.search).get('viewOptions')==='save'){
 <script>/* 노란 앱 새 판 확인 (2026-12-16 12:50 수호: 「크롬 화면에서도 확인하면 좋지」): 노란 앱에서 연 탭이면 화면을 열 때·다시 볼 때(2분에 한 번) 앱의 이 기기 안 연결에 알려, 앱이 새 판을 보고 묻지 않고 바로 깔게 한다. 화면에는 아무것도 띄우지 않는다 */(function(){var last=0;function go(){try{if(sessionStorage.getItem('sooho.appMic')!=='1'||document.hidden||localStorage.getItem('sooho.ensOn')==='1')return;/* 합주 중에는 업데이트 없음 (12-16 13:00 수호) */var n=Date.now();if(n-last<120000)return;last=n;var w=new WebSocket('ws://127.0.0.1:47615/upd');w.onmessage=function(){try{w.close();}catch(e){}};w.onerror=function(){};setTimeout(function(){try{w.close();}catch(e){}},5000);}catch(e){}}setTimeout(go,3000);document.addEventListener('visibilitychange',go);})();</script>
 <!-- 튜너: tuner.js (8번 튜너 tuner.html 과 같이 쓴다. 2026-12-07) -->
 <script src="winmic.js?v=6"></script>
-<script src="tuner.js?v=21"></script>
+<script src="tuner.js?v=22"></script>
 <script>/* 내 악기 고르기 창 (2026-12-10 09:05 수호) — 고른 악기는 이 기기에 기억(gpv.myInst). 아직 고르기만(악보에 쓰는 것은 수호가 만들라고 할 때) */
 (function () {
   var order = window.__gpvPartOrder;

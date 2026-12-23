@@ -287,7 +287,8 @@ window.soohoPhoneMic = function (audio, gum, noApp) {
   ov.addEventListener('pointerdown', function (e) { if (e.target === ov) { stop(); return; }
     /* 목록에서 바로 열면(#tuner) 누른 적이 없어 소리 장치가 잠들어 있을 수 있다 → 화면을 누르면 깨운다 */
     try { if (T.ctx && T.ctx.state === 'suspended') T.ctx.resume().then(function () { if (T.on) msg.textContent = '🎤 마이크가 켜졌어요. 줄을 하나씩 튕겨 보세요. 흰 선이 가운데로 들어와 형광색이 되면 맞는 거예요.'; }); } catch (er) {} });   // 바깥(어두운 곳)을 누르면 닫힘
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !ov.hidden && !ONLY) stop(); });
+  /* ESC 로 닫기 (2026-12-24 06:19 수호: 「튜너 ESC 키로 닫기」) — 8번 튜너·새 창으로 띄운 튜너도 「닫기」와 똑같이. 튜너만 닫고 뒤 화면의 고른 것·전체화면은 그대로 둔다 */
+  window.addEventListener('keydown', function (e) { if (e.key !== 'Escape' || e.isComposing || ov.hidden) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) stop(); }, true);
   window.addEventListener('resize', function () { if (!ov.hidden) draw(); });
   /* 프로그램 리스트의 「튜너」로 들어오면(주소 끝 #tuner) 바로 튜너를 연다 (2026-12-07 수호: 「수호의 프로그램 리스트에 넣어줘」) */
   if (ONLY) { document.getElementById('tunerClose').textContent = '✕ 닫기';   /* 2026-12-15 05:52 수호: 「목록으로를 닫기로 바꿔줘」 */ start(); }
